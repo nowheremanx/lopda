@@ -51,7 +51,7 @@ runtime/        the PWA: index.html, core.js (shared LP object: utils, views, so
                 fonts/ (DotGothic16, VT323, OFL), vendor/binjgb/ (Game Boy core, MIT), vendor/holiday-cn/ (China days off, MIT),
                 vendor/ecdict/ (abridged ECDICT in StarDict format, MIT + WordNet licence),
                 vendor/qrcode-generator/ (the share page's QR encoder, MIT)
-sdk/            MIT. pad-shim.js (PAD bridge), lo-game.js (game framework), LO-GAME.md, lo-3d.js (3D), LO-3D.md, lo-title.js (the shared title screen: cover picture over a wheel menu), LO-TITLE.md, PROMPT.md, UI.md (app layout rules),
+sdk/            MIT. pad-shim.js (PAD bridge), lo-game.js (game framework), LO-GAME.md, lo-3d.js (3D), LO-3D.md, lo-title.js (the shared title screen: the fog title, cover picture edge to edge with the menu as words in a fog), LO-TITLE.md, PROMPT.md, UI.md (app layout rules),
                 dev.html (app harness), template/, template-game/, template-vn/ (visual novel),
                 examples/ (save-book, sound-board, sensor-desk, blow-candles: working examples kept out of the store, `dev.html?app=sdk/examples/<id>`; decisions.md section 72), fonts/ (lopix12, OFL)
 registry/       index.json (generated; its order is the store order inside each category, from order.json, unlisted apps after by id) + apps/<id>/{manifest.json,index.html,src/ (optional sources)}
@@ -244,8 +244,10 @@ node --test                                  # the test suite; must pass
   every runtime string lives in `runtime/strings.js` (`tr(key, vars)` in the runtime scripts); add both languages.
   Only zh and en (see docs/decisions.md section 11).
 - App screens (registry apps, test apps too) follow `sdk/UI.md`: one scrolling main area, 44 px targets, ink text on paper,
-  no chin pad unless the app needs it. Design for 331×359, the smallest screen. A game's play screen fills the whole
-  stage edge to edge, in Safari too (UI.md section 13; lao-zhang's `src/22-hud.js` is the example).
+  no chin pad unless the app needs it. Design for 331×359, the smallest screen. Tools and anything with free text are
+  HTML screens; a game's or story's screens (title, play, pause, results) are one canvas over the whole stage, in Safari
+  too: lo-game's `fill: true` with scenery bands, or a drawn frame round a whole-pixel world, and the fog title of
+  lo-title (UI.md sections 11 and 13, decisions.md section 79; lost-deck and zhenyao-tower are the examples).
 - Every text input styles its placeholder too: `::placeholder{color:var(--ink-2)}` in the runtime, `#4a5a32` in an
   app. The browser's default light gray reads as a washed-out white box on the green LCD (owner, 2026-10-25).
 - Every pixel the user sees on the LCD is one of the four tones. One exception (owner, 2026-10-15): the darkroom's photo

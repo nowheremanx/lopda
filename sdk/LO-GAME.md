@@ -61,9 +61,10 @@ map, talking to a cat, a choice, picking up an item, and saving, in Chinese and 
 
 - `LoGame.create({ width, height, lang })`. `lang` is your game's own language
   (`"zh"`, the default, or `"en"`), used when the runtime does not say (section 7.1). The default size is 160×144, the size of a Game Boy
-  screen. Any size works; keep it small. The framework scales it to fit with even
-  pixels and fills the rest of the screen with paper — or, with `fill: true` and a
-  `bands` callback, grows the canvas to cover the whole stage (section 2.1).
+  screen. Any size works; keep it small. A game for the store passes `fill: true` and a `bands` callback: the canvas
+  grows to cover the whole stage and the extra rows are your scenery (section 2.1; the templates start that way).
+  Without `fill`, the world is scaled to fit with even pixels and paper fills the rest of the screen, the 1.4.0
+  layout, which is fine while you prototype.
 - Every pixel is one of four tones. Use the numbers, not colours:
 
 | Name | Value | Hex |
@@ -89,10 +90,10 @@ prototype. `fill: true` grows the canvas around the world; the world keeps its s
 ```js
 var game = LoGame.create({
   width: 160, height: 144, fill: true,
-  bands: function (s, stage) {          /* paint the whole canvas first, then the world goes on top */
-    s.clear(s.PAPER);
-    s.rect(0, stage.y - 6, stage.w, 6, s.DARK);        /* sky above the world */
-    s.rect(0, stage.y + stage.worldH, stage.w, stage.h, s.INK);   /* floor below it */
+  bands: function (s, stage) {          /* every pixel of the canvas on every call; the world goes on top */
+    s.clear(s.DARK);                                               /* the sky, and the sides on a wide stage */
+    s.dither(0, 0, stage.w, stage.y, s.INK, 1);                    /* a little night in it */
+    s.rect(0, stage.y + stage.worldH, stage.w, stage.h, s.INK);    /* the floor below the world */
   }
 });
 ```
@@ -129,7 +130,9 @@ in world pixels. With fill on:
   edge); `game.pointer.stageX` / `stageY` give the same tap in canvas pixels.
 - A press that starts in a band is **not** a world tap: `game.ok()`, the built-in dialogue box and `game.choose`
   ignore it. `game.pointer.pressed` is still true, so a game reading it directly must check `stageX`/`stageY`
-  against `game.stage` (`x` to `x + width`, `y` to `y + height`).
+  against `game.stage` (`x` to `x + width`, `y` to `y + height`). The templates' `worldTap()` is that check.
+- Bands are scenery, never paper: the world's own sky, ceiling, walls or floor, and the scoreboard if the game has one
+  (`sdk/UI.md` 13.5). A game whose world must stay at whole pixels uses a drawn frame instead (UI.md 13).
 
 With fill off (the default) nothing changes: the world is scaled to fit with even pixels and paper around it.
 `LoGame.fillLayout(stageW, stageH, worldW, worldH)` returns `{w, h, k, x, y}` for the fill case and
@@ -264,6 +267,12 @@ async function talkToCat() {
 
 Set a `busy` flag of your own while a script runs, so a held D-pad doesn't walk
 the hero between two lines.
+
+`game.choose` is for menus inside the game (a shop, a pause, a reply). The game's
+first screen is a title, not a `choose` list: a cover picture of the game's world
+with the menu as big words over it, drawn by `sdk/lo-title.js` (`sdk/LO-TITLE.md`,
+`sdk/UI.md` 11.1). `registry/apps/paper-tower` mounts it beside a lo-game play
+screen.
 
 ### 7.1 Two languages
 
