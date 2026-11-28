@@ -269,6 +269,11 @@ r 太小、出现负品位时整体上移 12 品；超过 15 品的不要。
   - 选和弦那一屏最下面一行「声音 关 / 小 / 中」，默认中，记住。
   - 页面隐藏（`visibilitychange`）时停所有声音并 suspend。
 - 每次扫弦前先停掉上一次还在响的，不叠。
+- 1.5.1 的声音：2.5 s 的琴弦缓冲最后 75 ms 用升余弦淡出到 0（先淡出再归一化，峰值和以前一样），开头加 3 ms、
+  0.09 的高频「拨片」，原来的软噪声（琴身）不动；每根弦 0.08，主音量 关 / 小 / 中 = 0 / 0.30 / 0.55，
+  中档六根弦峰值 6 × 0.08 × 0.55 = 0.264。`ensure()` 建不了或唤醒不了 AudioContext（含把它从 `suspended`
+  或 `interrupted` 唤醒失败）时，改用 `PAD.music` 一个声部放一段约 0.5–0.8 s、v5 的短琶音，仍返回 true；
+  没有 `PAD.music` 才返回 false。
 
 **要在 iPhone 上测**（推断，没验证过）：沙盒 iframe 里自己建的 AudioContext 会不会被静音键静掉；和 runtime 的
 AudioContext 同时存在时会不会互相打断（decisions.md 第 10 节「声音」里记过 iOS 把 AudioContext 置成 `interrupted` 的老问题）。如果真机上有问题，
@@ -490,6 +495,14 @@ AudioContext 同时存在时会不会互相打断（decisions.md 第 10 节「�
      又确实属于打开反查时的和弦（Cmaj9）时，回 Cmaj9 而不是 Em7；这是让 16.6 的反查用例成立的一步，临时按法仍无家族名。
   另外第 16.3 节「xx(10)9(11)xx」是七根弦的写法，表里按六根弦写成 `xx(10)9(11)x`。manifest 1.5.0，中英描述写爵士指型和
   全部 / 爵士筛；README、第 0 / 2.3 / 16 节一起改。decisions.md 第 76 节。
+- 1.5.1（C3：声音）：只改 `src/guitar.js`，`Guitar` 的 play / stop / setLevel / level 和 PAD 接口不变。
+  2.5 s 缓冲最后 75 ms 乘 `0.5 + 0.5·cos(π·i/fade)`，再照旧按峰值归一化（所以峰值仍是 1，缓冲不会越过 ±1）；
+  开头 3 ms 叠 0.09、5 kHz 高通噪声做拨片，随 `1 - i/pick` 衰减，原来的 3 kHz 软噪声（琴身）不动，缓存仍按 midi 存。
+  每根弦增益 0.09 → 0.08，主音量 关 / 小 / 中 0.6 → 0.55，中档六根 0.264（注释写在 `LEVELS` 上）。
+  `ensure()` 把 `interrupted` 和 `suspended` 一样 `resume()`；建不了、没有 `resume()` 或 `resume()` 抛错时，
+  用 `PAD.music` 的 `p1` 放一段 `@2 v5 l8`、bpm 300 的短琶音（最多 8 个音，约 0.6 s）并返回 true，
+  没有 `PAD.music` 才返回 false；`stop()` 也停这段回退音乐。第 4 节和 README 写了这些数和行为。
+  iPhone 静音键 / `interrupted` 的实测仍是 owner 侧，不声称修好。manifest 1.5.1，描述不变。decisions.md 第 76 节。
 
 ## 14. 即兴图（1.4.0）
 

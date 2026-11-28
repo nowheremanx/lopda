@@ -950,3 +950,97 @@ test("jazz: the picker only offers it where both lists have something; the whole
   const ms = performance.now() - t0;
   assert.ok(ms < 1000, `${Math.round(ms)} ms`);
 });
+
+/* ---------------- the guitar's sound path (1.5.1) ---------------- */
+
+/* A fake AudioContext only runs the buffer and fallback code; it cannot say how the app sounds. */
+function fakeAudio(state) {
+  const made = { buffers: [], resumed: 0 };
+  const param = (v) => ({ value: v, cancelScheduledValues() {}, setTargetAtTime() {}, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  function Ctx() {
+    this.sampleRate = 44100;
+    this.currentTime = 0;
+    this.state = state;
+    this.destination = {};
+  }
+  Ctx.prototype.createGain = () => ({ gain: param(1), connect() {} });
+  Ctx.prototype.createBuffer = (ch, len, sr) => {
+    const data = new Float32Array(len);
+    made.buffers.push(data);
+    return { length: len, sampleRate: sr, getChannelData() { return data; } };
+  };
+  Ctx.prototype.createBufferSource = () => ({ buffer: null, playbackRate: param(1), connect() {}, start() {}, stop() {} });
+  Ctx.prototype.resume = function () { made.resumed++; this.state = "running"; return Promise.resolve(); };
+  Ctx.prototype.suspend = function () { this.state = "suspended"; return Promise.resolve(); };
+  Ctx.prototype.close = function () { this.state = "closed"; return Promise.resolve(); };
+  return { Ctx, made };
+}
+function guitarCtx(globals) {
+  const c = vm.createContext(Object.assign({ console, document: { hidden: false, addEventListener() {} } }, globals));
+  c.window = c;
+  vm.runInContext(read("registry/apps/chord-book/src/guitar.js"), c, { filename: "guitar.js" });
+  return c;
+}
+
+test("guitar 1.5.1: the 2.5 s buffer fades over its last 75 ms and stays within -1 and 1", () => {
+  const { Ctx, made } = fakeAudio("running");
+  const g = guitarCtx({ AudioContext: Ctx });
+  assert.equal(g.Guitar.play([48, 52, 55, 60, 64], 0.012), true);
+  assert.equal(made.buffers.length, 5);
+  const sr = 44100, fade = Math.floor(sr * 0.075), ten = Math.floor(sr * 0.01);
+  for (const data of made.buffers) {
+    assert.equal(data.length, Math.floor(sr * 2.5));
+    let peak = 0;
+    for (let i = 0; i < data.length; i++) {
+      const a = Math.abs(data[i]);
+      assert.ok(a <= 1, `sample ${i} is ${a}`);
+      peak = Math.max(peak, a);
+    }
+    assert.equal(peak, 1, "normalised after the fade, as before");
+    const rms = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += data[i] * data[i]; return Math.sqrt(s / (b - a)); };
+    const before = rms(data.length - fade - ten, data.length - fade);
+    const end = rms(data.length - ten, data.length);
+    assert.ok(end < before * 0.05, `the last 10 ms are much quieter than just before the fade: ${end} / ${before}`);
+    assert.ok(Math.abs(data[data.length - 1]) < 0.01, "the final sample is at silence");
+  }
+});
+
+test("guitar 1.5.1: an interrupted context is resumed like a suspended one", () => {
+  const { Ctx, made } = fakeAudio("interrupted");
+  const g = guitarCtx({ AudioContext: Ctx });
+  assert.equal(g.Guitar.play([48], 0), true);
+  assert.equal(made.resumed, 1);
+});
+
+test("guitar 1.5.1: with no AudioContext, one quiet short MML arpeggio is the fallback", () => {
+  const songs = [];
+  let stopped = 0;
+  const g = guitarCtx({ PAD: { music: { play(song, o) { songs.push({ song, o }); }, stop() { stopped++; } } } });
+  assert.equal(g.Guitar.play([48, 52, 55, 60, 64], 0.012), true);
+  assert.equal(songs.length, 1);
+  assert.equal(songs[0].song.bpm, 300);
+  assert.equal(songs[0].song.p1, "@2 v5 l8 o3 c o3 e o3 g o4 c o4 e");
+  assert.equal(songs[0].song.p2, undefined, "one voice only");
+  assert.equal(songs[0].o.loop, false);
+  assert.deepEqual(Object.keys(songs[0].o), ["loop"], "nothing else is asked of PAD.music");
+  g.Guitar.stop();
+  assert.equal(stopped, 1, "stop also stops the fallback music");
+});
+
+test("guitar 1.5.1: without an AudioContext and without PAD.music, play says it could not", () => {
+  const g = guitarCtx({});
+  assert.equal(g.Guitar.play([48], 0), false);
+});
+
+test("guitar 1.5.1: suspended resumes, a closed context is no context, and level 0 or no notes never fall back", () => {
+  const sus = fakeAudio("suspended"), gs = guitarCtx({ AudioContext: sus.Ctx });
+  assert.equal(gs.Guitar.play([48], 0), true);
+  assert.equal(sus.made.resumed, 1);
+  const songs = [];
+  const closed = fakeAudio("closed"), gc = guitarCtx({ AudioContext: closed.Ctx, PAD: { music: { play(s, o) { songs.push(s); }, stop() {} } } });
+  assert.equal(gc.Guitar.play([48], 0), true);
+  assert.equal(songs.length, 1, "a closed context goes to the fallback");
+  assert.equal(gs.Guitar.play([], 0), false, "no notes is no sound");
+  gs.Guitar.setLevel(0);
+  assert.equal(gs.Guitar.play([48], 0), false, "off is silent, even with a context");
+});
