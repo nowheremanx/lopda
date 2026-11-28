@@ -257,6 +257,9 @@ GM.ui = (function () {
   /* The title screen: the picture, the name painted over its sky and the menu, all drawn by sdk/lo-title.js */
   var titleMenu = null, titleArt = null;
   function mountTitle() {
+    /* coming back from pause or the end screen replaces the canvas, so the old menu's resize listener and its
+       full-screen buffers must go with it (lo-title 0.1.2's destroy) */
+    if (titleMenu) { titleMenu.destroy(); titleMenu = null; }
     var c = $("tt");
     if (!c || typeof LoTitle === "undefined") return;
     if (!titleArt) titleArt = { w: GM.titleArt.W, h: GM.titleArt.H, px: GM.titleArt.draw(LANG, true) };
