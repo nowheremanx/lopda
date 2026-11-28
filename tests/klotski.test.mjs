@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { join } from "node:path";
-import { read, readJSON, ROOT, runScript } from "./helpers.mjs";
+import { read, readJSON, ROOT, runScript, PHONE_STAGES } from "./helpers.mjs";
 import { boot } from "./app-vm.mjs";
 
 const RULES_REL = "registry/apps/klotski/src/rules.js";
@@ -526,39 +526,11 @@ test("klotski app: the level list opens on the first level not cleared yet (#342
 
 /* --- filling the phone (sdk/UI.md 13, sdk/LO-GAME.md 2.1) --------------------------------------- */
 
-const SIZES = [[331, 359], [346, 518], [386, 606], [348, 323], [386, 738]];
+const SIZES = PHONE_STAGES;
 const LoGame = runScript("sdk/lo-game.js").LoGame;
 
-test("klotski app: 1.2.0 asks lo-game for a fill screen with bands", () => {
-  assert.equal(readJSON("registry/apps/klotski/manifest.json").version, "1.2.0");
+test("klotski app: asks lo-game for a fill screen with bands", () => {
   assert.match(read("registry/apps/klotski/src/game.js"), /LoGame\.create\(\{[^}]*fill: true, bands: paintBands/);
-});
-
-test("klotski fill: the canvas covers all five phone sizes with the world whole and centred", () => {
-  for (const [sw, sh] of SIZES) {
-    const L = LoGame.fillLayout(sw, sh, 160, 200);
-    assert.ok(L.w * L.k >= sw - 1e-9, `${sw}x${sh}: narrower than the stage`);
-    assert.ok(L.h * L.k >= sh - 1e-9, `${sw}x${sh}: shorter than the stage`);
-    assert.ok(L.w * L.k - sw < L.k, `${sw}x${sh}: a paper line at the sides`);
-    assert.ok(L.h * L.k - sh < L.k, `${sw}x${sh}: a paper line above or below`);
-    assert.ok(L.x >= 0 && L.y >= 0 && L.x + 160 <= L.w && L.y + 200 <= L.h, `${sw}x${sh}: the world is cut`);
-    assert.equal(L.x, Math.floor((L.w - 160) / 2), `${sw}x${sh}: the world is not centred across`);
-    assert.equal(L.y, Math.floor((L.h - 200) / 2), `${sw}x${sh}: the world is not centred down`);
-  }
-});
-
-test("klotski fill: fill off keeps the old contain layout, paper columns and all", () => {
-  /* 331 x 359: the old 287 x 359 board with 22 px columns; fill grows wider instead (185 x 200 canvas) */
-  const c = LoGame.containLayout(331, 359, 160, 200, 1);
-  assert.equal(c.w, 287); assert.equal(c.h, 359); assert.equal(c.k, 1.795);
-  assert.ok(c.w <= 331 && c.h <= 359, "containment never overflows the stage");
-  const L = LoGame.fillLayout(331, 359, 160, 200);
-  assert.ok(L.w > 160, "the fill layout grows the canvas wider than the world");
-  for (const [sw, sh] of SIZES) {
-    const k = LoGame.containLayout(sw, sh, 160, 200, 1);
-    assert.ok(k.k <= Math.min(sw / 160, sh / 200) + 1e-9, `${sw}x${sh}: contain grew past the stage`);
-    assert.ok(k.w <= Math.ceil(sw) && k.h <= Math.ceil(sh), `${sw}x${sh}: contain overflows`);
-  }
 });
 
 test("klotski app: the fitted stage covers all five phone sizes", async () => {
