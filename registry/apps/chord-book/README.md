@@ -1,10 +1,10 @@
 # 和弦大全 / Chords: notes for maintainers
 
 A guitar chord dictionary for Lo-PDA. This version covers **32 chord qualities plus slash chords, in standard tuning
-(EADGBE) only, with a capo from 0 to 12**; other tunings and a left-handed layout are not planned yet. It has 65
-hand-written open and slash shapes, up to 24 voicings each, four pictures of a chord,
-32 common progressions with a note on why each works, a scale view for improvising, and a finder that names the chord
-your fingers make. Sound is a plucked string made in the app.
+(EADGBE) only, with a capo from 0 to 12, and an optional jazz layer (All / Jazz)**; other tunings and a left-handed
+layout are not planned yet. It has 65 hand-written open and slash shapes, 35 hand-written jazz shapes, up to 24
+voicings each, four pictures of a chord, 32 common progressions with a note on why each works, a scale view for
+improvising, and a finder that names the chord your fingers make. Sound is a plucked string made in the app.
 
 This file says where things are and what must not break. Why things are the way they are is in
 [`docs/design/chord-book.md`](../../../docs/design/chord-book.md) (the design, section 13 for each version's changes) and
@@ -17,7 +17,7 @@ This file says where things are and what must not break. Why things are the way 
 
 | File | What it holds | Pure (no DOM, no PAD) |
 |---|---|---|
-| `src/chords.js` | Note names, the 32 qualities, name parsing and spelling, the hand-written shapes, the voicing generator, fingers, scores, sorting, naming a voicing (`identify`), each string's note and degree | yes |
+| `src/chords.js` | Note names, the 32 qualities, name parsing and spelling, the hand-written shapes, the voicing generator, the jazz layer (`JAZZ_FIXED`, `jazzVoicings`, `canJazz`), fingers, scores, sorting, naming a voicing (`identify`), each string's note and degree | yes |
 | `src/draw.js` | The four pictures as tone buffers (0 ink, 1 dark, 2 mid, 3 paper), their hit tests, and `paint` onto a canvas | yes, except `paint` |
 | `src/guitar.js` | The Karplus-Strong string and the strum, with the app's own AudioContext | no |
 | `src/progs.js` | The progressions table and its why-it-works notes; `forChord` finds and spells the ones a chord is in | yes |
@@ -38,7 +38,9 @@ From top to bottom:
 - **Quality line:** the chord quality, or in the improv view the scale's name.
 - **Info line:** the frets, the voicing's number and its position, or in the improv view the scale's degrees. With a capo
   on, the frets are followed by `变调夹 n · 实际 X` / `Capo n · sounds X`: the frets, the capo and the real chord are
-  never dropped when the line is long; the voicing's number goes first, then the position.
+  never dropped when the line is long; the voicing's number goes first, then the position. Under the Jazz filter the
+  shape's family (`Shell`, `Drop 2`, `Drop 3`, `Rootless`, `Triad`) is the last word, and it is the first thing dropped
+  when the line is long, before the position; a temporary finder or progression shape has no family (1.5.0).
 - **Bottom row:** one 44 x 44 cell per string, or in the improv view the why and the legend. A tap on the why opens it
   in full on its own screen (`#whyfull`).
 - **Footer:** previous, strum, next, mute. In the improv view previous and next become Prev scale and Next scale, and
@@ -66,6 +68,13 @@ selected state is still the pitch class, the bass grid still leaves the root out
 tone name, search result and save keep `Chords.NAMES` (so tapping `C#/Db` gives C#). Five characters fit the four-column
 grid at 331, and the cells stay 44 px tall (1.4.5).
 
+Above the order row is `#jbar`, the 指型 / Shapes filter (1.5.0): `全部 / All` and `爵士 / Jazz`, two 44 px cells in a
+`grid2`. It picks between `Chords.voicings` and `Chords.jazzVoicings`; the all list is exactly the 1.4.10 one, and the
+jazz list is at most 24 shapes in five families. It takes effect at once (`set.filter`, `store()`, repaint), and Back
+does not undo it. The whole row hides for a chord with no jazz shape (a power chord, Am/G, any slash bass that yields no jazz shape, or one of the 18 chords that
+never open); the main screen then uses All even when the saved filter is `jazz`, and the row comes back selected when a
+chord with jazz shapes does (section 16.4).
+
 The last row is the capo, 0-12 (`#capo`, a `grid4` with 13 cells). It takes effect at once, like the order and the
 sound: `set.capo`, then `store()` and a repaint of the main screen behind the picker. A new capo is a new real chord and
 a new real scale, so the key's spelling (`spelledName`) and the chosen scale (`md`) are cleared with it (1.4.10).
@@ -81,6 +90,30 @@ shape's degrees R 3 5 R 3.
 capo as an optional last argument; 0 is a no-op. `strings` looks its degrees up with `OPEN + frets` (the shape) and adds
 the capo only to `midi` / `pc`. `Draw.box`, `map` and `neck` take no capo at all: they are pictures of the shape, so the
 four pictures are the same at every capo (an e2e test compares `#pic` pixel by pixel at 0, 2 and 12).
+
+### The jazz layer (1.5.0)
+
+`Chords.jazzVoicings(c)` is a second list for the same chord, cached in `JCACHE`; `Chords.voicings`, `generate`, `CACHE`
+and `SHAPES` are untouched (a unit test hashes all 384 default lists and expects `2099df65`). A jazz shape is still
+`{frets, fingers, tier, rank, pos, barre}` plus `fam`, so `byPosition`, `fretText`, `Draw.*` and the save need no change.
+
+The five families and their rules are in `docs/design/chord-book.md` 16.2:
+
+- **Shell** (3 strings): root on the 6 / 5 / 4 string, with the third and the seventh (a 6 chord's 6, or an add9 /
+  add11's added note, when there is no seventh). Only the 10 qualities whose three required tones fit.
+- **Drop 2 / Drop 3** (4 strings): the four-note set is every required tone plus the fifth when a gap is left; a shape
+  qualifies when raising its lowest note an octave puts the four notes in one octave with the raised note second-
+  highest (drop 2) or third-highest (drop 3).
+- **Rootless** (4 strings): the two guide tones and one colour from each group (13; 11 / #11; 9 / b9 / #9), then the
+  fifth if short; never the root.
+- **Triad** (3 strings): the three notes of a triad on adjacent strings, any inversion. `5` is not a triad and has no
+  jazz list.
+
+The hand-written table `JAZZ_FIXED` has 35 C shapes (21 shell, 12 drop 2, 2 drop 3), tier 90, moved to every root the
+same way `MOVABLE` is; they come first. The computed families follow in the order Shell → Drop 2 → Rootless → Drop 3 →
+Triad, each by `score - 0.3 * position`; each family keeps a quota (6 / 8 / 4 / 3 / 12) before the rest fill up to 24,
+so the cap never cuts a whole family. `canJazz(c)` is true only when both lists have a shape, which is what the picker
+uses to show or hide `#jbar`.
 
 ### The progressions screen
 
@@ -115,6 +148,10 @@ filter never leaves an empty screen or does nothing (1.4.5).
   alone; the picker's 好, search, recent chips and 在指板上点出和弦 all stay put and say 这个和弦没有按法 / No voicing for
   this chord, and the finder does not open. The main screen's ↑ ↓ 换性质 is refused too, but silently apart from the
   `err` sound (the main screen has no message row). An old save holding one of them starts on C (1.4.4).
+- **The jazz list never hides a chord.** `Chords.jazzVoicings` is a display layer only: a chord with no jazz shape keeps
+  its all list and hides `#jbar`; the connection's play, the near-hand voicing and `identify` still use the all list and
+  the notes, so a display switch never changes the sound. A shape played by a progression that is not in the jazz list
+  becomes a `temp` first voicing, with no family name (1.5.0). A temp is only put first when the current pool does not already hold those frets; switching back to a list that has it leaves it at its real index (All stays 24 distinct shapes).
 - **No chin pad.** SELECT exists only as Shift on a computer keyboard. Every key has a button on screen.
 - **Keys are what the code does.** In the picker ← → change the root and ↑ ↓ the quality; the bass row is touch-only.
   In the finder ← → move the position; its x / o row and 6 x 5 grid are touch-only. Every one of those actions also has
@@ -132,10 +169,12 @@ below a chord tone. The tests check that every avoid note is a half step over a 
 
 ## Saved state
 
-`PAD.save("set", {v: 1, cur: {root, q, bass, i}, sort, view, vol, lastVol, capo, recent})`. `adopt()` in app.js reads older saves:
+`PAD.save("set", {v: 1, cur: {root, q, bass, i}, sort, view, vol, lastVol, capo, filter, recent})`. `adopt()` in app.js reads older saves:
 
 - 1.2.0's `map: true` becomes `view: "map"`.
 - a save from before 1.4.10 has no `capo`: it opens at 0; only a whole number 0-12 is believed.
+- a save from before 1.5.0 has no `filter`: it is `"all"`; only `"all"` / `"jazz"` are believed. It stays `"jazz"` even
+  when the chord in view has no jazz shape, so the next jazz chord comes back on the jazz list.
 - Anything it does not know is dropped.
 
 The scale chosen in the improv view is not saved: a new chord starts on its default.
@@ -153,8 +192,9 @@ node --test tests/e2e-chord-book.test.mjs            # the screens in Chromium; 
 ```
 
 - **Unit tests:** `tests/chord-book.test.mjs` checks the shapes, the golden first choices for common chords, the
-  generator's rules, the progressions, the degree names, the hit tests and the scales. The objects come from another
-  realm (`node:vm`), so spread an array (`[...x]`) before `deepEqual`.
+  generator's rules, the jazz families' rules and quotas, the default list's FNV-1a hash, the progressions, the degree
+  names, the hit tests and the scales. The objects come from another realm (`node:vm`), so spread an array (`[...x]`)
+  before `deepEqual`.
 - **Screen tests:** `tests/e2e-chord-book.test.mjs` drives the screens with a fake PAD. `window.__press(k)` is a key,
   `window.__saves` the save store. Wrap `window.Guitar.play` to see which notes played.
 - **Phone:** the PR preview link opens the app on a phone. iPhone Safari is the target that matters.
