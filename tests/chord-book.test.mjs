@@ -761,3 +761,192 @@ test("capo: the improv picture is the shape's picture at every capo, 0 through 1
     }
   }
 });
+
+/* ---------------- the jazz layer (1.5.0, docs/design/chord-book.md 16) ---------------- */
+
+const JAZZ_TRIAD = ["", "m", "dim", "aug", "sus2", "sus4"];
+const JAZZ_DROP = C.QUALS.map((q) => q.id).filter((id) => !JAZZ_TRIAD.includes(id) && id !== "5");
+const JAZZ_SHELL = ["7", "maj7", "m7", "6", "m6", "7sus4", "mmaj7", "add9", "madd9", "add11"];
+const JAZZ_ROOTLESS = ["9", "m9", "maj9", "13", "7#9", "6/9", "m11", "7b9", "maj7#11", "m13"];
+const required = (Q) => Q.iv.filter((iv) => !Q.opt.includes(iv));
+const thirdOf = (Q) => (Q.iv.includes(4) ? 4 : Q.iv.includes(3) ? 3 : Q.iv.includes(5) ? 5 : 2);
+const secondGuide = (Q) => (Q.iv.includes(10) ? 10 : Q.iv.includes(11) ? 11 : 9);
+const pcsOf = (frets) => [...new Set(C.midiOf(frets).map(mod))];
+
+/* the design's reverse test (16.2): raise the lowest note an octave; the four notes must lie within an octave, and the
+   raised one must be the second-highest (drop 2) or third-highest (drop 3) */
+function dropKind(frets) {
+  const m = C.midiOf(frets).sort((a, b) => a - b);
+  if (m.length !== 4) return 0;
+  const up = m[0] + 12, b = [m[1], m[2], m[3], up].sort((a, b) => a - b);
+  if (b[3] - b[0] >= 12 || up === b[3]) return 0;
+  return up === b[2] ? 2 : up === b[1] ? 3 : 0;
+}
+function jazzError(c, v) {
+  const Q = C.qual(c.q), frets = v.frets, pcs = pcsOf(frets);
+  const allowed = Q.iv.map((iv) => mod(c.root + iv));
+  if (pcs.length !== 3 && pcs.length !== 4) return "3 or 4 sounding strings";
+  if ((v.fam === "shell" || v.fam === "triad") !== (pcs.length === 3)) return "the family's string count";
+  for (const pc of pcs) if (!allowed.includes(pc)) return "a note outside the chord";
+  for (const iv of required(Q)) {
+    if (v.fam === "rootless" && iv === 0) continue;
+    if (!pcs.includes(mod(c.root + iv))) return `missing the required ${iv}`;
+  }
+  const low = mod(Math.min(...C.midiOf(frets)));
+  if (c.bass !== null) { if (low !== c.bass) return "the lowest note is not the slash bass"; }
+  else if (!allowed.includes(low)) return "the lowest note is not a chord tone";
+  const fretted = frets.filter((f) => f > 0);
+  if (fretted.length && Math.max(...fretted) - Math.min(...fretted) > 4) return "spans more than 4 frets";
+  if (C.fingerCount(frets).n > 4) return "needs more than 4 fingers";
+  if (Math.max(...frets) > C.MAX_FRET) return "past 15 frets";
+  /* the family's own criterion */
+  if (v.fam === "shell") {
+    if (!pcs.includes(c.root)) return "shell without its root";
+    for (const iv of required(Q)) if (!pcs.includes(mod(c.root + iv))) return "shell missing a required tone";
+    const first = frets.findIndex((f) => f >= 0);
+    if (first > 2 || mod(C.OPEN[first] + frets[first]) !== c.root) return "shell root not on the 6 / 5 / 4 string";
+  } else if (v.fam === "triad") {
+    const want = Q.iv.map((iv) => mod(c.root + iv)).sort();
+    if (pcs.slice().sort().join(",") !== want.join(",")) return "not the triad's three notes";
+  } else if (v.fam === "rootless") {
+    if (pcs.includes(c.root)) return "rootless with its root";
+    if (!pcs.includes(mod(c.root + thirdOf(Q)))) return "rootless without its third";
+    if (!pcs.includes(mod(c.root + secondGuide(Q)))) return "rootless without its guide tone";
+  } else if (v.fam === "drop2" || v.fam === "drop3") {
+    if (dropKind(frets) !== (v.fam === "drop3" ? 3 : 2)) return `not a ${v.fam}`;
+  } else return "unknown family";
+  return null;
+}
+
+test("jazz: every one of the 12 x 31 chords' shapes keeps the rules, and the cap is 24", () => {
+  let n = 0;
+  for (let root = 0; root < 12; root++) for (const Q of C.QUALS) {
+    if (Q.id === "5") continue;
+    const c = { root, q: Q.id, bass: null }, list = C.jazzVoicings(c), seen = new Set();
+    assert.ok(list.length >= 12, `${C.name(c)} has ${list.length} jazz shapes`);
+    assert.ok(list.length <= C.JAZZ_CAP, `${C.name(c)} has ${list.length}`);
+    for (const v of list) {
+      const t = C.fretText(v.frets);
+      assert.ok(!seen.has(t), `${C.name(c)} ${t} listed once`);
+      seen.add(t);
+      assert.equal(jazzError(c, v), null, `${C.name(c)} ${t} (${v.fam})`);
+      assert.ok(C.JAZZ_LABEL[v.fam], `${C.name(c)} ${t}: a family`);
+      assert.equal(v.pos, C.position(v.frets));
+      assert.equal(v.barre === null || typeof v.barre.fret === "number", true);
+      assert.equal(typeof v.rank, "number");
+      v.frets.forEach((f, i) => { if (f <= 0) assert.equal(v.fingers[i], 0, `${C.name(c)} ${t}: no finger on string ${i}`); });
+      n++;
+    }
+    const pos = C.byPosition(list).map((v) => v.pos);
+    assert.deepEqual(pos, pos.slice().sort((a, b) => a - b), `${C.name(c)}: Position order climbs the neck`);
+  }
+  assert.ok(n > 3000, `${n} jazz shapes checked`);
+});
+
+test("jazz: every family appears for every root and quality it takes; power has none", () => {
+  for (let root = 0; root < 12; root++) {
+    for (const id of JAZZ_SHELL) assert.ok(C.jazzVoicings({ root, q: id, bass: null }).some((v) => v.fam === "shell"), `shell: ${C.name({ root, q: id, bass: null })}`);
+    for (const id of JAZZ_DROP) {
+      const l = C.jazzVoicings({ root, q: id, bass: null });
+      assert.ok(l.some((v) => v.fam === "drop2"), `drop 2: ${C.name({ root, q: id, bass: null })}`);
+      assert.ok(l.some((v) => v.fam === "drop3"), `drop 3: ${C.name({ root, q: id, bass: null })}`);
+    }
+    for (const id of JAZZ_ROOTLESS) assert.ok(C.jazzVoicings({ root, q: id, bass: null }).some((v) => v.fam === "rootless"), `rootless: ${C.name({ root, q: id, bass: null })}`);
+    for (const id of JAZZ_TRIAD) assert.ok(C.jazzVoicings({ root, q: id, bass: null }).some((v) => v.fam === "triad"), `triad: ${C.name({ root, q: id, bass: null })}`);
+    assert.equal(C.jazzVoicings({ root, q: "5", bass: null }).length, 0, "a power chord is not jazz");
+  }
+  assert.equal(C.JAZZ_ORDER.join(","), "shell,drop2,rootless,drop3,triad", "the family order");
+  assert.deepEqual({ ...C.JAZZ_QUOTA }, { shell: 6, drop2: 8, rootless: 4, drop3: 3, triad: 12 });
+});
+
+test("jazz: the 35 hand-written shapes are shell / drop 2 / drop 3, tier 90, in table order at C", () => {
+  assert.equal(C.JAZZ_FIXED.length, 35);
+  const by = { shell: 0, drop2: 0, drop3: 0 };
+  C.JAZZ_FIXED.forEach((s) => { by[s[3]]++; });
+  assert.deepEqual(by, { shell: 21, drop2: 12, drop3: 2 });
+  /* every hand shape is in the jazz list of the chord at C, as a tier 90 shape, with its own fingers */
+  for (const s of C.JAZZ_FIXED) {
+    const c = { root: 0, q: s[0], bass: null }, want = C.fr(s[1]).join(",");
+    const v = C.jazzVoicings(c).find((x) => x.frets.join(",") === want);
+    assert.ok(v, `${s[0]} ${s[1]} is in the C list`);
+    assert.equal(v.tier, 90);
+    assert.equal(v.fam, s[3]);
+    assert.equal(v.fingers.join(""), s[2]);
+  }
+  /* at C7 the first shape is the fifth-string shell, x323xx, as the design's e2e expects */
+  const first = C.jazzVoicings({ root: 0, q: "7", bass: null })[0];
+  assert.equal(C.fretText(first.frets), "x323xx");
+  assert.equal(first.fam, "shell");
+  /* hand shapes take the lowest legal octave, not the highest: Bb7 opens x101xx, B7 x212xx */
+  assert.equal(C.fretText(C.jazzVoicings(C.parse("Bb7"))[0].frets), "x101xx");
+  assert.equal(C.fretText(C.jazzVoicings(C.parse("B7"))[0].frets), "x212xx");
+  /* at every root, every tier 90 shape is a moved member of the table (the open-string drop 3 only fits where the
+     fretted span stays within four), and it keeps the rules */
+  let handShapes = 0;
+  for (let root = 0; root < 12; root++) {
+    const want = new Set();
+    for (const s of C.JAZZ_FIXED) {
+      const base = C.fr(s[1]), n = mod(root);
+      for (const d of [n - 12, n, n + 12]) {
+        const f = base.map((x) => (x < 0 ? -1 : x + d));
+        if (f.every((x, i) => (base[i] < 0 ? x === -1 : (x >= 0 && x <= C.MAX_FRET)))) { want.add(s[0] + ":" + f.join(",")); break; }
+      }
+    }
+    for (const Q of C.QUALS) {
+      const c = { root, q: Q.id, bass: null };
+      for (const v of C.jazzVoicings(c)) {
+        if (v.tier !== 90) continue;
+        handShapes++;
+        assert.ok(want.has(Q.id + ":" + v.frets.join(",")), `${C.name(c)} ${C.fretText(v.frets)} comes from the table`);
+        assert.equal(jazzError(c, v), null, `${C.name(c)} ${C.fretText(v.frets)}`);
+      }
+    }
+  }
+  assert.ok(handShapes > 300, `${handShapes} moved hand shapes`);
+});
+
+test("jazz: the all list is untouched, byte for byte (FNV-1a of all 384 lists, frozen from 1.4.10)", () => {
+  let text = "";
+  for (let root = 0; root < 12; root++) for (const q of C.QUALS)
+    text += C.voicings({ root, q: q.id, bass: null }).map((v) => C.fretText(v.frets)).join(",") + "\n";
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  assert.equal(h.toString(16), "2099df65", "the default 24 and their order did not move");
+  /* the golden first shapes still follow the same path */
+  assert.equal(C.fretText(C.voicings(C.parse("C"))[0].frets), "x32010");
+  assert.equal(C.fretText(C.voicings(C.parse("C7"))[0].frets), "x32310");
+});
+
+test("jazz: slash chords keep their bass; Am/G and the eighteen no-voicing combinations have no jazz list", () => {
+  const seven = ["D/F#", "G/B", "C/G", "C/E", "F/C", "D/A", "Am/E"];
+  for (const name of seven) {
+    const c = C.parse(name), l = C.jazzVoicings(c);
+    assert.ok(l.length >= 1, `${name} has a jazz shape`);
+    for (const v of l) {
+      assert.equal(mod(Math.min(...C.midiOf(v.frets))), c.bass, `${name} ${C.fretText(v.frets)}: the slash bass is lowest`);
+      assert.equal(jazzError(c, v), null, `${name} ${C.fretText(v.frets)}`);
+    }
+  }
+  assert.equal(C.jazzVoicings(C.parse("Am/G")).length, 0, "G is not a tone of Am");
+  assert.equal(C.canJazz(C.parse("Am/G")), false);
+  const empty = [];
+  for (let root = 0; root < 12; root++) for (const Q of C.QUALS) for (let bass = 0; bass < 12; bass++) {
+    if (bass === root) continue;
+    if (!C.voicings({ root, q: Q.id, bass }).length) empty.push({ root, q: Q.id, bass });
+  }
+  assert.equal(empty.length, 18);
+  for (const c of empty) assert.equal(C.canJazz(c), false, `${C.name(c)} still does not open`);
+});
+
+test("jazz: the picker only offers it where both lists have something; the whole thing runs under a second", () => {
+  assert.equal(C.canJazz(C.parse("C7")), true);
+  assert.equal(C.canJazz(C.parse("C5")), false);
+  assert.equal(C.canJazz(C.parse("Cmaj9")), true);
+  assert.equal(C.canJazz(C.parse("Ab9/B")), false, "no default shape means no jazz row either");
+  const fresh = vm.createContext({ console });
+  vm.runInContext(read("registry/apps/chord-book/src/chords.js"), fresh);
+  const t0 = performance.now();
+  for (let root = 0; root < 12; root++) for (const q of fresh.Chords.QUALS) fresh.Chords.jazzVoicings({ root, q: q.id, bass: null });
+  const ms = performance.now() - t0;
+  assert.ok(ms < 1000, `${Math.round(ms)} ms`);
+});

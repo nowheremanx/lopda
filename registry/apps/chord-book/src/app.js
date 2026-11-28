@@ -12,7 +12,7 @@
     byFrets: "Find by frets", sound: "Sound", vol: ["Off", "Low", "Mid"], see: "Show chord",
     listen: "Play", noChord: "Not one of this book's {n} qualities", also: "also ", posLabel: "fret {n}",
     bassLab: "bass", held: "hold for arpeggio", order: "Shape order", orders: ["Common first", "By fret"],
-    capo: "Capo", sounds: "sounds {c}",
+    capo: "Capo", sounds: "sounds {c}", shapes: "Shapes", jazz: "Jazz",
     progs: "Progs", progTitle: "Progressions with {c}", keyMaj: "{k} major", keyMin: "{k} minor", play: "Play", stopIt: "Stop",
     tonicOnly: "Tonic only", allCards: "All",
     role: "{c} is {rn} here", spelled: "{c} is written {s} in this key: {rn}", loose: "{c} without its bass: {rn}",
@@ -26,7 +26,7 @@
     byFrets: "在指板上点出和弦", sound: "声音", vol: ["关", "小", "中"], see: "看这个和弦",
     listen: "听", noChord: "不是这一版的 {n} 种和弦", also: "也读作 ", posLabel: "{n} 品起",
     bassLab: "低音", held: "长按是分解", order: "按法顺序", orders: ["常用在前", "按把位"],
-    capo: "变调夹", sounds: "实际 {c}",
+    capo: "变调夹", sounds: "实际 {c}", shapes: "指型", jazz: "爵士",
     progs: "连接", progTitle: "{c} 的和弦连接", keyMaj: "{k} 大调", keyMin: "{k} 小调", play: "听", stopIt: "停",
     tonicOnly: "只看主和弦", allCards: "全部",
     role: "{c} 在这里是 {rn}", spelled: "{c} 在这个调里写作 {s}，是 {rn}", loose: "按不带低音的 {c} 算，是 {rn}",
@@ -39,7 +39,7 @@
   function sfx(n) { try { PAD.sfx(n); } catch (e) {} }
 
   /* ---------------- state and save (section 5) ---------------- */
-  var set = { v: 1, cur: { root: 0, q: "", bass: null, i: 0 }, sort: "common", view: "box", vol: 2, capo: 0, recent: [] };
+  var set = { v: 1, cur: { root: 0, q: "", bass: null, i: 0 }, sort: "common", view: "box", vol: 2, capo: 0, filter: "all", recent: [] };
   var lastVol = 2;          /* the level the mute button comes back to; set.vol may be 0 (1.4.3) */
   var temp = null;          /* a voicing from the finder that is not in the chord's list: shown first until the chord changes */
   var spelledName = null;   /* the chord opened from a progression, as that key writes it (1.4.4) */
@@ -60,6 +60,9 @@
     if (s.lastVol === 1 || s.lastVol === 2) set.lastVol = s.lastVol;
     /* the capo (1.4.10): a whole number 0-12; a save from before it, or any other value, is 0 */
     if (typeof s.capo === "number" && s.capo === Math.floor(s.capo) && s.capo >= 0 && s.capo <= 12) set.capo = s.capo;
+    /* the picker's 指型 filter (1.5.0): only all / jazz; an old save, or any other value, is all. It stays jazz even
+       when the chord in view has no jazz shapes: the main screen falls back to all until a chord with some comes up. */
+    set.filter = s.filter === "jazz" ? "jazz" : "all";
     /* a save from before 1.4.2 may hold Ammaj7: show it as Am(maj7), once */
     if (Array.isArray(s.recent)) {
       var seen = {};
@@ -83,10 +86,19 @@
   /* the real chord's name in the info line: the key's spelling when this chord came from a progression, else the book's */
   function soundingName(c) { return spelledName || Chords.name(sounding(c)); }
   function capoText() { return t("capo") + " " + set.capo; }
+  /* the jazz layer is a second list, picked by the 指型 row (1.5.0). A chord with no jazz shape always shows the all
+     list, even when the saved filter is jazz (section 16.4). */
+  function jazzOn() { return set.filter === "jazz" && Chords.canJazz(chord()); }
+  function pool(c) {
+    var l = set.filter === "jazz" && Chords.canJazz(c) ? Chords.jazzVoicings(c) : Chords.voicings(c);
+    return set.sort === "pos" ? Chords.byPosition(l) : l;
+  }
   function list() {
-    var all = Chords.voicings(chord());
-    all = set.sort === "pos" ? Chords.byPosition(all) : all;
-    if (temp && temp.name === Chords.name(chord())) all = [temp.v].concat(all);
+    var all = pool(chord());
+    /* a temp is only prepended when the pool does not already hold those frets: the jazz layer can make a shape
+       temporary in one list while it is a normal member of the other, and All must stay 24 distinct shapes (1.5.0) */
+    if (temp && temp.name === Chords.name(chord()) && !all.some(function (v) { return v.frets.join(",") === temp.v.frets.join(","); }))
+      all = [temp.v].concat(all);
     return all;
   }
   function remember() {
@@ -166,9 +178,15 @@
       if (set.capo) head += " · " + capoText() + " · " + t("sounds", { c: soundingName(c) });
       idx = t("of", { i: set.cur.i + 1, n: cur.list.length });
     }
+    /* the family name is the last word, only in the jazz list: a temporary finder or progression shape has no family.
+       The fallback order is .tight, then the family, then the position, then (with a capo) i / n; the frets, capo and
+       real chord never go (section 16.4). */
+    var fam = jazzOn() && v && v.fam ? " · " + Chords.JAZZ_LABEL[v.fam] : "";
+    var pos = v ? (v.pos === 0 ? t("open") : t("fret", { n: v.pos })) : "";
     line.classList.remove("tight");
-    line.textContent = v ? head + " · " + idx + " · " + (v.pos === 0 ? t("open") : t("fret", { n: v.pos })) : "";
+    line.textContent = v ? head + " · " + idx + " · " + pos + fam : "";
     if (line.scrollWidth > line.clientWidth) line.classList.add("tight");
+    if (line.scrollWidth > line.clientWidth && fam) line.textContent = v ? head + " · " + idx + " · " + pos : "";
     if (line.scrollWidth > line.clientWidth) line.textContent = v ? head + " · " + idx : "";
     if (line.scrollWidth > line.clientWidth && set.capo) line.textContent = head;
     /* one cell per string, low E first, so what the hand plays can be read off: the note it sounds at this capo and its
@@ -349,6 +367,15 @@
     set.cur.i = Math.max(0, l.map(function (x) { return x.frets.join(","); }).indexOf(id));
     sfx("tick"); store(); show();
   }
+  /* 全部 / 爵士 takes effect at once, like the order and the sound: keep the same frets when the new list has them,
+     else the first shape; the saved filter is not undone by Back (1.5.0). */
+  function setFilter(to) {
+    var v = current().v;
+    set.filter = to;
+    var l = list(), id = v ? v.frets.join(",") : "";
+    set.cur.i = Math.max(0, l.map(function (x) { return x.frets.join(","); }).indexOf(id));
+    sfx("tick"); store(); show();
+  }
   /* the header's view button cycles the four pictures: box, neck, degree map, improv */
   function nextView() { set.view = VIEWS[(VIEWS.indexOf(set.view) + 1) % VIEWS.length]; sfx("tick"); store(); show(); }
   $("view").addEventListener("click", nextView);
@@ -406,6 +433,21 @@
       }));
     });
     $("recentH").style.display = set.recent.length ? "" : "none";
+    /* 指型 / Shapes: only a chord with jazz shapes gets the row; the saved choice stays underneath when it hides */
+    var hasJazz = Chords.canJazz(pick);
+    $("jbar").style.display = hasJazz ? "" : "none";
+    $("jbarH").textContent = t("shapes");
+    var jb = $("jbarCells"); jb.innerHTML = "";
+    if (hasJazz) {
+      jb.appendChild(choice(t("allCards"), set.filter === "all", function () {
+        if (set.filter === "all") { sfx("tick"); return; }
+        setFilter("all"); buildPicker();
+      }));
+      jb.appendChild(choice(t("jazz"), set.filter === "jazz", function () {
+        if (set.filter === "jazz") { sfx("tick"); return; }
+        setFilter("jazz"); buildPicker();
+      }));
+    }
     var ord = $("sorts"); ord.innerHTML = "";
     ["common", "pos"].forEach(function (id, i) {
       ord.appendChild(choice(T.orders[i], set.sort === id, function () { if (set.sort !== id) setSort(id); else sfx("tick"); buildPicker(); }));
@@ -571,8 +613,20 @@
     if (!go(c, 0)) { show(); return; }   /* unreachable: every progression chord has a shape */
     spelledName = spelled && spelled !== Chords.name(actual) ? spelled : null;
     md = { name: Chords.name(c), i: -1, ctx: { key: r.key, minor: r.p.key === "min", label: t(r.p.key === "min" ? "keyMin" : "keyMaj", { k: r.keyName }) }, sc: null };
-    var l = list(), id = v ? v.frets.join(",") : "";
-    set.cur.i = Math.max(0, l.map(function (x) { return x.frets.join(","); }).indexOf(id));
+    /* under the jazz filter the card played a shape that may not be in the jazz list: start clean, then add that
+       shape first as a temporary one (no family name). Under All, keep 1.4.10's behavior: a finder temp on the same
+       chord stays and list() still puts it first. */
+    var jazz = set.filter === "jazz" && Chords.canJazz(c);
+    if (jazz) temp = null;
+    var l = jazz ? pool(c) : list(), id = v ? v.frets.join(",") : "";
+    var at = l.map(function (x) { return x.frets.join(","); }).indexOf(id);
+    if (at < 0 && v && jazz) {
+      temp = { name: Chords.name(c), v: { frets: v.frets.slice(), fingers: v.fingers || Chords.assignFingers(v.frets), tier: v.tier || 0,
+        rank: v.rank || 0, pos: v.pos === undefined ? Chords.position(v.frets) : v.pos,
+        barre: v.barre === undefined ? Chords.fingerCount(v.frets).barre : v.barre } };
+      at = 0;
+    }
+    set.cur.i = Math.max(0, at);
     sfx("ok"); store(); show();
   }
   function focusProg(d) {
@@ -591,9 +645,11 @@
   /* ---------------- the finder (section 3.4) ---------------- */
   var fs = null;     /* {frets, base} */
   var finderFromPicker = false;   /* back from a finder opened by the picker returns there (1.4.3) */
+  var finderFrom = null;          /* the chord the finder was opened from, for a rootless shape it owns (1.5.0) */
   var finder = $("finder");
   function openFinder(fromPicker) {
     finderFromPicker = fromPicker === true;
+    finderFrom = chord();
     var v = current().v, frets = v ? v.frets.slice() : [-1, 3, 2, 0, 1, 0];
     fs = { frets: frets, base: Math.min(12, Draw.baseFret(frets)) };
     finder.classList.add("open");
@@ -655,8 +711,13 @@
     if (!ids.length) { sfx("err"); return; }
     /* the finder names the real chord; the main screen holds the shape under the capo, so it comes back down (15.3) */
     var c = Chords.transpose({ root: ids[0].root, q: ids[0].q, bass: ids[0].bass }, -set.capo), frets = fs.frets.slice();
-    var l = Chords.voicings(c);
-    l = set.sort === "pos" ? Chords.byPosition(l) : l;
+    /* A rootless shape names another chord by its notes (Cmaj9's xx2433 reads as Em7, section 16.4). Under the jazz
+       filter, when the shape is one the finder was opened from, that chord is what "看这个和弦" means: the finder's
+       name stays the notes' name, but the main screen keeps the intent. */
+    if (set.filter === "jazz" && finderFrom && Chords.canJazz(finderFrom) &&
+      Chords.jazzVoicings(finderFrom).some(function (v) { return v.frets.join(",") === frets.join(","); }))
+      c = finderFrom;
+    var l = pool(c);
     var i = l.map(function (v) { return v.frets.join(","); }).indexOf(frets.join(","));
     temp = null;
     spelledName = null;
@@ -671,6 +732,7 @@
     sfx("ok");
     finder.classList.remove("open"); fs = null;
     finderFromPicker = false;
+    finderFrom = null;
     set.cur = { root: c.root, q: c.q, bass: c.bass, i: i };
     remember(); store(); show();
   }
