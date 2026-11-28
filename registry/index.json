@@ -27,7 +27,7 @@
         ".....000000.....",
         "................"
       ],
-      "version": "1.7.4",
+      "version": "1.7.5",
       "released": "2026-10-28",
       "updated": "2026-11-28",
       "description": "六十秒一关：钩金块、躲地雷，借爆炸开路；十关后老王也来抢。",
@@ -40,8 +40,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/lao-zhang/index.html",
-      "sha256": "50fb0c5d1481f8669edc85f0b32e8557e05b9601e985dd8f6e4b850c0fe13b1e",
-      "bytes": 216017
+      "sha256": "c3b86d3da23b27213d20416a72e521b750d33b2b0d232b5c0455a95d095b5119",
+      "bytes": 215494
     },
     {
       "spec": "lopda/1",
@@ -254,7 +254,7 @@
         "...000000000....",
         "................"
       ],
-      "version": "2.1.1",
+      "version": "2.1.2",
       "released": "2026-10-21",
       "updated": "2026-11-28",
       "description": "十二页纸塔，十分钟一轮：钥匙、墨铺、怪物特技、炸弹与圣水，每一步都要取舍。",
@@ -267,7 +267,7 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/paper-tower/index.html",
-      "sha256": "fbbbfbf8dd05e321cbbed6cef63ad75489f707299a47816fdd1ab3a9e372dbe2",
+      "sha256": "13f556628e11cf812f46e63e3bfe514e9c21a41ea36e261d4e010387ccf3e58e",
       "bytes": 215748
     },
     {
@@ -520,7 +520,7 @@
         "....11111111....",
         "......1111......"
       ],
-      "version": "2.0.0",
+      "version": "2.0.1",
       "released": "2026-10-24",
       "updated": "2026-11-28",
       "description": "在字母盘上拼出单词，填满小小字谜格。拼对后中文显示在格下，再读出英文。",
@@ -540,7 +540,7 @@
         "wordbook"
       ],
       "path": "apps/crossing/index.html",
-      "sha256": "b4f5365f0327391d12ea9b526b05037a1f3c6785e642624b223a19322069936d",
+      "sha256": "9c21b2bfc0f80f49bcc040f41d149c8f2b31cc7529eaa5a005e666b7870e83ea",
       "bytes": 156129
     },
     {

@@ -177,10 +177,10 @@ test("destroy removes the listeners and the queued frame, and a remount works", 
   assert.equal(f.win.resize, undefined);
 });
 
-test("the menu draws in the four tones only, and maxScale caps the big word", () => {
+test("the menu draws in the four tones only, maxScale caps the big word, and the default cap is 5", () => {
   const items = [{ label: "AB" }, { label: "CD" }];
   const heights = {};
-  for (const [dpr, maxScale] of [[1, undefined], [1, 3], [2, undefined], [2, 3]]) {
+  for (const [dpr, maxScale] of [[1, undefined], [1, 5], [1, 3], [2, undefined], [2, 5], [2, 3]]) {
     const f = fake({ dpr });
     f.LoTitle.mount(f.canvas, { art: ART, items, title: { text: "NAME", sub: "sub" }, maxScale });
     f.settle();
@@ -189,6 +189,8 @@ test("the menu draws in the four tones only, and maxScale caps the big word", ()
     heights[dpr + ":" + (maxScale || "auto")] = paper.length / dpr;
   }
   /* lopix12 capitals are about 9 font pixels tall above the seam: the paper part is under that many scaled pixels */
+  assert.equal(heights["1:auto"], heights["1:5"], "without maxScale the word is capped at 5");
+  assert.equal(heights["2:auto"], heights["2:5"], "at dpr 2 too");
   assert.ok(heights["1:3"] < heights["1:auto"], JSON.stringify(heights));
   assert.ok(heights["2:3"] < heights["2:auto"], JSON.stringify(heights));
   assert.ok(heights["1:3"] <= 9 * 3 && heights["2:3"] <= 9 * 3, "at most 3 LCD pixels a font pixel: " + JSON.stringify(heights));

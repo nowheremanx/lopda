@@ -15,7 +15,7 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 1. Keep an empty block before your own scripts, and run the bundler:
 
    ```html
-   <script data-lo-title="0.1.1"></script>
+   <script data-lo-title="0.1.2"></script>
    ```
 
    `node tools/bundle-app.mjs registry/apps/<id>` fills it with the released copy and writes a `data-lo-font` block
@@ -60,7 +60,7 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 | `index` | the chosen item at first. |
 | `note` | the bar's line while the chosen item has no `status` (a record, a save warning). |
 | `hint` | the keys, drawn after the up and down arrows this file draws (so leave the arrows out of the text). |
-| `maxScale` | optional: the largest size of the big word, in LCD pixels a font pixel. Without it the word is as big as fits, at most 6. |
+| `maxScale` | optional: the largest size of the big word, in LCD pixels a font pixel. Without it the word is as big as fits, at most 5. |
 | `calm` | optional: the picture row from which the menu may cover it (default two thirds down). |
 | `onMove(i)`, `onPick(i)`, `onLocked(i)` | item `i` became the chosen one; was picked; was picked but is locked. Play the sounds here. |
 
