@@ -72,6 +72,7 @@ footer button{flex:1;min-width:0}
 .qual b{font-size:15px}
 .qual span{font-size:13px}
 #tofind{width:100%;margin-top:16px}
+#phelp{width:100%;margin-top:16px}
 #vol{margin-top:0}
 /* the finder: x / o over each string, then five frets of six cells */
 #fdown,#fup{min-width:48px;font-size:20px;font-weight:bold}
@@ -107,6 +108,13 @@ footer button{flex:1;min-width:0}
 /* the progressions' filter row, fixed above the scrolling cards (1.4.5) */
 #gbar{flex:none;display:flex;padding:0 12px 8px}
 #gbar button{flex:1}
+/* the help screen (1.5.3): ten short sections, read on one scrolling page */
+.help .hsec{border-top:2px solid #1f2a14;padding:10px 0 4px}
+.help .hsec:first-child{border-top:0;padding-top:4px}
+.help h3{font-size:15px;color:#1f2a14;font-weight:bold;margin:0 0 6px}
+.help .hrow{font-size:14px;line-height:1.5;margin:0 0 6px;overflow-wrap:anywhere}
+.help .hrow b{font-weight:bold}
+.help .muted{color:#4a5a32}
 </style>
 </head>
 <body>
@@ -133,6 +141,7 @@ footer button{flex:1;min-width:0}
     <h3 id="sortH"></h3><div id="sorts" class="grid2"></div>
     <h3 id="volH"></h3><div id="vol" class="grid3"></div>
     <h3 id="capoH"></h3><div id="capo" class="grid4"></div>
+    <button id="phelp"></button>
   </div>
 </div>
 
@@ -154,6 +163,11 @@ footer button{flex:1;min-width:0}
 <div id="whyfull" class="screen">
   <header><button id="wback"></button><b id="wtitle"></b></header>
   <div class="body"><div id="wtext"></div><div id="wlegend"></div></div>
+</div>
+
+<div id="help" class="screen help">
+  <header><button id="hback"></button><b id="htitle"></b></header>
+  <div class="body" id="hbody"></div>
 </div>
 
 <script data-src="src/chords.js">
@@ -1788,7 +1802,7 @@ var Scales = (function () {
   var T = EN ? {
     strum: "Strum", arp: "Arpeggio", prev: "Prev", next: "Next", prevScale: "Prev scale", nextScale: "Next scale",
     mute: "Mute", unmute: "Sound on", whyTitle: "About the scale", common: "Common", pos: "Position", box: "Box", neck: "Neck", degrees: "Degrees", improv: "Improv",
-    open: "open", fret: "fret {n}", of: "{i} / {n}", back: "Back", ok: "OK", pick: "Pick a chord", find: "Find",
+    open: "open", fret: "fret {n}", of: "{i} / {n}", back: "Back", ok: "OK", pick: "Pick a chord", find: "Find", help: "Help",
     search: "C#m7b5, D/F#, Bbmaj7", unknown: "This book has {n} qualities ({q} is not one)", unknownEmpty: "Type a chord name", root: "Root", bass: "Bass", none: "none", recent: "Recent",
     byFrets: "Find by frets", sound: "Sound", vol: ["Off", "Low", "Mid"], see: "Show chord",
     listen: "Play", noChord: "Not one of this book's {n} qualities", also: "also ", posLabel: "fret {n}",
@@ -1802,7 +1816,7 @@ var Scales = (function () {
   } : {
     strum: "扫弦", arp: "分解", prev: "上一个", next: "下一个", prevScale: "上一种音阶", nextScale: "下一种音阶",
     mute: "静音", unmute: "开声", whyTitle: "音阶说明", common: "常用", pos: "把位", box: "框图", neck: "指板", degrees: "度数", improv: "即兴",
-    open: "开放", fret: "第 {n} 把位", of: "{i} / {n}", back: "返回", ok: "好", pick: "选和弦", find: "找",
+    open: "开放", fret: "第 {n} 把位", of: "{i} / {n}", back: "返回", ok: "好", pick: "选和弦", find: "找", help: "说明",
     search: "C#m7b5、D/F#、Bbmaj7", unknown: "这个版本只收 {n} 种和弦（认不出 {q}）", unknownEmpty: "先输入一个和弦名", root: "根音", bass: "低音（斜线和弦）", none: "无", recent: "最近看过",
     byFrets: "在指板上点出和弦", sound: "声音", vol: ["关", "小", "中"], see: "看这个和弦",
     listen: "听", noChord: "不是这一版的 {n} 种和弦", also: "也读作 ", posLabel: "{n} 品起",
@@ -1814,6 +1828,122 @@ var Scales = (function () {
     legend: "■ 根音 ● 和弦音 ○ 延伸音 × 避免音", inKey: "按 {k}和这个和弦的音选的。",
     noVoicing: "这个和弦没有按法"
   };
+  /* the help screen's words (1.5.3): ten short sections in the UI's own terms. Nothing here changes the book; it
+     only says what the screens already do (docs/design/chord-book.md 17). A row is [label, sentence], or with a
+     third true an unlabelled muted line. */
+  var HELP = EN ? [
+    { h: "Reading the picture", rows: [
+      ["Box", "a dot is a fretted note and its number is the finger; a square is the root, a bar is a barre."],
+      ["Neck", "the shape on 15 frets; its notes are big dots (the root a square), the chord's other notes small ones."],
+      ["Degrees", "every place in the box's five frets is named by its degree; the notes being held are reversed."],
+      ["Improv", "a scale over 15 frets; root square, chord tone dot, tension ring, avoid cross."],
+      ["Tapping", "a tap on the picture plays just that note; a tap on a sounding string below plays that string alone. A long press on Strum is the arpeggio."],
+      ["", "■ root · ● chord tone · ○ tension · × avoid", true]
+    ] },
+    { h: "Chord names", rows: [
+      ["Name", "root + quality, like Cmaj7; the note after a slash is another bass, like D/F#."],
+      ["Enharmonics", "C#/Db and Eb/D# appear only in the picker's root and bass grids; names, degrees and saves use the book's spelling (C#, Eb)."],
+      ["Scope", "32 qualities in 6 groups; this book has these, in standard tuning (EADGBE)."]
+    ] },
+    { h: "Shapes", rows: [
+      ["Common / Position", "two orders of the same shapes; at most 24 per chord."],
+      ["Position", "fret N is counted from the capo; with capo 2, fret 1 on the picture is fret 3 on the guitar."],
+      ["Open", "open strings are played; an open shape sits near the nut."],
+      ["No shape", "some root / quality / bass combinations have no shape in this book; it says \"No voicing for this chord\" and the screen stays."]
+    ] },
+    { h: "Degrees and scales", rows: [
+      ["Degrees", "R root; 3 / b3 third; 5 / b5 / #5 fifth; 7 / b7 seventh; 9 / b9 / #9, 11 / #11, 13 / b13 are extensions."],
+      ["Tension / avoid", "a tension is colour you can hold; an avoid note is a half step over a chord tone (or the 3 over a sus4): pass through it."],
+      ["Improv", "square root, filled dot chord tone, ring tension, cross avoid; chord tones missing from a pentatonic or blues scale are added."]
+    ] },
+    { h: "Capo", rows: [
+      ["Shape stays", "you pick a shape; with capo 2, C's shape sounds D."],
+      ["Follows the capo", "the info line reads \"Capo 2 · sounds D\"; scales, progressions and the note under each string use the sounding pitch."],
+      ["Picture stays", "the picture and shape list do not move with the capo; capo 0 is the same as no capo."]
+    ] },
+    { h: "Jazz shapes", rows: [
+      ["Filter", "All / Jazz in the picker; it only changes the shapes you see, not the chord, search, finder or sound."],
+      ["Five families", "Shell (3 strings: root + third + seventh, or a sixth / added 9 / 11 when there is no seventh), Drop 2 / Drop 3 (4-string drop voicings), Rootless (4 strings, no root), Triad (3 strings)."],
+      ["No Shell", "a 9, 13 or 7b9 must sound its extension, so it has no Shell; three strings cannot hold it."],
+      ["The finder's name", "a Rootless shape leaves out the root, so the finder names it by its notes; it may read as another chord (Cmaj9's xx2433 reads as Em7)."]
+    ] },
+    { h: "Progressions", rows: [
+      ["Roman numerals", "I (or i) is the tonic, ii, IV and V are degrees; the 6 in V6 / I6 is the first inversion (third in the bass), 6/4 the second (fifth in the bass)."],
+      ["Tonic only", "keeps only the cards where this chord is I (or i) in its key; every visit starts with all of them."],
+      ["Play", "one chord a bar; tap again to stop. A chord chip opens it; the header's Back returns to the same cards, filter and scroll."]
+    ] },
+    { h: "Finder", rows: [
+      ["x / o / ·", "x is muted, o open, · a held string (tap to mute)."],
+      ["Position", "- / + move the whole shape; open and muted strings stay."],
+      ["Name", "named by the sounding notes; it may have more than one reading (\"also …\")."],
+      ["Temporary shape", "a shape not in the book is shown first as a temporary one and goes when the chord changes."]
+    ] },
+    { h: "Sound", rows: [
+      ["Strum / arpeggio", "Strum plays every sounding string; a long press turns the button into Arpeggio, which sounds on release."],
+      ["Mute", "turns all sound off; tap again for the last level that made a sound. The picker's Sound Off / Low / Mid is the same switch."],
+      ["One note", "a tap on the picture or on a sounding string below plays just that note."]
+    ] },
+    { h: "Scope", rows: [
+      ["This book", "32 qualities, standard tuning EADGBE, capo 0–12; other tunings and a left-handed layout are not covered."],
+      ["Examples", "the progressions are common harmonic patterns; no songs are named."]
+    ] }
+  ] : [
+    { h: "读图", rows: [
+      ["框图", "点是指按的品，点里的数字是手指；方块是根音，横条是横按。"],
+      ["指板", "15 品上的按法；按的是大点，和弦的其他音是小点。"],
+      ["度数", "五个品上每个位置写音级；在按的音反白。"],
+      ["即兴", "15 品的音阶；方块根音，实心点和弦音，空心圈延伸音，叉避免音。"],
+      ["点图", "点一个位置只放那个音；底下一排响的弦也能点。长按扫弦是分解。"],
+      ["", "■ 根音 · ● 和弦音 · ○ 延伸音 · × 避免音", true]
+    ] },
+    { h: "和弦名", rows: [
+      ["名字", "根音 + 性质，如 Cmaj7；斜线后的低音是另一个音，如 D/F#。"],
+      ["等音", "C#/Db、Eb/D# 只写在选和弦的根音和低音格子里；和弦名、音级和存档用书里的名字（C#、Eb）。"],
+      ["范围", "32 种性质分 6 组；这一版只收这些，标准调弦 EADGBE。"]
+    ] },
+    { h: "按法", rows: [
+      ["常用 / 把位", "同一批按法的两种顺序；每个和弦最多 24 条。"],
+      ["把位", "第 N 把位从变调夹算起；capo 2 时，图上的第 1 品是琴上的第 3 品。"],
+      ["开放", "空弦参与；开放按法通常就在琴枕附近。"],
+      ["没有按法", "有些根音 / 性质 / 低音组合这一版没有按法，会提示「这个和弦没有按法」，主屏不动。"]
+    ] },
+    { h: "音级和音阶", rows: [
+      ["音级", "R 根音；3 / b3 三音；5 / b5 / #5 五音；7 / b7 七音；9 / b9 / #9、11 / #11、13 / b13 是延伸音。"],
+      ["延伸音 / 避免音", "延伸音是色彩，可以停；避免音是和弦音上方半音（挂四上的 3 也算），只能经过。"],
+      ["即兴", "方块根音，实心点和弦音，空心圈延伸音，叉避免音；五声和布鲁斯缺的和弦音会补上。"]
+    ] },
+    { h: "变调夹", rows: [
+      ["手型不变", "选的是手型；capo 2 时 C 的按法实际响 D。"],
+      ["跟着走", "信息行写「变调夹 2 · 实际 D」；音阶、连接和底部每根弦的音名都按实际音算。"],
+      ["图不变", "图和按法列表不随 capo 变；capo 0 和没有变调夹时一样。"]
+    ] },
+    { h: "爵士层", rows: [
+      ["指型", "选和弦里的「全部 / 爵士」；只换看的按法，不改和弦、搜索、反查和声音。"],
+      ["五个家族", "Shell（3 根弦：根音 + 三音 + 七音；没有七音时用六音或加的 9 / 11）、Drop 2 / Drop 3（4 根弦的 drop 排列）、Rootless（4 根弦，不弹根音）、Triad（3 根弦的三和弦）。"],
+      ["没有 Shell 的", "9、13、7b9 这类必须响延伸音的性质没有 Shell，三根弦放不下。"],
+      ["反查的名字", "Rootless 故意不弹根音，反查按它的音命名，可能读出另一个和弦（Cmaj9 的 xx2433 读作 Em7）。"]
+    ] },
+    { h: "进行", rows: [
+      ["罗马数字", "I（或 i）是主和弦，ii、IV、V 是级数；V6 / I6 的 6 是第一转位（三音在低音），6/4 是第二转位（五音在低音）。"],
+      ["只看主和弦", "只留下这个和弦在它调里是 I（或 i）的卡；每次打开都从全部开始。"],
+      ["听", "一小节一个和弦；再点「停」。点卡上的和弦打开它；头部的「返回」回到刚才那一屏、同一个筛选和滚动位置。"]
+    ] },
+    { h: "反查", rows: [
+      ["x / o / ·", "x 不弹，o 空弦，· 是按住的弦（点一下变静音）。"],
+      ["移把位", "- / + 把整个指型一起移，空弦和静音弦不动。"],
+      ["名字", "按实际音命名，可能有多个读法（也读作 …）。"],
+      ["临时按法", "不在书里的按法作为临时按法排在第一，换和弦就消失。"]
+    ] },
+    { h: "声音", rows: [
+      ["扫弦 / 分解", "扫弦一次扫过响的弦；长按「扫弦」，字变成「分解」，松手才响。"],
+      ["静音", "关掉所有声音；再点回到上次有声的一级。选和弦里的「声音 关 / 小 / 中」是同一个开关。"],
+      ["单音", "点图上一个位置或底下一根响的弦，只放那个音。"]
+    ] },
+    { h: "范围", rows: [
+      ["这一版", "32 种性质、标准调弦 EADGBE、capo 0–12；其他定弦和左手布局不做。"],
+      ["例子", "进行是常见的和声套路，不写歌名。"]
+    ] }
+  ];
   function t(k, vars) { var s = T[k]; if (vars) for (var v in vars) s = s.split("{" + v + "}").join(vars[v]); return s; }
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
@@ -2024,6 +2154,33 @@ var Scales = (function () {
     sfx("tap");
   }
   function closeWhy() { whyOpen = false; $("whyfull").classList.remove("open"); sfx("tap"); }
+  /* the help screen (1.5.3): opened from the picker's last row, one scrolling page of the terms the UI uses. The
+     picker stays open behind it, so B (or 返回) goes back there and a second B closes the picker. */
+  var helpOpen = false;
+  function buildHelp() {
+    var body = $("hbody");
+    body.innerHTML = "";
+    HELP.forEach(function (sec) {
+      var box = el("div", "hsec");
+      box.appendChild(el("h3", "", sec.h));
+      sec.rows.forEach(function (r) {
+        var p = el("p", "hrow" + (r[2] ? " muted" : ""));
+        if (r[0]) p.appendChild(el("b", "", r[0] + (EN ? ": " : "：")));
+        p.appendChild(document.createTextNode(r[1]));
+        box.appendChild(p);
+      });
+      body.appendChild(box);
+    });
+  }
+  function openHelp() {
+    helpOpen = true;
+    $("help").classList.add("open");
+    $("hbody").scrollTop = 0;
+    sfx("tap");
+  }
+  function closeHelp() { helpOpen = false; $("help").classList.remove("open"); sfx("tap"); }
+  $("phelp").addEventListener("click", openHelp);
+  $("hback").addEventListener("click", closeHelp);
   function paint() {
     var cur = current(), c = chord();
     if (!cur.v) return;
@@ -2561,6 +2718,7 @@ var Scales = (function () {
   /* ---------------- keys (section 7) ---------------- */
   PAD.on("press", function (k) {
     if (whyOpen) { if (k === "b") closeWhy(); return; }
+    if (helpOpen) { if (k === "b") closeHelp(); return; }
     if (gl) {
       if (k === "b") { sfx("tap"); closeProgs(); }
       else if (k === "up" || k === "left") focusProg(-1);
@@ -2610,6 +2768,8 @@ var Scales = (function () {
   $("gfilter").textContent = t("tonicOnly");
   $("fback").textContent = t("back"); $("wback").textContent = t("back");
   $("fplay").textContent = t("listen"); $("fsee").textContent = t("see");
+  $("phelp").textContent = t("help"); $("hback").textContent = t("back"); $("htitle").textContent = t("help");
+  buildHelp();
   document.documentElement.lang = EN ? "en" : "zh";
 
   function begin(s) {
