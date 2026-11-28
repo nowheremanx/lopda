@@ -68,6 +68,8 @@ test("golden list: the shape a guitarist expects comes first under Common", () =
     Cmaj7: "x32000", Dmaj7: "xx0222", Fmaj7: "xx3210", Gmaj7: "320002", Amaj7: "x02120",
     Asus2: "x02200", Asus4: "x02230", Dsus2: "xx0230", Dsus4: "xx0233", Esus4: "022200", Cadd9: "x32030",
     Cmaj9: "x3243x", C13: "x30355", "E7#9": "076780", "C6/9": "x32233", Cm11: "x31311", Cadd11: "x32011",
+    "E7b9": "07676x", C7b5: "x34310", "C7#5": "x36350",
+    "Cmaj7#11": "x34000", Cm13: "x30345", C9sus4: "x3333x", Cmadd9: "x3103x",
     "D/F#": "2x0232", "G/B": "x20003", "C/G": "332010"
   };
   for (const [name, want] of Object.entries(golden)) {
@@ -146,7 +148,7 @@ test("barres: a guessed finder shape is fingered by fingerCount, so x12222 has n
   assert.ok(C.barreFromFingers(frets, fingers), "the clamped guess is not a barre");
 });
 
-test("every one of the 12 x 25 chords has at least 3 voicings, and every voicing keeps the rules", () => {
+test("every one of the 12 x 32 chords has at least 3 voicings, and every voicing keeps the rules", () => {
   for (const c of every()) {
     const list = C.voicings(c);
     assert.ok(list.length >= 3, `${C.name(c)} has ${list.length}`);
@@ -181,6 +183,7 @@ test("names: every chord's name reads back as the same chord; aliases and enharm
   same("CM9", "Cmaj9"); same("CΔ9", "Cmaj9"); same("Cma9", "Cmaj9"); same("Cmajor9", "Cmaj9");
   same("Cdom13", "C13"); same("C7(#9)", "C7#9"); same("C69", "C6/9"); same("C6add9", "C6/9"); same("CM6/9", "C6/9");
   same("Cmin11", "Cm11"); same("C-11", "Cm11"); same("Cadd4", "Cadd11"); same("C(add11)", "Cadd11");
+  same("CmAdd9", "Cmadd9"); same("CmADD9", "Cmadd9"); same("Cm(ADD9)", "Cmadd9");
   assert.equal(C.parse("CM11"), null, "a major 11 is not this book's minor 11");
   assert.equal(C.parse("Cm6/9"), null, "a minor 6/9 is not this book's major 6/9");
   assert.equal(C.parse("cM11"), null, "the reject is not case sensitive either");
@@ -190,12 +193,30 @@ test("names: every chord's name reads back as the same chord; aliases and enharm
     assert.equal(C.parse(name).q, q, `${name} reads as ${q}`);
     assert.equal(C.name(C.parse(name)), name, `${name} is written back the same way`);
   }
+  /* 1.4.8's three altered dominants, and aug7 as another name for 7#5 (not a second quality) */
+  for (const [name, q] of [["C7b9", "7b9"], ["C7b5", "7b5"], ["C7#5", "7#5"]]) {
+    assert.equal(C.parse(name).q, q, `${name} reads as ${q}`);
+    assert.equal(C.name(C.parse(name)), name, `${name} is written back the same way`);
+  }
+  for (const [a, b] of [["C7(b9)", "C7b9"], ["C7-9", "C7b9"], ["C7(b5)", "C7b5"], ["C7-5", "C7b5"],
+    ["C7(#5)", "C7#5"], ["C7+5", "C7#5"], ["C7+", "C7#5"], ["Caug7", "C7#5"], ["C+7", "C7#5"]]) same(a, b);
+  assert.equal(C.QUALS.filter((x) => x.id === "aug7").length, 0, "aug7 is an alias, not a quality of its own");
+  assert.equal(C.QUALS.filter((x) => x.id === "7#5").length, 1);
   assert.equal(C.parse("Cm").q, "m");
   assert.equal(C.parse("CM").q, "");
   assert.equal(C.parse("Bb").root, 10);
   assert.equal(C.parse("Bbm").q, "m");
   assert.equal(C.parse("Bb5").q, "5");
-  for (const bad of ["", "H", "Cxyz", "C/H", "CM11", "Cm6/9", "Cmaj13", "Cm13", "C7b9", "Cmaj13#11", "C9sus4", "Cmadd9", "12", null, 7]) assert.equal(C.parse(bad), null, String(bad));
+  /* 1.4.9's four colours: names players write, and the canonical spelling back */
+  for (const [name, q] of [["Cmaj7#11", "maj7#11"], ["Cm13", "m13"], ["C9sus4", "9sus4"], ["Cmadd9", "madd9"]]) {
+    assert.equal(C.parse(name).q, q, `${name} reads as ${q}`);
+    assert.equal(C.name(C.parse(name)), name, `${name} is written back the same way`);
+  }
+  for (const [a, b] of [["CM7#11", "Cmaj7#11"], ["CΔ7#11", "Cmaj7#11"], ["Cma7#11", "Cmaj7#11"], ["Cmaj7(#11)", "Cmaj7#11"],
+    ["Cmin13", "Cm13"], ["C-13", "Cm13"], ["C9sus", "C9sus4"], ["Cminadd9", "Cmadd9"], ["C-add9", "Cmadd9"], ["Cm(add9)", "Cmadd9"]]) same(a, b);
+  for (const bad of ["", "H", "Cxyz", "C/H", "CM11", "CM13", "CMadd9", "CM(add9)", "Cm6/9", "Cmaj13", "Cmaj13#11", "Cm7#11", "C13sus4", "12", null, 7]) assert.equal(C.parse(bad), null, String(bad));
+  assert.equal(C.parse("CM7#11").q, "maj7#11", "the uppercase M still spells the major 7 #11");
+  assert.equal(C.parse("Cm7#11"), null, "a minor 7 #11 is not this book's major 7 #11");
 });
 
 test("the picker's labels: the fixed names with the common enharmonic beside them (1.4.5)", () => {
@@ -210,21 +231,26 @@ test("the picker's labels: the fixed names with the common enharmonic beside the
   assert.equal(C.name({ root: 3, q: "", bass: 1 }), "Eb/C#", "the fixed names, even for a bass written enharmonically");
 });
 
-test("the picker's six groups: the new qualities sit where the design says (1.4.7)", () => {
+test("the picker's six groups: the new qualities sit where the design says (1.4.7, 1.4.8, 1.4.9)", () => {
   assert.equal(C.GROUPS.length, 6);
   assert.deepEqual([...C.GROUPS.map((g) => g.zh)], ["三和弦", "七和弦", "挂留", "加音、六", "九、十一、十三", "变化属七"]);
   assert.deepEqual([...C.GROUPS.map((g) => g.en)], ["Triads", "Sevenths", "Suspended", "Added, sixths", "Ninths, elevenths, thirteenths", "Altered dominants"]);
   const group = (id) => C.qual(id).group;
-  for (const id of ["6/9", "add11", "add9", "6", "m6"]) assert.equal(group(id), 3, id);
-  for (const id of ["9", "m9", "maj9", "13", "m11"]) assert.equal(group(id), 4, id);
-  assert.equal(group("7#9"), 5);
-  assert.equal(C.QUALS.filter((q) => q.group === 5).length, 1, "7#9 is the only altered dominant in this batch");
+  for (const id of ["6/9", "add11", "add9", "6", "m6", "madd9"]) assert.equal(group(id), 3, id);
+  for (const id of ["9", "m9", "maj9", "13", "m11", "maj7#11", "m13"]) assert.equal(group(id), 4, id);
+  for (const id of ["7#9", "7b9", "7b5", "7#5"]) assert.equal(group(id), 5, id);
+  assert.equal(group("9sus4"), 2);
+  assert.equal(C.QUALS.filter((q) => q.group === 5).length, 4, "7#9 plus the three altered dominants of 1.4.8");
+  assert.equal(C.QUALS.filter((q) => q.group === 2).length, 4, "sus2, sus4, 7sus4 and 1.4.9's 9sus4");
+  assert.equal(C.QUALS.filter((q) => q.group === 3).length, 6, "the added and sixth chords, with 1.4.9's madd9");
+  assert.equal(C.QUALS.filter((q) => q.group === 4).length, 7, "the ninth, eleventh and thirteenth chords, with 1.4.9's two");
+  assert.equal(C.QUALS.length, 32);
   C.QUALS.forEach((q) => assert.ok(q.group >= 0 && q.group < C.GROUPS.length, q.id));
 });
 
-/* ---------------- the qualities with no voicing (1.4.4, 1.4.7) ---------------- */
+/* ---------------- the qualities with no voicing (1.4.4, 1.4.7, 1.4.9) ---------------- */
 
-test("exactly sixteen root / quality / bass combinations have no voicing, the eight of 1.4.4 and the eight of 1.4.7", () => {
+test("exactly eighteen root / quality / bass combinations have no voicing: the old seventeen plus Cm13/B (1.4.9)", () => {
   const empty = [];
   for (let root = 0; root < 12; root++) for (const Q of C.QUALS) for (let bass = 0; bass < 12; bass++) {
     if (bass === root) continue;
@@ -232,9 +258,11 @@ test("exactly sixteen root / quality / bass combinations have no voicing, the ei
   }
   const want = [
     "Ab9/B", "Ebm9/G", "Ebm9/Bb", "Ebm9/B", "Bbm9/D", "Bbm9/F", "Bbm9/F#", "Bbm9/B",
-    "D7#9/Eb", "F7#9/C", "F7#9/C#", "F7#9/Bb", "A7#9/Bb", "Bb7#9/Eb", "Ab6/9/B", "Bbmaj9/C#"
+    "D7#9/Eb", "F7#9/C", "F7#9/C#", "F7#9/Bb", "A7#9/Bb", "Bb7#9/Eb", "Ab6/9/B", "Bbmaj9/C#",
+    "C7b9/B",
+    "Cm13/B"
   ];
-  assert.equal(empty.length, 16);
+  assert.equal(empty.length, 18);
   assert.deepEqual(empty.slice().sort(), want.slice().sort());
 });
 
@@ -253,11 +281,12 @@ test("identify: each hand-written shape is named as itself first (an equivalent 
   assert.equal(C.name(C.identify(C.fr("x32010"))[0]), "C");
   assert.equal(C.name(C.identify(C.fr("x02010"))[0]), "Am7");
   assert.equal(C.name(C.identify(C.fr("2x0232"))[0]), "D/F#");
-  /* the six shapes of 1.4.7 name themselves first */
-  for (const [name, frets] of [["Cmaj9", "x3243x"], ["C13", "x30355"], ["E7#9", "076780"], ["C6/9", "x32233"], ["Cm11", "x31311"], ["Cadd11", "x32011"]])
+  /* the six shapes of 1.4.7, the three of 1.4.8 and the four of 1.4.9 name themselves first */
+  for (const [name, frets] of [["Cmaj9", "x3243x"], ["C13", "x30355"], ["E7#9", "076780"], ["C6/9", "x32233"], ["Cm11", "x31311"], ["Cadd11", "x32011"],
+    ["E7b9", "07676x"], ["C7b5", "x34310"], ["C7#5", "x36350"], ["Cmaj7#11", "x34000"], ["Cm13", "x30345"], ["C9sus4", "x3333x"], ["Cmadd9", "x3103x"]])
     assert.equal(C.name(C.identify(C.fr(frets))[0]), name, `${name} ${frets}`);
   assert.equal(C.identify(C.fr("xxxxx0")).length, 0, "one note is no chord");
-  assert.equal(C.identify(C.fr("x01230")).length, 0, "a cluster is no chord of the 25");
+  assert.equal(C.identify(C.fr("x01230")).length, 0, "a cluster is no chord of the 32");
   assert.equal(C.identify(C.fr("xxxxxx")).length, 0);
 });
 
@@ -300,6 +329,21 @@ test("tones: each chord tone carries its interval above the root, in stacking or
   assert.deepEqual(iv("C6/9"), [0, 4, 7, 9, 14], "the 6 stays a sixth");
   assert.deepEqual(iv("Cm11"), [0, 3, 7, 10, 14, 17]);
   assert.deepEqual(iv("Cadd11"), [0, 4, 7, 17], "an add11 is an eleventh, not a fourth");
+  /* 1.4.8: the altered b9 is a ninth, the altered fifth stays at 6 or 8 */
+  assert.deepEqual(iv("C7b9"), [0, 4, 7, 10, 13], "the b9 of a dominant is a flat ninth at 13, above the b7");
+  assert.deepEqual([...C.tones(C.parse("C7b9")).map((x) => x.pc)], [0, 4, 7, 10, 1]);
+  assert.equal(C.tones(C.parse("C7b9")).find((x) => x.lab === "b9").iv, 13);
+  assert.deepEqual(iv("C7b5"), [0, 4, 6, 10]);
+  assert.deepEqual(iv("C7#5"), [0, 4, 8, 10]);
+  /* 1.4.9: the #11 stacks to 18, the 13 to 21, and both new ninths are 14 */
+  assert.deepEqual(iv("Cmaj7#11"), [0, 4, 7, 11, 18]);
+  assert.deepEqual(iv("Cm13"), [0, 3, 7, 10, 14, 21], "the 13 is a thirteenth, above the 9");
+  assert.deepEqual(iv("C9sus4"), [0, 5, 7, 10, 14]);
+  assert.deepEqual(iv("Cmadd9"), [0, 3, 7, 14]);
+  assert.equal(C.tones(C.parse("Cmaj7#11")).find((x) => x.lab === "#11").iv, 18);
+  assert.equal(C.tones(C.parse("Cm13")).find((x) => x.lab === "13").iv, 21);
+  assert.equal(C.tones(C.parse("C9sus4")).find((x) => x.lab === "9").iv, 14);
+  assert.equal(C.tones(C.parse("Cmadd9")).find((x) => x.lab === "9").iv, 14);
 });
 
 test("strings: each string of a voicing names its pitch and its degree, low E first, a muted string null", () => {
@@ -419,23 +463,48 @@ test("progressions: the numerals name the inversions, and the blues counts its b
   assert.ok(blues.every((b) => b >= 1 && b <= 4), `${blues} bars a chord`);
 });
 
-test("progressions: the six new qualities have their cards, the last three of the 26 (1.4.7)", () => {
-  assert.equal(P.LIST.length, 26);
-  assert.deepEqual([...P.LIST.slice(-3).map((p) => p.id)], ["colours", "add11", "altered9"]);
+test("progressions: the 1.4.7 six, the 1.4.8 three and the 1.4.9 four have their cards, the last nine of the 32", () => {
+  assert.equal(P.LIST.length, 32);
+  assert.deepEqual([...P.LIST.slice(-9).map((p) => p.id)],
+    ["colours", "add11", "altered9", "altered-b9", "altered-fifth", "sharp11", "m13", "sus9", "minor-add9"]);
   const colours = P.LIST.find((p) => p.id === "colours");
   assert.deepEqual([...colours.ch].map((s) => [...s]), [[0, "maj9"], [9, "m11"], [5, "6/9"], [7, "13"]]);
   assert.deepEqual([...colours.rn], ["Imaj9", "vim11", "IV6/9", "V13"]);
   assert.deepEqual([...P.LIST.find((p) => p.id === "add11").rn], ["Iadd11", "IVadd11"]);
   assert.deepEqual([...P.LIST.find((p) => p.id === "altered9").rn], ["I7#9", "IV7#9"]);
+  /* the two cards of 1.4.8 */
+  assert.deepEqual([...P.LIST.find((p) => p.id === "altered-b9").ch].map((s) => [...s]), [[0, "7b9"], [5, "7b9"]]);
+  assert.deepEqual([...P.LIST.find((p) => p.id === "altered-b9").rn], ["I7b9", "IV7b9"]);
+  assert.deepEqual([...P.LIST.find((p) => p.id === "altered-fifth").ch].map((s) => [...s]), [[0, "7b5"], [5, "7#5"]]);
+  assert.deepEqual([...P.LIST.find((p) => p.id === "altered-fifth").rn], ["I7b5", "IV7#5"]);
+  /* the four cards of 1.4.9 */
+  for (const [id, key, ch, rn] of [
+    ["sharp11", "maj", [[0, "maj7#11"], [5, "maj7#11"]], ["Imaj7#11", "IVmaj7#11"]],
+    ["m13", "min", [[0, "m13"], [5, "m13"]], ["im13", "ivm13"]],
+    ["sus9", "maj", [[0, "9sus4"], [5, "9sus4"]], ["I9sus4", "IV9sus4"]],
+    ["minor-add9", "min", [[0, "madd9"], [5, "madd9"]], ["imadd9", "ivmadd9"]]
+  ]) {
+    const p = P.LIST.find((x) => x.id === id);
+    assert.ok(p, id);
+    assert.equal(p.key, key, id);
+    assert.deepEqual([...p.ch].map((s) => [...s]), ch, id);
+    assert.deepEqual([...p.rn], rn, id);
+  }
   /* the colours in C: the V13's 13 is the I's 3rd */
   const c = P.forChord(C.parse("Cmaj9")).find((x) => x.p.id === "colours");
   assert.ok(c, "Cmaj9 is in the colours");
   assert.equal(c.keyName, "C");
   assert.equal(c.at, 0);
   assert.deepEqual([...c.names], ["Cmaj9", "Am11", "F6/9", "G13"]);
+  /* the four new cards in C and F: every chord is spelled by its key */
+  assert.deepEqual([...P.forChord(C.parse("Cmaj7#11")).find((x) => x.p.id === "sharp11").names], ["Cmaj7#11", "Fmaj7#11"]);
+  assert.deepEqual([...P.forChord(C.parse("Fmaj7#11")).find((x) => x.p.id === "sharp11").names], ["Fmaj7#11", "Bbmaj7#11"]);
+  assert.deepEqual([...P.forChord(C.parse("Cm13")).find((x) => x.p.id === "m13").names], ["Cm13", "Fm13"]);
+  assert.deepEqual([...P.forChord(C.parse("C9sus4")).find((x) => x.p.id === "sus9").names], ["C9sus4", "F9sus4"]);
+  assert.deepEqual([...P.forChord(C.parse("Cmadd9")).find((x) => x.p.id === "minor-add9").names], ["Cmadd9", "Fmadd9"]);
   /* every new quality at every root is in a card, and every chord of each card has a shape (the general test above
-     runs every quality; this one names the six so a gap reads clearly) */
-  for (const q of ["maj9", "13", "7#9", "6/9", "m11", "add11"]) for (let root = 0; root < 12; root++) {
+     runs every quality; this one names the thirteen so a gap reads clearly) */
+  for (const q of ["maj9", "13", "7#9", "6/9", "m11", "add11", "7b9", "7b5", "7#5", "maj7#11", "m13", "9sus4", "madd9"]) for (let root = 0; root < 12; root++) {
     const r = P.forChord({ root, q, bass: null });
     assert.ok(r.length > 0, `${C.name({ root, q, bass: null })} has a progression`);
     for (const x of r) for (const ch of x.chords) assert.ok(C.voicings(ch).length > 0, `${x.p.id}: ${C.name(ch)}`);
@@ -450,8 +519,8 @@ test("progressions: the other chords are played near the hand's fret, the common
 });
 
 test("the tonic filter's data: C has 15 cards and 12 with C as the tonic; Bdim has none (1.4.5)", () => {
-  /* 1.4.7's three cards belong to the new qualities (maj9, m11, 6/9, 13, add11, 7#9), so C major (quality "") is
-     not in them and its own counts do not move */
+  /* 1.4.7's three cards and 1.4.9's four belong to the new qualities, so C major (quality "") is not in them and
+     its own counts do not move */
   const split = (n) => {
     const r = P.forChord(C.parse(n));
     return { all: r.length, tonic: r.filter((x) => x.p.ch[x.at][0] === 0).length };
@@ -513,6 +582,30 @@ test("the common defaults: maj7 Ionian with 11 to avoid, m7 Dorian, 7 Mixolydian
   assert.deepEqual([...first("13").list.map((o) => o.id)], ["mixolydian", "lyddom", "blues"]);
   assert.deepEqual([...first("m11").list.map((o) => o.id)], ["dorian", "aeolian", "minpent"]);
   assert.deepEqual([...first("add11").list.map((o) => o.id)], ["ionian", "mixolydian"]);
+  /* 1.4.8's three altered dominants */
+  assert.deepEqual([first("7b9").list[0].id, first("7b9").list[0].zh], ["altered", "Altered（变化音阶）"]);
+  assert.deepEqual([first("7b5").list[0].id, first("7b5").list[0].zh], ["lyddom", "Lydian dominant"]);
+  assert.deepEqual([first("7#5").list[0].id, first("7#5").list[0].zh], ["wholetone", "全音音阶"]);
+  assert.deepEqual([...first("7b9").list.map((o) => o.id)], ["altered", "hwdim", "phrygdom"]);
+  assert.deepEqual([...first("7b5").list.map((o) => o.id)], ["lyddom", "wholetone", "altered"]);
+  assert.deepEqual([...first("7#5").list.map((o) => o.id)], ["wholetone", "altered"]);
+  /* 1.4.9's four colours */
+  assert.deepEqual([first("maj7#11").list[0].id, first("maj7#11").list[0].zh], ["lydian", "Lydian"]);
+  assert.deepEqual([first("m13").list[0].id, first("m13").list[0].zh], ["dorian", "Dorian"]);
+  assert.deepEqual([first("9sus4").list[0].id, first("9sus4").list[0].zh], ["mixolydian", "Mixolydian"]);
+  assert.deepEqual([first("madd9").list[0].id, first("madd9").list[0].zh], ["dorian", "Dorian"]);
+  assert.deepEqual([...first("maj7#11").list.map((o) => o.id)], ["lydian", "majpent"]);
+  assert.deepEqual([...first("m13").list.map((o) => o.id)], ["dorian", "aeolian", "minpent"]);
+  assert.deepEqual([...first("9sus4").list.map((o) => o.id)], ["mixolydian", "ionian", "minpent"]);
+  assert.deepEqual([...first("madd9").list.map((o) => o.id)], ["dorian", "aeolian", "minpent"]);
+  /* the 3 over a 9sus4 is the avoid note: it would undo the suspension */
+  const susIonian = first("9sus4").list.find((o) => o.id === "ionian");
+  assert.equal(susIonian.notes.find((n) => n.lab === "3").kind, "a");
+  assert.match(susIonian.why.en, /3 would undo the sus/);
+  assert.equal(first("9sus4").list[0].notes.find((n) => n.lab === "3").kind, "a");
+  assert.equal(first("maj7#11").list[0].notes.find((n) => n.lab === "#11").kind, "c", "the #11 is the chord's own tone");
+  assert.match(first("7b9").list.find((o) => o.id === "phrygdom").why.zh, /11 比 3 高半音/);
+  assert.match(first("7b5").list[0].why.en, /5 is a half step over b5/);
   assert.equal(C7.why.zh, "大调本身，最稳的选择。11 比 3 高半音，经过就好，别停在上面。");
   assert.match(first("sus4").list[0].why.en, /3 would undo the sus/);
   assert.equal(first("maj7").list.find((o) => o.id === "lydian").why.zh, "大调把 11 升成 #11，听着更亮、更飘。");
@@ -535,6 +628,18 @@ test("the degree line keeps the 9 last, and reads a 13 chord's 13 after it; the 
   /* a 13 chord carries its own 13: it is read after the 9 */
   assert.deepEqual(labs("13"), ["R", "3", "11", "5", "b7", "9", "13"]);
   assert.deepEqual(labs("7#9"), ["R", "3", "#11", "5", "b7", "b9", "#9", "b13"]);
+  /* 1.4.8: 7b9 owns the b9, so its altered group reads after the run; the altered fifth stays at its pitch */
+  assert.deepEqual(labs("7b9"), ["R", "3", "#11", "5", "b7", "b9", "#9", "b13"]);
+  assert.deepEqual(labs("7b5"), ["R", "3", "b5", "5", "13", "b7", "9"]);
+  assert.deepEqual(labs("7#5"), ["R", "3", "#11", "#5", "b7", "9"]);
+  /* 1.4.9: m13 owns its 13, so the 13 reads after the run; 9sus4 keeps the 4 where it sounds; #11 stays in pitch order */
+  assert.deepEqual(labs("maj7#11"), ["R", "3", "#11", "5", "13", "7", "9"]);
+  assert.deepEqual(labs("m13"), ["R", "b3", "11", "5", "b7", "9", "13"]);
+  assert.deepEqual([...line("m13").line.filter((n) => n.lab === "13")].length, 1, "the chord's 13 appears once");
+  assert.deepEqual(labs("madd9"), ["R", "b3", "11", "5", "13", "b7", "9"]);
+  assert.deepEqual(labs("9sus4"), ["R", "3", "4", "5", "13", "b7", "9"]);
+  assert.deepEqual([...line("9sus4").notes.map((n) => n.iv)], [0, 2, 4, 5, 7, 9, 10], "the notes stay low to high");
+  assert.deepEqual([...line("m13").notes.map((n) => n.iv)], [0, 2, 3, 5, 7, 9, 10], "the notes stay low to high");
   /* the existing 19 keep exactly their old lines, including the altered 7 and Aeolian minor */
   assert.deepEqual(labs("m"), ["R", "b3", "11", "5", "b13", "b7", "9"]);
   assert.deepEqual(labs("add9"), ["R", "3", "11", "5", "13", "7", "9"]);
@@ -597,4 +702,345 @@ test("the improv picture marks every place of the scale by kind and leaves other
   assert.equal(at(12 + 7 * 9 + 5 - 3, 6 - 3), 0);
   /* fret 2 of the high E is F#, not in C Ionian: the string runs through */
   assert.equal(at(12 + 9 + 5, 6), 1);
+});
+
+/* ---------------- the capo (1.4.10, docs/design/chord-book.md 15) ---------------- */
+
+test("capo: transpose moves the root and the bass, keeps the quality, and comes back", () => {
+  assert.deepEqual({ ...C.transpose(C.parse("C"), 2) }, { ...C.parse("D") }, "C up two semitones is D");
+  assert.deepEqual({ ...C.transpose(C.parse("D/F#"), 2) }, { ...C.parse("E/Ab") }, "the bass moves too, in the book's fixed names");
+  assert.deepEqual({ ...C.transpose(C.transpose(C.parse("D/F#"), 2), -2) }, { ...C.parse("D/F#") }, "and back again");
+  assert.equal(C.transpose(C.parse("C"), 0).bass, null, "a chord with no bass keeps none");
+  assert.equal(C.transpose(C.parse("C"), 12).root, 0, "an octave is the same chord");
+  assert.equal(C.transpose(C.parse("Am7"), 3).q, "m7", "the quality does not change");
+  assert.deepEqual({ ...C.transpose(C.parse("Ebmaj7"), 11) }, { ...C.parse("Dmaj7") }, "up eleven, mod twelve");
+});
+
+test("capo: 0 is a no-op for transpose, strings, midiOf, identify and Draw.scale", () => {
+  const same = (a, b, what) => assert.equal(JSON.stringify(a), JSON.stringify(b), what);
+  const cases = [["C", "x32010"], ["Am/G", "3x2210"], ["E7b9", "07676x"], ["Cmaj7#11", "x34000"], ["Ab9/B", "x1200x"]];
+  for (const [name, f] of cases) {
+    const c = C.parse(name), frets = C.fr(f);
+    same(C.transpose(c, 0), c, `${name}: transpose 0`);
+    same(C.strings(frets, c), C.strings(frets, c, 0), `${name}: strings 0`);
+    same(C.midiOf(frets), C.midiOf(frets, 0), `${name}: midiOf 0`);
+    same(C.identify(frets), C.identify(frets, 0), `${name}: identify 0`);
+  }
+  /* the improv picture of a chord and its first scale: the same buffer with and without the 0 */
+  const notes = S.forChord(C.parse("C"), null).list[0].notes;
+  const a = D.scale(notes), b = D.scale(notes, 0);
+  assert.equal([...a.px].join(","), [...b.px].join(","), "Draw.scale 0 is the same buffer");
+});
+
+test("capo: a C shape at capo 2 sounds D, and its degrees are still the shape's", () => {
+  const c = C.parse("C"), frets = C.fr("x32010"), s = [...C.strings(frets, c, 2)];
+  assert.deepEqual(s.map((x) => (x ? C.NAMES[x.pc] : null)), [null, "D", "F#", "A", "D", "F#"], "D F# A D F#");
+  assert.deepEqual(s.map((x) => (x ? x.lab : null)), [null, "R", "3", "5", "R", "3"], "the degrees do not move");
+  assert.deepEqual([...C.midiOf(frets, 2)], [50, 54, 57, 62, 66], "a tone above the shape's own [48, 52, 55, 60, 64]");
+  /* capo 12 is an octave: the same notes as capo 0, every pitch twelve higher */
+  const twelve = [...C.strings(frets, c, 12)];
+  assert.deepEqual(twelve.map((x) => (x ? C.NAMES[x.pc] : null)), [...C.strings(frets, c)].map((x) => (x ? C.NAMES[x.pc] : null)), "the same notes");
+  assert.deepEqual([...C.midiOf(frets, 12)], [...C.midiOf(frets)].map((m) => m + 12), "an octave up");
+});
+
+test("capo: the finder names the chord the strings sound, and the name comes back to the shape", () => {
+  const d = [...C.identify(C.fr("x32010"), 2)];
+  assert.equal(C.name(d[0]), "D", "x32010 under capo 2 is D");
+  assert.deepEqual({ ...C.transpose(d[0], -2) }, { ...C.parse("C") }, "and -2 takes it back to the shape");
+  assert.equal(C.name([...C.identify(C.fr("2x0232"), 2)][0]), "E/Ab", "D/F# under capo 2 is E/Ab, in the fixed names");
+  assert.equal(C.name([...C.identify(C.fr("x32010"))][0]), "C", "capo 0 still names the shape");
+});
+
+test("capo: the improv picture is the shape's picture at every capo, 0 through 12", () => {
+  for (const shape of ["C", "Am7", "Abdim7", "C13"]) {
+    const base = [...D.scale(S.forChord(C.parse(shape), null).list[0].notes).px].join(",");
+    for (let capo = 0; capo <= 12; capo++) {
+      const sounding = C.transpose(C.parse(shape), capo);
+      const b = D.scale(S.forChord(sounding, null).list[0].notes, capo);
+      assert.equal([...b.px].join(","), base, `${shape} at capo ${capo}`);
+    }
+  }
+});
+
+/* ---------------- the jazz layer (1.5.0, docs/design/chord-book.md 16) ---------------- */
+
+const JAZZ_TRIAD = ["", "m", "dim", "aug", "sus2", "sus4"];
+const JAZZ_DROP = C.QUALS.map((q) => q.id).filter((id) => !JAZZ_TRIAD.includes(id) && id !== "5");
+const JAZZ_SHELL = ["7", "maj7", "m7", "6", "m6", "7sus4", "mmaj7", "add9", "madd9", "add11"];
+const JAZZ_ROOTLESS = ["9", "m9", "maj9", "13", "7#9", "6/9", "m11", "7b9", "maj7#11", "m13"];
+const required = (Q) => Q.iv.filter((iv) => !Q.opt.includes(iv));
+const thirdOf = (Q) => (Q.iv.includes(4) ? 4 : Q.iv.includes(3) ? 3 : Q.iv.includes(5) ? 5 : 2);
+const secondGuide = (Q) => (Q.iv.includes(10) ? 10 : Q.iv.includes(11) ? 11 : 9);
+const pcsOf = (frets) => [...new Set(C.midiOf(frets).map(mod))];
+
+/* the design's reverse test (16.2): raise the lowest note an octave; the four notes must lie within an octave, and the
+   raised one must be the second-highest (drop 2) or third-highest (drop 3) */
+function dropKind(frets) {
+  const m = C.midiOf(frets).sort((a, b) => a - b);
+  if (m.length !== 4) return 0;
+  const up = m[0] + 12, b = [m[1], m[2], m[3], up].sort((a, b) => a - b);
+  if (b[3] - b[0] >= 12 || up === b[3]) return 0;
+  return up === b[2] ? 2 : up === b[1] ? 3 : 0;
+}
+function jazzError(c, v) {
+  const Q = C.qual(c.q), frets = v.frets, pcs = pcsOf(frets);
+  const allowed = Q.iv.map((iv) => mod(c.root + iv));
+  if (pcs.length !== 3 && pcs.length !== 4) return "3 or 4 sounding strings";
+  if ((v.fam === "shell" || v.fam === "triad") !== (pcs.length === 3)) return "the family's string count";
+  for (const pc of pcs) if (!allowed.includes(pc)) return "a note outside the chord";
+  for (const iv of required(Q)) {
+    if (v.fam === "rootless" && iv === 0) continue;
+    if (!pcs.includes(mod(c.root + iv))) return `missing the required ${iv}`;
+  }
+  const low = mod(Math.min(...C.midiOf(frets)));
+  if (c.bass !== null) { if (low !== c.bass) return "the lowest note is not the slash bass"; }
+  else if (!allowed.includes(low)) return "the lowest note is not a chord tone";
+  const fretted = frets.filter((f) => f > 0);
+  if (fretted.length && Math.max(...fretted) - Math.min(...fretted) > 4) return "spans more than 4 frets";
+  if (C.fingerCount(frets).n > 4) return "needs more than 4 fingers";
+  if (Math.max(...frets) > C.MAX_FRET) return "past 15 frets";
+  /* the family's own criterion */
+  if (v.fam === "shell") {
+    if (!pcs.includes(c.root)) return "shell without its root";
+    for (const iv of required(Q)) if (!pcs.includes(mod(c.root + iv))) return "shell missing a required tone";
+    const first = frets.findIndex((f) => f >= 0);
+    if (first > 2 || mod(C.OPEN[first] + frets[first]) !== c.root) return "shell root not on the 6 / 5 / 4 string";
+  } else if (v.fam === "triad") {
+    const want = Q.iv.map((iv) => mod(c.root + iv)).sort();
+    if (pcs.slice().sort().join(",") !== want.join(",")) return "not the triad's three notes";
+  } else if (v.fam === "rootless") {
+    if (pcs.includes(c.root)) return "rootless with its root";
+    if (!pcs.includes(mod(c.root + thirdOf(Q)))) return "rootless without its third";
+    if (!pcs.includes(mod(c.root + secondGuide(Q)))) return "rootless without its guide tone";
+  } else if (v.fam === "drop2" || v.fam === "drop3") {
+    if (dropKind(frets) !== (v.fam === "drop3" ? 3 : 2)) return `not a ${v.fam}`;
+  } else return "unknown family";
+  return null;
+}
+
+test("jazz: every one of the 12 x 31 chords' shapes keeps the rules, and the cap is 24", () => {
+  let n = 0;
+  for (let root = 0; root < 12; root++) for (const Q of C.QUALS) {
+    if (Q.id === "5") continue;
+    const c = { root, q: Q.id, bass: null }, list = C.jazzVoicings(c), seen = new Set();
+    assert.ok(list.length >= 12, `${C.name(c)} has ${list.length} jazz shapes`);
+    assert.ok(list.length <= C.JAZZ_CAP, `${C.name(c)} has ${list.length}`);
+    for (const v of list) {
+      const t = C.fretText(v.frets);
+      assert.ok(!seen.has(t), `${C.name(c)} ${t} listed once`);
+      seen.add(t);
+      assert.equal(jazzError(c, v), null, `${C.name(c)} ${t} (${v.fam})`);
+      assert.ok(C.JAZZ_LABEL[v.fam], `${C.name(c)} ${t}: a family`);
+      assert.equal(v.pos, C.position(v.frets));
+      assert.equal(v.barre === null || typeof v.barre.fret === "number", true);
+      assert.equal(typeof v.rank, "number");
+      v.frets.forEach((f, i) => { if (f <= 0) assert.equal(v.fingers[i], 0, `${C.name(c)} ${t}: no finger on string ${i}`); });
+      n++;
+    }
+    const pos = C.byPosition(list).map((v) => v.pos);
+    assert.deepEqual(pos, pos.slice().sort((a, b) => a - b), `${C.name(c)}: Position order climbs the neck`);
+  }
+  assert.ok(n > 3000, `${n} jazz shapes checked`);
+});
+
+test("jazz: every family appears for every root and quality it takes; power has none", () => {
+  for (let root = 0; root < 12; root++) {
+    for (const id of JAZZ_SHELL) assert.ok(C.jazzVoicings({ root, q: id, bass: null }).some((v) => v.fam === "shell"), `shell: ${C.name({ root, q: id, bass: null })}`);
+    for (const id of JAZZ_DROP) {
+      const l = C.jazzVoicings({ root, q: id, bass: null });
+      assert.ok(l.some((v) => v.fam === "drop2"), `drop 2: ${C.name({ root, q: id, bass: null })}`);
+      assert.ok(l.some((v) => v.fam === "drop3"), `drop 3: ${C.name({ root, q: id, bass: null })}`);
+    }
+    for (const id of JAZZ_ROOTLESS) assert.ok(C.jazzVoicings({ root, q: id, bass: null }).some((v) => v.fam === "rootless"), `rootless: ${C.name({ root, q: id, bass: null })}`);
+    for (const id of JAZZ_TRIAD) assert.ok(C.jazzVoicings({ root, q: id, bass: null }).some((v) => v.fam === "triad"), `triad: ${C.name({ root, q: id, bass: null })}`);
+    assert.equal(C.jazzVoicings({ root, q: "5", bass: null }).length, 0, "a power chord is not jazz");
+  }
+  assert.equal(C.JAZZ_ORDER.join(","), "shell,drop2,rootless,drop3,triad", "the family order");
+  assert.deepEqual({ ...C.JAZZ_QUOTA }, { shell: 6, drop2: 8, rootless: 4, drop3: 3, triad: 12 });
+});
+
+test("jazz: the 35 hand-written shapes are shell / drop 2 / drop 3, tier 90, in table order at C", () => {
+  assert.equal(C.JAZZ_FIXED.length, 35);
+  const by = { shell: 0, drop2: 0, drop3: 0 };
+  C.JAZZ_FIXED.forEach((s) => { by[s[3]]++; });
+  assert.deepEqual(by, { shell: 21, drop2: 12, drop3: 2 });
+  /* every hand shape is in the jazz list of the chord at C, as a tier 90 shape, with its own fingers */
+  for (const s of C.JAZZ_FIXED) {
+    const c = { root: 0, q: s[0], bass: null }, want = C.fr(s[1]).join(",");
+    const v = C.jazzVoicings(c).find((x) => x.frets.join(",") === want);
+    assert.ok(v, `${s[0]} ${s[1]} is in the C list`);
+    assert.equal(v.tier, 90);
+    assert.equal(v.fam, s[3]);
+    assert.equal(v.fingers.join(""), s[2]);
+  }
+  /* at C7 the first shape is the fifth-string shell, x323xx, as the design's e2e expects */
+  const first = C.jazzVoicings({ root: 0, q: "7", bass: null })[0];
+  assert.equal(C.fretText(first.frets), "x323xx");
+  assert.equal(first.fam, "shell");
+  /* hand shapes take the lowest legal octave, not the highest: Bb7 opens x101xx, B7 x212xx */
+  assert.equal(C.fretText(C.jazzVoicings(C.parse("Bb7"))[0].frets), "x101xx");
+  assert.equal(C.fretText(C.jazzVoicings(C.parse("B7"))[0].frets), "x212xx");
+  /* at every root, every tier 90 shape is a moved member of the table (the open-string drop 3 only fits where the
+     fretted span stays within four), and it keeps the rules */
+  let handShapes = 0;
+  for (let root = 0; root < 12; root++) {
+    const want = new Set();
+    for (const s of C.JAZZ_FIXED) {
+      const base = C.fr(s[1]), n = mod(root);
+      for (const d of [n - 12, n, n + 12]) {
+        const f = base.map((x) => (x < 0 ? -1 : x + d));
+        if (f.every((x, i) => (base[i] < 0 ? x === -1 : (x >= 0 && x <= C.MAX_FRET)))) { want.add(s[0] + ":" + f.join(",")); break; }
+      }
+    }
+    for (const Q of C.QUALS) {
+      const c = { root, q: Q.id, bass: null };
+      for (const v of C.jazzVoicings(c)) {
+        if (v.tier !== 90) continue;
+        handShapes++;
+        assert.ok(want.has(Q.id + ":" + v.frets.join(",")), `${C.name(c)} ${C.fretText(v.frets)} comes from the table`);
+        assert.equal(jazzError(c, v), null, `${C.name(c)} ${C.fretText(v.frets)}`);
+      }
+    }
+  }
+  assert.ok(handShapes > 300, `${handShapes} moved hand shapes`);
+});
+
+test("jazz: the all list is untouched, byte for byte (FNV-1a of all 384 lists, frozen from 1.4.10)", () => {
+  let text = "";
+  for (let root = 0; root < 12; root++) for (const q of C.QUALS)
+    text += C.voicings({ root, q: q.id, bass: null }).map((v) => C.fretText(v.frets)).join(",") + "\n";
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  assert.equal(h.toString(16), "2099df65", "the default 24 and their order did not move");
+  /* the golden first shapes still follow the same path */
+  assert.equal(C.fretText(C.voicings(C.parse("C"))[0].frets), "x32010");
+  assert.equal(C.fretText(C.voicings(C.parse("C7"))[0].frets), "x32310");
+});
+
+test("jazz: slash chords keep their bass; Am/G and the eighteen no-voicing combinations have no jazz list", () => {
+  const seven = ["D/F#", "G/B", "C/G", "C/E", "F/C", "D/A", "Am/E"];
+  for (const name of seven) {
+    const c = C.parse(name), l = C.jazzVoicings(c);
+    assert.ok(l.length >= 1, `${name} has a jazz shape`);
+    for (const v of l) {
+      assert.equal(mod(Math.min(...C.midiOf(v.frets))), c.bass, `${name} ${C.fretText(v.frets)}: the slash bass is lowest`);
+      assert.equal(jazzError(c, v), null, `${name} ${C.fretText(v.frets)}`);
+    }
+  }
+  assert.equal(C.jazzVoicings(C.parse("Am/G")).length, 0, "G is not a tone of Am");
+  assert.equal(C.canJazz(C.parse("Am/G")), false);
+  const empty = [];
+  for (let root = 0; root < 12; root++) for (const Q of C.QUALS) for (let bass = 0; bass < 12; bass++) {
+    if (bass === root) continue;
+    if (!C.voicings({ root, q: Q.id, bass }).length) empty.push({ root, q: Q.id, bass });
+  }
+  assert.equal(empty.length, 18);
+  for (const c of empty) assert.equal(C.canJazz(c), false, `${C.name(c)} still does not open`);
+});
+
+test("jazz: the picker only offers it where both lists have something; the whole thing runs under a second", () => {
+  assert.equal(C.canJazz(C.parse("C7")), true);
+  assert.equal(C.canJazz(C.parse("C5")), false);
+  assert.equal(C.canJazz(C.parse("Cmaj9")), true);
+  assert.equal(C.canJazz(C.parse("Ab9/B")), false, "no default shape means no jazz row either");
+  const fresh = vm.createContext({ console });
+  vm.runInContext(read("registry/apps/chord-book/src/chords.js"), fresh);
+  const t0 = performance.now();
+  for (let root = 0; root < 12; root++) for (const q of fresh.Chords.QUALS) fresh.Chords.jazzVoicings({ root, q: q.id, bass: null });
+  const ms = performance.now() - t0;
+  assert.ok(ms < 1000, `${Math.round(ms)} ms`);
+});
+
+/* ---------------- the guitar's sound path (1.5.1) ---------------- */
+
+/* A fake AudioContext only runs the buffer and fallback code; it cannot say how the app sounds. */
+function fakeAudio(state) {
+  const made = { buffers: [], resumed: 0 };
+  const param = (v) => ({ value: v, cancelScheduledValues() {}, setTargetAtTime() {}, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  function Ctx() {
+    this.sampleRate = 44100;
+    this.currentTime = 0;
+    this.state = state;
+    this.destination = {};
+  }
+  Ctx.prototype.createGain = () => ({ gain: param(1), connect() {} });
+  Ctx.prototype.createBuffer = (ch, len, sr) => {
+    const data = new Float32Array(len);
+    made.buffers.push(data);
+    return { length: len, sampleRate: sr, getChannelData() { return data; } };
+  };
+  Ctx.prototype.createBufferSource = () => ({ buffer: null, playbackRate: param(1), connect() {}, start() {}, stop() {} });
+  Ctx.prototype.resume = function () { made.resumed++; this.state = "running"; return Promise.resolve(); };
+  Ctx.prototype.suspend = function () { this.state = "suspended"; return Promise.resolve(); };
+  Ctx.prototype.close = function () { this.state = "closed"; return Promise.resolve(); };
+  return { Ctx, made };
+}
+function guitarCtx(globals) {
+  const c = vm.createContext(Object.assign({ console, document: { hidden: false, addEventListener() {} } }, globals));
+  c.window = c;
+  vm.runInContext(read("registry/apps/chord-book/src/guitar.js"), c, { filename: "guitar.js" });
+  return c;
+}
+
+test("guitar 1.5.1: the 2.5 s buffer fades over its last 75 ms and stays within -1 and 1", () => {
+  const { Ctx, made } = fakeAudio("running");
+  const g = guitarCtx({ AudioContext: Ctx });
+  assert.equal(g.Guitar.play([48, 52, 55, 60, 64], 0.012), true);
+  assert.equal(made.buffers.length, 5);
+  const sr = 44100, fade = Math.floor(sr * 0.075), ten = Math.floor(sr * 0.01);
+  for (const data of made.buffers) {
+    assert.equal(data.length, Math.floor(sr * 2.5));
+    let peak = 0;
+    for (let i = 0; i < data.length; i++) {
+      const a = Math.abs(data[i]);
+      assert.ok(a <= 1, `sample ${i} is ${a}`);
+      peak = Math.max(peak, a);
+    }
+    assert.equal(peak, 1, "normalised after the fade, as before");
+    const rms = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += data[i] * data[i]; return Math.sqrt(s / (b - a)); };
+    const before = rms(data.length - fade - ten, data.length - fade);
+    const end = rms(data.length - ten, data.length);
+    assert.ok(end < before * 0.05, `the last 10 ms are much quieter than just before the fade: ${end} / ${before}`);
+    assert.ok(Math.abs(data[data.length - 1]) < 0.01, "the final sample is at silence");
+  }
+});
+
+test("guitar 1.5.1: an interrupted context is resumed like a suspended one", () => {
+  const { Ctx, made } = fakeAudio("interrupted");
+  const g = guitarCtx({ AudioContext: Ctx });
+  assert.equal(g.Guitar.play([48], 0), true);
+  assert.equal(made.resumed, 1);
+});
+
+test("guitar 1.5.1: with no AudioContext, one quiet short MML arpeggio is the fallback", () => {
+  const songs = [];
+  let stopped = 0;
+  const g = guitarCtx({ PAD: { music: { play(song, o) { songs.push({ song, o }); }, stop() { stopped++; } } } });
+  assert.equal(g.Guitar.play([48, 52, 55, 60, 64], 0.012), true);
+  assert.equal(songs.length, 1);
+  assert.equal(songs[0].song.bpm, 300);
+  assert.equal(songs[0].song.p1, "@2 v5 l8 o3 c o3 e o3 g o4 c o4 e");
+  assert.equal(songs[0].song.p2, undefined, "one voice only");
+  assert.equal(songs[0].o.loop, false);
+  assert.deepEqual(Object.keys(songs[0].o), ["loop"], "nothing else is asked of PAD.music");
+  g.Guitar.stop();
+  assert.equal(stopped, 1, "stop also stops the fallback music");
+});
+
+test("guitar 1.5.1: without an AudioContext and without PAD.music, play says it could not", () => {
+  const g = guitarCtx({});
+  assert.equal(g.Guitar.play([48], 0), false);
+});
+
+test("guitar 1.5.1: suspended resumes, a closed context is no context, and level 0 or no notes never fall back", () => {
+  const sus = fakeAudio("suspended"), gs = guitarCtx({ AudioContext: sus.Ctx });
+  assert.equal(gs.Guitar.play([48], 0), true);
+  assert.equal(sus.made.resumed, 1);
+  const songs = [];
+  const closed = fakeAudio("closed"), gc = guitarCtx({ AudioContext: closed.Ctx, PAD: { music: { play(s, o) { songs.push(s); }, stop() {} } } });
+  assert.equal(gc.Guitar.play([48], 0), true);
+  assert.equal(songs.length, 1, "a closed context goes to the fallback");
+  assert.equal(gs.Guitar.play([], 0), false, "no notes is no sound");
+  gs.Guitar.setLevel(0);
+  assert.equal(gs.Guitar.play([48], 0), false, "off is silent, even with a context");
 });
