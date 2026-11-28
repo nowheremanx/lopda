@@ -1645,3 +1645,65 @@ test("chord-book 1.5.0: a progression chip under Jazz shows the shape it played,
   assert.deepEqual(errors, []);
 });
 
+/* ---------------- the help screen (1.5.3, docs/design/chord-book.md 17) ---------------- */
+
+test("chord-book 1.5.3: the picker's 说明 row opens ten scrolling sections; B and 返回 go back to the picker", { skip, timeout: 60000 }, async (t) => {
+  const terms = ["框图", "指板", "度数", "即兴", "常用", "把位", "开放", "延伸音", "避免音", "Shell", "Drop 2", "Rootless",
+    "只看主和弦", "变调夹", "实际", "临时按法", "扫弦", "分解", "静音"];
+  for (const size of [SMALL, LARGE]) {
+    const { p, errors } = await open(t, { size });
+    await tap(p, "#chord");
+    assert.ok(await p.locator("#phelp").isVisible(), "the last row of the picker is the help button");
+    assert.ok((await p.locator("#phelp").boundingBox()).height >= 44, "the help row is a 44 px target");
+    await fits(p, "#picker", size, "picker with the help row");
+    await tap(p, "#phelp");
+    assert.ok(await p.locator("#help").evaluate((e) => e.classList.contains("open")));
+    assert.equal(await text(p, "#htitle"), "说明");
+    assert.equal(await p.locator("#hbody .hsec").count(), 10, "ten short sections");
+    await fits(p, "#help", size, "help");
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "no sideways scroll");
+    const box = await p.evaluate(() => {
+      const b = document.getElementById("hbody");
+      return { sh: b.scrollHeight, ch: b.clientHeight };
+    });
+    assert.ok(box.sh > box.ch, "the help page scrolls");
+    await p.evaluate(() => { const b = document.getElementById("hbody"); b.scrollTop = b.scrollHeight; });
+    await p.waitForTimeout(80);
+    const last = await p.evaluate(() => {
+      const b = document.getElementById("hbody").getBoundingClientRect();
+      const secs = document.querySelectorAll("#hbody .hsec");
+      const r = secs[secs.length - 1].getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, btop: b.top, bbottom: b.bottom };
+    });
+    assert.ok(last.top >= last.btop - 0.5 && last.bottom <= last.bbottom + 0.5, "the last section is fully inside the body");
+    const all = await text(p, "#hbody");
+    for (const term of terms) assert.ok(all.includes(term), `the help names ${term}`);
+    /* B closes the help first; the picker is still there, and a second B closes it */
+    await p.evaluate(() => window.__press("b"));
+    await p.waitForTimeout(80);
+    assert.ok(!(await p.locator("#help").evaluate((e) => e.classList.contains("open"))), "B closes the help");
+    assert.ok(await p.locator("#picker").evaluate((e) => e.classList.contains("open")), "the picker stays open behind it");
+    await p.evaluate(() => window.__press("b"));
+    assert.ok(!(await p.locator("#picker").evaluate((e) => e.classList.contains("open"))), "a second B closes the picker");
+    /* 返回 does the same */
+    await tap(p, "#chord");
+    await tap(p, "#phelp");
+    await tap(p, "#hback");
+    assert.ok(!(await p.locator("#help").evaluate((e) => e.classList.contains("open"))), "返回 closes the help");
+    assert.ok(await p.locator("#picker").evaluate((e) => e.classList.contains("open")), "and returns to the picker");
+    assert.deepEqual(errors, []);
+  }
+});
+
+test("chord-book 1.5.3: the help screen in English", { skip, timeout: 60000 }, async (t) => {
+  for (const size of [SMALL, LARGE]) {
+    const { p, errors } = await open(t, { lang: "en", size });
+    await tap(p, "#chord");
+    await tap(p, "#phelp");
+    assert.equal(await text(p, "#htitle"), "Help");
+    await fits(p, "#help", size, "English help");
+    const all = await text(p, "#hbody");
+    for (const term of ["Reading the picture", "Tonic only", "Temporary shape", "Rootless"]) assert.ok(all.includes(term), term);
+    assert.deepEqual(errors, []);
+  }
+});
