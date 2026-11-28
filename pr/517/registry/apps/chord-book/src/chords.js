@@ -14,7 +14,7 @@ var Chords = (function () {
   var PICK_NAMES = ["C", "C#/Db", "D", "Eb/D#", "E", "F", "F#/Gb", "G", "Ab/G#", "A", "Bb/A#", "B"];
   var LETTER = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
-  /* The 25 qualities, in the order the picker lists them (section 2.1). iv: semitones above the root; lab: how each
+  /* The 32 qualities, in the order the picker lists them (section 2.1). iv: semitones above the root; lab: how each
      interval is written; opt: intervals a voicing may leave out (the fifth). group: the picker's heading; common: how
      readily identify() picks it when two names fit the same notes. A 9, 11 or 13 is stored as its mod-12 interval
      (2, 5, 9); tones() stacks it an octave up. */
@@ -43,7 +43,15 @@ var Chords = (function () {
     { id: "7#9",   zh: "属七升九", en: "7 sharp 9", iv: [0, 3, 4, 7, 10],  lab: ["R", "#9", "3", "5", "b7"],     opt: [7], group: 5, common: 0.3 },
     { id: "6/9",   zh: "六九",   en: "six-nine",    iv: [0, 2, 4, 7, 9],   lab: ["R", "9", "3", "5", "6"],       opt: [7], group: 3, common: 0.35 },
     { id: "m11",   zh: "小十一", en: "minor 11",    iv: [0, 2, 3, 5, 7, 10], lab: ["R", "9", "b3", "11", "5", "b7"], opt: [7, 2], group: 4, common: 0.3 },
-    { id: "add11", zh: "加十一", en: "add11",       iv: [0, 4, 5, 7],     lab: ["R", "3", "11", "5"],          opt: [7], group: 3, common: 0.3 }
+    { id: "add11", zh: "加十一", en: "add11",       iv: [0, 4, 5, 7],     lab: ["R", "3", "11", "5"],          opt: [7], group: 3, common: 0.3 },
+    { id: "7b9",   zh: "属七降九", en: "7 flat 9",   iv: [0, 1, 4, 7, 10], lab: ["R", "b9", "3", "5", "b7"],    opt: [7], group: 5, common: 0.3 },
+    { id: "7b5",   zh: "属七降五", en: "7 flat 5",   iv: [0, 4, 6, 10],    lab: ["R", "3", "b5", "b7"],         opt: [],  group: 5, common: 0.3 },
+    { id: "7#5",   zh: "属七升五", en: "7 sharp 5",  iv: [0, 4, 8, 10],    lab: ["R", "3", "#5", "b7"],         opt: [],  group: 5, common: 0.3 },
+    /* 1.4.9's four colours: a Lydian major 7, a minor 13, a suspended 9 and a minor add9 */
+    { id: "maj7#11", zh: "大七升十一", en: "major 7 sharp 11", iv: [0, 4, 6, 7, 11], lab: ["R", "3", "#11", "5", "7"], opt: [7], group: 4, common: 0.3 },
+    { id: "m13",     zh: "小十三",     en: "minor 13",        iv: [0, 2, 3, 7, 9, 10], lab: ["R", "9", "b3", "5", "13", "b7"], opt: [7, 2], group: 4, common: 0.3 },
+    { id: "9sus4",   zh: "属九挂四",   en: "9sus4",           iv: [0, 2, 5, 7, 10],   lab: ["R", "9", "4", "5", "b7"], opt: [7], group: 2, common: 0.35 },
+    { id: "madd9",   zh: "小加九",     en: "minor add9",      iv: [0, 2, 3, 7],       lab: ["R", "9", "b3", "5"],   opt: [7], group: 3, common: 0.35 }
   ];
   var GROUPS = [{ zh: "三和弦", en: "Triads" }, { zh: "七和弦", en: "Sevenths" }, { zh: "挂留", en: "Suspended" },
     { zh: "加音、六", en: "Added, sixths" }, { zh: "九、十一、十三", en: "Ninths, elevenths, thirteenths" },
@@ -75,13 +83,25 @@ var Chords = (function () {
     "6/9": "6/9", "69": "6/9", "6add9": "6/9", "M6/9": "6/9",
     "m11": "m11", "min11": "m11", "-11": "m11",
     "add11": "add11", "add4": "add11", "(add11)": "add11",
-    /* not qualities of this book: a major 11 and a minor 6/9 must not fall through the lowercase aliases to
-       m11 and 6/9 (M/m stay apart, as the comment above says) */
-    "M11": null, "m6/9": null
+    "7b9": "7b9", "7(b9)": "7b9", "7-9": "7b9",
+    "7b5": "7b5", "7(b5)": "7b5", "7-5": "7b5",
+    /* aug7 and 7#5 are the same chord (owner, 1.4.8): one quality, several names */
+    "7#5": "7#5", "7(#5)": "7#5", "7+5": "7#5", "7+": "7#5", "aug7": "7#5", "+7": "7#5",
+    /* 1.4.9's four colours and the ways players write them */
+    "maj7#11": "maj7#11", "M7#11": "maj7#11", "Δ7#11": "maj7#11", "ma7#11": "maj7#11", "maj7(#11)": "maj7#11",
+    "m13": "m13", "min13": "m13", "-13": "m13",
+    "9sus4": "9sus4", "9sus": "9sus4",
+    "madd9": "madd9", "minadd9": "madd9", "-add9": "madd9", "m(add9)": "madd9",
+    /* not qualities of this book: a major 11, a minor 6/9, a major 13 / add9 and M7#11 must not fall through
+       the lowercase aliases to m11, 6/9, m13, madd9 or maj7#11 (M/m stay apart, as the comment above says) */
+    "M11": null, "m6/9": null, "m7#11": null, "M13": null, "Madd9": null, "M(add9)": null
   };
   var ALIAS_LOWER = {};
-  /* null entries are exact-only rejects (M11, m6/9): they must not shadow a valid lowercase alias */
-  Object.keys(ALIAS).forEach(function (k) { if (k.length >= 3 && ALIAS[k] !== null) ALIAS_LOWER[k.toLowerCase()] = ALIAS[k]; });
+  /* null entries are exact-only rejects. A valid mixed-case alias is not copied over a lowercase reject (M7#11 is
+     valid, m7#11 is not), while a valid lowercase alias such as madd9 still serves CmAdd9 / CmADD9. */
+  Object.keys(ALIAS).forEach(function (k) {
+    if (k.length >= 3 && ALIAS[k] !== null && ALIAS[k.toLowerCase()] !== null) ALIAS_LOWER[k.toLowerCase()] = ALIAS[k];
+  });
 
   function mod12(n) { return ((n % 12) + 12) % 12; }
   function pcOf(s) {
@@ -110,6 +130,13 @@ var Chords = (function () {
   function name(c) { var Q = qual(c.q); return NAMES[c.root] + (Q && Q.show ? Q.show : c.q) + (c.bass === null || c.bass === undefined ? "" : "/" + NAMES[c.bass]); }
   function qual(id) { return Object.prototype.hasOwnProperty.call(QI, id) ? QUALS[QI[id]] : null; }
 
+  /* the shape chord -> the chord its strings sound with a capo, and back with a negative n (15.2): root and bass up n
+     semitones, the quality unchanged, no bass stays no bass. n 0 returns the same chord. */
+  function transpose(c, n) {
+    n = n || 0;
+    return { root: mod12(c.root + n), q: c.q, bass: c.bass === null || c.bass === undefined ? null : mod12(c.bass + n) };
+  }
+
   /* the labs that name an extension (a 9, 11 or 13, plain or altered): stacked an octave up when a chord's tones are
      read, so an add11 sounds at 17 semitones, above the 5th */
   var EXTLAB = { "9": true, "b9": true, "#9": true, "11": true, "#11": true, "13": true, "b13": true };
@@ -136,13 +163,16 @@ var Chords = (function () {
   }
 
   /* what each string of a voicing sounds, low E first: null for a muted string, else its pitch and the degree it is in the
-     chord (R, 3, 5, b7, 9...), "/" for a slash chord's extra bass. An open C is x, R, 3, 5, R, 3: five notes, not three. */
-  function strings(frets, c) {
+     chord (R, 3, 5, b7, 9...), "/" for a slash chord's extra bass. An open C is x, R, 3, 5, R, 3: five notes, not three.
+     With a capo (1.4.10) the pitch and the note name move up but the degree is still read against the shape: c is the shape
+     chord, so the degree lookup uses OPEN + frets, without the capo. */
+  function strings(frets, c, capo) {
+    capo = capo || 0;
     var ts = tones(c), out = [];
     for (var s = 0; s < 6; s++) {
       if (frets[s] < 0) { out.push(null); continue; }
-      var m = OPEN[s] + frets[s], pc = mod12(m), lab = "";
-      for (var i = 0; i < ts.length; i++) if (ts[i].pc === pc) { lab = ts[i].lab; break; }
+      var shape = OPEN[s] + frets[s], m = shape + capo, pc = mod12(m), lab = "";
+      for (var i = 0; i < ts.length; i++) if (ts[i].pc === mod12(shape)) { lab = ts[i].lab; break; }
       out.push({ s: s, midi: m, pc: pc, lab: lab });
     }
     return out;
@@ -176,6 +206,11 @@ var Chords = (function () {
     /* the colours of 1.4.7: their first shapes under Common, each naming itself first in the finder */
     ["Cmaj9", "x3243x", "021430"], ["C13", "x30355", "010234"], ["E7#9", "076780", "021340"],
     ["C6/9", "x32233", "021134"], ["Cm11", "x31311", "021311"], ["Cadd11", "x32011", "032011"],
+    /* 1.4.8's three altered dominants: E7b9 bars D-G-B at 6 with the ring finger on G 7; C7b5 sits at 3-4, C7#5 at 3-6 */
+    ["E7b9", "07676x", "021310"], ["C7b5", "x34310", "024310"], ["C7#5", "x36350", "013120"],
+    /* 1.4.9's four colours: open Cmaj7 with F# on the D string, and the minor 13 / 9sus4 / minor add9 shapes */
+    ["Cmaj7#11", "x34000", "012000"], ["Cm13", "x30345", "010234"],
+    ["C9sus4", "x3333x", "011110"], ["Cmadd9", "x3103x", "021030"],
     /* slash chords */
     ["D/F#", "2x0232", "T00132"], ["G/B", "x20003", "010003"], ["C/G", "332010", "432010"], ["C/E", "032010", "032010"],
     ["Am/G", "3x2210", "402310"], ["F/C", "x33211", "034211"], ["D/A", "x00232", "000132"], ["Am/E", "002210", "002310"]
@@ -234,7 +269,11 @@ var Chords = (function () {
   }
 
   /* ---------------- the generator (section 2.4) ---------------- */
-  function midiOf(frets) { var out = []; for (var i = 0; i < 6; i++) if (frets[i] >= 0) out.push(OPEN[i] + frets[i]); return out; }
+  function midiOf(frets, capo) {
+    var out = [], c = capo || 0;
+    for (var i = 0; i < 6; i++) if (frets[i] >= 0) out.push(OPEN[i] + frets[i] + c);
+    return out;
+  }
   /* which fingers a hand needs: a barre on the lowest fret when two or more strings share it and nothing between
      them is lower (an open or muted string cannot sit under a barre); one finger for every other fretted note */
   function fingerCount(frets) {
@@ -314,36 +353,58 @@ var Chords = (function () {
      strings only at the low side plus one in the middle, at most 4 fingers. */
   function generate(c) {
     var Q = qual(c.q), bass = c.bass === null || c.bass === undefined ? c.root : c.bass;
-    var allowed = [], need = [], i;
+    var allowed = [], needMask = 0, i;
     for (i = 0; i < 12; i++) allowed.push(false);
-    Q.iv.forEach(function (v) { allowed[mod12(c.root + v)] = true; if (Q.opt.indexOf(v) < 0) need.push(mod12(c.root + v)); });
+    Q.iv.forEach(function (v) {
+      var pc = mod12(c.root + v);
+      allowed[pc] = true;
+      if (Q.opt.indexOf(v) < 0) needMask |= 1 << pc;
+    });
     allowed[bass] = true;
-    if (need.indexOf(bass) < 0) need.push(bass);
+    needMask |= 1 << bass;
     var minStrings = Q.id === "5" ? 2 : Math.min(4, Q.iv.length + 1);
-    var seen = {}, out = [], frets = [0, 0, 0, 0, 0, 0];
-    function finish() {
-      var notes = midiOf(frets);
-      if (notes.length < minStrings) return;
-      var lowest = Math.min.apply(null, notes);
+    var seen = {}, out = [], frets = [0, 0, 0, 0, 0, 0], reach = [0, 0, 0, 0, 0, 0, 0];
+    /* a pitch-class bitmask and the running low note keep the hot path free of arrays and objects; reach[s] is every
+       pitch class still playable on strings s..5 at this hand position, so a branch that can no longer supply a
+       required tone is cut before it descends */
+    function setReach(lo, hi) {
+      reach[6] = 0;
+      for (var s = 5; s >= 0; s--) {
+        var m = allowed[mod12(OPEN[s])] ? 1 << mod12(OPEN[s]) : 0;
+        for (var f = lo; f <= hi; f++) if (allowed[mod12(OPEN[s] + f)]) m |= 1 << mod12(OPEN[s] + f);
+        reach[s] = m | reach[s + 1];
+      }
+    }
+    function finish(mask, sounding, lowest) {
+      if (sounding < minStrings) return;
       if (mod12(lowest) !== bass) return;
-      var have = {};
-      notes.forEach(function (n) { have[mod12(n)] = true; });
-      for (var k = 0; k < need.length; k++) if (!have[need[k]]) return;
+      if ((mask & needMask) !== needMask) return;
       if (fingerCount(frets).n > 4) return;
       var id = frets.join(",");
       if (seen[id]) return;
       seen[id] = true;
       out.push(frets.slice());
     }
-    function walk(s, lo, hi, started, gaps) {
-      if (s === 6) { finish(); return; }
+    function walk(s, lo, hi, started, gaps, mask, sounding, lowest) {
+      if (sounding + (6 - s) < minStrings) return;
+      if (((mask | reach[s]) & needMask) !== needMask) return;
+      if (s === 6) { finish(mask, sounding, lowest); return; }
       /* muted */
-      if (!started || gaps === 0) { frets[s] = -1; walk(s + 1, lo, hi, started, started ? gaps + 1 : 0); }
+      if (!started || gaps === 0) { frets[s] = -1; walk(s + 1, lo, hi, started, started ? gaps + 1 : 0, mask, sounding, lowest); }
       /* open */
-      if (allowed[mod12(OPEN[s])]) { frets[s] = 0; walk(s + 1, lo, hi, true, gaps); }
-      for (var f = lo; f <= hi; f++) if (allowed[mod12(OPEN[s] + f)]) { frets[s] = f; walk(s + 1, lo, hi, true, gaps); }
+      if (allowed[mod12(OPEN[s])]) {
+        frets[s] = 0;
+        walk(s + 1, lo, hi, true, gaps, mask | (1 << mod12(OPEN[s])), sounding + 1, Math.min(lowest, OPEN[s]));
+      }
+      for (var f = lo; f <= hi; f++) if (allowed[mod12(OPEN[s] + f)]) {
+        frets[s] = f;
+        walk(s + 1, lo, hi, true, gaps, mask | (1 << mod12(OPEN[s] + f)), sounding + 1, Math.min(lowest, OPEN[s] + f));
+      }
     }
-    for (var start = 1; start + SPAN <= MAX_FRET; start++) walk(0, start, start + SPAN, false, 0);
+    for (var start = 1; start + SPAN <= MAX_FRET; start++) {
+      setReach(start, start + SPAN);
+      walk(0, start, start + SPAN, false, 0, 0, 0, Infinity);
+    }
     return out;
   }
 
@@ -366,11 +427,12 @@ var Chords = (function () {
       var id = f.join(",");
       if (seen[id]) return;
       seen[id] = true;
-      list.push({ frets: f, fingers: assignFingers(f), tier: 0, rank: score(f) });
+      list.push({ frets: f, fingers: null, tier: 0, rank: score(f) });
     });
     list.sort(function (a, b) { return b.rank - a.rank; });
     list = list.slice(0, LIMIT);
     list.forEach(function (v) {
+      if (!v.fingers) v.fingers = assignFingers(v.frets);   /* only the 24 shown, not every candidate */
       v.pos = position(v.frets);
       v.barre = v.tier > 0 ? barreFromFingers(v.frets, v.fingers) : fingerCount(v.frets).barre;
     });
@@ -385,11 +447,286 @@ var Chords = (function () {
     return frets.map(function (f) { return f < 0 ? "x" : f < 10 ? String(f) : "(" + f + ")"; }).join("");
   }
 
+  /* ---------------- the jazz layer (section 16) ---------------- */
+  /* A second, optional list of shapes for the same chords: shell, drop 2, drop 3, rootless and triad voicings. The
+     default 24 and their order are not touched (section 16.5): jazzVoicings() has its own table, cache and rules. */
+  var JAZZ_CAP = 24;
+  var JAZZ_ORDER = ["shell", "drop2", "rootless", "drop3", "triad"];
+  var JAZZ_LABEL = { shell: "Shell", drop2: "Drop 2", rootless: "Rootless", drop3: "Drop 3", triad: "Triad" };
+  var JAZZ_QUOTA = { shell: 6, drop2: 8, rootless: 4, drop3: 3, triad: 12 };
+  var TRIAD_Q = { "": true, m: true, dim: true, aug: true, sus2: true, sus4: true };
+  var ROOTLESS_Q = { "9": true, m9: true, maj9: true, "13": true, "7#9": true, "6/9": true, m11: true, "7b9": true, "maj7#11": true, m13: true };
+
+  /* [quality, frets on C, fingers, family] in table order. Tier 90 only orders them inside the jazz list; the all
+     list's 100 / 80 / 60 never see them. Moved to a root like MOVABLE: the lowest octave that stays within 15 frets
+     (section 16.3). */
+  var JAZZ_FIXED = [
+    /* shells: the fifth-string root first, then the sixth, then the fourth (C7 opens on x323xx) */
+    ["7", "x323xx", "032400", "shell"], ["7", "8x89xx", "102300", "shell"], ["7", "xx(10)9(11)x", "002130", "shell"],
+    ["maj7", "x324xx", "021300", "shell"], ["maj7", "8x99xx", "103300", "shell"], ["maj7", "xx(10)9(12)x", "002130", "shell"],
+    ["m7", "x313xx", "031400", "shell"], ["m7", "8x88xx", "102300", "shell"], ["m7", "xx(10)8(11)x", "002130", "shell"],
+    ["6", "x322xx", "031100", "shell"], ["6", "8x79xx", "201300", "shell"], ["6", "xx(10)9(10)x", "002130", "shell"],
+    ["m6", "x312xx", "031200", "shell"], ["m6", "8x78xx", "201300", "shell"], ["m6", "xx(10)8(10)x", "002130", "shell"],
+    ["7sus4", "x333xx", "011100", "shell"], ["7sus4", "8x8(10)xx", "102400", "shell"], ["7sus4", "xx(10)(10)(11)x", "001120", "shell"],
+    ["mmaj7", "x314xx", "021300", "shell"], ["mmaj7", "8x98xx", "103200", "shell"], ["mmaj7", "xx(10)8(12)x", "002130", "shell"],
+    /* drop 2: one on 6-5-4-3, one on 5-4-3-2 */
+    ["7", "3323xx", "231400", "drop2"], ["7", "x3535x", "013140", "drop2"],
+    ["maj7", "3324xx", "231400", "drop2"], ["maj7", "x2201x", "011020", "drop2"],
+    ["m7", "3313xx", "231400", "drop2"], ["m7", "x3534x", "013120", "drop2"],
+    ["6", "3322xx", "231100", "drop2"], ["6", "x3525x", "023140", "drop2"],
+    ["m6", "3312xx", "241300", "drop2"], ["m6", "x3524x", "024130", "drop2"],
+    ["m7b5", "2313xx", "241300", "drop2"], ["m7b5", "x3434x", "012130", "drop2"],
+    /* drop 3: the two every jazz guitarist learns first */
+    ["maj7", "0354xx", "024300", "drop3"], ["m7", "6(10)(10)8xx", "134200", "drop3"]
+  ];
+
+  function requiredIvs(Q) {
+    return Q.iv.filter(function (iv) { return Q.opt.indexOf(iv) < 0; });
+  }
+  /* the third of a shell: 3, b3, a sus4's 4 or a sus2's 2 */
+  function thirdIv(Q) {
+    if (Q.iv.indexOf(4) >= 0) return 4;
+    if (Q.iv.indexOf(3) >= 0) return 3;
+    if (Q.iv.indexOf(5) >= 0) return 5;
+    return 2;
+  }
+  /* root + third + seventh; a 6 chord's 6 stands in for the seventh, and an add9 / add11 lends its added note.
+     Null when the three notes cannot hold every required tone (the triads, the power chord and the 15 extended
+     qualities with no shell, section 16.2). */
+  function shellIvs(Q) {
+    var third = thirdIv(Q), seventh = -1;
+    if (Q.iv.indexOf(10) >= 0) seventh = 10;
+    else if (Q.iv.indexOf(11) >= 0) seventh = 11;
+    else if (Q.iv.indexOf(9) >= 0) seventh = 9;
+    else if (Q.iv.indexOf(2) >= 0) seventh = 2;
+    else if (Q.iv.indexOf(5) >= 0) seventh = 5;
+    if (seventh < 0 || seventh === third) return null;
+    var ivs = [0, third, seventh], req = requiredIvs(Q);
+    for (var i = 0; i < req.length; i++) if (ivs.indexOf(req[i]) < 0) return null;
+    return ivs;
+  }
+  /* the four notes of a drop voicing: every required tone, plus the fifth when a required tone left a gap */
+  function dropIvs(Q) {
+    if (TRIAD_Q[Q.id] || Q.id === "5") return null;
+    var ivs = requiredIvs(Q).slice();
+    if (ivs.length < 4 && Q.iv.indexOf(7) >= 0 && ivs.indexOf(7) < 0) ivs.push(7);
+    return ivs.length === 4 ? ivs : null;
+  }
+  /* the two guide tones plus one colour from each group (13; 11 or #11; 9, b9 or #9), then the fifth if short; no root */
+  function rootlessIvs(Q) {
+    if (!ROOTLESS_Q[Q.id]) return null;
+    var third = Q.iv.indexOf(4) >= 0 ? 4 : 3;
+    var seventh = Q.iv.indexOf(10) >= 0 ? 10 : Q.iv.indexOf(11) >= 0 ? 11 : 9;
+    var ivs = [third, seventh], groups = [[9], [5, 6], [2, 1, 3]];
+    for (var g = 0; g < groups.length; g++) for (var j = 0; j < groups[g].length; j++) {
+      var iv = groups[g][j];
+      if (Q.iv.indexOf(iv) >= 0) { if (ivs.indexOf(iv) < 0) ivs.push(iv); break; }
+    }
+    if (ivs.length < 4 && Q.iv.indexOf(7) >= 0 && ivs.indexOf(7) < 0) ivs.push(7);
+    return ivs.length === 4 && ivs.indexOf(0) < 0 ? ivs : null;
+  }
+  function jazzFamilyHas(Q, fam) {
+    if (fam === "shell") return shellIvs(Q) !== null;
+    if (fam === "drop2" || fam === "drop3") return dropIvs(Q) !== null;
+    if (fam === "rootless") return rootlessIvs(Q) !== null;
+    return !!TRIAD_Q[Q.id];
+  }
+  function pcList(c, ivs) {
+    var out = [];
+    ivs.forEach(function (iv) { var pc = mod12(c.root + iv); if (out.indexOf(pc) < 0) out.push(pc); });
+    return out;
+  }
+  function fretList(s, pcs) {
+    var out = [];
+    for (var f = 0; f <= MAX_FRET; f++) if (pcs.indexOf(mod12(OPEN[s] + f)) >= 0) out.push(f);
+    return out;
+  }
+  /* every way to put one of pcs on each string, each pitch class exactly once; the other strings stay muted */
+  function enumOn(strings, pcs) {
+    var lists = strings.map(function (s) { return fretList(s, pcs); });
+    var out = [], frets = [-1, -1, -1, -1, -1, -1];
+    function walk(i, used) {
+      if (used.length + (strings.length - i) < pcs.length) return;
+      if (i === strings.length) {
+        if (used.length !== pcs.length) return;
+        out.push(frets.slice());
+        return;
+      }
+      var fl = lists[i];
+      for (var k = 0; k < fl.length; k++) {
+        var pc = mod12(OPEN[strings[i]] + fl[k]);
+        if (used.indexOf(pc) >= 0) continue;
+        frets[strings[i]] = fl[k]; used.push(pc);
+        walk(i + 1, used);
+        used.pop();
+      }
+    }
+    walk(0, []);
+    return out;
+  }
+  function frettedSpan(frets) {
+    var lo = Infinity, hi = -1;
+    for (var i = 0; i < 6; i++) if (frets[i] > 0) { lo = Math.min(lo, frets[i]); hi = Math.max(hi, frets[i]); }
+    return hi < 0 ? 0 : hi - lo;
+  }
+  function lowestPc(frets) { return mod12(Math.min.apply(null, midiOf(frets))); }
+  /* the reverse test of section 16.2: raise the lowest note an octave. If the four notes then fit inside an octave
+     and the raised one is the second-highest, it is a drop 2; the third-highest is a drop 3. */
+  function dropKind(pitches) {
+    var a = pitches.slice().sort(function (x, y) { return x - y; });
+    if (a.length !== 4) return 0;
+    var up = a[0] + 12, b = [a[1], a[2], a[3], up].sort(function (x, y) { return x - y; });
+    if (b[3] - b[0] >= 12 || up === b[3]) return 0;
+    if (up === b[2]) return 2;
+    if (up === b[1]) return 3;
+    return 0;
+  }
+  /* every jazz shape keeps the common rules (section 16.2): 3 or 4 strings, chord tones only, every required tone
+     present (the root alone may be absent from a rootless shape), the lowest note a chord tone (a slash chord's own
+     bass), within 4 frets, 4 fingers and 15 frets. */
+  function jazzAccept(c, frets, fam) {
+    var Q = qual(c.q), root = c.root, sounding = [], i;
+    for (i = 0; i < 6; i++) if (frets[i] >= 0) sounding.push(mod12(OPEN[i] + frets[i]));
+    if (sounding.length !== (fam === "shell" || fam === "triad" ? 3 : 4)) return false;
+    var allowed = Q.iv.map(function (iv) { return mod12(root + iv); });
+    for (i = 0; i < sounding.length; i++) if (allowed.indexOf(sounding[i]) < 0) return false;
+    var req = requiredIvs(Q);
+    for (i = 0; i < req.length; i++) {
+      if (fam === "rootless" && req[i] === 0) continue;
+      if (sounding.indexOf(mod12(root + req[i])) < 0) return false;
+    }
+    if (fam === "rootless" && sounding.indexOf(root) >= 0) return false;
+    if (c.bass !== null && c.bass !== undefined) { if (lowestPc(frets) !== c.bass) return false; }
+    else if (allowed.indexOf(lowestPc(frets)) < 0) return false;
+    if (frettedSpan(frets) > 4) return false;
+    if (fingerCount(frets).n > 4) return false;
+    return true;
+  }
+  var JAZZ_GROUPS4 = [[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]];
+  var JAZZ_GROUPS3 = [[0, 1, 2], [1, 2, 3], [2, 3, 4], [3, 4, 5]];
+  var JAZZ_SHELL_GROUPS = [[0, 2, 3], [1, 2, 3], [2, 3, 4]];
+  /* the computed shapes of one family for a chord, before ordering */
+  function jazzCandidates(c, fam) {
+    var Q = qual(c.q), out = [], seen = {}, ivs;
+    function add(frets, kind) {
+      if (kind !== undefined && kind !== (fam === "drop3" ? 3 : 2)) return;
+      var id = frets.join(",");
+      if (seen[id] || !jazzAccept(c, frets, fam)) return;
+      seen[id] = true;
+      out.push(frets);
+    }
+    if (fam === "shell") {
+      ivs = shellIvs(Q);
+      if (ivs) JAZZ_SHELL_GROUPS.forEach(function (g) {
+        enumOn(g, pcList(c, ivs)).forEach(function (f) { if (mod12(OPEN[g[0]] + f[g[0]]) === c.root) add(f); });
+      });
+    } else if (fam === "drop2" || fam === "drop3") {
+      ivs = dropIvs(Q);
+      if (ivs) JAZZ_GROUPS4.forEach(function (g) {
+        enumOn(g, pcList(c, ivs)).forEach(function (f) { add(f, dropKind(midiOf(f))); });
+      });
+    } else if (fam === "rootless") {
+      ivs = rootlessIvs(Q);
+      if (ivs) JAZZ_GROUPS4.forEach(function (g) {
+        enumOn(g, pcList(c, ivs)).forEach(function (f) { add(f, dropKind(midiOf(f))); });
+      });
+    } else if (fam === "triad") {
+      JAZZ_GROUPS3.forEach(function (g) {
+        enumOn(g, pcList(c, Q.iv)).forEach(function (f) { add(f); });
+      });
+    }
+    return out;
+  }
+  /* the hand-written C shapes moved up to a root; a shape that cannot stay inside 0-15 frets at any octave is left out */
+  function jazzFixedFor(c) {
+    var out = [];
+    JAZZ_FIXED.forEach(function (s, order) {
+      if (s[0] !== c.q) return;
+      var base = fr(s[1]), shift = null, i;
+      var n = mod12(c.root);
+      [n - 12, n, n + 12].forEach(function (d) {
+        if (shift !== null) return;
+        var lo = Infinity, hi = -1;
+        for (i = 0; i < 6; i++) if (base[i] >= 0) { lo = Math.min(lo, base[i] + d); hi = Math.max(hi, base[i] + d); }
+        if (lo >= 0 && hi <= MAX_FRET) shift = d;
+      });
+      if (shift === null) return;
+      var frets = base.map(function (f) { return f < 0 ? -1 : f + shift; });
+      if (!jazzAccept(c, frets, s[3])) return;
+      var changed = false;
+      for (i = 0; i < 6; i++) if ((base[i] <= 0) !== (frets[i] <= 0)) changed = true;
+      var fingers = changed ? assignFingers(frets) : fingersOf(s[2]);
+      fingers = fingers.map(function (f, j) { return frets[j] <= 0 ? 0 : f; });
+      out.push({ frets: frets, fingers: fingers, fam: s[3], rank: 90 - order * 0.001 });
+    });
+    return out;
+  }
+  var JCACHE = {};
+  /* the jazz voicings of a chord, at most 24: the hand-written shapes first, then Shell, Drop 2, Rootless, Drop 3 and
+     Triad, each by score minus a little for the position; every family keeps its quota before the rest fill up
+     (section 16.5). Each is {frets, fingers, tier, rank, pos, barre, fam}. */
+  function jazzVoicings(c) {
+    var k = key(c);
+    if (JCACHE[k]) return JCACHE[k];
+    var Q = qual(c.q), out = [];
+    if (!Q || Q.id === "5") { JCACHE[k] = out; return out; }
+    var seen = {}, hands = jazzFixedFor(c), handByFam = {}, gen = {}, i;
+    JAZZ_ORDER.forEach(function (f) { handByFam[f] = 0; gen[f] = []; });
+    hands.forEach(function (h) {
+      var id = h.frets.join(",");
+      if (seen[id]) return;
+      seen[id] = true;
+      handByFam[h.fam]++;
+      out.push(h);
+    });
+    JAZZ_ORDER.forEach(function (fam) {
+      if (!jazzFamilyHas(Q, fam)) return;
+      jazzCandidates(c, fam).forEach(function (f) {
+        var id = f.join(",");
+        if (seen[id]) return;
+        seen[id] = true;
+        gen[fam].push({ frets: f, fam: fam, rank: score(f) - 0.3 * position(f) });
+      });
+      gen[fam].sort(function (a, b) { return b.rank - a.rank || (a.frets.join(",") < b.frets.join(",") ? -1 : 1); });
+    });
+    var counts = {}, total = 0;
+    JAZZ_ORDER.forEach(function (fam) {
+      counts[fam] = Math.min(JAZZ_QUOTA[fam], handByFam[fam] + gen[fam].length);
+      total += counts[fam];
+    });
+    /* quotas are a floor, not a ceiling: the spare places go to Shell first, then down the family order */
+    var spare = JAZZ_CAP - total;
+    JAZZ_ORDER.forEach(function (fam) {
+      while (spare > 0 && counts[fam] < handByFam[fam] + gen[fam].length) { counts[fam]++; spare--; total++; }
+    });
+    /* if the quotas of the families together promised more than 24, the computed tail of the last family goes */
+    for (i = JAZZ_ORDER.length - 1; i >= 0 && total > JAZZ_CAP; i--) {
+      var fam = JAZZ_ORDER[i];
+      while (total > JAZZ_CAP && counts[fam] > handByFam[fam]) { counts[fam]--; total--; }
+    }
+    hands.forEach(function (h) {
+      h.tier = 90; h.pos = position(h.frets); h.barre = barreFromFingers(h.frets, h.fingers);
+    });
+    JAZZ_ORDER.forEach(function (fam) {
+      var n = counts[fam] - handByFam[fam];
+      for (var j = 0; j < n; j++) {
+        var v = gen[fam][j];
+        v.tier = 0; v.fingers = assignFingers(v.frets); v.pos = position(v.frets); v.barre = fingerCount(v.frets).barre;
+        out.push(v);
+      }
+    });
+    JCACHE[k] = out;
+    return out;
+  }
+  /* the picker shows its 指型 row only for a chord that has both a default shape and a jazz shape (section 16.4) */
+  function canJazz(c) { return voicings(c).length > 0 && jazzVoicings(c).length > 0; }
+
   /* ---------------- naming a voicing (section 3.4) ---------------- */
-  /* frets -> up to three names, best first: [{root, q, bass, score}], or [] when the notes are no chord of the 25.
-     The notes' pitch classes must hold every required tone of the quality and nothing outside it but the bass. */
-  function identify(frets) {
-    var notes = midiOf(frets);
+  /* frets -> up to three names, best first: [{root, q, bass, score}], or [] when the notes are no chord of the 32.
+     The notes' pitch classes must hold every required tone of the quality and nothing outside it but the bass.
+     With a capo the frets sound capo semitones higher, so the names are the chords actually heard (15.3). */
+  function identify(frets, capo) {
+    var notes = midiOf(frets, capo);
     if (notes.length < 2) return [];
     var bass = mod12(Math.min.apply(null, notes)), have = {}, set = [];
     notes.forEach(function (n) { if (!have[mod12(n)]) { have[mod12(n)] = true; set.push(mod12(n)); } });
@@ -419,8 +756,10 @@ var Chords = (function () {
   return {
     OPEN: OPEN, NAMES: NAMES, PICK_NAMES: PICK_NAMES, QUALS: QUALS, GROUPS: GROUPS, LIMIT: LIMIT, MAX_FRET: MAX_FRET,
     OPENS: OPENS, MOVABLE: MOVABLE, ROOT_AT: ROOT_AT, EXTLAB: EXTLAB,
-    parse: parse, name: name, qual: qual, tones: tones, strings: strings, degree: degree, mod12: mod12, fr: fr,
+    parse: parse, name: name, qual: qual, transpose: transpose, tones: tones, strings: strings, degree: degree, mod12: mod12, fr: fr,
     shapes: shapes, generate: generate, voicings: voicings, byPosition: byPosition, score: score,
+    jazzVoicings: jazzVoicings, canJazz: canJazz, JAZZ_FIXED: JAZZ_FIXED, JAZZ_ORDER: JAZZ_ORDER, JAZZ_LABEL: JAZZ_LABEL,
+    JAZZ_QUOTA: JAZZ_QUOTA, JAZZ_CAP: JAZZ_CAP, JCACHE: JCACHE,
     fingerCount: fingerCount, assignFingers: assignFingers, barreFromFingers: barreFromFingers, position: position,
     midiOf: midiOf, fretText: fretText,
     identify: identify
