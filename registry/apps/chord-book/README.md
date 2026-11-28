@@ -4,7 +4,8 @@ A guitar chord dictionary for Lo-PDA. This version covers **32 chord qualities p
 (EADGBE) only, with a capo from 0 to 12, and an optional jazz layer (All / Jazz)**; other tunings and a left-handed
 layout are not planned yet. It has 65 hand-written open and slash shapes, 35 hand-written jazz shapes, up to 24
 voicings each, four pictures of a chord, 32 common progressions with a note on why each works, a scale view for
-improvising, and a finder that names the chord your fingers make. Sound is a plucked string made in the app: a 2.5 s
+improvising, a finder that names the chord your fingers make, and a scrolling help screen that explains the terms the
+four pictures, the picker and the finder use (1.5.3). Sound is a plucked string made in the app: a 2.5 s
 Karplus-Strong buffer with a 3 ms pick and a 75 ms raised-cosine fade at its end, six strings at 0.08 each under a
 0 / 0.30 / 0.55 master (0.264 at Mid), and a short PAD.music arpeggio when no AudioContext can be made.
 
@@ -78,9 +79,22 @@ does not undo it. The whole row hides for a chord with no jazz shape (a power ch
 never open); the main screen then uses All even when the saved filter is `jazz`, and the row comes back selected when a
 chord with jazz shapes does (section 16.4).
 
-The last row is the capo, 0-12 (`#capo`, a `grid4` with 13 cells). It takes effect at once, like the order and the
+The capo row, 0-12 (`#capo`, a `grid4` with 13 cells). It takes effect at once, like the order and the
 sound: `set.capo`, then `store()` and a repaint of the main screen behind the picker. A new capo is a new real chord and
 a new real scale, so the key's spelling (`spelledName`) and the chosen scale (`md`) are cleared with it (1.4.10).
+
+Below it, the picker's last row is `说明 / Help` (`#phelp`), full width: it opens the help screen (1.5.3).
+
+### The help screen (1.5.3)
+
+`#phelp`, the picker's last row, opens `#help`, one `.screen` with a 返回 header and a scrolling `#hbody`: ten short
+sections (`h3` + rows, `.hsec`) in both languages, from the `HELP` array in `app.js` beside `T`. They explain the four
+pictures, chord names and enharmonics, Common / Position, the degrees and tension / avoid, the capo, the five jazz
+families, the progressions and 只看主和弦, the finder's x / o / · and temporary shapes, Strum / arpeggio / Mute, and
+this book's scope. The body is built once at startup with `document.createElement` and `textContent`. B closes the help
+first, then the picker's own B closes the picker; `#hback` does the same, and the picker stays open behind it. It only
+explains: `chords.js`, `draw.js`, `guitar.js`, `progs.js` and `scales.js` are untouched, and every default list, the
+Common order and the hash `2099df65` are the same (docs/design/chord-book.md 17).
 
 ### The capo: a shape and the chord it sounds
 
@@ -208,7 +222,9 @@ node --test tests/e2e-chord-book.test.mjs            # the screens in Chromium; 
   every sample stays within ±1, `interrupted` is resumed, and without a context the fallback MML is built. The objects
   come from another realm (`node:vm`), so spread an array (`[...x]`) before `deepEqual`.
 - **Screen tests:** `tests/e2e-chord-book.test.mjs` drives the screens with a fake PAD. `window.__press(k)` is a key,
-  `window.__saves` the save store. Wrap `window.Guitar.play` to see which notes played.
+  `window.__saves` the save store. Wrap `window.Guitar.play` to see which notes played. It now also covers the help
+  screen at both sizes: ten sections, the scroll to the last one, no sideways overflow, the 44 px row, and B / 返回
+  each closing the help before the picker (1.5.3).
 - **Phone:** the PR preview link opens the app on a phone. iPhone Safari is the target that matters.
 
 A change to this app alone needs no runtime version bump. Bump `version` in `manifest.json` and add a line to the
