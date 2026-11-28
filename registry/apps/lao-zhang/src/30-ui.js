@@ -258,7 +258,7 @@ GM.ui = (function () {
   var titleMenu = null, titleArt = null;
   function mountTitle() {
     /* coming back from pause or the end screen replaces the canvas, so the old menu's resize listener and its
-       full-screen buffers must go with it (lo-title 0.1.1's destroy) */
+       full-screen buffers must go with it (lo-title 0.1.2's destroy) */
     if (titleMenu) { titleMenu.destroy(); titleMenu = null; }
     var c = $("tt");
     if (!c || typeof LoTitle === "undefined") return;

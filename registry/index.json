@@ -40,8 +40,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/lao-zhang/index.html",
-      "sha256": "c3b86d3da23b27213d20416a72e521b750d33b2b0d232b5c0455a95d095b5119",
-      "bytes": 215494
+      "sha256": "6f6fc38ed47fa63b7a83fbea23335177b57ceb5adc75312c0e1fbf54a5bdda08",
+      "bytes": 215554
     },
     {
       "spec": "lopda/1",
@@ -267,8 +267,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/paper-tower/index.html",
-      "sha256": "13f556628e11cf812f46e63e3bfe514e9c21a41ea36e261d4e010387ccf3e58e",
-      "bytes": 215748
+      "sha256": "bf380fde9600b81c5f35770022d4e5566060d334dad9893aeb8432c4413c4db8",
+      "bytes": 215808
     },
     {
       "spec": "lopda/1",
@@ -540,8 +540,8 @@
         "wordbook"
       ],
       "path": "apps/crossing/index.html",
-      "sha256": "9c21b2bfc0f80f49bcc040f41d149c8f2b31cc7529eaa5a005e666b7870e83ea",
-      "bytes": 156129
+      "sha256": "0157fc0eb400921bcd501dca362a15cbf6fb6cbecb17f03845a249584c5c4587",
+      "bytes": 156189
     },
     {
       "spec": "lopda/1",

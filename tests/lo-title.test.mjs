@@ -94,7 +94,13 @@ function fake({ width = 331, height = 359, dpr = 1 } = {}) {
     for (let q = 0; q < d.length; q += 4) seen.add(d[q] + "," + d[q + 1] + "," + d[q + 2]);
     return [...seen].sort();
   };
-  return { canvas, listeners, win, frames, LoTitle: ctx.LoTitle, settle, runTimers, rowsOf, palette };
+  /* the whole picture as one number, to compare two mounts pixel for pixel */
+  const hash = () => {
+    let h = 2166136261;
+    for (const b of image.data) { h ^= b; h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  };
+  return { canvas, listeners, win, frames, LoTitle: ctx.LoTitle, settle, runTimers, rowsOf, palette, hash };
 }
 /* a dark picture: nothing in it is paper, so every paper pixel on the screen is the chosen word's fill */
 const ART = { w: 156, h: 156, px: new Uint8Array(156 * 156).fill(3) };
@@ -194,4 +200,18 @@ test("the menu draws in the four tones only, maxScale caps the big word, and the
   assert.ok(heights["1:3"] < heights["1:auto"], JSON.stringify(heights));
   assert.ok(heights["2:3"] < heights["2:auto"], JSON.stringify(heights));
   assert.ok(heights["1:3"] <= 9 * 3 && heights["2:3"] <= 9 * 3, "at most 3 LCD pixels a font pixel: " + JSON.stringify(heights));
+});
+
+test("the default cap is maxScale: 5 at every device pixel ratio, fractional ones too", () => {
+  const items = [{ label: "AB" }, { label: "CD" }];
+  const look = ({ width, height, dpr }, maxScale) => {
+    const f = fake({ width, height, dpr });
+    f.LoTitle.mount(f.canvas, { art: ART, items, title: { text: "NAME", sub: "sub" }, maxScale });
+    f.settle();
+    return f.hash();
+  };
+  for (const [w, h] of [[331, 359], [386, 606]]) for (const dpr of [1, 1.5, 2, 2.5, 3]) {
+    const size = { width: w, height: h, dpr };
+    assert.equal(look(size, undefined), look(size, 5), `${w}x${h} dpr ${dpr}: the default draws the same as maxScale: 5`);
+  }
 });

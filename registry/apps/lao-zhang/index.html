@@ -379,8 +379,8 @@ var LoTitle = (function () {
       recY = stripTop + edge + NF;
       hintY = recY + inkF + Math.round(1.6 * NF);
       /* the biggest chosen word that fits the width and keeps the menu off the picture's upper 40 percent;
-         maxScale caps it, in LCD (CSS) pixels a font pixel */
-      var cap = o.maxScale > 0 ? Math.max(2, Math.floor(o.maxScale * dpr / F)) : 5, clear = Math.round(ah * 0.4) * K;
+         maxScale caps it, in LCD (CSS) pixels a font pixel; without it the cap is 5 */
+      var cap = o.maxScale > 0 ? Math.max(2, Math.floor(o.maxScale * dpr / F)) : Math.max(2, Math.floor(5 * dpr / F)), clear = Math.round(ah * 0.4) * K;
       S = 2;
       for (var sc = cap; sc > 2; sc--) if (fits(sc) && menuStart(sc) >= clear) { S = sc; break; }
       BIG = Math.round(11.5 * S) * F;
@@ -4457,7 +4457,7 @@ GM.ui = (function () {
   var titleMenu = null, titleArt = null;
   function mountTitle() {
     /* coming back from pause or the end screen replaces the canvas, so the old menu's resize listener and its
-       full-screen buffers must go with it (lo-title 0.1.1's destroy) */
+       full-screen buffers must go with it (lo-title 0.1.2's destroy) */
     if (titleMenu) { titleMenu.destroy(); titleMenu = null; }
     var c = $("tt");
     if (!c || typeof LoTitle === "undefined") return;
