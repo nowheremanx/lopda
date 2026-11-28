@@ -1534,6 +1534,54 @@ test("chord-book 1.5.0: capo 2 keeps the jazz shape and its picture, and names t
   assert.deepEqual(errors, []);
 });
 
+test("chord-book 1.5.2: a progression chord can go back to the same list; a real chord change clears it", { skip, timeout: 60000 }, async (t) => {
+  for (const size of [SMALL, LARGE]) {
+    const { p, errors } = await open(t, { size });
+    await tap(p, "#next");
+    await tap(p, "#next");
+    const origLine = await text(p, "#line");
+    await tap(p, "#prog");
+    assert.equal(await text(p, "#gtitle"), "C 的和弦连接");
+    await tap(p, "#gfilter");
+    const filteredText = await text(p, "#gfilter");
+    const before = await p.locator("#glist .card").count();
+    const scroll = await p.evaluate(() => { var e = document.getElementById("glist"); e.scrollTop = 120; return e.scrollTop; });
+    /* a DOM click does not let the test runner scroll the card into view, so the stored scroll is the 120 */
+    await p.evaluate(() => document.querySelectorAll("#glist .card")[0].querySelectorAll(".chips button")[1].click());
+    assert.equal(await text(p, "#cname"), "G", "the chip opens its chord");
+    assert.ok(await p.locator("#back").isVisible(), "a separate way back appears");
+    assert.equal(await text(p, "#back"), "返回");
+    assert.equal(await text(p, "#prog"), "连接", "and 连接 still opens the new chord's own list");
+    assert.ok(await p.locator("#back").evaluate((b) => b.scrollWidth <= b.clientWidth + 1), "the label fits");
+    await tap(p, "#back");
+    assert.ok(await p.locator("#progs").evaluate((e) => e.classList.contains("open")));
+    assert.equal(await text(p, "#gtitle"), "C 的和弦连接", "back to C's list, not G's");
+    assert.equal(await p.locator("#glist .card").count(), before, "the tonic filter is kept");
+    assert.equal(await text(p, "#gfilter"), filteredText);
+    assert.equal(await p.evaluate(() => document.getElementById("glist").scrollTop), scroll, "the scroll is kept");
+    await tap(p, "#gback");
+    assert.equal(await text(p, "#cname"), "C", "closing the list returns to the chord it came from");
+    assert.equal(await text(p, "#line"), origLine, "and to the same voicing");
+    assert.ok(!(await p.locator("#back").isVisible()), "the way back is gone after it is used");
+    /* B is the same back action */
+    await tap(p, "#prog");
+    await tap(p, p.locator("#glist .card").first().locator(".chips button").nth(1));
+    await p.evaluate(() => window.__press("b"));
+    assert.ok(await p.locator("#progs").evaluate((e) => e.classList.contains("open")));
+    assert.equal(await text(p, "#gtitle"), "C 的和弦连接");
+    await tap(p, "#gback");
+    /* a real chord change drops the back state */
+    await tap(p, "#prog");
+    await tap(p, p.locator("#glist .card").first().locator(".chips button").nth(1));
+    await tap(p, "#chord");
+    await p.locator("#q").fill("D");
+    await tap(p, "#qgo");
+    assert.equal(await text(p, "#cname"), "D");
+    assert.ok(!(await p.locator("#back").isVisible()), "a new chord has no old list to return to");
+    assert.deepEqual(errors, []);
+  }
+});
+
 test("chord-book 1.5.0: All keeps a finder temp when a progression chip opens the same chord", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await open(t);
   /* Em7 at xx2433: mute the A string, set D2 G4 B3 E3 in the finder, then 看这个和弦 */

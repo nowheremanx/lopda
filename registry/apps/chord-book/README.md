@@ -33,7 +33,8 @@ ones' globals (`Chords`, `Draw`, `Guitar`, `Progs`, `Scales`).
 
 From top to bottom:
 
-- **Header:** the chord name, which opens the picker; 连接, the progressions; the view button. A chord opened from a
+- **Header:** the chord name, which opens the picker; 返回 / Back, which appears only after a progression chip jumps
+  to a chord and reopens that list; 连接, the progressions of the chord in view; the view button. A chord opened from a
   progression keeps the key's spelling here (`G#dim7`), and the quality line adds the book's own name (`减七 · Abdim7`);
   a normal pick, search or recent chip clears the note (1.4.4).
 - **Picture:** one of four views.
@@ -122,7 +123,9 @@ uses to show or hide `#jbar`.
 32 hand-written progressions (`src/progs.js`), each a card with its key, Roman numerals, a chip per chord (the one you
 came from underlined), a Play button and a note on why it works. The sequence strums one chord a bar, holds a chord for
 its `p.bars[i]` bars and fills the chip that is sounding; a second tap stops it. A chip opens that chord on the main
-screen on the voicing it was played with, and the key's spelling follows.
+screen on the voicing it was played with, and the key's spelling follows. After that, a 返回 (Back) button appears beside 连接 (B does the
+same): it reopens the same cards, tonic filter and scroll, with the original chord back on the main screen; 连接 still opens the new chord’s own progressions. A real
+chord, capo or 指型 change clears this one-level return, so it never points at a different board (1.5.2).
 
 `#gbar` above the scrolling list has one filter button. All cards show by default; `只看主和弦 / Tonic only` keeps only
 the cards where the chord is the tonic of its key (`r.p.ch[r.at][0] === 0`, 12 of C's 15), and the button then reads

@@ -13,7 +13,7 @@
     listen: "Play", noChord: "Not one of this book's {n} qualities", also: "also ", posLabel: "fret {n}",
     bassLab: "bass", held: "hold for arpeggio", order: "Shape order", orders: ["Common first", "By fret"],
     capo: "Capo", sounds: "sounds {c}", shapes: "Shapes", jazz: "Jazz",
-    progs: "Progs", progTitle: "Progressions with {c}", keyMaj: "{k} major", keyMin: "{k} minor", play: "Play", stopIt: "Stop",
+    progs: "Progs", backProgs: "Back", progTitle: "Progressions with {c}", keyMaj: "{k} major", keyMin: "{k} minor", play: "Play", stopIt: "Stop",
     tonicOnly: "Tonic only", allCards: "All",
     role: "{c} is {rn} here", spelled: "{c} is written {s} in this key: {rn}", loose: "{c} without its bass: {rn}",
     legend: "■ root ● chord ○ tension × avoid", inKey: "Picked for {k} plus this chord's notes. ",
@@ -27,7 +27,7 @@
     listen: "听", noChord: "不是这一版的 {n} 种和弦", also: "也读作 ", posLabel: "{n} 品起",
     bassLab: "低音", held: "长按是分解", order: "按法顺序", orders: ["常用在前", "按把位"],
     capo: "变调夹", sounds: "实际 {c}", shapes: "指型", jazz: "爵士",
-    progs: "连接", progTitle: "{c} 的和弦连接", keyMaj: "{k} 大调", keyMin: "{k} 小调", play: "听", stopIt: "停",
+    progs: "连接", backProgs: "返回", progTitle: "{c} 的和弦连接", keyMaj: "{k} 大调", keyMin: "{k} 小调", play: "听", stopIt: "停",
     tonicOnly: "只看主和弦", allCards: "全部",
     role: "{c} 在这里是 {rn}", spelled: "{c} 在这个调里写作 {s}，是 {rn}", loose: "按不带低音的 {c} 算，是 {rn}",
     legend: "■ 根音 ● 和弦音 ○ 延伸音 × 避免音", inKey: "按 {k}和这个和弦的音选的。",
@@ -110,7 +110,7 @@
        and ninth colours over some basses, C7b9/B and Cm13/B): refuse rather than blank the main screen (1.4.4, 1.4.7,
        1.4.8, 1.4.9) */
     if (!Chords.voicings(c).length) { sfx("err"); return false; }
-    if (Chords.name(c) !== Chords.name(chord())) temp = null;
+    if (Chords.name(c) !== Chords.name(chord())) { temp = null; progBack = null; }
     spelledName = null;
     set.cur = { root: c.root, q: c.q, bass: c.bass === undefined ? null : c.bass, i: i || 0 };
     remember(); store(); show();
@@ -167,6 +167,9 @@
     $("qname").textContent = EN ? Q.en : Q.zh;
     if (!set.capo && spelledName && spelledName !== fixed) $("qname").textContent += " · " + fixed;
     $("view").textContent = t(set.view === "map" ? "degrees" : set.view === "scale" ? "improv" : set.view);
+    $("prog").textContent = t("progs");
+    $("back").textContent = t("backProgs");
+    $("back").style.display = progBack ? "block" : "none";
     if (set.view === "scale") { showScale(); paint(); return; }
     /* one row only: a long line (frets past 9 in brackets) takes a smaller font, and if even that is too wide it drops the
        fret position, which the picture shows anyway; a second row would shrink the picture. With a capo the frets, the capo
@@ -370,6 +373,7 @@
   /* 全部 / 爵士 takes effect at once, like the order and the sound: keep the same frets when the new list has them,
      else the first shape; the saved filter is not undone by Back (1.5.0). */
   function setFilter(to) {
+    progBack = null;
     var v = current().v;
     set.filter = to;
     var l = list(), id = v ? v.frets.join(",") : "";
@@ -468,6 +472,7 @@
       cp.appendChild(choice(String(n), set.capo === n, function () {
         if (set.capo === n) { sfx("tick"); return; }
         set.capo = n;
+        progBack = null;
         md = { name: "", i: 0, ctx: null, sc: null };
         spelledName = null;
         sfx("ok"); store(); buildPicker(); show();
@@ -502,12 +507,18 @@
   /* ---------------- the progressions (和弦连接, version 1.2) ---------------- */
   var progs = $("progs"), gl = null, gfocus = 0, gkeyed = false, gtonic = false, gshown = [];
   var seq = { timer: 0, card: -1, i: -1 };
+  /* one level of "back to the list I came from": a chip opens its chord's main screen, and 返回 / B goes back to the
+     same cards, filter and scroll instead of looking the old chord up again (1.5.2). It is cleared by a real chord,
+     capo or 指型 change, so it never points at a different board. */
+  var progBack = null;
   /* a card where the chord is the tonic of its key: the filter keeps only these (1.4.5) */
   function isTonic(r) { return r.p.ch[r.at][0] === 0; }
   function tonicCount() { return gl ? gl.filter(isTonic).length : 0; }
   /* the cards on screen, in their order; a display index is what the sequence and the focus use */
   function shownProgs() { return gtonic ? gl.filter(isTonic) : gl; }
   function openProgs() {
+    progBack = null;
+    $("back").style.display = "none";
     var c = sounding(chord());
     gl = Progs.forChord(c);
     gtonic = false;   /* every visit starts with all of them: the filter is not a remembered setting */
@@ -520,6 +531,19 @@
     sfx("tap");
   }
   function closeProgs() { stopSeq(); progs.classList.remove("open"); gl = null; gshown = []; show(); }
+  /* back to the exact list a jumped chord came from: the original shape and voicing, its tonic filter and scroll */
+  function backToProgs() {
+    var b = progBack;
+    if (!b) return;
+    set.cur = b.cur; spelledName = b.spelled; temp = b.temp;
+    var l = list(), at = l.map(function (v) { return v.frets.join(","); }).indexOf(b.fret);
+    if (at >= 0) set.cur.i = at;
+    openProgs();
+    gtonic = b.tonic;
+    buildProgs();
+    $("glist").scrollTop = b.scroll;
+    remember(); store(); show();
+  }
   /* the voicing each chord of a progression is played with: the one in view for the chord you came from, the nearest
      common one to its fret position for the others, so the hand would stay in one place. A card's chords are the real ones,
      so each is taken back below the capo to find the shape the hand holds (15.4). */
@@ -608,9 +632,13 @@
      below the capo; its real name is written the key's way and goes in the info line (1.4.4, 15.4) */
   function jumpTo(r, i) {
     var v = voicingFor(r, i), actual = r.chords[i], spelled = r.names[i], c = shapeOf(actual);
+    var cur = current();
+    var back = { cur: { root: set.cur.root, q: set.cur.q, bass: set.cur.bass, i: set.cur.i },
+      fret: cur.v ? cur.v.frets.join(",") : "", spelled: spelledName, temp: temp, tonic: gtonic, scroll: $("glist").scrollTop };
     stopSeq();
     progs.classList.remove("open"); gl = null; gshown = []; gtonic = false;
     if (!go(c, 0)) { show(); return; }   /* unreachable: every progression chord has a shape */
+    progBack = back;
     spelledName = spelled && spelled !== Chords.name(actual) ? spelled : null;
     md = { name: Chords.name(c), i: -1, ctx: { key: r.key, minor: r.p.key === "min", label: t(r.p.key === "min" ? "keyMin" : "keyMaj", { k: r.keyName }) }, sc: null };
     /* under the jazz filter the card played a shape that may not be in the jazz list: start clean, then add that
@@ -637,6 +665,7 @@
     var card = $("glist").children[gfocus];
     if (card && card.scrollIntoView) card.scrollIntoView({ block: "nearest" });
   }
+  $("back").addEventListener("click", backToProgs);
   $("prog").addEventListener("click", openProgs);
   $("gfilter").addEventListener("click", toggleTonic);
   $("gback").addEventListener("click", function () { sfx("tap"); closeProgs(); });
@@ -733,6 +762,7 @@
     finder.classList.remove("open"); fs = null;
     finderFromPicker = false;
     finderFrom = null;
+    progBack = null;
     set.cur = { root: c.root, q: c.q, bass: c.bass, i: i };
     remember(); store(); show();
   }
@@ -775,6 +805,7 @@
       }
       return;
     }
+    if (k === "b" && progBack) { backToProgs(); return; }
     if (k === "left") step(-1);
     else if (k === "right") step(1);
     else if (k === "up") stepQual(-1);
@@ -794,7 +825,7 @@
   $("q").placeholder = t("search"); $("rootH").textContent = t("root"); $("bassH").textContent = t("bass");
   $("recentH").textContent = t("recent"); $("tofind").textContent = t("byFrets"); $("volH").textContent = t("sound");
   $("sortH").textContent = t("order"); $("capoH").textContent = t("capo");
-  $("prog").textContent = t("progs"); $("gback").textContent = t("back");
+  $("prog").textContent = t("progs"); $("back").textContent = t("backProgs"); $("gback").textContent = t("back");
   $("gfilter").textContent = t("tonicOnly");
   $("fback").textContent = t("back"); $("wback").textContent = t("back");
   $("fplay").textContent = t("listen"); $("fsee").textContent = t("see");
