@@ -166,7 +166,8 @@ Four tones and big pixels are the charm, not an excuse. The models to copy are L
    (a calculator, a dictionary card) opens straight on the tool instead (rule 6); its name and a small drawing can sit
    in the header. Draw the title with `sdk/lo-title.js` (`LO-TITLE.md`): the fog title, the picture edge to edge
    with the menu as bare words in a fog over its calm lower third, one layout for every app, so the store and the
-   gallery read as one family. Never a boxed list of text buttons under a picture. A tool whose first moment is a
+   gallery read as one family. The picture may move: an app whose title already animates (`lost-deck`) keeps its
+   animation and only takes the drum menu. Never a picture with a few boxed text buttons beside or under it. A tool whose first moment is a
    permission (the microphone, the camera) may open on its cover with one button that starts it (`string-tuner`).
 2. **Dither only large gradients**: a sky, a shadow, a fade to dark, at most a third of the screen. Under text and
    buttons the tone is always flat. A whole screen of grain reads as noise on a phone, not as "retro".
