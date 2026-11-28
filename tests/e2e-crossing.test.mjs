@@ -1,4 +1,4 @@
-// 拼字格 / Crossing 2.0.0 on the smallest screen (331x359, as on an iPhone SE with the chin pad):
+// 拼字格 / Crossing 2.0.1 on the smallest screen (331x359, as on an iPhone SE with the chin pad):
 // a long hint stays two lines and the keys line under it never moves, RANDOM opens after round 30, and the
 // results card's rows are 32 px so the six-word card still fits without scrolling.
 // Needs Playwright, which the repo does not depend on, so the test skips without it:

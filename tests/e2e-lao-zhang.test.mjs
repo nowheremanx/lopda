@@ -65,7 +65,7 @@ for (const lang of ["zh", "en"]) {
 }
 
 /* A return to the title from pause replaces the canvas. mountTitle() must destroy the menu it replaces: lo-title
-   0.1.1's destroy() removes its window resize listener, its pointer listeners, its pending frame and its full-screen
+   0.1.2's destroy() removes its window resize listener, its pointer listeners, its pending frame and its full-screen
    buffers. The spy wraps LoTitle.mount before the app's own script assigns LoTitle, so it sees each menu and its
    destroy() calls; a leaked menu would leave mounts ahead of destroys (and its buffers alive until a resize). */
 test("lao-zhang: returning to the title destroys the previous menu", { skip, timeout: 90000 }, async () => {

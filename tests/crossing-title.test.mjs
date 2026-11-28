@@ -1,4 +1,4 @@
-// 拼字格 / Crossing 2.0.0's title: the shared fog screen (sdk/lo-title.js) covers the whole stage, its items are
+// 拼字格 / Crossing 2.0.1's title: the shared fog screen (sdk/lo-title.js) covers the whole stage, its items are
 // 继续 / 选关 / 随机关 (locked before round 30) / 玩法, and the play screen under it is untouched.
 // Needs Playwright, which the repo does not depend on, so the test skips without it:
 //   npm i --no-save playwright && npx playwright install chromium && node --test tests/crossing-title.test.mjs

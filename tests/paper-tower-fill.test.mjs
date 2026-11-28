@@ -1,4 +1,4 @@
-// 纸塔 / Paper Tower on lo-game 1.5.0's fill layout and lo-title 0.1.1: the canvas covers the five phone
+// 纸塔 / Paper Tower on lo-game 1.5.0's fill layout and lo-title 0.1.2: the canvas covers the five phone
 // stages from sdk/UI.md 13 with the world whole and centred, a tap that starts in the bands is not a world
 // tap, and the fog title is the app's title screen with the save state's items.
 import { test } from "node:test";
@@ -77,14 +77,14 @@ test("paper-tower fill: fill off keeps the old contain layout, paper and all", (
   }
 });
 
-test("paper-tower app: is on 2.1.1 and asks lo-game for a fill screen with bands", () => {
-  assert.equal(readJSON("registry/apps/paper-tower/manifest.json").version, "2.1.1");
+test("paper-tower app: is on 2.1.2 and asks lo-game for a fill screen with bands", () => {
+  assert.equal(readJSON("registry/apps/paper-tower/manifest.json").version, "2.1.2");
   const src = read("registry/apps/paper-tower/src/game.js");
   assert.match(src, /LoGame\.create\(\{[^}]*width: 160, height: 144[^}]*fill: true[^}]*bands: paintBands/);
   assert.match(src, /PT\.FRAME\.draw\(s, i, \{/, "the bands are the page frame");
   assert.doesNotMatch(src, /bandWall|bandFloor/, "the old brick wall and floor are gone");
   const html = read("registry/apps/paper-tower/index.html");
-  assert.match(html, /<script data-lo-title="0\.1\.1">/);
+  assert.match(html, /<script data-lo-title="0\.1\.2">/);
   assert.match(html, /<script data-lo-game="1\.5\.0">/);
 });
 
