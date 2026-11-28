@@ -4,7 +4,9 @@ A guitar chord dictionary for Lo-PDA. This version covers **32 chord qualities p
 (EADGBE) only, with a capo from 0 to 12, and an optional jazz layer (All / Jazz)**; other tunings and a left-handed
 layout are not planned yet. It has 65 hand-written open and slash shapes, 35 hand-written jazz shapes, up to 24
 voicings each, four pictures of a chord, 32 common progressions with a note on why each works, a scale view for
-improvising, and a finder that names the chord your fingers make. Sound is a plucked string made in the app.
+improvising, and a finder that names the chord your fingers make. Sound is a plucked string made in the app: a 2.5 s
+Karplus-Strong buffer with a 3 ms pick and a 75 ms raised-cosine fade at its end, six strings at 0.08 each under a
+0 / 0.30 / 0.55 master (0.264 at Mid), and a short PAD.music arpeggio when no AudioContext can be made.
 
 This file says where things are and what must not break. Why things are the way they are is in
 [`docs/design/chord-book.md`](../../../docs/design/chord-book.md) (the design, section 13 for each version's changes) and
@@ -140,7 +142,13 @@ filter never leaves an empty screen or does nothing (1.4.5).
 - **No `drawImage` after `putImageData`.** Safari swaps red and blue on that path. The sliding ghost canvas is painted
   with `Draw.paint` from the previous buffer.
 - **Sound starts on release.** The strum plays on `pointerup` (a long press is the arpeggio), because iPhone only lets
-  audio start in a gesture that ends.
+  audio start in a gesture that ends. The guitar's own AudioContext is tried first (`suspended` and `interrupted` are
+  both resumed); if it cannot be made, or has no usable `resume()`, `PAD.music` plays one quiet pulse arpeggio of the same notes
+  and `Guitar.play` still returns true; only without `PAD.music` does it return false. The fallback replaces the previous
+  pulse instead of letting tapped strings ring together.
+- **The iPhone's mute switch and `interrupted` are still owner-side.** The app tries `resume()` and has the fallback,
+  but no desktop test can prove what an iPhone does with the mute switch or when another app takes the audio. Do not
+  call either one fixed until the owner measures it on a phone.
 - **A chord with no voicing never opens.** Eighteen root / quality / bass combinations have no voicing: `Ab9/B`, the m9
   family over some basses (`Ebm9` over G, Bb and B; `Bbm9` over D, F, F# and B), the 1.4.7 batch's `D7#9/Eb`,
   `F7#9` over C, C# and Bb, `A7#9/Bb`, `Bb7#9/Eb`, `Ab6/9/B` and `Bbmaj9/C#`, `C7b9/B`, and 1.4.9's `Cm13/B`. `go()` in
@@ -193,8 +201,9 @@ node --test tests/e2e-chord-book.test.mjs            # the screens in Chromium; 
 
 - **Unit tests:** `tests/chord-book.test.mjs` checks the shapes, the golden first choices for common chords, the
   generator's rules, the jazz families' rules and quotas, the default list's FNV-1a hash, the progressions, the degree
-  names, the hit tests and the scales. The objects come from another realm (`node:vm`), so spread an array (`[...x]`)
-  before `deepEqual`.
+  names, the hit tests and the scales. A fake AudioContext (no real sound) checks the 1.5.1 buffer: its end fades,
+  every sample stays within ±1, `interrupted` is resumed, and without a context the fallback MML is built. The objects
+  come from another realm (`node:vm`), so spread an array (`[...x]`) before `deepEqual`.
 - **Screen tests:** `tests/e2e-chord-book.test.mjs` drives the screens with a fake PAD. `window.__press(k)` is a key,
   `window.__saves` the save store. Wrap `window.Guitar.play` to see which notes played.
 - **Phone:** the PR preview link opens the app on a phone. iPhone Safari is the target that matters.

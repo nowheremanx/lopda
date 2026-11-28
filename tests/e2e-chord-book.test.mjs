@@ -455,6 +455,39 @@ test("chord-book 1.4.1: with the sound off, a play is silent rather than an erro
   assert.deepEqual(errors, []);
 });
 
+test("chord-book 1.5.1: a strum and a tap still return true, and play the sounding midi at capo 0 and 2", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await open(t);
+  await p.evaluate(() => {
+    window.__plays = [];
+    const play = window.Guitar.play;
+    window.Guitar.play = (notes, gap, ring) => {
+      const ok = play(notes, gap, ring);
+      window.__plays.push({ notes: Array.from(notes), gap, ring: !!ring, ok });
+      return ok;
+    };
+  });
+  await tap(p, "#strum");
+  await tap(p, p.locator("#tones button").first());
+  const zero = await p.evaluate(() => window.__plays);
+  assert.equal(zero.length, 2);
+  assert.deepEqual(zero[0].notes, [48, 52, 55, 60, 64], "C x32010 at capo 0");
+  assert.equal(zero[0].ok, true, "the strum still returns true");
+  assert.deepEqual(zero[1].notes, [48], "the first sounding string alone");
+  assert.equal(zero[1].ok, true, "the tap still returns true");
+  assert.equal(zero[1].ring, true);
+  /* the same shape under capo 2 is D, a tone up */
+  await p.evaluate(() => { window.__plays = []; });
+  await setCapo(p, 2);
+  await tap(p, "#strum");
+  await tap(p, p.locator("#tones button").first());
+  const two = await p.evaluate(() => window.__plays);
+  assert.equal(two.length, 2);
+  assert.deepEqual(two[0].notes, [50, 54, 57, 62, 66], "the shape at capo 2");
+  assert.deepEqual(two[1].notes, [50]);
+  assert.ok(two.every((x) => x.ok), "the strum and the tap still return true");
+  assert.deepEqual(errors, []);
+});
+
 test("chord-book: English words, the strum plays without an error, the degree map is named", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await open(t, { lang: "en", size: LARGE });
   assert.equal(await text(p, "#strum"), "Strum");
