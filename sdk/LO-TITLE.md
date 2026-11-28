@@ -15,12 +15,13 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 1. Keep an empty block before your own scripts, and run the bundler:
 
    ```html
-   <script data-lo-title="0.1.0"></script>
+   <script data-lo-title="0.1.2"></script>
    ```
 
    `node tools/bundle-app.mjs registry/apps/<id>` fills it with the released copy and writes a `data-lo-font` block
-   with the lopix12 glyphs your app uses (one block feeds both lo-game and lo-title when an app has the two).
-   The checker accepts only unmodified released copies (`sdk/lo-title.versions.json`).
+   with the lopix12 glyphs your app uses (one block feeds both lo-game and lo-title when an app has the two; it
+   goes after whichever framework block comes later in the file). The checker accepts only unmodified released
+   copies (`sdk/lo-title.versions.json`).
 
 2. Give it a canvas sized by your CSS (the whole screen, or what is left under a top bar), and your picture as
    tone indices:
@@ -46,6 +47,8 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 
    `menu.set({items, index, note})` changes the text later (say, once the save is read); `menu.index()` is the chosen
    item. A canvas that leaves the page is forgotten on the next resize.
+   `menu.destroy()` is for a screen you leave on purpose (play, a shop, a pause): it removes the window resize and
+   canvas pointer listeners and cancels the queued frame, so the closed menu and its picture are not kept alive.
 
 ## The options
 
@@ -57,7 +60,7 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 | `index` | the chosen item at first. |
 | `note` | the bar's line while the chosen item has no `status` (a record, a save warning). |
 | `hint` | the keys, drawn after the up and down arrows this file draws (so leave the arrows out of the text). |
-| `maxScale` | optional: the largest size of the big word, in LCD pixels a font pixel. Without it the word is as big as fits, at most 6. |
+| `maxScale` | optional: the largest size of the big word, in LCD pixels a font pixel (5 without it). |
 | `calm` | optional: the picture row from which the menu may cover it (default two thirds down). |
 | `onMove(i)`, `onPick(i)`, `onLocked(i)` | item `i` became the chosen one; was picked; was picked but is locked. Play the sounds here. |
 
@@ -69,7 +72,7 @@ Use it for the title of a game or a story (two to five items). Long lists, round
   Draw the picture with its lower third calm (ground, water, a floor) and keep the name and the subject in the upper
   two thirds. The menu stands between the calm row and the bar when there is room, else it hangs off the bar.
 - The big word is as large as fits the width while the menu keeps off the picture's upper 40 percent; `maxScale`
-  caps it.
+  caps it at 5 LCD pixels a font pixel unless the app asks for another size.
 - Every pixel is one of the four tones, written with `putImageData` (no `drawImage`, UI.md section 9). Frames run
   only while something moves.
 
