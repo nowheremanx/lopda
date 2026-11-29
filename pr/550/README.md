@@ -8,33 +8,16 @@ A four-tone handheld that lives on your phone. Hi-PDA's low-fidelity cousin.
 
 **Watch:** [Lo-PDA in a minute](https://nowheremanx.github.io/lopda/docs/video/intro-en.mp4) · [Your first app, start to finish](https://nowheremanx.github.io/lopda/docs/video/first-app-en.mp4) (vertical, about a minute each)
 
+**Gallery:** [the best store apps, a cover and a short film each](https://nowheremanx.github.io/lopda/gallery/)
+
 ![Lo-PDA on a phone: the home screen, the camera's dithered live viewfinder, a developed colour photo in the darkroom, and a sliding puzzle made from that photo](docs/images/screens.png)
 
 Lo-PDA is a Progressive Web App styled as a fictional 1986 PDA: a green LCD that shows four tones and nothing else,
-a D-pad, A and B, SELECT and START on its chin, and a HOME key. It comes with a film camera and a darkroom, a diary,
-a calendar, a dictionary, a book reader, a pet that lives in the handheld, a four-track tape machine, a cartridge
-player and a store of small community apps. Everything runs and is saved on the phone. There are no accounts, no ads
+a D-pad, A and B, SELECT and START on its chin, and a HOME key. It comes with a store of small community apps (games,
+stories, a guitar chord book, a tuner, kana cards, an almanac), a four-track tape machine, a diary, a calendar, a
+dictionary, a book reader, a pet that lives in the handheld, internet radio, a film camera with a darkroom and a
+cartridge player. Pair a Bluetooth controller and its buttons are the handheld's. Everything runs and is saved on the phone. There are no accounts, no ads
 and no tracking, and it works offline. The app spec is frozen as 1.0, so apps written today keep working.
-
-## Shot on Lo-PDA
-
-The camera behaves like a film camera. You load a roll of 8, 12 or 16 frames in one of seven film stocks
-(Portrait 400, Sunny 200, Verde 400, Pastel 400, Tungsten 800T, Noir 400, Expired). The viewfinder is a live
-four-tone dither and there is no preview: you don't see what you shot until the roll is developed. A finished
-roll goes into the darkroom's film box.
-
-In the darkroom each roll is developed once, in colour, with the stock's look, grain, halation, the odd light leak
-and a date stamp in the corner. The photo viewer is the only place where the LCD shows colour, like a print laid
-on the glass. Prints leave the handheld as a single print, a contact sheet or a film strip; a roll can also leave
-as a four-tone negative PNG that carries the colour originals inside, and come back in later.
-
-<img src="docs/images/contact-sheet.png" width="360" alt="A contact sheet of an 8-frame roll of Portrait 400: a lake with a pagoda on a hill, a sailing boat crossing from left to right">
-
-![The same roll as one film strip, with sprocket holes and edge print](docs/images/film-strip.png)
-
-The seven stocks on one photo, same roll and same development, only the stock changes (the first is the original):
-
-![One autumn valley with a lake, eight times: the original, then Portrait, Sunny, Verde, Pastel, Tungsten, Noir and Expired](docs/images/stocks/sheet.jpg)
 
 ## What's inside
 
@@ -57,7 +40,7 @@ The seven stocks on one photo, same roll and same development, only the stock ch
 | Scripts | 脚本 | Your own small HTML/JS programs: one line to an AI line and it writes the program (or copy the prompt into any AI chat and paste the code back), then run it in the sandbox. Revise changes it with one more sentence; the old code is kept first, ten versions per script. |
 | Settings | 设置 | Sound, volume, language (中文 / English), which apps may use the sensors and camera, app saves, backup and restore of the whole device, AI lines (your own keys for DeepSeek, Kimi, Qwen, SiliconFlow or OpenRouter, like SIM cards), controller keys, updates. |
 
-A Bluetooth controller (Joy-Con, Pro Controller, Xbox, PlayStation), a page turner or a keyboard paired to the phone presses the same keys as the chin buttons, in the built-ins and in store games that use the chin buttons. Settings → Controller lets you choose which button is which.
+**Controllers.** A Bluetooth controller (Joy-Con, Pro Controller, Xbox, PlayStation), a page turner or a keyboard paired to the phone presses the same keys as the chin buttons, in the built-ins and in store games that use the chin buttons: play with real buttons, or turn the reader's pages with a remote from across the room. Settings → Controller lets you choose which button is which.
 
 ![The pet in its room, the demo tune in Tape4, the Tuner's dial on a station, and a short exchange in Radio with a 16 × 16 picture of a boat](docs/images/more.png)
 
@@ -71,9 +54,27 @@ Twenty-two apps today, all open source and all made for Lo-PDA:
 |---|---|
 | Games | LostDeck (a first-person maze shooter on a silent space station), Paper Tower (a ten-minute tower climb), Fake Yu (a one-key rhythm story), SnapTile (a sliding puzzle from your own photo), Marble (tilt the phone), Gomoku (also a two-handheld match over sound), Mole Bop, Gold Dig (a sixty-second hook-and-haul mine), Pagoda (a 3D prologue), Sisyphus (a meditative climb with sixteen lines from Camus), Crossing (spell words on a wheel to fill a crossword), DailyBox (one crate-pushing puzzle a day), Klotski (the sliding-block escape), Foothill (seven days running a mountain diner) |
 | Story | Rain Station: Fifty Minutes Late, a ten-minute visual novel (a rainy platform, a late train, your dad seeing you off to university) |
-| Tools and toys | Calc and Paint (both preinstalled), Tune Up (a tuner for guitar, bass, ukulele, violin, erhu and more), Fortune, Kana, VecDream, LuckyWay (hold the phone flat like a compass) |
+| Tools and toys | Calc and Paint (both preinstalled), Chords (a guitar chord dictionary that plays every shape), Tune Up (a tuner for guitar, bass, ukulele, violin, erhu and more), Kana (hiragana and katakana cards), Oracle (an old almanac shop: the day's almanac, a fortune stick, a compass, the eight trigrams), VecDream |
+
+The [gallery](https://nowheremanx.github.io/lopda/gallery/) shows the best of them with a cover and a short film each, and opens one on your phone with a tap.
 
 Preinstalled apps are ordinary store apps: remove them and they stay removed; the store has them again.
+
+## Shot on Lo-PDA
+
+The camera behaves like a film camera. You load a roll of 8, 12 or 16 frames in one of seven film stocks
+(Portrait 400, Sunny 200, Verde 400, Pastel 400, Tungsten 800T, Noir 400, Expired). The viewfinder is a live
+four-tone dither and there is no preview: you don't see what you shot until the roll is developed. A finished
+roll goes into the darkroom's film box.
+
+In the darkroom each roll is developed once, in colour, with the stock's look, grain, halation, the odd light leak
+and a date stamp in the corner. The photo viewer is the only place where the LCD shows colour, like a print laid
+on the glass. Prints leave the handheld as a single print, a contact sheet or a film strip; a roll can also leave
+as a four-tone negative PNG that carries the colour originals inside, and come back in later.
+
+The seven stocks on one photo, same roll and same development, only the stock changes (the first is the original):
+
+![One autumn valley with a lake, eight times: the original, then Portrait, Sunny, Verde, Pastel, Tungsten, Noir and Expired](docs/images/stocks/sheet.jpg)
 
 ## Make an app
 
