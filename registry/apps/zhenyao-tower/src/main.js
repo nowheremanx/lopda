@@ -145,7 +145,7 @@ function titleUnmount() {
 }
 function drawTower(g, t) {
   var a = t * 0.12, T = town.def.tower;
-  frame(g, { x: T.x, y: 4, z: -T.y, yaw: a, pitch: -0.22, dist: 17, time: t, fogCull: true }, []);
+  frame(g, { x: T.x, y: 9, z: -T.y, yaw: a, pitch: -0.20, dist: 12.5, time: t, fogCull: true }, []);
 }
 function titlePaint(px, t) {
   var g = game.g;
@@ -160,8 +160,8 @@ function titleMount() {
   titleStage.appendChild(titleCanvas);
   titleItemsNow = titleItems(); titleMoved = false;
   titleMenu = LoTitle.mount(titleCanvas, {
-    art: { w: 160, h: 144, px: new Uint8Array(160 * 144), paint: titlePaint, fps: 12 },
-    title: { text: titleText("镇妖塔·序章", "Pagoda: Prologue"), y: 4, w: 150 },
+    art: { w: 160, h: 144, px: new Uint8Array(160 * 144), paint: titlePaint, fps: 12, focus: 100 },
+    title: { text: titleText("镇妖塔", "Pagoda"), x: 26, y: 4, w: 40 },
     items: titleItemsNow,
     index: 0,
     note: titleText("内置 LX-3D 协处理器", "Built-in LX-3D chip"),
