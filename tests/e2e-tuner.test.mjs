@@ -89,14 +89,18 @@ test("tuner: six stations on first open, A plays, the dial steps, it plays on af
   const d = await doc();
   assert.equal(d.seeded, true);
   assert.equal(d.stations[0].name, "UFM 100.3");
+  const row = () => p.evaluate(() => ["tn-prev", "tn-power", "tn-next"].map((id) => { const b = document.getElementById(id).getBoundingClientRect(); return [b.top, b.height]; }));
+  const rowOff = await row();
 
   await key("a");
   await until(p, () => window.LOPDA_DEBUG.tuner.E.state === "playing");
+  assert.deepEqual(await row(), rowOff, "the button row keeps its place and height when the set comes on");
   assert.ok(await p.evaluate(() => document.getElementById("v-tuner").classList.contains("lamp")), "the dial lamp is lit");
   assert.equal(await p.evaluate(() => navigator.mediaSession.metadata && navigator.mediaSession.metadata.title), "UFM 100.3", "the lock screen shows the station");
 
   await key("right");
   await until(p, () => { const { E } = window.LOPDA_DEBUG.tuner; return E.st && E.st.name === "FIP" && E.state === "playing"; });
+  assert.equal(await p.locator("#tn-chn").textContent(), "02", "the channel plate shows the station's place on the dial");
   s = await st();
   assert.equal(Math.round(s.pos), 1);
   await sleep(300);

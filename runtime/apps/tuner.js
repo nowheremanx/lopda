@@ -495,16 +495,21 @@ function renderReadout(){
   byId("tn-name").textContent=st ? st.name : tr("tuner.title");
   var meta=[];
   if(st){
-    var i=idx(st.id);
     if(E.preview && E.st===st) meta.push(tr("tuner.preview"));
-    else if(i>=0) meta.push(tr("tuner.nth",{n:i+1,of:T.list.length}));
     if(st.cc) meta.push(st.cc);
     if(st.codec) meta.push(st.codec+(st.kbps ? " "+st.kbps+"k" : ""));
   }
   byId("tn-meta").textContent=meta.join(" · ");
+  /* the channel plate: the station's number on the dial, two digits; "--" for a preview that is not kept yet */
+  var ci=st ? idx(st.id) : -1;
+  byId("tn-chn").textContent=ci>=0 ? (ci<9 ? "0" : "")+(ci+1) : "--";
+  byId("tn-chn").classList.toggle("wide",ci>=99);
+  byId("tn-ch").setAttribute("aria-label",ci>=0 ? tr("tuner.nth",{n:ci+1,of:T.list.length}) : "");
   var s=byId("tn-status");
   s.textContent=stateText();
   s.classList.toggle("bad",E.state==="nosignal");
+  /* a two-line "no signal" needs the meta line's room on the smallest screen */
+  s.parentNode.parentNode.classList.toggle("bad",E.state==="nosignal");
   var n=bars(), sig=byId("tn-sig").children;
   for(var k=0;k<sig.length;k++) sig[k].classList.toggle("on",k<n);
   byId("tn-time").textContent=E.state==="playing" && E.since ? hhmmss(Date.now()-E.since) : "";

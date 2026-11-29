@@ -1277,9 +1277,16 @@ html.kb .radio-write-actions{margin-top:0}
 .tn-needle{position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:var(--ink);z-index:3;pointer-events:none}
 .tn-needle::before{content:"";position:absolute;left:-5px;top:0;border:6px solid transparent;border-top:7px solid var(--ink);border-bottom:0}
 .tn-empty{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--lcd-3);font-size:14px;padding:0 10px}
-.tn-readout{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:8px 12px;overflow:hidden}
-.tn-name{font-size:22px;font-weight:400;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tn-meta{font-size:13px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:17px}
+.tn-readout{flex:1;min-height:0;display:flex;align-items:center;gap:10px;padding:8px;overflow:hidden}
+.tn-ch{flex:none;width:64px;height:64px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--ink-2);color:var(--lcd-3);box-shadow:3px 3px 0 var(--ink-2)}
+.lamp .tn-ch{background:var(--ink);color:var(--lcd)}
+.tn-ch small{font-family:var(--f-pix);font-size:12px;line-height:1;letter-spacing:.1em}
+.tn-ch b{font-family:var(--f-pix);font-weight:400;font-size:40px;line-height:.9;font-variant-numeric:tabular-nums}
+.tn-ch b.wide{font-size:28px;line-height:1}
+.tn-info{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.tn-name{font-size:22px;font-weight:400;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tn-meta{font-size:12px;line-height:1.2;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tn-meta:empty,.tn-info.bad .tn-meta{display:none}
 .tn-line{display:flex;align-items:center;gap:8px;min-height:26px}
 .tn-sig{display:flex;align-items:flex-end;gap:2px;height:16px;flex:none}
 .tn-sig i{width:4px;border:1px solid var(--ink);background:transparent}
@@ -1287,10 +1294,11 @@ html.kb .radio-write-actions{margin-top:0}
 .tn-sig i.on{background:var(--ink)}
 .tn-status{flex:1;min-width:0;font-size:14px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .tn-status.bad{font-weight:600}
-.tn-time{flex:none;font-family:var(--f-pix);font-size:18px;font-variant-numeric:tabular-nums}
+.tn-time{flex:none;align-self:flex-start;font-family:var(--f-pix);font-size:17px;font-variant-numeric:tabular-nums}
 .tn-sleep{align-self:flex-start;font-family:var(--f-pix);font-size:15px;line-height:1;background:var(--ink);color:var(--lcd);padding:3px 6px}
 .tn-ctrl{flex:none;display:flex;gap:8px;padding:0 8px 8px}
-.tn-ctrl .btn{min-height:48px}
+/* a fixed height: the power key's on-state border must not make the row taller (owner, 2026-11-29) */
+.tn-ctrl .btn{height:48px;min-height:48px;padding-top:0;padding-bottom:0}
 .tn-step{width:56px;flex:none;font-size:18px;padding:0}
 .tn-power{flex:1;font-size:18px;letter-spacing:.06em}
 .tn-power.on{background:transparent;color:var(--ink);border:3px solid var(--ink);box-shadow:none}
