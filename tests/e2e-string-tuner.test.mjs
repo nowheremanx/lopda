@@ -1,4 +1,4 @@
-// String Tuner (调音器) 1.0.0: the tuner screen at the smallest and largest LCD, the needle and lamp from fake mic
+// String Tuner (调音器): the tuner screen at the smallest and largest LCD, the needle and lamp from fake mic
 // readings, the tuning list (mic off while it is open, the choice saved), and a refused mic. The app is plain HTML with
 // no runtime around it here: a fake PAD, as SPEC.md 6.4 describes it, is injected before the app's own script.
 // Needs Playwright, which the repo does not depend on, so the test skips without it:
@@ -61,11 +61,21 @@ async function open(t, { size = SMALL, lang = "zh", mic = "on", saved = null, st
   await p.addInitScript(fakePad, [lang, mic, saved]);
   await p.goto(`${base}/registry/apps/string-tuner/index.html`);
   await p.waitForFunction(() => document.getElementById("tname").textContent.length > 0);
-  if (start) { await p.tap("#splash"); await p.waitForTimeout(80); }
+  if (start) await tapTitle(p);
   return { p, errors };
 }
 /* a tap, then a frame for the screen to follow */
 async function tap(p, sel) { await (typeof sel === "string" ? p.locator(sel) : sel).tap(); await p.waitForTimeout(80); }
+/* The one title word moves with the available sky; tap its word area in the first-fit layout. */
+async function tapTitle(p) {
+  const r = await p.locator("#title").boundingBox();
+  for (const y of [0.72, 0.74, 0.65, 0.68, 0.75, 0.60]) {
+    await p.mouse.click(r.x + r.width / 2, r.y + r.height * y);
+    if (!await p.locator("#title").count()) break;
+  }
+  assert.equal(await p.locator("#title").count(), 0, "a tap on the title word picks it");
+  await p.waitForTimeout(80);
+}
 /* readings as the runtime sends them: at most 20 a second */
 async function hear(p, hz, n = 8) {
   for (let i = 0; i < n; i++) {
@@ -74,44 +84,41 @@ async function hear(p, hz, n = 8) {
   }
 }
 
-test("string-tuner: the start screen shows the box art and opens the mic only on a tap", { skip, timeout: 60000 }, async (t) => {
+test("string-tuner: the full-stage title opens the mic only on its picked word", { skip, timeout: 60000 }, async (t) => {
   for (const size of [SHORT, SMALL, LARGE]) {
     const { p, errors } = await open(t, { size, start: false });
     await p.waitForTimeout(200);
     assert.deepEqual(await p.evaluate(() => window.__log), [], "no mic before the tap");
     const r = await p.evaluate(() => {
-      const a = document.getElementById("art").getBoundingClientRect(), g = document.getElementById("go").getBoundingClientRect();
-      return { w: a.width, whole: a.width % 160 === 0, inside: a.top >= 0 && g.bottom <= innerHeight && a.right <= innerWidth && a.left >= 0, go: g.height >= 44 };
+      const a = document.getElementById("title").getBoundingClientRect();
+      return { w: a.width, h: a.height, inside: a.top === 0 && a.left === 0 && a.bottom === innerHeight && a.right === innerWidth };
     });
-    assert.ok(r.whole && r.inside && r.go && r.w >= 160, JSON.stringify(r));
-    /* the largest whole-pixel copy: one on the short stage, two on the others (sdk/UI.md 1) */
-    assert.equal(r.w, size.width === 331 && size.height === 359 ? 160 : 320, `${size.width}x${size.height}`);
-    assert.equal(await p.textContent("#go"), "点一下，开话筒");
-    await p.tap("#art");
+    assert.ok(r.inside && r.w === size.width && r.h === size.height, JSON.stringify(r));
+    await tapTitle(p);
     await p.waitForTimeout(80);
     assert.deepEqual(await p.evaluate(() => window.__log), ["sfx:tap", "mic:start"]);
-    assert.equal(await p.isVisible("#splash"), false);
+    assert.equal(await p.locator("#title").count(), 0);
     assert.equal(await p.isVisible("#meter"), true);
     assert.deepEqual(errors, []);
   }
 });
 
-test("string-tuner: the art follows a stage that is resized while the splash is up", { skip, timeout: 60000 }, async (t) => {
+test("string-tuner: the title follows a stage that is resized before it is picked", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await open(t, { size: SHORT, start: false });
-  const art = () => p.evaluate(() => {
-    const a = document.getElementById("art").getBoundingClientRect(), g = document.getElementById("go").getBoundingClientRect();
-    return { w: a.width, gap: Math.round(g.top - a.bottom), fits: a.top >= 0 && g.bottom <= innerHeight };
+  const titleBox = () => p.evaluate(() => {
+    const a = document.getElementById("title").getBoundingClientRect();
+    return { w: a.width, h: a.height, fits: a.top === 0 && a.left === 0 && a.bottom === innerHeight && a.right === innerWidth };
   });
-  assert.deepEqual(await art(), { w: 160, gap: 12, fits: true });
+  assert.deepEqual(await titleBox(), { w: 331, h: 359, fits: true });
   await p.setViewportSize(SMALL);
   await p.waitForTimeout(150);
-  assert.deepEqual(await art(), { w: 320, gap: 12, fits: true }, "the bigger stage gets the bigger copy");
+  assert.deepEqual(await titleBox(), { w: 331, h: 473, fits: true }, "the title covers the resized stage");
   await p.setViewportSize(LARGE);
   await p.waitForTimeout(150);
-  assert.deepEqual(await art(), { w: 320, gap: 12, fits: true });
+  assert.deepEqual(await titleBox(), { w: 386, h: 738, fits: true });
   await p.setViewportSize(SHORT);
   await p.waitForTimeout(150);
-  assert.deepEqual(await art(), { w: 160, gap: 12, fits: true }, "and back down again");
+  assert.deepEqual(await titleBox(), { w: 331, h: 359, fits: true }, "and back down again");
   assert.deepEqual(errors, []);
 });
 
