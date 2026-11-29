@@ -1,8 +1,6 @@
 /* 五十音图 / Kana: the cover picture on the home screen. MIT License.
-   160 x 160 tones (0 ink, 1 dark, 2 mid, 3 paper): flash cards with あ and ア, an inkstone and brush, a desk calendar,
-   blank cards pinned on the wall. The flat corner the generator left for a title now carries the wall's
-   speckle, thinning towards the top so the name stays readable. Made from the owner's picture, reduced to the four tones; stored packed, 2 bits a
-   pixel. The app's name sits on the dark wall top left, as text over the canvas. */
+   160 x 160 tones: flash cards with あ and ア, an inkstone and brush, a desk calendar, blank cards pinned on
+   the wall. Stored packed, 2 bits a pixel. The old RGB drawing and lo-title share these same pixels. */
 var KANA_COVER = (function () {
   var W = 160, H = 160;
   var PIC = "" +
@@ -80,21 +78,26 @@ var KANA_COVER = (function () {
     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAaQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
     "AAAAAAAAAAAAAAAAAAAABpAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAalVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV" +
     "VVVVVVVVVVVaqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqg==";
-  /* the four tones as RGB, the same values as the page's CSS */
-  var TONES = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
+  /* lo-title numbers paper to ink; the packed picture was ink to paper */
+  var TONES = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];
+  function pixels() {
+    var out = new Uint8Array(W * H), b = atob(PIC), i;
+    for (i = 0; i < out.length; i++) out[i] = 3 - ((b.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3);
+    return out;
+  }
   /* into a canvas with putImageData only (drawImage from a canvas swaps red and blue on Safari) */
   function draw(canvas) {
     if (!canvas || !canvas.getContext) return;
     var g = canvas.getContext("2d");
     if (!g || !g.createImageData) return;
     canvas.width = W; canvas.height = H;
-    var img = g.createImageData(W, H), px = img.data, b = atob(PIC), i, t, o;
+    var img = g.createImageData(W, H), px = img.data, tones = pixels(), i, t, o;
     for (i = 0; i < W * H; i++) {
-      t = TONES[(b.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3];
+      t = TONES[tones[i]];
       o = i * 4;
       px[o] = t[0]; px[o + 1] = t[1]; px[o + 2] = t[2]; px[o + 3] = 255;
     }
     g.putImageData(img, 0, 0);
   }
-  return { W: W, H: H, draw: draw };
+  return { W: W, H: H, pixels: pixels, draw: draw };
 })();
