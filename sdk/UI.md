@@ -179,7 +179,8 @@ Four tones and big pixels are the charm, not an excuse. The models to copy are L
    `LO-GAME.md`); plain HTML screens keep the one font of section 2's skeleton. Use the sizes of section 4 (body,
    secondary, and a title if the screen has one) and no others: three sizes at most on one screen.
 6. **One thing per screen**: the first screen shows the game or the tool, not a page of instructions. Teach in one line
-   at the moment it matters (a hint the first time, the key legend of section 6), and put the rest behind a help key.
+   at the moment it matters (a hint the first time, the key legend of section 6), and put the rest behind a help key. Listen to `PAD.on("help")` as well, so the runtime's ⋯ menu opens the same help
+   screen (SPEC.md 6.9).
 
 ## 12. Check before you submit
 

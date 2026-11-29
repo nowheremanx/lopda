@@ -48,6 +48,7 @@
       <button id="load" type="button">Load</button>
       <button id="reload" type="button">Reload</button>
       <button id="wipe" type="button">Clear saved data</button>
+      <button id="help" type="button" disabled title="the runtime's ⋯ menu shows 说明 / Help while the app listens to PAD.on(&quot;help&quot;)">Help</button>
     </div>
     <div class="row">
       <label for="lang">PAD.lang</label>
@@ -220,6 +221,7 @@
   /* like the runtime, a language change starts the app again */
   function run() {
     runToken++;
+    document.getElementById("help").disabled = true;   /* until the new frame listens to PAD.on("help") */
     if (chip) chip.stop();
     if (chip) document.getElementById("amb").value = "";
     senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); linkReset();
@@ -245,7 +247,8 @@
     }
     else if (d.op === "schema" && typeof d.n === "number" && isFinite(d.n) && d.n >= 0) localStorage.setItem(key() + ":schema", String(Math.floor(d.n)));
     else if (d.op === "error") log("ERROR " + d.msg);
-    else if (d.op === "exit") { runToken++; wbAsk = null; document.getElementById("wordbookbox").hidden = true; log("app asked to exit"); if (chip) chip.stop(); senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); linkReset(); frame.srcdoc = ""; }
+    else if (d.op === "help") { document.getElementById("help").disabled = d.has !== true; log("PAD.on(\"help\"): " + (d.has === true ? "the ⋯ menu shows Help" : "Help hidden")); }
+    else if (d.op === "exit") { runToken++; wbAsk = null; document.getElementById("wordbookbox").hidden = true; log("app asked to exit"); document.getElementById("help").disabled = true; if (chip) chip.stop(); senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); linkReset(); frame.srcdoc = ""; }
     else if (d.op === "notes") notesOp(d);
     else if (d.op === "say") sayOp(d);
     else if (d.op === "sense") sense(d);
@@ -759,6 +762,8 @@
   document.addEventListener("keyup", function (e) { var b = KEYS[e.key]; if (b) press(b, false); });
   document.getElementById("load").onclick = load;
   document.getElementById("reload").onclick = run;
+  /* the runtime's ⋯ → 说明 / Help: the app opens its own help screen */
+  document.getElementById("help").onclick = function () { log("Help"); frame.contentWindow.postMessage({ pad: 1, op: "help" }, "*"); frame.focus(); };
   document.getElementById("wipe").onclick = function () { localStorage.removeItem(key()); showStore(); log("cleared"); };
   var q = new URLSearchParams(location.search).get("app"); if (q) document.getElementById("path").value = q;
   var ql = new URLSearchParams(location.search).get("lang");

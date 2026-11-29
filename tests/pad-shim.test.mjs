@@ -114,6 +114,26 @@ test("chin buttons: press, release, isDown, off", () => {
   assert.deepEqual(log, ["+a", "-a", "-b"]);
 });
 
+test("help: the runtime hears of the first listener and the last one, and the event releases held keys", () => {
+  const a = app(), log = [];
+  const f1 = () => log.push("help1"), f2 = () => log.push("help2");
+  a.PAD.on("help", f1);
+  a.PAD.on("help", f2);                                        /* a second listener says nothing new */
+  assert.deepEqual(a.posted().filter((m) => m.op === "help"), [{ pad: 1, op: "help", has: true }]);
+  a.PAD.on("release", (b) => log.push("-" + b));
+  a.fromRuntime({ pad: 1, op: "button", b: "a", down: true });
+  a.fromRuntime({ pad: 1, op: "help" });
+  assert.deepEqual(log, ["-a", "help1", "help2"]);
+  a.fromRuntime({ pad: 1, op: "help" }, {});                   /* not from the runtime: ignored */
+  a.PAD.off("help", f1);
+  assert.equal(a.posted().filter((m) => m.op === "help").length, 1);
+  a.PAD.off("help", f2);
+  a.PAD.off("help", f2);                                       /* already gone: no second message */
+  assert.deepEqual(a.posted().filter((m) => m.op === "help"), [{ pad: 1, op: "help", has: true }, { pad: 1, op: "help", has: false }]);
+  a.fromRuntime({ pad: 1, op: "help" });
+  assert.deepEqual(log, ["-a", "help1", "help2"]);
+});
+
 test("a throwing listener does not stop the others", (t) => {
   const thrown = [];
   const a = app();
