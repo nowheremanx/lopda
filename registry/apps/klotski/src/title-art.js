@@ -43,11 +43,15 @@ var KLOTSKI_TITLE_ART = (function () {
       }
     });
   }
+  /* Keep the illustration separate so lo-title can set the app name in its own sky. */
+  function drawPicture(g, x, y) {
+    g.sprite(picture(), x, y);
+  }
   /* the picture at (x, y), with a dark block in its sky sized to the name */
   function draw(g, x, y, name, gap) {
-    g.sprite(picture(), x, y);
+    drawPicture(g, x, y);
     g.rect(x + 2, y + 2, bigWidth(name, gap) + 10, 33, g.DARK);
     bigText(g, name, x + 6, y + 4, gap);
   }
-  return { W: W, H: H, draw: draw };
+  return { W: W, H: H, draw: draw, drawPicture: drawPicture };
 })();
