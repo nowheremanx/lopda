@@ -1,9 +1,9 @@
 /*
- * lo-3d.js 1.2.0, a small software 3D renderer for Lo-PDA apps.
+ * lo-3d.js 1.3.0, a small software 3D renderer for Lo-PDA apps.
  * MIT License. Copyright (c) 2026 Haowei Wu. See sdk/LICENSE.
  *
  * Paste-in library, like lo-game.js: an app carries its own copy inside a script tag
- * marked data-lo-3d="1.2.0", and `node tools/bundle-app.mjs registry/apps/<id>` fills it in.
+ * marked data-lo-3d="1.3.0", and `node tools/bundle-app.mjs registry/apps/<id>` fills it in.
  * Do not edit the copy inside an app; the checker verifies it.
  *
  * Pipeline: triangles and billboard sprites are rasterised into a luminance buffer with a
@@ -14,12 +14,14 @@
  * builder (tri, quad, box, cone, roof, tube, ribbon), ground shadows, R.lookAt and whole-number sprite scales.
  * 1.2.0 adds r.band: surfaces shade in flat tone bands, dithered only near each band's edge; the
  * background (pixels no surface covered) keeps the full dither.
+ * 1.3.0 adds the sprite option upright (each row's depth is that of an upright figure, so a person in front of a
+ * tree stays whole) and makes crisp sizes continuous (whole-pixel heights, 1:1 near 1:1, no jump at the band's edge).
  * Reference: sdk/LO-3D.md
  */
 var Lo3D = (function () {
   "use strict";
 
-  var VERSION = "1.2.0";
+  var VERSION = "1.3.0";
   var TONES = ["#1f2a14", "#4a5a32", "#7d8a58", "#a3ad7e"];
   var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   /* screen-door transparency: the same 16 levels as BAYER with the 2x2 levels swapped, so the pixels a
@@ -362,7 +364,12 @@ var Lo3D = (function () {
     /* an upright sprite that always faces the camera, depth-tested against the scene.
        o: {scale: world units per sprite pixel (1/16), anchor: "bottom" | "center", flip, map: [t0..t3],
            shade: luminance factor (1), lit: true to take point lights,
-           crisp: near 1:1 size, draw at exactly 1:1 on whole pixels, so characters stay readable,
+           crisp: near 1:1 size (0.85-1.2), draw at exactly 1:1 on whole pixels, so characters stay readable; beyond
+             that band the size keeps changing smoothly from there (no jump), in whole-pixel heights (1.3.0+;
+             1.2.0 drew 0.7-1.45 at 1:1 and the true size outside, so a person jumped in size at 0.7),
+           upright (1.3.0+): each row of the sprite takes the depth of that height on an upright figure standing at
+             (x, y, z), not the depth of its feet; with the camera looking down, a figure's head is nearer than its
+             feet, so foliage or a wall top just behind the feet no longer cuts through the body,
            snap: any size, round the scale to a whole multiple (or a whole fraction) on whole pixels, so every
            sprite pixel is equally thick, tone: every opaque pixel in this one tone, alpha: 0-1 as for draw} */
     r.sprite = function (s, x, y, z, o) {
@@ -371,7 +378,9 @@ var Lo3D = (function () {
       var q = view([x, y, z]);
       if (q[2] < near) return;
       var P = proj(q), k = (o.scale || 1 / 16) * F / q[2];
-      if (o.crisp && k > 0.7 && k < 1.45) k = 1;
+      /* crisp: 1:1 between 0.85 and 1.2; outside, the true size divided by the band's edge, so the size runs on
+         from 1 without a jump, then rounded to a whole number of pixels in height */
+      if (o.crisp) { k = k < 0.85 ? k / 0.85 : k > 1.2 ? k / 1.2 : 1; if (k !== 1) k = Math.max(1, Math.round(s.h * k)) / s.h; }
       if (o.snap) k = k >= 1 ? Math.round(k) : 1 / Math.round(1 / k);
       var sw = s.w * k, sh = s.h * k;
       var left = P[0] - sw / 2, top = o.anchor === "center" ? P[1] - sh / 2 : P[1] - sh;
@@ -382,9 +391,12 @@ var Lo3D = (function () {
       var y0 = Math.max(0, Math.floor(top)), y1 = Math.min(H - 1, Math.ceil(top + sh));
       var zz = q[2], shade = o.shade == null ? 1 : o.shade, map = o.map, lit = o.lit && alb, ff = 0;
       if (fog) ff = Math.min(1, Math.max(0, (zz - fNear) / fSpan));
+      /* upright: a row v stands (base - v - 0.5) sprite pixels above the anchor; view depth changes by sp per world unit up */
+      var up = o.upright ? (o.scale || 1 / 16) * sp : 0, base = o.anchor === "center" ? s.h / 2 : s.h, z0 = zz;
       for (var yy = y0; yy <= y1; yy++) {
         var v = Math.floor((yy + 0.5 - top) / k);
         if (v < 0 || v >= s.h) continue;
+        if (up) zz = z0 + (base - v - 0.5) * up;
         for (var xx = x0; xx <= x1; xx++) {
           var u = Math.floor((xx + 0.5 - left) / k);
           if (u < 0 || u >= s.w) continue;

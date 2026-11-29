@@ -146,7 +146,7 @@ var World = (function () {
     R.draw(w.tower);
     R.draw(w.glow, null, { bias: 0.5 });
     actors.forEach(function (a) { R.draw(SHADOW, function (p) { return [p[0] + a.x, p[1], p[2] + a.z]; }); });
-    actors.forEach(function (a) { R.sprite(a.art, a.x, 0, a.z, { scale: 1 / 16, flip: a.flip, crisp: true }); });
+    actors.forEach(function (a) { R.sprite(a.art, a.x, 0, a.z, { scale: 1 / 16, flip: a.flip, crisp: true, upright: true }); });
     R.present();
     STARS.forEach(function (p, i) { if ((i * 7 + Math.floor(t * 2)) % 23) R.dot([p[0] + view.x, p[1], p[2] + view.z], 3, 0); });
     return R.image;

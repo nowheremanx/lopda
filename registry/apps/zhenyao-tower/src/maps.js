@@ -267,7 +267,7 @@ var Maps = (function () {
       if (c.c + 0.5 < view.x - 14 || c.c + 0.5 > view.x + 14) return;
       var opened = st && st.opened && st.opened[c.i], ph = ((t + c.c * 0.37 + c.r * 0.61) % 1.5) / 1.5;
       var art = opened ? ART.chest.open : ART.chest.closed[ph < 0.06 ? 1 : ph < 0.14 ? 2 : ph < 0.2 ? 1 : 0];
-      art.forEach(function (L) { R.sprite(L.art, c.c + 0.5, 0, -c.r - 0.5, { crisp: true, tone: L.tone }); });
+      art.forEach(function (L) { R.sprite(L.art, c.c + 0.5, 0, -c.r - 0.5, { crisp: true, upright: true, tone: L.tone }); });
     });
     actors.forEach(function (a) {
       if (a.noShadow) return;
@@ -276,7 +276,7 @@ var Maps = (function () {
       if (a.alpha != null && a.alpha < 1) R.draw(SHADOW, fn, { alpha: a.alpha }); else R.draw(SHADOW, fn);
     });
     actors.forEach(function (a) {
-      var o = { scale: a.scale || 1 / 16, flip: a.flip, crisp: !a.snap };
+      var o = { scale: a.scale || 1 / 16, flip: a.flip, crisp: !a.snap, upright: true };
       if (a.snap) o.snap = true;
       if (a.alpha != null && a.alpha < 1) o.alpha = a.alpha;
       R.sprite(a.art, a.x, a.y || 0, a.z, o);

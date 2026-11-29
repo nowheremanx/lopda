@@ -131,7 +131,7 @@
       "glyph": "塔",
       "category": "game",
       "buttons": true,
-      "version": "0.5.1",
+      "version": "0.5.2",
       "released": "2026-10-10",
       "updated": "2026-11-29",
       "description": "仙侠序章，可通关。卡带内置 LX-3D 协处理器：三维小镇、山道、塔内与斗法。",
@@ -144,8 +144,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/zhenyao-tower/index.html",
-      "sha256": "963ba4bbbfb2d827f0a746e30cad7919bb6096db3a2f08de31afd19bccea20af",
-      "bytes": 405624
+      "sha256": "a328c2ecc466fbc5398dc83ceebce34a2a9eacf8091bd68fe765f757d77ac2d1",
+      "bytes": 407306
     },
     {
       "spec": "lopda/1",
