@@ -1,6 +1,6 @@
 # lo-3d.js
 
-A small software 3D renderer for Lo-PDA apps. MIT License. Version 1.2.0.
+A small software 3D renderer for Lo-PDA apps. MIT License. Version 1.3.0.
 
 It draws low-poly scenes in the four tones: triangles with a z-buffer, flat sun
 shading, point lights computed per pixel, fog, depth of field, billboard sprites
@@ -17,7 +17,7 @@ Use it with lo-game.js (recommended) or on its own.
 `index.html` has an empty block, like the lo-game one:
 
 ```html
-<script data-lo-3d="1.2.0"></script>
+<script data-lo-3d="1.3.0"></script>
 <script data-lo-game="1.2.0"></script>
 <script>
 var game = LoGame.create({ width: 160, height: 144 });
@@ -47,6 +47,9 @@ Every released version stays valid: an app built with 1.0.0 keeps passing the ch
 1.1.0 added `tone`, `alpha`, `Lo3D.builder` (with `tube` and `ribbon`), `Lo3D.shadow`,
 `R.lookAt` and the sprite option `snap`; everything else is unchanged.
 1.2.0 added `R.band` (flat tone bands with dither only at their edges); its default 1 draws exactly as 1.1.0.
+1.3.0 added the sprite option `upright` and changed `crisp`: 1:1 only between 0.85 and 1.2, and beyond that a size
+that runs on smoothly in whole-pixel heights instead of jumping from 1:1 to the true size (1.2.0 jumped at 0.7).
+Only `crisp` and `upright` sprites draw differently.
 
 Without lo-game, paint the result into a canvas yourself:
 `ctx.putImageData(R.paint(ctx.createImageData(160, 144)), 0, 0)`.
@@ -142,7 +145,7 @@ Every frame:
 ```js
 R.clear(lum or function (y) { return lum; })   // background (sky), and reset depth
 R.draw(mesh, fn, { bias, albedo, wire, two, tone, alpha })   // fn: model -> world, or null
-R.sprite(sprite, x, y, z, { scale, anchor, flip, map, shade, lit, crisp, snap, tone, alpha })
+R.sprite(sprite, x, y, z, { scale, anchor, flip, map, shade, lit, crisp, snap, upright, tone, alpha })
 R.present()                          // lights + dither -> R.image (tones 0-3), returned
 R.dot([x, y, z], tone, size)         // after present: particles, hidden behind nearer surfaces
 R.streak(a, b, tone)                 // after present: a 3D line (rain), same depth test
@@ -154,8 +157,14 @@ R.streak(a, b, tone)                 // after present: a 3D line (rain), same de
   anchored at their feet (`anchor: "center"` for things that float). `scale` is world units
   per sprite pixel (1/16). Their tones are kept exactly unless `shade` (a luminance factor)
   or `lit: true` (point lights) changes them. **`crisp: true`** draws a sprite at exactly
-  1:1 on whole pixels when it is near 1:1 anyway, so characters stay readable; set your
-  camera so that `scale * focal / dist` is 1.
+  1:1 on whole pixels when it is near 1:1 anyway (0.85 to 1.2), so characters stay readable;
+  farther or nearer, its size keeps changing smoothly from there in whole-pixel heights, so a
+  person walking toward the camera never jumps in size. Set your camera so that
+  `scale * focal / dist` is 1.
+- **`upright: true`** (1.3.0+) gives each row of a sprite the depth of that height on an
+  upright figure, not the depth of its feet. The camera usually looks down, so a figure's
+  head is nearer than its feet; without it, a tree's foliage or a wall top just behind the
+  feet cuts through the body. Use it for people and things that stand on the ground.
 - **`snap: true`** rounds a sprite's size to a whole multiple (×2, ×3) or a whole fraction
   (½, ⅓) of its pixels at any distance, on whole pixels, so every sprite pixel is equally
   thick. Its size then changes in steps as it moves nearer; use it for big sprites seen
