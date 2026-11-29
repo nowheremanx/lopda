@@ -37,7 +37,9 @@ test("the title uses LoTitle over the turning tower, with the same choices and n
   assert.match(main, /titleMenu = LoTitle\.mount/);
   assert.match(main, /paint: titlePaint, fps: 12/);
   assert.match(main, /px\[y \* 160 \+ x\] = 3 - g\.get\(x, y\)/);
-  assert.match(main, /title: \{ text: titleText\("镇妖塔·序章", "Pagoda: Prologue"\)/);
+  assert.match(main, /title: \{ text: titleText\("镇妖塔", "Pagoda"\), x: 26, y: 4, w: 40 \}/);
+  assert.match(main, /dist: 12\.5/);
+  assert.match(main, /focus: 100/);
   assert.doesNotMatch(main, /titleDrawPrompt|titleDrawMenu|按 A 开始|Press A/);
   assert.match(main, /function titleItems\(\)/);
   for (const label of ["继续", "新游戏", "演武", "听曲"]) assert.match(main, new RegExp(label));
