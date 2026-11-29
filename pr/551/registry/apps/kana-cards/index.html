@@ -2786,15 +2786,33 @@ var LearnViews = (function () {
   }
 
   /* ---- the phone's Japanese voice ---- */
-  var voiceOk = true;
+  /* The runtime lets an app speak once a second and answers "unavailable" to a call that comes sooner, the same word
+     it uses for a phone with no Japanese voice. So the lessons space their calls themselves (a word that comes too soon
+     waits for its second; a newer one replaces it), and only two misses in a row, each with the second respected,
+     count as no voice. A heard question then shows its romaji instead, so it can still be answered. */
+  var GAP = 1100, voiceOk = true, misses = 0, lastSay = -1e9, sayTimer = null;
   function canSpeak() {
     return voiceOk && typeof PAD !== "undefined" && !!PAD.say && !!PAD.say.languages && PAD.say.languages.indexOf("ja") >= 0;
   }
-  function say(text, onFail) {
-    if (!canSpeak() || !text) { if (onFail) onFail(); return; }
+  function say(text) {
+    if (!text || typeof PAD === "undefined" || !PAD.say || !PAD.say.languages || PAD.say.languages.indexOf("ja") < 0) { noVoice(); return; }
+    if (sayTimer) { clearTimeout(sayTimer); sayTimer = null; }
+    var wait = lastSay + GAP - Date.now();
+    if (wait > 0) { sayTimer = setTimeout(function () { sayTimer = null; say(text); }, wait); return; }
+    lastSay = Date.now();
     PAD.say(text, { lang: "ja" }).then(function (result) {
-      if (result === "unavailable") { voiceOk = false; if (onFail) onFail(); }
+      if (result !== "unavailable") { misses = 0; voiceOk = true; return; }
+      misses++;
+      if (misses >= 2) noVoice();
     });
+  }
+  function noVoice() {
+    voiceOk = false;
+    /* a question asked by ear becomes one asked by its romaji */
+    if (L && L.mode === "lesson" && L.ex && L.ex.type === "listen" && !L.ex.big) {
+      L.ex.big = ROMA[L.ex.target]; L.ex.ask = "askKana"; L.ex.autoSay = false; L.voice = false;
+      drawLearn();
+    }
   }
   function hear() {
     if (data.screen !== "card") return;
@@ -2987,7 +3005,7 @@ var LearnViews = (function () {
     if (id === "quit") { L.dialog = true; L.focus = "dlg0"; drawLearn(); return; }
     if (id === "dlg0") { L.dialog = false; L.focus = L.phase === "fb" ? "next" : ""; drawLearn(); return; }
     if (id === "dlg1") { leaveSession(); return; }
-    if (id === "hear") { say(L.ex.say); return; }
+    if (id === "hear") { misses = 0; say(L.ex.say); return; }
     if (id === "next") { if (L.phase === "fb" || L.ex.view === "intro") { nextEx(); drawLearn(); } return; }
     if (L.phase !== "ask") return;
     var ex = L.ex;
