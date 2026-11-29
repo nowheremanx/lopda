@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-11-28",
+  "generated": "2026-11-29",
   "apps": [
     {
       "spec": "lopda/1",
@@ -172,7 +172,7 @@
         "................",
         "................"
       ],
-      "version": "0.1.7",
+      "version": "0.2.0",
       "released": "2026-10-28",
       "updated": "2026-11-28",
       "description": "七天，守住山脚的小馆：采买、打怪、备菜、待客。",
@@ -185,8 +185,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/shanjiao-diner/index.html",
-      "sha256": "324ca327ffb3b0ff5069e855e80ded9abfa38e7881d611aca32b19b35b2ee93c",
-      "bytes": 273229
+      "sha256": "b12293a021dd4084dec99c0443aa3aa664de894f6db2330bef416de1ebd1a828",
+      "bytes": 310851
     },
     {
       "spec": "lopda/1",
