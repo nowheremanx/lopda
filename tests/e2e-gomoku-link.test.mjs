@@ -92,9 +92,11 @@ test("gomoku link: pair, five moves each, duplicate ignored, missed move resynce
   const two = await tab(t);
   for (const tabi of [one, two]) assert.equal(await tabi.frame.evaluate(() => !!window.PAD.link), true, "PAD.link is offered");
 
-  // both open the match from the start menu; the runtime's pairing pairs the two tabs
-  await one.frame.click("#lk");
-  await two.frame.click("#lk");
+  // both select the second title item; the runtime's pairing pairs the two tabs
+  await one.p.keyboard.press("ArrowDown");
+  await one.p.keyboard.press("x");
+  await two.p.keyboard.press("ArrowDown");
+  await two.p.keyboard.press("x");
   await waitState(one.frame, () => window.__gomoku() && window.__gomoku().open);
   await waitState(two.frame, () => window.__gomoku() && window.__gomoku().open);
 

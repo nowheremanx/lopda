@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-11-28",
+  "generated": "2026-11-29",
   "apps": [
     {
       "spec": "lopda/1",
@@ -476,7 +476,7 @@
         "................",
         "................"
       ],
-      "version": "1.9.0",
+      "version": "1.10.0",
       "released": "2026-10-07",
       "updated": "2026-11-28",
       "description": "15×15 棋盘，你执黑先手和电脑下，可以悔棋；也能通过电波和另一台掌机对战。",
@@ -492,8 +492,8 @@
         "link"
       ],
       "path": "apps/gomoku/index.html",
-      "sha256": "99618da4e4e0cc51f82f5969ffff7e50a6e086a53cb6e5ee78de65024d7ba861",
-      "bytes": 59749
+      "sha256": "61d8f0bd67b6ca190a20630d1f984c9e99dc3a995aa5ab0acee4f54f55ea710a",
+      "bytes": 104501
     },
     {
       "spec": "lopda/1",
