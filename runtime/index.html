@@ -723,15 +723,19 @@
             <button class="btn" type="button" id="tn-empty-find" data-i18n="tuner.menu.find">找台</button>
           </div>
         </div>
+        <!-- the channel plate (the station's place on the dial, dark while the set is off) beside the name and the signal line -->
         <div class="tn-readout">
-          <b class="tn-name" id="tn-name"></b>
-          <span class="tn-meta" id="tn-meta"></span>
-          <div class="tn-line">
-            <span class="tn-sig" id="tn-sig" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-            <span class="tn-status" id="tn-status" aria-live="polite"></span>
-            <span class="tn-time" id="tn-time"></span>
+          <div class="tn-ch" id="tn-ch"><small aria-hidden="true">CH</small><b id="tn-chn">--</b></div>
+          <div class="tn-info">
+            <b class="tn-name" id="tn-name"></b>
+            <span class="tn-meta" id="tn-meta"></span>
+            <div class="tn-line">
+              <span class="tn-sig" id="tn-sig" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+              <span class="tn-status" id="tn-status" aria-live="polite"></span>
+              <span class="tn-time" id="tn-time"></span>
+            </div>
+            <span class="tn-sleep" id="tn-sleep" hidden></span>
           </div>
-          <span class="tn-sleep" id="tn-sleep" hidden></span>
         </div>
         <div class="tn-ctrl">
           <button class="btn ghost tn-step" type="button" id="tn-prev" data-i18n-label="tuner.prev" aria-label="上一台">◀</button>
