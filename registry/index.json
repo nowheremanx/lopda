@@ -226,8 +226,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/fake-yu/index.html",
-      "sha256": "02f4b9ffc507d7f5da2ffca52c4d91a5567e54df468efd61d8b4376e4e05a2b8",
-      "bytes": 261188
+      "sha256": "caeaf12030c2ff289c43991ac8ad988912e1f464ea2ad6a2fcadab483388447b",
+      "bytes": 261280
     },
     {
       "spec": "lopda/1",
