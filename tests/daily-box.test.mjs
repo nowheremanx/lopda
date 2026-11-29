@@ -1268,6 +1268,25 @@ test("daily-box app: the title is the first screen; A opens today's puzzle (app-
   assert.equal(BOX.state().date, localKey(new Date()));
 });
 
+test("daily-box app: an unreadable box-now warns on the title without claiming today is new (app-vm)", async () => {
+  const { app } = bootBox({ "box-help": 1 }, false, ["box-now"]);
+  await settleApp();
+  const spec = app.ctx.get("titleSpec")();
+  assert.equal(spec.items[0].status, undefined);
+  assert.equal(spec.note, "存档读不出");
+});
+
+test("daily-box app: the title uses the last saved snapshot's move count (app-vm)", async () => {
+  const date = localKey(new Date());
+  const history = Array.from({ length: 400 }, (_, i) => ({ moves: i }));
+  history[history.length - 1].moves = 527;
+  const { app } = bootBox({ "box-help": 1, "box-now": { date, history, ms: 0 } });
+  await settleApp();
+  const status = app.ctx.get("titleSpec")().items[0].status;
+  assert.match(status, /527/);
+  assert.doesNotMatch(status, /399/);
+});
+
 test("daily-box app: normalizeBox keeps late:true and never invents it (app-vm)", async () => {
   const days = {
     "2020-01-01": { pushes: 1, moves: 2, ms: 3, peeked: false, late: true },
