@@ -492,8 +492,8 @@
         "link"
       ],
       "path": "apps/gomoku/index.html",
-      "sha256": "61d8f0bd67b6ca190a20630d1f984c9e99dc3a995aa5ab0acee4f54f55ea710a",
-      "bytes": 104501
+      "sha256": "0a2249a4aa79dab79bd963e81a6ed6ffedbe50aa3d63453dc83abdf6195c3a26",
+      "bytes": 105544
     },
     {
       "spec": "lopda/1",
