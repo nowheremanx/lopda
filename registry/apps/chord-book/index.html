@@ -1207,11 +1207,11 @@ var Draw = (function () {
 })();
 </script>
 <script data-src="src/guitar.js">
-/* 和弦大全 / Chords: a plucked guitar for strumming a voicing. The same Karplus-Strong string as the four-track's
-   guitar (runtime/studio-synth.js guitarFor): a short burst of soft noise fed round a delay line that loses a little
-   each pass, rendered once per note and kept. A 3 ms high-frequency pick rides on the start and the last 75 ms fade
-   with a raised cosine, so the 2.5 s buffer neither clicks in nor cuts off. Three voices (1.6.1): Steel, Nylon and
-   Electric clean, one parameter set each; Steel is exactly the 1.5.1 sound. The app's own AudioContext, made on the
+/* 和弦大全 / Chords: a plucked guitar for strumming a voicing. Each note is a physically modelled string rendered once
+   into a 2.5 s buffer and kept: a pluck sets a tuned delay loop going, the loop loses its highs faster than its lows,
+   and what the string drives (an acoustic body, or a pickup and an amp) colours it. The last 75 ms fade with a raised
+   cosine, so the buffer neither clicks in nor cuts off. Three voices (1.6.1, rebuilt as three instruments in 1.6.5):
+   Steel, Nylon and Electric clean, one parameter set each in TONES below. The app's own AudioContext, made on the
    first tap; PAD.music has three tonal voices and a chord needs six, so it is only the fallback when no
    AudioContext can be made. It does not follow the runtime's volume, so it stays quiet and has its own switch
    (off, small, middle).
@@ -1224,15 +1224,38 @@ var Guitar = (function () {
      buffer, so it costs no extra headroom. */
   var LEVELS = [0, 0.30, 0.55];
   var NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
-  /* hp: excitation lowpass cutoff; mix / raw: lowpassed body and raw noise; damp: delay-line decay; loop: the
-     two-tap weight of the delay line (0.5 is the 1.5.1 sound; other weights shift the edge slightly); pick: pick
-     level; pickHz: pick high-pass cutoff. Steel is exactly the 1.5.1 values, including 0.7 and 0.3 as written.
-     Nylon's darkness/short decay and Electric's brightness/long decay come mainly from hp, mix/raw, pick and damp;
-     loop only shades the edge (1.6.3). */
+  /* The three guitars (1.6.5, docs/design/chord-book.md 19): one physical recipe, three instruments. A string is a
+     Karplus-Strong loop tuned exactly (a one-pole loss filter plus a first-order allpass for the fraction of a sample),
+     so the buffer plays at rate 1. What makes the instruments differ is what a real one differs in:
+     - how the string is set going (pluck): a pick is a short, bright burst; a finger is a soft, round push. Where it is
+       plucked (`at`, a fraction of the string) cuts a comb of harmonics: near the bridge is thin and bright, further
+       in is round and hollow;
+     - how long it rings, low and high (`t60` at 110 Hz, `hi` at 4 kHz, in seconds): steel rings long and keeps its
+       highs (the metallic shimmer), nylon's highs are gone within a fraction of a second, an electric's solid body
+       sustains longest;
+     - a second, slightly detuned copy of the string (`twin`, `cents`): a real string moves in two planes that tune a
+       hair apart, which gives steel its slow shimmer;
+     - what turns the string into sound: an acoustic's hollow body (`body`: air and top resonances as peaking filters),
+       an electric's magnetic pickup (`pickup`, where it sits under the string, and its resonance near 3 kHz) through a
+       lightly driven amp and a speaker cabinet that rolls off the top (`drive`, `cab`).
+     `gain` evens out the voices' loudness after each buffer is normalised to a peak of 1; `gap` scales a strum (a
+     thumb brushes slower than a pick), never an arpeggio or single notes. */
   var TONES = [
-    { hp: 3000, mix: 0.70, raw: 0.30, damp: 0.996, loop: 0.5, pick: 0.09,  pickHz: 5000 },  // Steel
-    { hp: 900,  mix: 0.94, raw: 0.06, damp: 0.988, loop: 0.2, pick: 0.012, pickHz: 2000 },  // Nylon
-    { hp: 4500, mix: 0.60, raw: 0.40, damp: 0.999, loop: 0.8, pick: 0.04,  pickHz: 6500 }   // Electric clean
+    { /* Steel: a dreadnought strummed with a pick */
+      exc: 7000, at: 0.13, attack: 0.0004, pick: 0.10, pickHz: 4500,
+      t60: 9, hi: 1.3, twin: 0.35, cents: 0.9,
+      body: [[98, 4, 5], [205, 3, 3.5], [3200, 0.9, 3]], lowpass: 0,
+      pickup: 0, drive: 0, cab: 0, gain: 1.0, gap: 1.0 },
+    { /* Nylon: a classical guitar played with the fingers */
+      exc: 1700, at: 0.22, attack: 0.006, pick: 0, pickHz: 0,
+      t60: 5, hi: 0.22, twin: 0.15, cents: 0.4,
+      body: [[92, 3.5, 6], [190, 2.5, 5], [420, 1.5, 2]], lowpass: 3600,
+      pickup: 0, drive: 0, cab: 0, gain: 0.8, gap: 1.7 },
+    { /* Electric clean: a solid body, the neck-side pickup, a clean amp just at the edge of breaking up */
+      exc: 5000, at: 0.12, attack: 0.0008, pick: 0.05, pickHz: 3500,
+      t60: 14, hi: 2.2, twin: 0, cents: 0,
+      body: [], lowpass: 0,
+      pickup: { at: 0.21, hz: 2900, q: 2.2 }, drive: 2.2, cab: 5200, gain: 0.5, gap: 0.8 }
   ];
   var toneId = 0;
 
@@ -1273,46 +1296,113 @@ var Guitar = (function () {
     return wake() ? ctx : null;
   }
 
-  /* one string's sound, 2.5 s, normalised after the fade; the delay line is a whole number of samples and the
-     playback rate tunes it. The tone's parameter set is read once; the cache key holds it so a change never reuses
-     a buffer from the old voice */
+  /* an RBJ-cookbook biquad run in place: "peak" (gain in dB), "lp" or "hp" */
+  function biquad(x, type, f0, q, db, sr) {
+    var w = 2 * Math.PI * Math.min(f0, sr * 0.45) / sr, cw = Math.cos(w), al = Math.sin(w) / (2 * q);
+    var b0, b1, b2, a0, a1, a2, A;
+    if (type === "peak") {
+      A = Math.pow(10, db / 40);
+      b0 = 1 + al * A; b1 = -2 * cw; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * cw; a2 = 1 - al / A;
+    } else if (type === "lp") {
+      b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = b0; a0 = 1 + al; a1 = -2 * cw; a2 = 1 - al;
+    } else {
+      b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = b0; a0 = 1 + al; a1 = -2 * cw; a2 = 1 - al;
+    }
+    b0 /= a0; b1 /= a0; b2 /= a0; a1 /= a0; a2 /= a0;
+    var x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (var i = 0; i < x.length; i++) {
+      var y = b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1; x1 = x[i]; y2 = y1; y1 = y; x[i] = y;
+    }
+  }
+
+  /* one string, added into out: the excitation exc (one period long) circulates through a loop of exactly sr / f
+     samples. The loss filter is a one-pole lowpass whose gain gives the low partials t60 seconds and whose pole gives
+     4 kHz `hi` seconds, so a high note and a low note lose their highs at the same speed per second, as a real string
+     does (a plain Karplus-Strong average dulls high notes far faster than low ones). */
+  function string(out, exc, f, sr, t60, hi, level) {
+    var D = sr / f, g0 = Math.pow(10, -3 / (f * t60)), gh = Math.pow(10, -3 / (f * hi)), r = Math.min(0.999, gh / g0);
+    var c = Math.cos(2 * Math.PI * Math.min(4000, sr * 0.4) / sr);
+    var B = (1 - r * r * c) / (1 - r * r), a = B - Math.sqrt(Math.max(0, B * B - 1));
+    var w0 = 2 * Math.PI * f / sr;
+    var dLp = Math.atan2(a * Math.sin(w0), 1 - a * Math.cos(w0)) / w0;   /* the loss filter's delay at the fundamental */
+    var N = Math.max(2, Math.floor(D - dLp - 0.1)), frac = D - dLp - N, C = (1 - frac) / (1 + frac);
+    var line = new Float64Array(N), k = 0, lp = 0, ax = 0, ay = 0, i, len = out.length;
+    for (i = 0; i < N; i++) line[i] = exc[i % exc.length];
+    for (i = 0; i < len; i++) {
+      var v = line[k];
+      out[i] += level * v;
+      var ap = C * v + ax - C * ay;
+      ax = v; ay = ap;
+      lp = g0 * (1 - a) * ap + a * lp;
+      line[k] = lp;
+      k = k + 1 === N ? 0 : k + 1;
+    }
+  }
+
+  /* one note in the current voice, 2.5 s, faded over its last 75 ms and normalised to a peak of 1 after the fade.
+     The tone's parameter set is read once; the cache key holds it so a change never reuses a buffer from the old voice */
   function bufferFor(midi) {
     var key = toneId + ":" + midi;
     if (cache[key]) return cache[key];
     var p = TONES[toneId];
-    var sr = ctx.sampleRate, f = freq(midi), N = Math.max(2, Math.floor(sr / f));
-    var len = Math.floor(sr * 2.5), out = new Float32Array(len), r = rng(0x7a3f19c5 ^ (midi * 2654435761));
-    var a = 1 - Math.exp(-2 * Math.PI * p.hp / sr), lp = 0, i;
-    for (i = 0; i < N && i < len; i++) {
-      var n = r() * 2 - 1;
-      lp += a * (n - lp);
-      out[i] = p.mix * lp + p.raw * n;
+    var sr = ctx.sampleRate, f = freq(midi), P = Math.max(2, Math.round(sr / f));
+    var len = Math.floor(sr * 2.5), out = new Float32Array(len), r = rng(0x7a3f19c5 ^ (midi * 2654435761) ^ (toneId * 40503));
+    var i, j;
+    /* the pluck: noise for one period, softened by two one-pole lowpasses (a pick barely, a finger a lot), with the
+       comb of the pluck point taken out and the offset removed so the string does not drift */
+    var exc = new Float64Array(P), a = 1 - Math.exp(-2 * Math.PI * p.exc / sr), l1 = 0, l2 = 0, mean = 0;
+    for (i = 0; i < P; i++) { l1 += a * (r() * 2 - 1 - l1); l2 += a * (l1 - l2); exc[i] = l2; }
+    var at = Math.max(1, Math.round(p.at * P)), comb = new Float64Array(P);
+    for (i = 0; i < P; i++) { comb[i] = exc[i] - exc[(i - at + P) % P]; mean += comb[i]; }
+    mean /= P;
+    for (i = 0; i < P; i++) comb[i] -= mean;
+    var sig = new Float64Array(len);
+    string(sig, comb, f, sr, p.t60 * Math.pow(110 / f, 0.35), p.hi, 1);
+    /* the string's second plane: a hair sharp, a little shorter, quieter */
+    if (p.twin) string(sig, comb, f * Math.pow(2, p.cents / 1200), sr, p.t60 * 0.7 * Math.pow(110 / f, 0.35), p.hi * 0.8, p.twin);
+    /* the attack: a finger's flesh takes a few ms to let go; a pick lets go at once */
+    var rise = Math.max(1, Math.floor(sr * p.attack));
+    for (i = 0; i < rise && i < len; i++) sig[i] *= 0.5 - 0.5 * Math.cos(Math.PI * i / rise);
+    /* the pick's tick on the string, 3 ms of high-passed noise, before the body so the body answers it too */
+    if (p.pick) {
+      var pk = Math.floor(sr * 0.003), pa = 1 - Math.exp(-2 * Math.PI * p.pickHz / sr), plp = 0, peak0 = 0;
+      for (i = 0; i < len; i++) peak0 = Math.max(peak0, Math.abs(sig[i]));
+      for (i = 0; i < pk; i++) {
+        var pn = r() * 2 - 1;
+        plp += pa * (pn - plp);
+        sig[i] += p.pick * peak0 * (pn - plp) * (1 - i / pk);
+      }
     }
-    /* the delay line's two-tap weight: Steel's 0.5 is written as the original `0.5 * (x1 + x2)` so 1.5.1's
-       floating-point result is kept exactly; the other weights only shade the edge (the voice's brightness comes
-       from hp, mix/raw, pick and damp). */
-    for (i = N; i < len; i++) {
-      if (p.loop === 0.5) out[i] = p.damp * 0.5 * (out[i - N] + (i - N - 1 >= 0 ? out[i - N - 1] : 0));
-      else out[i] = p.damp * (p.loop * out[i - N] + (1 - p.loop) * (i - N - 1 >= 0 ? out[i - N - 1] : 0));
+    /* an electric's pickup hears the string at one point (another comb) and rings near 3 kHz with the cable */
+    if (p.pickup) {
+      var d = Math.max(1, Math.round(p.pickup.at * sr / f)), pu = new Float64Array(len);
+      for (i = 0; i < len; i++) pu[i] = sig[i] - (i >= d ? sig[i - d] : 0);
+      sig = pu;
+      biquad(sig, "lp", p.pickup.hz, p.pickup.q, 0, sr);
     }
-    /* the pick: 3 ms of high-passed noise laid on the very start, decaying and quiet, so it is a pick and not a click.
-       It is mixed after the delay line, so even the shortest string gets the whole transient. */
-    var pick = Math.min(len, Math.floor(sr * 0.003)), pa = 1 - Math.exp(-2 * Math.PI * p.pickHz / sr), plp = 0;
-    for (i = 0; i < pick; i++) {
-      var pn = r() * 2 - 1;
-      plp += pa * (pn - plp);
-      out[i] += p.pick * (pn - plp) * (1 - i / pick);
+    /* an acoustic's body: air and top resonances; nylon's cedar top and slack strings give little above 3 kHz */
+    for (j = 0; j < p.body.length; j++) biquad(sig, "peak", p.body[j][0], p.body[j][1], p.body[j][2], sr);
+    if (p.lowpass) biquad(sig, "lp", p.lowpass, 0.7, 0, sr);
+    biquad(sig, "hp", 70, 0.7, 0, sr);
+    /* the amp: a soft clip on the normalised signal (louder strings flatten a little, the sustain evens out), then a
+       speaker cabinet's roll-off */
+    if (p.drive) {
+      var pd = 0, td = Math.tanh(p.drive);
+      for (i = 0; i < len; i++) pd = Math.max(pd, Math.abs(sig[i]));
+      if (pd > 0) for (i = 0; i < len; i++) sig[i] = Math.tanh(p.drive * sig[i] / pd) / td;
+      biquad(sig, "lp", p.cab, 0.8, 0, sr);
+      biquad(sig, "lp", p.cab * 1.4, 0.6, 0, sr);
     }
-    /* a raised-cosine fade over the last 75 ms: 1 at the start of the fade, 0 at the end. The peak is taken after
-       it, as before; the pick can take the peak, so the body moves less than half a dB. The buffer stays within [-1, 1]. */
+    /* a raised-cosine fade over the last 75 ms: 1 at the start of the fade, 0 at the end; the peak is taken after it */
     var fade = Math.min(len, Math.floor(sr * 0.075));
-    for (i = 0; i < fade; i++) out[len - fade + i] *= 0.5 * (1 + Math.cos(Math.PI * i / fade));
+    for (i = 0; i < fade; i++) sig[len - fade + i] *= 0.5 * (1 + Math.cos(Math.PI * i / fade));
     var peak = 0;
-    for (i = 0; i < len; i++) peak = Math.max(peak, Math.abs(out[i]));
-    if (peak > 0) for (i = 0; i < len; i++) out[i] /= peak;
+    for (i = 0; i < len; i++) peak = Math.max(peak, Math.abs(sig[i]));
+    if (peak > 0) for (i = 0; i < len; i++) out[i] = sig[i] / peak;
     var buf = ctx.createBuffer(1, len, sr);
     buf.getChannelData(0).set(out);
-    cache[key] = { buf: buf, rate: (N + 0.5) * f / sr };
+    cache[key] = { buf: buf, gain: p.gain };
     return cache[key];
   }
 
@@ -1361,15 +1451,15 @@ var Guitar = (function () {
     }
     if (!ring) stop();
     else if (playing.length + notes.length > 8) hush(playing.splice(0, playing.length + notes.length - 8));
-    var t0 = ctx.currentTime + 0.02;
+    /* a strum (a gap under 50 ms) takes the voice's hand: a thumb brushes slower than a pick; an arpeggio keeps its gap */
+    var t0 = ctx.currentTime + 0.02, step = gap < 0.05 ? gap * TONES[toneId].gap : gap;
     notes.forEach(function (m, k) {
       var b = bufferFor(m), src = ctx.createBufferSource(), g = ctx.createGain();
       src.buffer = b.buf;
-      src.playbackRate.value = b.rate;
-      g.gain.value = 0.08;
+      g.gain.value = 0.08 * b.gain;
       src.connect(g);
       g.connect(master);
-      src.start(t0 + k * gap);
+      src.start(t0 + k * step);
       playing.push({ src: src, g: g });
     });
     return true;
@@ -2110,7 +2200,7 @@ var Scales = (function () {
       ["Strum / arpeggio", "Strum plays every sounding string; a long press turns the button into Arpeggio, which sounds on release."],
       ["Mute", "turns all sound off; tap again for the last level that made a sound. The picker's Sound Off / Low / Mid is the same switch."],
       ["One note", "a tap on the picture or on a sounding string below plays just that note."],
-      ["Tone", "Steel is the balanced voice; Nylon is darker and decays faster; Electric clean is brighter with longer sustain. A change takes effect at once, and an old save is Steel."]
+      ["Tone", "Steel is a picked acoustic: bright, ringing, with a slow shimmer; Nylon is a classical played with the fingers: warm, soft and short; Electric clean is a pickup through a clean amp: round, even and the longest. A change takes effect at once, and an old save is Steel."]
     ] },
     { h: "Scope", rows: [
       ["This book", "32 qualities, standard tuning EADGBE, capo 0–12; other tunings and a left-handed layout are not covered."],
@@ -2171,7 +2261,7 @@ var Scales = (function () {
       ["扫弦 / 分解", "扫弦一次扫过响的弦；长按「扫弦」，字变成「分解」，松手才响。"],
       ["静音", "关掉所有声音；再点回到上次有声的一级。选和弦里的「声音 关 / 小 / 中」是同一个开关。"],
       ["单音", "点图上一个位置或底下一根响的弦，只放那个音。"],
-      ["音色", "钢弦最均衡；尼龙更暗、衰减更快；电 clean 更亮、延音更长。换了立即生效，旧存档是钢弦。"]
+      ["音色", "钢弦是用拨片弹的民谣吉他：亮、余音长、带一点闪；尼龙是用手指弹的古典吉他：暖、软、短；电 clean 是拾音器接干净的音箱：圆、匀、延音最长。换了立即生效，旧存档是钢弦。"]
     ] },
     { h: "范围", rows: [
       ["这一版", "32 种性质、标准调弦 EADGBE、capo 0–12；其他定弦和左手布局不做。"],

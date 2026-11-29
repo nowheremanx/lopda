@@ -1125,34 +1125,69 @@ test("guitar 1.6.1: Steel, Nylon and Electric clean are three buffered voices; S
   assert.equal(Buffer.compare(bytesOf(rebuilt), bytesOf(steel)), 0);
 });
 
-test("guitar 1.6.3: Nylon is quieter and darker than Steel; Electric clean louder and brighter", () => {
+test("guitar 1.6.5: Nylon rings shorter and darker than Steel, Electric clean longest; every voice is in tune", () => {
   const { Ctx, made } = fakeAudio("running");
   const g = guitarCtx({ AudioContext: Ctx });
   const sr = 44100;
-  const play = (tone) => {
+  const play = (tone, midi) => {
     g.Guitar.setTone(tone);
-    assert.equal(g.Guitar.play([48], 0), true);
+    assert.equal(g.Guitar.play([midi], 0), true);
     return made.buffers[made.buffers.length - 1];
   };
-  /* the audible difference, not just a different buffer: how loud the string still is at 1.2 s (after its attack
-     has gone), and how often it crosses zero between 0.1 s and 0.6 s (a rough brightness, high for a bright voice) */
+  /* the audible difference, not just a different buffer: how much of the string is left at 1.2 s against its start
+     (each buffer is normalised, so the ratio is what an ear hears as sustain), and how often it crosses zero between
+     0.1 s and 0.6 s (a rough brightness, high for a bright voice) */
   const rms = (data, a, b) => {
     let s = 0;
     for (let i = Math.floor(a * sr); i < Math.floor(b * sr); i++) s += data[i] * data[i];
     return Math.sqrt(s / (Math.floor(b * sr) - Math.floor(a * sr)));
   };
-  const brightness = (data, a, b) => {
+  const crossings = (data, a, b) => {
     let n = 0;
     for (let i = Math.floor(a * sr) + 1; i < Math.floor(b * sr); i++) if ((data[i] >= 0) !== (data[i - 1] >= 0)) n++;
     return n / (b - a);
   };
-  const steel = play(0), nylon = play(1), electric = play(2);
-  const still = (d) => rms(d, 1.2, 1.3);
-  const bright = (d) => brightness(d, 0.1, 0.6);
-  assert.ok(still(nylon) < still(steel) * 0.65, `Nylon decays faster: ${still(nylon)} vs ${still(steel)}`);
-  assert.ok(still(electric) > still(steel) * 1.25, `Electric clean sustains longer: ${still(electric)} vs ${still(steel)}`);
-  assert.ok(bright(nylon) < bright(steel) * 0.9, `Nylon is darker: ${bright(nylon)} vs ${bright(steel)}`);
-  assert.ok(bright(electric) > bright(steel) * 1.1, `Electric clean is brighter: ${bright(electric)} vs ${bright(steel)}`);
+  const steel = play(0, 48), nylon = play(1, 48), electric = play(2, 48);
+  const ring = (d) => rms(d, 1.2, 1.3) / rms(d, 0.05, 0.15);
+  const bright = (d) => crossings(d, 0.1, 0.6);
+  assert.ok(ring(nylon) < ring(steel) * 0.8, `Nylon dies away sooner: ${ring(nylon)} vs ${ring(steel)}`);
+  assert.ok(ring(electric) > ring(steel) * 1.6, `Electric clean sustains longest: ${ring(electric)} vs ${ring(steel)}`);
+  assert.ok(bright(nylon) < bright(steel) * 0.6, `Nylon is much darker: ${bright(nylon)} vs ${bright(steel)}`);
   peaksAtOne(nylon, "Nylon");
   peaksAtOne(electric, "Electric clean");
+  /* the loop is tuned to the fraction of a sample (1.6.5): the pitch, found by autocorrelation round the expected
+     period from 0.3 s, is within 2 cents on the low E, the A, the high E and a high fret, in every voice */
+  const cents = (data, midi) => {
+    const f = 440 * Math.pow(2, (midi - 69) / 12), T = sr / f, o = Math.floor(0.3 * sr), n = 4096;
+    const ac = (l) => { let s = 0; for (let i = 0; i < n; i++) s += data[o + i] * data[o + i + l]; return s; };
+    let bl = 0, best = -Infinity;
+    for (let l = Math.floor(T * 0.97); l <= Math.ceil(T * 1.03); l++) { const s = ac(l); if (s > best) { best = s; bl = l; } }
+    const a = ac(bl - 1), c = ac(bl + 1), p = bl + 0.5 * (a - c) / (a - 2 * best + c);
+    return 1200 * Math.log2(T / p);
+  };
+  for (const tone of [0, 1, 2]) for (const midi of [40, 45, 64, 76]) {
+    const c = cents(play(tone, midi), midi);
+    assert.ok(Math.abs(c) < 2, `tone ${tone} midi ${midi} is ${c.toFixed(2)} cents off`);
+  }
+});
+
+test("guitar 1.6.5: a strum takes the voice's hand, an arpeggio keeps its gap, and no string is louder than 0.08", () => {
+  const starts = [], gains = [];
+  const { Ctx } = fakeAudio("running");
+  const gain = Ctx.prototype.createGain, source = Ctx.prototype.createBufferSource;
+  Ctx.prototype.createGain = function () { const x = gain.call(this); gains.push(x.gain); return x; };
+  Ctx.prototype.createBufferSource = function () { const x = source.call(this); x.start = (t) => starts.push(t); return x; };
+  const g = guitarCtx({ AudioContext: Ctx });
+  const spread = (tone, gap) => {
+    g.Guitar.setTone(tone);
+    starts.length = 0;
+    g.Guitar.play([40, 45, 50], gap);
+    return starts[2] - starts[0];
+  };
+  const steel = spread(0, 0.012), nylon = spread(1, 0.012), electric = spread(2, 0.012);
+  assert.ok(Math.abs(steel - 0.024) < 1e-9, `Steel strums as asked: ${steel}`);
+  assert.ok(nylon > steel * 1.4, `a thumb brushes slower: ${nylon} vs ${steel}`);
+  assert.ok(electric < steel, `a pick on an electric is quicker: ${electric} vs ${steel}`);
+  for (const tone of [0, 1, 2]) assert.ok(Math.abs(spread(tone, 0.18) - 0.36) < 1e-9, `tone ${tone}: an arpeggio keeps 0.18 s`);
+  for (const p of gains.slice(1)) assert.ok(p.value <= 0.08 + 1e-12, `a string's gain ${p.value} keeps the headroom`);
 });

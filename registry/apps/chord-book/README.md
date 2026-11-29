@@ -6,9 +6,9 @@ layout are not planned yet. It has 65 hand-written open and slash shapes, 35 han
 voicings each, four pictures of a chord, 32 common progressions with a note on why each works and a page of real-world
 notes (1.6.2), a scale view for improvising, a finder that names the chord your fingers make, and a scrolling help
 screen that explains the terms the four pictures, the picker and the finder use (1.5.3). Sound is a plucked string made
-in the app: a 2.5 s Karplus-Strong buffer with a 3 ms pick and a 75 ms raised-cosine fade at its end, in three voices
-(1.6.1, pulled apart in 1.6.3) — Steel (the 1.5.1 sound, default), Nylon (darker, softer, shorter) and Electric clean
-(brighter, longer) — six strings at 0.08 each under a 0 / 0.30 / 0.55 master (0.264 at Mid), and a short PAD.music
+in the app: a 2.5 s physically modelled string (an exactly tuned Karplus-Strong loop) with a 75 ms raised-cosine fade at
+its end, in three voices (1.6.1, rebuilt as three instruments in 1.6.5) — Steel (a picked dreadnought, default), Nylon
+(a classical played with the fingers) and Electric clean (a pickup through a clean amp) — six strings at 0.08 each under a 0 / 0.30 / 0.55 master (0.264 at Mid), and a short PAD.music
 arpeggio when no AudioContext can be made.
 
 This file says where things are and what must not break. Why things are the way they are is in
@@ -89,9 +89,8 @@ Between 声音 and 变调夹 is the tone row, 音色 / Tone (`#tone`, a `grid3`)
 Nylon / Electric. It is touch-only, like the capo row (the bass row's keys came in 1.6.4, below), and takes effect at once: `set.tone` (0/1/2),
 `Guitar.setTone`, `store()`, a repaint and a full E major preview `[40, 47, 52, 56, 59, 64]` (a tick instead at level 0).
 `Guitar.setTone` clamps to 0-2, clears the note cache and stops what is ringing, so no string carries on in the old
-voice; the same voice again is no work. Steel is exactly the 1.5.1 sound; an old save, or a tone outside 0-2, is Steel
-(1.6.1). Nylon and Electric clean were pulled apart from Steel in 1.6.3: see the parameters under "Rules the screen
-depends on".
+voice; the same voice again is no work. An old save, or a tone outside 0-2, is Steel (1.6.1). Since 1.6.5 the three
+are three instruments rather than three settings of one string: see the parameters under "Rules the screen depends on".
 
 Below it, the picker's last row is `说明 / Help` (`#phelp`), full width: it opens the help screen (1.5.3).
 
@@ -222,15 +221,19 @@ tab, with a switch to a five-line staff, is deferred until future improv-lick ex
   css pixels and never fades. It is also why the degree names are dark or mid text and not colours.
 - **No `drawImage` after `putImageData`.** Safari swaps red and blue on that path. The sliding ghost canvas is painted
   with `Draw.paint` from the previous buffer.
-- **Three voices (1.6.1, distinguished in 1.6.3).** `TONES` in `guitar.js` is seven numbers per voice: excitation lowpass
-  `hp`, body mix `mix`, raw-noise `raw` (`mix * lp + raw * n`), delay-line decay `damp`, two-tap weight `loop`, pick
-  level `pick` and pick high-pass `pickHz`. Steel is `3000 / 0.70 / 0.30 / 0.996 / 0.5 / 0.09 / 5000`, exactly 1.5.1;
-  Nylon is `900 / 0.94 / 0.06 / 0.988 / 0.2 / 0.012 / 2000` (darker, softer, shorter); Electric clean is
-  `4500 / 0.60 / 0.40 / 0.999 / 0.8 / 0.04 / 6500` (brighter, longer). `loop` only shades the edge; the character comes
-  from `hp`, `mix`/`raw`, `pick` and `damp`. The raw coefficient is explicit, not `1 - mix`,
-  so Steel keeps 1.5.1's exact floating-point arithmetic, and `loop === 0.5` takes 1.5.1's own
-  `p.damp * 0.5 * (x1 + x2)` branch rather than `1 - loop`. The cache key is `tone:midi`, and `setTone` clears it and
-  calls `stop()`; the 2.5 s length, 75 ms fade, peak normalisation, 0.08 per string, 0 / 0.30 / 0.55 master and the
+- **Three voices (1.6.1; three instruments since 1.6.5).** `TONES` in `guitar.js` is one instrument per row. A note is
+  a string loop tuned to the fraction of a sample (a one-pole loss filter and a first-order allpass), so every voice is
+  in tune (the older two-tap loop played a high fret up to 14 cents sharp) and the buffer plays at rate 1. Each row
+  says how the string is set going (`exc`, the pluck's lowpass, and `at`, the pluck point as a fraction of the string;
+  `attack` and `pick` for the pick's tick), how long it rings (`t60` at 110 Hz, `hi` at 4 kHz, a little longer on low
+  notes), a second plane of the string (`twin` level, `cents` sharp: steel's slow shimmer), and what it drives: an
+  acoustic `body` of peaking resonances (air near 95 Hz, top near 200 Hz, and Steel's presence near 3 kHz, Nylon's
+  `lowpass` at 3.6 kHz), or an electric `pickup` (its own comb at 0.21 of the string and a 2.9 kHz resonance) into a
+  soft-clipping amp (`drive`) and a cabinet's roll-off (`cab`). `gain` evens the voices out after each buffer is
+  normalised to a peak of 1 (Steel 1, Nylon 0.8, Electric 0.5, so no string goes over 0.08), and `gap` scales a strum
+  (a gap under 50 ms): Nylon's thumb 1.7 x, Electric's pick 0.8 x; an arpeggio and single notes keep their gap. The
+  cache key is `tone:midi`, and `setTone` clears it and calls `stop()`; the 2.5 s length, 75 ms fade, peak
+  normalisation, 0 / 0.30 / 0.55 master and the
   `PAD.music` fallback are shared by all three. The picker's tone preview is a full E major `[40, 47, 52, 56, 59, 64]`.
   Twelve-string and muted are not done; twelve-string waits on the owner's device memory / CPU measurement.
 - **Sound starts on release.** The strum plays on `pointerup` (a long press is the arpeggio), because iPhone only lets
@@ -302,8 +305,10 @@ node --test tests/e2e-chord-book.test.mjs            # the screens in Chromium; 
   every sample stays within ±1, `interrupted` is resumed, and without a context the fallback MML is built. It also
   checks the 1.6.1 voices: Steel is the default and rebuilds byte for byte, Nylon and Electric clean are new buffers
   of the same 2.5 s with their own samples, every buffer peaks at 1, a tone past 2 clamps, and each change clears the
-  cache. Since 1.6.3 it also measures the difference on midi 48: the RMS at 1.2–1.3 s puts Nylon below 0.65 x Steel and
-  Electric above 1.25 x, and the zero-crossing rate at 0.1–0.6 s puts Nylon below 0.9 x Steel and Electric above 1.1 x.
+  cache. Since 1.6.5 it also measures the difference on midi 48: what is left at 1.2–1.3 s against 0.05–0.15 s puts
+  Nylon below 0.8 x Steel and Electric above 1.6 x, and the zero-crossing rate at 0.1–0.6 s puts Nylon below 0.6 x
+  Steel; every voice is within 2 cents on midi 40, 45, 64 and 76; a strum spreads wider on Nylon and narrower on
+  Electric while an arpeggio keeps its 0.18 s; and no string's gain is over 0.08.
   The objects come from another realm (`node:vm`), so spread an array (`[...x]`) before `deepEqual`.
 - **Screen tests:** `tests/e2e-chord-book.test.mjs` drives the screens with a fake PAD. `window.__press(k)` is a key,
   `window.__saves` the save store. Wrap `window.Guitar.play` to see which notes played. It now also covers the help

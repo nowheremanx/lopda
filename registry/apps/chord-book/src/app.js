@@ -93,7 +93,7 @@
       ["Strum / arpeggio", "Strum plays every sounding string; a long press turns the button into Arpeggio, which sounds on release."],
       ["Mute", "turns all sound off; tap again for the last level that made a sound. The picker's Sound Off / Low / Mid is the same switch."],
       ["One note", "a tap on the picture or on a sounding string below plays just that note."],
-      ["Tone", "Steel is the balanced voice; Nylon is darker and decays faster; Electric clean is brighter with longer sustain. A change takes effect at once, and an old save is Steel."]
+      ["Tone", "Steel is a picked acoustic: bright, ringing, with a slow shimmer; Nylon is a classical played with the fingers: warm, soft and short; Electric clean is a pickup through a clean amp: round, even and the longest. A change takes effect at once, and an old save is Steel."]
     ] },
     { h: "Scope", rows: [
       ["This book", "32 qualities, standard tuning EADGBE, capo 0–12; other tunings and a left-handed layout are not covered."],
@@ -154,7 +154,7 @@
       ["扫弦 / 分解", "扫弦一次扫过响的弦；长按「扫弦」，字变成「分解」，松手才响。"],
       ["静音", "关掉所有声音；再点回到上次有声的一级。选和弦里的「声音 关 / 小 / 中」是同一个开关。"],
       ["单音", "点图上一个位置或底下一根响的弦，只放那个音。"],
-      ["音色", "钢弦最均衡；尼龙更暗、衰减更快；电 clean 更亮、延音更长。换了立即生效，旧存档是钢弦。"]
+      ["音色", "钢弦是用拨片弹的民谣吉他：亮、余音长、带一点闪；尼龙是用手指弹的古典吉他：暖、软、短；电 clean 是拾音器接干净的音箱：圆、匀、延音最长。换了立即生效，旧存档是钢弦。"]
     ] },
     { h: "范围", rows: [
       ["这一版", "32 种性质、标准调弦 EADGBE、capo 0–12；其他定弦和左手布局不做。"],
