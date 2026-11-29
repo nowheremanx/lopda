@@ -1,5 +1,4 @@
-// registry/apps/rain-station: a save from another version of the story is never written over (#392), the choice and
-// title rows (#394, #395, #396) and the end song (#398).
+// registry/apps/rain-station: save compatibility, the lo-title menu, choice rows and the end song.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -8,20 +7,30 @@ import { boot } from "./app-vm.mjs";
 
 const APP = join(ROOT, "registry/apps/rain-station/index.html");
 
-function bootWith(initial) {
+function bootWith(initial, options = {}) {
   const on = { press: [], release: [] }, data = JSON.parse(JSON.stringify(initial)), writes = [];
+  let resolveLoad, rejectLoad;
   const pad = {
     lang: "zh", spec: "lopda/1",
     on: (type, f) => { if (on[type]) on[type].push(f); }, off() {}, isDown: () => false,
-    load: (k) => Promise.resolve(k in data ? JSON.parse(JSON.stringify(data[k])) : null),
+    load: (k) => options.pendingLoad && k === "story"
+      ? new Promise((resolve, reject) => { resolveLoad = resolve; rejectLoad = reject; })
+      : options.rejectLoad && k === "story" ? Promise.reject(new Error("unreadable"))
+        : Promise.resolve(k in data ? JSON.parse(JSON.stringify(data[k])) : null),
     save: (k, v) => { writes.push(k); data[k] = JSON.parse(JSON.stringify(v)); },
     remove: (k) => { writes.push("-" + k); delete data[k]; },
     exit() {}, sfx() {}, music: { play() {}, stop() {} }, ambience() {}
   };
   const app = boot(APP, { pad, seed: 3 });
+  /* lo-title unregisters its visibility listener when the title canvas is destroyed. */
+  app.ctx.get("document").removeEventListener = () => {};
   const run = async (n) => { for (let i = 0; i < n; i++) { app.frame(); await app.ctx.get("__yield")(); } };
   const tap = async (b) => { on.press.forEach((f) => f(b)); await run(2); on.release.forEach((f) => f(b)); await run(4); };
-  return { app, data, writes, run, tap };
+  return {
+    app, data, writes, run, tap,
+    resolveLoad: (v) => resolveLoad(v),
+    rejectLoad: (e) => rejectLoad(e)
+  };
 }
 
 test("an older version's position is set aside under story.old before the story starts again", async () => {
@@ -35,41 +44,102 @@ test("an older version's position is set aside under story.old before the story 
   assert.deepEqual(t.data["story.old"], old, "the old position is still on disk");
 });
 
+test("a save offers Continue then Start over, and each choice keeps its existing behavior", async () => {
+  const save = { v: 1, at: 3, flags: { kept: true }, scene: null, stage: {} };
+  const cont = bootWith({ story: save });
+  await cont.run(10);
+  assert.deepEqual(cont.app.ctx.get("titleItems")().map((item) => item.label), ["继续", "从头开始"]);
+  assert.equal(cont.app.ctx.get("titleItems")()[0].status, undefined, "the previous title showed no save status");
+  await cont.tap("a");
+  await cont.run(40);
+  assert.equal(cont.app.ctx.get("S").flags.kept, true, "Continue resumes the loaded save");
+
+  const fresh = bootWith({ story: save });
+  await fresh.run(10);
+  await fresh.tap("down");
+  assert.equal(fresh.app.ctx.get("titleMenu").index(), 1);
+  await fresh.tap("a");
+  await fresh.run(40);
+  assert.equal(fresh.app.ctx.get("S").flags.kept, undefined, "Start over begins with fresh flags");
+  assert.equal(fresh.app.ctx.get("S").at, 0);
+});
+
+test("without a save, Start begins the story", async () => {
+  const t = bootWith({});
+  await t.run(10);
+  assert.deepEqual(t.app.ctx.get("titleItems")().map((item) => item.label), ["开始"]);
+  await t.tap("a");
+  await t.run(40);
+  assert.equal(t.app.ctx.get("S").v, 1);
+  assert.equal(t.app.ctx.get("cur").kind, "chapter", "Start opens the first chapter");
+});
+
+test("the title cannot start while the save is still being read", async () => {
+  const save = { v: 1, at: 3, flags: { kept: true }, scene: null, stage: {} };
+  const t = bootWith({}, { pendingLoad: true });
+  await t.run(4);
+  assert.equal(t.app.ctx.get("loading"), true);
+  assert.equal(t.app.ctx.get("titleItems")()[0].locked, true);
+  await t.tap("a");
+  assert.equal(t.app.ctx.get("S"), null);
+  assert.equal(t.app.ctx.get("loading"), true);
+  assert.deepEqual(t.writes, [], "an early press must not write over the unread save");
+
+  t.resolveLoad(save);
+  await t.run(4);
+  assert.equal(t.app.ctx.get("loading"), false);
+  assert.deepEqual(t.app.ctx.get("titleItems")().map((item) => item.label), ["继续", "从头开始"]);
+  await t.tap("a");
+  await t.run(40);
+  assert.equal(t.app.ctx.get("S").flags.kept, true);
+});
+
 test("a newer version's save is left alone: nothing is written while reading", async () => {
   const newer = { v: 2, at: 40, flags: {}, scene: "waiting", stage: {} };
   const t = bootWith({ story: newer });
   await t.run(10);
   assert.equal(t.app.ctx.get("canSave"), false);
+  assert.deepEqual(t.app.ctx.get("titleItems")().map((item) => item.label), ["开始"]);
+  assert.equal(t.app.ctx.get("titleNote")(), "存档来自新版，这次不存档");
   await t.tap("a");
   await t.run(30);
   assert.deepEqual(t.writes, []);
   assert.deepEqual(t.data.story, newer);
 });
 
-test("choice and title rows are 44 css px tall at the smallest scale, 8 apart, and inside their boxes (#394)", async () => {
-  const t = bootWith({});
+test("a rejected save read warns and lets the story start without saving", async () => {
+  const t = bootWith({}, { rejectLoad: true });
   await t.run(10);
-  const choiceRow = t.app.ctx.get("choiceRow"), titleRow = t.app.ctx.get("titleRow");
-  const PIC_H = t.app.ctx.get("PIC_H"), BOX_Y = t.app.ctx.get("BOX_Y");
-  for (const [rows, top, bottom] of [[[choiceRow(0, 2), choiceRow(1, 2)], 0, PIC_H], [[titleRow(0), titleRow(1)], BOX_Y + 1, 143]]) {
-    rows.forEach((r) => {
-      assert.ok(r.h * 2 >= 44, `row ${JSON.stringify(r)}`);
-      assert.ok(r.y >= top && r.y + r.h <= bottom, `row ${JSON.stringify(r)} inside ${top}..${bottom}`);
-    });
-    assert.ok(rows[1].y - (rows[0].y + rows[0].h) >= 4, "a gap between the rows");
-  }
+  assert.equal(t.app.ctx.get("canSave"), false);
+  assert.deepEqual(t.app.ctx.get("titleItems")().map((item) => item.label), ["开始"]);
+  assert.equal(t.app.ctx.get("titleNote")(), "存档读不出，这次不存档");
+  await t.tap("a");
+  await t.run(30);
+  assert.ok(t.app.ctx.get("S"), "the story remains readable");
+  assert.deepEqual(t.writes, [], "the unreadable save is never replaced");
 });
 
-test("the title teaches no B: it has none (#395)", async () => {
+test("choice rows retain their touch targets; the title uses its canvas menu", async () => {
+  const t = bootWith({});
+  await t.run(10);
+  const choiceRow = t.app.ctx.get("choiceRow");
+  const rows = [choiceRow(0, 2), choiceRow(1, 2)];
+  rows.forEach((r) => assert.ok(r.h * 2 >= 44, `row ${JSON.stringify(r)}`));
+  assert.ok(rows.every((r) => r.y >= 0 && r.y + r.h <= t.app.ctx.get("PIC_H")));
+  assert.ok(rows[1].y - (rows[0].y + rows[0].h) >= 4, "a gap between choice rows");
+  assert.equal(t.app.ctx.get("titleCanvas").className, "lotitle");
+  assert.ok(t.app.ctx.get("titleMenu"), "the shared title menu is mounted");
+});
+
+test("B does nothing on the title; Continue and Start over remain reachable (#395)", async () => {
   for (const initial of [{}, { story: { v: 1, at: 3, flags: {}, scene: null, stage: {} } }]) {
     const t = bootWith(initial);
     await t.run(10);
-    const g = t.app.ctx.get("game").g, text = g.text, said = [];
-    g.text = function (s) { said.push(String(s)); return text.apply(g, arguments); };
-    await t.run(2);
-    g.text = text;
-    assert.ok(said.length > 0);
-    assert.ok(!said.some((s) => /B/.test(s) && !/^[A-Z][a-z]/.test(s)), `title texts: ${said.join(" | ")}`);
+    const menu = t.app.ctx.get("titleMenu"), start = menu.index(), titleItems = t.app.ctx.get("titleItems")();
+    await t.tap("b");
+    assert.equal(t.app.ctx.get("titleOn"), true);
+    assert.equal(menu.index(), start, "B leaves the title selection unchanged");
+    assert.deepEqual(t.app.ctx.get("titleItems")().map((item) => item.label), titleItems.map((item) => item.label));
   }
 });
 

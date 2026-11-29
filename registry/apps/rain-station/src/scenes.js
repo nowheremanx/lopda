@@ -334,7 +334,7 @@ var SCENES = {
 /* the picture under the end card: the empty platform in the first light, no rain */
 function drawEndPicture(g) { drawPlatform(g, { rain: 0 }, { train: -200, dad: null }, true); }
 /* the title: the platform at night in the rain, nobody on it yet */
-function drawTitlePicture(g) { drawPlatform(g, { rain: 2 }, { train: -200, dad: null }, false); }
+function drawTitlePicture(g) { g.clear(g.PAPER); drawPlatform(g, { rain: 2 }, { train: -200, dad: null }, false); }
 
 /* ---------------- the station around the frame ----------------
    The story keeps its 160 x 144 world: the picture in rows 0-88, the text box below it. On a phone
