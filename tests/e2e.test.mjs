@@ -430,6 +430,52 @@ test("store: category filters split the catalogue, and one button updates every 
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
+test("store: an installed app whose code is gone shows 重新安装 at once, and 全部更新 brings the code back (issue #515)", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await page(t, { locale: "zh-CN" });
+  await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => document.querySelectorAll("#home .app:not(.builtin)").length === 2);
+  const CODE = "data/users/local/code/items/calculator";
+  const doc = (path, del) => p.evaluate(({ path, del }) => new Promise((resolve, reject) => {
+    const req = indexedDB.open("lopda");
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result, tx = db.transaction("docs", del ? "readwrite" : "readonly"), store = tx.objectStore("docs");
+      let out = null;
+      if (del) store.delete(path);
+      else { const get = store.get(path); get.onsuccess = () => { out = get.result ? get.result.data : null; }; }
+      tx.oncomplete = () => { db.close(); resolve(out); };
+      tx.onerror = () => reject(tx.error);
+    };
+  }), { path, del });
+  const until = async (fn, what) => { for (let i = 0; i < 100; i++) { if (await fn()) return; await p.waitForTimeout(100); } assert.fail("timed out waiting for " + what); };
+  await until(async () => !!(await doc(CODE))?.html, "the calculator's code");
+  /* the state issue #322 left some phones in: the record is there, its code is not */
+  await doc(CODE, true);
+  await p.reload({ waitUntil: "networkidle" });
+  await p.waitForFunction(() => document.querySelectorAll("#home .app:not(.builtin)").length === 2);
+  await p.locator("#home .app.builtin", { hasText: "应用商店" }).click();
+  const button = () => p.evaluate(() => {
+    const li = [...document.querySelectorAll("#store-list .store-item")].find((x) => x.textContent.includes("计算器"));
+    return li ? li.querySelector("button").textContent : "";
+  });
+  /* without opening the app first */
+  await until(async () => (await button()) === "重新安装", "重新安装 on the calculator");
+  assert.match(await p.locator("#store-updates").innerText(), /1 个程序有新版本/);
+  await p.locator("#store-updates .btn").click();
+  await p.waitForFunction(() => document.getElementById("store-updates").hidden, null, { timeout: 30000 });
+  assert.equal(await button(), "打开");
+  assert.ok((await doc(CODE))?.html, "the code is stored again");
+  /* and after a reload it stays 打开 */
+  await p.reload({ waitUntil: "networkidle" });
+  await p.waitForFunction(() => document.querySelectorAll("#home .app:not(.builtin)").length === 2);
+  await p.locator("#home .app.builtin", { hasText: "应用商店" }).click();
+  await until(async () => (await button()) === "打开", "打开 after a reload");
+  await p.waitForTimeout(300);
+  assert.equal(await button(), "打开");
+  assert.ok(await p.locator("#store-updates").isHidden());
+  assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
+});
+
 test("store: 停止 ends an update that never answers, and an app removed while its update downloads stays removed", { skip, timeout: 90000 }, async (t) => {
   /* no service worker, so the route below sees the store's download */
   const { p, errors } = await page(t, { locale: "zh-CN", serviceWorkers: "block" });
@@ -2468,8 +2514,12 @@ test("reader: START quotes into Notes and underlines it; thoughts; the notes lis
   await p.keyboard.press("x");                                  /* A: another thought */
   await p.waitForSelector("#rd-thought");
   await p.fill("#rd-thought", "再读一遍。");
+  /* the thought's write to Notes ends in its own toast; wait for it, or it can land after the removal below and
+     replace 已删除划线 before the wait sees it (issue #478). The toast keeps the first thought's text, so clear it. */
+  await p.evaluate(() => { document.getElementById("toast").textContent = ""; });
   await p.click("#rd-def .sk-a");                               /* (X would type into the box) */
   await p.waitForSelector("#rd-def", { state: "hidden" });
+  await p.waitForFunction(() => /心得已存进记事本/.test(document.getElementById("toast").textContent));
   await p.touchscreen.tap(spot.x, spot.y);
   await p.waitForSelector("#rd-def:not([hidden])");
   assert.match(await p.textContent("#rd-def"), /第一句心得。\s*再读一遍/);

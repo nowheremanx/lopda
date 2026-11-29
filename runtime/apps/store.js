@@ -75,6 +75,7 @@ function loadRegistry(force){
       if(JSON.stringify(a.icon)!==JSON.stringify(icon) || JSON.stringify(a.i18n)!==JSON.stringify(i18n)){ a.icon=icon; a.i18n=i18n; saveApp(a); }
     });
     renderStore(true); if(!$("v-home").hidden) renderHome();
+    checkCode();
     preinstall();
   }).catch(function(e){
     $("store-state").textContent=tr("store.offline");
@@ -84,9 +85,27 @@ function loadRegistry(force){
 }
 function installedOf(id){ for(var i=0;i<S.apps.length;i++) if(S.apps[i].id===id) return S.apps[i]; return null; }
 function registryApps(){ return (S.registry && S.registry.apps) || []; }
-/* installed apps whose registry copy is a different build, in catalogue order */
+/* installed apps whose registry copy is a different build, or whose code is gone (checkCode), in catalogue order */
 function outdatedApps(){
-  return registryApps().filter(function(r){ var a=installedOf(r.id); return a && a.sha256!==r.sha256; });
+  return registryApps().filter(function(r){ var a=installedOf(r.id); return a && (a.sha256!==r.sha256 || a.missing); });
+}
+/* An installed app whose code document is gone (issue #322 left phones like that) must show 重新安装 and join
+   全部更新 without the player opening it first to find out (issue #515). Each store app is looked up once a session,
+   when the store opens; only whether the code is there is kept, not the code itself. */
+var codeChecked={};
+function checkCode(){
+  if(!S.db) return;
+  S.apps.forEach(function(a){
+    if(a.local || a.html || a.missing || codeChecked[a.id]===a) return;
+    codeChecked[a.id]=a;
+    S.refs.code.doc(a.id).get().then(function(s){
+      if(s.exists && own(s.data()).html) return;
+      if(installedOf(a.id)!==a || a.html) return;   /* reinstalled or removed meanwhile */
+      a.missing=true;
+      if(!$("v-store").hidden) renderStore(true);
+      if(!$("v-home").hidden) renderHome();
+    }).catch(function(){ delete codeChecked[a.id]; });
+  });
 }
 function updatesAvailable(){ return outdatedApps().length>0; }
 /* the two dates in registry/index.json, both stamped by tools/build-index.mjs from git: released is the
@@ -1376,7 +1395,7 @@ LP.padRoute("run",function(b,down){
 LP.builtin({id:"store", label:"app.store", icon:"store", view:"store",
   open:function(){ show("store"); },
   tag:function(){ return updatesAvailable()?tr("home.updates"):""; },
-  enter:function(){ storeCat="all"; setQuery("",false); loadRegistry(); },
+  enter:function(){ storeCat="all"; setQuery("",false); loadRegistry(); checkCode(); },
   leave:function(){ if(ask && ask.install) closeAsk(false); },
   ready:function(){ loadRegistry(); },
   nostore:function(){ if(linkWait){ linkWait=false; openLink(); } }});
