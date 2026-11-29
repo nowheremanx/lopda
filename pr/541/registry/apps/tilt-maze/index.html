@@ -885,6 +885,7 @@ var LoTitle = (function () {
     var stripTop = 0, edge = 1, recY = 0, hintY = 0, inkPrev = 0, slotName = 0, inkNext = 0;
     var fogTop = 0, fogSpan = 1, paintTop = 0, fogAdd = null, dust = null, groundBase = null;
     var softTop = 0, softRamp = 1, clipBot = 0;   /* a word thins out above softTop and hides under the bar */
+    var fr = null, menuCx = 0;   /* the picture's own box for the menu (option frame) in device pixels, and the menu's centre */
     var light = false, base = "fog", list = false;   /* which of the three looks this mount draws */
     var st = { pos: 0, from: 0, to: 0, t0: null, dur: ROLL_MS, dir: 1, moving: false, seen: 0,
       flashT0: 0, shakeT0: 0, reasonIdx: -1, reasonTimer: null, drag: null };
@@ -996,11 +997,14 @@ var LoTitle = (function () {
       if (aw && floor + mh <= stripTop) start = Math.round(floor + (stripTop - floor - mh) / 2);
       return Math.max(0, start) + pad;
     }
+    /* the left edge of something w wide, centred on the menu (the screen, or the picture's box for the menu) */
+    function centred(w) { return fr ? Math.round(menuCx - w / 2) : Math.round((cw - w) / 2); }
     function fits(sc) {
       var its = items(), i;
       /* a list must also keep its cursor and its widest word inside the screen */
-      if (list) return blockWidth(sc) <= cw - 8 * N;
-      for (i = 0; i < its.length; i++) if (chosenMask(its[i].label, sc).w * F > cw - 12 * F) return false;
+      var room = fr ? fr.x1 - fr.x0 : cw;
+      if (list) return blockWidth(sc) <= room - 8 * N;
+      for (i = 0; i < its.length; i++) if (chosenMask(its[i].label, sc).w * F > room - 12 * F) return false;
       return true;
     }
     function layout() {
@@ -1028,9 +1032,23 @@ var LoTitle = (function () {
            maxScale caps it, in LCD (CSS) pixels a font pixel; without it the cap is 3 */
         var cap = o.maxScale > 0 ? Math.max(2, Math.floor(o.maxScale * dpr / F)) : Math.max(2, Math.floor(3 * dpr / F)), clear = Math.round(ah * (list ? 0.32 : 0.4)) * K;   /* a list is taller: it may climb a little higher */
         S = 2;
-        for (var sc = cap; sc > 2; sc--) if (fits(sc) && menuStart(sc) >= clear) { S = sc; break; }
-        BIG = Math.round(11.5 * S) * F;
-        inkPrev = menuStart(S);
+        fr = null; menuCx = Math.round(cw / 2);
+        var f = o.frame, sc;
+        if (aw && f && f.w > 0 && f.h > 0) {
+          /* the picture keeps a box for the menu: lift the picture until the box clears the bar, then the menu stands
+             in the middle of the box at the biggest size that fits it (a plate fills the box exactly) */
+          cropY = Math.max(0, Math.min(ah - 1, Math.ceil(f.y + f.h - stripTop / K) + 1));
+          fr = { x0: Math.max(0, f.x * K - cropX), y0: Math.max(0, (f.y - cropY) * K),
+            x1: Math.min(cw, (f.x + f.w) * K - cropX), y1: Math.min(stripTop, (f.y + f.h - cropY) * K) };
+          menuCx = Math.round((fr.x0 + fr.x1) / 2);
+          for (sc = cap; sc > 2; sc--) if (fits(sc) && menuHeight(sc) + 6 * N <= fr.y1 - fr.y0) { S = sc; break; }
+          BIG = Math.round(11.5 * S) * F;
+          inkPrev = fr.y0 + Math.max(0, Math.round((fr.y1 - fr.y0 - menuHeight(S)) / 2));
+        } else {
+          for (sc = cap; sc > 2; sc--) if (fits(sc) && menuStart(sc) >= clear) { S = sc; break; }
+          BIG = Math.round(11.5 * S) * F;
+          inkPrev = menuStart(S);
+        }
         if (list) {
           /* the block's top; the chosen row's own place moves with the index, so only the block is fixed */
           slotName = inkPrev;
@@ -1054,7 +1072,7 @@ var LoTitle = (function () {
       /* only a short screen (the picture taller than the canvas) moves the picture: on a tall one the fog thins out
          far above the menu. The fog stays where it is: calm is kept as a screen row, so moving the picture cannot
          pull the fog up after it */
-      if (focus !== null && ah * K > ch && focus * K > fogTop) cropY = Math.max(0, Math.min(ah - 1, Math.ceil(focus - fogTop / K + 4)));
+      if (!fr && focus !== null && ah * K > ch && focus * K > fogTop) cropY = Math.max(0, Math.min(ah - 1, Math.ceil(focus - fogTop / K + 4)));
       cacheFog();
       bg = new Uint8Array(cw * ch);
       frame = new Uint8Array(cw * ch);
@@ -1180,9 +1198,11 @@ var LoTitle = (function () {
     /* base "plate": a framed panel behind the menu only, its four corners cut so the picture shows through */
     function plateArt() {
       var cn = N, w = Math.min(cw - 8 * N, Math.max(Math.round(cw * 0.6), (list ? blockWidth(S) : widestChosen(S)) + 16 * N));
-      var x0 = Math.round((cw - w) / 2), x1 = x0 + w;
+      var x0 = centred(w), x1 = x0 + w;
       var y0 = Math.max(0, inkPrev - 4 * N), y1 = Math.min(stripTop, (list ? inkNext : inkNext + INK) + 4 * N);
       var y, a, b;
+      /* a box the picture keeps for the menu is filled exactly, so the plate sits on the drawn frame */
+      if (fr) { x0 = fr.x0; x1 = fr.x1; y0 = fr.y0; y1 = fr.y1; }
       if (x1 <= x0 || y1 - y0 < 3 * cn) return;
       for (y = y0; y < y1; y++) {
         var corner = y < y0 + cn || y >= y1 - cn;
@@ -1214,7 +1234,7 @@ var LoTitle = (function () {
     /* ---------- the moving part: the menu and the bar's live line ---------- */
     function label(buf, idx, inkTop, alpha, left) {
       var it = items()[idx], mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, cw - 10 * N, N));
-      var x = left !== undefined ? left - mk.left * N : Math.round((cw - mk.w * N) / 2) - mk.left * N, y = inkTop - mk.top * N;
+      var x = left !== undefined ? left - mk.left * N : centred(mk.w * N) - mk.left * N, y = inkTop - mk.top * N;
       /* with nothing behind the menu a small word needs the big word's ring to read on the picture */
       if (base === "none") plotMask(buf, ringOf(mk), x - N, y - N, N, flat(ui(3)));
       plotMask(buf, mk, x + N, y + N, N, function (lx, ly) { return fade(lx, ly, alpha) ? ui(3) : -1; });
@@ -1224,7 +1244,7 @@ var LoTitle = (function () {
     }
     function chosen(buf, idx, slotY, alpha, flash, xOff, left) {
       var it = items()[idx], mk = chosenMask(it.label, S), inkH = (mk.bot - mk.top + 1) * F;
-      var x = left !== undefined ? left - mk.left * F + xOff : Math.round((cw - (mk.right - mk.left + 1) * F) / 2) - mk.left * F + xOff;
+      var x = left !== undefined ? left - mk.left * F + xOff : centred((mk.right - mk.left + 1) * F) - mk.left * F + xOff;
       var y = slotY + Math.round((BIG - inkH) / 2) - mk.top * F;
       sign(buf, mk, x, y, F, alpha, it.locked ? 0.8 : 0.72, !!it.locked);
       if (flash && alpha > 0.5) {
@@ -1290,7 +1310,7 @@ var LoTitle = (function () {
       if (st.flashT0) { if (t - st.flashT0 >= FLASH_MS) st.flashT0 = 0; else flash = true; }
       clipBot = stripTop;
       var cur = clampIndex(st.pos), cu = cursorUnit(S), bw = blockWidth(S);
-      var bx = Math.round((cw - bw) / 2), wx = bx + cu * 5 + 3 * N;
+      var bx = centred(bw), wx = bx + cu * 5 + 3 * N;
       var rows = [], y = inkPrev, i;
       for (i = 0; i < n; i++) {
         var h = (i === cur ? BIG : INK) + 4 * N;

@@ -308,8 +308,10 @@ function titleMount() {
   titleDraw(game.g, game.time);
   for (var y = 0; y < 144; y++) for (var x = 0; x < 160; x++) px[y * 160 + x] = 3 - game.g.get(x, y);
   /* The feet sit above the fog; compact title lettering fits the plain name plate after its focus crop. */
-  var compact = window.innerHeight < 400, titleY = compact ? 1 : 18;
-  var titleW = compact ? (window.devicePixelRatio < 1.5 ? 42 : 55) : 126;
+  /* on a tall screen the name is a little bigger and sits in the middle of the stage's sign (rows 19-58), not at its
+     top edge with the sign empty under it; a short screen crops the sign, so the name sits a little lower in it too */
+  var compact = window.innerHeight < 400, titleY = compact ? 8 : 28;
+  var titleW = 126;
   titleMenu = LoTitle.mount(titleCanvas, {
     theme: "light", base: "band", menu: "list",
     art: {
@@ -319,7 +321,7 @@ function titleMount() {
         for (var py = 0; py < 144; py++) for (var x = 0; x < 160; x++) out[py * 160 + x] = 3 - game.g.get(x, py);
       }
     },
-    title: { text: T(TX.title), y: titleY, w: titleW },
+    title: { text: T(TX.title), y: titleY, w: titleW, scale: compact ? 3 : 4 },
     items: e.items,
     index: e.index,
     note: e.note,
