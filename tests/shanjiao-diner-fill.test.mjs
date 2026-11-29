@@ -113,6 +113,10 @@ function tapAt(h, type, sx, sy) {
   const k = h.game.stage.k;
   h.app.pointer(type, sx, sy, W, H, { k });
 }
+/* LoTitle's canvas covers the CSS stage, unlike the game's pointer which maps to the world. */
+function tapTitleAt(h, type, x, y) {
+  h.app.pointerRaw(type, x, y);
+}
 
 test("shanjiao fill: every screen fills the phone at the five sizes with the diner around it", async () => {
   const screens = ["title", "morning", "prep", "shop", "battle", "service", "codex", "night", "ending", "forest"];
@@ -158,19 +162,24 @@ test("shanjiao fill: a press in the scenery is inert on the title, in prep and i
   assert.equal(t.app.ctx.get("TITLE_SEL"), 0);
   const title = t.game.top();
   assert.ok(t.game.stage.x >= 6, "the short stage should grow side bands");
-  tapAt(t, "pointerdown", 6, 200);
+  tapTitleAt(t, "pointerdown", 6, 200);
   await t.frame(1);
-  tapAt(t, "pointerup", 6, 200);
+  tapTitleAt(t, "pointerup", 6, 200);
   await t.frame(20);
   assert.equal(t.app.ctx.get("TITLE_SEL"), 0, "a side-band tap moved the title's selection");
   assert.equal(t.game.top(), title, "a side-band tap left the title");
   assert.equal(t.app.ctx.get("S"), null, "a side-band tap started a game");
-  tapAt(t, "pointerdown", 131, 205);
+  tapTitleAt(t, "pointerdown", 174, 245);             /* the small 说明 word rolls into selection */
   await t.frame(1);
-  tapAt(t, "pointerup", 131, 205);
+  tapTitleAt(t, "pointerup", 174, 245);
+  await t.frame(20);
+  assert.equal(t.app.ctx.get("TITLE_SEL"), 1, "a tap on the small title word rolls to it");
+  tapTitleAt(t, "pointerdown", 174, 220);             /* A: choose the big word */
+  await t.frame(1);
+  tapTitleAt(t, "pointerup", 174, 220);
   await t.frame(40);
-  assert.equal(t.app.ctx.get("TITLE_SEL"), 1, "a world tap at the menu's height no longer selects");
-  assert.notEqual(t.game.top(), title, "a world tap at the menu's height no longer acts");
+  assert.notEqual(t.game.top(), title, "a tap on the selected title word acts");
+  assert.equal(t.app.ctx.get("S"), null, "the selected 说明 word opens help rather than starting a game");
 
   /* prep: the footer's A hint runs to the world's bottom edge, so a tap in the
      bottom band lands on the last world row: it must not cook the menu */

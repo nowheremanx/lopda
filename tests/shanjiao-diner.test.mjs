@@ -98,6 +98,7 @@ test("the app boots to the title and a new game reaches the first morning", asyn
   await tick(6);
   assert.equal(app.ctx.get("booted"), true);
   await press("a");
+  assert.equal(app.ctx.get("titleCanvas").style.display, "none", "the title steps aside for the scene fade");
   await tick(80);
   const S = app.ctx.get("S");
   assert.ok(S, "a new game has state");
@@ -301,7 +302,7 @@ test("#420: 新局 over a save asks first; B keeps the old save", async () => {
   await tick(6);
   const ids = app.ctx.get("titleOptions")().map((o) => o.id);
   assert.deepEqual(ids, ["continue", "new", "help"]);
-  await press("right");                 // 新局
+  await press("down");                  // 新局
   await press("a");
   await tick(3);
   assert.equal(app.ctx.get("S"), null, "no new game before the player confirms");
@@ -399,10 +400,18 @@ test("#423: a save that cannot be read, or a newer one, offers no new game and i
 test("the title's save warnings fit the screen", async () => {
   const { app } = await bootDiner(14);
   const g = app.ctx.get("game").g;
-  const src = read("registry/apps/shanjiao-diner/src/50-title.js");
-  const lines = [...src.matchAll(/g\.text\("([^"]*)", 108, 1(?:62|76)/g)].map((m) => m[1]);
-  assert.equal(lines.length, 4);
-  for (const line of lines) assert.ok(g.measure(line) <= 204, `"${line}" is ${g.measure(line)} px`);
+  const spec = app.ctx.get("titleSpec");
+  app.ctx.get("(booted = false, bootFailed = false, bootSave = null)");
+  let title = spec();
+  assert.equal(title.items[0].locked, true, "the first title item stays locked while loading");
+  assert.equal(title.items[0].reason, "读取中…", "the lock explains that the save is loading");
+  app.ctx.get("(booted = true, bootFailed = true, bootNewer = true)");
+  title = spec();
+  assert.equal(title.items[0].locked, true, "a newer save keeps starting locked");
+  assert.ok(g.measure(title.note) <= 204, `"${title.note}" is ${g.measure(title.note)} px`);
+  app.ctx.get("(bootNewer = false)");
+  title = spec();
+  assert.ok(g.measure(title.note) <= 204, `"${title.note}" is ${g.measure(title.note)} px`);
 });
 
 /* ---- DeepSeek review #424 #425 #426 #427 ---- */
@@ -534,6 +543,7 @@ test("the night ledger counts down to the feast and, on the seventh night, says 
 
 test("touch: a tap is the pad's A on every menu, and empty space does nothing", async () => {
   const { app, listeners } = await bootDiner(3);
+  const { press } = buttons(app, listeners);
   const tick = async (n = 1) => { for (let i = 0; i < n; i++) { app.frame(); await new Promise((r) => setImmediate(r)); } };
   /* pointer() in stage pixels; the stage is the world's 216 x 240, so k is 1 */
   const tap = async (x, y) => {
@@ -549,12 +559,13 @@ test("touch: a tap is the pad's A on every menu, and empty space does nothing", 
   await tap(5, 40);                                   // the sky above the title board
   await tick(3);
   assert.equal(ctx("TITLE_SEL"), 0, "empty title space moves nothing");
-  await tap(140, 205);                                // 说明, the second item
+  await press("down");                                // 说明
+  assert.equal(ctx("TITLE_SEL"), 1, "Down rolls to 说明");
+  await tap(108, 135);                                // the selected word on the title canvas
   await tick(40);
-  assert.equal(ctx("TITLE_SEL"), 1, "a title tap selects the tapped item");
-  await tap(108, 120);                                // help: a tap goes back
+  await tap(108, 135);                                // help: a tap goes back
   await tick(60);
-  await tap(50, 205);                                 // 开始
+  await tap(108, 135);                                // 开始, selected on the remounted title
   await tick(120);
   const S = ctx("S");
   assert.equal(S.day, 1, "a title tap starts the same game A starts");
@@ -668,7 +679,7 @@ test("touch: a tap is the pad's A on every menu, and empty space does nothing", 
 
 test("touch: the title's three items open the item that was tapped", async () => {
   /* a save makes the title show 继续 新局 说明: the three-item layout */
-  const { app } = await bootDiner(21, { v: 1, phase: "morning" });
+  const { app, listeners } = await bootDiner(21, { v: 1, phase: "morning" });
   const tick = async (n = 1) => { for (let i = 0; i < n; i++) { app.frame(); await new Promise((r) => setImmediate(r)); } };
   const tap = async (x, y) => {
     app.pointer("pointerdown", x, y, 216, 240, { k: 1 });
@@ -678,10 +689,14 @@ test("touch: the title's three items open the item that was tapped", async () =>
   };
   await tick(10);
   const game = app.ctx.get("game");
+  const { press } = buttons(app, listeners);
   assert.deepEqual(app.ctx.get("titleOptions")().map((o) => o.id), ["continue", "new", "help"]);
   const visited = [], go = game.go;
   game.go = function (name) { visited.push(name); return go.apply(game, arguments); };
-  await tap(131, 205);                                // 说明, at the third label's centre
+  /* Keep the game's original press listeners in this test and roll twice on the shared title. */
+  await press("down");
+  await press("down");
+  await tap(108, 135);                                // pick the selected 说明 word
   await tick(40);
   assert.ok(visited.includes("help"), "说明 opened help, not 新局: " + visited.join(","));
   assert.equal(app.ctx.get("S"), null, "no new game was started");
