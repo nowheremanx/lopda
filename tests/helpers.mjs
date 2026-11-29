@@ -41,4 +41,8 @@ export function copyApp(t, from, name) {
   return dir;
 }
 
+/* The app stages a layout must cover (CSS pixels, sdk/UI.md sections 1 and 13): iPhone SE with the chin pad,
+   iPhone 14-16 and Pro Max with it, the shortest Safari tab seen (348 x 323), and Pro Max without the pad. */
+export const PHONE_STAGES = [[331, 359], [346, 518], [386, 606], [348, 323], [386, 738]];
+
 export const EMOJI = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]/u;

@@ -5,56 +5,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, readJSON, runScript } from "./helpers.mjs";
+import { ROOT, readJSON, runScript, PHONE_STAGES } from "./helpers.mjs";
 import { boot } from "./app-vm.mjs";
 
 const LoGame = runScript("sdk/lo-game.js").LoGame;
-const SIZES = [[331, 359], [346, 518], [386, 606], [348, 323], [386, 738]];
+const SIZES = PHONE_STAGES;
 const WIDE = [900, 420];   /* a desktop window: shorter than the world is wide, so the canvas grows sideways */
 const LAYOUTS = [...SIZES, WIDE];
 const W = 160, H = 144;
-
-test("rain-station fill: the canvas covers the stage with less than one canvas pixel to spare", () => {
-  for (const [sw, sh] of LAYOUTS) {
-    const L = LoGame.fillLayout(sw, sh, W, H);
-    assert.ok(L.w * L.k >= sw - 1e-9, `${sw}x${sh}: ${L.w}x${L.k} is narrower than the stage`);
-    assert.ok(L.h * L.k >= sh - 1e-9, `${sw}x${sh}: ${L.h}x${L.k} is shorter than the stage`);
-    assert.ok(L.w * L.k - sw < L.k, `${sw}x${sh}: ${L.w * L.k - sw} px of paper at the sides`);
-    assert.ok(L.h * L.k - sh < L.k, `${sw}x${sh}: ${L.h * L.k - sh} px of paper above or below`);
-    /* the story's world is whole and centred in the canvas */
-    assert.ok(L.x >= 0 && L.y >= 0 && L.x + W <= L.w && L.y + H <= L.h, `${sw}x${sh}: the world is cut`);
-    assert.equal(L.x, Math.floor((L.w - W) / 2), `${sw}x${sh}: the world is not centred across`);
-    assert.equal(L.y, Math.floor((L.h - H) / 2), `${sw}x${sh}: the world is not centred down`);
-  }
-});
-
-test("rain-station fill: the 348 x 323 Safari stage leaves only a thin band and no paper", () => {
-  const L = LoGame.fillLayout(348, 323, W, H);
-  assert.equal(L.w, W);
-  assert.equal(L.x, 0);
-  assert.ok(L.h > H && L.y > 0);
-  assert.ok(L.h - H <= 6, `${L.h - H} rows of scenery is more than the short stage leaves`);
-});
-
-test("rain-station fill: a wide stage grows sideways, with the story whole in the middle", () => {
-  const L = LoGame.fillLayout(...WIDE, W, H);
-  assert.ok(L.x > 0 && L.x + W < L.w, `${WIDE.join("x")}: no columns beside the world`);
-  assert.equal(L.y, 0);
-  assert.equal(L.h, H);
-  assert.equal(L.k, WIDE[1] / H);
-});
-
-test("rain-station fill: fill off keeps the old contain layout, paper and all", () => {
-  /* 331 x 359 has room for the 160 x 144 world at 2x, the old 320 x 288 postage stamp */
-  const c = LoGame.containLayout(331, 359, W, H, 1);
-  assert.equal(c.w, 320); assert.equal(c.h, 288); assert.equal(c.k, 2);
-  assert.ok(c.w <= 331 && c.h <= 359, "containment never overflows the stage");
-  for (const [sw, sh] of LAYOUTS) {
-    const L = LoGame.containLayout(sw, sh, W, H, 1);
-    assert.ok(L.k <= Math.min(sw / W, sh / H) + 1e-9, `${sw}x${sh}: contain grew past the stage`);
-    assert.ok(L.w <= Math.ceil(sw) && L.h <= Math.ceil(sh), `${sw}x${sh}: contain overflows`);
-  }
-});
 
 /* the app, booted on a stage: run frames, PAD keys and taps in page CSS pixels, and the last canvas image */
 const APP = join(ROOT, "registry/apps/rain-station/index.html");
@@ -125,8 +83,7 @@ async function stateShot(sw, sh, state) {
   return { shot, st: game.stage };
 }
 
-test("rain-station app: is on 3.1.0 and asks lo-game for a fill screen", () => {
-  assert.equal(readJSON("registry/apps/rain-station/manifest.json").version, "3.1.0");
+test("rain-station app: asks lo-game for a fill screen", () => {
   const src = readFileSync(join(ROOT, "registry/apps/rain-station/src/player.js"), "utf8");
   assert.match(src, /LoGame\.create\(\{[^}]*fill: true[^}]*bands: paintBands/);
 });

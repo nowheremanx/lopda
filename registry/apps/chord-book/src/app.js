@@ -9,12 +9,12 @@
     mute: "Mute", unmute: "Sound on", whyTitle: "About the scale", common: "Common", pos: "Position", box: "Box", neck: "Neck", degrees: "Degrees", improv: "Improv",
     open: "open", fret: "fret {n}", of: "{i} / {n}", back: "Back", ok: "OK", pick: "Pick a chord", find: "Find", help: "Help",
     search: "C#m7b5, D/F#, Bbmaj7", unknown: "This book has {n} qualities ({q} is not one)", unknownEmpty: "Type a chord name", root: "Root", bass: "Bass", none: "none", recent: "Recent",
-    byFrets: "Find by frets", sound: "Sound", vol: ["Off", "Low", "Mid"], see: "Show chord",
+    byFrets: "Find by frets", sound: "Sound", vol: ["Off", "Low", "Mid"], tone: "Tone", tones: ["Steel", "Nylon", "Electric"], see: "Show chord",
     listen: "Play", noChord: "Not one of this book's {n} qualities", also: "also ", posLabel: "fret {n}",
     bassLab: "bass", held: "hold for arpeggio", order: "Shape order", orders: ["Common first", "By fret"],
     capo: "Capo", sounds: "sounds {c}", shapes: "Shapes", jazz: "Jazz",
     progs: "Progs", backProgs: "Back", progTitle: "Progressions with {c}", keyMaj: "{k} major", keyMin: "{k} minor", play: "Play", stopIt: "Stop",
-    tonicOnly: "Tonic only", allCards: "All",
+    fingerings: "Shapes", tonicOnly: "Tonic only", allCards: "All",
     role: "{c} is {rn} here", spelled: "{c} is written {s} in this key: {rn}", loose: "{c} without its bass: {rn}",
     legend: "■ root ● chord ○ tension × avoid", inKey: "Picked for {k} plus this chord's notes. ",
     noVoicing: "No voicing for this chord"
@@ -23,12 +23,12 @@
     mute: "静音", unmute: "开声", whyTitle: "音阶说明", common: "常用", pos: "把位", box: "框图", neck: "指板", degrees: "度数", improv: "即兴",
     open: "开放", fret: "第 {n} 把位", of: "{i} / {n}", back: "返回", ok: "好", pick: "选和弦", find: "找", help: "说明",
     search: "C#m7b5、D/F#、Bbmaj7", unknown: "这个版本只收 {n} 种和弦（认不出 {q}）", unknownEmpty: "先输入一个和弦名", root: "根音", bass: "低音（斜线和弦）", none: "无", recent: "最近看过",
-    byFrets: "在指板上点出和弦", sound: "声音", vol: ["关", "小", "中"], see: "看这个和弦",
+    byFrets: "在指板上点出和弦", sound: "声音", vol: ["关", "小", "中"], tone: "音色", tones: ["钢弦", "尼龙", "电 clean"], see: "看这个和弦",
     listen: "听", noChord: "不是这一版的 {n} 种和弦", also: "也读作 ", posLabel: "{n} 品起",
     bassLab: "低音", held: "长按是分解", order: "按法顺序", orders: ["常用在前", "按把位"],
     capo: "变调夹", sounds: "实际 {c}", shapes: "指型", jazz: "爵士",
     progs: "连接", backProgs: "返回", progTitle: "{c} 的和弦连接", keyMaj: "{k} 大调", keyMin: "{k} 小调", play: "听", stopIt: "停",
-    tonicOnly: "只看主和弦", allCards: "全部",
+    fingerings: "指法", tonicOnly: "只看主和弦", allCards: "全部",
     role: "{c} 在这里是 {rn}", spelled: "{c} 在这个调里写作 {s}，是 {rn}", loose: "按不带低音的 {c} 算，是 {rn}",
     legend: "■ 根音 ● 和弦音 ○ 延伸音 × 避免音", inKey: "按 {k}和这个和弦的音选的。",
     noVoicing: "这个和弦没有按法"
@@ -75,7 +75,8 @@
     { h: "Progressions", rows: [
       ["Roman numerals", "I (or i) is the tonic, ii, IV and V are degrees; the 6 in V6 / I6 is the first inversion (third in the bass), 6/4 the second (fifth in the bass)."],
       ["Tonic only", "keeps only the cards where this chord is I (or i) in its key; every visit starts with all of them."],
-      ["Play", "one chord a bar; tap again to stop. A chord chip opens it; the header's Back returns to the same cards, filter and scroll."]
+      ["Play", "one chord a bar; tap again to stop. A chord chip opens it; the header's Back returns to the same cards, filter and scroll."],
+      ["Shapes", "each card's Shapes button shows every chord's shape in that card; a tap opens it, and Back returns to the same card."]
     ] },
     { h: "Finder", rows: [
       ["x / o / ·", "x is muted, o open, · a held string (tap to mute)."],
@@ -86,7 +87,8 @@
     { h: "Sound", rows: [
       ["Strum / arpeggio", "Strum plays every sounding string; a long press turns the button into Arpeggio, which sounds on release."],
       ["Mute", "turns all sound off; tap again for the last level that made a sound. The picker's Sound Off / Low / Mid is the same switch."],
-      ["One note", "a tap on the picture or on a sounding string below plays just that note."]
+      ["One note", "a tap on the picture or on a sounding string below plays just that note."],
+      ["Tone", "Steel / Nylon / Electric clean; a change takes effect at once, and an old save is Steel."]
     ] },
     { h: "Scope", rows: [
       ["This book", "32 qualities, standard tuning EADGBE, capo 0–12; other tunings and a left-handed layout are not covered."],
@@ -131,7 +133,8 @@
     { h: "进行", rows: [
       ["罗马数字", "I（或 i）是主和弦，ii、IV、V 是级数；V6 / I6 的 6 是第一转位（三音在低音），6/4 是第二转位（五音在低音）。"],
       ["只看主和弦", "只留下这个和弦在它调里是 I（或 i）的卡；每次打开都从全部开始。"],
-      ["听", "一小节一个和弦；再点「停」。点卡上的和弦打开它；头部的「返回」回到刚才那一屏、同一个筛选和滚动位置。"]
+      ["听", "一小节一个和弦；再点「停」。点卡上的和弦打开它；头部的「返回」回到刚才那一屏、同一个筛选和滚动位置。"],
+      ["指法", "每张卡的「指法」打开这张卡所有和弦的按法；点一格打开它，返回回到同一张卡。"]
     ] },
     { h: "反查", rows: [
       ["x / o / ·", "x 不弹，o 空弦，· 是按住的弦（点一下变静音）。"],
@@ -142,7 +145,8 @@
     { h: "声音", rows: [
       ["扫弦 / 分解", "扫弦一次扫过响的弦；长按「扫弦」，字变成「分解」，松手才响。"],
       ["静音", "关掉所有声音；再点回到上次有声的一级。选和弦里的「声音 关 / 小 / 中」是同一个开关。"],
-      ["单音", "点图上一个位置或底下一根响的弦，只放那个音。"]
+      ["单音", "点图上一个位置或底下一根响的弦，只放那个音。"],
+      ["音色", "钢弦 / 尼龙 / 电 clean；换了立即生效，旧存档是钢弦。"]
     ] },
     { h: "范围", rows: [
       ["这一版", "32 种性质、标准调弦 EADGBE、capo 0–12；其他定弦和左手布局不做。"],
@@ -155,7 +159,7 @@
   function sfx(n) { try { PAD.sfx(n); } catch (e) {} }
 
   /* ---------------- state and save (section 5) ---------------- */
-  var set = { v: 1, cur: { root: 0, q: "", bass: null, i: 0 }, sort: "common", view: "box", vol: 2, capo: 0, filter: "all", recent: [] };
+  var set = { v: 1, cur: { root: 0, q: "", bass: null, i: 0 }, sort: "common", view: "box", vol: 2, capo: 0, filter: "all", tone: 0, recent: [] };
   var lastVol = 2;          /* the level the mute button comes back to; set.vol may be 0 (1.4.3) */
   var temp = null;          /* a voicing from the finder that is not in the chord's list: shown first until the chord changes */
   var spelledName = null;   /* the chord opened from a progression, as that key writes it (1.4.4) */
@@ -174,6 +178,8 @@
     if (s.map === true) set.view = "map";   /* 1.2.0 kept the degree map as its own switch */
     if (s.vol === 0 || s.vol === 1 || s.vol === 2) set.vol = s.vol;
     if (s.lastVol === 1 || s.lastVol === 2) set.lastVol = s.lastVol;
+    /* the guitar's voice (1.6.1): 0 Steel, 1 Nylon, 2 Electric clean; an old save, or any other value, is Steel */
+    if (s.tone === 0 || s.tone === 1 || s.tone === 2) set.tone = s.tone;
     /* the capo (1.4.10): a whole number 0-12; a save from before it, or any other value, is 0 */
     if (typeof s.capo === "number" && s.capo === Math.floor(s.capo) && s.capo >= 0 && s.capo <= 12) set.capo = s.capo;
     /* the picker's 指型 filter (1.5.0): only all / jazz; an old save, or any other value, is all. It stays jazz even
@@ -607,6 +613,15 @@
         if (i) Guitar.play([52, 59, 64], 0.012); else sfx("tick");
       }));
     });
+    /* the voice (1.6.1): like the sound and the capo, it is immediate; a short chord is the preview, and at level 0
+       just a tick, because a silent guitar has nothing to hear */
+    var tn = $("tone"); tn.innerHTML = "";
+    T.tones.forEach(function (label, i) {
+      tn.appendChild(choice(label, set.tone === i, function () {
+        set.tone = i; Guitar.setTone(i); store(); buildPicker();
+        if (Guitar.level()) Guitar.play([52, 59, 64], 0.012); else sfx("tick");
+      }));
+    });
     /* the capo takes effect at once, like the order and the sound: the pictures and the voicing stay, the pitch and
        everything worked out by key move. A new capo is a new real chord and a new real scale, so the key's spelling and
        the chosen scale go too, as they do on a new chord (15.1). */
@@ -722,6 +737,7 @@
       row.appendChild(el("div", "grole", !r.exact ? t("loose", { c: Chords.name({ root: sc.root, q: sc.q, bass: null }), rn: rn }) :
         r.names[r.at] !== here ? t("spelled", { c: here, s: r.names[r.at], rn: rn }) : t("role", { c: here, rn: rn })));
       row.appendChild(choice(seq.card === n ? t("stopIt") : t("play"), false, function () { playProg(n); }, "gplay"));
+      row.appendChild(choice(t("fingerings"), false, function () { openShapes(n); }, "gshapes"));
       card.appendChild(row);
       card.appendChild(el("p", "why", EN ? p.why.en : p.why.zh));
       box.appendChild(card);
@@ -800,6 +816,56 @@
     set.cur.i = Math.max(0, at);
     sfx("ok"); store(); show();
   }
+  /* the shapes overview (1.6.0): a card's 指法 opens every chord in that card, each on the exact voicing the card's Play
+     uses (voicingFor), so the box and the sound are one hand. A cell opens that chord; the main screen's 返回 then comes
+     back to this list, filter and scroll, because the overview is closed first and only 1.5.2's progBack is used. */
+  var shapesOpen = false, shapeCard = -1;
+  function openShapes(n) {
+    if (!gl || !gshown[n]) return;
+    stopSeq(); Guitar.stop();
+    buildProgs();              /* a stopped sequence's card must say 听 again */
+    shapeCard = n;
+    shapesOpen = true;
+    buildShapes();
+    $("progshapes").classList.add("open");
+    $("sbody").scrollTop = 0;
+    sfx("tap");
+  }
+  function closeShapes(quiet) {
+    shapesOpen = false; shapeCard = -1;
+    $("progshapes").classList.remove("open");
+    $("sbody").innerHTML = "";
+    if (quiet !== true) sfx("tap");
+  }
+  function buildShapes() {
+    var r = gshown[shapeCard], body = $("sbody");
+    if (!r) return;
+    body.innerHTML = "";
+    body.appendChild(el("div", "ssub", (EN ? r.p.en : r.p.zh) + " · " +
+      t(r.p.key === "min" ? "keyMin" : "keyMaj", { k: r.keyName }) + (set.capo ? " · " + capoText() : "")));
+    var grid = el("div", "sgrid");
+    r.chords.forEach(function (x, i) {
+      var v = voicingFor(r, i);
+      var cell = el("button", "scell" + (i === r.at ? " me" : ""));
+      cell.appendChild(el("b", "sname", r.names[i]));
+      cell.appendChild(el("span", "srn", r.p.rn[i]));
+      if (v) {
+        /* the hand the card plays: the shape's root below the capo, as Draw.box takes it (15.2) */
+        var canvas = el("canvas");
+        canvas.width = 104; canvas.height = 104;
+        Draw.paint(canvas, Draw.box(v, shapeOf(x).root), 128, 128);
+        cell.appendChild(canvas);
+        cell.appendChild(el("span", "sfret", Chords.fretText(v.frets)));
+        cell.addEventListener("click", function () { closeShapes(true); jumpTo(r, i); });
+      } else {
+        cell.appendChild(el("span", "sfret", t("noVoicing")));
+        cell.disabled = true;
+      }
+      grid.appendChild(cell);
+    });
+    body.appendChild(grid);
+  }
+  $("sback").addEventListener("click", function () { closeShapes(); });
   function focusProg(d) {
     if (!gshown.length) return;
     if (gkeyed) gfocus = (gfocus + d + gshown.length) % gshown.length;
@@ -924,6 +990,7 @@
   PAD.on("press", function (k) {
     if (whyOpen) { if (k === "b") closeWhy(); return; }
     if (helpOpen) { if (k === "b") closeHelp(); return; }
+    if (shapesOpen) { if (k === "b") closeShapes(); return; }
     if (gl) {
       if (k === "b") { sfx("tap"); closeProgs(); }
       else if (k === "up" || k === "left") focusProg(-1);
@@ -968,12 +1035,14 @@
   $("pback").textContent = t("back"); $("pok").textContent = t("ok"); $("qgo").textContent = t("find");
   $("q").placeholder = t("search"); $("rootH").textContent = t("root"); $("bassH").textContent = t("bass");
   $("recentH").textContent = t("recent"); $("tofind").textContent = t("byFrets"); $("volH").textContent = t("sound");
+  $("toneH").textContent = t("tone");
   $("sortH").textContent = t("order"); $("capoH").textContent = t("capo");
   $("prog").textContent = t("progs"); $("back").textContent = t("backProgs"); $("gback").textContent = t("back");
   $("gfilter").textContent = t("tonicOnly");
   $("fback").textContent = t("back"); $("wback").textContent = t("back");
   $("fplay").textContent = t("listen"); $("fsee").textContent = t("see");
   $("phelp").textContent = t("help"); $("hback").textContent = t("back"); $("htitle").textContent = t("help");
+  $("sback").textContent = t("back"); $("stitle").textContent = t("fingerings");
   buildHelp();
   document.documentElement.lang = EN ? "en" : "zh";
 
@@ -981,6 +1050,7 @@
     adopt(s);
     lastVol = set.lastVol || set.vol || 2;
     set.lastVol = lastVol;
+    Guitar.setTone(set.tone);
     Guitar.setLevel(set.vol);
     show();
     /* the first paint can come before the layout settles */

@@ -1044,3 +1044,60 @@ test("guitar 1.5.1: suspended resumes, a closed context is no context, and level
   gs.Guitar.setLevel(0);
   assert.equal(gs.Guitar.play([48], 0), false, "off is silent, even with a context");
 });
+
+/* ---------------- the three guitars (1.6.1, docs/design/chord-book.md 19) ---------------- */
+
+const bytesOf = (data) => Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+const peaksAtOne = (data, what) => {
+  let peak = 0;
+  for (let i = 0; i < data.length; i++) {
+    const a = Math.abs(data[i]);
+    assert.ok(a <= 1, `${what}: sample ${i} is ${a}`);
+    peak = Math.max(peak, a);
+  }
+  assert.equal(peak, 1, `${what}: normalised after the fade`);
+};
+
+test("guitar 1.6.1: Steel, Nylon and Electric clean are three buffered voices; Steel rebuilds byte for byte", () => {
+  const { Ctx, made } = fakeAudio("running");
+  const g = guitarCtx({ AudioContext: Ctx });
+  const play = () => {
+    assert.equal(g.Guitar.play([48], 0), true);
+    return made.buffers[made.buffers.length - 1];
+  };
+  assert.equal(g.Guitar.tone(), 0, "Steel is the default");
+  const steel = play();
+  assert.equal(made.buffers.length, 1);
+  play();
+  assert.equal(made.buffers.length, 1, "the same voice and note is one cache entry");
+
+  g.Guitar.setTone(1);
+  assert.equal(g.Guitar.tone(), 1);
+  const nylon = play();
+  assert.equal(nylon.length, steel.length, "the same 2.5 s");
+  assert.notEqual(Buffer.compare(bytesOf(nylon), bytesOf(steel)), 0, "Nylon is another sound");
+  peaksAtOne(nylon, "Nylon");
+
+  g.Guitar.setTone(2);
+  assert.equal(g.Guitar.tone(), 2);
+  const electric = play();
+  assert.equal(electric.length, steel.length);
+  assert.notEqual(Buffer.compare(bytesOf(electric), bytesOf(steel)), 0, "Electric clean is another sound");
+  assert.notEqual(Buffer.compare(bytesOf(electric), bytesOf(nylon)), 0, "and not Nylon");
+  peaksAtOne(electric, "Electric clean");
+
+  g.Guitar.setTone(0);
+  assert.equal(g.Guitar.tone(), 0);
+  const steelAgain = play();
+  assert.equal(made.buffers.length, 4, "a new voice drops the cache; the rebuild is a new buffer");
+  assert.equal(Buffer.compare(bytesOf(steelAgain), bytesOf(steel)), 0, "Steel is the same deterministic sound");
+  peaksAtOne(steel, "Steel");
+
+  g.Guitar.setTone(9);
+  assert.equal(g.Guitar.tone(), 2, "a tone past the last is the last");
+  g.Guitar.setTone(0);
+  assert.equal(g.Guitar.tone(), 0, "and 0 from 2 is Steel again");
+  const rebuilt = play();
+  assert.equal(made.buffers.length, 5, "the cache cleared again");
+  assert.equal(Buffer.compare(bytesOf(rebuilt), bytesOf(steel)), 0);
+});

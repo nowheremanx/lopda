@@ -1,8 +1,18 @@
 # Lo-PDA app UI: rules that make a small screen work
 
 Read this before laying out any app screen. The rules are concrete on purpose: follow them as written and
-the app will be usable on every phone the handheld runs on. Games that draw everything on one canvas still
-need sections 1, 2, 5, 9 and 11; `LO-GAME.md` covers the rest for them.
+the app will be usable on every phone the handheld runs on.
+
+An app has two kinds of screen, and this file has rules for both:
+
+| Kind | What it is | How it is built | Sections |
+|---|---|---|---|
+| **HTML screen** | a tool, a form, a list, anything with text the player types or text of any length (a word, a note, help) | the skeleton of section 2, the system font | 2-8 |
+| **Canvas screen** | a game or a story: its title, play, pause, shop and result screens | one canvas over the whole stage, the pixel font: `sdk/lo-game.js` with `fill: true`, titles with `sdk/lo-title.js` | 11, 13 |
+
+Sections 1, 3, 4, 7, 9, 10 and 12 apply to both. Draw a screen on the canvas only when every word on it is known
+ahead (the bundler embeds only the glyphs the app uses), and keep any screen a player reads at length or types into in
+HTML: a screen reader cannot read a canvas.
 
 ## 1. Know the screen you get
 
@@ -21,10 +31,12 @@ The app fills the handheld's LCD, an iframe. Measured in the runtime (CSS pixels
   the code reads `PAD.isDown`, `PAD.on("press")`, `PAD.on("release")` or `PAD.BUTTONS`.
 - Design for **331 × 359** (the smallest) and check at **386 × 738** (the largest). Nothing may be cut off at
   the smallest size, and nothing may look lost at the largest.
+- In a Safari tab (not the home-screen app) the browser's bars leave less: as little as **348 × 323** with the pad.
+  A canvas screen covers that too (section 13); an HTML screen scrolls its `main`.
 
 ## 2. One layout skeleton
 
-Every screen is a column of three parts: a fixed header, **one** content area that takes all the space left
+Every HTML screen is a column of three parts: a fixed header, **one** content area that takes all the space left
 and scrolls if it must, and an optional fixed footer.
 
 ```html
@@ -93,6 +105,9 @@ Contrast of the four tones against each other (WCAG contrast ratio):
 - A one-line footer lists only the keys that work **on this screen**, in this order: arrows, A, B, then
   START and SELECT. `↑↓ 选　A 播放　B 返回`.
 - Change the footer when the screen changes. A hint for a key that does nothing here is a bug.
+- A canvas screen has no footer under the play: the title's bar names the keys (`lo-title`'s `hint`), and play teaches
+  them once, when a level opens or a key first matters (section 13.8). A pause or result screen may end with one key line
+  drawn in the scene.
 
 ## 7. Feedback
 
@@ -149,8 +164,11 @@ Four tones and big pixels are the charm, not an excuse. The models to copy are L
 1. **A title screen for every game and story**: a pixel illustration of the app's world plus its name, not a line of
    text over a menu. The gallery (`gallery/`) uses it as the app's cover, so draw it once and draw it well. A tool
    (a calculator, a dictionary card) opens straight on the tool instead (rule 6); its name and a small drawing can sit
-   in the header. Draw the title's menu with `sdk/lo-title.js` (`LO-TITLE.md`): the picture over a wheel menu, one
-   layout for every app, so the store and the gallery read as one family.
+   in the header. Draw the title with `sdk/lo-title.js` (`LO-TITLE.md`): the fog title, the picture edge to edge
+   with the menu as bare words in a fog over its calm lower third, one layout for every app, so the store and the
+   gallery read as one family. The picture may move: an app whose title already animates (`lost-deck`) keeps its
+   animation and only takes the drum menu. Never a picture with a few boxed text buttons beside or under it. A tool whose first moment is a
+   permission (the microphone, the camera) may open on its cover with one button that starts it (`string-tuner`).
 2. **Dither only large gradients**: a sky, a shadow, a fade to dark, at most a third of the screen. Under text and
    buttons the tone is always flat. A whole screen of grain reads as noise on a phone, not as "retro".
 3. **Small text is ink on paper, or paper on ink**: never mid on anything, never dark on mid (section 4). If the scene
@@ -171,13 +189,28 @@ Four tones and big pixels are the charm, not an excuse. The models to copy are L
    scrolling area and scrolls all the way to its last line.
 3. Tap every control with a finger-sized target; use every key the footer lists; press the keys it does not list.
 4. Read every text at arm's length on a phone. If you squint, it is too small or too low in contrast.
-5. Run `node tools/check-app.mjs` (it checks colors, size and the rest of SPEC.md; it cannot check layout).
+5. A game: at every size of item 1 and at 348 × 323, no paper shows outside the world, nothing is cut, and a tap on the
+   scenery does nothing (section 13).
+6. Run `node tools/check-app.mjs` (it checks colors, size and the rest of SPEC.md; it cannot check layout).
 
-## 13. A game's play screen: fill the phone
+## 13. A game's screens: fill the phone
 
-A game whose world has a fixed size (a 160 × 144 mine, a board, a level) still fills the whole app screen during play.
-A small fixed square with HTML bars above and below it reads as a prototype. `registry/apps/lao-zhang`
-(`src/22-hud.js`, `GM.frameLayout`) is the worked example. These rules come from making it fit on an iPhone.
+A game whose world has a fixed size (a 160 × 144 mine, a board, a level) still fills the whole app screen, on every
+screen of the game: title, play, pause, shop and results. A small fixed square with paper or HTML bars around it reads
+as a prototype. Pick one of two ways:
+
+- **Fill** (the default). The world keeps its size and the canvas grows around it; the extra rows or columns are
+  the world's own scenery (sky, ceiling, floor, the walls of the room) with the scoreboard in them.
+  With lo-game: `LoGame.create({fill: true, bands})` does items 2 to 4 for you (`LO-GAME.md` 2.1);
+  `registry/apps/lost-deck` (`src/60-game.js`, `paintBands`) is the example. Without lo-game,
+  `registry/apps/lao-zhang` (`src/22-hud.js`, `GM.frameLayout`) and `gomoku` do the same by hand.
+- **Frame.** When the world must stay at whole pixels (a 3D window, a photo, a drawing grid) or *is* an object (a toy,
+  a book page), it sits at the largest whole-pixel scale in the middle, and a canvas behind it paints a frame that
+  belongs to the world: `zhenyao-tower`'s shrine (`src/frame.js`), `photo-puzzle`'s print on a page, `vector-dream`'s
+  toy on a desk, `paint`'s sheets. Never a plain border, a mat of paper, or a 1 px box.
+
+A game on lo-game that frames instead of filling is listed, with its reason, in `tests/lo-game.test.mjs` (`FRAMED`).
+These rules come from making lao-zhang and the store's games fit on an iPhone.
 
 1. **The world keeps its size and its rules.** Never stretch or reshape the playfield to fit a phone: levels, item
    positions, reach and difficulty would change with the screen. Grow the canvas around the world instead.
@@ -211,13 +244,22 @@ A small fixed square with HTML bars above and below it reads as a prototype. `re
 7. **Count progress within the level.** When the score runs over the whole game, a gauge of score / target opens
    nearly full on later levels. Remember the score when the level started, and count from that.
 8. **Teach the keys when the level opens**, in the tip box over the world, not in a key line under it all game.
-9. **Paint with `putImageData` into ImageData only.** Put the world at its offset (`x0`, the sky's height) and each
+9. **A press that starts on the scenery does nothing.** With fill, lo-game clamps such a press to the world's near
+   edge, so a tap on the sky would act on the top row. `game.ok()` and `game.choose` ignore it already; a game that
+   reads `game.pointer` itself checks `pointer.stageX` / `stageY` against `game.stage` (the templates' `worldTap`), and
+   judges a drag by where the finger went down, not where it is now.
+10. **Menus, pauses and results are drawn in the canvas too**, over the world or in the bands, never an HTML overlay with
+    its own borders. They follow sections 3 and 5: rows a finger can hit (about 44 CSS px; at k = 2 that is 22 canvas
+    rows) and an inverted selected row.
+11. **Paint with `putImageData` into ImageData only.** Put the world at its offset (`x0`, the sky's height) and each
    band at its own position. Never `drawImage` one canvas onto another (Safari swaps red and blue on that path).
    Repaint a band only when what it shows changes: build a key from its values and compare it with the last one.
-10. **Test the layout as numbers, then look.** Write a unit test that the layout covers the stage edge to edge
-    (`W * k >= w`, `H * k >= h`, less than one canvas pixel over) for 331 × 359, 346 × 518, 386 × 606, a Safari-short
-    stage (348 × 323) and a wide window. Then take screenshots at those sizes in `sdk/dev.html`, and try the app in
-    both Safari and the home-screen app on an iPhone: they differ.
+12. **Test the layout as numbers, then look.** lo-game's own layout is tested once (`tests/lo-game.test.mjs`); an
+    app tests what is its own: its stage covers `PHONE_STAGES` (`tests/helpers.mjs`: 331 × 359, 346 × 518, 386 × 606,
+    348 × 323, 386 × 738), its bands hold no paper, and a band press does nothing (`tests/lost-deck-fill.test.mjs`).
+    A game that lays out by hand also tests its arithmetic (`W * k >= w`, `H * k >= h`, less than one canvas pixel
+    over). Then take screenshots at those sizes in `sdk/dev.html`, and try the app in both Safari and the home-screen
+    app on an iPhone: they differ.
 
 ## Mistakes seen in this repo, and the fix
 
@@ -230,3 +272,6 @@ A small fixed square with HTML bars above and below it reads as a prototype. `re
 | A gem or pickup chirp on a square wave, climbing to 1.8 kHz; it stings after the tenth haul at full volume | Drop an octave, use `triangle`, keep the top note under 1.2 kHz and soften `vol` (section 7) |
 | A game played in a fixed square with HTML stat bars above and below, and paper at the sides in Safari | One canvas over the whole stage: the world at full width, the scoreboard in the extra sky, wider scenery when short (section 13) |
 | A canvas sized once at start, and to rounded pixels: thin paper lines down both sides on an iPhone | Fit from `getBoundingClientRect()` without rounding, rows rounded up, and fit again on any frame where the stage's size changed (section 13) |
+| With fill on, a tap on the sky landed on the world's top row and picked a menu item or moved the player | Judge the press by `pointer.stageX` / `stageY`, where it went down (section 13.9) |
+| A title of a picture over boxed text buttons, or "PRESS A" in a window | The fog title of `sdk/lo-title.js` (section 11.1) |
+| Bands painted once, or in paper: the last frame's sprites ghosted in the sky, or a bright strip showed in a shake | Paint every band pixel on every `bands` call, in the scene's own tones (`LO-GAME.md` 2.1) |

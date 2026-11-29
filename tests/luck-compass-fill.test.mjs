@@ -5,52 +5,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, readJSON, runScript } from "./helpers.mjs";
+import { ROOT, readJSON, runScript, PHONE_STAGES } from "./helpers.mjs";
 import { boot } from "./app-vm.mjs";
 
 const LoGame = runScript("sdk/lo-game.js").LoGame;
-const SIZES = [[331, 359], [346, 518], [386, 606], [348, 323], [386, 738]];
+const SIZES = PHONE_STAGES;
 const W = 216, H = 240;
 const APP = join(ROOT, "registry/apps/luck-compass/index.html");
 const TONES = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
-
-test("fill: the canvas covers the stage with less than one canvas pixel to spare", () => {
-  for (const [sw, sh] of SIZES) {
-    const L = LoGame.fillLayout(sw, sh, W, H);
-    assert.ok(L.w * L.k >= sw - 1e-9, `${sw}x${sh}: ${L.w}x${L.k} is narrower than the stage`);
-    assert.ok(L.h * L.k >= sh - 1e-9, `${sw}x${sh}: ${L.h}x${L.k} is shorter than the stage`);
-    assert.ok(L.w * L.k - sw < L.k, `${sw}x${sh}: ${L.w * L.k - sw} px of paper at the sides`);
-    assert.ok(L.h * L.k - sh < L.k, `${sw}x${sh}: ${L.h * L.k - sh} px of paper above or below`);
-    assert.ok(L.x >= 0 && L.y >= 0 && L.x + W <= L.w && L.y + H <= L.h, `${sw}x${sh}: the page is cut`);
-    assert.equal(L.x, Math.floor((L.w - W) / 2), `${sw}x${sh}: the page is not centred across`);
-    assert.equal(L.y, Math.floor((L.h - H) / 2), `${sw}x${sh}: the page is not centred down`);
-  }
-});
-
-test("fill: the short Safari stage fits by height and grows wider, with the cabinet at the sides", () => {
-  const L = LoGame.fillLayout(348, 323, W, H);
-  assert.ok(L.w > W, "a stage shorter than the page must grow wider");
-  assert.equal(L.h, H);
-  assert.equal(L.y, 0);
-  assert.equal(L.k, 323 / H);
-  assert.ok(L.x > 0 && L.x === Math.floor((L.w - W) / 2));
-  const tall = LoGame.fillLayout(386, 738, W, H);
-  assert.equal(tall.w, W);
-  assert.equal(tall.x, 0);
-  assert.ok(tall.h > H && tall.y > 0, "a tall stage keeps the page's width and gains rows above and below");
-});
-
-test("fill off keeps the old contain layout: the page whole, paper around it", () => {
-  const small = LoGame.containLayout(331, 359, W, H, 1);
-  assert.deepEqual({ w: small.w, h: small.h }, { w: 323, h: 359 }, "331 x 359 used to hold a 323 x 359 page");
-  const one = LoGame.containLayout(346, 518, W, H, 1);
-  assert.deepEqual({ w: one.w, h: one.h }, { w: 346, h: 384 }, "346 x 518 used to hold a 346 x 384 page");
-  for (const [sw, sh] of SIZES) {
-    const L = LoGame.containLayout(sw, sh, W, H, 1);
-    assert.ok(L.k <= Math.min(sw / W, sh / H) + 1e-9, `${sw}x${sh}: contain grew past the stage`);
-    assert.ok(L.w <= Math.ceil(sw) && L.h <= Math.ceil(sh), `${sw}x${sh}: contain overflows`);
-  }
-});
 
 /* ---- the app on each stage ---- */
 function pad() {
@@ -86,8 +48,7 @@ function tapStage(app, game, stageX, stageY) {
   for (let i = 0; i < 3; i++) app.frame();
 }
 
-test("the app is on 2.1.0 and asks lo-game for a fill screen with the bands", () => {
-  assert.equal(readJSON("registry/apps/luck-compass/manifest.json").version, "2.1.0");
+test("the app asks lo-game for a fill screen with the bands", () => {
   const src = readFileSync(join(ROOT, "registry/apps/luck-compass/src/app.js"), "utf8");
   assert.match(src, /LoGame\.create\(\{[^}]*width: 216, height: 240[^}]*fill: true, bands: LUCK_BANDS\.paint/);
 });

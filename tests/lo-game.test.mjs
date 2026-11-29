@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, read, readJSON, runScript, tool, copyApp } from "./helpers.mjs";
+import { ROOT, read, readJSON, runScript, tool, copyApp, PHONE_STAGES } from "./helpers.mjs";
 import { LIB, LIB_VERSION, LIB_BLOCK, FONT_BLOCK, build, fontBlock, appText, sha } from "../tools/lo-game-lib.mjs";
 
 const APPS = readdirSync(join(ROOT, "registry", "apps")).map((id) => join(ROOT, "registry", "apps", id));
@@ -172,4 +172,59 @@ test("camera centres on the target inside the world, and centres a small world",
 test("lo-game's tones are the four palette tones", () => {
   assert.deepEqual([...LoGame.TONES], ["#1f2a14", "#4a5a32", "#7d8a58", "#a3ad7e"]);
   assert.deepEqual([LoGame.INK, LoGame.DARK, LoGame.MID, LoGame.PAPER], [0, 1, 2, 3]);
+});
+
+/* ---- the fill layout (1.5.0), once for every world size the store's games use ---- */
+/* The apps' own tests check their bands and band taps; the layout arithmetic lives here. */
+const WORLDS = [[160, 144], [160, 160], [160, 176], [160, 178], [160, 200], [216, 240]];
+const STAGES = [...PHONE_STAGES, [900, 420], [331.5, 359.25]];   /* plus a wide desktop window and a fractional iPhone box */
+
+test("fillLayout covers every stage with less than one canvas pixel over, the world whole and centred", () => {
+  for (const [W, H] of WORLDS) for (const [sw, sh] of STAGES) {
+    const L = LoGame.fillLayout(sw, sh, W, H), at = `${W}x${H} on ${sw}x${sh}`;
+    assert.ok(L.w * L.k >= sw - 1e-9 && L.h * L.k >= sh - 1e-9, `${at}: the canvas leaves paper`);
+    assert.ok(L.w * L.k - sw < L.k && L.h * L.k - sh < L.k, `${at}: more than a canvas pixel over`);
+    assert.ok(L.x >= 0 && L.y >= 0 && L.x + W <= L.w && L.y + H <= L.h, `${at}: the world is cut`);
+    assert.equal(L.x, Math.floor((L.w - W) / 2), `${at}: not centred across`);
+    assert.equal(L.y, Math.floor((L.h - H) / 2), `${at}: not centred down`);
+  }
+});
+
+test("fillLayout fits by width when it can, and grows wider only on a stage too short for that", () => {
+  for (const [W, H] of WORLDS) for (const [sw, sh] of STAGES) {
+    const L = LoGame.fillLayout(sw, sh, W, H), byWidth = Math.ceil(sh / (sw / W)) >= H;
+    if (byWidth) { assert.equal(L.w, W); assert.equal(L.k, sw / W); }
+    else { assert.equal(L.h, H); assert.equal(L.k, sh / H); assert.ok(L.w > W, `${W}x${H} on ${sw}x${sh}: no side columns`); }
+  }
+  assert.deepEqual({ ...LoGame.fillLayout(0, 0, 160, 144) }, { w: 160, h: 144, k: 1, x: 0, y: 0 }, "an unmeasured stage is the world");
+});
+
+test("containLayout (fill off) is the 1.4.0 layout: never past the stage, even pixels when they cost little", () => {
+  for (const [W, H] of WORLDS) for (const [sw, sh] of STAGES) for (const dpr of [1, 2, 3]) {
+    const c = LoGame.containLayout(sw, sh, W, H, dpr);
+    assert.ok(c.k <= Math.min(sw / W, sh / H) + 1e-9, `${W}x${H} on ${sw}x${sh} @${dpr}: past the stage`);
+  }
+  assert.deepEqual({ ...LoGame.containLayout(331, 359, 160, 144, 1) }, { w: 320, h: 288, k: 2 });
+  assert.deepEqual({ ...LoGame.containLayout(331, 359, 160, 200, 1) }, { w: 287, h: 359, k: 1.795 });
+});
+
+/* ---- style drift guard (decisions.md section 79, sdk/UI.md section 13) ---- */
+/* A store game on lo-game fills the phone. The one exception keeps its world at whole pixels inside a drawn frame:
+   add an app here only with a reason the owner agreed to, in the same words as in UI.md 13. */
+const FRAMED = { "zhenyao-tower": "a lo-3d window at whole pixels inside the shrine of src/frame.js" };
+
+test("every store game on lo-game asks for a fill screen, or is a listed frame", () => {
+  for (const dir of APPS) {
+    const id = dir.split(/[\\/]/).pop(), html = readFileSync(join(dir, "index.html"), "utf8");
+    if (!/<script data-lo-game=/.test(html)) continue;
+    const fills = /LoGame\.create\(\{[^}]*\bfill:\s*true/.test(html);
+    if (FRAMED[id]) assert.ok(!fills, `${id} fills now: take it off the FRAMED list`);
+    else assert.ok(fills, `${id}: LoGame.create needs fill: true and bands (sdk/UI.md 13), or a FRAMED entry`);
+  }
+});
+
+test("the game and story templates start with a fill screen and bands", () => {
+  for (const t of ["sdk/template-game/index.html", "sdk/template-vn/index.html"]) {
+    assert.match(read(t), /LoGame\.create\(\{[^}]*fill: true[^}]*bands:/, t);
+  }
 });

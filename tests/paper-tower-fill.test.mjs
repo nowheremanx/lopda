@@ -4,11 +4,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { ROOT, read, readJSON, runScript } from "./helpers.mjs";
+import { ROOT, read, readJSON, runScript, PHONE_STAGES } from "./helpers.mjs";
 import { boot } from "./app-vm.mjs";
 
 const LoGame = runScript("sdk/lo-game.js").LoGame;
-const SIZES = [[331, 359], [346, 518], [386, 606], [348, 323], [386, 738]];
+const SIZES = PHONE_STAGES;
 const W = 160, H = 144;
 const APP = join(ROOT, "registry/apps/paper-tower/index.html");
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
@@ -43,42 +43,7 @@ async function startPlay(app, pad) {
   await frames(app, 4);
 }
 
-test("paper-tower fill: the canvas covers the stage with less than one canvas pixel to spare", () => {
-  for (const [sw, sh] of SIZES) {
-    const L = LoGame.fillLayout(sw, sh, W, H);
-    assert.ok(L.w * L.k >= sw - 1e-9, `${sw}x${sh}: ${L.w}x${L.k} is narrower than the stage`);
-    assert.ok(L.h * L.k >= sh - 1e-9, `${sw}x${sh}: ${L.h}x${L.k} is shorter than the stage`);
-    assert.ok(L.w * L.k - sw < L.k, `${sw}x${sh}: ${L.w * L.k - sw} px of paper at the sides`);
-    assert.ok(L.h * L.k - sh < L.k, `${sw}x${sh}: ${L.h * L.k - sh} px of paper above or below`);
-    assert.ok(L.x >= 0 && L.y >= 0 && L.x + W <= L.w && L.y + H <= L.h, `${sw}x${sh}: the world is cut`);
-    assert.equal(L.x, Math.floor((L.w - W) / 2), `${sw}x${sh}: the world is not centred across`);
-    assert.equal(L.y, Math.floor((L.h - H) / 2), `${sw}x${sh}: the world is not centred down`);
-  }
-});
-
-test("paper-tower fill: a short or wide stage fits by height and grows wider", () => {
-  /* 160 x 144 is shorter than 160 x 160, so these phone stages fit by width; a genuinely short, wide
-     stage (a desktop window) grows the canvas sideways and the world stays whole */
-  const L = LoGame.fillLayout(700, 300, W, H);
-  assert.ok(L.w > W, "a wide, short stage grows wider than the world");
-  assert.equal(L.h, H);
-  assert.equal(L.y, 0);
-  assert.ok(L.x > 0 && L.x + W <= L.w, "the world is centred in the wider canvas");
-  assert.equal(L.k, 300 / H);
-});
-
-test("paper-tower fill: fill off keeps the old contain layout, paper and all", () => {
-  const c = LoGame.containLayout(331, 359, W, H, 1);
-  assert.equal(c.w, 320); assert.equal(c.h, 288); assert.equal(c.k, 2);
-  for (const [sw, sh] of SIZES) {
-    const L = LoGame.containLayout(sw, sh, W, H, 1);
-    assert.ok(L.k <= Math.min(sw / W, sh / H) + 1e-9, `${sw}x${sh}: contain grew past the stage`);
-    assert.ok(L.w <= Math.ceil(sw) && L.h <= Math.ceil(sh), `${sw}x${sh}: contain overflows`);
-  }
-});
-
-test("paper-tower app: is on 2.1.2 and asks lo-game for a fill screen with bands", () => {
-  assert.equal(readJSON("registry/apps/paper-tower/manifest.json").version, "2.1.2");
+test("paper-tower app: asks lo-game for a fill screen with bands", () => {
   const src = read("registry/apps/paper-tower/src/game.js");
   assert.match(src, /LoGame\.create\(\{[^}]*width: 160, height: 144[^}]*fill: true[^}]*bands: paintBands/);
   assert.match(src, /PT\.FRAME\.draw\(s, i, \{/, "the bands are the page frame");

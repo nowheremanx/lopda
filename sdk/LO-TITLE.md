@@ -79,7 +79,7 @@ Use it for the title of a game or a story (two to five items). Long lists, round
   and its ground, but not the title text.
 - The big word is as large as fits the width while the menu keeps off the picture's upper 40 percent; `maxScale`
   caps it at 5 LCD pixels a font pixel unless the app asks for another size.
-- Every pixel is one of the four tones, written with `putImageData` (no `drawImage`, UI.md section 9). With a still
+- Every pixel is one of the four tones, written with `putImageData` (no `drawImage`, UI.md section 13.11). With a still
   cover frames run only while something moves; with `paint`, the picture keeps animating while the canvas is on the
   page. Animated frames pause while the page is hidden and stop on `destroy()`.
 

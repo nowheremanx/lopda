@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
-import { ROOT } from "./helpers.mjs";
+import { ROOT, PHONE_STAGES } from "./helpers.mjs";
 
 let pw = null;
 try { pw = await import("playwright"); } catch {}
@@ -29,7 +29,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
-const SIZES = [[331, 359], [346, 518], [386, 606], [348, 323], [386, 738]];
+const SIZES = PHONE_STAGES;
 
 /* read the frame canvas back: every pixel painted, no pale field outside the window, no blank paper */
 async function screen(p, w, h) {

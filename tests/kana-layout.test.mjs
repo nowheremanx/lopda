@@ -105,8 +105,7 @@ test("layout: apply writes every size the stylesheet reads", () => {
   Layout.apply({}, Layout.metrics(331, 359));
 });
 
-test("layout: the app ships 1.7.0 and its bundled page carries this same file", () => {
-  assert.equal(readJSON("registry/apps/kana-cards/manifest.json").version, "1.7.0");
+test("layout: the bundled page carries this same file", () => {
   const html = readFileSync(join(ROOT, "registry/apps/kana-cards/index.html"), "utf8");
   const src = readFileSync(join(ROOT, "registry/apps/kana-cards/src/layout.js"), "utf8");
   assert.ok(html.includes(src.trim()), "the src block is filled into index.html");
