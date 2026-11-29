@@ -2404,6 +2404,8 @@ var ART = (function () {
   document.addEventListener("pointerdown", function () { rowDown = null; pickSwipe = null; }, true);
   hintEl.addEventListener("click", hint);
   helpEl.addEventListener("click", openHelp);
+  /* the runtime's ... menu Help item (runtime 1.8.0+, SPEC.md 6.9) opens the same page; openHelp ignores it mid-demo */
+  if (typeof PAD !== "undefined" && PAD.on) PAD.on("help", openHelp);
 
   /* ---------- the wheel: drag to spell, or keys ---------- */
 

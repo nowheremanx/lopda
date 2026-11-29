@@ -555,7 +555,10 @@ function runApp(a){
   dictLimit=window.LopdaWordList ? window.LopdaWordList.limiter() : null;
   $("run-title").textContent=a.local ? appName(a) : appName(a)+" · v"+(a.version||"?");
   closeRunMenu();
-  $("run-more").hidden=!!a.local;   /* local scripts are removed in the scripts app and have no link: no ⋯ */
+  S.runHelp=false; $("run-help").hidden=true;   /* 说明 waits for the new app's PAD.on("help") */
+  /* local scripts are removed in the scripts app and have no link: no 分享 or 卸载, and no ⋯ unless they offer 说明 */
+  $("run-share").hidden=!!a.local; $("run-del-wrap").hidden=!!a.local;
+  $("run-more").hidden=!!a.local;
   if(!a.local) LP.resetConfirm("run-del-wrap","run-del",tr("run.remove"),removeRunning,tr("run.remove.confirm",{name:appName(a)}));
   $("run-err").hidden=true;
   show("run");
@@ -584,6 +587,18 @@ $("run-more").onclick=function(){
   if(!$("run-menu").hidden){ closeRunMenu(); return; }
   sfx("tap");
   $("run-menu").hidden=false; $("run-more").setAttribute("aria-expanded","true");
+};
+/* 说明 / Help (runtime 1.8.0, SPEC.md 6.9, decisions.md section 81): shown only while the app listens to PAD.on("help");
+   the runtime draws nothing itself, it asks the app to open its own help screen, in the app's own look. */
+function setRunHelp(has){
+  S.runHelp=!!has; $("run-help").hidden=!S.runHelp;
+  if(S.running && S.running.local) $("run-more").hidden=!S.runHelp;
+  if(!S.runHelp) closeRunMenu();
+}
+$("run-help").onclick=function(){
+  closeRunMenu();
+  var f=$("run-frame");
+  if(S.runHelp && f.contentWindow){ f.contentWindow.postMessage({pad:1,op:"help"},"*"); try{ f.focus(); }catch(e){} }
 };
 $("run-share").onclick=function(){ var a=S.running; closeRunMenu(); if(a && !a.local) shareLink(a); };
 document.addEventListener("pointerdown",function(e){ if(!$("run-menu").hidden && !$("run-menu").contains(e.target) && e.target!==$("run-more")) closeRunMenu(); },true);
@@ -752,6 +767,8 @@ window.addEventListener("message",function(e){
     $("run-err").hidden=false;
   } else if(d.op==="exit"){
     show(S.running && S.running.back || "home");
+  } else if(d.op==="help"){
+    setRunHelp(d.has===true);
   } else if(d.op==="file"){
     fileRequest(S.running,f.contentWindow,d);
   } else if(d.op==="sense"){

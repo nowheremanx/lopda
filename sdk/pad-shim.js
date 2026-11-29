@@ -31,6 +31,7 @@
  *                           {pad:1, op:"link", i, action:"open", proto}   (needs "link")
  *                           {pad:1, op:"link", i, action:"send", data}    (data: a string or a Uint8Array)
  *                           {pad:1, op:"link", action:"close"}
+ *                           {pad:1, op:"help", has}   (has: true while the app listens to PAD.on("help"))
  * Messages runtime -> app:  {pad:1, op:"loaded", i, v}  or  {pad:1, op:"loaded", i, error}
  *                           {pad:1, op:"infoed", i, v}  or  {pad:1, op:"infoed", i, error}
  *                           {pad:1, op:"filed", i, v}  or  {pad:1, op:"filed", i, error}
@@ -47,6 +48,7 @@
  *                           (flat is runtime 0.35.0 and later; older runtimes send no flat; hz is 1.7.0 and later)
  *                           {pad:1, op:"button", b, down}   (chin buttons, lopda/1)
  *                           {pad:1, op:"release-all"}
+ *                           {pad:1, op:"help"}   (the player chose 说明 / Help in the runtime's menu, runtime 1.8.0 and later)
  */
 function lopdaPadShim(opts) {
   var seq = 0, waiting = {}, infoing = {}, filing = {}, sensing = {}, noting = {}, saying = {}, snapping = {}, dicting = {};
@@ -62,7 +64,7 @@ function lopdaPadShim(opts) {
   var SOUNDS = ["tap", "tick", "move", "ok", "err", "hit", "miss", "coin", "win", "lose"];
   var KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
     x: "a", X: "a", z: "b", Z: "b", Enter: "start", Shift: "select" };
-  var held = {}, on = { press: [], release: [], tilt: [], shake: [], sound: [], link: [] };
+  var held = {}, on = { press: [], release: [], tilt: [], shake: [], sound: [], link: [], help: [] };
   var listening = function () { return on.press.length + on.release.length > 0; };
   var emit = function (type, arg) {
     on[type].slice().forEach(function (f) {
@@ -350,8 +352,19 @@ function lopdaPadShim(opts) {
     camera: camera,
     dict: dict,
     link: link,
-    on: function (type, fn) { if (on[type] && typeof fn === "function") on[type].push(fn); },
-    off: function (type, fn) { if (on[type]) on[type] = on[type].filter(function (f) { return f !== fn; }); },
+    /* "help" (runtime 1.8.0+, SPEC.md 6.9): the runtime offers 说明 / Help in its ⋯ menu only while the app listens,
+       so the shim tells it when the first listener comes and the last one goes. Older runtimes ignore the message. */
+    on: function (type, fn) {
+      if (!on[type] || typeof fn !== "function") return;
+      on[type].push(fn);
+      if (type === "help" && on.help.length === 1) post({ op: "help", has: true });
+    },
+    off: function (type, fn) {
+      if (!on[type]) return;
+      var had = on[type].length;
+      on[type] = on[type].filter(function (f) { return f !== fn; });
+      if (type === "help" && had && !on.help.length) post({ op: "help", has: false });
+    },
     isDown: function (b) { return !!held[b]; },
     /* -> Promise<"saved" | "cancelled">. data: a data: URL (images) or a string (text). */
     exportFile: function (o) {
@@ -437,6 +450,7 @@ function lopdaPadShim(opts) {
     }
     else if (d.op === "button") setButton(String(d.b), !!d.down);
     else if (d.op === "release-all") releaseAll();
+    else if (d.op === "help") { releaseAll(); emit("help"); }
   });
   var typing = function (t) { return t && (t.nodeName === "INPUT" || t.nodeName === "TEXTAREA" || t.isContentEditable); };
   addEventListener("keydown", function (e) {

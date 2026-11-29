@@ -140,6 +140,9 @@ Hard rules for index.html:
          PAD.link.initiator can pick who goes first. It is slow (a short move takes 2-3 seconds): send turns, not
          streams. The game must stay playable alone, and must handle every result and close reason.
   "permissions" must list "link" for this.
+- A help screen (how to play, what things mean), if the app needs one: reach it from the app itself, and also call
+    PAD.on("help", openHelp) so the runtime's ... menu offers 说明 / Help (runtime 1.8.0 and later; older runtimes
+    never call it). B closes it; a game pauses first.
 - Pixel art: draw on a small canvas and scale it up with
   image-rendering: pixelated.
 - A game is different from the layout above: every screen of it (title, play,
