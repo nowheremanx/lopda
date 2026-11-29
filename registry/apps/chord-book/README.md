@@ -141,6 +141,9 @@ screen on the voicing it was played with, and the key's spelling follows. After 
 same): it reopens the same cards, tonic filter and scroll, with the original chord back on the main screen; 连接 still opens the new chord’s own progressions. A real
 chord, capo or 指型 change clears this one-level return, so it never points at a different board (1.5.2).
 
+Each card's 听 / Play row also has a 指法 / Shapes button: it opens an overview of every chord in that card, each on the
+voicing Play uses (1.6.0, below).
+
 `#gbar` above the scrolling list has one filter button. All cards show by default; `只看主和弦 / Tonic only` keeps only
 the cards where the chord is the tonic of its key (`r.p.ch[r.at][0] === 0`, 12 of C's 15), and the button then reads
 `全部 / All` in the on style. The filtered array is the list everywhere: the cards drawn, the `seq.card` index, the
@@ -148,6 +151,18 @@ keyboard focus and what Play plays. Toggling stops a running sequence, clears th
 visit starts with all cards. The row appears only when there is a mix to choose between: a chord with no tonic card
 (Bdim is only vii° of the circle) or with every card already tonic (Cmaj7's two) hides it and disables the button, so the
 filter never leaves an empty screen or does nothing (1.4.5).
+
+### The shapes overview (1.6.0)
+
+A card's 指法 / Shapes button opens `#progshapes`, a full-screen scrolling two-column grid with one cell per chord, in card
+order: the chord's name, its Roman numeral and a 104 x 104 box of the exact voicing the card's Play uses. That is
+`voicingFor(r, i)`, the same call behind the sound, so the box and the strum are one hand; the box's root is the shape's
+root below the capo, as `Draw.box` always takes it, while the subtitle names the real key and adds `变调夹 n` (15.2).
+The chord the card came from is underlined. A tap on a cell closes the overview and runs the same `jumpTo` as a chip, so
+the 1.5.2 返回 (or B) reopens the same cards, filter and scroll; the overview is closed first so it cannot sit above the
+main screen. Four-chord cards are 2 x 2 and fit at 331 x 473; an eight-chord card scrolls. A chord with no shape is drawn
+disabled with `这个和弦没有按法`. B closes the overview before it closes the progressions; there is no other key. The tab
+(六线谱) view in #527 is deliberately not built yet; only this overview is (docs/design/chord-book.md 18.5).
 
 ### Rules the screen depends on
 
@@ -224,7 +239,10 @@ node --test tests/e2e-chord-book.test.mjs            # the screens in Chromium; 
 - **Screen tests:** `tests/e2e-chord-book.test.mjs` drives the screens with a fake PAD. `window.__press(k)` is a key,
   `window.__saves` the save store. Wrap `window.Guitar.play` to see which notes played. It now also covers the help
   screen at both sizes: ten sections, the scroll to the last one, no sideways overflow, the 44 px row, and B / 返回
-  each closing the help before the picker (1.5.3).
+  each closing the help before the picker (1.5.3). The shapes overview (1.6.0) is covered too: a four-chord card's four
+  cells and boxes at both sizes with a jump through 返回, the same notes as Play, the eight-chord 卡农 card scrolling at
+  the small screen, B closing the overview before the progressions, the capo shape and the jazz shape, and the English
+  words.
 - **Phone:** the PR preview link opens the app on a phone. iPhone Safari is the target that matters.
 
 A change to this app alone needs no runtime version bump. Bump `version` in `manifest.json` and add a line to the

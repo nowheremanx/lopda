@@ -14,7 +14,7 @@
     bassLab: "bass", held: "hold for arpeggio", order: "Shape order", orders: ["Common first", "By fret"],
     capo: "Capo", sounds: "sounds {c}", shapes: "Shapes", jazz: "Jazz",
     progs: "Progs", backProgs: "Back", progTitle: "Progressions with {c}", keyMaj: "{k} major", keyMin: "{k} minor", play: "Play", stopIt: "Stop",
-    tonicOnly: "Tonic only", allCards: "All",
+    fingerings: "Shapes", tonicOnly: "Tonic only", allCards: "All",
     role: "{c} is {rn} here", spelled: "{c} is written {s} in this key: {rn}", loose: "{c} without its bass: {rn}",
     legend: "■ root ● chord ○ tension × avoid", inKey: "Picked for {k} plus this chord's notes. ",
     noVoicing: "No voicing for this chord"
@@ -28,7 +28,7 @@
     bassLab: "低音", held: "长按是分解", order: "按法顺序", orders: ["常用在前", "按把位"],
     capo: "变调夹", sounds: "实际 {c}", shapes: "指型", jazz: "爵士",
     progs: "连接", backProgs: "返回", progTitle: "{c} 的和弦连接", keyMaj: "{k} 大调", keyMin: "{k} 小调", play: "听", stopIt: "停",
-    tonicOnly: "只看主和弦", allCards: "全部",
+    fingerings: "指法", tonicOnly: "只看主和弦", allCards: "全部",
     role: "{c} 在这里是 {rn}", spelled: "{c} 在这个调里写作 {s}，是 {rn}", loose: "按不带低音的 {c} 算，是 {rn}",
     legend: "■ 根音 ● 和弦音 ○ 延伸音 × 避免音", inKey: "按 {k}和这个和弦的音选的。",
     noVoicing: "这个和弦没有按法"
@@ -75,7 +75,8 @@
     { h: "Progressions", rows: [
       ["Roman numerals", "I (or i) is the tonic, ii, IV and V are degrees; the 6 in V6 / I6 is the first inversion (third in the bass), 6/4 the second (fifth in the bass)."],
       ["Tonic only", "keeps only the cards where this chord is I (or i) in its key; every visit starts with all of them."],
-      ["Play", "one chord a bar; tap again to stop. A chord chip opens it; the header's Back returns to the same cards, filter and scroll."]
+      ["Play", "one chord a bar; tap again to stop. A chord chip opens it; the header's Back returns to the same cards, filter and scroll."],
+      ["Shapes", "each card's Shapes button shows every chord's shape in that card; a tap opens it, and Back returns to the same card."]
     ] },
     { h: "Finder", rows: [
       ["x / o / ·", "x is muted, o open, · a held string (tap to mute)."],
@@ -131,7 +132,8 @@
     { h: "进行", rows: [
       ["罗马数字", "I（或 i）是主和弦，ii、IV、V 是级数；V6 / I6 的 6 是第一转位（三音在低音），6/4 是第二转位（五音在低音）。"],
       ["只看主和弦", "只留下这个和弦在它调里是 I（或 i）的卡；每次打开都从全部开始。"],
-      ["听", "一小节一个和弦；再点「停」。点卡上的和弦打开它；头部的「返回」回到刚才那一屏、同一个筛选和滚动位置。"]
+      ["听", "一小节一个和弦；再点「停」。点卡上的和弦打开它；头部的「返回」回到刚才那一屏、同一个筛选和滚动位置。"],
+      ["指法", "每张卡的「指法」打开这张卡所有和弦的按法；点一格打开它，返回回到同一张卡。"]
     ] },
     { h: "反查", rows: [
       ["x / o / ·", "x 不弹，o 空弦，· 是按住的弦（点一下变静音）。"],
@@ -722,6 +724,7 @@
       row.appendChild(el("div", "grole", !r.exact ? t("loose", { c: Chords.name({ root: sc.root, q: sc.q, bass: null }), rn: rn }) :
         r.names[r.at] !== here ? t("spelled", { c: here, s: r.names[r.at], rn: rn }) : t("role", { c: here, rn: rn })));
       row.appendChild(choice(seq.card === n ? t("stopIt") : t("play"), false, function () { playProg(n); }, "gplay"));
+      row.appendChild(choice(t("fingerings"), false, function () { openShapes(n); }, "gshapes"));
       card.appendChild(row);
       card.appendChild(el("p", "why", EN ? p.why.en : p.why.zh));
       box.appendChild(card);
@@ -800,6 +803,56 @@
     set.cur.i = Math.max(0, at);
     sfx("ok"); store(); show();
   }
+  /* the shapes overview (1.6.0): a card's 指法 opens every chord in that card, each on the exact voicing the card's Play
+     uses (voicingFor), so the box and the sound are one hand. A cell opens that chord; the main screen's 返回 then comes
+     back to this list, filter and scroll, because the overview is closed first and only 1.5.2's progBack is used. */
+  var shapesOpen = false, shapeCard = -1;
+  function openShapes(n) {
+    if (!gl || !gshown[n]) return;
+    stopSeq(); Guitar.stop();
+    buildProgs();              /* a stopped sequence's card must say 听 again */
+    shapeCard = n;
+    shapesOpen = true;
+    buildShapes();
+    $("progshapes").classList.add("open");
+    $("sbody").scrollTop = 0;
+    sfx("tap");
+  }
+  function closeShapes(quiet) {
+    shapesOpen = false; shapeCard = -1;
+    $("progshapes").classList.remove("open");
+    $("sbody").innerHTML = "";
+    if (quiet !== true) sfx("tap");
+  }
+  function buildShapes() {
+    var r = gshown[shapeCard], body = $("sbody");
+    if (!r) return;
+    body.innerHTML = "";
+    body.appendChild(el("div", "ssub", (EN ? r.p.en : r.p.zh) + " · " +
+      t(r.p.key === "min" ? "keyMin" : "keyMaj", { k: r.keyName }) + (set.capo ? " · " + capoText() : "")));
+    var grid = el("div", "sgrid");
+    r.chords.forEach(function (x, i) {
+      var v = voicingFor(r, i);
+      var cell = el("button", "scell" + (i === r.at ? " me" : ""));
+      cell.appendChild(el("b", "sname", r.names[i]));
+      cell.appendChild(el("span", "srn", r.p.rn[i]));
+      if (v) {
+        /* the hand the card plays: the shape's root below the capo, as Draw.box takes it (15.2) */
+        var canvas = el("canvas");
+        canvas.width = 104; canvas.height = 104;
+        Draw.paint(canvas, Draw.box(v, shapeOf(x).root), 128, 128);
+        cell.appendChild(canvas);
+        cell.appendChild(el("span", "sfret", Chords.fretText(v.frets)));
+        cell.addEventListener("click", function () { closeShapes(true); jumpTo(r, i); });
+      } else {
+        cell.appendChild(el("span", "sfret", t("noVoicing")));
+        cell.disabled = true;
+      }
+      grid.appendChild(cell);
+    });
+    body.appendChild(grid);
+  }
+  $("sback").addEventListener("click", function () { closeShapes(); });
   function focusProg(d) {
     if (!gshown.length) return;
     if (gkeyed) gfocus = (gfocus + d + gshown.length) % gshown.length;
@@ -924,6 +977,7 @@
   PAD.on("press", function (k) {
     if (whyOpen) { if (k === "b") closeWhy(); return; }
     if (helpOpen) { if (k === "b") closeHelp(); return; }
+    if (shapesOpen) { if (k === "b") closeShapes(); return; }
     if (gl) {
       if (k === "b") { sfx("tap"); closeProgs(); }
       else if (k === "up" || k === "left") focusProg(-1);
@@ -974,6 +1028,7 @@
   $("fback").textContent = t("back"); $("wback").textContent = t("back");
   $("fplay").textContent = t("listen"); $("fsee").textContent = t("see");
   $("phelp").textContent = t("help"); $("hback").textContent = t("back"); $("htitle").textContent = t("help");
+  $("sback").textContent = t("back"); $("stitle").textContent = t("fingerings");
   buildHelp();
   document.documentElement.lang = EN ? "en" : "zh";
 
