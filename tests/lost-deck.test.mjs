@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { ROOT } from "./helpers.mjs";
-import { boot } from "./app-vm.mjs";
+import { boot as bootVm } from "./app-vm.mjs";
 import { load, playDeck } from "../tools/lost-deck-bot.mjs";
 
 const LD = load();
@@ -109,6 +109,11 @@ test("lost-deck: a locked door needs its card; the lift ends the deck", () => {
 
 /* --- the app ---------------------------------------------------------------------------------------- */
 const APP = join(ROOT, "registry/apps/lost-deck/index.html");
+function boot(file, opt) {
+  const app = bootVm(file, opt);
+  app.ctx.get("document").removeEventListener = function () {};
+  return app;
+}
 function fakePad(initial, failLoad) {
   const data = JSON.parse(JSON.stringify(initial || {})), listeners = {}, writes = [];
   return {
@@ -180,13 +185,6 @@ function textsOf(app, L) {
   g.text = orig;
   return out;
 }
-/* the left and right edge of a line as lo-game places it */
-function edges(g, e) {
-  const w = e.o.width ? Math.max(...g.wrap(e.s, e.o.width).map((l) => g.measure(l))) : g.measure(e.s);
-  const box = e.o.width || 0, x0 = e.o.align === "center" ? (box ? e.x + (box - w) / 2 : e.x - w / 2) : e.x;
-  return [x0, x0 + w];
-}
-
 test("lost-deck app: a long press of B, let go without sidestepping, still uses what is in front (#352)", async () => {
   const p = fakePad({}), on = {};
   p.pad.on = (type, fn) => { (on[type] = on[type] || []).push(fn); };
@@ -203,17 +201,17 @@ test("lost-deck app: a long press of B, let go without sidestepping, still uses 
   assert.equal(used, 1);
 });
 
-test("lost-deck app: the title's save warning fits the screen in both languages (#351)", async () => {
+test("lost-deck app: the title's save warning is the menu note in both languages (#351)", async () => {
   for (const lang of ["zh", "en"]) for (const [initial, fail] of [[{ save: { v: 2, unlocked: 5, best: {}, tips: {} } }, false], [{ save: { v: "x" } }, false], [{}, true]]) {
     const p = fakePad(initial, fail);
     p.pad.lang = lang;
     const app = boot(APP, { pad: p.pad, seed: 3 });
+    const specs = [], LoTitle = app.ctx.get("LoTitle"), mount = LoTitle.mount;
+    LoTitle.mount = function (canvas, spec) { specs.push(spec); return mount(canvas, spec); };
     await settle(); frames(app, 5);
-    const L = app.ctx.get("LD"), texts = textsOf(app, L);
-    const warn = texts.find((e) => e.y === 146);
-    assert.ok(warn && /saving|保存/.test(warn.s), `${lang}: ${warn && warn.s}`);
-    const [x0, x1] = edges(L.game.g, warn);
-    assert.ok(x0 >= 2 && x1 <= 158, `${lang} "${warn.s}" spans ${x0}..${x1}`);
+    const spec = specs[0];
+    assert.ok(spec && /saving|保存/.test(spec.note), `${lang}: ${spec && spec.note}`);
+    assert.equal(spec.hint, lang === "zh" ? "选 · A 确定" : "A picks");
   }
 });
 
@@ -250,7 +248,7 @@ test("lost-deck app: menus take a tap on their rows, the controls page takes A, 
   const app = boot(APP, { pad: p.pad, seed: 3 });
   await settle(); frames(app, 5);
   /* lo-game keeps no scene names on the stack, so each scene is told by a word only its draw uses */
-  const MARK = { title: "LOST DECK", help: "Doors open", decks: "Marks {a}", brief: "A go", pause: "Restart deck", play: "drawGun", dead: "SIGNAL LOST" };
+  const MARK = { title: "drawStars(1 / 60, 0.25)", help: "Doors open", decks: "Marks {a}", brief: "A go", pause: "Restart deck", play: "drawGun", dead: "SIGNAL LOST" };
   const L = app.ctx.get("LD"), top = () => { const d = String(L.game.top().draw); return Object.keys(MARK).find((k) => d.includes(MARK[k])); };
   /* a scene change fades through promises, so the event loop has to turn between the frames */
   const run = async (n) => { for (let i = 0; i < n; i++) { frames(app, 1); await settle(); } };
@@ -258,11 +256,11 @@ test("lost-deck app: menus take a tap on their rows, the controls page takes A, 
   const key = async (b) => { (on.press || []).forEach((f) => f(b)); await run(2); (on.release || []).forEach((f) => f(b)); await run(40); };
   await run(40);                                     /* past the opening fade */
   assert.equal(top(), "title");
-  await tap(80, 94 + 2 * 16);                              /* 操作 */
+  await key("down"); await key("down"); await key("a");   /* 操作 */
   assert.equal(top(), "help");
   await key("a");
   assert.equal(top(), "title", "A leaves the controls page");
-  await tap(80, 94 + 16);                                  /* 选层 */
+  await key("down"); await key("a");                       /* 选层 */
   assert.equal(top(), "decks");
   await tap(80, 22 + 2 * 17 + 6);                          /* the third row, deck 3, is open */
   assert.equal(top(), "brief");

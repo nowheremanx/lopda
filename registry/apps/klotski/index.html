@@ -698,6 +698,708 @@ var LoGame = (function () {
   };
 })();
 </script>
+<script data-lo-title="0.2.0">
+/* lo-title.js 0.2.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+ *
+ * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
+ * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
+ * a sign: a paper-to-mid gradient, an ink outline and a drop shadow. The words before and after it are small and
+ * dim. A move rolls the big word out and the next one in. Under it an ink bar holds one live line (the chosen item's
+ * status, a locked item's reason, or the note) and the keys. The app's name may be painted into the sky the same way.
+ *
+ * Everything is drawn into one canvas with putImageData, in the four tones, with the lopix12 pixel font (the
+ * data-lo-font block that tools/bundle-app.mjs writes after this one calls LoTitle.font). Nothing here touches PAD:
+ * the app passes its button presses in with press(), so it keeps one PAD.on("press") of its own.
+ *
+ *   var menu = LoTitle.mount(canvas, {
+ *     art: { w: 156, h: 156, px: tones, paint: function (px, t) {} }, // optional animation; tone indices 0-3
+ *     title: { text: "矿工老张", sub: "钩金子", x: 17, y: 6, w: 86 },   // optional: the name, painted in the sky
+ *     items: [{ label: "继续", status: "第 3 关" }, { label: "随机关", locked: true, reason: "通关 30 关后开放" }],
+ *     index: 0,                              // the chosen item at first
+ *     note: "最高 第 5 关",                   // the bar's line while the chosen item has no status
+ *     hint: "选 · A 确定",                    // the keys, after the up / down arrows this file draws
+ *     maxScale: 5,                           // optional: the chosen word at most 5 LCD pixels a font pixel
+ *     onMove: function (i) {},               // item i is now the chosen one (play a sound here)
+ *     onPick: function (i) {},               // A, START or a tap on the chosen word
+ *     onLocked: function (i) {}              // the same on a locked item (play "err"); onPick is not called
+ *   });
+ *   PAD.on("press", function (b) { if (onTitle) menu.press(b); });   // up / down roll, a / start pick
+ *   menu.set({ items: [...], index: 1 })     // new items or text (a save was read)
+ *   menu.destroy()                           // when the screen goes: remove its listeners and stop its frames
+ *
+ * The canvas is sized by the app's CSS (give it the whole screen, or the area under a top bar); this file reads its
+ * size on mount and on every resize, and forgets it once the canvas leaves the page. An app that mounts a title on
+ * a screen it will leave calls destroy() so the resize listener, the pointer listeners and any queued frame go.
+ * Touch: a tap on the chosen word picks, a tap on a small word rolls to it, a finger dragged up or down turns the menu.
+ */
+var LoTitle = (function () {
+  "use strict";
+  var VERSION = "0.2.0";
+  var CODE = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];   /* paper, mid, dark, ink */
+  var ROLL_MS = 130, SHAKE_MS = 320, FLASH_MS = 160, REASON_MS = 1500;
+
+  /* ordered dither thresholds, 4 x 4 and 8 x 8 */
+  var B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  var B8 = [
+    0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26,
+    12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22,
+    3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25,
+    15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21
+  ];
+  function dither(x, y, level) { return (B8[(y & 7) * 8 + (x & 7)] + 0.5) / 64 < level; }
+  /* value noise for the fog and the ground under the picture: a fixed table, so every start looks the same */
+  var NOISE = (function () {
+    var a = new Uint8Array(256 * 256), s = 1337;
+    for (var i = 0; i < a.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; a[i] = (s >> 16) & 255; }
+    return a;
+  })();
+  function vnoise(x, y) {
+    var x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    var u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    function g(i, j) { return NOISE[((j & 255) << 8) | (i & 255)] / 255; }
+    var a = g(x0, y0), b = g(x0 + 1, y0), c = g(x0, y0 + 1), d = g(x0 + 1, y0 + 1);
+    var t = a + (b - a) * u, w = c + (d - c) * u;
+    return t + (w - t) * v;
+  }
+
+  /* ---------- the font: lopix12 glyphs as 1-bit masks, scaled up ---------- */
+  var FONT = null, GC = {}, SG = {}, MC = {};
+  function font(data) { FONT = data; GC = {}; SG = {}; MC = {}; }
+  function cellH() { return FONT ? FONT.cell : 13; }
+  function isCJK(ch) { return ch.charCodeAt(0) >= 0x2e80; }
+  function hasCJK(s) { return Array.from(String(s)).some(isCJK); }
+
+  /* a glyph of lopix12: "advance:base64 bits", one bit per pixel, row by row */
+  function glyph(ch) {
+    if (GC[ch]) return GC[ch];
+    var h = cellH(), src = FONT && (FONT.glyphs[ch] || FONT.glyphs["?"]), adv, m, i, x, y;
+    if (!src) { adv = 6; m = new Uint8Array(h * adv); }
+    else {
+      var cut = src.indexOf(":"), raw = atob(src.slice(cut + 1));
+      adv = +src.slice(0, cut);
+      m = new Uint8Array(h * adv);
+      for (i = 0; i < h * adv; i++) m[i] = (raw.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1;
+      if (ch === "·" && adv > 7) {
+        /* the middle dot is a full-width CJK cell in lopix12; a latin cell sits better between two words */
+        var nw = 7, nm = new Uint8Array(h * nw), off = Math.round((adv - nw) / 2);
+        for (y = 0; y < h; y++) for (x = 0; x < nw; x++) nm[y * nw + x] = m[y * adv + x + off];
+        adv = nw; m = nm;
+      }
+    }
+    return (GC[ch] = { w: adv, h: h, m: m });
+  }
+  /* Scale2x: rounds the diagonals and corners of a 1-bit glyph */
+  function scale2x(g) {
+    var w = g.w, h = g.h, ow = w * 2, m = g.m, o = new Uint8Array(ow * h * 2);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var P = m[y * w + x];
+      var A = y > 0 ? m[(y - 1) * w + x] : 0, B = x < w - 1 ? m[y * w + x + 1] : 0;
+      var C = x > 0 ? m[y * w + x - 1] : 0, D = y < h - 1 ? m[(y + 1) * w + x] : 0;
+      var e0 = P, e1 = P, e2 = P, e3 = P;
+      if (C === A && C !== D && A !== B) e0 = A;
+      if (A === B && A !== C && B !== D) e1 = B;
+      if (D === C && D !== B && C !== A) e2 = C;
+      if (B === D && B !== A && D !== C) e3 = D;
+      o[(y * 2) * ow + x * 2] = e0; o[(y * 2) * ow + x * 2 + 1] = e1;
+      o[(y * 2 + 1) * ow + x * 2] = e2; o[(y * 2 + 1) * ow + x * 2 + 1] = e3;
+    }
+    return { w: ow, h: h * 2, m: o };
+  }
+  function scalePlain(g, n) {
+    var w = g.w * n, h = g.h * n, m = new Uint8Array(w * h);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) m[y * w + x] = g.m[Math.floor(y / n) * g.w + Math.floor(x / n)];
+    return { w: w, h: h, m: m };
+  }
+  /* CJK strokes must stay straight, so they are only ever copied; Latin keeps round corners through Scale2x
+     (once for an even factor, twice when four divides it) and a plain copy for what is left */
+  function glyphAt(ch, scale) {
+    var key = ch + "|" + scale;
+    if (SG[key]) return SG[key];
+    var g = glyph(ch);
+    if (scale > 1) {
+      if (isCJK(ch)) g = scalePlain(g, scale);
+      else {
+        var rest = scale;
+        if (rest % 4 === 0) { g = scale2x(scale2x(g)); rest /= 4; }
+        else if (rest % 2 === 0) { g = scale2x(g); rest /= 2; }
+        if (rest > 1) g = scalePlain(g, rest);
+      }
+    }
+    return (SG[key] = g);
+  }
+  /* a line of text as one mask, with its ink box (top, bot, left, right), so a word is placed by what the eye sees */
+  function mask(str, scale, gap) {
+    var key = str + "|" + scale + "|" + gap;
+    if (MC[key]) return MC[key];
+    var chars = Array.from(String(str)), parts = [], total = 0, i, x, y;
+    for (i = 0; i < chars.length; i++) { var g = glyphAt(chars[i], scale); parts.push(g); total += g.w + gap; }
+    var w = Math.max(1, total - gap), h = cellH() * scale, m = new Uint8Array(w * h), cx = 0;
+    for (i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      for (y = 0; y < h; y++) for (x = 0; x < p.w; x++) if (p.m[y * p.w + x] && cx + x < w) m[y * w + cx + x] = 1;
+      cx += p.w + gap;
+    }
+    var top = h, bot = -1, left = w, right = -1;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) if (m[y * w + x]) {
+      if (y < top) top = y;
+      if (y > bot) bot = y;
+      if (x < left) left = x;
+      if (x > right) right = x;
+    }
+    if (bot < 0) { top = 0; bot = h - 1; left = 0; right = w - 1; }
+    return (MC[key] = { w: w, h: h, m: m, top: top, bot: bot, left: left, right: right });
+  }
+  /* the widest letter gap (down to none) that keeps the line within maxW device pixels */
+  function fitGap(str, scale, gap, maxW, unit) {
+    while (gap > 0 && mask(str, scale, gap).w * unit > maxW) gap--;
+    return gap;
+  }
+  /* the one-pixel outline: the mask grown by one pixel, less the mask */
+  function ringOf(mk) {
+    if (mk.ring) return mk.ring;
+    var w = mk.w + 2, h = mk.h + 2, big = new Uint8Array(w * h), ring = new Uint8Array(w * h), x, y;
+    for (y = 0; y < mk.h; y++) for (x = 0; x < mk.w; x++) if (mk.m[y * mk.w + x]) big[(y + 1) * w + x + 1] = 1;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      if (big[y * w + x]) continue;
+      if ((x > 0 && big[y * w + x - 1]) || (x < w - 1 && big[y * w + x + 1]) ||
+          (y > 0 && big[(y - 1) * w + x]) || (y < h - 1 && big[(y + 1) * w + x])) ring[y * w + x] = 1;
+    }
+    return (mk.ring = { w: w, h: h, m: ring });
+  }
+
+  /* pixel pictures: a padlock (its inside ink) and the up / down arrows of the key line */
+  var LOCK = ["..###..", ".#...#.", ".#...#.", "#######", "#..#..#", "#.###.#", "#..#..#", "#.....#", "#######"];
+  var ARROWS = ["..#.......#..", ".###......#..", "#####.....#..", "..#.......#..", "..#.....#####", "..#......###.", "..#.......#.."];
+
+  function mount(canvas, opts) {
+    var o = {}, ready = false, cw = 1, ch = 1, dpr = 1, K = 1, N = 2, F = 1, NF = 2, cropX = 0;
+    var bg = null, frame = null, img = null, u32 = null, ctx2d = null, scenePic = null;
+    var aw = 0, ah = 0, calm = 0, cropY = 0, S = 4, INK = 0, BIG = 0;
+    var stripTop = 0, edge = 1, recY = 0, hintY = 0, inkPrev = 0, slotName = 0, inkNext = 0;
+    var fogTop = 0, fogSpan = 1, paintTop = 0, fogAdd = null, dust = null, groundBase = null;
+    var softTop = 0, softRamp = 1, clipBot = 0;   /* a word thins out above softTop and hides under the bar */
+    var st = { pos: 0, from: 0, to: 0, t0: null, dur: ROLL_MS, dir: 1, moving: false, seen: 0,
+      flashT0: 0, shakeT0: 0, reasonIdx: -1, reasonTimer: null, drag: null };
+    var raf = null, fullNext = true, hits = [], dead = false;
+    var visibilityListening = false;
+    var animationStart = (typeof performance !== "undefined" && performance.now) ? performance.now() : null, lastPaintAt = null;
+
+    function items() { return o.items || []; }
+    function hasPaint() { return !!(o.art && typeof o.art.paint === "function"); }
+    function hidden() { return hasPaint() && typeof document !== "undefined" && document.hidden; }
+    function syncVisibility() {
+      if (typeof document === "undefined") return;
+      if (ready && hasPaint() && !visibilityListening) {
+        document.addEventListener("visibilitychange", onVisibility);
+        visibilityListening = true;
+      } else if ((!ready || !hasPaint()) && visibilityListening) {
+        document.removeEventListener("visibilitychange", onVisibility);
+        visibilityListening = false;
+      }
+    }
+    function clampIndex(i) { return Math.max(0, Math.min(items().length - 1, Math.round(i) || 0)); }
+    function current() { return st.moving ? st.to : clampIndex(st.pos); }
+
+    function set(p) {
+      if (dead) return;
+      for (var k in p) if (Object.prototype.hasOwnProperty.call(p, k)) o[k] = p[k];
+      if (p.art !== undefined) lastPaintAt = null;
+      if (p.index !== undefined) { st.pos = st.from = st.to = st.seen = clampIndex(p.index); st.moving = false; }
+      else if (st.pos > items().length - 1) { st.pos = st.from = st.to = st.seen = clampIndex(st.pos); st.moving = false; }
+      if (ready) { syncVisibility(); layout(); fullNext = true; kick(); }
+    }
+
+    /* ---------- plotting, in device pixels ---------- */
+    function plotMask(buf, mk, x0, y0, unit, toneFn) {
+      var m = mk.m, w = mk.w, h = mk.h;
+      x0 = Math.round(x0); y0 = Math.round(y0);
+      for (var y = 0; y < h; y++) {
+        var py0 = y0 + y * unit;
+        if (py0 + unit <= 0 || py0 >= ch || (clipBot && py0 >= clipBot)) continue;
+        for (var x = 0; x < w; x++) {
+          if (!m[y * w + x]) continue;
+          var px0 = x0 + x * unit;
+          if (px0 + unit <= 0 || px0 >= cw) continue;
+          var t = toneFn(x, y);
+          if (t < 0) continue;
+          /* above softTop a word thins out through the dither, and is gone softRamp above it */
+          if (softTop > 0 && py0 < softTop && dither(x, y, (softTop + unit - py0) / softRamp)) continue;
+          var xa = Math.max(0, px0), xb = Math.min(cw, px0 + unit), ya = Math.max(0, py0), yb = Math.min(ch, py0 + unit);
+          if (clipBot && yb > clipBot) yb = clipBot;
+          for (var py = ya; py < yb; py++) buf.fill(t, py * cw + xa, py * cw + xb);
+        }
+      }
+    }
+    function flat(t) { return function () { return t; }; }
+    function fade(lx, ly, alpha) { return alpha >= 1 || dither(lx, ly, alpha); }
+    /* a small pixel picture: "#" in tone, "." in back (or left alone when back is undefined) */
+    function picture(buf, rows, x, y, unit, tone, back, alpha) {
+      for (var j = 0; j < rows.length; j++) for (var i = 0; i < rows[j].length; i++) {
+        var t = rows[j][i] === "#" ? tone : back;
+        if (t === undefined) continue;
+        for (var py = y + j * unit; py < y + (j + 1) * unit; py++) for (var px = x + i * unit; px < x + (i + 1) * unit; px++) {
+          if (px < 0 || py < 0 || px >= cw || py >= ch || (clipBot && py >= clipBot)) continue;
+          if (alpha < 1 && !dither(px, py, alpha)) continue;
+          buf[py * cw + px] = t;
+        }
+      }
+    }
+    /* the painted look: a drop shadow, an ink outline, then a fill that turns from the top tone to the lower one
+       at seamAt of the letters' height, through three rows of 4 x 4 dither (locked: a tone darker) */
+    function sign(buf, mk, x, y, unit, alpha, seamAt, locked) {
+      if (alpha > 0.02) {
+        plotMask(buf, mk, x + 2 * unit, y + 2 * unit, unit, function (lx, ly) { return fade(lx, ly, alpha) ? 3 : -1; });
+        plotMask(buf, ringOf(mk), x - unit, y - unit, unit, flat(3));
+      }
+      var g0 = mk.top + Math.round((mk.bot - mk.top + 1) * seamAt), g1 = g0 + 3;
+      var c1 = locked ? 1 : 0, c2 = locked ? 2 : 1;
+      plotMask(buf, mk, x, y, unit, function (lx, ly) {
+        if (!fade(lx, ly, alpha)) return -1;
+        if (ly < g0) return c1;
+        if (ly >= g1) return c2;
+        return (B4[(ly & 3) * 4 + (lx & 3)] + 0.5) / 16 < (ly - g0 + 1) / (g1 - g0) ? c2 : c1;
+      });
+    }
+
+    /* ---------- the layout ----------
+       K device pixels per picture pixel, a whole number so the picture never wobbles: as wide as the screen or a
+       little wider (cropped evenly at the sides), and as tall as it comes; under it the ground goes on. N is one font
+       pixel of the small words (two LCD pixels), F of the big word (one LCD pixel), NF of the bar. */
+    function chosenMask(label, sc) { return mask(label, sc, fitGap(label, sc, hasCJK(label) ? 8 : 4, cw - 12 * F, F)); }
+    function menuHeight(sc) { return 2 * INK + Math.round(11.5 * sc) * F + 8 * N; }
+    /* the menu stands in the middle between the calm row and the bar when it fits there, else it hangs off the bar */
+    function menuStart(sc) {
+      var mh = menuHeight(sc), start = stripTop - mh, floor = calm * K;
+      if (aw && floor + mh <= stripTop) start = Math.round(floor + (stripTop - floor - mh) / 2);
+      return Math.max(0, start);
+    }
+    function fits(sc) {
+      var its = items();
+      for (var i = 0; i < its.length; i++) if (chosenMask(its[i].label, sc).w * F > cw - 12 * F) return false;
+      return true;
+    }
+    function layout() {
+      var r = canvas.getBoundingClientRect(), art = o.art;
+      dpr = window.devicePixelRatio || 1;
+      cw = Math.max(8, Math.round(r.width * dpr)); ch = Math.max(8, Math.round(r.height * dpr));
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== ch) canvas.height = ch;
+      aw = art ? art.w : 0; ah = art ? art.h : 0;
+      var baseCalm = o.calm !== undefined ? o.calm : Math.round(ah * 2 / 3);
+      K = aw ? Math.max(1, Math.ceil(cw / aw)) : 1;
+      N = Math.max(2, Math.round(2 * dpr)); F = Math.max(1, Math.round(N / 2)); NF = Math.max(2, N - 1);
+      cropX = Math.max(0, Math.round((aw * K - cw) / 2));
+      var cell = cellH(), inkF = (cell - 1) * NF;
+      INK = (cell - 1) * N;
+      edge = Math.min(K, Math.max(2, Math.round(3 * dpr)));
+      function measure() {
+        stripTop = ch - (edge + 2 * inkF + 4 * NF);
+        recY = stripTop + edge + NF;
+        hintY = recY + inkF + Math.round(1.6 * NF);
+        /* the biggest chosen word that fits the width and keeps the menu off the picture's upper 40 percent;
+           maxScale caps it, in LCD (CSS) pixels a font pixel; without it the cap is 5 */
+        var cap = o.maxScale > 0 ? Math.max(2, Math.floor(o.maxScale * dpr / F)) : Math.max(2, Math.floor(5 * dpr / F)), clear = Math.round(ah * 0.4) * K;
+        S = 2;
+        for (var sc = cap; sc > 2; sc--) if (fits(sc) && menuStart(sc) >= clear) { S = sc; break; }
+        BIG = Math.round(11.5 * S) * F;
+        inkPrev = menuStart(S);
+        slotName = inkPrev + INK + 4 * N;
+        inkNext = slotName + BIG + 4 * N;
+        /* the fog rises a little above the calm part of the picture and is thick before the menu */
+        fogTop = Math.max(0, Math.min(inkPrev - 12 * K, Math.round(calm * 0.84) * K));
+        fogSpan = Math.max(1, inkPrev - fogTop);
+        /* what a frame repaints: from where a rolling word can still show (it is gone softRamp above softTop) down */
+        paintTop = Math.max(0, inkPrev - 13 * N);
+      }
+      cropY = 0;
+      calm = baseCalm;
+      measure();
+      var focus = art && typeof art.focus === "number" && isFinite(art.focus) ? Math.max(0, Math.min(ah - 1, art.focus)) : null;
+      /* only a short screen (the picture taller than the canvas) moves the picture: on a tall one the fog thins out
+         far above the menu. The fog stays where it is: calm is kept as a screen row, so moving the picture cannot
+         pull the fog up after it */
+      if (focus !== null && ah * K > ch && focus * K > fogTop) cropY = Math.max(0, Math.min(ah - 1, Math.ceil(focus - fogTop / K + 4)));
+      cacheFog();
+      bg = new Uint8Array(cw * ch);
+      frame = new Uint8Array(cw * ch);
+      scenePic = aw ? new Uint8Array(aw * (Math.ceil(ch / K) + 1)) : null;
+      ctx2d = canvas.getContext("2d");
+      img = ctx2d.createImageData(cw, ch);
+      u32 = new Uint32Array(img.data.buffer);
+      scene();
+    }
+
+    /* ---------- the still part: picture, ground, fog, dust, name, bar ---------- */
+    function ground(x, y) {
+      var d = y - ah, n = vnoise(x * 0.09 + 7, y * 0.11 + 31), t = 3;
+      if (d < 2) t = 2;
+      else if (d < 34 && n > 0.74) t = 1;
+      else if (n > 0.64) t = 2;
+      if ((y + Math.round(vnoise(x * 0.05, 3.5) * 7)) % 15 === 0 && d < 40) t = 2;
+      return t;
+    }
+    function fogAt(ax, ay, yd) {
+      var t = (yd - fogTop) / fogSpan;
+      if (t <= 0) return 0;
+      if (t > 1) t = 1;
+      var f = Math.pow(t, 0.85) * 0.96;
+      f += (vnoise(ax * 0.026, ay * 0.045 + 40) - 0.5) * 0.70;
+      f += (vnoise(ax * 0.22 + 90, ay * 0.030 + 12) - 0.5) * 0.30;
+      var g = (yd - (inkPrev - 5 * N)) / (5 * N);
+      if (g > 0 && f < g) f = g;
+      if (t >= 1) {
+        /* behind the menu the fog is nearly ink and calm, so the words read */
+        var deep = 0.88 + (vnoise(ax * 0.03 + 5, ay * 0.05 + 71) - 0.5) * 0.12;
+        var still = Math.max(0, Math.min(1, (yd - (inkPrev - 13 * N)) / (9 * N)));
+        return deep + (1 - deep) * still;
+      }
+      return f < 0 ? 0 : f > 0.96 ? 0.96 : f;
+    }
+    /* Fog and dust depend on the layout, not on the changing cover pixels. Keep their exact tone steps so
+       animated covers only do the per-pixel work needed to apply the new picture. */
+    function cacheFog() {
+      if (!aw) { fogAdd = dust = groundBase = null; return; }
+      var rows = Math.ceil(ch / K) + 1, x, y, hs = 2463534242;
+      fogAdd = new Uint8Array(aw * rows);
+      dust = new Uint8Array(aw * rows);
+      groundBase = new Uint8Array(aw * rows);
+      for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
+        hs ^= hs << 13; hs ^= hs >>> 17; hs ^= hs << 5;
+        if (y + cropY >= ah) groundBase[y * aw + x] = ground(x, y + cropY);
+        var f = fogAt(x, y, y * K + K * 0.5), k = 0;
+        if (f > 0) {
+          var lv = f * 3;
+          k = Math.floor(lv);
+          var fr = lv - k, jit = ((hs >>> 8) & 15) - 7;
+          if (fr > 0.002 && (B8[(y & 7) * 8 + (x & 7)] + 0.5 + jit) / 64 < fr) k++;
+        }
+        fogAdd[y * aw + x] = k;
+      }
+      var seed = 20261;
+      for (var i = 0; i < 30; i++) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        var dx = 6 + (seed >> 16) % Math.max(1, aw - 12);
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        var dy = Math.floor(fogTop / K) + 4 + (seed >> 16) % Math.max(6, Math.floor((inkPrev - fogTop) / K));
+        if (dy >= 0 && dy < rows && dx >= 0 && dx < aw) dust[dy * aw + dx] = 1;
+      }
+    }
+    function scene() {
+      var x, y, rows = Math.ceil(ch / K) + 1, art = o.art;
+      softTop = 0; clipBot = 0;
+      if (aw) {
+        var pic = scenePic;
+        for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
+          var sourceY = y + cropY;
+          var t = sourceY < ah ? art.px[sourceY * aw + x] & 3 : groundBase[y * aw + x];
+          t = Math.min(3, t + fogAdd[y * aw + x]);
+          if (dust[y * aw + x] && t > 1) t = 1;
+          pic[y * aw + x] = t;
+        }
+        for (y = 0; y < rows && y * K < ch; y++) {
+          var y1 = Math.min(ch, y * K + K);
+          for (x = 0; x < aw; x++) {
+            var x0 = Math.max(0, x * K - cropX), x1 = Math.min(cw, x * K - cropX + K);
+            if (x1 <= x0) continue;
+            for (var py = y * K; py < y1; py++) bg.fill(pic[y * aw + x], py * cw + x0, py * cw + x1);
+          }
+        }
+        if (o.title && o.title.text) name(o.title);
+      } else bg.fill(3);
+      bar();
+    }
+    /* the name in the sky, painted like the chosen word: four LCD pixels a font pixel, fewer when it is wider than
+       w; x / y / w in picture pixels (x left out: centred); sub is a second line under it at half that size */
+    function name(tt) {
+      var w = (tt.w || aw - 16) * K, top = (tt.y !== undefined ? tt.y : 6) * K;
+      function line(str, sc, gap0, y) {
+        var unit = F;
+        while (sc > 1 && mask(str, sc, 0).w * unit > w) sc--;
+        var mk = mask(str, sc, fitGap(str, sc, gap0, w, unit)), inkW = (mk.right - mk.left + 1) * unit;
+        var x = tt.x !== undefined ? tt.x * K - cropX : Math.round((cw - inkW) / 2);
+        sign(bg, mk, x - mk.left * unit, y - mk.top * unit, unit, 1, 0.86, false);
+        return y + (mk.bot - mk.top + 1) * unit;
+      }
+      var bottom = line(tt.text, 4, hasCJK(tt.text) ? 6 : 2, top);
+      if (tt.sub) line(tt.sub, 2, hasCJK(tt.sub) ? 4 : 3, bottom + 8 * F);
+    }
+    /* the bar: ink, its top edge dark with a few mid points, and the keys on its lower line */
+    function bar() {
+      bg.fill(3, stripTop * cw, ch * cw);
+      bg.fill(2, stripTop * cw, (stripTop + edge) * cw);
+      for (var x = 0; x < cw; x++) if (dither(x, (stripTop / K) | 0, 0.3)) bg[stripTop * cw + x] = 1;
+      if (o.hint) {
+        var hint = mask(o.hint, 1, fitGap(o.hint, 1, hasCJK(o.hint) ? 2 : 1, cw - 40 * NF, NF));
+        var hx = Math.round((cw - (16 + hint.w) * NF) / 2);
+        picture(bg, ARROWS, hx, hintY + Math.round(2.5 * NF), NF, 1, undefined, 1);
+        plotMask(bg, hint, hx + 16 * NF, hintY - hint.top * NF, NF, flat(1));
+      }
+    }
+
+    /* ---------- the moving part: the menu and the bar's live line ---------- */
+    function label(buf, idx, inkTop, alpha) {
+      var it = items()[idx], mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, cw - 10 * N, N));
+      var x = Math.round((cw - mk.w * N) / 2) - mk.left * N, y = inkTop - mk.top * N;
+      plotMask(buf, mk, x + N, y + N, N, function (lx, ly) { return fade(lx, ly, alpha) ? 3 : -1; });
+      plotMask(buf, mk, x, y, N, function (lx, ly) { return fade(lx, ly, alpha) ? 1 : -1; });
+      if (it.locked) picture(buf, LOCK, x + (mk.right + 2) * N, inkTop - N, N, 1, 3, alpha);
+      hits.push({ i: idx, x0: x - 4 * N, y0: inkTop - 3 * N, x1: x + mk.w * N + 6 * N, y1: inkTop + INK + 3 * N });
+    }
+    function chosen(buf, idx, slotY, alpha, flash, xOff) {
+      var it = items()[idx], mk = chosenMask(it.label, S), inkH = (mk.bot - mk.top + 1) * F;
+      var x = Math.round((cw - (mk.right - mk.left + 1) * F) / 2) - mk.left * F + xOff;
+      var y = slotY + Math.round((BIG - inkH) / 2) - mk.top * F;
+      sign(buf, mk, x, y, F, alpha, it.locked ? 0.8 : 0.72, !!it.locked);
+      if (flash && alpha > 0.5) {
+        /* the pick: the letters flash to paper, with a bar of light under the word */
+        plotMask(buf, mk, x, y, F, function (lx, ly) { return dither(lx, ly, 0.6) ? 0 : -1; });
+        var by = slotY + BIG + 2 * F, x0 = x + mk.left * F - 3 * F, x1 = x0 + (mk.right - mk.left + 1) * F + 6 * F;
+        for (var px = Math.max(0, x0); px < Math.min(cw, x1); px++) for (var q = 0; q < 2 * F; q++) {
+          var gy = by + q;
+          if (gy >= 0 && gy < ch && dither(px, gy, 0.55 - q * 0.2)) buf[gy * cw + px] = 0;
+        }
+      }
+      if (it.locked) {
+        var lu = Math.max(2, Math.round(inkH * 0.5 / 9));
+        picture(buf, LOCK, x + (mk.right + 8) * F, slotY + Math.round((BIG - 9 * lu) / 2), lu, flash ? 0 : 1, 3, alpha);
+      }
+    }
+    function menu(buf, t) {
+      var n = items().length, shx = 0, flash = false;
+      hits = [];
+      if (!n) return;
+      if (st.shakeT0) {
+        var sp = (t - st.shakeT0) / SHAKE_MS;
+        if (sp >= 1) st.shakeT0 = 0;
+        else shx = Math.round(Math.sin(sp * Math.PI * 5) * 3 * F * (1 - sp));
+      }
+      if (st.flashT0) { if (t - st.flashT0 >= FLASH_MS) st.flashT0 = 0; else flash = true; }
+      clipBot = stripTop;
+      /* while it rolls toward a higher index ("up") the old word leaves upward and the new one comes from below */
+      var pos = st.pos, k = Math.floor(pos), fr = pos - k, up = st.dir >= 0;
+      var out = up ? k : k + 1, inc = up ? k + 1 : k, pr = up ? fr : 1 - fr;
+      var aOut = pr <= 0.6 ? 1 : Math.max(0, 1 - (pr - 0.6) / 0.3);
+      var aInc = pr <= 0.08 ? 0 : Math.min(1, (pr - 0.08) / 0.3);
+      var off = cellH() * S * F + 2 * F;
+      var yOut = up ? slotName - off * pr : slotName + off * pr;
+      var yInc = up ? slotName + off * (1 - pr) : slotName - off * (1 - pr);
+      var nearest = clampIndex(pos);
+      /* the small words step aside while the big one rolls */
+      var la = fr > 0 ? Math.max(0, 1 - 3 * pr) : 1;
+      if (la > 0.02) {
+        if (nearest > 0) label(buf, nearest - 1, inkPrev, la);
+        if (nearest < n - 1) label(buf, nearest + 1, inkNext, la);
+      }
+      softTop = inkPrev - 6 * N; softRamp = 6 * N;
+      if (st.moving || fr > 0) {
+        if (aOut > 0.02 && out >= 0 && out < n) chosen(buf, out, yOut, aOut, false, 0);
+        if (aInc > 0.02 && inc >= 0 && inc < n) chosen(buf, inc, yInc, aInc, false, 0);
+      } else chosen(buf, nearest, slotName, 1, flash, shx);
+      softTop = 0;
+      clipBot = 0;
+      hits.push({ i: nearest, x0: 0, y0: slotName - 2 * F, x1: cw, y1: slotName + BIG + 2 * F });
+    }
+    /* the bar's live line: a locked item's reason (paper, for a moment), the chosen item's status, or the note */
+    function liveLine(buf) {
+      var its = items(), it = its[clampIndex(st.pos)], text = o.note, tone = 1;
+      if (st.reasonIdx >= 0 && its[st.reasonIdx] && its[st.reasonIdx].reason) { text = its[st.reasonIdx].reason; tone = 0; }
+      else if (it && it.status) text = it.status;
+      if (!text) return;
+      text = String(text);
+      var mk = mask(text, 1, fitGap(text, 1, hasCJK(text) ? 2 : 1, cw - 8 * NF, NF));
+      plotMask(buf, mk, Math.round((cw - mk.w * NF) / 2) - mk.left * NF, recY - mk.top * NF, NF, flat(tone));
+    }
+
+    var COL32 = CODE.map(function (c) { return (0xff000000 | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0; });
+    function render(t, full) {
+      var y0 = full ? 0 : paintTop;
+      frame.set(bg.subarray(y0 * cw), y0 * cw);
+      menu(frame, t);
+      liveLine(frame);
+      for (var i = y0 * cw, n = cw * ch; i < n; i++) u32[i] = COL32[frame[i]];
+      if (full) ctx2d.putImageData(img, 0, 0);
+      else ctx2d.putImageData(img, 0, 0, 0, y0, cw, ch - y0);
+    }
+
+    /* ---------- time: still covers sleep; animated covers keep their own capped picture clock ---------- */
+    function kick() {
+      if (!raf && !dead && !hidden()) raf = requestAnimationFrame(tick);
+    }
+    function onVisibility() {
+      if (hidden()) {
+        if (raf !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+        raf = null;
+      } else { lastPaintAt = null; kick(); }
+    }
+    function tick(t) {
+      raf = null;
+      if (dead || canvas.isConnected === false || hidden()) return;
+      /* an animation starts on the frame after it was asked for, on the frames' own clock */
+      t = t || 1e-3;
+      var painted = false;
+      if (hasPaint()) {
+        if (animationStart === null) animationStart = t;
+        var fps = o.art.fps > 0 ? o.art.fps : 30;
+        if (lastPaintAt === null || t - lastPaintAt >= 1000 / fps) {
+          o.art.paint(o.art.px, Math.max(0, (t - animationStart) / 1000));
+          painted = true;
+          lastPaintAt = t;
+          scene();
+          fullNext = true;
+        }
+      }
+      if (st.moving && st.t0 === null) st.t0 = t;
+      if (st.flashT0 === -1) st.flashT0 = t;
+      if (st.shakeT0 === -1) st.shakeT0 = t;
+      if (st.moving) {
+        var p = (t - st.t0) / st.dur;
+        if (p >= 1) { st.pos = st.to; st.moving = false; }
+        else st.pos = st.from + (st.to - st.from) * (1 - Math.pow(1 - p, 3));
+      }
+      if (hasPaint() && !painted && !st.moving && !st.shakeT0 && !st.flashT0 && !st.drag &&
+          !fullNext) {
+        kick();
+        return;
+      }
+      render(t, fullNext);
+      fullNext = false;
+      if (st.moving || st.shakeT0 || st.flashT0 || hasPaint()) kick();
+    }
+
+    function moved(i) { if (i !== st.seen) { st.seen = i; if (o.onMove) o.onMove(i); } }
+    function rollTo(target) {
+      if (!items().length) return false;
+      target = clampIndex(target);
+      var d = target - current();
+      if (d === 0) return false;
+      st.from = st.pos; st.to = target; st.dir = d > 0 ? 1 : -1;
+      st.t0 = null; st.dur = ROLL_MS * Math.min(1.9, Math.abs(d)); st.moving = true;
+      moved(target);
+      kick();
+      return true;
+    }
+    function pick(i) {
+      var it = items()[i];
+      if (!it) return;
+      if (st.moving) { st.pos = st.to; st.moving = false; }
+      if (it.locked) {
+        /* a shake, and the reason on the bar for a moment */
+        st.shakeT0 = -1;
+        st.reasonIdx = i;
+        if (st.reasonTimer) clearTimeout(st.reasonTimer);
+        st.reasonTimer = setTimeout(function () { st.reasonIdx = -1; st.reasonTimer = null; fullNext = true; kick(); }, REASON_MS);
+        kick();
+        if (o.onLocked) o.onLocked(i);
+        return;
+      }
+      st.flashT0 = -1;
+      kick();
+      if (o.onPick) o.onPick(i);
+    }
+    function press(b) {
+      if (dead) return false;
+      if (b === "up" || b === "down") { rollTo(current() + (b === "down" ? 1 : -1)); return true; }
+      if (b === "a" || b === "start") { pick(current()); return true; }
+      return false;
+    }
+
+    /* ---------- touch, in the canvas's own pixels ---------- */
+    function at(e) {
+      var r = canvas.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * (cw / r.width), y: (e.clientY - r.top) * (ch / r.height) };
+    }
+    function onDown(e) {
+      if (!ready) return;
+      try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+      var p = at(e);
+      st.drag = { x: p.x, y: p.y, start: current(), moved: false };
+    }
+    function onMoveP(e) {
+      var d = st.drag;
+      if (!d) return;
+      var dy = at(e).y - d.y;
+      if (!d.moved && Math.abs(dy) > 6 * dpr) d.moved = true;
+      if (!d.moved) return;
+      st.moving = false;
+      st.dir = dy < 0 ? 1 : -1;
+      st.pos = Math.max(0, Math.min(items().length - 1, d.start - dy / (BIG * 1.1)));
+      moved(clampIndex(st.pos));
+      kick();
+    }
+    function onUp(e) {
+      var d = st.drag;
+      if (!d) return;
+      st.drag = null;
+      if (!d.moved) {
+        var p = at(e);
+        for (var i = 0; i < hits.length; i++) {
+          var r = hits[i];
+          if (p.x < r.x0 || p.x > r.x1 || p.y < r.y0 || p.y > r.y1) continue;
+          if (r.i === current()) pick(r.i); else rollTo(r.i);
+          return;
+        }
+        return;
+      }
+      /* let go: the menu settles on the nearest item */
+      var target = clampIndex(st.pos);
+      st.from = st.pos; st.to = target; st.dir = target >= st.pos ? 1 : -1;
+      st.t0 = null; st.dur = ROLL_MS; st.moving = true;
+      moved(target);
+      kick();
+    }
+    function onResize() {
+      if (dead) return;
+      if (canvas.isConnected === false) { removeEventListener("resize", onResize); return; }
+      layout(); fullNext = true; kick();
+    }
+    function onCancel() { st.drag = null; }
+    /* the screen is going: the resize and pointer listeners and any queued frame go with it, and nothing that
+       arrives late can draw into a canvas the app has dropped */
+    function destroy() {
+      if (dead) return;
+      dead = true;
+      removeEventListener("resize", onResize);
+      if (visibilityListening && typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+      visibilityListening = false;
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMoveP);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onCancel);
+      if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+      raf = null;
+      if (st.reasonTimer) { clearTimeout(st.reasonTimer); st.reasonTimer = null; }
+      st.drag = null;
+    }
+
+    set(opts || {});
+    canvas.style.touchAction = "none";
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointermove", onMoveP);
+    canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointercancel", onCancel);
+    addEventListener("resize", onResize);
+    ready = true;
+    syncVisibility();
+    /* an animated cover is painted before its first frame too, so the unpainted picture never shows */
+    if (hasPaint()) o.art.paint(o.art.px, 0);
+    layout();
+    render(0, true);
+    fullNext = false;
+    if (hasPaint()) kick();
+
+    return {
+      press: press,
+      set: set,
+      index: current,
+      redraw: function () { if (dead) return; layout(); fullNext = true; kick(); },
+      destroy: destroy
+    };
+  }
+
+  return { VERSION: VERSION, font: font, mount: mount };
+})();
+if (typeof window !== "undefined") window.LoTitle = LoTitle;
+</script>
 <script data-lo-font="lopix12">
 /*
 lopix12: a 12-pixel bitmap font for Lo-PDA apps.
@@ -803,7 +1505,9 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 */
-LoGame.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicAAA==","1":"6:AAIYIIIIIIcAAA==","2":"6:AAciCCEIQg+AAA==","3":"6:AAciCCMCCicAAA==","4":"6:AAEMMUUk+EEAAA==","5":"6:AA+ggg8CCicAAA==","6":"6:AAcigg8iiicAAA==","7":"6:AA+CCEEIIIIAAA==","8":"6:AAciiiciiicAAA==","9":"6:AAciiieCCicAAA=="," ":"6:AAAAAAAAAAAAAA==","!":"4:AEREREBAAA==","\"":"6:AAUUUAAAAAAAAA==","#":"7:AAEiT8kSJPyRIAAA","$":"6:AIcqoocKKqcIAA==","%":"8:AABEpEgIECAkSkQAAA==","&":"7:AADCRIYZSokR0AAA","'":"4:AERAAAAAAA==","(":"6:AEIIQQQQQIIEAA==",")":"6:AQIIEEEEEIIQAA==","*":"6:AAAAAIqcqIAAAA==","+":"6:AAAAAII+IIAAAA==",",":"4:AAAAAABEgA==","-":"6:AAAAAAA+AAAAAA==",".":"4:AAAAAABAAA==","/":"6:ACCEEIIIQQggAA==",":":"4:AAAEAABAAA==",";":"4:AAAEAABEgA==","<":"5:AAABERBBBAAA","=":"6:AAAAAA+A+AAAAA==",">":"5:AAAIIIIiIAAA","?":"6:AAciCCEIIAIAAA==","@":"8:AAA4RJqqqqqqtkA8AA==","A":"8:AAAQECgoRHxEgoIAAA==","B":"7:AAPkKFC+QoUL4AAA","C":"7:AADiKBAgQICI4AAA","D":"7:AAPESFChQoUTwAAA","E":"7:AAP0CBA+QIED8AAA","F":"7:AAP0CBA+QIECAAAA","G":"7:AADiKBAgRoSI8AAA","H":"7:AAIUKFC/QoUKEAAA","I":"4:AORERETgAA==","J":"6:AACCCCCCiicAAA==","K":"7:AAIUSRQwUJESEAAA","L":"6:AAgggggggg+AAA==","M":"8:AACCgsbGqqqSkpIAAA==","N":"7:AAIWKlSlSo0aEAAA","O":"8:AAA4RIKCgoKCRDgAAA==","P":"7:AAPkKFC+QIECAAAA","Q":"8:AAA4RIKCgoKKRDoAAA==","R":"7:AAPkKFC+SIkSEAAA","S":"7:AAHkKAgMBAUJ4AAA","T":"8:AAD+EBAQEBAQEBAAAA==","U":"7:AAIUKFChQoUJ4AAA","V":"8:AACCgkRERCgoEBAAAA==","W":"10:AAAIiiKIlUVRVCIIgiAAAAA=","X":"8:AACCREQoEChERIIAAA==","Y":"8:AACCREQoKBAQEBAAAA==","Z":"7:AAPwIIIIEEED8AAA","[":"6:AcQQQQQQQQQcAA==","\\":"6:AggQQIIIEECCAA==","]":"6:AcEEEEEEEEEcAA==","^":"6:AAIUiAAAAAAAAA==","_":"6:AAAAAAAAAAAA+A==","`":"5:ABBAAAAAAAAA","a":"6:AAAAAcCeiieAAA==","b":"6:AAggg8iiii8AAA==","c":"6:AAAAAciggicAAA==","d":"6:AACCCeiiiieAAA==","e":"6:AAAAAci+gicAAA==","f":"5:AAyEeQhCEAAA","g":"6:AAAAAeiiiieCcA==","h":"6:AAgggsyiiiiAAA==","i":"4:AEAMRETgAA==","j":"4:ACAOIiIiwA==","k":"6:AAgggiswokiAAA==","l":"4:AMRERERgAA==","m":"8:AAAAAADskpKSkpIAAA==","n":"6:AAAAAsyiiiiAAA==","o":"6:AAAAAciiiicAAA==","p":"6:AAAAA8iiii8ggA==","q":"6:AAAAAeiiiieCCA==","r":"5:AAAAWxCEIAAA","s":"6:AAAAAciYEicAAA==","t":"5:ABCEeQhCDAAA","u":"6:AAAAAiiiimaAAA==","v":"6:AAAAAiiUUIIAAA==","w":"8:AAAAAACSkqqqREQAAA==","x":"6:AAAAAiUIIUiAAA==","y":"6:AAAAAiiiUUIIwA==","z":"6:AAAAA+EIQg+AAA==","{":"7:ADCBAgQQECBAgMAA","|":"4:BEREREREAA==","}":"7:AMBAgQICCBAgQwAA","~":"6:AAAAAQqEAAAAAA==","·":"12:AAAAAAAAAAAABgBgAAAAAAAAAAA=","×":"6:AAAAAiUIUiAAAA==","—":"12:AAAAAAAAAAAA/+AAAAAAAAAAAAA=","“":"12:AAAkBIBsBsAAAAAAAAAAAAAAAAA=","”":"12:AAbAbAJASAAAAAAAAAAAAAAAAAA=","…":"12:AAAAAAAAAAAAZmZmAAAAAAAAAAA=","←":"12:AAAAAAAAIAQA/+QAIAAAAAAAAAA=","↑":"12:AABADgFQBABABABABABABABAAAA=","→":"12:AAAAAAAAAIAE/+AEAIAAAAAAAAA=","↓":"12:AABABABABABABABABAFQDgBAAAA=","▼":"12:AAAAf8f8P4P4HwHwDgDgBAAAAAA=","　":"12:AAAAAAAAAAAAAAAAAAAAAAAAAAA=","、":"12:AAAAAAAAAAAAAAAAAAQAMAEAAAA=","。":"12:AAAAAAAAAAAAAAAAMASASAMAAAA=","一":"12:AAAAAAAAAAAA/+AAAAAAAAAAAAA=","三":"12:AAf8AAAAAAAAP4AAAAAAAA/+AAA=","上":"12:AABABABABAB8BABABABABA/+AAA=","下":"12:AA/+BABABABQBIBEBABABABAAAA=","不":"12:AA/+AgBADAFQJIxEBCBABABAAAA=","与":"12:AAEAH+EAIAP+ACAC/yACACAcAAA=","两":"12:AA/+EQEQ/+kSkSqqxGgCgCgOAAA=","个":"12:AABACgEQIIxGBABABABABABAAAA=","中":"12:AABABA/+hChChC/+BABABABAAAA=","为":"12:AARAJABA/+BCBSCKCKECICwMAAA=","主":"12:AACABA/+BABABAf8BABABA/+AAA=","久":"12:AAEAEAHwIQQQggBACgEQIIwGAAA=","么":"12:AACACAEQEQIgQghACEEEIafiAAA=","义":"12:AACAREREIIIIEQCgBACgMYwGAAA=","之":"12:AACABA/8AIAQAgBACAMATAg+AAA=","也":"12:AABAJAJMJ0PE5EJMJAICICH+AAA=","书":"12:AACICEf4CICI/+CCCCCCCMCAAAA=","了":"12:AAf8AEAIAQAgAgAgAgAgAgDgAAA=","事":"12:AABA/+JIJIf8BE/+BEf8BAHAAAA=","二":"12:AAAAf8AAAAAAAAAAAAAA/+AAAAA=","五":"12:AAf8CACACAf4EIEIEIIIII/+AAA=","人":"12:AABABABABACgCgEQEQIIQEgCAAA=","什":"12:AAEQEQIQIQb+oQIQIQIQIQIQAAA=","仍":"12:AAL8JERERIxORCRCRCSCSCUMAAA=","从":"12:AAEQEQEQEQEQKoKoKoREREiCAAA=","他":"12:AAIQKQSWS63SSSSWSQSCSCR+AAA=","以":"12:AAAISIRIRIQIQISQUQYoREGCAAA=","们":"12:AAKeJCQCSCyCSCSCSCSCSCSOAAA=","件":"12:AAKQKQT+UQwQQQX+QQQQQQQQAAA=","伏":"12:AAEUESIQL+YQooIoIoJEJEKCAAA=","优":"12:AAIoIkQgX+wgRQRQRQSSSSUeAAA=","会":"12:AABACgMYwGP4AAAA/+EAIIf0AAA=","传":"12:AAIQL8QgQg3+RAT8QERIQwQIAAA=","似":"12:AAIkKUSUSEyESISoTUSUQiRCAAA=","但":"12:AAL8KESESEz8SESESET8QAX+AAA=","位":"12:AAIgIQX+QAyESERERIRIQQX+AAA=","住":"12:AAIgIQX+QQwQQQT8QQQQQQX+AAA=","余":"12:AADgEQII32BABAf8BAJIxGDAAAA=","作":"12:AAJAJAR+Sg0gQ+QgQgQ+QgQgAAA=","你":"12:AAKAL+SCUSwQRURUSSUSQQQwAAA=","佳":"12:AAIQL8QQQQ3+QAQQT8QQQQX+AAA=","便":"12:AAL+IQT+SSz+SST+RQQgRQWOAAA=","做":"12:AAKQKQXeSkyUSUXUVUVIVUXiAAA=","停":"12:AAIgP+SET8wAX+UCT8QQQQRwAAA=","儿":"12:AAEQEQEQEQEQEQEQIQISQSgeAAA=","先":"12:AAJAJAP8RABA/+EQEQESISweAAA=","入":"12:AAEACABABACgCgEQEQIIQEgCAAA=","全":"12:AABACgMYwGP4BABAf8BABA/+AAA=","八":"12:AAEQEQEQEQEQIIIIIIQEQEgCAAA=","关":"12:AAIIEQf8BABABA/+CgEQIIwGAAA=","兵":"12:AAAYPgIAP8IQIQIQ/+AAIIwGAAA=","典":"12:AACgf8SkSkf8SkSk/+AAIIwGAAA=","再":"12:AA/+BAf8REf8RERE/+QEQEQcAAA=","冤":"12:AA/+oCPwQQ/8REREf8CwEq4+AAA=","决":"12:AAggQgT8AkAkAkX+QgRQiIsGAAA=","几":"12:AAPwIQIQIQIQIQIQIQQSQSgeAAA=","出":"12:AABAREREREf8BABAhChChC/+AAA=","刀":"12:AAf+CCCCCCCCCCCCECECICwcAAA=","分":"12:AAEQEQIIIIQEv6CICIEIIIwwAAA=","切":"12:AAT+QiQiciwiQiQiUiZCRCCMAAA=","列":"12:AA/CISISPSRSZSlSCSCCECYOAAA=","初":"12:AAT+Ii8iEiIiKiciqiJCJCKMAAA=","别":"12:AA/ChShS/SIS/SJSJSRCRCmOAAA=","到":"12:AA/iEKIKRK+qEKEK/qECHi4OAAA=","前":"12:AAIIEQ/+AAfURUfURUfURETMAAA=","办":"12:AACACAf4CISMSKiKEIEIIIwwAAA=","动":"12:AAAQeQB+AS+SISQSSSmi6iBMAAA=","勇":"12:AAf4CQf8REf8RERE/+CCMCwcAAA=","勾":"12:AAIAP+ICSCiCECESISfqACAMAAA=","十":"12:AABABABABA/+BABABABABABAAAA=","半":"12:AABAREJIBAf8BABA/+BABABAAAA=","华":"12:AAEgImY4rgIiIeBA/+BABABAAAA=","单":"12:AAIIEQf8REf8REf8BA/+BABAAAA=","占":"12:AABABAB+BABABAf8QEQEQEf8AAA=","卡":"12:AABABAB8BABA/+BABQBIBEBAAAA=","却":"12:AAEAEefSESES/SISSSSWlQ5QAAA=","原":"12:AAf+QgX8UEX8UEX8QgUkUipiAAA=","去":"12:AABABAf8BABA/+CAEIEII0fEAAA=","参":"12:AAEAIIf0CA/+EQLIw2PAAYfgAAA=","双":"12:AA++CiiiiiiiiiUUUUIIUUiiAAA=","反":"12:AAA8fAQAQAf8UESIRQQgTYsGAAA=","取":"12:AA/AS+eiSiSieiSUSUXI6UCiAAA=","变":"12:AABA/+EQUUkSEQf8IIEQDg8eAAA=","口":"12:AAAAf8QEQEQEQEQEQEQEf8AAAAA=","只":"12:AAf8QEQEQEQEf8AAAAIIQEgCAAA=","可":"12:AA/+AEAEPkIkIkIkPkAEAEAcAAA=","右":"12:AACACA/+EAEAIAP8YEoEIEP8AAA=","合":"12:AABACgMYwGP4AAf8QEQEQEf8AAA=","同":"12:AA/+gCv6gCnykSkSkSnygCgOAAA=","名":"12:AACAD8EEaIBQAgH+8CECECH+AAA=","后":"12:AAA8fAQAQAf+QAX8UEUEUEn8AAA=","向":"12:AACAEA/+gCnykSkSkSnygCgOAAA=","员":"12:AAP4IIP4AAf8QERERECgMYwGAAA=","呼":"12:AAAO7woQqSpUoQr+oQ4QAQBwAAA=","命":"12:AABACgMY32AAe8SkSkSkesAgAAA=","和":"12:AADAceESES/SESMSWSlSEeEAAAA=","哪":"12:AAHu6qqqvqqsqqvqqq6uEoJoAAA=","四":"12:AA/+kSkSkSkSkSoewCgCgC/+AAA=","回":"12:AA/+gCgCnykSkSkSnygCgC/+AAA=","困":"12:AA/+gChChCv6jilSpKhCgC/+AAA=","圈":"12:AA/+lSv6iC/+kSvq0mlikK/+AAA=","在":"12:AACACA/+EAEQIQb+oQIQIQL+AAA=","地":"12:AAQQSQSW66XSSSSWaQyCCCB+AAA=","块":"12:AAQgQgT84kQkQkX+YgxQCIMGAAA=","堵":"12:AAQgT6Qk4oX+QgR8bE18BEB8AAA=","塞":"12:AABA/+kSf8EQ/+IIREv6BA/+AAA=","填":"12:AAIQL+IQ98JEJ8JENEz+BECCAAA=","墙":"12:AAQQT+RU4QX+QAT+aCy6CqD+AAA=","声":"12:AABA/+BAf8AAf8REf8QAQAgAAAA=","处":"12:AAIIIIPIRIRMpKKIKIEILAw+AAA=","复":"12:AAQAf+oEP8IEP8CAH8cIDw8OAAA=","多":"12:AABAD4cICQBoGe4iHCAkAYPgAAA=","够":"12:AAIQPeRihUdIVwVeVidUBIGwAAA=","大":"12:AABABABA/+BACgCgEQEQIIwGAAA=","天":"12:AAf8BABABA/+BACgCgEQIIwGAAA=","太":"12:AABABABA/+BACgCgEQEQKIxGAAA=","央":"12:AABABAf8RERERE/+CgEQIIwGAAA=","头":"12:AAIgEgQgIgAg/+BABQCIMEwCAAA=","好":"12:AAJ8IE8IUQUQX+kQUQIQUQhwAAA=","如":"12:AAIAI++iSiSiiikiUiIiU+iAAAA=","始":"12:AAIQIQ8kVEX6UAl+VCJCVCh+AAA=","子":"12:AAf4AIAQAgBA/+BABABABAHAAAA=","存":"12:AACA/+EAJ8IIYQoQL+IQIQIwAAA=","学":"12:AASEJI/+gCv6AQBg/+BABAHAAAA=","它":"12:AABA/+gCoCIIIwPAIAICICH+AAA=","守":"12:AABA/+gCgSAQ/+AQIQEQAQBwAAA=","安":"12:AABA/+gCCACA/+EIIIEQDg8eAAA=","完":"12:AABA/+gCv6AAAA/+EQEQISweAAA=","定":"12:AABA/+gCAAf8BAJAJ8JAXAg+AAA=","实":"12:AABA/+gCoiEgQgIg/+BQGI4GAAA=","容":"12:AABA/+kSZMCgMYwGP4IIIIP4AAA=","宽":"12:AABA/+kSf8EQP4IIJIJICi8+AAA=","将":"12:AAIeLiokYYLgIEb+oEJEIkIMAAA=","小":"12:AABABABAJIJERERChCBABAHAAAA=","少":"12:AABABAJIJERChCBIAQBgGA4AAAA=","就":"12:AAIU+SAQ/+iQio+oIoqqqqZOAAA=","尽":"12:AAP8IEIEP8IIIITEgyAAGABwAAA=","局":"12:AAf8QEf8QAf+QCXyUSUSXygMAAA=","层":"12:AAf+QCQCf+QAX8QAf+SAUEv6AAA=","峰":"12:AAIQIeqiqcrqq8qIq++IB+AIAAA=","左":"12:AACACA/+CAEAEAL+IQQQgQH+AAA=","巧":"12:AAD+8gIgJAJ+ICICMCwCACAMAAA=","己":"12:AAf8AEAEAEAEf8QAQAQCQCP+AAA=","已":"12:AAf8AEAEQEQEf8QAQAQCQCP+AAA=","布":"12:AACA/+EAIgQgv8IkIkIkIsAgAAA=","师":"12:AAL+oQoQr+qSqSqSKSKWQQgQAAA=","常":"12:AAJI/+gCv6IIP4BAf8RERMBAAAA=","平":"12:AAf8BAREJIBA/+BABABABABAAAA=","年":"12:AAIAP+QgggP8IgIg/+AgAgAgAAA=","并":"12:AAIIEQ/+EQEQEQ/+EQEQIQwQAAA=","序":"12:AAAgf+QAX8QIRQf+QiQkQgjgAAA=","底":"12:AAAgf+QEX4UQUQX+UQUIVKmmAAA=","度":"12:AAAgf+SIf+SIT4QAX8SIRwuOAAA=","建":"12:AA4gL8Qkn+4kL8ogr8QgYgn+AAA=","开":"12:AA/+IIIIIIII/+IIIIQIQIgIAAA=","式":"12:AAAUAS/+AQAQ/QEQEIEKHG4CAAA=","当":"12:AABAREJIBAf8AEAEf8AEAEf8AAA=","录":"12:AAf8AEf8AE/+BAREJoDQNIzGAAA=","往":"12:AAIgQQn+IQQQwQT8QQQQQQX+AAA=","径":"12:AAL8QEgIIQRo2GR8QQQQQQT+AAA=","很":"12:AAL8SEj8KESEz8SSSUSISkTCAAA=","循":"12:AAL+SIj+KIS+yiS+SiS+SiU+AAA=","必":"12:AACABIBIEIUQUUUilCGKMIz4AAA=","思":"12:AAf8REf8REREf8AAVEUikKD4AAA=","急":"12:AAHwIQf8AEf8AEf8BAUkUKj6AAA=","总":"12:AAIIEQf8QEQEf8AAVEUikKD4AAA=","想":"12:AAI++iI+ciq+IiI+FAUkUKj6AAA=","意":"12:AABAf8EQ/+IIP4IIP4FEUqj6AAA=","懂":"12:AAJEL+pEsQr+pUJ8JUL+IQL+AAA=","戏":"12:AAAo8kEgk+XgUkIoIQUSUqhGAAA=","成":"12:AAAoAkf+QgekSkSoSQWSQqjGAAA=","或":"12:AAAoAk/+AgekSkSoeQASGq5GAAA=","战":"12:AAIUISOQIeJwIS+UiIiKiW+iAAA=","所":"12:AAGGY4QgegS+SkekQkQkQkhEAAA=","手":"12:AAA8fABABAf8BABA/+BABAHAAAA=","才":"12:AAAQAQ/+AQAwBQCQMQwQAQBwAAA=","打":"12:AAJ+II8IIIIIMI4IIIIIII44AAA=","技":"12:AAQQQQ7+QQQQb8yESERIQw3OAAA=","把":"12:AAT+SS6SSSSSb+yASASCSCx+AAA=","抬":"12:AAQgQg5ESEX6YCz8SESESEz8AAA=","拆":"12:AAQMTw6ASAT+aIyYSMSKSI0IAAA=","拖":"12:AAJAJ++QKWJaJyPS5WJQJCY+AAA=","拥":"12:AAT+SS6ST+SSaSz+SSSSSS0WAAA=","择":"12:AAT+SC5EQ4TGYQx8QQT+QQwQAAA=","拿":"12:AADgMY32AAP4IIf8BA/+BAHAAAA=","指":"12:AASCSM7wSCR+YAz+SCT+SCz+AAA=","按":"12:AAQQT+6CQQQQb+wkREQoQYzmAAA=","挑":"12:AAQoQo6qRsQoYoxsSqQoRK2OAAA=","挡":"12:AAQQSS5UQQT+YCwCT+QCQCz+AAA=","挥":"12:AAT+SC4gT+RAaQz+QQT+QQwQAAA=","挪":"12:AAXuSq6qXqSsaq3qSqSuSo1oAAA=","换":"12:AAQgQ45IT8SUaUyUX+QoRE2CAAA=","排":"12:AAQoQo7uQoQobuwoQoTuQowoAAA=","推":"12:AARQRI7+WIT+aIyIT+SISIz+AAA=","提":"12:AAT8SE78SET8YA3+RQReSw0OAAA=","插":"12:AAQMRw4QT+QQZQyWSSTWSSz+AAA=","撤":"12:AARIXo6OUqXScq3qUqXkUq1yAAA=","操":"12:AAR8RE58TuSqbuwQT+Q4RUySAAA=","改":"12:AAAg8gE+FEGk8kgogokQoozGAAA=","放":"12:AAQgIg++REQkekSoSoSQSonGAAA=","数":"12:AAlQWQ/eMkWUlUIU/UJIOUxiAAA=","整":"12:AAEQ/+VUfUOIVU/+BAJ8JA/+AAA=","斜":"12:AAMESkgU8EJEIk8GIcrkoEIEAAA=","新":"12:AAEG/YRQKQ/eEU/UEUVUkkMkAAA=","方":"12:AACABA/+CACAD8CEEEEEIEwYAAA=","旁":"12:AABA/+EQ/+gCBA/+CAH8IEwYAAA=","旋":"12:AARAR+9AR+SScQVeVQlQlwOOAAA=","时":"12:AAAE8El+kEkE9EkkkkkE8EAcAAA=","易":"12:AAf8QEf8QEf8IAP+SSiSEiJMAAA=","星":"12:AAf8QEf8QEf8RAf8hAf8BA/+AAA=","昨":"12:AABA5Ap+qgsg4+ogogo+4gAgAAA=","是":"12:AAf8QEf8QEf8AA/+JAJ8XAg+AAA=","暂":"12:AAIG+4Qgo++kJEf8QEf8QEf8AAA=","更":"12:AA/+BAf8REf8REf8RAJAGA5+AAA=","曹":"12:AACg/+Cgf8Skf8Skf8IIIIP4AAA=","最":"12:AAf8QEf8QE/+SAe+SiXU6IC2AAA=","有":"12:AACA/+EAIAP8YEv8IEP8IEIcAAA=","木":"12:AABABA/+FQFQFQJIJIREhCBAAAA=","本":"12:AABABA/+FQFQFQJIJIX0hCBAAAA=","束":"12:AABA/+BAf8REREf8FQJIxGBAAAA=","来":"12:AABAf8BAJIFQ/+DgFQJIxGBAAAA=","枉":"12:AAL+IQ8QIQIQb+cQoQIQIQL+AAA=","果":"12:AAf8REf8REf8BA/+FQJIxGBAAAA=","标":"12:AAJ8IA8AL+IQYQdUpSJSKSIwAAA=","样":"12:AAJEIo/+IQIQZ8cQoQL+IQIQAAA=","格":"12:AAIgI89EKoIQYobGt8JEJEJ8AAA=","档":"12:AAIQKS9UIQL+YCcCr+ICICL+AAA=","桥":"12:AAIMJw8QL+IodEamokIkJEKEAAA=","棋":"12:AAJEL+9EJ8JEZ8dEr+IAJEKCAAA=","楚":"12:AAII++ccqqII/+BCJAJ8XAg+AAA=","楼":"12:AAKSJU/+I4JUaScgr+IkI4LGAAA=","横":"12:AAIoJ88oL+IQZ8dUp8JUJ8LGAAA=","次":"12:AAhARAR+CCEUAQQQQoQohEmCAAA=","歌":"12:AA/QqQqe6iCq/IqIqI6UCUGiAAA=","止":"12:AABABABAJAJ8JAJAJAJAJA/+AAA=","正":"12:AA/+BABABAJAJ8JAJAJAJA/+AAA=","步":"12:AABAJ8JAJA/+BAJExIAQBgeAAAA=","死":"12:AA/+IgIgOiSkS4qgEgEiIiweAAA=","段":"12:AAGcYUQUeURmeAQ+Qi+UQIR2AAA=","每":"12:AAIAP+QAv8JEIk/+REQkf+AEAAA=","比":"12:AAgggggigk+4gggggggimi4eAAA=","没":"12:AAR4JIBIhIWOAAD8SERIgwnOAAA=","法":"12:AAQQIQD8gQQQH+AgREREianiAAA=","洞":"12:AAn+UCF6kCV6FKFKVKV6kCkGAAA=","活":"12:AAQMLwAQgQX+AQAQT8SEiEj8AAA=","消":"12:AASSJUAQj+SCD+CCT+SCiCiGAAA=","清":"12:AAQQL8AQj8QQH+CET8SEj8iEAAA=","游":"12:AAkQSQPekgUcHEFIV+VIlIrYAAA=","滑":"12:AAT8KEDkikX+ECD8SET8iEiMAAA=","满":"12:AAhIX+BIn+RIH+FKVKW2kCkGAAA=","演":"12:AAgQX+ECj8QQD8CUT8SUj8mGAAA=","灵":"12:AAf8AEP8AEf8BAJERICgMYwGAAA=","点":"12:AABAB+BABAf8QEQEf8AAUkiSAAA=","然":"12:AAQUeST8qQEQUoJEyCAAUkiSAAA=","片":"12:AAIQIQIQP+IAIAP4IIQIQIgIAAA=","牌":"12:AAUgV+VSf+RSR+coVIX+UIkIAAA=","玩":"12:AAD84AQAQAX+5IRIRIaKyKEOAAA=","环":"12:AAD+8IIQIQI09SKSIQMQwQAQAAA=","现":"12:AAD86ESUSUSU6USUQQYqxKGOAAA=","生":"12:AARARAf8RAhABAf8BABABA/+AAA=","用":"12:AAf8REREf8REREf8REREREhMAAA=","留":"12:AAG+4SgSii9GAAf8REf8REf8AAA=","的":"12:AAIgQg++jCiCiS+KiKiCiC+MAAA=","盘":"12:AABAP8JEIk/+JEQsAAf8Sk/+AAA=","目":"12:AAf8QEQEf8QEQEQEf8QEQEf8AAA=","相":"12:AAJ+JC/CJ+JCdCbCp+JCJCJ+AAA=","看":"12:AAf8BAf8CA/+IEf8oEP8IEP8AAA=","眼":"12:AA78qEr86EqEr86SqUqI6kDCAAA=","着":"12:AAEQ/+CAf8EA/+IEYEv8IEP8AAA=","示":"12:AAf8AAAA/+BABAJIJERChCHAAAA=","离":"12:AABA/+EQTkUUf8BA/+kSvqgGAAA=","秀":"12:AAf8BA/+FQJIxGf4EIEOICwcAAA=","种":"12:AAEQ4QL+KS+SKSb+cQoQIQIQAAA=","移":"12:AAEQ4+LCIk8YLgY+bCskIYLgAAA=","程":"12:AAF85EJEJ88AL+YQd8oQIQL+AAA=","空":"12:AABA/+gCEQIIwGf8BABABA/+AAA=","穿":"12:AABA/+kSIIf8IQQQf+CQMQwwAAA=","窄":"12:AABA/+kSYMEAH+KAz8CAD8CAAAA=","立":"12:AACABA/+AAIIIIEIEQEQAg/+AAA=","竖":"12:AAF+lCkkkYlmEABAf8IIEQ/+AAA=","笔":"12:AAQge+lIB8eAD8eAD++ACCB+AAA=","第":"12:AAQge+lIf8BEf8RAf+FCJCxMAAA=","等":"12:AAQge+lIf8BA/+AI/+EICIA4AAA=","筛":"12:AAQge+lIAAL+oQr+qSKSSWgQAAA=","简":"12:AAQge+lIX8AEX0UUX0UUX0QMAAA=","算":"12:AAQge+lIf8QEf8QEf8EQ/+IQAAA=","系":"12:AAAcfgCIMwDAME/6BAJIxGHAAAA=","纪":"12:AAT8QEgEoEwET8iA6ACCKCx+AAA=","线":"12:AAIUISQelw4QIeRw8SAMMazmAAA=","经":"12:AAT8QEgIoQxoWGh84QAQIQz+AAA=","结":"12:AAIQIQT+kQ4QJ8QA98BENEx8AAA=","绕":"12:AAQgQmj4okwaTmgA7+AoJK2OAAA=","给":"12:AAQQQohEqCx8QAj+6CCCKCz+AAA=","统":"12:AAQgX+hApEyEX6hI5IBIKK0OAAA=","继":"12:AASISqicqIy+SIic6qCIKAz+AAA=","续":"12:AAQQR8gQr+xCSohI7+AQIkzCAAA=","维":"12:AARQRIj+qI3+SIiI7+CIKIz+AAA=","缺":"12:AAQQeQp8IUIU+UJ+qQqQqo/GAAA=","置":"12:AA/+kS/+BA/+BAP4IIP4II/+AAA=","美":"12:AAEQ/+BAf8BA/+BA/+CgMYwGAAA=","羲":"12:AAEQ/+BA/+IU/+cQrUeICaOmAAA=","羽":"12:AA++CCiiSSKKCCGGKKyyCCMMAAA=","翅":"12:AATuQi6qRmQi5mqqoiRmoAn+AAA=","翼":"12:AA++SSKKyyP4JIf8JI/+IIwGAAA=","考":"12:AACEfoCQ/+BAH8MA38AEAEA4AAA=","而":"12:AA/+BACA/+kSkSkSkSkSkSgGAAA=","能":"12:AAQmk46gAi+eiA+mi4+giimeAAA=","脚":"12:AA5OpKv65KpKv65KqKqusovYAAA=","自":"12:AABACAf8QEf8QEQEf8QEQEf8AAA=","节":"12:AAEQ/+EQAAf8CECECECYCACAAAA=","若":"12:AAEQ/+EQCA/+EAIAf8oEIEP8AAA=","菜":"12:AAEQ/+EQAcfgSEJI/+FQJIxGAAA=","落":"12:AAEQ/+EQQgJ8jEQ4DGJ8REh8AAA=","著":"12:AAEQ/+EQCCf0CI/+IEf8oEP8AAA=","虚":"12:AAB8BAf+RCR4XCR+RQVUTYv+AAA=","虽":"12:AAP4IIP4BAf8REREf8BABE/6AAA=","行":"12:AAJ8QAgAL+QIwIQIQIQIQIQ4AAA=","表":"12:AABAf8BAf8BA/+CgEi4ULIMGAAA=","被":"12:AAgQT+6SKQT+XC6iWUSISUViAAA=","要":"12:AA/+Cgf8Skf8CA/+EIMQDg8eAAA=","角":"12:AAIAPwQQ/8REf8REf8REREhMAAA=","解":"12:AAI+OSSS/mVAfUVefkVeVElEAAA=","计":"12:AAQQIQAQAQz+QQQQQQUQYQQQAAA=","让":"12:AAQQIQAQAQ4eIQIQIQKQMQL+AAA=","记":"12:AAj8QEAEAEwET8SASAWCaCR+AAA=","设":"12:AAh4RIBIBI2OQAT8SERIYwXOAAA=","读":"12:AAgQT8AQH+xCUoSIX+QQZkWCAAA=","课":"12:AAT+KSD+CSz+QQT+Q4RUaSQQAAA=","调":"12:AAj+SSC6CSy6SCS6SqW6aCUGAAA=","谱":"12:AAiEX+BIDM3+QAT8SEX8aET8AAA=","走":"12:AABAf8BABA/+BAJAJ8JAXAg+AAA=","起":"12:AAE8eEEEEE+8EgUiWiUesAj+AAA=","路":"12:AA8gk8lE+oIQIovGp8pEtEx8AAA=","身":"12:AACAP4IIP4IIP6IM/4BIGI44AAA=","车":"12:AACA/+EAJARAf8BABA/+BABAAAA=","转":"12:AAIQ98QQoQr+8gJ8ME4oIQIIAAA=","轮":"12:AAIQ8oREqCpA9EJINw5CJCI+AAA=","边":"12:AAggQgD+AiwiQiRCRCSMoAn+AAA=","过":"12:AAgIQIH+AIyIRIRIQIQ4oAn+AAA=","近":"12:AAgMTwCACAz+SISISIUIoAn+AAA=","返":"12:AAgOTwCACAz+TCSkSYVmoAn+AAA=","还":"12:AAn+QQAgAgxoSkUiQgQgoAn+AAA=","这":"12:AAggQQH+AExEQoQQQoTGoAn+AAA=","进":"12:AAhIRIH+BIxIX+RIRISIoAn+AAA=","远":"12:AAj8QAAAH+xIRISISKUOoAn+AAA=","连":"12:AAggX+BACQyQT+QQX+QQoQn+AAA=","退":"12:AAj8SED8CEz8SiSUSoTGoAn+AAA=","送":"12:AAhEQoD+AQwQT+QQQoTGoAn+AAA=","适":"12:AAgMTwAQH+wQT8SESET8oAn+AAA=","逆":"12:AAhEQoH+AQySSST+QQQgpAn+AAA=","选":"12:AAiQT8EQAQ3+RIRISKUOoAn+AAA=","通":"12:AAj8QoAQD+yST+SST+SSoAn+AAA=","道":"12:AAhIX+AgD8yET8SESET8oAn+AAA=","遥":"12:AAT+ICCkj+QQD+4QJSJ+UAj+AAA=","那":"12:AA/eJSJS/UJUJS/SJSJcRQmQAAA=","邻":"12:AAEeKSRSg0IUES/yBSScMQDQAAA=","部":"12:AAEefSASRUKU/yASfSRcRQfQAAA=","都":"12:AAIe9SKSMU/UISfSxSfcRQfQAAA=","释":"12:AAH+6CJEs4bG8QJ8cQb+oQIQAAA=","里":"12:AAf8REREf8REREf8BAf8BA/+AAA=","重":"12:AAf8BA/+REf8REf8BAf8BA/+AAA=","量":"12:AAf8QEf8QE/+REf8REf8BA/+AAA=","针":"12:AAQQcQgQ8QT+QQ8QQQUQYQQQAAA=","铺":"12:AAQUb+gQ7+SST+6ST+SSaSSWAAA=","销":"12:AASSZUgQ7+SCT+6CT+SCaCSGAAA=","锁":"12:AASSZUgQ7+SCSS6SSSQoZESCAAA=","错":"12:AARIb8hI5IX+QA78SET8aET8AAA=","键":"12:AAQIe+iK7+UKW+6IS+WIbIU+AAA=","长":"12:AAIIIQIgLAIA/+JAIgIQKIMGAAA=","门":"12:AAn+QCACgCgCgCgCgCgCgCgOAAA=","闭":"12:AAn+QCAigiv6gihiiisihigOAAA=","问":"12:AAn+QCACnykSkSkSnygCgCgOAAA=","闯":"12:AAn+QCHygSkSn6gKvqgKhygGAAA=","间":"12:AAn+QCACnykSkSnykSkSnygGAAA=","防":"12:AA4goQv+pAxAp8pEpE6EiEkYAAA=","阶":"12:AA4QoopEuCxEpEpEpE5EhEiEAAA=","随":"12:AA4Qt+qQo8xku8qkq86klAk+AAA=","难":"12:AAAo8oF+nIV+VIJIJ+VIVIh+AAA=","雨":"12:AA/+BABA/+hCpSlKhCpSlKhCAAA=","需":"12:AAf8BA/+hCtaAA/+CA/+kSkWAAA=","面":"12:AA/+BACA/+kSnykSkSnykS/+AAA=","页":"12:AA/+BAf8QERERERERECgMYwGAAA=","顶":"12:AA7+QQT+SCSSSSSSSSQoREyCAAA=","顺":"12:AAi+qIq+qiqqqqqqqqqIqUiiAAA=","须":"12:AAL+QQj+CCKSSSiSCSIoREiCAAA=","飞":"12:AA/wASAUAYAUASAQAQAKAKAEAAA=","马":"12:AAf4AIIIIIIIP+ACAC/yACAcAAA=","齐":"12:AABA/+IIEQDgMYwGIIIIIIQIAAA=","（":"12:AAAEAIAIAQAQAQAQAQAIAIAEAAA=","）":"12:AAQAIAIAEAEAEAEAEAIAIAQAAAA=","，":"12:AAAAAAAAAAAAAAAAMAMAEAIAAAA=","：":"12:AAAAAAMAMAAAAAAAAAMAMAAAAAA=","；":"12:AAAAAAMAMAAAAAAAMAMAEAIAAAA=","？":"12:AAAAcAiAiACAEAIAIAAAIAAAAAA="}});
+var LO_FONT = {"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicAAA==","1":"6:AAIYIIIIIIcAAA==","2":"6:AAciCCEIQg+AAA==","3":"6:AAciCCMCCicAAA==","4":"6:AAEMMUUk+EEAAA==","5":"6:AA+ggg8CCicAAA==","6":"6:AAcigg8iiicAAA==","7":"6:AA+CCEEIIIIAAA==","8":"6:AAciiiciiicAAA==","9":"6:AAciiieCCicAAA=="," ":"6:AAAAAAAAAAAAAA==","!":"4:AEREREBAAA==","\"":"6:AAUUUAAAAAAAAA==","#":"7:AAEiT8kSJPyRIAAA","$":"6:AIcqoocKKqcIAA==","%":"8:AABEpEgIECAkSkQAAA==","&":"7:AADCRIYZSokR0AAA","'":"4:AERAAAAAAA==","(":"6:AEIIQQQQQIIEAA==",")":"6:AQIIEEEEEIIQAA==","*":"6:AAAAAIqcqIAAAA==","+":"6:AAAAAII+IIAAAA==",",":"4:AAAAAABEgA==","-":"6:AAAAAAA+AAAAAA==",".":"4:AAAAAABAAA==","/":"6:ACCEEIIIQQggAA==",":":"4:AAAEAABAAA==",";":"4:AAAEAABEgA==","<":"5:AAABERBBBAAA","=":"6:AAAAAA+A+AAAAA==",">":"5:AAAIIIIiIAAA","?":"6:AAciCCEIIAIAAA==","@":"8:AAA4RJqqqqqqtkA8AA==","A":"8:AAAQECgoRHxEgoIAAA==","B":"7:AAPkKFC+QoUL4AAA","C":"7:AADiKBAgQICI4AAA","D":"7:AAPESFChQoUTwAAA","E":"7:AAP0CBA+QIED8AAA","F":"7:AAP0CBA+QIECAAAA","G":"7:AADiKBAgRoSI8AAA","H":"7:AAIUKFC/QoUKEAAA","I":"4:AORERETgAA==","J":"6:AACCCCCCiicAAA==","K":"7:AAIUSRQwUJESEAAA","L":"6:AAgggggggg+AAA==","M":"8:AACCgsbGqqqSkpIAAA==","N":"7:AAIWKlSlSo0aEAAA","O":"8:AAA4RIKCgoKCRDgAAA==","P":"7:AAPkKFC+QIECAAAA","Q":"8:AAA4RIKCgoKKRDoAAA==","R":"7:AAPkKFC+SIkSEAAA","S":"7:AAHkKAgMBAUJ4AAA","T":"8:AAD+EBAQEBAQEBAAAA==","U":"7:AAIUKFChQoUJ4AAA","V":"8:AACCgkRERCgoEBAAAA==","W":"10:AAAIiiKIlUVRVCIIgiAAAAA=","X":"8:AACCREQoEChERIIAAA==","Y":"8:AACCREQoKBAQEBAAAA==","Z":"7:AAPwIIIIEEED8AAA","[":"6:AcQQQQQQQQQcAA==","\\":"6:AggQQIIIEECCAA==","]":"6:AcEEEEEEEEEcAA==","^":"6:AAIUiAAAAAAAAA==","_":"6:AAAAAAAAAAAA+A==","`":"5:ABBAAAAAAAAA","a":"6:AAAAAcCeiieAAA==","b":"6:AAggg8iiii8AAA==","c":"6:AAAAAciggicAAA==","d":"6:AACCCeiiiieAAA==","e":"6:AAAAAci+gicAAA==","f":"5:AAyEeQhCEAAA","g":"6:AAAAAeiiiieCcA==","h":"6:AAgggsyiiiiAAA==","i":"4:AEAMRETgAA==","j":"4:ACAOIiIiwA==","k":"6:AAgggiswokiAAA==","l":"4:AMRERERgAA==","m":"8:AAAAAADskpKSkpIAAA==","n":"6:AAAAAsyiiiiAAA==","o":"6:AAAAAciiiicAAA==","p":"6:AAAAA8iiii8ggA==","q":"6:AAAAAeiiiieCCA==","r":"5:AAAAWxCEIAAA","s":"6:AAAAAciYEicAAA==","t":"5:ABCEeQhCDAAA","u":"6:AAAAAiiiimaAAA==","v":"6:AAAAAiiUUIIAAA==","w":"8:AAAAAACSkqqqREQAAA==","x":"6:AAAAAiUIIUiAAA==","y":"6:AAAAAiiiUUIIwA==","z":"6:AAAAA+EIQg+AAA==","{":"7:ADCBAgQQECBAgMAA","|":"4:BEREREREAA==","}":"7:AMBAgQICCBAgQwAA","~":"6:AAAAAQqEAAAAAA==","·":"12:AAAAAAAAAAAABgBgAAAAAAAAAAA=","×":"6:AAAAAiUIUiAAAA==","—":"12:AAAAAAAAAAAA/+AAAAAAAAAAAAA=","“":"12:AAAkBIBsBsAAAAAAAAAAAAAAAAA=","”":"12:AAbAbAJASAAAAAAAAAAAAAAAAAA=","…":"12:AAAAAAAAAAAAZmZmAAAAAAAAAAA=","↑":"12:AABADgFQBABABABABABABABAAAA=","↓":"12:AABABABABABABABABAFQDgBAAAA=","▼":"12:AAAAf8f8P4P4HwHwDgDgBAAAAAA=","　":"12:AAAAAAAAAAAAAAAAAAAAAAAAAAA=","、":"12:AAAAAAAAAAAAAAAAAAQAMAEAAAA=","。":"12:AAAAAAAAAAAAAAAAMASASAMAAAA=","一":"12:AAAAAAAAAAAA/+AAAAAAAAAAAAA=","三":"12:AAf8AAAAAAAAP4AAAAAAAA/+AAA=","上":"12:AABABABABAB8BABABABABA/+AAA=","下":"12:AA/+BABABABQBIBEBABABABAAAA=","不":"12:AA/+AgBADAFQJIxEBCBABABAAAA=","与":"12:AAEAH+EAIAP+ACAC/yACACAcAAA=","两":"12:AA/+EQEQ/+kSkSqqxGgCgCgOAAA=","个":"12:AABACgEQIIxGBABABABABABAAAA=","中":"12:AABABA/+hChChC/+BABABABAAAA=","为":"12:AARAJABA/+BCBSCKCKECICwMAAA=","主":"12:AACABA/+BABABAf8BABABA/+AAA=","久":"12:AAEAEAHwIQQQggBACgEQIIwGAAA=","么":"12:AACACAEQEQIgQghACEEEIafiAAA=","义":"12:AACAREREIIIIEQCgBACgMYwGAAA=","之":"12:AACABA/8AIAQAgBACAMATAg+AAA=","也":"12:AABAJAJMJ0PE5EJMJAICICH+AAA=","书":"12:AACICEf4CICI/+CCCCCCCMCAAAA=","了":"12:AAf8AEAIAQAgAgAgAgAgAgDgAAA=","事":"12:AABA/+JIJIf8BE/+BEf8BAHAAAA=","二":"12:AAAAf8AAAAAAAAAAAAAA/+AAAAA=","五":"12:AAf8CACACAf4EIEIEIIIII/+AAA=","人":"12:AABABABABACgCgEQEQIIQEgCAAA=","什":"12:AAEQEQIQIQb+oQIQIQIQIQIQAAA=","仍":"12:AAL8JERERIxORCRCRCSCSCUMAAA=","从":"12:AAEQEQEQEQEQKoKoKoREREiCAAA=","他":"12:AAIQKQSWS63SSSSWSQSCSCR+AAA=","以":"12:AAAISIRIRIQIQISQUQYoREGCAAA=","们":"12:AAKeJCQCSCyCSCSCSCSCSCSOAAA=","件":"12:AAKQKQT+UQwQQQX+QQQQQQQQAAA=","伏":"12:AAEUESIQL+YQooIoIoJEJEKCAAA=","优":"12:AAIoIkQgX+wgRQRQRQSSSSUeAAA=","会":"12:AABACgMYwGP4AAAA/+EAIIf0AAA=","传":"12:AAIQL8QgQg3+RAT8QERIQwQIAAA=","似":"12:AAIkKUSUSEyESISoTUSUQiRCAAA=","但":"12:AAL8KESESEz8SESESET8QAX+AAA=","位":"12:AAIgIQX+QAyESERERIRIQQX+AAA=","住":"12:AAIgIQX+QQwQQQT8QQQQQQX+AAA=","余":"12:AADgEQII32BABAf8BAJIxGDAAAA=","作":"12:AAJAJAR+Sg0gQ+QgQgQ+QgQgAAA=","你":"12:AAKAL+SCUSwQRURUSSUSQQQwAAA=","佳":"12:AAIQL8QQQQ3+QAQQT8QQQQX+AAA=","便":"12:AAL+IQT+SSz+SST+RQQgRQWOAAA=","做":"12:AAKQKQXeSkyUSUXUVUVIVUXiAAA=","停":"12:AAIgP+SET8wAX+UCT8QQQQRwAAA=","儿":"12:AAEQEQEQEQEQEQEQIQISQSgeAAA=","先":"12:AAJAJAP8RABA/+EQEQESISweAAA=","入":"12:AAEACABABACgCgEQEQIIQEgCAAA=","全":"12:AABACgMYwGP4BABAf8BABA/+AAA=","八":"12:AAEQEQEQEQEQIIIIIIQEQEgCAAA=","关":"12:AAIIEQf8BABABA/+CgEQIIwGAAA=","兵":"12:AAAYPgIAP8IQIQIQ/+AAIIwGAAA=","典":"12:AACgf8SkSkf8SkSk/+AAIIwGAAA=","再":"12:AA/+BAf8REf8RERE/+QEQEQcAAA=","冤":"12:AA/+oCPwQQ/8REREf8CwEq4+AAA=","决":"12:AAggQgT8AkAkAkX+QgRQiIsGAAA=","几":"12:AAPwIQIQIQIQIQIQIQQSQSgeAAA=","出":"12:AABAREREREf8BABAhChChC/+AAA=","刀":"12:AAf+CCCCCCCCCCCCECECICwcAAA=","分":"12:AAEQEQIIIIQEv6CICIEIIIwwAAA=","切":"12:AAT+QiQiciwiQiQiUiZCRCCMAAA=","列":"12:AA/CISISPSRSZSlSCSCCECYOAAA=","初":"12:AAT+Ii8iEiIiKiciqiJCJCKMAAA=","别":"12:AA/ChShS/SIS/SJSJSRCRCmOAAA=","到":"12:AA/iEKIKRK+qEKEK/qECHi4OAAA=","前":"12:AAIIEQ/+AAfURUfURUfURETMAAA=","办":"12:AACACAf4CISMSKiKEIEIIIwwAAA=","动":"12:AAAQeQB+AS+SISQSSSmi6iBMAAA=","勇":"12:AAf4CQf8REf8RERE/+CCMCwcAAA=","勾":"12:AAIAP+ICSCiCECESISfqACAMAAA=","十":"12:AABABABABA/+BABABABABABAAAA=","半":"12:AABAREJIBAf8BABA/+BABABAAAA=","华":"12:AAEgImY4rgIiIeBA/+BABABAAAA=","单":"12:AAIIEQf8REf8REf8BA/+BABAAAA=","占":"12:AABABAB+BABABAf8QEQEQEf8AAA=","卡":"12:AABABAB8BABA/+BABQBIBEBAAAA=","却":"12:AAEAEefSESES/SISSSSWlQ5QAAA=","原":"12:AAf+QgX8UEX8UEX8QgUkUipiAAA=","去":"12:AABABAf8BABA/+CAEIEII0fEAAA=","参":"12:AAEAIIf0CA/+EQLIw2PAAYfgAAA=","双":"12:AA++CiiiiiiiiiUUUUIIUUiiAAA=","反":"12:AAA8fAQAQAf8UESIRQQgTYsGAAA=","取":"12:AA/AS+eiSiSieiSUSUXI6UCiAAA=","变":"12:AABA/+EQUUkSEQf8IIEQDg8eAAA=","口":"12:AAAAf8QEQEQEQEQEQEQEf8AAAAA=","只":"12:AAf8QEQEQEQEf8AAAAIIQEgCAAA=","可":"12:AA/+AEAEPkIkIkIkPkAEAEAcAAA=","右":"12:AACACA/+EAEAIAP8YEoEIEP8AAA=","合":"12:AABACgMYwGP4AAf8QEQEQEf8AAA=","同":"12:AA/+gCv6gCnykSkSkSnygCgOAAA=","名":"12:AACAD8EEaIBQAgH+8CECECH+AAA=","后":"12:AAA8fAQAQAf+QAX8UEUEUEn8AAA=","向":"12:AACAEA/+gCnykSkSkSnygCgOAAA=","员":"12:AAP4IIP4AAf8QERERECgMYwGAAA=","呼":"12:AAAO7woQqSpUoQr+oQ4QAQBwAAA=","命":"12:AABACgMY32AAe8SkSkSkesAgAAA=","和":"12:AADAceESES/SESMSWSlSEeEAAAA=","哪":"12:AAHu6qqqvqqsqqvqqq6uEoJoAAA=","四":"12:AA/+kSkSkSkSkSoewCgCgC/+AAA=","回":"12:AA/+gCgCnykSkSkSnygCgC/+AAA=","困":"12:AA/+gChChCv6jilSpKhCgC/+AAA=","圈":"12:AA/+lSv6iC/+kSvq0mlikK/+AAA=","在":"12:AACACA/+EAEQIQb+oQIQIQL+AAA=","地":"12:AAQQSQSW66XSSSSWaQyCCCB+AAA=","块":"12:AAQgQgT84kQkQkX+YgxQCIMGAAA=","堵":"12:AAQgT6Qk4oX+QgR8bE18BEB8AAA=","塞":"12:AABA/+kSf8EQ/+IIREv6BA/+AAA=","填":"12:AAIQL+IQ98JEJ8JENEz+BECCAAA=","墙":"12:AAQQT+RU4QX+QAT+aCy6CqD+AAA=","声":"12:AABA/+BAf8AAf8REf8QAQAgAAAA=","处":"12:AAIIIIPIRIRMpKKIKIEILAw+AAA=","复":"12:AAQAf+oEP8IEP8CAH8cIDw8OAAA=","多":"12:AABAD4cICQBoGe4iHCAkAYPgAAA=","够":"12:AAIQPeRihUdIVwVeVidUBIGwAAA=","大":"12:AABABABA/+BACgCgEQEQIIwGAAA=","天":"12:AAf8BABABA/+BACgCgEQIIwGAAA=","太":"12:AABABABA/+BACgCgEQEQKIxGAAA=","央":"12:AABABAf8RERERE/+CgEQIIwGAAA=","头":"12:AAIgEgQgIgAg/+BABQCIMEwCAAA=","好":"12:AAJ8IE8IUQUQX+kQUQIQUQhwAAA=","如":"12:AAIAI++iSiSiiikiUiIiU+iAAAA=","始":"12:AAIQIQ8kVEX6UAl+VCJCVCh+AAA=","子":"12:AAf4AIAQAgBA/+BABABABAHAAAA=","存":"12:AACA/+EAJ8IIYQoQL+IQIQIwAAA=","学":"12:AASEJI/+gCv6AQBg/+BABAHAAAA=","它":"12:AABA/+gCoCIIIwPAIAICICH+AAA=","守":"12:AABA/+gCgSAQ/+AQIQEQAQBwAAA=","安":"12:AABA/+gCCACA/+EIIIEQDg8eAAA=","完":"12:AABA/+gCv6AAAA/+EQEQISweAAA=","定":"12:AABA/+gCAAf8BAJAJ8JAXAg+AAA=","实":"12:AABA/+gCoiEgQgIg/+BQGI4GAAA=","容":"12:AABA/+kSZMCgMYwGP4IIIIP4AAA=","宽":"12:AABA/+kSf8EQP4IIJIJICi8+AAA=","将":"12:AAIeLiokYYLgIEb+oEJEIkIMAAA=","小":"12:AABABABAJIJERERChCBABAHAAAA=","少":"12:AABABAJIJERChCBIAQBgGA4AAAA=","就":"12:AAIU+SAQ/+iQio+oIoqqqqZOAAA=","尽":"12:AAP8IEIEP8IIIITEgyAAGABwAAA=","局":"12:AAf8QEf8QAf+QCXyUSUSXygMAAA=","层":"12:AAf+QCQCf+QAX8QAf+SAUEv6AAA=","峰":"12:AAIQIeqiqcrqq8qIq++IB+AIAAA=","左":"12:AACACA/+CAEAEAL+IQQQgQH+AAA=","巧":"12:AAD+8gIgJAJ+ICICMCwCACAMAAA=","己":"12:AAf8AEAEAEAEf8QAQAQCQCP+AAA=","已":"12:AAf8AEAEQEQEf8QAQAQCQCP+AAA=","布":"12:AACA/+EAIgQgv8IkIkIkIsAgAAA=","师":"12:AAL+oQoQr+qSqSqSKSKWQQgQAAA=","常":"12:AAJI/+gCv6IIP4BAf8RERMBAAAA=","平":"12:AAf8BAREJIBA/+BABABABABAAAA=","年":"12:AAIAP+QgggP8IgIg/+AgAgAgAAA=","并":"12:AAIIEQ/+EQEQEQ/+EQEQIQwQAAA=","序":"12:AAAgf+QAX8QIRQf+QiQkQgjgAAA=","底":"12:AAAgf+QEX4UQUQX+UQUIVKmmAAA=","度":"12:AAAgf+SIf+SIT4QAX8SIRwuOAAA=","建":"12:AA4gL8Qkn+4kL8ogr8QgYgn+AAA=","开":"12:AA/+IIIIIIII/+IIIIQIQIgIAAA=","式":"12:AAAUAS/+AQAQ/QEQEIEKHG4CAAA=","当":"12:AABAREJIBAf8AEAEf8AEAEf8AAA=","录":"12:AAf8AEf8AE/+BAREJoDQNIzGAAA=","往":"12:AAIgQQn+IQQQwQT8QQQQQQX+AAA=","径":"12:AAL8QEgIIQRo2GR8QQQQQQT+AAA=","很":"12:AAL8SEj8KESEz8SSSUSISkTCAAA=","循":"12:AAL+SIj+KIS+yiS+SiS+SiU+AAA=","必":"12:AACABIBIEIUQUUUilCGKMIz4AAA=","思":"12:AAf8REf8REREf8AAVEUikKD4AAA=","急":"12:AAHwIQf8AEf8AEf8BAUkUKj6AAA=","总":"12:AAIIEQf8QEQEf8AAVEUikKD4AAA=","想":"12:AAI++iI+ciq+IiI+FAUkUKj6AAA=","意":"12:AABAf8EQ/+IIP4IIP4FEUqj6AAA=","懂":"12:AAJEL+pEsQr+pUJ8JUL+IQL+AAA=","戏":"12:AAAo8kEgk+XgUkIoIQUSUqhGAAA=","成":"12:AAAoAkf+QgekSkSoSQWSQqjGAAA=","或":"12:AAAoAk/+AgekSkSoeQASGq5GAAA=","战":"12:AAIUISOQIeJwIS+UiIiKiW+iAAA=","所":"12:AAGGY4QgegS+SkekQkQkQkhEAAA=","手":"12:AAA8fABABAf8BABA/+BABAHAAAA=","才":"12:AAAQAQ/+AQAwBQCQMQwQAQBwAAA=","打":"12:AAJ+II8IIIIIMI4IIIIIII44AAA=","技":"12:AAQQQQ7+QQQQb8yESERIQw3OAAA=","把":"12:AAT+SS6SSSSSb+yASASCSCx+AAA=","抬":"12:AAQgQg5ESEX6YCz8SESESEz8AAA=","拆":"12:AAQMTw6ASAT+aIyYSMSKSI0IAAA=","拖":"12:AAJAJ++QKWJaJyPS5WJQJCY+AAA=","拥":"12:AAT+SS6ST+SSaSz+SSSSSS0WAAA=","择":"12:AAT+SC5EQ4TGYQx8QQT+QQwQAAA=","拿":"12:AADgMY32AAP4IIf8BA/+BAHAAAA=","指":"12:AASCSM7wSCR+YAz+SCT+SCz+AAA=","按":"12:AAQQT+6CQQQQb+wkREQoQYzmAAA=","挑":"12:AAQoQo6qRsQoYoxsSqQoRK2OAAA=","挡":"12:AAQQSS5UQQT+YCwCT+QCQCz+AAA=","挥":"12:AAT+SC4gT+RAaQz+QQT+QQwQAAA=","挪":"12:AAXuSq6qXqSsaq3qSqSuSo1oAAA=","换":"12:AAQgQ45IT8SUaUyUX+QoRE2CAAA=","排":"12:AAQoQo7uQoQobuwoQoTuQowoAAA=","推":"12:AARQRI7+WIT+aIyIT+SISIz+AAA=","提":"12:AAT8SE78SET8YA3+RQReSw0OAAA=","插":"12:AAQMRw4QT+QQZQyWSSTWSSz+AAA=","撤":"12:AARIXo6OUqXScq3qUqXkUq1yAAA=","操":"12:AAR8RE58TuSqbuwQT+Q4RUySAAA=","改":"12:AAAg8gE+FEGk8kgogokQoozGAAA=","放":"12:AAQgIg++REQkekSoSoSQSonGAAA=","数":"12:AAlQWQ/eMkWUlUIU/UJIOUxiAAA=","整":"12:AAEQ/+VUfUOIVU/+BAJ8JA/+AAA=","斜":"12:AAMESkgU8EJEIk8GIcrkoEIEAAA=","新":"12:AAEG/YRQKQ/eEU/UEUVUkkMkAAA=","方":"12:AACABA/+CACAD8CEEEEEIEwYAAA=","旁":"12:AABA/+EQ/+gCBA/+CAH8IEwYAAA=","旋":"12:AARAR+9AR+SScQVeVQlQlwOOAAA=","时":"12:AAAE8El+kEkE9EkkkkkE8EAcAAA=","易":"12:AAf8QEf8QEf8IAP+SSiSEiJMAAA=","星":"12:AAf8QEf8QEf8RAf8hAf8BA/+AAA=","昨":"12:AABA5Ap+qgsg4+ogogo+4gAgAAA=","是":"12:AAf8QEf8QEf8AA/+JAJ8XAg+AAA=","暂":"12:AAIG+4Qgo++kJEf8QEf8QEf8AAA=","更":"12:AA/+BAf8REf8REf8RAJAGA5+AAA=","曹":"12:AACg/+Cgf8Skf8Skf8IIIIP4AAA=","最":"12:AAf8QEf8QE/+SAe+SiXU6IC2AAA=","有":"12:AACA/+EAIAP8YEv8IEP8IEIcAAA=","木":"12:AABABA/+FQFQFQJIJIREhCBAAAA=","本":"12:AABABA/+FQFQFQJIJIX0hCBAAAA=","束":"12:AABA/+BAf8REREf8FQJIxGBAAAA=","来":"12:AABAf8BAJIFQ/+DgFQJIxGBAAAA=","枉":"12:AAL+IQ8QIQIQb+cQoQIQIQL+AAA=","果":"12:AAf8REf8REf8BA/+FQJIxGBAAAA=","标":"12:AAJ8IA8AL+IQYQdUpSJSKSIwAAA=","样":"12:AAJEIo/+IQIQZ8cQoQL+IQIQAAA=","格":"12:AAIgI89EKoIQYobGt8JEJEJ8AAA=","档":"12:AAIQKS9UIQL+YCcCr+ICICL+AAA=","桥":"12:AAIMJw8QL+IodEamokIkJEKEAAA=","棋":"12:AAJEL+9EJ8JEZ8dEr+IAJEKCAAA=","楚":"12:AAII++ccqqII/+BCJAJ8XAg+AAA=","楼":"12:AAKSJU/+I4JUaScgr+IkI4LGAAA=","横":"12:AAIoJ88oL+IQZ8dUp8JUJ8LGAAA=","次":"12:AAhARAR+CCEUAQQQQoQohEmCAAA=","歌":"12:AA/QqQqe6iCq/IqIqI6UCUGiAAA=","止":"12:AABABABAJAJ8JAJAJAJAJA/+AAA=","正":"12:AA/+BABABAJAJ8JAJAJAJA/+AAA=","步":"12:AABAJ8JAJA/+BAJExIAQBgeAAAA=","死":"12:AA/+IgIgOiSkS4qgEgEiIiweAAA=","段":"12:AAGcYUQUeURmeAQ+Qi+UQIR2AAA=","每":"12:AAIAP+QAv8JEIk/+REQkf+AEAAA=","比":"12:AAgggggigk+4gggggggimi4eAAA=","没":"12:AAR4JIBIhIWOAAD8SERIgwnOAAA=","法":"12:AAQQIQD8gQQQH+AgREREianiAAA=","洞":"12:AAn+UCF6kCV6FKFKVKV6kCkGAAA=","活":"12:AAQMLwAQgQX+AQAQT8SEiEj8AAA=","消":"12:AASSJUAQj+SCD+CCT+SCiCiGAAA=","清":"12:AAQQL8AQj8QQH+CET8SEj8iEAAA=","游":"12:AAkQSQPekgUcHEFIV+VIlIrYAAA=","滑":"12:AAT8KEDkikX+ECD8SET8iEiMAAA=","满":"12:AAhIX+BIn+RIH+FKVKW2kCkGAAA=","演":"12:AAgQX+ECj8QQD8CUT8SUj8mGAAA=","灵":"12:AAf8AEP8AEf8BAJERICgMYwGAAA=","点":"12:AABAB+BABAf8QEQEf8AAUkiSAAA=","然":"12:AAQUeST8qQEQUoJEyCAAUkiSAAA=","片":"12:AAIQIQIQP+IAIAP4IIQIQIgIAAA=","牌":"12:AAUgV+VSf+RSR+coVIX+UIkIAAA=","玩":"12:AAD84AQAQAX+5IRIRIaKyKEOAAA=","环":"12:AAD+8IIQIQI09SKSIQMQwQAQAAA=","现":"12:AAD86ESUSUSU6USUQQYqxKGOAAA=","生":"12:AARARAf8RAhABAf8BABABA/+AAA=","用":"12:AAf8REREf8REREf8REREREhMAAA=","留":"12:AAG+4SgSii9GAAf8REf8REf8AAA=","的":"12:AAIgQg++jCiCiS+KiKiCiC+MAAA=","盘":"12:AABAP8JEIk/+JEQsAAf8Sk/+AAA=","目":"12:AAf8QEQEf8QEQEQEf8QEQEf8AAA=","相":"12:AAJ+JC/CJ+JCdCbCp+JCJCJ+AAA=","看":"12:AAf8BAf8CA/+IEf8oEP8IEP8AAA=","眼":"12:AA78qEr86EqEr86SqUqI6kDCAAA=","着":"12:AAEQ/+CAf8EA/+IEYEv8IEP8AAA=","确":"12:AA8gI8JET+dS1+VSV+VSdSCWAAA=","示":"12:AAf8AAAA/+BABAJIJERChCHAAAA=","离":"12:AABA/+EQTkUUf8BA/+kSvqgGAAA=","秀":"12:AAf8BA/+FQJIxGf4EIEOICwcAAA=","种":"12:AAEQ4QL+KS+SKSb+cQoQIQIQAAA=","移":"12:AAEQ4+LCIk8YLgY+bCskIYLgAAA=","程":"12:AAF85EJEJ88AL+YQd8oQIQL+AAA=","空":"12:AABA/+gCEQIIwGf8BABABA/+AAA=","穿":"12:AABA/+kSIIf8IQQQf+CQMQwwAAA=","窄":"12:AABA/+kSYMEAH+KAz8CAD8CAAAA=","立":"12:AACABA/+AAIIIIEIEQEQAg/+AAA=","竖":"12:AAF+lCkkkYlmEABAf8IIEQ/+AAA=","笔":"12:AAQge+lIB8eAD8eAD++ACCB+AAA=","第":"12:AAQge+lIf8BEf8RAf+FCJCxMAAA=","等":"12:AAQge+lIf8BA/+AI/+EICIA4AAA=","筛":"12:AAQge+lIAAL+oQr+qSKSSWgQAAA=","简":"12:AAQge+lIX8AEX0UUX0UUX0QMAAA=","算":"12:AAQge+lIf8QEf8QEf8EQ/+IQAAA=","系":"12:AAAcfgCIMwDAME/6BAJIxGHAAAA=","纪":"12:AAT8QEgEoEwET8iA6ACCKCx+AAA=","线":"12:AAIUISQelw4QIeRw8SAMMazmAAA=","经":"12:AAT8QEgIoQxoWGh84QAQIQz+AAA=","结":"12:AAIQIQT+kQ4QJ8QA98BENEx8AAA=","绕":"12:AAQgQmj4okwaTmgA7+AoJK2OAAA=","给":"12:AAQQQohEqCx8QAj+6CCCKCz+AAA=","统":"12:AAQgX+hApEyEX6hI5IBIKK0OAAA=","继":"12:AASISqicqIy+SIic6qCIKAz+AAA=","续":"12:AAQQR8gQr+xCSohI7+AQIkzCAAA=","维":"12:AARQRIj+qI3+SIiI7+CIKIz+AAA=","缺":"12:AAQQeQp8IUIU+UJ+qQqQqo/GAAA=","置":"12:AA/+kS/+BA/+BAP4IIP4II/+AAA=","美":"12:AAEQ/+BAf8BA/+BA/+CgMYwGAAA=","羲":"12:AAEQ/+BA/+IU/+cQrUeICaOmAAA=","羽":"12:AA++CCiiSSKKCCGGKKyyCCMMAAA=","翅":"12:AATuQi6qRmQi5mqqoiRmoAn+AAA=","翼":"12:AA++SSKKyyP4JIf8JI/+IIwGAAA=","考":"12:AACEfoCQ/+BAH8MA38AEAEA4AAA=","而":"12:AA/+BACA/+kSkSkSkSkSkSgGAAA=","能":"12:AAQmk46gAi+eiA+mi4+giimeAAA=","脚":"12:AA5OpKv65KpKv65KqKqusovYAAA=","自":"12:AABACAf8QEf8QEQEf8QEQEf8AAA=","节":"12:AAEQ/+EQAAf8CECECECYCACAAAA=","若":"12:AAEQ/+EQCA/+EAIAf8oEIEP8AAA=","菜":"12:AAEQ/+EQAcfgSEJI/+FQJIxGAAA=","落":"12:AAEQ/+EQQgJ8jEQ4DGJ8REh8AAA=","著":"12:AAEQ/+EQCCf0CI/+IEf8oEP8AAA=","虚":"12:AAB8BAf+RCR4XCR+RQVUTYv+AAA=","虽":"12:AAP4IIP4BAf8REREf8BABE/6AAA=","行":"12:AAJ8QAgAL+QIwIQIQIQIQIQ4AAA=","表":"12:AABAf8BAf8BA/+CgEi4ULIMGAAA=","被":"12:AAgQT+6SKQT+XC6iWUSISUViAAA=","要":"12:AA/+Cgf8Skf8CA/+EIMQDg8eAAA=","角":"12:AAIAPwQQ/8REf8REf8REREhMAAA=","解":"12:AAI+OSSS/mVAfUVefkVeVElEAAA=","计":"12:AAQQIQAQAQz+QQQQQQUQYQQQAAA=","让":"12:AAQQIQAQAQ4eIQIQIQKQMQL+AAA=","记":"12:AAj8QEAEAEwET8SASAWCaCR+AAA=","设":"12:AAh4RIBIBI2OQAT8SERIYwXOAAA=","读":"12:AAgQT8AQH+xCUoSIX+QQZkWCAAA=","课":"12:AAT+KSD+CSz+QQT+Q4RUaSQQAAA=","调":"12:AAj+SSC6CSy6SCS6SqW6aCUGAAA=","谱":"12:AAiEX+BIDM3+QAT8SEX8aET8AAA=","走":"12:AABAf8BABA/+BAJAJ8JAXAg+AAA=","起":"12:AAE8eEEEEE+8EgUiWiUesAj+AAA=","路":"12:AA8gk8lE+oIQIovGp8pEtEx8AAA=","身":"12:AACAP4IIP4IIP6IM/4BIGI44AAA=","车":"12:AACA/+EAJARAf8BABA/+BABAAAA=","转":"12:AAIQ98QQoQr+8gJ8ME4oIQIIAAA=","轮":"12:AAIQ8oREqCpA9EJINw5CJCI+AAA=","边":"12:AAggQgD+AiwiQiRCRCSMoAn+AAA=","过":"12:AAgIQIH+AIyIRIRIQIQ4oAn+AAA=","近":"12:AAgMTwCACAz+SISISIUIoAn+AAA=","返":"12:AAgOTwCACAz+TCSkSYVmoAn+AAA=","还":"12:AAn+QQAgAgxoSkUiQgQgoAn+AAA=","这":"12:AAggQQH+AExEQoQQQoTGoAn+AAA=","进":"12:AAhIRIH+BIxIX+RIRISIoAn+AAA=","远":"12:AAj8QAAAH+xIRISISKUOoAn+AAA=","连":"12:AAggX+BACQyQT+QQX+QQoQn+AAA=","退":"12:AAj8SED8CEz8SiSUSoTGoAn+AAA=","送":"12:AAhEQoD+AQwQT+QQQoTGoAn+AAA=","适":"12:AAgMTwAQH+wQT8SESET8oAn+AAA=","逆":"12:AAhEQoH+AQySSST+QQQgpAn+AAA=","选":"12:AAiQT8EQAQ3+RIRISKUOoAn+AAA=","通":"12:AAj8QoAQD+yST+SST+SSoAn+AAA=","道":"12:AAhIX+AgD8yET8SESET8oAn+AAA=","遥":"12:AAT+ICCkj+QQD+4QJSJ+UAj+AAA=","那":"12:AA/eJSJS/UJUJS/SJSJcRQmQAAA=","邻":"12:AAEeKSRSg0IUES/yBSScMQDQAAA=","部":"12:AAEefSASRUKU/yASfSRcRQfQAAA=","都":"12:AAIe9SKSMU/UISfSxSfcRQfQAAA=","释":"12:AAH+6CJEs4bG8QJ8cQb+oQIQAAA=","里":"12:AAf8REREf8REREf8BAf8BA/+AAA=","重":"12:AAf8BA/+REf8REf8BAf8BA/+AAA=","量":"12:AAf8QEf8QE/+REf8REf8BA/+AAA=","针":"12:AAQQcQgQ8QT+QQ8QQQUQYQQQAAA=","铺":"12:AAQUb+gQ7+SST+6ST+SSaSSWAAA=","销":"12:AASSZUgQ7+SCT+6CT+SCaCSGAAA=","锁":"12:AASSZUgQ7+SCSS6SSSQoZESCAAA=","错":"12:AARIb8hI5IX+QA78SET8aET8AAA=","键":"12:AAQIe+iK7+UKW+6IS+WIbIU+AAA=","长":"12:AAIIIQIgLAIA/+JAIgIQKIMGAAA=","门":"12:AAn+QCACgCgCgCgCgCgCgCgOAAA=","闭":"12:AAn+QCAigiv6gihiiisihigOAAA=","问":"12:AAn+QCACnykSkSkSnygCgCgOAAA=","闯":"12:AAn+QCHygSkSn6gKvqgKhygGAAA=","间":"12:AAn+QCACnykSkSnykSkSnygGAAA=","防":"12:AA4goQv+pAxAp8pEpE6EiEkYAAA=","阶":"12:AA4QoopEuCxEpEpEpE5EhEiEAAA=","随":"12:AA4Qt+qQo8xku8qkq86klAk+AAA=","难":"12:AAAo8oF+nIV+VIJIJ+VIVIh+AAA=","雨":"12:AA/+BABA/+hCpSlKhCpSlKhCAAA=","需":"12:AAf8BA/+hCtaAA/+CA/+kSkWAAA=","面":"12:AA/+BACA/+kSnykSkSnykS/+AAA=","页":"12:AA/+BAf8QERERERERECgMYwGAAA=","顶":"12:AA7+QQT+SCSSSSSSSSQoREyCAAA=","顺":"12:AAi+qIq+qiqqqqqqqqqIqUiiAAA=","须":"12:AAL+QQj+CCKSSSiSCSIoREiCAAA=","飞":"12:AA/wASAUAYAUASAQAQAKAKAEAAA=","马":"12:AAf4AIIIIIIIP+ACAC/yACAcAAA=","齐":"12:AABA/+IIEQDgMYwGIIIIIIQIAAA=","（":"12:AAAEAIAIAQAQAQAQAQAIAIAEAAA=","）":"12:AAQAIAIAEAEAEAEAEAIAIAQAAAA=","，":"12:AAAAAAAAAAAAAAAAMAMAEAIAAAA=","：":"12:AAAAAAMAMAAAAAAAAAMAMAAAAAA=","；":"12:AAAAAAMAMAAAAAAAMAMAEAIAAAA=","？":"12:AAAAcAiAiACAEAIAIAAAIAAAAAA="}};
+LoGame.font(LO_FONT);
+LoTitle.font(LO_FONT);
 </script>
 <script data-src="src/rules.js">
 /* 华容道 / Klotski: the board rules, with no DOM and no lo-game so the tests and the app share one copy.
@@ -1536,13 +2240,17 @@ var KLOTSKI_TITLE_ART = (function () {
       }
     });
   }
+  /* Keep the illustration separate so lo-title can set the app name in its own sky. */
+  function drawPicture(g, x, y) {
+    g.sprite(picture(), x, y);
+  }
   /* the picture at (x, y), with a dark block in its sky sized to the name */
   function draw(g, x, y, name, gap) {
-    g.sprite(picture(), x, y);
+    drawPicture(g, x, y);
     g.rect(x + 2, y + 2, bigWidth(name, gap) + 10, 33, g.DARK);
     bigText(g, name, x + 6, y + 4, gap);
   }
-  return { W: W, H: H, draw: draw };
+  return { W: W, H: H, draw: draw, drawPicture: drawPicture };
 })();
 </script>
 <script data-src="src/game.js">
@@ -1774,8 +2482,10 @@ function ensureLoaded() {
   loading = true;
   game.load(SAVE_KEY).then(function (v) {
     saved = normalize(v); loaded = true; loading = false;
+    titleRefresh();
   }, function () {
     saved = blankSave(); canSave = false; loaded = true; loading = false;
+    titleRefresh();
   });
 }
 
@@ -2892,66 +3602,126 @@ function drawCard(g) {
 }
 
 /* ---------------- title ---------------- */
-/* the picture fills the top; the four buttons sit in two rows under it, the key hint on the footer line */
-var TITLE_ART_X = 18, TITLE_ART_Y = 1, TITLE_MENU_Y = 125, TITLE_ROW = 24, TITLE_BTN_H = 23;
-var TITLE_HINT_Y = 173, TITLE_RULE_Y = 172, TITLE_STATUS_Y = 187;
-var title = { sel: 0, items: [], loading: false };
+/* The title picture is a still crop of the existing illustration; lo-title owns the menu and its fog. */
+var TITLE_ART_X = 18, TITLE_ART_Y = 1;
+var titleCanvas = null, titleMenu = null, titleActs = [], titleMoved = false, titleBusy = false, titleArt = null;
+function firstTitleRun() {
+  return !clearedCount() && !lessonsDone() && (!saved.current || !Object.keys(saved.current).length);
+}
+function titleShow(on) {
+  if (!titleCanvas) return;
+  titleCanvas.style.display = on ? "block" : "none";
+  titleCanvas.style.pointerEvents = on ? "auto" : "none";
+}
+function titleUnmount() {
+  if (titleMenu && titleMenu.destroy) titleMenu.destroy();
+  titleMenu = null; titleActs = [];
+  if (titleCanvas && titleCanvas.parentNode) titleCanvas.parentNode.removeChild(titleCanvas);
+  titleCanvas = null;
+}
+function titlePicture(g) {
+  g.clear(g.PAPER);
+  KLOTSKI_TITLE_ART.drawPicture(g, TITLE_ART_X, TITLE_ART_Y);
+}
+function makeTitleArt() {
+  var a = { w: KLOTSKI_TITLE_ART.W, h: KLOTSKI_TITLE_ART.H, px: new Uint8Array(KLOTSKI_TITLE_ART.W * KLOTSKI_TITLE_ART.H) };
+  var x, y;
+  titlePicture(game.g);
+  /* lo-game's tone order is the reverse of lo-title's. The illustration itself stays unchanged. */
+  for (y = 0; y < a.h; y++) for (x = 0; x < a.w; x++) {
+    a.px[y * a.w + x] = 3 - game.g.get(x + TITLE_ART_X, y + TITLE_ART_Y);
+  }
+  return a;
+}
 function titleItems() {
+  var firstRun = firstTitleRun();
   return [
-    { label: T({ zh: "开始游戏", en: "Play" }), act: function () { game.go("levels", null, { fade: false }); } },
-    { label: T({ zh: "大师课", en: "Lessons" }), act: function () { game.go("lessons", null, { fade: false }); } },
-    { label: T({ zh: "大师笔记", en: "Notes" }), act: function () { game.push("pages", { section: T({ zh: "大师笔记", en: "Master Notes" }), blocks: KLOTSKI_DATA.notes }); } },
-    { label: T({ zh: "玩法", en: "How To" }), act: function () { game.push("pages", { section: T({ zh: "玩法", en: "How to Play" }), blocks: KLOTSKI_DATA.help }); } }
+    { label: T({ zh: "开始游戏", en: "Play" }), status: firstRun
+      ? T({ zh: "拖动方块", en: "Drag the blocks" })
+      : T({ zh: "已通 {n}/{total}", en: "{n}/{total} solved" }, { n: clearedCount(), total: LEVELS.length }), act: "levels" },
+    { label: T({ zh: "大师课", en: "Lessons" }), status: T({ zh: "已学 {n}/{total}", en: "{n}/{total} done" }, { n: lessonsDone(), total: LESSONS.length }), act: "lessons" },
+    { label: T({ zh: "大师笔记", en: "Notes" }), act: "notes" },
+    { label: T({ zh: "玩法", en: "How To" }), act: "help" }
   ];
+}
+function titleSpec() {
+  var entries = titleItems(), items = [], acts = [], i;
+  for (i = 0; i < entries.length; i++) {
+    items.push({ label: entries[i].label, status: entries[i].status });
+    acts.push(entries[i].act);
+  }
+  var firstRun = firstTitleRun();
+  var note = !canSave ? T({ zh: "存档读不出", en: "Save unreadable" })
+    : firstRun ? T({ zh: "拖动方块", en: "Drag the blocks" })
+    : T({ zh: "已通 {a}/{b}", en: "{a}/{b} solved" }, { a: clearedCount(), b: LEVELS.length });
+  return { items: items, acts: acts, index: 0, note: loaded ? note : T({ zh: "读取中…", en: "Loading…" }),
+    hint: T({ zh: "选 · A 确定", en: "A picks" }) };
+}
+function titleRefresh() {
+  if (!titleMenu) return;
+  var at = titleMenu.index(), was = titleActs[at], e = titleSpec();
+  var next = titleMoved ? e.acts.indexOf(was) : 0;
+  titleActs = e.acts;
+  titleMenu.set({ items: e.items, note: e.note, index: next >= 0 ? next : Math.min(at, e.items.length - 1) });
+}
+function titleMount() {
+  if (titleMenu || typeof LoTitle === "undefined") return;
+  titleCanvas = document.createElement("canvas");
+  titleCanvas.className = "lotitle";
+  titleCanvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;display:block;z-index:10;touch-action:none;image-rendering:pixelated";
+  document.body.appendChild(titleCanvas);
+  titleArt = makeTitleArt();
+  var e = titleSpec();
+  titleActs = e.acts;
+  titleMoved = false;
+  titleBusy = false;
+  titleMenu = LoTitle.mount(titleCanvas, {
+    art: { w: titleArt.w, h: titleArt.h, px: titleArt.px, focus: 88 },
+    title: { text: T({ zh: "华容道", en: "KLOTSKI" }), y: 4, w: 112 },
+    items: e.items,
+    index: e.index,
+    note: e.note,
+    hint: e.hint,
+    onMove: function () { game.sfx("move"); titleMoved = true; },
+    onPick: function (i) { titlePick(i); }
+  });
+}
+function titlePick(i) {
+  if (titleBusy || !loaded) return;
+  var act = titleActs[i];
+  if (!act) return;
+  game.sfx("ok");
+  if (act === "levels" || act === "lessons") {
+    game.go(act, null, { fade: false });
+    return;
+  }
+  titleBusy = true;
+  titleShow(false);
+  var isNotes = act === "notes";
+  game.push("pages", {
+    section: T(isNotes ? { zh: "大师笔记", en: "Master Notes" } : { zh: "玩法", en: "How to Play" }),
+    blocks: isNotes ? KLOTSKI_DATA.notes : KLOTSKI_DATA.help
+  }).then(function () {
+    titleBusy = false;
+    titleShow(true);
+    if (titleMenu) titleMenu.redraw();
+  });
 }
 var titleScene = {
   enter: function () {
     PT.clear();
-    title.sel = 0;
-    title.items = titleItems();
+    titleUnmount();
     ensureLoaded();
+    titleMount();
+    if (loaded) titleRefresh();
   },
   update: function () {
-    if (!loaded) return;
-    if (game.repeat("left") && title.sel % 2 === 1) { title.sel--; game.sfx("tick"); }
-    if (game.repeat("right") && title.sel % 2 === 0) { title.sel++; game.sfx("tick"); }
-    if (game.repeat("up") && title.sel >= 2) { title.sel -= 2; game.sfx("tick"); }
-    if (game.repeat("down") && title.sel < 2) { title.sel += 2; game.sfx("tick"); }
-    if (game.pressed("a") || game.pressed("start")) { title.items[title.sel].act(); game.sfx("ok"); return; }
-    var ev = PT.take();
-    if (ev && ev.dist < 8) {
-      var col = ev.x0 >= 80 ? 1 : 0, row = ev.y0 >= TITLE_MENU_Y + TITLE_ROW - 1 ? 1 : 0;
-      if (ev.x0 >= 18 && ev.x0 < 142 && ev.y0 >= TITLE_MENU_Y && ev.y0 < TITLE_MENU_Y + 2 * TITLE_ROW) {
-        title.sel = row * 2 + col; game.sfx("ok"); title.items[title.sel].act(); return;
-      }
-    }
+    if (!titleMenu || titleBusy) return;
+    var keys = ["up", "down", "a", "start"];
+    for (var i = 0; i < keys.length; i++) if (game.pressed(keys[i])) { titleMenu.press(keys[i]); return; }
   },
-  draw: function (g) {
-    g.clear(g.PAPER);
-    /* the title picture (src/title-art.js) over the four buttons */
-    KLOTSKI_TITLE_ART.draw(g, TITLE_ART_X, TITLE_ART_Y, T({ zh: "华容道", en: "KLOTSKI" }), 2);
-    var i, bx, by;
-    for (i = 0; i < title.items.length; i++) {
-      bx = 18 + (i % 2) * 62; by = TITLE_MENU_Y + Math.floor(i / 2) * TITLE_ROW;
-      if (!loaded) break;
-      if (i === title.sel) {
-        g.rect(bx, by, 60, TITLE_BTN_H, g.INK);
-        g.text(title.items[i].label, bx + 30, by + 5, { align: "center", color: g.PAPER });
-      } else {
-        g.frame(bx, by, 60, TITLE_BTN_H, g.INK);
-        g.text(title.items[i].label, bx + 30, by + 5, { align: "center", color: g.INK });
-      }
-    }
-    if (!loaded) {
-      g.text(T({ zh: "读取中…", en: "Loading..." }), 80, 150, { align: "center", color: g.INK });
-    }
-    /* the key line, then the progress line; both stay inside the 160-wide screen */
-    g.rect(0, TITLE_RULE_Y, 160, 1, g.DARK);
-    g.text(T({ zh: "↑↓←→ 选 · A 好", en: "arrows · A ok" }), 80, TITLE_HINT_Y, { align: "center", color: g.INK });
-    if (!canSave) g.text(T({ zh: "存档读不出，这次不存", en: "Save unreadable: no saving" }), 80, TITLE_STATUS_Y, { align: "center", color: g.INK });
-    else g.text(T({ zh: "已通 {a}/{b}　课 {c}/{d}", en: "Cleared {a}/{b}  Lessons {c}/{d}" },
-      { a: clearedCount(), b: LEVELS.length, c: lessonsDone(), d: LESSONS.length }), 80, TITLE_STATUS_Y, { align: "center", color: g.INK });
-  }
+  draw: function (g) { titlePicture(g); },
+  exit: function () { titleUnmount(); }
 };
 
 /* ---------------- the level list ---------------- */

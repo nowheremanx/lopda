@@ -1,4 +1,4 @@
-// Whack-a-mole 4.3.0 in the dev harness: bests, levels, thief runs, the dirt tell
+// Whack-a-mole 4.4.0 in the dev harness: the shared title, bests, levels, thief runs, the dirt tell
 // before a mole rises (window.__mole, tests only), and a 60 s game that still ends at 60 s.
 // Needs Playwright, which the repo does not depend on, so the test skips without it:
 //   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-whack-a-mole.test.mjs
@@ -64,12 +64,19 @@ async function appFrame(p) {
 
 const bests = (frame) => frame.evaluate(() => document.getElementById("bests").textContent.trim());
 const settled = (frame) => frame.waitForFunction(() => !document.getElementById("wipe").classList.contains("go"), null, { timeout: 5000 });
+async function titlePick(p, index) {
+  for (let i = 0; i < (index || 0); i++) {
+    await p.locator('#pad [data-b="down"]').dispatchEvent("pointerdown");
+    await sleep(180);
+  }
+  await p.locator('#pad [data-b="a"]').dispatchEvent("pointerdown");
+}
 
 test("whack-a-mole: 「还没有记录」 with no record yet, the numbers once a save has them", { skip, timeout: 60000 }, async (t) => {
   const zh = await tab(t, { lang: "zh" });
   await zh.frame.waitForFunction(() => document.getElementById("bests").textContent.trim() === "还没有记录", null, { timeout: 5000 });
   assert.equal(await bests(zh.frame), "还没有记录", "two dashes would read as a broken screen");
-  assert.equal(await zh.frame.evaluate(() => document.getElementById("bests").classList.contains("hide")), false, "the line is on the menu");
+  assert.equal(await zh.frame.evaluate(() => window.__mole().titleNote), "轻点地鼠，避开地雷", "the first-launch hint is on the title bar");
   assert.deepEqual(zh.errors, []);
 
   const en = await tab(t, { lang: "en" });
@@ -116,11 +123,14 @@ test("whack-a-mole: every overlay fits or scrolls safely at 331 x 359", { skip, 
     const body = document.getElementById("ovbody");
     const ov = document.getElementById("ov").getBoundingClientRect();
     const st = document.getElementById("stage").getBoundingClientRect();
+    const title = document.querySelector("canvas.lotitle");
+    const target = window.__mole().screen === "title" && title ? title.getBoundingClientRect() : ov;
     return { screen: window.__mole().screen, scrollHeight: body.scrollHeight, clientHeight: body.clientHeight,
-      covers: ov.left === st.left && ov.top === st.top && ov.width === st.width && ov.height === st.height };
+      covers: Math.abs(target.left - st.left) < 0.01 && Math.abs(target.top - st.top) < 0.01 &&
+        Math.abs(target.width - st.width) < 0.01 && Math.abs(target.height - st.height) < 0.01 };
   });
   const measurements = [await measure()];
-  await frame.locator("#btns button").first().click();
+  await titlePick(p, 0);
   await frame.waitForFunction(() => window.__mole().screen === "levels");
   await settled(frame);
   measurements.push(await measure());
@@ -144,7 +154,7 @@ test("whack-a-mole: one star unlocks the next level, but not the one after", { s
   await p.evaluate(([key, v]) => localStorage.setItem(key, JSON.stringify(v)), [SAVE, { levels: { v: 1, stars: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0] } }]);
   await p.reload({ waitUntil: "load" });
   const frame = await appFrame(p);
-  await frame.locator("#btns button").first().click();
+  await titlePick(p, 0);
   await frame.waitForFunction(() => window.__mole().screen === "levels");
   await settled(frame);
   const state = await frame.evaluate(() => ({
@@ -167,7 +177,7 @@ test("whack-a-mole: legacy records survive the title and a level run", { skip, t
   const frame = await appFrame(p);
   await frame.waitForFunction(() => document.getElementById("bests").textContent.includes("77"), null, { timeout: 5000 });
   assert.equal(await bests(frame), "60 秒 77 · 无尽 1:35");
-  await frame.locator("#btns button").first().click();
+  await titlePick(p, 0);
   await frame.waitForFunction(() => window.__mole().screen === "levels");
   await settled(frame);
   await frame.locator("#btns button").first().click();
@@ -189,7 +199,7 @@ test("whack-a-mole: malformed level progress defaults safely", { skip, timeout: 
   await p.evaluate(([key, v]) => localStorage.setItem(key, JSON.stringify(v)), [SAVE, { levels: { v: 1, stars: [3] } }]);
   await p.reload({ waitUntil: "load" });
   const frame = await appFrame(p);
-  await frame.locator("#btns button").first().click();
+  await titlePick(p, 0);
   await frame.waitForFunction(() => window.__mole().screen === "levels");
   const snapshot = await frame.evaluate(() => ({
     stars: window.__mole().stars,
@@ -206,7 +216,7 @@ test("whack-a-mole: an escaped thief runs to one other hole only once", { skip, 
     [SAVE, { levels: { v: 1, stars: [1, 1, 1, 1, 1, 1, 0, 0, 0, 0] } }]);
   await p.reload({ waitUntil: "load" });
   const frame = await appFrame(p);
-  await frame.locator("#btns button").first().click();
+  await titlePick(p, 0);
   await frame.waitForFunction(() => window.__mole().screen === "levels");
   await settled(frame);
   await frame.locator("#btns button").nth(6).click();
@@ -236,7 +246,7 @@ test("whack-a-mole: an escaped thief runs to one other hole only once", { skip, 
 });
 
 test("whack-a-mole: a hole's dirt twitches for at least 0.2 s before its mole is up", { skip, timeout: 60000 }, async (t) => {
-  const { frame, errors } = await tab(t);
+  const { p, frame, errors } = await tab(t);
 
   /* tests only: log each hole's state changes from the read-only hook, once a frame */
   await frame.evaluate(() => {
@@ -254,7 +264,7 @@ test("whack-a-mole: a hole's dirt twitches for at least 0.2 s before its mole is
     requestAnimationFrame(tick);
   });
 
-  await frame.locator("#btns button").nth(1).click();   /* 60 秒 */
+  await titlePick(p, 1);   /* 60 秒 */
   assert.equal(await frame.evaluate(() => window.__mole().playing), true, "the 60 s game started");
   /* wait for two tell -> rise -> up cycles to be complete, not just two tells */
   await frame.waitForFunction(() => {
@@ -292,7 +302,7 @@ test("whack-a-mole: a hole's dirt twitches for at least 0.2 s before its mole is
 
 test("whack-a-mole: a 60 s game still ends at 60 s", { skip, timeout: 90000 }, async (t) => {
   const { p, frame, errors } = await tab(t, { lang: "zh", clock: new Date(2026, 10, 24, 12, 0) });
-  await frame.locator("#btns button").nth(1).click();
+  await titlePick(p, 1);
   assert.equal(await frame.evaluate(() => window.__mole().playing), true);
 
   /* freeze the wall clock, then move only by hand: a second of runFor is a second of play */
@@ -329,9 +339,11 @@ test("whack-a-mole: the field fills the stage, edge to edge, and the overlay cov
       const st = document.getElementById("stage").getBoundingClientRect();
       const c = document.getElementById("c").getBoundingClientRect();
       const ov = document.getElementById("ov").getBoundingClientRect();
+      const title = document.querySelector("canvas.lotitle");
+      const target = window.__mole().screen === "title" && title ? title.getBoundingClientRect() : ov;
       const L = window.__moleLayout(innerWidth, innerHeight);
       return { stage: { l: st.left, t: st.top, r: st.right, b: st.bottom }, canvas: { l: c.left, t: c.top, r: c.right, b: c.bottom },
-        ov: { l: ov.left, t: ov.top, w: ov.width, h: ov.height }, L: L, hud: !!document.getElementById("hud") };
+        ov: { l: target.left, t: target.top, w: target.width, h: target.height }, L: L, hud: !!document.getElementById("hud") };
     });
     const tag = `${w}x${h}`;
     assert.equal(m.hud, false, `${tag}: the HTML HUD row is gone`);
@@ -344,7 +356,7 @@ test("whack-a-mole: the field fills the stage, edge to edge, and the overlay cov
   /* the play screen has no HTML bars either: the canvas alone fills the stage while playing */
   await p.evaluate(() => { const a = document.getElementById("app"); a.style.width = "386px"; a.style.height = "738px"; });
   await frame.waitForFunction(() => innerWidth === 386 && innerHeight === 738);
-  await frame.locator("#btns button").nth(1).click();
+  await titlePick(p, 1);
   await frame.waitForFunction(() => window.__mole().playing);
   assert.equal(await frame.evaluate(() => window.__mole().sel), 1, "the touched mode stays the selected row");
   const playing = await frame.evaluate(() => {
@@ -390,7 +402,7 @@ test("whack-a-mole: a tap in the scenery never whacks, a tap on the field does",
 
   /* a short stage grows side columns; those columns are scenery, not holes */
   await size(331, 359);
-  await frame.locator("#btns button").nth(1).click();
+  await titlePick(p, 1);
   await frame.waitForFunction(() => window.__mole().playing);
   const before = await taps();
   let L = await layout();

@@ -257,17 +257,17 @@ test("序章 完 holds the coda; the credits roll to the title's music, which go
 
 test("the music room: on the title only once the game is cleared; A plays, B goes back", async () => {
   const z = withPad({ extra: false }), d = driver(z), get = z.get;
-  const labels = () => get("titleItems()").map((it) => it.label.zh);
+  const labels = () => get("titleItems()").map((it) => it.label);
   await d.run(5);
-  await d.tap("a"); await d.run(10);
   assert.deepEqual(labels(), ["新游戏", "演武", "听曲"]);
   assert.equal(get("titleItems()")[2].locked, true, "听曲 is listed, and locked");
-  await d.tap("b"); await d.run(10);
-  get("(Cut.seen.cleared = true)");
-  await d.tap("a"); await d.run(10);
+  assert.equal(get("titleItems()")[2].reason, "通关后开放");
+  get("(Cut.seen.cleared = true); titleRefresh()");
   assert.deepEqual(labels(), ["新游戏", "演武", "听曲"]);
   assert.equal(get("titleItems()")[2].locked, false, "听曲 opens once the game is cleared");
+  /* The title canvas steps aside for the music room and returns when B closes it. */
   await d.tap("down"); await d.tap("down"); await d.tap("a"); await d.run(10);
+  assert.equal(get("titleCanvas.style.display"), "none", "the overlay covers the title canvas");
   /* the list: A plays the first piece again from its start, down twice and A plays the road */
   const before = z.calls.length;
   await d.tap("a"); await d.run(30);
@@ -281,6 +281,7 @@ test("the music room: on the title only once the game is cleared; A plays, B goe
   await d.tap("b"); await d.run(30);
   assert.equal(z.now().song, "title", "back on the title, its own music");
   assert.equal(get("where"), "title");
+  assert.equal(get("titleCanvas.style.display"), "block", "the title canvas returns after the overlay");
 });
 
 test("each speaker has a voice: 阿砚, 师父, 蜃妖 and 婆婆 at different pitches, a blip every few letters", async () => {

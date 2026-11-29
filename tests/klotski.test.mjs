@@ -459,11 +459,7 @@ test("klotski app: an unreadable save is left alone and the title says so (#337)
   await settle();
   run(app, 3);
   assert.equal(app.ctx.get("canSave"), false);
-  const game = app.ctx.get("game"), shown = [], draw = game.g.text;
-  game.g.text = function (str, x, y, o) { shown.push(str); return draw.call(game.g, str, x, y, o); };
-  run(app, 1);
-  game.g.text = draw;
-  assert.ok(shown.includes("存档读不出，这次不存"), "the title says the save cannot be read");
+  assert.equal(app.ctx.get("titleSpec")().note, "存档读不出", "the title says the save cannot be read");
   const K = app.ctx.get("window").KLOTSKI;
   assert.ok(K.open("k01"));
   run(app, 3);
@@ -531,6 +527,7 @@ const LoGame = runScript("sdk/lo-game.js").LoGame;
 
 test("klotski app: asks lo-game for a fill screen with bands", () => {
   assert.match(read("registry/apps/klotski/src/game.js"), /LoGame\.create\(\{[^}]*fill: true, bands: paintBands/);
+  assert.match(read(APP_REL), /<script data-lo-title="0\.2\.0">/);
 });
 
 test("klotski app: the fitted stage covers all five phone sizes", async () => {
@@ -574,18 +571,21 @@ test("klotski app: a band press is dropped, the same press inside the world acts
   assert.equal(K.state().id, "k01", "a tap on the first list row did not open the level");
 });
 
-test("klotski title: the key hint sits between the grid and the progress line, in both languages", async () => {
+test("klotski title: LoTitle keeps the four choices, progress and first-run instructions in both languages", async () => {
   for (const lang of ["zh", "en"]) {
     const { app } = await bootApp({}, lang);
-    const game = app.ctx.get("game"), shown = [], draw = game.g.text;
-    game.g.text = function (str, x, y, o) { shown.push({ str: str, x: x, y: y }); return draw.call(game.g, str, x, y, o); };
-    run(app, 1);
-    game.g.text = draw;
-    const hint = lang === "zh" ? "↑↓←→ 选 · A 好" : "arrows · A ok";
-    const line = shown.find((v) => v.str === hint);
-    assert.ok(line, `${lang}: the title has no key hint`);
-    assert.ok(line.y > 170 && line.y + 13 <= 187, `${lang}: the hint is outside the footer row`);
-    assert.ok(game.g.measure(hint) <= 160, `${lang}: the hint is wider than the screen`);
+    const spec = app.ctx.get("titleSpec")(), art = app.ctx.get("titleArt");
+    const wanted = lang === "zh" ? ["开始游戏", "大师课", "大师笔记", "玩法"] : ["Play", "Lessons", "Notes", "How To"];
+    assert.deepEqual(spec.items.map((item) => item.label), wanted);
+    assert.deepEqual(spec.acts, ["levels", "lessons", "notes", "help"]);
+    assert.ok(spec.items.every((item) => !item.locked), "all four existing choices remain open");
+    assert.ok(spec.items[0].status.includes(lang === "zh" ? "拖动方块" : "Drag the blocks"), `${lang}: the selected first choice teaches movement`);
+    assert.equal(spec.hint, lang === "zh" ? "选 · A 确定" : "A picks");
+    assert.ok(spec.note.includes(lang === "zh" ? "拖动方块" : "Drag the blocks"), `${lang}: first launch explains how to move blocks`);
+    assert.equal(art.w, 124);
+    assert.equal(art.h, 124);
+    assert.equal(art.px.length, art.w * art.h);
+    assert.ok(app.ctx.get("titleMenu"), "LoTitle is mounted over the game canvas");
   }
 });
 

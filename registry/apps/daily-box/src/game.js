@@ -26,12 +26,12 @@ var state, inp = BoxInput.create();
 var facing = "down", ui = "loading";
 var solvedFlag = false, solvedRecord = null, peeked = false;
 var saved = { v: 1, days: {} }, seenHelp = false;
-var boxWritable = true;
+var boxWritable = true, boxNowReadable = true;
 var playMs = 0;
 var cardPending = false, cardAt = 0;
 var replay = null, dust = [], swipe = null;
 var menuSel = 0, menuBack = "play", confirmBack = "play", helpBack = "play";
-var titleSel = 0;
+var titleSel = 0, titleCanvas = null, titleMenu = null;
 var firstHint = false, hintUntil = 0;
 var calY = 0, calM = 0, calSel = null, calBack = "title";
 /* True when the puzzle on screen was deliberately opened from an earlier day. Only then does the
@@ -506,6 +506,7 @@ function openToday() { return openDay(new Date(), true); }
 function loadAll() {
   Promise.all([readKey("box"), readKey("box-now"), readKey("box-help")]).then(function (r) {
     boxWritable = r[0].ok;
+    boxNowReadable = r[1].ok;
     saved = normalizeBox(r[0].value);
     trimDays();
     seenHelp = !!(r[2].ok && r[2].value);
@@ -929,32 +930,69 @@ function updateDone() {
 
 /* ---------------- title and calendar input ---------------- */
 
-/* The owner's picture fills the top 104 rows; the two choices sit side by side under it, each
-   77 x 22 (44 css px tall at the smallest screen), then the footer from y 128. */
-var TITLE_ROW_X = [2, 81], TITLE_ROW_Y = 105, TITLE_ROW_W = 77, TITLE_ROW_H = 22;
-
 function chooseTitle(i) {
   game.sfx("tap");
   if (i === 0) openToday();
   else openCalendar(dayKey(new Date()), "title");
 }
 
-function titleHit(x, y) {
-  if (y < TITLE_ROW_Y || y >= TITLE_ROW_Y + TITLE_ROW_H) return -1;
-  for (var i = 0; i < TITLE_ROW_X.length; i++) {
-    if (x >= TITLE_ROW_X[i] && x < TITLE_ROW_X[i] + TITLE_ROW_W) return i;
+function titleSpec() {
+  var key = dayKey(new Date()), rec = saved.days[key], run = parked[key];
+  var date = dateLabel(new Date()), stateLine;
+  if (rec) {
+    stateLine = game.lang === "en"
+      ? "Done · " + rec.pushes + " pushes"
+      : "完成 · " + rec.pushes + " 推";
+  } else if (run) {
+    var last = run.history && run.history.length ? run.history[run.history.length - 1] : null;
+    var moves = last && typeof last.moves === "number" && isFinite(last.moves) ? last.moves : 0;
+    stateLine = game.lang === "en"
+      ? "Saved · " + moves + " moves"
+      : "已存 · " + moves + " 步";
+  } else {
+    stateLine = T({ zh: "未开始", en: "Not started" });
   }
-  return -1;
+  var note = !boxWritable || !boxNowReadable
+    ? T({ zh: "存档读不出", en: "Save unreadable" })
+    : T({ zh: "连续 {k} 天", en: "Streak {k}" }, { k: streakCount() });
+  var today = { label: T({ zh: "今天", en: "Today" }) };
+  if (boxNowReadable) today.status = date + " · " + stateLine;
+  return {
+    items: [
+      today,
+      { label: T({ zh: "日历", en: "Calendar" }) }
+    ],
+    index: titleSel,
+    note: note,
+    hint: T({ zh: "选 · A 确定", en: "A picks" })
+  };
+}
+
+function titleUnmount() {
+  if (titleMenu && titleMenu.destroy) titleMenu.destroy();
+  titleMenu = null;
+  if (titleCanvas && titleCanvas.parentNode) titleCanvas.parentNode.removeChild(titleCanvas);
+  titleCanvas = null;
+}
+
+function titleMount() {
+  if (titleMenu || typeof LoTitle === "undefined") return;
+  titleCanvas = document.createElement("canvas");
+  titleCanvas.className = "lotitle";
+  document.body.appendChild(titleCanvas);
+  var spec = titleSpec(), art = BOX_TITLE_ART;
+  spec.art = { w: art.W, h: art.H, px: art.tones(), focus: 78 };
+  spec.title = { text: T({ zh: "每日推箱", en: "Daily Box" }), y: 4 };
+  spec.onMove = function (i) { titleSel = i; game.sfx("move"); };
+  spec.onPick = function (i) { titleSel = i; chooseTitle(i); };
+  titleMenu = LoTitle.mount(titleCanvas, spec);
 }
 
 function updateTitle() {
-  /* Two choices side by side: any direction moves to the other one. */
-  if (game.repeat("left", 0.32, 0.09) || game.repeat("right", 0.32, 0.09) ||
-      game.repeat("up", 0.32, 0.09) || game.repeat("down", 0.32, 0.09)) { titleSel = (titleSel + 1) % 2; game.sfx("move"); }
-  if (game.pressed("a") || game.pressed("start")) chooseTitle(titleSel);
-  else if (tapInWorld()) {
-    var hit = titleHit(game.pointer.x, game.pointer.y);
-    if (hit >= 0) { titleSel = hit; chooseTitle(hit); }
+  if (!titleMenu) return;
+  var keys = ["up", "down", "a", "start"];
+  for (var i = 0; i < keys.length; i++) {
+    if (game.pressed(keys[i])) { titleMenu.press(keys[i]); return; }
   }
 }
 
@@ -1081,7 +1119,8 @@ game.scene("play", {
   update: function (dt) {
     var now = game.time * 1000;
     if (ui === "loading") return;
-    if (ui === "title") { updateTitle(); return; }
+    if (ui === "title") { titleMount(); updateTitle(); return; }
+    titleUnmount();
     if (ui === "calendar") { updateCalendar(); return; }
     if (ui === "play" && !solvedFlag && anyInput() && maybeNewDay()) return;
     if (ui === "done" && anyInput() && maybeNewDay()) return;
@@ -1556,46 +1595,6 @@ function drawTri(g, x, y, dir, color) {
    footer covers it later in the frame), read back, and doubled into the dark of the picture, top
    left, as paper with an ink-dark shadow one pixel down and right. Two short lines keep the name
    off the lamp's light. */
-function drawTitleName(g, lines) {
-  for (var n = 0; n < lines.length; n++) {
-    var w = g.measure(lines[n]), pts = [], x, y, i, y0 = 4 + n * 26;
-    g.rect(0, 128, 160, 16, g.PAPER);
-    g.text(lines[n], 0, 130, { color: g.INK });
-    for (y = 0; y < 12; y++) for (x = 0; x < w; x++) if (g.get(x, 130 + y) === g.INK) pts.push([x, y]);
-    for (i = 0; i < pts.length; i++) g.rect(9 + pts[i][0] * 2, y0 + 1 + pts[i][1] * 2, 2, 2, g.DARK);
-    for (i = 0; i < pts.length; i++) g.rect(8 + pts[i][0] * 2, y0 + pts[i][1] * 2, 2, 2, g.PAPER);
-  }
-}
-
-function drawTitle(g) {
-  g.sprite(BOX_TITLE_ART.picture(), 0, 0);
-  drawTitleName(g, game.lang === "en" ? ["Daily", "Box"] : ["每日", "推箱"]);
-
-  var labels = [T({ zh: "今天", en: "Today" }), T({ zh: "日历", en: "Calendar" })];
-  var todayRec = saved.days[dayKey(new Date())];
-  for (var i = 0; i < 2; i++) {
-    var x = TITLE_ROW_X[i], y = TITLE_ROW_Y, w = TITLE_ROW_W, h = TITLE_ROW_H, sel = i === titleSel;
-    g.rect(x, y, w, h, sel ? g.INK : g.PAPER);
-    if (!sel) g.frame(x, y, w, h, g.DARK);
-    if (i === 0) {
-      var date = new Date();
-      g.text(labels[i], x + 5, y + 5, { color: sel ? g.PAPER : g.INK });
-      g.text((date.getMonth() + 1) + "/" + date.getDate(), x + w - (todayRec ? 16 : 5), y + 5,
-        { align: "right", color: sel ? g.PAPER : g.INK });
-      /* The solved check is a stamp sprite; on the selected ink row a tone map keeps it visible. */
-      if (todayRec) {
-        g.sprite(ART.stamp, x + w - 14, y + 6, sel ? { map: [g.PAPER, g.PAPER, g.PAPER, g.INK] } : null);
-      }
-    } else {
-      g.text(labels[i], x + w / 2, y + 5, { align: "center", color: sel ? g.PAPER : g.INK });
-    }
-  }
-
-  g.rect(0, 128, 160, 16, g.INK);
-  g.text(T({ zh: "←→ 选   A 好", en: "Left/Right  A select" }), 80, 131,
-    { align: "center", color: g.PAPER });
-}
-
 function calendarFooter() {
   if (!calSel || !calSelectable(calSel)) return T({ zh: "未解", en: "Unsolved" });
   var rec = saved.days[calSel];
@@ -1682,7 +1681,7 @@ function drawTomorrow(g) {
 function draw(g) {
   g.clear(g.PAPER);
   if (ui === "loading") return;
-  if (ui === "title") { drawTitle(g); return; }
+  if (ui === "title") return;
   if (ui === "calendar") { drawCalendar(g); return; }
   if (!level || !state) return;
   drawBoard(g);

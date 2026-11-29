@@ -23,12 +23,11 @@ async function start() {
   const tap = async (b) => { send(new KE("keydown", { key: KEYS[b] })); await run(3); send(new KE("keyup", { key: KEYS[b] })); await run(3); };
   await run(5);
   const save = { v: 1, map: "floor1", x: 6, y: 11, face: "up", hero: get("ZT").heroAt(1, 0), flags: { master: 1, entered: {}, opened: {}, beat: {} } };
-  get("(lastSave = " + JSON.stringify(save) + ")");
+  get("(lastSave = " + JSON.stringify(save) + "); titleRefresh()");
   return { app, get, run, tap };
 }
-/* the title: A opens the menu, then pick item i */
+/* the title menu is present immediately; pick item i */
 async function pick(z, i) {
-  await z.tap("a");
   for (let k = 0; k < i; k++) await z.tap("down");
   await z.tap("a");
 }
@@ -273,10 +272,7 @@ async function titleWith(answer) {
   const get = app.ctx.get;
   const run = async (n) => { for (let i = 0; i < n; i++) { app.frame(); await new Promise((r) => setImmediate(r)); } };
   await run(5);
-  /* A on the chin pad (PAD.on "press" / "release") opens the title's own menu */
-  (listeners.press || []).forEach((f) => f("a")); await run(3);
-  (listeners.release || []).forEach((f) => f("a")); await run(3);
-  const items = get("titleItems")().map((it) => it.label.zh);
+  const items = get("titleItems")().map((it) => it.label);
   return { get, run, writes, items };
 }
 
@@ -311,80 +307,59 @@ test("a readable save still offers 继续 and 新游戏, and 继续 says the flo
   assert.equal(z.get("titleFloor('town')"), "小镇");
 });
 
-test("the title menu wraps with Up and Down", async () => {
+test("the title menu is ready at once and stops at its ends", async () => {
   const z = await start();
-  await z.tap("a");
-  assert.equal(z.get("titleSel"), 0);
+  assert.equal(z.get("titleMenu.index()"), 0);
   await z.tap("up");
-  assert.equal(z.get("titleSel"), 3, "Up from 继续 wraps to 听曲");
+  assert.equal(z.get("titleMenu.index()"), 0, "Up at 继续 stays there");
   await z.tap("down");
-  assert.equal(z.get("titleSel"), 0, "Down from the last row wraps back");
+  assert.equal(z.get("titleMenu.index()"), 1, "Down moves to 新游戏");
 });
 
-test("START opens the title menu and picks a row", async () => {
+test("START picks a row on the title menu", async () => {
   const z = await start();
-  await z.tap("start");
-  assert.equal(z.get("titleMenu"), true);
   await z.tap("down");                    // 新游戏
   await z.tap("start");
   await z.run(200);
   assert.equal(z.get("ZT").state().map, "town");
 });
 
-test("a tap on a live title row acts", async () => {
+test("A picks the selected title item", async () => {
   const z = await start();
   await z.tap("a");
-  const L = z.get("titleLayout(4)"), y = L.ty(0) + 6;
-  z.app.pointer("pointerdown", 80, y); z.app.pointer("pointerup", 80, y);
   await z.run(200);
   assert.equal(z.get("ZT").state().map, "floor1");
 });
 
-test("the title menu waits until both save documents are read", async () => {
+test("the title is shown during save reads, with save-dependent choices locked", async () => {
   let releaseSeen;
   const seen = new Promise((resolve) => { releaseSeen = resolve; });
-  const { pad, listeners } = padWith((k) => k === "seen" ? seen : Promise.resolve(null));
+  const { pad } = padWith((k) => k === "seen" ? seen : Promise.resolve(null));
   const app = boot(APP, { pad });
   const get = app.ctx.get;
   const run = async (n) => { for (let i = 0; i < n; i++) { app.frame(); await new Promise((r) => setImmediate(r)); } };
-  const pressA = async () => {
-    (listeners.press || []).forEach((f) => f("a")); await run(3);
-    (listeners.release || []).forEach((f) => f("a")); await run(3);
-  };
   await run(5);
   assert.equal(get("savesReady"), false);
-  await pressA();
-  assert.equal(get("titleMenu"), false, "A does nothing while one load is still pending");
+  assert.ok(get("titleMenu"), "the title menu is mounted immediately");
+  assert.equal(get("titleItems()")[0].reason, "读取中…");
+  assert.equal(get("titleItems()")[1].reason, "读取中…");
   releaseSeen(null);
   await run(5);
   assert.equal(get("savesReady"), true);
-  await pressA();
-  assert.equal(get("titleMenu"), true, "the menu opens once both loads have settled");
+  assert.equal(get("titleItems()")[0].label, "新游戏", "the list updates when both loads have settled");
 });
 
-/* the title menu is part of the title page: B closes it, a tap on a row selects and acts, a locked row refuses */
-test("the title menu: B closes it, a tap picks a row, and locked 听曲 stays on the title", async () => {
+/* B is intentionally inert; the shared menu owns selection and refuses locked items. */
+test("the title menu ignores B and locked 听曲 stays on the title", async () => {
   const z = await start();
-  await z.tap("a");
-  assert.equal(z.get("titleMenu"), true);
+  const title = z.get("titleMenu");
+  assert.ok(title);
+  const at = title.index();
   await z.tap("b");
-  assert.equal(z.get("titleMenu"), false);
-  await z.tap("a");
-  const L = z.get("titleLayout(4)"), y = L.ty(3) + 6;
-  /* a tap in the panel's own padding is not an outside tap */
-  z.app.pointer("pointerdown", 80, L.y + 1); z.app.pointer("pointerup", 80, L.y + 1);
-  await z.run(6);
-  assert.equal(z.get("titleMenu"), true, "the panel padding keeps the menu open");
-  assert.equal(z.get("titleSel"), 0, "and changes nothing");
-  z.app.pointer("pointerdown", 80, y); z.app.pointer("pointerup", 80, y);
-  await z.run(6);
-  assert.equal(z.get("titleSel"), 3, "the tap selected 听曲");
+  assert.equal(title.index(), at);
+  for (let i = 0; i < 3; i++) await z.tap("down");
   await z.tap("a");                       // locked: it does not open the music room
   assert.equal(z.get("where"), "title");
-  assert.equal(z.get("titleMenu"), true);
-  /* a tap outside the panel still closes it */
-  z.app.pointer("pointerdown", 80, L.y - 2); z.app.pointer("pointerup", 80, L.y - 2);
-  await z.run(6);
-  assert.equal(z.get("titleMenu"), false);
-  assert.equal(z.get("where"), "title");
+  assert.equal(z.get("titleMenu"), title);
+  assert.equal(title.index(), 3);
 });

@@ -68,7 +68,7 @@
         "2222220333022222",
         "2222220333022222"
       ],
-      "version": "1.1.1",
+      "version": "1.2.0",
       "released": "2026-11-26",
       "updated": "2026-11-28",
       "description": "第一人称迷宫射击：空间站失联了，带着铆钉枪一层层往下，找门卡、躲光弹、关掉核心。",
@@ -81,8 +81,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/lost-deck/index.html",
-      "sha256": "e3a847a67f3b43e44da3a1529eb413e6711f7eccc9024f9c0ac936603d157881",
-      "bytes": 180295
+      "sha256": "4c11f289512a7301d60badb7cfa5de4e47b48e2d83c1a058215adc5fa44f2fe1",
+      "bytes": 216801
     },
     {
       "spec": "lopda/1",
@@ -108,7 +108,7 @@
         "................",
         "................"
       ],
-      "version": "4.3.0",
+      "version": "4.4.0",
       "released": "2026-10-07",
       "updated": "2026-11-28",
       "description": "十关闯关、60 秒冲分或无尽生存。头盔两下，金鼠加分，避开地雷。",
@@ -121,8 +121,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/whack-a-mole/index.html",
-      "sha256": "8fd9535fd61e510eae1facd0cc3df21bbac006f77678d90d9e18960dda9c19e4",
-      "bytes": 56859
+      "sha256": "a5dd51feb0fbb48b6089ef00fc2f3f49e75cee41372002b90a97aa045f08d781",
+      "bytes": 103685
     },
     {
       "spec": "lopda/1",
@@ -131,7 +131,7 @@
       "glyph": "塔",
       "category": "game",
       "buttons": true,
-      "version": "0.4.6",
+      "version": "0.5.0",
       "released": "2026-10-10",
       "updated": "2026-11-28",
       "description": "仙侠序章，可通关。卡带内置 LX-3D 协处理器：三维小镇、山道、塔内与斗法。",
@@ -144,8 +144,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/zhenyao-tower/index.html",
-      "sha256": "1fe6617a45f50bf18e9e6919eb36c38cb770f05b793e6f5feab4c79d12ac5f21",
-      "bytes": 353425
+      "sha256": "34e896c27c0ea1a4106345d052464368e478944f2eb6730f9808126e8679c7ba",
+      "bytes": 387411
     },
     {
       "spec": "lopda/1",
@@ -172,7 +172,7 @@
         "................",
         "................"
       ],
-      "version": "0.1.7",
+      "version": "0.2.0",
       "released": "2026-10-28",
       "updated": "2026-11-28",
       "description": "七天，守住山脚的小馆：采买、打怪、备菜、待客。",
@@ -185,8 +185,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/shanjiao-diner/index.html",
-      "sha256": "324ca327ffb3b0ff5069e855e80ded9abfa38e7881d611aca32b19b35b2ee93c",
-      "bytes": 273229
+      "sha256": "b12293a021dd4084dec99c0443aa3aa664de894f6db2330bef416de1ebd1a828",
+      "bytes": 310851
     },
     {
       "spec": "lopda/1",
@@ -213,7 +213,7 @@
         "................",
         "................"
       ],
-      "version": "2.3.0",
+      "version": "2.4.0",
       "released": "2026-10-21",
       "updated": "2026-11-28",
       "description": "节奏故事：十首古典曲、三幕剧情、四种结局。A 吹竽、B 敲磬；国王睁眼时停手，闭上再起手。",
@@ -226,8 +226,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/fake-yu/index.html",
-      "sha256": "99e6c4b2100765c971a887b3b0143fb4eaa95e82646a3dc4389156e7dc43c765",
-      "bytes": 223484
+      "sha256": "caeaf12030c2ff289c43991ac8ad988912e1f464ea2ad6a2fcadab483388447b",
+      "bytes": 261280
     },
     {
       "spec": "lopda/1",
@@ -295,7 +295,7 @@
         "................",
         "................"
       ],
-      "version": "0.3.0",
+      "version": "0.4.0",
       "released": "2026-10-27",
       "updated": "2026-11-28",
       "description": "推石上山。它滚下去。再推。加缪的十六句话在山顶等你。",
@@ -311,8 +311,8 @@
         "notes"
       ],
       "path": "apps/sisyphus/index.html",
-      "sha256": "5a8f5b773c37a48204f8f2fb04bb231d00561e4413c4d5c8de085291ade368a6",
-      "bytes": 119097
+      "sha256": "5c484a0f6f3affeb7eb903b395cf6c7384aba2ca59895046a6dd0de946b0f315",
+      "bytes": 158046
     },
     {
       "spec": "lopda/1",
@@ -339,7 +339,7 @@
         ".00000000000000.",
         "................"
       ],
-      "version": "1.2.0",
+      "version": "1.3.0",
       "released": "2026-10-24",
       "updated": "2026-11-28",
       "description": "每天一关推箱子：把箱子推到记号上，只能推不能拉。有最少步数、撤销和答案。",
@@ -356,8 +356,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/daily-box/index.html",
-      "sha256": "0050478c1fafbff21fa6ba68abfae395ca636e07cca110346eb6444270bd6c70",
-      "bytes": 205101
+      "sha256": "42f24bd31145a2fd64e4dc1ef98f12c9f276e79ccf98c86382d13045b63bfe55",
+      "bytes": 240880
     },
     {
       "spec": "lopda/1",
@@ -384,7 +384,7 @@
         "................",
         "................"
       ],
-      "version": "1.2.0",
+      "version": "1.3.0",
       "released": "2026-10-28",
       "updated": "2026-11-28",
       "description": "曹操从华容道脱身：全关开放，记录步数，附八课大师教程与逐步提示。",
@@ -401,8 +401,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/klotski/index.html",
-      "sha256": "00ebea2e9423ab626d382f559c7799a5fb44f50e1f224dc403f7802bd82977e2",
-      "bytes": 175262
+      "sha256": "50b0d3d24cf26ddb8c46617e4793384c580ab60362dc58a47874c53ef25f7b73",
+      "bytes": 212474
     },
     {
       "spec": "lopda/1",
@@ -429,7 +429,7 @@
         "................",
         "................"
       ],
-      "version": "1.7.0",
+      "version": "1.8.0",
       "released": "2026-10-17",
       "updated": "2026-11-28",
       "description": "拍一张照片，或从六张内置图片里挑一张，切成滑块拼图再拼回来。普通和街机两种玩法。",
@@ -449,8 +449,8 @@
         "camera"
       ],
       "path": "apps/photo-puzzle/index.html",
-      "sha256": "7a40a2bd53047e8333cf0b4d207175420fc4bbc138ee838727d631b43b735ca2",
-      "bytes": 89405
+      "sha256": "1244f1885d1177179495990c921306cf1c233d2d7271a76fbd6816579b2a3dcc",
+      "bytes": 141053
     },
     {
       "spec": "lopda/1",
@@ -476,7 +476,7 @@
         "................",
         "................"
       ],
-      "version": "1.9.0",
+      "version": "1.10.0",
       "released": "2026-10-07",
       "updated": "2026-11-28",
       "description": "15×15 棋盘，你执黑先手和电脑下，可以悔棋；也能通过电波和另一台掌机对战。",
@@ -492,8 +492,8 @@
         "link"
       ],
       "path": "apps/gomoku/index.html",
-      "sha256": "99618da4e4e0cc51f82f5969ffff7e50a6e086a53cb6e5ee78de65024d7ba861",
-      "bytes": 59749
+      "sha256": "bacb7af7a79b9767fc5986507d6566a0bff9e8243378b37220952bf1baa71ad3",
+      "bytes": 105614
     },
     {
       "spec": "lopda/1",
@@ -568,7 +568,7 @@
         "0333112033333330",
         "0000000000000000"
       ],
-      "version": "2.1.0",
+      "version": "2.2.0",
       "released": "2026-10-16",
       "updated": "2026-11-28",
       "description": "倾斜机身让小钢珠滚过花园、地窖和钟楼十二关：捡宝石、点亮存档点、绕开慢吞吞的甲虫，别掉进洞。也能用方向键推。",
@@ -588,8 +588,8 @@
         "motion"
       ],
       "path": "apps/tilt-maze/index.html",
-      "sha256": "a8218786b61aaac3374664aab37e9aa8d5a8c61d2a219c2db377430bbd7f7892",
-      "bytes": 109410
+      "sha256": "60156a4e4ec3ad7c6bec713b0af0e544416c5829010423a1e77104c4e1c5a3fc",
+      "bytes": 146839
     },
     {
       "spec": "lopda/1",
@@ -615,7 +615,7 @@
         "......0000......",
         "................"
       ],
-      "version": "1.3.0",
+      "version": "1.4.0",
       "released": "2026-11-27",
       "updated": "2026-11-28",
       "description": "给吉他、贝斯、尤克里里、小提琴、二胡、琵琶等调弦：标准、Drop D、DADGAD、Open G 等定弦，也有半音模式。拨一根弦，看指针。",
@@ -635,8 +635,8 @@
         "mic"
       ],
       "path": "apps/string-tuner/index.html",
-      "sha256": "56d7b060fa2d5baeaf3d230c0500a0759e019feb45ba33c2657f7f17a5cbbefb",
-      "bytes": 50288
+      "sha256": "46bc923aca81f5293505c798d900a39a069dc4d2baaeb2fd6c1a17c0a2effe0b",
+      "bytes": 87926
     },
     {
       "spec": "lopda/1",
@@ -747,7 +747,7 @@
         "..000..0....0...",
         ".........000...."
       ],
-      "version": "1.7.0",
+      "version": "1.8.0",
       "released": "2026-10-19",
       "updated": "2026-11-28",
       "description": "学习平假名和片假名（含浊音、半浊音），听发音，四选一小测，每天复习到期假名。",
@@ -764,8 +764,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/kana-cards/index.html",
-      "sha256": "ccd8d5e22d8aef224b8349e70618d6fb4481b9473c3315ff5c05cb690954c6ef",
-      "bytes": 64115
+      "sha256": "abf8e14334de2dd1a32421607613b2c22347e6b76ed0910f172ee3d2aff295af",
+      "bytes": 115117
     },
     {
       "spec": "lopda/1",
@@ -876,7 +876,7 @@
         "..2..........2..",
         "................"
       ],
-      "version": "3.1.0",
+      "version": "3.2.0",
       "released": "2026-10-08",
       "updated": "2026-11-28",
       "description": "短篇视觉小说。雨夜的小站，车晚点五十分钟，爸送你去上大学。十分钟读完。",
@@ -893,8 +893,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/rain-station/index.html",
-      "sha256": "a3d811f811bf487772b155e68d90a8a1d0f2c3b5ddd6545973acf6602f889f9f",
-      "bytes": 121172
+      "sha256": "3f5a2e6c6b13cb030451dc7d5c0f9f2543bc1fc24351bf11f4b3cd936197db9e",
+      "bytes": 157857
     },
     {
       "spec": "lopda/1",

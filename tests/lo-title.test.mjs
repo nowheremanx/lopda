@@ -52,32 +52,41 @@ test("with lo-game too, one font block feeds both, and an edited lo-title copy i
 });
 
 /* ---------- the menu, on a fake canvas ---------- */
-function fake({ width = 331, height = 359, dpr = 1 } = {}) {
-  const listeners = {}, win = {}, frames = [], timers = [];
+const samePixels = (a, b) => a.length === b.length && Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
+function fake({ width = 331, height = 359, dpr = 1, script = "sdk/lo-title.js" } = {}) {
+  const listeners = {}, win = {}, docListeners = {}, frames = [], timers = [];
+  const document = { hidden: false,
+    addEventListener: (type, f) => { docListeners[type] = f; },
+    removeEventListener: (type, f) => { if (docListeners[type] === f) delete docListeners[type]; }
+  };
+  let nextFrame = 1, clock = 0, puts = 0;
   let image = null;
   const canvas = {
     width: 0, height: 0, style: {}, isConnected: true,
     getBoundingClientRect: () => ({ left: 0, top: 0, width, height }),
     getContext: () => ({
       createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
-      putImageData(img) { image = img; }
+      putImageData(img) { image = img; puts++; }
     }),
     addEventListener: (type, f) => { listeners[type] = f; },
     removeEventListener: (type, f) => { if (listeners[type] === f) delete listeners[type]; },
     setPointerCapture() {}
   };
-  const ctx = runScript("sdk/lo-title.js", {
+  const ctx = runScript(script, {
     devicePixelRatio: dpr,
+    performance: { now: () => clock },
+    document,
     addEventListener: (type, f) => { win[type] = f; },
     removeEventListener: (type, f) => { if (win[type] === f) delete win[type]; },
     atob: (s) => Buffer.from(s, "base64").toString("binary"),
-    requestAnimationFrame: (f) => { frames.push(f); return frames.length; }, cancelAnimationFrame() { frames.length = 0; },
+    requestAnimationFrame: (f) => { const id = nextFrame++; frames.push({ id, f }); return id; },
+    cancelAnimationFrame(id) { const i = frames.findIndex((x) => x.id === id); if (i >= 0) frames.splice(i, 1); },
     setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() {}
   });
   const font = JSON.parse(readFileSync(join(import.meta.dirname, "..", "sdk", "fonts", "lopix12.json"), "utf8"));
   ctx.LoTitle.font(font);
-  let t = 0;
-  const settle = () => { let n = 0; while (frames.length && n++ < 1000) { t += 50; frames.shift()(t); } assert.ok(n < 1000, "the frames stop once nothing moves"); };
+  const step = (ms = 16) => { if (!frames.length) return false; clock += ms; frames.shift().f(clock); return true; };
+  const settle = () => { let n = 0; while (frames.length && n++ < 1000) step(50); assert.ok(n < 1000, "the frames stop once nothing moves"); };
   const runTimers = () => { while (timers.length) timers.shift()(); settle(); };
   /* the rows that hold a pixel of a tone (0 paper .. 3 ink) */
   const TONES = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];
@@ -100,7 +109,11 @@ function fake({ width = 331, height = 359, dpr = 1 } = {}) {
     for (const b of image.data) { h ^= b; h = Math.imul(h, 16777619); }
     return h >>> 0;
   };
-  return { canvas, listeners, win, frames, LoTitle: ctx.LoTitle, settle, runTimers, rowsOf, palette, hash };
+  const pixels = () => new Uint8ClampedArray(image.data);
+  /* pixel arrays are megabytes: compare them as one boolean, never with deepEqual (its diff of two big arrays
+     ran a machine out of memory) */
+  const visibility = () => { if (docListeners.visibilitychange) docListeners.visibilitychange(); };
+  return { canvas, listeners, win, docListeners, document, frames, LoTitle: ctx.LoTitle, settle, step, visibility, runTimers, rowsOf, palette, hash, pixels, putCount: () => puts };
 }
 /* a dark picture: nothing in it is paper, so every paper pixel on the screen is the chosen word's fill */
 const ART = { w: 156, h: 156, px: new Uint8Array(156 * 156).fill(3) };
@@ -214,4 +227,125 @@ test("the default cap is maxScale: 5 at every device pixel ratio, fractional one
     const size = { width: w, height: h, dpr };
     assert.equal(look(size, undefined), look(size, 5), `${w}x${h} dpr ${dpr}: the default draws the same as maxScale: 5`);
   }
+});
+
+test("static covers match the 0.1.2 fixture at every requested size and DPR", () => {
+  const art = { w: 156, h: 156, px: new Uint8Array(156 * 156) };
+  for (let i = 0; i < art.px.length; i++) art.px[i] = (i * 13 + (i >> 4)) & 3;
+  const opts = {
+    art, title: { text: "Old Mine", sub: "A quiet night", x: 17, y: 6, w: 86 },
+    items: [{ label: "Continue" }, { label: "Random", locked: true, reason: "Finish 30 levels" }, { label: "Rules" }],
+    index: 0, note: "Best: level 5", hint: "Select · A"
+  };
+  for (const [width, height] of [[331, 359], [386, 738]]) for (const dpr of [1, 2, 3]) {
+    const current = fake({ width, height, dpr });
+    const old = fake({ width, height, dpr, script: "tests/fixtures/lo-title-0.1.2.js" });
+    const nowMenu = current.LoTitle.mount(current.canvas, opts);
+    const oldMenu = old.LoTitle.mount(old.canvas, opts);
+    assert.ok(samePixels(current.pixels(), old.pixels()), `mount ${width}x${height} dpr ${dpr}`);
+    nowMenu.press("down"); oldMenu.press("down");
+    current.settle(); old.settle();
+    assert.ok(samePixels(current.pixels(), old.pixels()), `roll ${width}x${height} dpr ${dpr}`);
+    nowMenu.destroy(); oldMenu.destroy();
+  }
+});
+
+test("art.focus lifts a low subject above the fog on a short screen but leaves a tall layout alone", () => {
+  const art = { w: 160, h: 160, px: new Uint8Array(160 * 160), focus: 125 };
+  for (let y = 120; y <= 130; y++) for (let x = 20; x < 140; x++) art.px[y * 160 + x] = 3;
+  const opts = { art, items: [{ label: "Play" }] };
+  const focused = fake({ width: 331, height: 359, dpr: 2 });
+  const plain = fake({ width: 331, height: 359, dpr: 2 });
+  focused.LoTitle.mount(focused.canvas, opts);
+  plain.LoTitle.mount(plain.canvas, { art: { ...art, focus: undefined }, items: opts.items });
+  const pixels = focused.pixels(), plainPixels = plain.pixels(), w = focused.canvas.width;
+  const inkAt = (data, x, y) => {
+    const q = (y * w + x) * 4;
+    return data[q] === 31 && data[q + 1] === 42 && data[q + 2] === 20;
+  };
+  const x = 180;
+  assert.ok(inkAt(pixels, x, 300), "the focused subject is visible above the menu area");
+  assert.ok(!inkAt(plainPixels, x, 300), "without focus the subject remains below the menu area");
+
+  const tallFocus = fake({ width: 386, height: 738 });
+  const tallPlain = fake({ width: 386, height: 738 });
+  tallFocus.LoTitle.mount(tallFocus.canvas, opts);
+  tallPlain.LoTitle.mount(tallPlain.canvas, { art: { ...art, focus: undefined }, items: opts.items });
+  assert.ok(samePixels(tallFocus.pixels(), tallPlain.pixels()), "a tall screen does not crop the picture");
+});
+
+test("animated art receives its own pixel array and elapsed seconds, and the painted pixels are drawn", () => {
+  const f = fake(), px = new Uint8Array(16 * 16).fill(3), calls = [];
+  const art = { w: 16, h: 16, px, paint: (got, t) => { calls.push([got, t]); got.fill(0); } };
+  const menu = f.LoTitle.mount(f.canvas, { art, items: [{ label: "Play" }] });
+  assert.equal(f.frames.length, 1, "animation starts the continuous frame loop");
+  f.step(16); f.step(80);
+  assert.ok(calls.length >= 2);
+  assert.ok(calls.every(([got]) => got === px), "paint gets the exact Uint8Array passed in art");
+  assert.ok(calls[1][1] > calls[0][1], "elapsed animation time grows");
+  assert.ok(f.rowsOf(0).some((y) => y < f.canvas.height * 0.4), "the changed cover pixels are visible above the menu");
+  menu.destroy();
+});
+
+test("destroy stops animated paint and cancels the queued frame", () => {
+  const f = fake();
+  let calls = 0;
+  const menu = f.LoTitle.mount(f.canvas, { art: { w: 8, h: 8, px: new Uint8Array(64), paint: () => calls++ }, items: [{ label: "Play" }] });
+  f.step(16);
+  const before = calls;
+  assert.equal(f.frames.length, 1);
+  menu.destroy();
+  assert.equal(f.frames.length, 0);
+  f.step(16);
+  assert.equal(calls, before);
+});
+
+test("animated covers pause while hidden and resume on visibilitychange", () => {
+  const f = fake();
+  let calls = 0;
+  const menu = f.LoTitle.mount(f.canvas, { art: { w: 8, h: 8, px: new Uint8Array(64), paint: () => calls++ }, items: [{ label: "Play" }] });
+  assert.equal(typeof f.docListeners.visibilitychange, "function");
+  f.step(16);
+  const before = calls;
+  f.document.hidden = true; f.visibility();
+  assert.equal(f.frames.length, 0);
+  assert.equal(f.step(16), false);
+  assert.equal(calls, before);
+  f.document.hidden = false; f.visibility();
+  assert.equal(f.frames.length, 1);
+  f.step(16);
+  assert.ok(calls > before);
+  menu.destroy();
+  assert.equal(f.docListeners.visibilitychange, undefined);
+});
+
+test("fps caps paint to about ten times a second at ten fps", () => {
+  const f = fake();
+  let calls = 0;
+  const menu = f.LoTitle.mount(f.canvas, { art: { w: 8, h: 8, px: new Uint8Array(64), fps: 10, paint: () => calls++ }, items: [{ label: "Play" }] });
+  const initialPuts = f.putCount();
+  for (let i = 0; i < 70; i++) f.step(16);
+  assert.ok(calls >= 10 && calls <= 11, `expected about 10 paints in 1.12 s, got ${calls}`);
+  assert.ok(f.putCount() - initialPuts >= 10 && f.putCount() - initialPuts <= 11,
+    `expected about 10 renders in 1.12 s, got ${f.putCount() - initialPuts}`);
+  menu.destroy();
+});
+
+test("set replaces cover art and starts or stops continuous painting as needed", () => {
+  const f = fake();
+  let calls = 0;
+  const menu = f.LoTitle.mount(f.canvas, { art: { w: 8, h: 8, px: new Uint8Array(64) }, items: [{ label: "Play" }] });
+  assert.equal(f.frames.length, 0, "a still cover has no continuous loop");
+  menu.set({ art: { w: 8, h: 8, px: new Uint8Array(64).fill(2) } });
+  assert.equal(f.frames.length, 1, "replacement still art schedules its redraw");
+  f.step(16);
+  assert.equal(f.frames.length, 0, "replacement still art does not keep the loop running");
+  menu.set({ art: { w: 8, h: 8, px: new Uint8Array(64), paint: () => calls++ } });
+  assert.equal(f.frames.length, 1, "a replacement animated cover starts the loop");
+  f.step(16);
+  assert.equal(calls, 1);
+  menu.set({ art: { w: 8, h: 8, px: new Uint8Array(64) } });
+  f.step(16);
+  assert.equal(f.frames.length, 0, "a replacement still cover stops the loop");
+  menu.destroy();
 });

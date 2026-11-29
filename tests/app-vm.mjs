@@ -31,10 +31,17 @@ export function boot(file, opt = {}) {
   const el = (tag) => {
     const node = {
       tag: tag, style: {}, width: 0, height: 0, textContent: "", clientWidth: 0, clientHeight: 0,
+      parentNode: null,
       addEventListener(type, f) { (elListeners[type] = elListeners[type] || []).push(f); },
       removeEventListener(type, f) { const a = elListeners[type] || []; const i = a.indexOf(f); if (i >= 0) a.splice(i, 1); },
-      appendChild() {}, setPointerCapture() {},
-      getContext: () => ctx2d, getBoundingClientRect: () => rect
+      appendChild(child) { child.parentNode = this; }, removeChild(child) { child.parentNode = null; }, setPointerCapture() {},
+      /* a lo-title canvas (class "lotitle") is not the game's screen: its frames stay out of the game's frame hashes */
+      getContext: () => Object.assign({}, ctx2d, {
+        putImageData(img, x, y) {
+          if (node.className === "lotitle") return;
+          ctx2d.putImageData(img, x, y);
+        }
+      }), getBoundingClientRect: () => rect
     };
     created.push(node);
     return node;
@@ -46,7 +53,7 @@ export function boot(file, opt = {}) {
     console, performance, KeyboardEvent, atob, btoa,
     document: { createElement: el, body: el(), head: el(), documentElement: el(), getElementById: () => el(),
       querySelector: (sel) => (sel === "canvas" ? created.find((n) => n.tag === "canvas") || null : null),
-      addEventListener() {} },
+      addEventListener() {}, removeEventListener() {} },
     innerWidth: 160, innerHeight: 144, devicePixelRatio: 1,
     requestAnimationFrame: (f) => { raf.push(f); return raf.length; },
     addEventListener: (type, f) => { (listeners[type] = listeners[type] || []).push(f); },

@@ -226,8 +226,10 @@ function ensureLoaded() {
   loading = true;
   game.load(SAVE_KEY).then(function (v) {
     saved = normalize(v); loaded = true; loading = false;
+    titleRefresh();
   }, function () {
     saved = blankSave(); canSave = false; loaded = true; loading = false;
+    titleRefresh();
   });
 }
 
@@ -1344,66 +1346,126 @@ function drawCard(g) {
 }
 
 /* ---------------- title ---------------- */
-/* the picture fills the top; the four buttons sit in two rows under it, the key hint on the footer line */
-var TITLE_ART_X = 18, TITLE_ART_Y = 1, TITLE_MENU_Y = 125, TITLE_ROW = 24, TITLE_BTN_H = 23;
-var TITLE_HINT_Y = 173, TITLE_RULE_Y = 172, TITLE_STATUS_Y = 187;
-var title = { sel: 0, items: [], loading: false };
+/* The title picture is a still crop of the existing illustration; lo-title owns the menu and its fog. */
+var TITLE_ART_X = 18, TITLE_ART_Y = 1;
+var titleCanvas = null, titleMenu = null, titleActs = [], titleMoved = false, titleBusy = false, titleArt = null;
+function firstTitleRun() {
+  return !clearedCount() && !lessonsDone() && (!saved.current || !Object.keys(saved.current).length);
+}
+function titleShow(on) {
+  if (!titleCanvas) return;
+  titleCanvas.style.display = on ? "block" : "none";
+  titleCanvas.style.pointerEvents = on ? "auto" : "none";
+}
+function titleUnmount() {
+  if (titleMenu && titleMenu.destroy) titleMenu.destroy();
+  titleMenu = null; titleActs = [];
+  if (titleCanvas && titleCanvas.parentNode) titleCanvas.parentNode.removeChild(titleCanvas);
+  titleCanvas = null;
+}
+function titlePicture(g) {
+  g.clear(g.PAPER);
+  KLOTSKI_TITLE_ART.drawPicture(g, TITLE_ART_X, TITLE_ART_Y);
+}
+function makeTitleArt() {
+  var a = { w: KLOTSKI_TITLE_ART.W, h: KLOTSKI_TITLE_ART.H, px: new Uint8Array(KLOTSKI_TITLE_ART.W * KLOTSKI_TITLE_ART.H) };
+  var x, y;
+  titlePicture(game.g);
+  /* lo-game's tone order is the reverse of lo-title's. The illustration itself stays unchanged. */
+  for (y = 0; y < a.h; y++) for (x = 0; x < a.w; x++) {
+    a.px[y * a.w + x] = 3 - game.g.get(x + TITLE_ART_X, y + TITLE_ART_Y);
+  }
+  return a;
+}
 function titleItems() {
+  var firstRun = firstTitleRun();
   return [
-    { label: T({ zh: "开始游戏", en: "Play" }), act: function () { game.go("levels", null, { fade: false }); } },
-    { label: T({ zh: "大师课", en: "Lessons" }), act: function () { game.go("lessons", null, { fade: false }); } },
-    { label: T({ zh: "大师笔记", en: "Notes" }), act: function () { game.push("pages", { section: T({ zh: "大师笔记", en: "Master Notes" }), blocks: KLOTSKI_DATA.notes }); } },
-    { label: T({ zh: "玩法", en: "How To" }), act: function () { game.push("pages", { section: T({ zh: "玩法", en: "How to Play" }), blocks: KLOTSKI_DATA.help }); } }
+    { label: T({ zh: "开始游戏", en: "Play" }), status: firstRun
+      ? T({ zh: "拖动方块", en: "Drag the blocks" })
+      : T({ zh: "已通 {n}/{total}", en: "{n}/{total} solved" }, { n: clearedCount(), total: LEVELS.length }), act: "levels" },
+    { label: T({ zh: "大师课", en: "Lessons" }), status: T({ zh: "已学 {n}/{total}", en: "{n}/{total} done" }, { n: lessonsDone(), total: LESSONS.length }), act: "lessons" },
+    { label: T({ zh: "大师笔记", en: "Notes" }), act: "notes" },
+    { label: T({ zh: "玩法", en: "How To" }), act: "help" }
   ];
+}
+function titleSpec() {
+  var entries = titleItems(), items = [], acts = [], i;
+  for (i = 0; i < entries.length; i++) {
+    items.push({ label: entries[i].label, status: entries[i].status });
+    acts.push(entries[i].act);
+  }
+  var firstRun = firstTitleRun();
+  var note = !canSave ? T({ zh: "存档读不出", en: "Save unreadable" })
+    : firstRun ? T({ zh: "拖动方块", en: "Drag the blocks" })
+    : T({ zh: "已通 {a}/{b}", en: "{a}/{b} solved" }, { a: clearedCount(), b: LEVELS.length });
+  return { items: items, acts: acts, index: 0, note: loaded ? note : T({ zh: "读取中…", en: "Loading…" }),
+    hint: T({ zh: "选 · A 确定", en: "A picks" }) };
+}
+function titleRefresh() {
+  if (!titleMenu) return;
+  var at = titleMenu.index(), was = titleActs[at], e = titleSpec();
+  var next = titleMoved ? e.acts.indexOf(was) : 0;
+  titleActs = e.acts;
+  titleMenu.set({ items: e.items, note: e.note, index: next >= 0 ? next : Math.min(at, e.items.length - 1) });
+}
+function titleMount() {
+  if (titleMenu || typeof LoTitle === "undefined") return;
+  titleCanvas = document.createElement("canvas");
+  titleCanvas.className = "lotitle";
+  titleCanvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;display:block;z-index:10;touch-action:none;image-rendering:pixelated";
+  document.body.appendChild(titleCanvas);
+  titleArt = makeTitleArt();
+  var e = titleSpec();
+  titleActs = e.acts;
+  titleMoved = false;
+  titleBusy = false;
+  titleMenu = LoTitle.mount(titleCanvas, {
+    art: { w: titleArt.w, h: titleArt.h, px: titleArt.px, focus: 88 },
+    title: { text: T({ zh: "华容道", en: "KLOTSKI" }), y: 4, w: 112 },
+    items: e.items,
+    index: e.index,
+    note: e.note,
+    hint: e.hint,
+    onMove: function () { game.sfx("move"); titleMoved = true; },
+    onPick: function (i) { titlePick(i); }
+  });
+}
+function titlePick(i) {
+  if (titleBusy || !loaded) return;
+  var act = titleActs[i];
+  if (!act) return;
+  game.sfx("ok");
+  if (act === "levels" || act === "lessons") {
+    game.go(act, null, { fade: false });
+    return;
+  }
+  titleBusy = true;
+  titleShow(false);
+  var isNotes = act === "notes";
+  game.push("pages", {
+    section: T(isNotes ? { zh: "大师笔记", en: "Master Notes" } : { zh: "玩法", en: "How to Play" }),
+    blocks: isNotes ? KLOTSKI_DATA.notes : KLOTSKI_DATA.help
+  }).then(function () {
+    titleBusy = false;
+    titleShow(true);
+    if (titleMenu) titleMenu.redraw();
+  });
 }
 var titleScene = {
   enter: function () {
     PT.clear();
-    title.sel = 0;
-    title.items = titleItems();
+    titleUnmount();
     ensureLoaded();
+    titleMount();
+    if (loaded) titleRefresh();
   },
   update: function () {
-    if (!loaded) return;
-    if (game.repeat("left") && title.sel % 2 === 1) { title.sel--; game.sfx("tick"); }
-    if (game.repeat("right") && title.sel % 2 === 0) { title.sel++; game.sfx("tick"); }
-    if (game.repeat("up") && title.sel >= 2) { title.sel -= 2; game.sfx("tick"); }
-    if (game.repeat("down") && title.sel < 2) { title.sel += 2; game.sfx("tick"); }
-    if (game.pressed("a") || game.pressed("start")) { title.items[title.sel].act(); game.sfx("ok"); return; }
-    var ev = PT.take();
-    if (ev && ev.dist < 8) {
-      var col = ev.x0 >= 80 ? 1 : 0, row = ev.y0 >= TITLE_MENU_Y + TITLE_ROW - 1 ? 1 : 0;
-      if (ev.x0 >= 18 && ev.x0 < 142 && ev.y0 >= TITLE_MENU_Y && ev.y0 < TITLE_MENU_Y + 2 * TITLE_ROW) {
-        title.sel = row * 2 + col; game.sfx("ok"); title.items[title.sel].act(); return;
-      }
-    }
+    if (!titleMenu || titleBusy) return;
+    var keys = ["up", "down", "a", "start"];
+    for (var i = 0; i < keys.length; i++) if (game.pressed(keys[i])) { titleMenu.press(keys[i]); return; }
   },
-  draw: function (g) {
-    g.clear(g.PAPER);
-    /* the title picture (src/title-art.js) over the four buttons */
-    KLOTSKI_TITLE_ART.draw(g, TITLE_ART_X, TITLE_ART_Y, T({ zh: "华容道", en: "KLOTSKI" }), 2);
-    var i, bx, by;
-    for (i = 0; i < title.items.length; i++) {
-      bx = 18 + (i % 2) * 62; by = TITLE_MENU_Y + Math.floor(i / 2) * TITLE_ROW;
-      if (!loaded) break;
-      if (i === title.sel) {
-        g.rect(bx, by, 60, TITLE_BTN_H, g.INK);
-        g.text(title.items[i].label, bx + 30, by + 5, { align: "center", color: g.PAPER });
-      } else {
-        g.frame(bx, by, 60, TITLE_BTN_H, g.INK);
-        g.text(title.items[i].label, bx + 30, by + 5, { align: "center", color: g.INK });
-      }
-    }
-    if (!loaded) {
-      g.text(T({ zh: "读取中…", en: "Loading..." }), 80, 150, { align: "center", color: g.INK });
-    }
-    /* the key line, then the progress line; both stay inside the 160-wide screen */
-    g.rect(0, TITLE_RULE_Y, 160, 1, g.DARK);
-    g.text(T({ zh: "↑↓←→ 选 · A 好", en: "arrows · A ok" }), 80, TITLE_HINT_Y, { align: "center", color: g.INK });
-    if (!canSave) g.text(T({ zh: "存档读不出，这次不存", en: "Save unreadable: no saving" }), 80, TITLE_STATUS_Y, { align: "center", color: g.INK });
-    else g.text(T({ zh: "已通 {a}/{b}　课 {c}/{d}", en: "Cleared {a}/{b}  Lessons {c}/{d}" },
-      { a: clearedCount(), b: LEVELS.length, c: lessonsDone(), d: LESSONS.length }), 80, TITLE_STATUS_Y, { align: "center", color: g.INK });
-  }
+  draw: function (g) { titlePicture(g); },
+  exit: function () { titleUnmount(); }
 };
 
 /* ---------------- the level list ---------------- */

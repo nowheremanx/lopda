@@ -12,13 +12,14 @@ const APP = join(ROOT, "registry/apps/whack-a-mole/index.html");
 const SIZES = [[331, 359], [331, 473], [346, 518], [346, 650], [386, 650], [386, 606], [348, 323], [386, 738], [1200, 800]];
 
 function bootApp() {
+  const handlers = {};
   const pad = {
     lang: "zh",
-    on() {}, off() {}, isDown() { return false; }, sfx() {}, exit() {},
+    on(name, fn) { handlers[name] = fn; }, off() {}, isDown() { return false; }, sfx() {}, exit() {},
     load() { return Promise.resolve(null); }, save() {}, remove() {}
   };
   const t = bootDom(APP, { pad, seed: 7 });
-  return { t, state: () => t.get("window").__mole(), advance: t.advance };
+  return { t, state: () => t.get("window").__mole(), advance: t.advance, press: (key) => handlers.press && handlers.press(key) };
 }
 
 test("whack-a-mole: the canvas covers every stage, with the field still 120 x 150", () => {
@@ -40,12 +41,14 @@ test("whack-a-mole: the canvas covers every stage, with the field still 120 x 15
   }
 });
 
-test("whack-a-mole: the overlay is the stage, and the HTML HUD and canvas frame are gone", () => {
+test("whack-a-mole: the title uses lo-title and the remaining overlay covers the stage", () => {
   const html = read("registry/apps/whack-a-mole/index.html");
   assert.ok(!/id="hud"/.test(html), "no HTML HUD row");
   assert.ok(/id="ovbody"/.test(html), "the overlay scrolls its body");
-  assert.ok(!/id="ovhint"/.test(html), "no key hint: the app is touch-only");
-  assert.ok(!/PAD\.on\(/.test(html), "no pad keys to name");
+  assert.ok(!/id="ovhint"/.test(html), "no separate HTML key hint");
+  assert.match(html, /<script data-lo-title="0\.2\.0">[\s\S]*?<\/script>/, "the released title framework is bundled");
+  assert.match(html, /PAD\.on\("press"/, "the title forwards its menu keys");
+  assert.ok(!/id="title-art"|id="title-name"|id="title-slot"/.test(html), "no separate title picture or name");
   const css = /<style>([\s\S]*?)<\/style>/.exec(html)[1];
   const rule = (sel) => {
     const m = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*\\{([^}]*)\\}").exec(css);
@@ -58,13 +61,14 @@ test("whack-a-mole: the overlay is the stage, and the HTML HUD and canvas frame 
   assert.ok(!/canvas\s*\{[^}]*border/.test(css), "no 3 px frame around the canvas");
 });
 
-test("whack-a-mole: a touch selects the row, visible inverted, and acts on it", () => {
-  const { t, state } = bootApp();
-  const buttons = () => t.els.btns.children;
+test("whack-a-mole: title keys move the lo-title selection and start the chosen mode", () => {
+  const { t, state, press } = bootApp();
   assert.deepEqual([state().screen, state().sel], ["title", 0]);
-  assert.ok(buttons()[0].classList.contains("sel"), "the first row starts selected");
-  buttons()[1].listeners.click[0]();
-  assert.equal(state().sel, 1, "the touched row becomes the selected one");
+  assert.equal(t.els.stage.children.filter((el) => el.className === "lotitle").length, 1, "the full-stage title is mounted");
+  assert.deepEqual(state().buttons.map((it) => it.label), ["闯关", "60 秒", "无尽"]);
+  press("down");
+  press("a");
+  assert.equal(state().sel, 1, "the chosen mode stays selected");
   assert.equal(state().screen, "play");
   assert.equal(state().mode, "60");
   assert.equal(state().playing, true);

@@ -31,16 +31,26 @@ test("every line fits the screen: about 13 characters", () => {
   for (const l of lines) assert.ok(Array.from(l).length <= 13, l);
 });
 
-test("the title menu is a window on the page: 继续 (only with a save), 新游戏, 演武 and 听曲; no overlay", () => {
+test("the title uses LoTitle over the turning tower, with the same choices and no prompt screen", () => {
   const main = read("registry/apps/zhenyao-tower/src/main.js");
-  /* the menu is drawn and read by the title scene itself; a lo-game choose overlay would cover the 3D cover */
-  assert.doesNotMatch(main, /game\.choose/);
+  /* the animated picture copies the existing 3D scene; LoTitle owns all menu drawing and input. */
+  assert.match(main, /titleMenu = LoTitle\.mount/);
+  assert.match(main, /paint: titlePaint, fps: 12/);
+  assert.match(main, /px\[y \* 160 \+ x\] = 3 - g\.get\(x, y\)/);
+  assert.match(main, /title: \{ text: titleText\("镇妖塔", "Pagoda"\), x: 26, y: 4, w: 40 \}/);
+  assert.match(main, /dist: 12\.5/);
+  assert.match(main, /focus: 100/);
+  assert.doesNotMatch(main, /titleDrawPrompt|titleDrawMenu|按 A 开始|Press A/);
   assert.match(main, /function titleItems\(\)/);
   for (const label of ["继续", "新游戏", "演武", "听曲"]) assert.match(main, new RegExp(label));
+  assert.match(main, /reason: titleText\("读取中…", "Loading…"\)/);
+  assert.match(main, /reason: locked \? titleText\("通关后开放", "Clear the game first"\)/);
   /* over a save it cannot read or a newer one (#458) there is no new game over it */
   assert.match(main, /if \(saveLocked\) items\.push\(gallery\)/);
-  assert.match(main, /if \(!saveLocked\)/);
+  assert.match(main, /if \(!savesReady\)/);
   assert.doesNotMatch(main, /game\.scene\("trial"/);
+  const manifest = JSON.parse(read("registry/apps/zhenyao-tower/manifest.json"));
+  assert.equal(manifest.version, "0.5.0");
 });
 
 /* ---------- the story and its maps (src/story.js) ---------- */

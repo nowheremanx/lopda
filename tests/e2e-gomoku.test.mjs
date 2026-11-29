@@ -1,4 +1,4 @@
-// Gomoku's screens in the dev harness: the radio match stays the second choice on the start panel, and a
+// Gomoku's screens in the dev harness: the radio match stays the second title choice, and a
 // finished game leaves the board uncovered with its winning line visible in a result dock at the bottom.
 // Needs Playwright, which the repo does not depend on, so the tests skip without it:
 //   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-gomoku.test.mjs
@@ -127,11 +127,13 @@ test("gomoku: the radio match is secondary, and a win keeps the board and its li
     s.style.height = "738px";
   });
   await waitState(frame, () => window.__gomoku().W === 386 && window.__gomoku().H === 738, null, 5000);
-  const wideRow = await frame.evaluate(() => {
-    const r = document.getElementById("st").getBoundingClientRect();
-    return { w: r.width, vw: innerWidth };
+  const wideTitle = await frame.evaluate(() => {
+    const r = document.getElementById("title").getBoundingClientRect();
+    return { x: r.x, y: r.y, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight };
   });
-  assert.ok(wideRow.w >= wideRow.vw - 20, "the start row is full-stage wide on a wide screen");
+  assert.ok(Math.abs(wideTitle.x) <= 1 && Math.abs(wideTitle.y) <= 1, "the title canvas starts at the stage corner");
+  assert.ok(Math.abs(wideTitle.w - wideTitle.vw) <= 1 && Math.abs(wideTitle.h - wideTitle.vh) <= 1,
+    "the title canvas covers the whole stage on a wide screen");
   await p.evaluate(() => {
     const s = document.querySelector(".screen");
     s.style.width = "331px";
@@ -139,28 +141,17 @@ test("gomoku: the radio match is secondary, and a win keeps the board and its li
   });
   await waitState(frame, () => window.__gomoku().W === 331 && window.__gomoku().H === 359, null, 5000);
 
-  // (c) the title screen (1.8.0): 开始 is the solid primary, 对战（电波） an outlined second choice below it
-  await frame.waitForSelector("#lk:not(.hide)");
-  const style = await frame.evaluate(() => {
-    const read = (id) => {
-      const el = document.getElementById(id), r = el.getBoundingClientRect(), c = getComputedStyle(el);
-      return { x: r.x, y: r.y, w: r.width, h: r.height, bg: c.backgroundColor, color: c.color, border: c.borderTopColor };
-    };
-    const ov = document.getElementById("ov").getBoundingClientRect();
-    return { st: read("st"), lk: read("lk"), ov: { x: ov.x, y: ov.y, w: ov.width, h: ov.height }, vw: innerWidth, vh: innerHeight };
+  // (c) the title screen (1.10.0) is one full-stage canvas; A on the first word starts the solo game.
+  const title = await frame.evaluate(() => {
+    const r = document.getElementById("title").getBoundingClientRect();
+    return { x: r.x, y: r.y, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight };
   });
-  assert.ok(style.st.h >= 44 && style.lk.h >= 44, "both start buttons are 44 px tall");
-  assert.ok(style.st.w >= style.vw - 20, "each start button is a full-stage-width row");
-  assert.ok(style.lk.y >= style.st.y + style.st.h + 5, "the radio row sits under 开始");
-  assert.ok(style.ov.x === 0 && style.ov.y === 0 && style.ov.w === style.vw && style.ov.h === style.vh,
-    "the title overlay covers the whole stage, not a box");
-  assert.notEqual(style.lk.bg, style.st.bg, "the radio button does not use the solid primary fill");
-  assert.equal(style.lk.bg, "rgb(163, 173, 126)", "the radio button is paper");
-  assert.equal(style.lk.color, "rgb(31, 42, 20)", "the radio button's text is ink");
-  assert.equal(style.lk.border, "rgb(31, 42, 20)", "the radio button is outlined in ink");
+  assert.ok(Math.abs(title.x) <= 1 && Math.abs(title.y) <= 1, "the title canvas starts at the stage corner");
+  assert.ok(Math.abs(title.w - title.vw) <= 1 && Math.abs(title.h - title.vh) <= 1,
+    "the title canvas covers the whole stage");
 
   // start a solo game and put four black stones in a row, then win with the fifth
-  await frame.click("#st");
+  await p.keyboard.press("x");
   await waitState(frame, () => window.__gomoku().mode === "solo" && document.getElementById("ov").classList.contains("hide"));
   await frame.evaluate(() => window.__gomoku.set([[6, 7, 1], [7, 7, 1], [8, 7, 1], [9, 7, 1]]));
   await place(solo, frame, 5, 7);
@@ -187,9 +178,11 @@ test("gomoku link: a decided match ends in the same dock, not the full-screen ov
   const one = await tab(t);
   const two = await tab(t);
 
-  // both open the match from the start menu; the runtime's pairing pairs the two tabs
-  await one.frame.click("#lk");
-  await two.frame.click("#lk");
+  // The radio match is the second title choice; the runtime pairs both tabs after Down, A.
+  await one.p.keyboard.press("ArrowDown");
+  await one.p.keyboard.press("x");
+  await two.p.keyboard.press("ArrowDown");
+  await two.p.keyboard.press("x");
   await waitState(one.frame, () => window.__gomoku() && window.__gomoku().open);
   await waitState(two.frame, () => window.__gomoku() && window.__gomoku().open);
 
