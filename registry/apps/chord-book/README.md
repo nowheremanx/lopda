@@ -6,8 +6,9 @@ layout are not planned yet. It has 65 hand-written open and slash shapes, 35 han
 voicings each, four pictures of a chord, 32 common progressions with a note on why each works, a scale view for
 improvising, a finder that names the chord your fingers make, and a scrolling help screen that explains the terms the
 four pictures, the picker and the finder use (1.5.3). Sound is a plucked string made in the app: a 2.5 s
-Karplus-Strong buffer with a 3 ms pick and a 75 ms raised-cosine fade at its end, six strings at 0.08 each under a
-0 / 0.30 / 0.55 master (0.264 at Mid), and a short PAD.music arpeggio when no AudioContext can be made.
+Karplus-Strong buffer with a 3 ms pick and a 75 ms raised-cosine fade at its end, in three voices (1.6.1) — Steel
+(the 1.5.1 sound, default), Nylon and Electric clean — six strings at 0.08 each under a 0 / 0.30 / 0.55 master
+(0.264 at Mid), and a short PAD.music arpeggio when no AudioContext can be made.
 
 This file says where things are and what must not break. Why things are the way they are is in
 [`docs/design/chord-book.md`](../../../docs/design/chord-book.md) (the design, section 13 for each version's changes) and
@@ -82,6 +83,12 @@ chord with jazz shapes does (section 16.4).
 The capo row, 0-12 (`#capo`, a `grid4` with 13 cells). It takes effect at once, like the order and the
 sound: `set.capo`, then `store()` and a repaint of the main screen behind the picker. A new capo is a new real chord and
 a new real scale, so the key's spelling (`spelledName`) and the chosen scale (`md`) are cleared with it (1.4.10).
+
+Between 声音 and 变调夹 is the tone row, 音色 / Tone (`#tone`, a `grid3`): 钢弦 / 尼龙 / 电 clean, or Steel /
+Nylon / Electric. It is touch-only, like the capo and bass grids, and takes effect at once: `set.tone` (0/1/2),
+`Guitar.setTone`, `store()`, a repaint and a short `[52, 59, 64]` preview (a tick instead at level 0). `Guitar.setTone`
+clamps to 0-2, clears the note cache and stops what is ringing, so no string carries on in the old voice; the same
+voice again is no work. Steel is exactly the 1.5.1 sound; an old save, or a tone outside 0-2, is Steel (1.6.1).
 
 Below it, the picker's last row is `说明 / Help` (`#phelp`), full width: it opens the help screen (1.5.3).
 
@@ -173,6 +180,15 @@ disabled with `这个和弦没有按法`. B closes the overview before it closes
   css pixels and never fades. It is also why the degree names are dark or mid text and not colours.
 - **No `drawImage` after `putImageData`.** Safari swaps red and blue on that path. The sliding ghost canvas is painted
   with `Draw.paint` from the previous buffer.
+- **Three voices (1.6.1).** `TONES` in `guitar.js` is six numbers per voice: excitation lowpass `hp`, body mix `mix`,
+  raw-noise `raw` (`mix * lp + raw * n`), delay-line decay `damp`, pick level `pick` and pick high-pass `pickHz`.
+  Steel is `3000 / 0.70 / 0.30 / 0.996 / 0.09 / 5000`, exactly 1.5.1; Nylon is
+  `1800 / 0.88 / 0.12 / 0.993 / 0.035 / 3200`; Electric clean is `2400 / 0.78 / 0.22 / 0.998 / 0.05 / 4200`.
+  The raw coefficient is explicit, not `1 - mix`, so Steel keeps 1.5.1's exact floating-point arithmetic. The cache
+  key is `tone:midi`, and `setTone` clears it and calls `stop()`;
+  the 2.5 s length, 75 ms fade, peak normalisation, 0.08 per string, 0 / 0.30 / 0.55 master and the `PAD.music`
+  fallback are shared by all three. Twelve-string and muted are not done; twelve-string waits on the owner's device
+  memory / CPU measurement.
 - **Sound starts on release.** The strum plays on `pointerup` (a long press is the arpeggio), because iPhone only lets
   audio start in a gesture that ends. The guitar's own AudioContext is tried first (`suspended` and `interrupted` are
   both resumed); if it cannot be made, or has no usable `resume()`, `PAD.music` plays one quiet pulse arpeggio of the same notes
@@ -209,12 +225,13 @@ below a chord tone. The tests check that every avoid note is a half step over a 
 
 ## Saved state
 
-`PAD.save("set", {v: 1, cur: {root, q, bass, i}, sort, view, vol, lastVol, capo, filter, recent})`. `adopt()` in app.js reads older saves:
+`PAD.save("set", {v: 1, cur: {root, q, bass, i}, sort, view, vol, lastVol, capo, filter, tone, recent})`. `adopt()` in app.js reads older saves:
 
 - 1.2.0's `map: true` becomes `view: "map"`.
 - a save from before 1.4.10 has no `capo`: it opens at 0; only a whole number 0-12 is believed.
 - a save from before 1.5.0 has no `filter`: it is `"all"`; only `"all"` / `"jazz"` are believed. It stays `"jazz"` even
   when the chord in view has no jazz shape, so the next jazz chord comes back on the jazz list.
+- a save from before 1.6.1 has no `tone`: it is Steel (0); only 0, 1 and 2 are believed (Steel, Nylon, Electric clean).
 - Anything it does not know is dropped.
 
 The scale chosen in the improv view is not saved: a new chord starts on its default.
@@ -234,15 +251,19 @@ node --test tests/e2e-chord-book.test.mjs            # the screens in Chromium; 
 - **Unit tests:** `tests/chord-book.test.mjs` checks the shapes, the golden first choices for common chords, the
   generator's rules, the jazz families' rules and quotas, the default list's FNV-1a hash, the progressions, the degree
   names, the hit tests and the scales. A fake AudioContext (no real sound) checks the 1.5.1 buffer: its end fades,
-  every sample stays within ±1, `interrupted` is resumed, and without a context the fallback MML is built. The objects
-  come from another realm (`node:vm`), so spread an array (`[...x]`) before `deepEqual`.
+  every sample stays within ±1, `interrupted` is resumed, and without a context the fallback MML is built. It also
+  checks the 1.6.1 voices: Steel is the default and rebuilds byte for byte, Nylon and Electric clean are new buffers
+  of the same 2.5 s with their own samples, every buffer peaks at 1, a tone past 2 clamps, and each change clears the
+  cache. The objects come from another realm (`node:vm`), so spread an array (`[...x]`) before `deepEqual`.
 - **Screen tests:** `tests/e2e-chord-book.test.mjs` drives the screens with a fake PAD. `window.__press(k)` is a key,
   `window.__saves` the save store. Wrap `window.Guitar.play` to see which notes played. It now also covers the help
   screen at both sizes: ten sections, the scroll to the last one, no sideways overflow, the 44 px row, and B / 返回
   each closing the help before the picker (1.5.3). The shapes overview (1.6.0) is covered too: a four-chord card's four
   cells and boxes at both sizes with a jump through 返回, the same notes as Play, the eight-chord 卡农 card scrolling at
   the small screen, B closing the overview before the progressions, the capo shape and the jazz shape, and the English
-  words.
+  words. The tone row (1.6.1) is checked at both sizes: three 44 px buttons, the default Steel, Nylon and Electric
+  clean taking effect and being saved, the selection surviving a close and a reload, an old save and `tone: 7` falling
+  back to Steel, and the English words.
 - **Phone:** the PR preview link opens the app on a phone. iPhone Safari is the target that matters.
 
 A change to this app alone needs no runtime version bump. Bump `version` in `manifest.json` and add a line to the
