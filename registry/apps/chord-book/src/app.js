@@ -6,12 +6,12 @@
   var EN = PAD.lang === "en";
   var T = EN ? {
     strum: "Strum", arp: "Arpeggio", prev: "Prev", next: "Next", prevScale: "Prev scale", nextScale: "Next scale",
-    mute: "Mute", unmute: "Sound on", whyTitle: "About the scale", common: "Common", pos: "Position", box: "Box", neck: "Neck", degrees: "Degrees", improv: "Improv",
+    whyTitle: "About the scale", common: "Common", pos: "Position", box: "Box", neck: "Neck", degrees: "Degrees", improv: "Improv",
     open: "open", fret: "fret {n}", of: "{i} / {n}", back: "Back", ok: "OK", pick: "Pick a chord", find: "Find", help: "Help",
     search: "C#m7b5, D/F#, Bbmaj7", unknown: "This book has {n} qualities ({q} is not one)", unknownEmpty: "Type a chord name", root: "Root", bass: "Bass", none: "none", recent: "Recent",
     byFrets: "Find by frets", sound: "Sound", vol: ["Off", "Low", "Mid"], tone: "Tone", tones: ["Steel", "Nylon", "Electric"], see: "Show chord",
     listen: "Play", noChord: "Not one of this book's {n} qualities", also: "also ", posLabel: "fret {n}",
-    bassLab: "bass", held: "hold for arpeggio", order: "Shape order", orders: ["Common first", "By fret"],
+    bassLab: "bass", order: "Shape order", orders: ["Common first", "By fret"],
     capo: "Capo", sounds: "sounds {c}", shapes: "Shapes", jazz: "Jazz",
     progs: "Progs", backProgs: "Back", progTitle: "Progressions with {c}", keyMaj: "{k} major", keyMin: "{k} minor", play: "Play", stopIt: "Stop",
     useTitle: "In use", where: "Where", feel: "Feel", how: "How",
@@ -21,12 +21,12 @@
     noVoicing: "No voicing for this chord"
   } : {
     strum: "扫弦", arp: "分解", prev: "上一个", next: "下一个", prevScale: "上一种音阶", nextScale: "下一种音阶",
-    mute: "静音", unmute: "开声", whyTitle: "音阶说明", common: "常用", pos: "把位", box: "框图", neck: "指板", degrees: "度数", improv: "即兴",
+    whyTitle: "音阶说明", common: "常用", pos: "把位", box: "框图", neck: "指板", degrees: "度数", improv: "即兴",
     open: "开放", fret: "第 {n} 把位", of: "{i} / {n}", back: "返回", ok: "好", pick: "选和弦", find: "找", help: "说明",
     search: "C#m7b5、D/F#、Bbmaj7", unknown: "这个版本只收 {n} 种和弦（认不出 {q}）", unknownEmpty: "先输入一个和弦名", root: "根音", bass: "低音（斜线和弦）", none: "无", recent: "最近看过",
     byFrets: "在指板上点出和弦", sound: "声音", vol: ["关", "小", "中"], tone: "音色", tones: ["钢弦", "尼龙", "电 clean"], see: "看这个和弦",
     listen: "听", noChord: "不是这一版的 {n} 种和弦", also: "也读作 ", posLabel: "{n} 品起",
-    bassLab: "低音", held: "长按是分解", order: "按法顺序", orders: ["常用在前", "按把位"],
+    bassLab: "低音", order: "按法顺序", orders: ["常用在前", "按把位"],
     capo: "变调夹", sounds: "实际 {c}", shapes: "指型", jazz: "爵士",
     progs: "进行", backProgs: "返回", progTitle: "{c} 的和弦进行", keyMaj: "{k} 大调", keyMin: "{k} 小调", play: "听", stopIt: "停",
     useTitle: "现实用法", where: "场景", feel: "感觉", how: "怎么弹",
@@ -44,7 +44,7 @@
       ["Neck", "the shape on 15 frets; its notes are big dots (the root a square), the chord's other notes small ones."],
       ["Degrees", "every place in the box's five frets is named by its degree; the notes being held are reversed."],
       ["Improv", "a scale over 15 frets; root square, chord tone dot, tension ring, avoid cross."],
-      ["Tapping", "a tap on the picture plays just that note; a tap on a sounding string below plays that string alone. A long press on Strum is the arpeggio."],
+      ["Tapping", "a tap on the picture plays just that note; a tap on a sounding string below plays that string alone."],
       ["", "■ root · ● chord tone · ○ tension · × avoid", true]
     ] },
     { h: "Chord names", rows: [
@@ -90,8 +90,8 @@
       ["Keyboard", "Finder: SELECT enters the grid, arrows move, A changes the cell, START shows the chord, B leaves the grid."]
     ] },
     { h: "Sound", rows: [
-      ["Strum / arpeggio", "Strum plays every sounding string; a long press turns the button into Arpeggio, which sounds on release."],
-      ["Mute", "turns all sound off; tap again for the last level that made a sound. The picker's Sound Off / Low / Mid is the same switch."],
+      ["Strum / arpeggio", "the footer reads Prev, Arpeggio, Strum, Next: Strum plays every sounding string at once and Arpeggio picks them one after another. A finger slid across the string row strums the strings it crosses: left to right down, right to left up."],
+      ["Sound off", "the picker's Sound row (Off / Low / Mid) sets the level; the phone's silent switch mutes the guitar too."],
       ["One note", "a tap on the picture or on a sounding string below plays just that note."],
       ["Tone", "Steel is a picked acoustic: bright, ringing, with a slow shimmer; Nylon is a classical played with the fingers: warm, soft and short; Electric clean is a pickup through a clean amp: round, even and the longest. A change takes effect at once, and an old save is Steel."]
     ] },
@@ -105,7 +105,7 @@
       ["指板", "15 品上的按法；按的是大点，和弦的其他音是小点。"],
       ["度数", "五个品上每个位置写音级；在按的音反白。"],
       ["即兴", "15 品的音阶；方块根音，实心点和弦音，空心圈延伸音，叉避免音。"],
-      ["点图", "点一个位置只放那个音；底下一排响的弦也能点。长按扫弦是分解。"],
+      ["点图", "点一个位置只放那个音；底下一排响的弦也能点。"],
       ["", "■ 根音 · ● 和弦音 · ○ 延伸音 · × 避免音", true]
     ] },
     { h: "和弦名", rows: [
@@ -151,8 +151,8 @@
       ["键盘", "SELECT 进入格子，方向键移动，A 改这一格，START 看这个和弦，B 退出格子。"]
     ] },
     { h: "声音", rows: [
-      ["扫弦 / 分解", "扫弦一次扫过响的弦；长按「扫弦」，字变成「分解」，松手才响。"],
-      ["静音", "关掉所有声音；再点回到上次有声的一级。选和弦里的「声音 关 / 小 / 中」是同一个开关。"],
+      ["扫弦 / 分解", "底部是「上一个 / 分解 / 扫弦 / 下一个」：「扫弦」一次扫响所有响的弦，「分解」一根一根拨；手指横着滑过底下那一排就是扫弦，从左往右往下扫，从右往左往上扫。"],
+      ["关声", "选和弦里的「声音 关 / 小 / 中」调音量；手机的静音开关也会关掉吉他。"],
       ["单音", "点图上一个位置或底下一根响的弦，只放那个音。"],
       ["音色", "钢弦是用拨片弹的民谣吉他：亮、余音长、带一点闪；尼龙是用手指弹的古典吉他：暖、软、短；电 clean 是拾音器接干净的音箱：圆、匀、延音最长。换了立即生效，旧存档是钢弦。"]
     ] },
@@ -168,7 +168,7 @@
 
   /* ---------------- state and save (section 5) ---------------- */
   var set = { v: 1, cur: { root: 0, q: "", bass: null, i: 0 }, sort: "common", view: "box", vol: 2, capo: 0, filter: "all", tone: 0, recent: [] };
-  var lastVol = 2;          /* the level the mute button comes back to; set.vol may be 0 (1.4.3) */
+  var lastVol = 2;          /* the last level that made a sound: what the picker's 声音 row remembers (1.4.3) */
   var temp = null;          /* a voicing from the finder that is not in the chord's list: shown first until the chord changes */
   var spelledName = null;   /* the chord opened from a progression, as that key writes it (1.4.4) */
   var saveTimer = 0, VIEWS = ["box", "neck", "map", "scale"];
@@ -289,7 +289,6 @@
     $("next").classList.toggle("sc", sv);
     $("prev").disabled = one;
     $("next").disabled = one;
-    showSound();
     /* the header keeps the shape's name: the capo moves the hand, not the chord's name (15.2). The key's spelling of a
        chord opened from a progression moves to the real name in the info line while a capo is on (capo 0 is unchanged). */
     $("cname").textContent = set.capo ? Chords.name(c) : (spelledName || Chords.name(c));
@@ -323,15 +322,17 @@
     if (line.scrollWidth > line.clientWidth) line.textContent = v ? head + " · " + idx : "";
     if (line.scrollWidth > line.clientWidth && set.capo) line.textContent = head;
     /* one cell per string, low E first, so what the hand plays can be read off: the note it sounds at this capo and its
-       degree in the shape chord */
-    var row = $("tones");
+       degree in the shape chord, the name spelled from the root's letter (1.7.0). A sounding cell keeps the string it plays for the row's swipe (1.7.0); its own click
+       only answers the keyboard, because a tap or a swipe was already played on the pointer */
+    var row = $("tones"), rootName = (/^[A-G][#b]?/.exec(soundingName(c)) || [""])[0];
     row.innerHTML = "";
     (v ? Chords.strings(v.frets, c, set.capo) : []).forEach(function (x) {
       if (!x) { row.appendChild(el("span", "tone mute", "x")); return; }
       var cell = el("button", "tone");
-      cell.appendChild(el("b", "", Chords.NAMES[x.pc]));
+      cell.snd = x;
+      cell.appendChild(el("b", "", Chords.spell(rootName, x.lab, x.pc)));   /* F# major's third is A# (1.7.0) */
       cell.appendChild(el("span", "", x.lab === "/" ? t("bassLab") : x.lab));
-      cell.addEventListener("click", function () { playString(x); });
+      cell.addEventListener("click", function (e) { if (e.detail === 0) playString(x); });
       row.appendChild(cell);
     });
     paint();
@@ -399,6 +400,9 @@
   }
   function closeHelp() { helpOpen = false; $("help").classList.remove("open"); sfx("tap"); }
   $("phelp").addEventListener("click", openHelp);
+  /* the runtime's ⋯ menu offers 说明 / Help while an app listens (runtime 1.8.0, SPEC.md 6.9); the picker's 说明 stays
+     the way in on older runtimes. #help is the last screen, so it opens over whichever one is showing. */
+  if (PAD.on) PAD.on("help", function () { if (!helpOpen) openHelp(); });
   $("hback").addEventListener("click", closeHelp);
   function paint() {
     var cur = current(), c = chord();
@@ -484,41 +488,61 @@
       else if (Math.abs(dx) < 12 && Math.abs(dy) < 12) tapPicture(e);
     });
   })();
-  /* the strum button: a short press strums, a long one (decided on release, where the phone lets sound start) arpeggiates */
+  /* the string row (1.7.0): a finger sliding across it plays each sounding string as it enters the cell, so left to right
+     is a down strum and right to left an up strum, and one pass over a cell plays it once. A tap plays the one cell it
+     lands on. The cell is found from clientX alone, so a finger that drifts up or down still counts. A swipe never plays
+     the tap sound: a pass over six strings would spend the app's 20 sounds a second. */
   (function () {
-    var b = $("strum"), down = 0, timer = 0;
-    b.addEventListener("pointerdown", function () {
-      down = Date.now();
-      timer = setTimeout(function () { b.textContent = t("arp"); }, 400);
-    });
-    function end(play) {
-      clearTimeout(timer);
-      if (!down) return;
-      var long = Date.now() - down >= 400;
-      down = 0;
-      b.textContent = t("strum");
-      if (play) strum(long);
+    var row = $("tones"), down = false, id = null, from = -1, at = -1, fromFired = false;
+    function cellAt(x) {
+      var list = row.children, i, r;
+      for (i = 0; i < list.length; i++) {
+        r = list[i].getBoundingClientRect();
+        if (x >= r.left && x < r.right) return i;
+      }
+      return -1;
     }
-    b.addEventListener("pointerup", function () { end(true); });
-    b.addEventListener("pointercancel", function () { end(false); });
-    b.addEventListener("pointerleave", function () { end(false); });
-    b.addEventListener("click", function (e) { if (e.detail === 0) strum(false); });
+    /* one string, no tap sound: Guitar.play is all a swipe asks for */
+    function strike(i) {
+      var x = i >= 0 ? row.children[i].snd : null;
+      if (x) Guitar.play([x.midi], 0, true);
+    }
+    function reset() { down = false; id = null; from = -1; at = -1; fromFired = false; }
+    row.addEventListener("pointerdown", function (e) {
+      if (e.button) return;
+      reset();
+      down = true; id = e.pointerId; from = at = cellAt(e.clientX);
+      /* the capture keeps the moves coming after the finger leaves the row, so the strum still ends on its own pointerup */
+      if (row.setPointerCapture) { try { row.setPointerCapture(id); } catch (err) {} }
+    });
+    row.addEventListener("pointermove", function (e) {
+      if (!down || e.pointerId !== id) return;
+      var i = cellAt(e.clientX);
+      if (i < 0 || i === at) return;
+      /* the first move into another cell plays the string the finger started on, then the one it is on */
+      if (!fromFired) { fromFired = true; if (i !== from) strike(from); }
+      at = i;
+      strike(i);
+    });
+    function end(e, cancelled) {
+      if (!down || e.pointerId !== id) return;
+      var i = from, tap = !fromFired, x;
+      reset();
+      if (row.releasePointerCapture) { try { row.releasePointerCapture(e.pointerId); } catch (err) {} }
+      /* a tap that never crossed into another cell plays that one cell, as its click always did: ring true, and a tap
+         sound when the guitar cannot sound at all */
+      x = tap && !cancelled && i >= 0 ? row.children[i].snd : null;
+      if (x) playString(x);
+    }
+    row.addEventListener("pointerup", function (e) { end(e, false); });
+    row.addEventListener("pointercancel", function (e) { end(e, true); });
   })();
+  /* the footer's two plays: Strum at once, Arpeggio one string after another. A click starts the sound on a real tap
+     (iPhone only lets audio start in a gesture that ends), and the keyboard's own click works the same. */
+  $("arp").addEventListener("click", function () { strum(true); });
+  $("strum").addEventListener("click", function () { strum(false); });
   $("prev").addEventListener("click", function () { step(-1); });
   $("next").addEventListener("click", function () { step(1); });
-  /* the mute button: off, or back to the last level that made a sound; the picker's 声音 row changes the same state */
-  function showSound() { $("mute").textContent = t(Guitar.level() ? "mute" : "unmute"); }
-  function toggleMute() {
-    if (Guitar.level()) { set.vol = 0; Guitar.setLevel(0); sfx("tick"); }
-    else {
-      set.vol = lastVol || 2;
-      set.lastVol = set.vol;
-      Guitar.setLevel(set.vol);
-      if (!Guitar.play([52, 59, 64], 0.012)) sfx("tick");
-    }
-    store(); show();
-  }
-  $("mute").addEventListener("click", toggleMute);
   function setSort(to) {
     var v = current().v;
     set.sort = to;
@@ -633,7 +657,7 @@
     T.vol.forEach(function (label, i) {
       vol.appendChild(choice(label, set.vol === i, function () {
         set.vol = i; if (i) { lastVol = i; set.lastVol = i; }
-        Guitar.setLevel(i); store(); buildPicker(); showSound();
+        Guitar.setLevel(i); store(); buildPicker();
         if (i) Guitar.play([52, 59, 64], 0.012); else sfx("tick");
       }));
     });
@@ -1131,8 +1155,8 @@
   window.addEventListener("resize", function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(paint, 60); });
 
   /* fixed words */
-  $("prev").textContent = t("prev"); $("next").textContent = t("next"); $("strum").textContent = t("strum");
-  $("strum").title = t("held");
+  $("prev").textContent = t("prev"); $("next").textContent = t("next");
+  $("arp").textContent = t("arp"); $("strum").textContent = t("strum");
   $("pback").textContent = t("back"); $("pok").textContent = t("ok"); $("qgo").textContent = t("find");
   $("q").placeholder = t("search"); $("rootH").textContent = t("root"); $("bassH").textContent = t("bass");
   $("recentH").textContent = t("recent"); $("tofind").textContent = t("byFrets"); $("volH").textContent = t("sound");

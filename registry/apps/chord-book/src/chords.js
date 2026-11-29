@@ -177,6 +177,19 @@ var Chords = (function () {
     }
     return out;
   }
+  /* a chord tone's name spelled from the root's letter (1.7.0): the third of F# is A#, not Bb, and the minor third of
+     Bb is Db, not C#. The degree label gives the letter (R 0 steps up, 2 / 9 one, 3 two, 4 / 11 three, 5 four, 6 / 13
+     five, 7 six); the note then takes the one sharp or flat that reaches its pitch. A double sharp or flat (the bb7 of
+     Ebdim7) and anything without a degree (a slash bass, a note outside the chord) keep the plain NAMES spelling, which
+     is how a guitarist reads them. root is the name shown for the chord's root ("F#", or "Gb" from a progression). */
+  var STEP = { R: 0, "2": 1, "9": 1, "3": 2, "4": 3, "11": 3, "5": 4, "6": 5, "13": 5, "7": 6 };
+  var LETTERS = "CDEFGAB";
+  function spell(root, lab, pc) {
+    var d = String(lab || "").replace(/^[#b]+/, ""), r = String(root || "");
+    if (!Object.prototype.hasOwnProperty.call(STEP, d) || !LETTER.hasOwnProperty(r.charAt(0))) return NAMES[mod12(pc)];
+    var L = LETTERS.charAt((LETTERS.indexOf(r.charAt(0)) + STEP[d]) % 7), acc = mod12(pc - LETTER[L]);
+    return acc === 0 ? L : acc === 1 ? L + "#" : acc === 11 ? L + "b" : NAMES[mod12(pc)];
+  }
 
   /* ---------------- the hand-written shapes (section 2.3) ---------------- */
   function fr(s) {
@@ -756,7 +769,7 @@ var Chords = (function () {
   return {
     OPEN: OPEN, NAMES: NAMES, PICK_NAMES: PICK_NAMES, QUALS: QUALS, GROUPS: GROUPS, LIMIT: LIMIT, MAX_FRET: MAX_FRET,
     OPENS: OPENS, MOVABLE: MOVABLE, ROOT_AT: ROOT_AT, EXTLAB: EXTLAB,
-    parse: parse, name: name, qual: qual, transpose: transpose, tones: tones, strings: strings, degree: degree, mod12: mod12, fr: fr,
+    parse: parse, name: name, qual: qual, transpose: transpose, tones: tones, strings: strings, spell: spell, degree: degree, mod12: mod12, fr: fr,
     shapes: shapes, generate: generate, voicings: voicings, byPosition: byPosition, score: score,
     jazzVoicings: jazzVoicings, canJazz: canJazz, JAZZ_FIXED: JAZZ_FIXED, JAZZ_ORDER: JAZZ_ORDER, JAZZ_LABEL: JAZZ_LABEL,
     JAZZ_QUOTA: JAZZ_QUOTA, JAZZ_CAP: JAZZ_CAP, JCACHE: JCACHE,

@@ -48,10 +48,15 @@ From top to bottom:
   shape's family (`Shell`, `Drop 2`, `Drop 3`, `Rootless`, `Triad`) is the last word, and it is the first thing dropped
   when the line is long, before the position; a temporary finder or progression shape has no family (1.5.0).
 - **Bottom row:** one 44 x 44 cell per string, or in the improv view the why and the legend. A tap on the why opens it
-  in full on its own screen (`#whyfull`).
-- **Footer:** previous, strum, next, mute. In the improv view previous and next become Prev scale and Next scale, and
-  both are off when the chord has a single scale. Mute turns the guitar off, or back to the last level that made a sound
-  (mid by default; kept across restarts).
+  in full on its own screen (`#whyfull`). A tap on a cell plays that string alone; a finger slid across the row strums
+  the strings it crosses, each one sounding as the finger enters its cell, so left to right is a down strum and right to
+  left an up, and a muted `x` stays silent (1.7.0).
+  The runtime's ⋯ menu offers 说明 / Help (runtime 1.8.0, `PAD.on("help")`); it opens the same help screen as the
+  picker's 说明, over whichever screen is showing (1.7.0).
+- **Footer:** previous, arpeggio, strum, next. In the improv view previous and next become Prev scale and Next scale, and
+  both are off when the chord has a single scale. Arpeggio (0.18 s between the strings) and Strum (0.012 s) work in every
+  view, one click each. There is no mute button: the picker's 声音 / Sound row (off / low / mid) is the one switch, and
+  the phone's silent switch turns the guitar off too.
 
 The view button cycles through four views. The view is saved as `set.view`.
 
@@ -99,7 +104,8 @@ Below it, the picker's last row is `说明 / Help` (`#phelp`), full width: it op
 `#phelp`, the picker's last row, opens `#help`, one `.screen` with a 返回 header and a scrolling `#hbody`: ten short
 sections (`h3` + rows, `.hsec`) in both languages, from the `HELP` array in `app.js` beside `T`. They explain the four
 pictures, chord names and enharmonics, Common / Position, the degrees and tension / avoid, the capo, the five jazz
-families, the progressions and 主和弦, the finder's x / o / · and temporary shapes, Strum / arpeggio / Mute, and
+families, the progressions and 主和弦, the finder's x / o / · and temporary shapes, the footer's Strum / Arpeggio and
+the swipe on the string row, sound off in the picker, and
 this book's scope. The body is built once at startup with `document.createElement` and `textContent`. B closes the help
 first, then the picker's own B closes the picker; `#hback` does the same, and the picker stays open behind it. It only
 explains: `chords.js`, `draw.js`, `guitar.js`, `progs.js` and `scales.js` are untouched, and every default list, the
@@ -236,8 +242,9 @@ tab, with a switch to a five-line staff, is deferred until future improv-lick ex
   normalisation, 0 / 0.30 / 0.55 master and the
   `PAD.music` fallback are shared by all three. The picker's tone preview is a full E major `[40, 47, 52, 56, 59, 64]`.
   Twelve-string and muted are not done; twelve-string waits on the owner's device memory / CPU measurement.
-- **Sound starts on release.** The strum plays on `pointerup` (a long press is the arpeggio), because iPhone only lets
-  audio start in a gesture that ends. The guitar's own AudioContext is tried first (`suspended` and `interrupted` are
+- **Sound starts on a click.** Strum, Arpeggio and a tapped string play on the `click`, which arrives on the release,
+  because iPhone only lets audio start in a gesture that ends; the long press that used to turn Strum into the arpeggio
+  is gone (1.7.0), and the two are buttons of their own. The guitar's own AudioContext is tried first (`suspended` and `interrupted` are
   both resumed); if it cannot be made, or has no usable `resume()`, `PAD.music` plays one quiet pulse arpeggio of the same notes
   and `Guitar.play` still returns true; only without `PAD.music` does it return false. The fallback replaces the previous
   pulse instead of letting tapped strings ring together.
@@ -260,7 +267,8 @@ tab, with a switch to a five-line staff, is deferred until future improv-lick ex
 - **No chin pad.** SELECT exists only as Shift on a computer keyboard. Every key has a button on screen.
 - **Keys are what the code does.** In the picker ← → change the root and ↑ ↓ the quality; the bass row is touch-only.
   In the finder ← → move the position; its x / o row and 6 x 5 grid are touch-only. Every one of those actions also has
-  a button (the bass row, the grid, the why line, the mute).
+  a button (the bass row, the grid, the why line, the two strum buttons). The string row plays from a tap and from a
+  slide, and from the keyboard's own click on a focused cell (1.7.0).
 
 ## Data that is ours
 
@@ -327,7 +335,11 @@ node --test tests/e2e-chord-book.test.mjs            # the screens in Chromium; 
   ← / → in each, the bass wrapping, ↑ / ↓ keeping the bass, SELECT's finder cursor, A changing the x / o and a fret
   cell, B leaving the cursor and a second B closing the finder, START showing the chord, and the 进行 / Progs labels.
   The lock-screen state (1.6.4) is checked at both sizes too: a playing card's 停 goes back to 听 when `document.hidden`
-  turns true, no chip is left with `sel`, and restoring the page changes nothing.
+  turns true, no chip is left with `sel`, and restoring the page changes nothing. The footer and the string row (1.7.0)
+  are checked at 331 x 359 and 331 x 473: the four buttons 上一个 / 分解 / 扫弦 / 下一个 (Prev / Arpeggio / Strum / Next)
+  with no `#mute` and no tooltip, the improv view's scale labels, `#arp`'s 0.18 s against `#strum`'s 0.012 s and a held
+  press that only strums on release, a mouse drag across `#tones` playing [48] [52] [55] [60] [64] once each (and
+  backwards), the `x` cell silent, a tap playing one cell once, and the keyboard's own click on a focused cell.
 - **Phone:** the PR preview link opens the app on a phone. iPhone Safari is the target that matters.
 
 A change to this app alone needs no runtime version bump. Bump `version` in `manifest.json` and add a line to the
