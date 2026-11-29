@@ -1777,6 +1777,7 @@ var ART = (function () {
     titlePick = spec.index;
     var opts = {
       art: spec.art,
+      theme: "light", base: "band", menu: "list",
       title: { text: TXT.appName, sub: TXT.appSub, y: 6, w: 140 },
       items: spec.items, index: spec.index, note: spec.note, hint: spec.hint,
       onMove: function (i) { titlePick = i; if (Date.now() >= titleGuardAt) PAD.sfx("tick"); },

@@ -1420,6 +1420,7 @@ function titleMount() {
   titleMoved = false;
   titleBusy = false;
   titleMenu = LoTitle.mount(titleCanvas, {
+    theme: "dark", base: "short", menu: "list",
     art: { w: titleArt.w, h: titleArt.h, px: titleArt.px, focus: 88 },
     title: { text: T({ zh: "华容道", en: "KLOTSKI" }), y: 4, w: 112 },
     items: e.items,

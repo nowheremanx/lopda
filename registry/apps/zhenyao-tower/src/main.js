@@ -160,6 +160,7 @@ function titleMount() {
   titleStage.appendChild(titleCanvas);
   titleItemsNow = titleItems(); titleMoved = false;
   titleMenu = LoTitle.mount(titleCanvas, {
+    theme: "dark", base: "short", menu: "drum",
     art: { w: 160, h: 144, px: new Uint8Array(160 * 144), paint: titlePaint, fps: 12, focus: 100 },
     title: { text: titleText("镇妖塔", "Pagoda"), x: 26, y: 4, w: 40 },
     items: titleItemsNow,
