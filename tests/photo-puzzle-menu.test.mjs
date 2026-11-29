@@ -85,19 +85,40 @@ function boot(data, lang = "en") {
   return { t, data, press, P: () => t.get("window").PUZZLE.state() };
 }
 
-test("photo-puzzle: the main menu says a game is kept and that B goes back to it (#378)", async () => {
+test("photo-puzzle: the shared title offers a saved run and ignores B", async () => {
   const a = boot({ game: { v: 1, n: 3, moves: 7, tiles: [0, 1, 2, 3, 8, 5, 6, 4, 7], src: "builtin", picKey: "lake" } });
   await settle();
   assert.equal(a.P().screen, "title");
   a.press("b");
-  assert.equal(a.P().screen, "main");
-  assert.match(a.P().msg, /last puzzle is kept/);
-  assert.match(a.P().ft, /B last puzzle/);
-  a.press("b");
   assert.equal(a.P().screen, "title");
+  assert.equal(a.P().hasSave, true);
+  assert.equal(a.P().ft, "A picks");
 });
 
-test("photo-puzzle: time up counts pieces out of n×n − 1, shows the arcade best, and B leaves for the main menu (#381, #382)", async () => {
+test("photo-puzzle: the title waits for both startup loads before mounting or accepting a pick", async () => {
+  const on = {}, resolve = {};
+  const game = { v: 1, n: 3, tiles: [0, 1, 2, 3, 8, 5, 6, 4, 7], moves: 7, src: "builtin", picKey: "lake" };
+  const pad = {
+    lang: "en", spec: "lopda/1", on: (t, f) => { (on[t] = on[t] || []).push(f); }, off() {}, isDown: () => false,
+    load: (key) => new Promise((r) => { resolve[key] = r; }),
+    save() {}, remove() {}, exit() {}, sfx() {}
+  };
+  const t = bootDom(APP, { pad, seed: 4 });
+  const press = (b) => { (on.press || []).forEach((f) => f(b)); (on.release || []).forEach((f) => f(b)); t.advance(50); };
+  const stage = t.get("document").getElementById("stage");
+  const titleCanvases = () => stage.children.filter((el) => el.className === "lotitle").length;
+  assert.equal(titleCanvases(), 0);
+  press("a");
+  assert.equal(t.get("window").PUZZLE.state().screen, "title", "an early A cannot start or be overwritten by a late load");
+  resolve.puzzle(null); resolve.game(game);
+  await settle();
+  assert.equal(titleCanvases(), 1);
+  assert.equal(t.get("window").PUZZLE.state().items[0], "Continue");
+  press("a");
+  assert.equal(t.get("window").PUZZLE.state().screen, "play");
+});
+
+test("photo-puzzle: B from the time-up screen returns to the shared title", async () => {
   const a = boot({ game: { v: 1, n: 3, moves: 7, tiles: [0, 1, 2, 3, 8, 5, 6, 4, 7], src: "builtin", picKey: "lake", arcade: true, left: 0 },
     puzzle: { best: {}, time: { 3: 90 }, arcade: true, n: 3 } });
   await settle();
@@ -107,19 +128,19 @@ test("photo-puzzle: time up counts pieces out of n×n − 1, shows the arcade be
   assert.equal(a.P().screen, "lost");
   assert.equal(a.P().msg, "Time up. 6/8 in place. Best: 1:30 left.");
   a.press("b");
-  assert.equal(a.P().screen, "main");
-  assert.match(a.t.get("document").getElementById("info").textContent, /Arcade {2}best 1:30/);
+  assert.equal(a.P().screen, "title");
+  assert.equal(a.P().hasSave, false);
 });
 
 test("photo-puzzle: a key does not end lesson 4's demo; START leaves it and 继续 plays it again; it can be watched again (#383)", async () => {
   const a = boot({}, "zh");
   await settle();
   a.t.advance(1000);
-  if (a.P().screen === "title") a.press("a");
-  assert.equal(a.P().screen, "main");
+  assert.equal(a.P().screen, "title");
   assert.equal(a.P().items.indexOf("怎么玩"), 3);
-  a.press("down"); a.press("right");                /* a 2×2 grid: 怎么玩 is bottom right */
+  a.press("down"); a.press("down"); a.press("down"); /* the lo-title drum rolls to 怎么玩 */
   a.press("a");
+  assert.equal(a.P().screen, "lesson");
   a.t.advance(700);
   /* lessons 1-3: follow the hint's marked piece into the gap */
   for (let guard = 0; a.P().lesson < 3 && guard < 400; guard++) {

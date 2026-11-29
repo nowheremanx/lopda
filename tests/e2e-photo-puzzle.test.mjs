@@ -1,6 +1,5 @@
-// 拍照拼图 1.5.1 (registry/apps/photo-puzzle) in the dev harness at the smallest LCD, 331 × 359:
-//   (a) the main menu's mode entry reads as a two-state switch (both states shown, the one in force filled) and a tap
-//       moves the mark;
+// 拍照拼图 1.8.0 (registry/apps/photo-puzzle) in the dev harness at the smallest LCD, 331 × 359:
+//   (a) the full-stage lo-title menu keeps the first-menu choices and the mode entry still toggles;
 //   (b) a hinted solve says it is not recorded and leaves the saved best alone;
 //   (c) an arcade game left to run out says how many pieces were home, the hole not counted.
 // Needs Playwright, which the repo does not depend on, so the test skips without it:
@@ -98,57 +97,24 @@ async function reload(p, f) {
 const GAME = (more) => Object.assign({ v: 1, n: 3, tiles: [0, 1, 2, 3, 8, 5, 6, 4, 7], moves: 0, src: "builtin",
   picKey: "lake", helped: false, arcade: false, left: 0 }, more);
 
-test("photo puzzle: the mode entry is a two-state switch, both states shown, the one in force filled", { skip, timeout: 60000 }, async (t) => {
+test("photo puzzle: the full-stage title keeps the first-menu choices and can switch modes", { skip, timeout: 60000 }, async (t) => {
   const { p, f, errors } = await openApp(t);
-  await waitScreen(f, "main");
+  await waitScreen(f, "title");
   assert.deepEqual(await f.evaluate(() => [innerWidth, innerHeight]), [331, 359], "the smallest LCD with the chin pad");
-
-  const sw = f.locator("#menu button.sw");
-  assert.equal(await sw.count(), 1, "one mode switch, the third button");
-  assert.deepEqual(await sw.locator(".swo .o").allTextContents(), ["普通", "街机"], "both states are on it");
-  assert.equal(await sw.locator(".swo .o.on").textContent(), "普通", "normal is the one in force");
-  assert.equal(await sw.getAttribute("aria-label"), "模式 普通");
-  const box = await sw.boundingBox();
-  assert.ok(box.height >= 44 && box.width >= 44, `the whole switch is a thumb target (${box.width}×${box.height})`);
-  assert.equal(await f.$eval("#menu button.sw .swo .o.on", (e) => getComputedStyle(e).backgroundColor), "rgb(31, 42, 20)",
-    "the state in force is reversed out");
-  assert.equal(await f.$eval("#menu button.sw .swo .o:not(.on)", (e) => getComputedStyle(e).backgroundColor), "rgba(0, 0, 0, 0)",
-    "the other state is not filled");
-
-  /* one tap flips it, and the mark moves rather than the label changing under the thumb */
-  await sw.click();
+  assert.equal(await f.locator("canvas.lotitle").count(), 1, "lo-title fills the stage");
+  assert.deepEqual((await st(f)).items, ["拍一张", "内置图片", "普通", "怎么玩"]);
+  await press(p, "down");
+  await press(p, "down");
+  await waitState(f, () => window.PUZZLE.state().sel === 2);
+  await press(p, "a");
   await waitState(f, () => window.PUZZLE.state().arcade === true);
-  assert.equal(await sw.locator(".swo .o.on").textContent(), "街机");
-  assert.equal(await sw.getAttribute("aria-label"), "模式 街机");
-  assert.deepEqual(await sw.locator(".swo .o").allTextContents(), ["普通", "街机"], "both states still there after the flip");
-  await sw.click();
-  await waitState(f, () => window.PUZZLE.state().arcade === false);
-  assert.equal(await sw.locator(".swo .o.on").textContent(), "普通");
-
-  /* a tap also selects the switch, so the whole button is reversed and the state in force is paper */
-  assert.equal((await st(f)).sel, 2);
-  assert.equal(await f.$eval("#menu button.sw.on .swo .o.on", (e) => getComputedStyle(e).backgroundColor), "rgb(163, 173, 126)");
-  assert.equal(await f.$eval("#menu button.sw.on .swo .o:not(.on)", (e) => getComputedStyle(e).color), "rgb(163, 173, 126)");
-  /* leaving it keeps the filled mark: another plain button selected, the state still ink on paper */
-  await press(p, "right");
-  await waitState(f, (was) => window.PUZZLE.state().sel !== was, 2);
-  assert.equal((await st(f)).sel, 3);
-  assert.equal(await f.$eval("#menu button.sw:not(.on) .swo .o.on", (e) => getComputedStyle(e).backgroundColor), "rgb(31, 42, 20)");
-
-  /* the plain buttons beside it still read as buttons, not as states */
-  assert.deepEqual(await labels(f), ["拍一张", "内置图片", "模式普通街机", "怎么玩"]);
-  const layout = await f.evaluate(() => {
-    const main = document.querySelector("main"), btns = [...document.querySelectorAll("#menu button")];
-    return { scroll: main.scrollHeight, client: main.clientHeight, heights: btns.map((b) => b.getBoundingClientRect().height) };
-  });
-  assert.ok(layout.scroll <= layout.client + 1, "the menu still fits the screen without scrolling");
-  assert.ok(layout.heights.every((h) => h >= 44), JSON.stringify(layout.heights));
+  assert.deepEqual((await st(f)).items, ["拍一张", "内置图片", "街机", "怎么玩"]);
   assert.deepEqual(errors, []);
 });
 
 test("photo puzzle: a hinted win says it is not recorded and leaves the best alone", { skip, timeout: 120000 }, async (t) => {
   const { p, f, errors } = await openApp(t);
-  await waitScreen(f, "main");
+  await waitScreen(f, "title");
   await seed(f, { best: { "3": 40 }, big: false, time: {}, arcade: false, n: 3, pickPic: "lake" }, GAME());
   await reload(p, f);
   assert.equal((await st(f)).best, 40, "a best of 40 moves is on the device");
@@ -201,7 +167,7 @@ test("photo puzzle: a hinted win says it is not recorded and leaves the best alo
 
 test("photo puzzle: an arcade time-up says how many pieces were home, the hole not counted", { skip, timeout: 60000 }, async (t) => {
   const { p, f, errors } = await openApp(t);
-  await waitScreen(f, "main");
+  await waitScreen(f, "title");
   /* an arcade game with two seconds left, six pieces home and the hole on its own corner (which must not add a seventh) */
   await seed(f, null, GAME({ arcade: true, left: 2 }));
   await reload(p, f);
