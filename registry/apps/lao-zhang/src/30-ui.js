@@ -270,6 +270,8 @@ GM.ui = (function () {
     spec.calm = 141;
     spec.onMove = function (i) { state.menuCursor = i + titleOffset(); sfx("move"); };
     spec.onPick = function (i) { state.menuCursor = i + titleOffset(); chooseMenu(); };
+    /* the card: the picture framed on paper, the choices as buttons under it */
+    spec.layout = "card"; spec.menu = "buttons";
     titleMenu = LoTitle.mount(c, spec);
   }
 

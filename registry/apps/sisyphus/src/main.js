@@ -206,10 +206,9 @@ function titleMount() {
   var spec = titleSpec();
   titleActs = spec.acts;
   titleMenu = LoTitle.mount(titleCanvas, {
-    /* a light cover (src/title-cover.js): the menu stands on a paper band at the foot of the hill; focus keeps the
-       stone and the figure (row 95) above the band on a short screen */
-    theme: "light", base: "band", menu: "drum",
-    art: { w: TITLE_COVER.W, h: TITLE_COVER.H, px: TITLE_COVER.pixels(), focus: 98 },
+    /* the card: the cover (src/title-cover.js) framed on paper, the choices as buttons under it */
+    layout: "card", menu: "buttons",
+    art: { w: TITLE_COVER.W, h: TITLE_COVER.H, px: TITLE_COVER.pixels() },
     title: { text: T({ zh: "西西弗斯", en: "SISYPHUS" }), y: 4, w: 140 },
     items: spec.items,
     index: 0,

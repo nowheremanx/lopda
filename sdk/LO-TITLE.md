@@ -68,9 +68,10 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 | `index` | the chosen item at first. |
 | `note` | the bar's line while the chosen item has no `status` (a record, a save warning). |
 | `hint` | the keys, drawn after the up and down arrows this file draws (so leave the arrows out of the text). |
+| `layout` | `"full"` (default: the picture covers the screen edge to edge, the menu over it) or `"card"`: the picture as a card with an ink frame on paper, in the biggest whole-pixel size that leaves room for the menu under it; nothing covers the picture, and `base`, `focus`, `calm` and `frame` do not apply. |
 | `theme` | `"dark"` (default) or `"light"`: dark letters on a light ground. A light title flips every tone this file paints (the fog lightens instead of darkening, the bar is paper, the letters are ink); the cover's own pixels keep their tones. |
 | `base` | what stands behind the menu: `"fog"` (default), `"short"` (the same fog, but it starts just above the menu so the picture stays clear down to there), `"band"` (a solid band with a double rule at its top edge), `"plate"` (a framed panel behind the menu only, the picture around it), or `"none"` (nothing, so the small words get the big word's outline). Anything else is `"fog"`. |
-| `menu` | `"drum"` (default: one big word that rolls) or `"list"` (every item at once, the chosen one big with a cursor beside it; up and down move at once). |
+| `menu` | `"buttons"`: a box per item, two a row (the chosen one ink with paper letters), the usual partner of `"card"`; left and right move too. Or `"drum"` (default: one big word that rolls) or `"list"` (every item at once, the chosen one big with a cursor beside it; up and down move at once). |
 | `maxScale` | optional: the largest size of the big word, in LCD pixels a font pixel (3 without it). |
 | `calm` | optional: the picture row from which the menu may cover it (default two thirds down). |
 | `focus` | optional: the picture row holding the subject; short screens: set focus to your subject's row. |
@@ -79,6 +80,10 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 
 ## Choosing a look
 
+- Most apps: `layout: "card", menu: "buttons"`. A framed picture on paper with a few buttons under it is light and
+  calm, and the picture is seen whole (gomoku, klotski, lao-zhang and most of the store use it).
+- `"full"` for a cover whose mood is the whole screen (a night, a storm, a deep space: lost-deck, rain-station,
+  zhenyao-tower). Then:
 - Dark covers go with `theme: "dark"` and `"fog"`, `"short"` or `"plate"`; light covers go with `theme: "light"` and
   `"band"` or `"none"`.
 - `"plate"` when the picture's bottom is busy (a crowd, a texture) and the words need their own ground: the panel

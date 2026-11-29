@@ -561,11 +561,13 @@ test("touch: a tap is the pad's A on every menu, and empty space does nothing", 
   assert.equal(ctx("TITLE_SEL"), 0, "empty title space moves nothing");
   await press("down");                                // 说明
   assert.equal(ctx("TITLE_SEL"), 1, "Down rolls to 说明");
-  await tap(108, 135);                                // the selected word on the title canvas
+  /* lo-title says where the chosen item is: tap the middle of its box */
+  const chosen = () => { const m = ctx("titleMenu"), b = m.box(m.index()); return [b.x + b.w / 2 - 0.5, b.y + b.h / 2 - 0.5]; };
+  await tap(...chosen());                             // the selected word on the title canvas
   await tick(40);
   await tap(108, 135);                                // help: a tap goes back
   await tick(60);
-  await tap(108, 135);                                // 开始, selected on the remounted title
+  await tap(...chosen());                             // 开始, selected on the remounted title
   await tick(120);
   const S = ctx("S");
   assert.equal(S.day, 1, "a title tap starts the same game A starts");

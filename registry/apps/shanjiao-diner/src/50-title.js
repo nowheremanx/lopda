@@ -90,7 +90,8 @@ function titleMount() {
   titleActs = e.acts;
   titleMoved = false;
   titleMenu = LoTitle.mount(titleCanvas, {
-    theme: "light", base: "band", menu: "list",
+    /* the card: the picture framed on paper, the choices as buttons under it */
+    layout: "card", menu: "buttons",
     art: { w: W, h: H, px: px, fps: 15, paint: titlePaint, focus: 126 },
     title: { text: "山脚小馆", x: 34, y: 23, w: 104 },
     items: e.items,

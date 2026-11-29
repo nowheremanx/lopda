@@ -172,15 +172,15 @@ test("crossing title: A continues, 选关 opens the picker, the locked 随机关
 test("crossing title: a tap on the chosen word picks, a neighbour rolls, and the return guard blocks both", { skip, timeout: 90000 }, async (t) => {
   const { p, errors, frame } = await open(t, { round: 1, cleared: 0, taught: true });
   const ev = (fn) => frame().evaluate(fn);
-  const tap = async (y) => { await frame().locator("#lotitle").tap({ position: { x: 165, y: y } }); await p.waitForTimeout(250); };
+  const tap = async ([x, y]) => { await frame().locator("#lotitle").tap({ position: { x, y } }); await p.waitForTimeout(250); };
   const info = () => ev(() => game.title);
 
-  /* lo-title says where each row is: tap the middle of the next row, then of the chosen one */
-  const rowY = async (i) => { const b = (await info()).boxes[i]; return b.y + b.h / 2; };
-  await tap(await rowY(1));
+  /* lo-title says where each item is: tap the middle of the next one, then of the chosen one */
+  const spot = async (i) => { const b = (await info()).boxes[i]; return [b.x + b.w / 2, b.y + b.h / 2]; };
+  await tap(await spot(1));
   assert.equal(await ev(() => game.phase), "title", "a tap on another row only chooses it");
   assert.equal((await info()).index, 1, "the neighbour became the chosen item");
-  await tap(await rowY(1));
+  await tap(await spot(1));
   await until(p, () => ev(() => game.phase === "pick"), "a tap on the chosen word to pick 选关");
   assert.deepEqual(errors, []);
   await press(p, "b");
@@ -197,13 +197,13 @@ test("crossing title: a tap on the chosen word picks, a neighbour rolls, and the
   const before = (await info()).index;
   const box = await frame().locator("#lotitle").boundingBox();
   /* a raw mouse click dispatches at once; Playwright's tap waits for actionability and would outlast 300 ms */
-  const nextY = await rowY(before + 1);
-  await p.mouse.click(box.x + 165, box.y + nextY);
+  const next = await spot(before + 1);
+  await p.mouse.click(box.x + next[0], box.y + next[1]);
   await p.waitForTimeout(100);
   assert.equal(await ev(() => game.phase), "title");
   assert.equal((await info()).index, before, "the guard swallows a tap that would roll the menu");
   await p.waitForTimeout(350);
-  await p.mouse.click(box.x + 165, box.y + nextY);
+  await p.mouse.click(box.x + next[0], box.y + next[1]);
   await p.waitForTimeout(250);
   assert.equal((await info()).index, before + 1, "after the guard a neighbour tap rolls again");
   assert.deepEqual(errors, []);

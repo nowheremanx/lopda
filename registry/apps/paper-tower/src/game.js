@@ -53,8 +53,8 @@ function saveAuto() { if (S && canSave) game.save("auto", pack()); }
 function loadRun(key) { return game.load(key).then(function (v) { return v ? R.hydrate(v) : null; }, unreadable); }
 
 /* ---------- title screen: the shared title (sdk/lo-title.js) ----------
-   The cover is TITLE_COVER (src/title-cover.js): the paper tower at night, as tall as the picture, so the fog
-   only starts just above the menu (base "short") and the drum sits in it; the menu, its bar and the fog are lo-title's. The 160 x 144 game canvas stays
+   The cover is TITLE_COVER (src/title-cover.js): the paper tower at night, framed on paper as lo-title's card,
+   with the choices as buttons under it; the menu and its bar are lo-title's. The 160 x 144 game canvas stays
    under the title's full-stage canvas. Save state is the same three documents as before. */
 var titleCanvas = null, titleMenu = null, titleActs = [], titleAuto = null, titleMeta = null, titleMoved = false;
 
@@ -107,7 +107,7 @@ function titleMount() {
   titleActs = e.acts;
   titleMoved = false;
   titleMenu = LoTitle.mount(titleCanvas, {
-    theme: "dark", base: "short", menu: "drum",
+    layout: "card", menu: "buttons",
     art: { w: art.W, h: art.H, px: art.pixels() },
     title: { text: t("纸 塔", "PAPER TOWER"), y: 4, w: 140 },
     items: e.items,

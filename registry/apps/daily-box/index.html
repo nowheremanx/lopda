@@ -891,6 +891,8 @@ var LoTitle = (function () {
     var softTop = 0, softRamp = 1, clipBot = 0;   /* a word thins out above softTop and hides under the bar */
     var fr = null, menuCx = 0;   /* the picture's own box for the menu (option frame) in device pixels, and the menu's centre */
     var light = false, base = "fog", list = false;   /* which of the three looks this mount draws */
+    var card = false, btns = false;   /* layout "card" (the picture framed on paper) and menu "buttons" (boxes in a grid) */
+    var pX = 0, pY = 0, pW = 0, pH = 0;   /* where the picture's left and top edges land on the canvas, and its size */
     var st = { pos: 0, from: 0, to: 0, t0: null, dur: ROLL_MS, dir: 1, moving: false, seen: 0,
       flashT0: 0, shakeT0: 0, reasonIdx: -1, reasonTimer: null, drag: null };
     var raf = null, fullNext = true, hits = [], dead = false;
@@ -983,7 +985,13 @@ var LoTitle = (function () {
        little wider (cropped evenly at the sides), and as tall as it comes; under it the ground goes on. N is one font
        pixel of the small words (two LCD pixels), F of the big word (one LCD pixel), NF of the bar. */
     function chosenMask(label, sc) { return mask(label, sc, fitGap(label, sc, hasCJK(label) ? 8 : 4, cw - 12 * F, F)); }
-    function menuHeight(sc) { return list ? listHeight(sc) : 2 * INK + Math.round(11.5 * sc) * F + 8 * N; }
+    function menuHeight(sc) { return btns ? gridOf().h : list ? listHeight(sc) : 2 * INK + Math.round(11.5 * sc) * F + 8 * N; }
+    /* menu "buttons": two boxes a row (one when there is one item), the last one centred when it is alone in its row */
+    function gridOf() {
+      var n = items().length, cols = n > 1 ? 2 : 1, rows = Math.ceil(n / cols), gap = 3 * N, bh = INK + 8 * N;
+      var bw = cols === 1 ? Math.round(Math.min(cw - 12 * N, Math.max(cw * 0.5, 0))) : Math.round((Math.min(cw - 12 * N, 150 * N) - gap) / 2);
+      return { cols: cols, rows: rows, gap: gap, bw: bw, bh: bh, h: rows * bh + (rows - 1) * gap };
+    }
     /* a list stacks every item, one row each: the small rows, then the chosen row's bigger box */
     function listHeight(sc) { return Math.max(0, items().length - 1) * (INK + 4 * N) + Math.round(11.5 * sc) * F + 4 * N; }
     function cursorUnit(sc) { return Math.max(N, Math.round(F * sc / 3)); }
@@ -1007,6 +1015,7 @@ var LoTitle = (function () {
       var its = items(), i;
       /* a list must also keep its cursor and its widest word inside the screen */
       var room = fr ? fr.x1 - fr.x0 : cw;
+      if (btns) return true;
       if (list) return blockWidth(sc) <= room - 8 * N;
       for (i = 0; i < its.length; i++) if (chosenMask(its[i].label, sc).w * F > room - 12 * F) return false;
       return true;
@@ -1015,9 +1024,12 @@ var LoTitle = (function () {
       var r = canvas.getBoundingClientRect(), art = o.art;
       dpr = window.devicePixelRatio || 1;
       cw = Math.max(8, Math.round(r.width * dpr)); ch = Math.max(8, Math.round(r.height * dpr));
-      light = o.theme === "light";
-      base = o.base === "short" || o.base === "band" || o.base === "plate" || o.base === "none" ? o.base : "fog";
-      list = o.menu === "list";
+      card = o.layout === "card";
+      /* a card stands on paper with ink words unless the app asks for the dark theme; nothing covers its picture */
+      light = card ? o.theme !== "dark" : o.theme === "light";
+      base = card ? "none" : o.base === "short" || o.base === "band" || o.base === "plate" || o.base === "none" ? o.base : "fog";
+      btns = o.menu === "buttons";
+      list = o.menu === "list" || btns;   /* buttons are a list laid out as boxes: no roll, every item at once */
       if (canvas.width !== cw) canvas.width = cw;
       if (canvas.height !== ch) canvas.height = ch;
       aw = art ? art.w : 0; ah = art ? art.h : 0;
@@ -1038,7 +1050,18 @@ var LoTitle = (function () {
         S = 2;
         fr = null; menuCx = Math.round(cw / 2);
         var f = o.frame, sc;
-        if (aw && f && f.w > 0 && f.h > 0) {
+        if (card && aw) {
+          /* the card: the picture framed on paper in the biggest whole-pixel size that leaves room for the menu
+             under it; picture, gap and menu stand together in the middle of the space above the bar */
+          var M = 4 * N, gap = 5 * N;
+          for (sc = cap; sc > 2; sc--) if (fits(sc)) { S = sc; break; }
+          BIG = Math.round(11.5 * S) * F;
+          var mh = menuHeight(S), room = stripTop - 2 * M - mh - gap;
+          K = Math.max(1, Math.min(Math.floor((cw - 2 * M) / aw), Math.floor(room / ah)));
+          pW = aw * K; pH = ah * K; pX = Math.round((cw - pW) / 2); cropX = 0;
+          pY = Math.max(M, Math.round((stripTop - (pH + gap + mh)) / 2));
+          inkPrev = pY + pH + gap;
+        } else if (aw && f && f.w > 0 && f.h > 0) {
           /* the picture keeps a box for the menu: lift the picture until the box clears the bar, then the menu stands
              in the middle of the box at the biggest size that fits it (a plate fills the box exactly) */
           cropY = Math.max(0, Math.min(ah - 1, Math.ceil(f.y + f.h - stripTop / K) + 1));
@@ -1067,11 +1090,12 @@ var LoTitle = (function () {
         if (base === "short") fogTop = Math.max(fogTop, inkPrev - 8 * K);
         fogSpan = Math.max(1, inkPrev - fogTop);
         /* what a frame repaints: from where a rolling word can still show (it is gone softRamp above softTop) down */
-        paintTop = Math.max(0, list ? inkPrev - 4 * N : inkPrev - 13 * N);
+        paintTop = Math.min(ch, Math.max(0, list ? inkPrev - 4 * N : inkPrev - 13 * N));   /* a tiny canvas may leave no room */
       }
       cropY = 0;
       calm = baseCalm;
       measure();
+      if (!card) { pX = -cropX; pY = 0; pW = aw * K; pH = ah * K; }
       var focus = art && typeof art.focus === "number" && isFinite(art.focus) ? Math.max(0, Math.min(ah - 1, art.focus)) : null;
       /* only a short screen (the picture taller than the canvas) moves the picture: on a tall one the fog thins out
          far above the menu. The fog stays where it is: calm is kept as a screen row, so moving the picture cannot
@@ -1148,7 +1172,16 @@ var LoTitle = (function () {
     function scene() {
       var x, y, rows = Math.ceil(ch / K) + 1, art = o.art;
       softTop = 0; clipBot = 0;
-      if (aw) {
+      if (aw && card) {
+        /* paper, a one-font-pixel ink frame, the picture inside it, and the name painted into the picture */
+        bg.fill(ui(3));
+        for (y = Math.max(0, pY - N); y < Math.min(ch, pY + pH + N); y++) bg.fill(ui(0), y * cw + Math.max(0, pX - N), y * cw + Math.min(cw, pX + pW + N));
+        for (y = 0; y < ah; y++) for (x = 0; x < aw; x++) {
+          var ct = art.px[y * aw + x] & 3, cx0 = pX + x * K;
+          for (var cy = pY + y * K; cy < pY + y * K + K; cy++) if (cy >= 0 && cy < ch) bg.fill(ct, cy * cw + Math.max(0, cx0), cy * cw + Math.min(cw, cx0 + K));
+        }
+        if (o.title && o.title.text) name(o.title);
+      } else if (aw) {
         var pic = scenePic;
         for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
           var sourceY = y + cropY;
@@ -1177,13 +1210,13 @@ var LoTitle = (function () {
        fewer when it is wider than w; x / y / w in picture pixels (x left out: centred); sub is a second line under it
        at half that size */
     function name(tt) {
-      var w = (tt.w || aw - 16) * K, top = (tt.y !== undefined ? tt.y : 6) * K;
+      var w = (tt.w || aw - 16) * K, top = pY + (tt.y !== undefined ? tt.y : 6) * K;
       var first = typeof tt.scale === "number" && tt.scale >= 1 && tt.scale <= 6 ? Math.round(tt.scale) : 3;
       function line(str, sc, gap0, y) {
         var unit = F;
         while (sc > 1 && mask(str, sc, 0).w * unit > w) sc--;
         var mk = mask(str, sc, fitGap(str, sc, gap0, w, unit)), inkW = (mk.right - mk.left + 1) * unit;
-        var x = tt.x !== undefined ? tt.x * K - cropX : Math.round((cw - inkW) / 2);
+        var x = tt.x !== undefined ? tt.x * K + pX : card ? pX + Math.round((pW - inkW) / 2) : Math.round((cw - inkW) / 2);
         sign(bg, mk, x - mk.left * unit, y - mk.top * unit, unit, 1, 0.86, false);
         return y + (mk.bot - mk.top + 1) * unit;
       }
@@ -1301,6 +1334,33 @@ var LoTitle = (function () {
       clipBot = 0;
       hits.push({ i: nearest, x0: 0, y0: slotName - 2 * F, x1: cw, y1: slotName + BIG + 2 * F });
     }
+    /* menu "buttons": a box per item; the chosen one is ink with paper letters, the others paper boxes with an ink
+       rule (on a light card; ui() turns them round on a dark one); a locked one's letters are a tone fainter, with the
+       padlock. ui(0) is the words' tone and ui(3) the ground's, the same as the bar */
+    function buttons(buf, shx, flash) {
+      var its = items(), g = gridOf(), cur = clampIndex(st.pos), i;
+      for (i = 0; i < its.length; i++) {
+        var row = Math.floor(i / g.cols), col = i % g.cols, inRow = Math.min(g.cols, its.length - row * g.cols);
+        var rowW = inRow * g.bw + (inRow - 1) * g.gap, x0 = centred(rowW) + col * (g.bw + g.gap) + (i === cur ? shx : 0);
+        var y0 = inkPrev + row * (g.bh + g.gap), on = i === cur, y;
+        for (y = y0; y < y0 + g.bh && y < ch; y++) {
+          if (on || y < y0 + N || y >= y0 + g.bh - N) buf.fill(ui(0), y * cw + Math.max(0, x0), y * cw + Math.min(cw, x0 + g.bw));
+          else {
+            buf.fill(ui(0), y * cw + Math.max(0, x0), y * cw + Math.max(0, x0 + N));
+            buf.fill(ui(0), y * cw + Math.min(cw, x0 + g.bw - N), y * cw + Math.min(cw, x0 + g.bw));
+          }
+        }
+        var it = its[i], lockW = it.locked ? 9 * N : 0;
+        var mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, g.bw - 4 * N - lockW, N));
+        var tw = (mk.right - mk.left + 1) * N, tx = x0 + Math.round((g.bw - tw - lockW) / 2) - mk.left * N;
+        var ty = y0 + Math.round((g.bh - (mk.bot - mk.top + 1) * N) / 2) - mk.top * N;
+        var tone = on ? (flash ? ui(2) : ui(3)) : ui(0);
+        if (it.locked) tone = on ? ui(2) : ui(1);
+        plotMask(buf, mk, tx, ty, N, flat(tone));
+        if (it.locked) picture(buf, LOCK, tx + mk.right * N + 3 * N, y0 + Math.round((g.bh - 9 * N) / 2), N, on ? ui(2) : ui(1), undefined, 1);
+        hits.push({ i: i, x0: x0, y0: y0, x1: x0 + g.bw, y1: y0 + g.bh });
+      }
+    }
     /* menu "list": every item at once, one row each, the chosen one big with a cursor beside it; no rolling */
     function listMenu(buf, t) {
       var its = items(), n = its.length, shx = 0, flash = false;
@@ -1313,6 +1373,7 @@ var LoTitle = (function () {
       }
       if (st.flashT0) { if (t - st.flashT0 >= FLASH_MS) st.flashT0 = 0; else flash = true; }
       clipBot = stripTop;
+      if (btns) { buttons(buf, shx, flash); clipBot = 0; return; }
       var cur = clampIndex(st.pos), cu = cursorUnit(S), bw = blockWidth(S);
       var bx = centred(bw), wx = bx + cu * 5 + 3 * N;
       var rows = [], y = inkPrev, i;
@@ -1450,6 +1511,7 @@ var LoTitle = (function () {
         if (list) jumpTo(to); else rollTo(to);
         return true;
       }
+      if (btns && (b === "left" || b === "right")) { jumpTo(current() + (b === "right" ? 1 : -1)); return true; }
       if (b === "a" || b === "start") { pick(current()); return true; }
       return false;
     }
@@ -3132,95 +3194,37 @@ var ART = (function () {
 })();
 </script>
 <script data-src="src/title-art.js">
-/* The title's cover: 160 x 160 tone indices (0 paper, 1 mid, 2 dark, 3 ink), four pixels a byte, row by row, as
-   base64. A pixel picture drawn for this app's title; the top rows are kept calm for the name, the lower part for
-   the menu (sdk/LO-TITLE.md). */
-var TITLE_COVER = (function () {
-  var B64 =
-    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
-    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
-    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
-    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
-    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
-    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
-    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
-    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
-    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
-    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
-    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
-    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
-    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
-    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
-    "//////////////////////////////////////////////////////////////+Vf///////VVX/////////////+VV///////9VVf///////V" +
-    "b////rqrqqqqqqq6qq6qqqqqqqqqqqqrqquqqqqqqrqqrqqqqqqq6q6//+q6q6qqqqqquqquqqqqqqqqqqqqq6qrqqqqqqq6qq6qqqqqq+quq/" +
-    "qquqv///////qqr/////////////+qq///////+qqv//////66rqqqq/qr///////6qq//////////////qqv///////qqr//////AD6/qqv/6" +
-    "q/q6r/r/+qqv//6quq6rqr///6qr+rqr///6qq/6/+v5RoDv/q/+uqv6uq/6//qqr//+qrquq6q///+qq/q6q/6r+qqv+q+r0FlUb7/v7vqr+r" +
-    "qv+v/6qq///qq6rqvq////qqv6vqv+q/qqr/qvvUZABUb7/vv6q///////+qqv/////////////6qr///////6qq///9BoAAGgf+77+qv/////" +
-    "//qqr////////7////+qq///////+qqv///gVQAFUH/vrrqr9fqqqqr6qq6qqqqqqqqqqqqrqquqqqqqqvqqrqqr+wBQEAv7/vv6q8A+qqqquq" +
-    "quqqqqqqqqqqqqq6qrqqqqqqq6qq6qquvQBUA+vv77+rkFB+qqqvqqrqqqqqqqqqqqqqqqq6qqqqqquqquqqrqbUAL1rvvrr/QVVC+qqq6qq6q" +
-    "qqqqqqqqqqqqqquqqqqqqrqqrqqq6lrgblq/+//9BVAFG6qquqquqqqqqqqqqqqqq6qrqqqqqqq6qq6qquqqu+qqv7vv8BUAAUHqqrqqrqqqqq" +
-    "qqqqqqqqqqq6qqqqqquqquqvrqqmaaqr/uu4GkABZA6qq6qq6qqqqqqqqqqqqrqquqqqqqqrqqrq+u6qVmlaq//+/gGQBUG+qquqquqqr/6qqq" +
-    "qqqqq6qrqqqqqqq6qq/lBuaVppVqv7v/rQFVQarqqrqqrqqrlV6qqqqqqqqqq6qqqqqquqquQFCqWqaaWr/v+5qgFAqm1Vq6qq6qrVAHZZaqqq" +
-    "qvqqvqbqqqqrqq5RVV5WqmmpW//quZagCqWtVpqqquqrlVA6lVVqqqqqqrqqrqqqq6q0FlBeWqppqlu/qrmlqW5arWlVaqqqq5VQf9VVW+mVaq" +
-    "qlqVaqqpqr0GUACmqqaapbWqq5qq66qq6VVVaqqq+VVUHVVakalVpVWqVVqqaqa4CkAAvmqmmqq1WquaqZpqquVVVVqaqv6mkHVVqgQulVpWpV" +
-    "VVqqqqrkBUBbuWpppb+WqrmqWaWqrVVVVVaqlv/6+VVqBZQqlWqlVVVVqqqW3kBVRx+Waavnqaq5qWmpaq1VVVVVqVf8YPaagFUVAqVqlVVVVV" +
-    "qpVtmkAAeC+mq+B5aquaWpqlavlVVVWlpX/AB6ehVQAVStpWVVVVVWpVbZakBvuG9v0KuVarmWqaqVrLVVVWVVpvwAfDAaAABoHlVWVVVVWVlW" +
-    "2pbr62pC+henlWppWqmqpWwPVVaVVVqrgf+5BVAFQKlVVWVVVaVWq9qpq1tW5FB9V5XVeaqpqqquQdVZVVVXV//8O8AVVAOpVVVWVVpVVWuaqa" +
-    "ZvZWkDpaeVVWqWqaqV/AvqlVVVXFVarDWsAUA+qVVVVWVpVVVW2pWWq2pavpqnpVW/pamqX+Bq6lVVVW1VUBg1W1AG5alVVVValVVVVtpWpmtq" +
-    "pllqp/1bQv1Zpb5LptWlVVW1V///9pWuvlapVVVVqBlVVVbZWpZbapZZWqkbqABv2afQeVbVVVVVpVbqqraprrpqblVVWkAAVVVWlWqWW2pWWV" +
-    "aQAYBqAvm+CpVq1VVpVblVpVV2qllqqm2lVaQAAAVVVpWqlqtpWlmoAqQaApQ/8LlWqtVVVlr//5VVdqlZZXptWloAKoqgGWvaqpavZapbwGgV" +
-    "VAAaC4OlqqrlVVWm///lVXalaWpabVWgAAqqgALr+WqWq1aqbAaQAEAABoKuVVqq6lVWW///+VV2lalqlqlaVQACqgAC6v9WlqtaqnApAAAUAF" +
-    "QrmWpWquqlaV/9b/5VtlqpaqVtpVWAKqqgKVqr9ZZraqp0BkAFAVUBtpqqparqqpV/9Vv/qrVqqWqpb1VVaAoCQpVVav6Wf2WqvkBVZKAAG6aa" +
-    "qqlW6qVVf+qr/+q2aqlqqm6VVVZAAAlVVVav5//1arawBVB9AulmmqqqVuqVVb///+H6ulapapb+1VVVoAClVVVVav+qvpa2agADW6uVppqaqq" +
-    "bpVVav///Q/r/VqWpf+lVVVVoGVVVVVVauqq/mtlbgLqqpqqaaqqW/qlVVqv///6qq+Vlp/qlVVVVVpVVVVVVVqqqq/7alqummmWqmmqpb+qWl" +
-    "VVWqqqqqqq/paupVVVVVWlZVVVVVVlaqqq/2qmmqlplWppqlv6pVWVVVVWlVaqqq/r6lZVVVVaVVpVVVVWVVqqqqtqlppVqalaaaW/qlVVWVVV" +
-    "aVVVaqqqvqVVpVVVpVVVpVVVaVVVqqqralqalqmqVmmr+pVVVVaVVpVVVVaqqqpVVVpVWlVVVVZVVpVVVVaqq2lqmqqpqpVpv6lVVVVVWVlVVV" +
-    "VVaqVVVVVVpaVVVVVVZWVVVVVVaqtlqpqqqaqqb/qlVVVVVVaVVVVVVVqVVVVVVVpVVVVVVVaVVVVVVVqrVqqaqqmqpr+pWVVVVVVpaVVVVVVW" +
-    "lVVVVVVZVVVVVVVVVVVVVVVaq2qqmqapqlv6lVaVVVVWlVaVVVVWVVZVVVVZVVVVVVVWkBGVVVVVlVumqpqpaaW/qVVVaVVVqVVVaVVVaVVVVV" +
-    "VVVVVWVVVVWUABVVVVVVVb6VqanqWb+pVVVVaVVlVVVVVVVVVVVVVVVZVVVaVVVVAAABVVVVlVav6Wmmv5v6pVVVVVZWlVVVVVZVVVVVVWVVVV" +
-    "VVVaVVUAqSpBVVaVVqqv6pq1v/q9VVVVVVqVVVVVVVaVVVVVVVpVVVVVVaVgACqqABlZVWqqqr+b9Wur61VVVVWlqVVVVVVWlVVVVVVaVVVVVV" +
-    "VaQAAKqAAClVVqqqqv/+VauAB5VVVWVVZVVVVVVWlVVVVVlaVVVVVVlWQAqqqAKVlVVqqqqrqla8AAH5VVaVVVlVVVVlVWlVVVWlVaVVVVWVVa" +
-    "ACgKBZVWlVVqqqqqprwBqQL5VpVVVWlVVVVVVWVVVaVVVaVVVZVVVaAAABVVVWlVVqqqqqrgGkFAL+lVVVVWlVZVVVVWVVpVVVVaVVpVVVVZAA" +
-    "BlVVVWlVZqqqqtAZQAFQPpVVVVVVqVVVVVVVpVVVVVVaWlVVVVVoAWVVVVVWlpWqqqUBpAAAWAqlVVVVValVVVVVVaVVVVVVVqVVVVVVVqpVVV" +
-    "VVValVWrpVQFQAAUAuqlVVVVqqlVVVVVpaVVVVVVlaVVVVVVVpVVVVVVZWlVZH1agBABQB7q////////////////////////////////////Vp" +
-    "VWRsAG1rAFVAHqqv///////////////////////////////////6lVVawFQHZtAVAvmar///////////////////////////////////+VVVfA" +
-    "GqAGVuAA6Vqq////////////////////////////////////qVV4BaQZRqWpD5Wqqv///////////////////////////////////5qWwCZAAV" +
-    "aqmrlqqar///////////////////////////////////+WrgGQAAAmqpplWqmq////////////////////////////////////lq5AUAABZqpZ" +
-    "Zlappv///////////////////////////////////5ab4BUABUalaWaVqar///////////////////////////////////+pXmoAVVQGlalmpW" +
-    "m5////////////////////////////////////pV5mgAVANVapZqpZpf///////////////////////////////////5VaZbkAAuVqqmaqleb/" +
-    "//////////////////////////////////+VWmlakC6Wqqlmqqm5////////////////////////////////////lVpqlqr5WlqpZqpa+v////" +
-    "///////////////////////////////5Vaaqmqmq+WqWalb+r///////////////////////////////////+VXmqplpai+WlmVv6q////////" +
-    "////////////////////////////lW5qpZaVoG5ZZmvmqv///////////////////////////////////5aualaWmWUG6Wb+Var///////////" +
-    "////////////////////////+pWmlalppWUC5vqVVq////////////////////////////////////lVplapaakFQL/6lVav//////////////" +
-    "/////////////////////5VaVaqWmqAGkHqqlqX///////////////////////////////////9WWmaqlpqgApA6qqqV//////////////////" +
-    "//////////////////VZpqqpaaoFQGuqqpVf///////////////////////////////////1Vv5WqWmqVAPrqqgpX/////////////////////" +
-    "//////////////9VW/1alpqYAua6qABl////////////////////////////////////Vaq/VZaVUB6WuoAAFv////////////////////////" +
-    "///////////1aqq/mWmvKlablAAAH///////////////////////////////////9qqqq/lq/rpamwAAAB////////////////////////////" +
-    "////////qqqqr+b/+pqpsAAABf///////////////////////////////////6qqqqr//8qWqrAAABb///////////////////////////////" +
-    "////9aqqqqr/QKpam9AABl////////////////////////////////////Vqqqqq5BaqlpupAGVf//////////////////////////////////" +
-    "/1VqqqvkBVqpWbqpaVX///////////////////////////////////9VVaquQVQKqpW6qpVV////////////////////////////////////VV" +
-    "Vq5BVQCqqluqqVVf///////////////////////////////////1VVW0FQAAqqqrqqqVX///////////////////////////////////9VVVdB" +
-    "VAAKqWv6qpVV////////////////////////////////////VWVXlAVAGqa/qqlVZf///////////////////////////////////1ZVV21AVW" +
-    "qb+qqVVVb///////////////////////////////////9VVVdmoAVKv+qqVVVV////////////////////////////////////lVVXZWkAC/qq" +
-    "pVVVVf///////////////////////////////////1VVV2lakC+qqpVVVVb///////////////////////////////////9VVVdqlrv+qqlVVV" +
-    "Vl////////////////////////////////////lVVXar1q6qr1VVVWVf///////////////////////////////////1lVV2q1ZpqrqlVVaVX/" +
-    "//////////////////////////////////9WVVdqlaaquQaVVpVV////////////////////////////////////UFVbalamqpAAeWVVVf////" +
-    "///////////////////////////////0VVq2lapq0GpQ+VVVX///////////////////////////////////9FRatlaqaQZQZA5VVV////////" +
-    "////////////////////////////QVqrVaqmlVABZC9VVf///////////////////////////////////0Gqq2qqppQAABoHlVX///////////" +
-    "////////////////////////9WqqvlqqaVQAFgL1lV////////////////////////////////////qqqr+WqmkVAVAutVVf//////////////" +
-    "/////////////////////6qqqr6WppQFkB+bVVqqqqqqq7qqqqqqquqqqqqqr+qqqqqqu6qqqqqqqqqv+WapQUGqm1VaWamaqqqqVqqqqaqqqq" +
-    "qqqqqpWqqqWqqlVqpaqqqqqv5mpqAL1atFVWmqqqqqqqaqqqqqqpaqqqqqqqqqqqqpqlqqamlaqqqv9vWtepqrVVVWqqqqqqqqqqqqqaaqqqqq" +
-    "aqaqqqqqaWqqqlaVVaqqq//6mqmqq1VVVWqqqmqqqqqqqqqlaqqqpqqqqqqqpWlVqqmpVVVqqqq/6pllaqtVVVVaqqqqqqqqqqqppVqqqpapVq" +
-    "qqqpVVVaqqpVVVVqqqWqlZaVarVVVVVapqqqqqqqqqqqpVqqlaVVapqqapVZWqqlVVVVWqqqqpaWqWm1VVVVWlqqqqqqqqqqqqVqqZVVVVqqqq" +
-    "qVVVpmpVVVVVWqqqpalqlZtVVVVZWqqqqqqqqqqaqlqpqlVVVaqlqqlVVVqVlVVVVVapqqapaqlblVVVpVWqqqqqqqqqqqqqqaqlVZWqqmqpaV" +
-    "WpVVlVVVWVapqqqWqqq6lVWlVVaqqqqWqqqqaqqVqqqmqqqZlWqqqapVVWlVVZVVqqqqlqqb+qVaVVVVaqqqpaqqqpaqVZqqqqqqVVVaqqWlVV" +
-    "VWlVlVVVaqapapb+qqpVVVVVaqpVWqaVqaqVVVaqqqlVVVWmqaVVVVVWqVVVVVqQ==";
-  function pixels() {
-    var raw = atob(B64), px = new Uint8Array(160 * 160);
-    for (var i = 0; i < px.length; i++) px[i] = (raw.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3;
-    return px;
+/* 每日推箱 / DailyBox: the title picture. MIT License.
+   A 160 x 104 buffer of tones (0 ink, 1 dark, 2 mid, 3 paper): a warehouse at night, crates on their marks, the
+   worker pushing the last one, a wall calendar with one day circled. Made from the owner's 160 x 160 picture,
+   reduced to the four tones and cropped to rows 20-123 (the worker whole); stored packed, 2 bits a pixel, first pixel in the high bits.
+   The flat block the picture kept free for a title is painted over as the scene: the night behind,
+   the lamp's cone opening out to the left, a lid on the two crates the block had cut. It stays quiet
+   so lo-title can paint the app name into the cover. */
+var BOX_TITLE_ART = (function () {
+  var W = 160, H = 104;
+  var PIC = "AIAAAAAAAAAAAAAAAAAAAAAAAAAAVVWQVVFQVVFVRVQAAAAAAAACgACAAAAAAAAAAAAAAAAAAAAAAAAAAVVv/+/lVRVUVVVVQAAAAAAAAoAAgAAAAAAAAAAAAAAAAAAAAAAAAAFW/7///lVUVFRVVVUAAAAAAAKAAIAAAAAAAAAAAAAAAAAAAAAAAAABW/+///+VVBRVFVRVQAAAAAACgACAAAAAAAAAAAAAAAAAAAAAAAAAAW//v///5VUAVUVVBVQAAAAAAoAAgAAAAAAAAAAAAAAAAAAAAAAAAAG///////lVVBVVVVFVAAAAAAKAAIAAAAAAAAAAAAAAAAAAAAAAAAAB///////+VVVBVVRVFVQAAAACgACAAAAAAAAAAAAAAAAAAAAAAAAAAv///////1UVVBVVFVFVAAAAAoAAgAAAAAAAAAAAAAAAAAAAAAAAAAP////////lQVVRVVVUFUAAAAKAAIAAAAAAAAAAAAAAAAAAAAAAAAAD//////v/5VVVVAVVFVVUAAACgACAAAAAAAAAAAAAAAAAAAAAAAAAA//////7//lVVVVVVVVUFUAAAoAAgAAAAAAAAAAAAAAAAAAAAAAAAAP/////+//+VVUVVBVVVUVUAAKAAIAAAAAAAAAAAAAAAAAAAAAAAAAD//////v//1FVVVVAVVVUVUACgACAAAAAAAAAAAAAAAAAAAAAAAAAA//////7//+VVVVVVVVVVVVUAoAAgAAAAAAAAAAAAAAAAAAAAAAAAAP/////+///1VVVVVVUVVVRVUKAAIAAAAAAAAAAAAAAAAAAAAAAAAAD/////+Vf/+VVVVUVVEFVVFVCgACAAAAAAAAAAAAAAAAAAAAAAAAAB/////5b1v/1VVVVUVVVFVVFUoAAgAAAAAAAAAAAAAAAAAAAAAAAAAf////l/vlv+VVVBVRUVVVVVVKAAIAAAAAAAAAAAAAAAAAAAAAAAAAf////W+qvl/5VVVVVQQVVVVVCgACAAAAAAAAAAAAAAAAAAAAAAAAAf///9L6v+vl/VAVVFVZQFVFVUoAAgAAAAAAAAAAAAAAAAAAAAAAAAH///4vr//+vi5VRVVFWVAVUVVKAAIAAAAAAAAAAAAAAAAAAAAAAAAH///8vqqqqr5bVVRVVRqmUVVVSgACAAAAAAAAAAAAAAAAAAAAAAAAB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";
+  var art = null;
+  function picture() {
+    if (art) return art;
+    var b = atob(PIC), rows = [], y, x, i, r;
+    for (y = 0; y < H; y++) {
+      r = "";
+      for (x = 0; x < W; x++) { i = y * W + x; r += (b.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3; }
+      rows.push(r);
+    }
+    art = LoGame.sprite(rows);
+    return art;
   }
-  return { W: 160, H: 160, pixels: pixels };
+  var titleTones = null;
+  function tones() {
+    if (titleTones) return titleTones;
+    var source = picture().px;
+    titleTones = new Uint8Array(source.length);
+    for (var i = 0; i < source.length; i++) titleTones[i] = 3 - source[i];
+    return titleTones;
+  }
+  return { W: W, H: H, picture: picture, tones: tones };
 })();
 </script>
 <script data-src="src/input.js">
@@ -4325,14 +4329,13 @@ function titleMount() {
   titleCanvas = document.createElement("canvas");
   titleCanvas.className = "lotitle";
   document.body.appendChild(titleCanvas);
-  var spec = titleSpec(), art = TITLE_COVER;
-  /* a dark cover; the menu stands on a plate over the dark panel the cover keeps in the floor (x 26-133, y 94-146) */
-  spec.theme = "dark"; spec.base = "plate"; spec.menu = "drum";
-  spec.frame = { x: 26, y: 94, w: 108, h: 53 };
-  spec.art = { w: art.W, h: art.H, px: art.pixels() };
+  var spec = titleSpec(), art = BOX_TITLE_ART;
+  spec.art = { w: art.W, h: art.H, px: art.tones(), focus: 78 };
   spec.title = { text: T({ zh: "每日推箱", en: "Daily Box" }), y: 4 };
   spec.onMove = function (i) { titleSel = i; game.sfx("move"); };
   spec.onPick = function (i) { titleSel = i; chooseTitle(i); };
+  /* the card: the picture framed on paper, the choices as buttons under it */
+  spec.layout = "card"; spec.menu = "buttons";
   titleMenu = LoTitle.mount(titleCanvas, spec);
 }
 
