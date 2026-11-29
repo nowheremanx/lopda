@@ -5,7 +5,7 @@
  *
  * Four music channels: two pulse waves (duty 12.5 / 25 / 50 / 75 %), a triangle and a noise channel, plus two
  * sound-effect voices (a third one cuts off the oldest). An original design: it nods at the 1989 handhelds and copies none.
- * The named sounds (PAD.sfx("coin")) are here too since runtime 0.13.1, unchanged, so the dev harness can play them.
+ * The named sounds (PAD.sfx("coin")) are here too since runtime 0.13.1, so the dev harness can play them (softened in 1.8.3).
  *
  *   LopdaChip.parse(song)          -> {song} or {error}   pure: MML text -> sorted note events
  *   LopdaChip.sfxParams(o)         -> clamped parameters   pure: out of range is pulled into range, never an error
@@ -673,35 +673,47 @@ function host(o){
 
 /* ---------- the named sounds: the runtime's own and the ten apps may name (PAD.sfx("coin")) ----------
    Moved here from core.js as they were (runtime 0.13.1), so the dev harness plays them too. NC and NOUT are the context
-   and the node of the call in progress; the table reads them, as it read core.js's globals. */
+   and the node of the call in progress; the table reads them, as it read core.js's globals.
+   Softened in runtime 1.8.3 (decisions.md section 84): a phone speaker makes bright square waves above about 1 kHz shrill,
+   so the high cues are triangles an octave or so lower, and the low ones keep their square through a lowpass that takes
+   off the fizz. Each keeps its shape (one blip, two notes up, a falling pair, a thud), so a cue still means what it meant. */
 var NC=null, NOUT=null;
-function tone(freq,start,dur,type,level){
-  var ac=NC, o=ac.createOscillator(), g=ac.createGain(), t=ac.currentTime+start;
-  o.type=type||"square"; o.frequency.setValueAtTime(freq,t);
+/* one note: o.to glides the pitch to there; o.lp puts a lowpass (Hz) after the oscillator */
+function tone(freq,start,dur,type,level,o){
+  o=o||{};
+  var ac=NC, osc=ac.createOscillator(), g=ac.createGain(), t=ac.currentTime+start, node=osc;
+  osc.type=type||"square"; osc.frequency.setValueAtTime(freq,t);
+  if(o.to) osc.frequency.exponentialRampToValueAtTime(o.to,t+dur);
+  if(o.lp){ var f=ac.createBiquadFilter(); f.type="lowpass"; f.frequency.value=o.lp; f.Q.value=0.5; osc.connect(f); node=f; }
   g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(level||1,t+0.004); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-  o.connect(g); g.connect(NOUT); o.start(t); o.stop(t+dur+0.02);
+  node.connect(g); g.connect(NOUT); osc.start(t); osc.stop(t+dur+0.02);
 }
-function noise(start,dur,level){
+/* a burst of white noise that fades out; lp takes the hiss off its top */
+function noise(start,dur,level,lp){
   var ac=NC, n=Math.floor(ac.sampleRate*dur), buf=ac.createBuffer(1,n,ac.sampleRate), ch=buf.getChannelData(0);
   for(var i=0;i<n;i++) ch[i]=(Math.random()*2-1)*(1-i/n);
-  var src=ac.createBufferSource(), g=ac.createGain(), t=ac.currentTime+start; src.buffer=buf;
-  g.gain.setValueAtTime(level||1,t); src.connect(g); g.connect(NOUT); src.start(t);
+  var src=ac.createBufferSource(), g=ac.createGain(), t=ac.currentTime+start, node=src; src.buffer=buf;
+  if(lp){ var f=ac.createBiquadFilter(); f.type="lowpass"; f.frequency.value=lp; f.Q.value=0.5; src.connect(f); node=f; }
+  g.gain.setValueAtTime(level||1,t); node.connect(g); g.connect(NOUT); src.start(t);
 }
+var TRI="triangle";
 var NAMED={
-  tap:function(){ tone(1400,0,0.03,"square",0.5); },
-  home:function(){ tone(660,0,0.06); tone(990,0.06,0.08); },
-  shutter:function(){ noise(0,0.05,0.9); tone(180,0.0,0.05,"square",0.6); noise(0.09,0.04,0.6); },
-  ok:function(){ tone(523,0,0.07); tone(659,0.07,0.07); tone(784,0.14,0.12); },
-  err:function(){ tone(196,0,0.12); tone(147,0.12,0.18); },
-  modem:function(){ for(var i=0;i<6;i++) tone(i%2?2100:1200,i*0.05,0.045,"square",0.35); },
-  tick:function(){ tone(2400,0,0.012,"square",0.25); },
+  /* until 1.8.2: tap 1400 Hz square, tick 2400 Hz square, move 880 Hz square, coin 988 -> 1319 Hz square, home / ok / win
+     plain squares, err / hit / shutter unfiltered squares and noise; miss and lose were triangles already and are unchanged */
+  tap:function(){ tone(660,0,0.04,TRI,0.6,{to:523}); },
+  home:function(){ tone(523,0,0.06,TRI,0.95); tone(784,0.06,0.09,TRI,0.95); },
+  shutter:function(){ noise(0,0.05,0.9,3000); tone(180,0.0,0.05,"square",0.55,{lp:900}); noise(0.09,0.04,0.6,3000); },
+  ok:function(){ tone(523,0,0.07,TRI,0.95); tone(659,0.07,0.07,TRI,0.95); tone(784,0.14,0.12,TRI,0.95); },
+  err:function(){ tone(196,0,0.12,"square",0.75,{lp:900}); tone(147,0.12,0.18,"square",0.75,{lp:700}); },
+  modem:function(){ for(var i=0;i<6;i++) tone(i%2?1568:1047,i*0.05,0.045,TRI,0.45); },
+  tick:function(){ tone(880,0,0.016,TRI,0.3); },
   /* the rest are also offered to apps through PAD.sfx (see SPEC.md) */
-  move:function(){ tone(880,0,0.025,"square",0.3); },
-  hit:function(){ noise(0,0.07,1); tone(98,0,0.09,"square",0.9); },
-  miss:function(){ tone(330,0,0.05,"triangle",0.8); tone(220,0.05,0.08,"triangle",0.7); },
-  coin:function(){ tone(988,0,0.06,"square",0.5); tone(1319,0.06,0.16,"square",0.5); },
-  win:function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,i*0.09,i===3?0.25:0.09,"square",0.6); }); },
-  lose:function(){ [392,330,262,196].forEach(function(f,i){ tone(f,i*0.14,i===3?0.3:0.13,"triangle",0.9); }); }
+  move:function(){ tone(523,0,0.03,TRI,0.4); },
+  hit:function(){ noise(0,0.07,1,2500); tone(98,0,0.09,"square",0.9,{lp:800}); },
+  miss:function(){ tone(330,0,0.05,TRI,0.8); tone(220,0.05,0.08,TRI,0.7); },
+  coin:function(){ tone(659,0,0.06,TRI,0.65); tone(880,0.06,0.16,TRI,0.65); },
+  win:function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,i*0.09,i===3?0.25:0.09,TRI,0.8); }); },
+  lose:function(){ [392,330,262,196].forEach(function(f,i){ tone(f,i*0.14,i===3?0.3:0.13,TRI,0.9); }); }
 };
 function hasNamed(name){ return Object.prototype.hasOwnProperty.call(NAMED,name); }
 function named(ctx,out,name){ if(!hasNamed(name)) return; NC=ctx; NOUT=out; try{ NAMED[name](); } finally { NC=null; NOUT=null; } }
