@@ -15,12 +15,15 @@ var Guitar = (function () {
      buffer, so it costs no extra headroom. */
   var LEVELS = [0, 0.30, 0.55];
   var NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
-  /* hp: excitation lowpass cutoff; mix / raw: lowpassed body and raw noise; damp: delay-line decay; pick: pick
-     level; pickHz: pick high-pass cutoff. Steel is exactly the 1.5.1 values, including 0.7 and 0.3 as written. */
+  /* hp: excitation lowpass cutoff; mix / raw: lowpassed body and raw noise; damp: delay-line decay; loop: the
+     two-tap weight of the delay line (0.5 is the 1.5.1 sound; other weights shift the edge slightly); pick: pick
+     level; pickHz: pick high-pass cutoff. Steel is exactly the 1.5.1 values, including 0.7 and 0.3 as written.
+     Nylon's darkness/short decay and Electric's brightness/long decay come mainly from hp, mix/raw, pick and damp;
+     loop only shades the edge (1.6.3). */
   var TONES = [
-    { hp: 3000, mix: 0.70, raw: 0.30, damp: 0.996, pick: 0.09,  pickHz: 5000 },  // Steel
-    { hp: 1800, mix: 0.88, raw: 0.12, damp: 0.993, pick: 0.035, pickHz: 3200 },  // Nylon
-    { hp: 2400, mix: 0.78, raw: 0.22, damp: 0.998, pick: 0.05,  pickHz: 4200 }   // Electric clean
+    { hp: 3000, mix: 0.70, raw: 0.30, damp: 0.996, loop: 0.5, pick: 0.09,  pickHz: 5000 },  // Steel
+    { hp: 900,  mix: 0.94, raw: 0.06, damp: 0.988, loop: 0.2, pick: 0.012, pickHz: 2000 },  // Nylon
+    { hp: 4500, mix: 0.60, raw: 0.40, damp: 0.999, loop: 0.8, pick: 0.04,  pickHz: 6500 }   // Electric clean
   ];
   var toneId = 0;
 
@@ -76,7 +79,13 @@ var Guitar = (function () {
       lp += a * (n - lp);
       out[i] = p.mix * lp + p.raw * n;
     }
-    for (i = N; i < len; i++) out[i] = p.damp * 0.5 * (out[i - N] + (i - N - 1 >= 0 ? out[i - N - 1] : 0));
+    /* the delay line's two-tap weight: Steel's 0.5 is written as the original `0.5 * (x1 + x2)` so 1.5.1's
+       floating-point result is kept exactly; the other weights only shade the edge (the voice's brightness comes
+       from hp, mix/raw, pick and damp). */
+    for (i = N; i < len; i++) {
+      if (p.loop === 0.5) out[i] = p.damp * 0.5 * (out[i - N] + (i - N - 1 >= 0 ? out[i - N - 1] : 0));
+      else out[i] = p.damp * (p.loop * out[i - N] + (1 - p.loop) * (i - N - 1 >= 0 ? out[i - N - 1] : 0));
+    }
     /* the pick: 3 ms of high-passed noise laid on the very start, decaying and quiet, so it is a pick and not a click.
        It is mixed after the delay line, so even the shortest string gets the whole transient. */
     var pick = Math.min(len, Math.floor(sr * 0.003)), pa = 1 - Math.exp(-2 * Math.PI * p.pickHz / sr), plp = 0;

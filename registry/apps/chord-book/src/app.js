@@ -15,7 +15,7 @@
     capo: "Capo", sounds: "sounds {c}", shapes: "Shapes", jazz: "Jazz",
     progs: "Progs", backProgs: "Back", progTitle: "Progressions with {c}", keyMaj: "{k} major", keyMin: "{k} minor", play: "Play", stopIt: "Stop",
     useTitle: "In use", where: "Where", feel: "Feel", how: "How",
-    fingerings: "Shapes", tonicOnly: "Tonic only", allCards: "All",
+    fingerings: "Shapes", tonicShort: "Tonic", allCards: "All",
     role: "{c} is {rn} here", spelled: "{c} is written {s} in this key: {rn}", loose: "{c} without its bass: {rn}",
     legend: "■ root ● chord ○ tension × avoid", inKey: "Picked for {k} plus this chord's notes. ",
     noVoicing: "No voicing for this chord"
@@ -30,7 +30,7 @@
     capo: "变调夹", sounds: "实际 {c}", shapes: "指型", jazz: "爵士",
     progs: "连接", backProgs: "返回", progTitle: "{c} 的和弦连接", keyMaj: "{k} 大调", keyMin: "{k} 小调", play: "听", stopIt: "停",
     useTitle: "现实用法", where: "场景", feel: "感觉", how: "怎么弹",
-    fingerings: "指法", tonicOnly: "只看主和弦", allCards: "全部",
+    fingerings: "指法", tonicShort: "主和弦", allCards: "全部",
     role: "{c} 在这里是 {rn}", spelled: "{c} 在这个调里写作 {s}，是 {rn}", loose: "按不带低音的 {c} 算，是 {rn}",
     legend: "■ 根音 ● 和弦音 ○ 延伸音 × 避免音", inKey: "按 {k}和这个和弦的音选的。",
     noVoicing: "这个和弦没有按法"
@@ -76,7 +76,7 @@
     ] },
     { h: "Progressions", rows: [
       ["Roman numerals", "I (or i) is the tonic, ii, IV and V are degrees; the 6 in V6 / I6 is the first inversion (third in the bass), 6/4 the second (fifth in the bass)."],
-      ["Tonic only", "keeps only the cards where this chord is I (or i) in its key; every visit starts with all of them."],
+      ["Tonic", "keeps only the cards where this chord is I (or i) in its key; the button sits in the progressions header, and every visit starts with all of them."],
       ["Play", "one chord a bar; tap again to stop. A chord chip opens it; the header's Back returns to the same cards, filter and scroll."],
       ["Shapes", "each card's Shapes button shows every chord's shape in that card; a tap opens it, and Back returns to the same card."],
       ["In use", "each card's In use page gives where it is common, how it feels and how to play it; no songs are named."]
@@ -91,7 +91,7 @@
       ["Strum / arpeggio", "Strum plays every sounding string; a long press turns the button into Arpeggio, which sounds on release."],
       ["Mute", "turns all sound off; tap again for the last level that made a sound. The picker's Sound Off / Low / Mid is the same switch."],
       ["One note", "a tap on the picture or on a sounding string below plays just that note."],
-      ["Tone", "Steel / Nylon / Electric clean; a change takes effect at once, and an old save is Steel."]
+      ["Tone", "Steel is the balanced voice; Nylon is darker and decays faster; Electric clean is brighter with longer sustain. A change takes effect at once, and an old save is Steel."]
     ] },
     { h: "Scope", rows: [
       ["This book", "32 qualities, standard tuning EADGBE, capo 0–12; other tunings and a left-handed layout are not covered."],
@@ -135,7 +135,7 @@
     ] },
     { h: "进行", rows: [
       ["罗马数字", "I（或 i）是主和弦，ii、IV、V 是级数；V6 / I6 的 6 是第一转位（三音在低音），6/4 是第二转位（五音在低音）。"],
-      ["只看主和弦", "只留下这个和弦在它调里是 I（或 i）的卡；每次打开都从全部开始。"],
+      ["主和弦", "只留下这个和弦在它调里是 I（或 i）的卡；按钮在连接一屏的头部；每次打开都从全部开始。"],
       ["听", "一小节一个和弦；再点「停」。点卡上的和弦打开它；头部的「返回」回到刚才那一屏、同一个筛选和滚动位置。"],
       ["指法", "每张卡的「指法」打开这张卡所有和弦的按法；点一格打开它，返回回到同一张卡。"],
       ["现实用法", "每张卡的「现实用法」打开场景、感觉和怎么弹；不写歌名。"]
@@ -150,7 +150,7 @@
       ["扫弦 / 分解", "扫弦一次扫过响的弦；长按「扫弦」，字变成「分解」，松手才响。"],
       ["静音", "关掉所有声音；再点回到上次有声的一级。选和弦里的「声音 关 / 小 / 中」是同一个开关。"],
       ["单音", "点图上一个位置或底下一根响的弦，只放那个音。"],
-      ["音色", "钢弦 / 尼龙 / 电 clean；换了立即生效，旧存档是钢弦。"]
+      ["音色", "钢弦最均衡；尼龙更暗、衰减更快；电 clean 更亮、延音更长。换了立即生效，旧存档是钢弦。"]
     ] },
     { h: "范围", rows: [
       ["这一版", "32 种性质、标准调弦 EADGBE、capo 0–12；其他定弦和左手布局不做。"],
@@ -617,13 +617,13 @@
         if (i) Guitar.play([52, 59, 64], 0.012); else sfx("tick");
       }));
     });
-    /* the voice (1.6.1): like the sound and the capo, it is immediate; a short chord is the preview, and at level 0
+    /* the voice (1.6.1): like the sound and the capo, it is immediate; a whole E major is the preview, and at level 0
        just a tick, because a silent guitar has nothing to hear */
     var tn = $("tone"); tn.innerHTML = "";
     T.tones.forEach(function (label, i) {
       tn.appendChild(choice(label, set.tone === i, function () {
         set.tone = i; Guitar.setTone(i); store(); buildPicker();
-        if (Guitar.level()) Guitar.play([52, 59, 64], 0.012); else sfx("tick");
+        if (Guitar.level()) Guitar.play([40, 47, 52, 56, 59, 64], 0.012); else sfx("tick");
       }));
     });
     /* the capo takes effect at once, like the order and the sound: the pictures and the voicing stay, the pitch and
@@ -686,7 +686,11 @@
     gtonic = false;   /* every visit starts with all of them: the filter is not a remembered setting */
     gfocus = 0; gkeyed = false;
     /* the real key and chord: a shape C under capo 2 shows D's progressions, and says why (15.1) */
-    $("gtitle").textContent = t("progTitle", { c: Chords.name(c) }) + (set.capo ? " · " + capoText() : "");
+    $("gtitle").textContent = t("progTitle", { c: Chords.name(c) });
+    if (set.capo) {
+      $("gtitle").appendChild(document.createTextNode(" · "));
+      $("gtitle").appendChild(el("span", "nowrap", capoText()));
+    }
     buildProgs();
     progs.classList.add("open");
     $("glist").scrollTop = 0;
@@ -749,16 +753,16 @@
     });
     showFilter();
   }
-  /* the filter row's words are the action (show only where the chord is the tonic, or show all of them), and it is in
-     the on style while the list is filtered. The row appears only when there is a mix to choose between: a chord with no
+  /* the header's filter button is the action (show only where the chord is the tonic, or show all of them), and it is
+     in the on style while the list is filtered. It appears only when there is a mix to choose between: a chord with no
      tonic card (Bdim's only progression has it on vii°) would filter to nothing, and one whose cards are all tonic
-     (Cmaj7's two) would filter to the same list, so both hide the row and disable the button (1.4.5). */
+     (Cmaj7's two) would filter to the same list, so both hide the button (1.4.5, moved to the header in 1.6.3). */
   function canFilter() { return !!gl && tonicCount() > 0 && tonicCount() < gl.length; }
   function showFilter() {
     var ok = canFilter();
-    $("gbar").style.display = ok ? "" : "none";
+    $("gfilter").style.display = ok ? "" : "none";
     $("gfilter").disabled = !ok;
-    $("gfilter").textContent = t(gtonic ? "allCards" : "tonicOnly");
+    $("gfilter").textContent = t(gtonic ? "allCards" : "tonicShort");
     $("gfilter").classList.toggle("on", gtonic);
   }
   function toggleTonic() {
@@ -1072,7 +1076,7 @@
   $("toneH").textContent = t("tone");
   $("sortH").textContent = t("order"); $("capoH").textContent = t("capo");
   $("prog").textContent = t("progs"); $("back").textContent = t("backProgs"); $("gback").textContent = t("back");
-  $("gfilter").textContent = t("tonicOnly");
+  $("gfilter").textContent = t("tonicShort");
   $("fback").textContent = t("back"); $("wback").textContent = t("back");
   $("fplay").textContent = t("listen"); $("fsee").textContent = t("see");
   $("phelp").textContent = t("help"); $("hback").textContent = t("back"); $("htitle").textContent = t("help");
