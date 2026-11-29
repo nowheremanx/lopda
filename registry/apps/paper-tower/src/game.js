@@ -19,7 +19,11 @@ var toastMsg = null, toastT = 0, banner = null, bannerT = 0;
 
 function t(zh, en) { return T({ zh: zh, en: en }); }
 function tname(o) { return T(o); }
-function sfx(id) { if (PT.SFX[id]) game.sfx(PT.SFX[id]); else game.sfx(id); }
+/* every sound, the lo-game dialogs' own tick / move / tap / miss included, goes through the tower's
+   soft table first; a name it lacks still reaches the runtime */
+var padSfx = game.sfx;
+game.sfx = function (s) { padSfx(typeof s === "string" && PT.SFX[s] ? PT.SFX[s] : s); };
+function sfx(id) { game.sfx(id); }
 function pct(a, b) { return b <= 0 ? 0 : Math.max(0, Math.min(1, a / b)); }
 function pad2(n) { return (n < 10 ? "0" : "") + n; }
 function clock(sec) { var m = Math.floor(sec / 60), s = Math.floor(sec % 60); return m + ":" + pad2(s); }
@@ -28,19 +32,14 @@ function when(ms) {
   return (d.getMonth() + 1) + "/" + d.getDate();
 }
 function toast(msg) { toastMsg = msg; toastT = 2.4; }
+/* Only the title sings. The climb itself has no background music: the owner found a tune under
+   every page tiring on a phone speaker (2026-11-29), so the pages keep their sound effects and the
+   zone's ambience, and the title tune stops when a run starts. */
 function music(id) {
   if (musicId === id) return;
   musicId = id;
-  var song = id ? (id.indexOf("zone") === 0 ? M.zone[+id.slice(4)] : M[id]) : null;
+  var song = id ? M[id] : null;
   if (song) game.music(song); else if (id === null) game.musicStop();
-}
-function zoneMusic(n) { return "zone" + D.zoneOf(n); }
-/* Music belongs to a place, not to a fight. Normal pages keep their zone track through short
-   battles; the keeper pages carry their own track from the moment the page is entered, so a
-   two-second fight never cuts a track in and out. */
-function musicForFloor(n) {
-  if (D.BOSSES[n] && !S.flags["boss:" + n]) return n === 12 ? "boss" : "battle";
-  return zoneMusic(n);
 }
 function setAmbience(n) {
   var z = D.zoneOf(n);
@@ -246,7 +245,7 @@ var playScene = game.scene("play", {
     busy = false; syncHeroBase();
     toastT = 0; toastMsg = null;
     banner = D.FLOOR_NAMES[S.floor - 1]; bannerT = 1.8;
-    music(musicForFloor(S.floor)); setAmbience(S.floor);
+    music(null); setAmbience(S.floor);
     if (!S.flags.intro) {
       S.flags.intro = true; saveAuto(); busy = true; bannerT = 0;
       game.say([
@@ -1105,7 +1104,7 @@ function rankOf(S) {
 game.scene("ending", {
   enter: async function () {
     endingPhase = "intro";
-    music("ending"); game.ambience("fire", 0.3);
+    music(null); game.ambience("fire", 0.3);
     var many = S.wicks >= D.WICKS;
     endingRank = rankOf(S);
     await game.say([

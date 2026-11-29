@@ -333,15 +333,25 @@ test("three wicks make the last keeper weaker, and only there", () => {
   assert.ok(R.monsterFor(S, "z"));
 });
 
-test("all music is original, parses and fits the chip's limit", () => {
+test("all music is original, parses and fits the chip's limit; only the title has a tune", () => {
   const chip = runScript("runtime/chip.js", {}).LopdaChip;
   const music = runScript("registry/apps/paper-tower/src/music.js").PT.MUSIC;
-  const songs = [music.title, music.battle, music.boss, music.ending].concat(music.zone);
+  assert.deepEqual(Object.keys(music), ["title"]);
+  const songs = [music.title];
   for (const [i, song] of songs.entries()) {
     const r = chip.parse(song);
     assert.equal(r.error, undefined, `song ${i}: ${r.error}`);
     assert.ok(r.song.seconds > 5, `song ${i} is too short`);
   }
+});
+
+test("the tower's own sounds stay soft: no thin pulses, nothing above about 1 kHz, the runtime's sharp names covered", () => {
+  const sfx = runScript("registry/apps/paper-tower/src/music.js").PT.SFX;
+  for (const [name, o] of Object.entries(sfx)) {
+    assert.ok(o.wave !== "square" || o.duty === 2, name + ": a square is 50 % duty");
+    if (o.wave !== "noise") assert.ok(Math.max(o.from, o.to) <= 1000, name + " stays under 1 kHz");
+  }
+  for (const name of ["tick", "tap", "move", "miss", "coin"]) assert.ok(sfx[name], name + " has a soft version");
 });
 
 /* ---------------- the walker ---------------- */
