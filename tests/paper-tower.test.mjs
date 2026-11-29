@@ -333,10 +333,11 @@ test("three wicks make the last keeper weaker, and only there", () => {
   assert.ok(R.monsterFor(S, "z"));
 });
 
-test("all music is original, parses and fits the chip's limit", () => {
+test("all music is original, parses and fits the chip's limit; only the title has a tune", () => {
   const chip = runScript("runtime/chip.js", {}).LopdaChip;
   const music = runScript("registry/apps/paper-tower/src/music.js").PT.MUSIC;
-  const songs = [music.title, music.battle, music.boss, music.ending].concat(music.zone);
+  assert.deepEqual(Object.keys(music), ["title"]);
+  const songs = [music.title];
   for (const [i, song] of songs.entries()) {
     const r = chip.parse(song);
     assert.equal(r.error, undefined, `song ${i}: ${r.error}`);
