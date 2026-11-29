@@ -49,10 +49,10 @@ damage by a quarter, **first** adds one enemy hit, **pierce** makes hero DEF cou
 
 ## Music
 
-Music belongs to a place, not to a fight. A normal page keeps its zone track through a short
-encounter; the encounter gets a short rising sting instead of a new song. Pages 4 and 8 carry the
-mid-keeper track from the moment they are entered, and page 12 carries the King's track, so a
-fight never cuts a song in and out. The track changes only when the page changes.
+Only the title has a tune: a slow triangle melody over a quiet arpeggio, with no bass line. The
+climb itself has no background music, only its sound effects and each zone's ambience (wind,
+fire); a tune under every page was tiring on a phone speaker. Starting a run stops the title tune,
+and going back to the title starts it again.
 
 ## Files
 
@@ -62,7 +62,7 @@ index.html        bundled app; do not edit by hand
 src/data.js       twelve pages, monsters, bosses, items, shops, people (pure data)
 src/rules.js      state, movement, fights, doors, shops, springs, items, poison (pure functions)
 src/art.js        16x16 sprites and tiles, the 208x156 title cover, four tones, original
-src/music.js      original MML songs and custom effects
+src/music.js      the original title tune (MML) and custom effects
 src/game.js       scenes, drawing, the page frame around the world, the shared title, menus, touch, items, save slots, battle and ending
 ```
 

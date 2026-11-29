@@ -254,7 +254,7 @@
         "...000000000....",
         "................"
       ],
-      "version": "2.1.4",
+      "version": "2.2.0",
       "released": "2026-10-21",
       "updated": "2026-11-29",
       "description": "十二页纸塔，十分钟一轮：钥匙、墨铺、怪物特技、炸弹与圣水，每一步都要取舍。",
@@ -267,8 +267,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/paper-tower/index.html",
-      "sha256": "0b693c85400f04625c142b896ead9d6dabc4d71f5940caff319026e1bd9af325",
-      "bytes": 244078
+      "sha256": "4529b40b8b953be25808f5f1cf9855bc48346e39e14a0b11c32b6f41c710d6ca",
+      "bytes": 238721
     },
     {
       "spec": "lopda/1",

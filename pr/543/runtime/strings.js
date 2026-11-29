@@ -251,7 +251,7 @@
       "set.unlocked": " · 未锁定，长期不用可能被系统清理", "set.counting": "本机存档：计算中…",
       "set.nousage": "本机存档：无法读取用量", "set.box": "；胶卷盒 {n} 卷，{size}",
       "key.label": "暗房钥匙", "key.note": "它能解开你底片里的拍摄地点。别给别人；只在你自己的另一台机器上输入。",
-      "key.none": "还没有钥匙：在相机菜单里打开「地点」时自动生成。",
+      "key.none": "还没有钥匙：相机第一次记下拍摄地点时自动生成。",
       "key.show": "显示", "key.hide": "隐藏", "key.copy": "复制", "key.copy.manual": "长按钥匙复制",
       "key.old": "另有 {n} 把旧钥匙，仍会用来解开旧胶卷。",
       "key.other": "输入另一台机器的钥匙", "key.ph": "XXXX-XXXX-…-CCCC", "key.use": "使用",
@@ -473,6 +473,7 @@
       "cam.place.nokey": "钥匙没能保存，地点没有打开。",
       "cam.place.denied": "系统没有允许定位：到 设置 → 隐私与安全性 → 定位服务 里允许。",
       "cam.place.none": "这台机器不能定位。",
+      "cam.place.off": "没有定位，「地点」关了：要用时在菜单里打开。",
 
       "dk.title": "胶卷盒", "dk.loading": "读取中…",
       "dk.empty": "胶卷盒是空的。在相机里拍完一卷，取出胶卷，它就会放到这里。别人发来的底片，按 SELECT 导入。",
@@ -1258,7 +1259,7 @@
       "set.unlocked": " · not kept, may be cleared if unused", "set.counting": "Storage: counting…",
       "set.nousage": "Storage: usage unknown", "set.box": "; film box {n} rolls, {size}",
       "key.label": "Darkroom key", "key.note": "It opens the places stored in your negatives. Never give it to anyone; only type it into another handheld of yours.",
-      "key.none": "No key yet: one is made when you turn on Place in the camera menu.",
+      "key.none": "No key yet: one is made the first time the camera keeps a place.",
       "key.show": "Show", "key.hide": "Hide", "key.copy": "Copy", "key.copy.manual": "Press and hold the key to copy",
       "key.old": "{n} older keys are kept to open older rolls.",
       "key.other": "Key from another handheld", "key.ph": "XXXX-XXXX-...-CCCC", "key.use": "Use",
@@ -1483,6 +1484,7 @@
       "cam.place.nokey": "The key could not be saved; Place stays off.",
       "cam.place.denied": "Location is not allowed: allow it in Settings → Privacy & Security → Location Services.",
       "cam.place.none": "This device cannot tell its location.",
+      "cam.place.off": "No location, so Place is off: turn it on in the menu.",
 
       "dk.title": "FILM BOX", "dk.loading": "Reading…",
       "dk.empty": "The film box is empty. Finish a roll in the camera and unload it: it comes here. Press SELECT to import a negative someone sent you.",
