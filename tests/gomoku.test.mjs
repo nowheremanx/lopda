@@ -26,6 +26,9 @@ function bootGomoku(opt = {}) {
   const t = bootDom(APP, { pad, seed: 5 });
   const state = () => t.get("window").__gomoku();
   const press = (id, e = {}) => t.els[id].listeners.pointerdown.forEach((f) => f(Object.assign({ preventDefault() {} }, e)));
+  const titlePress = (...keys) => keys.forEach((key) => (on.press || []).forEach((f) => f(key)));
+  const selectSolo = () => titlePress("a");
+  const selectLink = () => titlePress("down", "a");
   /* the page-space point of an intersection, from the board's own layout */
   const point = (x, y) => {
     const s = state();
@@ -41,13 +44,13 @@ function bootGomoku(opt = {}) {
   };
   const message = (data) => (on.link || []).forEach((f) => f({ type: "message", data }));
   const close = () => { if (link) link.state = "closed"; (on.link || []).forEach((f) => f({ type: "close", reason: "lost" })); };
-  return { t, state, press, point, tapXY, button, message, close, sent };
+  return { t, state, press, titlePress, selectSolo, selectLink, point, tapXY, button, message, close, sent };
 }
 const stones = (board) => board.flat().filter(Boolean).length;
 
 test("gomoku: a restart while the computer thinks leaves a clean board (#318)", () => {
   const g = bootGomoku();
-  g.press("st");                                  /* 开始: a solo game */
+  g.selectSolo();                                 /* 开始: a solo game */
   g.press("c", g.point(3, 3));                    /* one click places with a mouse */
   assert.equal(stones(g.state().board), 1);
   g.t.advance(100);                               /* inside the computer's 0.45 s think */
@@ -58,7 +61,7 @@ test("gomoku: a restart while the computer thinks leaves a clean board (#318)", 
 
 test("gomoku: taking over the peer's game after it restarted gives this side the other colour (#319)", async () => {
   const g = bootGomoku({ initiator: true });      /* a fresh match: the first open makes this side black */
-  g.press("lk");
+  g.selectLink();
   await settle();
   assert.equal(g.state().colour, 1);
   /* the peer kept its 5-move game as black, and says so after the open */
@@ -75,7 +78,7 @@ test("gomoku: taking over the peer's game after it restarted gives this side the
 
 test("gomoku: a side with stones says its count and its colour after a reconnect", async () => {
   const g = bootGomoku({ initiator: false });     /* white */
-  g.press("lk");
+  g.selectLink();
   await settle();
   g.message("m,7,7,1");                            /* black's first stone */
   await settle();
@@ -91,7 +94,7 @@ test("gomoku: undo while the computer thinks takes back black's stone, and white
   const sounds = [];
   const g = bootGomoku();
   g.t.get("PAD").sfx = (n) => sounds.push(n);
-  g.press("st");
+  g.selectSolo();
   g.button("ud");                                  /* nothing to take back yet: an error sound, not silence */
   assert.equal(sounds.pop(), "err");
   g.press("c", g.point(3, 3));
@@ -127,7 +130,7 @@ test("gomoku: the canvas covers the stage at every phone size and the board keep
 
 test("gomoku: a tap in a bar never places a stone; the board still takes one", () => {
   const g = bootGomoku();
-  g.press("st");
+  g.selectSolo();
   const s = g.state();
   g.tapXY(20, 5);                                 /* the status bar */
   assert.equal(stones(g.state().board), 0, "the top bar is not the board");
@@ -144,7 +147,7 @@ test("gomoku: every string the canvas paints has a glyph", () => {
 
 test("gomoku: the test hook hands out copies, and a dpr change refits the canvas", () => {
   const g = bootGomoku();
-  g.press("st");
+  g.selectSolo();
   const leaked = g.state().buttons.ud;
   leaked.x = -1;
   leaked.w = 1;
