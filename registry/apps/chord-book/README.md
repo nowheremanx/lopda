@@ -51,6 +51,8 @@ From top to bottom:
   in full on its own screen (`#whyfull`). A tap on a cell plays that string alone; a finger slid across the row strums
   the strings it crosses, each one sounding as the finger enters its cell, so left to right is a down strum and right to
   left an up, and a muted `x` stays silent (1.7.0).
+  The runtime's ⋯ menu offers 说明 / Help (runtime 1.8.0, `PAD.on("help")`); it opens the same help screen as the
+  picker's 说明, over whichever screen is showing (1.7.0).
 - **Footer:** previous, arpeggio, strum, next. In the improv view previous and next become Prev scale and Next scale, and
   both are off when the chord has a single scale. Arpeggio (0.18 s between the strings) and Strum (0.012 s) work in every
   view, one click each. There is no mute button: the picker's 声音 / Sound row (off / low / mid) is the one switch, and

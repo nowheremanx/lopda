@@ -400,6 +400,9 @@
   }
   function closeHelp() { helpOpen = false; $("help").classList.remove("open"); sfx("tap"); }
   $("phelp").addEventListener("click", openHelp);
+  /* the runtime's ⋯ menu offers 说明 / Help while an app listens (runtime 1.8.0, SPEC.md 6.9); the picker's 说明 stays
+     the way in on older runtimes. #help is the last screen, so it opens over whichever one is showing. */
+  if (PAD.on) PAD.on("help", function () { if (!helpOpen) openHelp(); });
   $("hback").addEventListener("click", closeHelp);
   function paint() {
     var cur = current(), c = chord();

@@ -40,6 +40,7 @@ const fakePad = ([lang, saved]) => {
   window.__log = [];
   window.__saves = saved ? { set: saved } : {};
   window.__press = (k) => (handlers.press || []).forEach((fn) => fn(k));
+  window.__help = () => (handlers.help || []).forEach((fn) => fn());
   window.PAD = {
     lang,
     sfx(s) { window.__log.push(typeof s === "string" ? s : "custom"); },
@@ -2305,5 +2306,22 @@ test("chord-book 1.7.0: the string row spells each note from the chord's root le
   await searchChord(p, "C");
   await setCapo(p, 2);
   assert.equal(await text(p, "#tones"), "xDRF#3A5DRF#3", "D major: D F# A");
+  assert.deepEqual(errors, []);
+});
+
+test("chord-book 1.7.0: the runtime's 说明 opens the help screen over the main screen and the picker, B closes it", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await open(t);
+  const shown = () => p.evaluate(() => document.getElementById("help").classList.contains("open"));
+  assert.equal(await p.evaluate(() => typeof window.__help), "function");
+  await p.evaluate(() => window.__help());
+  assert.equal(await shown(), true, "from the main screen");
+  await p.evaluate(() => window.__press("b"));
+  assert.equal(await shown(), false, "B closes it");
+  await tap(p, "#chord");
+  await p.evaluate(() => window.__help());
+  assert.equal(await shown(), true, "over the picker too");
+  await tap(p, "#hback");
+  assert.equal(await shown(), false);
+  assert.equal(await p.evaluate(() => document.getElementById("picker").classList.contains("open")), true, "back where it was");
   assert.deepEqual(errors, []);
 });
