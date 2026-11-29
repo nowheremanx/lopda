@@ -3,7 +3,9 @@
 //
 //   node tools/readme-shots.mjs [outDir] [--lang=en|zh] [--raw] [--only=camera,notes,calendar,dict,reader,pet,studio,store,games,radio,tuner]
 //
-// Writes screens.png, builtins.png, apps.png (four screens each) into outDir, plus contact-sheet.png and film-strip.png
+// Writes the README's readme-hero.png, readme-builtins.png and readme-apps.png (store covers and frames from
+// gallery/media, so run tools/gallery-shots.mjs first when titles change) and the landing page's sprites screens.png,
+// builtins.png, apps.png, more.png (four screens each) into outDir, plus contact-sheet.png and film-strip.png
 // in English (the prints are the same in both languages). The default outDir is docs/images for English (README.md)
 // and docs/images/zh for Chinese (README.zh.md). --raw keeps every single screen in <outDir>/raw/; --only runs some
 // parts (a row whose screens are missing is skipped).
@@ -17,6 +19,7 @@ import { existsSync } from "node:fs";
 import { join, extname, normalize, resolve, dirname, delimiter } from "node:path";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { y4m } from "./readme-scene.mjs";
 
@@ -117,7 +120,11 @@ const settle = async (ms = 250) => {
   await p.evaluate(() => document.fonts.ready);
   await p.waitForTimeout(ms);
 };
-const shot = async (name, ms) => { await settle(ms); await p.screenshot({ path: join(RAW, name + ".png"), animations: "disabled", caret: "hide" }); console.log("shot", name); };
+/* LCD: where the screen was in each shot (it is shorter while the chin pad shows), for the README's bare screens */
+const LCD = {};
+const shot = async (name, ms) => { await settle(ms); await p.screenshot({ path: join(RAW, name + ".png"), animations: "disabled", caret: "hide" });
+  LCD[name] = await p.evaluate(() => { const r = document.getElementById("screen").getBoundingClientRect(); return { sx: r.x, sy: r.y, sw: r.width, sh: r.height }; });
+  console.log("shot", name); };
 const download = async (action, name) => {
   const [d] = await Promise.all([p.waitForEvent("download", { timeout: 20000 }), action()]);
   await d.saveAs(join(RAW, name)); console.log("file", name);
@@ -371,6 +378,66 @@ for (const [file, names] of Object.entries(ROWS)) {
   }, pngs);
   await writeFile(join(OUT, file), Buffer.from(out, "base64")); console.log("wrote", file);
 }
+/* ---- the README's own pictures (2026-11-29): lighter than the four-phone rows above, which stay for the landing page's
+   sprites. readme-hero.png: the handheld on its home screen beside eight store covers (gallery/media/<id>/<lang>-1.png,
+   the box art tools/gallery-shots.mjs films); readme-builtins.png: six built-ins as bare screens, no case;
+   readme-apps.png: four store apps mid-play, frames taken from the gallery's films with ffmpeg (skipped without it).
+   All on the landing page's paper, each picture in an ink bezel. ---- */
+const PAPER = "#e9ebdf", INK = "#1f2a14";
+const HERO_COVERS = ["lost-deck", "fake-yu", "kana-cards", "luck-compass", "whack-a-mole", "string-tuner", "zhenyao-tower", "daily-box"];
+const BUILTINS = ["notes", "calendar", "dict", "reader", "pet", "studio"];
+/* [app, second of its gallery film]: a fight, a kana quiz, the needle on a string, the almanac */
+const PLAYING = [["lost-deck", 1.2], ["kana-cards", 1.8], ["string-tuner", 1.8], ["luck-compass", 1.0]];
+const galleryPng = (id, lang) => join(ROOT, "gallery/media", id, lang + "-1.png");
+/* draw: [{png (base64), sx, sy, sw, sh (source; null for all), x, y, w, h (where), bezel}] on a w x h paper */
+const compose = (w, h, draw) => p.evaluate(async ([w, h, draw, PAPER, INK]) => {
+  const c = new OffscreenCanvas(w, h), g = c.getContext("2d");
+  g.fillStyle = PAPER; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = "high";
+  for (const d of draw) {
+    const b = await createImageBitmap(await (await fetch("data:image/png;base64," + d.png)).blob());
+    const sx = d.sx || 0, sy = d.sy || 0, sw = d.sw || b.width, sh = d.sh || b.height;
+    if (d.bezel) { g.fillStyle = INK; g.beginPath(); g.roundRect(d.x - d.bezel, d.y - d.bezel, d.w + 2 * d.bezel, d.h + 2 * d.bezel, d.bezel * 1.2); g.fill(); }
+    /* a screen taller than the slot keeps its middle; one shorter is centred on its own corner colour */
+    const k = Math.min(d.w / sw, d.h / sh), dw = sw * k, dh = sh * k;
+    if (dh < d.h - 1 || dw < d.w - 1) { const t = new OffscreenCanvas(1, 1).getContext("2d"); t.drawImage(b, sx, sy, 1, 1, 0, 0, 1, 1);
+      const px = t.getImageData(0, 0, 1, 1).data; g.fillStyle = `rgb(${px[0]},${px[1]},${px[2]})`; g.fillRect(d.x, d.y, d.w, d.h); }
+    g.drawImage(b, sx, sy, sw, sh, d.x + (d.w - dw) / 2, d.y + (d.h - dh) / 2, dw, dh);
+  }
+  const buf = new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer());
+  let s = ""; for (const v of buf) s += String.fromCharCode(v); return btoa(s);
+}, [w, h, draw, PAPER, INK]);
+const b64 = (f) => readFile(f, "base64");
+{
+  const W = 1560, H = 844, pad = 40, bz = 8;
+  if (existsSync(join(RAW, "home.png")) && HERO_COVERS.every((id) => existsSync(galleryPng(id, LANG)))) {
+    const draw = [{ png: await b64(join(RAW, "home.png")), x: pad, y: (H - 760) / 2, w: 351, h: 760 }];
+    const x0 = pad + 351 + 56, gap = 28, cw = Math.floor((W - pad - x0 - 3 * gap) / 4), ch = Math.round(cw * 1036 / 692);
+    const y0 = Math.round((H - 2 * ch - gap) / 2);
+    for (let i = 0; i < HERO_COVERS.length; i++) draw.push({ png: await b64(galleryPng(HERO_COVERS[i], LANG)), sw: 692, sh: 1036,
+      x: x0 + (i % 4) * (cw + gap), y: y0 + Math.floor(i / 4) * (ch + gap), w: cw, h: ch, bezel: bz });
+    await writeFile(join(OUT, "readme-hero.png"), Buffer.from(await compose(W, H, draw), "base64")); console.log("wrote readme-hero.png");
+  }
+  if (BUILTINS.every((n) => LCD[n])) {
+    /* one height for all: the screen with the chin pad showing; a taller one (Tape4 has no pad) keeps its top */
+    const lcd = LCD[BUILTINS[0]], gap = 30, cw = Math.floor((W - 2 * pad - 5 * gap) / 6), ch = Math.round(cw * lcd.sh / lcd.sw), HB = ch + 2 * pad;
+    const draw = [];
+    for (let i = 0; i < BUILTINS.length; i++) { const r = LCD[BUILTINS[i]], cut = Math.max(0, r.sh - lcd.sh * r.sw / lcd.sw);
+      draw.push({ png: await b64(join(RAW, BUILTINS[i] + ".png")), sx: r.sx, sy: r.sy, sw: r.sw, sh: r.sh - cut, x: pad + i * (cw + gap), y: pad, w: cw, h: ch, bezel: bz }); }
+    await writeFile(join(OUT, "readme-builtins.png"), Buffer.from(await compose(W, HB, draw), "base64")); console.log("wrote readme-builtins.png");
+  }
+  let ffmpeg = true; try { execFileSync("ffmpeg", ["-version"], { stdio: "ignore" }); } catch { ffmpeg = false; }
+  if (ffmpeg && PLAYING.every(([id]) => existsSync(join(ROOT, "gallery/media", id, LANG + ".mp4")))) {
+    const gap = 40, cw = Math.floor((W - 2 * pad - 3 * gap) / 4) - 60, ch = Math.round(cw * 1036 / 692), HB = ch + 2 * pad;
+    const x0 = Math.round((W - 4 * cw - 3 * gap) / 2), draw = [];
+    for (let i = 0; i < PLAYING.length; i++) {
+      const [id, t] = PLAYING[i], f = join(scratch, id + ".png");
+      execFileSync("ffmpeg", ["-v", "error", "-y", "-ss", String(t), "-i", join(ROOT, "gallery/media", id, LANG + ".mp4"), "-frames:v", "1", f]);
+      draw.push({ png: await b64(f), x: x0 + i * (cw + gap), y: pad, w: cw, h: ch, bezel: bz });
+    }
+    await writeFile(join(OUT, "readme-apps.png"), Buffer.from(await compose(W, HB, draw), "base64")); console.log("wrote readme-apps.png");
+  }
+}
+
 /* the prints at the size the README shows them (the darkroom writes them at 2x and 3x) */
 if (LANG === "en") for (const [from, to, w, h] of [["contact.png", "contact-sheet.png", 720, 960], ["filmstrip.png", "film-strip.png", 1212, 160]]) {
   if (!existsSync(join(RAW, from))) continue;
