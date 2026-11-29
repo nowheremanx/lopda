@@ -1,0 +1,1790 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>五子棋</title>
+<!-- Lo-PDA example app (lopda/1): touch only, sounds through PAD.sfx, zh/en text through PAD.lang. MIT License. -->
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#a3ad7e;font-family:monospace;color:#1f2a14;touch-action:none;user-select:none;-webkit-user-select:none}
+/* one canvas over the whole stage: board, status bar and button bar are painted into it (UI.md section 13) */
+#stage{position:fixed;inset:0;overflow:hidden;background:#7d8a58}
+#c{display:block;position:absolute;left:0;top:0;touch-action:none}
+button{font-family:monospace;font-size:15px;font-weight:bold;min-height:44px;color:#a3ad7e;background:#1f2a14;border:2px solid #1f2a14;padding:8px 14px;cursor:pointer;touch-action:manipulation;box-shadow:3px 3px 0 #4a5a32}
+button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #4a5a32}
+#ov{position:fixed;inset:0;z-index:2;background:#a3ad7e;overflow:hidden}
+#ov canvas.lotitle{position:absolute;inset:0;display:block;width:100%;height:100%;image-rendering:pixelated;touch-action:none}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<div id="ov"><canvas id="title" class="lotitle" aria-label="五子棋"></canvas></div>
+<script data-lo-title="0.3.0">
+/* lo-title.js 0.3.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+ *
+ * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
+ * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
+ * a sign: a paper-to-mid gradient, an ink outline and a drop shadow. The words before and after it are small and
+ * dim. A move rolls the big word out and the next one in. Under it an ink bar holds one live line (the chosen item's
+ * status, a locked item's reason, or the note) and the keys. The app's name may be painted into the sky the same way.
+ *
+ * Three options change the look: theme "light" flips every tone this file paints (paper ground, ink letters), base
+ * decides what stands behind the menu (the fog, a fog that starts lower, a solid band, a framed plate, or nothing),
+ * and menu "list" shows every item at once with a cursor instead of the rolling drum.
+ *
+ * Everything is drawn into one canvas with putImageData, in the four tones, with the lopix12 pixel font (the
+ * data-lo-font block that tools/bundle-app.mjs writes after this one calls LoTitle.font). Nothing here touches PAD:
+ * the app passes its button presses in with press(), so it keeps one PAD.on("press") of its own.
+ *
+ *   var menu = LoTitle.mount(canvas, {
+ *     art: { w: 156, h: 156, px: tones, paint: function (px, t) {} }, // optional animation; tone indices 0-3
+ *     title: { text: "矿工老张", sub: "钩金子", x: 17, y: 6, w: 86, scale: 3 }, // optional: the name, in the sky
+ *     items: [{ label: "继续", status: "第 3 关" }, { label: "随机关", locked: true, reason: "通关 30 关后开放" }],
+ *     index: 0,                              // the chosen item at first
+ *     note: "最高 第 5 关",                   // the bar's line while the chosen item has no status
+ *     hint: "选 · A 确定",                    // the keys, after the up / down arrows this file draws
+ *     theme: "dark",                         // "dark" (default) | "light"
+ *     base: "fog",                           // "fog" (default) | "short" | "band" | "plate" | "none"
+ *     menu: "drum",                          // "drum" (default) | "list"
+ *     maxScale: 5,                           // optional: the chosen word at most 5 LCD pixels a font pixel
+ *     onMove: function (i) {},               // item i is now the chosen one (play a sound here)
+ *     onPick: function (i) {},               // A, START or a tap on the chosen word
+ *     onLocked: function (i) {}              // the same on a locked item (play "err"); onPick is not called
+ *   });
+ *   PAD.on("press", function (b) { if (onTitle) menu.press(b); });   // up / down roll, a / start pick
+ *   menu.set({ items: [...], index: 1 })     // new items or text (a save was read)
+ *   menu.destroy()                           // when the screen goes: remove its listeners and stop its frames
+ *
+ * The canvas is sized by the app's CSS (give it the whole screen, or the area under a top bar); this file reads its
+ * size on mount and on every resize, and forgets it once the canvas leaves the page. An app that mounts a title on
+ * a screen it will leave calls destroy() so the resize listener, the pointer listeners and any queued frame go.
+ * Touch: a tap on the chosen word picks, a tap on a small word rolls to it (in a list, chooses it), a finger dragged
+ * up or down turns a drum menu (a list does not drag).
+ */
+var LoTitle = (function () {
+  "use strict";
+  var VERSION = "0.3.0";
+  var CODE = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];   /* paper, mid, dark, ink */
+  var ROLL_MS = 130, SHAKE_MS = 320, FLASH_MS = 160, REASON_MS = 1500;
+
+  /* ordered dither thresholds, 4 x 4 and 8 x 8 */
+  var B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  var B8 = [
+    0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26,
+    12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22,
+    3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25,
+    15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21
+  ];
+  function dither(x, y, level) { return (B8[(y & 7) * 8 + (x & 7)] + 0.5) / 64 < level; }
+  /* value noise for the fog and the ground under the picture: a fixed table, so every start looks the same */
+  var NOISE = (function () {
+    var a = new Uint8Array(256 * 256), s = 1337;
+    for (var i = 0; i < a.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; a[i] = (s >> 16) & 255; }
+    return a;
+  })();
+  function vnoise(x, y) {
+    var x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    var u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    function g(i, j) { return NOISE[((j & 255) << 8) | (i & 255)] / 255; }
+    var a = g(x0, y0), b = g(x0 + 1, y0), c = g(x0, y0 + 1), d = g(x0 + 1, y0 + 1);
+    var t = a + (b - a) * u, w = c + (d - c) * u;
+    return t + (w - t) * v;
+  }
+
+  /* ---------- the font: lopix12 glyphs as 1-bit masks, scaled up ---------- */
+  var FONT = null, GC = {}, SG = {}, MC = {};
+  function font(data) { FONT = data; GC = {}; SG = {}; MC = {}; }
+  function cellH() { return FONT ? FONT.cell : 13; }
+  function isCJK(ch) { return ch.charCodeAt(0) >= 0x2e80; }
+  function hasCJK(s) { return Array.from(String(s)).some(isCJK); }
+
+  /* a glyph of lopix12: "advance:base64 bits", one bit per pixel, row by row */
+  function glyph(ch) {
+    if (GC[ch]) return GC[ch];
+    var h = cellH(), src = FONT && (FONT.glyphs[ch] || FONT.glyphs["?"]), adv, m, i, x, y;
+    if (!src) { adv = 6; m = new Uint8Array(h * adv); }
+    else {
+      var cut = src.indexOf(":"), raw = atob(src.slice(cut + 1));
+      adv = +src.slice(0, cut);
+      m = new Uint8Array(h * adv);
+      for (i = 0; i < h * adv; i++) m[i] = (raw.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1;
+      if (ch === "·" && adv > 7) {
+        /* the middle dot is a full-width CJK cell in lopix12; a latin cell sits better between two words */
+        var nw = 7, nm = new Uint8Array(h * nw), off = Math.round((adv - nw) / 2);
+        for (y = 0; y < h; y++) for (x = 0; x < nw; x++) nm[y * nw + x] = m[y * adv + x + off];
+        adv = nw; m = nm;
+      }
+    }
+    return (GC[ch] = { w: adv, h: h, m: m });
+  }
+  /* Scale2x: rounds the diagonals and corners of a 1-bit glyph */
+  function scale2x(g) {
+    var w = g.w, h = g.h, ow = w * 2, m = g.m, o = new Uint8Array(ow * h * 2);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var P = m[y * w + x];
+      var A = y > 0 ? m[(y - 1) * w + x] : 0, B = x < w - 1 ? m[y * w + x + 1] : 0;
+      var C = x > 0 ? m[y * w + x - 1] : 0, D = y < h - 1 ? m[(y + 1) * w + x] : 0;
+      var e0 = P, e1 = P, e2 = P, e3 = P;
+      if (C === A && C !== D && A !== B) e0 = A;
+      if (A === B && A !== C && B !== D) e1 = B;
+      if (D === C && D !== B && C !== A) e2 = C;
+      if (B === D && B !== A && D !== C) e3 = D;
+      o[(y * 2) * ow + x * 2] = e0; o[(y * 2) * ow + x * 2 + 1] = e1;
+      o[(y * 2 + 1) * ow + x * 2] = e2; o[(y * 2 + 1) * ow + x * 2 + 1] = e3;
+    }
+    return { w: ow, h: h * 2, m: o };
+  }
+  function scalePlain(g, n) {
+    var w = g.w * n, h = g.h * n, m = new Uint8Array(w * h);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) m[y * w + x] = g.m[Math.floor(y / n) * g.w + Math.floor(x / n)];
+    return { w: w, h: h, m: m };
+  }
+  /* CJK strokes must stay straight, so they are only ever copied; Latin keeps round corners through Scale2x
+     (once for an even factor, twice when four divides it) and a plain copy for what is left */
+  function glyphAt(ch, scale) {
+    var key = ch + "|" + scale;
+    if (SG[key]) return SG[key];
+    var g = glyph(ch);
+    if (scale > 1) {
+      if (isCJK(ch)) g = scalePlain(g, scale);
+      else {
+        var rest = scale;
+        if (rest % 4 === 0) { g = scale2x(scale2x(g)); rest /= 4; }
+        else if (rest % 2 === 0) { g = scale2x(g); rest /= 2; }
+        if (rest > 1) g = scalePlain(g, rest);
+      }
+    }
+    return (SG[key] = g);
+  }
+  /* a line of text as one mask, with its ink box (top, bot, left, right), so a word is placed by what the eye sees */
+  function mask(str, scale, gap) {
+    var key = str + "|" + scale + "|" + gap;
+    if (MC[key]) return MC[key];
+    var chars = Array.from(String(str)), parts = [], total = 0, i, x, y;
+    for (i = 0; i < chars.length; i++) { var g = glyphAt(chars[i], scale); parts.push(g); total += g.w + gap; }
+    var w = Math.max(1, total - gap), h = cellH() * scale, m = new Uint8Array(w * h), cx = 0;
+    for (i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      for (y = 0; y < h; y++) for (x = 0; x < p.w; x++) if (p.m[y * p.w + x] && cx + x < w) m[y * w + cx + x] = 1;
+      cx += p.w + gap;
+    }
+    var top = h, bot = -1, left = w, right = -1;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) if (m[y * w + x]) {
+      if (y < top) top = y;
+      if (y > bot) bot = y;
+      if (x < left) left = x;
+      if (x > right) right = x;
+    }
+    if (bot < 0) { top = 0; bot = h - 1; left = 0; right = w - 1; }
+    return (MC[key] = { w: w, h: h, m: m, top: top, bot: bot, left: left, right: right });
+  }
+  /* the widest letter gap (down to none) that keeps the line within maxW device pixels */
+  function fitGap(str, scale, gap, maxW, unit) {
+    while (gap > 0 && mask(str, scale, gap).w * unit > maxW) gap--;
+    return gap;
+  }
+  /* the one-pixel outline: the mask grown by one pixel, less the mask */
+  function ringOf(mk) {
+    if (mk.ring) return mk.ring;
+    var w = mk.w + 2, h = mk.h + 2, big = new Uint8Array(w * h), ring = new Uint8Array(w * h), x, y;
+    for (y = 0; y < mk.h; y++) for (x = 0; x < mk.w; x++) if (mk.m[y * mk.w + x]) big[(y + 1) * w + x + 1] = 1;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      if (big[y * w + x]) continue;
+      if ((x > 0 && big[y * w + x - 1]) || (x < w - 1 && big[y * w + x + 1]) ||
+          (y > 0 && big[(y - 1) * w + x]) || (y < h - 1 && big[(y + 1) * w + x])) ring[y * w + x] = 1;
+    }
+    return (mk.ring = { w: w, h: h, m: ring });
+  }
+
+  /* pixel pictures: a padlock (its inside ink), the up / down arrows of the key line and the list's cursor */
+  var LOCK = ["..###..", ".#...#.", ".#...#.", "#######", "#..#..#", "#.###.#", "#..#..#", "#.....#", "#######"];
+  var ARROWS = ["..#.......#..", ".###......#..", "#####.....#..", "..#.......#..", "..#.....#####", "..#......###.", "..#.......#.."];
+  var CURSOR = ["#....", "##...", "###..", "####.", "###..", "##...", "#...."];
+
+  function mount(canvas, opts) {
+    var o = {}, ready = false, cw = 1, ch = 1, dpr = 1, K = 1, N = 2, F = 1, NF = 2, cropX = 0;
+    var bg = null, frame = null, img = null, u32 = null, ctx2d = null, scenePic = null;
+    var aw = 0, ah = 0, calm = 0, cropY = 0, S = 4, INK = 0, BIG = 0;
+    var stripTop = 0, edge = 1, recY = 0, hintY = 0, inkPrev = 0, slotName = 0, inkNext = 0;
+    var fogTop = 0, fogSpan = 1, paintTop = 0, fogAdd = null, dust = null, groundBase = null;
+    var softTop = 0, softRamp = 1, clipBot = 0;   /* a word thins out above softTop and hides under the bar */
+    var light = false, base = "fog", list = false;   /* which of the three looks this mount draws */
+    var st = { pos: 0, from: 0, to: 0, t0: null, dur: ROLL_MS, dir: 1, moving: false, seen: 0,
+      flashT0: 0, shakeT0: 0, reasonIdx: -1, reasonTimer: null, drag: null };
+    var raf = null, fullNext = true, hits = [], dead = false;
+    var visibilityListening = false;
+    var animationStart = (typeof performance !== "undefined" && performance.now) ? performance.now() : null, lastPaintAt = null;
+
+    /* every tone this file paints goes through this: a light title is the same screen with paper and ink swapped,
+       so the cover keeps its own tones and everything drawn over it flips */
+    function ui(t) { return light ? 3 - t : t; }
+
+    function items() { return o.items || []; }
+    function hasPaint() { return !!(o.art && typeof o.art.paint === "function"); }
+    function hidden() { return hasPaint() && typeof document !== "undefined" && document.hidden; }
+    function syncVisibility() {
+      if (typeof document === "undefined") return;
+      if (ready && hasPaint() && !visibilityListening) {
+        document.addEventListener("visibilitychange", onVisibility);
+        visibilityListening = true;
+      } else if ((!ready || !hasPaint()) && visibilityListening) {
+        document.removeEventListener("visibilitychange", onVisibility);
+        visibilityListening = false;
+      }
+    }
+    function clampIndex(i) { return Math.max(0, Math.min(items().length - 1, Math.round(i) || 0)); }
+    function current() { return st.moving ? st.to : clampIndex(st.pos); }
+
+    function set(p) {
+      if (dead) return;
+      for (var k in p) if (Object.prototype.hasOwnProperty.call(p, k)) o[k] = p[k];
+      if (p.art !== undefined) lastPaintAt = null;
+      if (p.index !== undefined) { st.pos = st.from = st.to = st.seen = clampIndex(p.index); st.moving = false; }
+      else if (st.pos > items().length - 1) { st.pos = st.from = st.to = st.seen = clampIndex(st.pos); st.moving = false; }
+      if (ready) { syncVisibility(); layout(); fullNext = true; kick(); }
+    }
+
+    /* ---------- plotting, in device pixels ---------- */
+    function plotMask(buf, mk, x0, y0, unit, toneFn) {
+      var m = mk.m, w = mk.w, h = mk.h;
+      x0 = Math.round(x0); y0 = Math.round(y0);
+      for (var y = 0; y < h; y++) {
+        var py0 = y0 + y * unit;
+        if (py0 + unit <= 0 || py0 >= ch || (clipBot && py0 >= clipBot)) continue;
+        for (var x = 0; x < w; x++) {
+          if (!m[y * w + x]) continue;
+          var px0 = x0 + x * unit;
+          if (px0 + unit <= 0 || px0 >= cw) continue;
+          var t = toneFn(x, y);
+          if (t < 0) continue;
+          /* above softTop a word thins out through the dither, and is gone softRamp above it */
+          if (softTop > 0 && py0 < softTop && dither(x, y, (softTop + unit - py0) / softRamp)) continue;
+          var xa = Math.max(0, px0), xb = Math.min(cw, px0 + unit), ya = Math.max(0, py0), yb = Math.min(ch, py0 + unit);
+          if (clipBot && yb > clipBot) yb = clipBot;
+          for (var py = ya; py < yb; py++) buf.fill(t, py * cw + xa, py * cw + xb);
+        }
+      }
+    }
+    function flat(t) { return function () { return t; }; }
+    function fade(lx, ly, alpha) { return alpha >= 1 || dither(lx, ly, alpha); }
+    /* a small pixel picture: "#" in tone, "." in back (or left alone when back is undefined) */
+    function picture(buf, rows, x, y, unit, tone, back, alpha) {
+      for (var j = 0; j < rows.length; j++) for (var i = 0; i < rows[j].length; i++) {
+        var t = rows[j][i] === "#" ? tone : back;
+        if (t === undefined) continue;
+        for (var py = y + j * unit; py < y + (j + 1) * unit; py++) for (var px = x + i * unit; px < x + (i + 1) * unit; px++) {
+          if (px < 0 || py < 0 || px >= cw || py >= ch || (clipBot && py >= clipBot)) continue;
+          if (alpha < 1 && !dither(px, py, alpha)) continue;
+          buf[py * cw + px] = t;
+        }
+      }
+    }
+    /* the painted look: a drop shadow, an ink outline, then a fill that turns from the top tone to the lower one
+       at seamAt of the letters' height, through three rows of 4 x 4 dither (locked: a tone darker) */
+    function sign(buf, mk, x, y, unit, alpha, seamAt, locked) {
+      if (alpha > 0.02) {
+        plotMask(buf, mk, x + 2 * unit, y + 2 * unit, unit, function (lx, ly) { return fade(lx, ly, alpha) ? ui(3) : -1; });
+        plotMask(buf, ringOf(mk), x - unit, y - unit, unit, flat(ui(3)));
+      }
+      var g0 = mk.top + Math.round((mk.bot - mk.top + 1) * seamAt), g1 = g0 + 3;
+      var c1 = ui(locked ? 1 : 0), c2 = ui(locked ? 2 : 1);
+      plotMask(buf, mk, x, y, unit, function (lx, ly) {
+        if (!fade(lx, ly, alpha)) return -1;
+        if (ly < g0) return c1;
+        if (ly >= g1) return c2;
+        return (B4[(ly & 3) * 4 + (lx & 3)] + 0.5) / 16 < (ly - g0 + 1) / (g1 - g0) ? c2 : c1;
+      });
+    }
+
+    /* ---------- the layout ----------
+       K device pixels per picture pixel, a whole number so the picture never wobbles: as wide as the screen or a
+       little wider (cropped evenly at the sides), and as tall as it comes; under it the ground goes on. N is one font
+       pixel of the small words (two LCD pixels), F of the big word (one LCD pixel), NF of the bar. */
+    function chosenMask(label, sc) { return mask(label, sc, fitGap(label, sc, hasCJK(label) ? 8 : 4, cw - 12 * F, F)); }
+    function menuHeight(sc) { return list ? listHeight(sc) : 2 * INK + Math.round(11.5 * sc) * F + 8 * N; }
+    /* a list stacks every item, one row each: the small rows, then the chosen row's bigger box */
+    function listHeight(sc) { return Math.max(0, items().length - 1) * (INK + 4 * N) + Math.round(11.5 * sc) * F + 4 * N; }
+    function cursorUnit(sc) { return Math.max(N, Math.round(F * sc / 3)); }
+    function widestChosen(sc) {
+      var its = items(), w = 0;
+      for (var i = 0; i < its.length; i++) w = Math.max(w, chosenMask(its[i].label, sc).w * F);
+      return w;
+    }
+    function blockWidth(sc) { return cursorUnit(sc) * 5 + 3 * N + widestChosen(sc); }
+    /* the menu stands in the middle between the calm row and the bar when it fits there, else it hangs off the bar */
+    function menuStart(sc) {
+      /* a plate needs its own margin round the words, so the panel never runs into the bar */
+      var pad = base === "plate" ? 6 * N : 0;
+      var mh = menuHeight(sc) + 2 * pad, start = stripTop - mh, floor = calm * K;
+      if (aw && floor + mh <= stripTop) start = Math.round(floor + (stripTop - floor - mh) / 2);
+      return Math.max(0, start) + pad;
+    }
+    function fits(sc) {
+      var its = items(), i;
+      /* a list must also keep its cursor and its widest word inside the screen */
+      if (list) return blockWidth(sc) <= cw - 8 * N;
+      for (i = 0; i < its.length; i++) if (chosenMask(its[i].label, sc).w * F > cw - 12 * F) return false;
+      return true;
+    }
+    function layout() {
+      var r = canvas.getBoundingClientRect(), art = o.art;
+      dpr = window.devicePixelRatio || 1;
+      cw = Math.max(8, Math.round(r.width * dpr)); ch = Math.max(8, Math.round(r.height * dpr));
+      light = o.theme === "light";
+      base = o.base === "short" || o.base === "band" || o.base === "plate" || o.base === "none" ? o.base : "fog";
+      list = o.menu === "list";
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== ch) canvas.height = ch;
+      aw = art ? art.w : 0; ah = art ? art.h : 0;
+      var baseCalm = o.calm !== undefined ? o.calm : Math.round(ah * 2 / 3);
+      K = aw ? Math.max(1, Math.ceil(cw / aw)) : 1;
+      N = Math.max(2, Math.round(2 * dpr)); F = Math.max(1, Math.round(N / 2)); NF = Math.max(2, N - 1);
+      cropX = Math.max(0, Math.round((aw * K - cw) / 2));
+      var cell = cellH(), inkF = (cell - 1) * NF;
+      INK = (cell - 1) * N;
+      edge = Math.min(K, Math.max(2, Math.round(3 * dpr)));
+      function measure() {
+        stripTop = ch - (edge + 2 * inkF + 4 * NF);
+        recY = stripTop + edge + NF;
+        hintY = recY + inkF + Math.round(1.6 * NF);
+        /* the biggest chosen word that fits the width and keeps the menu off the picture's upper 40 percent (a list: 32);
+           maxScale caps it, in LCD (CSS) pixels a font pixel; without it the cap is 3 */
+        var cap = o.maxScale > 0 ? Math.max(2, Math.floor(o.maxScale * dpr / F)) : Math.max(2, Math.floor(3 * dpr / F)), clear = Math.round(ah * (list ? 0.32 : 0.4)) * K;   /* a list is taller: it may climb a little higher */
+        S = 2;
+        for (var sc = cap; sc > 2; sc--) if (fits(sc) && menuStart(sc) >= clear) { S = sc; break; }
+        BIG = Math.round(11.5 * S) * F;
+        inkPrev = menuStart(S);
+        if (list) {
+          /* the block's top; the chosen row's own place moves with the index, so only the block is fixed */
+          slotName = inkPrev;
+          inkNext = inkPrev + menuHeight(S);
+        } else {
+          slotName = inkPrev + INK + 4 * N;
+          inkNext = slotName + BIG + 4 * N;
+        }
+        /* the fog rises a little above the calm part of the picture and is thick before the menu; "short" keeps it
+           under the menu, so the picture stays clear further down */
+        fogTop = Math.max(0, Math.min(inkPrev - 12 * K, Math.round(calm * 0.84) * K));
+        if (base === "short") fogTop = Math.max(fogTop, inkPrev - 8 * K);
+        fogSpan = Math.max(1, inkPrev - fogTop);
+        /* what a frame repaints: from where a rolling word can still show (it is gone softRamp above softTop) down */
+        paintTop = Math.max(0, list ? inkPrev - 4 * N : inkPrev - 13 * N);
+      }
+      cropY = 0;
+      calm = baseCalm;
+      measure();
+      var focus = art && typeof art.focus === "number" && isFinite(art.focus) ? Math.max(0, Math.min(ah - 1, art.focus)) : null;
+      /* only a short screen (the picture taller than the canvas) moves the picture: on a tall one the fog thins out
+         far above the menu. The fog stays where it is: calm is kept as a screen row, so moving the picture cannot
+         pull the fog up after it */
+      if (focus !== null && ah * K > ch && focus * K > fogTop) cropY = Math.max(0, Math.min(ah - 1, Math.ceil(focus - fogTop / K + 4)));
+      cacheFog();
+      bg = new Uint8Array(cw * ch);
+      frame = new Uint8Array(cw * ch);
+      scenePic = aw ? new Uint8Array(aw * (Math.ceil(ch / K) + 1)) : null;
+      ctx2d = canvas.getContext("2d");
+      img = ctx2d.createImageData(cw, ch);
+      u32 = new Uint32Array(img.data.buffer);
+      scene();
+    }
+
+    /* ---------- the still part: picture, ground, fog, dust, name, bar ---------- */
+    function ground(x, y) {
+      var d = y - ah, n = vnoise(x * 0.09 + 7, y * 0.11 + 31), t = 3;
+      if (d < 2) t = 2;
+      else if (d < 34 && n > 0.74) t = 1;
+      else if (n > 0.64) t = 2;
+      if ((y + Math.round(vnoise(x * 0.05, 3.5) * 7)) % 15 === 0 && d < 40) t = 2;
+      return t;
+    }
+    function fogAt(ax, ay, yd) {
+      var t = (yd - fogTop) / fogSpan;
+      if (t <= 0) return 0;
+      if (t > 1) t = 1;
+      var f = Math.pow(t, 0.85) * 0.96;
+      f += (vnoise(ax * 0.026, ay * 0.045 + 40) - 0.5) * 0.70;
+      f += (vnoise(ax * 0.22 + 90, ay * 0.030 + 12) - 0.5) * 0.30;
+      var g = (yd - (inkPrev - 5 * N)) / (5 * N);
+      if (g > 0 && f < g) f = g;
+      if (t >= 1) {
+        /* behind the menu the fog is nearly ink and calm, so the words read */
+        var deep = 0.88 + (vnoise(ax * 0.03 + 5, ay * 0.05 + 71) - 0.5) * 0.12;
+        var still = Math.max(0, Math.min(1, (yd - (inkPrev - 13 * N)) / (9 * N)));
+        return deep + (1 - deep) * still;
+      }
+      return f < 0 ? 0 : f > 0.96 ? 0.96 : f;
+    }
+    /* Fog and dust depend on the layout, not on the changing cover pixels. Keep their exact tone steps so
+       animated covers only do the per-pixel work needed to apply the new picture. */
+    function foggy() { return base === "fog" || base === "short"; }
+    function cacheFog() {
+      if (!aw) { fogAdd = dust = groundBase = null; return; }
+      var rows = Math.ceil(ch / K) + 1, x, y, hs = 2463534242, fog = foggy();
+      fogAdd = new Uint8Array(aw * rows);
+      dust = new Uint8Array(aw * rows);
+      groundBase = new Uint8Array(aw * rows);
+      for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
+        hs ^= hs << 13; hs ^= hs >>> 17; hs ^= hs << 5;
+        if (y + cropY >= ah) groundBase[y * aw + x] = ui(ground(x, y + cropY));
+        if (!fog) continue;
+        var f = fogAt(x, y, y * K + K * 0.5), k = 0;
+        if (f > 0) {
+          var lv = f * 3;
+          k = Math.floor(lv);
+          var fr = lv - k, jit = ((hs >>> 8) & 15) - 7;
+          if (fr > 0.002 && (B8[(y & 7) * 8 + (x & 7)] + 0.5 + jit) / 64 < fr) k++;
+        }
+        fogAdd[y * aw + x] = k;
+      }
+      if (!fog) return;
+      var seed = 20261;
+      for (var i = 0; i < 30; i++) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        var dx = 6 + (seed >> 16) % Math.max(1, aw - 12);
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        var dy = Math.floor(fogTop / K) + 4 + (seed >> 16) % Math.max(6, Math.floor((inkPrev - fogTop) / K));
+        if (dy >= 0 && dy < rows && dx >= 0 && dx < aw) dust[dy * aw + dx] = 1;
+      }
+    }
+    function scene() {
+      var x, y, rows = Math.ceil(ch / K) + 1, art = o.art;
+      softTop = 0; clipBot = 0;
+      if (aw) {
+        var pic = scenePic;
+        for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
+          var sourceY = y + cropY;
+          var t = sourceY < ah ? art.px[sourceY * aw + x] & 3 : groundBase[y * aw + x];
+          /* the fog darkens a dark title and lightens a light one */
+          if (light) t = Math.max(0, t - fogAdd[y * aw + x]);
+          else t = Math.min(3, t + fogAdd[y * aw + x]);
+          if (dust[y * aw + x]) { if (light) { if (t < 2) t = 2; } else if (t > 1) t = 1; }
+          pic[y * aw + x] = t;
+        }
+        for (y = 0; y < rows && y * K < ch; y++) {
+          var y1 = Math.min(ch, y * K + K);
+          for (x = 0; x < aw; x++) {
+            var x0 = Math.max(0, x * K - cropX), x1 = Math.min(cw, x * K - cropX + K);
+            if (x1 <= x0) continue;
+            for (var py = y * K; py < y1; py++) bg.fill(pic[y * aw + x], py * cw + x0, py * cw + x1);
+          }
+        }
+        if (o.title && o.title.text) name(o.title);
+      } else bg.fill(ui(3));
+      if (base === "band") band();
+      else if (base === "plate") plateArt();
+      bar();
+    }
+    /* the name in the sky, painted like the chosen word: three LCD pixels a font pixel (or title.scale, 1 to 6),
+       fewer when it is wider than w; x / y / w in picture pixels (x left out: centred); sub is a second line under it
+       at half that size */
+    function name(tt) {
+      var w = (tt.w || aw - 16) * K, top = (tt.y !== undefined ? tt.y : 6) * K;
+      var first = typeof tt.scale === "number" && tt.scale >= 1 && tt.scale <= 6 ? Math.round(tt.scale) : 3;
+      function line(str, sc, gap0, y) {
+        var unit = F;
+        while (sc > 1 && mask(str, sc, 0).w * unit > w) sc--;
+        var mk = mask(str, sc, fitGap(str, sc, gap0, w, unit)), inkW = (mk.right - mk.left + 1) * unit;
+        var x = tt.x !== undefined ? tt.x * K - cropX : Math.round((cw - inkW) / 2);
+        sign(bg, mk, x - mk.left * unit, y - mk.top * unit, unit, 1, 0.86, false);
+        return y + (mk.bot - mk.top + 1) * unit;
+      }
+      var bottom = line(tt.text, first, hasCJK(tt.text) ? 6 : 2, top);
+      if (tt.sub) line(tt.sub, 2, hasCJK(tt.sub) ? 4 : 3, bottom + 8 * F);
+    }
+    /* base "band": a solid strip under the picture, its top edge a double rule */
+    function band() {
+      var top = Math.max(0, inkPrev - 5 * N);
+      var a = Math.min(stripTop, top + edge), b = Math.min(stripTop, a + edge), c = Math.min(stripTop, b + F);
+      bg.fill(ui(3), top * cw, stripTop * cw);
+      bg.fill(ui(1), top * cw, a * cw);
+      bg.fill(ui(3), a * cw, b * cw);
+      bg.fill(ui(1), b * cw, c * cw);
+    }
+    /* base "plate": a framed panel behind the menu only, its four corners cut so the picture shows through */
+    function plateArt() {
+      var cn = N, w = Math.min(cw - 8 * N, Math.max(Math.round(cw * 0.6), (list ? blockWidth(S) : widestChosen(S)) + 16 * N));
+      var x0 = Math.round((cw - w) / 2), x1 = x0 + w;
+      var y0 = Math.max(0, inkPrev - 4 * N), y1 = Math.min(stripTop, (list ? inkNext : inkNext + INK) + 4 * N);
+      var y, a, b;
+      if (x1 <= x0 || y1 - y0 < 3 * cn) return;
+      for (y = y0; y < y1; y++) {
+        var corner = y < y0 + cn || y >= y1 - cn;
+        a = corner ? x0 + cn : x0; b = corner ? x1 - cn : x1;
+        if (b > a) bg.fill(ui(3), y * cw + a, y * cw + b);
+      }
+      /* an inner rule a font pixel wide, inset a font pixel from the panel's edge */
+      var f1 = y0 + cn, f2 = y0 + 2 * cn, g1 = y1 - 2 * cn, g2 = y1 - cn;
+      for (y = f1; y < f2; y++) bg.fill(ui(1), y * cw + x0 + cn, y * cw + x1 - cn);
+      for (y = g1; y < g2; y++) bg.fill(ui(1), y * cw + x0 + cn, y * cw + x1 - cn);
+      for (y = f2; y < g1; y++) {
+        bg.fill(ui(1), y * cw + x0 + cn, y * cw + x0 + 2 * cn);
+        bg.fill(ui(1), y * cw + x1 - 2 * cn, y * cw + x1 - cn);
+      }
+    }
+    /* the bar: ink, its top edge dark with a few mid points, and the keys on its lower line */
+    function bar() {
+      bg.fill(ui(3), stripTop * cw, ch * cw);
+      bg.fill(ui(2), stripTop * cw, (stripTop + edge) * cw);
+      for (var x = 0; x < cw; x++) if (dither(x, (stripTop / K) | 0, 0.3)) bg[stripTop * cw + x] = ui(1);
+      if (o.hint) {
+        var hint = mask(o.hint, 1, fitGap(o.hint, 1, hasCJK(o.hint) ? 2 : 1, cw - 40 * NF, NF));
+        var hx = Math.round((cw - (16 + hint.w) * NF) / 2);
+        picture(bg, ARROWS, hx, hintY + Math.round(2.5 * NF), NF, ui(1), undefined, 1);
+        plotMask(bg, hint, hx + 16 * NF, hintY - hint.top * NF, NF, flat(ui(1)));
+      }
+    }
+
+    /* ---------- the moving part: the menu and the bar's live line ---------- */
+    function label(buf, idx, inkTop, alpha, left) {
+      var it = items()[idx], mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, cw - 10 * N, N));
+      var x = left !== undefined ? left - mk.left * N : Math.round((cw - mk.w * N) / 2) - mk.left * N, y = inkTop - mk.top * N;
+      /* with nothing behind the menu a small word needs the big word's ring to read on the picture */
+      if (base === "none") plotMask(buf, ringOf(mk), x - N, y - N, N, flat(ui(3)));
+      plotMask(buf, mk, x + N, y + N, N, function (lx, ly) { return fade(lx, ly, alpha) ? ui(3) : -1; });
+      plotMask(buf, mk, x, y, N, function (lx, ly) { return fade(lx, ly, alpha) ? ui(1) : -1; });
+      if (it.locked) picture(buf, LOCK, x + (mk.right + 2) * N, inkTop - N, N, ui(1), ui(3), alpha);
+      hits.push({ i: idx, x0: x - 4 * N, y0: inkTop - 3 * N, x1: x + mk.w * N + 6 * N, y1: inkTop + INK + 3 * N });
+    }
+    function chosen(buf, idx, slotY, alpha, flash, xOff, left) {
+      var it = items()[idx], mk = chosenMask(it.label, S), inkH = (mk.bot - mk.top + 1) * F;
+      var x = left !== undefined ? left - mk.left * F + xOff : Math.round((cw - (mk.right - mk.left + 1) * F) / 2) - mk.left * F + xOff;
+      var y = slotY + Math.round((BIG - inkH) / 2) - mk.top * F;
+      sign(buf, mk, x, y, F, alpha, it.locked ? 0.8 : 0.72, !!it.locked);
+      if (flash && alpha > 0.5) {
+        /* the pick: the letters flash to paper, with a bar of light under the word */
+        plotMask(buf, mk, x, y, F, function (lx, ly) { return dither(lx, ly, 0.6) ? ui(0) : -1; });
+        var by = slotY + BIG + 2 * F, x0 = x + mk.left * F - 3 * F, x1 = x0 + (mk.right - mk.left + 1) * F + 6 * F;
+        for (var px = Math.max(0, x0); px < Math.min(cw, x1); px++) for (var q = 0; q < 2 * F; q++) {
+          var gy = by + q;
+          if (gy >= 0 && gy < ch && dither(px, gy, 0.55 - q * 0.2)) buf[gy * cw + px] = ui(0);
+        }
+      }
+      if (it.locked) {
+        var lu = Math.max(2, Math.round(inkH * 0.5 / 9));
+        picture(buf, LOCK, x + (mk.right + 8) * F, slotY + Math.round((BIG - 9 * lu) / 2), lu, ui(flash ? 0 : 1), ui(3), alpha);
+      }
+    }
+    function menu(buf, t) {
+      var n = items().length, shx = 0, flash = false;
+      hits = [];
+      if (list) { listMenu(buf, t); return; }
+      if (!n) return;
+      if (st.shakeT0) {
+        var sp = (t - st.shakeT0) / SHAKE_MS;
+        if (sp >= 1) st.shakeT0 = 0;
+        else shx = Math.round(Math.sin(sp * Math.PI * 5) * 3 * F * (1 - sp));
+      }
+      if (st.flashT0) { if (t - st.flashT0 >= FLASH_MS) st.flashT0 = 0; else flash = true; }
+      clipBot = stripTop;
+      /* while it rolls toward a higher index ("up") the old word leaves upward and the new one comes from below */
+      var pos = st.pos, k = Math.floor(pos), fr = pos - k, up = st.dir >= 0;
+      var out = up ? k : k + 1, inc = up ? k + 1 : k, pr = up ? fr : 1 - fr;
+      var aOut = pr <= 0.6 ? 1 : Math.max(0, 1 - (pr - 0.6) / 0.3);
+      var aInc = pr <= 0.08 ? 0 : Math.min(1, (pr - 0.08) / 0.3);
+      var off = cellH() * S * F + 2 * F;
+      var yOut = up ? slotName - off * pr : slotName + off * pr;
+      var yInc = up ? slotName + off * (1 - pr) : slotName - off * (1 - pr);
+      var nearest = clampIndex(pos);
+      /* the small words step aside while the big one rolls */
+      var la = fr > 0 ? Math.max(0, 1 - 3 * pr) : 1;
+      if (la > 0.02) {
+        if (nearest > 0) label(buf, nearest - 1, inkPrev, la);
+        if (nearest < n - 1) label(buf, nearest + 1, inkNext, la);
+      }
+      softTop = inkPrev - 6 * N; softRamp = 6 * N;
+      if (st.moving || fr > 0) {
+        if (aOut > 0.02 && out >= 0 && out < n) chosen(buf, out, yOut, aOut, false, 0);
+        if (aInc > 0.02 && inc >= 0 && inc < n) chosen(buf, inc, yInc, aInc, false, 0);
+      } else chosen(buf, nearest, slotName, 1, flash, shx);
+      softTop = 0;
+      clipBot = 0;
+      hits.push({ i: nearest, x0: 0, y0: slotName - 2 * F, x1: cw, y1: slotName + BIG + 2 * F });
+    }
+    /* menu "list": every item at once, one row each, the chosen one big with a cursor beside it; no rolling */
+    function listMenu(buf, t) {
+      var its = items(), n = its.length, shx = 0, flash = false;
+      hits = [];
+      if (!n) return;
+      if (st.shakeT0) {
+        var sp = (t - st.shakeT0) / SHAKE_MS;
+        if (sp >= 1) st.shakeT0 = 0;
+        else shx = Math.round(Math.sin(sp * Math.PI * 5) * 3 * F * (1 - sp));
+      }
+      if (st.flashT0) { if (t - st.flashT0 >= FLASH_MS) st.flashT0 = 0; else flash = true; }
+      clipBot = stripTop;
+      var cur = clampIndex(st.pos), cu = cursorUnit(S), bw = blockWidth(S);
+      var bx = Math.round((cw - bw) / 2), wx = bx + cu * 5 + 3 * N;
+      var rows = [], y = inkPrev, i;
+      for (i = 0; i < n; i++) {
+        var h = (i === cur ? BIG : INK) + 4 * N;
+        rows.push({ y: y, h: h });
+        if (i === cur) chosen(buf, i, y, 1, flash, shx, wx);
+        else label(buf, i, y, 1, wx);
+        y += h;
+      }
+      /* the cursor sits left of the chosen word, centred on its ink */
+      var mk = chosenMask(its[cur].label, S), inkH = (mk.bot - mk.top + 1) * F;
+      var cy = rows[cur].y + Math.round((BIG - inkH) / 2) + Math.round(inkH / 2);
+      picture(buf, CURSOR, bx, Math.round(cy - 7 * cu / 2), cu, ui(0), undefined, 1);
+      clipBot = 0;
+      /* one box per row, wider than the block so a finger has room (the words' own boxes go) */
+      var x0 = bx - 6 * N, x1 = bx + bw + 6 * N;
+      hits = [];
+      for (i = 0; i < n; i++) hits.push({ i: i, x0: x0, y0: rows[i].y, x1: x1, y1: rows[i].y + rows[i].h });
+    }
+    /* the bar's live line: a locked item's reason (paper, for a moment), the chosen item's status, or the note */
+    function liveLine(buf) {
+      var its = items(), it = its[clampIndex(st.pos)], text = o.note, tone = 1;
+      if (st.reasonIdx >= 0 && its[st.reasonIdx] && its[st.reasonIdx].reason) { text = its[st.reasonIdx].reason; tone = 0; }
+      else if (it && it.status) text = it.status;
+      if (!text) return;
+      text = String(text);
+      var mk = mask(text, 1, fitGap(text, 1, hasCJK(text) ? 2 : 1, cw - 8 * NF, NF));
+      plotMask(buf, mk, Math.round((cw - mk.w * NF) / 2) - mk.left * NF, recY - mk.top * NF, NF, flat(ui(tone)));
+    }
+
+    var COL32 = CODE.map(function (c) { return (0xff000000 | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0; });
+    function render(t, full) {
+      var y0 = full ? 0 : paintTop;
+      frame.set(bg.subarray(y0 * cw), y0 * cw);
+      menu(frame, t);
+      liveLine(frame);
+      for (var i = y0 * cw, n = cw * ch; i < n; i++) u32[i] = COL32[frame[i]];
+      if (full) ctx2d.putImageData(img, 0, 0);
+      else ctx2d.putImageData(img, 0, 0, 0, y0, cw, ch - y0);
+    }
+
+    /* ---------- time: still covers sleep; animated covers keep their own capped picture clock ---------- */
+    function kick() {
+      if (!raf && !dead && !hidden()) raf = requestAnimationFrame(tick);
+    }
+    function onVisibility() {
+      if (hidden()) {
+        if (raf !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+        raf = null;
+      } else { lastPaintAt = null; kick(); }
+    }
+    function tick(t) {
+      raf = null;
+      if (dead || canvas.isConnected === false || hidden()) return;
+      /* an animation starts on the frame after it was asked for, on the frames' own clock */
+      t = t || 1e-3;
+      var painted = false;
+      if (hasPaint()) {
+        if (animationStart === null) animationStart = t;
+        var fps = o.art.fps > 0 ? o.art.fps : 30;
+        if (lastPaintAt === null || t - lastPaintAt >= 1000 / fps) {
+          o.art.paint(o.art.px, Math.max(0, (t - animationStart) / 1000));
+          painted = true;
+          lastPaintAt = t;
+          scene();
+          fullNext = true;
+        }
+      }
+      if (st.moving && st.t0 === null) st.t0 = t;
+      if (st.flashT0 === -1) st.flashT0 = t;
+      if (st.shakeT0 === -1) st.shakeT0 = t;
+      if (st.moving) {
+        var p = (t - st.t0) / st.dur;
+        if (p >= 1) { st.pos = st.to; st.moving = false; }
+        else st.pos = st.from + (st.to - st.from) * (1 - Math.pow(1 - p, 3));
+      }
+      if (hasPaint() && !painted && !st.moving && !st.shakeT0 && !st.flashT0 && !st.drag &&
+          !fullNext) {
+        kick();
+        return;
+      }
+      render(t, fullNext);
+      fullNext = false;
+      if (st.moving || st.shakeT0 || st.flashT0 || hasPaint()) kick();
+    }
+
+    function moved(i) { if (i !== st.seen) { st.seen = i; if (o.onMove) o.onMove(i); } }
+    function rollTo(target) {
+      if (!items().length) return false;
+      target = clampIndex(target);
+      var d = target - current();
+      if (d === 0) return false;
+      st.from = st.pos; st.to = target; st.dir = d > 0 ? 1 : -1;
+      st.t0 = null; st.dur = ROLL_MS * Math.min(1.9, Math.abs(d)); st.moving = true;
+      moved(target);
+      kick();
+      return true;
+    }
+    /* a list has no roll: the cursor moves at once */
+    function jumpTo(target) {
+      if (!items().length) return false;
+      target = clampIndex(target);
+      var d = target - current();
+      if (d === 0) return false;
+      st.pos = st.from = st.to = target;
+      st.dir = d > 0 ? 1 : -1;
+      st.t0 = null; st.moving = false;
+      moved(target);
+      kick();
+      return true;
+    }
+    function pick(i) {
+      var it = items()[i];
+      if (!it) return;
+      if (st.moving) { st.pos = st.to; st.moving = false; }
+      if (it.locked) {
+        /* a shake, and the reason on the bar for a moment */
+        st.shakeT0 = -1;
+        st.reasonIdx = i;
+        if (st.reasonTimer) clearTimeout(st.reasonTimer);
+        st.reasonTimer = setTimeout(function () { st.reasonIdx = -1; st.reasonTimer = null; fullNext = true; kick(); }, REASON_MS);
+        kick();
+        if (o.onLocked) o.onLocked(i);
+        return;
+      }
+      st.flashT0 = -1;
+      kick();
+      if (o.onPick) o.onPick(i);
+    }
+    function press(b) {
+      if (dead) return false;
+      if (b === "up" || b === "down") {
+        var to = current() + (b === "down" ? 1 : -1);
+        if (list) jumpTo(to); else rollTo(to);
+        return true;
+      }
+      if (b === "a" || b === "start") { pick(current()); return true; }
+      return false;
+    }
+
+    /* ---------- touch, in the canvas's own pixels ---------- */
+    function at(e) {
+      var r = canvas.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * (cw / r.width), y: (e.clientY - r.top) * (ch / r.height) };
+    }
+    function onDown(e) {
+      if (!ready) return;
+      try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+      var p = at(e);
+      st.drag = { x: p.x, y: p.y, start: current(), moved: false };
+    }
+    function onMoveP(e) {
+      var d = st.drag;
+      if (!d) return;
+      var dy = at(e).y - d.y;
+      if (!d.moved && Math.abs(dy) > 6 * dpr) d.moved = true;
+      if (!d.moved || list) return;
+      st.moving = false;
+      st.dir = dy < 0 ? 1 : -1;
+      st.pos = Math.max(0, Math.min(items().length - 1, d.start - dy / (BIG * 1.1)));
+      moved(clampIndex(st.pos));
+      kick();
+    }
+    function onUp(e) {
+      var d = st.drag;
+      if (!d) return;
+      st.drag = null;
+      if (!d.moved) {
+        var p = at(e);
+        for (var i = 0; i < hits.length; i++) {
+          var r = hits[i];
+          if (p.x < r.x0 || p.x > r.x1 || p.y < r.y0 || p.y > r.y1) continue;
+          if (r.i === current()) pick(r.i); else if (list) jumpTo(r.i); else rollTo(r.i);
+          return;
+        }
+        return;
+      }
+      if (list) return;   /* a list does not drag */
+      /* let go: the menu settles on the nearest item */
+      var target = clampIndex(st.pos);
+      st.from = st.pos; st.to = target; st.dir = target >= st.pos ? 1 : -1;
+      st.t0 = null; st.dur = ROLL_MS; st.moving = true;
+      moved(target);
+      kick();
+    }
+    function onResize() {
+      if (dead) return;
+      if (canvas.isConnected === false) { removeEventListener("resize", onResize); return; }
+      layout(); fullNext = true; kick();
+    }
+    function onCancel() { st.drag = null; }
+    /* the screen is going: the resize and pointer listeners and any queued frame go with it, and nothing that
+       arrives late can draw into a canvas the app has dropped */
+    function destroy() {
+      if (dead) return;
+      dead = true;
+      removeEventListener("resize", onResize);
+      if (visibilityListening && typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+      visibilityListening = false;
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMoveP);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onCancel);
+      if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+      raf = null;
+      if (st.reasonTimer) { clearTimeout(st.reasonTimer); st.reasonTimer = null; }
+      st.drag = null;
+    }
+
+    set(opts || {});
+    canvas.style.touchAction = "none";
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointermove", onMoveP);
+    canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointercancel", onCancel);
+    addEventListener("resize", onResize);
+    ready = true;
+    syncVisibility();
+    /* an animated cover is painted before its first frame too, so the unpainted picture never shows */
+    if (hasPaint()) o.art.paint(o.art.px, 0);
+    layout();
+    render(0, true);
+    fullNext = false;
+    if (hasPaint()) kick();
+
+    return {
+      press: press,
+      set: set,
+      index: current,
+      redraw: function () { if (dead) return; layout(); fullNext = true; kick(); },
+      destroy: destroy
+    };
+  }
+
+  return { VERSION: VERSION, font: font, mount: mount };
+})();
+if (typeof window !== "undefined") window.LoTitle = LoTitle;
+</script>
+<script data-lo-font="lopix12">
+/*
+lopix12: a 12-pixel bitmap font for Lo-PDA apps.
+
+lopix12 is a Modified Version of Fusion Pixel Font (12px, proportional,
+Simplified Chinese; upstream release 2026.08.11): its glyphs were rasterized at
+their native size into one-bit bitmaps, and apps carry only the characters they
+use. It is distributed under the SIL Open Font License 1.1, below, and only
+under that license. It is not named Fusion Pixel, which is a Reserved Font Name.
+
+Fusion Pixel Font: https://github.com/TakWolf/fusion-pixel-font
+Copyright (c) 2022, TakWolf (https://takwolf.com), with Reserved Font Name 'Fusion Pixel'.
+It combines glyphs from these OFL-licensed fonts:
+- Ark Pixel Font, Copyright (c) 2021, TakWolf (https://takwolf.com).
+- Cubic 11, including JF Dot M+H 12, Copyright(c) 2005 M+ FONTS PROJECT,
+  and M+ BITMAP FONTS, Copyright (C) 2002-2004 COZ.
+- Galmuri, Copyright (c) 2019-2025 Lee Minseo (quiple@quiple.dev).
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+*/
+LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicAAA==","1":"6:AAIYIIIIIIcAAA==","2":"6:AAciCCEIQg+AAA==","3":"6:AAciCCMCCicAAA==","4":"6:AAEMMUUk+EEAAA==","5":"6:AA+ggg8CCicAAA==","6":"6:AAcigg8iiicAAA==","7":"6:AA+CCEEIIIIAAA==","8":"6:AAciiiciiicAAA==","9":"6:AAciiieCCicAAA=="," ":"6:AAAAAAAAAAAAAA==","!":"4:AEREREBAAA==","\"":"6:AAUUUAAAAAAAAA==","#":"7:AAEiT8kSJPyRIAAA","$":"6:AIcqoocKKqcIAA==","%":"8:AABEpEgIECAkSkQAAA==","&":"7:AADCRIYZSokR0AAA","'":"4:AERAAAAAAA==","(":"6:AEIIQQQQQIIEAA==",")":"6:AQIIEEEEEIIQAA==","*":"6:AAAAAIqcqIAAAA==","+":"6:AAAAAII+IIAAAA==",",":"4:AAAAAABEgA==","-":"6:AAAAAAA+AAAAAA==",".":"4:AAAAAABAAA==","/":"6:ACCEEIIIQQggAA==",":":"4:AAAEAABAAA==",";":"4:AAAEAABEgA==","<":"5:AAABERBBBAAA","=":"6:AAAAAA+A+AAAAA==",">":"5:AAAIIIIiIAAA","?":"6:AAciCCEIIAIAAA==","@":"8:AAA4RJqqqqqqtkA8AA==","A":"8:AAAQECgoRHxEgoIAAA==","B":"7:AAPkKFC+QoUL4AAA","C":"7:AADiKBAgQICI4AAA","D":"7:AAPESFChQoUTwAAA","E":"7:AAP0CBA+QIED8AAA","F":"7:AAP0CBA+QIECAAAA","G":"7:AADiKBAgRoSI8AAA","H":"7:AAIUKFC/QoUKEAAA","I":"4:AORERETgAA==","J":"6:AACCCCCCiicAAA==","K":"7:AAIUSRQwUJESEAAA","L":"6:AAgggggggg+AAA==","M":"8:AACCgsbGqqqSkpIAAA==","N":"7:AAIWKlSlSo0aEAAA","O":"8:AAA4RIKCgoKCRDgAAA==","P":"7:AAPkKFC+QIECAAAA","Q":"8:AAA4RIKCgoKKRDoAAA==","R":"7:AAPkKFC+SIkSEAAA","S":"7:AAHkKAgMBAUJ4AAA","T":"8:AAD+EBAQEBAQEBAAAA==","U":"7:AAIUKFChQoUJ4AAA","V":"8:AACCgkRERCgoEBAAAA==","W":"10:AAAIiiKIlUVRVCIIgiAAAAA=","X":"8:AACCREQoEChERIIAAA==","Y":"8:AACCREQoKBAQEBAAAA==","Z":"7:AAPwIIIIEEED8AAA","[":"6:AcQQQQQQQQQcAA==","\\":"6:AggQQIIIEECCAA==","]":"6:AcEEEEEEEEEcAA==","^":"6:AAIUiAAAAAAAAA==","_":"6:AAAAAAAAAAAA+A==","`":"5:ABBAAAAAAAAA","a":"6:AAAAAcCeiieAAA==","b":"6:AAggg8iiii8AAA==","c":"6:AAAAAciggicAAA==","d":"6:AACCCeiiiieAAA==","e":"6:AAAAAci+gicAAA==","f":"5:AAyEeQhCEAAA","g":"6:AAAAAeiiiieCcA==","h":"6:AAgggsyiiiiAAA==","i":"4:AEAMRETgAA==","j":"4:ACAOIiIiwA==","k":"6:AAgggiswokiAAA==","l":"4:AMRERERgAA==","m":"8:AAAAAADskpKSkpIAAA==","n":"6:AAAAAsyiiiiAAA==","o":"6:AAAAAciiiicAAA==","p":"6:AAAAA8iiii8ggA==","q":"6:AAAAAeiiiieCCA==","r":"5:AAAAWxCEIAAA","s":"6:AAAAAciYEicAAA==","t":"5:ABCEeQhCDAAA","u":"6:AAAAAiiiimaAAA==","v":"6:AAAAAiiUUIIAAA==","w":"8:AAAAAACSkqqqREQAAA==","x":"6:AAAAAiUIIUiAAA==","y":"6:AAAAAiiiUUIIwA==","z":"6:AAAAA+EIQg+AAA==","{":"7:ADCBAgQQECBAgMAA","|":"4:BEREREREAA==","}":"7:AMBAgQICCBAgQwAA","~":"6:AAAAAQqEAAAAAA==","·":"12:AAAAAAAAAAAABgBgAAAAAAAAAAA=","…":"12:AAAAAAAAAAAAZmZmAAAAAAAAAAA=","。":"12:AAAAAAAAAAAAAAAAMASASAMAAAA=","一":"12:AAAAAAAAAAAA/+AAAAAAAAAAAAA=","上":"12:AABABABABAB8BABABABABA/+AAA=","不":"12:AA/+AgBADAFQJIxEBCBABABAAAA=","中":"12:AABABA/+hChChC/+BABABABAAAA=","了":"12:AAf8AEAIAQAgAgAgAgAgAgDgAAA=","五":"12:AAf8CACACAf4EIEIEIIIII/+AAA=","交":"12:AABA/+AAEQII0WCgBACgMYwGAAA=","亮":"12:AABA/+IIP4AA/+gCHwEQISweAAA=","价":"12:AAIQIoREWCxERERERERERESEAAA=","估":"12:AAIQIQX+QQwQQQT8SESESET8AAA=","位":"12:AAIgIQX+QAyESERERIRIQQX+AAA=","你":"12:AAKAL+SCUSwQRURUSSUSQQQwAAA=","保":"12:AAL8KESET8wQQQX+Q4RUWSQQAAA=","信":"12:AAIgIQX+QAz8QAT8QAT8SET8AAA=","值":"12:AAIQL+QQT8yET8SET8SESEX+AAA=","允":"12:AABACAEQIIf8EUEQEQESISweAAA=","先":"12:AAJAJAP8RABA/+EQEQESISweAAA=","再":"12:AA/+BAf8REf8RERE/+QEQEQcAAA=","出":"12:AABAREREREf8BABAhChChC/+AAA=","别":"12:AA/ChShS/SIS/SJSJSRCRCmOAAA=","到":"12:AA/iEKIKRK+qEKEK/qECHi4OAAA=","动":"12:AAAQeQB+AS+SISQSSSmi6iBMAAA=","单":"12:AAIIEQf8REf8REf8BA/+BABAAAA=","即":"12:AA++iiii+iiiii+ikikiquygAAA=","叉":"12:AAf8QESEJIIIEQCgBACgMYwGAAA=","发":"12:AASQSIiA/+EAH4KIJQQgTYsGAAA=","取":"12:AA/AS+eiSiSieiSUSUXI6UCiAAA=","可":"12:AA/+AEAEPkIkIkIkPkAEAEAcAAA=","台":"12:AACAEAIIQE/6ACf8QEQEQEf8AAA=","号":"12:AAP4IIIIP4AA/+EAH4AIAIBwAAA=","合":"12:AABACgMYwGP4AAf8QEQEQEf8AAA=","回":"12:AA/+gCgCnykSkSkSnygCgC/+AAA=","处":"12:AAIIIIPIRIRMpKKIKIEILAw+AAA=","多":"12:AABAD4cICQBoGe4iHCAkAYPgAAA=","大":"12:AABABABA/+BACgCgEQEQIIwGAAA=","太":"12:AABABABA/+BACgCgEQEQKIxGAAA=","始":"12:AAIQIQ8kVEX6UAl+VCJCVCh+AAA=","子":"12:AAf4AIAQAgBA/+BABABABAHAAAA=","定":"12:AABA/+gCAAf8BAJAJ8JAXAg+AAA=","对":"12:AAAE8EF+kEUEVEIkIkUEUEgcAAA=","局":"12:AAf8QEf8QAf+QCXyUSUSXygMAAA=","已":"12:AAf8AEAEQEQEf8QAQAQCQCP+AAA=","平":"12:AAf8BAREJIBA/+BABABABABAAAA=","序":"12:AAAgf+QAX8QIRQf+QiQkQgjgAAA=","度":"12:AAAgf+SIf+SIT4QAX8SIRwuOAAA=","开":"12:AA/+IIIIIIII/+IIIIQIQIgIAAA=","强":"12:AA58JEJ84Qj+iS6SL+IQIUz6AAA=","思":"12:AAf8REf8REREf8AAVEUikKD4AAA=","息":"12:AACAP4IIP4IIP4IIP4VEUqj6AAA=","悔":"12:AAJAJ+qAt8pUpML+JUJMJ+IEAAA=","成":"12:AAAoAkf+QgekSkSoSQWSQqjGAAA=","战":"12:AAIUISOQIeJwIS+UiIiKiW+iAAA=","手":"12:AAA8fABABAf8BABA/+BABAHAAAA=","执":"12:AAIgIg98IkIkJkM04kJEJCaCAAA=","扰":"12:AAQoQk4gX+QgZQxQRQSSSS0eAAA=","找":"12:AAQoQk4gQ+XgYkwoQQQSRq2GAAA=","持":"12:AAQQR84QQQT+YEz+REQkQEwcAAA=","换":"12:AAQgQ45IT8SUaUyUX+QoRE2CAAA=","掌":"12:AAJI/+gCP4IIf8BAf8BA/+BAAAA=","接":"12:AAQQT+5EQoT+YQz+QkRIQ4zGAAA=","斜":"12:AAMESkgU8EJEIk8GIcrkoEIEAAA=","断":"12:AAkG14ugkg/+kkuk1kkkgk/EAAA=","新":"12:AAEG/YRQKQ/eEU/UEUVUkkMkAAA=","方":"12:AACABA/+CACAD8CEEEEEIEwYAAA=","有":"12:AACA/+EAIAP8YEv8IEP8IEIcAAA=","机":"12:AAJ4JI9IJIJIZIdIpIJKJKKOAAA=","来":"12:AABAf8BAJIFQ/+DgFQJIxGBAAAA=","某":"12:AAII/+IIP4IIP4BA/+FQJIxGAAA=","棋":"12:AAJEL+9EJ8JEZ8dEr+IAJEKCAAA=","横":"12:AAIoJ88oL+IQZ8dUp8JUJ8LGAAA=","没":"12:AAR4JIBIhIWOAAD8SERIgwnOAAA=","波":"12:AAQQL+CSiQT+DCCiSUSIiUliAAA=","消":"12:AASSJUAQj+SCD+CCT+SCiCiGAAA=","满":"12:AAhIX+BIn+RIH+FKVKW2kCkGAAA=","漂":"12:AAT+IoD+iqT+AAB8QAT+hUiyAAA=","点":"12:AABAB+BABAf8QEQEf8AAUkiSAAA=","珠":"12:AACQ6QT8UQQQ7+QQQ4ZU2SAQAAA=","电":"12:AACA/4iIiI/4iIiI/4CCCCB+AAA=","白":"12:AABACAf8QEQEQEf8QEQEQEf8AAA=","的":"12:AAIgQg++jCiCiS+KiKiCiC+MAAA=","盘":"12:AABAP8JEIk/+JEQsAAf8Sk/+AAA=","确":"12:AA8gI8JET+dS1+VSV+VSdSCWAAA=","离":"12:AABA/+EQTkUUf8BA/+kSvqgGAAA=","程":"12:AAF85EJEJ88AL+YQd8oQIQL+AAA=","竖":"12:AAF+lCkkkYlmEABAf8IIEQ/+AAA=","等":"12:AAQge+lIf8BA/+AI/+EICIA4AAA=","线":"12:AAIUISQelw4QIeRw8SAMMazmAAA=","经":"12:AAT8QEgIoQxoWGh84QAQIQz+AAA=","置":"12:AA/+kS/+BA/+BAP4IIP4II/+AAA=","考":"12:AACEfoCQ/+BAH8MA38AEAEA4AAA=","胜":"12:AA6QqQr86QsQoQ78oQoQoQr+AAA=","能":"12:AAQmk46gAi+eiA+mi4+giimeAAA=","脑":"12:AA4Qr+oA6CrGqq6SqqrGqCr+AAA=","菜":"12:AAEQ/+EQAcfgSEJI/+FQJIxGAAA=","落":"12:AAEQ/+EQQgJ8jEQ4DGJ8REh8AAA=","许":"12:AAiAT8EQAQwQX+QQQQQQYQQQAAA=","评":"12:AAj+QQCSBUwQT+QQQQUQYQQQAAA=","赢":"12:AABA/+QAf8II/+qq6qqu5KqqAAA=","输":"12:AAIQ8oREq6oA/qKqPq6qLiKmAAA=","边":"12:AAggQgD+AiwiQiRCRCSMoAn+AAA=","这":"12:AAggQQH+AExEQoQQQoTGoAn+AAA=","连":"12:AAggX+BACQyQT+QQX+QQoQn+AAA=","送":"12:AAhEQoD+AQwQT+QQQoTGoAn+AAA=","选":"12:AAiQT8EQAQ3+RIRISKUOoAn+AAA=","重":"12:AAf8BA/+REf8REf8BAf8BA/+AAA=","错":"12:AARIb8hI5IX+QA78SET8aET8AAA=","长":"12:AAIIIQIgLAIA/+JAIgIQKIMGAAA=","随":"12:AA4Qt+qQo8xku8qkq86klAk+AAA=","黑":"12:AAf8REVUREf8BAf8BA/+UkiSAAA=","（":"12:AAAEAIAIAQAQAQAQAQAIAIAEAAA=","）":"12:AAQAIAIAEAEAEAEAEAIAIAQAAAA=","，":"12:AAAAAAAAAAAAAAAAMAMAEAIAAAA="}});
+</script>
+<script>
+/* the title picture: a 156 x 156 buffer of tone indices (0 paper, 1 mid, 2 dark, 3 ink).
+   A hand sets a black stone on the board in the traditional grip. The picture is stored packed, 2 bits a pixel;
+   draw() keeps the former title-lettered variant by building on picture(), while LoTitle paints the name separately. */
+var ART = (function () {
+  var W = 156, H = 156;
+  var PIC = "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq/pVVVVVqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqUAAAAAqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqr/gAAAAABqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqr/RAAAAAABqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqquqAAAAAAABqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqr9AAAAAAAABqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqr/QAAAAAAAABqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqr/VAAAAAAAAABqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqAAAAAAAAAABqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqv8AAAAAAAAAAAAqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqr/lUAAAAAAAAAAABqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqQAAAAAAAAAAAABqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqr/9AAAAAAAAAAAAAAAqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq/9VUAAAAAAAAAAAAAABqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoAAAAAAAAAAAAAAAAGqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqr9AAAAAAAAAAAAAAAAAAWqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqr4AAAAAAAAAAAAAAAAAABWqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq+UAAAAAAAAAAAAAAAAAAFWqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq5AAAAAAAAAAAAAAAAAAAVWqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrgAAAAAAAAAAAAAAAAAABVWqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrgAAAAAAAAAAAAAAAAAAFVWqqqqqqqqqqqqqqqqqqqqqqqqqqqqquAAAAAAAAAAAAAAAAAAAVVWqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpAAAAAAAAAAAAAAAAAABVVVqqqqqqqqqqqqqqqqqqqqqqqqqqqqq0AAAAAAAAAAAAAAAAAAFVVVqqqqqqqqqqqqqqqqqqqqqqqqqqqqq0AAAAAAAAAAAAAAAAAAFVVpqqqqqqqqqqqqqqqqqqqqqqqqqqqqq0AAAAAAGVVVUAAAAAAAFVV5qqqqqqqqqqqqqqqqqqqqqqqqqqqqr0AAABVVWlVVUAAAAAAAVVW5qqqqqqqqqqqqqqqqqqqqqqqqqqqqrAAAAFVVWlVVUAAAAAAAVVXmqqqqqqqqqqqqqqqqqqqqqqqqqqqq9AAABVVVWlVWQAAAAAABVVXmqqqqqqqqqqqqqqqqqqqqqqqqqqqq4AAAFVVVW5VaQAAAAAAFVVuVqqqqqqqqqqqqqqqqqqqqqqqqqqqrkAAAFaVVV5VuAAAAAAAFVVtqqqqqqqqqqqqqqqqqqqqqqqqqqqqrQAAAFammppVtAAAAAAAFVVu/qqqqqqqqqqqqqqqqqqqqqqqqqqqtAAAAVX////lsAAAAAABVVW/6qqqqqqqqqqqqqqqqqqqqqqqqqqq4AAABVX6qqr5sAAAAAAFVVb6qqqqqqqqqqqqqqqqqqqqqqqqqqqrkAAAFVb6qqq+oAAAAABVVVvqqqqqqqqqqqqqqqqqqqqqqqqqqqqvQAAAFWvqqqqvwAAAAABVVW+qqqqqqqqqqqqqqqqqqqqqqqqqqqq9AAAAVW+qqqqrgAAAAAFVVW6qqqqqqqqqqqqqqqqqqqqqqqqqqqq0AAABVW6qqqqvgAAAAFVVVbqqqqqqqqqqqqqqqqqqqqqqqqqqqqrQAAAFVuqqqqq9AAAAAVVVVvqqqqqqqqqqqqqqqqqqqqqqqqqqqqvAAAAVa+qqqqr4AAAAEVVVW+qqqqqqqqqqqqqqqqqqqqqqqqqqqq9AAABVb6qqqqvQAAAAVVVVb6qqqqqqqqqqqqqqqqqqqqqqqqqqqq4AAAFVbqqqqquAAAABVVVVbqqqqqqqqqqqqqqqqqqqqqqqqqqqqrkAABVX/qqqqq4AAAAVVVVV+qqqqqqqqqqqqqqqqqqqqqqqqqqqqrQAABVrv6qqqrgAAABVVVVa6qqqqqqqqqqqqqqqqqqqqqqqqqqqqrQAAVVvb6qqqvQAAAFVVVav6qqqqqqqqqqqqqqqqqqqqqqqqqqqqrQAAZW9W6qqq9AAAAVVVVv+qqqqqqqq//////////////////////QAAa/1W////0AAABVVVv///////qqr6qqqqqqqqqqqqqqqqqqqqrQAAW+lW1VVXgAAAFVVW/qqqqqqqqq+hVUBVVAFUAAVBBVUVVVQVHQAAV5VWpVVbAAAAVVVrpEVVQBVRqr5VVVVVVVVVVVVVVVVVVVVVbQAAV5VVeVVuAAABVVr/VVVVVVVWquVWqqqqqqqqqqqqqqqqqqqqrQAAV5VVala4AAABVa+qqqqqqqqqq9VpVVVlVVVZVVVWVVVVZVVVXQAAV5VVW1XgAAAFVb9VVVZVVVVlr1VlVVWVVVVlVVVVVVVVlVVVXQABV5VVW1eAAAAVV+VVVVVVVVVV/VVVVVZVVVVlVVVYVVVVlVVVHQACW5VVW69AAABVrqRVVVWVVVVG9VaVVVpVVVWlVVVZVVVVpVVVbQABb6VVWv0AAAVV/mlVVVaVVVVa1VqqqqmqqqqaqqqmqqqqqqqqrQABbvlVVuQAABVX5pqqqqqqqqqqVWVVVVlVVVZVVVVlVVVSVVVVbAABbblVVsAAAFVXlVlVVVVlVVVVVZVVVWVVVVlVVVVlVVVWVVVVbAAFbW5VWgAAAVVuVVlVVVVZVVVVVlVVVZVVVVlVVVWVVVVZVVVVuAAVuVuVbgAABVW9VVZVVVVZVVVVVVVVVlVVVWVVVVWVVVVZVVVUoABVtVbmuAAAVVblVVZVVVVWVVVVqVVVWlVVVWVVVVaVVVVaVVVV4ABa9Vb65AAAVVvlVVaVVVVWVVVWqqqqqqqqqqqqqqqqqqqqqqqp4ABa+qq+wAABVW6qqqqqqqqqqqqqlVVVVVVVVZVVVVVVVVUVVVVVtAAVtVVfQAAVVb1VVVVVVVVVlVVVVVVVZVVVVlVVVVlVVVVVVVVVtAAVtVVcAAAVVvlVVVVlVVVVlVVVVVVVVVVVVlVVVVVVVVVlVVVVdAAVtFW8AKpVW5lVVVVZVVVVaVVVVVVWVVVVWVVVVWRVVVVVVVVVdAAVuaS0AZqVb1lVVVUaVVVVWVVVlVVaVVVVaVVVVrlVVVWlVVVVdAAa//3gBkGlvVlVVVVvlVVVaVVVqqqqqqqqqqqqq/6qqqqqqqqqtAAv///gKQBp+qqqqqqv6qqqqqqqVVVlVVVVlVVVVflVVVWVVVVVdAD////gJABr1VZVVVVXlVVVVlVVVVWVVVVWVVVVVZVVVVVVVVVWdAL////hgAFvVVZVVVVVVVVVVZVVVVZVVVVWVVVVVlVVVVaVVVVWdAv5f//hgBV9VVWVVVVVlVVVVZVVVVVVVVVVVVVVVlVVVVZVVVVVdA+Qv//hgBWkVVWVVVVVlVVVVWValVlVVVVaVVVVVlVVVVpVVVVWtB+S///hgBblVVWVVVVVlVVVVWmqqqqqqqqqqqqqqqqqqqqqqqqqqH/b///kUWuqqqqqqqqqqqqqqqqqVWVVVVVlVVVVWVVVVVVVVVVWXn/////4KX9VVVVlVVVVVVVVWqqqVZVVVVWVVVVVZVVVVVpVVVVZV///////lblVVVVlVVVVZVVqqqqqVlVVVVWVVVVVZVVVVVlVVVVZVa/////+/+lVVVVVVVVVWqqqqqqqWVVVVVWVVVVVZVVVVWlVVVVZVV/////9q5VVVVVZVVaqqqqqqqqqWFVVVVZVVVVVlVVVVVVVVVVZVVf////5VBlVVVVZVaqqqqqqqqqqqqqqqpqqqqqqqqqqqqqqqqqqaqr////pqmqqqqaqqqqqqqqqqqqqlVVVVVlVVVVWVVVVVWVVVVVZVVV///+VVVpVVVqqqqqqqqqqqqqqlVVVVVVVVVVWVVVVVWVVVVVZVVVb+/lVVVUVVqqqqqqqqqqqqqqqVVVVVaVVVVVWVVVVVVVVVVVZVVVVVlVVVVZqqqqqqqqqqqqqqqqqVVVVVZVVVVVWVVVVVVVVVVVZVVVVVlVVWqqqqqqqqqqqqqqqqqqqVVVVVZVVVVVZVVVVVb//RVVZVVVVVlVVqqqqqqqqqqqqqqqqqqqqRVVVVVVVVVVZVVVVW4VVuVVUVVVVVlVqqqqqqqqqqqqqqqqqqqlVlVaqWmaqpVZplqlVeUAAWlZqmpVaur6qqqqqqqqqqqqqqq6qqqVWlVVVaVVVVVWlVVVV5AAAB5VZVVarqqqqqqqqqqqqqqqqpVpVVVVVRVVVVVVVVVVRVVVV0AAABoVZVVaqqqqqqqqqqqqqqqpVVVZVVVVVVVVVlVVVVVaVVVVV0AAAFpVVVVqqqqqqqqqqqqqqmVVVVVWVVVVVVVVVVVVVVX/+VVVV9QAFW9VlVVqqqqqqqqqqqqqVWVVVVVWVVVVVVVVWVVVVX4VR9VVVv9VZ/5VlVVaqqqqqqVWlVVVVWVVVVVVlVVVVVVVWVVVVpUAAWlVVb////pVlVVVqqqqqVVVlVVVVVVVVVVVlVVVVVVVVVVVVoAAAC1VVWr//qVVlVVVVVpVVVVWlVVVVVlVVVVVZVVVVlVVpVVVXgAAAAtVVWqqqpVVlVVVVVVVVVVW5VVVVVlVVVVVZVVVVqqqqqqqrgAAABuqqqqqqqqqqqqqqqqqqqqq/qqqqqqqqqqqqqqqqVVWlVVVXwAAAG9VVVVqlVVVlVVVVVZVVVVVpVVVVVZVVVVVWVVVVVVWVVVVW8EBVr5VVpVVVVVVlVVVVVZVVVVVZVVVVVZVVVVVWVVVVVVVVVVVV+lVW/pVVv/5VVVVlVVVVVZVVVVVZVVVVVZVVVVVWVVVVVVlVVVVVr///+lVv///0VVWVVVVVVZVVVVVlVVVVVWVVVVVVlVVVVVlVVVVVav//qlX////+VVWVVVVVVZVVVVVZVVVVVWVVVVVVlVVVVWVVVVVVarqupVb6b///VVWVVVVVVZVVVVVZVVVVVVlVVVVVZVVVVVVVVVVVVmqpVVv0b///1VWVVVVVVZVVVVVZVVVVVVlVVVVVKVVVlZVVVVVVpVVVVV/6////1VWVVVVVVpVVVVVZVVVVVVlVVVVVaVVVqqqqqqqqqqqqqq//////6qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqVVVVVVVWVVVVVVv/////1VWf/5VVVZVVVVVaVVVVVVZVVVVVVlVVVlVVVVVWVVVVVVv/////lVL0AH9VVZVVVVVWVVVVVVZVVVVVVlVVWVVVVVVZVVVVVVv////+lV1QABXRVZVVVVVWVVVVVVWVVVVVVZVVWVVVVVVZVVVVVVb////6lWgAAAClVZVVVVVWVVVVVVWVVVVVVZVVlVVVVVVVVVVVVVWv//+qVaAAAAAtVZVVVVVVVVVVVVWlVVVVVZVVlVVVVVVlVVVVVVVq//6pVaAAAABtVZVVVVVVlVVVVV//0VVVVWVVlVVVVVVlVVVVVVVWqqpVVaAAAAFtVZVVVVVVlVVVUfVVb0VVVWVVVVVVVVWVVVVVVVWlVVVVVbQAAFW9VZVVVVVVlVVVWqAAGmVVVWlVlVVVVVWVVVVVX//9VVVVVbwAAVn5VpVVVVVVlVVVXgAAALlVVVlVqqqqqqqqqqqq////qqqqqr+VVVvqqqqqqqqqqqqqsAAAAB+qqqqqlVVVVVZVVVVf////5VVVVWv6qr+pVZVVVVVVZVVVsAAAAB5VVVZVVVVVVVZVVVVvqv//+FVVVWu///6lVZVVVVVVZVVVsAAAAF5VVVZVVVVVVVpVVVW/Qv//+VVVVVqv/+qVVZVVVVVVZVVVsAAAAV9VVVVVVVVVS//RVVX/q////lVVVVaqqqlVVZVVVVVVVVVVuAAAVX5VVVWVVVVRr//6VVb//////lVVVVZaqpVVVZVVVVVVWVVVbqABW/pVVVWVVVVb////lVb//////1VVVVZVVVVVVZVVVVVVVVVVb/qqr+pVVVVVVVVf7///5Vb//////lVVVVZVVVVVVZVVVVVVaVVVWv///+lVVVVlVVR/Rv///VW/////+pVVVVlVVVVVVZVVVVVVZVVVWq//+qVVVVVlVVW+m////VVv////+lVVVVlVVVVVVaVVVVVVZVVVVaqqqpVVVVVWlVb//////lWr////qlVVVVlVVVVVVvlVVVVValVVVVqqqVVVVVVaqqv//////6qqv//+qqqqqqqqqqqqr/+qqqqqqqqqqqqqqqqqqqqrVVb//////lVWqqqqlVVVVVlVVVVVW/lVVVVVWVVVVVVVpVVVVVVWVVb/////+lWr/qqpVVVVVVlVVVVVVaVVVVVVWVVVVVVVZVVVVVVVVVW/////+lqqqulVVVVVVVlVVVVVVZVVVVVVWVVVVVVVVVVVVVVVVVWv////6mtAAelVVVVVVVlVVVVVVZVVVVVVWVVVVVVVZVVVVVVVVVVr////qeAAAAuVVVVVVWVVVVVVVZVVVVVVVlVVVVVVVVVVVVVVVVVav//6lwAAAALVVVVVVWVVVVVVVZVVVVVVVlVVVVVVVlVVVVVVVVVWqqqqaQAAAAG1VVVVVWVVVVVVVZVVVVVVVlVVVVVVWVVVVVVVVVVVmqqlbAAAAAG1VVVVVWVVVVVVVZVVVVVVVlVVVVVVVlVVVVVVVVVVlVVVbAAAAAW1VVVVVWVVVVVVVZVVVVVVVlVVVVVVVpVVVVVVVVVVlVVVbQAAABW5VVVVVWVVVVVVVZVVVVVVVpVVVVVVVZVVVVVVlVVWVVVVb0AABVb5VVVVVWVVVVVVVZVVVVVVVpVVVVVVVZVVVVVVqqqqqqqqr5VVVVvqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqlVVWVVVVW/1VVv/pVVVVVpVVVVVVVaVVVVVVVaVVVVVVVWVVVVVVVVVZVVVVWv6qqv6lVVVVVZVVVVVVVZVVVVVVVZVVVVVVVWVVVVVVVVVZVVVVWr////qlVVVVVZVVVVVVVZVVVVVVVaVVVVVVVWVVVVVVVVVVVVVVVav//6qVVVVVVZVVVVVVVZVVVVVVVaVVVVVVVVlVVVVVVVVVVVVVVWqqqqlVVVVVVZVVVVVVVZVVVVVVVVVVVVVVVVlVVVVVVVWlVVVVVVaqqlVVVVVVVZVVVVVVVZVVVVVVVVlVVVVVVVpVVVVVVVVVVVVVVVWqqVVVVVVVVZVVVVVVVZVVVVVVVVlVVVVVVVZVVVVVVVZVVVVVVVVWVVVVVVVVVZVVVVVVVZVVVVVVVVlVVVVVVVZVVVVVVVVVVVVVVVVZVVVVVVVVVZVVVVVVVZVVVVVVVVlVVVVVVVZVVVVVVVZVVVVVVVVZVVVVVVVVVlVVVVVVVZVVVVVVVVlVVVVVVVWVVVVVRVpVVVVVVVVZVVVVVVVVSRVVVVVVVZVVVVVVVVpVVVVVVVWVVVVRlVpVVVVVVVVpVVVVVVVVWlVVVVVVVaVVVVVVVVpVVVVVVVaVVVVWqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqRWVVVVVVVVVlVVVVVVVVWVVVVVVVVZVVVVVVVVZVVVVVVVVlVVVVVWVVVVVVVVVlVVVVVVVVWVVVVVVVVZVVVVVVVVZVVVVVVVVlVVVVVZVVVVVVVVWlVVVVVVVVWVVVVVVVVZVVVVVVVVZVVVVVVVVVVVVVVZVVVVVVVVVVVVVVVVVVVVVVVVVVVZVVVVVVVVVVVVVVVVVZVVVVlZVVVVVVVVaVVVVVVVVVZVVVVVVVVaVVVVVVVVWVVVVVVVVZVVVV";
+  var GLYPH = {"5":"6:AA+ggg8CCicAAA==","五":"12:AAf8CACACAf4EIEIEIIIII/+AAA=","子":"12:AAf4AIAQAgBA/+BABABABAHAAAA=","棋":"12:AAJEL+9EJ8JEZ8dEr+IAJEKCAAA=","黑":"12:AAf8REVUREf8BAf8BA/+UkiSAAA=","白":"12:AABACAf8QEQEQEf8QEQEQEf8AAA=","连":"12:AAggX+BACQyQT+QQX+QQoQn+AAA=","珠":"12:AACQ6QT8UQQQ7+QQQ4ZU2SAQAAA=","G":"7:AADiKBAgRoSI8AAA","O":"8:AAA4RIKCgoKCRDgAAA==","M":"8:AACCgsbGqqqSkpIAAA==","K":"7:AAIUSRQwUJESEAAA","U":"7:AAIUKFChQoUJ4AAA","F":"7:AAP0CBA+QIECAAAA","I":"4:AORERETgAA==","V":"8:AACCgkRERCgoEBAAAA==","E":"7:AAP0CBA+QIED8AAA"," ":"6:AAAAAAAAAAAAAA==","N":"7:AAIWKlSlSo0aEAAA","A":"8:AAAQECgoRHxEgoIAAA==","R":"7:AAPkKFC+SIkSEAAA","W":"10:AAAIiiKIlUVRVCIIgiAAAAA="};
+  function glyph(ch) {
+    var s = GLYPH[ch], w = +s.split(":")[0], b = atob(s.split(":")[1]), rows = [];
+    for (var y = 0; y < 14; y++) { var r = []; for (var x = 0; x < w; x++) { var i = y * w + x; r.push((b.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1); } rows.push(r); }
+    /* drop the empty columns on both sides: the title is set tight */
+    var l = 0, rr = w - 1, col = function (x) { for (var y = 0; y < 14; y++) if (rows[y][x]) return true; return false; };
+    while (l < rr && !col(l)) l++; while (rr > l && !col(rr)) rr--;
+    return { w: rr - l + 1, rows: rows.map(function (r) { return r.slice(l, rr + 1); }) };
+  }
+  /* a line of glyphs at scale s, tone t, with a shadow of tone sh one pixel down and right */
+  function text(px, str, x, y, s, gap, t, sh) {
+    var gs = str.split("").map(function (ch) { return ch === " " ? { w: 3, rows: [] } : glyph(ch); });
+    [[1, sh], [0, t]].forEach(function (pass) {
+      var cx = x + pass[0];
+      gs.forEach(function (g) {
+        for (var j = 0; j < g.rows.length; j++) for (var i = 0; i < g.w; i++) if (g.rows[j][i])
+          for (var a = 0; a < s; a++) for (var b = 0; b < s; b++) {
+            var X = cx + i * s + a, Y = y + pass[0] + j * s + b;
+            if (X >= 0 && Y >= 0 && X < W && Y < H) px[Y * W + X] = pass[1];
+          }
+        cx += g.w * s + gap;
+      });
+    });
+  }
+  function picture() {
+    var px = new Uint8Array(W * H), b = atob(PIC);
+    for (var i = 0; i < W * H; i++) px[i] = (b.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3;
+    return px;
+  }
+  function draw(lang) {
+    var px = picture();
+    /* the name on the dark wall, paper with an ink shadow; the line under it smaller */
+    var en = lang === "en";
+    text(px, en ? "GOMOKU" : "五子棋", en ? 3 : 4, en ? 1 : 4, 2, en ? 1 : 4, 0, 3);
+    text(px, en ? "5 IN A ROW" : "黑白连珠", en ? 4 : 5, en ? 29 : 33, 1, en ? 1 : 3, 0, 3);
+    return px;
+  }
+  return { W: W, H: H, picture: picture, draw: draw };
+})();
+</script>
+<script>
+(function(){
+var N=15,cv=document.getElementById('c'),ctx=cv.getContext('2d'),stage=document.getElementById('stage');
+var ov=document.getElementById('ov');
+/* two languages: PAD.lang from the runtime; older runtimes have none, so Chinese is the default */
+var LANG=(typeof PAD!=='undefined'&&PAD.lang==='en')?'en':'zh';
+var TXT={
+  zh:{title:'五子棋',intro:'你执黑先手，横竖斜连成五子即胜。',titleNote:'连成五子即胜',start:'开始',again:'再来一局',undo:'悔棋',restart:'重新开始',match:'对战（电波）',menu:'回到菜单',
+    yours:'黑棋落子',thinking:'白棋思考中',tip:'点交叉点落子',tipsure:'点别处可换位置',tipover:'点重新开始再来一局',wins:'胜 ',
+    win:'你赢了',lose:'你输了',draw:'平局',winnote:'五子连珠，漂亮。',losenote:'电脑连成五子。',drawnote:'棋盘已满。',
+    myTurn:'你的回合',peerTurn:'对方的回合',waiting:'等对方…',sending:'发送中…',linked:'已连线',linking:'连接中…',offline:'断线了',notYet:'没连上',
+    reconnect:'重新连接',leave:'离开',menuTip:'点回到菜单',
+    linkWin:'你赢了',linkLose:'对方赢了',linkWinnote:'五子连珠，漂亮。',linkLosenote:'对方连成五子。',linkDrawnote:'棋盘已满。',
+    linkTip:'点交叉点落子',offlineTip:'点重新连接',
+    why:{bye:'对方离开了',lost:'信号断了','other-app':'对方换了别的程序',timeout:'没找到对方',home:'这边离开了',cancelled:'连线取消了',denied:'没有允许连线',none:'这台掌机不能连线',busy:'已经有别的连线',big:'消息太长',other:'连线出了错'}},
+  en:{title:'GOMOKU',intro:'You play black and go first. Five in a row wins.',titleNote:'Five in a row wins',start:'START',again:'AGAIN',undo:'Undo',restart:'Restart',match:'Match (radio)',menu:'Menu',
+    yours:'Your move',thinking:'White thinking',tip:'Tap a point',tipsure:'Tap elsewhere to move',tipover:'Restart for another',wins:'Wins ',
+    win:'You win',lose:'You lose',draw:'Draw',winnote:'Five in a row. Nice.',losenote:'The computer made five.',drawnote:'The board is full.',
+    myTurn:'Your turn',peerTurn:'Their turn',waiting:'Waiting…',sending:'Sending…',linked:'Linked',linking:'Connecting…',offline:'Disconnected',notYet:'No link',
+    reconnect:'Reconnect',leave:'Leave',menuTip:'Tap Menu',
+    linkWin:'You win',linkLose:'They win',linkWinnote:'Five in a row. Nice.',linkLosenote:'The other side made five.',linkDrawnote:'The board is full.',
+    linkTip:'Tap a point',offlineTip:'Tap Reconnect',
+    why:{bye:'the other side left',lost:'the signal went',"other-app":'the other side switched apps',timeout:'nobody was found',home:'this side left',cancelled:'pairing was cancelled',denied:'the link was not allowed',none:'this handheld cannot link',busy:'another link is busy',big:'the message was too long',other:'the link failed'}}
+}[LANG];
+document.documentElement.lang=LANG==='zh'?'zh-CN':'en';document.title=TXT.title;
+var C0='#a3ad7e',C1='#7d8a58',C2='#4a5a32',C3='#1f2a14';
+/* the canvas font: lopix12 glyphs for every string this app paints (sdk/fonts/lopix12.json, OFL).
+   The subset is generated from this file's own text; __gomoku.missingGlyphs() names any that are left out. */
+var UIFONT = /*FONT-START*/{"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicAAA==","1":"6:AAIYIIIIIIcAAA==","2":"6:AAciCCEIQg+AAA==","3":"6:AAciCCMCCicAAA==","4":"6:AAEMMUUk+EEAAA==","5":"6:AA+ggg8CCicAAA==","6":"6:AAcigg8iiicAAA==","7":"6:AA+CCEEIIIIAAA==","8":"6:AAciiiciiicAAA==","9":"6:AAciiieCCicAAA=="," ":"6:AAAAAAAAAAAAAA==","!":"4:AEREREBAAA==","\"":"6:AAUUUAAAAAAAAA==","#":"7:AAEiT8kSJPyRIAAA","$":"6:AIcqoocKKqcIAA==","%":"8:AABEpEgIECAkSkQAAA==","&":"7:AADCRIYZSokR0AAA","'":"4:AERAAAAAAA==","(":"6:AEIIQQQQQIIEAA==",")":"6:AQIIEEEEEIIQAA==","*":"6:AAAAAIqcqIAAAA==","+":"6:AAAAAII+IIAAAA==",",":"4:AAAAAABEgA==","-":"6:AAAAAAA+AAAAAA==",".":"4:AAAAAABAAA==","/":"6:ACCEEIIIQQggAA==",":":"4:AAAEAABAAA==",";":"4:AAAEAABEgA==","<":"5:AAABERBBBAAA","=":"6:AAAAAA+A+AAAAA==",">":"5:AAAIIIIiIAAA","?":"6:AAciCCEIIAIAAA==","@":"8:AAA4RJqqqqqqtkA8AA==","A":"8:AAAQECgoRHxEgoIAAA==","B":"7:AAPkKFC+QoUL4AAA","C":"7:AADiKBAgQICI4AAA","D":"7:AAPESFChQoUTwAAA","E":"7:AAP0CBA+QIED8AAA","F":"7:AAP0CBA+QIECAAAA","G":"7:AADiKBAgRoSI8AAA","H":"7:AAIUKFC/QoUKEAAA","I":"4:AORERETgAA==","J":"6:AACCCCCCiicAAA==","K":"7:AAIUSRQwUJESEAAA","L":"6:AAgggggggg+AAA==","M":"8:AACCgsbGqqqSkpIAAA==","N":"7:AAIWKlSlSo0aEAAA","O":"8:AAA4RIKCgoKCRDgAAA==","P":"7:AAPkKFC+QIECAAAA","Q":"8:AAA4RIKCgoKKRDoAAA==","R":"7:AAPkKFC+SIkSEAAA","S":"7:AAHkKAgMBAUJ4AAA","T":"8:AAD+EBAQEBAQEBAAAA==","U":"7:AAIUKFChQoUJ4AAA","V":"8:AACCgkRERCgoEBAAAA==","W":"10:AAAIiiKIlUVRVCIIgiAAAAA=","X":"8:AACCREQoEChERIIAAA==","Y":"8:AACCREQoKBAQEBAAAA==","Z":"7:AAPwIIIIEEED8AAA","[":"6:AcQQQQQQQQQcAA==","\\":"6:AggQQIIIEECCAA==","]":"6:AcEEEEEEEEEcAA==","^":"6:AAIUiAAAAAAAAA==","_":"6:AAAAAAAAAAAA+A==","`":"5:ABBAAAAAAAAA","a":"6:AAAAAcCeiieAAA==","b":"6:AAggg8iiii8AAA==","c":"6:AAAAAciggicAAA==","d":"6:AACCCeiiiieAAA==","e":"6:AAAAAci+gicAAA==","f":"5:AAyEeQhCEAAA","g":"6:AAAAAeiiiieCcA==","h":"6:AAgggsyiiiiAAA==","i":"4:AEAMRETgAA==","j":"4:ACAOIiIiwA==","k":"6:AAgggiswokiAAA==","l":"4:AMRERERgAA==","m":"8:AAAAAADskpKSkpIAAA==","n":"6:AAAAAsyiiiiAAA==","o":"6:AAAAAciiiicAAA==","p":"6:AAAAA8iiii8ggA==","q":"6:AAAAAeiiiieCCA==","r":"5:AAAAWxCEIAAA","s":"6:AAAAAciYEicAAA==","t":"5:ABCEeQhCDAAA","u":"6:AAAAAiiiimaAAA==","v":"6:AAAAAiiUUIIAAA==","w":"8:AAAAAACSkqqqREQAAA==","x":"6:AAAAAiUIIUiAAA==","y":"6:AAAAAiiiUUIIwA==","z":"6:AAAAA+EIQg+AAA==","{":"7:ADCBAgQQECBAgMAA","|":"4:BEREREREAA==","}":"7:AMBAgQICCBAgQwAA","~":"6:AAAAAQqEAAAAAA==","…":"12:AAAAAAAAAAAAZmZmAAAAAAAAAAA=","。":"12:AAAAAAAAAAAAAAAAMASASAMAAAA=","一":"12:AAAAAAAAAAAA/+AAAAAAAAAAAAA=","上":"12:AABABABABAB8BABABABABA/+AAA=","不":"12:AA/+AgBADAFQJIxEBCBABABAAAA=","中":"12:AABABA/+hChChC/+BABABABAAAA=","了":"12:AAf8AEAIAQAgAgAgAgAgAgDgAAA=","五":"12:AAf8CACACAf4EIEIEIIIII/+AAA=","交":"12:AABA/+AAEQII0WCgBACgMYwGAAA=","亮":"12:AABA/+IIP4AA/+gCHwEQISweAAA=","价":"12:AAIQIoREWCxERERERERERESEAAA=","估":"12:AAIQIQX+QQwQQQT8SESESET8AAA=","位":"12:AAIgIQX+QAyESERERIRIQQX+AAA=","你":"12:AAKAL+SCUSwQRURUSSUSQQQwAAA=","保":"12:AAL8KESET8wQQQX+Q4RUWSQQAAA=","信":"12:AAIgIQX+QAz8QAT8QAT8SET8AAA=","值":"12:AAIQL+QQT8yET8SET8SESEX+AAA=","允":"12:AABACAEQIIf8EUEQEQESISweAAA=","先":"12:AAJAJAP8RABA/+EQEQESISweAAA=","再":"12:AA/+BAf8REf8RERE/+QEQEQcAAA=","出":"12:AABAREREREf8BABAhChChC/+AAA=","别":"12:AA/ChShS/SIS/SJSJSRCRCmOAAA=","到":"12:AA/iEKIKRK+qEKEK/qECHi4OAAA=","动":"12:AAAQeQB+AS+SISQSSSmi6iBMAAA=","单":"12:AAIIEQf8REf8REf8BA/+BABAAAA=","即":"12:AA++iiii+iiiii+ikikiquygAAA=","叉":"12:AAf8QESEJIIIEQCgBACgMYwGAAA=","发":"12:AASQSIiA/+EAH4KIJQQgTYsGAAA=","取":"12:AA/AS+eiSiSieiSUSUXI6UCiAAA=","可":"12:AA/+AEAEPkIkIkIkPkAEAEAcAAA=","台":"12:AACAEAIIQE/6ACf8QEQEQEf8AAA=","号":"12:AAP4IIIIP4AA/+EAH4AIAIBwAAA=","合":"12:AABACgMYwGP4AAf8QEQEQEf8AAA=","回":"12:AA/+gCgCnykSkSkSnygCgC/+AAA=","处":"12:AAIIIIPIRIRMpKKIKIEILAw+AAA=","多":"12:AABAD4cICQBoGe4iHCAkAYPgAAA=","大":"12:AABABABA/+BACgCgEQEQIIwGAAA=","太":"12:AABABABA/+BACgCgEQEQKIxGAAA=","始":"12:AAIQIQ8kVEX6UAl+VCJCVCh+AAA=","子":"12:AAf4AIAQAgBA/+BABABABAHAAAA=","对":"12:AAAE8EF+kEUEVEIkIkUEUEgcAAA=","局":"12:AAf8QEf8QAf+QCXyUSUSXygMAAA=","已":"12:AAf8AEAEQEQEf8QAQAQCQCP+AAA=","平":"12:AAf8BAREJIBA/+BABABABABAAAA=","序":"12:AAAgf+QAX8QIRQf+QiQkQgjgAAA=","度":"12:AAAgf+SIf+SIT4QAX8SIRwuOAAA=","开":"12:AA/+IIIIIIII/+IIIIQIQIgIAAA=","强":"12:AA58JEJ84Qj+iS6SL+IQIUz6AAA=","思":"12:AAf8REf8REREf8AAVEUikKD4AAA=","息":"12:AACAP4IIP4IIP4IIP4VEUqj6AAA=","悔":"12:AAJAJ+qAt8pUpML+JUJMJ+IEAAA=","成":"12:AAAoAkf+QgekSkSoSQWSQqjGAAA=","战":"12:AAIUISOQIeJwIS+UiIiKiW+iAAA=","手":"12:AAA8fABABAf8BABA/+BABAHAAAA=","执":"12:AAIgIg98IkIkJkM04kJEJCaCAAA=","扰":"12:AAQoQk4gX+QgZQxQRQSSSS0eAAA=","找":"12:AAQoQk4gQ+XgYkwoQQQSRq2GAAA=","持":"12:AAQQR84QQQT+YEz+REQkQEwcAAA=","换":"12:AAQgQ45IT8SUaUyUX+QoRE2CAAA=","掌":"12:AAJI/+gCP4IIf8BAf8BA/+BAAAA=","接":"12:AAQQT+5EQoT+YQz+QkRIQ4zGAAA=","斜":"12:AAMESkgU8EJEIk8GIcrkoEIEAAA=","断":"12:AAkG14ugkg/+kkuk1kkkgk/EAAA=","新":"12:AAEG/YRQKQ/eEU/UEUVUkkMkAAA=","方":"12:AACABA/+CACAD8CEEEEEIEwYAAA=","有":"12:AACA/+EAIAP8YEv8IEP8IEIcAAA=","机":"12:AAJ4JI9IJIJIZIdIpIJKJKKOAAA=","来":"12:AABAf8BAJIFQ/+DgFQJIxGBAAAA=","某":"12:AAII/+IIP4IIP4BA/+FQJIxGAAA=","棋":"12:AAJEL+9EJ8JEZ8dEr+IAJEKCAAA=","横":"12:AAIoJ88oL+IQZ8dUp8JUJ8LGAAA=","没":"12:AAR4JIBIhIWOAAD8SERIgwnOAAA=","波":"12:AAQQL+CSiQT+DCCiSUSIiUliAAA=","消":"12:AASSJUAQj+SCD+CCT+SCiCiGAAA=","满":"12:AAhIX+BIn+RIH+FKVKW2kCkGAAA=","漂":"12:AAT+IoD+iqT+AAB8QAT+hUiyAAA=","点":"12:AABAB+BABAf8QEQEf8AAUkiSAAA=","珠":"12:AACQ6QT8UQQQ7+QQQ4ZU2SAQAAA=","电":"12:AACA/4iIiI/4iIiI/4CCCCB+AAA=","白":"12:AABACAf8QEQEQEf8QEQEQEf8AAA=","的":"12:AAIgQg++jCiCiS+KiKiCiC+MAAA=","盘":"12:AABAP8JEIk/+JEQsAAf8Sk/+AAA=","离":"12:AABA/+EQTkUUf8BA/+kSvqgGAAA=","程":"12:AAF85EJEJ88AL+YQd8oQIQL+AAA=","竖":"12:AAF+lCkkkYlmEABAf8IIEQ/+AAA=","等":"12:AAQge+lIf8BA/+AI/+EICIA4AAA=","线":"12:AAIUISQelw4QIeRw8SAMMazmAAA=","经":"12:AAT8QEgIoQxoWGh84QAQIQz+AAA=","置":"12:AA/+kS/+BA/+BAP4IIP4II/+AAA=","考":"12:AACEfoCQ/+BAH8MA38AEAEA4AAA=","胜":"12:AA6QqQr86QsQoQ78oQoQoQr+AAA=","能":"12:AAQmk46gAi+eiA+mi4+giimeAAA=","脑":"12:AA4Qr+oA6CrGqq6SqqrGqCr+AAA=","菜":"12:AAEQ/+EQAcfgSEJI/+FQJIxGAAA=","落":"12:AAEQ/+EQQgJ8jEQ4DGJ8REh8AAA=","许":"12:AAiAT8EQAQwQX+QQQQQQYQQQAAA=","评":"12:AAj+QQCSBUwQT+QQQQUQYQQQAAA=","赢":"12:AABA/+QAf8II/+qq6qqu5KqqAAA=","输":"12:AAIQ8oREq6oA/qKqPq6qLiKmAAA=","边":"12:AAggQgD+AiwiQiRCRCSMoAn+AAA=","这":"12:AAggQQH+AExEQoQQQoTGoAn+AAA=","连":"12:AAggX+BACQyQT+QQX+QQoQn+AAA=","送":"12:AAhEQoD+AQwQT+QQQoTGoAn+AAA=","重":"12:AAf8BA/+REf8REf8BAf8BA/+AAA=","错":"12:AARIb8hI5IX+QA78SET8aET8AAA=","长":"12:AAIIIQIgLAIA/+JAIgIQKIMGAAA=","随":"12:AA4Qt+qQo8xku8qkq86klAk+AAA=","黑":"12:AAf8REVUREf8BAf8BA/+UkiSAAA=","（":"12:AAAEAIAIAQAQAQAQAQAIAIAEAAA=","）":"12:AAQAIAIAEAEAEAEAEAIAIAQAAAA=","，":"12:AAAAAAAAAAAAAAAAMAMAEAIAAAA="}}/*FONT-END*/;
+var GLYPHS={};
+function glyphOf(ch){
+  var g=GLYPHS[ch];if(g)return g;
+  var src=UIFONT.glyphs[ch]||UIFONT.glyphs['?']||'6:AAAAAAAAAAAAAA==';
+  var cut=src.indexOf(':'),w=+src.slice(0,cut),raw=atob(src.slice(cut+1)),m=new Uint8Array(14*w),i;
+  for(i=0;i<m.length;i++)m[i]=(raw.charCodeAt(i>>3)>>(7-(i&7)))&1;
+  return (GLYPHS[ch]={w:w,m:m});
+}
+function textWidth(s,scale){
+  var a=Array.from(String(s)),w=0,i;
+  for(i=0;i<a.length;i++)w+=glyphOf(a[i]).w*scale;
+  return w;
+}
+/* text at (x, y), y its top; one fillRect a font pixel, so every pixel stays one of the four tones */
+function textAt(s,x,y,scale,c){
+  ctx.fillStyle=c;
+  var a=Array.from(String(s)),cx=x,xx,yy,gl,i;
+  for(i=0;i<a.length;i++){
+    gl=glyphOf(a[i]);
+    for(yy=0;yy<14;yy++)for(xx=0;xx<gl.w;xx++)if(gl.m[yy*gl.w+xx])
+      ctx.fillRect(cx+xx*scale,y+yy*scale,scale,scale);
+    cx+=gl.w*scale;
+  }
+}
+function fitEllipsis(s,maxW,scale){
+  if(textWidth(s,scale)<=maxW)return s;
+  var a=Array.from(String(s)),ell='…';
+  while(a.length&&textWidth(a.join('')+ell,scale)>maxW)a.pop();
+  return a.join('')+ell;
+}
+/* a tip that is too long wraps; the last line it is allowed gets an ellipsis instead of running on */
+function wrapText(s,maxW,scale,maxLines){
+  if(!s)return [''];
+  var chars=Array.from(String(s)),lines=[],line='',i,ch;
+  for(i=0;i<chars.length;i++){
+    ch=chars[i];
+    if(line&&textWidth(line+ch,scale)>maxW){
+      if(lines.length>=maxLines-1)return lines.concat([fitEllipsis(line+chars.slice(i).join(''),maxW,scale)]);
+      lines.push(line);line=ch;
+    }else line+=ch;
+  }
+  if(line||!lines.length)lines.push(line);
+  return lines.slice(0,maxLines);
+}
+var b,over,busy,last,winLine,hover,pick,pickT,pickAt,WAIT=1000,wins=0,hist=[];
+var resultT;                             // the 0.9 s wait before the result appears, so a restart can cancel it
+var aiT;                                 // the computer's 0.45 s think, so a restart can cancel it too
+/* the link match: see the long comment over the link functions below */
+var LINK=(typeof PAD!=='undefined'&&PAD.link)?PAD.link:null;
+var mode='solo',panelMode='menu';        // mode: 'solo' | 'link'; panelMode: what the start overlay says
+var titleCanvas=null,titleMenu=null,titleActs=[];
+var linkColour=0;                        // 1 black, 2 white; set once, at the match's first open
+var peerColour=0;                        // the peer's colour as its "c,<colour>" says, read again on every open
+var moves=[];                            // a match's moves in order, [x,y] (the board can be rebuilt from it)
+var linkOpen=false,openingLink=false,sendingMove=false,linkWhy='',syncs=0;
+var sendQ=[],sendBusy=false,syncAsked=false,allBuf=[];
+/* the painted screen's state: what the status bar, the tip and the result bar say */
+var turnTxt=TXT.yours,tipTxt=TXT.tip,recTxt=TXT.wins+'0';
+var resultOn=false,resultTitle='',resultNote='',resultLabel='';
+var L=null,BTNS={},btnDown=null;          // the layout, the painted buttons' boxes, the button held down
+var lastDpr=0;                            // so a move between displays (same stage, other dpr) refits too
+function clamp(v,a,b){return v<a?a:v>b?b:v;}
+/* One canvas over the stage (UI.md 13): the board is the largest whole-cell square that fits the width,
+   the status bar and the button bar take the height above and below it, and on a short stage the columns
+   beside the board carry the same table. W/H are the stage's own CSS pixels; no paper is left anywhere. */
+function layoutFor(w,h){
+  if(!(w>0))w=331;
+  if(!(h>0))h=359;
+  var top=clamp(Math.round(h*0.11),38,64),bot=clamp(Math.round(h*0.18),76,124);
+  var zone=h-top-bot;
+  if(zone<160){top=Math.min(top,36);bot=Math.min(bot,72);zone=h-top-bot;}
+  var minPad=6,wcell=Math.floor((w-16)/14),hcell=Math.floor((zone-2*minPad)/14);
+  var cell=Math.min(wcell,hcell);if(cell<4)cell=4;
+  var pad,S;
+  if(cell===wcell){
+    pad=Math.max(6,Math.floor((w-14*cell)/2));S=14*cell+2*pad;
+    if(S>zone){pad=Math.max(4,pad-Math.ceil((S-zone)/2));S=14*cell+2*pad;}
+  }else{
+    pad=Math.min(Math.max(5,Math.round(cell*0.55)),Math.max(4,Math.floor((zone-14*cell)/2)));
+    S=14*cell+2*pad;
+  }
+  var bx=Math.max(0,Math.round((w-S)/2));
+  var by=top+Math.max(0,Math.floor((zone-S)/2));
+  if(by+S>h-bot)by=Math.max(top,h-bot-S);
+  return {W:w,H:h,topH:top,botH:bot,botY:h-bot,zone:zone,bx:bx,by:by,S:S,cell:cell,pad:pad};
+}
+/* fit the canvas to the stage's exact CSS box, rows rounded up, as many device pixels as the screen has */
+function fit(){
+  var r=stage.getBoundingClientRect(),w=r.width,h=r.height;
+  if(!(w>0&&h>0))return false;
+  var d=window.devicePixelRatio||1;
+  /* a move between displays changes the dpr without changing the stage: the backing store must follow */
+  if(L&&Math.abs(L.W-w)<0.01&&Math.abs(L.H-h)<0.01&&d===lastDpr)return false;
+  L=layoutFor(w,h);lastDpr=d;
+  cv.style.width=w+'px';cv.style.height=h+'px';
+  cv.width=Math.max(1,Math.ceil(w*d));cv.height=Math.max(1,Math.ceil(h*d));
+  ctx.setTransform(d,0,0,d,0,0);ctx.imageSmoothingEnabled=false;
+  return true;
+}
+function emptyBoard(){var nb=[];for(var i=0;i<N;i++)nb.push(new Array(N).fill(0));return nb;}
+function reset(){
+  b=emptyBoard();
+  unpick();clearTimeout(aiT);over=false;busy=false;last=null;winLine=null;hover=null;hist=[];
+  hideResult();
+  turnTxt=TXT.yours;tipTxt=TXT.tip;draw();
+}
+function drawTable(){
+  ctx.fillStyle=C1;ctx.fillRect(0,L.topH,L.W,L.botY-L.topH);
+  ctx.fillStyle=C2;
+  for(var y=L.topH+3;y<L.botY;y+=8){
+    var off=(Math.floor((y-L.topH)/8)%2)?4:0;
+    for(var x=off;x<L.W;x+=16){
+      if(x>L.bx-4&&x<L.bx+L.S+4&&y>L.by-4&&y<L.by+L.S+4)continue;
+      ctx.fillRect(x,y,1,1);
+    }
+  }
+}
+function drawTop(){
+  var W=L.W,h=L.topH;
+  ctx.fillStyle=C0;ctx.fillRect(0,0,W,h);
+  ctx.fillStyle=C3;ctx.fillRect(0,h-2,W,2);
+  /* the stone whose turn it is, so the bar says the same thing twice: in colour and in words */
+  var ir=Math.max(6,Math.min(10,Math.round(h*0.2))),ix=10+ir,iy=Math.round(h/2);
+  var v;
+  if(over)v=(last&&b[last[1]][last[0]])||1;            // the stone that decided it: black for a win, white for a loss
+  else if(mode==='link')v=linkOpen?colourToMove():1;
+  else v=busy?2:1;
+  ctx.beginPath();ctx.arc(ix,iy,ir,0,7);
+  ctx.fillStyle=v===1?C3:C0;ctx.fill();
+  ctx.lineWidth=2;ctx.strokeStyle=C3;ctx.stroke();
+  /* the wins (or the link's own state) sit in an ink box on the right */
+  var rs=2,rw=textWidth(recTxt,rs),boxW=rw+16,boxH=14*rs+8,boxX=W-8-boxW,boxY=Math.round((h-boxH)/2);
+  if(recTxt){
+    ctx.fillStyle=C3;ctx.fillRect(boxX,boxY,boxW,boxH);
+    textAt(recTxt,boxX+8,boxY+4,rs,C0);
+  }
+  var tx=ix+ir+8,ty=Math.round((h-28)/2),tw=Math.max(0,boxX-8-tx),sc=2;
+  if(textWidth(turnTxt,sc)>tw){
+    sc=1;ty=Math.round((h-14)/2);
+  }
+  ctx.save();ctx.beginPath();ctx.rect(tx,0,tw,h);ctx.clip();
+  textAt(turnTxt,tx,ty,sc,C3);
+  ctx.restore();
+}
+function barButtons(){
+  if(resultOn)return [{id:'again',label:resultLabel}];
+  if(mode==='link'){
+    var a=[];
+    if(!linkOpen&&!openingLink&&!over)a.push({id:'rc',label:TXT.reconnect});
+    a.push({id:'ln',label:TXT.leave});
+    return a;
+  }
+  return [{id:'ud',label:TXT.undo},{id:'rs',label:TXT.restart}];
+}
+function titleUnmount(){
+  if(titleMenu&&titleMenu.destroy)titleMenu.destroy();
+  titleMenu=null;titleActs=[];
+  if(titleCanvas&&titleCanvas.parentNode)titleCanvas.parentNode.removeChild(titleCanvas);
+  titleCanvas=null;
+}
+function titleMount(){
+  if(titleMenu||typeof LoTitle==='undefined')return;
+  titleCanvas=document.getElementById('title');
+  if(!titleCanvas){
+    titleCanvas=document.createElement('canvas');
+    titleCanvas.id='title';titleCanvas.className='lotitle';
+    ov.appendChild(titleCanvas);
+  }
+  titleCanvas.setAttribute('aria-label',TXT.title);
+  var items=[{label:TXT.start}],acts=['solo'];
+  if(LINK){items.push({label:TXT.match});acts.push('link');}
+  titleActs=acts;
+  titleMenu=LoTitle.mount(titleCanvas,{
+    art:{w:ART.W,h:ART.H,px:ART.picture()},
+    title:{text:TXT.title,y:4,w:140},
+    items:items,index:0,note:wins>0?recTxt:TXT.titleNote,
+    hint:LANG==='zh'?'选 · A 确定':'A picks',
+    onMove:function(){PAD.sfx('move');},
+    onPick:function(i){var act=titleActs[i];if(act==='solo'){
+      mode='solo';panelMode='menu';titleUnmount();ov.classList.add('hide');reset();resize();
+    }else if(act==='link')startLinkGame();}
+  });
+}
+if(typeof PAD!=='undefined'&&PAD.on)PAD.on('press',function(b){if(titleMenu)titleMenu.press(b);});
+function drawBottom(){
+  var W=L.W,y=L.botY,h=L.botH;
+  ctx.fillStyle=C0;ctx.fillRect(0,y,W,h);
+  ctx.fillStyle=C3;ctx.fillRect(0,y,W,2);
+  var list=barButtons(),n=list.length,padX=10,gap=8;
+  var btnH=Math.min(56,Math.max(44,h-32)),btnY=y+h-6-btnH;
+  var tipY=y+6,tipH=Math.max(14,btnY-4-tipY);
+  var lines=wrapText(tipTxt,W-2*padX,1,Math.max(1,Math.floor(tipH/15)));
+  for(var i=0;i<lines.length;i++)textAt(lines[i],padX,tipY+i*15,1,C2);
+  var bw=Math.floor((W-2*padX-gap*(n-1))/n);
+  BTNS={};
+  for(i=0;i<n;i++){
+    var x=padX+i*(bw+gap),down=btnDown===list[i].id,off=down?1:3;
+    ctx.fillStyle=C2;ctx.fillRect(x+off,btnY+off,bw,btnH);
+    ctx.fillStyle=down?C2:C3;ctx.fillRect(x,btnY,bw,btnH);
+    var sc=2,label=list[i].label;
+    if(textWidth(label,sc)>bw-10)sc=1;
+    var lw=textWidth(label,sc);
+    textAt(label,Math.round(x+(bw-lw)/2),Math.round(btnY+(btnH-14*sc)/2),sc,C0);
+    BTNS[list[i].id]={x:x,y:btnY,w:bw,h:btnH};
+  }
+}
+function drawBoard(){
+  var S=L.S,pad=L.pad,cell=L.cell,gx=L.bx+pad,gy=L.by+pad,gx1=gx+(N-1)*cell,gy1=gy+(N-1)*cell;
+  ctx.fillStyle=C2;ctx.fillRect(L.bx+4,L.by+4,S,S);
+  ctx.fillStyle=C0;ctx.fillRect(L.bx,L.by,S,S);
+  ctx.strokeStyle=C3;ctx.lineWidth=2;ctx.strokeRect(L.bx+1,L.by+1,S-2,S-2);
+  ctx.strokeStyle=C2;ctx.lineWidth=1;
+  ctx.beginPath();
+  for(var i=0;i<N;i++){
+    var p=Math.round(gy+i*cell)+.5;
+    ctx.moveTo(gx,p);ctx.lineTo(gx1,p);
+    var q=Math.round(gx+i*cell)+.5;
+    ctx.moveTo(q,gy);ctx.lineTo(q,gy1);
+  }
+  ctx.stroke();
+  ctx.fillStyle=C3;
+  [3,7,11].forEach(function(a){[3,7,11].forEach(function(c){
+    if((a==7&&c!=7)||(c==7&&a!=7))return;
+    ctx.beginPath();ctx.arc(gx+a*cell,gy+c*cell,2.5,0,7);ctx.fill();
+  });});
+  var r=cell*0.43;
+  for(var y=0;y<N;y++)for(var x=0;x<N;x++){
+    var v=b[y][x];if(!v)continue;
+    var cx=gx+x*cell,cy=gy+y*cell;
+    ctx.beginPath();ctx.arc(cx,cy,r,0,7);
+    ctx.fillStyle=v==1?C3:C0;ctx.fill();
+    ctx.lineWidth=2;ctx.strokeStyle=C3;ctx.stroke();
+    if(v==2){ctx.beginPath();ctx.arc(cx,cy,r*0.6,0,7);ctx.lineWidth=1;ctx.strokeStyle=C1;ctx.stroke();}
+  }
+  if(last){
+    var lx=gx+last[0]*cell,ly=gy+last[1]*cell,m=b[last[1]][last[0]];
+    ctx.fillStyle=m==1?C0:C3;
+    ctx.fillRect(lx-3,ly-3,6,6);
+  }
+  if(hover&&canMoveNow()&&b[hover[1]][hover[0]]==0){
+    var hx=gx+hover[0]*cell,hy=gy+hover[1]*cell;
+    ctx.strokeStyle=C3;ctx.lineWidth=2;
+    var q2=cell*0.5;
+    ctx.beginPath();
+    ctx.moveTo(hx-q2,hy-q2+5);ctx.lineTo(hx-q2,hy-q2);ctx.lineTo(hx-q2+5,hy-q2);
+    ctx.moveTo(hx+q2,hy-q2+5);ctx.lineTo(hx+q2,hy-q2);ctx.lineTo(hx+q2-5,hy-q2);
+    ctx.moveTo(hx-q2,hy+q2-5);ctx.lineTo(hx-q2,hy+q2);ctx.lineTo(hx-q2+5,hy+q2);
+    ctx.moveTo(hx+q2,hy+q2-5);ctx.lineTo(hx+q2,hy+q2);ctx.lineTo(hx+q2-5,hy+q2);
+    ctx.stroke();
+  }
+  // the picked point: a dark stone, and a ring around it that closes when the stone goes down
+  if(pick&&canMoveNow()&&b[pick[1]][pick[0]]==0){
+    var kx=gx+pick[0]*cell,ky=gy+pick[1]*cell,f=Math.min(1,(Date.now()-pickAt)/WAIT);
+    ctx.beginPath();ctx.arc(kx,ky,r,0,7);ctx.fillStyle=C2;ctx.fill();
+    ctx.lineWidth=2;ctx.strokeStyle=C3;ctx.stroke();
+    ctx.beginPath();ctx.arc(kx,ky,r*0.45,0,7);ctx.fillStyle=C1;ctx.fill();
+    ctx.beginPath();ctx.arc(kx,ky,r+4,-Math.PI/2,-Math.PI/2+f*Math.PI*2);ctx.lineWidth=2;ctx.strokeStyle=C3;ctx.stroke();
+  }
+  if(winLine){
+    var wl=winLine,dx=wl[2]===wl[0]?0:(wl[2]>wl[0]?1:-1),dy=wl[3]===wl[1]?0:(wl[3]>wl[1]?1:-1);
+    var n=Math.max(Math.abs(wl[2]-wl[0]),Math.abs(wl[3]-wl[1]))+1,from=0;
+    /* a run longer than five still marks the five that include the stone just placed */
+    if(n>5&&last){
+      var li=dx?(last[0]-wl[0])*dx:(last[1]-wl[1])*dy;
+      from=Math.max(0,Math.min(li-2,n-5));
+    }
+    ctx.strokeStyle=C3;ctx.lineWidth=Math.max(5,cell*0.3);ctx.lineCap='round';
+    ctx.beginPath();
+    ctx.moveTo(gx+wl[0]*cell,gy+wl[1]*cell);
+    ctx.lineTo(gx+wl[2]*cell,gy+wl[3]*cell);ctx.stroke();ctx.lineCap='butt';
+    /* a ring inside each of the five marks it against the thick line: paper on a black stone, ink on a white one */
+    for(var wi=from;wi<from+Math.min(n,5);wi++){
+      var wx=gx+(wl[0]+dx*wi)*cell,wy=gy+(wl[1]+dy*wi)*cell;
+      ctx.beginPath();ctx.arc(wx,wy,r*0.58,0,7);
+      ctx.lineWidth=2;ctx.strokeStyle=b[wl[1]+dy*wi][wl[0]+dx*wi]==1?C0:C3;ctx.stroke();
+    }
+  }
+}
+function draw(){
+  if(!L){fit();if(!L)return;}
+  if(!b)return;
+  ctx.fillStyle=C1;ctx.fillRect(0,0,L.W,L.H);
+  drawTable();drawBoard();drawTop();drawBottom();
+}
+var D=[[1,0],[0,1],[1,1],[1,-1]];
+function checkWin(x,y,v){
+  for(var d=0;d<4;d++){
+    var dx=D[d][0],dy=D[d][1],n=1,x1=x,y1=y,x2=x,y2=y;
+    while(inb(x1-dx,y1-dy)&&b[y1-dy][x1-dx]==v){x1-=dx;y1-=dy;n++;}
+    while(inb(x2+dx,y2+dy)&&b[y2+dy][x2+dx]==v){x2+=dx;y2+=dy;n++;}
+    if(n>=5){winLine=[x1,y1,x2,y2];return true;}
+  }
+  return false;
+}
+function inb(x,y){return x>=0&&y>=0&&x<N&&y<N;}
+function full(){for(var y=0;y<N;y++)for(var x=0;x<N;x++)if(!b[y][x])return false;return true;}
+// 评估某点对某方有多大价值
+function score(x,y,v){
+  var t=0;
+  for(var d=0;d<4;d++){
+    var dx=D[d][0],dy=D[d][1],n=1,open=0;
+    var i=1;while(inb(x+dx*i,y+dy*i)&&b[y+dy*i][x+dx*i]==v){n++;i++;}
+    if(inb(x+dx*i,y+dy*i)&&b[y+dy*i][x+dx*i]==0)open++;
+    i=1;while(inb(x-dx*i,y-dy*i)&&b[y-dy*i][x-dx*i]==v){n++;i++;}
+    if(inb(x-dx*i,y-dy*i)&&b[y-dy*i][x-dx*i]==0)open++;
+    if(n>=5)t+=100000;
+    else if(n==4)t+=open==2?10000:(open==1?1000:0);
+    else if(n==3)t+=open==2?1000:(open==1?100:0);
+    else if(n==2)t+=open==2?100:(open==1?10:0);
+    else t+=open;
+  }
+  return t;
+}
+function aiMove(){
+  var best=-1,list=[],cx=(N-1)/2;
+  var any=false;
+  for(var y=0;y<N;y++)for(var x=0;x<N;x++)if(b[y][x])any=true;
+  if(!any){return [7,7];}
+  for(var y=0;y<N;y++)for(var x=0;x<N;x++){
+    if(b[y][x])continue;
+    var near=false;
+    for(var j=-2;j<=2&&!near;j++)for(var i=-2;i<=2;i++){
+      if(inb(x+i,y+j)&&b[y+j][x+i]){near=true;break;}
+    }
+    if(!near)continue;
+    var s=score(x,y,2)*1.0+score(x,y,1)*0.85;
+    s-=(Math.abs(x-cx)+Math.abs(y-cx))*0.5;
+    s+=Math.random()*60; // 随机扰动，保持中等强度
+    if(s>best+0.0001){best=s;list=[[x,y]];}
+  }
+  return list[0]||[7,7];
+}
+// the result: the board stays uncovered, the bar says what happened and offers the next game
+function hideResult(){
+  clearTimeout(resultT);
+  resultOn=false;resultTitle='';resultNote='';resultLabel='';
+}
+function showResult(title,note,label,panel){
+  panelMode=panel;
+  resultOn=true;resultTitle=title;resultNote=note;resultLabel=label;
+  turnTxt=title;tipTxt=note;
+  draw();
+}
+// result: 'win', 'lose' or 'draw'
+function endGame(result){
+  over=true;busy=false;
+  turnTxt=TXT[result];tipTxt=TXT.tipover;
+  recTxt=TXT.wins+wins;draw();
+  PAD.sfx(result=='win'?'win':(result=='draw'?'ok':'lose'));
+  clearTimeout(resultT);
+  resultT=setTimeout(function(){
+    showResult(TXT[result],TXT[result+'note'],TXT.again,'solo');
+  },900);
+}
+function place(x,y){
+  if(over||busy||!inb(x,y)||b[y][x])return;
+  unpick();b[y][x]=1;last=[x,y];hist.push([x,y]);PAD.sfx('tap');
+  if(checkWin(x,y,1)){wins++;PAD.save('gomoku_wins',wins);endGame('win');return;}
+  if(full()){endGame('draw');return;}
+  busy=true;turnTxt=TXT.thinking;draw();
+  aiT=setTimeout(function(){
+    var m=aiMove();
+    b[m[1]][m[0]]=2;last=[m[0],m[1]];hist.push([m[0],m[1]]);PAD.sfx('tick');
+    if(checkWin(m[0],m[1],2)){endGame('lose');return;}
+    if(full()){endGame('draw');return;}
+    busy=false;turnTxt=TXT.yours;tipTxt=TXT.tip;draw();
+  },450);
+}
+/* the canvas point in the layout's own CSS pixels */
+function canvasPoint(e){
+  var r=cv.getBoundingClientRect();
+  return {x:(e.clientX-r.left)*(L.W/r.width),y:(e.clientY-r.top)*(L.H/r.height)};
+}
+function hitButton(p){
+  for(var id in BTNS){var q=BTNS[id];if(p.x>=q.x&&p.x<q.x+q.w&&p.y>=q.y&&p.y<q.y+q.h)return id;}
+  return null;
+}
+function boardPos(e){
+  var p=canvasPoint(e);
+  if(p.x<L.bx||p.x>L.bx+L.S||p.y<L.by||p.y>L.by+L.S)return null;   // a tap in a bar never places a stone
+  var x=Math.round((p.x-L.bx-L.pad)/L.cell),y=Math.round((p.y-L.by-L.pad)/L.cell);
+  return inb(x,y)?[x,y]:null;
+}
+cv.addEventListener('pointermove',function(e){if(e.pointerType!=='mouse')return;hover=boardPos(e);draw();});
+/* A fingertip covers the point it taps, so on touch a tap only picks a point: the stone goes down a second
+   later, or at once on a second tap there, and a tap elsewhere in that second moves it. A mouse shows the
+   hover cursor before the click, so one click places. */
+function unpick(){pick=null;clearTimeout(pickT);}
+function ring(){if(!pick)return;draw();requestAnimationFrame(ring);}
+function runButton(id){
+  if(id==='ud')undo();
+  else if(id==='rs'){if(mode!=='link')reset();}
+  else if(id==='rc')openLink();
+  else if(id==='ln')leaveMatch();
+  else if(id==='again'){if(panelMode==='link')leaveMatch();else{mode='solo';reset();}}
+  if(btnDown===id){btnDown=null;draw();}
+}
+cv.addEventListener('pointerdown',function(e){
+  e.preventDefault();
+  var id=hitButton(canvasPoint(e));
+  if(id){btnDown=id;draw();runButton(id);return;}
+  var p=boardPos(e);hover=e.pointerType==='mouse'?p:null;
+  if(!p||!canMoveNow()||b[p[1]][p[0]]){draw();return;}
+  if(e.pointerType==='mouse'||(pick&&pick[0]==p[0]&&pick[1]==p[1])){tap(p[0],p[1]);return;}
+  unpick();pick=p;pickAt=Date.now();pickT=setTimeout(function(){if(pick)tap(pick[0],pick[1]);},WAIT);
+  tipTxt=TXT.tipsure;PAD.sfx('move');ring();
+});
+cv.addEventListener('pointerup',function(){if(btnDown){btnDown=null;draw();}});
+cv.addEventListener('pointercancel',function(){if(btnDown){btnDown=null;draw();}});
+cv.addEventListener('pointerleave',function(){hover=null;if(btnDown)btnDown=null;draw();});
+window.addEventListener('resize',resize);
+function undo(){
+  if(mode==='link')return;   // no undo in a match: the two boards must stay the same game
+  // a stone still waiting to go down is the first thing undo takes back
+  if(pick&&!over&&!busy){unpick();tipTxt=TXT.tip;PAD.sfx('miss');draw();return;}
+  // white is still thinking: undo takes back black's stone and white never moves (the button is never dead)
+  if(busy&&!over){
+    clearTimeout(aiT);busy=false;
+    var s=hist.pop();b[s[1]][s[0]]=0;
+    unpick();turnTxt=TXT.yours;tipTxt=TXT.tip;
+    last=hist.length?hist[hist.length-1]:null;
+    PAD.sfx('miss');draw();return;
+  }
+  // nothing to take back, or the game is over: say so with the error sound rather than doing nothing
+  if(over||hist.length<2){PAD.sfx('err');return;}
+  for(var k=0;k<2;k++){var m=hist.pop();b[m[1]][m[0]]=0;}
+  unpick();tipTxt=TXT.tip;
+  last=hist.length?hist[hist.length-1]:null;
+  PAD.sfx('miss');draw();
+}
+/* -------------------------------------------------------------------------------------------------
+   The link match (PAD.link: SPEC.md 6.8, docs/design/radio.md 8.7).
+
+   Which calls, and why:
+   - PAD.link.open({proto:"gomoku1"}) starts the runtime's own pairing screen. "gomoku1" is this app's
+     agreement string: a peer running another app, or another rules version, is refused by the runtime
+     ("other-app"), so both sides always speak the messages below. The result is "open", "cancelled",
+     "denied", "none" or "busy"; only "open" starts or resumes a match.
+   - PAD.link.send(data) is the only way to talk: a string of at most 200 bytes, and the runtime keeps
+     at most 4 waiting. This app therefore has ONE sender queue (sendQ/pumpSend) and never has a second
+     message unsettled while one is in flight. "sent" means the peer acknowledged it; "lost" means the
+     retries ran out; "closed", "busy" and "big" are failures too.
+   - PAD.on("link") hands over {type:"message", data} and {type:"close", reason}.
+   - PAD.link.close() leaves the match; PAD.link.state and PAD.link.initiator are read-only.
+
+   Why every move carries a move number ("m,x,y,n", n is 1-based): the link is slow and lossy, so "the
+   stone I placed" and "the stone the other side has" can disagree. Without n a retried message would
+   put a second stone down, and a lost one would be invisible. n makes both visible: n <= my count is
+   a duplicate (ignore it), n > my count + 1 is a gap (ask for the whole game, never guess the stones).
+
+   Why "sync" and "all,...": a sender cannot know that a message arrived -- the last acknowledgement
+   can be the one that is lost (SPEC.md 6.8, "exchange is copy, not move"). After a gap the receiver
+   sends "sync"; the sender answers with the whole game as "all,x.y;x.y;..." in order. That reply is
+   one message while it fits 200 bytes (about 33 moves). On a longer game it is the same list in
+   chunks "all,<start n>,<x.y;...>", where start is the 1-based number of the chunk's first move, sent
+   one after another through the queue. The receiver collects the chunks in order (allBuf) and only
+   replaces its board when the rebuilt list is longer than its own, so a full board never shrinks.
+
+   Why the colour is fixed at the first open: reconnecting is a new pairing, and the runtime may make
+   the other handheld the initiator this time. The stones of this game keep their colours, so only the
+   FIRST "open" of a match reads PAD.link.initiator (true = black, and black moves first); every later
+   open keeps linkColour. Undo is off in a match for the same reason: one game, two identical boards.
+
+   Why "c,<colour>": the other side may have left and started a NEW match (HOME, then 对战 again), so its
+   first open read initiator afresh and can match the colour this side kept. A side with stones therefore
+   says its colour after "n,<count>"; a side that then takes over that game (applyMoves) takes the other
+   colour. Older versions ignore the message, as they ignore any message they do not know.
+   ------------------------------------------------------------------------------------------------- */
+
+function colourToMove(){return moves.length%2===0?1:2;}   // black moves on even counts (0, 2, 4...)
+/* only the player whose colour is to move may place; solo keeps its old over/busy rule */
+function canMoveNow(){
+  if(mode!=='link')return !over&&!busy;
+  return linkOpen&&!over&&!sendingMove&&colourToMove()===linkColour;
+}
+function reasonText(r){return (TXT.why&&TXT.why[r])||TXT.why.other;}
+/* the tip line under a lost link: the reason, then what to do. The header already says "Disconnected" / "No link",
+   so the line does not repeat it; the full stop is each language's own */
+function whyLine(r){
+  var w=reasonText(r);
+  return LANG==='en'?w.charAt(0).toUpperCase()+w.slice(1)+'. '+TXT.offlineTip:w+'。'+TXT.offlineTip;
+}
+function updateButtons(){
+  if(L&&b)draw();                               // the bar's own buttons come from the state, so a repaint is the update
+}
+function updateLinkUI(){
+  if(mode!=='link')return;
+  updateButtons();
+  if(over)return;                                  // endLinkGame owns the texts once a game is decided
+  if(openingLink){turnTxt=TXT.linking;tipTxt=TXT.linking;recTxt=TXT.linking;resize();return;}
+  if(!linkOpen){
+    turnTxt=moves.length?TXT.offline:TXT.notYet;
+    recTxt=turnTxt;
+    tipTxt=whyLine(linkWhy);
+    resize();return;
+  }
+  recTxt=TXT.linked;
+  if(sendingMove){turnTxt=TXT.sending;tipTxt=TXT.sending;}
+  else if(colourToMove()===linkColour){turnTxt=TXT.myTurn;tipTxt=TXT.linkTip;}
+  else{turnTxt=TXT.peerTurn;tipTxt=TXT.waiting;}
+  resize();
+}
+/* one message at a time: the runtime queues 4 at most, and the game wants to know each result */
+function queueSend(data,done){sendQ.push({data:data,done:done});pumpSend();}
+function pumpSend(){
+  if(sendBusy||!sendQ.length)return;
+  if(!LINK||!linkOpen){var q=sendQ;sendQ=[];for(var i=0;i<q.length;i++){if(q[i].done)q[i].done('closed');}return;}
+  sendBusy=true;
+  var item=sendQ.shift();
+  LINK.send(item.data).then(function(r){sendBusy=false;if(item.done)item.done(r);pumpSend();},
+    function(){sendBusy=false;if(item.done)item.done('closed');pumpSend();});
+}
+/* the link is over (a "lost" send, or the runtime's close event): keep the stones, say why, offer a reconnect */
+function lostLink(v){
+  if(mode!=='link')return;
+  sendingMove=false;linkOpen=false;linkWhy=v||'lost';unpick();
+  try{if(LINK&&LINK.state==='open')LINK.close();}catch(e){}  // after "lost" the runtime may still hold the link
+  updateLinkUI();
+}
+function startLinkGame(){
+  if(!LINK)return;
+  titleUnmount();
+  mode='link';panelMode='link';linkColour=0;moves=[];allBuf=[];syncAsked=false;syncs=0;
+  sendingMove=false;openingLink=false;linkOpen=false;linkWhy='';sendQ=[];sendBusy=false;
+  over=false;busy=false;last=null;winLine=null;hover=null;hist=[];b=emptyBoard();unpick();
+  hideResult();
+  ov.classList.add('hide');
+  updateLinkUI();
+  openLink();
+}
+function openLink(){
+  if(!LINK||mode!=='link'||openingLink||linkOpen)return;
+  openingLink=true;linkWhy='';updateLinkUI();
+  LINK.open({proto:'gomoku1'}).then(function(r){
+    openingLink=false;
+    if(mode!=='link'){if(r==='open'){try{LINK.close();}catch(e){}}return;}   // left while the runtime paired
+    if(r==='open'){
+      linkOpen=true;
+      if(!linkColour)linkColour=LINK.initiator?1:2;   // only the first open of the match decides
+      allBuf=[];syncAsked=false;peerColour=0;updateLinkUI();
+      /* after a reconnect both sides say how many moves they have, and their colour. The side with fewer
+         sends "sync". On a fresh game both are 0 and there is nothing to compare, so both are skipped. */
+      if(moves.length){
+        queueSend('n,'+moves.length,function(v){if(v!=='sent')lostLink(v);});
+        queueSend('c,'+linkColour,function(v){if(v!=='sent')lostLink(v);});
+      }
+    }else{
+      linkOpen=false;linkWhy=r;
+      if(r==='cancelled'&&!moves.length)leaveMatch();   // nothing to keep: back to the start menu
+      else updateLinkUI();
+    }
+  },function(){openingLink=false;linkOpen=false;linkWhy='none';updateLinkUI();});
+}
+function leaveMatch(){
+  if(mode!=='link')return;
+  try{if(LINK&&LINK.state==='open')LINK.close();}catch(e){}
+  mode='solo';panelMode='menu';
+  linkColour=0;moves=[];allBuf=[];syncAsked=false;syncs=0;
+  linkOpen=false;openingLink=false;sendingMove=false;linkWhy='';sendQ=[];sendBusy=false;
+  showMenu();
+}
+function showMenu(){
+  mode='solo';panelMode='menu';linkOpen=false;linkColour=0;moves=[];allBuf=[];sendQ=[];
+  reset();                                            // a clean solo board behind the menu
+  hideResult();
+  updateButtons();
+  ov.classList.remove('hide');
+  titleMount();
+}
+/* the receiver of "sync" answers with the whole game (one message, or chunks of whole moves) */
+function sendAll(){
+  if(!linkOpen)return;
+  function sent(v){if(v!=='sent')lostLink(v);}
+  var pairs=[],i;
+  for(i=0;i<moves.length;i++)pairs.push(moves[i][0]+'.'+moves[i][1]);
+  var one='all,'+pairs.join(';');
+  if(one.length<=200){queueSend(one,sent);return;}   // ASCII only, so length is the byte count
+  i=0;
+  while(i<pairs.length){
+    var start=i+1,pre='all,'+start+',',chunk=[];
+    while(i<pairs.length){
+      var next=chunk.concat(pairs[i]);
+      if(pre.length+next.join(';').length>200)break;
+      chunk=next;i++;
+    }
+    if(!chunk.length){chunk=[pairs[i]];i++;}          // cannot happen with x,y < 15, but never loop forever
+    queueSend(pre+chunk.join(';'),sent);
+  }
+}
+function askSync(){                                  // I am missing stones: ask for the whole game once
+  if(!linkOpen||syncAsked)return;
+  syncAsked=true;syncs++;
+  queueSend('sync',function(v){if(v!=='sent')lostLink(v);});
+}
+function onCount(k){                                 // "n,<count>" arrives after every open
+  if(!linkOpen||over)return;
+  if(k>moves.length)askSync();                       // the peer has more: the side with fewer asks
+}
+function applyMoves(list){                           // rebuild the board from a whole game
+  var nb=emptyBoard(),i,m;
+  for(i=0;i<list.length;i++){
+    m=list[i];
+    if(!inb(m[0],m[1])||nb[m[1]][m[0]])return;       // malformed: keep the board we have
+    nb[m[1]][m[0]]=(i%2===0)?1:2;                    // move 1 is black, move 2 white, ...
+  }
+  b=nb;moves=list.slice();last=moves.length?moves[moves.length-1]:null;winLine=null;
+  if(peerColour)linkColour=3-peerColour;             // the game is the peer's: I am the other colour
+  /* the list may end on a winning stone this side never saw (its message was the one that was lost):
+     check the last move so both boards show the same result. checkWin() is the single-player one. */
+  if(!over&&moves.length){
+    var v=(moves.length-1)%2===0?1:2,lm=moves[moves.length-1];
+    if(checkWin(lm[0],lm[1],v)){endLinkGame(v===linkColour?'win':'lose');return;}
+  }
+  if(!over&&full()){endLinkGame('draw');return;}
+  updateLinkUI();
+}
+function onAll(text){                                // "all,..." or "all,<start>,..." (chunks)
+  if(!linkOpen||over)return;
+  var rest=text.slice(4),start=1,body=rest,comma=rest.indexOf(',');
+  if(comma>0&&/^\d+$/.test(rest.slice(0,comma))){start=+rest.slice(0,comma);body=rest.slice(comma+1);}
+  var raw=body?body.split(';'):[],list=[],i,mm;
+  for(i=0;i<raw.length;i++){
+    mm=/^(\d+)\.(\d+)$/.exec(raw[i]);
+    if(!mm||!inb(+mm[1],+mm[2]))return;              // one bad pair: keep what we have
+    list.push([+mm[1],+mm[2]]);
+  }
+  if(start===1)allBuf=[];                            // a fresh full game starts at move 1
+  if(start!==allBuf.length+1)return;                 // a chunk from elsewhere: wait for the next full one
+  allBuf=allBuf.concat(list);
+  syncAsked=false;
+  if(allBuf.length>moves.length)applyMoves(allBuf);   // replace only by a longer game; never shrink
+}
+function onMove(x,y,n){
+  if(!linkOpen||over)return;
+  if(n<=moves.length)return;                         // duplicate or already had it: ignore
+  if(n>moves.length+1){askSync();return;}            // a gap: ask for the whole game, do not guess
+  if(colourToMove()===linkColour)return;             // not the peer's turn (both moved at once): ignore
+  if(!inb(x,y)||b[y][x])return;                      // off the board or occupied: ignore
+  var v=colourToMove();
+  b[y][x]=v;last=[x,y];moves.push([x,y]);PAD.sfx('tick');  // the clock is the peer's; sound matches solo
+  if(checkWin(x,y,v)){endLinkGame(v===linkColour?'win':'lose');return;}
+  if(full()){endLinkGame('draw');return;}
+  updateLinkUI();
+}
+function onLinkMessage(data){
+  if(typeof data!=='string')return;                  // this app speaks text; PAD.link also allows bytes
+  if(data==='sync'){sendAll();return;}
+  if(data.indexOf('all,')===0){onAll(data);return;}
+  var m=/^n,(\d+)$/.exec(data);
+  if(m){onCount(+m[1]);return;}
+  m=/^c,([12])$/.exec(data);
+  if(m){peerColour=+m[1];return;}
+  m=/^m,(\d+),(\d+),(\d+)$/.exec(data);
+  if(m){onMove(+m[1],+m[2],+m[3]);return;}
+  /* anything else belongs to another version of this app: ignore it instead of breaking the game */
+}
+function endLinkGame(result){                        // result: 'win', 'lose' or 'draw', from this side
+  over=true;sendingMove=false;
+  turnTxt=result==='win'?TXT.linkWin:result==='lose'?TXT.linkLose:TXT.draw;
+  tipTxt=TXT.menuTip;
+  if(linkOpen)recTxt=TXT.linked;
+  resize();
+  PAD.sfx(result==='win'?'win':(result==='draw'?'ok':'lose'));
+  clearTimeout(resultT);
+  resultT=setTimeout(function(){
+    panelMode='link';
+    updateButtons();
+    showResult(turnTxt,result==='win'?TXT.linkWinnote:result==='lose'?TXT.linkLosenote:TXT.linkDrawnote,TXT.menu,'link');
+  },900);
+}
+function linkPlace(x,y){                             // a stone of mine in a match
+  if(!canMoveNow()||!inb(x,y)||b[y][x]||colourToMove()!==linkColour)return;
+  unpick();                                          // as in solo: the ring stops, the stone is down
+  var v=linkColour;
+  b[y][x]=v;last=[x,y];moves.push([x,y]);PAD.sfx('tap');
+  var n=moves.length;
+  if(checkWin(x,y,v))endLinkGame('win');
+  else if(full())endLinkGame('draw');
+  /* send whether or not the game just ended: the other side needs the last stone to see the same win */
+  sendingMove=true;updateLinkUI();
+  queueSend('m,'+x+','+y+','+n,function(r){
+    if(mode!=='link')return;
+    sendingMove=false;
+    if(r!=='sent')lostLink(r);
+    else if(!over)updateLinkUI();
+  });
+}
+function tap(x,y){if(mode==='link')linkPlace(x,y);else place(x,y);}
+/* PAD.on("link"): messages and the runtime's close reasons ("bye", "lost", "other-app", "timeout", "home") */
+if(typeof PAD!=='undefined'&&PAD.on)PAD.on('link',function(ev){
+  if(mode!=='link')return;
+  if(ev.type==='message'){onLinkMessage(ev.data);return;}
+  if(ev.type==='close'){
+    if(linkOpen)linkWhy=ev.reason||'lost';   // a close we started ("lost" already set) keeps its reason
+    linkOpen=false;sendingMove=false;sendQ=[];unpick();
+    updateLinkUI();                                  // the board stays; the bar offers 重新连接
+  }
+});
+/* a tiny hook for the Playwright tests: the board and match state as the page shows them, plus a way
+   to put a designed position on the board so a test reaches a result without playing the AI. The game
+   itself never reads or calls it. */
+window.__gomoku=function(){
+  var bs={},id;
+  for(id in BTNS)bs[id]={x:BTNS[id].x,y:BTNS[id].y,w:BTNS[id].w,h:BTNS[id].h};
+  return {board:b.map(function(r){return r.slice();}),moves:moves.length,colour:linkColour,mode:mode,
+    open:linkOpen,over:over,sending:sendingMove,syncs:syncs,initiator:LINK?!!LINK.initiator:false,
+    winLine:winLine?winLine.slice():null,wins:wins,size:L?L.S:0,pad:L?L.pad:0,cell:L?L.cell:0,
+    bx:L?L.bx:0,by:L?L.by:0,W:L?L.W:0,H:L?L.H:0,top:L?L.topH:0,bottom:L?L.botH:0,dpr:lastDpr,
+    buttons:bs,result:resultOn?{title:resultTitle,note:resultNote,label:resultLabel}:null};
+};
+window.__gomoku.layout=layoutFor;
+window.__gomoku.missingGlyphs=function(){
+  var miss={},list=[];
+  function walk(v){
+    if(typeof v==='string'){
+      Array.from(v).forEach(function(ch){if(!UIFONT.glyphs[ch]&&!miss[ch]){miss[ch]=1;list.push(ch);}});
+    }else if(v&&typeof v==='object'){for(var k in v)walk(v[k]);}
+  }
+  walk(TXT);
+  return list;
+};
+window.__gomoku.set=function(stones){
+  if(!Array.isArray(stones))return;
+  b=emptyBoard();over=false;busy=false;last=null;winLine=null;hover=null;hist=[];unpick();
+  for(var i=0;i<stones.length;i++){
+    var s=stones[i];
+    if(s&&inb(s[0],s[1]))b[s[1]][s[0]]=s[2]||0;
+  }
+  hideResult();
+  turnTxt=TXT.yours;tipTxt=TXT.tip;draw();
+};
+function resize(){
+  fit();
+  if(b)draw();
+}
+/* the stage can be sized after the app starts with no resize event (UI.md 13); two reads a frame */
+function watch(){
+  if(fit()){if(b)draw();}
+  if(window.requestAnimationFrame)window.requestAnimationFrame(watch);else setTimeout(watch,120);
+}
+fit();reset();updateButtons();titleMount();
+watch();
+(async function(){
+  try{
+    var v=await PAD.load('gomoku_wins');
+    if(v!==null&&!isNaN(+v)){wins=+v;recTxt=TXT.wins+wins;draw();}
+  }catch(e){}
+  if(titleMenu)titleMenu.set({note:wins>0?recTxt:TXT.titleNote});
+})();
+})();
+</script>
+</body>
+</html>
