@@ -135,6 +135,7 @@ test("kana-cards: the title has its key hint, and the mode label and guide stay 
     assert.equal(await frame.textContent("#mode"), lang === "en" ? "Home" : "首页");
     const titleHint = await frame.locator("#home canvas").getAttribute("aria-label");
     assert.ok(titleHint.includes(lang === "en" ? "A picks · SELECT script" : "选 · A 确定 · SELECT 切假名"));
+    assert.ok(titleHint.includes(lang === "en" ? "Hiragana" : "平假名"), "the final title item names the active script");
     await toTable(p, frame);
     assert.equal(await frame.textContent("#mode"), lang === "en" ? "List" : "字表");
     await assertGuideRow(frame, `${lang} list`);
@@ -144,6 +145,19 @@ test("kana-cards: the title has its key hint, and the mode label and guide stay 
     await assertGuideRow(frame, `${lang} quiz`);
     assert.deepEqual(errors, [], `${lang}: no page errors`);
   }
+});
+
+test("kana-cards: the final title item switches scripts without moving the selection", { skip, timeout: 90000 }, async (t) => {
+  const { p, frame, errors } = await open(t, "en");
+  await pickHome(p, frame, 3);
+  await frame.waitForFunction(() => document.querySelector("#script").textContent === "Katakana", null, { timeout: 5000 });
+  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Katakana"),
+    "the selected final item updates to the new script");
+  await pressPad(p, "select");
+  await frame.waitForFunction(() => document.querySelector("#script").textContent === "Hiragana", null, { timeout: 5000 });
+  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Hiragana"),
+    "SELECT still switches script on home");
+  assert.deepEqual(errors, [], "no page errors");
 });
 
 test("kana-cards: loading does not guess review status and an unreadable-save warning replaces the note", { skip, timeout: 90000 }, async (t) => {
@@ -503,6 +517,7 @@ test("kana-cards: 386 x 738 gives the title canvas the stage and the table the w
   });
   assert.equal(home.content, "362px");
   assert.deepEqual([home.title.w, home.title.h], [home.column.w, home.column.h], "the title fills its content area");
+  assert.deepEqual([home.column.w, home.column.h], [386, 738], "home title covers the stage with no header");
 
   const fits = await frame.evaluate(() => {
     const root = document.documentElement, main = document.querySelector("main");
