@@ -49,7 +49,7 @@ test("paper-tower app: asks lo-game for a fill screen with bands", () => {
   assert.match(src, /PT\.FRAME\.draw\(s, i, \{/, "the bands are the page frame");
   assert.doesNotMatch(src, /bandWall|bandFloor/, "the old brick wall and floor are gone");
   const html = read("registry/apps/paper-tower/index.html");
-  assert.match(html, /<script data-lo-title="0\.1\.2">/);
+  assert.match(html, /<script data-lo-title="0\.3\.0">/);
   assert.match(html, /<script data-lo-game="1\.5\.0">/);
 });
 

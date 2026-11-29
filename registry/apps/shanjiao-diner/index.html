@@ -699,8 +699,8 @@ var LoGame = (function () {
   };
 })();
 </script>
-<script data-lo-title="0.2.0">
-/* lo-title.js 0.2.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+<script data-lo-title="0.3.0">
+/* lo-title.js 0.3.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
  *
  * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
  * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
@@ -708,17 +708,24 @@ var LoGame = (function () {
  * dim. A move rolls the big word out and the next one in. Under it an ink bar holds one live line (the chosen item's
  * status, a locked item's reason, or the note) and the keys. The app's name may be painted into the sky the same way.
  *
+ * Three options change the look: theme "light" flips every tone this file paints (paper ground, ink letters), base
+ * decides what stands behind the menu (the fog, a fog that starts lower, a solid band, a framed plate, or nothing),
+ * and menu "list" shows every item at once with a cursor instead of the rolling drum.
+ *
  * Everything is drawn into one canvas with putImageData, in the four tones, with the lopix12 pixel font (the
  * data-lo-font block that tools/bundle-app.mjs writes after this one calls LoTitle.font). Nothing here touches PAD:
  * the app passes its button presses in with press(), so it keeps one PAD.on("press") of its own.
  *
  *   var menu = LoTitle.mount(canvas, {
  *     art: { w: 156, h: 156, px: tones, paint: function (px, t) {} }, // optional animation; tone indices 0-3
- *     title: { text: "矿工老张", sub: "钩金子", x: 17, y: 6, w: 86 },   // optional: the name, painted in the sky
+ *     title: { text: "矿工老张", sub: "钩金子", x: 17, y: 6, w: 86, scale: 3 }, // optional: the name, in the sky
  *     items: [{ label: "继续", status: "第 3 关" }, { label: "随机关", locked: true, reason: "通关 30 关后开放" }],
  *     index: 0,                              // the chosen item at first
  *     note: "最高 第 5 关",                   // the bar's line while the chosen item has no status
  *     hint: "选 · A 确定",                    // the keys, after the up / down arrows this file draws
+ *     theme: "dark",                         // "dark" (default) | "light"
+ *     base: "fog",                           // "fog" (default) | "short" | "band" | "plate" | "none"
+ *     menu: "drum",                          // "drum" (default) | "list"
  *     maxScale: 5,                           // optional: the chosen word at most 5 LCD pixels a font pixel
  *     onMove: function (i) {},               // item i is now the chosen one (play a sound here)
  *     onPick: function (i) {},               // A, START or a tap on the chosen word
@@ -731,11 +738,12 @@ var LoGame = (function () {
  * The canvas is sized by the app's CSS (give it the whole screen, or the area under a top bar); this file reads its
  * size on mount and on every resize, and forgets it once the canvas leaves the page. An app that mounts a title on
  * a screen it will leave calls destroy() so the resize listener, the pointer listeners and any queued frame go.
- * Touch: a tap on the chosen word picks, a tap on a small word rolls to it, a finger dragged up or down turns the menu.
+ * Touch: a tap on the chosen word picks, a tap on a small word rolls to it (in a list, chooses it), a finger dragged
+ * up or down turns a drum menu (a list does not drag).
  */
 var LoTitle = (function () {
   "use strict";
-  var VERSION = "0.2.0";
+  var VERSION = "0.3.0";
   var CODE = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];   /* paper, mid, dark, ink */
   var ROLL_MS = 130, SHAKE_MS = 320, FLASH_MS = 160, REASON_MS = 1500;
 
@@ -868,9 +876,10 @@ var LoTitle = (function () {
     return (mk.ring = { w: w, h: h, m: ring });
   }
 
-  /* pixel pictures: a padlock (its inside ink) and the up / down arrows of the key line */
+  /* pixel pictures: a padlock (its inside ink), the up / down arrows of the key line and the list's cursor */
   var LOCK = ["..###..", ".#...#.", ".#...#.", "#######", "#..#..#", "#.###.#", "#..#..#", "#.....#", "#######"];
   var ARROWS = ["..#.......#..", ".###......#..", "#####.....#..", "..#.......#..", "..#.....#####", "..#......###.", "..#.......#.."];
+  var CURSOR = ["#....", "##...", "###..", "####.", "###..", "##...", "#...."];
 
   function mount(canvas, opts) {
     var o = {}, ready = false, cw = 1, ch = 1, dpr = 1, K = 1, N = 2, F = 1, NF = 2, cropX = 0;
@@ -879,11 +888,16 @@ var LoTitle = (function () {
     var stripTop = 0, edge = 1, recY = 0, hintY = 0, inkPrev = 0, slotName = 0, inkNext = 0;
     var fogTop = 0, fogSpan = 1, paintTop = 0, fogAdd = null, dust = null, groundBase = null;
     var softTop = 0, softRamp = 1, clipBot = 0;   /* a word thins out above softTop and hides under the bar */
+    var light = false, base = "fog", list = false;   /* which of the three looks this mount draws */
     var st = { pos: 0, from: 0, to: 0, t0: null, dur: ROLL_MS, dir: 1, moving: false, seen: 0,
       flashT0: 0, shakeT0: 0, reasonIdx: -1, reasonTimer: null, drag: null };
     var raf = null, fullNext = true, hits = [], dead = false;
     var visibilityListening = false;
     var animationStart = (typeof performance !== "undefined" && performance.now) ? performance.now() : null, lastPaintAt = null;
+
+    /* every tone this file paints goes through this: a light title is the same screen with paper and ink swapped,
+       so the cover keeps its own tones and everything drawn over it flips */
+    function ui(t) { return light ? 3 - t : t; }
 
     function items() { return o.items || []; }
     function hasPaint() { return !!(o.art && typeof o.art.paint === "function"); }
@@ -949,11 +963,11 @@ var LoTitle = (function () {
        at seamAt of the letters' height, through three rows of 4 x 4 dither (locked: a tone darker) */
     function sign(buf, mk, x, y, unit, alpha, seamAt, locked) {
       if (alpha > 0.02) {
-        plotMask(buf, mk, x + 2 * unit, y + 2 * unit, unit, function (lx, ly) { return fade(lx, ly, alpha) ? 3 : -1; });
-        plotMask(buf, ringOf(mk), x - unit, y - unit, unit, flat(3));
+        plotMask(buf, mk, x + 2 * unit, y + 2 * unit, unit, function (lx, ly) { return fade(lx, ly, alpha) ? ui(3) : -1; });
+        plotMask(buf, ringOf(mk), x - unit, y - unit, unit, flat(ui(3)));
       }
       var g0 = mk.top + Math.round((mk.bot - mk.top + 1) * seamAt), g1 = g0 + 3;
-      var c1 = locked ? 1 : 0, c2 = locked ? 2 : 1;
+      var c1 = ui(locked ? 1 : 0), c2 = ui(locked ? 2 : 1);
       plotMask(buf, mk, x, y, unit, function (lx, ly) {
         if (!fade(lx, ly, alpha)) return -1;
         if (ly < g0) return c1;
@@ -967,22 +981,38 @@ var LoTitle = (function () {
        little wider (cropped evenly at the sides), and as tall as it comes; under it the ground goes on. N is one font
        pixel of the small words (two LCD pixels), F of the big word (one LCD pixel), NF of the bar. */
     function chosenMask(label, sc) { return mask(label, sc, fitGap(label, sc, hasCJK(label) ? 8 : 4, cw - 12 * F, F)); }
-    function menuHeight(sc) { return 2 * INK + Math.round(11.5 * sc) * F + 8 * N; }
+    function menuHeight(sc) { return list ? listHeight(sc) : 2 * INK + Math.round(11.5 * sc) * F + 8 * N; }
+    /* a list stacks every item, one row each: the small rows, then the chosen row's bigger box */
+    function listHeight(sc) { return Math.max(0, items().length - 1) * (INK + 4 * N) + Math.round(11.5 * sc) * F + 4 * N; }
+    function cursorUnit(sc) { return Math.max(N, Math.round(F * sc / 3)); }
+    function widestChosen(sc) {
+      var its = items(), w = 0;
+      for (var i = 0; i < its.length; i++) w = Math.max(w, chosenMask(its[i].label, sc).w * F);
+      return w;
+    }
+    function blockWidth(sc) { return cursorUnit(sc) * 5 + 3 * N + widestChosen(sc); }
     /* the menu stands in the middle between the calm row and the bar when it fits there, else it hangs off the bar */
     function menuStart(sc) {
-      var mh = menuHeight(sc), start = stripTop - mh, floor = calm * K;
+      /* a plate needs its own margin round the words, so the panel never runs into the bar */
+      var pad = base === "plate" ? 6 * N : 0;
+      var mh = menuHeight(sc) + 2 * pad, start = stripTop - mh, floor = calm * K;
       if (aw && floor + mh <= stripTop) start = Math.round(floor + (stripTop - floor - mh) / 2);
-      return Math.max(0, start);
+      return Math.max(0, start) + pad;
     }
     function fits(sc) {
-      var its = items();
-      for (var i = 0; i < its.length; i++) if (chosenMask(its[i].label, sc).w * F > cw - 12 * F) return false;
+      var its = items(), i;
+      /* a list must also keep its cursor and its widest word inside the screen */
+      if (list) return blockWidth(sc) <= cw - 8 * N;
+      for (i = 0; i < its.length; i++) if (chosenMask(its[i].label, sc).w * F > cw - 12 * F) return false;
       return true;
     }
     function layout() {
       var r = canvas.getBoundingClientRect(), art = o.art;
       dpr = window.devicePixelRatio || 1;
       cw = Math.max(8, Math.round(r.width * dpr)); ch = Math.max(8, Math.round(r.height * dpr));
+      light = o.theme === "light";
+      base = o.base === "short" || o.base === "band" || o.base === "plate" || o.base === "none" ? o.base : "fog";
+      list = o.menu === "list";
       if (canvas.width !== cw) canvas.width = cw;
       if (canvas.height !== ch) canvas.height = ch;
       aw = art ? art.w : 0; ah = art ? art.h : 0;
@@ -997,20 +1027,28 @@ var LoTitle = (function () {
         stripTop = ch - (edge + 2 * inkF + 4 * NF);
         recY = stripTop + edge + NF;
         hintY = recY + inkF + Math.round(1.6 * NF);
-        /* the biggest chosen word that fits the width and keeps the menu off the picture's upper 40 percent;
-           maxScale caps it, in LCD (CSS) pixels a font pixel; without it the cap is 5 */
-        var cap = o.maxScale > 0 ? Math.max(2, Math.floor(o.maxScale * dpr / F)) : Math.max(2, Math.floor(5 * dpr / F)), clear = Math.round(ah * 0.4) * K;
+        /* the biggest chosen word that fits the width and keeps the menu off the picture's upper 40 percent (a list: 32);
+           maxScale caps it, in LCD (CSS) pixels a font pixel; without it the cap is 3 */
+        var cap = o.maxScale > 0 ? Math.max(2, Math.floor(o.maxScale * dpr / F)) : Math.max(2, Math.floor(3 * dpr / F)), clear = Math.round(ah * (list ? 0.32 : 0.4)) * K;   /* a list is taller: it may climb a little higher */
         S = 2;
         for (var sc = cap; sc > 2; sc--) if (fits(sc) && menuStart(sc) >= clear) { S = sc; break; }
         BIG = Math.round(11.5 * S) * F;
         inkPrev = menuStart(S);
-        slotName = inkPrev + INK + 4 * N;
-        inkNext = slotName + BIG + 4 * N;
-        /* the fog rises a little above the calm part of the picture and is thick before the menu */
+        if (list) {
+          /* the block's top; the chosen row's own place moves with the index, so only the block is fixed */
+          slotName = inkPrev;
+          inkNext = inkPrev + menuHeight(S);
+        } else {
+          slotName = inkPrev + INK + 4 * N;
+          inkNext = slotName + BIG + 4 * N;
+        }
+        /* the fog rises a little above the calm part of the picture and is thick before the menu; "short" keeps it
+           under the menu, so the picture stays clear further down */
         fogTop = Math.max(0, Math.min(inkPrev - 12 * K, Math.round(calm * 0.84) * K));
+        if (base === "short") fogTop = Math.max(fogTop, inkPrev - 8 * K);
         fogSpan = Math.max(1, inkPrev - fogTop);
         /* what a frame repaints: from where a rolling word can still show (it is gone softRamp above softTop) down */
-        paintTop = Math.max(0, inkPrev - 13 * N);
+        paintTop = Math.max(0, list ? inkPrev - 4 * N : inkPrev - 13 * N);
       }
       cropY = 0;
       calm = baseCalm;
@@ -1058,15 +1096,17 @@ var LoTitle = (function () {
     }
     /* Fog and dust depend on the layout, not on the changing cover pixels. Keep their exact tone steps so
        animated covers only do the per-pixel work needed to apply the new picture. */
+    function foggy() { return base === "fog" || base === "short"; }
     function cacheFog() {
       if (!aw) { fogAdd = dust = groundBase = null; return; }
-      var rows = Math.ceil(ch / K) + 1, x, y, hs = 2463534242;
+      var rows = Math.ceil(ch / K) + 1, x, y, hs = 2463534242, fog = foggy();
       fogAdd = new Uint8Array(aw * rows);
       dust = new Uint8Array(aw * rows);
       groundBase = new Uint8Array(aw * rows);
       for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
         hs ^= hs << 13; hs ^= hs >>> 17; hs ^= hs << 5;
-        if (y + cropY >= ah) groundBase[y * aw + x] = ground(x, y + cropY);
+        if (y + cropY >= ah) groundBase[y * aw + x] = ui(ground(x, y + cropY));
+        if (!fog) continue;
         var f = fogAt(x, y, y * K + K * 0.5), k = 0;
         if (f > 0) {
           var lv = f * 3;
@@ -1076,6 +1116,7 @@ var LoTitle = (function () {
         }
         fogAdd[y * aw + x] = k;
       }
+      if (!fog) return;
       var seed = 20261;
       for (var i = 0; i < 30; i++) {
         seed = (seed * 1103515245 + 12345) & 0x7fffffff;
@@ -1093,8 +1134,10 @@ var LoTitle = (function () {
         for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
           var sourceY = y + cropY;
           var t = sourceY < ah ? art.px[sourceY * aw + x] & 3 : groundBase[y * aw + x];
-          t = Math.min(3, t + fogAdd[y * aw + x]);
-          if (dust[y * aw + x] && t > 1) t = 1;
+          /* the fog darkens a dark title and lightens a light one */
+          if (light) t = Math.max(0, t - fogAdd[y * aw + x]);
+          else t = Math.min(3, t + fogAdd[y * aw + x]);
+          if (dust[y * aw + x]) { if (light) { if (t < 2) t = 2; } else if (t > 1) t = 1; }
           pic[y * aw + x] = t;
         }
         for (y = 0; y < rows && y * K < ch; y++) {
@@ -1106,13 +1149,17 @@ var LoTitle = (function () {
           }
         }
         if (o.title && o.title.text) name(o.title);
-      } else bg.fill(3);
+      } else bg.fill(ui(3));
+      if (base === "band") band();
+      else if (base === "plate") plateArt();
       bar();
     }
-    /* the name in the sky, painted like the chosen word: four LCD pixels a font pixel, fewer when it is wider than
-       w; x / y / w in picture pixels (x left out: centred); sub is a second line under it at half that size */
+    /* the name in the sky, painted like the chosen word: three LCD pixels a font pixel (or title.scale, 1 to 6),
+       fewer when it is wider than w; x / y / w in picture pixels (x left out: centred); sub is a second line under it
+       at half that size */
     function name(tt) {
       var w = (tt.w || aw - 16) * K, top = (tt.y !== undefined ? tt.y : 6) * K;
+      var first = typeof tt.scale === "number" && tt.scale >= 1 && tt.scale <= 6 ? Math.round(tt.scale) : 3;
       function line(str, sc, gap0, y) {
         var unit = F;
         while (sc > 1 && mask(str, sc, 0).w * unit > w) sc--;
@@ -1121,53 +1168,86 @@ var LoTitle = (function () {
         sign(bg, mk, x - mk.left * unit, y - mk.top * unit, unit, 1, 0.86, false);
         return y + (mk.bot - mk.top + 1) * unit;
       }
-      var bottom = line(tt.text, 4, hasCJK(tt.text) ? 6 : 2, top);
+      var bottom = line(tt.text, first, hasCJK(tt.text) ? 6 : 2, top);
       if (tt.sub) line(tt.sub, 2, hasCJK(tt.sub) ? 4 : 3, bottom + 8 * F);
+    }
+    /* base "band": a solid strip under the picture, its top edge a double rule */
+    function band() {
+      var top = Math.max(0, inkPrev - 5 * N);
+      var a = Math.min(stripTop, top + edge), b = Math.min(stripTop, a + edge), c = Math.min(stripTop, b + F);
+      bg.fill(ui(3), top * cw, stripTop * cw);
+      bg.fill(ui(1), top * cw, a * cw);
+      bg.fill(ui(3), a * cw, b * cw);
+      bg.fill(ui(1), b * cw, c * cw);
+    }
+    /* base "plate": a framed panel behind the menu only, its four corners cut so the picture shows through */
+    function plateArt() {
+      var cn = N, w = Math.min(cw - 8 * N, Math.max(Math.round(cw * 0.6), (list ? blockWidth(S) : widestChosen(S)) + 16 * N));
+      var x0 = Math.round((cw - w) / 2), x1 = x0 + w;
+      var y0 = Math.max(0, inkPrev - 4 * N), y1 = Math.min(stripTop, (list ? inkNext : inkNext + INK) + 4 * N);
+      var y, a, b;
+      if (x1 <= x0 || y1 - y0 < 3 * cn) return;
+      for (y = y0; y < y1; y++) {
+        var corner = y < y0 + cn || y >= y1 - cn;
+        a = corner ? x0 + cn : x0; b = corner ? x1 - cn : x1;
+        if (b > a) bg.fill(ui(3), y * cw + a, y * cw + b);
+      }
+      /* an inner rule a font pixel wide, inset a font pixel from the panel's edge */
+      var f1 = y0 + cn, f2 = y0 + 2 * cn, g1 = y1 - 2 * cn, g2 = y1 - cn;
+      for (y = f1; y < f2; y++) bg.fill(ui(1), y * cw + x0 + cn, y * cw + x1 - cn);
+      for (y = g1; y < g2; y++) bg.fill(ui(1), y * cw + x0 + cn, y * cw + x1 - cn);
+      for (y = f2; y < g1; y++) {
+        bg.fill(ui(1), y * cw + x0 + cn, y * cw + x0 + 2 * cn);
+        bg.fill(ui(1), y * cw + x1 - 2 * cn, y * cw + x1 - cn);
+      }
     }
     /* the bar: ink, its top edge dark with a few mid points, and the keys on its lower line */
     function bar() {
-      bg.fill(3, stripTop * cw, ch * cw);
-      bg.fill(2, stripTop * cw, (stripTop + edge) * cw);
-      for (var x = 0; x < cw; x++) if (dither(x, (stripTop / K) | 0, 0.3)) bg[stripTop * cw + x] = 1;
+      bg.fill(ui(3), stripTop * cw, ch * cw);
+      bg.fill(ui(2), stripTop * cw, (stripTop + edge) * cw);
+      for (var x = 0; x < cw; x++) if (dither(x, (stripTop / K) | 0, 0.3)) bg[stripTop * cw + x] = ui(1);
       if (o.hint) {
         var hint = mask(o.hint, 1, fitGap(o.hint, 1, hasCJK(o.hint) ? 2 : 1, cw - 40 * NF, NF));
         var hx = Math.round((cw - (16 + hint.w) * NF) / 2);
-        picture(bg, ARROWS, hx, hintY + Math.round(2.5 * NF), NF, 1, undefined, 1);
-        plotMask(bg, hint, hx + 16 * NF, hintY - hint.top * NF, NF, flat(1));
+        picture(bg, ARROWS, hx, hintY + Math.round(2.5 * NF), NF, ui(1), undefined, 1);
+        plotMask(bg, hint, hx + 16 * NF, hintY - hint.top * NF, NF, flat(ui(1)));
       }
     }
 
     /* ---------- the moving part: the menu and the bar's live line ---------- */
-    function label(buf, idx, inkTop, alpha) {
+    function label(buf, idx, inkTop, alpha, left) {
       var it = items()[idx], mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, cw - 10 * N, N));
-      var x = Math.round((cw - mk.w * N) / 2) - mk.left * N, y = inkTop - mk.top * N;
-      plotMask(buf, mk, x + N, y + N, N, function (lx, ly) { return fade(lx, ly, alpha) ? 3 : -1; });
-      plotMask(buf, mk, x, y, N, function (lx, ly) { return fade(lx, ly, alpha) ? 1 : -1; });
-      if (it.locked) picture(buf, LOCK, x + (mk.right + 2) * N, inkTop - N, N, 1, 3, alpha);
+      var x = left !== undefined ? left - mk.left * N : Math.round((cw - mk.w * N) / 2) - mk.left * N, y = inkTop - mk.top * N;
+      /* with nothing behind the menu a small word needs the big word's ring to read on the picture */
+      if (base === "none") plotMask(buf, ringOf(mk), x - N, y - N, N, flat(ui(3)));
+      plotMask(buf, mk, x + N, y + N, N, function (lx, ly) { return fade(lx, ly, alpha) ? ui(3) : -1; });
+      plotMask(buf, mk, x, y, N, function (lx, ly) { return fade(lx, ly, alpha) ? ui(1) : -1; });
+      if (it.locked) picture(buf, LOCK, x + (mk.right + 2) * N, inkTop - N, N, ui(1), ui(3), alpha);
       hits.push({ i: idx, x0: x - 4 * N, y0: inkTop - 3 * N, x1: x + mk.w * N + 6 * N, y1: inkTop + INK + 3 * N });
     }
-    function chosen(buf, idx, slotY, alpha, flash, xOff) {
+    function chosen(buf, idx, slotY, alpha, flash, xOff, left) {
       var it = items()[idx], mk = chosenMask(it.label, S), inkH = (mk.bot - mk.top + 1) * F;
-      var x = Math.round((cw - (mk.right - mk.left + 1) * F) / 2) - mk.left * F + xOff;
+      var x = left !== undefined ? left - mk.left * F + xOff : Math.round((cw - (mk.right - mk.left + 1) * F) / 2) - mk.left * F + xOff;
       var y = slotY + Math.round((BIG - inkH) / 2) - mk.top * F;
       sign(buf, mk, x, y, F, alpha, it.locked ? 0.8 : 0.72, !!it.locked);
       if (flash && alpha > 0.5) {
         /* the pick: the letters flash to paper, with a bar of light under the word */
-        plotMask(buf, mk, x, y, F, function (lx, ly) { return dither(lx, ly, 0.6) ? 0 : -1; });
+        plotMask(buf, mk, x, y, F, function (lx, ly) { return dither(lx, ly, 0.6) ? ui(0) : -1; });
         var by = slotY + BIG + 2 * F, x0 = x + mk.left * F - 3 * F, x1 = x0 + (mk.right - mk.left + 1) * F + 6 * F;
         for (var px = Math.max(0, x0); px < Math.min(cw, x1); px++) for (var q = 0; q < 2 * F; q++) {
           var gy = by + q;
-          if (gy >= 0 && gy < ch && dither(px, gy, 0.55 - q * 0.2)) buf[gy * cw + px] = 0;
+          if (gy >= 0 && gy < ch && dither(px, gy, 0.55 - q * 0.2)) buf[gy * cw + px] = ui(0);
         }
       }
       if (it.locked) {
         var lu = Math.max(2, Math.round(inkH * 0.5 / 9));
-        picture(buf, LOCK, x + (mk.right + 8) * F, slotY + Math.round((BIG - 9 * lu) / 2), lu, flash ? 0 : 1, 3, alpha);
+        picture(buf, LOCK, x + (mk.right + 8) * F, slotY + Math.round((BIG - 9 * lu) / 2), lu, ui(flash ? 0 : 1), ui(3), alpha);
       }
     }
     function menu(buf, t) {
       var n = items().length, shx = 0, flash = false;
       hits = [];
+      if (list) { listMenu(buf, t); return; }
       if (!n) return;
       if (st.shakeT0) {
         var sp = (t - st.shakeT0) / SHAKE_MS;
@@ -1200,6 +1280,38 @@ var LoTitle = (function () {
       clipBot = 0;
       hits.push({ i: nearest, x0: 0, y0: slotName - 2 * F, x1: cw, y1: slotName + BIG + 2 * F });
     }
+    /* menu "list": every item at once, one row each, the chosen one big with a cursor beside it; no rolling */
+    function listMenu(buf, t) {
+      var its = items(), n = its.length, shx = 0, flash = false;
+      hits = [];
+      if (!n) return;
+      if (st.shakeT0) {
+        var sp = (t - st.shakeT0) / SHAKE_MS;
+        if (sp >= 1) st.shakeT0 = 0;
+        else shx = Math.round(Math.sin(sp * Math.PI * 5) * 3 * F * (1 - sp));
+      }
+      if (st.flashT0) { if (t - st.flashT0 >= FLASH_MS) st.flashT0 = 0; else flash = true; }
+      clipBot = stripTop;
+      var cur = clampIndex(st.pos), cu = cursorUnit(S), bw = blockWidth(S);
+      var bx = Math.round((cw - bw) / 2), wx = bx + cu * 5 + 3 * N;
+      var rows = [], y = inkPrev, i;
+      for (i = 0; i < n; i++) {
+        var h = (i === cur ? BIG : INK) + 4 * N;
+        rows.push({ y: y, h: h });
+        if (i === cur) chosen(buf, i, y, 1, flash, shx, wx);
+        else label(buf, i, y, 1, wx);
+        y += h;
+      }
+      /* the cursor sits left of the chosen word, centred on its ink */
+      var mk = chosenMask(its[cur].label, S), inkH = (mk.bot - mk.top + 1) * F;
+      var cy = rows[cur].y + Math.round((BIG - inkH) / 2) + Math.round(inkH / 2);
+      picture(buf, CURSOR, bx, Math.round(cy - 7 * cu / 2), cu, ui(0), undefined, 1);
+      clipBot = 0;
+      /* one box per row, wider than the block so a finger has room (the words' own boxes go) */
+      var x0 = bx - 6 * N, x1 = bx + bw + 6 * N;
+      hits = [];
+      for (i = 0; i < n; i++) hits.push({ i: i, x0: x0, y0: rows[i].y, x1: x1, y1: rows[i].y + rows[i].h });
+    }
     /* the bar's live line: a locked item's reason (paper, for a moment), the chosen item's status, or the note */
     function liveLine(buf) {
       var its = items(), it = its[clampIndex(st.pos)], text = o.note, tone = 1;
@@ -1208,7 +1320,7 @@ var LoTitle = (function () {
       if (!text) return;
       text = String(text);
       var mk = mask(text, 1, fitGap(text, 1, hasCJK(text) ? 2 : 1, cw - 8 * NF, NF));
-      plotMask(buf, mk, Math.round((cw - mk.w * NF) / 2) - mk.left * NF, recY - mk.top * NF, NF, flat(tone));
+      plotMask(buf, mk, Math.round((cw - mk.w * NF) / 2) - mk.left * NF, recY - mk.top * NF, NF, flat(ui(tone)));
     }
 
     var COL32 = CODE.map(function (c) { return (0xff000000 | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0; });
@@ -1279,6 +1391,19 @@ var LoTitle = (function () {
       kick();
       return true;
     }
+    /* a list has no roll: the cursor moves at once */
+    function jumpTo(target) {
+      if (!items().length) return false;
+      target = clampIndex(target);
+      var d = target - current();
+      if (d === 0) return false;
+      st.pos = st.from = st.to = target;
+      st.dir = d > 0 ? 1 : -1;
+      st.t0 = null; st.moving = false;
+      moved(target);
+      kick();
+      return true;
+    }
     function pick(i) {
       var it = items()[i];
       if (!it) return;
@@ -1299,7 +1424,11 @@ var LoTitle = (function () {
     }
     function press(b) {
       if (dead) return false;
-      if (b === "up" || b === "down") { rollTo(current() + (b === "down" ? 1 : -1)); return true; }
+      if (b === "up" || b === "down") {
+        var to = current() + (b === "down" ? 1 : -1);
+        if (list) jumpTo(to); else rollTo(to);
+        return true;
+      }
       if (b === "a" || b === "start") { pick(current()); return true; }
       return false;
     }
@@ -1320,7 +1449,7 @@ var LoTitle = (function () {
       if (!d) return;
       var dy = at(e).y - d.y;
       if (!d.moved && Math.abs(dy) > 6 * dpr) d.moved = true;
-      if (!d.moved) return;
+      if (!d.moved || list) return;
       st.moving = false;
       st.dir = dy < 0 ? 1 : -1;
       st.pos = Math.max(0, Math.min(items().length - 1, d.start - dy / (BIG * 1.1)));
@@ -1336,11 +1465,12 @@ var LoTitle = (function () {
         for (var i = 0; i < hits.length; i++) {
           var r = hits[i];
           if (p.x < r.x0 || p.x > r.x1 || p.y < r.y0 || p.y > r.y1) continue;
-          if (r.i === current()) pick(r.i); else rollTo(r.i);
+          if (r.i === current()) pick(r.i); else if (list) jumpTo(r.i); else rollTo(r.i);
           return;
         }
         return;
       }
+      if (list) return;   /* a list does not drag */
       /* let go: the menu settles on the nearest item */
       var target = clampIndex(st.pos);
       st.from = st.pos; st.to = target; st.dir = target >= st.pos ? 1 : -1;

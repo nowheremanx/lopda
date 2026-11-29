@@ -527,7 +527,7 @@ const LoGame = runScript("sdk/lo-game.js").LoGame;
 
 test("klotski app: asks lo-game for a fill screen with bands", () => {
   assert.match(read("registry/apps/klotski/src/game.js"), /LoGame\.create\(\{[^}]*fill: true, bands: paintBands/);
-  assert.match(read(APP_REL), /<script data-lo-title="0\.2\.0">/);
+  assert.match(read(APP_REL), /<script data-lo-title="0\.3\.0">/);
 });
 
 test("klotski app: the fitted stage covers all five phone sizes", async () => {

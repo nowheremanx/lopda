@@ -50,7 +50,7 @@ test("the title uses LoTitle over the turning tower, with the same choices and n
   assert.match(main, /if \(!savesReady\)/);
   assert.doesNotMatch(main, /game\.scene\("trial"/);
   const manifest = JSON.parse(read("registry/apps/zhenyao-tower/manifest.json"));
-  assert.equal(manifest.version, "0.5.0");
+  assert.equal(manifest.version, "0.5.1");
 });
 
 /* ---------- the story and its maps (src/story.js) ---------- */

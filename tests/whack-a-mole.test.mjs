@@ -46,7 +46,7 @@ test("whack-a-mole: the title uses lo-title and the remaining overlay covers the
   assert.ok(!/id="hud"/.test(html), "no HTML HUD row");
   assert.ok(/id="ovbody"/.test(html), "the overlay scrolls its body");
   assert.ok(!/id="ovhint"/.test(html), "no separate HTML key hint");
-  assert.match(html, /<script data-lo-title="0\.2\.0">[\s\S]*?<\/script>/, "the released title framework is bundled");
+  assert.match(html, /<script data-lo-title="0\.3\.0">[\s\S]*?<\/script>/, "the released title framework is bundled");
   assert.match(html, /PAD\.on\("press"/, "the title forwards its menu keys");
   assert.ok(!/id="title-art"|id="title-name"|id="title-slot"/.test(html), "no separate title picture or name");
   const css = /<style>([\s\S]*?)<\/style>/.exec(html)[1];
