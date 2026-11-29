@@ -186,7 +186,7 @@ var LearnViews = (function () {
   }
 
   /* the path: the lessons as stones on a winding road, unit by unit, scrolled by m.scroll.
-     m.path: { head, foot, units: [{ name, lessons: [{ n, label, state: "done" | "now" | "open" | "lock" }] }] },
+     m.path: { tabs: [{ id, label, on }], foot, units: [{ name, lessons: [{ n, label, state: "done" | "now" | "open" | "lock" }] }] },
      m.blink: the current stone's tag shows on even ticks. Returns { targets, height (the road's full height), nowY (the current stone's place on it), view (the height shown) }. */
   function path(s, m, T) {
     var out = [], p = m.path, col = s.column(), head = 24, foot = 24, cx = col.x + Math.floor(col.w / 2);
@@ -217,12 +217,23 @@ var LearnViews = (function () {
       y += 6;
     });
     var height = y + (m.scroll || 0) - head + foot;
-    /* the bands over the road: the script and back key on top, today's goal and the streak below */
+    /* the bands over the road: the back key and the two scripts' tabs on top, today's goal and the streak below */
     s.rect(0, 0, s.W, head, s.INK);
     var back = { x: col.x, y: 1, w: 26, h: 22 };
     s.text("←", back.x + 4, 6, s.PAPER, 1);
-    s.text(s.clip(p.head, col.w - 32, 1), col.x + 30, 6, s.PAPER, 1);
-    out.unshift({ id: "back", r: back, skip: true });
+    /* the two scripts as tabs: the one shown is a paper tab, a tap on the other switches the road */
+    var tw = Math.floor((col.w - 32) / 2), tabs = [];
+    p.tabs.forEach(function (t, k) {
+      var r = { x: col.x + 30 + k * (tw + 2), y: 2, w: tw, h: head - 2 };
+      if (t.on) { s.rect(r.x, r.y, r.w, r.h, s.PAPER); s.center(s.clip(t.label, r.w - 4, 1), r.x, r.w, 6, s.INK, 1); }
+      else {
+        s.frame(r.x, r.y + 1, r.w, r.h - 3, s.MID);
+        if (focusOn(m, t.id)) s.frame(r.x + 1, r.y + 2, r.w - 2, r.h - 5, s.PAPER);
+        s.center(s.clip(t.label, r.w - 4, 1), r.x, r.w, 6, s.PAPER, 1);
+        tabs.push({ id: t.id, r: r, skip: true });
+      }
+    });
+    out.unshift.apply(out, [{ id: "back", r: back, skip: true }].concat(tabs));
     s.rect(0, s.H - foot, s.W, foot, s.DARK);
     s.text(s.clip(p.foot, col.w, 1), col.x, s.H - foot + 6, s.PAPER, 1);
     return { targets: out, height: height, nowY: nowY, view: s.H - head - foot };
