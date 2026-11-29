@@ -10,7 +10,7 @@ A four-tone handheld that lives on your phone. Hi-PDA's low-fidelity cousin.
 
 **Gallery:** [the best store apps, a cover and a short film each](https://nowheremanx.github.io/lopda/gallery/)
 
-![Lo-PDA on a phone: the home screen, the camera's dithered live viewfinder, a developed colour photo in the darkroom, and a sliding puzzle made from that photo](docs/images/screens.png)
+![Lo-PDA on its home screen, beside the title screens of eight store apps: Lost Deck, Fake Yu, Kana, Oracle, Mole Bop, Tune Up, Pagoda and DailyBox](docs/images/readme-hero.png)
 
 Lo-PDA is a Progressive Web App styled as a fictional 1986 PDA: a green LCD that shows four tones and nothing else,
 a D-pad, A and B, SELECT and START on its chin, and a HOME key. It comes with a store of small community apps (games,
@@ -21,7 +21,7 @@ and no tracking, and it works offline. The app spec is frozen as 1.0, so apps wr
 
 ## What's inside
 
-![Notes with today's diary, the calendar with lunar dates and a folded corner on days with a diary, a dictionary entry, and a page of Alice in Wonderland in the reader](docs/images/builtins.png)
+![Six built-ins: Notes on today's diary, the calendar, a dictionary entry, a page of Alice in Wonderland, the pet in its room, and Tape4's melody grid](docs/images/readme-builtins.png)
 
 | Built-in | 内置 | What it does |
 |---|---|---|
@@ -42,11 +42,9 @@ and no tracking, and it works offline. The app spec is frozen as 1.0, so apps wr
 
 **Controllers.** A Bluetooth controller (Joy-Con, Pro Controller, Xbox, PlayStation), a page turner or a keyboard paired to the phone presses the same keys as the chin buttons, in the built-ins and in store games that use the chin buttons: play with real buttons, or turn the reader's pages with a remote from across the room. Settings → Controller lets you choose which button is which.
 
-![The pet in its room, the demo tune in Tape4, the Tuner's dial on a station, and a short exchange in Radio with a 16 × 16 picture of a boat](docs/images/more.png)
-
 ## The app store
 
-![Three store apps in play, LostDeck, Fake Yu and Paper Tower, and the store's list](docs/images/apps.png)
+![Four store apps in use: a fight in Lost Deck, a kana quiz, Tune Up on an in-tune low E, and the day's almanac in Oracle](docs/images/readme-apps.png)
 
 Twenty-two apps today, all open source and all made for Lo-PDA:
 
@@ -171,7 +169,7 @@ Every change should take a decision away from the user, or at least not add one.
 no previews, one development per roll, frames you can't edit. The limits are the point.
 Why things are the way they are: [`docs/decisions.md`](docs/decisions.md).
 
-<sub>The screenshots were made in a desktop browser by `tools/readme-shots.mjs` (`--lang=zh` for the Chinese ones), with the camera fed a lake drawn in code. The Tuner's streams are a silent stand-in, and the Radio shot is two tabs of one browser talking through a stand-in for the sound link.</sub>
+<sub>The screenshots were made in a desktop browser by `tools/readme-shots.mjs` (`--lang=zh` for the Chinese ones). The store apps' title screens and moments of play come from the gallery's films (`tools/gallery-shots.mjs`); the tuner there hears a note sent in code, not a microphone.</sub>
 
 ## License
 
