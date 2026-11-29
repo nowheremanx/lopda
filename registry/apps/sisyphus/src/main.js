@@ -35,6 +35,7 @@ if (PAD && PAD.on) {
 
 var S = {
   loaded: false,
+  saveUnreadable: false,
   mode: "title",
   p: 0,
   idle: 0,
@@ -82,7 +83,8 @@ game.load("sisyphus").then(function (v) {
     S.lastQuote = QS.byId[v.lastQuote] ? v.lastQuote : null;
   }
   S.loaded = true;
-}).catch(function () { S.loaded = true; });
+  titleRefresh();
+}).catch(function () { S.saveUnreadable = true; S.loaded = true; titleRefresh(); });
 
 /* ---------------- positions and camera ---------------- */
 function updatePositions() {
@@ -139,35 +141,128 @@ function appendNote(q, at, done) {
 }
 
 /* ---------------- title ---------------- */
-game.scene("title", {
+var titleCanvas = null, titleMenu = null, titleActs = [];
+function titleSpec() {
+  var lines = QS.seenList(S).length, count = QS.QUOTES.length;
+  var loading = T({ zh: "读取中…", en: "Loading…" });
+  var start = { label: T({ zh: "推石", en: "Push" }) };
+  var linesItem = { label: T({ zh: "语录", en: "Lines" }) };
+  if (!S.loaded) {
+    start.status = loading;
+    start.locked = true;
+    start.reason = loading;
+    linesItem.locked = true;
+    linesItem.reason = loading;
+  } else {
+    start.status = S.summits
+      ? T({ zh: "第 " + S.summits + " 次登顶", en: "Summits: " + S.summits })
+      : T({ zh: "按住 A/B 推石", en: "Hold A/B to push" });
+  }
+  var note = !S.loaded ? loading
+    : S.saveUnreadable ? T({ zh: "存档读不出", en: "Save unreadable" })
+    : T({ zh: "登顶 " + S.summits + " · 语录 " + lines + "/" + count,
+      en: "Summits " + S.summits + " · lines " + lines + "/" + count });
+  return {
+    items: [start, linesItem,
+      { label: T({ zh: "关于", en: "About" }) }],
+    acts: ["push", "lines", "about"],
+    note: note,
+    hint: T({ zh: "选 · A 确定", en: "A picks" })
+  };
+}
+function titleRefresh() {
+  if (!titleMenu) return;
+  var spec = titleSpec();
+  titleActs = spec.acts;
+  titleMenu.set({ items: spec.items, note: spec.note });
+}
+function titleShow(on) {
+  if (!titleCanvas) return;
+  titleCanvas.style.display = on ? "block" : "none";
+  titleCanvas.style.pointerEvents = on ? "auto" : "none";
+}
+function titleUnmount() {
+  if (titleMenu && titleMenu.destroy) {
+    /* The node test DOM has no document listener removal; keep destroy's full cleanup path. */
+    if (typeof document.removeEventListener !== "function") document.removeEventListener = function () {};
+    titleMenu.destroy();
+  }
+  titleMenu = null; titleActs = [];
+  if (titleCanvas && titleCanvas.parentNode) titleCanvas.parentNode.removeChild(titleCanvas);
+  titleCanvas = null;
+}
+function drawTitlePicture(g) {
+  S.time = game.time;
+  ART.drawWorld(g, S);
+}
+function titleMount() {
+  titleUnmount();
+  if (typeof LoTitle === "undefined") return;
+  titleCanvas = document.createElement("canvas");
+  titleCanvas.className = "lotitle";
+  document.body.appendChild(titleCanvas);
+  /* Keep the existing mountain scene alive: its clouds and sky move, while the stone and
+     figure remain at the foot. lo-game tones run in the opposite order to lo-title. */
+  drawTitlePicture(game.g);
+  var spec = titleSpec(), px = new Uint8Array(ART.W * ART.H);
+  titleActs = spec.acts;
+  titleMenu = LoTitle.mount(titleCanvas, {
+    art: {
+      w: ART.W, h: ART.H, px: px, focus: 108, fps: 15,
+      paint: function (out) {
+        for (var y = 0; y < ART.H; y++) for (var x = 0; x < ART.W; x++) {
+          out[y * ART.W + x] = 3 - game.g.get(x, y);
+        }
+      }
+    },
+    title: { text: T({ zh: "西西弗斯", en: "SISYPHUS" }), y: 4, w: 140 },
+    items: spec.items,
+    index: 0,
+    note: spec.note,
+    hint: spec.hint,
+    onMove: function () { SFX.move(game); },
+    onPick: function (i) { titlePick(i); },
+    onLocked: function () { SFX.denied(game); }
+  });
+}
+function titlePick(i) {
+  if (!titleActs[i]) return;
+  var act = titleActs[i];
+  if (!S.loaded && act !== "about") return;
+  SFX.click(game);
+  if (act === "push") {
+    game.go("climb", { reset: true, newLoop: false });
+  } else if (act === "lines") {
+    titleShow(false);
+    game.push("gallery").then(function () {
+      titleShow(true);
+      if (titleMenu) titleMenu.redraw();
+    });
+  } else if (act === "about") {
+    titleShow(false);
+    game.say(aboutPages(), { name: T({ zh: "关于", en: "About" }) }).then(function () {
+      titleShow(true);
+      if (titleMenu) titleMenu.redraw();
+    });
+  }
+}
+var titleScene = game.scene("title", {
   enter: function () {
     S.mode = "title";
     resetRun(false);
     S.pose = "look";
     setAmbience(0.18);
+    titleMount();
+    if (S.loaded) titleRefresh();
   },
   update: function () {
     S.time = game.time;
-    noteTouchOrigin();                    /* a hold that starts here goes on into the climb */
-    if (game.pressed("start")) { game.say(aboutPages(), { name: T({ zh: "关于", en: "About" }) }); return; }
-    if (!S.loaded) return;
-    if (game.pressed("a") || worldTap()) {
-      SFX.click(game);
-      game.go("climb", { reset: true, newLoop: false });
-    }
+    if (!titleMenu) return;
+    var keys = ["up", "down", "a", "start"];
+    for (var i = 0; i < keys.length; i++) if (game.pressed(keys[i])) { titleMenu.press(keys[i]); return; }
   },
-  draw: function (g) {
-    S.time = game.time;
-    ART.drawWorld(g, S);
-    g.text("西西弗斯", 80, 22, { align: "center", color: 0 });
-    g.text("SISYPHUS", 80, 38, { align: "center", color: 1 });
-    g.line(58, 54, 102, 54, 1);
-    g.rect(8, 118, 144, 52, 3);
-    g.frame(8, 118, 144, 52, 0);
-    g.text(T({ zh: "按住 A / B 或屏幕", en: "HOLD A / B OR SCREEN" }), 80, 125, { align: "center", color: 0 });
-    g.text(T({ zh: "把石头推上去", en: "PUSH THE STONE UP" }), 80, 139, { align: "center", color: 1 });
-    g.text(S.loaded ? T({ zh: "A / 触摸 开始", en: "A / TAP TO BEGIN" }) : "…", 80, 157, { align: "center", color: 0 });
-  }
+  draw: drawTitlePicture,
+  exit: titleUnmount
 });
 
 /* ---------------- climb ---------------- */
