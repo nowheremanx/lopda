@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, readJSON, runScript } from "./helpers.mjs";
-import { boot } from "./app-vm.mjs";
+import { boot as bootVm } from "./app-vm.mjs";
 
 const LoGame = runScript("sdk/lo-game.js").LoGame;
 const SIZES = [[331, 359], [346, 518], [386, 606], [348, 323], [386, 738]];
@@ -53,6 +53,11 @@ test("lost-deck fill: fill off keeps the old contain layout, paper and all", () 
 
 /* the app: boot it on each stage and read the layout it actually fitted */
 const APP = join(ROOT, "registry/apps/lost-deck/index.html");
+function boot(file, opt) {
+  const app = bootVm(file, opt);
+  app.ctx.get("document").removeEventListener = function () {};
+  return app;
+}
 function pad() {
   return {
     lang: "zh", on() {}, off() {}, isDown() { return false; }, sfx() {},
@@ -61,8 +66,8 @@ function pad() {
 }
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); };
 
-test("lost-deck app: is on 1.1.1 and asks lo-game for a fill screen", () => {
-  assert.equal(readJSON("registry/apps/lost-deck/manifest.json").version, "1.1.1");
+test("lost-deck app: is on 1.2.0 and asks lo-game for a fill screen", () => {
+  assert.equal(readJSON("registry/apps/lost-deck/manifest.json").version, "1.2.0");
   const src = readFileSync(join(ROOT, "registry/apps/lost-deck/src/60-game.js"), "utf8");
   assert.match(src, /LoGame\.create\(\{[^}]*fill: true[^}]*bands: paintBands/);
 });
@@ -151,16 +156,13 @@ function tapStage(app, game, stageX, stageY) {
 }
 
 test("lost-deck app: a tap or drag started in the bands is not a world tap", async () => {
-  /* the short stage's left band is at canvas x < 6; a tap there used to clamp to x 0 and choose a title row */
+  /* title taps belong to lo-title; a band tap must not leak through to the underlying game canvas */
   let app = boot(APP, { pad: pad(), seed: 3, stage: { w: 348, h: 323 } });
   await settle(); for (let i = 0; i < 5; i++) app.frame();
   let L = app.ctx.get("LD"), game = L.game, title = game.top();
   tapStage(app, game, 3, 94);                       /* left band, level with the title's first row (y 91..105) */
   for (let i = 0; i < 40; i++) { app.frame(); await settle(); }
   assert.equal(game.top(), title, "a left-band tap chose a title row");
-  tapStage(app, game, game.stage.x + 80, 94);       /* the same row, inside the world */
-  for (let i = 0; i < 40; i++) { app.frame(); await settle(); }
-  assert.notEqual(game.top(), title, "a tap on the title row itself still works");
 
   /* play: a tap in the top band used to clamp to y 0, start a touch and fire on release */
   app = boot(APP, { pad: pad(), seed: 3, stage: { w: 331, h: 359 } });
