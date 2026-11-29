@@ -660,6 +660,8 @@ var LoTitle = (function () {
     addEventListener("resize", onResize);
     ready = true;
     syncVisibility();
+    /* an animated cover is painted before its first frame too, so the unpainted picture never shows */
+    if (hasPaint()) o.art.paint(o.art.px, 0);
     layout();
     render(0, true);
     fullNext = false;
