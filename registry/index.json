@@ -40,8 +40,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/lao-zhang/index.html",
-      "sha256": "e4151725c370ba71d7f1f6d758cfe946ad31bd951d2f7becfd6e79915edc1175",
-      "bytes": 235778
+      "sha256": "25ee55f40b8024b2978cbe808fca257118479b16591b159bb01e1b53dc3fd388",
+      "bytes": 236055
     },
     {
       "spec": "lopda/1",
@@ -81,8 +81,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/lost-deck/index.html",
-      "sha256": "12d373e16ec005e38c099bf738f31d220914d2909f285dc948c9b17b359dc250",
-      "bytes": 233388
+      "sha256": "47469a6caaed537000f3aee9d127701fcd79a9913ebe544aac0e10ce070414e5",
+      "bytes": 233665
     },
     {
       "spec": "lopda/1",
@@ -121,8 +121,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/whack-a-mole/index.html",
-      "sha256": "f66339ecb994cd6833b36ce3e494bd9324495b6da3ee8a53275b7b1be370fdd9",
-      "bytes": 120394
+      "sha256": "8bfffe740985ce2e69e874c5172fc2d78f2ffda480122e3c8bb17057d20cf964",
+      "bytes": 120671
     },
     {
       "spec": "lopda/1",
@@ -144,8 +144,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/zhenyao-tower/index.html",
-      "sha256": "7644c210f4ddad9dcf294d814d4317a84f209c3a3ef6d8f3bcea9fa4fbf2589c",
-      "bytes": 403998
+      "sha256": "347a60b05dccb80dec00b14a7942d777615c632575d4efc07fabbcca14c90df7",
+      "bytes": 404275
     },
     {
       "spec": "lopda/1",
@@ -185,8 +185,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/shanjiao-diner/index.html",
-      "sha256": "c697eb0cbd582075126320259a7e71aeb1b302e04bcb86d5f506955ac74041aa",
-      "bytes": 327556
+      "sha256": "b015efcd639b024672af09d219dd796205dac4af6c024ac3786325f32ff90ab4",
+      "bytes": 327833
     },
     {
       "spec": "lopda/1",
@@ -226,8 +226,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/fake-yu/index.html",
-      "sha256": "a043934d577feaf4661b5341f4f2f9e22e90638a95543592e1c773dcd53624af",
-      "bytes": 278002
+      "sha256": "cb22f160bafb9c5c66b92c0b7b758bf726fa4b55a28ce6cb52c94e539127b92b",
+      "bytes": 278279
     },
     {
       "spec": "lopda/1",
@@ -267,8 +267,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/paper-tower/index.html",
-      "sha256": "34e2350d5d0243c80fa6079719ed20be1914ef696b53c701ec03ef410794c184",
-      "bytes": 242163
+      "sha256": "3c429557b70c146aa376c8286e483350fd692f7d955b96f09590354bda43e94e",
+      "bytes": 242440
     },
     {
       "spec": "lopda/1",
@@ -311,8 +311,8 @@
         "notes"
       ],
       "path": "apps/sisyphus/index.html",
-      "sha256": "7a464f6603fbce66c9096ea1ada83b144191c6c75fb2cb1ae96fe0bd45a45a10",
-      "bytes": 184323
+      "sha256": "e549a453135e94fd7089b333eb16970c64d8b21417655e91d9bc984d135b9fce",
+      "bytes": 184600
     },
     {
       "spec": "lopda/1",
@@ -356,8 +356,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/daily-box/index.html",
-      "sha256": "18e87175e0e316c59e0bc3412bca945dbc50dd864051ec725b4fa606eeafa2ce",
-      "bytes": 257593
+      "sha256": "9331002afc32817f41c4d3cbab7923ced2972655502f40db7c76187c1640c80d",
+      "bytes": 257870
     },
     {
       "spec": "lopda/1",
@@ -401,8 +401,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/klotski/index.html",
-      "sha256": "23b29bc22ff6bdbb3f16bcee66ef7e010140eb65b765f4094a3b42c428309ed4",
-      "bytes": 229732
+      "sha256": "986875d27f708dc761e29eebf329d17e65535bac68d1c33e900a1ccc398311e9",
+      "bytes": 230009
     },
     {
       "spec": "lopda/1",
@@ -449,8 +449,8 @@
         "camera"
       ],
       "path": "apps/photo-puzzle/index.html",
-      "sha256": "48bdc0febba6aeb09552c3eee01836a9d7d5f7fdb17b8c54a0d94490ef1e24c9",
-      "bytes": 157766
+      "sha256": "4e31c51dd4ca986a8c5114452ecf0ad5b405b20a0aba982808b18fbc169faf45",
+      "bytes": 158043
     },
     {
       "spec": "lopda/1",
@@ -492,8 +492,8 @@
         "link"
       ],
       "path": "apps/gomoku/index.html",
-      "sha256": "744d7c088f60527f66ca885223d0891be97420a41f52fa604bbff5657ce881eb",
-      "bytes": 122309
+      "sha256": "faf7037d00b5ed1693cf9b503f1653bf7dc57f53c66d3669b6910dab560ab5db",
+      "bytes": 122586
     },
     {
       "spec": "lopda/1",
@@ -540,8 +540,8 @@
         "wordbook"
       ],
       "path": "apps/crossing/index.html",
-      "sha256": "9a36b3ed092f0a16c68bd2d98d1c3656fde01feaca3be1387a249cb665b25448",
-      "bytes": 176763
+      "sha256": "9255dfdad599c49cf7f7b9c704e289fbb54cc6bb7cb1d90fbe7dce502c6a9166",
+      "bytes": 177040
     },
     {
       "spec": "lopda/1",
@@ -588,8 +588,8 @@
         "motion"
       ],
       "path": "apps/tilt-maze/index.html",
-      "sha256": "be39a02948864c22663a78e7e5c9a0288620c1ad8e85b9211216858bc44b72ff",
-      "bytes": 163564
+      "sha256": "e78f32805005df0e6b9094cf98d6d8098ad9945925cafa2e6c9830d48ef87852",
+      "bytes": 163841
     },
     {
       "spec": "lopda/1",
@@ -635,8 +635,8 @@
         "mic"
       ],
       "path": "apps/string-tuner/index.html",
-      "sha256": "531acfadee8da72ce0f13d68b8e615bc081add22525d2722bedaf319dea21628",
-      "bytes": 104639
+      "sha256": "b13f3a03adb11c32ee64733061274b030e366c26e7a93c57ae415794c8795682",
+      "bytes": 104916
     },
     {
       "spec": "lopda/1",
@@ -764,8 +764,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/kana-cards/index.html",
-      "sha256": "309243391add56d400d5c20f9765dfd1051a3c91c42aecd9bc543a040f9c9bc0",
-      "bytes": 131047
+      "sha256": "d30e05ead5dd6e89496ee10e2c37820c967b5e2a39267aacec3b1f255035e101",
+      "bytes": 131324
     },
     {
       "spec": "lopda/1",
@@ -893,8 +893,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/rain-station/index.html",
-      "sha256": "b8a202109d5e76ffce55fae48aef63c3b6ed746128076172c40775e9a72db75f",
-      "bytes": 184432
+      "sha256": "acdf182121a0c3c2d78caa2fa6d0934838aefc358dafc387e0c7c6bfb8f0666f",
+      "bytes": 184709
     },
     {
       "spec": "lopda/1",
