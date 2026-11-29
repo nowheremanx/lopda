@@ -125,8 +125,8 @@ async function bootBand(sw, sh, pad) {
   return app;
 }
 
-test("daily-box app: is on 1.2.0 and asks lo-game for a fill screen", () => {
-  assert.equal(readJSON("registry/apps/daily-box/manifest.json").version, "1.2.0");
+test("daily-box app: is on 1.3.0 and asks lo-game for a fill screen", () => {
+  assert.equal(readJSON("registry/apps/daily-box/manifest.json").version, "1.3.0");
   const src = readFileSync(join(ROOT, "registry/apps/daily-box/src/game.js"), "utf8");
   assert.match(src, /LoGame\.create\(\{[^}]*fill: true[^}]*bands: paintBands/);
 });
