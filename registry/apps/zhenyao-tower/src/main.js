@@ -871,7 +871,9 @@ var MAP = scene("map", {
           hero.pc = hero.c; hero.pr = hero.r;
           hero.c = c; hero.r = r; hero.step++;
         } else if (r < 0 || r >= cur.h) {
-          if (game.pressed(dir)) edge(c, r);
+          /* an open way out (the town's north road once the master has spoken) is walked into with the key held,
+             like the gate; an edge that only talks waits for a fresh press, so a held key does not repeat it */
+          if (game.pressed(dir) || (cur.id === "town" && r < 0 && flags.master)) edge(c, r);
         } else bump(c, r, dir);
       } else if (game.pressed("a")) {
         var f = thingAt(hero.c + DIRS[hero.face][0], hero.r + DIRS[hero.face][1]);
