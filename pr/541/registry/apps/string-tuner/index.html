@@ -292,6 +292,8 @@ var LoTitle = (function () {
     var softTop = 0, softRamp = 1, clipBot = 0;   /* a word thins out above softTop and hides under the bar */
     var fr = null, menuCx = 0;   /* the picture's own box for the menu (option frame) in device pixels, and the menu's centre */
     var light = false, base = "fog", list = false;   /* which of the three looks this mount draws */
+    var card = false, btns = false;   /* layout "card" (the picture framed on paper) and menu "buttons" (boxes in a grid) */
+    var pX = 0, pY = 0, pW = 0, pH = 0;   /* where the picture's left and top edges land on the canvas, and its size */
     var st = { pos: 0, from: 0, to: 0, t0: null, dur: ROLL_MS, dir: 1, moving: false, seen: 0,
       flashT0: 0, shakeT0: 0, reasonIdx: -1, reasonTimer: null, drag: null };
     var raf = null, fullNext = true, hits = [], dead = false;
@@ -384,7 +386,13 @@ var LoTitle = (function () {
        little wider (cropped evenly at the sides), and as tall as it comes; under it the ground goes on. N is one font
        pixel of the small words (two LCD pixels), F of the big word (one LCD pixel), NF of the bar. */
     function chosenMask(label, sc) { return mask(label, sc, fitGap(label, sc, hasCJK(label) ? 8 : 4, cw - 12 * F, F)); }
-    function menuHeight(sc) { return list ? listHeight(sc) : 2 * INK + Math.round(11.5 * sc) * F + 8 * N; }
+    function menuHeight(sc) { return btns ? gridOf().h : list ? listHeight(sc) : 2 * INK + Math.round(11.5 * sc) * F + 8 * N; }
+    /* menu "buttons": two boxes a row (one when there is one item), the last one centred when it is alone in its row */
+    function gridOf() {
+      var n = items().length, cols = n > 1 ? 2 : 1, rows = Math.ceil(n / cols), gap = 3 * N, bh = INK + 8 * N;
+      var bw = cols === 1 ? Math.round(Math.min(cw - 12 * N, Math.max(cw * 0.5, 0))) : Math.round((Math.min(cw - 12 * N, 150 * N) - gap) / 2);
+      return { cols: cols, rows: rows, gap: gap, bw: bw, bh: bh, h: rows * bh + (rows - 1) * gap };
+    }
     /* a list stacks every item, one row each: the small rows, then the chosen row's bigger box */
     function listHeight(sc) { return Math.max(0, items().length - 1) * (INK + 4 * N) + Math.round(11.5 * sc) * F + 4 * N; }
     function cursorUnit(sc) { return Math.max(N, Math.round(F * sc / 3)); }
@@ -408,6 +416,7 @@ var LoTitle = (function () {
       var its = items(), i;
       /* a list must also keep its cursor and its widest word inside the screen */
       var room = fr ? fr.x1 - fr.x0 : cw;
+      if (btns) return true;
       if (list) return blockWidth(sc) <= room - 8 * N;
       for (i = 0; i < its.length; i++) if (chosenMask(its[i].label, sc).w * F > room - 12 * F) return false;
       return true;
@@ -416,9 +425,12 @@ var LoTitle = (function () {
       var r = canvas.getBoundingClientRect(), art = o.art;
       dpr = window.devicePixelRatio || 1;
       cw = Math.max(8, Math.round(r.width * dpr)); ch = Math.max(8, Math.round(r.height * dpr));
-      light = o.theme === "light";
-      base = o.base === "short" || o.base === "band" || o.base === "plate" || o.base === "none" ? o.base : "fog";
-      list = o.menu === "list";
+      card = o.layout === "card";
+      /* a card stands on paper with ink words unless the app asks for the dark theme; nothing covers its picture */
+      light = card ? o.theme !== "dark" : o.theme === "light";
+      base = card ? "none" : o.base === "short" || o.base === "band" || o.base === "plate" || o.base === "none" ? o.base : "fog";
+      btns = o.menu === "buttons";
+      list = o.menu === "list" || btns;   /* buttons are a list laid out as boxes: no roll, every item at once */
       if (canvas.width !== cw) canvas.width = cw;
       if (canvas.height !== ch) canvas.height = ch;
       aw = art ? art.w : 0; ah = art ? art.h : 0;
@@ -439,7 +451,18 @@ var LoTitle = (function () {
         S = 2;
         fr = null; menuCx = Math.round(cw / 2);
         var f = o.frame, sc;
-        if (aw && f && f.w > 0 && f.h > 0) {
+        if (card && aw) {
+          /* the card: the picture framed on paper in the biggest whole-pixel size that leaves room for the menu
+             under it; picture, gap and menu stand together in the middle of the space above the bar */
+          var M = 4 * N, gap = 5 * N;
+          for (sc = cap; sc > 2; sc--) if (fits(sc)) { S = sc; break; }
+          BIG = Math.round(11.5 * S) * F;
+          var mh = menuHeight(S), room = stripTop - 2 * M - mh - gap;
+          K = Math.max(1, Math.min(Math.floor((cw - 2 * M) / aw), Math.floor(room / ah)));
+          pW = aw * K; pH = ah * K; pX = Math.round((cw - pW) / 2); cropX = 0;
+          pY = Math.max(M, Math.round((stripTop - (pH + gap + mh)) / 2));
+          inkPrev = pY + pH + gap;
+        } else if (aw && f && f.w > 0 && f.h > 0) {
           /* the picture keeps a box for the menu: lift the picture until the box clears the bar, then the menu stands
              in the middle of the box at the biggest size that fits it (a plate fills the box exactly) */
           cropY = Math.max(0, Math.min(ah - 1, Math.ceil(f.y + f.h - stripTop / K) + 1));
@@ -468,11 +491,12 @@ var LoTitle = (function () {
         if (base === "short") fogTop = Math.max(fogTop, inkPrev - 8 * K);
         fogSpan = Math.max(1, inkPrev - fogTop);
         /* what a frame repaints: from where a rolling word can still show (it is gone softRamp above softTop) down */
-        paintTop = Math.max(0, list ? inkPrev - 4 * N : inkPrev - 13 * N);
+        paintTop = Math.min(ch, Math.max(0, list ? inkPrev - 4 * N : inkPrev - 13 * N));   /* a tiny canvas may leave no room */
       }
       cropY = 0;
       calm = baseCalm;
       measure();
+      if (!card) { pX = -cropX; pY = 0; pW = aw * K; pH = ah * K; }
       var focus = art && typeof art.focus === "number" && isFinite(art.focus) ? Math.max(0, Math.min(ah - 1, art.focus)) : null;
       /* only a short screen (the picture taller than the canvas) moves the picture: on a tall one the fog thins out
          far above the menu. The fog stays where it is: calm is kept as a screen row, so moving the picture cannot
@@ -549,7 +573,16 @@ var LoTitle = (function () {
     function scene() {
       var x, y, rows = Math.ceil(ch / K) + 1, art = o.art;
       softTop = 0; clipBot = 0;
-      if (aw) {
+      if (aw && card) {
+        /* paper, a one-font-pixel ink frame, the picture inside it, and the name painted into the picture */
+        bg.fill(ui(3));
+        for (y = Math.max(0, pY - N); y < Math.min(ch, pY + pH + N); y++) bg.fill(ui(0), y * cw + Math.max(0, pX - N), y * cw + Math.min(cw, pX + pW + N));
+        for (y = 0; y < ah; y++) for (x = 0; x < aw; x++) {
+          var ct = art.px[y * aw + x] & 3, cx0 = pX + x * K;
+          for (var cy = pY + y * K; cy < pY + y * K + K; cy++) if (cy >= 0 && cy < ch) bg.fill(ct, cy * cw + Math.max(0, cx0), cy * cw + Math.min(cw, cx0 + K));
+        }
+        if (o.title && o.title.text) name(o.title);
+      } else if (aw) {
         var pic = scenePic;
         for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
           var sourceY = y + cropY;
@@ -578,13 +611,13 @@ var LoTitle = (function () {
        fewer when it is wider than w; x / y / w in picture pixels (x left out: centred); sub is a second line under it
        at half that size */
     function name(tt) {
-      var w = (tt.w || aw - 16) * K, top = (tt.y !== undefined ? tt.y : 6) * K;
+      var w = (tt.w || aw - 16) * K, top = pY + (tt.y !== undefined ? tt.y : 6) * K;
       var first = typeof tt.scale === "number" && tt.scale >= 1 && tt.scale <= 6 ? Math.round(tt.scale) : 3;
       function line(str, sc, gap0, y) {
         var unit = F;
         while (sc > 1 && mask(str, sc, 0).w * unit > w) sc--;
         var mk = mask(str, sc, fitGap(str, sc, gap0, w, unit)), inkW = (mk.right - mk.left + 1) * unit;
-        var x = tt.x !== undefined ? tt.x * K - cropX : Math.round((cw - inkW) / 2);
+        var x = tt.x !== undefined ? tt.x * K + pX : card ? pX + Math.round((pW - inkW) / 2) : Math.round((cw - inkW) / 2);
         sign(bg, mk, x - mk.left * unit, y - mk.top * unit, unit, 1, 0.86, false);
         return y + (mk.bot - mk.top + 1) * unit;
       }
@@ -702,6 +735,33 @@ var LoTitle = (function () {
       clipBot = 0;
       hits.push({ i: nearest, x0: 0, y0: slotName - 2 * F, x1: cw, y1: slotName + BIG + 2 * F });
     }
+    /* menu "buttons": a box per item; the chosen one is ink with paper letters, the others paper boxes with an ink
+       rule (on a light card; ui() turns them round on a dark one); a locked one's letters are a tone fainter, with the
+       padlock. ui(0) is the words' tone and ui(3) the ground's, the same as the bar */
+    function buttons(buf, shx, flash) {
+      var its = items(), g = gridOf(), cur = clampIndex(st.pos), i;
+      for (i = 0; i < its.length; i++) {
+        var row = Math.floor(i / g.cols), col = i % g.cols, inRow = Math.min(g.cols, its.length - row * g.cols);
+        var rowW = inRow * g.bw + (inRow - 1) * g.gap, x0 = centred(rowW) + col * (g.bw + g.gap) + (i === cur ? shx : 0);
+        var y0 = inkPrev + row * (g.bh + g.gap), on = i === cur, y;
+        for (y = y0; y < y0 + g.bh && y < ch; y++) {
+          if (on || y < y0 + N || y >= y0 + g.bh - N) buf.fill(ui(0), y * cw + Math.max(0, x0), y * cw + Math.min(cw, x0 + g.bw));
+          else {
+            buf.fill(ui(0), y * cw + Math.max(0, x0), y * cw + Math.max(0, x0 + N));
+            buf.fill(ui(0), y * cw + Math.min(cw, x0 + g.bw - N), y * cw + Math.min(cw, x0 + g.bw));
+          }
+        }
+        var it = its[i], lockW = it.locked ? 9 * N : 0;
+        var mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, g.bw - 4 * N - lockW, N));
+        var tw = (mk.right - mk.left + 1) * N, tx = x0 + Math.round((g.bw - tw - lockW) / 2) - mk.left * N;
+        var ty = y0 + Math.round((g.bh - (mk.bot - mk.top + 1) * N) / 2) - mk.top * N;
+        var tone = on ? (flash ? ui(2) : ui(3)) : ui(0);
+        if (it.locked) tone = on ? ui(2) : ui(1);
+        plotMask(buf, mk, tx, ty, N, flat(tone));
+        if (it.locked) picture(buf, LOCK, tx + mk.right * N + 3 * N, y0 + Math.round((g.bh - 9 * N) / 2), N, on ? ui(2) : ui(1), undefined, 1);
+        hits.push({ i: i, x0: x0, y0: y0, x1: x0 + g.bw, y1: y0 + g.bh });
+      }
+    }
     /* menu "list": every item at once, one row each, the chosen one big with a cursor beside it; no rolling */
     function listMenu(buf, t) {
       var its = items(), n = its.length, shx = 0, flash = false;
@@ -714,6 +774,7 @@ var LoTitle = (function () {
       }
       if (st.flashT0) { if (t - st.flashT0 >= FLASH_MS) st.flashT0 = 0; else flash = true; }
       clipBot = stripTop;
+      if (btns) { buttons(buf, shx, flash); clipBot = 0; return; }
       var cur = clampIndex(st.pos), cu = cursorUnit(S), bw = blockWidth(S);
       var bx = centred(bw), wx = bx + cu * 5 + 3 * N;
       var rows = [], y = inkPrev, i;
@@ -851,6 +912,7 @@ var LoTitle = (function () {
         if (list) jumpTo(to); else rollTo(to);
         return true;
       }
+      if (btns && (b === "left" || b === "right")) { jumpTo(current() + (b === "right" ? 1 : -1)); return true; }
       if (b === "a" || b === "start") { pick(current()); return true; }
       return false;
     }
@@ -1405,13 +1467,20 @@ var Tuner = (function () {
 
   /* ---- the box art: a 160 x 160 picture, four tones packed four to a byte (the owner's drawing, quantised; the title is
      not in the picture: lo-title paints it). It is the start screen: one tap there opens the mic, so the runtime's question follows a tap. */
-  var ART = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACqqqqqqpAAAoOQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAoAAJDUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAKkAALAACQ1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAA0g8ACwAAkOQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMABQIAUAsAAJDkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADABAAABQLAACQ1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwCAAgACCwAAkOQAAAAAAAAAAAAAAAAAAAAAAqoAAAAAAAAAAAAAAAMBAAIAAosAAJDkAAAAAAAAAAAAAAAAAAAAAAYFgAALtAAAAAAAAAADCAACQACLAACQ5AAAAAAAAAAAAAAAAAAAAAAQBWAApFoAAKqgAAAAAxQAAkAAGwAAkOQAAAAAAAAAAAAAAAAAAAAAIAVgAkBWgAGRWAAAAAMQAAeAACsAAIDkAAAAAAAAAAAAAAAAAAAAACAFYAIAVYAFAVYAAAADEAAP4AA7AACKJAAAAAAAAAAAAAAAAAAAAAAUBaADAFWACQFWAAAAAxqqqqqqrwAAEJAAAAAAAAAAAAAAAAAABUAABqpQAKBWgAUBVgAAAAMAABVVVV8AABHAAAAAAAAAAAAAAAAAAKrqAACYAAAa/AACkVsAAAADEQEWlUVfAAAFwAAAAAAAAAAAAAAAAAJVV////AAACaAAAD/gAAAAAxRFG9EVWwAABcAAAAAAAAAAAAAAAAACVVVVVVqqqqqqrQAqgAAAAANAEUaVVW8AAAHAAAAAAAAAAAAAAAAABVVVVVVVVVVVVVaqqqqoAAAA6qqqqqq9AAABwAAAAAAAAAAAAAAAAA1VVVVVVVVVVVVVVVVVVgAAAD//////8AAACkAAAAAAAAAAAAAAAAApVVVVUFVVVVVVVVVVVVWAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJVVVVVAVVVVAVVVVVVVVUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZVVVVVWpVVVQJVVVUBVVVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANVVVVVV9lVVUqVVVWUlVVWqAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGVVVVVVq/lVVSVVVVm+VVVVbAAAAAAAAAAAAAAAAAAAAAAAAAAAAABlVVVVVVVWqqpaqqqVVqqqqVa1b///7///7///v//wAAAAAAAAAAAAZVVVVVVVVVaqqlWqqqVVaqqqsBqqqpqqqpqqqmqqoAAAAAAAAAAAAGVVVVVVVVVVVVb/lVVf/5VVVXAv///f///f//+///AAAAAAAAAAAABlVVVVVVVVVVVVVaq6qVW/qpVwL///3///3///v//wAAAAAAAAAAAAZVVVVVVVVVVVVVVVarqqVavqsC///9///9///7//8AAAAAAAAAAAAGVVVVVVVVVVVVVVVVVWqrqVarAuqqqaqqqb6quuqqAAAAAAAAAAAABlVVVVVVVVVVVVVVVVVVVqqqVwL///3///3///v//wAAAAAAAAAAAAZVVVVVVVVVVVVVVVVVVVVVVv9VqqpVqqqpaqqmqqoAAAAAAAAAAAAGVVVVVVVVVVVVVVVVVVVVVVVXAv///f///f//+///AAAAAAAAAAAAApVVVVVVVVVVVVVVVVVVVVVVVwL///3///3///v//wAAAAAAAAAAAALlVVVVVVVVVVVVVVVVVVX///9BqqqpqqqpaqqlqqoAAAAAAAAAAAAA+VVVVVA/////////////lVVXAv///f///f//+///AAAAAAAAAAAAAL1VVVVVZVVVVVVVVVVVVVVVVwL///3///3///v//wAAAAAAAAAAAAA9VVVVW5VVVUGqqqqqqqqqqqtCqqqpqqqpqqqmqqoAAAAAAAAAAAAAHVVVVVVVVVVB1VVVWlVVVVVXAv///f///f//+///AAAAAAAAAAAAAA+qlVVVVVVVWlVVVVBpqqqqqwL///3///3///v//wAAAAAAAAAAAAAD//6qlVVVVVVVVVWA6q//q/9Bqqqpqqv9///2v/8AAAAAAAAAAAAAAP///+q6VVVVVVVVmlVVVWv/q////v6qveqqqqqqAAAAAAAAAAAAAAAAH/////+VVVVVVVVVVW//6lVq//////3///v//wAAAAAAAAAAAAAAAAAAv//////lVVVaVVV//UBBlFVWVf/////7//8AAAAAAAAAAAAAAAAAACcAVX////6pVVVb+lQAAVAFVVVVVar/////AAAAAAAAAAAAAAAAAABrAAAVr////qpVb+QAAAAABUVVVVWWaqrv/wAAAAAAAAAAAAAAAAAMFZAAAJwAH/////+AAAAAFEERFFVVWapWamsAAAAAAAAAAAAAAAAAIAVkAAa8AAAHvq/4AAAAAAEAAEBBVZZllpaqAAAAAAAAAAAAAAAAACAFZAAkFgAAAiQKkAAAAAAAABUAQFVVVWWqmQAAAAAAAAAAAAAAAAAgBWQAwBWQACu4AAAAAAAAAAAFAAVBVVZVVqoAAAAAAAAAAAAAAAAACAVgAMAVUACgKgAAAAAAAAAAAAAVAAFaVVVpAAAAAAAAAAAAAAAAAAYXkACAFVAAgBWAAAAAAAAAAAAAQEEEVVlVlgAAAAAAAAAAAAAAAAABVQAAKBaAAIAVgAAAAAAAAAAAABEAAVUWZVoAAAAAAAAAAAAAAAAAAAAAAAqpAACAVYAAAAAAAAAAAAAAAFVRFVVWAAAAAAAAAAAAAAAAAAAAAAAAAAAAIFWAAAAAAAAAAAAAABEERVVZlgAAAAAAAAAAAAAAAAAAAAAAAAAAADmqAAAAAAAAAAAAAAAAQREURVUAAAAAAAAAAAAAAAAAAAAAAAAAAAAFUAAAAAAAAAAAAAAAAAARVFVVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARRFVFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBEVVEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVVUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEEUQQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAREEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/////////////////////////////////+VVVVVVVVVVVVWqqqVVXVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVpVVVaqqqqqqqq///1VV1VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVaVVVWAAAGqqqqpVVZVVdVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVXlVVVhqQBlVVVWAAGQADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAkAAAImsAZVVVVgAAgAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJAAACJWwFVVVVYapYAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQAAAilbRVVVVWYUqAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAkAAAIKVsZVVVVlACgAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJAAACA5a+VVVVYFqsAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQAAAgDlblVVVWqqrAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAkAAAIFuV5VVVV/pVQAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJAAABqq6qAAAAGQAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQAAAAAb+QAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAkAAAAABakAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJAAAAAABWAAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQAAAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAkAAAAAAAAAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJAAAAAAAAAAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQAAAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAkAAAAAAAAAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJAAAAAAAAAAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQAAAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAkAAAAAAAAAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJAAAAAAAAAAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQAAAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAkAAAAAC+AAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJAAACqqg0AAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQAAAgakNAAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAkAAAIVVLQAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJAAACEB/0AAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQAAAhBrpAAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAkAAAIaq6QAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJAAACFVZoAAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQAAAqqqqAAAAAAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAkAAAKqqqgAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAVVVVVVVVVVdVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVWVVVVVVVVVVVVVVVVVVXVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVpVVVVVVVVVVVVVVVVVV1VVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVaVVVVVVVVqqqqqqqqqquqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrqqqqqqqqv///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==";
-  /* The cover: 160 x 160 tone indices in lo-title's paper-to-ink order (0 paper .. 3 ink), four a byte, row by row.
-     The guitar head and the meter fill the middle; the empty frame below is where the menu's plate stands. */
+  var ART = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/////////qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgD/////////+qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoA//////////+qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqAP//////////+qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgD///////////6qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoA////////////qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqAP///////////+qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgD////////////6qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoA/////////////6qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqAP/////////////qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgD/////////////+qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoA//////////////6qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqAP//////////////6qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgD///////////////qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoA////////////////qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqAP///////////////+qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgD////////////////6qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoA/////////////////qqqqqqqqqqqqqqqqqqAAAAACqqqqqqqqqqqAP////////////////+qqqqqqqqqqqqqqqqpAlVVVUCqqqqqqqqqqgD/////////////////+qqqqqqqqqqqqqqqoKlVVVVUBqqqqqqqqqoA///////////////////qqqqqqqqqqqqqoCpVVVVVVVQKqqqqqqqqAP//////////////////+qqqqqqqqqqqAAqlVVVVVVVVUAKqqqqqqgD///////////////////6qqqqqqqqqqCqqVVVVVVVVVVVQaqqqqqoA////////////////////qqqqqqqqqqiqpVVVVVVVVVVVVGqqqqqqAP////////////////////qqqqqqqqqopVVVVVVVVVVVVVQqqqqqqgD/////////////////////qqqqqqqqqJVVVVVVVVVVVVVUKqqqqqoA//////////////////////qqqqqqqqiVVVVVVVVVVVVVVCqqqqqqAP//////////////////////qqqqqqqolVVVVVVVVVVVVVQqqqqqqgD///////////////////////qqqqqqqJVVVVVVVVVVVVVUKqqqqqoA///////////////////////+qqqqqqiVVVVVVVVVVVVVVCqqqqqqAP////////////////////////qqqqqqlVVVVVVVVVVVVVAqqqqqqgD/////////////////////////qqqqqpVVVVVVVVVVVVVQaqqqqqoA/////////////////////////+qqqqqVVVVVVVVVVVVVUGqqqqqqAP/////////////////////////6qqqplVVVVVVVVVVVVVBqqqqqqgD//////////////////////////qqAKpVVVVVVVVVVVVVQaAGqqqoA///////////////////////////qPgaVVVVVVVVVVVVVUGH8qqqqAP//////////////////////////4+qilVQBVVVVVVVAFVCKq4qqqgD//////////////////////////+OqoiVYAVVVVVVVgoVQiqrGqqoA///////////////////////////OqpAlUvgVVVVVVDxFQAqq8qqqAP//////////////////////////zqpRJUP5FVVVVVI6FUBKqrKqqgD//////////////////////////86lUSVH5RVVVVVSaiVASqqyqqoA///////////////////////////JVVElSVUVVVVVUoSRQEqqoqqqAP//////////////////////////4FVCJUJWVVVVVVWpBUCCqkqqqgD//////////////////////////+hVQiVQAVVVVVVVgBVCgqpKqqoA///////////////////////////7FUolVVVVVVVVVhVVQqGkKqqqAP//////////////////////////7oUqJVVVVVVVVVYVVUKoUKqqqgD///////////////////////////ugqiVVVlVVVVVWFVUCqgKqqqoA///////////////////////////6qqolVVUVVVVVVhVVAqqqqqqqAP///////////////////////////qqqKVVVFVVVVVYVVQKqqqqqqgD///////////////////////////u+6ilVVRVVVVVWFVUCqqqqqqoA///////////////////////////u67opVVUVVVVVWFVVAqqqqqqqAP//////////////////////////+67qKVVWFVVVVVhVVQKqqqqqqgD///////////////////////////66qolVVhVVVVVYVVUKqqqqqqoA///////////////////////////7qrqJVVUVVVVVWFVVCqqqqqqqAP/////////////////////////77qAOiVVVFVVVVVhVVQqACqqqqgD///////////////////////////uPg4lVVRVVVVVYVVUKS/qqqqoA///////////////////////////uOqGJVVUVVVVVYVVVCiqyqqqqAP//////////////////////////+OqgiVVVlVVVVWFVVAoqraqqqgD//////////////////////////+OqqElWVoVVVVVoBFQEaqsqqqoA////////////////////////v//zqpSJWPmFVVVVYeUUGVqrKqqqAP//////////////////////////46pUilz5hVVVVWPhFBlWqyqqqgD///////////////////////////NVVIpcqIVVVVVioRQZVVcqqqoA//////////////////////////vhVVQKVgKFVVVVagUUAFVVKqqqAP//////////////////////////8FVUilKWhVVVVYqUFCoVVCqqqgD///////////////////////////oVUopVAiFVVVWGBVQqFVaqqqoA///////////////////////////uhUqKVVUhVVVVhlVUKgVKqqqqAP//////////////////////////+6AuilVVIVVVVYhVVCqACqqqqgD/////////////////////////6+7ru4pVVSFVVVWIVVQqqqqqqqoA//////////////////////+////7vu6KVVUhVVVVGFVUKqqqqqqqAP///////////////////////7///uu7ilVVIVVVVRhVUCqqqqqqqgD////////////////////////v//7qu4pVVSFVVVUYVVAqqqqqqqoA//////////////////////////r7vu6KVVUhVVVVGFVQKqqqqqqqAP//////////////////////vv+/7uu7ilVVIVVVVRhVUCqqqqqqqgD///////////////////////7///u+7opVVQhVVVUhVVAqqqqqqqoA///////////////////////////u67qKVVUIVVVWYVVQKqqqqqqqAP///////////////////+///6//+pVailVVCFVVVmFVUCqqqqqqqgD///////////////////v/+/7///o+oopVVQhVVVZhVVACqqqqqqoA///////////////////////////s+qOKVVUIVVVWYVVQ/AAqqqqqAP//////////////////v+7++/674uqlilVVCFVVVmFVU6tAqqqqqgD/////////////////////+/+v/+OqpApVVghVVVhhUVP6/AaqqqoA///////////////////////////jqlSKVlaIVVVYaVBR///8KqqqAP//////////////v/7//+//+/+/46VUSlj2iFVVWOOUUH///8KqqgD/////////////////////vv/v/+JVVApc+YZVVVjv1FAb///wqqoA//////////////////////u///vglVSKWKmGVVVY4pRQAr7//mqqAP///////////////+//7/7//7+/qJVRiloCxlVVWKwEUCBr//8qqgD//////////7///+////+/+/7v++5VUopW5cdVVVitUFAqAf//yqoA///////v//////////////u/7/vukCqJVQXHVVVhiAFQKqgv//iqAP///////8D//////+/v//v/67/vu7ruiVVVx1VVYZhVUCqqX//8qgD///////8cP///++/+/7/uu7/uu67ru4lVVcdVVWGYVVAqqqv/7yoA///////8Pw//7//////v//7ru+67uu6JVVXGVVVhmFVQKqqiv/8KAP///////P/P////++vvvu7/v+67ruu7iVVVhVVVYRhVVCqqpL//JgD///////z/z/////////+/++u6rquq6olVVYVVVYUYVVQqqoo//zIA///////8/8/////////7/+77uq6rqqqCVVWFVVWFGFVQqpP6P/8sAP///////P/P//++//77v+6/uu67rqu6opVVhVVVhRhVUKov6j//XAD///////zuj/////+77uu77u+67ru67qKVVcVVVYUAVUCo+qo//98A///////AAAP////77vv+77++7ruu67qopVXFVVWFAAVCo+qqP//PAP//////D/qU7+777/v/67vu67quq6rqqCVYhVVVhPzhBZOqqj//zwD//6qqqiqVVKqqqrv/+7quu77uqqqqqqolWcVFVhT+5QqOqqk//88A//z///////////8P//u+7/+q7rquqqqqaViFhVYU/7gKOqAAP//PAP/8//6qqqqqqqqqTr/+67vu67ruu6qqqolYhYVWFP/+Kjqihj//ywD//Oqqqqqqqqqqqkvuu67uu67uu+7qqqqZWGGFVhZ//wiqoio//+sA//iqqqqqqqqqqqpOv+7ru+7ruu66qqqpWVhhhVYWf78IqqIqL//rAP/8qAAAAAAAAAAKSqqrqu67quq6rqqqqqJYYUVYFir/hKqAqi//6wD//KGqqqqqqqqqqkqqqqqqqqqqqqqqqqqiWHFFWFY//5Kqgqkv//cA//yiv////////+pOu67ru+7ruu6qqqqqolhhRVhWH//iqgqgL//zAO74ov/////////6Su67/u67ru67qqqqqqJYYWVYVg//4qgqqi///wD//KL/////////+kq7ruu77uu67qqqqqqiWGFhWFYP/+AAaqov//8A/7yi///Vlar///pOrqu+7ru+6rqqqqqqolhhYVhYD//iCiqYr///AP/8ov/6////a//6TqqruuqqqqqqqqqqqqO76+/6q8v78KhqKL///wD//KL/X//v//b/+k67ruq6rqq6rqqqqqqj6+/v+/vLr/yYYKa///sA//yi/f//7/////pK7ru+7ruu7ruqqqqqo+vv7/v706/+JgKi///7AP/8ouv//+///536Truu67vuq7ruqqqqqmPr7+/7+/L//yqiov//+wDu+KL7///n///3+kruu77uu67uqqqqqqqgMDAgAAgC//8Koor///sA//yi////5///3/pKu67quq6ruqpqqqqqonFxYVFYWL//iVAL////AP/8ov///+f////6Squu6rqqqqqqqqqqqqJxcWFVWFi//+FWK////wD//KL////n////+kruu6rqq6rqqqqqqqqicXFhVVhYf//4VK////8A/ryi////5/////pOu67ru+7qqqqqqqqqonFxYVFYWD///gKv////AP/8ov///+v////6Su67vu67uqqqqqqqqpJxcWFRWFgv//+qv////wDu+KL////r////+k67ruu6qqqqqqqqqqqicXFhUVhYH///6v////8A//yi////AL////pK7quq6qqqqqqqqqqqonFxYVFYWA////v/////AP/8ov//8AAv///qSq6rquqqqqqqqqqqqqJxcWFRWFgP/////////wDu+KK//8AAC///qk67rqq6qqqqqqqqqqqicXFhUVhYC/////////8A/7yoAAAD//AAAApK7ru66qqqqqqqqqqqonFxYVFYWBP/////////AO7sqqqqqqqqqqqqTruu6qqqqqqqqqqqqqJxcWFRWFgS/////////wC/+Kqqqqqqqqqqqkquq6qqqqqqqqqqqqqicXFhUVhYEv////////8A7/yqqqqqqqqqqqpKqqqqqqqqqqqqqqqqonFxYVFYWBb/////////AO/8qqqqqpGqqqqqSruuqqqqqqqqqqqqqqJxcWFRXFgU/////////wD+6KqqqqqQqqqqqk7uu6qqqqqqqqqqqqqicXFhUVxYFD////////8A//yqqqqqkaqqqqpKu67qqqqqqqqqqqqqonFxYVFcWBU/////////AOroqqqqqqaqqqqqSu66qqqqqqqqqqqqqqJxcWFRWFgVP////////wC/+KqqqqqqqqqqqkqqqqqqqqqqqqqqqqqicXFhVVhYFS////////8AVaSqqqqqqqqqqqlKu66qqqqqqqqqqqqqo/a6uqquqlWP////////AP/8VVVVVVVVVVVVSqqqqqqqqqqqqqqqqpJxcWFRWFgVi////////wD//wAAAAAAAAAAABVVVVVqqqqqqqqqqWpicXFhUVhYFof///////8A////+qqqqq///////qqqmqqqqqqqqqqqknFxYVFcWBVX////////AP//6qqqqqqqqqqqqqqqqpqqqqqqqqqpqqJxcWFRXFgVUv///////wCqqqqqqqqqqqqqqqqqqqqaqqqqqqqqqqqicXFhUVhYGVa///////8AqqqqqqqqqqqqqqqqqqqqmqqqqqqpqqqqonFxYVFYWBVUr///////AKqqqqqqqqqqqqqqqqqqqpaqqmqqqqmqpmJxcWFRWFgVVSv//////wCqqqqqqqqqqqqqqqqqqqqaqqqqqqmqqqmScXFhUVhYFVYq//////8AqqqqqqqqqqqqqqqqqqqqmqqqqqqqqqqmYnFxYVFYWBVVSv//////AKqqqqqqqqqqqqqqqqqqqpqqqqqqqqpqqpJxcWFRWFgVVVK//////wCqqqqqqqqqqqqqqqqqqqqaqqqqqqqqqqqScXFhUVxYFVVVq/////8AqqqqqqqqqqqqqqqqqqqqmqqqqqqqqqqqonFxYVFYWBVVVSv/////AKqqqqqqqqqqqqqqqqqqqpqqqqqqqqqmapJxcWFRWFgVVVVK/////wCqqqqqqqqqqqqqqqqqqqqWqqqqmqaqqZqScXFhUVhYFVVVUr////8AqqqqqqqqqqqqqqqqqqqqmqqqqqqpqqpWonFxYVFYWBVVVVSv////AKqqqqqqqqqqqqqqqqqqqpqqqqqqqqqqmqJxcWFRWFgVVVVUb////wCqqqqqqqqqqqqqqqqqqqqaqqqqmqqpqqpScXFhUVhYFVVVVSv///8AVVVVVVVVVVVVVVVVVqqqmqqqqqqqqVqpUnFxYVFYWBVVVVVK////AFVVVVVVVVVVVVVVVVaqqpqqqqqpqqpqqlP6urqqrqqVWVVVSv///wBVVVVVVVVVVVVVVVVWqqqapqqqqlqqVWlScXFhUVhYFZVVVVq///8AVVVVVVVVVVVVVVVVVqqqmqqqpqqWqpVVUnFxYVVYWBVVVVVWv///AFVVVVVVVVVVVVVVVVaqqpqqqqqqlqqlVVJxcWFVWFgVVVVVUq///wBVVVVVVVVVVVVVVVVWqqqWpmmapqqWpVVicXFhVVhYFVVVVVSr//8AVVVVVVVVVVVVVVVVVqqqmpmmZlapVZVVUnFxYVVYWBVVVVVUq///AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
+  /* The old cover is stored in the tuner's ink-to-paper order; lo-title uses paper-to-ink. */
   function coverPixels() {
     var raw = atob(ART), px = new Uint8Array(160 * 160);
-    for (var i = 0; i < px.length; i++) px[i] = (raw.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3;
+    for (var i = 0; i < px.length; i++) px[i] = 3 - ((raw.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3);
     return px;
+  }
+  function drawArt(canvas) {
+    var px = coverPixels(), ctx = canvas.getContext("2d"), im = ctx.createImageData(160, 160), d = im.data;
+    for (var i = 0; i < px.length; i++) {
+      var c = RGB[3 - px[i]];
+      d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(im, 0, 0);
   }
   /* ---- the tuning list ---- */
   var listOpen = false;
@@ -1515,8 +1584,8 @@ var Tuner = (function () {
     var canvas = $("title");
     if (!canvas || typeof LoTitle === "undefined") return;
     titleMenu = LoTitle.mount(canvas, {
-      /* the cover keeps an empty frame under the guitar (x 32-133, y 111-150): the one item stands on a plate there */
-      theme: "light", base: "plate", menu: "drum", frame: { x: 32, y: 111, w: 102, h: 40 },
+      /* the card: the picture framed on paper, the one choice as a button under it */
+      layout: "card", menu: "buttons",
       art: { w: 160, h: 160, px: coverPixels() },
       title: { text: EN ? "Tune Up" : "调音器" },
       items: [{ label: EN ? "Tune" : "开始调音" }],
