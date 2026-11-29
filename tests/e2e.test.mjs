@@ -3369,7 +3369,7 @@ test("settings: the darkroom key page shows no key until one exists, masks, show
   /* the state is painted only after the async key read; wait for that paint, not just the view */
   await p.waitForFunction(() => document.getElementById("set-key-state").textContent.length > 0);
   /* a fresh profile: no key is made just by opening the page */
-  assert.equal(await p.locator("#set-key-state").innerText(), "还没有钥匙：在相机菜单里打开「地点」时自动生成。");
+  assert.equal(await p.locator("#set-key-state").innerText(), "还没有钥匙：相机第一次记下拍摄地点时自动生成。");
   const hasDoc = () => p.evaluate(() => LP.S.db.doc("data/users/local/darkroom-key").get().then((sn) => sn.exists));
   assert.equal(await hasDoc(), false, "visiting the page makes no key");
 
@@ -4009,7 +4009,8 @@ test("darkroom: HOME closes a roll menu and reopening returns to the film box", 
 });
 
 test("darkroom: load a stock, shoot a roll with latent images, unload it to the film box, name it, export the negative, throw it away, import it back", { skip, timeout: 180000 }, async (t) => {
-  const { p, errors, open } = await camPage(t);
+  /* a phone with no location: Place stays on (the default) but finds nothing, so this roll has no places (section 83) */
+  const { p, errors, open } = await camPage(t, () => { Object.defineProperty(Navigator.prototype, "geolocation", { get: () => undefined, configurable: true }); });
   const toast = (re) => p.waitForFunction((s) => { const el = document.getElementById("toast"); return !el.hidden && new RegExp(s).test(el.textContent); }, re.source, { timeout: 20000 });
   const press = async (key) => { await p.keyboard.down(key); await p.waitForTimeout(30); await p.keyboard.up(key); await p.waitForTimeout(60); };
   await open();
@@ -4034,7 +4035,7 @@ test("darkroom: load a stock, shoot a roll with latent images, unload it to the 
   const film = await idb.doc(p, "data/users/local/film");
   assert.equal(film.stock, "sunny"); assert.equal(typeof film.seed, "number"); assert.ok(!("tint" in film));
   assert.equal(film.no, 1, "the first roll on this handheld");
-  assert.deepEqual(await idb.doc(p, "data/users/local/camera"), { rolls: 1 });
+  assert.deepEqual(await idb.doc(p, "data/users/local/camera"), { rolls: 1, place: true });
   const id = film.roll;
   await p.waitForFunction((id) => new Promise((res) => { const r = indexedDB.open("lopda-files"); r.onsuccess = () => { const k = r.result.transaction("files").objectStore("files").getAllKeys(); k.onsuccess = () => { r.result.close(); res(k.result.filter((x) => x.startsWith("roll/" + id + "/")).length === 16); }; }; }), id, { timeout: 20000 });
   const lat = await idb.latents(p, id);
@@ -4169,7 +4170,7 @@ test("darkroom: a roll left in the camera by an older version is void when the c
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
-test("camera: the Place switch follows the position only while the viewfinder runs, seals each shot, and does nothing when off", { skip, timeout: 120000 }, async (t) => {
+test("camera: Place is on by default and follows the position only while the viewfinder runs, seals each shot, and does nothing when off", { skip, timeout: 120000 }, async (t) => {
   /* the three calls the camera may make, counted; every one delegates to the real geolocation */
   const geoCounters = () => {
     const g = navigator.geolocation;
@@ -4213,34 +4214,17 @@ test("camera: the Place switch follows the position only while the viewfinder ru
   await waitLive();
   const id = (await waitDoc("data/users/local/film")).roll;
 
-  /* a) off by default: no geolocation call, no key, no place in the camera doc, no geo on the frames */
-  await shoot(); await shoot();
-  const f1 = await waitDoc(`data/users/local/frames/items/${id}-01`);
-  const f2 = await waitDoc(`data/users/local/frames/items/${id}-02`);
-  assert.deepEqual(await geo(), { get: 0, watch: 0, clear: 0, fixes: 0 });
-  assert.deepEqual(await waitDoc("data/users/local/camera"), { rolls: 1 });
-  assert.ok(!("geo" in f1) && !("geo" in f2));
-  assert.equal(await readDoc("data/users/local/darkroom-key"), null);
-
-  /* b) on: one prompt inside the tap, the key made, the row says 开 */
-  await p.keyboard.press("Enter");
-  await p.waitForSelector("#cam-menu:not([hidden])");
-  await placeRow().click();
-  await p.waitForFunction(() => window.__geo.get === 1);
+  /* a) on by default: the finder's first picture starts the watch (the phone's own prompt), the first shot makes the key
+     and is sealed, and the camera doc says place: true */
+  await p.waitForFunction(() => window.__geo.watch === 1 && window.__geo.fixes >= 1, null, { timeout: 10000 });
+  assert.equal((await geo()).get, 0, "no extra prompt of our own");
+  await shoot();
+  const f1 = await waitDoc(`data/users/local/frames/items/${id}-01`, (d) => d && d.geo);
+  assert.deepEqual(Object.keys(f1.geo).sort(), ["ct", "iv", "k"]);
+  for (const k of ["k", "iv", "ct"]) assert.equal(typeof f1.geo[k], "string");
   const key = await waitDoc("data/users/local/darkroom-key");
   assert.ok(Array.isArray(key.keys) && key.keys.length >= 1 && typeof key.current === "string");
-  await placeValue("开");
-  assert.deepEqual(await waitDoc("data/users/local/camera", (d) => d && d.place === true), { rolls: 1, place: true });
-
-  /* back to the finder: the watch starts, and the next frame is sealed */
-  await p.locator("#menu-list li", { hasText: "回到取景" }).click();
-  await p.waitForFunction(() => window.__geo.watch === 1, null, { timeout: 10000 });
-  await p.waitForFunction(() => window.__geo.fixes >= 1, null, { timeout: 10000 });
-  await waitLive();
-  await shoot();
-  const f3 = await waitDoc(`data/users/local/frames/items/${id}-03`, (d) => d && d.geo);
-  assert.deepEqual(Object.keys(f3.geo).sort(), ["ct", "iv", "k"]);
-  for (const k of ["k", "iv", "ct"]) assert.equal(typeof f3.geo[k], "string");
+  assert.deepEqual(await waitDoc("data/users/local/camera"), { rolls: 1, place: true });
   /* the place travels only sealed: no test coordinate is stored in the clear anywhere under the user's data */
   const all = await p.evaluate(() => new Promise((resolve, reject) => {
     const r = indexedDB.open("lopda");
@@ -4255,25 +4239,42 @@ test("camera: the Place switch follows the position only while the viewfinder ru
   assert.ok(!stored.includes("12.5"), "no plaintext latitude");
   assert.ok(!stored.includes("45.25"), "no plaintext longitude");
 
+  /* b) off in the menu: the row says 关, the camera doc keeps place: false, and the finder makes no call */
+  await p.keyboard.press("Enter");
+  await p.waitForSelector("#cam-menu:not([hidden])");
+  await p.waitForFunction(() => window.__geo.clear === window.__geo.watch);
+  await placeValue("开");
+  await placeRow().click();
+  await placeValue("关");
+  assert.deepEqual(await waitDoc("data/users/local/camera", (d) => d && d.place === false), { rolls: 1, place: false });
+  const off = await geo();
+  await p.locator("#menu-list li", { hasText: "回到取景" }).click();
+  await waitLive();
+  await p.waitForTimeout(600);
+  assert.deepEqual(await geo(), off, "no watch on the finder with Place off");
+  await shoot();
+  const f2 = await waitDoc(`data/users/local/frames/items/${id}-02`);
+  assert.ok(!("geo" in f2));
+
+  /* on again from the menu: one prompt inside the tap, then the watch on the finder, and the next frame is sealed */
+  await p.keyboard.press("Enter");
+  await p.waitForSelector("#cam-menu:not([hidden])");
+  await placeRow().click();
+  await p.waitForFunction(() => window.__geo.get === 1);
+  await placeValue("开");
+  assert.deepEqual(await waitDoc("data/users/local/camera", (d) => d && d.place === true), { rolls: 1, place: true });
+  await p.locator("#menu-list li", { hasText: "回到取景" }).click();
+  await p.waitForFunction(() => window.__geo.watch === 2, null, { timeout: 10000 });
+  await waitLive();
+  await p.waitForFunction(() => window.__geo.fixes >= 2, null, { timeout: 10000 });
+  await shoot();
+  await waitDoc(`data/users/local/frames/items/${id}-03`, (d) => d && d.geo);
+
   /* c) the menu stops the finder, and the watch with it */
   await p.keyboard.press("Enter");
   await p.waitForSelector("#cam-menu:not([hidden])");
   await p.waitForFunction(() => window.__geo.clear === window.__geo.watch);
-  assert.equal((await geo()).watch, 1);
-
-  /* d) off: the row changes, the camera doc loses place, and nothing new is called */
-  await placeRow().click();
-  await placeValue("关");
-  assert.deepEqual(await waitDoc("data/users/local/camera", (d) => d && !("place" in d)), { rolls: 1 });
-  const quiet = await geo();
-  await p.locator("#menu-list li", { hasText: "回到取景" }).click();
-  await waitLive();
-  await p.waitForTimeout(600);
-  assert.deepEqual(await geo(), quiet, "no watch on the finder with Place off");
-  await shoot();
-  const f4 = await waitDoc(`data/users/local/frames/items/${id}-04`);
-  assert.ok(!("geo" in f4));
-  assert.deepEqual(await geo(), quiet);
+  assert.equal((await geo()).watch, 2);
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
@@ -4317,15 +4318,7 @@ test("darkroom: the single print alone carries the place; a negative keeps it se
   await waitLive(p);
   const id = (await waitDoc("data/users/local/film")).roll;
 
-  await press(p, "Enter");
-  await p.waitForSelector("#cam-menu:not([hidden])");
-  await p.locator("#menu-list li", { hasText: "地点" }).click();
-  await waitDoc("data/users/local/darkroom-key");
-  await p.waitForFunction(() => {
-    const li = [...document.querySelectorAll("#menu-list li")].find((x) => x.textContent.startsWith("地点"));
-    return !!li && li.textContent.endsWith("开");
-  });
-  await p.locator("#menu-list li", { hasText: "回到取景" }).click();
+  /* Place is on by default (decisions.md section 83): the finder's first picture starts the watch */
   await p.waitForFunction(() => window.__geo.watch >= 1 && window.__geo.fixes >= 1, null, { timeout: 10000 });
   await waitLive(p);
   for (let i = 0; i < 8; i++) {
