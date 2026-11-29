@@ -50,7 +50,9 @@ export function bootDom(file, opt = {}) {
   const document = {
     getElementById: byId, createElement: () => fakeElement(), querySelector: () => fakeElement(), querySelectorAll: () => [],
     body: fakeElement("body"), head: fakeElement("head"), documentElement: fakeElement("html"),
-    addEventListener: (type, f) => { (docListeners[type] = docListeners[type] || []).push(f); }, hidden: false, title: ""
+    addEventListener: (type, f) => { (docListeners[type] = docListeners[type] || []).push(f); },
+    removeEventListener: (type, f) => { const list = docListeners[type] || []; const i = list.indexOf(f); if (i >= 0) list.splice(i, 1); },
+    hidden: false, title: ""
   };
   const g = {
     console, document, ImageData: class { constructor(d, w, h) { this.data = d; this.width = w; this.height = h; } },

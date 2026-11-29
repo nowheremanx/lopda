@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-11-28",
+  "generated": "2026-11-29",
   "apps": [
     {
       "spec": "lopda/1",
@@ -429,7 +429,7 @@
         "................",
         "................"
       ],
-      "version": "1.7.0",
+      "version": "1.8.0",
       "released": "2026-10-17",
       "updated": "2026-11-28",
       "description": "拍一张照片，或从六张内置图片里挑一张，切成滑块拼图再拼回来。普通和街机两种玩法。",
@@ -449,8 +449,8 @@
         "camera"
       ],
       "path": "apps/photo-puzzle/index.html",
-      "sha256": "7a40a2bd53047e8333cf0b4d207175420fc4bbc138ee838727d631b43b735ca2",
-      "bytes": 89405
+      "sha256": "1244f1885d1177179495990c921306cf1c233d2d7271a76fbd6816579b2a3dcc",
+      "bytes": 141053
     },
     {
       "spec": "lopda/1",
