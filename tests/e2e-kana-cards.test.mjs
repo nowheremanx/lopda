@@ -89,7 +89,7 @@ async function pickHome(p, frame, index) {
 /* the home is a canvas menu; reaching the table is its own step */
 async function toTable(p, frame) {
   if (await frame.evaluate(() => document.body.classList.contains("list"))) return;
-  await pickHome(p, frame, 1);
+  await pickHome(p, frame, 2);
   await frame.waitForFunction(() => document.body.classList.contains("list"), null, { timeout: 5000 });
 }
 
@@ -129,20 +129,72 @@ async function assertGuideRow(frame, where) {
   assert.ok(mode.top >= 0 && guide.bottom <= 359, `${where}: the guide row is inside the screen`);
 }
 
-test("kana-cards: the title has its key hint, and the mode label and guide stay separate in the table and quiz", { skip, timeout: 90000 }, async (t) => {
+/* a tap on a lesson target, by its id: the canvas gets the pointer events a finger sends */
+async function tapTarget(frame, id) {
+  await frame.waitForFunction((want) => window.__kana.targets().some((t) => t.id === want), id, { timeout: 5000 });
+  await frame.evaluate((want) => {
+    const t = window.__kana.targets().find((x) => x.id === want), c = document.querySelector("canvas.learn"), r = c.getBoundingClientRect();
+    const o = { clientX: r.left + t.x + t.w / 2, clientY: r.top + t.y + t.h / 2, bubbles: true, pointerId: 1 };
+    c.dispatchEvent(new PointerEvent("pointerdown", o));
+    c.dispatchEvent(new PointerEvent("pointerup", o));
+  }, id);
+}
+
+/* answer the current exercise right, by taps */
+async function answerRight(frame) {
+  const s = await frame.evaluate(() => window.__kana.learn());
+  const ex = s.ex;
+  if (s.phase === "fb" || ex.view === "intro") { await tapTarget(frame, "next"); return; }
+  if (ex.view === "pick") { await tapTarget(frame, "opt" + ex.answer); return; }
+  if (ex.view === "match") {
+    for (let i = 0; i < ex.left.length; i++) {
+      await tapTarget(frame, "L" + i);
+      await tapTarget(frame, "R" + ex.right.findIndex((r) => r.key === ex.left[i].key));
+    }
+    return;
+  }
+  const used = [];
+  for (const ch of ex.chars) {
+    const i = ex.tiles.findIndex((t, k) => t === ch && !used.includes(k));
+    used.push(i);
+    await tapTarget(frame, "tile" + i);
+  }
+  await tapTarget(frame, "check");
+}
+
+async function playToEnd(frame) {
+  for (let i = 0; i < 80; i++) {
+    const s = await frame.evaluate(() => window.__kana.learn());
+    if (s.mode === "done") return s;
+    await answerRight(frame);
+  }
+  throw new Error("the session did not end");
+}
+
+function daysAgo(n) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  const p2 = (v) => String(v).padStart(2, "0");
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+}
+
+async function savedDoc(p, test) {
+  return p.waitForFunction((src) => {
+    const doc = JSON.parse(localStorage.getItem("lopda-dev:kana-cards") || "{}")["kana-cards-state"];
+    return doc && new Function("doc", "return " + src)(doc) ? doc : null;
+  }, test, { timeout: 5000 }).then((h) => h.jsonValue());
+}
+
+test("kana-cards: the home names its choices, and the table's mode label and guide stay separate", { skip, timeout: 90000 }, async (t) => {
   for (const lang of ["en", "zh"]) {
     const { p, frame, errors } = await open(t, lang);
     assert.equal(await frame.textContent("#mode"), lang === "en" ? "Home" : "首页");
-    const titleHint = await frame.locator("#home canvas").getAttribute("aria-label");
-    assert.ok(titleHint.includes(lang === "en" ? "A picks" : "选 · A 确定"));
-    assert.ok(titleHint.includes(lang === "en" ? "Hiragana" : "平假名"), "the final title item names the active script");
+    const label = await frame.locator("#home canvas").getAttribute("aria-label");
+    assert.ok(label.includes(lang === "en" ? "Learn: Lesson 1 · あ row" : "学习: 第 1 课 · あ行"), label);
+    assert.ok(label.includes(lang === "en" ? "Hiragana" : "平假名"), "the final title item names the active script");
     await toTable(p, frame);
     assert.equal(await frame.textContent("#mode"), lang === "en" ? "List" : "字表");
     await assertGuideRow(frame, `${lang} list`);
-    await p.locator('#pad [data-b="start"]').click();
-    await frame.waitForFunction(() => document.body.classList.contains("quiz"));
-    assert.equal(await frame.textContent("#mode"), lang === "en" ? "Quiz" : "小测", "the free quiz is labelled as a quiz");
-    await assertGuideRow(frame, `${lang} quiz`);
     assert.deepEqual(errors, [], `${lang}: no page errors`);
   }
 });
@@ -160,7 +212,7 @@ test("kana-cards: the final title item switches scripts without moving the selec
   assert.deepEqual(errors, [], "no page errors");
 });
 
-test("kana-cards: loading does not guess review status and an unreadable-save warning replaces the note", { skip, timeout: 90000 }, async (t) => {
+test("kana-cards: loading does not guess the home's status and an unreadable-save warning replaces the note", { skip, timeout: 90000 }, async (t) => {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
   t.after(() => p.close());
   const errors = [];
@@ -182,8 +234,12 @@ test("kana-cards: loading does not guess review status and an unreadable-save wa
     window.__titleBeforeLoad = document.querySelector("#home canvas");
     return window.__titleBeforeLoad.getAttribute("aria-label");
   });
-  assert.ok(!loading.includes("Review 8 today"), "no guessed default review count before PAD.load settles");
-  assert.ok(!loading.includes("0-day streak"), "no guessed default streak before PAD.load settles");
+  assert.ok(!loading.includes("Lesson 1"), "no guessed lesson before PAD.load settles");
+  assert.ok(!loading.includes("streak 0"), "no guessed default streak before PAD.load settles");
+
+  /* a lesson cannot start from the blank state either */
+  await pickHome(p, frame, 0);
+  assert.equal(await frame.evaluate(() => document.body.classList.contains("home")), true, "A waits for the save");
 
   await p.evaluate(() => {
     const pending = window.__kanaPendingLoad;
@@ -201,47 +257,140 @@ test("kana-cards: loading does not guess review status and an unreadable-save wa
   assert.deepEqual(errors, [], "no page errors");
 });
 
-/* answer the selected choice; a miss shows the right answer and waits for A, then moves on */
-async function answerOne(p, frame) {
-  const before = await frame.textContent("#qnum");
-  await p.locator('#pad [data-b="a"]').click();
-  await frame.waitForFunction((prev) => document.querySelector("#qnum").textContent !== prev ||
-    /Review|再看看/.test(document.getElementById("status").textContent), before, { timeout: 5000 });
-  if ((await frame.textContent("#qnum")) === before) {
-    await p.locator('#pad [data-b="a"]').click();
-    await frame.waitForFunction((prev) => document.querySelector("#qnum").textContent !== prev, before, { timeout: 5000 });
-  }
-}
-
-test("kana-cards: the free quiz counts this session's questions, not the kana's table position", { skip, timeout: 90000 }, async (t) => {
+test("kana-cards: a whole lesson by taps ends on the finish card, moves the path on and saves", { skip, timeout: 120000 }, async (t) => {
   for (const lang of ["en", "zh"]) {
     const { p, frame, errors } = await open(t, lang);
-    const want = (n) => lang === "en" ? `Q ${n}` : `第${n}题`;
-    await pickHome(p, frame, 2);
-    await frame.waitForFunction(() => document.body.classList.contains("quiz"));
-    assert.equal(await frame.textContent("#qnum"), want(1), `${lang}: the first question is question 1`);
-    for (let i = 0; i < 3; i++) await answerOne(p, frame);
-    assert.equal(await frame.textContent("#qnum"), want(4), `${lang}: three answers later it is question 4`);
-
-    const shown = await frame.evaluate(() => ({
-      table: getComputedStyle(document.querySelector("#count")).display !== "none",
-      header: document.querySelector("header").innerText,
-      tally: document.querySelector("#qnum").innerText.trim()
-    }));
-    assert.equal(shown.tally, want(4), `${lang}: the header shows the session count`);
-    assert.equal(shown.table, false, `${lang}: the table position is hidden during a quiz`);
-    assert.ok(!shown.header.includes("/71"), `${lang}: no table position is left in the quiz header (${shown.header.replace(/\n/g, " | ")})`);
-
-    /* the free quiz teaches but never schedules: no box moves and the streak stays where it was */
-    const saved = await p.waitForFunction(() => {
-      const doc = JSON.parse(localStorage.getItem("lopda-dev:kana-cards") || "{}")["kana-cards-state"];
-      return doc && doc.v === 3 && Object.keys(doc.stats.hira || {}).length > 0 ? doc : null;
-    }).then((handle) => handle.jsonValue());
-    assert.deepEqual(saved.srs, { hira: {}, kata: {} }, `${lang}: a quiz answer moves no box`);
-    assert.deepEqual(saved.days, { last: "", streak: 0 }, `${lang}: a quiz answer does not touch the streak`);
-    assert.ok(Object.keys(saved.stats.hira).length > 0, `${lang}: a quiz answer still counts towards the score`);
+    await pickHome(p, frame, 0);
+    await frame.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
+    assert.equal(await frame.evaluate(() => window.__kana.targets().some((x) => x.id === "n1")), true, "the next stone is on the path");
+    await tapTarget(frame, "n1");
+    assert.equal(await frame.evaluate(() => window.__kana.learn().mode), "path", "a locked stone does not open");
+    await tapTarget(frame, "n0");
+    await frame.waitForFunction(() => window.__kana.learn().mode === "lesson");
+    const size = await frame.evaluate(() => document.querySelector("canvas.learn").getBoundingClientRect().toJSON());
+    assert.deepEqual([size.width, size.height], [331, 359], `${lang}: the lesson covers the smallest stage, header and all`);
+    assert.equal(await frame.evaluate(() => getComputedStyle(document.querySelector("header")).display), "none");
+    const views = new Set();
+    for (let i = 0; i < 80; i++) {
+      const s = await frame.evaluate(() => window.__kana.learn());
+      if (s.mode === "done") break;
+      views.add(s.ex.view);
+      /* every target is inside the screen and finger-sized */
+      const targets = await frame.evaluate(() => window.__kana.targets());
+      for (const x of targets) {
+        assert.ok(x.x >= 0 && x.y >= 0 && x.x + x.w <= 331.5 && x.y + x.h <= 359.5, `${lang}: ${x.id} inside the screen`);
+        if (x.id !== "quit") assert.ok(x.h >= 40, `${lang}: ${x.id} is ${Math.round(x.h)} px tall`);
+      }
+      await answerRight(frame);
+    }
+    assert.deepEqual([...views].sort(), ["build", "intro", "match", "pick"], `${lang}: the lesson uses every view`);
+    const end = await frame.evaluate(() => window.__kana.learn().end);
+    assert.equal(end.stats[0][1], "11/11", `${lang}: every scored answer was right`);
+    assert.equal(end.stats[1][1], "5", `${lang}: five new kana`);
+    assert.equal(end.week[6], true, `${lang}: today is marked in the week`);
+    await tapTarget(frame, "next");
+    await frame.waitForFunction(() => window.__kana.learn().mode === "path");
+    const saved = await savedDoc(p, "doc.les && doc.les.hira.length === 1");
+    assert.equal(saved.v, 4);
+    assert.deepEqual(saved.les, { hira: [0], kata: [] });
+    assert.deepEqual(Object.keys(saved.srs.hira).sort(), ["0", "1", "2", "3", "4"], `${lang}: the lesson's kana join the review`);
+    assert.ok(Object.values(saved.srs.hira).every((e) => e[0] === 1 && e[1] === daysAgo(-1)), `${lang}: due tomorrow`);
+    assert.deepEqual(saved.goal, { day: daysAgo(0), n: 1 });
+    assert.equal(saved.days.streak, 1);
+    await pressPad(p, "b");
+    await frame.waitForFunction(() => document.body.classList.contains("home"));
+    const label = await frame.locator("#home canvas").getAttribute("aria-label");
+    assert.ok(label.includes(lang === "en" ? "Lesson 2 · か row" : "第 2 课 · か行"), label);
+    assert.ok(label.includes(lang === "en" ? "Today 1/1 · streak 1" : "今日 1/1 · 连续 1 天"), label);
     assert.deepEqual(errors, [], `${lang}: no page errors`);
   }
+});
+
+test("kana-cards: the review asks only due kana, moves their boxes, and keeps what was answered", { skip, timeout: 90000 }, async (t) => {
+  const { p, errors } = await open(t, "en");
+  const today = daysAgo(0);
+  const frame = await seed(p, "en", { v: 4, script: "hira", index: 0, stats: { hira: {}, kata: {} },
+    srs: { hira: { 0: [1, today], 1: [1, today], 2: [3, today], 3: [1, daysAgo(-1)] }, kata: {} },
+    days: { last: daysAgo(3), streak: 5 }, newDay: { day: today, hira: 0, kata: 0 },
+    les: { hira: [0], kata: [] }, goal: { day: "", n: 0 }, log: [] });
+  const label = await frame.locator("#home canvas").getAttribute("aria-label");
+  assert.ok(label.includes("Review: Review 3 today"), label);
+  assert.ok(label.includes("streak 0"), "a streak that lapsed long ago is not shown as current");
+  await pickHome(p, frame, 1);
+  await frame.waitForFunction(() => window.__kana.learn() && window.__kana.learn().kind === "review");
+  const first = await frame.evaluate(() => window.__kana.learn());
+  assert.equal(first.total, 3, "one question per due kana");
+  assert.equal(first.ex.target, 0, "oldest first, in table order");
+  await answerRight(frame);
+  await tapTarget(frame, "next");
+  await tapTarget(frame, "quit");
+  await tapTarget(frame, "dlg1");
+  await frame.waitForFunction(() => document.body.classList.contains("home"));
+  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Review: Review 2 today"),
+    "the answered kana left today's review");
+  const saved = await savedDoc(p, "doc.srs.hira[0][0] === 2");
+  assert.deepEqual(saved.srs.hira[0], [2, daysAgo(-2)], "a right answer moves the box on");
+  assert.deepEqual(saved.srs.hira[2], [3, today], "the unanswered kana keep their box");
+  assert.equal(saved.days.streak, 5, "half a review is not a finished day");
+  assert.deepEqual(errors, []);
+});
+
+test("kana-cards: a word is built from tiles, B takes the last one back, and Check waits for a tile", { skip, timeout: 90000 }, async (t) => {
+  const { p, frame, errors } = await open(t, "en");
+  await pickHome(p, frame, 0);
+  await frame.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
+  await tapTarget(frame, "n0");
+  for (let i = 0; i < 60; i++) {
+    const s = await frame.evaluate(() => window.__kana.learn());
+    if (s.ex.view === "build" && s.phase === "ask") break;
+    await answerRight(frame);
+  }
+  const s = await frame.evaluate(() => window.__kana.learn());
+  assert.equal(s.ex.view, "build");
+  const ids = () => frame.evaluate(() => window.__kana.targets().map((x) => x.id));
+  assert.ok(!(await ids()).includes("check"), "Check cannot be pressed with nothing placed");
+  await tapTarget(frame, "tile0");
+  await tapTarget(frame, "tile1");
+  assert.deepEqual(await frame.evaluate(() => window.__kana.learn().placed), [0, 1]);
+  assert.ok((await ids()).includes("check"));
+  await pressPad(p, "b");
+  await frame.waitForFunction(() => window.__kana.learn().placed.length === 1, null, { timeout: 5000 });
+  assert.deepEqual(await frame.evaluate(() => window.__kana.learn().placed), [0], "B takes the last tile back");
+  await tapTarget(frame, "slot0");
+  assert.deepEqual(await frame.evaluate(() => window.__kana.learn().placed), [], "a tap on a placed tile takes it back");
+  await pressPad(p, "b");
+  await frame.waitForFunction(() => window.__kana.targets().some((x) => x.id === "dlg0"));
+  await tapTarget(frame, "dlg0");
+  assert.equal(await frame.evaluate(() => window.__kana.learn().mode), "lesson", "Stay keeps the lesson");
+  assert.deepEqual(errors, []);
+});
+
+test("kana-cards: an older save keeps its boxes and counts its rows as lessons; a newer save is never written", { skip, timeout: 90000 }, async (t) => {
+  const { p, errors } = await open(t, "en");
+  const boxes = {};
+  for (let i = 0; i < 10; i++) boxes[i] = [2, "2999-01-01"];
+  const frame = await seed(p, "en", { v: 3, script: "hira", index: 4, stats: { hira: { 0: [3, 2] }, kata: {} },
+    srs: { hira: boxes, kata: {} }, days: { last: "", streak: 0 }, newDay: { day: "2026-01-01", hira: 8, kata: 0 } });
+  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Learn: Lesson 3 · さ row"),
+    "the あ and か rows, all in boxes, count as lessons done");
+  await pickHome(p, frame, 0);
+  await frame.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
+  await pressPad(p, "b");
+  const saved = await savedDoc(p, "doc.v === 4");
+  assert.deepEqual(saved.les, { hira: [0, 1], kata: [] });
+  assert.deepEqual(saved.srs.hira[9], [2, "2999-01-01"], "the boxes are kept");
+  assert.deepEqual(saved.stats.hira[0], [3, 2], "the scores are kept");
+
+  const newer = { v: 5, script: "hira", index: 0, future: true };
+  const f2 = await seed(p, "en", newer);
+  await pickHome(p, f2, 2);
+  await f2.waitForFunction(() => document.body.classList.contains("list"));
+  await f2.locator("#reference button[aria-label='い i']").click();
+  await f2.waitForFunction(() => document.body.classList.contains("card"));
+  await sleep(300);
+  const after = await p.evaluate(() => JSON.parse(localStorage.getItem("lopda-dev:kana-cards"))["kana-cards-state"]);
+  assert.deepEqual(after, newer, "a save from a newer version is left alone");
+  assert.deepEqual(errors, []);
 });
 
 test("kana-cards: the list's edges say there is more above and below", { skip, timeout: 60000 }, async (t) => {
@@ -287,163 +436,6 @@ test("kana-cards: the list's edges say there is more above and below", { skip, t
   assert.deepEqual(errors, [], "no page errors");
 });
 
-/* home, the review tally and the table must all fit the smallest screen without scrolling */
-async function fitCheck(frame) {
-  return frame.evaluate(() => {
-    const root = document.documentElement, main = document.querySelector("main");
-    const shown = ["header", "main", "#meta", "#home", "#tally", "#card", "#prompt", "#options", "#refwrap", "#controls", "#status"]
-      .map((s) => document.querySelector(s))
-      .filter((el) => getComputedStyle(el).display !== "none");
-    return {
-      size: [root.clientWidth, root.clientHeight],
-      page: [root.scrollHeight, document.body.scrollHeight, Math.max(root.scrollHeight, document.body.scrollHeight)],
-      main: [main.scrollHeight, main.clientHeight],
-      inside: shown.every((el) => {
-        const r = el.getBoundingClientRect();
-        return r.top >= -0.5 && r.bottom <= root.clientHeight + 0.5 && r.left >= -0.5 && r.right <= root.clientWidth + 0.5;
-      })
-    };
-  });
-}
-
-function assertFits(lay, where) {
-  assert.deepEqual(lay.size, [331, 359], `${where}: the smallest screen`);
-  assert.ok(lay.page[2] <= 359, `${where}: the page does not scroll (${lay.page.join(" / ")})`);
-  assert.ok(lay.main[0] <= lay.main[1] + 1, `${where}: nothing overflows main (${lay.main.join(" / ")})`);
-  assert.equal(lay.inside, true, `${where}: every visible block is inside the screen`);
-}
-
-test("kana-cards: home, a finished review's tally and the table fit the smallest screen", { skip, timeout: 90000 }, async (t) => {
-  const { p, frame, errors } = await open(t, "en");
-  assertFits(await fitCheck(frame), "home");
-  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Review: Review 8 today"),
-    "a fresh save offers eight new kana a day");
-
-  await toTable(p, frame);
-  assertFits(await fitCheck(frame), "table");
-  await p.locator('#pad [data-b="b"]').click();
-  await frame.waitForFunction(() => document.body.classList.contains("home"));
-
-  /* a review is eight questions today; skip the 850 ms pause between right answers */
-  await frame.evaluate(() => {
-    var later = window.setTimeout;
-    window.setTimeout = function (fn, ms) { return later(fn, Math.min(ms, 5)); };
-  });
-  await pickHome(p, frame, 0);
-  await frame.waitForFunction(() => document.body.classList.contains("quiz"));
-  assert.equal(await frame.textContent("#mode"), "Review", "a review is labelled as a review");
-  for (let i = 0; i < 8; i++) {
-    const target = Number((await frame.textContent("#count")).split("/")[0]) - 1;
-    const before = await frame.textContent("#qnum");
-    assert.equal(before, `Q ${i + 1}/8`, `the review shows its own progress at question ${i + 1}`);
-    await frame.locator(`#options button[data-index="${target}"]`).click();
-    await frame.waitForFunction((prev) => document.querySelector("#qnum").textContent !== prev ||
-      document.body.classList.contains("tally"), before, { timeout: 5000 });
-  }
-  await frame.waitForFunction(() => document.body.classList.contains("tally"), null, { timeout: 5000 });
-  assert.equal(await frame.textContent("#mode"), "Review");
-  const lines = await frame.locator("#tally .tally-line").evaluateAll((els) => els.map((el) => el.textContent));
-  assert.deepEqual(lines, ["Right 8 · Wrong 0", "Moved up 8", "Tomorrow 16"],
-    "the tally counts the answers, the boxes moved on and tomorrow's work");
-  assertFits(await fitCheck(frame), "tally");
-
-  await p.locator('#pad [data-b="a"]').click();
-  await frame.waitForFunction(() => document.body.classList.contains("home"));
-  const homeLabel = await frame.locator("#home canvas").getAttribute("aria-label");
-  assert.ok(homeLabel.includes("Review: All done today"), "the day's review is finished");
-  assert.ok(homeLabel.includes("1-day streak"), "finishing today starts the streak");
-  assertFits(await fitCheck(frame), "home after review");
-
-  const saved = await p.waitForFunction(() => {
-    const doc = JSON.parse(localStorage.getItem("lopda-dev:kana-cards") || "{}")["kana-cards-state"];
-    return doc && doc.days && doc.days.streak === 1 ? doc : null;
-  }).then((handle) => handle.jsonValue());
-  assert.equal(saved.v, 3, "the save is the current format");
-  assert.equal(Object.keys(saved.srs.hira).length, 8, "eight kana got a box today");
-  assert.deepEqual(Object.keys(saved.srs.kata), [], "the other script is untouched");
-  assert.equal(saved.newDay.hira, 8, "the eight new kana are recorded for the day");
-  assert.deepEqual(errors, [], "no page errors");
-});
-
-/* the streak the home claims must be the live one: a run last kept up three days ago is over */
-function daysAgo(n) {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  const p2 = (v) => String(v).padStart(2, "0");
-  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-}
-
-test("kana-cards: the review counter fits the header at 331 px in both languages", { skip, timeout: 90000 }, async (t) => {
-  for (const lang of ["en", "zh"]) {
-    const { p, errors } = await open(t, lang);
-    /* every kana due today: the longest counter this screen can show is 71/71 */
-    const srs = {};
-    for (let i = 0; i < 71; i++) srs[String(i)] = [2, "2026-01-01"];
-    const frame = await seed(p, lang, { v: 3, script: "hira", index: 0, stats: { hira: {}, kata: {} },
-      srs: { hira: srs, kata: {} }, days: { last: daysAgo(3), streak: 5 },
-      newDay: { day: "2026-01-01", hira: 8, kata: 0 } });
-    const label = await frame.locator("#home canvas").getAttribute("aria-label");
-    assert.ok(label.includes(lang === "en" ? "Review: Review 71 today" : "复习: 今天复习 71 个"));
-    assert.ok(label.includes(lang === "en" ? "0-day streak" : "连续 0 天"),
-      "a streak that lapsed long ago is not shown as current");
-    await pickHome(p, frame, 0);
-    await frame.waitForFunction(() => document.body.classList.contains("quiz"), null, { timeout: 5000 });
-    assert.equal(await frame.textContent("#qnum"), lang === "en" ? "Q 1/71" : "第 1/71 题");
-    const q = await frame.evaluate(() => {
-      const el = document.querySelector("#qnum"), root = document.documentElement, r = el.getBoundingClientRect();
-      return { scrollW: el.scrollWidth, clientW: el.clientWidth, scrollH: el.scrollHeight, clientH: el.clientHeight,
-        right: r.right, width: r.width, frameW: root.clientWidth };
-    });
-    assert.ok(q.scrollW <= q.clientW, `${lang}: the counter is not clipped (${q.scrollW} <= ${q.clientW})`);
-    assert.ok(q.scrollH <= q.clientH, `${lang}: the counter stays on one line (${q.scrollH} <= ${q.clientH})`);
-    assert.ok(q.right <= q.frameW + 0.5, `${lang}: the counter's right edge is inside the frame (${q.right} <= ${q.frameW})`);
-    assert.ok(q.right > q.frameW - 120, `${lang}: the counter really sits at the right (${q.right})`);
-    assert.deepEqual(errors, [], `${lang}: no page errors`);
-  }
-});
-
-test("kana-cards: changing script keeps the free quiz's table return and leaves a tally for home", { skip, timeout: 90000 }, async (t) => {
-  /* the free quiz goes back to the table on the kana it was asking about, as it did before the home */
-  const { p, frame, errors } = await open(t, "en");
-  await toTable(p, frame);
-  await p.locator('#pad [data-b="start"]').click();
-  await frame.waitForFunction(() => document.body.classList.contains("quiz"));
-  await frame.evaluate(() => {
-    var later = window.setTimeout;
-    window.setTimeout = function (fn, ms) { return later(fn, Math.min(ms, 5)); };
-  });
-  const first = Number((await frame.textContent("#count")).split("/")[0]) - 1;
-  await frame.locator(`#options button[data-index="${first}"]`).click();
-  await frame.waitForFunction((prev) => document.querySelector("#count").textContent !== prev, `${first + 1}/71`);
-  const target = Number((await frame.textContent("#count")).split("/")[0]) - 1;
-  await frame.click("#script");
-  await frame.waitForFunction(() => document.body.classList.contains("list"), null, { timeout: 5000 });
-  assert.equal(await frame.textContent("#script"), "Katakana");
-  const selected = await frame.evaluate(() => [...document.querySelectorAll("#reference button")]
-    .findIndex((b) => b.getAttribute("aria-selected") === "true"));
-  assert.equal(selected, target, "the table opens on the kana the free quiz was asking about");
-  assert.deepEqual(errors, []);
-
-  /* a tally's numbers belong to the script it was done in, so changing script leaves for home */
-  const zh = await open(t, "zh");
-  const boxes = {};
-  for (let i = 0; i < 71; i++) boxes[String(i)] = [2, "2999-12-31"];
-  boxes[4] = [2, "2026-01-01"];
-  const zhFrame = await seed(zh.p, "zh", { v: 3, script: "hira", index: 0, stats: { hira: {}, kata: {} },
-    srs: { hira: boxes, kata: {} }, days: { last: "", streak: 0 }, newDay: { day: "2026-01-01", hira: 8, kata: 0 } });
-  assert.ok((await zhFrame.locator("#home canvas").getAttribute("aria-label")).includes("复习: 今天复习 1 个"));
-  await pickHome(zh.p, zhFrame, 0);
-  await zhFrame.waitForFunction(() => document.body.classList.contains("quiz"));
-  assert.equal(await zhFrame.textContent("#qnum"), "第 1/1 题");
-  await zhFrame.locator("#options button[data-index='4']").click();
-  await zhFrame.waitForFunction(() => document.body.classList.contains("tally"), null, { timeout: 5000 });
-  await zhFrame.click("#script");
-  await zhFrame.waitForFunction(() => document.body.classList.contains("home"), null, { timeout: 5000 });
-  assert.equal(await zhFrame.textContent("#script"), "片假名");
-  assert.equal(await zhFrame.textContent("#mode"), "首页");
-  assert.deepEqual(zh.errors, []);
-});
-
 test("kana-cards: the home follows the day while the app stays open", { skip, timeout: 60000 }, async (t) => {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
   t.after(() => p.close());
@@ -455,50 +447,22 @@ test("kana-cards: the home follows the day while the app stays open", { skip, ti
   await p.clock.install({ time: new Date(2026, 4, 20, 23, 58) });
   await p.clock.resume();
   await p.goto(`${base}/sdk/dev.html?app=${APP}`, { waitUntil: "load" });
-  /* today's eight new kana are already introduced: the stamp is up until midnight */
+  /* あ was learnt today: it is due tomorrow, so the review is empty until midnight */
   await p.evaluate(() => localStorage.setItem("lopda-dev:kana-cards", JSON.stringify({ "kana-cards-state": {
-    v: 3, script: "hira", index: 0, stats: { hira: {}, kata: {} }, srs: { hira: {}, kata: {} },
-    days: { last: "", streak: 0 }, newDay: { day: "2026-05-20", hira: 8, kata: 0 } } })));
+    v: 4, script: "hira", index: 0, stats: { hira: {}, kata: {} }, srs: { hira: { 0: [1, "2026-05-21"] }, kata: {} },
+    days: { last: "2026-05-20", streak: 1 }, newDay: { day: "2026-05-20", hira: 0, kata: 0 },
+    les: { hira: [], kata: [] }, goal: { day: "2026-05-20", n: 1 }, log: ["2026-05-20"] } })));
   await p.reload({ waitUntil: "load" });
   const frame = await appFrame(p, "en");
-  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Review: All done today"));
+  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Review: Review done today"));
+  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Today 1/1"));
   await p.clock.fastForward(5 * 60 * 1000);
   await p.waitForTimeout(300);
   assert.equal(await frame.evaluate(() => new Date().getDate()), 21, "the clock really crossed midnight");
-  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Review: Review 8 today"),
-    "the new day offers its eight kana again");
-  assert.deepEqual(errors, []);
-});
-
-test("kana-cards: a review leaves the new kana it did not answer for later", { skip, timeout: 90000 }, async (t) => {
-  const { p, frame, errors } = await open(t, "en");
-  await frame.evaluate(() => {
-    var later = window.setTimeout;
-    window.setTimeout = function (fn, ms) { return later(fn, Math.min(ms, 5)); };
-  });
-  await pickHome(p, frame, 0);
-  await frame.waitForFunction(() => document.body.classList.contains("quiz"));
-  assert.equal(await frame.textContent("#mode"), "Review", "a review is labelled as a review");
-  for (let i = 0; i < 4; i++) {
-    const target = Number((await frame.textContent("#count")).split("/")[0]) - 1;
-    const before = await frame.textContent("#qnum");
-    await frame.locator(`#options button[data-index="${target}"]`).click();
-    await frame.waitForFunction((prev) => document.querySelector("#qnum").textContent !== prev, before, { timeout: 5000 });
-  }
-  await p.locator('#pad [data-b="b"]').click();
-  await frame.waitForFunction(() => document.body.classList.contains("home"));
-  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Review: Review 4 today"),
-    "the four unanswered new kana are still today's");
-  const saved = await p.waitForFunction(() => {
-    const doc = JSON.parse(localStorage.getItem("lopda-dev:kana-cards") || "{}")["kana-cards-state"];
-    return doc && doc.newDay && doc.newDay.hira === 4 ? doc : null;
-  }).then((handle) => handle.jsonValue());
-  assert.equal(saved.newDay.kata, 0);
-  assert.equal(Object.keys(saved.srs.hira).length, 4, "only the answered kana got a box");
-  const reopened = await seed(p, "en", saved);
-  const reopenedLabel = await reopened.locator("#home canvas").getAttribute("aria-label");
-  assert.ok(reopenedLabel.includes("Review: Review 4 today"), "reopening the same day keeps the remaining four");
-  assert.ok(reopenedLabel.includes("0-day streak"), "half a review is not a finished day");
+  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Review: Review 1 today"),
+    "the new day brings yesterday's kana back");
+  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Today 0/1 · streak 1"),
+    "the goal starts over and yesterday's streak still stands");
   assert.deepEqual(errors, []);
 });
 
@@ -542,20 +506,19 @@ test("kana-cards: 386 x 738 gives the title canvas the stage and the table the w
 
   await p.locator('#pad [data-b="b"]').click();
   await frame.waitForFunction(() => document.body.classList.contains("home"));
-  /* restore the title selection and choose Quiz through the harness pad */
-  await pickHome(p, frame, 2);
-  await frame.waitForFunction(() => document.body.classList.contains("quiz"));
-  const quiz = await frame.evaluate(() => {
-    const opts = [...document.querySelectorAll("#options button")].map((b) => b.getBoundingClientRect());
-    return { width: document.querySelector("#options").getBoundingClientRect().width,
-      card: document.querySelector("#card").getBoundingClientRect().height,
-      heights: opts.map((r) => r.height), cols: new Set(opts.map((r) => Math.round(r.left))).size };
-  });
-  assert.equal(quiz.width, 362);
-  assert.equal(quiz.cols, 2, "two choices a row");
-  assert.ok(quiz.heights.every((height) => height >= 48), `quiz choices grew with the screen (${quiz.heights})`);
-  assert.ok(quiz.card >= 100, `the quiz card has room (${quiz.card})`);
-
+  /* a lesson's canvas covers the whole stage, and its answers are finger-sized */
+  await pickHome(p, frame, 0);
+  await frame.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
+  await pressPad(p, "a");
+  await frame.waitForFunction(() => window.__kana.learn().mode === "lesson");
+  const canvas = await frame.evaluate(() => document.querySelector("canvas.learn").getBoundingClientRect().toJSON());
+  assert.deepEqual([canvas.width, canvas.height], [386, 738], "the lesson canvas covers the stage");
+  await tapTarget(frame, "next"); await tapTarget(frame, "next");
+  const opts = (await frame.evaluate(() => window.__kana.targets())).filter((x) => /^opt/.test(x.id));
+  assert.equal(opts.length, 4);
+  assert.ok(opts.every((o) => o.h >= 70 && o.w >= 150), `the answers grew with the screen (${opts.map((o) => Math.round(o.w) + "x" + Math.round(o.h))})`);
+  await tapTarget(frame, "quit"); await tapTarget(frame, "dlg1");
+  await frame.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
   await p.locator('#pad [data-b="b"]').click();
   await frame.waitForFunction(() => document.body.classList.contains("home"));
   await setStage(p, frame, 331, 359);
@@ -567,29 +530,3 @@ test("kana-cards: 386 x 738 gives the title canvas the stage and the table the w
   assert.deepEqual(errors, []);
 });
 
-test("kana-cards: Left and Right cross to the other choice in a quiz row", { skip, timeout: 90000 }, async (t) => {
-  const { p, frame, errors } = await open(t, "en");
-  await pickHome(p, frame, 2);
-  await frame.waitForFunction(() => document.body.classList.contains("quiz"));
-  const selected = () => frame.evaluate(() =>
-    [...document.querySelectorAll("#options button")].findIndex((b) => b.classList.contains("selected")));
-  const press = async (button) => {
-    await p.locator(`#pad [data-b="${button}"]`).click();
-    await frame.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
-  };
-
-  assert.equal(await selected(), 0);
-  await press("right");
-  assert.equal(await selected(), 1, "Right crosses to the second choice");
-  await press("right");
-  assert.equal(await selected(), 0, "Right wraps inside the row");
-  await press("left");
-  assert.equal(await selected(), 1, "Left crosses too; the old ternary always stepped right");
-  await press("left");
-  assert.equal(await selected(), 0, "Left wraps inside the row");
-  await press("down");
-  assert.equal(await selected(), 2, "Down goes to the row below");
-  await press("up");
-  assert.equal(await selected(), 0, "Up comes back");
-  assert.deepEqual(errors, []);
-});
