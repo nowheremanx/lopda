@@ -7,7 +7,7 @@
  *
  * The roll in the camera: data/users/local/film {roll, no, stock, seed, size, res, loaded, exposure, contrast, date, lens};
  * its frames: data/users/local/frames/items/<roll>-<nn> {roll, n, px, taken, tz, dated, lens, exposure, contrast, blank, geo?};
- * how many rolls this handheld has loaded: data/users/local/camera {rolls, place?};
+ * how many rolls this handheld has loaded: data/users/local/camera {rolls, place} (place missing = on, decisions.md section 83);
  * latent images: LopdaPlatform.files "roll/<roll>/<nn>.jpg" (800x700 JPEG). Unloading moves the roll to
  * data/users/local/rolls/items/<roll> (apps/darkroom.js); the latent images keep their keys.
  */
@@ -21,7 +21,7 @@ var FINDER=window.LopdaFinder, ditherLuma=FINDER.ditherLuma;
 
 /* ---------- pixel camera: a roll of film. Frames are fixed once taken; a finished roll goes to the darkroom. ---------- */
 var CW=128, CH=112;
-var F={roll:null, no:0, count:0, size:12, res:1, stock:"portrait", seed:0, loaded:0, exposure:0, contrast:0, date:true, place:false, frames:[], ready:false, nostore:false, stale:null, jobs:[]};
+var F={roll:null, no:0, count:0, size:12, res:1, stock:"portrait", seed:0, loaded:0, exposure:0, contrast:0, date:true, place:true, frames:[], ready:false, nostore:false, stale:null, jobs:[]};
 var ccv=$("cam-cv"), cctx=ccv.getContext("2d"), cimg=cctx.createImageData(CW,CH);
 /* film format: 1 = 128x112 standard, 2 = 256x224 fine grain. Fixed for the life of a roll. */
 /* film stocks (docs/design/darkroom.md section 4): a describing word and a speed, never a real film's name. The
@@ -49,8 +49,10 @@ function latentKey(roll,n){ return "roll/"+roll+"/"+pad2(n)+".jpg"; }
 function setRes(r){ r=r===2?2:1; F.res=r; CW=128*r; CH=112*r; ccv.width=CW; ccv.height=CH; cimg=cctx.createImageData(CW,CH); }
 function stockName(r){ return tr(r===2?"cam.stock2":"cam.stock1"); }
 function filmDoc(){ return {roll:F.roll,no:F.no,stock:F.stock,seed:F.seed,size:F.size,res:F.res,loaded:F.loaded,exposure:F.exposure,contrast:F.contrast,date:F.date,lens:LIVE.lens}; }
-/* the camera's own document outlives every roll: the roll count and the Place switch (the film doc is deleted on unload) */
-function cameraDoc(){ var d={rolls:F.count}; if(F.place) d.place=true; return d; }
+/* the camera's own document outlives every roll: the roll count and the Place switch (the film doc is deleted on unload).
+   Place is on by default (owner, 2026-11-29): a camera that never stored a choice asks the phone for the position the
+   first time its finder runs, so the system's own prompt is the question. Off is stored as place:false once chosen. */
+function cameraDoc(){ return {rolls:F.count, place:F.place}; }
 /* the last two minutes of readings, in memory only, never stored in plain text */
 var GEO={fixes:[]};
 var PLACE={try:0};
@@ -297,7 +299,8 @@ function geoWatch(gen){
       if(GEO.fixes.length>30) GEO.fixes=GEO.fixes.slice(GEO.fixes.length-30);
     }, function(e){
       if(gen!==LIVE.gen || !F.place) return;
-      if(e && e.code===1){ stopGeo(); F.place=false; saveCamera(); toast(tr("cam.place.denied")); }
+      /* the phone said no (the first prompt, or later in its settings): Place goes off and stays off until the menu */
+      if(e && e.code===1){ stopGeo(); F.place=false; saveCamera(); toast(tr("cam.place.off")); }
     }, {enableHighAccuracy:true,maximumAge:0,timeout:30000});
   }catch(e){ LIVE.geo=null; }
 }
@@ -357,7 +360,7 @@ function sealPlace(fr,now){
   var at=GEOTAG.pick(GEO.fixes,now);
   if(!at) return;
   var job=Promise.resolve().then(function(){
-    return LP.darkroomKey.current();
+    return LP.darkroomKey.ensure();   /* the first sealed place makes the key (Place is on before any menu tap) */
   }).then(function(key){
     if(!key) throw new Error("nokey");
     return GEOTAG.seal(crypto.subtle,key,crypto.getRandomValues(new Uint8Array(12)),{lat:at.lat,lon:at.lon,acc:at.acc});
@@ -605,7 +608,7 @@ function loadFilm(){
      ready hook would then read as "no film" and drop. Storage that failed for good (nostore): no film at all, the
      LCD says so, and nothing is shot that could never reach the darkroom (issue #291). */
   if(!S.db){ if(F.nostore){ F.ready=true; renderCam(); } return Promise.resolve(); }
-  return S.refs.camera.get().then(function(sn){ var c=sn.exists?own(sn.data()):null; F.count=Math.max(F.count,(c&&c.rolls)|0); F.place=!!(c&&c.place===true); },function(){})
+  return S.refs.camera.get().then(function(sn){ var c=sn.exists?own(sn.data()):null; F.count=Math.max(F.count,(c&&c.rolls)|0); F.place=!(c&&c.place===false); },function(){})
   .then(function(){ return S.refs.film.get(); }).then(function(sn){
     var d=sn.exists?own(sn.data()):null;
     if(!d || !d.roll){ F.roll=null; F.frames=[]; F.ready=true; return; }
