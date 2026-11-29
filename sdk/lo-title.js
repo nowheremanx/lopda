@@ -314,11 +314,10 @@ var LoTitle = (function () {
       calm = baseCalm;
       measure();
       var focus = art && typeof art.focus === "number" && isFinite(art.focus) ? Math.max(0, Math.min(ah - 1, art.focus)) : null;
-      if (focus !== null && ah * K > ch && focus * K > fogTop) {
-        cropY = Math.max(0, Math.min(ah - 1, Math.ceil(focus - fogTop / K + 4)));
-        calm = baseCalm - cropY;
-        measure();
-      }
+      /* only a short screen (the picture taller than the canvas) moves the picture: on a tall one the fog thins out
+         far above the menu. The fog stays where it is: calm is kept as a screen row, so moving the picture cannot
+         pull the fog up after it */
+      if (focus !== null && ah * K > ch && focus * K > fogTop) cropY = Math.max(0, Math.min(ah - 1, Math.ceil(focus - fogTop / K + 4)));
       cacheFog();
       bg = new Uint8Array(cw * ch);
       frame = new Uint8Array(cw * ch);

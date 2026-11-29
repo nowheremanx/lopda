@@ -52,6 +52,7 @@ test("with lo-game too, one font block feeds both, and an edited lo-title copy i
 });
 
 /* ---------- the menu, on a fake canvas ---------- */
+const samePixels = (a, b) => a.length === b.length && Buffer.compare(Buffer.from(a.buffer, a.byteOffset, a.byteLength), Buffer.from(b.buffer, b.byteOffset, b.byteLength)) === 0;
 function fake({ width = 331, height = 359, dpr = 1, script = "sdk/lo-title.js" } = {}) {
   const listeners = {}, win = {}, docListeners = {}, frames = [], timers = [];
   const document = { hidden: false,
@@ -109,6 +110,8 @@ function fake({ width = 331, height = 359, dpr = 1, script = "sdk/lo-title.js" }
     return h >>> 0;
   };
   const pixels = () => new Uint8ClampedArray(image.data);
+  /* pixel arrays are megabytes: compare them as one boolean, never with deepEqual (its diff of two big arrays
+     ran a machine out of memory) */
   const visibility = () => { if (docListeners.visibilitychange) docListeners.visibilitychange(); };
   return { canvas, listeners, win, docListeners, document, frames, LoTitle: ctx.LoTitle, settle, step, visibility, runTimers, rowsOf, palette, hash, pixels, putCount: () => puts };
 }
@@ -239,10 +242,10 @@ test("static covers match the 0.1.2 fixture at every requested size and DPR", ()
     const old = fake({ width, height, dpr, script: "tests/fixtures/lo-title-0.1.2.js" });
     const nowMenu = current.LoTitle.mount(current.canvas, opts);
     const oldMenu = old.LoTitle.mount(old.canvas, opts);
-    assert.deepEqual(current.pixels(), old.pixels(), `mount ${width}x${height} dpr ${dpr}`);
+    assert.ok(samePixels(current.pixels(), old.pixels()), `mount ${width}x${height} dpr ${dpr}`);
     nowMenu.press("down"); oldMenu.press("down");
     current.settle(); old.settle();
-    assert.deepEqual(current.pixels(), old.pixels(), `roll ${width}x${height} dpr ${dpr}`);
+    assert.ok(samePixels(current.pixels(), old.pixels()), `roll ${width}x${height} dpr ${dpr}`);
     nowMenu.destroy(); oldMenu.destroy();
   }
 });
@@ -268,7 +271,7 @@ test("art.focus lifts a low subject above the fog on a short screen but leaves a
   const tallPlain = fake({ width: 386, height: 738 });
   tallFocus.LoTitle.mount(tallFocus.canvas, opts);
   tallPlain.LoTitle.mount(tallPlain.canvas, { art: { ...art, focus: undefined }, items: opts.items });
-  assert.deepEqual(tallFocus.pixels(), tallPlain.pixels(), "a tall screen does not crop the picture");
+  assert.ok(samePixels(tallFocus.pixels(), tallPlain.pixels()), "a tall screen does not crop the picture");
 });
 
 test("animated art receives its own pixel array and elapsed seconds, and the painted pixels are drawn", () => {
