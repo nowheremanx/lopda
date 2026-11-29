@@ -9,7 +9,22 @@
 <!-- The framework. Leave this block alone: node tools/lo-game.mjs <folder> fills it in, plus a font block after it. -->
 <script data-lo-game="1.5.0"></script>
 <script>
-var game = LoGame.create({ width: 160, height: 144, lang: "zh" });
+var game = LoGame.create({ width: 160, height: 144, lang: "zh", fill: true, bands: paintBands });
+/* Fill the phone (sdk/UI.md 13): the 160 x 144 world stays as it is, and the rows or columns the phone has over it
+   are scenery that paintBands draws. Paint every band pixel on every call, and never leave paper there. */
+function paintBands(s, st) {
+  s.clear(s.DARK);
+  s.dither(0, 0, st.w, st.h, s.INK, 1);                               /* a sparse grain, not a full checkerboard */
+  s.rect(0, st.y + st.worldH, st.w, st.h - st.y - st.worldH, s.INK);   /* the floor under the world */
+  s.rect(0, st.y - 1, st.w, 1, s.INK);                                /* a rule above it */
+}
+/* A press that starts on the scenery is not a tap on the world (LO-GAME.md 2.1). */
+function worldTap(held) {
+  var p = game.pointer, st = game.stage;
+  return (held ? p.down : p.pressed) &&
+    p.stageX >= st.x && p.stageX < st.x + game.width && p.stageY >= st.y && p.stageY < st.y + game.height;
+}
+
 var T = game.t;
 document.documentElement.lang = game.lang === "zh" ? "zh-CN" : "en";
 
@@ -155,7 +170,7 @@ game.scene("play", {
       if (game.repeat("down")) { cur.idx = (cur.idx + 1) % cur.items.length; game.sfx("move"); }
     }
     if (game.pressed("b") && cur.kind !== "end") { view = "log"; logTop = Math.max(0, log.length - 4); game.sfx("tap"); return; }
-    if (game.pointer.pressed && cur.kind === "choice") {
+    if (worldTap() && cur.kind === "choice") {
       for (var k = 0; k < cur.items.length; k++) {
         if (contains(choiceRow(k), game.pointer.x, game.pointer.y)) {
           cur.idx = k;
@@ -165,7 +180,7 @@ game.scene("play", {
       }
     }
     if (game.pressed("a") || game.pressed("start") ||
-        (game.pointer.pressed && cur.kind !== "choice")) advance();
+        (worldTap() && cur.kind !== "choice")) advance();
   },
   draw: function (g) {
     g.clear(g.PAPER);
@@ -219,12 +234,14 @@ function drawLog(g) {
 }
 
 var saved = null, menuIdx = 0;
+/* The template's title is a placeholder. A game for the store opens on a cover picture with sdk/lo-title.js
+   (LO-TITLE.md, sdk/UI.md 11.1); registry/apps/paper-tower mounts it beside a lo-game play screen. */
 game.scene("title", {
   enter: function () { saved = null; menuIdx = 0; game.load("vn").then(function (v) { saved = v; }, function () { saved = null; /* unreadable: start over; the runtime keeps it */ }); },
   update: function () {
     var n = saved ? 2 : 1;
     if (game.repeat("up") || game.repeat("down")) { menuIdx = (menuIdx + 1) % n; game.sfx("move"); }
-    if (game.pointer.pressed) {
+    if (worldTap()) {
       var tapped = -1;
       for (var k = 0; k < n; k++) {
         if (contains(titleRow(k), game.pointer.x, game.pointer.y)) { tapped = k; break; }

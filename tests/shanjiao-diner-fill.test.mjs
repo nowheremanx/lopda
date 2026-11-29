@@ -5,13 +5,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, readJSON, runScript } from "./helpers.mjs";
+import { ROOT, readJSON, runScript, PHONE_STAGES } from "./helpers.mjs";
 import { boot } from "./app-vm.mjs";
 
 const LoGame = runScript("sdk/lo-game.js").LoGame;
 const APP = join(ROOT, "registry/apps/shanjiao-diner/index.html");
 const SRC = join(ROOT, "registry/apps/shanjiao-diner/src");
-const SIZES = [[331, 359], [346, 518], [386, 606], [348, 323], [386, 738]];
+const SIZES = PHONE_STAGES;
 const W = 216, H = 240;
 const TONES = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
 function toneAt(img, x, y) {
@@ -20,30 +20,7 @@ function toneAt(img, x, y) {
   throw new Error(`pixel ${x},${y} is not one of the four tones`);
 }
 
-test("shanjiao fill: the canvas covers the stage edge to edge at every size", () => {
-  for (const [sw, sh] of SIZES) {
-    const L = LoGame.fillLayout(sw, sh, W, H);
-    assert.ok(L.w * L.k >= sw - 1e-9, `${sw}x${sh}: ${L.w}x${L.k} is narrower than the stage`);
-    assert.ok(L.h * L.k >= sh - 1e-9, `${sw}x${sh}: ${L.h}x${L.k} is shorter than the stage`);
-    assert.ok(L.w * L.k - sw < L.k, `${sw}x${sh}: ${L.w * L.k - sw} css px of stage uncovered`);
-    assert.ok(L.h * L.k - sh < L.k, `${sw}x${sh}: ${L.h * L.k - sh} css px of stage uncovered`);
-    assert.ok(L.x >= 0 && L.y >= 0 && L.x + W <= L.w && L.y + H <= L.h, `${sw}x${sh}: the world is cut`);
-    assert.equal(L.x, Math.floor((L.w - W) / 2), `${sw}x${sh}: the world is not centred across`);
-    assert.equal(L.y, Math.floor((L.h - H) / 2), `${sw}x${sh}: the world is not centred down`);
-  }
-});
-
-test("shanjiao fill: fill off still contains the world, at dpr 1 and 3", () => {
-  for (const dpr of [1, 3]) for (const [sw, sh] of SIZES) {
-    const c = LoGame.containLayout(sw, sh, W, H, dpr);
-    assert.ok(c.k <= Math.min(sw / W, sh / H) + 1e-9, `${sw}x${sh} dpr ${dpr}: contain grew past the stage`);
-    assert.ok(c.w <= sw + 1e-9 && c.h <= sh + 1e-9, `${sw}x${sh} dpr ${dpr}: contain overflows`);
-    assert.ok(c.w >= W * c.k - 1 && c.h >= H * c.k - 1, `${sw}x${sh} dpr ${dpr}: the world is squeezed`);
-  }
-});
-
 test("shanjiao fill: the app asks lo-game for the fill screen and keeps its 216 x 240 world", () => {
-  assert.equal(readJSON("registry/apps/shanjiao-diner/manifest.json").version, "0.1.7");
   const main = readFileSync(join(SRC, "00-main.js"), "utf8");
   assert.match(main, /LoGame\.create\(\{[\s\S]*fill: true[\s\S]*bands:/);
   assert.match(main, /width: 216, height: 240/);

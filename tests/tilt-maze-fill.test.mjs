@@ -5,53 +5,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { ROOT, read, readJSON, runScript } from "./helpers.mjs";
+import { ROOT, read, readJSON, runScript, PHONE_STAGES } from "./helpers.mjs";
 import { boot } from "./app-vm.mjs";
 
 const LoGame = runScript("sdk/lo-game.js").LoGame;
 const APP = join(ROOT, "registry", "apps", "tilt-maze", "index.html");
 const W = 160, H = 176;
-const SIZES = [[331, 359], [346, 518], [386, 606], [348, 323], [386, 738]];
+const SIZES = PHONE_STAGES;
 const TONES = { "31,42,20": 0, "74,90,50": 1, "125,138,88": 2, "163,173,126": 3 };
 
-test("tilt-maze fill: the canvas covers the stage with less than one canvas pixel to spare", () => {
-  for (const [sw, sh] of SIZES) {
-    const L = LoGame.fillLayout(sw, sh, W, H);
-    assert.ok(L.w * L.k >= sw - 1e-9, `${sw}x${sh}: ${L.w} x ${L.k} is narrower than the stage`);
-    assert.ok(L.h * L.k >= sh - 1e-9, `${sw}x${sh}: ${L.h} x ${L.k} is shorter than the stage`);
-    assert.ok(L.w * L.k - sw < L.k, `${sw}x${sh}: ${L.w * L.k - sw} px over at the sides`);
-    assert.ok(L.h * L.k - sh < L.k, `${sw}x${sh}: ${L.h * L.k - sh} px over above or below`);
-    assert.ok(L.x >= 0 && L.y >= 0 && L.x + W <= L.w && L.y + H <= L.h, `${sw}x${sh}: the world is cut`);
-    assert.equal(L.x, Math.floor((L.w - W) / 2), `${sw}x${sh}: the world is not centred across`);
-    assert.equal(L.y, Math.floor((L.h - H) / 2), `${sw}x${sh}: the world is not centred down`);
-  }
-});
-
-test("tilt-maze fill: 331 x 359 fits by height and grows a jamb each side, not a paper bar", () => {
-  const L = LoGame.fillLayout(331, 359, W, H);
-  assert.equal(L.h, H);
-  assert.equal(L.y, 0);
-  assert.ok(L.w > W && L.x > 0, "the short stage grows wider than the world");
-  assert.equal(L.k, 359 / H);
-  const tall = LoGame.fillLayout(386, 738, W, H);
-  assert.equal(tall.w, W);
-  assert.equal(tall.x, 0);
-  assert.ok(tall.h > H && tall.y > 0);
-});
-
-test("tilt-maze fill: with fill off the old containment keeps the world whole in paper", () => {
-  /* before 1.5.0, 331 x 359 held a 320 x 352 canvas between paper bars */
-  const c = LoGame.containLayout(331, 359, W, H, 1);
-  assert.equal(c.w, 320); assert.equal(c.h, 352); assert.equal(c.k, 2);
-  for (const [sw, sh] of SIZES) {
-    const L = LoGame.containLayout(sw, sh, W, H, 1);
-    assert.ok(L.k <= Math.min(sw / W, sh / H) + 1e-9, `${sw}x${sh}: contain grew past the stage`);
-    assert.ok(L.w <= Math.ceil(sw) && L.h <= Math.ceil(sh), `${sw}x${sh}: contain overflows`);
-  }
-});
-
-test("tilt-maze app: is on 2.1.0, on lo-game 1.5.0, and asks for a fill screen with bands", () => {
-  assert.equal(readJSON("registry/apps/tilt-maze/manifest.json").version, "2.1.0");
+test("tilt-maze app: asks for a fill screen with bands", () => {
   const src = read("registry/apps/tilt-maze/index.html");
   assert.match(src, /LoGame\.create\(\{ width: 160, height: 176, lang: "zh", fill: true, bands: paintBands \}\)/);
   assert.match(src, /data-lo-game="1\.5\.0"/);

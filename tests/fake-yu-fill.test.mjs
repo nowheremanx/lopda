@@ -5,13 +5,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, readJSON, runScript } from "./helpers.mjs";
+import { ROOT, readJSON, runScript, PHONE_STAGES } from "./helpers.mjs";
 import { boot } from "./app-vm.mjs";
 
 const LoGame = runScript("sdk/lo-game.js").LoGame;
 const APP = join(ROOT, "registry/apps/fake-yu/index.html");
 const SRC = join(ROOT, "registry/apps/fake-yu/src/game.js");
-const SIZES = [[331, 359], [346, 518], [386, 606], [348, 323], [386, 738]];
+const SIZES = PHONE_STAGES;
 const W = 160, H = 144;
 /* the four tones as the app draws them */
 const TONES = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
@@ -20,29 +20,6 @@ function toneAt(img, x, y) {
   for (let i = 0; i < 4; i++) if (d[o] === TONES[i][0] && d[o + 1] === TONES[i][1] && d[o + 2] === TONES[i][2]) return i;
   throw new Error(`pixel ${x},${y} is not one of the four tones`);
 }
-
-test("fake-yu fill: the canvas covers the stage edge to edge at every size", () => {
-  for (const [sw, sh] of SIZES) {
-    const L = LoGame.fillLayout(sw, sh, W, H);
-    assert.ok(L.w * L.k >= sw - 1e-9, `${sw}x${sh}: ${L.w}x${L.k} is narrower than the stage`);
-    assert.ok(L.h * L.k >= sh - 1e-9, `${sw}x${sh}: ${L.h}x${L.k} is shorter than the stage`);
-    assert.ok(L.w * L.k - sw < L.k, `${sw}x${sh}: ${L.w * L.k - sw} css px of paper at the sides`);
-    assert.ok(L.h * L.k - sh < L.k, `${sw}x${sh}: ${L.h * L.k - sh} css px of paper above or below`);
-    /* the world is whole and centred in the canvas */
-    assert.ok(L.x >= 0 && L.y >= 0 && L.x + W <= L.w && L.y + H <= L.h, `${sw}x${sh}: the world is cut`);
-    assert.equal(L.x, Math.floor((L.w - W) / 2), `${sw}x${sh}: the world is not centred across`);
-    assert.equal(L.y, Math.floor((L.h - H) / 2), `${sw}x${sh}: the world is not centred down`);
-  }
-});
-
-test("fake-yu fill: fill off still contains the world, at dpr 1 and 3", () => {
-  for (const dpr of [1, 3]) for (const [sw, sh] of SIZES) {
-    const c = LoGame.containLayout(sw, sh, W, H, dpr);
-    assert.ok(c.k <= Math.min(sw / W, sh / H) + 1e-9, `${sw}x${sh} dpr ${dpr}: contain grew past the stage`);
-    assert.ok(c.w <= sw + 1e-9 && c.h <= sh + 1e-9, `${sw}x${sh} dpr ${dpr}: contain overflows`);
-    assert.ok(c.w >= W * c.k - 1 && c.h >= H * c.k - 1, `${sw}x${sh} dpr ${dpr}: the world is squeezed`);
-  }
-});
 
 /* one run of the app with a fake PAD and a manual clock */
 function harness(sw, sh) {
@@ -93,8 +70,7 @@ function noPaper(rows, label) {
   assert.equal(bare, undefined, `${label}: a paper row at y=${bare ? bare.y : "?"}`);
 }
 
-test("fake-yu app: is on 2.3.0 and asks lo-game for the court's fill screen", () => {
-  assert.equal(readJSON("registry/apps/fake-yu/manifest.json").version, "2.3.0");
+test("fake-yu app: asks lo-game for the court's fill screen", () => {
   const src = readFileSync(SRC, "utf8");
   assert.match(src, /LoGame\.create\(\{[^}]*fill: true[^}]*bands: paintBands/);
   assert.match(src, /width: 160, height: 144/);

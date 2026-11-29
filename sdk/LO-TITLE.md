@@ -73,7 +73,7 @@ Use it for the title of a game or a story (two to five items). Long lists, round
   two thirds. The menu stands between the calm row and the bar when there is room, else it hangs off the bar.
 - The big word is as large as fits the width while the menu keeps off the picture's upper 40 percent; `maxScale`
   caps it at 5 LCD pixels a font pixel unless the app asks for another size.
-- Every pixel is one of the four tones, written with `putImageData` (no `drawImage`, UI.md section 9). Frames run
+- Every pixel is one of the four tones, written with `putImageData` (no `drawImage`, UI.md section 13.11). Frames run
   only while something moves.
 
 `registry/apps/lao-zhang` is the example.

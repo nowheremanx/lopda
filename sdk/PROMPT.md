@@ -142,6 +142,18 @@ Hard rules for index.html:
   "permissions" must list "link" for this.
 - Pixel art: draw on a small canvas and scale it up with
   image-rendering: pixelated.
+- A game is different from the layout above: every screen of it (title, play,
+  pause, results) is ONE canvas covering the whole screen edge to edge, never a
+  small square with blank paper or HTML bars around it. Keep the world's size
+  (say 160x144) and grow the canvas around it: k = screenWidth / worldWidth,
+  canvas rows = ceil(screenHeight / k); if that is fewer rows than the world,
+  fit by height and add columns instead. Read the size from the body's
+  getBoundingClientRect() on every animation frame and refit when it changes;
+  set the canvas CSS size to rows*k without rounding. Paint the extra rows as
+  the world's own scenery (sky, ceiling, floor) and put the score there.
+  A tap that starts on the scenery does nothing. Menus are drawn in the canvas.
+  Open on a title: a picture of the game's world with its name, the menu as
+  big words over it, not a list of boxed buttons.
 
 manifest.json must be:
 {

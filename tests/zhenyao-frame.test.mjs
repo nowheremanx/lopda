@@ -5,14 +5,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { read, runScript } from "./helpers.mjs";
+import { read, runScript, PHONE_STAGES } from "./helpers.mjs";
 
 const ctx = runScript("sdk/lo-game.js");
 vm.runInContext(read("registry/apps/zhenyao-tower/src/frame.js"), ctx, { filename: "src/frame.js" });
 const Frame = ctx.ZTFrame;
 const INK = 0, PAPER = 3;
 
-const SIZES = [[331, 359], [346, 518], [386, 606], [348, 323], [386, 738]];
+const SIZES = PHONE_STAGES;
 const DPRS = [1, 3];
 
 /* the largest square of bare paper outside the window: no blank paper, only highlights on the frame */
