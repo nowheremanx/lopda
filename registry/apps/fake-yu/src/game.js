@@ -307,17 +307,18 @@ function titleMount() {
   titleMoved = false;
   titleDraw(game.g, game.time);
   for (var y = 0; y < 144; y++) for (var x = 0; x < 160; x++) px[y * 160 + x] = 3 - game.g.get(x, y);
-  /* LoTitle crops the picture up around the players on a short phone, carrying this original plate with it. */
-  var titleY = window.innerHeight < 400 ? 4 : 18;
+  /* The feet sit above the fog; compact title lettering fits the plain name plate after its focus crop. */
+  var compact = window.innerHeight < 400, titleY = compact ? 1 : 18;
+  var titleW = compact ? (window.devicePixelRatio < 1.5 ? 42 : 55) : 126;
   titleMenu = LoTitle.mount(titleCanvas, {
     art: {
       w: 160, h: 144, px: px, fps: 15,
-      focus: 84,
+      focus: 88,
       paint: function (out) {
         for (var py = 0; py < 144; py++) for (var x = 0; x < 160; x++) out[py * 160 + x] = 3 - game.g.get(x, py);
       }
     },
-    title: { text: T(TX.title), y: titleY, w: 126 },
+    title: { text: T(TX.title), y: titleY, w: titleW },
     items: e.items,
     index: e.index,
     note: e.note,
