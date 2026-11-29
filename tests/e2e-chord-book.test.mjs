@@ -40,6 +40,7 @@ const fakePad = ([lang, saved]) => {
   window.__log = [];
   window.__saves = saved ? { set: saved } : {};
   window.__press = (k) => (handlers.press || []).forEach((fn) => fn(k));
+  window.__help = () => (handlers.help || []).forEach((fn) => fn());
   window.PAD = {
     lang,
     sfx(s) { window.__log.push(typeof s === "string" ? s : "custom"); },
@@ -877,46 +878,39 @@ test("chord-book 1.4.3: the improv view's clipped why line opens in full, and B 
   }
 });
 
-test("chord-book 1.4.3: the footer's mute button turns the guitar off and back to the last level", { skip, timeout: 60000 }, async (t) => {
+test("chord-book 1.7.0: the picker's 声音 row is the one sound switch, and the save keeps the last level", { skip, timeout: 60000 }, async (t) => {
   for (const size of [SMALL, LARGE]) {
     const { p, errors } = await open(t, { size });
-    assert.equal(await text(p, "#mute"), "静音");
-    await fits(p, "body > footer", size, "the footer with four buttons");
-    await tap(p, "#mute");
-    assert.equal(await p.evaluate(() => window.Guitar.level()), 0);
-    assert.equal(await text(p, "#mute"), "开声");
-    await tap(p, "#mute");
-    assert.equal(await p.evaluate(() => window.Guitar.level()), 2, "back to the middle level");
-    assert.equal(await text(p, "#mute"), "静音");
-    /* the picker's 声音 row is the same state, and a non-zero level becomes the one Mute returns to */
+    assert.equal(await p.locator("#mute").count(), 0, "the footer has no mute button any more");
+    assert.equal(await p.evaluate(() => window.Guitar.level()), 2, "a new start is Mid");
     await tap(p, "#chord");
-    assert.ok(!(await p.locator("#vol button").nth(0).evaluate((b) => b.classList.contains("sel"))));
     assert.ok(await p.locator("#vol button").nth(2).evaluate((b) => b.classList.contains("sel")));
     await tap(p, p.locator("#vol button").nth(0));
     assert.equal(await p.evaluate(() => window.Guitar.level()), 0);
-    assert.equal(await text(p, "#mute"), "开声");
+    assert.ok(await p.locator("#vol button").nth(0).evaluate((b) => b.classList.contains("sel")), "Off is the switch");
     await tap(p, p.locator("#vol button").nth(1));
     assert.equal(await p.evaluate(() => window.Guitar.level()), 1);
-    assert.equal(await text(p, "#mute"), "静音");
-    await tap(p, "#pback");
-    await tap(p, "#mute");
-    assert.equal(await p.evaluate(() => window.Guitar.level()), 0);
-    await tap(p, "#mute");
-    assert.equal(await p.evaluate(() => window.Guitar.level()), 1, "the last level that made a sound");
-    await fits(p, "body > footer", size, "the footer");
-    /* the last level is saved: off with 小 remembered, a reload's 开声 returns to 小, not Mid */
     await p.waitForTimeout(400);
-    await tap(p, "#mute");
+    const on = await p.evaluate(() => window.__saves.set);
+    assert.equal(on.vol, 1);
+    assert.equal(on.lastVol, 1, "小 is the last level that made a sound");
+    /* off with 小 remembered: a reload comes back quiet, and the row still says 关 */
+    await tap(p, p.locator("#vol button").nth(0));
     await p.waitForTimeout(400);
-    const s = await p.evaluate(() => window.__saves.set);
-    assert.equal(s.vol, 0);
-    assert.equal(s.lastVol, 1);
-    const again = await open(t, { size, saved: { ...s, vol: 0, lastVol: 1 } });
-    assert.equal(await text(again.p, "#mute"), "开声");
+    const off = await p.evaluate(() => window.__saves.set);
+    assert.equal(off.vol, 0);
+    assert.equal(off.lastVol, 1);
+    const again = await open(t, { size, saved: off });
     assert.equal(await again.p.evaluate(() => window.Guitar.level()), 0);
-    await tap(again.p, "#mute");
-    assert.equal(await again.p.evaluate(() => window.Guitar.level()), 1, "开声 goes back to the saved 小");
-    assert.equal(await text(again.p, "#mute"), "静音");
+    await tap(again.p, "#chord");
+    assert.ok(await again.p.locator("#vol button").nth(0).evaluate((b) => b.classList.contains("sel")), "a reload's row reads 关");
+    await tap(again.p, again.p.locator("#vol button").nth(1));
+    assert.equal(await again.p.evaluate(() => window.Guitar.level()), 1, "and 小 still makes a sound");
+    /* p is still off: a strum from the footer is silent, not an error */
+    await tap(p, "#pback");
+    await p.evaluate(() => { window.__log = []; });
+    await tap(p, "#strum");
+    assert.deepEqual(await p.evaluate(() => window.__log), [], "with the sound off a strum is silent");
     assert.deepEqual(again.errors, []);
     assert.deepEqual(errors, []);
   }
@@ -1989,7 +1983,7 @@ test("chord-book 1.6.2: the real-world notes in English", { skip, timeout: 60000
 
 test("chord-book 1.5.3: the picker's 说明 row opens ten scrolling sections; B and 返回 go back to the picker", { skip, timeout: 60000 }, async (t) => {
   const terms = ["框图", "指板", "度数", "即兴", "常用", "把位", "开放", "延伸音", "避免音", "Shell", "Drop 2", "Rootless",
-    "主和弦", "按钮在进行一屏的头部", "变调夹", "实际", "临时按法", "键盘", "扫弦", "分解", "静音", "指法", "音色", "现实用法"];
+    "主和弦", "按钮在进行一屏的头部", "变调夹", "实际", "临时按法", "键盘", "扫弦", "分解", "静音", "指法", "音色", "现实用法", "滑过"];
   for (const size of [SMALL, LARGE]) {
     const { p, errors } = await open(t, { size });
     await tap(p, "#chord");
@@ -2167,4 +2161,167 @@ test("chord-book 1.6.4: a hidden page stops a progression and its card says 听 
     assert.equal(await card.locator(".chips button.sel").count(), 0, "and does not restart after a bar");
     assert.deepEqual(errors, []);
   }
+});
+
+/* ---------------- the footer and the swipe strum (1.7.0, docs/design/chord-book.md 3.1) ---------------- */
+
+const PAD_SIZE = { width: 331, height: 359 };   // the smallest LCD with the chin pad, sdk/UI.md section 1
+const FOOTER = "#prev,#arp,#strum,#next";
+
+test("chord-book 1.7.0: the footer is 上一个 / 分解 / 扫弦 / 下一个, with no mute, at 331 wide and 359 tall", { skip, timeout: 60000 }, async (t) => {
+  for (const size of [SMALL, PAD_SIZE]) {
+    const { p, errors } = await open(t, { size });
+    assert.deepEqual(await p.locator("body > footer button").allTextContents(), ["上一个", "分解", "扫弦", "下一个"], "the four footer buttons, in order");
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("body > footer button")].map((b) => b.id)),
+      ["prev", "arp", "strum", "next"]);
+    assert.equal(await p.locator("#mute").count(), 0, "the mute button is gone");
+    assert.equal(await p.locator("#strum").getAttribute("title"), null, "the strum button keeps no tooltip");
+    await fits(p, "body > footer", size, "the footer");
+    const w = await p.evaluate(() => [...document.querySelectorAll("body > footer button")].map((b) => Math.round(b.getBoundingClientRect().width)));
+    assert.ok(w.every((x) => x >= 44), `every footer button is at least 44 px wide, still 44 px tall: ${w}`);
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("body > footer button")].filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent)),
+      [], "no label is cut off in its button");
+    for (const sel of FOOTER.split(",")) await inside(p, sel, size, "the footer");
+    /* the improv view renames only the two steps; the two plays stay where they are */
+    await tap(p, "#view"); await tap(p, "#view"); await tap(p, "#view");
+    assert.equal(await text(p, "#view"), "即兴");
+    assert.deepEqual(await p.locator("body > footer button").allTextContents(), ["上一种音阶", "分解", "扫弦", "下一种音阶"]);
+    await fits(p, "body > footer", size, "the improv footer");
+    assert.deepEqual(errors, []);
+  }
+  const en = await open(t, { lang: "en", size: PAD_SIZE });
+  assert.deepEqual(await en.p.locator("body > footer button").allTextContents(), ["Prev", "Arpeggio", "Strum", "Next"]);
+  await fits(en.p, "body > footer", PAD_SIZE, "the English footer");
+  const cut = (page) => page.evaluate(() => [...document.querySelectorAll("body > footer button")]
+    .filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent));
+  assert.deepEqual(await cut(en.p), [], "Arpeggio fits its button at 331");
+  await tap(en.p, "#view"); await tap(en.p, "#view"); await tap(en.p, "#view");
+  assert.deepEqual(await en.p.locator("body > footer button").allTextContents(), ["Prev scale", "Arpeggio", "Strum", "Next scale"]);
+  assert.deepEqual(await cut(en.p), [], "and so do the two scale labels");
+  assert.deepEqual(en.errors, []);
+});
+
+test("chord-book 1.7.0: #arp plays an arpeggio and #strum a strum, in every view, and a long press is no longer the arpeggio", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await open(t);
+  await p.evaluate(() => {
+    window.__plays = [];
+    const play = window.Guitar.play;
+    window.Guitar.play = function (notes, gap, ring) { window.__plays.push({ notes: notes.slice(), gap, ring: !!ring }); return play.call(window.Guitar, notes, gap, ring); };
+  });
+  await tap(p, "#arp");
+  await tap(p, "#strum");
+  assert.deepEqual(await p.evaluate(() => window.__plays), [
+    { notes: [48, 52, 55, 60, 64], gap: 0.18, ring: false },
+    { notes: [48, 52, 55, 60, 64], gap: 0.012, ring: false }
+  ], "Arpeggio one string after another, Strum all at once");
+  /* a press held past the old 0.4 s is a plain click now: the button never renames itself */
+  await p.evaluate(() => { window.__plays = []; });
+  const b = await p.locator("#strum").boundingBox();
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await p.mouse.down();
+  await p.waitForTimeout(600);
+  assert.equal(await text(p, "#strum"), "扫弦", "the word does not change while the button is held");
+  assert.deepEqual(await p.evaluate(() => window.__plays), [], "and nothing sounds before release");
+  await p.mouse.up();
+  await p.waitForTimeout(80);
+  assert.deepEqual(await p.evaluate(() => window.__plays.map((x) => x.gap)), [0.012], "the long press is a strum");
+  /* the improv view has its own row, but both buttons still play the voicing in view */
+  await tap(p, "#view"); await tap(p, "#view"); await tap(p, "#view");
+  assert.equal(await text(p, "#view"), "即兴");
+  await p.evaluate(() => { window.__plays = []; });
+  await tap(p, "#arp");
+  await tap(p, "#strum");
+  assert.deepEqual(await p.evaluate(() => window.__plays.map((x) => x.gap)), [0.18, 0.012], "both work in the improv view");
+  assert.deepEqual(errors, []);
+});
+
+test("chord-book 1.7.0: a finger across the string row strums it, one string a cell, the x silent", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await open(t);
+  await p.evaluate(() => {
+    window.__notes = [];
+    const play = window.Guitar.play;
+    window.Guitar.play = function (notes, gap, ring) { window.__notes.push({ notes: notes.slice(), gap, ring: !!ring }); return play.call(window.Guitar, notes, gap, ring); };
+  });
+  const box = await p.locator("#tones").boundingBox();
+  const y = box.y + box.height / 2;
+  /* C x32010: left to right is a down strum, the muted low E silent, each sounding string played once as its cell is entered */
+  await p.mouse.move(box.x + 1, y);
+  await p.mouse.down();
+  await p.mouse.move(box.x + box.width - 1, y, { steps: 30 });
+  await p.mouse.up();
+  await p.waitForTimeout(80);
+  const down = await p.evaluate(() => window.__notes);
+  assert.deepEqual(down.map((x) => x.notes), [[48], [52], [55], [60], [64]], "C3, E3, G3, C4, E4: none twice, the x nothing");
+  assert.ok(down.every((x) => x.ring && x.gap === 0), "each one rings like a tapped string");
+  assert.deepEqual(await p.evaluate(() => window.__log.filter((s) => s === "tap")), [], "no tap sound per string");
+  /* right to left is an up strum: the same strings backwards */
+  await p.evaluate(() => { window.__notes = []; });
+  await p.mouse.move(box.x + box.width - 1, y);
+  await p.mouse.down();
+  await p.mouse.move(box.x + 1, y, { steps: 30 });
+  await p.mouse.up();
+  await p.waitForTimeout(80);
+  assert.deepEqual(await p.evaluate(() => window.__notes.map((x) => x.notes[0])), [64, 60, 55, 52, 48], "up the strings");
+  /* a finger that drifts up or down still counts: only the x of the touch is read */
+  await p.evaluate(() => { window.__notes = []; });
+  await p.mouse.move(box.x + 1, y - 14);
+  await p.mouse.down();
+  await p.mouse.move(box.x + box.width / 2, y + 14, { steps: 20 });
+  await p.mouse.up();
+  await p.waitForTimeout(80);
+  const drift = await p.evaluate(() => window.__notes.map((x) => x.notes[0]));
+  assert.ok(drift.length >= 2 && drift.join() === [48, 52, 55, 60].slice(0, drift.length).join(), `a drifting finger strums in order: ${drift}`);
+  assert.deepEqual(errors, []);
+});
+
+test("chord-book 1.7.0: a tap on one string plays it once, the keyboard's click too", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await open(t);
+  await p.evaluate(() => {
+    window.__notes = [];
+    const play = window.Guitar.play;
+    window.Guitar.play = function (notes, gap, ring) { window.__notes.push({ notes: notes.slice(), gap, ring: !!ring }); return play.call(window.Guitar, notes, gap, ring); };
+  });
+  await tap(p, p.locator("#tones button").nth(2));
+  assert.deepEqual(await p.evaluate(() => window.__notes), [{ notes: [55], gap: 0, ring: true }], "one string, once, still ringing");
+  /* the x cell stays silent */
+  await tap(p, p.locator("#tones .tone.mute"));
+  assert.equal(await p.evaluate(() => window.__notes.length), 1, "the muted string plays nothing");
+  /* a keyboard click (detail 0) plays the focused cell, exactly once: the pointer handler does not see it */
+  await p.evaluate(() => { window.__notes = []; });
+  await p.locator("#tones button").nth(0).focus();
+  await p.keyboard.press("Enter");
+  await p.waitForTimeout(80);
+  assert.deepEqual(await p.evaluate(() => window.__notes.map((x) => x.notes[0])), [48]);
+  assert.deepEqual(errors, []);
+});
+
+test("chord-book 1.7.0: the string row spells each note from the chord's root letter", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await open(t);
+  await searchChord(p, "F#");
+  assert.equal(await text(p, "#tones"), "F#RC#5F#RA#3C#5F#R", "F# major's third is A#, not Bb");
+  await searchChord(p, "Bbm");
+  assert.match(await text(p, "#tones"), /Db/, "Bb minor's third is Db, not C#");
+  assert.doesNotMatch(await text(p, "#tones"), /C#/);
+  /* under a capo the names are the sounding notes, spelled from the sounding root: C shape at capo 2 sounds D */
+  await searchChord(p, "C");
+  await setCapo(p, 2);
+  assert.equal(await text(p, "#tones"), "xDRF#3A5DRF#3", "D major: D F# A");
+  assert.deepEqual(errors, []);
+});
+
+test("chord-book 1.7.0: the runtime's 说明 opens the help screen over the main screen and the picker, B closes it", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await open(t);
+  const shown = () => p.evaluate(() => document.getElementById("help").classList.contains("open"));
+  assert.equal(await p.evaluate(() => typeof window.__help), "function");
+  await p.evaluate(() => window.__help());
+  assert.equal(await shown(), true, "from the main screen");
+  await p.evaluate(() => window.__press("b"));
+  assert.equal(await shown(), false, "B closes it");
+  await tap(p, "#chord");
+  await p.evaluate(() => window.__help());
+  assert.equal(await shown(), true, "over the picker too");
+  await tap(p, "#hback");
+  assert.equal(await shown(), false);
+  assert.equal(await p.evaluate(() => document.getElementById("picker").classList.contains("open")), true, "back where it was");
+  assert.deepEqual(errors, []);
 });

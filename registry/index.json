@@ -662,9 +662,9 @@
         "...1.1.1.1.1.1..",
         "................"
       ],
-      "version": "1.6.5",
+      "version": "1.7.0",
       "released": "2026-11-27",
-      "updated": "2026-11-28",
+      "updated": "2026-11-29",
       "description": "吉他和弦字典：32 种性质、斜线和弦、变调夹 0-12、全部/爵士指型（Shell、Drop 2/3、Rootless、Triad）、音阶、音色、进行指法。",
       "i18n": {
         "zh": {
@@ -679,8 +679,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/chord-book/index.html",
-      "sha256": "8ac73bd131cf8f9c67d50a825d959af67a7877fc8ebea113950941dfeb7c7cbf",
-      "bytes": 206944
+      "sha256": "3fdc8f90e83a2ebb2caede47b21dacf131e40ba527b44847e00ada47b3d2aede",
+      "bytes": 210521
     },
     {
       "spec": "lopda/1",
