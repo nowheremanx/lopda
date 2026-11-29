@@ -992,7 +992,7 @@ function titleMount() {
 
 function updateTitle() {
   if (!titleMenu) return;
-  var keys = ["up", "down", "a", "start"];
+  var keys = ["up", "down", "left", "right", "a", "start"];   /* the title's buttons turn left and right */
   for (var i = 0; i < keys.length; i++) {
     if (game.pressed(keys[i])) { titleMenu.press(keys[i]); return; }
   }

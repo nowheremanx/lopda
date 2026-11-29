@@ -282,6 +282,10 @@ function titleItems() {
   ];
   return [{ label: T({ zh: "开始", en: "Start" }) }];
 }
+/* one item has nothing to choose between, so the keys line only says how to start */
+function titleHint() {
+  return titleItems().length > 1 ? T({ zh: "选 · A 确定", en: "A picks" }) : T({ zh: "A 开始", en: "A starts" });
+}
 function titleNote() {
   if (unreadable) return T({ zh: "存档读不出，这次不存档", en: "Save unreadable: not saving" });
   if (newer) return T({ zh: "存档来自新版，这次不存档", en: "Newer save: not saving" });
@@ -319,7 +323,7 @@ function titleMount() {
     title: { text: T(STORY_TITLE), y: 8 },
     items: titleItems(),
     note: titleNote(),
-    hint: T({ zh: "选 · A 确定", en: "A picks" }),
+    hint: titleHint(),
     onMove: function () { game.sfx("move"); },
     onPick: function (i) {
       game.sfx("ok");
@@ -343,11 +347,11 @@ game.scene("title", {
         game.save(SAVE_KEY + ".old", v);
       }
       loading = false;
-      if (titleMenu) titleMenu.set({ items: titleItems(), note: titleNote(), index: 0 });
+      if (titleMenu) titleMenu.set({ items: titleItems(), note: titleNote(), hint: titleHint(), index: 0 });
     }, function () {
       /* leave an unreadable save alone: the story can still be read, without saving */
       unreadable = true; canSave = false; loading = false;
-      if (titleMenu) titleMenu.set({ items: titleItems(), note: titleNote(), index: 0 });
+      if (titleMenu) titleMenu.set({ items: titleItems(), note: titleNote(), hint: titleHint(), index: 0 });
     });
   },
   update: function () {

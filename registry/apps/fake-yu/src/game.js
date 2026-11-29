@@ -309,7 +309,7 @@ function titleMount() {
   for (var y = 0; y < 144; y++) for (var x = 0; x < 160; x++) px[y * 160 + x] = 3 - game.g.get(x, y);
   /* The feet sit above the fog; compact title lettering fits the plain name plate after its focus crop. */
   /* the name fills the stage's sign (rows 19-58), a little bigger than lo-title's default, not a line at its top */
-  var titleY = 28, titleW = 126;
+  var titleY = 24, titleW = 126;
   titleMenu = LoTitle.mount(titleCanvas, {
     /* the card: the picture framed on paper, the choices as buttons under it */
     layout: "card", menu: "buttons",
@@ -356,7 +356,7 @@ game.scene("title", {
   },
   update: function () {
     if (titleBusy || !titleMenu) return;
-    var keys = ["up", "down", "a", "start"];
+    var keys = ["up", "down", "left", "right", "a", "start"];   /* the title's buttons turn left and right */
     for (var i = 0; i < keys.length; i++) if (game.pressed(keys[i])) { titleMenu.press(keys[i]); return; }
   },
   draw: function (g) { titleDraw(g, game.time); },
