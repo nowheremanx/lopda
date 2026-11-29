@@ -156,7 +156,7 @@ function harness(file, seed, lang) {
 /* the bundle's lopix12 subset, so a text call's row can be turned into the rows its
    glyphs actually ink; text(y) is the top of the cell, not a baseline */
 function inkBounds(html, str) {
-  const m = /LoGame\.font\((\{[\s\S]*?\})\);/.exec(html);
+  const m = /LO_FONT\s*=\s*(\{[\s\S]*?\});/.exec(html);
   assert.ok(m, "the bundle carries its pixel font");
   const font = JSON.parse(m[1]);
   let top = 99, bottom = -1;
@@ -191,23 +191,14 @@ function inkInEyeBox(img) {
   return n;
 }
 
-test("edge spacing: the title's top line and the pause footer keep 2 px", async () => {
+test("the shared title mounts, and the pause footer keeps 2 px", async () => {
   const html = readFileSync(APP, "utf8");
   const h = harness(APP);
   await h.frame(12);                      /* boot -> title */
+  assert.equal(h.app.ctx.get("titleCanvas").className, "lotitle");
+  assert.ok(h.app.ctx.get("titleMenu"), "the title uses LoTitle.mount");
+  assert.equal(h.app.ctx.get("titleSpec")().note, "到线按 A，睁眼停");
   const calls = recordText(h.game);
-  calls.length = 0;
-  await h.frame(1);
-  const topKeys = calls.find((c) => c.str === "↑↓选 A好");
-  const endings = calls.find((c) => /^结局 \d+\/4$/.test(c.str));
-  assert.ok(topKeys, "the title draws its key line");
-  assert.ok(endings, "the title draws its ending count");
-  for (const c of [topKeys, endings]) {
-    const ink = inkBounds(html, c.str);
-    assert.ok(c.y + ink.top >= 2, `"${c.str}" inks row ${c.y + ink.top}: less than 2 px from the top`);
-    /* the line sat at y=2 and was pushed down to make room */
-    assert.ok(c.y >= 4, `"${c.str}" starts at y=${c.y}, not 2 px lower than before`);
-  }
 
   h.game.go("play", { i: 0 }, { fade: false });
   await h.frame(3);
@@ -222,6 +213,29 @@ test("edge spacing: the title's top line and the pause footer keep 2 px", async 
   assert.ok(footer.y >= 2, `pause footer starts at y=${footer.y}`);
   const bottom = footer.y + ink.bottom;
   assert.ok(H - 1 - bottom >= 2, `pause footer inks row ${bottom}: less than 2 px from the bottom`);
+});
+
+test("save-dependent title choices stay locked until the profile loads", async () => {
+  let finishLoad;
+  const pad = {
+    lang: "zh", spec: "lopda/1", on() {}, off() {}, isDown: () => false,
+    load: () => new Promise((resolve) => { finishLoad = resolve; }),
+    save() {}, remove() {}, exit() {}, sfx() {}, music: { play() {}, stop() {} }, ambience() {}
+  };
+  const app = boot(APP, { pad, seed: 7 });
+  try {
+    const loading = app.ctx.get("titleSpec")();
+    assert.deepEqual(loading.items.map((item) => !!item.locked), [true, true, false, true]);
+    assert.ok(loading.items.filter((item) => item.locked).every((item) => item.reason === "读取中…"));
+    finishLoad({ story: 2 });
+    await app.ctx.get("__yield")();
+    await app.ctx.get("__yield")();
+    const ready = app.ctx.get("titleSpec")();
+    assert.deepEqual(ready.items.map((item) => !!item.locked), [false, false, false]);
+    assert.equal(ready.items[0].status, "第1幕 · 第3章");
+  } finally {
+    app.ctx.get("titleUnmount")();
+  }
 });
 
 /* play song 0 by pressing each note on its frame, so the run reaches the first watch;
@@ -363,9 +377,7 @@ test("an unreadable save: the title says so and a cleared song writes nothing ov
   const app = boot(APP, { pad, seed: 7 });
   for (let i = 0; i < 12; i++) { app.frame(); await app.ctx.get("__yield")(); }
   assert.equal(app.ctx.get("canSave"), false);
-  const game = app.ctx.get("game"), calls = recordText(game);
-  app.frame();
-  assert.ok(calls.some((c) => c.str === "存档读不出，这次不存"), "the title says the save cannot be read");
+  assert.equal(app.ctx.get("titleSpec")().note, "存档读不出，这次不存", "the title says the save cannot be read");
   app.ctx.get("saveProfile")();
   assert.equal(saves, 0, "nothing is written over the unreadable save");
 });

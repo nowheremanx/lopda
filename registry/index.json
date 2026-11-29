@@ -213,7 +213,7 @@
         "................",
         "................"
       ],
-      "version": "2.3.0",
+      "version": "2.4.0",
       "released": "2026-10-21",
       "updated": "2026-11-28",
       "description": "节奏故事：十首古典曲、三幕剧情、四种结局。A 吹竽、B 敲磬；国王睁眼时停手，闭上再起手。",
@@ -226,8 +226,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/fake-yu/index.html",
-      "sha256": "99e6c4b2100765c971a887b3b0143fb4eaa95e82646a3dc4389156e7dc43c765",
-      "bytes": 223484
+      "sha256": "02f4b9ffc507d7f5da2ffca52c4d91a5567e54df468efd61d8b4376e4e05a2b8",
+      "bytes": 261188
     },
     {
       "spec": "lopda/1",

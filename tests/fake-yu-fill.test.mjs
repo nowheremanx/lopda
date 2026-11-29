@@ -157,18 +157,12 @@ test("fake-yu app: a tap on the scenery is inert in play, and on the how-to page
   assert.equal(h.app.ctx.get("howPage"), 1, "a world tap no longer turns the how-to page");
 });
 
-test("fake-yu app: a tap in the side bands does nothing on the title and the song list", async () => {
+test("fake-yu app: the title uses lo-title, and song-list side-band taps stay inert", async () => {
   const h = harness(600, 300);                           /* shorter than 160:144: the canvas grows side bands */
   await h.frame(12);
   const st = h.game.stage;
   assert.ok(st.x >= 40, `the wide stage should grow side bands, x=${st.x}`);
-  const title = h.game.top();
-  stageTapEvent(h, "pointerdown", 10, st.y + 127);        /* the 怎么玩 row, out in the left band */
-  await h.frame(1);
-  stageTapEvent(h, "pointerup", 10, st.y + 127);
-  await h.frame(20);                                     /* a go() fade would have swapped the scene by now */
-  assert.equal(h.app.ctx.get("titleSel"), 0, "a side-band tap moved the title's selection");
-  assert.equal(h.game.top(), title, "a side-band tap left the title");
+  assert.equal(h.app.ctx.get("titleCanvas").className, "lotitle");
 
   h.game.go("select", null, { fade: false });
   await h.frame(15);                                     /* selectLock is 0.18 s */
