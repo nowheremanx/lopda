@@ -123,6 +123,10 @@ for (const lang of LANGS) {
         }
         /* code that returns a promise (a scene pushed, say) is not waited for: only the call itself */
         else if (k === "eval") await appFrame().evaluate((c) => { (0, eval)(c); }, x);
+        /* ["hear", hz, ms]: what the runtime sends an app with "mic" while a string rings at hz, 20 readings a second
+           (SPEC.md 6.4); the scene stubs PAD.mic.start first, so no microphone and no dialog are needed */
+        else if (k === "hear") { for (let t = 0; t < y; t += 50) { await a.evaluate((hz) => document.getElementById("run-frame").contentWindow
+          .postMessage({ pad: 1, op: "sound", level: 0.5, pitch: Math.round(hz), hz }, "*"), x); await a.waitForTimeout(50); } }
         else if (k === "still") await still();
         else if (k === "cover") cover = await a.screenshot({ clip });
         else throw new Error(e.id + ": unknown step " + k);

@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Lo-PDA</title>
-<meta name="description" content="A four-tone handheld from 1986 that lives on your phone. Film camera, darkroom, diary, games and a store of tiny apps. No accounts, works offline.">
+<meta name="description" content="A four-tone handheld from 1986 that lives on your phone. Games, music tools, a diary, a film camera and a store of tiny apps. Plays with a Bluetooth controller. No accounts, works offline.">
 <meta name="theme-color" content="#171815">
 <link rel="stylesheet" href="site/site.css">
 <meta property="og:title" content="Lo-PDA">
@@ -91,21 +91,9 @@ html[lang=zh] .dev.m{background-image:url(docs/images/zh/more.png)}
 .split>*{min-width:0}
 @media (max-width:760px){.split{grid-template-columns:1fr}}
 
-/* camera -> darkroom */
-/* the camera: the viewfinder's four tones, then the darkroom's print */
-.develop{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:clamp(16px,3vw,40px);align-items:start;margin-top:64px}
-.develop figure{margin:0;display:grid;gap:14px;min-width:0}
-.develop figcaption{font-size:15px;color:var(--on-case-dim)}
-.develop figcaption b{color:var(--on-case);font-weight:600}
-.lcdpic{background:#0c0d0b;border-radius:14px;padding:12px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.4)}
-.lcdpic img{display:block;width:100%;height:auto;aspect-ratio:8/7;image-rendering:pixelated;border-radius:4px}
-.arrow{font-family:var(--f-lcd);font-size:22px;color:var(--lcd-mid);text-align:center;line-height:1.1;align-self:center}
-.print{background:#f4f2ea;padding:12px 12px 40px;border-radius:3px;box-shadow:0 30px 80px -30px rgba(0,0,0,.8);transform:rotate(-1deg)}
-.print img{display:block;width:100%;height:auto;aspect-ratio:8/7;object-fit:cover}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chips button{font:20px var(--f-lcd);letter-spacing:.05em;text-transform:uppercase;background:none;color:var(--on-case-dim);border:1px solid var(--case-line);border-radius:999px;padding:6px 14px;min-height:44px;cursor:pointer}
-.chips button[aria-pressed="true"]{background:var(--lcd-paper);color:var(--lcd-ink);border-color:var(--lcd-paper)}
-@media (max-width:640px){.develop{grid-template-columns:1fr}.arrow{display:none}}
+/* the camera, one item of the built-ins' list: a small print, as the darkroom develops it */
+.list .print{background:#f4f2ea;padding:8px 8px 24px;border-radius:3px;box-shadow:0 20px 50px -24px rgba(0,0,0,.5);transform:rotate(-1.5deg);max-width:220px;margin-bottom:18px}
+.list .print img{display:block;width:100%;height:auto;aspect-ratio:8/7;object-fit:cover}
 
 /* built-ins */
 .shelf{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(12px,2vw,24px);margin-top:56px}
@@ -133,8 +121,8 @@ html[lang=zh] .dev.m{background-image:url(docs/images/zh/more.png)}
 .gal .cv:nth-child(2){transform:translateY(-14px)}
 .gal:hover .cv{transform:translateY(-6px)}.gal:hover .cv:nth-child(2){transform:translateY(-20px)}
 .cv.c0{background-image:url(gallery/media/lost-deck/en-1.png)}html[lang=zh] .cv.c0{background-image:url(gallery/media/lost-deck/zh-1.png)}
-.cv.c1{background-image:url(gallery/media/zhenyao-tower/en-1.png)}html[lang=zh] .cv.c1{background-image:url(gallery/media/zhenyao-tower/zh-1.png)}
-.cv.c2{background-image:url(gallery/media/fake-yu/en-1.png)}html[lang=zh] .cv.c2{background-image:url(gallery/media/fake-yu/zh-1.png)}
+.cv.c1{background-image:url(gallery/media/kana-cards/en-1.png)}html[lang=zh] .cv.c1{background-image:url(gallery/media/kana-cards/zh-1.png)}
+.cv.c2{background-image:url(gallery/media/luck-compass/en-1.png)}html[lang=zh] .cv.c2{background-image:url(gallery/media/luck-compass/zh-1.png)}
 @media (max-width:760px){.gal{grid-template-columns:1fr}.gal .covers{order:-1}}
 
 /* make an app */
@@ -166,7 +154,7 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
   <div class="copy">
     <div class="eyebrow lcd">Model LP-86 &middot; 4-tone LCD &middot; 1986</div>
     <h1 data-i18n="hero.h">A handheld from 1986. It lives on your phone.</h1>
-    <p class="lede" data-i18n="hero.p">Four shades of green, a D-pad, a film camera and a darkroom. No accounts, no ads. It works offline.</p>
+    <p class="lede" data-i18n="hero.p">Four shades of green and a D-pad. Games, music tools and a diary, with a Bluetooth controller if you have one. No accounts, no ads. It works offline.</p>
     <div class="ctas">
       <a class="btn home" href="runtime/" data-i18n="cta.open">Open Lo-PDA</a>
       <a class="btn ghost" href="#install" data-i18n="cta.install">Add to Home Screen</a>
@@ -190,56 +178,6 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
     <div class="tone t1"><b data-i18n="tone.dark">Dark</b><code>#4A5A32</code></div>
     <div class="tone t2"><b data-i18n="tone.mid">Mid</b><code>#7D8A58</code></div>
     <div class="tone t3"><b data-i18n="tone.paper">Paper</b><code>#A3AD7E</code></div>
-  </div>
-</div></section>
-
-<section class="band" id="camera"><div class="wrap">
-  <div class="split">
-    <div><div class="eyebrow lcd" data-i18n="cam.e">Shot on Lo-PDA</div><h2 data-i18n="cam.h">No preview. You find out in the darkroom.</h2></div>
-    <p class="lede" data-i18n="cam.p">Load a roll of 8, 12 or 16 frames. The viewfinder is a live four-tone dither. When the roll is done, the darkroom develops it once, in colour.</p>
-  </div>
-  <!-- One photo, the owner's own (docs/images/stocks/): on the left as the viewfinder shows it, four tones
-       (tools/stock-tones.mjs runs it through runtime/finder.js); on the right as the darkroom develops it, one stock at a time. -->
-  <div class="develop">
-    <figure class="vf"><div class="lcdpic"><img src="docs/images/stocks/0-tones.png" width="256" height="224"
-      alt="An autumn valley with a lake in the camera's four-tone viewfinder"></div>
-      <figcaption data-i18n="cam.vf"><b>The viewfinder.</b> Four tones, live.</figcaption></figure>
-    <div class="arrow" aria-hidden="true">DEVELOP<br>&rarr;</div>
-    <figure class="pr"><div class="print"><img id="stock-img" src="docs/images/stocks/1-portrait.jpg" width="800" height="700" alt="The same valley developed on Portrait 400"></div>
-      <figcaption data-i18n="cam.pr"><b>The print.</b> Seven film stocks, each with its own colour and grain. Pick one:</figcaption>
-      <div class="chips" id="chips">
-        <button type="button" data-f="1-portrait" aria-pressed="true">Portrait 400</button>
-        <button type="button" data-f="2-sunny" aria-pressed="false">Sunny 200</button>
-        <button type="button" data-f="3-verde" aria-pressed="false">Verde 400</button>
-        <button type="button" data-f="4-pastel" aria-pressed="false">Pastel 400</button>
-        <button type="button" data-f="5-tungsten" aria-pressed="false">Tungsten 800T</button>
-        <button type="button" data-f="6-noir" aria-pressed="false">Noir 400</button>
-        <button type="button" data-f="7-expired" aria-pressed="false">Expired</button>
-      </div></figure>
-  </div>
-</div></section>
-
-<section class="band paper" id="inside"><div class="wrap">
-  <div class="split">
-    <div><div class="eyebrow lcd" data-i18n="in.e">Built in</div><h2 data-i18n="in.h">A pocket full of programs.</h2></div>
-    <p class="lede" data-i18n="in.p">A diary that opens on today, a calendar with lunar dates, an English dictionary, and a book reader that looks words up for you.</p>
-  </div>
-  <div class="shelf">
-    <figure><div class="dev b i0" role="img" aria-label="Notes, opening on today's diary"></div><figcaption data-i18n="in.notes"><b>Notes</b>Today's diary, tags, search.</figcaption></figure>
-    <figure><div class="dev b i1" role="img" aria-label="The calendar with lunar dates and solar terms"></div><figcaption data-i18n="in.cal"><b>Calendar</b>US holidays in English; lunar dates in Chinese.</figcaption></figure>
-    <figure><div class="dev b i2" role="img" aria-label="A dictionary entry"></div><figcaption data-i18n="in.dict"><b>Dictionary</b>English and Chinese, offline.</figcaption></figure>
-    <figure><div class="dev b i3" role="img" aria-label="A page of a book in the reader"></div><figcaption data-i18n="in.reader"><b>Reader</b>TXT and EPUB, an e-ink refresh.</figcaption></figure>
-  </div>
-  <div class="shelf">
-    <figure><div class="dev m i0" role="img" aria-label="The pet in its room, with a bed, a calendar and a shelf"></div><figcaption data-i18n="in.pet"><b>Pet</b>Lives in its room, sleeps at night.</figcaption></figure>
-    <figure><div class="dev m i1" role="img" aria-label="Tape4's melody screen with a grid of notes"></div><figcaption data-i18n="in.tape"><b>Tape4</b>Four tracks on tape. Export a WAV.</figcaption></figure>
-    <figure><div class="dev m i2" role="img" aria-label="The Tuner: a radio dial with saved stations as frequencies, the needle on one"></div><figcaption data-i18n="in.tuner"><b>Tuner</b>Internet radio on a dial. Plays on with the phone locked.</figcaption></figure>
-    <figure><div class="dev m i3" role="img" aria-label="Radio: text and a small picture sent between two phones"></div><figcaption data-i18n="in.radio"><b>Radio</b>Phone to phone, through the air. Gomoku plays over it too.</figcaption></figure>
-  </div>
-  <div class="list">
-    <div><h3 data-i18n="in.cart.h">Cartridge</h3><p data-i18n="in.cart.p">A Game Boy player. Bring your own ROMs.</p></div>
-    <div><h3 data-i18n="in.scripts.h">Scripts</h3><p data-i18n="in.scripts.p">Ask an AI for a small program, paste it in, run it. Connect your own AI line in Settings (DeepSeek, Kimi, Qwen, SiliconFlow or OpenRouter) and it writes the program on the spot; Revise changes it with one more sentence, and keeps the old version. Tape4 can arrange with it too.</p></div>
-    <div><h3 data-i18n="in.backup.h">Backup</h3><p data-i18n="in.backup.p">The whole handheld in one zip file. Restore it on a new phone.</p></div>
   </div>
 </div></section>
 
@@ -270,7 +208,35 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
   </a>
 </div></section>
 
-<section class="band paper" id="make"><div class="wrap split">
+<section class="band paper" id="inside"><div class="wrap">
+  <div class="split">
+    <div><div class="eyebrow lcd" data-i18n="in.e">Built in</div><h2 data-i18n="in.h">A pocket full of programs.</h2></div>
+    <p class="lede" data-i18n="in.p">A diary that opens on today, a calendar with lunar dates, an English dictionary, and a book reader that looks words up for you.</p>
+  </div>
+  <div class="shelf">
+    <figure><div class="dev b i0" role="img" aria-label="Notes, opening on today's diary"></div><figcaption data-i18n="in.notes"><b>Notes</b>Today's diary, tags, search.</figcaption></figure>
+    <figure><div class="dev b i1" role="img" aria-label="The calendar with lunar dates and solar terms"></div><figcaption data-i18n="in.cal"><b>Calendar</b>US holidays in English; lunar dates in Chinese.</figcaption></figure>
+    <figure><div class="dev b i2" role="img" aria-label="A dictionary entry"></div><figcaption data-i18n="in.dict"><b>Dictionary</b>English and Chinese, offline.</figcaption></figure>
+    <figure><div class="dev b i3" role="img" aria-label="A page of a book in the reader"></div><figcaption data-i18n="in.reader"><b>Reader</b>TXT and EPUB, an e-ink refresh.</figcaption></figure>
+  </div>
+  <div class="shelf">
+    <figure><div class="dev m i0" role="img" aria-label="The pet in its room, with a bed, a calendar and a shelf"></div><figcaption data-i18n="in.pet"><b>Pet</b>Lives in its room, sleeps at night.</figcaption></figure>
+    <figure><div class="dev m i1" role="img" aria-label="Tape4's melody screen with a grid of notes"></div><figcaption data-i18n="in.tape"><b>Tape4</b>Four tracks on tape. Export a WAV.</figcaption></figure>
+    <figure><div class="dev m i2" role="img" aria-label="The Tuner: a radio dial with saved stations as frequencies, the needle on one"></div><figcaption data-i18n="in.tuner"><b>Tuner</b>Internet radio on a dial. Plays on with the phone locked.</figcaption></figure>
+    <figure><div class="dev m i3" role="img" aria-label="Radio: text and a small picture sent between two phones"></div><figcaption data-i18n="in.radio"><b>Radio</b>Phone to phone, through the air. Gomoku plays over it too.</figcaption></figure>
+  </div>
+  <div class="list">
+    <div><div class="print"><img src="docs/images/stocks/1-portrait.jpg" width="800" height="700" loading="lazy"
+      alt="An autumn valley with a lake, developed in colour"></div>
+      <h3 data-i18n="in.cam.h">Camera</h3><p data-i18n="in.cam.p">A roll of film and no preview. The viewfinder is four tones; the darkroom develops the roll once, in colour.</p></div>
+    <div><h3 data-i18n="in.pad.h">Controllers</h3><p data-i18n="in.pad.p">Pair a Bluetooth gamepad, a Joy-Con or a page-turner remote and its keys become the handheld's buttons: play the games with real buttons, turn the reader's pages from across the room. Rebind any key in Settings.</p></div>
+    <div><h3 data-i18n="in.cart.h">Cartridge</h3><p data-i18n="in.cart.p">A Game Boy player. Bring your own ROMs.</p></div>
+    <div><h3 data-i18n="in.scripts.h">Scripts</h3><p data-i18n="in.scripts.p">Ask an AI for a small program, paste it in, run it. Connect your own AI line in Settings (DeepSeek, Kimi, Qwen, SiliconFlow or OpenRouter) and it writes the program on the spot; Revise changes it with one more sentence, and keeps the old version. Tape4 can arrange with it too.</p></div>
+    <div><h3 data-i18n="in.backup.h">Backup</h3><p data-i18n="in.backup.p">The whole handheld in one zip file. Restore it on a new phone.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="make"><div class="wrap split">
   <div>
     <div class="eyebrow lcd" data-i18n="mk.e">Make an app</div>
     <h2 data-i18n="mk.h">One HTML file. Your AI can write it.</h2>
@@ -325,20 +291,19 @@ PAD.music.play({ bpm: 120,
   // Chinese text, keyed like the data-i18n attributes. Values may hold <b> (the captions).
   var ZH = {
     "hero.h": "一台 1986 年的掌机，住在你的手机里。",
-    "hero.p": "四种绿色，一个十字键，一台胶片相机和一间冲洗店。不用注册，没有广告，离线也能用。",
+    "hero.p": "四种绿色，一个十字键。游戏、音乐小工具、日记，有蓝牙手柄也能接上。不用注册，没有广告，离线也能用。",
     "cta.open": "打开 Lo-PDA", "cta.install": "添加到主屏幕", "hero.fine": "免费，开源，为手机而做。",
     "tones.e": "屏幕", "tones.h": "四种色调，就是全部。",
     "tones.p": "屏幕上的每个像素，都是这四种绿色之一，就像八十年代的液晶屏。应用用它们来画，照片也被抖动成它们。",
     "tone.ink": "墨", "tone.dark": "深", "tone.mid": "中", "tone.paper": "纸",
-    "cam.e": "Lo-PDA 拍摄", "cam.h": "没有预览，冲出来才知道。",
-    "cam.p": "装一卷 8、12 或 16 张的胶卷。取景器是实时的四色抖动画面。拍完一卷，冲洗店会把它冲一次，彩色的。",
-    "cam.vf": "<b>取景器。</b>四种颜色，实时。", "cam.pr": "<b>相片。</b>七种胶卷，各有自己的颜色和颗粒。挑一种看看：",
     "in.e": "内置", "in.h": "一口袋的程序。",
     "in.p": "打开就是今天的日记，带农历的万年历，英汉词典，还有一个能帮你查词的阅读器。",
     "in.notes": "<b>记事本</b>今天的日记、标签、搜索。", "in.cal": "<b>万年历</b>农历、节气、放假安排。",
     "in.dict": "<b>词典</b>英汉双解，离线可用。", "in.reader": "<b>阅读器</b>TXT 和 EPUB，墨水屏式刷新。",
     "in.pet": "<b>宠物</b>住在自己的小房间里，晚上睡觉。", "in.tape": "<b>四轨机</b>四轨磁带录音，可以导出 WAV。",
     "in.tuner": "<b>收音机</b>刻度盘上的网络电台，锁屏也接着响。", "in.radio": "<b>电波台</b>手机对手机，声音隔空传；五子棋也能用它对下。",
+    "in.cam.h": "相机", "in.cam.p": "一卷胶卷，不能预览。取景器只有四种颜色；拍完一卷，冲洗店冲一次，彩色的。",
+    "in.pad.h": "手柄和遥控器", "in.pad.p": "连上蓝牙手柄、Joy-Con 或翻页遥控器，它的键就是掌机的键：用真按键打游戏，隔着屋子给阅读器翻页。每个键都能在设置里重新绑定。",
     "in.cart.h": "卡带机", "in.cart.p": "Game Boy 模拟器，卡带自备。",
     "in.scripts.h": "脚本", "in.scripts.p": "让 AI 写个小程序，粘贴进来，就能运行。在设置里接一条自己的 AI 线路（DeepSeek、Kimi、通义千问、硅基流动或 OpenRouter），它就当场写好；「改一改」再说一句就能改，旧版本先存好。四轨机也能和它一起编曲。",
     "in.backup.h": "备份", "in.backup.p": "整台掌机打包成一个 zip，换手机也能恢复。",
@@ -384,17 +349,6 @@ PAD.music.play({ bpm: 120,
   film2.addEventListener("play", function () { film.pause(); });
 
   LopdaSite.onLang(function (l) { lang = l; setLang(lang); setFilm(lang); });
-
-  // The film stock buttons swap the print.
-  var img = document.getElementById("stock-img"), chips = document.getElementById("chips");
-  chips.addEventListener("click", function (e) {
-    var b = e.target.closest("button");
-    if (!b) return;
-    var all = chips.querySelectorAll("button");
-    for (var i = 0; i < all.length; i++) all[i].setAttribute("aria-pressed", all[i] === b ? "true" : "false");
-    img.src = "docs/images/stocks/" + b.getAttribute("data-f") + ".jpg";
-    img.alt = "The same valley developed on " + b.textContent;
-  });
 })();
 </script>
 </body>
