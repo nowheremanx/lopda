@@ -1420,6 +1420,8 @@ function titleMount() {
   titleMoved = false;
   titleBusy = false;
   titleMenu = LoTitle.mount(titleCanvas, {
+    /* the card: the picture framed on paper, the choices as buttons under it */
+    layout: "card", menu: "buttons",
     art: { w: titleArt.w, h: titleArt.h, px: titleArt.px, focus: 88 },
     title: { text: T({ zh: "华容道", en: "KLOTSKI" }), y: 4, w: 112 },
     items: e.items,
@@ -1461,7 +1463,7 @@ var titleScene = {
   },
   update: function () {
     if (!titleMenu || titleBusy) return;
-    var keys = ["up", "down", "a", "start"];
+    var keys = ["up", "down", "left", "right", "a", "start"];   /* the title's buttons turn left and right */
     for (var i = 0; i < keys.length; i++) if (game.pressed(keys[i])) { titleMenu.press(keys[i]); return; }
   },
   draw: function (g) { titlePicture(g); },
