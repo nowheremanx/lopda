@@ -108,7 +108,7 @@
         "................",
         "................"
       ],
-      "version": "4.3.0",
+      "version": "4.4.0",
       "released": "2026-10-07",
       "updated": "2026-11-28",
       "description": "十关闯关、60 秒冲分或无尽生存。头盔两下，金鼠加分，避开地雷。",
@@ -121,8 +121,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/whack-a-mole/index.html",
-      "sha256": "8fd9535fd61e510eae1facd0cc3df21bbac006f77678d90d9e18960dda9c19e4",
-      "bytes": 56859
+      "sha256": "a5dd51feb0fbb48b6089ef00fc2f3f49e75cee41372002b90a97aa045f08d781",
+      "bytes": 103685
     },
     {
       "spec": "lopda/1",
