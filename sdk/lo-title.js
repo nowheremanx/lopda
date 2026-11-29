@@ -1,4 +1,4 @@
-/* lo-title.js 0.1.2: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+/* lo-title.js 0.2.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
  *
  * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
  * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
@@ -11,7 +11,7 @@
  * the app passes its button presses in with press(), so it keeps one PAD.on("press") of its own.
  *
  *   var menu = LoTitle.mount(canvas, {
- *     art: { w: 156, h: 156, px: tones },   // tone indices, 0 paper, 1 mid, 2 dark, 3 ink (row by row)
+ *     art: { w: 156, h: 156, px: tones, paint: function (px, t) {} }, // optional animation; tone indices 0-3
  *     title: { text: "矿工老张", sub: "钩金子", x: 17, y: 6, w: 86 },   // optional: the name, painted in the sky
  *     items: [{ label: "继续", status: "第 3 关" }, { label: "随机关", locked: true, reason: "通关 30 关后开放" }],
  *     index: 0,                              // the chosen item at first
@@ -33,7 +33,7 @@
  */
 var LoTitle = (function () {
   "use strict";
-  var VERSION = "0.1.2";
+  var VERSION = "0.2.0";
   var CODE = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];   /* paper, mid, dark, ink */
   var ROLL_MS = 130, SHAKE_MS = 320, FLASH_MS = 160, REASON_MS = 1500;
 
@@ -175,22 +175,37 @@ var LoTitle = (function () {
     var bg = null, frame = null, img = null, u32 = null, ctx2d = null;
     var aw = 0, ah = 0, calm = 0, S = 4, INK = 0, BIG = 0;
     var stripTop = 0, edge = 1, recY = 0, hintY = 0, inkPrev = 0, slotName = 0, inkNext = 0;
-    var fogTop = 0, fogSpan = 1, paintTop = 0;
+    var fogTop = 0, fogSpan = 1, paintTop = 0, fogAdd = null, dust = null, groundBase = null;
     var softTop = 0, softRamp = 1, clipBot = 0;   /* a word thins out above softTop and hides under the bar */
     var st = { pos: 0, from: 0, to: 0, t0: null, dur: ROLL_MS, dir: 1, moving: false, seen: 0,
       flashT0: 0, shakeT0: 0, reasonIdx: -1, reasonTimer: null, drag: null };
     var raf = null, fullNext = true, hits = [], dead = false;
+    var visibilityListening = false;
+    var animationStart = (typeof performance !== "undefined" && performance.now) ? performance.now() : null, lastPaintAt = null;
 
     function items() { return o.items || []; }
+    function hasPaint() { return !!(o.art && typeof o.art.paint === "function"); }
+    function hidden() { return hasPaint() && typeof document !== "undefined" && document.hidden; }
+    function syncVisibility() {
+      if (typeof document === "undefined") return;
+      if (ready && hasPaint() && !visibilityListening) {
+        document.addEventListener("visibilitychange", onVisibility);
+        visibilityListening = true;
+      } else if ((!ready || !hasPaint()) && visibilityListening) {
+        document.removeEventListener("visibilitychange", onVisibility);
+        visibilityListening = false;
+      }
+    }
     function clampIndex(i) { return Math.max(0, Math.min(items().length - 1, Math.round(i) || 0)); }
     function current() { return st.moving ? st.to : clampIndex(st.pos); }
 
     function set(p) {
       if (dead) return;
       for (var k in p) if (Object.prototype.hasOwnProperty.call(p, k)) o[k] = p[k];
+      if (p.art !== undefined) lastPaintAt = null;
       if (p.index !== undefined) { st.pos = st.from = st.to = st.seen = clampIndex(p.index); st.moving = false; }
       else if (st.pos > items().length - 1) { st.pos = st.from = st.to = st.seen = clampIndex(st.pos); st.moving = false; }
-      if (ready) { layout(); fullNext = true; kick(); }
+      if (ready) { syncVisibility(); layout(); fullNext = true; kick(); }
     }
 
     /* ---------- plotting, in device pixels ---------- */
@@ -293,6 +308,7 @@ var LoTitle = (function () {
       fogSpan = Math.max(1, inkPrev - fogTop);
       /* what a frame repaints: from where a rolling word can still show (it is gone softRamp above softTop) down */
       paintTop = Math.max(0, inkPrev - 13 * N);
+      cacheFog();
       bg = new Uint8Array(cw * ch);
       frame = new Uint8Array(cw * ch);
       ctx2d = canvas.getContext("2d");
@@ -327,31 +343,45 @@ var LoTitle = (function () {
       }
       return f < 0 ? 0 : f > 0.96 ? 0.96 : f;
     }
+    /* Fog and dust depend on the layout, not on the changing cover pixels. Keep their exact tone steps so
+       animated covers only do the per-pixel work needed to apply the new picture. */
+    function cacheFog() {
+      if (!aw) { fogAdd = dust = groundBase = null; return; }
+      var rows = Math.ceil(ch / K) + 1, x, y, hs = 2463534242;
+      fogAdd = new Uint8Array(aw * rows);
+      dust = new Uint8Array(aw * rows);
+      groundBase = new Uint8Array(aw * rows);
+      for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
+        hs ^= hs << 13; hs ^= hs >>> 17; hs ^= hs << 5;
+        if (y >= ah) groundBase[y * aw + x] = ground(x, y);
+        var f = fogAt(x, y, y * K + K * 0.5), k = 0;
+        if (f > 0) {
+          var lv = f * 3;
+          k = Math.floor(lv);
+          var fr = lv - k, jit = ((hs >>> 8) & 15) - 7;
+          if (fr > 0.002 && (B8[(y & 7) * 8 + (x & 7)] + 0.5 + jit) / 64 < fr) k++;
+        }
+        fogAdd[y * aw + x] = k;
+      }
+      var seed = 20261;
+      for (var i = 0; i < 30; i++) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        var dx = 6 + (seed >> 16) % Math.max(1, aw - 12);
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        var dy = Math.floor(fogTop / K) + 4 + (seed >> 16) % Math.max(6, Math.floor((inkPrev - fogTop) / K));
+        if (dy >= 0 && dy < rows && dx >= 0 && dx < aw) dust[dy * aw + dx] = 1;
+      }
+    }
     function scene() {
       var x, y, rows = Math.ceil(ch / K) + 1, art = o.art;
       softTop = 0; clipBot = 0;
       if (aw) {
-        var pic = new Uint8Array(aw * rows), hs = 2463534242;
+        var pic = new Uint8Array(aw * rows);
         for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
-          var t = y < ah ? art.px[y * aw + x] & 3 : ground(x, y);
-          hs ^= hs << 13; hs ^= hs >>> 17; hs ^= hs << 5;
-          var f = fogAt(x, y, y * K + K * 0.5);
-          if (f > 0) {
-            /* fog darkens a pixel by up to three tones; the fraction goes through the 8 x 8 dither, a little jittered */
-            var lv = f * 3, k = Math.floor(lv), fr = lv - k, jit = ((hs >>> 8) & 15) - 7;
-            if (fr > 0.002 && (B8[(y & 7) * 8 + (x & 7)] + 0.5 + jit) / 64 < fr) k++;
-            t = Math.min(3, t + k);
-          }
+          var t = y < ah ? art.px[y * aw + x] & 3 : groundBase[y * aw + x];
+          t = Math.min(3, t + fogAdd[y * aw + x]);
+          if (dust[y * aw + x] && t > 1) t = 1;
           pic[y * aw + x] = t;
-        }
-        /* dust caught in the light: a few mid specks in the fog */
-        var seed = 20261;
-        for (var i = 0; i < 30; i++) {
-          seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-          var dx = 6 + (seed >> 16) % Math.max(1, aw - 12);
-          seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-          var dy = Math.floor(fogTop / K) + 4 + (seed >> 16) % Math.max(6, Math.floor((inkPrev - fogTop) / K));
-          if (dy >= 0 && dy < rows && pic[dy * aw + dx] > 1) pic[dy * aw + dx] = 1;
         }
         for (y = 0; y < rows && y * K < ch; y++) {
           var y1 = Math.min(ch, y * K + K);
@@ -478,13 +508,31 @@ var LoTitle = (function () {
       else ctx2d.putImageData(img, 0, 0, 0, y0, cw, ch - y0);
     }
 
-    /* ---------- time: frames run only while something moves ---------- */
-    function kick() { if (!raf && !dead) raf = requestAnimationFrame(tick); }
+    /* ---------- time: still covers sleep; animated covers keep their own capped picture clock ---------- */
+    function kick() {
+      if (!raf && !dead && !hidden()) raf = requestAnimationFrame(tick);
+    }
+    function onVisibility() {
+      if (hidden()) {
+        if (raf !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+        raf = null;
+      } else { lastPaintAt = null; kick(); }
+    }
     function tick(t) {
       raf = null;
-      if (dead || canvas.isConnected === false) return;
+      if (dead || canvas.isConnected === false || hidden()) return;
       /* an animation starts on the frame after it was asked for, on the frames' own clock */
       t = t || 1e-3;
+      if (hasPaint()) {
+        if (animationStart === null) animationStart = t;
+        var fps = o.art.fps > 0 ? o.art.fps : 30;
+        if (lastPaintAt === null || t - lastPaintAt >= 1000 / fps) {
+          o.art.paint(o.art.px, Math.max(0, (t - animationStart) / 1000));
+          lastPaintAt = t;
+          scene();
+          fullNext = true;
+        }
+      }
       if (st.moving && st.t0 === null) st.t0 = t;
       if (st.flashT0 === -1) st.flashT0 = t;
       if (st.shakeT0 === -1) st.shakeT0 = t;
@@ -495,7 +543,7 @@ var LoTitle = (function () {
       }
       render(t, fullNext);
       fullNext = false;
-      if (st.moving || st.shakeT0 || st.flashT0) kick();
+      if (st.moving || st.shakeT0 || st.flashT0 || hasPaint()) kick();
     }
 
     function moved(i) { if (i !== st.seen) { st.seen = i; if (o.onMove) o.onMove(i); } }
@@ -591,6 +639,8 @@ var LoTitle = (function () {
       if (dead) return;
       dead = true;
       removeEventListener("resize", onResize);
+      if (visibilityListening && typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+      visibilityListening = false;
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMoveP);
       canvas.removeEventListener("pointerup", onUp);
@@ -609,9 +659,11 @@ var LoTitle = (function () {
     canvas.addEventListener("pointercancel", onCancel);
     addEventListener("resize", onResize);
     ready = true;
+    syncVisibility();
     layout();
     render(0, true);
     fullNext = false;
+    if (hasPaint()) kick();
 
     return {
       press: press,
