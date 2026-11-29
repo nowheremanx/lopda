@@ -10683,6 +10683,14 @@ test("kana-cards: browse both kana scripts, read Japanese aloud when supported, 
   await f.waitForFunction(() => window.__kana.learn().mode === "lesson");
   assert.deepEqual(await f.evaluate(() => [window.__kana.learn().ex.view, window.__kana.learn().ex.big]), ["intro", "あ"]);
   await until(p, async () => /say \(ja\): あ/.test(await p.textContent("#log")), "the new kana is spoken");
+  /* the next kana within the runtime's one-second limit still speaks: the app waits out the second instead of
+     taking the refusal for a phone with no Japanese voice (a tap on "tap to hear" said nothing on the iPhone) */
+  await f.evaluate(() => {
+    const t = window.__kana.targets().find((x) => x.id === "next"), c = document.querySelector("canvas.learn"), r = c.getBoundingClientRect();
+    const o = { clientX: r.left + t.x + t.w / 2, clientY: r.top + t.y + t.h / 2, bubbles: true, pointerId: 1 };
+    c.dispatchEvent(new PointerEvent("pointerdown", o)); c.dispatchEvent(new PointerEvent("pointerup", o));
+  });
+  await until(p, async () => /say \(ja\): い/.test(await p.textContent("#log")), "the second new kana is spoken too");
   assert.deepEqual(await insideScreen(), { size: [331, 359], inside: true });
   await p.locator('#pad [data-b="b"]').click();
   await f.waitForFunction(() => window.__kana.targets().some((t) => t.id === "dlg1"));
