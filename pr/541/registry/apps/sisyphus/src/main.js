@@ -201,20 +201,15 @@ function titleMount() {
   titleCanvas = document.createElement("canvas");
   titleCanvas.className = "lotitle";
   document.body.appendChild(titleCanvas);
-  /* Keep the existing mountain scene alive: its clouds and sky move, while the stone and
-     figure remain at the foot. lo-game tones run in the opposite order to lo-title. */
+  /* the game canvas under the title keeps the mountain scene; the title itself shows the cover */
   drawTitlePicture(game.g);
-  var spec = titleSpec(), px = new Uint8Array(ART.W * ART.H);
+  var spec = titleSpec();
   titleActs = spec.acts;
   titleMenu = LoTitle.mount(titleCanvas, {
-    art: {
-      w: ART.W, h: ART.H, px: px, focus: 108, fps: 15,
-      paint: function (out) {
-        for (var y = 0; y < ART.H; y++) for (var x = 0; x < ART.W; x++) {
-          out[y * ART.W + x] = 3 - game.g.get(x, y);
-        }
-      }
-    },
+    /* a light cover (src/title-cover.js): the menu stands on a paper band at the foot of the hill; focus keeps the
+       stone and the figure (row 95) above the band on a short screen */
+    theme: "light", base: "band", menu: "drum",
+    art: { w: TITLE_COVER.W, h: TITLE_COVER.H, px: TITLE_COVER.pixels(), focus: 98 },
     title: { text: T({ zh: "西西弗斯", en: "SISYPHUS" }), y: 4, w: 140 },
     items: spec.items,
     index: 0,

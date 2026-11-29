@@ -299,19 +299,24 @@ function titleMount() {
   titleCanvas = document.createElement("canvas");
   titleCanvas.className = "lotitle";
   document.body.appendChild(titleCanvas);
-  var w = game.width, h = game.height, px = new Uint8Array(w * h), g = game.g;
-  /* Seed the cover before LoTitle's first paint; later frames copy the animated world below it. */
-  drawTitlePicture(g);
-  function paint(world) {
-    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) world[y * w + x] = 3 - g.get(x, y);
+  /* The cover (src/title-cover.js) is the platform at night; thin rain falls over its dark parts, slanting a little,
+     at most 15 frames a second. The menu stands on the dark wet platform with nothing behind it (base "none"). */
+  var base = TITLE_COVER.pixels(), W = TITLE_COVER.W, H = TITLE_COVER.H;
+  function paint(out, t) {
+    out.set(base);
+    for (var i = 0; i < 26; i++) {
+      var x0 = (i * 37 + 11) % W, y0 = Math.floor((t * 90 + i * 53) % (H + 12)) - 12;
+      for (var j = 0; j < 6; j++) {
+        var x = x0 - (j >> 1), y = y0 + j;
+        if (x >= 0 && y >= 0 && y < H && out[y * W + x] === 3) out[y * W + x] = 2;
+      }
+    }
   }
-  paint(px);
+  var px = new Uint8Array(base);
   titleMenu = LoTitle.mount(titleCanvas, {
-    /* focus: the platform's edge and the dad's place (rows 66-80): on a short screen the picture moves up so the
-       platform, not just the sky, stands above the fog; rain needs no more than 15 frames a second */
-    art: { w: w, h: h, px: px, paint: paint, focus: 118, fps: 15 },
-    title: { text: T(STORY_TITLE), y: 29 },
-    calm: 110,
+    theme: "dark", base: "none", menu: "drum",
+    art: { w: W, h: H, px: px, paint: paint, fps: 15 },
+    title: { text: T(STORY_TITLE), y: 8 },
     items: titleItems(),
     note: titleNote(),
     hint: T({ zh: "选 · A 确定", en: "A picks" }),

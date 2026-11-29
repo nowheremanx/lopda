@@ -311,6 +311,7 @@ function titleMount() {
   var compact = window.innerHeight < 400, titleY = compact ? 1 : 18;
   var titleW = compact ? (window.devicePixelRatio < 1.5 ? 42 : 55) : 126;
   titleMenu = LoTitle.mount(titleCanvas, {
+    theme: "light", base: "band", menu: "list",
     art: {
       w: 160, h: 144, px: px, fps: 15,
       focus: 88,
