@@ -1191,3 +1191,20 @@ test("guitar 1.6.5: a strum takes the voice's hand, an arpeggio keeps its gap, a
   for (const tone of [0, 1, 2]) assert.ok(Math.abs(spread(tone, 0.18) - 0.36) < 1e-9, `tone ${tone}: an arpeggio keeps 0.18 s`);
   for (const p of gains.slice(1)) assert.ok(p.value <= 0.08 + 1e-12, `a string's gain ${p.value} keeps the headroom`);
 });
+test("chord-book 1.7.0: chord tones are spelled from the root's letter, never a double sharp or flat", () => {
+  const spelled = (n, root) => {
+    const c = C.parse(n);
+    return [...C.tones(c)].map((t) => C.spell(root || C.NAMES[c.root], t.lab, t.pc)).join(" ");
+  };
+  assert.equal(spelled("F#"), "F# A# C#", "the third of F# is A#, not Bb");
+  assert.equal(spelled("B"), "B D# F#");
+  assert.equal(spelled("Bbm"), "Bb Db F", "the minor third of Bb is Db, not C#");
+  assert.equal(spelled("Ebmaj7"), "Eb G Bb D");
+  assert.equal(spelled("Eb9"), "Eb G Bb Db F");
+  assert.equal(spelled("C7#9"), "C E G Bb D#", "a raised ninth is D#, not Eb");
+  assert.equal(spelled("C"), "C E G", "white keys stay white");
+  assert.equal(spelled("Ebdim7"), "Eb Gb A C", "Bbb would be a double flat: the plain name A");
+  assert.equal(spelled("C/Bb"), "Bb C E G", "a slash bass keeps the plain name");
+  assert.equal(spelled("F#7", "Gb"), "Gb Bb Db Fb", "a progression's Gb spells its own tones");
+  assert.equal(C.spell("C", "", 6), "F#", "no degree: the plain name");
+});
