@@ -212,6 +212,23 @@ test("kana-cards: the final title item switches scripts without moving the selec
   assert.deepEqual(errors, [], "no page errors");
 });
 
+test("kana-cards: the path's tabs switch the road to the other script and remember it", { skip, timeout: 90000 }, async (t) => {
+  const { p, frame, errors } = await open(t, "en");
+  await pickHome(p, frame, 0);
+  await frame.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
+  const ids = async () => frame.evaluate(() => window.__kana.targets().map((x) => x.id));
+  assert.ok((await ids()).includes("kata") && !(await ids()).includes("hira"), "only the other script's tab is a target");
+  const tab = await frame.evaluate(() => window.__kana.targets().find((x) => x.id === "kata"));
+  assert.ok(tab.w >= 44 && tab.h >= 40, `the tab is finger-sized (${tab.w}x${tab.h})`);
+  await tapTarget(frame, "kata");
+  await frame.waitForFunction(() => window.__kana.targets().some((x) => x.id === "hira"));
+  assert.equal(await frame.evaluate(() => window.__kana.learn().mode), "path", "the road stays on screen");
+  await savedDoc(p, "doc.script === 'kata'");
+  await tapTarget(frame, "back");
+  await frame.waitForFunction(() => document.querySelector("#script").textContent === "Katakana", null, { timeout: 5000 });
+  assert.deepEqual(errors, [], "no page errors");
+});
+
 test("kana-cards: loading does not guess the home's status and an unreadable-save warning replaces the note", { skip, timeout: 90000 }, async (t) => {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
   t.after(() => p.close());
