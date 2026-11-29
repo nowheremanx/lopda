@@ -401,8 +401,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/klotski/index.html",
-      "sha256": "9d1b4d8e5fd0d8528384910bcd3411b16e59e5a63a8879c40e5e50f0f6201fb2",
-      "bytes": 222449
+      "sha256": "6ba86c5406e245da68cf1775f5329bd0379008780ef3a356801061366bb2bcfa",
+      "bytes": 222401
     },
     {
       "spec": "lopda/1",
@@ -449,8 +449,8 @@
         "camera"
       ],
       "path": "apps/photo-puzzle/index.html",
-      "sha256": "32a54db7b0aa335f1ab2d6e27f2fa2b48148425d9d38cc617636bfc0b3c6bec4",
-      "bytes": 150479
+      "sha256": "cce657292e40fb560cab5d06bf62bb7b2cc7f9341ade6f998e7f428130500b41",
+      "bytes": 150427
     },
     {
       "spec": "lopda/1",
@@ -492,8 +492,8 @@
         "link"
       ],
       "path": "apps/gomoku/index.html",
-      "sha256": "2f237182c3dbd6aa34e989a2af04cdaae78678e8a5a8e5ee85bfcf122f80a4f1",
-      "bytes": 113684
+      "sha256": "ede9abb77802b9d7feece990c05a76502c538bcfcf29afd82c7de1346e759ae1",
+      "bytes": 114988
     },
     {
       "spec": "lopda/1",
