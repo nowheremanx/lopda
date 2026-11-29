@@ -63,7 +63,7 @@ async function appFrame(p) {
 }
 
 const bests = (frame) => frame.evaluate(() => document.getElementById("bests").textContent.trim());
-const settled = (frame) => frame.waitForFunction(() => !document.getElementById("wipe").classList.contains("go"), null, { timeout: 5000 });
+const settled = (frame) => frame.waitForFunction(() => !document.body.hasAttribute("data-busy"), null, { timeout: 5000 });
 async function titlePick(p, index) {
   for (let i = 0; i < (index || 0); i++) {
     await p.locator('#pad [data-b="down"]').dispatchEvent("pointerdown");
