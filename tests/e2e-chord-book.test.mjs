@@ -603,12 +603,12 @@ test("chord-book 1.4.2: an old save's Ammaj7 reads as Am(maj7) in Recent, and on
   assert.deepEqual(errors, []);
 });
 
-test("chord-book: 连接 lists C's progressions, plays one a chord a second, and a chord in it opens on the main screen", { skip, timeout: 60000 }, async (t) => {
+test("chord-book: 进行 lists C's progressions, plays one a chord a second, and a chord in it opens on the main screen", { skip, timeout: 60000 }, async (t) => {
   for (const size of [SMALL, LARGE]) {
     const { p, errors } = await open(t, { size });
     await tap(p, "#prog");
     assert.ok(await p.locator("#progs").isVisible());
-    assert.equal(await text(p, "#gtitle"), "C 的和弦连接");
+    assert.equal(await text(p, "#gtitle"), "C 的和弦进行");
     await fits(p, "#progs", size, "the progressions");
     const card = p.locator("#glist .card").first();
     assert.equal(await card.locator(".chips").textContent(), "CGAmF");
@@ -646,7 +646,7 @@ test("chord-book: 连接 lists C's progressions, plays one a chord a second, and
 
   /* the keys: the first arrow shows which card has the focus, A plays it, B closes */
   await tap(p, "#prog");
-  assert.equal(await text(p, "#gtitle"), "Am 的和弦连接");
+  assert.equal(await text(p, "#gtitle"), "Am 的和弦进行");
   await p.evaluate(() => { window.__press("down"); window.__press("a"); });
   await p.waitForTimeout(80);
   assert.equal(await p.locator("#glist .card.focus .gplay").textContent(), "停");
@@ -1112,7 +1112,7 @@ test("chord-book 1.4.5: the picker writes the common enharmonic beside each root
   }
 });
 
-test("chord-book 1.4.5: 连接 can keep only the cards where the chord is the tonic; the keys walk that list", { skip, timeout: 60000 }, async (t) => {
+test("chord-book 1.4.5: 进行 can keep only the cards where the chord is the tonic; the keys walk that list", { skip, timeout: 60000 }, async (t) => {
   for (const size of [SMALL, LARGE]) {
     const { p, errors } = await open(t, { size });
     await tap(p, "#prog");
@@ -1305,7 +1305,7 @@ test("chord-book 1.4.10: the finder names the sounding chord, and 看这个和�
   assert.deepEqual(errors, []);
 });
 
-test("chord-book 1.4.10: 连接 at capo 2 shows D's progressions and plays them a tone up", { skip, timeout: 60000 }, async (t) => {
+test("chord-book 1.4.10: 进行 at capo 2 shows D's progressions and plays them a tone up", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await open(t);
   await setCapo(p, 2);
   await p.evaluate(() => {
@@ -1314,7 +1314,7 @@ test("chord-book 1.4.10: 连接 at capo 2 shows D's progressions and plays them 
     window.Guitar.play = (notes, gap, ring) => { window.__notes.push(notes.slice()); return play(notes, gap, ring); };
   });
   await tap(p, "#prog");
-  assert.equal(await text(p, "#gtitle"), "D 的和弦连接 · 变调夹 2");
+  assert.equal(await text(p, "#gtitle"), "D 的和弦进行 · 变调夹 2");
   assert.deepEqual(await p.evaluate(() => {
     const h = document.querySelector("#progs header");
     return { sw: h.scrollWidth, cw: h.clientWidth, doc: document.documentElement.scrollWidth > innerWidth };
@@ -1631,7 +1631,7 @@ test("chord-book 1.5.2: a progression chord can go back to the same list; a real
     await tap(p, "#next");
     const origLine = await text(p, "#line");
     await tap(p, "#prog");
-    assert.equal(await text(p, "#gtitle"), "C 的和弦连接");
+    assert.equal(await text(p, "#gtitle"), "C 的和弦进行");
     await tap(p, "#gfilter");
     const filteredText = await text(p, "#gfilter");
     const before = await p.locator("#glist .card").count();
@@ -1641,11 +1641,11 @@ test("chord-book 1.5.2: a progression chord can go back to the same list; a real
     assert.equal(await text(p, "#cname"), "G", "the chip opens its chord");
     assert.ok(await p.locator("#back").isVisible(), "a separate way back appears");
     assert.equal(await text(p, "#back"), "返回");
-    assert.equal(await text(p, "#prog"), "连接", "and 连接 still opens the new chord's own list");
+    assert.equal(await text(p, "#prog"), "进行", "and 进行 still opens the new chord's own list");
     assert.ok(await p.locator("#back").evaluate((b) => b.scrollWidth <= b.clientWidth + 1), "the label fits");
     await tap(p, "#back");
     assert.ok(await p.locator("#progs").evaluate((e) => e.classList.contains("open")));
-    assert.equal(await text(p, "#gtitle"), "C 的和弦连接", "back to C's list, not G's");
+    assert.equal(await text(p, "#gtitle"), "C 的和弦进行", "back to C's list, not G's");
     assert.equal(await p.locator("#glist .card").count(), before, "the tonic filter is kept");
     assert.equal(await text(p, "#gfilter"), filteredText);
     assert.equal(await p.evaluate(() => document.getElementById("glist").scrollTop), scroll, "the scroll is kept");
@@ -1658,7 +1658,7 @@ test("chord-book 1.5.2: a progression chord can go back to the same list; a real
     await tap(p, p.locator("#glist .card").first().locator(".chips button").nth(1));
     await p.evaluate(() => window.__press("b"));
     assert.ok(await p.locator("#progs").evaluate((e) => e.classList.contains("open")));
-    assert.equal(await text(p, "#gtitle"), "C 的和弦连接");
+    assert.equal(await text(p, "#gtitle"), "C 的和弦进行");
     await tap(p, "#gback");
     /* a real chord change drops the back state */
     await tap(p, "#prog");
@@ -1989,7 +1989,7 @@ test("chord-book 1.6.2: the real-world notes in English", { skip, timeout: 60000
 
 test("chord-book 1.5.3: the picker's 说明 row opens ten scrolling sections; B and 返回 go back to the picker", { skip, timeout: 60000 }, async (t) => {
   const terms = ["框图", "指板", "度数", "即兴", "常用", "把位", "开放", "延伸音", "避免音", "Shell", "Drop 2", "Rootless",
-    "主和弦", "按钮在连接一屏的头部", "变调夹", "实际", "临时按法", "扫弦", "分解", "静音", "指法", "音色", "现实用法"];
+    "主和弦", "按钮在进行一屏的头部", "变调夹", "实际", "临时按法", "键盘", "扫弦", "分解", "静音", "指法", "音色", "现实用法"];
   for (const size of [SMALL, LARGE]) {
     const { p, errors } = await open(t, { size });
     await tap(p, "#chord");
@@ -2043,7 +2043,128 @@ test("chord-book 1.5.3: the help screen in English", { skip, timeout: 60000 }, a
     assert.equal(await text(p, "#htitle"), "Help");
     await fits(p, "#help", size, "English help");
     const all = await text(p, "#hbody");
-    for (const term of ["Reading the picture", "Tonic", "the button sits in the progressions header", "Temporary shape", "Rootless", "Tone", "In use"]) assert.ok(all.includes(term), term);
+    for (const term of ["Reading the picture", "Tonic", "the button sits in the progressions header", "Temporary shape", "Rootless", "Tone", "In use", "Keyboard"]) assert.ok(all.includes(term), term);
+    assert.deepEqual(errors, []);
+  }
+});
+
+/* ---------------- the keyboard for the bass row and the finder grid (1.6.4) ---------------- */
+
+test("chord-book 1.6.4: SELECT aims the picker's arrows at the root or the bass row", { skip, timeout: 60000 }, async (t) => {
+  for (const size of [SMALL, LARGE]) {
+    const { p, errors } = await open(t, { size });
+    await tap(p, "#chord");
+    const focused = (sel) => p.locator(sel).evaluate((e) => e.classList.contains("pickfocus"));
+    assert.equal(await focused("#roots"), true, "the picker opens on the root row");
+    assert.equal(await focused("#basses"), false);
+    await p.evaluate(() => window.__press("select"));
+    assert.equal(await focused("#roots"), false, "SELECT moves the frame to the bass row");
+    assert.equal(await focused("#basses"), true);
+    /* the bass row: 无 then every pitch class but the root, so the first step right is C# */
+    await p.evaluate(() => window.__press("right"));
+    assert.equal(await text(p, "#ptitle"), "C/C#");
+    assert.equal(await p.locator("#basses .sel").textContent(), "C#/Db");
+    await fits(p, "#picker", size, "picker with the bass focus");
+    await p.evaluate(() => window.__press("select"));
+    assert.equal(await focused("#roots"), true, "SELECT goes back to the root row");
+    await p.evaluate(() => window.__press("right"));
+    assert.equal(await text(p, "#ptitle"), "C#", "the root step is the old one; the bass that equals it is cleared");
+    assert.equal(await p.locator("#roots .sel").textContent(), "C#/Db");
+    /* the bass row wraps: 无 <- B */
+    await p.evaluate(() => window.__press("select"));
+    await p.evaluate(() => window.__press("left"));
+    assert.equal(await text(p, "#ptitle"), "C#/B", "a step left from 无 wraps to B");
+    assert.equal(await p.locator("#basses .sel").textContent(), "B");
+    /* up and down are the quality in either focus, and the bass stays */
+    await p.evaluate(() => window.__press("up"));
+    assert.notEqual(await text(p, "#ptitle"), "C#/B");
+    assert.match(await text(p, "#ptitle"), /\/B$/);
+    assert.equal(await p.locator("#basses .sel").textContent(), "B");
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "no sideways scroll");
+    assert.deepEqual(errors, []);
+  }
+});
+
+test("chord-book 1.6.4: SELECT puts a cursor on the finder; arrows move it, A changes the cell, B leaves it", { skip, timeout: 60000 }, async (t) => {
+  for (const size of [SMALL, LARGE]) {
+    const { p, errors } = await open(t, { size });
+    await tap(p, "#chord");
+    await tap(p, "#tofind");
+    assert.ok(await p.locator("#finder").evaluate((e) => e.classList.contains("open")));
+    await p.evaluate(() => window.__press("select"));
+    assert.equal(await p.locator("#xo button.cursor").count(), 1, "the cursor starts on the first x / o");
+    assert.equal(await p.locator("#xo button").first().evaluate((b) => b.classList.contains("cursor")), true);
+    /* C's x on the low E becomes o */
+    await p.evaluate(() => window.__press("a"));
+    assert.equal(await p.locator("#xo button").first().textContent(), "o");
+    /* right to the A string, down to the first fret of the grid, A: fret 1 */
+    await p.evaluate(() => { window.__press("right"); window.__press("down"); window.__press("a"); });
+    const cell = p.locator("#frets button").nth(1);
+    assert.equal(await cell.textContent(), "1");
+    assert.equal(await cell.evaluate((b) => b.classList.contains("sel")), true, "the cell is held");
+    assert.equal(await cell.evaluate((b) => b.classList.contains("cursor")), true, "and the cursor sits on it");
+    await fits(p, "#finder", size, "finder with the cursor");
+    /* B leaves the cursor but stays; a second B closes the finder and returns to the picker */
+    await p.evaluate(() => window.__press("b"));
+    assert.equal(await p.locator("#xo button.cursor, #frets button.cursor").count(), 0);
+    assert.ok(await p.locator("#finder").evaluate((e) => e.classList.contains("open")));
+    assert.equal(await p.locator("#xo button").first().textContent(), "o", "the edit is still there");
+    /* with no cursor, ← / → still move the whole shape's base */
+    await p.evaluate(() => window.__press("right"));
+    assert.ok((await text(p, "#fpos")).startsWith("2 品起"), "the base moves without a cursor");
+    await p.evaluate(() => window.__press("left"));
+    assert.ok((await text(p, "#fpos")).startsWith("1 品起"), "and moves back");
+    await p.evaluate(() => window.__press("b"));
+    assert.ok(!(await p.locator("#finder").evaluate((e) => e.classList.contains("open"))));
+    assert.ok(await p.locator("#picker").evaluate((e) => e.classList.contains("open")), "the finder came from the picker");
+    /* START on the cursor shows the chord */
+    await tap(p, "#tofind");
+    await p.evaluate(() => { window.__press("select"); window.__press("a"); window.__press("start"); });
+    assert.ok(!(await p.locator("#finder").evaluate((e) => e.classList.contains("open"))));
+    assert.equal(await text(p, "#cname"), "C/E", "the open low E is the bass");
+    assert.deepEqual(errors, []);
+  }
+});
+
+test("chord-book 1.6.4: the progressions are 进行 in Chinese and Progs in English", { skip, timeout: 60000 }, async (t) => {
+  for (const size of [SMALL, LARGE]) {
+    const zh = await open(t, { size });
+    await tap(zh.p, "#prog");
+    assert.equal(await text(zh.p, "#prog"), "进行");
+    assert.equal(await text(zh.p, "#gtitle"), "C 的和弦进行");
+    assert.deepEqual(zh.errors, []);
+    const en = await open(t, { lang: "en", size });
+    await tap(en.p, "#prog");
+    assert.equal(await text(en.p, "#prog"), "Progs");
+    assert.equal(await text(en.p, "#gtitle"), "Progressions with C");
+    assert.deepEqual(en.errors, []);
+  }
+});
+
+test("chord-book 1.6.4: a hidden page stops a progression and its card says 听 again", { skip, timeout: 60000 }, async (t) => {
+  for (const size of [SMALL, LARGE]) {
+    const { p, errors } = await open(t, { size });
+    await tap(p, "#prog");
+    const card = p.locator("#glist .card").first();
+    await tap(p, card.locator(".gplay"));
+    assert.equal(await card.locator(".gplay").textContent(), "停");
+    assert.equal(await card.locator(".chips button.sel").count(), 1, "the sounding chip is filled");
+    await p.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await p.waitForTimeout(120);
+    assert.equal(await card.locator(".gplay").textContent(), "听", "the card is ready to play again");
+    assert.equal(await card.locator(".chips button.sel").count(), 0, "no chip is left filled");
+    assert.equal(await card.locator(".chips button.me").count(), 1, "the chord it came from is still underlined");
+    assert.equal(await card.locator(".chips button.me").evaluate((b) => b.classList.contains("sel")), false);
+    await p.evaluate(() => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await p.waitForTimeout(1100);
+    assert.equal(await card.locator(".gplay").textContent(), "听", "the 1 s timer really was cleared");
+    assert.equal(await card.locator(".chips button.sel").count(), 0, "and does not restart after a bar");
     assert.deepEqual(errors, []);
   }
 });
