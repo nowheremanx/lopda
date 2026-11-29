@@ -121,8 +121,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/whack-a-mole/index.html",
-      "sha256": "ed755cf35faaebd69f774e7c3b3b24c4b063b904099c96f4f5c8cb490d5e943b",
-      "bytes": 103505
+      "sha256": "a5dd51feb0fbb48b6089ef00fc2f3f49e75cee41372002b90a97aa045f08d781",
+      "bytes": 103685
     },
     {
       "spec": "lopda/1",
