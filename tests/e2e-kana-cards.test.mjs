@@ -134,7 +134,7 @@ test("kana-cards: the title has its key hint, and the mode label and guide stay 
     const { p, frame, errors } = await open(t, lang);
     assert.equal(await frame.textContent("#mode"), lang === "en" ? "Home" : "首页");
     const titleHint = await frame.locator("#home canvas").getAttribute("aria-label");
-    assert.ok(titleHint.includes(lang === "en" ? "A picks · SELECT script" : "选 · A 确定 · SELECT 切假名"));
+    assert.ok(titleHint.includes(lang === "en" ? "A picks" : "选 · A 确定"));
     assert.ok(titleHint.includes(lang === "en" ? "Hiragana" : "平假名"), "the final title item names the active script");
     await toTable(p, frame);
     assert.equal(await frame.textContent("#mode"), lang === "en" ? "List" : "字表");

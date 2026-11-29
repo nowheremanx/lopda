@@ -764,8 +764,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/kana-cards/index.html",
-      "sha256": "f07aabc1f1ae34b625a63a0d99822264ed52f71f4b2d77542ce8e4a72895e899",
-      "bytes": 115154
+      "sha256": "abf8e14334de2dd1a32421607613b2c22347e6b76ed0910f172ee3d2aff295af",
+      "bytes": 115117
     },
     {
       "spec": "lopda/1",
