@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-11-28",
+  "generated": "2026-11-29",
   "apps": [
     {
       "spec": "lopda/1",
@@ -384,7 +384,7 @@
         "................",
         "................"
       ],
-      "version": "1.2.0",
+      "version": "1.3.0",
       "released": "2026-10-28",
       "updated": "2026-11-28",
       "description": "曹操从华容道脱身：全关开放，记录步数，附八课大师教程与逐步提示。",
@@ -401,8 +401,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/klotski/index.html",
-      "sha256": "00ebea2e9423ab626d382f559c7799a5fb44f50e1f224dc403f7802bd82977e2",
-      "bytes": 175262
+      "sha256": "50b0d3d24cf26ddb8c46617e4793384c580ab60362dc58a47874c53ef25f7b73",
+      "bytes": 212474
     },
     {
       "spec": "lopda/1",
