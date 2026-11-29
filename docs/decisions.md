@@ -2682,13 +2682,13 @@ EXIF，相册就能把照片放到地图上。
   这是唯一改动旧外观的地方，17 个 app 重新打包，各升一个补丁版本。
 - **怎么选**：深色封面用 dark + fog / short / plate；浅色封面用 light + band / none；画的下部很乱用 plate；三到五项或浅色封面用
   list；深色底两三项用 drum。
-- **各 app 的选择**（2026-11-29）：拼字格、滥竽充数、山脚小馆 light / band / list；拍照拼图 light / band / drum；华容道
-  dark / short / list；滚珠迷宫 light / short / list；打地鼠 light / fog / drum；镇妖塔 dark / short / drum；五子棋
-  light / short / drum；西西弗斯 light / band / drum；雨站 dark / none / drum；每日推箱 dark / plate / drum；五十音图
-  light / plate / list；纸塔 dark / short / drum；调音器 light / plate / drum；矿工老张、失联站不变。
-  后七个换了新封面：业主画的像素图，裁掉刻度尺和占位字，缩到 160 x 160 四色，存成 base64（每个 app 的
+- **各 app 的选择**（2026-11-29）：拼字格、滥竽充数、山脚小馆 light / band / list；滚珠迷宫 light / short / list；
+  打地鼠 dark / short / list；镇妖塔 dark / short / drum；西西弗斯 light / band / drum；雨站 dark / none / drum；每日推箱 dark / plate / drum；五十音图
+  light / plate / list；纸塔 dark / short / drum；调音器 light / plate / drum。
+  五子棋、华容道、拍照拼图、矿工老张、失联站保持原来的图和雾加滚筒（业主：上面一张图、下面两个选项，简单利落），只是字变小。
+  西西弗斯、雨站、每日推箱、五十音图、纸塔、调音器换了新封面：业主画的像素图，裁掉刻度尺和占位字，缩到 160 x 160 四色，存成 base64（每个 app 的
   `TITLE_COVER`）。纸塔的塔太高，缩小放在画的上部；雨站的细雨丝缩小后看不见，由 paint 补上会动的雨。
 - **业主反馈后**（同日）：画里留好的框要对齐，所以 lo-title 加了 `frame` {x, y, w, h}（画的像素）：菜单站在框的正中，
   牌匾正好填满它，矮屏上把画往上提到框不碰提示栏（每日推箱、调音器用它）。滥竽充数的名字放大、放进舞台招牌的正中。
-  打地鼠改为 dark / short / list，画面更饱满。
+  打地鼠改为 dark / short / list，画面更饱满。五子棋（连同它的新封面）、华容道和拍照拼图退回原样。
 - 业主 2026-11-29 选定这个做法。
