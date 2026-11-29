@@ -14,6 +14,7 @@
     bassLab: "bass", held: "hold for arpeggio", order: "Shape order", orders: ["Common first", "By fret"],
     capo: "Capo", sounds: "sounds {c}", shapes: "Shapes", jazz: "Jazz",
     progs: "Progs", backProgs: "Back", progTitle: "Progressions with {c}", keyMaj: "{k} major", keyMin: "{k} minor", play: "Play", stopIt: "Stop",
+    useTitle: "In use", where: "Where", feel: "Feel", how: "How",
     fingerings: "Shapes", tonicOnly: "Tonic only", allCards: "All",
     role: "{c} is {rn} here", spelled: "{c} is written {s} in this key: {rn}", loose: "{c} without its bass: {rn}",
     legend: "■ root ● chord ○ tension × avoid", inKey: "Picked for {k} plus this chord's notes. ",
@@ -28,6 +29,7 @@
     bassLab: "低音", held: "长按是分解", order: "按法顺序", orders: ["常用在前", "按把位"],
     capo: "变调夹", sounds: "实际 {c}", shapes: "指型", jazz: "爵士",
     progs: "连接", backProgs: "返回", progTitle: "{c} 的和弦连接", keyMaj: "{k} 大调", keyMin: "{k} 小调", play: "听", stopIt: "停",
+    useTitle: "现实用法", where: "场景", feel: "感觉", how: "怎么弹",
     fingerings: "指法", tonicOnly: "只看主和弦", allCards: "全部",
     role: "{c} 在这里是 {rn}", spelled: "{c} 在这个调里写作 {s}，是 {rn}", loose: "按不带低音的 {c} 算，是 {rn}",
     legend: "■ 根音 ● 和弦音 ○ 延伸音 × 避免音", inKey: "按 {k}和这个和弦的音选的。",
@@ -76,7 +78,8 @@
       ["Roman numerals", "I (or i) is the tonic, ii, IV and V are degrees; the 6 in V6 / I6 is the first inversion (third in the bass), 6/4 the second (fifth in the bass)."],
       ["Tonic only", "keeps only the cards where this chord is I (or i) in its key; every visit starts with all of them."],
       ["Play", "one chord a bar; tap again to stop. A chord chip opens it; the header's Back returns to the same cards, filter and scroll."],
-      ["Shapes", "each card's Shapes button shows every chord's shape in that card; a tap opens it, and Back returns to the same card."]
+      ["Shapes", "each card's Shapes button shows every chord's shape in that card; a tap opens it, and Back returns to the same card."],
+      ["In use", "each card's In use page gives where it is common, how it feels and how to play it; no songs are named."]
     ] },
     { h: "Finder", rows: [
       ["x / o / ·", "x is muted, o open, · a held string (tap to mute)."],
@@ -134,7 +137,8 @@
       ["罗马数字", "I（或 i）是主和弦，ii、IV、V 是级数；V6 / I6 的 6 是第一转位（三音在低音），6/4 是第二转位（五音在低音）。"],
       ["只看主和弦", "只留下这个和弦在它调里是 I（或 i）的卡；每次打开都从全部开始。"],
       ["听", "一小节一个和弦；再点「停」。点卡上的和弦打开它；头部的「返回」回到刚才那一屏、同一个筛选和滚动位置。"],
-      ["指法", "每张卡的「指法」打开这张卡所有和弦的按法；点一格打开它，返回回到同一张卡。"]
+      ["指法", "每张卡的「指法」打开这张卡所有和弦的按法；点一格打开它，返回回到同一张卡。"],
+      ["现实用法", "每张卡的「现实用法」打开场景、感觉和怎么弹；不写歌名。"]
     ] },
     { h: "反查", rows: [
       ["x / o / ·", "x 不弹，o 空弦，· 是按住的弦（点一下变静音）。"],
@@ -740,6 +744,7 @@
       row.appendChild(choice(t("fingerings"), false, function () { openShapes(n); }, "gshapes"));
       card.appendChild(row);
       card.appendChild(el("p", "why", EN ? p.why.en : p.why.zh));
+      card.appendChild(choice(t("useTitle"), false, function () { openInUse(n); }, "guse"));
       box.appendChild(card);
     });
     showFilter();
@@ -866,6 +871,34 @@
     body.appendChild(grid);
   }
   $("sback").addEventListener("click", function () { closeShapes(); });
+  /* the real-world notes (1.6.2, #529): a card's 现实用法 opens where / feel / how on a scrolling page. The card list
+     stays open behind it, so 返回 or B comes back to the same cards, filter and scroll; a running sequence is left
+     playing and nothing is rebuilt. */
+  var inUseOpen = false;
+  function openInUse(n) {
+    var r = gshown[n];
+    if (!r || !r.p.use) return;
+    var p = r.p;
+    $("ititle").textContent = (EN ? p.en : p.zh) + " · " +
+      t(p.key === "min" ? "keyMin" : "keyMaj", { k: r.keyName }) + (set.capo ? " · " + capoText() : "");
+    var body = $("ibody");
+    body.innerHTML = "";
+    ["where", "feel", "how"].forEach(function (f) {
+      body.appendChild(el("h3", "", t(f)));
+      body.appendChild(el("p", "", EN ? p.use[f].en : p.use[f].zh));
+    });
+    $("inuse").classList.add("open");
+    body.scrollTop = 0;
+    inUseOpen = true;
+    sfx("tap");
+  }
+  function closeInUse() {
+    inUseOpen = false;
+    $("inuse").classList.remove("open");
+    $("ibody").innerHTML = "";
+    sfx("tap");
+  }
+  $("iback").addEventListener("click", closeInUse);
   function focusProg(d) {
     if (!gshown.length) return;
     if (gkeyed) gfocus = (gfocus + d + gshown.length) % gshown.length;
@@ -990,6 +1023,7 @@
   PAD.on("press", function (k) {
     if (whyOpen) { if (k === "b") closeWhy(); return; }
     if (helpOpen) { if (k === "b") closeHelp(); return; }
+    if (inUseOpen) { if (k === "b") closeInUse(); return; }
     if (shapesOpen) { if (k === "b") closeShapes(); return; }
     if (gl) {
       if (k === "b") { sfx("tap"); closeProgs(); }
@@ -1043,6 +1077,7 @@
   $("fplay").textContent = t("listen"); $("fsee").textContent = t("see");
   $("phelp").textContent = t("help"); $("hback").textContent = t("back"); $("htitle").textContent = t("help");
   $("sback").textContent = t("back"); $("stitle").textContent = t("fingerings");
+  $("iback").textContent = t("back");
   buildHelp();
   document.documentElement.lang = EN ? "en" : "zh";
 
