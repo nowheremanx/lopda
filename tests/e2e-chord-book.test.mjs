@@ -922,6 +922,73 @@ test("chord-book 1.4.3: the footer's mute button turns the guitar off and back t
   }
 });
 
+test("chord-book 1.6.1: the tone row takes effect at once, is saved, and falls back to Steel for an old or broken save", { skip, timeout: 60000 }, async (t) => {
+  const oldSave = { v: 1, cur: { root: 0, q: "", bass: null, i: 0 }, sort: "common", view: "box", vol: 2, recent: [] };
+  for (const size of [SMALL, LARGE]) {
+    const { p, errors } = await open(t, { size });
+    const at = (page, i) => page.locator("#tone button").nth(i).evaluate((b) => b.classList.contains("sel"));
+    await tap(p, "#chord");
+    assert.equal(await text(p, "#toneH"), "音色");
+    const tones = p.locator("#tone button");
+    assert.equal(await tones.count(), 3, "three 44 px tones");
+    assert.deepEqual(await tones.allTextContents(), ["钢弦", "尼龙", "电 clean"]);
+    assert.ok(await at(p, 0), "Steel is the default");
+    await fits(p, "#tone", size, "tone row");
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "no sideways scroll");
+
+    await tap(p, p.locator("#tone button").nth(1));
+    assert.equal(await p.evaluate(() => window.Guitar.tone()), 1, "Nylon at once");
+    assert.ok(await at(p, 1));
+    await p.waitForTimeout(400);
+    assert.equal(await p.evaluate(() => window.__saves.set.tone), 1, "the saved tone");
+
+    await tap(p, p.locator("#tone button").nth(2));
+    assert.equal(await p.evaluate(() => window.Guitar.tone()), 2, "Electric clean at once");
+    assert.ok(await at(p, 2));
+    await tap(p, "#pback");
+    await tap(p, "#chord");
+    assert.ok(await at(p, 2), "the picker comes back on Electric clean");
+    await p.waitForTimeout(400);
+    const s = await p.evaluate(() => window.__saves.set);
+    assert.equal(s.tone, 2);
+
+    /* a fresh page with that state still opens on Electric clean */
+    const again = await open(t, { size, saved: s });
+    await tap(again.p, "#chord");
+    assert.equal(await again.p.evaluate(() => window.Guitar.tone()), 2);
+    assert.ok(await at(again.p, 2), "a reload keeps the tone");
+
+    /* a save from before 1.6.1 has no tone; only 0, 1 and 2 are believed */
+    const old = await open(t, { size, saved: oldSave });
+    await tap(old.p, "#chord");
+    assert.equal(await old.p.evaluate(() => window.Guitar.tone()), 0, "an old save is Steel");
+    assert.ok(await at(old.p, 0));
+    const bad = await open(t, { size, saved: { ...oldSave, tone: 7 } });
+    await tap(bad.p, "#chord");
+    assert.equal(await bad.p.evaluate(() => window.Guitar.tone()), 0, "a tone past 2 is Steel");
+    assert.ok(await at(bad.p, 0));
+
+    assert.deepEqual(errors, []);
+    assert.deepEqual(again.errors, []);
+    assert.deepEqual(old.errors, []);
+    assert.deepEqual(bad.errors, []);
+  }
+});
+
+test("chord-book 1.6.1: the tone row in English", { skip, timeout: 60000 }, async (t) => {
+  for (const size of [SMALL, LARGE]) {
+    const { p, errors } = await open(t, { size, lang: "en" });
+    await tap(p, "#chord");
+    assert.equal(await text(p, "#toneH"), "Tone");
+    assert.deepEqual(await p.locator("#tone button").allTextContents(), ["Steel", "Nylon", "Electric"]);
+    assert.ok(await p.locator("#tone button").nth(0).evaluate((b) => b.classList.contains("sel")));
+    await tap(p, p.locator("#tone button").nth(2));
+    assert.equal(await p.evaluate(() => window.Guitar.tone()), 2);
+    await fits(p, "#tone", size, "English tone row");
+    assert.deepEqual(errors, []);
+  }
+});
+
 test("chord-book 1.4.4: a combination with no voicing is refused, and an old save that held one starts on C", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await open(t);
   await tap(p, "#chord");
@@ -1784,7 +1851,7 @@ test("chord-book 1.6.0: the shapes overview in English", { skip, timeout: 60000 
 
 test("chord-book 1.5.3: the picker's 说明 row opens ten scrolling sections; B and 返回 go back to the picker", { skip, timeout: 60000 }, async (t) => {
   const terms = ["框图", "指板", "度数", "即兴", "常用", "把位", "开放", "延伸音", "避免音", "Shell", "Drop 2", "Rootless",
-    "只看主和弦", "变调夹", "实际", "临时按法", "扫弦", "分解", "静音", "指法"];
+    "只看主和弦", "变调夹", "实际", "临时按法", "扫弦", "分解", "静音", "指法", "音色"];
   for (const size of [SMALL, LARGE]) {
     const { p, errors } = await open(t, { size });
     await tap(p, "#chord");
@@ -1838,7 +1905,7 @@ test("chord-book 1.5.3: the help screen in English", { skip, timeout: 60000 }, a
     assert.equal(await text(p, "#htitle"), "Help");
     await fits(p, "#help", size, "English help");
     const all = await text(p, "#hbody");
-    for (const term of ["Reading the picture", "Tonic only", "Temporary shape", "Rootless"]) assert.ok(all.includes(term), term);
+    for (const term of ["Reading the picture", "Tonic only", "Temporary shape", "Rootless", "Tone"]) assert.ok(all.includes(term), term);
     assert.deepEqual(errors, []);
   }
 });
