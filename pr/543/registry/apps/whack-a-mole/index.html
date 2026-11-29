@@ -1,0 +1,2026 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>打地鼠</title>
+<!-- Lo-PDA example app (lopda/1): pixel sprites on a canvas, touch input, sounds through PAD.sfx,
+     zh/en text through PAD.lang. MIT License. -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a3ad7e; color: #1f2a14; font-family: monospace; }
+  /* the play screen is one canvas over the whole stage (UI.md 13); the overlay is the stage too, not a box in it */
+  #w { position: fixed; inset: 0; overflow: hidden; background: #a3ad7e; }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: #a3ad7e; }
+  canvas { display: block; position: absolute; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; }
+  #ov { position: absolute; inset: 0; display: flex; flex-direction: column; background: #a3ad7e; text-align: center; overflow: hidden; }
+  #ovbody { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; justify-content: safe center; gap: 8px; padding: 10px; box-sizing: border-box; }
+  #ov h1 { margin: 0; font-size: 26px; letter-spacing: 2px; }
+  #op { margin: 0; font-size: 15px; line-height: 1.45; white-space: pre-line; }
+  canvas.lotitle { position: absolute; inset: 0; z-index: 3; display: block; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; }
+  #btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 100%; flex: none; }
+  #btns.level-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  #btns button { min-height: 44px; padding: 8px 6px; font-size: 15px; }
+  #btns button.wide { grid-column: 1 / -1; }
+  #btns button.level-cell { white-space: pre-line; line-height: 15px; padding: 4px 2px; font-size: 15px; }
+  #btns button.locked { background: #4a5a32; color: #a3ad7e; border-color: #4a5a32; }
+  @keyframes wipe { 0% { transform: translateX(-105%); } 100% { transform: translateX(105%); } }
+  #wipe { position: absolute; z-index: 4; inset: 0; pointer-events: none; background: #1f2a14; transform: translateX(-105%); visibility: hidden; }
+  #wipe.go { visibility: visible; animation: wipe 300ms linear; }
+  #bests { margin: 0; font-size: 13px; }
+  button { font: inherit; font-weight: bold; min-height: 44px; padding: 8px 20px; background: #a3ad7e; color: #1f2a14; border: 2px solid #1f2a14; box-shadow: 3px 3px 0 #4a5a32; }
+  /* the cursor is inverted, like every list in the handheld (UI.md 5); a locked level keeps a paper ring when selected */
+  #btns button.sel { background: #1f2a14; color: #a3ad7e; }
+  #btns button.locked.sel { box-shadow: inset 0 0 0 2px #a3ad7e, 3px 3px 0 #4a5a32; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+<div id="w">
+  <div id="stage">
+    <canvas id="c" width="120" height="194"></canvas>
+    <div id="ov">
+      <div id="ovbody">
+        <h1 id="ot">打地鼠</h1>
+        <p id="op"></p>
+        <div id="btns"></div>
+        <p id="bests" class="hide"></p>
+      </div>
+    </div>
+    <div id="wipe"></div>
+  </div>
+</div>
+<script data-lo-title="0.3.0">
+/* lo-title.js 0.3.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+ *
+ * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
+ * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
+ * a sign: a paper-to-mid gradient, an ink outline and a drop shadow. The words before and after it are small and
+ * dim. A move rolls the big word out and the next one in. Under it an ink bar holds one live line (the chosen item's
+ * status, a locked item's reason, or the note) and the keys. The app's name may be painted into the sky the same way.
+ *
+ * Three options change the look: theme "light" flips every tone this file paints (paper ground, ink letters), base
+ * decides what stands behind the menu (the fog, a fog that starts lower, a solid band, a framed plate, or nothing),
+ * and menu "list" shows every item at once with a cursor instead of the rolling drum.
+ *
+ * Everything is drawn into one canvas with putImageData, in the four tones, with the lopix12 pixel font (the
+ * data-lo-font block that tools/bundle-app.mjs writes after this one calls LoTitle.font). Nothing here touches PAD:
+ * the app passes its button presses in with press(), so it keeps one PAD.on("press") of its own.
+ *
+ *   var menu = LoTitle.mount(canvas, {
+ *     art: { w: 156, h: 156, px: tones, paint: function (px, t) {} }, // optional animation; tone indices 0-3
+ *     title: { text: "矿工老张", sub: "钩金子", x: 17, y: 6, w: 86, scale: 3 }, // optional: the name, in the sky
+ *     items: [{ label: "继续", status: "第 3 关" }, { label: "随机关", locked: true, reason: "通关 30 关后开放" }],
+ *     index: 0,                              // the chosen item at first
+ *     note: "最高 第 5 关",                   // the bar's line while the chosen item has no status
+ *     hint: "选 · A 确定",                    // the keys, after the up / down arrows this file draws
+ *     theme: "dark",                         // "dark" (default) | "light"
+ *     base: "fog",                           // "fog" (default) | "short" | "band" | "plate" | "none"
+ *     menu: "drum",                          // "drum" (default) | "list"
+ *     maxScale: 5,                           // optional: the chosen word at most 5 LCD pixels a font pixel
+ *     onMove: function (i) {},               // item i is now the chosen one (play a sound here)
+ *     onPick: function (i) {},               // A, START or a tap on the chosen word
+ *     onLocked: function (i) {}              // the same on a locked item (play "err"); onPick is not called
+ *   });
+ *   PAD.on("press", function (b) { if (onTitle) menu.press(b); });   // up / down roll, a / start pick
+ *   menu.set({ items: [...], index: 1 })     // new items or text (a save was read)
+ *   menu.destroy()                           // when the screen goes: remove its listeners and stop its frames
+ *
+ * The canvas is sized by the app's CSS (give it the whole screen, or the area under a top bar); this file reads its
+ * size on mount and on every resize, and forgets it once the canvas leaves the page. An app that mounts a title on
+ * a screen it will leave calls destroy() so the resize listener, the pointer listeners and any queued frame go.
+ * Touch: a tap on the chosen word picks, a tap on a small word rolls to it (in a list, chooses it), a finger dragged
+ * up or down turns a drum menu (a list does not drag).
+ */
+var LoTitle = (function () {
+  "use strict";
+  var VERSION = "0.3.0";
+  var CODE = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];   /* paper, mid, dark, ink */
+  var ROLL_MS = 130, SHAKE_MS = 320, FLASH_MS = 160, REASON_MS = 1500;
+
+  /* ordered dither thresholds, 4 x 4 and 8 x 8 */
+  var B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  var B8 = [
+    0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26,
+    12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22,
+    3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25,
+    15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21
+  ];
+  function dither(x, y, level) { return (B8[(y & 7) * 8 + (x & 7)] + 0.5) / 64 < level; }
+  /* value noise for the fog and the ground under the picture: a fixed table, so every start looks the same */
+  var NOISE = (function () {
+    var a = new Uint8Array(256 * 256), s = 1337;
+    for (var i = 0; i < a.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; a[i] = (s >> 16) & 255; }
+    return a;
+  })();
+  function vnoise(x, y) {
+    var x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    var u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    function g(i, j) { return NOISE[((j & 255) << 8) | (i & 255)] / 255; }
+    var a = g(x0, y0), b = g(x0 + 1, y0), c = g(x0, y0 + 1), d = g(x0 + 1, y0 + 1);
+    var t = a + (b - a) * u, w = c + (d - c) * u;
+    return t + (w - t) * v;
+  }
+
+  /* ---------- the font: lopix12 glyphs as 1-bit masks, scaled up ---------- */
+  var FONT = null, GC = {}, SG = {}, MC = {};
+  function font(data) { FONT = data; GC = {}; SG = {}; MC = {}; }
+  function cellH() { return FONT ? FONT.cell : 13; }
+  function isCJK(ch) { return ch.charCodeAt(0) >= 0x2e80; }
+  function hasCJK(s) { return Array.from(String(s)).some(isCJK); }
+
+  /* a glyph of lopix12: "advance:base64 bits", one bit per pixel, row by row */
+  function glyph(ch) {
+    if (GC[ch]) return GC[ch];
+    var h = cellH(), src = FONT && (FONT.glyphs[ch] || FONT.glyphs["?"]), adv, m, i, x, y;
+    if (!src) { adv = 6; m = new Uint8Array(h * adv); }
+    else {
+      var cut = src.indexOf(":"), raw = atob(src.slice(cut + 1));
+      adv = +src.slice(0, cut);
+      m = new Uint8Array(h * adv);
+      for (i = 0; i < h * adv; i++) m[i] = (raw.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1;
+      if (ch === "·" && adv > 7) {
+        /* the middle dot is a full-width CJK cell in lopix12; a latin cell sits better between two words */
+        var nw = 7, nm = new Uint8Array(h * nw), off = Math.round((adv - nw) / 2);
+        for (y = 0; y < h; y++) for (x = 0; x < nw; x++) nm[y * nw + x] = m[y * adv + x + off];
+        adv = nw; m = nm;
+      }
+    }
+    return (GC[ch] = { w: adv, h: h, m: m });
+  }
+  /* Scale2x: rounds the diagonals and corners of a 1-bit glyph */
+  function scale2x(g) {
+    var w = g.w, h = g.h, ow = w * 2, m = g.m, o = new Uint8Array(ow * h * 2);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var P = m[y * w + x];
+      var A = y > 0 ? m[(y - 1) * w + x] : 0, B = x < w - 1 ? m[y * w + x + 1] : 0;
+      var C = x > 0 ? m[y * w + x - 1] : 0, D = y < h - 1 ? m[(y + 1) * w + x] : 0;
+      var e0 = P, e1 = P, e2 = P, e3 = P;
+      if (C === A && C !== D && A !== B) e0 = A;
+      if (A === B && A !== C && B !== D) e1 = B;
+      if (D === C && D !== B && C !== A) e2 = C;
+      if (B === D && B !== A && D !== C) e3 = D;
+      o[(y * 2) * ow + x * 2] = e0; o[(y * 2) * ow + x * 2 + 1] = e1;
+      o[(y * 2 + 1) * ow + x * 2] = e2; o[(y * 2 + 1) * ow + x * 2 + 1] = e3;
+    }
+    return { w: ow, h: h * 2, m: o };
+  }
+  function scalePlain(g, n) {
+    var w = g.w * n, h = g.h * n, m = new Uint8Array(w * h);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) m[y * w + x] = g.m[Math.floor(y / n) * g.w + Math.floor(x / n)];
+    return { w: w, h: h, m: m };
+  }
+  /* CJK strokes must stay straight, so they are only ever copied; Latin keeps round corners through Scale2x
+     (once for an even factor, twice when four divides it) and a plain copy for what is left */
+  function glyphAt(ch, scale) {
+    var key = ch + "|" + scale;
+    if (SG[key]) return SG[key];
+    var g = glyph(ch);
+    if (scale > 1) {
+      if (isCJK(ch)) g = scalePlain(g, scale);
+      else {
+        var rest = scale;
+        if (rest % 4 === 0) { g = scale2x(scale2x(g)); rest /= 4; }
+        else if (rest % 2 === 0) { g = scale2x(g); rest /= 2; }
+        if (rest > 1) g = scalePlain(g, rest);
+      }
+    }
+    return (SG[key] = g);
+  }
+  /* a line of text as one mask, with its ink box (top, bot, left, right), so a word is placed by what the eye sees */
+  function mask(str, scale, gap) {
+    var key = str + "|" + scale + "|" + gap;
+    if (MC[key]) return MC[key];
+    var chars = Array.from(String(str)), parts = [], total = 0, i, x, y;
+    for (i = 0; i < chars.length; i++) { var g = glyphAt(chars[i], scale); parts.push(g); total += g.w + gap; }
+    var w = Math.max(1, total - gap), h = cellH() * scale, m = new Uint8Array(w * h), cx = 0;
+    for (i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      for (y = 0; y < h; y++) for (x = 0; x < p.w; x++) if (p.m[y * p.w + x] && cx + x < w) m[y * w + cx + x] = 1;
+      cx += p.w + gap;
+    }
+    var top = h, bot = -1, left = w, right = -1;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) if (m[y * w + x]) {
+      if (y < top) top = y;
+      if (y > bot) bot = y;
+      if (x < left) left = x;
+      if (x > right) right = x;
+    }
+    if (bot < 0) { top = 0; bot = h - 1; left = 0; right = w - 1; }
+    return (MC[key] = { w: w, h: h, m: m, top: top, bot: bot, left: left, right: right });
+  }
+  /* the widest letter gap (down to none) that keeps the line within maxW device pixels */
+  function fitGap(str, scale, gap, maxW, unit) {
+    while (gap > 0 && mask(str, scale, gap).w * unit > maxW) gap--;
+    return gap;
+  }
+  /* the one-pixel outline: the mask grown by one pixel, less the mask */
+  function ringOf(mk) {
+    if (mk.ring) return mk.ring;
+    var w = mk.w + 2, h = mk.h + 2, big = new Uint8Array(w * h), ring = new Uint8Array(w * h), x, y;
+    for (y = 0; y < mk.h; y++) for (x = 0; x < mk.w; x++) if (mk.m[y * mk.w + x]) big[(y + 1) * w + x + 1] = 1;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      if (big[y * w + x]) continue;
+      if ((x > 0 && big[y * w + x - 1]) || (x < w - 1 && big[y * w + x + 1]) ||
+          (y > 0 && big[(y - 1) * w + x]) || (y < h - 1 && big[(y + 1) * w + x])) ring[y * w + x] = 1;
+    }
+    return (mk.ring = { w: w, h: h, m: ring });
+  }
+
+  /* pixel pictures: a padlock (its inside ink), the up / down arrows of the key line and the list's cursor */
+  var LOCK = ["..###..", ".#...#.", ".#...#.", "#######", "#..#..#", "#.###.#", "#..#..#", "#.....#", "#######"];
+  var ARROWS = ["..#.......#..", ".###......#..", "#####.....#..", "..#.......#..", "..#.....#####", "..#......###.", "..#.......#.."];
+  var CURSOR = ["#....", "##...", "###..", "####.", "###..", "##...", "#...."];
+  /* the key line's left / right arrows, for buttons that stand side by side or turn in a row */
+  var ARROWS_LR = [".............", "..#.......#..", ".##.......##.", "######.######", ".##.......##.", "..#.......#..", "............."];
+  var CURSOR_L = CURSOR.map(function (r) { return r.split("").reverse().join(""); });
+
+  function mount(canvas, opts) {
+    var o = {}, ready = false, cw = 1, ch = 1, dpr = 1, K = 1, N = 2, F = 1, NF = 2, cropX = 0;
+    var bg = null, frame = null, img = null, u32 = null, ctx2d = null, scenePic = null;
+    var aw = 0, ah = 0, calm = 0, cropY = 0, S = 4, INK = 0, BIG = 0;
+    var stripTop = 0, edge = 1, recY = 0, hintY = 0, inkPrev = 0, slotName = 0, inkNext = 0;
+    var fogTop = 0, fogSpan = 1, paintTop = 0, fogAdd = null, dust = null, groundBase = null;
+    var softTop = 0, softRamp = 1, clipBot = 0;   /* a word thins out above softTop and hides under the bar */
+    var fr = null, menuCx = 0;   /* the picture's own box for the menu (option frame) in device pixels, and the menu's centre */
+    var light = false, base = "fog", list = false;   /* which of the three looks this mount draws */
+    var card = false, btns = false, turnPitch = 1;   /* layout "card" (the picture framed on paper) and menu "buttons" (boxes in a grid) */
+    var pX = 0, pY = 0, pW = 0, pH = 0;   /* where the picture's left and top edges land on the canvas, and its size */
+    var st = { pos: 0, from: 0, to: 0, t0: null, dur: ROLL_MS, dir: 1, moving: false, seen: 0,
+      flashT0: 0, shakeT0: 0, reasonIdx: -1, reasonTimer: null, drag: null };
+    var raf = null, fullNext = true, hits = [], dead = false;
+    var visibilityListening = false;
+    var animationStart = (typeof performance !== "undefined" && performance.now) ? performance.now() : null, lastPaintAt = null;
+
+    /* every tone this file paints goes through this: a light title is the same screen with paper and ink swapped,
+       so the cover keeps its own tones and everything drawn over it flips */
+    function ui(t) { return light ? 3 - t : t; }
+
+    function items() { return o.items || []; }
+    function hasPaint() { return !!(o.art && typeof o.art.paint === "function"); }
+    function hidden() { return hasPaint() && typeof document !== "undefined" && document.hidden; }
+    function syncVisibility() {
+      if (typeof document === "undefined") return;
+      if (ready && hasPaint() && !visibilityListening) {
+        document.addEventListener("visibilitychange", onVisibility);
+        visibilityListening = true;
+      } else if ((!ready || !hasPaint()) && visibilityListening) {
+        document.removeEventListener("visibilitychange", onVisibility);
+        visibilityListening = false;
+      }
+    }
+    function clampIndex(i) { return Math.max(0, Math.min(items().length - 1, Math.round(i) || 0)); }
+    function current() { return st.moving ? st.to : clampIndex(st.pos); }
+
+    function set(p) {
+      if (dead) return;
+      for (var k in p) if (Object.prototype.hasOwnProperty.call(p, k)) o[k] = p[k];
+      if (p.art !== undefined) lastPaintAt = null;
+      if (p.index !== undefined) { st.pos = st.from = st.to = st.seen = clampIndex(p.index); st.moving = false; }
+      else if (st.pos > items().length - 1) { st.pos = st.from = st.to = st.seen = clampIndex(st.pos); st.moving = false; }
+      if (ready) { syncVisibility(); layout(); fullNext = true; kick(); }
+    }
+
+    /* ---------- plotting, in device pixels ---------- */
+    function plotMask(buf, mk, x0, y0, unit, toneFn) {
+      var m = mk.m, w = mk.w, h = mk.h;
+      x0 = Math.round(x0); y0 = Math.round(y0);
+      for (var y = 0; y < h; y++) {
+        var py0 = y0 + y * unit;
+        if (py0 + unit <= 0 || py0 >= ch || (clipBot && py0 >= clipBot)) continue;
+        for (var x = 0; x < w; x++) {
+          if (!m[y * w + x]) continue;
+          var px0 = x0 + x * unit;
+          if (px0 + unit <= 0 || px0 >= cw) continue;
+          var t = toneFn(x, y);
+          if (t < 0) continue;
+          /* above softTop a word thins out through the dither, and is gone softRamp above it */
+          if (softTop > 0 && py0 < softTop && dither(x, y, (softTop + unit - py0) / softRamp)) continue;
+          var xa = Math.max(0, px0), xb = Math.min(cw, px0 + unit), ya = Math.max(0, py0), yb = Math.min(ch, py0 + unit);
+          if (clipBot && yb > clipBot) yb = clipBot;
+          for (var py = ya; py < yb; py++) buf.fill(t, py * cw + xa, py * cw + xb);
+        }
+      }
+    }
+    function flat(t) { return function () { return t; }; }
+    function fade(lx, ly, alpha) { return alpha >= 1 || dither(lx, ly, alpha); }
+    /* a small pixel picture: "#" in tone, "." in back (or left alone when back is undefined) */
+    function picture(buf, rows, x, y, unit, tone, back, alpha) {
+      for (var j = 0; j < rows.length; j++) for (var i = 0; i < rows[j].length; i++) {
+        var t = rows[j][i] === "#" ? tone : back;
+        if (t === undefined) continue;
+        for (var py = y + j * unit; py < y + (j + 1) * unit; py++) for (var px = x + i * unit; px < x + (i + 1) * unit; px++) {
+          if (px < 0 || py < 0 || px >= cw || py >= ch || (clipBot && py >= clipBot)) continue;
+          if (alpha < 1 && !dither(px, py, alpha)) continue;
+          buf[py * cw + px] = t;
+        }
+      }
+    }
+    /* the painted look: a drop shadow, an ink outline, then a fill that turns from the top tone to the lower one
+       at seamAt of the letters' height, through three rows of 4 x 4 dither (locked: a tone darker) */
+    function sign(buf, mk, x, y, unit, alpha, seamAt, locked) {
+      if (alpha > 0.02) {
+        plotMask(buf, mk, x + 2 * unit, y + 2 * unit, unit, function (lx, ly) { return fade(lx, ly, alpha) ? ui(3) : -1; });
+        plotMask(buf, ringOf(mk), x - unit, y - unit, unit, flat(ui(3)));
+      }
+      var g0 = mk.top + Math.round((mk.bot - mk.top + 1) * seamAt), g1 = g0 + 3;
+      var c1 = ui(locked ? 1 : 0), c2 = ui(locked ? 2 : 1);
+      plotMask(buf, mk, x, y, unit, function (lx, ly) {
+        if (!fade(lx, ly, alpha)) return -1;
+        if (ly < g0) return c1;
+        if (ly >= g1) return c2;
+        return (B4[(ly & 3) * 4 + (lx & 3)] + 0.5) / 16 < (ly - g0 + 1) / (g1 - g0) ? c2 : c1;
+      });
+    }
+
+    /* ---------- the layout ----------
+       K device pixels per picture pixel, a whole number so the picture never wobbles: as wide as the screen or a
+       little wider (cropped evenly at the sides), and as tall as it comes; under it the ground goes on. N is one font
+       pixel of the small words (two LCD pixels), F of the big word (one LCD pixel), NF of the bar. */
+    function chosenMask(label, sc) { return mask(label, sc, fitGap(label, sc, hasCJK(label) ? 8 : 4, cw - 12 * F, F)); }
+    function menuHeight(sc) { return btns ? gridOf().h : list ? listHeight(sc) : 2 * INK + Math.round(11.5 * sc) * F + 8 * N; }
+    /* menu "buttons": two boxes a row (one when there is one item), the last one centred when it is alone in its row */
+    function gridOf() {
+      var n = items().length, cols = n > 1 ? 2 : 1, rows = Math.ceil(n / cols), gap = 3 * N, bh = INK + 8 * N;
+      /* more than two: one row that turns left and right (the chosen button in the middle, its neighbours faint at the
+         sides), so the menu never takes more than one row from the picture */
+      if (n > 2) {
+        var widest = 0;
+        for (var k = 0; k < n; k++) widest = Math.max(widest, mask(items()[k].label, 1, hasCJK(items()[k].label) ? 2 : 1).w * N);
+        return { carousel: true, cols: 1, rows: 1, gap: gap, bh: bh, h: bh,
+          bw: Math.round(Math.max(cw * 0.3, Math.min(cw * 0.46, widest + 10 * N))) };
+      }
+      var bw = cols === 1 ? Math.round(Math.min(cw - 12 * N, Math.max(cw * 0.5, 0))) : Math.round((Math.min(cw - 12 * N, 150 * N) - gap) / 2);
+      return { cols: cols, rows: rows, gap: gap, bw: bw, bh: bh, h: rows * bh + (rows - 1) * gap };
+    }
+    /* a list stacks every item, one row each: the small rows, then the chosen row's bigger box */
+    function listHeight(sc) { return Math.max(0, items().length - 1) * (INK + 4 * N) + Math.round(11.5 * sc) * F + 4 * N; }
+    function cursorUnit(sc) { return Math.max(N, Math.round(F * sc / 3)); }
+    function widestChosen(sc) {
+      var its = items(), w = 0;
+      for (var i = 0; i < its.length; i++) w = Math.max(w, chosenMask(its[i].label, sc).w * F);
+      return w;
+    }
+    function blockWidth(sc) { return cursorUnit(sc) * 5 + 3 * N + widestChosen(sc); }
+    /* the menu stands in the middle between the calm row and the bar when it fits there, else it hangs off the bar */
+    function menuStart(sc) {
+      /* a plate needs its own margin round the words, so the panel never runs into the bar */
+      var pad = base === "plate" ? 6 * N : 0;
+      var mh = menuHeight(sc) + 2 * pad, start = stripTop - mh, floor = calm * K;
+      if (aw && floor + mh <= stripTop) start = Math.round(floor + (stripTop - floor - mh) / 2);
+      return Math.max(0, start) + pad;
+    }
+    /* the left edge of something w wide, centred on the menu (the screen, or the picture's box for the menu) */
+    function centred(w) { return fr ? Math.round(menuCx - w / 2) : Math.round((cw - w) / 2); }
+    function fits(sc) {
+      var its = items(), i;
+      /* a list must also keep its cursor and its widest word inside the screen */
+      var room = fr ? fr.x1 - fr.x0 : cw;
+      if (btns) return true;
+      if (list) return blockWidth(sc) <= room - 8 * N;
+      for (i = 0; i < its.length; i++) if (chosenMask(its[i].label, sc).w * F > room - 12 * F) return false;
+      return true;
+    }
+    function layout() {
+      var r = canvas.getBoundingClientRect(), art = o.art;
+      dpr = window.devicePixelRatio || 1;
+      cw = Math.max(8, Math.round(r.width * dpr)); ch = Math.max(8, Math.round(r.height * dpr));
+      card = o.layout === "card";
+      /* a card stands on paper with ink words unless the app asks for the dark theme; nothing covers its picture */
+      light = card ? o.theme !== "dark" : o.theme === "light";
+      base = card ? "none" : o.base === "short" || o.base === "band" || o.base === "plate" || o.base === "none" ? o.base : "fog";
+      btns = o.menu === "buttons";
+      list = o.menu === "list" || btns;   /* buttons are a list laid out as boxes: no roll, every item at once */
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== ch) canvas.height = ch;
+      aw = art ? art.w : 0; ah = art ? art.h : 0;
+      var baseCalm = o.calm !== undefined ? o.calm : Math.round(ah * 2 / 3);
+      K = aw ? Math.max(1, Math.ceil(cw / aw)) : 1;
+      N = Math.max(2, Math.round(2 * dpr)); F = Math.max(1, Math.round(N / 2)); NF = Math.max(2, N - 1);
+      cropX = Math.max(0, Math.round((aw * K - cw) / 2));
+      var cell = cellH(), inkF = (cell - 1) * NF;
+      INK = (cell - 1) * N;
+      edge = Math.min(K, Math.max(2, Math.round(3 * dpr)));
+      function measure() {
+        stripTop = ch - (edge + 2 * inkF + 4 * NF);
+        recY = stripTop + edge + NF;
+        hintY = recY + inkF + Math.round(1.6 * NF);
+        /* the biggest chosen word that fits the width and keeps the menu off the picture's upper 40 percent (a list: 32);
+           maxScale caps it, in LCD (CSS) pixels a font pixel; without it the cap is 3 */
+        var cap = o.maxScale > 0 ? Math.max(2, Math.floor(o.maxScale * dpr / F)) : Math.max(2, Math.floor(3 * dpr / F)), clear = Math.round(ah * (list ? 0.32 : 0.4)) * K;   /* a list is taller: it may climb a little higher */
+        S = 2;
+        fr = null; menuCx = Math.round(cw / 2);
+        var f = o.frame, sc;
+        if (card && aw) {
+          /* the card: the picture framed on paper in the biggest whole-pixel size that leaves room for the menu
+             under it; picture, gap and menu stand together in the middle of the space above the bar */
+          var M = 4 * N, gap = 5 * N;
+          for (sc = cap; sc > 2; sc--) if (fits(sc)) { S = sc; break; }
+          BIG = Math.round(11.5 * S) * F;
+          var mh = menuHeight(S), room = stripTop - 2 * M - mh - gap;
+          K = Math.max(1, Math.min(Math.floor((cw - 2 * M) / aw), Math.floor(room / ah)));
+          pW = aw * K; pH = ah * K; pX = Math.round((cw - pW) / 2); cropX = 0;
+          pY = Math.max(M, Math.round((stripTop - (pH + gap + mh)) / 2));
+          inkPrev = pY + pH + gap;
+        } else if (aw && f && f.w > 0 && f.h > 0) {
+          /* the picture keeps a box for the menu: lift the picture until the box clears the bar, then the menu stands
+             in the middle of the box at the biggest size that fits it (a plate fills the box exactly) */
+          cropY = Math.max(0, Math.min(ah - 1, Math.ceil(f.y + f.h - stripTop / K) + 1));
+          fr = { x0: Math.max(0, f.x * K - cropX), y0: Math.max(0, (f.y - cropY) * K),
+            x1: Math.min(cw, (f.x + f.w) * K - cropX), y1: Math.min(stripTop, (f.y + f.h - cropY) * K) };
+          menuCx = Math.round((fr.x0 + fr.x1) / 2);
+          for (sc = cap; sc > 2; sc--) if (fits(sc) && menuHeight(sc) + 6 * N <= fr.y1 - fr.y0) { S = sc; break; }
+          BIG = Math.round(11.5 * S) * F;
+          inkPrev = fr.y0 + Math.max(0, Math.round((fr.y1 - fr.y0 - menuHeight(S)) / 2));
+        } else {
+          for (sc = cap; sc > 2; sc--) if (fits(sc) && menuStart(sc) >= clear) { S = sc; break; }
+          BIG = Math.round(11.5 * S) * F;
+          inkPrev = menuStart(S);
+        }
+        if (list) {
+          /* the block's top; the chosen row's own place moves with the index, so only the block is fixed */
+          slotName = inkPrev;
+          inkNext = inkPrev + menuHeight(S);
+        } else {
+          slotName = inkPrev + INK + 4 * N;
+          inkNext = slotName + BIG + 4 * N;
+        }
+        /* the fog rises a little above the calm part of the picture and is thick before the menu; "short" keeps it
+           under the menu, so the picture stays clear further down */
+        fogTop = Math.max(0, Math.min(inkPrev - 12 * K, Math.round(calm * 0.84) * K));
+        if (base === "short") fogTop = Math.max(fogTop, inkPrev - 8 * K);
+        fogSpan = Math.max(1, inkPrev - fogTop);
+        /* what a frame repaints: from where a rolling word can still show (it is gone softRamp above softTop) down */
+        paintTop = Math.min(ch, Math.max(0, list ? inkPrev - 4 * N : inkPrev - 13 * N));   /* a tiny canvas may leave no room */
+      }
+      cropY = 0;
+      calm = baseCalm;
+      measure();
+      if (!card) { pX = -cropX; pY = 0; pW = aw * K; pH = ah * K; }
+      var focus = art && typeof art.focus === "number" && isFinite(art.focus) ? Math.max(0, Math.min(ah - 1, art.focus)) : null;
+      /* only a short screen (the picture taller than the canvas) moves the picture: on a tall one the fog thins out
+         far above the menu. The fog stays where it is: calm is kept as a screen row, so moving the picture cannot
+         pull the fog up after it */
+      if (!fr && focus !== null && ah * K > ch && focus * K > fogTop) cropY = Math.max(0, Math.min(ah - 1, Math.ceil(focus - fogTop / K + 4)));
+      cacheFog();
+      bg = new Uint8Array(cw * ch);
+      frame = new Uint8Array(cw * ch);
+      scenePic = aw ? new Uint8Array(aw * (Math.ceil(ch / K) + 1)) : null;
+      ctx2d = canvas.getContext("2d");
+      img = ctx2d.createImageData(cw, ch);
+      u32 = new Uint32Array(img.data.buffer);
+      scene();
+    }
+
+    /* ---------- the still part: picture, ground, fog, dust, name, bar ---------- */
+    function ground(x, y) {
+      var d = y - ah, n = vnoise(x * 0.09 + 7, y * 0.11 + 31), t = 3;
+      if (d < 2) t = 2;
+      else if (d < 34 && n > 0.74) t = 1;
+      else if (n > 0.64) t = 2;
+      if ((y + Math.round(vnoise(x * 0.05, 3.5) * 7)) % 15 === 0 && d < 40) t = 2;
+      return t;
+    }
+    function fogAt(ax, ay, yd) {
+      var t = (yd - fogTop) / fogSpan;
+      if (t <= 0) return 0;
+      if (t > 1) t = 1;
+      var f = Math.pow(t, 0.85) * 0.96;
+      f += (vnoise(ax * 0.026, ay * 0.045 + 40) - 0.5) * 0.70;
+      f += (vnoise(ax * 0.22 + 90, ay * 0.030 + 12) - 0.5) * 0.30;
+      var g = (yd - (inkPrev - 5 * N)) / (5 * N);
+      if (g > 0 && f < g) f = g;
+      if (t >= 1) {
+        /* behind the menu the fog is nearly ink and calm, so the words read */
+        var deep = 0.88 + (vnoise(ax * 0.03 + 5, ay * 0.05 + 71) - 0.5) * 0.12;
+        var still = Math.max(0, Math.min(1, (yd - (inkPrev - 13 * N)) / (9 * N)));
+        return deep + (1 - deep) * still;
+      }
+      return f < 0 ? 0 : f > 0.96 ? 0.96 : f;
+    }
+    /* Fog and dust depend on the layout, not on the changing cover pixels. Keep their exact tone steps so
+       animated covers only do the per-pixel work needed to apply the new picture. */
+    function foggy() { return base === "fog" || base === "short"; }
+    function cacheFog() {
+      if (!aw) { fogAdd = dust = groundBase = null; return; }
+      var rows = Math.ceil(ch / K) + 1, x, y, hs = 2463534242, fog = foggy();
+      fogAdd = new Uint8Array(aw * rows);
+      dust = new Uint8Array(aw * rows);
+      groundBase = new Uint8Array(aw * rows);
+      for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
+        hs ^= hs << 13; hs ^= hs >>> 17; hs ^= hs << 5;
+        if (y + cropY >= ah) groundBase[y * aw + x] = ui(ground(x, y + cropY));
+        if (!fog) continue;
+        var f = fogAt(x, y, y * K + K * 0.5), k = 0;
+        if (f > 0) {
+          var lv = f * 3;
+          k = Math.floor(lv);
+          var fr = lv - k, jit = ((hs >>> 8) & 15) - 7;
+          if (fr > 0.002 && (B8[(y & 7) * 8 + (x & 7)] + 0.5 + jit) / 64 < fr) k++;
+        }
+        fogAdd[y * aw + x] = k;
+      }
+      if (!fog) return;
+      var seed = 20261;
+      for (var i = 0; i < 30; i++) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        var dx = 6 + (seed >> 16) % Math.max(1, aw - 12);
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        var dy = Math.floor(fogTop / K) + 4 + (seed >> 16) % Math.max(6, Math.floor((inkPrev - fogTop) / K));
+        if (dy >= 0 && dy < rows && dx >= 0 && dx < aw) dust[dy * aw + dx] = 1;
+      }
+    }
+    function scene() {
+      var x, y, rows = Math.ceil(ch / K) + 1, art = o.art;
+      softTop = 0; clipBot = 0;
+      if (aw && card) {
+        /* paper, a one-font-pixel ink frame, the picture inside it, and the name painted into the picture */
+        bg.fill(ui(3));
+        for (y = Math.max(0, pY - N); y < Math.min(ch, pY + pH + N); y++) bg.fill(ui(0), y * cw + Math.max(0, pX - N), y * cw + Math.min(cw, pX + pW + N));
+        for (y = 0; y < ah; y++) for (x = 0; x < aw; x++) {
+          var ct = art.px[y * aw + x] & 3, cx0 = pX + x * K;
+          for (var cy = pY + y * K; cy < pY + y * K + K; cy++) if (cy >= 0 && cy < ch) bg.fill(ct, cy * cw + Math.max(0, cx0), cy * cw + Math.min(cw, cx0 + K));
+        }
+        if (o.title && o.title.text) name(o.title);
+      } else if (aw) {
+        var pic = scenePic;
+        for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
+          var sourceY = y + cropY;
+          var t = sourceY < ah ? art.px[sourceY * aw + x] & 3 : groundBase[y * aw + x];
+          /* the fog darkens a dark title and lightens a light one */
+          if (light) t = Math.max(0, t - fogAdd[y * aw + x]);
+          else t = Math.min(3, t + fogAdd[y * aw + x]);
+          if (dust[y * aw + x]) { if (light) { if (t < 2) t = 2; } else if (t > 1) t = 1; }
+          pic[y * aw + x] = t;
+        }
+        for (y = 0; y < rows && y * K < ch; y++) {
+          var y1 = Math.min(ch, y * K + K);
+          for (x = 0; x < aw; x++) {
+            var x0 = Math.max(0, x * K - cropX), x1 = Math.min(cw, x * K - cropX + K);
+            if (x1 <= x0) continue;
+            for (var py = y * K; py < y1; py++) bg.fill(pic[y * aw + x], py * cw + x0, py * cw + x1);
+          }
+        }
+        if (o.title && o.title.text) name(o.title);
+      } else bg.fill(ui(3));
+      if (base === "band") band();
+      else if (base === "plate") plateArt();
+      bar();
+    }
+    /* the name in the sky, painted like the chosen word: three LCD pixels a font pixel (or title.scale, 1 to 6),
+       fewer when it is wider than w; x / y / w in picture pixels (x left out: centred); sub is a second line under it
+       at half that size */
+    function name(tt) {
+      var w = (tt.w || aw - 16) * K, top = pY + (tt.y !== undefined ? tt.y : 6) * K;
+      var first = typeof tt.scale === "number" && tt.scale >= 1 && tt.scale <= 6 ? Math.round(tt.scale) : 3;
+      function line(str, sc, gap0, y) {
+        var unit = F;
+        while (sc > 1 && mask(str, sc, 0).w * unit > w) sc--;
+        var mk = mask(str, sc, fitGap(str, sc, gap0, w, unit)), inkW = (mk.right - mk.left + 1) * unit;
+        var x = tt.x !== undefined ? tt.x * K + pX : card ? pX + Math.round((pW - inkW) / 2) : Math.round((cw - inkW) / 2);
+        sign(bg, mk, x - mk.left * unit, y - mk.top * unit, unit, 1, 0.86, false);
+        return y + (mk.bot - mk.top + 1) * unit;
+      }
+      var bottom = line(tt.text, first, hasCJK(tt.text) ? 6 : 2, top);
+      if (tt.sub) line(tt.sub, 2, hasCJK(tt.sub) ? 4 : 3, bottom + 8 * F);
+    }
+    /* base "band": a solid strip under the picture, its top edge a double rule */
+    function band() {
+      var top = Math.max(0, inkPrev - 5 * N);
+      var a = Math.min(stripTop, top + edge), b = Math.min(stripTop, a + edge), c = Math.min(stripTop, b + F);
+      bg.fill(ui(3), top * cw, stripTop * cw);
+      bg.fill(ui(1), top * cw, a * cw);
+      bg.fill(ui(3), a * cw, b * cw);
+      bg.fill(ui(1), b * cw, c * cw);
+    }
+    /* base "plate": a framed panel behind the menu only, its four corners cut so the picture shows through */
+    function plateArt() {
+      var cn = N, w = Math.min(cw - 8 * N, Math.max(Math.round(cw * 0.6), (list ? blockWidth(S) : widestChosen(S)) + 16 * N));
+      var x0 = centred(w), x1 = x0 + w;
+      var y0 = Math.max(0, inkPrev - 4 * N), y1 = Math.min(stripTop, (list ? inkNext : inkNext + INK) + 4 * N);
+      var y, a, b;
+      /* a box the picture keeps for the menu is filled exactly, so the plate sits on the drawn frame */
+      if (fr) { x0 = fr.x0; x1 = fr.x1; y0 = fr.y0; y1 = fr.y1; }
+      if (x1 <= x0 || y1 - y0 < 3 * cn) return;
+      for (y = y0; y < y1; y++) {
+        var corner = y < y0 + cn || y >= y1 - cn;
+        a = corner ? x0 + cn : x0; b = corner ? x1 - cn : x1;
+        if (b > a) bg.fill(ui(3), y * cw + a, y * cw + b);
+      }
+      /* an inner rule a font pixel wide, inset a font pixel from the panel's edge */
+      var f1 = y0 + cn, f2 = y0 + 2 * cn, g1 = y1 - 2 * cn, g2 = y1 - cn;
+      for (y = f1; y < f2; y++) bg.fill(ui(1), y * cw + x0 + cn, y * cw + x1 - cn);
+      for (y = g1; y < g2; y++) bg.fill(ui(1), y * cw + x0 + cn, y * cw + x1 - cn);
+      for (y = f2; y < g1; y++) {
+        bg.fill(ui(1), y * cw + x0 + cn, y * cw + x0 + 2 * cn);
+        bg.fill(ui(1), y * cw + x1 - 2 * cn, y * cw + x1 - cn);
+      }
+    }
+    /* the bar: ink, its top edge dark with a few mid points, and the keys on its lower line */
+    function bar() {
+      bg.fill(ui(3), stripTop * cw, ch * cw);
+      bg.fill(ui(2), stripTop * cw, (stripTop + edge) * cw);
+      for (var x = 0; x < cw; x++) if (dither(x, (stripTop / K) | 0, 0.3)) bg[stripTop * cw + x] = ui(1);
+      if (o.hint) {
+        /* one item has nothing to choose between: no arrows, only the keys' words */
+        var hint = mask(o.hint, 1, fitGap(o.hint, 1, hasCJK(o.hint) ? 2 : 1, cw - 40 * NF, NF)), one = items().length <= 1;
+        var aw0 = one ? 0 : 16, hx = Math.round((cw - (aw0 + hint.w) * NF) / 2);
+        if (!one) picture(bg, btns ? ARROWS_LR : ARROWS, hx, hintY + Math.round(2.5 * NF), NF, ui(1), undefined, 1);
+        plotMask(bg, hint, hx + aw0 * NF, hintY - hint.top * NF, NF, flat(ui(1)));
+      }
+    }
+
+    /* ---------- the moving part: the menu and the bar's live line ---------- */
+    function label(buf, idx, inkTop, alpha, left) {
+      var it = items()[idx], mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, cw - 10 * N, N));
+      var x = left !== undefined ? left - mk.left * N : centred(mk.w * N) - mk.left * N, y = inkTop - mk.top * N;
+      /* with nothing behind the menu a small word needs the big word's ring to read on the picture */
+      if (base === "none") plotMask(buf, ringOf(mk), x - N, y - N, N, flat(ui(3)));
+      plotMask(buf, mk, x + N, y + N, N, function (lx, ly) { return fade(lx, ly, alpha) ? ui(3) : -1; });
+      plotMask(buf, mk, x, y, N, function (lx, ly) { return fade(lx, ly, alpha) ? ui(1) : -1; });
+      if (it.locked) picture(buf, LOCK, x + (mk.right + 2) * N, inkTop - N, N, ui(1), ui(3), alpha);
+      hits.push({ i: idx, x0: x - 4 * N, y0: inkTop - 3 * N, x1: x + mk.w * N + 6 * N, y1: inkTop + INK + 3 * N });
+    }
+    function chosen(buf, idx, slotY, alpha, flash, xOff, left) {
+      var it = items()[idx], mk = chosenMask(it.label, S), inkH = (mk.bot - mk.top + 1) * F;
+      var x = left !== undefined ? left - mk.left * F + xOff : centred((mk.right - mk.left + 1) * F) - mk.left * F + xOff;
+      var y = slotY + Math.round((BIG - inkH) / 2) - mk.top * F;
+      sign(buf, mk, x, y, F, alpha, it.locked ? 0.8 : 0.72, !!it.locked);
+      if (flash && alpha > 0.5) {
+        /* the pick: the letters flash to paper, with a bar of light under the word */
+        plotMask(buf, mk, x, y, F, function (lx, ly) { return dither(lx, ly, 0.6) ? ui(0) : -1; });
+        var by = slotY + BIG + 2 * F, x0 = x + mk.left * F - 3 * F, x1 = x0 + (mk.right - mk.left + 1) * F + 6 * F;
+        for (var px = Math.max(0, x0); px < Math.min(cw, x1); px++) for (var q = 0; q < 2 * F; q++) {
+          var gy = by + q;
+          if (gy >= 0 && gy < ch && dither(px, gy, 0.55 - q * 0.2)) buf[gy * cw + px] = ui(0);
+        }
+      }
+      if (it.locked) {
+        var lu = Math.max(2, Math.round(inkH * 0.5 / 9));
+        picture(buf, LOCK, x + (mk.right + 8) * F, slotY + Math.round((BIG - 9 * lu) / 2), lu, ui(flash ? 0 : 1), ui(3), alpha);
+      }
+    }
+    function menu(buf, t) {
+      var n = items().length, shx = 0, flash = false;
+      hits = [];
+      if (list) { listMenu(buf, t); return; }
+      if (!n) return;
+      if (st.shakeT0) {
+        var sp = (t - st.shakeT0) / SHAKE_MS;
+        if (sp >= 1) st.shakeT0 = 0;
+        else shx = Math.round(Math.sin(sp * Math.PI * 5) * 3 * F * (1 - sp));
+      }
+      if (st.flashT0) { if (t - st.flashT0 >= FLASH_MS) st.flashT0 = 0; else flash = true; }
+      clipBot = stripTop;
+      /* while it rolls toward a higher index ("up") the old word leaves upward and the new one comes from below */
+      var pos = st.pos, k = Math.floor(pos), fr = pos - k, up = st.dir >= 0;
+      var out = up ? k : k + 1, inc = up ? k + 1 : k, pr = up ? fr : 1 - fr;
+      var aOut = pr <= 0.6 ? 1 : Math.max(0, 1 - (pr - 0.6) / 0.3);
+      var aInc = pr <= 0.08 ? 0 : Math.min(1, (pr - 0.08) / 0.3);
+      var off = cellH() * S * F + 2 * F;
+      var yOut = up ? slotName - off * pr : slotName + off * pr;
+      var yInc = up ? slotName + off * (1 - pr) : slotName - off * (1 - pr);
+      var nearest = clampIndex(pos);
+      /* the small words step aside while the big one rolls */
+      var la = fr > 0 ? Math.max(0, 1 - 3 * pr) : 1;
+      if (la > 0.02) {
+        if (nearest > 0) label(buf, nearest - 1, inkPrev, la);
+        if (nearest < n - 1) label(buf, nearest + 1, inkNext, la);
+      }
+      softTop = inkPrev - 6 * N; softRamp = 6 * N;
+      if (st.moving || fr > 0) {
+        if (aOut > 0.02 && out >= 0 && out < n) chosen(buf, out, yOut, aOut, false, 0);
+        if (aInc > 0.02 && inc >= 0 && inc < n) chosen(buf, inc, yInc, aInc, false, 0);
+      } else chosen(buf, nearest, slotName, 1, flash, shx);
+      softTop = 0;
+      clipBot = 0;
+      hits.push({ i: nearest, x0: 0, y0: slotName - 2 * F, x1: cw, y1: slotName + BIG + 2 * F });
+    }
+    /* menu "buttons": a box per item; the chosen one is ink with paper letters, the others paper boxes with an ink
+       rule (on a light card; ui() turns them round on a dark one); a locked one's letters are a tone fainter, with the
+       padlock. ui(0) is the words' tone and ui(3) the ground's, the same as the bar */
+    function buttons(buf, shx, flash) {
+      var its = items(), g = gridOf(), cur = clampIndex(st.pos), i;
+      if (g.carousel) { carousel(buf, g, cur, shx, flash); return; }
+      for (i = 0; i < its.length; i++) {
+        var row = Math.floor(i / g.cols), col = i % g.cols, inRow = Math.min(g.cols, its.length - row * g.cols);
+        var rowW = inRow * g.bw + (inRow - 1) * g.gap, x0 = centred(rowW) + col * (g.bw + g.gap) + (i === cur ? shx : 0);
+        var y0 = inkPrev + row * (g.bh + g.gap), on = i === cur, y;
+        for (y = y0; y < y0 + g.bh && y < ch; y++) {
+          if (on || y < y0 + N || y >= y0 + g.bh - N) buf.fill(ui(0), y * cw + Math.max(0, x0), y * cw + Math.min(cw, x0 + g.bw));
+          else {
+            buf.fill(ui(0), y * cw + Math.max(0, x0), y * cw + Math.max(0, x0 + N));
+            buf.fill(ui(0), y * cw + Math.min(cw, x0 + g.bw - N), y * cw + Math.min(cw, x0 + g.bw));
+          }
+        }
+        var it = its[i], lockW = it.locked ? 9 * N : 0;
+        var mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, g.bw - 4 * N - lockW, N));
+        var tw = (mk.right - mk.left + 1) * N, tx = x0 + Math.round((g.bw - tw - lockW) / 2) - mk.left * N;
+        var ty = y0 + Math.round((g.bh - (mk.bot - mk.top + 1) * N) / 2) - mk.top * N;
+        var tone = on ? (flash ? ui(2) : ui(3)) : ui(0);
+        if (it.locked) tone = on ? ui(2) : ui(1);
+        plotMask(buf, mk, tx, ty, N, flat(tone));
+        if (it.locked) picture(buf, LOCK, tx + mk.right * N + 3 * N, y0 + Math.round((g.bh - 9 * N) / 2), N, on ? ui(2) : ui(1), undefined, 1);
+        hits.push({ i: i, x0: x0, y0: y0, x1: x0 + g.bw, y1: y0 + g.bh });
+      }
+    }
+    /* the one-row turn of more than two buttons: the chosen one boxed in the middle, the one before it faint on the left
+       with an arrow, the one after it on the right; a tap on a side turns to that side, a tap in the middle picks */
+    function carousel(buf, g, cur, shx, flash) {
+      var its = items(), n = its.length, bx = centred(g.bw), y0 = inkPrev, y, i;
+      var pos = st.pos, pitch = turnPitch = Math.round(cw / 4 + g.bw / 4 - 3 * N);
+      var sideRoom = Math.round((cw - g.bw) / 2) - 14 * N;
+      for (y = y0; y < y0 + g.bh && y < ch; y++) buf.fill(ui(0), y * cw + Math.max(0, bx + shx), y * cw + Math.min(cw, bx + shx + g.bw));
+      function word(it, cx, room, tone) {
+        var mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, room, N));
+        var tw = (mk.right - mk.left + 1) * N;
+        if (tw > room) return;   /* a neighbour too long for its side shows only its arrow */
+        plotMask(buf, mk, Math.round(cx - tw / 2) - mk.left * N, y0 + Math.round((g.bh - (mk.bot - mk.top + 1) * N) / 2) - mk.top * N, N, flat(tone));
+      }
+      /* the words slide under a box that stays put: the one inside the box is in paper, the others faint */
+      for (i = Math.max(0, Math.floor(pos) - 1); i <= Math.min(n - 1, Math.ceil(pos) + 1); i++) {
+        var off = (i - pos) * pitch, inBox = Math.abs(off) < g.bw / 2, it = its[i];
+        if (Math.abs(off) > pitch * 1.5) continue;
+        if (inBox) word(it, cw / 2 + off + shx, g.bw - 4 * N, it.locked || flash ? ui(2) : ui(3));
+        else word(it, cw / 2 + off, sideRoom, ui(2));
+      }
+      var ay = y0 + Math.round((g.bh - 7 * N) / 2), side, x0, x1;
+      hits.push({ i: cur, x0: bx, y0: y0, x1: bx + g.bw, y1: y0 + g.bh });
+      for (side = -1; side <= 1; side += 2) {
+        var j = cur + side;
+        if (j < 0 || j >= n) continue;
+        x0 = side < 0 ? 2 * N : bx + g.bw + 4 * N; x1 = side < 0 ? bx - 4 * N : cw - 2 * N;
+        picture(buf, side < 0 ? CURSOR_L : CURSOR, side < 0 ? x0 : x1 - 5 * N, ay, N, ui(1), undefined, 1);
+        hits.push({ i: j, x0: x0, y0: y0, x1: x1, y1: y0 + g.bh });
+      }
+    }
+    /* menu "list": every item at once, one row each, the chosen one big with a cursor beside it; no rolling */
+    function listMenu(buf, t) {
+      var its = items(), n = its.length, shx = 0, flash = false;
+      hits = [];
+      if (!n) return;
+      if (st.shakeT0) {
+        var sp = (t - st.shakeT0) / SHAKE_MS;
+        if (sp >= 1) st.shakeT0 = 0;
+        else shx = Math.round(Math.sin(sp * Math.PI * 5) * 3 * F * (1 - sp));
+      }
+      if (st.flashT0) { if (t - st.flashT0 >= FLASH_MS) st.flashT0 = 0; else flash = true; }
+      clipBot = stripTop;
+      if (btns) { buttons(buf, shx, flash); clipBot = 0; return; }
+      var cur = clampIndex(st.pos), cu = cursorUnit(S), bw = blockWidth(S);
+      var bx = centred(bw), wx = bx + cu * 5 + 3 * N;
+      var rows = [], y = inkPrev, i;
+      for (i = 0; i < n; i++) {
+        var h = (i === cur ? BIG : INK) + 4 * N;
+        rows.push({ y: y, h: h });
+        if (i === cur) chosen(buf, i, y, 1, flash, shx, wx);
+        else label(buf, i, y, 1, wx);
+        y += h;
+      }
+      /* the cursor sits left of the chosen word, centred on its ink */
+      var mk = chosenMask(its[cur].label, S), inkH = (mk.bot - mk.top + 1) * F;
+      var cy = rows[cur].y + Math.round((BIG - inkH) / 2) + Math.round(inkH / 2);
+      picture(buf, CURSOR, bx, Math.round(cy - 7 * cu / 2), cu, ui(0), undefined, 1);
+      clipBot = 0;
+      /* one box per row, wider than the block so a finger has room (the words' own boxes go) */
+      var x0 = bx - 6 * N, x1 = bx + bw + 6 * N;
+      hits = [];
+      for (i = 0; i < n; i++) hits.push({ i: i, x0: x0, y0: rows[i].y, x1: x1, y1: rows[i].y + rows[i].h });
+    }
+    /* the bar's live line: a locked item's reason (paper, for a moment), the chosen item's status, or the note */
+    function liveLine(buf) {
+      var its = items(), it = its[clampIndex(st.pos)], text = o.note, tone = 1;
+      if (st.reasonIdx >= 0 && its[st.reasonIdx] && its[st.reasonIdx].reason) { text = its[st.reasonIdx].reason; tone = 0; }
+      else if (it && it.status) text = it.status;
+      if (!text) return;
+      text = String(text);
+      var mk = mask(text, 1, fitGap(text, 1, hasCJK(text) ? 2 : 1, cw - 8 * NF, NF));
+      plotMask(buf, mk, Math.round((cw - mk.w * NF) / 2) - mk.left * NF, recY - mk.top * NF, NF, flat(ui(tone)));
+    }
+
+    var COL32 = CODE.map(function (c) { return (0xff000000 | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0; });
+    function render(t, full) {
+      var y0 = full ? 0 : paintTop;
+      frame.set(bg.subarray(y0 * cw), y0 * cw);
+      menu(frame, t);
+      liveLine(frame);
+      for (var i = y0 * cw, n = cw * ch; i < n; i++) u32[i] = COL32[frame[i]];
+      if (full) ctx2d.putImageData(img, 0, 0);
+      else ctx2d.putImageData(img, 0, 0, 0, y0, cw, ch - y0);
+    }
+
+    /* ---------- time: still covers sleep; animated covers keep their own capped picture clock ---------- */
+    function kick() {
+      if (!raf && !dead && !hidden()) raf = requestAnimationFrame(tick);
+    }
+    function onVisibility() {
+      if (hidden()) {
+        if (raf !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+        raf = null;
+      } else { lastPaintAt = null; kick(); }
+    }
+    function tick(t) {
+      raf = null;
+      if (dead || canvas.isConnected === false || hidden()) return;
+      /* an animation starts on the frame after it was asked for, on the frames' own clock */
+      t = t || 1e-3;
+      var painted = false;
+      if (hasPaint()) {
+        if (animationStart === null) animationStart = t;
+        var fps = o.art.fps > 0 ? o.art.fps : 30;
+        if (lastPaintAt === null || t - lastPaintAt >= 1000 / fps) {
+          o.art.paint(o.art.px, Math.max(0, (t - animationStart) / 1000));
+          painted = true;
+          lastPaintAt = t;
+          scene();
+          fullNext = true;
+        }
+      }
+      if (st.moving && st.t0 === null) st.t0 = t;
+      if (st.flashT0 === -1) st.flashT0 = t;
+      if (st.shakeT0 === -1) st.shakeT0 = t;
+      if (st.moving) {
+        var p = (t - st.t0) / st.dur;
+        if (p >= 1) { st.pos = st.to; st.moving = false; }
+        else st.pos = st.from + (st.to - st.from) * (1 - Math.pow(1 - p, 3));
+      }
+      if (hasPaint() && !painted && !st.moving && !st.shakeT0 && !st.flashT0 && !st.drag &&
+          !fullNext) {
+        kick();
+        return;
+      }
+      render(t, fullNext);
+      fullNext = false;
+      if (st.moving || st.shakeT0 || st.flashT0 || hasPaint()) kick();
+    }
+
+    function moved(i) { if (i !== st.seen) { st.seen = i; if (o.onMove) o.onMove(i); } }
+    function rollTo(target) {
+      if (!items().length) return false;
+      target = clampIndex(target);
+      var d = target - current();
+      if (d === 0) return false;
+      st.from = st.pos; st.to = target; st.dir = d > 0 ? 1 : -1;
+      st.t0 = null; st.dur = ROLL_MS * Math.min(1.9, Math.abs(d)); st.moving = true;
+      moved(target);
+      kick();
+      return true;
+    }
+    /* a list has no roll: the cursor moves at once */
+    function jumpTo(target) {
+      if (!items().length) return false;
+      target = clampIndex(target);
+      var d = target - current();
+      if (d === 0) return false;
+      st.pos = st.from = st.to = target;
+      st.dir = d > 0 ? 1 : -1;
+      st.t0 = null; st.moving = false;
+      moved(target);
+      kick();
+      return true;
+    }
+    function pick(i) {
+      var it = items()[i];
+      if (!it) return;
+      if (st.moving) { st.pos = st.to; st.moving = false; }
+      if (it.locked) {
+        /* a shake, and the reason on the bar for a moment */
+        st.shakeT0 = -1;
+        st.reasonIdx = i;
+        if (st.reasonTimer) clearTimeout(st.reasonTimer);
+        st.reasonTimer = setTimeout(function () { st.reasonIdx = -1; st.reasonTimer = null; fullNext = true; kick(); }, REASON_MS);
+        kick();
+        if (o.onLocked) o.onLocked(i);
+        return;
+      }
+      st.flashT0 = -1;
+      kick();
+      if (o.onPick) o.onPick(i);
+    }
+    function press(b) {
+      if (dead) return false;
+      if (b === "up" || b === "down") {
+        var to = current() + (b === "down" ? 1 : -1);
+        if (list && !rolls()) jumpTo(to); else rollTo(to);
+        return true;
+      }
+      if (btns && (b === "left" || b === "right")) {
+        var lr = current() + (b === "right" ? 1 : -1);
+        if (rolls()) rollTo(lr); else jumpTo(lr);
+        return true;
+      }
+      if (b === "a" || b === "start") { pick(current()); return true; }
+      return false;
+    }
+
+    /* ---------- touch, in the canvas's own pixels ---------- */
+    function at(e) {
+      var r = canvas.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * (cw / r.width), y: (e.clientY - r.top) * (ch / r.height) };
+    }
+    /* more than two buttons turn in one row; they roll there unless the app asks for roll: false */
+    function turning() { return btns && items().length > 2; }
+    function rolls() { return turning() && o.roll !== false; }
+    function onDown(e) {
+      if (!ready) return;
+      try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+      var p = at(e);
+      st.drag = { x: p.x, y: p.y, start: current(), moved: false };
+    }
+    function onMoveP(e) {
+      var d = st.drag;
+      if (!d) return;
+      if (turning()) {
+        /* a finger dragged left or right turns the row, like the drum's up and down */
+        var dx = at(e).x - d.x;
+        if (!d.moved && Math.abs(dx) > 6 * dpr) d.moved = true;
+        if (!d.moved) return;
+        st.moving = false;
+        st.dir = dx < 0 ? 1 : -1;
+        st.pos = Math.max(0, Math.min(items().length - 1, d.start - dx / turnPitch));
+        moved(clampIndex(st.pos));
+        kick();
+        return;
+      }
+      var dy = at(e).y - d.y;
+      if (!d.moved && Math.abs(dy) > 6 * dpr) d.moved = true;
+      if (!d.moved || list) return;
+      st.moving = false;
+      st.dir = dy < 0 ? 1 : -1;
+      st.pos = Math.max(0, Math.min(items().length - 1, d.start - dy / (BIG * 1.1)));
+      moved(clampIndex(st.pos));
+      kick();
+    }
+    function onUp(e) {
+      var d = st.drag;
+      if (!d) return;
+      st.drag = null;
+      if (!d.moved) {
+        var p = at(e);
+        for (var i = 0; i < hits.length; i++) {
+          var r = hits[i];
+          if (p.x < r.x0 || p.x > r.x1 || p.y < r.y0 || p.y > r.y1) continue;
+          if (r.i === current()) pick(r.i); else if (list && !rolls()) jumpTo(r.i); else rollTo(r.i);
+          return;
+        }
+        return;
+      }
+      if (list && !turning()) return;   /* a list does not drag */
+      /* let go: the menu settles on the nearest item */
+      var target = clampIndex(st.pos);
+      st.from = st.pos; st.to = target; st.dir = target >= st.pos ? 1 : -1;
+      st.t0 = null; st.dur = ROLL_MS; st.moving = true;
+      moved(target);
+      kick();
+    }
+    function onResize() {
+      if (dead) return;
+      if (canvas.isConnected === false) { removeEventListener("resize", onResize); return; }
+      layout(); fullNext = true; kick();
+    }
+    function onCancel() { st.drag = null; }
+    /* the screen is going: the resize and pointer listeners and any queued frame go with it, and nothing that
+       arrives late can draw into a canvas the app has dropped */
+    function destroy() {
+      if (dead) return;
+      dead = true;
+      removeEventListener("resize", onResize);
+      if (visibilityListening && typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+      visibilityListening = false;
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMoveP);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onCancel);
+      if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+      raf = null;
+      if (st.reasonTimer) { clearTimeout(st.reasonTimer); st.reasonTimer = null; }
+      st.drag = null;
+    }
+
+    set(opts || {});
+    canvas.style.touchAction = "none";
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointermove", onMoveP);
+    canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointercancel", onCancel);
+    addEventListener("resize", onResize);
+    ready = true;
+    syncVisibility();
+    /* an animated cover is painted before its first frame too, so the unpainted picture never shows */
+    if (hasPaint()) o.art.paint(o.art.px, 0);
+    layout();
+    render(0, true);
+    fullNext = false;
+    if (hasPaint()) kick();
+
+    return {
+      press: press,
+      set: set,
+      index: current,
+      redraw: function () { if (dead) return; layout(); fullNext = true; kick(); },
+      /* where a tap reaches item i on the last frame, in CSS pixels of the canvas, or null when it has no place there
+         (a drum shows only the chosen item and its two neighbours); for tests and tutorials that tap the menu */
+      box: function (i) {
+        for (var k = hits.length - 1; k >= 0; k--) {
+          var r = hits[k];
+          if (r.i !== i) continue;
+          return { x: r.x0 / dpr, y: r.y0 / dpr, w: (r.x1 - r.x0) / dpr, h: (r.y1 - r.y0) / dpr };
+        }
+        return null;
+      },
+      destroy: destroy
+    };
+  }
+
+  return { VERSION: VERSION, font: font, mount: mount };
+})();
+if (typeof window !== "undefined") window.LoTitle = LoTitle;
+</script>
+<script data-lo-font="lopix12">
+/*
+lopix12: a 12-pixel bitmap font for Lo-PDA apps.
+
+lopix12 is a Modified Version of Fusion Pixel Font (12px, proportional,
+Simplified Chinese; upstream release 2026.08.11): its glyphs were rasterized at
+their native size into one-bit bitmaps, and apps carry only the characters they
+use. It is distributed under the SIL Open Font License 1.1, below, and only
+under that license. It is not named Fusion Pixel, which is a Reserved Font Name.
+
+Fusion Pixel Font: https://github.com/TakWolf/fusion-pixel-font
+Copyright (c) 2022, TakWolf (https://takwolf.com), with Reserved Font Name 'Fusion Pixel'.
+It combines glyphs from these OFL-licensed fonts:
+- Ark Pixel Font, Copyright (c) 2021, TakWolf (https://takwolf.com).
+- Cubic 11, including JF Dot M+H 12, Copyright(c) 2005 M+ FONTS PROJECT,
+  and M+ BITMAP FONTS, Copyright (C) 2002-2004 COZ.
+- Galmuri, Copyright (c) 2019-2025 Lee Minseo (quiple@quiple.dev).
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+*/
+LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicAAA==","1":"6:AAIYIIIIIIcAAA==","2":"6:AAciCCEIQg+AAA==","3":"6:AAciCCMCCicAAA==","4":"6:AAEMMUUk+EEAAA==","5":"6:AA+ggg8CCicAAA==","6":"6:AAcigg8iiicAAA==","7":"6:AA+CCEEIIIIAAA==","8":"6:AAciiiciiicAAA==","9":"6:AAciiieCCicAAA=="," ":"6:AAAAAAAAAAAAAA==","!":"4:AEREREBAAA==","\"":"6:AAUUUAAAAAAAAA==","#":"7:AAEiT8kSJPyRIAAA","$":"6:AIcqoocKKqcIAA==","%":"8:AABEpEgIECAkSkQAAA==","&":"7:AADCRIYZSokR0AAA","'":"4:AERAAAAAAA==","(":"6:AEIIQQQQQIIEAA==",")":"6:AQIIEEEEEIIQAA==","*":"6:AAAAAIqcqIAAAA==","+":"6:AAAAAII+IIAAAA==",",":"4:AAAAAABEgA==","-":"6:AAAAAAA+AAAAAA==",".":"4:AAAAAABAAA==","/":"6:ACCEEIIIQQggAA==",":":"4:AAAEAABAAA==",";":"4:AAAEAABEgA==","<":"5:AAABERBBBAAA","=":"6:AAAAAA+A+AAAAA==",">":"5:AAAIIIIiIAAA","?":"6:AAciCCEIIAIAAA==","@":"8:AAA4RJqqqqqqtkA8AA==","A":"8:AAAQECgoRHxEgoIAAA==","B":"7:AAPkKFC+QoUL4AAA","C":"7:AADiKBAgQICI4AAA","D":"7:AAPESFChQoUTwAAA","E":"7:AAP0CBA+QIED8AAA","F":"7:AAP0CBA+QIECAAAA","G":"7:AADiKBAgRoSI8AAA","H":"7:AAIUKFC/QoUKEAAA","I":"4:AORERETgAA==","J":"6:AACCCCCCiicAAA==","K":"7:AAIUSRQwUJESEAAA","L":"6:AAgggggggg+AAA==","M":"8:AACCgsbGqqqSkpIAAA==","N":"7:AAIWKlSlSo0aEAAA","O":"8:AAA4RIKCgoKCRDgAAA==","P":"7:AAPkKFC+QIECAAAA","Q":"8:AAA4RIKCgoKKRDoAAA==","R":"7:AAPkKFC+SIkSEAAA","S":"7:AAHkKAgMBAUJ4AAA","T":"8:AAD+EBAQEBAQEBAAAA==","U":"7:AAIUKFChQoUJ4AAA","V":"8:AACCgkRERCgoEBAAAA==","W":"10:AAAIiiKIlUVRVCIIgiAAAAA=","X":"8:AACCREQoEChERIIAAA==","Y":"8:AACCREQoKBAQEBAAAA==","Z":"7:AAPwIIIIEEED8AAA","[":"6:AcQQQQQQQQQcAA==","\\":"6:AggQQIIIEECCAA==","]":"6:AcEEEEEEEEEcAA==","^":"6:AAIUiAAAAAAAAA==","_":"6:AAAAAAAAAAAA+A==","`":"5:ABBAAAAAAAAA","a":"6:AAAAAcCeiieAAA==","b":"6:AAggg8iiii8AAA==","c":"6:AAAAAciggicAAA==","d":"6:AACCCeiiiieAAA==","e":"6:AAAAAci+gicAAA==","f":"5:AAyEeQhCEAAA","g":"6:AAAAAeiiiieCcA==","h":"6:AAgggsyiiiiAAA==","i":"4:AEAMRETgAA==","j":"4:ACAOIiIiwA==","k":"6:AAgggiswokiAAA==","l":"4:AMRERERgAA==","m":"8:AAAAAADskpKSkpIAAA==","n":"6:AAAAAsyiiiiAAA==","o":"6:AAAAAciiiicAAA==","p":"6:AAAAA8iiii8ggA==","q":"6:AAAAAeiiiieCCA==","r":"5:AAAAWxCEIAAA","s":"6:AAAAAciYEicAAA==","t":"5:ABCEeQhCDAAA","u":"6:AAAAAiiiimaAAA==","v":"6:AAAAAiiUUIIAAA==","w":"8:AAAAAACSkqqqREQAAA==","x":"6:AAAAAiUIIUiAAA==","y":"6:AAAAAiiiUUIIwA==","z":"6:AAAAA+EIQg+AAA==","{":"7:ADCBAgQQECBAgMAA","|":"4:BEREREREAA==","}":"7:AMBAgQICCBAgQwAA","~":"6:AAAAAQqEAAAAAA==","·":"12:AAAAAAAAAAAABgBgAAAAAAAAAAA=","。":"12:AAAAAAAAAAAAAAAAMASASAMAAAA=","一":"12:AAAAAAAAAAAA/+AAAAAAAAAAAAA=","下":"12:AA/+BABABABQBIBEBABABABAAAA=","两":"12:AA/+EQEQ/+kSkSqqxGgCgCgOAAA=","中":"12:AABABA/+hChChC/+BABABABAAAA=","了":"12:AAf8AEAIAQAgAgAgAgAgAgDgAAA=","价":"12:AAIQIoREWCxERERERERERESEAAA=","会":"12:AABACgMYwGP4AAAA/+EAIIf0AAA=","偷":"12:AAIwJISEV6wAXqUqXqUqXiUmAAA=","全":"12:AABACgMYwGP4BABAf8BABA/+AAA=","关":"12:AAIIEQf8BABABA/+CgEQIIwGAAA=","再":"12:AA/+BAf8REf8RERE/+QEQEQcAAA=","冒":"12:AA/+gCv6gCv6IIP4IIP4IIP4AAA=","击":"12:AABABAf8BABA/+BAREREREf8AAA=","分":"12:AAEQEQIIIIQEv6CICIEIIIwwAAA=","别":"12:AA/ChShS/SIS/SJSJSRCRCmOAAA=","到":"12:AA/iEKIKRK+qEKEK/qECHi4OAAA=","加":"12:AAIAIe/SJSJSJSJSJSRSRSmeAAA=","卡":"12:AABABAB8BABA/+BABQBIBEBAAAA=","命":"12:AABACgMY32AAe8SkSkSkesAgAAA=","回":"12:AA/+gCgCnykSkSkSnygCgC/+AAA=","地":"12:AAQQSQSW66XSSSSWaQyCCCB+AAA=","坚":"12:AAF+lCkkkYlmEABAf8BABA/+AAA=","增":"12:AAREX+US9WX+QAT8aEz8CED8AAA=","头":"12:AAIgEgQgIgAg/+BABQCIMEwCAAA=","始":"12:AAIQIQ8kVEX6UAl+VCJCVCh+AAA=","定":"12:AABA/+gCAAf8BAJAJ8JAXAg+AAA=","对":"12:AAAE8EF+kEUEVEIkIkUEUEgcAAA=","小":"12:AABABABAJIJERERChCBABAHAAAA=","就":"12:AAIU+SAQ/+iQio+oIoqqqqZOAAA=","尽":"12:AAP8IEIEP8IIIITEgyAAGABwAAA=","局":"12:AAf8QEf8QAf+QCXyUSUSXygMAAA=","开":"12:AA/+IIIIIIII/+IIIIQIQIgIAAA=","式":"12:AAAUAS/+AQAQ/QEQEIEKHG4CAAA=","录":"12:AAf8AEf8AE/+BAREJoDQNIzGAAA=","得":"12:AAL8SEj8KET8wAX+QIX+SIRYAAA=","快":"12:AAIgIgr8skokokP+IgJQKIMGAAA=","戴":"12:AAEUfSEQ/+VQfUVUfIKK/WSiAAA=","打":"12:AAJ+II8IIIIIMI4IIIIIII44AAA=","持":"12:AAQQR84QQQT+YEz+REQkQEwcAAA=","换":"12:AAQgQ45IT8SUaUyUX+QoRE2CAAA=","数":"12:AAlQWQ/eMkWUlUIU/UJIOUxiAAA=","新":"12:AAEG/YRQKQ/eEU/UEUVUkkMkAAA=","无":"12:AAf8BABABA/+CgCgEgEiIiw+AAA=","时":"12:AAAE8El+kEkE9EkkkkkE8EAcAAA=","星":"12:AAf8QEf8QEf8RAf8hAf8BA/+AAA=","普":"12:AAEQ/+SkKo/+AAf8QEf8QEf8AAA=","更":"12:AA/+BAf8REf8REf8RAJAGA5+AAA=","最":"12:AAf8QEf8QE/+SAe+SiXU6IC2AAA=","有":"12:AACA/+EAIAP8YEv8IEP8IEIcAAA=","来":"12:AABAf8BAJIFQ/+DgFQJIxGBAAAA=","标":"12:AAJ8IA8AL+IQYQdUpSJSKSIwAAA=","模":"12:AAIoL+8oJ8JEZ8dEr+IQIoLGAAA=","没":"12:AAR4JIBIhIWOAAD8SERIgwnOAAA=","洞":"12:AAn+UCF6kCV6FKFKVKV6kCkGAAA=","火":"12:AABABAJEJERIBACgCgEQIIwGAAA=","点":"12:AABAB+BABAf8QEQEf8AAUkiSAAA=","的":"12:AAIgQg++jCiCiS+KiKiCiC+MAAA=","盔":"12:AAIA/+IgUkVUiIMGf8SkSk/+AAA=","目":"12:AAf8QEQEf8QEQEQEf8QEQEf8AAA=","砸":"12:AA7+SISIi+6qqqqqquqI6ID+AAA=","确":"12:AA8gI8JET+dS1+VSV+VSdSCWAAA=","碰":"12:AA9EIoL+Qoco0oWqVsUocoD+AAA=","秒":"12:AAEQ4QJUJS9SKQYScEoIIwLAAAA=","第":"12:AAQge+lIf8BEf8RAf+FCJCxMAAA=","纪":"12:AAT8QEgEoEwET8iA6ACCKCx+AAA=","花":"12:AAEQ/+EQAAEgIiYsrwIgIiIeAAA=","要":"12:AA/+Cgf8Skf8CA/+EIMQDg8eAAA=","记":"12:AAj8QEAEAEwET8SASAWCaCR+AAA=","评":"12:AAj+QQCSBUwQT+QQQQUQYQQQAAA=","跑":"12:AA9Al+mC96JKJKt6pGpAtCw+AAA=","踩":"12:AA8Gn4ki+SJEIQr+s4pUuSwQAAA=","轻":"12:AAJ88EQIoQpo+GJ8MQ4QIQL+AAA=","过":"12:AAgIQIH+AIyIRIRIQIQ4oAn+AAA=","返":"12:AAgOTwCACAz+TCSkSYVmoAn+AAA=","还":"12:AAn+QQAgAgxoSkUiQgQgoAn+AAA=","连":"12:AAggX+BACQyQT+QQX+QQoQn+AAA=","选":"12:AAiQT8EQAQ3+RIRISKUOoAn+AAA=","通":"12:AAj8QoAQD+yST+SST+SSoAn+AAA=","避":"12:AAnIV+FUnUU+HI9+VIXIoAn+AAA=","部":"12:AAEefSASRUKU/yASfSRcRQfQAAA=","金":"12:AABACgMYwGP4BABAf8JIFQ/+AAA=","长":"12:AAIIIQIgLAIA/+JAIgIQKIMGAAA=","闯":"12:AAn+QCHygSkSn6gKvqgKhygGAAA=","间":"12:AAn+QCACnykSkSnykSkSnygGAAA=","雷":"12:AAf8BA/+hCtaAAf8REf8REf8AAA=","高":"12:AABA/+IIP4AA/+gCnykSnygGAAA=","鼠":"12:AAe8QEe8QEf8AAVUTMVUTMdyAAA=","，":"12:AAAAAAAAAAAAAAAAMAMAEAIAAAA=","：":"12:AAAAAAMAMAAAAAAAAAMAMAAAAAA="}});
+</script>
+<script>
+(function () {
+  var INK = "#1f2a14", DARK = "#4a5a32", MID = "#7d8a58", PAPER = "#a3ad7e";
+  var TONE = { "0": INK, "1": DARK, "2": MID, "3": PAPER };
+
+  /* two languages: PAD.lang from the runtime; older runtimes have none, so Chinese is the default */
+  var LANG = typeof PAD !== "undefined" && PAD.lang === "en" ? "en" : "zh";
+  var TXT = {
+    zh: { title: "打地鼠",
+      mode60: "60 秒", modeEndless: "无尽", modeLevels: "闯关", startLevel: "开始",
+      bests: "60 秒 {s} · 无尽 {t}", noRecords: "还没有记录",
+      again: "再来一局", modes: "选模式", record: "新纪录", over: "时间到", boom: "踩雷",
+      got: "砸中 {n} 分。", endlessGot: "坚持 {t}，砸中 {s} 分。",
+      result: "命中 {h}/{t} · 最高连击 {c}<br>踩雷 {m} · 评价 {r}",
+      bestline: "<br>最高 {n} 分。", bestlineEndless: "<br>最长 {t} · 最高 {s}",
+      levelTitle: "第 {n} 关", levelTarget: "目标 {n} 分",
+      levelList: "关卡", back: "返回", next: "下一关", levels: "关卡",
+      levelResult: "得分 {s} · {n} 星", newStars: "新纪录：星数增加", levelDone: "过关", levelAgain: "再来" },
+    en: { title: "MOLE BOP",
+      mode60: "60s", modeEndless: "ENDLESS", modeLevels: "LEVELS", startLevel: "START",
+      bests: "60s {s} · ENDLESS {t}", noRecords: "No records yet",
+      again: "AGAIN", modes: "MODES", record: "NEW RECORD", over: "TIME UP", boom: "BOOM",
+      got: "{n} points.", endlessGot: "Lasted {t}, {s} points.",
+      result: "{h}/{t} hits · best combo {c}<br>mines {m} · rank {r}",
+      bestline: "<br>Best: {n}.", bestlineEndless: "<br>Best: {t} · {s} pts",
+      levelTitle: "LEVEL {n}", levelTarget: "TARGET {n} PTS",
+      levelList: "LEVELS", back: "BACK", next: "NEXT", levels: "LEVELS",
+      levelResult: "SCORE {s} · {n} STARS", newStars: "NEW BEST: MORE STARS", levelDone: "CLEAR",
+      levelAgain: "AGAIN" }
+  }[LANG];
+  function tx(key, n) { return TXT[key].replace("{n}", n); }
+  function tf(key, o) { return TXT[key].replace(/\{(\w+)\}/g, function (_, k) { return o[k]; }); }
+  function $t(id, key, n) { document.getElementById(id).textContent = tx(key, n); }
+  document.documentElement.lang = LANG === "zh" ? "zh-CN" : "en"; document.title = TXT.title;
+
+  /* 16x16 pixel sprites: 0 ink, 1 dark, 2 mid, 3 paper, . clear */
+  var ART = {
+    mole: ["................", "......0000......", "....00111100....", "...0111111110...", "..011111111110..", "..013011110310..", "..010011110010..", "..011111111110..", "..011122221110..", "..011220022110..", "..012222222210..", "..011223322110..", "..011111111110..", "..011111111110..", "..011111111110..", "..011111111110.."],
+    dizzy: ["................", "......0000......", "....00111100....", "...0111111110...", "..010101101010..", "..011011110110..", "..010101101010..", "..011111111110..", "..011122221110..", "..011220022110..", "..012220022210..", "..012200002210..", "..011111111110..", "..011111111110..", "..011111111110..", "..011111111110.."],
+    helmet: ["....00000000....", "...0222222220...", "..023322222220..", ".00000000000000."],
+    mine: ["................", "............0...", "...........0.0..", "............0...", "...........01...", "..........01....", "....00000010....", "...0111111110...", "..011122111110..", ".01112221111110.", ".01112211111110.", ".01111111111110.", ".01111111111110.", "..011111111110..", "...0000000000...", "................"],
+    crown: ["0.0.0.0.", "02222220", "02333220", ".000000."],
+    minus: ["...", "000", "..."],
+    paw: ["0.0.0", "01110", ".000."],
+    strike: ["................", "................", "................", "................", "................", "................", "000000..........", "011110..........", "013310..........", "011110000000000.", "011110222222220.", "011110111111110.", "011110000000000.", "013310..........", "011110..........", "000000.........."],
+    raised: ["......0000000000", "......0111111110", "......0131111310", "......0131111310", "......0111111110", "......0000000000", ".........0210...", ".........0210...", ".........0210...", ".........0210...", ".........0210...", ".........0210...", ".........0210...", ".........0210...", ".........0000...", "................"],
+    spark: ["..0..", "..0..", "00.00", "..0..", "..0.."],
+    plus: ["...", ".0.", "000", ".0.", "..."],
+    hudMole: ["..0000..", ".022220.", "02222220", "02022020", "02222220", ".022220.", "..0000.."],
+    hudClock: ["..00000..", ".0222220.", "022222220", "022022220", "022022220", "022222220", ".0222220.", "..00000.."],
+    hudFlag: ["0.......", "02222220", "02333320", "02222220", "0.......", "0.......", "0......."]
+  };
+  var DIGIT = ["111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001", "111100111001111", "111100111101111", "111001010010010", "111101111101111", "111101111001111"];
+
+  function sprite(rows) {
+    var c = document.createElement("canvas"), x = c.getContext("2d");
+    c.width = rows[0].length; c.height = rows.length;
+    rows.forEach(function (r, y) {
+      for (var i = 0; i < r.length; i++) if (TONE[r[i]]) { x.fillStyle = TONE[r[i]]; x.fillRect(i, y, 1, 1); }
+    });
+    return c;
+  }
+  var SP = {}; Object.keys(ART).forEach(function (k) { SP[k] = sprite(ART[k]); });
+
+  var cv = document.getElementById("c"), g = cv.getContext("2d");
+  g.imageSmoothingEnabled = false;
+  var W = 120, H = 150, TOP = 18, CW = 40, CH = 44;
+
+  /* The field is always 120 x 150 canvas pixels: the nine holes, their timing and the sprites do not change with
+     the phone. The canvas around it grows instead (UI.md 13): a sky band above the field holds the score, combo,
+     clock and record; the rows below are the soil the field sits on; a short or wide stage gets side columns.
+     k CSS pixels a canvas pixel; W x k and H x k always cover the stage, with less than one canvas pixel over. */
+  var HUD_MIN = 44, HUD_SLIM = 22, DIRT_MIN = 24;
+  function frameLayout(w, h) {
+    var cols = W, rows = H + HUD_MIN, k = 1;
+    if (w > 0 && h > 0) {
+      k = w / W;
+      rows = Math.ceil(h / k - 0.01);
+      if (rows < H + HUD_SLIM) {
+        /* too short for the width: fit the height and let the field's scenery run out to the sides */
+        rows = rows >= H ? H + HUD_SLIM : H + HUD_MIN;
+        k = h / rows;
+        cols = Math.max(W, Math.ceil(w / k - 0.01));
+      }
+    }
+    var extra = rows - H, hud = extra, dirt = 0;
+    if (extra >= HUD_MIN + DIRT_MIN + 8) {
+      /* a little under half of the spare rows go to the sky, so the field sits low like a real plot */
+      hud = Math.max(HUD_MIN + 12, Math.min(88, Math.round(extra * 0.5)));
+      /* never leave a soil band thinner than its roots, even just past the gate */
+      hud = Math.min(hud, extra - DIRT_MIN);
+      dirt = extra - hud;
+    }
+    return { W: cols, H: rows, x0: Math.floor((cols - W) / 2), hud: hud, dirt: dirt, k: k, slim: hud < HUD_MIN, fw: W, fh: H };
+  }
+  var L = frameLayout(0, 0);
+  var stageEl = document.getElementById("stage");
+  var lastCW = 0, lastCH = 0;
+  var hudCv = null, backCv = null, hudKey = "", backKey = "";
+  var clockLeft = 60;
+
+  var holes = [], hammers = [], pops = [];
+  var playing = false, score = 0, combo = 0, endAt = 0, nextSpawn = 0, nextMine = 0, lastSec = -1, startAt = 0;
+  var hits = 0, taps = 0, minesHit = 0, maxCombo = 0, shakeUntil = 0;
+  var MODE = "60", dying = false, endedAt = 0, best60 = 0, bestEndless = 0, bestEndlessTime = 0;
+  var RUN_MS = 60000, ENDLESS_START_MS = 15000, LEVEL_MS = 30000;
+  var LEVELS = [
+    { target: 20, cap: 2, helmet: false, gold: false, thief: false, mines: false, p0: 0, p1: 0.10, hint: { zh: "普通地鼠，砸就对了", en: "Bonk the plain moles." } },
+    { target: 21, cap: 3, helmet: false, gold: false, thief: false, mines: false, p0: 0.10, p1: 0.25, hint: null },
+    { target: 22, cap: 3, helmet: true, gold: false, thief: false, mines: false, p0: 0.15, p1: 0.30, hint: { zh: "戴头盔的要砸两下", en: "Helmets take two hits" } },
+    { target: 25, cap: 3, helmet: true, gold: false, thief: false, mines: false, p0: 0.30, p1: 0.45, hint: null },
+    { target: 29, cap: 3, helmet: true, gold: true, thief: false, mines: false, p0: 0.35, p1: 0.50, hint: { zh: "金地鼠：快，+3", en: "Gold moles: fast, +3" } },
+    { target: 31, cap: 4, helmet: true, gold: true, thief: false, mines: false, p0: 0.45, p1: 0.60, hint: null },
+    { target: 39, cap: 3, helmet: true, gold: true, thief: true, mines: false, p0: 0.50, p1: 0.65, hint: { zh: "小偷没砸到会换洞跑", en: "Missed thieves change holes" } },
+    { target: 41, cap: 4, helmet: true, gold: true, thief: true, mines: true, p0: 0.55, p1: 0.75, hint: { zh: "冒火花的雷别碰", en: "Avoid the sparking mines" } },
+    { target: 48, cap: 4, helmet: true, gold: true, thief: true, mines: true, p0: 0.70, p1: 0.90, hint: null },
+    { target: 55, cap: 4, helmet: true, gold: true, thief: true, mines: true, p0: 0.85, p1: 1.00, hint: { zh: "全部来了，更快", en: "Everything, faster" } }
+  ];
+  var levelNo = 0, stars = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], levelSaveProtected = false;
+  var screen = "title", transitionBusy = false, thiefRuns = 0;
+  /* the dirt at a hole twitches this long before the mole rises; the spawn is decided this much
+     earlier, so the rise itself still happens at the moment it always did */
+  var TELL_MS = 300;
+  /* custom sound effects arrived with PAD.music in runtime 0.11.0; older runtimes keep the named sounds */
+  var CAN_SFX = typeof PAD !== "undefined" && !!PAD.music;
+
+  /* fixed tufts of grass, same every game */
+  var tufts = []; (function () { var s = 7; for (var i = 0; i < 26; i++) { s = (s * 73 + 41) % 997; tufts.push([s % 116 + 2, TOP + (s * 7) % (H - TOP - 4)]); } })();
+
+  for (var i = 0; i < 9; i++) holes.push({ x: (i % 3) * CW, y: TOP + Math.floor(i / 3) * CH, s: "down", t: 0, riseAt: 0, stay: 0, helmet: false, gold: false, kind: "mole", lastTap: 0, scorch: false });
+
+  function blit(img, x, y, k) { g.drawImage(img, Math.round(x), Math.round(y), img.width * (k || 2), img.height * (k || 2)); }
+  function oval(cx, cy, rx, ry, color) {
+    g.fillStyle = color;
+    for (var dy = -ry; dy <= ry; dy++) {
+      var w = Math.round(rx * Math.sqrt(1 - (dy * dy) / ((ry + 0.5) * (ry + 0.5))));
+      g.fillRect(cx - w, cy + dy, w * 2, 1);
+    }
+  }
+  /* ---------- the scoreboard, painted into the sky over the field ---------- */
+  var EXTRA_GLYPH = { x: "101010101", ":": "000010000", "-": "000111000", "/": "001010100" };
+  function glyphOf(ch) {
+    if (ch >= "0" && ch <= "9") return DIGIT[+ch];
+    return EXTRA_GLYPH[ch] || EXTRA_GLYPH["-"];
+  }
+  function digitsWidth(s, k) { s = String(s); return s.length ? s.length * 4 * k - k : 0; }
+  function drawDigits(ctx, s, x, y, k, color) {
+    s = String(s); ctx.fillStyle = color;
+    for (var i = 0; i < s.length; i++) {
+      var rows = glyphOf(s.charAt(i));
+      for (var p = 0; p < 15; p++) if (rows.charAt(p) === "1") ctx.fillRect(x + i * 4 * k + (p % 3) * k, y + Math.floor(p / 3) * k, k, k);
+    }
+  }
+  function number(n, x, y) { drawDigits(g, n, x, y, 1, INK); }
+  function rank60(n) { return n >= 115 ? "S" : n >= 100 ? "A" : n >= 85 ? "B" : n >= 70 ? "C" : "D"; }
+  function rankEndless(sec) { return sec >= 120 ? "S" : sec >= 90 ? "A" : sec >= 60 ? "B" : sec >= 30 ? "C" : "D"; }
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.round(sec));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function hudTimeText() {
+    var s = Math.max(0, Math.ceil(clockLeft));
+    return s > 599 ? fmtTime(s) : String(s);
+  }
+  function hudBestText() {
+    if (MODE === "level") return String(LEVELS[levelNo - 1] ? LEVELS[levelNo - 1].target : 0);
+    if (MODE === "endless") return bestEndlessTime ? fmtTime(bestEndlessTime) : "--";
+    return String(best60 || 0);
+  }
+  function setClock(left) { clockLeft = Math.max(0, left); }
+
+  function makeBand(w, h) {
+    var c = document.createElement("canvas");
+    c.width = Math.max(1, w); c.height = Math.max(1, h);
+    var x = c.getContext("2d"); x.imageSmoothingEnabled = false;
+    return c;
+  }
+  function cloud(ctx, x, y, w) {
+    ctx.fillStyle = MID;
+    ctx.fillRect(x, y, w, 1);
+    ctx.fillRect(x + 2, y - 1, Math.max(2, w - 4), 1);
+  }
+  function paintSky(ctx, w, h) {
+    ctx.fillStyle = PAPER; ctx.fillRect(0, 0, w, h);
+    /* a low hedge along the horizon; text sits above it, on flat paper */
+    for (var x = 0; x < w; x++) {
+      var d = 2 + ((x * 7 + ((x * 13) % 11)) % 5);
+      ctx.fillStyle = MID; ctx.fillRect(x, h - d, 1, d);
+    }
+    if (h >= 60) { cloud(ctx, 6, 6, 12); cloud(ctx, w - 34, 9, 18); }
+  }
+  function paintHudFull(ctx, w, h) {
+    var y1 = Math.max(4, Math.round((h - 26) / 2)), y2 = y1 + 16, x = 6;
+    ctx.drawImage(SP.hudMole, x, y1 + 1);
+    x += SP.hudMole.width + 3;
+    drawDigits(ctx, score, x, y1, 2, INK);
+    var comboText = "x" + combo, cw = digitsWidth(comboText, 1);
+    ctx.drawImage(SP.paw, w - 6 - cw - 2 - SP.paw.width * 2, y1 + 3, SP.paw.width * 2, SP.paw.height * 2);
+    drawDigits(ctx, comboText, w - 6 - cw, y1 + 5, 1, INK);
+    /* bottom left: the record to beat, or the level's target */
+    var best = hudBestText(), icon = MODE === "level" ? SP.hudFlag : SP.crown;
+    ctx.drawImage(icon, 6, y2 + 2);
+    drawDigits(ctx, best, 6 + icon.width + 3, y2 + 3, 1, INK);
+    /* bottom right: the clock; its last ten seconds turn over */
+    var time = hudTimeText(), tk = time.length > 3 ? 1 : 2, tw = digitsWidth(time, tk);
+    var tx = w - 6 - tw, low = playing && Math.ceil(clockLeft) <= 10;
+    ctx.drawImage(SP.hudClock, tx - SP.hudClock.width - 2, y2 + (tk === 2 ? 1 : 3));
+    if (low) { ctx.fillStyle = INK; ctx.fillRect(tx - 2, y2 - 1, tw + 4, 14); }
+    drawDigits(ctx, time, tx, y2, tk, low ? PAPER : INK);
+  }
+  function paintHudSlim(ctx, w, h) {
+    var y = Math.max(3, Math.round((h - 10) / 2)), x = 4;
+    ctx.drawImage(SP.hudMole, x, y + 1);
+    x += SP.hudMole.width + 3;
+    drawDigits(ctx, score, x, y, 2, INK);
+    x += digitsWidth(score, 2) + 6;
+    var comboText = "x" + combo, comboW = SP.paw.width * 2 + 2 + digitsWidth(comboText, 1);
+    var time = hudTimeText(), tk = time.length > 3 ? 1 : 2, tw = digitsWidth(time, tk);
+    var tx = w - 4 - tw, iconX = tx - SP.hudClock.width - 2;
+    var best = hudBestText(), bestIcon = MODE === "level" ? SP.hudFlag : SP.crown;
+    var bestW = bestIcon.width + 2 + digitsWidth(best, 1), room = iconX - x - 4;
+    /* the record outranks the combo when the one line is tight */
+    if (comboW + 6 + bestW <= room) {
+      ctx.drawImage(SP.paw, x, y + 2, SP.paw.width * 2, SP.paw.height * 2);
+      drawDigits(ctx, comboText, x + SP.paw.width * 2 + 2, y + 5, 1, INK);
+      x += comboW + 6;
+      ctx.drawImage(bestIcon, x, y + 2);
+      drawDigits(ctx, best, x + bestIcon.width + 2, y + 5, 1, INK);
+    } else if (bestW <= room) {
+      ctx.drawImage(bestIcon, x, y + 2);
+      drawDigits(ctx, best, x + bestIcon.width + 2, y + 5, 1, INK);
+    } else if (comboW <= room) {
+      ctx.drawImage(SP.paw, x, y + 2, SP.paw.width * 2, SP.paw.height * 2);
+      drawDigits(ctx, comboText, x + SP.paw.width * 2 + 2, y + 5, 1, INK);
+    }
+    var low = playing && Math.ceil(clockLeft) <= 10;
+    ctx.drawImage(SP.hudClock, iconX, y + 1);
+    if (low) { ctx.fillStyle = INK; ctx.fillRect(tx - 2, y - 1, tw + 4, 14); }
+    drawDigits(ctx, time, tx, y, tk, low ? PAPER : INK);
+  }
+  function paintHudCanvas() {
+    var key = [L.W, L.hud, L.slim, score, combo, hudTimeText(), hudBestText(), MODE, playing && Math.ceil(clockLeft) <= 10].join("|");
+    if (key === hudKey && hudCv) return;
+    hudKey = key;
+    if (!hudCv || hudCv.width !== L.W || hudCv.height !== L.hud) hudCv = makeBand(L.W, L.hud);
+    var ctx = hudCv.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    paintSky(ctx, L.W, L.hud);
+    if (L.slim) paintHudSlim(ctx, L.W, L.hud); else paintHudFull(ctx, L.W, L.hud);
+  }
+  /* the rows under the sky: grass at the sides (the field repaints its own), soil and roots below the field */
+  function paintSoil(ctx, w, top, hgt) {
+    ctx.fillStyle = MID; ctx.fillRect(0, top, w, hgt);
+    ctx.fillStyle = INK; ctx.fillRect(0, top, w, 1);
+    ctx.fillStyle = DARK; ctx.fillRect(0, top + 1, w, 1);
+    var s = 11, i, x, y;
+    for (i = 0; i < Math.round(w * hgt / 90); i++) {
+      s = (s * 89 + 37) % 997;
+      x = s % w; y = top + 3 + (s * 5) % Math.max(1, hgt - 4);
+      ctx.fillStyle = i % 4 ? DARK : INK;
+      ctx.fillRect(x, y, 1 + (s % 2), 1);
+    }
+    for (i = 0; i < Math.max(3, Math.round(w / 34)); i++) {
+      s = (s * 61 + 29) % 997;
+      x = (s * 3) % w;
+      var drift = s % 3 - 1;
+      for (y = top + 2; y < top + hgt; y++) {
+        ctx.fillStyle = PAPER; ctx.fillRect(x, y, 1, 1);
+        if (y % 4 === 0) x = Math.max(0, Math.min(w - 1, x + drift));
+        if (y % 7 === 3) ctx.fillRect(x + 2, y, 2, 1);
+        if (y % 9 === 5) ctx.fillRect(x - 2, y, 2, 1);
+      }
+    }
+  }
+  function paintBack() {
+    var key = [L.W, L.H, L.hud, L.dirt, L.x0].join("|");
+    if (key === backKey && backCv) return;
+    backKey = key;
+    var h = L.H - L.hud;
+    backCv = makeBand(L.W, h);
+    var ctx = backCv.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = PAPER; ctx.fillRect(0, 0, L.W, h);
+    var s = 7, i, tuftX, tuftY;
+    for (i = 0; i < Math.round(L.W * H / 70); i++) {
+      s = (s * 73 + 41) % 997;
+      tuftX = s % L.W; tuftY = (s * 7) % H;
+      ctx.fillStyle = MID;
+      ctx.fillRect(tuftX, tuftY, 1, 2);
+      ctx.fillRect(tuftX + 2, tuftY - 1, 1, 3);
+    }
+    if (L.dirt > 0) paintSoil(ctx, L.W, H, L.dirt);
+  }
+
+  var curItems = [], sel = 0;
+  function paintSel() {
+    var box = document.getElementById("btns"), i;
+    for (i = 0; i < box.children.length; i++) box.children[i].classList.toggle("sel", i === sel);
+    if (box.children[sel] && box.children[sel].scrollIntoView) box.children[sel].scrollIntoView({ block: "nearest" });
+  }
+  function choose(i) {
+    if (transitionBusy) return;
+    var it = curItems[i];
+    if (!it) return;
+    sel = i; paintSel();
+    if (it.locked) { PAD.sfx("err"); return; }
+    PAD.sfx("tap"); it.fn();
+  }
+  function setButtons(items) {
+    var box = document.getElementById("btns");
+    curItems = items; sel = 0;
+    box.innerHTML = "";
+    box.classList.remove("level-grid");
+    if (items.length && items[0].levelCell) box.classList.add("level-grid");
+    items.forEach(function (it, idx) {
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = it.label;
+      if (it.wide) b.className = "wide";
+      if (it.levelCell) b.className += (b.className ? " " : "") + "level-cell";
+      if (it.locked) b.className += (b.className ? " " : "") + "locked";
+      b.addEventListener("click", function () { choose(idx); });
+      box.appendChild(b);
+    });
+    paintSel();
+  }
+  function showBests() {
+    /* nothing played yet: two dashes read as a broken screen, so say it in words */
+    if (!best60 && !bestEndlessTime) document.getElementById("bests").textContent = TXT.noRecords;
+    else document.getElementById("bests").innerHTML = tf("bests", {
+        s: best60 || "--",
+        t: bestEndlessTime ? fmtTime(bestEndlessTime) : "--"
+      });
+    if (titleMenu) titleMenu.set({ note: titleNote() });
+  }
+  function starsFor(n, target) { return n >= Math.ceil(target * 1.4) ? 3 : n >= Math.ceil(target * 1.2) ? 2 : n >= target ? 1 : 0; }
+  function transition(fn) {
+    if (transitionBusy) return;
+    try { fn(); }
+    finally {
+      transitionBusy = true;
+      var wipe = document.getElementById("wipe");
+      wipe.classList.remove("go");
+      void wipe.offsetWidth;
+      wipe.classList.add("go");
+      setTimeout(function () { wipe.classList.remove("go"); transitionBusy = false; }, 300);
+    }
+  }
+  function labelStars(n) {
+    var s = "";
+    for (var i = 0; i < 3; i++) s += i < n ? "*" : "-";
+    return s;
+  }
+  /* the title picture: the owner's garden at dusk, reduced to the four tones (its empty title corner painted over as sky, a setting sun and birds), 160 x 160, packed 2 bits a pixel
+     (0 ink, 1 dark, 2 mid, 3 paper); written with putImageData only */
+  var TITLE_PIC = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/////////////////////////////////////////////////wAACqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq8AAAqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrAAAKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqwAACqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsAAAqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqrAAAKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqamqqqqqqqqqqqqqqqqqqwAACqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpmqqqqqqqqqqqqqqqqqqsAAAqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqmqqqqqqqqqqqqqqqqqqrAAAKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqwAACqqqqqqqqqqqqqqqqqqqqqqqqqqpqaqqqqqqqqqqqqqqqqqqqqsAAAqqqqqqqqqqqqqqqqqqqqqqqqqqqmaqqqqqqqqqqqqqqqqqqqqrAAAKqqqqqqqqqqqqqqqqqqqqqqqqqqqaqqqqqqqqqqqqqqqqqqqqqwAACqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsAAAqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqAKqqqqrAAAKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqP8qqqqqwAACqqqqqqqqqqqqqqqqqqqqqqqqqqqqpqaqqqqqqqqqqqL/KqqqqsAAAqqqqqqqqqqqqqqqqqqqqqqqqqqqqqmaqqqqqqqqqqoEAAKqqqrAAAKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqaqqqqqqqqqqqoKoIqqqqwAACqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgP/wKqqqsAAAqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqi/IqqqqrAAAKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqosOKqqqqwAACqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqivKqqqqsAAAqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgAAACAAqqrAAAKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoAv8AAD/IqqwAACqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqKL/8m//RiqsAAAqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsCv/wv/4AqrAAAKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4Jn8vqWKqqwAACqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgAf/wAKqqsAAAqqqqqqqqqqqqqqqqqquqqqqqqqqqqqqgqqiqqqKqqqL/8KqqqrAAAKqqqqqqqqqqqqqqqqv//6qqqqqqqqqqriqjyqo4qqqC//SqqqqwAACqqqqqqqqqqqqqqqq////6qqqqqqqqqi6qj/Ko+yqqiv/0qqqqsAAAqqqqqqqqqqqqqqqq/////qqqqqqqqqo+qo7yqPsqqoq/+KqqqrAAAKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgLsAO8AC7CqqKuniqqqqwAACqqqqqqqqqqqqqqqv/////qqqqqqqqiy7XzvP4uwqqiqo4qqqqsAAAqqqqqqqqqqqqqqqv/////+qqqqqqqoY61o7hVPsKqoiCAKqqqrAAAKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqgPoAO0AD7Cqqrgi6qqqqwAACqqqqqqqqqqqqqqq//////6qqqqqqqqi3qjtKo+iqqqoiqqqqqsAAAqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqovwA7wAPsKqqqIqqqqqrAAAKqqqqmpWpWpWpWpf//////5WpWqqqqqP+vO8vj7CqqqiKqqqqqwAADu+677/////////////////////////y7BTvFQ7gaq64ACqrqqsAAA+67rr/////////////////////////0+wA7yCO4uqqoH8Cu6qqAAAP6rqqv////////////////////////3L7dO41yuO67oF/oOrvugAAD6qqqr////////////////////////7S6ejqLorx2roFbqjqeuoAAA+66rr/////////////////////////tAWqAHrQCnroFq6uOqq6AAAO77ruv/////////////////////////u6quq66ruC4Fumr5P+7gAADu+677r/////////////////////////////////AIFpqq6j//4AAA+67rrv/////////////////////////////////CgJqam6qP/+AAAP6rqqv/////////////////////////////////ygF+qqqrg//gAAD6qqqr/////////////////////////////////8QFpaqpa+D/4AAA+66rr//////////////////////////////////AJpqqql+k/+AAAO77ruv/////////////////////////////////wF6qqqlVpP/gAAD6qqqv/////////////////////////////////8FqaqqVlVT/4AAA+qrqq/////////////////////////////////8FpaqqWlVT/+AAAO77rq/////////////////////////////////8FqaqqWlVT//gAAD7rquv/////////////////////////////////FqaqqWlVQ//4AAA7qqur/////////////////////////////////BaqqqWlVU//+AAAPqrqq///////////////////////f/////////CaaqqWpVU///gAAD7rquv//////////////////////1/////////6qaqqWpUUP//4AAA7quuv////////////////////////////////yWaqqWpQAP//+AAAPqqqq///////////////////////f/////A/f8qWqqWpQoP///gAAD6qqqv///////////////////8P/3/8///yP//KqaqmlUqg///4AAA7ruuv///////////////1///wM///8T//+j//yqpqWlUKqD//+AAAPuuq6///////////////5f//Auj//og///Ev/8qqmWlVBqoP//gAADuq6q/////qq///////+qV//DK4PqqA/6fgP//SqqWlVQGmg//4AAA7quq7///7///////+///P//KiuI+v///r//q/8KqllVUAaaD/+AAAPuu+u///+////////v//E9/yoKAP////+//7//wqqVVUMBpoP/gAADu+6uv///////////7//wf/8AgAD/X///v/////CqpVUPwGWg/4AAA+6qqr///////////6///P/8v//4P9///+/////4KqlUP/AaaD+AAAPqqqq///7/Wqqpf/+v////8AFVVA////////+vqgqpUP/8BpoPgAADu6quv//79apVWqP/v/////BVaqqD////+//qvXqAqkP//wGmg4AAA+6uuv//+9aVVVVp/7//P//BVqqoA/P///v+qfHFaDoP///AaaCAAAO6qq7//+/ZVAAFWn7//I//BgCqq8DP///7+lcDAVUAP///8BqogAAD7ruq///vaUAAAFZ9//9j/xo/KqPw8////un8MAAFq+////8GqoAAA7vuu///v6lAAAAKff//AP8q8yqj8f////3p8MAABWvv////gaqAAAKuuq///7/qgAAAq/r/////Wv9oCfL////++wAAAAV/6////+BqgAACuq6r/////qoABqv7/////Fq9oMEKP////6qQIAAC//v////8FoAAAqqqr/////+6qqq/6/////yqqvw+qT//x/++oAoGSAP+/////wWAAAKuuq///v///////+////z8qqr//6pP/yr/v6iI/8Cj/v/////BgAACu66///7////////v/1/8/Kqq/j6qT/8K/6//AP/wj///////8IAAAqqq///7////////b/9f//CqqvAOqk//9//f/wj/8A//v/////yAAAKqq///7////////3/////waqqPwqpP/f//2/wCA8gD/7//////gAACuu7//+////////+/////8VqqgAKqT////+v8/iA+s//v/////4AAAq67///v////////v////AFqqqqqqkA//+v7/PAoK6P/7/////+AAAK6rv//v///////////1/wBqqqqqqpAP/qv+vywCCuAP/v/////gAACuq///7/yqqqp///////FGqqqv/+qUaP6v/roKIggAAI7/////4AAAq6///+/qpVVqm/+////FRqqq///6VCo///+6pSIkpKKPv////+AAAK7///+/alVVVaX/v///6gaoq////VQKv////6qKArwiD7/////gAACqr///v6VUABVZ/n///z6Fqiv///5UCoP//+//yI//Aj//////4AAAqr///v2VAAAAVn6///yugGov///6kBaj///v/8KP/wg/7////+AAAK7///7+lAAAABp+//P1qUAKiv//qkBpZf//7/8vw/wAP+/////gAACr///7/qQAAAAqfv/19aQqAAqqplAAWlXAP+v/L+Px6o/7////4AAArv//+/+pAAAAqvb/8PWkqqAJAAUAqVVVxf/3/yqj8v+P+////+AAAK///+v/6qqqqqv3////Vr+qgGqgKqqlX///9/8qo/K+j/7////gAACn///v//+qqqq/5////1a6qoGqqiqqmV////r/L6P8/r//////4AAAr///v///6qq//+v////WqqpWqqoKqpV////+/yqToCoL/7///+AAAL///7/////////r///f/VqqX6qqWqpV9f///rVKgCoFqD/v///gAAC///+/////////7/////9VVWqqqqVVf/////52qAimqqJP7///4AAAv///v////////+///////9VqqqpVf//////+f6iAj/ACf+///+AAAL///v/////////////////9VVWpX////////3/8IJ/ygoD7///gAAC///7/////////r/////////9VVf////////+//wg/8Ioo+///4AAAv//7//+qqv///7/////////////////////////AD/ygI/v//+AAAL//7//qqqqr//+/////////////////////////6UP/II/+///gAAC//+/+qlVWqr//v//////////////////////f/yrj/+I//v//4AAAv//v+pVVVVqv/r//////////////////////3/8qo/8CP/+//+AAAL//7+lVQAFVa/7/wA///8kAI////////8pAP/v/7aP/II//v//gAAC//7+lUAAAFWv1/AAHz/8oPyj///////8YAgP69Bui/H/D////4AAAv/+/ZUAAAAFq9fKKoXP/IuqJP//////wgKgE/ugJgXz/o//v/+AAAL///2kAAAABavvPK+go/AP6ls//////AgP6hD76kApcv+P////gAAC//v9pAAAAAKnrDP7WCPIMMKrD/////w2o/8IOf/aqnKfj//v/4AAAv/v/qoAAAAqr7zS2LogPL8Kog/////8sqy/DD3////8/4//+/+AAAL/7/+qqQAKqv984sK6Iz9vK6IP/////PLuOjz+/////P4P//v/gAAC/7///qqqqqv/fyBKviPLGiqiP/////8p7ogz/v////y+D//+/4AAAv+//////////3+Kg/SL8tCvGP//////DiqLw/9//8CUqigv/v+AAAL///////////6/gqACi+K6pLy//////4eAK4r/f//qmQCmp///gAAC///////////+/6CoKieoOgqBf/////6CqLoq/3/+qqqKlqv//4AAAvr//////////f/qAACv6iYKCf//////qCigq/9//qqqlqv//7+AAAL7//////////X/6qq///6qlqv//////+qqqr//n/////////+/gAAC+//////////1/////////////////////////9//////////v4AAAu//////////+v/////////////////////////v/////////++AAAKv/////////9v/////////////////////////+//////////rgAACv//////////b//////////9VVVX///////////v/////////+4AAAr///6qr////1//////////VqqqqV//////////6////2qr///qAAAK//9aqqX///1/////////9aqqqqql//////////v///WqqVv/+gAAC//1qqqqVf/+f////////1aqlVVqqm/////////7//1aqqql//4AAAv+alVVVal//v/wA/////WpVVVVVVal////ygA////mpVVVWqf+AAAL/alVVVVaX/7/wqgP///WpVVVVVVWqX///CgAg/7/mlVVVVWr/gAAC/alVVVVVpf+/wQAoP//WpVVVVVVVap///CD/Ev+/2lVVVVVaf4AAAv2lVAAFVWn9/wB/oj//1pVVQAAFVVqX//OC/4I/v9lVUAAVVp+AAAL+lQAAAAVp/fMI+6BD/xpVUAAAAAFWpf/P6Dvyj69pUAAAAFWfgAAC9lQAAAAAWv3LGj7oLP8qVQAAAAAAVan/zStLsI+tqUAAAAAFp4AAAvZAAAAAAGr9yxqLqPT9ppAAAAAAABpaf88qoLCP3akAAAAAAaeAAAL2gAAAAACq9csaoIDn/aakAAAAAAAamn/CK+gCD9eqAAAAAAKngAAC/qgAAAACqvn+iug+j/1alqQAAAAapqW//JKqpT/r6oAAAAAqr4AAAv6qAAAAKqvr/KPouk/9WpqlQAABqqlZ//S4UqC/9/qoAAAAqr+AAAL/qqgABqq/6/AoAukP/1paqlalVWqlVf/lPwKgv/r+qoAAKqr/gAACv+qqqqqr/+vqKoqoK//VapWqpqpaqF//6oKKin/7/+qqqqqr/oAAAq//qqqqr//r6qqiCqv//VVWqlqqVZf///6qgKr//v/+qqqq//qAAAK7////////3/6oAKqv///9RqlWqlX/////qqqv//7////////ugAACrv///////1//qqqqv/////VVValP////////////f///////u4AAAqq////////f/+qqr//////9VVVV/////////////7///////66AAAK6q+//7//7q//v++vv/+/7u+/7u++7++/7/+/7/+6vu++/7/quQAAC7rq77ru77q6uu+66u+677u6776677u67ru677u67q+677rvuu0AAArqurruu7ruru+677q67rrq6rrq67rq77ru77ru77p66rrvuuq5AAAKqqquuqrqtbu6qrrqrrqqurquqqrquqrqqqrqqrrqWrqquqqqqQAACqrqqrqq6qWuuqq66qq6qru6qrqq6rqq6qqq6qq6qmq6qrqquu0AAArqurrqurrpuuq677u66rrq7rrq6rrq7rrp6rru6rqa6rrquu65AAALuurvutrvtuu677ru77rvu7rvv7rvu7rvu7ruurrvl7rvuu+67QAAACC4iCBAuASCILDguLggsNLguCoguAIguODgsCAggNIgiiAA4IkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
+  function titlePicture() {
+    var raw = atob(TITLE_PIC), px = new Uint8Array(160 * 160);
+    for (var i = 0; i < px.length; i++) px[i] = 3 - ((raw.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3);
+    return px;
+  }
+  /* If the cover is reused outside lo-title, draw from the same decoded tone buffer. */
+  function drawTitleArt(canvas) {
+    if (!canvas) return;
+    var x = canvas.getContext("2d"), img = x.createImageData(160, 160), px = titlePicture();
+    var rgb = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];
+    for (var i = 0; i < px.length; i++) {
+      var t = px[i], o = i * 4;
+      img.data[o] = rgb[t][0]; img.data[o + 1] = rgb[t][1]; img.data[o + 2] = rgb[t][2]; img.data[o + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+  }
+  var titleCanvas = null, titleMenu = null;
+  function titleUnmount() {
+    if (titleMenu && titleMenu.destroy) titleMenu.destroy();
+    titleMenu = null;
+    if (titleCanvas && titleCanvas.parentNode) titleCanvas.parentNode.removeChild(titleCanvas);
+    titleCanvas = null;
+  }
+  function titleNote() {
+    if (!best60 && !bestEndlessTime) return LANG === "zh" ? "轻点地鼠，避开地雷" : "Tap moles. Dodge mines.";
+    return tf("bests", { s: best60 || "--", t: bestEndlessTime ? fmtTime(bestEndlessTime) : "--" });
+  }
+  function titleMount() {
+    titleUnmount();
+    titleCanvas = document.createElement("canvas");
+    titleCanvas.className = "lotitle";
+    document.getElementById("stage").appendChild(titleCanvas);
+    curItems = [
+      { label: TXT.modeLevels, fn: function () { transition(showLevels); } },
+      { label: TXT.mode60, fn: function () { transition(function () { start("60"); }); } },
+      { label: TXT.modeEndless, fn: function () { transition(function () { start("endless"); }); } }
+    ];
+    sel = 0;
+    titleMenu = LoTitle.mount(titleCanvas, {
+      /* the card: the picture framed on paper, the choices as buttons under it */
+      layout: "card", menu: "buttons",
+      /* focus: the mole in its hole (rows 70-100); on a short screen the picture moves up so the mole, not only
+         the sky and the fence, stands above the fog */
+      art: { w: 160, h: 160, px: titlePicture(), focus: 98 },
+      title: { text: TXT.title, y: 4, w: 140 },
+      items: curItems,
+      index: 0,
+      note: titleNote(),
+      hint: LANG === "zh" ? "选 · A 确定" : "A picks",
+      onMove: function (i) { sel = i; PAD.sfx("move"); },
+      onPick: function (i) {
+        sel = i;
+        var it = curItems[i];
+        if (!it || transitionBusy) return;
+        PAD.sfx("tap");
+        it.fn();
+      }
+    });
+  }
+  PAD.on("press", function (b) {
+    if (screen === "title" && titleMenu && (b === "up" || b === "down" || b === "left" || b === "right" || b === "a" || b === "start")) titleMenu.press(b);
+  });
+  function showTitle() {
+    playing = false; dying = false; MODE = "60"; screen = "title";
+    showBests();
+    document.getElementById("ov").classList.add("hide");
+    titleMount();
+    score = 0; combo = 0; setClock(60);
+  }
+  function showLevels() {
+    playing = false; dying = false; screen = "levels";
+    titleUnmount();
+    document.getElementById("ot").classList.remove("hide");
+    document.getElementById("op").classList.add("hide");
+    $t("ot", "levelList"); document.getElementById("op").textContent = "";
+    document.getElementById("bests").classList.add("hide");
+    resetOverlayHud();
+    var items = LEVELS.map(function (_, i) {
+      var open = i === 0 || stars[i - 1] > 0;
+      return { label: (i + 1) + "\n" + labelStars(stars[i]), levelCell: true, locked: !open,
+        fn: function () { levelNo = i + 1; transition(showLevelCard); } };
+    });
+    items.push({ label: TXT.back, fn: function () { transition(showTitle); }, wide: true });
+    setButtons(items);
+    document.getElementById("ov").classList.remove("hide");
+  }
+  function refreshLevelList() { if (screen === "levels") showLevels(); }
+  function showLevelCard() {
+    playing = false; dying = false; screen = "card";
+    document.getElementById("ot").classList.remove("hide");
+    document.getElementById("op").classList.remove("hide");
+    var data = LEVELS[levelNo - 1];
+    document.getElementById("ot").textContent = tf("levelTitle", { n: levelNo });
+    document.getElementById("op").textContent = tf("levelTarget", { n: data.target }) +
+      (data.hint ? "\n" + data.hint[LANG] : "");
+    document.getElementById("bests").classList.add("hide");
+    resetOverlayHud();
+    setButtons([
+      { label: TXT.startLevel, fn: function () { transition(function () { start("level"); }); }, wide: true },
+      { label: TXT.back, fn: function () { transition(showLevels); }, wide: true }
+    ]);
+    document.getElementById("ov").classList.remove("hide");
+  }
+  function showMenu() { transition(showTitle); }
+  function resetOverlayHud() { score = 0; combo = 0; setClock(0); }
+
+  /* the triangle blip climbs with the combo; older runtimes get the named sounds */
+  function hitSound(add) {
+    if (CAN_SFX) PAD.sfx({ wave: "triangle", from: 170 + Math.min(combo, 15) * 18, to: 80, ms: 70, vol: 0.55 });
+    else PAD.sfx(add > 1 ? "coin" : "hit");
+    if (add > 1) PAD.sfx("coin");
+  }
+  function fuseSound() {
+    if (CAN_SFX) PAD.sfx({ wave: "noise", from: 1600, to: 500, ms: 200, attack: 5, vol: 0.3 });
+    else PAD.sfx("tick");
+  }
+  function boomSound() {
+    if (CAN_SFX) PAD.sfx({ wave: "noise", from: 900, to: 60, ms: 260, attack: 2, decay: 258, vol: 0.85 });
+    else PAD.sfx("err");
+  }
+
+  function rise(h, now) {
+    /* 0 = hidden, 1 = fully up; a mine comes up a little slower so it can be read */
+    var k = (now - h.t) / (h.kind === "mine" ? 200 : 120);
+    if (h.s === "rise") return Math.min(1, k);
+    if (h.s === "up") return 1;
+    if (h.s === "sink") return Math.max(0, 1 - k);
+    if (h.s === "hit") return 1;
+    return 0;
+  }
+
+  function boom(cx, cy, age) {
+    var k = Math.min(1, age / 260), r = 3 + 11 * k;
+    for (var i = 0; i < 8; i++) {
+      var a = i * Math.PI / 4 + age / 150;
+      g.fillStyle = i % 2 ? MID : INK;
+      g.fillRect(Math.round(cx + Math.cos(a) * r) - 1, Math.round(cy + Math.sin(a) * r * 0.7) - 1, 2, 2);
+    }
+    oval(cx, cy, Math.round(6 + 7 * k), Math.round(4 + 5 * k), MID);
+    oval(cx, cy, Math.round(4 + 5 * k), Math.round(3 + 3 * k), DARK);
+    oval(cx, cy, Math.round(2 + 3 * k), Math.round(1 + 2 * k), INK);
+    if (age < 120) { g.fillStyle = PAPER; g.fillRect(cx - 1, cy - 1, 2, 2); }
+  }
+
+  /* the tell: the rim of the hole swells and a few crumbs twitch, four tones, no sprite yet.
+     It says "something is coming out here", never what: a mine and a crowned mole twitch alike. */
+  function tellMark(h, now, cx, cy) {
+    var k = Math.min(1, (now - h.t) / TELL_MS);
+    var side = Math.floor(now / 60) % 2;
+    oval(cx, cy - 1, Math.round(3 + 7 * k), Math.round(1 + 2 * k), MID);
+    oval(cx, cy - 2, Math.round(2 + 4 * k), Math.round(1 + k), DARK);
+    g.fillStyle = INK;
+    g.fillRect(cx - 10 + side, cy - 3 - side, 2, 1);
+    g.fillRect(cx + 8 - side, cy - 2 - (1 - side), 2, 1);
+    g.fillStyle = DARK;
+    g.fillRect(cx - 4 + side, cy - 4 - side, 1, 1);
+    g.fillRect(cx + 3 - side, cy - 5 + side, 1, 1);
+    /* near the end one clod lifts off, so the rise reads as its landing */
+    if (k > 0.55) {
+      var u = (k - 0.55) / 0.45;
+      g.fillStyle = side ? MID : DARK;
+      g.fillRect(cx - 1, cy - 5 - Math.round(7 * u), 2, 2);
+    }
+  }
+
+  function draw(now) {
+    if (!L) return;
+    paintHudCanvas();
+    paintBack();
+    g.imageSmoothingEnabled = false;
+    g.drawImage(hudCv, 0, 0);
+    g.drawImage(backCv, 0, L.hud);
+    /* the field keeps its 120 x 150 pixels; the sky and soil around it are scenery, out of the moles' reach */
+    g.save();
+    g.beginPath(); g.rect(L.x0, L.hud, W, H); g.clip();
+    g.translate(L.x0, L.hud);
+    if (now < shakeUntil) g.translate(Math.round(Math.sin(now / 18) * 2), Math.round(Math.cos(now / 15) * 2));
+    g.fillStyle = PAPER; g.fillRect(-4, -4, W + 8, H + 8);
+    g.fillStyle = MID; tufts.forEach(function (t) { g.fillRect(t[0], t[1], 1, 2); g.fillRect(t[0] + 2, t[1] - 1, 1, 3); });
+    holes.forEach(function (h, i) {
+      var cx = h.x + 20, cy = h.y + 34;
+      if (h.scorch) {
+        g.save(); g.beginPath(); g.rect(h.x, h.y, CW, CH); g.clip();
+        oval(cx, cy, 18, 7, DARK);
+        g.fillStyle = INK;
+        g.fillRect(cx - 15, cy - 2, 4, 1); g.fillRect(cx + 10, cy + 2, 5, 1); g.fillRect(cx + 1, cy + 5, 3, 1);
+        g.restore();
+      }
+      oval(cx, cy, 16, 6, MID);
+      oval(cx, cy, 14, 4, INK);
+      if (h.s === "tell") tellMark(h, now, cx, cy);
+      var r = rise(h, now);
+      if (r > 0) {
+        var top = cy - 28 * r + 2 - (h.s === "hit" && h.kind === "mole" ? -6 : 0);
+        g.save(); g.beginPath(); g.rect(h.x, h.y - 20, CW, cy - h.y + 20); g.clip();
+        if (h.kind === "mine") {
+          if (h.s !== "hit") {
+            blit(SP.mine, cx - 16, top - 2);
+            /* the fuse tip blinks while the mine is up */
+            g.fillStyle = Math.floor(now / 110) % 2 ? MID : INK;
+            g.fillRect(cx + 7, top - 2, 2, 2);
+          }
+        } else {
+          blit(h.s === "hit" ? SP.dizzy : SP.mole, cx - 16, top - 2);
+          if (h.helmet && h.s !== "hit") blit(SP.helmet, cx - 16, top - 2);
+          if (h.thief && h.s !== "hit") { g.fillStyle = DARK; g.fillRect(cx - 8, top + 9, 16, 2); }
+          if (h.gold && h.s !== "hit") {
+            blit(SP.crown, cx - 8, top - 8);
+            if (Math.floor(now / 150) % 2) blit(SP.spark, cx + 8, top - 6, 1);
+          }
+        }
+        g.restore();
+        if (h.kind === "mole") {
+          if (r === 1 && h.s !== "hit") { blit(SP.paw, cx - 13, cy - 4, 2); blit(SP.paw, cx + 3, cy - 4, 2); }
+          if (h.s === "hit") {
+            var a = (now - h.t) / 90;
+            blit(SP.spark, cx - 3 + Math.round(Math.cos(a) * 12), top - 4 + Math.round(Math.sin(a) * 3), 1);
+            blit(SP.spark, cx - 3 - Math.round(Math.cos(a) * 12), top - 4 - Math.round(Math.sin(a) * 3), 1);
+          }
+        }
+      }
+    });
+    holes.forEach(function (h) {
+      if (h.s !== "run") return;
+      var from = holes[h.runFrom], to = holes[h.runTo], q = Math.min(1, (now - h.t) / 250);
+      var x1 = from.x + 20, y1 = from.y + 20, x2 = to.x + 20, y2 = to.y + 20;
+      g.fillStyle = DARK;
+      for (var d = 0; d < 5; d++) {
+        var u = Math.min(1, q + (d - 2) * 0.07);
+        g.fillRect(Math.round(x1 + (x2 - x1) * u), Math.round(y1 + (y2 - y1) * u), 3, 2);
+      }
+      blit(SP.mole, x1 + (x2 - x1) * q - 16, y1 + (y2 - y1) * q - 16);
+      g.fillStyle = DARK; g.fillRect(Math.round(x1 + (x2 - x1) * q - 8), Math.round(y1 + (y2 - y1) * q - 7), 16, 2);
+    });
+    hammers = hammers.filter(function (m) { return now - m.t < 260; });
+    hammers.forEach(function (m) {
+      var h = holes[m.i], cx = h.x + 20, cy = h.y + 34;
+      /* head lands on the mole's head, on the mine, or on the ground for a miss */
+      var land = m.mine ? cy - 8 : m.helm ? cy - 22 : m.hit ? cy - 16 : cy + 2;
+      if (now - m.t < 70) blit(SP.raised, cx - 14, land - 46);
+      else blit(SP.strike, cx - 6, land - 32);
+    });
+    /* the blast goes over the hammer, so a mine hit reads at a glance */
+    holes.forEach(function (h) {
+      if (h.kind === "mine" && h.s === "hit") {
+        var cx = h.x + 20, cy = h.y + 34;
+        g.save(); g.beginPath(); g.rect(h.x, h.y - 20, CW, cy - h.y + 20); g.clip();
+        boom(cx, cy - 10, now - h.t);
+        g.restore();
+      }
+    });
+    pops = pops.filter(function (p) { return now - p.t < 600; });
+    pops.forEach(function (p) {
+      var y = Math.round(p.y - (now - p.t) / 30);
+      if (p.n < 0) { blit(SP.minus, p.x - 4, y, 1); number(-p.n, p.x, y); }
+      else { blit(SP.plus, p.x - 4, y, 1); number(p.n, p.x, y); }
+    });
+    g.restore();
+  }
+
+  /* now: when the dirt starts to twitch; at: when the mole would have risen without the tell */
+  function profileAt(at) {
+    if (MODE !== "level") return Math.min(1, (at - startAt) / RUN_MS);
+    var data = LEVELS[levelNo - 1], progress = Math.max(0, Math.min(1, (at - startAt) / LEVEL_MS));
+    return data.p0 + (data.p1 - data.p0) * progress;
+  }
+  function spawn(now, at, p) {
+    var data = MODE === "level" ? LEVELS[levelNo - 1] : null;
+    var cap = data ? data.cap : (p < 0.33 ? 3 : 4);
+    var up = holes.filter(function (h) { return h.kind === "mole" && h.s !== "down" && h.s !== "runTarget"; }).length;
+    if (up >= cap) return;
+    var free = holes.filter(function (h) { return h.s === "down"; });
+    if (!free.length) return;
+    var h = free[Math.floor(Math.random() * free.length)];
+    h.kind = "mole"; h.helmet = false; h.gold = false; h.thief = false; h.escaped = false; h.runStay = 0;
+    h.s = at > now ? "tell" : "rise"; h.t = now; h.riseAt = at;
+    h.stay = 520 + 420 * (1 - p) + Math.random() * 140; /* slower late game (owner, 11-27) */
+    var goldChance = data ? (data.gold ? 0.06 + 0.04 * p : 0) : (at - startAt > 15000 ? 0.06 + 0.04 * p : 0);
+    if (Math.random() < goldChance) { h.gold = true; h.stay *= 0.65; }
+    else h.helmet = data ? (data.helmet && Math.random() < 0.22) : (at - startAt > 8000 && Math.random() < 0.22);
+    /* a helmet takes two hits, so it stays long enough for two even at full speed (owner, 11-27) */
+    if (h.helmet) h.stay = Math.max(h.stay, 850 + Math.random() * 150);
+    if (data && data.thief && Math.random() < 0.18) {
+      h.thief = true; h.runStay = h.stay; h.stay *= 0.7;
+    }
+  }
+
+  function spawnMine(now, at) {
+    if (MODE === "level" && !LEVELS[levelNo - 1].mines) return;
+    if (holes.some(function (h) { return h.kind === "mine" && h.s !== "down"; })) return;
+    var free = holes.filter(function (h) { return h.s === "down" && now - h.lastTap > 300; });
+    if (!free.length) return;
+    var h = free[Math.floor(Math.random() * free.length)];
+    h.kind = "mine"; h.helmet = false; h.gold = false; h.thief = false; h.escaped = false; h.runStay = 0;
+    h.s = at > now ? "tell" : "rise"; h.t = now; h.riseAt = at; h.stay = 900;
+    if (h.s === "rise") fuseSound();
+  }
+
+  function beginThiefRun(h, fromIndex, now) {
+    var free = holes.map(function (hole, i) { return hole.s === "down" && i !== fromIndex ? i : -1; }).filter(function (i) { return i >= 0; });
+    if (!free.length) { h.s = "down"; return; }
+    h.runTarget = free[Math.floor(Math.random() * free.length)];
+    holes[h.runTarget].s = "runTarget";
+    h.runFrom = fromIndex; h.runTo = h.runTarget; h.s = "run"; h.t = now;
+    thiefRuns++;
+  }
+  function step(now, p) {
+    holes.forEach(function (h) {
+      var upMs = h.kind === "mine" ? 200 : 120;
+      if (h.s === "run" && now - h.t >= 250) {
+        var dest = holes[h.runTarget], source = h;
+        dest.kind = "mole"; dest.helmet = source.helmet; dest.gold = source.gold; dest.thief = true;
+        dest.escaped = true; dest.runStay = source.runStay; dest.stay = source.runStay;
+        dest.s = "rise"; dest.t = now; dest.riseAt = now; dest.lastTap = source.lastTap;
+        source.s = "down"; source.thief = false;
+      } else if (h.s === "tell" && now >= h.riseAt) {
+        h.s = "rise"; h.t = h.riseAt;
+        if (h.kind === "mine") fuseSound();
+      }
+      else if (h.s === "rise" && now - h.t >= upMs) { h.s = "up"; h.t = now; }
+      else if (h.s === "up" && now - h.t >= h.stay) {
+        h.s = "sink"; h.t = now;
+        if (h.kind === "mole") combo = 0;
+      }
+      else if (h.s === "sink" && now - h.t >= upMs) {
+        if (h.kind === "mole" && h.thief && !h.escaped) beginThiefRun(h, holes.indexOf(h), now);
+        else h.s = "down";
+      }
+      else if (h.s === "hit" && now - h.t >= 420) { h.s = "down"; }
+    });
+    if (dying) {
+      if (now >= endAt) finish("mine");
+      return;
+    }
+    /* each spawn is decided TELL_MS early, so the dirt can twitch first; the rise keeps the old
+       moment, and the next one is counted from that same moment as before */
+    if (now >= nextSpawn - TELL_MS) {
+      var at = Math.max(nextSpawn, now), ps = at === now ? p : profileAt(at);
+      spawn(now, at, ps);
+      nextSpawn = at + 380 + 560 * (1 - ps) + Math.random() * 140;
+    }
+    if (now >= nextMine - TELL_MS) {
+      var atMine = Math.max(nextMine, now), pm = atMine === now ? p : profileAt(atMine);
+      spawnMine(now, atMine);
+      nextMine = atMine + 2600 + 1400 * (1 - pm) + Math.random() * 600;
+    }
+    var sec = Math.ceil((endAt - now) / 1000);
+    if (sec !== lastSec) {
+      lastSec = sec; setClock(Math.max(0, sec));
+      if (sec <= 5 && sec > 0) PAD.sfx("tick");
+    }
+    if (now >= endAt) finish("time");
+  }
+
+  function whack(i) {
+    if (!playing || dying) return;
+    var now = performance.now(), h = holes[i];
+    taps++; h.lastTap = now;
+    var m = { i: i, t: now, hit: false }; hammers.push(m);
+    if ((h.s === "rise" || h.s === "up") && rise(h, now) > 0.4) {
+      m.hit = true;
+      if (h.kind === "mine") {
+        m.mine = true;
+        minesHit++; score = Math.max(0, score - 2); combo = 0;
+        h.s = "hit"; h.t = now; h.scorch = true;
+        shakeUntil = now + 180;
+        pops.push({ x: h.x + 18, y: h.y + 2, n: -2, t: now });
+        boomSound();
+        if (MODE === "endless") {
+          dying = true; endedAt = now; endAt = now + 650; lastSec = -1; setClock(1);
+        }
+        return;
+      }
+      hits++;
+      if (MODE === "endless") endAt += h.gold ? 3000 : 1000;
+      if (h.helmet) { h.helmet = false; h.stay = Math.max(h.stay + 300, now - h.t + 600); PAD.sfx("hit"); m.hit = false; m.helm = true; return; }
+      combo++; if (combo > maxCombo) maxCombo = combo;
+      var add = h.thief && h.escaped ? 3 : (h.gold ? 3 : (combo % 5 === 0 ? 2 : 1));
+      score += add; h.s = "hit"; h.t = now;
+      pops.push({ x: h.x + 18, y: h.y + 2, n: add, t: now });
+      hitSound(add);
+    } else { combo = 0; PAD.sfx("miss"); }
+  }
+
+  function start(mode) {
+    MODE = mode === "endless" ? "endless" : (mode === "level" ? "level" : "60");
+    screen = "play";
+    titleUnmount();
+    var now = performance.now();
+    score = 0; combo = 0; hits = 0; taps = 0; minesHit = 0; maxCombo = 0; shakeUntil = 0; dying = false; endedAt = 0;
+    startAt = now;
+    endAt = now + (MODE === "60" ? RUN_MS : MODE === "level" ? LEVEL_MS : ENDLESS_START_MS);
+    nextSpawn = now + 400; nextMine = now + (MODE === "level" ? 2500 : 8000); lastSec = -1; thiefRuns = 0;
+    holes.forEach(function (h) {
+      h.s = "down"; h.riseAt = 0; h.helmet = false; h.gold = false; h.kind = "mole";
+      h.lastTap = 0; h.scorch = false; h.thief = false; h.escaped = false; h.runStay = 0;
+    });
+    hammers = []; pops = [];
+    setClock((endAt - now) / 1000);
+    document.getElementById("bests").classList.add("hide");
+    document.getElementById("ot").classList.remove("hide");
+    document.getElementById("op").classList.remove("hide");
+    document.getElementById("ov").classList.add("hide");
+    playing = true; PAD.sfx("ok");
+  }
+  function finish(reason) { transition(function () { finishScreen(reason); }); }
+  function finishScreen(reason) {
+    if (!playing) return;
+    playing = false; dying = false;
+    var endNow = endedAt || performance.now();
+    var elapsed = Math.max(0, Math.round((endNow - startAt) / 1000));
+    var record;
+    if (MODE === "level") {
+      screen = "tally";
+      var data = LEVELS[levelNo - 1], earned = starsFor(score, data.target), old = stars[levelNo - 1];
+      record = !levelSaveProtected && earned > old;
+      if (!levelSaveProtected && record) {
+        stars[levelNo - 1] = earned;
+        PAD.save("levels", { v: 1, stars: stars.slice() });
+      }
+      document.getElementById("op").textContent = tf("levelResult", { s: score, n: earned }) +
+        (record ? "\n" + TXT.newStars : "");
+      document.getElementById("ot").textContent = earned ? TXT.levelDone : TXT.over;
+      var results = [];
+      if (stars[levelNo - 1] >= 1 && levelNo < 10) results.push({ label: TXT.next, fn: function () { levelNo++; transition(showLevelCard); } });
+      results.push({ label: TXT.levelAgain, fn: function () { transition(function () { start("level"); }); }, wide: results.length === 0 });
+      results.push({ label: TXT.levels, fn: function () { transition(showLevels); }, wide: true });
+      setButtons(results);
+    } else if (MODE === "60") {
+      screen = "tally";
+      record = score > best60;
+      if (record) { best60 = score; PAD.save("best60", best60); }
+      document.getElementById("op").innerHTML = tx("got", score) + "<br>" +
+        tf("result", { h: hits, t: taps, c: maxCombo, m: minesHit, r: rank60(score) }) +
+        (record || !best60 ? "" : tx("bestline", best60));
+      $t("ot", record ? "record" : "over");
+    } else {
+      screen = "tally";
+      var recScore = score > bestEndless, recTime = elapsed > bestEndlessTime && score > 0;
+      record = recScore || recTime;
+      if (recScore) { bestEndless = score; PAD.save("bestEndless", bestEndless); }
+      if (recTime) { bestEndlessTime = elapsed; PAD.save("bestEndlessTime", bestEndlessTime); }
+      document.getElementById("op").innerHTML = tf("endlessGot", { t: fmtTime(elapsed), s: score }) + "<br>" +
+        tf("result", { h: hits, t: taps, c: maxCombo, m: minesHit, r: rankEndless(elapsed) }) +
+        (record || (!bestEndlessTime && !bestEndless) ? "" : tf("bestlineEndless", { t: fmtTime(bestEndlessTime), s: bestEndless }));
+      $t("ot", record ? "record" : (reason === "mine" ? "boom" : "over"));
+    }
+    setClock(0);
+    document.getElementById("bests").classList.add("hide");
+    if (MODE !== "level") setButtons([
+      { label: TXT.again, fn: function () { transition(function () { start(MODE); }); } },
+      { label: TXT.modes, fn: showMenu }
+    ]);
+    document.getElementById("ov").classList.remove("hide");
+    PAD.sfx(record ? "win" : "lose");
+  }
+
+  function loop(now) {
+    /* the iPhone can size the page after the app starts, with no resize event: fit again on any frame that sees a new box */
+    if (stageEl.clientWidth !== lastCW || stageEl.clientHeight !== lastCH) fit();
+    if (playing) step(now, profileAt(now));
+    draw(now);
+    requestAnimationFrame(loop);
+  }
+
+  function fit() {
+    var r = stageEl.getBoundingClientRect(), w = r.width, h = r.height;
+    L = frameLayout(w, h);
+    cv.width = L.W; cv.height = L.H;
+    /* no rounding: a rounded width leaves a hairline of paper down each side on an iPhone; rows are rounded up */
+    cv.style.width = (L.W * L.k) + "px";
+    cv.style.height = (L.H * L.k) + "px";
+    cv.style.left = (-(L.W * L.k - w) / 2) + "px";
+    cv.style.top = (-(L.H * L.k - h) / 2) + "px";
+    g.imageSmoothingEnabled = false;
+    lastCW = stageEl.clientWidth; lastCH = stageEl.clientHeight;
+    hudKey = ""; backKey = "";
+  }
+
+  cv.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    var r = cv.getBoundingClientRect();
+    var x = (e.clientX - r.left) * L.W / r.width - L.x0;
+    var y = (e.clientY - r.top) * L.H / r.height - L.hud;
+    /* the sky and soil bands are scenery: a tap there never whacks a mole */
+    if (x < 0 || x >= W || y < 0 || y >= H) return;
+    y -= TOP; if (y < 0) y = 0;
+    var col = Math.min(2, Math.floor(x / CW)), row = Math.min(2, Math.floor(y / CH));
+    whack(row * 3 + col);
+  });
+
+  /* tests only: a read-only snapshot of the nine holes (state, kind, and how long a tell has left);
+     the game never reads it, and the copy it returns cannot change anything */
+  window.__mole = function () {
+    return {
+      playing: playing, mode: MODE, level: levelNo, screen: screen, score: score, combo: combo,
+      stars: stars.slice(), starsFor: starsFor, thiefRuns: thiefRuns, taps: taps,
+      sel: sel, titleNote: titleMenu ? titleNote() : "", hud: { score: score, combo: combo, clock: Math.max(0, Math.ceil(clockLeft)), best: hudBestText() },
+      buttons: curItems.map(function (it) { return { label: it.label, locked: !!it.locked, wide: !!it.wide }; }),
+      holes: holes.map(function (h) {
+        return { s: h.s, kind: h.kind, helmet: h.helmet, gold: h.gold, thief: !!h.thief, escaped: !!h.escaped, runTarget: h.runTarget,
+          tellLeft: h.s === "tell" ? Math.max(0, h.riseAt - performance.now()) : 0 };
+      })
+    };
+  };
+  /* tests only: the pure layout, so a test can check coverage without a browser */
+  window.__moleLayout = frameLayout;
+
+  PAD.load("best60").then(function (v) { best60 = +v || 0; showBests(); });
+  PAD.load("bestEndless").then(function (v) { bestEndless = +v || 0; });
+  PAD.load("bestEndlessTime").then(function (v) { bestEndlessTime = +v || 0; showBests(); });
+  PAD.load("levels").then(function (v) {
+    if (v && typeof v === "object" && +v.v > 1) {
+      levelSaveProtected = true; stars = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; refreshLevelList(); return;
+    }
+    var valid = v && v.v === 1 && Array.isArray(v.stars) && v.stars.length === 10 &&
+      v.stars.every(function (n) { return typeof n === "number" && n % 1 === 0 && n >= 0 && n <= 3; });
+    stars = valid ? v.stars.slice() : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    refreshLevelList();
+  }, function () { stars = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; refreshLevelList(); });
+  showTitle();
+  addEventListener("resize", fit); fit();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
