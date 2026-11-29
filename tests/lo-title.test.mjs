@@ -480,7 +480,7 @@ test("frame: the menu stands in the picture's own box, a plate fills it, and box
   }
 });
 
-test("card: the picture framed on paper, buttons under it; keys and taps choose and pick", () => {
+test("card: the picture framed on paper, a turning row of buttons under it; keys choose and pick", () => {
   const f = fake({ dpr: 2 });
   const picks = [], moves = [];
   const art = { w: 156, h: 156, px: new Uint8Array(156 * 156).fill(2) };
@@ -492,15 +492,28 @@ test("card: the picture framed on paper, buttons under it; keys and taps choose 
   f.settle();
   assert.ok(f.palette().every((c) => ["163,173,126", "125,138,88", "74,90,50", "31,42,20"].includes(c)), f.palette().join(" "));
   assert.equal(f.tone(2, 2), 0, "the ground is paper");
-  const b0 = menu.box(0), b1 = menu.box(1), b2 = menu.box(2);
-  assert.ok(b0 && b1 && b2, "every button has a box");
-  assert.equal(b0.y, b1.y, "two buttons a row");
-  assert.ok(b2.y > b0.y, "the third button starts the next row");
+  /* three items: one row that turns; the chosen button and its neighbour have boxes, the far one has none yet */
+  const b0 = menu.box(0), b1 = menu.box(1);
+  assert.ok(b0 && b1, "the chosen button and the next one can be tapped");
+  assert.equal(b0.y, b1.y, "one row");
+  assert.ok(b1.x > b0.x, "the next one is on the right");
+  assert.equal(menu.box(2), null, "the third waits off the side");
   menu.press("right"); assert.equal(menu.index(), 1, "right moves to the next button");
   menu.press("down"); assert.equal(menu.index(), 2, "down moves on too");
   menu.press("a"); assert.deepEqual(picks, [], "a locked button is not picked");
   menu.press("left"); menu.press("left"); menu.press("a");
   assert.deepEqual(picks, [0]);
   assert.deepEqual(moves, [1, 2, 1, 0]);
+  menu.destroy();
+});
+
+test("card with two items: two buttons side by side", () => {
+  const f = fake({ dpr: 1 });
+  const menu = f.LoTitle.mount(f.canvas, { art: { w: 156, h: 156, px: new Uint8Array(156 * 156) }, layout: "card", menu: "buttons",
+    items: [{ label: "AB" }, { label: "CD" }], hint: "A" });
+  f.settle();
+  const b0 = menu.box(0), b1 = menu.box(1);
+  assert.ok(b0 && b1);
+  assert.equal(b0.y, b1.y); assert.equal(b0.w, b1.w); assert.ok(b1.x > b0.x + b0.w - 1);
   menu.destroy();
 });

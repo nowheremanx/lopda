@@ -884,6 +884,7 @@ var LoTitle = (function () {
   var LOCK = ["..###..", ".#...#.", ".#...#.", "#######", "#..#..#", "#.###.#", "#..#..#", "#.....#", "#######"];
   var ARROWS = ["..#.......#..", ".###......#..", "#####.....#..", "..#.......#..", "..#.....#####", "..#......###.", "..#.......#.."];
   var CURSOR = ["#....", "##...", "###..", "####.", "###..", "##...", "#...."];
+  var CURSOR_L = CURSOR.map(function (r) { return r.split("").reverse().join(""); });
 
   function mount(canvas, opts) {
     var o = {}, ready = false, cw = 1, ch = 1, dpr = 1, K = 1, N = 2, F = 1, NF = 2, cropX = 0;
@@ -992,6 +993,14 @@ var LoTitle = (function () {
     /* menu "buttons": two boxes a row (one when there is one item), the last one centred when it is alone in its row */
     function gridOf() {
       var n = items().length, cols = n > 1 ? 2 : 1, rows = Math.ceil(n / cols), gap = 3 * N, bh = INK + 8 * N;
+      /* more than two: one row that turns left and right (the chosen button in the middle, its neighbours faint at the
+         sides), so the menu never takes more than one row from the picture */
+      if (n > 2) {
+        var widest = 0;
+        for (var k = 0; k < n; k++) widest = Math.max(widest, mask(items()[k].label, 1, hasCJK(items()[k].label) ? 2 : 1).w * N);
+        return { carousel: true, cols: 1, rows: 1, gap: gap, bh: bh, h: bh,
+          bw: Math.round(Math.max(cw * 0.3, Math.min(cw * 0.46, widest + 10 * N))) };
+      }
       var bw = cols === 1 ? Math.round(Math.min(cw - 12 * N, Math.max(cw * 0.5, 0))) : Math.round((Math.min(cw - 12 * N, 150 * N) - gap) / 2);
       return { cols: cols, rows: rows, gap: gap, bw: bw, bh: bh, h: rows * bh + (rows - 1) * gap };
     }
@@ -1342,6 +1351,7 @@ var LoTitle = (function () {
        padlock. ui(0) is the words' tone and ui(3) the ground's, the same as the bar */
     function buttons(buf, shx, flash) {
       var its = items(), g = gridOf(), cur = clampIndex(st.pos), i;
+      if (g.carousel) { carousel(buf, g, cur, shx, flash); return; }
       for (i = 0; i < its.length; i++) {
         var row = Math.floor(i / g.cols), col = i % g.cols, inRow = Math.min(g.cols, its.length - row * g.cols);
         var rowW = inRow * g.bw + (inRow - 1) * g.gap, x0 = centred(rowW) + col * (g.bw + g.gap) + (i === cur ? shx : 0);
@@ -1362,6 +1372,30 @@ var LoTitle = (function () {
         plotMask(buf, mk, tx, ty, N, flat(tone));
         if (it.locked) picture(buf, LOCK, tx + mk.right * N + 3 * N, y0 + Math.round((g.bh - 9 * N) / 2), N, on ? ui(2) : ui(1), undefined, 1);
         hits.push({ i: i, x0: x0, y0: y0, x1: x0 + g.bw, y1: y0 + g.bh });
+      }
+    }
+    /* the one-row turn of more than two buttons: the chosen one boxed in the middle, the one before it faint on the left
+       with an arrow, the one after it on the right; a tap on a side turns to that side, a tap in the middle picks */
+    function carousel(buf, g, cur, shx, flash) {
+      var its = items(), bx = centred(g.bw), y0 = inkPrev, y, side;
+      for (y = y0; y < y0 + g.bh && y < ch; y++) buf.fill(ui(0), y * cw + Math.max(0, bx + shx), y * cw + Math.min(cw, bx + shx + g.bw));
+      function word(it, x0, x1, tone) {
+        var room = x1 - x0, mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, room, N));
+        var tw = (mk.right - mk.left + 1) * N, tx = x0 + Math.round((room - tw) / 2) - mk.left * N;
+        if (tw > room) return;   /* a neighbour too long for its side shows only its arrow */
+        plotMask(buf, mk, tx, y0 + Math.round((g.bh - (mk.bot - mk.top + 1) * N) / 2) - mk.top * N, N, flat(tone));
+      }
+      var it = its[cur];
+      word(it, bx + shx + 2 * N, bx + shx + g.bw - 2 * N, it.locked ? ui(2) : flash ? ui(2) : ui(3));
+      hits.push({ i: cur, x0: bx, y0: y0, x1: bx + g.bw, y1: y0 + g.bh });
+      var ay = y0 + Math.round((g.bh - 7 * N) / 2);
+      for (side = -1; side <= 1; side += 2) {
+        var j = cur + side;
+        if (j < 0 || j >= its.length) continue;
+        var x0 = side < 0 ? 2 * N : bx + g.bw + 4 * N, x1 = side < 0 ? bx - 4 * N : cw - 2 * N;
+        picture(buf, side < 0 ? CURSOR_L : CURSOR, side < 0 ? x0 : x1 - 5 * N, ay, N, ui(1), undefined, 1);
+        word(its[j], side < 0 ? x0 + 8 * N : x0, side < 0 ? x1 : x1 - 8 * N, ui(2));
+        hits.push({ i: j, x0: x0, y0: y0, x1: x1, y1: y0 + g.bh });
       }
     }
     /* menu "list": every item at once, one row each, the chosen one big with a cursor beside it; no rolling */
