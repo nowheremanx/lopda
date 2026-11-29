@@ -56,7 +56,7 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 | --- | --- |
 | `art` | the picture, `{w, h, px, paint?, fps?}`. `px` is a `Uint8Array` of tone indices. Leave the app's name out of it when you pass `title`. |
 | `paint(px, t)` | optional `art` function called before each picture redraw, with the same `px` array and seconds since mounting. It must only write tone indices 0-3 into `px`, must not resize it, and should stay cheap. |
-| `fps` | optional `art` frame-rate cap for `paint` and picture redraws (default 30). Menu motion still updates on every animation frame. |
+| `fps` | optional `art` frame-rate cap for `paint` and picture redraws (default 30; 10–15 is enough for most scenes, like rain or stars). Menu motion still updates on every animation frame. |
 | `title` | optional `{text, sub?, x?, y?, w?}`: the name painted into the sky, four LCD pixels a font pixel (fewer when it is wider than `w`), and `sub` under it at half that size. `x`, `y`, `w` are in picture pixels; without `x` the name is centred. |
 | `items` | `[{label, status?, locked?, reason?}]`. `status` is the bar's line while that item is chosen (a run's level and cash). A `locked` item is a tone darker with a padlock; picking it shakes the word, shows `reason` on the bar for 1.5 s and calls `onLocked`, never `onPick`. |
 | `index` | the chosen item at first. |
@@ -64,6 +64,7 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 | `hint` | the keys, drawn after the up and down arrows this file draws (so leave the arrows out of the text). |
 | `maxScale` | optional: the largest size of the big word, in LCD pixels a font pixel (5 without it). |
 | `calm` | optional: the picture row from which the menu may cover it (default two thirds down). |
+| `focus` | optional: the picture row holding the subject; short screens: set focus to your subject's row. |
 | `onMove(i)`, `onPick(i)`, `onLocked(i)` | item `i` became the chosen one; was picked; was picked but is locked. Play the sounds here. |
 
 ## The layout
@@ -73,6 +74,9 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 - The fog starts a little above the calm row and is near ink behind the menu, so the words read on any picture.
   Draw the picture with its lower third calm (ground, water, a floor) and keep the name and the subject in the upper
   two thirds. The menu stands between the calm row and the bar when there is room, else it hangs off the bar.
+- On a short screen, `art.focus` can keep a subject in view: when that picture row would fall below the fog, the
+  picture is cropped from the top so the row sits about four picture pixels above the fog. This moves the picture
+  and its ground, but not the title text.
 - The big word is as large as fits the width while the menu keeps off the picture's upper 40 percent; `maxScale`
   caps it at 5 LCD pixels a font pixel unless the app asks for another size.
 - Every pixel is one of the four tones, written with `putImageData` (no `drawImage`, UI.md section 9). With a still

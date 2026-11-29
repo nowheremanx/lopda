@@ -172,8 +172,8 @@ var LoTitle = (function () {
 
   function mount(canvas, opts) {
     var o = {}, ready = false, cw = 1, ch = 1, dpr = 1, K = 1, N = 2, F = 1, NF = 2, cropX = 0;
-    var bg = null, frame = null, img = null, u32 = null, ctx2d = null;
-    var aw = 0, ah = 0, calm = 0, S = 4, INK = 0, BIG = 0;
+    var bg = null, frame = null, img = null, u32 = null, ctx2d = null, scenePic = null;
+    var aw = 0, ah = 0, calm = 0, cropY = 0, S = 4, INK = 0, BIG = 0;
     var stripTop = 0, edge = 1, recY = 0, hintY = 0, inkPrev = 0, slotName = 0, inkNext = 0;
     var fogTop = 0, fogSpan = 1, paintTop = 0, fogAdd = null, dust = null, groundBase = null;
     var softTop = 0, softRamp = 1, clipBot = 0;   /* a word thins out above softTop and hides under the bar */
@@ -284,33 +284,45 @@ var LoTitle = (function () {
       if (canvas.width !== cw) canvas.width = cw;
       if (canvas.height !== ch) canvas.height = ch;
       aw = art ? art.w : 0; ah = art ? art.h : 0;
-      calm = o.calm !== undefined ? o.calm : Math.round(ah * 2 / 3);
+      var baseCalm = o.calm !== undefined ? o.calm : Math.round(ah * 2 / 3);
       K = aw ? Math.max(1, Math.ceil(cw / aw)) : 1;
       N = Math.max(2, Math.round(2 * dpr)); F = Math.max(1, Math.round(N / 2)); NF = Math.max(2, N - 1);
       cropX = Math.max(0, Math.round((aw * K - cw) / 2));
       var cell = cellH(), inkF = (cell - 1) * NF;
       INK = (cell - 1) * N;
       edge = Math.min(K, Math.max(2, Math.round(3 * dpr)));
-      stripTop = ch - (edge + 2 * inkF + 4 * NF);
-      recY = stripTop + edge + NF;
-      hintY = recY + inkF + Math.round(1.6 * NF);
-      /* the biggest chosen word that fits the width and keeps the menu off the picture's upper 40 percent;
-         maxScale caps it, in LCD (CSS) pixels a font pixel; without it the cap is 5 */
-      var cap = o.maxScale > 0 ? Math.max(2, Math.floor(o.maxScale * dpr / F)) : Math.max(2, Math.floor(5 * dpr / F)), clear = Math.round(ah * 0.4) * K;
-      S = 2;
-      for (var sc = cap; sc > 2; sc--) if (fits(sc) && menuStart(sc) >= clear) { S = sc; break; }
-      BIG = Math.round(11.5 * S) * F;
-      inkPrev = menuStart(S);
-      slotName = inkPrev + INK + 4 * N;
-      inkNext = slotName + BIG + 4 * N;
-      /* the fog rises a little above the calm part of the picture and is thick before the menu */
-      fogTop = Math.max(0, Math.min(inkPrev - 12 * K, Math.round(calm * 0.84) * K));
-      fogSpan = Math.max(1, inkPrev - fogTop);
-      /* what a frame repaints: from where a rolling word can still show (it is gone softRamp above softTop) down */
-      paintTop = Math.max(0, inkPrev - 13 * N);
+      function measure() {
+        stripTop = ch - (edge + 2 * inkF + 4 * NF);
+        recY = stripTop + edge + NF;
+        hintY = recY + inkF + Math.round(1.6 * NF);
+        /* the biggest chosen word that fits the width and keeps the menu off the picture's upper 40 percent;
+           maxScale caps it, in LCD (CSS) pixels a font pixel; without it the cap is 5 */
+        var cap = o.maxScale > 0 ? Math.max(2, Math.floor(o.maxScale * dpr / F)) : Math.max(2, Math.floor(5 * dpr / F)), clear = Math.round(ah * 0.4) * K;
+        S = 2;
+        for (var sc = cap; sc > 2; sc--) if (fits(sc) && menuStart(sc) >= clear) { S = sc; break; }
+        BIG = Math.round(11.5 * S) * F;
+        inkPrev = menuStart(S);
+        slotName = inkPrev + INK + 4 * N;
+        inkNext = slotName + BIG + 4 * N;
+        /* the fog rises a little above the calm part of the picture and is thick before the menu */
+        fogTop = Math.max(0, Math.min(inkPrev - 12 * K, Math.round(calm * 0.84) * K));
+        fogSpan = Math.max(1, inkPrev - fogTop);
+        /* what a frame repaints: from where a rolling word can still show (it is gone softRamp above softTop) down */
+        paintTop = Math.max(0, inkPrev - 13 * N);
+      }
+      cropY = 0;
+      calm = baseCalm;
+      measure();
+      var focus = art && typeof art.focus === "number" && isFinite(art.focus) ? Math.max(0, Math.min(ah - 1, art.focus)) : null;
+      if (focus !== null && ah * K > ch && focus * K > fogTop) {
+        cropY = Math.max(0, Math.min(ah - 1, Math.ceil(focus - fogTop / K + 4)));
+        calm = baseCalm - cropY;
+        measure();
+      }
       cacheFog();
       bg = new Uint8Array(cw * ch);
       frame = new Uint8Array(cw * ch);
+      scenePic = aw ? new Uint8Array(aw * (Math.ceil(ch / K) + 1)) : null;
       ctx2d = canvas.getContext("2d");
       img = ctx2d.createImageData(cw, ch);
       u32 = new Uint32Array(img.data.buffer);
@@ -353,7 +365,7 @@ var LoTitle = (function () {
       groundBase = new Uint8Array(aw * rows);
       for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
         hs ^= hs << 13; hs ^= hs >>> 17; hs ^= hs << 5;
-        if (y >= ah) groundBase[y * aw + x] = ground(x, y);
+        if (y + cropY >= ah) groundBase[y * aw + x] = ground(x, y + cropY);
         var f = fogAt(x, y, y * K + K * 0.5), k = 0;
         if (f > 0) {
           var lv = f * 3;
@@ -376,9 +388,10 @@ var LoTitle = (function () {
       var x, y, rows = Math.ceil(ch / K) + 1, art = o.art;
       softTop = 0; clipBot = 0;
       if (aw) {
-        var pic = new Uint8Array(aw * rows);
+        var pic = scenePic;
         for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
-          var t = y < ah ? art.px[y * aw + x] & 3 : groundBase[y * aw + x];
+          var sourceY = y + cropY;
+          var t = sourceY < ah ? art.px[sourceY * aw + x] & 3 : groundBase[y * aw + x];
           t = Math.min(3, t + fogAdd[y * aw + x]);
           if (dust[y * aw + x] && t > 1) t = 1;
           pic[y * aw + x] = t;
@@ -523,11 +536,13 @@ var LoTitle = (function () {
       if (dead || canvas.isConnected === false || hidden()) return;
       /* an animation starts on the frame after it was asked for, on the frames' own clock */
       t = t || 1e-3;
+      var painted = false;
       if (hasPaint()) {
         if (animationStart === null) animationStart = t;
         var fps = o.art.fps > 0 ? o.art.fps : 30;
         if (lastPaintAt === null || t - lastPaintAt >= 1000 / fps) {
           o.art.paint(o.art.px, Math.max(0, (t - animationStart) / 1000));
+          painted = true;
           lastPaintAt = t;
           scene();
           fullNext = true;
@@ -540,6 +555,11 @@ var LoTitle = (function () {
         var p = (t - st.t0) / st.dur;
         if (p >= 1) { st.pos = st.to; st.moving = false; }
         else st.pos = st.from + (st.to - st.from) * (1 - Math.pow(1 - p, 3));
+      }
+      if (hasPaint() && !painted && !st.moving && !st.shakeT0 && !st.flashT0 && !st.drag &&
+          !fullNext) {
+        kick();
+        return;
       }
       render(t, fullNext);
       fullNext = false;
@@ -567,7 +587,7 @@ var LoTitle = (function () {
         st.shakeT0 = -1;
         st.reasonIdx = i;
         if (st.reasonTimer) clearTimeout(st.reasonTimer);
-        st.reasonTimer = setTimeout(function () { st.reasonIdx = -1; st.reasonTimer = null; kick(); }, REASON_MS);
+        st.reasonTimer = setTimeout(function () { st.reasonIdx = -1; st.reasonTimer = null; fullNext = true; kick(); }, REASON_MS);
         kick();
         if (o.onLocked) o.onLocked(i);
         return;

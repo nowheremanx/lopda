@@ -58,14 +58,14 @@ function fake({ width = 331, height = 359, dpr = 1, script = "sdk/lo-title.js" }
     addEventListener: (type, f) => { docListeners[type] = f; },
     removeEventListener: (type, f) => { if (docListeners[type] === f) delete docListeners[type]; }
   };
-  let nextFrame = 1, clock = 0;
+  let nextFrame = 1, clock = 0, puts = 0;
   let image = null;
   const canvas = {
     width: 0, height: 0, style: {}, isConnected: true,
     getBoundingClientRect: () => ({ left: 0, top: 0, width, height }),
     getContext: () => ({
       createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
-      putImageData(img) { image = img; }
+      putImageData(img) { image = img; puts++; }
     }),
     addEventListener: (type, f) => { listeners[type] = f; },
     removeEventListener: (type, f) => { if (listeners[type] === f) delete listeners[type]; },
@@ -110,7 +110,7 @@ function fake({ width = 331, height = 359, dpr = 1, script = "sdk/lo-title.js" }
   };
   const pixels = () => new Uint8ClampedArray(image.data);
   const visibility = () => { if (docListeners.visibilitychange) docListeners.visibilitychange(); };
-  return { canvas, listeners, win, docListeners, document, frames, LoTitle: ctx.LoTitle, settle, step, visibility, runTimers, rowsOf, palette, hash, pixels };
+  return { canvas, listeners, win, docListeners, document, frames, LoTitle: ctx.LoTitle, settle, step, visibility, runTimers, rowsOf, palette, hash, pixels, putCount: () => puts };
 }
 /* a dark picture: nothing in it is paper, so every paper pixel on the screen is the chosen word's fill */
 const ART = { w: 156, h: 156, px: new Uint8Array(156 * 156).fill(3) };
@@ -247,6 +247,30 @@ test("static covers match the 0.1.2 fixture at every requested size and DPR", ()
   }
 });
 
+test("art.focus lifts a low subject above the fog on a short screen but leaves a tall layout alone", () => {
+  const art = { w: 160, h: 160, px: new Uint8Array(160 * 160), focus: 125 };
+  for (let y = 120; y <= 130; y++) for (let x = 20; x < 140; x++) art.px[y * 160 + x] = 3;
+  const opts = { art, items: [{ label: "Play" }] };
+  const focused = fake({ width: 331, height: 359, dpr: 2 });
+  const plain = fake({ width: 331, height: 359, dpr: 2 });
+  focused.LoTitle.mount(focused.canvas, opts);
+  plain.LoTitle.mount(plain.canvas, { art: { ...art, focus: undefined }, items: opts.items });
+  const pixels = focused.pixels(), plainPixels = plain.pixels(), w = focused.canvas.width;
+  const inkAt = (data, x, y) => {
+    const q = (y * w + x) * 4;
+    return data[q] === 31 && data[q + 1] === 42 && data[q + 2] === 20;
+  };
+  const x = 180;
+  assert.ok(inkAt(pixels, x, 300), "the focused subject is visible above the menu area");
+  assert.ok(!inkAt(plainPixels, x, 300), "without focus the subject remains below the menu area");
+
+  const tallFocus = fake({ width: 386, height: 738 });
+  const tallPlain = fake({ width: 386, height: 738 });
+  tallFocus.LoTitle.mount(tallFocus.canvas, opts);
+  tallPlain.LoTitle.mount(tallPlain.canvas, { art: { ...art, focus: undefined }, items: opts.items });
+  assert.deepEqual(tallFocus.pixels(), tallPlain.pixels(), "a tall screen does not crop the picture");
+});
+
 test("animated art receives its own pixel array and elapsed seconds, and the painted pixels are drawn", () => {
   const f = fake(), px = new Uint8Array(16 * 16).fill(3), calls = [];
   const art = { w: 16, h: 16, px, paint: (got, t) => { calls.push([got, t]); got.fill(0); } };
@@ -296,8 +320,11 @@ test("fps caps paint to about ten times a second at ten fps", () => {
   const f = fake();
   let calls = 0;
   const menu = f.LoTitle.mount(f.canvas, { art: { w: 8, h: 8, px: new Uint8Array(64), fps: 10, paint: () => calls++ }, items: [{ label: "Play" }] });
+  const initialPuts = f.putCount();
   for (let i = 0; i < 70; i++) f.step(16);
   assert.ok(calls >= 10 && calls <= 11, `expected about 10 paints in 1.12 s, got ${calls}`);
+  assert.ok(f.putCount() - initialPuts >= 10 && f.putCount() - initialPuts <= 11,
+    `expected about 10 renders in 1.12 s, got ${f.putCount() - initialPuts}`);
   menu.destroy();
 });
 
