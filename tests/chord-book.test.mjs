@@ -1124,3 +1124,35 @@ test("guitar 1.6.1: Steel, Nylon and Electric clean are three buffered voices; S
   assert.equal(made.buffers.length, 5, "the cache cleared again");
   assert.equal(Buffer.compare(bytesOf(rebuilt), bytesOf(steel)), 0);
 });
+
+test("guitar 1.6.3: Nylon is quieter and darker than Steel; Electric clean louder and brighter", () => {
+  const { Ctx, made } = fakeAudio("running");
+  const g = guitarCtx({ AudioContext: Ctx });
+  const sr = 44100;
+  const play = (tone) => {
+    g.Guitar.setTone(tone);
+    assert.equal(g.Guitar.play([48], 0), true);
+    return made.buffers[made.buffers.length - 1];
+  };
+  /* the audible difference, not just a different buffer: how loud the string still is at 1.2 s (after its attack
+     has gone), and how often it crosses zero between 0.1 s and 0.6 s (a rough brightness, high for a bright voice) */
+  const rms = (data, a, b) => {
+    let s = 0;
+    for (let i = Math.floor(a * sr); i < Math.floor(b * sr); i++) s += data[i] * data[i];
+    return Math.sqrt(s / (Math.floor(b * sr) - Math.floor(a * sr)));
+  };
+  const brightness = (data, a, b) => {
+    let n = 0;
+    for (let i = Math.floor(a * sr) + 1; i < Math.floor(b * sr); i++) if ((data[i] >= 0) !== (data[i - 1] >= 0)) n++;
+    return n / (b - a);
+  };
+  const steel = play(0), nylon = play(1), electric = play(2);
+  const still = (d) => rms(d, 1.2, 1.3);
+  const bright = (d) => brightness(d, 0.1, 0.6);
+  assert.ok(still(nylon) < still(steel) * 0.65, `Nylon decays faster: ${still(nylon)} vs ${still(steel)}`);
+  assert.ok(still(electric) > still(steel) * 1.25, `Electric clean sustains longer: ${still(electric)} vs ${still(steel)}`);
+  assert.ok(bright(nylon) < bright(steel) * 0.9, `Nylon is darker: ${bright(nylon)} vs ${bright(steel)}`);
+  assert.ok(bright(electric) > bright(steel) * 1.1, `Electric clean is brighter: ${bright(electric)} vs ${bright(steel)}`);
+  peaksAtOne(nylon, "Nylon");
+  peaksAtOne(electric, "Electric clean");
+});

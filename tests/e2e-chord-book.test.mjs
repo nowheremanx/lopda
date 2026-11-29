@@ -928,6 +928,11 @@ test("chord-book 1.6.1: the tone row takes effect at once, is saved, and falls b
     const { p, errors } = await open(t, { size });
     const at = (page, i) => page.locator("#tone button").nth(i).evaluate((b) => b.classList.contains("sel"));
     await tap(p, "#chord");
+    await p.evaluate(() => {
+      window.__plays = [];
+      const play = window.Guitar.play;
+      window.Guitar.play = function (notes, gap, ring) { window.__plays.push(notes.slice()); return play.call(window.Guitar, notes, gap, ring); };
+    });
     assert.equal(await text(p, "#toneH"), "音色");
     const tones = p.locator("#tone button");
     assert.equal(await tones.count(), 3, "three 44 px tones");
@@ -939,6 +944,8 @@ test("chord-book 1.6.1: the tone row takes effect at once, is saved, and falls b
     await tap(p, p.locator("#tone button").nth(1));
     assert.equal(await p.evaluate(() => window.Guitar.tone()), 1, "Nylon at once");
     assert.ok(await at(p, 1));
+    assert.deepEqual(await p.evaluate(() => window.__plays[window.__plays.length - 1]),
+      [40, 47, 52, 56, 59, 64], "the preview is a full E major: E B E G# B E");
     await p.waitForTimeout(400);
     assert.equal(await p.evaluate(() => window.__saves.set.tone), 1, "the saved tone");
 
@@ -1109,9 +1116,16 @@ test("chord-book 1.4.5: 连接 can keep only the cards where the chord is the to
   for (const size of [SMALL, LARGE]) {
     const { p, errors } = await open(t, { size });
     await tap(p, "#prog");
-    await fits(p, "#progs", size, "the progressions with the filter row");
+    await fits(p, "#progs", size, "the progressions with the filter in the header");
+    await fits(p, "#progs header", size, "the progression header");
+    const head = await p.evaluate(() => {
+      const h = document.querySelector("#progs header");
+      return { sw: h.scrollWidth, cw: h.clientWidth, title: document.getElementById("gtitle").getBoundingClientRect().width };
+    });
+    assert.ok(head.sw <= head.cw + 1, `the header does not scroll sideways at ${size.width}: ${head.sw} / ${head.cw}`);
+    assert.ok(head.title > 0, "the title keeps a column of its own");
     assert.equal(await p.locator("#glist .card").count(), 15, "C is in 15 progressions");
-    assert.equal(await text(p, "#gfilter"), "只看主和弦");
+    assert.equal(await text(p, "#gfilter"), "主和弦");
     assert.ok(!(await p.locator("#gfilter").evaluate((b) => b.classList.contains("on"))));
     assert.ok(await p.locator("#glist .card", { hasText: "小调终止" }).count() > 0, "the C-as-V card is there");
     /* the list is scrolled, then the filter is turned on: 12 cards, top of the list, the action reads 全部 */
@@ -1124,15 +1138,16 @@ test("chord-book 1.4.5: 连接 can keep only the cards where the chord is the to
     assert.equal(await p.locator("#glist").evaluate((e) => e.scrollTop), 0, "the filtered list starts at the top");
     await tap(p, "#gfilter");
     assert.equal(await p.locator("#glist .card").count(), 15);
-    assert.equal(await text(p, "#gfilter"), "只看主和弦");
+    assert.equal(await text(p, "#gfilter"), "主和弦");
     /* every visit starts with all cards, not the last filter */
     await tap(p, "#gfilter");
     await tap(p, "#gback");
     await tap(p, "#prog");
     assert.equal(await p.locator("#glist .card").count(), 15);
-    assert.equal(await text(p, "#gfilter"), "只看主和弦");
-    assert.ok(await p.locator("#gbar").isVisible(), "the row is back for a chord with a mix");
+    assert.equal(await text(p, "#gfilter"), "主和弦");
+    assert.ok(await p.locator("#gfilter").isVisible(), "the header button is back for a chord with a mix");
     assert.equal(await p.locator("#gfilter").isDisabled(), false);
+    await fits(p, "#progs header", size, "the progression header after a filter visit");
     assert.deepEqual(errors, []);
   }
 
@@ -1159,30 +1174,30 @@ test("chord-book 1.4.5: 连接 can keep only the cards where the chord is the to
   /* English words */
   const en = await open(t, { lang: "en" });
   await tap(en.p, "#prog");
-  assert.equal(await text(en.p, "#gfilter"), "Tonic only");
+  assert.equal(await text(en.p, "#gfilter"), "Tonic");
   await tap(en.p, "#gfilter");
   assert.equal(await text(en.p, "#gfilter"), "All");
   assert.deepEqual(en.errors, []);
 
-  /* a chord with no tonic card hides the row, so the filter can never leave an empty screen */
+  /* a chord with no tonic card hides the header button, so the filter can never leave an empty screen */
   const b = await open(t);
   await tap(b.p, "#chord");
   await b.p.locator("#q").fill("Bdim");
   await tap(b.p, "#qgo");
   await tap(b.p, "#prog");
   assert.equal(await b.p.locator("#glist .card").count(), 1, "Bdim is vii° of the circle, its one progression");
-  assert.ok(!(await b.p.locator("#gbar").isVisible()), "no filter row");
+  assert.ok(!(await b.p.locator("#gfilter").isVisible()), "no filter button in the header");
   assert.ok(await b.p.locator("#gfilter").isDisabled());
   assert.deepEqual(b.errors, []);
 
-  /* every card already tonic (Cmaj7's 2 of 2) is nothing to filter: the row hides, like the zero-tonic case */
+  /* every card already tonic (Cmaj7's 2 of 2) is nothing to filter: the button hides, like the zero-tonic case */
   const m = await open(t);
   await tap(m.p, "#chord");
   await m.p.locator("#q").fill("Cmaj7");
   await tap(m.p, "#qgo");
   await tap(m.p, "#prog");
   assert.equal(await m.p.locator("#glist .card").count(), 2, "Cmaj7's two progressions both make it the tonic");
-  assert.ok(!(await m.p.locator("#gbar").isVisible()), "no filter row when every card is tonic");
+  assert.ok(!(await m.p.locator("#gfilter").isVisible()), "no filter button when every card is tonic");
   assert.ok(await m.p.locator("#gfilter").isDisabled());
   assert.deepEqual(m.errors, []);
 });
@@ -1300,6 +1315,10 @@ test("chord-book 1.4.10: 连接 at capo 2 shows D's progressions and plays them 
   });
   await tap(p, "#prog");
   assert.equal(await text(p, "#gtitle"), "D 的和弦连接 · 变调夹 2");
+  assert.deepEqual(await p.evaluate(() => {
+    const h = document.querySelector("#progs header");
+    return { sw: h.scrollWidth, cw: h.clientWidth, doc: document.documentElement.scrollWidth > innerWidth };
+  }).then((r) => [r.sw <= r.cw + 1, r.doc]), [true, false], "the longer capo title wraps instead of pushing the header sideways");
   const card = p.locator("#glist .card").first();
   assert.equal(await card.locator(".chips").textContent(), "DABmG", "the pop four in the real key");
   assert.equal(await card.locator(".grole").textContent(), "D 在这里是 I");
@@ -1391,6 +1410,10 @@ test("chord-book 1.4.10: the capo's words in English", { skip, timeout: 60000 },
   assert.match(await text(p, "#line"), /^x32010 · Capo 2 · sounds D · /);
   await tap(p, "#prog");
   assert.equal(await text(p, "#gtitle"), "Progressions with D · Capo 2");
+  assert.deepEqual(await p.evaluate(() => {
+    const h = document.querySelector("#progs header");
+    return { sw: h.scrollWidth, cw: h.clientWidth, doc: document.documentElement.scrollWidth > innerWidth };
+  }).then((r) => [r.sw <= r.cw + 1, r.doc]), [true, false], "the English capo title wraps inside the header");
   await tap(p, "#gback");
   await tap(p, "#view"); await tap(p, "#view"); await tap(p, "#view");
   assert.equal(await text(p, "#qname"), "D Ionian (major) · Capo 2 · 1 / 4");
@@ -1966,7 +1989,7 @@ test("chord-book 1.6.2: the real-world notes in English", { skip, timeout: 60000
 
 test("chord-book 1.5.3: the picker's 说明 row opens ten scrolling sections; B and 返回 go back to the picker", { skip, timeout: 60000 }, async (t) => {
   const terms = ["框图", "指板", "度数", "即兴", "常用", "把位", "开放", "延伸音", "避免音", "Shell", "Drop 2", "Rootless",
-    "只看主和弦", "变调夹", "实际", "临时按法", "扫弦", "分解", "静音", "指法", "音色", "现实用法"];
+    "主和弦", "按钮在连接一屏的头部", "变调夹", "实际", "临时按法", "扫弦", "分解", "静音", "指法", "音色", "现实用法"];
   for (const size of [SMALL, LARGE]) {
     const { p, errors } = await open(t, { size });
     await tap(p, "#chord");
@@ -2020,7 +2043,7 @@ test("chord-book 1.5.3: the help screen in English", { skip, timeout: 60000 }, a
     assert.equal(await text(p, "#htitle"), "Help");
     await fits(p, "#help", size, "English help");
     const all = await text(p, "#hbody");
-    for (const term of ["Reading the picture", "Tonic only", "Temporary shape", "Rootless", "Tone", "In use"]) assert.ok(all.includes(term), term);
+    for (const term of ["Reading the picture", "Tonic", "the button sits in the progressions header", "Temporary shape", "Rootless", "Tone", "In use"]) assert.ok(all.includes(term), term);
     assert.deepEqual(errors, []);
   }
 });
