@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-11-28",
+  "generated": "2026-11-29",
   "apps": [
     {
       "spec": "lopda/1",
@@ -876,7 +876,7 @@
         "..2..........2..",
         "................"
       ],
-      "version": "3.1.0",
+      "version": "3.2.0",
       "released": "2026-10-08",
       "updated": "2026-11-28",
       "description": "短篇视觉小说。雨夜的小站，车晚点五十分钟，爸送你去上大学。十分钟读完。",
@@ -893,8 +893,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/rain-station/index.html",
-      "sha256": "a3d811f811bf487772b155e68d90a8a1d0f2c3b5ddd6545973acf6602f889f9f",
-      "bytes": 121172
+      "sha256": "13977c511a07fcd0ec36996415c96a3d26706db6c4d6d3881365ef2ba5118b8c",
+      "bytes": 156576
     },
     {
       "spec": "lopda/1",

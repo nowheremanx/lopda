@@ -68,6 +68,7 @@ function stageApp(sw, sh, onPut) {
     music: { play() {}, stop() {} }, ambience() {}
   };
   const app = boot(APP, { pad, seed: 3, stage: { w: sw, h: sh }, onPut });
+  app.ctx.get("document").removeEventListener = () => {};
   const run = async (n) => { for (let i = 0; i < n; i++) { app.frame(); await app.ctx.get("__yield")(); } };
   const key = async (b) => { on.press.forEach((f) => f(b)); await run(2); on.release.forEach((f) => f(b)); await run(4); };
   /* app-vm's pointer leaves the point in CSS pixels when it is given the default 160 x 144 screen */
@@ -99,11 +100,15 @@ function assertScenery(shot, st, label) {
     assert.ok(paper <= H * 0.6, `${label}: column ${x} is ${paper}/${H} paper`);
   }
 }
-/* the screens with their own bands: title (night), chapter card and log and choice (calm), end card (dawn) */
-const STATES = ["title", "chapter", "log", "choice", "end"];
+/* the title is covered by LoTitle's full-stage canvas; these game-canvas screens still exercise the bands. */
+const STATES = ["chapter", "log", "choice", "end"];
 async function stateShot(sw, sh, state) {
   let shot = null;
-  const { app, run, key } = stageApp(sw, sh, (img) => { shot = img; });
+  const L = LoGame.fillLayout(sw, sh, W, H);
+  const { app, run, key } = stageApp(sw, sh, (img) => {
+    /* LoTitle paints its own full-stage canvas; scenery assertions target lo-game's stage image. */
+    if (img.width === L.w && img.height === L.h) shot = img;
+  });
   await settle();
   await run(10);
   const game = app.ctx.get("game"), STORY = app.ctx.get("STORY"), v = app.ctx.get("SAVE_VERSION");
@@ -125,8 +130,8 @@ async function stateShot(sw, sh, state) {
   return { shot, st: game.stage };
 }
 
-test("rain-station app: is on 3.1.0 and asks lo-game for a fill screen", () => {
-  assert.equal(readJSON("registry/apps/rain-station/manifest.json").version, "3.1.0");
+test("rain-station app: is on 3.2.0 and asks lo-game for a fill screen", () => {
+  assert.equal(readJSON("registry/apps/rain-station/manifest.json").version, "3.2.0");
   const src = readFileSync(join(ROOT, "registry/apps/rain-station/src/player.js"), "utf8");
   assert.match(src, /LoGame\.create\(\{[^}]*fill: true[^}]*bands: paintBands/);
 });
@@ -145,7 +150,7 @@ test("rain-station app: every stage is filled edge to edge", async () => {
   }
 });
 
-test("rain-station app: no bare paper outside the world, on the title, a calm screen or the end card", async () => {
+test("rain-station app: no bare paper outside the world on calm screens or the end card", async () => {
   for (const [sw, sh] of LAYOUTS) {
     for (const state of STATES) {
       const { shot, st } = await stateShot(sw, sh, state);
@@ -186,15 +191,16 @@ test("rain-station app: a tap in the scenery bands is inert; a tap inside the wo
   await tap(80, Math.round(SH * 0.62));
   assert.equal(app.ctx.get("view"), "play", "a tap in the world did not close the log");
 
-  /* the title's menu is in the world; the scenery above and below it does nothing */
+  /* The title canvas covers the scenery. B stays inert; A picks its selected word. */
   game.go("title", null, { fade: false });
   await run(20);
   assert.equal(app.ctx.get("titleOn"), true);
-  await tap(80, 2);
-  assert.equal(app.ctx.get("titleOn"), true, "a tap in the scenery started the story from the title");
-  await tap(80, Math.round(SH * 0.7));   /* the first menu row, in the box */
+  assert.ok(app.ctx.get("titleCanvas"), "LoTitle covers the stage");
+  await key("b");
+  assert.equal(app.ctx.get("titleOn"), true, "B does nothing on the title");
+  await key("a");
   await run(40);                          /* go() fades out before the play scene enters */
-  assert.equal(app.ctx.get("titleOn"), false, "a tap on the title's menu row did not start");
+  assert.equal(app.ctx.get("titleOn"), false, "A starts the story from the title");
 });
 
 test("rain-station app: a band tap leaves a choice alone; a tap on a row picks it", async () => {
