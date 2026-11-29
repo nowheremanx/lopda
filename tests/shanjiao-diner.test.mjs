@@ -696,7 +696,8 @@ test("touch: the title's three items open the item that was tapped", async () =>
   /* Keep the game's original press listeners in this test and roll twice on the shared title. */
   await press("down");
   await press("down");
-  await tap(108, 135);                                // pick the selected 说明 word
+  const b = app.ctx.get("titleMenu").box(2);         // lo-title says where 说明 is
+  await tap(b.x + b.w / 2 - 0.5, b.y + b.h / 2 - 0.5); // pick the selected 说明 word
   await tick(40);
   assert.ok(visited.includes("help"), "说明 opened help, not 新局: " + visited.join(","));
   assert.equal(app.ctx.get("S"), null, "no new game was started");

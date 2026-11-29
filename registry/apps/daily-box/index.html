@@ -1524,6 +1524,16 @@ var LoTitle = (function () {
       set: set,
       index: current,
       redraw: function () { if (dead) return; layout(); fullNext = true; kick(); },
+      /* where a tap reaches item i on the last frame, in CSS pixels of the canvas, or null when it has no place there
+         (a drum shows only the chosen item and its two neighbours); for tests and tutorials that tap the menu */
+      box: function (i) {
+        for (var k = hits.length - 1; k >= 0; k--) {
+          var r = hits[k];
+          if (r.i !== i) continue;
+          return { x: r.x0 / dpr, y: r.y0 / dpr, w: (r.x1 - r.x0) / dpr, h: (r.y1 - r.y0) / dpr };
+        }
+        return null;
+      },
       destroy: destroy
     };
   }
@@ -3102,37 +3112,95 @@ var ART = (function () {
 })();
 </script>
 <script data-src="src/title-art.js">
-/* 每日推箱 / DailyBox: the title picture. MIT License.
-   A 160 x 104 buffer of tones (0 ink, 1 dark, 2 mid, 3 paper): a warehouse at night, crates on their marks, the
-   worker pushing the last one, a wall calendar with one day circled. Made from the owner's 160 x 160 picture,
-   reduced to the four tones and cropped to rows 20-123 (the worker whole); stored packed, 2 bits a pixel, first pixel in the high bits.
-   The flat block the picture kept free for a title is painted over as the scene: the night behind,
-   the lamp's cone opening out to the left, a lid on the two crates the block had cut. It stays quiet
-   so lo-title can paint the app name into the cover. */
-var BOX_TITLE_ART = (function () {
-  var W = 160, H = 104;
-  var PIC = "AIAAAAAAAAAAAAAAAAAAAAAAAAAAVVWQVVFQVVFVRVQAAAAAAAACgACAAAAAAAAAAAAAAAAAAAAAAAAAAVVv/+/lVRVUVVVVQAAAAAAAAoAAgAAAAAAAAAAAAAAAAAAAAAAAAAFW/7///lVUVFRVVVUAAAAAAAKAAIAAAAAAAAAAAAAAAAAAAAAAAAABW/+///+VVBRVFVRVQAAAAAACgACAAAAAAAAAAAAAAAAAAAAAAAAAAW//v///5VUAVUVVBVQAAAAAAoAAgAAAAAAAAAAAAAAAAAAAAAAAAAG///////lVVBVVVVFVAAAAAAKAAIAAAAAAAAAAAAAAAAAAAAAAAAAB///////+VVVBVVRVFVQAAAACgACAAAAAAAAAAAAAAAAAAAAAAAAAAv///////1UVVBVVFVFVAAAAAoAAgAAAAAAAAAAAAAAAAAAAAAAAAAP////////lQVVRVVVUFUAAAAKAAIAAAAAAAAAAAAAAAAAAAAAAAAAD//////v/5VVVVAVVFVVUAAACgACAAAAAAAAAAAAAAAAAAAAAAAAAA//////7//lVVVVVVVVUFUAAAoAAgAAAAAAAAAAAAAAAAAAAAAAAAAP/////+//+VVUVVBVVVUVUAAKAAIAAAAAAAAAAAAAAAAAAAAAAAAAD//////v//1FVVVVAVVVUVUACgACAAAAAAAAAAAAAAAAAAAAAAAAAA//////7//+VVVVVVVVVVVVUAoAAgAAAAAAAAAAAAAAAAAAAAAAAAAP/////+///1VVVVVVUVVVRVUKAAIAAAAAAAAAAAAAAAAAAAAAAAAAD/////+Vf/+VVVVUVVEFVVFVCgACAAAAAAAAAAAAAAAAAAAAAAAAAB/////5b1v/1VVVVUVVVFVVFUoAAgAAAAAAAAAAAAAAAAAAAAAAAAAf////l/vlv+VVVBVRUVVVVVVKAAIAAAAAAAAAAAAAAAAAAAAAAAAAf////W+qvl/5VVVVVQQVVVVVCgACAAAAAAAAAAAAAAAAAAAAAAAAAf///9L6v+vl/VAVVFVZQFVFVUoAAgAAAAAAAAAAAAAAAAAAAAAAAAH///4vr//+vi5VRVVFWVAVUVVKAAIAAAAAAAAAAAAAAAAAAAAAAAAH///8vqqqqr5bVVRVVRqmUVVVSgACAAAAAAAAAAAAAAAAAAAAAAAAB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";
-  var art = null;
-  function picture() {
-    if (art) return art;
-    var b = atob(PIC), rows = [], y, x, i, r;
-    for (y = 0; y < H; y++) {
-      r = "";
-      for (x = 0; x < W; x++) { i = y * W + x; r += (b.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3; }
-      rows.push(r);
-    }
-    art = LoGame.sprite(rows);
-    return art;
+/* The title's cover: 160 x 160 tone indices (0 paper, 1 mid, 2 dark, 3 ink), four pixels a byte, row by row, as
+   base64. A pixel picture drawn for this app's title; the top rows are kept calm for the name, the lower part for
+   the menu (sdk/LO-TITLE.md). */
+var TITLE_COVER = (function () {
+  var B64 =
+    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
+    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
+    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
+    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
+    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
+    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
+    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
+    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
+    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
+    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
+    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
+    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
+    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
+    "//////////////////////////////////////////////////////////////////////////////////////////////////////////////" +
+    "//////////////////////////////////////////////////////////////+Vf///////VVX/////////////+VV///////9VVf///////V" +
+    "b////rqrqqqqqqq6qq6qqqqqqqqqqqqrqquqqqqqqrqqrqqqqqqq6q6//+q6q6qqqqqquqquqqqqqqqqqqqqq6qrqqqqqqq6qq6qqqqqq+quq/" +
+    "qquqv///////qqr/////////////+qq///////+qqv//////66rqqqq/qr///////6qq//////////////qqv///////qqr//////AD6/qqv/6" +
+    "q/q6r/r/+qqv//6quq6rqr///6qr+rqr///6qq/6/+v5RoDv/q/+uqv6uq/6//qqr//+qrquq6q///+qq/q6q/6r+qqv+q+r0FlUb7/v7vqr+r" +
+    "qv+v/6qq///qq6rqvq////qqv6vqv+q/qqr/qvvUZABUb7/vv6q///////+qqv/////////////6qr///////6qq///9BoAAGgf+77+qv/////" +
+    "//qqr////////7////+qq///////+qqv///gVQAFUH/vrrqr9fqqqqr6qq6qqqqqqqqqqqqrqquqqqqqqvqqrqqr+wBQEAv7/vv6q8A+qqqquq" +
+    "quqqqqqqqqqqqqq6qrqqqqqqq6qq6qquvQBUA+vv77+rkFB+qqqvqqrqqqqqqqqqqqqqqqq6qqqqqquqquqqrqbUAL1rvvrr/QVVC+qqq6qq6q" +
+    "qqqqqqqqqqqqqquqqqqqqrqqrqqq6lrgblq/+//9BVAFG6qquqquqqqqqqqqqqqqq6qrqqqqqqq6qq6qquqqu+qqv7vv8BUAAUHqqrqqrqqqqq" +
+    "qqqqqqqqqqq6qqqqqquqquqvrqqmaaqr/uu4GkABZA6qq6qq6qqqqqqqqqqqqrqquqqqqqqrqqrq+u6qVmlaq//+/gGQBUG+qquqquqqr/6qqq" +
+    "qqqqq6qrqqqqqqq6qq/lBuaVppVqv7v/rQFVQarqqrqqrqqrlV6qqqqqqqqqq6qqqqqquqquQFCqWqaaWr/v+5qgFAqm1Vq6qq6qrVAHZZaqqq" +
+    "qvqqvqbqqqqrqq5RVV5WqmmpW//quZagCqWtVpqqquqrlVA6lVVqqqqqqrqqrqqqq6q0FlBeWqppqlu/qrmlqW5arWlVaqqqq5VQf9VVW+mVaq" +
+    "qlqVaqqpqr0GUACmqqaapbWqq5qq66qq6VVVaqqq+VVUHVVakalVpVWqVVqqaqa4CkAAvmqmmqq1WquaqZpqquVVVVqaqv6mkHVVqgQulVpWpV" +
+    "VVqqqqrkBUBbuWpppb+WqrmqWaWqrVVVVVaqlv/6+VVqBZQqlWqlVVVVqqqW3kBVRx+Waavnqaq5qWmpaq1VVVVVqVf8YPaagFUVAqVqlVVVVV" +
+    "qpVtmkAAeC+mq+B5aquaWpqlavlVVVWlpX/AB6ehVQAVStpWVVVVVWpVbZakBvuG9v0KuVarmWqaqVrLVVVWVVpvwAfDAaAABoHlVWVVVVWVlW" +
+    "2pbr62pC+henlWppWqmqpWwPVVaVVVqrgf+5BVAFQKlVVWVVVaVWq9qpq1tW5FB9V5XVeaqpqqquQdVZVVVXV//8O8AVVAOpVVVWVVpVVWuaqa" +
+    "ZvZWkDpaeVVWqWqaqV/AvqlVVVXFVarDWsAUA+qVVVVWVpVVVW2pWWq2pavpqnpVW/pamqX+Bq6lVVVW1VUBg1W1AG5alVVVValVVVVtpWpmtq" +
+    "pllqp/1bQv1Zpb5LptWlVVW1V///9pWuvlapVVVVqBlVVVbZWpZbapZZWqkbqABv2afQeVbVVVVVpVbqqraprrpqblVVWkAAVVVWlWqWW2pWWV" +
+    "aQAYBqAvm+CpVq1VVpVblVpVV2qllqqm2lVaQAAAVVVpWqlqtpWlmoAqQaApQ/8LlWqtVVVlr//5VVdqlZZXptWloAKoqgGWvaqpavZapbwGgV" +
+    "VAAaC4OlqqrlVVWm///lVXalaWpabVWgAAqqgALr+WqWq1aqbAaQAEAABoKuVVqq6lVWW///+VV2lalqlqlaVQACqgAC6v9WlqtaqnApAAAUAF" +
+    "QrmWpWquqlaV/9b/5VtlqpaqVtpVWAKqqgKVqr9ZZraqp0BkAFAVUBtpqqparqqpV/9Vv/qrVqqWqpb1VVaAoCQpVVav6Wf2WqvkBVZKAAG6aa" +
+    "qqlW6qVVf+qr/+q2aqlqqm6VVVZAAAlVVVav5//1arawBVB9AulmmqqqVuqVVb///+H6ulapapb+1VVVoAClVVVVav+qvpa2agADW6uVppqaqq" +
+    "bpVVav///Q/r/VqWpf+lVVVVoGVVVVVVauqq/mtlbgLqqpqqaaqqW/qlVVqv///6qq+Vlp/qlVVVVVpVVVVVVVqqqq/7alqummmWqmmqpb+qWl" +
+    "VVWqqqqqqq/paupVVVVVWlZVVVVVVlaqqq/2qmmqlplWppqlv6pVWVVVVWlVaqqq/r6lZVVVVaVVpVVVVWVVqqqqtqlppVqalaaaW/qlVVWVVV" +
+    "aVVVaqqqvqVVpVVVpVVVpVVVaVVVqqqralqalqmqVmmr+pVVVVaVVpVVVVaqqqpVVVpVWlVVVVZVVpVVVVaqq2lqmqqpqpVpv6lVVVVVWVlVVV" +
+    "VVaqVVVVVVpaVVVVVVZWVVVVVVaqtlqpqqqaqqb/qlVVVVVVaVVVVVVVqVVVVVVVpVVVVVVVaVVVVVVVqrVqqaqqmqpr+pWVVVVVVpaVVVVVVW" +
+    "lVVVVVVZVVVVVVVVVVVVVVVaq2qqmqapqlv6lVaVVVVWlVaVVVVWVVZVVVVZVVVVVVVWkBGVVVVVlVumqpqpaaW/qVVVaVVVqVVVaVVVaVVVVV" +
+    "VVVVVWVVVVWUABVVVVVVVb6VqanqWb+pVVVVaVVlVVVVVVVVVVVVVVVZVVVaVVVVAAABVVVVlVav6Wmmv5v6pVVVVVZWlVVVVVZVVVVVVWVVVV" +
+    "VVVaVVUAqSpBVVaVVqqv6pq1v/q9VVVVVVqVVVVVVVaVVVVVVVpVVVVVVaVgACqqABlZVWqqqr+b9Wur61VVVVWlqVVVVVVWlVVVVVVaVVVVVV" +
+    "VaQAAKqAAClVVqqqqv/+VauAB5VVVWVVZVVVVVVWlVVVVVlaVVVVVVlWQAqqqAKVlVVqqqqrqla8AAH5VVaVVVlVVVVlVWlVVVWlVaVVVVWVVa" +
+    "ACgKBZVWlVVqqqqqprwBqQL5VpVVVWlVVVVVVWVVVaVVVaVVVZVVVaAAABVVVWlVVqqqqqrgGkFAL+lVVVVWlVZVVVVWVVpVVVVaVVpVVVVZAA" +
+    "BlVVVWlVZqqqqtAZQAFQPpVVVVVVqVVVVVVVpVVVVVVaWlVVVVVoAWVVVVVWlpWqqqUBpAAAWAqlVVVVValVVVVVVaVVVVVVVqVVVVVVVqpVVV" +
+    "VVValVWrpVQFQAAUAuqlVVVVqqlVVVVVpaVVVVVVlaVVVVVVVpVVVVVVZWlVZH1agBABQB7q////////////////////////////////////Vp" +
+    "VWRsAG1rAFVAHqqv///////////////////////////////////6lVVawFQHZtAVAvmar///////////////////////////////////+VVVfA" +
+    "GqAGVuAA6Vqq////////////////////////////////////qVV4BaQZRqWpD5Wqqv///////////////////////////////////5qWwCZAAV" +
+    "aqmrlqqar///////////////////////////////////+WrgGQAAAmqpplWqmq////////////////////////////////////lq5AUAABZqpZ" +
+    "Zlappv///////////////////////////////////5ab4BUABUalaWaVqar///////////////////////////////////+pXmoAVVQGlalmpW" +
+    "m5////////////////////////////////////pV5mgAVANVapZqpZpf///////////////////////////////////5VaZbkAAuVqqmaqleb/" +
+    "//////////////////////////////////+VWmlakC6Wqqlmqqm5////////////////////////////////////lVpqlqr5WlqpZqpa+v////" +
+    "///////////////////////////////5Vaaqmqmq+WqWalb+r///////////////////////////////////+VXmqplpai+WlmVv6q////////" +
+    "////////////////////////////lW5qpZaVoG5ZZmvmqv///////////////////////////////////5aualaWmWUG6Wb+Var///////////" +
+    "////////////////////////+pWmlalppWUC5vqVVq////////////////////////////////////lVplapaakFQL/6lVav//////////////" +
+    "/////////////////////5VaVaqWmqAGkHqqlqX///////////////////////////////////9WWmaqlpqgApA6qqqV//////////////////" +
+    "//////////////////VZpqqpaaoFQGuqqpVf///////////////////////////////////1Vv5WqWmqVAPrqqgpX/////////////////////" +
+    "//////////////9VW/1alpqYAua6qABl////////////////////////////////////Vaq/VZaVUB6WuoAAFv////////////////////////" +
+    "///////////1aqq/mWmvKlablAAAH///////////////////////////////////9qqqq/lq/rpamwAAAB////////////////////////////" +
+    "////////qqqqr+b/+pqpsAAABf///////////////////////////////////6qqqqr//8qWqrAAABb///////////////////////////////" +
+    "////9aqqqqr/QKpam9AABl////////////////////////////////////Vqqqqq5BaqlpupAGVf//////////////////////////////////" +
+    "/1VqqqvkBVqpWbqpaVX///////////////////////////////////9VVaquQVQKqpW6qpVV////////////////////////////////////VV" +
+    "Vq5BVQCqqluqqVVf///////////////////////////////////1VVW0FQAAqqqrqqqVX///////////////////////////////////9VVVdB" +
+    "VAAKqWv6qpVV////////////////////////////////////VWVXlAVAGqa/qqlVZf///////////////////////////////////1ZVV21AVW" +
+    "qb+qqVVVb///////////////////////////////////9VVVdmoAVKv+qqVVVV////////////////////////////////////lVVXZWkAC/qq" +
+    "pVVVVf///////////////////////////////////1VVV2lakC+qqpVVVVb///////////////////////////////////9VVVdqlrv+qqlVVV" +
+    "Vl////////////////////////////////////lVVXar1q6qr1VVVWVf///////////////////////////////////1lVV2q1ZpqrqlVVaVX/" +
+    "//////////////////////////////////9WVVdqlaaquQaVVpVV////////////////////////////////////UFVbalamqpAAeWVVVf////" +
+    "///////////////////////////////0VVq2lapq0GpQ+VVVX///////////////////////////////////9FRatlaqaQZQZA5VVV////////" +
+    "////////////////////////////QVqrVaqmlVABZC9VVf///////////////////////////////////0Gqq2qqppQAABoHlVX///////////" +
+    "////////////////////////9WqqvlqqaVQAFgL1lV////////////////////////////////////qqqr+WqmkVAVAutVVf//////////////" +
+    "/////////////////////6qqqr6WppQFkB+bVVqqqqqqq7qqqqqqquqqqqqqr+qqqqqqu6qqqqqqqqqv+WapQUGqm1VaWamaqqqqVqqqqaqqqq" +
+    "qqqqqpWqqqWqqlVqpaqqqqqv5mpqAL1atFVWmqqqqqqqaqqqqqqpaqqqqqqqqqqqqpqlqqamlaqqqv9vWtepqrVVVWqqqqqqqqqqqqqaaqqqqq" +
+    "aqaqqqqqaWqqqlaVVaqqq//6mqmqq1VVVWqqqmqqqqqqqqqlaqqqpqqqqqqqpWlVqqmpVVVqqqq/6pllaqtVVVVaqqqqqqqqqqqppVqqqpapVq" +
+    "qqqpVVVaqqpVVVVqqqWqlZaVarVVVVVapqqqqqqqqqqqpVqqlaVVapqqapVZWqqlVVVVWqqqqpaWqWm1VVVVWlqqqqqqqqqqqqVqqZVVVVqqqq" +
+    "qVVVpmpVVVVVWqqqpalqlZtVVVVZWqqqqqqqqqqaqlqpqlVVVaqlqqlVVVqVlVVVVVapqqapaqlblVVVpVWqqqqqqqqqqqqqqaqlVZWqqmqpaV" +
+    "WpVVlVVVWVapqqqWqqq6lVWlVVaqqqqWqqqqaqqVqqqmqqqZlWqqqapVVWlVVZVVqqqqlqqb+qVaVVVVaqqqpaqqqpaqVZqqqqqqVVVaqqWlVV" +
+    "VWlVlVVVaqapapb+qqpVVVVVaqpVWqaVqaqVVVaqqqlVVVWmqaVVVVVWqVVVVVqQ==";
+  function pixels() {
+    var raw = atob(B64), px = new Uint8Array(160 * 160);
+    for (var i = 0; i < px.length; i++) px[i] = (raw.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3;
+    return px;
   }
-  var titleTones = null;
-  function tones() {
-    if (titleTones) return titleTones;
-    var source = picture().px;
-    titleTones = new Uint8Array(source.length);
-    for (var i = 0; i < source.length; i++) titleTones[i] = 3 - source[i];
-    return titleTones;
-  }
-  return { W: W, H: H, picture: picture, tones: tones };
+  return { W: 160, H: 160, pixels: pixels };
 })();
 </script>
 <script data-src="src/input.js">
@@ -4237,8 +4305,10 @@ function titleMount() {
   titleCanvas = document.createElement("canvas");
   titleCanvas.className = "lotitle";
   document.body.appendChild(titleCanvas);
-  var spec = titleSpec(), art = BOX_TITLE_ART;
-  spec.art = { w: art.W, h: art.H, px: art.tones(), focus: 78 };
+  var spec = titleSpec(), art = TITLE_COVER;
+  /* a dark cover; the menu stands on a plate over the floor's empty middle */
+  spec.theme = "dark"; spec.base = "plate"; spec.menu = "drum";
+  spec.art = { w: art.W, h: art.H, px: art.pixels() };
   spec.title = { text: T({ zh: "每日推箱", en: "Daily Box" }), y: 4 };
   spec.onMove = function (i) { titleSel = i; game.sfx("move"); };
   spec.onPick = function (i) { titleSel = i; chooseTitle(i); };

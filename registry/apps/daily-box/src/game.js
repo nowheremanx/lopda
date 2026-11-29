@@ -980,8 +980,10 @@ function titleMount() {
   titleCanvas = document.createElement("canvas");
   titleCanvas.className = "lotitle";
   document.body.appendChild(titleCanvas);
-  var spec = titleSpec(), art = BOX_TITLE_ART;
-  spec.art = { w: art.W, h: art.H, px: art.tones(), focus: 78 };
+  var spec = titleSpec(), art = TITLE_COVER;
+  /* a dark cover; the menu stands on a plate over the floor's empty middle */
+  spec.theme = "dark"; spec.base = "plate"; spec.menu = "drum";
+  spec.art = { w: art.W, h: art.H, px: art.pixels() };
   spec.title = { text: T({ zh: "每日推箱", en: "Daily Box" }), y: 4 };
   spec.onMove = function (i) { titleSel = i; game.sfx("move"); };
   spec.onPick = function (i) { titleSel = i; chooseTitle(i); };

@@ -49,6 +49,8 @@ Use it for the title of a game or a story (two to five items). Long lists, round
    PAD.on("press", function (b) { if (onTitle) menu.press(b); });
    ```
 
+   `menu.box(i)` is where a tap reaches item `i` on the last frame, `{x, y, w, h}` in CSS pixels of the canvas, or null (a
+   drum shows only the chosen item and its neighbours): a test taps the middle of it instead of guessing a row.
    `menu.set({items, index, note})` changes the text later (say, once the save is read); `menu.index()` is the chosen
    item. A canvas that leaves the page is forgotten on the next resize.
    `menu.destroy()` is for a screen you leave on purpose (play, a shop, a pause): it removes the window resize and

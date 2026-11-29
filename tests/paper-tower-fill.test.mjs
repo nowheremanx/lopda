@@ -240,7 +240,7 @@ test("paper-tower app: a press that starts in the bands does not walk or act", a
   assert.ok(app.ctx.get("toastT") > 0, "a tap inside the world still acts");
 });
 
-test("the title is the shared fog screen over a tower cover with a calm lower third", async () => {
+test("the title is the shared screen over the tower cover", async () => {
   const p = padFor("zh");
   const app = boot(APP, { pad: p, seed: 3, stage: { w: 331, h: 359 } });
   await settle(); await frames(app, 3);
@@ -248,19 +248,13 @@ test("the title is the shared fog screen over a tower cover with a calm lower th
   assert.ok(app.ctx.get("titleMenu"), "LoTitle.mount made the menu");
   assert.equal(app.ctx.get("S"), null);
 
-  const cover = app.ctx.get("PT").titleCover;
-  assert.equal(cover.W, 208); assert.equal(cover.H, 156);
-  const px = cover.draw();
+  const cover = app.ctx.get("TITLE_COVER");
+  assert.equal(cover.W, 160); assert.equal(cover.H, 160);
+  const px = cover.pixels();
   assert.equal(px.length, cover.W * cover.H);
   const tones = new Set(px);
   for (const t of tones) assert.ok(t >= 0 && t <= 3, `a tone outside the palette: ${t}`);
   assert.ok(tones.size >= 3, "the cover uses paper, mid and dark/ink");
-  let tower = 0;
-  for (let y = 40; y < 92; y++) for (let x = 60; x < 148; x++) if (px[y * 208 + x] === 0 || px[y * 208 + x] === 1) tower++;
-  assert.ok(tower > 500, `the tower reads in the upper two thirds (${tower} lit pixels)`);
-  for (let y = 110; y < 156; y++) for (let x = 0; x < 208; x++) {
-    assert.equal(px[y * 208 + x], 2, `the calm lower third is not flat at ${x},${y}`);
-  }
 });
 
 test("a meta save that cannot be read refreshes the title's bar instead of leaving it stale", async () => {

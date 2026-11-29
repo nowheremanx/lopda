@@ -1523,6 +1523,16 @@ var LoTitle = (function () {
       set: set,
       index: current,
       redraw: function () { if (dead) return; layout(); fullNext = true; kick(); },
+      /* where a tap reaches item i on the last frame, in CSS pixels of the canvas, or null when it has no place there
+         (a drum shows only the chosen item and its two neighbours); for tests and tutorials that tap the menu */
+      box: function (i) {
+        for (var k = hits.length - 1; k >= 0; k--) {
+          var r = hits[k];
+          if (r.i !== i) continue;
+          return { x: r.x0 / dpr, y: r.y0 / dpr, w: (r.x1 - r.x0) / dpr, h: (r.y1 - r.y0) / dpr };
+        }
+        return null;
+      },
       destroy: destroy
     };
   }
