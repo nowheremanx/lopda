@@ -635,8 +635,8 @@
         "mic"
       ],
       "path": "apps/string-tuner/index.html",
-      "sha256": "b068340ebf01ebd61550e3ca1a40b4821261829e21d0abce9d5d6874557449be",
-      "bytes": 96520
+      "sha256": "46bc923aca81f5293505c798d900a39a069dc4d2baaeb2fd6c1a17c0a2effe0b",
+      "bytes": 87926
     },
     {
       "spec": "lopda/1",
