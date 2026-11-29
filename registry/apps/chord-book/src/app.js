@@ -28,7 +28,7 @@
     listen: "听", noChord: "不是这一版的 {n} 种和弦", also: "也读作 ", posLabel: "{n} 品起",
     bassLab: "低音", held: "长按是分解", order: "按法顺序", orders: ["常用在前", "按把位"],
     capo: "变调夹", sounds: "实际 {c}", shapes: "指型", jazz: "爵士",
-    progs: "连接", backProgs: "返回", progTitle: "{c} 的和弦连接", keyMaj: "{k} 大调", keyMin: "{k} 小调", play: "听", stopIt: "停",
+    progs: "进行", backProgs: "返回", progTitle: "{c} 的和弦进行", keyMaj: "{k} 大调", keyMin: "{k} 小调", play: "听", stopIt: "停",
     useTitle: "现实用法", where: "场景", feel: "感觉", how: "怎么弹",
     fingerings: "指法", tonicShort: "主和弦", allCards: "全部",
     role: "{c} 在这里是 {rn}", spelled: "{c} 在这个调里写作 {s}，是 {rn}", loose: "按不带低音的 {c} 算，是 {rn}",
@@ -50,7 +50,8 @@
     { h: "Chord names", rows: [
       ["Name", "root + quality, like Cmaj7; the note after a slash is another bass, like D/F#."],
       ["Enharmonics", "C#/Db and Eb/D# appear only in the picker's root and bass grids; names, degrees and saves use the book's spelling (C#, Eb)."],
-      ["Scope", "32 qualities in 6 groups; this book has these, in standard tuning (EADGBE)."]
+      ["Scope", "32 qualities in 6 groups; this book has these, in standard tuning (EADGBE)."],
+      ["Keyboard", "Picker: SELECT switches the arrows between root and bass; ←→ change the selected group, ↑↓ the quality."]
     ] },
     { h: "Shapes", rows: [
       ["Common / Position", "two orders of the same shapes; at most 24 per chord."],
@@ -85,7 +86,8 @@
       ["x / o / ·", "x is muted, o open, · a held string (tap to mute)."],
       ["Position", "- / + move the whole shape; open and muted strings stay."],
       ["Name", "named by the sounding notes; it may have more than one reading (\"also …\")."],
-      ["Temporary shape", "a shape not in the book is shown first as a temporary one and goes when the chord changes."]
+      ["Temporary shape", "a shape not in the book is shown first as a temporary one and goes when the chord changes."],
+      ["Keyboard", "Finder: SELECT enters the grid, arrows move, A changes the cell, START shows the chord, B leaves the grid."]
     ] },
     { h: "Sound", rows: [
       ["Strum / arpeggio", "Strum plays every sounding string; a long press turns the button into Arpeggio, which sounds on release."],
@@ -109,7 +111,8 @@
     { h: "和弦名", rows: [
       ["名字", "根音 + 性质，如 Cmaj7；斜线后的低音是另一个音，如 D/F#。"],
       ["等音", "C#/Db、Eb/D# 只写在选和弦的根音和低音格子里；和弦名、音级和存档用书里的名字（C#、Eb）。"],
-      ["范围", "32 种性质分 6 组；这一版只收这些，标准调弦 EADGBE。"]
+      ["范围", "32 种性质分 6 组；这一版只收这些，标准调弦 EADGBE。"],
+      ["键盘", "选和弦：SELECT 在根音 / 低音之间切换，←→ 改选中的一组，↑↓ 换性质。"]
     ] },
     { h: "按法", rows: [
       ["常用 / 把位", "同一批按法的两种顺序；每个和弦最多 24 条。"],
@@ -124,7 +127,7 @@
     ] },
     { h: "变调夹", rows: [
       ["手型不变", "选的是手型；capo 2 时 C 的按法实际响 D。"],
-      ["跟着走", "信息行写「变调夹 2 · 实际 D」；音阶、连接和底部每根弦的音名都按实际音算。"],
+      ["跟着走", "信息行写「变调夹 2 · 实际 D」；音阶、进行和底部每根弦的音名都按实际音算。"],
       ["图不变", "图和按法列表不随 capo 变；capo 0 和没有变调夹时一样。"]
     ] },
     { h: "爵士层", rows: [
@@ -135,7 +138,7 @@
     ] },
     { h: "进行", rows: [
       ["罗马数字", "I（或 i）是主和弦，ii、IV、V 是级数；V6 / I6 的 6 是第一转位（三音在低音），6/4 是第二转位（五音在低音）。"],
-      ["主和弦", "只留下这个和弦在它调里是 I（或 i）的卡；按钮在连接一屏的头部；每次打开都从全部开始。"],
+      ["主和弦", "只留下这个和弦在它调里是 I（或 i）的卡；按钮在进行一屏的头部；每次打开都从全部开始。"],
       ["听", "一小节一个和弦；再点「停」。点卡上的和弦打开它；头部的「返回」回到刚才那一屏、同一个筛选和滚动位置。"],
       ["指法", "每张卡的「指法」打开这张卡所有和弦的按法；点一格打开它，返回回到同一张卡。"],
       ["现实用法", "每张卡的「现实用法」打开场景、感觉和怎么弹；不写歌名。"]
@@ -144,7 +147,8 @@
       ["x / o / ·", "x 不弹，o 空弦，· 是按住的弦（点一下变静音）。"],
       ["移把位", "- / + 把整个指型一起移，空弦和静音弦不动。"],
       ["名字", "按实际音命名，可能有多个读法（也读作 …）。"],
-      ["临时按法", "不在书里的按法作为临时按法排在第一，换和弦就消失。"]
+      ["临时按法", "不在书里的按法作为临时按法排在第一，换和弦就消失。"],
+      ["键盘", "SELECT 进入格子，方向键移动，A 改这一格，START 看这个和弦，B 退出格子。"]
     ] },
     { h: "声音", rows: [
       ["扫弦 / 分解", "扫弦一次扫过响的弦；长按「扫弦」，字变成「分解」，松手才响。"],
@@ -540,9 +544,11 @@
 
   /* ---------------- the picker (section 3.3) ---------------- */
   var pick = null;   /* {root, q, bass} while the picker is open */
+  var pickFocus = 0; /* 0 root, 1 bass: which row SELECT's arrows change (1.6.4) */
   var picker = $("picker");
   function openPicker() {
     pick = chord();
+    pickFocus = 0;
     picker.classList.add("open");
     $("q").value = "";
     $("msg").textContent = "";
@@ -551,6 +557,18 @@
     sfx("tap");
   }
   function closePicker() { picker.classList.remove("open"); pick = null; show(); }
+  /* the bass row's keys (1.6.4): 无 then every pitch class but the root, in the row's own order; the root can never
+     become the bass, and a root change that would do so clears it, as a tap does */
+  function pickBassStep(d) {
+    var opts = [null];
+    Chords.PICK_NAMES.forEach(function (n, pc) { if (pc !== pick.root) opts.push(pc); });
+    var at = Math.max(0, opts.indexOf(pick.bass));
+    pick.bass = opts[(at + d + opts.length) % opts.length];
+  }
+  function pickScroll() {
+    var g = $(pickFocus ? "basses" : "roots");
+    if (g.scrollIntoView) g.scrollIntoView({ block: "nearest" });
+  }
   function choice(label, on, fn, cls) {
     var b = el("button", (cls || "") + (on ? " sel" : ""), label);
     b.addEventListener("click", fn);
@@ -558,6 +576,8 @@
   }
   function buildPicker() {
     $("ptitle").textContent = Chords.name(pick);
+    $("roots").classList.toggle("pickfocus", pickFocus === 0);
+    $("basses").classList.toggle("pickfocus", pickFocus === 1);
     var roots = $("roots"); roots.innerHTML = "";
     Chords.PICK_NAMES.forEach(function (n, pc) {
       roots.appendChild(choice(n, pick.root === pc, function () { pick.root = pc; if (pick.bass === pc) pick.bass = null; $("msg").textContent = ""; sfx("tick"); buildPicker(); }));
@@ -775,6 +795,12 @@
     $("glist").scrollTop = 0;
   }
   function stopSeq() { clearTimeout(seq.timer); seq = { timer: 0, card: -1, i: -1 }; }
+  /* a hidden page cuts the sound (owner, 2026-11-29); the card must not keep saying 停 or a chip stay filled */
+  function stopSeqUI() {
+    var was = seq.card >= 0;
+    stopSeq(); Guitar.stop();
+    if (was && gl) buildProgs();
+  }
   /* one strum a bar, a second a bar; a chord holds for its p.bars[i] bars (the twelve-bar blues has four bars of I7),
      the chord sounding is filled. A second tap on Play stops it. */
   function playProg(n) {
@@ -785,7 +811,7 @@
     /* the switch at Off means silence, not an error (1.4.1) */
     if (!Guitar.level()) return;
     function at(i, bar) {
-      if (!gl || document.hidden) { stopSeq(); return; }
+      if (!gl || document.hidden) { stopSeqUI(); return; }
       if (i >= r.chords.length) { stopSeq(); buildProgs(); return; }
       seq.card = n; seq.i = i;
       var v = voicingFor(r, i);
@@ -915,10 +941,10 @@
   $("prog").addEventListener("click", openProgs);
   $("gfilter").addEventListener("click", toggleTonic);
   $("gback").addEventListener("click", function () { sfx("tap"); closeProgs(); });
-  document.addEventListener("visibilitychange", function () { if (document.hidden) stopSeq(); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) stopSeqUI(); });
 
   /* ---------------- the finder (section 3.4) ---------------- */
-  var fs = null;     /* {frets, base} */
+  var fs = null;     /* {frets, base, cur} */
   var finderFromPicker = false;   /* back from a finder opened by the picker returns there (1.4.3) */
   var finderFrom = null;          /* the chord the finder was opened from, for a rootless shape it owns (1.5.0) */
   var finder = $("finder");
@@ -926,7 +952,7 @@
     finderFromPicker = fromPicker === true;
     finderFrom = chord();
     var v = current().v, frets = v ? v.frets.slice() : [-1, 3, 2, 0, 1, 0];
-    fs = { frets: frets, base: Math.min(12, Draw.baseFret(frets)) };
+    fs = { frets: frets, base: Math.min(12, Draw.baseFret(frets)), cur: null };
     finder.classList.add("open");
     buildFinder();
     sfx("tap");
@@ -937,23 +963,24 @@
     sfx("tap"); show();
   }
   function buildFinder() {
+    var cur = fs.cur;
     var xo = $("xo"); xo.innerHTML = "";
     fs.frets.forEach(function (f, s) {
       /* a fretted string has no x or o: the grid below says which fret it holds (1.4.1). Tapping cycles x -> o -> x,
          and a fretted string goes to x (the grid puts a fret back on a string). */
       var b = choice(f < 0 ? "x" : f === 0 ? "o" : "·", f <= 0, function () {
         fs.frets[s] = fs.frets[s] < 0 ? 0 : -1; sfx("tick"); buildFinder();
-      }, "xo");
+      }, "xo" + (cur && cur.r === 0 && cur.c === s ? " cursor" : ""));
       xo.appendChild(b);
     });
     $("fpos").textContent = t("posLabel", { n: fs.base }) + (set.capo ? " · " + capoText() : "");
     var grid = $("frets"); grid.innerHTML = "";
-    for (var r = 0; r < 5; r++) for (var s = 0; s < 6; s++) (function (s, f) {
+    for (var r = 0; r < 5; r++) for (var s = 0; s < 6; s++) (function (s, f, row) {
       var b = choice(String(f), fs.frets[s] === f, function () {
         fs.frets[s] = fs.frets[s] === f ? 0 : f; sfx("tick"); buildFinder();
-      }, "cell");
+      }, "cell" + (cur && cur.r === row + 1 && cur.c === s ? " cursor" : ""));
       grid.appendChild(b);
-    })(s, fs.base + r);
+    })(s, fs.base + r, r);
     /* the shape is under the capo: the names are the chords the strings really sound, so x32010 under capo 2 is D (15.3) */
     var ids = Chords.identify(fs.frets, set.capo), out = $("fname"), alt = $("falt");
     if (ids.length) {
@@ -979,6 +1006,17 @@
     }
     fs.frets = next;
     fs.base = b;
+    sfx("tick"); buildFinder();
+  }
+  /* the cursor's A (1.6.4): the same change a tap on that control makes, so the x / o row and the five frets agree.
+     A fretted string in the x / o row becomes x; a grid cell toggles between that fret and the open string. */
+  function toggleCell(c) {
+    var f = fs.frets[c.c];
+    if (c.r === 0) fs.frets[c.c] = f < 0 ? 0 : -1;
+    else {
+      var fr = fs.base + c.r - 1;
+      fs.frets[c.c] = f === fr ? 0 : fr;
+    }
     sfx("tick"); buildFinder();
   }
   function seeFound() {
@@ -1037,17 +1075,42 @@
       return;
     }
     if (fs) {
-      if (k === "b") closeFinder();
-      else if (k === "a" || k === "start") seeFound();
-      else if (k === "left") moveBase(-1);
-      else if (k === "right") moveBase(1);
+      var fc = fs.cur;
+      if (k === "b") {
+        if (fc) { fs.cur = null; sfx("tap"); buildFinder(); }
+        else closeFinder();
+      } else if (k === "select") {
+        if (fc) { fs.cur = null; sfx("tap"); }
+        else { fs.cur = { r: 0, c: 0 }; sfx("tick"); }
+        buildFinder();
+      } else if (!fc) {
+        if (k === "a" || k === "start") seeFound();
+        else if (k === "left") moveBase(-1);
+        else if (k === "right") moveBase(1);
+      } else if (k === "start") seeFound();
+      else if (k === "a") toggleCell(fc);
+      else if (k === "left" || k === "right" || k === "up" || k === "down") {
+        if (k === "left") fc.c = (fc.c + 5) % 6;
+        else if (k === "right") fc.c = (fc.c + 1) % 6;
+        else if (k === "up") fc.r = (fc.r + 5) % 6;
+        else fc.r = (fc.r + 1) % 6;
+        sfx("tick"); buildFinder();
+      }
       return;
     }
     if (pick) {
       if (document.activeElement === $("q")) return;
       if (k === "b") { sfx("tap"); closePicker(); }
       else if (k === "a" || k === "start") applyPick();
-      else if (k === "left" || k === "right") { pick.root = (pick.root + (k === "left" ? 11 : 1)) % 12; if (pick.bass === pick.root) pick.bass = null; sfx("tick"); buildPicker(); }
+      else if (k === "select") { pickFocus = pickFocus ? 0 : 1; sfx("tick"); buildPicker(); pickScroll(); }
+      else if (k === "left" || k === "right") {
+        var pd = k === "left" ? -1 : 1;
+        if (pickFocus === 0) {
+          pick.root = (pick.root + pd + 12) % 12;
+          if (pick.bass === pick.root) pick.bass = null;
+        } else pickBassStep(pd);
+        sfx("tick"); buildPicker();
+      }
       else if (k === "up" || k === "down") {
         var n = Chords.QUALS.length, qi = Chords.QUALS.indexOf(Chords.qual(pick.q));
         pick.q = Chords.QUALS[(qi + (k === "up" ? n - 1 : 1)) % n].id; sfx("tick"); buildPicker();

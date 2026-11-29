@@ -37,7 +37,7 @@ ones' globals (`Chords`, `Draw`, `Guitar`, `Progs`, `Scales`).
 From top to bottom:
 
 - **Header:** the chord name, which opens the picker; 返回 / Back, which appears only after a progression chip jumps
-  to a chord and reopens that list; 连接, the progressions of the chord in view; the view button. A chord opened from a
+  to a chord and reopens that list; 进行 / Progs, the progressions of the chord in view; the view button. A chord opened from a
   progression keeps the key's spelling here (`G#dim7`), and the quality line adds the book's own name (`减七 · Abdim7`);
   a normal pick, search or recent chip clears the note (1.4.4).
 - **Picture:** one of four views.
@@ -86,7 +86,7 @@ sound: `set.capo`, then `store()` and a repaint of the main screen behind the pi
 a new real scale, so the key's spelling (`spelledName`) and the chosen scale (`md`) are cleared with it (1.4.10).
 
 Between 声音 and 变调夹 is the tone row, 音色 / Tone (`#tone`, a `grid3`): 钢弦 / 尼龙 / 电 clean, or Steel /
-Nylon / Electric. It is touch-only, like the capo and bass grids, and takes effect at once: `set.tone` (0/1/2),
+Nylon / Electric. It is touch-only, like the capo row (the bass row's keys came in 1.6.4, below), and takes effect at once: `set.tone` (0/1/2),
 `Guitar.setTone`, `store()`, a repaint and a full E major preview `[40, 47, 52, 56, 59, 64]` (a tick instead at level 0).
 `Guitar.setTone` clamps to 0-2, clears the note cache and stops what is ringing, so no string carries on in the old
 voice; the same voice again is no work. Steel is exactly the 1.5.1 sound; an old save, or a tone outside 0-2, is Steel
@@ -105,6 +105,19 @@ this book's scope. The body is built once at startup with `document.createElemen
 first, then the picker's own B closes the picker; `#hback` does the same, and the picker stays open behind it. It only
 explains: `chords.js`, `draw.js`, `guitar.js`, `progs.js` and `scales.js` are untouched, and every default list, the
 Common order and the hash `2099df65` are the same (docs/design/chord-book.md 17).
+
+### The keyboard (1.6.4)
+
+The picker and the finder take the desktop keyboard without moving a control:
+
+- **Picker:** SELECT moves the arrows between the root row and the bass row, and the row in use gets a dashed
+  `.pickfocus` frame; ← / → change the focused row (the root, or 无 plus every pitch class but the root), ↑ / ↓ still
+  change the quality. A / START apply the pick, B closes, and touch is unchanged.
+- **Finder:** SELECT puts a `.cursor` frame on the first x / o cell; the arrows move it round the six rows (x / o and
+  five frets) and six strings, A changes the cell the way a tap does, START shows the chord, and B or SELECT leaves the
+  cursor. With no cursor, ← / → still move the base and A / START still show the chord.
+- The rename: the header button says 进行 (2 characters) and the title `{c} 的和弦进行`; English keeps `Progs` and
+  `Progressions with {c}`. The help screen has one Keyboard row for each screen.
 
 ### The capo: a shape and the chord it sounds
 
@@ -147,8 +160,8 @@ uses to show or hide `#jbar`.
 32 hand-written progressions (`src/progs.js`), each a card with its key, Roman numerals, a chip per chord (the one you
 came from underlined), a Play button and a note on why it works. The sequence strums one chord a bar, holds a chord for
 its `p.bars[i]` bars and fills the chip that is sounding; a second tap stops it. A chip opens that chord on the main
-screen on the voicing it was played with, and the key's spelling follows. After that, a 返回 (Back) button appears beside 连接 (B does the
-same): it reopens the same cards, tonic filter and scroll, with the original chord back on the main screen; 连接 still opens the new chord’s own progressions. A real
+screen on the voicing it was played with, and the key's spelling follows. After that, a 返回 (Back) button appears beside 进行 (B does the
+same): it reopens the same cards, tonic filter and scroll, with the original chord back on the main screen; 进行 still opens the new chord’s own progressions. A real
 chord, capo or 指型 change clears this one-level return, so it never points at a different board (1.5.2).
 
 Each card's 听 / Play row also has a 指法 / Shapes button: it opens an overview of every chord in that card, each on the
@@ -225,9 +238,11 @@ tab, with a switch to a five-line staff, is deferred until future improv-lick ex
   both resumed); if it cannot be made, or has no usable `resume()`, `PAD.music` plays one quiet pulse arpeggio of the same notes
   and `Guitar.play` still returns true; only without `PAD.music` does it return false. The fallback replaces the previous
   pulse instead of letting tapped strings ring together.
-- **The iPhone's mute switch and `interrupted` are still owner-side.** The app tries `resume()` and has the fallback,
-  but no desktop test can prove what an iPhone does with the mute switch or when another app takes the audio. Do not
-  call either one fixed until the owner measures it on a phone.
+- **The iPhone's silent switch and interruptions (owner, 2026-11-29).** The hardware silent switch mutes the app's
+  guitar; flipping it back lets the still-ringing tail be heard. A Siri interruption returns and resumes. The lock
+  screen or switching apps cuts the sound, which is normal iOS behavior and not a bug; a playing progression's card
+  used to keep saying 停 and a chip stay filled, and now goes back to 听 (1.6.4). Nothing is claimed for other
+  devices, or about the sound continuing while locked.
 - **A chord with no voicing never opens.** Eighteen root / quality / bass combinations have no voicing: `Ab9/B`, the m9
   family over some basses (`Ebm9` over G, Bb and B; `Bbm9` over D, F, F# and B), the 1.4.7 batch's `D7#9/Eb`,
   `F7#9` over C, C# and Bb, `A7#9/Bb`, `Bb7#9/Eb`, `Ab6/9/B` and `Bbmaj9/C#`, `C7b9/B`, and 1.4.9's `Cm13/B`. `go()` in
@@ -303,7 +318,11 @@ node --test tests/e2e-chord-book.test.mjs            # the screens in Chromium; 
   closing it first while the cards' why, chips, Play and scroll stay put, and the English Where / Feel / How. The tonic
   filter (1.6.3) is checked at both sizes too: the header button reads 主和弦 / Tonic and 全部 / All, the header and the
   page do not overflow at 331 (nor when a capo's longer title wraps), the 12-of-15 split, the focused list and the hidden
-  button for Bdim and Cmaj7.
+  button for Bdim and Cmaj7. The keyboard (1.6.4) is checked at both sizes: SELECT's frame on the root and bass rows,
+  ← / → in each, the bass wrapping, ↑ / ↓ keeping the bass, SELECT's finder cursor, A changing the x / o and a fret
+  cell, B leaving the cursor and a second B closing the finder, START showing the chord, and the 进行 / Progs labels.
+  The lock-screen state (1.6.4) is checked at both sizes too: a playing card's 停 goes back to 听 when `document.hidden`
+  turns true, no chip is left with `sel`, and restoring the page changes nothing.
 - **Phone:** the PR preview link opens the app on a phone. iPhone Safari is the target that matters.
 
 A change to this app alone needs no runtime version bump. Bump `version` in `manifest.json` and add a line to the
