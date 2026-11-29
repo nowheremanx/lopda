@@ -19,7 +19,11 @@ var toastMsg = null, toastT = 0, banner = null, bannerT = 0;
 
 function t(zh, en) { return T({ zh: zh, en: en }); }
 function tname(o) { return T(o); }
-function sfx(id) { if (PT.SFX[id]) game.sfx(PT.SFX[id]); else game.sfx(id); }
+/* every sound, the lo-game dialogs' own tick / move / tap / miss included, goes through the tower's
+   soft table first; a name it lacks still reaches the runtime */
+var padSfx = game.sfx;
+game.sfx = function (s) { padSfx(typeof s === "string" && PT.SFX[s] ? PT.SFX[s] : s); };
+function sfx(id) { game.sfx(id); }
 function pct(a, b) { return b <= 0 ? 0 : Math.max(0, Math.min(1, a / b)); }
 function pad2(n) { return (n < 10 ? "0" : "") + n; }
 function clock(sec) { var m = Math.floor(sec / 60), s = Math.floor(sec % 60); return m + ":" + pad2(s); }

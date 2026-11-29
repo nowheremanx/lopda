@@ -345,6 +345,15 @@ test("all music is original, parses and fits the chip's limit; only the title ha
   }
 });
 
+test("the tower's own sounds stay soft: no thin pulses, nothing above about 1 kHz, the runtime's sharp names covered", () => {
+  const sfx = runScript("registry/apps/paper-tower/src/music.js").PT.SFX;
+  for (const [name, o] of Object.entries(sfx)) {
+    assert.ok(o.wave !== "square" || o.duty === 2, name + ": a square is 50 % duty");
+    if (o.wave !== "noise") assert.ok(Math.max(o.from, o.to) <= 1000, name + " stays under 1 kHz");
+  }
+  for (const name of ["tick", "tap", "move", "miss", "coin"]) assert.ok(sfx[name], name + " has a soft version");
+});
+
 /* ---------------- the walker ---------------- */
 function walk(opt) {
   opt = opt || {};
