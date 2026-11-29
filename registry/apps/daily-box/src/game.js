@@ -985,12 +985,14 @@ function titleMount() {
   spec.title = { text: T({ zh: "每日推箱", en: "Daily Box" }), y: 4 };
   spec.onMove = function (i) { titleSel = i; game.sfx("move"); };
   spec.onPick = function (i) { titleSel = i; chooseTitle(i); };
+  /* the card: the picture framed on paper, the choices as buttons under it */
+  spec.layout = "card"; spec.menu = "buttons";
   titleMenu = LoTitle.mount(titleCanvas, spec);
 }
 
 function updateTitle() {
   if (!titleMenu) return;
-  var keys = ["up", "down", "a", "start"];
+  var keys = ["up", "down", "left", "right", "a", "start"];   /* the title's buttons turn left and right */
   for (var i = 0; i < keys.length; i++) {
     if (game.pressed(keys[i])) { titleMenu.press(keys[i]); return; }
   }

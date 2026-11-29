@@ -91,7 +91,7 @@ test("sisyphus app: asks lo-game for a fill screen with bands", () => {
   assert.match(html, /canvas\.lotitle\s*\{[^}]*position:\s*fixed/);
   assert.ok(!/outline\s*:/.test(html.slice(0, html.indexOf("<body"))), "no CSS outline in the page head");
   assert.match(html, /data-lo-game="1\.5\.0"/);
-  assert.match(html, /data-lo-title="0\.2\.0"/);
+  assert.match(html, /data-lo-title="0\.3\.0"/);
 });
 
 test("sisyphus app: the fitted stage covers all five phone sizes", async () => {

@@ -169,14 +169,18 @@ test("shanjiao fill: a press in the scenery is inert on the title, in prep and i
   assert.equal(t.app.ctx.get("TITLE_SEL"), 0, "a side-band tap moved the title's selection");
   assert.equal(t.game.top(), title, "a side-band tap left the title");
   assert.equal(t.app.ctx.get("S"), null, "a side-band tap started a game");
-  tapTitleAt(t, "pointerdown", 174, 245);             /* the small 说明 word rolls into selection */
+  /* lo-title says where each item is; tap the middle of its box */
+  const mid = (i) => { const b = t.app.ctx.get("titleMenu").box(i); return [b.x + b.w / 2, b.y + b.h / 2]; };
+  let spot = mid(1);                                    /* the 说明 row becomes the chosen one */
+  tapTitleAt(t, "pointerdown", spot[0], spot[1]);
   await t.frame(1);
-  tapTitleAt(t, "pointerup", 174, 245);
+  tapTitleAt(t, "pointerup", spot[0], spot[1]);
   await t.frame(20);
-  assert.equal(t.app.ctx.get("TITLE_SEL"), 1, "a tap on the small title word rolls to it");
-  tapTitleAt(t, "pointerdown", 174, 220);             /* A: choose the big word */
+  assert.equal(t.app.ctx.get("TITLE_SEL"), 1, "a tap on another title row chooses it");
+  spot = mid(1);                                        /* A: the chosen row acts */
+  tapTitleAt(t, "pointerdown", spot[0], spot[1]);
   await t.frame(1);
-  tapTitleAt(t, "pointerup", 174, 220);
+  tapTitleAt(t, "pointerup", spot[0], spot[1]);
   await t.frame(40);
   assert.notEqual(t.game.top(), title, "a tap on the selected title word acts");
   assert.equal(t.app.ctx.get("S"), null, "the selected 说明 word opens help rather than starting a game");

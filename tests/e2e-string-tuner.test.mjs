@@ -66,10 +66,11 @@ async function open(t, { size = SMALL, lang = "zh", mic = "on", saved = null, st
 }
 /* a tap, then a frame for the screen to follow */
 async function tap(p, sel) { await (typeof sel === "string" ? p.locator(sel) : sel).tap(); await p.waitForTimeout(80); }
-/* The one title word moves with the available sky; tap its word area in the first-fit layout. */
+/* The one title word stands in the cover's frame, which moves with the screen; try its likely rows. */
 async function tapTitle(p) {
   const r = await p.locator("#title").boundingBox();
-  for (const y of [0.72, 0.74, 0.65, 0.68, 0.75, 0.60]) {
+  /* one item: a tap off the word does nothing, so walk down the screen until a tap lands on it */
+  for (let y = 0.3; y < 0.96; y += 0.03) {
     await p.mouse.click(r.x + r.width / 2, r.y + r.height * y);
     if (!await p.locator("#title").count()) break;
   }
