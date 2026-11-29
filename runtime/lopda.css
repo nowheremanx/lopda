@@ -1290,7 +1290,8 @@ html.kb .radio-write-actions{margin-top:0}
 .tn-time{flex:none;font-family:var(--f-pix);font-size:18px;font-variant-numeric:tabular-nums}
 .tn-sleep{align-self:flex-start;font-family:var(--f-pix);font-size:15px;line-height:1;background:var(--ink);color:var(--lcd);padding:3px 6px}
 .tn-ctrl{flex:none;display:flex;gap:8px;padding:0 8px 8px}
-.tn-ctrl .btn{min-height:48px}
+/* a fixed height: the power key's on-state border must not make the row taller (owner, 2026-11-29) */
+.tn-ctrl .btn{height:48px;min-height:48px;padding-top:0;padding-bottom:0}
 .tn-step{width:56px;flex:none;font-size:18px;padding:0}
 .tn-power{flex:1;font-size:18px;letter-spacing:.06em}
 .tn-power.on{background:transparent;color:var(--ink);border:3px solid var(--ink);box-shadow:none}
