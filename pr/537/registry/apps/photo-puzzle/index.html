@@ -1,0 +1,2517 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>拍照拼图</title>
+<!-- Lo-PDA example app (lopda/1): a sliding puzzle cut from a photo the player takes with PAD.camera.snap
+     (SPEC.md 6.6), or from six original four-tone pictures drawn in this file. Shows the photo before using it and
+     allows a retake (sdk/UI.md section 10). Normal and arcade games, an opening cut, a self-solving picture on the
+     main menu, a hint that numbers every piece and points an arrow at the hole, and an unfinished game kept with
+     PAD.save. Chin buttons, touch, PAD.sfx and a short PAD.music jingle. MIT License. -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #a3ad7e; color: #1f2a14; font-family: monospace; }
+  /* the stage is the whole screen (sdk/UI.md 13): one canvas paints the page, the photo and the bands, and the text
+     sits on that page. No boxed frame and no HTML bar takes height from the play area. */
+  #stage { position: absolute; inset: 0; overflow: hidden; background: #a3ad7e; }
+  #cv { display: block; position: absolute; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; }
+  #ui { position: absolute; inset: 0; display: flex; flex-direction: column; pointer-events: none; }
+  #hdr { flex: none; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 6px 10px 2px; font-size: 15px; }
+  #hdr b { font-size: 17px; letter-spacing: 2px; }
+  #info { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* the one scrolling area: the message and the menu sit on a sheet pinned to the bottom of the stage */
+  #main { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; justify-content: flex-end; }
+  #panel { flex: none; padding: 4px 10px 0; box-sizing: border-box; }
+  body.has-menu #main { pointer-events: auto; }
+  body.has-menu #panel { background: #a3ad7e; border-top: 2px solid #1f2a14; padding-top: 8px; }
+  #msg { margin: 0; font-size: 15px; line-height: 1.35; text-align: center; min-height: 1.35em; overflow-wrap: anywhere; }
+  #msg.note { background: #1f2a14; color: #a3ad7e; padding: 2px 8px; }
+  #menu { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 8px; }
+  #menu.three { grid-template-columns: repeat(3, 1fr); }
+  #menu:empty { display: none; }
+  #menu button:only-child { grid-column: 1 / -1; }
+  #menu button { font: inherit; font-size: 16px; font-weight: bold; min-height: 44px; width: 100%; padding: 0 4px; background: #a3ad7e; color: #1f2a14; border: 2px solid #1f2a14; pointer-events: auto; }
+  #menu button.on { background: #1f2a14; color: #a3ad7e; }
+  #menu button.off { color: #4a5a32; border-style: dashed; }
+  /* the mode entry is a switch: both states stay visible, the one in force is filled; the whole button is the target */
+  #menu button.sw { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 2px 4px; line-height: 1; }
+  #menu button.sw .swl { font-size: 13px; font-weight: normal; }
+  #menu button.sw .swo { display: flex; gap: 5px; }
+  #menu button.sw .swo .o { font-size: 15px; padding: 1px 3px; border: 1px solid transparent; }
+  #menu button.sw .swo .o.on { background: #1f2a14; color: #a3ad7e; }
+  #menu button.on .swo .o { color: #a3ad7e; }
+  #menu button.on .swo .o.on { background: #a3ad7e; color: #1f2a14; }
+  #ft { flex: none; padding: 3px 10px 5px; font-size: 13px; color: #4a5a32; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body.game #ttl { display: none; }
+  body.game #hdr { justify-content: center; }   /* the status sits centred over the photo */
+  /* Safari's bars can leave 348 x 323: the bands go a size down so the photo keeps two whole pixels a side */
+  @media (max-height: 345px) {
+    #hdr { font-size: 14px; padding: 2px 8px 1px; }
+    #hdr b { font-size: 16px; }
+    #panel { padding: 2px 8px 0; }
+    #msg { font-size: 13px; line-height: 1.3; }
+    #ft { font-size: 12px; padding: 2px 8px 2px; }
+  }
+  /* English lessons wrap to more lines than the Chinese; on the small stages the game screens take the caption a
+     size down (13 px is sdk/UI.md's secondary size) so a long caption never costs the photo a whole scale. The menu
+     sheets keep 15 px: their layout does not depend on the caption's height. */
+  @media (max-height: 380px) {
+    body.game #msg { font-size: 13px; line-height: 1.3; }
+  }
+  #fuse { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: none; }
+  #fuse.on { display: block; }
+  #fuse i { position: absolute; display: block; background-repeat: repeat; }
+  #fuse i.t, #fuse i.b { height: 3px; background-image: repeating-linear-gradient(90deg, #1f2a14 0 3px, transparent 3px 6px); }
+  #fuse i.l, #fuse i.r { width: 3px; background-image: repeating-linear-gradient(180deg, #1f2a14 0 3px, transparent 3px 6px); }
+  #fuse i.t { right: 0; top: 0; }
+  #fuse i.r { right: 0; bottom: 0; }
+  #fuse i.b { left: 0; bottom: 0; }
+  #fuse i.l { left: 0; top: 0; }
+  #fuse.low i { animation: fuseBlink .5s steps(1) infinite; }
+  @keyframes fuseBlink { 0%, 100% { visibility: visible; } 50% { visibility: hidden; } }
+  #stage canvas.lotitle { position: absolute; inset: 0; z-index: 3; display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv" width="128" height="112"></canvas>
+  <div id="ui">
+    <header id="hdr"><b id="ttl">拍照拼图</b><span id="info"></span></header>
+    <main id="main"><div id="panel"><p id="msg"></p><div id="menu"></div></div></main>
+    <footer id="ft"></footer>
+  </div>
+</div>
+<div id="fuse"><i class="t"></i><i class="r"></i><i class="b"></i><i class="l"></i></div>
+
+<script data-lo-title="0.2.0">
+/* lo-title.js 0.2.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+ *
+ * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
+ * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
+ * a sign: a paper-to-mid gradient, an ink outline and a drop shadow. The words before and after it are small and
+ * dim. A move rolls the big word out and the next one in. Under it an ink bar holds one live line (the chosen item's
+ * status, a locked item's reason, or the note) and the keys. The app's name may be painted into the sky the same way.
+ *
+ * Everything is drawn into one canvas with putImageData, in the four tones, with the lopix12 pixel font (the
+ * data-lo-font block that tools/bundle-app.mjs writes after this one calls LoTitle.font). Nothing here touches PAD:
+ * the app passes its button presses in with press(), so it keeps one PAD.on("press") of its own.
+ *
+ *   var menu = LoTitle.mount(canvas, {
+ *     art: { w: 156, h: 156, px: tones, paint: function (px, t) {} }, // optional animation; tone indices 0-3
+ *     title: { text: "矿工老张", sub: "钩金子", x: 17, y: 6, w: 86 },   // optional: the name, painted in the sky
+ *     items: [{ label: "继续", status: "第 3 关" }, { label: "随机关", locked: true, reason: "通关 30 关后开放" }],
+ *     index: 0,                              // the chosen item at first
+ *     note: "最高 第 5 关",                   // the bar's line while the chosen item has no status
+ *     hint: "选 · A 确定",                    // the keys, after the up / down arrows this file draws
+ *     maxScale: 5,                           // optional: the chosen word at most 5 LCD pixels a font pixel
+ *     onMove: function (i) {},               // item i is now the chosen one (play a sound here)
+ *     onPick: function (i) {},               // A, START or a tap on the chosen word
+ *     onLocked: function (i) {}              // the same on a locked item (play "err"); onPick is not called
+ *   });
+ *   PAD.on("press", function (b) { if (onTitle) menu.press(b); });   // up / down roll, a / start pick
+ *   menu.set({ items: [...], index: 1 })     // new items or text (a save was read)
+ *   menu.destroy()                           // when the screen goes: remove its listeners and stop its frames
+ *
+ * The canvas is sized by the app's CSS (give it the whole screen, or the area under a top bar); this file reads its
+ * size on mount and on every resize, and forgets it once the canvas leaves the page. An app that mounts a title on
+ * a screen it will leave calls destroy() so the resize listener, the pointer listeners and any queued frame go.
+ * Touch: a tap on the chosen word picks, a tap on a small word rolls to it, a finger dragged up or down turns the menu.
+ */
+var LoTitle = (function () {
+  "use strict";
+  var VERSION = "0.2.0";
+  var CODE = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];   /* paper, mid, dark, ink */
+  var ROLL_MS = 130, SHAKE_MS = 320, FLASH_MS = 160, REASON_MS = 1500;
+
+  /* ordered dither thresholds, 4 x 4 and 8 x 8 */
+  var B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  var B8 = [
+    0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26,
+    12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22,
+    3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25,
+    15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21
+  ];
+  function dither(x, y, level) { return (B8[(y & 7) * 8 + (x & 7)] + 0.5) / 64 < level; }
+  /* value noise for the fog and the ground under the picture: a fixed table, so every start looks the same */
+  var NOISE = (function () {
+    var a = new Uint8Array(256 * 256), s = 1337;
+    for (var i = 0; i < a.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; a[i] = (s >> 16) & 255; }
+    return a;
+  })();
+  function vnoise(x, y) {
+    var x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    var u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    function g(i, j) { return NOISE[((j & 255) << 8) | (i & 255)] / 255; }
+    var a = g(x0, y0), b = g(x0 + 1, y0), c = g(x0, y0 + 1), d = g(x0 + 1, y0 + 1);
+    var t = a + (b - a) * u, w = c + (d - c) * u;
+    return t + (w - t) * v;
+  }
+
+  /* ---------- the font: lopix12 glyphs as 1-bit masks, scaled up ---------- */
+  var FONT = null, GC = {}, SG = {}, MC = {};
+  function font(data) { FONT = data; GC = {}; SG = {}; MC = {}; }
+  function cellH() { return FONT ? FONT.cell : 13; }
+  function isCJK(ch) { return ch.charCodeAt(0) >= 0x2e80; }
+  function hasCJK(s) { return Array.from(String(s)).some(isCJK); }
+
+  /* a glyph of lopix12: "advance:base64 bits", one bit per pixel, row by row */
+  function glyph(ch) {
+    if (GC[ch]) return GC[ch];
+    var h = cellH(), src = FONT && (FONT.glyphs[ch] || FONT.glyphs["?"]), adv, m, i, x, y;
+    if (!src) { adv = 6; m = new Uint8Array(h * adv); }
+    else {
+      var cut = src.indexOf(":"), raw = atob(src.slice(cut + 1));
+      adv = +src.slice(0, cut);
+      m = new Uint8Array(h * adv);
+      for (i = 0; i < h * adv; i++) m[i] = (raw.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1;
+      if (ch === "·" && adv > 7) {
+        /* the middle dot is a full-width CJK cell in lopix12; a latin cell sits better between two words */
+        var nw = 7, nm = new Uint8Array(h * nw), off = Math.round((adv - nw) / 2);
+        for (y = 0; y < h; y++) for (x = 0; x < nw; x++) nm[y * nw + x] = m[y * adv + x + off];
+        adv = nw; m = nm;
+      }
+    }
+    return (GC[ch] = { w: adv, h: h, m: m });
+  }
+  /* Scale2x: rounds the diagonals and corners of a 1-bit glyph */
+  function scale2x(g) {
+    var w = g.w, h = g.h, ow = w * 2, m = g.m, o = new Uint8Array(ow * h * 2);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var P = m[y * w + x];
+      var A = y > 0 ? m[(y - 1) * w + x] : 0, B = x < w - 1 ? m[y * w + x + 1] : 0;
+      var C = x > 0 ? m[y * w + x - 1] : 0, D = y < h - 1 ? m[(y + 1) * w + x] : 0;
+      var e0 = P, e1 = P, e2 = P, e3 = P;
+      if (C === A && C !== D && A !== B) e0 = A;
+      if (A === B && A !== C && B !== D) e1 = B;
+      if (D === C && D !== B && C !== A) e2 = C;
+      if (B === D && B !== A && D !== C) e3 = D;
+      o[(y * 2) * ow + x * 2] = e0; o[(y * 2) * ow + x * 2 + 1] = e1;
+      o[(y * 2 + 1) * ow + x * 2] = e2; o[(y * 2 + 1) * ow + x * 2 + 1] = e3;
+    }
+    return { w: ow, h: h * 2, m: o };
+  }
+  function scalePlain(g, n) {
+    var w = g.w * n, h = g.h * n, m = new Uint8Array(w * h);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) m[y * w + x] = g.m[Math.floor(y / n) * g.w + Math.floor(x / n)];
+    return { w: w, h: h, m: m };
+  }
+  /* CJK strokes must stay straight, so they are only ever copied; Latin keeps round corners through Scale2x
+     (once for an even factor, twice when four divides it) and a plain copy for what is left */
+  function glyphAt(ch, scale) {
+    var key = ch + "|" + scale;
+    if (SG[key]) return SG[key];
+    var g = glyph(ch);
+    if (scale > 1) {
+      if (isCJK(ch)) g = scalePlain(g, scale);
+      else {
+        var rest = scale;
+        if (rest % 4 === 0) { g = scale2x(scale2x(g)); rest /= 4; }
+        else if (rest % 2 === 0) { g = scale2x(g); rest /= 2; }
+        if (rest > 1) g = scalePlain(g, rest);
+      }
+    }
+    return (SG[key] = g);
+  }
+  /* a line of text as one mask, with its ink box (top, bot, left, right), so a word is placed by what the eye sees */
+  function mask(str, scale, gap) {
+    var key = str + "|" + scale + "|" + gap;
+    if (MC[key]) return MC[key];
+    var chars = Array.from(String(str)), parts = [], total = 0, i, x, y;
+    for (i = 0; i < chars.length; i++) { var g = glyphAt(chars[i], scale); parts.push(g); total += g.w + gap; }
+    var w = Math.max(1, total - gap), h = cellH() * scale, m = new Uint8Array(w * h), cx = 0;
+    for (i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      for (y = 0; y < h; y++) for (x = 0; x < p.w; x++) if (p.m[y * p.w + x] && cx + x < w) m[y * w + cx + x] = 1;
+      cx += p.w + gap;
+    }
+    var top = h, bot = -1, left = w, right = -1;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) if (m[y * w + x]) {
+      if (y < top) top = y;
+      if (y > bot) bot = y;
+      if (x < left) left = x;
+      if (x > right) right = x;
+    }
+    if (bot < 0) { top = 0; bot = h - 1; left = 0; right = w - 1; }
+    return (MC[key] = { w: w, h: h, m: m, top: top, bot: bot, left: left, right: right });
+  }
+  /* the widest letter gap (down to none) that keeps the line within maxW device pixels */
+  function fitGap(str, scale, gap, maxW, unit) {
+    while (gap > 0 && mask(str, scale, gap).w * unit > maxW) gap--;
+    return gap;
+  }
+  /* the one-pixel outline: the mask grown by one pixel, less the mask */
+  function ringOf(mk) {
+    if (mk.ring) return mk.ring;
+    var w = mk.w + 2, h = mk.h + 2, big = new Uint8Array(w * h), ring = new Uint8Array(w * h), x, y;
+    for (y = 0; y < mk.h; y++) for (x = 0; x < mk.w; x++) if (mk.m[y * mk.w + x]) big[(y + 1) * w + x + 1] = 1;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      if (big[y * w + x]) continue;
+      if ((x > 0 && big[y * w + x - 1]) || (x < w - 1 && big[y * w + x + 1]) ||
+          (y > 0 && big[(y - 1) * w + x]) || (y < h - 1 && big[(y + 1) * w + x])) ring[y * w + x] = 1;
+    }
+    return (mk.ring = { w: w, h: h, m: ring });
+  }
+
+  /* pixel pictures: a padlock (its inside ink) and the up / down arrows of the key line */
+  var LOCK = ["..###..", ".#...#.", ".#...#.", "#######", "#..#..#", "#.###.#", "#..#..#", "#.....#", "#######"];
+  var ARROWS = ["..#.......#..", ".###......#..", "#####.....#..", "..#.......#..", "..#.....#####", "..#......###.", "..#.......#.."];
+
+  function mount(canvas, opts) {
+    var o = {}, ready = false, cw = 1, ch = 1, dpr = 1, K = 1, N = 2, F = 1, NF = 2, cropX = 0;
+    var bg = null, frame = null, img = null, u32 = null, ctx2d = null, scenePic = null;
+    var aw = 0, ah = 0, calm = 0, cropY = 0, S = 4, INK = 0, BIG = 0;
+    var stripTop = 0, edge = 1, recY = 0, hintY = 0, inkPrev = 0, slotName = 0, inkNext = 0;
+    var fogTop = 0, fogSpan = 1, paintTop = 0, fogAdd = null, dust = null, groundBase = null;
+    var softTop = 0, softRamp = 1, clipBot = 0;   /* a word thins out above softTop and hides under the bar */
+    var st = { pos: 0, from: 0, to: 0, t0: null, dur: ROLL_MS, dir: 1, moving: false, seen: 0,
+      flashT0: 0, shakeT0: 0, reasonIdx: -1, reasonTimer: null, drag: null };
+    var raf = null, fullNext = true, hits = [], dead = false;
+    var visibilityListening = false;
+    var animationStart = (typeof performance !== "undefined" && performance.now) ? performance.now() : null, lastPaintAt = null;
+
+    function items() { return o.items || []; }
+    function hasPaint() { return !!(o.art && typeof o.art.paint === "function"); }
+    function hidden() { return hasPaint() && typeof document !== "undefined" && document.hidden; }
+    function syncVisibility() {
+      if (typeof document === "undefined") return;
+      if (ready && hasPaint() && !visibilityListening) {
+        document.addEventListener("visibilitychange", onVisibility);
+        visibilityListening = true;
+      } else if ((!ready || !hasPaint()) && visibilityListening) {
+        document.removeEventListener("visibilitychange", onVisibility);
+        visibilityListening = false;
+      }
+    }
+    function clampIndex(i) { return Math.max(0, Math.min(items().length - 1, Math.round(i) || 0)); }
+    function current() { return st.moving ? st.to : clampIndex(st.pos); }
+
+    function set(p) {
+      if (dead) return;
+      for (var k in p) if (Object.prototype.hasOwnProperty.call(p, k)) o[k] = p[k];
+      if (p.art !== undefined) lastPaintAt = null;
+      if (p.index !== undefined) { st.pos = st.from = st.to = st.seen = clampIndex(p.index); st.moving = false; }
+      else if (st.pos > items().length - 1) { st.pos = st.from = st.to = st.seen = clampIndex(st.pos); st.moving = false; }
+      if (ready) { syncVisibility(); layout(); fullNext = true; kick(); }
+    }
+
+    /* ---------- plotting, in device pixels ---------- */
+    function plotMask(buf, mk, x0, y0, unit, toneFn) {
+      var m = mk.m, w = mk.w, h = mk.h;
+      x0 = Math.round(x0); y0 = Math.round(y0);
+      for (var y = 0; y < h; y++) {
+        var py0 = y0 + y * unit;
+        if (py0 + unit <= 0 || py0 >= ch || (clipBot && py0 >= clipBot)) continue;
+        for (var x = 0; x < w; x++) {
+          if (!m[y * w + x]) continue;
+          var px0 = x0 + x * unit;
+          if (px0 + unit <= 0 || px0 >= cw) continue;
+          var t = toneFn(x, y);
+          if (t < 0) continue;
+          /* above softTop a word thins out through the dither, and is gone softRamp above it */
+          if (softTop > 0 && py0 < softTop && dither(x, y, (softTop + unit - py0) / softRamp)) continue;
+          var xa = Math.max(0, px0), xb = Math.min(cw, px0 + unit), ya = Math.max(0, py0), yb = Math.min(ch, py0 + unit);
+          if (clipBot && yb > clipBot) yb = clipBot;
+          for (var py = ya; py < yb; py++) buf.fill(t, py * cw + xa, py * cw + xb);
+        }
+      }
+    }
+    function flat(t) { return function () { return t; }; }
+    function fade(lx, ly, alpha) { return alpha >= 1 || dither(lx, ly, alpha); }
+    /* a small pixel picture: "#" in tone, "." in back (or left alone when back is undefined) */
+    function picture(buf, rows, x, y, unit, tone, back, alpha) {
+      for (var j = 0; j < rows.length; j++) for (var i = 0; i < rows[j].length; i++) {
+        var t = rows[j][i] === "#" ? tone : back;
+        if (t === undefined) continue;
+        for (var py = y + j * unit; py < y + (j + 1) * unit; py++) for (var px = x + i * unit; px < x + (i + 1) * unit; px++) {
+          if (px < 0 || py < 0 || px >= cw || py >= ch || (clipBot && py >= clipBot)) continue;
+          if (alpha < 1 && !dither(px, py, alpha)) continue;
+          buf[py * cw + px] = t;
+        }
+      }
+    }
+    /* the painted look: a drop shadow, an ink outline, then a fill that turns from the top tone to the lower one
+       at seamAt of the letters' height, through three rows of 4 x 4 dither (locked: a tone darker) */
+    function sign(buf, mk, x, y, unit, alpha, seamAt, locked) {
+      if (alpha > 0.02) {
+        plotMask(buf, mk, x + 2 * unit, y + 2 * unit, unit, function (lx, ly) { return fade(lx, ly, alpha) ? 3 : -1; });
+        plotMask(buf, ringOf(mk), x - unit, y - unit, unit, flat(3));
+      }
+      var g0 = mk.top + Math.round((mk.bot - mk.top + 1) * seamAt), g1 = g0 + 3;
+      var c1 = locked ? 1 : 0, c2 = locked ? 2 : 1;
+      plotMask(buf, mk, x, y, unit, function (lx, ly) {
+        if (!fade(lx, ly, alpha)) return -1;
+        if (ly < g0) return c1;
+        if (ly >= g1) return c2;
+        return (B4[(ly & 3) * 4 + (lx & 3)] + 0.5) / 16 < (ly - g0 + 1) / (g1 - g0) ? c2 : c1;
+      });
+    }
+
+    /* ---------- the layout ----------
+       K device pixels per picture pixel, a whole number so the picture never wobbles: as wide as the screen or a
+       little wider (cropped evenly at the sides), and as tall as it comes; under it the ground goes on. N is one font
+       pixel of the small words (two LCD pixels), F of the big word (one LCD pixel), NF of the bar. */
+    function chosenMask(label, sc) { return mask(label, sc, fitGap(label, sc, hasCJK(label) ? 8 : 4, cw - 12 * F, F)); }
+    function menuHeight(sc) { return 2 * INK + Math.round(11.5 * sc) * F + 8 * N; }
+    /* the menu stands in the middle between the calm row and the bar when it fits there, else it hangs off the bar */
+    function menuStart(sc) {
+      var mh = menuHeight(sc), start = stripTop - mh, floor = calm * K;
+      if (aw && floor + mh <= stripTop) start = Math.round(floor + (stripTop - floor - mh) / 2);
+      return Math.max(0, start);
+    }
+    function fits(sc) {
+      var its = items();
+      for (var i = 0; i < its.length; i++) if (chosenMask(its[i].label, sc).w * F > cw - 12 * F) return false;
+      return true;
+    }
+    function layout() {
+      var r = canvas.getBoundingClientRect(), art = o.art;
+      dpr = window.devicePixelRatio || 1;
+      cw = Math.max(8, Math.round(r.width * dpr)); ch = Math.max(8, Math.round(r.height * dpr));
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== ch) canvas.height = ch;
+      aw = art ? art.w : 0; ah = art ? art.h : 0;
+      var baseCalm = o.calm !== undefined ? o.calm : Math.round(ah * 2 / 3);
+      K = aw ? Math.max(1, Math.ceil(cw / aw)) : 1;
+      N = Math.max(2, Math.round(2 * dpr)); F = Math.max(1, Math.round(N / 2)); NF = Math.max(2, N - 1);
+      cropX = Math.max(0, Math.round((aw * K - cw) / 2));
+      var cell = cellH(), inkF = (cell - 1) * NF;
+      INK = (cell - 1) * N;
+      edge = Math.min(K, Math.max(2, Math.round(3 * dpr)));
+      function measure() {
+        stripTop = ch - (edge + 2 * inkF + 4 * NF);
+        recY = stripTop + edge + NF;
+        hintY = recY + inkF + Math.round(1.6 * NF);
+        /* the biggest chosen word that fits the width and keeps the menu off the picture's upper 40 percent;
+           maxScale caps it, in LCD (CSS) pixels a font pixel; without it the cap is 5 */
+        var cap = o.maxScale > 0 ? Math.max(2, Math.floor(o.maxScale * dpr / F)) : Math.max(2, Math.floor(5 * dpr / F)), clear = Math.round(ah * 0.4) * K;
+        S = 2;
+        for (var sc = cap; sc > 2; sc--) if (fits(sc) && menuStart(sc) >= clear) { S = sc; break; }
+        BIG = Math.round(11.5 * S) * F;
+        inkPrev = menuStart(S);
+        slotName = inkPrev + INK + 4 * N;
+        inkNext = slotName + BIG + 4 * N;
+        /* the fog rises a little above the calm part of the picture and is thick before the menu */
+        fogTop = Math.max(0, Math.min(inkPrev - 12 * K, Math.round(calm * 0.84) * K));
+        fogSpan = Math.max(1, inkPrev - fogTop);
+        /* what a frame repaints: from where a rolling word can still show (it is gone softRamp above softTop) down */
+        paintTop = Math.max(0, inkPrev - 13 * N);
+      }
+      cropY = 0;
+      calm = baseCalm;
+      measure();
+      var focus = art && typeof art.focus === "number" && isFinite(art.focus) ? Math.max(0, Math.min(ah - 1, art.focus)) : null;
+      /* only a short screen (the picture taller than the canvas) moves the picture: on a tall one the fog thins out
+         far above the menu. The fog stays where it is: calm is kept as a screen row, so moving the picture cannot
+         pull the fog up after it */
+      if (focus !== null && ah * K > ch && focus * K > fogTop) cropY = Math.max(0, Math.min(ah - 1, Math.ceil(focus - fogTop / K + 4)));
+      cacheFog();
+      bg = new Uint8Array(cw * ch);
+      frame = new Uint8Array(cw * ch);
+      scenePic = aw ? new Uint8Array(aw * (Math.ceil(ch / K) + 1)) : null;
+      ctx2d = canvas.getContext("2d");
+      img = ctx2d.createImageData(cw, ch);
+      u32 = new Uint32Array(img.data.buffer);
+      scene();
+    }
+
+    /* ---------- the still part: picture, ground, fog, dust, name, bar ---------- */
+    function ground(x, y) {
+      var d = y - ah, n = vnoise(x * 0.09 + 7, y * 0.11 + 31), t = 3;
+      if (d < 2) t = 2;
+      else if (d < 34 && n > 0.74) t = 1;
+      else if (n > 0.64) t = 2;
+      if ((y + Math.round(vnoise(x * 0.05, 3.5) * 7)) % 15 === 0 && d < 40) t = 2;
+      return t;
+    }
+    function fogAt(ax, ay, yd) {
+      var t = (yd - fogTop) / fogSpan;
+      if (t <= 0) return 0;
+      if (t > 1) t = 1;
+      var f = Math.pow(t, 0.85) * 0.96;
+      f += (vnoise(ax * 0.026, ay * 0.045 + 40) - 0.5) * 0.70;
+      f += (vnoise(ax * 0.22 + 90, ay * 0.030 + 12) - 0.5) * 0.30;
+      var g = (yd - (inkPrev - 5 * N)) / (5 * N);
+      if (g > 0 && f < g) f = g;
+      if (t >= 1) {
+        /* behind the menu the fog is nearly ink and calm, so the words read */
+        var deep = 0.88 + (vnoise(ax * 0.03 + 5, ay * 0.05 + 71) - 0.5) * 0.12;
+        var still = Math.max(0, Math.min(1, (yd - (inkPrev - 13 * N)) / (9 * N)));
+        return deep + (1 - deep) * still;
+      }
+      return f < 0 ? 0 : f > 0.96 ? 0.96 : f;
+    }
+    /* Fog and dust depend on the layout, not on the changing cover pixels. Keep their exact tone steps so
+       animated covers only do the per-pixel work needed to apply the new picture. */
+    function cacheFog() {
+      if (!aw) { fogAdd = dust = groundBase = null; return; }
+      var rows = Math.ceil(ch / K) + 1, x, y, hs = 2463534242;
+      fogAdd = new Uint8Array(aw * rows);
+      dust = new Uint8Array(aw * rows);
+      groundBase = new Uint8Array(aw * rows);
+      for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
+        hs ^= hs << 13; hs ^= hs >>> 17; hs ^= hs << 5;
+        if (y + cropY >= ah) groundBase[y * aw + x] = ground(x, y + cropY);
+        var f = fogAt(x, y, y * K + K * 0.5), k = 0;
+        if (f > 0) {
+          var lv = f * 3;
+          k = Math.floor(lv);
+          var fr = lv - k, jit = ((hs >>> 8) & 15) - 7;
+          if (fr > 0.002 && (B8[(y & 7) * 8 + (x & 7)] + 0.5 + jit) / 64 < fr) k++;
+        }
+        fogAdd[y * aw + x] = k;
+      }
+      var seed = 20261;
+      for (var i = 0; i < 30; i++) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        var dx = 6 + (seed >> 16) % Math.max(1, aw - 12);
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        var dy = Math.floor(fogTop / K) + 4 + (seed >> 16) % Math.max(6, Math.floor((inkPrev - fogTop) / K));
+        if (dy >= 0 && dy < rows && dx >= 0 && dx < aw) dust[dy * aw + dx] = 1;
+      }
+    }
+    function scene() {
+      var x, y, rows = Math.ceil(ch / K) + 1, art = o.art;
+      softTop = 0; clipBot = 0;
+      if (aw) {
+        var pic = scenePic;
+        for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
+          var sourceY = y + cropY;
+          var t = sourceY < ah ? art.px[sourceY * aw + x] & 3 : groundBase[y * aw + x];
+          t = Math.min(3, t + fogAdd[y * aw + x]);
+          if (dust[y * aw + x] && t > 1) t = 1;
+          pic[y * aw + x] = t;
+        }
+        for (y = 0; y < rows && y * K < ch; y++) {
+          var y1 = Math.min(ch, y * K + K);
+          for (x = 0; x < aw; x++) {
+            var x0 = Math.max(0, x * K - cropX), x1 = Math.min(cw, x * K - cropX + K);
+            if (x1 <= x0) continue;
+            for (var py = y * K; py < y1; py++) bg.fill(pic[y * aw + x], py * cw + x0, py * cw + x1);
+          }
+        }
+        if (o.title && o.title.text) name(o.title);
+      } else bg.fill(3);
+      bar();
+    }
+    /* the name in the sky, painted like the chosen word: four LCD pixels a font pixel, fewer when it is wider than
+       w; x / y / w in picture pixels (x left out: centred); sub is a second line under it at half that size */
+    function name(tt) {
+      var w = (tt.w || aw - 16) * K, top = (tt.y !== undefined ? tt.y : 6) * K;
+      function line(str, sc, gap0, y) {
+        var unit = F;
+        while (sc > 1 && mask(str, sc, 0).w * unit > w) sc--;
+        var mk = mask(str, sc, fitGap(str, sc, gap0, w, unit)), inkW = (mk.right - mk.left + 1) * unit;
+        var x = tt.x !== undefined ? tt.x * K - cropX : Math.round((cw - inkW) / 2);
+        sign(bg, mk, x - mk.left * unit, y - mk.top * unit, unit, 1, 0.86, false);
+        return y + (mk.bot - mk.top + 1) * unit;
+      }
+      var bottom = line(tt.text, 4, hasCJK(tt.text) ? 6 : 2, top);
+      if (tt.sub) line(tt.sub, 2, hasCJK(tt.sub) ? 4 : 3, bottom + 8 * F);
+    }
+    /* the bar: ink, its top edge dark with a few mid points, and the keys on its lower line */
+    function bar() {
+      bg.fill(3, stripTop * cw, ch * cw);
+      bg.fill(2, stripTop * cw, (stripTop + edge) * cw);
+      for (var x = 0; x < cw; x++) if (dither(x, (stripTop / K) | 0, 0.3)) bg[stripTop * cw + x] = 1;
+      if (o.hint) {
+        var hint = mask(o.hint, 1, fitGap(o.hint, 1, hasCJK(o.hint) ? 2 : 1, cw - 40 * NF, NF));
+        var hx = Math.round((cw - (16 + hint.w) * NF) / 2);
+        picture(bg, ARROWS, hx, hintY + Math.round(2.5 * NF), NF, 1, undefined, 1);
+        plotMask(bg, hint, hx + 16 * NF, hintY - hint.top * NF, NF, flat(1));
+      }
+    }
+
+    /* ---------- the moving part: the menu and the bar's live line ---------- */
+    function label(buf, idx, inkTop, alpha) {
+      var it = items()[idx], mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, cw - 10 * N, N));
+      var x = Math.round((cw - mk.w * N) / 2) - mk.left * N, y = inkTop - mk.top * N;
+      plotMask(buf, mk, x + N, y + N, N, function (lx, ly) { return fade(lx, ly, alpha) ? 3 : -1; });
+      plotMask(buf, mk, x, y, N, function (lx, ly) { return fade(lx, ly, alpha) ? 1 : -1; });
+      if (it.locked) picture(buf, LOCK, x + (mk.right + 2) * N, inkTop - N, N, 1, 3, alpha);
+      hits.push({ i: idx, x0: x - 4 * N, y0: inkTop - 3 * N, x1: x + mk.w * N + 6 * N, y1: inkTop + INK + 3 * N });
+    }
+    function chosen(buf, idx, slotY, alpha, flash, xOff) {
+      var it = items()[idx], mk = chosenMask(it.label, S), inkH = (mk.bot - mk.top + 1) * F;
+      var x = Math.round((cw - (mk.right - mk.left + 1) * F) / 2) - mk.left * F + xOff;
+      var y = slotY + Math.round((BIG - inkH) / 2) - mk.top * F;
+      sign(buf, mk, x, y, F, alpha, it.locked ? 0.8 : 0.72, !!it.locked);
+      if (flash && alpha > 0.5) {
+        /* the pick: the letters flash to paper, with a bar of light under the word */
+        plotMask(buf, mk, x, y, F, function (lx, ly) { return dither(lx, ly, 0.6) ? 0 : -1; });
+        var by = slotY + BIG + 2 * F, x0 = x + mk.left * F - 3 * F, x1 = x0 + (mk.right - mk.left + 1) * F + 6 * F;
+        for (var px = Math.max(0, x0); px < Math.min(cw, x1); px++) for (var q = 0; q < 2 * F; q++) {
+          var gy = by + q;
+          if (gy >= 0 && gy < ch && dither(px, gy, 0.55 - q * 0.2)) buf[gy * cw + px] = 0;
+        }
+      }
+      if (it.locked) {
+        var lu = Math.max(2, Math.round(inkH * 0.5 / 9));
+        picture(buf, LOCK, x + (mk.right + 8) * F, slotY + Math.round((BIG - 9 * lu) / 2), lu, flash ? 0 : 1, 3, alpha);
+      }
+    }
+    function menu(buf, t) {
+      var n = items().length, shx = 0, flash = false;
+      hits = [];
+      if (!n) return;
+      if (st.shakeT0) {
+        var sp = (t - st.shakeT0) / SHAKE_MS;
+        if (sp >= 1) st.shakeT0 = 0;
+        else shx = Math.round(Math.sin(sp * Math.PI * 5) * 3 * F * (1 - sp));
+      }
+      if (st.flashT0) { if (t - st.flashT0 >= FLASH_MS) st.flashT0 = 0; else flash = true; }
+      clipBot = stripTop;
+      /* while it rolls toward a higher index ("up") the old word leaves upward and the new one comes from below */
+      var pos = st.pos, k = Math.floor(pos), fr = pos - k, up = st.dir >= 0;
+      var out = up ? k : k + 1, inc = up ? k + 1 : k, pr = up ? fr : 1 - fr;
+      var aOut = pr <= 0.6 ? 1 : Math.max(0, 1 - (pr - 0.6) / 0.3);
+      var aInc = pr <= 0.08 ? 0 : Math.min(1, (pr - 0.08) / 0.3);
+      var off = cellH() * S * F + 2 * F;
+      var yOut = up ? slotName - off * pr : slotName + off * pr;
+      var yInc = up ? slotName + off * (1 - pr) : slotName - off * (1 - pr);
+      var nearest = clampIndex(pos);
+      /* the small words step aside while the big one rolls */
+      var la = fr > 0 ? Math.max(0, 1 - 3 * pr) : 1;
+      if (la > 0.02) {
+        if (nearest > 0) label(buf, nearest - 1, inkPrev, la);
+        if (nearest < n - 1) label(buf, nearest + 1, inkNext, la);
+      }
+      softTop = inkPrev - 6 * N; softRamp = 6 * N;
+      if (st.moving || fr > 0) {
+        if (aOut > 0.02 && out >= 0 && out < n) chosen(buf, out, yOut, aOut, false, 0);
+        if (aInc > 0.02 && inc >= 0 && inc < n) chosen(buf, inc, yInc, aInc, false, 0);
+      } else chosen(buf, nearest, slotName, 1, flash, shx);
+      softTop = 0;
+      clipBot = 0;
+      hits.push({ i: nearest, x0: 0, y0: slotName - 2 * F, x1: cw, y1: slotName + BIG + 2 * F });
+    }
+    /* the bar's live line: a locked item's reason (paper, for a moment), the chosen item's status, or the note */
+    function liveLine(buf) {
+      var its = items(), it = its[clampIndex(st.pos)], text = o.note, tone = 1;
+      if (st.reasonIdx >= 0 && its[st.reasonIdx] && its[st.reasonIdx].reason) { text = its[st.reasonIdx].reason; tone = 0; }
+      else if (it && it.status) text = it.status;
+      if (!text) return;
+      text = String(text);
+      var mk = mask(text, 1, fitGap(text, 1, hasCJK(text) ? 2 : 1, cw - 8 * NF, NF));
+      plotMask(buf, mk, Math.round((cw - mk.w * NF) / 2) - mk.left * NF, recY - mk.top * NF, NF, flat(tone));
+    }
+
+    var COL32 = CODE.map(function (c) { return (0xff000000 | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0; });
+    function render(t, full) {
+      var y0 = full ? 0 : paintTop;
+      frame.set(bg.subarray(y0 * cw), y0 * cw);
+      menu(frame, t);
+      liveLine(frame);
+      for (var i = y0 * cw, n = cw * ch; i < n; i++) u32[i] = COL32[frame[i]];
+      if (full) ctx2d.putImageData(img, 0, 0);
+      else ctx2d.putImageData(img, 0, 0, 0, y0, cw, ch - y0);
+    }
+
+    /* ---------- time: still covers sleep; animated covers keep their own capped picture clock ---------- */
+    function kick() {
+      if (!raf && !dead && !hidden()) raf = requestAnimationFrame(tick);
+    }
+    function onVisibility() {
+      if (hidden()) {
+        if (raf !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+        raf = null;
+      } else { lastPaintAt = null; kick(); }
+    }
+    function tick(t) {
+      raf = null;
+      if (dead || canvas.isConnected === false || hidden()) return;
+      /* an animation starts on the frame after it was asked for, on the frames' own clock */
+      t = t || 1e-3;
+      var painted = false;
+      if (hasPaint()) {
+        if (animationStart === null) animationStart = t;
+        var fps = o.art.fps > 0 ? o.art.fps : 30;
+        if (lastPaintAt === null || t - lastPaintAt >= 1000 / fps) {
+          o.art.paint(o.art.px, Math.max(0, (t - animationStart) / 1000));
+          painted = true;
+          lastPaintAt = t;
+          scene();
+          fullNext = true;
+        }
+      }
+      if (st.moving && st.t0 === null) st.t0 = t;
+      if (st.flashT0 === -1) st.flashT0 = t;
+      if (st.shakeT0 === -1) st.shakeT0 = t;
+      if (st.moving) {
+        var p = (t - st.t0) / st.dur;
+        if (p >= 1) { st.pos = st.to; st.moving = false; }
+        else st.pos = st.from + (st.to - st.from) * (1 - Math.pow(1 - p, 3));
+      }
+      if (hasPaint() && !painted && !st.moving && !st.shakeT0 && !st.flashT0 && !st.drag &&
+          !fullNext) {
+        kick();
+        return;
+      }
+      render(t, fullNext);
+      fullNext = false;
+      if (st.moving || st.shakeT0 || st.flashT0 || hasPaint()) kick();
+    }
+
+    function moved(i) { if (i !== st.seen) { st.seen = i; if (o.onMove) o.onMove(i); } }
+    function rollTo(target) {
+      if (!items().length) return false;
+      target = clampIndex(target);
+      var d = target - current();
+      if (d === 0) return false;
+      st.from = st.pos; st.to = target; st.dir = d > 0 ? 1 : -1;
+      st.t0 = null; st.dur = ROLL_MS * Math.min(1.9, Math.abs(d)); st.moving = true;
+      moved(target);
+      kick();
+      return true;
+    }
+    function pick(i) {
+      var it = items()[i];
+      if (!it) return;
+      if (st.moving) { st.pos = st.to; st.moving = false; }
+      if (it.locked) {
+        /* a shake, and the reason on the bar for a moment */
+        st.shakeT0 = -1;
+        st.reasonIdx = i;
+        if (st.reasonTimer) clearTimeout(st.reasonTimer);
+        st.reasonTimer = setTimeout(function () { st.reasonIdx = -1; st.reasonTimer = null; fullNext = true; kick(); }, REASON_MS);
+        kick();
+        if (o.onLocked) o.onLocked(i);
+        return;
+      }
+      st.flashT0 = -1;
+      kick();
+      if (o.onPick) o.onPick(i);
+    }
+    function press(b) {
+      if (dead) return false;
+      if (b === "up" || b === "down") { rollTo(current() + (b === "down" ? 1 : -1)); return true; }
+      if (b === "a" || b === "start") { pick(current()); return true; }
+      return false;
+    }
+
+    /* ---------- touch, in the canvas's own pixels ---------- */
+    function at(e) {
+      var r = canvas.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * (cw / r.width), y: (e.clientY - r.top) * (ch / r.height) };
+    }
+    function onDown(e) {
+      if (!ready) return;
+      try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+      var p = at(e);
+      st.drag = { x: p.x, y: p.y, start: current(), moved: false };
+    }
+    function onMoveP(e) {
+      var d = st.drag;
+      if (!d) return;
+      var dy = at(e).y - d.y;
+      if (!d.moved && Math.abs(dy) > 6 * dpr) d.moved = true;
+      if (!d.moved) return;
+      st.moving = false;
+      st.dir = dy < 0 ? 1 : -1;
+      st.pos = Math.max(0, Math.min(items().length - 1, d.start - dy / (BIG * 1.1)));
+      moved(clampIndex(st.pos));
+      kick();
+    }
+    function onUp(e) {
+      var d = st.drag;
+      if (!d) return;
+      st.drag = null;
+      if (!d.moved) {
+        var p = at(e);
+        for (var i = 0; i < hits.length; i++) {
+          var r = hits[i];
+          if (p.x < r.x0 || p.x > r.x1 || p.y < r.y0 || p.y > r.y1) continue;
+          if (r.i === current()) pick(r.i); else rollTo(r.i);
+          return;
+        }
+        return;
+      }
+      /* let go: the menu settles on the nearest item */
+      var target = clampIndex(st.pos);
+      st.from = st.pos; st.to = target; st.dir = target >= st.pos ? 1 : -1;
+      st.t0 = null; st.dur = ROLL_MS; st.moving = true;
+      moved(target);
+      kick();
+    }
+    function onResize() {
+      if (dead) return;
+      if (canvas.isConnected === false) { removeEventListener("resize", onResize); return; }
+      layout(); fullNext = true; kick();
+    }
+    function onCancel() { st.drag = null; }
+    /* the screen is going: the resize and pointer listeners and any queued frame go with it, and nothing that
+       arrives late can draw into a canvas the app has dropped */
+    function destroy() {
+      if (dead) return;
+      dead = true;
+      removeEventListener("resize", onResize);
+      if (visibilityListening && typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+      visibilityListening = false;
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMoveP);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onCancel);
+      if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+      raf = null;
+      if (st.reasonTimer) { clearTimeout(st.reasonTimer); st.reasonTimer = null; }
+      st.drag = null;
+    }
+
+    set(opts || {});
+    canvas.style.touchAction = "none";
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointermove", onMoveP);
+    canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointercancel", onCancel);
+    addEventListener("resize", onResize);
+    ready = true;
+    syncVisibility();
+    /* an animated cover is painted before its first frame too, so the unpainted picture never shows */
+    if (hasPaint()) o.art.paint(o.art.px, 0);
+    layout();
+    render(0, true);
+    fullNext = false;
+    if (hasPaint()) kick();
+
+    return {
+      press: press,
+      set: set,
+      index: current,
+      redraw: function () { if (dead) return; layout(); fullNext = true; kick(); },
+      destroy: destroy
+    };
+  }
+
+  return { VERSION: VERSION, font: font, mount: mount };
+})();
+if (typeof window !== "undefined") window.LoTitle = LoTitle;
+</script>
+<script data-lo-font="lopix12">
+/*
+lopix12: a 12-pixel bitmap font for Lo-PDA apps.
+
+lopix12 is a Modified Version of Fusion Pixel Font (12px, proportional,
+Simplified Chinese; upstream release 2026.08.11): its glyphs were rasterized at
+their native size into one-bit bitmaps, and apps carry only the characters they
+use. It is distributed under the SIL Open Font License 1.1, below, and only
+under that license. It is not named Fusion Pixel, which is a Reserved Font Name.
+
+Fusion Pixel Font: https://github.com/TakWolf/fusion-pixel-font
+Copyright (c) 2022, TakWolf (https://takwolf.com), with Reserved Font Name 'Fusion Pixel'.
+It combines glyphs from these OFL-licensed fonts:
+- Ark Pixel Font, Copyright (c) 2021, TakWolf (https://takwolf.com).
+- Cubic 11, including JF Dot M+H 12, Copyright(c) 2005 M+ FONTS PROJECT,
+  and M+ BITMAP FONTS, Copyright (C) 2002-2004 COZ.
+- Galmuri, Copyright (c) 2019-2025 Lee Minseo (quiple@quiple.dev).
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+*/
+LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicAAA==","1":"6:AAIYIIIIIIcAAA==","2":"6:AAciCCEIQg+AAA==","3":"6:AAciCCMCCicAAA==","4":"6:AAEMMUUk+EEAAA==","5":"6:AA+ggg8CCicAAA==","6":"6:AAcigg8iiicAAA==","7":"6:AA+CCEEIIIIAAA==","8":"6:AAciiiciiicAAA==","9":"6:AAciiieCCicAAA=="," ":"6:AAAAAAAAAAAAAA==","!":"4:AEREREBAAA==","\"":"6:AAUUUAAAAAAAAA==","#":"7:AAEiT8kSJPyRIAAA","$":"6:AIcqoocKKqcIAA==","%":"8:AABEpEgIECAkSkQAAA==","&":"7:AADCRIYZSokR0AAA","'":"4:AERAAAAAAA==","(":"6:AEIIQQQQQIIEAA==",")":"6:AQIIEEEEEIIQAA==","*":"6:AAAAAIqcqIAAAA==","+":"6:AAAAAII+IIAAAA==",",":"4:AAAAAABEgA==","-":"6:AAAAAAA+AAAAAA==",".":"4:AAAAAABAAA==","/":"6:ACCEEIIIQQggAA==",":":"4:AAAEAABAAA==",";":"4:AAAEAABEgA==","<":"5:AAABERBBBAAA","=":"6:AAAAAA+A+AAAAA==",">":"5:AAAIIIIiIAAA","?":"6:AAciCCEIIAIAAA==","@":"8:AAA4RJqqqqqqtkA8AA==","A":"8:AAAQECgoRHxEgoIAAA==","B":"7:AAPkKFC+QoUL4AAA","C":"7:AADiKBAgQICI4AAA","D":"7:AAPESFChQoUTwAAA","E":"7:AAP0CBA+QIED8AAA","F":"7:AAP0CBA+QIECAAAA","G":"7:AADiKBAgRoSI8AAA","H":"7:AAIUKFC/QoUKEAAA","I":"4:AORERETgAA==","J":"6:AACCCCCCiicAAA==","K":"7:AAIUSRQwUJESEAAA","L":"6:AAgggggggg+AAA==","M":"8:AACCgsbGqqqSkpIAAA==","N":"7:AAIWKlSlSo0aEAAA","O":"8:AAA4RIKCgoKCRDgAAA==","P":"7:AAPkKFC+QIECAAAA","Q":"8:AAA4RIKCgoKKRDoAAA==","R":"7:AAPkKFC+SIkSEAAA","S":"7:AAHkKAgMBAUJ4AAA","T":"8:AAD+EBAQEBAQEBAAAA==","U":"7:AAIUKFChQoUJ4AAA","V":"8:AACCgkRERCgoEBAAAA==","W":"10:AAAIiiKIlUVRVCIIgiAAAAA=","X":"8:AACCREQoEChERIIAAA==","Y":"8:AACCREQoKBAQEBAAAA==","Z":"7:AAPwIIIIEEED8AAA","[":"6:AcQQQQQQQQQcAA==","\\":"6:AggQQIIIEECCAA==","]":"6:AcEEEEEEEEEcAA==","^":"6:AAIUiAAAAAAAAA==","_":"6:AAAAAAAAAAAA+A==","`":"5:ABBAAAAAAAAA","a":"6:AAAAAcCeiieAAA==","b":"6:AAggg8iiii8AAA==","c":"6:AAAAAciggicAAA==","d":"6:AACCCeiiiieAAA==","e":"6:AAAAAci+gicAAA==","f":"5:AAyEeQhCEAAA","g":"6:AAAAAeiiiieCcA==","h":"6:AAgggsyiiiiAAA==","i":"4:AEAMRETgAA==","j":"4:ACAOIiIiwA==","k":"6:AAgggiswokiAAA==","l":"4:AMRERERgAA==","m":"8:AAAAAADskpKSkpIAAA==","n":"6:AAAAAsyiiiiAAA==","o":"6:AAAAAciiiicAAA==","p":"6:AAAAA8iiii8ggA==","q":"6:AAAAAeiiiieCCA==","r":"5:AAAAWxCEIAAA","s":"6:AAAAAciYEicAAA==","t":"5:ABCEeQhCDAAA","u":"6:AAAAAiiiimaAAA==","v":"6:AAAAAiiUUIIAAA==","w":"8:AAAAAACSkqqqREQAAA==","x":"6:AAAAAiUIIUiAAA==","y":"6:AAAAAiiiUUIIwA==","z":"6:AAAAA+EIQg+AAA==","{":"7:ADCBAgQQECBAgMAA","|":"4:BEREREREAA==","}":"7:AMBAgQICCBAgQwAA","~":"6:AAAAAQqEAAAAAA==","·":"12:AAAAAAAAAAAABgBgAAAAAAAAAAA=","×":"6:AAAAAiUIUiAAAA==","…":"12:AAAAAAAAAAAAZmZmAAAAAAAAAAA=","←":"12:AAAAAAAAIAQA/+QAIAAAAAAAAAA=","↑":"12:AABADgFQBABABABABABABABAAAA=","→":"12:AAAAAAAAAIAE/+AEAIAAAAAAAAA=","↓":"12:AABABABABABABABABAFQDgBAAAA=","　":"12:AAAAAAAAAAAAAAAAAAAAAAAAAAA=","、":"12:AAAAAAAAAAAAAAAAAAQAMAEAAAA=","。":"12:AAAAAAAAAAAAAAAAMASASAMAAAA=","一":"12:AAAAAAAAAAAA/+AAAAAAAAAAAAA=","上":"12:AABABABABAB8BABABABABA/+AAA=","下":"12:AA/+BABABABQBIBEBABABABAAAA=","不":"12:AA/+AgBADAFQJIxEBCBABABAAAA=","丘":"12:AAAYPgIAIAP8IQIQIQIQIQ/+AAA=","两":"12:AA/+EQEQ/+kSkSqqxGgCgCgOAAA=","中":"12:AABABA/+hChChC/+BABABABAAAA=","主":"12:AACABA/+BABABAf8BABABA/+AAA=","么":"12:AACACAEQEQIgQghACEEEIafiAAA=","了":"12:AAf8AEAIAQAgAgAgAgAgAgDgAAA=","以":"12:AAAISIRIRIQIQISQUQYoREGCAAA=","会":"12:AABACgMYwGP4AAAA/+EAIIf0AAA=","位":"12:AAIgIQX+QAyESERERIRIQQX+AAA=","佳":"12:AAIQL8QQQQ3+QAQQT8QQQQX+AAA=","做":"12:AAKQKQXeSkyUSUXUVUVIVUXiAAA=","先":"12:AAJAJAP8RABA/+EQEQESISweAAA=","内":"12:AABABA/+hChCiikSoKgCgCgOAAA=","再":"12:AA/+BAf8REf8RERE/+QEQEQcAAA=","出":"12:AABAREREREf8BABAhChChC/+AAA=","列":"12:AA/CISISPSRSZSlSCSCCECYOAAA=","别":"12:AA/ChShS/SIS/SJSJSRCRCmOAAA=","到":"12:AA/iEKIKRK+qEKEK/qECHi4OAAA=","剩":"12:AADCcKEK/qVK1qVK1qOCVCkuAAA=","动":"12:AAAQeQB+AS+SISQSSSmi6iBMAAA=","助":"12:AAeQSQT+eSSSSSeSSSTi8iBMAAA=","单":"12:AAIIEQf8REf8REf8BA/+BABAAAA=","原":"12:AAf+QgX8UEX8UEX8QgUkUipiAAA=","去":"12:AABABAf8BABA/+CAEIEII0fEAAA=","可":"12:AA/+AEAEPkIkIkIkPkAEAEAcAAA=","台":"12:AACAEAIIQE/6ACf8QEQEQEf8AAA=","号":"12:AAP4IIIIP4AA/+EAH4AIAIBwAAA=","后":"12:AAA8fAQAQAf+QAX8UEUEUEn8AAA=","向":"12:AACAEA/+gCnykSkSkSnygCgOAAA=","吗":"12:AAD84EpEpEpEp+oCoC76ACAcAAA=","和":"12:AADAceESES/SESMSWSlSEeEAAAA=","回":"12:AA/+gCgCnykSkSkSnygCgC/+AAA=","图":"12:AA/+iCjysSji8ejCgymChi/+AAA=","在":"12:AACACA/+EAEQIQb+oQIQIQL+AAA=","块":"12:AAQgQgT84kQkQkX+YgxQCIMGAAA=","城":"12:AAQKQKT+6ITqSqSqakzkCKEyAAA=","塔":"12:AAREX+RE44REW6QAb+yCCCD+AAA=","夜":"12:AABA/+IgI8RESU1IQoQQRoWGAAA=","头":"12:AAIgEgQgIgAg/+BABQCIMEwCAAA=","好":"12:AAJ8IE8IUQUQX+kQUQIQUQhwAAA=","始":"12:AAIQIQ8kVEX6UAl+VCJCVCh+AAA=","它":"12:AABA/+gCoCIIIwPAIAICICH+AAA=","完":"12:AABA/+gCv6AAAA/+EQEQISweAAA=","定":"12:AABA/+gCAAf8BAJAJ8JAXAg+AAA=","就":"12:AAIU+SAQ/+iQio+oIoqqqqZOAAA=","局":"12:AAf8QEf8QAf+QCXyUSUSXygMAAA=","屏":"12:AAf+QCf+SERIX+RIRIX+RImIAAA=","山":"12:AABABABAhChChChChChChC/+AAA=","左":"12:AACACA/+CAEAEAL+IQQQgQH+AAA=","已":"12:AAf8AEAEQEQEf8QAQAQCQCP+AAA=","度":"12:AAAgf+SIf+SIT4QAX8SIRwuOAAA=","开":"12:AA/+IIIIIIII/+IIIIQIQIgIAAA=","式":"12:AAAUAS/+AQAQ/QEQEIEKHG4CAAA=","张":"12:AA5EJEJI5QhAn+5QJIJIJUxiAAA=","录":"12:AAf8AEf8AE/+BAREJoDQNIzGAAA=","怎":"12:AAIAP+SAj8CAD8CAVEUikKD4AAA=","或":"12:AAAoAk/+AgekSkSoeQASGq5GAAA=","把":"12:AAT+SS6SSSSSb+yASASCSCx+AAA=","拍":"12:AAIIIQ9+JCJCNC5+JCJCJC5+AAA=","拼":"12:AARCQk7+QkQkYkz+QkQkREyEAAA=","拿":"12:AADgMY32AAP4IIf8BA/+BAHAAAA=","指":"12:AASCSM7wSCR+YAz+SCT+SCz+AAA=","按":"12:AAQQT+6CQQQQb+wkREQoQYzmAAA=","挑":"12:AAQoQo6qRsQoYoxsSqQoRK2OAAA=","换":"12:AAQgQ45IT8SUaUyUX+QoRE2CAAA=","掉":"12:AAQQQe4QT8SEb8yET8QQX+wQAAA=","掌":"12:AAJI/+gCP4IIf8BAf8BA/+BAAAA=","接":"12:AAQQT+5EQoT+YQz+QkRIQ4zGAAA=","推":"12:AARQRI7+WIT+aIyIT+SISIz+AAA=","提":"12:AAT8SE78SET8YA3+RQReSw0OAAA=","放":"12:AAQgIg++REQkekSoSoSQSonGAAA=","教":"12:AAIQ9QKe/kIkfUiUHU8IEUNiAAA=","新":"12:AAEG/YRQKQ/eEU/UEUVUkkMkAAA=","方":"12:AACABA/+CACAD8CEEEEEIEwYAAA=","旁":"12:AABA/+EQ/+gCBA/+CAH8IEwYAAA=","时":"12:AAAE8El+kEkE9EkkkkkE8EAcAAA=","是":"12:AAf8QEf8QEf8AA/+JAJ8XAg+AAA=","普":"12:AAEQ/+SkKo/+AAf8QEf8QEf8AAA=","最":"12:AAf8QEf8QE/+SAe+SiXU6IC2AAA=","有":"12:AACA/+EAIAP8YEv8IEP8IEIcAAA=","机":"12:AAJ4JI9IJIJIZIdIpIJKJKKOAAA=","来":"12:AABAf8BAJIFQ/+DgFQJIxGBAAAA=","松":"12:AAIoIo9EJEKCYgcgpEJEKaLiAAA=","林":"12:AAIQIQ/+IQIQY4dUqSIQIQIQAAA=","格":"12:AAIgI89EKoIQYobGt8JEJEJ8AAA=","模":"12:AAIoL+8oJ8JEZ8dEr+IQIoLGAAA=","次":"12:AAhARAR+CCEUAQQQQoQohEmCAAA=","步":"12:AABAJ8JAJA/+BAJExIAQBgeAAAA=","每":"12:AAIAP+QAv8JEIk/+REQkf+AEAAA=","沙":"12:AAQQIQCUiSSSEQASQEQIgwnAAAA=","没":"12:AAR4JIBIhIWOAAD8SERIgwnOAAA=","湖":"12:AAieSSPyieSSCSHeVSVSlSnmAAA=","滑":"12:AAT8KEDkikX+ECD8SET8iEiMAAA=","灯":"12:AAJ+IIoIsIoIIIIIIIUIUIg4AAA=","照":"12:AA9+kSki9GkAl+lC9+AAUkiSAAA=","片":"12:AAIQIQIQP+IAIAP4IIQIQIgIAAA=","玩":"12:AAD84AQAQAX+5IRIRIaKyKEOAAA=","用":"12:AAf8REREf8REREf8REREREhMAAA=","的":"12:AAIgQg++jCiCiS+KiKiCiC+MAAA=","盘":"12:AABAP8JEIk/+JEQsAAf8Sk/+AAA=","看":"12:AAf8BAf8CA/+IEf8oEP8IEP8AAA=","着":"12:AAEQ/+CAf8EA/+IEYEv8IEP8AAA=","确":"12:AA8gI8JET+dS1+VSV+VSdSCWAAA=","示":"12:AAf8AAAA/+BABAJIJERChCHAAAA=","程":"12:AAF85EJEJ88AL+YQd8oQIQL+AAA=","空":"12:AABA/+gCEQIIwGf8BABABA/+AAA=","窍":"12:AABA/+kSII9+IgJAJ+ICMCwcAAA=","第":"12:AAQge+lIf8BEf8RAf+FCJCxMAAA=","箭":"12:AAQge+lIIQ/+AAfURUfURUTMAAA=","纪":"12:AAT8QEgEoEwET8iA6ACCKCx+AAA=","继":"12:AASISqicqIy+SIic6qCIKAz+AAA=","续":"12:AAQQR8gQr+xCSohI7+AQIkzCAAA=","编":"12:AAQQT+iCr+yAT+iq6qD+Kq0qAAA=","置":"12:AA/+kS/+BA/+BAP4IIP4II/+AAA=","能":"12:AAQmk46gAi+eiA+mi4+giimeAAA=","花":"12:AAEQ/+EQAAEgIiYsrwIgIiIeAAA=","菜":"12:AAEQ/+EQAcfgSEJI/+FQJIxGAAA=","行":"12:AAJ8QAgAL+QIwIQIQIQIQIQ4AAA=","街":"12:AAJOXwhAJOX0wEREX0RER0WMAAA=","见":"12:AAf8QEQERERERERECgCiEi4+AAA=","角":"12:AAIAPwQQ/8REf8REf8REREhMAAA=","解":"12:AAI+OSSS/mVAfUVefkVeVElEAAA=","触":"12:AAQIcIk++qqq+qq++IqKqOqyAAA=","计":"12:AAQQIQAQAQz+QQQQQQUQYQQQAAA=","记":"12:AAj8QEAEAEwET8SASAWCaCR+AAA=","试":"12:AAgUQSH+AQwQXwRIRIRKZ2WCAAA=","课":"12:AAT+KSD+CSz+QQT+Q4RUaSQQAAA=","起":"12:AAE8eEEEEE+8EgUiWiUesAj+AAA=","跳":"12:AA8okomq9sIoIotsqqootKyOAAA=","转":"12:AAIQ98QQoQr+8gJ8ME4oIQIIAAA=","边":"12:AAggQgD+AiwiQiRCRCSMoAn+AAA=","过":"12:AAgIQIH+AIyIRIRIQIQ4oAn+AAA=","返":"12:AAgOTwCACAz+TCSkSYVmoAn+AAA=","还":"12:AAn+QQAgAgxoSkUiQgQgoAn+AAA=","这":"12:AAggQQH+AExEQoQQQoTGoAn+AAA=","进":"12:AAhIRIH+BIxIX+RIRISIoAn+AAA=","退":"12:AAj8SED8CEz8SiSUSoTGoAn+AAA=","送":"12:AAhEQoD+AQwQT+QQQoTGoAn+AAA=","选":"12:AAiQT8EQAQ3+RIRISKUOoAn+AAA=","通":"12:AAj8QoAQD+yST+SST+SSoAn+AAA=","遍":"12:AAgQX+ECH+0AX+Wqb+SqoAn+AAA=","那":"12:AA/eJSJS/UJUJS/SJSJcRQmQAAA=","里":"12:AAf8REREf8REREf8BAf8BA/+AAA=","重":"12:AAf8BA/+REf8REf8BAf8BA/+AAA=","键":"12:AAQIe+iK7+UKW+6IS+WIbIU+AAA=","门":"12:AAn+QCACgCgCgCgCgCgCgCgOAAA=","间":"12:AAn+QCACnykSkSnykSkSnygGAAA=","难":"12:AAAo8oF+nIV+VIJIJ+VIVIh+AAA=","面":"12:AA/+BACA/+kSnykSkSnykS/+AAA=","！":"12:AAAAIAcAcAcAIAIAIAAAIAAAAAA=","，":"12:AAAAAAAAAAAAAAAAMAMAEAIAAAA=","：":"12:AAAAAAMAMAAAAAAAAAMAMAAAAAA=","；":"12:AAAAAAMAMAAAAAAAMAMAEAIAAAA=","？":"12:AAAAcAiAiACAEAIAIAAAIAAAAAA="}});
+</script>
+<script data-src="src/layout.js">
+/* 拍照拼图: the play screen fills the stage (sdk/UI.md 13). The puzzle stays 128 x 112 art pixels and the canvas is
+   the whole screen, drawn at an integer number of CSS pixels an art pixel -- so every art pixel stays a square of
+   k x k CSS pixels (and k * dpr device pixels) and the picture is never resampled. Rows are rounded up and the CSS
+   size is never rounded down: a stage measured with a fraction must not leave a line of paper at its edge.
+
+   Two arrangements share the fit:
+   - play: the status band, the photo and the caption band are one card, centred on the page; the page's margins
+     above and below are painted scenery.
+   - a menu: the header and the footer stay at the page's top and bottom, the photo is centred between them, and the
+     menu sheet sits over the photo's foot -- the menu covers the whole stage.
+   Pure functions; tests/photo-puzzle-layout.test.mjs checks the five screen sizes. */
+var PZ = (function () {
+  "use strict";
+  var PIC_W = 128, PIC_H = 112, GAP = 4;   /* GAP: CSS pixels between the photo and the text above and below it */
+
+  /* fit(w, h, top, bottom, overlay) -> {k, W, H, cssW, cssH, x0, y0, padTop, padBottom, topRows, botRows, ...}
+     w and h are the stage's CSS size (fractional, from getBoundingClientRect); top and bottom are the CSS heights of
+     the text above and below the photo. k is the largest whole number of CSS pixels an art pixel that still fits.
+     W and H are the canvas in art pixels: W * k >= w and H * k >= h, so no paper shows at an edge.
+     overlay false: padTop / padBottom centre the card; overlay true: the page's own header and footer keep the edges. */
+  function fit(w, h, top, bottom, overlay) {
+    w = +w || 0; h = +h || 0; top = Math.max(0, +top || 0); bottom = Math.max(0, +bottom || 0);
+    var k = 1;
+    if (w > 0 && h > 0) {
+      var byW = Math.floor(w / PIC_W + 1e-9);
+      var byH = Math.floor((h - top - bottom - 2 * GAP) / PIC_H + 1e-9);
+      k = Math.max(1, Math.min(byW, byH >= 1 ? byH : 1));
+    }
+    var W = Math.max(PIC_W, Math.ceil(w / k - 1e-9));
+    var padTop = 0, padBottom = 0, photoTop, topRows;
+    if (overlay) {
+      var H0 = Math.max(PIC_H, Math.ceil(h / k - 1e-9));
+      var tRows = Math.ceil(top / k - 1e-9), bRows = Math.ceil(bottom / k - 1e-9);
+      var extra = Math.max(0, H0 - tRows - bRows - PIC_H);
+      topRows = tRows + Math.floor(extra * 0.5);
+      photoTop = topRows * k;
+    } else {
+      /* the card: the status band, GAP, the photo, GAP, the caption band; centred on the page */
+      var cardH = top + bottom + PIC_H * k + 2 * GAP;
+      padTop = Math.max(0, Math.floor((h - cardH) / 2));
+      padBottom = Math.max(0, h - cardH - padTop);
+      photoTop = padTop + top + GAP;
+      topRows = Math.ceil(photoTop / k - 1e-9);
+    }
+    var H = Math.max(PIC_H, Math.ceil(h / k - 1e-9), topRows + PIC_H);
+    var botRows = Math.max(0, Math.ceil((h - (photoTop + PIC_H * k)) / k - 1e-9));
+    /* Whole art columns only. On a 386 px stage at k = 3 the 384 px photo leaves 2 px, which is less than one
+       3 px column: it cannot be split 1/1, so the photo sits flush at the canvas's left edge (2 px of paper on the
+       right). Shifting it by a fraction of a pixel would undo the whole-pixel promise, and moving it one column
+       would cut a column off the picture. */
+    var x0 = Math.floor((W - PIC_W) / 2);
+    return { w: w, h: h, top: top, bottom: bottom, k: k, W: W, H: H, cssW: W * k, cssH: H * k,
+      x0: x0, y0: topRows, topRows: topRows, botRows: botRows,
+      padTop: padTop, padBottom: padBottom, photoTop: photoTop, photoBottom: photoTop + PIC_H * k,
+      picW: PIC_W, picH: PIC_H };
+  }
+
+  return { fit: fit, PIC_W: PIC_W, PIC_H: PIC_H, GAP: GAP };
+})();
+</script>
+<script data-src="src/solver.js">
+/* The solver behind 看它解 / SELECT / the tutorial: rows first, then columns, then the last 2×2 -- the way a person
+   solves it, not the shortest way. Every stage is a small breadth-first search over the cells that still matter:
+   the pieces this stage is placing and the gap. Pieces already home are walls, and every other piece is
+   interchangeable, which keeps the search at a few thousand states (a few milliseconds on a phone) and makes the
+   plan easy to explain in one line. No DOM, no PAD: tests/solver.test.mjs plays a thousand boards with it.
+
+   Board layout: tiles[position] = piece, pieces 0 … n*n-2 are the picture, n*n-1 is the gap. */
+var Solver = (function () {
+  "use strict";
+
+  /* Each stage places one or two pieces; after it they are locked and never move again. */
+  function stages(n) {
+    if (n === 3) return [
+      [{ p: 0, at: 0 }],                                            /* row 1: 1 */
+      [{ p: 1, at: 1 }, { p: 2, at: 2 }],                           /* row 1: 2 and 3 together */
+      [{ p: 3, at: 3 }, { p: 6, at: 6 }],                           /* column 1: 4 and 7 together */
+      [{ p: 4, at: 4 }, { p: 5, at: 5 }, { p: 7, at: 7 }],          /* the last 2×2 */
+    ];
+    return [
+      [{ p: 0, at: 0 }], [{ p: 1, at: 1 }], [{ p: 2, at: 2 }, { p: 3, at: 3 }],
+      [{ p: 4, at: 4 }], [{ p: 5, at: 5 }], [{ p: 6, at: 6 }, { p: 7, at: 7 }],
+      [{ p: 8, at: 8 }, { p: 12, at: 12 }],                         /* the last two rows, column by column */
+      [{ p: 9, at: 9 }, { p: 13, at: 13 }],
+      [{ p: 10, at: 10 }, { p: 11, at: 11 }, { p: 14, at: 14 }],
+    ];
+  }
+
+  function neighbours(n, g) {
+    var r = (g / n) | 0, c = g % n, out = [];
+    if (r > 0) out.push(g - n);
+    if (r < n - 1) out.push(g + n);
+    if (c > 0) out.push(g - 1);
+    if (c < n - 1) out.push(g + 1);
+    return out;
+  }
+
+  /* One stage: BFS over (positions of the pieces being placed, gap). Returns the cells to slide, in order, or null.
+     `locked` holds the pieces finished in earlier stages: they are walls, which is what makes the search small.
+     Merely being at home does not lock a piece -- a wall can pinch the free cells into a path where the goal is
+     out of reach, so only finished stages may block (found by the thousand-board test). */
+  function find(n, tiles, targets, locked) {
+    var N = n * n, gapPiece = N - 1, gap = tiles.indexOf(gapPiece);
+    var start = [], want = [], i, k;
+    for (i = 0; i < targets.length; i++) { start.push(tiles.indexOf(targets[i].p)); want.push(targets[i].at); }
+
+    if (start.join() === want.join()) return [];
+
+    var wall = {};
+    for (i = 0; i < (locked || []).length; i++) wall[tiles.indexOf(locked[i])] = true;
+
+    function done(pos) {
+      for (k = 0; k < want.length; k++) if (pos[k] !== want[k]) return false;
+      return true;
+    }
+
+    var key0 = start.join(",") + "|" + gap;
+    var prev = new Map(); prev.set(key0, null);
+    var queue = [{ pos: start, gap: gap, key: key0 }];
+    for (var qi = 0; qi < queue.length; qi++) {
+      var cur = queue[qi], g = cur.gap, nb = neighbours(n, g);
+      for (var j = 0; j < nb.length; j++) {
+        var q = nb[j];
+        if (wall[q]) continue;
+        var pos = cur.pos.slice(), hit = -1;
+        for (k = 0; k < pos.length; k++) if (pos[k] === q) { hit = k; break; }
+        if (hit >= 0) pos[hit] = g;
+        var key = pos.join(",") + "|" + q;
+        if (prev.has(key)) continue;
+        prev.set(key, [cur.key, q]);
+        if (done(pos)) {
+          var out = [];
+          for (var s = key; prev.get(s); s = prev.get(s)[0]) out.push(prev.get(s)[1]);
+          out.reverse();
+          return out;
+        }
+        queue.push({ pos: pos, gap: q, key: key });
+      }
+    }
+    return null;
+  }
+
+  /* the piece at q slides into the gap */
+  function step(tiles, n, q) {
+    var gap = tiles.indexOf(n * n - 1);
+    tiles[gap] = tiles[q];
+    tiles[q] = n * n - 1;
+  }
+
+  /* the whole board, as [{p, stage}] where p is the cell to slide; null if a stage cannot be planned */
+  function solve(n, tiles) {
+    var work = tiles.slice(), out = [], plan = stages(n), locked = [];
+    for (var s = 0; s < plan.length; s++) {
+      var moves = find(n, work, plan[s], locked);
+      if (!moves) return null;
+      for (var i = 0; i < moves.length; i++) { out.push({ p: moves[i], stage: s }); step(work, n, moves[i]); }
+      for (var j = 0; j < plan[s].length; j++) locked.push(plan[s][j].p);
+    }
+    return out;
+  }
+
+  /* one custom goal, for a tutorial lesson: [{p: piece, at: position}], with `keep` pieces left where they are */
+  function goalPlan(n, tiles, targets, keep) {
+    var moves = find(n, tiles, targets, keep);
+    if (!moves) return null;
+    return moves.map(function (p) { return { p: p, stage: 0 }; });
+  }
+
+  return { stages: stages, solve: solve, goalPlan: goalPlan };
+})();
+</script>
+<script>
+(function () {
+  "use strict";
+  var HAS_PAD = typeof PAD !== "undefined";
+  var startupReady = !HAS_PAD;
+  var TONES = [[31, 42, 20], [74, 90, 50], [125, 138, 88], [163, 173, 126]];   /* PAD.TONES as RGB: 0 ink ... 3 paper */
+  var W = 128, H = 112;   /* PAD.camera.snap({size: "small"}): the camera's standard film, 8:7 */
+
+  /* two languages: PAD.lang from the runtime; older runtimes have none, so Chinese is the default */
+  var LANG = HAS_PAD && PAD.lang === "en" ? "en" : "zh";
+  var TXT = {
+    zh: { title: "拍照拼图", snap: "拍一张", gallery: "内置图片", modeLabel: "模式",
+      howto: "怎么玩", mainMenu: "主菜单", cont: "继续", resume: "继续", next: "下一局", again: "再来一局",
+      sizeNow: "重开 {n}×{n}", watch: "看它解", prev: "上一张", start: "开始", nextPic: "下一张",
+      use: "用这张", retake: "重拍", moves: "{n} 步", best: "最佳 {n}", helped: "助", noRecord: "用了提示，不计记录",
+       intro: "拍一张，或挑一张。", firstHint: "方向键推块，触屏滑动。", nocam: "这台掌机不能拍照，用内置图片玩。",
+      nophoto: "没拿到照片，用内置图片玩。", taking: "拍照中…", saved: "上次那盘还在这里。", mainSaved: "上次那盘还在，按 B 回去接着拼；开新的一局会换掉它。",
+      look: "就用这张吗？", won: "拼好了！{n} 步。", wonArcade: "拼好了！{n} 步，剩 {t}。",
+      record: "新纪录！", unlocked: "下一局是 4×4。", trick: "4×4 有窍门：试试怎么玩。",
+      solved: "拼好了！", timeUpAt: "时间到。已拼好 {k}/{n}。", left: "剩 {t}", bestLeft: "最佳剩 {t}", bestLeftMsg: "最佳剩 {t}。", picture: "图 {i}/{n}",
+      normal: "普通", arcade: "街机", locked: "这台掌机不能拍照。",
+       kTitle: "选 · A 确定", titleHint: "选 · A 确定", kMain: "方向键 选　A 确定",
+      kMainBack: "方向键 选　A 确定　B 上次那盘", kGallery: "←→ 换图　↑↓ 难度　A 开始　B 返回",
+      kPreview: "A 用这张　B 重拍", kCut: "A 跳过",
+      kPlay: "方向键 推　A 看原图　START 菜单　SELECT 提示", kMenu: "方向键 选　A 确定　B 返回",
+      kLesson: "方向键 推　SELECT 提示　START 退出", kLessonDone: "A 下一课　START 退出", kSolved: "A 继续", kWon: "方向键 选　A 确定　B 主菜单", kLost: "方向键 选　A 确定　B 主菜单", kDemo: "START 退出",
+      lessonDone: "做到了！", lessonN: "第 {n} 课",
+      lesson1: "方向键把空格旁边的块推进空格。箭头指着第一步：先推 5 号块，再推 8 号块；按 SELECT 可再看。",
+      lesson2: "把 1 号块送到左上角。编号就在每块左上角，按 SELECT 可以再看箭头。",
+      lesson3: "一行最后两块：把 3 号块放到 2 号块下面，再一起转进去。",
+      lesson4: "一行拼好就别再动它。最后两行按列来。先看一遍。",
+      demoEnd: "看完了：拼好一行，再拼下一行。",
+      stage3: ["第 1 行：送 1 号块", "第 1 行：最后两块一起", "第 1 列：4 和 7 一起", "最后 2×2：转到位"],
+      stage4: ["第 1 行：送 1 号块", "第 1 行：送 2 号块", "第 1 行：最后两块一起", "第 2 行：送 5 号块",
+        "第 2 行：送 6 号块", "第 2 行：最后两块一起", "最后两行：9、13 一起", "最后两行：10、14 一起",
+        "最后 2×2：转到位"],
+      pics: { lake: "山湖", lighthouse: "灯塔", city: "夜城", dunes: "沙丘", pines: "松林", blossom: "花见" },
+      quitLesson: "退出教程", nextLesson: "下一课", backMain: "回主菜单", watchAgain: "再看一遍" },
+    en: { title: "SNAPTILE", snap: "Take a photo", gallery: "Built-in pictures", modeLabel: "Mode",
+      howto: "How to play", mainMenu: "Main menu", cont: "Continue", resume: "Resume", next: "Next puzzle", again: "Play again",
+      sizeNow: "Restart {n}×{n}", watch: "Watch it solve", prev: "Previous", start: "Start", nextPic: "Next",
+      use: "Use this", retake: "Retake", moves: "{n} moves", best: "best {n}", helped: "aid", noRecord: "Hints used: not recorded",
+       intro: "Snap one, or pick one.", firstHint: "D-pad moves; swipe to slide.", nocam: "No camera here: playing with the built-in pictures.",
+      nophoto: "No photo: playing with the built-in pictures.", taking: "Camera…", saved: "Your last puzzle is here.", mainSaved: "Your last puzzle is kept: B goes back to it. A new one replaces it.",
+      look: "Use this one?", won: "Solved in {n} moves!", wonArcade: "Solved in {n} moves, {t} left!",
+      record: "New record!", unlocked: "Next one is 4×4.", trick: "4×4 has a trick: try How to play.",
+      solved: "Solved!", timeUpAt: "Time up. {k}/{n} in place.", left: "{t} left", bestLeft: "best {t}", bestLeftMsg: "Best: {t} left.", picture: "Picture {i}/{n}",
+      normal: "Normal", arcade: "Arcade", locked: "No camera on this handheld.",
+       kTitle: "A picks", titleHint: "A picks", kMain: "Arrows pick  A ok",
+      kMainBack: "Arrows pick  A ok  B last puzzle", kGallery: "←→ picture  ↑↓ size  A start  B back",
+      kPreview: "A use  B retake", kCut: "A skip",
+      kPlay: "D-pad slide  A peek  START menu  SELECT hint", kMenu: "Arrows pick  A ok  B back",
+      kLesson: "D-pad slide  SELECT hint  START leave", kLessonDone: "A next  START leave", kSolved: "A continue", kWon: "Arrows pick  A ok  B main menu", kLost: "Arrows pick  A ok  B main menu", kDemo: "START leave",
+      lessonDone: "Done!", lessonN: "Lesson {n}",
+      lesson1: "The arrows push the piece beside the gap into it. Push 5 up, then 8 left; SELECT shows the arrow.",
+      lesson2: "Bring tile 1 to the top-left corner. Each number sits in its tile's top-left corner; SELECT shows the arrow again.",
+      lesson3: "The last two in a row: put tile 3 under tile 2, then turn them in together.",
+      lesson4: "Once a row is done, leave it alone. The last two rows go column by column. Just watch.",
+      demoEnd: "That is the idea: one row, then the next.",
+      stage3: ["Row 1: bring tile 1", "Row 1: last two together", "Column 1: 4 and 7 together", "Last 2×2: turn it home"],
+      stage4: ["Row 1: bring tile 1", "Row 1: bring tile 2", "Row 1: last two together", "Row 2: bring tile 5",
+        "Row 2: bring tile 6", "Row 2: last two together", "Last rows: 9 and 13 together", "Last rows: 10 and 14 together",
+        "Last 2×2: turn it home"],
+      pics: { lake: "Lake", lighthouse: "Lighthouse", city: "Night city", dunes: "Dunes", pines: "Pines", blossom: "Blossom" },
+      quitLesson: "Leave lesson", nextLesson: "Next lesson", backMain: "Main menu", watchAgain: "Watch again" }
+  }[LANG];
+  function tx(key, n) { return String(TXT[key]).replace(/\{n\}/g, n); }
+  function fmt(s, vars) { return s.replace(/\{(\w+)\}/g, function (_, k) { return vars[k] === undefined ? "" : vars[k]; }); }
+  function clockText(sec) {
+    sec = Math.max(0, Math.ceil(sec));
+    var m = Math.floor(sec / 60), r = sec % 60;
+    return m + ":" + (r < 10 ? "0" : "") + r;
+  }
+  function stageText(n, i) { var a = n === 3 ? TXT.stage3 : TXT.stage4; return a[i] || ""; }
+  document.documentElement.lang = LANG === "zh" ? "zh-CN" : "en";
+  document.title = TXT.title;
+  document.getElementById("ttl").textContent = TXT.title;
+
+  /* ---------- the built-in pictures: original art drawn here, dithered like the camera so they look taken ----------
+     Large shapes and clear horizons: a puzzle cut from them should be solvable by eye, even at 4×4. */
+  var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  function hash(x, y) { var n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); }
+  function fill(L, x0, y0, x1, y1, v) {
+    x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0));
+    x1 = Math.min(W, Math.round(x1)); y1 = Math.min(H, Math.round(y1));
+    for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) L[y * W + x] = v;
+  }
+  function disc(L, cx, cy, r, v) {
+    var rr = r * r;
+    for (var y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) for (var x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+      if (x < 0 || x >= W || y < 0 || y >= H) continue;
+      var dx = x - cx, dy = y - cy;
+      if (dx * dx + dy * dy <= rr) L[y * W + x] = v;
+    }
+  }
+  function poly(L, pts, v) {
+    var minY = H, maxY = 0, i;
+    for (i = 0; i < pts.length; i++) { minY = Math.min(minY, pts[i][1]); maxY = Math.max(maxY, pts[i][1]); }
+    for (var y = Math.max(0, Math.floor(minY)); y <= Math.min(H - 1, Math.ceil(maxY)); y++) {
+      var xs = [], a = pts[pts.length - 1], b;
+      for (i = 0; i < pts.length; i++) {
+        b = pts[i];
+        if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) xs.push(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]));
+        a = b;
+      }
+      xs.sort(function (p, q) { return p - q; });
+      for (i = 0; i + 1 < xs.length; i += 2) {
+        var x0 = Math.max(0, Math.round(xs[i])), x1 = Math.min(W - 1, Math.round(xs[i + 1]));
+        for (var x = x0; x <= x1; x++) L[y * W + x] = v;
+      }
+    }
+  }
+  function line(L, x0, y0, x1, y1, v, t) {
+    t = t || 1;
+    var dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy;
+    for (;;) {
+      fill(L, x0 - (t >> 1), y0 - (t >> 1), x0 - (t >> 1) + t, y0 - (t >> 1) + t, v);
+      if (x0 === x1 && y0 === y1) break;
+      var e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  function sky(L, top, bottom) {
+    for (var y = 0; y < H; y++) { var v = top + (bottom - top) * y / H; for (var x = 0; x < W; x++) L[y * W + x] = v; }
+  }
+  function bird(L, x, y) { line(L, x, y, x + 3, y - 2, 0.05, 1); line(L, x + 3, y - 2, x + 6, y, 0.05, 1); }
+
+  function sceneLake(L) {
+    var x, y, v;
+    sky(L, 0.42, 0.72);
+    disc(L, 96, 24, 14, 0.72); disc(L, 96, 24, 10, 1);
+    bird(L, 20, 28); bird(L, 58, 16);
+    poly(L, [[0, 66], [16, 50], [36, 60], [58, 40], [82, 56], [106, 46], [128, 58], [128, 85], [0, 85]], 0.3);
+    poly(L, [[50, 50], [58, 40], [66, 50], [58, 58]], 0.92);
+    poly(L, [[10, 57], [16, 50], [23, 57]], 0.85);
+    for (y = 85; y < H; y++) for (x = 0; x < W; x++) {
+      v = 0.42 + 0.16 * Math.sin(x * 0.35 + y * 1.7);
+      if (x >= 84 && x <= 108) v += 0.22;
+      if (y % 6 === 0) v = 0.95;
+      if (y >= 88 && y <= 96 && x >= 18 && x <= 36) v -= 0.12;
+      L[y * W + x] = v;
+    }
+    fill(L, 18, 72, 34, 85, 0.85);
+    poly(L, [[15, 73], [26, 64], [37, 73]], 0.08);
+    fill(L, 24, 77, 28, 85, 0.05);
+    fill(L, 29, 77, 32, 80, 0.95);
+  }
+  function sceneLighthouse(L) {
+    var x, y;
+    sky(L, 0.12, 0.3);
+    for (y = 0; y < 52; y++) for (x = 0; x < W; x++) if (hash(x, y) > 0.988) L[y * W + x] = 0.95;
+    disc(L, 28, 22, 9, 1); disc(L, 33, 19, 8, 0.16);
+    for (y = 72; y < H; y++) for (x = 0; x < W; x++) {
+      var v = 0.28 + 0.16 * Math.sin(x * 0.4 + y * 1.4);
+      if (y < 74) v = 0.55;
+      if (y > 76 && y % 7 === 0) v = 0.7;
+      L[y * W + x] = v;
+    }
+    poly(L, [[97, 30], [128, 8], [128, 22]], 0.55);
+    poly(L, [[97, 30], [128, 42], [128, 54]], 0.5);
+    for (y = 30; y <= 72; y++) {
+      var hw = 3 + (y - 30) * 0.10, band = (y >= 40 && y < 47) || (y >= 55 && y < 62) || (y >= 68);
+      for (x = Math.round(97 - hw); x <= Math.round(97 + hw); x++) L[y * W + x] = band ? 0.12 : 0.9;
+    }
+    fill(L, 92, 26, 102, 32, 0.05); disc(L, 97, 29, 3, 1);
+    poly(L, [[78, 84], [90, 74], [104, 80], [118, 76], [128, 84], [128, 96], [78, 96]], 0.08);
+    poly(L, [[18, 88], [34, 88], [30, 92], [22, 92]], 0.05);
+    line(L, 26, 78, 26, 88, 0.05, 1); line(L, 26, 78, 33, 86, 0.7, 1);
+  }
+  function sceneCity(L) {
+    var x, y, i;
+    sky(L, 0.2, 0.36);
+    for (y = 0; y < 50; y++) for (x = 0; x < W; x++) if (hash(x, y) > 0.993) L[y * W + x] = 0.95;
+    disc(L, 108, 18, 8, 0.98);
+    var blocks = [[0, 16, 58], [18, 14, 44], [34, 20, 64], [56, 12, 38], [70, 18, 54], [90, 14, 46], [106, 22, 68]];
+    for (i = 0; i < blocks.length; i++) {
+      var bx = blocks[i][0], bw = blocks[i][1], bt = blocks[i][2];
+      fill(L, bx, bt, bx + bw, 90, 0.08);
+      for (y = bt + 4; y < 86; y += 4) for (x = bx + 2; x < bx + bw - 2; x += 3) if (hash(x, y) > 0.52) fill(L, x, y, x + 2, y + 2, 0.95);
+      if (bw > 14) line(L, bx + Math.floor(bw / 2), bt - 8, bx + Math.floor(bw / 2), bt, 0.08, 1);
+    }
+    for (y = 90; y < H; y++) for (x = 0; x < W; x++) {
+      var v = 0.32 + 0.12 * Math.sin(x * 0.4 + y * 1.5);
+      if (y % 5 === 0) v = 0.55;
+      L[y * W + x] = v;
+    }
+    for (x = 2; x < W; x += 3) if (hash(x, 50) > 0.55) line(L, x, 90, x, 96, 0.7, 1);
+    poly(L, [[10, 100], [30, 100], [26, 104], [14, 104]], 0.05);
+    line(L, 20, 92, 20, 100, 0.05, 1); line(L, 20, 92, 27, 99, 0.65, 1);
+  }
+  function sceneDunes(L) {
+    var x, y;
+    sky(L, 0.62, 0.9);
+    disc(L, 96, 22, 13, 0.78); disc(L, 96, 22, 9, 1);
+    for (x = 0; x < W; x++) {
+      var d1 = 58 + 7 * Math.sin(x * 0.055) + 3 * Math.sin(x * 0.13 + 1);
+      var d2 = 76 + 6 * Math.sin(x * 0.04 + 1.7);
+      var d3 = 94 + 5 * Math.sin(x * 0.06 + 3.1);
+      for (y = 0; y < H; y++) {
+        if (y >= d3) L[y * W + x] = 0.24;
+        else if (y >= d2) L[y * W + x] = 0.46;
+        else if (y >= d1) L[y * W + x] = 0.76;
+      }
+      fill(L, x, d1, x + 1, d1 + 2, 0.98);
+    }
+    fill(L, 28, 48, 33, 94, 0.06);
+    fill(L, 21, 60, 26, 64, 0.06); fill(L, 21, 60, 25, 78, 0.06);
+    fill(L, 35, 54, 40, 58, 0.06); fill(L, 36, 54, 40, 72, 0.06);
+    for (y = 52; y < 90; y += 7) { line(L, 25, y, 28, y - 2, 0.5, 1); line(L, 34, y + 1, 38, y - 1, 0.5, 1); }
+    bird(L, 18, 24); bird(L, 58, 14);
+  }
+  function pine(L, x, base, h, w, v) {
+    fill(L, x - 1, base - h * 0.25, x + 2, base, 0.05);
+    for (var i = 0; i < 3; i++) {
+      var top = base - h + i * h * 0.22;
+      var half = w * (0.35 + i * 0.28) / 2;
+      var bottom = base - h * 0.28 + i * h * 0.16;
+      poly(L, [[x, top], [x - half, bottom], [x + half, bottom]], v - i * 0.03);
+    }
+  }
+  function scenePines(L) {
+    sky(L, 0.55, 0.72);
+    poly(L, [[102, 20], [128, 0], [128, 42]], 0.8);
+    disc(L, 102, 20, 13, 0.75); disc(L, 102, 20, 8, 1);
+    poly(L, [[0, 72], [26, 44], [52, 70], [78, 40], [104, 66], [128, 50], [128, 82], [0, 82]], 0.36);
+    fill(L, 0, 88, W, H, 0.95);
+    poly(L, [[54, 112], [62, 88], [70, 88], [82, 112]], 0.62);
+    pine(L, 8, 96, 34, 24, 0.14); pine(L, 30, 92, 26, 18, 0.2); pine(L, 48, 98, 40, 28, 0.1);
+    pine(L, 80, 94, 30, 22, 0.18); pine(L, 104, 100, 44, 32, 0.08); pine(L, 122, 108, 30, 22, 0.14);
+  }
+  function sceneBlossom(L) {
+    var x, y, i;
+    sky(L, 0.5, 0.7);
+    poly(L, [[0, 70], [30, 36], [58, 66], [86, 44], [112, 64], [128, 56], [128, 84], [0, 84]], 0.34);
+    for (y = 82; y < H; y++) for (x = 0; x < W; x++) {
+      var v = 0.42 + 0.12 * Math.sin(x * 0.4 + y * 1.6);
+      if (y % 6 === 0) v = 0.8;
+      L[y * W + x] = v;
+    }
+    fill(L, 40, 36, 46, 86, 0.9); fill(L, 82, 36, 88, 86, 0.9);
+    fill(L, 30, 30, 98, 36, 0.9);
+    poly(L, [[26, 30], [30, 26], [34, 30]], 0.9); poly(L, [[94, 30], [98, 26], [102, 30]], 0.9);
+    fill(L, 36, 48, 92, 52, 0.9); fill(L, 60, 38, 68, 48, 0.08);
+    fill(L, 40, 86, 46, 98, 0.68); fill(L, 82, 86, 88, 98, 0.68); fill(L, 30, 86, 98, 90, 0.68);
+    line(L, 128, 6, 96, 18, 0.05, 2); line(L, 108, 12, 88, 24, 0.05, 2); line(L, 100, 16, 74, 10, 0.05, 2);
+    var puffs = [[96, 16, 5], [86, 24, 4], [76, 12, 4], [110, 8, 4], [118, 20, 3], [82, 6, 3], [70, 18, 3]];
+    for (i = 0; i < puffs.length; i++) { disc(L, puffs[i][0], puffs[i][1], puffs[i][2], 0.95); disc(L, puffs[i][0], puffs[i][1], puffs[i][2] - 2, 0.8); }
+    for (i = 0; i < 24; i++) { var px = Math.round(hash(i, 3) * W), py = 20 + Math.round(hash(i, 7) * 60); L[py * W + px] = 0.95; }
+    poly(L, [[14, 96], [34, 96], [30, 100], [18, 100]], 0.05);
+    line(L, 24, 88, 24, 96, 0.05, 1); line(L, 24, 88, 31, 95, 0.7, 1);
+  }
+  function makeArt(draw) {
+    var L = new Float32Array(W * H);
+    draw(L);
+    var px = new Uint8Array(W * H);
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      var v = L[y * W + x];
+      if (v < 0) v = 0; else if (v > 1) v = 1;
+      var t = (BAYER[(y % 4) * 4 + (x % 4)] + 0.5) / 16 - 0.5;
+      px[y * W + x] = Math.max(0, Math.min(3, Math.round(v * 3 + t)));
+    }
+    return { w: W, h: H, px: px };
+  }
+  var BUILTINS = [
+    { id: "lake", zh: "山湖", en: "Lake", draw: sceneLake },
+    { id: "lighthouse", zh: "灯塔", en: "Lighthouse", draw: sceneLighthouse },
+    { id: "city", zh: "夜城", en: "Night city", draw: sceneCity },
+    { id: "dunes", zh: "沙丘", en: "Dunes", draw: sceneDunes },
+    { id: "pines", zh: "松林", en: "Pines", draw: scenePines },
+    { id: "blossom", zh: "花见", en: "Blossom", draw: sceneBlossom }
+  ];
+  BUILTINS.forEach(function (b) { b.pic = makeArt(b.draw); });
+  var BUILTIN = BUILTINS[0].pic;
+  function picIndex(key) { for (var i = 0; i < BUILTINS.length; i++) if (BUILTINS[i].id === key) return i; return 0; }
+  function picName(b) { return LANG === "en" ? b.en : b.zh; }
+
+  /* ---------- the four lessons: fixed boards, so every player meets the same two moves, pair and row ----------
+     Lesson 4 is a 4×4 and a demo only: it plays up to the end of the second row and stops. */
+  var LESSONS = [
+    { n: 3, tiles: [0, 1, 2, 3, 8, 5, 6, 4, 7], goal: null, keep: [] },
+    { n: 3, tiles: [2, 1, 4, 3, 8, 0, 7, 5, 6], goal: [{ p: 0, at: 0 }], keep: [] },
+    { n: 3, tiles: [0, 4, 7, 1, 8, 6, 3, 2, 5], goal: [{ p: 1, at: 1 }, { p: 2, at: 2 }], keep: [0] },
+    { n: 4, tiles: [14, 2, 5, 7, 4, 15, 10, 11, 1, 9, 0, 12, 13, 6, 3, 8], goal: null, keep: [], demo: 5 }
+  ];
+
+  /* ---------- state ----------
+     n / tiles / pic / gameArcade / left describe the board that is on screen. nextN / arcade / galleryIndex
+     are the choices the main menu and the picture browser are making for the NEXT game, so changing a choice
+     never disturbs an unfinished game kept in the store. */
+  var S = { screen: "title", sel: 0, items: [],
+    pic: BUILTIN, picKey: "lake", shot: null, note: "", mainNote: "", busy: false,
+    n: 3, nextN: 3, tiles: [], gap: 0, moves: 0, peek: false,
+    big: false, best: {}, bestTime: {}, record: false, timeRecord: false, helped: false, showTrick: false,
+    hasSave: false, previewFrom: "camera", src: "builtin",
+    arcade: false, gameArcade: false, left: 0, arcadeTotal: 0,
+    clockAt: 0, clockTimer: 0, clockLow: -1,
+    mode: "normal", lesson: 0, lessonDone: false, doneText: "", beforeTutorial: null, lessonTimer: 0,
+    demo: null, hint: null, animMove: null,
+    intro: null, introTimer: 0, attract: null, attractTimer: 0, attractIndex: 0,
+    galleryIndex: 0, menuFrom: "play", unlockedNow: false };
+
+  function sfx(name) { if (HAS_PAD) PAD.sfx(name); }
+  var titleCanvas = null, titleMenu = null, titleActs = [], titleMoved = false;
+  function titleSpec() {
+    var items = [], acts = [], key = String(S.nextN), best = S.best[key], timed = S.bestTime[key];
+    if (S.hasSave) {
+      var status = S.gameArcade ? clockText(S.left) : tx("moves", S.moves);
+      items.push({ label: TXT.cont, status: S.n + "×" + S.n + " · " + status }); acts.push("cont");
+    }
+    items.push({ label: TXT.snap, locked: !(HAS_PAD && PAD.camera), reason: TXT.locked }); acts.push("snap");
+    items.push({ label: TXT.gallery }); acts.push("gallery");
+    items.push({ label: S.arcade ? TXT.arcade : TXT.normal }); acts.push("mode");
+    items.push({ label: TXT.howto }); acts.push("howto");
+    var note = S.arcade
+      ? (timed ? fmt(TXT.bestLeftMsg, { t: clockText(timed) }) : TXT.firstHint)
+      : (best ? fmt(TXT.best, { n: best }) : TXT.firstHint);
+    return { items: items, acts: acts, note: note, hint: TXT.titleHint };
+  }
+  function titleUnmount() {
+    stopAttract();
+    if (titleMenu && titleMenu.destroy) titleMenu.destroy();
+    titleMenu = null; titleActs = [];
+    if (titleCanvas && titleCanvas.parentNode) titleCanvas.parentNode.removeChild(titleCanvas);
+    titleCanvas = null;
+  }
+  function titleSync() {
+    if (!startupReady || typeof LoTitle === "undefined") return;
+    if (!titleCanvas) {
+      titleCanvas = document.createElement("canvas");
+      titleCanvas.className = "lotitle";
+      stageEl.appendChild(titleCanvas);
+      var picture = S.hasSave && S.pic ? S.pic.px : BUILTINS[S.galleryIndex].pic.px;
+      var artPx = new Uint8Array(W * H);
+      /* Built-in pictures are stored as ink-to-paper like the game; lo-title uses paper-to-ink. */
+      for (var p = 0; p < artPx.length; p++) artPx[p] = 3 - picture[p];
+      var art = { w: W, h: H, px: artPx, fps: 15, focus: 76, paint: function (px) {
+        var current = attractFrame();
+        for (var q = 0; q < px.length; q++) px[q] = 3 - current[q];
+      } };
+      var e = titleSpec();
+      titleActs = e.acts;
+      titleMoved = false;
+      titleMenu = LoTitle.mount(titleCanvas, {
+        art: art,
+        title: { text: TXT.title, y: 4, w: 120 },
+        items: e.items,
+        index: 0,
+        note: e.note,
+        hint: e.hint,
+        onMove: function (i) { S.sel = i; sfx("move"); titleMoved = true; },
+        onPick: function (i) { S.sel = i; titlePick(i); },
+        onLocked: function () { sfx("err"); }
+      });
+      startAttract();
+    } else {
+      var at = titleMenu.index(), was = titleActs[at], nextSpec = titleSpec();
+      var next = titleMoved ? nextSpec.acts.indexOf(was) : 0;
+      titleActs = nextSpec.acts;
+      titleMenu.set({ items: nextSpec.items, note: nextSpec.note,
+        index: next >= 0 ? next : Math.min(at, nextSpec.items.length - 1) });
+    }
+  }
+  function titlePick(i) {
+    var act = titleActs[i];
+    if (!startupReady || !act || S.busy) return;
+    if (act === "snap") {
+      if (!HAS_PAD || !PAD.camera) return;
+      S.busy = true; msg(TXT.taking, false);
+      /* Keep snap in lo-title's pointer-up / key handler so the runtime receives the user gesture. */
+      PAD.camera.snap({ size: "small" }).then(function (photo) {
+        S.busy = false;
+        if (!photo) { useBuiltin(TXT.nophoto); return; }
+        S.shot = photo; S.previewFrom = "camera"; sfx("ok"); go("preview");
+      }).catch(function () { S.busy = false; useBuiltin(TXT.nophoto); });
+      return;
+    }
+    if (act === "mode") {
+      S.arcade = !S.arcade; savePuzzle(); sfx("tick");
+      draw();
+      return;
+    }
+    if (act === "cont") { sfx("tap"); continueGame(); return; }
+    if (act === "gallery") { sfx("tap"); go("gallery"); return; }
+    if (act === "howto") { sfx("tap"); startLesson(0); }
+  }
+  function savePuzzle() {
+    if (!HAS_PAD) return;
+    PAD.save("puzzle", { best: S.best, big: S.big, time: S.bestTime, arcade: S.arcade, n: S.nextN,
+      pickPic: BUILTINS[S.galleryIndex].id });
+  }
+
+  /* ---------- the unfinished puzzle: PAD.save("game") ----------
+     tiles are positions -> pieces, the gap is tile n*n-1 (so no separate gap field can disagree), and the picture
+     is four pixels a byte in base64 (about 4.8 KB). A built-in picture stores only its id; the six scenes are drawn
+     again from code. A finished puzzle removes the key. */
+  function packPic(px) {
+    var out = new Uint8Array((px.length + 3) >> 2), s = "";
+    for (var i = 0; i < px.length; i++) out[i >> 2] |= px[i] << ((i % 4) * 2);
+    for (var j = 0; j < out.length; j += 4096) s += String.fromCharCode.apply(null, out.subarray(j, j + 4096));
+    return btoa(s);
+  }
+  function unpackPic(str) {
+    var s = atob(str), px = new Uint8Array(s.length * 4);
+    for (var i = 0; i < s.length; i++) {
+      var b = s.charCodeAt(i);
+      px[i * 4] = b & 3; px[i * 4 + 1] = (b >> 2) & 3; px[i * 4 + 2] = (b >> 4) & 3; px[i * 4 + 3] = (b >> 6) & 3;
+    }
+    return px;
+  }
+  function saveGame() {
+    if (!HAS_PAD || !S.tiles.length || S.mode === "tutorial") return;
+    var g = { v: 1, n: S.n, tiles: S.tiles.slice(), moves: S.moves, src: S.src, helped: S.helped,
+      arcade: S.gameArcade, left: Math.max(0, S.left) };
+    if (S.src === "builtin") g.picKey = S.picKey;
+    else g.pic = packPic(S.pic.px);
+    PAD.save("game", g);
+  }
+  function dropGame() { if (HAS_PAD) PAD.remove("game"); }
+  function arcadeTotal(n) { return n === 3 ? 120 : 300; }
+  function checkGame(g) {
+    if (!g || typeof g !== "object" || g.v !== 1) return null;
+    var n = g.n, N = n * n, i, j;
+    if (n !== 3 && n !== 4) return null;
+    if (!Array.isArray(g.tiles) || g.tiles.length !== N) return null;
+    var seen = {}, inv = 0;
+    for (i = 0; i < N; i++) {
+      var v = g.tiles[i];
+      if (typeof v !== "number" || v !== (v | 0) || v < 0 || v >= N || seen[v]) return null;
+      seen[v] = true;
+      if (v !== N - 1) for (j = 0; j < i; j++) if (g.tiles[j] !== N - 1 && g.tiles[j] > v) inv++;
+    }
+    var gap = g.tiles.indexOf(N - 1);
+    if (n % 2 === 1) { if (inv % 2) return null; }
+    else if ((inv + (n - ((gap / n) | 0))) % 2 !== 1) return null;   /* blank row from the bottom, 1-based */
+    if (typeof g.moves !== "number" || g.moves !== (g.moves | 0) || g.moves < 0) return null;
+    if (["camera", "file", "builtin"].indexOf(g.src) < 0) return null;
+    var px = null, key = "";
+    if (g.src === "builtin") {
+      key = typeof g.picKey === "string" ? g.picKey : "lake";
+      key = BUILTINS[picIndex(key)].id;
+    } else {
+      if (typeof g.pic !== "string") return null;
+      try { px = unpackPic(g.pic); } catch (e) { return null; }
+      if (px.length !== W * H) return null;
+    }
+    var arcade = g.arcade === true, left = 0;
+    if (arcade) {
+      /* only a save with no time at all (from before the fuse was saved) starts full; a fuse that has
+         burnt down stays at 0, and continuing it ends the game at once */
+      if (typeof g.left !== "number" || isNaN(g.left)) left = arcadeTotal(n);
+      else left = clamp(g.left, 0, arcadeTotal(n));
+    }
+    return { n: n, tiles: g.tiles, moves: g.moves, src: g.src, px: px, picKey: key,
+      helped: g.helped === true, arcade: arcade, left: left };
+  }
+  function restore(g) {
+    S.n = g.n; S.nextN = g.n; S.tiles = g.tiles; S.gap = g.tiles.indexOf(g.n * g.n - 1);
+    S.moves = g.moves; S.src = g.src; S.helped = g.helped;
+    S.gameArcade = g.arcade; S.arcade = g.arcade; S.arcadeTotal = arcadeTotal(g.n); S.left = g.left;
+    if (g.px) { S.pic = { w: W, h: H, px: g.px }; S.picKey = ""; }
+    else { S.galleryIndex = picIndex(g.picKey); S.attractIndex = S.galleryIndex; S.pic = BUILTINS[S.galleryIndex].pic; S.picKey = BUILTINS[S.galleryIndex].id; }
+    S.hasSave = true;
+  }
+
+  /* the startup reads: the last choices and, if there is one, the unfinished game */
+  if (HAS_PAD) {
+    Promise.all([
+      PAD.load("puzzle").catch(function () { return null; }),
+      PAD.load("game").catch(function () { return null; })
+    ]).then(function (r) {
+      var d = r[0];
+      if (d && typeof d === "object") {
+        S.best = d.best && typeof d.best === "object" ? d.best : {};
+        S.bestTime = d.time && typeof d.time === "object" ? d.time : {};
+        S.big = d.big === true;
+        S.arcade = d.arcade === true;
+        S.nextN = d.n === 4 ? 4 : 3;
+        S.galleryIndex = picIndex(typeof d.pickPic === "string" ? d.pickPic : "lake");
+        S.attractIndex = S.galleryIndex;
+        S.pic = BUILTINS[S.galleryIndex].pic; S.picKey = BUILTINS[S.galleryIndex].id;
+      }
+      var g = checkGame(r[1]);
+      if (g) restore(g); else if (r[1]) dropGame();
+      startupReady = true;
+      go(g ? "title" : "main");
+    });
+  }
+
+  /* ---------- the camera: PAD.camera.snap ----------
+     snap() opens the runtime's own viewfinder over this app. The player presses the shutter (or cancels); the promise
+     then gives {w, h, px}: px is a Uint8Array of w*h tone indices, row by row, 0 = ink ... 3 = paper, the same order as
+     PAD.TONES. It gives null when the player cancels or says no, there is no camera, or a snap is already open; null is
+     normal, so the app always has a way on without a photo. PAD.camera is undefined on runtimes before 0.28.0. */
+  function takePhoto() {
+    if (!HAS_PAD || !PAD.camera) { useBuiltin(TXT.nocam); return; }
+    if (S.busy) return;
+    S.busy = true; msg(TXT.taking, false);
+    PAD.camera.snap({ size: "small" }).then(function (photo) {
+      S.busy = false;
+      if (!photo) { useBuiltin(TXT.nophoto); return; }
+      S.shot = photo; S.previewFrom = "camera"; sfx("ok"); go("preview");
+    }).catch(function () { S.busy = false; useBuiltin(TXT.nophoto); });
+  }
+  function useBuiltin(line) {
+    S.galleryIndex = S.galleryIndex % BUILTINS.length;
+    S.pic = BUILTINS[S.galleryIndex].pic; S.picKey = BUILTINS[S.galleryIndex].id; S.src = "builtin";
+    sfx("err"); startGame(line);
+  }
+
+  /* ---------- the puzzle: tiles[position] = which piece is there; piece n*n-1 is the gap ---------- */
+  function ordered(n) { var a = [], N = n * n; for (var i = 0; i < N; i++) a.push(i); return a; }
+  function solvedTiles(tiles) { for (var i = 0; i < tiles.length; i++) if (tiles[i] !== i) return false; return true; }
+  /* how far an unfinished board got: pieces in their home cell, the hole not counted as a piece */
+  function inPlace() { var c = 0, N = S.n * S.n; for (var i = 0; i < N - 1; i++) if (S.tiles[i] === i) c++; return c; }
+  function neighbours(n, g) {
+    var r = Math.floor(g / n), c = g % n, out = [];
+    if (r > 0) out.push(g - n); if (r < n - 1) out.push(g + n);
+    if (c > 0) out.push(g - 1); if (c < n - 1) out.push(g + 1);
+    return out;
+  }
+  function shuffleTiles(n) {
+    var N = n * n, tiles = ordered(n), gap = N - 1, back = -1, steps = n === 3 ? 80 : 200;
+    for (var k = 0; k < steps || solvedTiles(tiles); k++) {
+      var opts = neighbours(n, gap).filter(function (p) { return p !== back; });
+      var p = opts[Math.floor(Math.random() * opts.length)];
+      back = gap;
+      tiles[gap] = tiles[p]; tiles[p] = N - 1; gap = p;
+    }
+    return { tiles: tiles, gap: gap };
+  }
+  function swap(p) { S.tiles[S.gap] = S.tiles[p]; S.tiles[p] = S.n * S.n - 1; S.gap = p; }
+
+  function startGame(note) {
+    S.n = S.nextN === 4 ? 4 : 3;
+    S.gameArcade = S.arcade;
+    var sh = shuffleTiles(S.n), N = S.n * S.n;
+    S.tiles = ordered(S.n); S.gap = N - 1;
+    S.moves = 0; S.peek = false; S.record = false; S.timeRecord = false; S.helped = false; S.showTrick = false;
+    S.unlockedNow = false;
+    S.note = note || ""; S.demo = null;
+    S.arcadeTotal = arcadeTotal(S.n); S.left = S.gameArcade ? S.arcadeTotal : 0;
+    S.intro = { t0: 0, ms: 0, total: 980, to: sh.tiles, toGap: sh.gap };
+    savePuzzle();
+    go("cut");
+    requestAnimationFrame(introTick);
+  }
+  function introTick(t) {
+    var A = S.intro; if (!A || S.screen !== "cut") return;
+    if (!A.t0) A.t0 = t;
+    A.ms = t - A.t0;
+    if (A.ms >= A.total) { finishIntro(); return; }
+    paint();
+    requestAnimationFrame(introTick);
+  }
+  function finishIntro() {
+    var A = S.intro; if (!A) return;
+    S.intro = null;
+    S.tiles = A.to.slice(); S.gap = A.toGap;
+    S.hasSave = true;
+    saveGame();
+    go("play");
+  }
+  function skipIntro() { if (!S.intro) return; sfx("tap"); finishIntro(); }
+
+  /* a direction pushes the piece on that side of the gap towards it: up moves the piece below the gap up */
+  function push(dir) {
+    var n = S.n, r = Math.floor(S.gap / n), c = S.gap % n;
+    var p = dir === "up" ? (r < n - 1 ? S.gap + n : -1) : dir === "down" ? (r > 0 ? S.gap - n : -1)
+      : dir === "left" ? (c < n - 1 ? S.gap + 1 : -1) : (c > 0 ? S.gap - 1 : -1);
+    if (p < 0) { sfx("err"); return; }
+    slide(p);
+  }
+  /* ---------- a slide takes 140 ms: the board's logical state changes at once, and the moved piece is drawn
+     between its two cells until the animation ends. Input during the animation simply starts the next one. ---------- */
+  var MOVE_MS = 140, moveRaf = 0;
+  function startMoveAnim(from, to, piece) {
+    if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
+    S.animMove = { from: from, to: to, piece: piece, t0: 0, ms: 0 };
+    moveRaf = requestAnimationFrame(moveTick);
+  }
+  function moveTick(t) {
+    moveRaf = 0;
+    var A = S.animMove; if (!A) return;
+    if (!A.t0) A.t0 = t;
+    A.ms = t - A.t0;
+    if (A.ms >= MOVE_MS) { S.animMove = null; paint(); return; }
+    paint();
+    moveRaf = requestAnimationFrame(moveTick);
+  }
+  function clearMoveAnim() {
+    if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
+    S.animMove = null;
+  }
+  function moveAt(screen) { return S.animMove && (screen === "play" || screen === "lesson") ? S.animMove : null; }
+
+  function slide(p) {
+    clearHint();
+    if (S.note === TXT.noRecord) S.note = "";   /* the one-time aid note gives way to the move */
+    if (neighbours(S.n, S.gap).indexOf(p) < 0) { sfx("err"); return; }
+    var from = p, to = S.gap, piece = S.tiles[p];
+    swap(p); S.moves++; sfx("move");
+    if (S.screen === "play" || S.screen === "lesson") startMoveAnim(from, to, piece);
+    if (S.mode === "tutorial") {
+      if (!S.lessonDone && goalMet()) { S.lessonDone = true; S.doneText = TXT.lessonDone; sfx("ok"); }
+      draw();
+      return;
+    }
+    if (solvedTiles(S.tiles)) win(); else { saveGame(); draw(); }
+  }
+  function win() {
+    stopClock(false);
+    var key = String(S.n), best = S.best[key];
+    S.demo = null; S.note = "";
+    if (S.gameArcade) {
+      S.record = false;
+      var before = S.bestTime[key] || 0;
+      S.timeRecord = !S.helped && S.left > before;
+      if (S.timeRecord) S.bestTime[key] = S.left;
+    } else {
+      S.timeRecord = false;
+      S.record = !S.helped && (!best || S.moves < best);
+      if (S.record) S.best[key] = S.moves;
+    }
+    S.showTrick = S.n === 4 && !best;
+    if (S.n === 3 && !S.big) { S.big = true; S.unlockedNow = true; S.nextN = 4; }
+    savePuzzle(); dropGame(); S.hasSave = false;
+    sfx("win");
+    if (HAS_PAD && PAD.music) PAD.music.play({ bpm: 150, p1: "@1 v12 o5 l16 c e g >c8 r <g >c4", tri: "v11 o3 l8 c g >c4" }, { loop: false });
+    S.anim = { t0: 0, landed: false, done: false };
+    go("solved");
+    requestAnimationFrame(tick);
+  }
+
+  /* ---------- the clock: only arcade games have one ----------
+     left is saved with every move and whenever play pauses (START's menu, or the page hidden), so reopening a game
+     goes on from the time it had, never from a full fuse; a fuse that burnt down is time up (#380). */
+  function startClock() {
+    if (!S.gameArcade || S.screen !== "play") { updateFuse(); return; }
+    stopClock(false);
+    if (S.left <= 0) { loseGame(); return; }   /* the fuse ran out while paused or away: that is time up, not a free game */
+    S.clockAt = Date.now(); S.clockLow = Math.ceil(S.left);
+    S.clockTimer = setInterval(clockTick, 250);
+    updateInfo(); updateFuse();
+  }
+  function stopClock(save) {
+    if (S.clockTimer) { clearInterval(S.clockTimer); S.clockTimer = 0; }
+    if (S.clockAt) { S.left = Math.max(0, S.left - (Date.now() - S.clockAt) / 1000); S.clockAt = 0; }
+    if (save && S.screen === "play" && S.gameArcade) saveGame();
+    if (S.screen === "play") updateInfo();
+    updateFuse();
+  }
+  function clockTick() {
+    if (S.screen !== "play" || !S.gameArcade) return;
+    var now = Date.now();
+    if (S.clockAt) { S.left = Math.max(0, S.left - (now - S.clockAt) / 1000); S.clockAt = now; }
+    updateInfo(); updateFuse();
+    var sec = Math.ceil(S.left);
+    if (sec <= 10 && sec !== S.clockLow) { S.clockLow = sec; if (sec > 0) sfx("tick"); }
+    if (S.left <= 0) loseGame();
+  }
+  function loseGame() {
+    if (S.screen !== "play") return;
+    S.left = 0; stopClock(false);
+    if (S.demo) { clearTimeout(S.demo.timer); S.demo = null; }
+    S.note = "";
+    dropGame(); S.hasSave = false;
+    sfx("lose");
+    go("lost");
+  }
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  function seg(sel) { return document.querySelector("#fuse i" + sel); }
+  function updateFuse() {
+    var f = document.getElementById("fuse"), on = S.gameArcade && S.screen === "play" && S.left > 0 && !S.intro;
+    f.className = on ? (S.left <= 10 ? "on low" : "on") : "";
+    if (!on) return;
+    var total = S.arcadeTotal || arcadeTotal(S.n);
+    var p = 1 - clamp(S.left / total, 0, 1);
+    var pr = [clamp(p * 4, 0, 1), clamp(p * 4 - 1, 0, 1), clamp(p * 4 - 2, 0, 1), clamp(p * 4 - 3, 0, 1)];
+    var w = window.innerWidth, h = window.innerHeight;
+    seg(".t").style.width = Math.max(0, (1 - pr[0]) * w) + "px";
+    seg(".r").style.height = Math.max(0, (1 - pr[1]) * h) + "px";
+    seg(".b").style.width = Math.max(0, (1 - pr[2]) * w) + "px";
+    seg(".l").style.height = Math.max(0, (1 - pr[3]) * h) + "px";
+  }
+
+  /* ---------- the solved picture: the last piece drops in, the cuts melt away, a glint runs over it ---------- */
+  var DROP = 450, MELT = 1050, GLINT = 1600;
+  function tick(t) {
+    var a = S.anim; if (S.screen !== "solved" || !a || a.done) return;
+    if (!a.t0) a.t0 = t;
+    a.ms = t - a.t0;
+    if (!a.landed && a.ms >= DROP) { a.landed = true; sfx("ok"); }
+    if (a.ms >= GLINT) { endAnim(); return; }
+    paint();
+    requestAnimationFrame(tick);
+  }
+  function endAnim() { S.anim.done = true; S.anim.ms = GLINT; draw(); }
+
+  /* ---------- drawing: the picture, cut into cells, written with putImageData ----------
+     A piece is a raised plastic tile: 1 px of paper on its top and left, 1 px of ink on its bottom and right (the old
+     cut line, now the shadow side). The empty slot is a hole: ink floor, lit paper lip. Shape, not colour. */
+  var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  var uiEl = document.getElementById("ui"), stageEl = document.getElementById("stage"), hdrEl = document.getElementById("hdr"),
+    panelEl = document.getElementById("panel"), ftEl = document.getElementById("ft");
+  var RGB32 = TONES.map(function (c) { return (0xff000000 | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0; });
+  var L = PZ.fit(1, 1, 0, 0), img = null, u32 = null, base = null;
+  function edges(n, size) { var e = []; for (var i = 0; i <= n; i++) e.push(Math.round(i * size / n)); return e; }
+  var RECTS = {};
+  function rects(n) {
+    if (RECTS[n]) return RECTS[n];
+    var xs = edges(n, W), ys = edges(n, H), x = [], y = [], w = [], h = [];
+    for (var p = 0; p < n * n; p++) {
+      var c = p % n, r = (p / n) | 0;
+      x.push(xs[c]); y.push(ys[r]); w.push(xs[c + 1] - xs[c]); h.push(ys[r + 1] - ys[r]);
+    }
+    RECTS[n] = { xs: xs, ys: ys, x: x, y: y, w: w, h: h };
+    return RECTS[n];
+  }
+  function put(out, X, Y, v, stop) {
+    if (X < 0 || X >= W || Y < 0 || Y >= H || (stop && Y >= stop)) return;
+    out[Y * W + X] = v;
+  }
+  function tile(out, src, R, p, t, dy, dx, noClip) {
+    var x0 = R.x[p] + (dx || 0), y0 = R.y[p], w = R.w[p], h = R.h[p], sx = R.x[t], sy = R.y[t];
+    var bottom = !noClip && dy ? y0 + h : 0, x, y, oy = dy || 0;
+    for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) put(out, x0 + x, y0 + y + oy, src[(sy + y) * W + sx + x], bottom);
+    for (x = 1; x < w - 1; x++) { put(out, x0 + x, y0 + oy, 3, bottom); put(out, x0 + x, y0 + h - 1 + oy, 0, bottom); }
+    for (y = 1; y < h - 1; y++) { put(out, x0, y0 + y + oy, 3, bottom); put(out, x0 + w - 1, y0 + y + oy, 0, bottom); }
+    put(out, x0, y0 + oy, 3, bottom); put(out, x0 + w - 1, y0 + oy, 0, bottom);
+    put(out, x0, y0 + h - 1 + oy, 0, bottom); put(out, x0 + w - 1, y0 + h - 1 + oy, 0, bottom);
+  }
+  function slot(out, R, p) {
+    var x0 = R.x[p], y0 = R.y[p], w = R.w[p], h = R.h[p];
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) out[(y0 + y) * W + x0 + x] = x >= w - 1 || y >= h - 1 ? 3 : 0;
+  }
+  function board(out, src, n, tiles, hide) {
+    var R = rects(n), gapPiece = n * n - 1;
+    for (var p = 0; p < n * n; p++) {
+      var t = tiles[p];
+      if (t === gapPiece || p === hide) slot(out, R, p); else tile(out, src, R, p, t, 0);
+    }
+  }
+  function ring(out, R, p) {
+    var x0 = R.x[p], y0 = R.y[p], w = R.w[p], h = R.h[p], x, y;
+    for (x = 0; x < w; x++) { out[y0 * W + x0 + x] = 3 - out[y0 * W + x0 + x]; out[(y0 + h - 1) * W + x0 + x] = 3 - out[(y0 + h - 1) * W + x0 + x]; }
+    for (y = 0; y < h; y++) { out[(y0 + y) * W + x0] = 3 - out[(y0 + y) * W + x0]; out[(y0 + y) * W + x0 + w - 1] = 3 - out[(y0 + y) * W + x0 + w - 1]; }
+  }
+  /* ---------- the hint overlay: a numbered badge on every piece and an arrow from the piece to the hole ----------
+     Numbers are drawn here, not in CSS: the board is a 128×112 four-tone image. A 5×7 numeral at 2× sits on a
+     paper plate with an ink rim, so it stays readable over both the light and the dark parts of a picture. */
+  var DIGIT = {
+    "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+    "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+    "3": ["11111", "00010", "00100", "00010", "00001", "10001", "01110"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+    "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+    "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+    "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"]
+  };
+  function badgeAt(out, bx, by, num) {
+    var text = String(num), scale = 2, kern = 1, pad = 2, i, r, c, xx, yy;
+    var tw = text.length * 5 * scale + (text.length - 1) * kern, th = 7 * scale;
+    var bw = tw + pad * 2 + 2, bh = th + pad * 2 + 2;
+    for (r = 0; r < bh; r++) for (c = 0; c < bw; c++)
+      put(out, bx + c, by + r, r === 0 || r === bh - 1 || c === 0 || c === bw - 1 ? 0 : 3);
+    for (i = 0; i < text.length; i++) {
+      var g = DIGIT[text.charAt(i)], ox = bx + 1 + pad + i * (5 * scale + kern), oy = by + 1 + pad;
+      for (r = 0; r < 7; r++) for (c = 0; c < 5; c++) if (g[r].charAt(c) === "1")
+        for (yy = 0; yy < scale; yy++) for (xx = 0; xx < scale; xx++) put(out, ox + c * scale + xx, oy + r * scale + yy, 0);
+    }
+  }
+  function badge(out, R, p, num) { badgeAt(out, R.x[p] + 3, R.y[p] + 3, num); }
+  function numbers(out, n, tiles, skip) {
+    var R = rects(n), gapPiece = n * n - 1;
+    for (var p = 0; p < n * n; p++) if (tiles[p] !== gapPiece && p !== skip) badge(out, R, p, tiles[p] + 1);
+  }
+  /* an arrow from the piece's centre, a quarter of the way in, to the centre of the hole; ink rim, paper body */
+  function arrowShape(cb, x0, y0, dx, dy, len, headLen, shaftHalf, headHalf) {
+    for (var s = 0; s < len; s++) {
+      var hw = s >= len - headLen ? Math.max(0, Math.round(headHalf * (len - s) / headLen)) : shaftHalf;
+      for (var w = -hw; w <= hw; w++) cb(x0 + dx * s + (dy ? w : 0), y0 + dy * s + (dx ? w : 0));
+    }
+  }
+  function hintArrow(out, R, from, to) {
+    var fx = R.x[from] + (R.w[from] >> 1), fy = R.y[from] + (R.h[from] >> 1);
+    var tx = R.x[to] + (R.w[to] >> 1), ty = R.y[to] + (R.h[to] >> 1);
+    var dx = tx > fx ? 1 : tx < fx ? -1 : 0, dy = ty > fy ? 1 : ty < fy ? -1 : 0;
+    var cell = Math.min(R.w[from], R.h[from]), off = Math.round(cell / 4);
+    var sx = fx + dx * off, sy = fy + dy * off;
+    var len = Math.abs(tx - sx) + Math.abs(ty - sy);
+    if (len < 4) return;
+    var half = Math.max(1, Math.round(cell / 14));
+    var headHalf = Math.max(half + 2, Math.round(cell / 5));
+    var headLen = Math.max(5, Math.round(cell / 3));
+    arrowShape(function (x, y) { put(out, x, y, 0); }, sx, sy, dx, dy, len + 2, headLen + 2, half + 1, headHalf + 1);
+    arrowShape(function (x, y) { put(out, x, y, 3); }, sx, sy, dx, dy, len + 1, headLen + 1, half, headHalf);
+  }
+  function showNumbers() { return (S.screen === "lesson" && S.mode === "tutorial") || !!S.hint; }
+  var MASKS = {};
+  function edgeMask(n) {
+    if (MASKS[n]) return MASKS[n];
+    var R = rects(n), m = new Uint8Array(W * H), x, y, k;
+    for (x = 0; x < W; x++) { m[x] = 1; m[(H - 1) * W + x] = 1; }
+    for (y = 0; y < H; y++) { m[y * W] = 1; m[y * W + W - 1] = 1; }
+    for (k = 1; k < n; k++) {
+      x = R.xs[k];
+      for (y = 0; y < H; y++) { m[y * W + x] = 1; m[y * W + x - 1] = 1; }
+      y = R.ys[k];
+      for (x = 0; x < W; x++) { m[y * W + x] = 1; m[(y - 1) * W + x] = 1; }
+    }
+    MASKS[n] = m;
+    return m;
+  }
+  function cutFrame() {
+    var A = S.intro; if (!A) return S.pic.px;
+    var n = S.n, N = n * n, R = rects(n), g = N - 1, src = S.pic.px, out = new Uint8Array(W * H), i, x, y;
+    var tiled = new Uint8Array(W * H);
+    for (var p = 0; p < N; p++) tile(tiled, src, R, p, p, 0);   /* every cell is a tile: no slot yet */
+    for (i = 0; i < out.length; i++) out[i] = src[i];
+    var cut = clamp(A.ms / 300, 0, 1), mask = edgeMask(n);
+    for (i = 0; i < out.length; i++) if (mask[i] && (BAYER[((i / W | 0) % 4) * 4 + (i % W) % 4] + 0.5) / 16 <= cut) out[i] = tiled[i];
+    var drop = clamp((A.ms - 300) / 300, 0, 1);
+    if (drop > 0) {
+      slot(out, R, g);
+      var gh = R.h[g], off = Math.round((1 - (1 - drop) * (1 - drop)) * gh);
+      if (off < gh) tile(out, src, R, g, g, off);
+    }
+    var mix = clamp((A.ms - 600) / 350, 0, 1);
+    if (mix > 0) {
+      var shuffled = new Uint8Array(W * H); board(shuffled, src, n, A.to);
+      for (i = 0; i < out.length; i++) if ((BAYER[((i / W | 0) % 4) * 4 + (i % W) % 4] + 0.5) / 16 <= mix) out[i] = shuffled[i];
+    }
+    return out;
+  }
+  function solvedFrame(src) {
+    var a = S.anim, ms = a.done ? GLINT : a.ms || 0;
+    if (ms >= GLINT) return src;
+    var n = S.n, R = rects(n), out = new Uint8Array(W * H);
+    board(out, src, n, S.tiles);
+    var g = n * n - 1, gh = R.h[g];
+    var drop = Math.min(1, ms / DROP), ease = 1 - (1 - drop) * (1 - drop);
+    var off = Math.round((1 - ease) * gh);
+    if (off > 0) tile(out, src, R, g, g, off);
+    var melt = Math.max(0, Math.min(1, (ms - DROP) / (MELT - DROP)));
+    if (melt > 0) {
+      var mask = edgeMask(n), th = melt * 16;
+      for (var i = 0; i < out.length; i++) if (mask[i] && BAYER[((i / W | 0) % 4) * 4 + (i % W) % 4] + 0.5 >= th) out[i] = src[i];
+    }
+    var glint = ms > MELT ? (ms - MELT) / (GLINT - MELT) * (W + H + 24) - 12 : -99;
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      var dg = x + y - glint;
+      if (dg > -6 && dg < 6) { var o = y * W + x; out[o] = Math.min(3, out[o] + (dg > -3 && dg < 3 ? 2 : 1)); }
+    }
+    return out;
+  }
+  function attractFrame() {
+    var A = S.attract;
+    if (!A) return S.pic.px;
+    if (A.phase === "done") return A.pic.px;
+    var out = new Uint8Array(W * H);
+    if (A.anim) {
+      var M = A.anim, R = rects(A.n);
+      board(out, A.pic.px, A.n, A.tiles, M.to);
+      var tt = M.ms >= MOVE_MS ? 1 : M.ms / MOVE_MS, ease = tt * tt * (3 - 2 * tt);
+      var dx = Math.round((R.x[M.to] - R.x[M.from]) * ease);
+      var dy = Math.round((R.y[M.to] - R.y[M.from]) * ease);
+      tile(out, A.pic.px, R, M.from, M.piece, dy, dx, true);
+    } else board(out, A.pic.px, A.n, A.tiles);
+    return out;
+  }
+  function frame() {
+    var sc = S.screen;
+    if (sc === "main") return attractFrame();
+    if (sc === "gallery") return BUILTINS[S.galleryIndex].pic.px;
+    if (sc === "cut") return cutFrame();
+    var pic = sc === "preview" ? S.shot : S.pic;
+    if (!pic) pic = S.pic;
+    if (sc === "solved") return solvedFrame(pic.px);
+    if (sc === "won") return pic.px;
+    if (sc === "title" && !S.hasSave) return pic.px;
+    if (sc === "title" || sc === "play" || sc === "menu" || sc === "lesson" || sc === "lost") {
+      if (S.peek && (sc === "play" || sc === "lesson")) return pic.px;
+      var out = new Uint8Array(W * H), R = rects(S.n), A = moveAt(sc), dx = 0, dy = 0;
+      if (A) {
+        board(out, pic.px, S.n, S.tiles, A.to);   /* the destination is still a hole while the piece is in the air */
+        var tt = A.ms >= MOVE_MS ? 1 : A.ms / MOVE_MS, ease = tt * tt * (3 - 2 * tt);
+        dx = Math.round((R.x[A.to] - R.x[A.from]) * ease);
+        dy = Math.round((R.y[A.to] - R.y[A.from]) * ease);
+        tile(out, pic.px, R, A.from, A.piece, dy, dx, true);
+      } else board(out, pic.px, S.n, S.tiles);
+      if (S.hint && (sc === "play" || sc === "lesson")) {
+        ring(out, R, S.hint.p);
+        hintArrow(out, R, S.hint.p, S.hint.gap);
+      }
+      /* numbers last, so the arrow's tail never hides a digit; a moving piece carries its badge with it */
+      if (showNumbers()) {
+        numbers(out, S.n, S.tiles, A ? A.to : -1);
+        if (A) badgeAt(out, R.x[A.from] + 3 + dx, R.y[A.from] + 3 + dy, A.piece + 1);
+      }
+      return out;
+    }
+    return pic.px;
+  }
+  /* ---------- the screen: one canvas, the page, the photo and the bands (sdk/UI.md 13) ----------
+     The canvas is the stage in art pixels: the puzzle at (x0, y0), a print's mid edge and soft shadow around it,
+     and paper everywhere else -- the status band above and the caption band below are the page's margins, with the
+     HTML text on them. k is whole, so every art pixel is k x k CSS pixels; the CSS size is W * k, never rounded
+     down, and the stage clips the last row. */
+  function makeBase(lay) {
+    var cw = lay.W, ch = lay.H, b = new Uint8Array(cw * ch), i, x, y;
+    for (i = 0; i < b.length; i++) b[i] = 3;
+    var x0 = lay.x0, y0 = lay.y0, x1 = x0 + W, y1 = y0 + H;
+    function dot(px, py) { if (px >= 0 && px < cw && py >= 0 && py < ch) b[py * cw + px] = 2; }
+    for (x = x0 - 1; x <= x1; x++) { dot(x, y0 - 1); dot(x, y1); dot(x, y1 + 1); }
+    for (y = y0 - 1; y <= y1; y++) { dot(x0 - 1, y); dot(x1, y); dot(x1 + 1, y); }
+    return b;
+  }
+  function bands() {
+    var top = hdrEl.getBoundingClientRect().height;
+    var bottom = ftEl.getBoundingClientRect().height;
+    /* a menu is a sheet over the board: the photo stays whole behind it; on the play screen the message is a band
+       of its own, and the photo ends above it */
+    if (!S.items.length) bottom += panelEl.getBoundingClientRect().height;
+    return { top: top, bottom: bottom };
+  }
+  function fit(force) {
+    var r = stageEl.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return false;
+    var b = bands(), next = PZ.fit(r.width, r.height, b.top, b.bottom, !!S.items.length);
+    var same = L && L.k === next.k && L.W === next.W && L.H === next.H && L.x0 === next.x0 && L.y0 === next.y0;
+    var resized = !L || L.W !== next.W || L.H !== next.H;
+    L = next;
+    /* the card is centred on the page: the status band, the photo, the caption band, one object */
+    uiEl.style.paddingTop = L.padTop + "px";
+    uiEl.style.paddingBottom = L.padBottom + "px";
+    cv.style.width = L.cssW + "px"; cv.style.height = L.cssH + "px";
+    if (resized) {
+      cv.width = L.W; cv.height = L.H;   /* setting a canvas size clears it: paint straight after a fit */
+      img = ctx.createImageData(L.W, L.H);
+      u32 = new Uint32Array(img.data.buffer);
+    }
+    if (resized || !same || force) base = makeBase(L);
+    return !same;
+  }
+  function paint() {
+    if (!img) return;
+    var px = frame(), i, x, y, o, row, oy, cw = L.W, ch = L.H;
+    for (i = 0; i < base.length; i++) u32[i] = RGB32[base[i]];
+    for (y = 0; y < H; y++) {
+      oy = L.y0 + y;
+      if (oy < 0 || oy >= ch) continue;
+      o = oy * cw + L.x0; row = y * W;
+      for (x = 0; x < W; x++) u32[o + x] = RGB32[px[row + x]];
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  /* the iPhone can size the page after the app starts with no resize event (UI.md 13.4): compare the stage's exact
+     box every frame and fit again when it changes */
+  var lastW = -1, lastH = -1;
+  function watchSize() {
+    requestAnimationFrame(watchSize);
+    var r = stageEl.getBoundingClientRect();
+    if (r.width === lastW && r.height === lastH) return;
+    lastW = r.width; lastH = r.height;
+    if (fit(false)) paint();
+    updateFuse();
+  }
+  window.addEventListener("resize", function () { if (fit(true)) paint(); updateFuse(); });
+
+  /* ---------- the title cover's attract mode: built-in pictures solve themselves, then rest a moment ---------- */
+  var attractRaf = 0;
+  function startAttract() {
+    stopAttract();
+    if (S.screen !== "title") return;
+    attractRound(S.attractIndex);
+  }
+  function attractRound(i) {
+    clearAttractAnim();
+    var n = 3, k = i % BUILTINS.length, b = BUILTINS[k], sh = shuffleTiles(n);
+    var plan = Solver.solve(n, sh.tiles) || [];
+    S.attract = { n: n, index: k, pic: b.pic, tiles: sh.tiles, gap: sh.gap, plan: plan, i: 0, phase: plan.length ? "solve" : "done", timer: 0, anim: null };
+    S.attractIndex = (k + 1) % BUILTINS.length;
+    paint();
+    scheduleAttract(plan.length ? 260 : 2600);
+  }
+  function scheduleAttract(ms) { if (S.attract) S.attract.timer = setTimeout(attractStep, ms); }
+  function attractAnim(A, from, to, piece) {
+    if (attractRaf) { cancelAnimationFrame(attractRaf); attractRaf = 0; }
+    A.anim = { from: from, to: to, piece: piece, t0: 0, ms: 0 };
+    attractRaf = requestAnimationFrame(attractTick);
+  }
+  function attractTick(t) {
+    attractRaf = 0;
+    var A = S.attract;
+    if (!A || !A.anim || S.screen !== "title") return;
+    if (!A.anim.t0) A.anim.t0 = t;
+    A.anim.ms = t - A.anim.t0;
+    if (A.anim.ms >= MOVE_MS) { A.anim = null; paint(); return; }
+    paint();
+    attractRaf = requestAnimationFrame(attractTick);
+  }
+  function clearAttractAnim() {
+    if (attractRaf) { cancelAnimationFrame(attractRaf); attractRaf = 0; }
+    if (S.attract) S.attract.anim = null;
+  }
+  function attractStep() {
+    var A = S.attract; if (!A || S.screen !== "title") return;
+    if (A.phase === "solve") {
+      if (A.i < A.plan.length) {
+        var p = A.plan[A.i++].p, N = A.n * A.n, from = p, to = A.gap, piece = A.tiles[p];
+        A.tiles[A.gap] = A.tiles[p]; A.tiles[p] = N - 1; A.gap = p;
+        attractAnim(A, from, to, piece);
+        paint();
+        scheduleAttract(160);
+        return;
+      }
+      clearAttractAnim();
+      A.phase = "done"; paint(); scheduleAttract(2600);
+    } else attractRound(A.index + 1);
+  }
+  function stopAttract() {
+    if (attractRaf) { cancelAnimationFrame(attractRaf); attractRaf = 0; }
+    if (S.attract) { clearTimeout(S.attract.timer); S.attract = null; }
+  }
+
+  /* ---------- watching it solve, and one hint ---------- */
+  /* the first help in a game says once that the game will not count; the win screen says it again */
+  function markHelped() {
+    var first = !S.helped;
+    S.helped = true;
+    if (first) S.note = TXT.noRecord;
+    saveGame();
+  }
+  function startDemo(limit) {
+    if (S.demo) return;
+    var plan = Solver.solve(S.n, S.tiles);
+    if (!plan || !plan.length) { sfx("err"); return; }
+    if (S.mode !== "tutorial") markHelped();
+    clearHint();
+    S.demo = { steps: plan, i: 0, timer: 0, limit: limit === undefined ? 999 : limit };
+    demoStep();
+  }
+  function demoStep() {
+    var d = S.demo; if (!d) return;
+    if (d.i >= d.steps.length || d.steps[d.i].stage > d.limit) { endDemo(); return; }
+    var st = d.steps[d.i++];
+    S.note = stageText(S.n, st.stage);
+    slide(st.p);
+    if (S.demo) d.timer = setTimeout(demoStep, 333);
+  }
+  function endDemo() {
+    if (!S.demo) return;
+    clearTimeout(S.demo.timer); S.demo = null; S.note = "";
+    if (S.mode === "tutorial" && S.screen === "lesson") { S.lessonDone = true; S.doneText = TXT.demoEnd; sfx("ok"); }
+    draw();
+  }
+  function stopDemo() {
+    if (!S.demo) return;
+    clearTimeout(S.demo.timer); S.demo = null; S.note = "";
+    draw();
+  }
+  /* The lesson's demo is the lesson: a key or a tap does not stop it (that used to count it as watched after a
+     second), only START leaves it, and coming back plays it again from the start. */
+  function lessonDemo() { return !!S.demo && S.mode === "tutorial" && S.screen === "lesson"; }
+  function demoLesson() { return S.mode === "tutorial" && LESSONS[S.lesson].demo !== undefined; }
+  function backFromMenu() {
+    if (S.menuFrom === "lesson" && demoLesson() && !S.lessonDone) startLesson(S.lesson); else go(S.menuFrom);
+  }
+  function hint() {
+    if (S.lessonDone || (S.screen !== "play" && S.screen !== "lesson")) return;
+    if (S.hint) { clearHint(); return; }   /* SELECT again puts the picture back */
+    var plan;
+    if (S.mode === "tutorial") {
+      var L = LESSONS[S.lesson];
+      plan = L.goal ? Solver.goalPlan(S.n, S.tiles, L.goal, L.keep) : Solver.solve(S.n, S.tiles);
+    } else plan = Solver.solve(S.n, S.tiles);
+    if (!plan || !plan.length) { sfx("err"); return; }
+    if (S.mode !== "tutorial") markHelped();
+    S.hint = { p: plan[0].p, gap: S.gap }; draw();
+  }
+  function clearHint() {
+    if (S.hint) { S.hint = null; paint(); }
+  }
+
+  /* ---------- the four lessons (怎么玩) ---------- */
+  function lessonText() { return TXT["lesson" + (S.lesson + 1)]; }
+  function startLesson(i) {
+    clearTimeout(S.lessonTimer); S.lessonTimer = 0;
+    if (i === 0) {
+      S.beforeTutorial = {
+        n: S.n, nextN: S.nextN, arcade: S.arcade, gameArcade: S.gameArcade, galleryIndex: S.galleryIndex,
+        pic: S.pic, picKey: S.picKey, src: S.src, hasSave: S.hasSave,
+        game: S.hasSave ? { tiles: S.tiles.slice(), gap: S.gap, moves: S.moves, helped: S.helped, left: S.left, arcadeTotal: S.arcadeTotal } : null
+      };
+    }
+    var L = LESSONS[i];
+    S.mode = "tutorial"; S.lesson = i; S.lessonDone = false; S.doneText = "";
+    S.n = L.n; S.tiles = L.tiles.slice(); S.gap = S.tiles.indexOf(S.n * S.n - 1);
+    S.moves = 0; S.helped = false; S.note = ""; S.peek = false;
+    S.galleryIndex = 0; S.pic = BUILTINS[0].pic; S.picKey = BUILTINS[0].id; S.src = "builtin"; S.demo = null;
+    go("lesson");
+  }
+  function nextLesson() { if (S.lesson < LESSONS.length - 1) startLesson(S.lesson + 1); else endTutorial(); }
+  function endTutorial() {
+    clearTimeout(S.lessonTimer); S.lessonTimer = 0;
+    if (S.demo) { clearTimeout(S.demo.timer); S.demo = null; }
+    clearHint();
+    var back = S.beforeTutorial; S.beforeTutorial = null;
+    S.mode = "normal"; S.lessonDone = false; S.doneText = ""; S.note = ""; S.helped = false;
+    if (back) {
+      S.n = back.n; S.nextN = back.nextN; S.arcade = back.arcade; S.gameArcade = back.gameArcade;
+      S.galleryIndex = back.galleryIndex; S.pic = back.pic; S.picKey = back.picKey; S.src = back.src; S.hasSave = back.hasSave;
+      if (back.game) {
+        S.tiles = back.game.tiles; S.gap = back.game.gap; S.moves = back.game.moves; S.helped = back.game.helped;
+        S.left = back.game.left; S.arcadeTotal = back.game.arcadeTotal;
+      } else { S.tiles = []; S.moves = 0; S.gap = 0; }
+    } else {
+      S.n = 3; S.nextN = 3; S.tiles = []; S.moves = 0;
+      S.galleryIndex = 0; S.pic = BUILTINS[0].pic; S.picKey = BUILTINS[0].id; S.src = "builtin";
+    }
+    go("main");
+  }
+  function goalMet() {
+    var L = LESSONS[S.lesson], i;
+    for (i = 0; i < L.keep.length; i++) if (S.tiles[L.keep[i]] !== L.keep[i]) return false;
+    if (!L.goal) return solvedTiles(S.tiles);
+    for (i = 0; i < L.goal.length; i++) if (S.tiles[L.goal[i].at] !== L.goal[i].p) return false;
+    return true;
+  }
+
+  /* ---------- screens ---------- */
+  function msg(text, note) { var m = document.getElementById("msg"); m.textContent = text; m.className = note ? "note" : ""; }
+  function defaultSel(screen) { return screen === "gallery" ? 1 : 0; }
+  function updateInfo() { var el = document.getElementById("info"); if (el) el.textContent = infoText(); }
+  function go(screen) {
+    if (screen === "main") screen = "title";
+    if (S.screen === "play" && screen !== "play") { stopClock(screen !== "solved" && screen !== "won" && screen !== "lost"); S.note = ""; }
+    clearHint();
+    clearMoveAnim();
+    stopAttract();
+    if (S.demo) { clearTimeout(S.demo.timer); S.demo = null; }
+    S.screen = screen; S.sel = defaultSel(screen); S.peek = false;
+    draw();
+    if (screen !== "title") titleUnmount();
+    if (screen === "play") startClock();
+    if (screen === "lesson" && S.mode === "tutorial") {
+      clearTimeout(S.lessonTimer); S.lessonTimer = 0;
+      var L = LESSONS[S.lesson], at = S.lesson;
+      if (L.demo !== undefined && !S.lessonDone && S.moves === 0) S.lessonTimer = setTimeout(function () {
+        if (S.mode === "tutorial" && S.screen === "lesson" && S.lesson === at && !S.lessonDone && S.moves === 0) startDemo(L.demo);
+      }, 600);
+      /* a lesson opens with its first move already marked: ring, number and arrow, until the first slide */
+      if (L.demo === undefined && !S.lessonDone) hint();
+    }
+  }
+  function menuItems() {
+    var camera = HAS_PAD && !!PAD.camera;
+    if (S.screen === "title" || S.screen === "main") {
+      var title = titleSpec();
+      return title.items.map(function (item, i) { return [title.acts[i], item.label, !!item.locked]; });
+    }
+    if (S.screen === "gallery") return [["prev", TXT.prev], ["start", TXT.start], ["nextPic", TXT.nextPic]];
+    if (S.screen === "preview") return [["use", TXT.use], ["retake", TXT.retake]];
+    if (S.screen === "menu") {
+      if (S.mode === "tutorial") return [["resume", TXT.resume], ["quit", TXT.quitLesson]];
+      return [["resume", TXT.resume], ["size", tx("sizeNow", S.n === 3 ? 4 : 3)], ["watch", TXT.watch], ["mainmenu", TXT.mainMenu]];
+    }
+    if (S.screen === "lesson" && S.lessonDone) {
+      var on = [["nextlesson", S.lesson < LESSONS.length - 1 ? TXT.nextLesson : TXT.backMain]];
+      return demoLesson() ? on.concat([["rewatch", TXT.watchAgain]]) : on;
+    }
+    if (S.screen === "solved") return S.anim && S.anim.done ? [["goon", TXT.cont]] : [];
+    if (S.screen === "won") return [["next", TXT.next], ["mainmenu", TXT.mainMenu]];
+    if (S.screen === "lost") return [["again", TXT.again], ["mainmenu", TXT.mainMenu]];
+    return [];
+  }
+  function infoText() {
+    var sc = S.screen, aid = S.helped ? "  " + TXT.helped : "";
+    if (S.mode === "tutorial") return tx("lessonN", S.lesson + 1) + "  " + tx("moves", S.moves);
+    if (sc === "main") return S.nextN + "×" + S.nextN + "  " + (S.arcade ? TXT.arcade + bestLeftText(S.nextN) : TXT.normal);
+    if (sc === "gallery") return S.nextN + "×" + S.nextN + "  " + fmt(TXT.picture, { i: S.galleryIndex + 1, n: BUILTINS.length })
+      + "  " + picName(BUILTINS[S.galleryIndex]);
+    if (sc === "title") return S.n + "×" + S.n + "  " + tx("moves", S.moves) + aid;
+    if (sc === "cut") return S.n + "×" + S.n + "  " + (S.gameArcade ? TXT.arcade : TXT.normal);
+    if (sc !== "play" && sc !== "menu" && sc !== "solved" && sc !== "won" && sc !== "lost") return "";
+    var out = S.n + "×" + S.n + "  " + tx("moves", S.moves);
+    if (S.gameArcade) out += "  " + fmt(TXT.left, { t: clockText(S.left) });   /* no room for the best here: main, won and lost show it */
+    else { var best = S.best[String(S.n)]; if (best) out += "  " + tx("best", best); }
+    return out + aid;
+  }
+  /* the arcade's best is the most time left on a win; shown where the normal game shows its best moves */
+  function bestLeftText(n) { var t = S.bestTime[String(n)]; return t ? "  " + fmt(TXT.bestLeft, { t: clockText(t) }) : ""; }
+  function wonText() {
+    var s = S.gameArcade ? fmt(TXT.wonArcade, { n: S.moves, t: clockText(S.left) }) : tx("won", S.moves);
+    if (S.record || S.timeRecord) s += " " + TXT.record;
+    else if (S.gameArcade && !S.helped && S.bestTime[String(S.n)]) s += " " + fmt(TXT.bestLeftMsg, { t: clockText(S.bestTime[String(S.n)]) });
+    if (S.unlockedNow) s += " " + TXT.unlocked;
+    if (S.showTrick) s += " " + TXT.trick;
+    if (S.helped) s += " " + TXT.noRecord;   /* a hinted game never counts, so say it rather than leave the best looking beaten */
+    return s;
+  }
+  function footerKey() {
+    var sc = S.screen;
+    if (sc === "title") return "kTitle";
+    if (sc === "main") return S.hasSave ? "kMainBack" : "kMain";
+    if (sc === "lesson" && S.lessonDone) return "kLessonDone";
+    if (sc === "lesson" && S.demo) return "kDemo";
+    return ({ gallery: "kGallery", preview: "kPreview", cut: "kCut", play: "kPlay", menu: "kMenu",
+      lesson: "kLesson", solved: "kSolved", won: "kWon", lost: "kLost" })[sc] || "";
+  }
+  /* The mode entry: both states are on the button, the one in force reversed out. The old single label looked like
+     the plain buttons beside it and one tap silently changed the next game, so the state was easy to miss. */
+  function modeSwitch(b) {
+    b.className += " sw";
+    b.setAttribute("aria-label", TXT.modeLabel + " " + (S.arcade ? TXT.arcade : TXT.normal));
+    b.setAttribute("aria-pressed", S.arcade ? "true" : "false");
+    var lb = document.createElement("span"); lb.className = "swl"; lb.textContent = TXT.modeLabel;
+    var opts = document.createElement("span"); opts.className = "swo";
+    [[TXT.normal, false], [TXT.arcade, true]].forEach(function (o) {
+      var s = document.createElement("span"); s.className = "o" + (o[1] === S.arcade ? " on" : ""); s.textContent = o[0];
+      opts.appendChild(s);
+    });
+    b.appendChild(lb); b.appendChild(opts);
+  }
+  function draw() {
+    var sc = S.screen;
+    document.getElementById("info").textContent = infoText();
+    if (sc === "title") msg(S.hasSave ? TXT.saved : TXT.intro, false);
+    else if (sc === "main") msg(S.mainNote || (S.hasSave ? TXT.mainSaved : TXT.intro), false);   /* one save: say so before a new game replaces it */
+    else if (sc === "gallery") msg(picName(BUILTINS[S.galleryIndex]), false);
+    else if (sc === "preview") msg(TXT.look, false);
+    else if (sc === "cut") msg("", false);
+    else if (sc === "play") msg(S.note, !!S.note);
+    else if (sc === "menu") msg("", false);
+    else if (sc === "lesson") msg(S.lessonDone ? S.doneText : (S.note || lessonText()), S.lessonDone);
+    else if (sc === "solved") msg(S.anim && S.anim.done ? TXT.solved : "", false);
+    else if (sc === "won") msg(wonText(), false);
+    else if (sc === "lost") msg(fmt(TXT.timeUpAt, { k: inPlace(), n: S.n * S.n - 1 }) + (S.bestTime[String(S.n)]   /* the gap is not a piece */
+      ? " " + fmt(TXT.bestLeftMsg, { t: clockText(S.bestTime[String(S.n)]) }) : ""), true);
+    var fk = footerKey();
+    document.getElementById("ft").textContent = fk ? TXT[fk] : "";
+    S.items = menuItems();
+    var box = document.getElementById("menu"); box.textContent = "";
+    box.className = sc === "gallery" ? "three" : "";
+    S.items.forEach(function (it, i) {
+      var b = document.createElement("button"); b.type = "button";
+      b.className = (i === S.sel ? "on" : "") + (it[2] ? " off" : "");
+      b.onclick = function () { S.sel = i; choose(); };
+      if (it[3] === "switch") modeSwitch(b); else b.textContent = it[1];
+      box.appendChild(b);
+    });
+    /* the sheet is a menu (paper and a rule); on the play screen there is no sheet, only the message band */
+    document.body.className = (sc === "play" || sc === "lesson" || sc === "cut" || sc === "solved" ? "game " : "")
+      + (S.items.length ? "has-menu" : "");
+    fit(true);
+    paint();
+    updateFuse();
+    if (sc === "title") titleSync();
+    else titleUnmount();
+  }
+  function continueGame() { if (!S.hasSave) { go("main"); return; } S.arcade = S.gameArcade; S.nextN = S.n; S.note = ""; go("play"); }
+  function browse(d) { S.galleryIndex = (S.galleryIndex + d + BUILTINS.length) % BUILTINS.length; S.attractIndex = S.galleryIndex; S.sel = 1; sfx("tick"); savePuzzle(); draw(); }
+  function toggleSize() { S.nextN = S.nextN === 3 ? 4 : 3; sfx("tick"); savePuzzle(); draw(); }
+  function startGallery() {
+    S.galleryIndex = S.galleryIndex % BUILTINS.length;
+    savePuzzle();
+    S.pic = BUILTINS[S.galleryIndex].pic; S.picKey = BUILTINS[S.galleryIndex].id; S.src = "builtin"; S.note = "";
+    startGame();
+  }
+  function choose() {
+    if (S.screen === "title" && !startupReady) return;
+    var it = S.items[S.sel]; if (!it || S.busy) return;
+    if (it[2]) { sfx("err"); msg(TXT.locked, true); return; }
+    var id = it[0];
+    if (id === "snap") { sfx("tap"); takePhoto(); }
+    else if (id === "gallery") { sfx("tap"); go("gallery"); }
+    else if (id === "mode") { S.arcade = !S.arcade; savePuzzle(); sfx("tick"); draw(); }
+    else if (id === "howto") { sfx("tap"); startLesson(0); }
+    else if (id === "cont") { sfx("tap"); continueGame(); }
+    else if (id === "mainmenu") { sfx("tap"); go("main"); }
+    else if (id === "resume") { sfx("tap"); backFromMenu(); }
+    else if (id === "size") { sfx("tick"); S.nextN = S.n === 3 ? 4 : 3; S.arcade = S.gameArcade; startGame(); }
+    else if (id === "watch") { sfx("tap"); go("play"); startDemo(); }
+    else if (id === "use") { sfx("ok"); S.pic = S.shot; S.picKey = ""; S.src = S.previewFrom; S.note = ""; startGame(); }
+    else if (id === "retake") { sfx("tap"); takePhoto(); }
+    else if (id === "prev") browse(-1);
+    else if (id === "nextPic") browse(1);
+    else if (id === "start") { sfx("ok"); startGallery(); }
+    else if (id === "next") { sfx("tap"); S.nextN = S.unlockedNow ? 4 : S.n; S.arcade = S.gameArcade; startGame(); }
+    else if (id === "again") { sfx("tap"); S.nextN = S.n; S.arcade = S.gameArcade; startGame(); }
+    else if (id === "quit") { sfx("tap"); endTutorial(); }
+    else if (id === "nextlesson") { sfx("tap"); nextLesson(); }
+    else if (id === "rewatch") { sfx("tap"); startLesson(S.lesson); }
+    else if (id === "goon") { sfx("tap"); go("won"); }
+  }
+
+  /* Two columns, moved as a grid: left/right within a row, up/down between rows. A short last row keeps its
+     column where it can. This is the rule in sdk/UI.md section 5; the old 6-item menu walked one item at a time,
+     so Down looked like Right and the lower rows sat below the fold. */
+  function moveSel(b) {
+    var n = S.items.length; if (!n) return;
+    var cols = 2, rows = Math.ceil(n / cols), row = Math.floor(S.sel / cols), col = S.sel % cols;
+    if (b === "left" || b === "right" || rows < 2) {
+      var len = Math.min(cols, n - row * cols);
+      if (len < 2) return;
+      col = (col + (b === "right" || b === "down" ? 1 : len - 1)) % len;
+    } else {
+      row = (row + (b === "down" ? 1 : rows - 1)) % rows;
+      var len2 = Math.min(cols, n - row * cols);
+      if (col >= len2) col = len2 - 1;
+    }
+    S.sel = row * cols + col; sfx("move"); draw();
+  }
+
+  /* ---------- keys and touch ---------- */
+  if (HAS_PAD) {
+    PAD.on("press", function (b) {
+      if (S.busy) return;
+      if (S.screen === "title" && !startupReady) return;
+      if (S.screen === "cut") { if (b === "a" || b === "b" || b === "start" || b === "select") skipIntro(); return; }
+      if (lessonDemo()) { if (b === "start") { S.menuFrom = "lesson"; sfx("tap"); go("menu"); } return; }
+      if (S.demo) { stopDemo(); return; }
+      var sc = S.screen, dir = b === "up" || b === "down" || b === "left" || b === "right";
+      if (sc === "play" || sc === "lesson") {
+        if (sc === "lesson" && S.lessonDone) {
+          if (b === "a") choose();
+          else if (dir) moveSel(b);
+          else if (b === "start" || b === "b") { S.menuFrom = "lesson"; sfx("tap"); go("menu"); }
+          return;
+        }
+        if (dir) push(b);
+        else if (b === "a") { S.peek = true; paint(); }
+        else if (b === "select") hint();
+        else if (b === "start" || (b === "b" && sc === "lesson")) { S.menuFrom = sc; sfx("tap"); go("menu"); }   /* a lesson is not a game: B leaves it too */
+        return;
+      }
+      if (sc === "solved") { if (b === "a") { if (S.anim.done) choose(); else endAnim(); } return; }
+      if (sc === "preview") {
+        if (b === "a") { S.sel = 0; choose(); } else if (b === "b") { S.sel = 1; choose(); }
+        return;
+      }
+      if (sc === "gallery") {
+        if (b === "left") browse(-1);
+        else if (b === "right") browse(1);
+        else if (b === "up" || b === "down") toggleSize();
+        else if (b === "a") { S.sel = 1; choose(); }
+        else if (b === "b") { sfx("tap"); go("main"); }
+        return;
+      }
+      if (sc === "main") {
+        if (dir) moveSel(b);
+        else if (b === "a") choose();
+        else if (b === "b" && S.hasSave) { sfx("tap"); go("title"); }
+        return;
+      }
+      if (sc === "title") {
+        if (titleMenu) {
+          if (b === "up" || b === "down" || b === "a" || b === "start") titleMenu.press(b);
+        } else if (b === "up" || b === "down") moveSel(b);
+        else if (b === "a" || b === "start") choose();
+        return;
+      }
+      if (sc === "menu") {
+        if (dir) moveSel(b);
+        else if (b === "a") choose();
+        else if (b === "b") { sfx("tap"); backFromMenu(); }
+        return;
+      }
+      if (sc === "won" || sc === "lost") {
+        if (dir) moveSel(b);
+        else if (b === "a") choose();
+        else if (b === "b") { sfx("tap"); go("main"); }   /* B goes back, as on every other screen with a menu */
+      }
+    });
+    PAD.on("release", function (b) { if (b === "a" && S.peek) { S.peek = false; paint(); } });
+  }
+
+  /* touch: tap a piece next to the gap, or swipe it towards the gap; the cut and the solved animation skip on a tap.
+     A tap outside the photo (in a band or the page's margin) is not a tile and never slides one. */
+  function cellAt(e) {
+    var r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / L.k - L.x0, y = (e.clientY - r.top) / L.k - L.y0;
+    if (x < 0 || x >= W || y < 0 || y >= H) return -1;
+    var xs = edges(S.n, W), ys = edges(S.n, H), c = 0, row = 0;
+    while (c < S.n - 1 && x >= xs[c + 1]) c++;
+    while (row < S.n - 1 && y >= ys[row + 1]) row++;
+    return row * S.n + c;
+  }
+  var touch = null, swallow = false, SWIPE = 12;
+  cv.addEventListener("pointerdown", function (e) {
+    if (S.screen === "cut") { skipIntro(); return; }
+    if (lessonDemo()) return;
+    if (S.demo) { stopDemo(); return; }
+    if (S.screen !== "play" && S.screen !== "lesson") return;
+    if (S.screen === "lesson" && S.lessonDone) return;
+    var cell = cellAt(e);
+    if (cell < 0) return;
+    touch = { id: e.pointerId, x: e.clientX, y: e.clientY, cell: cell };
+    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  cv.addEventListener("pointercancel", function () { touch = null; });
+  cv.addEventListener("pointerup", function (e) {
+    var t = touch; touch = null;
+    if (!t || t.id !== e.pointerId || (S.screen !== "play" && S.screen !== "lesson") || S.lessonDone) return;
+    swallow = true;
+    var dx = e.clientX - t.x, dy = e.clientY - t.y;
+    if (Math.abs(dx) < SWIPE && Math.abs(dy) < SWIPE) { slide(t.cell); return; }
+    var n = S.n, r = Math.floor(t.cell / n), c = t.cell % n, to;
+    if (Math.abs(dx) > Math.abs(dy)) to = dx > 0 ? (c < n - 1 ? t.cell + 1 : -1) : (c > 0 ? t.cell - 1 : -1);
+    else to = dy > 0 ? (r < n - 1 ? t.cell + n : -1) : (r > 0 ? t.cell - n : -1);
+    if (to !== S.gap) { sfx("err"); return; }
+    slide(t.cell);
+  });
+  cv.addEventListener("click", function () {
+    if (swallow) { swallow = false; return; }
+    if (S.screen === "cut") { skipIntro(); return; }
+    if (S.screen === "solved") { if (S.anim.done) { S.sel = 0; choose(); } else endAnim(); }
+  });
+  /* hiding the page (another app, a call, the lock button) pauses the fuse like START's menu does, and saves it
+     (decisions.md section 30): the board cannot be seen meanwhile, so it buys nothing the menu does not */
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) stopClock(true);
+    else if (S.screen === "play") startClock();
+  });
+
+  /* for tests/e2e.test.mjs: where the pieces are, so a test can solve the puzzle with real key presses */
+  window.PUZZLE = { state: function () {
+    return { screen: S.screen, n: S.n, nextN: S.nextN, tiles: S.tiles.slice(), gap: S.gap, moves: S.moves,
+      fromCamera: S.src === "camera", src: S.src, picKey: S.picKey, helped: S.helped, hasSave: S.hasSave, saved: S.hasSave,
+      sel: S.sel, items: S.items.map(function (it) { return it[1]; }), demo: !!S.demo, hint: !!S.hint,
+      hintAt: S.hint ? { p: S.hint.p, gap: S.hint.gap } : null, numbers: showNumbers(),
+      moving: !!S.animMove,
+      mode: S.mode, lesson: S.lesson, lessonDone: S.lessonDone, animDone: !!(S.anim && S.anim.done),
+      arcade: S.arcade, gameArcade: S.gameArcade, left: S.left, arcadeTotal: S.arcadeTotal,
+      best: S.best[String(S.n)] || 0, bestTime: S.bestTime[String(S.n)] || 0,
+      gallery: S.galleryIndex, pictures: BUILTINS.map(picName), fuse: document.getElementById("fuse").className,
+      msg: document.getElementById("msg").textContent, ft: document.getElementById("ft").textContent,
+      intro: S.intro ? { phase: S.intro.ms < 300 ? "cut" : S.intro.ms < 600 ? "drop" : "mix", ms: S.intro.ms, gap: S.gap, total: S.intro.total } : null,
+      attract: S.attract ? { index: S.attract.index, n: S.attract.n, phase: S.attract.phase, moves: S.attract.i, plan: S.attract.plan.length, moving: !!S.attract.anim } : null,
+      view: { k: L.k, W: L.W, H: L.H, x0: L.x0, y0: L.y0, cssW: L.cssW, cssH: L.cssH } };
+  } };
+
+  if (!HAS_PAD) go("main"); else draw();
+  requestAnimationFrame(watchSize);
+})();
+
+</script>
+</body>
+</html>
