@@ -3037,40 +3037,11 @@ test("chip: four music channels at most, two effects at most (a third cuts off t
   assert.deepEqual(errors, []);
 });
 
-/* The ten named sounds (and the runtime's own) as core.js played them before runtime 0.11.0, verbatim. At the default
-   volume the runtime's own sounds must render the same, sample for sample up to float rounding (since 0.12.0 they go
-   through two gains, 0.44 x 0.25, where there was one of 0.11). */
-const LEGACY_SFX = `(function(ac, out){
-  function tone(freq,start,dur,type,level){
-    var o=ac.createOscillator(), g=ac.createGain(), t=ac.currentTime+start;
-    o.type=type||"square"; o.frequency.setValueAtTime(freq,t);
-    g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(level||1,t+0.004); g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-    o.connect(g); g.connect(out); o.start(t); o.stop(t+dur+0.02);
-  }
-  function noise(start,dur,level){
-    var n=Math.floor(ac.sampleRate*dur), buf=ac.createBuffer(1,n,ac.sampleRate), ch=buf.getChannelData(0);
-    for(var i=0;i<n;i++) ch[i]=(Math.random()*2-1)*(1-i/n);
-    var src=ac.createBufferSource(), g=ac.createGain(), t=ac.currentTime+start; src.buffer=buf;
-    g.gain.setValueAtTime(level||1,t); src.connect(g); g.connect(out); src.start(t);
-  }
-  return {
-    tap:function(){ tone(1400,0,0.03,"square",0.5); },
-    home:function(){ tone(660,0,0.06); tone(990,0.06,0.08); },
-    shutter:function(){ noise(0,0.05,0.9); tone(180,0.0,0.05,"square",0.6); noise(0.09,0.04,0.6); },
-    ok:function(){ tone(523,0,0.07); tone(659,0.07,0.07); tone(784,0.14,0.12); },
-    err:function(){ tone(196,0,0.12); tone(147,0.12,0.18); },
-    modem:function(){ for(var i=0;i<6;i++) tone(i%2?2100:1200,i*0.05,0.045,"square",0.35); },
-    tick:function(){ tone(2400,0,0.012,"square",0.25); },
-    move:function(){ tone(880,0,0.025,"square",0.3); },
-    hit:function(){ noise(0,0.07,1); tone(98,0,0.09,"square",0.9); },
-    miss:function(){ tone(330,0,0.05,"triangle",0.8); tone(220,0.05,0.08,"triangle",0.7); },
-    coin:function(){ tone(988,0,0.06,"square",0.5); tone(1319,0.06,0.16,"square",0.5); },
-    win:function(){ [523,659,784,1047].forEach(function(f,i){ tone(f,i*0.09,i===3?0.25:0.09,"square",0.6); }); },
-    lose:function(){ [392,330,262,196].forEach(function(f,i){ tone(f,i*0.14,i===3?0.3:0.13,"triangle",0.9); }); }
-  };
-})`;
-
-test("chip: the named sounds render as before runtime 0.11.0", { skip, timeout: 60000 }, async (t) => {
+/* The named sounds changed on purpose in runtime 1.8.3 (softer on a phone speaker, decisions.md section 84); until then this
+   test compared them with core.js's table from before 0.11.0, which git keeps. What it still guards is the volume path: at
+   the default volume the runtime's own sounds render exactly as chip.js's table through one gain of 0.11, sample for sample
+   up to float rounding (since 0.12.0 they go through two gains, 0.44 x 0.25, where there was one of 0.11). */
+test("chip: the named sounds render at the level they always had", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await page(t);
   /* every AudioContext the runtime makes is an OfflineAudioContext we can render; Math.random is seeded per sound */
   await p.addInitScript(() => {
@@ -3079,20 +3050,20 @@ test("chip: the named sounds render as before runtime 0.11.0", { skip, timeout: 
   });
   await p.goto(base + "/runtime/", { waitUntil: "load" });
   await p.waitForFunction(() => window.LP && window.LP.sfx);
-  const same = await p.evaluate(async (legacySrc) => {
-    const legacy = eval(legacySrc), out = {};
+  const same = await p.evaluate(async () => {
+    const out = {};
     const same = (a, b) => { let peak = 0, diff = 0; for (let i = 0; i < a.length; i++) { peak = Math.max(peak, Math.abs(a[i])); diff = Math.max(diff, Math.abs(a[i] - b[i])); } return peak > 0 && diff < 1e-6; };
     for (const name of ["tap", "home", "shutter", "ok", "err", "modem", "tick", "move", "hit", "miss", "coin", "win", "lose"]) {
       LP.SND.ctx = null; LP.SND.vol = 2;
       seed(7); LP.sfx(name);
       const now = (await lastCtx.startRendering()).getChannelData(0);
       const oc = new OfflineAudioContext(1, 44100, 44100), g = oc.createGain(); g.gain.value = 0.11; g.connect(oc.destination);
-      seed(7); legacy(oc, g)[name]();
+      seed(7); LopdaChip.named(oc, g, name);
       const before = (await oc.startRendering()).getChannelData(0);
       out[name] = same(now, before);
     }
     return out;
-  }, LEGACY_SFX);
+  });
   for (const [name, ok] of Object.entries(same)) assert.ok(ok, name);
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
