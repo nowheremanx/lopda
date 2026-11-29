@@ -981,8 +981,9 @@ function titleMount() {
   titleCanvas.className = "lotitle";
   document.body.appendChild(titleCanvas);
   var spec = titleSpec(), art = TITLE_COVER;
-  /* a dark cover; the menu stands on a plate over the floor's empty middle */
+  /* a dark cover; the menu stands on a plate over the dark panel the cover keeps in the floor (x 26-133, y 94-146) */
   spec.theme = "dark"; spec.base = "plate"; spec.menu = "drum";
+  spec.frame = { x: 26, y: 94, w: 108, h: 53 };
   spec.art = { w: art.W, h: art.H, px: art.pixels() };
   spec.title = { text: T({ zh: "每日推箱", en: "Daily Box" }), y: 4 };
   spec.onMove = function (i) { titleSel = i; game.sfx("move"); };

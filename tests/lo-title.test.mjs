@@ -458,3 +458,24 @@ test("set replaces cover art and starts or stops continuous painting as needed",
   assert.equal(f.frames.length, 0, "a replacement still cover stops the loop");
   menu.destroy();
 });
+
+test("frame: the menu stands in the picture's own box, a plate fills it, and box(i) says where to tap", () => {
+  for (const dpr of [1, 2]) {
+    const f = fake({ dpr });
+    const art = { w: 156, h: 156, px: new Uint8Array(156 * 156).fill(1) };
+    const menu = f.LoTitle.mount(f.canvas, {
+      art, base: "plate", frame: { x: 40, y: 90, w: 76, h: 40 },
+      items: [{ label: "AB" }, { label: "CD" }], hint: "A"
+    });
+    f.settle();
+    const b = menu.box(0);
+    assert.ok(b, "the chosen item has a box");
+    /* K = ceil(331 * dpr / 156) device pixels a picture pixel; the frame's middle row is ink (the plate) */
+    const K = Math.ceil(331 * dpr / 156), cropX = Math.round((156 * K - 331 * dpr) / 2);
+    const midX = Math.round((78 * K - cropX) / dpr), cy = b.y + b.h / 2;
+    assert.ok(Math.abs(midX - 331 / 2) <= 2, "the frame here is centred, so is the menu");
+    assert.equal(f.tone(Math.round((44 * K - cropX) / dpr) * dpr, Math.round(cy * dpr)), 3, "the plate fills the frame");
+    assert.equal(f.tone(Math.round((36 * K - cropX) / dpr) * dpr, Math.round(cy * dpr)), 1, "outside the frame the picture shows");
+    menu.destroy();
+  }
+});

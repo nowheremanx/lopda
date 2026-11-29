@@ -74,6 +74,7 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 | `maxScale` | optional: the largest size of the big word, in LCD pixels a font pixel (3 without it). |
 | `calm` | optional: the picture row from which the menu may cover it (default two thirds down). |
 | `focus` | optional: the picture row holding the subject; short screens: set focus to your subject's row. |
+| `frame` | optional `{x, y, w, h}` in picture pixels: a box the picture keeps for the menu (an empty frame, a sign, a dark panel). The menu stands in its middle at the biggest size that fits it, a `plate` fills it exactly, and on a short screen the picture is lifted until the box clears the bar (then `focus` is not used). |
 | `onMove(i)`, `onPick(i)`, `onLocked(i)` | item `i` became the chosen one; was picked; was picked but is locked. Play the sounds here. |
 
 ## Choosing a look
