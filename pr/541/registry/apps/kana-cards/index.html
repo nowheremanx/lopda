@@ -329,6 +329,8 @@ var LoTitle = (function () {
   var LOCK = ["..###..", ".#...#.", ".#...#.", "#######", "#..#..#", "#.###.#", "#..#..#", "#.....#", "#######"];
   var ARROWS = ["..#.......#..", ".###......#..", "#####.....#..", "..#.......#..", "..#.....#####", "..#......###.", "..#.......#.."];
   var CURSOR = ["#....", "##...", "###..", "####.", "###..", "##...", "#...."];
+  /* the key line's left / right arrows, for buttons that stand side by side or turn in a row */
+  var ARROWS_LR = [".............", "..#.......#..", ".##.......##.", "######.######", ".##.......##.", "..#.......#..", "............."];
   var CURSOR_L = CURSOR.map(function (r) { return r.split("").reverse().join(""); });
 
   function mount(canvas, opts) {
@@ -720,7 +722,7 @@ var LoTitle = (function () {
       if (o.hint) {
         var hint = mask(o.hint, 1, fitGap(o.hint, 1, hasCJK(o.hint) ? 2 : 1, cw - 40 * NF, NF));
         var hx = Math.round((cw - (16 + hint.w) * NF) / 2);
-        picture(bg, ARROWS, hx, hintY + Math.round(2.5 * NF), NF, ui(1), undefined, 1);
+        picture(bg, btns && items().length > 1 ? ARROWS_LR : ARROWS, hx, hintY + Math.round(2.5 * NF), NF, ui(1), undefined, 1);
         plotMask(bg, hint, hx + 16 * NF, hintY - hint.top * NF, NF, flat(ui(1)));
       }
     }
