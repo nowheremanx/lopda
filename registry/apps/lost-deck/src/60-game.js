@@ -223,47 +223,69 @@
   function clock(sec) { sec = Math.max(0, Math.floor(sec)); var m = Math.floor(sec / 60), s = sec % 60; return m + ":" + (s < 10 ? "0" : "") + s; }
   function dname(d) { return T(d.name); }
 
-  /* ---------------- title ---------------- */
-  var titleSel = 0;
-  game.scene("title", {
-    enter: function () { music(LD.MUSIC.title); game.ambience(null); },
-    update: function () {
-      var items = titleItems();
-      var d = game.dir();
-      if (d.y) { titleSel = (titleSel + d.y + items.length) % items.length; sfx("tick"); }
-      var hit = tapRow(91, 16, 15, items.length, 30, 130);
-      if (hit >= 0) titleSel = hit;
-      if (game.pressed("a") || game.pressed("start") || hit >= 0) {
+  /* ---------------- title: the station stays animated behind lo-title's menu ---------------- */
+  var titleCanvas = null, titleMenu = null, titleActs = [];
+  function titleItems() {
+    var n = Math.min(save.unlocked, LD.DECKS.length);
+    var items = [{ id: "go", label: save.unlocked > 1 ? t("继续", "Go on") : t("出发", "Start") }];
+    if (save.unlocked > 1) items[0].status = t("第{n}层", "deck {n}", { n: n });
+    items.push({ id: "decks", label: t("选层", "Decks") });
+    items.push({ id: "help", label: t("操作", "Controls") });
+    titleActs = items.map(function (item) { return item.id; });
+    return items;
+  }
+  function titleUnmount() {
+    if (titleMenu && titleMenu.destroy) titleMenu.destroy();
+    titleMenu = null;
+    titleActs = [];
+    if (titleCanvas && titleCanvas.parentNode) titleCanvas.parentNode.removeChild(titleCanvas);
+    titleCanvas = null;
+  }
+  function titleMount() {
+    if (titleMenu || typeof LoTitle === "undefined") return;
+    titleCanvas = document.createElement("canvas");
+    titleCanvas.className = "lotitle";
+    document.body.appendChild(titleCanvas);
+    var items = titleItems(), px = new Uint8Array(160 * 160);
+    titleMenu = LoTitle.mount(titleCanvas, {
+      art: {
+        w: 160, h: 160, px: px,
+        paint: function (tones) {
+          for (var y = 0; y < 160; y++) for (var x = 0; x < 160; x++) tones[y * 160 + x] = 3 - g.get(x, y);
+        }
+      },
+      title: { text: t("失联站", "LOST DECK") },
+      items: items,
+      index: 0,
+      note: saveMsg || undefined,
+      hint: t("选 · A 确定", "A picks"),
+      onMove: function () { sfx("tick"); },
+      onPick: function (i) {
         sfx("ok");
-        var it = items[titleSel];
-        if (it.id === "go") startDeck(Math.min(save.unlocked, LD.DECKS.length) - 1);
-        else if (it.id === "decks") game.go("decks");
-        else if (it.id === "help") game.go("help");
+        var act = titleActs[i];
+        if (act === "go") startDeck(Math.min(save.unlocked, LD.DECKS.length) - 1);
+        else if (act === "decks") game.go("decks");
+        else if (act === "help") game.go("help");
       }
+    });
+  }
+  game.scene("title", {
+    enter: function () { music(LD.MUSIC.title); game.ambience(null); titleUnmount(); titleMount(); },
+    update: function () {
+      if (!titleMenu) return;
+      var keys = ["up", "down", "a", "start"];
+      for (var i = 0; i < keys.length; i++) if (game.pressed(keys[i])) { titleMenu.press(keys[i]); return; }
     },
     draw: function (gg) {
-      bigCacheFor(t("失联站", "LOST DECK"));   /* measured before the stars clear the screen */
       drawStars(1 / 60, 0.25);
       /* the station: a ring and a spine, drawn in dark */
       var cx = 80, cy = 62;
-      for (var a = 0; a < 64; a++) { var ang = a / 64 * Math.PI * 2; g.pixel(cx + Math.cos(ang) * 34, cy + Math.sin(ang) * 10, 1); g.pixel(cx + Math.cos(ang) * 33, cy + Math.sin(ang) * 9.5, 1); }
-      g.rect(cx - 2, cy - 24, 4, 48, 1); g.rect(cx - 8, cy - 4, 16, 8, 1); g.rect(cx - 6, cy - 2, 12, 4, 2);
-      if (Math.floor(game.time * 1.5) & 1) g.pixel(cx, cy - 25, 3);
-      bigText(t("失联站", "LOST DECK"), 80, 7, 2, 3);
-      var items = titleItems(), y0 = 92;
-      for (var i = 0; i < items.length; i++) {
-        var sel = i === titleSel, y = y0 + i * 16;
-        if (sel) g.rect(30, y - 1, 100, 15, 3);
-        g.text(items[i].label, 80, y, { color: sel ? 0 : 3, align: "center" });
-      }
-      g.text(saveMsg || t("上下选  A确定", "UP/DOWN, then A"), 80, 146, { color: 3, align: "center" });
-    }
+      for (var a = 0; a < 64; a++) { var ang = a / 64 * Math.PI * 2; gg.pixel(cx + Math.cos(ang) * 34, cy + Math.sin(ang) * 10, 1); gg.pixel(cx + Math.cos(ang) * 33, cy + Math.sin(ang) * 9.5, 1); }
+      gg.rect(cx - 2, cy - 24, 4, 48, 1); gg.rect(cx - 8, cy - 4, 16, 8, 1); gg.rect(cx - 6, cy - 2, 12, 4, 2);
+      if (Math.floor(game.time * 1.5) & 1) gg.pixel(cx, cy - 25, 3);
+    },
+    exit: titleUnmount
   });
-  function titleItems() {
-    var n = Math.min(save.unlocked, LD.DECKS.length);
-    var first = save.unlocked > 1 ? t("继续：第{n}层", "Go on: deck {n}", { n: n }) : t("出发", "Start");
-    return [{ id: "go", label: first }, { id: "decks", label: t("选层", "Decks") }, { id: "help", label: t("操作", "Controls") }];
-  }
 
   /* ---------------- controls ---------------- */
   game.scene("help", {

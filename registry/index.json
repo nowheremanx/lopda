@@ -68,7 +68,7 @@
         "2222220333022222",
         "2222220333022222"
       ],
-      "version": "1.1.1",
+      "version": "1.2.0",
       "released": "2026-11-26",
       "updated": "2026-11-28",
       "description": "第一人称迷宫射击：空间站失联了，带着铆钉枪一层层往下，找门卡、躲光弹、关掉核心。",
@@ -81,8 +81,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/lost-deck/index.html",
-      "sha256": "e3a847a67f3b43e44da3a1529eb413e6711f7eccc9024f9c0ac936603d157881",
-      "bytes": 180295
+      "sha256": "4c11f289512a7301d60badb7cfa5de4e47b48e2d83c1a058215adc5fa44f2fe1",
+      "bytes": 216801
     },
     {
       "spec": "lopda/1",
