@@ -916,8 +916,8 @@ async function zhenyao(t) {
   const menu = () => app.evaluate(() => { const S = typeof Battle !== "undefined" && Battle.S(); return S && S.menu ? S.menu.kind : null; });
   const until = async (kind, ms = 15000) => { const t0 = Date.now(); while ((await menu()) !== kind) { assert.ok(Date.now() - t0 < ms, "waiting for the " + kind + " menu"); await p.waitForTimeout(50); } };
   const dealt = () => app.evaluate(() => Battle.S().b.foes.reduce((s, f) => s + f.maxHp - f.hp, 0));
-  /* title -> 演武, the only battle on the menu */
-  const gallery = async () => { await press("x", "ArrowDown", "x"); await until("cmd"); };
+  /* the title is the menu now: 演武 follows 继续 / 新游戏 when a save exists, or 新游戏 otherwise */
+  const gallery = async () => { await app.waitForSelector("canvas.lotitle"); await press("ArrowDown", "x"); await until("cmd"); };
   /* from the command menu: cast spell k at the first target */
   const cast = async (k) => {
     await app.evaluate(() => { Battle.S().menu.i = 1; });
@@ -9077,14 +9077,22 @@ const runPuzzle = async (p, html = PP.html) => {
 const ppState = (f) => f.evaluate(() => window.PUZZLE.state());
 const ppLabels = (f) => f.$$eval("#menu button", (bs) => bs.map((b) => b.textContent + (b.classList.contains("off") ? " off" : "")));
 const ppClick = async (f, text) => { await f.locator("#menu button", { hasText: text }).click(); };
-/* an unfinished game is kept: opening the app shows 继续 / 主菜单, so a test that wants the main menu presses 主菜单 */
+const ppTitlePick = async (p, f, text) => {
+  const s = await ppState(f), i = s.items.findIndex((label) => label.includes(text));
+  if (i < 0) throw new Error(`title item not found: ${text} in ${JSON.stringify(s.items)}`);
+  let cur = s.sel;
+  while (cur > i) { await press(p, "up"); cur--; }
+  while (cur < i) { await press(p, "down"); cur++; }
+  await press(p, "a");
+};
+/* The title is also the main menu; a save adds Continue as its first item. */
 const ppToMain = async (p, f) => {
   await p.waitForTimeout(400);
-  if ((await ppState(f)).screen === "title") { await press(p, "down"); await press(p, "a"); }
+  await until(p, async () => (await ppState(f)).screen === "title", "the title");
 };
 /* a game from the built-in pictures, skipping the opening cut so the test spends its time on the puzzle */
 const ppStartBuiltin = async (p, f) => {
-  await ppClick(f, "内置图片");
+  await ppTitlePick(p, f, "内置图片");
   await until(p, async () => (await ppState(f)).screen === "gallery", "the gallery");
   await press(p, "a");
   await until(p, async () => (await ppState(f)).screen === "cut", "the opening cut");
@@ -9154,25 +9162,18 @@ test("photo puzzle: a 2×2 main menu, a four-item game menu that fits 331×359, 
   await p.setViewportSize({ width: 375, height: 667 });   /* the smallest LCD with the chin pad is 331×359 */
   const f = await runPuzzle(p);
   await p.waitForTimeout(600);
-  assert.equal((await ppState(f)).screen, "main");
-  assert.deepEqual(await ppLabels(f), ["拍一张", "内置图片", "模式普通街机", "怎么玩"]);
-  assert.equal(await f.textContent("#msg"), "拍一张，或挑一张。");
+  assert.equal((await ppState(f)).screen, "title");
+  assert.equal(await f.locator("canvas.lotitle").count(), 1, "the title fills the stage");
+  assert.deepEqual((await ppState(f)).items, ["拍一张", "内置图片", "普通", "怎么玩"]);
   assert.equal((await ppState(f)).sel, 0);
-  /* a grid, not a list: Down goes to the button below, not to the next one in reading order */
-  await press(p, "down"); assert.equal((await ppState(f)).sel, 2);
-  await press(p, "right"); assert.equal((await ppState(f)).sel, 3);
-  await press(p, "up"); assert.equal((await ppState(f)).sel, 1);
-  await press(p, "left"); assert.equal((await ppState(f)).sel, 0);
-  /* the mode button is a two-state switch: both states on it, the one in force reversed out; tapping flips it */
-  await press(p, "down"); await press(p, "a");
+  /* the lo-title menu keeps the same choices; the mode is a single item that toggles */
+  await ppTitlePick(p, f, "普通");
   let s = await ppState(f);
-  assert.deepEqual([s.screen, s.arcade, s.items[2]], ["main", true, "模式"]);
-  assert.equal(await f.textContent("#menu button.sw .swo .o.on"), "街机");
-  await press(p, "a");
-  assert.deepEqual([(await ppState(f)).arcade, (await ppState(f)).items[2]], [false, "模式"]);
-  assert.equal(await f.textContent("#menu button.sw .swo .o.on"), "普通");
+  assert.deepEqual([s.screen, s.arcade, s.items[2]], ["title", true, "街机"]);
+  await ppTitlePick(p, f, "街机");
+  assert.deepEqual([(await ppState(f)).arcade, (await ppState(f)).items[2]], [false, "普通"]);
   /* the gallery: left/right browse, up/down changes the size, A starts the picture on screen */
-  await ppClick(f, "内置图片");
+  await ppTitlePick(p, f, "内置图片");
   await until(p, async () => (await ppState(f)).screen === "gallery", "the gallery");
   assert.deepEqual(await ppLabels(f), ["上一张", "开始", "下一张"]);
   assert.equal(await f.textContent("#info"), "3×3  图 1/6  山湖");
@@ -9293,8 +9294,8 @@ test("photo puzzle: a photo from the fake camera, shown first, then a 3x3 solved
   await p.click("#home-key");
   f = await runPuzzle(p); await p.waitForTimeout(600);
   s = await ppState(f);
-  assert.deepEqual([s.screen, s.hasSave, s.best, s.nextN], ["main", false, keys.length + 4, 4]);
-  await ppClick(f, "内置图片");
+  assert.deepEqual([s.screen, s.hasSave, s.best, s.nextN], ["title", false, keys.length + 4, 4]);
+  await ppTitlePick(p, f, "内置图片");
   await until(p, async () => (await ppState(f)).screen === "gallery", "the gallery");
   assert.match(await f.textContent("#info"), /^4×4  图 1\/6  山湖$/);
   await press(p, "a");
@@ -9325,7 +9326,7 @@ test("photo puzzle: without a photo it plays a built-in picture and says why; no
   /* B in the viewfinder */
   await p.click("#home-key");
   f = await runPuzzle(p); await ppToMain(p, f);
-  await press(p, "a");
+  await ppTitlePick(p, f, "拍一张");
   await p.waitForSelector("#file-ask .box"); await press(p, "a");
   await finderLive(p); await press(p, "b");
   await until(p, async () => (await ppState(f)).screen === "play", "a game after the viewfinder closed");
@@ -9334,7 +9335,7 @@ test("photo puzzle: without a photo it plays a built-in picture and says why; no
   await p.click("#home-key");
   await p.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no camera", "NotFoundError")); });
   f = await runPuzzle(p); await ppToMain(p, f);
-  await press(p, "a");   /* allowed already: no dialog this time */
+  await ppTitlePick(p, f, "拍一张");   /* allowed already: no dialog this time */
   await until(p, async () => (await ppState(f)).screen === "play", "the fallback game");
   assert.equal(await p.textContent("#toast"), "相机用不了");
   assert.equal(await f.textContent("#msg"), "没拿到照片，用内置图片玩。");
@@ -9342,10 +9343,10 @@ test("photo puzzle: without a photo it plays a built-in picture and says why; no
   await p.click("#home-key");
   const old = PP.html.replace("<script>", "<script>window.PAD = Object.assign({}, PAD, { camera: undefined });</script>\n<script>");
   f = await runPuzzle(p, old); await ppToMain(p, f);
-  assert.deepEqual(await ppLabels(f), ["拍一张 off", "内置图片", "模式普通街机", "怎么玩"]);
-  await press(p, "a");
-  assert.equal(await f.textContent("#msg"), "这台掌机不能拍照。");
-  await ppClick(f, "内置图片");
+  assert.deepEqual((await ppState(f)).items, ["继续", "拍一张", "内置图片", "普通", "怎么玩"]);
+  await ppTitlePick(p, f, "拍一张");
+  assert.equal((await ppState(f)).screen, "title", "the locked camera item does not open a viewfinder");
+  await ppTitlePick(p, f, "内置图片");
   await until(p, async () => (await ppState(f)).screen === "gallery", "the gallery without a camera");
   await press(p, "a");
   await until(p, async () => (await ppState(f)).screen === "cut", "the cut without a camera");
@@ -9370,7 +9371,7 @@ test("photo puzzle: an unfinished game waits on the title after a restart; 主�
   let s = await ppState(f);
   assert.deepEqual([s.screen, s.hasSave], ["title", true]);
   assert.equal(await f.textContent("#msg"), "上次那盘还在这里。");
-  assert.deepEqual(await ppLabels(f), ["继续", "主菜单"]);
+  assert.deepEqual(s.items, ["继续", "拍一张", "内置图片", "普通", "怎么玩"]);
   assert.equal(await f.textContent("#info"), "3×3  2 步");
   await press(p, "a");   /* 继续 is the default */
   await until(p, async () => (await ppState(f)).screen === "play", "the game carried on");
@@ -9380,11 +9381,9 @@ test("photo puzzle: an unfinished game waits on the title after a restart; 主�
   await press(p, "start");
   await until(p, async () => (await ppState(f)).screen === "menu", "the game menu");
   await ppClick(f, "主菜单");
-  await until(p, async () => (await ppState(f)).screen === "main", "the main menu");
+  await until(p, async () => (await ppState(f)).screen === "title", "the title menu");
   assert.equal((await ppState(f)).hasSave, true);
-  await press(p, "b");
-  await until(p, async () => (await ppState(f)).screen === "title", "the title");
-  await press(p, "a");
+  await ppTitlePick(p, f, "继续");
   await until(p, async () => (await ppState(f)).screen === "play", "the same game again");
   s = await ppState(f);
   assert.deepEqual([s.tiles, s.moves], [before.tiles, 2]);
@@ -9396,7 +9395,7 @@ test("photo puzzle: an unfinished game waits on the title after a restart; 主�
   await p.click("#home-key");
   f = await runPuzzle(p); await p.waitForTimeout(500);
   assert.equal((await ppState(f)).screen, "title");
-  await press(p, "a");
+  await ppTitlePick(p, f, "继续");
   await until(p, async () => (await ppState(f)).screen === "play", "the old file game");
   s = await ppState(f);
   assert.deepEqual([s.src, s.moves, s.tiles], ["file", 3, [0, 1, 2, 3, 8, 5, 6, 4, 7]]);
@@ -9476,9 +9475,9 @@ test("photo puzzle: 看它解 plays by itself and any key stops it; SELECT marks
 test("photo puzzle: 怎么玩 teaches four lessons; the board shows its gap; a lesson never wins or saves; 主菜单 keeps the game", { skip, timeout: 120000 }, async (t) => {
   const { p, errors } = await snapPage(t);
   let f = await runPuzzle(p); await ppToMain(p, f);
-  const labels = () => ppLabels(f);
-  assert.deepEqual(await labels(), ["拍一张", "内置图片", "模式普通街机", "怎么玩"]);
-  await ppClick(f, "怎么玩");
+  const labels = async () => (await ppState(f)).screen === "title" ? (await ppState(f)).items : ppLabels(f);
+  assert.deepEqual(await labels(), ["拍一张", "内置图片", "普通", "怎么玩"]);
+  await ppTitlePick(p, f, "怎么玩");
   await until(p, async () => (await ppState(f)).screen === "lesson", "lesson 1");
   let s = await ppState(f);
   assert.deepEqual([s.mode, s.lesson, s.n, s.moves], ["tutorial", 0, 3, 0]);
@@ -9537,26 +9536,26 @@ test("photo puzzle: 怎么玩 teaches four lessons; the board shows its gap; a l
   assert.equal(await f.textContent("#msg"), "看完了：拼好一行，再拼下一行。");
   assert.deepEqual(await labels(), ["回主菜单", "再看一遍"]);
   await press(p, "a");
-  await until(p, async () => (await ppState(f)).screen === "main", "back on the main menu");
+  await until(p, async () => (await ppState(f)).screen === "title", "back on the title menu");
   assert.equal((await ppState(f)).mode, "normal");
-  assert.deepEqual(await labels(), ["拍一张", "内置图片", "模式普通街机", "怎么玩"]);
+  assert.deepEqual(await labels(), ["拍一张", "内置图片", "普通", "怎么玩"]);
   /* entered with an unfinished game, leaving the lessons puts that game back untouched */
   await ppStartBuiltin(p, f);
   await ppPress(p, f, ppDir(await ppState(f)));
   const before = await ppState(f);
+  await p.waitForTimeout(700);   /* let the unfinished board reach the saved title */
   await press(p, "start");
   await until(p, async () => (await ppState(f)).screen === "menu", "the game menu");
   await ppClick(f, "主菜单");
-  await until(p, async () => (await ppState(f)).screen === "main", "the main menu");
-  await ppClick(f, "怎么玩");
+  await until(p, async () => (await ppState(f)).screen === "title", "the title menu");
+  await ppTitlePick(p, f, "怎么玩");
   await until(p, async () => (await ppState(f)).screen === "lesson", "a lesson from the main menu");
   await press(p, "start");
   await until(p, async () => (await ppState(f)).screen === "menu", "the lesson's menu");
   assert.deepEqual(await labels(), ["继续", "退出教程"]);
   await press(p, "down"); await press(p, "a");
-  await until(p, async () => (await ppState(f)).screen === "main", "back on the main menu");
-  await press(p, "b");
-  await until(p, async () => (await ppState(f)).screen === "title", "the title");
+  await until(p, async () => (await ppState(f)).screen === "title", "back on the title menu");
+  await ppTitlePick(p, f, "继续");
   await press(p, "a");
   await until(p, async () => (await ppState(f)).screen === "play", "the game before the lessons");
   s = await ppState(f);
@@ -9587,7 +9586,7 @@ test("photo puzzle: the main menu solves the built-in pictures by itself; the op
   a = (await ppState(f)).attract;
   assert.ok(a && a.index !== index && a.phase === "solve", JSON.stringify(a));
   /* the opening cut: original picture, cut lines, then the bottom-right cell drops out */
-  await ppClick(f, "内置图片");
+  await ppTitlePick(p, f, "内置图片");
   await until(p, async () => (await ppState(f)).screen === "gallery", "the gallery");
   await press(p, "a");
   await until(p, async () => (await ppState(f)).screen === "cut", "the cut");
@@ -9608,7 +9607,7 @@ test("photo puzzle: the main menu solves the built-in pictures by itself; the op
 test("photo puzzle: arcade counts down on the screen-edge fuse, pauses in the menu, and loses at zero", { skip, timeout: 120000 }, async (t) => {
   const { p, errors } = await snapPage(t);
   let f = await runPuzzle(p); await ppToMain(p, f);
-  await press(p, "down"); await press(p, "a");   /* the mode switch, selected from the pad */
+  await ppTitlePick(p, f, "普通");   /* the mode switch on the title */
   await until(p, async () => (await ppState(f)).arcade, "arcade mode");
   await ppStartBuiltin(p, f);
   let s = await ppState(f);
@@ -9631,7 +9630,7 @@ test("photo puzzle: arcade counts down on the screen-edge fuse, pauses in the me
   await press(p, "start");
   await until(p, async () => (await ppState(f)).screen === "menu", "the menu");
   await ppClick(f, "主菜单");
-  await until(p, async () => (await ppState(f)).screen === "main", "the main menu");
+  await until(p, async () => (await ppState(f)).screen === "title", "the title menu");
   await f.evaluate((g) => PAD.save("game", g), PP_SAVE(60));
   await p.waitForTimeout(900);
   await p.click("#home-key");
@@ -9647,7 +9646,7 @@ test("photo puzzle: arcade counts down on the screen-edge fuse, pauses in the me
   await press(p, "start");
   await until(p, async () => (await ppState(f)).screen === "menu", "the menu");
   await ppClick(f, "主菜单");
-  await until(p, async () => (await ppState(f)).screen === "main", "the main menu");
+  await until(p, async () => (await ppState(f)).screen === "title", "the title menu");
   await f.evaluate((g) => PAD.save("game", g), PP_SAVE(2));
   await p.waitForTimeout(900);
   await p.click("#home-key");
@@ -9684,11 +9683,13 @@ test("tilt-maze: A starts a level and asks for tilt; the tilt rolls the ball; ST
   const f = await runDemo(p, "tilt-maze");
   assert.equal(await f.evaluate(() => mode), "tilt");
   assert.equal(await p.locator("#file-ask .box").count(), 0, "nothing is asked on the title screen");
+  await f.waitForSelector("canvas.lotitle");
   await press(p, "a");
   await p.waitForSelector("#file-ask .box");
   assert.equal(await p.textContent("#file-ask p"), "「滚珠迷宫」要用倾斜感应。");
   await press(p, "a");
   await until(p, () => f.evaluate(() => live), "tilt live");
+  await until(p, () => f.evaluate(() => !!S0 && !!ball), "the started level");
   const x0 = await f.evaluate(() => S0.x);
   /* gamma 22.5 is x = 0.5: the ball rolls right, to the wall of the first level */
   await until(p, () => f.evaluate((x0) => ball.x > x0 + 20 && Math.abs(ball.y - S0.y) < 1, x0), "the ball to roll right");
@@ -9710,10 +9711,12 @@ test("tilt-maze: A starts a level and asks for tilt; the tilt rolls the ball; ST
 test("tilt-maze: B on the dialog falls back to keys, says so, and the D-pad pushes the ball", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await sensePage(t);
   const f = await runDemo(p, "tilt-maze");
+  await f.waitForSelector("canvas.lotitle");
   await press(p, "a");
   await p.waitForSelector("#file-ask .box");
   await press(p, "b");
   await until(p, () => f.evaluate(() => mode === "keys" && !live), "keys");
+  await until(p, () => f.evaluate(() => !!ball), "the started level");
   assert.equal(await f.evaluate(() => note), "倾斜未允许：用方向键");
   const x0 = await f.evaluate(() => ball.x);
   await p.evaluate(() => window.LOPDA_DEBUG.setButton("right", true));
@@ -10523,6 +10526,12 @@ test("say: the page going hidden stops it; dev.html logs notes and says, and ans
   assert.deepEqual(errors, []);
 });
 
+const ppKanaTitleItem = async (p, index) => {
+  for (let i = 0; i < 3; i++) await p.locator('#pad [data-b="up"]').click();
+  for (let i = 0; i < index; i++) await p.locator('#pad [data-b="down"]').click();
+  await p.locator('#pad [data-b="a"]').click();
+};
+
 test("kana-cards: browse both kana scripts, read Japanese aloud when supported, and answer a quiz", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await page(t);
   await p.addInitScript(speechInit);
@@ -10544,23 +10553,24 @@ test("kana-cards: browse both kana scripts, read Japanese aloud when supported, 
   });
   assert.deepEqual(await insideScreen(), { size: [331, 359], inside: true });
   assert.equal(await f.evaluate(() => document.body.classList.contains("home")), true, "the app opens on its home screen");
-  assert.equal(await f.textContent("#review-label"), "Review 8 today", "a fresh save offers eight new kana a day");
+  assert.ok((await f.locator("#home canvas").getAttribute("aria-label")).includes("Review 8 today"),
+    "a fresh save offers eight new kana a day on the title");
   await p.locator('#pad [data-b="b"]').click();
   assert.equal(await f.evaluate(() => document.body.classList.contains("home")), true, "B on home does nothing");
-  await f.click("#row-table");
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   assert.equal(await f.locator("#reference button").count(), 71);
   await p.locator('#pad [data-b="b"]').click();
   await f.waitForFunction(() => document.body.classList.contains("home"));
   assert.equal(await f.evaluate(() => document.body.classList.contains("quiz")), false, "B on the table goes home, not into a quiz");
-  await f.click("#row-table");
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   await p.locator('#pad [data-b="start"]').click();
   await f.waitForFunction(() => document.body.classList.contains("quiz"));
   assert.equal(await f.textContent("#count"), "1/71", "START begins a quiz for the selected kana");
   await p.locator('#pad [data-b="b"]').click();
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await f.click("#row-table");
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   assert.equal(await f.locator("#view").textContent(), "START Quiz");
 
@@ -10651,7 +10661,7 @@ test("kana-cards: browse both kana scripts, read Japanese aloud when supported, 
   await f.waitForFunction(() => /Correct|正确/.test(document.getElementById("status").textContent), null, { timeout: 3000 });
   await p.locator('#pad [data-b="b"]').click();
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await f.click("#row-table");
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   assert.equal(await f.locator("#reference button[aria-selected='true']").getAttribute("aria-label"), "よ yo", "B exits the quiz to home, and the table keeps the kana it was asking about");
   assert.deepEqual(errors, []);
@@ -10663,7 +10673,7 @@ test("kana-cards: browse both kana scripts, read Japanese aloud when supported, 
   await until(zh.p, async () => { zhFrame = zh.p.frames().find((x) => x !== zh.p.mainFrame()); return zhFrame && await zhFrame.evaluate(() => !!window.PAD).catch(() => false); }, "Chinese kana app");
   await zh.p.locator("#app").evaluate((el) => { el.style.width = "331px"; el.style.height = "359px"; el.style.flex = "none"; });
   await zhFrame.waitForFunction(() => document.body.classList.contains("home"));
-  await zhFrame.click("#row-table");
+  await ppKanaTitleItem(zh.p, 1);
   await zhFrame.waitForFunction(() => document.body.classList.contains("list"));
   await zh.p.locator('#pad [data-b="start"]').click();
   await zhFrame.waitForFunction(() => document.body.classList.contains("quiz"));
@@ -10687,7 +10697,7 @@ test("kana-cards: the guide row stays put while only the kana grid scrolls", { s
   await until(p, async () => { f = p.frames().find((x) => x !== p.mainFrame()); return f && await f.evaluate(() => !!window.PAD).catch(() => false); }, "kana app");
   await p.locator("#app").evaluate((el) => { el.style.width = "331px"; el.style.height = "359px"; el.style.flex = "none"; });
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await f.click("#row-table");
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   const geo = () => f.evaluate(() => {
     const meta = document.querySelector("#meta").getBoundingClientRect();
@@ -10714,7 +10724,7 @@ test("kana-cards: opening the app scrolls the saved kana into view", { skip, tim
   await f.waitForFunction(() => document.documentElement.lang === "en", null, { timeout: 5000 });
   await p.locator("#app").evaluate((el) => { el.style.width = "331px"; el.style.height = "359px"; el.style.flex = "none"; });
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await f.click("#row-table");
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
 
   /* put the cursor on the very last kana, then reopen the app */
@@ -10727,7 +10737,7 @@ test("kana-cards: opening the app scrolls the saved kana into view", { skip, tim
   await p.reload({ waitUntil: "load" });
   await p.waitForFunction(() => /loaded |load failed/.test(document.getElementById("log").textContent), null, { timeout: 5000 });
   await until(p, async () => { f = p.frames().find((x) => x !== p.mainFrame()); return f && await f.evaluate(() => !!window.PAD && document.body.classList.contains("home")).catch(() => false); }, "reopened kana app");
-  await f.click("#row-table");
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   const opened = await f.evaluate(() => {
     const ref = document.querySelector("#reference");
@@ -10753,7 +10763,7 @@ test("kana-cards: a miss waits for confirmation, and the score shows on the card
   await f.waitForFunction(() => document.documentElement.lang === "en", null, { timeout: 5000 });
   await p.locator("#app").evaluate((el) => { el.style.width = "331px"; el.style.height = "359px"; el.style.flex = "none"; });
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await f.click("#row-table");
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
 
   await p.locator('#pad [data-b="a"]').click();
@@ -10778,7 +10788,7 @@ test("kana-cards: a miss waits for confirmation, and the score shows on the card
 
   await p.locator('#pad [data-b="b"]').click();
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await f.click("#row-table");
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   await f.locator("#reference button[aria-label='あ a']").click();
   await f.waitForFunction(() => document.body.classList.contains("card"));
@@ -10799,7 +10809,7 @@ test("kana-cards: a quiz round asks each kana at most twice", { skip, timeout: 6
   await until(p, async () => { f = p.frames().find((x) => x !== p.mainFrame()); return f && await f.evaluate(() => !!window.PAD).catch(() => false); }, "kana app");
   await f.waitForFunction(() => document.documentElement.lang === "en", null, { timeout: 5000 });
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await f.click("#row-table");
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   /* make the round deterministic (the lowest eligible kana each time) and skip the answer pause */
   await f.evaluate(() => {
@@ -10836,7 +10846,7 @@ test("kana-cards: the header buttons hold their place as the count grows", { ski
   let f;
   await until(p, async () => { f = p.frames().find((x) => x !== p.mainFrame()); return f && await f.evaluate(() => !!window.PAD && !!PAD.say).catch(() => false); }, "kana app");
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await f.click("#row-table");
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   await f.waitForFunction(() => document.querySelector("#count").textContent === "1/71");
   const boxes = () => f.evaluate(() => ["#script", "#view", "#count"].map((s) => {
