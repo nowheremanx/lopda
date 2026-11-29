@@ -7,8 +7,9 @@ voicings each, four pictures of a chord, 32 common progressions with a note on w
 notes (1.6.2), a scale view for improvising, a finder that names the chord your fingers make, and a scrolling help
 screen that explains the terms the four pictures, the picker and the finder use (1.5.3). Sound is a plucked string made
 in the app: a 2.5 s Karplus-Strong buffer with a 3 ms pick and a 75 ms raised-cosine fade at its end, in three voices
-(1.6.1) — Steel (the 1.5.1 sound, default), Nylon and Electric clean — six strings at 0.08 each under a 0 / 0.30 / 0.55
-master (0.264 at Mid), and a short PAD.music arpeggio when no AudioContext can be made.
+(1.6.1, pulled apart in 1.6.3) — Steel (the 1.5.1 sound, default), Nylon (darker, softer, shorter) and Electric clean
+(brighter, longer) — six strings at 0.08 each under a 0 / 0.30 / 0.55 master (0.264 at Mid), and a short PAD.music
+arpeggio when no AudioContext can be made.
 
 This file says where things are and what must not break. Why things are the way they are is in
 [`docs/design/chord-book.md`](../../../docs/design/chord-book.md) (the design, section 13 for each version's changes) and
@@ -86,9 +87,11 @@ a new real scale, so the key's spelling (`spelledName`) and the chosen scale (`m
 
 Between 声音 and 变调夹 is the tone row, 音色 / Tone (`#tone`, a `grid3`): 钢弦 / 尼龙 / 电 clean, or Steel /
 Nylon / Electric. It is touch-only, like the capo and bass grids, and takes effect at once: `set.tone` (0/1/2),
-`Guitar.setTone`, `store()`, a repaint and a short `[52, 59, 64]` preview (a tick instead at level 0). `Guitar.setTone`
-clamps to 0-2, clears the note cache and stops what is ringing, so no string carries on in the old voice; the same
-voice again is no work. Steel is exactly the 1.5.1 sound; an old save, or a tone outside 0-2, is Steel (1.6.1).
+`Guitar.setTone`, `store()`, a repaint and a full E major preview `[40, 47, 52, 56, 59, 64]` (a tick instead at level 0).
+`Guitar.setTone` clamps to 0-2, clears the note cache and stops what is ringing, so no string carries on in the old
+voice; the same voice again is no work. Steel is exactly the 1.5.1 sound; an old save, or a tone outside 0-2, is Steel
+(1.6.1). Nylon and Electric clean were pulled apart from Steel in 1.6.3: see the parameters under "Rules the screen
+depends on".
 
 Below it, the picker's last row is `说明 / Help` (`#phelp`), full width: it opens the help screen (1.5.3).
 
@@ -97,7 +100,7 @@ Below it, the picker's last row is `说明 / Help` (`#phelp`), full width: it op
 `#phelp`, the picker's last row, opens `#help`, one `.screen` with a 返回 header and a scrolling `#hbody`: ten short
 sections (`h3` + rows, `.hsec`) in both languages, from the `HELP` array in `app.js` beside `T`. They explain the four
 pictures, chord names and enharmonics, Common / Position, the degrees and tension / avoid, the capo, the five jazz
-families, the progressions and 只看主和弦, the finder's x / o / · and temporary shapes, Strum / arpeggio / Mute, and
+families, the progressions and 主和弦, the finder's x / o / · and temporary shapes, Strum / arpeggio / Mute, and
 this book's scope. The body is built once at startup with `document.createElement` and `textContent`. B closes the help
 first, then the picker's own B closes the picker; `#hback` does the same, and the picker stays open behind it. It only
 explains: `chords.js`, `draw.js`, `guitar.js`, `progs.js` and `scales.js` are untouched, and every default list, the
@@ -151,13 +154,14 @@ chord, capo or 指型 change clears this one-level return, so it never points at
 Each card's 听 / Play row also has a 指法 / Shapes button: it opens an overview of every chord in that card, each on the
 voicing Play uses (1.6.0, below).
 
-`#gbar` above the scrolling list has one filter button. All cards show by default; `只看主和弦 / Tonic only` keeps only
-the cards where the chord is the tonic of its key (`r.p.ch[r.at][0] === 0`, 12 of C's 15), and the button then reads
-`全部 / All` in the on style. The filtered array is the list everywhere: the cards drawn, the `seq.card` index, the
-keyboard focus and what Play plays. Toggling stops a running sequence, clears the focus and scrolls to the top; every
-visit starts with all cards. The row appears only when there is a mix to choose between: a chord with no tonic card
-(Bdim is only vii° of the circle) or with every card already tonic (Cmaj7's two) hides it and disables the button, so the
-filter never leaves an empty screen or does nothing (1.4.5).
+The progressions header has one compact 44 px filter button (`#gfilter`, 主和弦 / Tonic); there is no separate row, and
+the title keeps `flex:1`, so it takes the whole width whenever the button hides. All cards show by default;
+`主和弦 / Tonic` keeps only the cards where the chord is the tonic of its key (`r.p.ch[r.at][0] === 0`, 12 of C's 15),
+and the button then reads `全部 / All` in the on style. The filtered array is the list everywhere: the cards drawn, the
+`seq.card` index, the keyboard focus and what Play plays. Toggling stops a running sequence, clears the focus and scrolls
+to the top; every visit starts with all cards. The button appears only when there is a mix to choose between: a chord
+with no tonic card (Bdim is only vii° of the circle) or with every card already tonic (Cmaj7's two) hides it, so the
+filter never leaves an empty screen or does nothing (1.4.5; moved into the header in 1.6.3).
 
 Each card's `.why` is followed by a full-width 44 px `现实用法 / In use` button; see the real-world notes below (1.6.2).
 
@@ -193,7 +197,8 @@ The chord the card came from is underlined. A tap on a cell closes the overview 
 the 1.5.2 返回 (or B) reopens the same cards, filter and scroll; the overview is closed first so it cannot sit above the
 main screen. Four-chord cards are 2 x 2 and fit at 331 x 473; an eight-chord card scrolls. A chord with no shape is drawn
 disabled with `这个和弦没有按法`. B closes the overview before it closes the progressions; there is no other key. The tab
-(六线谱) view in #527 is deliberately not built yet; only this overview is (docs/design/chord-book.md 18.5).
+(六线谱) view in #527 is **not wanted for now**: the owner (2026-11-29) accepted the box overview for progressions;
+tab, with a switch to a five-line staff, is deferred until future improv-lick examples (docs/design/chord-book.md 18.5).
 
 ### Rules the screen depends on
 
@@ -204,15 +209,17 @@ disabled with `这个和弦没有按法`. B closes the overview before it closes
   css pixels and never fades. It is also why the degree names are dark or mid text and not colours.
 - **No `drawImage` after `putImageData`.** Safari swaps red and blue on that path. The sliding ghost canvas is painted
   with `Draw.paint` from the previous buffer.
-- **Three voices (1.6.1).** `TONES` in `guitar.js` is six numbers per voice: excitation lowpass `hp`, body mix `mix`,
-  raw-noise `raw` (`mix * lp + raw * n`), delay-line decay `damp`, pick level `pick` and pick high-pass `pickHz`.
-  Steel is `3000 / 0.70 / 0.30 / 0.996 / 0.09 / 5000`, exactly 1.5.1; Nylon is
-  `1800 / 0.88 / 0.12 / 0.993 / 0.035 / 3200`; Electric clean is `2400 / 0.78 / 0.22 / 0.998 / 0.05 / 4200`.
-  The raw coefficient is explicit, not `1 - mix`, so Steel keeps 1.5.1's exact floating-point arithmetic. The cache
-  key is `tone:midi`, and `setTone` clears it and calls `stop()`;
-  the 2.5 s length, 75 ms fade, peak normalisation, 0.08 per string, 0 / 0.30 / 0.55 master and the `PAD.music`
-  fallback are shared by all three. Twelve-string and muted are not done; twelve-string waits on the owner's device
-  memory / CPU measurement.
+- **Three voices (1.6.1, distinguished in 1.6.3).** `TONES` in `guitar.js` is seven numbers per voice: excitation lowpass
+  `hp`, body mix `mix`, raw-noise `raw` (`mix * lp + raw * n`), delay-line decay `damp`, two-tap weight `loop`, pick
+  level `pick` and pick high-pass `pickHz`. Steel is `3000 / 0.70 / 0.30 / 0.996 / 0.5 / 0.09 / 5000`, exactly 1.5.1;
+  Nylon is `900 / 0.94 / 0.06 / 0.988 / 0.2 / 0.012 / 2000` (darker, softer, shorter); Electric clean is
+  `4500 / 0.60 / 0.40 / 0.999 / 0.8 / 0.04 / 6500` (brighter, longer). `loop` only shades the edge; the character comes
+  from `hp`, `mix`/`raw`, `pick` and `damp`. The raw coefficient is explicit, not `1 - mix`,
+  so Steel keeps 1.5.1's exact floating-point arithmetic, and `loop === 0.5` takes 1.5.1's own
+  `p.damp * 0.5 * (x1 + x2)` branch rather than `1 - loop`. The cache key is `tone:midi`, and `setTone` clears it and
+  calls `stop()`; the 2.5 s length, 75 ms fade, peak normalisation, 0.08 per string, 0 / 0.30 / 0.55 master and the
+  `PAD.music` fallback are shared by all three. The picker's tone preview is a full E major `[40, 47, 52, 56, 59, 64]`.
+  Twelve-string and muted are not done; twelve-string waits on the owner's device memory / CPU measurement.
 - **Sound starts on release.** The strum plays on `pointerup` (a long press is the arpeggio), because iPhone only lets
   audio start in a gesture that ends. The guitar's own AudioContext is tried first (`suspended` and `interrupted` are
   both resumed); if it cannot be made, or has no usable `resume()`, `PAD.music` plays one quiet pulse arpeggio of the same notes
@@ -280,7 +287,9 @@ node --test tests/e2e-chord-book.test.mjs            # the screens in Chromium; 
   every sample stays within ±1, `interrupted` is resumed, and without a context the fallback MML is built. It also
   checks the 1.6.1 voices: Steel is the default and rebuilds byte for byte, Nylon and Electric clean are new buffers
   of the same 2.5 s with their own samples, every buffer peaks at 1, a tone past 2 clamps, and each change clears the
-  cache. The objects come from another realm (`node:vm`), so spread an array (`[...x]`) before `deepEqual`.
+  cache. Since 1.6.3 it also measures the difference on midi 48: the RMS at 1.2–1.3 s puts Nylon below 0.65 x Steel and
+  Electric above 1.25 x, and the zero-crossing rate at 0.1–0.6 s puts Nylon below 0.9 x Steel and Electric above 1.1 x.
+  The objects come from another realm (`node:vm`), so spread an array (`[...x]`) before `deepEqual`.
 - **Screen tests:** `tests/e2e-chord-book.test.mjs` drives the screens with a fake PAD. `window.__press(k)` is a key,
   `window.__saves` the save store. Wrap `window.Guitar.play` to see which notes played. It now also covers the help
   screen at both sizes: ten sections, the scroll to the last one, no sideways overflow, the 44 px row, and B / 返回
@@ -291,7 +300,10 @@ node --test tests/e2e-chord-book.test.mjs            # the screens in Chromium; 
   clean taking effect and being saved, the selection surviving a close and a reload, an old save and `tone: 7` falling
   back to Steel, and the English words. The real-world notes (1.6.2) are checked at both sizes: the card's 44 px
   `现实用法` button opening `#inuse`, its title, the three 场景 / 感觉 / 怎么弹 sections, no sideways overflow, B and 返回
-  closing it first while the cards' why, chips, Play and scroll stay put, and the English Where / Feel / How.
+  closing it first while the cards' why, chips, Play and scroll stay put, and the English Where / Feel / How. The tonic
+  filter (1.6.3) is checked at both sizes too: the header button reads 主和弦 / Tonic and 全部 / All, the header and the
+  page do not overflow at 331 (nor when a capo's longer title wraps), the 12-of-15 split, the focused list and the hidden
+  button for Bdim and Cmaj7.
 - **Phone:** the PR preview link opens the app on a phone. iPhone Safari is the target that matters.
 
 A change to this app alone needs no runtime version bump. Bump `version` in `manifest.json` and add a line to the

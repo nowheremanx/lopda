@@ -121,9 +121,9 @@ footer button{flex:1;min-width:0}
 .scell .srn{font-size:13px;color:#4a5a32}
 .scell .sfret{max-width:100%;font-size:13px;color:#4a5a32;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .scell.me .sname{text-decoration:underline;text-underline-offset:3px}
-/* the progressions' filter row, fixed above the scrolling cards (1.4.5) */
-#gbar{flex:none;display:flex;padding:0 12px 8px}
-#gbar button{flex:1}
+/* the progressions' filter, a compact button in the header (1.6.3) */
+#gfilter{min-width:44px;padding:0 8px;font-size:14px}
+.nowrap{white-space:nowrap}
 /* the help screen (1.5.3): ten short sections, read on one scrolling page */
 .help .hsec{border-top:2px solid #1f2a14;padding:10px 0 4px}
 .help .hsec:first-child{border-top:0;padding-top:4px}
@@ -163,8 +163,7 @@ footer button{flex:1;min-width:0}
 </div>
 
 <div id="progs" class="screen">
-  <header><button id="gback"></button><b id="gtitle"></b></header>
-  <div id="gbar"><button id="gfilter"></button></div>
+  <header><button id="gback"></button><b id="gtitle"></b><button id="gfilter"></button></header>
   <div class="body" id="glist"></div>
 </div>
 <div id="progshapes" class="screen">
@@ -1219,12 +1218,15 @@ var Guitar = (function () {
      buffer, so it costs no extra headroom. */
   var LEVELS = [0, 0.30, 0.55];
   var NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
-  /* hp: excitation lowpass cutoff; mix / raw: lowpassed body and raw noise; damp: delay-line decay; pick: pick
-     level; pickHz: pick high-pass cutoff. Steel is exactly the 1.5.1 values, including 0.7 and 0.3 as written. */
+  /* hp: excitation lowpass cutoff; mix / raw: lowpassed body and raw noise; damp: delay-line decay; loop: the
+     two-tap weight of the delay line (0.5 is the 1.5.1 sound; other weights shift the edge slightly); pick: pick
+     level; pickHz: pick high-pass cutoff. Steel is exactly the 1.5.1 values, including 0.7 and 0.3 as written.
+     Nylon's darkness/short decay and Electric's brightness/long decay come mainly from hp, mix/raw, pick and damp;
+     loop only shades the edge (1.6.3). */
   var TONES = [
-    { hp: 3000, mix: 0.70, raw: 0.30, damp: 0.996, pick: 0.09,  pickHz: 5000 },  // Steel
-    { hp: 1800, mix: 0.88, raw: 0.12, damp: 0.993, pick: 0.035, pickHz: 3200 },  // Nylon
-    { hp: 2400, mix: 0.78, raw: 0.22, damp: 0.998, pick: 0.05,  pickHz: 4200 }   // Electric clean
+    { hp: 3000, mix: 0.70, raw: 0.30, damp: 0.996, loop: 0.5, pick: 0.09,  pickHz: 5000 },  // Steel
+    { hp: 900,  mix: 0.94, raw: 0.06, damp: 0.988, loop: 0.2, pick: 0.012, pickHz: 2000 },  // Nylon
+    { hp: 4500, mix: 0.60, raw: 0.40, damp: 0.999, loop: 0.8, pick: 0.04,  pickHz: 6500 }   // Electric clean
   ];
   var toneId = 0;
 
@@ -1280,7 +1282,13 @@ var Guitar = (function () {
       lp += a * (n - lp);
       out[i] = p.mix * lp + p.raw * n;
     }
-    for (i = N; i < len; i++) out[i] = p.damp * 0.5 * (out[i - N] + (i - N - 1 >= 0 ? out[i - N - 1] : 0));
+    /* the delay line's two-tap weight: Steel's 0.5 is written as the original `0.5 * (x1 + x2)` so 1.5.1's
+       floating-point result is kept exactly; the other weights only shade the edge (the voice's brightness comes
+       from hp, mix/raw, pick and damp). */
+    for (i = N; i < len; i++) {
+      if (p.loop === 0.5) out[i] = p.damp * 0.5 * (out[i - N] + (i - N - 1 >= 0 ? out[i - N - 1] : 0));
+      else out[i] = p.damp * (p.loop * out[i - N] + (1 - p.loop) * (i - N - 1 >= 0 ? out[i - N - 1] : 0));
+    }
     /* the pick: 3 ms of high-passed noise laid on the very start, decaying and quiet, so it is a pick and not a click.
        It is mixed after the delay line, so even the shortest string gets the whole transient. */
     var pick = Math.min(len, Math.floor(sr * 0.003)), pa = 1 - Math.exp(-2 * Math.PI * p.pickHz / sr), plp = 0;
@@ -2018,7 +2026,7 @@ var Scales = (function () {
     capo: "Capo", sounds: "sounds {c}", shapes: "Shapes", jazz: "Jazz",
     progs: "Progs", backProgs: "Back", progTitle: "Progressions with {c}", keyMaj: "{k} major", keyMin: "{k} minor", play: "Play", stopIt: "Stop",
     useTitle: "In use", where: "Where", feel: "Feel", how: "How",
-    fingerings: "Shapes", tonicOnly: "Tonic only", allCards: "All",
+    fingerings: "Shapes", tonicShort: "Tonic", allCards: "All",
     role: "{c} is {rn} here", spelled: "{c} is written {s} in this key: {rn}", loose: "{c} without its bass: {rn}",
     legend: "■ root ● chord ○ tension × avoid", inKey: "Picked for {k} plus this chord's notes. ",
     noVoicing: "No voicing for this chord"
@@ -2033,7 +2041,7 @@ var Scales = (function () {
     capo: "变调夹", sounds: "实际 {c}", shapes: "指型", jazz: "爵士",
     progs: "连接", backProgs: "返回", progTitle: "{c} 的和弦连接", keyMaj: "{k} 大调", keyMin: "{k} 小调", play: "听", stopIt: "停",
     useTitle: "现实用法", where: "场景", feel: "感觉", how: "怎么弹",
-    fingerings: "指法", tonicOnly: "只看主和弦", allCards: "全部",
+    fingerings: "指法", tonicShort: "主和弦", allCards: "全部",
     role: "{c} 在这里是 {rn}", spelled: "{c} 在这个调里写作 {s}，是 {rn}", loose: "按不带低音的 {c} 算，是 {rn}",
     legend: "■ 根音 ● 和弦音 ○ 延伸音 × 避免音", inKey: "按 {k}和这个和弦的音选的。",
     noVoicing: "这个和弦没有按法"
@@ -2079,7 +2087,7 @@ var Scales = (function () {
     ] },
     { h: "Progressions", rows: [
       ["Roman numerals", "I (or i) is the tonic, ii, IV and V are degrees; the 6 in V6 / I6 is the first inversion (third in the bass), 6/4 the second (fifth in the bass)."],
-      ["Tonic only", "keeps only the cards where this chord is I (or i) in its key; every visit starts with all of them."],
+      ["Tonic", "keeps only the cards where this chord is I (or i) in its key; the button sits in the progressions header, and every visit starts with all of them."],
       ["Play", "one chord a bar; tap again to stop. A chord chip opens it; the header's Back returns to the same cards, filter and scroll."],
       ["Shapes", "each card's Shapes button shows every chord's shape in that card; a tap opens it, and Back returns to the same card."],
       ["In use", "each card's In use page gives where it is common, how it feels and how to play it; no songs are named."]
@@ -2094,7 +2102,7 @@ var Scales = (function () {
       ["Strum / arpeggio", "Strum plays every sounding string; a long press turns the button into Arpeggio, which sounds on release."],
       ["Mute", "turns all sound off; tap again for the last level that made a sound. The picker's Sound Off / Low / Mid is the same switch."],
       ["One note", "a tap on the picture or on a sounding string below plays just that note."],
-      ["Tone", "Steel / Nylon / Electric clean; a change takes effect at once, and an old save is Steel."]
+      ["Tone", "Steel is the balanced voice; Nylon is darker and decays faster; Electric clean is brighter with longer sustain. A change takes effect at once, and an old save is Steel."]
     ] },
     { h: "Scope", rows: [
       ["This book", "32 qualities, standard tuning EADGBE, capo 0–12; other tunings and a left-handed layout are not covered."],
@@ -2138,7 +2146,7 @@ var Scales = (function () {
     ] },
     { h: "进行", rows: [
       ["罗马数字", "I（或 i）是主和弦，ii、IV、V 是级数；V6 / I6 的 6 是第一转位（三音在低音），6/4 是第二转位（五音在低音）。"],
-      ["只看主和弦", "只留下这个和弦在它调里是 I（或 i）的卡；每次打开都从全部开始。"],
+      ["主和弦", "只留下这个和弦在它调里是 I（或 i）的卡；按钮在连接一屏的头部；每次打开都从全部开始。"],
       ["听", "一小节一个和弦；再点「停」。点卡上的和弦打开它；头部的「返回」回到刚才那一屏、同一个筛选和滚动位置。"],
       ["指法", "每张卡的「指法」打开这张卡所有和弦的按法；点一格打开它，返回回到同一张卡。"],
       ["现实用法", "每张卡的「现实用法」打开场景、感觉和怎么弹；不写歌名。"]
@@ -2153,7 +2161,7 @@ var Scales = (function () {
       ["扫弦 / 分解", "扫弦一次扫过响的弦；长按「扫弦」，字变成「分解」，松手才响。"],
       ["静音", "关掉所有声音；再点回到上次有声的一级。选和弦里的「声音 关 / 小 / 中」是同一个开关。"],
       ["单音", "点图上一个位置或底下一根响的弦，只放那个音。"],
-      ["音色", "钢弦 / 尼龙 / 电 clean；换了立即生效，旧存档是钢弦。"]
+      ["音色", "钢弦最均衡；尼龙更暗、衰减更快；电 clean 更亮、延音更长。换了立即生效，旧存档是钢弦。"]
     ] },
     { h: "范围", rows: [
       ["这一版", "32 种性质、标准调弦 EADGBE、capo 0–12；其他定弦和左手布局不做。"],
@@ -2620,13 +2628,13 @@ var Scales = (function () {
         if (i) Guitar.play([52, 59, 64], 0.012); else sfx("tick");
       }));
     });
-    /* the voice (1.6.1): like the sound and the capo, it is immediate; a short chord is the preview, and at level 0
+    /* the voice (1.6.1): like the sound and the capo, it is immediate; a whole E major is the preview, and at level 0
        just a tick, because a silent guitar has nothing to hear */
     var tn = $("tone"); tn.innerHTML = "";
     T.tones.forEach(function (label, i) {
       tn.appendChild(choice(label, set.tone === i, function () {
         set.tone = i; Guitar.setTone(i); store(); buildPicker();
-        if (Guitar.level()) Guitar.play([52, 59, 64], 0.012); else sfx("tick");
+        if (Guitar.level()) Guitar.play([40, 47, 52, 56, 59, 64], 0.012); else sfx("tick");
       }));
     });
     /* the capo takes effect at once, like the order and the sound: the pictures and the voicing stay, the pitch and
@@ -2689,7 +2697,11 @@ var Scales = (function () {
     gtonic = false;   /* every visit starts with all of them: the filter is not a remembered setting */
     gfocus = 0; gkeyed = false;
     /* the real key and chord: a shape C under capo 2 shows D's progressions, and says why (15.1) */
-    $("gtitle").textContent = t("progTitle", { c: Chords.name(c) }) + (set.capo ? " · " + capoText() : "");
+    $("gtitle").textContent = t("progTitle", { c: Chords.name(c) });
+    if (set.capo) {
+      $("gtitle").appendChild(document.createTextNode(" · "));
+      $("gtitle").appendChild(el("span", "nowrap", capoText()));
+    }
     buildProgs();
     progs.classList.add("open");
     $("glist").scrollTop = 0;
@@ -2752,16 +2764,16 @@ var Scales = (function () {
     });
     showFilter();
   }
-  /* the filter row's words are the action (show only where the chord is the tonic, or show all of them), and it is in
-     the on style while the list is filtered. The row appears only when there is a mix to choose between: a chord with no
+  /* the header's filter button is the action (show only where the chord is the tonic, or show all of them), and it is
+     in the on style while the list is filtered. It appears only when there is a mix to choose between: a chord with no
      tonic card (Bdim's only progression has it on vii°) would filter to nothing, and one whose cards are all tonic
-     (Cmaj7's two) would filter to the same list, so both hide the row and disable the button (1.4.5). */
+     (Cmaj7's two) would filter to the same list, so both hide the button (1.4.5, moved to the header in 1.6.3). */
   function canFilter() { return !!gl && tonicCount() > 0 && tonicCount() < gl.length; }
   function showFilter() {
     var ok = canFilter();
-    $("gbar").style.display = ok ? "" : "none";
+    $("gfilter").style.display = ok ? "" : "none";
     $("gfilter").disabled = !ok;
-    $("gfilter").textContent = t(gtonic ? "allCards" : "tonicOnly");
+    $("gfilter").textContent = t(gtonic ? "allCards" : "tonicShort");
     $("gfilter").classList.toggle("on", gtonic);
   }
   function toggleTonic() {
@@ -3075,7 +3087,7 @@ var Scales = (function () {
   $("toneH").textContent = t("tone");
   $("sortH").textContent = t("order"); $("capoH").textContent = t("capo");
   $("prog").textContent = t("progs"); $("back").textContent = t("backProgs"); $("gback").textContent = t("back");
-  $("gfilter").textContent = t("tonicOnly");
+  $("gfilter").textContent = t("tonicShort");
   $("fback").textContent = t("back"); $("wback").textContent = t("back");
   $("fplay").textContent = t("listen"); $("fsee").textContent = t("see");
   $("phelp").textContent = t("help"); $("hback").textContent = t("back"); $("htitle").textContent = t("help");
