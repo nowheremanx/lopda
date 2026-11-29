@@ -18,6 +18,7 @@ test("tilt-maze app: asks for a fill screen with bands", () => {
   const src = read("registry/apps/tilt-maze/index.html");
   assert.match(src, /LoGame\.create\(\{ width: 160, height: 176, lang: "zh", fill: true, bands: paintBands \}\)/);
   assert.match(src, /data-lo-game="1\.5\.0"/);
+  assert.match(src, /data-lo-title="0\.2\.0"/);
   assert.ok(!/<style/i.test(src.slice(0, src.indexOf("<body"))), "no CSS matte around the canvas");
 });
 
@@ -112,7 +113,7 @@ test("tilt-maze app: play grows a coursed wall above and flagstones below the tr
   for (const [sw, sh] of [[346, 518], [386, 738]]) {
     const a = await bootAt(sw, sh);
     const game = a.game, st = game.stage;
-    await tapStage(a, st.x + 120, st.y + 160);      /* the title's dark band starts level 1 */
+    await press(a, "a");                           /* start the selected level */
     await a.run(40);
     assert.equal(a.ctx.get("state"), "intro");
     await a.run(120);                              /* the area's card, then the roll */
@@ -127,25 +128,20 @@ test("tilt-maze app: play grows a coursed wall above and flagstones below the tr
   }
 });
 
-test("tilt-maze app: a band tap starts nothing on the title", async () => {
+test("tilt-maze app: the title opens Levels from its shared menu", async () => {
   const a = await bootAt(346, 518);
-  const game = a.game, st = game.stage;
-  const title = game.top();
-  await tapStage(a, st.x + 80, 4);                 /* the wall above the world */
+  const game = a.game;
+  await press(a, "down");                          /* title menu: Levels */
+  await press(a, "a");
   await a.run(40);
-  assert.equal(game.top(), title, "a top-band tap started the game");
-  await tapStage(a, st.x + 80, st.y + H + 8);      /* the flagstones below it */
-  await a.run(40);
-  assert.equal(game.top(), title, "a bottom-band tap started the game");
-  await tapStage(a, st.x + 120, st.y + 172);       /* the world's own dark band still starts it */
-  await a.run(40);
-  assert.equal(game.top(), a.ctx.get("playScene"), "a tap on the title itself did not start");
+  assert.notEqual(game.top(), a.ctx.get("playScene"), "Levels opened the game instead of its list");
 });
 
 test("tilt-maze app: a band tap picks nothing on the level list", async () => {
   const a = await bootAt(346, 518);
   const game = a.game, st = game.stage;
-  await press(a, "down");                          /* the title's DOWN opens the level list */
+  await press(a, "down");                          /* title menu: Levels */
+  await press(a, "a");
   await a.run(30);
   const listTop = game.top();
   assert.notEqual(listTop, a.ctx.get("playScene"), "DOWN from the title opens a list");
@@ -164,7 +160,7 @@ test("tilt-maze app: a band tap or drag never starts the ball, nor skips the are
   /* at 346 x 518 there are 32 rows of wall above the world and 32 of floor below it */
   const a = await bootAt(346, 518);
   const game = a.game, st = game.stage;
-  await tapStage(a, st.x + 120, st.y + 160);        /* start level 1 from the title */
+  await press(a, "a");                             /* start level 1 from the title */
   await a.run(40);
   assert.equal(a.ctx.get("state"), "intro");
   await tapStage(a, st.x + 80, 4);                 /* a band tap would dismiss the card */
@@ -211,7 +207,7 @@ test("tilt-maze app: a band tap or drag never starts the ball, nor skips the are
 });
 
 test("tilt-maze app: a press is judged where it went down, not where the finger slid by the next frame", async () => {
-  /* 346 x 518: the title, a band down two rows under the tray that slides two rows up before the tick */
+  /* 346 x 518: a title-canvas drag in the stone band above the menu does not start a level */
   let a = await bootAt(346, 518);
   let game = a.game, st = game.stage;
   const title = game.top();
@@ -251,7 +247,7 @@ test("tilt-maze app: a press is judged where it went down, not where the finger 
 test("tilt-maze app: pause, the area's card and the tally keep the bands flat and still", async () => {
   const a = await bootAt(386, 738);
   const game = a.game, st = game.stage;
-  await tapStage(a, st.x + 120, st.y + 160);
+  await press(a, "a");
   await a.run(40);
   assert.equal(a.ctx.get("state"), "intro");
   let img = a.image();
@@ -282,4 +278,3 @@ test("tilt-maze app: pause, the area's card and the tally keep the bands flat an
   for (const [x0, y0, x1, y1] of bands(img, st)) assert.equal(paperShare(img, x0, y0, x1, y1), 0, "paper on the tally");
   assert.deepEqual(tones(img, 0, 0, st.w, st.y), cardTop, "the tally does not return the bands to flat stone");
 });
-

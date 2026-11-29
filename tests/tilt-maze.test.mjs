@@ -13,6 +13,7 @@ function bootApp(store = {}, opt = {}) {
     lang: "zh",
     save(k, v) { store[k] = JSON.parse(JSON.stringify(v)); },
     load(k) {
+      if (opt.rejectLoad && k === "prog") return Promise.reject(new Error("read failed"));
       const value = store[k] == null ? null : JSON.parse(JSON.stringify(store[k]));
       return held && k === "prog" ? held.then(() => value) : Promise.resolve(value);
     },
@@ -20,6 +21,10 @@ function bootApp(store = {}, opt = {}) {
     sfx(n) { sfx.push(n); },
     on(t, fn) { (listeners[t] ||= []).push(fn); },
     off() {}, isDown() { return false; }
+  };
+  if (opt.motion) pad.motion = {
+    start() { opt.motion.push("start"); return Promise.resolve("on"); },
+    stop() { opt.motion.push("stop"); }, zero() {}
   };
   const app = boot("registry/apps/tilt-maze/index.html", { pad, seed: 7 });
   const tick = async (n = 1) => {
@@ -100,6 +105,17 @@ test("the app boots to the title, starts level 1 on the garden's card and rolls"
   assert.ok(app.hashes.length > 100, "the play scene draws");
 });
 
+test("starting from the title asks for tilt permission in the button gesture, once", async () => {
+  const calls = [], r = bootApp({}, { motion: calls });
+  await r.tick(8);
+  const starting = r.press("a");
+  assert.deepEqual(calls.filter((x) => x === "start"), ["start"], "motion.start runs before the button handler returns");
+  await starting;
+  await r.tick(30);
+  assert.deepEqual(calls.filter((x) => x === "start"), ["start"], "play enter does not ask a second time");
+  assert.equal(r.app.ctx.get("level"), 0);
+});
+
 test("the title waits for the save, so a key on the way cannot start a returning player at level 1", async () => {
   const { app, tick, press, release } = bootApp(
     { prog: { v: 1, unlocked: 5, gems: new Array(12).fill(0), times: new Array(12).fill(null) } }, { holdLoad: true });
@@ -113,10 +129,32 @@ test("the title waits for the save, so a key on the way cannot start a returning
   assert.equal(app.ctx.get("sel"), 5, "the picker sits on the furthest open level");
 });
 
+test("the title shows loading state, then the save-read warning after a rejected load", async () => {
+  const waiting = bootApp({}, { holdLoad: true });
+  await waiting.tick(8);
+  const loadingSpec = waiting.app.ctx.get("titleSpec")();
+  assert.equal(loadingSpec.items[0].locked, true);
+  assert.equal(loadingSpec.items[0].reason, "读取中…");
+  assert.equal(loadingSpec.items[1].status, "读取中…");
+  waiting.release();
+  await waiting.tick(6);
+  assert.equal(waiting.app.ctx.get("loaded"), true);
+  assert.equal(waiting.app.ctx.get("titleSpec")().items[0].locked, false);
+
+  const failed = bootApp({}, { rejectLoad: true });
+  const menu = failed.app.ctx.get("titleMenu"), updates = [], set = menu.set;
+  menu.set = function (spec) { updates.push(spec); return set.call(menu, spec); };
+  await failed.tick(8);
+  assert.equal(failed.app.ctx.get("canSave"), false);
+  assert.equal(failed.app.ctx.get("titleRecord")(), "读不出存档，这次不保存");
+  assert.ok(updates.some((spec) => spec.note === "读不出存档，这次不保存"), "the mounted title receives the unreadable-save note");
+});
+
 test("a locked row says why on the footer and plays err, from a key or a tap", async () => {
   const r = bootApp();
   await r.tick(8);
-  await r.press("down");                                 /* the title's DOWN opens the level list */
+  await r.press("down");                                 /* title menu: Levels */
+  await r.press("a"); await r.tick(30);
   await r.tick(40);
   assert.equal(r.app.ctx.get("sel"), 0);
   r.sfx.length = 0;
@@ -187,7 +225,7 @@ test("clearing a level saves prog: gems, best time and the next level open", asy
 test("a beetle's bite sends the ball back to the last lit checkpoint and the beetles back to sleep", async () => {
   const { app, tick, press } = bootApp({ prog: { v: 1, unlocked: 3, gems: new Array(12).fill(0), times: new Array(12).fill(null) } });
   await tick(8);
-  for (let i = 0; i < 3; i++) await press("right");
+  await press("down"); await press("a"); await tick(30); /* open Levels; the saved furthest level is selected */
   assert.equal(app.ctx.get("sel"), 3);
   await press("a");
   await tick(40);
@@ -218,7 +256,7 @@ test("a beetle's bite sends the ball back to the last lit checkpoint and the bee
 test("a woken beetle crawls toward the ball, slower than the ball can roll", async () => {
   const { app, tick, press } = bootApp({ prog: { v: 1, unlocked: 3, gems: new Array(12).fill(0), times: new Array(12).fill(null) } });
   await tick(8);
-  for (let i = 0; i < 3; i++) await press("right");
+  await press("down"); await press("a"); await tick(30); /* open Levels at the saved furthest level */
   await press("a");
   await tick(40);
   const ctx = app.ctx, b = ctx.get("beetles")[0], ball = ctx.get("ball");
