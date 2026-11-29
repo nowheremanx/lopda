@@ -100,6 +100,7 @@ test("tuner: six stations on first open, A plays, the dial steps, it plays on af
 
   await key("right");
   await until(p, () => { const { E } = window.LOPDA_DEBUG.tuner; return E.st && E.st.name === "FIP" && E.state === "playing"; });
+  assert.equal(await p.locator("#tn-chn").textContent(), "02", "the channel plate shows the station's place on the dial");
   s = await st();
   assert.equal(Math.round(s.pos), 1);
   await sleep(300);
