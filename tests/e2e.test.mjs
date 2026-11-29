@@ -821,6 +821,41 @@ test("the running app's ⋯ menu shares a link straight to it, and closes on a t
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
+test("the ⋯ menu offers 说明 only while the app listens to PAD.on(\"help\"), and sends it the event", { skip, timeout: 30000 }, async (t) => {
+  const { p, errors } = await page(t, { locale: "zh-CN" });
+  await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.LP && LP.S.apps.some((a) => a.id === "calculator"));
+  /* an app that listens, counts the events, and stops listening after the second */
+  const html = '<!doctype html><body style="height:100%"><p id="n">0</p><script>var n=0;function h(){n++;document.getElementById("n").textContent=String(n);if(n===2)PAD.off("help",h);}PAD.on("help",h);<\/script></body>';
+  await p.evaluate((h) => LP.runApp({ id: "help-probe", name: "Probe", version: "1.0.0", html: h }), html);
+  await p.waitForSelector("#v-run:not([hidden])");
+  await p.waitForFunction(() => !document.getElementById("run-help").hidden);
+  await p.click("#run-more");
+  assert.equal(await p.textContent("#run-help"), "说明");
+  await p.click("#run-help");
+  assert.equal(await p.isHidden("#run-menu"), true, "picking it closes the menu");
+  await p.frameLocator("#run-frame").locator("#n", { hasText: "1" }).waitFor();
+  await p.click("#run-more"); await p.click("#run-help");
+  await p.frameLocator("#run-frame").locator("#n", { hasText: "2" }).waitFor();
+  await p.waitForFunction(() => document.getElementById("run-help").hidden, null, { timeout: 5000 });
+  assert.equal(await p.$eval("#run-share", (e) => e.hidden), false, "share stays for a store app");
+
+  /* calculator does not listen: no 说明 */
+  await p.evaluate(() => LP.runApp(LP.S.apps.find((a) => a.id === "calculator")));
+  await p.waitForTimeout(500);
+  assert.equal(await p.isHidden("#run-help"), true);
+
+  /* a local script has no share or remove; its ⋯ appears only for 说明 */
+  await p.evaluate((h) => LP.runApp({ id: "script-probe", name: "Script", local: true, html: h }), html);
+  await p.waitForFunction(() => !document.getElementById("run-more").hidden);
+  await p.click("#run-more");
+  assert.equal(await p.isHidden("#run-share"), true);
+  assert.equal(await p.isHidden("#run-del-wrap"), true);
+  await p.click("#run-help");
+  await p.frameLocator("#run-frame").locator("#n", { hasText: "1" }).waitFor();
+  assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
+});
+
 test("files: the runtime's dialog guards PAD.exportFile and PAD.importFile (paint)", { skip, timeout: 30000 }, async (t) => {
   /* a mouse, not touch: on a coarse pointer the runtime saves through the share sheet, which headless Chromium lacks */
   const p = await browser.newPage({ viewport: { width: 390, height: 844 }, acceptDownloads: true, locale: "zh-CN" });

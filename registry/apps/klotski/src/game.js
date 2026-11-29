@@ -1713,6 +1713,14 @@ game.scene("lessons", lessonsScene);
 game.scene("pages", pagesScene);
 game.start("title");
 
+/* the runtime's ... menu Help item (runtime 1.8.0+, SPEC.md 6.9): the same How-to pages as the title menu, from any screen.
+   An overlay pauses the board under it (only the top scene updates), and B on the first page comes back. */
+if (typeof PAD !== "undefined") PAD.on("help", function () {
+  if (!loaded || game.top() === pagesScene) return;
+  if (game.top() === titleScene) { if (!titleBusy) titlePick(titleActs.indexOf("help")); return; }
+  game.push("pages", { section: T({ zh: "玩法", en: "How to Play" }), blocks: KLOTSKI_DATA.help });
+});
+
 /* a small read-only window for tests and for anyone debugging in the console */
 window.KLOTSKI = {
   levels: function () { return LEVELS.length; },

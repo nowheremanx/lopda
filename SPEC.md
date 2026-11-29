@@ -18,7 +18,8 @@ as `hz` since runtime 1.7.0), see section 6.4;
 writing into the player's notes (`"permissions": ["notes"]`, `PAD.notes.append`) and speech (`PAD.say`), see section 6.5;
 one photo taken by the player (`"permissions": ["camera"]`, `PAD.camera.snap`), see section 6.6; the built-in
 dictionary's words and entries (`PAD.dict`) and the player's word book (`"permissions": ["wordbook"]`), see section 6.7;
-the save's metadata and schema (`PAD.saveInfo`, `PAD.setSchema`), see sections 6 and 8. One more is **experimental**:
+the save's metadata and schema (`PAD.saveInfo`, `PAD.setSchema`), see sections 6 and 8; 说明 / Help in the runtime's
+⋯ menu (`PAD.on("help")`, runtime 1.8.0), see section 6.9. One more is **experimental**:
 a message link to another handheld (`"permissions": ["link"]`, `PAD.link`), see section 6.8. It is part of `lopda/1`
 but not frozen with it, and may still change.
 
@@ -216,6 +217,9 @@ PAD.link.close()
 PAD.link.state                        // "closed" | "open" (pairing counts as "closed")
 PAD.link.initiator                    // true on the side that started it (meaningful while open)
 PAD.on("link", fn)                    // fn({type:"message", data}) | fn({type:"close", reason})
+
+// lopda/1, optional, runtime 1.8.0 and later (section 6.9); older runtimes never call fn
+PAD.on("help", fn)                    // fn() when the player picks 说明 / Help in the runtime's ⋯ menu
 ```
 
 Sounds, roughly: `tap` key click, `tick` short tick (timers), `move` cursor step,
@@ -724,6 +728,23 @@ if (PAD.link) {                          // undefined before runtime 0.58.0
   BroadcastChannel (no sound), and messages take 600 ms each way. The **Echo peer** button pairs one tab with itself:
   `open()` resolves at once as the initiator and every sent message comes back as a received one after 600 ms, which
   is enough to try a game's link code alone.
+
+### 6.9 Help
+
+An app that has a help screen (how to play, what the symbols mean) can let the runtime open it. While the app listens
+with `PAD.on("help", fn)`, the runtime's ⋯ menu above the app shows 说明 / Help; when the player picks it, the menu
+closes, the chin keys held are released and `fn()` runs. The app then shows its own help screen, in its own look, and
+closes it with B (or its own back control) as usual. Added in runtime 1.8.0; it adds nothing to `lopda/1`'s promises,
+so an app needs no spec or permission change to use it.
+
+- **The runtime draws nothing.** It only offers the menu item and sends the event; the words, pictures and layout stay
+  the app's, so a game's help can be drawn on its canvas.
+- **Listen only when help can open.** The item appears with the first listener and goes with the last `PAD.off("help", fn)`.
+  An app whose help cannot open at some moment (a link game mid-pairing, say) can call `PAD.off` meanwhile, or ignore
+  the event; a game pauses before it shows help.
+- **Keep your own way in.** The ⋯ menu is touch only and older runtimes have no item, so the help screen stays
+  reachable from the app itself as well (a title menu row, a help key). The ⋯ item is the shortcut every app shares.
+- In `sdk/dev.html` the **Help** button sends the same event; it is enabled while the app listens.
 
 ## 7. Size and quality
 
