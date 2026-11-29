@@ -883,7 +883,7 @@ var ov=document.getElementById('ov');
 /* two languages: PAD.lang from the runtime; older runtimes have none, so Chinese is the default */
 var LANG=(typeof PAD!=='undefined'&&PAD.lang==='en')?'en':'zh';
 var TXT={
-  zh:{title:'五子棋',intro:'你执黑先手，横竖斜连成五子即胜。',start:'开始',again:'再来一局',undo:'悔棋',restart:'重新开始',match:'对战（电波）',menu:'回到菜单',
+  zh:{title:'五子棋',intro:'你执黑先手，横竖斜连成五子即胜。',titleNote:'连成五子即胜',start:'开始',again:'再来一局',undo:'悔棋',restart:'重新开始',match:'对战（电波）',menu:'回到菜单',
     yours:'黑棋落子',thinking:'白棋思考中',tip:'点交叉点落子',tipsure:'点别处可换位置',tipover:'点重新开始再来一局',wins:'胜 ',
     win:'你赢了',lose:'你输了',draw:'平局',winnote:'五子连珠，漂亮。',losenote:'电脑连成五子。',drawnote:'棋盘已满。',
     myTurn:'你的回合',peerTurn:'对方的回合',waiting:'等对方…',sending:'发送中…',linked:'已连线',linking:'连接中…',offline:'断线了',notYet:'没连上',
@@ -891,7 +891,7 @@ var TXT={
     linkWin:'你赢了',linkLose:'对方赢了',linkWinnote:'五子连珠，漂亮。',linkLosenote:'对方连成五子。',linkDrawnote:'棋盘已满。',
     linkTip:'点交叉点落子',offlineTip:'点重新连接',
     why:{bye:'对方离开了',lost:'信号断了','other-app':'对方换了别的程序',timeout:'没找到对方',home:'这边离开了',cancelled:'连线取消了',denied:'没有允许连线',none:'这台掌机不能连线',busy:'已经有别的连线',big:'消息太长',other:'连线出了错'}},
-  en:{title:'GOMOKU',intro:'You play black and go first. Five in a row wins.',start:'START',again:'AGAIN',undo:'Undo',restart:'Restart',match:'Match (radio)',menu:'Menu',
+  en:{title:'GOMOKU',intro:'You play black and go first. Five in a row wins.',titleNote:'Five in a row wins',start:'START',again:'AGAIN',undo:'Undo',restart:'Restart',match:'Match (radio)',menu:'Menu',
     yours:'Your move',thinking:'White thinking',tip:'Tap a point',tipsure:'Tap elsewhere to move',tipover:'Restart for another',wins:'Wins ',
     win:'You win',lose:'You lose',draw:'Draw',winnote:'Five in a row. Nice.',losenote:'The computer made five.',drawnote:'The board is full.',
     myTurn:'Your turn',peerTurn:'Their turn',waiting:'Waiting…',sending:'Sending…',linked:'Linked',linking:'Connecting…',offline:'Disconnected',notYet:'No link',
@@ -1080,7 +1080,7 @@ function titleMount(){
   titleMenu=LoTitle.mount(titleCanvas,{
     art:{w:ART.W,h:ART.H,px:ART.picture()},
     title:{text:TXT.title,y:4,w:140},
-    items:items,index:0,note:wins>0?recTxt:TXT.intro,
+    items:items,index:0,note:wins>0?recTxt:TXT.titleNote,
     hint:LANG==='zh'?'选 · A 确定':'A picks',
     onMove:function(){PAD.sfx('move');},
     onPick:function(i){var act=titleActs[i];if(act==='solo'){
@@ -1652,7 +1652,7 @@ watch();
     var v=await PAD.load('gomoku_wins');
     if(v!==null&&!isNaN(+v)){wins=+v;recTxt=TXT.wins+wins;draw();}
   }catch(e){}
-  if(titleMenu)titleMenu.set({note:wins>0?recTxt:TXT.intro});
+  if(titleMenu)titleMenu.set({note:wins>0?recTxt:TXT.titleNote});
 })();
 })();
 </script>
