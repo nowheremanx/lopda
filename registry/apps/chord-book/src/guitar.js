@@ -1,7 +1,8 @@
 /* 和弦大全 / Chords: a plucked guitar for strumming a voicing. The same Karplus-Strong string as the four-track's
    guitar (runtime/studio-synth.js guitarFor): a short burst of soft noise fed round a delay line that loses a little
    each pass, rendered once per note and kept. A 3 ms high-frequency pick rides on the start and the last 75 ms fade
-   with a raised cosine, so the 2.5 s buffer neither clicks in nor cuts off. The app's own AudioContext, made on the
+   with a raised cosine, so the 2.5 s buffer neither clicks in nor cuts off. Three voices (1.6.1): Steel, Nylon and
+   Electric clean, one parameter set each; Steel is exactly the 1.5.1 sound. The app's own AudioContext, made on the
    first tap; PAD.music has three tonal voices and a chord needs six, so it is only the fallback when no
    AudioContext can be made. It does not follow the runtime's volume, so it stays quiet and has its own switch
    (off, small, middle).
@@ -14,6 +15,14 @@ var Guitar = (function () {
      buffer, so it costs no extra headroom. */
   var LEVELS = [0, 0.30, 0.55];
   var NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
+  /* hp: excitation lowpass cutoff; mix / raw: lowpassed body and raw noise; damp: delay-line decay; pick: pick
+     level; pickHz: pick high-pass cutoff. Steel is exactly the 1.5.1 values, including 0.7 and 0.3 as written. */
+  var TONES = [
+    { hp: 3000, mix: 0.70, raw: 0.30, damp: 0.996, pick: 0.09,  pickHz: 5000 },  // Steel
+    { hp: 1800, mix: 0.88, raw: 0.12, damp: 0.993, pick: 0.035, pickHz: 3200 },  // Nylon
+    { hp: 2400, mix: 0.78, raw: 0.22, damp: 0.998, pick: 0.05,  pickHz: 4200 }   // Electric clean
+  ];
+  var toneId = 0;
 
   function rng(seed) {
     var x = seed >>> 0 || 1;
@@ -53,25 +62,28 @@ var Guitar = (function () {
   }
 
   /* one string's sound, 2.5 s, normalised after the fade; the delay line is a whole number of samples and the
-     playback rate tunes it */
+     playback rate tunes it. The tone's parameter set is read once; the cache key holds it so a change never reuses
+     a buffer from the old voice */
   function bufferFor(midi) {
-    if (cache[midi]) return cache[midi];
+    var key = toneId + ":" + midi;
+    if (cache[key]) return cache[key];
+    var p = TONES[toneId];
     var sr = ctx.sampleRate, f = freq(midi), N = Math.max(2, Math.floor(sr / f));
     var len = Math.floor(sr * 2.5), out = new Float32Array(len), r = rng(0x7a3f19c5 ^ (midi * 2654435761));
-    var a = 1 - Math.exp(-2 * Math.PI * 3000 / sr), lp = 0, i;
+    var a = 1 - Math.exp(-2 * Math.PI * p.hp / sr), lp = 0, i;
     for (i = 0; i < N && i < len; i++) {
       var n = r() * 2 - 1;
       lp += a * (n - lp);
-      out[i] = 0.7 * lp + 0.3 * n;
+      out[i] = p.mix * lp + p.raw * n;
     }
-    for (i = N; i < len; i++) out[i] = 0.996 * 0.5 * (out[i - N] + (i - N - 1 >= 0 ? out[i - N - 1] : 0));
+    for (i = N; i < len; i++) out[i] = p.damp * 0.5 * (out[i - N] + (i - N - 1 >= 0 ? out[i - N - 1] : 0));
     /* the pick: 3 ms of high-passed noise laid on the very start, decaying and quiet, so it is a pick and not a click.
        It is mixed after the delay line, so even the shortest string gets the whole transient. */
-    var pick = Math.min(len, Math.floor(sr * 0.003)), pa = 1 - Math.exp(-2 * Math.PI * 5000 / sr), plp = 0;
+    var pick = Math.min(len, Math.floor(sr * 0.003)), pa = 1 - Math.exp(-2 * Math.PI * p.pickHz / sr), plp = 0;
     for (i = 0; i < pick; i++) {
       var pn = r() * 2 - 1;
       plp += pa * (pn - plp);
-      out[i] += 0.09 * (pn - plp) * (1 - i / pick);
+      out[i] += p.pick * (pn - plp) * (1 - i / pick);
     }
     /* a raised-cosine fade over the last 75 ms: 1 at the start of the fade, 0 at the end. The peak is taken after
        it, as before; the pick can take the peak, so the body moves less than half a dB. The buffer stays within [-1, 1]. */
@@ -82,8 +94,8 @@ var Guitar = (function () {
     if (peak > 0) for (i = 0; i < len; i++) out[i] /= peak;
     var buf = ctx.createBuffer(1, len, sr);
     buf.getChannelData(0).set(out);
-    cache[midi] = { buf: buf, rate: (N + 0.5) * f / sr };
-    return cache[midi];
+    cache[key] = { buf: buf, rate: (N + 0.5) * f / sr };
+    return cache[key];
   }
 
   /* no AudioContext to be had: PAD.music's pulse plays one short, quiet arpeggio of the same notes, so a tap still
@@ -150,6 +162,15 @@ var Guitar = (function () {
     if (master) master.gain.value = LEVELS[level];
     if (!level) stop();
   }
+  /* a new voice drops the buffers made for the old one and hushes what is still ringing, so no string carries on
+     in the old tone; the same voice again is no work */
+  function setTone(n) {
+    n = Math.max(0, Math.min(2, n | 0));
+    if (n === toneId) return;
+    toneId = n;
+    cache = {};
+    stop();
+  }
   /* a hidden page goes quiet and lets the phone's audio go (the fallback's music too) */
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", function () {
     if (!document.hidden) return;
@@ -157,5 +178,6 @@ var Guitar = (function () {
     if (ctx && ctx.suspend) ctx.suspend();
   });
 
-  return { play: play, stop: stop, setLevel: setLevel, level: function () { return level; } };
+  return { play: play, stop: stop, setLevel: setLevel, level: function () { return level; },
+    setTone: setTone, tone: function () { return toneId; } };
 })();
