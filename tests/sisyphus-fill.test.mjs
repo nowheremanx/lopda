@@ -12,6 +12,10 @@ const APP = join(ROOT, "registry", "apps", "sisyphus", "index.html");
 const W = 160, H = 178;
 const SIZES = [[331, 359], [346, 518], [386, 606], [348, 323], [386, 738]];
 const TONES = { "31,42,20": 0, "74,90,50": 1, "125,138,88": 2, "163,173,126": 3 };
+const mounted = [];
+test.afterEach(() => {
+  for (const app of mounted.splice(0)) app.ctx.get("titleUnmount")();
+});
 
 test("sisyphus fill: the canvas covers the stage with less than one canvas pixel to spare", () => {
   for (const [sw, sh] of SIZES) {
@@ -69,6 +73,7 @@ async function bootAt(sw, sh, store) {
   let last = null;
   const pad = makePad(store);
   const app = boot(APP, { pad, seed: 1, stage: { w: sw, h: sh }, onPut: (img) => { last = img; } });
+  mounted.push(app);
   const run = async (n = 1) => { for (let i = 0; i < n; i++) { app.frame(); await flush(); } };
   const press = async (b) => {
     (pad.listeners.press || []).forEach((fn) => fn(b)); await run(2);
@@ -108,23 +113,23 @@ function paperShare(img, x0, y0, x1, y1) {
 }
 /* into the climb from the title, at a chosen height */
 async function climbTo(a, p) {
-  const game = a.ctx.get("game"), st = game.stage;
-  await tapStage(a.app, game, a.run, st.x + 80, st.y + 80);
+  await a.press("a");
   await a.run(40);                       /* the title's fade */
   a.ctx.get("S").p = p;
   await a.run(2);
 }
 
-test("sisyphus app: is on 0.3.0 and asks lo-game for a fill screen with bands", () => {
-  assert.equal(readJSON("registry/apps/sisyphus/manifest.json").version, "0.3.0");
+test("sisyphus app: is on 0.4.0 and uses the shared title over a fill screen with bands", () => {
+  assert.equal(readJSON("registry/apps/sisyphus/manifest.json").version, "0.4.0");
   const src = read("registry/apps/sisyphus/src/main.js");
   assert.match(src, /LoGame\.create\(\{[^}]*fill: true/);
   assert.match(src, /bands: function \(s, st\) \{ ART\.paintBands\(s, st, S, calmBands\(\)\); \}/);
-  /* the matte frame that clipped at 331 x 359 is gone: the fill canvas is the edge now */
+  /* The shared cover is the only added page styling; the game canvas still fills the stage. */
   const html = read("registry/apps/sisyphus/index.html");
-  assert.ok(!/<style/i.test(html), "no CSS matte around the canvas");
+  assert.match(html, /canvas\.lotitle\s*\{[^}]*position:\s*fixed/);
   assert.ok(!/outline\s*:/.test(html.slice(0, html.indexOf("<body"))), "no CSS outline in the page head");
   assert.match(html, /data-lo-game="1\.5\.0"/);
+  assert.match(html, /data-lo-title="0\.2\.0"/);
 });
 
 test("sisyphus app: the fitted stage covers all five phone sizes", async () => {
@@ -200,9 +205,9 @@ test("sisyphus app: a tap or drag started in a band is not a tap on the screen",
   await tapStage(a.app, game, a.run, 80, 10);
   await a.run(30);
   assert.equal(S.mode, "title", "a top-band tap started the climb");
-  await tapStage(a.app, game, a.run, st.x + 80, st.y + 80);
+  await a.press("a");
   await a.run(40);                       /* the fade to the climb */
-  assert.equal(S.mode, "climb", "a tap on the title itself still starts the climb");
+  assert.equal(S.mode, "climb", "A on the title still starts the climb");
 
   /* a finger held in the bottom band must not push the stone */
   stageDown(a.app, game, 80, st.y + H + 10);

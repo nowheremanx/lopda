@@ -9,6 +9,15 @@ import { boot } from "./app-vm.mjs";
 const QS = runScript("registry/apps/sisyphus/src/quotes.js").QS;
 const FONT = readJSON("sdk/fonts/lopix12.json");
 const APP = join(ROOT, "registry", "apps", "sisyphus", "index.html");
+const mounted = [];
+test.afterEach(() => {
+  for (const app of mounted.splice(0)) app.ctx.get("titleUnmount")();
+});
+function bootTitle(...args) {
+  const app = boot(...args);
+  mounted.push(app);
+  return app;
+}
 
 test("sixteen lines, each with a Chinese and an English text, and unique ids", () => {
   assert.equal(QS.QUOTES.length, 16);
@@ -73,6 +82,46 @@ test("the source file is the bundled one and the manifest is a store app", () =>
   assert.ok(m.icon.length === 16 && m.icon.every((r) => r.length === 16));
 });
 
+test("the shared title keeps the push, lines and about choices with the saved record", async () => {
+  const { pad } = makePad({ sisyphus: { summits: 4, seen: ["16", "3"], deck: [], lastQuote: "3" } });
+  const app = bootTitle(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
+  await run(app, 5);
+  const spec = app.ctx.get("titleSpec")();
+  assert.deepEqual(spec.acts, ["push", "lines", "about"]);
+  assert.deepEqual(spec.items.map((item) => item.label), ["推石", "语录", "关于"]);
+  assert.equal(spec.items[0].status, "第 4 次登顶");
+  assert.equal(spec.note, "登顶 4 · 语录 2/16");
+});
+
+test("the shared title gates save choices while loading, keeps About available, and reports a failed read", async () => {
+  const { pad } = makePad();
+  let rejectLoad;
+  pad.load = () => new Promise((resolve, reject) => { rejectLoad = reject; });
+  const app = bootTitle(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
+  const loading = app.ctx.get("titleSpec")();
+  for (const i of [0, 1]) {
+    assert.equal(loading.items[i].locked, true);
+    assert.equal(loading.items[i].reason, "读取中…");
+  }
+  assert.equal(loading.items[2].locked, undefined);
+  assert.equal(loading.note, "读取中…");
+
+  const game = app.ctx.get("game");
+  app.ctx.get("titlePick")(2);
+  assert.notEqual(game.top(), app.ctx.get("titleScene"), "About opens before the save finishes loading");
+  assert.equal(app.ctx.get("titleCanvas").style.display, "none");
+  game.pop();
+  await run(app, 2);
+  assert.equal(app.ctx.get("titleCanvas").style.display, "block");
+
+  rejectLoad(new Error("unreadable"));
+  await run(app, 3);
+  const failed = app.ctx.get("titleSpec")();
+  assert.equal(app.ctx.get("S").loaded, true, "the existing empty-state fallback remains available");
+  assert.equal(app.ctx.get("S").saveUnreadable, true);
+  assert.equal(failed.note, "存档读不出");
+});
+
 /* ---- the play screen, driven on the manual clock ------------------------------------------------ */
 
 /* a fake PAD: a save store, none of the storage/notes/sound APIs the climb does not need, and
@@ -117,7 +166,7 @@ const SLIDE_FRAME = 57;                    /* release -> the first frame the sto
 
 test("the climb still takes the same frames of holding A", async () => {
   const { pad } = makePad();
-  const app = boot(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
+  const app = bootTitle(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
   const S = app.ctx.get("S");
   await climbWithA(app, pad, S);
   let frames = 0;
@@ -129,7 +178,7 @@ test("the climb still takes the same frames of holding A", async () => {
 
 test("survey marks show progress on the climb, and the summit tally appears after a summit", async () => {
   const { pad } = makePad();
-  const app = boot(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
+  const app = bootTitle(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
   const S = app.ctx.get("S"), WORLD = app.ctx.get("WORLD"), game = app.ctx.get("game");
 
   const marks = [];
@@ -172,7 +221,7 @@ test("survey marks show progress on the climb, and the summit tally appears afte
 
 test("the stone warns for the last 0.4 s before it slides, and slides on the same frame as before", async () => {
   const { pad } = makePad();
-  const app = boot(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
+  const app = bootTitle(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
   const S = app.ctx.get("S");
   await climbWithA(app, pad, S);
   await run(app, 900);
@@ -203,7 +252,7 @@ test("the stone warns for the last 0.4 s before it slides, and slides on the sam
 
 test("About is its own dialogue, with the pause menu closed; B puts the menu back", async () => {
   const { pad } = makePad();
-  const app = boot(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
+  const app = bootTitle(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
   const S = app.ctx.get("S"), game = app.ctx.get("game");
   const texts = [];
   const text = game.g.text;
@@ -236,7 +285,7 @@ test("About is its own dialogue, with the pause menu closed; B puts the menu bac
 
 test("the lines menu counts collected lines toward the sixteen", async () => {
   const { pad } = makePad({ sisyphus: { summits: 1, seen: ["16"], deck: ["3"], lastQuote: "16" } });
-  const app = boot(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
+  const app = bootTitle(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
   const game = app.ctx.get("game"), S = app.ctx.get("S");
   await run(app, 5);
   assert.deepEqual(S.seen, ["16"], "the old save loads");
@@ -263,7 +312,7 @@ test("touch works on the pause menu, the lines and the summit card (#430)", asyn
   const { pad } = makePad({ sisyphus: { summits: 2, seen: ["16", "3"], deck: ["5"], lastQuote: "3" } });
   const notes = [];
   pad.notes = { append(title, text) { notes.push(text); return Promise.resolve("saved"); } };
-  const app = boot(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
+  const app = bootTitle(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
   const S = app.ctx.get("S"), game = app.ctx.get("game");
   await climbWithA(app, pad, S);
   up(pad, "a");
@@ -308,7 +357,7 @@ test("touch works on the pause menu, the lines and the summit card (#430)", asyn
 
 test("the summit tally sits on a tag that contrasts all the way up (#431)", async () => {
   const { pad } = makePad({ sisyphus: { summits: 4, seen: ["16"], deck: [], lastQuote: "16" } });
-  const app = boot(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
+  const app = bootTitle(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
   const S = app.ctx.get("S"), game = app.ctx.get("game"), ART = app.ctx.get("ART");
   await run(app, 5);
   const g = game.g, calls = [];
@@ -341,7 +390,7 @@ test("the handbook writes a line with the summit and the day it was given, not t
   const { pad } = makePad(store);
   const notes = [];
   pad.notes = { append(title, text) { notes.push(text); return Promise.resolve("saved"); } };
-  const app = boot(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
+  const app = bootTitle(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
   const S = app.ctx.get("S"), game = app.ctx.get("game");
   await run(app, 5);
   game.push("gallery");
@@ -379,7 +428,7 @@ test("in English the note's frame, its title and its date are English; the line 
 test("the gallery's corner is where the card sits, and its hint names the paging keys (#434)", async () => {
   const { pad } = makePad();
   pad.lang = "en";
-  const app = boot(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
+  const app = bootTitle(APP, { pad, seed: 1, stage: { w: 331, h: 359 } });
   await run(app, 10);
   const S = app.ctx.get("S"), game = app.ctx.get("game");
   S.seen = ["16", "3", "7"];
