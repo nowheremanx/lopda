@@ -271,13 +271,63 @@ function drawLog(g) {
   }
 }
 
-/* the title: Start, or Continue and Start over when there is a save */
-var saved = null, loading = false, unreadable = false, newer = false, menuIdx = 0;
-function titleRow(k) { return { x: 28, y: BOX_Y + 3 + k * (ROW_H + ROW_GAP), w: 104, h: ROW_H }; }
+/* the title: the game canvas supplies the moving picture; lo-title owns its name and menu */
+var saved = null, loading = false, unreadable = false, newer = false;
+var titleCanvas = null, titleMenu = null;
+function titleItems() {
+  if (loading) return [{ label: "…", locked: true, reason: T({ zh: "读取中", en: "Loading" }) }];
+  if (saved) return [
+    { label: T({ zh: "继续", en: "Continue" }) },
+    { label: T({ zh: "从头开始", en: "Start over" }) }
+  ];
+  return [{ label: T({ zh: "开始", en: "Start" }) }];
+}
+function titleNote() {
+  if (unreadable) return T({ zh: "存档读不出，这次不存档", en: "Save unreadable: not saving" });
+  if (newer) return T({ zh: "存档来自新版，这次不存档", en: "Newer save: not saving" });
+  return "";
+}
+function titleUnmount() {
+  if (titleMenu && titleMenu.destroy) titleMenu.destroy();
+  titleMenu = null;
+  if (titleCanvas && titleCanvas.parentNode) titleCanvas.parentNode.removeChild(titleCanvas);
+  titleCanvas = null;
+}
+function titleMount() {
+  if (typeof LoTitle === "undefined") return;
+  titleUnmount();
+  titleCanvas = document.createElement("canvas");
+  titleCanvas.className = "lotitle";
+  document.body.appendChild(titleCanvas);
+  var w = game.width, h = game.height, px = new Uint8Array(w * h), g = game.g;
+  /* Seed the cover before LoTitle's first paint; later frames copy the animated world below it. */
+  drawTitlePicture(g);
+  function paint(world) {
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) world[y * w + x] = 3 - g.get(x, y);
+  }
+  paint(px);
+  titleMenu = LoTitle.mount(titleCanvas, {
+    /* focus: the platform's edge and the dad's place (rows 66-80): on a short screen the picture moves up so the
+       platform, not just the sky, stands above the fog; rain needs no more than 15 frames a second */
+    art: { w: w, h: h, px: px, paint: paint, focus: 118, fps: 15 },
+    title: { text: T(STORY_TITLE), y: 29 },
+    calm: 110,
+    items: titleItems(),
+    note: titleNote(),
+    hint: T({ zh: "选 · A 确定", en: "A picks" }),
+    onMove: function () { game.sfx("move"); },
+    onPick: function (i) {
+      game.sfx("ok");
+      game.go("play", saved && i === 0 ? saved : null);
+    },
+    onLocked: function () { game.sfx("err"); }
+  });
+}
 game.scene("title", {
   enter: function () {
-    saved = null; loading = true; unreadable = false; newer = false; menuIdx = 0; titleOn = true; heard = undefined;
+    saved = null; loading = true; unreadable = false; newer = false; titleOn = true; heard = undefined;
     listen("title", { rain: 2 });
+    titleMount();
     game.load(SAVE_KEY).then(function (v) {
       saved = valid(v) ? v : null;
       if (!saved && v && typeof v === "object" && typeof v.v === "number" && v.v > SAVE_VERSION) {
@@ -288,43 +338,20 @@ game.scene("title", {
         game.save(SAVE_KEY + ".old", v);
       }
       loading = false;
+      if (titleMenu) titleMenu.set({ items: titleItems(), note: titleNote(), index: 0 });
     }, function () {
       /* leave an unreadable save alone: the story can still be read, without saving */
       unreadable = true; canSave = false; loading = false;
+      if (titleMenu) titleMenu.set({ items: titleItems(), note: titleNote(), index: 0 });
     });
   },
   update: function () {
-    if (loading) return;
-    var n = saved ? 2 : 1;
-    if (game.repeat("up") || game.repeat("down")) { if (n > 1) { menuIdx = (menuIdx + 1) % n; game.sfx("move"); } }
-    if (tapped()) {
-      var hit = -1;
-      for (var k = 0; k < n; k++) if (inside(titleRow(k), game.pointer.x, game.pointer.y)) hit = k;
-      if (hit < 0) return;
-      menuIdx = hit;
-    } else if (!game.pressed("a") && !game.pressed("start")) return;
-    game.sfx("ok");
-    game.go("play", saved && menuIdx === 0 ? saved : null);
+    if (loading || !titleMenu) return;
+    var keys = ["up", "down", "a", "start"];
+    for (var i = 0; i < keys.length; i++) if (game.pressed(keys[i])) { titleMenu.press(keys[i]); return; }
   },
-  draw: function (g) {
-    g.clear(g.PAPER);
-    drawTitlePicture(g);
-    g.window(20, 26, 120, 36);
-    g.text(T(STORY_TITLE), 80, 30, { align: "center" });
-    g.text(T(STORY_SUB), 80, 45, { align: "center", color: g.INK });
-    drawBox(g);
-    if (loading) { g.text("…", 80, BOX_Y + 8, { align: "center" }); return; }
-    var items = saved ? [T({ zh: "继续", en: "Continue" }), T({ zh: "从头开始", en: "Start over" })] : [T({ zh: "开始", en: "Start" })];
-    items.forEach(function (s, k) {
-      var r = titleRow(k), on = k === menuIdx;
-      if (on) g.rect(r.x, r.y, r.w, r.h, g.INK);
-      g.text(s, 80, r.y + 4, { align: "center", color: on ? g.PAPER : g.INK });
-    });
-    /* only a warning goes under the menu (the menu has one row then); the title has no B, so it teaches none */
-    var hint = unreadable ? { zh: "存档读不出，这次不存档", en: "Save unreadable: not saving" }
-      : newer ? { zh: "存档来自新版，这次不存档", en: "Newer save: not saving" } : null;
-    if (hint) g.text(T(hint), 80, 124, { align: "center", color: g.INK });
-  }
+  draw: function (g) { drawTitlePicture(g); },
+  exit: function () { titleUnmount(); }
 });
 
 game.start("title");

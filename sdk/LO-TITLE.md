@@ -15,7 +15,7 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 1. Keep an empty block before your own scripts, and run the bundler:
 
    ```html
-   <script data-lo-title="0.1.2"></script>
+   <script data-lo-title="0.2.0"></script>
    ```
 
    `node tools/bundle-app.mjs registry/apps/<id>` fills it with the released copy and writes a `data-lo-font` block
@@ -54,7 +54,9 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 
 | option | what it is |
 | --- | --- |
-| `art` | the picture, `{w, h, px}` tone indices. Leave the app's name out of it when you pass `title`. |
+| `art` | the picture, `{w, h, px, paint?, fps?}`. `px` is a `Uint8Array` of tone indices. Leave the app's name out of it when you pass `title`. |
+| `paint(px, t)` | optional `art` function called before each picture redraw, with the same `px` array and seconds since mounting. It must only write tone indices 0-3 into `px`, must not resize it, and should stay cheap. |
+| `fps` | optional `art` frame-rate cap for `paint` and picture redraws (default 30; 10–15 is enough for most scenes, like rain or stars). Menu motion still updates on every animation frame. |
 | `title` | optional `{text, sub?, x?, y?, w?}`: the name painted into the sky, four LCD pixels a font pixel (fewer when it is wider than `w`), and `sub` under it at half that size. `x`, `y`, `w` are in picture pixels; without `x` the name is centred. |
 | `items` | `[{label, status?, locked?, reason?}]`. `status` is the bar's line while that item is chosen (a run's level and cash). A `locked` item is a tone darker with a padlock; picking it shakes the word, shows `reason` on the bar for 1.5 s and calls `onLocked`, never `onPick`. |
 | `index` | the chosen item at first. |
@@ -62,6 +64,7 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 | `hint` | the keys, drawn after the up and down arrows this file draws (so leave the arrows out of the text). |
 | `maxScale` | optional: the largest size of the big word, in LCD pixels a font pixel (5 without it). |
 | `calm` | optional: the picture row from which the menu may cover it (default two thirds down). |
+| `focus` | optional: the picture row holding the subject; short screens: set focus to your subject's row. |
 | `onMove(i)`, `onPick(i)`, `onLocked(i)` | item `i` became the chosen one; was picked; was picked but is locked. Play the sounds here. |
 
 ## The layout
@@ -71,9 +74,32 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 - The fog starts a little above the calm row and is near ink behind the menu, so the words read on any picture.
   Draw the picture with its lower third calm (ground, water, a floor) and keep the name and the subject in the upper
   two thirds. The menu stands between the calm row and the bar when there is room, else it hangs off the bar.
+- On a short screen, `art.focus` can keep a subject in view: when that picture row would fall below the fog, the
+  picture is cropped from the top so the row sits about four picture pixels above the fog. This moves the picture
+  and its ground, but not the title text.
 - The big word is as large as fits the width while the menu keeps off the picture's upper 40 percent; `maxScale`
   caps it at 5 LCD pixels a font pixel unless the app asks for another size.
-- Every pixel is one of the four tones, written with `putImageData` (no `drawImage`, UI.md section 13.11). Frames run
-  only while something moves.
+- Every pixel is one of the four tones, written with `putImageData` (no `drawImage`, UI.md section 13.11). With a still
+  cover frames run only while something moves; with `paint`, the picture keeps animating while the canvas is on the
+  page. Animated frames pause while the page is hidden and stop on `destroy()`.
+
+## An animated cover
+
+Keep a base copy and redraw into the provided array on every call. This example adds four falling mid-tone rain streaks:
+
+```js
+var base = new Uint8Array(tones);
+var art = { w: 156, h: 156, px: new Uint8Array(base), fps: 20 };
+art.paint = function (px, t) {
+  px.set(base);
+  for (var i = 0; i < 4; i++) {
+    var x = 18 + i * 37, y = Math.floor((t * 24 + i * 31) % art.h);
+    for (var j = 0; j < 5 && y + j < art.h; j++) px[(y + j) * art.w + x] = 1;
+  }
+};
+```
+
+`paint` may change pixels but must not replace or resize the provided array. Keep it cheap: it runs repeatedly, and
+the resulting picture is redrawn with the same fog, dust, title and menu as a still cover.
 
 `registry/apps/lao-zhang` is the example.
