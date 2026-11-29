@@ -307,7 +307,9 @@ function titleMount() {
   }
   paint(px);
   titleMenu = LoTitle.mount(titleCanvas, {
-    art: { w: w, h: h, px: px, paint: paint },
+    /* focus: the platform's edge and the dad's place (rows 66-80): on a short screen the picture moves up so the
+       platform, not just the sky, stands above the fog; rain needs no more than 15 frames a second */
+    art: { w: w, h: h, px: px, paint: paint, focus: 69, fps: 15 },
     title: { text: T(STORY_TITLE), y: 29 },
     calm: 110,
     items: titleItems(),
