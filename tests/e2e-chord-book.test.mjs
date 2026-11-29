@@ -1847,11 +1847,126 @@ test("chord-book 1.6.0: the shapes overview in English", { skip, timeout: 60000 
   assert.deepEqual(errors, []);
 });
 
+/* ---------------- the real-world notes (1.6.2, #529, docs/design/chord-book.md 20) ---------------- */
+
+test("chord-book 1.6.2: a card's 现实用法 opens 场景 / 感觉 / 怎么弹, and B or 返回 goes back to the same cards", { skip, timeout: 60000 }, async (t) => {
+  for (const size of [SMALL, LARGE]) {
+    const { p, errors } = await open(t, { size });
+    await tap(p, "#prog");
+    const card = p.locator("#glist .card").first();
+    const why = await card.locator(".why").textContent();
+    const chips = await card.locator(".chips").textContent();
+    const play = await card.locator(".gplay").textContent();
+    const count = await p.locator("#glist .card").count();
+    const use = card.locator(".guse");
+    assert.ok(await use.isVisible(), "the In use button is under the why");
+    assert.equal(await use.textContent(), "现实用法");
+    const box = await use.boundingBox();
+    assert.ok(box.height >= 44, `the In use button is a 44 px target: ${box.height}`);
+    const width = await p.evaluate(() => {
+      const b = document.querySelector("#glist .card .guse").getBoundingClientRect();
+      const c = document.querySelector("#glist .card").getBoundingClientRect();
+      return { b: b.width, c: c.width };
+    });
+    assert.ok(width.b >= width.c - 1, "the button is as wide as the card");
+    const scroll = await p.evaluate(() => {
+      const g = document.getElementById("glist");
+      g.scrollTop = 100;
+      document.querySelector("#glist .card .guse").click();
+      return g.scrollTop;
+    });
+    assert.ok(scroll > 0, "the card list has somewhere to scroll");
+    assert.ok(await p.locator("#inuse").evaluate((e) => e.classList.contains("open")));
+    assert.equal(await text(p, "#ititle"), "流行四和弦 · C 大调");
+    assert.deepEqual(await p.locator("#ibody h3").allTextContents(), ["场景", "感觉", "怎么弹"]);
+    const ps = await p.locator("#ibody p").allTextContents();
+    assert.equal(ps.length, 3, "one paragraph a section");
+    for (const s of ps) assert.ok(s.trim().length > 10, `a non-empty section: ${s}`);
+    await fits(p, "#inuse", size, "in use");
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "no sideways scroll");
+    const body = await p.evaluate(() => {
+      const b = document.getElementById("ibody");
+      return { sh: b.scrollHeight, ch: b.clientHeight, oy: getComputedStyle(b).overflowY };
+    });
+    assert.equal(body.oy, "auto", "the page scrolls when its text needs it");
+    if (body.sh > body.ch + 1) {
+      await p.evaluate(() => { const b = document.getElementById("ibody"); b.scrollTop = b.scrollHeight; });
+      await p.waitForTimeout(80);
+      const last = await p.evaluate(() => {
+        const b = document.getElementById("ibody").getBoundingClientRect();
+        const ps = document.querySelectorAll("#ibody p");
+        const r = ps[ps.length - 1].getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, btop: b.top, bbottom: b.bottom };
+      });
+      assert.ok(last.top >= last.btop - 0.5 && last.bottom <= last.bbottom + 0.5, "the last section is reachable");
+    }
+    /* the page is a scroller: text taller than the screen can be scrolled to its end (no card is this long today) */
+    const tall = await p.evaluate(() => {
+      const b = document.getElementById("ibody");
+      const d = document.createElement("div");
+      d.style.height = "900px";
+      b.appendChild(d);
+      const sh = b.scrollHeight, ch = b.clientHeight;
+      b.scrollTop = b.scrollHeight;
+      const r = d.getBoundingClientRect(), br = b.getBoundingClientRect();
+      const seen = r.bottom <= br.bottom + 0.5;
+      b.scrollTop = 0; d.remove();
+      return { sh, ch, seen };
+    });
+    assert.ok(tall.sh > tall.ch, `the body is taller than the screen: ${tall.sh} / ${tall.ch}`);
+    assert.ok(tall.seen, "and it scrolls to the end");
+    /* while it is open the other keys do nothing: no focus, no play, no stop */
+    await p.evaluate(() => { window.__press("down"); window.__press("a"); window.__press("right"); });
+    await p.waitForTimeout(80);
+    assert.ok(await p.locator("#inuse").evaluate((e) => e.classList.contains("open")), "the page stays");
+    assert.equal(await p.locator("#glist .card.focus").count(), 0, "no card is focused behind it");
+    assert.equal(await card.locator(".gplay").textContent(), play, "nothing started playing");
+    /* B closes the notes first, the card list stays, and a second B closes the list */
+    await p.evaluate(() => window.__press("b"));
+    await p.waitForTimeout(80);
+    assert.ok(!(await p.locator("#inuse").evaluate((e) => e.classList.contains("open"))), "B closes the notes");
+    assert.ok(await p.locator("#progs").evaluate((e) => e.classList.contains("open")), "the cards stay behind");
+    assert.equal(await p.locator("#glist .card").count(), count, "the same cards");
+    assert.equal(await card.locator(".why").textContent(), why, "the card's why is unchanged");
+    assert.equal(await card.locator(".chips").textContent(), chips, "its chords are unchanged");
+    assert.equal(await card.locator(".gplay").textContent(), play, "its Play button is unchanged");
+    assert.equal(await p.evaluate(() => document.getElementById("glist").scrollTop), scroll, "the same scroll");
+    await p.evaluate(() => window.__press("b"));
+    assert.ok(!(await p.locator("#progs").evaluate((e) => e.classList.contains("open"))), "a second B closes the cards");
+    /* 返回 does the same */
+    await tap(p, "#prog");
+    await tap(p, p.locator("#glist .card").first().locator(".guse"));
+    await tap(p, "#iback");
+    assert.ok(!(await p.locator("#inuse").evaluate((e) => e.classList.contains("open"))), "返回 closes the notes");
+    assert.ok(await p.locator("#progs").evaluate((e) => e.classList.contains("open")), "and returns to the cards");
+    assert.deepEqual(errors, []);
+  }
+});
+
+test("chord-book 1.6.2: the real-world notes in English", { skip, timeout: 60000 }, async (t) => {
+  for (const size of [SMALL, LARGE]) {
+    const { p, errors } = await open(t, { lang: "en", size });
+    await tap(p, "#prog");
+    const card = p.locator("#glist .card").first();
+    assert.equal(await card.locator(".guse").textContent(), "In use");
+    await tap(p, card.locator(".guse"));
+    assert.equal(await text(p, "#ititle"), "Pop four · C major");
+    assert.deepEqual(await p.locator("#ibody h3").allTextContents(), ["Where", "Feel", "How"]);
+    const ps = await p.locator("#ibody p").allTextContents();
+    assert.equal(ps.length, 3);
+    for (const s of ps) assert.ok(s.trim().length > 10, `a non-empty section: ${s}`);
+    await fits(p, "#inuse", size, "English in use");
+    await p.evaluate(() => window.__press("b"));
+    assert.ok(await p.locator("#progs").evaluate((e) => e.classList.contains("open")), "B returns to the cards");
+    assert.deepEqual(errors, []);
+  }
+});
+
 /* ---------------- the help screen (1.5.3, docs/design/chord-book.md 17) ---------------- */
 
 test("chord-book 1.5.3: the picker's 说明 row opens ten scrolling sections; B and 返回 go back to the picker", { skip, timeout: 60000 }, async (t) => {
   const terms = ["框图", "指板", "度数", "即兴", "常用", "把位", "开放", "延伸音", "避免音", "Shell", "Drop 2", "Rootless",
-    "只看主和弦", "变调夹", "实际", "临时按法", "扫弦", "分解", "静音", "指法", "音色"];
+    "只看主和弦", "变调夹", "实际", "临时按法", "扫弦", "分解", "静音", "指法", "音色", "现实用法"];
   for (const size of [SMALL, LARGE]) {
     const { p, errors } = await open(t, { size });
     await tap(p, "#chord");
@@ -1905,7 +2020,7 @@ test("chord-book 1.5.3: the help screen in English", { skip, timeout: 60000 }, a
     assert.equal(await text(p, "#htitle"), "Help");
     await fits(p, "#help", size, "English help");
     const all = await text(p, "#hbody");
-    for (const term of ["Reading the picture", "Tonic only", "Temporary shape", "Rootless", "Tone"]) assert.ok(all.includes(term), term);
+    for (const term of ["Reading the picture", "Tonic only", "Temporary shape", "Rootless", "Tone", "In use"]) assert.ok(all.includes(term), term);
     assert.deepEqual(errors, []);
   }
 });

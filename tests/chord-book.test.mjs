@@ -518,6 +518,29 @@ test("progressions: the other chords are played near the hand's fret, the common
   assert.ok(Math.abs(near7.pos - 7) <= Math.abs(g[0].pos - 7));
 });
 
+/* 1.6.2 (#529): the real-world notes are a second layer beside why, so the words in it are checked for shape and for
+   being each card's own; song names are a reviewer's job, not a regex's (docs/design/chord-book.md 20) */
+test("progressions 1.6.2: every card has its own where / feel / how in both languages, short and on one line", () => {
+  const seen = { where: new Map(), feel: new Map(), how: new Map() };
+  for (const p of P.LIST) {
+    assert.ok(p.use && typeof p.use === "object", `${p.id} has use`);
+    assert.ok(p.why.zh && p.why.en, `${p.id} keeps its why`);
+    for (const f of ["where", "feel", "how"]) {
+      assert.ok(p.use[f] && typeof p.use[f] === "object", `${p.id}.use.${f}`);
+      for (const l of ["zh", "en"]) {
+        const s = p.use[f][l];
+        assert.equal(typeof s, "string", `${p.id}.use.${f}.${l} is a string`);
+        assert.ok(s.trim().length >= 8, `${p.id}.use.${f}.${l} says something`);
+        assert.ok(s.length <= (l === "zh" ? 80 : 240), `${p.id}.use.${f}.${l} is short: ${s.length}`);
+        assert.ok(!s.includes("\n"), `${p.id}.use.${f}.${l} is one line`);
+        const key = `${l}|${s}`;
+        assert.ok(!seen[f].has(key), `${p.id}.use.${f}.${l} is its own: ${seen[f].get(key)} says the same`);
+        seen[f].set(key, p.id);
+      }
+    }
+  }
+});
+
 test("the tonic filter's data: C has 15 cards and 12 with C as the tonic; Bdim has none (1.4.5)", () => {
   /* 1.4.7's three cards and 1.4.9's four belong to the new qualities, so C major (quality "") is not in them and
      its own counts do not move */

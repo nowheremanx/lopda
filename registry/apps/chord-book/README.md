@@ -3,12 +3,12 @@
 A guitar chord dictionary for Lo-PDA. This version covers **32 chord qualities plus slash chords, in standard tuning
 (EADGBE) only, with a capo from 0 to 12, and an optional jazz layer (All / Jazz)**; other tunings and a left-handed
 layout are not planned yet. It has 65 hand-written open and slash shapes, 35 hand-written jazz shapes, up to 24
-voicings each, four pictures of a chord, 32 common progressions with a note on why each works, a scale view for
-improvising, a finder that names the chord your fingers make, and a scrolling help screen that explains the terms the
-four pictures, the picker and the finder use (1.5.3). Sound is a plucked string made in the app: a 2.5 s
-Karplus-Strong buffer with a 3 ms pick and a 75 ms raised-cosine fade at its end, in three voices (1.6.1) — Steel
-(the 1.5.1 sound, default), Nylon and Electric clean — six strings at 0.08 each under a 0 / 0.30 / 0.55 master
-(0.264 at Mid), and a short PAD.music arpeggio when no AudioContext can be made.
+voicings each, four pictures of a chord, 32 common progressions with a note on why each works and a page of real-world
+notes (1.6.2), a scale view for improvising, a finder that names the chord your fingers make, and a scrolling help
+screen that explains the terms the four pictures, the picker and the finder use (1.5.3). Sound is a plucked string made
+in the app: a 2.5 s Karplus-Strong buffer with a 3 ms pick and a 75 ms raised-cosine fade at its end, in three voices
+(1.6.1) — Steel (the 1.5.1 sound, default), Nylon and Electric clean — six strings at 0.08 each under a 0 / 0.30 / 0.55
+master (0.264 at Mid), and a short PAD.music arpeggio when no AudioContext can be made.
 
 This file says where things are and what must not break. Why things are the way they are is in
 [`docs/design/chord-book.md`](../../../docs/design/chord-book.md) (the design, section 13 for each version's changes) and
@@ -24,7 +24,7 @@ This file says where things are and what must not break. Why things are the way 
 | `src/chords.js` | Note names, the 32 qualities, name parsing and spelling, the hand-written shapes, the voicing generator, the jazz layer (`JAZZ_FIXED`, `jazzVoicings`, `canJazz`), fingers, scores, sorting, naming a voicing (`identify`), each string's note and degree | yes |
 | `src/draw.js` | The four pictures as tone buffers (0 ink, 1 dark, 2 mid, 3 paper), their hit tests, and `paint` onto a canvas | yes, except `paint` |
 | `src/guitar.js` | The Karplus-Strong string and the strum, with the app's own AudioContext | no |
-| `src/progs.js` | The progressions table and its why-it-works notes; `forChord` finds and spells the ones a chord is in | yes |
+| `src/progs.js` | The progressions table, its why-it-works notes and each card's real-world notes; `forChord` finds and spells the ones a chord is in | yes |
 | `src/scales.js` | The improv view's scales per quality, the four kinds of note, picking the mode from a key | yes |
 | `src/app.js` | Screens, keys, the save | no |
 
@@ -159,6 +159,30 @@ visit starts with all cards. The row appears only when there is a mix to choose 
 (Bdim is only vii° of the circle) or with every card already tonic (Cmaj7's two) hides it and disables the button, so the
 filter never leaves an empty screen or does nothing (1.4.5).
 
+Each card's `.why` is followed by a full-width 44 px `现实用法 / In use` button; see the real-world notes below (1.6.2).
+
+### Real-world notes (1.6.2)
+
+Every card carries a second text beside `why`: `use: {where, feel, how}` in both languages (`src/progs.js`). **场景 /
+Where** is the genre, era or scene a progression turns up in; **感觉 / Feel** is tempo and groove (straight or shuffle, a
+bar or two beats a chord, strummed, picked or held; the twelve-bar blues keeps its 4-2-2-1-1-2 count); **怎么弹 / How** is
+one or two practical moves (a substitution, a turnaround, a bass line, a half-step voice move, an extension, dynamics),
+chosen from that card's own chords. A field is one or two short sentences.
+
+Under the `why`, the `现实用法 / In use` button (`.guse`, no drop shadow) opens `#inuse`, a `.screen` between `#progshapes`
+and `#finder`: a 返回 header with the card's name · key · `变调夹 n`, and a scrolling `#ibody` of three `h3` + `p`
+sections (场景 / 感觉 / 怎么弹, or Where / Feel / How). `openInUse(n)` reads `gshown[n]`, so it follows the tonic filter;
+the card list stays open behind, and B or 返回 closes the notes first (a second B closes the list). Nothing is rebuilt and
+`playProg` is untouched: a running 听 keeps going under the page, and the return is the same cards, filter and scroll.
+While the page is open the other keys do nothing.
+
+**No names.** The only work named anywhere in the app is Pachelbel's Canon (public domain, already in that card's `why`);
+the real-world notes name genres and eras only, never songs, artists, albums, lyrics or a recognisable melody. They say a
+choice is common or worth trying, never "correct".
+
+The optional 6–8 extra cards in #529 are deferred; adding them later means appending to `LIST` with `why` and `use`, and
+leaves the 32 cards, the default list and the hash `2099df65` alone.
+
 ### The shapes overview (1.6.0)
 
 A card's 指法 / Shapes button opens `#progshapes`, a full-screen scrolling two-column grid with one cell per chord, in card
@@ -216,8 +240,8 @@ disabled with `这个和弦没有按法`. B closes the overview before it closes
 ## Data that is ours
 
 Nothing comes from an outside chord database. The shapes in `chords.js` are hand-written. The rest are generated and
-scored. The progression notes and the scale explanations are our own words. A progression or a mode is not anyone's
-property; songs are not named.
+scored. The progression notes, the real-world notes and the scale explanations are our own words. A progression or a
+mode is not anyone's property; songs are not named.
 
 `scales.js` writes the avoid notes by hand per chord and scale instead of deriving them from one rule, because the
 textbook exceptions matter. A b9 over a dominant chord is a tension. The 3 over a sus4 is avoided although it sits
@@ -250,7 +274,9 @@ node --test tests/e2e-chord-book.test.mjs            # the screens in Chromium; 
 
 - **Unit tests:** `tests/chord-book.test.mjs` checks the shapes, the golden first choices for common chords, the
   generator's rules, the jazz families' rules and quotas, the default list's FNV-1a hash, the progressions, the degree
-  names, the hit tests and the scales. A fake AudioContext (no real sound) checks the 1.5.1 buffer: its end fades,
+  names, the hit tests and the scales. It also checks the 1.6.2 real-world notes: all 32 cards have `where`, `feel` and
+  `how` in zh and en, non-empty and one line, within 80 (Chinese) and 240 (English) characters, and no card repeats
+  another's words in the same field. A fake AudioContext (no real sound) checks the 1.5.1 buffer: its end fades,
   every sample stays within ±1, `interrupted` is resumed, and without a context the fallback MML is built. It also
   checks the 1.6.1 voices: Steel is the default and rebuilds byte for byte, Nylon and Electric clean are new buffers
   of the same 2.5 s with their own samples, every buffer peaks at 1, a tone past 2 clamps, and each change clears the
@@ -263,7 +289,9 @@ node --test tests/e2e-chord-book.test.mjs            # the screens in Chromium; 
   the small screen, B closing the overview before the progressions, the capo shape and the jazz shape, and the English
   words. The tone row (1.6.1) is checked at both sizes: three 44 px buttons, the default Steel, Nylon and Electric
   clean taking effect and being saved, the selection surviving a close and a reload, an old save and `tone: 7` falling
-  back to Steel, and the English words.
+  back to Steel, and the English words. The real-world notes (1.6.2) are checked at both sizes: the card's 44 px
+  `现实用法` button opening `#inuse`, its title, the three 场景 / 感觉 / 怎么弹 sections, no sideways overflow, B and 返回
+  closing it first while the cards' why, chips, Play and scroll stay put, and the English Where / Feel / How.
 - **Phone:** the PR preview link opens the app on a phone. iPhone Safari is the target that matters.
 
 A change to this app alone needs no runtime version bump. Bump `version` in `manifest.json` and add a line to the
