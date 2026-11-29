@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-11-28",
+  "generated": "2026-11-29",
   "apps": [
     {
       "spec": "lopda/1",
@@ -568,7 +568,7 @@
         "0333112033333330",
         "0000000000000000"
       ],
-      "version": "2.1.0",
+      "version": "2.2.0",
       "released": "2026-10-16",
       "updated": "2026-11-28",
       "description": "倾斜机身让小钢珠滚过花园、地窖和钟楼十二关：捡宝石、点亮存档点、绕开慢吞吞的甲虫，别掉进洞。也能用方向键推。",
@@ -588,8 +588,8 @@
         "motion"
       ],
       "path": "apps/tilt-maze/index.html",
-      "sha256": "a8218786b61aaac3374664aab37e9aa8d5a8c61d2a219c2db377430bbd7f7892",
-      "bytes": 109410
+      "sha256": "60156a4e4ec3ad7c6bec713b0af0e544416c5829010423a1e77104c4e1c5a3fc",
+      "bytes": 146839
     },
     {
       "spec": "lopda/1",
