@@ -34,7 +34,13 @@ export function boot(file, opt = {}) {
       addEventListener(type, f) { (elListeners[type] = elListeners[type] || []).push(f); },
       removeEventListener(type, f) { const a = elListeners[type] || []; const i = a.indexOf(f); if (i >= 0) a.splice(i, 1); },
       appendChild() {}, setPointerCapture() {},
-      getContext: () => ctx2d, getBoundingClientRect: () => rect
+      getContext: () => Object.assign({}, ctx2d, {
+        putImageData(img, x, y) {
+          if (node.className === "lotitle") return;
+          hashes.push(createHash("sha256").update(img.data).digest("hex").slice(0, 16));
+          if (opt.onPut) opt.onPut(img, x, y);
+        }
+      }), getBoundingClientRect: () => rect
     };
     created.push(node);
     return node;
@@ -46,7 +52,7 @@ export function boot(file, opt = {}) {
     console, performance, KeyboardEvent, atob, btoa,
     document: { createElement: el, body: el(), head: el(), documentElement: el(), getElementById: () => el(),
       querySelector: (sel) => (sel === "canvas" ? created.find((n) => n.tag === "canvas") || null : null),
-      addEventListener() {} },
+      addEventListener() {}, removeEventListener() {} },
     innerWidth: 160, innerHeight: 144, devicePixelRatio: 1,
     requestAnimationFrame: (f) => { raf.push(f); return raf.length; },
     addEventListener: (type, f) => { (listeners[type] = listeners[type] || []).push(f); },

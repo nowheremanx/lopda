@@ -23,12 +23,14 @@ var CAST = STORY.CAST;
 var profile = { best: {}, cleared: {}, story: 0, truth: false, endings: {}, finaled: false };
 var loaded = false;
 var canSave = true;   /* false when the save could not be read: then nothing is written over it (SPEC.md 8) */
+var profilePresent = false;
 
 function tt(zh, en) { return T({ zh: zh, en: en }); }
 
 var TX = {
   title: { zh: "滥竽充数", en: "Fake Yu" },
   subtitle: { zh: "南郭先生升职记", en: "The royal orchestra" },
+  titleFirst: { zh: "到线按 A，睁眼停", en: "Play; stop on eyes" },
   story: { zh: "故事", en: "Story" },
   storyStart: { zh: "开始故事", en: "Begin story" },
   storyContinue: { zh: "继续故事", en: "Continue" },
@@ -192,6 +194,7 @@ function bandEnding(key) {
 /* ---------- save ---------- */
 function loadProfile() {
   return game.load(SAVE_KEY).then(function (v) {
+    profilePresent = !!v;
     if (v && typeof v === "object") {
       profile.best = v.best || {};
       profile.cleared = v.cleared || {};
@@ -204,7 +207,7 @@ function loadProfile() {
     loaded = true;
   }).catch(function () { canSave = false; loaded = true; });
 }
-function saveProfile() { if (canSave) game.save(SAVE_KEY, profile); }
+function saveProfile() { if (canSave) { profilePresent = true; game.save(SAVE_KEY, profile); } }
 function clearedCount() { var n = 0; SONGS.forEach(function (s) { if (profile.cleared[s.id]) n++; }); return n; }
 function endingsCount() { var n = 0; Object.keys(profile.endings).forEach(function (k) { if (profile.endings[k]) n++; }); return n; }
 function rankLetter(acc, miss, suspicion, failed) {
@@ -223,8 +226,7 @@ function venueOf(i) { return SONGS[i].venue || "hall"; }
 game.scene("boot", {
   enter: function () {
     bandView.mode = "quiet"; bandView.status = null;
-    if (loaded) { game.go("title", null, { fade: false }); return; }
-    loadProfile().then(function () { game.go("title", null, { fade: false }); });
+    game.go("title", null, { fade: false });
   },
   draw: function (g) {
     g.clear(PAPER);
@@ -234,78 +236,128 @@ game.scene("boot", {
 });
 
 /* ---------- title ---------- */
-var titleSel = 0, titleLock = 0;
-function titleItems() {
-  var items = [profile.story >= SONGS.length ? T(TX.curtain) : profile.story > 0 ? T(TX.storyContinue) : T(TX.storyStart), T(TX.songs), T(TX.howto)];
-  if (profile.finaled) items.push(T(TX.encore));
-  return items;
+var titleCanvas = null, titleMenu = null, titleActs = [], titleMoved = false, titleBusy = false;
+function titleSpec() {
+  var loading = !loaded, storyLabel = profile.story >= SONGS.length ? T(TX.curtain)
+    : profile.story > 0 ? T(TX.storyContinue) : T(TX.storyStart);
+  var items = [], acts = [];
+  items.push(loading
+    ? { label: storyLabel, locked: true, reason: tt("读取中…", "Loading…") }
+    : { label: storyLabel, status: canSave && profilePresent ? T(TX.progress, {
+      act: T(TX.actShort, { n: Math.min(3, SONGS[Math.min(profile.story, SONGS.length - 1)].act) }),
+      chapter: T(TX.chapterShort, { n: Math.min(profile.story + 1, SONGS.length) })
+    }) : "" });
+  acts.push("story");
+  items.push(loading
+    ? { label: T(TX.songs), locked: true, reason: tt("读取中…", "Loading…") }
+    : { label: T(TX.songs), status: profilePresent ? T(TX.progress, {
+      act: T(TX.actShort, { n: Math.min(3, SONGS[Math.min(profile.story, SONGS.length - 1)].act) }),
+      chapter: T(TX.chapterShort, { n: Math.min(profile.story + 1, SONGS.length) })
+    }) : "" });
+  acts.push("songs");
+  items.push({ label: T(TX.howto) }); acts.push("help");
+  if (loading || profile.finaled) {
+    items.push(loading
+      ? { label: T(TX.encore), locked: true, reason: tt("读取中…", "Loading…") }
+      : { label: T(TX.encore) });
+    acts.push("encore");
+  }
+  return {
+    items: items,
+    acts: acts,
+    index: 0,
+    note: !loaded ? "" : !canSave ? T(TX.saveUnread)
+      : profilePresent ? T(TX.endingsSeen, { e: endingsCount() }) : T(TX.titleFirst),
+    hint: tt("选 · A 确定", "A picks")
+  };
+}
+function titleRefresh() {
+  if (!titleMenu) return;
+  var at = titleMenu.index(), was = titleActs[at], e = titleSpec();
+  var next = titleMoved ? e.acts.indexOf(was) : 0;
+  titleActs = e.acts;
+  titleMenu.set({ items: e.items, note: e.note, index: next >= 0 ? next : Math.min(at, e.items.length - 1) });
+}
+function titleDraw(g, time) {
+  var beat = time * 0.8;
+  ART.hall(g, beat, { happy: clearedCount() === SONGS.length, kingEye: 0, petals: true, spot: true });
+  /* The former title's paper name plate stays as part of the illustration; LoTitle supplies its lettering. */
+  g.window(14, 16, 132, 40);
+  ART.player(g, 8, 56, { mood: "sly" });
+  ART.conductor(g, 132, 57, beat);
+  ART.musician(g, 48, 60, "sheng", beat, "");
+  ART.musician(g, 66, 60, "qin", beat + 0.1, "");
+  ART.musician(g, 84, 60, "drum", beat + 0.2, "");
+  ART.musician(g, 104, 60, "flute", beat + 0.3, "");
+}
+function titleUnmount() {
+  if (titleMenu && titleMenu.destroy) titleMenu.destroy();
+  titleMenu = null; titleActs = [];
+  if (titleCanvas && titleCanvas.parentNode) titleCanvas.parentNode.removeChild(titleCanvas);
+  titleCanvas = null;
+}
+function titleMount() {
+  if (titleMenu || typeof LoTitle === "undefined") return;
+  titleCanvas = document.createElement("canvas");
+  titleCanvas.className = "lotitle";
+  titleCanvas.style.cssText = "position:fixed;left:0;top:0;width:100%;height:100%;z-index:10000;display:block;image-rendering:pixelated;touch-action:none";
+  document.body.appendChild(titleCanvas);
+  var e = titleSpec(), px = new Uint8Array(160 * 144);
+  titleActs = e.acts;
+  titleMoved = false;
+  titleDraw(game.g, game.time);
+  for (var y = 0; y < 144; y++) for (var x = 0; x < 160; x++) px[y * 160 + x] = 3 - game.g.get(x, y);
+  /* LoTitle crops the picture up around the players on a short phone, carrying this original plate with it. */
+  var titleY = window.innerHeight < 400 ? 4 : 18;
+  titleMenu = LoTitle.mount(titleCanvas, {
+    art: {
+      w: 160, h: 144, px: px, fps: 15,
+      focus: 84,
+      paint: function (out) {
+        for (var py = 0; py < 144; py++) for (var x = 0; x < 160; x++) out[py * 160 + x] = 3 - game.g.get(x, py);
+      }
+    },
+    title: { text: T(TX.title), y: titleY, w: 126 },
+    items: e.items,
+    index: e.index,
+    note: e.note,
+    hint: e.hint,
+    onMove: function () { titleMoved = true; game.sfx("move"); },
+    onPick: function (i) { game.sfx("tap"); titlePick(i); },
+    onLocked: function () { game.sfx("err"); }
+  });
+}
+var profileReading = false;
+function titlePick(i) {
+  if (titleBusy) return;
+  var act = titleActs[i];
+  /* how to play needs no save; the rest waits for it */
+  if (!act || (!loaded && act !== "help")) return;
+  titleBusy = true;
+  titleUnmount();
+  if (act === "story") startStory();
+  else if (act === "songs") game.go("select");
+  else if (act === "help") game.go("howto");
+  else if (act === "encore") game.go("select", { encore: true });
 }
 game.scene("title", {
   enter: function () {
-    titleSel = 0;
-    titleLock = game.time + 0.12;
+    titleBusy = false;
     game.musicStop();
     game.ambience(null);
     bandVenue("hall");
+    titleUnmount();
+    titleMount();
+    /* one read at a time: coming back from how to play before the save arrived must not start another */
+    if (!loaded && !profileReading) { profileReading = true; loadProfile().then(function (v) { profileReading = false; titleRefresh(v); }, function () { profileReading = false; }); }
   },
   update: function () {
-    var items = titleItems(), n = items.length;
-    var d = game.dir().y;
-    if (d) { titleSel = (titleSel + d + n) % n; game.sfx("move"); }
-    var canGo = game.time >= titleLock;
-    var go = canGo && (game.pressed("a") || game.pressed("start"));
-    var rowH = n === 4 ? 14 : 16, startY = n === 4 ? 89 : 92, boxY = n === 4 ? 84 : 86, boxH = n === 4 ? 59 : 57;
-    if (canGo && game.pointer.pressed && stageTap(game.pointer) && game.pointer.y >= boxY && game.pointer.y < boxY + boxH) {
-      var i = Math.floor((game.pointer.y - startY) / rowH);
-      if (i >= 0) { titleSel = Math.min(n - 1, i); go = true; }
-    }
-    if (go) {
-      game.sfx("tap");
-      if (titleSel === 0) startStory();
-      else if (titleSel === 1) game.go("select");
-      else if (titleSel === 2) game.go("howto");
-      else game.go("select", { encore: true });
-    }
+    if (titleBusy || !titleMenu) return;
+    var keys = ["up", "down", "a", "start"];
+    for (var i = 0; i < keys.length; i++) if (game.pressed(keys[i])) { titleMenu.press(keys[i]); return; }
   },
-  draw: function (g) {
-    var beat = game.time * 0.8;
-    ART.hall(g, beat, { happy: clearedCount() === SONGS.length, kingEye: 0, petals: true, spot: true });
-    /* title strip: the top line sits 2 px lower, with paper to spare above it;
-       the strip grows with it so the plaque below keeps its bottom row at 55 */
-    g.rect(0, 0, 160, 16, PAPER);
-    g.rect(0, 15, 160, 1, INK);
-    g.text(T(TX.titleKeys), 5, 4, { color: DARK });
-    g.text(T(TX.endingCount, { e: endingsCount() }), 155, 4, { align: "right", color: DARK });
-    /* the plaque */
-    g.window(14, 16, 132, 40);
-    g.text(T(TX.title), 80, 17, { align: "center" });
-    g.text(T(TX.subtitle), 80, 30, { align: "center", color: DARK });
-    var actN = Math.min(3, SONGS[Math.min(profile.story, SONGS.length - 1)].act);
-    if (!canSave) g.text(T(TX.saveUnread), 80, 43, { align: "center" });
-    else g.text(T(TX.progress, {
-      act: T(TX.actShort, { n: actN }),
-      chapter: T(TX.chapterShort, { n: Math.min(profile.story + 1, SONGS.length) })
-    }), 80, 43, { align: "center", color: DARK });
-    /* two would-be musicians */
-    ART.player(g, 8, 56, { mood: "sly" });
-    ART.conductor(g, 132, 57, beat);
-    ART.musician(g, 48, 60, "sheng", beat, "");
-    ART.musician(g, 66, 60, "qin", beat + 0.1, "");
-    ART.musician(g, 84, 60, "drum", beat + 0.2, "");
-    ART.musician(g, 104, 60, "flute", beat + 0.3, "");
-    /* menu: 16 px rows, or 14 px when Encore adds a fourth row */
-    var items = titleItems(), n = items.length;
-    var rowH = n === 4 ? 14 : 16, startY = n === 4 ? 89 : 92, boxY = n === 4 ? 84 : 86, boxH = n === 4 ? 59 : 57;
-    g.rect(6, boxY, 148, boxH, PAPER);
-    g.frame(6, boxY, 148, boxH, INK);
-    for (var i = 0; i < n; i++) {
-      var y = startY + i * rowH;
-      if (i === titleSel) {
-        g.rect(9, y - 1, 142, rowH - 1, INK);
-        g.text(items[i], 80, y, { align: "center", color: PAPER });
-      } else g.text(items[i], 80, y, { align: "center" });
-    }
-  }
+  draw: function (g) { titleDraw(g, game.time); },
+  exit: function () { titleUnmount(); }
 });
 function startStory() {
   /* all ten tunes played but the curtain never called (B or HOME on the last result): the story goes on to its
