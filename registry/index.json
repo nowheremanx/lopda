@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-11-28",
+  "generated": "2026-11-29",
   "apps": [
     {
       "spec": "lopda/1",
@@ -747,7 +747,7 @@
         "..000..0....0...",
         ".........000...."
       ],
-      "version": "1.7.0",
+      "version": "1.8.0",
       "released": "2026-10-19",
       "updated": "2026-11-28",
       "description": "学习平假名和片假名（含浊音、半浊音），听发音，四选一小测，每天复习到期假名。",
@@ -764,8 +764,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/kana-cards/index.html",
-      "sha256": "ccd8d5e22d8aef224b8349e70618d6fb4481b9473c3315ff5c05cb690954c6ef",
-      "bytes": 64115
+      "sha256": "c506f50efc5a4ca6d54a9d46a9ab2f631c268369ecc41fbfbe0d8c38e1ddaffa",
+      "bytes": 114003
     },
     {
       "spec": "lopda/1",

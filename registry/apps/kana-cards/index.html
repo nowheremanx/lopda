@@ -11,7 +11,7 @@
   /* the 331 x 359 numbers are the defaults; layout.js replaces them for the stage the app got.
      --content is 307 (331 px minus main's padding and a 2 px margin), the width the smallest
      stage really gets, so the first frame is already the right size */
-  :root { --content: 307px; --cardw: 307px; --gap: 6px; --row: 44px; --cover: 160px;
+  :root { --content: 307px; --cardw: 307px; --gap: 6px; --row: 44px;
     --cell: 56px; --kana-cell: 25px; --roma-cell: 12px; --card: 146px; --kana-card: 76px;
     --qcard: 72px; --qkana: 48px; --qrow: 44px; }
   @media (max-height: 390px) {
@@ -19,6 +19,8 @@
   }
   header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 5px; padding: 5px 7px; border-bottom: 2px solid #1f2a14; font-size: 14px; }
   header b { font-size: 15px; letter-spacing: 1px; }
+  body.home header #title { display: none; }
+  body.home header #script { margin-left: auto; }
   /* the right slot shows a position in the table while browsing and the question number in a quiz */
   #count, #qnum { flex: none; text-align: right; white-space: nowrap; }
   #count { width: 6ch; }
@@ -91,35 +93,20 @@
   body.list #reference { display: grid; align-content: start; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   body.list #card, body.list #prompt, body.list #options, body.list #controls, body.list #status { display: none; }
   body.card #reference, body.card #refwrap, body.quiz #reference, body.quiz #refwrap { display: none; }
-  /* the home screen: the cover and three rows, the way a handheld opens */
-  #home { display: none; flex-direction: column; align-items: stretch; gap: var(--gap); width: 100%; max-width: var(--content); }
+  /* the fog title fills the stage below the script switch in the header */
+  #home { display: none; flex: 1; min-height: 0; width: 100%; }
   body.home #home { display: flex; }
-  body.home main, body.tally main { justify-content: flex-start; }
+  body.home main { padding: 0; }
+  body.home #meta, body.home #status { display: none; }
+  #home canvas.lotitle { display: block; width: 100%; height: 100%; background: #a3ad7e; touch-action: none; }
+  body.tally main { justify-content: flex-start; }
   /* a stage with room centres the screen instead of hanging it under the header */
   @media (min-height: 460px) {
     body.home main, body.tally main, body.quiz main { justify-content: center; }
   }
   body.home #card, body.home #prompt, body.home #options, body.home #refwrap, body.home #controls,
   body.tally #card, body.tally #prompt, body.tally #options, body.tally #refwrap, body.tally #controls { display: none; }
-  /* the cover at whole picture pixels (160, 320), its name on its flat dark corner */
-  #cover { position: relative; flex: none; align-self: center; width: var(--cover); height: var(--cover); }
-  #cover canvas { display: block; width: var(--cover); height: var(--cover); image-rendering: pixelated; }
-  #appname { position: absolute; left: calc(var(--cover) / 16); top: calc(var(--cover) / 16); color: #a3ad7e;
-    font-size: calc(var(--cover) / 10); font-weight: bold; letter-spacing: calc(var(--cover) / 80); text-shadow: 1px 1px 0 #1f2a14; }
-  #rows { display: flex; flex-direction: column; gap: var(--gap); }
-  /* a short screen (331 x 359) has no room for the picture above the rows: they stand beside it */
-  @media (max-height: 459px) {
-    #home { flex-direction: row; flex-wrap: wrap; align-items: flex-start; max-width: var(--content); }
-    #cover { align-self: flex-start; }
-    #rows { flex: 1; min-width: 0; }
-    #rows .row { padding: 0 6px; font-size: 14px; }
-    #streak { width: 100%; }
-  }
-  #rows .row { min-height: var(--row); display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px; background: #a3ad7e; color: #1f2a14; font-size: 15px; text-align: left; }
-  #rows .row.selected { background: #1f2a14; color: #a3ad7e; }
-  /* the stamp on a finished day is drawn, not typed: a bordered box, tipped a little */
-  #stamp { display: none; flex: none; border: 2px solid currentColor; padding: 0 3px; font-size: 11px; letter-spacing: 1px; transform: rotate(-6deg); }
-  #streak { color: #4a5a32; font-size: 13px; text-align: center; }
+  body.home #home { align-items: stretch; }
   /* the tally after a review */
   #tally { display: none; flex-direction: column; align-items: center; justify-content: center; gap: 9px; width: 100%; max-width: var(--content); text-align: center; }
   body.tally #tally { display: flex; flex: 1; }
@@ -141,13 +128,6 @@
 <main>
   <div id="meta"><span id="mode">首页</span><span id="guide">↑↓ 选择 · A 打开 · SELECT 切假名</span></div>
   <section id="home">
-    <div id="cover"><canvas id="cover-art" width="160" height="160" aria-hidden="true"></canvas><div id="appname">五十音图</div></div>
-    <div id="rows">
-      <button id="row-review" class="row" type="button"><span id="review-label">今天复习 8 个</span><span id="stamp">完了</span></button>
-      <button id="row-table" class="row" type="button"><span id="table-label">五十音表</span></button>
-      <button id="row-quiz" class="row" type="button"><span id="quiz-label">小测</span></button>
-    </div>
-    <div id="streak">连续 0 天</div>
   </section>
   <section id="tally" aria-live="polite"></section>
   <section id="card" aria-live="polite">
@@ -169,12 +149,800 @@
   </div>
   <div id="status" aria-live="polite"></div>
 </main>
+<script data-lo-title="0.2.0">
+/* lo-title.js 0.2.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+ *
+ * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
+ * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
+ * a sign: a paper-to-mid gradient, an ink outline and a drop shadow. The words before and after it are small and
+ * dim. A move rolls the big word out and the next one in. Under it an ink bar holds one live line (the chosen item's
+ * status, a locked item's reason, or the note) and the keys. The app's name may be painted into the sky the same way.
+ *
+ * Everything is drawn into one canvas with putImageData, in the four tones, with the lopix12 pixel font (the
+ * data-lo-font block that tools/bundle-app.mjs writes after this one calls LoTitle.font). Nothing here touches PAD:
+ * the app passes its button presses in with press(), so it keeps one PAD.on("press") of its own.
+ *
+ *   var menu = LoTitle.mount(canvas, {
+ *     art: { w: 156, h: 156, px: tones, paint: function (px, t) {} }, // optional animation; tone indices 0-3
+ *     title: { text: "矿工老张", sub: "钩金子", x: 17, y: 6, w: 86 },   // optional: the name, painted in the sky
+ *     items: [{ label: "继续", status: "第 3 关" }, { label: "随机关", locked: true, reason: "通关 30 关后开放" }],
+ *     index: 0,                              // the chosen item at first
+ *     note: "最高 第 5 关",                   // the bar's line while the chosen item has no status
+ *     hint: "选 · A 确定",                    // the keys, after the up / down arrows this file draws
+ *     maxScale: 5,                           // optional: the chosen word at most 5 LCD pixels a font pixel
+ *     onMove: function (i) {},               // item i is now the chosen one (play a sound here)
+ *     onPick: function (i) {},               // A, START or a tap on the chosen word
+ *     onLocked: function (i) {}              // the same on a locked item (play "err"); onPick is not called
+ *   });
+ *   PAD.on("press", function (b) { if (onTitle) menu.press(b); });   // up / down roll, a / start pick
+ *   menu.set({ items: [...], index: 1 })     // new items or text (a save was read)
+ *   menu.destroy()                           // when the screen goes: remove its listeners and stop its frames
+ *
+ * The canvas is sized by the app's CSS (give it the whole screen, or the area under a top bar); this file reads its
+ * size on mount and on every resize, and forgets it once the canvas leaves the page. An app that mounts a title on
+ * a screen it will leave calls destroy() so the resize listener, the pointer listeners and any queued frame go.
+ * Touch: a tap on the chosen word picks, a tap on a small word rolls to it, a finger dragged up or down turns the menu.
+ */
+var LoTitle = (function () {
+  "use strict";
+  var VERSION = "0.2.0";
+  var CODE = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];   /* paper, mid, dark, ink */
+  var ROLL_MS = 130, SHAKE_MS = 320, FLASH_MS = 160, REASON_MS = 1500;
+
+  /* ordered dither thresholds, 4 x 4 and 8 x 8 */
+  var B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  var B8 = [
+    0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26,
+    12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22,
+    3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25,
+    15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21
+  ];
+  function dither(x, y, level) { return (B8[(y & 7) * 8 + (x & 7)] + 0.5) / 64 < level; }
+  /* value noise for the fog and the ground under the picture: a fixed table, so every start looks the same */
+  var NOISE = (function () {
+    var a = new Uint8Array(256 * 256), s = 1337;
+    for (var i = 0; i < a.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; a[i] = (s >> 16) & 255; }
+    return a;
+  })();
+  function vnoise(x, y) {
+    var x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+    var u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    function g(i, j) { return NOISE[((j & 255) << 8) | (i & 255)] / 255; }
+    var a = g(x0, y0), b = g(x0 + 1, y0), c = g(x0, y0 + 1), d = g(x0 + 1, y0 + 1);
+    var t = a + (b - a) * u, w = c + (d - c) * u;
+    return t + (w - t) * v;
+  }
+
+  /* ---------- the font: lopix12 glyphs as 1-bit masks, scaled up ---------- */
+  var FONT = null, GC = {}, SG = {}, MC = {};
+  function font(data) { FONT = data; GC = {}; SG = {}; MC = {}; }
+  function cellH() { return FONT ? FONT.cell : 13; }
+  function isCJK(ch) { return ch.charCodeAt(0) >= 0x2e80; }
+  function hasCJK(s) { return Array.from(String(s)).some(isCJK); }
+
+  /* a glyph of lopix12: "advance:base64 bits", one bit per pixel, row by row */
+  function glyph(ch) {
+    if (GC[ch]) return GC[ch];
+    var h = cellH(), src = FONT && (FONT.glyphs[ch] || FONT.glyphs["?"]), adv, m, i, x, y;
+    if (!src) { adv = 6; m = new Uint8Array(h * adv); }
+    else {
+      var cut = src.indexOf(":"), raw = atob(src.slice(cut + 1));
+      adv = +src.slice(0, cut);
+      m = new Uint8Array(h * adv);
+      for (i = 0; i < h * adv; i++) m[i] = (raw.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1;
+      if (ch === "·" && adv > 7) {
+        /* the middle dot is a full-width CJK cell in lopix12; a latin cell sits better between two words */
+        var nw = 7, nm = new Uint8Array(h * nw), off = Math.round((adv - nw) / 2);
+        for (y = 0; y < h; y++) for (x = 0; x < nw; x++) nm[y * nw + x] = m[y * adv + x + off];
+        adv = nw; m = nm;
+      }
+    }
+    return (GC[ch] = { w: adv, h: h, m: m });
+  }
+  /* Scale2x: rounds the diagonals and corners of a 1-bit glyph */
+  function scale2x(g) {
+    var w = g.w, h = g.h, ow = w * 2, m = g.m, o = new Uint8Array(ow * h * 2);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+      var P = m[y * w + x];
+      var A = y > 0 ? m[(y - 1) * w + x] : 0, B = x < w - 1 ? m[y * w + x + 1] : 0;
+      var C = x > 0 ? m[y * w + x - 1] : 0, D = y < h - 1 ? m[(y + 1) * w + x] : 0;
+      var e0 = P, e1 = P, e2 = P, e3 = P;
+      if (C === A && C !== D && A !== B) e0 = A;
+      if (A === B && A !== C && B !== D) e1 = B;
+      if (D === C && D !== B && C !== A) e2 = C;
+      if (B === D && B !== A && D !== C) e3 = D;
+      o[(y * 2) * ow + x * 2] = e0; o[(y * 2) * ow + x * 2 + 1] = e1;
+      o[(y * 2 + 1) * ow + x * 2] = e2; o[(y * 2 + 1) * ow + x * 2 + 1] = e3;
+    }
+    return { w: ow, h: h * 2, m: o };
+  }
+  function scalePlain(g, n) {
+    var w = g.w * n, h = g.h * n, m = new Uint8Array(w * h);
+    for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) m[y * w + x] = g.m[Math.floor(y / n) * g.w + Math.floor(x / n)];
+    return { w: w, h: h, m: m };
+  }
+  /* CJK strokes must stay straight, so they are only ever copied; Latin keeps round corners through Scale2x
+     (once for an even factor, twice when four divides it) and a plain copy for what is left */
+  function glyphAt(ch, scale) {
+    var key = ch + "|" + scale;
+    if (SG[key]) return SG[key];
+    var g = glyph(ch);
+    if (scale > 1) {
+      if (isCJK(ch)) g = scalePlain(g, scale);
+      else {
+        var rest = scale;
+        if (rest % 4 === 0) { g = scale2x(scale2x(g)); rest /= 4; }
+        else if (rest % 2 === 0) { g = scale2x(g); rest /= 2; }
+        if (rest > 1) g = scalePlain(g, rest);
+      }
+    }
+    return (SG[key] = g);
+  }
+  /* a line of text as one mask, with its ink box (top, bot, left, right), so a word is placed by what the eye sees */
+  function mask(str, scale, gap) {
+    var key = str + "|" + scale + "|" + gap;
+    if (MC[key]) return MC[key];
+    var chars = Array.from(String(str)), parts = [], total = 0, i, x, y;
+    for (i = 0; i < chars.length; i++) { var g = glyphAt(chars[i], scale); parts.push(g); total += g.w + gap; }
+    var w = Math.max(1, total - gap), h = cellH() * scale, m = new Uint8Array(w * h), cx = 0;
+    for (i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      for (y = 0; y < h; y++) for (x = 0; x < p.w; x++) if (p.m[y * p.w + x] && cx + x < w) m[y * w + cx + x] = 1;
+      cx += p.w + gap;
+    }
+    var top = h, bot = -1, left = w, right = -1;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) if (m[y * w + x]) {
+      if (y < top) top = y;
+      if (y > bot) bot = y;
+      if (x < left) left = x;
+      if (x > right) right = x;
+    }
+    if (bot < 0) { top = 0; bot = h - 1; left = 0; right = w - 1; }
+    return (MC[key] = { w: w, h: h, m: m, top: top, bot: bot, left: left, right: right });
+  }
+  /* the widest letter gap (down to none) that keeps the line within maxW device pixels */
+  function fitGap(str, scale, gap, maxW, unit) {
+    while (gap > 0 && mask(str, scale, gap).w * unit > maxW) gap--;
+    return gap;
+  }
+  /* the one-pixel outline: the mask grown by one pixel, less the mask */
+  function ringOf(mk) {
+    if (mk.ring) return mk.ring;
+    var w = mk.w + 2, h = mk.h + 2, big = new Uint8Array(w * h), ring = new Uint8Array(w * h), x, y;
+    for (y = 0; y < mk.h; y++) for (x = 0; x < mk.w; x++) if (mk.m[y * mk.w + x]) big[(y + 1) * w + x + 1] = 1;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      if (big[y * w + x]) continue;
+      if ((x > 0 && big[y * w + x - 1]) || (x < w - 1 && big[y * w + x + 1]) ||
+          (y > 0 && big[(y - 1) * w + x]) || (y < h - 1 && big[(y + 1) * w + x])) ring[y * w + x] = 1;
+    }
+    return (mk.ring = { w: w, h: h, m: ring });
+  }
+
+  /* pixel pictures: a padlock (its inside ink) and the up / down arrows of the key line */
+  var LOCK = ["..###..", ".#...#.", ".#...#.", "#######", "#..#..#", "#.###.#", "#..#..#", "#.....#", "#######"];
+  var ARROWS = ["..#.......#..", ".###......#..", "#####.....#..", "..#.......#..", "..#.....#####", "..#......###.", "..#.......#.."];
+
+  function mount(canvas, opts) {
+    var o = {}, ready = false, cw = 1, ch = 1, dpr = 1, K = 1, N = 2, F = 1, NF = 2, cropX = 0;
+    var bg = null, frame = null, img = null, u32 = null, ctx2d = null;
+    var aw = 0, ah = 0, calm = 0, S = 4, INK = 0, BIG = 0;
+    var stripTop = 0, edge = 1, recY = 0, hintY = 0, inkPrev = 0, slotName = 0, inkNext = 0;
+    var fogTop = 0, fogSpan = 1, paintTop = 0, fogAdd = null, dust = null, groundBase = null;
+    var softTop = 0, softRamp = 1, clipBot = 0;   /* a word thins out above softTop and hides under the bar */
+    var st = { pos: 0, from: 0, to: 0, t0: null, dur: ROLL_MS, dir: 1, moving: false, seen: 0,
+      flashT0: 0, shakeT0: 0, reasonIdx: -1, reasonTimer: null, drag: null };
+    var raf = null, fullNext = true, hits = [], dead = false;
+    var visibilityListening = false;
+    var animationStart = (typeof performance !== "undefined" && performance.now) ? performance.now() : null, lastPaintAt = null;
+
+    function items() { return o.items || []; }
+    function hasPaint() { return !!(o.art && typeof o.art.paint === "function"); }
+    function hidden() { return hasPaint() && typeof document !== "undefined" && document.hidden; }
+    function syncVisibility() {
+      if (typeof document === "undefined") return;
+      if (ready && hasPaint() && !visibilityListening) {
+        document.addEventListener("visibilitychange", onVisibility);
+        visibilityListening = true;
+      } else if ((!ready || !hasPaint()) && visibilityListening) {
+        document.removeEventListener("visibilitychange", onVisibility);
+        visibilityListening = false;
+      }
+    }
+    function clampIndex(i) { return Math.max(0, Math.min(items().length - 1, Math.round(i) || 0)); }
+    function current() { return st.moving ? st.to : clampIndex(st.pos); }
+
+    function set(p) {
+      if (dead) return;
+      for (var k in p) if (Object.prototype.hasOwnProperty.call(p, k)) o[k] = p[k];
+      if (p.art !== undefined) lastPaintAt = null;
+      if (p.index !== undefined) { st.pos = st.from = st.to = st.seen = clampIndex(p.index); st.moving = false; }
+      else if (st.pos > items().length - 1) { st.pos = st.from = st.to = st.seen = clampIndex(st.pos); st.moving = false; }
+      if (ready) { syncVisibility(); layout(); fullNext = true; kick(); }
+    }
+
+    /* ---------- plotting, in device pixels ---------- */
+    function plotMask(buf, mk, x0, y0, unit, toneFn) {
+      var m = mk.m, w = mk.w, h = mk.h;
+      x0 = Math.round(x0); y0 = Math.round(y0);
+      for (var y = 0; y < h; y++) {
+        var py0 = y0 + y * unit;
+        if (py0 + unit <= 0 || py0 >= ch || (clipBot && py0 >= clipBot)) continue;
+        for (var x = 0; x < w; x++) {
+          if (!m[y * w + x]) continue;
+          var px0 = x0 + x * unit;
+          if (px0 + unit <= 0 || px0 >= cw) continue;
+          var t = toneFn(x, y);
+          if (t < 0) continue;
+          /* above softTop a word thins out through the dither, and is gone softRamp above it */
+          if (softTop > 0 && py0 < softTop && dither(x, y, (softTop + unit - py0) / softRamp)) continue;
+          var xa = Math.max(0, px0), xb = Math.min(cw, px0 + unit), ya = Math.max(0, py0), yb = Math.min(ch, py0 + unit);
+          if (clipBot && yb > clipBot) yb = clipBot;
+          for (var py = ya; py < yb; py++) buf.fill(t, py * cw + xa, py * cw + xb);
+        }
+      }
+    }
+    function flat(t) { return function () { return t; }; }
+    function fade(lx, ly, alpha) { return alpha >= 1 || dither(lx, ly, alpha); }
+    /* a small pixel picture: "#" in tone, "." in back (or left alone when back is undefined) */
+    function picture(buf, rows, x, y, unit, tone, back, alpha) {
+      for (var j = 0; j < rows.length; j++) for (var i = 0; i < rows[j].length; i++) {
+        var t = rows[j][i] === "#" ? tone : back;
+        if (t === undefined) continue;
+        for (var py = y + j * unit; py < y + (j + 1) * unit; py++) for (var px = x + i * unit; px < x + (i + 1) * unit; px++) {
+          if (px < 0 || py < 0 || px >= cw || py >= ch || (clipBot && py >= clipBot)) continue;
+          if (alpha < 1 && !dither(px, py, alpha)) continue;
+          buf[py * cw + px] = t;
+        }
+      }
+    }
+    /* the painted look: a drop shadow, an ink outline, then a fill that turns from the top tone to the lower one
+       at seamAt of the letters' height, through three rows of 4 x 4 dither (locked: a tone darker) */
+    function sign(buf, mk, x, y, unit, alpha, seamAt, locked) {
+      if (alpha > 0.02) {
+        plotMask(buf, mk, x + 2 * unit, y + 2 * unit, unit, function (lx, ly) { return fade(lx, ly, alpha) ? 3 : -1; });
+        plotMask(buf, ringOf(mk), x - unit, y - unit, unit, flat(3));
+      }
+      var g0 = mk.top + Math.round((mk.bot - mk.top + 1) * seamAt), g1 = g0 + 3;
+      var c1 = locked ? 1 : 0, c2 = locked ? 2 : 1;
+      plotMask(buf, mk, x, y, unit, function (lx, ly) {
+        if (!fade(lx, ly, alpha)) return -1;
+        if (ly < g0) return c1;
+        if (ly >= g1) return c2;
+        return (B4[(ly & 3) * 4 + (lx & 3)] + 0.5) / 16 < (ly - g0 + 1) / (g1 - g0) ? c2 : c1;
+      });
+    }
+
+    /* ---------- the layout ----------
+       K device pixels per picture pixel, a whole number so the picture never wobbles: as wide as the screen or a
+       little wider (cropped evenly at the sides), and as tall as it comes; under it the ground goes on. N is one font
+       pixel of the small words (two LCD pixels), F of the big word (one LCD pixel), NF of the bar. */
+    function chosenMask(label, sc) { return mask(label, sc, fitGap(label, sc, hasCJK(label) ? 8 : 4, cw - 12 * F, F)); }
+    function menuHeight(sc) { return 2 * INK + Math.round(11.5 * sc) * F + 8 * N; }
+    /* the menu stands in the middle between the calm row and the bar when it fits there, else it hangs off the bar */
+    function menuStart(sc) {
+      var mh = menuHeight(sc), start = stripTop - mh, floor = calm * K;
+      if (aw && floor + mh <= stripTop) start = Math.round(floor + (stripTop - floor - mh) / 2);
+      return Math.max(0, start);
+    }
+    function fits(sc) {
+      var its = items();
+      for (var i = 0; i < its.length; i++) if (chosenMask(its[i].label, sc).w * F > cw - 12 * F) return false;
+      return true;
+    }
+    function layout() {
+      var r = canvas.getBoundingClientRect(), art = o.art;
+      dpr = window.devicePixelRatio || 1;
+      cw = Math.max(8, Math.round(r.width * dpr)); ch = Math.max(8, Math.round(r.height * dpr));
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== ch) canvas.height = ch;
+      aw = art ? art.w : 0; ah = art ? art.h : 0;
+      calm = o.calm !== undefined ? o.calm : Math.round(ah * 2 / 3);
+      K = aw ? Math.max(1, Math.ceil(cw / aw)) : 1;
+      N = Math.max(2, Math.round(2 * dpr)); F = Math.max(1, Math.round(N / 2)); NF = Math.max(2, N - 1);
+      cropX = Math.max(0, Math.round((aw * K - cw) / 2));
+      var cell = cellH(), inkF = (cell - 1) * NF;
+      INK = (cell - 1) * N;
+      edge = Math.min(K, Math.max(2, Math.round(3 * dpr)));
+      stripTop = ch - (edge + 2 * inkF + 4 * NF);
+      recY = stripTop + edge + NF;
+      hintY = recY + inkF + Math.round(1.6 * NF);
+      /* the biggest chosen word that fits the width and keeps the menu off the picture's upper 40 percent;
+         maxScale caps it, in LCD (CSS) pixels a font pixel; without it the cap is 5 */
+      var cap = o.maxScale > 0 ? Math.max(2, Math.floor(o.maxScale * dpr / F)) : Math.max(2, Math.floor(5 * dpr / F)), clear = Math.round(ah * 0.4) * K;
+      S = 2;
+      for (var sc = cap; sc > 2; sc--) if (fits(sc) && menuStart(sc) >= clear) { S = sc; break; }
+      BIG = Math.round(11.5 * S) * F;
+      inkPrev = menuStart(S);
+      slotName = inkPrev + INK + 4 * N;
+      inkNext = slotName + BIG + 4 * N;
+      /* the fog rises a little above the calm part of the picture and is thick before the menu */
+      fogTop = Math.max(0, Math.min(inkPrev - 12 * K, Math.round(calm * 0.84) * K));
+      fogSpan = Math.max(1, inkPrev - fogTop);
+      /* what a frame repaints: from where a rolling word can still show (it is gone softRamp above softTop) down */
+      paintTop = Math.max(0, inkPrev - 13 * N);
+      cacheFog();
+      bg = new Uint8Array(cw * ch);
+      frame = new Uint8Array(cw * ch);
+      ctx2d = canvas.getContext("2d");
+      img = ctx2d.createImageData(cw, ch);
+      u32 = new Uint32Array(img.data.buffer);
+      scene();
+    }
+
+    /* ---------- the still part: picture, ground, fog, dust, name, bar ---------- */
+    function ground(x, y) {
+      var d = y - ah, n = vnoise(x * 0.09 + 7, y * 0.11 + 31), t = 3;
+      if (d < 2) t = 2;
+      else if (d < 34 && n > 0.74) t = 1;
+      else if (n > 0.64) t = 2;
+      if ((y + Math.round(vnoise(x * 0.05, 3.5) * 7)) % 15 === 0 && d < 40) t = 2;
+      return t;
+    }
+    function fogAt(ax, ay, yd) {
+      var t = (yd - fogTop) / fogSpan;
+      if (t <= 0) return 0;
+      if (t > 1) t = 1;
+      var f = Math.pow(t, 0.85) * 0.96;
+      f += (vnoise(ax * 0.026, ay * 0.045 + 40) - 0.5) * 0.70;
+      f += (vnoise(ax * 0.22 + 90, ay * 0.030 + 12) - 0.5) * 0.30;
+      var g = (yd - (inkPrev - 5 * N)) / (5 * N);
+      if (g > 0 && f < g) f = g;
+      if (t >= 1) {
+        /* behind the menu the fog is nearly ink and calm, so the words read */
+        var deep = 0.88 + (vnoise(ax * 0.03 + 5, ay * 0.05 + 71) - 0.5) * 0.12;
+        var still = Math.max(0, Math.min(1, (yd - (inkPrev - 13 * N)) / (9 * N)));
+        return deep + (1 - deep) * still;
+      }
+      return f < 0 ? 0 : f > 0.96 ? 0.96 : f;
+    }
+    /* Fog and dust depend on the layout, not on the changing cover pixels. Keep their exact tone steps so
+       animated covers only do the per-pixel work needed to apply the new picture. */
+    function cacheFog() {
+      if (!aw) { fogAdd = dust = groundBase = null; return; }
+      var rows = Math.ceil(ch / K) + 1, x, y, hs = 2463534242;
+      fogAdd = new Uint8Array(aw * rows);
+      dust = new Uint8Array(aw * rows);
+      groundBase = new Uint8Array(aw * rows);
+      for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
+        hs ^= hs << 13; hs ^= hs >>> 17; hs ^= hs << 5;
+        if (y >= ah) groundBase[y * aw + x] = ground(x, y);
+        var f = fogAt(x, y, y * K + K * 0.5), k = 0;
+        if (f > 0) {
+          var lv = f * 3;
+          k = Math.floor(lv);
+          var fr = lv - k, jit = ((hs >>> 8) & 15) - 7;
+          if (fr > 0.002 && (B8[(y & 7) * 8 + (x & 7)] + 0.5 + jit) / 64 < fr) k++;
+        }
+        fogAdd[y * aw + x] = k;
+      }
+      var seed = 20261;
+      for (var i = 0; i < 30; i++) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        var dx = 6 + (seed >> 16) % Math.max(1, aw - 12);
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        var dy = Math.floor(fogTop / K) + 4 + (seed >> 16) % Math.max(6, Math.floor((inkPrev - fogTop) / K));
+        if (dy >= 0 && dy < rows && dx >= 0 && dx < aw) dust[dy * aw + dx] = 1;
+      }
+    }
+    function scene() {
+      var x, y, rows = Math.ceil(ch / K) + 1, art = o.art;
+      softTop = 0; clipBot = 0;
+      if (aw) {
+        var pic = new Uint8Array(aw * rows);
+        for (y = 0; y < rows; y++) for (x = 0; x < aw; x++) {
+          var t = y < ah ? art.px[y * aw + x] & 3 : groundBase[y * aw + x];
+          t = Math.min(3, t + fogAdd[y * aw + x]);
+          if (dust[y * aw + x] && t > 1) t = 1;
+          pic[y * aw + x] = t;
+        }
+        for (y = 0; y < rows && y * K < ch; y++) {
+          var y1 = Math.min(ch, y * K + K);
+          for (x = 0; x < aw; x++) {
+            var x0 = Math.max(0, x * K - cropX), x1 = Math.min(cw, x * K - cropX + K);
+            if (x1 <= x0) continue;
+            for (var py = y * K; py < y1; py++) bg.fill(pic[y * aw + x], py * cw + x0, py * cw + x1);
+          }
+        }
+        if (o.title && o.title.text) name(o.title);
+      } else bg.fill(3);
+      bar();
+    }
+    /* the name in the sky, painted like the chosen word: four LCD pixels a font pixel, fewer when it is wider than
+       w; x / y / w in picture pixels (x left out: centred); sub is a second line under it at half that size */
+    function name(tt) {
+      var w = (tt.w || aw - 16) * K, top = (tt.y !== undefined ? tt.y : 6) * K;
+      function line(str, sc, gap0, y) {
+        var unit = F;
+        while (sc > 1 && mask(str, sc, 0).w * unit > w) sc--;
+        var mk = mask(str, sc, fitGap(str, sc, gap0, w, unit)), inkW = (mk.right - mk.left + 1) * unit;
+        var x = tt.x !== undefined ? tt.x * K - cropX : Math.round((cw - inkW) / 2);
+        sign(bg, mk, x - mk.left * unit, y - mk.top * unit, unit, 1, 0.86, false);
+        return y + (mk.bot - mk.top + 1) * unit;
+      }
+      var bottom = line(tt.text, 4, hasCJK(tt.text) ? 6 : 2, top);
+      if (tt.sub) line(tt.sub, 2, hasCJK(tt.sub) ? 4 : 3, bottom + 8 * F);
+    }
+    /* the bar: ink, its top edge dark with a few mid points, and the keys on its lower line */
+    function bar() {
+      bg.fill(3, stripTop * cw, ch * cw);
+      bg.fill(2, stripTop * cw, (stripTop + edge) * cw);
+      for (var x = 0; x < cw; x++) if (dither(x, (stripTop / K) | 0, 0.3)) bg[stripTop * cw + x] = 1;
+      if (o.hint) {
+        var hint = mask(o.hint, 1, fitGap(o.hint, 1, hasCJK(o.hint) ? 2 : 1, cw - 40 * NF, NF));
+        var hx = Math.round((cw - (16 + hint.w) * NF) / 2);
+        picture(bg, ARROWS, hx, hintY + Math.round(2.5 * NF), NF, 1, undefined, 1);
+        plotMask(bg, hint, hx + 16 * NF, hintY - hint.top * NF, NF, flat(1));
+      }
+    }
+
+    /* ---------- the moving part: the menu and the bar's live line ---------- */
+    function label(buf, idx, inkTop, alpha) {
+      var it = items()[idx], mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, cw - 10 * N, N));
+      var x = Math.round((cw - mk.w * N) / 2) - mk.left * N, y = inkTop - mk.top * N;
+      plotMask(buf, mk, x + N, y + N, N, function (lx, ly) { return fade(lx, ly, alpha) ? 3 : -1; });
+      plotMask(buf, mk, x, y, N, function (lx, ly) { return fade(lx, ly, alpha) ? 1 : -1; });
+      if (it.locked) picture(buf, LOCK, x + (mk.right + 2) * N, inkTop - N, N, 1, 3, alpha);
+      hits.push({ i: idx, x0: x - 4 * N, y0: inkTop - 3 * N, x1: x + mk.w * N + 6 * N, y1: inkTop + INK + 3 * N });
+    }
+    function chosen(buf, idx, slotY, alpha, flash, xOff) {
+      var it = items()[idx], mk = chosenMask(it.label, S), inkH = (mk.bot - mk.top + 1) * F;
+      var x = Math.round((cw - (mk.right - mk.left + 1) * F) / 2) - mk.left * F + xOff;
+      var y = slotY + Math.round((BIG - inkH) / 2) - mk.top * F;
+      sign(buf, mk, x, y, F, alpha, it.locked ? 0.8 : 0.72, !!it.locked);
+      if (flash && alpha > 0.5) {
+        /* the pick: the letters flash to paper, with a bar of light under the word */
+        plotMask(buf, mk, x, y, F, function (lx, ly) { return dither(lx, ly, 0.6) ? 0 : -1; });
+        var by = slotY + BIG + 2 * F, x0 = x + mk.left * F - 3 * F, x1 = x0 + (mk.right - mk.left + 1) * F + 6 * F;
+        for (var px = Math.max(0, x0); px < Math.min(cw, x1); px++) for (var q = 0; q < 2 * F; q++) {
+          var gy = by + q;
+          if (gy >= 0 && gy < ch && dither(px, gy, 0.55 - q * 0.2)) buf[gy * cw + px] = 0;
+        }
+      }
+      if (it.locked) {
+        var lu = Math.max(2, Math.round(inkH * 0.5 / 9));
+        picture(buf, LOCK, x + (mk.right + 8) * F, slotY + Math.round((BIG - 9 * lu) / 2), lu, flash ? 0 : 1, 3, alpha);
+      }
+    }
+    function menu(buf, t) {
+      var n = items().length, shx = 0, flash = false;
+      hits = [];
+      if (!n) return;
+      if (st.shakeT0) {
+        var sp = (t - st.shakeT0) / SHAKE_MS;
+        if (sp >= 1) st.shakeT0 = 0;
+        else shx = Math.round(Math.sin(sp * Math.PI * 5) * 3 * F * (1 - sp));
+      }
+      if (st.flashT0) { if (t - st.flashT0 >= FLASH_MS) st.flashT0 = 0; else flash = true; }
+      clipBot = stripTop;
+      /* while it rolls toward a higher index ("up") the old word leaves upward and the new one comes from below */
+      var pos = st.pos, k = Math.floor(pos), fr = pos - k, up = st.dir >= 0;
+      var out = up ? k : k + 1, inc = up ? k + 1 : k, pr = up ? fr : 1 - fr;
+      var aOut = pr <= 0.6 ? 1 : Math.max(0, 1 - (pr - 0.6) / 0.3);
+      var aInc = pr <= 0.08 ? 0 : Math.min(1, (pr - 0.08) / 0.3);
+      var off = cellH() * S * F + 2 * F;
+      var yOut = up ? slotName - off * pr : slotName + off * pr;
+      var yInc = up ? slotName + off * (1 - pr) : slotName - off * (1 - pr);
+      var nearest = clampIndex(pos);
+      /* the small words step aside while the big one rolls */
+      var la = fr > 0 ? Math.max(0, 1 - 3 * pr) : 1;
+      if (la > 0.02) {
+        if (nearest > 0) label(buf, nearest - 1, inkPrev, la);
+        if (nearest < n - 1) label(buf, nearest + 1, inkNext, la);
+      }
+      softTop = inkPrev - 6 * N; softRamp = 6 * N;
+      if (st.moving || fr > 0) {
+        if (aOut > 0.02 && out >= 0 && out < n) chosen(buf, out, yOut, aOut, false, 0);
+        if (aInc > 0.02 && inc >= 0 && inc < n) chosen(buf, inc, yInc, aInc, false, 0);
+      } else chosen(buf, nearest, slotName, 1, flash, shx);
+      softTop = 0;
+      clipBot = 0;
+      hits.push({ i: nearest, x0: 0, y0: slotName - 2 * F, x1: cw, y1: slotName + BIG + 2 * F });
+    }
+    /* the bar's live line: a locked item's reason (paper, for a moment), the chosen item's status, or the note */
+    function liveLine(buf) {
+      var its = items(), it = its[clampIndex(st.pos)], text = o.note, tone = 1;
+      if (st.reasonIdx >= 0 && its[st.reasonIdx] && its[st.reasonIdx].reason) { text = its[st.reasonIdx].reason; tone = 0; }
+      else if (it && it.status) text = it.status;
+      if (!text) return;
+      text = String(text);
+      var mk = mask(text, 1, fitGap(text, 1, hasCJK(text) ? 2 : 1, cw - 8 * NF, NF));
+      plotMask(buf, mk, Math.round((cw - mk.w * NF) / 2) - mk.left * NF, recY - mk.top * NF, NF, flat(tone));
+    }
+
+    var COL32 = CODE.map(function (c) { return (0xff000000 | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0; });
+    function render(t, full) {
+      var y0 = full ? 0 : paintTop;
+      frame.set(bg.subarray(y0 * cw), y0 * cw);
+      menu(frame, t);
+      liveLine(frame);
+      for (var i = y0 * cw, n = cw * ch; i < n; i++) u32[i] = COL32[frame[i]];
+      if (full) ctx2d.putImageData(img, 0, 0);
+      else ctx2d.putImageData(img, 0, 0, 0, y0, cw, ch - y0);
+    }
+
+    /* ---------- time: still covers sleep; animated covers keep their own capped picture clock ---------- */
+    function kick() {
+      if (!raf && !dead && !hidden()) raf = requestAnimationFrame(tick);
+    }
+    function onVisibility() {
+      if (hidden()) {
+        if (raf !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+        raf = null;
+      } else { lastPaintAt = null; kick(); }
+    }
+    function tick(t) {
+      raf = null;
+      if (dead || canvas.isConnected === false || hidden()) return;
+      /* an animation starts on the frame after it was asked for, on the frames' own clock */
+      t = t || 1e-3;
+      if (hasPaint()) {
+        if (animationStart === null) animationStart = t;
+        var fps = o.art.fps > 0 ? o.art.fps : 30;
+        if (lastPaintAt === null || t - lastPaintAt >= 1000 / fps) {
+          o.art.paint(o.art.px, Math.max(0, (t - animationStart) / 1000));
+          lastPaintAt = t;
+          scene();
+          fullNext = true;
+        }
+      }
+      if (st.moving && st.t0 === null) st.t0 = t;
+      if (st.flashT0 === -1) st.flashT0 = t;
+      if (st.shakeT0 === -1) st.shakeT0 = t;
+      if (st.moving) {
+        var p = (t - st.t0) / st.dur;
+        if (p >= 1) { st.pos = st.to; st.moving = false; }
+        else st.pos = st.from + (st.to - st.from) * (1 - Math.pow(1 - p, 3));
+      }
+      render(t, fullNext);
+      fullNext = false;
+      if (st.moving || st.shakeT0 || st.flashT0 || hasPaint()) kick();
+    }
+
+    function moved(i) { if (i !== st.seen) { st.seen = i; if (o.onMove) o.onMove(i); } }
+    function rollTo(target) {
+      if (!items().length) return false;
+      target = clampIndex(target);
+      var d = target - current();
+      if (d === 0) return false;
+      st.from = st.pos; st.to = target; st.dir = d > 0 ? 1 : -1;
+      st.t0 = null; st.dur = ROLL_MS * Math.min(1.9, Math.abs(d)); st.moving = true;
+      moved(target);
+      kick();
+      return true;
+    }
+    function pick(i) {
+      var it = items()[i];
+      if (!it) return;
+      if (st.moving) { st.pos = st.to; st.moving = false; }
+      if (it.locked) {
+        /* a shake, and the reason on the bar for a moment */
+        st.shakeT0 = -1;
+        st.reasonIdx = i;
+        if (st.reasonTimer) clearTimeout(st.reasonTimer);
+        st.reasonTimer = setTimeout(function () { st.reasonIdx = -1; st.reasonTimer = null; kick(); }, REASON_MS);
+        kick();
+        if (o.onLocked) o.onLocked(i);
+        return;
+      }
+      st.flashT0 = -1;
+      kick();
+      if (o.onPick) o.onPick(i);
+    }
+    function press(b) {
+      if (dead) return false;
+      if (b === "up" || b === "down") { rollTo(current() + (b === "down" ? 1 : -1)); return true; }
+      if (b === "a" || b === "start") { pick(current()); return true; }
+      return false;
+    }
+
+    /* ---------- touch, in the canvas's own pixels ---------- */
+    function at(e) {
+      var r = canvas.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * (cw / r.width), y: (e.clientY - r.top) * (ch / r.height) };
+    }
+    function onDown(e) {
+      if (!ready) return;
+      try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
+      var p = at(e);
+      st.drag = { x: p.x, y: p.y, start: current(), moved: false };
+    }
+    function onMoveP(e) {
+      var d = st.drag;
+      if (!d) return;
+      var dy = at(e).y - d.y;
+      if (!d.moved && Math.abs(dy) > 6 * dpr) d.moved = true;
+      if (!d.moved) return;
+      st.moving = false;
+      st.dir = dy < 0 ? 1 : -1;
+      st.pos = Math.max(0, Math.min(items().length - 1, d.start - dy / (BIG * 1.1)));
+      moved(clampIndex(st.pos));
+      kick();
+    }
+    function onUp(e) {
+      var d = st.drag;
+      if (!d) return;
+      st.drag = null;
+      if (!d.moved) {
+        var p = at(e);
+        for (var i = 0; i < hits.length; i++) {
+          var r = hits[i];
+          if (p.x < r.x0 || p.x > r.x1 || p.y < r.y0 || p.y > r.y1) continue;
+          if (r.i === current()) pick(r.i); else rollTo(r.i);
+          return;
+        }
+        return;
+      }
+      /* let go: the menu settles on the nearest item */
+      var target = clampIndex(st.pos);
+      st.from = st.pos; st.to = target; st.dir = target >= st.pos ? 1 : -1;
+      st.t0 = null; st.dur = ROLL_MS; st.moving = true;
+      moved(target);
+      kick();
+    }
+    function onResize() {
+      if (dead) return;
+      if (canvas.isConnected === false) { removeEventListener("resize", onResize); return; }
+      layout(); fullNext = true; kick();
+    }
+    function onCancel() { st.drag = null; }
+    /* the screen is going: the resize and pointer listeners and any queued frame go with it, and nothing that
+       arrives late can draw into a canvas the app has dropped */
+    function destroy() {
+      if (dead) return;
+      dead = true;
+      removeEventListener("resize", onResize);
+      if (visibilityListening && typeof document !== "undefined") document.removeEventListener("visibilitychange", onVisibility);
+      visibilityListening = false;
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMoveP);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onCancel);
+      if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+      raf = null;
+      if (st.reasonTimer) { clearTimeout(st.reasonTimer); st.reasonTimer = null; }
+      st.drag = null;
+    }
+
+    set(opts || {});
+    canvas.style.touchAction = "none";
+    canvas.addEventListener("pointerdown", onDown);
+    canvas.addEventListener("pointermove", onMoveP);
+    canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointercancel", onCancel);
+    addEventListener("resize", onResize);
+    ready = true;
+    syncVisibility();
+    /* an animated cover is painted before its first frame too, so the unpainted picture never shows */
+    if (hasPaint()) o.art.paint(o.art.px, 0);
+    layout();
+    render(0, true);
+    fullNext = false;
+    if (hasPaint()) kick();
+
+    return {
+      press: press,
+      set: set,
+      index: current,
+      redraw: function () { if (dead) return; layout(); fullNext = true; kick(); },
+      destroy: destroy
+    };
+  }
+
+  return { VERSION: VERSION, font: font, mount: mount };
+})();
+if (typeof window !== "undefined") window.LoTitle = LoTitle;
+</script>
+<script data-lo-font="lopix12">
+/*
+lopix12: a 12-pixel bitmap font for Lo-PDA apps.
+
+lopix12 is a Modified Version of Fusion Pixel Font (12px, proportional,
+Simplified Chinese; upstream release 2026.08.11): its glyphs were rasterized at
+their native size into one-bit bitmaps, and apps carry only the characters they
+use. It is distributed under the SIL Open Font License 1.1, below, and only
+under that license. It is not named Fusion Pixel, which is a Reserved Font Name.
+
+Fusion Pixel Font: https://github.com/TakWolf/fusion-pixel-font
+Copyright (c) 2022, TakWolf (https://takwolf.com), with Reserved Font Name 'Fusion Pixel'.
+It combines glyphs from these OFL-licensed fonts:
+- Ark Pixel Font, Copyright (c) 2021, TakWolf (https://takwolf.com).
+- Cubic 11, including JF Dot M+H 12, Copyright(c) 2005 M+ FONTS PROJECT,
+  and M+ BITMAP FONTS, Copyright (C) 2002-2004 COZ.
+- Galmuri, Copyright (c) 2019-2025 Lee Minseo (quiple@quiple.dev).
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+*/
+LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicAAA==","1":"6:AAIYIIIIIIcAAA==","2":"6:AAciCCEIQg+AAA==","3":"6:AAciCCMCCicAAA==","4":"6:AAEMMUUk+EEAAA==","5":"6:AA+ggg8CCicAAA==","6":"6:AAcigg8iiicAAA==","7":"6:AA+CCEEIIIIAAA==","8":"6:AAciiiciiicAAA==","9":"6:AAciiieCCicAAA=="," ":"6:AAAAAAAAAAAAAA==","!":"4:AEREREBAAA==","\"":"6:AAUUUAAAAAAAAA==","#":"7:AAEiT8kSJPyRIAAA","$":"6:AIcqoocKKqcIAA==","%":"8:AABEpEgIECAkSkQAAA==","&":"7:AADCRIYZSokR0AAA","'":"4:AERAAAAAAA==","(":"6:AEIIQQQQQIIEAA==",")":"6:AQIIEEEEEIIQAA==","*":"6:AAAAAIqcqIAAAA==","+":"6:AAAAAII+IIAAAA==",",":"4:AAAAAABEgA==","-":"6:AAAAAAA+AAAAAA==",".":"4:AAAAAABAAA==","/":"6:ACCEEIIIQQggAA==",":":"4:AAAEAABAAA==",";":"4:AAAEAABEgA==","<":"5:AAABERBBBAAA","=":"6:AAAAAA+A+AAAAA==",">":"5:AAAIIIIiIAAA","?":"6:AAciCCEIIAIAAA==","@":"8:AAA4RJqqqqqqtkA8AA==","A":"8:AAAQECgoRHxEgoIAAA==","B":"7:AAPkKFC+QoUL4AAA","C":"7:AADiKBAgQICI4AAA","D":"7:AAPESFChQoUTwAAA","E":"7:AAP0CBA+QIED8AAA","F":"7:AAP0CBA+QIECAAAA","G":"7:AADiKBAgRoSI8AAA","H":"7:AAIUKFC/QoUKEAAA","I":"4:AORERETgAA==","J":"6:AACCCCCCiicAAA==","K":"7:AAIUSRQwUJESEAAA","L":"6:AAgggggggg+AAA==","M":"8:AACCgsbGqqqSkpIAAA==","N":"7:AAIWKlSlSo0aEAAA","O":"8:AAA4RIKCgoKCRDgAAA==","P":"7:AAPkKFC+QIECAAAA","Q":"8:AAA4RIKCgoKKRDoAAA==","R":"7:AAPkKFC+SIkSEAAA","S":"7:AAHkKAgMBAUJ4AAA","T":"8:AAD+EBAQEBAQEBAAAA==","U":"7:AAIUKFChQoUJ4AAA","V":"8:AACCgkRERCgoEBAAAA==","W":"10:AAAIiiKIlUVRVCIIgiAAAAA=","X":"8:AACCREQoEChERIIAAA==","Y":"8:AACCREQoKBAQEBAAAA==","Z":"7:AAPwIIIIEEED8AAA","[":"6:AcQQQQQQQQQcAA==","\\":"6:AggQQIIIEECCAA==","]":"6:AcEEEEEEEEEcAA==","^":"6:AAIUiAAAAAAAAA==","_":"6:AAAAAAAAAAAA+A==","`":"5:ABBAAAAAAAAA","a":"6:AAAAAcCeiieAAA==","b":"6:AAggg8iiii8AAA==","c":"6:AAAAAciggicAAA==","d":"6:AACCCeiiiieAAA==","e":"6:AAAAAci+gicAAA==","f":"5:AAyEeQhCEAAA","g":"6:AAAAAeiiiieCcA==","h":"6:AAgggsyiiiiAAA==","i":"4:AEAMRETgAA==","j":"4:ACAOIiIiwA==","k":"6:AAgggiswokiAAA==","l":"4:AMRERERgAA==","m":"8:AAAAAADskpKSkpIAAA==","n":"6:AAAAAsyiiiiAAA==","o":"6:AAAAAciiiicAAA==","p":"6:AAAAA8iiii8ggA==","q":"6:AAAAAeiiiieCCA==","r":"5:AAAAWxCEIAAA","s":"6:AAAAAciYEicAAA==","t":"5:ABCEeQhCDAAA","u":"6:AAAAAiiiimaAAA==","v":"6:AAAAAiiUUIIAAA==","w":"8:AAAAAACSkqqqREQAAA==","x":"6:AAAAAiUIIUiAAA==","y":"6:AAAAAiiiUUIIwA==","z":"6:AAAAA+EIQg+AAA==","{":"7:ADCBAgQQECBAgMAA","|":"4:BEREREREAA==","}":"7:AMBAgQICCBAgQwAA","~":"6:AAAAAQqEAAAAAA==","·":"12:AAAAAAAAAAAABgBgAAAAAAAAAAA=","—":"12:AAAAAAAAAAAA/+AAAAAAAAAAAAA=","←":"12:AAAAAAAAIAQA/+QAIAAAAAAAAAA=","↑":"12:AABADgFQBABABABABABABABAAAA=","→":"12:AAAAAAAAAIAE/+AEAIAAAAAAAAA=","↓":"12:AABABABABABABABABAFQDgBAAAA=","。":"12:AAAAAAAAAAAAAAAAMASASAMAAAA=","あ":"12:AACACAf8CAH4KUSSiihCiEcYAAA=","い":"12:AAAAgIgIgEgEgEgChCRCSAMAAAA=","う":"12:AAHAAwAADwcIAEAEAEAIAwHAAAA=","え":"12:AAGABwAAf4AQAgBACgEgIgweAAA=","お":"12:AACACE/yCCCAP4SEiCiCiEcYAAA=","か":"12:AAEAEIEE/iESEQEQIQIQQQhgAAA=","が":"12:AAEKEKEA/kESESEQIQIQQQhgAAA=","き":"12:AACAf4BA/+AgAQP4QEQAIAH4AAA=","ぎ":"12:AACKf6BA/+AgAQP4QEQAIAH4AAA=","く":"12:AAAEAIAwDAMAQAMADAAwAIAEAAA=","ぐ":"12:AAAIAQBgGKYKgAYAGABgAQAIAAA=","け":"12:AAQQQQgQn+gQgQgQgQQQQgDAAAA=","げ":"12:AAQqQqggn8ggggggggQgRAGAAAA=","こ":"12:AAAAP4AAAAAAAAIAQAQAQAP8AAA=","ご":"12:AAAKPqAAAAAAAAIAQAQAQAP8AAA=","さ":"12:AABABA/+AgAQH4IEQAQAIAH4AAA=","ざ":"12:AABKBK/8AgAQH4IEQAQAIAH4AAA=","し":"12:AAQAQAQAQAQAQAQAQEQEIIHwAAA=","じ":"12:AAQAQoQoQAQAQAQAQEQEIIHwAAA=","す":"12:AAAgAg/+AgDgEgEgDgAgBAGAAAA=","ず":"12:AAAqAq/8AgDgEgEgDgAgBAGAAAA=","せ":"12:AAIQIQIQ/+IQIQIQJgIAIAH8AAA=","ぜ":"12:AAQqQqQg/8QgQgQgTAQAQAP4AAA=","そ":"12:AAP4AQBgCA/+CAEAEAEACAB4AAA=","ぞ":"12:AAPwAqDKEA/8EAIAIAIAEADwAAA=","た":"12:AAEAEA/wEAJ8IAIARASAiAh8AAA=","だ":"12:AAEKEK/wEAJ8IAIARASAiAh8AAA=","ち":"12:AACACA/8EAEAPwQIAEAEAIPwAAA=","ぢ":"12:AACKCK/8EAEAPwQIAEAEAIPwAAA=","つ":"12:AAAADwMIwEACACACACAEAYDgAAA=","づ":"12:AAAKD6MIwEACACACACAEAYDgAAA=","て":"12:AAAAD+8gBABACACACACABAA8AAA=","で":"12:AAAAD+8gBKBKCACACACABAA8AAA=","と":"12:AAIAIAEMEwDAMAQAgAgAQAP8AAA=","ど":"12:AAIKIKEAEcDgMAQAgAgAQAP8AAA=","な":"12:AAEAEY/EICIQQQQQjwkYEUDiAAA=","に":"12:AAQAT+gAgAgAgAhAiAiASAR+AAA=","ぬ":"12:AAIgIgL4MkUilClCiaimkkYaAAA=","ね":"12:AAIAIAI49EKCMCYCo6pGJEI6AAA=","の":"12:AAAAH4JERChChCiCiCkEYIAwAAA=","は":"12:AAQQQQgQn+gQgQgQjwkYUUTiAAA=","ば":"12:AAQqQqggn8ggggggjgkwUoTEAAA=","ぱ":"12:AAQkQqgkn8ggggggjgkwUoTEAAA=","ひ":"12:AAAA8QEQIIQMQKgIgQgQQgPAAAA=","び":"12:AAAK8KEAIIQMQKgIgQgQQgPAAAA=","ぴ":"12:AAAE8KEEIIQMQKgIgQgQQgPAAAA=","ふ":"12:AADAAwAABABABEIkQSgSEQDgAAA=","ぶ":"12:AADAAqAKBABABEIkQSgSEQDgAAA=","ぷ":"12:AADEAqAEBABABEIkQSgSEQDgAAA=","へ":"12:AAAAAACAFAIgIgQQgIAGAAAAAAA=","べ":"12:AAAAAUCUFAIgIgQQgIAGAAAAAAA=","ぺ":"12:AAAAAICUFIIgIgQQgIAGAAAAAAA=","ほ":"12:AAX+QQgQn+gQgQgQjwkYUUTiAAA=","ぼ":"12:AAX6Qqggn8ggggggjgkwUoTEAAA=","ぽ":"12:AAX0Qqgkn8ggggggjgkwUoTEAAA=","ま":"12:AABAf4BABA/8BABAPARgRQOIAAA=","み":"12:AAfABABIBIP4RMiKiIkQYQAgAAA=","む":"12:AAEAEE/iECEAcAkAkEcEEED4AAA=","め":"12:AAAgIgL4MkYioilClCiCcEAYAAA=","も":"12:AAEAEA/wEAEA/wIEIEIEEIDwAAA=","や":"12:AAIgIgIcFiOC0CCECYBABABAAAA=","ゆ":"12:AAAgggn4okwiwikikkj4AgHAAAA=","よ":"12:AABABABAB8BABAfAhghQhIeEAAA=","ら":"12:AADAAwIAIATwUIYEAEAEAYDgAAA=","り":"12:AATgUQYIQIQIQIQIAIAIAQDgAAA=","る":"12:AAf4AQAgBAD4MEwCGCJCJMHwAAA=","れ":"12:AAIAIAIw9IKIMIYIYQoQoSIMAAA=","ろ":"12:AAf4AQAgBAD4MEwCACACAEH4AAA=","わ":"12:AAIAIAI49EKCMCYCYCoCoEIYAAA=","を":"12:AACACAf4EAHAIuRwigEgEAD+AAA=","ん":"12:AABABACACAEAHAIgIiQiQkgYAAA=","ア":"12:AAAA/8AECECICQCgCACAEAYAAAA=","イ":"12:AAAIAQAgDANAxABABABABABAAAA=","ウ":"12:AACACA/8gEgEgEAIAIAQBgGAAAA=","エ":"12:AAAAf8BABABABABABABA/+AAAAA=","オ":"12:AAAQAQAQ/+AwBQCQMQwQAQBgAAA=","カ":"12:AACACACA/+CCCCCCECECICwcAAA=","ガ":"12:AACKCKCA/8CECECEEEEEIEw4AAA=","キ":"12:AACACACA/8BABABA/8AgAgAgAAA=","ギ":"12:AACKCKCA/8BABABA/8AgAgAgAAA=","ク":"12:AAEAEAH4IIQIgQAQAgBAGAYAAAA=","グ":"12:AAEKEKHwIIQIgQAQAgBAGAYAAAA=","ケ":"12:AAIAIAIAP+QQgQAQAgAgDAMAAAA=","ゲ":"12:AAIKIKIAP+QQgQAQAgAgDAMAAAA=","コ":"12:AAAAAA/8AEAEAEAEAEAEAE/8AAA=","ゴ":"12:AAAKAK/8AEAEAEAEAEAEAE/8AAA=","サ":"12:AAAAIQIQ/8IQIQIQAQAQAgPAAAA=","ザ":"12:AAAKIaIQ/8IQIQIQAQAQAgPAAAA=","シ":"12:AAYAGAAAAAwEMEAIAQAgDAcAAAA=","ジ":"12:AAYKGKAAAAwEMEAIAQAgDAcAAAA=","ス":"12:AAAA/4AIAIAQAQAgBQCIMEwCAAA=","ズ":"12:AAAKAK/wAQAQAgAgBQCIMEwCAAA=","セ":"12:AAEAEAEAEeHi8EEEEIEAEAD8AAA=","ゼ":"12:AAEKEKEAEeHi8EEEEIEAEAD8AAA=","ソ":"12:AAAAgEgEQEQEAIAIAQAgDAMAAAA=","ゾ":"12:AAAKgKgAQEQEAIAIAQAgDAMAAAA=","タ":"12:AAEAEAH8IEUEiIBIAwAgDAcAAAA=","ダ":"12:AAEKEKH8IEUEiIBIAwAgDAcAAAA=","チ":"12:AAAMAwfABABA/+BABABACAcAAAA=","ヂ":"12:AAAMAwfKBKBA/+BABABACAcAAAA=","ツ":"12:AAAAiCiCRCREAEAIAIAQBgOAAAA=","ヅ":"12:AAAKiKiAREREAEAIAIAQBgOAAAA=","テ":"12:AAAAf8AAAA/+BABABABACAcAAAA=","デ":"12:AAAKf6AAAA/+BABABABACAcAAAA=","ト":"12:AAIAIAIAIAOAJgIYIAIAIAIAAAA=","ド":"12:AAIAIUIUIAOAJgIYIAIAIAIAAAA=","ナ":"12:AABABABA/+BABABACACAEAYAAAA=","ニ":"12:AAAAAAf8AAAAAAAAAAAA/+AAAAA=","ヌ":"12:AAf8AEAEAEGIBoAQAoBEGA4AAAA=","ネ":"12:AABABAf8AEAIAQBgHY5GBABAAAA=","ノ":"12:AAAIAIAIAIAIAIAQAQAgDA8AAAA=","ハ":"12:AAAAEQEQEQIIIIIIQEQEgCgCAAA=","バ":"12:AAAKEaEQEQIIIIIIQEQEgCgCAAA=","パ":"12:AAAEEaEUEQIIIIIIQEQEgCgCAAA=","ヒ":"12:AAQAQAQAQMRweAQAQAQAQAP8AAA=","ビ":"12:AAQKQKQAQMRweAQAQAQAQAP8AAA=","ピ":"12:AAQIQUQIQwTAcAQAQAQAQAP8AAA=","フ":"12:AAAAAA/8AEAEAEAIAIAQBgOAAAA=","ブ":"12:AAAKAK/8AEAEAEAIAIAQBgOAAAA=","プ":"12:AAAEAK/0AIAIAIAQAQAgDAMAAAA=","ヘ":"12:AAAAAACAFAIgIgQQgIAGAAAAAAA=","ベ":"12:AAAAAUCUFAIgIgQQgIAGAAAAAAA=","ペ":"12:AAAAAICUFIIgIgQQgIAGAAAAAAA=","ホ":"12:AABABABA/+BAJIJERChCBAGAAAA=","ボ":"12:AABKBKBA/+BAJIJERChCBAGAAAA=","ポ":"12:AABEBKBE/+BAJIJERChCBAGAAAA=","マ":"12:AAAA/+ACAEAIAQAgZAGABAAgAAA=","ミ":"12:AAOABwAMAAOABwAMAAcADgAcAAA=","ム":"12:AABABACACAEAEIIIIEQcTi8CAAA=","メ":"12:AAAIAIAIAIMQDQAgAwBIGE4AAAA=","モ":"12:AAf8CACACA/+CACACACACAB8AAA=","ヤ":"12:AAIAIAEOFyOEyECIBABAAgAgAAA=","ユ":"12:AAAAf4AIAIAIAIAQAQAQAQ/+AAA=","ヨ":"12:AAf8AEAEAEAEf8AEAEAEAEf8AAA=","ラ":"12:AAf4AAAA/8AEAEAIAIAQBgOAAAA=","リ":"12:AAQIQIQIQIQIQIAIAIAQAgHAAAA=","ル":"12:AAEQEQEQEQEQEQESISISQUgYAAA=","レ":"12:AAQAQAQAQAQAQEQEQIQQRgeAAAA=","ロ":"12:AAAAf8QEQEQEQEQEQEQEf8AAAAA=","ワ":"12:AAAA/8gEgEgEAEAIAIAQBgOAAAA=","ヲ":"12:AAAA/8AEAE/8AEAIAIAQBgOAAAA=","ン":"12:AAAAYAGEAEAEAIAIAQAgDAcAAAA=","不":"12:AA/+AgBADAFQJIxEBCBABABAAAA=","两":"12:AA/+EQEQ/+kSkSqqxGgCgCgOAAA=","个":"12:AABACgEQIIxGBABABABABABAAAA=","习":"12:AAf+ACECCCBCACAaBiGCYCAMAAA=","了":"12:AAf8AEAIAQAgAgAgAgAgAgDgAAA=","五":"12:AAf8CACACAf4EIEIEIIIII/+AAA=","今":"12:AABACgMYwGBAAgf8AIAQAgBAAAA=","仍":"12:AAL8JERERIxORCRCRCSCSCUMAAA=","假":"12:AALuKiSiTuyATuSKSKTkSKSSAAA=","再":"12:AA/+BAf8REf8RERE/+QEQEQcAAA=","出":"12:AABAREREREf8BABAhChChC/+AAA=","切":"12:AAT+QiQiciwiQiQiUiZCRCCMAAA=","前":"12:AAIIEQ/+AAfURUfURUfURETMAAA=","十":"12:AABABABABA/+BABABABABABAAAA=","升":"12:AADIcIEIEIEI/+EIEIEIIIwIAAA=","半":"12:AABAREJIBAf8BABA/+BABABAAAA=","卡":"12:AABABAB8BABA/+BABQBIBEBAAAA=","可":"12:AA/+AEAEPkIkIkIkPkAEAEAcAAA=","名":"12:AACAD8EEaIBQAgH+8CECECH+AAA=","后":"12:AAA8fAQAQAf+QAX8UEUEUEn8AAA=","听":"12:AAAM7wqAqAr+qIqIqI6ICIEIAAA=","回":"12:AA/+gCgCnykSkSkSnygCgC/+AAA=","图":"12:AA/+iCjysSji8ejCgymChi/+AAA=","复":"12:AAQAf+oEP8IEP8CAH8cIDw8OAAA=","天":"12:AAf8BABABA/+BACgCgEQIIwGAAA=","字":"12:AABA/+gCv6AQAgBA/+BABAHAAAA=","存":"12:AACA/+EAJ8IIYQoQL+IQIQIwAAA=","学":"12:AASEJI/+gCv6AQBg/+BABAHAAAA=","完":"12:AABA/+gCv6AAAA/+EQEQISweAAA=","定":"12:AABA/+gCAAf8BAJAJ8JAXAg+AAA=","对":"12:AAAE8EF+kEUEVEIkIkUEUEgcAAA=","小":"12:AABABABAJIJERERChCBABAHAAAA=","平":"12:AAf8BAREJIBA/+BABABABABAAAA=","开":"12:AA/+IIIIIIII/+IIIIQIQIgIAAA=","成":"12:AAAoAkf+QgekSkSoSQWSQqjGAAA=","或":"12:AAAoAk/+AgekSkSoeQASGq5GAAA=","打":"12:AAJ+II8IIIIIMI4IIIIIII44AAA=","择":"12:AAT+SC5EQ4TGYQx8QQT+QQwQAAA=","持":"12:AAQQR84QQQT+YEz+REQkQEwcAAA=","支":"12:AABABA/+BABAf8IIEQDgMYwGAAA=","日":"12:AAf8QEQEQEQEf8QEQEQEQEf8AAA=","明":"12:AA9+lClCl+9ClCl+lC9CCCEOAAA=","暂":"12:AAIG+4Qgo++kJEf8QEf8QEf8AAA=","朗":"12:AAI++iii++ii+ig+kikiqixGAAA=","本":"12:AABABA/+FQFQFQJIJIX0hCBAAAA=","来":"12:AABAf8BAJIFQ/+DgFQJIxGBAAAA=","档":"12:AAIQKS9UIQL+YCcCr+ICICL+AAA=","次":"12:AAhARAR+CCEUAQQQQoQohEmCAAA=","正":"12:AA/+BABABAJAJ8JAJAJAJA/+AAA=","此":"12:AAEQEQESUUXYUQUQUQUSXS4OAAA=","每":"12:AAIAP+QAv8JEIk/+REQkf+AEAAA=","测":"12:AAviYqKqqqaqKqKqaqSClCouAAA=","片":"12:AAIQIQIQP+IAIAP4IIQIQIgIAAA=","版":"12:AAUGV4VAfAR+RCdiVUVIVUmiAAA=","率":"12:AABA/+REKoBASknyBA/+BABAAAA=","用":"12:AAf8REREf8REREf8REREREhMAAA=","的":"12:AAIgQg++jCiCiS+KiKiCiC+MAAA=","看":"12:AAf8BAf8CA/+IEf8oEP8IEP8AAA=","确":"12:AA8gI8JET+dS1+VSV+VSdSCWAAA=","第":"12:AAQge+lIf8BEf8RAf+FCJCxMAAA=","级":"12:AAT8REhEpIxORChi5UCIKU1iAAA=","练":"12:AAQgX+hAnw6QT+gQ5UBSKSwwAAA=","继":"12:AASISqicqIy+SIic6qCIKAz+AAA=","续":"12:AAQQR8gQr+xCSohI7+AQIkzCAAA=","罗":"12:AA/+kSkS/+CAD8MEyIBQBgeAAAA=","翻":"12:AAG24Sra+2cSqS+2ra+SqS+2AAA=","表":"12:AABAf8BAf8BA/+CgEi4ULIMGAAA=","认":"12:AAQQIQAQAQ4QIQIoIoJENEKCAAA=","语":"12:AAj+QgD8BExEX+QAT+SCaCT+AAA=","读":"12:AAgQT8AQH+xCUoSIX+QQZkWCAAA=","轮":"12:AAIQ8oREqCpA9EJINw5CJCI+AAA=","过":"12:AAgIQIH+AIyIRIRIQIQ4oAn+AAA=","这":"12:AAggQQH+AExEQoQQQoTGoAn+AAA=","连":"12:AAggX+BACQyQT+QQX+QQoQn+AAA=","选":"12:AAiQT8EQAQ3+RIRISKUOoAn+AAA=","都":"12:AAIe9SKSMU/UISfSxSfcRQfQAAA=","错":"12:AARIb8hI5IX+QA78SET8aET8AAA=","音":"12:AABAf8IIEQ/+AAP4IIP4IIP4AAA=","页":"12:AA/+BAf8QERERERERECgMYwGAAA=","项":"12:AAD+4QT+SCSSSSSSaSwoBECCAAA=","顺":"12:AAi+qIq+qiqqqqqqqqqIqUiiAAA=","题":"12:AA++iI++ii+qAq+IIUui4An+AAA=","首":"12:AAIIEQ/+BAf8QEf8QEf8QEf8AAA=","马":"12:AAf4AIIIIIIIP+ACAC/yACAcAAA=","（":"12:AAAEAIAIAQAQAQAQAQAIAIAEAAA=","）":"12:AAQAIAIAEAEAEAEAEAIAIAQAAAA=","：":"12:AAAAAAMAMAAAAAAAAAMAMAAAAAA=","；":"12:AAAAAAMAMAAAAAAAMAMAEAIAAAA=","［":"12:AAAcAQAQAQAQAQAQAQAQAQAcAAA=","］":"12:AAcAEAEAEAEAEAEAEAEAEAcAAAA="}});
+</script>
 <script data-src="src/cover.js">
 /* 五十音图 / Kana: the cover picture on the home screen. MIT License.
-   160 x 160 tones (0 ink, 1 dark, 2 mid, 3 paper): flash cards with あ and ア, an inkstone and brush, a desk calendar,
-   blank cards pinned on the wall. The flat corner the generator left for a title now carries the wall's
-   speckle, thinning towards the top so the name stays readable. Made from the owner's picture, reduced to the four tones; stored packed, 2 bits a
-   pixel. The app's name sits on the dark wall top left, as text over the canvas. */
+   160 x 160 tones: flash cards with あ and ア, an inkstone and brush, a desk calendar, blank cards pinned on
+   the wall. Stored packed, 2 bits a pixel. The old RGB drawing and lo-title share these same pixels. */
 var KANA_COVER = (function () {
   var W = 160, H = 160;
   var PIC = "" +
@@ -252,23 +1020,28 @@ var KANA_COVER = (function () {
     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAaQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
     "AAAAAAAAAAAAAAAAAAAABpAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAalVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV" +
     "VVVVVVVVVVVaqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqg==";
-  /* the four tones as RGB, the same values as the page's CSS */
-  var TONES = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
+  /* lo-title numbers paper to ink; the packed picture was ink to paper */
+  var TONES = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];
+  function pixels() {
+    var out = new Uint8Array(W * H), b = atob(PIC), i;
+    for (i = 0; i < out.length; i++) out[i] = 3 - ((b.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3);
+    return out;
+  }
   /* into a canvas with putImageData only (drawImage from a canvas swaps red and blue on Safari) */
   function draw(canvas) {
     if (!canvas || !canvas.getContext) return;
     var g = canvas.getContext("2d");
     if (!g || !g.createImageData) return;
     canvas.width = W; canvas.height = H;
-    var img = g.createImageData(W, H), px = img.data, b = atob(PIC), i, t, o;
+    var img = g.createImageData(W, H), px = img.data, tones = pixels(), i, t, o;
     for (i = 0; i < W * H; i++) {
-      t = TONES[(b.charCodeAt(i >> 2) >> (6 - 2 * (i & 3))) & 3];
+      t = TONES[tones[i]];
       o = i * 4;
       px[o] = t[0]; px[o + 1] = t[1]; px[o + 2] = t[2]; px[o + 3] = 255;
     }
     g.putImageData(img, 0, 0);
   }
-  return { W: W, H: H, draw: draw };
+  return { W: W, H: H, pixels: pixels, draw: draw };
 })();
 </script>
 <script data-src="src/srs.js">
@@ -477,7 +1250,6 @@ var KanaSRS = (function () {
    largest (sdk/UI.md 1). No DOM, no PAD and no clock, so the app and the tests run this same copy.
    ES5 on purpose: the app is inlined into an iframe with no module loader. */
 var KanaLayout = (function () {
-  var ART = 160;      /* the cover picture's own pixels */
   var MINW = 280;     /* a phone narrower than this still gets a readable column */
   var MAXW = 520;     /* no text row or table row wants to be wider than this */
   var CARDW = 420;    /* the card is a card, not a billboard */
@@ -485,8 +1257,8 @@ var KanaLayout = (function () {
   function num(n, fallback) { return typeof n === "number" && isFinite(n) && n > 0 ? n : fallback; }
   function clamp(n, lo, hi) { return n < lo ? lo : n > hi ? hi : n; }
 
-  /* roomy: the 346 x 650 and 386 x 738 stages, where the art can double; tall: enough height for a
-     vertically centred screen. short: the 331 x 359 the app promises. */
+    /* roomy: the 346 x 650 and 386 x 738 stages; tall: enough height for a vertically centred screen.
+       short: the 331 x 359 the app promises. */
   function metrics(stageW, stageH) {
     var w = num(stageW, 331), h = num(stageH, 359);
     var roomy = h >= 560, tall = h >= 460, short = h <= 390;
@@ -499,16 +1271,9 @@ var KanaLayout = (function () {
     var roma = cell >= 66 ? 14 : 12;
     var card = short ? 124 : roomy ? clamp(Math.round(h * 0.26), 146, 240) : 146;
     var kanaCard = short ? 66 : roomy ? clamp(Math.round(card / 2), 76, 112) : 76;
-    /* the cover grows by whole picture pixels only, and only if the rest of the home still fits:
-       the header, main's padding, the guide row, the status line under the home, three rows, the
-       streak, and six gaps (meta to home, home to status, cover to rows, rows to streak, and the two
-       between the three rows), plus 8 px spare */
-    var others = 56 + 12 + 18 + gap * 6 + row * 3 + 18 + 18;
-    var scale = clamp(Math.min(Math.floor(content / ART), Math.floor((h - others - 8) / ART)), 1, 3);
     return {
       w: w, h: h, roomy: roomy, tall: tall,
       content: content, cardW: Math.min(content, CARDW), gap: gap, row: row,
-      cover: ART * scale, scale: scale,
       cell: cell, kana: kana, roma: roma,
       card: card, kanaCard: kanaCard,
       quizCard: roomy ? 104 : 72, quizKana: roomy ? 64 : 48, quizRow: roomy ? 64 : row
@@ -523,7 +1288,6 @@ var KanaLayout = (function () {
     s.setProperty("--cardw", m.cardW + "px");
     s.setProperty("--gap", m.gap + "px");
     s.setProperty("--row", m.row + "px");
-    s.setProperty("--cover", m.cover + "px");
     s.setProperty("--cell", m.cell + "px");
     s.setProperty("--kana-cell", m.kana + "px");
     s.setProperty("--roma-cell", m.roma + "px");
@@ -534,7 +1298,7 @@ var KanaLayout = (function () {
     s.setProperty("--qrow", m.quizRow + "px");
   }
 
-  return { ART: ART, metrics: metrics, apply: apply };
+  return { metrics: metrics, apply: apply };
 })();
 </script>
 <script>
@@ -548,8 +1312,8 @@ var KanaLayout = (function () {
   var KATA = ["ア","イ","ウ","エ","オ","カ","キ","ク","ケ","コ","サ","シ","ス","セ","ソ","タ","チ","ツ","テ","ト","ナ","ニ","ヌ","ネ","ノ","ハ","ヒ","フ","ヘ","ホ","マ","ミ","ム","メ","モ","ヤ","ユ","ヨ","ラ","リ","ル","レ","ロ","ワ","ヲ","ン","ガ","ギ","グ","ゲ","ゴ","ザ","ジ","ズ","ゼ","ゾ","ダ","ヂ","ヅ","デ","ド","バ","ビ","ブ","ベ","ボ","パ","ピ","プ","ペ","ポ"];
   var ROMA = ["a","i","u","e","o","ka","ki","ku","ke","ko","sa","shi","su","se","so","ta","chi","tsu","te","to","na","ni","nu","ne","no","ha","hi","fu","he","ho","ma","mi","mu","me","mo","ya","yu","yo","ra","ri","ru","re","ro","wa","wo","n","ga","gi","gu","ge","go","za","ji","zu","ze","zo","da","ji","zu","de","do","ba","bi","bu","be","bo","pa","pi","pu","pe","po"];
   var TXT = {
-    zh: { title: "五十音图", hira: "平假名", kata: "片假名", home: "首页", list: "字表", card: "卡片", quiz: "小测", tally: "复习", startQuiz: "START 小测", backList: "B 字表", backHome: "B 首页", quizGuide: "↑↓←→ 选项 · A 确认 · B 首页", cardGuide: "← → 翻页 · A 朗读 · B 字表", listGuide: "↑↓←→ 选择 · A 卡片 · START 小测", homeGuide: "↑↓ 选择 · A 打开 · SELECT 切假名", tallyGuide: "A 或 B 回首页", homeTable: "五十音表", homeQuiz: "小测", reviewCount: "今天复习 {n} 个", allDone: "今天学完了", stamp: "完了", streak: "连续 {n} 天", tallyTitle: "复习完成", tallyScore: "对 {right} · 错 {wrong}", tallyUp: "升级 {n} 个", tallyTomorrow: "明天 {n} 个", question: "选出这个假名的罗马字", qnum: "第{n}题", qnumOf: "第 {n}/{total} 题", hear: "A 听", confirm: "A 确认", mastered: "正确", missed: "再看看：", cont: "（A 继续）", done: "本轮每个假名都练过两次了（B 回首页）", rate: "正确率 {pct}%（{hits}/{tries}）", noStats: "正确率 —", noVoice: "日语朗读暂不可用；仍可继续学习。", legacy: "此版本不支持日语朗读；仍可继续学习。", unreadable: "存档读不出来", prev: "前", next: "后" },
-    en: { title: "Kana", hira: "Hiragana", kata: "Katakana", home: "Home", list: "List", card: "Card", quiz: "Quiz", tally: "Review", startQuiz: "START Quiz", backList: "B List", backHome: "B Home", quizGuide: "Arrows choose · A answer · B home", cardGuide: "← → browse · A hear · B list", listGuide: "Arrows move · A card · START quiz", homeGuide: "Arrows · A open · SELECT script", tallyGuide: "A or B: home", homeTable: "Table", homeQuiz: "Quiz", reviewCount: "Review {n} today", allDone: "All done today", stamp: "DONE", streak: "{n}-day streak", tallyTitle: "Review done", tallyScore: "Right {right} · Wrong {wrong}", tallyUp: "Moved up {n}", tallyTomorrow: "Tomorrow {n}", question: "Choose this kana's romaji", qnum: "Q {n}", qnumOf: "Q {n}/{total}", hear: "A Hear", confirm: "A OK", mastered: "Correct", missed: "Review: ", cont: " (A next)", done: "Every kana has been asked twice this round (B home)", rate: "Accuracy {pct}% ({hits}/{tries})", noStats: "Accuracy —", noVoice: "Japanese speech is unavailable; you can keep studying.", legacy: "Japanese speech needs a newer handheld; keep studying.", unreadable: "Save can't be read", prev: "Prev", next: "Next" }
+     zh: { title: "五十音图", hira: "平假名", kata: "片假名", home: "首页", list: "字表", card: "卡片", quiz: "小测", tally: "复习", startQuiz: "START 小测", backList: "B 字表", backHome: "B 首页", quizGuide: "↑↓←→ 选项 · A 确认 · B 首页", cardGuide: "← → 翻页 · A 朗读 · B 字表", listGuide: "↑↓←→ 选择 · A 卡片 · START 小测", homeReview: "复习", homeGuide: "选 · A 确定 · SELECT 切假名", tallyGuide: "A 或 B 回首页", homeTable: "五十音表", homeQuiz: "小测", reviewCount: "今天复习 {n} 个", allDone: "今天学完了", streak: "连续 {n} 天", tallyTitle: "复习完成", tallyScore: "对 {right} · 错 {wrong}", tallyUp: "升级 {n} 个", tallyTomorrow: "明天 {n} 个", question: "选出这个假名的罗马字", qnum: "第{n}题", qnumOf: "第 {n}/{total} 题", hear: "A 听", confirm: "A 确认", mastered: "正确", missed: "再看看：", cont: "（A 继续）", done: "本轮每个假名都练过两次了（B 回首页）", rate: "正确率 {pct}%（{hits}/{tries}）", noStats: "正确率 —", noVoice: "日语朗读暂不可用；仍可继续学习。", legacy: "此版本不支持日语朗读；仍可继续学习。", unreadable: "存档读不出来", prev: "前", next: "后" },
+     en: { title: "Kana", hira: "Hiragana", kata: "Katakana", home: "Home", list: "List", card: "Card", quiz: "Quiz", tally: "Review", startQuiz: "START Quiz", backList: "B List", backHome: "B Home", quizGuide: "Arrows choose · A answer · B home", cardGuide: "← → browse · A hear · B list", listGuide: "Arrows move · A card · START quiz", homeReview: "Review", homeGuide: "A picks · SELECT script", tallyGuide: "A or B: home", homeTable: "Table", homeQuiz: "Quiz", reviewCount: "Review {n} today", allDone: "All done today", streak: "{n}-day streak", tallyTitle: "Review done", tallyScore: "Right {right} · Wrong {wrong}", tallyUp: "Moved up {n}", tallyTomorrow: "Tomorrow {n}", question: "Choose this kana's romaji", qnum: "Q {n}", qnumOf: "Q {n}/{total}", hear: "A Hear", confirm: "A OK", mastered: "Correct", missed: "Review: ", cont: " (A next)", done: "Every kana has been asked twice this round (B home)", rate: "Accuracy {pct}% ({hits}/{tries})", noStats: "Accuracy —", noVoice: "Japanese speech is unavailable; you can keep studying.", legacy: "Japanese speech needs a newer handheld; keep studying.", unreadable: "Save can't be read", prev: "Prev", next: "Next" }
   }[LANG];
   function todayKey() { return KanaSRS.dayKey(new Date()); }
   function blank() {
@@ -575,11 +1339,8 @@ var KanaLayout = (function () {
   var promptEl = document.getElementById("prompt"), optionsEl = document.getElementById("options");
   var referenceEl = document.getElementById("reference"), viewBtn = document.getElementById("view");
   var cueTop = document.getElementById("cue-top"), cueBottom = document.getElementById("cue-bottom");
-  var tallyEl = document.getElementById("tally"), coverEl = document.getElementById("cover-art");
-  var appnameEl = document.getElementById("appname"), reviewLabel = document.getElementById("review-label");
-  var stampEl = document.getElementById("stamp"), tableLabel = document.getElementById("table-label");
-  var quizLabel = document.getElementById("quiz-label"), streakEl = document.getElementById("streak");
-  var homeRows = [document.getElementById("row-review"), document.getElementById("row-table"), document.getElementById("row-quiz")];
+  var tallyEl = document.getElementById("tally"), homeEl = document.getElementById("home");
+  var titleCanvas = null, titleMenu = null;
   /* the app fills whatever stage it was given: fit once, then again whenever that stage changes.
      The sizes live in src/layout.js, so the tests can hold the numbers to the phone sizes. */
   var layoutW = 0, layoutH = 0;
@@ -632,7 +1393,7 @@ var KanaLayout = (function () {
     var l = reviewList();
     return l.due.length + l.fresh.length;
   }
-  /* the day can pass while the app sits open: the home's count, stamp and streak must follow it */
+  /* the day can pass while the app sits open: the home's review count and streak must follow it */
   function dayTick() {
     var now = todayKey();
     if (now === lastDay) return;
@@ -660,18 +1421,72 @@ var KanaLayout = (function () {
     cueTop.classList.toggle("show", data.screen === "list" && top > 1);
     cueBottom.classList.toggle("show", data.screen === "list" && top < more - 1);
   }
-  function renderHome() {
-    var n = reviewCount();
-    appnameEl.textContent = TXT.title;
-    reviewLabel.textContent = n > 0 ? TXT.reviewCount.replace("{n}", String(n)) : TXT.allDone;
-    stampEl.style.display = n > 0 ? "none" : "inline-block";
-    tableLabel.textContent = TXT.homeTable;
-    quizLabel.textContent = TXT.homeQuiz;
+  function setStatus(text) {
+    statusEl.textContent = text;
+    if (data.screen === "home" && titleMenu) updateHomeTitle();
+  }
+  function renderHome() { updateHomeTitle(); }
+  function titleUnmount() {
+    if (titleMenu && titleMenu.destroy) titleMenu.destroy();
+    titleMenu = null;
+    if (titleCanvas && titleCanvas.parentNode) titleCanvas.parentNode.removeChild(titleCanvas);
+    titleCanvas = null;
+  }
+  function titleItems() {
+    var review = { label: TXT.homeReview };
+    if (loaded) {
+      var n = reviewCount();
+      review.status = n > 0 ? TXT.reviewCount.replace("{n}", String(n)) : TXT.allDone;
+    }
+    return [
+      review,
+      { label: TXT.homeTable },
+      { label: TXT.homeQuiz }
+    ];
+  }
+  function homeNote() {
+    if (!settled) return "";
+    if (statusEl.textContent) return statusEl.textContent;
     /* a run not kept up yesterday is over: the home says 0 until a review finishes today */
-    streakEl.textContent = TXT.streak.replace("{n}", String(KanaSRS.liveStreak(data.days, todayKey())));
-    homeRows.forEach(function (row, i) {
-      row.classList.toggle("selected", i === data.homeRow);
-      row.setAttribute("aria-selected", i === data.homeRow ? "true" : "false");
+    return TXT.streak.replace("{n}", String(KanaSRS.liveStreak(data.days, todayKey())));
+  }
+  function updateHomeTitle() {
+    var items = titleItems(), note = homeNote(), status = items[0].status || "";
+    if (titleCanvas) {
+      titleCanvas.setAttribute("aria-label", TXT.title + ". " + TXT.homeReview +
+        (status ? ": " + status : "") + ". " + TXT.homeTable + ". " + TXT.homeQuiz +
+        (note ? ". " + note : "") + ". " + TXT.homeGuide);
+      if (titleMenu) titleMenu.set({ items: items, note: note });
+      return;
+    }
+    titleMount(items, note);
+  }
+  function titleMount(items, note) {
+    if (typeof LoTitle === "undefined") return;
+    titleCanvas = document.createElement("canvas");
+    titleCanvas.className = "lotitle";
+    var status = items[0].status || "";
+    titleCanvas.setAttribute("aria-label", TXT.title + ". " + TXT.homeReview +
+      (status ? ": " + status : "") + ". " + TXT.homeTable + ". " + TXT.homeQuiz +
+      (note ? ". " + note : "") + ". " + TXT.homeGuide);
+    homeEl.appendChild(titleCanvas);
+    titleMenu = LoTitle.mount(titleCanvas, {
+      art: { w: KANA_COVER.W, h: KANA_COVER.H, px: KANA_COVER.pixels() },
+      title: { text: TXT.title },
+      items: items,
+      index: data.homeRow,
+      note: note,
+      hint: TXT.homeGuide,
+      onMove: function (i) {
+        data.homeRow = i;
+        if (typeof PAD !== "undefined" && PAD.sfx) PAD.sfx("move");
+      },
+      onPick: function (i) {
+        if (!settled) return;
+        data.homeRow = i;
+        if (typeof PAD !== "undefined" && PAD.sfx) PAD.sfx("tap");
+        openHomeRow();
+      }
     });
   }
   function renderTally() {
@@ -691,6 +1506,7 @@ var KanaLayout = (function () {
   }
   function render() {
     fitLayout();
+    if (data.screen !== "home") titleUnmount();
     var list = table(), currentIndex = data.screen === "quiz" ? data.target : data.index;
     document.body.classList.toggle("quiz", data.screen === "quiz");
     document.body.classList.toggle("card", data.screen === "card");
@@ -766,7 +1582,7 @@ var KanaLayout = (function () {
       data.review = false; data.queue = []; data.qpos = 0; data.screen = "home";
     }
     data.locked = false; data.awaitConfirm = false; data.reveal = -1;
-    statusEl.textContent = "";
+    setStatus("");
     data.seen = {}; data.recent = [];
     save(); render();
     revealSelected();
@@ -774,7 +1590,7 @@ var KanaLayout = (function () {
   function backToList() {
     data.screen = "list";
     data.locked = false;
-    statusEl.textContent = "";
+    setStatus("");
     save();
     render();
     revealSelected();
@@ -785,27 +1601,23 @@ var KanaLayout = (function () {
     data.screen = "home";
     data.review = false; data.queue = []; data.qpos = 0;
     data.locked = false; data.awaitConfirm = false; data.reveal = -1;
-    statusEl.textContent = "";
+    setStatus("");
     save();
     render();
   }
   function openTable() {
     data.screen = "list";
-    statusEl.textContent = "";
+    setStatus("");
     save();
     render();
   }
   function openCard() {
-    data.screen = "card"; statusEl.textContent = ""; save(); render();
+    data.screen = "card"; setStatus(""); save(); render();
   }
   function openHomeRow() {
     if (data.homeRow === 0) startReview();
     else if (data.homeRow === 1) openTable();
     else startQuiz();
-  }
-  function moveHome(dir) {
-    data.homeRow = (data.homeRow + (dir === "up" ? -1 : 1) + 3) % 3;
-    render();
   }
   function chooseReference(dir) {
     var row = 0, col = 0, r, c;
@@ -846,7 +1658,7 @@ var KanaLayout = (function () {
     if (data.screen !== "card") return;
     var count = table().length;
     data.index = (data.index + (dir === "left" || dir === "up" ? -1 : 1) + count) % count;
-    statusEl.textContent = ""; save(); render();
+    setStatus(""); save(); render();
   }
   function newQuestion() {
     data.question = (data.question || 0) + 1;
@@ -899,7 +1711,7 @@ var KanaLayout = (function () {
     data.res = { right: 0, wrong: 0, up: 0 };
     data.screen = "quiz"; data.target = queue[0];
     data.recent = []; data.seen = {}; data.question = 0;
-    newQuestion(); statusEl.textContent = "";
+    newQuestion(); setStatus("");
     save(); render();
   }
   function reviewAnswer(ok) {
@@ -917,7 +1729,7 @@ var KanaLayout = (function () {
     data.qpos++;
     if (data.qpos >= data.queue.length) { finishReview(); return; }
     data.target = data.queue[data.qpos];
-    newQuestion(); statusEl.textContent = "";
+    newQuestion(); setStatus("");
     render();
   }
   function finishReview() {
@@ -926,7 +1738,7 @@ var KanaLayout = (function () {
     data.tomorrow = list.due.length + list.fresh.length;
     data.locked = false; data.awaitConfirm = false; data.reveal = -1;
     data.screen = "tally";
-    statusEl.textContent = "";
+    setStatus("");
     save();
     if (typeof PAD !== "undefined" && PAD.sfx) PAD.sfx("win");
     render();
@@ -936,16 +1748,16 @@ var KanaLayout = (function () {
     data.review = false; data.queue = []; data.qpos = 0;
     data.screen = "quiz"; data.target = data.index;
     data.recent = []; data.seen = {}; data.question = 0; rememberTarget(data.target);
-    newQuestion(); statusEl.textContent = "";
+    newQuestion(); setStatus("");
     render();
   }
   function advance() {
     if (data.review) { nextReview(); return; }
     var next = pickTarget();
-    if (next < 0) { data.locked = true; data.awaitConfirm = false; statusEl.textContent = TXT.done; return; }
+    if (next < 0) { data.locked = true; data.awaitConfirm = false; setStatus(TXT.done); return; }
     data.target = next;
     rememberTarget(data.target);
-    newQuestion(); statusEl.textContent = ""; render();
+    newQuestion(); setStatus(""); render();
   }
   function answer() {
     if (data.screen !== "quiz") return;
@@ -961,7 +1773,7 @@ var KanaLayout = (function () {
     /* the free quiz leaves the review alone: only a session's answers move a box and the streak */
     if (data.review) reviewAnswer(ok);
     if (ok) {
-      statusEl.textContent = TXT.mastered;
+      setStatus(TXT.mastered);
       if (typeof PAD !== "undefined" && PAD.sfx) PAD.sfx("ok");
       save();
       setTimeout(function () {
@@ -974,25 +1786,24 @@ var KanaLayout = (function () {
       if (typeof PAD !== "undefined" && PAD.sfx) PAD.sfx("miss");
       save();
       render();
-      statusEl.textContent = TXT.missed + ROMA[data.target] + TXT.cont;
+      setStatus(TXT.missed + ROMA[data.target] + TXT.cont);
     }
   }
   function hear() {
     if (data.screen !== "card") return;
-    if (typeof PAD === "undefined" || !PAD.say) { statusEl.textContent = TXT.legacy; return; }
-    if (!PAD.say.languages || PAD.say.languages.indexOf("ja") < 0) { statusEl.textContent = TXT.legacy; return; }
+    if (typeof PAD === "undefined" || !PAD.say) { setStatus(TXT.legacy); return; }
+    if (!PAD.say.languages || PAD.say.languages.indexOf("ja") < 0) { setStatus(TXT.legacy); return; }
     PAD.say(current(), { lang: "ja" }).then(function (result) {
-      if (result === "unavailable") statusEl.textContent = TXT.noVoice;
-      else statusEl.textContent = "";
+      if (result === "unavailable") setStatus(TXT.noVoice);
+      else setStatus("");
     });
   }
   function handle(button) {
     /* before PAD.load has settled the state is blank: a press must not start a review or a quiz */
     if (!settled) return;
     if (data.screen === "home") {
-      if (button === "up" || button === "down") moveHome(button);
-      else if (button === "a") openHomeRow();
-      else if (button === "select") switchScript();
+      if (button === "select") switchScript();
+      else if (titleMenu && (button === "up" || button === "down" || button === "a" || button === "start")) titleMenu.press(button);
       return;
     }
     if (data.screen === "tally") {
@@ -1033,9 +1844,6 @@ var KanaLayout = (function () {
     else if (data.screen === "quiz") goHome();
     else backToList();
   });
-  homeRows.forEach(function (row, i) {
-    tap(row, function () { data.homeRow = i; openHomeRow(); });
-  });
   var keyHandler = function (e) {
     if (e.key.indexOf("Arrow") === 0) { e.preventDefault(); handle(e.key.slice(5).toLowerCase()); }
     else if (e.key === "x" || e.key === "X") { e.preventDefault(); handle("a"); }
@@ -1049,7 +1857,6 @@ var KanaLayout = (function () {
   if (typeof PAD !== "undefined" && PAD.on) PAD.on("press", handle);
   else document.addEventListener("keydown", keyHandler, false);
   document.documentElement.lang = LANG === "en" ? "en" : "zh-CN";
-  stampEl.textContent = TXT.stamp;
   /* coming back to the app after a while at midnight has to show the new day at once */
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState !== "visible") return;
@@ -1058,7 +1865,6 @@ var KanaLayout = (function () {
     lastDay = todayKey();
     render();
   });
-  KANA_COVER.draw(coverEl);
   render();
   if (typeof PAD !== "undefined" && PAD.load) {
     PAD.load(KEY).then(function (saved) {
@@ -1074,7 +1880,7 @@ var KanaLayout = (function () {
       /* never save over a save that could not be read; loaded stays false */
       settled = true;
       render();
-      statusEl.textContent = TXT.unreadable;
+      setStatus(TXT.unreadable);
     });
   } else { loaded = true; settled = true; render(); }
 })();

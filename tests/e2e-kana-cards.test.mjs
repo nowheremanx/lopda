@@ -1,8 +1,8 @@
 // Kana (registry/apps/kana-cards) at the smallest handheld screen, 331x359: the app opens on its
-// home screen, the mode label and the key guide are separate in English and Chinese, a quiz counts
+// title menu, a quiz counts
 // its own questions instead of the kana's table position, the kana grid says whether it goes on
 // beyond its top and bottom edges, and the daily review ends on a tally that fits.
-// It also holds the large screen, 386x738: the cover at 2x, the table as wide as the column, and the
+// It also holds the large screen, 386x738: the title canvas fills the stage, the table as wide as the column, and the
 // quiz's Left and Right crossing between the two choices of a row.
 // Needs Playwright, which the repo does not depend on, so this test skips without it:
 //   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-kana-cards.test.mjs
@@ -76,10 +76,20 @@ async function seed(p, lang, doc) {
   return appFrame(p, lang);
 }
 
-/* the home screen is the top level now, so reaching the table is its own step */
-async function toTable(frame) {
+async function pressPad(p, button) {
+  await p.locator(`#pad [data-b="${button}"]`).click();
+}
+
+async function pickHome(p, frame, index) {
+  for (let i = 0; i < 3; i++) await pressPad(p, "up");
+  for (let i = 0; i < index; i++) await pressPad(p, "down");
+  await pressPad(p, "a");
+}
+
+/* the home is a canvas menu; reaching the table is its own step */
+async function toTable(p, frame) {
   if (await frame.evaluate(() => document.body.classList.contains("list"))) return;
-  await frame.click("#row-table");
+  await pickHome(p, frame, 1);
   await frame.waitForFunction(() => document.body.classList.contains("list"), null, { timeout: 5000 });
 }
 
@@ -119,12 +129,13 @@ async function assertGuideRow(frame, where) {
   assert.ok(mode.top >= 0 && guide.bottom <= 359, `${where}: the guide row is inside the screen`);
 }
 
-test("kana-cards: the mode label and the key guide are separate on home, in the table and in the quiz", { skip, timeout: 90000 }, async (t) => {
+test("kana-cards: the title has its key hint, and the mode label and guide stay separate in the table and quiz", { skip, timeout: 90000 }, async (t) => {
   for (const lang of ["en", "zh"]) {
     const { p, frame, errors } = await open(t, lang);
     assert.equal(await frame.textContent("#mode"), lang === "en" ? "Home" : "首页");
-    await assertGuideRow(frame, `${lang} home`);
-    await toTable(frame);
+    const titleHint = await frame.locator("#home canvas").getAttribute("aria-label");
+    assert.ok(titleHint.includes(lang === "en" ? "A picks · SELECT script" : "选 · A 确定 · SELECT 切假名"));
+    await toTable(p, frame);
     assert.equal(await frame.textContent("#mode"), lang === "en" ? "List" : "字表");
     await assertGuideRow(frame, `${lang} list`);
     await p.locator('#pad [data-b="start"]').click();
@@ -133,6 +144,47 @@ test("kana-cards: the mode label and the key guide are separate on home, in the 
     await assertGuideRow(frame, `${lang} quiz`);
     assert.deepEqual(errors, [], `${lang}: no page errors`);
   }
+});
+
+test("kana-cards: loading does not guess review status and an unreadable-save warning replaces the note", { skip, timeout: 90000 }, async (t) => {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  t.after(() => p.close());
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await p.addInitScript(() => {
+    window.__kanaPendingLoad = null;
+    window.addEventListener("message", (e) => {
+      const d = e.data;
+      if (!d || !d.pad || d.op !== "load") return;
+      window.__kanaPendingLoad = { source: e.source, id: d.i };
+      e.stopImmediatePropagation();
+    }, true);
+  });
+  await p.goto(`${base}/sdk/dev.html?app=${APP}`, { waitUntil: "load" });
+  const frame = await appFrame(p, "en");
+  await p.waitForFunction(() => !!window.__kanaPendingLoad, null, { timeout: 5000 });
+  const loading = await frame.evaluate(() => {
+    window.__titleBeforeLoad = document.querySelector("#home canvas");
+    return window.__titleBeforeLoad.getAttribute("aria-label");
+  });
+  assert.ok(!loading.includes("Review 8 today"), "no guessed default review count before PAD.load settles");
+  assert.ok(!loading.includes("0-day streak"), "no guessed default streak before PAD.load settles");
+
+  await p.evaluate(() => {
+    const pending = window.__kanaPendingLoad;
+    pending.source.postMessage({ pad: 1, op: "loaded", i: pending.id, error: "corrupt" }, "*");
+    window.__kanaPendingLoad = null;
+  });
+  await frame.waitForFunction(() => document.querySelector("#home canvas").getAttribute("aria-label").includes("Save can't be read"),
+    null, { timeout: 5000 });
+  const settled = await frame.evaluate(() => ({
+    label: document.querySelector("#home canvas").getAttribute("aria-label"),
+    sameCanvas: window.__titleBeforeLoad === document.querySelector("#home canvas")
+  }));
+  assert.ok(settled.label.includes("Save can't be read"), "the unreadable-save warning occupies the title note");
+  assert.equal(settled.sameCanvas, true, "settling the load updates the mounted title instead of remounting it");
+  assert.deepEqual(errors, [], "no page errors");
 });
 
 /* answer the selected choice; a miss shows the right answer and waits for A, then moves on */
@@ -151,7 +203,7 @@ test("kana-cards: the free quiz counts this session's questions, not the kana's 
   for (const lang of ["en", "zh"]) {
     const { p, frame, errors } = await open(t, lang);
     const want = (n) => lang === "en" ? `Q ${n}` : `第${n}题`;
-    await frame.click("#row-quiz");
+    await pickHome(p, frame, 2);
     await frame.waitForFunction(() => document.body.classList.contains("quiz"));
     assert.equal(await frame.textContent("#qnum"), want(1), `${lang}: the first question is question 1`);
     for (let i = 0; i < 3; i++) await answerOne(p, frame);
@@ -179,8 +231,8 @@ test("kana-cards: the free quiz counts this session's questions, not the kana's 
 });
 
 test("kana-cards: the list's edges say there is more above and below", { skip, timeout: 60000 }, async (t) => {
-  const { frame, errors } = await open(t, "en");
-  await toTable(frame);
+  const { p, frame, errors } = await open(t, "en");
+  await toTable(p, frame);
   const cues = () => frame.evaluate(() => {
     const visible = (id) => {
       const el = document.querySelector(id), r = el.getBoundingClientRect();
@@ -250,12 +302,10 @@ function assertFits(lay, where) {
 test("kana-cards: home, a finished review's tally and the table fit the smallest screen", { skip, timeout: 90000 }, async (t) => {
   const { p, frame, errors } = await open(t, "en");
   assertFits(await fitCheck(frame), "home");
-  assert.equal(await frame.textContent("#review-label"), "Review 8 today", "a fresh save offers eight new kana a day");
-  assert.equal(await frame.textContent("#streak"), "0-day streak");
-  assert.equal(await frame.evaluate(() => getComputedStyle(document.querySelector("#stamp")).display), "none",
-    "no stamp while there is something to review");
+  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Review: Review 8 today"),
+    "a fresh save offers eight new kana a day");
 
-  await toTable(frame);
+  await toTable(p, frame);
   assertFits(await fitCheck(frame), "table");
   await p.locator('#pad [data-b="b"]').click();
   await frame.waitForFunction(() => document.body.classList.contains("home"));
@@ -265,7 +315,7 @@ test("kana-cards: home, a finished review's tally and the table fit the smallest
     var later = window.setTimeout;
     window.setTimeout = function (fn, ms) { return later(fn, Math.min(ms, 5)); };
   });
-  await frame.click("#row-review");
+  await pickHome(p, frame, 0);
   await frame.waitForFunction(() => document.body.classList.contains("quiz"));
   assert.equal(await frame.textContent("#mode"), "Review", "a review is labelled as a review");
   for (let i = 0; i < 8; i++) {
@@ -285,10 +335,9 @@ test("kana-cards: home, a finished review's tally and the table fit the smallest
 
   await p.locator('#pad [data-b="a"]').click();
   await frame.waitForFunction(() => document.body.classList.contains("home"));
-  assert.equal(await frame.textContent("#review-label"), "All done today", "the day's review is finished");
-  assert.notEqual(await frame.evaluate(() => getComputedStyle(document.querySelector("#stamp")).display), "none",
-    "the finished day carries a stamp");
-  assert.equal(await frame.textContent("#streak"), "1-day streak", "finishing today starts the streak");
+  const homeLabel = await frame.locator("#home canvas").getAttribute("aria-label");
+  assert.ok(homeLabel.includes("Review: All done today"), "the day's review is finished");
+  assert.ok(homeLabel.includes("1-day streak"), "finishing today starts the streak");
   assertFits(await fitCheck(frame), "home after review");
 
   const saved = await p.waitForFunction(() => {
@@ -319,10 +368,11 @@ test("kana-cards: the review counter fits the header at 331 px in both languages
     const frame = await seed(p, lang, { v: 3, script: "hira", index: 0, stats: { hira: {}, kata: {} },
       srs: { hira: srs, kata: {} }, days: { last: daysAgo(3), streak: 5 },
       newDay: { day: "2026-01-01", hira: 8, kata: 0 } });
-    assert.equal(await frame.textContent("#review-label"), lang === "en" ? "Review 71 today" : "今天复习 71 个");
-    assert.equal(await frame.textContent("#streak"), lang === "en" ? "0-day streak" : "连续 0 天",
+    const label = await frame.locator("#home canvas").getAttribute("aria-label");
+    assert.ok(label.includes(lang === "en" ? "Review: Review 71 today" : "复习: 今天复习 71 个"));
+    assert.ok(label.includes(lang === "en" ? "0-day streak" : "连续 0 天"),
       "a streak that lapsed long ago is not shown as current");
-    await frame.click("#row-review");
+    await pickHome(p, frame, 0);
     await frame.waitForFunction(() => document.body.classList.contains("quiz"), null, { timeout: 5000 });
     assert.equal(await frame.textContent("#qnum"), lang === "en" ? "Q 1/71" : "第 1/71 题");
     const q = await frame.evaluate(() => {
@@ -341,7 +391,7 @@ test("kana-cards: the review counter fits the header at 331 px in both languages
 test("kana-cards: changing script keeps the free quiz's table return and leaves a tally for home", { skip, timeout: 90000 }, async (t) => {
   /* the free quiz goes back to the table on the kana it was asking about, as it did before the home */
   const { p, frame, errors } = await open(t, "en");
-  await toTable(frame);
+  await toTable(p, frame);
   await p.locator('#pad [data-b="start"]').click();
   await frame.waitForFunction(() => document.body.classList.contains("quiz"));
   await frame.evaluate(() => {
@@ -367,8 +417,8 @@ test("kana-cards: changing script keeps the free quiz's table return and leaves 
   boxes[4] = [2, "2026-01-01"];
   const zhFrame = await seed(zh.p, "zh", { v: 3, script: "hira", index: 0, stats: { hira: {}, kata: {} },
     srs: { hira: boxes, kata: {} }, days: { last: "", streak: 0 }, newDay: { day: "2026-01-01", hira: 8, kata: 0 } });
-  assert.equal(await zhFrame.textContent("#review-label"), "今天复习 1 个");
-  await zhFrame.click("#row-review");
+  assert.ok((await zhFrame.locator("#home canvas").getAttribute("aria-label")).includes("复习: 今天复习 1 个"));
+  await pickHome(zh.p, zhFrame, 0);
   await zhFrame.waitForFunction(() => document.body.classList.contains("quiz"));
   assert.equal(await zhFrame.textContent("#qnum"), "第 1/1 题");
   await zhFrame.locator("#options button[data-index='4']").click();
@@ -397,14 +447,12 @@ test("kana-cards: the home follows the day while the app stays open", { skip, ti
     days: { last: "", streak: 0 }, newDay: { day: "2026-05-20", hira: 8, kata: 0 } } })));
   await p.reload({ waitUntil: "load" });
   const frame = await appFrame(p, "en");
-  assert.equal(await frame.textContent("#review-label"), "All done today");
-  assert.notEqual(await frame.evaluate(() => getComputedStyle(document.querySelector("#stamp")).display), "none");
+  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Review: All done today"));
   await p.clock.fastForward(5 * 60 * 1000);
   await p.waitForTimeout(300);
   assert.equal(await frame.evaluate(() => new Date().getDate()), 21, "the clock really crossed midnight");
-  assert.equal(await frame.textContent("#review-label"), "Review 8 today", "the new day offers its eight kana again");
-  assert.equal(await frame.evaluate(() => getComputedStyle(document.querySelector("#stamp")).display), "none",
-    "the stamp comes down with the old day");
+  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Review: Review 8 today"),
+    "the new day offers its eight kana again");
   assert.deepEqual(errors, []);
 });
 
@@ -414,7 +462,7 @@ test("kana-cards: a review leaves the new kana it did not answer for later", { s
     var later = window.setTimeout;
     window.setTimeout = function (fn, ms) { return later(fn, Math.min(ms, 5)); };
   });
-  await frame.click("#row-review");
+  await pickHome(p, frame, 0);
   await frame.waitForFunction(() => document.body.classList.contains("quiz"));
   assert.equal(await frame.textContent("#mode"), "Review", "a review is labelled as a review");
   for (let i = 0; i < 4; i++) {
@@ -425,9 +473,8 @@ test("kana-cards: a review leaves the new kana it did not answer for later", { s
   }
   await p.locator('#pad [data-b="b"]').click();
   await frame.waitForFunction(() => document.body.classList.contains("home"));
-  assert.equal(await frame.textContent("#review-label"), "Review 4 today", "the four unanswered new kana are still today's");
-  assert.equal(await frame.evaluate(() => getComputedStyle(document.querySelector("#stamp")).display), "none",
-    "half a review does not stamp the day");
+  assert.ok((await frame.locator("#home canvas").getAttribute("aria-label")).includes("Review: Review 4 today"),
+    "the four unanswered new kana are still today's");
   const saved = await p.waitForFunction(() => {
     const doc = JSON.parse(localStorage.getItem("lopda-dev:kana-cards") || "{}")["kana-cards-state"];
     return doc && doc.newDay && doc.newDay.hira === 4 ? doc : null;
@@ -435,13 +482,14 @@ test("kana-cards: a review leaves the new kana it did not answer for later", { s
   assert.equal(saved.newDay.kata, 0);
   assert.equal(Object.keys(saved.srs.hira).length, 4, "only the answered kana got a box");
   const reopened = await seed(p, "en", saved);
-  assert.equal(await reopened.textContent("#review-label"), "Review 4 today", "reopening the same day keeps the remaining four");
-  assert.equal(await reopened.textContent("#streak"), "0-day streak", "half a review is not a finished day");
+  const reopenedLabel = await reopened.locator("#home canvas").getAttribute("aria-label");
+  assert.ok(reopenedLabel.includes("Review: Review 4 today"), "reopening the same day keeps the remaining four");
+  assert.ok(reopenedLabel.includes("0-day streak"), "half a review is not a finished day");
   assert.deepEqual(errors, []);
 });
 
 /* the large screen: the art doubles and the column widens, without stretching the picture */
-test("kana-cards: 386 x 738 gives the cover 2x and the table the width", { skip, timeout: 90000 }, async (t) => {
+test("kana-cards: 386 x 738 gives the title canvas the stage and the table the width", { skip, timeout: 90000 }, async (t) => {
   const { p, frame, errors } = await open(t, "en");
   await setStage(p, frame, 386, 738);
 
@@ -449,18 +497,12 @@ test("kana-cards: 386 x 738 gives the cover 2x and the table the width", { skip,
     const box = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { w: r.width, h: r.height }; };
     const root = getComputedStyle(document.documentElement);
     return {
-      cover: box("#cover"), column: box("#home"),
-      rows: [...document.querySelectorAll("#rows .row")].map((b) => b.getBoundingClientRect().height),
-      content: root.getPropertyValue("--content").trim(), coverVar: root.getPropertyValue("--cover").trim(),
-      picture: document.querySelector("#cover-art").width
+      title: box("#home canvas"), column: box("#home"),
+      content: root.getPropertyValue("--content").trim()
     };
   });
   assert.equal(home.content, "362px");
-  assert.equal(home.coverVar, "320px");
-  assert.deepEqual([home.cover.w, home.cover.h], [320, 320], "the cover is 2 x 160, whole picture pixels");
-  assert.equal(home.picture, 160, "the picture itself is still 160 pixels");
-  assert.equal(home.column.w, 362);
-  assert.ok(home.rows.every((height) => height >= 44), `home rows are touchable (${home.rows})`);
+  assert.deepEqual([home.title.w, home.title.h], [home.column.w, home.column.h], "the title fills its content area");
 
   const fits = await frame.evaluate(() => {
     const root = document.documentElement, main = document.querySelector("main");
@@ -470,7 +512,7 @@ test("kana-cards: 386 x 738 gives the cover 2x and the table the width", { skip,
   assert.ok(fits.page <= 738, `the page does not scroll (${fits.page} of ${fits.h})`);
   assert.ok(fits.main[0] <= fits.main[1] + 1, `the home stays inside main (${fits.main.join(" / ")})`);
 
-  await toTable(frame);
+  await toTable(p, frame);
   const table = await frame.evaluate(() => {
     const wrap = document.querySelector("#refwrap").getBoundingClientRect();
     const cell = document.querySelector("#reference button").getBoundingClientRect();
@@ -485,8 +527,8 @@ test("kana-cards: 386 x 738 gives the cover 2x and the table the width", { skip,
 
   await p.locator('#pad [data-b="b"]').click();
   await frame.waitForFunction(() => document.body.classList.contains("home"));
-  /* at 386 px the frame runs under the harness's pad on this 390 px page: press the row itself */
-  await frame.evaluate(() => document.getElementById("row-quiz").click());
+  /* restore the title selection and choose Quiz through the harness pad */
+  await pickHome(p, frame, 2);
   await frame.waitForFunction(() => document.body.classList.contains("quiz"));
   const quiz = await frame.evaluate(() => {
     const opts = [...document.querySelectorAll("#options button")].map((b) => b.getBoundingClientRect());
@@ -503,19 +545,16 @@ test("kana-cards: 386 x 738 gives the cover 2x and the table the width", { skip,
   await frame.waitForFunction(() => document.body.classList.contains("home"));
   await setStage(p, frame, 331, 359);
   const small = await frame.evaluate(() => {
-    const root = getComputedStyle(document.documentElement);
-    return { content: root.getPropertyValue("--content").trim(), cover: root.getPropertyValue("--cover").trim(),
-      coverW: document.querySelector("#cover").getBoundingClientRect().width };
+    const r = document.querySelector("#home canvas").getBoundingClientRect();
+    return { width: r.width, height: r.height, home: document.querySelector("#home").getBoundingClientRect().toJSON() };
   });
-  assert.equal(small.cover, "160px", "the smallest screen keeps the picture at 1x");
-  assert.equal(small.coverW, 160);
-  assert.equal(small.content, "307px");
+  assert.deepEqual([small.width, small.height], [small.home.width, small.home.height], "the smallest title fills the content area too");
   assert.deepEqual(errors, []);
 });
 
 test("kana-cards: Left and Right cross to the other choice in a quiz row", { skip, timeout: 90000 }, async (t) => {
   const { p, frame, errors } = await open(t, "en");
-  await frame.click("#row-quiz");
+  await pickHome(p, frame, 2);
   await frame.waitForFunction(() => document.body.classList.contains("quiz"));
   const selected = () => frame.evaluate(() =>
     [...document.querySelectorAll("#options button")].findIndex((b) => b.classList.contains("selected")));
