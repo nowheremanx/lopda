@@ -224,10 +224,10 @@ var PLAY = (function () {
     var s = where;
     if (overlay()) return tap(f, "a");
     if (s === "title") {
-      /* A opens the title's own menu, on the page; a save puts 继续 first, 新游戏 second */
-      if (!titleMenu) return tap(f, "a");
+      /* The title menu is ready at once; a save puts 继续 first, 新游戏 second. */
+      if (!titleMenu) return [];
       var want = lastSave && !saveLocked ? 1 : 0;
-      if (titleSel !== want) return tap(f, titleSel < want ? "down" : "up");
+      if (titleMenu.index() !== want) return tap(f, titleMenu.index() < want ? "down" : "up");
       return tap(f, "a");
     }
     if (s === "credits") { if (ended) sc.done = true; return []; }
