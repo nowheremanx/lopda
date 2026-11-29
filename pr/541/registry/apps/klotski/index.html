@@ -892,7 +892,7 @@ var LoTitle = (function () {
     var softTop = 0, softRamp = 1, clipBot = 0;   /* a word thins out above softTop and hides under the bar */
     var fr = null, menuCx = 0;   /* the picture's own box for the menu (option frame) in device pixels, and the menu's centre */
     var light = false, base = "fog", list = false;   /* which of the three looks this mount draws */
-    var card = false, btns = false;   /* layout "card" (the picture framed on paper) and menu "buttons" (boxes in a grid) */
+    var card = false, btns = false, turnPitch = 1;   /* layout "card" (the picture framed on paper) and menu "buttons" (boxes in a grid) */
     var pX = 0, pY = 0, pW = 0, pH = 0;   /* where the picture's left and top edges land on the canvas, and its size */
     var st = { pos: 0, from: 0, to: 0, t0: null, dur: ROLL_MS, dir: 1, moving: false, seen: 0,
       flashT0: 0, shakeT0: 0, reasonIdx: -1, reasonTimer: null, drag: null };
@@ -1270,10 +1270,11 @@ var LoTitle = (function () {
       bg.fill(ui(2), stripTop * cw, (stripTop + edge) * cw);
       for (var x = 0; x < cw; x++) if (dither(x, (stripTop / K) | 0, 0.3)) bg[stripTop * cw + x] = ui(1);
       if (o.hint) {
-        var hint = mask(o.hint, 1, fitGap(o.hint, 1, hasCJK(o.hint) ? 2 : 1, cw - 40 * NF, NF));
-        var hx = Math.round((cw - (16 + hint.w) * NF) / 2);
-        picture(bg, btns && items().length > 1 ? ARROWS_LR : ARROWS, hx, hintY + Math.round(2.5 * NF), NF, ui(1), undefined, 1);
-        plotMask(bg, hint, hx + 16 * NF, hintY - hint.top * NF, NF, flat(ui(1)));
+        /* one item has nothing to choose between: no arrows, only the keys' words */
+        var hint = mask(o.hint, 1, fitGap(o.hint, 1, hasCJK(o.hint) ? 2 : 1, cw - 40 * NF, NF)), one = items().length <= 1;
+        var aw0 = one ? 0 : 16, hx = Math.round((cw - (aw0 + hint.w) * NF) / 2);
+        if (!one) picture(bg, btns ? ARROWS_LR : ARROWS, hx, hintY + Math.round(2.5 * NF), NF, ui(1), undefined, 1);
+        plotMask(bg, hint, hx + aw0 * NF, hintY - hint.top * NF, NF, flat(ui(1)));
       }
     }
 
@@ -1374,24 +1375,30 @@ var LoTitle = (function () {
     /* the one-row turn of more than two buttons: the chosen one boxed in the middle, the one before it faint on the left
        with an arrow, the one after it on the right; a tap on a side turns to that side, a tap in the middle picks */
     function carousel(buf, g, cur, shx, flash) {
-      var its = items(), bx = centred(g.bw), y0 = inkPrev, y, side;
+      var its = items(), n = its.length, bx = centred(g.bw), y0 = inkPrev, y, i;
+      var pos = st.pos, pitch = turnPitch = Math.round(cw / 4 + g.bw / 4 - 3 * N);
+      var sideRoom = Math.round((cw - g.bw) / 2) - 14 * N;
       for (y = y0; y < y0 + g.bh && y < ch; y++) buf.fill(ui(0), y * cw + Math.max(0, bx + shx), y * cw + Math.min(cw, bx + shx + g.bw));
-      function word(it, x0, x1, tone) {
-        var room = x1 - x0, mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, room, N));
-        var tw = (mk.right - mk.left + 1) * N, tx = x0 + Math.round((room - tw) / 2) - mk.left * N;
+      function word(it, cx, room, tone) {
+        var mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, room, N));
+        var tw = (mk.right - mk.left + 1) * N;
         if (tw > room) return;   /* a neighbour too long for its side shows only its arrow */
-        plotMask(buf, mk, tx, y0 + Math.round((g.bh - (mk.bot - mk.top + 1) * N) / 2) - mk.top * N, N, flat(tone));
+        plotMask(buf, mk, Math.round(cx - tw / 2) - mk.left * N, y0 + Math.round((g.bh - (mk.bot - mk.top + 1) * N) / 2) - mk.top * N, N, flat(tone));
       }
-      var it = its[cur];
-      word(it, bx + shx + 2 * N, bx + shx + g.bw - 2 * N, it.locked ? ui(2) : flash ? ui(2) : ui(3));
+      /* the words slide under a box that stays put: the one inside the box is in paper, the others faint */
+      for (i = Math.max(0, Math.floor(pos) - 1); i <= Math.min(n - 1, Math.ceil(pos) + 1); i++) {
+        var off = (i - pos) * pitch, inBox = Math.abs(off) < g.bw / 2, it = its[i];
+        if (Math.abs(off) > pitch * 1.5) continue;
+        if (inBox) word(it, cw / 2 + off + shx, g.bw - 4 * N, it.locked || flash ? ui(2) : ui(3));
+        else word(it, cw / 2 + off, sideRoom, ui(2));
+      }
+      var ay = y0 + Math.round((g.bh - 7 * N) / 2), side, x0, x1;
       hits.push({ i: cur, x0: bx, y0: y0, x1: bx + g.bw, y1: y0 + g.bh });
-      var ay = y0 + Math.round((g.bh - 7 * N) / 2);
       for (side = -1; side <= 1; side += 2) {
         var j = cur + side;
-        if (j < 0 || j >= its.length) continue;
-        var x0 = side < 0 ? 2 * N : bx + g.bw + 4 * N, x1 = side < 0 ? bx - 4 * N : cw - 2 * N;
+        if (j < 0 || j >= n) continue;
+        x0 = side < 0 ? 2 * N : bx + g.bw + 4 * N; x1 = side < 0 ? bx - 4 * N : cw - 2 * N;
         picture(buf, side < 0 ? CURSOR_L : CURSOR, side < 0 ? x0 : x1 - 5 * N, ay, N, ui(1), undefined, 1);
-        word(its[j], side < 0 ? x0 + 8 * N : x0, side < 0 ? x1 : x1 - 8 * N, ui(2));
         hits.push({ i: j, x0: x0, y0: y0, x1: x1, y1: y0 + g.bh });
       }
     }
@@ -1542,10 +1549,14 @@ var LoTitle = (function () {
       if (dead) return false;
       if (b === "up" || b === "down") {
         var to = current() + (b === "down" ? 1 : -1);
-        if (list) jumpTo(to); else rollTo(to);
+        if (list && !rolls()) jumpTo(to); else rollTo(to);
         return true;
       }
-      if (btns && (b === "left" || b === "right")) { jumpTo(current() + (b === "right" ? 1 : -1)); return true; }
+      if (btns && (b === "left" || b === "right")) {
+        var lr = current() + (b === "right" ? 1 : -1);
+        if (rolls()) rollTo(lr); else jumpTo(lr);
+        return true;
+      }
       if (b === "a" || b === "start") { pick(current()); return true; }
       return false;
     }
@@ -1555,6 +1566,9 @@ var LoTitle = (function () {
       var r = canvas.getBoundingClientRect();
       return { x: (e.clientX - r.left) * (cw / r.width), y: (e.clientY - r.top) * (ch / r.height) };
     }
+    /* more than two buttons turn in one row; they roll there unless the app asks for roll: false */
+    function turning() { return btns && items().length > 2; }
+    function rolls() { return turning() && o.roll !== false; }
     function onDown(e) {
       if (!ready) return;
       try { canvas.setPointerCapture(e.pointerId); } catch (x) {}
@@ -1564,6 +1578,18 @@ var LoTitle = (function () {
     function onMoveP(e) {
       var d = st.drag;
       if (!d) return;
+      if (turning()) {
+        /* a finger dragged left or right turns the row, like the drum's up and down */
+        var dx = at(e).x - d.x;
+        if (!d.moved && Math.abs(dx) > 6 * dpr) d.moved = true;
+        if (!d.moved) return;
+        st.moving = false;
+        st.dir = dx < 0 ? 1 : -1;
+        st.pos = Math.max(0, Math.min(items().length - 1, d.start - dx / turnPitch));
+        moved(clampIndex(st.pos));
+        kick();
+        return;
+      }
       var dy = at(e).y - d.y;
       if (!d.moved && Math.abs(dy) > 6 * dpr) d.moved = true;
       if (!d.moved || list) return;
@@ -1582,12 +1608,12 @@ var LoTitle = (function () {
         for (var i = 0; i < hits.length; i++) {
           var r = hits[i];
           if (p.x < r.x0 || p.x > r.x1 || p.y < r.y0 || p.y > r.y1) continue;
-          if (r.i === current()) pick(r.i); else if (list) jumpTo(r.i); else rollTo(r.i);
+          if (r.i === current()) pick(r.i); else if (list && !rolls()) jumpTo(r.i); else rollTo(r.i);
           return;
         }
         return;
       }
-      if (list) return;   /* a list does not drag */
+      if (list && !turning()) return;   /* a list does not drag */
       /* let go: the menu settles on the nearest item */
       var target = clampIndex(st.pos);
       st.from = st.pos; st.to = target; st.dir = target >= st.pos ? 1 : -1;
@@ -3977,7 +4003,7 @@ var titleScene = {
   },
   update: function () {
     if (!titleMenu || titleBusy) return;
-    var keys = ["up", "down", "a", "start"];
+    var keys = ["up", "down", "left", "right", "a", "start"];   /* the title's buttons turn left and right */
     for (var i = 0; i < keys.length; i++) if (game.pressed(keys[i])) { titleMenu.press(keys[i]); return; }
   },
   draw: function (g) { titlePicture(g); },

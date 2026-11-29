@@ -160,6 +160,8 @@ game.scene("title", {
     if (busy) return;
     if (game.pressed("up")) { titleMenu.press("up"); return; }
     if (game.pressed("down")) { titleMenu.press("down"); return; }
+    if (game.pressed("left")) { titleMenu.press("left"); return; }     /* the title's buttons turn left and right */
+    if (game.pressed("right")) { titleMenu.press("right"); return; }
     if (game.pressed("a")) { titleMenu.press("a"); return; }
     if (game.pressed("start")) titleMenu.press("start");
   },

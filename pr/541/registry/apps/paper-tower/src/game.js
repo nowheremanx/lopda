@@ -165,7 +165,7 @@ game.scene("title", {
   },
   update: function () {
     if (busy || !titleMenu) return;
-    var keys = ["up", "down", "a", "start"];
+    var keys = ["up", "down", "left", "right", "a", "start"];   /* the title's buttons turn left and right */
     for (var i = 0; i < keys.length; i++) if (game.pressed(keys[i])) { titleMenu.press(keys[i]); return; }
   },
   /* only seen under a dialog or a fade, while the title canvas steps aside */
