@@ -518,28 +518,42 @@ var LoLearn = (function () {
          Latin text breaks at spaces, but a word longer than the line breaks by letters, one CJK character is a
          piece of its own so Chinese breaks anywhere, and a closing mark brings the piece before it down. */
       function layout(items, width, k) {
-        var space = Math.max(0, measure(" ", k)), lines = [], line = [], pending = false, i;
-        function lw() { var n = 0; for (var j = 0; j < line.length; j++) n += line[j].w + (j && line[j].sp ? space : 0); return n; }
+        /* text() puts a letter gap of k between any two letters, so a join costs k and a space costs its width + 2k
+           (measure("a b") = measure("a") + k + measure(" ") + k + measure("b")) */
+        var space = Math.max(0, measure(" ", k)) + 2 * k, lines = [], line = [], pending = false, i;
+        function join(sp) { return sp ? space : k; }
+        function lw() { var n = 0; for (var j = 0; j < line.length; j++) n += line[j].w + (j ? join(line[j].sp) : 0); return n; }
         function flush() { if (line.length) lines.push(line); line = []; pending = false; }
         for (i = 0; i < items.length; i++) {
           var it = items[i];
           if (it.sp) { if (line.length) pending = true; continue; }
           var tw = it.gap !== undefined ? it.w : measure(it.t, k), sp = pending && line.length > 0;
           pending = false;
-          if (lw() + (sp ? space : 0) + tw <= width) { line.push({ t: it.t, gap: it.gap, w: tw, sp: sp }); continue; }
+          if (lw() + (line.length ? join(sp) : 0) + tw <= width) { line.push({ t: it.t, gap: it.gap, w: tw, sp: sp }); continue; }
           if (it.gap === undefined && isClose(it.t) && line.length > 1) {
             var last = line.pop();
             flush();
             line = [{ t: last.t, gap: last.gap, w: last.w, sp: false }, { t: it.t, gap: it.gap, w: tw, sp: false }];
             continue;
           }
+          /* a line that is one piece of a word split letter by letter: its last letter goes down with the mark */
+          if (it.gap === undefined && isClose(it.t) && line.length === 1 && line[0].gap === undefined && !sp) {
+            var ch = Array.from(line[0].t);
+            if (ch.length > 1) {
+              var tail = ch.pop(), head = ch.join("");
+              line = [{ t: head, gap: undefined, w: measure(head, k), sp: false }];
+              flush();
+              line = [{ t: tail, gap: undefined, w: measure(tail, k), sp: false }, { t: it.t, gap: it.gap, w: tw, sp: false }];
+              continue;
+            }
+          }
           flush();
           if (tw <= width || it.gap !== undefined) { line = [{ t: it.t, gap: it.gap, w: tw, sp: false }]; continue; }
           var chars = Array.from(it.t), piece = "", pw = 0;
           for (var c = 0; c < chars.length; c++) {
             var cw = measure(chars[c], k);
-            if (piece && pw + cw > width) { lines.push([{ t: piece, gap: undefined, w: pw, sp: false }]); piece = ""; pw = 0; }
-            piece += chars[c]; pw += cw;
+            if (piece && pw + k + cw > width) { lines.push([{ t: piece, gap: undefined, w: pw, sp: false }]); piece = ""; pw = 0; }
+            pw += (piece ? k : 0) + cw; piece += chars[c];
           }
           if (piece) line = [{ t: piece, gap: undefined, w: pw, sp: false }];
         }
