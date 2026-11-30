@@ -4,9 +4,11 @@
 //   <script data-lo-3d="VERSION"> sdk/lo-3d.js, verbatim </script>
 //   <script data-lo-game="VERSION"> sdk/lo-game.js, verbatim </script>
 //   <script data-lo-title="VERSION"> sdk/lo-title.js, verbatim (the shared title screen) </script>
+//   <script data-lo-learn="VERSION"> sdk/lo-learn.js, verbatim (the shared learning kit) </script>
 //   <script data-lo-font="lopix12"> license notice + only the glyphs the app uses </script>
 //     after whichever of the lo-game and lo-title blocks comes later in the file (LoGame.font and/or LoTitle.font);
-//     with both, it feeds both
+//     with both, it feeds both. lo-learn draws its letters through LoTitle.fontData(), so an app that uses it also
+//     needs a data-lo-title block; lo-learn's own block takes no part in placing the font block.
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -23,6 +25,11 @@ export const LIB3D_BLOCK = /<script data-lo-3d="([^"]*)">\n?([\s\S]*?)<\/script>
 export const LIBT = readFileSync(join(ROOT, "sdk", "lo-title.js"), "utf8");
 export const LIBT_VERSION = (LIBT.match(VERSION_RE) || [])[1];
 export const LIBT_BLOCK = /<script data-lo-title="([^"]*)">\n?([\s\S]*?)<\/script>/;
+export const LIBL = readFileSync(join(ROOT, "sdk", "lo-learn.js"), "utf8");
+export const LIBL_VERSION = (LIBL.match(VERSION_RE) || [])[1];
+export const LIBL_BLOCK = /<script data-lo-learn="([^"]*)">\n?([\s\S]*?)<\/script>/;
+/* the characters lo-learn itself draws, read from its GLYPHS line */
+const LIBL_GLYPHS = /GLYPHS: "([^"]*)"/;
 export const SRC_BLOCK = /<script data-src="([^"]*)">\n?([\s\S]*?)<\/script>/g;
 export const FONT_BLOCK = /\n?<script data-lo-font="[^"]*">[\s\S]*?<\/script>/;
 const FONT = JSON.parse(readFileSync(join(ROOT, "sdk", "fonts", "lopix12.json"), "utf8"));
@@ -40,10 +47,16 @@ export function released(name) {
 }
 
 /* the app with the framework blocks emptied: what the font subset is computed from */
-export function appText(html) { return html.replace(FONT_BLOCK, "").replace(LIB_BLOCK, "").replace(LIB3D_BLOCK, "").replace(LIBT_BLOCK, ""); }
+export function appText(html) { return html.replace(FONT_BLOCK, "").replace(LIB_BLOCK, "").replace(LIB3D_BLOCK, "").replace(LIBT_BLOCK, "").replace(LIBL_BLOCK, ""); }
 
 export function fontBlock(html) {
   const want = new Set(Array.from(appText(html)));
+  /* lo-learn draws a few characters of its own (the word space, the wrapping ellipsis, START); they are not in
+     appText because that leaves the library's code out, so read them from the library's GLYPHS line */
+  if (LIBL_BLOCK.test(html)) {
+    const own = LIBL.match(LIBL_GLYPHS);
+    if (own) for (const ch of own[1]) want.add(ch);
+  }
   for (let c = 32; c < 127; c++) want.add(String.fromCharCode(c));   /* numbers and letters for any score or name */
   const glyphs = {};
   [...want].sort().forEach((ch) => { if (FONT.glyphs[ch]) glyphs[ch] = FONT.glyphs[ch]; });
@@ -84,10 +97,10 @@ export function fillSrc(html, dir) {
 
 /* does the app ask for anything the tool builds? */
 export function wantsBuild(html) {
-  return new RegExp(SRC_BLOCK.source).test(html) || LIB3D_BLOCK.test(html) || LIB_BLOCK.test(html) || LIBT_BLOCK.test(html);
+  return new RegExp(SRC_BLOCK.source).test(html) || LIB3D_BLOCK.test(html) || LIB_BLOCK.test(html) || LIBT_BLOCK.test(html) || LIBL_BLOCK.test(html);
 }
 
-/* fill data-src blocks (needs dir), then the lo-3d block, then the lo-game and lo-title blocks, and (re)build the
+/* fill data-src blocks (needs dir), then the lo-3d, lo-learn, lo-game and lo-title blocks, and (re)build the
    font block after whichever framework block comes later (it calls both font functions when an app has both).
    Returns null when the app asks for none of them; throws when a data-src rule fails. */
 export function build(html, dir) {
@@ -99,6 +112,7 @@ export function build(html, dir) {
     out = r.html;
   }
   if (LIB3D_BLOCK.test(out)) out = out.replace(LIB3D_BLOCK, () => `<script data-lo-3d="${LIB3D_VERSION}">\n${LIB3D}</script>`);
+  if (LIBL_BLOCK.test(out)) out = out.replace(LIBL_BLOCK, () => `<script data-lo-learn="${LIBL_VERSION}">\n${LIBL}</script>`);
   if (LIB_BLOCK.test(out) || LIBT_BLOCK.test(out)) {
     out = out.replace(FONT_BLOCK, "");
     if (LIB_BLOCK.test(out)) out = out.replace(LIB_BLOCK, () => `<script data-lo-game="${LIB_VERSION}">\n${LIB}</script>`);

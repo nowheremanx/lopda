@@ -4,13 +4,14 @@
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join, basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sha, fontBlock, fillSrc, released, FONT_BLOCK, LIB_BLOCK, LIB3D_BLOCK, LIBT_BLOCK, SRC_BLOCK } from "./lo-game-lib.mjs";
+import { sha, fontBlock, fillSrc, released, FONT_BLOCK, LIB_BLOCK, LIB3D_BLOCK, LIBT_BLOCK, LIBL_BLOCK, SRC_BLOCK } from "./lo-game-lib.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 /* known releases of the framework libraries: sdk/<name>.versions.json plus the current sdk copy */
 const LO_GAME = released("lo-game");
 const LO_3D = released("lo-3d");
 const LO_TITLE = released("lo-title");
+const LO_LEARN = released("lo-learn");
 
 const SPECS = ["lopda/0", "lopda/1"];
 const LANGS = ["zh", "en"];
@@ -162,6 +163,11 @@ export function checkApp(dir) {
   const hit = block && verifyBlock("lo-game", block, LO_GAME, dir, errors);
   const blockT = html.match(LIBT_BLOCK);
   const hitT = blockT && verifyBlock("lo-title", blockT, LO_TITLE, dir, errors);
+  const blockL = html.match(LIBL_BLOCK);
+  const hitL = blockL && verifyBlock("lo-learn", blockL, LO_LEARN, dir, errors);
+  /* lo-learn takes its letters from LoTitle.fontData(): with no title block there is no font block, and every
+     letter it draws would be blank, so this is an error, not advice */
+  if (hitL && !hitT) errors.push("the lo-learn block needs a data-lo-title block for its font: add an empty one and run the bundler");
   /* the font block must be exactly what the tool builds from this app's text: data, no code */
   const fb = html.match(FONT_BLOCK);
   if ((hit || hitT) && fb) {
@@ -171,10 +177,12 @@ export function checkApp(dir) {
   if (hit3d) info.push("lo-3d " + hit3d[0].replace(" (sdk)", "") + " verified");
   if (hit) info.push("lo-game " + hit[0].replace(" (sdk)", "") + " verified");
   if (hitT) info.push("lo-title " + hitT[0].replace(" (sdk)", "") + " verified");
+  if (hitL) info.push("lo-learn " + hitL[0].replace(" (sdk)", "") + " verified");
   if (hit3d) html = html.replace(block3d[0], "<script></script>");
   if ((hit || hitT) && fb) html = html.replace(fb[0], "");
   if (hit) html = html.replace(block[0], "<script></script>");
   if (hitT) html = html.replace(blockT[0], "<script></script>");
+  if (hitL) html = html.replace(blockL[0], "<script></script>");
   /* a data-src opener is not an external script */
   html = html.replace(new RegExp(SRC_BLOCK.source, "g"), (m, p, body) => "<script>\n" + body + "</script>");
   const code = stripComments(html);
