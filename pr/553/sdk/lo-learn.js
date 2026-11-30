@@ -1,4 +1,4 @@
-/* lo-learn.js 0.1.0: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
+/* lo-learn.js 0.1.1: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
  *
  * Five parts, one file, no DOM outside a canvas and no PAD: the app keeps its own buttons and passes in plain models.
  *
@@ -27,7 +27,7 @@
  */
 var LoLearn = (function () {
   "use strict";
-  var VERSION = "0.1.0";
+  var VERSION = "0.1.1";
   var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -375,10 +375,13 @@ var LoLearn = (function () {
       }
       /* every other pixel: the LCD's grey without a fifth tone */
       function dither(x, y, w, h, t) {
+        x = Math.floor(x); y = Math.floor(y);
         for (var j = Math.max(0, y); j < Math.min(S.H, y + h); j++)
           for (var i = Math.max(0, x); i < Math.min(S.W, x + w); i++) if (((i + j) & 1) === 0) S.buf[j * S.W + i] = t;
       }
-      function dot(x, y, t) { if (x >= 0 && y >= 0 && x < S.W && y < S.H) S.buf[y * S.W + x] = t; }
+      /* whole pixels only: the path scrolls by fractions of a pixel under a finger, and a fractional index into the
+         buffer writes nothing (dither too), so the dotted road blinked in and out while scrolling (owner, iPhone, 0.1.1) */
+      function dot(x, y, t) { x = Math.floor(x); y = Math.floor(y); if (x >= 0 && y >= 0 && x < S.W && y < S.H) S.buf[y * S.W + x] = t; }
 
       function measure(str, s) {
         var k = s || 1, w = 0, chars = Array.from(String(str));
