@@ -494,6 +494,22 @@ test("path: the dotted road stays drawn while a finger scrolls by fractions of a
   for (const f of [10.25, 10.5, 10.75]) assert.ok(whole > 0 && dark(f) >= whole / 2, "road dots at scroll " + f + ": " + dark(f) + " vs " + whole);
 });
 
+test("pick with long answers draws its ask line above the card, as the grid does (0.2.0)", () => {
+  const model = { ex: { ask: "askMeaning", big: "Can I get a latte?", options: [
+    { text: "Can I get a medium latte, please?" }, { text: "Here you go." }, { text: "Can I pay by card?" }, { text: "For here or to go?" }
+  ], answer: 0 }, total: 8, done: 2 };
+  const s = surface(390, 844);
+  const got = s.L.views.pick(s.ui, model, T);
+  s.ui.present();
+  const card = got.find((t) => t.id === "opt0").r;
+  assert.ok(card.w > 0);
+  /* the ask is DARK text in the 17 rows above the prompt card; nothing else there is DARK */
+  const top = got.find((t) => t.id === "quit").r;
+  let n = 0;
+  for (let y = top.y + top.h; y < top.y + top.h + 40; y++) for (let x = 0; x < s.ui.W; x++) if (s.tone(x, y) === 1) n++;
+  assert.ok(n > 20, "the ask line is drawn: " + n + " dark pixels");
+});
+
 test("a bare model still draws: no picture, no line and no choices", () => {
   for (const size of SIZES) {
     for (const name of ["scene", "reply", "fill", "build", "pick", "match", "intro", "done"]) {

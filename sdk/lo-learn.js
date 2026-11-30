@@ -1035,6 +1035,7 @@ var LoLearn = (function () {
           h = Math.max(1, Math.min(h, 22));
         }
         card = { x: a.x, y: a.y + askY, w: a.w, h: cardH };
+        if (askY) ask(s, a, T[ex.ask]);    /* the ask above the card, as in the grid (it was reserved, never drawn) */
         /* the way out is drawn here too, under the same rule as the grid: no big prompt, a voice, no bar yet */
         var noEar = !ex.big && ex.autoSay && m.voice && m.phase !== "fb" && card.h >= 40 && T.noAudio;
         promptCard(s, card, ex.big, noEar ? "" : T.hearWord, hear);
