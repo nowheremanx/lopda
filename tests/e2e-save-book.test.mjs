@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
-import { ROOT } from "./helpers.mjs";
+import { ROOT, launchChromium } from "./helpers.mjs";
 
 let pw = null;
 try { pw = await import("playwright"); } catch {}
@@ -30,7 +30,7 @@ before(async () => {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
   /* without this flag a sandboxed iframe can render blank in headless Chromium, as tests/e2e.test.mjs notes */
-  browser = await pw.chromium.launch({ args: ["--disable-site-isolation-trials"] });
+  browser = await launchChromium(pw, { args: ["--disable-site-isolation-trials"] });
   context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
 });
 after(async () => { await context?.close(); await browser?.close(); server?.close(); });
