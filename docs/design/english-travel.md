@@ -54,8 +54,9 @@
 
 - `who: "you"` 是学习者的台词。带 `wrong` 的台词在演的时候变成选择题：正确的那句 + `wrong` 里的 1-2 句，顺序打乱。
   选错 → 先演 `oops`（场景里的小后果），再给出正确说法，再选一次。不扣命，不计分，只记"这句错过"。
-- `free`：自由选择，没有对错（owner 2026-11-30：小费屏）。`{"who": "you", "free": "tip", "en": "...", "zh": "...", "options": [{"label": "$1", "react": {"who": "barista", "en": "Thanks! Have a nice day!", "zh": "..."}, "act": "smile"}]}`。
-  选项画成一块面朝你的平板（`free` 的名字决定画法，目前只有 `tip`），选哪个就演对应的 `react`，然后继续，不计入练习和复习。
+- `free`：自由选择，没有对错（owner 2026-11-30：小费屏、真点菜的菜单）。`{"who": "you", "free": "tip", "en": "...", "zh": "...", "options": [{"label": "$1", "react": {"who": "barista", "en": "Thanks! Have a nice day!", "zh": "..."}, "act": "smile"}]}`。
+  `free` 的名字决定画法：`tip` 是面朝你的平板，`menu` 是盖在场景下半部的菜单卡（选项带 `say` 模板和 `act`）。
+  你的选择存进这一单元的小本子（`picks`），后面的课可以用（结账的账单、小费按总价算）。选哪个就演对应的 `react`，然后继续，不计入练习和复习。
 - `gap`：挖空填词用的词（一句最多两个），题库里另放 2 个干扰词（工具从同课其他词里挑）。
 - `phrases`：这一课收进短语本的说法，`line` 指向对话里的出处。复习的单位是说法，id = `<课 id>.<序号>`，永不重用。
 - `tip`：一条文化/用语小知识，只写事实，用自己的话，**必须有 `src` 链接**。
@@ -151,29 +152,40 @@
 - extra：latte, iced
 - 题：meaning ×2（0, 4）· reply ×2（4, 6）· fill（1: medium）· order（9）· listen（"card"）
 
-### 4-2 餐厅点餐（scene: diner）
+### 4-2 餐厅点餐（scene: diner）：真的点一顿饭（owner 2026-11-30）
+
+领位和入座照旧是选择题（有对错）；点菜部分是可以真点的菜单（`free: "menu"`）：一张菜单卡盖在场景下半部，每道 3 样，
+点哪样，你的台词就是那样（"I'll have the {item}, please."），点完桌上就摆上那道菜（场景的 act）。没有对错，句型和菜名进练习。
 
 | 谁 | 英文 | 中文 |
 |---|---|---|
 | 领位 | Hi! How many? | 你好！几位？ |
 | 你 | Two, please. | 两位。 |
-| 领位 | Right this way. | 这边请。 |
-| 服务员 | Can I get you something to drink? | 先喝点什么吗？ |
-| 你 | Just water, please. | 白水就好。 |
-| 服务员 | Are you ready to order? | 可以点菜了吗？ |
-| 你 | Yes. I'll have the chicken salad. | 好。我要鸡肉沙拉。 |
-| 服务员 | Anything else? | 还要别的吗？ |
-| 你 | No, that's all. Thanks. | 不用了，就这些，谢谢。 |
+| 领位 | Right this way. Here are your menus. | 这边请。这是菜单。 |
+| 服务员 | Hi, I'm Sam. Can I get you something to drink? | 你好，我是 Sam。先喝点什么？ |
+| 你（菜单：饮料） | Lemonade / Iced tea / Just water | 柠檬水 / 冰红茶 / 白水就好 |
+| 服务员 | Would you like a starter? | 要来个前菜吗？ |
+| 你（菜单：前菜） | Soup of the day / Garlic bread / No, thanks | 例汤 / 蒜香面包 / 不用了 |
+| 服务员 | And for your main? | 主菜呢？ |
+| 你（菜单：主菜） | Chicken salad / Burger / Steak | 鸡肉沙拉 / 汉堡 / 牛排 |
+| 服务员（点了牛排才有） | How would you like your steak? | 牛排要几分熟？ |
+| 你（菜单：熟度） | Medium rare / Medium / Well done | 三分熟 / 五分熟 / 全熟 |
+| 服务员（上菜后） | How is everything? | 吃得还好吗？ |
+| 你 | It's great, thanks. | 很好吃，谢谢。 |
+| 服务员 | Did you save room for dessert? | 还吃得下甜点吗？ |
+| 你（菜单：甜点） | Apple pie / Ice cream / I'm full, thanks | 苹果派 / 冰淇淋 / 吃饱了，谢谢 |
 
-- 选择：
+- 选择（有对错）：
   - "Two, please." ← "I am two." → 领位："You are... two years old?"（你……两岁？）
-  - "Just water, please." ← "Water, give me." → 服务员一愣，还是端来了水："Here's your water... sir."（您的水……）
-  - "No, that's all." ← "Yes, all." → 服务员："All of it? The whole menu?"（全部？整本菜单？）
-- 说法：Two, please. · Just water, please. · I'll have the ... · That's all.
-- 小知识：在英国有酒牌的餐厅和酒吧，客人要自来水（tap water）店家必须免费给；点 "water" 有时会端来要钱的瓶装水，说 "tap water" 更清楚。
-  来源：https://www.islington.gov.uk/business/licences-permits-registration/alcohol-and-entertainment-licences/premises-licences-for-alcohol-entertainment-and-late-night-refreshment/mandatory-conditions
-- extra：salad
-- 题：meaning ×2（0, 7）· reply ×2（3, 5）· fill（6: have）· order（4）· listen（"water"）
+  - "It's great, thanks." ← "Yes, everything." → 服务员："...All of it? Okay!"（全部……？好吧！）
+- 你点的东西会记住：下一课结账时账单上就是你点的那几样，总价跟着变，小费屏的百分比也按它算。
+- 说法：Two, please. · Can I get you something to drink? · I'll have the ..., please. · How would you like your steak? · I'm full, thanks.
+- 小知识：美国菜单上前菜多叫 appetizer，英国叫 starter；牛排熟度常用 rare / medium rare / medium / well done。
+  在英国有酒牌的餐厅和酒吧，要自来水（tap water）店家必须免费给。
+  来源：https://www.oxfordlearnersdictionaries.com/definition/english/appetizer 、
+  https://www.islington.gov.uk/business/licences-permits-registration/alcohol-and-entertainment-licences/premises-licences-for-alcohol-entertainment-and-late-night-refreshment/mandatory-conditions
+- extra：lemonade, appetizer, burger（工具查出的其他超纲词再定）
+- 题：meaning ×2（服务员的问句）· reply ×2 · fill（"I'll have the ..."）· order（"How would you like your steak?"）· listen（"dessert"）
 
 ### 4-3 结账和小费（scene: diner，同一张图的另一时刻可复用）
 
@@ -191,8 +203,18 @@
 - 选择：
   - "Can we get the check, please?" ← "Money, please." → 服务员："You want me to give you money?"（你要我给你钱？）
   - "Yes, please." ← "Yes, I receipt." → 服务员笑："Okay... here's your receipt."（好吧……这是小票。）
-- 刷卡机上同样是可以点的小费屏（`free: "tip"`）：15% / 18% / 20% / Custom tip / No tip。这里是坐下吃饭，No tip 时服务员仍然客气地说
-  "Thank you, have a good night."，但小知识讲清楚：美国坐下吃饭的餐厅，小费是常规（15-20%），和咖啡柜台不一样。
+- 账单上是上一课你点的那几样。刷卡机上同样是可以点的小费屏（`free: "tip"`）：15% / 18% / 20% / Custom tip / No tip，
+  服务员的态度跟着变（owner 2026-11-30）：
+
+  | 你点 | 服务员 |
+  |---|---|
+  | No tip | 笑容僵住，停一拍："...Okay. Have a good night."（……好吧，晚安。） |
+  | 15% | 嘴角往下："Thanks."（谢谢。）就一个词 |
+  | 18% | 普通："Thank you, have a good night!" |
+  | 20% | 非常好："Thank you so much! Come back soon!"（太感谢了！常来！） |
+  | Custom tip（25% / 30%） | 双手合十："You're amazing! Dessert's on me next time!"（你太好了！下次甜点我请！） |
+
+  小知识讲清楚：美国坐下吃饭的餐厅，小费是常规（15-20%），和咖啡柜台不一样。
 - 说法：Can we get the check, please? · Here you go. · Do you need a receipt?
 - 小知识：美国有人坐下点菜、服务员上菜的餐厅，小费一般是税前 15-20%；英国说 bill 不说 check，账单上常已经加了服务费（service charge），看清楚再给。
   来源：https://emilypost.com/advice/general-tipping-guide 、https://www.which.co.uk/news/article/tipping-do-you-know-where-your-money-really-goes-aPE9G4P9jaoA
