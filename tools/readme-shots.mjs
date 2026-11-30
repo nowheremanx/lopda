@@ -386,7 +386,7 @@ for (const [file, names] of Object.entries(ROWS)) {
 const PAPER = "#e9ebdf", INK = "#1f2a14";
 const HERO_COVERS = ["lost-deck", "fake-yu", "kana-cards", "luck-compass", "whack-a-mole", "string-tuner", "zhenyao-tower", "daily-box"];
 const BUILTINS = ["notes", "calendar", "dict", "reader", "pet", "studio"];
-/* [app, second of its gallery film]: a fight, a kana quiz, the needle on a string, the almanac */
+/* [app, second of its gallery film]: a fight, kana matched by finger, the needle on a string, the almanac */
 const PLAYING = [["lost-deck", 1.2], ["kana-cards", 1.8], ["string-tuner", 1.8], ["luck-compass", 1.0]];
 const galleryPng = (id, lang) => join(ROOT, "gallery/media", id, lang + "-1.png");
 /* draw: [{png (base64), sx, sy, sw, sh (source; null for all), x, y, w, h (where), bezel}] on a w x h paper */

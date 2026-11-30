@@ -14,7 +14,7 @@ A four-tone handheld that lives on your phone. Hi-PDA's low-fidelity cousin.
 
 Lo-PDA is a Progressive Web App styled as a fictional 1986 PDA: a green LCD that shows four tones and nothing else,
 a D-pad, A and B, SELECT and START on its chin, and a HOME key. It comes with a store of small community apps (games,
-stories, a guitar chord book, a tuner, kana cards, an almanac), a four-track tape machine, a diary, a calendar, a
+stories, a guitar chord book, a tuner, kana lessons, an almanac), a four-track tape machine, a diary, a calendar, a
 dictionary, a book reader, a pet that lives in the handheld, internet radio, a film camera with a darkroom and a
 cartridge player. Pair a Bluetooth controller and its buttons are the handheld's. Everything runs and is saved on the phone. There are no accounts, no ads
 and no tracking, and it works offline. The app spec is frozen as 1.0, so apps written today keep working.
@@ -44,7 +44,7 @@ and no tracking, and it works offline. The app spec is frozen as 1.0, so apps wr
 
 ## The app store
 
-![Four store apps in use: a fight in Lost Deck, a kana quiz, Tune Up on an in-tune low E, and the day's almanac in Oracle](docs/images/readme-apps.png)
+![Four store apps in use: a fight in Lost Deck, kana pairs matched in Kana, Tune Up on an in-tune low E, and the day's almanac in Oracle](docs/images/readme-apps.png)
 
 Twenty-two apps today, all open source and all made for Lo-PDA:
 
@@ -52,7 +52,7 @@ Twenty-two apps today, all open source and all made for Lo-PDA:
 |---|---|
 | Games | LostDeck (a first-person maze shooter on a silent space station), Paper Tower (a ten-minute tower climb), Fake Yu (a one-key rhythm story), SnapTile (a sliding puzzle from your own photo), Marble (tilt the phone), Gomoku (also a two-handheld match over sound), Mole Bop, Gold Dig (a sixty-second hook-and-haul mine), Pagoda (a 3D prologue), Sisyphus (a meditative climb with sixteen lines from Camus), Crossing (spell words on a wheel to fill a crossword), DailyBox (one crate-pushing puzzle a day), Klotski (the sliding-block escape), Foothill (seven days running a mountain diner) |
 | Story | Rain Station: Fifty Minutes Late, a ten-minute visual novel (a rainy platform, a late train, your dad seeing you off to university) |
-| Tools and toys | Calc and Paint (both preinstalled), Chords (a guitar chord dictionary that plays every shape), Tune Up (a tuner for guitar, bass, ukulele, violin, erhu and more), Kana (hiragana and katakana cards), Oracle (an old almanac shop: the day's almanac, a fortune stick, a compass, the eight trigrams), VecDream |
+| Tools and toys | Calc and Paint (both preinstalled), Chords (a guitar chord dictionary that plays every shape), Tune Up (a tuner for guitar, bass, ukulele, violin, erhu and more), Kana (hiragana and katakana lesson by lesson: read, hear, match, spell), Oracle (an old almanac shop: the day's almanac, a fortune stick, a compass, the eight trigrams), VecDream |
 
 The [gallery](https://nowheremanx.github.io/lopda/gallery/) shows the best of them with a cover and a short film each, and opens one on your phone with a tap.
 
