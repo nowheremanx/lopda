@@ -13,7 +13,7 @@ const FONT = JSON.parse(readFileSync(join(ROOT, "sdk", "fonts", "lopix12.json"),
 
 test("the current lo-learn.js is a released version", () => {
   const versions = readJSON("sdk/lo-learn.versions.json");
-  assert.equal(LIBL_VERSION, "0.1.0");
+  assert.equal(LIBL_VERSION, "0.1.1");
   assert.match(LIBL_VERSION, /^\d+\.\d+\.\d+$/);
   assert.equal(versions[LIBL_VERSION], sha(LIBL), "bump VERSION and add the new hash to sdk/lo-learn.versions.json");
   assert.match(LIBL, new RegExp("lo-learn\\.js " + LIBL_VERSION.replace(/\./g, "\\.")), "header comment names the version");
@@ -440,6 +440,22 @@ test("path: the road scrolls, only a stone wholly on the road is a target, and t
     assert.ok(!none.targets.some((t) => t.id === "review"));
     checkTargets("path no review", s, none.targets);
   }
+});
+
+test("path: the dotted road stays drawn while a finger scrolls by fractions of a pixel (0.1.1)", () => {
+  const path = { tabs: [{ id: "t1", label: "UNIT 1", on: true }], foot: "", review: { n: 0, label: "REVIEW" }, units: [
+    { name: "UNIT 1", lessons: [1, 2, 3, 4, 5, 6].map((n) => ({ n, label: String(n), state: n < 3 ? "done" : n === 3 ? "now" : "lock" })) }] };
+  const s = surface(331, 359);
+  /* the road's dots are the only dark pixels between the stones' columns; count dark pixels on the whole road band */
+  const dark = (scroll) => {
+    s.L.views.path(s.ui, { path, scroll, blink: false }, T);
+    s.ui.present();
+    let n = 0;
+    for (let y = 30; y < s.ui.H - 30; y++) for (let x = 0; x < s.ui.W; x++) if (s.tone(x, y) === 1) n++;
+    return n;
+  };
+  const whole = dark(10);
+  for (const f of [10.25, 10.5, 10.75]) assert.ok(whole > 0 && dark(f) >= whole / 2, "road dots at scroll " + f + ": " + dark(f) + " vs " + whole);
 });
 
 test("a bare model still draws: no picture, no line and no choices", () => {
