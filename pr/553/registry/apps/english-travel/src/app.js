@@ -22,9 +22,12 @@
       subtotal: "小计", tax: "税", total: "总计 {money}", receiptNote: "税是 8.875%。",
       week: ["日", "一", "二", "三", "四", "五", "六"],
       next: "继续", check: "检查", hearWord: "点这里听", noAudio: "不方便听",
-      askMeaning: "选出它的意思", askHear: "听一听，选出这个单词", askWord: "读一读，选出这个单词",
+      askMeaning: "选出它的意思", askEnglish: "选出它的英文", askHear: "听一听，选出这个单词", askWord: "读一读，选出这个单词",
       askFill: "填上缺的词", right: "对！", answer: "答案：", tapOn: "点一下继续",
-      newWord: "新说法", askMatch: "把英文和中文配对", skip: "跳过",
+      askMatch: "把英文和中文配对", skip: "跳过",
+      partWarm: "热身", partScene: "场景", partPractice: "练习", partReview: "复习",
+      partWarmSub: "先认识 {n} 个词", partPracticeSub: "把刚学的说法再用一遍",
+      partReviewSub: "今天有 {n} 句要复习",
       quitQ: "退出这一课？", quitSub: "这一课的进度不会保存", stay: "继续学", quit: "退出",
       start: "开始", goalFoot: "今日 {n}/{g}", daysTab: "连续 {n} 天",
       reviewBtn: "复习 {n}", reviewNone: "复习", soon: "即将推出",
@@ -43,9 +46,12 @@
       subtotal: "Subtotal", tax: "Tax", total: "Total {money}", receiptNote: "Tax is 8.875%.",
       week: ["S", "M", "T", "W", "T", "F", "S"],
       next: "Continue", check: "Check", hearWord: "Tap to hear", noAudio: "No audio",
-      askMeaning: "Pick its meaning", askHear: "Listen and pick the word", askWord: "Read it and pick the word",
+      askMeaning: "Pick its meaning", askEnglish: "Pick its English", askHear: "Listen and pick the word", askWord: "Read it and pick the word",
       askFill: "Fill in the missing word", right: "Right!", answer: "Answer: ", tapOn: "Tap to go on",
-      newWord: "New word", askMatch: "Match the English with its Chinese", skip: "Skip",
+      askMatch: "Match the English with its Chinese", skip: "Skip",
+      partWarm: "Warm-up", partScene: "Scene", partPractice: "Practice", partReview: "Review",
+      partWarmSub: "Meet {n} words first", partPracticeSub: "Use what you just learned",
+      partReviewSub: "{n} to review today",
       quitQ: "Leave this lesson?", quitSub: "This lesson won't be saved", stay: "Stay", quit: "Leave",
       start: "Start", goalFoot: "Goal {n}/{g}", daysTab: "{n}-day streak",
       reviewBtn: "{n} to review", reviewNone: "Review", soon: "Soon",
@@ -162,6 +168,21 @@
     if (run.step === "drill" && run.phase === "ask") goQuiet();
     else { run.noAudio = true; render(); }
   }
+  /* an english question's sentence is read once the learner is right, never while it shows. PAD.say refuses a
+     call inside its second, so one timer tries again after the gap — for that answer, and nothing else. */
+  var drillSayTimer = null;
+  function stopDrillSay() { if (drillSayTimer) { clearTimeout(drillSayTimer); drillSayTimer = null; } }
+  function sayAnswer(ex) {
+    if (!ex || !ex.say || !voiceOn()) return;
+    if (say(ex.say)) { stopDrillSay(); return; }
+    var wait = Math.max(80, lastSay + SAY_GAP - Date.now() + 20);
+    stopDrillSay();
+    drillSayTimer = setTimeout(function () {
+      drillSayTimer = null;
+      if (!run || run.step !== "drill" || run.phase !== "fb" || run.dialog || run.ex !== ex) return;
+      say(ex.say);
+    }, wait);
+  }
 
   /* ---------- the scene: a 160 x 96 picture drawn every frame while a scene shows ---------- */
   var PIC = { w: 160, h: 96, px: new Uint8Array(160 * 96) };
@@ -261,8 +282,8 @@
     stopBlink();
     TT.quitSub = TXT.quitSub;
     run = {
-      kind: kind, ids: ids.slice(), at: 0, step: "play", seed: Math.floor(Math.random() * 1e9),
-      play: null, playOf: "", sceneT0: 0, moment: null, talkUntil: 0, talkWho: null,
+      kind: kind, ids: ids.slice(), at: 0, step: "part", part: "", due: null, seed: Math.floor(Math.random() * 1e9),
+      play: null, playOf: ids[0] || "", sceneT0: 0, moment: null, talkUntil: 0, talkWho: null,
       noAudio: false, dialog: false, keys: false, focus: "",
       drill: null, ex: null, phase: "ask", fb: null, sel: -1, placed: [], filled: [],
       res: { right: 0, wrong: 0 }, total: 0, done: 0, act: "", scene: "", photo: null, totalLine: "",
@@ -274,7 +295,7 @@
        no PAD.say at all goes straight to reading */
     voiceOk = true; sayMisses = 0; lastSay = -1e9;
     if (!voiceApi()) run.noAudio = true;
-    startWarm(ids[0]);
+    showPart("warm");
   }
   function stopWarmTimer() { if (warmTimer) { clearTimeout(warmTimer); warmTimer = null; } }
   function stopWarmSayTimer() { if (warmSayTimer) { clearTimeout(warmSayTimer); warmSayTimer = null; } }
@@ -299,15 +320,49 @@
       sayWarmCard();
     }, wait);
   }
+  /* ---------- the card between the parts ----------
+     A lesson runs in three parts (warm-up, scene, practice) and the daily review is its own one; before each,
+     the app shows a card that names it, says one line about it and marks it in a row of the parts. A tap or A
+     goes on, never a clock: the learner decides when the next part starts. */
+  function showPart(part) {
+    if (!run) return;
+    run.step = "part";
+    run.part = part;
+    run.dialog = false; run.keys = false; run.focus = "";
+    stopWarmTimer();
+    stopWarmSayTimer();
+    stopDrillSay();
+    render();
+  }
+  function partNext() {
+    if (!run || run.step !== "part") return;
+    if (guard && !guard()) return;
+    sfx("tap");
+    if (run.part === "warm") { startWarm(run.ids[0]); return; }
+    if (run.part === "scene") { startPlay(run.playOf || run.ids[0]); return; }
+    if (run.part === "practice") { startDrill(); return; }
+    if (run.part === "review") { beginReview(); return; }
+  }
+  /* the card's words: the part's name, its one line, and the row of the lesson's three parts (none for the
+     review, which is not one of them) */
+  function partCard() {
+    var lesson = BY_ID[(run && (run.playOf || run.ids[0]))] || null;
+    return Parts.card(run ? run.part : "warm", TXT, {
+      title: lesson ? localized(lesson.title) : "",
+      teach: lesson && Array.isArray(lesson.teach) ? lesson.teach.length : 0,
+      due: run && run.due ? run.due.length : 0
+    });
+  }
+
   /* a lesson starts with its warm-up: a card per teach item, then one match board, then the scene */
   function startWarm(id) {
     var lesson = BY_ID[id];
     if (!lesson) { leaveRun(); return; }
     run.playOf = id;
     /* only a lesson has a warm-up: reviews and the unit checkpoint go straight to their own start */
-    if (!Warmup.applies(run.kind)) { startPlay(id); return; }
+    if (!Warmup.applies(run.kind)) { showPart("scene"); return; }
     run.warm = Warmup.start(lesson, run.seed, data.prog.les.indexOf(id) >= 0);
-    if (!run.warm.cards.length) { startPlay(id); return; }
+    if (!run.warm.cards.length) { showPart("scene"); return; }
     run.step = "warm";
     run.total = run.warm.total;
     run.done = 0;
@@ -371,7 +426,7 @@
     run.act = cur.act || run.act;
     if (lesson) run.scene = lesson.scene;
     storePicks();
-    startDrill();
+    showPart("practice");
   }
 
   /* ---------- the drill: the lesson's questions, a miss asked once more at the end ---------- */
@@ -413,22 +468,16 @@
   }
 
   /* ---------- the daily review: one question per phrase due today ---------- */
+  /* the review opens on its own card (复习, "today N sentences"), then beginReview builds the questions */
   function startReview() {
-    var due = duePhraseIds(), seed, pairs = [];
+    var due = duePhraseIds();
     if (!due.length) { sfx("err"); return; }
-    seed = Math.floor(Math.random() * 1e9);
-    due.forEach(function (id, i) {
-      var rec = PHRASE_OF[id];
-      if (!rec) return;
-      var ex = Drill.review(rec.lesson, rec.phrase, seed + i * 13, LANG, ["meaning", "fill", "order"][i % 3]);
-      if (ex) pairs.push({ ex: ex, lesson: rec.lesson });
-    });
-    if (!pairs.length) { sfx("err"); return; }
     stopBlink();
     stopFrames();
     TT.quitSub = TXT.quitSubR;
     run = {
-      kind: "review", ids: [], at: 0, step: "drill", seed: seed,
+      kind: "review", ids: [], at: 0, step: "part", part: "review", due: due,
+      seed: Math.floor(Math.random() * 1e9),
       play: null, playOf: "", sceneT0: 0, moment: null, talkUntil: 0, talkWho: null,
       noAudio: false, dialog: false, keys: false, focus: "",
       drill: null, ex: null, phase: "ask", fb: null, sel: -1, placed: [], filled: [],
@@ -438,7 +487,26 @@
     notice = "";
     voiceOk = true; sayMisses = 0; lastSay = -1e9;
     if (!voiceApi()) run.noAudio = true;
+    showPart("review");
+  }
+  function beginReview() {
+    var seed = run.seed, pairs = [];
+    (run.due || []).forEach(function (id, i) {
+      var rec = PHRASE_OF[id];
+      if (!rec) return;
+      var kind = Drill.REVIEW_TYPES[i % Drill.REVIEW_TYPES.length];
+      var ex = Drill.review(rec.lesson, rec.phrase, seed + i * 13, LANG, kind);
+      if (ex) pairs.push({ ex: ex, lesson: rec.lesson });
+    });
+    if (!pairs.length) { sfx("err"); leaveRun(); return; }
+    TT.quitSub = TXT.quitSubR;
     run.drill = makeSession(pairs, seed);
+    run.step = "drill";
+    run.res = { right: 0, wrong: 0, up: 0 };
+    run.total = (run.due || []).length;
+    run.done = 0;
+    run.dialog = false; run.keys = false; run.focus = "";
+    stopFrames();
     nextExercise();
   }
   function weekLabels() {
@@ -647,7 +715,7 @@
       if (id === "skip" && !Warmup.skipAllowed(run.warm)) return;
       if (guard && !guard()) return;
       sfx("tap");
-      if (id === "skip") { startPlay(run.playOf); return; }
+      if (id === "skip") { showPart("scene"); return; }
       warmNextCard();
       return;
     }
@@ -666,7 +734,7 @@
         stopWarmTimer();
         warmTimer = setTimeout(function () {
           warmTimer = null;
-          if (run && run.step === "warm") startPlay(run.playOf);
+          if (run && run.step === "warm") showPart("scene");
         }, 450);
       } else {
         warmFocusNext();
@@ -744,6 +812,7 @@
     if (run.ex && run.ex.autoSay) say(run.ex.say);
   }
   function nextExercise() {
+    stopDrillSay();
     var pair = run.drill ? run.drill.pair() : null;
     if (!pair) { if (run.kind === "review") finishReview(); else startPhoto(); return; }
     run.ex = run.noAudio ? quiet(pair.ex, pair.lesson) : pair.ex;
@@ -773,6 +842,7 @@
     run.done = run.drill.index();
     run.focus = "next"; run.keys = false;
     sfx(r.ok ? "ok" : "miss");
+    if (r.ok && run.ex.type === "english") sayAnswer(run.ex);
     render();
   }
 
@@ -945,6 +1015,45 @@
     scr.button(key, TXT.toPath, { primary: true, focus: f });
     out.push({ id: "next", r: key }, { id: "anywhere", r: { x: 0, y: 0, w: scr.W, h: scr.H }, skip: true });
     return out;
+  }
+
+  /* the card between the parts, drawn here in the four tones: the part's name big, its one line under it, the
+     row of parts with the current one on ink, and the Continue key at the foot (a tap anywhere goes on too).
+     The quit cross is the lesson screens' own, so a thumb can leave a part card as well. */
+  function partView() {
+    var out = [], col = scr.column(), p = partCard();
+    scr.clear();
+    var q = { x: col.x, y: 2, w: 22, h: 22 }, top = 28;
+    scr.icon("x", q.x + 6, q.y + 6, scr.DARK);
+    var key = { x: col.x, y: scr.H - scr.bottomGap() - 22, w: col.w, h: 22 };
+    var lines = scr.wrap(p.sub, col.w - 16, 1).slice(0, 2);
+    var k = Math.max(2, scr.scaleFor(p.name, col.w - 10, 4));
+    var rowH = 17, hasRow = p.parts.length > 0;
+    var total = 13 * k + 8 + lines.length * 13 + (hasRow ? 14 + rowH : 0);
+    var y = top + Math.max(0, Math.floor((key.y - 8 - top - total) / 2));
+    scr.center(p.name, col.x, col.w, y, scr.INK, k);
+    y += 13 * k + 8;
+    lines.forEach(function (l, i) {
+      scr.center(scr.clip(l, col.w - 12, 1), col.x, col.w, y + i * 13, scr.DARK, 1, { fine: true });
+    });
+    y += lines.length * 13 + (hasRow ? 14 : 0);
+    /* the row of parts: each a word, the current one on an ink bar */
+    var rowGap = 6;
+    var widths = p.parts.map(function (c) { return scr.measure(c.label, 1) + (c.on ? 4 : 0); });
+    var widest = 0;
+    widths.forEach(function (w) { widest += w; });
+    widest += rowGap * (p.parts.length - 1);
+    var x = col.x + Math.max(0, Math.floor((col.w - widest) / 2));
+    p.parts.forEach(function (c, i) {
+      if (c.on) {
+        scr.rect(x, y, widths[i], rowH, scr.INK);
+        scr.center(c.label, x, widths[i], y + 2, scr.PAPER, 1);
+      } else scr.center(c.label, x, widths[i], y + 2, scr.DARK, 1);
+      x += widths[i] + rowGap;
+    });
+    scr.button(key, TXT.next, { primary: true, focus: focusOn({ keys: run.keys, focus: run.focus }, "next") });
+    out.push({ id: "quit", r: q }, { id: "next", r: key }, { id: "anywhere", r: { x: 0, y: 0, w: scr.W, h: scr.H }, skip: true });
+    return withDialog({ dialog: run.dialog, keys: run.keys, focus: run.focus }, out);
   }
 
   function drillView() {
@@ -1244,6 +1353,7 @@
       return res.targets;
     }
     if (!run) return [];
+    if (run.step === "part") return partView();
     if (run.step === "warm") return warmView();
     if (run.step === "test") return testView();
     if (run.step === "play") {
@@ -1389,6 +1499,7 @@
     }
     if (!run) return "";
     if (run.dialog) return "dlg0";
+    if (run.step === "part") return "next";
     if (run.step === "done") return "next";
     if (run.step === "photo") return "next";
     if (run.step === "warm") {
@@ -1494,6 +1605,7 @@
   }
   function leaveRun() {
     stopWarmTimer();
+    stopDrillSay();
     stopFrames();
     openPath();
   }
@@ -1534,7 +1646,7 @@
         if (run.step === "warm" && run.warm) {
           var wc = Warmup.current(run.warm);
           if (wc.kind === "match") {
-            if (Warmup.allMatched(run.warm)) { startPlay(run.playOf); return; }
+            if (Warmup.allMatched(run.warm)) { showPart("scene"); return; }
             warmFocusNext();
             render();
             return;
@@ -1546,6 +1658,7 @@
       return;
     }
     if (run.step === "warm") { warmActivate(id); return; }
+    if (run.step === "part") { partNext(); return; }
     if (run.step === "test") { testActivate(id); return; }
     if (run.step === "play") { playActivate(id); return; }
     if (run.step === "drill") { drillActivate(id); return; }
@@ -1686,6 +1799,7 @@
       out.kind = run.kind;
       out.step = run.step;
       out.lesson = run.playOf || "";
+      out.part = run.part || "";
       out.noAudio = !!run.noAudio;
       out.dialog = !!run.dialog;
       out.keys = !!run.keys;
@@ -1693,7 +1807,15 @@
       out.totalLine = run.totalLine || "";
       out.index = run.at;
       out.total = run.ids.length;
-      if (run.step === "warm" && run.warm) {
+      if (run.step === "part") {
+        var pc = partCard();
+        out.phase = run.part;
+        out.total = run.due ? run.due.length : run.ids.length;
+        out.partName = pc.name;
+        out.partSub = pc.sub;
+        out.partRow = pc.parts.map(function (c) { return c.label; });
+        out.partOn = pc.parts.map(function (c) { return c.on; });
+      } else if (run.step === "warm" && run.warm) {
         var wc = Warmup.current(run.warm);
         out.phase = wc.kind;
         out.index = run.warm.at;
@@ -1756,13 +1878,13 @@
   if (typeof window.ResizeObserver === "function") new window.ResizeObserver(relayout).observe(document.documentElement);
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState !== "visible") {
-      stopFrames(); stopBlink(); stopWarmTimer(); stopWarmSayTimer();
+      stopFrames(); stopBlink(); stopWarmTimer(); stopWarmSayTimer(); stopDrillSay();
       return;
     }
     if (run && run.step === "warm" && run.warm) {
       var wc = Warmup.current(run.warm);
       if (wc.kind === "match") {
-        if (Warmup.allMatched(run.warm)) { startPlay(run.playOf); return; }
+        if (Warmup.allMatched(run.warm)) { showPart("scene"); return; }
         if (warmWrongPending()) { Warmup.clearWrong(run.warm); warmFocusNext(); }
       } else if (wc.kind === "card") sayWarmCard();
     }

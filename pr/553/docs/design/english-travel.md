@@ -94,17 +94,19 @@
 1. **演**：场景图在上（160×96；最小屏从中间裁到 160×72），下面是台词框：说话人名字牌 + 英文 + 一行小字中文。
    点一下下一句；店员的台词自动读一遍（手机有英文语音时，`PAD.say`，间隔 ≥ 1 秒）；台词框右上角的小喇叭再听一次。
    轮到你：台词框换成"你说："+ 2-3 个选项键。选对 → 这句成为你的台词，继续；选错 → 演 `oops` → 显示正确说法 → 再选。
-2. **练**：6-8 道题，都是这段对话里的句子：
+2. **练**：6-7 道题，都是这段对话里的句子。练习不出"你下一句怎么说"——选台词是演的部分的事：
 
    | 题型 | 画面 | 来自 |
    |---|---|---|
    | meaning | 听/看店员一句，3 个中文意思选一个 | kana 的 pick，选项变成多行文字键 |
-   | reply | 店员一句 → 你该怎么回（3 选 1） | 新：对话气泡 + 文字键 |
+   | english | 看一句中文，3 句同一课的英文里选一句；答对后把这句英文读一遍 | kana 的 pick；错的两句也是这一课的句子，但意思和它不同，所以只有一句对 |
    | fill | 你的一句，挖掉 1-2 个词，下面 4 个词块 | 新：句子里的空格 + 词块 |
    | order | 把打乱的词块拼回这句话 | kana 的 build，词块按词宽 |
    | listen | 听一个词，4 个词里选 | kana 的 pick（listen） |
 
-   错题在本课最后再出一遍（同 kana 的 `again`）。
+   错题在本课最后再出一遍（同 kana 的 `again`）。`reply`（选你下一句怎么说）只为老存档留在注册表里，新 `drill` 里写它会被
+   工具拒绝并提示用 `english`；旧文件的 `reply` 项由 app 当成同一行的 `english` 出题。每天的复习出 meaning / english /
+   fill / order 四种。
 3. **剧照**：场景图做成一张卡（同 kana 完成页的 stat + week，再加图），写"学会 N 个说法"，这些说法进短语本，进复习盒子。
 
 ## 4. `sdk/lo-learn.js` 0.1.0
@@ -163,7 +165,7 @@
 - 小知识：美国说 to go / takeout，英国常说 take away，店员会问 "Eat in or take away?"。
   来源：https://www.oxfordlearnersdictionaries.com/definition/english/takeaway
 - extra：latte, iced
-- 题：meaning ×2（0, 4）· reply ×2（4, 6）· fill（1: medium）· order（9）· listen（"card"）
+- 题：meaning ×2（0, 4）· english ×2（4, 6）· fill（1: medium）· order（9）· listen（"card"）
 
 ### 4-2 餐厅点餐（scene: diner）：真的点一顿饭（owner 2026-11-30）
 
@@ -198,7 +200,7 @@
   来源：https://www.oxfordlearnersdictionaries.com/definition/english/appetizer 、
   https://www.islington.gov.uk/business/licences-permits-registration/alcohol-and-entertainment-licences/premises-licences-for-alcohol-entertainment-and-late-night-refreshment/mandatory-conditions
 - extra：lemonade, appetizer, burger（工具查出的其他超纲词再定）
-- 题：meaning ×2（服务员的问句）· reply ×2 · fill（"I'll have the ..."）· order（"How would you like your steak?"）· listen（"dessert"）
+- 题：meaning ×2（3, 11）· english ×2（0, 9）· order（11）· listen（"dessert"）
 
 ### 4-3 结账和小费（scene: diner，同一张图的另一时刻可复用）
 
@@ -234,7 +236,7 @@
 - 小知识：美国有人坐下点菜、服务员上菜的餐厅，小费一般是税前 15-20%；英国说 bill 不说 check，账单上常已经加了服务费（service charge），看清楚再给。
   来源：https://emilypost.com/advice/general-tipping-guide 、https://www.which.co.uk/news/article/tipping-do-you-know-where-your-money-really-goes-aPE9G4P9jaoA
 - extra：receipt, tip（tip 应在 5000 内，以工具为准）
-- 题：meaning ×2（4, 6）· reply ×2（1, 6）· fill（0: check）· order（0）· listen（"receipt"）
+- 题：meaning ×2（5, 3）· english ×2（1, 5）· fill（0: check）· order（0）· listen（"receipt"）
 
 ### 4-4 快餐店（scene: burger）：柜台点餐，没有小费屏（owner 2026-11-30）
 
@@ -258,7 +260,7 @@
 - 小知识：英国说 chips，美国说 fries；美国的 chips 是英国的 crisps（薯片）。
   来源：https://www.oxfordlearnersdictionaries.com/definition/english/chip_1
 - extra：cheeseburger, iced
-- 题：meaning ×2（2, 6）· reply ×2（4, 8）· fill（3: iced）· order（1）· listen（"meal"）
+- 题：meaning ×2（2, 6）· english ×2（4, 8）· fill（1: iced）· order（1）· listen（"meal"）
 
 ### 单元 4 小关：从进店到拿到咖啡
 
