@@ -111,6 +111,28 @@
    "line": 9
   }
  ],
+ "teach": [
+  {
+   "en": "cheeseburger",
+   "zh": "芝士汉堡"
+  },
+  {
+   "en": "meal",
+   "zh": "套餐"
+  },
+  {
+   "en": "iced tea",
+   "zh": "冰茶"
+  },
+  {
+   "en": "for here",
+   "zh": "在这儿吃"
+  },
+  {
+   "en": "that's it",
+   "zh": "就这些"
+  }
+ ],
  "tip": {
   "zh": "美国说 fries，英国说 chips；美国的 chips 是英国的 crisps（薯片）。",
   "en": "Fries in the US are chips in the UK; US chips are UK crisps.",

@@ -405,6 +405,26 @@ function checkTip(ctx) {
   if (!ok) fail(ctx.file, ctx.id, "tip.src", `"${tip.src}" is not an https link`);
 }
 
+/* the warm-up before the scene (owner, 11-30: a beginner should not be dropped into the dialogue cold):
+   3-6 of the lesson's key words or short phrases, each {en, zh}; every word of each must occur in the lesson */
+function checkTeach(ctx, extras) {
+  const list = ctx.lesson.teach;
+  if (!Array.isArray(list) || list.length < 3 || list.length > 6) { fail(ctx.file, ctx.id, "teach", "must be 3-6 items {en, zh}"); return; }
+  const seen = new Set();
+  list.forEach((it, i) => {
+    const where = `teach[${i}]`;
+    if (!isObj(it)) { fail(ctx.file, ctx.id, where, "must be {en, zh}"); return; }
+    if (!checkText(ctx, `${where}.word`, it.en, 20) || !checkText(ctx, `${where}.zh`, it.zh, 12)) return;
+    const key = it.en.toLowerCase();
+    if (seen.has(key)) fail(ctx.file, ctx.id, where, `"${it.en}" is listed twice`);
+    seen.add(key);
+    for (const token of words(it.en)) {
+      if (!ctx.lessonWords.has(token)) fail(ctx.file, ctx.id, where, `"${token}" does not occur in the lesson`);
+      else if (!commonWord(token, extras)) fail(ctx.file, ctx.id, where, `"${token}" is outside the 5000 most common words and not in "extra"`);
+    }
+  });
+}
+
 function checkLesson(ctx, scenes, reportRows) {
   const lesson = ctx.lesson;
   ctx.lines = Array.isArray(lesson.lines) ? lesson.lines : [];
@@ -451,6 +471,7 @@ function checkLesson(ctx, scenes, reportRows) {
   ctx.lines = ctx.lineInfo.length ? lesson.lines : [];
 
   checkPhrases(ctx, extrasSet);
+  checkTeach(ctx, extrasSet);
   checkDrill(ctx, ctx.lessonWords);
   checkTip(ctx);
 

@@ -153,6 +153,24 @@
    "line": 5
   }
  ],
+ "teach": [
+  {
+   "en": "the check",
+   "zh": "账单"
+  },
+  {
+   "en": "pay by card",
+   "zh": "刷卡"
+  },
+  {
+   "en": "tip",
+   "zh": "小费"
+  },
+  {
+   "en": "receipt",
+   "zh": "收据"
+  }
+ ],
  "tip": {
   "zh": "纽约坐下吃饭的餐厅，小费一般是 15-20%，菜单价不含 8.875% 的销售税。英国说 bill，不说 check。",
   "en": "At a sit-down place in New York, tip 15-20%. Menu prices leave out the 8.875% sales tax.",
