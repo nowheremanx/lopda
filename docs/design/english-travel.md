@@ -10,7 +10,7 @@
 |---|---|
 | `sdk/lo-learn.js` 0.1.0：从 kana 2.0 的 src 抽出来、去掉假名，再加场景课的三种画面 | 改 kana-cards（它继续用自己的副本；换库是以后的 P5，要求画面不变） |
 | `tools/learn-course.mjs`：课程 JSON + 四色场景图 → app 的 `src/course-data.js`，带检查 | 自动生成对话（对话我们自己写，工具只检查） |
-| `registry/apps/english-travel` 1.0.0：先放单元 4「吃」4 课试玩，再补其余 5 单元 | 打字输入、语音识别、考级语法、生词本联动（以后再说） |
+| `registry/apps/english-travel` 1.0.0：先放单元 4「吃」4 课试玩，再补其余 5 单元；场景用代码画，带小动画 | 打字输入、语音识别、考级语法、生词本联动（以后再说） |
 | 随身短语本：学过的说法按单元列出，点一下听 | 联网、AI 线（app 不能用 AI 线，SPEC 决定） |
 
 ## 1. app 长什么样
@@ -28,7 +28,7 @@
 
 ## 2. 课程数据（作者写的 JSON，工具检查后生成 `src/course-data.js`）
 
-一课一个文件 `registry/apps/english-travel/course/u4-1.json`，图在 `course/art/<scene>.png`。
+一课一个文件 `registry/apps/english-travel/course/u4-1.json`，场景是代码，在 `src/scenes.js`（第 6 节）。
 
 ```json
 {
@@ -68,9 +68,9 @@
 | 字形 | 所有文字的每个字符都在 `sdk/fonts/lopix12.json` 里（现在没有 £ € ¢ 和 –，所以价格写 $，破折号不用） |
 | 长度 | 一句英文 ≤ 60 字符，中文 ≤ 24 字；选项 ≤ 40 字符（最小屏两行放得下） |
 | 来源 | 每课 `tip.src` 是 https 链接 |
-| 图 | `art/<scene>.png` 160×96，只有四个色值，其他颜色报错（量化在出图那一步做，不在工具里） |
+| 场景 | `scene` 在 `src/scenes.js` 的 `Scenes` 里（工具在 `node:vm` 里载入它），每个 `act` 在那个场景的 `acts` 里；`course/cover.png` 若有，160×160 且只有四个色值 |
 
-输出：`src/course-data.js`（`var COURSE = {...}`，图打包成每像素 2 bit 的 base64），以及打在终端上的一张报告
+输出：`src/course-data.js`（`var COURSE = {...}`），以及打在终端上的一张报告
 （每课词数、超出 2000 常用词的词、句长最大值），方便 Claude 审稿。工具是 Node ESM、无依赖，PNG 用 `node:zlib` 解。
 
 ## 3. 场景课怎么玩（一课约 3 分钟）
@@ -212,11 +212,21 @@
 
 4-1 全段 + 4-3 结账三句连起来演，不显示中文，每到你的台词停下来选，选错这一步重来；过关得单元徽章（路线上的单元牌变成墨色）。
 
-## 6. 图（owner 在 ChatGPT 出，Claude 量化）
+## 6. 图：场景用代码画，带小动画（owner 2026-11-30）
 
-每个场景一张横图，量化成 160×96 四色（#1f2a14 #4a5a32 #7d8a58 #a3ad7e），不带边框（画面自己加），不带文字。
-人物画在画面右半边，左下留一块安静的地方（台词框在图下面，不盖图，但最小屏会裁掉上下各 12 像素，所以重要的东西放中间）。
-单元 4 要 4 张：cafe、diner、burger、封面（160×160，按以前封面的规矩，2 px 墨边，上方留标题位置）。4-3 复用 diner。
+场景不用图片，用代码画：`registry/apps/english-travel/src/scenes.js`，一个全局 `Scenes`，每个场景一项：
+
+```js
+Scenes.cafe = { acts: ["machine", "hand", "counter"], draw: function (g, t, st) { ... } };
+```
+
+- `g` = `{W: 160, H: 96, buf: Uint8Array}`，四个色号 0-3；只用矩形、线、圆、抖动这几种笔（文件里自带）。
+- `t` = 这一幕开始后的毫秒数，用来做循环的小动画：说话的人嘴一张一合、隔几秒眨眼、热气、灯闪、车开过。
+- `st` = `{talk: 说话的人 id 或 null, act: 当前动作}`。台词可以带 `"act": "hand"`，从这句起场景换成这个动作（店员递杯子），直到下一个 act。
+- app 每帧把场景画进 160×96 的缓冲，交给 lo-learn 的 `scene` 画面当 `m.pic`（`{w, h, px}`）。lo-learn 不需要知道场景是画的还是图片。
+- 样板：咖啡店（cafe，Claude 画，原型在 project files `education/english-travel/cafe.js`）、餐厅（diner）、快餐店（burger）由 Claude 画；
+  后面单元的场景由 DeepSeek 照样板画，Claude 把关。人物在右半边，重要的东西在中间一条（最小屏上下各裁 12 px）。
+- 封面（160×160，2 px 墨边，上方留标题）仍由 owner 在 ChatGPT 出，Claude 量化。
 
 ## 7. 分工和顺序
 
@@ -226,7 +236,7 @@
 | P2 | DeepSeek（Mac） | `tools/learn-course.mjs` + `tests/learn-course.test.mjs` | 同上，外加 `sdk/lo-learn.js`（P1 发布后只读） |
 | P3a | Claude + DeepSeek 挑错 | 单元 4 的 JSON（第 5 节），DeepSeek 只挑不地道的句子，Claude 定稿 | — |
 | P3b | DeepSeek（Mac） | `registry/apps/english-travel` 1.0.0：标题、路线、场景课、练习、剧照、短语本、复习；先用占位图 | 同 P1 |
-| P3c | Claude | 量化 owner 的图、真机尺寸试玩（331×359 和 390×844），iPhone 检查清单 | — |
+| P3c | Claude | 画三个样板场景、量化 owner 的封面、真机尺寸试玩（331×359 和 390×844），iPhone 检查清单 | — |
 | P4 | 同 P3 | 单元 1、2、3、5、6，每单元一批图 | — |
 
 测试：每部分只跑自己的测试，Mac 上一律 `timeout 120 node --max-old-space-size=2048 --test <file>`；全套 `node --test` 交给 CI。
