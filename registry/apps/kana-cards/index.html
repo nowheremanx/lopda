@@ -2572,10 +2572,11 @@ var LearnUI = (function () {
         : '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP","Noto Sans JP",sans-serif';
       return "600 " + px + "px " + fam;
     }
-    /* w x h is the letter's own cell in device pixels; slack, the gap to the next letter, is room on each side the
-       phone's letter may spill into, since its Latin letters run wider than lopix12's (an m or a w lost its edges) */
-    function mask(ch, w, h, slack) {
-      var key = ch + "|" + w + "|" + h + "|" + slack;
+    /* a whole line is typed at once, in the phone font's own spacing, centred on the box lopix12 gives it (w x h in
+       device pixels): letter by letter in lopix12's cells, the narrow ones (t, i, l) came out spaced and sized unlike the
+       rest (owner, 2026-11-30). slack is room on each side the line may spill into; past that it is scaled down. */
+    function mask(str, w, h, slack) {
+      var key = str + "|" + w + "|" + h + "|" + slack;
       if (MASKS[key]) return MASKS[key];
       if (!scratch) { scratch = document.createElement("canvas"); scratch.width = 8; scratch.height = 8; }
       var cw = w + 2 * slack;
@@ -2585,21 +2586,20 @@ var LearnUI = (function () {
       var c = scratchCtx || (scratchCtx = scratch.getContext("2d", { willReadFrequently: true }));
       c.clearRect(0, 0, cw, h);
       /* a kana fills most of its square cell; a Latin letter's cell is a lopix12 cell, whose letters stand about 9 of 13 */
-      var kana = KANA_RE.test(ch) || HAN_RE.test(ch), px = Math.round(h * (kana ? 0.86 : 0.92));
-      c.font = fineFont(ch, px);
-      /* never wider than the cell and the gap: two letters must not touch */
-      var tw = c.measureText(ch).width, room = w + slack;
-      if (tw > room) { px = Math.max(1, Math.floor(px * room / tw)); c.font = fineFont(ch, px); }
+      var kana = KANA_RE.test(str) || HAN_RE.test(str), px = Math.round(h * (kana ? 0.86 : 0.92));
+      c.font = fineFont(str, px);
+      var tw = c.measureText(str).width;
+      if (tw > cw) { px = Math.max(1, Math.floor(px * cw / tw)); c.font = fineFont(str, px); }
       c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#1f2a14";
-      c.fillText(ch, cw / 2, h / 2 + (kana ? 0 : h * 0.04));
+      c.fillText(str, cw / 2, h / 2 + (kana ? 0 : h * 0.04));
       var d = c.getImageData(0, 0, cw, h).data, bits = new Uint8Array(cw * h);
       for (var i = 0; i < cw * h; i++) bits[i] = d[i * 4 + 3] >= 128 ? 1 : 0;
       MASKS[key] = { w: cw, h: h, bits: bits, ox: slack };
       return MASKS[key];
     }
     function fineOut(f) {
-      var u = S.u, x0 = Math.round(f.x * u), y0 = Math.round(f.y * u), slack = Math.floor(f.k * u / 2);
-      var m = mask(f.ch, Math.max(1, Math.round(f.w * u)), Math.max(1, Math.round(f.h * u)), slack);
+      var u = S.u, x0 = Math.round(f.x * u), y0 = Math.round(f.y * u), slack = Math.round(f.k * u);
+      var m = mask(f.str, Math.max(1, Math.round(f.w * u)), Math.max(1, Math.round(f.h * u)), slack);
       var col = COLORS[f.t], cuts = (f.cuts || []).map(function (r) {
         return { x0: Math.round(r.x * u), y0: Math.round(r.y * u), x1: Math.round((r.x + r.w) * u), y1: Math.round((r.y + r.h) * u) };
       });
@@ -2627,7 +2627,7 @@ var LearnUI = (function () {
     function flatten(x, y, w, h) {
       var keep = [];
       S.fine.forEach(function (f) {
-        if (f.x < x + w && f.x + f.w > x && f.y < y + h && f.y + f.h > y) stamp(f.g, f.bx, f.by, f.k, f.t);
+        if (f.x < x + w && f.x + f.w > x && f.y < y + h && f.y + f.h > y) f.dots.forEach(function (d) { stamp(d.g, d.bx, d.by, f.k, f.t); });
         else keep.push(f);
       });
       S.fine = keep;
@@ -2680,17 +2680,19 @@ var LearnUI = (function () {
       return chars.length ? w - k : 0;
     }
     function text(str, x, y, t, s) {
-      var k = s || 1, cx = Math.round(x), tall = hasBig(str), lh = lineH(str, k);
+      var k = s || 1, x0 = Math.round(x), cx = x0, tall = hasBig(str), lh = lineH(str, k), dots = [];
       /* fine letters need a document to type in; the tests' fake one has none, and get the dots */
-      var fine = typeof document !== "undefined" && !!document.createElement && (k >= 2 || tall);
+      var fine = typeof document !== "undefined" && !!document.createElement && (k >= 2 || tall) && String(str).trim() !== "";
       Array.from(String(str)).forEach(function (ch) {
         var g = letter(ch);
         /* in a 16-dot line a lopix12 letter drops 2 dots, so its baseline meets the big font's */
         var gy = y + (tall && g.h < (big.cell || 16) ? 2 * k : 0);
-        if (fine && g.bits && ch !== " ") S.fine.push({ ch: ch, x: cx, y: y, w: g.w * k, h: lh, t: t, g: g, bx: cx, by: gy, k: k });
+        if (fine) dots.push({ g: g, bx: cx, by: gy });
         else stamp(g, cx, gy, k, t);
         cx += (g.w + 1) * k;
       });
+      /* the dots are kept for flatten(), which turns the line back into them */
+      if (fine) S.fine.push({ str: String(str), x: x0, y: y, w: Math.max(1, cx - k - x0), h: lh, t: t, k: k, dots: dots });
       return cx;
     }
     function center(str, x, w, y, t, s) { text(str, x + Math.floor((w - measure(str, s)) / 2), y, t, s); }
@@ -2730,10 +2732,13 @@ var LearnUI = (function () {
         if (s.focus) corners(r, DARK);
         return;
       }
-      var sunk = s.down ? 2 : 0, inkFace = s.primary || s.right;
+      /* an answer that was right is marked like a wrong one, mid face, with a tick in its corner instead of the
+         strike (owner, 2026-11-30: an ink face for right was too heavy) */
+      var sunk = s.down ? 2 : 0, inkFace = s.primary;
       var fy = r.y + sunk, fh = r.h - 2;
       rect(r.x, fy, r.w, fh + (sunk ? 0 : 2), INK);
-      if (!inkFace) rect(r.x + 1, fy + 1, r.w - 2, fh - 2, s.wrong ? MID : PAPER);
+      if (!inkFace) rect(r.x + 1, fy + 1, r.w - 2, fh - 2, s.wrong || s.right ? MID : PAPER);
+      if (s.right && fh >= 16) icon("check", r.x + r.w - 15, fy + 4, INK);
       var ty = fy + Math.floor((fh - lineH(label, k)) / 2) + (hasBig(label) ? 0 : 1);
       if (label) center(label, r.x, r.w, ty, inkFace ? PAPER : INK, k);
       if (s.wrong) rect(r.x + 3, fy + Math.floor(fh / 2), r.w - 6, 1, INK);
@@ -2771,6 +2776,8 @@ var LearnUI = (function () {
         rect(x, y + 3, 3, 5, c); rect(x + 3, y + 2, 1, 7, c); rect(x + 4, y + 1, 1, 9, c); rect(x + 5, y, 1, 11, c);
         rect(x + 8, y + 3, 1, 5, c); rect(x + 10, y + 1, 1, 9, c);
       }
+      /* a tick, two dots thick, in a 10 x 8 box */
+      if (name === "check") for (i = 0; i < 4; i++) { rect(x + i, y + 3 + i, 2, 2, c); rect(x + 3 + i * 2, y + 6 - i * 2, 2, 2, c); rect(x + 4 + i * 2, y + 5 - i * 2, 2, 2, c); }
     }
 
     /* a pen line through points (LCD pixels): a round nib of radius r stamped every half pixel */
@@ -2835,14 +2842,16 @@ var LearnUI = (function () {
          reaches the edge */
       var gap = bottomGap(), h = 52 + gap, y = S.H - h;
       cover(0, y, S.W, h);
-      if (ok) rect(0, y, S.W, h, INK);
-      else { rect(0, y, S.W, h, PAPER); rect(0, y, S.W, 2, INK); dither(0, y + 2, S.W, 2, INK); }
-      var col = column(), fg = ok ? PAPER : INK;
-      var tx = text(title, col.x, y + 6, fg, 1);
-      if (line) text(clip(line, col.x + col.w - tx - 6, 1), tx + 6, y + 6, ok ? MID : DARK, 1);
+      /* right and wrong are the same paper bar (owner, 2026-11-30: the ink bar for right was too heavy); right has a
+         plain ink edge and a tick before its word, wrong a dithered edge */
+      rect(0, y, S.W, h, PAPER); rect(0, y, S.W, 2, INK);
+      if (!ok) dither(0, y + 2, S.W, 2, INK);
+      var col = column(), tx = col.x;
+      if (ok) { icon("check", tx, y + 8, INK); tx += 16; }
+      tx = text(title, tx, y + 6, INK, 1);
+      if (line) text(clip(line, col.x + col.w - tx - 6, 1), tx + 6, y + 6, DARK, 1);
       var key = { x: col.x, y: S.H - 26 - gap, w: col.w, h: 22 };
-      if (ok) { rect(key.x, key.y, key.w, key.h - 2, PAPER); frame(key.x, key.y, key.w, key.h - 2, PAPER); center(keyLabel, key.x, key.w, key.y + 4, INK, 1); if (focus) corners(key, PAPER); }
-      else button(key, keyLabel, { primary: true, focus: focus });
+      button(key, keyLabel, { primary: true, focus: focus });
       return key;
     }
 
