@@ -327,9 +327,9 @@ var COURSE = {
           "zh": "这边请。这是菜单。"
         },
         {
-          "en": "Hi, I'm your server. Can I get you something to drink?",
+          "en": "Hi! Can I get you something to drink?",
           "who": "server",
-          "zh": "你好，我是您的服务员。先喝点什么？"
+          "zh": "你好！先喝点什么？"
         },
         {
           "en": "Drinks",
@@ -642,18 +642,18 @@ var COURSE = {
                   "act": "beam",
                   "label": "25%",
                   "react": {
-                    "en": "You're amazing! Dessert's on me next time!",
+                    "en": "Wow! Next dessert's on me!",
                     "who": "server",
-                    "zh": "你太好了！下次甜点我请！"
+                    "zh": "哇！下次甜点我请！"
                   }
                 },
                 {
                   "act": "beam",
                   "label": "30%",
                   "react": {
-                    "en": "You're amazing! Dessert's on me next time!",
+                    "en": "Wow! Next dessert's on me!",
                     "who": "server",
-                    "zh": "你太好了！下次甜点我请！"
+                    "zh": "哇！下次甜点我请！"
                   }
                 }
               ]

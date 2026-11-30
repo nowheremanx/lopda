@@ -45,8 +45,8 @@
   },
   {
    "who": "server",
-   "en": "Hi, I'm your server. Can I get you something to drink?",
-   "zh": "你好，我是您的服务员。先喝点什么？"
+   "en": "Hi! Can I get you something to drink?",
+   "zh": "你好！先喝点什么？"
   },
   {
    "who": "you",

@@ -1302,7 +1302,9 @@ var LoLearn = (function () {
       if (picH) { band = Math.min(picH, Math.max(0, a.h - need - 8)); if (band < 24) band = 0; }
       var y = a.y;
       if (band) {
-        s.image(Math.floor((s.W - pic.w) / 2), y, pic, { y: Math.floor((picH - band) / 2), h: band });
+        /* a short band keeps the upper part, where the faces are, or centres on pic.fy when the scene names a row */
+        var cy = typeof pic.fy === "number" ? Math.round(pic.fy - band / 2) : Math.floor((picH - band) / 3);
+        s.image(Math.floor((s.W - pic.w) / 2), y, pic, { y: Math.max(0, Math.min(picH - band, cy)), h: band });
         s.rect(0, y + band, s.W, 1, s.INK);
         y += band + 1;
       }

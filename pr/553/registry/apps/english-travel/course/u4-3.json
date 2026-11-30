@@ -88,8 +88,8 @@
        "label": "25%",
        "react": {
         "who": "server",
-        "en": "You're amazing! Dessert's on me next time!",
-        "zh": "你太好了！下次甜点我请！"
+        "en": "Wow! Next dessert's on me!",
+        "zh": "哇！下次甜点我请！"
        },
        "act": "beam"
       },
@@ -97,8 +97,8 @@
        "label": "30%",
        "react": {
         "who": "server",
-        "en": "You're amazing! Dessert's on me next time!",
-        "zh": "你太好了！下次甜点我请！"
+        "en": "Wow! Next dessert's on me!",
+        "zh": "哇！下次甜点我请！"
        },
        "act": "beam"
       }

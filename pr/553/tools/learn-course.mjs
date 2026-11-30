@@ -92,7 +92,25 @@ function checkText(ctx, where, value, max) {
   const missing = new Set();
   for (const ch of value) if (!GLYPHS[ch]) missing.add(ch);
   if (missing.size) fail(ctx.file, ctx.id, where, "missing glyphs: " + [...missing].sort().join(" "));
+  /* an English line shows in a speech box two lines high: it must wrap to two lines of the smallest screen's column */
+  if (max && /\.en$/.test(where) && !missing.size) {
+    const n = wrapCount(value, LINE_W);
+    if (n > 2) fail(ctx.file, ctx.id, where, `wraps to ${n} lines at ${LINE_W} px (at most 2)`);
+  }
   return true;
+}
+
+/* lopix12 widths, as lo-learn measures them: a glyph's width plus a 1 px letter gap between any two glyphs */
+const LINE_W = 147;
+function glyphW(ch) { const g = GLYPHS[ch]; return g ? +String(g).split(":")[0] : 6; }
+function measure(str) { const a = [...str]; return a.length ? a.reduce((n, ch) => n + glyphW(ch) + 1, 0) - 1 : 0; }
+function wrapCount(str, w) {
+  let lines = 0, cur = "";
+  for (const word of str.split(" ")) {
+    const t = cur ? cur + " " + word : word;
+    if (measure(t) <= w || !cur) cur = t; else { lines++; cur = word; }
+  }
+  return lines + (cur ? 1 : 0);
 }
 
 function checkWords(ctx, where, value, extras) {
