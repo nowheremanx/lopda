@@ -19,7 +19,7 @@ Use it for the title of a game or a story (two to five items). Long lists, round
 1. Keep an empty block before your own scripts, and run the bundler:
 
    ```html
-   <script data-lo-title="0.3.0"></script>
+   <script data-lo-title="0.3.1"></script>
    ```
 
    `node tools/bundle-app.mjs registry/apps/<id>` fills it with the released copy and writes a `data-lo-font` block
@@ -55,6 +55,8 @@ Use it for the title of a game or a story (two to five items). Long lists, round
    item. A canvas that leaves the page is forgotten on the next resize.
    `menu.destroy()` is for a screen you leave on purpose (play, a shop, a pause): it removes the window resize and
    canvas pointer listeners and cancels the queued frame, so the closed menu and its picture are not kept alive.
+   `LoTitle.fontData()` (0.3.1+) returns the lopix12 data the font block handed in, `{cell, line, glyphs}`, or null: an app
+   that draws its own canvas screens (registry/apps/kana-cards, `src/learn-ui.js`) uses the same letters without a second copy.
 
 ## The options
 

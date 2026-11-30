@@ -1,4 +1,4 @@
-/* lo-title.js 0.3.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+/* lo-title.js 0.3.1: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
  *
  * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
  * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
@@ -41,7 +41,7 @@
  */
 var LoTitle = (function () {
   "use strict";
-  var VERSION = "0.3.0";
+  var VERSION = "0.3.1";
   var CODE = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];   /* paper, mid, dark, ink */
   var ROLL_MS = 130, SHAKE_MS = 320, FLASH_MS = 160, REASON_MS = 1500;
 
@@ -979,6 +979,8 @@ var LoTitle = (function () {
     };
   }
 
-  return { VERSION: VERSION, font: font, mount: mount };
+  /* the font data the app's block handed in, so the app's own canvas screens draw the same letters (0.3.1) */
+  function fontData() { return FONT; }
+  return { VERSION: VERSION, font: font, fontData: fontData, mount: mount };
 })();
 if (typeof window !== "undefined") window.LoTitle = LoTitle;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>五十音图</title>
-<!-- Lo-PDA app (lopda/1): original kana flash cards, a daily review, a small quiz, and optional Japanese speech. MIT License. -->
+<!-- Lo-PDA app (lopda/1): original kana lessons on a path, flash cards, a daily review, and optional Japanese speech. MIT License. -->
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #a3ad7e; color: #1f2a14; font-family: monospace; }
   body { display: flex; flex-direction: column; }
@@ -20,14 +20,10 @@
   header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 5px; padding: 5px 7px; border-bottom: 2px solid #1f2a14; font-size: 14px; }
   header b { font-size: 15px; letter-spacing: 1px; }
   body.home header { display: none; }
-  /* the right slot shows a position in the table while browsing and the question number in a quiz */
-  #count, #qnum { flex: none; text-align: right; white-space: nowrap; }
+  /* the right slot shows a position in the table while browsing */
+  #count { flex: none; text-align: right; white-space: nowrap; }
   #count { width: 6ch; }
-  /* a review shows "第 71/71 题" / "Q 71/71", the widest this slot must hold at 331 px */
-  #qnum { display: none; width: 11ch; }
-  body.quiz #count { display: none; }
-  body.quiz #qnum { display: block; }
-  body.home #count, body.tally #count, body.tally #qnum { display: none; }
+  body.home #count { display: none; }
   button { min-height: 44px; border: 2px solid #1f2a14; background: #1f2a14; color: #a3ad7e; font: inherit; font-size: 14px; font-weight: bold; }
   button.secondary { background: #a3ad7e; color: #1f2a14; }
   main { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--gap); padding: 6px 10px; box-sizing: border-box; }
@@ -38,10 +34,6 @@
   #kana { font-size: var(--kana-card); line-height: 1.1; }
   #romaji { margin-top: 4px; font-size: 18px; }
   #rate { display: none; margin-top: 6px; font-size: 12px; color: #4a5a32; }
-  #prompt { display: none; flex: none; text-align: center; font-size: 15px; line-height: 1.2; }
-  #options { display: none; flex: none; width: 100%; max-width: var(--content); grid-template-columns: 1fr 1fr; gap: 6px; }
-  #options button { min-height: var(--qrow); background: #a3ad7e; color: #1f2a14; }
-  #options button.selected { background: #1f2a14; color: #a3ad7e; }
   #controls { flex: none; width: 100%; max-width: var(--content); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   #controls button { min-width: 0; padding: 2px; }
   #status { flex: none; min-height: 1.3em; width: 100%; max-width: var(--content); text-align: center; color: #4a5a32; font-size: 13px; line-height: 1.3; }
@@ -76,41 +68,32 @@
     repeating-linear-gradient(90deg, #a3ad7e 0 1px, #1f2a14 1px 2px),
     repeating-linear-gradient(90deg, #1f2a14 0 1px, #a3ad7e 1px 4px);
     background-position: 0 3px, 0 2px, 0 1px, 0 0; }
-  body.quiz main { justify-content: flex-start; gap: var(--gap); padding-top: 5px; padding-bottom: 5px; }
-  body.quiz #meta, body.card #meta { flex: none; }
-  body.quiz #card { height: var(--qcard); }
-  body.quiz #kana { font-size: var(--qkana); }
-  body.quiz #romaji { display: none; }
-  body.quiz #prompt { display: block; }
-  body.quiz #options { display: grid; }
-  body.quiz #controls { display: none; }
   body.card #rate { display: block; }
   /* the guide row stays put; only the kana grid below it scrolls */
   body.list main { align-items: stretch; justify-content: flex-start; }
   body.list #meta { flex: none; margin: 0 auto; }
   body.list #refwrap { display: block; }
   body.list #reference { display: grid; align-content: start; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-  body.list #card, body.list #prompt, body.list #options, body.list #controls, body.list #status { display: none; }
-  body.card #reference, body.card #refwrap, body.quiz #reference, body.quiz #refwrap { display: none; }
+  body.list #card, body.list #controls, body.list #status { display: none; }
+  body.card #reference, body.card #refwrap { display: none; }
   /* the fog title fills the stage below the script switch in the header */
   #home { display: none; flex: 1; min-height: 0; width: 100%; }
   body.home #home { display: flex; }
   body.home main { padding: 0; }
   body.home #meta, body.home #status { display: none; }
   #home canvas.lotitle { display: block; width: 100%; height: 100%; background: #a3ad7e; touch-action: none; }
-  body.tally main { justify-content: flex-start; }
   /* a stage with room centres the screen instead of hanging it under the header */
   @media (min-height: 460px) {
-    body.home main, body.tally main, body.quiz main { justify-content: center; }
+    body.home main { justify-content: center; }
   }
-  body.home #card, body.home #prompt, body.home #options, body.home #refwrap, body.home #controls,
-  body.tally #card, body.tally #prompt, body.tally #options, body.tally #refwrap, body.tally #controls { display: none; }
+  body.home #card, body.home #refwrap, body.home #controls { display: none; }
   body.home #home { align-items: stretch; }
-  /* the tally after a review */
-  #tally { display: none; flex-direction: column; align-items: center; justify-content: center; gap: 9px; width: 100%; max-width: var(--content); text-align: center; }
-  body.tally #tally { display: flex; flex: 1; }
-  #tally .tally-title { font-size: 18px; }
-  #tally .tally-line { font-size: 15px; }
+  /* the lessons: one canvas over the whole stage, header and all (src/learn-ui.js draws it) */
+  #learn { display: none; flex: 1; min-height: 0; width: 100%; position: relative; overflow: hidden; }
+  body.learn header, body.learn #meta, body.learn #card, body.learn #refwrap, body.learn #controls, body.learn #status { display: none; }
+  body.learn main { padding: 0; }
+  body.learn #learn { display: block; }
+  #learn canvas.learn { position: absolute; left: 0; top: 0; display: block; touch-action: none; }
   @media (max-height: 390px) {
     main { padding-top: 4px; padding-bottom: 4px; }
   }
@@ -120,22 +103,19 @@
 <header>
   <b id="title">五十音图</b>
   <button id="script" class="secondary" type="button">平假名</button>
-  <button id="view" class="secondary" type="button">START 小测</button>
+  <button id="view" class="secondary" type="button">首页</button>
   <span id="count">1/71</span>
-  <span id="qnum"></span>
 </header>
 <main>
-  <div id="meta"><span id="mode">首页</span><span id="guide">↑↓ 选择 · A 打开 · SELECT 切假名</span></div>
+  <div id="meta"><span id="mode">首页</span><span id="guide"></span></div>
   <section id="home">
   </section>
-  <section id="tally" aria-live="polite"></section>
+  <section id="learn"></section>
   <section id="card" aria-live="polite">
     <div id="kana">あ</div>
     <div id="romaji">a</div>
     <div id="rate"></div>
   </section>
-  <div id="prompt"></div>
-  <div id="options"></div>
   <div id="refwrap">
     <div id="reference" role="list" aria-label="Kana reference"></div>
     <div id="cue-top" class="cue" aria-hidden="true"></div>
@@ -148,8 +128,8 @@
   </div>
   <div id="status" aria-live="polite"></div>
 </main>
-<script data-lo-title="0.3.0">
-/* lo-title.js 0.3.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+<script data-lo-title="0.3.1">
+/* lo-title.js 0.3.1: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
  *
  * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
  * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
@@ -192,7 +172,7 @@
  */
 var LoTitle = (function () {
   "use strict";
-  var VERSION = "0.3.0";
+  var VERSION = "0.3.1";
   var CODE = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];   /* paper, mid, dark, ink */
   var ROLL_MS = 130, SHAKE_MS = 320, FLASH_MS = 160, REASON_MS = 1500;
 
@@ -1130,7 +1110,9 @@ var LoTitle = (function () {
     };
   }
 
-  return { VERSION: VERSION, font: font, mount: mount };
+  /* the font data the app's block handed in, so the app's own canvas screens draw the same letters (0.3.1) */
+  function fontData() { return FONT; }
+  return { VERSION: VERSION, font: font, fontData: fontData, mount: mount };
 })();
 if (typeof window !== "undefined") window.LoTitle = LoTitle;
 </script>
@@ -1239,7 +1221,7 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 */
-LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicAAA==","1":"6:AAIYIIIIIIcAAA==","2":"6:AAciCCEIQg+AAA==","3":"6:AAciCCMCCicAAA==","4":"6:AAEMMUUk+EEAAA==","5":"6:AA+ggg8CCicAAA==","6":"6:AAcigg8iiicAAA==","7":"6:AA+CCEEIIIIAAA==","8":"6:AAciiiciiicAAA==","9":"6:AAciiieCCicAAA=="," ":"6:AAAAAAAAAAAAAA==","!":"4:AEREREBAAA==","\"":"6:AAUUUAAAAAAAAA==","#":"7:AAEiT8kSJPyRIAAA","$":"6:AIcqoocKKqcIAA==","%":"8:AABEpEgIECAkSkQAAA==","&":"7:AADCRIYZSokR0AAA","'":"4:AERAAAAAAA==","(":"6:AEIIQQQQQIIEAA==",")":"6:AQIIEEEEEIIQAA==","*":"6:AAAAAIqcqIAAAA==","+":"6:AAAAAII+IIAAAA==",",":"4:AAAAAABEgA==","-":"6:AAAAAAA+AAAAAA==",".":"4:AAAAAABAAA==","/":"6:ACCEEIIIQQggAA==",":":"4:AAAEAABAAA==",";":"4:AAAEAABEgA==","<":"5:AAABERBBBAAA","=":"6:AAAAAA+A+AAAAA==",">":"5:AAAIIIIiIAAA","?":"6:AAciCCEIIAIAAA==","@":"8:AAA4RJqqqqqqtkA8AA==","A":"8:AAAQECgoRHxEgoIAAA==","B":"7:AAPkKFC+QoUL4AAA","C":"7:AADiKBAgQICI4AAA","D":"7:AAPESFChQoUTwAAA","E":"7:AAP0CBA+QIED8AAA","F":"7:AAP0CBA+QIECAAAA","G":"7:AADiKBAgRoSI8AAA","H":"7:AAIUKFC/QoUKEAAA","I":"4:AORERETgAA==","J":"6:AACCCCCCiicAAA==","K":"7:AAIUSRQwUJESEAAA","L":"6:AAgggggggg+AAA==","M":"8:AACCgsbGqqqSkpIAAA==","N":"7:AAIWKlSlSo0aEAAA","O":"8:AAA4RIKCgoKCRDgAAA==","P":"7:AAPkKFC+QIECAAAA","Q":"8:AAA4RIKCgoKKRDoAAA==","R":"7:AAPkKFC+SIkSEAAA","S":"7:AAHkKAgMBAUJ4AAA","T":"8:AAD+EBAQEBAQEBAAAA==","U":"7:AAIUKFChQoUJ4AAA","V":"8:AACCgkRERCgoEBAAAA==","W":"10:AAAIiiKIlUVRVCIIgiAAAAA=","X":"8:AACCREQoEChERIIAAA==","Y":"8:AACCREQoKBAQEBAAAA==","Z":"7:AAPwIIIIEEED8AAA","[":"6:AcQQQQQQQQQcAA==","\\":"6:AggQQIIIEECCAA==","]":"6:AcEEEEEEEEEcAA==","^":"6:AAIUiAAAAAAAAA==","_":"6:AAAAAAAAAAAA+A==","`":"5:ABBAAAAAAAAA","a":"6:AAAAAcCeiieAAA==","b":"6:AAggg8iiii8AAA==","c":"6:AAAAAciggicAAA==","d":"6:AACCCeiiiieAAA==","e":"6:AAAAAci+gicAAA==","f":"5:AAyEeQhCEAAA","g":"6:AAAAAeiiiieCcA==","h":"6:AAgggsyiiiiAAA==","i":"4:AEAMRETgAA==","j":"4:ACAOIiIiwA==","k":"6:AAgggiswokiAAA==","l":"4:AMRERERgAA==","m":"8:AAAAAADskpKSkpIAAA==","n":"6:AAAAAsyiiiiAAA==","o":"6:AAAAAciiiicAAA==","p":"6:AAAAA8iiii8ggA==","q":"6:AAAAAeiiiieCCA==","r":"5:AAAAWxCEIAAA","s":"6:AAAAAciYEicAAA==","t":"5:ABCEeQhCDAAA","u":"6:AAAAAiiiimaAAA==","v":"6:AAAAAiiUUIIAAA==","w":"8:AAAAAACSkqqqREQAAA==","x":"6:AAAAAiUIIUiAAA==","y":"6:AAAAAiiiUUIIwA==","z":"6:AAAAA+EIQg+AAA==","{":"7:ADCBAgQQECBAgMAA","|":"4:BEREREREAA==","}":"7:AMBAgQICCBAgQwAA","~":"6:AAAAAQqEAAAAAA==","·":"12:AAAAAAAAAAAABgBgAAAAAAAAAAA=","—":"12:AAAAAAAAAAAA/+AAAAAAAAAAAAA=","←":"12:AAAAAAAAIAQA/+QAIAAAAAAAAAA=","↑":"12:AABADgFQBABABABABABABABAAAA=","→":"12:AAAAAAAAAIAE/+AEAIAAAAAAAAA=","↓":"12:AABABABABABABABABAFQDgBAAAA=","。":"12:AAAAAAAAAAAAAAAAMASASAMAAAA=","あ":"12:AACACAf8CAH4KUSSiihCiEcYAAA=","い":"12:AAAAgIgIgEgEgEgChCRCSAMAAAA=","う":"12:AAHAAwAADwcIAEAEAEAIAwHAAAA=","え":"12:AAGABwAAf4AQAgBACgEgIgweAAA=","お":"12:AACACE/yCCCAP4SEiCiCiEcYAAA=","か":"12:AAEAEIEE/iESEQEQIQIQQQhgAAA=","が":"12:AAEKEKEA/kESESEQIQIQQQhgAAA=","き":"12:AACAf4BA/+AgAQP4QEQAIAH4AAA=","ぎ":"12:AACKf6BA/+AgAQP4QEQAIAH4AAA=","く":"12:AAAEAIAwDAMAQAMADAAwAIAEAAA=","ぐ":"12:AAAIAQBgGKYKgAYAGABgAQAIAAA=","け":"12:AAQQQQgQn+gQgQgQgQQQQgDAAAA=","げ":"12:AAQqQqggn8ggggggggQgRAGAAAA=","こ":"12:AAAAP4AAAAAAAAIAQAQAQAP8AAA=","ご":"12:AAAKPqAAAAAAAAIAQAQAQAP8AAA=","さ":"12:AABABA/+AgAQH4IEQAQAIAH4AAA=","ざ":"12:AABKBK/8AgAQH4IEQAQAIAH4AAA=","し":"12:AAQAQAQAQAQAQAQAQEQEIIHwAAA=","じ":"12:AAQAQoQoQAQAQAQAQEQEIIHwAAA=","す":"12:AAAgAg/+AgDgEgEgDgAgBAGAAAA=","ず":"12:AAAqAq/8AgDgEgEgDgAgBAGAAAA=","せ":"12:AAIQIQIQ/+IQIQIQJgIAIAH8AAA=","ぜ":"12:AAQqQqQg/8QgQgQgTAQAQAP4AAA=","そ":"12:AAP4AQBgCA/+CAEAEAEACAB4AAA=","ぞ":"12:AAPwAqDKEA/8EAIAIAIAEADwAAA=","た":"12:AAEAEA/wEAJ8IAIARASAiAh8AAA=","だ":"12:AAEKEK/wEAJ8IAIARASAiAh8AAA=","ち":"12:AACACA/8EAEAPwQIAEAEAIPwAAA=","ぢ":"12:AACKCK/8EAEAPwQIAEAEAIPwAAA=","つ":"12:AAAADwMIwEACACACACAEAYDgAAA=","づ":"12:AAAKD6MIwEACACACACAEAYDgAAA=","て":"12:AAAAD+8gBABACACACACABAA8AAA=","で":"12:AAAAD+8gBKBKCACACACABAA8AAA=","と":"12:AAIAIAEMEwDAMAQAgAgAQAP8AAA=","ど":"12:AAIKIKEAEcDgMAQAgAgAQAP8AAA=","な":"12:AAEAEY/EICIQQQQQjwkYEUDiAAA=","に":"12:AAQAT+gAgAgAgAhAiAiASAR+AAA=","ぬ":"12:AAIgIgL4MkUilClCiaimkkYaAAA=","ね":"12:AAIAIAI49EKCMCYCo6pGJEI6AAA=","の":"12:AAAAH4JERChChCiCiCkEYIAwAAA=","は":"12:AAQQQQgQn+gQgQgQjwkYUUTiAAA=","ば":"12:AAQqQqggn8ggggggjgkwUoTEAAA=","ぱ":"12:AAQkQqgkn8ggggggjgkwUoTEAAA=","ひ":"12:AAAA8QEQIIQMQKgIgQgQQgPAAAA=","び":"12:AAAK8KEAIIQMQKgIgQgQQgPAAAA=","ぴ":"12:AAAE8KEEIIQMQKgIgQgQQgPAAAA=","ふ":"12:AADAAwAABABABEIkQSgSEQDgAAA=","ぶ":"12:AADAAqAKBABABEIkQSgSEQDgAAA=","ぷ":"12:AADEAqAEBABABEIkQSgSEQDgAAA=","へ":"12:AAAAAACAFAIgIgQQgIAGAAAAAAA=","べ":"12:AAAAAUCUFAIgIgQQgIAGAAAAAAA=","ぺ":"12:AAAAAICUFIIgIgQQgIAGAAAAAAA=","ほ":"12:AAX+QQgQn+gQgQgQjwkYUUTiAAA=","ぼ":"12:AAX6Qqggn8ggggggjgkwUoTEAAA=","ぽ":"12:AAX0Qqgkn8ggggggjgkwUoTEAAA=","ま":"12:AABAf4BABA/8BABAPARgRQOIAAA=","み":"12:AAfABABIBIP4RMiKiIkQYQAgAAA=","む":"12:AAEAEE/iECEAcAkAkEcEEED4AAA=","め":"12:AAAgIgL4MkYioilClCiCcEAYAAA=","も":"12:AAEAEA/wEAEA/wIEIEIEEIDwAAA=","や":"12:AAIgIgIcFiOC0CCECYBABABAAAA=","ゆ":"12:AAAgggn4okwiwikikkj4AgHAAAA=","よ":"12:AABABABAB8BABAfAhghQhIeEAAA=","ら":"12:AADAAwIAIATwUIYEAEAEAYDgAAA=","り":"12:AATgUQYIQIQIQIQIAIAIAQDgAAA=","る":"12:AAf4AQAgBAD4MEwCGCJCJMHwAAA=","れ":"12:AAIAIAIw9IKIMIYIYQoQoSIMAAA=","ろ":"12:AAf4AQAgBAD4MEwCACACAEH4AAA=","わ":"12:AAIAIAI49EKCMCYCYCoCoEIYAAA=","を":"12:AACACAf4EAHAIuRwigEgEAD+AAA=","ん":"12:AABABACACAEAHAIgIiQiQkgYAAA=","ア":"12:AAAA/8AECECICQCgCACAEAYAAAA=","イ":"12:AAAIAQAgDANAxABABABABABAAAA=","ウ":"12:AACACA/8gEgEgEAIAIAQBgGAAAA=","エ":"12:AAAAf8BABABABABABABA/+AAAAA=","オ":"12:AAAQAQAQ/+AwBQCQMQwQAQBgAAA=","カ":"12:AACACACA/+CCCCCCECECICwcAAA=","ガ":"12:AACKCKCA/8CECECEEEEEIEw4AAA=","キ":"12:AACACACA/8BABABA/8AgAgAgAAA=","ギ":"12:AACKCKCA/8BABABA/8AgAgAgAAA=","ク":"12:AAEAEAH4IIQIgQAQAgBAGAYAAAA=","グ":"12:AAEKEKHwIIQIgQAQAgBAGAYAAAA=","ケ":"12:AAIAIAIAP+QQgQAQAgAgDAMAAAA=","ゲ":"12:AAIKIKIAP+QQgQAQAgAgDAMAAAA=","コ":"12:AAAAAA/8AEAEAEAEAEAEAE/8AAA=","ゴ":"12:AAAKAK/8AEAEAEAEAEAEAE/8AAA=","サ":"12:AAAAIQIQ/8IQIQIQAQAQAgPAAAA=","ザ":"12:AAAKIaIQ/8IQIQIQAQAQAgPAAAA=","シ":"12:AAYAGAAAAAwEMEAIAQAgDAcAAAA=","ジ":"12:AAYKGKAAAAwEMEAIAQAgDAcAAAA=","ス":"12:AAAA/4AIAIAQAQAgBQCIMEwCAAA=","ズ":"12:AAAKAK/wAQAQAgAgBQCIMEwCAAA=","セ":"12:AAEAEAEAEeHi8EEEEIEAEAD8AAA=","ゼ":"12:AAEKEKEAEeHi8EEEEIEAEAD8AAA=","ソ":"12:AAAAgEgEQEQEAIAIAQAgDAMAAAA=","ゾ":"12:AAAKgKgAQEQEAIAIAQAgDAMAAAA=","タ":"12:AAEAEAH8IEUEiIBIAwAgDAcAAAA=","ダ":"12:AAEKEKH8IEUEiIBIAwAgDAcAAAA=","チ":"12:AAAMAwfABABA/+BABABACAcAAAA=","ヂ":"12:AAAMAwfKBKBA/+BABABACAcAAAA=","ツ":"12:AAAAiCiCRCREAEAIAIAQBgOAAAA=","ヅ":"12:AAAKiKiAREREAEAIAIAQBgOAAAA=","テ":"12:AAAAf8AAAA/+BABABABACAcAAAA=","デ":"12:AAAKf6AAAA/+BABABABACAcAAAA=","ト":"12:AAIAIAIAIAOAJgIYIAIAIAIAAAA=","ド":"12:AAIAIUIUIAOAJgIYIAIAIAIAAAA=","ナ":"12:AABABABA/+BABABACACAEAYAAAA=","ニ":"12:AAAAAAf8AAAAAAAAAAAA/+AAAAA=","ヌ":"12:AAf8AEAEAEGIBoAQAoBEGA4AAAA=","ネ":"12:AABABAf8AEAIAQBgHY5GBABAAAA=","ノ":"12:AAAIAIAIAIAIAIAQAQAgDA8AAAA=","ハ":"12:AAAAEQEQEQIIIIIIQEQEgCgCAAA=","バ":"12:AAAKEaEQEQIIIIIIQEQEgCgCAAA=","パ":"12:AAAEEaEUEQIIIIIIQEQEgCgCAAA=","ヒ":"12:AAQAQAQAQMRweAQAQAQAQAP8AAA=","ビ":"12:AAQKQKQAQMRweAQAQAQAQAP8AAA=","ピ":"12:AAQIQUQIQwTAcAQAQAQAQAP8AAA=","フ":"12:AAAAAA/8AEAEAEAIAIAQBgOAAAA=","ブ":"12:AAAKAK/8AEAEAEAIAIAQBgOAAAA=","プ":"12:AAAEAK/0AIAIAIAQAQAgDAMAAAA=","ヘ":"12:AAAAAACAFAIgIgQQgIAGAAAAAAA=","ベ":"12:AAAAAUCUFAIgIgQQgIAGAAAAAAA=","ペ":"12:AAAAAICUFIIgIgQQgIAGAAAAAAA=","ホ":"12:AABABABA/+BAJIJERChCBAGAAAA=","ボ":"12:AABKBKBA/+BAJIJERChCBAGAAAA=","ポ":"12:AABEBKBE/+BAJIJERChCBAGAAAA=","マ":"12:AAAA/+ACAEAIAQAgZAGABAAgAAA=","ミ":"12:AAOABwAMAAOABwAMAAcADgAcAAA=","ム":"12:AABABACACAEAEIIIIEQcTi8CAAA=","メ":"12:AAAIAIAIAIMQDQAgAwBIGE4AAAA=","モ":"12:AAf8CACACA/+CACACACACAB8AAA=","ヤ":"12:AAIAIAEOFyOEyECIBABAAgAgAAA=","ユ":"12:AAAAf4AIAIAIAIAQAQAQAQ/+AAA=","ヨ":"12:AAf8AEAEAEAEf8AEAEAEAEf8AAA=","ラ":"12:AAf4AAAA/8AEAEAIAIAQBgOAAAA=","リ":"12:AAQIQIQIQIQIQIAIAIAQAgHAAAA=","ル":"12:AAEQEQEQEQEQEQESISISQUgYAAA=","レ":"12:AAQAQAQAQAQAQEQEQIQQRgeAAAA=","ロ":"12:AAAAf8QEQEQEQEQEQEQEf8AAAAA=","ワ":"12:AAAA/8gEgEgEAEAIAIAQBgOAAAA=","ヲ":"12:AAAA/8AEAE/8AEAIAIAQBgOAAAA=","ン":"12:AAAAYAGEAEAEAIAIAQAgDAcAAAA=","不":"12:AA/+AgBADAFQJIxEBCBABABAAAA=","两":"12:AA/+EQEQ/+kSkSqqxGgCgCgOAAA=","个":"12:AABACgEQIIxGBABABABABABAAAA=","习":"12:AAf+ACECCCBCACAaBiGCYCAMAAA=","了":"12:AAf8AEAIAQAgAgAgAgAgAgDgAAA=","五":"12:AAf8CACACAf4EIEIEIIIII/+AAA=","今":"12:AABACgMYwGBAAgf8AIAQAgBAAAA=","仍":"12:AAL8JERERIxORCRCRCSCSCUMAAA=","假":"12:AALuKiSiTuyATuSKSKTkSKSSAAA=","再":"12:AA/+BAf8REf8RERE/+QEQEQcAAA=","出":"12:AABAREREREf8BABAhChChC/+AAA=","切":"12:AAT+QiQiciwiQiQiUiZCRCCMAAA=","前":"12:AAIIEQ/+AAfURUfURUfURETMAAA=","十":"12:AABABABABA/+BABABABABABAAAA=","升":"12:AADIcIEIEIEI/+EIEIEIIIwIAAA=","半":"12:AABAREJIBAf8BABA/+BABABAAAA=","卡":"12:AABABAB8BABA/+BABQBIBEBAAAA=","可":"12:AA/+AEAEPkIkIkIkPkAEAEAcAAA=","名":"12:AACAD8EEaIBQAgH+8CECECH+AAA=","后":"12:AAA8fAQAQAf+QAX8UEUEUEn8AAA=","听":"12:AAAM7wqAqAr+qIqIqI6ICIEIAAA=","回":"12:AA/+gCgCnykSkSkSnygCgC/+AAA=","图":"12:AA/+iCjysSji8ejCgymChi/+AAA=","复":"12:AAQAf+oEP8IEP8CAH8cIDw8OAAA=","天":"12:AAf8BABABA/+BACgCgEQIIwGAAA=","字":"12:AABA/+gCv6AQAgBA/+BABAHAAAA=","存":"12:AACA/+EAJ8IIYQoQL+IQIQIwAAA=","学":"12:AASEJI/+gCv6AQBg/+BABAHAAAA=","完":"12:AABA/+gCv6AAAA/+EQEQISweAAA=","定":"12:AABA/+gCAAf8BAJAJ8JAXAg+AAA=","对":"12:AAAE8EF+kEUEVEIkIkUEUEgcAAA=","小":"12:AABABABAJIJERERChCBABAHAAAA=","平":"12:AAf8BAREJIBA/+BABABABABAAAA=","开":"12:AA/+IIIIIIII/+IIIIQIQIgIAAA=","成":"12:AAAoAkf+QgekSkSoSQWSQqjGAAA=","或":"12:AAAoAk/+AgekSkSoeQASGq5GAAA=","打":"12:AAJ+II8IIIIIMI4IIIIIII44AAA=","择":"12:AAT+SC5EQ4TGYQx8QQT+QQwQAAA=","持":"12:AAQQR84QQQT+YEz+REQkQEwcAAA=","支":"12:AABABA/+BABAf8IIEQDgMYwGAAA=","日":"12:AAf8QEQEQEQEf8QEQEQEQEf8AAA=","明":"12:AA9+lClCl+9ClCl+lC9CCCEOAAA=","暂":"12:AAIG+4Qgo++kJEf8QEf8QEf8AAA=","朗":"12:AAI++iii++ii+ig+kikiqixGAAA=","本":"12:AABABA/+FQFQFQJIJIX0hCBAAAA=","来":"12:AABAf8BAJIFQ/+DgFQJIxGBAAAA=","档":"12:AAIQKS9UIQL+YCcCr+ICICL+AAA=","次":"12:AAhARAR+CCEUAQQQQoQohEmCAAA=","正":"12:AA/+BABABAJAJ8JAJAJAJA/+AAA=","此":"12:AAEQEQESUUXYUQUQUQUSXS4OAAA=","每":"12:AAIAP+QAv8JEIk/+REQkf+AEAAA=","测":"12:AAviYqKqqqaqKqKqaqSClCouAAA=","片":"12:AAIQIQIQP+IAIAP4IIQIQIgIAAA=","版":"12:AAUGV4VAfAR+RCdiVUVIVUmiAAA=","率":"12:AABA/+REKoBASknyBA/+BABAAAA=","用":"12:AAf8REREf8REREf8REREREhMAAA=","的":"12:AAIgQg++jCiCiS+KiKiCiC+MAAA=","看":"12:AAf8BAf8CA/+IEf8oEP8IEP8AAA=","确":"12:AA8gI8JET+dS1+VSV+VSdSCWAAA=","第":"12:AAQge+lIf8BEf8RAf+FCJCxMAAA=","级":"12:AAT8REhEpIxORChi5UCIKU1iAAA=","练":"12:AAQgX+hAnw6QT+gQ5UBSKSwwAAA=","继":"12:AASISqicqIy+SIic6qCIKAz+AAA=","续":"12:AAQQR8gQr+xCSohI7+AQIkzCAAA=","罗":"12:AA/+kSkS/+CAD8MEyIBQBgeAAAA=","翻":"12:AAG24Sra+2cSqS+2ra+SqS+2AAA=","表":"12:AABAf8BAf8BA/+CgEi4ULIMGAAA=","认":"12:AAQQIQAQAQ4QIQIoIoJENEKCAAA=","语":"12:AAj+QgD8BExEX+QAT+SCaCT+AAA=","读":"12:AAgQT8AQH+xCUoSIX+QQZkWCAAA=","轮":"12:AAIQ8oREqCpA9EJINw5CJCI+AAA=","过":"12:AAgIQIH+AIyIRIRIQIQ4oAn+AAA=","这":"12:AAggQQH+AExEQoQQQoTGoAn+AAA=","连":"12:AAggX+BACQyQT+QQX+QQoQn+AAA=","选":"12:AAiQT8EQAQ3+RIRISKUOoAn+AAA=","都":"12:AAIe9SKSMU/UISfSxSfcRQfQAAA=","错":"12:AARIb8hI5IX+QA78SET8aET8AAA=","音":"12:AABAf8IIEQ/+AAP4IIP4IIP4AAA=","页":"12:AA/+BAf8QERERERERECgMYwGAAA=","项":"12:AAD+4QT+SCSSSSSSaSwoBECCAAA=","顺":"12:AAi+qIq+qiqqqqqqqqqIqUiiAAA=","题":"12:AA++iI++ii+qAq+IIUui4An+AAA=","首":"12:AAIIEQ/+BAf8QEf8QEf8QEf8AAA=","马":"12:AAf4AIIIIIIIP+ACAC/yACAcAAA=","（":"12:AAAEAIAIAQAQAQAQAQAIAIAEAAA=","）":"12:AAQAIAIAEAEAEAEAEAIAIAQAAAA=","：":"12:AAAAAAMAMAAAAAAAAAMAMAAAAAA=","；":"12:AAAAAAMAMAAAAAAAMAMAEAIAAAA=","［":"12:AAAcAQAQAQAQAQAQAQAQAQAcAAA=","］":"12:AAcAEAEAEAEAEAEAEAEAEAcAAAA="}});
+LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicAAA==","1":"6:AAIYIIIIIIcAAA==","2":"6:AAciCCEIQg+AAA==","3":"6:AAciCCMCCicAAA==","4":"6:AAEMMUUk+EEAAA==","5":"6:AA+ggg8CCicAAA==","6":"6:AAcigg8iiicAAA==","7":"6:AA+CCEEIIIIAAA==","8":"6:AAciiiciiicAAA==","9":"6:AAciiieCCicAAA=="," ":"6:AAAAAAAAAAAAAA==","!":"4:AEREREBAAA==","\"":"6:AAUUUAAAAAAAAA==","#":"7:AAEiT8kSJPyRIAAA","$":"6:AIcqoocKKqcIAA==","%":"8:AABEpEgIECAkSkQAAA==","&":"7:AADCRIYZSokR0AAA","'":"4:AERAAAAAAA==","(":"6:AEIIQQQQQIIEAA==",")":"6:AQIIEEEEEIIQAA==","*":"6:AAAAAIqcqIAAAA==","+":"6:AAAAAII+IIAAAA==",",":"4:AAAAAABEgA==","-":"6:AAAAAAA+AAAAAA==",".":"4:AAAAAABAAA==","/":"6:ACCEEIIIQQggAA==",":":"4:AAAEAABAAA==",";":"4:AAAEAABEgA==","<":"5:AAABERBBBAAA","=":"6:AAAAAA+A+AAAAA==",">":"5:AAAIIIIiIAAA","?":"6:AAciCCEIIAIAAA==","@":"8:AAA4RJqqqqqqtkA8AA==","A":"8:AAAQECgoRHxEgoIAAA==","B":"7:AAPkKFC+QoUL4AAA","C":"7:AADiKBAgQICI4AAA","D":"7:AAPESFChQoUTwAAA","E":"7:AAP0CBA+QIED8AAA","F":"7:AAP0CBA+QIECAAAA","G":"7:AADiKBAgRoSI8AAA","H":"7:AAIUKFC/QoUKEAAA","I":"4:AORERETgAA==","J":"6:AACCCCCCiicAAA==","K":"7:AAIUSRQwUJESEAAA","L":"6:AAgggggggg+AAA==","M":"8:AACCgsbGqqqSkpIAAA==","N":"7:AAIWKlSlSo0aEAAA","O":"8:AAA4RIKCgoKCRDgAAA==","P":"7:AAPkKFC+QIECAAAA","Q":"8:AAA4RIKCgoKKRDoAAA==","R":"7:AAPkKFC+SIkSEAAA","S":"7:AAHkKAgMBAUJ4AAA","T":"8:AAD+EBAQEBAQEBAAAA==","U":"7:AAIUKFChQoUJ4AAA","V":"8:AACCgkRERCgoEBAAAA==","W":"10:AAAIiiKIlUVRVCIIgiAAAAA=","X":"8:AACCREQoEChERIIAAA==","Y":"8:AACCREQoKBAQEBAAAA==","Z":"7:AAPwIIIIEEED8AAA","[":"6:AcQQQQQQQQQcAA==","\\":"6:AggQQIIIEECCAA==","]":"6:AcEEEEEEEEEcAA==","^":"6:AAIUiAAAAAAAAA==","_":"6:AAAAAAAAAAAA+A==","`":"5:ABBAAAAAAAAA","a":"6:AAAAAcCeiieAAA==","b":"6:AAggg8iiii8AAA==","c":"6:AAAAAciggicAAA==","d":"6:AACCCeiiiieAAA==","e":"6:AAAAAci+gicAAA==","f":"5:AAyEeQhCEAAA","g":"6:AAAAAeiiiieCcA==","h":"6:AAgggsyiiiiAAA==","i":"4:AEAMRETgAA==","j":"4:ACAOIiIiwA==","k":"6:AAgggiswokiAAA==","l":"4:AMRERERgAA==","m":"8:AAAAAADskpKSkpIAAA==","n":"6:AAAAAsyiiiiAAA==","o":"6:AAAAAciiiicAAA==","p":"6:AAAAA8iiii8ggA==","q":"6:AAAAAeiiiieCCA==","r":"5:AAAAWxCEIAAA","s":"6:AAAAAciYEicAAA==","t":"5:ABCEeQhCDAAA","u":"6:AAAAAiiiimaAAA==","v":"6:AAAAAiiUUIIAAA==","w":"8:AAAAAACSkqqqREQAAA==","x":"6:AAAAAiUIIUiAAA==","y":"6:AAAAAiiiUUIIwA==","z":"6:AAAAA+EIQg+AAA==","{":"7:ADCBAgQQECBAgMAA","|":"4:BEREREREAA==","}":"7:AMBAgQICCBAgQwAA","~":"6:AAAAAQqEAAAAAA==","·":"12:AAAAAAAAAAAABgBgAAAAAAAAAAA=","—":"12:AAAAAAAAAAAA/+AAAAAAAAAAAAA=","…":"12:AAAAAAAAAAAAZmZmAAAAAAAAAAA=","←":"12:AAAAAAAAIAQA/+QAIAAAAAAAAAA=","。":"12:AAAAAAAAAAAAAAAAMASASAMAAAA=","あ":"12:AACACAf8CAH4KUSSiihCiEcYAAA=","い":"12:AAAAgIgIgEgEgEgChCRCSAMAAAA=","う":"12:AAHAAwAADwcIAEAEAEAIAwHAAAA=","え":"12:AAGABwAAf4AQAgBACgEgIgweAAA=","お":"12:AACACE/yCCCAP4SEiCiCiEcYAAA=","か":"12:AAEAEIEE/iESEQEQIQIQQQhgAAA=","が":"12:AAEKEKEA/kESESEQIQIQQQhgAAA=","き":"12:AACAf4BA/+AgAQP4QEQAIAH4AAA=","ぎ":"12:AACKf6BA/+AgAQP4QEQAIAH4AAA=","く":"12:AAAEAIAwDAMAQAMADAAwAIAEAAA=","ぐ":"12:AAAIAQBgGKYKgAYAGABgAQAIAAA=","け":"12:AAQQQQgQn+gQgQgQgQQQQgDAAAA=","げ":"12:AAQqQqggn8ggggggggQgRAGAAAA=","こ":"12:AAAAP4AAAAAAAAIAQAQAQAP8AAA=","ご":"12:AAAKPqAAAAAAAAIAQAQAQAP8AAA=","さ":"12:AABABA/+AgAQH4IEQAQAIAH4AAA=","ざ":"12:AABKBK/8AgAQH4IEQAQAIAH4AAA=","し":"12:AAQAQAQAQAQAQAQAQEQEIIHwAAA=","じ":"12:AAQAQoQoQAQAQAQAQEQEIIHwAAA=","す":"12:AAAgAg/+AgDgEgEgDgAgBAGAAAA=","ず":"12:AAAqAq/8AgDgEgEgDgAgBAGAAAA=","せ":"12:AAIQIQIQ/+IQIQIQJgIAIAH8AAA=","ぜ":"12:AAQqQqQg/8QgQgQgTAQAQAP4AAA=","そ":"12:AAP4AQBgCA/+CAEAEAEACAB4AAA=","ぞ":"12:AAPwAqDKEA/8EAIAIAIAEADwAAA=","た":"12:AAEAEA/wEAJ8IAIARASAiAh8AAA=","だ":"12:AAEKEK/wEAJ8IAIARASAiAh8AAA=","ち":"12:AACACA/8EAEAPwQIAEAEAIPwAAA=","ぢ":"12:AACKCK/8EAEAPwQIAEAEAIPwAAA=","つ":"12:AAAADwMIwEACACACACAEAYDgAAA=","づ":"12:AAAKD6MIwEACACACACAEAYDgAAA=","て":"12:AAAAD+8gBABACACACACABAA8AAA=","で":"12:AAAAD+8gBKBKCACACACABAA8AAA=","と":"12:AAIAIAEMEwDAMAQAgAgAQAP8AAA=","ど":"12:AAIKIKEAEcDgMAQAgAgAQAP8AAA=","な":"12:AAEAEY/EICIQQQQQjwkYEUDiAAA=","に":"12:AAQAT+gAgAgAgAhAiAiASAR+AAA=","ぬ":"12:AAIgIgL4MkUilClCiaimkkYaAAA=","ね":"12:AAIAIAI49EKCMCYCo6pGJEI6AAA=","の":"12:AAAAH4JERChChCiCiCkEYIAwAAA=","は":"12:AAQQQQgQn+gQgQgQjwkYUUTiAAA=","ば":"12:AAQqQqggn8ggggggjgkwUoTEAAA=","ぱ":"12:AAQkQqgkn8ggggggjgkwUoTEAAA=","ひ":"12:AAAA8QEQIIQMQKgIgQgQQgPAAAA=","び":"12:AAAK8KEAIIQMQKgIgQgQQgPAAAA=","ぴ":"12:AAAE8KEEIIQMQKgIgQgQQgPAAAA=","ふ":"12:AADAAwAABABABEIkQSgSEQDgAAA=","ぶ":"12:AADAAqAKBABABEIkQSgSEQDgAAA=","ぷ":"12:AADEAqAEBABABEIkQSgSEQDgAAA=","へ":"12:AAAAAACAFAIgIgQQgIAGAAAAAAA=","べ":"12:AAAAAUCUFAIgIgQQgIAGAAAAAAA=","ぺ":"12:AAAAAICUFIIgIgQQgIAGAAAAAAA=","ほ":"12:AAX+QQgQn+gQgQgQjwkYUUTiAAA=","ぼ":"12:AAX6Qqggn8ggggggjgkwUoTEAAA=","ぽ":"12:AAX0Qqgkn8ggggggjgkwUoTEAAA=","ま":"12:AABAf4BABA/8BABAPARgRQOIAAA=","み":"12:AAfABABIBIP4RMiKiIkQYQAgAAA=","む":"12:AAEAEE/iECEAcAkAkEcEEED4AAA=","め":"12:AAAgIgL4MkYioilClCiCcEAYAAA=","も":"12:AAEAEA/wEAEA/wIEIEIEEIDwAAA=","や":"12:AAIgIgIcFiOC0CCECYBABABAAAA=","ゆ":"12:AAAgggn4okwiwikikkj4AgHAAAA=","よ":"12:AABABABAB8BABAfAhghQhIeEAAA=","ら":"12:AADAAwIAIATwUIYEAEAEAYDgAAA=","り":"12:AATgUQYIQIQIQIQIAIAIAQDgAAA=","る":"12:AAf4AQAgBAD4MEwCGCJCJMHwAAA=","れ":"12:AAIAIAIw9IKIMIYIYQoQoSIMAAA=","ろ":"12:AAf4AQAgBAD4MEwCACACAEH4AAA=","わ":"12:AAIAIAI49EKCMCYCYCoCoEIYAAA=","を":"12:AACACAf4EAHAIuRwigEgEAD+AAA=","ん":"12:AABABACACAEAHAIgIiQiQkgYAAA=","ア":"12:AAAA/8AECECICQCgCACAEAYAAAA=","イ":"12:AAAIAQAgDANAxABABABABABAAAA=","ウ":"12:AACACA/8gEgEgEAIAIAQBgGAAAA=","エ":"12:AAAAf8BABABABABABABA/+AAAAA=","オ":"12:AAAQAQAQ/+AwBQCQMQwQAQBgAAA=","カ":"12:AACACACA/+CCCCCCECECICwcAAA=","ガ":"12:AACKCKCA/8CECECEEEEEIEw4AAA=","キ":"12:AACACACA/8BABABA/8AgAgAgAAA=","ギ":"12:AACKCKCA/8BABABA/8AgAgAgAAA=","ク":"12:AAEAEAH4IIQIgQAQAgBAGAYAAAA=","グ":"12:AAEKEKHwIIQIgQAQAgBAGAYAAAA=","ケ":"12:AAIAIAIAP+QQgQAQAgAgDAMAAAA=","ゲ":"12:AAIKIKIAP+QQgQAQAgAgDAMAAAA=","コ":"12:AAAAAA/8AEAEAEAEAEAEAE/8AAA=","ゴ":"12:AAAKAK/8AEAEAEAEAEAEAE/8AAA=","サ":"12:AAAAIQIQ/8IQIQIQAQAQAgPAAAA=","ザ":"12:AAAKIaIQ/8IQIQIQAQAQAgPAAAA=","シ":"12:AAYAGAAAAAwEMEAIAQAgDAcAAAA=","ジ":"12:AAYKGKAAAAwEMEAIAQAgDAcAAAA=","ス":"12:AAAA/4AIAIAQAQAgBQCIMEwCAAA=","ズ":"12:AAAKAK/wAQAQAgAgBQCIMEwCAAA=","セ":"12:AAEAEAEAEeHi8EEEEIEAEAD8AAA=","ゼ":"12:AAEKEKEAEeHi8EEEEIEAEAD8AAA=","ソ":"12:AAAAgEgEQEQEAIAIAQAgDAMAAAA=","ゾ":"12:AAAKgKgAQEQEAIAIAQAgDAMAAAA=","タ":"12:AAEAEAH8IEUEiIBIAwAgDAcAAAA=","ダ":"12:AAEKEKH8IEUEiIBIAwAgDAcAAAA=","チ":"12:AAAMAwfABABA/+BABABACAcAAAA=","ヂ":"12:AAAMAwfKBKBA/+BABABACAcAAAA=","ツ":"12:AAAAiCiCRCREAEAIAIAQBgOAAAA=","ヅ":"12:AAAKiKiAREREAEAIAIAQBgOAAAA=","テ":"12:AAAAf8AAAA/+BABABABACAcAAAA=","デ":"12:AAAKf6AAAA/+BABABABACAcAAAA=","ト":"12:AAIAIAIAIAOAJgIYIAIAIAIAAAA=","ド":"12:AAIAIUIUIAOAJgIYIAIAIAIAAAA=","ナ":"12:AABABABA/+BABABACACAEAYAAAA=","ニ":"12:AAAAAAf8AAAAAAAAAAAA/+AAAAA=","ヌ":"12:AAf8AEAEAEGIBoAQAoBEGA4AAAA=","ネ":"12:AABABAf8AEAIAQBgHY5GBABAAAA=","ノ":"12:AAAIAIAIAIAIAIAQAQAgDA8AAAA=","ハ":"12:AAAAEQEQEQIIIIIIQEQEgCgCAAA=","バ":"12:AAAKEaEQEQIIIIIIQEQEgCgCAAA=","パ":"12:AAAEEaEUEQIIIIIIQEQEgCgCAAA=","ヒ":"12:AAQAQAQAQMRweAQAQAQAQAP8AAA=","ビ":"12:AAQKQKQAQMRweAQAQAQAQAP8AAA=","ピ":"12:AAQIQUQIQwTAcAQAQAQAQAP8AAA=","フ":"12:AAAAAA/8AEAEAEAIAIAQBgOAAAA=","ブ":"12:AAAKAK/8AEAEAEAIAIAQBgOAAAA=","プ":"12:AAAEAK/0AIAIAIAQAQAgDAMAAAA=","ヘ":"12:AAAAAACAFAIgIgQQgIAGAAAAAAA=","ベ":"12:AAAAAUCUFAIgIgQQgIAGAAAAAAA=","ペ":"12:AAAAAICUFIIgIgQQgIAGAAAAAAA=","ホ":"12:AABABABA/+BAJIJERChCBAGAAAA=","ボ":"12:AABKBKBA/+BAJIJERChCBAGAAAA=","ポ":"12:AABEBKBE/+BAJIJERChCBAGAAAA=","マ":"12:AAAA/+ACAEAIAQAgZAGABAAgAAA=","ミ":"12:AAOABwAMAAOABwAMAAcADgAcAAA=","ム":"12:AABABACACAEAEIIIIEQcTi8CAAA=","メ":"12:AAAIAIAIAIMQDQAgAwBIGE4AAAA=","モ":"12:AAf8CACACA/+CACACACACAB8AAA=","ヤ":"12:AAIAIAEOFyOEyECIBABAAgAgAAA=","ユ":"12:AAAAf4AIAIAIAIAQAQAQAQ/+AAA=","ヨ":"12:AAf8AEAEAEAEf8AEAEAEAEf8AAA=","ラ":"12:AAf4AAAA/8AEAEAIAIAQBgOAAAA=","リ":"12:AAQIQIQIQIQIQIAIAIAQAgHAAAA=","ル":"12:AAEQEQEQEQEQEQESISISQUgYAAA=","レ":"12:AAQAQAQAQAQAQEQEQIQQRgeAAAA=","ロ":"12:AAAAf8QEQEQEQEQEQEQEf8AAAAA=","ワ":"12:AAAA/8gEgEgEAEAIAIAQBgOAAAA=","ヲ":"12:AAAA/8AEAE/8AEAIAIAQBgOAAAA=","ン":"12:AAAAYAGEAEAEAIAIAQAgDAcAAAA=","一":"12:AAAAAAAAAAAA/+AAAAAAAAAAAAA=","三":"12:AAf8AAAAAAAAP4AAAAAAAA/+AAA=","上":"12:AABABABABAB8BABABABABA/+AAA=","下":"12:AA/+BABABABQBIBEBABABABAAAA=","不":"12:AA/+AgBADAFQJIxEBCBABABAAAA=","个":"12:AABACgEQIIxGBABABABABABAAAA=","中":"12:AABABA/+hChChC/+BABABABAAAA=","习":"12:AAf+ACECCCBCACAaBiGCYCAMAAA=","书":"12:AACICEf4CICI/+CCCCCCCMCAAAA=","了":"12:AAf8AEAIAQAgAgAgAgAgAgDgAAA=","二":"12:AAAAf8AAAAAAAAAAAAAA/+AAAAA=","五":"12:AAf8CACACAf4EIEIEIIIII/+AAA=","交":"12:AABA/+AAEQII0WCgBACgMYwGAAA=","人":"12:AABABABABACgCgEQEQIIQEgCAAA=","今":"12:AABACgMYwGBAAgf8AIAQAgBAAAA=","仍":"12:AAL8JERERIxORCRCRCSCSCUMAAA=","他":"12:AAIQKQSWS63SSSSWSQSCSCR+AAA=","企":"12:AABACgMYwGBAJAJ8JAJAJA/+AAA=","会":"12:AABACgMYwGP4AAAA/+EAIIf0AAA=","伞":"12:AABACgMYxGBAJIFQ/+BABABAAAA=","体":"12:AAIgIgX+QgxwSoSoUkb6QgQgAAA=","便":"12:AAL+IQT+SSz+SST+RQQgRQWOAAA=","保":"12:AAL8KESET8wQQQX+Q4RUWSQQAAA=","假":"12:AALuKiSiTuyATuSKSKTkSKSSAAA=","全":"12:AABACgMYwGP4BABAf8BABA/+AAA=","公":"12:AAEQEQIIIIQEiCCAEIEII0fEAAA=","六":"12:AACABAAA/+AAAAIIIEQEQCgCAAA=","冰":"12:AAggQgQiO0C0CoSoUkUkoihgAAA=","出":"12:AABAREREREf8BABAhChChC/+AAA=","刀":"12:AAf+CCCCCCCCCCCCECECICwcAAA=","前":"12:AAIIEQ/+AAfURUfURUfURETMAAA=","包":"12:AAIAP8QEvkIkIkPkIcIAICH+AAA=","匙":"12:AA+gig+iik+4Ag+iIiue4An+AAA=","十":"12:AABABABABA/+BABABABABABAAAA=","升":"12:AADIcIEIEIEI/+EIEIEIIIwIAAA=","半":"12:AABAREJIBAf8BABA/+BABABAAAA=","卡":"12:AABABAB8BABA/+BABQBIBEBAAAA=","可":"12:AA/+AEAEPkIkIkIkPkAEAEAcAAA=","司":"12:AA/+AC/6ACfyQSQSQSfyACAOAAA=","吉":"12:AABABA/+BABAf8AAf8QEQEf8AAA=","名":"12:AACAD8EEaIBQAgH+8CECECH+AAA=","后":"12:AAA8fAQAQAf+QAX8UEUEUEn8AAA=","听":"12:AAAM7wqAqAr+qIqIqI6ICIEIAAA=","和":"12:AADAceESES/SESMSWSlSEeEAAAA=","四":"12:AA/+kSkSkSkSkSoewCgCgC/+AAA=","图":"12:AA/+iCjysSji8ejCgymChi/+AAA=","塘":"12:AAQQT+SI6+SKT+SKa+yiCiE+AAA=","复":"12:AAQAf+oEP8IEP8CAH8cIDw8OAAA=","夏":"12:AA/+BAf8QEf8QEf8II0QDg8eAAA=","外":"12:AAIQIQOQSQSYqUESEQIQQQgQAAA=","夜":"12:AABA/+IgI8RESU1IQoQQRoWGAAA=","天":"12:AAf8BABABA/+BACgCgEQIIwGAAA=","夫":"12:AABABAf8BABA/+BACgEQIIwGAAA=","奶":"12:AAJ8Ik8kUoUuUikiUiJCVCiMAAA=","妇":"12:AAJ+IC8CUCUCV+kCUCICUCh+AAA=","始":"12:AAIQIQ8kVEX6UAl+VCJCVCh+AAA=","子":"12:AAf4AIAQAgBA/+BABABABAHAAAA=","字":"12:AABA/+gCv6AQAgBA/+BABAHAAAA=","存":"12:AACA/+EAJ8IIYQoQL+IQIQIwAAA=","学":"12:AASEJI/+gCv6AQBg/+BABAHAAAA=","它":"12:AABA/+gCoCIIIwPAIAICICH+AAA=","完":"12:AABA/+gCv6AAAA/+EQEQISweAAA=","家":"12:AABA/+gCv6DAMkzoMwzoMmzAAAA=","对":"12:AAAE8EF+kEUEVEIkIkUEUEgcAAA=","寿":"12:AABAf8BAf8CA/+EIP+SIhIAYAAA=","尔":"12:AAIAP+QChEBAJIJERChCBAHAAAA=","山":"12:AABABABAhChChChChChChC/+AAA=","已":"12:AAf8AEAEQEQEf8QAQAQCQCP+AAA=","平":"12:AAf8BAREJIBA/+BABABABABAAAA=","店":"12:AAAgf+QAQgQ+QgQgX8UEUEn8AAA=","度":"12:AAAgf+SIf+SIT4QAX8SIRwuOAAA=","开":"12:AA/+IIIIIIII/+IIIIQIQIgIAAA=","戏":"12:AAAo8kEgk+XgUkIoIQUSUqhGAAA=","成":"12:AAAoAkf+QgekSkSoSQWSQqjGAAA=","我":"12:AAGU4SIQ/+IQIUOU4IIKIWYiAAA=","户":"12:AAAgP+ICICP+IAIAIAQAQAgAAAA=","手":"12:AAA8fABABAf8BABA/+BABAHAAAA=","拉":"12:AAQgQQ7+QAREZEwkQkQoQIz+AAA=","拼":"12:AARCQk7+QkQkYkz+QkQkREyEAAA=","持":"12:AAQQR84QQQT+YEz+REQkQEwcAAA=","指":"12:AASCSM7wSCR+YAz+SCT+SCz+AAA=","按":"12:AAQQT+6CQQQQb+wkREQoQYzmAAA=","支":"12:AABABA/+BABAf8IIEQDgMYwGAAA=","收":"12:AAEgkgk+lEmkkkkoso0QEoFGAAA=","散":"12:AAUQ+QUe+kBU+UiU+UiI+UiiAAA=","文":"12:AACABA/+IIIIEQEQCgBAGw4OAAA=","新":"12:AAEG/YRQKQ/eEU/UEUVUkkMkAAA=","日":"12:AAf8QEQEQEQEf8QEQEQEQEf8AAA=","明":"12:AA9+lClCl+9ClCl+lC9CCCEOAAA=","星":"12:AAf8QEf8QEf8RAf8hAf8BA/+AAA=","春":"12:AABAf8CAf8EA/+IIYMv6IIP4AAA=","晚":"12:AABA54qIv+qS6Sr+oooq5KGOAAA=","暂":"12:AAIG+4Qgo++kJEf8QEf8QEf8AAA=","服":"12:AAe+SiSieuSgS+eySqSkSqmyAAA=","朗":"12:AAI++iii++ii+ig+kikiqixGAAA=","本":"12:AABABA/+FQFQFQJIJIX0hCBAAAA=","朵":"12:AAHwEQEQIQweBABA/+FQJIxGAAA=","机":"12:AAJ4JI9IJIJIZIdIpIJKJKKOAAA=","条":"12:AAEAH4II0QDg8eBAf8BAJIzGAAA=","来":"12:AABAf8BAJIFQ/+DgFQJIxGBAAAA=","松":"12:AAIoIo9EJEKCYgcgpEJEKaLiAAA=","柠":"12:AAIIJ+9CIAJ+YIcIoIIIIII4AAA=","查":"12:AABA/+FQJI/+IIP4IIP4AA/+AAA=","标":"12:AAJ8IA8AL+IQYQdUpSJSKSIwAAA=","桃":"12:AAIoIo+qJsIoYodsqqIoJKKOAAA=","案":"12:AABA/+iCf8EQHg4eBA/+JIxGAAA=","桌":"12:AABAB+BAf8QEf8QE/+FQJIxGAAA=","档":"12:AAIQKS9UIQL+YCcCr+ICICL+AAA=","检":"12:AAIQIo9EKCJ8YAaitUJUIIL+AAA=","椅":"12:AAIQL+8QIoJEb+cEp0JUJ0IMAAA=","橘":"12:AAJ8II9+IyJUeQb+qqLeKqK6AAA=","檬":"12:AAIkL+8kL+KCZ8cQoqLcIqLYAAA=","正":"12:AA/+BABABAJAJ8JAJAJAJA/+AAA=","此":"12:AAEQEQESUUXYUQUQUQUSXS4OAAA=","步":"12:AABAJ8JAJA/+BAJExIAQBgeAAAA=","水":"12:AABABABC9kFoFQJQJIREhCHAAAA=","汁":"12:AAQQIQAQgQT+AQAQQQQQgQgQAAA=","池":"12:AAQQKQCWi6XSCSCWSQSCiCh+AAA=","汽":"12:AAiAT8EAj4QAH4AIQIQKgKgEAAA=","河":"12:AAn+QEAEj0SUCUCUT0QEgEgcAAA=","浊":"12:AAQQIQD+iSSSCSD+QQQUgajiAAA=","海":"12:AAiAT+EAj8SkCUH+SkSUj+gEAAA=","淇":"12:AAREL+BEh8REB8BET+QAhEiCAAA=","淋":"12:AAiISIP+iISIGYHcaqSIiIiIAAA=","清":"12:AAQQL8AQj8QQH+CET8SEj8iEAAA=","游":"12:AAkQSQPekgUcHEFIV+VIlIrYAAA=","滑":"12:AAT8KEDkikX+ECD8SET8iEiMAAA=","火":"12:AABABAJEJERIBACgCgEQIIwGAAA=","点":"12:AABAB+BABAf8QEQEf8AAUkiSAAA=","熊":"12:AAQmk4+iie+ki4+iieAAUkiSAAA=","爱":"12:AAAcfkJI/+iCf8EAP40IDwcOAAA=","片":"12:AAIQIQIQP+IAIAP4IIQIQIgIAAA=","版":"12:AAUGV4VAfAR+RCdiVUVIVUmiAAA=","牛":"12:AARARAf8RAhABA/+BABABABAAAA=","狗":"12:AApAR+SCsCJ6JKZKpKJ6ICwMAAA=","狮":"12:AAq+SISIq+KqKqaqqqKuKI0IAAA=","猪":"12:AAogT6QkooP+IgZ8rEN8JEx8AAA=","猫":"12:AApET+REoAL+KSaSr+KSKSz+AAA=","猴":"12:AApcRES+qQOeKoaIq+KIKUyiAAA=","率":"12:AABA/+REKoBASknyBA/+BABAAAA=","球":"12:AAAU4ST+QQSS5UQYQ0ZSyQAwAAA=","琴":"12:AA++II++II/+CgMYxGP4AQAgAAA=","瓜":"12:AAA8fIRIRIRIRISISISkUknSAAA=","甜":"12:AAGk4kJ+Ik+kIkI8+kikik+8AAA=","用":"12:AAf8REREf8REREf8REREREhMAAA=","电":"12:AACA/4iIiI/4iIiI/4CCCCB+AAA=","番":"12:AAAMfwJI/+FQJI/+REf8REf8AAA=","的":"12:AAIgQg++jCiCiS+KiKiCiC+MAAA=","盐":"12:AAEQfQEYEUHS4QAAf8SkSk/+AAA=","盖":"12:AAEQ/+BAf8BA/+AAf8SkSk/+AAA=","目":"12:AAf8QEQEf8QEQEQEf8QEQEf8AAA=","相":"12:AAJ+JC/CJ+JCdCbCp+JCJCJ+AAA=","看":"12:AAf8BAf8CA/+IEf8oEP8IEP8AAA=","确":"12:AA8gI8JET+dS1+VSV+VSdSCWAAA=","秋":"12:AAEQ4QJSJS6UIQYQcoooJEKCAAA=","租":"12:AAF85EJEJ89EJEZ8dEpEJEL+AAA=","空":"12:AABA/+gCEQIIwGf8BABABA/+AAA=","窗":"12:AABA/+iic8BAf8SUckTkUUf8AAA=","站":"12:AAQQIQ+eAQkQUQV+JCPCxCB+AAA=","笔":"12:AAQge+lIB8eAD8eAD++ACCB+AAA=","第":"12:AAQge+lIf8BEf8RAf+FCJCxMAAA=","答":"12:AAQge+lIDgMY32AAf8QEQEf8AAA=","米":"12:AAREJIFQBA/+BADgFQJIxGBAAAA=","糕":"12:AAJEsob+IQ8QJ8YQb+sAJUKKAAA=","级":"12:AAT8REhEpIxORChi5UCIKU1iAAA=","经":"12:AAT8QEgIoQxoWGh84QAQIQz+AAA=","继":"12:AASISqicqIy+SIic6qCIKAz+AAA=","续":"12:AAQQR8gQr+xCSohI7+AQIkzCAAA=","网":"12:AA/+gCiKqqkSkSqqqqxCgCgOAAA=","罗":"12:AA/+kSkS/+CAD8MEyIBQBgeAAAA=","老":"12:AACEfoCQCg/+CAME0YHgECD+AAA=","考":"12:AACEfoCQ/+BAH8MA38AEAEA4AAA=","耳":"12:AA/+IIP4IIIIP4IIIII+/IAIAAA=","肉":"12:AABABA/+hCiisahCiisagCgOAAA=","脚":"12:AA5OpKv65KpKv65KqKqusovYAAA=","脸":"12:AA4QoopE+Cp8oA6ipUpUoIr+AAA=","腿":"12:AA8+qio+4iu+qo6qqkqytAo+AAA=","膝":"12:AA4Qr+pU6SoorG6SpUo4pUqyAAA=","船":"12:AAI8ekSkakXG+AS+aiWiSim+AAA=","色":"12:AAIAPwQQ/8REREf8QAQCQCP+AAA=","花":"12:AAEQ/+EQAAEgIiYsrwIgIiIeAAA=","英":"12:AAEQ/+EQBAf8RERE/+CgMYwGAAA=","茄":"12:AAEQ/+EQIA/eJSJSJSRSRSmeAAA=","菊":"12:AAEQ/+UQf+QCpKFSf6DiFSZMAAA=","萄":"12:AAEQ/+UQf+oCPySCfyCCSSf2AAA=","葡":"12:AAEQ/+UQf+iif6SSfySSfySWAAA=","蒲":"12:AAEQ/+EQQUL+gQT+CSL+SSiWAAA=","蓝":"12:AAEQ/+EQAgk+lIkEf8SkSk/+AAA=","蕉":"12:AAEQ/+EQIgf+wgf8Qgf+UkiSAAA=","虫":"12:AABABAf8REREREf8BABEB6+CAAA=","蛋":"12:AA/+BCJ8JA3+BAf8REf8BE/6AAA=","衣":"12:AACABA/+CgEkIoYQoQJIKEMCAAA=","表":"12:AABAf8BAf8BA/+CgEi4ULIMGAAA=","裤":"12:AAgIT+6QL+SgWo6+WIT+SIUIAAA=","视":"12:AAj8SE6UKUSUSU6UUQQqRKWOAAA=","记":"12:AAj8QEAEAEwET8SASAWCaCR+AAA=","词":"12:AAj+QCD6ACz6SKSKSKT6YCQOAAA=","话":"12:AAgMTwAQAQz+QQQQR8VEZER8AAA=","语":"12:AAj+QgD8BExEX+QAT+SCaCT+AAA=","读":"12:AAgQT8AQH+xCUoSIX+QQZkWCAAA=","课":"12:AAT+KSD+CSz+QQT+Q4RUaSQQAAA=","身":"12:AACAP4IIP4IIP6IM/4BIGI44AAA=","车":"12:AACA/+EAJARAf8BABA/+BABAAAA=","达":"12:AAgQQQAQH+wQQoQoRESCoAn+AAA=","过":"12:AAgIQIH+AIyIRIRIQIQ4oAn+AAA=","这":"12:AAggQQH+AExEQoQQQoTGoAn+AAA=","进":"12:AAhIRIH+BIxIX+RIRISIoAn+AAA=","连":"12:AAggX+BACQyQT+QQX+QQoQn+AAA=","退":"12:AAj8SED8CEz8SiSUSoTGoAn+AAA=","选":"12:AAiQT8EQAQ3+RIRISKUOoAn+AAA=","部":"12:AAEefSASRUKU/yASfSRcRQfQAAA=","配":"12:AA++UCUC+CqCq+2gig+iii+eAAA=","酒":"12:AAn+RIBIn+VKFKGOUCX+kCn+AAA=","酱":"12:AAEgk+VSEMNwUA/+Skc8QEf8AAA=","里":"12:AAf8REREf8REREf8BAf8BA/+AAA=","钢":"12:AAT+aCiC7GSqSS6qTGSCaCSGAAA=","钥":"12:AAR+dChC9+RCRC9+RCVCZCSGAAA=","长":"12:AAIIIQIgLAIA/+JAIgIQKIMGAAA=","门":"12:AAn+QCACgCgCgCgCgCgCgCgOAAA=","雪":"12:AAf8BA/+hCtaBAf8AEf8AEf8AAA=","面":"12:AA/+BACA/+kSnykSkSnykS/+AAA=","鞋":"12:AAUI++UIcII++AqI++II+II+AAA=","音":"12:AABAf8IIEQ/+AAP4IIP4IIP4AAA=","页":"12:AA/+BAf8QERERERERECgMYwGAAA=","顺":"12:AAi+qIq+qiqqqqqqqqqIqUiiAAA=","颈":"12:AA++CIE+Ii2qAq+qIqIIOUwiAAA=","题":"12:AA++iI++ii+qAq+IIUui4An+AAA=","风":"12:AAf8QEQUUUSkRERESkUUQGgCAAA=","饭":"12:AAQObwqACAT+TCSiSUSIaUViAAA=","首":"12:AAIIEQ/+BAf8QEf8QEf8QEf8AAA=","香":"12:AAA8fABA/+FQJI/+IIP4IIP4AAA=","高":"12:AABA/+IIP4AA/+gCnykSnygGAAA=","鱼":"12:AAIAPwQQ/8REf8REREf8AA/+AAA=","鲤":"12:AAQ+cqkq++qq+qq++IA+GI5+AAA=","鸟":"12:AACAP4IIKIJYIAP+AC/yACAcAAA=","鹅":"12:AAKQ18Uk/0UsUgc+1CS6SC1MAAA=","鹿":"12:AAAgf+SQf+SSf+UQXUUYVSmOAAA=","鼠":"12:AAe8QEe8QEf8AAVUTMVUTMdyAAA=","！":"12:AAAAIAcAcAcAIAIAIAAAIAAAAAA=","（":"12:AAAEAIAIAQAQAQAQAQAIAIAEAAA=","）":"12:AAQAIAIAEAEAEAEAEAIAIAQAAAA=","，":"12:AAAAAAAAAAAAAAAAMAMAEAIAAAA=","：":"12:AAAAAAMAMAAAAAAAAAMAMAAAAAA=","；":"12:AAAAAAMAMAAAAAAAMAMAEAIAAAA=","？":"12:AAAAcAiAiACAEAIAIAAAIAAAAAA=","［":"12:AAAcAQAQAQAQAQAQAQAQAQAcAAA=","］":"12:AAcAEAEAEAEAEAEAEAEAEAcAAAA="}});
 </script>
 <script data-src="src/cover.js">
 /* The title's cover: 160 x 160 tone indices (0 paper, 1 mid, 2 dark, 3 ink), four pixels a byte, row by row, as
@@ -1590,45 +1572,999 @@ var KanaLayout = (function () {
   return { metrics: metrics, apply: apply };
 })();
 </script>
+<script data-src="src/course.js">
+/* 五十音图 / Kana: what the lessons teach. MIT License.
+   Pure data plus two lookups: no DOM, no PAD, no clock, so the app and the tests run this same copy.
+   A lesson teaches one row of the table (わ and ん share one); four units group them on the path.
+   The words are the app's own short list of everyday words, each with a Chinese and an English meaning.
+   Hiragana gets native words, katakana gets loanwords, as a learner meets them. A word is only asked once
+   every kana in it has been taught; "ー" (the long vowel mark) needs no lesson.
+   ES5 on purpose: the app is inlined into an iframe with no module loader. */
+var KanaCourse = (function () {
+  /* kana indices into the app's tables (the 五十音 order of HIRA / KATA / ROMA) */
+  var LESSONS = [
+    { unit: 0, kana: [0, 1, 2, 3, 4] },        /* あ */
+    { unit: 0, kana: [5, 6, 7, 8, 9] },        /* か */
+    { unit: 0, kana: [10, 11, 12, 13, 14] },   /* さ */
+    { unit: 1, kana: [15, 16, 17, 18, 19] },   /* た */
+    { unit: 1, kana: [20, 21, 22, 23, 24] },   /* な */
+    { unit: 1, kana: [25, 26, 27, 28, 29] },   /* は */
+    { unit: 2, kana: [30, 31, 32, 33, 34] },   /* ま */
+    { unit: 2, kana: [35, 36, 37] },           /* や */
+    { unit: 2, kana: [38, 39, 40, 41, 42] },   /* ら */
+    { unit: 2, kana: [43, 44, 45] },           /* わ を ん */
+    { unit: 3, kana: [46, 47, 48, 49, 50] },   /* が */
+    { unit: 3, kana: [51, 52, 53, 54, 55] },   /* ざ */
+    { unit: 3, kana: [56, 57, 58, 59, 60] },   /* だ */
+    { unit: 3, kana: [61, 62, 63, 64, 65] },   /* ば */
+    { unit: 3, kana: [66, 67, 68, 69, 70] }    /* ぱ */
+  ];
+  var UNITS = {
+    zh: ["清音 一", "清音 二", "清音 三", "浊音"],
+    en: ["Basics 1", "Basics 2", "Basics 3", "Voiced"]
+  };
+  /* [kana, 中文, English] */
+  var WORDS = {
+    hira: [
+      ["あい", "爱", "love"], ["いえ", "家", "house"], ["うえ", "上面", "up"], ["あお", "蓝色", "blue"],
+      ["いけ", "池塘", "pond"], ["かお", "脸", "face"], ["えき", "车站", "station"], ["あき", "秋天", "autumn"],
+      ["こい", "鲤鱼", "carp"], ["きく", "菊花", "mum"], ["かさ", "伞", "umbrella"], ["あし", "脚", "leg"],
+      ["いす", "椅子", "chair"], ["すし", "寿司", "sushi"], ["しお", "盐", "salt"], ["うし", "牛", "cow"],
+      ["くつ", "鞋", "shoes"], ["つくえ", "桌子", "desk"], ["そと", "外面", "outside"], ["した", "下面", "down"],
+      ["ねこ", "猫", "cat"], ["いぬ", "狗", "dog"], ["なつ", "夏天", "summer"], ["さかな", "鱼", "fish"],
+      ["にく", "肉", "meat"], ["ひと", "人", "person"], ["はな", "花", "flower"], ["ふね", "船", "boat"],
+      ["ほし", "星星", "star"], ["ふく", "衣服", "clothes"], ["うみ", "海", "sea"], ["やま", "山", "mountain"],
+      ["みみ", "耳朵", "ear"], ["むし", "虫子", "bug"], ["もも", "桃子", "peach"], ["ゆき", "雪", "snow"],
+      ["よる", "夜晚", "night"], ["はる", "春天", "spring"], ["さる", "猴子", "monkey"], ["くるま", "汽车", "car"],
+      ["そら", "天空", "sky"], ["とり", "鸟", "bird"], ["りす", "松鼠", "squirrel"], ["かわ", "河", "river"],
+      ["わたし", "我", "me"], ["ほん", "书", "book"], ["みかん", "橘子", "tangerine"], ["かぜ", "风", "wind"],
+      ["ひざ", "膝盖", "knee"], ["かぎ", "钥匙", "key"], ["ゆび", "手指", "finger"], ["まど", "窗户", "window"],
+      ["ぶた", "猪", "pig"], ["からだ", "身体", "body"], ["でんわ", "电话", "phone"], ["ごはん", "米饭", "rice"],
+      ["みず", "水", "water"], ["かばん", "包", "bag"], ["ねずみ", "老鼠", "mouse"], ["さんぽ", "散步", "walk"],
+      ["てんぷら", "天妇罗", "tempura"], ["たんぽぽ", "蒲公英", "dandelion"]
+    ],
+    kata: [
+      ["ココア", "可可", "cocoa"], ["ケーキ", "蛋糕", "cake"], ["アイス", "冰淇淋", "ice cream"], ["スキー", "滑雪", "ski"],
+      ["ソース", "酱汁", "sauce"], ["テキスト", "课本", "textbook"], ["タクシー", "出租车", "taxi"], ["テニス", "网球", "tennis"],
+      ["ナイフ", "刀", "knife"], ["ノート", "本子", "notebook"], ["ハム", "火腿", "ham"], ["メモ", "便条", "memo"],
+      ["ミルク", "牛奶", "milk"], ["トマト", "番茄", "tomato"], ["ホテル", "酒店", "hotel"], ["レモン", "柠檬", "lemon"],
+      ["メロン", "甜瓜", "melon"], ["ワイン", "葡萄酒", "wine"], ["カメラ", "相机", "camera"], ["ライオン", "狮子", "lion"],
+      ["キリン", "长颈鹿", "giraffe"], ["コアラ", "考拉", "koala"], ["ゲーム", "游戏", "game"], ["ギター", "吉他", "guitar"],
+      ["ゴルフ", "高尔夫", "golf"], ["ズボン", "裤子", "trousers"], ["ラジオ", "收音机", "radio"], ["ドア", "门", "door"],
+      ["テレビ", "电视", "TV"], ["バナナ", "香蕉", "banana"], ["バス", "公交车", "bus"], ["パン", "面包", "bread"],
+      ["ピアノ", "钢琴", "piano"], ["パンダ", "熊猫", "panda"], ["ペン", "笔", "pen"], ["ペンギン", "企鹅", "penguin"]
+    ]
+  };
+  var LONG = "ー";
+
+  function lessonCount() { return LESSONS.length; }
+  function lesson(i) { return LESSONS[i] || null; }
+  function unitName(u, lang) { return (UNITS[lang === "en" ? "en" : "zh"] || [])[u] || ""; }
+
+  /* the kana taught up to and including lesson n, as a map of index -> true */
+  function taught(n) {
+    var out = {};
+    for (var i = 0; i <= n && i < LESSONS.length; i++) LESSONS[i].kana.forEach(function (k) { out[k] = true; });
+    return out;
+  }
+
+  /* the words a learner can spell after lesson n: every character taught (or the long mark).
+     table is the script's kana list, so a word maps back to indices. */
+  function wordsFor(script, n, table) {
+    var known = taught(n), at = {}, out = [];
+    table.forEach(function (ch, i) { at[ch] = i; });
+    (WORDS[script === "kata" ? "kata" : "hira"] || []).forEach(function (w) {
+      var chars = Array.from(w[0]), ok = chars.length > 1;
+      chars.forEach(function (ch) { if (ch !== LONG && !(ch in at && known[at[ch]])) ok = false; });
+      if (ok) out.push({ text: w[0], chars: chars, zh: w[1], en: w[2] });
+    });
+    return out;
+  }
+
+  return { LESSONS: LESSONS, WORDS: WORDS, LONG: LONG, lessonCount: lessonCount, lesson: lesson,
+    unitName: unitName, taught: taught, wordsFor: wordsFor };
+})();
+</script>
+<script data-src="src/exercises.js">
+/* 五十音图 / Kana: the exercises, made and checked, with no DOM, no PAD and no clock. MIT License.
+   Each type is one entry of TYPES: make(ctx, target) builds an exercise, check(ex, answer) says whether an answer is
+   right and what the right one was. An exercise names the view that shows it ("intro", "pick", "match" or "build"),
+   so the screen code (src/learn-ui.js) knows four layouts and nothing about kana. A new type is one more entry here.
+   ctx: { table: the script's kana, roma: their romaji, pool: kana indices the learner knows, rng: () -> [0, 1) }.
+   Random choices all go through ctx.rng, so a seeded rng gives the tests the same lesson every time.
+   ES5 on purpose: the app is inlined into an iframe with no module loader. */
+var KanaEx = (function () {
+  var LONG = "ー";
+
+  function shuffle(list, rng) {
+    for (var i = list.length - 1; i > 0; i--) {
+      var j = Math.floor(rng() * (i + 1)), t = list[i];
+      list[i] = list[j]; list[j] = t;
+    }
+    return list;
+  }
+
+  /* up to n kana from the pool (then the whole table) whose romaji differ from the target's and from each other:
+     じ and ぢ both read ji, so they never stand side by side as two choices */
+  function distractors(ctx, target, n, avoid) {
+    var seen = {}, picked = [], i, from;
+    seen[ctx.roma[target]] = true;
+    (avoid || []).forEach(function (k) { seen[ctx.roma[k]] = true; });
+    var sources = [shuffle((ctx.pool || []).slice(), ctx.rng), shuffle(ctx.table.map(function (_, k) { return k; }), ctx.rng)];
+    for (var s = 0; s < sources.length && picked.length < n; s++) {
+      from = sources[s];
+      for (i = 0; i < from.length && picked.length < n; i++) {
+        var k = from[i];
+        if (seen[ctx.roma[k]]) continue;
+        seen[ctx.roma[k]] = true; picked.push(k);
+      }
+    }
+    return picked;
+  }
+
+  /* four kana around the target, in a random order; the answer is where the target landed */
+  function choices(ctx, target) {
+    var ks = shuffle([target].concat(distractors(ctx, target, 3)), ctx.rng);
+    return { ks: ks, answer: ks.indexOf(target) };
+  }
+
+  /* a word's romaji: ー is written "-", as a phone's kana keyboard types it */
+  function romaOf(ctx, chars) {
+    var at = {};
+    ctx.table.forEach(function (ch, i) { at[ch] = i; });
+    return chars.map(function (ch) { return ch === LONG ? "-" : (ch in at ? ctx.roma[at[ch]] : "?"); }).join("");
+  }
+
+  function pickCheck(ex, i) {
+    var ok = ex.options[i] !== undefined && ex.options[i].text === ex.options[ex.answer].text;
+    return { ok: ok, answer: ex.options[ex.answer].text };
+  }
+
+  var TYPES = {
+    /* a new kana: shown with its romaji, heard, nothing to answer */
+    intro: {
+      scored: false,
+      make: function (ctx, target) {
+        return { type: "intro", view: "intro", target: target, big: ctx.table[target], small: ctx.roma[target], say: ctx.table[target] };
+      },
+      check: function () { return { ok: true, answer: "" }; }
+    },
+    /* kana -> romaji */
+    pick: {
+      scored: true,
+      make: function (ctx, target) {
+        var c = choices(ctx, target);
+        return { type: "pick", view: "pick", ask: "askRoma", target: target, big: ctx.table[target], say: ctx.table[target],
+          options: c.ks.map(function (k) { return { text: ctx.roma[k] }; }), answer: c.answer };
+      },
+      check: pickCheck
+    },
+    /* romaji -> kana */
+    reverse: {
+      scored: true,
+      make: function (ctx, target) {
+        var c = choices(ctx, target);
+        return { type: "reverse", view: "pick", ask: "askKana", target: target, big: ctx.roma[target], say: ctx.table[target],
+          options: c.ks.map(function (k) { return { text: ctx.table[k] }; }), answer: c.answer };
+      },
+      check: pickCheck
+    },
+    /* the phone's Japanese voice -> kana; only made when the phone has one (ctx.voice) */
+    listen: {
+      scored: true,
+      needsVoice: true,
+      make: function (ctx, target) {
+        var c = choices(ctx, target);
+        return { type: "listen", view: "pick", ask: "askHear", target: target, big: "", say: ctx.table[target], autoSay: true,
+          options: c.ks.map(function (k) { return { text: ctx.table[k] }; }), answer: c.answer };
+      },
+      check: pickCheck
+    },
+    /* up to four kana and their romaji in two shuffled columns; target is a list of kana here */
+    match: {
+      scored: true,
+      make: function (ctx, targets) {
+        var ks = targets.slice(0, 4);
+        /* two kana with the same romaji would make two right pairs: keep the first of each */
+        var seen = {};
+        ks = ks.filter(function (k) { if (seen[ctx.roma[k]]) return false; seen[ctx.roma[k]] = true; return true; });
+        var left = shuffle(ks.slice(), ctx.rng), right = shuffle(ks.slice(), ctx.rng);
+        return { type: "match", view: "match", target: ks[0], targets: ks,
+          left: left.map(function (k) { return { text: ctx.table[k], key: k }; }),
+          right: right.map(function (k) { return { text: ctx.roma[k], key: k }; }) };
+      },
+      /* one pair: is left i the same kana as right j */
+      pair: function (ex, i, j) { return !!ex.left[i] && !!ex.right[j] && ex.left[i].key === ex.right[j].key; },
+      /* the whole board counts as right only when no wrong pair was tried */
+      check: function (ex, mistakes) { return { ok: !mistakes, answer: "" }; }
+    },
+    /* spell a word (or, before any word is spellable, a few new kana) from a bank of tiles; target is
+       { chars, zh, en } or { chars } */
+    build: {
+      scored: true,
+      make: function (ctx, word) {
+        var chars = word.chars.slice(), at = {}, inWord = [];
+        ctx.table.forEach(function (ch, i) { at[ch] = i; });
+        chars.forEach(function (ch) { if (ch in at) inWord.push(at[ch]); });
+        var extra = distractors(ctx, inWord[0], chars.length > 2 ? 3 : 2, inWord).map(function (k) { return ctx.table[k]; });
+        var tiles = shuffle(chars.concat(extra), ctx.rng);
+        return { type: "build", view: "build", target: inWord[0], word: chars.join(""), chars: chars,
+          zh: word.zh || "", en: word.en || "", romaji: romaOf(ctx, chars), say: chars.join(""), tiles: tiles };
+      },
+      /* placed: the tile indices in the order the learner put them; two tiles with the same kana are interchangeable */
+      check: function (ex, placed) {
+        var text = (placed || []).map(function (i) { return ex.tiles[i]; }).join("");
+        return { ok: text === ex.word, answer: ex.word };
+      }
+    }
+  };
+
+  function make(type, ctx, target) { return TYPES[type].make(ctx, target); }
+  function check(ex, answer) { return TYPES[ex.type].check(ex, answer); }
+  function scored(ex) { return !!TYPES[ex.type].scored; }
+
+  return { TYPES: TYPES, make: make, check: check, scored: scored, shuffle: shuffle, romaOf: romaOf };
+})();
+</script>
+<script data-src="src/lesson.js">
+/* 五十音图 / Kana: lessons, reviews and the progress around them. MIT License.
+   No DOM, no PAD and no clock: the caller passes today as "YYYY-MM-DD" and an rng, so the app and the tests run
+   this same copy. The Leitner boxes stay in src/srs.js; this file only decides what a session asks, and what a
+   finished session changes: the lessons done, the day's goal, the streak and the days of the week that were used.
+   ES5 on purpose: the app is inlined into an iframe with no module loader. */
+var KanaLesson = (function () {
+  var GOAL = 1;          /* lessons a day; a review also keeps the streak */
+  var LOG = 14;          /* the days kept for the week row */
+  var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+  function isDay(s) { return typeof s === "string" && DAY_RE.test(s); }
+  function isInt(n) { return typeof n === "number" && isFinite(n) && Math.floor(n) === n; }
+
+  /* a context for KanaEx from the script's tables and what the learner knows */
+  function context(table, roma, pool, rng, voice) {
+    return { table: table, roma: roma, pool: pool, rng: rng, voice: !!voice };
+  }
+
+  /* lesson n: the new kana two at a time (shown, then asked), a matching board, the new kana asked the other way
+     round (or heard, when the phone has a Japanese voice), then two words to spell */
+  function build(n, table, roma, rng, voice) {
+    var L = KanaCourse.lesson(n);
+    if (!L) return [];
+    var known = KanaCourse.taught(n), pool = [];
+    for (var k in known) pool.push(Number(k));
+    var ctx = context(table, roma, pool, rng, voice), q = [], fresh = L.kana;
+    function add(type, target) { q.push(KanaEx.make(type, ctx, target)); }
+    for (var i = 0; i < fresh.length; i += 2) {
+      var pair = fresh.slice(i, i + 2);
+      pair.forEach(function (t) { add("intro", t); });
+      pair.forEach(function (t) { add("pick", t); });
+      /* the board once four kana (or all three of a short row) have been shown, while they are fresh */
+      if (i === 2) {
+        var board = fresh.slice(0, 4);
+        if (board.length < 4) board = board.concat(KanaEx.shuffle(pool.filter(function (p) { return fresh.indexOf(p) < 0; }), rng).slice(0, 4 - board.length));
+        if (board.length >= 3) add("match", board);
+      }
+    }
+    KanaEx.shuffle(fresh.slice(), rng).slice(0, 3).forEach(function (t, j) {
+      add(voice && j === 1 ? "listen" : "reverse", t);
+    });
+    words(n, table, rng).forEach(function (w) { add("build", w); });
+    return q;
+  }
+
+  /* two words to spell, those with a new kana first; before any word is spellable, two or three new kana in a row */
+  function words(n, table, rng) {
+    var L = KanaCourse.lesson(n), script = table[0] === "あ" ? "hira" : "kata";
+    var fresh = {};
+    L.kana.forEach(function (k) { fresh[table[k]] = true; });
+    var all = KanaEx.shuffle(KanaCourse.wordsFor(script, n, table), rng);
+    var withNew = all.filter(function (w) { return w.chars.some(function (ch) { return fresh[ch]; }); });
+    var rest = all.filter(function (w) { return withNew.indexOf(w) < 0; });
+    var out = withNew.concat(rest).slice(0, 2);
+    while (out.length < 2) {
+      var ks = KanaEx.shuffle(L.kana.slice(), rng).slice(0, out.length ? 3 : 2);
+      out.push({ chars: ks.map(function (k) { return table[k]; }) });
+    }
+    return out;
+  }
+
+  /* the day's review: one question per due kana, in the order srs.js gave, the question's direction alternating */
+  function review(due, table, roma, started, rng, voice) {
+    var ctx = context(table, roma, started, rng, voice), types = voice ? ["pick", "reverse", "listen"] : ["pick", "reverse"];
+    return due.map(function (k, i) { return KanaEx.make(types[i % types.length], ctx, k); });
+  }
+
+  /* a missed exercise comes back once at the end of the session, asked afresh */
+  function again(ex, table, roma, pool, rng, voice) {
+    var ctx = context(table, roma, pool, rng, voice);
+    if (ex.type === "match") return KanaEx.make("match", ctx, ex.targets);
+    if (ex.type === "build") return KanaEx.make("build", ctx, { chars: ex.chars, zh: ex.zh, en: ex.en });
+    return KanaEx.make(ex.type, ctx, ex.target);
+  }
+
+  /* ---- progress: { les: {hira: [n...], kata: [...]}, goal: {day, n}, log: [day...] } ---- */
+
+  function readList(src, max) {
+    var seen = {}, out = [];
+    if (!Array.isArray(src)) return out;
+    src.forEach(function (n) { if (isInt(n) && n >= 0 && n < max && !seen[n]) { seen[n] = true; out.push(n); } });
+    return out.sort(function (a, b) { return a - b; });
+  }
+
+  /* lessons a save made before lessons existed: a lesson whose kana are all in a box counts as done */
+  function fromBoxes(boxes) {
+    var out = [];
+    for (var n = 0; n < KanaCourse.lessonCount(); n++) {
+      var all = KanaCourse.lesson(n).kana.every(function (k) { var e = boxes && boxes[String(k)]; return Array.isArray(e) && e[0] >= 1; });
+      if (all) out.push(n);
+    }
+    return out;
+  }
+
+  function readProgress(saved, srs) {
+    var max = KanaCourse.lessonCount(), s = saved && typeof saved === "object" ? saved : {};
+    var les = s.les && typeof s.les === "object" && !Array.isArray(s.les) ? s.les : null;
+    var goal = s.goal && isDay(s.goal.day) && isInt(s.goal.n) && s.goal.n >= 0 ? { day: s.goal.day, n: s.goal.n } : { day: "", n: 0 };
+    var log = Array.isArray(s.log) ? s.log.filter(isDay).slice(-LOG) : [];
+    return {
+      les: {
+        hira: les ? readList(les.hira, max) : fromBoxes(srs && srs.hira),
+        kata: les ? readList(les.kata, max) : fromBoxes(srs && srs.kata)
+      },
+      goal: goal, log: log
+    };
+  }
+
+  /* the first lesson not done is the one the path offers; done ones can be taken again */
+  function next(done) {
+    for (var n = 0; n < KanaCourse.lessonCount(); n++) if (done.indexOf(n) < 0) return n;
+    return -1;
+  }
+  function open(done, n) { var nx = next(done); return done.indexOf(n) >= 0 || n === nx; }
+
+  function goalToday(goal, today) { return goal && goal.day === today ? goal.n : 0; }
+
+  /* a finished lesson: marked done, counted for today's goal, and the day logged */
+  function finishLesson(prog, script, n, today) {
+    var done = prog.les[script].slice();
+    if (done.indexOf(n) < 0) { done.push(n); done.sort(function (a, b) { return a - b; }); }
+    var les = { hira: prog.les.hira, kata: prog.les.kata };
+    les[script] = done;
+    return { les: les, goal: { day: today, n: goalToday(prog.goal, today) + 1 }, log: logDay(prog.log, today) };
+  }
+  function logDay(log, today) {
+    var out = (log || []).filter(function (d) { return d !== today; });
+    if (isDay(today)) out.push(today);
+    return out.slice(-LOG);
+  }
+
+  /* the lesson's new kana join the review: box 1, due tomorrow; a kana already in a box keeps it */
+  function enter(boxes, kana, today) {
+    kana.forEach(function (k) {
+      var e = boxes[String(k)];
+      if (!(Array.isArray(e) && e[0] >= 1)) boxes[String(k)] = KanaSRS.applyAnswer(null, true, today);
+    });
+    return boxes;
+  }
+
+  /* the last seven days, oldest first, each true when a lesson or review was finished that day */
+  function week(log, today) {
+    var out = [];
+    for (var i = 6; i >= 0; i--) out.push((log || []).indexOf(KanaSRS.addDays(today, -i)) >= 0);
+    return out;
+  }
+
+  return { GOAL: GOAL, build: build, review: review, again: again, readProgress: readProgress, next: next, open: open,
+    goalToday: goalToday, finishLesson: finishLesson, logDay: logDay, enter: enter, week: week };
+})();
+</script>
+<script data-src="src/learn-ui.js">
+/* 五十音图 / Kana: the lesson screens' pixel parts. MIT License.
+   A small kit for learning apps on the handheld: one canvas, the four tones, the lopix12 letters, and the parts a
+   lesson is made of (a progress row, prompt cards, choice buttons, word tiles, a matching board, the answer bar,
+   the finish card and the path). Nothing here knows about kana: the app hands in text and gets back where each
+   part was drawn ("targets"), so taps and the d-pad cursor reach the same things.
+
+   The screen is drawn in LCD pixels, each an exact block of device pixels (never stretched by a fraction), at
+   the biggest whole size that keeps at least MIN_W x MIN_H LCD pixels: 165 x 179 on a 331 x 359 stage at 3x.
+   Everything is written with putImageData (sdk/UI.md: Safari swaps red and blue on the drawImage path).
+   ES5 on purpose: the app is inlined into an iframe with no module loader. */
+var LearnUI = (function () {
+  var INK = 0, DARK = 1, MID = 2, PAPER = 3;
+  var RGB = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
+  var MIN_W = 160, MIN_H = 176;
+  var LONG = "ー";
+  var GLYPHS = {};
+
+  /* ---- letters: lopix12 is "width:base64" per character, 13 rows of bits, row by row ---- */
+  function glyph(font, ch) {
+    if (GLYPHS[ch]) return GLYPHS[ch];
+    var g = null;
+    if (ch === LONG) {
+      /* the long vowel mark is not in lopix12: one stroke across the middle of a full-width cell */
+      g = { w: 12, h: 13, bits: [] };
+      for (var i = 0; i < 12 * 13; i++) g.bits.push(Math.floor(i / 12) === 6 && i % 12 >= 1 && i % 12 <= 10 ? 1 : 0);
+    } else if (font && font.glyphs && font.glyphs[ch]) {
+      var parts = font.glyphs[ch].split(":"), w = parseInt(parts[0], 10), h = font.cell || 13;
+      var raw = atob(parts[1]), bits = [];
+      for (var b = 0; b < w * h; b++) bits.push((raw.charCodeAt(b >> 3) >> (7 - (b & 7))) & 1);
+      g = { w: w, h: h, bits: bits };
+    } else g = { w: 6, h: 13, bits: null };
+    GLYPHS[ch] = g;
+    return g;
+  }
+
+  function create(canvas, opts) {
+    var o = opts || {}, font = o.font || null;
+    var ctx = canvas.getContext("2d");
+    var S = { W: 0, H: 0, u: 1, devW: 0, devH: 0, cssW: 0, cssH: 0, buf: null, img: null, px: null };
+    var COLORS = RGB.map(function (c) { return (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]; });
+
+    /* size the canvas to its box; true when the LCD grid changed and everything must be drawn again */
+    function fit() {
+      var box = (canvas.parentNode || canvas).getBoundingClientRect();
+      var dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
+      var devW = Math.max(1, Math.round(box.width * dpr)), devH = Math.max(1, Math.round(box.height * dpr));
+      if (devW === S.devW && devH === S.devH) return false;
+      var u = Math.max(1, Math.floor(Math.min(devW / MIN_W, devH / MIN_H)));
+      S.u = u; S.devW = devW; S.devH = devH; S.cssW = box.width; S.cssH = box.height;
+      S.W = Math.floor(devW / u); S.H = Math.floor(devH / u);
+      canvas.width = devW; canvas.height = devH;
+      /* the CSS size is the box's own, unrounded: a rounded width leaves a line of the page showing */
+      canvas.style.width = box.width + "px"; canvas.style.height = box.height + "px";
+      S.buf = new Uint8Array(S.W * S.H);
+      S.img = ctx.createImageData(devW, devH);
+      S.px = new Uint32Array(S.img.data.buffer);
+      return true;
+    }
+
+    /* the LCD pixels out to the device pixels; the last column and row take up the few device pixels left over */
+    function present() {
+      if (!S.img) return;
+      var W = S.W, u = S.u, row = new Uint32Array(S.devW), y, x, ly;
+      for (ly = 0; ly < S.H; ly++) {
+        for (x = 0; x < S.devW; x++) row[x] = COLORS[S.buf[ly * W + Math.min(W - 1, Math.floor(x / u))]];
+        var y0 = ly * u, y1 = ly === S.H - 1 ? S.devH : y0 + u;
+        for (y = y0; y < y1; y++) S.px.set(row, y * S.devW);
+      }
+      ctx.putImageData(S.img, 0, 0);
+    }
+
+    /* a pointer event to LCD pixels */
+    function point(e) {
+      var r = canvas.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * (S.devW / r.width) / S.u, y: (e.clientY - r.top) * (S.devH / r.height) / S.u };
+    }
+
+    function clear(t) { S.buf.fill(t === undefined ? PAPER : t); }
+    function rect(x, y, w, h, t) {
+      var x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y));
+      var x1 = Math.min(S.W, Math.floor(x + w)), y1 = Math.min(S.H, Math.floor(y + h));
+      for (var j = y0; j < y1; j++) S.buf.fill(t, j * S.W + x0, j * S.W + Math.max(x0, x1));
+    }
+    function frame(x, y, w, h, t, th) {
+      var k = th || 1;
+      rect(x, y, w, k, t); rect(x, y + h - k, w, k, t); rect(x, y, k, h, t); rect(x + w - k, y, k, h, t);
+    }
+    /* every other pixel: the LCD's grey without a fifth tone */
+    function dither(x, y, w, h, t) {
+      for (var j = Math.max(0, y); j < Math.min(S.H, y + h); j++)
+        for (var i = Math.max(0, x); i < Math.min(S.W, x + w); i++) if (((i + j) & 1) === 0) S.buf[j * S.W + i] = t;
+    }
+    function dot(x, y, t) { if (x >= 0 && y >= 0 && x < S.W && y < S.H) S.buf[y * S.W + x] = t; }
+
+    function measure(str, s) {
+      var k = s || 1, w = 0, chars = Array.from(String(str));
+      chars.forEach(function (ch) { w += (glyph(font, ch).w + 1) * k; });
+      return chars.length ? w - k : 0;
+    }
+    function text(str, x, y, t, s) {
+      var k = s || 1, cx = Math.round(x);
+      Array.from(String(str)).forEach(function (ch) {
+        var g = glyph(font, ch);
+        if (g.bits) for (var r = 0; r < g.h; r++) for (var q = 0; q < g.w; q++) if (g.bits[r * g.w + q]) rect(cx + q * k, y + r * k, k, k, t);
+        cx += (g.w + 1) * k;
+      });
+      return cx;
+    }
+    function center(str, x, w, y, t, s) { text(str, x + Math.floor((w - measure(str, s)) / 2), y, t, s); }
+    /* the biggest whole scale (up to max) at which str fits in w */
+    function scaleFor(str, w, max) {
+      for (var k = max; k > 1; k--) if (measure(str, k) <= w) return k;
+      return 1;
+    }
+    /* the first part of str that fits in w, with "…" when it was cut */
+    function clip(str, w, s) {
+      if (measure(str, s) <= w) return str;
+      var chars = Array.from(String(str));
+      while (chars.length && measure(chars.join("") + "…", s) > w) chars.pop();
+      return chars.join("") + "…";
+    }
+
+    /* ---- parts ---- */
+
+    /* the cursor: four ink corners just outside a part, like a viewfinder's */
+    function corners(r, t) {
+      var x0 = r.x - 3, y0 = r.y - 3, x1 = r.x + r.w + 2, y1 = r.y + r.h + 2, n = 4, c = t === undefined ? INK : t;
+      rect(x0, y0, n, 1, c); rect(x0, y0, 1, n, c);
+      rect(x1 - n + 1, y0, n, 1, c); rect(x1, y0, 1, n, c);
+      rect(x0, y1, n, 1, c); rect(x0, y1 - n + 1, 1, n, c);
+      rect(x1 - n + 1, y1, n, 1, c); rect(x1, y1 - n + 1, 1, n, c);
+    }
+
+    /* a pressable key: an ink outline and a 2-pixel ink edge under the face, like the handheld's own rubber keys.
+       st: { focus, primary (ink face), off (dithered, cannot be pressed), down (sunk), right (ink), wrong (struck
+       out), scale } */
+    function button(r, label, st) {
+      var s = st || {}, k = s.scale || 1;
+      if (s.off) {
+        frame(r.x, r.y, r.w, r.h - 2, MID);
+        dither(r.x + 1, r.y + 1, r.w - 2, r.h - 4, MID);
+        if (label) center(label, r.x, r.w, r.y + Math.floor((r.h - 2 - 13 * k) / 2), MID, k);
+        if (s.focus) corners(r, DARK);
+        return;
+      }
+      var sunk = s.down ? 2 : 0, inkFace = s.primary || s.right;
+      var fy = r.y + sunk, fh = r.h - 2;
+      rect(r.x, fy, r.w, fh + (sunk ? 0 : 2), INK);
+      if (!inkFace) rect(r.x + 1, fy + 1, r.w - 2, fh - 2, s.wrong ? MID : PAPER);
+      var ty = fy + Math.floor((fh - 13 * k) / 2) + 1;
+      if (label) center(label, r.x, r.w, ty, inkFace ? PAPER : INK, k);
+      if (s.wrong) rect(r.x + 3, fy + Math.floor(fh / 2), r.w - 6, 1, INK);
+      if (s.focus) corners(r);
+    }
+
+    /* the lesson's progress: one cell per exercise, ink when done */
+    function pips(r, total, done) {
+      var n = Math.max(1, total), gap = 1, w = Math.floor((r.w - gap * (n - 1)) / n);
+      if (w < 3) {
+        /* too many to count: one bar */
+        frame(r.x, r.y, r.w, r.h, INK);
+        rect(r.x + 1, r.y + 1, Math.round((r.w - 2) * Math.min(done, n) / n), r.h - 2, INK);
+        return;
+      }
+      var x = r.x + Math.floor((r.w - (w * n + gap * (n - 1))) / 2);
+      for (var i = 0; i < n; i++) {
+        if (i < done) rect(x, r.y, w, r.h, INK);
+        else { frame(x, r.y, w, r.h, DARK); }
+        x += w + gap;
+      }
+    }
+
+    /* a card: a 2-pixel ink border round paper */
+    function card(r, t) {
+      rect(r.x, r.y, r.w, r.h, t === undefined ? PAPER : t);
+      frame(r.x, r.y, r.w, r.h, INK, 2);
+    }
+
+    /* small marks, drawn rather than typed: the quit cross and the speaker */
+    function icon(name, x, y, t) {
+      var c = t === undefined ? INK : t, i;
+      if (name === "x") for (i = 0; i < 9; i++) { dot(x + i, y + i, c); dot(x + i + 1, y + i, c); dot(x + 8 - i, y + i, c); dot(x + 9 - i, y + i, c); }
+      if (name === "speaker") {
+        rect(x, y + 3, 3, 5, c); rect(x + 3, y + 2, 1, 7, c); rect(x + 4, y + 1, 1, 9, c); rect(x + 5, y, 1, 11, c);
+        rect(x + 8, y + 3, 1, 5, c); rect(x + 10, y + 1, 1, 9, c);
+      }
+    }
+
+    /* tiles laid left to right, wrapping, centred on each row; returns each tile's rect */
+    function flow(labels, area, tileW, tileH, gap) {
+      var out = [], perRow = Math.max(1, Math.floor((area.w + gap) / (tileW + gap)));
+      var rows = Math.ceil(labels.length / perRow);
+      for (var r = 0; r < rows; r++) {
+        var n = Math.min(perRow, labels.length - r * perRow), x = area.x + Math.floor((area.w - (n * tileW + (n - 1) * gap)) / 2);
+        for (var i = 0; i < n; i++) out.push({ x: x + i * (tileW + gap), y: area.y + r * (tileH + gap), w: tileW, h: tileH });
+      }
+      return out;
+    }
+
+    /* a framed number with its label on an ink strip */
+    function stat(r, label, value) {
+      rect(r.x, r.y, r.w, r.h, INK);
+      center(clip(label, r.w - 4, 1), r.x, r.w, r.y + 2, PAPER, 1);
+      rect(r.x + 2, r.y + 17, r.w - 4, r.h - 19, PAPER);
+      var k = measure(value, 2) <= r.w - 6 && r.h >= 47 ? 2 : 1;
+      center(value, r.x, r.w, r.y + 17 + Math.floor((r.h - 19 - 13 * k) / 2) + 1, INK, k);
+    }
+
+    /* seven days, oldest first: ink squares for the days a session was finished */
+    function week(x, y, flags, labels, size) {
+      var w = size || 14;
+      flags.forEach(function (on, i) {
+        var bx = x + i * (w + 2);
+        if (on) { rect(bx, y, w, w + 2, INK); center(labels[i], bx, w, y + 2, PAPER, 1); }
+        else { frame(bx, y, w, w + 2, MID); center(labels[i], bx, w, y + 2, MID, 1); }
+      });
+      return 7 * (w + 2) - 2;
+    }
+
+    /* the answer bar: rises over the bottom of the screen after a check. Right is ink with paper letters, wrong is
+       paper under a dithered ink edge, so the two read apart at a glance. Returns the continue key's rect. */
+    function feedback(ok, title, line, keyLabel, focus) {
+      var h = 52, y = S.H - h;
+      if (ok) rect(0, y, S.W, h, INK);
+      else { rect(0, y, S.W, h, PAPER); rect(0, y, S.W, 2, INK); dither(0, y + 2, S.W, 2, INK); }
+      var col = column(), fg = ok ? PAPER : INK;
+      var tx = text(title, col.x, y + 6, fg, 1);
+      if (line) text(clip(line, col.x + col.w - tx - 6, 1), tx + 6, y + 6, ok ? MID : DARK, 1);
+      var key = { x: col.x, y: S.H - 26, w: col.w, h: 22 };
+      if (ok) { rect(key.x, key.y, key.w, key.h - 2, PAPER); frame(key.x, key.y, key.w, key.h - 2, PAPER); center(keyLabel, key.x, key.w, key.y + 4, INK, 1); if (focus) corners(key, PAPER); }
+      else button(key, keyLabel, { primary: true, focus: focus });
+      return key;
+    }
+
+    /* the content column: the whole width on a phone, never wider than 220 on a big window */
+    function column() {
+      var w = Math.min(S.W - 6, 220);
+      return { x: Math.floor((S.W - w) / 2), w: w };
+    }
+
+    /* a box over the dimmed screen with a line or two and a row of keys; returns the keys' rects */
+    function dialog(lines, keys, focus) {
+      dither(0, 0, S.W, S.H, MID);
+      var col = column(), w = Math.min(col.w, 150), h = 22 + lines.length * 15 + 24, x = Math.floor((S.W - w) / 2), y = Math.floor((S.H - h) / 2);
+      card({ x: x, y: y, w: w, h: h });
+      lines.forEach(function (l, i) { center(clip(l, w - 8, 1), x, w, y + 8 + i * 15, INK, 1); });
+      var kw = Math.floor((w - 12 - 4 * (keys.length - 1)) / keys.length), out = [];
+      keys.forEach(function (k, i) {
+        var r = { x: x + 6 + i * (kw + 4), y: y + h - 28, w: kw, h: 22 };
+        button(r, k.label, { primary: k.primary, focus: focus === i });
+        out.push(r);
+      });
+      return out;
+    }
+
+    return {
+      INK: INK, DARK: DARK, MID: MID, PAPER: PAPER,
+      get W() { return S.W; }, get H() { return S.H; }, get u() { return S.u; },
+      get devW() { return S.devW; }, get cssW() { return S.cssW; },
+      fit: fit, present: present, point: point, clear: clear, rect: rect, frame: frame, dither: dither, dot: dot,
+      measure: measure, text: text, center: center, scaleFor: scaleFor, clip: clip, corners: corners,
+      button: button, pips: pips, card: card, icon: icon, flow: flow, stat: stat, week: week, feedback: feedback,
+      column: column, dialog: dialog
+    };
+  }
+
+  /* the target the d-pad reaches from cur in dir: the nearest one that way, a sideways step costing double */
+  function nav(targets, cur, dir) {
+    var from = targets[cur];
+    if (!from) return targets.length ? 0 : -1;
+    var fx = from.r.x + from.r.w / 2, fy = from.r.y + from.r.h / 2, best = cur, score = Infinity;
+    targets.forEach(function (t, i) {
+      if (i === cur || t.skip) return;
+      var dx = t.r.x + t.r.w / 2 - fx, dy = t.r.y + t.r.h / 2 - fy;
+      var main = dir === "left" ? -dx : dir === "right" ? dx : dir === "up" ? -dy : dy;
+      var side = dir === "left" || dir === "right" ? Math.abs(dy) : Math.abs(dx);
+      if (main <= 0.5) return;
+      var sc = main + side * 2;
+      if (sc < score) { score = sc; best = i; }
+    });
+    return best;
+  }
+
+  /* the target under an LCD point, a little forgiving at the edges */
+  function hit(targets, p) {
+    for (var i = targets.length - 1; i >= 0; i--) {
+      var r = targets[i].r;
+      if (p.x >= r.x - 2 && p.x < r.x + r.w + 2 && p.y >= r.y - 2 && p.y < r.y + r.h + 2) return i;
+    }
+    return -1;
+  }
+
+  return { INK: INK, DARK: DARK, MID: MID, PAPER: PAPER, MIN_W: MIN_W, MIN_H: MIN_H, create: create, nav: nav, hit: hit };
+})();
+</script>
+<script data-src="src/learn-views.js">
+/* 五十音图 / Kana: the lesson screens, laid out with src/learn-ui.js. MIT License.
+   One function per screen. Each draws the whole screen from a plain model and returns its targets,
+   [{ id, r: {x, y, w, h} }], so a tap (LearnUI.hit) and a key (LearnUI.nav) reach the same parts.
+   Touch first: the parts are finger-sized, the cursor corners show only after a key was pressed (m.keys).
+   Nothing here knows about kana or scoring; the app passes the words in T and the state in m.
+
+   Model fields every lesson screen reads: total, done (the progress row), phase ("ask" | "fb"), fb {ok, title, line},
+   focus (a target id), keys, dialog (the quit box is open).
+   ES5 on purpose: the app is inlined into an iframe with no module loader. */
+var LearnViews = (function () {
+  var BAR = 52;   /* the answer bar's height (LearnUI feedback) */
+
+  function topBar(s, m, out) {
+    var col = s.column(), q = { x: col.x, y: 2, w: 22, h: 22 };
+    s.icon("x", q.x + 6, q.y + 6, s.DARK);
+    out.push({ id: "quit", r: q });
+    s.pips({ x: col.x + 28, y: 10, w: col.w - 28, h: 6 }, m.total, m.done);
+  }
+
+  /* the area left for the exercise: under the top bar, above the bottom keys (and above the bar on a tall screen) */
+  function body(s, keyRow) {
+    var col = s.column(), top = 28, bottom = s.H - (keyRow ? 30 : 4);
+    if (s.H >= 250) bottom = Math.min(bottom, s.H - BAR - 4);
+    return { x: col.x, y: top, w: col.w, h: bottom - top };
+  }
+
+  function ask(s, a, line) {
+    s.text(s.clip(line, a.w, 1), a.x, a.y, s.DARK, 1);
+    return 17;
+  }
+
+  /* a card with one big line (the largest scale that fits) and an optional small line under it */
+  function bigCard(s, r, big, small, hear) {
+    s.card(r);
+    /* a short card keeps the big line big and tucks the small line into its corner */
+    var tuck = small && big && Math.floor((r.h - 26) / 13) < 2 && Math.floor((r.h - 8) / 13) >= 2;
+    var smallH = small && !tuck ? 18 : 0, k = Math.max(1, Math.min(s.scaleFor(big, r.w - 12 - (tuck ? 2 * s.measure(small, 1) : 0), 7), Math.floor((r.h - 8 - smallH) / 13)));
+    var bh = big ? 13 * k : 0, y = r.y + Math.floor((r.h - bh - smallH) / 2);
+    if (big) s.center(big, r.x, r.w, y, s.INK, k);
+    if (small && tuck) s.text(small, r.x + r.w - 5 - s.measure(small, 1), r.y + r.h - 16, s.DARK, 1);
+    else if (small) s.center(small, r.x, r.w, y + bh + 4, s.DARK, 1);
+    if (hear) s.icon("speaker", r.x + r.w - 17, r.y + 5, s.DARK);
+  }
+
+  function finish(s, m, T, out) {
+    if (m.phase === "fb") {
+      var key = s.feedback(m.fb.ok, m.fb.title, m.fb.line, T.next, m.keys && m.focus === "next");
+      /* while the bar is up only the bar answers */
+      out.length = 0;
+      out.push({ id: "next", r: key });
+    }
+    if (m.dialog) {
+      var keys = s.dialog([T.quitQ, T.quitSub], [{ label: T.stay, primary: true }, { label: T.quit }], m.keys ? (m.focus === "dlg1" ? 1 : 0) : -1);
+      out.length = 0;
+      out.push({ id: "dlg0", r: keys[0] }, { id: "dlg1", r: keys[1] });
+    }
+    return out;
+  }
+
+  function focusOn(m, id) { return !!m.keys && m.focus === id; }
+
+  /* a new kana: big, with its romaji, a speaker; continue at the bottom */
+  function intro(s, m, T) {
+    var out = [];
+    s.clear();
+    topBar(s, m, out);
+    var a = body(s, true);
+    a.y += ask(s, a, T.newKana); a.h -= 17;
+    var r = { x: a.x, y: a.y, w: a.w, h: a.h - 4 };
+    bigCard(s, r, m.ex.big, m.ex.small, m.voice);
+    out.push({ id: "hear", r: r });
+    var key = { x: a.x, y: s.H - 26, w: a.w, h: 22 };
+    s.button(key, T.next, { primary: true, focus: focusOn(m, "next") });
+    out.push({ id: "next", r: key });
+    if (focusOn(m, "hear")) s.corners(r);
+    return finish(s, m, T, out);
+  }
+
+  /* a prompt card and four answers in a 2 x 2 grid; the answer bar after a pick */
+  function pick(s, m, T) {
+    var out = [], ex = m.ex;
+    s.clear();
+    topBar(s, m, out);
+    var a = body(s, false);
+    a.y += ask(s, a, T[ex.ask] || ""); a.h -= 17;
+    var bh = s.H >= 240 ? 44 : 36, gap = 6, gridH = bh * 2 + gap;
+    var r = { x: a.x, y: a.y, w: a.w, h: Math.max(30, a.h - gridH - 8) };
+    bigCard(s, r, ex.big, "", !!ex.autoSay && m.voice);
+    if (!ex.big) s.center(T.hearWord, r.x, r.w, r.y + Math.floor((r.h - 13) / 2), s.INK, 1);
+    if (ex.autoSay) out.push({ id: "hear", r: r });
+    var gy = a.y + a.h - gridH, bw = Math.floor((a.w - gap) / 2);
+    ex.options.forEach(function (o, i) {
+      var b = { x: a.x + (i % 2) * (bw + gap), y: gy + Math.floor(i / 2) * (bh + gap), w: bw, h: bh };
+      var st = { scale: s.measure(o.text, 2) <= bw - 8 ? 2 : 1, focus: focusOn(m, "opt" + i) };
+      if (m.phase === "fb") { if (i === ex.answer) st.right = true; else if (i === m.sel) st.wrong = true; }
+      s.button(b, o.text, st);
+      out.push({ id: "opt" + i, r: b });
+    });
+    if (focusOn(m, "hear")) s.corners(r);
+    return finish(s, m, T, out);
+  }
+
+  /* two columns to pair up; a pair found turns into a dithered blank, a wrong one is struck out for a moment */
+  function match(s, m, T) {
+    var out = [], ex = m.ex, n = ex.left.length;
+    s.clear();
+    topBar(s, m, out);
+    var a = body(s, false);
+    a.y += ask(s, a, T.askMatch); a.h -= 17;
+    var gap = 6, bh = Math.min(44, Math.floor((a.h - gap * (n - 1)) / n)), bw = Math.floor((a.w - 10) / 2);
+    var y0 = a.y + Math.floor((a.h - (bh * n + gap * (n - 1))) / 2);
+    ["L", "R"].forEach(function (side, c) {
+      var list = c ? ex.right : ex.left;
+      list.forEach(function (o, i) {
+        var b = { x: a.x + c * (bw + 10), y: y0 + i * (bh + gap), w: bw, h: bh }, id = side + i;
+        var done = m.matched && m.matched[id], st = { scale: s.measure(o.text, 2) <= bw - 8 && bh >= 28 ? 2 : 1, focus: focusOn(m, id) };
+        if (done) st.off = true;
+        else if (m.wrong && m.wrong[id]) st.wrong = true;
+        else if (m.selL === i && !c || m.selR === i && c) st.primary = true;
+        s.button(b, done ? "" : o.text, st);
+        if (!done) out.push({ id: id, r: b });
+      });
+    });
+    return finish(s, m, T, out);
+  }
+
+  /* a word's meaning and romaji, the answer line, the bank of tiles, and the check key */
+  function build(s, m, T) {
+    var out = [], ex = m.ex, placed = m.placed || [];
+    s.clear();
+    topBar(s, m, out);
+    var a = body(s, true);
+    /* on the shortest screen the card says enough: the line asking is left out to give the meaning its size */
+    if (s.H >= 220) { a.y += ask(s, a, ex.zh ? T.askBuild : T.askSeq); a.h -= 17; }
+    /* big tiles when the screen is tall enough for the bank to take two rows */
+    var k = s.W >= 250 || s.H >= 280 ? 2 : 1, tw = 12 * k + 12, th = 13 * k + (s.H >= 220 ? 13 : 9), gap = 3;
+    var perRow = Math.max(1, Math.floor((a.w + gap) / (tw + gap))), bankRows = Math.ceil(ex.tiles.length / perRow);
+    var lineRows = Math.max(1, Math.ceil(Math.max(placed.length, ex.chars.length) / perRow));
+    var rest = lineRows * (th + gap) + 8 + bankRows * (th + gap) + 6;
+    /* the prompt: the meaning big when it fits, the romaji small under it */
+    var meaning = ex.zh ? (T.lang === "en" ? ex.en : ex.zh) : "", cardH = Math.max(30, Math.min(s.H >= 280 ? 84 : 64, a.h - rest - 6));
+    /* on a tall screen the block sits a third of the way down instead of hanging under the top bar */
+    a.y += Math.max(0, Math.floor((a.h - cardH - 6 - rest) / 3));
+    var r = { x: a.x, y: a.y, w: a.w, h: cardH };
+    bigCard(s, r, meaning || ex.romaji, meaning ? ex.romaji : "", false);
+    /* the answer line: what was placed, on a ruled line */
+    var lineY = r.y + r.h + 6, slots = s.flow(placed.map(function () { return ""; }), { x: a.x, y: lineY, w: a.w }, tw, th, gap);
+    s.rect(a.x, lineY + lineRows * (th + gap), a.w, 1, s.INK);
+    placed.forEach(function (ti, j) {
+      var st = { focus: focusOn(m, "slot" + j), scale: k };
+      if (m.phase === "fb") { if (m.fb.ok) st.right = true; else st.wrong = true; }
+      s.button(slots[j], ex.tiles[ti], st);
+      if (m.phase !== "fb") out.push({ id: "slot" + j, r: slots[j] });
+    });
+    /* the bank: a used tile leaves its dithered place behind, so the others never move */
+    var bankY = lineY + lineRows * (th + gap) + 6, tiles = s.flow(ex.tiles, { x: a.x, y: bankY, w: a.w }, tw, th, gap);
+    ex.tiles.forEach(function (ch, i) {
+      var used = placed.indexOf(i) >= 0;
+      s.button(tiles[i], used ? "" : ch, { off: used, scale: k, focus: focusOn(m, "tile" + i) });
+      if (!used) out.push({ id: "tile" + i, r: tiles[i] });
+    });
+    var key = { x: a.x, y: s.H - 26, w: a.w, h: 22 };
+    s.button(key, T.check, { primary: placed.length > 0, off: !placed.length, focus: focusOn(m, "check") });
+    if (placed.length) out.push({ id: "check", r: key });
+    return finish(s, m, T, out);
+  }
+
+  /* the end of a lesson or review: a title, three numbers, the week and a continue key.
+     m.end: { title, sub, stats: [[label, value] x3], week: [7 flags], weekLabels: [7], goal } */
+  function done(s, m, T) {
+    var out = [], e = m.end, col = s.column();
+    s.clear();
+    var y = Math.max(6, Math.floor((s.H - 176) / 3));
+    s.center(e.title, col.x, col.w, y, s.INK, 2); y += 30;
+    if (e.sub) { s.center(s.clip(e.sub, col.w, 1), col.x, col.w, y, s.DARK, 1); y += 20; }
+    var bw = Math.floor((col.w - 8) / 3), bh = s.H >= 240 ? 48 : 38;
+    e.stats.forEach(function (st, i) { s.stat({ x: col.x + i * (bw + 4), y: y, w: bw, h: bh }, st[0], st[1]); });
+    y += bh + 8;
+    var cw = Math.min(14, Math.floor((col.w - 12) / 7)), ww = 7 * (cw + 2) - 2;
+    s.week(col.x + Math.floor((col.w - ww) / 2), y, e.week, e.weekLabels, cw); y += cw + 8;
+    if (e.goal) s.center(s.clip(e.goal, col.w, 1), col.x, col.w, y, s.INK, 1);
+    var key = { x: col.x, y: s.H - 26, w: col.w, h: 22 };
+    s.button(key, T.next, { primary: true, focus: focusOn(m, "next") });
+    out.push({ id: "next", r: key });
+    return out;
+  }
+
+  /* the path: the lessons as stones on a winding road, unit by unit, scrolled by m.scroll.
+     m.path: { tabs: [{ id, label, on, dot }], foot, review: { n, label }, units: [{ name, lessons: [{ n, label, state: "done" | "now" | "open" | "lock" }] }] },
+     m.blink: the current stone's tag shows on even ticks. Returns { targets, height (the road's full height), nowY (the current stone's place on it), view (the height shown) }. */
+  function path(s, m, T) {
+    var out = [], p = m.path, col = s.column(), head = 24, foot = 24, cx = col.x + Math.floor(col.w / 2);
+    var nowY = 0, y = head + 6 - (m.scroll || 0), sway = [0, -26, 0, 26], stoneW = 30, stoneH = 26, step = 34, i = 0;
+    s.clear();
+    p.units.forEach(function (u) {
+      /* the unit's sign across the road */
+      s.rect(col.x, y + 4, col.w, 1, s.MID);
+      var nw = s.measure(u.name, 1) + 10;
+      s.rect(cx - Math.floor(nw / 2), y, nw, 15, s.PAPER);
+      s.center(u.name, col.x, col.w, y + 1, s.DARK, 1);
+      y += 22;
+      u.lessons.forEach(function (l) {
+        var x = cx + sway[i % 4] - Math.floor(stoneW / 2), r = { x: x, y: y, w: stoneW, h: stoneH };
+        /* the dotted road to the next stone */
+        var nx = cx + sway[(i + 1) % 4];
+        for (var t = 3; t < 8; t++) s.dot(Math.round(cx + sway[i % 4] + (nx - cx - sway[i % 4]) * t / 10), y + stoneH + Math.round((step - stoneH) * t / 10) - 1, s.DARK);
+        if (l.state === "lock") { s.frame(r.x, r.y, r.w, r.h - 2, s.MID); s.dither(r.x + 1, r.y + 1, r.w - 2, r.h - 4, s.MID); s.center(l.label, r.x, r.w, r.y + 6, s.MID, 1); }
+        else if (l.state === "now") {
+          nowY = y + (m.scroll || 0) - head;
+          s.button(r, l.label, { focus: true });
+          var tag = T.start, tw = s.measure(tag, 1) + 8, tx = sway[i % 4] > 0 ? r.x - tw - 6 : r.x + r.w + 6;
+          if (m.blink) { s.rect(tx, r.y + 4, tw, 16, s.INK); s.text(tag, tx + 4, r.y + 6, s.PAPER, 1); }
+        } else s.button(r, l.label, { primary: true, focus: focusOn(m, "n" + l.n) });
+        if (r.y + r.h > head && r.y < s.H - foot) out.push({ id: "n" + l.n, r: r });
+        y += step; i++;
+      });
+      y += 6;
+    });
+    var height = y + (m.scroll || 0) - head + foot;
+    /* the bands over the road: the back key and the two scripts' tabs on top, today's goal and the streak below */
+    s.rect(0, 0, s.W, head, s.INK);
+    var back = { x: col.x, y: 1, w: 26, h: 22 };
+    s.text("←", back.x + 4, 6, s.PAPER, 1);
+    /* the two scripts as tabs: the one shown is a paper tab, a tap on the other switches the road */
+    var tw = Math.floor((col.w - 32) / 2), tabs = [];
+    p.tabs.forEach(function (t, k) {
+      var r = { x: col.x + 30 + k * (tw + 2), y: 2, w: tw, h: head - 2 };
+      if (t.on) { s.rect(r.x, r.y, r.w, r.h, s.PAPER); s.center(s.clip(t.label, r.w - 4, 1), r.x, r.w, 6, s.INK, 1); }
+      else {
+        s.frame(r.x, r.y + 1, r.w, r.h - 3, s.MID);
+        if (focusOn(m, t.id)) s.frame(r.x + 1, r.y + 2, r.w - 2, r.h - 5, s.PAPER);
+        s.center(s.clip(t.label, r.w - 4, 1), r.x, r.w, 6, s.PAPER, 1);
+        tabs.push({ id: t.id, r: r, skip: true });
+      }
+      /* kana due in that script: a small square in the tab's corner */
+      if (t.dot) s.rect(r.x + r.w - 5, r.y + 3, 3, 3, t.on ? s.INK : s.PAPER);
+    });
+    out.unshift.apply(out, [{ id: "back", r: back, skip: true }].concat(tabs));
+    s.rect(0, s.H - foot, s.W, foot, s.DARK);
+    /* the review key at the right of the bottom band, faint when nothing is due; today's goal and the streak beside it */
+    var rw = s.measure(p.review.label, 1) + 12, rr = { x: col.x + col.w - rw, y: s.H - foot + 2, w: rw, h: foot - 3 };
+    if (p.review.n) { s.rect(rr.x, rr.y, rr.w, rr.h, s.PAPER); s.center(p.review.label, rr.x, rr.w, rr.y + 4, s.INK, 1); }
+    else s.center(p.review.label, rr.x, rr.w, rr.y + 4, s.MID, 1);
+    if (p.review.n) out.push({ id: "review", r: rr });
+    s.text(s.clip(p.foot, col.w - rw - 4, 1), col.x, s.H - foot + 6, s.PAPER, 1);
+    return { targets: out, height: height, nowY: nowY, view: s.H - head - foot };
+  }
+
+  return { BAR: BAR, intro: intro, pick: pick, match: match, build: build, done: done, path: path };
+})();
+</script>
 <script>
 (function () {
   var LANG = (typeof PAD !== "undefined" && PAD.lang === "en") ? "en" : "zh";
   var KEY = "kana-cards-state";
+  var SAVE_V = 4;
   /* The 五十音顺 table: the 46 plain kana first, then the 濁音 (dakuten: が ざ だ ば rows) and
      半濁音 (handakuten: ぱ row) laid out below them, a full row each. ぢ/づ share ji/zu with じ/ず,
-     so the quiz keeps its four choices distinct by romaji. */
+     so the exercises keep their four choices distinct by romaji. */
   var HIRA = ["あ","い","う","え","お","か","き","く","け","こ","さ","し","す","せ","そ","た","ち","つ","て","と","な","に","ぬ","ね","の","は","ひ","ふ","へ","ほ","ま","み","む","め","も","や","ゆ","よ","ら","り","る","れ","ろ","わ","を","ん","が","ぎ","ぐ","げ","ご","ざ","じ","ず","ぜ","ぞ","だ","ぢ","づ","で","ど","ば","び","ぶ","べ","ぼ","ぱ","ぴ","ぷ","ぺ","ぽ"];
   var KATA = ["ア","イ","ウ","エ","オ","カ","キ","ク","ケ","コ","サ","シ","ス","セ","ソ","タ","チ","ツ","テ","ト","ナ","ニ","ヌ","ネ","ノ","ハ","ヒ","フ","ヘ","ホ","マ","ミ","ム","メ","モ","ヤ","ユ","ヨ","ラ","リ","ル","レ","ロ","ワ","ヲ","ン","ガ","ギ","グ","ゲ","ゴ","ザ","ジ","ズ","ゼ","ゾ","ダ","ヂ","ヅ","デ","ド","バ","ビ","ブ","ベ","ボ","パ","ピ","プ","ペ","ポ"];
   var ROMA = ["a","i","u","e","o","ka","ki","ku","ke","ko","sa","shi","su","se","so","ta","chi","tsu","te","to","na","ni","nu","ne","no","ha","hi","fu","he","ho","ma","mi","mu","me","mo","ya","yu","yo","ra","ri","ru","re","ro","wa","wo","n","ga","gi","gu","ge","go","za","ji","zu","ze","zo","da","ji","zu","de","do","ba","bi","bu","be","bo","pa","pi","pu","pe","po"];
   var TXT = {
-     zh: { title: "五十音图", hira: "平假名", kata: "片假名", home: "首页", list: "字表", card: "卡片", quiz: "小测", tally: "复习", startQuiz: "START 小测", backList: "B 字表", backHome: "B 首页", quizGuide: "↑↓←→ 选项 · A 确认 · B 首页", cardGuide: "← → 翻页 · A 朗读 · B 字表", listGuide: "↑↓←→ 选择 · A 卡片 · START 小测", homeReview: "复习", homeGuide: "选 · A 确定", tallyGuide: "A 或 B 回首页", homeTable: "五十音表", homeQuiz: "小测", reviewCount: "今天复习 {n} 个", allDone: "今天学完了", streak: "连续 {n} 天", tallyTitle: "复习完成", tallyScore: "对 {right} · 错 {wrong}", tallyUp: "升级 {n} 个", tallyTomorrow: "明天 {n} 个", question: "选出这个假名的罗马字", qnum: "第{n}题", qnumOf: "第 {n}/{total} 题", hear: "A 听", confirm: "A 确认", mastered: "正确", missed: "再看看：", cont: "（A 继续）", done: "本轮每个假名都练过两次了（B 回首页）", rate: "正确率 {pct}%（{hits}/{tries}）", noStats: "正确率 —", noVoice: "日语朗读暂不可用；仍可继续学习。", legacy: "此版本不支持日语朗读；仍可继续学习。", unreadable: "存档读不出来", prev: "前", next: "后" },
-     en: { title: "Kana", hira: "Hiragana", kata: "Katakana", home: "Home", list: "List", card: "Card", quiz: "Quiz", tally: "Review", startQuiz: "START Quiz", backList: "B List", backHome: "B Home", quizGuide: "Arrows choose · A answer · B home", cardGuide: "← → browse · A hear · B list", listGuide: "Arrows move · A card · START quiz", homeReview: "Review", homeGuide: "A picks", tallyGuide: "A or B: home", homeTable: "Table", homeQuiz: "Quiz", reviewCount: "Review {n} today", allDone: "All done today", streak: "{n}-day streak", tallyTitle: "Review done", tallyScore: "Right {right} · Wrong {wrong}", tallyUp: "Moved up {n}", tallyTomorrow: "Tomorrow {n}", question: "Choose this kana's romaji", qnum: "Q {n}", qnumOf: "Q {n}/{total}", hear: "A Hear", confirm: "A OK", mastered: "Correct", missed: "Review: ", cont: " (A next)", done: "Every kana has been asked twice this round (B home)", rate: "Accuracy {pct}% ({hits}/{tries})", noStats: "Accuracy —", noVoice: "Japanese speech is unavailable; you can keep studying.", legacy: "Japanese speech needs a newer handheld; keep studying.", unreadable: "Save can't be read", prev: "Prev", next: "Next" }
+     zh: { title: "五十音图", hira: "平假名", kata: "片假名", home: "首页", list: "字表", card: "卡片", backList: "字表", backHome: "首页",
+       cardGuide: "点 听 朗读", listGuide: "点一个假名看卡片", homeLearn: "学习", homeTable: "五十音表",
+       lessonAt: "第 {n} 课", allLessons: "全部学完了", learnAt: "{script} · {lesson}", dueTag: " · 复习 {n}", reviewBtn: "复习 {n}", reviewNone: "复习完了", streak: "连续 {n} 天",
+       goalLine: "今日 {n}/{g} · 连续 {s} 天", pathFoot: "今日 {n}/{g} 课", start: "开始",
+       newKana: "新假名", askRoma: "选出它的读音", askKana: "选出这个读音的假名", askHear: "听一听，选出假名", askMatch: "配对假名和读音",
+       askBuild: "用假名拼出这个词", askSeq: "按读音拼出假名", hearWord: "点这里听", check: "检查", next: "继续",
+       right: "对！", answer: "答案：", quitQ: "退出这一课？", quitSub: "这一课的进度不会保存", quitSubR: "答过的题已经记下", stay: "继续学", quit: "退出",
+       doneTitle: "完成！", reviewTitle: "复习完成", statRight: "正确", statNew: "新字", statStreak: "连续", statUp: "升级", statTomorrow: "明天",
+       days: "{n}天", goalDone: "今日目标 {n}/{g} 课  达成", goalLeft: "今日目标 {n}/{g} 课",
+       week: ["日", "一", "二", "三", "四", "五", "六"],
+       hear: "听", rate: "正确率 {pct}%（{hits}/{tries}）", noStats: "正确率 —", noVoice: "日语朗读暂不可用；仍可继续学习。", legacy: "此版本不支持日语朗读；仍可继续学习。", unreadable: "存档读不出来", prev: "前", next2: "后" },
+     en: { title: "Kana", hira: "Hiragana", kata: "Katakana", home: "Home", list: "List", card: "Card", backList: "List", backHome: "Home",
+       cardGuide: "Tap Hear to listen", listGuide: "Tap a kana for its card", homeLearn: "Learn", homeTable: "Table",
+       lessonAt: "Lesson {n}", allLessons: "All lessons done", learnAt: "{script} · {lesson}", dueTag: " · {n} to review", reviewBtn: "Review {n}", reviewNone: "Reviewed", streak: "{n}-day streak",
+       goalLine: "Today {n}/{g} · streak {s}", pathFoot: "Today {n}/{g}", start: "Start",
+       newKana: "New kana", askRoma: "Pick its sound", askKana: "Pick the kana", askHear: "Listen and pick", askMatch: "Match the pairs",
+       askBuild: "Spell the word", askSeq: "Spell the sounds", hearWord: "Tap to hear", check: "Check", next: "Continue",
+       right: "Right!", answer: "Answer: ", quitQ: "Leave this lesson?", quitSub: "This lesson won't be saved", quitSubR: "Your answers are kept", stay: "Stay", quit: "Leave",
+       doneTitle: "Done!", reviewTitle: "Reviewed", statRight: "Right", statNew: "New", statStreak: "Streak", statUp: "Moved up", statTomorrow: "Tomorrow",
+       days: "{n} d", goalDone: "Goal {n}/{g}  reached", goalLeft: "Goal {n}/{g} today",
+       week: ["S", "M", "T", "W", "T", "F", "S"],
+       hear: "Hear", rate: "Accuracy {pct}% ({hits}/{tries})", noStats: "Accuracy —", noVoice: "Japanese speech is unavailable; you can keep studying.", legacy: "Japanese speech needs a newer handheld; keep studying.", unreadable: "Save can't be read", prev: "Prev", next2: "Next" }
   }[LANG];
+  function fmt(s, vars) { return String(s).replace(/\{(\w+)\}/g, function (_, k) { return vars && k in vars ? String(vars[k]) : ""; }); }
+  function sfx(name) { if (typeof PAD !== "undefined" && PAD.sfx) PAD.sfx(name); }
   function todayKey() { return KanaSRS.dayKey(new Date()); }
   function blank() {
     return {
       script: "hira", index: 0, screen: "home", homeRow: 0,
-      target: 0, choices: [], choice: 0, locked: false, awaitConfirm: false, reveal: -1, question: 0,
       stats: { hira: {}, kata: {} },
       srs: { hira: {}, kata: {} },
       days: { last: "", streak: 0 },
       newDay: { day: todayKey(), hira: 0, kata: 0 },
-      review: false, queue: [], qpos: 0, res: { right: 0, wrong: 0, up: 0 }, tomorrow: 0,
-      recent: [], seen: {}
+      prog: { les: { hira: [], kata: [] }, goal: { day: "", n: 0 }, log: [] }
     };
   }
   var data = blank();
   var loaded = false, saveBlocked = false, settled = false;
   var dayTimer = null, lastDay = todayKey();
   var titleEl = document.getElementById("title"), countEl = document.getElementById("count");
-  var qnumEl = document.getElementById("qnum"), modeEl = document.getElementById("mode"), guideEl = document.getElementById("guide");
+  var modeEl = document.getElementById("mode"), guideEl = document.getElementById("guide");
   var kanaEl = document.getElementById("kana"), romaEl = document.getElementById("romaji");
   var rateEl = document.getElementById("rate");
   var scriptBtn = document.getElementById("script"), statusEl = document.getElementById("status");
-  var promptEl = document.getElementById("prompt"), optionsEl = document.getElementById("options");
   var referenceEl = document.getElementById("reference"), viewBtn = document.getElementById("view");
   var cueTop = document.getElementById("cue-top"), cueBottom = document.getElementById("cue-bottom");
-  var tallyEl = document.getElementById("tally"), homeEl = document.getElementById("home");
+  var homeEl = document.getElementById("home"), learnEl = document.getElementById("learn");
   var titleCanvas = null, titleMenu = null;
   /* the app fills whatever stage it was given: fit once, then again whenever that stage changes.
      The sizes live in src/layout.js, so the tests can hold the numbers to the phone sizes. */
@@ -1638,6 +2574,7 @@ var KanaLayout = (function () {
     if (w === layoutW && h === layoutH) return;
     layoutW = w; layoutH = h;
     if (typeof KanaLayout !== "undefined") KanaLayout.apply(document, KanaLayout.metrics(w, h));
+    if (data.screen === "learn") drawLearn();
   }
   fitLayout();
   window.addEventListener("resize", fitLayout);
@@ -1649,21 +2586,25 @@ var KanaLayout = (function () {
   function table() { return data.script === "hira" ? HIRA : KATA; }
   function stats() { return data.stats[data.script]; }
   function boxes() { return data.srs[data.script]; }
+  function lessonsDone() { return data.prog.les[data.script]; }
   function save() {
     if (!loaded || saveBlocked) return;
     if (typeof PAD !== "undefined" && PAD.save) PAD.save(KEY, {
-      v: 3, script: data.script, index: data.index,
+      v: SAVE_V, script: data.script, index: data.index,
       stats: { hira: data.stats.hira, kata: data.stats.kata },
       srs: { hira: data.srs.hira, kata: data.srs.kata },
       days: { last: data.days.last, streak: data.days.streak },
-      newDay: { day: data.newDay.day, hira: data.newDay.hira, kata: data.newDay.kata }
+      newDay: { day: data.newDay.day, hira: data.newDay.hira, kata: data.newDay.kata },
+      les: { hira: data.prog.les.hira, kata: data.prog.les.kata },
+      goal: { day: data.prog.goal.day, n: data.prog.goal.n },
+      log: data.prog.log
     });
   }
   /* each kana has its own score; a card never shows another kana's accuracy */
   function rateText(index) {
     var s = stats()[index];
     if (!s || !s[0]) return TXT.noStats;
-    return TXT.rate.replace("{pct}", String(Math.round(s[1] * 100 / s[0]))).replace("{hits}", String(s[1])).replace("{tries}", String(s[0]));
+    return fmt(TXT.rate, { pct: Math.round(s[1] * 100 / s[0]), hits: s[1], tries: s[0] });
   }
   function current() { return table()[data.index]; }
   /* the box drawn on a table cell: paper, a corner tick, mid, ink */
@@ -1675,12 +2616,15 @@ var KanaLayout = (function () {
     if (e[0] >= 1) return "m12";
     return "";
   }
-  function reviewList() {
-    return KanaSRS.dueList(boxes(), todayKey(), table().length, KanaSRS.countToday(data.newDay, todayKey(), data.script));
+  /* the review asks only kana a lesson has taught: new kana come from the lessons now, so no fresh ones (cap 0) */
+  function dueKana(script) {
+    var sc = script || data.script;
+    return KanaSRS.dueList(data.srs[sc], todayKey(), (sc === "hira" ? HIRA : KATA).length, 0, 0).due;
   }
-  function reviewCount() {
-    var l = reviewList();
-    return l.due.length + l.fresh.length;
+  function started() {
+    var out = [], b = boxes();
+    for (var k in b) if (Array.isArray(b[k]) && b[k][0] >= 1) out.push(Number(k));
+    return out;
   }
   /* the day can pass while the app sits open: the home's review count and streak must follow it */
   function dayTick() {
@@ -1689,7 +2633,6 @@ var KanaLayout = (function () {
     lastDay = now;
     if (data.screen === "home") render();
   }
-  /* the minute check only runs while the home can show a day (and after the save has settled) */
   function keepDayTimer() {
     lastDay = todayKey();
     if (settled && data.screen === "home") {
@@ -1714,38 +2657,43 @@ var KanaLayout = (function () {
     statusEl.textContent = text;
     if (data.screen === "home" && titleMenu) updateHomeTitle();
   }
-  function renderHome() { updateHomeTitle(); }
+
+  /* ---- home: the cover card and its four choices ---- */
   function titleUnmount() {
     if (titleMenu && titleMenu.destroy) titleMenu.destroy();
     titleMenu = null;
     if (titleCanvas && titleCanvas.parentNode) titleCanvas.parentNode.removeChild(titleCanvas);
     titleCanvas = null;
   }
+  function scriptName(sc) { return (sc || data.script) === "hira" ? TXT.hira : TXT.kata; }
+  function lessonStatus() {
+    var n = KanaLesson.next(lessonsDone());
+    if (n < 0) return TXT.allLessons;
+    return fmt(TXT.lessonAt, { n: n + 1 });
+  }
   function titleItems() {
-    var review = { label: TXT.homeReview };
+    /* two choices side by side: learning (the road, its review and the script tabs live there) and the table to look things up */
+    var learn = { label: TXT.homeLearn }, ref = { label: TXT.homeTable }, name = scriptName();
     if (loaded) {
-      var n = reviewCount();
-      review.status = n > 0 ? TXT.reviewCount.replace("{n}", String(n)) : TXT.allDone;
+      var n = dueKana().length;
+      learn.status = fmt(TXT.learnAt, { script: name, lesson: lessonStatus() }) + (n > 0 ? fmt(TXT.dueTag, { n: n }) : "");
+      ref.status = name;
     }
-    return [
-      review,
-      { label: TXT.homeTable },
-      { label: TXT.homeQuiz },
-      { label: data.script === "hira" ? TXT.hira : TXT.kata }
-    ];
+    return [learn, ref];
   }
   function homeNote() {
     if (!settled) return "";
     if (statusEl.textContent) return statusEl.textContent;
-    /* a run not kept up yesterday is over: the home says 0 until a review finishes today */
-    return TXT.streak.replace("{n}", String(KanaSRS.liveStreak(data.days, todayKey())));
+    /* a run not kept up yesterday is over: the home says 0 until a lesson or review finishes today */
+    return fmt(TXT.goalLine, { n: KanaLesson.goalToday(data.prog.goal, todayKey()), g: KanaLesson.GOAL, s: KanaSRS.liveStreak(data.days, todayKey()) });
+  }
+  function homeLabel(items, note) {
+    return TXT.title + ". " + items.map(function (it) { return it.label + (it.status ? ": " + it.status : ""); }).join(". ") + (note ? ". " + note : "");
   }
   function updateHomeTitle() {
-    var items = titleItems(), note = homeNote(), status = items[0].status || "";
+    var items = titleItems(), note = homeNote();
     if (titleCanvas) {
-      titleCanvas.setAttribute("aria-label", TXT.title + ". " + TXT.homeReview +
-        (status ? ": " + status : "") + ". " + TXT.homeTable + ". " + TXT.homeQuiz +
-        ". " + items[3].label + (note ? ". " + note : "") + ". " + TXT.homeGuide);
+      titleCanvas.setAttribute("aria-label", homeLabel(items, note));
       if (titleMenu) titleMenu.set({ items: items, note: note });
       return;
     }
@@ -1755,10 +2703,7 @@ var KanaLayout = (function () {
     if (typeof LoTitle === "undefined") return;
     titleCanvas = document.createElement("canvas");
     titleCanvas.className = "lotitle";
-    var status = items[0].status || "";
-    titleCanvas.setAttribute("aria-label", TXT.title + ". " + TXT.homeReview +
-      (status ? ": " + status : "") + ". " + TXT.homeTable + ". " + TXT.homeQuiz +
-      ". " + items[3].label + (note ? ". " + note : "") + ". " + TXT.homeGuide);
+    titleCanvas.setAttribute("aria-label", homeLabel(items, note));
     homeEl.appendChild(titleCanvas);
     titleMenu = LoTitle.mount(titleCanvas, {
       /* the card: the cover framed on paper, the choices as buttons under it */
@@ -1768,69 +2713,37 @@ var KanaLayout = (function () {
       items: items,
       index: data.homeRow,
       note: note,
-      hint: TXT.homeGuide,
-      onMove: function (i) {
-        data.homeRow = i;
-        if (typeof PAD !== "undefined" && PAD.sfx) PAD.sfx("move");
-      },
+      onMove: function (i) { data.homeRow = i; sfx("move"); },
       onPick: function (i) {
         if (!settled) return;
         data.homeRow = i;
-        if (typeof PAD !== "undefined" && PAD.sfx) PAD.sfx("tap");
-        if (i === 3) switchScript();
-        else openHomeRow();
+        sfx("tap");
+        openHomeRow();
       }
     });
   }
-  function renderTally() {
-    var lines = [
-      [TXT.tallyTitle, "tally-title"],
-      [TXT.tallyScore.replace("{right}", String(data.res.right)).replace("{wrong}", String(data.res.wrong)), "tally-line"],
-      [TXT.tallyUp.replace("{n}", String(data.res.up)), "tally-line"],
-      [TXT.tallyTomorrow.replace("{n}", String(data.tomorrow)), "tally-line"]
-    ];
-    tallyEl.textContent = "";
-    lines.forEach(function (line) {
-      var div = document.createElement("div");
-      div.className = line[1];
-      div.textContent = line[0];
-      tallyEl.appendChild(div);
-    });
-  }
+
+  /* ---- table and card (HTML: the reference, not the lessons) ---- */
   function render() {
     fitLayout();
     if (data.screen !== "home") titleUnmount();
-    var list = table(), currentIndex = data.screen === "quiz" ? data.target : data.index;
-    document.body.classList.toggle("quiz", data.screen === "quiz");
-    document.body.classList.toggle("card", data.screen === "card");
-    document.body.classList.toggle("list", data.screen === "list");
-    document.body.classList.toggle("home", data.screen === "home");
-    document.body.classList.toggle("tally", data.screen === "tally");
+    var list = table();
+    ["card", "list", "home", "learn"].forEach(function (s) { document.body.classList.toggle(s, data.screen === s); });
     scriptBtn.textContent = data.script === "hira" ? TXT.hira : TXT.kata;
     titleEl.textContent = TXT.title;
-    countEl.textContent = (data.screen === "quiz" ? data.target + 1 : data.index + 1) + "/" + list.length;
-    qnumEl.textContent = data.screen === "quiz" && data.review
-      ? TXT.qnumOf.replace("{n}", String(data.qpos + 1)).replace("{total}", String(data.queue.length))
-      : TXT.qnum.replace("{n}", String(data.question || 1));
-    /* a review is a review, not the free quiz: the label next to the guide says which */
-    modeEl.textContent = data.screen === "quiz" && data.review ? TXT.tally : TXT[data.screen];
-    guideEl.textContent = data.screen === "home" ? TXT.homeGuide
-      : data.screen === "tally" ? TXT.tallyGuide
-      : data.screen === "list" ? TXT.listGuide
-      : data.screen === "card" ? TXT.cardGuide : TXT.quizGuide;
-    kanaEl.textContent = list[currentIndex];
-    romaEl.textContent = ROMA[currentIndex];
-    rateEl.textContent = rateText(currentIndex);
-    viewBtn.textContent = data.screen === "list" ? TXT.startQuiz : data.screen === "card" ? TXT.backList : TXT.backHome;
-    viewBtn.style.display = data.screen === "home" || data.screen === "tally" ? "none" : "inline-block";
+    countEl.textContent = (data.index + 1) + "/" + list.length;
+    modeEl.textContent = TXT[data.screen] || "";
+    guideEl.textContent = data.screen === "list" ? TXT.listGuide : data.screen === "card" ? TXT.cardGuide : "";
+    kanaEl.textContent = list[data.index];
+    romaEl.textContent = ROMA[data.index];
+    rateEl.textContent = rateText(data.index);
+    viewBtn.textContent = data.screen === "card" ? TXT.backList : TXT.backHome;
     document.getElementById("prev").textContent = TXT.prev;
-    document.getElementById("next").textContent = TXT.next;
+    document.getElementById("next").textContent = TXT.next2;
     document.getElementById("hear").textContent = TXT.hear;
-    promptEl.textContent = TXT.question;
-    optionsEl.textContent = "";
     referenceEl.textContent = "";
-    if (data.screen === "home") renderHome();
-    if (data.screen === "tally") renderTally();
+    if (data.screen === "home") updateHomeTitle();
+    if (data.screen === "learn") drawLearn();
     if (data.screen === "list") {
       GRID_ROWS.forEach(function (row, r) {
         row.forEach(function (index, c) {
@@ -1847,70 +2760,23 @@ var KanaLayout = (function () {
       });
       revealSelected();
     }
-    if (data.screen === "quiz") {
-      data.choices.forEach(function (index, i) {
-        var b = document.createElement("button");
-        b.type = "button"; b.textContent = ROMA[index];
-        b.setAttribute("data-index", String(index));
-        b.className = data.reveal === index || (data.reveal < 0 && i === data.choice) ? "selected" : "";
-        b.addEventListener("click", function () { if (!settled) return; data.choice = i; answer(); });
-        optionsEl.appendChild(b);
-      });
-    }
     updateCues();
     keepDayTimer();
   }
   function switchScript() {
+    /* a lesson or review belongs to the script it was started in: switching leaves it for home */
+    if (data.screen === "learn") { stopLearn(); data.screen = "home"; }
     data.script = data.script === "hira" ? "kata" : "hira";
-    /* the free quiz kept its table cursor where the question was, as it always did; a review's
-       queue holds the other script's indices, and a tally's numbers belong to the script it was
-       done in, so both leave for home */
-    if (data.screen === "quiz") {
-      if (data.review) {
-        data.review = false; data.queue = []; data.qpos = 0; data.screen = "home";
-      } else {
-        data.index = data.target; data.screen = "list";
-      }
-    } else if (data.screen === "tally") {
-      data.review = false; data.queue = []; data.qpos = 0; data.screen = "home";
-    }
-    data.locked = false; data.awaitConfirm = false; data.reveal = -1;
     setStatus("");
-    data.seen = {}; data.recent = [];
     save(); render();
     revealSelected();
   }
-  function backToList() {
-    data.screen = "list";
-    data.locked = false;
-    setStatus("");
-    save();
-    render();
-    revealSelected();
-  }
-  function goHome() {
-    /* a free quiz leaves the table cursor on the kana it was asking about, as it always did */
-    if (data.screen === "quiz" && !data.review) data.index = data.target;
-    data.screen = "home";
-    data.review = false; data.queue = []; data.qpos = 0;
-    data.locked = false; data.awaitConfirm = false; data.reveal = -1;
-    setStatus("");
-    save();
-    render();
-  }
-  function openTable() {
-    data.screen = "list";
-    setStatus("");
-    save();
-    render();
-  }
-  function openCard() {
-    data.screen = "card"; setStatus(""); save(); render();
-  }
+  function backToList() { data.screen = "list"; setStatus(""); save(); render(); revealSelected(); }
+  function goHome() { stopLearn(); data.screen = "home"; setStatus(""); save(); render(); }
+  function openTable() { data.screen = "list"; setStatus(""); save(); render(); }
+  function openCard() { data.screen = "card"; setStatus(""); save(); render(); }
   function openHomeRow() {
-    if (data.homeRow === 0) startReview();
-    else if (data.homeRow === 1) openTable();
-    else startQuiz();
+    if (data.homeRow === 0) openPath(); else openTable();
   }
   function chooseReference(dir) {
     var row = 0, col = 0, r, c;
@@ -1930,197 +2796,366 @@ var KanaLayout = (function () {
       });
       data.index = GRID_ROWS[nextRow][best];
     }
-    save();
-    render();
-    revealSelected();
+    save(); render(); revealSelected();
   }
   function move(dir) {
-    if (data.screen === "quiz") {
-      if (!data.locked) {
-        if (dir === "up" || dir === "down") data.choice = (data.choice + (dir === "up" ? -2 : 2) + data.choices.length) % data.choices.length;
-        else {
-          /* two choices a row: Left and Right cross to the other one, wrapping inside the row */
-          var rowStart = Math.floor(data.choice / 2) * 2;
-          var step = dir === "left" ? -1 : 1;
-          data.choice = rowStart + (data.choice % 2 + step + 2) % 2;
-        }
-        render();
-      }
-      return;
-    }
     if (data.screen !== "card") return;
     var count = table().length;
     data.index = (data.index + (dir === "left" || dir === "up" ? -1 : 1) + count) % count;
     setStatus(""); save(); render();
   }
-  function newQuestion() {
-    data.question = (data.question || 0) + 1;
-    /* three distractors whose romaji differ from the answer and from each other, so a kana is never
-       tested against an identical-looking choice (じ and ぢ both read ji, ず and づ both read zu) */
-    var seen = {}, pool = [], i, n, count = table().length;
-    for (i = 0; i < count; i++) {
-      if (i === data.target || ROMA[i] === ROMA[data.target] || seen[ROMA[i]]) continue;
-      seen[ROMA[i]] = true; pool.push(i);
-    }
-    var choices = [data.target];
-    while (choices.length < 4 && pool.length) {
-      n = Math.floor(Math.random() * pool.length);
-      choices.push(pool.splice(n, 1)[0]);
-    }
-    for (i = choices.length - 1; i > 0; i--) {
-      n = Math.floor(Math.random() * (i + 1));
-      var tmp = choices[i]; choices[i] = choices[n]; choices[n] = tmp;
-    }
-    data.choices = choices; data.choice = 0; data.locked = false; data.awaitConfirm = false; data.reveal = -1;
+
+  /* ---- the phone's Japanese voice ---- */
+  /* The runtime lets an app speak once a second and answers "unavailable" to a call that comes sooner, the same word
+     it uses for a phone with no Japanese voice. So the lessons space their calls themselves (a word that comes too soon
+     waits for its second; a newer one replaces it), and only two misses in a row, each with the second respected,
+     count as no voice. A heard question then shows its romaji instead, so it can still be answered. */
+  var GAP = 1100, voiceOk = true, misses = 0, lastSay = -1e9, sayTimer = null;
+  function canSpeak() {
+    return voiceOk && typeof PAD !== "undefined" && !!PAD.say && !!PAD.say.languages && PAD.say.languages.indexOf("ja") >= 0;
   }
-  function rememberTarget(index) {
-    data.recent.push(index);
-    while (data.recent.length > 3) data.recent.shift();
-    data.seen[index] = (data.seen[index] || 0) + 1;
+  function say(text) {
+    if (!text || typeof PAD === "undefined" || !PAD.say || !PAD.say.languages || PAD.say.languages.indexOf("ja") < 0) { noVoice(); return; }
+    if (sayTimer) { clearTimeout(sayTimer); sayTimer = null; }
+    var wait = lastSay + GAP - Date.now();
+    if (wait > 0) { sayTimer = setTimeout(function () { sayTimer = null; say(text); }, wait); return; }
+    lastSay = Date.now();
+    PAD.say(text, { lang: "ja" }).then(function (result) {
+      if (result !== "unavailable") { misses = 0; voiceOk = true; return; }
+      misses++;
+      if (misses >= 2) noVoice();
+    });
   }
-  /* pick the next kana: never-seen and low-accuracy kana weigh more, and the last few tested are
-     skipped so the same kana is not asked over and over. A kana appears at most twice per quiz
-     round, so a weak kana is repeated but never becomes tiresome. */
-  function pickTarget() {
-    var count = table().length, pool = [], total = 0, i, s, w, r;
-    for (i = 0; i < count; i++) if ((data.seen[i] || 0) < 2 && data.recent.indexOf(i) < 0) pool.push(i);
-    /* if only the last few kana are left, ask one of them rather than ending the round early */
-    if (!pool.length) for (i = 0; i < count; i++) if ((data.seen[i] || 0) < 2) pool.push(i);
-    if (!pool.length) return -1;
-    for (i = 0; i < pool.length; i++) {
-      s = stats()[pool[i]];
-      w = (!s || !s[0]) ? 1 : Math.max(0.15, 1 - s[1] / s[0]);
-      pool[i] = [pool[i], w]; total += w;
-    }
-    r = Math.random() * total;
-    for (i = 0; i < pool.length; i++) { r -= pool[i][1]; if (r < 0) return pool[i][0]; }
-    return pool[pool.length - 1][0];
-  }
-  /* the day's review: every due kana once, oldest first, then the new ones the day still allows */
-  function startReview() {
-    var list = reviewList(), queue = list.due.concat(list.fresh);
-    if (!queue.length) return;
-    data.review = true; data.queue = queue; data.qpos = 0;
-    data.res = { right: 0, wrong: 0, up: 0 };
-    data.screen = "quiz"; data.target = queue[0];
-    data.recent = []; data.seen = {}; data.question = 0;
-    newQuestion(); setStatus("");
-    save(); render();
-  }
-  function reviewAnswer(ok) {
-    var key = String(data.target), entry = boxes()[key] || null;
-    var was = Array.isArray(entry) ? entry[0] : 0;
-    /* a kana is introduced when it is answered, not when it is offered: a review left half done
-       leaves the rest of the day's new kana for the next session */
-    if (!(was >= 1)) data.newDay = KanaSRS.introduce(data.newDay, todayKey(), data.script);
-    var next = KanaSRS.applyAnswer(entry, ok, todayKey());
-    boxes()[key] = next;
-    if (ok) { data.res.right++; if (next[0] > was) data.res.up++; }
-    else data.res.wrong++;
-  }
-  function nextReview() {
-    data.qpos++;
-    if (data.qpos >= data.queue.length) { finishReview(); return; }
-    data.target = data.queue[data.qpos];
-    newQuestion(); setStatus("");
-    render();
-  }
-  function finishReview() {
-    data.days = KanaSRS.streakAfter(data.days, todayKey());
-    var list = KanaSRS.dueList(boxes(), KanaSRS.addDays(todayKey(), 1), table().length, 0);
-    data.tomorrow = list.due.length + list.fresh.length;
-    data.locked = false; data.awaitConfirm = false; data.reveal = -1;
-    data.screen = "tally";
-    setStatus("");
-    save();
-    if (typeof PAD !== "undefined" && PAD.sfx) PAD.sfx("win");
-    render();
-  }
-  function startQuiz() {
-    if (data.screen !== "list" && data.screen !== "home") return;
-    data.review = false; data.queue = []; data.qpos = 0;
-    data.screen = "quiz"; data.target = data.index;
-    data.recent = []; data.seen = {}; data.question = 0; rememberTarget(data.target);
-    newQuestion(); setStatus("");
-    render();
-  }
-  function advance() {
-    if (data.review) { nextReview(); return; }
-    var next = pickTarget();
-    if (next < 0) { data.locked = true; data.awaitConfirm = false; setStatus(TXT.done); return; }
-    data.target = next;
-    rememberTarget(data.target);
-    newQuestion(); setStatus(""); render();
-  }
-  function answer() {
-    if (data.screen !== "quiz") return;
-    if (data.locked) {
-      /* after a miss, wait for the user to acknowledge the answer before moving on */
-      if (data.awaitConfirm) { data.awaitConfirm = false; advance(); }
-      return;
-    }
-    data.locked = true;
-    var ok = data.choices[data.choice] === data.target;
-    var stat = stats()[data.target] || (stats()[data.target] = [0, 0]);
-    stat[0]++; if (ok) stat[1]++;
-    /* the free quiz leaves the review alone: only a session's answers move a box and the streak */
-    if (data.review) reviewAnswer(ok);
-    if (ok) {
-      setStatus(TXT.mastered);
-      if (typeof PAD !== "undefined" && PAD.sfx) PAD.sfx("ok");
-      save();
-      setTimeout(function () {
-        if (data.screen !== "quiz" || !data.locked || data.awaitConfirm) return;
-        advance();
-      }, 850);
-    } else {
-      data.awaitConfirm = true;
-      data.reveal = data.target;
-      if (typeof PAD !== "undefined" && PAD.sfx) PAD.sfx("miss");
-      save();
-      render();
-      setStatus(TXT.missed + ROMA[data.target] + TXT.cont);
+  function noVoice() {
+    voiceOk = false;
+    /* a question asked by ear becomes one asked by its romaji */
+    if (L && L.mode === "lesson" && L.ex && L.ex.type === "listen" && !L.ex.big) {
+      L.ex.big = ROMA[L.ex.target]; L.ex.ask = "askKana"; L.ex.autoSay = false; L.voice = false;
+      drawLearn();
     }
   }
   function hear() {
     if (data.screen !== "card") return;
-    if (typeof PAD === "undefined" || !PAD.say) { setStatus(TXT.legacy); return; }
-    if (!PAD.say.languages || PAD.say.languages.indexOf("ja") < 0) { setStatus(TXT.legacy); return; }
-    PAD.say(current(), { lang: "ja" }).then(function (result) {
-      if (result === "unavailable") setStatus(TXT.noVoice);
-      else setStatus("");
-    });
+    if (typeof PAD === "undefined" || !PAD.say || !PAD.say.languages || PAD.say.languages.indexOf("ja") < 0) { setStatus(TXT.legacy); return; }
+    PAD.say(current(), { lang: "ja" }).then(function (result) { setStatus(result === "unavailable" ? TXT.noVoice : ""); });
   }
-  function handle(button) {
-    /* before PAD.load has settled the state is blank: a press must not start a review or a quiz */
-    if (!settled) return;
-    if (data.screen === "home") {
-      if (button === "select") switchScript();
-      else if (titleMenu && (button === "up" || button === "down" || button === "left" || button === "right" || button === "a" || button === "start")) titleMenu.press(button);
+
+  /* ---- lessons: the path, a lesson or review, the finish card (one canvas, src/learn-ui.js) ---- */
+  var scr = null, targets = [], L = null, blinkTimer = null, wrongTimer = null;
+  function screenObj() {
+    if (!scr) {
+      var c = document.createElement("canvas");
+      c.className = "learn";
+      learnEl.appendChild(c);
+      var font = typeof LoTitle !== "undefined" && LoTitle.fontData ? LoTitle.fontData() : null;
+      scr = LearnUI.create(c, { font: font });
+      c.addEventListener("pointerdown", pointerDown);
+      c.addEventListener("pointermove", pointerMove);
+      c.addEventListener("pointerup", pointerUp);
+      c.addEventListener("pointercancel", function () { drag = null; });
+    }
+    return scr;
+  }
+  function stopLearn() {
+    if (blinkTimer) { clearInterval(blinkTimer); blinkTimer = null; }
+    if (wrongTimer) { clearTimeout(wrongTimer); wrongTimer = null; }
+    L = null;
+  }
+  function T() {
+    var t = {};
+    for (var k in TXT) t[k] = TXT[k];
+    t.lang = LANG;
+    if (L && L.kind === "review") t.quitSub = TXT.quitSubR;
+    return t;
+  }
+  function weekLabels() {
+    var out = [], t = todayKey();
+    for (var i = 6; i >= 0; i--) {
+      var d = KanaSRS.addDays(t, -i);
+      out.push(TXT.week[new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))).getDay()]);
+    }
+    return out;
+  }
+  function pathModel() {
+    var done = lessonsDone(), nx = KanaLesson.next(done), units = [];
+    KanaCourse.LESSONS.forEach(function (l, n) {
+      if (!units[l.unit]) units[l.unit] = { name: KanaCourse.unitName(l.unit, LANG), lessons: [] };
+      units[l.unit].lessons.push({ n: n, label: table()[l.kana[0]], state: n === nx ? "now" : done.indexOf(n) >= 0 ? "done" : "lock" });
+    });
+    return {
+      /* a tab gets a dot while that script has kana due */
+      tabs: ["hira", "kata"].map(function (sc) { return { id: sc, label: scriptName(sc), on: data.script === sc, dot: dueKana(sc).length > 0 }; }),
+      review: { n: dueKana().length, label: dueKana().length ? fmt(TXT.reviewBtn, { n: dueKana().length }) : TXT.reviewNone },
+      foot: fmt(TXT.pathFoot, { n: KanaLesson.goalToday(data.prog.goal, todayKey()), g: KanaLesson.GOAL, s: KanaSRS.liveStreak(data.days, todayKey()) }),
+      units: units
+    };
+  }
+  function drawLearn() {
+    if (!L) return;
+    var s = screenObj();
+    s.fit();
+    var t = T();
+    if (L.mode === "path") {
+      L.path = pathModel();
+      var res = LearnViews.path(s, L, t);
+      if (L.center) {
+        /* first look: the current stone in the middle of the road */
+        L.center = false;
+        L.scroll = Math.max(0, Math.min(res.height - res.view, res.nowY - Math.floor(res.view / 2)));
+        res = LearnViews.path(s, L, t);
+      }
+      L.maxScroll = Math.max(0, res.height - res.view);
+      targets = res.targets;
+    } else if (L.mode === "done") targets = LearnViews.done(s, L, t);
+    else targets = LearnViews[L.ex.view](s, L, t);
+    s.present();
+  }
+  function showLearn() {
+    data.screen = "learn";
+    setStatus("");
+    render();
+  }
+  function openPath() {
+    stopLearn();
+    L = { mode: "path", scroll: 0, center: true, blink: true, keys: false, focus: "" };
+    var nx = KanaLesson.next(lessonsDone());
+    L.focus = "n" + (nx < 0 ? 0 : nx);
+    blinkTimer = setInterval(function () { if (L && L.mode === "path") { L.blink = !L.blink; drawLearn(); } }, 600);
+    showLearn();
+  }
+  function sessionCtx() { return { voice: canSpeak() }; }
+  function startLesson(n) {
+    var q = KanaLesson.build(n, table(), ROMA, Math.random, sessionCtx().voice);
+    if (!q.length) return;
+    stopLearn();
+    L = { mode: "lesson", kind: "lesson", n: n, queue: q, pos: -1, total: q.length, done: 0, keys: false,
+      res: { right: 0, wrong: 0, up: 0 } };
+    nextEx();
+    showLearn();
+  }
+  function startReview() {
+    var due = dueKana();
+    if (!due.length) { sfx("err"); return; }
+    stopLearn();
+    var q = KanaLesson.review(due, table(), ROMA, started(), Math.random, sessionCtx().voice);
+    L = { mode: "lesson", kind: "review", queue: q, pos: -1, total: q.length, done: 0, keys: false,
+      res: { right: 0, wrong: 0, up: 0 } };
+    nextEx();
+    showLearn();
+  }
+  /* the next exercise, fresh state; a new kana and a heard question speak at once */
+  function nextEx() {
+    L.pos++;
+    L.done = L.pos;
+    if (L.pos >= L.queue.length) { finishSession(); return; }
+    L.ex = L.queue[L.pos];
+    L.phase = "ask"; L.fb = null; L.sel = -1; L.placed = []; L.matched = {}; L.selL = -1; L.selR = -1; L.wrong = null;
+    L.mistakes = 0; L.dialog = false;
+    L.voice = canSpeak();
+    L.focus = L.ex.view === "intro" ? "next" : L.ex.view === "pick" ? "opt0" : L.ex.view === "match" ? "L0" : "tile0";
+    if (L.ex.view === "intro" || L.ex.autoSay) say(L.ex.say);
+  }
+  /* an answered exercise: the stats, the review's box, a second try at the end for a first miss, the answer bar */
+  function answered(ok) {
+    var ex = L.ex, list = table();
+    if (ex.view === "pick") {
+      var st = stats()[ex.target] || (stats()[ex.target] = [0, 0]);
+      st[0]++; if (ok) st[1]++;
+    }
+    if (!ex.redo) {
+      if (ok) L.res.right++; else L.res.wrong++;
+      if (L.kind === "review") {
+        var key = String(ex.target), was = boxes()[key] ? boxes()[key][0] : 0, nb = KanaSRS.applyAnswer(boxes()[key] || null, ok, todayKey());
+        boxes()[key] = nb;
+        if (ok && nb[0] > was) L.res.up++;
+      }
+      if (!ok) {
+        var again = KanaLesson.again(ex, list, ROMA, started().concat(L.n !== undefined ? KanaCourse.lesson(L.n).kana : []), Math.random, canSpeak());
+        again.redo = true;
+        L.queue.push(again); L.total++;
+      }
+    }
+    var line = ex.view === "build" ? ex.word + " " + ex.romaji + (ex.zh ? " = " + (LANG === "en" ? ex.en : ex.zh) : "")
+      : ex.view === "match" ? "" : list[ex.target] + " = " + ROMA[ex.target];
+    L.phase = "fb";
+    L.fb = { ok: ok, title: ok ? TXT.right : TXT.answer, line: line };
+    L.focus = "next";
+    sfx(ok ? "ok" : "miss");
+    if (ex.view !== "match") say(ex.say);
+    if (L.kind === "review") save();
+  }
+  function finishSession() {
+    var t = todayKey(), list = table();
+    data.days = KanaSRS.streakAfter(data.days, t);
+    var end;
+    if (L.kind === "lesson") {
+      var kana = KanaCourse.lesson(L.n).kana;
+      KanaLesson.enter(boxes(), kana, t);
+      data.prog = KanaLesson.finishLesson(data.prog, data.script, L.n, t);
+      var g = KanaLesson.goalToday(data.prog.goal, t);
+      end = { title: TXT.doneTitle, sub: KanaCourse.unitName(KanaCourse.lesson(L.n).unit, LANG) + " · " + list[kana[0]],
+        stats: [[TXT.statRight, L.res.right + "/" + (L.res.right + L.res.wrong)], [TXT.statNew, String(kana.length)], [TXT.statStreak, fmt(TXT.days, { n: data.days.streak })]],
+        goal: fmt(g >= KanaLesson.GOAL ? TXT.goalDone : TXT.goalLeft, { n: g, g: KanaLesson.GOAL }) };
+    } else {
+      data.prog.log = KanaLesson.logDay(data.prog.log, t);
+      var tomorrow = KanaSRS.dueList(boxes(), KanaSRS.addDays(t, 1), list.length, 0, 0).due.length;
+      end = { title: TXT.reviewTitle, sub: "",
+        stats: [[TXT.statRight, L.res.right + "/" + (L.res.right + L.res.wrong)], [TXT.statUp, String(L.res.up)], [TXT.statTomorrow, String(tomorrow)]],
+        goal: fmt(TXT.streak, { n: data.days.streak }) };
+    }
+    end.week = KanaLesson.week(data.prog.log, t);
+    end.weekLabels = weekLabels();
+    L.mode = "done"; L.end = end; L.focus = "next"; L.done = L.total;
+    save();
+    sfx("win");
+  }
+  function leaveSession() {
+    var kind = L && L.kind;
+    openPath();
+  }
+  /* what a target does, by tap or by A */
+  function activate(id) {
+    if (!L || !id) return;
+    if (L.mode === "path") {
+      if (id === "back") { goHome(); return; }
+      if (id === "review") { if (dueKana().length) { sfx("tap"); startReview(); } else sfx("err"); return; }
+      if (id === "hira" || id === "kata") {
+        /* the road of the other script, centred on its own next lesson */
+        if (id !== data.script) { sfx("tap"); data.script = id; save(); openPath(); }
+        return;
+      }
+      var n = Number(id.slice(1));
+      if (KanaLesson.open(lessonsDone(), n)) { sfx("tap"); startLesson(n); }
+      else sfx("err");
       return;
     }
-    if (data.screen === "tally") {
-      if (button === "a" || button === "b") goHome();
+    if (L.mode === "done") { if (id === "next") leaveSession(); return; }
+    if (id === "quit") { L.dialog = true; L.focus = "dlg0"; drawLearn(); return; }
+    if (id === "dlg0") { L.dialog = false; L.focus = L.phase === "fb" ? "next" : ""; drawLearn(); return; }
+    if (id === "dlg1") { leaveSession(); return; }
+    if (id === "hear") { misses = 0; say(L.ex.say); return; }
+    if (id === "next") { if (L.phase === "fb" || L.ex.view === "intro") { nextEx(); drawLearn(); } return; }
+    if (L.phase !== "ask") return;
+    var ex = L.ex;
+    if (ex.view === "pick" && id.indexOf("opt") === 0) {
+      L.sel = Number(id.slice(3));
+      answered(KanaEx.check(ex, L.sel).ok);
+    } else if (ex.view === "match" && (id[0] === "L" || id[0] === "R")) {
+      var i = Number(id.slice(1));
+      if (id[0] === "L") L.selL = L.selL === i ? -1 : i; else L.selR = L.selR === i ? -1 : i;
+      if (L.selL >= 0 && L.selR >= 0) {
+        var l = L.selL, r = L.selR;
+        L.selL = -1; L.selR = -1;
+        if (KanaEx.TYPES.match.pair(ex, l, r)) {
+          L.matched["L" + l] = true; L.matched["R" + r] = true;
+          say(ex.left[l].text);
+          if (Object.keys(L.matched).length >= ex.left.length * 2) answered(KanaEx.check(ex, L.mistakes).ok);
+          else sfx("tick");
+        } else {
+          L.mistakes++;
+          sfx("err");
+          L.wrong = {}; L.wrong["L" + l] = true; L.wrong["R" + r] = true;
+          if (wrongTimer) clearTimeout(wrongTimer);
+          wrongTimer = setTimeout(function () { wrongTimer = null; if (L && L.wrong) { L.wrong = null; drawLearn(); } }, 450);
+        }
+      } else sfx("tap");
+    } else if (ex.view === "build") {
+      if (id.indexOf("tile") === 0) { L.placed.push(Number(id.slice(4))); sfx("tap"); }
+      else if (id.indexOf("slot") === 0) { L.placed.splice(Number(id.slice(4)), 1); sfx("tick"); }
+      else if (id === "check" && L.placed.length) answered(KanaEx.check(ex, L.placed).ok);
+    }
+    drawLearn();
+  }
+  function focusIndex() {
+    for (var i = 0; i < targets.length; i++) if (targets[i].id === L.focus) return i;
+    return -1;
+  }
+  /* the keys, for a keyboard: arrows move the corners, A presses, B undoes or asks to leave, START checks */
+  function learnKey(button) {
+    if (!L) return;
+    var first = !L.keys;
+    L.keys = true;
+    if (button === "up" || button === "down" || button === "left" || button === "right") {
+      if (L.mode === "path" && (button === "up" || button === "down")) {
+        L.scroll = Math.max(0, Math.min(L.maxScroll || 0, (L.scroll || 0) + (button === "up" ? -34 : 34)));
+      } else if (!first || focusIndex() < 0) {
+        var i = LearnUI.nav(targets, Math.max(0, focusIndex()), button);
+        if (targets[i]) L.focus = targets[i].id;
+      }
+      drawLearn();
+      return;
+    }
+    if (button === "a") {
+      if (L.mode === "path") { var nx = KanaLesson.next(lessonsDone()); activate("n" + (nx < 0 ? KanaCourse.lessonCount() - 1 : nx)); return; }
+      activate(focusIndex() >= 0 ? L.focus : (targets[0] && targets[0].id));
+      return;
+    }
+    if (button === "start") {
+      if (L.mode === "lesson" && L.phase === "ask" && L.ex.view === "build") activate("check");
+      else if (L.mode === "path") learnKey("a");
+      else if (L.phase === "fb" || L.mode === "done") activate("next");
+      return;
+    }
+    if (button === "b") {
+      if (L.mode === "path") { goHome(); return; }
+      if (L.mode === "done") { activate("next"); return; }
+      if (L.dialog) { activate("dlg0"); return; }
+      if (L.phase === "ask" && L.ex.view === "build" && L.placed.length) { L.placed.pop(); sfx("tick"); drawLearn(); return; }
+      activate("quit");
+    }
+  }
+  /* a tap fires on release (no share sheet here, but one rule for all taps); a drag on the path scrolls it */
+  var drag = null;
+  function pointerDown(e) {
+    if (!settled || !scr) return;
+    drag = { y: e.clientY, p: scr.point(e), scroll: L ? L.scroll || 0 : 0, moved: false };
+  }
+  function pointerMove(e) {
+    if (!drag || !L || L.mode !== "path") return;
+    var dy = scr.point(e).y - drag.p.y;
+    if (Math.abs(dy) > 4) drag.moved = true;
+    if (drag.moved) { L.scroll = Math.max(0, Math.min(L.maxScroll || 0, drag.scroll - dy)); drawLearn(); }
+  }
+  function pointerUp(e) {
+    var d = drag;
+    drag = null;
+    if (!d || d.moved || !L) return;
+    if (L.keys) { L.keys = false; }
+    var i = LearnUI.hit(targets, scr.point(e));
+    if (i >= 0) activate(targets[i].id);
+    else drawLearn();
+  }
+
+  /* for the tests: the lesson's state and where its targets are, in CSS pixels of the canvas (read only) */
+  window.__kana = {
+    learn: function () { return L ? { mode: L.mode, kind: L.kind, pos: L.pos, total: L.total, phase: L.phase, ex: L.ex, fb: L.fb, end: L.end, placed: L.placed, path: L.path } : null; },
+    targets: function () {
+      if (!scr) return [];
+      var k = scr.u * (scr.cssW / scr.devW);
+      return targets.map(function (t) { return { id: t.id, x: t.r.x * k, y: t.r.y * k, w: t.r.w * k, h: t.r.h * k }; });
+    }
+  };
+
+  /* ---- keys and taps ---- */
+  function handle(button) {
+    /* before PAD.load has settled the state is blank: a press must not start a lesson */
+    if (!settled) return;
+    if (data.screen === "learn") { learnKey(button); return; }
+    if (data.screen === "home") {
+      if (titleMenu && (button === "up" || button === "down" || button === "left" || button === "right" || button === "a" || button === "start")) titleMenu.press(button);
       return;
     }
     if (data.screen === "list") {
       if (button === "left" || button === "right" || button === "up" || button === "down") chooseReference(button);
       else if (button === "a") openCard();
-      else if (button === "start") startQuiz();
       else if (button === "select") switchScript();
       else if (button === "b") goHome();
       return;
     }
-    if (button === "b") {
-      /* the card keeps its place in the table; the quiz has no table to go back to any more */
-      if (data.screen === "card") backToList(); else goHome();
-      return;
-    }
-    if (button === "left") move("left");
-    else if (button === "right") move("right");
-    else if (button === "up" && data.screen === "quiz") move("up");
-    else if (button === "down" && data.screen === "quiz") move("down");
-    else if (button === "a") { if (data.screen === "quiz") answer(); else hear(); }
+    if (button === "b") { backToList(); return; }
+    if (button === "left" || button === "up") move("left");
+    else if (button === "right" || button === "down") move("right");
+    else if (button === "a") hear();
     else if (button === "select") switchScript();
   }
   /* taps and the keys do the same things, and both wait for the save to have settled */
@@ -2129,22 +3164,17 @@ var KanaLayout = (function () {
   }
   tap(document.getElementById("prev"), function () { move("left"); });
   tap(document.getElementById("next"), function () { move("right"); });
-  tap(document.getElementById("hear"), function () { if (data.screen === "quiz") answer(); else hear(); });
+  tap(document.getElementById("hear"), hear);
   referenceEl.addEventListener("scroll", updateCues);
   tap(scriptBtn, switchScript);
-  tap(viewBtn, function () {
-    if (data.screen === "list") startQuiz();
-    else if (data.screen === "quiz") goHome();
-    else backToList();
-  });
+  tap(viewBtn, function () { if (data.screen === "card") backToList(); else goHome(); });
+  /* the keyboard reaches the app through PAD's own key listener (the same keys as the chin pad), so a browser
+     without PAD is the only place this one listens */
   var keyHandler = function (e) {
     if (e.key.indexOf("Arrow") === 0) { e.preventDefault(); handle(e.key.slice(5).toLowerCase()); }
     else if (e.key === "x" || e.key === "X") { e.preventDefault(); handle("a"); }
     else if (e.key === "z" || e.key === "Z") { e.preventDefault(); handle("b"); }
-    else if (e.key === "Enter") {
-      e.preventDefault();
-      handle(data.screen === "list" || data.screen === "card" ? "start" : "a");
-    }
+    else if (e.key === "Enter") { e.preventDefault(); handle("start"); }
     else if (e.key === "Shift") { e.preventDefault(); handle("select"); }
   };
   if (typeof PAD !== "undefined" && PAD.on) PAD.on("press", handle);
@@ -2162,11 +3192,12 @@ var KanaLayout = (function () {
   if (typeof PAD !== "undefined" && PAD.load) {
     PAD.load(KEY).then(function (saved) {
       /* a save from a newer build is read as far as this one understands it, and never written over */
-      if (saved && typeof saved.v === "number" && saved.v > 3) saveBlocked = true;
+      if (saved && typeof saved.v === "number" && saved.v > SAVE_V) saveBlocked = true;
       var state = KanaSRS.migrate(saved, todayKey(), { hira: HIRA.length, kata: KATA.length });
       data.script = state.script; data.index = state.index;
       data.stats = state.stats; data.srs = state.srs;
       data.days = state.days; data.newDay = state.newDay;
+      data.prog = KanaLesson.readProgress(saved, state.srs);
       loaded = true; settled = true;
       render();
     }, function () {
