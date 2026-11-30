@@ -627,7 +627,8 @@ var LoLearn = (function () {
         var face = {};
         for (var j in s) if (has(s, j) && j !== "lines") face[j] = s[j];
         button(r, "", face);
-        var lh = 13, y = r.y + Math.floor((r.h - 2 - lh * lines.length) / 2) + 1;
+        /* centred on the face: one ink line on top, the 3 px rule under it (button()) */
+        var lh = 13, y = r.y + 1 + Math.max(0, Math.floor((r.h - 5 - lh * lines.length) / 2));
         /* a right answer is INK on the MID face, as button() draws a one-line one; only a primary key's face is ink */
         var fg = s.primary ? PAPER : s.off ? MID : INK;
         for (var i = 0; i < lines.length; i++) center(clip(lines[i], r.w - 10, 1), r.x, r.w, y + i * lh, fg, 1);
@@ -949,11 +950,14 @@ var LoLearn = (function () {
     }
 
     /* how tall a column of option keys is: a two-line answer gets 26 px, a one-line one baseH, plus the gaps */
+    /* a key with two lines of answer: two 13 px lines, the face's edges and the 3 px rule under it */
+    var KEY2 = 32;
+
     function keysHeight(s, choices, w, baseH) {
       var total = 4 * Math.max(0, choices.length - 1);
       choices.forEach(function (c) {
         var l = s.wrap(c.text || "", w - 10, 1);
-        total += l.length > 1 ? 26 : (baseH || 22);
+        total += l.length > 1 ? KEY2 : (baseH || 22);
       });
       return total;
     }
@@ -964,7 +968,7 @@ var LoLearn = (function () {
       var n = choices.length, per = [], need = [], i, total = gap * Math.max(0, n - 1);
       for (i = 0; i < n; i++) {
         per.push(s.wrap(choices[i].text || "", area.w - 10, 1));
-        need.push(per[i].length > 1 ? 26 : (baseH || 22));
+        need.push(per[i].length > 1 ? KEY2 : (baseH || 22));
         total += need[i];
       }
       if (total > area.h && n) {
@@ -976,7 +980,7 @@ var LoLearn = (function () {
       var y = area.y + Math.max(0, area.h - total), rects = [], lines = [];
       for (i = 0; i < n; i++) {
         rects.push({ x: area.x, y: y, w: area.w, h: need[i] });
-        lines.push(need[i] >= 26 ? per[i].slice(0, 2) : [s.clip(choices[i].text || "", area.w - 10, 1)]);
+        lines.push(need[i] >= KEY2 ? per[i].slice(0, 2) : [s.clip(choices[i].text || "", area.w - 10, 1)]);
         y += need[i] + gap;
       }
       return { rects: rects, lines: lines, h: total };
@@ -1038,7 +1042,7 @@ var LoLearn = (function () {
       if (long) {
         /* one column: the card keeps its room and only shrinks to its smallest, the ask line goes after it */
         var lines = opts.map(function (o) { return s.wrap(o.text || "", a.w - 10, 1).slice(0, 2); });
-        var want = lines.map(function (l) { return l.length > 1 ? 26 : 22; });
+        var want = lines.map(function (l) { return l.length > 1 ? KEY2 : 22; });
         var keysH = gap * Math.max(0, n - 1);
         want.forEach(function (h0) { keysH += h0; });
         var askY = askH && a.h >= 26 + keysH + 17 + 8 ? 17 : 0;
@@ -1064,7 +1068,7 @@ var LoLearn = (function () {
           for (i = 0; i < n; i++) { rects.push({ x: a.x, y: y, w: a.w, h: want[i] }); y += want[i] + gap; }
         }
         for (i = 0; i < n; i++) {
-          var st = { focus: focusOn(m, "opt" + i), lines: h && h < 26 ? [s.clip(opts[i].text || "", a.w - 10, 1)] : lines[i] };
+          var st = { focus: focusOn(m, "opt" + i), lines: h && h < KEY2 ? [s.clip(opts[i].text || "", a.w - 10, 1)] : lines[i] };
           if (m.phase === "fb") { if (i === ex.answer) st.right = true; else if (i === m.sel) st.wrong = true; }
           s.choice(rects[i], opts[i].text, st);
           out.push({ id: "opt" + i, r: rects[i] });
@@ -1114,7 +1118,7 @@ var LoLearn = (function () {
         list.forEach(function (o, i) {
           var b = { x: a.x + c * (bw + 10), y: y0 + i * (bh + gap), w: bw, h: bh }, id = side + i;
           var lines = s.wrap(o.text || "", bw - 10, 1).slice(0, 2);
-          if (bh < 26) lines = [s.clip(o.text || "", bw - 10, 1)];
+          if (bh < KEY2) lines = [s.clip(o.text || "", bw - 10, 1)];
           var done = m.matched && m.matched[id];
           var st = { scale: bh >= 36 && lines.length === 1 && s.measure(o.text || "", 2) <= bw - 8 ? 2 : 1, focus: focusOn(m, id), lines: lines };
           if (done) st.off = true;
@@ -1287,7 +1291,8 @@ var LoLearn = (function () {
       /* the box: the name strip, the English line (two lines at most), and the Chinese line when there are no keys */
       var en = s.wrap(line.en || "", col.w - 12, 1).slice(0, 2);
       var zh = choices.length ? [] : s.wrap(line.zh || "", col.w - 12, 1).slice(0, 2);
-      var boxH = function (e, z) { return 15 + Math.max(13, e.length * 13) + z.length * 13 + 8; };
+      /* with keys and no English line (the learner's turn) the box is the name strip alone */
+      var boxH = function (e, z) { return choices.length && !e.length && !z.length ? 17 : 15 + Math.max(13, e.length * 13) + z.length * 13 + 8; };
       var bh = boxH(en, zh), need = bh + keysH + (keysH ? 6 : 4);
       /* make room in order: the Chinese line, then the English to one line, then the keys share what is left */
       if (need > a.h && zh.length) { zh = []; bh = boxH(en, zh); need = bh + keysH + 6; }
