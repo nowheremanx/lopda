@@ -1,0 +1,220 @@
+/* English travel: the scenes, drawn in code into a 160 x 96 buffer of the four tones (0 ink, 1 dark, 2 mid, 3 paper).
+   MIT License. Each scene: { acts: [...], draw(g, t, st) }; g = {W, H, buf}, t = ms since the scene began,
+   st = {talk: true while the person on the right speaks, act: the latest act named by a line, or ""}.
+   Only rectangles, lines, discs and dither: no images, so a scene costs a few hundred bytes and can move.
+   People stand on the right half and the important things sit in the middle band: the smallest screen
+   crops 12 pixels from the top and the bottom. ES5 on purpose: the app is inlined into an iframe. */
+var Scenes = (function () {
+  var INK = 0, DARK = 1, MID = 2, PAPER = 3;
+
+  function pen(g) {
+    function dot(x, y, c) { x |= 0; y |= 0; if (x >= 0 && y >= 0 && x < g.W && y < g.H) g.buf[y * g.W + x] = c; }
+    function rect(x, y, w, h, c) { for (var j = y; j < y + h; j++) for (var i = x; i < x + w; i++) dot(i, j, c); }
+    function frame(x, y, w, h, c) { rect(x, y, w, 1, c); rect(x, y + h - 1, w, 1, c); rect(x, y, 1, h, c); rect(x + w - 1, y, 1, h, c); }
+    function box(x, y, w, h, fill) { rect(x, y, w, h, fill); frame(x, y, w, h, INK); }
+    /* step 2: a checkerboard; step 4: a sparse grain */
+    function dither(x, y, w, h, c, step) {
+      for (var j = y; j < y + h; j++) for (var i = x; i < x + w; i++)
+        if (step === 4 ? (i % 4 === 0 && j % 4 === ((i >> 2) & 1) * 2) : ((i + j) & 1) === 0) dot(i, j, c);
+    }
+    function line(x0, y0, x1, y1, c) {
+      var dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
+      for (;;) { dot(x0, y0, c); if (x0 === x1 && y0 === y1) break; var e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
+    }
+    function disc(cx, cy, r, c) { for (var j = -r; j <= r; j++) for (var i = -r; i <= r; i++) if (i * i + j * j <= r * r + r * 0.6) dot(cx + i, cy + j, c); }
+    /* digits 3 x 5, for prices and order numbers on screens in the scene */
+    var DIG = ["111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001",
+               "111100111001111", "111100111101111", "111001001001001", "111101111101111", "111101111001111"];
+    function digits(str, x, y, c) {
+      String(str).split("").forEach(function (ch, k) {
+        var d = DIG[+ch]; if (!d) return;
+        for (var i = 0; i < 15; i++) if (d[i] === "1") dot(x + k * 4 + i % 3, y + Math.floor(i / 3), c);
+      });
+    }
+    return { dot: dot, rect: rect, frame: frame, box: box, dither: dither, line: line, disc: disc, digits: digits };
+  }
+
+  /* a person from the waist up, head centre at (x, y). o: {hair: "bun" | "short" | "cap" | "long", shirt, apron, cap}
+     They blink every few seconds and their mouth moves while they talk. Returns where the shoulders are. */
+  function person(p, x, y, o, t, talk) {
+    var top = y + 18, shirt = o.shirt === undefined ? MID : o.shirt;
+    p.rect(x - 15, top, 31, 96 - top, shirt);
+    p.rect(x - 16, top + 2, 1, 96, INK); p.rect(x + 16, top + 2, 1, 96, INK); p.rect(x - 14, top - 1, 29, 1, INK);
+    p.rect(x - 15, top, 1, 2, INK); p.rect(x + 15, top, 1, 2, INK);
+    if (o.apron !== undefined) {
+      p.box(x - 8, top + 3, 17, 96, o.apron);
+      p.rect(x - 8, top - 1, 2, 5, o.apron); p.rect(x + 7, top - 1, 2, 5, o.apron);
+    }
+    p.box(x - 3, y + 11, 7, 8, PAPER);                    /* neck */
+    p.disc(x, y, 11, INK); p.disc(x, y + 1, 10, PAPER);   /* head */
+    var hair = o.hair || "short";
+    if (hair === "cap") {
+      p.rect(x - 11, y - 12, 23, 8, o.cap === undefined ? DARK : o.cap); p.frame(x - 11, y - 12, 23, 8, INK);
+      p.rect(x - 16, y - 5, 18, 2, INK);                  /* the brim, to the left */
+      p.rect(x + 9, y - 4, 3, 4, INK);
+    } else {
+      p.rect(x - 11, y - 11, 23, 7, INK); p.rect(x - 11, y - 4, 4, 6, INK); p.rect(x + 8, y - 4, 4, 4, INK);
+      p.rect(x - 2, y - 5, 6, 2, INK);
+      if (hair === "bun") p.rect(x + 9, y - 13, 5, 5, INK);
+      if (hair === "long") { p.rect(x - 12, y - 2, 3, 16, INK); p.rect(x + 10, y - 2, 3, 16, INK); }
+    }
+    var blink = (t % 3400) < 140;
+    if (blink) { p.rect(x - 6, y + 1, 4, 1, INK); p.rect(x + 3, y + 1, 4, 1, INK); }
+    else { p.rect(x - 5, y, 2, 3, INK); p.rect(x + 4, y, 2, 3, INK); }
+    if (talk && Math.floor(t / 160) % 2 === 0) p.rect(x - 1, y + 5, 4, 3, INK);
+    else { p.rect(x - 2, y + 6, 5, 1, INK); p.dot(x - 3, y + 5, INK); p.dot(x + 3, y + 5, INK); }
+    p.rect(x - 8, y + 4, 2, 1, MID); p.rect(x + 7, y + 4, 2, 1, MID);
+    return { top: top };
+  }
+
+  /* a forearm resting on a surface at y, the hand at hx */
+  function restArm(p, hx, y) { p.box(hx, y - 8, 6, 8, MID); p.box(hx - 1, y - 3, 8, 4, PAPER); }
+  /* an arm reaching left to (hx, hy) from the shoulder at sx */
+  function reach(p, sx, hx, hy) { p.box(hx + 4, hy, sx - hx - 4, 6, MID); p.box(hx, hy - 1, 6, 8, PAPER); }
+
+  function steam(p, x, y, t) {
+    for (var k = 0; k < 3; k++) {
+      var ph = ((t / 90) + k * 6) % 18;
+      var yy = y - ph, xx = x + k * 3 + Math.round(Math.sin((t / 260) + k * 2 + ph / 3) * 1.5);
+      if (ph < 15) { p.dot(xx, yy, PAPER); p.dot(xx, yy - 1, PAPER); if (ph < 9) p.dot(xx + 1, yy - 2, MID); }
+    }
+  }
+
+  /* a paper cup, base at (x, y) */
+  function cup(p, x, y) { p.box(x, y - 11, 8, 11, PAPER); p.rect(x + 1, y - 7, 6, 4, DARK); p.rect(x - 1, y - 13, 10, 2, INK); }
+
+  /* a window with a calm street behind it */
+  function street(p, x, y, w, h) {
+    p.rect(x, y, w, h, MID); p.dither(x, y, w, Math.floor(h * 0.55), PAPER, 2);
+    p.rect(x, y + h - 10, w, 10, DARK);
+    p.rect(x + 4, y + h - 18, 6, 8, DARK); p.rect(x + w - 14, y + h - 22, 9, 12, DARK);
+    p.frame(x - 1, y - 1, w + 2, h + 2, INK); p.rect(x + Math.floor(w / 2) - 1, y - 1, 2, h + 2, INK); p.rect(x - 1, y + Math.floor(h / 2) - 1, w + 2, 2, INK);
+  }
+
+  /* ---- 4-1 the coffee shop: the barista behind the counter ---- */
+  var cafe = {
+    acts: ["machine", "hand"],
+    draw: function (g, t, st) {
+      var p = pen(g), s = st || {};
+      p.rect(0, 0, 160, 96, PAPER); p.dither(0, 0, 160, 70, MID, 4);
+      street(p, 4, 10, 30, 32);
+      p.line(57, 0, 57, 5, INK); p.rect(51, 5, 13, 4, INK); p.rect(49, 9, 17, 1, INK); p.dither(47, 10, 21, 3, PAPER, 2);
+      p.rect(76, 4, 38, 26, INK); p.frame(75, 3, 40, 28, DARK);
+      for (var r = 0; r < 4; r++) { p.rect(80, 9 + r * 5, 13 + (r % 2) * 4, 1, MID); p.rect(101, 9 + r * 5, 9, 1, PAPER); }
+      p.rect(40, 34, 32, 2, DARK);
+      for (var c = 0; c < 4; c++) p.box(42 + c * 8, 28, 6, 6, PAPER);
+      p.box(42, 46, 30, 24, DARK); p.rect(42, 46, 30, 3, INK);
+      p.rect(47, 52, 4, 3, INK); p.rect(62, 52, 4, 3, INK); p.rect(54, 50, 6, 4, MID); p.rect(48, 55, 2, 3, INK); p.rect(63, 55, 2, 3, INK);
+      var bx = 136;
+      person(p, bx, 32, { hair: "bun", apron: DARK }, t, s.talk);
+      p.box(bx - 4, 60, 9, 5, MID);                         /* apron pocket */
+      p.rect(0, 70, 160, 3, INK); p.rect(0, 73, 160, 23, DARK);
+      for (var x = 4; x < 160; x += 26) p.frame(x, 76, 22, 16, MID);
+      p.rect(0, 93, 160, 3, INK);
+      if (s.act === "hand") { reach(p, bx - 14, bx - 45, 56); cup(p, bx - 50, 62); steam(p, bx - 49, 47, t); }
+      else restArm(p, bx - 19, 71);
+      restArm(p, bx + 14, 71);
+      p.box(12, 60, 9, 10, PAPER); p.rect(13, 65, 7, 4, MID); p.rect(11, 59, 11, 2, INK);    /* tip jar */
+      if (s.act === "machine") { cup(p, 53, 70); steam(p, 54, 54, t); }
+    }
+  };
+
+  /* ---- 4-2 and 4-3 the restaurant: our table in front, the server standing on the right ---- */
+  var diner = {
+    acts: ["menu", "water", "food", "check", "reader"],
+    draw: function (g, t, st) {
+      var p = pen(g), s = st || {}, a = s.act || "menu";
+      p.rect(0, 0, 160, 96, PAPER); p.dither(0, 0, 160, 56, MID, 4);
+      /* wainscot and a booth along the back wall */
+      p.rect(0, 50, 160, 2, INK); p.rect(0, 52, 160, 44, MID);
+      for (var x = 2; x < 160; x += 10) p.rect(x, 54, 1, 40, DARK);
+      street(p, 6, 8, 44, 30);
+      /* a framed picture and two hanging lamps */
+      p.box(64, 10, 22, 16, DARK); p.line(66, 23, 74, 15, PAPER); p.line(74, 15, 84, 23, PAPER);
+      [30, 100].forEach(function (lx) { p.line(lx, 0, lx, 3, INK); p.rect(lx - 3, 3, 7, 2, INK); p.rect(lx - 5, 5, 11, 3, INK); p.dither(lx - 7, 8, 15, 3, PAPER, 2); });
+      /* the server */
+      var sx = 132, hy = 30;
+      person(p, sx, hy, { hair: "short", shirt: PAPER, apron: INK }, t, s.talk);
+      /* the table in front: its top, its edge, the things on it */
+      p.rect(0, 70, 112, 4, INK); p.rect(0, 74, 112, 22, DARK); p.rect(0, 66, 112, 4, PAPER); p.frame(-1, 66, 113, 8, INK);
+      p.dither(2, 76, 108, 18, INK, 4);
+      if (a === "menu") { p.box(20, 56, 22, 12, PAPER); p.rect(23, 59, 10, 1, DARK); p.rect(23, 62, 14, 1, DARK); }
+      if (a !== "menu") {   /* a glass of water stays once it came */
+        p.box(70, 54, 8, 13, PAPER); p.rect(71, 59, 6, 7, MID); p.dot(73, 57, PAPER);
+      }
+      if (a === "food") {
+        /* a plate of salad: a rim, greens in two tones, a few bits of chicken */
+        p.rect(20, 63, 40, 5, PAPER); p.frame(20, 63, 40, 5, INK); p.rect(24, 62, 32, 1, INK);
+        p.disc(40, 59, 9, INK); p.disc(40, 59, 8, MID); p.rect(29, 63, 22, 1, MID);
+        p.dither(33, 52, 15, 9, DARK, 2);
+        p.rect(35, 55, 3, 2, PAPER); p.rect(42, 54, 3, 2, PAPER); p.rect(39, 58, 3, 2, PAPER); p.rect(45, 58, 2, 2, PAPER);
+        p.box(63, 60, 2, 8, PAPER); p.rect(66, 58, 1, 10, INK);   /* fork and knife */
+      }
+      if (a === "check") { p.box(36, 60, 18, 8, INK); p.rect(40, 62, 10, 1, MID); }
+      /* the server's hands: a notepad while taking the order, the card reader at the end */
+      if (a === "reader") {
+        reach(p, sx - 14, sx - 40, 52);
+        p.box(sx - 46, 44, 12, 18, INK); p.rect(sx - 44, 46, 8, 5, MID);
+        p.digits("15", sx - 44, 53, PAPER); p.digits("20", sx - 44, 58, MID);
+      } else {
+        p.box(sx - 24, 56, 9, 12, PAPER); p.rect(sx - 22, 59, 5, 1, DARK); p.rect(sx - 22, 62, 5, 1, DARK);
+        p.box(sx - 18, 60, 7, 6, PAPER);
+        var pen8 = a === "menu" && s.talk ? Math.floor(t / 200) % 2 : 0;   /* the pen moves while they take the order */
+        p.line(sx - 14, 62 - pen8, sx - 19, 58 - pen8, INK);
+      }
+    }
+  };
+
+  /* ---- 4-4 fast food: the cashier in a cap, a menu board of pictures, the order screen ---- */
+  var burger = {
+    acts: ["order", "tray", "number"],
+    draw: function (g, t, st) {
+      var p = pen(g), s = st || {}, a = s.act || "order";
+      p.rect(0, 0, 160, 96, PAPER);
+      /* the menu board: three lit boxes with a burger, fries and a cup, prices as digits */
+      p.rect(0, 0, 160, 30, INK);
+      [[6, "burger"], [42, "fries"], [78, "cup"]].forEach(function (m) {
+        var bx = m[0]; p.rect(bx, 3, 32, 24, DARK); p.frame(bx, 3, 32, 24, MID);
+        if (m[1] === "burger") { p.rect(bx + 8, 9, 16, 4, MID); p.rect(bx + 7, 13, 18, 2, PAPER); p.rect(bx + 7, 15, 18, 2, INK); p.rect(bx + 8, 17, 16, 3, MID); }
+        if (m[1] === "fries") { for (var f = 0; f < 5; f++) p.rect(bx + 10 + f * 2, 8 + (f % 2) * 2, 1, 6, PAPER); p.rect(bx + 9, 13, 12, 8, MID); }
+        if (m[1] === "cup") { p.rect(bx + 11, 9, 10, 12, MID); p.rect(bx + 10, 8, 12, 2, PAPER); p.line(bx + 17, 8, bx + 19, 4, PAPER); }
+        p.digits(m[1] === "burger" ? "6" : m[1] === "fries" ? "3" : "2", bx + 26, 20, PAPER);
+      });
+      /* the order number screen, its number blinking when the order is ready */
+      p.rect(118, 4, 38, 22, DARK); p.frame(118, 4, 38, 22, MID);
+      p.rect(122, 8, 30, 1, MID);
+      if (a !== "number" || Math.floor(t / 400) % 2 === 0) p.digits("52", 130, 13, a === "number" ? PAPER : MID);
+      p.rect(0, 30, 160, 2, DARK); p.dither(0, 32, 160, 40, MID, 4);
+      /* a drinks machine on the left, cups stacked on it */
+      p.box(6, 40, 34, 32, DARK); p.rect(9, 43, 28, 8, MID);
+      for (var n = 0; n < 3; n++) { p.rect(11 + n * 9, 51, 5, 4, INK); p.rect(13 + n * 9, 55, 1, 2, INK); }
+      p.rect(9, 64, 28, 2, INK);
+      for (var u = 0; u < 3; u++) p.box(12 + u * 2, 32 - u * 3 + 6, 10, 4, PAPER);
+      /* the cashier */
+      var cx = 118;
+      person(p, cx, 46, { hair: "cap", cap: DARK, shirt: DARK }, t, s.talk);
+      p.rect(cx - 3, 70, 7, 3, PAPER);                        /* a name badge */
+      /* the till on the counter, facing them */
+      p.box(140, 60, 18, 12, INK); p.rect(142, 62, 14, 5, MID); p.rect(150, 72, 4, 2, INK);
+      /* the counter */
+      p.rect(0, 72, 160, 3, INK); p.rect(0, 75, 160, 21, MID); p.dither(0, 75, 160, 21, DARK, 2); p.rect(0, 93, 160, 3, INK);
+      restArm(p, cx - 22, 73);
+      if (a === "tray" || a === "number") {
+        p.box(46, 68, 52, 5, DARK);                          /* the tray */
+        /* the burger: bun, lettuce, patty, bun */
+        p.disc(60, 60, 8, INK); p.disc(60, 60, 7, MID); p.rect(52, 60, 17, 9, PAPER);
+        p.rect(52, 60, 17, 2, INK); p.rect(51, 62, 19, 2, PAPER); p.dither(51, 62, 19, 2, MID, 2); p.rect(52, 64, 17, 2, INK); p.box(52, 66, 17, 3, MID);
+        p.dot(57, 56, PAPER); p.dot(62, 55, PAPER); p.dot(64, 58, PAPER);
+        /* the fries in their box */
+        for (var k = 0; k < 6; k++) p.rect(74 + k * 2, 55 + (k % 2) * 2, 1, 7, PAPER);
+        p.box(72, 61, 14, 8, MID); p.rect(72, 61, 14, 1, INK);
+        /* the drink */
+        p.box(88, 56, 9, 13, PAPER); p.rect(89, 60, 7, 4, DARK); p.rect(87, 54, 11, 2, INK); p.line(93, 53, 96, 47, INK);
+      }
+      restArm(p, cx + 15, 73);
+    }
+  };
+
+  return { pen: pen, cafe: cafe, diner: diner, burger: burger };
+})();
+if (typeof module !== "undefined") module.exports = Scenes;
