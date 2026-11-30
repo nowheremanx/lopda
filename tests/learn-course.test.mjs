@@ -471,9 +471,9 @@ test("the four real unit 4 lessons pass every check but the common-word list", (
   mkdirSync(join(dir, "course"));
   mkdirSync(join(dir, "src"));
   for (const n of [1, 2, 3, 4]) {
-    writeFileSync(join(dir, "course", `u4-${n}.json`), readFileSync(join(ROOT, ".briefs", "course", `u4-${n}.json`)));
+    writeFileSync(join(dir, "course", `u4-${n}.json`), readFileSync(join(ROOT, "registry", "apps", "english-travel", "course", `u4-${n}.json`)));
   }
-  writeFileSync(join(dir, "src", "scenes.js"), REAL_SCENES);
+  writeFileSync(join(dir, "src", "scenes.js"), readFileSync(join(ROOT, "registry", "apps", "english-travel", "src", "scenes.js")));
 
   const r = run(dir);
   const lines = r.out.split("\n").filter((l) => l.trim() !== "");
@@ -521,6 +521,22 @@ test("lengths and glyphs are checked on text the learner sees", (t) => {
   assert.match(r.out, /lines\[1\]\.en: 83 characters \(at most 60\)/);
   assert.match(r.out, /lines\[1\]\.zh: 25 characters \(at most 24\)/);
   assert.match(r.out, /lines\[2\]\.en: missing glyphs: £/);
+});
+
+test("an English line must wrap to two lines of the 147 px speech box", (t) => {
+  const lesson = plainLesson({
+    lines: [
+      { who: "barista", en: "Hi, I'm your server. Can I get you something to drink?", zh: "你好。" },
+      { who: "you", en: "Can I get a latte, please?", zh: "请给我一杯拿铁。" },
+      { who: "barista", en: "Sure thing.", zh: "好的。" },
+      { who: "you", en: "Thanks.", zh: "谢谢。" },
+    ],
+    phrases: [{ en: "Can I get a latte, please?", zh: "请给我一杯拿铁。", line: 1 }],
+  });
+  const r = run(writeApp(t, [lesson]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /lines\[0\]\.en: wraps to 3 lines at 147 px \(at most 2\)/);
+  assert.doesNotMatch(r.out, /lines\[1\]\.en: wraps/);
 });
 
 test("the tip needs both languages and an https source", (t) => {
