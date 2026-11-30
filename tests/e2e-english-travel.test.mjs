@@ -118,6 +118,18 @@ async function press(frame, p, key) {
   await p.keyboard.press(key);
 }
 
+/* the label by a tapped dish: on the screen, and never over another dish's centre */
+function labelClear(now, W, H) {
+  const lb = now.labelBox;
+  assert.ok(lb, "the dish's label was drawn");
+  assert.ok(lb.x >= 0 && lb.y >= 0 && lb.x + lb.w <= W && lb.y + lb.h <= H, `the label is inside the ${W} x ${H} screen`);
+  for (const b of now.serveBoxes || []) {
+    if (b.item === now.dish) continue;
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    assert.ok(!(cx >= lb.x && cx <= lb.x + lb.w && cy >= lb.y && cy <= lb.y + lb.h), "the label never covers another dish's centre");
+  }
+}
+
 /* the title's menu rolls to a small word before it picks it: a tap on the other key moves the menu, the next picks */
 async function openFromTitle(frame, id) {
   await tapTarget(frame, id);
@@ -594,6 +606,8 @@ test("english-travel: 4-2's menu card gives every dish a 44 px row, at 331 x 359
       await frame.waitForFunction(() => window.__et.state().dish === "soup of the day", null, { timeout: 5000 });
       let now = await state(frame);
       assert.deepEqual([now.keys, now.focus, now.label], [true, "dish1", "soup of the day / 例汤"], "the cursor sits on the dish just named");
+      labelClear(now, 165, 179);
+      for (const b of now.serveBoxes) assert.ok(b.w >= 40, "a dish's box is " + b.w + " LCD px wide, a close-up");
       await press(frame, p, "x");
       await sleep(120);
       now = await state(frame);
@@ -651,14 +665,15 @@ test("english-travel: 4-2's meal arrives at 390 x 844: a tap names the dish, Go 
       const list = await targets(frame);
       insideTargets(list, 390, 844);
       tappableTargets(list, "serve");
-      /* a glass is small: its hit box grows to 44 css px */
+      /* the close-up: each dish is drawn big and is a 44 px target of its own */
       const glass = list.find((x) => x.id === "dish0");
-      assert.ok(glass && glass.r.w >= 43.5 && glass.r.h >= 43.5, "a small dish is still a 44 px target");
+      assert.ok(glass && glass.r.w >= 43.5 && glass.r.h >= 43.5, "the drink is a 44 px target");
       await tapTarget(frame, "dish1");
       await sleep(120);
       const now = await state(frame);
       dish = now.dish;
       label = now.label;
+      labelClear(now, 195, 422);
       /* Go on is the key, not a tap on the picture: START does the same */
       await press(frame, p, "Enter");
       await frame.waitForFunction(() => window.__et.state().phase === "line", null, { timeout: 5000 });

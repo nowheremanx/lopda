@@ -294,7 +294,7 @@
     run = {
       kind: kind, ids: ids.slice(), at: 0, step: "part", part: "", due: null, seed: Math.floor(Math.random() * 1e9),
       play: null, playOf: ids[0] || "", sceneT0: 0, moment: null, talkUntil: 0, talkWho: null,
-      serveT0: 0, served: null, serveSel: -1,
+      serveT0: 0, served: null, serveSel: -1, serveBoxes: null, labelBox: null,
       noAudio: false, dialog: false, keys: false, focus: "",
       drill: null, ex: null, phase: "ask", fb: null, sel: -1, placed: [], filled: [],
       res: { right: 0, wrong: 0 }, total: 0, done: 0, act: "", scene: "", photo: null, totalLine: "",
@@ -403,6 +403,8 @@
     var cur = Play.current(run.play);
     run.moment = cur;
     run.serveSel = -1;
+    run.serveBoxes = null;
+    run.labelBox = null;
     if (cur && cur.kind === "serve") {
       run.serveT0 = Date.now();
       run.served = cur.show.map(function (d) { return d.item; });
@@ -1010,7 +1012,17 @@
     var zh = Scenes.dishes && Scenes.dishes[item] ? Scenes.dishes[item].zh : "";
     return zh ? item + " / " + zh : String(item || "");
   }
-  function drawDishLabel(s, ix, py) {
+  /* the label by the tapped dish: above it or below, inside the screen, and never over another dish's centre */
+  function labelCovers(box, self, boxes) {
+    for (var i = 0; i < boxes.length; i++) {
+      var b = boxes[i];
+      if (b.i === self.i) continue;
+      var cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+      if (cx >= box.x && cx <= box.x + box.w && cy >= box.y && cy <= box.y + box.h) return true;
+    }
+    return false;
+  }
+  function drawDishLabel(s, boxes, key) {
     var text = dishLabel(s.item), maxW = Math.min(scr.W - 6, 152);
     var one = scr.measure(text, 1) <= maxW - 8;
     var lines = one ? [text] : [s.item, (Scenes.dishes[s.item] || {}).zh || ""].filter(Boolean);
@@ -1018,12 +1030,17 @@
     for (i = 0; i < lines.length; i++) w = Math.max(w, scr.measure(lines[i], 1) + 8);
     w = Math.min(maxW, w);
     var h = lines.length * 13 + 4;
-    var x = clamp(ix + s.x + Math.floor(s.w / 2) - Math.floor(w / 2), 2, Math.max(2, scr.W - 2 - w));
-    var y = py + s.y - h - 3;
-    if (y < 26) y = py + s.y + s.h + 3;
-    y = clamp(y, 26, Math.max(26, scr.H - 4 - h));
-    scr.card({ x: x, y: y, w: w, h: h });
-    for (i = 0; i < lines.length; i++) scr.center(scr.clip(lines[i], w - 8, 1), x, w, y + 3 + i * 13, scr.INK, 1);
+    var x = clamp(Math.round(s.x + s.w / 2 - w / 2), 1, Math.max(1, scr.W - 1 - w));
+    var top = 26, bottom = Math.max(26, key.y - 4 - h);
+    var tries = [{ x: x, y: s.y - h - 3 }, { x: x, y: s.y + s.h + 3 }], box = null;
+    for (i = 0; i < tries.length && !box; i++) {
+      var b = { x: x, y: clamp(Math.round(tries[i].y), top, bottom), w: w, h: h };
+      if (!labelCovers(b, s, boxes)) box = b;
+    }
+    if (!box) box = { x: x, y: clamp(Math.round(s.y - h - 3), top, bottom), w: w, h: h };
+    scr.card(box);
+    for (i = 0; i < lines.length; i++) scr.center(scr.clip(lines[i], w - 8, 1), box.x, w, box.y + 3 + i * 13, scr.INK, 1);
+    return box;
   }
   function serveView() {
     var out = [], cur = run.moment, scene = (BY_ID[run.playOf] || {}).scene, col = scr.column();
@@ -1042,15 +1059,18 @@
     }
     var sc = scene ? Scenes[scene] : null;
     var spots = sc && sc.spots ? sc.spots(items, t) : [];
-    spots.forEach(function (s) {
-      /* a dish is a finger target even when it is a small glass: the hit box grows, the drawing does not */
-      var r = { x: Math.round(ix + s.x + (s.w - Math.max(22, s.w)) / 2), y: Math.round(py + s.y + (s.h - Math.max(22, s.h)) / 2),
-        w: Math.max(22, s.w), h: Math.max(22, s.h) };
+    var boxes = spots.map(function (sp) { return { i: sp.i, item: sp.item, x: ix + sp.x, y: py + sp.y, w: sp.w, h: sp.h }; });
+    run.serveBoxes = boxes;
+    run.labelBox = null;
+    boxes.forEach(function (s) {
+      /* the dish's own drawing is big now; the target keeps its box and stays on the screen */
+      var r = { x: s.x, y: s.y, w: Math.max(22, s.w), h: Math.max(22, s.h) };
+      r.x = Math.round(r.x - (r.w - s.w) / 2); r.y = Math.round(r.y - (r.h - s.h) / 2);
       r.x = clamp(r.x, 1, Math.max(1, scr.W - 1 - r.w));
       r.y = clamp(r.y, 22, Math.max(22, scr.H - 1 - r.h));
       if (run.serveSel === s.i) {
-        scr.corners({ x: r.x + 2, y: r.y + 2, w: Math.max(4, r.w - 4), h: Math.max(4, r.h - 4) });
-        drawDishLabel(s, ix, py);
+        scr.corners({ x: Math.round(s.x) + 2, y: Math.round(s.y) + 2, w: Math.max(4, Math.round(s.w) - 4), h: Math.max(4, Math.round(s.h) - 4) });
+        run.labelBox = drawDishLabel(s, boxes, key);
       }
       out.push({ id: "dish" + s.i, r: r });
     });
@@ -1953,6 +1973,8 @@
           out.serveKeys = c.show.map(function (d) { return d.key; });
           out.dish = run.serveSel >= 0 && c.show[run.serveSel] ? c.show[run.serveSel].item : "";
           out.label = out.dish ? dishLabel(out.dish) : "";
+          out.serveBoxes = run.serveBoxes || null;
+          out.labelBox = run.labelBox || null;
         }
         out.level = c.level || 0;
       } else if (run.step === "test") {

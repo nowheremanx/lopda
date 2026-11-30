@@ -883,6 +883,9 @@ test("serve: every dish is drawn in the four tones inside its box, and every ord
     assert.ok(x1 >= x0 && y1 >= y0, item + " draws something");
     assert.ok(x0 >= 80 - Math.ceil(d.w / 2) && x1 <= 80 + Math.floor(d.w / 2), item + " stays in its width");
     assert.ok(y0 >= 68 - d.h && y1 <= 68, item + " stays in its height");
+    /* drawn big enough to see: 36 px or more across, the serve moment is a close-up */
+    assert.ok(d.w >= 36, item + "'s box is " + d.w + " px wide (need 36)");
+    assert.ok(x1 - x0 + 1 >= 36, item + " is drawn " + (x1 - x0 + 1) + " px wide (need 36)");
     /* the label the app shows under a tap fits: one line, or the English over the Chinese */
     const one = UI.measure(item + " / " + d.zh, 1);
     if (one > 144) {
@@ -911,9 +914,41 @@ test("serve: every dish is drawn in the four tones inside its box, and every ord
     }
     const three = dishes.slice(0, 3);
     assert.equal(plain(Scenes[scene].spots(three, 0)).length, 1, scene + ": the first plate is down at once");
-    assert.equal(plain(Scenes[scene].spots(three, 4000)).length, 3, scene + ": all three by four seconds");
-    assert.deepEqual(plain(Scenes[scene].spots([], 4000)), [], scene + ": an empty table is no targets");
+    assert.equal(plain(Scenes[scene].spots(three, 3000)).length, 3, scene + ": all three are down by three seconds");
+    assert.equal(plain(Scenes[scene].spots([], 4000)).length, 0, scene + ": an empty table is no targets");
   }
+});
+
+test("serve: one to four dishes always fit the close-up, never overlapping and inside the picture", () => {
+  const dishes = Object.keys(Scenes.dishes);
+  let combos = 0;
+  function check(show) {
+    combos++;
+    const spots = plain(Scenes.diner.spots(show, 4000));
+    assert.equal(spots.length, show.length, JSON.stringify(show) + ": one spot a dish");
+    for (let i = 0; i < spots.length; i++) {
+      const a = spots[i];
+      assert.equal(a.item, show[i], "the spots keep the order");
+      assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= 160 && a.y + a.h <= 96,
+        JSON.stringify(show) + ": " + a.item + " at " + a.x + "," + a.y + " is inside the picture");
+      assert.ok(a.w >= 40 && a.h >= 24, JSON.stringify(show) + ": " + a.item + "'s spot is " + a.w + " x " + a.h);
+      for (let j = i + 1; j < spots.length; j++) {
+        const b = spots[j];
+        assert.ok(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h),
+          JSON.stringify(show) + ": " + a.item + " and " + b.item + " do not overlap");
+      }
+    }
+  }
+  for (const a of dishes) check([a]);
+  for (const a of dishes) for (const b of dishes) if (a !== b) check([a, b]);
+  for (const a of dishes) for (const b of dishes) for (const c of dishes) if (a !== b && b !== c && a !== c) check([a, b, c]);
+  for (const a of dishes) for (const b of dishes) for (const c of dishes) for (const d of dishes) {
+    if (new Set([a, b, c, d]).size === 4) check([a, b, c, d]);
+  }
+  assert.ok(combos > 9000, "every 1-4 dish arrangement was laid out: " + combos);
+  /* the four-item table is two rows of two, the back row wholly above the front one */
+  const four = plain(Scenes.diner.spots(["lemonade", "garlic bread", "chicken salad", "apple pie"], 4000));
+  assert.ok(four[0].y + four[0].h <= four[2].y && four[1].y + four[1].h <= four[3].y, "four dishes sit in two rows");
 });
 
 /* ---------- the unit 4 checkpoint ---------- */
