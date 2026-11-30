@@ -158,6 +158,9 @@ node --test                                  # the test suite; must pass
 - `tests/e2e.test.mjs` boots the runtime and every registry app in headless Chromium; it skips unless
   Playwright is installed (`npm i --no-save playwright && npx playwright install chromium`).
   CI runs it in four shards, and every per-app `tests/e2e-*.test.mjs` plus `tests/studio-e2e.test.mjs` in the `e2e (apps)` / `e2e (studio)` jobs.
+- Browser tests start Chromium with `launchChromium(pw, options)` from `tests/helpers.mjs`, never `pw.chromium.launch`
+  (tests/repo.test.mjs checks): it adds `--mute-audio --disable-audio-output` and stands in for `speechSynthesis.speak`
+  (the system voice ignores both flags), so a run on a laptop is silent. A test's own speechSynthesis stub still sees every call.
 - Deeper UI checks (camera, cartridge) have been Playwright scripts against
   Chromium (`--use-fake-device-for-media-stream --use-fake-ui-for-media-stream` for the camera;
   `--disable-site-isolation-trials` or screenshots of sandboxed iframes come out blank), plus

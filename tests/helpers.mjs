@@ -46,3 +46,68 @@ export function copyApp(t, from, name) {
 export const PHONE_STAGES = [[331, 359], [346, 518], [386, 606], [348, 323], [386, 738]];
 
 export const EMOJI = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}]/u;
+
+/* ---------- a quiet Chromium for the browser tests ----------
+   Every test that starts Chromium goes through launchChromium (tests/repo.test.mjs checks), so a run on a laptop makes
+   no sound. Two parts, both checked on a Mac with `pmset -g assertions` (coreaudiod holds an assertion while the speaker
+   is open):
+   - --mute-audio and --disable-audio-output: Web Audio, <audio> and named sounds play into a fake output that never
+     opens the speaker; AudioContext's clock still runs, element.muted is untouched, and OfflineAudioContext renders as
+     before.
+   - speechSynthesis talks to the system's speech engine, which neither flag reaches. QUIET_SPEECH stands in for
+     speak() and cancel() on SpeechSynthesis.prototype only: the voices stay the real ones, an utterance fires start
+     and, after a time that grows with its length, end (cancel fires error "interrupted" / "canceled", as Chromium
+     does), but nothing is spoken. A test that replaces window.speechSynthesis with its own stub replaces the whole
+     object, so its stub still records every call. */
+export const QUIET_ARGS = ["--mute-audio", "--disable-audio-output"];
+
+function QUIET_SPEECH() {
+  const P = window.SpeechSynthesis && window.SpeechSynthesis.prototype;
+  if (!P || P.__quiet) return;
+  const queue = [];
+  let cur = null, timer = 0;
+  const fire = (u, type, error) => {
+    let e;
+    try { e = error ? new SpeechSynthesisErrorEvent(type, { utterance: u, error }) : new SpeechSynthesisEvent(type, { utterance: u }); }
+    catch { e = new Event(type); if (error) e.error = error; }
+    u.dispatchEvent(e);
+  };
+  const next = () => {
+    if (cur || !queue.length) return;
+    cur = queue.shift();
+    const u = cur, rate = u.rate > 0 ? u.rate : 1;
+    timer = setTimeout(() => {
+      if (cur !== u) return;
+      fire(u, "start");
+      timer = setTimeout(() => { if (cur !== u) return; cur = null; fire(u, "end"); next(); },
+        Math.max(150, 60 * String(u.text || "").length) / rate);
+    }, 0);
+  };
+  Object.defineProperties(P, {
+    __quiet: { value: true },
+    speak: { configurable: true, writable: true, value(u) { queue.push(u); next(); } },
+    cancel: { configurable: true, writable: true, value() {
+      clearTimeout(timer);
+      const was = cur, rest = queue.splice(0);
+      cur = null;
+      if (was) fire(was, "error", "interrupted");
+      rest.forEach((u) => fire(u, "error", "canceled"));
+    } },
+    speaking: { configurable: true, get: () => !!cur },
+    pending: { configurable: true, get: () => queue.length > 0 }
+  });
+}
+
+/* pw.chromium.launch with QUIET_ARGS added to the test's own args; every context and page it opens gets QUIET_SPEECH */
+export async function launchChromium(pw, options = {}) {
+  const browser = await pw.chromium.launch({ ...options, args: [...QUIET_ARGS, ...(options.args || [])] });
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (opts) => { const ctx = await newContext(opts); await ctx.addInitScript(QUIET_SPEECH); return ctx; };
+  /* browser.newPage makes its own context, which closes with the page, as Playwright's own newPage does */
+  browser.newPage = async (opts) => {
+    const ctx = await browser.newContext(opts), page = await ctx.newPage();
+    page.on("close", () => ctx.close().catch(() => {}));
+    return page;
+  };
+  return browser;
+}

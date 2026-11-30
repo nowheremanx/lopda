@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { readFile, writeFile, utimes } from "node:fs/promises";
 import { readdirSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
-import { ROOT, tempDir, runScript } from "./helpers.mjs";
+import { ROOT, tempDir, runScript, launchChromium } from "./helpers.mjs";
 
 /* CI runs this file as four shards in parallel, see .github/workflows/test.yml; each
    runner takes every fourth test in file order, so a new test is spread automatically.
@@ -48,7 +48,7 @@ before(async () => {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${server.address().port}`;
   /* without this flag, sandboxed iframes render blank in headless Chromium */
-  browser = await pw.chromium.launch({ args: ["--disable-site-isolation-trials"] });
+  browser = await launchChromium(pw, { args: ["--disable-site-isolation-trials"] });
 });
 after(async () => { await browser?.close(); server?.close(); });
 
@@ -3710,7 +3710,7 @@ test("ambience in the dev harness: the rain station's rain waits for a key; the 
 /* camera lenses (docs/decisions.md section 4): Chromium's fake camera is one unnamed device, so the camera keeps
    the plain back/front pair; a faked device list stands in for an iPhone's four cameras */
 async function camPage(t, init, arg, query = "", contextOptions = {}) {
-  const cam = await pw.chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+  const cam = await launchChromium(pw, { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
   t.after(() => cam.close());
   const ctx = await cam.newContext({ viewport: { width: 390, height: 844 }, locale: "zh-CN", reducedMotion: "reduce", serviceWorkers: "block", permissions: ["camera"], ...contextOptions });
   if (init) await ctx.addInitScript(init, arg);

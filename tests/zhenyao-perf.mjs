@@ -9,9 +9,9 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
-import { ROOT } from "./helpers.mjs";
+import { ROOT, launchChromium } from "./helpers.mjs";
 
-const { chromium } = await import("playwright");
+const pw = await import("playwright");
 const args = process.argv.slice(2);
 const cpuAt = args.indexOf("--cpu"), cpu = cpuAt >= 0 ? Number(args.splice(cpuAt, 2)[1]) : 1;
 const scenes = args[0] ? args[0].split(",") : ["town", "pagoda", "boss", "tower", "rain", "road", "floor1", "floor2", "top", "bossEntrance", "pendant", "ending"];
@@ -23,7 +23,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch();
+const browser = await launchChromium(pw);
 
 /* the page's clock is ours: rAF callbacks wait for __frame(), and Math.random is seeded as in tests/app-vm.mjs */
 const INIT = () => {
