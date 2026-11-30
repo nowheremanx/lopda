@@ -49,7 +49,7 @@ function plainLines() {
 }
 
 function plainLesson(over = {}) {
-  return {
+  return withAutoTeach({
     id: "u4-1",
     unit: 4,
     title: { zh: "咖啡店点单", en: "Ordering coffee" },
@@ -69,9 +69,23 @@ function plainLesson(over = {}) {
       { type: "order", line: 3 },
       { type: "listen", word: "card" },
     ],
+    /* "auto": writeApp fills the warm-up from the lesson's lines as written, after a test changed them */
+    teach: "auto",
     extra: ["latte", "iced"],
     ...over,
-  };
+  });
+}
+/* "auto" becomes a warm-up of the lines' first words whenever the lesson is written out */
+function withAutoTeach(o) {
+  return Object.defineProperty(o, "toJSON", {
+    enumerable: false,
+    value() { const c = { ...this }; if (c.teach === "auto") c.teach = teachFrom(c.lines || []); return c; },
+  });
+}
+function teachFrom(lines) {
+  const seen = [];
+  for (const l of lines) for (const w of String(l.en || "").toLowerCase().split(/\s+/).filter((x) => !/['’]/.test(x)).map((x) => x.replace(/[^a-z]/g, ""))) if (/^[a-z]{3,}$/.test(w) && !seen.includes(w)) seen.push(w);
+  return seen.slice(0, 3).map((en) => ({ en, zh: "词" }));
 }
 
 /* the full lesson: a wrong choice, acts, and a free tip screen at the end that must come through unchanged */
@@ -109,6 +123,7 @@ function writeApp(t, lessons, opts = {}) {
   writeFileSync(join(dir, "src", "scenes.js"), opts.scenes === undefined ? SCENES : opts.scenes);
   for (const item of lessons) {
     const lesson = item.lesson || item;
+    if (lesson && lesson.teach === "auto") lesson.teach = teachFrom(lesson.lines || []);
     const name = item.name || `${lesson.id}.json`;
     writeFileSync(join(dir, "course", name), typeof item.text === "string" ? item.text : JSON.stringify(lesson, null, 2));
   }
@@ -539,6 +554,16 @@ test("an English line must wrap to two lines of the 147 px speech box", (t) => {
   assert.doesNotMatch(r.out, /lines\[1\]\.en: wraps/);
 });
 
+test("the warm-up: 3-6 words or short phrases, each from the lesson", (t) => {
+  let r = run(writeApp(t, [plainLesson({ teach: undefined })]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /teach: must be 3-6 items/);
+  r = run(writeApp(t, [plainLesson({ teach: [{ en: "latte", zh: "拿铁" }, { en: "pizza", zh: "披萨" }, { en: "latte", zh: "拿铁" }] })]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /teach\[1\]: "pizza" does not occur in the lesson/);
+  assert.match(r.out, /teach\[2\]: "latte" is listed twice/);
+});
+
 test("the tip needs both languages and an https source", (t) => {
   let dir = writeApp(t, [plainLesson({ tip: { zh: "小知识", en: "A fact", src: "http://example.com/tip" } })]);
   let r = run(dir);
@@ -614,7 +639,7 @@ test("phrase ids follow the words: moving keeps the id, an edit names the old id
     assert.equal(run(dir).code, 0);
     return dir;
   };
-  const phrases = (dir, list) => writeFileSync(join(dir, "course", "u4-1.json"), JSON.stringify({ ...richLesson(), phrases: list }));
+  const phrases = (dir, list) => writeFileSync(join(dir, "course", "u4-1.json"), JSON.stringify(withAutoTeach({ ...richLesson(), phrases: list })));
 
   /* first ids start at 1 */
   const movedDir = seed();

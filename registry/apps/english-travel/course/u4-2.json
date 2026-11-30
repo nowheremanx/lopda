@@ -228,6 +228,32 @@
    "line": 10
   }
  ],
+ "teach": [
+  {
+   "en": "soup of the day",
+   "zh": "今日例汤"
+  },
+  {
+   "en": "starter",
+   "zh": "前菜"
+  },
+  {
+   "en": "main course",
+   "zh": "主菜"
+  },
+  {
+   "en": "dessert",
+   "zh": "甜点"
+  },
+  {
+   "en": "steak",
+   "zh": "牛排"
+  },
+  {
+   "en": "I'm full",
+   "zh": "我吃饱了"
+  }
+ ],
  "tip": {
   "zh": "美国菜单的前菜常叫 appetizer，英国叫 starter。牛排熟度常说 rare、medium rare、medium、well done。",
   "en": "US menus often say appetizer; the British say starter. Steak: rare, medium rare, medium, well done.",

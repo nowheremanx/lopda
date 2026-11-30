@@ -58,11 +58,11 @@ var COURSE = {
           "who": "you",
           "wrong": [
             {
-              "en": "I want big cold coffee.",
+              "en": "I'd like a pizza, please.",
               "oops": {
-                "en": "One extra large iced coffee, coming up!",
+                "en": "Sorry, this is a coffee shop!",
                 "who": "barista",
-                "zh": "一杯超大杯冰咖啡，马上好！"
+                "zh": "抱歉，我们这儿是咖啡店！"
               }
             }
           ],
@@ -244,6 +244,32 @@ var COURSE = {
         }
       ],
       "scene": "cafe",
+      "teach": [
+        {
+          "en": "latte",
+          "zh": "拿铁"
+        },
+        {
+          "en": "medium",
+          "zh": "中杯"
+        },
+        {
+          "en": "iced",
+          "zh": "冰的"
+        },
+        {
+          "en": "to go",
+          "zh": "带走"
+        },
+        {
+          "en": "card",
+          "zh": "卡"
+        },
+        {
+          "en": "tip",
+          "zh": "小费"
+        }
+      ],
       "tip": {
         "en": "Americans say to go; the British say take away. A tip at the counter is up to you.",
         "src": "https://www.oxfordlearnersdictionaries.com/definition/english/takeaway",
@@ -516,6 +542,32 @@ var COURSE = {
         }
       ],
       "scene": "diner",
+      "teach": [
+        {
+          "en": "soup of the day",
+          "zh": "今日例汤"
+        },
+        {
+          "en": "starter",
+          "zh": "前菜"
+        },
+        {
+          "en": "main course",
+          "zh": "主菜"
+        },
+        {
+          "en": "dessert",
+          "zh": "甜点"
+        },
+        {
+          "en": "steak",
+          "zh": "牛排"
+        },
+        {
+          "en": "I'm full",
+          "zh": "我吃饱了"
+        }
+      ],
       "tip": {
         "en": "US menus often say appetizer; the British say starter. Steak: rare, medium rare, medium, well done.",
         "src": "https://www.oxfordlearnersdictionaries.com/definition/english/appetizer",
@@ -713,6 +765,24 @@ var COURSE = {
         }
       ],
       "scene": "diner",
+      "teach": [
+        {
+          "en": "the check",
+          "zh": "账单"
+        },
+        {
+          "en": "pay by card",
+          "zh": "刷卡"
+        },
+        {
+          "en": "tip",
+          "zh": "小费"
+        },
+        {
+          "en": "receipt",
+          "zh": "收据"
+        }
+      ],
       "tip": {
         "en": "At a sit-down place in New York, tip 15-20%. Menu prices leave out the 8.875% sales tax.",
         "src": "https://www.nyc.gov/site/finance/business/business-nys-sales-tax.page",
@@ -870,6 +940,28 @@ var COURSE = {
         }
       ],
       "scene": "burger",
+      "teach": [
+        {
+          "en": "cheeseburger",
+          "zh": "芝士汉堡"
+        },
+        {
+          "en": "meal",
+          "zh": "套餐"
+        },
+        {
+          "en": "iced tea",
+          "zh": "冰茶"
+        },
+        {
+          "en": "for here",
+          "zh": "在这儿吃"
+        },
+        {
+          "en": "that's it",
+          "zh": "就这些"
+        }
+      ],
       "tip": {
         "en": "Fries in the US are chips in the UK; US chips are UK crisps.",
         "src": "https://www.oxfordlearnersdictionaries.com/definition/english/chip_1",

@@ -48,10 +48,11 @@
     { "who": "you", "en": "Can I get a medium latte, please?", "zh": "请给我一杯中杯拿铁。",
       "gap": ["medium"],
       "wrong": [
-        { "en": "I want big cold coffee.", "oops": { "who": "barista", "en": "One extra large iced coffee, coming up!", "zh": "一杯超大杯冰咖啡，马上好！" } }
+        { "en": "I'd like a pizza, please.", "oops": { "who": "barista", "en": "Sorry, this is a coffee shop!", "zh": "抱歉，我们这儿是咖啡店！" } }
       ] }
   ],
   "phrases": [ { "en": "Can I get ..., please?", "zh": "请给我……", "line": 1 } ],
+  "teach": [ { "en": "latte", "zh": "拿铁" }, { "en": "medium", "zh": "中杯" }, { "en": "to go", "zh": "带走" } ],
   "tip": { "zh": "……", "en": "……", "src": "https://…" },
   "drill": [ { "type": "meaning", "line": 0 }, { "type": "order", "line": 1 }, { "type": "fill", "line": 1 } ],
   "extra": ["latte"]
@@ -59,6 +60,7 @@
 ```
 
 - `who: "you"` 是学习者的台词。带 `wrong` 的台词在演的时候变成选择题：正确的那句 + `wrong` 里的 1-2 句，顺序打乱。
+  **错的选项要一眼看得出是错的**（答非所问、意思明显不对），不能是"意思对、只是不地道"（owner 2026-11-30：点冰咖啡被判错，让人困惑）。
   选错 → 先演 `oops`（场景里的小后果），再给出正确说法，再选一次。不扣命，不计分，只记"这句错过"。
 - `free`：自由选择，没有对错（owner 2026-11-30：小费屏、真点菜的菜单）。`{"who": "you", "free": "tip", "en": "...", "zh": "...", "options": [{"label": "$1", "react": {"who": "barista", "en": "Thanks! Have a nice day!", "zh": "..."}, "act": "smile"}]}`。
   `free` 的名字决定画法：`tip` 是面朝你的平板，`menu` 是盖在场景下半部的菜单卡（选项带 `say` 模板和 `act`）。
@@ -68,6 +70,9 @@
 - `gap`：挖空填词用的词（一句最多两个），题库里另放 2 个干扰词（工具从同课其他词里挑）。
 - `phrases`：这一课收进短语本的说法，`line` 指向对话里的出处。复习的单位是说法，id = `<课 id>.<序号>`，永不重用。
 - `tip`：一条文化/用语小知识，只写事实，用自己的话，**必须有 `src` 链接**。
+- `teach`：课前热身（owner 2026-11-30：零基础的人不能一进来就演对话）。3-6 个本课关键词或短语，按教的顺序；
+  每个先一张词卡（英文、中文、读一遍），最后一个连线题，然后才进场景。重学已学完的课时第一张卡上有"跳过"。
+  工具检查：3-6 项，每个词都在本课出现过，常用词规则同上。
 - `extra`：允许超出常用词表的词（latte、cappuccino 这种专有的），一课最多 4 个。
 
 工具 `node tools/learn-course.mjs registry/apps/english-travel` 做的检查（任何一条不过就失败，不写文件）：

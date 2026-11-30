@@ -27,11 +27,11 @@
    ],
    "wrong": [
     {
-     "en": "I want big cold coffee.",
+     "en": "I'd like a pizza, please.",
      "oops": {
       "who": "barista",
-      "en": "One extra large iced coffee, coming up!",
-      "zh": "一杯超大杯冰咖啡，马上好！"
+      "en": "Sorry, this is a coffee shop!",
+      "zh": "抱歉，我们这儿是咖啡店！"
      }
     }
    ]
@@ -205,6 +205,32 @@
    "en": "Can I pay by card?",
    "zh": "可以刷卡吗？",
    "line": 9
+  }
+ ],
+ "teach": [
+  {
+   "en": "latte",
+   "zh": "拿铁"
+  },
+  {
+   "en": "medium",
+   "zh": "中杯"
+  },
+  {
+   "en": "iced",
+   "zh": "冰的"
+  },
+  {
+   "en": "to go",
+   "zh": "带走"
+  },
+  {
+   "en": "card",
+   "zh": "卡"
+  },
+  {
+   "en": "tip",
+   "zh": "小费"
   }
  ],
  "tip": {
