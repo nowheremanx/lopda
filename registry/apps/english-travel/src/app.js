@@ -108,8 +108,13 @@
   var PB = { scroll: 0, maxScroll: 0, sel: 0, rows: [], total: 0 };
   var titleRow = 0, titleCanvas = null, titleMenu = null, titleSig = "";
   var run = null;
-  var scr = null, canvas = null, targets = [], guard = null;
-  var drag = null, blinkTimer = null, raf = 0, lastPaintAt = 0, warmTimer = null, warmSayTimer = null;
+  var scr = null, canvas = null, targets = [], guard = null, guardKey = "";
+  var drag = null, blinkTimer = null, raf = 0, lastPaintAt = 0, warmTimer = null, warmSayTimer = null, drawnDialog = null;
+
+  /* the quit box's second line: a review keeps what was answered, a lesson is not saved. TT is the table the
+     kit's views draw from, so its value follows the run too (the app's own dialog calls quitSub()). */
+  function quitSub() { return run && run.kind === "review" ? TXT.quitSubR : TXT.quitSub; }
+  Object.defineProperty(TT, "quitSub", { get: quitSub, enumerable: true, configurable: true });
 
   function save() {
     if (!loaded || saveBlocked) return;
@@ -286,7 +291,6 @@
   /* ---------- the lesson run ---------- */
   function startRun(ids, kind) {
     stopBlink();
-    TT.quitSub = TXT.quitSub;
     run = {
       kind: kind, ids: ids.slice(), at: 0, step: "part", part: "", due: null, seed: Math.floor(Math.random() * 1e9),
       play: null, playOf: ids[0] || "", sceneT0: 0, moment: null, talkUntil: 0, talkWho: null,
@@ -343,7 +347,6 @@
   }
   function partNext() {
     if (!run || run.step !== "part") return;
-    if (guard && !guard()) return;
     sfx("tap");
     if (run.part === "warm") { startWarm(run.ids[0]); return; }
     if (run.part === "scene") { startPlay(run.playOf || run.ids[0]); return; }
@@ -488,7 +491,6 @@
     if (!due.length) { sfx("err"); return; }
     stopBlink();
     stopFrames();
-    TT.quitSub = TXT.quitSubR;
     run = {
       kind: "review", ids: [], at: 0, step: "part", part: "review", due: due,
       seed: Math.floor(Math.random() * 1e9),
@@ -513,7 +515,6 @@
       if (ex) pairs.push({ ex: ex, lesson: rec.lesson });
     });
     if (!pairs.length) { sfx("err"); leaveRun(); return; }
-    TT.quitSub = TXT.quitSubR;
     run.drill = makeSession(pairs, seed);
     run.step = "drill";
     run.res = { right: 0, wrong: 0, up: 0 };
@@ -560,7 +561,6 @@
   function startUnitTest() {
     stopBlink();
     stopFrames();
-    TT.quitSub = TXT.quitSub;
     var seed = Math.floor(Math.random() * 1e9);
     run = {
       kind: "test", ids: [], at: 0, step: "test", seed: seed,
@@ -727,7 +727,6 @@
       }
       if (id !== "next" && id !== "skip") return;
       if (id === "skip" && !Warmup.skipAllowed(run.warm)) return;
-      if (guard && !guard()) return;
       sfx("tap");
       if (id === "skip") { showPart("scene"); return; }
       warmNextCard();
@@ -900,7 +899,9 @@
   }
   function withDialog(m, out) {
     if (!m.dialog) return out;
-    var keys = scr.dialog([TXT.quitQ, TXT.quitSub],
+    /* the lines the app's own quit box draws (the drill's comes from the kit's views, TT.quitSub) */
+    drawnDialog = [TXT.quitQ, quitSub()];
+    var keys = scr.dialog(drawnDialog,
       [{ label: TXT.stay, primary: true }, { label: TXT.quit }],
       m.keys ? (m.focus === "dlg1" ? 1 : 0) : -1);
     return [{ id: "dlg0", r: keys[0] }, { id: "dlg1", r: keys[1] }];
@@ -1057,12 +1058,13 @@
     out.push({ id: "next", r: key });
     return withDialog({ dialog: run.dialog, keys: run.keys, focus: run.focus }, out);
   }
-  /* a dish was tapped (or A was pressed on it): name it and say its English, once */
+  /* a dish was tapped (or A was pressed on it): name it and say its English, once. The cursor stays on that
+     dish, so A names it again and the d-pad moves on from there. */
   function pickDish(i) {
     var cur = run.moment;
     if (!cur || cur.kind !== "serve" || !cur.show || !cur.show[i]) return;
     run.serveSel = i;
-    run.keys = false; run.focus = "";
+    run.keys = true; run.focus = "dish" + i;
     sfx("tap");
     say(cur.show[i].item, true);
     render();
@@ -1504,12 +1506,34 @@
     }
     targets = padTargets(drawScreen());
     scr.present();
+    armGuard();
   }
-  /* a screen changed: repaint and start the 400 ms quiet that keeps a hurried second tap from answering the next
-     question (LoLearn.ui.guard) */
+  /* what the screen is showing, for the 400 ms guard: it changes when the step, the part, the question, the
+     checkpoint's line, the serve moment, the phase (ask/fb) or the quit box really changes — and never when a tile
+     is placed, a word picked or a dish named, so those leave the next tap alone. A line of dialogue is not a new
+     screen (tapping through the scene stays quick); a choice, a menu or the meal arriving is. */
+  function screenKey() {
+    if (screen === "title") return "title";
+    if (screen === "phrases") return "phrases";
+    if (screen === "path") return "path";
+    if (!run) return "run";
+    var key = run.step + "|" + (run.part || "") + "|" + (run.dialog ? "dlg" : "-");
+    if (run.step === "drill") key += "|" + (run.drill ? run.drill.index() : 0) + "|" + run.phase;
+    else if (run.step === "play") key += "|" + (run.moment ? run.moment.kind : "") + (run.moment && run.moment.kind === "serve" ? "|" + playDone() : "");
+    else if (run.step === "test") key += "|" + (run.test ? run.test.at : 0);
+    else if (run.step === "warm" && run.warm) key += "|" + run.warm.phase + "|" + run.warm.at;
+    return key;
+  }
+  function armGuard() {
+    var key = screenKey();
+    if (key === guardKey && guard) return;
+    guardKey = key;
+    guard = LoLearn.ui.guard(400);
+  }
+  /* a screen changed: repaint, and let armGuard start the 400 ms quiet only when it really is another screen
+     (LoLearn.ui.guard) */
   function render() {
     paint();
-    guard = LoLearn.ui.guard(400);
     if (wantsFrames()) startFrames(); else stopFrames();
   }
   function wantsFrames() {
@@ -1698,10 +1722,10 @@
   }
   function activate(id) {
     if (!settled || !id) return;
-    if (id === "anywhere") {
-      if (guard && !guard()) return;
-      id = "next";
-    }
+    if (id === "anywhere") id = "next";
+    /* a hurried tap after the screen changed must not answer the next question or skip a card; the quit key is
+       always open, since leaving is never an accident the guard should stop */
+    if (id !== "quit" && guard && !guard()) return;
     if (screen === "title") {
       if (id === "learn") titlePick(0); else if (id === "phrases") titlePick(1);
       return;
@@ -1796,7 +1820,7 @@
         paint();
         return;
       }
-      if (button === "a" || button === "start") { phraseSpeak(PB.sel); return; }
+      if (button === "a" || button === "start") { if (guard && !guard()) return; phraseSpeak(PB.sel); return; }
       if (button === "b") { openTitle(); return; }
       return;
     }
@@ -1829,6 +1853,8 @@
     }
     if (button === "a") {
       var d = run.focus || defaultId();
+      /* the guard covers A as well as a tap; the quit key is the one A never is */
+      if (guard && !guard()) return;
       /* the first A shows the cursor on the first option; it never picks it by surprise */
       if (!run.keys && d && (d.indexOf("opt") === 0 || d.indexOf("tile") === 0 || d.charAt(0) === "L" || d.charAt(0) === "R")) {
         run.keys = true; run.focus = d; paint(); return;
@@ -1880,7 +1906,8 @@
       prog: data.prog.les.slice(), seen: data.seen.slice(), due: dueCount(), unitBadge: unitBadge(),
       goal: LoLearn.progress.goalToday(data.prog.goal, today()),
       streak: LoLearn.srs.liveStreak(data.srs.days, today()),
-      picks: data.picks
+      picks: data.picks, mayTap: !guard || guard(), quitSub: quitSub(), kitQuitSub: TT.quitSub,
+      dialogSub: drawnDialog ? drawnDialog[1] : ""
     };
     if (run) {
       out.kind = run.kind;

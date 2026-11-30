@@ -599,12 +599,33 @@ test("english is a drill type and reply is refused; the lesson needs two other l
   });
   r = run(writeApp(t, [same]));
   assert.equal(r.code, 1);
-  assert.match(r.out, /drill\[0\]: english needs two other lines with a different English and Chinese \(this lesson has 1\)/);
+  assert.match(r.out, /drill\[0\]: english needs two other lines with a different English and a different Chinese \(this lesson has 1\)/);
+});
+
+test("english: two lines that both mean the same cannot both be wrong keys (the Hot / Warm '热的。' case)", (t) => {
+  const lesson = plainLesson({
+    lines: [
+      { who: "barista", en: "Hot or iced?", zh: "热的。" },
+      { who: "you", en: "Hot, please.", zh: "热的。" },
+      { who: "barista", en: "Warm, please.", zh: "热的。" },
+      { who: "you", en: "Two, please.", zh: "两位。" },
+    ],
+    drill: [{ type: "english", line: 1 }],
+    phrases: [{ en: "Hot, please.", zh: "热的。", line: 1 }],
+  });
+  const r = run(writeApp(t, [lesson]));
+  assert.equal(r.code, 1);
+  /* drill.js's englishOptions would keep "Two, please." and drop both "热的。" lines: only two keys */
+  assert.match(r.out, /drill\[0\]: english needs two other lines with a different English and a different Chinese \(this lesson has 1\)/);
 });
 
 test("a scene line puts the meal on the table, as authored", (t) => {
   const lesson = plainLesson({
-    lines: plainLines().concat([{ who: "scene", act: "serve", show: ["drink", "main", { item: "latte" }] }]),
+    lines: plainLines().concat([
+      { who: "you", free: "menu", en: "Drinks", zh: "饮料", say: "I'll have the {item}, please.",
+        options: [{ label: "Iced tea", item: "iced tea" }, { label: "Water", say: "Just water, please." }] },
+      { who: "scene", act: "serve", show: ["drink", { item: "latte" }] },
+    ]),
     drill: [{ type: "english", line: 1 }, { type: "fill", line: 1 }],
     phrases: [{ en: "Hi, what can I get you?", zh: "你好。", line: 0 }],
   });
@@ -612,8 +633,74 @@ test("a scene line puts the meal on the table, as authored", (t) => {
   const r = run(dir);
   assert.equal(r.code, 0, r.out);
   const out = courseOf(dir).lessons[0];
-  assert.deepEqual(out.lines[4], { who: "scene", act: "serve", show: ["drink", "main", { item: "latte" }] }, "the scene line comes through as authored");
-  assert.match(r.out, /u4-1\s+5\s+/, "a scene line counts as one of the lesson's lines");
+  assert.deepEqual(out.lines[5], { who: "scene", act: "serve", show: ["drink", { item: "latte" }] }, "the scene line comes through as authored");
+  assert.match(r.out, /u4-1\s+6\s+/, "a scene line counts as one of the lesson's lines");
+});
+
+test("a serve line may only show a dish the unit's menus can order", (t) => {
+  const menu = () => ({ who: "you", free: "menu", en: "Drinks", zh: "饮料", say: "I'll have the {item}, please.",
+    options: [{ label: "Iced tea", item: "iced tea" }, { label: "Water", say: "Just water, please." }] });
+  const serve = (show) => ({ who: "scene", act: "serve", show });
+  const withMenu = (id, show) => plainLesson({
+    id,
+    lines: plainLines().concat([menu(), serve(show)]),
+    drill: [{ type: "english", line: 1 }, { type: "fill", line: 1 }],
+    phrases: [{ en: "Hi, what can I get you?", zh: "你好。", line: 0 }],
+  });
+  const consumer = (id, show) => plainLesson({
+    id,
+    lines: plainLines().concat([serve(show)]),
+    drill: [{ type: "english", line: 1 }, { type: "fill", line: 1 }],
+    phrases: [{ en: "Hi, what can I get you?", zh: "你好。", line: 0 }],
+  });
+
+  /* the same lesson's own menu fills the key */
+  let r = run(writeApp(t, [withMenu("u4-1", ["drink"])]));
+  assert.equal(r.code, 0, r.out);
+
+  /* so does an earlier lesson's menu in the same unit */
+  r = run(writeApp(t, [
+    plainLesson({ id: "u4-1", lines: plainLines().concat([menu()]) }),
+    consumer("u4-2", ["drink"]),
+  ]));
+  assert.equal(r.code, 0, r.out);
+
+  /* a menu that comes later in the unit cannot fill it */
+  r = run(writeApp(t, [
+    consumer("u4-1", ["drink"]),
+    plainLesson({ id: "u4-2", lines: plainLines().concat([menu()]) }),
+  ]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /course\/u4-1\.json: u4-1: lines\[4\]\.show\[0\]: "drink" is never on the menu here: no free line with an item for it in this lesson or an earlier one of the unit/);
+
+  /* a course with no dessert menu cannot serve a dessert */
+  r = run(writeApp(t, [withMenu("u4-1", ["dessert"])]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /lines\[5\]\.show\[0\]: "dessert" is never on the menu here/);
+
+  /* an option without an item fills nothing (the learner's "just water" is not a dish key) */
+  const noItem = { who: "you", free: "menu", en: "Drinks", zh: "饮料",
+    options: [{ label: "Water", say: "Just water, please." }, { label: "Tea", say: "Tea, please." }] };
+  r = run(writeApp(t, [plainLesson({ lines: plainLines().concat([noItem, serve(["drink"])]) })]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /lines\[5\]\.show\[0\]: "drink" is never on the menu here/);
+});
+
+test('act "serve" belongs to a scene line only', (t) => {
+  const line = plainLesson({
+    lines: plainLines().concat([{ who: "barista", en: "Coming up!", zh: "马上来。", act: "serve" }]),
+  });
+  let r = run(writeApp(t, [line]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /lines\[4\]\.act: act "serve" is the meal arriving: only a \{who: "scene"\} line may use it/);
+
+  const opt = plainLesson({
+    lines: plainLines().concat([{ who: "you", free: "menu", en: "Drinks", zh: "饮料",
+      options: [{ label: "Iced tea", item: "iced tea", act: "serve" }, { label: "Water", say: "Just water, please." }] }]),
+  });
+  r = run(writeApp(t, [opt]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /lines\[4\]\.options\[0\]\.act: act "serve" is the meal arriving: only a \{who: "scene"\} line may use it/);
 });
 
 test("scene lines: act serve, a show of pick keys or known dishes, no sentence, never a target", (t) => {

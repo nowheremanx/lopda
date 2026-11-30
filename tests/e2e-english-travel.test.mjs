@@ -83,9 +83,15 @@ async function seed(p, doc, w = 331, h = 359) {
 const state = (frame) => frame.evaluate(() => window.__et.state());
 const targets = (frame) => frame.evaluate(() => window.__et.targets());
 
-/* a tap on a target by its id: the canvas under the point gets the pointer events a finger sends */
+/* a tap on a target by its id: the canvas under the point gets the pointer events a finger sends. It waits out the
+   screen's 400 ms guard first (a tap inside it is dropped on purpose); tapNow() is the raw tap, for a test that
+   means to land inside the guard. */
 async function tapTarget(frame, id) {
   await frame.waitForFunction((want) => window.__et.targets().some((t) => t.id === want), id, { timeout: 5000 });
+  await frame.waitForFunction(() => window.__et.state().mayTap !== false, null, { timeout: 5000 });
+  await tapNow(frame, id);
+}
+async function tapNow(frame, id) {
   await frame.evaluate((want) => {
     const t = window.__et.targets().find((x) => x.id === want);
     const x = t.r.x + t.r.w / 2, y = t.r.y + t.r.h / 2;
@@ -95,6 +101,21 @@ async function tapTarget(frame, id) {
     el.dispatchEvent(new PointerEvent("pointerdown", o));
     el.dispatchEvent(new PointerEvent("pointerup", o));
   }, id);
+}
+/* a tap at a point, with no wait: a finger that lands the instant the screen changed */
+async function tapPoint(frame, x, y) {
+  await frame.evaluate((a) => {
+    const el = document.elementFromPoint(a.x, a.y);
+    if (!el) throw new Error("nothing at " + a.x + "," + a.y);
+    const o = { clientX: a.x, clientY: a.y, bubbles: true, pointerId: 1 };
+    el.dispatchEvent(new PointerEvent("pointerdown", o));
+    el.dispatchEvent(new PointerEvent("pointerup", o));
+  }, { x, y });
+}
+/* a keyboard press: the harness forwards it to the app's frame; wait out the guard first, as a finger must */
+async function press(frame, p, key) {
+  await frame.waitForFunction(() => window.__et.state().mayTap !== false, null, { timeout: 5000 });
+  await p.keyboard.press(key);
 }
 
 /* the title's menu rolls to a small word before it picks it: a tap on the other key moves the menu, the next picks */
@@ -339,6 +360,8 @@ test("english-travel: 4-1 at 331 x 359: No tip, the drill, the photo card, then 
     "4-1 opens on its warm-up card");
   assert.deepEqual(opening.partRow, ["Warm-up", "Scene", "Practice"], "the row names the three parts");
   assert.deepEqual(opening.partOn, [true, false, false], "the current part is the ink one");
+  assert.equal(opening.quitSub, "This lesson won't be saved", "a lesson's quit box is its own text");
+  assert.equal(opening.kitQuitSub, "This lesson won't be saved", "and the kit's own dialog too");
   opening = await drivePart(frame, opening);
   assert.deepEqual([opening.step, opening.warm.phase, opening.warm.cards], ["warm", "card", 6], "4-1's six warm cards follow");
   let warmCards = 0, warmMatch = false, served = null;
@@ -364,7 +387,7 @@ test("english-travel: 4-1 at 331 x 359: No tip, the drill, the photo card, then 
     onFree: async (st) => {
       if (st.labels.indexOf("No tip") < 0 || st.focus === "opt0") return;
       assert.equal(st.keys, false, "no cursor is shown at first");
-      await p.keyboard.press("x");
+      await press(frame, p, "x");
       await sleep(100);
       const after = await state(frame);
       assert.equal(after.phase, "free", "A only shows the cursor, it does not pick $1");
@@ -497,7 +520,7 @@ test("english-travel: A alone finishes the warm-up match board", { skip, timeout
   await openFromTitle(frame, "learn");
   await tapTarget(frame, "n0");
   await warmToMatch(frame);
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 200; i++) {
     const s = await state(frame);
     if (s.step === "play") break;
     /* a part card ignores A inside its 400 ms guard; the keys alone still carry the lesson on */
@@ -566,9 +589,20 @@ test("english-travel: 4-2's menu card gives every dish a 44 px row, at 331 x 359
       insideTargets(list2, 331, 359);
       tappableTargets(list2, "serve");
       for (const d of list2.filter((x) => /^dish/.test(x.id))) assert.ok(d.r.h >= 43.5, `${d.id} is a finger target`);
-      await tapTarget(frame, "dish2");
+      /* a tapped dish keeps the cursor: A names it again, the d-pad moves on from it */
+      await tapTarget(frame, "dish1");
+      await frame.waitForFunction(() => window.__et.state().dish === "soup of the day", null, { timeout: 5000 });
+      let now = await state(frame);
+      assert.deepEqual([now.keys, now.focus, now.label], [true, "dish1", "soup of the day / 例汤"], "the cursor sits on the dish just named");
+      await press(frame, p, "x");
       await sleep(120);
-      const now = await state(frame);
+      now = await state(frame);
+      assert.deepEqual([now.dish, now.focus], ["soup of the day", "dish1"], "A names the same dish again");
+      await press(frame, p, "ArrowRight");
+      await frame.waitForFunction(() => window.__et.state().focus === "dish2", null, { timeout: 5000 });
+      await press(frame, p, "x");
+      await frame.waitForFunction(() => window.__et.state().dish === "steak", null, { timeout: 5000 });
+      now = await state(frame);
       servedDish = now.dish;
       servedLabel = now.label;
       const label = list2.find((x) => x.id === "dish2");
@@ -626,7 +660,7 @@ test("english-travel: 4-2's meal arrives at 390 x 844: a tap names the dish, Go 
       dish = now.dish;
       label = now.label;
       /* Go on is the key, not a tap on the picture: START does the same */
-      await p.keyboard.press("Enter");
+      await press(frame, p, "Enter");
       await frame.waitForFunction(() => window.__et.state().phase === "line", null, { timeout: 5000 });
     },
     freePick: () => 0
@@ -766,7 +800,49 @@ test("english-travel: the review opens on its card, asks the due phrases by mean
   assert.deepEqual([s.kind, s.total, s.step, s.part], ["review", 3, "part", "review"], "one question per due phrase, after its card");
   assert.deepEqual([s.partName, s.partSub], ["Review", "3 to review today"], "the card says how much is due");
   assert.deepEqual(s.partRow, [], "the review is not one of the lesson's three steps");
-  s = await drivePart(frame, s);
+  assert.equal(s.quitSub, "What you answered is kept", "a review's quit box is not the lesson's");
+  assert.equal(s.kitQuitSub, "What you answered is kept", "and the kit's own dialog says the same");
+  /* the quit box from the card: the same line, and Stay comes back to the card */
+  await p.keyboard.press("z");
+  await frame.waitForFunction(() => window.__et.state().dialog, null, { timeout: 5000 });
+  assert.equal((await state(frame)).quitSub, "What you answered is kept", "the card's quit box keeps the review text");
+  assert.equal((await state(frame)).kitQuitSub, "What you answered is kept", "and so does the kit's");
+  assert.equal((await state(frame)).dialogSub, "What you answered is kept", "the box the card draws says it too");
+  await tapTarget(frame, "dlg0");
+  await frame.waitForFunction(() => !window.__et.state().dialog, null, { timeout: 5000 });
+  /* the 400 ms guard: the card's Continue and, at once, the last option's place. The question must stay unanswered
+     (before the guard the tap answered it and wrote a wrong box into the save). */
+  await frame.waitForFunction(() => window.__et.state().mayTap !== false, null, { timeout: 5000 });
+  const before = await p.evaluate(() => JSON.parse(localStorage.getItem("lopda-dev:english-travel") || "{}")["english-travel-state"]);
+  const both = await frame.evaluate(() => {
+    function tap(rect) {
+      const x = rect.x + rect.w / 2, y = rect.y + rect.h / 2;
+      const el = document.elementFromPoint(x, y);
+      if (!el) return false;
+      const o = { clientX: x, clientY: y, bubbles: true, pointerId: 1 };
+      el.dispatchEvent(new PointerEvent("pointerdown", o));
+      el.dispatchEvent(new PointerEvent("pointerup", o));
+      return true;
+    }
+    const next = window.__et.targets().find((t) => t.id === "next");
+    if (!next || !tap(next.r)) return "no continue";
+    const opts = window.__et.targets().filter((t) => /^opt/.test(t.id));
+    if (!opts.length) return "no options";
+    return tap(opts[opts.length - 1].r) ? "both" : "no option";
+  });
+  assert.equal(both, "both", "the card's Continue and the option under the same thumb were both sent");
+  s = await state(frame);
+  assert.deepEqual([s.step, s.phase, s.index], ["drill", "ask", 0], "the hurried second tap did not answer the first question");
+  const raw = await p.evaluate(() => JSON.parse(localStorage.getItem("lopda-dev:english-travel") || "{}")["english-travel-state"]);
+  assert.deepEqual(raw.srs.boxes, before.srs.boxes, "and nothing was written to the review boxes");
+  /* the review's quit box inside the drill too */
+  await p.keyboard.press("z");
+  await frame.waitForFunction(() => window.__et.state().dialog, null, { timeout: 5000 });
+  assert.equal((await state(frame)).quitSub, "What you answered is kept", "still a review in the drill");
+  assert.equal((await state(frame)).kitQuitSub, "What you answered is kept", "the drill's own dialog too");
+  await tapTarget(frame, "dlg0");
+  await frame.waitForFunction(() => !window.__et.state().dialog, null, { timeout: 5000 });
+  s = await state(frame);
   assert.deepEqual([s.step, s.total], ["drill", 3], "the questions follow the card");
   const types = new Set();
   for (let i = 0; i < 40; i++) {
