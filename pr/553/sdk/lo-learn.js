@@ -608,7 +608,9 @@ var LoLearn = (function () {
         var fy = r.y + sunk, fh = r.h - 2;
         rect(r.x, fy, r.w, fh + (sunk ? 0 : 2), INK);
         if (!inkFace) rect(r.x + 1, fy + 1, r.w - 2, fh - 2, s.wrong || s.right ? MID : PAPER);
-        var ty = fy + Math.floor((fh - 13 * k) / 2) + 1;
+        /* one pixel lower looks centred, as the rule under the face weighs on it; a tight face (under 5 spare rows)
+           goes without it, or a descender ("g", "y") sits on the rule */
+        var pad = fh - 13 * k, ty = fy + Math.floor(pad / 2) + (pad >= 5 ? 1 : 0);
         if (label) center(label, r.x, r.w, ty, inkFace ? PAPER : INK, k);
         /* the marks go over the label, and cover() keeps a fine label from painting over them in present() */
         if (s.right && fh >= 16) { icon("check", r.x + r.w - 15, fy + 4, INK); cover(r.x + r.w - 15, fy + 4, 10, 8); }
@@ -1111,7 +1113,10 @@ var LoLearn = (function () {
       var a = body(s, false);
       a.y += ask(s, a, T.askMatch); a.h -= 17;
       var gap = 6, bw = Math.floor((a.w - 10) / 2);
-      var bh = Math.min(44, Math.max(1, Math.floor((a.h - gap * Math.max(0, n - 1)) / Math.max(1, n))));
+      var rows = function (g) { return Math.min(44, Math.max(1, Math.floor((a.h - g * Math.max(0, n - 1)) / Math.max(1, n)))); };
+      var bh = rows(gap);
+      /* six pairs on the smallest screen: narrower gaps give the keys back the rows a line of text needs */
+      if (bh < 20) { gap = 3; bh = rows(gap); }
       var total = n * bh + Math.max(0, n - 1) * gap, y0 = a.y + Math.max(0, Math.floor((a.h - total) / 2));
       ["L", "R"].forEach(function (side, c) {
         var list = c ? right : left;
