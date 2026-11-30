@@ -13,6 +13,12 @@
 | `registry/apps/english-travel` 1.0.0：先放单元 4「吃」4 课试玩，再补其余 5 单元；场景用代码画，带小动画 | 打字输入、语音识别、考级语法、生词本联动（以后再说） |
 | 随身短语本：学过的说法按单元列出，点一下听 | 联网、AI 线（app 不能用 AI 线，SPEC 决定） |
 
+## 0.1 整门课是一趟纽约之旅（owner 2026-11-30）
+
+旅游篇 = 带用户去纽约玩一趟：落地 JFK、坐地铁和黄色出租车、住酒店、咖啡店、diner、街边餐车和披萨店、逛街、遇到麻烦。
+场景、价格（$，含纽约的销售税）、小费习惯都按纽约来写，让用户提前"经历"一遍真会遇到的事；英国说法只在小知识里顺带提。
+只用真实存在的公共事物（JFK、地铁、黄色出租车、销售税），不用商家的名字和商标。
+
 ## 1. app 长什么样
 
 全屏、手指优先（同 kana 2.0，`"buttons": false`），一张画布，四色，lopix12。最小屏 331×359 → LCD 165×179（3 倍）。
@@ -114,7 +120,7 @@
 
 ## 5. 单元 4「吃」：四课内容（Claude 初稿，待 DeepSeek 挑"不地道"、owner 看中文）
 
-美国场景为主（价格用 $），英国说法放在小知识里。小知识的链接是查到的页面，正式进 JSON 前再打开核对一次。
+纽约场景（价格用 $），英国说法放在小知识里。小知识的链接是查到的页面，正式进 JSON 前再打开核对一次。
 
 ### 4-1 咖啡店点单（scene: cafe）
 
@@ -215,13 +221,15 @@
   | Custom tip（25% / 30%） | 双手合十："You're amazing! Dessert's on me next time!"（你太好了！下次甜点我请！） |
 
   小知识讲清楚：美国坐下吃饭的餐厅，小费是常规（15-20%），和咖啡柜台不一样。
+- 账单上有一行 Tax：纽约市的销售税是 8.875%，菜单上的价格不含税，结账才加上。
+  来源：https://www.nyc.gov/site/finance/business/business-nys-sales-tax.page
 - 说法：Can we get the check, please? · Here you go. · Do you need a receipt?
 - 小知识：美国有人坐下点菜、服务员上菜的餐厅，小费一般是税前 15-20%；英国说 bill 不说 check，账单上常已经加了服务费（service charge），看清楚再给。
   来源：https://emilypost.com/advice/general-tipping-guide 、https://www.which.co.uk/news/article/tipping-do-you-know-where-your-money-really-goes-aPE9G4P9jaoA
 - extra：receipt, tip（tip 应在 5000 内，以工具为准）
 - 题：meaning ×2（4, 6）· reply ×2（1, 6）· fill（0: check）· order（0）· listen（"receipt"）
 
-### 4-4 快餐店（scene: burger）
+### 4-4 快餐店（scene: burger）：柜台点餐，没有小费屏（owner 2026-11-30）
 
 | 谁 | 英文 | 中文 |
 |---|---|---|
