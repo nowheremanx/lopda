@@ -10818,7 +10818,8 @@ test("kana-cards: a missed lesson question shows the answer, comes back at the e
   assert.equal(fb.phase, "fb");
   assert.deepEqual([fb.fb.ok, fb.fb.title, fb.fb.line], [false, "Answer: ", "あ = a"], "the miss shows the right answer");
   assert.equal(fb.total, total + 1, "the missed question comes back once at the end");
-  assert.ok(await f.evaluate(() => window.__kana.targets().every((t) => t.id === "next")), "only the answer bar's key answers now");
+  /* only the answer bar's key, and the screen around it (a tap anywhere goes on, owner 2026-11-30), answer now */
+  assert.deepEqual(await f.evaluate(() => window.__kana.targets().map((t) => t.id)), ["anywhere", "next"], "only going on answers now");
   await tapTarget("next");
   assert.equal(await f.evaluate(() => window.__kana.learn().phase), "ask", "the key moves on");
 

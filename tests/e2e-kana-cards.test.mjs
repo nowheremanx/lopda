@@ -643,3 +643,35 @@ test("kana-cards: writing a kana: watch the order, trace the dots, write it alon
     assert.deepEqual(errors, [], `${lang}: no page errors`);
   }
 });
+
+test("kana-cards: after an answer a tap anywhere goes on, but not one landing straight after the answer; the key stands off the bottom edge", { skip, timeout: 60000 }, async (t) => {
+  const { p, frame, errors } = await open(t, "zh");
+  await setStage(p, frame, 386, 560);
+  await pickHome(p, frame, 0);
+  await frame.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
+  await tapTarget(frame, "n0");
+  await frame.waitForFunction(() => window.__kana.learn().mode === "lesson");
+  /* the intro's key leaves room under it for a thumb */
+  const key = (await frame.evaluate(() => window.__kana.targets())).find((x) => x.id === "next");
+  assert.ok(560 - (key.y + key.h) >= 30, `the key ends ${Math.round(560 - key.y - key.h)} px above the edge`);
+  /* a tap on the empty middle of the screen, off every part */
+  const tapEmpty = () => frame.evaluate(() => {
+    const c = document.querySelector("canvas.learn"), r = c.getBoundingClientRect(), o = { clientX: r.left + 4, clientY: r.top + 60, bubbles: true, pointerId: 1 };
+    c.dispatchEvent(new PointerEvent("pointerdown", o)); c.dispatchEvent(new PointerEvent("pointerup", o));
+  });
+  for (let i = 0; i < 6; i++) {
+    const s = await frame.evaluate(() => window.__kana.learn());
+    if (s.ex.view === "pick" && s.phase === "ask") break;
+    await answerRight(frame);
+  }
+  const before = await frame.evaluate(() => window.__kana.learn());
+  assert.equal(before.ex.view, "pick");
+  await answerRight(frame);
+  await tapEmpty();
+  assert.equal((await frame.evaluate(() => window.__kana.learn())).phase, "fb", "a tap right after the answer is not a second press");
+  await new Promise((r) => setTimeout(r, 450));
+  await tapEmpty();
+  const after = await frame.evaluate(() => window.__kana.learn());
+  assert.deepEqual([after.pos, after.phase], [before.pos + 1, "ask"], "a later tap anywhere goes on");
+  assert.deepEqual(errors, []);
+});
