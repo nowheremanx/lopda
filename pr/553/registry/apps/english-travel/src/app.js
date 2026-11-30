@@ -1,0 +1,1010 @@
+/* English for Travel / 英语·旅游篇: the screens, the input and the save. MIT License.
+   One canvas over the whole stage, in the four tones, with the lopix12 letters of lo-learn's ui (sdk/LO-LEARN.md).
+   A run is one lesson (or the unit test): its scene played through Play (src/play.js), then its drill
+   (src/drill.js), then the photo card that finishes it. Everything a screen shows is drawn from plain data, so
+   window.__et can say where the targets are. ES5 on purpose: the app is inlined into an iframe with no modules. */
+(function () {
+  "use strict";
+
+  var LANG = (typeof PAD !== "undefined" && PAD.lang === "en") ? "en" : "zh";
+  var KEY = "english-travel-state";
+  var SAVE_V = 1;
+  var SAY_GAP = 1100;          /* the runtime lets an app speak once a second; a call sooner is never queued */
+
+  /* every word of the app's own chrome; the course's own Chinese lines stay Chinese in either UI (design 1) */
+  var TXT = {
+    zh: {
+      title: "英语·旅游篇", you: "你", youSay: "你说：",
+      next: "继续", check: "检查", hearWord: "点这里听", noAudio: "不方便听",
+      askMeaning: "选出它的意思", askHear: "听一听，选出这个单词", askWord: "读一读，选出这个单词",
+      askFill: "填上缺的词", right: "对！", answer: "答案：", tapOn: "点一下继续",
+      quitQ: "退出这一课？", quitSub: "这一课的进度不会保存", stay: "继续学", quit: "退出",
+      start: "开始", goalFoot: "今日 {n}/{g}", daysTab: "连续 {n} 天",
+      reviewBtn: "复习 {n}", reviewNone: "复习", soon: "即将推出",
+      unitTest: "关", badge: "单元 4 过关", badgeSub: "四课都演过了",
+      phrasesN: "学会 {n} 个说法", unitPhrases: "四课共 {n} 个说法",
+      toPath: "回到路线", pathTab: "4 吃", unitName: "4 吃",
+      unreadable: "存档读不出来", noVoice: "英语朗读暂不可用；仍可继续学习。",
+      legacy: "此版本不支持英语朗读；仍可继续学习。"
+    },
+    en: {
+      title: "English for Travel", you: "You", youSay: "You say:",
+      next: "Continue", check: "Check", hearWord: "Tap to hear", noAudio: "No audio",
+      askMeaning: "Pick its meaning", askHear: "Listen and pick the word", askWord: "Read it and pick the word",
+      askFill: "Fill in the missing word", right: "Right!", answer: "Answer: ", tapOn: "Tap to go on",
+      quitQ: "Leave this lesson?", quitSub: "This lesson won't be saved", stay: "Stay", quit: "Leave",
+      start: "Start", goalFoot: "Goal {n}/{g}", daysTab: "{n}-day streak",
+      reviewBtn: "{n} to review", reviewNone: "Review", soon: "Coming soon",
+      unitTest: "T", badge: "Unit 4 cleared", badgeSub: "All four lessons played",
+      phrasesN: "{n} new phrases", unitPhrases: "{n} phrases in the unit",
+      toPath: "Back to the path", pathTab: "4 Eating", unitName: "4 Eating",
+      unreadable: "Save can't be read", noVoice: "English speech is unavailable; you can keep studying.",
+      legacy: "English speech needs a newer handheld; keep studying."
+    }
+  }[LANG];
+  var TT = (function () { var t = {}, k; for (k in TXT) if (has(TXT, k)) t[k] = TXT[k]; t.lang = "zh"; return t; })();
+
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function isObj(v) { return !!v && typeof v === "object" && !Array.isArray(v); }
+  function fmt(s, vars) { return String(s).replace(/\{(\w+)\}/g, function (_, k) { return vars && has(vars, k) ? String(vars[k]) : ""; }); }
+  function sfx(name) { if (typeof PAD !== "undefined" && PAD.sfx) PAD.sfx(name); }
+  function clamp(n, lo, hi) { return n < lo ? lo : n > hi ? hi : n; }
+  function today() { return LoLearn.srs.dayKey(new Date()); }
+
+  /* ---------- the course: unit 4's four lessons and the unit test after them ---------- */
+  var LESSONS = (typeof COURSE !== "undefined" && COURSE && Array.isArray(COURSE.lessons)) ? COURSE.lessons : [];
+  var BY_ID = {};
+  LESSONS.forEach(function (l) { if (l && l.id) BY_ID[l.id] = l; });
+  var TEST_ID = "u4-test";
+  var ORDER = LESSONS.map(function (l) { return l.id; }).concat([TEST_ID]);
+  /* the whole trip, unit by unit; units 1-3, 5-6 are signs until their lessons arrive */
+  var TRIP = [
+    { n: 1, zh: "抵达", en: "Arrival" },
+    { n: 2, zh: "出行", en: "Transit" },
+    { n: 3, zh: "酒店", en: "Hotel" },
+    { n: 4, zh: "吃", en: "Eating" },
+    { n: 5, zh: "逛街", en: "Shops" },
+    { n: 6, zh: "麻烦", en: "Trouble" }
+  ];
+
+  /* ---------- the save: {v, srs, prog, picks, seen}; junk is dropped, never written before the first read ---------- */
+  function blank() {
+    return {
+      srs: { boxes: {}, days: { last: "", streak: 0 } },
+      prog: { les: [], goal: { day: "", n: 0 }, log: [] },
+      picks: {}, seen: []
+    };
+  }
+  var data = blank();
+  var loaded = false, settled = false, saveBlocked = false, notice = "";
+  var screen = "path";
+  var PM = { scroll: 0, blink: true, keys: false, focus: "", center: true, maxScroll: 0, path: null };
+  var run = null;
+  var scr = null, canvas = null, targets = [], guard = null;
+  var drag = null, blinkTimer = null, raf = 0, lastPaintAt = 0;
+
+  function readSeen(saved) {
+    var out = [];
+    (Array.isArray(saved) ? saved : []).forEach(function (id) {
+      if (typeof id === "string" && has(BY_ID, id) && out.indexOf(id) < 0) out.push(id);
+    });
+    return out;
+  }
+  function readPicks(saved) {
+    var out = {};
+    if (!isObj(saved)) return out;
+    for (var u in saved) {
+      if (!has(saved, u) || !/^u\d+$/.test(u) || !isObj(saved[u])) continue;
+      var nb = {}, k, n = 0;
+      for (k in saved[u]) {
+        if (!has(saved[u], k)) continue;
+        if (typeof saved[u][k] === "string" && saved[u][k] !== "") { nb[k] = saved[u][k]; n++; }
+      }
+      if (n) out[u] = nb;
+    }
+    return out;
+  }
+  function readDoc(saved) {
+    var out = blank();
+    if (!isObj(saved)) return out;
+    out.srs = LoLearn.srs.read(saved.srs);
+    out.prog = LoLearn.progress.readProgress(saved.prog);
+    /* an id this build's course does not have is junk (a dropped lesson would otherwise never stop counting) */
+    out.prog.les = out.prog.les.filter(function (id) { return ORDER.indexOf(id) >= 0; });
+    out.picks = readPicks(saved.picks);
+    out.seen = readSeen(saved.seen);
+    return out;
+  }
+  function save() {
+    if (!loaded || saveBlocked) return;
+    if (typeof PAD === "undefined" || !PAD.save) return;
+    PAD.save(KEY, {
+      v: SAVE_V,
+      srs: { boxes: data.srs.boxes, days: data.srs.days },
+      prog: { les: data.prog.les, goal: data.prog.goal, log: data.prog.log },
+      picks: data.picks,
+      seen: data.seen
+    });
+  }
+
+  /* ---------- the phone's English voice ----------
+     PAD.say speaks once a second and answers "unavailable" to a call inside that second, so the app never calls
+     twice inside SAY_GAP and never queues: a line that comes too soon is simply not read. Only two misses in a
+     row, each with the gap respected, count as no voice; the session then goes quiet and reading. */
+  var lastSay = -1e9, sayMisses = 0, voiceOk = true;
+  function voiceApi() {
+    return typeof PAD !== "undefined" && !!PAD.say && !!PAD.say.languages && PAD.say.languages.indexOf("en") >= 0;
+  }
+  function hasVoice() { return voiceOk && voiceApi(); }
+  function voiceOn() { return hasVoice() && !!run && !run.noAudio; }
+  function say(text, asked) {
+    if (!text) return;
+    if (!hasVoice()) {
+      if (asked && typeof PAD !== "undefined" && !PAD.say) notice = TXT.legacy;
+      return;
+    }
+    if (!asked && run && run.noAudio) return;
+    var now = Date.now();
+    if (now - lastSay < SAY_GAP) return;          /* never queued: the older line keeps its second */
+    lastSay = now;
+    PAD.say(text, { lang: "en" }).then(function (r) {
+      if (r === "unavailable") {
+        sayMisses += 1;
+        if (sayMisses >= 2) noVoice();
+      } else {
+        sayMisses = 0;
+        voiceOk = true;
+      }
+    }, function () { sayMisses += 1; });
+  }
+  function noVoice() {
+    voiceOk = false;
+    notice = TXT.noVoice;
+    if (!run) return;
+    if (run.step === "drill" && run.phase === "ask") goQuiet();
+    else { run.noAudio = true; render(); }
+  }
+
+  /* ---------- the scene: a 160 x 96 picture drawn every frame while a scene shows ---------- */
+  var PIC = { w: 160, h: 96, px: new Uint8Array(160 * 96) };
+  var PEN = { W: 160, H: 96, buf: PIC.px };
+  function talkNow() {
+    if (!run || run.step !== "play" || !run.moment) return null;
+    if (run.moment.talk) return run.moment.who === "you" ? "you" : run.moment.who;
+    if (Date.now() < run.talkUntil) return run.talkWho;
+    return null;
+  }
+  function drawPicture(name, act, still) {
+    var sc = name ? Scenes[name] : null;
+    if (!sc) return null;
+    PIC.px.fill(3);
+    var t = still ? 0 : Math.max(0, Date.now() - (run ? run.sceneT0 : 0));
+    sc.draw(PEN, t, { talk: still ? null : talkNow(), act: act || "" });
+    return PIC;
+  }
+
+  /* the play's own progress row: the lines behind us out of the lesson's lines */
+  function playTotal() { var l = run && run.playOf ? BY_ID[run.playOf] : null; return l ? l.lines.length : 0; }
+  function playDone() { var t = playTotal(); return run && run.play ? clamp(t - run.play.queue.length, 0, t) : 0; }
+
+  function speakerName(who, lesson) {
+    if (who === "you") return TXT.you;
+    var cast = lesson && isObj(lesson.cast) ? lesson.cast[who] : null;
+    if (!cast) return who || "";
+    return LANG === "en" ? (cast.en || cast.zh || who) : (cast.zh || cast.en || who);
+  }
+  function localized(title) {
+    if (!isObj(title)) return "";
+    return LANG === "en" ? (title.en || title.zh || "") : (title.zh || title.en || "");
+  }
+
+  /* ---------- the lesson run ---------- */
+  function startRun(ids, kind) {
+    stopBlink();
+    run = {
+      kind: kind, ids: ids.slice(), at: 0, step: "play", seed: Math.floor(Math.random() * 1e9),
+      play: null, playOf: "", sceneT0: 0, moment: null, talkUntil: 0, talkWho: null,
+      noAudio: false, dialog: false, keys: false, focus: "",
+      drill: null, ex: null, phase: "ask", fb: null, sel: -1, placed: [], filled: [],
+      res: { right: 0, wrong: 0 }, total: 0, done: 0, act: "", scene: "", photo: null
+    };
+    screen = "run";
+    notice = "";
+    /* a new session listens again: a phone that would not speak last time gets a fresh try, and a runtime with
+       no PAD.say at all goes straight to reading */
+    voiceOk = true; sayMisses = 0; lastSay = -1e9;
+    if (!voiceApi()) run.noAudio = true;
+    startPlay(ids[0]);
+  }
+  function startPlay(id) {
+    var lesson = BY_ID[id];
+    if (!lesson) { leaveRun(); return; }
+    run.playOf = id;
+    run.play = Play.start(lesson, data.picks["u" + lesson.unit] || {}, (run.seed + run.at * 37) >>> 0);
+    run.sceneT0 = Date.now();
+    run.talkUntil = 0; run.talkWho = null;
+    run.dialog = false; run.keys = false; run.focus = "";
+    syncMoment();
+    render();
+  }
+  /* the moment just changed: what the other person says is read once, and their mouth keeps moving a moment */
+  function syncMoment() {
+    var cur = Play.current(run.play);
+    run.moment = cur;
+    if (cur && cur.talk) {
+      run.talkUntil = Date.now() + 1200;
+      run.talkWho = cur.who;
+      if (cur.en) say(cur.en);
+    }
+  }
+  function storePicks() {
+    var lesson = BY_ID[run.playOf];
+    if (!lesson) return;
+    data.picks["u" + lesson.unit] = Play.picks(run.play);
+    save();
+  }
+  function advancePlay(choice) {
+    if (!run || run.step !== "play") return;
+    var before = run.moment;
+    Play.answer(run.play, choice);
+    if (before && before.kind === "free") storePicks();
+    var next = Play.current(run.play);
+    if (next.kind === "end") { endPlay(); return; }
+    syncMoment();
+    render();
+  }
+  function endPlay() {
+    var lesson = BY_ID[run.playOf];
+    var cur = Play.current(run.play);
+    run.act = cur.act || run.act;
+    if (lesson) run.scene = lesson.scene;
+    storePicks();
+    if (run.kind === "test" && run.at < run.ids.length - 1) {
+      run.at += 1;
+      startPlay(run.ids[run.at]);
+      return;
+    }
+    startDrill();
+  }
+
+  /* ---------- the drill: the lesson's questions, a miss asked once more at the end ---------- */
+  function makeSession(pairs, seed) {
+    var list = pairs.slice(), at = 0, misses = [], second = false;
+    return {
+      pair: function () { return at < list.length ? list[at] : null; },
+      answer: function (ok) {
+        if (at >= list.length) return;
+        if (!ok) misses.push(list[at]);
+        at += 1;
+        if (at >= list.length && !second && misses.length) {
+          second = true;
+          var extra = [];
+          misses.forEach(function (m) {
+            var fresh = Drill.again(m.ex, m.lesson, seed + 1, LANG);
+            if (fresh) extra.push({ ex: fresh, lesson: m.lesson });
+          });
+          list = list.concat(extra);
+        }
+      },
+      count: function () { return list.length; },
+      index: function () { return at; }
+    };
+  }
+  function startDrill() {
+    var seed = run.seed + 101, pairs = [];
+    run.ids.forEach(function (id, i) {
+      var lesson = BY_ID[id];
+      if (!lesson) return;
+      Drill.build(lesson, seed + i * 7, LANG).forEach(function (ex) { pairs.push({ ex: ex, lesson: lesson }); });
+    });
+    /* the unit test mixes the four lessons' questions; a lesson keeps its own order */
+    if (run.kind === "test") LoLearn.ex.shuffle(pairs, LoLearn.ex.rng(seed));
+    run.drill = makeSession(pairs, seed);
+    run.step = "drill";
+    run.res = { right: 0, wrong: 0 };
+    run.dialog = false;
+    stopFrames();
+    nextExercise();
+  }
+
+  /* "No audio" (and a phone that will not speak): this session's listening questions are read instead. The word is
+     taken from the lesson line that has it, so the reading question is still about the same sentence. */
+  function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  function splitGaps(text, gaps) {
+    var parts = [], rest = String(text), i;
+    for (i = 0; i < gaps.length; i++) {
+      var g = gaps[i], m = new RegExp("(^|[^A-Za-z0-9'])" + escapeRe(g) + "(?=[^A-Za-z0-9']|$)", "i").exec(rest);
+      if (!m) { parts.push(rest); rest = ""; continue; }
+      var start = m.index + m[1].length;
+      parts.push(rest.slice(0, start));
+      parts.push(null);
+      rest = rest.slice(start + g.length);
+    }
+    parts.push(rest);
+    return parts;
+  }
+  function findingLine(lesson, word) {
+    var lines = lesson && Array.isArray(lesson.lines) ? lesson.lines : [];
+    var re = new RegExp("(^|[^A-Za-z0-9'])" + escapeRe(word) + "(?=[^A-Za-z0-9']|$)", "i");
+    for (var i = 0; i < lines.length; i++) if (lines[i] && re.test(String(lines[i].en || ""))) return lines[i];
+    return null;
+  }
+  function quiet(ex, lesson) {
+    if (!ex || ex.type !== "listen") return ex;
+    var word = String(ex.say || ""), line = findingLine(lesson, word), copy, k;
+    if (!line) {
+      copy = {};
+      for (k in ex) if (has(ex, k)) copy[k] = ex[k];
+      copy.big = word; copy.ask = "askWord"; copy.autoSay = false;
+      return copy;
+    }
+    return {
+      type: "fill", view: "fill", target: ex.target, reading: true,
+      parts: splitGaps(line.en, [word]), gapWords: [word],
+      tiles: ex.options.map(function (o) { return o.text; }),
+      hint: line.zh || "", answer: word
+    };
+  }
+  function goQuiet() {
+    if (!run) return;
+    run.noAudio = true;
+    var pair = run.drill ? run.drill.pair() : null;
+    if (pair && run.ex && run.ex.type === "listen") {
+      run.ex = quiet(pair.ex, pair.lesson);
+      setupAsk();
+    }
+    render();
+  }
+  function setupAsk() {
+    run.phase = "ask"; run.fb = null; run.sel = -1; run.placed = []; run.filled = [];
+    var n = 0, i;
+    if (run.ex && run.ex.view === "fill") (run.ex.parts || []).forEach(function (p) { if (p === null) n++; });
+    for (i = 0; i < n; i++) run.filled.push(null);
+    if (run.ex && run.ex.autoSay) say(run.ex.say);
+  }
+  function nextExercise() {
+    var pair = run.drill ? run.drill.pair() : null;
+    if (!pair) { startPhoto(); return; }
+    run.ex = run.noAudio ? quiet(pair.ex, pair.lesson) : pair.ex;
+    run.total = run.drill.count();
+    run.done = run.drill.index();
+    run.dialog = false; run.keys = false; run.focus = "";
+    setupAsk();
+    render();
+  }
+  function checkDrill(answer) {
+    if (!run || run.step !== "drill" || run.phase !== "ask" || !run.ex) return;
+    var r = LoLearn.ex.check(run.ex, answer);
+    if (r.ok) run.res.right++; else run.res.wrong++;
+    run.drill.answer(r.ok);
+    run.phase = "fb";
+    run.fb = { ok: r.ok, title: r.ok ? TXT.right : TXT.answer, line: r.answer };
+    run.total = run.drill.count();
+    run.done = run.drill.index();
+    run.focus = "next"; run.keys = false;
+    sfx(r.ok ? "ok" : "miss");
+    render();
+  }
+
+  /* ---------- the photo card: the scene at its last act, the lesson, the phrases it gave ---------- */
+  function startPhoto() {
+    var t = today(), count = 0;
+    run.step = "photo";
+    stopFrames();
+    var id = run.kind === "test" ? TEST_ID : run.ids[0];
+    data.prog = LoLearn.progress.finishLesson(data.prog, id, t);
+    run.ids.forEach(function (lid) {
+      var l = BY_ID[lid];
+      if (!l) return;
+      if (data.seen.indexOf(lid) < 0) data.seen.push(lid);
+      (l.phrases || []).forEach(function (p) {
+        if (p && p.id && !data.srs.boxes[p.id]) data.srs.boxes[p.id] = [1, LoLearn.srs.addDays(t, 1)];
+        count++;
+      });
+    });
+    data.srs.days = LoLearn.srs.streakAfter(data.srs.days, t);
+    var first = BY_ID[run.ids[0]] || { title: {} };
+    run.photo = {
+      scene: run.scene || first.scene,
+      act: run.act,
+      title: run.kind === "test" ? TXT.badge : localized(first.title),
+      sub: run.kind === "test" ? TXT.badgeSub : TXT.unitName,
+      line: fmt(run.kind === "test" ? TXT.unitPhrases : TXT.phrasesN, { n: count })
+    };
+    sfx("win");
+    save();
+    render();
+  }
+
+  /* ---------- screens drawn by the app itself ---------- */
+  function topBar(out, total, done) {
+    var col = scr.column(), q = { x: col.x, y: 2, w: 22, h: 22 };
+    scr.icon("x", q.x + 6, q.y + 6, scr.DARK);
+    out.push({ id: "quit", r: q });
+    scr.pips({ x: col.x + 28, y: 10, w: col.w - 28, h: 6 }, total, done);
+  }
+  function withDialog(m, out) {
+    if (!m.dialog) return out;
+    var keys = scr.dialog([TXT.quitQ, TXT.quitSub],
+      [{ label: TXT.stay, primary: true }, { label: TXT.quit }],
+      m.keys ? (m.focus === "dlg1" ? 1 : 0) : -1);
+    return [{ id: "dlg0", r: keys[0] }, { id: "dlg1", r: keys[1] }];
+  }
+  function focusOn(m, id) { return !!m.keys && m.focus === id; }
+
+  /* a free line is a tablet (tip) or a menu card over the scene's lower half: no right answer, at least 44 css px
+     a key (22 LCD px at the smallest stage). The English title stays, the Chinese one too except in the unit test. */
+  function freeView() {
+    var out = [], cur = run.moment, hideZh = run.kind === "test";
+    var total = playTotal(), done = playDone();
+    var col = scr.column(), top = 28;
+    scr.clear();
+    topBar(out, total, done);
+    var picH = Math.min(96, Math.max(40, Math.floor((scr.H - top) * 0.42)));
+    var lesson = BY_ID[run.playOf] || {};
+    var pic = drawPicture(lesson.scene, cur.act, false);
+    scr.image(Math.floor((scr.W - 160) / 2), top, pic, { y: Math.floor((96 - picH) / 2), h: picH });
+    scr.rect(0, top + picH, scr.W, 1, scr.INK);
+    var tab = { x: col.x - 2, y: top + picH - Math.floor(picH / 2), w: col.w + 4, h: scr.H - 4 - (top + picH - Math.floor(picH / 2)) };
+    scr.card(tab);
+    var x = tab.x + 6, w = tab.w - 12;
+    var title = cur.title.en || cur.title.zh || "", sub = hideZh ? "" : (cur.title.zh || "");
+    var ts = Math.min(2, scr.scaleFor(title, w - 4, 2));
+    var blockH = 13 * ts + (sub ? 17 : 0) + 6;
+    var rows = cur.free === "tip" ? chunk(cur.options, 3) : cur.options.map(function (o) { return [o]; });
+    var gap = 5, room = tab.h - 12;
+    var kh = Math.floor((room - blockH - gap * (rows.length - 1)) / Math.max(1, rows.length));
+    kh = Math.max(12, Math.min(26, kh));
+    blockH += rows.length * kh + gap * (rows.length - 1);
+    var y = tab.y + Math.max(6, Math.floor((tab.h - blockH) / 2));
+    scr.center(scr.clip(title, w, 1), x, w, y, scr.INK, ts);
+    y += 13 * ts;
+    if (sub) { scr.center(scr.clip(sub, w, 1), x, w, y + 2, scr.DARK, 1); y += 17; }
+    y += 6;
+    var idx = 0;
+    rows.forEach(function (row) {
+      var kw = Math.floor((w - gap * (row.length - 1)) / Math.max(1, row.length));
+      row.forEach(function (o, j) {
+        var r = { x: x + j * (kw + gap), y: y, w: kw, h: kh };
+        var f = focusOn(run, "opt" + idx);
+        scr.button(r, o.label, { focus: f });
+        if (f) scr.corners(r);
+        out.push({ id: "opt" + idx, r: r });
+        idx++;
+      });
+      y += kh + gap;
+    });
+    return withDialog({ dialog: run.dialog, keys: run.keys, focus: run.focus }, out);
+  }
+  function chunk(list, n) {
+    var out = [], i;
+    for (i = 0; i < list.length; i += n) out.push(list.slice(i, i + n));
+    return out;
+  }
+
+  function photoView() {
+    var p = run.photo || {}, out = [], col = scr.column();
+    scr.clear();
+    var key = { x: col.x, y: scr.H - scr.bottomGap() - 22, w: col.w, h: 22 };
+    var ts = Math.min(2, scr.scaleFor(p.title || "", col.w - 6, 2));
+    var titleH = 13 * ts, subH = p.sub ? 17 : 0, lineH = 17;
+    var chrome = titleH + subH + 6 + 8 + lineH;
+    var ph = Math.max(0, Math.min(96, key.y - 14 - chrome));
+    var blockH = chrome + ph;
+    var y = Math.max(6, Math.min(key.y - 8 - blockH, Math.floor((scr.H - blockH) / 3)));
+    scr.center(scr.clip(p.title || "", col.w, 1), col.x, col.w, y, scr.INK, ts);
+    y += titleH;
+    if (p.sub) { scr.center(scr.clip(p.sub, col.w, 1), col.x, col.w, y + 2, scr.DARK, 1); y += subH; }
+    y += 6;
+    var pic = drawPicture(p.scene, p.act, true);
+    if (pic && ph > 0) {
+      var ix = Math.floor((scr.W - 160) / 2), sh = Math.min(ph, 96);
+      scr.image(ix, y, pic, { y: Math.floor((96 - sh) / 2), h: sh });
+      scr.frame(ix - 2, y - 2, 164, sh + 4, scr.INK, 1);
+    }
+    y += ph + 8;
+    scr.center(scr.clip(p.line || "", col.w, 1), col.x, col.w, y, scr.INK, 1);
+    var f = focusOn({ keys: run.keys, focus: run.focus }, "next");
+    scr.button(key, TXT.toPath, { primary: true, focus: f });
+    out.push({ id: "next", r: key }, { id: "anywhere", r: { x: 0, y: 0, w: scr.W, h: scr.H }, skip: true });
+    return out;
+  }
+
+  /* lo-learn's wrap() counts a space a little narrower than text() draws it, so a line measured just past the
+     box comes back whole and either the card cuts it with an ellipsis or the bubble's line runs over its frame.
+     Break the text ourselves at its spaces (or, for Chinese, at its characters) and hand the view paragraphs that
+     measure inside the box. Only the drawn text changes, never the exercise or the course. */
+  function fitBubble(text) {
+    text = String(text === undefined || text === null ? "" : text);
+    if (!text) return text;
+    var w = Math.max(20, scr.column().w - 12);
+    if (scr.measure(text, 1) <= w) return text;
+    var spaced = text.indexOf(" ") >= 0, units = spaced ? text.split(" ") : Array.from(text);
+    var lines = [], line = "", i;
+    for (i = 0; i < units.length; i++) {
+      var t = line ? line + (spaced ? " " : "") + units[i] : units[i];
+      if (line && scr.measure(t, 1) > w) { lines.push(line); line = units[i]; }
+      else line = t;
+    }
+    if (line) lines.push(line);
+    if (lines.length > 2) return text;     /* a view keeps two lines; never hide a third by breaking it here */
+    return lines.join("\n");
+  }
+  function fitPrompt(text) {
+    var w = Math.max(20, scr.column().w - 14);
+    if (!text || scr.measure(String(text), 1) <= w) return text;
+    var words = String(text).split(" "), lines = [], line = "", i;
+    for (i = 0; i < words.length; i++) {
+      var t = line ? line + " " + words[i] : words[i];
+      if (line && scr.measure(t, 1) > w) { lines.push(line); line = words[i]; }
+      else line = t;
+    }
+    if (line) lines.push(line);
+    return lines.join("\n");
+  }
+  function drillView() {
+    var ex = run.ex;
+    if (!ex) return [];
+    var m = {
+      ex: ex, total: run.total, done: run.done, phase: run.phase, fb: run.fb,
+      sel: run.sel, answer: typeof ex.answer === "number" ? ex.answer : -1,
+      focus: run.keys ? run.focus : "", keys: run.keys, dialog: run.dialog,
+      voice: voiceOn(), placed: run.placed, filled: run.filled
+    };
+    if (ex.view === "fill") {
+      m.parts = ex.parts; m.tiles = ex.tiles; m.ask = TXT.askFill;
+      return LoLearn.views.fill(scr, m, TT);
+    }
+    if (ex.view === "build") return LoLearn.views.build(scr, m, TT);
+    if (ex.view === "reply") {
+      m.line = ex.line || { name: "", en: ex.say || "", zh: "" };
+      m.line = { name: m.line.name, en: fitBubble(m.line.en), zh: fitBubble(m.line.zh) };
+      m.choices = ex.options || [];
+      return LoLearn.views.reply(scr, m, TT);
+    }
+    if (ex.view === "pick" && ex.big) {
+      var copy = {}, k;
+      for (k in ex) if (has(ex, k)) copy[k] = ex[k];
+      copy.big = fitPrompt(ex.big);
+      m.ex = copy;
+    }
+    return LoLearn.views.pick(scr, m, TT);
+  }
+
+  /* ---------- the path ---------- */
+  function phraseIds() {
+    var out = [];
+    LESSONS.forEach(function (l) {
+      (l.phrases || []).forEach(function (p) { if (p && p.id) out.push(p.id); });
+    });
+    return out;
+  }
+  function dueCount() { return LoLearn.srs.dueList(data.srs.boxes, today(), phraseIds(), 0, 0).due.length; }
+  function pathModel() {
+    var done = data.prog.les, t = today(), nx = LoLearn.progress.next(ORDER, done), due = dueCount(), units = [];
+    var streak = LoLearn.srs.liveStreak(data.srs.days, t);
+    TRIP.forEach(function (u) {
+      var name = u.n + " " + (LANG === "en" ? u.en : u.zh), lessons = [];
+      if (u.n === 4) {
+        ORDER.forEach(function (id, i) {
+          var state = done.indexOf(id) >= 0 ? "done" : id === nx ? "now" : "lock";
+          lessons.push({ n: i, label: id === TEST_ID ? TXT.unitTest : String(i + 1), state: state });
+        });
+      } else name += " · " + TXT.soon;
+      units.push({ name: name, lessons: lessons });
+    });
+    return {
+      /* the streak is the top band's chip (a tab that is on is a label, not a target); today's goal and the
+         review key share the foot, so all three fit 165 px */
+      tabs: [{ id: "days", label: fmt(TXT.daysTab, { n: streak }), on: true }],
+      review: { n: due, label: due ? fmt(TXT.reviewBtn, { n: due }) : "" },
+      foot: notice || fmt(TXT.goalFoot, {
+        n: LoLearn.progress.goalToday(data.prog.goal, t),
+        g: LoLearn.progress.GOAL
+      }),
+      units: units
+    };
+  }
+  function drawScreen() {
+    if (screen === "path") {
+      PM.path = pathModel();
+      var res = LoLearn.views.path(scr, PM, TT);
+      if (PM.center) {
+        /* first look: the current stone in the middle. Every stone done means there is no current one, so the
+           last one is used as the anchor (marked for one draw, its own geometry read, then put back). */
+        PM.center = false;
+        var anchor = res.nowY, mark = null, u, ls;
+        if (!anchor) {
+          for (u = PM.path.units.length - 1; u >= 0 && !mark; u--) {
+            ls = PM.path.units[u].lessons;
+            if (ls.length) mark = ls[ls.length - 1];
+          }
+          if (mark) {
+            mark.state = "now";
+            anchor = LoLearn.views.path(scr, PM, TT).nowY;
+            mark.state = "done";
+          }
+        }
+        PM.scroll = Math.max(0, Math.min(res.height - res.view, anchor - Math.floor(res.view / 2)));
+        res = LoLearn.views.path(scr, PM, TT);
+      }
+      PM.maxScroll = Math.max(0, res.height - res.view);
+      return res.targets;
+    }
+    if (!run) return [];
+    if (run.step === "play") {
+      var cur = run.moment;
+      if (cur && cur.kind === "free") return freeView();
+      if (!cur || cur.kind === "end") return [];
+      var lesson = BY_ID[run.playOf] || { cast: {} }, hideZh = run.kind === "test", col = scr.column();
+      var m = {
+        pic: drawPicture(lesson.scene, cur.act, false),
+        line: { name: "", en: "", zh: "" }, choices: [], voice: false,
+        total: playTotal(), done: playDone(), phase: "ask", fb: null, sel: -1, answer: -1,
+        focus: run.keys ? run.focus : "", keys: run.keys, dialog: run.dialog
+      };
+      if (cur.kind === "choice") {
+        m.line = { name: TXT.youSay, en: fitBubble(cur.hint || ""), zh: "" };
+        m.choices = cur.choices;
+      } else if (cur.kind === "oops") {
+        m.line = { name: speakerName(cur.who, lesson), en: fitBubble(cur.en || ""), zh: hideZh ? "" : fitBubble(cur.zh || "") };
+        m.voice = voiceOn() && cur.who !== "you";
+      } else {
+        m.line = { name: speakerName(cur.who, lesson), en: fitBubble(cur.en || ""), zh: hideZh ? "" : fitBubble(cur.zh || "") };
+        m.voice = voiceOn() && cur.who !== "you";
+      }
+      var out = LoLearn.views.scene(scr, m, TT);
+      /* a tall stage leaves paper under the speech box: the lesson's name and the one rule of this screen */
+      if (!m.choices.length && scr.H >= 250) {
+        scr.center(scr.clip(localized(lesson.title), col.w, 1), col.x, col.w, scr.H - 56, scr.DARK, 1);
+        scr.center(TXT.tapOn, col.x, col.w, scr.H - 34, scr.DARK, 1);
+      }
+      return out;
+    }
+    if (run.step === "drill") return drillView();
+    if (run.step === "photo") return photoView();
+    return [];
+  }
+
+  /* ---------- drawing and the frame loop ---------- */
+  function paint() {
+    if (!scr) return;
+    var changed = scr.fit();
+    if (changed && screen === "path") PM.center = true;
+    targets = drawScreen();
+    scr.present();
+  }
+  /* a screen changed: repaint and start the 400 ms quiet that keeps a hurried second tap from answering the next
+     question (LoLearn.ui.guard) */
+  function render() {
+    paint();
+    guard = LoLearn.ui.guard(400);
+    if (wantsFrames()) startFrames(); else stopFrames();
+  }
+  function wantsFrames() { return screen === "run" && !!run && run.step === "play" && !run.dialog; }
+  function startFrames() {
+    if (raf || !wantsFrames()) return;
+    lastPaintAt = 0;
+    raf = requestAnimationFrame(frame);
+  }
+  function stopFrames() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+  function frame(now) {
+    raf = 0;
+    if (typeof document !== "undefined" && document.hidden) return;
+    if (!wantsFrames()) return;
+    if (now - lastPaintAt >= 80) { lastPaintAt = now; paint(); }
+    if (wantsFrames()) raf = requestAnimationFrame(frame);
+  }
+  function startBlink() {
+    if (blinkTimer) return;
+    blinkTimer = setInterval(function () {
+      if (screen !== "path" || (typeof document !== "undefined" && document.hidden)) return;
+      PM.blink = !PM.blink;
+      paint();
+    }, 600);
+  }
+  function stopBlink() { if (blinkTimer) { clearInterval(blinkTimer); blinkTimer = null; } }
+  function openPath() {
+    PM.center = true; PM.scroll = 0; PM.keys = false; PM.focus = "";
+    screen = "path";
+    run = null;
+    stopFrames();
+    startBlink();
+    render();
+  }
+
+  /* ---------- what a target does ---------- */
+  function defaultId() {
+    if (screen === "path") {
+      var nx = LoLearn.progress.next(ORDER, data.prog.les);
+      return nx ? "n" + ORDER.indexOf(nx) : "";
+    }
+    if (!run) return "";
+    if (run.dialog) return "dlg0";
+    if (run.step === "photo") return "next";
+    if (run.step === "play") {
+      var k = run.moment && run.moment.kind;
+      return k === "choice" || k === "free" ? "opt0" : "next";
+    }
+    if (run.phase === "fb") return "next";
+    if (run.ex && run.ex.view === "build") return run.placed.length ? "check" : "tile0";
+    if (run.ex && run.ex.view === "fill") {
+      return run.filled.length && run.filled.indexOf(null) < 0 ? "check" : "tile0";
+    }
+    return "opt0";
+  }
+  function focusIndex() {
+    var want = screen === "path" ? PM.focus : (run ? run.focus : "");
+    for (var i = 0; i < targets.length; i++) if (targets[i].id === want) return i;
+    return -1;
+  }
+  function pathActivate(id) {
+    if (id === "back") { PM.center = true; render(); return; }   /* a title screen arrives in part C */
+    if (id === "review") return;                   /* the review arrives in part C */
+    if (id.indexOf("n") !== 0) return;             /* a tab is a label for now */
+    var n = Number(id.slice(1)), lessonId = ORDER[n];
+    if (!lessonId) return;
+    if (!LoLearn.progress.open(ORDER, data.prog.les, lessonId)) { sfx("err"); return; }
+    sfx("tap");
+    if (lessonId === TEST_ID) startRun(ORDER.slice(0, -1), "test");
+    else startRun([lessonId], "lesson");
+  }
+  function playActivate(id) {
+    var cur = run.moment;
+    if (!cur) return;
+    if (id === "hear") { if (cur.en) say(cur.en, true); return; }
+    if (cur.kind === "choice" || cur.kind === "free") {
+      if (id.indexOf("opt") !== 0) return;
+      var k = Number(id.slice(3));
+      var n = cur.kind === "choice" ? cur.choices.length : cur.options.length;
+      if (k < 0 || k >= n) return;
+      sfx("tap");
+      advancePlay(k);
+      return;
+    }
+    if (id === "next") { sfx("tap"); advancePlay(0); }
+  }
+  function drillActivate(id) {
+    var ex = run.ex;
+    if (id === "hear") { if (ex && ex.say) say(ex.say, true); return; }
+    if (id === "noaudio") { if (run.phase === "ask") { sfx("tap"); goQuiet(); } return; }
+    if (id === "next") { if (run.phase === "fb") nextExercise(); return; }
+    if (run.phase !== "ask" || !ex) return;
+    if (id.indexOf("opt") === 0 && (ex.view === "pick" || ex.view === "reply")) {
+      var k = Number(id.slice(3));
+      if (!(k >= 0 && k < ex.options.length)) return;
+      run.sel = k; run.keys = false;
+      checkDrill(k);
+      return;
+    }
+    if (ex.view === "fill") {
+      if (id.indexOf("tile") === 0) {
+        var t = Number(id.slice(4));
+        if (!(t >= 0 && t < ex.tiles.length) || run.filled.indexOf(t) >= 0) return;
+        var at = run.filled.indexOf(null);
+        if (at < 0) return;
+        run.filled[at] = t; sfx("tap"); render();
+        return;
+      }
+      if (id.indexOf("gap") === 0) {
+        var g = Number(id.slice(3));
+        if (g >= 0 && g < run.filled.length) { run.filled[g] = null; sfx("tick"); render(); }
+        return;
+      }
+      if (id === "check") {
+        if (!run.filled.length || run.filled.indexOf(null) >= 0) { sfx("err"); return; }
+        checkDrill(run.filled.slice());
+        return;
+      }
+    }
+    if (ex.view === "build") {
+      if (id.indexOf("tile") === 0) {
+        var b = Number(id.slice(4));
+        if (!(b >= 0 && b < ex.tiles.length) || run.placed.indexOf(b) >= 0) return;
+        run.placed.push(b); sfx("tap"); render();
+        return;
+      }
+      if (id.indexOf("slot") === 0) {
+        var s = Number(id.slice(4));
+        if (s >= 0 && s < run.placed.length) { run.placed.splice(s, 1); sfx("tick"); render(); }
+        return;
+      }
+      if (id === "check") {
+        if (!run.placed.length) { sfx("err"); return; }
+        checkDrill(run.placed.slice());
+      }
+    }
+  }
+  function leaveRun() {
+    stopFrames();
+    openPath();
+  }
+  function activate(id) {
+    if (!settled || !id) return;
+    if (id === "anywhere") {
+      if (guard && !guard()) return;
+      id = "next";
+    }
+    if (screen === "path") { pathActivate(id); return; }
+    if (!run) return;
+    if (id === "quit") { run.dialog = true; run.keys = false; run.focus = "dlg0"; render(); return; }
+    if (run.dialog) {
+      if (id === "dlg0") { run.dialog = false; run.focus = ""; render(); }
+      else if (id === "dlg1") { leaveRun(); }
+      return;
+    }
+    if (run.step === "play") { playActivate(id); return; }
+    if (run.step === "drill") { drillActivate(id); return; }
+    if (run.step === "photo" && id === "next") { sfx("tap"); leaveRun(); }
+  }
+
+  /* ---------- touch first, then the keys; both read the same targets ---------- */
+  function pointerDown(e) {
+    if (!settled || !scr) return;
+    drag = { p: scr.point(e), scroll: PM.scroll, moved: false };
+  }
+  function pointerMove(e) {
+    if (!drag || screen !== "path") return;
+    var dy = scr.point(e).y - drag.p.y;
+    if (Math.abs(dy) > 4) drag.moved = true;
+    if (drag.moved) {
+      PM.scroll = clamp(Math.round(drag.scroll - dy), 0, PM.maxScroll);
+      paint();
+    }
+  }
+  function pointerUp(e) {
+    var d = drag;
+    drag = null;
+    if (!d || !scr) return;
+    if (d.moved) return;
+    var i = LoLearn.ui.hit(targets, scr.point(e));
+    if (i >= 0) activate(targets[i].id);
+    else paint();
+  }
+  function onKey(button) {
+    if (!settled) return;
+    var dir = button === "up" || button === "down" || button === "left" || button === "right";
+    if (screen === "path") {
+      if (button === "up" || button === "down") {
+        PM.scroll = clamp(PM.scroll + (button === "up" ? -34 : 34), 0, PM.maxScroll);
+        paint();
+        return;
+      }
+      if (dir) {
+        PM.keys = true;
+        var at = focusIndex();
+        var i = LoLearn.ui.nav(targets, Math.max(0, at), button);
+        if (targets[i]) PM.focus = targets[i].id;
+        paint();
+        return;
+      }
+      if (button === "a" || button === "start") { var d = defaultId(); if (d) activate(d); return; }
+      return;
+    }
+    if (!run) return;
+    if (dir) {
+      run.keys = true;
+      var cur = focusIndex();
+      var ni = LoLearn.ui.nav(targets, Math.max(0, cur), button);
+      if (targets[ni]) run.focus = targets[ni].id;
+      paint();
+      return;
+    }
+    if (button === "a") { activate(run.focus || defaultId()); return; }
+    if (button === "b") {
+      if (run.dialog) { activate("dlg0"); return; }
+      if (run.step === "photo") { leaveRun(); return; }
+      if (run.phase === "ask" && run.ex && run.ex.view === "build" && run.placed.length) {
+        run.placed.pop(); sfx("tick"); render(); return;
+      }
+      activate("quit");
+      return;
+    }
+    if (button === "start") {
+      if (run.step === "photo") { activate("next"); return; }
+      if (run.phase === "fb") { activate("next"); return; }
+      if (run.step === "drill" && run.ex) {
+        if (run.ex.view === "build" && run.placed.length) { activate("check"); return; }
+        if (run.ex.view === "fill" && run.filled.length && run.filled.indexOf(null) < 0) { activate("check"); return; }
+      }
+      if (run.step === "play" && run.moment && (run.moment.kind === "line" || run.moment.kind === "oops")) { activate("next"); return; }
+      var d2 = defaultId(); if (d2) activate(d2);
+    }
+  }
+
+  /* ---------- for the e2e: where the targets are and what the app is doing ---------- */
+  function cssTargets() {
+    if (!scr || !canvas) return [];
+    var r = canvas.getBoundingClientRect();
+    var k = scr.u * (scr.cssW / scr.devW);
+    return targets.map(function (t) {
+      return { id: t.id, r: { x: r.left + t.r.x * k, y: r.top + t.r.y * k, w: t.r.w * k, h: t.r.h * k } };
+    });
+  }
+  function summary() {
+    var out = {
+      screen: screen, lesson: "", kind: "", step: "", phase: "", index: 0, total: 0,
+      free: "", options: 0, noAudio: false, dialog: false, voice: hasVoice(),
+      prog: data.prog.les.slice(), seen: data.seen.slice(), due: dueCount(),
+      goal: LoLearn.progress.goalToday(data.prog.goal, today()),
+      streak: LoLearn.srs.liveStreak(data.srs.days, today()),
+      picks: data.picks
+    };
+    if (run) {
+      out.kind = run.kind;
+      out.step = run.step;
+      out.lesson = run.playOf || "";
+      out.noAudio = !!run.noAudio;
+      out.dialog = !!run.dialog;
+      out.index = run.at;
+      out.total = run.ids.length;
+      if (run.step === "play" && run.moment) {
+        var c = run.moment;
+        out.phase = c.kind;
+        out.free = c.free || "";
+        out.options = (c.kind === "choice" ? c.choices : c.kind === "free" ? c.options : []).length;
+      } else if (run.step === "drill") {
+        out.phase = run.phase;
+        out.type = run.ex ? run.ex.type : "";
+        out.index = run.drill ? run.drill.index() : 0;
+        out.total = run.drill ? run.drill.count() : 0;
+        out.placed = run.placed.slice();
+        out.filled = run.filled.slice();
+      } else if (run.step === "photo") out.phase = "photo";
+    }
+    return out;
+  }
+
+  /* ---------- boot ---------- */
+  canvas = document.createElement("canvas");
+  canvas.className = "learn";
+  document.getElementById("stage").appendChild(canvas);
+  scr = LoLearn.ui.create(canvas, { font: (typeof LoTitle !== "undefined" && LoTitle.fontData) ? LoTitle.fontData() : null });
+  canvas.addEventListener("pointerdown", pointerDown);
+  canvas.addEventListener("pointermove", pointerMove);
+  canvas.addEventListener("pointerup", pointerUp);
+  canvas.addEventListener("pointercancel", function () { drag = null; });
+
+  function relayout() {
+    if (!scr || !settled) return;
+    paint();
+    if (screen === "path") startBlink();
+  }
+  window.addEventListener("resize", relayout);
+  if (typeof window.ResizeObserver === "function") new window.ResizeObserver(relayout).observe(document.documentElement);
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState !== "visible") { stopFrames(); return; }
+    relayout();
+    if (wantsFrames()) { paint(); startFrames(); }
+  });
+  if (typeof PAD !== "undefined" && PAD.on) PAD.on("press", onKey);
+  else document.addEventListener("keydown", function (e) {
+    var k = e.key;
+    if (k.indexOf("Arrow") === 0) { e.preventDefault(); onKey(k.slice(5).toLowerCase()); }
+    else if (k === "x" || k === "X") { e.preventDefault(); onKey("a"); }
+    else if (k === "z" || k === "Z") { e.preventDefault(); onKey("b"); }
+    else if (k === "Enter") { e.preventDefault(); onKey("start"); }
+  }, false);
+  document.documentElement.lang = LANG === "en" ? "en" : "zh-CN";
+
+  window.__et = { targets: cssTargets, state: summary };
+
+  render();
+  startBlink();
+  if (typeof PAD !== "undefined" && PAD.load) {
+    PAD.load(KEY).then(function (saved) {
+      /* a save from a newer build is read as far as this one knows, and never written over */
+      if (saved && typeof saved.v === "number" && saved.v > SAVE_V) saveBlocked = true;
+      data = readDoc(saved);
+      loaded = true; settled = true;
+      render();
+    }, function () {
+      /* never write over a save that could not be read; loaded stays false */
+      settled = true;
+      notice = TXT.unreadable;
+      render();
+    });
+  } else {
+    loaded = true; settled = true; render();
+  }
+})();
