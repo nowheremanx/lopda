@@ -54,6 +54,8 @@
 
 - `who: "you"` 是学习者的台词。带 `wrong` 的台词在演的时候变成选择题：正确的那句 + `wrong` 里的 1-2 句，顺序打乱。
   选错 → 先演 `oops`（场景里的小后果），再给出正确说法，再选一次。不扣命，不计分，只记"这句错过"。
+- `free`：自由选择，没有对错（owner 2026-11-30：小费屏）。`{"who": "you", "free": "tip", "en": "...", "zh": "...", "options": [{"label": "$1", "react": {"who": "barista", "en": "Thanks! Have a nice day!", "zh": "..."}, "act": "smile"}]}`。
+  选项画成一块面朝你的平板（`free` 的名字决定画法，目前只有 `tip`），选哪个就演对应的 `react`，然后继续，不计入练习和复习。
 - `gap`：挖空填词用的词（一句最多两个），题库里另放 2 个干扰词（工具从同课其他词里挑）。
 - `phrases`：这一课收进短语本的说法，`line` 指向对话里的出处。复习的单位是说法，id = `<课 id>.<序号>`，永不重用。
 - `tip`：一条文化/用语小知识，只写事实，用自己的话，**必须有 `src` 链接**。
@@ -132,6 +134,17 @@
   - "Can I get a medium latte?" ← "I want big cold coffee." → 店员："One extra large iced coffee, coming up!"（一杯超大杯冰咖啡，马上好！）
   - "To go, please." ← "Go, please." → 店员："Uh... you want to leave?"（呃……你要走了？）
   - "It's Lin." ← "I'm fine, thank you." → 店员："Great! And your name is...?"（好呀！那你叫什么？）
+- **小费屏（owner 2026-11-30，有点讽刺现在的小费风气）**：付款时店员把平板转过来，屏上 "Add a tip?"，咖啡 $4.50，
+  第一行 $1 / $2 / $3，第二行 Custom tip / No tip，真的可以点：
+
+  | 你点 | 店员的反应 |
+  |---|---|
+  | No tip | 照样热情："No problem! Have a nice day!"（没关系！祝你愉快！） |
+  | $1 | "Thanks! Have a nice day!" |
+  | $2 / $3 | "Aw, thank you so much!"（哇，太谢谢了！）眼睛笑成弯弯 |
+  | Custom tip | 平板换成 $5 / $10 / $20：$5 "Wow, thanks!"；$10 / $20 "Oh my gosh! You're the best!"（天哪！你最好了！），头顶冒小星星 |
+
+  这一步没有对错，不进练习。小知识里顺带说一句：柜台点单的小费是自愿的。
 - 说法：Can I get ..., please? · For here or to go? · To go, please. · Can I pay by card?
 - 小知识：美国说 to go / takeout，英国常说 take away，店员会问 "Eat in or take away?"。
   来源：https://www.oxfordlearnersdictionaries.com/definition/english/takeaway
@@ -178,6 +191,8 @@
 - 选择：
   - "Can we get the check, please?" ← "Money, please." → 服务员："You want me to give you money?"（你要我给你钱？）
   - "Yes, please." ← "Yes, I receipt." → 服务员笑："Okay... here's your receipt."（好吧……这是小票。）
+- 刷卡机上同样是可以点的小费屏（`free: "tip"`）：15% / 18% / 20% / Custom tip / No tip。这里是坐下吃饭，No tip 时服务员仍然客气地说
+  "Thank you, have a good night."，但小知识讲清楚：美国坐下吃饭的餐厅，小费是常规（15-20%），和咖啡柜台不一样。
 - 说法：Can we get the check, please? · Here you go. · Do you need a receipt?
 - 小知识：美国有人坐下点菜、服务员上菜的餐厅，小费一般是税前 15-20%；英国说 bill 不说 check，账单上常已经加了服务费（service charge），看清楚再给。
   来源：https://emilypost.com/advice/general-tipping-guide 、https://www.which.co.uk/news/article/tipping-do-you-know-where-your-money-really-goes-aPE9G4P9jaoA
