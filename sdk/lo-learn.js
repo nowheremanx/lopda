@@ -1,4 +1,4 @@
-/* lo-learn.js 0.1.1: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
+/* lo-learn.js 0.2.0: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
  *
  * Five parts, one file, no DOM outside a canvas and no PAD: the app keeps its own buttons and passes in plain models.
  *
@@ -7,6 +7,16 @@
  *   LoLearn.ex        the exercises: a type registry, a seeded rng, make / check / scored
  *   LoLearn.ui        one canvas in the four tones, the lopix12 letters, text wrapping and the parts of a screen
  *   LoLearn.views     the screens: intro, pick, match, build, done, path, and the new scene, reply and fill
+ *
+ * 0.2.0, the lesson screens' fixes from the kana course (docs/decisions.md section 86): a line drawn at scale 2
+ * or more (or at scale 1 when the call asks for {fine: true}) is typed in the phone's own font at the device's
+ * resolution and cut to one tone, over the LCD picture in present(); the bitmaps stay for measuring. cover() hides
+ * only the part of such a line under something drawn later (the answer bar, the path's bands), and only the dimmed
+ * dialog stamps the letters back to dots (flatten), since the dim must show through them. The keys at the foot of a
+ * screen stand off the bottom edge (bottomGap), where a thumb going for the phone's HOME would land; views with a
+ * continue key also return a full-screen "anywhere" target, listed last, that hit() takes only when no other part
+ * is under the point; pick offers a "noaudio" way out of a listening question; and LoLearn.ui.guard(ms) keeps a
+ * tap from counting just after a screen changed.
  *
  * The letters come from the shared font block: lo-learn needs lo-title's data-lo-title block for its font block.
  * tools/bundle-app.mjs still writes that font block after the later of the lo-game and lo-title blocks; an app
@@ -27,7 +37,7 @@
  */
 var LoLearn = (function () {
   "use strict";
-  var VERSION = "0.1.1";
+  var VERSION = "0.2.0";
   var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -323,8 +333,16 @@ var LoLearn = (function () {
     function create(canvas, opts) {
       var o = opts || {};
       var font = o.font || (typeof LoTitle !== "undefined" && LoTitle.fontData ? LoTitle.fontData() : null);
+      /* the faces fine text is typed in, a CSS font-family list each: a course may pass its own three; Latin is
+         never a Japanese face by default, since the kit serves any course */
+      var FF = o.fineFonts || {}, FINE = {
+        latin: typeof FF.latin === "string" && FF.latin ? FF.latin : '"Helvetica Neue","Arial",sans-serif',
+        kana: typeof FF.kana === "string" && FF.kana ? FF.kana : '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP","Noto Sans JP",sans-serif',
+        han: typeof FF.han === "string" && FF.han ? FF.han : '"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif'
+      };
       var ctx = canvas.getContext("2d");
-      var S = { W: 0, H: 0, u: 1, devW: 0, devH: 0, cssW: 0, cssH: 0, buf: null, img: null, px: null };
+      var S = { W: 0, H: 0, u: 1, devW: 0, devH: 0, cssW: 0, cssH: 0, buf: null, img: null, px: null, fine: [] };
+      var MASKS = {}, scratch = null, scratchCtx = null;
       var COLORS = RGB.map(function (c) { return (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]; });
 
       /* size the canvas to its box; true when the LCD grid changed and everything must be drawn again */
@@ -354,7 +372,83 @@ var LoLearn = (function () {
           var y0 = ly * u, y1 = ly === S.H - 1 ? S.devH : y0 + u;
           for (y = y0; y < y1; y++) S.px.set(row, y * S.devW);
         }
+        S.fine.forEach(fineOut);
         ctx.putImageData(S.img, 0, 0);
+      }
+
+      /* ---- fine letters: a whole line typed at the device's resolution, kept as a one-bit mask ----
+         The LCD is only about 165 dots wide, so a letter drawn two or three times its size is a block of device
+         pixels to a dot and reads as blocks. Such a line is typed in the phone's own font over the LCD picture in
+         present(), thresholded at alpha 128 into one tone: still four tones, no grey edges, just finer strokes.
+         The bitmaps stay for measuring, so centring and wrapping do not change. */
+      var KANA_RE = /[\u3040-\u30ff]/, HAN_RE = /[\u3400-\u9fff\uff00-\uffef]/;
+      function fineFont(str, px) {
+        /* the line's face by its script: kana, else Han, else Latin */
+        var fam = KANA_RE.test(str) ? FINE.kana : HAN_RE.test(str) ? FINE.han : FINE.latin;
+        return "600 " + px + "px " + fam;
+      }
+      /* the line's mask: typed at w x h device pixels in the phone font's own spacing (letter by letter, the narrow
+         ones came out spaced and sized unlike the rest), centred on the box lopix12 measures for it. slack is the
+         room on each side the line may spill into; past that it is scaled down. */
+      function mask(str, w, h, slack) {
+        var key = str + "|" + w + "|" + h + "|" + slack;
+        if (MASKS[key]) return MASKS[key];
+        if (!scratch) { scratch = document.createElement("canvas"); scratch.width = 8; scratch.height = 8; }
+        var cw = w + 2 * slack;
+        if (scratch.width < cw || scratch.height < h) { scratch.width = Math.max(scratch.width, cw); scratch.height = Math.max(scratch.height, h); scratchCtx = null; }
+        /* read back often: on iPhone a canvas kept on the GPU makes every getImageData a slow trip */
+        var c = scratchCtx || (scratchCtx = scratch.getContext("2d", { willReadFrequently: true }));
+        c.clearRect(0, 0, cw, h);
+        /* a kana fills most of its square cell; a Latin letter's cell is a lopix12 cell, whose letters stand about 9 of 13 */
+        var kana = KANA_RE.test(str) || HAN_RE.test(str), px = Math.round(h * (kana ? 0.86 : 0.92));
+        c.font = fineFont(str, px);
+        var tw = c.measureText(str).width;
+        if (tw > cw) { px = Math.max(1, Math.floor(px * cw / tw)); c.font = fineFont(str, px); }
+        c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#1f2a14";
+        c.fillText(str, cw / 2, h / 2 + (kana ? 0 : h * 0.04));
+        var d = c.getImageData(0, 0, cw, h).data, bits = new Uint8Array(cw * h);
+        for (var i = 0; i < cw * h; i++) bits[i] = d[i * 4 + 3] >= 128 ? 1 : 0;
+        MASKS[key] = { w: cw, h: h, bits: bits, ox: slack };
+        return MASKS[key];
+      }
+      function fineOut(f) {
+        var u = S.u, x0 = Math.round(f.x * u), y0 = Math.round(f.y * u), slack = Math.round(f.k * u);
+        var m = mask(f.str, Math.max(1, Math.round(f.w * u)), Math.max(1, Math.round(f.h * u)), slack);
+        var col = COLORS[f.t], cuts = (f.cuts || []).map(function (r) {
+          return { x0: Math.round(r.x * u), y0: Math.round(r.y * u), x1: Math.round((r.x + r.w) * u), y1: Math.round((r.y + r.h) * u) };
+        });
+        x0 -= m.ox;
+        for (var j = 0; j < m.h; j++) {
+          var yy = y0 + j;
+          if (yy < 0 || yy >= S.devH) continue;
+          for (var i = 0; i < m.w; i++) {
+            var xx = x0 + i;
+            if (!m.bits[j * m.w + i] || xx < 0 || xx >= S.devW) continue;
+            var hidden = false;
+            for (var q = 0; q < cuts.length; q++) { var c = cuts[q]; if (xx >= c.x0 && xx < c.x1 && yy >= c.y0 && yy < c.y1) { hidden = true; break; } }
+            if (!hidden) S.px[yy * S.devW + xx] = col;
+          }
+        }
+      }
+      /* something drawn over a rect hides the fine letters' part under it, and the rest stays fine: a key half
+         under the answer bar keeps its smooth letters above the bar */
+      function cover(x, y, w, h) {
+        S.fine.forEach(function (f) {
+          if (f.x - f.k < x + w && f.x + f.w + f.k > x && f.y < y + h && f.y + f.h > y) (f.cuts || (f.cuts = [])).push({ x: x, y: y, w: w, h: h });
+        });
+      }
+      /* the fine letters inside a rect go back to dots, so what is drawn next covers them: only the dimmed dialog
+         does this, since its dim must show through the letters */
+      function flatten(x, y, w, h) {
+        var keep = [];
+        S.fine.forEach(function (f) {
+          if (f.x < x + w && f.x + f.w > x && f.y < y + h && f.y + f.h > y) f.dots.forEach(function (d) { stamp(d.g, d.bx, d.by, f.k, f.t); });
+          else keep.push(f);
+        });
+        S.fine = keep;
+      }
+      function stamp(g, x, y, k, t) {
+        if (g.bits) for (var r = 0; r < g.h; r++) for (var q = 0; q < g.w; q++) if (g.bits[r * g.w + q]) rect(x + q * k, y + r * k, k, k, t);
       }
 
       /* a pointer event to LCD pixels */
@@ -363,7 +457,7 @@ var LoLearn = (function () {
         return { x: (e.clientX - r.left) * (S.devW / r.width) / S.u, y: (e.clientY - r.top) * (S.devH / r.height) / S.u };
       }
 
-      function clear(t) { S.buf.fill(t === undefined ? PAPER : t); }
+      function clear(t) { S.buf.fill(t === undefined ? PAPER : t); S.fine = []; }
       function rect(x, y, w, h, t) {
         var x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y));
         var x1 = Math.min(S.W, Math.floor(x + w)), y1 = Math.min(S.H, Math.floor(y + h));
@@ -388,16 +482,23 @@ var LoLearn = (function () {
         chars.forEach(function (ch) { w += (glyph(font, ch).w + 1) * k; });
         return chars.length ? w - k : 0;
       }
-      function text(str, x, y, t, s) {
-        var k = s || 1, cx = Math.round(x);
+      function text(str, x, y, t, s, opts) {
+        var k = s || 1, x0 = Math.round(x), cx = x0, o = opts || {}, dots = [];
+        /* fine letters need a document to type in; the tests' fake one has none, and get the dots. Scale 2 and up
+           is fine by default; at scale 1 the call has to ask ({fine: true}) */
+        var fine = typeof document !== "undefined" && !!document.createElement && (k >= 2 || o.fine) && String(str).trim() !== "";
         Array.from(String(str)).forEach(function (ch) {
           var g = glyph(font, ch);
-          if (g.bits) for (var r = 0; r < g.h; r++) for (var q = 0; q < g.w; q++) if (g.bits[r * g.w + q]) rect(cx + q * k, y + r * k, k, k, t);
+          if (fine) dots.push({ g: g, bx: cx, by: y });
+          else stamp(g, cx, y, k, t);
           cx += (g.w + 1) * k;
         });
+        /* the dots are kept for flatten(), which turns the line back into them; the record is on whole LCD pixels,
+           as the dot path's rect() is */
+        if (fine) S.fine.push({ str: String(str), x: Math.floor(x0), y: Math.floor(y), w: Math.max(1, cx - k - x0), h: 13 * k, t: t, k: k, dots: dots });
         return cx;
       }
-      function center(str, x, w, y, t, s) { text(str, x + Math.floor((w - measure(str, s)) / 2), y, t, s); }
+      function center(str, x, w, y, t, s, opts) { text(str, x + Math.floor((w - measure(str, s)) / 2), y, t, s, opts); }
       /* the biggest whole scale (up to max) at which str fits in w */
       function scaleFor(str, w, max) {
         for (var k = max; k > 1; k--) if (measure(str, k) <= w) return k;
@@ -476,8 +577,8 @@ var LoLearn = (function () {
       }
 
       /* a pressable key: an ink outline and a 2-pixel ink edge under the face, like the handheld's own rubber keys.
-         st: { focus, primary (ink face), off (dithered, cannot be pressed), down (sunk), right (ink), wrong (struck
-         out), scale } */
+         st: { focus, primary (ink face), off (dithered, cannot be pressed), down (sunk), right (a tick in the corner),
+         wrong (struck out), scale } */
       function button(r, label, st) {
         var s = st || {}, k = s.scale || 1;
         if (s.off) {
@@ -487,13 +588,17 @@ var LoLearn = (function () {
           if (s.focus) corners(r, DARK);
           return;
         }
-        var sunk = s.down ? 2 : 0, inkFace = s.primary || s.right;
+        /* an answer that was right is marked like a wrong one, mid face, with a tick in its corner instead of the
+           strike (owner, 2026-11-30: an ink face for right was too heavy) */
+        var sunk = s.down ? 2 : 0, inkFace = s.primary;
         var fy = r.y + sunk, fh = r.h - 2;
         rect(r.x, fy, r.w, fh + (sunk ? 0 : 2), INK);
-        if (!inkFace) rect(r.x + 1, fy + 1, r.w - 2, fh - 2, s.wrong ? MID : PAPER);
+        if (!inkFace) rect(r.x + 1, fy + 1, r.w - 2, fh - 2, s.wrong || s.right ? MID : PAPER);
         var ty = fy + Math.floor((fh - 13 * k) / 2) + 1;
         if (label) center(label, r.x, r.w, ty, inkFace ? PAPER : INK, k);
-        if (s.wrong) rect(r.x + 3, fy + Math.floor(fh / 2), r.w - 6, 1, INK);
+        /* the marks go over the label, and cover() keeps a fine label from painting over them in present() */
+        if (s.right && fh >= 16) { icon("check", r.x + r.w - 15, fy + 4, INK); cover(r.x + r.w - 15, fy + 4, 10, 8); }
+        if (s.wrong) { rect(r.x + 3, fy + Math.floor(fh / 2), r.w - 6, 1, INK); cover(r.x + 3, fy + Math.floor(fh / 2), r.w - 6, 1); }
         if (s.focus) corners(r);
       }
 
@@ -509,7 +614,8 @@ var LoLearn = (function () {
         for (var j in s) if (has(s, j) && j !== "lines") face[j] = s[j];
         button(r, "", face);
         var lh = 13, y = r.y + Math.floor((r.h - 2 - lh * lines.length) / 2) + 1;
-        var fg = s.primary || s.right ? PAPER : s.off ? MID : INK;
+        /* a right answer is INK on the MID face, as button() draws a one-line one; only a primary key's face is ink */
+        var fg = s.primary ? PAPER : s.off ? MID : INK;
         for (var i = 0; i < lines.length; i++) center(clip(lines[i], r.w - 10, 1), r.x, r.w, y + i * lh, fg, 1);
         return lines;
       }
@@ -547,6 +653,8 @@ var LoLearn = (function () {
         }
         /* a "<" of pixels: the path's back key, so no glyph has to be in the font block */
         if (name === "back") for (i = 0; i < 6; i++) { dot(x + 6 - i, y + 5 + i, c); dot(x + 6 - i, y + 1 + i, c); }
+        /* a tick, two dots thick, in a 10 x 8 box: the corner of an answer that was right */
+        if (name === "check") for (i = 0; i < 4; i++) { rect(x + i, y + 3 + i, 2, 2, c); rect(x + 3 + i * 2, y + 6 - i * 2, 2, 2, c); rect(x + 4 + i * 2, y + 5 - i * 2, 2, 2, c); }
       }
 
       /* tiles laid left to right, wrapping, centred on each row; returns each tile's rect */
@@ -580,20 +688,28 @@ var LoLearn = (function () {
         return 7 * (w + 2) - 2;
       }
 
-      /* the answer bar: rises over the bottom of the screen after a check. Right is ink with paper letters, wrong is
-         paper under a dithered ink edge, so the two read apart at a glance. Returns the continue key's rect. */
+      /* the answer bar: rises over the bottom of the screen after a check. Right and wrong are both paper under an
+         ink top line, since an ink bar for right was too heavy (owner, 2026-11-30); right has a tick before its
+         word, wrong a dithered edge, so the two read apart at a glance. Returns the continue key's rect. */
       function feedback(ok, title, line, keyLabel, focus) {
-        var h = 52, y = S.H - h;
-        if (ok) rect(0, y, S.W, h, INK);
-        else { rect(0, y, S.W, h, PAPER); rect(0, y, S.W, 2, INK); dither(0, y + 2, S.W, 2, INK); }
-        var col = column(), fg = ok ? PAPER : INK;
-        var tx = text(title, col.x, y + 6, fg, 1);
-        if (line) text(clip(line, col.x + col.w - tx - 6, 1), tx + 6, y + 6, ok ? MID : DARK, 1);
-        var key = { x: col.x, y: S.H - 26, w: col.w, h: 22 };
-        if (ok) { rect(key.x, key.y, key.w, key.h - 2, PAPER); frame(key.x, key.y, key.w, key.h - 2, PAPER); center(keyLabel, key.x, key.w, key.y + 4, INK, 1); if (focus) corners(key, PAPER); }
-        else button(key, keyLabel, { primary: true, focus: focus });
+        /* the key stands off the bottom edge, where a thumb going for the phone's own HOME would land; the bar
+           still reaches the edge */
+        var gap = bottomGap(), h = 52 + gap, y = S.H - h;
+        cover(0, y, S.W, h);
+        rect(0, y, S.W, h, PAPER); rect(0, y, S.W, 2, INK);
+        if (!ok) dither(0, y + 2, S.W, 2, INK);
+        var col = column(), tx = col.x;
+        if (ok) { icon("check", tx, y + 8, INK); tx += 16; }
+        tx = text(title, tx, y + 6, INK, 1);
+        if (line) text(clip(line, col.x + col.w - tx - 6, 1), tx + 6, y + 6, DARK, 1);
+        var key = { x: col.x, y: S.H - gap - 22, w: col.w, h: 22 };
+        button(key, keyLabel, { primary: true, focus: focus });
         return key;
       }
+
+      /* how far the keys at the foot of a screen stand off its bottom edge: on a phone the HOME key sits just
+         below, and a key flush with the edge sends a hurried thumb out of the app (owner, 2026-11-30) */
+      function bottomGap() { return S.H >= 240 ? 18 : 4; }
 
       /* the content column: the whole width on a phone, never wider than 220 on a big window */
       function column() {
@@ -603,6 +719,7 @@ var LoLearn = (function () {
 
       /* a box over the dimmed screen with a line or two and a row of keys; returns the keys' rects */
       function dialog(lines, keys, focus) {
+        flatten(0, 0, S.W, S.H);
         dither(0, 0, S.W, S.H, MID);
         var col = column(), w = Math.min(col.w, 150), h = 22 + lines.length * 15 + 24, x = Math.floor((S.W - w) / 2), y = Math.floor((S.H - h) / 2);
         card({ x: x, y: y, w: w, h: h });
@@ -619,7 +736,7 @@ var LoLearn = (function () {
       /* a picture in tone indices, one LCD pixel a picture pixel: img {w, h, px}, crop {y, h} takes a band.
          Tone values outside 0-3 leave the screen alone, so a hollow picture (255) shows paper. */
       function image(x, y, img, crop) {
-        var cx = Math.round(x), cy = Math.round(y);
+        var cx = Math.floor(x), cy = Math.floor(y);
         if (!img || !isInt(img.w) || !isInt(img.h) || !img.px || img.w < 1 || img.h < 1) return { x: cx, y: cy, w: 0, h: 0 };
         var top = crop && isFinite(crop.y) ? Math.max(0, Math.floor(crop.y)) : 0;
         var rows = crop && isFinite(crop.h) ? Math.floor(crop.h) : img.h;
@@ -666,7 +783,8 @@ var LoLearn = (function () {
            those pieces (plus fixed-width blanks) into lines, for a view that draws a sentence with gaps in it */
         pieces: piecesOf, layout: layout,
         button: button, choice: choice, pips: pips, card: card, icon: icon, flow: flow, stat: stat,
-        week: weekRow, feedback: feedback, column: column, dialog: dialog, image: image, bubble: bubble
+        week: weekRow, feedback: feedback, column: column, dialog: dialog, image: image, bubble: bubble,
+        bottomGap: bottomGap, flatten: flatten, cover: cover
       };
     }
 
@@ -687,16 +805,31 @@ var LoLearn = (function () {
       return best;
     }
 
-    /* the target under an LCD point, a little forgiving at the edges */
+    /* the target under an LCD point, a little forgiving at the edges. "anywhere" is the screen-wide way on that
+       views with a continue key add last: a real key under the point wins, and "anywhere" answers only when
+       nothing else does. */
     function hit(targets, p) {
+      var anywhere = -1;
       for (var i = targets.length - 1; i >= 0; i--) {
-        var r = targets[i].r;
-        if (p.x >= r.x - 2 && p.x < r.x + r.w + 2 && p.y >= r.y - 2 && p.y < r.y + r.h + 2) return i;
+        var t = targets[i], r = t.r;
+        if (!(p.x >= r.x - 2 && p.x < r.x + r.w + 2 && p.y >= r.y - 2 && p.y < r.y + r.h + 2)) continue;
+        if (t.id === "anywhere") { if (anywhere < 0) anywhere = i; continue; }
+        return i;
       }
-      return -1;
+      return anywhere;
     }
 
-    return { INK: INK, DARK: DARK, MID: MID, PAPER: PAPER, MIN_W: MIN_W, MIN_H: MIN_H, create: create, nav: nav, hit: hit };
+    /* a tap just after the screen changed does not count: the second tap of a hurried learner would skip the
+       next question. guard(ms) starts the clock now and returns a function that says whether a tap may count;
+       the second argument is a clock, for tests. */
+    function guard(ms, clock) {
+      var wait = isFinite(ms) && ms >= 0 ? ms : 400;
+      var now = typeof clock === "function" ? clock : function () { return Date.now(); };
+      var t0 = now();
+      return function () { return now() - t0 >= wait; };
+    }
+
+    return { INK: INK, DARK: DARK, MID: MID, PAPER: PAPER, MIN_W: MIN_W, MIN_H: MIN_H, create: create, nav: nav, hit: hit, guard: guard };
   })();
 
   /* ---------- views: one function a screen ----------
@@ -719,8 +852,8 @@ var LoLearn = (function () {
 
     /* the area left for the exercise: under the top bar, above the bottom keys (and above the bar on a tall screen) */
     function body(s, keyRow) {
-      var col = s.column(), top = 28, bottom = s.H - (keyRow ? 30 : 4);
-      if (s.H >= 250) bottom = Math.min(bottom, s.H - BAR - 4);
+      var col = s.column(), top = 28, gap = s.bottomGap(), bottom = s.H - (keyRow ? 26 + gap : 4);
+      if (s.H >= 250) bottom = Math.min(bottom, s.H - BAR - gap - 4);
       return { x: col.x, y: top, w: col.w, h: bottom - top };
     }
 
@@ -746,8 +879,10 @@ var LoLearn = (function () {
     function finish(s, m, T, out) {
       if (m.phase === "fb" && m.fb) {
         var key = s.feedback(m.fb.ok, m.fb.title || "", m.fb.line || "", T.next || "", m.keys && m.focus === "next");
+        /* while the bar is up only the bar answers; a tap anywhere else on the screen goes on too, so the learner
+           need not find the key, and the bar's key still wins where it is (hit() tries "anywhere" last) */
         out.length = 0;
-        out.push({ id: "next", r: key });
+        out.push({ id: "next", r: key }, { id: "anywhere", r: { x: 0, y: 0, w: s.W, h: s.H }, skip: true });
       }
       if (m.dialog) {
         var keys = s.dialog([T.quitQ || "", T.quitSub || ""], [{ label: T.stay || "", primary: true }, { label: T.quit || "" }], m.keys ? (m.focus === "dlg1" ? 1 : 0) : -1);
@@ -758,6 +893,20 @@ var LoLearn = (function () {
     }
 
     function focusOn(m, id) { return !!m.keys && m.focus === id; }
+
+    /* a question by ear's way out: the "tap to hear" word and the learner's key under it, both inside the card
+       (the key is a target the app may answer; the view only draws it). The word is lifted for a short card so the
+       two never overlap. */
+    function noAudioKey(s, card, T) {
+      var w = Math.min(card.w - 8, s.measure(T.noAudio, 1) + 12);
+      var r = { x: card.x + Math.floor((card.w - w) / 2), y: card.y + card.h - 22, w: w, h: 20 };
+      var wy = card.y + Math.floor((card.h - 13) / 2) - 7;
+      if (wy + 13 > r.y) wy = r.y - 13;
+      s.center(T.hearWord || "", card.x, card.w, wy, s.INK, 1);
+      s.center(s.clip(T.noAudio, w - 8, 1), r.x, r.w, r.y + 3, s.DARK, 1);
+      s.rect(r.x + 6, r.y + 15, w - 12, 1, s.DARK);
+      return r;
+    }
 
     /* tiles of different widths (a word is its text plus 10) flowed into the column and wrapped */
     function rowsOf(s, labels, areaW, gap, pad) {
@@ -830,9 +979,11 @@ var LoLearn = (function () {
       var r = { x: a.x, y: a.y, w: a.w, h: a.h - 4 };
       bigCard(s, r, ex.big, ex.small, m.voice);
       out.push({ id: "hear", r: r });
-      var key = { x: a.x, y: s.H - 26, w: a.w, h: 22 };
+      var key = { x: a.x, y: s.H - s.bottomGap() - 22, w: a.w, h: 22 };
       s.button(key, T.next, { primary: true, focus: focusOn(m, "next") });
       out.push({ id: "next", r: key });
+      /* a tap anywhere off the card goes on too; listed last, and hit() takes it only when no other part is there */
+      out.push({ id: "anywhere", r: { x: 0, y: 0, w: s.W, h: s.H }, skip: true });
       if (focusOn(m, "hear")) s.corners(r);
       return finish(s, m, T, out);
     }
@@ -884,8 +1035,11 @@ var LoLearn = (function () {
           h = Math.max(1, Math.min(h, 22));
         }
         card = { x: a.x, y: a.y + askY, w: a.w, h: cardH };
-        promptCard(s, card, ex.big, T.hearWord, hear);
+        /* the way out is drawn here too, under the same rule as the grid: no big prompt, a voice, no bar yet */
+        var noEar = !ex.big && ex.autoSay && m.voice && m.phase !== "fb" && card.h >= 40 && T.noAudio;
+        promptCard(s, card, ex.big, noEar ? "" : T.hearWord, hear);
         if (ex.autoSay) out.push({ id: "hear", r: card });
+        if (noEar) out.push({ id: "noaudio", r: noAudioKey(s, card, T) });
         var y = a.y + a.h, rects = [];
         if (h) {
           y -= h * n + gap * (n - 1);
@@ -908,8 +1062,13 @@ var LoLearn = (function () {
       var gridH = rows * bh + (rows - 1) * gap;
       a.y += ask(s, a, T[ex.ask] || ""); a.h -= 17;
       var r = { x: a.x, y: a.y, w: a.w, h: Math.max(30, a.h - gridH - 8) };
-      promptCard(s, r, ex.big, T.hearWord, hear);
+      /* a question by ear has a way out under "tap to hear", for a quiet room or a voice that will not speak. The
+         view only draws it: the app decides what the session does next (the later listening questions become
+         reading ones, and nothing is saved) */
+      var noEar = !ex.big && ex.autoSay && m.voice && m.phase !== "fb" && r.h >= 40 && T.noAudio;
+      promptCard(s, r, ex.big, noEar ? "" : T.hearWord, hear);
       if (ex.autoSay) out.push({ id: "hear", r: r });
+      if (noEar) out.push({ id: "noaudio", r: noAudioKey(s, r, T) });
       var gy = a.y + a.h - gridH;
       opts.forEach(function (o, j) {
         var b = { x: a.x + (j % 2) * (half + gap), y: gy + Math.floor(j / 2) * (bh + gap), w: half, h: bh };
@@ -962,7 +1121,7 @@ var LoLearn = (function () {
       var seq = (ex.seq || ex.chars || []).map(String), tiles = (ex.tiles || []).map(String);
       s.clear();
       topBar(s, m, out);
-      var a = body(s, true), key = { x: col.x, y: s.H - 26, w: col.w, h: 22 };
+      var a = body(s, true), key = { x: col.x, y: s.H - s.bottomGap() - 22, w: col.w, h: 22 };
       var gap = 3, k = s.H >= 280 ? 2 : 1, minH = 13 * k + 4, th = 13 * k + (s.H >= 220 ? 12 : 8);
       var lineLabels = placed.map(function (i) { return tiles[i] === undefined ? "" : tiles[i]; });
       if (!lineLabels.length) lineLabels = seq;
@@ -1027,9 +1186,9 @@ var LoLearn = (function () {
       var cw = Math.min(14, Math.floor((col.w - 12) / 7)), ww = 7 * (cw + 2) - 2;
       s.week(col.x + Math.floor((col.w - ww) / 2), y, e.week || [], e.weekLabels || [], cw); y += cw + 8;
       if (e.goal) s.center(s.clip(e.goal, col.w, 1), col.x, col.w, y, s.INK, 1);
-      var key = { x: col.x, y: s.H - 26, w: col.w, h: 22 };
+      var key = { x: col.x, y: s.H - s.bottomGap() - 22, w: col.w, h: 22 };
       s.button(key, T.next, { primary: true, focus: focusOn(m, "next") });
-      out.push({ id: "next", r: key });
+      out.push({ id: "next", r: key }, { id: "anywhere", r: { x: 0, y: 0, w: s.W, h: s.H }, skip: true });
       return out;
     }
 
@@ -1067,6 +1226,8 @@ var LoLearn = (function () {
         y += 6;
       });
       var height = y + (m.scroll || 0) - head + foot;
+      /* stones scrolled under the bands hide there, and keep their fine letters where they show */
+      s.cover(0, 0, s.W, head); s.cover(0, s.H - foot, s.W, foot);
       /* the bands over the road: the back key and the tabs on top, today's goal and the streak below */
       s.rect(0, 0, s.W, head, s.INK);
       var back = { x: col.x, y: 1, w: 26, h: 22 };
@@ -1137,6 +1298,8 @@ var LoLearn = (function () {
         s.choice(b, c.text, st);
         out.push({ id: "opt" + i, r: b });
       });
+      /* a line to go on from: the speech box and, last, a tap anywhere else on the screen */
+      if (!choices.length) out.push({ id: "anywhere", r: { x: 0, y: 0, w: s.W, h: s.H }, skip: true });
       return finish(s, m, T, out);
     }
 
@@ -1177,7 +1340,7 @@ var LoLearn = (function () {
       var out = [], col = s.column(), tiles = m.tiles || [], filled = m.filled || [], parts = m.parts || [];
       s.clear();
       topBar(s, m, out);
-      var a = body(s, true), key = { x: col.x, y: s.H - 26, w: col.w, h: 22 };
+      var a = body(s, true), key = { x: col.x, y: s.H - s.bottomGap() - 22, w: col.w, h: 22 };
       var tgap = 3, baseTileH = s.H >= 220 ? 26 : 20;
       /* the sentence's words and its blanks, wrapped once: no line is ever dropped, so no gap loses its target */
       var gw = isFinite(m.gapW) && m.gapW > 0 ? Math.floor(m.gapW) : Math.min(56, Math.max(32, Math.floor(a.w / 3)));

@@ -13,7 +13,7 @@ const FONT = JSON.parse(readFileSync(join(ROOT, "sdk", "fonts", "lopix12.json"),
 
 test("the current lo-learn.js is a released version", () => {
   const versions = readJSON("sdk/lo-learn.versions.json");
-  assert.equal(LIBL_VERSION, "0.1.1");
+  assert.equal(LIBL_VERSION, "0.2.0");
   assert.match(LIBL_VERSION, /^\d+\.\d+\.\d+$/);
   assert.equal(versions[LIBL_VERSION], sha(LIBL), "bump VERSION and add the new hash to sdk/lo-learn.versions.json");
   assert.match(LIBL, new RegExp("lo-learn\\.js " + LIBL_VERSION.replace(/\./g, "\\.")), "header comment names the version");
@@ -26,10 +26,11 @@ test("the current lo-learn.js is a released version", () => {
 });
 
 /* a context with the library in it; each screen gets its own, like a fresh page */
-function context(dpr) {
+function context(dpr, doc) {
   const ctx = vm.createContext({ console, atob: (s) => Buffer.from(s, "base64").toString("binary") });
   ctx.window = ctx;
   ctx.devicePixelRatio = dpr === undefined ? 2 : dpr;
+  if (doc) ctx.document = doc;
   vm.runInContext(SRC, ctx, { filename: "sdk/lo-learn.js" });
   return ctx.LoLearn;
 }
@@ -38,9 +39,9 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 /* values made inside the vm have that realm's Array prototype, which a strict deepEqual refuses: copy them out */
 const arr = (v) => Array.from(v);
 
-/* a canvas 331 x 359 gives a 165 x 179 LCD at 2x; 334 x 722 gives 167 x 361 */
-function surface(w, h, dpr = 2) {
-  const api = context(dpr);
+/* a canvas 331 x 359 gives a 165 x 179 LCD; 334 x 722 gives 167 x 361; 390 x 844 gives 195 x 422 */
+function surface(w, h, dpr = 2, doc, opts) {
+  const api = context(dpr, doc);
   let image = null;
   const canvas = {
     width: 0, height: 0, style: {},
@@ -50,7 +51,7 @@ function surface(w, h, dpr = 2) {
       putImageData(img) { image = img; }
     })
   };
-  const ui = api.ui.create(canvas, { font: FONT });
+  const ui = api.ui.create(canvas, Object.assign({ font: FONT }, opts));
   ui.fit();
   /* tone 0 is ink, 3 paper: the library's order (ink, dark, mid, paper) */
   const tones = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
@@ -64,7 +65,40 @@ function surface(w, h, dpr = 2) {
     for (let q = 0; q < image.data.length; q += 4) seen.add(image.data[q] + "," + image.data[q + 1] + "," + image.data[q + 2]);
     return [...seen].sort();
   };
-  return { L: api, ui, canvas, tone, palette };
+  /* ink pixels in a box of LCD pixels, counted on the device picture: fine text does not sit on the LCD grid */
+  const devInk = (x0, y0, x1, y1) => {
+    if (!image) return 0;
+    let n = 0;
+    for (let y = Math.floor(y0 * ui.u); y < Math.min(image.height, Math.floor(y1 * ui.u)); y++)
+      for (let x = Math.floor(x0 * ui.u); x < Math.min(image.width, Math.floor(x1 * ui.u)); x++) {
+        const q = (y * image.width + x) * 4;
+        if (image.data[q] === tones[0][0] && image.data[q + 1] === tones[0][1] && image.data[q + 2] === tones[0][2]) n++;
+      }
+    return n;
+  };
+  /* true when every LCD pixel is one solid block of device pixels (dots), inside a box of LCD pixels */
+  const blocky = (bx0 = 0, by0 = 0, bx1 = ui.W, by1 = ui.H) => {
+    if (!image) return false;
+    const u = ui.u, W = image.width, H = image.height;
+    const x0 = Math.max(0, Math.floor(bx0 * u)), y0 = Math.max(0, Math.floor(by0 * u));
+    const x1 = Math.min(W, Math.floor(bx1 * u)), y1 = Math.min(H, Math.floor(by1 * u));
+    for (let y = y0; y < y1; y += u) for (let x = x0; x < x1; x += u) {
+      const q = (y * W + x) * 4, r = image.data[q], g = image.data[q + 1], b = image.data[q + 2];
+      for (let j = 0; j < u && y + j < y1; j++) for (let i = 0; i < u && x + i < x1; i++) {
+        const p = ((y + j) * W + x + i) * 4;
+        if (image.data[p] !== r || image.data[p + 1] !== g || image.data[p + 2] !== b) return false;
+      }
+    }
+    return true;
+  };
+  /* a checksum of the whole device picture, for "this draw is the same as that one" */
+  const signature = () => {
+    if (!image) return 0;
+    let h = 0;
+    for (let q = 0; q < image.data.length; q += 4) h = (Math.imul(h, 31) + image.data[q] + image.data[q + 1] * 3 + image.data[q + 2] * 7) >>> 0;
+    return h;
+  };
+  return { L: api, ui, canvas, tone, palette, devInk, blocky, signature };
 }
 
 const T = {
@@ -278,7 +312,7 @@ function screen(size, name, fn) {
   checkTargets(name + " " + s.ui.W + "x" + s.ui.H, s, got);
   return { s, got };
 }
-const SIZES = [[331, 359], [334, 722]];
+const SIZES = [[331, 359], [334, 722], [390, 844]];
 
 const MODELS = {
   intro: () => ({ ex: { big: "medium", small: "中杯" }, total: 8, done: 2 }),
@@ -297,13 +331,13 @@ const MODELS = {
   fillFilled: () => ({ parts: ["Can I get a ", null, " latte, please?"], tiles: ["medium", "large", "small", "iced"], filled: [0], total: 8, done: 2 })
 };
 const VIEWS = {
-  intro: ["quit", "hear", "next"],
+  intro: ["anywhere", "quit", "hear", "next"],
   pick: ["quit", "opt0", "opt1", "opt2", "opt3"],
   match: ["quit", "L0", "L1", "L2", "L3", "R0", "R1", "R2", "R3"],
   build: ["quit", "tile0", "tile1", "tile2", "tile3", "tile4", "tile5"],
   buildPlaced: ["quit", "slot0", "slot1", "slot2", "slot3", "tile4", "tile5", "check"],
-  done: ["next"],
-  scene: ["quit", "next", "hear"],
+  done: ["anywhere", "next"],
+  scene: ["anywhere", "quit", "next", "hear"],
   sceneChoices: ["quit", "hear", "opt0", "opt1", "opt2"],
   reply: ["quit", "hear", "opt0", "opt1", "opt2"],
   fill: ["quit", "gap0", "tile0", "tile1", "tile2", "tile3"],
@@ -350,9 +384,10 @@ test("scene: the picture is cropped from the middle, the speech box holds the na
     const box = got.find((t) => t.id === "next").r;
     assert.equal(s.tone(box.x + 2, box.y + 3), 0, "the name sits on an ink strip");
     assert.equal(s.tone(box.x + box.w - 4, box.y + box.h - 4), 3, "the lines sit on paper");
-    /* the one dark row of the picture survives the middle crop */
+    /* the one dark row of the picture survives the middle crop (the picture is centred, so sample inside it) */
+    const picX = Math.floor((s.ui.W - PIC.w) / 2) + 2;
     const dark = [];
-    for (let y = 0; y < box.y - 1; y++) if (s.tone(3, y) === 1) dark.push(y);
+    for (let y = 0; y < box.y - 1; y++) if (s.tone(picX, y) === 1) dark.push(y);
     assert.equal(dark.length, 1, "exactly the picture's mid row is dark: " + JSON.stringify(dark));
     assert.ok(dark[0] > 28, "under the top bar");
   }
@@ -403,8 +438,9 @@ test("the answer bar and the quit box take every target away while they show", (
   const s1 = surface(331, 359);
   const fb = s1.L.views.pick(s1.ui, Object.assign({}, pick, { phase: "fb", fb: { ok: true, title: "RIGHT", line: "yes" } }), T);
   s1.ui.present();
-  assert.deepEqual(ids(fb), ["next"]);
-  assert.equal(s1.tone(2, s1.ui.H - 2), 0, "the bar covers the bottom in ink");
+  assert.deepEqual(ids(fb), ["anywhere", "next"]);
+  assert.equal(s1.tone(2, s1.ui.H - 52 - s1.ui.bottomGap() + 1), 0, "the bar's ink top line");
+  assert.equal(s1.tone(2, s1.ui.H - 2), 3, "right is paper to the edge, like wrong");
   checkTargets("fb", s1, fb);
   const s2 = surface(331, 359);
   const dlg = s2.L.views.scene(s2.ui, Object.assign({}, MODELS.scene(), { dialog: true }), T);
@@ -740,4 +776,323 @@ test("build: nine word tiles fit at 165 x 179; a bank past the body drops its la
   s2.ui.present();
   checkTargets("build eleven", s2, got2);
   assert.ok(got2.filter((t) => /^tile\d$/.test(t.id)).length < many.length, "the rows past the body are not targets");
+});
+
+/* ---------- 0.2.0: the kana 2.1 screen fixes ---------- */
+
+/* a document whose scratch canvas types a one-bit checkerboard: enough to tell a line typed at the device's
+   resolution from dots blown up by whole LCD pixels, without a browser. It keeps every font it was asked for. */
+function fineDoc() {
+  const doc = { fonts: [] };
+  doc.createElement = function () {
+    let w = 8, h = 8, px = new Uint8ClampedArray(w * h * 4);
+    const ctx = {
+      font: "10px sans-serif", textAlign: "left", textBaseline: "alphabetic", fillStyle: "#000",
+      clearRect() { px.fill(0); },
+      measureText(s) {
+        const m = /(\d+(?:\.\d+)?)px/.exec(ctx.font);
+        return { width: String(s).length * (m ? Number(m[1]) : 10) * 0.6 };
+      },
+      fillText(s, cx, cy) {
+        doc.fonts.push(ctx.font);
+        const m = /(\d+(?:\.\d+)?)px/.exec(ctx.font), size = m ? Number(m[1]) : 10;
+        const tw = Math.min(w, String(s).length * size * 0.6);
+        const x0 = Math.max(0, Math.floor(cx - tw / 2)), x1 = Math.min(w, Math.ceil(cx + tw / 2));
+        const y0 = Math.max(0, Math.floor(cy - size * 0.4)), y1 = Math.min(h, Math.ceil(cy + size * 0.4));
+        for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) if (((i + j) & 1) === 0) px[(j * w + i) * 4 + 3] = 255;
+      },
+      getImageData(ox, oy, a, b) {
+        const out = new Uint8ClampedArray(a * b * 4);
+        for (let j = 0; j < b; j++) for (let i = 0; i < a; i++) {
+          if (ox + i < w && oy + j < h) out[(j * a + i) * 4 + 3] = px[((oy + j) * w + ox + i) * 4 + 3];
+        }
+        return { data: out };
+      }
+    };
+    return {
+      get width() { return w; },
+      set width(v) { w = v; px = new Uint8ClampedArray(w * h * 4); },
+      get height() { return h; },
+      set height(v) { h = v; px = new Uint8ClampedArray(w * h * 4); },
+      getContext() { return ctx; }
+    };
+  };
+  return doc;
+}
+
+test("0.2.0: every bottom key stands bottomGap() off the edge (4 at 165 x 179, 18 at 167 x 361 and 195 x 422)", () => {
+  for (const [w, h, gap] of [[331, 359, 4], [334, 722, 18], [390, 844, 18]]) {
+    const s = surface(w, h);
+    assert.equal(s.ui.bottomGap(), gap);
+    const cases = [
+      ["intro", { ex: { big: "hi", small: "中" }, total: 4, done: 1 }, "next"],
+      ["done", { end: { title: "GOOD", stats: [], week: [], weekLabels: [] } }, "next"],
+      ["fill", { parts: ["a ", null], tiles: ["b"], filled: [0] }, "check"],
+      ["build", { ex: { tiles: ["a"], seq: ["a"] }, placed: [0] }, "check"]
+    ];
+    for (const [view, model, id] of cases) {
+      const got = s.L.views[view](s.ui, model, T);
+      s.ui.present();
+      const t = got.find((x) => x.id === id);
+      assert.ok(t, view + " has " + id);
+      assert.equal(t.r.h, 22);
+      assert.equal(t.r.y, s.ui.H - gap - t.r.h, view + " " + id + " at " + s.ui.W + "x" + s.ui.H);
+    }
+    const fb = s.L.views.pick(s.ui, Object.assign({}, MODELS.pick(), { phase: "fb", fb: { ok: false, title: "NO" } }), T);
+    s.ui.present();
+    const key = fb.find((x) => x.id === "next");
+    assert.equal(key.r.y, s.ui.H - gap - 22, "the bar's key");
+    assert.equal(key.r.y + key.r.h, s.ui.H - gap);
+    checkTargets("fb bottom key " + s.ui.W + "x" + s.ui.H, s, fb);
+  }
+});
+
+test("0.2.0: a view with a continue key also returns 'anywhere' last, and a real key under a tap wins", () => {
+  const s = surface(331, 359);
+  for (const [view, model] of [["intro", MODELS.intro()], ["done", MODELS.done()], ["scene", MODELS.scene()]]) {
+    const got = s.L.views[view](s.ui, model, T);
+    s.ui.present();
+    const last = got[got.length - 1];
+    assert.equal(last.id, "anywhere", view + ": listed last");
+    assert.deepEqual(plain(last.r), { x: 0, y: 0, w: s.ui.W, h: s.ui.H });
+    assert.equal(last.skip, true, "the d-pad never lands on it");
+    const key = got.find((t) => t.id === "next");
+    assert.equal(got[s.L.ui.hit(got, { x: key.r.x + key.r.w / 2, y: key.r.y + key.r.h / 2 })].id, "next", view + ": the key wins where it is");
+    assert.equal(got[s.L.ui.hit(got, { x: 0, y: 100 })].id, "anywhere", view + ": an empty part goes on");
+    for (const dir of ["up", "down", "left", "right"]) {
+      assert.notEqual(got[s.L.ui.nav(got, got.indexOf(key), dir)].id, "anywhere", view + " " + dir);
+    }
+  }
+  /* the answer bar: the key is a target and "anywhere" is last */
+  const fb = s.L.views.pick(s.ui, Object.assign({}, MODELS.pick(), { phase: "fb", fb: { ok: true, title: "OK" } }), T);
+  s.ui.present();
+  assert.equal(fb[fb.length - 1].id, "anywhere");
+  assert.equal(fb[fb.length - 2].id, "next");
+  const key = fb.find((t) => t.id === "next");
+  assert.equal(fb[s.L.ui.hit(fb, { x: key.r.x + 4, y: key.r.y + 4 })].id, "next");
+  assert.equal(fb[s.L.ui.hit(fb, { x: key.r.x + 4, y: key.r.y - 20 })].id, "anywhere");
+  /* a view with no continue key has none */
+  assert.ok(!s.L.views.match(s.ui, MODELS.match(), T).some((t) => t.id === "anywhere"));
+  assert.ok(!s.L.views.scene(s.ui, MODELS.sceneChoices(), T).some((t) => t.id === "anywhere"), "a scene waiting for an answer has none");
+});
+
+test("0.2.0: pick offers 'noaudio' only on a listening question with no big text", () => {
+  const listening = { ex: { ask: "askMeaning", big: "", autoSay: true, options: [{ text: "a" }, { text: "b" }, { text: "c" }, { text: "d" }], answer: 0 }, voice: true, total: 8, done: 2 };
+  const TT = Object.assign({}, T, { noAudio: "NO AUDIO" });
+  const s = surface(334, 722);
+  const got = s.L.views.pick(s.ui, listening, TT);
+  s.ui.present();
+  checkTargets("pick noaudio", s, got);
+  const nb = got.find((t) => t.id === "noaudio");
+  assert.ok(nb, "the way out is there");
+  const card = got.find((t) => t.id === "hear").r;
+  assert.ok(nb.r.y > card.y && nb.r.y + nb.r.h <= card.y + card.h, "under the hear card");
+  const none = [
+    ["a big prompt", Object.assign({}, listening, { ex: Object.assign({}, listening.ex, { big: "Hello" }) })],
+    ["no autoSay", Object.assign({}, listening, { ex: Object.assign({}, listening.ex, { autoSay: false }) })],
+    ["no voice", Object.assign({}, listening, { voice: false })],
+    ["the answer bar up", Object.assign({}, listening, { phase: "fb", fb: { ok: true, title: "OK" } })]
+  ];
+  for (const [why, m] of none) assert.ok(!s.L.views.pick(s.ui, m, TT).some((t) => t.id === "noaudio"), why);
+  assert.ok(!s.L.views.pick(s.ui, listening, T).some((t) => t.id === "noaudio"), "an app with no noAudio word draws none");
+  /* a card too short for the line under "tap to hear": eight answers at 165 x 179 leave 30 px */
+  const eight = Object.assign({}, listening, { ex: Object.assign({}, listening.ex, {
+    options: "abcdefgh".split("").map((t) => ({ text: t })) }) });
+  const short = surface(331, 359);
+  assert.ok(!short.L.views.pick(short.ui, eight, TT).some((t) => t.id === "noaudio"), "no room under the card at 165 x 179");
+  const tall = surface(334, 722);
+  assert.ok(tall.L.views.pick(tall.ui, eight, TT).some((t) => t.id === "noaudio"), "the tall screen has room");
+});
+
+test("0.2.0: after a check an option key is mid, a right one with a tick and a wrong one with a strike", () => {
+  /* the tall screen, where the answer bar does not cover the second row of answers */
+  const s = surface(334, 722);
+  const model = { ex: { ask: "askMeaning", big: "Hi", options: [{ text: "A" }, { text: "B" }, { text: "C" }, { text: "D" }], answer: 0 },
+    sel: 2, phase: "fb", fb: { ok: false, title: "NO", line: "x" }, total: 8, done: 2 };
+  /* the bar takes the targets away, so the key boxes come from the same screen before the check */
+  const rects = s.L.views.pick(s.ui, Object.assign({}, model, { phase: "ask", fb: undefined }), T);
+  s.L.views.pick(s.ui, model, T);
+  s.ui.present();
+  const right = rects.find((t) => t.id === "opt0").r, wrong = rects.find((t) => t.id === "opt2").r, plain = rects.find((t) => t.id === "opt1").r;
+  assert.equal(s.tone(right.x + 3, right.y + 4), 2, "right is a mid face");
+  assert.equal(s.tone(wrong.x + 3, wrong.y + 4), 2, "wrong is a mid face");
+  assert.equal(s.tone(plain.x + 3, plain.y + 4), 3, "an untouched key stays paper");
+  let tick = 0;
+  for (let y = right.y + 2; y < right.y + 14; y++) for (let x = right.x + right.w - 18; x < right.x + right.w - 2; x++) if (s.tone(x, y) === 0) tick++;
+  assert.ok(tick >= 8, "a tick in the right key's corner: " + tick);
+  const my = wrong.y + Math.floor((wrong.h - 2) / 2);
+  let strike = 0;
+  for (let x = wrong.x + 4; x < wrong.x + wrong.w - 4; x++) if (s.tone(x, my) === 0) strike++;
+  assert.ok(strike > wrong.w / 2, "a strike line across the wrong key: " + strike);
+  assert.equal(s.tone(wrong.x + wrong.w - 8, wrong.y + 6), 2, "no tick on the wrong key");
+});
+
+test("0.2.0: text at scale 2 is typed at the device's resolution; scale 1 asks for {fine: true}", () => {
+  /* without a document (the Node tests' page) every letter is dots: whole LCD pixels */
+  const dots = surface(331, 359);
+  dots.ui.clear();
+  dots.ui.text("HELLO", 30, 60, 0, 2);
+  dots.ui.present();
+  assert.ok(dots.devInk(30, 60, 130, 86) > 0, "the letters are drawn");
+  assert.ok(dots.blocky(), "a dot matrix, every LCD pixel one block");
+  const fine = surface(331, 359, 2, fineDoc());
+  fine.ui.clear();
+  fine.ui.text("HELLO", 30, 60, 0, 2);
+  fine.ui.present();
+  assert.ok(!fine.blocky(), "typed, so a stroke crosses the LCD's own pixels");
+  const one = surface(331, 359, 2, fineDoc());
+  one.ui.clear();
+  one.ui.text("HELLO", 30, 60, 0, 1);
+  one.ui.present();
+  assert.ok(one.blocky(), "scale 1 is dots by default");
+  const asked = surface(331, 359, 2, fineDoc());
+  asked.ui.clear();
+  asked.ui.text("HELLO", 30, 60, 0, 1, { fine: true });
+  asked.ui.present();
+  assert.ok(!asked.blocky(), "and fine when the call asks");
+  /* the palette is still the four tones, fine text included */
+  assert.ok(asked.palette().every((c) => FOUR.includes(c)), asked.palette().join(" "));
+});
+
+test("0.2.0: cover() hides only the part of a fine line under the box, and the rest stays fine", () => {
+  const s = surface(331, 359, 2, fineDoc());
+  s.ui.clear();
+  s.ui.text("HELLO", 30, 60, 0, 2);
+  s.ui.cover(100, 0, 65, 179);
+  s.ui.present();
+  assert.ok(s.devInk(0, 50, 100, 90) > 0, "the letters left of the box stay");
+  assert.ok(!s.blocky(0, 50, 100, 90), "and they are still fine text, not dots");
+  assert.equal(s.devInk(100, 0, 165, 179), 0, "the part under the box is gone");
+  /* flatten() is the other way: the line goes back to dots, for the dimmed dialog */
+  const f = surface(331, 359, 2, fineDoc());
+  f.ui.clear();
+  f.ui.text("HELLO", 30, 60, 0, 2);
+  f.ui.flatten(0, 0, f.ui.W, f.ui.H);
+  f.ui.present();
+  assert.ok(f.blocky(), "the dialog's dim shows through the letters");
+});
+
+test("0.2.0: guard(ms) says whether a tap may count, 400 ms by default", () => {
+  let t = 0;
+  const ok = L.ui.guard(400, () => t);
+  assert.equal(ok(), false, "the first instant");
+  t = 399;
+  assert.equal(ok(), false);
+  t = 400;
+  assert.equal(ok(), true);
+  assert.equal(L.ui.guard(0)(), true, "no wait");
+  assert.equal(L.ui.guard()(), false, "400 ms by default");
+  assert.equal(L.ui.guard(0)(), true, "and the clock runs from the call");
+});
+
+test("0.2.0: a right two-line answer is INK on its MID face, as a one-line one is", () => {
+  const s = surface(334, 722);
+  const model = { ex: { ask: "askMeaning", big: "", options: [
+    { text: "I would like a medium latte with oat milk, please." }, { text: "For here or to go?" }], answer: 0 },
+    phase: "fb", fb: { ok: true, title: "OK" }, total: 8, done: 2 };
+  /* the bar takes the targets away, so the key boxes come from the same screen before the check */
+  const rects = s.L.views.pick(s.ui, Object.assign({}, model, { phase: "ask", fb: undefined }), T);
+  s.L.views.pick(s.ui, model, T);
+  s.ui.present();
+  const key = rects.find((t) => t.id === "opt0").r;
+  assert.ok(key.h >= 26, "two lines: " + key.h);
+  assert.equal(s.tone(key.x + 3, key.y + 3), 2, "the face is MID");
+  let ink = 0;
+  for (let y = key.y + 2; y < key.y + key.h - 2; y++) for (let x = key.x + 6; x < key.x + key.w - 24; x++) if (s.tone(x, y) === 0) ink++;
+  assert.ok(ink > 8, "the right answer's words are INK: " + ink);
+});
+
+test("0.2.0: pick's one-column branch draws noaudio too (165 x 179)", () => {
+  const s = surface(331, 359);
+  const model = { ex: { ask: "askMeaning", big: "", autoSay: true, options: [
+    { text: "I would like a medium latte with oat milk, please." }, { text: "For here or to go?" }], answer: 0 },
+    voice: true, total: 8, done: 2 };
+  const TT = Object.assign({}, T, { noAudio: "NO AUDIO" });
+  const got = s.L.views.pick(s.ui, model, TT);
+  s.ui.present();
+  checkTargets("pick long noaudio", s, got);
+  const nb = got.find((t) => t.id === "noaudio");
+  assert.ok(nb, "the way out is there");
+  const card = got.find((t) => t.id === "hear").r;
+  assert.ok(nb.r.y > card.y && nb.r.y + nb.r.h <= card.y + card.h, "inside the hear card");
+  const wy = card.y + Math.floor((card.h - 13) / 2) - 7;
+  assert.ok(nb.r.y >= wy + 13, "under the hear word, never over it");
+  const opts = got.filter((t) => t.id.startsWith("opt"));
+  assert.ok(opts.every((t) => t.r.y >= nb.r.y + nb.r.h), "the answers start under the card");
+  let dark = 0;
+  for (let x = nb.r.x + 6; x < nb.r.x + nb.r.w - 6; x++) if (s.tone(x, nb.r.y + 15) === 1) dark++;
+  assert.ok(dark > nb.r.w / 2, "the word's rule is drawn: " + dark);
+});
+
+test("0.2.0: a listening card with no hearWord draws nothing where the word would be", () => {
+  const s = surface(334, 722);
+  const model = { ex: { ask: "askMeaning", big: "", autoSay: true, options: [{ text: "a" }, { text: "b" }, { text: "c" }, { text: "d" }], answer: 0 },
+    voice: true, total: 8, done: 2 };
+  const TT = { askMeaning: "MEANING", noAudio: "NO AUDIO" };
+  const got = s.L.views.pick(s.ui, model, TT);
+  s.ui.present();
+  const card = got.find((t) => t.id === "hear").r;
+  assert.ok(got.some((t) => t.id === "noaudio"), "the way out is drawn");
+  const wy = card.y + Math.floor((card.h - 13) / 2) - 7;
+  assert.equal(s.devInk(card.x + 10, wy, card.x + card.w - 26, wy + 13), 0, "no 'undefined' typed");
+});
+
+test("0.2.0: image() floors its place, as every direct buffer write does", () => {
+  const s = surface(331, 359);
+  s.ui.clear(3);
+  const r = s.ui.image(10.9, 20.9, { w: 2, h: 2, px: new Uint8Array([0, 0, 0, 0]) });
+  assert.deepEqual(plain(r), { x: 10, y: 20, w: 2, h: 2 });
+  s.ui.present();
+  assert.equal(s.tone(10, 20), 0);
+  assert.equal(s.tone(11, 21), 0);
+  assert.equal(s.tone(9, 20), 3, "nothing at round(10.9) = 11");
+  assert.equal(s.tone(12, 20), 3);
+});
+
+test("0.2.0: a fine label does not paint over a key's tick in present()", () => {
+  const r = { x: 10, y: 20, w: 92, h: 22 };
+  const tick = (s) => {
+    let n = 0;
+    for (let y = r.y + 4; y < r.y + 12; y++) for (let x = r.x + r.w - 15; x < r.x + r.w - 5; x++) if (s.tone(x, y) === 0) n++;
+    return n;
+  };
+  const bare = surface(331, 359, 2, fineDoc());
+  bare.ui.clear();
+  bare.ui.button(r, "", { right: true, scale: 2 });
+  bare.ui.present();
+  const labelled = surface(331, 359, 2, fineDoc());
+  labelled.ui.clear();
+  labelled.ui.button(r, "HELLO", { right: true, scale: 2 });
+  labelled.ui.present();
+  assert.ok(tick(bare) >= 8, "the tick is there: " + tick(bare));
+  /* the label's ink reaches the tick's corner; cover() keeps it out of that box */
+  for (let y = r.y + 4; y < r.y + 12; y++) for (let x = r.x + r.w - 15; x < r.x + r.w - 5; x++)
+    assert.equal(labelled.tone(x, y), bare.tone(x, y), "the label does not paint the tick at " + x + "," + y);
+});
+
+test("0.2.0: fine text picks its face by the line's script, and a course may pass its own", () => {
+  const d = fineDoc();
+  const s = surface(331, 359, 2, d);
+  const face = (str) => { s.ui.clear(); s.ui.text(str, 20, 40, 0, 2); s.ui.present(); return d.fonts[d.fonts.length - 1]; };
+  assert.match(face("Hello"), /Helvetica Neue/, "Latin is not a Japanese face");
+  assert.match(face("\u3042"), /Hiragino Sans/, "kana");
+  assert.match(face("\u4f60\u597d"), /PingFang SC/, "Han");
+  const own = fineDoc();
+  const t = surface(331, 359, 2, own, { fineFonts: { latin: '"Courier New",monospace', kana: '"Kaku Gothic",serif', han: '"Song",serif' } });
+  const ownFace = (str) => { t.ui.clear(); t.ui.text(str, 20, 40, 0, 2); t.ui.present(); return own.fonts[own.fonts.length - 1]; };
+  assert.match(ownFace("Hello"), /Courier New/);
+  assert.match(ownFace("\u3042"), /Kaku Gothic/);
+  assert.match(ownFace("\u4f60\u597d"), /Song/);
+});
+
+test("0.2.0: a fine line is recorded on whole LCD pixels, as the dots are", () => {
+  const a = surface(331, 359, 2, fineDoc());
+  a.ui.clear();
+  a.ui.text("HELLO", 30, 60, 0, 2);
+  a.ui.present();
+  const b = surface(331, 359, 2, fineDoc());
+  b.ui.clear();
+  b.ui.text("HELLO", 30, 60.7, 0, 2);
+  b.ui.present();
+  assert.equal(b.signature(), a.signature(), "a y of 60.7 lands where 60 does");
 });

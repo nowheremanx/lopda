@@ -10,7 +10,7 @@ passes the words in.
 Keep two empty blocks before your own script and run the bundler:
 
 ```html
-<script data-lo-learn="0.1.1"></script>
+<script data-lo-learn="0.2.0"></script>
 <script data-lo-title="0.3.1"></script>
 ```
 
@@ -32,6 +32,21 @@ ui.present();                                // one putImageData for the frame
 `LoLearn.ui.hit(targets, p)` turns an LCD point into a target index and `LoLearn.ui.nav(targets, cur, dir)` moves the
 d-pad cursor; both read the same boxes. A target is `{id, r: {x, y, w, h}}` in LCD pixels. The screen is at least
 160 x 176 LCD pixels (165 x 179 on a 331 x 359 stage at 2x), so design for that.
+
+Views with a continue key (intro, the answer bar, done, a scene line) also return a full-screen target `anywhere`,
+listed last: `hit()` returns a real key under the point and only falls back to `anywhere` when nothing else is
+there, and the d-pad never lands on it. A tap just after the screen changed should not count — the second tap of a
+hurried learner would skip the next question. `LoLearn.ui.guard(ms)` starts a clock and returns a function that says
+whether a tap may count; call it when a screen is drawn, and ignore taps for 400 ms (the default) after that:
+
+```js
+var mayTap = LoLearn.ui.guard(400);
+function draw() { targets = LoLearn.views[screen](ui, model, T); ui.present(); mayTap = LoLearn.ui.guard(400); }
+PAD.on("press", function (b) { if (b !== "a") return; if (!mayTap()) return; ... });
+```
+
+At 165 x 179 the screen changes under a thumb often: a key at the foot of the screen stands `bottomGap()` off the
+bottom edge (4 LCD px there, 18 on a phone), where the phone's own HOME key sits.
 
 ## The five parts
 
@@ -98,11 +113,28 @@ so a seeded rng makes a session repeatable in a test.
 
 ### `ui`
 
-`LoLearn.ui.create(canvas, {font})` returns the surface; `fit`, `present`, `point`, `clear`, `rect`, `frame`,
-`dither`, `dot`, `measure`, `text`, `center`, `scaleFor`, `clip`, `corners`, `button`, `choice`, `pips`, `card`,
-`icon`, `flow`, `stat`, `week`, `feedback`, `column`, `dialog`, `image`, `bubble`, and `wrap`. Every pixel is one of
-the four tones, written with `putImageData`.
+`LoLearn.ui.create(canvas, {font, fineFonts})` returns the surface; `fit`, `present`, `point`, `clear`, `rect`,
+`frame`, `dither`, `dot`, `measure`, `text`, `center`, `scaleFor`, `clip`, `corners`, `button`, `choice`, `pips`,
+`card`, `icon`, `flow`, `stat`, `week`, `feedback`, `column`, `dialog`, `image`, `bubble`, `wrap`, `bottomGap`,
+`cover`, `flatten` and (on `LoLearn.ui` itself) `hit`, `nav`, `guard`. Every pixel is one of the four tones, written
+with `putImageData`. `font` overrides `LoTitle.fontData()`; `fineFonts` is `{latin, kana, han}`, a CSS font-family
+list each, for the fine text below (defaults: `"Helvetica Neue","Arial",sans-serif` for Latin, a Japanese face for
+kana, a Chinese face for Han; a kana course passes its Latin face as the Japanese one so its romaji matches).
 
+- `text(str, x, y, tone, scale, opts)` draws a line at scale 1 or more. A line at **scale 2 or more** — a card's
+  big word, a big answer — is not blown up dot by dot: it is typed in the phone's own font at the device's
+  resolution, thresholded at alpha 128 into one tone, and laid over the LCD picture in `present()`. One `text()`
+  call is one line in that font's own spacing, centred on the box lopix12 measures for it; it may spill into a
+  letter gap on each side and is scaled down only past that. The bitmaps stay for measuring, so wrapping and
+  centring never change. The face follows the line's script: kana, else Han, else Latin (`fineFonts`). At scale 1
+  the call has to ask: `text(str, ..., 1, {fine: true})`; otherwise a small line stays dots. This is the one place
+  the four-tone rule is drawn finer than the LCD grid (decisions.md section 86).
+- `cover(x, y, w, h)` darkens nothing by itself: it tells the fine lines already drawn that the box is about to
+  cover them, so only the part under the box goes and the rest stays fine (the answer bar, the path's bands).
+  `flatten(x, y, w, h)` is the other way: the fine lines inside the box become dots again, for the dimmed dialog,
+  whose dim must show through the letters. Just draw; `present()` puts both together.
+- `bottomGap()` is how far the keys at the foot of a screen stand off the bottom edge: 18 LCD px when `H >= 240`,
+  else 4. A view that puts a continue or check key there uses it (and above, its body leaves room for it).
 - `wrap(str, w, s)` -> lines no wider than `w` at scale `s`. English breaks at spaces (a word longer than the line
   breaks by letters), Chinese breaks per character, and no line starts with `，。！？、；：` or a closing bracket.
 - `image(x, y, img, crop)` draws `img = {w, h, px}` (tone indices 0-3) one LCD pixel a picture pixel; `crop = {y, h}`
@@ -110,6 +142,8 @@ the four tones, written with `putImageData`.
 - `bubble(r, name, lines, opts)` draws a speech box: the speaker's name on an ink strip, the lines on paper, and with
   `opts.icon` a speaker at the strip's right end. It returns the body's rect.
 - `choice(r, text, st)` is a key whose text may be long: two wrapped lines at scale 1, one line at any scale.
+  `st.right` marks an answer that was right: a mid face with a tick in the corner, as a wrong one is a mid face
+  with a strike (after a check, an ink face for right was too heavy); `st.primary` is the ink face.
 
 ### `views`
 
@@ -120,21 +154,33 @@ bar), `focus` and `keys` (the key cursor), `dialog` (the quit box). Common `T` f
 
 | view | model | targets |
 | --- | --- | --- |
-| `intro` | `ex {big, small}` | `quit`, `hear`, `next` |
-| `pick` | `ex {ask, big, options: [{text}], answer, autoSay, sel}` | `quit`, `opt0..`, `hear` (a heard prompt) |
+| `intro` | `ex {big, small}` | `quit`, `hear`, `next`, `anywhere` |
+| `pick` | `ex {ask, big, options: [{text}], answer, autoSay, sel}` | `quit`, `opt0..`, `hear` (a heard prompt), `noaudio` |
 | `match` | `ex {left: [{text, key}], right: [{text, key}]}`, `matched`, `wrong`, `selL`, `selR` | `quit`, `L0..`, `R0..` |
 | `build` | `ex {tiles, seq, zh, en, hint, big}`, `placed: [tile index...]` | `quit`, `slot0..`, `tile0..`, `check` |
-| `done` | `end {title, sub, stats: [[label, value] x3], week: [7], weekLabels, goal}` | `next` |
+| `done` | `end {title, sub, stats: [[label, value] x3], week: [7], weekLabels, goal}` | `next`, `anywhere` |
 | `path` | `path {tabs: [{id, label, on, dot}], foot, review: {n, label}, units: [{name, lessons: [{n, label, state}]}]}`, `scroll`, `blink` | `back`, a tab id, `n<lesson>`, `review` |
-| `scene` | `pic {w, h, px}`, `line {name, en, zh}`, `choices: [{text}]`, `voice`, `answer`, `sel` | `quit`, `next` (no choices), `hear`, `opt0..` |
+| `scene` | `pic {w, h, px}`, `line {name, en, zh}`, `choices: [{text}]`, `voice`, `answer`, `sel` | `quit`, `next` (no choices), `anywhere` (no choices), `hear`, `opt0..` |
 | `reply` | `line {name, en, zh}`, `choices: [{text}]`, `voice`, `answer`, `sel` | `quit`, `hear`, `opt0..` |
 | `fill` | `parts: ["Can I get a ", null, ", please?"]`, `tiles`, `filled: [tile index or null per gap]`, `ask`, `gapW` | `quit`, `gap0..`, `tile0..`, `check` |
 
 `path` is the one screen that returns more than its targets: `{targets, height, nowY, view}`, so the app can scroll
 the road (`height` is the road's full height, `nowY` where the current stone sits on it, `view` the height shown).
 Only a stone wholly on the road is a target. With `phase: "fb"` the answer bar takes every target away and returns
-only `next`; with `dialog` the quit box returns only `dlg0` and `dlg1`. A drag gives fractional scrolls; since 0.1.1 every part draws on whole pixels, so any scroll works, but keep
+`next` and `anywhere`; with `dialog` the quit box returns only `dlg0` and `dlg1`. A drag gives fractional scrolls; since 0.1.1 every part draws on whole pixels, so any scroll works, but keep
 `scroll` a whole number anyway (`Math.round`) so the road does not shimmer between two rows while the finger moves.
+
+`pick` with `autoSay` and no big text is a listening question. When the card has room (40 LCD px or more) and `T`
+has `noAudio`, it draws that word under "tap to hear" as the target `noaudio` — a way out for a quiet room or a
+voice that will not speak — in both layouts (the grid and the one column of long answers). The view only draws it:
+the app decides what the session does next. The kana course turns the rest of that session's listening questions
+into reading ones (the prompt shows its romaji) and saves nothing; the next session is back to listening. Do the
+same or ask the learner again, but keep it session-only.
+
+A voice that answers "unavailable" may simply be too soon: `PAD.say` speaks once a second, so a second call inside
+that second is refused. Count only repeated misses as no voice, and let the learner's `noaudio` key end it. The word
+`T.noAudio` (say 不方便听 / "Can't listen") is the one to use; a `T` without it draws no such key, so an older app is
+unaffected.
 
 ## An example
 
@@ -162,8 +208,9 @@ PAD.on("press", function (b) {
 ```
 
 The app keeps the cursor (`cur`) and feeds `ui.hit` / `ui.nav` the same `targets`, then switches screens on the
-target id. `registry/apps/kana-cards/src/learn-views.js` is the older copy of these screens without the exercise
-framework; `sdk/lo-learn.js` carries the same rules with no kana in it.
+target id. `registry/apps/kana-cards` is the course these screens came from; its app-local `src/learn-ui.js` and
+`src/learn-views.js` are the kana-specific copy (the big 16-dot kana font and the writing screen) and will move onto
+the kit in their own part. `sdk/lo-learn.js` carries the same rules with no kana in it.
 
 ## What does not fit at 165 x 179
 
@@ -182,3 +229,20 @@ loses something (a wrapped line, a small key) or, for `build`, a row of tiles:
 
 `LoLearn.GLYPHS` lists the characters the kit itself draws (the word space, the ellipsis and `START`); the bundler
 adds them to the app's font block, so an app needs no data of its own for them.
+
+## 0.2.0
+
+The screen fixes from the kana course (decisions.md section 86), which 0.1.1's apps get by updating the block:
+
+- a line at scale 2 or more, or at scale 1 with `{fine: true}`, is typed in the phone's font at the device's
+  resolution and cut to one tone, in the face its script calls for (`fineFonts`: Latin, kana, Han); `cover()` and
+  `flatten()` say what hides it;
+- every key at the foot of a screen stands `bottomGap()` off the bottom edge;
+- views with a continue key return `anywhere` last, and `LoLearn.ui.guard(400)` keeps a hurried second tap from
+  skipping the next question;
+- the answer bar is paper for right and wrong (an ink top line, a tick before right's word, a dithered edge for
+  wrong), and an option that was right is a mid face with a tick instead of an ink face;
+- `pick` offers `noaudio` on a listening question, and `T.noAudio` names it;
+- `dot` and `dither` already rounded their place in 0.1.1; every part still draws on whole pixels.
+
+0.1.1's apps keep working: a `T` without `noAudio` draws no such key, and a model without `voice` gets no way out.
