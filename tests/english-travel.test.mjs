@@ -678,10 +678,20 @@ test("warm-up: every lesson's teach items are cards, then one match board, then 
     assert.equal(Warmup.current(w).kind, "card");
     assert.deepEqual(plain(w.left.map((x) => x.text)), lesson.teach.map((t) => t.en), lesson.id + ": English keeps teaching order");
     assert.deepEqual(plain(w.right.map((x) => x.key)).sort(), plain(w.left.map((x) => x.key)).sort());
+    if (w.left.length >= 3) {
+      for (let i = 0; i < w.left.length; i++) {
+        assert.notEqual(w.right[i].key, w.left[i].key, lesson.id + ": no Chinese sits straight across from its English on row " + i);
+      }
+    }
 
     const again = Warmup.start(lesson, 11, true);
     assert.deepEqual(plain(again.right), plain(w.right), lesson.id + ": the seed shuffles the Chinese the same way");
     assert.equal(again.skip, true, lesson.id + ": a done lesson may skip");
+    assert.equal(Warmup.skipAllowed(w), false, lesson.id + ": no Skip on a first run");
+    assert.equal(Warmup.skipAllowed(again), true, lesson.id + ": Skip is on the first card of a replay");
+    assert.equal(Warmup.applies("lesson"), true);
+    assert.equal(Warmup.applies("review"), false);
+    assert.equal(Warmup.applies("test"), false);
 
     for (let i = 0; i < lesson.teach.length; i++) {
       assert.equal(Warmup.current(w).kind, "card");
@@ -690,6 +700,8 @@ test("warm-up: every lesson's teach items are cards, then one match board, then 
     assert.equal(w.phase, "match");
     assert.equal(w.at, lesson.teach.length);
     assert.equal(Warmup.current(w).kind, "match");
+    Warmup.nextCard(again);
+    assert.equal(Warmup.skipAllowed(again), false, lesson.id + ": Skip is gone after the first card");
 
     const wrongAt = w.right.findIndex((r) => r.key !== w.left[0].key);
     assert.equal(Warmup.select(w, "L", 0).kind, "select");

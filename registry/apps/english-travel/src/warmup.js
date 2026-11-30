@@ -28,14 +28,24 @@ var Warmup = (function () {
     return n;
   }
 
+  function straight(w) {
+    for (var i = 0; i < w.left.length; i++) if (w.right[i] && w.right[i].key === w.left[i].key) return true;
+    return false;
+  }
+
   function start(lesson, seed, canSkip) {
     var cards = teachOf(lesson), left = [], right = [], i;
     for (i = 0; i < cards.length; i++) {
       left.push({ key: String(i), text: cards[i].en });
       right.push({ key: String(i), text: cards[i].zh });
     }
-    /* the English side keeps the teaching order; the Chinese side is the one to find */
-    LoLearn.ex.shuffle(right, LoLearn.ex.rng(isFinite(seed) ? Math.floor(seed) >>> 0 : 0));
+    /* the English side keeps the teaching order; the Chinese side is the one to find. With three or more
+       items no Chinese item may sit straight across from its English: retry the seeded shuffle, then rotate
+       the last arrangement by one (the keys are unique, so that always clears every row). */
+    var rng = LoLearn.ex.rng(isFinite(seed) ? Math.floor(seed) >>> 0 : 0), tries = 0;
+    var w = { left: left, right: right };
+    do { LoLearn.ex.shuffle(right, rng); } while (cards.length >= 3 && straight(w) && ++tries < 20);
+    if (cards.length >= 3 && straight(w)) right.push(right.shift());
     return {
       cards: cards, left: left, right: right,
       at: 0, phase: cards.length ? "card" : "match",
@@ -84,9 +94,17 @@ var Warmup = (function () {
     w.wrong = {}; w.selL = -1; w.selR = -1;
   }
 
+  /* the Skip key belongs to the first card of a warm-up the learner may skip, nowhere else */
+  function skipAllowed(w) {
+    return !!w && !!w.skip && w.phase === "card" && w.at === 0;
+  }
+
+  /* only a lesson has a warm-up; a review and the unit checkpoint start at their own step */
+  function applies(kind) { return kind === "lesson"; }
+
   return {
     start: start, current: current, nextCard: nextCard, select: select, clearWrong: clearWrong,
-    allMatched: allMatched, matchedCount: matchedCount
+    allMatched: allMatched, matchedCount: matchedCount, skipAllowed: skipAllowed, applies: applies
   };
 })();
 if (typeof module !== "undefined") module.exports = Warmup;

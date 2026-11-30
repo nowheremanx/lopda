@@ -166,6 +166,7 @@ async function driveWarm(frame, s, opt = {}) {
       await tapTarget(frame, "next");
     } else {
       assert.equal(s.warm.phase, "match");
+      await sleep(430);                 /* the board's own 400 ms guard, for the Continue double tap */
       for (let li = 0; li < s.warm.left.length; li++) {
         const ri = s.warm.right.findIndex((r) => r.key === s.warm.left[li].key);
         assert.ok(ri >= 0, "a Chinese key for " + s.warm.left[li].text);
@@ -177,6 +178,18 @@ async function driveWarm(frame, s, opt = {}) {
     }
   }
   assert.fail("the warm-up did not reach the scene");
+}
+
+/* the warm cards, up to the match board (with the board's guard waited out) */
+async function warmToMatch(frame) {
+  for (let i = 0; i < 20; i++) {
+    const s = await state(frame);
+    assert.equal(s.step, "warm", "still in the warm-up");
+    if (s.warm.phase === "match") { await sleep(430); return state(frame); }
+    await sleep(430);
+    await tapTarget(frame, "next");
+  }
+  assert.fail("the warm-up did not reach the match board");
 }
 
 /* play one lesson from its first line to its photo card. opt.freePick(s) chooses a free key;
@@ -284,6 +297,7 @@ test("english-travel: 4-1 at 331 x 359: No tip, the drill, the photo card, then 
       if (st.warm.phase === "card") {
         warmCards = Math.max(warmCards, st.warm.at + 1);
         if (st.warm.at === 0) assert.ok(!list.some((x) => x.id === "skip"), "a first run has no Skip key");
+        if (st.warm.at === 1) assert.ok(!list.some((x) => x.id === "skip"), "Skip is gone after card 0");
       } else {
         warmMatch = true;
         assert.equal(st.warm.matched, 0, "the board starts unpaired");
@@ -356,6 +370,92 @@ test("english-travel: replaying a done lesson offers Skip on the first warm card
   await frame.waitForFunction(() => window.__et.state().step === "play", null, { timeout: 5000 });
   const play = await state(frame);
   assert.deepEqual([play.step, play.lesson, play.phase], ["play", "u4-1", "line"], "Skip goes straight to the scene");
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("english-travel: a wrong warm-up pair flashes, then clears, at 331 x 359", { skip, timeout: 90000 }, async (t) => {
+  const { p, frame, errors } = await open(t, 331, 359);
+  await openFromTitle(frame, "learn");
+  await tapTarget(frame, "n0");
+  let s = await warmToMatch(frame);
+  assert.equal(s.warm.matched, 0);
+  const wrongAt = s.warm.right.findIndex((r) => r.key !== s.warm.left[0].key);
+  await tapTarget(frame, "L0");
+  await tapTarget(frame, "R" + wrongAt);
+  s = await state(frame);
+  assert.equal(s.step, "warm");
+  assert.equal(s.warm.phase, "match");
+  assert.equal(s.warm.matched, 0, "a wrong pair never matches");
+  assert.deepEqual(s.warm.wrong.slice().sort(), ["L0", "R" + wrongAt].sort(), "both wrong keys are marked");
+  await sleep(750);
+  s = await state(frame);
+  assert.deepEqual(s.warm.wrong, [], "the flash clears");
+  assert.equal(s.warm.matched, 0);
+  assert.equal(s.step, "warm");
+  /* a second wrong pair, then quit during its flash: Stay shows a clean board at once */
+  const wrongAt2 = s.warm.right.findIndex((r) => r.key !== s.warm.left[1].key);
+  await tapTarget(frame, "L1");
+  await tapTarget(frame, "R" + wrongAt2);
+  assert.equal((await state(frame)).warm.wrong.length, 2);
+  await p.keyboard.press("z");
+  await frame.waitForFunction(() => window.__et.state().dialog, null, { timeout: 5000 });
+  await tapTarget(frame, "dlg0");
+  s = await state(frame);
+  assert.deepEqual(s.warm.wrong, [], "Stay clears a pending wrong flash");
+  assert.equal(s.warm.matched, 0);
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("english-travel: quit during the go-on, Stay, reaches the scene", { skip, timeout: 90000 }, async (t) => {
+  const { p, frame, errors } = await open(t, 331, 359);
+  await openFromTitle(frame, "learn");
+  await tapTarget(frame, "n0");
+  const s = await warmToMatch(frame);
+  for (let li = 0; li < s.warm.left.length; li++) {
+    const ri = s.warm.right.findIndex((r) => r.key === s.warm.left[li].key);
+    await tapTarget(frame, "L" + li);
+    await tapTarget(frame, "R" + ri);
+  }
+  await p.keyboard.press("z");
+  await frame.waitForFunction(() => window.__et.state().dialog, null, { timeout: 1000 });
+  const paused = await state(frame);
+  assert.equal(paused.step, "warm", "the go-on was still pending");
+  await tapTarget(frame, "dlg0");
+  await frame.waitForFunction(() => window.__et.state().step === "play", null, { timeout: 5000 });
+  const play = await state(frame);
+  assert.equal(play.lesson, "u4-1");
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("english-travel: A alone finishes the warm-up match board", { skip, timeout: 90000 }, async (t) => {
+  const { p, frame, errors } = await open(t, 331, 359);
+  await openFromTitle(frame, "learn");
+  await tapTarget(frame, "n0");
+  await warmToMatch(frame);
+  for (let i = 0; i < 40; i++) {
+    const s = await state(frame);
+    if (s.step === "play") break;
+    await p.keyboard.press("x");
+    await sleep(15);
+  }
+  await frame.waitForFunction(() => window.__et.state().step === "play", null, { timeout: 5000 });
+  assert.equal((await state(frame)).lesson, "u4-1");
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("english-travel: leaving during the warm-up leaves the lesson undone", { skip, timeout: 90000 }, async (t) => {
+  const { p, frame, errors } = await open(t, 331, 359);
+  await openFromTitle(frame, "learn");
+  await tapTarget(frame, "n0");
+  assert.equal((await state(frame)).step, "warm");
+  await p.keyboard.press("z");
+  await frame.waitForFunction(() => window.__et.state().dialog, null, { timeout: 5000 });
+  await tapTarget(frame, "dlg1");
+  await frame.waitForFunction(() => window.__et.state().screen === "path", null, { timeout: 5000 });
+  const s = await state(frame);
+  assert.ok(s.prog.indexOf("u4-1") < 0, "the lesson is not finished");
+  assert.ok(s.seen.indexOf("u4-1") < 0, "the lesson is not seen");
+  assert.equal(s.goal, 0);
   assert.deepEqual(errors, [], "no page errors");
 });
 
