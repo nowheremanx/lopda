@@ -2754,13 +2754,21 @@ var Scenes = (function () {
       ellipse(p, x, y - 32, 18, 3, INK); ellipse(p, x, y - 33, 17, 2, PAPER);
     } },
     "soup of the day": { zh: "例汤", w: 46, h: 40, hot: true, draw: function (p, x, y) {
-      ellipse(p, x, y - 10, 22, 9, INK);
-      ellipse(p, x, y - 11, 21, 8, PAPER);
-      ellipse(p, x, y - 12, 18, 6, MID);
-      p.dither(x - 14, y - 15, 29, 6, PAPER, 2); p.dither(x - 8, y - 16, 17, 4, DARK, 2);
-      /* the spoon lying across the rim */
-      p.line(x + 16, y - 13, x + 3, y - 20, INK); p.line(x + 16, y - 12, x + 3, y - 19, INK);
-      p.disc(x, y - 21, 3, INK); p.disc(x, y - 21, 2, PAPER);
+      /* a bowl from the side on its saucer, so it reads as a bowl and not a plate: the saucer, the bowl's round
+         belly, the soup's surface at the rim with a few croutons, the spoon standing in it */
+      ellipse(p, x, y - 4, 22, 4, INK); ellipse(p, x, y - 5, 21, 3, PAPER); ellipse(p, x, y - 5, 14, 2, MID);
+      p.rect(x - 7, y - 9, 15, 3, INK);                                   /* the foot */
+      for (var j = 0; j < 14; j++) {
+        var half = Math.round(18 * Math.sqrt(1 - (j * j) / (14 * 14)));
+        p.rect(x - half, y - 9 - (14 - j) + 0, 2 * half + 1, 1, INK);
+        if (half > 1) p.rect(x - half + 1, y - 9 - (14 - j), 2 * half - 1, 1, j > 9 ? MID : PAPER);
+      }
+      p.rect(x - 13, y - 18, 3, 1, MID); p.rect(x - 15, y - 16, 2, 1, MID); /* a shine on the belly */
+      ellipse(p, x, y - 23, 18, 4, INK); ellipse(p, x, y - 23, 17, 3, PAPER);
+      ellipse(p, x, y - 23, 15, 2, DARK); p.dither(x - 14, y - 24, 29, 3, MID, 2);
+      p.rect(x - 7, y - 24, 3, 2, PAPER); p.rect(x + 4, y - 23, 3, 2, PAPER); p.rect(x - 1, y - 22, 2, 1, PAPER);
+      /* the spoon: its handle out of the soup, up and to the right */
+      p.line(x + 8, y - 24, x + 17, y - 37, INK); p.line(x + 9, y - 24, x + 18, y - 37, INK); p.line(x + 10, y - 24, x + 19, y - 37, MID);
     } },
     "garlic bread": { zh: "蒜香面包", w: 46, h: 32, draw: function (p, x, y) {
       dishPlate(p, x, y, 21, 6);
@@ -2779,13 +2787,15 @@ var Scenes = (function () {
     "burger": { zh: "汉堡", w: 42, h: 40, draw: function (p, x, y) { burgerPen(p, x, y, false); } },
     "cheeseburger": { zh: "芝士汉堡", w: 44, h: 42, draw: function (p, x, y) { burgerPen(p, x, y, true); } },
     "steak": { zh: "牛排", w: 48, h: 36, hot: true, draw: function (p, x, y) {
-      dishPlate(p, x, y, 23, 7);
-      ellipse(p, x - 4, y - 15, 15, 8, INK); ellipse(p, x - 4, y - 16, 14, 7, DARK);
-      p.line(x - 11, y - 18, x + 3, y - 18, INK); p.line(x - 12, y - 15, x + 2, y - 15, INK); p.line(x - 11, y - 12, x + 3, y - 12, INK);
-      p.rect(x - 17, y - 19, 3, 2, PAPER);
-      /* the side: a little mash and three beans */
-      ellipse(p, x + 15, y - 10, 6, 3, INK); ellipse(p, x + 15, y - 11, 5, 2, PAPER); p.dot(x + 15, y - 12, MID);
-      p.line(x + 10, y - 5, x + 20, y - 6, DARK); p.line(x + 10, y - 3, x + 19, y - 4, DARK);
+      dishPlate(p, x, y, 23, 8);
+      /* the steak: a thick dark cut with paper grill marks across it and a fat edge, then a sprig and the side */
+      ellipse(p, x - 4, y - 15, 15, 8, INK); ellipse(p, x - 4, y - 16, 13, 6, DARK);
+      for (var g = 0; g < 4; g++) p.line(x - 14 + g * 6, y - 11, x - 8 + g * 6, y - 21, MID);
+      p.rect(x - 15, y - 20, 6, 2, PAPER); p.rect(x - 17, y - 18, 3, 3, PAPER);
+      p.line(x - 6, y - 24, x - 2, y - 21, INK); p.dot(x - 5, y - 25, INK); p.dot(x - 2, y - 25, INK); p.dot(x - 7, y - 22, INK);
+      /* the side: mashed potato and three beans */
+      ellipse(p, x + 15, y - 12, 6, 4, INK); ellipse(p, x + 15, y - 13, 5, 3, PAPER); p.dot(x + 14, y - 14, MID); p.dot(x + 17, y - 12, MID);
+      p.line(x + 9, y - 6, x + 20, y - 7, DARK); p.line(x + 9, y - 5, x + 19, y - 6, INK);
     } },
     "apple pie": { zh: "苹果派", w: 46, h: 32, draw: function (p, x, y) {
       dishPlate(p, x, y, 21, 6);
@@ -2826,9 +2836,12 @@ var Scenes = (function () {
 
   /* the place, seen from just above: the diner's checked cloth, the burger place's tray, the cafe's counter */
   function tableDiner(p) {
+    /* a calm cloth: paper with a faint mid check, so the dishes on it stand out (owner, 2026-11-30: the bold
+       check fought with the food) */
     p.rect(0, 0, 160, 96, PAPER);
-    for (var x = 0; x < 160; x += 16) p.rect(x, 0, 6, 96, MID);
-    for (var y = 0; y < 96; y += 16) p.rect(0, y, 160, 6, MID);
+    for (var x = 4; x < 160; x += 20) p.dither(x, 0, 8, 96, MID, 4);
+    for (var y = 4; y < 96; y += 20) p.dither(0, y, 160, 8, MID, 4);
+    p.rect(0, 92, 160, 4, MID); p.rect(0, 91, 160, 1, DARK);
   }
   function tableBurger(p) {
     p.rect(0, 0, 160, 96, PAPER); p.dither(0, 0, 160, 96, MID, 4);
