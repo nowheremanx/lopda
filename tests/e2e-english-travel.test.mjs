@@ -177,14 +177,26 @@ async function driveWarm(frame, s, opt = {}) {
       for (let li = 0; li < s.warm.left.length; li++) {
         const ri = s.warm.right.findIndex((r) => r.key === s.warm.left[li].key);
         assert.ok(ri >= 0, "a Chinese key for " + s.warm.left[li].text);
-        await tapTarget(frame, "L" + li);
-        await tapTarget(frame, "R" + ri);
+        await tapBoard(frame, "L" + li);
+        await tapBoard(frame, "R" + ri);
       }
       await frame.waitForFunction(() => window.__et.state().step === "play", null, { timeout: 5000 });
       return state(frame);
     }
   }
   assert.fail("the warm-up did not reach the scene");
+}
+
+/* a key of the warm-up's match board: a board taller than the screen scrolls, so a finger drags it until the key is
+   wholly in view (down the board first, then back up) */
+async function tapBoard(frame, id) {
+  const has = () => frame.evaluate((want) => window.__et.targets().some((t) => t.id === want), id);
+  for (let k = 0; k < 12 && !(await has()); k++) {
+    if (k < 6) await dragUp(frame, 80, 150, 110);
+    else await dragUp(frame, 80, 110, 150);
+    await sleep(60);
+  }
+  await tapTarget(frame, id);
 }
 
 /* the warm cards, up to the match board (with the board's guard waited out) */

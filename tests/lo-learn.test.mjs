@@ -1146,3 +1146,49 @@ test("0.2.0: six pairs on the smallest screen still get keys of 18 rows or more"
   const got = s.L.views.match(s.ui, { ex: { left: side(), right: side(true) } }, T);
   for (const t of got.filter((x) => /^[LR]\d$/.test(x.id))) assert.ok(t.r.h >= 18, t.id + " is " + t.r.h + " rows");
 });
+
+test("0.2.0: match: a long phrase takes two lines, and a board taller than the screen scrolls", () => {
+  const long = ["Can I get a receipt?", "Could I get the check, please?", "Is the tip included?", "Pay by card", "For here or to go?", "That's it"];
+  const side = (zh) => long.map((t, i) => ({ text: zh ? "中文" + i : t, key: i }));
+  const s = surface(331, 359);
+  const got = s.L.views.match(s.ui, { ex: { left: side(), right: side(true) } }, T);
+  s.ui.present();
+  checkTargets("match long", s, got);
+  assert.ok(got.scrollMax > 0, "six two-line rows do not fit 165 x 179: " + got.scrollMax);
+  assert.ok(got.rows.some((r) => r.h >= 32), "a long phrase gets a two-line row");
+  assert.equal(got[0].id, "quit", "the quit key stays first");
+  const firstY = got.find((t) => t.id === "L0").r.y;
+  const down = s.L.views.match(s.ui, { ex: { left: side(), right: side(true) }, scroll: got.scrollMax }, T);
+  s.ui.present();
+  checkTargets("match long scrolled", s, down);
+  assert.ok(!down.some((t) => t.id === "L0") || down.find((t) => t.id === "L0").r.y < firstY, "the board moved up");
+  assert.ok(down.some((t) => t.id === "L5"), "the last row is in view at the bottom");
+  const short = s.L.views.match(s.ui, { ex: { left: [{ text: "tip" }, { text: "card" }], right: [{ text: "小费" }, { text: "卡" }] } }, T);
+  assert.equal(short.scrollMax, 0, "a short board does not scroll");
+});
+
+test("0.2.0: build: a right sentence marks no word; a wrong one strikes only the words out of place", () => {
+  const ex = { tiles: ["a", "latte", "Can", "I", "get"], seq: ["Can", "I", "get", "a", "latte"] };
+  const marks = (placed, ok) => {
+    const s = surface(331, 359), seen = [];
+    const choice = s.ui.choice;
+    s.ui.choice = (r, label, st) => { seen.push({ label, right: !!(st && st.right), wrong: !!(st && st.wrong) }); return choice(r, label, st); };
+    s.L.views.build(s.ui, { ex, placed, phase: "fb", fb: { ok, title: "" }, total: 4, done: 1 }, T);
+    return seen.slice(0, placed.length);
+  };
+  const right = marks([2, 3, 4, 0, 1], true);
+  assert.deepEqual(right.map((m) => m.label), ["Can", "I", "get", "a", "latte"]);
+  assert.ok(right.every((m) => !m.right && !m.wrong), "no tick or strike on a right sentence");
+  const wrong = marks([2, 3, 0, 4, 1], false);
+  assert.deepEqual(wrong.map((m) => m.wrong), [false, false, true, true, false], "only 'a' and 'get' are out of place");
+});
+
+test("0.2.0: the back icon is a '<', its arms meeting at the left", () => {
+  const s = surface(331, 359);
+  s.ui.clear();
+  s.ui.icon("back", 20, 20, s.ui.INK);
+  s.ui.present();
+  const ink = (x, y) => s.tone(x, y) === 0;
+  assert.ok(ink(26, 20) && ink(21, 25) && ink(26, 30), "top right, the point, bottom right");
+  assert.ok(!ink(21, 20) && !ink(21, 30), "nothing at the left ends: not two slashes");
+});

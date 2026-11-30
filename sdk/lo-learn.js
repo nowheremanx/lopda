@@ -669,7 +669,7 @@ var LoLearn = (function () {
           rect(x + 8, y + 3, 1, 5, c); rect(x + 10, y + 1, 1, 9, c);
         }
         /* a "<" of pixels: the path's back key, so no glyph has to be in the font block */
-        if (name === "back") for (i = 0; i < 6; i++) { dot(x + 6 - i, y + 5 + i, c); dot(x + 6 - i, y + 1 + i, c); }
+        if (name === "back") for (i = 0; i < 6; i++) { rect(x + 6 - i, y + i, 2, 1, c); rect(x + 1 + i, y + 5 + i, 2, 1, c); }
         /* a tick, two dots thick, in a 10 x 8 box: the corner of an answer that was right */
         if (name === "check") for (i = 0; i < 4; i++) { rect(x + i, y + 3 + i, 2, 2, c); rect(x + 3 + i * 2, y + 6 - i * 2, 2, 2, c); rect(x + 4 + i * 2, y + 5 - i * 2, 2, 2, c); }
       }
@@ -1104,37 +1104,67 @@ var LoLearn = (function () {
 
     /* two columns to pair up; a pair found turns into a dithered blank, a wrong one is struck out for a moment.
        The longer side sets the rows, and each row shrinks (to 14 px) so a six-pair board still fits. */
+    /* m.ex: { left: [{text}], right: [{text}] }, m.matched {L0: true...}, m.wrong, m.selL / m.selR, m.scroll.
+       A pair's two keys share a row. A text too long for one line takes two on a taller row, and a board taller than
+       the screen scrolls by m.scroll (owner, 2026-11-30: a phrase cut with "..." was worse than a scroll). Returns the
+       targets, with .scrollMax (0 when it fits) and .rows ([{y, h}] on the unscrolled board, for a cursor to bring a
+       row into view). */
     function match(s, m, T) {
       T = words(T);
       var ex = m.ex || {}, left = ex.left || [], right = ex.right || [];
       var out = [], n = Math.max(left.length, right.length);
       s.clear();
-      topBar(s, m, out);
       var a = body(s, false);
-      a.y += ask(s, a, T.askMatch); a.h -= 17;
+      a.y += 17; a.h -= 17;
       var gap = 6, bw = Math.floor((a.w - 10) / 2);
-      var rows = function (g) { return Math.min(44, Math.max(1, Math.floor((a.h - g * Math.max(0, n - 1)) / Math.max(1, n)))); };
-      var bh = rows(gap);
+      var fit = function (g) { return Math.min(44, Math.max(1, Math.floor((a.h - g * Math.max(0, n - 1)) / Math.max(1, n)))); };
+      var bh = fit(gap);
       /* six pairs on the smallest screen: narrower gaps give the keys back the rows a line of text needs */
-      if (bh < 20) { gap = 3; bh = rows(gap); }
-      var total = n * bh + Math.max(0, n - 1) * gap, y0 = a.y + Math.max(0, Math.floor((a.h - total) / 2));
+      if (bh < 19) { gap = 3; bh = Math.max(19, fit(gap)); }
+      var linesOf = function (o) { return s.wrap((o && o.text) || "", bw - 10, 1).slice(0, 2); };
+      var rows = [], y = 0, i;
+      for (i = 0; i < n; i++) {
+        var two = linesOf(left[i]).length > 1 || linesOf(right[i]).length > 1;
+        rows.push({ y: y, h: two ? Math.max(bh, KEY2) : bh });
+        y += rows[i].h + gap;
+      }
+      var total = Math.max(0, y - gap), scrollMax = Math.max(0, total - a.h);
+      var sc = Math.max(0, Math.min(scrollMax, Math.round(m.scroll || 0)));
+      var y0 = a.y + (scrollMax ? -sc : Math.max(0, Math.floor((a.h - total) / 2)));
       ["L", "R"].forEach(function (side, c) {
         var list = c ? right : left;
         list.forEach(function (o, i) {
-          var b = { x: a.x + c * (bw + 10), y: y0 + i * (bh + gap), w: bw, h: bh }, id = side + i;
-          var lines = s.wrap(o.text || "", bw - 10, 1).slice(0, 2);
-          if (bh < KEY2) lines = [s.clip(o.text || "", bw - 10, 1)];
+          var row = rows[i], b = { x: a.x + c * (bw + 10), y: y0 + row.y, w: bw, h: row.h }, id = side + i;
+          if (b.y + b.h <= a.y || b.y >= a.y + a.h) return;
+          var lines = linesOf(o);
+          if (b.h < KEY2) lines = [s.clip(o.text || "", bw - 10, 1)];
           var done = m.matched && m.matched[id];
-          var st = { scale: bh >= 36 && lines.length === 1 && s.measure(o.text || "", 2) <= bw - 8 ? 2 : 1, focus: focusOn(m, id), lines: lines };
+          var st = { scale: b.h >= 36 && lines.length === 1 && s.measure(o.text || "", 2) <= bw - 8 ? 2 : 1, focus: focusOn(m, id), lines: lines };
           if (done) st.off = true;
           else if (m.wrong && m.wrong[id]) st.wrong = true;
           else if (m.selL === i && !c || m.selR === i && c) st.primary = true;
           s.choice(b, done ? "" : o.text, st);
-          /* a board with more pairs than the screen can show keeps the cells that fit as targets */
-          if (!done && b.y >= 0 && b.y + b.h <= s.H) out.push({ id: id, r: b });
+          /* only a key wholly in view answers a tap; one half under the bar is scrolled to first */
+          if (!done && b.y >= a.y && b.y + b.h <= a.y + a.h) out.push({ id: id, r: b });
         });
       });
-      return finish(s, m, T, out);
+      /* the top bar and the ask line over keys scrolled up under them, and paper under the board */
+      if (scrollMax) {
+        s.cover(0, 0, s.W, a.y); s.rect(0, 0, s.W, a.y, s.PAPER);
+        s.cover(0, a.y + a.h, s.W, s.H - a.y - a.h); s.rect(0, a.y + a.h, s.W, s.H - a.y - a.h, s.PAPER);
+        /* a thin rule where the board goes on, above or below */
+        if (sc > 0) s.rect(a.x, a.y - 2, a.w, 1, s.MID);
+        if (sc < scrollMax) s.rect(a.x, a.y + a.h + 1, a.w, 1, s.MID);
+      }
+      topBar(s, m, out);
+      ask(s, { x: a.x, y: a.y - 17, w: a.w }, T.askMatch);
+      /* the quit key first, as the other views list it */
+      out.unshift(out.pop());
+      var res = finish(s, m, T, out);
+      res.scrollMax = scrollMax;
+      res.rows = rows.map(function (r) { return { y: r.y, h: r.h }; });
+      res.view = a.h;
+      return res;
     }
 
     /* a sentence's tiles, the answer line, the bank and the check key.
@@ -1174,7 +1204,9 @@ var LoLearn = (function () {
         if (!sr) return;
         var r = { x: sr.x, y: y + sr.y, w: sr.w, h: sr.h };
         var st = { focus: focusOn(m, "slot" + i) };
-        if (m.phase === "fb") { if (m.fb && m.fb.ok) st.right = true; else st.wrong = true; }
+        /* a right sentence is told once, by the answer bar's tick: a tick on every word filled the screen (owner,
+           2026-11-30). A wrong one strikes only the words out of place. */
+        if (m.phase === "fb" && !(m.fb && m.fb.ok) && String(tiles[ti]).toLowerCase() !== String(seq[i] === undefined ? "" : seq[i]).toLowerCase()) st.wrong = true;
         s.choice(r, tiles[ti], st);
         if (m.phase !== "fb") out.push({ id: "slot" + i, r: r });
       });
