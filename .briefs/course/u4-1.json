@@ -120,7 +120,7 @@
      "label": "$2",
      "react": {
       "who": "barista",
-      "en": "Aw, thank you so much!",
+      "en": "Oh, thank you so much!",
       "zh": "哇，太谢谢了！"
      }
     },
@@ -128,7 +128,7 @@
      "label": "$3",
      "react": {
       "who": "barista",
-      "en": "Aw, thank you so much!",
+      "en": "Oh, thank you so much!",
       "zh": "哇，太谢谢了！"
      }
     },
@@ -147,8 +147,8 @@
        "label": "$10",
        "react": {
         "who": "barista",
-        "en": "Oh my gosh! You're the best!",
-        "zh": "天哪！你最好了！"
+        "en": "Oh wow! You're the best!",
+        "zh": "哇！你太好了！"
        },
        "act": "stars"
       },
@@ -156,8 +156,8 @@
        "label": "$20",
        "react": {
         "who": "barista",
-        "en": "Oh my gosh! You're the best!",
-        "zh": "天哪！你最好了！"
+        "en": "Oh wow! You're the best!",
+        "zh": "哇！你太好了！"
        },
        "act": "stars"
       }
@@ -244,6 +244,7 @@
  ],
  "extra": [
   "latte",
-  "iced"
+  "iced",
+  "lin"
  ]
 }

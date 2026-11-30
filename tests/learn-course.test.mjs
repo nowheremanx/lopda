@@ -478,7 +478,8 @@ test("the four real unit 4 lessons pass every check but the common-word list", (
   const r = run(dir);
   const lines = r.out.split("\n").filter((l) => l.trim() !== "");
   const wordErrors = lines.filter((l) => l.includes("is outside the 5000 most common words"));
-  const other = lines.filter((l) => !l.includes("is outside the 5000 most common words"));
+  /* a passing run prints a summary table and "wrote ..."; only "course/..." lines are errors */
+  const other = lines.filter((l) => /^course\//.test(l) && !l.includes("is outside the 5000 most common words"));
   assert.deepEqual(other, [], "structure, glyph, length, tip and scene checks must pass:\n" + other.join("\n"));
   assert.equal(r.code, wordErrors.length ? 1 : 0, "the run fails only when a word is flagged");
 
@@ -493,6 +494,8 @@ test("the four real unit 4 lessons pass every check but the common-word list", (
   for (const id of ["u4-1", "u4-2", "u4-3", "u4-4"]) {
     console.log(`${id} common words: ${[...(flagged.get(id) || [])].sort().join(", ") || "-"}`);
   }
+  /* the unit 4 lessons were reworded so nothing is flagged (Claude, 11-30); keep it that way */
+  assert.deepEqual(wordErrors, [], "no word outside the common list or the lesson's extra");
   if (!wordErrors.length) {
     const course = courseOf(dir);
     assert.deepEqual(course.lessons.map((l) => l.id), ["u4-1", "u4-2", "u4-3", "u4-4"]);

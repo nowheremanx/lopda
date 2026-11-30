@@ -45,8 +45,8 @@
   },
   {
    "who": "server",
-   "en": "Hi, I'm Sam. Can I get you something to drink?",
-   "zh": "你好，我是 Sam。先喝点什么？"
+   "en": "Hi, I'm your server. Can I get you something to drink?",
+   "zh": "你好，我是您的服务员。先喝点什么？"
   },
   {
    "who": "you",
@@ -108,7 +108,7 @@
   {
    "who": "you",
    "free": "menu",
-   "en": "Mains",
+   "en": "Main course",
    "zh": "主菜",
    "say": "I'll have the {item}, please.",
    "options": [
@@ -262,6 +262,7 @@
  "extra": [
   "lemonade",
   "burger",
-  "appetizer"
+  "appetizer",
+  "iced"
  ]
 }
