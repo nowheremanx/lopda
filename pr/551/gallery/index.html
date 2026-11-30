@@ -40,7 +40,8 @@ footer{padding-block:32px;color:var(--on-case-dim);font-size:14px;border-top:1px
 
 /* The app's screen, as filmed: the LCD in a case-coloured bezel. Covers and films are the app's own frame at 2x. */
 .screen{background:#0c0d0b;border-radius:14px;padding:10px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.4)}
-.glass{position:relative;border-radius:6px;overflow:hidden;background:var(--lcd-paper);aspect-ratio:2/3}
+/* the films and covers are 692 x 1036 (tools/gallery-shots.mjs): the same shape, or a dark cover shows a light hairline */
+.glass{position:relative;border-radius:6px;overflow:hidden;background:var(--lcd-paper);aspect-ratio:692/1036}
 .glass img,.glass video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
 .glass video{opacity:0;transition:opacity .2s}
 .glass video.on{opacity:1}

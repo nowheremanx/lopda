@@ -18,6 +18,7 @@
  *          ["stroke", selector, [[x, y], ...], size] (a finger drawing through points of a size x size grid over an element)
  *          ["swipe", selector, "word"] (a finger through the elements matching selector that read each letter in turn)
  *          ["eval", code] (run in the app's frame, for an app's own debug hooks)   ["still"] (save a picture for the detail page)
+ *          ["hear", hz, ms] (microphone readings of a note at hz, for an app with "mic" whose PAD.mic.start a step stubbed)
  *          ["cover"] (the card's cover, like the picture on a cartridge box: the app's title screen when it is a picture,
  *          otherwise its best moment of play)
  *   Pictures are numbered cover first, then the stills taken during the clip (a clip with no "still" step gives its
@@ -88,6 +89,78 @@ window.LOPDA_GALLERY = [
     }
   },
   {
+    id: "chord-book",
+    title: { en: "A guitar chord dictionary that plays", zh: "会出声的吉他和弦字典" },
+    note: {
+      en: "Thirty-two chord qualities in every key, slash chords, a capo, jazz shapes and common progressions. Every shape shows its fingers on the neck; strum it with a swipe or hear it note by note.",
+      zh: "三十二种和弦性质、所有调、斜线和弦、变调夹、爵士指型和常用进行。每个指型都画在指板上，手指一划就扫弦，也可以一个音一个音地听。"
+    },
+    uses: ["touch"],
+    scene: {
+      /* a tool with no title: its main screen, C major, is the cover; then Next and a strum */
+      setup: [["wait", 1500], ["cover"]],
+      clip: [["tapIn", "#next", 0.5, 0.5], ["wait", 500], ["tapIn", "#strum", 0.5, 0.5], ["wait", 900], ["tapIn", "#next", 0.5, 0.5], ["wait", 500],
+        ["tapIn", "#arp", 0.5, 0.5], ["wait", 1200], ["still"], ["tapIn", "#next", 0.5, 0.5], ["wait", 500], ["tapIn", "#strum", 0.5, 0.5], ["wait", 900]]
+    }
+  },
+  {
+    id: "fake-yu",
+    title: { en: "Play along, and freeze when the king looks", zh: "跟着吹，国王一睁眼就停手" },
+    note: {
+      en: "The old tale of the man who could not play the yu and hid in the king's orchestra. A rhythm game in three acts: A blows the yu, B strikes the chime, and when the king opens his eyes you stop. Ten classical tunes, four endings.",
+      zh: "滥竽充数的老故事：不会吹竽的南郭先生混在国王的乐队里。三幕的节奏游戏：A 吹竽，B 敲磬，国王一睁眼就得停手。十首古典曲子，四种结局。"
+    },
+    uses: ["lo-game", "music", "save", "buttons"],
+    scene: {
+      /* the title is the cover; then into the first act (as tools/launch-video.mjs does) and a few notes */
+      setup: [["wait", 1800], ["cover"], ["key", "ArrowDown", 80], ["key", "x", 80], ["wait", 800], ["key", "x", 80], ["wait", 4000]],
+      clip: [["wait", 900], ["key", "x", 80], ["wait", 600], ["key", "z", 80], ["wait", 600], ["key", "x", 80], ["wait", 700], ["key", "x", 80], ["wait", 900]]
+    }
+  },
+  {
+    id: "luck-compass",
+    title: { en: "An old almanac shop", zh: "一间小小的旧历书铺" },
+    note: {
+      en: "The day's almanac, a fortune stick, a compass that points to the lucky directions, and the eight trigrams. What the old books said, for fun.",
+      zh: "老黄历、每日一签、指着喜神财神方位的罗盘，还有八卦。旧书上的说法，图个吉利。"
+    },
+    uses: ["buttons", "notes"],
+    scene: {
+      /* the shop's own front is the cover; then the almanac, turned a day on and on (the stick and the compass ask for motion) */
+      setup: [["wait", 1500], ["cover"]],
+      clip: [["key", "x", 80], ["wait", 1400], ["still"], ["key", "ArrowRight", 80], ["wait", 1100], ["key", "ArrowRight", 80], ["wait", 1100], ["key", "ArrowRight", 80], ["wait", 1100]]
+    }
+  },
+  {
+    id: "kana-cards",
+    title: { en: "Japanese kana, a card a day", zh: "每天几张卡片学假名" },
+    note: {
+      en: "Hiragana and katakana with their voiced forms. Hear each one, take a quick four-way quiz, and the cards you miss come back when they are due.",
+      zh: "平假名和片假名，带浊音和半浊音。每个都能听发音，四选一小测，答错的卡片到期会再出现。"
+    },
+    uses: ["save", "buttons"],
+    scene: {
+      setup: [["wait", 1500], ["cover"], ["tap", 0.5, 0.774], ["wait", 900]],
+      clip: [["wait", 600], ["tapIn", "#options button", 0.5, 0.5], ["wait", 1200], ["still"], ["key", "x", 80], ["wait", 900],
+        ["tapIn", "#options button", 0.5, 0.5], ["wait", 1200], ["key", "x", 80], ["wait", 700]]
+    }
+  },
+  {
+    id: "string-tuner",
+    title: { en: "A needle tuner for strings", zh: "带指针的调弦器" },
+    note: {
+      en: "Guitar, bass, ukulele, violin, erhu, pipa and more, in standard and open tunings. Pluck a string and the needle swings to it; the lamp lights when it is in tune.",
+      zh: "吉他、贝斯、尤克里里、小提琴、二胡、琵琶等等，标准定弦和各种开放定弦。拨一根弦，指针就摆过去；调准了，灯就亮。"
+    },
+    uses: ["touch"],
+    scene: {
+      /* no microphone here: PAD (frozen) is swapped for a copy whose mic.start answers "on", and the steps hear a low E
+         that comes up to pitch, then an A; the app's sound listener is already on the real PAD, so the readings reach it */
+      setup: [["wait", 1500], ["cover"], ["eval", "window.PAD=Object.assign({},PAD,{mic:{start:function(){return Promise.resolve('on')},stop:function(){}}})"], ["tap", 0.5, 0.716], ["wait", 800]],
+      clip: [["hear", 79.5, 500], ["hear", 81.2, 400], ["hear", 82.41, 1100], ["still"], ["wait", 600], ["hear", 108.6, 500], ["hear", 110, 1000]]
+    }
+  },
+  {
     id: "zhenyao-tower",
     title: { en: "A 3D xianxia prologue on a 1986 chip", zh: "1986 年芯片上的三维仙侠序章" },
     note: {
@@ -103,6 +176,34 @@ window.LOPDA_GALLERY = [
         ["eval", "ZT.fight(1, 2)"], ["wait", 2600]],
       clip: [["key", "x", 80], ["wait", 500], ["key", "x", 80], ["wait", 500], ["key", "x", 80], ["wait", 500], ["key", "x", 80], ["wait", 500], ["key", "x", 80], ["wait", 500], ["key", "x", 80], ["wait", 500], ["key", "x", 80], ["wait", 500], ["key", "x", 80], ["wait", 500]],
       after: [["eval", "ZT.fight(3, 0)"], ["wait", 3500], ["still"]]
+    }
+  },
+  {
+    id: "daily-box",
+    title: { en: "One box puzzle a day", zh: "每天一关推箱子" },
+    note: {
+      en: "The same new level for everyone each day. Push, never pull; there is undo, a fewest-pushes mark, and an answer that plays itself if you give up. A calendar keeps the days you solved.",
+      zh: "每天一关，大家都是同一关。只能推不能拉；可以撤销，有最少推数，实在不会还能看答案自己走一遍。日历记着你解开的每一天。"
+    },
+    uses: ["lo-game", "buttons", "save"],
+    scene: {
+      /* today's level, and its answer playing (the film is not the player's day: this browser is thrown away) */
+      setup: [["wait", 1500], ["cover"], ["tap", 0.27, 0.67], ["wait", 1200], ["eval", "startReplay()"], ["wait", 300]],
+      clip: [["wait", 2200], ["still"], ["wait", 2200]]
+    }
+  },
+  {
+    id: "rain-station",
+    title: { en: "A rainy night, a late train, and Dad", zh: "雨夜，晚点的车，和爸爸" },
+    note: {
+      en: "A short visual novel: a small station in the rain, the train fifty minutes late, and a father seeing his child off to university. Ten minutes to read, with rain on the roof the whole time. In Chinese and English.",
+      zh: "一篇短短的视觉小说：雨夜的小站，车晚点五十分钟，爸爸送你去上大学。十分钟读完，雨一直下在站台的棚顶上。"
+    },
+    uses: ["lo-game", "music", "ambience", "save", "buttons"],
+    scene: {
+      /* the title (the station in the rain) is the cover; past the chapter card, the first lines of the story */
+      setup: [["wait", 1500], ["cover"], ["key", "x", 80], ["wait", 2000], ["key", "x", 80], ["wait", 600]],
+      clip: [["wait", 1800], ["key", "x", 80], ["wait", 2000], ["still"], ["key", "x", 80], ["wait", 2000], ["key", "x", 80], ["wait", 2000]]
     }
   },
   {
@@ -124,20 +225,6 @@ window.LOPDA_GALLERY = [
     }
   },
   {
-    id: "fake-yu",
-    title: { en: "Play along, and freeze when the king looks", zh: "跟着吹，国王一睁眼就停手" },
-    note: {
-      en: "The old tale of the man who could not play the yu and hid in the king's orchestra. A rhythm game in three acts: A blows the yu, B strikes the chime, and when the king opens his eyes you stop. Ten classical tunes, four endings.",
-      zh: "滥竽充数的老故事：不会吹竽的南郭先生混在国王的乐队里。三幕的节奏游戏：A 吹竽，B 敲磬，国王一睁眼就得停手。十首古典曲子，四种结局。"
-    },
-    uses: ["lo-game", "music", "save", "buttons"],
-    scene: {
-      /* the title is the cover; then into the first act (as tools/launch-video.mjs does) and a few notes */
-      setup: [["wait", 1800], ["cover"], ["key", "ArrowDown", 80], ["key", "x", 80], ["wait", 800], ["key", "x", 80], ["wait", 4000]],
-      clip: [["wait", 900], ["key", "x", 80], ["wait", 600], ["key", "z", 80], ["wait", 600], ["key", "x", 80], ["wait", 700], ["key", "x", 80], ["wait", 900]]
-    }
-  },
-  {
     id: "crossing",
     title: { en: "A crossword spelled on a letter wheel", zh: "在字母盘上拼出小字谜" },
     note: {
@@ -153,6 +240,20 @@ window.LOPDA_GALLERY = [
     }
   },
   {
+    id: "whack-a-mole",
+    title: { en: "Ten fields of moles", zh: "十关打地鼠" },
+    note: {
+      en: "Ten levels, a sixty-second sprint or endless survival. Helmets take two hits, the gold mole is worth more, and the mines are best left alone.",
+      zh: "十关闯关、六十秒冲分，或者无尽生存。戴头盔的要打两下，金色的分高，地雷别碰。"
+    },
+    uses: ["touch", "save"],
+    scene: {
+      setup: [["wait", 1500], ["cover"], ["tap", 0.40, 0.716], ["wait", 900], ["tap", 0.11, 0.45], ["wait", 1800]],
+      clip: [["tap", 0.5, 0.5], ["wait", 300], ["tap", 0.3, 0.45], ["wait", 300], ["tap", 0.7, 0.6], ["wait", 300], ["still"], ["tap", 0.5, 0.7], ["wait", 300],
+        ["tap", 0.3, 0.6], ["wait", 300], ["tap", 0.7, 0.45], ["wait", 300], ["tap", 0.5, 0.5], ["wait", 300], ["tap", 0.3, 0.7], ["wait", 300]]
+    }
+  },
+  {
     id: "gomoku",
     title: { en: "Five in a row, against the phone or a friend's phone", zh: "五子棋，和手机下，或者和朋友的手机下" },
     note: {
@@ -162,7 +263,7 @@ window.LOPDA_GALLERY = [
     uses: ["link", "touch", "save"],
     scene: {
       /* the cover is its title picture; then into a game */
-      setup: [["wait", 800], ["cover"], ["tapIn", "#st", 0.5, 0.5], ["wait", 800], ["tapIn", "#c", 7.5 / 15, 7.5 / 15], ["wait", 1100], ["tapIn", "#c", 7.5 / 15, 8.5 / 15], ["wait", 1100]],
+      setup: [["wait", 1600], ["cover"], ["tapIn", "#title", 0.25, 0.71], ["wait", 1200], ["tapIn", "#c", 7.5 / 15, 7.5 / 15], ["wait", 1100], ["tapIn", "#c", 7.5 / 15, 8.5 / 15], ["wait", 1100]],
       /* two moves before the film, two in it: four black stones in all, so the computer cannot have five yet */
       clip: [["tapIn", "#c", 6.5 / 15, 8.5 / 15], ["wait", 1200], ["tapIn", "#c", 8.5 / 15, 8.5 / 15], ["wait", 2200]]
     }
@@ -214,20 +315,6 @@ window.LOPDA_GALLERY = [
         ["key", "x", 80], ["wait", 450], ["key", "x", 80], ["wait", 450], ["key", "x", 80], ["wait", 450], ["key", "x", 80], ["wait", 450], ["key", "x", 80], ["wait", 450], ["key", "x", 80], ["wait", 450]],
       clip: [["key", "ArrowRight", 80], ["wait", 260], ["key", "ArrowRight", 80], ["wait", 260], ["key", "ArrowRight", 80], ["wait", 260], ["still"],
         ["key", "ArrowUp", 80], ["wait", 260], ["key", "ArrowUp", 80], ["wait", 260], ["key", "ArrowUp", 80], ["wait", 260], ["key", "ArrowUp", 80], ["wait", 260], ["key", "x", 80], ["wait", 600], ["key", "x", 80], ["wait", 1600]]
-    }
-  },
-  {
-    id: "rain-station",
-    title: { en: "A rainy night, a late train, and Dad", zh: "雨夜，晚点的车，和爸爸" },
-    note: {
-      en: "A short visual novel: a small station in the rain, the train fifty minutes late, and a father seeing his child off to university. Ten minutes to read, with rain on the roof the whole time. In Chinese and English.",
-      zh: "一篇短短的视觉小说：雨夜的小站，车晚点五十分钟，爸爸送你去上大学。十分钟读完，雨一直下在站台的棚顶上。"
-    },
-    uses: ["lo-game", "music", "ambience", "save", "buttons"],
-    scene: {
-      /* the title (the station in the rain) is the cover; past the chapter card, the first lines of the story */
-      setup: [["wait", 1500], ["cover"], ["key", "x", 80], ["wait", 2000], ["key", "x", 80], ["wait", 600]],
-      clip: [["wait", 1800], ["key", "x", 80], ["wait", 2000], ["still"], ["key", "x", 80], ["wait", 2000], ["key", "x", 80], ["wait", 2000]]
     }
   },
   {
