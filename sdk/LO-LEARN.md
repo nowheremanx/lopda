@@ -10,7 +10,7 @@ passes the words in.
 Keep two empty blocks before your own script and run the bundler:
 
 ```html
-<script data-lo-learn="0.1.0"></script>
+<script data-lo-learn="0.1.1"></script>
 <script data-lo-title="0.3.1"></script>
 ```
 
@@ -133,7 +133,8 @@ bar), `focus` and `keys` (the key cursor), `dialog` (the quit box). Common `T` f
 `path` is the one screen that returns more than its targets: `{targets, height, nowY, view}`, so the app can scroll
 the road (`height` is the road's full height, `nowY` where the current stone sits on it, `view` the height shown).
 Only a stone wholly on the road is a target. With `phase: "fb"` the answer bar takes every target away and returns
-only `next`; with `dialog` the quit box returns only `dlg0` and `dlg1`.
+only `next`; with `dialog` the quit box returns only `dlg0` and `dlg1`. A drag gives fractional scrolls; since 0.1.1 every part draws on whole pixels, so any scroll works, but keep
+`scroll` a whole number anyway (`Math.round`) so the road does not shimmer between two rows while the finger moves.
 
 ## An example
 

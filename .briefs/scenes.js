@@ -58,10 +58,17 @@ var Scenes = (function () {
       if (hair === "bun") p.rect(x + 9, y - 13, 5, 5, INK);
       if (hair === "long") { p.rect(x - 12, y - 2, 3, 16, INK); p.rect(x + 10, y - 2, 3, 16, INK); }
     }
-    var blink = (t % 3400) < 140;
-    if (blink) { p.rect(x - 6, y + 1, 4, 1, INK); p.rect(x + 3, y + 1, 4, 1, INK); }
+    /* the face: mood "" (a smile), "beam" (eyes shut in arcs, a wide smile), "sulk" (brows down, mouth turned down),
+       "frozen" (a straight mouth that stays still, a drop of sweat) */
+    var mood = o.mood || "", blink = (t % 3400) < 140, open = talk && mood !== "frozen" && Math.floor(t / 160) % 2 === 0;
+    if (mood === "beam") { [-5, 4].forEach(function (ex) { p.dot(x + ex - 1, y + 1, INK); p.rect(x + ex, y, 2, 1, INK); p.dot(x + ex + 2, y + 1, INK); }); }
+    else if (blink && mood !== "frozen") { p.rect(x - 6, y + 1, 4, 1, INK); p.rect(x + 3, y + 1, 4, 1, INK); }
     else { p.rect(x - 5, y, 2, 3, INK); p.rect(x + 4, y, 2, 3, INK); }
-    if (talk && Math.floor(t / 160) % 2 === 0) p.rect(x - 1, y + 5, 4, 3, INK);
+    if (mood === "sulk") { p.line(x - 7, y - 3, x - 3, y - 2, INK); p.line(x + 8, y - 3, x + 4, y - 2, INK); }
+    if (open) p.rect(x - 1, y + 5, 4, 3, INK);
+    else if (mood === "beam") { p.rect(x - 3, y + 5, 7, 2, INK); p.rect(x - 2, y + 7, 5, 1, INK); }
+    else if (mood === "sulk") { p.rect(x - 2, y + 6, 5, 1, INK); p.dot(x - 3, y + 7, INK); p.dot(x + 3, y + 7, INK); }
+    else if (mood === "frozen") { p.rect(x - 3, y + 6, 7, 1, INK); p.rect(x + 13, y - 1, 2, 3, MID); p.dot(x + 13, y - 2, MID); p.frame(x + 12, y - 1, 4, 4, INK); }
     else { p.rect(x - 2, y + 6, 5, 1, INK); p.dot(x - 3, y + 5, INK); p.dot(x + 3, y + 5, INK); }
     p.rect(x - 8, y + 4, 2, 1, MID); p.rect(x + 7, y + 4, 2, 1, MID);
     return { top: top };
@@ -80,6 +87,16 @@ var Scenes = (function () {
     }
   }
 
+  /* little stars popping round a head at (x, y): four points that twinkle in turn */
+  function stars(p, x, y, t) {
+    [[-18, -10], [16, -14], [-14, 6], [19, 2]].forEach(function (d, k) {
+      var on = Math.floor(t / 180 + k) % 3, cx = x + d[0], cy = y + d[1];
+      if (on === 0) return;
+      var r = on === 2 ? 3 : 1;
+      p.rect(cx - r, cy, 2 * r + 1, 1, INK); p.rect(cx, cy - r, 1, 2 * r + 1, INK); if (on === 2) p.rect(cx - 1, cy - 1, 3, 3, INK);
+    });
+  }
+
   /* a paper cup, base at (x, y) */
   function cup(p, x, y) { p.box(x, y - 11, 8, 11, PAPER); p.rect(x + 1, y - 7, 6, 4, DARK); p.rect(x - 1, y - 13, 10, 2, INK); }
 
@@ -93,7 +110,7 @@ var Scenes = (function () {
 
   /* ---- 4-1 the coffee shop: the barista behind the counter ---- */
   var cafe = {
-    acts: ["machine", "hand"],
+    acts: ["machine", "hand", "stars"],
     draw: function (g, t, st) {
       var p = pen(g), s = st || {};
       p.rect(0, 0, 160, 96, PAPER); p.dither(0, 0, 160, 70, MID, 4);
@@ -106,7 +123,8 @@ var Scenes = (function () {
       p.box(42, 46, 30, 24, DARK); p.rect(42, 46, 30, 3, INK);
       p.rect(47, 52, 4, 3, INK); p.rect(62, 52, 4, 3, INK); p.rect(54, 50, 6, 4, MID); p.rect(48, 55, 2, 3, INK); p.rect(63, 55, 2, 3, INK);
       var bx = 136;
-      person(p, bx, 32, { hair: "bun", apron: DARK }, t, s.talk);
+      person(p, bx, 32, { hair: "bun", apron: DARK, mood: s.act === "stars" ? "beam" : "" }, t, s.talk);
+      if (s.act === "stars") stars(p, bx, 32, t);
       p.box(bx - 4, 60, 9, 5, MID);                         /* apron pocket */
       p.rect(0, 70, 160, 3, INK); p.rect(0, 73, 160, 23, DARK);
       for (var x = 4; x < 160; x += 26) p.frame(x, 76, 22, 16, MID);
@@ -121,7 +139,7 @@ var Scenes = (function () {
 
   /* ---- 4-2 and 4-3 the restaurant: our table in front, the server standing on the right ---- */
   var diner = {
-    acts: ["menu", "water", "food", "check", "reader"],
+    acts: ["menu", "water", "soup", "bread", "food", "dessert", "check", "reader", "sulk", "beam", "frozen"],
     draw: function (g, t, st) {
       var p = pen(g), s = st || {}, a = s.act || "menu";
       p.rect(0, 0, 160, 96, PAPER); p.dither(0, 0, 160, 56, MID, 4);
@@ -134,13 +152,25 @@ var Scenes = (function () {
       [30, 100].forEach(function (lx) { p.line(lx, 0, lx, 3, INK); p.rect(lx - 3, 3, 7, 2, INK); p.rect(lx - 5, 5, 11, 3, INK); p.dither(lx - 7, 8, 15, 3, PAPER, 2); });
       /* the server */
       var sx = 132, hy = 30;
-      person(p, sx, hy, { hair: "short", shirt: PAPER, apron: INK }, t, s.talk);
+      var mood = a === "sulk" || a === "beam" || a === "frozen" ? a : "";
+      person(p, sx, hy, { hair: "short", shirt: PAPER, apron: INK, mood: mood }, t, s.talk);
       /* the table in front: its top, its edge, the things on it */
       p.rect(0, 70, 112, 4, INK); p.rect(0, 74, 112, 22, DARK); p.rect(0, 66, 112, 4, PAPER); p.frame(-1, 66, 113, 8, INK);
       p.dither(2, 76, 108, 18, INK, 4);
       if (a === "menu") { p.box(20, 56, 22, 12, PAPER); p.rect(23, 59, 10, 1, DARK); p.rect(23, 62, 14, 1, DARK); }
       if (a !== "menu") {   /* a glass of water stays once it came */
         p.box(70, 54, 8, 13, PAPER); p.rect(71, 59, 6, 7, MID); p.dot(73, 57, PAPER);
+      }
+      if (a === "soup") {
+        p.rect(22, 63, 30, 5, PAPER); p.frame(22, 63, 30, 5, INK); p.box(27, 56, 20, 8, PAPER); p.rect(28, 57, 18, 3, MID); steam(p, 33, 52, t);
+      }
+      if (a === "bread") {
+        p.rect(22, 64, 30, 4, PAPER); p.frame(22, 64, 30, 4, INK);
+        for (var q = 0; q < 3; q++) { p.box(25 + q * 8, 58 - (q % 2), 8, 6, MID); p.rect(26 + q * 8, 59 - (q % 2), 6, 1, PAPER); }
+      }
+      if (a === "dessert") {
+        p.rect(26, 64, 24, 4, PAPER); p.frame(26, 64, 24, 4, INK);
+        p.box(30, 56, 16, 8, MID); p.line(30, 56, 46, 56, INK); for (var v = 32; v < 45; v += 3) p.dot(v, 59, PAPER); p.rect(44, 52, 4, 4, PAPER); p.frame(44, 52, 4, 4, INK);
       }
       if (a === "food") {
         /* a plate of salad: a rim, greens in two tones, a few bits of chicken */
@@ -150,8 +180,9 @@ var Scenes = (function () {
         p.rect(35, 55, 3, 2, PAPER); p.rect(42, 54, 3, 2, PAPER); p.rect(39, 58, 3, 2, PAPER); p.rect(45, 58, 2, 2, PAPER);
         p.box(63, 60, 2, 8, PAPER); p.rect(66, 58, 1, 10, INK);   /* fork and knife */
       }
-      if (a === "check") { p.box(36, 60, 18, 8, INK); p.rect(40, 62, 10, 1, MID); }
+      if (a === "check" || a === "sulk" || a === "beam" || a === "frozen") { p.box(36, 60, 18, 8, INK); p.rect(40, 62, 10, 1, MID); }
       /* the server's hands: a notepad while taking the order, the card reader at the end */
+      if (a === "beam") stars(p, sx, hy, t);
       if (a === "reader") {
         reach(p, sx - 14, sx - 40, 52);
         p.box(sx - 46, 44, 12, 18, INK); p.rect(sx - 44, 46, 8, 5, MID);

@@ -54,6 +54,9 @@ See `CONTRIBUTING.md`.
   `runtime/fonts/README.md`). Licence files: `runtime/fonts/OFL-DotGothic16.txt`,
   `runtime/fonts/OFL-VT323.txt`. Since runtime 0.5.0 they ship with the handheld instead
   of loading from Google Fonts, so they work offline and no request leaves the device.
+  The kana app (`registry/apps/kana-cards/src/kana16.js`) carries the kana of DotGothic16 as
+  16-dot bitmaps made by `tools/kana16.mjs`, a modified version of the font that stays under
+  the OFL, with the licence copied in full in that file.
 - China holiday data: statutory days off and make-up workdays from holiday-cn by
   NateScarlet, MIT License, the year files copied unchanged into
   `runtime/vendor/holiday-cn/` with its license file. The calendar may download a
