@@ -212,6 +212,15 @@ var COURSE = {
           "zh": "给你，Lin！"
         },
         {
+          "act": "serve",
+          "show": [
+            {
+              "item": "latte"
+            }
+          ],
+          "who": "scene"
+        },
+        {
           "en": "Thanks!",
           "who": "you",
           "zh": "谢谢！"
@@ -298,7 +307,7 @@ var COURSE = {
           "type": "meaning"
         },
         {
-          "line": 11,
+          "line": 12,
           "type": "meaning"
         },
         {
@@ -306,11 +315,11 @@ var COURSE = {
           "type": "english"
         },
         {
-          "line": 9,
+          "line": 10,
           "type": "english"
         },
         {
-          "line": 11,
+          "line": 12,
           "type": "order"
         },
         {
@@ -467,6 +476,15 @@ var COURSE = {
           "zh": "主菜"
         },
         {
+          "act": "serve",
+          "show": [
+            "drink",
+            "starter",
+            "main"
+          ],
+          "who": "scene"
+        },
+        {
           "en": "How is everything?",
           "who": "server",
           "zh": "吃得还好吗？"
@@ -537,7 +555,7 @@ var COURSE = {
         {
           "en": "It's great, thanks.",
           "id": "u4-2.4",
-          "line": 10,
+          "line": 11,
           "zh": "很好吃，谢谢。"
         }
       ],
@@ -897,6 +915,21 @@ var COURSE = {
           "zh": "52 号！"
         },
         {
+          "act": "serve",
+          "show": [
+            {
+              "item": "cheeseburger"
+            },
+            {
+              "item": "fries"
+            },
+            {
+              "item": "iced tea"
+            }
+          ],
+          "who": "scene"
+        },
+        {
           "act": "tray",
           "en": "That's me. Thanks!",
           "who": "you",
@@ -935,7 +968,7 @@ var COURSE = {
         {
           "en": "That's me.",
           "id": "u4-4.4",
-          "line": 9,
+          "line": 10,
           "zh": "是我。"
         }
       ],

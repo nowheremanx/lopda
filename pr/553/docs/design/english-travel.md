@@ -68,6 +68,11 @@
   选项字段：`label`（键上的字）、`react`（对方的反应）、`act`、`item`（填进 `say` 模板的 {item}）、`say`（这一项自己的整句）、
   `more`（下一层选项，例如 Custom tip）、`then`（选了这一项才插进来的台词，例如点了牛排才问熟度）。单元 4 的四课 JSON 在分支的 `.briefs/course/`。选哪个就演对应的 `react`，然后继续，不计入练习和复习。
 - `gap`：挖空填词用的词（一句最多两个），题库里另放 2 个干扰词（工具从同课其他词里挑）。
+- `scene` 台词：`{"who": "scene", "act": "serve", "show": ["drink", "starter", "main"]}` 是"上菜"这一下，不是谁说的话：
+  没有 `en` / `zh`，只有画面和桌上的菜。`show` 每项要么是一个小本子的键（`drink` / `starter` / `main` / `dessert`，
+  学习者在菜单里点的那道；点了"不用了"就没有这一项），要么是一个具体的菜 `{"item": "cheeseburger"}`（4-4 这种没有菜单的课）。
+  菜名必须是 `src/scenes.js` 里 `Scenes.dishes` 的键。工具检查：`act` 是 `"serve"`、`show` 1-4 项、键合法、菜有画法、
+  指向它的 `drill` / `phrases` 报错；它算一句台词（多一次点，仍在 4-20 内）。
 - `phrases`：这一课收进短语本的说法，`line` 指向对话里的出处。复习的单位是说法，id = `<课 id>.<序号>`，永不重用。
 - `tip`：一条文化/用语小知识，只写事实，用自己的话，**必须有 `src` 链接**。
 - `teach`：课前热身（owner 2026-11-30：零基础的人不能一进来就演对话）。3-6 个本课关键词或短语，按教的顺序；
@@ -79,7 +84,8 @@
 
 | 检查 | 规则 |
 |---|---|
-| 结构 | 字段齐全、id 唯一、`line` / `who` 指向存在的东西、每课 4-20 句台词（自由选择一句算一句）、1-4 个说法 |
+| 结构 | 字段齐全、id 唯一、`line` / `who` 指向存在的东西、每课 4-20 句台词（自由选择一句、上菜的一句都算）、1-4 个说法 |
+| 上菜 | `who: "scene"` 的一句只能 `act: "serve"`，`show` 1-4 项：小本子的键或 `{"item": 画过的菜}`，不重复，没有 `en`/`zh`；没有 `drill` / `phrases` 指向它 |
 | 常用词 | 英文每个词（小写、去掉 's / n't）在 ECDICT 词表（`runtime/vendor/ecdict/ecdict.words.gz`）前 5000 个里，或在本课 `extra` 里 |
 | 字形 | 所有文字的每个字符都在 `sdk/fonts/lopix12.json` 里（现在没有 £ € ¢ 和 –，所以价格写 $，破折号不用） |
 | 长度 | 一句英文 ≤ 60 字符，中文 ≤ 24 字；选项 ≤ 40 字符（最小屏两行放得下） |
@@ -94,6 +100,10 @@
 1. **演**：场景图在上（160×96；最小屏从中间裁到 160×72），下面是台词框：说话人名字牌 + 英文 + 一行小字中文。
    点一下下一句；店员的台词自动读一遍（手机有英文语音时，`PAD.say`，间隔 ≥ 1 秒）；台词框右上角的小喇叭再听一次。
    轮到你：台词框换成"你说："+ 2-3 个选项键。选对 → 这句成为你的台词，继续；选错 → 演 `oops` → 显示正确说法 → 再选。
+   **上菜**（owner 2026-11-30：点完菜直接跳到"吃得还好吗"很突兀）：主菜点完（4-2 在第 8、9 句之间）或点的东西到手时
+   （4-4 叫号之后、4-1 递咖啡之后），整屏只放场景图：店员把菜一样一样放到桌上（约 3 秒），然后停住等。
+   桌上每样菜都能点：点一下 → 旁边一张小标签写英文 / 中文（"cheeseburger / 芝士汉堡"），英文读一遍；
+   方向键在菜之间移动，A 看名字。右下角"继续"（或 START）才走下一句，B / 左上角的叉和别处一样是退出对话框。
 2. **练**：6-7 道题，都是这段对话里的句子。练习不出"你下一句怎么说"——选台词是演的部分的事：
 
    | 题型 | 画面 | 来自 |
@@ -166,6 +176,7 @@
   来源：https://www.oxfordlearnersdictionaries.com/definition/english/takeaway
 - extra：latte, iced
 - 题：meaning ×2（0, 4）· english ×2（4, 6）· fill（1: medium）· order（9）· listen（"card"）
+- 上菜：店员递过咖啡以后，柜台上就放着这杯拿铁（第 13 句）：点一下看 "latte / 拿铁"，再继续 "Thanks!"。
 
 ### 4-2 餐厅点餐（scene: diner）：真的点一顿饭（owner 2026-11-30）
 
@@ -200,7 +211,9 @@
   来源：https://www.oxfordlearnersdictionaries.com/definition/english/appetizer 、
   https://www.islington.gov.uk/business/licences-permits-registration/alcohol-and-entertainment-licences/premises-licences-for-alcohol-entertainment-and-late-night-refreshment/mandatory-conditions
 - extra：lemonade, appetizer, burger（工具查出的其他超纲词再定）
-- 题：meaning ×2（3, 11）· english ×2（0, 9）· order（11）· listen（"dessert"）
+- 题：meaning ×2（3, 12）· english ×2（0, 10）· order（12）· listen（"dessert"）
+- 上菜：主菜点完（第 8、9 句之间），服务员把饮料、前菜、主菜一样一样放下（约 3 秒），停了等你点：
+  每样一个英文 / 中文小标签；"继续"之后才是 "How is everything?"。桌上没有点的那几样（例如前菜点了"不用了"）就不摆。
 
 ### 4-3 结账和小费（scene: diner，同一张图的另一时刻可复用）
 
@@ -261,6 +274,7 @@
   来源：https://www.oxfordlearnersdictionaries.com/definition/english/chip_1
 - extra：cheeseburger, iced
 - 题：meaning ×2（2, 6）· english ×2（4, 8）· fill（1: iced）· order（1）· listen（"meal"）
+- 上菜：叫号（第 8 句）之后托盘端上来：芝士汉堡、薯条、冰红茶，点一样看名字，再继续 "That's me. Thanks!"。
 
 ### 单元 4 小关：从进店到拿到咖啡
 
@@ -271,12 +285,16 @@
 场景不用图片，用代码画：`registry/apps/english-travel/src/scenes.js`，一个全局 `Scenes`，每个场景一项：
 
 ```js
-Scenes.cafe = { acts: ["machine", "hand", "counter"], draw: function (g, t, st) { ... } };
+Scenes.cafe = { acts: ["machine", "hand", "counter", "serve"], draw: function (g, t, st) { ... }, spots: function (show, t) { ... } };
 ```
 
 - `g` = `{W: 160, H: 96, buf: Uint8Array}`，四个色号 0-3；只用矩形、线、圆、抖动这几种笔（文件里自带）。
 - `t` = 这一幕开始后的毫秒数，用来做循环的小动画：说话的人嘴一张一合、隔几秒眨眼、热气、灯闪、车开过。
-- `st` = `{talk: 说话的人 id 或 null, act: 当前动作}`。台词可以带 `"act": "hand"`，从这句起场景换成这个动作（店员递杯子），直到下一个 act。
+- `st` = `{talk: 说话的人 id 或 null, act: 当前动作, show: 上菜时桌上的菜名数组}`。台词可以带 `"act": "hand"`，从这句起场景换成这个动作（店员递杯子），直到下一个 act。
+- `serve`：上菜这一幕。菜一样一样放下（第 0、0.65、1.3、1.95 秒），放下的那一下有只手伸过去，汤和咖啡冒热气；3 秒后停住。
+  桌上每样菜的大小和画法在 `Scenes.dishes` 里（`{zh, w, h, hot?, draw(p, cx, base, t)}`，画在自己的 w×h 框里，
+  框底中心在 `(cx, base)`）；`spots(show, t)` 给 app 每样已经放下的菜在哪里 `[{i, item, x, y, w, h}]`（160×96 图内），
+  app 把每样扩成至少 44 px 的点击框。菜单上能点的每道菜（饮料、前菜、主菜、甜点，4-4 的套餐三样）都有画法。
 - app 每帧把场景画进 160×96 的缓冲，交给 lo-learn 的 `scene` 画面当 `m.pic`（`{w, h, px}`）。lo-learn 不需要知道场景是画的还是图片。
 - 样板：咖啡店（cafe，Claude 画，原型在 project files `education/english-travel/cafe.js`）、餐厅（diner）、快餐店（burger）由 Claude 画；
   后面单元的场景由 DeepSeek 照样板画，Claude 把关。人物在右半边，重要的东西在中间一条（最小屏上下各裁 12 px）。

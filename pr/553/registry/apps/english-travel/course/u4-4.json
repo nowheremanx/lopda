@@ -73,6 +73,21 @@
    "act": "number"
   },
   {
+   "who": "scene",
+   "act": "serve",
+   "show": [
+    {
+     "item": "cheeseburger"
+    },
+    {
+     "item": "fries"
+    },
+    {
+     "item": "iced tea"
+    }
+   ]
+  },
+  {
    "who": "you",
    "en": "That's me. Thanks!",
    "zh": "是我，谢谢！",
@@ -108,7 +123,7 @@
   {
    "en": "That's me.",
    "zh": "是我。",
-   "line": 9
+   "line": 10
   }
  ],
  "teach": [

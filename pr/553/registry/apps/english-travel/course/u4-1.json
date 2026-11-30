@@ -180,6 +180,15 @@
    "act": "hand"
   },
   {
+   "who": "scene",
+   "act": "serve",
+   "show": [
+    {
+     "item": "latte"
+    }
+   ]
+  },
+  {
    "who": "you",
    "en": "Thanks!",
    "zh": "谢谢！"
