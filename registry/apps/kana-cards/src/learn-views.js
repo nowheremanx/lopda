@@ -100,8 +100,17 @@ var LearnViews = (function () {
     var bh = s.H >= 240 ? 44 : 36, gap = 6, gridH = bh * 2 + gap;
     var r = { x: a.x, y: a.y, w: a.w, h: Math.max(30, a.h - gridH - 8) };
     bigCard(s, r, ex.big, "", !!ex.autoSay && m.voice);
-    if (!ex.big) s.center(T.hearWord, r.x, r.w, r.y + Math.floor((r.h - 13) / 2), s.INK, 1);
+    /* a question by ear has a way out under "tap to hear", for a quiet room or a voice that will not speak: it and
+       the rest of the session's heard questions are asked by romaji instead (owner, 2026-11-30) */
+    var noEar = !ex.big && ex.autoSay && m.voice && m.phase !== "fb" && r.h >= 40;
+    if (!ex.big) s.center(T.hearWord, r.x, r.w, r.y + Math.floor((r.h - 13) / 2) - (noEar ? 7 : 0), s.INK, 1);
     if (ex.autoSay) out.push({ id: "hear", r: r });
+    if (noEar) {
+      var nw = s.measure(T.noEar, 1) + 12, nb = { x: r.x + Math.floor((r.w - nw) / 2), y: r.y + r.h - 22, w: nw, h: 20 };
+      s.center(T.noEar, nb.x, nb.w, nb.y + 3, s.DARK, 1);
+      s.rect(nb.x + 6, nb.y + 15, nw - 12, 1, s.DARK);
+      out.push({ id: "noear", r: nb });
+    }
     var gy = a.y + a.h - gridH, bw = Math.floor((a.w - gap) / 2);
     ex.options.forEach(function (o, i) {
       var b = { x: a.x + (i % 2) * (bw + gap), y: gy + Math.floor(i / 2) * (bh + gap), w: bw, h: bh };
@@ -231,8 +240,8 @@ var LearnViews = (function () {
       y += 6;
     });
     var height = y + (m.scroll || 0) - head + foot;
-    /* stones scrolled under the bands go back to dots, so the bands cover them */
-    s.flatten(0, 0, s.W, head); s.flatten(0, s.H - foot, s.W, foot);
+    /* stones scrolled under the bands hide there, and keep their fine letters where they show */
+    s.cover(0, 0, s.W, head); s.cover(0, s.H - foot, s.W, foot);
     /* the bands over the road: the back key and the two scripts' tabs on top, today's goal and the streak below */
     s.rect(0, 0, s.W, head, s.INK);
     var back = { x: col.x, y: 1, w: 26, h: 22 };

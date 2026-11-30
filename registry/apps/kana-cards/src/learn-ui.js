@@ -8,8 +8,9 @@
    holding one of them is 16 dots high instead of 13 (lineH), and its lopix12 letters sit on the same baseline.
    Fine letters (owner, 2026-11-30: "the kana are still too grainy"): kana, and any text drawn two or more times its
    size, are not blown up dot by dot. They are typed in the phone's own font at the device's resolution and cut to one
-   tone (no grey edges), over the LCD picture in present(). The bitmaps stay for measuring, and are stamped instead when
-   something is drawn over the text (the answer bar, the dimmed dialog), since the fine layer would sit on top of it.
+   tone (no grey edges), over the LCD picture in present(). The bitmaps stay for measuring. Something drawn over the
+   text (the answer bar, the path's bands) hides the part under it with cover(), and the rest stays fine; only the
+   dimmed dialog stamps the letters back to dots (flatten), since the dim must show through them.
 
    The screen is drawn in LCD pixels, each an exact block of device pixels (never stretched by a fraction), at
    the biggest whole size that keeps at least MIN_W x MIN_H LCD pixels: 165 x 179 on a 331 x 359 stage at 3x.
@@ -54,7 +55,7 @@ var LearnUI = (function () {
     var o = opts || {}, font = o.font || null, big = o.big || null;
     var ctx = canvas.getContext("2d");
     var S = { W: 0, H: 0, u: 1, devW: 0, devH: 0, cssW: 0, cssH: 0, buf: null, img: null, px: null, fine: [] };
-    var MASKS = {}, scratch = null;
+    var MASKS = {}, scratch = null, scratchCtx = null;
     var COLORS = RGB.map(function (c) { return (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]; });
 
     /* size the canvas to its box; true when the LCD grid changed and everything must be drawn again */
@@ -96,34 +97,56 @@ var LearnUI = (function () {
         : '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP","Noto Sans JP",sans-serif';
       return "600 " + px + "px " + fam;
     }
-    function mask(ch, w, h) {
-      var key = ch + "|" + w + "|" + h;
+    /* w x h is the letter's own cell in device pixels; slack, the gap to the next letter, is room on each side the
+       phone's letter may spill into, since its Latin letters run wider than lopix12's (an m or a w lost its edges) */
+    function mask(ch, w, h, slack) {
+      var key = ch + "|" + w + "|" + h + "|" + slack;
       if (MASKS[key]) return MASKS[key];
-      if (!scratch) scratch = document.createElement("canvas");
-      scratch.width = w; scratch.height = h;
-      var c = scratch.getContext("2d");
-      c.clearRect(0, 0, w, h);
+      if (!scratch) { scratch = document.createElement("canvas"); scratch.width = 8; scratch.height = 8; }
+      var cw = w + 2 * slack;
+      if (scratch.width < cw || scratch.height < h) { scratch.width = Math.max(scratch.width, cw); scratch.height = Math.max(scratch.height, h); scratchCtx = null; }
+      /* read back often: on iPhone a canvas kept on the GPU makes every getImageData a slow trip (the path's first
+         drawing stalled) */
+      var c = scratchCtx || (scratchCtx = scratch.getContext("2d", { willReadFrequently: true }));
+      c.clearRect(0, 0, cw, h);
       /* a kana fills most of its square cell; a Latin letter's cell is a lopix12 cell, whose letters stand about 9 of 13 */
-      var kana = KANA_RE.test(ch) || HAN_RE.test(ch);
-      c.font = fineFont(ch, Math.round(h * (kana ? 0.86 : 0.92)));
+      var kana = KANA_RE.test(ch) || HAN_RE.test(ch), px = Math.round(h * (kana ? 0.86 : 0.92));
+      c.font = fineFont(ch, px);
+      /* never wider than the cell and the gap: two letters must not touch */
+      var tw = c.measureText(ch).width, room = w + slack;
+      if (tw > room) { px = Math.max(1, Math.floor(px * room / tw)); c.font = fineFont(ch, px); }
       c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#1f2a14";
-      c.fillText(ch, w / 2, h / 2 + (kana ? 0 : h * 0.04));
-      var d = c.getImageData(0, 0, w, h).data, bits = new Uint8Array(w * h);
-      for (var i = 0; i < w * h; i++) bits[i] = d[i * 4 + 3] >= 128 ? 1 : 0;
-      MASKS[key] = { w: w, h: h, bits: bits };
+      c.fillText(ch, cw / 2, h / 2 + (kana ? 0 : h * 0.04));
+      var d = c.getImageData(0, 0, cw, h).data, bits = new Uint8Array(cw * h);
+      for (var i = 0; i < cw * h; i++) bits[i] = d[i * 4 + 3] >= 128 ? 1 : 0;
+      MASKS[key] = { w: cw, h: h, bits: bits, ox: slack };
       return MASKS[key];
     }
     function fineOut(f) {
-      var u = S.u, x0 = Math.round(f.x * u), y0 = Math.round(f.y * u), m = mask(f.ch, Math.max(1, Math.round(f.w * u)), Math.max(1, Math.round(f.h * u)));
-      var col = COLORS[f.t];
+      var u = S.u, x0 = Math.round(f.x * u), y0 = Math.round(f.y * u), slack = Math.floor(f.k * u / 2);
+      var m = mask(f.ch, Math.max(1, Math.round(f.w * u)), Math.max(1, Math.round(f.h * u)), slack);
+      var col = COLORS[f.t], cuts = (f.cuts || []).map(function (r) {
+        return { x0: Math.round(r.x * u), y0: Math.round(r.y * u), x1: Math.round((r.x + r.w) * u), y1: Math.round((r.y + r.h) * u) };
+      });
+      x0 -= m.ox;
       for (var j = 0; j < m.h; j++) {
         var yy = y0 + j;
         if (yy < 0 || yy >= S.devH) continue;
         for (var i = 0; i < m.w; i++) {
           var xx = x0 + i;
-          if (m.bits[j * m.w + i] && xx >= 0 && xx < S.devW) S.px[yy * S.devW + xx] = col;
+          if (!m.bits[j * m.w + i] || xx < 0 || xx >= S.devW) continue;
+          var hidden = false;
+          for (var q = 0; q < cuts.length; q++) { var c = cuts[q]; if (xx >= c.x0 && xx < c.x1 && yy >= c.y0 && yy < c.y1) { hidden = true; break; } }
+          if (!hidden) S.px[yy * S.devW + xx] = col;
         }
       }
+    }
+    /* something drawn over a rect hides the fine letters' part under it, and the rest stays fine: a key half under
+       the answer bar keeps its smooth letters above the bar */
+    function cover(x, y, w, h) {
+      S.fine.forEach(function (f) {
+        if (f.x - f.k < x + w && f.x + f.w + f.k > x && f.y < y + h && f.y + f.h > y) (f.cuts || (f.cuts = [])).push({ x: x, y: y, w: w, h: h });
+      });
     }
     /* the fine letters inside a rect go back to dots, so what is drawn next covers them */
     function flatten(x, y, w, h) {
@@ -155,11 +178,17 @@ var LearnUI = (function () {
       rect(x, y, w, k, t); rect(x, y + h - k, w, k, t); rect(x, y, k, h, t); rect(x + w - k, y, k, h, t);
     }
     /* every other pixel: the LCD's grey without a fifth tone */
+    /* dither and dot round their place: a typed array ignores a write at a fractional index, so a road dot at a
+       scroll of 12.5 simply vanished, and the path's dotted road came and went while a finger dragged it */
     function dither(x, y, w, h, t) {
-      for (var j = Math.max(0, y); j < Math.min(S.H, y + h); j++)
-        for (var i = Math.max(0, x); i < Math.min(S.W, x + w); i++) if (((i + j) & 1) === 0) S.buf[j * S.W + i] = t;
+      var x0 = Math.round(x), y0 = Math.round(y);
+      for (var j = Math.max(0, y0); j < Math.min(S.H, y0 + Math.round(h)); j++)
+        for (var i = Math.max(0, x0); i < Math.min(S.W, x0 + Math.round(w)); i++) if (((i + j) & 1) === 0) S.buf[j * S.W + i] = t;
     }
-    function dot(x, y, t) { if (x >= 0 && y >= 0 && x < S.W && y < S.H) S.buf[y * S.W + x] = t; }
+    function dot(x, y, t) {
+      x = Math.round(x); y = Math.round(y);
+      if (x >= 0 && y >= 0 && x < S.W && y < S.H) S.buf[y * S.W + x] = t;
+    }
 
     function letter(ch) { return bigGlyph(big, ch) || glyph(font, ch); }
     function hasBig(str) {
@@ -330,7 +359,7 @@ var LearnUI = (function () {
       /* the key stands off the bottom edge, where a thumb going for the phone's own HOME would land; the bar still
          reaches the edge */
       var gap = bottomGap(), h = 52 + gap, y = S.H - h;
-      flatten(0, y, S.W, h);
+      cover(0, y, S.W, h);
       if (ok) rect(0, y, S.W, h, INK);
       else { rect(0, y, S.W, h, PAPER); rect(0, y, S.W, 2, INK); dither(0, y + 2, S.W, 2, INK); }
       var col = column(), fg = ok ? PAPER : INK;
@@ -375,7 +404,7 @@ var LearnUI = (function () {
       fit: fit, present: present, point: point, clear: clear, rect: rect, frame: frame, dither: dither, dot: dot,
       measure: measure, lineH: lineH, text: text, center: center, scaleFor: scaleFor, clip: clip, corners: corners,
       button: button, pips: pips, card: card, icon: icon, flow: flow, pen: pen, dots: dots, stat: stat, week: week, feedback: feedback,
-      column: column, dialog: dialog, bottomGap: bottomGap, flatten: flatten
+      column: column, dialog: dialog, bottomGap: bottomGap, flatten: flatten, cover: cover
     };
   }
 

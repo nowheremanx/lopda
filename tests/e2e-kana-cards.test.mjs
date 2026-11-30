@@ -675,3 +675,26 @@ test("kana-cards: after an answer a tap anywhere goes on, but not one landing st
   assert.deepEqual([after.pos, after.phase], [before.pos + 1, "ask"], "a later tap anywhere goes on");
   assert.deepEqual(errors, []);
 });
+
+test("kana-cards: a question by ear can be turned off for the session, and it is asked by romaji instead", { skip, timeout: 60000 }, async (t) => {
+  const { p, frame, errors } = await open(t, "en");
+  await pickHome(p, frame, 0);
+  await frame.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
+  await tapTarget(frame, "n0");
+  await frame.waitForFunction(() => window.__kana.learn().mode === "lesson");
+  for (let i = 0; i < 6; i++) {
+    const s = await frame.evaluate(() => window.__kana.learn());
+    if (s.ex.view === "pick" && s.phase === "ask") break;
+    await answerRight(frame);
+  }
+  /* the first lesson asks nothing by ear yet: make this question one, as the course's later lessons do, and draw it */
+  await frame.evaluate(() => { const ex = window.__kana.learn().ex; ex.type = "listen"; ex.big = ""; ex.autoSay = true; ex.ask = "askHear"; });
+  await setStage(p, frame, 331, 360);
+  await setStage(p, frame, 331, 359);
+  await tapTarget(frame, "noear");
+  const s = await frame.evaluate(() => window.__kana.learn());
+  assert.equal(s.ex.ask, "askKana", "the question now asks for the kana of a romaji");
+  assert.ok(s.ex.big && !s.ex.autoSay, "the card shows the romaji and does not speak");
+  assert.equal(await frame.evaluate(() => window.__kana.targets().some((x) => x.id === "noear" || x.id === "hear")), false, "nothing to hear any more");
+  assert.deepEqual(errors, []);
+});
