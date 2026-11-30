@@ -19,11 +19,11 @@ var COURSE = {
         },
         {
           "line": 4,
-          "type": "reply"
+          "type": "english"
         },
         {
           "line": 6,
-          "type": "reply"
+          "type": "english"
         },
         {
           "line": 1,
@@ -303,11 +303,11 @@ var COURSE = {
         },
         {
           "line": 0,
-          "type": "reply"
+          "type": "english"
         },
         {
           "line": 9,
-          "type": "reply"
+          "type": "english"
         },
         {
           "line": 11,
@@ -597,11 +597,11 @@ var COURSE = {
         },
         {
           "line": 1,
-          "type": "reply"
+          "type": "english"
         },
         {
           "line": 5,
-          "type": "reply"
+          "type": "english"
         },
         {
           "line": 0,
@@ -812,11 +812,11 @@ var COURSE = {
         },
         {
           "line": 4,
-          "type": "reply"
+          "type": "english"
         },
         {
           "line": 8,
-          "type": "reply"
+          "type": "english"
         },
         {
           "line": 1,

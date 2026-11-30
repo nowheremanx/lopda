@@ -64,7 +64,7 @@ function plainLesson(over = {}) {
     },
     drill: [
       { type: "meaning", line: 0 },
-      { type: "reply", line: 2 },
+      { type: "english", line: 2 },
       { type: "fill", line: 1 },
       { type: "order", line: 3 },
       { type: "listen", word: "card" },
@@ -336,7 +336,7 @@ test("structural errors are all listed and nothing is written", (t) => {
     /lines\[2\]\.act: "nope" is not an act of scene "cafe"/,
     /phrases\[0\]\.line: must point at one of the lesson's lines/,
     /drill\[0\]\.type: "sing" is not one of/,
-    /drill\[1\]: reply needs the next line to be a "you" line/,
+    /drill\[1\]\.type: "reply" is gone: pick what you say next in the scene; use "english"/,
     /drill\[2\]: fill needs a gap on its line/,
     /drill\[3\]\.word: a listen exercise needs a word from the lesson/,
   ]) assert.match(r.out, want, want.source);
@@ -562,6 +562,32 @@ test("the warm-up: 3-6 words or short phrases, each from the lesson", (t) => {
   assert.equal(r.code, 1);
   assert.match(r.out, /teach\[1\]: "pizza" does not occur in the lesson/);
   assert.match(r.out, /teach\[2\]: "latte" is listed twice/);
+});
+
+test("english is a drill type and reply is refused; the lesson needs two other lines for its wrong keys", (t) => {
+  const reply = plainLesson({ drill: [{ type: "reply", line: 2 }] });
+  let r = run(writeApp(t, [reply]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /drill\[0\]\.type: "reply" is gone: pick what you say next in the scene; use "english"/);
+
+  const dir = writeApp(t, [plainLesson({ drill: [{ type: "english", line: 3 }, { type: "fill", line: 1 }] })]);
+  r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(courseOf(dir).lessons[0].drill[0].type, "english", "english comes through as authored");
+
+  /* every other line says the same thing as the target: there is no plainly wrong key to offer */
+  const same = plainLesson({
+    lines: [
+      { who: "barista", en: "Hot, please.", zh: "热的，谢谢。" },
+      { who: "barista", en: "Hot, please.", zh: "热的，谢谢。" },
+      { who: "you", en: "Can I get a latte, please?", zh: "请给我一杯拿铁。", gap: ["latte"] },
+      { who: "you", en: "Hot, please.", zh: "热的，谢谢。" },
+    ],
+    drill: [{ type: "english", line: 3 }, { type: "fill", line: 2 }],
+  });
+  r = run(writeApp(t, [same]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /drill\[0\]: english needs two other lines with a different English and Chinese \(this lesson has 1\)/);
 });
 
 test("the tip needs both languages and an https source", (t) => {

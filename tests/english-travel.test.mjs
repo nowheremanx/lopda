@@ -1,7 +1,7 @@
-// english-travel: the pure play state machine and drill builder on the real unit 4 course, plus the scenes'
-// acts and the length of every line at the smallest screen. No browser: sdk/lo-learn.js, src/course-data.js,
-// src/play.js, src/drill.js and src/scenes.js run in node:vm, and the screens are measured with the real
-// lopix12 font (the same way tests/lo-learn.test.mjs gets it).
+// english-travel: the pure play state machine and drill builder on the real unit 4 course, the cards between the
+// parts, plus the scenes' acts and the length of every line at the smallest screen. No browser: sdk/lo-learn.js,
+// src/course-data.js, src/play.js, src/drill.js, src/scenes.js, src/warmup.js and src/parts.js run in node:vm, and
+// the screens are measured with the real lopix12 font (the same way tests/lo-learn.test.mjs gets it).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
@@ -17,6 +17,7 @@ const SRC = {
   drill: read("registry", "apps", "english-travel", "src", "drill.js"),
   scenes: read("registry", "apps", "english-travel", "src", "scenes.js"),
   warmup: read("registry", "apps", "english-travel", "src", "warmup.js"),
+  parts: read("registry", "apps", "english-travel", "src", "parts.js"),
   savedoc: read("registry", "apps", "english-travel", "src", "savedoc.js"),
   unittest: read("registry", "apps", "english-travel", "src", "unittest.js")
 };
@@ -25,7 +26,7 @@ const FONT = JSON.parse(read("sdk", "fonts", "lopix12.json"));
 function context() {
   const ctx = vm.createContext({ console, atob: (s) => Buffer.from(s, "base64").toString("binary"), devicePixelRatio: 2 });
   ctx.window = ctx;
-  for (const key of ["learn", "course", "play", "drill", "scenes", "warmup", "savedoc", "unittest"]) {
+  for (const key of ["learn", "course", "play", "drill", "scenes", "warmup", "parts", "savedoc", "unittest"]) {
     vm.runInContext(SRC[key], ctx, { filename: key + ".js" });
   }
   return ctx;
@@ -39,6 +40,7 @@ const Drill = C.Drill;
 const LoLearn = C.LoLearn;
 const Scenes = C.Scenes;
 const Warmup = C.Warmup;
+const Parts = C.Parts;
 const SaveDoc = C.SaveDoc;
 const UnitTest = C.UnitTest;
 const LESSONS = COURSE.lessons;
@@ -444,7 +446,7 @@ test("text: no English or Chinese line needs more than the 165 px screen can sho
 
 /* ---------- the daily review's phrases ---------- */
 
-test("review: every phrase is asked from its source line, by meaning, fill or order", () => {
+test("review: every phrase is asked from its source line, by meaning, english, fill or order", () => {
   let asked = 0, fallbacks = 0;
   for (const lesson of LESSONS) {
     for (const phrase of lesson.phrases) {
@@ -455,7 +457,8 @@ test("review: every phrase is asked from its source line, by meaning, fill or or
       for (const kind of Drill.REVIEW_TYPES) {
         const ex = Drill.review(lesson, phrase, 3, "zh", kind);
         assert.ok(ex, phrase.id + " " + kind + ": an exercise");
-        assert.ok(["meaning", "fill", "order"].includes(ex.type), phrase.id + " " + kind + ": " + ex.type);
+        assert.ok(Drill.REVIEW_TYPES.includes(ex.type), phrase.id + " " + kind + ": " + ex.type);
+        assert.notEqual(ex.type, "reply", phrase.id + ": a review never asks a reply");
         if (ex.type !== kind) fallbacks++;
         assert.deepEqual(plain(ex.target), { phrase: phrase.id }, phrase.id + ": the target is the phrase");
         assert.equal(ex.review, true);
@@ -469,7 +472,7 @@ test("review: every phrase is asked from its source line, by meaning, fill or or
       }
     }
   }
-  assert.ok(asked >= 45, "every phrase was asked three ways: " + asked);
+  assert.ok(asked >= 45, "every phrase was asked four ways: " + asked);
   assert.ok(fallbacks >= 1, "the '...,' phrase falls back instead of making an impossible order: " + fallbacks);
   assert.equal(Drill.review(LESSONS[0], null, 1), null, "no phrase, no question");
 });
@@ -477,7 +480,7 @@ test("review: every phrase is asked from its source line, by meaning, fill or or
 /* ---------- the drill ---------- */
 
 function rightAnswer(ex) {
-  if (ex.type === "meaning" || ex.type === "reply" || ex.type === "listen") return ex.answer;
+  if (ex.type === "meaning" || ex.type === "english" || ex.type === "reply" || ex.type === "listen") return ex.answer;
   if (ex.type === "fill") {
     const used = new Set();
     return ex.gapWords.map((g) => {
@@ -499,7 +502,7 @@ function rightAnswer(ex) {
   assert.fail("unknown type " + ex.type);
 }
 function wrongAnswer(ex) {
-  if (ex.type === "meaning" || ex.type === "reply" || ex.type === "listen") return (ex.answer + 1) % ex.options.length;
+  if (ex.type === "meaning" || ex.type === "english" || ex.type === "reply" || ex.type === "listen") return (ex.answer + 1) % ex.options.length;
   if (ex.type === "fill") return [];
   if (ex.type === "order") {
     const right = rightAnswer(ex);
@@ -544,15 +547,6 @@ function lessonEnWords(lesson) {
   lesson.lines.forEach(line);
   return out;
 }
-function lessonYouLines(lesson) {
-  const out = new Set();
-  const line = (l) => {
-    if (l.who === "you" && !l.free && l.en) out.add(l.en);
-    (l.then || []).forEach(line);
-  };
-  lesson.lines.forEach(line);
-  return out;
-}
 
 test("drill: every lesson builds every question, and each type checks a right and a wrong answer", () => {
   const seen = new Set();
@@ -562,6 +556,7 @@ test("drill: every lesson builds every question, and each type checks a right an
     for (const ex of list) {
       seen.add(ex.type);
       assert.ok(["pick", "reply", "fill", "build"].includes(ex.view), ex.type + " has a view");
+      assert.notEqual(ex.type, "reply", lesson.id + ": choosing what to say next is the scene's job, not the drill's");
       const right = rightAnswer(ex);
       const good = plain(LoLearn.ex.check(ex, right));
       assert.equal(good.ok, true, lesson.id + " " + ex.type + ": the right answer is right");
@@ -573,10 +568,29 @@ test("drill: every lesson builds every question, and each type checks a right an
         const zh = lessonZh(lesson);
         ex.options.forEach((o) => assert.ok(zh.has(o.text), "a meaning from the same lesson: " + o.text));
       }
-      if (ex.type === "reply") {
-        const you = lessonYouLines(lesson);
-        ex.options.forEach((o) => assert.ok(you.has(o.text) || lesson.lines.some((l) => (l.wrong || []).some((w) => w.en === o.text)),
-          "a reply from the same lesson: " + o.text));
+      if (ex.type === "english") {
+        /* the Chinese of a line, three English lines of the same lesson; the wrong ones never mean the same */
+        const line = lesson.lines[ex.target.line];
+        assert.equal(ex.big, line.zh, lesson.id + ": the prompt is the line's Chinese");
+        assert.equal(ex.autoSay, false, lesson.id + ": the English is not read while the question shows");
+        assert.equal(ex.say, line.en, lesson.id + ": the right answer is the line's English");
+        assert.equal(ex.options.length, 3, lesson.id + ": three English lines");
+        assert.equal(ex.options[ex.answer].text, line.en);
+        const pairs = lesson.lines.filter((l) => !l.free && l.en && l.zh);
+        const en = new Set(pairs.map((l) => l.en));
+        const zh = new Set(pairs.map((l) => l.zh));
+        ex.options.forEach((o, i) => {
+          assert.ok(en.has(o.text), "an English line from the same lesson: " + o.text);
+          if (i !== ex.answer) assert.notEqual(o.text, line.en, "no option repeats the right sentence");
+        });
+        const said = new Set(ex.options.map((o) => o.text));
+        assert.equal(said.size, ex.options.length, lesson.id + ": no duplicate keys");
+        ex.options.forEach((o, i) => {
+          if (i === ex.answer) return;
+          const other = pairs.find((l) => l.en === o.text);
+          assert.ok(!other || other.zh !== line.zh, "a wrong key never means the same: " + o.text);
+          assert.ok(zh.has(other.zh), "and it is a meaning the lesson has");
+        });
       }
       if (ex.type === "fill" || ex.type === "listen") {
         const words = lessonEnWords(lesson);
@@ -590,7 +604,29 @@ test("drill: every lesson builds every question, and each type checks a right an
       assert.equal(plain(LoLearn.ex.check(again, rightAnswer(again))).ok, true, "the retry is right");
     }
   }
-  assert.deepEqual([...seen].sort(), ["fill", "listen", "meaning", "order", "reply"]);
+  assert.deepEqual([...seen].sort(), ["english", "fill", "listen", "meaning", "order"]);
+  /* every lesson asks Chinese -> English, and every lesson keeps a fill or an order (a hand-written sentence) */
+  for (const lesson of LESSONS) {
+    const list = Drill.build(lesson, 3);
+    assert.ok(list.some((ex) => ex.type === "english"), lesson.id + ": asks Chinese -> English");
+    assert.ok(list.some((ex) => ex.type === "fill" || ex.type === "order"), lesson.id + ": keeps a fill or an order");
+    assert.ok(list.length >= 6 && list.length <= 7, lesson.id + ": 6-7 questions (" + list.length + ")");
+    assert.ok(!list.some((ex) => ex.type === "reply"), lesson.id + ": never a reply");
+  }
+  /* an old course file's reply item is asked as english on its own line, and the type stays registered for a
+     save or a script written before the change */
+  const legacy = { ...LESSONS[0], id: "legacy", drill: [{ type: "reply", line: 1 }] };
+  const mapped = Drill.build(legacy, 3);
+  assert.equal(mapped.length, 1);
+  assert.equal(mapped[0].type, "english", "a reply item builds english");
+  assert.deepEqual(plain(mapped[0].target), { line: 1 });
+  assert.equal(mapped[0].big, LESSONS[0].lines[1].zh, "on the same line");
+  assert.ok(Drill.TYPES.includes("reply"), "reply stays registered so an old exercise cannot crash a run");
+  const old = LoLearn.ex.make("reply", { lesson: LESSONS[0], rng: LoLearn.ex.rng(1), lang: "zh" }, { line: 4 });
+  assert.equal(old.type, "reply", "an old reply can still be built");
+  assert.equal(plain(LoLearn.ex.check(old, old.answer)).ok, true);
+  const oldAgain = Drill.again(old, LESSONS[0], 1);
+  assert.equal(oldAgain.type, "reply", "and again() asks the old type again without throwing");
   /* 4-3's order question is eight words in the dialogue, too long for the smallest build screen:
      it asks the line's own phrase ("Can we get the check, please?"), which fits */
   const u43 = LESSONS.find((l) => l.id === "u4-3");
@@ -723,6 +759,45 @@ test("warm-up: every lesson's teach items are cards, then one match board, then 
   assert.equal(none.phase, "match");
   assert.equal(none.total, 1);
   assert.equal(none.skip, false, "nothing to skip when there are no cards");
+});
+
+/* ---------- the card between the parts ---------- */
+
+test("parts: a lesson's cards run warm-up, scene, practice, with the lesson's own title on the scene", () => {
+  const T = {
+    partWarm: "Warm-up", partScene: "Scene", partPractice: "Practice", partReview: "Review",
+    partWarmSub: "Meet {n} words first", partPracticeSub: "Use what you just learned",
+    partReviewSub: "{n} to review today"
+  };
+  const ZH = {
+    partWarm: "热身", partScene: "场景", partPractice: "练习", partReview: "复习",
+    partWarmSub: "先认识 {n} 个词", partPracticeSub: "把刚学的说法再用一遍", partReviewSub: "今天有 {n} 句要复习"
+  };
+  assert.deepEqual(plain(Parts.LESSON), ["warm", "scene", "practice"]);
+  for (const lesson of LESSONS) {
+    const cards = plain(Parts.LESSON).map((part) => plain(Parts.card(part, T, { title: lesson.title.en, teach: lesson.teach.length })));
+    assert.deepEqual(cards.map((c) => c.name), ["Warm-up", "Scene", "Practice"], lesson.id + ": the order of the parts");
+    assert.equal(cards[0].sub, "Meet " + lesson.teach.length + " words first");
+    assert.equal(cards[1].sub, lesson.title.en, lesson.id + ": the scene card says the lesson's own title");
+    assert.equal(cards[2].sub, "Use what you just learned");
+    cards.forEach((c, i) => {
+      assert.deepEqual(c.parts.map((p) => p.id), ["warm", "scene", "practice"]);
+      assert.deepEqual(c.parts.map((p) => p.on), [i === 0, i === 1, i === 2], lesson.id + ": only the current part is ink");
+      assert.deepEqual(c.parts.map((p) => p.label), ["Warm-up", "Scene", "Practice"]);
+    });
+    const zh = plain(Parts.LESSON).map((part) => plain(Parts.card(part, ZH, { title: lesson.title.zh, teach: lesson.teach.length })));
+    assert.deepEqual(zh.map((c) => c.name), ["热身", "场景", "练习"]);
+    assert.equal(zh[0].sub, "先认识 " + lesson.teach.length + " 个词");
+    assert.equal(zh[1].sub, lesson.title.zh);
+  }
+  const review = plain(Parts.card("review", T, { due: 3 }));
+  assert.equal(review.name, "Review");
+  assert.equal(review.sub, "3 to review today");
+  assert.deepEqual(review.parts, [], "the review is not one of the lesson's three steps: no row");
+  const reviewZh = plain(Parts.card("review", ZH, { due: 3 }));
+  assert.equal(reviewZh.name, "复习");
+  assert.equal(reviewZh.sub, "今天有 3 句要复习");
+  assert.equal(plain(Parts.card("nope", T, {})).name, "Warm-up", "an unknown part falls back to the first");
 });
 
 /* ---------- the unit 4 checkpoint ---------- */

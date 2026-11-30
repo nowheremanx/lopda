@@ -1,10 +1,13 @@
 /* English travel: the exercises around one lesson's dialogue. MIT License.
-   No DOM, no PAD and no clock. It registers five types with LoLearn.ex and turns a lesson's `drill` list into
-   exercises; every wrong word, meaning and reply comes from the same lesson, so a question never needs
-   knowledge the lesson has not shown.
+   No DOM, no PAD and no clock. It registers six types with LoLearn.ex and turns a lesson's `drill` list into
+   exercises; every wrong word and meaning comes from the same lesson, so a question never needs knowledge the
+   lesson has not shown. Choosing what to say next is the scene's job, not the practice's: the practice asks the
+   Chinese of a line and three English lines instead.
 
      meaning  a line, three Chinese meanings               view "pick"
-     reply    someone's line, the learner's three replies  view "reply"
+     english  a line's Chinese, three English lines of the lesson  view "pick", read aloud on a right answer
+     reply    an old course's choice of what you say next  view "reply"; registered only so a save or a script
+              written by an older build cannot crash, and never built from lesson.drill (that asks `english` instead)
      fill     the learner's line with 1-2 blanks and four word tiles (the gaps + 2 words from the lesson)  view "fill"
      order    the words of a line, shuffled, to put back   view "build"
      listen   a word heard, four words to choose           view "pick"
@@ -12,24 +15,25 @@
    API:
      Drill.build(lesson, seed, lang)   -> one exercise per item of lesson.drill, in order. `lang` picks the cast
                                           names ("zh" by default, "en" for an English UI). `seed` makes every
-                                          shuffle repeatable.
+                                          shuffle repeatable. An old course's `reply` item is asked as `english`
+                                          on its own line.
      Drill.review(lesson, phrase, seed, lang, kind) -> one exercise for a phrase in the daily review, built from
                                           its source line (falling back to the phrase's own words when that line is
-                                          a free-line title). `kind` is "meaning", "fill" or "order"; without it
-                                          the seed picks one, and an unusable kind falls back to another.
+                                          a free-line title). `kind` is "meaning", "english", "fill" or "order";
+                                          without it the seed picks one, and an unusable kind falls back to another.
      Drill.phraseText(lesson, phrase)  -> the {en, zh} sentence a phrase reviews from.
      Drill.again(ex, lesson, seed, lang) -> the same type and target, asked afresh (for a mistake at the end).
      Drill.retry(list, lesson, seed, lang) -> [again() for each exercise in the list].
      Drill.session(lesson, seed, lang) -> a run whose misses are asked once more at the end:
          {current(), answer(ok), done(), count(), index(), misses()}
-     Drill.register()                  -> registers the five types (done when this file loads).
-     Drill.TYPES                       -> the five names.
+     Drill.register()                  -> registers the types (done when this file loads).
+     Drill.TYPES                       -> the six names.
 
    `LoLearn.ex.check` reads each exercise: pick types take the option index, fill takes the tile index per gap,
    order takes the tile indices in the learner's order. Each exercise keeps its `target`, so `again` can rebuild
    the same question without keeping the whole course. */
 var Drill = (function () {
-  var TYPES = ["meaning", "reply", "fill", "order", "listen"];
+  var TYPES = ["meaning", "english", "reply", "fill", "order", "listen"];
   var REGISTERED = false;
 
   function isObj(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
@@ -121,6 +125,36 @@ var Drill = (function () {
     return out;
   }
 
+  /* the sentences a lesson's dialogue repeats in both languages, for the Chinese-to-English question. Only the
+     top-level lines: a free line is a menu card or a pad ("Drinks", "Add a tip?"), not a sentence to translate,
+     and a reaction or an inserted line is not one of the dialogue's own lines. */
+  function englishPairs(lesson) {
+    var out = [], list = lines(lesson), i;
+    for (i = 0; i < list.length; i++) {
+      var l = list[i];
+      if (!isObj(l) || l.free || typeof l.en !== "string" || !l.en || typeof l.zh !== "string" || !l.zh) continue;
+      out.push({ en: l.en, zh: l.zh });
+    }
+    return out;
+  }
+
+  /* the sentence that means `meaning`, said in English, and two other sentences of the same lesson that mean
+     something else. A wrong key must be plainly wrong (owner): never the same sentence, never one with the same
+     Chinese, so only one key can be right. */
+  function englishOptions(ctx, right, meaning, pairs) {
+    var seenEn = {}, seenZh = {}, wrong = [];
+    seenEn[textKey(right)] = true;
+    seenZh[textKey(meaning)] = true;
+    pairs.forEach(function (p) {
+      var ke = textKey(p.en), kz = textKey(p.zh);
+      if (seenEn[ke] || seenZh[kz]) return;
+      seenEn[ke] = true;
+      seenZh[kz] = true;
+      wrong.push(p.en);
+    });
+    return pickList(ctx, right, shuffle(ctx, wrong), 2);
+  }
+
   /* the sentence a phrase reviews from. A phrase's `line` is where it appears, but 4-2's "I'll have the ..."
      points at the free main-course menu, whose line is the menu's title ("Main course"), not a sentence: such a
      line falls back to the phrase's own words, so a review never asks the meaning of a menu heading. */
@@ -185,6 +219,18 @@ var Drill = (function () {
       return {
         type: "meaning", view: "pick", target: targetOf(target), ask: "askMeaning",
         big: line.en, say: line.en, autoSay: true, options: c.options, answer: c.answer
+      };
+    },
+
+    /* the Chinese of a line, three English lines of the same lesson. Silent while the question shows (the
+       English would be the answer); the app reads the sentence once the learner is right. */
+    english: function (ctx, target) {
+      var line = lineAt(ctx.lesson, target.line) || {};
+      var en = typeof line.en === "string" ? line.en : "", zh = typeof line.zh === "string" ? line.zh : "";
+      var c = englishOptions(ctx, en, zh, englishPairs(ctx.lesson));
+      return {
+        type: "english", view: "pick", target: targetOf(target), ask: "askEnglish",
+        big: zh, say: en, autoSay: false, options: c.options, answer: c.answer
       };
     },
 
@@ -253,7 +299,7 @@ var Drill = (function () {
 
   /* ---------- the daily review: one phrase, one question from its source line ---------- */
 
-  var REVIEW_TYPES = ["meaning", "fill", "order"];
+  var REVIEW_TYPES = ["meaning", "english", "fill", "order"];
 
   /* the longest word that can be a gap, so a fill is never "to" or "a" */
   function gapWord(text) {
@@ -276,6 +322,16 @@ var Drill = (function () {
       return {
         type: "meaning", view: "pick", target: reviewTarget(phrase), review: true, phrase: phrase.id,
         ask: "askMeaning", big: text.en, say: text.en, autoSay: true, options: c.options, answer: c.answer
+      };
+    },
+
+    english: function (ctx, phrase, text) {
+      /* "..." is a template ("I'll have the ..., please."), not a sentence to translate: ask it another way */
+      if (!text.en || !text.zh || /\.\.\.|…/.test(text.en)) return null;
+      var c = englishOptions(ctx, text.en, text.zh, englishPairs(ctx.lesson));
+      return {
+        type: "english", view: "pick", target: reviewTarget(phrase), review: true, phrase: phrase.id,
+        ask: "askEnglish", big: text.zh, say: text.en, autoSay: false, options: c.options, answer: c.answer
       };
     },
 
@@ -347,8 +403,11 @@ var Drill = (function () {
     var ctx = context(lesson, seed, lang), list = isObj(lesson) && Array.isArray(lesson.drill) ? lesson.drill : [], out = [];
     list.forEach(function (d) {
       if (!isObj(d) || TYPES.indexOf(d.type) < 0) return;
+      /* an old course's reply (the learner picks what to say next) is asked as Chinese -> English on its own
+         line: the type stays registered, so a script or a save from before the change still runs */
+      var type = d.type === "reply" ? "english" : d.type;
       var target = d.type === "listen" ? { word: d.word } : { line: d.line };
-      out.push(LoLearn.ex.make(d.type, ctx, target));
+      out.push(LoLearn.ex.make(type, ctx, target));
     });
     return out;
   }
@@ -397,6 +456,7 @@ var Drill = (function () {
 
   var CHECK = {
     meaning: pickCheck,
+    english: pickCheck,
     reply: pickCheck,
     listen: pickCheck,
     fill: function (ex, filled) {

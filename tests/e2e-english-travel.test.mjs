@@ -1,8 +1,9 @@
 // English for Travel (registry/apps/english-travel) in the dev harness, at the smallest handheld screen,
-// 331 x 359, and at 390 x 844: the title opens the path and the phrasebook, every lesson passes its warm-up
-// (cards then match), 4-1's tip pad and drill reach the photo card, 4-2's menu rows and 4-3's receipt and percentage tip are tapped, 4-4 reaches its photo card,
-// the unit checkpoint ends on its badge, and the review asks due phrases by meaning, fill and order. It also
-// watches the save (v:2 is never written over, an unreadable save is left alone).
+// 331 x 359, and at 390 x 844: the title opens the path and the phrasebook, a lesson passes the cards between
+// its parts (warm-up, scene, practice), its warm-up (cards then match), 4-1's tip pad and drill reach the photo card,
+// 4-2's menu rows and 4-3's receipt and percentage tip are tapped, 4-4 reaches its photo card,
+// the unit checkpoint ends on its badge, and the review opens on its card and asks due phrases by meaning,
+// english, fill and order. It also watches the save (v:2 is never written over, an unreadable save is left alone).
 // Needs Playwright, which the repo does not depend on, so this test skips without it:
 //   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-english-travel.test.mjs
 import { test, before, after } from "node:test";
@@ -150,6 +151,20 @@ async function answerRight(frame, s) {
   assert.fail("unknown view " + ex.view);
 }
 
+/* the card between the parts. Its 400 ms guard starts at the repaint, which a slow machine draws late, so a tap
+   inside it is dropped on purpose: tap again until the card goes on */
+async function drivePart(frame, s) {
+  assert.ok(["warm", "scene", "practice", "review"].includes(s.part), "a real part card: " + s.part);
+  const part = s.part;
+  for (let k = 0; k < 6; k++) {
+    await sleep(430);
+    await tapTarget(frame, "next");
+    const now = await state(frame);
+    if (now.step !== "part" || now.part !== part) return now;
+  }
+  return state(frame);
+}
+
 /* the warm-up: every card's continue key (after the 400 ms guard), then every English/Chinese pair */
 async function driveWarm(frame, s, opt = {}) {
   let cards = 0;
@@ -180,7 +195,10 @@ async function driveWarm(frame, s, opt = {}) {
         await tapTarget(frame, "L" + li);
         await tapTarget(frame, "R" + ri);
       }
-      await frame.waitForFunction(() => window.__et.state().step === "play", null, { timeout: 5000 });
+      await frame.waitForFunction(() => {
+        const st = window.__et.state();
+        return st.step === "part" || st.step === "play";
+      }, null, { timeout: 5000 });
       return state(frame);
     }
   }
@@ -190,7 +208,8 @@ async function driveWarm(frame, s, opt = {}) {
 /* the warm cards, up to the match board (with the board's guard waited out) */
 async function warmToMatch(frame) {
   for (let i = 0; i < 20; i++) {
-    const s = await state(frame);
+    let s = await state(frame);
+    if (s.step === "part") { await drivePart(frame, s); continue; }
     assert.equal(s.step, "warm", "still in the warm-up");
     if (s.warm.phase === "match") { await sleep(430); return state(frame); }
     await sleep(430);
@@ -212,6 +231,7 @@ async function playToPhoto(frame, w, h, opt = {}) {
     tappableTargets(list, s.lesson + " " + s.step + " " + s.phase);
     if (s.step === "photo") return s;
     if (opt.onState) await opt.onState(s);
+    if (s.step === "part") { await drivePart(frame, s); continue; }
     if (s.step === "warm") { warmSeen = true; await driveWarm(frame, s, opt); continue; }
     if (s.step === "play") {
       assert.ok(warmSeen, "the lesson passed through its warm-up before the scene");
@@ -295,11 +315,20 @@ test("english-travel: 4-1 at 331 x 359: No tip, the drill, the photo card, then 
   await openFromTitle(frame, "learn");
   assert.equal((await state(frame)).screen, "path");
   await tapTarget(frame, "n0");
-  const opening = await state(frame);
-  assert.deepEqual([opening.step, opening.warm.phase, opening.warm.cards], ["warm", "card", 6], "4-1 opens on its six warm cards");
+  let opening = await state(frame);
+  assert.deepEqual([opening.step, opening.part, opening.partName, opening.partSub], ["part", "warm", "Warm-up", "Meet 6 words first"],
+    "4-1 opens on its warm-up card");
+  assert.deepEqual(opening.partRow, ["Warm-up", "Scene", "Practice"], "the row names the three parts");
+  assert.deepEqual(opening.partOn, [true, false, false], "the current part is the ink one");
+  opening = await drivePart(frame, opening);
+  assert.deepEqual([opening.step, opening.warm.phase, opening.warm.cards], ["warm", "card", 6], "4-1's six warm cards follow");
   let warmCards = 0, warmMatch = false;
+  const partCards = [["warm", "Warm-up", "Meet 6 words first"]];
   let s = await playToPhoto(frame, 331, 359, {
     lesson: "u4-1",
+    onState: (st) => {
+      if (st.step === "part") partCards.push([st.part, st.partName, st.partSub]);
+    },
     onWarm: (st, list) => {
       if (st.warm.phase === "card") {
         warmCards = Math.max(warmCards, st.warm.at + 1);
@@ -326,6 +355,9 @@ test("english-travel: 4-1 at 331 x 359: No tip, the drill, the photo card, then 
   });
   assert.equal(warmCards, 6, "all six cards were shown before the scene");
   assert.equal(warmMatch, true, "the match board came after the cards");
+  assert.deepEqual(partCards.map((c) => c[0]), ["warm", "scene", "practice"], "the cards come in order, once each");
+  assert.deepEqual(partCards[1], ["scene", "Scene", "Ordering coffee"], "the scene card says the lesson's own title");
+  assert.deepEqual(partCards[2], ["practice", "Practice", "Use what you just learned"]);
   assert.equal(s.phase, "photo");
   assert.equal(s.photo.title, "Ordering coffee");
   assert.equal(s.photo.line, "4 new phrases");
@@ -360,7 +392,9 @@ test("english-travel: replaying a done lesson offers Skip on the first warm card
   });
   await openFromTitle(frame, "learn");
   await tapTarget(frame, "n0");
-  const s = await state(frame);
+  let s = await state(frame);
+  assert.equal(s.step, "part", "the warm-up card comes before the cards");
+  s = await drivePart(frame, s);
   assert.deepEqual([s.step, s.warm.phase, s.warm.at, s.warm.skip], ["warm", "card", 0, true], "a done lesson may skip its warm-up");
   const skipTarget = (await targets(frame)).find((x) => x.id === "skip");
   assert.ok(skipTarget, "the first card carries Skip");
@@ -374,9 +408,10 @@ test("english-travel: replaying a done lesson offers Skip on the first warm card
   assert.deepEqual([back.step, back.dialog, back.warm.at], ["warm", false, 0], "Stay keeps the warm card");
   await sleep(430);
   await tapTarget(frame, "skip");
-  await frame.waitForFunction(() => window.__et.state().step === "play", null, { timeout: 5000 });
-  const play = await state(frame);
-  assert.deepEqual([play.step, play.lesson, play.phase], ["play", "u4-1", "line"], "Skip goes straight to the scene");
+  s = await state(frame);
+  assert.deepEqual([s.step, s.part], ["part", "scene"], "Skip goes past the warm-up to the scene's card");
+  s = await drivePart(frame, s);
+  assert.deepEqual([s.step, s.lesson, s.phase], ["play", "u4-1", "line"], "and the scene starts after it");
   assert.deepEqual(errors, [], "no page errors");
 });
 
@@ -428,9 +463,11 @@ test("english-travel: quit during the go-on, Stay, reaches the scene", { skip, t
   const paused = await state(frame);
   assert.equal(paused.step, "warm", "the go-on was still pending");
   await tapTarget(frame, "dlg0");
-  await frame.waitForFunction(() => window.__et.state().step === "play", null, { timeout: 5000 });
-  const play = await state(frame);
-  assert.equal(play.lesson, "u4-1");
+  let after = await state(frame);
+  assert.deepEqual([after.step, after.part], ["part", "scene"], "the go-on shows the scene's card, not the scene");
+  after = await drivePart(frame, after);
+  assert.equal(after.step, "play");
+  assert.equal(after.lesson, "u4-1");
   assert.deepEqual(errors, [], "no page errors");
 });
 
@@ -439,11 +476,12 @@ test("english-travel: A alone finishes the warm-up match board", { skip, timeout
   await openFromTitle(frame, "learn");
   await tapTarget(frame, "n0");
   await warmToMatch(frame);
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 120; i++) {
     const s = await state(frame);
     if (s.step === "play") break;
+    /* a part card ignores A inside its 400 ms guard; the keys alone still carry the lesson on */
+    await sleep(s.step === "part" ? 430 : 30);
     await p.keyboard.press("x");
-    await sleep(15);
   }
   await frame.waitForFunction(() => window.__et.state().step === "play", null, { timeout: 5000 });
   assert.equal((await state(frame)).lesson, "u4-1");
@@ -454,7 +492,8 @@ test("english-travel: leaving during the warm-up leaves the lesson undone", { sk
   const { p, frame, errors } = await open(t, 331, 359);
   await openFromTitle(frame, "learn");
   await tapTarget(frame, "n0");
-  assert.equal((await state(frame)).step, "warm");
+  const s0 = await state(frame);
+  assert.deepEqual([s0.step, s0.part], ["part", "warm"], "the warm-up card is up");
   await p.keyboard.press("z");
   await frame.waitForFunction(() => window.__et.state().dialog, null, { timeout: 5000 });
   await tapTarget(frame, "dlg1");
@@ -618,7 +657,7 @@ test("english-travel: the unit checkpoint asks 4-1 and 4-3, repeats a wrong key,
   assert.deepEqual(errors, [], "no page errors");
 });
 
-test("english-travel: the review asks the due phrases by meaning, fill and order, then saves their boxes", { skip, timeout: 120000 }, async (t) => {
+test("english-travel: the review opens on its card, asks the due phrases by meaning, english, fill and order, then saves their boxes", { skip, timeout: 120000 }, async (t) => {
   const { p, errors } = await open(t, 331, 359);
   const today = daysAgo(0), yesterday = daysAgo(1), inTwo = daysAgo(-2);
   const frame = await seed(p, {
@@ -630,7 +669,11 @@ test("english-travel: the review asks the due phrases by meaning, fill and order
   await openFromTitle(frame, "learn");
   await tapTarget(frame, "review");
   let s = await state(frame);
-  assert.deepEqual([s.kind, s.total], ["review", 3], "one question per due phrase");
+  assert.deepEqual([s.kind, s.total, s.step, s.part], ["review", 3, "part", "review"], "one question per due phrase, after its card");
+  assert.deepEqual([s.partName, s.partSub], ["Review", "3 to review today"], "the card says how much is due");
+  assert.deepEqual(s.partRow, [], "the review is not one of the lesson's three steps");
+  s = await drivePart(frame, s);
+  assert.deepEqual([s.step, s.total], ["drill", 3], "the questions follow the card");
   const types = new Set();
   for (let i = 0; i < 40; i++) {
     s = await state(frame);
@@ -641,7 +684,7 @@ test("english-travel: the review asks the due phrases by meaning, fill and order
     types.add(s.ex.type);
     await answerRight(frame, s);
   }
-  assert.deepEqual([...types].sort(), ["fill", "meaning", "order"], "the three kinds of question");
+  assert.deepEqual([...types].sort(), ["english", "fill", "meaning"], "the three kinds of question due today");
   assert.equal(s.step, "done", "the review ends on its done card");
   assert.deepEqual(s.end.stats.map((st) => st[1]), ["3/3", "3", "0"], "all right, every box up, nothing due tomorrow");
   assert.equal(s.end.goal, "4-day streak");
@@ -673,6 +716,8 @@ test("english-travel: a v:2 save is read but never written over", { skip, timeou
   await openFromTitle(frame, "learn");
   await tapTarget(frame, "review");
   let s = await state(frame);
+  assert.equal(s.step, "part", "the review's card comes first");
+  s = await drivePart(frame, s);
   assert.deepEqual([s.kind, s.total], ["review", 1], "the newer save is still read");
   await answerRight(frame, s);
   await sleep(150);
