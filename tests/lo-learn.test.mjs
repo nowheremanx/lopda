@@ -1192,3 +1192,25 @@ test("0.2.0: the back icon is a '<', its arms meeting at the left", () => {
   assert.ok(ink(26, 20) && ink(21, 25) && ink(26, 30), "top right, the point, bottom right");
   assert.ok(!ink(21, 20) && !ink(21, 30), "nothing at the left ends: not two slashes");
 });
+
+test("0.2.0: a fine line's descender stays inside its mask: the line is lifted, or made smaller when it cannot be", () => {
+  for (const descK of [0.3, 0.9]) {
+    const doc = fineDoc(), make = doc.createElement, calls = [];
+    doc.createElement = function () {
+      const cv = make(), ctx = cv.getContext();
+      const measure = ctx.measureText, fill = ctx.fillText;
+      const size = () => { const m = /(\d+(?:\.\d+)?)px/.exec(ctx.font); return m ? Number(m[1]) : 10; };
+      ctx.measureText = (s) => Object.assign(measure(s), { actualBoundingBoxAscent: size() * 0.5, actualBoundingBoxDescent: size() * descK });
+      ctx.fillText = (s, cx, cy) => { calls.push({ s, cy, size: size(), h: cv.height }); return fill(s, cx, cy); };
+      return cv;
+    };
+    const s = surface(331, 359, 2, doc);
+    s.ui.clear();
+    s.ui.text("to go", 10, 20, s.ui.INK, 2);
+    s.ui.present();
+    const c = calls.find((x) => x.s === "to go");
+    assert.ok(c, "the line was typed fine");
+    assert.ok(c.cy + c.size * descK <= c.h - 1 + 1e-9, `descent ${descK}: the descender ends at ${c.cy + c.size * descK}, the mask is ${c.h} rows`);
+    assert.ok(c.cy - c.size * 0.5 >= -1, `descent ${descK}: the top stays in too`);
+  }
+});

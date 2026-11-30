@@ -405,7 +405,19 @@ var LoLearn = (function () {
         var tw = c.measureText(str).width;
         if (tw > cw) { px = Math.max(1, Math.floor(px * cw / tw)); c.font = fineFont(str, px); }
         c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#1f2a14";
-        c.fillText(str, cw / 2, h / 2 + (kana ? 0 : h * 0.04));
+        /* the ink must stay inside the h rows: a Latin descender ("g", "y") ran past the bottom and was cut off on
+           a phone (owner, 2026-11-30). Lift the line by what overflows, and only if it then overflows the top too,
+           make it smaller */
+        var yc = h / 2 + (kana ? 0 : h * 0.04), mt = c.measureText(str);
+        var asc = mt.actualBoundingBoxAscent || 0, desc = mt.actualBoundingBoxDescent || 0;
+        if (yc + desc > h - 1) yc = h - 1 - desc;
+        if (yc - asc < 0 && asc + desc > 0) {
+          px = Math.max(1, Math.floor(px * (h - 1) / (asc + desc + 1)));
+          c.font = fineFont(str, px);
+          mt = c.measureText(str); asc = mt.actualBoundingBoxAscent || 0; desc = mt.actualBoundingBoxDescent || 0;
+          yc = Math.round((h - 1 - desc + asc) / 2);
+        }
+        c.fillText(str, cw / 2, yc);
         var d = c.getImageData(0, 0, cw, h).data, bits = new Uint8Array(cw * h);
         for (var i = 0; i < cw * h; i++) bits[i] = d[i * 4 + 3] >= 128 ? 1 : 0;
         MASKS[key] = { w: cw, h: h, bits: bits, ox: slack };
