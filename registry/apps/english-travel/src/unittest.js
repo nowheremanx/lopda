@@ -52,7 +52,7 @@ var UnitTest = (function () {
       var scope = id === "u4-3" ? (lesson.lines || []).slice(0, CHECK_LINES) : (lesson.lines || []);
       var act = "";
       scope.forEach(function (line) {
-        if (!isObj(line) || line.free) return;
+        if (!isObj(line) || line.free || line.who === "scene") return;
         if (line.act) act = line.act;
         var base = {
           lesson: id, scene: lesson.scene, who: line.who, en: line.en || "", zh: line.zh || "",

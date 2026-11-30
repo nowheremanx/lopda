@@ -10,8 +10,11 @@ import { tempDir, tool, ROOT } from "./helpers.mjs";
 /* a tiny scenes file in the shape of a real one: a global Scenes, acts and draw(g, t, st) into a 160 x 96 buffer */
 const SCENES = `var Scenes = (function () {
   function fill(g, c) { for (var i = 0; i < g.buf.length; i++) g.buf[i] = c; }
+  function spots(show, t) {
+    return (show || []).map(function (item, i) { return { i: i, item: item, x: 4 + i * 30, y: 40, w: 20, h: 20 }; });
+  }
   return {
-    cafe: { acts: ["machine", "hand"], draw: function (g, t, st) {
+    cafe: { acts: ["machine", "hand", "serve"], spots: spots, draw: function (g, t, st) {
       fill(g, 3);
       g.buf[0] = st.act === "hand" ? 1 : 0;
       g.buf[1] = st.talk ? 2 : 0;
@@ -22,18 +25,27 @@ const SCENES = `var Scenes = (function () {
     talkonly: { acts: ["door"], draw: function (g, t, st) { fill(g, st.talk ? 4 : 2); } },
     stray: { acts: ["door"], draw: function (g, t, st) { fill(g, 2); g.buf[10] = 9; } },
     noacts: { draw: function (g) { fill(g, 1); } },
-    nodraw: { acts: ["door"] }
+    nodraw: { acts: ["door"] },
+    dishes: {
+      latte: { zh: "拿铁", w: 12, h: 12, draw: function (p, x, y) { p.rect(x - 5, y - 8, 11, 8, 1); } },
+      water: { zh: "白水", w: 8, h: 12, draw: function (p, x, y) { p.rect(x - 3, y - 10, 7, 10, 2); } }
+    }
   };
 })();`;
 
 /* the scenes and acts the four authored unit 4 lessons use: the real file's own three scenes */
 const REAL_SCENES = `var Scenes = (function () {
   function fill(g, c) { for (var i = 0; i < g.buf.length; i++) g.buf[i] = c; }
-  function scene(acts) { return { acts: acts, draw: function (g, t, st) { fill(g, 3); } }; }
+  function spots(show, t) {
+    return (show || []).map(function (item, i) { return { i: i, item: item, x: 6 + i * 30, y: 30, w: 20, h: 20 }; });
+  }
+  function scene(acts) { return { acts: acts, spots: spots, draw: function (g, t, st) { fill(g, 3); } }; }
+  function dish() { return { zh: "菜", w: 10, h: 10, draw: function (p, x, y) { p.rect(x - 4, y - 8, 9, 8, 1); } }; }
   return {
-    cafe: scene(["machine", "hand", "stars"]),
-    diner: scene(["menu", "water", "soup", "bread", "food", "dessert", "check", "reader", "sulk", "beam", "frozen"]),
-    burger: scene(["order", "tray", "number"])
+    cafe: scene(["machine", "hand", "stars", "serve"]),
+    diner: scene(["menu", "water", "soup", "bread", "food", "dessert", "check", "reader", "sulk", "beam", "frozen", "serve"]),
+    burger: scene(["order", "tray", "number", "serve"]),
+    dishes: { latte: dish(), cheeseburger: dish(), fries: dish(), "iced tea": dish() }
   };
 })();`;
 
@@ -588,6 +600,62 @@ test("english is a drill type and reply is refused; the lesson needs two other l
   r = run(writeApp(t, [same]));
   assert.equal(r.code, 1);
   assert.match(r.out, /drill\[0\]: english needs two other lines with a different English and Chinese \(this lesson has 1\)/);
+});
+
+test("a scene line puts the meal on the table, as authored", (t) => {
+  const lesson = plainLesson({
+    lines: plainLines().concat([{ who: "scene", act: "serve", show: ["drink", "main", { item: "latte" }] }]),
+    drill: [{ type: "english", line: 1 }, { type: "fill", line: 1 }],
+    phrases: [{ en: "Hi, what can I get you?", zh: "你好。", line: 0 }],
+  });
+  const dir = writeApp(t, [lesson]);
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  const out = courseOf(dir).lessons[0];
+  assert.deepEqual(out.lines[4], { who: "scene", act: "serve", show: ["drink", "main", { item: "latte" }] }, "the scene line comes through as authored");
+  assert.match(r.out, /u4-1\s+5\s+/, "a scene line counts as one of the lesson's lines");
+});
+
+test("scene lines: act serve, a show of pick keys or known dishes, no sentence, never a target", (t) => {
+  const lines = plainLines().concat([
+    { who: "scene", act: "plate", show: ["drink"] },
+    { who: "scene", act: "serve", en: "Dinner is served", show: ["drink"] },
+    { who: "scene", act: "serve", show: [] },
+    { who: "scene", act: "serve", show: ["tip"] },
+    { who: "scene", act: "serve", show: [{ item: "pizza" }] },
+    { who: "scene", act: "serve", show: [{ item: "latte", x: 1 }] },
+    { who: "scene", act: "serve", show: ["drink", "drink"] },
+    { who: "scene", act: "serve", show: "drink" },
+  ]);
+  const lesson = plainLesson({
+    lines,
+    drill: [{ type: "english", line: 1 }, { type: "order", line: 4 }],
+    phrases: [{ en: "Hi, what can I get you?", zh: "你好。", line: 5 }],
+  });
+  const dir = writeApp(t, [lesson]);
+  const r = run(dir);
+  assert.equal(r.code, 1);
+  for (const want of [
+    /lines\[4\]\.act: a scene line's act must be "serve" \(the meal arrives\)/,
+    /lines\[5\]\.en: a scene line is not a sentence: it has no en/,
+    /lines\[6\]\.show: must be an array of 1-4 dishes/,
+    /lines\[7\]\.show\[0\]: "tip" is not a pick key \(drink, starter, main, dessert\)/,
+    /lines\[8\]\.show\[0\]\.item: "pizza" is not a dish in src\/scenes\.js \(Scenes\.dishes\)/,
+    /lines\[9\]\.show\[0\]: must be \{"item": "<dish>"\} and nothing else/,
+    /lines\[10\]\.show\[1\]: "drink" is listed twice/,
+    /lines\[11\]\.show: must be an array of 1-4 dishes/,
+    /drill\[1\]\.line: points at a scene line; scene lines are not drill targets/,
+    /phrases\[0\]\.line: points at a scene line; scene lines are not phrase targets/,
+  ]) assert.match(r.out, want, want.source);
+  assert.equal(existsSync(join(dir, "src", "course-data.js")), false);
+
+  /* the scene must be able to say where its dishes are */
+  const noSpots = SCENES.replace('acts: ["machine", "hand", "serve"], spots: spots,', 'acts: ["machine", "hand", "serve"],');
+  const one = plainLesson({ lines: plainLines().concat([{ who: "scene", act: "serve", show: ["drink"] }]) });
+  const dir2 = writeApp(t, [one], { scenes: noSpots });
+  const r2 = run(dir2);
+  assert.equal(r2.code, 1);
+  assert.match(r2.out, /lines\[4\]\.act: scene "cafe" has no spots\(show, t\), so the app cannot place its dishes/);
 });
 
 test("the tip needs both languages and an https source", (t) => {

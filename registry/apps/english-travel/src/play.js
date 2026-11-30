@@ -17,14 +17,19 @@
          { kind: "oops",   who, en, zh, line: {en, zh}, act, talk: true }
          { kind: "free",   who: "you", free: "tip"|"menu", title: {en, zh}, say, level,
                            options: [{label, more, item}], act }
+         { kind: "serve",  act, show: [{key, item}] }   the meal arrives: a scene line
+                           {who: "scene", act: "serve", show: [...]} names the table's dishes, a pick key
+                           ("drink", "starter", "main", "dessert") or a literal {item}. A pick the learner
+                           never made (a "No, thanks") is left out, so `show` is the table as it really is.
          { kind: "end",    act }
        `act` is the scene act in force ("" until a line names one), `talk` is true while the other person is
        speaking and `said` marks a sentence the learner has just said (a menu pick or a right answer). The app
        names the speaker from the lesson's cast; a choice's line is empty because the box says "you say".
        `answer` is the index of the right choice and `hint` is the right sentence to show after a mistake.
-     Play.answer(state, choice)        -> the same state, moved on. For a line or an oops any value goes on; for
-                                          a choice or a free screen it is the option index. Picking a wrong option
-                                          shows its `oops` and then the choice again with `hint` set.
+     Play.answer(state, choice)        -> the same state, moved on. For a line, an oops or the serve moment any
+                                          value goes on; for a choice or a free screen it is the option index.
+                                          Picking a wrong option shows its `oops` and then the choice again with
+                                          `hint` set.
      Play.done(state)                  -> true at the end.
      Play.picks(state)                 -> the unit's notebook now (a copy; store it with the lesson's progress).
 
@@ -81,6 +86,22 @@ var Play = (function () {
     else delete state.picks[key];
   }
 
+  /* the table a scene line puts out: a pick key is the dish the learner ordered (nothing if they passed on it),
+     an {item} is a dish the lesson names itself (the cheeseburger meal's tray) */
+  function resolveShow(show, picks) {
+    var out = [];
+    if (!Array.isArray(show)) return out;
+    show.forEach(function (s) {
+      if (typeof s === "string") {
+        var v = picks[s];
+        if (typeof v === "string" && v) out.push({ key: s, item: v });
+      } else if (isObj(s) && typeof s.item === "string" && s.item) {
+        out.push({ key: "", item: s.item });
+      }
+    });
+    return out;
+  }
+
   function shuffleFor(state, list) {
     state.used += 1;
     var seed = (state.seed + state.used * 2654435761) >>> 0;
@@ -91,10 +112,17 @@ var Play = (function () {
   function advance(state) {
     state.line = null; state.choices = []; state.right = -1; state.hint = "";
     state.wrongIndex = -1; state.oops = null; state.freeLine = null; state.options = []; state.level = 0;
+    state.show = [];
     if (!state.queue.length) { state.phase = "end"; return; }
     var line = state.queue.shift();
     state.line = line;
     if (line.act) state.act = line.act;
+    /* a scene line is the picture doing something: the meal arrives and waits for the learner */
+    if (line.who === "scene") {
+      state.phase = "serve";
+      state.show = resolveShow(line.show, state.picks);
+      return;
+    }
     if (line.free) {
       state.phase = "free";
       state.freeLine = line;
@@ -132,6 +160,12 @@ var Play = (function () {
 
   function current(state) {
     if (!state || state.phase === "end") return { kind: "end", act: state ? state.act : "" };
+    if (state.phase === "serve") {
+      return {
+        kind: "serve", who: "scene", act: state.act, talk: false, said: false,
+        show: (state.show || []).map(function (d) { return { key: d.key, item: d.item }; })
+      };
+    }
     if (state.phase === "free") {
       var fl = state.freeLine || {};
       return {
@@ -164,6 +198,7 @@ var Play = (function () {
   function answer(state, choice) {
     if (!state || state.phase === "end") return state;
     if (state.phase === "line") { advance(state); return state; }
+    if (state.phase === "serve") { advance(state); return state; }
     if (state.phase === "oops") { state.phase = "choice"; state.oops = null; return state; }
     if (typeof choice !== "number" || choice < 0 || choice !== Math.floor(choice)) return state;
 

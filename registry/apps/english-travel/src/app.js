@@ -28,6 +28,7 @@
       partWarm: "热身", partScene: "场景", partPractice: "练习", partReview: "复习",
       partWarmSub: "先认识 {n} 个词", partPracticeSub: "把刚学的说法再用一遍",
       partReviewSub: "今天有 {n} 句要复习",
+      goOn: "继续", serveHint: "点一下菜，听听英文",
       quitQ: "退出这一课？", quitSub: "这一课的进度不会保存", stay: "继续学", quit: "退出",
       start: "开始", goalFoot: "今日 {n}/{g}", daysTab: "连续 {n} 天",
       reviewBtn: "复习 {n}", reviewNone: "复习", soon: "即将推出",
@@ -52,6 +53,7 @@
       partWarm: "Warm-up", partScene: "Scene", partPractice: "Practice", partReview: "Review",
       partWarmSub: "Meet {n} words first", partPracticeSub: "Use what you just learned",
       partReviewSub: "{n} to review today",
+      goOn: "Go on", serveHint: "Tap a dish to hear it",
       quitQ: "Leave this lesson?", quitSub: "This lesson won't be saved", stay: "Stay", quit: "Leave",
       start: "Start", goalFoot: "Goal {n}/{g}", daysTab: "{n}-day streak",
       reviewBtn: "{n} to review", reviewNone: "Review", soon: "Soon",
@@ -193,14 +195,18 @@
     if (Date.now() < run.talkUntil) return run.talkWho;
     return null;
   }
-  function drawPicture(name, act, still) {
+  function drawPicture(name, act, still, at) {
     var sc = name ? Scenes[name] : null;
     if (!sc) return null;
+    /* the serve act keeps its dishes after the moment: the table is still full while the next lines play */
+    var show = act === "serve" && run && run.served ? run.served : null;
+    var t = at !== undefined ? at : still ? (show ? 6000 : 0) : show ? serveTime() : Math.max(0, Date.now() - (run ? run.sceneT0 : 0));
     PIC.px.fill(3);
-    var t = still ? 0 : Math.max(0, Date.now() - (run ? run.sceneT0 : 0));
-    sc.draw(PEN, t, { talk: still ? null : talkNow(), act: act || "" });
+    sc.draw(PEN, t, { talk: still ? null : talkNow(), act: act || "", show: show });
     return PIC;
   }
+  /* ms since the meal started arriving (the serve moment's own clock, not the scene's) */
+  function serveTime() { return Math.max(0, Date.now() - (run && run.serveT0 ? run.serveT0 : 0)); }
 
   /* the play's own progress row: the lines behind us out of the lesson's lines */
   function playTotal() {
@@ -284,6 +290,7 @@
     run = {
       kind: kind, ids: ids.slice(), at: 0, step: "part", part: "", due: null, seed: Math.floor(Math.random() * 1e9),
       play: null, playOf: ids[0] || "", sceneT0: 0, moment: null, talkUntil: 0, talkWho: null,
+      serveT0: 0, served: null, serveSel: -1,
       noAudio: false, dialog: false, keys: false, focus: "",
       drill: null, ex: null, phase: "ask", fb: null, sel: -1, placed: [], filled: [],
       res: { right: 0, wrong: 0 }, total: 0, done: 0, act: "", scene: "", photo: null, totalLine: "",
@@ -392,6 +399,13 @@
   function syncMoment() {
     var cur = Play.current(run.play);
     run.moment = cur;
+    run.serveSel = -1;
+    if (cur && cur.kind === "serve") {
+      run.serveT0 = Date.now();
+      run.served = cur.show.map(function (d) { return d.item; });
+    } else if (!cur || cur.act !== "serve") {
+      run.served = null;
+    }
     if (cur && cur.talk) {
       run.talkUntil = Date.now() + 1200;
       run.talkWho = cur.who;
@@ -988,6 +1002,72 @@
     return withDialog({ dialog: run.dialog, keys: run.keys, focus: run.focus }, out);
   }
 
+  /* the meal arrives: the scene picture on its own (no speech box), a target on every dish already set down, a
+     tap naming one and saying its English. The Go on key (or START) moves the scene on; B or the quit cross
+     opens the lesson's quit box, as everywhere. */
+  function dishLabel(item) {
+    var zh = Scenes.dishes && Scenes.dishes[item] ? Scenes.dishes[item].zh : "";
+    return zh ? item + " / " + zh : String(item || "");
+  }
+  function drawDishLabel(s, ix, py) {
+    var text = dishLabel(s.item), maxW = Math.min(scr.W - 6, 152);
+    var one = scr.measure(text, 1) <= maxW - 8;
+    var lines = one ? [text] : [s.item, (Scenes.dishes[s.item] || {}).zh || ""].filter(Boolean);
+    var w = 8, i;
+    for (i = 0; i < lines.length; i++) w = Math.max(w, scr.measure(lines[i], 1) + 8);
+    w = Math.min(maxW, w);
+    var h = lines.length * 13 + 4;
+    var x = clamp(ix + s.x + Math.floor(s.w / 2) - Math.floor(w / 2), 2, Math.max(2, scr.W - 2 - w));
+    var y = py + s.y - h - 3;
+    if (y < 26) y = py + s.y + s.h + 3;
+    y = clamp(y, 26, Math.max(26, scr.H - 4 - h));
+    scr.card({ x: x, y: y, w: w, h: h });
+    for (i = 0; i < lines.length; i++) scr.center(scr.clip(lines[i], w - 8, 1), x, w, y + 3 + i * 13, scr.INK, 1);
+  }
+  function serveView() {
+    var out = [], cur = run.moment, scene = (BY_ID[run.playOf] || {}).scene, col = scr.column();
+    scr.clear();
+    topBar(out, playTotal(), playDone());
+    var items = (cur && cur.show ? cur.show : []).map(function (d) { return d.item; });
+    var t = serveTime();
+    var pic = drawPicture(scene, "serve", false, t);
+    var key = { x: col.x, y: scr.H - scr.bottomGap() - 22, w: col.w, h: 22 };
+    var py = 28 + Math.max(0, Math.floor((key.y - 8 - 28 - 96 - 17) / 2));
+    var ix = Math.floor((scr.W - 160) / 2);
+    if (pic) {
+      scr.image(ix, py, pic);
+      scr.frame(ix - 2, py - 2, 164, 100, scr.INK, 1);
+      scr.center(scr.clip(TXT.serveHint, col.w, 1), col.x, col.w, py + 96 + 6, scr.DARK, 1);
+    }
+    var sc = scene ? Scenes[scene] : null;
+    var spots = sc && sc.spots ? sc.spots(items, t) : [];
+    spots.forEach(function (s) {
+      /* a dish is a finger target even when it is a small glass: the hit box grows, the drawing does not */
+      var r = { x: Math.round(ix + s.x + (s.w - Math.max(22, s.w)) / 2), y: Math.round(py + s.y + (s.h - Math.max(22, s.h)) / 2),
+        w: Math.max(22, s.w), h: Math.max(22, s.h) };
+      r.x = clamp(r.x, 1, Math.max(1, scr.W - 1 - r.w));
+      r.y = clamp(r.y, 22, Math.max(22, scr.H - 1 - r.h));
+      if (run.serveSel === s.i) {
+        scr.corners({ x: r.x + 2, y: r.y + 2, w: Math.max(4, r.w - 4), h: Math.max(4, r.h - 4) });
+        drawDishLabel(s, ix, py);
+      }
+      out.push({ id: "dish" + s.i, r: r });
+    });
+    scr.button(key, TXT.goOn, { primary: true, focus: focusOn(run, "next") });
+    out.push({ id: "next", r: key });
+    return withDialog({ dialog: run.dialog, keys: run.keys, focus: run.focus }, out);
+  }
+  /* a dish was tapped (or A was pressed on it): name it and say its English, once */
+  function pickDish(i) {
+    var cur = run.moment;
+    if (!cur || cur.kind !== "serve" || !cur.show || !cur.show[i]) return;
+    run.serveSel = i;
+    run.keys = false; run.focus = "";
+    sfx("tap");
+    say(cur.show[i].item, true);
+    render();
+  }
+
   function photoView() {
     var p = run.photo || {}, out = [], col = scr.column();
     scr.clear();
@@ -1359,6 +1439,7 @@
     if (run.step === "play") {
       var cur = run.moment;
       if (cur && cur.kind === "free") return freeView();
+      if (cur && cur.kind === "serve") return serveView();
       if (!cur || cur.kind === "end") return [];
       var lesson = BY_ID[run.playOf] || { cast: {} }, hideZh = run.kind === "test", col = scr.column();
       var m = {
@@ -1511,6 +1592,7 @@
     }
     if (run.step === "play") {
       var k = run.moment && run.moment.kind;
+      if (k === "serve") return run.moment.show && run.moment.show.length ? "dish0" : "next";
       return k === "choice" || k === "free" ? "opt0" : "next";
     }
     if (run.phase === "fb") return "next";
@@ -1541,6 +1623,11 @@
     if (!cur) return;
     if (id === "hear") { if (cur.en) say(cur.en, true); return; }
     if (id === "receipt") { sfx("tap"); advancePlay(0); return; }
+    if (cur.kind === "serve") {
+      if (id.indexOf("dish") === 0) { var di = Number(id.slice(4)); if (di >= 0) pickDish(di); return; }
+      if (id === "next") { sfx("tap"); advancePlay(0); }
+      return;
+    }
     if (cur.kind === "choice" || cur.kind === "free") {
       if (id.indexOf("opt") !== 0) return;
       var k = Number(id.slice(3));
@@ -1769,7 +1856,7 @@
         var tc = UnitTest.current(run.test);
         if (tc.kind === "line") { activate("next"); return; }
       }
-      if (run.step === "play" && run.moment && (run.moment.kind === "line" || run.moment.kind === "oops")) { activate("next"); return; }
+      if (run.step === "play" && run.moment && (run.moment.kind === "line" || run.moment.kind === "oops" || run.moment.kind === "serve")) { activate("next"); return; }
       var d2 = defaultId(); if (d2) activate(d2);
     }
   }
@@ -1834,6 +1921,12 @@
         out.labels = (c.kind === "choice" ? c.choices.map(function (x) { return x.text; })
           : c.kind === "free" ? c.options.map(function (x) { return x.label; }) : []);
         if (c.kind === "free") out.subLabels = freeOptions(c).map(function (o) { return o.sub; });
+        if (c.kind === "serve") {
+          out.serve = c.show.map(function (d) { return d.item; });
+          out.serveKeys = c.show.map(function (d) { return d.key; });
+          out.dish = run.serveSel >= 0 && c.show[run.serveSel] ? c.show[run.serveSel].item : "";
+          out.label = out.dish ? dishLabel(out.dish) : "";
+        }
         out.level = c.level || 0;
       } else if (run.step === "test") {
         var tc = UnitTest.current(run.test);

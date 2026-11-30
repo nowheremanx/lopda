@@ -249,6 +249,13 @@ async function playToPhoto(frame, w, h, opt = {}) {
       assert.ok(warmSeen, "the lesson passed through its warm-up before the scene");
       if (s.phase === "line" || s.phase === "oops") { await tapTarget(frame, s.receipt ? "receipt" : "next"); continue; }
       if (s.phase === "choice") { await tapTarget(frame, "opt" + s.answer); continue; }
+      if (s.phase === "serve") {
+        if (opt.onServe) { await opt.onServe(s, list); continue; }
+        await tapTarget(frame, "dish0");
+        await sleep(120);
+        await tapTarget(frame, "next");
+        continue;
+      }
       if (s.phase === "free") {
         if (opt.onFree) await opt.onFree(s, list);
         const at = opt.freePick ? opt.freePick(s) : 0;
@@ -334,12 +341,13 @@ test("english-travel: 4-1 at 331 x 359: No tip, the drill, the photo card, then 
   assert.deepEqual(opening.partOn, [true, false, false], "the current part is the ink one");
   opening = await drivePart(frame, opening);
   assert.deepEqual([opening.step, opening.warm.phase, opening.warm.cards], ["warm", "card", 6], "4-1's six warm cards follow");
-  let warmCards = 0, warmMatch = false;
+  let warmCards = 0, warmMatch = false, served = null;
   const partCards = [["warm", "Warm-up", "Meet 6 words first"]];
   let s = await playToPhoto(frame, 331, 359, {
     lesson: "u4-1",
     onState: (st) => {
       if (st.step === "part") partCards.push([st.part, st.partName, st.partSub]);
+      if (st.phase === "serve") served = st.serve;
     },
     onWarm: (st, list) => {
       if (st.warm.phase === "card") {
@@ -367,6 +375,7 @@ test("english-travel: 4-1 at 331 x 359: No tip, the drill, the photo card, then 
   });
   assert.equal(warmCards, 6, "all six cards were shown before the scene");
   assert.equal(warmMatch, true, "the match board came after the cards");
+  assert.deepEqual(served, ["latte"], "the barista's coffee is on the counter for a tap");
   assert.deepEqual(partCards.map((c) => c[0]), ["warm", "scene", "practice"], "the cards come in order, once each");
   assert.deepEqual(partCards[1], ["scene", "Scene", "Ordering coffee"], "the scene card says the lesson's own title");
   assert.deepEqual(partCards[2], ["practice", "Practice", "Use what you just learned"]);
@@ -545,9 +554,27 @@ test("english-travel: 4-2's menu card gives every dish a 44 px row, at 331 x 359
   });
   await openFromTitle(frame, "learn");
   await tapTarget(frame, "n1");
-  let menus = 0, rows = 0;
+  let menus = 0, rows = 0, served = null, servedLabel = "", servedDish = "";
   const s = await playToPhoto(frame, 331, 359, {
     lesson: "u4-2",
+    onServe: async (st) => {
+      served = st.serve;
+      assert.equal(st.phase, "serve", "the meal arrives on its own screen");
+      assert.deepEqual(st.serve, ["iced tea", "soup of the day", "steak"], "the table is what the learner ordered");
+      await frame.waitForFunction(() => window.__et.targets().filter((t) => /^dish/.test(t.id)).length === 3, null, { timeout: 5000 });
+      const list2 = await targets(frame);
+      insideTargets(list2, 331, 359);
+      tappableTargets(list2, "serve");
+      for (const d of list2.filter((x) => /^dish/.test(x.id))) assert.ok(d.r.h >= 43.5, `${d.id} is a finger target`);
+      await tapTarget(frame, "dish2");
+      await sleep(120);
+      const now = await state(frame);
+      servedDish = now.dish;
+      servedLabel = now.label;
+      const label = list2.find((x) => x.id === "dish2");
+      assert.ok(label, "the dish is still a target while its label shows");
+      await tapTarget(frame, "next");
+    },
     onFree: async (st, list) => {
       menus++;
       const opts = list.filter((x) => /^opt/.test(x.id));
@@ -565,8 +592,49 @@ test("english-travel: 4-2's menu card gives every dish a 44 px row, at 331 x 359
   assert.equal(s.phase, "photo");
   assert.equal(s.photo.title, "Ordering a meal");
   assert.deepEqual(s.picks, { u4: { drink: "iced tea", starter: "soup of the day", main: "steak", steak: "Medium rare", dessert: "apple pie" } });
+  assert.deepEqual(served, ["iced tea", "soup of the day", "steak"], "the serve moment set the picks down");
+  assert.equal(servedDish, "steak", "a dish was tapped");
+  assert.equal(servedLabel, "steak / 牛排", "the label names it in both languages");
   assert.ok(menus >= 5, "five menu cards were tapped: " + menus);
   assert.ok(rows >= menus * 3, "every row on every menu is a target: " + rows);
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("english-travel: 4-2's meal arrives at 390 x 844: a tap names the dish, Go on plays the next line", { skip, timeout: 150000 }, async (t) => {
+  const { p, errors } = await open(t, 390, 844);
+  const frame = await seed(p, {
+    v: 1, srs: { boxes: {}, days: { last: "", streak: 0 } },
+    prog: { les: ["u4-1"], goal: { day: "", n: 0 }, log: [] }, picks: {}, seen: ["u4-1"]
+  });
+  await openFromTitle(frame, "learn");
+  await tapTarget(frame, "n1");
+  let served = null, label = "", dish = "";
+  const s = await playToPhoto(frame, 390, 844, {
+    lesson: "u4-2",
+    onServe: async (st) => {
+      served = st.serve;
+      await frame.waitForFunction(() => window.__et.targets().filter((t) => /^dish/.test(t.id)).length === 3, null, { timeout: 5000 });
+      const list = await targets(frame);
+      insideTargets(list, 390, 844);
+      tappableTargets(list, "serve");
+      /* a glass is small: its hit box grows to 44 css px */
+      const glass = list.find((x) => x.id === "dish0");
+      assert.ok(glass && glass.r.w >= 43.5 && glass.r.h >= 43.5, "a small dish is still a 44 px target");
+      await tapTarget(frame, "dish1");
+      await sleep(120);
+      const now = await state(frame);
+      dish = now.dish;
+      label = now.label;
+      /* Go on is the key, not a tap on the picture: START does the same */
+      await p.keyboard.press("Enter");
+      await frame.waitForFunction(() => window.__et.state().phase === "line", null, { timeout: 5000 });
+    },
+    freePick: () => 0
+  });
+  assert.equal(s.phase, "photo");
+  assert.deepEqual(served, ["lemonade", "soup of the day", "chicken salad"], "the first key of each menu, as the walk picks them");
+  assert.equal(dish, "soup of the day");
+  assert.equal(label, "soup of the day / 例汤");
   assert.deepEqual(errors, [], "no page errors");
 });
 
@@ -613,10 +681,24 @@ test("english-travel: 4-4 to its photo card at 331 x 359", { skip, timeout: 1200
   });
   await openFromTitle(frame, "learn");
   await tapTarget(frame, "n3");
-  const s = await playToPhoto(frame, 331, 359, { lesson: "u4-4" });
+  let served = null;
+  const s = await playToPhoto(frame, 331, 359, {
+    lesson: "u4-4",
+    onServe: async (st) => {
+      served = st.serve;
+      assert.deepEqual(st.serve, ["cheeseburger", "fries", "iced tea"], "the tray is the meal's three dishes");
+      await frame.waitForFunction(() => window.__et.targets().filter((t) => /^dish/.test(t.id)).length === 3, null, { timeout: 5000 });
+      await tapTarget(frame, "dish1");
+      await sleep(120);
+      const now = await state(frame);
+      assert.equal(now.label, "fries / 薯条", "the fries name themselves");
+      await tapTarget(frame, "next");
+    }
+  });
   assert.equal(s.phase, "photo");
   assert.equal(s.photo.title, "Fast food");
   assert.equal(s.photo.line, "4 new phrases");
+  assert.deepEqual(served, ["cheeseburger", "fries", "iced tea"], "4-4's serve showed its tray");
   assert.ok((await targets(frame)).some((x) => x.id === "next"));
   assert.deepEqual(errors, [], "no page errors");
 });

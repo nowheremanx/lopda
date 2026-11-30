@@ -158,6 +158,15 @@
    ]
   },
   {
+   "who": "scene",
+   "act": "serve",
+   "show": [
+    "drink",
+    "starter",
+    "main"
+   ]
+  },
+  {
    "who": "server",
    "en": "How is everything?",
    "zh": "吃得还好吗？"
@@ -225,7 +234,7 @@
   {
    "en": "It's great, thanks.",
    "zh": "很好吃，谢谢。",
-   "line": 10
+   "line": 11
   }
  ],
  "teach": [
@@ -266,7 +275,7 @@
   },
   {
    "type": "meaning",
-   "line": 11
+   "line": 12
   },
   {
    "type": "english",
@@ -274,11 +283,11 @@
   },
   {
    "type": "english",
-   "line": 9
+   "line": 10
   },
   {
    "type": "order",
-   "line": 11
+   "line": 12
   },
   {
    "type": "listen",

@@ -800,6 +800,122 @@ test("parts: a lesson's cards run warm-up, scene, practice, with the lesson's ow
   assert.equal(plain(Parts.card("nope", T, {})).name, "Warm-up", "an unknown part falls back to the first");
 });
 
+/* ---------- the meal arrives ---------- */
+
+/* walk a lesson to its serve moment, taking the right answer and the free keys `choices` names in order;
+   returns the moment and the one before it */
+function untilServe(lesson, choices, seed = 5) {
+  const state = Play.start(lesson, {}, seed);
+  let freeAt = 0, steps = 0, prev = null;
+  while (steps++ < 900) {
+    const cur = Play.current(state);
+    if (cur.kind === "end") assert.fail(lesson.id + ": no serve moment");
+    if (cur.kind === "serve") return { state, cur, prev };
+    prev = cur;
+    if (cur.kind === "free") { Play.answer(state, choices[freeAt] === undefined ? 0 : choices[freeAt]); freeAt++; continue; }
+    if (cur.kind === "choice") { Play.answer(state, cur.answer); continue; }
+    Play.answer(state, 0);
+  }
+  assert.fail(lesson.id + ": the walk did not end");
+}
+
+test("serve: 4-2 puts exactly the ordered dishes on the table, on every menu path", () => {
+  const lesson = LESSONS.find((l) => l.id === "u4-2");
+  const paths = freePaths(lesson);
+  assert.equal(paths.length, 135);
+  const sizes = new Set();
+  for (const path of paths) {
+    const { state, cur } = untilServe(lesson, path.choices);
+    assert.equal(cur.act, "serve");
+    const want = ["drink", "starter", "main"]
+      .filter((k) => path.picks[k])
+      .map((k) => ({ key: k, item: path.picks[k] }));
+    assert.deepEqual(plain(cur.show), want, "the table of " + JSON.stringify(path.picks));
+    sizes.add(want.length);
+    /* the meal is the middle of the scene, not its end: the server asks how it is next */
+    Play.answer(state, 0);
+    const next = Play.current(state);
+    assert.equal(next.kind, "line");
+    assert.equal(next.en, "How is everything?");
+    assert.equal(next.act, "serve", "the table stays laid while the question plays");
+  }
+  assert.deepEqual([...sizes].sort(), [2, 3], "a starter can be passed on: two or three dishes");
+});
+
+test("serve: 4-4's tray, 4-1's coffee, and the moment comes where the brief puts it", () => {
+  const u44 = LESSONS.find((l) => l.id === "u4-4");
+  const tray = untilServe(u44, []);
+  assert.deepEqual(plain(tray.cur.show), [
+    { key: "", item: "cheeseburger" }, { key: "", item: "fries" }, { key: "", item: "iced tea" }
+  ], "the tray is the meal's own three dishes");
+  assert.equal(tray.prev.en, "Number fifty-two!", "the tray comes up when the number is called");
+  Play.answer(tray.state, 0);
+  const take = Play.current(tray.state);
+  assert.equal(take.kind, "choice", "then the learner picks the tray up");
+  assert.ok(take.choices.some((c) => c.text === "That's me. Thanks!"));
+
+  const u41 = LESSONS.find((l) => l.id === "u4-1");
+  const cup = untilServe(u41, []);
+  assert.deepEqual(plain(cup.cur.show), [{ key: "", item: "latte" }], "the coffee the barista just handed over");
+  assert.equal(cup.prev.en, "Here you go, Lin!", "after the hand-over line");
+  Play.answer(cup.state, 0);
+  assert.equal(Play.current(cup.state).en, "Thanks!", "and before the learner says thanks");
+});
+
+test("serve: every dish is drawn in the four tones inside its box, and every ordered dish has one", () => {
+  const dishes = Object.keys(Scenes.dishes);
+  assert.deepEqual(dishes.slice().sort(), [
+    "apple pie", "burger", "cheeseburger", "chicken salad", "fries", "garlic bread", "ice cream",
+    "iced tea", "latte", "lemonade", "soup of the day", "steak", "water"
+  ], "the dishes the unit's menus and trays can name");
+  for (const item of dishes) {
+    const d = Scenes.dishes[item];
+    assert.ok(typeof d.zh === "string" && d.zh.length > 0, item + " has a Chinese name");
+    /* the pen keeps to the w x h box the app makes the dish's spot from */
+    const g = { W: 160, H: 96, buf: new Uint8Array(160 * 96) };
+    g.buf.fill(3);
+    d.draw(Scenes.pen(g), 80, 68, 2000);
+    let x0 = 999, x1 = -1, y0 = 999, y1 = -1;
+    for (let y = 0; y < 96; y++) for (let x = 0; x < 160; x++) {
+      if (g.buf[y * 160 + x] === 3) continue;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    assert.ok(x1 >= x0 && y1 >= y0, item + " draws something");
+    assert.ok(x0 >= 80 - Math.ceil(d.w / 2) && x1 <= 80 + Math.floor(d.w / 2), item + " stays in its width");
+    assert.ok(y0 >= 68 - d.h && y1 <= 68, item + " stays in its height");
+    /* the label the app shows under a tap fits: one line, or the English over the Chinese */
+    const one = UI.measure(item + " / " + d.zh, 1);
+    if (one > 144) {
+      assert.ok(UI.measure(item, 1) <= 144, item + "'s English line fits the label");
+      assert.ok(UI.measure(d.zh, 1) <= 144, item + "'s Chinese line fits the label");
+    }
+  }
+  /* every dish the 4-2 menus can order is drawn */
+  for (const path of freePaths(LESSONS.find((l) => l.id === "u4-2"))) {
+    for (const k of ["drink", "starter", "main", "dessert"]) {
+      if (path.picks[k]) assert.ok(Scenes.dishes[path.picks[k]], "4-2 can order " + path.picks[k] + ", so it needs a drawing");
+    }
+  }
+  /* every serve scene sets each dish down inside the picture, and the plates arrive one by one */
+  for (const scene of ["cafe", "diner", "burger"]) {
+    assert.ok(Scenes[scene].acts.includes("serve"), scene + " has a serve act");
+    for (const item of dishes) {
+      const spots = plain(Scenes[scene].spots([item], 4000));
+      assert.equal(spots.length, 1, scene + " places " + item);
+      const s = spots[0];
+      assert.equal(s.item, item);
+      assert.ok(s.x >= 0 && s.y >= 0 && s.x + s.w <= 160 && s.y + s.h <= 96, scene + " places " + item + " inside the picture");
+      const g = { W: 160, H: 96, buf: new Uint8Array(160 * 96) };
+      assert.doesNotThrow(() => Scenes[scene].draw(g, 4000, { act: "serve", show: [item] }), scene + " draws " + item);
+      for (let i = 0; i < g.buf.length; i++) assert.ok(g.buf[i] <= 3, scene + " " + item + ": byte " + i);
+    }
+    const three = dishes.slice(0, 3);
+    assert.equal(plain(Scenes[scene].spots(three, 0)).length, 1, scene + ": the first plate is down at once");
+    assert.equal(plain(Scenes[scene].spots(three, 4000)).length, 3, scene + ": all three by four seconds");
+    assert.deepEqual(plain(Scenes[scene].spots([], 4000)), [], scene + ": an empty table is no targets");
+  }
+});
+
 /* ---------- the unit 4 checkpoint ---------- */
 
 test("unit test: 4-1's whole scene and 4-3's checkout, a choice at every learner line, a miss stays", () => {
@@ -815,7 +931,7 @@ test("unit test: 4-1's whole scene and 4-3's checkout, a choice at every learner
   const firstChoice = steps.filter((s) => s.lesson === "u4-1" && s.kind === "choice").map((s) => s.en);
   assert.deepEqual(plain(firstChoice), you(first), "every learner's line in 4-1 is a choice");
   assert.deepEqual(plain(steps.filter((s) => s.lesson === "u4-1").map((s) => s.en).filter(Boolean)),
-    first.lines.filter((l) => !l.free).map((l) => l.en), "4-1's whole scene, minus its free tip line");
+    first.lines.filter((l) => !l.free && l.who !== "scene").map((l) => l.en), "4-1's whole scene, minus its free tip line and its serve moment");
 
   const last = LESSONS.find((l) => l.id === "u4-3");
   const third = steps.filter((s) => s.lesson === "u4-3");
