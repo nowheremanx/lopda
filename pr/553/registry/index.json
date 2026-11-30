@@ -792,11 +792,11 @@
       ],
       "version": "1.0.0",
       "released": "2026-11-30",
-      "description": "跟着一趟纽约之旅学英语：在咖啡店、餐厅和快餐店演一段对话，点一顿饭，再练这一课的说法。",
+      "description": "跟着一趟纽约之旅学英语：在咖啡店、餐厅和快餐店演一段对话，点一顿饭，再练这一课的词句。",
       "i18n": {
         "zh": {
           "name": "英语·旅游篇",
-          "description": "跟着一趟纽约之旅学英语：在咖啡店、餐厅和快餐店演一段对话，点一顿饭，再练这一课的说法。"
+          "description": "跟着一趟纽约之旅学英语：在咖啡店、餐厅和快餐店演一段对话，点一顿饭，再练这一课的词句。"
         },
         "en": {
           "name": "Travel",
@@ -806,8 +806,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/english-travel/index.html",
-      "sha256": "9a0bf32348a4a369909fdd199ee50d33da46cd6a406b4eab7e6504e75d787daa",
-      "bytes": 361330
+      "sha256": "c970c4dccaa637ab12e0328b7154192e5f4899438d13cb95b338e836bf247afd",
+      "bytes": 359030
     },
     {
       "spec": "lopda/1",

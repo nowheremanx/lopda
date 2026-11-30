@@ -11,7 +11,7 @@
 | `sdk/lo-learn.js` 0.1.0：从 kana 2.0 的 src 抽出来、去掉假名，再加场景课的三种画面 | 改 kana-cards（它继续用自己的副本；换库是以后的 P5，要求画面不变） |
 | `tools/learn-course.mjs`：课程 JSON + 四色场景图 → app 的 `src/course-data.js`，带检查 | 自动生成对话（对话我们自己写，工具只检查） |
 | `registry/apps/english-travel` 1.0.0：先放单元 4「吃」4 课试玩，再补其余 5 单元；场景用代码画，带小动画 | 打字输入、语音识别、考级语法、生词本联动（以后再说） |
-| 随身短语本：学过的说法按单元列出，点一下听 | 联网、AI 线（app 不能用 AI 线，SPEC 决定） |
+| 随身短语本：学过的词句按单元列出，点一下听 | 联网、AI 线（app 不能用 AI 线，SPEC 决定） |
 
 ## 0.1 整门课是一趟纽约之旅（owner 2026-11-30）
 
@@ -26,11 +26,11 @@
 | 画面 | 内容 |
 |---|---|
 | 标题 | lo-title card 布局，owner 出的封面图；两个键并排：**学习** / **短语本**（同 kana 首页的做法） |
-| 路线 | 同 kana 的路线页：单元牌子 + 每课一块石头，底栏今日目标、连续天数、复习键（有到期的说法才亮） |
+| 路线 | 同 kana 的路线页：单元牌子 + 每课一块石头，底栏今日目标、连续天数、复习键（有到期的词句才亮） |
 | 场景课 | 见第 3 节：先演一遍对话（轮到你时做选择），再做 6-8 道围着这段对话的题，最后一张"剧照"卡 |
-| 单元小关 | 单元最后一块石头：这一单元的场景连起来演一遍，不显示中文，选错重来这一步 |
-| 短语本 | 学过的课的说法，按单元分组，一行英文一行中文，点一行听（`PAD.say`），手指滚动，无滚动条 |
-| 复习 | 到期的说法（不是单词）出 6-10 道题，题型同场景课 |
+| 单元小关 | 单元最后一块石头：四课的词句混成 10 道题，答错的那题最后再问一次；过关得单元徽章 |
+| 短语本 | 学过的课的词句，按单元分组，一行英文一行中文，点一行听（`PAD.say`），手指滚动，无滚动条 |
+| 复习 | 到期的词句（不是单词）出 6-10 道题，题型同场景课 |
 
 ## 2. 课程数据（作者写的 JSON，工具检查后生成 `src/course-data.js`）
 
@@ -75,7 +75,7 @@
   真的能填上（4-2 点的菜在 4-3 的账单上，是因为 4-3 在后面）。工具检查：`act` 是 `"serve"`、`show` 1-4 项、键合法、菜有画法、
   键有出处、指向它的 `drill` / `phrases` 报错；`act: "serve"` 只能出现在 `who: "scene"` 的一句上（普通台词和选项上都不行）；
   它算一句台词（多一次点，仍在 4-20 内）。
-- `phrases`：这一课收进短语本的说法，`line` 指向对话里的出处。复习的单位是说法，id = `<课 id>.<序号>`，永不重用。
+- `phrases`：这一课收进短语本的词句，`line` 指向对话里的出处。复习的单位是词句，id = `<课 id>.<序号>`，永不重用。
 - `tip`：一条文化/用语小知识，只写事实，用自己的话，**必须有 `src` 链接**。
 - `teach`：课前热身（owner 2026-11-30：零基础的人不能一进来就演对话）。3-6 个本课关键词或短语，按教的顺序；
   每个先一张词卡（英文、中文、读一遍），最后一个连线题，然后才进场景。重学已学完的课时第一张卡上有"跳过"。
@@ -86,7 +86,7 @@
 
 | 检查 | 规则 |
 |---|---|
-| 结构 | 字段齐全、id 唯一、`line` / `who` 指向存在的东西、每课 4-20 句台词（自由选择一句、上菜的一句都算）、1-4 个说法 |
+| 结构 | 字段齐全、id 唯一、`line` / `who` 指向存在的东西、每课 4-20 句台词（自由选择一句、上菜的一句都算）、1-4 个词句 |
 | 上菜 | `who: "scene"` 的一句只能 `act: "serve"`，`show` 1-4 项：小本子的键（须由本课或同单元靠前的自由选择里带 `item` 的选项填得上）或 `{"item": 画过的菜}`，不重复，没有 `en`/`zh`；`act: "serve"` 只许出现在这种句子上；没有 `drill` / `phrases` 指向它 |
 | 常用词 | 英文每个词（小写、去掉 's / n't）在 ECDICT 词表（`runtime/vendor/ecdict/ecdict.words.gz`）前 5000 个里，或在本课 `extra` 里 |
 | 字形 | 所有文字的每个字符都在 `sdk/fonts/lopix12.json` 里（现在没有 £ € ¢ 和 –，所以价格写 $，破折号不用） |
@@ -120,7 +120,8 @@
    错题在本课最后再出一遍（同 kana 的 `again`）。`reply`（选你下一句怎么说）只为老存档留在注册表里，新 `drill` 里写它会被
    工具拒绝并提示用 `english`；旧文件的 `reply` 项由 app 当成同一行的 `english` 出题。每天的复习出 meaning / english /
    fill / order 四种。
-3. **剧照**：场景图做成一张卡（同 kana 完成页的 stat + week，再加图），写"学会 N 个说法"，这些说法进短语本，进复习盒子。
+3. **剧照**：场景图做成一张卡（同 kana 完成页的 stat + week，再加图），写"学会 N 个词句"，这些词句进短语本，进复习盒子。
+   图取这一课最后一个"房间"动作（上菜那一下的近景不算），所以看到的是人，不是盘子的特写。
 
 ## 4. `sdk/lo-learn.js` 0.1.0
 
@@ -164,7 +165,8 @@
   - "To go, please." ← "Go, please." → 店员："Uh... you want to leave?"（呃……你要走了？）
   - "It's Lin." ← "I'm fine, thank you." → 店员："Great! And your name is...?"（好呀！那你叫什么？）
 - **小费屏（owner 2026-11-30，有点讽刺现在的小费风气）**：付款时店员把平板转过来，屏上 "Add a tip?"，咖啡 $4.50，
-  第一行 $1 / $2 / $3，第二行 Custom tip / No tip，真的可以点：
+  小费键两列排（$1 / $2 / $3 / Custom tip / No tip；每键上行标签、下行金额，键高 30 像素，小屏上平板图先让位，
+  "Custom tip" 和 "15% / $4.65" 都不截断），真的可以点：
 
   | 你点 | 店员的反应 |
   |---|---|
@@ -174,7 +176,7 @@
   | Custom tip | 平板换成 $5 / $10 / $20：$5 "Wow, thanks!"；$10 / $20 "Oh my gosh! You're the best!"（天哪！你最好了！），头顶冒小星星 |
 
   这一步没有对错，不进练习。小知识里顺带说一句：柜台点单的小费是自愿的。
-- 说法：Can I get ..., please? · For here or to go? · To go, please. · Can I pay by card?
+- 词句：Can I get ..., please? · For here or to go? · To go, please. · Can I pay by card?
 - 小知识：美国说 to go / takeout，英国常说 take away，店员会问 "Eat in or take away?"。
   来源：https://www.oxfordlearnersdictionaries.com/definition/english/takeaway
 - extra：latte, iced
@@ -208,7 +210,7 @@
   - "Two, please." ← "I am two." → 领位："You are... two years old?"（你……两岁？）
   - "It's great, thanks." ← "Yes, everything." → 服务员："...All of it? Okay!"（全部……？好吧！）
 - 你点的东西会记住：下一课结账时账单上就是你点的那几样，总价跟着变，小费屏的百分比也按它算。
-- 说法：Two, please. · Can I get you something to drink? · I'll have the ..., please. · How would you like your steak? · I'm full, thanks.
+- 词句：Two, please. · Can I get you something to drink? · I'll have the ..., please. · How would you like your steak? · I'm full, thanks.
 - 小知识：美国菜单上前菜多叫 appetizer，英国叫 starter；牛排熟度常用 rare / medium rare / medium / well done。
   在英国有酒牌的餐厅和酒吧，要自来水（tap water）店家必须免费给。
   来源：https://www.oxfordlearnersdictionaries.com/definition/english/appetizer 、
@@ -248,7 +250,7 @@
   小知识讲清楚：美国坐下吃饭的餐厅，小费是常规（15-20%），和咖啡柜台不一样。
 - 账单上有一行 Tax：纽约市的销售税是 8.875%，菜单上的价格不含税，结账才加上。
   来源：https://www.nyc.gov/site/finance/business/business-nys-sales-tax.page
-- 说法：Can we get the check, please? · Here you go. · Do you need a receipt?
+- 词句：Can we get the check, please? · Here you go. · Do you need a receipt?
 - 小知识：美国有人坐下点菜、服务员上菜的餐厅，小费一般是税前 15-20%；英国说 bill 不说 check，账单上常已经加了服务费（service charge），看清楚再给。
   来源：https://emilypost.com/advice/general-tipping-guide 、https://www.which.co.uk/news/article/tipping-do-you-know-where-your-money-really-goes-aPE9G4P9jaoA
 - extra：receipt, tip（tip 应在 5000 内，以工具为准）
@@ -272,16 +274,21 @@
 - 选择：
   - "An iced tea, please." ← "Tea ice." → 店员端来一杯冰块："Uh... just ice?"（呃……只要冰？）
   - "That's me." ← "I am fifty-two." → 店员："You look great for fifty-two!"（52 岁？您保养得真好！）
-- 说法：What would you like to drink? · For here. · That's it. · That's me.
+- 词句：What would you like to drink? · For here. · That's it. · That's me.
 - 小知识：英国说 chips，美国说 fries；美国的 chips 是英国的 crisps（薯片）。
   来源：https://www.oxfordlearnersdictionaries.com/definition/english/chip_1
 - extra：cheeseburger, iced
 - 题：meaning ×2（2, 6）· english ×2（4, 8）· fill（1: iced）· order（1）· listen（"meal"）
 - 上菜：叫号（第 8 句）之后托盘端上来：芝士汉堡、薯条、冰红茶，点一样看名字，再继续 "That's me. Thanks!"。
 
-### 单元 4 小关：从进店到拿到咖啡
+### 单元 4 小关：四课的词句混在一起考（owner 2026-11-30：拼两段戏不成故事）
 
-4-1 全段 + 4-3 结账三句连起来演，不显示中文，每到你的台词停下来选，选错这一步重来；过关得单元徽章（路线上的单元牌变成墨色）。
+路线上的第 5 块石头不是把几段场景拼起来（咖啡店接着餐厅账单，讲不通），而是一场**单元测验**：
+先一张卡"单元测验 / Unit quiz"（一行"四课的词句混在一起考 / Phrases from all four lessons"，没有三段的那一行），
+然后 10 道题（种子随开始时间，同一种子同一份卷）：四课的词句轮流抽，每课都考到；题型用练习/复习那四种
+（english / meaning / fill / order，各至少一道），都从词句的出处那一句出；答错的那题在这一轮最后再问一次；
+不演场景、不显示中文、没有小费屏和账单。过关得单元徽章（答对 N/M、连续天数，路线上的单元牌变成墨色）。
+`src/unittest.js` 只做"抽哪些词句、配哪种题"（纯函数）；答题、错题再问、徽章是 app 的事。
 
 ## 6. 图：场景用代码画，带小动画（owner 2026-11-30）
 
