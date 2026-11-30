@@ -6,6 +6,10 @@
    Letters come from lopix12 (13 dots high). An app may hand in a second, larger bitmap font for some letters
    (opts.big, 16 dots high: the kana of DotGothic16, src/kana16.js), drawn wherever those letters appear; a line
    holding one of them is 16 dots high instead of 13 (lineH), and its lopix12 letters sit on the same baseline.
+   Fine letters (owner, 2026-11-30: "the kana are still too grainy"): kana, and any text drawn two or more times its
+   size, are not blown up dot by dot. They are typed in the phone's own font at the device's resolution and cut to one
+   tone (no grey edges), over the LCD picture in present(). The bitmaps stay for measuring, and are stamped instead when
+   something is drawn over the text (the answer bar, the dimmed dialog), since the fine layer would sit on top of it.
 
    The screen is drawn in LCD pixels, each an exact block of device pixels (never stretched by a fraction), at
    the biggest whole size that keeps at least MIN_W x MIN_H LCD pixels: 165 x 179 on a 331 x 359 stage at 3x.
@@ -49,7 +53,8 @@ var LearnUI = (function () {
   function create(canvas, opts) {
     var o = opts || {}, font = o.font || null, big = o.big || null;
     var ctx = canvas.getContext("2d");
-    var S = { W: 0, H: 0, u: 1, devW: 0, devH: 0, cssW: 0, cssH: 0, buf: null, img: null, px: null };
+    var S = { W: 0, H: 0, u: 1, devW: 0, devH: 0, cssW: 0, cssH: 0, buf: null, img: null, px: null, fine: [] };
+    var MASKS = {}, scratch = null;
     var COLORS = RGB.map(function (c) { return (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]; });
 
     /* size the canvas to its box; true when the LCD grid changed and everything must be drawn again */
@@ -79,7 +84,58 @@ var LearnUI = (function () {
         var y0 = ly * u, y1 = ly === S.H - 1 ? S.devH : y0 + u;
         for (y = y0; y < y1; y++) S.px.set(row, y * S.devW);
       }
+      S.fine.forEach(fineOut);
       ctx.putImageData(S.img, 0, 0);
+    }
+
+    /* ---- fine letters: one character typed at device resolution, kept as a one-bit mask ---- */
+    var KANA_RE = /[\u3040-\u30ff]/, HAN_RE = /[\u3400-\u9fff\uff00-\uffef]/;
+    function fineFont(ch, px) {
+      /* Japanese faces for kana (and for Latin: the romaji should match the kana), Chinese faces for Chinese */
+      var fam = HAN_RE.test(ch) && !KANA_RE.test(ch) ? '"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif'
+        : '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP","Noto Sans JP",sans-serif';
+      return "600 " + px + "px " + fam;
+    }
+    function mask(ch, w, h) {
+      var key = ch + "|" + w + "|" + h;
+      if (MASKS[key]) return MASKS[key];
+      if (!scratch) scratch = document.createElement("canvas");
+      scratch.width = w; scratch.height = h;
+      var c = scratch.getContext("2d");
+      c.clearRect(0, 0, w, h);
+      /* a kana fills most of its square cell; a Latin letter's cell is a lopix12 cell, whose letters stand about 9 of 13 */
+      var kana = KANA_RE.test(ch) || HAN_RE.test(ch);
+      c.font = fineFont(ch, Math.round(h * (kana ? 0.86 : 0.92)));
+      c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#1f2a14";
+      c.fillText(ch, w / 2, h / 2 + (kana ? 0 : h * 0.04));
+      var d = c.getImageData(0, 0, w, h).data, bits = new Uint8Array(w * h);
+      for (var i = 0; i < w * h; i++) bits[i] = d[i * 4 + 3] >= 128 ? 1 : 0;
+      MASKS[key] = { w: w, h: h, bits: bits };
+      return MASKS[key];
+    }
+    function fineOut(f) {
+      var u = S.u, x0 = Math.round(f.x * u), y0 = Math.round(f.y * u), m = mask(f.ch, Math.max(1, Math.round(f.w * u)), Math.max(1, Math.round(f.h * u)));
+      var col = COLORS[f.t];
+      for (var j = 0; j < m.h; j++) {
+        var yy = y0 + j;
+        if (yy < 0 || yy >= S.devH) continue;
+        for (var i = 0; i < m.w; i++) {
+          var xx = x0 + i;
+          if (m.bits[j * m.w + i] && xx >= 0 && xx < S.devW) S.px[yy * S.devW + xx] = col;
+        }
+      }
+    }
+    /* the fine letters inside a rect go back to dots, so what is drawn next covers them */
+    function flatten(x, y, w, h) {
+      var keep = [];
+      S.fine.forEach(function (f) {
+        if (f.x < x + w && f.x + f.w > x && f.y < y + h && f.y + f.h > y) stamp(f.g, f.bx, f.by, f.k, f.t);
+        else keep.push(f);
+      });
+      S.fine = keep;
+    }
+    function stamp(g, x, y, k, t) {
+      if (g.bits) for (var r = 0; r < g.h; r++) for (var q = 0; q < g.w; q++) if (g.bits[r * g.w + q]) rect(x + q * k, y + r * k, k, k, t);
     }
 
     /* a pointer event to LCD pixels */
@@ -88,7 +144,7 @@ var LearnUI = (function () {
       return { x: (e.clientX - r.left) * (S.devW / r.width) / S.u, y: (e.clientY - r.top) * (S.devH / r.height) / S.u };
     }
 
-    function clear(t) { S.buf.fill(t === undefined ? PAPER : t); }
+    function clear(t) { S.buf.fill(t === undefined ? PAPER : t); S.fine = []; }
     function rect(x, y, w, h, t) {
       var x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y));
       var x1 = Math.min(S.W, Math.floor(x + w)), y1 = Math.min(S.H, Math.floor(y + h));
@@ -120,12 +176,15 @@ var LearnUI = (function () {
       return chars.length ? w - k : 0;
     }
     function text(str, x, y, t, s) {
-      var k = s || 1, cx = Math.round(x), tall = hasBig(str);
+      var k = s || 1, cx = Math.round(x), tall = hasBig(str), lh = lineH(str, k);
+      /* fine letters need a document to type in; the tests' fake one has none, and get the dots */
+      var fine = typeof document !== "undefined" && !!document.createElement && (k >= 2 || tall);
       Array.from(String(str)).forEach(function (ch) {
         var g = letter(ch);
         /* in a 16-dot line a lopix12 letter drops 2 dots, so its baseline meets the big font's */
         var gy = y + (tall && g.h < (big.cell || 16) ? 2 * k : 0);
-        if (g.bits) for (var r = 0; r < g.h; r++) for (var q = 0; q < g.w; q++) if (g.bits[r * g.w + q]) rect(cx + q * k, gy + r * k, k, k, t);
+        if (fine && g.bits && ch !== " ") S.fine.push({ ch: ch, x: cx, y: y, w: g.w * k, h: lh, t: t, g: g, bx: cx, by: gy, k: k });
+        else stamp(g, cx, gy, k, t);
         cx += (g.w + 1) * k;
       });
       return cx;
@@ -268,17 +327,24 @@ var LearnUI = (function () {
     /* the answer bar: rises over the bottom of the screen after a check. Right is ink with paper letters, wrong is
        paper under a dithered ink edge, so the two read apart at a glance. Returns the continue key's rect. */
     function feedback(ok, title, line, keyLabel, focus) {
-      var h = 52, y = S.H - h;
+      /* the key stands off the bottom edge, where a thumb going for the phone's own HOME would land; the bar still
+         reaches the edge */
+      var gap = bottomGap(), h = 52 + gap, y = S.H - h;
+      flatten(0, y, S.W, h);
       if (ok) rect(0, y, S.W, h, INK);
       else { rect(0, y, S.W, h, PAPER); rect(0, y, S.W, 2, INK); dither(0, y + 2, S.W, 2, INK); }
       var col = column(), fg = ok ? PAPER : INK;
       var tx = text(title, col.x, y + 6, fg, 1);
       if (line) text(clip(line, col.x + col.w - tx - 6, 1), tx + 6, y + 6, ok ? MID : DARK, 1);
-      var key = { x: col.x, y: S.H - 26, w: col.w, h: 22 };
+      var key = { x: col.x, y: S.H - 26 - gap, w: col.w, h: 22 };
       if (ok) { rect(key.x, key.y, key.w, key.h - 2, PAPER); frame(key.x, key.y, key.w, key.h - 2, PAPER); center(keyLabel, key.x, key.w, key.y + 4, INK, 1); if (focus) corners(key, PAPER); }
       else button(key, keyLabel, { primary: true, focus: focus });
       return key;
     }
+
+    /* how far the keys at the foot of a screen stand off its bottom edge: on a phone the HOME key sits just below,
+       and a key flush with the edge sends a hurried thumb out of the app (owner, 2026-11-30) */
+    function bottomGap() { return S.H >= 240 ? 18 : 4; }
 
     /* the content column: the whole width on a phone, never wider than 220 on a big window */
     function column() {
@@ -288,6 +354,7 @@ var LearnUI = (function () {
 
     /* a box over the dimmed screen with a line or two and a row of keys; returns the keys' rects */
     function dialog(lines, keys, focus) {
+      flatten(0, 0, S.W, S.H);
       dither(0, 0, S.W, S.H, MID);
       var col = column(), w = Math.min(col.w, 150), h = 22 + lines.length * 15 + 24, x = Math.floor((S.W - w) / 2), y = Math.floor((S.H - h) / 2);
       card({ x: x, y: y, w: w, h: h });
@@ -308,7 +375,7 @@ var LearnUI = (function () {
       fit: fit, present: present, point: point, clear: clear, rect: rect, frame: frame, dither: dither, dot: dot,
       measure: measure, lineH: lineH, text: text, center: center, scaleFor: scaleFor, clip: clip, corners: corners,
       button: button, pips: pips, card: card, icon: icon, flow: flow, pen: pen, dots: dots, stat: stat, week: week, feedback: feedback,
-      column: column, dialog: dialog
+      column: column, dialog: dialog, bottomGap: bottomGap, flatten: flatten
     };
   }
 
