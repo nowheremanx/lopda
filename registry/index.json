@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-11-29",
+  "generated": "2026-11-30",
   "apps": [
     {
       "spec": "lopda/1",
@@ -763,8 +763,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/kana-cards/index.html",
-      "sha256": "06964d5cd46a63bf4c8e7aa766eed842fdfaac662c66c12122e3245675657e16",
-      "bytes": 192539
+      "sha256": "d00c27b71ce8c88609fdd61b05fc45c1043fd005f8e53647d7789e6786c55f21",
+      "bytes": 193619
     },
     {
       "spec": "lopda/1",

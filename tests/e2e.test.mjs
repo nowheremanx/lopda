@@ -10602,16 +10602,16 @@ test("kana-cards: browse both kana scripts, read Japanese aloud when supported, 
   });
   assert.deepEqual(await insideScreen(), { size: [331, 359], inside: true });
   assert.equal(await f.evaluate(() => document.body.classList.contains("home")), true, "the app opens on its home screen");
-  assert.ok((await f.locator("#home canvas").getAttribute("aria-label")).includes("Learn: Lesson 1"),
+  assert.ok((await f.locator("#home canvas").getAttribute("aria-label")).includes("Learn: Hiragana · Lesson 1"),
     "a fresh save offers the first lesson on the title");
   await p.locator('#pad [data-b="b"]').click();
   assert.equal(await f.evaluate(() => document.body.classList.contains("home")), true, "B on home does nothing");
-  await ppKanaTitleItem(p, 2);
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   assert.equal(await f.locator("#reference button").count(), 71);
   await p.locator('#pad [data-b="b"]').click();
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await ppKanaTitleItem(p, 2);
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   await p.locator('#pad [data-b="start"]').click();
   assert.equal(await f.evaluate(() => document.body.classList.contains("list")), true, "START on the table does nothing");
@@ -10708,7 +10708,7 @@ test("kana-cards: browse both kana scripts, read Japanese aloud when supported, 
   await until(zh.p, async () => { zhFrame = zh.p.frames().find((x) => x !== zh.p.mainFrame()); return zhFrame && await zhFrame.evaluate(() => !!window.PAD).catch(() => false); }, "Chinese kana app");
   await zh.p.locator("#app").evaluate((el) => { el.style.width = "331px"; el.style.height = "359px"; el.style.flex = "none"; });
   await zhFrame.waitForFunction(() => document.body.classList.contains("home"));
-  await ppKanaTitleItem(zh.p, 2);
+  await ppKanaTitleItem(zh.p, 1);
   await zhFrame.waitForFunction(() => document.body.classList.contains("list"));
   assert.equal(await zhFrame.textContent("#guide"), "点一个假名看卡片");
   assert.deepEqual(zh.errors, []);
@@ -10722,7 +10722,7 @@ test("kana-cards: the guide row stays put while only the kana grid scrolls", { s
   await until(p, async () => { f = p.frames().find((x) => x !== p.mainFrame()); return f && await f.evaluate(() => !!window.PAD).catch(() => false); }, "kana app");
   await p.locator("#app").evaluate((el) => { el.style.width = "331px"; el.style.height = "359px"; el.style.flex = "none"; });
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await ppKanaTitleItem(p, 2);
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   const geo = () => f.evaluate(() => {
     const meta = document.querySelector("#meta").getBoundingClientRect();
@@ -10749,7 +10749,7 @@ test("kana-cards: opening the app scrolls the saved kana into view", { skip, tim
   await f.waitForFunction(() => document.documentElement.lang === "en", null, { timeout: 5000 });
   await p.locator("#app").evaluate((el) => { el.style.width = "331px"; el.style.height = "359px"; el.style.flex = "none"; });
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await ppKanaTitleItem(p, 2);
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
 
   /* put the cursor on the very last kana, then reopen the app */
@@ -10762,7 +10762,7 @@ test("kana-cards: opening the app scrolls the saved kana into view", { skip, tim
   await p.reload({ waitUntil: "load" });
   await p.waitForFunction(() => /loaded |load failed/.test(document.getElementById("log").textContent), null, { timeout: 5000 });
   await until(p, async () => { f = p.frames().find((x) => x !== p.mainFrame()); return f && await f.evaluate(() => !!window.PAD && document.body.classList.contains("home")).catch(() => false); }, "reopened kana app");
-  await ppKanaTitleItem(p, 2);
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   const opened = await f.evaluate(() => {
     const ref = document.querySelector("#reference");
@@ -10788,7 +10788,7 @@ test("kana-cards: a missed lesson question shows the answer, comes back at the e
   await f.waitForFunction(() => document.documentElement.lang === "en", null, { timeout: 5000 });
   await p.locator("#app").evaluate((el) => { el.style.width = "331px"; el.style.height = "359px"; el.style.flex = "none"; });
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await ppKanaTitleItem(p, 2);
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   await p.locator('#pad [data-b="a"]').click();
   await f.waitForFunction(() => document.body.classList.contains("card"));
@@ -10827,7 +10827,7 @@ test("kana-cards: a missed lesson question shows the answer, comes back at the e
   await f.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
   await p.locator('#pad [data-b="b"]').click();
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await ppKanaTitleItem(p, 2);
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   await f.locator("#reference button[aria-label='あ a']").click();
   await f.waitForFunction(() => document.body.classList.contains("card"));
@@ -10848,7 +10848,7 @@ test("kana-cards: the header buttons hold their place as the count grows", { ski
   let f;
   await until(p, async () => { f = p.frames().find((x) => x !== p.mainFrame()); return f && await f.evaluate(() => !!window.PAD && !!PAD.say).catch(() => false); }, "kana app");
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await ppKanaTitleItem(p, 2);
+  await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   await f.waitForFunction(() => document.querySelector("#count").textContent === "1/71");
   const boxes = () => f.evaluate(() => ["#script", "#view", "#count"].map((s) => {

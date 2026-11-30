@@ -186,7 +186,7 @@ var LearnViews = (function () {
   }
 
   /* the path: the lessons as stones on a winding road, unit by unit, scrolled by m.scroll.
-     m.path: { tabs: [{ id, label, on }], foot, units: [{ name, lessons: [{ n, label, state: "done" | "now" | "open" | "lock" }] }] },
+     m.path: { tabs: [{ id, label, on, dot }], foot, review: { n, label }, units: [{ name, lessons: [{ n, label, state: "done" | "now" | "open" | "lock" }] }] },
      m.blink: the current stone's tag shows on even ticks. Returns { targets, height (the road's full height), nowY (the current stone's place on it), view (the height shown) }. */
   function path(s, m, T) {
     var out = [], p = m.path, col = s.column(), head = 24, foot = 24, cx = col.x + Math.floor(col.w / 2);
@@ -232,10 +232,17 @@ var LearnViews = (function () {
         s.center(s.clip(t.label, r.w - 4, 1), r.x, r.w, 6, s.PAPER, 1);
         tabs.push({ id: t.id, r: r, skip: true });
       }
+      /* kana due in that script: a small square in the tab's corner */
+      if (t.dot) s.rect(r.x + r.w - 5, r.y + 3, 3, 3, t.on ? s.INK : s.PAPER);
     });
     out.unshift.apply(out, [{ id: "back", r: back, skip: true }].concat(tabs));
     s.rect(0, s.H - foot, s.W, foot, s.DARK);
-    s.text(s.clip(p.foot, col.w, 1), col.x, s.H - foot + 6, s.PAPER, 1);
+    /* the review key at the right of the bottom band, faint when nothing is due; today's goal and the streak beside it */
+    var rw = s.measure(p.review.label, 1) + 12, rr = { x: col.x + col.w - rw, y: s.H - foot + 2, w: rw, h: foot - 3 };
+    if (p.review.n) { s.rect(rr.x, rr.y, rr.w, rr.h, s.PAPER); s.center(p.review.label, rr.x, rr.w, rr.y + 4, s.INK, 1); }
+    else s.center(p.review.label, rr.x, rr.w, rr.y + 4, s.MID, 1);
+    if (p.review.n) out.push({ id: "review", r: rr });
+    s.text(s.clip(p.foot, col.w - rw - 4, 1), col.x, s.H - foot + 6, s.PAPER, 1);
     return { targets: out, height: height, nowY: nowY, view: s.H - head - foot };
   }
 
