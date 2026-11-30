@@ -3,6 +3,9 @@
    lesson is made of (a progress row, prompt cards, choice buttons, word tiles, a matching board, the answer bar,
    the finish card and the path). Nothing here knows about kana: the app hands in text and gets back where each
    part was drawn ("targets"), so taps and the d-pad cursor reach the same things.
+   Letters come from lopix12 (13 dots high). An app may hand in a second, larger bitmap font for some letters
+   (opts.big, 16 dots high: the kana of DotGothic16, src/kana16.js), drawn wherever those letters appear; a line
+   holding one of them is 16 dots high instead of 13 (lineH), and its lopix12 letters sit on the same baseline.
 
    The screen is drawn in LCD pixels, each an exact block of device pixels (never stretched by a fraction), at
    the biggest whole size that keeps at least MIN_W x MIN_H LCD pixels: 165 x 179 on a 331 x 359 stage at 3x.
@@ -13,7 +16,20 @@ var LearnUI = (function () {
   var RGB = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
   var MIN_W = 160, MIN_H = 176;
   var LONG = "ー";
-  var GLYPHS = {};
+  var GLYPHS = {}, BIG = {};
+
+  /* a "width:base64" entry of a bitmap font: h rows of bits, row by row */
+  function unpack(entry, h) {
+    var parts = entry.split(":"), w = parseInt(parts[0], 10), raw = atob(parts[1]), bits = [];
+    for (var b = 0; b < w * h; b++) bits.push((raw.charCodeAt(b >> 3) >> (7 - (b & 7))) & 1);
+    return { w: w, h: h, bits: bits };
+  }
+  /* the big font's glyph for ch, or null when it has none */
+  function bigGlyph(big, ch) {
+    if (!big || !big.glyphs || !big.glyphs[ch]) return null;
+    if (!BIG[ch]) BIG[ch] = unpack(big.glyphs[ch], big.cell || 16);
+    return BIG[ch];
+  }
 
   /* ---- letters: lopix12 is "width:base64" per character, 13 rows of bits, row by row ---- */
   function glyph(font, ch) {
@@ -24,17 +40,14 @@ var LearnUI = (function () {
       g = { w: 12, h: 13, bits: [] };
       for (var i = 0; i < 12 * 13; i++) g.bits.push(Math.floor(i / 12) === 6 && i % 12 >= 1 && i % 12 <= 10 ? 1 : 0);
     } else if (font && font.glyphs && font.glyphs[ch]) {
-      var parts = font.glyphs[ch].split(":"), w = parseInt(parts[0], 10), h = font.cell || 13;
-      var raw = atob(parts[1]), bits = [];
-      for (var b = 0; b < w * h; b++) bits.push((raw.charCodeAt(b >> 3) >> (7 - (b & 7))) & 1);
-      g = { w: w, h: h, bits: bits };
+      g = unpack(font.glyphs[ch], font.cell || 13);
     } else g = { w: 6, h: 13, bits: null };
     GLYPHS[ch] = g;
     return g;
   }
 
   function create(canvas, opts) {
-    var o = opts || {}, font = o.font || null;
+    var o = opts || {}, font = o.font || null, big = o.big || null;
     var ctx = canvas.getContext("2d");
     var S = { W: 0, H: 0, u: 1, devW: 0, devH: 0, cssW: 0, cssH: 0, buf: null, img: null, px: null };
     var COLORS = RGB.map(function (c) { return (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]; });
@@ -92,16 +105,27 @@ var LearnUI = (function () {
     }
     function dot(x, y, t) { if (x >= 0 && y >= 0 && x < S.W && y < S.H) S.buf[y * S.W + x] = t; }
 
+    function letter(ch) { return bigGlyph(big, ch) || glyph(font, ch); }
+    function hasBig(str) {
+      if (!big) return false;
+      var chars = Array.from(String(str));
+      for (var i = 0; i < chars.length; i++) if (bigGlyph(big, chars[i])) return true;
+      return false;
+    }
+    /* a line's height at scale s: 13 dots, or 16 when it holds a letter of the big font */
+    function lineH(str, s) { return (hasBig(str) ? (big.cell || 16) : 13) * (s || 1); }
     function measure(str, s) {
       var k = s || 1, w = 0, chars = Array.from(String(str));
-      chars.forEach(function (ch) { w += (glyph(font, ch).w + 1) * k; });
+      chars.forEach(function (ch) { w += (letter(ch).w + 1) * k; });
       return chars.length ? w - k : 0;
     }
     function text(str, x, y, t, s) {
-      var k = s || 1, cx = Math.round(x);
+      var k = s || 1, cx = Math.round(x), tall = hasBig(str);
       Array.from(String(str)).forEach(function (ch) {
-        var g = glyph(font, ch);
-        if (g.bits) for (var r = 0; r < g.h; r++) for (var q = 0; q < g.w; q++) if (g.bits[r * g.w + q]) rect(cx + q * k, y + r * k, k, k, t);
+        var g = letter(ch);
+        /* in a 16-dot line a lopix12 letter drops 2 dots, so its baseline meets the big font's */
+        var gy = y + (tall && g.h < (big.cell || 16) ? 2 * k : 0);
+        if (g.bits) for (var r = 0; r < g.h; r++) for (var q = 0; q < g.w; q++) if (g.bits[r * g.w + q]) rect(cx + q * k, gy + r * k, k, k, t);
         cx += (g.w + 1) * k;
       });
       return cx;
@@ -139,7 +163,7 @@ var LearnUI = (function () {
       if (s.off) {
         frame(r.x, r.y, r.w, r.h - 2, MID);
         dither(r.x + 1, r.y + 1, r.w - 2, r.h - 4, MID);
-        if (label) center(label, r.x, r.w, r.y + Math.floor((r.h - 2 - 13 * k) / 2), MID, k);
+        if (label) center(label, r.x, r.w, r.y + Math.floor((r.h - 2 - lineH(label, k)) / 2), MID, k);
         if (s.focus) corners(r, DARK);
         return;
       }
@@ -147,7 +171,7 @@ var LearnUI = (function () {
       var fy = r.y + sunk, fh = r.h - 2;
       rect(r.x, fy, r.w, fh + (sunk ? 0 : 2), INK);
       if (!inkFace) rect(r.x + 1, fy + 1, r.w - 2, fh - 2, s.wrong ? MID : PAPER);
-      var ty = fy + Math.floor((fh - 13 * k) / 2) + 1;
+      var ty = fy + Math.floor((fh - lineH(label, k)) / 2) + (hasBig(label) ? 0 : 1);
       if (label) center(label, r.x, r.w, ty, inkFace ? PAPER : INK, k);
       if (s.wrong) rect(r.x + 3, fy + Math.floor(fh / 2), r.w - 6, 1, INK);
       if (s.focus) corners(r);
@@ -183,6 +207,30 @@ var LearnUI = (function () {
       if (name === "speaker") {
         rect(x, y + 3, 3, 5, c); rect(x + 3, y + 2, 1, 7, c); rect(x + 4, y + 1, 1, 9, c); rect(x + 5, y, 1, 11, c);
         rect(x + 8, y + 3, 1, 5, c); rect(x + 10, y + 1, 1, 9, c);
+      }
+    }
+
+    /* a pen line through points (LCD pixels): a round nib of radius r stamped every half pixel */
+    function pen(pts, r, t) {
+      var rr = Math.max(0, r), i, j, k;
+      function nib(cx, cy) {
+        var x0 = Math.round(cx), y0 = Math.round(cy);
+        for (j = -Math.ceil(rr); j <= Math.ceil(rr); j++) for (k = -Math.ceil(rr); k <= Math.ceil(rr); k++) if (j * j + k * k <= rr * rr + 0.5) dot(x0 + k, y0 + j, t);
+      }
+      if (!pts.length) return;
+      nib(pts[0].x, pts[0].y);
+      for (i = 1; i < pts.length; i++) {
+        var a = pts[i - 1], b = pts[i], d = Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)), n = Math.max(1, Math.ceil(d * 2));
+        for (var q = 1; q <= n; q++) nib(a.x + (b.x - a.x) * q / n, a.y + (b.y - a.y) * q / n);
+      }
+    }
+    /* the same line as a row of dots, gap pixels apart: the dotted line a learner traces */
+    function dots(pts, r, gap, t) {
+      var left = 0, i;
+      for (i = 1; i < pts.length; i++) {
+        var a = pts[i - 1], b = pts[i], d = Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)), at = left;
+        while (at <= d) { pen([{ x: a.x + (b.x - a.x) * (d ? at / d : 0), y: a.y + (b.y - a.y) * (d ? at / d : 0) }], r, t); at += gap; }
+        left = at - d;
       }
     }
 
@@ -258,8 +306,8 @@ var LearnUI = (function () {
       get W() { return S.W; }, get H() { return S.H; }, get u() { return S.u; },
       get devW() { return S.devW; }, get cssW() { return S.cssW; },
       fit: fit, present: present, point: point, clear: clear, rect: rect, frame: frame, dither: dither, dot: dot,
-      measure: measure, text: text, center: center, scaleFor: scaleFor, clip: clip, corners: corners,
-      button: button, pips: pips, card: card, icon: icon, flow: flow, stat: stat, week: week, feedback: feedback,
+      measure: measure, lineH: lineH, text: text, center: center, scaleFor: scaleFor, clip: clip, corners: corners,
+      button: button, pips: pips, card: card, icon: icon, flow: flow, pen: pen, dots: dots, stat: stat, week: week, feedback: feedback,
       column: column, dialog: dialog
     };
   }

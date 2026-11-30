@@ -563,3 +563,83 @@ test("kana-cards: 386 x 738 gives the title canvas the stage and the table the w
   assert.deepEqual(errors, []);
 });
 
+
+/* a finger drawing one line on the writing box: pts in the box's 100 x 100 units, k and d move and scale it */
+async function drawStroke(frame, pts, k = 1, dx = 0, dy = 0) {
+  await frame.evaluate((a) => {
+    const b = window.__kana.box(), c = document.querySelector("canvas.learn"), r = c.getBoundingClientRect();
+    const ev = (type, q) => c.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7,
+      clientX: r.left + b.x + (50 + (q.x - 50) * a.k + a.dx) * b.unit, clientY: r.top + b.y + (50 + (q.y - 50) * a.k + a.dy) * b.unit }));
+    ev("pointerdown", a.pts[0]);
+    for (const q of a.pts.slice(1)) ev("pointermove", q);
+    ev("pointerup", a.pts[a.pts.length - 1]);
+  }, { pts, k, dx, dy });
+}
+
+test("kana-cards: writing a kana: watch the order, trace the dots, write it alone, and the card says it can be written", { skip, timeout: 90000 }, async (t) => {
+  for (const lang of ["en", "zh"]) {
+    const { p, frame, errors } = await open(t, lang);
+    await toTable(p, frame);
+    /* ぞ: the plain そ plus the two voicing strokes */
+    await frame.locator('#reference button[aria-label="ぞ zo"]').click();
+    await frame.waitForFunction(() => document.body.classList.contains("card"));
+    await frame.locator("#write").click();
+    await frame.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "trace");
+    let s = (await frame.evaluate(() => window.__kana.learn())).trace;
+    assert.deepEqual([s.ch, s.step, s.strokes], ["ぞ", 0, 3], `${lang}: the writing screen opens on the stroke order`);
+    const size = await frame.evaluate(() => document.querySelector("canvas.learn").getBoundingClientRect().toJSON());
+    assert.deepEqual([size.width, size.height], [331, 359], `${lang}: the writing screen covers the stage`);
+    const targets = await frame.evaluate(() => window.__kana.targets());
+    for (const x of targets) assert.ok(x.x >= 0 && x.y >= 0 && x.x + x.w <= 331.5 && x.y + x.h <= 359.5, `${lang}: ${x.id} inside the screen`);
+    const box = targets.find((x) => x.id === "box");
+    assert.ok(box.w >= 200, `${lang}: the writing box is ${Math.round(box.w)} px wide`);
+    /* the film draws every stroke and stops */
+    await frame.waitForFunction(() => window.__kana.learn().trace.anim === 3, null, { timeout: 8000 });
+
+    await tapTarget(frame, "go");
+    const strokes = await frame.evaluate(() => window.__kana.strokes("ぞ"));
+    await drawStroke(frame, strokes[0]);
+    s = (await frame.evaluate(() => window.__kana.learn())).trace;
+    assert.equal(s.done, 1, `${lang}: the first stroke over the dots counts`);
+    await drawStroke(frame, strokes[1].slice().reverse());
+    s = (await frame.evaluate(() => window.__kana.learn())).trace;
+    assert.equal(s.done, 1, `${lang}: a stroke drawn the wrong way round does not`);
+    assert.equal(s.hint, lang === "en" ? "Wrong way: start at the ring" : "反了：从圆圈那头起笔");
+    await drawStroke(frame, strokes[1].map((q) => ({ x: q.x + 40, y: q.y + 40 })));
+    assert.equal((await frame.evaluate(() => window.__kana.learn())).trace.done, 1, `${lang}: nor one far from its dots`);
+    await drawStroke(frame, strokes[1]);
+    await drawStroke(frame, strokes[2]);
+    let l = await frame.evaluate(() => window.__kana.learn());
+    assert.equal(l.phase, "fb", `${lang}: three strokes traced`);
+    assert.equal(l.fb.ok, true);
+
+    await tapTarget(frame, "next");
+    l = await frame.evaluate(() => window.__kana.learn());
+    assert.deepEqual([l.trace.step, l.phase], [2, "ask"], `${lang}: then it is written alone`);
+    /* the voicing strokes before the kana: two strokes in the wrong order */
+    await drawStroke(frame, strokes[1], 0.7, 4, 6);
+    await drawStroke(frame, strokes[0], 0.7, 4, 6);
+    await drawStroke(frame, strokes[2], 0.7, 4, 6);
+    l = await frame.evaluate(() => window.__kana.learn());
+    assert.deepEqual([l.phase, l.fb.ok], ["fb", false], `${lang}: the wrong order is caught`);
+    await tapTarget(frame, "next");
+    /* smaller and off-centre, but every stroke in order and the right way round */
+    for (const st of strokes) await drawStroke(frame, st, 0.7, 4, 6);
+    l = await frame.evaluate(() => window.__kana.learn());
+    assert.deepEqual([l.phase, l.fb.ok], ["fb", true], `${lang}: written right`);
+    const saved = await savedDoc(p, "doc.wr && doc.wr.hira.length === 1");
+    assert.equal(saved.v, 4, `${lang}: the save stays v4`);
+    assert.deepEqual(saved.wr, { hira: [55], kata: [] }, `${lang}: ぞ is remembered as written`);
+
+    /* the key goes on to the next kana of the table */
+    await tapTarget(frame, "next");
+    await frame.waitForFunction(() => window.__kana.learn().trace.ch === "だ");
+    await tapTarget(frame, "quit");
+    await frame.waitForFunction(() => document.body.classList.contains("card"));
+    assert.equal(await frame.locator("#kana").textContent(), "だ");
+    await frame.locator("#prev").click();
+    const rate = await frame.locator("#rate").textContent();
+    assert.ok(rate.endsWith(lang === "en" ? " · can write" : " · 会写"), `${lang}: the card says so: ${rate}`);
+    assert.deepEqual(errors, [], `${lang}: no page errors`);
+  }
+});
