@@ -2868,12 +2868,33 @@ var Scenes = (function () {
       p.rect(x - 15, y - 11, 31, 1, INK); p.dot(x - 4, y - 7, PAPER); p.dot(x + 5, y - 5, PAPER);
       p.rect(x - 16, y - 2, 33, 1, INK);
     } },
-    "latte": { zh: "拿铁", w: 40, h: 44, hot: true, draw: function (p, x, y) {
-      p.rect(x - 13, y - 30, 27, 28, PAPER); p.frame(x - 13, y - 30, 27, 28, INK);
-      p.rect(x - 12, y - 24, 25, 10, DARK); p.rect(x - 12, y - 22, 25, 1, MID); p.rect(x - 12, y - 17, 25, 1, MID);
-      ellipse(p, x, y - 31, 18, 4, INK); ellipse(p, x, y - 31, 17, 3, PAPER); ellipse(p, x, y - 31, 16, 2, MID);
-      p.rect(x + 3, y - 32, 6, 2, INK);                       /* the sip hole */
-      p.rect(x - 18, y - 29, 2, 2, INK); p.rect(x + 17, y - 29, 2, 2, INK);
+    "latte": { zh: "拿铁", w: 46, h: 44, draw: function (p, x, y, t) {
+      /* a takeaway cup on the counter: a tapered paper body in a kraft sleeve, a lid that oversails it with a
+         sip hole, and three wisps of steam from the hole (owner 2026-11-30: it was a small cup in a wide box).
+         The box keeps the 44 px height of the other dishes, so the diner's two-row table still fits four */
+      var j, half, k, ph, sx, sy;
+      for (j = 0; j < 28; j++) {
+        half = 15 + Math.round(4 * j / 27);
+        p.rect(x - half, y - 1 - j, 2 * half + 1, 1, INK);
+        if (j > 0) p.rect(x - half + 1, y - 1 - j, 2 * half - 1, 1, PAPER);
+      }
+      for (j = 10; j <= 21; j++) {
+        half = 15 + Math.round(4 * j / 27);
+        p.rect(x - half + 1, y - 1 - j, 2 * half - 1, 1, j === 10 || j === 21 ? MID : DARK);
+      }
+      p.disc(x, y - 16, 2, PAPER); p.line(x - 1, y - 17, x + 1, y - 15, MID);       /* the sleeve's bean */
+      p.rect(x - 21, y - 32, 43, 5, INK); p.rect(x - 20, y - 31, 41, 1, MID);
+      ellipse(p, x, y - 33, 22, 4, INK); ellipse(p, x, y - 34, 21, 3, PAPER);
+      ellipse(p, x, y - 34, 15, 2, MID);
+      p.rect(x + 3, y - 36, 7, 2, INK); p.rect(x + 4, y - 36, 5, 1, DARK);          /* the sip hole */
+      for (k = 0; k < 3; k++) {
+        ph = Math.floor(((t || 0) / 170 + k * 3) % 6);       /* 0-5, so the top wisp stays inside the box */
+        sx = x + 3 + k * 3 + Math.round(Math.sin((t || 0) / 340 + k * 2 + ph));
+        sy = y - 38 - ph;
+        p.dot(sx, sy, PAPER); p.dot(sx, sy - 1, PAPER);
+        if (ph < 4) p.dot(sx, sy - 2, PAPER);
+        if (ph < 2) p.dot(sx + 1, sy - 3, PAPER);
+      }
     } }
   };
 
@@ -2894,10 +2915,23 @@ var Scenes = (function () {
     p.rect(5, 4, 150, 2, PAPER); p.rect(151, 4, 3, 88, PAPER);
   }
   function tableCafe(p) {
-    p.rect(0, 0, 160, 96, PAPER);
-    for (var y = 0; y < 96; y += 18) { p.rect(0, y, 160, 6, MID); p.rect(0, y + 6, 160, 1, DARK); }
-    for (var i = 0; i < 12; i++) p.rect(6 + i * 13 + (i % 3) * 4, 3 + (i % 5) * 5, 9, 1, DARK);
-    p.rect(6, 74, 20, 14, PAPER); p.frame(6, 74, 20, 14, INK); p.line(6, 74, 26, 88, MID); p.line(9, 74, 26, 84, MID);
+    /* a calm wooden counter (owner 2026-11-30: the striped counter swallowed the cup): mid planks, two seams,
+       a few light grain streaks and a folded napkin at the left */
+    p.rect(0, 0, 160, 96, MID);
+    p.rect(0, 38, 160, 1, DARK);
+    p.rect(0, 74, 160, 1, DARK);
+    p.rect(108, 39, 1, 35, DARK);                                       /* the short joint of the two planks */
+    [[10, 12, 14], [48, 8, 9], [120, 26, 12], [22, 58, 11], [130, 56, 10], [70, 88, 13]].forEach(function (g) {
+      p.rect(g[0], g[1], g[2], 1, PAPER);
+    });
+    p.rect(0, 92, 160, 4, DARK); p.rect(0, 91, 160, 1, INK);
+    /* the napkin, folded: paper with an ink edge, the lower-right fold a shade darker under its crease */
+    p.rect(10, 68, 22, 15, PAPER); p.frame(10, 68, 22, 15, INK);
+    for (var ny = 0; ny < 15; ny++) {
+      var nl = Math.round(22 * ny / 14);
+      p.dither(32 - nl, 68 + ny, nl, 1, MID, 2);
+    }
+    p.line(10, 68, 31, 82, MID); p.line(11, 68, 31, 81, INK);
   }
 
   /* where the dishes sit, and when each is set down: 1-3 in a row, 4 as two rows of two, never overlapping */
