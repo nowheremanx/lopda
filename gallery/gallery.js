@@ -40,6 +40,23 @@ window.LOPDA_GALLERY_USES = {
   "buttons": { en: "The handheld's buttons", zh: "掌机按键" }
 };
 
+/* Kana staging (runs in its frame through ["eval"]): a finger on one of the lesson canvas's targets, by the ids its
+   debug hook window.__kana lists; KANA_RIGHT answers whatever is asked right (or presses Continue), kanaPair(i, side)
+   taps the i-th left kana of a matching board (side 0) or the reading that goes with it (side 1). */
+function kanaTap(id) {
+  return "(function(){var el=document.querySelector('canvas.learn'),c=el.getBoundingClientRect(),t=window.__kana.targets().filter(function(x){return x.id===" +
+    JSON.stringify(id) + "})[0];if(!t)return;var o={clientX:c.left+t.x+t.w/2,clientY:c.top+t.y+t.h/2,bubbles:true,pointerId:1};" +
+    "el.dispatchEvent(new PointerEvent('pointerdown',o));el.dispatchEvent(new PointerEvent('pointerup',o))})()";
+}
+var KANA_RIGHT = "(function(){var L=window.__kana.learn();if(!L||!L.ex)return;var ex=L.ex,tap=function(id){" + kanaTap("@").replace('"@"', "id") + "};" +
+  "if(L.phase==='fb'||ex.view==='intro'){tap('next');return}if(ex.view==='pick'){tap('opt'+ex.answer);return}" +
+  "if(ex.view==='match'){ex.left.forEach(function(l,i){tap('L'+i);tap('R'+ex.right.map(function(r){return r.key}).indexOf(l.key))});return}" +
+  "var used=[];ex.chars.forEach(function(ch){for(var k=0;k<ex.tiles.length;k++)if(ex.tiles[k]===ch&&used.indexOf(k)<0){used.push(k);tap('tile'+k);return}});tap('check')})()";
+function kanaPair(i, side) {
+  var tap = kanaTap("@").replace('"@"', "id");
+  return "(function(){var ex=window.__kana.learn().ex,tap=function(id){" + tap + "};" + (side ? "var k=ex.left[" + i + "].key;tap('R'+ex.right.map(function(r){return r.key}).indexOf(k))" : "tap('L" + i + "')") + "})()";
+}
+
 /* Lost Deck staging (runs in its frame through ["eval"]): stand d cells from the nearest foe of a kind, with a clear
    line between, and look at it. Uses the game's own test hook LD.dbg() (the world). */
 var LD_FACE = function (type, d) {
@@ -133,16 +150,22 @@ window.LOPDA_GALLERY = [
   },
   {
     id: "kana-cards",
-    title: { en: "Japanese kana, a card a day", zh: "每天几张卡片学假名" },
+    title: { en: "Japanese kana, a lesson a day", zh: "每天一课学假名" },
     note: {
-      en: "Hiragana and katakana with their voiced forms. Hear each one, take a quick four-way quiz, and the cards you miss come back when they are due.",
-      zh: "平假名和片假名，带浊音和半浊音。每个都能听发音，四选一小测，答错的卡片到期会再出现。"
+      en: "Hiragana and katakana on a path of short lessons: meet a few kana, hear them, pick their sounds, match pairs and spell real words. The kana you miss come back for review when they are due.",
+      zh: "平假名和片假名排成一条课程小路，一课几分钟：认新字、听发音、选读音、配对、用假名拼真词。答错的假名到期会回来复习。"
     },
-    uses: ["save", "buttons"],
+    uses: ["save", "touch"],
     scene: {
-      setup: [["wait", 1500], ["cover"], ["tap", 0.5, 0.774], ["wait", 900]],
-      clip: [["wait", 600], ["tapIn", "#options button", 0.5, 0.5], ["wait", 1200], ["still"], ["key", "x", 80], ["wait", 900],
-        ["tapIn", "#options button", 0.5, 0.5], ["wait", 1200], ["key", "x", 80], ["wait", 700]]
+      /* the title card is the cover; then 学习, the first lesson on the path, and on through its new kana and quick picks
+         to the matching board, which the film pairs off by finger before the next pick */
+      setup: [["wait", 1500], ["cover"], ["tap", 0.28, 0.71], ["wait", 900], ["eval", kanaTap("n0")], ["wait", 700]]
+        .concat(Array(12).fill([["eval", KANA_RIGHT], ["wait", 350]]).flat()),
+      clip: [["wait", 500], ["eval", kanaPair(0, 0)], ["wait", 300], ["eval", kanaPair(0, 1)], ["wait", 450],
+        ["eval", kanaPair(1, 0)], ["wait", 300], ["eval", kanaPair(1, 1)], ["wait", 450],
+        ["eval", kanaPair(2, 0)], ["wait", 300], ["eval", kanaPair(2, 1)], ["wait", 450],
+        ["eval", kanaPair(3, 0)], ["wait", 300], ["eval", kanaPair(3, 1)], ["wait", 1100], ["still"],
+        ["eval", KANA_RIGHT], ["wait", 1300], ["eval", KANA_RIGHT], ["wait", 800], ["eval", KANA_RIGHT], ["wait", 1200]]
     }
   },
   {

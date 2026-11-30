@@ -34,8 +34,12 @@ import { join, extname, normalize, resolve, dirname, delimiter } from "node:path
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+/* Kana's staging (kanaTap, kanaPair, KANA_RIGHT) lives in gallery/gallery.js, a browser script: read it from there */
+const KANA = { window: {} };
+vm.runInNewContext(await readFile(join(ROOT, "gallery/gallery.js"), "utf8"), KANA);
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".png": "image/png", ".jpg": "image/jpeg", ".wasm": "application/wasm", ".webmanifest": "application/manifest+json",
   ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2", ".ttf": "font/ttf" };
@@ -738,6 +742,8 @@ async function record() {
     const a = await ctx.newPage(); await a.goto(base + "/runtime/", { waitUntil: "load" }); await ready(a);
     const keys = async (list) => { for (const [k, ms] of list) { if (k === "wait") await a.waitForTimeout(ms);
       else if (k === "fn") await ms(a.frameLocator("#run-frame"));
+      /* ["ev", code]: run code in the app's frame (an app's own debug hooks, as gallery.js scenes do) */
+      else if (k === "ev") await a.frames().find((f) => f !== a.mainFrame() && f.parentFrame() === a.mainFrame()).evaluate((c) => { (0, eval)(c); }, ms);
       else if (k === "drag") { const box = await a.locator("#run-frame").boundingBox(), pt = ([x, y]) => [box.x + box.width * x, box.y + box.height * y];
         await a.mouse.move(...pt(ms[0])); await a.mouse.down();
         for (let i = 1; i < ms.length; i++) { const [x0, y0] = pt(ms[i - 1]), [x1, y1] = pt(ms[i]); for (let j = 1; j <= 20; j++) { await a.mouse.move(x0 + (x1 - x0) * j / 20, y0 + (y1 - y0) * j / 20); await a.waitForTimeout(25); } }
@@ -768,7 +774,9 @@ async function record() {
       }]]],
       ["klotski", [["x", 80], ["wait", 1000]], play(12)],
       ["crossing", [["x", 80], ["wait", 1200]], [["x", 80], ["wait", 600], ...play(8)]],
-      ["kana-cards", [["x", 80], ["wait", 1000]], [["x", 80], ["wait", 900], ["ArrowRight", 80], ["wait", 900], ["x", 80], ["wait", 900], ["ArrowRight", 80], ["wait", 800]]],
+      /* Kana is touch first: Learn, the first lesson, on to its matching board (staging shared with gallery/gallery.js), pairs by finger */
+      ["kana-cards", [["wait", 1500], ["tap", [0.28, 0.71]], ["wait", 1200], ["ev", KANA.kanaTap("n0")], ["wait", 700], ...Array(12).fill([["ev", KANA.KANA_RIGHT], ["wait", 350]]).flat()],
+        [0, 1, 2, 3].flatMap((i) => [["ev", KANA.kanaPair(i, 0)], ["wait", 300], ["ev", KANA.kanaPair(i, 1)], ["wait", 450]]).concat([["wait", 600], ["ev", KANA.KANA_RIGHT], ["wait", 900]])],
       /* Paint: a little handheld drawn stroke by stroke on the 96 x 96 canvas with the bold pen (original drawing):
          the body, its screen, a smile on the screen, the cross, two round keys */
       ["paint", [["fn", (f) => f.locator("#size").click()], ["wait", 400]], [["fn", async (f) => {
