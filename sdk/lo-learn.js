@@ -405,7 +405,19 @@ var LoLearn = (function () {
         var tw = c.measureText(str).width;
         if (tw > cw) { px = Math.max(1, Math.floor(px * cw / tw)); c.font = fineFont(str, px); }
         c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#1f2a14";
-        c.fillText(str, cw / 2, h / 2 + (kana ? 0 : h * 0.04));
+        /* the ink must stay inside the h rows: a Latin descender ("g", "y") ran past the bottom and was cut off on
+           a phone (owner, 2026-11-30). Lift the line by what overflows, and only if it then overflows the top too,
+           make it smaller */
+        var yc = h / 2 + (kana ? 0 : h * 0.04), mt = c.measureText(str);
+        var asc = mt.actualBoundingBoxAscent || 0, desc = mt.actualBoundingBoxDescent || 0;
+        if (yc + desc > h - 1) yc = h - 1 - desc;
+        if (yc - asc < 0 && asc + desc > 0) {
+          px = Math.max(1, Math.floor(px * (h - 1) / (asc + desc + 1)));
+          c.font = fineFont(str, px);
+          mt = c.measureText(str); asc = mt.actualBoundingBoxAscent || 0; desc = mt.actualBoundingBoxDescent || 0;
+          yc = Math.round((h - 1 - desc + asc) / 2);
+        }
+        c.fillText(str, cw / 2, yc);
         var d = c.getImageData(0, 0, cw, h).data, bits = new Uint8Array(cw * h);
         for (var i = 0; i < cw * h; i++) bits[i] = d[i * 4 + 3] >= 128 ? 1 : 0;
         MASKS[key] = { w: cw, h: h, bits: bits, ox: slack };
@@ -711,14 +723,20 @@ var LoLearn = (function () {
       function feedback(ok, title, line, keyLabel, focus) {
         /* the key stands off the bottom edge, where a thumb going for the phone's own HOME would land; the bar
            still reaches the edge */
-        var gap = bottomGap(), h = 52 + gap, y = S.H - h;
+        /* the right answer is shown whole: on the title's row when it fits, else on up to two rows of its own under
+           it, and the bar grows by a row for each (a clipped "Did you save r..." taught nothing; owner, 2026-11-30) */
+        var col = column(), lead = (ok ? 16 : 0) + measure(title, 1) + 6;
+        var rows = !line ? [] : measure(line, 1) <= col.w - lead ? null : wrap(line, col.w, 1);
+        if (rows && rows.length > 2) rows = [rows[0], clip(rows.slice(1).join(" "), col.w, 1)];
+        var gap = bottomGap(), h = 52 + gap + (rows ? 13 * rows.length : 0), y = S.H - h;
         cover(0, y, S.W, h);
         rect(0, y, S.W, h, PAPER); rect(0, y, S.W, 2, INK);
         if (!ok) dither(0, y + 2, S.W, 2, INK);
-        var col = column(), tx = col.x;
+        var tx = col.x;
         if (ok) { icon("check", tx, y + 8, INK); tx += 16; }
         tx = text(title, tx, y + 6, INK, 1);
-        if (line) text(clip(line, col.x + col.w - tx - 6, 1), tx + 6, y + 6, DARK, 1);
+        if (line && !rows) text(line, tx + 6, y + 6, DARK, 1);
+        if (rows) rows.forEach(function (r, i) { text(r, col.x, y + 19 + i * 13, DARK, 1); });
         var key = { x: col.x, y: S.H - gap - 22, w: col.w, h: 22 };
         button(key, keyLabel, { primary: true, focus: focus });
         return key;
@@ -1121,10 +1139,20 @@ var LoLearn = (function () {
       var bh = fit(gap);
       /* six pairs on the smallest screen: narrower gaps give the keys back the rows a line of text needs */
       if (bh < 19) { gap = 3; bh = Math.max(19, fit(gap)); }
-      var linesOf = function (o) { return s.wrap((o && o.text) || "", bw - 10, 1).slice(0, 2); };
+      /* the two columns share the width by need: a long word ("cheeseburger") takes what the short Chinese side can
+         spare, so a key breaks between words, never inside one (owner's audit, 2026-11-30) */
+      var longest = function (list) {
+        var most = 0;
+        list.forEach(function (o) { String((o && o.text) || "").split(/\s+/).forEach(function (wd) { most = Math.max(most, s.measure(wd, 1)); }); });
+        return most + 10;
+      };
+      var widths = [bw, bw], room = a.w - 6, needL = longest(left), needR = longest(right);
+      if (needL > bw && needL + needR <= room) widths = [needL, room - needL];
+      else if (needR > bw && needL + needR <= room) widths = [room - needR, needR];
+      var linesOf = function (o, c) { return s.wrap((o && o.text) || "", widths[c] - 8, 1).slice(0, 2); };
       var rows = [], y = 0, i;
       for (i = 0; i < n; i++) {
-        var two = linesOf(left[i]).length > 1 || linesOf(right[i]).length > 1;
+        var two = linesOf(left[i], 0).length > 1 || linesOf(right[i], 1).length > 1;
         rows.push({ y: y, h: two ? Math.max(bh, KEY2) : bh });
         y += rows[i].h + gap;
       }
@@ -1134,12 +1162,12 @@ var LoLearn = (function () {
       ["L", "R"].forEach(function (side, c) {
         var list = c ? right : left;
         list.forEach(function (o, i) {
-          var row = rows[i], b = { x: a.x + c * (bw + 10), y: y0 + row.y, w: bw, h: row.h }, id = side + i;
+          var bwc = widths[c], row = rows[i], b = { x: a.x + (c ? a.w - widths[1] : 0), y: y0 + row.y, w: bwc, h: row.h }, id = side + i;
           if (b.y + b.h <= a.y || b.y >= a.y + a.h) return;
-          var lines = linesOf(o);
-          if (b.h < KEY2) lines = [s.clip(o.text || "", bw - 10, 1)];
+          var lines = linesOf(o, c);
+          if (b.h < KEY2) lines = [s.clip(o.text || "", bwc - 8, 1)];
           var done = m.matched && m.matched[id];
-          var st = { scale: b.h >= 36 && lines.length === 1 && s.measure(o.text || "", 2) <= bw - 8 ? 2 : 1, focus: focusOn(m, id), lines: lines };
+          var st = { scale: b.h >= 36 && lines.length === 1 && s.measure(o.text || "", 2) <= bwc - 8 ? 2 : 1, focus: focusOn(m, id), lines: lines };
           if (done) st.off = true;
           else if (m.wrong && m.wrong[id]) st.wrong = true;
           else if (m.selL === i && !c || m.selR === i && c) st.primary = true;
@@ -1179,23 +1207,38 @@ var LoLearn = (function () {
       var gap = 3, k = s.H >= 280 ? 2 : 1, minH = 13 * k + 4, th = 13 * k + (s.H >= 220 ? 12 : 8);
       var lineLabels = placed.map(function (i) { return tiles[i] === undefined ? "" : tiles[i]; });
       if (!lineLabels.length) lineLabels = seq;
-      var line = tilesOf(s, lineLabels, { x: a.x, y: 0, w: a.w }, gap, th);
-      var bank = tilesOf(s, tiles, { x: a.x, y: 0, w: a.w }, gap, th);
-      /* shrink the tiles until the answer line and the bank fit the body */
-      for (;;) {
-        if ((line.rows + bank.rows) * (th + gap) + 6 <= a.h || th <= minH) break;
-        th = Math.max(minH, th - 2);
+      var line, bank, th0 = th;
+      /* shrink the tiles until the answer line and the bank fit h */
+      function fit(h) {
+        th = th0;
         line = tilesOf(s, lineLabels, { x: a.x, y: 0, w: a.w }, gap, th);
         bank = tilesOf(s, tiles, { x: a.x, y: 0, w: a.w }, gap, th);
+        for (;;) {
+          if ((line.rows + bank.rows) * (th + gap) + 6 <= h || th <= minH) break;
+          th = Math.max(minH, th - 2);
+          line = tilesOf(s, lineLabels, { x: a.x, y: 0, w: a.w }, gap, th);
+          bank = tilesOf(s, tiles, { x: a.x, y: 0, w: a.w }, gap, th);
+        }
       }
+      fit(a.h);
       var rowH = th + gap, need = (line.rows + bank.rows) * rowH + 6;
-      var meaning = ex.zh ? (T.lang === "en" ? ex.en : ex.zh) : "", small = ex.hint || "";
+      /* the sentence to build is asked in Chinese in both UIs: the English is the answer (an English UI once showed
+         the very sentence to build) */
+      var meaning = ex.zh || "", small = ex.hint || "";
       var cardH = Math.max(0, Math.min(s.H >= 280 ? 84 : 64, a.h - need - 6));
       if (cardH < 22) cardH = 0;
       var y = a.y;
       if (cardH) {
         bigCard(s, { x: a.x, y: y, w: a.w, h: cardH }, meaning || ex.big || "", meaning ? small : "", false);
         y += cardH + 6;
+      } else if (meaning || ex.big) {
+        /* no room for the card (six or seven tiles on the smallest screen): the prompt still shows, as one line over
+           the tiles, and the tiles shrink for it. Without it the learner had no idea which sentence to build. */
+        var ph = 16;
+        fit(a.h - ph);
+        rowH = th + gap;
+        s.text(s.clip(meaning || ex.big, a.w, 1), a.x, y + 1, s.INK, 1);
+        y += ph;
       }
       /* the answer line: what was placed, on ruled slots */
       s.rect(a.x, y + line.rows * rowH, a.w, 1, s.INK);

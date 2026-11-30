@@ -1192,3 +1192,74 @@ test("0.2.0: the back icon is a '<', its arms meeting at the left", () => {
   assert.ok(ink(26, 20) && ink(21, 25) && ink(26, 30), "top right, the point, bottom right");
   assert.ok(!ink(21, 20) && !ink(21, 30), "nothing at the left ends: not two slashes");
 });
+
+test("0.2.0: a fine line's descender stays inside its mask: the line is lifted, or made smaller when it cannot be", () => {
+  for (const descK of [0.3, 0.9]) {
+    const doc = fineDoc(), make = doc.createElement, calls = [];
+    doc.createElement = function () {
+      const cv = make(), ctx = cv.getContext();
+      const measure = ctx.measureText, fill = ctx.fillText;
+      const size = () => { const m = /(\d+(?:\.\d+)?)px/.exec(ctx.font); return m ? Number(m[1]) : 10; };
+      ctx.measureText = (s) => Object.assign(measure(s), { actualBoundingBoxAscent: size() * 0.5, actualBoundingBoxDescent: size() * descK });
+      ctx.fillText = (s, cx, cy) => { calls.push({ s, cy, size: size(), h: cv.height }); return fill(s, cx, cy); };
+      return cv;
+    };
+    const s = surface(331, 359, 2, doc);
+    s.ui.clear();
+    s.ui.text("to go", 10, 20, s.ui.INK, 2);
+    s.ui.present();
+    const c = calls.find((x) => x.s === "to go");
+    assert.ok(c, "the line was typed fine");
+    assert.ok(c.cy + c.size * descK <= c.h - 1 + 1e-9, `descent ${descK}: the descender ends at ${c.cy + c.size * descK}, the mask is ${c.h} rows`);
+    assert.ok(c.cy - c.size * 0.5 >= -1, `descent ${descK}: the top stays in too`);
+  }
+});
+
+test("0.2.0: build keeps its Chinese prompt when seven tiles fill the smallest screen, and never shows the English", () => {
+  const seq = ["Could", "I", "get", "the", "check,", "please?", "Thanks."];
+  for (const lang of ["zh", "en"]) {
+    const s = surface(331, 359), said = [];
+    const text = s.ui.text;
+    s.ui.text = (str, ...rest) => { said.push(String(str)); return text(str, ...rest); };
+    const bigCard = [];
+    const got = s.L.views.build(s.ui, { ex: { tiles: seq.slice().reverse(), seq, zh: "请给我账单，谢谢。", en: seq.join(" ") }, placed: [], total: 8, done: 2 }, Object.assign({}, T, { lang }));
+    s.ui.present();
+    checkTargets("build 7 " + lang, s, got);
+    assert.ok(said.some((x) => x.indexOf("请给我账单") === 0), lang + ": the Chinese prompt is drawn: " + JSON.stringify(said.slice(0, 6)));
+    assert.ok(!said.some((x) => x === seq.join(" ")), lang + ": the sentence to build is never shown");
+  }
+});
+
+test("0.2.0: the answer bar shows a long right answer whole, on rows of its own", () => {
+  /* the bar's top is its 2-row ink rule across the whole width */
+  const barTop = (s) => { for (let y = 0; y < s.ui.H; y++) { let all = true; for (let x = 0; x < s.ui.W && all; x++) if (s.tone(x, y) !== 0) all = false; if (all) return y; } return -1; };
+  const bar = (line) => {
+    const s = surface(331, 359);
+    s.ui.clear();
+    const key = s.ui.feedback(true, "Right!", line, "Continue", false);
+    s.ui.present();
+    return { key, top: barTop(s), s };
+  };
+  const short = bar("Yes."), long = bar("Did you save room for dessert tonight, my friend?");
+  assert.deepEqual([long.key.y, long.key.h], [short.key.y, short.key.h], "the key stays where it was");
+  assert.equal(short.top - long.top, 26, "two more rows for an answer that does not fit beside the title");
+  /* ink of the answer on both extra rows, between the title row and the key */
+  for (const row of [0, 1]) {
+    let n = 0;
+    for (let y = long.top + 19 + row * 13; y < long.top + 30 + row * 13; y++) for (let x = 0; x < long.s.ui.W; x++) if (long.s.tone(x, y) === 1) n++;
+    assert.ok(n > 30, "row " + row + " has the answer's letters: " + n);
+  }
+});
+
+test("0.2.0: match gives the long English word the room, so 'cheeseburger' is not broken", () => {
+  const left = ["cheeseburger", "meal", "iced tea", "for here", "that's it"].map((t) => ({ text: t }));
+  const right = ["芝士汉堡", "套餐", "冰红茶", "堂食", "就这些"].map((t) => ({ text: t }));
+  const s = surface(331, 359), drawn = [];
+  const choice = s.ui.choice;
+  s.ui.choice = (r, label, st) => { drawn.push({ label, lines: st && st.lines }); return choice(r, label, st); };
+  const got = s.L.views.match(s.ui, { ex: { left, right } }, T);
+  s.ui.present();
+  checkTargets("match burger", s, got);
+  const burger = drawn.find((d) => d.label === "cheeseburger");
+  assert.deepEqual(Array.from(burger.lines), ["cheeseburger"], "one line, whole");
+});
