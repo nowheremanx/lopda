@@ -10581,7 +10581,7 @@ const ppKanaTitleItem = async (p, index) => {
   await p.locator('#pad [data-b="a"]').click();
 };
 
-test("kana-cards: browse both kana scripts, read Japanese aloud when supported, and answer a quiz", { skip, timeout: 60000 }, async (t) => {
+test("kana-cards: browse both kana scripts, read Japanese aloud when supported, and start a lesson", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await page(t);
   await p.addInitScript(speechInit);
   await p.goto(`${base}/sdk/dev.html?app=registry/apps/kana-cards`, { waitUntil: "load" });
@@ -10593,7 +10593,7 @@ test("kana-cards: browse both kana scripts, read Japanese aloud when supported, 
   assert.deepEqual(await f.evaluate(() => [...PAD.say.languages]), ["zh", "en", "ja"]);
   const insideScreen = async () => f.evaluate(() => {
     const root = document.documentElement;
-    const visible = ["header", "main", "#meta", "#home", "#tally", "#card", "#prompt", "#options", "#controls", "#status"]
+    const visible = ["header", "main", "#meta", "#home", "#learn", "#card", "#controls", "#status"]
       .map((s) => document.querySelector(s)).filter((el) => getComputedStyle(el).display !== "none");
     return { size: [root.clientWidth, root.clientHeight], inside: visible.every((el) => {
       const r = el.getBoundingClientRect();
@@ -10602,8 +10602,8 @@ test("kana-cards: browse both kana scripts, read Japanese aloud when supported, 
   });
   assert.deepEqual(await insideScreen(), { size: [331, 359], inside: true });
   assert.equal(await f.evaluate(() => document.body.classList.contains("home")), true, "the app opens on its home screen");
-  assert.ok((await f.locator("#home canvas").getAttribute("aria-label")).includes("Review 8 today"),
-    "a fresh save offers eight new kana a day on the title");
+  assert.ok((await f.locator("#home canvas").getAttribute("aria-label")).includes("Learn: Hiragana · Lesson 1"),
+    "a fresh save offers the first lesson on the title");
   await p.locator('#pad [data-b="b"]').click();
   assert.equal(await f.evaluate(() => document.body.classList.contains("home")), true, "B on home does nothing");
   await ppKanaTitleItem(p, 1);
@@ -10611,24 +10611,18 @@ test("kana-cards: browse both kana scripts, read Japanese aloud when supported, 
   assert.equal(await f.locator("#reference button").count(), 71);
   await p.locator('#pad [data-b="b"]').click();
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  assert.equal(await f.evaluate(() => document.body.classList.contains("quiz")), false, "B on the table goes home, not into a quiz");
   await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
   await p.locator('#pad [data-b="start"]').click();
-  await f.waitForFunction(() => document.body.classList.contains("quiz"));
-  assert.equal(await f.textContent("#count"), "1/71", "START begins a quiz for the selected kana");
-  await p.locator('#pad [data-b="b"]').click();
-  await f.waitForFunction(() => document.body.classList.contains("home"));
-  await ppKanaTitleItem(p, 1);
-  await f.waitForFunction(() => document.body.classList.contains("list"));
-  assert.equal(await f.locator("#view").textContent(), "START Quiz");
+  assert.equal(await f.evaluate(() => document.body.classList.contains("list")), true, "START on the table does nothing");
+  assert.equal(await f.locator("#view").textContent(), "Home");
 
   await f.locator("#reference button[aria-label='あ a']").click();
   await f.waitForFunction(() => document.body.classList.contains("card"));
   assert.equal(await f.textContent("#kana"), "あ");
-  assert.equal(await f.locator("#view").textContent(), "B List");
+  assert.equal(await f.locator("#view").textContent(), "List");
   await p.locator('#pad [data-b="start"]').click();
-  assert.equal(await f.evaluate(() => document.body.classList.contains("card")), true, "START in card mode does not unexpectedly launch a quiz");
+  assert.equal(await f.evaluate(() => document.body.classList.contains("card")), true, "START in card mode does nothing");
   await f.click("#hear");
   await until(p, async () => /say \(ja\): あ/.test(await p.textContent("#log")), "Japanese say request");
   await until(p, async () => (await p.evaluate(() => window.__said.some((x) => x && x.text === "あ"))), "Japanese speech");
@@ -10680,39 +10674,31 @@ test("kana-cards: browse both kana scripts, read Japanese aloud when supported, 
   assert.deepEqual(await f.locator("#reference button").evaluateAll((buttons) => buttons.slice(0, 5).map((b) => b.getAttribute("aria-label"))),
     ["ア a", "イ i", "ウ u", "エ e", "オ o"]);
   await f.click("#script");
-  await p.locator('#pad [data-b="start"]').click();
-  await f.waitForFunction(() => document.body.classList.contains("quiz"));
-  assert.equal(await f.locator("#options button").count(), 4);
-  assert.equal(await f.textContent("#guide"), "Arrows choose · A answer · B home");
-  assert.equal(await f.textContent("#prompt"), "Choose this kana's romaji");
-  assert.equal(await f.textContent("#count"), "38/71", "START quiz tests the list cursor kana");
-  assert.deepEqual(await insideScreen(), { size: [331, 359], inside: true });
-  const noQuizOverlap = await f.evaluate(() => {
-    const items = ["#meta", "#card", "#prompt", "#options", "#controls", "#status"]
-      .map((s) => document.querySelector(s)).filter((el) => getComputedStyle(el).display !== "none");
-    const rects = items.map((el) => el.getBoundingClientRect());
-    return rects.every((a, i) => rects.slice(i + 1).every((b) => a.bottom <= b.top || b.bottom <= a.top));
-  });
-  assert.equal(noQuizOverlap, true, "quiz sections do not overlap");
-  const selectedChoice = async () => Number(await f.locator("#options button.selected").getAttribute("data-index"));
-  const choiceBefore = await selectedChoice();
-  await p.locator('#pad [data-b="down"]').click();
-  await f.waitForFunction((index) => Number(document.querySelector("#options button.selected").getAttribute("data-index")) !== index, choiceBefore);
-  assert.notEqual(await selectedChoice(), choiceBefore, "down moves the quiz option");
-  await p.locator('#pad [data-b="up"]').click();
-  await f.waitForFunction((index) => Number(document.querySelector("#options button.selected").getAttribute("data-index")) === index, choiceBefore);
-  assert.equal(await selectedChoice(), choiceBefore, "up returns to the original quiz row");
-  await p.locator('#pad [data-b="right"]').click();
-  await f.waitForFunction((index) => Number(document.querySelector("#options button.selected").getAttribute("data-index")) !== index, choiceBefore);
-  assert.notEqual(await selectedChoice(), choiceBefore, "right moves between quiz columns");
-  const target = Number((await f.textContent("#count")).split("/")[0]) - 1;
-  await f.locator(`#options button[data-index="${target}"]`).click();
-  await f.waitForFunction(() => /Correct|正确/.test(document.getElementById("status").textContent), null, { timeout: 3000 });
+  /* the lessons: Learn on home opens the path, A starts the first lesson, which speaks its new kana */
   await p.locator('#pad [data-b="b"]').click();
   await f.waitForFunction(() => document.body.classList.contains("home"));
-  await ppKanaTitleItem(p, 1);
-  await f.waitForFunction(() => document.body.classList.contains("list"));
-  assert.equal(await f.locator("#reference button[aria-selected='true']").getAttribute("aria-label"), "よ yo", "B exits the quiz to home, and the table keeps the kana it was asking about");
+  await ppKanaTitleItem(p, 0);
+  await f.waitForFunction(() => document.body.classList.contains("learn") && window.__kana.learn().mode === "path");
+  await p.locator('#pad [data-b="a"]').click();
+  await f.waitForFunction(() => window.__kana.learn().mode === "lesson");
+  assert.deepEqual(await f.evaluate(() => [window.__kana.learn().ex.view, window.__kana.learn().ex.big]), ["intro", "あ"]);
+  await until(p, async () => /say \(ja\): あ/.test(await p.textContent("#log")), "the new kana is spoken");
+  /* the next kana within the runtime's one-second limit still speaks: the app waits out the second instead of
+     taking the refusal for a phone with no Japanese voice (a tap on "tap to hear" said nothing on the iPhone) */
+  await f.evaluate(() => {
+    const t = window.__kana.targets().find((x) => x.id === "next"), c = document.querySelector("canvas.learn"), r = c.getBoundingClientRect();
+    const o = { clientX: r.left + t.x + t.w / 2, clientY: r.top + t.y + t.h / 2, bubbles: true, pointerId: 1 };
+    c.dispatchEvent(new PointerEvent("pointerdown", o)); c.dispatchEvent(new PointerEvent("pointerup", o));
+  });
+  await until(p, async () => /say \(ja\): い/.test(await p.textContent("#log")), "the second new kana is spoken too");
+  assert.deepEqual(await insideScreen(), { size: [331, 359], inside: true });
+  await p.locator('#pad [data-b="b"]').click();
+  await f.waitForFunction(() => window.__kana.targets().some((t) => t.id === "dlg1"));
+  await p.locator('#pad [data-b="right"]').click();
+  await p.locator('#pad [data-b="a"]').click();
+  await f.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
+  await p.locator('#pad [data-b="b"]').click();
+  await f.waitForFunction(() => document.body.classList.contains("home"));
   assert.deepEqual(errors, []);
 
   const zh = await page(t, { locale: "zh-CN" });
@@ -10724,17 +10710,7 @@ test("kana-cards: browse both kana scripts, read Japanese aloud when supported, 
   await zhFrame.waitForFunction(() => document.body.classList.contains("home"));
   await ppKanaTitleItem(zh.p, 1);
   await zhFrame.waitForFunction(() => document.body.classList.contains("list"));
-  await zh.p.locator('#pad [data-b="start"]').click();
-  await zhFrame.waitForFunction(() => document.body.classList.contains("quiz"));
-  assert.equal(await zhFrame.textContent("#guide"), "↑↓←→ 选项 · A 确认 · B 首页");
-  assert.equal(await zhFrame.textContent("#prompt"), "选出这个假名的罗马字");
-  const zhNoOverlap = await zhFrame.evaluate(() => {
-    const items = ["#meta", "#card", "#prompt", "#options", "#controls", "#status"]
-      .map((s) => document.querySelector(s)).filter((el) => getComputedStyle(el).display !== "none");
-    const rects = items.map((el) => el.getBoundingClientRect());
-    return rects.every((a, i) => rects.slice(i + 1).every((b) => a.bottom <= b.top || b.bottom <= a.top));
-  });
-  assert.equal(zhNoOverlap, true, "Chinese quiz sections do not overlap at the smallest screen");
+  assert.equal(await zhFrame.textContent("#guide"), "点一个假名看卡片");
   assert.deepEqual(zh.errors, []);
 });
 
@@ -10803,7 +10779,7 @@ test("kana-cards: opening the app scrolls the saved kana into view", { skip, tim
   assert.deepEqual(errors, []);
 });
 
-test("kana-cards: a miss waits for confirmation, and the score shows on the card", { skip, timeout: 60000 }, async (t) => {
+test("kana-cards: a missed lesson question shows the answer, comes back at the end, and scores on the card", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await page(t);
   await p.goto(`${base}/sdk/dev.html?app=registry/apps/kana-cards`, { waitUntil: "load" });
   await p.waitForFunction(() => /loaded |load failed/.test(document.getElementById("log").textContent), null, { timeout: 5000 });
@@ -10814,27 +10790,41 @@ test("kana-cards: a miss waits for confirmation, and the score shows on the card
   await f.waitForFunction(() => document.body.classList.contains("home"));
   await ppKanaTitleItem(p, 1);
   await f.waitForFunction(() => document.body.classList.contains("list"));
-
   await p.locator('#pad [data-b="a"]').click();
   await f.waitForFunction(() => document.body.classList.contains("card"));
   assert.equal(await f.textContent("#rate"), "Accuracy —", "a fresh card has no score yet");
   await p.locator('#pad [data-b="b"]').click();
-  await f.waitForFunction(() => document.body.classList.contains("list"));
+  await p.locator('#pad [data-b="b"]').click();
+  await f.waitForFunction(() => document.body.classList.contains("home"));
 
-  await p.locator('#pad [data-b="start"]').click();
-  await f.waitForFunction(() => document.body.classList.contains("quiz"));
-  const target = Number((await f.textContent("#count")).split("/")[0]) - 1;
-  await f.evaluate((tgt) => {
-    const b = [...document.querySelectorAll("#options button")].find((x) => Number(x.getAttribute("data-index")) !== tgt);
-    b.click();
-  }, target);
-  await f.waitForFunction(() => /Review|再看看/.test(document.getElementById("status").textContent));
-  assert.match(await f.textContent("#status"), /Review: a/, "the miss shows the right answer");
-  assert.equal(Number((await f.textContent("#count")).split("/")[0]) - 1, target, "the miss stays until the user confirms");
+  /* the first lesson: two new kana shown, then あ asked; tap a wrong answer on the canvas */
+  await ppKanaTitleItem(p, 0);
+  await f.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
   await p.locator('#pad [data-b="a"]').click();
-  await f.waitForFunction((want) => document.querySelector("#count").textContent !== want, `${target + 1}/71`);
-  assert.notEqual(Number((await f.textContent("#count")).split("/")[0]) - 1, target, "confirming moves to a different kana");
+  const tapTarget = (id) => f.evaluate((want) => {
+    const t = window.__kana.targets().find((x) => x.id === want), c = document.querySelector("canvas.learn"), r = c.getBoundingClientRect();
+    const o = { clientX: r.left + t.x + t.w / 2, clientY: r.top + t.y + t.h / 2, bubbles: true, pointerId: 1 };
+    c.dispatchEvent(new PointerEvent("pointerdown", o)); c.dispatchEvent(new PointerEvent("pointerup", o));
+  }, id);
+  await f.waitForFunction(() => window.__kana.learn().mode === "lesson");
+  await tapTarget("next");
+  await tapTarget("next");
+  const ex = await f.evaluate(() => window.__kana.learn());
+  assert.equal(ex.ex.view, "pick");
+  assert.equal(ex.ex.big, "あ");
+  const total = ex.total;
+  await tapTarget("opt" + ((ex.ex.answer + 1) % 4));
+  const fb = await f.evaluate(() => window.__kana.learn());
+  assert.equal(fb.phase, "fb");
+  assert.deepEqual([fb.fb.ok, fb.fb.title, fb.fb.line], [false, "Answer: ", "あ = a"], "the miss shows the right answer");
+  assert.equal(fb.total, total + 1, "the missed question comes back once at the end");
+  assert.ok(await f.evaluate(() => window.__kana.targets().every((t) => t.id === "next")), "only the answer bar's key answers now");
+  await tapTarget("next");
+  assert.equal(await f.evaluate(() => window.__kana.learn().phase), "ask", "the key moves on");
 
+  await tapTarget("quit");
+  await tapTarget("dlg1");
+  await f.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
   await p.locator('#pad [data-b="b"]').click();
   await f.waitForFunction(() => document.body.classList.contains("home"));
   await ppKanaTitleItem(p, 1);
@@ -10850,45 +10840,8 @@ test("kana-cards: a miss waits for confirmation, and the score shows on the card
   assert.deepEqual(errors, []);
 });
 
-test("kana-cards: a quiz round asks each kana at most twice", { skip, timeout: 60000 }, async (t) => {
-  const { p, errors } = await page(t);
-  await p.goto(`${base}/sdk/dev.html?app=registry/apps/kana-cards`, { waitUntil: "load" });
-  await p.waitForFunction(() => /loaded |load failed/.test(document.getElementById("log").textContent), null, { timeout: 5000 });
-  let f;
-  await until(p, async () => { f = p.frames().find((x) => x !== p.mainFrame()); return f && await f.evaluate(() => !!window.PAD).catch(() => false); }, "kana app");
-  await f.waitForFunction(() => document.documentElement.lang === "en", null, { timeout: 5000 });
-  await f.waitForFunction(() => document.body.classList.contains("home"));
-  await ppKanaTitleItem(p, 1);
-  await f.waitForFunction(() => document.body.classList.contains("list"));
-  /* make the round deterministic (the lowest eligible kana each time) and skip the answer pause */
-  await f.evaluate(() => {
-    Math.random = function () { return 0; };
-    var later = window.setTimeout;
-    window.setTimeout = function (fn, ms) { return later(fn, Math.min(ms, 5)); };
-  });
-  await p.locator('#pad [data-b="start"]').click();
-  await f.waitForFunction(() => document.body.classList.contains("quiz"));
-  const seen = {};
-  for (let q = 0; q < 150; q++) {
-    const status = await f.textContent("#status");
-    if (/twice/.test(status)) break;
-    const target = Number((await f.textContent("#count")).split("/")[0]) - 1;
-    seen[target] = (seen[target] || 0) + 1;
-    assert.ok(seen[target] <= 2, `kana ${target} is asked at most twice in a round`);
-    const before = await f.textContent("#count");
-    await f.evaluate((wanted) => {
-      [...document.querySelectorAll("#options button")].find((b) => Number(b.getAttribute("data-index")) === wanted).click();
-    }, target);
-    await f.waitForFunction((prev) => document.querySelector("#count").textContent !== prev ||
-      /twice/.test(document.getElementById("status").textContent), before, { timeout: 3000 });
-  }
-  assert.equal(Object.keys(seen).length, 71, "the round covers every kana");
-  assert.equal(await f.textContent("#status"), "Every kana has been asked twice this round (B home)");
-  assert.deepEqual(errors, []);
-});
-
 test("kana-cards: the header buttons hold their place as the count grows", { skip, timeout: 60000 }, async (t) => {
-  /* 9/71 -> 10/71 is one character wider; the script and START quiz buttons must not shift with it. */
+  /* 9/71 -> 10/71 is one character wider; the script and home buttons must not shift with it. */
   const { p, errors } = await page(t);
   await p.goto(`${base}/sdk/dev.html?app=registry/apps/kana-cards`, { waitUntil: "load" });
   await p.waitForFunction(() => /loaded |load failed/.test(document.getElementById("log").textContent), null, { timeout: 5000 });
