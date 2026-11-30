@@ -4381,10 +4381,10 @@ var Drill = (function () {
 if (typeof module !== "undefined") module.exports = Drill;
 </script>
 <script data-src="src/cover.js">
-/* English travel: the title's placeholder cover, 160 x 160 tone indices (0 ink, 1 dark, 2 mid, 3 paper),
-   drawn in code because the owner's own picture has not arrived. MIT License.
-   A Manhattan skyline at dusk over a street, with a plane: the same rectangles, dithered sky and ink outlines
-   as src/scenes.js. The top rows stay calm so lo-title can paint the app's name into them; nothing here touches
+/* English travel: the title's cover, 160 x 160 tone indices (0 ink, 1 dark, 2 mid, 3 paper),
+   drawn in code like src/scenes.js. MIT License.
+   A still life (the series' cover rule): a coffee to go, a passport and a subway card on a table, the skyline in
+   the window; the same rectangles, dither and ink outlines as src/scenes.js. The top rows stay calm so lo-title can paint the app's name into them; nothing here touches
    the DOM or PAD. ES5 on purpose: the app is inlined into an iframe. */
 var TITLE_COVER = (function () {
   var W = 160, H = 160, PX = new Uint8Array(W * H);
@@ -4449,32 +4449,50 @@ var TITLE_COVER = (function () {
     rect(144, y - 8, 6, 8, MID); frame(144, y - 8, 6, 8, INK); rect(145, y - 10, 4, 2, INK);
   }
 
+  function disc(cx, cy, r, c) { for (var j = -r; j <= r; j++) for (var i = -r; i <= r; i++) if (i * i + j * j <= r * r + r * 0.6) dot(cx + i, cy + j, c); }
+
+  /* the series' cover rule (owner, 11-30): a close-up still life, two or three big things on a flat ground,
+     the top third calm for the title. Here: a window onto the skyline, and on the table a coffee to go,
+     a passport and a subway card */
   function draw() {
     PX.fill(PAPER);
-    /* the sky: sparse mid grain over paper, a little denser towards the skyline */
-    dither(0, 0, W, 34, MID, 4);
-    dither(0, 34, W, 16, MID, 2);
-    plane(104, 44);
-    /* the far skyline, then the near one; the tower in the middle is the tallest */
-    [[0, 58, 14, 26], [14, 54, 12, 30], [26, 62, 16, 22], [42, 56, 12, 28], [54, 68, 12, 16],
-     [96, 60, 12, 24], [108, 54, 16, 30], [124, 62, 14, 22], [138, 58, 22, 26]].forEach(function (b) {
-      block(b[0], b[1], b[2], b[3], MID, b[0] + b[1]);
+    /* the wall: sparse grain, calm under the title */
+    dither(0, 0, W, 98, MID, 4);
+    /* the window: a calm sky, the skyline low in it, a small plane */
+    var wx = 14, wy = 46, ww = 132, wh = 50;
+    rect(wx, wy, ww, wh, PAPER);
+    [[0, 24, 14], [14, 30, 10], [24, 18, 16], [40, 34, 10], [50, 26, 12], [62, 12, 10],
+     [80, 22, 14], [94, 32, 10], [104, 20, 12], [116, 28, 16]].forEach(function (b) {
+      rect(wx + b[0], wy + wh - b[1], b[2], b[1], MID);
     });
-    /* the central tower: a stepped crown and a spire */
-    rect(67, 48, 26, 66, DARK); frame(67, 48, 26, 66, INK);
-    rect(72, 42, 16, 6, DARK); frame(72, 42, 16, 6, INK);
-    rect(77, 34, 6, 8, INK); rect(79, 24, 2, 10, INK); dot(80, 22, MID);
-    for (var j = 0; j < 6; j++) for (var i = 0; i < 3; i++) rect(71 + i * 8, 54 + j * 9, 2, 3, (i + j) % 3 === 0 ? PAPER : INK);
-    /* the near buildings left and right, with a lit window or two */
-    block(4, 76, 34, 46, DARK, 3);
-    block(44, 84, 22, 38, MID, 8);
-    block(112, 80, 44, 42, MID, 5);
-    rect(119, 90, 6, 4, PAPER); rect(136, 100, 6, 4, PAPER); rect(13, 92, 8, 4, PAPER);
-    street(126);
-    taxi(18, 132);
-    /* the far kerb under the cab and a few pedestrians in ink */
-    rect(0, 148, W, 1, MID);
-    [6, 70, 96, 120].forEach(function (px, k) { rect(px, 140 + (k % 2), 3, 8, INK); rect(px - 1, 136 + (k % 2), 5, 4, INK); });
+    rect(wx + 62, wy + 6, 10, wh - 6, DARK);           /* the tall tower */
+    rect(wx + 65, wy + 1, 4, 5, DARK); rect(wx + 66, wy - 4, 2, 5, INK);
+    /* a small plane in profile, nose to the left, its trail behind */
+    var px = wx + 92, py = wy + 10;
+    rect(px, py, 16, 3, INK); rect(px + 13, py - 3, 3, 3, INK); rect(px + 5, py + 3, 6, 2, INK); dot(px - 1, py + 1, INK);
+    for (var t = 0; t < 12; t += 2) dot(px + 18 + t, py + 1, MID);
+    frame(wx - 2, wy - 2, ww + 4, wh + 4, INK); frame(wx - 1, wy - 1, ww + 2, wh + 2, INK);
+    /* the table */
+    rect(0, 96, W, 2, INK);
+    rect(0, 98, W, 50, MID); dither(0, 120, W, 28, DARK, 4);
+    rect(0, 148, W, 2, INK); rect(0, 150, W, 10, DARK);
+    /* the passport, lying flat: a dark cover, a globe on it */
+    rect(70, 112, 46, 30, DARK); frame(70, 112, 46, 30, INK); rect(71, 142, 46, 2, INK);
+    disc(93, 125, 7, MID); disc(93, 125, 5, DARK); rect(86, 125, 15, 1, MID); rect(93, 118, 1, 15, MID);
+    rect(82, 135, 22, 2, MID);
+    /* the subway card, against the passport */
+    rect(116, 122, 32, 20, PAPER); frame(116, 122, 32, 20, INK); rect(117, 142, 32, 2, INK);
+    rect(117, 127, 30, 4, MID); rect(120, 134, 12, 2, DARK); rect(138, 134, 6, 4, DARK);
+    /* the coffee to go: a paper cup, its sleeve and lid, steam */
+    var cx = 24, base = 142;
+    rect(cx, base - 36, 30, 36, PAPER); frame(cx, base - 36, 30, 36, INK);
+    rect(cx + 1, base - 24, 28, 12, DARK); frame(cx, base - 24, 30, 12, INK);
+    rect(cx + 10, base - 20, 10, 4, MID);
+    rect(cx - 2, base - 40, 34, 4, INK); rect(cx + 2, base - 43, 26, 3, DARK); frame(cx + 2, base - 43, 26, 3, INK);
+    rect(cx + 2, base, 28, 2, INK);
+    [[cx + 8, 0], [cx + 16, 3], [cx + 23, 1]].forEach(function (p) {
+      for (var k = 0; k < 16; k++) { var x = p[0] + (((k + p[1]) >> 2) & 1); dot(x, base - 46 - k, k < 10 ? DARK : MID); if (k < 6) dot(x + 1, base - 46 - k, DARK); }
+    });
   }
 
   draw();
