@@ -1320,7 +1320,9 @@ var LoLearn = (function () {
       if (picH) { band = Math.min(picH, Math.max(0, a.h - need - 8)); if (band < 24) band = 0; }
       var y = a.y;
       if (band) {
-        s.image(Math.floor((s.W - pic.w) / 2), y, pic, { y: Math.floor((picH - band) / 2), h: band });
+        /* a short band keeps the upper part, where the faces are, or centres on pic.fy when the scene names a row */
+        var cy = typeof pic.fy === "number" ? Math.round(pic.fy - band / 2) : Math.floor((picH - band) / 3);
+        s.image(Math.floor((s.W - pic.w) / 2), y, pic, { y: Math.max(0, Math.min(picH - band, cy)), h: band });
         s.rect(0, y + band, s.W, 1, s.INK);
         y += band + 1;
       }
@@ -3139,9 +3141,9 @@ var COURSE = {
           "zh": "这边请。这是菜单。"
         },
         {
-          "en": "Hi, I'm your server. Can I get you something to drink?",
+          "en": "Hi! Can I get you something to drink?",
           "who": "server",
-          "zh": "你好，我是您的服务员。先喝点什么？"
+          "zh": "你好！先喝点什么？"
         },
         {
           "en": "Drinks",
@@ -3454,18 +3456,18 @@ var COURSE = {
                   "act": "beam",
                   "label": "25%",
                   "react": {
-                    "en": "You're amazing! Dessert's on me next time!",
+                    "en": "Wow! Next dessert's on me!",
                     "who": "server",
-                    "zh": "你太好了！下次甜点我请！"
+                    "zh": "哇！下次甜点我请！"
                   }
                 },
                 {
                   "act": "beam",
                   "label": "30%",
                   "react": {
-                    "en": "You're amazing! Dessert's on me next time!",
+                    "en": "Wow! Next dessert's on me!",
                     "who": "server",
-                    "zh": "你太好了！下次甜点我请！"
+                    "zh": "哇！下次甜点我请！"
                   }
                 }
               ]
