@@ -112,7 +112,16 @@ var TITLE_COVER = (function () {
     });
   }
 
+  /* lo-title counts its tones the other way round (0 paper ... 3 ink, sdk/LO-TITLE.md), so the picture is handed over
+     flipped; drawn as is, the paper wall came out ink and the cover read dark (owner, 2026-11-30) */
+  function forTitle() {
+    draw();
+    var out = new Uint8Array(W * H);
+    for (var i = 0; i < out.length; i++) out[i] = 3 - PX[i];
+    return out;
+  }
+
   draw();
-  return { W: W, H: H, pixels: function () { draw(); return PX; }, draw: draw };
+  return { W: W, H: H, pixels: function () { draw(); return PX; }, forTitle: forTitle, draw: draw };
 })();
 if (typeof module !== "undefined") module.exports = TITLE_COVER;
