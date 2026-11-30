@@ -510,6 +510,17 @@ test("pick with long answers draws its ask line above the card, as the grid does
   assert.ok(n > 20, "the ask line is drawn: " + n + " dark pixels");
 });
 
+test("wrap never gives a line wider than asked: the letter gaps around a space count (0.2.0)", () => {
+  const s = surface(331, 359);
+  const strs = ["Can I get a medium latte, please?", "Hi, I'm your server. Can I get you something to drink?",
+    "你好，想要点什么？我能要一杯拿铁吗？", "Supercalifragilisticexpialidocious words", "One $4.50 latte and a 15% tip, thanks."];
+  for (const k of [1, 2]) for (const str of strs) for (let w = 40; w <= 160; w += 7) {
+    for (const line of s.ui.wrap(str, w, k)) {
+      assert.ok(s.ui.measure(line, k) <= w, JSON.stringify(line) + " is " + s.ui.measure(line, k) + " px at width " + w + " scale " + k);
+    }
+  }
+});
+
 test("a bare model still draws: no picture, no line and no choices", () => {
   for (const size of SIZES) {
     for (const name of ["scene", "reply", "fill", "build", "pick", "match", "intro", "done"]) {
