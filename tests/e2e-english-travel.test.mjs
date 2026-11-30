@@ -2,8 +2,9 @@
 // 331 x 359, and at 390 x 844: the title opens the path and the phrasebook, a lesson passes the cards between
 // its parts (warm-up, scene, practice), its warm-up (cards then match), 4-1's tip pad and drill reach the photo card,
 // 4-2's menu rows and 4-3's receipt and percentage tip are tapped, 4-4 reaches its photo card,
-// the unit checkpoint ends on its badge, and the review opens on its card and asks due phrases by meaning,
-// english, fill and order. It also watches the save (v:2 is never written over, an unreadable save is left alone).
+// the unit quiz opens on its own card, asks all four lessons' phrases (a miss asked again), ends on its badge,
+// and the review opens on its card and asks due phrases by meaning, english, fill and order. It also watches the
+// save (v:2 is never written over, an unreadable save is left alone).
 // Needs Playwright, which the repo does not depend on, so this test skips without it:
 //   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-english-travel.test.mjs
 import { test, before, after } from "node:test";
@@ -187,7 +188,7 @@ async function answerRight(frame, s) {
 /* the card between the parts. Its 400 ms guard starts at the repaint, which a slow machine draws late, so a tap
    inside it is dropped on purpose: tap again until the card goes on */
 async function drivePart(frame, s) {
-  assert.ok(["warm", "scene", "practice", "review"].includes(s.part), "a real part card: " + s.part);
+  assert.ok(["warm", "scene", "practice", "review", "quiz"].includes(s.part), "a real part card: " + s.part);
   const part = s.part;
   for (let k = 0; k < 6; k++) {
     await sleep(430);
@@ -396,8 +397,16 @@ test("english-travel: 4-1 at 331 x 359: No tip, the drill, the photo card, then 
         assert.equal(st.warm.right.length, 6);
       }
     },
-    onFree: async (st) => {
+    onFree: async (st, list) => {
       if (st.labels.indexOf("No tip") < 0 || st.focus === "opt0") return;
+      /* the tip pad: keys tall enough for a label over an amount, "Custom tip" on one line */
+      const opts = list.filter((x) => /^opt/.test(x.id));
+      assert.equal(opts.length, st.labels.length, "one key per tip option");
+      for (const o of opts) assert.ok(o.r.h >= 59.5, `${o.id} is ${Math.round(o.r.h)} css tall (two whole lines)`);
+      const ci = st.labels.indexOf("Custom tip");
+      assert.ok(ci >= 0, "the pad has its Custom tip key");
+      assert.ok(st.keyW - 2 >= st.labelW[ci], `"Custom tip" is ${st.labelW[ci]} px in a ${st.keyW} px key`);
+      assert.ok(opts[ci].r.w >= 2 * (st.labelW[ci] + 2), "and the key on screen is that wide");
       assert.equal(st.keys, false, "no cursor is shown at first");
       await press(frame, p, "x");
       await sleep(100);
@@ -416,6 +425,7 @@ test("english-travel: 4-1 at 331 x 359: No tip, the drill, the photo card, then 
   assert.deepEqual(partCards[2], ["practice", "Practice", "Use what you just learned"]);
   assert.equal(s.phase, "photo");
   assert.equal(s.photo.title, "Ordering coffee");
+  assert.equal(s.photo.act, "hand", "the photo card shows the room's hand-over, not the dish close-up");
   assert.equal(s.photo.line, "4 new phrases");
   assert.deepEqual(s.picks, { u4: { tip: "No tip" } });
   assert.deepEqual(s.seen, ["u4-1"]);
@@ -575,6 +585,7 @@ test("english-travel: 4-1 at 390 x 844: Custom tip -> $10, through the drill to 
   });
   assert.equal(s.phase, "photo");
   assert.deepEqual(s.picks, { u4: { tip: "$10" } }, "the custom tip is remembered");
+  assert.equal(s.photo.act, "hand", "the photo card is the room, not the dish close-up");
   assert.equal(s.photo.line, "4 new phrases");
   const ids = (await targets(frame)).map((x) => x.id);
   assert.ok(ids.includes("next"), "the photo card has its way back");
@@ -639,6 +650,7 @@ test("english-travel: 4-2's menu card gives every dish a 44 px row, at 331 x 359
   });
   assert.equal(s.phase, "photo");
   assert.equal(s.photo.title, "Ordering a meal");
+  assert.equal(s.photo.act, "dessert", "the photo card is the last room act, not the meal close-up");
   assert.deepEqual(s.picks, { u4: { drink: "iced tea", starter: "soup of the day", main: "steak", steak: "Medium rare", dessert: "apple pie" } });
   assert.deepEqual(served, ["iced tea", "soup of the day", "steak"], "the serve moment set the picks down");
   assert.equal(servedDish, "steak", "a dish was tapped");
@@ -696,15 +708,24 @@ test("english-travel: 4-3's receipt, the 18% tip with its amount, then the total
   });
   await openFromTitle(frame, "learn");
   await tapTarget(frame, "n2");
-  let receipt = null, tipSubs = null, totals = [];
+  let receipt = null, tipSubs = null, totals = [], tipKeys = null;
   const s = await playToPhoto(frame, 331, 359, {
     lesson: "u4-3",
     onState: (st) => {
       if (st.receipt) receipt = st.receipt;
       if (st.totalLine) totals.push(st.totalLine);
     },
-    onFree: (st) => {
-      if (st.free === "tip" && st.labels.indexOf("18%") >= 0) tipSubs = st.subLabels.slice(0, 3);
+    onFree: (st, list) => {
+      if (st.free === "tip" && st.labels.indexOf("18%") >= 0) {
+        tipSubs = st.subLabels.slice(0, 3);
+        /* every percentage key is tall enough for "15%" over "$4.65", and the amount fits its key */
+        if (!tipKeys) tipKeys = list.filter((x) => /^opt/.test(x.id)).map((x) => x.r.h);
+        for (let i = 0; i < st.labels.length; i++) {
+          if (!st.subLabels[i]) continue;
+          assert.ok(st.labelW[i] <= st.keyW - 2, `"${st.labels[i]}" fits its key`);
+          assert.ok(st.subLabels[i].length > 0);
+        }
+      }
     },
     freePick: (st) => st.labels.indexOf("18%")
   });
@@ -716,6 +737,7 @@ test("english-travel: 4-3's receipt, the 18% tip with its amount, then the total
   assert.equal(receipt.tax, "$4.08", "8.875% of the pre-tax subtotal");
   assert.ok(receipt.note.includes("8.875%"), receipt.note);
   assert.deepEqual(tipSubs, ["$6.90", "$8.28", "$9.20"], "15, 18 and 20 percent in dollars");
+  assert.ok(tipKeys && tipKeys.length >= 5 && tipKeys.every((h) => h >= 59.5), "the tip keys are 30 LCD px tall: " + JSON.stringify(tipKeys));
   assert.ok(totals.includes("Total $58.36"), "the next card carries the total: " + JSON.stringify(totals));
   assert.equal(s.photo.total, "Total $58.36", "and the photo card keeps it");
   assert.deepEqual(errors, [], "no page errors");
@@ -746,13 +768,14 @@ test("english-travel: 4-4 to its photo card at 331 x 359", { skip, timeout: 1200
   });
   assert.equal(s.phase, "photo");
   assert.equal(s.photo.title, "Fast food");
+  assert.equal(s.photo.act, "tray", "the photo card is the room, not the dish close-up");
   assert.equal(s.photo.line, "4 new phrases");
   assert.deepEqual(served, ["cheeseburger", "fries", "iced tea"], "4-4's serve showed its tray");
   assert.ok((await targets(frame)).some((x) => x.id === "next"));
   assert.deepEqual(errors, [], "no page errors");
 });
 
-test("english-travel: the unit checkpoint asks 4-1 and 4-3, repeats a wrong key, and inks the unit sign", { skip, timeout: 120000 }, async (t) => {
+test("english-travel: the unit quiz asks all four lessons' phrases, repeats a miss, and inks the unit sign", { skip, timeout: 150000 }, async (t) => {
   const { p, errors } = await open(t, 331, 359);
   const frame = await seed(p, {
     v: 1, srs: { boxes: {}, days: { last: "", streak: 0 } },
@@ -763,40 +786,84 @@ test("english-travel: the unit checkpoint asks 4-1 and 4-3, repeats a wrong key,
   await openFromTitle(frame, "learn");
   await tapTarget(frame, "n4");
   let s = await state(frame);
-  assert.equal(s.kind, "test");
-  assert.equal(s.step, "test");
-  let wrongDone = false, choices = 0;
+  assert.deepEqual([s.kind, s.step, s.part, s.partName, s.partSub],
+    ["test", "part", "quiz", "Unit quiz", "Phrases from all four lessons"], "the unit quiz opens on its own card");
+  assert.deepEqual(s.partRow, [], "the quiz is not one of a lesson's steps");
+  s = await drivePart(frame, s);
+  assert.deepEqual([s.step, s.total], ["drill", 10], "ten questions follow the card");
+  const kinds = new Set(), lessons = new Set();
+  let wrongDone = false, firstTotal = 0, retried = false, rights = 0, fills = 0;
   for (let i = 0; i < 80; i++) {
     s = await state(frame);
-    assert.notEqual(s.step, "drill", "the checkpoint never drills");
     const list = await targets(frame);
     insideTargets(list, 331, 359);
-    tappableTargets(list, "unit test " + s.phase);
+    tappableTargets(list, "unit quiz " + s.phase);
     if (s.step === "done") break;
-    if (s.phase === "line") { await tapTarget(frame, s.receipt ? "receipt" : "next"); continue; }
-    assert.equal(s.phase, "choice");
-    choices++;
-    if (!wrongDone) {
+    assert.equal(s.step, "drill", "the quiz is questions only: no scene, no receipt, no free screen");
+    if (!firstTotal) firstTotal = s.total;
+    if (s.total > firstTotal) retried = true;
+    if (s.phase === "fb") {
+      if (s.fb.ok) { rights++; assert.equal(s.fb.line, "", "a right answer's bar repeats nothing"); }
+      else assert.ok(s.fb.line, "a miss's bar shows the right answer");
+      await tapTarget(frame, "next");
+      continue;
+    }
+    kinds.add(s.ex.type);
+    lessons.add(s.ex.target.phrase.split(".")[0]);
+    if (s.ex.view === "fill") {
+      fills++;
+      const gap = list.find((x) => x.id === "gap0");
+      assert.ok(s.gapW > 0 && s.gapW <= 56, "the blank is as wide as its answer: " + s.gapW);
+      assert.ok(gap && Math.abs(gap.r.w - s.gapW * 2) <= 3, "and the blank on screen is that width");
+    }
+    if (!wrongDone && s.ex.view === "pick") {
       wrongDone = true;
-      const at = s.index, labels = s.labels.slice(), wrong = (s.answer + 1) % labels.length;
+      const at = s.index, wrong = (s.ex.answer + 1) % s.ex.options.length;
       await tapTarget(frame, "opt" + wrong);
       const after = await state(frame);
-      assert.equal(after.index, at, "a wrong key leaves the step where it is");
-      assert.deepEqual(after.labels, labels, "and asks the same line again");
-      assert.equal(after.phase, "choice");
+      assert.equal(after.phase, "fb");
+      assert.equal(after.fb.ok, false);
+      assert.ok(after.fb.line, "the right answer is shown after a miss");
+      assert.equal(after.index, at + 1, "the miss moves on; it comes back at the end");
+      await tapTarget(frame, "next");
+      continue;
     }
-    await tapTarget(frame, "opt" + s.answer);
+    await answerRight(frame, s);
   }
-  assert.ok(choices >= 6, "every learner line was a choice: " + choices);
-  assert.equal(s.step, "done", "the checkpoint ends on its badge card");
-  assert.equal(s.end.title, "Unit 4 cleared");
-  assert.equal(s.end.stats[0][1], choices + "/" + (choices + 1), "one deliberate miss, then every line right");
+  assert.deepEqual([...kinds].sort(), ["english", "fill", "meaning", "order"], "the four kinds of question");
+  assert.deepEqual([...lessons].sort(), ["u4-1", "u4-2", "u4-3", "u4-4"], "all four lessons");
+  assert.equal(retried, true, "the missed question was asked once more at the end");
+  assert.ok(rights >= 10, "every right answer's bar said only \"Right!\": " + rights);
+  assert.ok(fills >= 1, "a fill question came up: " + fills);
+  assert.equal(s.step, "done", "the quiz ends on its badge card");
+  assert.equal(s.end.title, "Unit 4 passed");
+  assert.equal(s.end.sub, "All four lessons' phrases");
+  assert.equal(s.end.stats[0][1], "10/11", "one deliberate miss, then every question right (the miss came back)");
+  assert.equal(s.end.stats[1][1], "1", "the streak");
+  assert.equal(s.end.goal, "1-day streak");
   await tapTarget(frame, "next");
   await frame.waitForFunction(() => window.__et.state().screen === "path", null, { timeout: 5000 });
   s = await state(frame);
-  assert.ok(s.prog.indexOf("u4-test") >= 0, "the unit test is saved in prog");
+  assert.ok(s.prog.indexOf("u4-test") >= 0, "the quiz is saved in prog");
   assert.equal(s.unitBadge, true, "the unit sign is ink");
-  assert.equal(s.due, 0);
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("english-travel: the daily goal shows 1/1 once it is met, not 5/1", { skip, timeout: 90000 }, async (t) => {
+  const { p, errors } = await open(t, 331, 359);
+  const frame = await seed(p, {
+    v: 1, srs: { boxes: {}, days: { last: "", streak: 0 } },
+    prog: { les: ["u4-1", "u4-2", "u4-3", "u4-4"], goal: { day: daysAgo(0), n: 5 }, log: [] },
+    picks: {}, seen: ["u4-1"]
+  });
+  const label = await frame.evaluate(() => document.querySelector("canvas.lotitle").getAttribute("aria-label"));
+  assert.ok(label.includes("Goal 1/1"), "the title's goal is capped: " + label);
+  assert.ok(!label.includes("5/1"), "never 5/1");
+  await openFromTitle(frame, "learn");
+  const s = await state(frame);
+  assert.equal(s.foot, "Goal 1/1", "the path's foot is capped");
+  assert.equal(s.goalShown, 1);
+  assert.equal(s.goal, 5, "the saved count is still 5; only the reading is capped");
   assert.deepEqual(errors, [], "no page errors");
 });
 

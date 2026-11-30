@@ -15,8 +15,8 @@
   var TXT = {
     zh: {
       title: "英语·旅游篇", you: "你", youSay: "你说：",
-      learn: "学习", phrasebook: "短语本", phrEmpty: "先上一课，这里会收着这一课的说法",
-      lessonAt: "第 {n} 课", allDone: "四课都学完了", phrCount: "{n} 个说法",
+      learn: "学习", phrasebook: "短语本", phrEmpty: "先上一课，这里会收着这一课的词句",
+      lessonAt: "第 {n} 课", allDone: "四课都学完了", phrCount: "{n} 个词句",
       reviewDone: "复习完成", statRight: "答对", statUp: "升盒", statTomorrow: "明天", statStreak: "连续",
       streakDays: "连续 {n} 天", quitSubR: "已经答过的会保存",
       subtotal: "小计", tax: "税", total: "总计 {money}", receiptNote: "税是 8.875%。",
@@ -26,14 +26,15 @@
       askFill: "填上缺的词", right: "对！", answer: "答案：", tapOn: "点一下继续",
       askMatch: "把英文和中文配对", skip: "跳过",
       partWarm: "热身", partScene: "场景", partPractice: "练习", partReview: "复习",
-      partWarmSub: "先认识 {n} 个词", partPracticeSub: "把刚学的说法再用一遍",
+      partQuiz: "单元测验", partQuizSub: "四课的词句混在一起考",
+      partWarmSub: "先认识 {n} 个词", partPracticeSub: "把刚学的词句再用一遍",
       partReviewSub: "今天有 {n} 句要复习",
       goOn: "继续", serveHint: "点一下菜，听听英文",
       quitQ: "退出这一课？", quitSub: "这一课的进度不会保存", stay: "继续学", quit: "退出",
       start: "开始", goalFoot: "今日 {n}/{g}", daysTab: "连续 {n} 天",
       reviewBtn: "复习 {n}", reviewNone: "复习", soon: "即将推出",
-      unitTest: "关", badge: "单元 4 过关", badgeSub: "四课都演过了",
-      phrasesN: "学会 {n} 个说法", unitPhrases: "四课共 {n} 个说法",
+      unitTest: "关", badge: "单元 4 过关", badgeSub: "四课的词句都考了一遍",
+      phrasesN: "学会 {n} 个词句", unitPhrases: "四课共 {n} 个词句",
       toPath: "回到路线", unitName: "4 吃",
       unreadable: "存档读不出来", noVoice: "英语朗读暂不可用；仍可继续学习。",
       legacy: "此版本不支持英语朗读；仍可继续学习。"
@@ -51,13 +52,14 @@
       askFill: "Fill in the missing word", right: "Right!", answer: "Answer: ", tapOn: "Tap to go on",
       askMatch: "Match the English with its Chinese", skip: "Skip",
       partWarm: "Warm-up", partScene: "Scene", partPractice: "Practice", partReview: "Review",
+      partQuiz: "Unit quiz", partQuizSub: "Phrases from all four lessons",
       partWarmSub: "Meet {n} words first", partPracticeSub: "Use what you just learned",
       partReviewSub: "{n} to review today",
       goOn: "Go on", serveHint: "Tap a dish to hear it",
       quitQ: "Leave this lesson?", quitSub: "This lesson won't be saved", stay: "Stay", quit: "Leave",
       start: "Start", goalFoot: "Goal {n}/{g}", daysTab: "{n}-day streak",
       reviewBtn: "{n} to review", reviewNone: "Review", soon: "Soon",
-      unitTest: "T", badge: "Unit 4 cleared", badgeSub: "All four lessons played",
+      unitTest: "T", badge: "Unit 4 passed", badgeSub: "All four lessons' phrases",
       phrasesN: "{n} new phrases", unitPhrases: "{n} phrases in the unit",
       toPath: "Back to the path", unitName: "4 Eating",
       unreadable: "Save can't be read", noVoice: "English speech is unavailable; you can keep studying.",
@@ -216,7 +218,6 @@
   /* the play's own progress row: the lines behind us out of the lesson's lines */
   function playTotal() {
     if (run && run.step === "warm" && run.warm) return run.warm.total;
-    if (run && run.step === "test" && run.test) return run.test.total;
     var l = run && run.playOf ? BY_ID[run.playOf] : null;
     return l ? l.lines.length : 0;
   }
@@ -224,7 +225,6 @@
     if (run && run.step === "warm" && run.warm) {
       return run.warm.at + (run.warm.phase === "match" && Warmup.allMatched(run.warm) ? 1 : 0);
     }
-    if (run && run.step === "test" && run.test) return run.test.at;
     var t = playTotal();
     return run && run.play ? clamp(t - run.play.queue.length, 0, t) : 0;
   }
@@ -232,8 +232,7 @@
   /* ---------- the check: 4-2's order on 4-3's bill ---------- */
   var DEFAULT_PICKS = { drink: "iced tea", starter: "soup of the day", main: "burger" };
   function unitPicks() {
-    /* the checkpoint skips the menus, so its bill is the fixed default order; a lesson uses what 4-2 stored */
-    if (run && run.kind === "test") return DEFAULT_PICKS;
+    /* a lesson uses what 4-2 stored; before any order it is the menu's default */
     var p = data.picks && data.picks.u4;
     if (isObj(p) && (p.drink || p.starter || p.main || p.dessert)) return p;
     return DEFAULT_PICKS;
@@ -251,10 +250,6 @@
   function receiptOn() {
     if (!run) return false;
     if (run.step === "play") return !!(run.play && run.play.line && run.play.line.act === "check");
-    if (run.step === "test") {
-      var c = UnitTest.current(run.test);
-      return !!(c && c.actNow === "check");
-    }
     return false;
   }
   function drawReceipt() {
@@ -352,6 +347,7 @@
     if (run.part === "scene") { startPlay(run.playOf || run.ids[0]); return; }
     if (run.part === "practice") { startDrill(); return; }
     if (run.part === "review") { beginReview(); return; }
+    if (run.part === "quiz") { beginQuiz(); return; }
   }
   /* the card's words: the part's name, its one line, and the row of the lesson's three parts (none for the
      review, which is not one of them) */
@@ -369,7 +365,7 @@
     var lesson = BY_ID[id];
     if (!lesson) { leaveRun(); return; }
     run.playOf = id;
-    /* only a lesson has a warm-up: reviews and the unit checkpoint go straight to their own start */
+    /* only a lesson has a warm-up: reviews and the unit quiz go straight to their own start */
     if (!Warmup.applies(run.kind)) { showPart("scene"); return; }
     run.warm = Warmup.start(lesson, run.seed, data.prog.les.indexOf(id) >= 0);
     if (!run.warm.cards.length) { showPart("scene"); return; }
@@ -405,6 +401,8 @@
     run.serveSel = -1;
     run.serveBoxes = null;
     run.labelBox = null;
+    /* the photo card keeps the last act that was the room, never the dish close-up */
+    if (cur && cur.act && cur.act !== "serve") run.act = cur.act;
     if (cur && cur.kind === "serve") {
       run.serveT0 = Date.now();
       run.served = cur.show.map(function (d) { return d.item; });
@@ -442,7 +440,8 @@
   function endPlay() {
     var lesson = BY_ID[run.playOf];
     var cur = Play.current(run.play);
-    run.act = cur.act || run.act;
+    /* the photo card shows the room at its last act; a "serve" act there would be the dish close-up */
+    if (cur.act && cur.act !== "serve") run.act = cur.act;
     if (lesson) run.scene = lesson.scene;
     storePicks();
     showPart("practice");
@@ -559,45 +558,38 @@
     render();
   }
 
-  /* ---------- the unit 4 checkpoint: 4-1 and 4-3's checkout, a choice at every line of yours ---------- */
+  /* ---------- the unit 4 quiz: ten questions from the four lessons' phrases ---------- */
+  /* the last stone is not a stitched scene (a coffee shop then a restaurant bill made no sense): it opens on its
+     part card, then asks the unit's phrases by english, meaning, fill and order, a miss again at the end */
   function startUnitTest() {
     stopBlink();
     stopFrames();
-    var seed = Math.floor(Math.random() * 1e9);
     run = {
-      kind: "test", ids: [], at: 0, step: "test", seed: seed,
+      kind: "test", ids: [], at: 0, step: "part", part: "quiz", due: null, seed: Math.floor(Math.random() * 1e9),
       play: null, playOf: "", sceneT0: 0, moment: null, talkUntil: 0, talkWho: null,
       noAudio: false, dialog: false, keys: false, focus: "",
       drill: null, ex: null, phase: "ask", fb: null, sel: -1, placed: [], filled: [],
       res: { right: 0, wrong: 0 }, total: 0, done: 0, act: "", scene: "", photo: null, end: null,
-      totalLine: "", test: UnitTest.start(COURSE, seed)
+      totalLine: ""
     };
     screen = "run";
     notice = "";
     voiceOk = true; sayMisses = 0; lastSay = -1e9;
     if (!voiceApi()) run.noAudio = true;
-    startTestStep();
+    showPart("quiz");
   }
-  function startTestStep() {
-    if (UnitTest.done(run.test)) { finishUnitTest(); return; }
-    var cur = UnitTest.current(run.test);
-    run.done = run.test.at;
-    run.total = run.test.total;
-    run.playOf = cur.lesson || "";
-    run.scene = cur.scene || "";
-    run.act = cur.act || "";
+  function beginQuiz() {
+    var seed = run.seed, quiz = UnitTest.start(COURSE, seed, LANG), pairs = [];
+    (quiz.list || []).forEach(function (q) { if (q && q.ex) pairs.push({ ex: q.ex, lesson: q.lesson }); });
+    if (!pairs.length) { sfx("err"); leaveRun(); return; }
+    run.drill = makeSession(pairs, seed);
+    run.step = "drill";
+    run.res = { right: 0, wrong: 0 };
+    run.total = pairs.length;
+    run.done = 0;
     run.dialog = false; run.keys = false; run.focus = "";
-    run.sceneT0 = Date.now(); run.talkUntil = 0; run.talkWho = null;
-    if (cur.kind === "line" && cur.who && cur.who !== "you" && cur.en) {
-      run.talkUntil = Date.now() + 1200;
-      run.talkWho = cur.who;
-      say(cur.en);
-    }
-    render();
-  }
-  function testAdvance(choice) {
-    UnitTest.answer(run.test, typeof choice === "number" ? choice : 0);
-    startTestStep();
+    stopFrames();
+    nextExercise();
   }
   function finishUnitTest() {
     var t = today();
@@ -618,48 +610,6 @@
     sfx("win");
     save();
     render();
-  }
-  function testView() {
-    var cur = UnitTest.current(run.test), lesson = BY_ID[cur.lesson] || { cast: {} };
-    if (!cur || cur.kind === "end") return [];
-    var m = {
-      pic: drawPicture(cur.scene, cur.act, false),
-      line: { name: "", en: "", zh: "" }, choices: [], voice: false,
-      total: run.test.total, done: run.test.at, phase: "ask", fb: null, sel: -1, answer: -1,
-      focus: run.keys ? run.focus : "", keys: run.keys, dialog: run.dialog
-    };
-    if (cur.kind === "choice") {
-      m.line = { name: TXT.youSay, en: "", zh: "" };
-      m.choices = (cur.choices || []).map(function (t) { return { text: t }; });
-    } else {
-      m.line = { name: speakerName(cur.who, lesson), en: cur.en || "", zh: "" };
-      m.voice = voiceOn() && cur.who !== "you";
-    }
-    var out = LoLearn.views.scene(scr, m, TT);
-    if (cur.actNow === "check") out.push({ id: "receipt", r: drawReceipt() });
-    return withDialog({ dialog: run.dialog, keys: run.keys, focus: run.focus }, out);
-  }
-  function testActivate(id) {
-    var cur = UnitTest.current(run.test);
-    if (!cur || cur.kind === "end") return;
-    if (id === "hear") { if (cur.en) say(cur.en, true); return; }
-    if (id === "receipt") { sfx("tap"); testAdvance(0); return; }
-    if (cur.kind === "choice") {
-      if (id.indexOf("opt") !== 0) return;
-      var k = Number(id.slice(3)), r = UnitTest.answer(run.test, k);
-      if (r.ok) {
-        run.res.right = (run.res.right || 0) + 1;
-        sfx("ok");
-        startTestStep();
-      } else {
-        run.res.wrong = (run.res.wrong || 0) + 1;
-        sfx("miss");
-        run.keys = false; run.focus = "";
-        render();
-      }
-      return;
-    }
-    if (id === "next") { sfx("tap"); testAdvance(0); }
   }
 
   function warmView() {
@@ -829,7 +779,12 @@
   function nextExercise() {
     stopDrillSay();
     var pair = run.drill ? run.drill.pair() : null;
-    if (!pair) { if (run.kind === "review") finishReview(); else startPhoto(); return; }
+    if (!pair) {
+      if (run.kind === "review") finishReview();
+      else if (run.kind === "test") finishUnitTest();
+      else startPhoto();
+      return;
+    }
     run.ex = run.noAudio ? quiet(pair.ex, pair.lesson) : pair.ex;
     run.total = run.drill.count();
     run.done = run.drill.index();
@@ -852,7 +807,9 @@
     }
     run.drill.answer(r.ok);
     run.phase = "fb";
-    run.fb = { ok: r.ok, title: r.ok ? TXT.right : TXT.answer, line: r.answer };
+    /* the words of a right answer are on the screen already (the marked key, the built line, the filled gap), so
+       the bar says only "Right!"; a miss still shows the right answer */
+    run.fb = { ok: r.ok, title: r.ok ? TXT.right : TXT.answer, line: r.ok ? "" : r.answer };
     run.total = run.drill.count();
     run.done = run.drill.index();
     run.focus = "next"; run.keys = false;
@@ -926,11 +883,11 @@
     return out;
   }
   function freeLayout(cur, opts) {
-    var col = scr.column(), top = 28, gap = 5;
-    var hideZh = run.kind === "test";
-    var title = cur.title.en || cur.title.zh || "", sub = hideZh ? "" : (cur.title.zh || "");
-    var ts = Math.min(2, scr.scaleFor(title, col.w - 4, 2));
-    var minKH = cur.free === "tip" ? 26 : 22;
+    var col = scr.column(), top = 28, gap = cur.free === "tip" ? 4 : 5;
+    var title = cur.title.en || cur.title.zh || "", sub = cur.title.zh || "";
+    var tsMax = Math.min(2, scr.scaleFor(title, col.w - 4, 2));
+    /* a tip key shows a label over its amount ("15%" over "$4.65"): 30 px, two whole lines */
+    var minKH = cur.free === "tip" ? 30 : 22;
     var start = Math.min(96, Math.max(0, Math.floor((scr.H - top) * 0.42)));
     var pics = [], p, pi;
     for (p = start; p > 0; p -= 6) pics.push(p);
@@ -941,33 +898,41 @@
       var tabY = top + p - Math.floor(p / 2), tab = { x: col.x - 2, y: tabY, w: col.w + 4, h: scr.H - 4 - tabY };
       if (tab.h < 40) continue;
       var x = tab.x + 6, w = tab.w - 12, room = tab.h - 12;
-      var blockTitle = 13 * ts + (sub ? 17 : 0) + 6;
-      var colsList = cur.free === "tip" ? [3] : [1, 2];
-      for (var ci = 0; ci < colsList.length; ci++) {
-        var rows = chunk(opts, colsList[ci]);
-        var avail = Math.floor((room - blockTitle - gap * (rows.length - 1)) / Math.max(1, rows.length));
-        if (avail >= minKH) {
-          return { picH: p, tab: tab, x: x, w: w, ts: ts, title: title, sub: sub, rows: rows,
-            kh: Math.min(30, avail), gap: gap, blockTitle: blockTitle };
+      /* five tip keys in two columns need their 30 px even on the smallest screen: the picture goes first, then
+         the title drops one scale */
+      var tss = cur.free === "tip" && tsMax > 1 ? [tsMax, tsMax - 1] : [tsMax];
+      for (var ti = 0; ti < tss.length; ti++) {
+        var ts = tss[ti];
+        var blockTitle = 13 * ts + (sub ? 17 : 0) + 6;
+        var colsList = cur.free === "tip" ? [2] : [1, 2];
+        for (var ci = 0; ci < colsList.length; ci++) {
+          var rows = chunk(opts, colsList[ci]);
+          var avail = Math.floor((room - blockTitle - gap * (rows.length - 1)) / Math.max(1, rows.length));
+          if (avail >= minKH) {
+            return { picH: p, tab: tab, x: x, w: w, ts: ts, title: title, sub: sub, rows: rows,
+              kh: Math.min(30, avail), gap: gap, blockTitle: blockTitle };
+          }
+          if (!fallback) fallback = { picH: p, tab: tab, x: x, w: w, ts: ts, title: title, sub: sub, rows: rows,
+            kh: minKH, gap: gap, blockTitle: blockTitle };
         }
-        if (!fallback) fallback = { picH: p, tab: tab, x: x, w: w, ts: ts, title: title, sub: sub, rows: rows,
-          kh: minKH, gap: gap, blockTitle: blockTitle };
       }
     }
     return fallback;
   }
   function freeKey(r, o, idx, tip) {
-    var f = focusOn(run, "opt" + idx), inner = r.w - 6, lines, ty;
+    var f = focusOn(run, "opt" + idx), lines, ty;
     if (tip) {
+      /* a tip key uses nearly all its width, so "Custom tip" sits on one line */
+      var w = r.w - 2;
       scr.button(r, "", { focus: f });
       if (o.sub) {
         ty = r.y + Math.max(0, Math.floor((r.h - 25) / 2));
-        scr.center(scr.clip(o.label, inner, 1), r.x, r.w, ty, scr.INK, 1);
-        scr.center(scr.clip(o.sub, inner, 1), r.x, r.w, ty + 12, scr.DARK, 1);
+        scr.center(scr.clip(o.label, w, 1), r.x, r.w, ty, scr.INK, 1);
+        scr.center(scr.clip(o.sub, w, 1), r.x, r.w, ty + 12, scr.DARK, 1);
       } else {
-        lines = scr.wrap(o.label, inner, 1).slice(0, 2);
+        lines = scr.wrap(o.label, w, 1).slice(0, 2);
         ty = r.y + Math.max(0, Math.floor((r.h - 13 * lines.length) / 2));
-        lines.forEach(function (l, i) { scr.center(scr.clip(l, inner, 1), r.x, r.w, ty + i * 13, scr.INK, 1); });
+        lines.forEach(function (l, i) { scr.center(scr.clip(l, w, 1), r.x, r.w, ty + i * 13, scr.INK, 1); });
       }
     } else scr.button(r, scr.clip(o.label, r.w - 6, 1), { focus: f });
     if (f) scr.corners(r);
@@ -994,6 +959,7 @@
     var idx = 0;
     lay.rows.forEach(function (row) {
       var kw = Math.floor((w - gap * (row.length - 1)) / Math.max(1, row.length));
+      if (idx === 0) run.freeKeyW = kw;
       row.forEach(function (o, j) {
         var r = { x: x + j * (kw + gap), y: y, w: kw, h: lay.kh };
         freeKey(r, o, idx, cur.free === "tip");
@@ -1002,6 +968,7 @@
       });
       y += lay.kh + gap;
     });
+    run.freeKeyH = lay.kh;
     return withDialog({ dialog: run.dialog, keys: run.keys, focus: run.focus }, out);
   }
 
@@ -1169,6 +1136,12 @@
     };
     if (ex.view === "fill") {
       m.parts = ex.parts; m.tiles = ex.tiles; m.ask = TXT.askFill;
+      /* the blank is as wide as its answer, so a word and the mark right after it ("the ___, please?") sit
+         together instead of the mark floating past a fixed-width box */
+      var gw = 0;
+      (ex.gapWords || []).forEach(function (w) { gw = Math.max(gw, scr.measure(String(w), 1)); });
+      if (gw) m.gapW = gw + 4;
+      run.gapW = m.gapW || 0;
       return LoLearn.views.fill(scr, m, TT);
     }
     if (ex.view === "build") return LoLearn.views.build(scr, m, TT);
@@ -1206,6 +1179,10 @@
     });
   }
   function dueCount() { return duePhraseIds().length; }
+  /* the day's goal as the foot shows it: once it is met it stays 1/1, not 5/1 */
+  function goalShown(t) {
+    return Math.min(LoLearn.progress.goalToday(data.prog.goal, t), LoLearn.progress.GOAL);
+  }
   function pathModel() {
     var done = data.prog.les, t = today(), nx = LoLearn.progress.next(ORDER, done), due = dueCount(), units = [];
     var streak = LoLearn.srs.liveStreak(data.srs.days, t);
@@ -1225,14 +1202,11 @@
          review key share the foot, so all three fit 165 px */
       tabs: [{ id: "days", label: fmt(TXT.daysTab, { n: streak }), on: true }],
       review: { n: due, label: due ? fmt(TXT.reviewBtn, { n: due }) : TXT.reviewNone },
-      foot: notice || fmt(TXT.goalFoot, {
-        n: LoLearn.progress.goalToday(data.prog.goal, t),
-        g: LoLearn.progress.GOAL
-      }),
+      foot: notice || fmt(TXT.goalFoot, { n: goalShown(t), g: LoLearn.progress.GOAL }),
       units: units
     };
   }
-  /* the unit 4 sign turns ink once the checkpoint is passed; the road's own drawing has no unit state,
+  /* the unit 4 sign turns ink once the quiz is passed; the road's own drawing has no unit state,
      so the sign is painted again over it at the same place */
   function unitBadge() { return data.prog.les.indexOf(TEST_ID) >= 0; }
   function drawUnitSign() {
@@ -1263,7 +1237,7 @@
   function titleNote() {
     if (!settled) return "";
     if (notice) return notice;
-    return fmt(TXT.goalFoot, { n: LoLearn.progress.goalToday(data.prog.goal, today()), g: LoLearn.progress.GOAL }) +
+    return fmt(TXT.goalFoot, { n: goalShown(today()), g: LoLearn.progress.GOAL }) +
       " · " + fmt(TXT.daysTab, { n: LoLearn.srs.liveStreak(data.srs.days, today()) });
   }
   function titleLabel(items, note) {
@@ -1457,13 +1431,12 @@
     if (!run) return [];
     if (run.step === "part") return partView();
     if (run.step === "warm") return warmView();
-    if (run.step === "test") return testView();
     if (run.step === "play") {
       var cur = run.moment;
       if (cur && cur.kind === "free") return freeView();
       if (cur && cur.kind === "serve") return serveView();
       if (!cur || cur.kind === "end") return [];
-      var lesson = BY_ID[run.playOf] || { cast: {} }, hideZh = run.kind === "test", col = scr.column();
+      var lesson = BY_ID[run.playOf] || { cast: {} }, col = scr.column();
       var m = {
         pic: drawPicture(lesson.scene, cur.act, false),
         line: { name: "", en: "", zh: "" }, choices: [], voice: false,
@@ -1474,10 +1447,10 @@
         m.line = { name: TXT.youSay, en: cur.hint || "", zh: "" };
         m.choices = cur.choices;
       } else if (cur.kind === "oops") {
-        m.line = { name: speakerName(cur.who, lesson), en: cur.en || "", zh: hideZh ? "" : (cur.zh || "") };
+        m.line = { name: speakerName(cur.who, lesson), en: cur.en || "", zh: cur.zh || "" };
         m.voice = voiceOn() && cur.who !== "you";
       } else {
-        m.line = { name: speakerName(cur.who, lesson), en: cur.en || "", zh: hideZh ? "" : (cur.zh || "") };
+        m.line = { name: speakerName(cur.who, lesson), en: cur.en || "", zh: cur.zh || "" };
         m.voice = voiceOn() && cur.who !== "you";
       }
       var out = LoLearn.views.scene(scr, m, TT);
@@ -1528,8 +1501,8 @@
     scr.present();
     armGuard();
   }
-  /* what the screen is showing, for the 400 ms guard: it changes when the step, the part, the question, the
-     checkpoint's line, the serve moment, the phase (ask/fb) or the quit box really changes — and never when a tile
+  /* what the screen is showing, for the 400 ms guard: it changes when the step, the part, the question, its
+     scene line, the serve moment, the phase (ask/fb) or the quit box really changes — and never when a tile
      is placed, a word picked or a dish named, so those leave the next tap alone. A line of dialogue is not a new
      screen (tapping through the scene stays quick); a choice, a menu or the meal arriving is. */
   function screenKey() {
@@ -1540,7 +1513,6 @@
     var key = run.step + "|" + (run.part || "") + "|" + (run.dialog ? "dlg" : "-");
     if (run.step === "drill") key += "|" + (run.drill ? run.drill.index() : 0) + "|" + run.phase;
     else if (run.step === "play") key += "|" + (run.moment ? run.moment.kind : "") + (run.moment && run.moment.kind === "serve" ? "|" + playDone() : "");
-    else if (run.step === "test") key += "|" + (run.test ? run.test.at : 0);
     else if (run.step === "warm" && run.warm) key += "|" + run.warm.phase + "|" + run.warm.at;
     return key;
   }
@@ -1557,7 +1529,7 @@
     if (wantsFrames()) startFrames(); else stopFrames();
   }
   function wantsFrames() {
-    return screen === "run" && !!run && (run.step === "play" || run.step === "test") && !run.dialog;
+    return screen === "run" && !!run && run.step === "play" && !run.dialog;
   }
   function startFrames() {
     if (raf || !wantsFrames()) return;
@@ -1629,10 +1601,6 @@
     if (run.step === "photo") return "next";
     if (run.step === "warm") {
       return Warmup.current(run.warm).kind === "match" ? warmDefaultId() : "next";
-    }
-    if (run.step === "test") {
-      var ts = UnitTest.current(run.test);
-      return ts.kind === "choice" ? "opt0" : ts.kind === "end" ? "" : "next";
     }
     if (run.step === "play") {
       var k = run.moment && run.moment.kind;
@@ -1790,7 +1758,6 @@
     }
     if (run.step === "warm") { warmActivate(id); return; }
     if (run.step === "part") { partNext(); return; }
-    if (run.step === "test") { testActivate(id); return; }
     if (run.step === "play") { playActivate(id); return; }
     if (run.step === "drill") { drillActivate(id); return; }
     if (run.step === "done" && id === "next") { sfx("tap"); leaveRun(); return; }
@@ -1898,10 +1865,6 @@
         if (run.ex.view === "build" && run.placed.length) { activate("check"); return; }
         if (run.ex.view === "fill" && run.filled.length && run.filled.indexOf(null) < 0) { activate("check"); return; }
       }
-      if (run.step === "test") {
-        var tc = UnitTest.current(run.test);
-        if (tc.kind === "line") { activate("next"); return; }
-      }
       if (run.step === "play" && run.moment && (run.moment.kind === "line" || run.moment.kind === "oops" || run.moment.kind === "serve")) { activate("next"); return; }
       var d2 = defaultId(); if (d2) activate(d2);
     }
@@ -1925,6 +1888,7 @@
       phraseIds: screen === "phrases" && PB.list ? PB.list.map(function (p) { return p.id; }) : [],
       prog: data.prog.les.slice(), seen: data.seen.slice(), due: dueCount(), unitBadge: unitBadge(),
       goal: LoLearn.progress.goalToday(data.prog.goal, today()),
+      goalShown: goalShown(today()),
       streak: LoLearn.srs.liveStreak(data.srs.days, today()),
       picks: data.picks, mayTap: !guard || guard(), quitSub: quitSub(), kitQuitSub: TT.quitSub,
       dialogSub: drawnDialog ? drawnDialog[1] : ""
@@ -1967,7 +1931,12 @@
         out.answer = c.kind === "choice" ? c.answer : -1;
         out.labels = (c.kind === "choice" ? c.choices.map(function (x) { return x.text; })
           : c.kind === "free" ? c.options.map(function (x) { return x.label; }) : []);
-        if (c.kind === "free") out.subLabels = freeOptions(c).map(function (o) { return o.sub; });
+        if (c.kind === "free") {
+          out.subLabels = freeOptions(c).map(function (o) { return o.sub; });
+          out.keyW = run.freeKeyW || 0;
+          out.keyH = run.freeKeyH || 0;
+          out.labelW = (c.options || []).map(function (o) { return scr.measure(String(o.label || ""), 1); });
+        }
         if (c.kind === "serve") {
           out.serve = c.show.map(function (d) { return d.item; });
           out.serveKeys = c.show.map(function (d) { return d.key; });
@@ -1977,27 +1946,21 @@
           out.labelBox = run.labelBox || null;
         }
         out.level = c.level || 0;
-      } else if (run.step === "test") {
-        var tc = UnitTest.current(run.test);
-        out.phase = tc.kind;
-        out.lesson = tc.lesson || "";
-        out.index = run.test ? run.test.at : 0;
-        out.total = run.test ? run.test.total : 0;
-        out.answer = tc.kind === "choice" ? tc.answer : -1;
-        out.labels = tc.kind === "choice" ? tc.choices.slice() : [];
-        out.test = { at: out.index, total: out.total };
       } else if (run.step === "drill") {
         out.phase = run.phase;
         out.type = run.ex ? run.ex.type : "";
         out.ex = run.ex;
+        out.fb = run.fb;
+        out.gapW = run.gapW || 0;
         out.index = run.drill ? run.drill.index() : 0;
         out.total = run.drill ? run.drill.count() : 0;
         out.placed = run.placed.slice();
         out.filled = run.filled.slice();
       } else if (run.step === "photo") { out.phase = "photo"; out.photo = run.photo; }
       else if (run.step === "done") { out.phase = "done"; out.end = run.end; }
-      if (run.step === "play" || run.step === "test") out.receipt = receiptOn() ? receiptData() : null;
+      if (run.step === "play") out.receipt = receiptOn() ? receiptData() : null;
     }
+    if (screen === "path" && scr) out.foot = pathModel().foot;
     return out;
   }
 

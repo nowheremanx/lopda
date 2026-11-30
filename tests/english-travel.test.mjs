@@ -765,13 +765,14 @@ test("warm-up: every lesson's teach items are cards, then one match board, then 
 
 test("parts: a lesson's cards run warm-up, scene, practice, with the lesson's own title on the scene", () => {
   const T = {
-    partWarm: "Warm-up", partScene: "Scene", partPractice: "Practice", partReview: "Review",
+    partWarm: "Warm-up", partScene: "Scene", partPractice: "Practice", partReview: "Review", partQuiz: "Unit quiz",
     partWarmSub: "Meet {n} words first", partPracticeSub: "Use what you just learned",
-    partReviewSub: "{n} to review today"
+    partReviewSub: "{n} to review today", partQuizSub: "Phrases from all four lessons"
   };
   const ZH = {
-    partWarm: "热身", partScene: "场景", partPractice: "练习", partReview: "复习",
-    partWarmSub: "先认识 {n} 个词", partPracticeSub: "把刚学的说法再用一遍", partReviewSub: "今天有 {n} 句要复习"
+    partWarm: "热身", partScene: "场景", partPractice: "练习", partReview: "复习", partQuiz: "单元测验",
+    partWarmSub: "先认识 {n} 个词", partPracticeSub: "把刚学的词句再用一遍", partReviewSub: "今天有 {n} 句要复习",
+    partQuizSub: "四课的词句混在一起考"
   };
   assert.deepEqual(plain(Parts.LESSON), ["warm", "scene", "practice"]);
   for (const lesson of LESSONS) {
@@ -797,6 +798,14 @@ test("parts: a lesson's cards run warm-up, scene, practice, with the lesson's ow
   const reviewZh = plain(Parts.card("review", ZH, { due: 3 }));
   assert.equal(reviewZh.name, "复习");
   assert.equal(reviewZh.sub, "今天有 3 句要复习");
+  /* the unit quiz's card: its own name and line, also without a row */
+  const quiz = plain(Parts.card("quiz", T, {}));
+  assert.equal(quiz.name, "Unit quiz");
+  assert.equal(quiz.sub, "Phrases from all four lessons");
+  assert.deepEqual(quiz.parts, [], "the quiz is not one of a lesson's steps");
+  const quizZh = plain(Parts.card("quiz", ZH, {}));
+  assert.equal(quizZh.name, "单元测验");
+  assert.equal(quizZh.sub, "四课的词句混在一起考");
   assert.equal(plain(Parts.card("nope", T, {})).name, "Warm-up", "an unknown part falls back to the first");
 });
 
@@ -951,52 +960,40 @@ test("serve: one to four dishes always fit the close-up, never overlapping and i
   assert.ok(four[0].y + four[0].h <= four[2].y && four[1].y + four[1].h <= four[3].y, "four dishes sit in two rows");
 });
 
-/* ---------- the unit 4 checkpoint ---------- */
+/* ---------- the unit 4 quiz ---------- */
 
-test("unit test: 4-1's whole scene and 4-3's checkout, a choice at every learner line, a miss stays", () => {
-  const state = UnitTest.start(COURSE, 7);
-  const steps = state.steps;
-  assert.ok(state.total > 10, "the checkpoint has both scenes");
-  assert.equal(steps[0].lesson, "u4-1");
-  assert.equal(steps[0].kind, "line", "the barista opens 4-1");
-  assert.ok(!steps.some((s) => s.kind === "free"), "no free screen (the tip pad is skipped)");
-
-  const first = LESSONS.find((l) => l.id === "u4-1");
-  const you = (l) => l.lines.filter((line) => line.who === "you" && !line.free).map((line) => line.en);
-  const firstChoice = steps.filter((s) => s.lesson === "u4-1" && s.kind === "choice").map((s) => s.en);
-  assert.deepEqual(plain(firstChoice), you(first), "every learner's line in 4-1 is a choice");
-  assert.deepEqual(plain(steps.filter((s) => s.lesson === "u4-1").map((s) => s.en).filter(Boolean)),
-    first.lines.filter((l) => !l.free && l.who !== "scene").map((l) => l.en), "4-1's whole scene, minus its free tip line and its serve moment");
-
-  const last = LESSONS.find((l) => l.id === "u4-3");
-  const third = steps.filter((s) => s.lesson === "u4-3");
-  assert.deepEqual(plain(third.map((s) => s.en)), last.lines.slice(0, UnitTest.CHECK_LINES).map((l) => l.en), "4-3's checkout lines 0-3 only");
-  assert.deepEqual(plain(third.filter((s) => s.kind === "choice").map((s) => s.en)), you(last).slice(0, 2), "both learner lines are choices");
-  assert.equal(third.find((s) => s.actNow === "check").en, "Sure. Here you go.", "the receipt is on the check line");
-
-  for (const s of steps.filter((x) => x.kind === "choice")) {
-    assert.ok(s.choices.length === 2 || s.choices.length === 3, s.en + ": 2-3 keys");
-    assert.equal(s.choices[s.answer], s.en, s.en + ": the right key is an answer");
-    assert.equal(new Set(s.choices).size, s.choices.length, s.en + ": no duplicate keys");
+test("unit quiz: ten questions from all four lessons, every kind of the drill", () => {
+  for (const seed of [1, 7, 99, 123456]) {
+    const quiz = plain(UnitTest.start(COURSE, seed, "zh"));
+    assert.equal(quiz.total, 10, "ten questions (seed " + seed + ")");
+    assert.equal(quiz.list.length, 10);
+    const kinds = new Set(), lessons = new Set(), ids = new Set();
+    quiz.list.forEach((q) => {
+      assert.equal(q.ex.review, true, "a review's question");
+      assert.ok(Drill.REVIEW_TYPES.includes(q.ex.type), "a drill kind: " + q.ex.type);
+      assert.ok(q.ex.target && q.ex.target.phrase, "it names the phrase it asks");
+      const lessonId = q.ex.target.phrase.split(".")[0];
+      assert.equal(q.lesson.id, lessonId, "the lesson is the phrase's");
+      assert.ok(q.lesson.phrases.some((p) => p.id === q.ex.target.phrase), "the phrase is that lesson's");
+      assert.equal(plain(LoLearn.ex.check(q.ex, rightAnswer(q.ex))).ok, true, q.ex.type + ": the right answer is right");
+      assert.equal(plain(LoLearn.ex.check(q.ex, wrongAnswer(q.ex))).ok, false, q.ex.type + ": a wrong answer is wrong");
+      kinds.add(q.ex.type); lessons.add(lessonId); ids.add(q.ex.target.phrase);
+    });
+    assert.deepEqual([...kinds].sort(), ["english", "fill", "meaning", "order"], "one of each kind");
+    assert.deepEqual([...lessons].sort(), ["u4-1", "u4-2", "u4-3", "u4-4"], "all four lessons");
+    assert.equal(ids.size, 10, "ten different phrases");
   }
-
-  const st = UnitTest.start(COURSE, 7);
-  while (UnitTest.current(st).kind === "line") UnitTest.answer(st, 0);
-  const cur = UnitTest.current(st);
-  assert.equal(cur.kind, "choice");
-  const at = st.at;
-  const wrong = (cur.answer + 1) % cur.choices.length;
-  assert.equal(UnitTest.answer(st, wrong).ok, false);
-  assert.equal(st.at, at, "a wrong key repeats the step");
-  assert.equal(UnitTest.current(st), cur, "and the same question");
-  assert.equal(UnitTest.answer(st, cur.answer).ok, true);
-  assert.equal(st.at, at + 1, "the right key advances");
-
-  let guard = 0;
-  while (!UnitTest.done(st) && guard++ < 100) {
-    const c = UnitTest.current(st);
-    UnitTest.answer(st, c.kind === "choice" ? c.answer : 0);
-  }
-  assert.ok(UnitTest.done(st), "the checkpoint can be completed");
-  assert.equal(UnitTest.current(st).kind, "end");
+  /* one seed, one quiz; another seed, another one */
+  const a = plain(UnitTest.start(COURSE, 7, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
+  const b = plain(UnitTest.start(COURSE, 7, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
+  assert.deepEqual(a, b, "the same seed builds the same quiz");
+  const c = plain(UnitTest.start(COURSE, 8, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
+  assert.notDeepEqual(a, c, "another seed builds another one");
+  /* a missed question can be asked again: `again` rebuilds the same phrase's question */
+  plain(UnitTest.start(COURSE, 7, "zh")).list.forEach((q) => {
+    const again = Drill.again(q.ex, q.lesson, 9, "zh");
+    assert.ok(again && again.review, "a quiz question is a review question");
+    assert.equal(again.target.phrase, q.ex.target.phrase);
+    assert.equal(plain(LoLearn.ex.check(again, rightAnswer(again))).ok, true);
+  });
 });
