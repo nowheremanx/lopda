@@ -1,0 +1,318 @@
+/* English travel: the exercises around one lesson's dialogue. MIT License.
+   No DOM, no PAD and no clock. It registers five types with LoLearn.ex and turns a lesson's `drill` list into
+   exercises; every wrong word, meaning and reply comes from the same lesson, so a question never needs
+   knowledge the lesson has not shown.
+
+     meaning  a line, three Chinese meanings               view "pick"
+     reply    someone's line, the learner's three replies  view "reply"
+     fill     the learner's line with 1-2 blanks and four word tiles (the gaps + 2 words from the lesson)  view "fill"
+     order    the words of a line, shuffled, to put back   view "build"
+     listen   a word heard, four words to choose           view "pick"
+
+   API:
+     Drill.build(lesson, seed, lang)   -> one exercise per item of lesson.drill, in order. `lang` picks the cast
+                                          names ("zh" by default, "en" for an English UI). `seed` makes every
+                                          shuffle repeatable.
+     Drill.again(ex, lesson, seed, lang) -> the same type and target, asked afresh (for a mistake at the end).
+     Drill.retry(list, lesson, seed, lang) -> [again() for each exercise in the list].
+     Drill.session(lesson, seed, lang) -> a run whose misses are asked once more at the end:
+         {current(), answer(ok), done(), count(), index(), misses()}
+     Drill.register()                  -> registers the five types (done when this file loads).
+     Drill.TYPES                       -> the five names.
+
+   `LoLearn.ex.check` reads each exercise: pick types take the option index, fill takes the tile index per gap,
+   order takes the tile indices in the learner's order. Each exercise keeps its `target`, so `again` can rebuild
+   the same question without keeping the whole course. */
+var Drill = (function () {
+  var TYPES = ["meaning", "reply", "fill", "order", "listen"];
+  var REGISTERED = false;
+
+  function isObj(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
+  function lines(lesson) { return isObj(lesson) && Array.isArray(lesson.lines) ? lesson.lines : []; }
+  function lineAt(lesson, i) { return lines(lesson)[i]; }
+  function wordsOf(text) { return String(text === undefined || text === null ? "" : text).split(/\s+/).filter(Boolean); }
+  function clean(word) {
+    return String(word === undefined || word === null ? "" : word)
+      .replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g, "");
+  }
+  function norm(word) { return clean(word).toLowerCase().replace(/[’‘]/g, "'"); }
+  /* any text's key: Chinese has no case and no word shape, so it is only trimmed and folded */
+  function textKey(text) { return String(text === undefined || text === null ? "" : text).replace(/\s+/g, " ").trim().toLowerCase(); }
+  function shuffle(ctx, list) { return LoLearn.ex.shuffle(list, ctx.rng); }
+  function targetOf(target) { return target && target.word !== undefined ? { word: target.word } : { line: target ? target.line : undefined }; }
+  function castName(ctx, who) {
+    var cast = isObj(ctx.lesson) && isObj(ctx.lesson.cast) ? ctx.lesson.cast[who] : null;
+    if (!cast) return who;
+    return ctx.lang === "en" ? cast.en : cast.zh;
+  }
+
+  /* every English text a lesson shows, including free options and the lines they insert */
+  function englishTexts(lesson) {
+    var out = [];
+    function add(v) { if (typeof v === "string" && v) out.push(v); }
+    function options(list) {
+      if (!Array.isArray(list)) return;
+      list.forEach(function (o) {
+        if (!isObj(o)) return;
+        add(o.label); add(o.item); add(o.say);
+        if (isObj(o.react)) add(o.react.en);
+        options(o.more);
+        if (Array.isArray(o.then)) o.then.forEach(line);
+      });
+    }
+    function line(l) {
+      if (!isObj(l)) return;
+      add(l.en);
+      if (Array.isArray(l.wrong)) l.wrong.forEach(function (w) { if (isObj(w)) { add(w.en); if (isObj(w.oops)) add(w.oops.en); } });
+      options(l.options);
+      if (Array.isArray(l.then)) l.then.forEach(line);
+    }
+    lines(lesson).forEach(line);
+    return out;
+  }
+
+  /* the words of a lesson, once each, for the word tiles and the listening choices */
+  function lessonWords(lesson) {
+    var seen = {}, out = [];
+    englishTexts(lesson).forEach(function (text) {
+      wordsOf(text).forEach(function (raw) {
+        var w = clean(raw), key = w.toLowerCase();
+        if (!w || w.length < 2 || /^\d/.test(w) || seen[key]) return;
+        seen[key] = true;
+        out.push(w.toLowerCase());
+      });
+    });
+    return out;
+  }
+
+  /* every Chinese line a lesson shows, for the meaning choices */
+  function lessonMeanings(lesson) {
+    var seen = {}, out = [];
+    function add(v) {
+      if (typeof v !== "string" || !v) return;
+      var key = v.replace(/\s+/g, " ");
+      if (seen[key]) return;
+      seen[key] = true;
+      out.push(v);
+    }
+    function options(list) {
+      if (!Array.isArray(list)) return;
+      list.forEach(function (o) {
+        if (!isObj(o)) return;
+        if (isObj(o.react)) add(o.react.zh);
+        options(o.more);
+        if (Array.isArray(o.then)) o.then.forEach(line);
+      });
+    }
+    function line(l) {
+      if (!isObj(l)) return;
+      /* a free line's zh is the menu card's title ("Drinks", "Steak"), not a meaning to offer as an answer */
+      if (!l.free) add(l.zh);
+      if (Array.isArray(l.wrong)) l.wrong.forEach(function (w) { if (isObj(w) && isObj(w.oops)) add(w.oops.zh); });
+      options(l.options);
+      if (Array.isArray(l.then)) l.then.forEach(line);
+    }
+    lines(lesson).forEach(line);
+    return out;
+  }
+
+  function pickList(ctx, right, wrong, extra) {
+    var seen = {}, options = [], i;
+    seen[textKey(right)] = true;
+    options.push({ text: right });
+    for (i = 0; i < wrong.length && options.length < extra + 1; i++) {
+      var w = wrong[i], key = textKey(w);
+      if (!w || seen[key]) continue;
+      seen[key] = true;
+      options.push({ text: w });
+    }
+    shuffle(ctx, options);
+    var answer = -1;
+    for (i = 0; i < options.length; i++) if (options[i].text === right) answer = i;
+    return { options: options, answer: answer };
+  }
+
+  function pickCheck(ex, i) {
+    return { ok: i === ex.answer && i >= 0 && i < ex.options.length, answer: ex.options[ex.answer].text };
+  }
+
+  /* a sentence with its gap words replaced by nulls, preserving every space and mark */
+  function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  function splitGaps(text, gaps) {
+    var parts = [], rest = String(text), i;
+    for (i = 0; i < gaps.length; i++) {
+      var g = gaps[i], m = new RegExp("(^|[^A-Za-z0-9'])" + escapeRe(g) + "(?=[^A-Za-z0-9']|$)", "i").exec(rest);
+      if (!m) { parts.push(rest); rest = ""; continue; }
+      var start = m.index + m[1].length;
+      parts.push(rest.slice(0, start));
+      parts.push(null);
+      rest = rest.slice(start + g.length);
+    }
+    parts.push(rest);
+    return parts;
+  }
+
+  /* the words of a line, shuffled; never the line's own order (a puzzle should be a puzzle) */
+  function scrambled(seq, rng) {
+    var tiles = LoLearn.ex.shuffle(seq.slice(), rng), i;
+    if (tiles.length > 1 && tiles.join(" ") === seq.join(" ")) {
+      var t = tiles[0]; tiles[0] = tiles[1]; tiles[1] = t;
+    }
+    return tiles;
+  }
+
+  var MAKE = {
+    meaning: function (ctx, target) {
+      var line = lineAt(ctx.lesson, target.line);
+      var pool = lessonMeanings(ctx.lesson).filter(function (zh) { return zh !== line.zh; });
+      var c = pickList(ctx, line.zh, shuffle(ctx, pool), 2);
+      return {
+        type: "meaning", view: "pick", target: targetOf(target), ask: "askMeaning",
+        big: line.en, say: line.en, autoSay: true, options: c.options, answer: c.answer
+      };
+    },
+
+    reply: function (ctx, target) {
+      var all = lines(ctx.lesson), prompt = all[target.line], next = all[target.line + 1];
+      var right = next ? next.en : "";
+      var wrong = [], i;
+      if (next && Array.isArray(next.wrong)) next.wrong.forEach(function (w) { if (w && w.en) wrong.push(w.en); });
+      for (i = 0; i < all.length; i++) {
+        if (i === target.line + 1) continue;
+        if (all[i].who === "you" && !all[i].free && all[i].en) wrong.push(all[i].en);
+      }
+      var c = pickList(ctx, right, shuffle(ctx, wrong), 2);
+      return {
+        type: "reply", view: "reply", target: targetOf(target),
+        line: { name: castName(ctx, prompt.who), en: prompt.en, zh: prompt.zh },
+        who: prompt.who, say: prompt.en, autoSay: true, options: c.options, answer: c.answer
+      };
+    },
+
+    fill: function (ctx, target) {
+      var line = lineAt(ctx.lesson, target.line);
+      var gaps = Array.isArray(line.gap) ? line.gap.slice() : [];
+      var pool = lessonWords(ctx.lesson).filter(function (w) {
+        return gaps.every(function (g) { return norm(g) !== norm(w); });
+      });
+      var extra = shuffle(ctx, pool).slice(0, 2);
+      var tiles = shuffle(ctx, gaps.concat(extra));
+      return {
+        type: "fill", view: "fill", target: targetOf(target),
+        parts: splitGaps(line.en, gaps), gapWords: gaps, tiles: tiles,
+        hint: line.zh, answer: gaps.join(", ")
+      };
+    },
+
+    order: function (ctx, target) {
+      var line = lineAt(ctx.lesson, target.line), seq = wordsOf(line.en);
+      return {
+        type: "order", view: "build", target: targetOf(target),
+        tiles: scrambled(seq, ctx.rng), seq: seq, sentence: seq.join(" "),
+        en: line.en, zh: line.zh, say: line.en, answer: seq.join(" ")
+      };
+    },
+
+    listen: function (ctx, target) {
+      var word = target.word, key = norm(word);
+      var pool = lessonWords(ctx.lesson).filter(function (w) { return norm(w) !== key; });
+      /* near the word's length first, so a short word is never asked against four long ones */
+      pool.sort(function (a, b) { return Math.abs(a.length - word.length) - Math.abs(b.length - word.length); });
+      var wrong = shuffle(ctx, pool.slice(0, Math.max(12, 3))).slice(0, 3);
+      var c = pickList(ctx, word, shuffle(ctx, wrong), 3);
+      return {
+        type: "listen", view: "pick", target: targetOf(target), ask: "askHear",
+        big: "", say: word, autoSay: true, options: c.options, answer: c.answer
+      };
+    }
+  };
+
+  function register() {
+    if (REGISTERED) return;
+    if (typeof LoLearn === "undefined" || !LoLearn || !LoLearn.ex) {
+      throw new Error("Drill needs LoLearn: load sdk/lo-learn.js first");
+    }
+    TYPES.forEach(function (type) {
+      LoLearn.ex.register(type, { scored: true, make: MAKE[type], check: CHECK[type] });
+    });
+    REGISTERED = true;
+  }
+
+  function context(lesson, seed, lang) {
+    return { lesson: lesson, rng: LoLearn.ex.rng(isFinite(seed) ? Math.floor(seed) >>> 0 : 0), lang: lang === "en" ? "en" : "zh" };
+  }
+
+  function build(lesson, seed, lang) {
+    var ctx = context(lesson, seed, lang), list = isObj(lesson) && Array.isArray(lesson.drill) ? lesson.drill : [], out = [];
+    list.forEach(function (d) {
+      if (!isObj(d) || TYPES.indexOf(d.type) < 0) return;
+      var target = d.type === "listen" ? { word: d.word } : { line: d.line };
+      out.push(LoLearn.ex.make(d.type, ctx, target));
+    });
+    return out;
+  }
+
+  function again(ex, lesson, seed, lang) {
+    if (!isObj(ex) || TYPES.indexOf(ex.type) < 0 || !isObj(ex.target)) return null;
+    return LoLearn.ex.make(ex.type, context(lesson, seed, lang), ex.target);
+  }
+
+  function retry(list, lesson, seed, lang) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (ex) {
+      var fresh = again(ex, lesson, seed, lang);
+      if (fresh) out.push(fresh);
+    });
+    return out;
+  }
+
+  /* one run: the lesson's questions, then the missed ones once more. The second round's misses are not asked
+     a third time, so a run always ends. */
+  function session(lesson, seed, lang) {
+    var list = build(lesson, seed, lang), at = 0, misses = [], second = false;
+    return {
+      current: function () { return at < list.length ? list[at] : null; },
+      answer: function (ok) {
+        if (at >= list.length) return;
+        if (!ok) misses.push(list[at]);
+        at += 1;
+        if (at >= list.length && !second && misses.length) {
+          second = true;
+          list = list.concat(retry(misses, lesson, (isFinite(seed) ? seed : 0) + 1, lang));
+        }
+      },
+      done: function () { return at >= list.length; },
+      count: function () { return list.length; },
+      index: function () { return at; },
+      misses: function () { return misses.slice(); }
+    };
+  }
+
+  var CHECK = {
+    meaning: pickCheck,
+    reply: pickCheck,
+    listen: pickCheck,
+    fill: function (ex, filled) {
+      var picks2 = Array.isArray(filled) ? filled : [], ok = picks2.length === ex.gapWords.length, i;
+      for (i = 0; i < ex.gapWords.length; i++) {
+        var ti = picks2[i];
+        if (ti === null || ti === undefined || ex.tiles[ti] === undefined || norm(ex.tiles[ti]) !== norm(ex.gapWords[i])) {
+          ok = false;
+        }
+      }
+      return { ok: ok, answer: ex.gapWords.join(", ") };
+    },
+    order: function (ex, placed) {
+      var order = Array.isArray(placed) ? placed : [], text = [], i;
+      for (i = 0; i < order.length; i++) {
+        if (ex.tiles[order[i]] === undefined) { text = []; break; }
+        text.push(ex.tiles[order[i]]);
+      }
+      return { ok: order.length === ex.tiles.length && text.join(" ") === ex.sentence, answer: ex.sentence };
+    }
+  };
+
+  register();
+  return { TYPES: TYPES, build: build, again: again, retry: retry, session: session, register: register };
+})();
+if (typeof module !== "undefined") module.exports = Drill;

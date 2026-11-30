@@ -1,0 +1,572 @@
+// english-travel: the pure play state machine and drill builder on the real unit 4 course, plus the scenes'
+// acts and the length of every line at the smallest screen. No browser: sdk/lo-learn.js, src/course-data.js,
+// src/play.js, src/drill.js and src/scenes.js run in node:vm, and the screens are measured with the real
+// lopix12 font (the same way tests/lo-learn.test.mjs gets it).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { ROOT } from "./helpers.mjs";
+
+const read = (...parts) => readFileSync(join(ROOT, ...parts), "utf8");
+const SRC = {
+  learn: read("sdk", "lo-learn.js"),
+  course: read("registry", "apps", "english-travel", "src", "course-data.js"),
+  play: read("registry", "apps", "english-travel", "src", "play.js"),
+  drill: read("registry", "apps", "english-travel", "src", "drill.js"),
+  scenes: read("registry", "apps", "english-travel", "src", "scenes.js")
+};
+const FONT = JSON.parse(read("sdk", "fonts", "lopix12.json"));
+
+function context() {
+  const ctx = vm.createContext({ console, atob: (s) => Buffer.from(s, "base64").toString("binary"), devicePixelRatio: 2 });
+  ctx.window = ctx;
+  for (const key of ["learn", "course", "play", "drill", "scenes"]) {
+    vm.runInContext(SRC[key], ctx, { filename: key + ".js" });
+  }
+  return ctx;
+}
+const C = context();
+/* values made inside the vm have that realm's prototypes, which a strict deepEqual refuses */
+const plain = (v) => JSON.parse(JSON.stringify(v));
+const COURSE = plain(C.COURSE);
+const Play = C.Play;
+const Drill = C.Drill;
+const LoLearn = C.LoLearn;
+const Scenes = C.Scenes;
+const LESSONS = COURSE.lessons;
+
+/* the same 331 x 359 stage as tests/lo-learn.test.mjs: a 165 x 179 LCD with the real letters */
+function surface(w = 331, h = 359) {
+  const canvas = {
+    width: 0, height: 0, style: {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: w, height: h }),
+    getContext: () => ({
+      createImageData: (a, b) => ({ width: a, height: b, data: new Uint8ClampedArray(a * b * 4) }),
+      putImageData() {}
+    })
+  };
+  const ui = LoLearn.ui.create(canvas, { font: FONT });
+  ui.fit();
+  return ui;
+}
+const UI = surface();
+const NAMES = Object.fromEntries(LESSONS.map((l) => [l.id, l.id]));
+
+/* ---------- play: the happy path ---------- */
+
+const actOf = (lesson) => Scenes[lesson.scene].acts;
+
+test("play: every lesson reaches the end by always taking the right answer (and the first free key)", () => {
+  for (const lesson of LESSONS) {
+    const state = Play.start(lesson, {}, 11);
+    let choices = 0, frees = 0, steps = 0;
+    while (!Play.done(state) && steps++ < 600) {
+      const cur = Play.current(state);
+      assert.ok(cur.act === "" || actOf(lesson).includes(cur.act), lesson.id + ": act " + cur.act + " is in the scene");
+      if (cur.kind === "choice") { choices++; Play.answer(state, cur.answer); }
+      else if (cur.kind === "free") { frees++; Play.answer(state, 0); }
+      else Play.answer(state, 0);
+    }
+    assert.ok(Play.done(state), lesson.id + " ended");
+    assert.equal(Play.current(state).kind, "end");
+    assert.ok(choices > 0, lesson.id + " asks something");
+    if (lesson.lines.some((l) => l.free)) assert.ok(frees > 0, lesson.id + " has its free screen");
+  }
+  assert.deepEqual(Object.keys(NAMES).sort(), ["u4-1", "u4-2", "u4-3", "u4-4"]);
+});
+
+test("play: every wrong option shows its oops, then the right sentence, then the same choice again", () => {
+  for (const lesson of LESSONS) {
+    const state = Play.start(lesson, {}, 23);
+    let wrongs = 0, steps = 0;
+    while (!Play.done(state) && steps++ < 800) {
+      const cur = Play.current(state);
+      if (cur.kind === "choice") {
+        const right = cur.choices[cur.answer].text;
+        for (let i = 0; i < cur.choices.length; i++) {
+          if (i === cur.answer) continue;
+          Play.answer(state, i);
+          const oops = Play.current(state);
+          assert.equal(oops.kind, "oops", lesson.id + ": a wrong key shows the oops");
+          assert.ok(oops.en && oops.zh, lesson.id + ": the oops is a line in both languages");
+          assert.ok(oops.who === "you" || lesson.cast[oops.who], lesson.id + ": the oops has a speaker");
+          Play.answer(state, 0);
+          const back = Play.current(state);
+          assert.equal(back.kind, "choice", lesson.id + ": the choice comes back");
+          assert.equal(back.hint, right, lesson.id + ": the right sentence is shown with the retry");
+          wrongs++;
+        }
+        Play.answer(state, Play.current(state).answer);
+      } else Play.answer(state, 0);
+    }
+    assert.ok(Play.done(state), lesson.id + " ended after every wrong key");
+    assert.ok(wrongs > 0, lesson.id + " has a wrong key to try");
+  }
+});
+
+/* ---------- play: every free path ---------- */
+
+/* Walk every free key, replaying the path from the start each time (the state is not forked), and return each
+   completed run's picks. A free screen's `more` row is another free screen, so this covers Custom tip too. */
+function freePaths(lesson, seed = 5) {
+  const paths = [];
+  const walk = (prefix) => {
+    const state = Play.start(lesson, {}, seed);
+    let freeAt = 0, steps = 0;
+    while (steps++ < 900) {
+      const cur = Play.current(state);
+      if (cur.kind === "end") { paths.push({ choices: prefix.slice(), picks: plain(Play.picks(state)) }); return; }
+      if (cur.kind === "free") {
+        if (freeAt >= prefix.length) {
+          for (let i = 0; i < cur.options.length; i++) { prefix.push(i); walk(prefix); prefix.pop(); }
+          return;
+        }
+        Play.answer(state, prefix[freeAt++]);
+        continue;
+      }
+      if (cur.kind === "choice") Play.answer(state, cur.answer);
+      else Play.answer(state, 0);
+    }
+    assert.fail(lesson.id + ": a free path did not end: " + JSON.stringify(prefix));
+  };
+  walk([]);
+  return paths;
+}
+
+test("play: every free option path ends and writes the expected notebook", () => {
+  const expected = { "u4-1": 7, "u4-2": 135, "u4-3": 6, "u4-4": 1 };
+  const drinks = ["lemonade", "iced tea", "water"];
+  const starters = ["soup of the day", "garlic bread"];
+  const mains = ["chicken salad", "burger", "steak"];
+  const desserts = ["apple pie", "ice cream"];
+  const doneness = ["Medium rare", "Medium", "Well done"];
+  const tips = ["$1", "$2", "$3", "$5", "$10", "$20", "No tip"];
+  const pctTips = ["15%", "18%", "20%", "25%", "30%", "No tip"];
+
+  for (const lesson of LESSONS) {
+    const paths = freePaths(lesson);
+    assert.equal(paths.length, expected[lesson.id], lesson.id + ": every free path");
+    for (const path of paths) {
+      const p = path.picks;
+      if (lesson.id === "u4-1") assert.ok(tips.includes(p.tip), "u4-1 tip " + p.tip);
+      if (lesson.id === "u4-3") assert.ok(pctTips.includes(p.tip), "u4-3 tip " + p.tip);
+      if (lesson.id === "u4-2") {
+        assert.ok(drinks.includes(p.drink), "drink " + p.drink);
+        assert.ok(!p.starter || starters.includes(p.starter), "starter " + p.starter);
+        assert.ok(mains.includes(p.main), "main " + p.main);
+        assert.ok(!p.dessert || desserts.includes(p.dessert), "dessert " + p.dessert);
+        if (p.main === "steak") assert.ok(doneness.includes(p.steak), "steak " + p.steak);
+        else assert.equal(p.steak, undefined, "no doneness without the steak");
+      }
+      if (lesson.id === "u4-4") assert.deepEqual(p, {}, "no free screen in 4-4");
+    }
+  }
+});
+
+/* ---------- the check ---------- */
+
+test("bill: the 4-2 order, 8.875% tax and a tip on the pre-tax subtotal, checked by hand", () => {
+  const cases = [
+    /* water, soup, steak, pie: 0 + 700 + 2800 + 800 = 4300; tax 381.625 -> 382; tip 20% = 860 */
+    { picks: { drink: "water", starter: "soup of the day", main: "steak", steak: "medium rare", dessert: "apple pie" },
+      items: 4, subtotal: 4300, tax: 382, tip: 860, total: 5542, pct: 20 },
+    /* lemonade, garlic bread, burger, ice cream: 300 + 600 + 1500 + 700 = 3100; tax 275.125 -> 275; tip 15% = 465 */
+    { picks: { drink: "lemonade", starter: "garlic bread", main: "burger", dessert: "ice cream" },
+      items: 4, subtotal: 3100, tax: 275, tip: 465, total: 3840, pct: 15 },
+    /* iced tea, no starter, chicken salad, no dessert: 1900; tax 168.625 -> 169; tip 18% = 342 */
+    { picks: { drink: "iced tea", main: "chicken salad" },
+      items: 2, subtotal: 1900, tax: 169, tip: 342, total: 2411, pct: 18 },
+    /* 4600; tax 408.25 -> 408; tip 30% = 1380 */
+    { picks: { drink: "lemonade", starter: "soup of the day", main: "steak", dessert: "apple pie" },
+      items: 4, subtotal: 4600, tax: 408, tip: 1380, total: 6388, pct: 30 },
+    /* 2900; tax 257.375 -> 257; tip 25% = 725 */
+    { picks: { drink: "water", starter: "garlic bread", main: "chicken salad", dessert: "ice cream" },
+      items: 4, subtotal: 2900, tax: 257, tip: 725, total: 3882, pct: 25 }
+  ];
+  for (const c of cases) {
+    const b = plain(Play.bill(c.picks, c.pct));
+    assert.equal(b.items.length, c.items);
+    assert.equal(b.subtotal, c.subtotal);
+    assert.equal(b.tax, c.tax, "tax is 8.875% of the pre-tax subtotal, rounded to the cent");
+    assert.equal(b.tip, c.tip, "tip is the percentage of the pre-tax subtotal");
+    assert.equal(b.total, c.total);
+    assert.equal(b.tipPct, c.pct);
+    assert.equal(b.tip, Math.round(b.subtotal * c.pct / 100), "never the tax too");
+    assert.equal(b.total, b.subtotal + b.tax + b.tip);
+  }
+  assert.deepEqual(plain(Play.bill({}, 20)), { items: [], subtotal: 0, tax: 0, tip: 0, total: 0, tipPct: 20 });
+  assert.deepEqual(plain(Play.bill(null, 15)), { items: [], subtotal: 0, tax: 0, tip: 0, total: 0, tipPct: 15 }, "junk reads as an empty check");
+});
+
+test("bill: after every 4-2 menu path the check is the picked dishes and the tax follows them", () => {
+  const lesson = LESSONS.find((l) => l.id === "u4-2");
+  const paths = freePaths(lesson);
+  assert.equal(paths.length, 135);
+  for (const path of paths) {
+    const p = path.picks;
+    const b = plain(Play.bill(p, 20));
+    let subtotal = 0, count = 0;
+    for (const key of ["drink", "starter", "main", "dessert"]) {
+      if (!p[key]) continue;
+      subtotal += Play.PRICES[p[key].toLowerCase()];
+      count++;
+    }
+    assert.equal(b.subtotal, subtotal, JSON.stringify(p));
+    assert.equal(b.tax, Math.round(subtotal * 8875 / 100000), JSON.stringify(p));
+    assert.equal(b.tip, Math.round(subtotal * 20 / 100), JSON.stringify(p));
+    assert.equal(b.total, subtotal + b.tax + b.tip, JSON.stringify(p));
+    assert.equal(b.items.length, count, JSON.stringify(p));
+    assert.ok(count >= 2 && count <= 4, "a drink and a main at least, the four courses at most");
+    /* 4-3's card reader offers these; each is a percentage of the same pre-tax subtotal */
+    for (const pct of [15, 18, 20, 25, 30, 0]) {
+      const t = plain(Play.bill(p, pct));
+      assert.equal(t.tip, Math.round(subtotal * pct / 100), JSON.stringify(p) + " at " + pct + "%");
+      assert.equal(t.total, subtotal + t.tax + t.tip, JSON.stringify(p) + " at " + pct + "%");
+    }
+  }
+  /* the labels 4-3's tip screen really has, and the percentage each one means */
+  const tip = LESSONS.find((l) => l.id === "u4-3").lines.find((l) => l.free === "tip");
+  const labels = [];
+  tip.options.forEach((o) => { if (o.more) o.more.forEach((m) => labels.push(m.label)); else labels.push(o.label); });
+  assert.deepEqual(labels.slice().sort(), ["15%", "18%", "20%", "25%", "30%", "No tip"].sort());
+  for (const label of labels) assert.equal(Play.tipPctOf({ tip: label }), label === "No tip" ? 0 : Number(label.slice(0, -1)), label);
+});
+
+test("bill: money formats cents, and a tip pick names its percentage", () => {
+  assert.equal(Play.money(450), "$4.50");
+  assert.equal(Play.money(0), "$0.00");
+  assert.equal(Play.money(5542), "$55.42");
+  assert.equal(Play.money(7), "$0.07");
+  assert.equal(Play.money(123456), "$1234.56");
+  assert.equal(Play.tipPctOf({ tip: "20%" }), 20);
+  assert.equal(Play.tipPctOf({ tip: "25%" }), 25);
+  assert.equal(Play.tipPctOf({ tip: "No tip" }), 0);
+  assert.equal(Play.tipPctOf({ tip: "$10" }), 0, "4-1's dollars are not a percentage");
+  assert.equal(Play.tipPctOf({}), 0);
+  assert.equal(Play.tipPctOf(null), 0);
+});
+
+/* ---------- the play details the app leans on ---------- */
+
+/* run until a free screen with this English title, taking the right answers; returns the state */
+function untilFree(state, title) {
+  for (let i = 0; i < 200; i++) {
+    const cur = Play.current(state);
+    assert.ok(cur.kind !== "end", "ran out of lesson before " + title);
+    if (cur.kind === "free" && cur.title.en === title) return cur;
+    if (cur.kind === "choice") Play.answer(state, cur.answer);
+    else Play.answer(state, 0);
+  }
+  assert.fail("no free screen " + title);
+}
+function optionIndex(cur, label) {
+  const i = cur.options.findIndex((o) => o.label === label);
+  assert.ok(i >= 0, "no key " + label + " in " + JSON.stringify(cur.options.map((o) => o.label)));
+  return i;
+}
+
+test("play: 4-1's Custom tip opens $5/$10/$20, $10 beams (the stars act) and is remembered", () => {
+  const lesson = LESSONS.find((l) => l.id === "u4-1");
+  const state = Play.start(lesson, {}, 2);
+  let cur = untilFree(state, "Add a tip?");
+  Play.answer(state, optionIndex(cur, "Custom tip"));
+  cur = Play.current(state);
+  assert.equal(cur.kind, "free");
+  assert.equal(cur.level, 1);
+  assert.deepEqual(cur.options.map((o) => o.label), ["$5", "$10", "$20"]);
+  Play.answer(state, optionIndex(cur, "$10"));
+  cur = Play.current(state);
+  assert.equal(cur.kind, "line", "the barista reacts");
+  assert.equal(cur.who, "barista");
+  assert.equal(cur.act, "stars", "the scene shows the stars");
+  assert.deepEqual(plain(Play.picks(state)), { tip: "$10" });
+
+  /* No tip leaves the scene as it was (the machine is still there) and still ends the lesson */
+  const second = Play.start(lesson, {}, 2);
+  const tip = untilFree(second, "Add a tip?");
+  Play.answer(second, optionIndex(tip, "No tip"));
+  assert.equal(Play.current(second).act, "machine", "no new act for a plain thank-you");
+  assert.deepEqual(plain(Play.picks(second)), { tip: "No tip" });
+  while (!Play.done(second)) Play.answer(second, 0);
+});
+
+test("play: 4-2's steak inserts the doneness menu before the next line", () => {
+  const lesson = LESSONS.find((l) => l.id === "u4-2");
+  const state = Play.start(lesson, {}, 4);
+  const main = untilFree(state, "Main course");
+  Play.answer(state, optionIndex(main, "Steak"));
+  let cur = Play.current(state);
+  assert.equal(cur.kind, "line");
+  assert.equal(cur.who, "you");
+  assert.equal(cur.said, true, "the learner says the order");
+  assert.equal(cur.en, "I'll have the steak, please.");
+  assert.equal(cur.act, "food", "the scene puts the steak on the table");
+  Play.answer(state, 0);
+  cur = Play.current(state);
+  assert.equal(cur.who, "server");
+  assert.equal(cur.en, "How would you like your steak?");
+  Play.answer(state, 0);
+  cur = Play.current(state);
+  assert.equal(cur.kind, "free");
+  assert.equal(cur.title.en, "Steak");
+  Play.answer(state, optionIndex(cur, "Medium rare"));
+  cur = Play.current(state);
+  assert.equal(cur.en, "Medium rare, please.");
+  assert.deepEqual(plain(Play.picks(state)), { drink: "lemonade", starter: "soup of the day", main: "steak", steak: "Medium rare" });
+  while (!Play.done(state)) Play.answer(state, 0);
+  assert.deepEqual(plain(Play.picks(state)), { drink: "lemonade", starter: "soup of the day", main: "steak", steak: "Medium rare", dessert: "apple pie" },
+    "the check keeps the pick");
+});
+
+test("play: the caller's notebook is copied, never changed", () => {
+  const lesson = LESSONS.find((l) => l.id === "u4-2");
+  const picks = { drink: "water" };
+  const state = Play.start(lesson, picks, 9);
+  while (!Play.done(state)) {
+    const cur = Play.current(state);
+    if (cur.kind === "choice") Play.answer(state, cur.answer);
+    else if (cur.kind === "free") Play.answer(state, 0);
+    else Play.answer(state, 0);
+  }
+  assert.deepEqual(picks, { drink: "water" }, "the caller's object is untouched");
+  assert.notDeepEqual(plain(Play.picks(state)), { drink: "water" }, "the state has its own notebook");
+  assert.deepEqual(plain(Play.picks(state)), { drink: "lemonade", starter: "soup of the day", main: "chicken salad", dessert: "apple pie" },
+    "the first key of each menu, plus the drink already there");
+});
+
+/* ---------- the scenes ---------- */
+
+test("scenes: every act the course names exists and draws in the four tones", () => {
+  const want = {
+    cafe: ["machine", "hand", "stars"],
+    diner: ["menu", "water", "soup", "bread", "food", "dessert", "check", "reader", "sulk", "beam", "frozen"],
+    burger: ["order", "tray", "number"]
+  };
+  for (const [name, acts] of Object.entries(want)) {
+    assert.ok(Scenes[name], "scene " + name);
+    for (const act of acts) assert.ok(Scenes[name].acts.includes(act), name + " has " + act);
+    for (const act of acts) for (const t of [0, 1000]) for (const talk of [null, "you", "server"]) {
+      const g = { W: 160, H: 96, buf: new Uint8Array(160 * 96) };
+      assert.doesNotThrow(() => Scenes[name].draw(g, t, { talk, act }), name + " " + act + " at " + t);
+      for (let i = 0; i < g.buf.length; i++) assert.ok(g.buf[i] >= 0 && g.buf[i] <= 3, name + " " + act + ": byte " + i);
+    }
+  }
+  for (const lesson of LESSONS) {
+    for (const line of lesson.lines) {
+      if (line.act) assert.ok(Scenes[lesson.scene].acts.includes(line.act), lesson.id + " line act " + line.act);
+      for (const o of line.options || []) if (o.act) assert.ok(Scenes[lesson.scene].acts.includes(o.act), lesson.id + " option act " + o.act);
+      for (const o of line.options || []) for (const m of o.more || []) if (m.act) assert.ok(Scenes[lesson.scene].acts.includes(m.act));
+    }
+  }
+});
+
+/* ---------- lengths at the smallest screen ---------- */
+
+/* Every text the app can draw, with the room it has. A speech box shows two lines of English and two of Chinese
+   at 165 x 179; a key shows two. Three wrapped lines is the most a screen region can hold without a scroll, and
+   a tip is read on its own card, so it may run to six. */
+function allTexts(lesson) {
+  const out = [];
+  const add = (text, where, max = 3) => { if (typeof text === "string" && text !== "") out.push({ text, where, max }); };
+  const optionTexts = (list, where) => {
+    (list || []).forEach((o, i) => {
+      const w = where + "[" + i + "]";
+      add(o.label, w + ".label");
+      add(o.item, w + ".item");
+      add(o.say, w + ".say");
+      if (o.react) { add(o.react.en, w + ".react.en"); add(o.react.zh, w + ".react.zh"); }
+      const tpl = o.say;
+      if (tpl && o.item) add(tpl.replace(/\{item\}/g, o.item), w + ".say+item");
+      optionTexts(o.more, w + ".more");
+      (o.then || []).forEach((l, j) => lineTexts(l, w + ".then[" + j + "]"));
+    });
+  };
+  const lineTexts = (l, where) => {
+    add(l.en, where + ".en");
+    add(l.zh, where + ".zh");
+    (l.wrong || []).forEach((w, i) => {
+      add(w.en, where + ".wrong[" + i + "].en");
+      if (w.oops) { add(w.oops.en, where + ".wrong[" + i + "].oops.en", 3); add(w.oops.zh, where + ".wrong[" + i + "].oops.zh", 3); }
+    });
+    if (l.say) add(l.say, where + ".say");
+    optionTexts(l.options, where + ".options");
+    (l.then || []).forEach((t, i) => lineTexts(t, where + ".then[" + i + "]"));
+  };
+  add(lesson.title.zh, lesson.id + ".title.zh");
+  add(lesson.title.en, lesson.id + ".title.en");
+  lesson.lines.forEach((l, i) => lineTexts(l, lesson.id + ".lines[" + i + "]"));
+  lesson.phrases.forEach((p, i) => { add(p.en, lesson.id + ".phrases[" + i + "].en"); add(p.zh, lesson.id + ".phrases[" + i + "].zh"); });
+  add(lesson.tip.zh, lesson.id + ".tip.zh", 6);
+  add(lesson.tip.en, lesson.id + ".tip.en", 6);
+  for (const ex of Drill.build(lesson, 1)) {
+    add(ex.big, lesson.id + " drill " + ex.type + ".big");
+    if (ex.line) add(ex.line.en, lesson.id + " drill " + ex.type + ".line.en");
+    (ex.options || []).forEach((o, i) => add(o.text, lesson.id + " drill " + ex.type + ".opt" + i));
+    add(ex.hint, lesson.id + " drill " + ex.type + ".hint");
+  }
+  return out;
+}
+
+test("text: no English or Chinese line needs more than the 165 px screen can show", () => {
+  let checked = 0;
+  for (const lesson of LESSONS) {
+    for (const item of allTexts(lesson)) {
+      /* wrap(165) is the screen's width, for the number of lines the screen has room for */
+      const wide = Array.from(UI.wrap(item.text, 165));
+      assert.ok(wide.length >= 1, item.where + ": wraps to nothing");
+      assert.ok(wide.length <= item.max, item.where + ": " + wide.length + " lines at 165 px (at most " + item.max + " fit): " + JSON.stringify(wide));
+      /* The width is measured on the column the views really draw in (159 px less 12 px of padding). lo-learn
+         0.2.0's wrap() counts a space as its glyph width while text() advances one pixel further, so a line
+         returned for a width w can measure a pixel per gap over w; sdk/ is read-only here, so the test asks the
+         real column and checks the screen, which is what a learner would see. */
+      const narrow = Array.from(UI.wrap(item.text, 147));
+      for (const line of narrow) {
+        assert.ok(UI.measure(line, 1) <= 165, item.where + ": a line is wider than the screen: " + JSON.stringify(line));
+      }
+      checked++;
+    }
+  }
+  assert.ok(checked > 150, "every line was measured: " + checked);
+});
+
+/* ---------- the drill ---------- */
+
+function rightAnswer(ex) {
+  if (ex.type === "meaning" || ex.type === "reply" || ex.type === "listen") return ex.answer;
+  if (ex.type === "fill") {
+    const used = new Set();
+    return ex.gapWords.map((g) => {
+      const i = ex.tiles.findIndex((t, j) => !used.has(j) && t.toLowerCase() === g.toLowerCase());
+      assert.ok(i >= 0, "a tile for " + g);
+      used.add(i);
+      return i;
+    });
+  }
+  if (ex.type === "order") {
+    const used = new Set();
+    return ex.seq.map((w) => {
+      const i = ex.tiles.findIndex((t, j) => !used.has(j) && t === w);
+      assert.ok(i >= 0, "a tile for " + w);
+      used.add(i);
+      return i;
+    });
+  }
+  assert.fail("unknown type " + ex.type);
+}
+function wrongAnswer(ex) {
+  if (ex.type === "meaning" || ex.type === "reply" || ex.type === "listen") return (ex.answer + 1) % ex.options.length;
+  if (ex.type === "fill") return [];
+  if (ex.type === "order") {
+    const right = rightAnswer(ex);
+    return right.length > 1 ? right.slice().reverse() : [];
+  }
+  assert.fail("unknown type " + ex.type);
+}
+
+/* every English word and Chinese meaning the lesson holds, for the "same lesson" checks */
+function lessonZh(lesson) {
+  const out = new Set();
+  const walk = (l) => {
+    if (typeof l.zh === "string") out.add(l.zh);
+    (l.wrong || []).forEach((w) => { if (w.oops && w.oops.zh) out.add(w.oops.zh); });
+    (l.options || []).forEach((o) => {
+      if (o.react && o.react.zh) out.add(o.react.zh);
+      walk({ options: o.more || [], then: o.then || [] });
+    });
+    (l.then || []).forEach(walk);
+  };
+  lesson.lines.forEach(walk);
+  return out;
+}
+function lessonEnWords(lesson) {
+  const out = new Set();
+  const collect = (text) => String(text || "").split(/\s+/).forEach((raw) => {
+    const w = raw.replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9']+$/g, "").toLowerCase();
+    if (w) out.add(w);
+  });
+  const options = (list) => (list || []).forEach((o) => {
+    collect(o.label); collect(o.item); collect(o.say);
+    if (o.react) collect(o.react.en);
+    options(o.more);
+    (o.then || []).forEach(line);
+  });
+  const line = (l) => {
+    collect(l.en);
+    (l.wrong || []).forEach((w) => { collect(w.en); if (w.oops) collect(w.oops.en); });
+    options(l.options);
+    (l.then || []).forEach(line);
+  };
+  lesson.lines.forEach(line);
+  return out;
+}
+function lessonYouLines(lesson) {
+  const out = new Set();
+  const line = (l) => {
+    if (l.who === "you" && !l.free && l.en) out.add(l.en);
+    (l.then || []).forEach(line);
+  };
+  lesson.lines.forEach(line);
+  return out;
+}
+
+test("drill: every lesson builds every question, and each type checks a right and a wrong answer", () => {
+  const seen = new Set();
+  for (const lesson of LESSONS) {
+    const list = Drill.build(lesson, 3);
+    assert.equal(list.length, lesson.drill.length, lesson.id + ": one question per drill item");
+    for (const ex of list) {
+      seen.add(ex.type);
+      assert.ok(["pick", "reply", "fill", "build"].includes(ex.view), ex.type + " has a view");
+      const right = rightAnswer(ex);
+      const good = plain(LoLearn.ex.check(ex, right));
+      assert.equal(good.ok, true, lesson.id + " " + ex.type + ": the right answer is right");
+      const bad = plain(LoLearn.ex.check(ex, wrongAnswer(ex)));
+      assert.equal(bad.ok, false, lesson.id + " " + ex.type + ": a wrong answer is wrong");
+      assert.ok(LoLearn.ex.scored(ex), ex.type + " is scored");
+
+      if (ex.type === "meaning") {
+        const zh = lessonZh(lesson);
+        ex.options.forEach((o) => assert.ok(zh.has(o.text), "a meaning from the same lesson: " + o.text));
+      }
+      if (ex.type === "reply") {
+        const you = lessonYouLines(lesson);
+        ex.options.forEach((o) => assert.ok(you.has(o.text) || lesson.lines.some((l) => (l.wrong || []).some((w) => w.en === o.text)),
+          "a reply from the same lesson: " + o.text));
+      }
+      if (ex.type === "fill" || ex.type === "listen") {
+        const words = lessonEnWords(lesson);
+        ex.tiles && ex.tiles.forEach((t) => assert.ok(words.has(t.toLowerCase()), "a tile from the lesson: " + t));
+        ex.options && ex.options.forEach((o) => assert.ok(words.has(o.text.toLowerCase()), "a word from the lesson: " + o.text));
+      }
+      /* a fresh ask keeps the type and target and is still answerable */
+      const again = Drill.again(ex, lesson, 17);
+      assert.equal(again.type, ex.type);
+      assert.deepEqual(plain(again.target), plain(ex.target));
+      assert.equal(plain(LoLearn.ex.check(again, rightAnswer(again))).ok, true, "the retry is right");
+    }
+  }
+  assert.deepEqual([...seen].sort(), ["fill", "listen", "meaning", "order", "reply"]);
+});
+
+test("drill: the session asks the missed questions once more at the end, then ends", () => {
+  for (const lesson of LESSONS) {
+    const base = Drill.build(lesson, 8).length;
+    const allRight = Drill.session(lesson, 8);
+    let n = 0;
+    while (!allRight.done()) { allRight.answer(true); n++; }
+    assert.equal(n, base, lesson.id + ": a clean run asks each question once");
+    assert.equal(allRight.count(), base);
+
+    const s = Drill.session(lesson, 8);
+    const first = s.current();
+    s.answer(false);
+    const types = [first.type];
+    while (!s.done()) { types.push(s.current().type); s.answer(true); }
+    assert.equal(types.length, base + 1, lesson.id + ": one miss comes back once");
+    assert.equal(types[types.length - 1], first.type, lesson.id + ": the retry is the missed question");
+    assert.equal(s.count(), base + 1);
+    assert.equal(s.misses().length, 1);
+  }
+});
