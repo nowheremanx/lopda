@@ -665,12 +665,24 @@
       return out;
     }
     if (cur.kind === "match") {
+      var w = run.warm, fm = /^[LR](\d+)$/.exec(run.keys && run.focus || "");
+      /* the cursor's row is brought into view (the rows of the last paint; the first paint has none and starts at 0) */
+      if (fm && w.rows && w.rows[+fm[1]]) {
+        var row = w.rows[+fm[1]];
+        if (row.y < (w.scroll || 0)) w.scroll = row.y;
+        else if (row.y + row.h > (w.scroll || 0) + w.view) w.scroll = row.y + row.h - w.view;
+      }
+      w.scroll = clamp(Math.round(w.scroll || 0), 0, w.scrollMax || 0);
       m = {
-        ex: { left: run.warm.left, right: run.warm.right },
-        matched: run.warm.matched, wrong: run.warm.wrong, selL: run.warm.selL, selR: run.warm.selR,
+        ex: { left: w.left, right: w.right }, scroll: w.scroll,
+        matched: w.matched, wrong: w.wrong, selL: w.selL, selR: w.selR,
         total: playTotal(), done: playDone(), keys: run.keys, focus: run.focus, dialog: run.dialog
       };
-      return LoLearn.views.match(scr, m, TT);
+      out = LoLearn.views.match(scr, m, TT);
+      /* the board may be taller than the screen: a long phrase takes two lines and the board scrolls (kit 0.2.0) */
+      w.scrollMax = out.scrollMax || 0; w.rows = out.rows || null; w.view = out.view || 0;
+      if (w.scroll > w.scrollMax) { w.scroll = w.scrollMax; return warmView(); }
+      return out;
     }
     return [];
   }
@@ -1171,9 +1183,9 @@
       titleCanvas.style.height = "100%";
       titleCanvas.setAttribute("aria-label", titleLabel(items, note));
       document.getElementById("stage").appendChild(titleCanvas);
-      var art = (typeof TITLE_COVER !== "undefined") ? { w: TITLE_COVER.W, h: TITLE_COVER.H, px: TITLE_COVER.pixels() } : null;
+      var art = (typeof TITLE_COVER !== "undefined") ? { w: TITLE_COVER.W, h: TITLE_COVER.H, px: TITLE_COVER.forTitle() } : null;
       titleMenu = LoTitle.mount(titleCanvas, {
-        layout: "card", menu: "buttons",
+        layout: "card", menu: "buttons", theme: "light",
         art: art,
         title: { text: TXT.title },
         items: items,
@@ -1657,14 +1669,22 @@
   /* ---------- touch first, then the keys; both read the same targets ---------- */
   function pointerDown(e) {
     if (!settled || !scr) return;
-    drag = { p: scr.point(e), scroll: screen === "phrases" ? PB.scroll : PM.scroll, moved: false };
+    var board = warmBoard();
+    drag = { p: scr.point(e), scroll: board ? board.scroll || 0 : screen === "phrases" ? PB.scroll : PM.scroll, moved: false };
+  }
+  /* the warm-up's match board when it can scroll, else null */
+  function warmBoard() {
+    if (screen !== "run" || !run || run.step !== "warm" || run.dialog || !run.warm || !run.warm.scrollMax) return null;
+    return Warmup.current(run.warm).kind === "match" ? run.warm : null;
   }
   function pointerMove(e) {
-    if (!drag || (screen !== "path" && screen !== "phrases")) return;
+    var board = warmBoard();
+    if (!drag || (screen !== "path" && screen !== "phrases" && !board)) return;
     var dy = scr.point(e).y - drag.p.y;
     if (Math.abs(dy) > 4) drag.moved = true;
     if (drag.moved) {
-      if (screen === "phrases") PB.scroll = clamp(Math.round(drag.scroll - dy), 0, PB.maxScroll);
+      if (board) board.scroll = clamp(Math.round(drag.scroll - dy), 0, board.scrollMax);
+      else if (screen === "phrases") PB.scroll = clamp(Math.round(drag.scroll - dy), 0, PB.maxScroll);
       else PM.scroll = clamp(Math.round(drag.scroll - dy), 0, PM.maxScroll);
       paint();
     }

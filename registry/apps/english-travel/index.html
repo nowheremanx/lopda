@@ -687,7 +687,7 @@ var LoLearn = (function () {
           rect(x + 8, y + 3, 1, 5, c); rect(x + 10, y + 1, 1, 9, c);
         }
         /* a "<" of pixels: the path's back key, so no glyph has to be in the font block */
-        if (name === "back") for (i = 0; i < 6; i++) { dot(x + 6 - i, y + 5 + i, c); dot(x + 6 - i, y + 1 + i, c); }
+        if (name === "back") for (i = 0; i < 6; i++) { rect(x + 6 - i, y + i, 2, 1, c); rect(x + 1 + i, y + 5 + i, 2, 1, c); }
         /* a tick, two dots thick, in a 10 x 8 box: the corner of an answer that was right */
         if (name === "check") for (i = 0; i < 4; i++) { rect(x + i, y + 3 + i, 2, 2, c); rect(x + 3 + i * 2, y + 6 - i * 2, 2, 2, c); rect(x + 4 + i * 2, y + 5 - i * 2, 2, 2, c); }
       }
@@ -1122,37 +1122,67 @@ var LoLearn = (function () {
 
     /* two columns to pair up; a pair found turns into a dithered blank, a wrong one is struck out for a moment.
        The longer side sets the rows, and each row shrinks (to 14 px) so a six-pair board still fits. */
+    /* m.ex: { left: [{text}], right: [{text}] }, m.matched {L0: true...}, m.wrong, m.selL / m.selR, m.scroll.
+       A pair's two keys share a row. A text too long for one line takes two on a taller row, and a board taller than
+       the screen scrolls by m.scroll (owner, 2026-11-30: a phrase cut with "..." was worse than a scroll). Returns the
+       targets, with .scrollMax (0 when it fits) and .rows ([{y, h}] on the unscrolled board, for a cursor to bring a
+       row into view). */
     function match(s, m, T) {
       T = words(T);
       var ex = m.ex || {}, left = ex.left || [], right = ex.right || [];
       var out = [], n = Math.max(left.length, right.length);
       s.clear();
-      topBar(s, m, out);
       var a = body(s, false);
-      a.y += ask(s, a, T.askMatch); a.h -= 17;
+      a.y += 17; a.h -= 17;
       var gap = 6, bw = Math.floor((a.w - 10) / 2);
-      var rows = function (g) { return Math.min(44, Math.max(1, Math.floor((a.h - g * Math.max(0, n - 1)) / Math.max(1, n)))); };
-      var bh = rows(gap);
+      var fit = function (g) { return Math.min(44, Math.max(1, Math.floor((a.h - g * Math.max(0, n - 1)) / Math.max(1, n)))); };
+      var bh = fit(gap);
       /* six pairs on the smallest screen: narrower gaps give the keys back the rows a line of text needs */
-      if (bh < 20) { gap = 3; bh = rows(gap); }
-      var total = n * bh + Math.max(0, n - 1) * gap, y0 = a.y + Math.max(0, Math.floor((a.h - total) / 2));
+      if (bh < 19) { gap = 3; bh = Math.max(19, fit(gap)); }
+      var linesOf = function (o) { return s.wrap((o && o.text) || "", bw - 10, 1).slice(0, 2); };
+      var rows = [], y = 0, i;
+      for (i = 0; i < n; i++) {
+        var two = linesOf(left[i]).length > 1 || linesOf(right[i]).length > 1;
+        rows.push({ y: y, h: two ? Math.max(bh, KEY2) : bh });
+        y += rows[i].h + gap;
+      }
+      var total = Math.max(0, y - gap), scrollMax = Math.max(0, total - a.h);
+      var sc = Math.max(0, Math.min(scrollMax, Math.round(m.scroll || 0)));
+      var y0 = a.y + (scrollMax ? -sc : Math.max(0, Math.floor((a.h - total) / 2)));
       ["L", "R"].forEach(function (side, c) {
         var list = c ? right : left;
         list.forEach(function (o, i) {
-          var b = { x: a.x + c * (bw + 10), y: y0 + i * (bh + gap), w: bw, h: bh }, id = side + i;
-          var lines = s.wrap(o.text || "", bw - 10, 1).slice(0, 2);
-          if (bh < KEY2) lines = [s.clip(o.text || "", bw - 10, 1)];
+          var row = rows[i], b = { x: a.x + c * (bw + 10), y: y0 + row.y, w: bw, h: row.h }, id = side + i;
+          if (b.y + b.h <= a.y || b.y >= a.y + a.h) return;
+          var lines = linesOf(o);
+          if (b.h < KEY2) lines = [s.clip(o.text || "", bw - 10, 1)];
           var done = m.matched && m.matched[id];
-          var st = { scale: bh >= 36 && lines.length === 1 && s.measure(o.text || "", 2) <= bw - 8 ? 2 : 1, focus: focusOn(m, id), lines: lines };
+          var st = { scale: b.h >= 36 && lines.length === 1 && s.measure(o.text || "", 2) <= bw - 8 ? 2 : 1, focus: focusOn(m, id), lines: lines };
           if (done) st.off = true;
           else if (m.wrong && m.wrong[id]) st.wrong = true;
           else if (m.selL === i && !c || m.selR === i && c) st.primary = true;
           s.choice(b, done ? "" : o.text, st);
-          /* a board with more pairs than the screen can show keeps the cells that fit as targets */
-          if (!done && b.y >= 0 && b.y + b.h <= s.H) out.push({ id: id, r: b });
+          /* only a key wholly in view answers a tap; one half under the bar is scrolled to first */
+          if (!done && b.y >= a.y && b.y + b.h <= a.y + a.h) out.push({ id: id, r: b });
         });
       });
-      return finish(s, m, T, out);
+      /* the top bar and the ask line over keys scrolled up under them, and paper under the board */
+      if (scrollMax) {
+        s.cover(0, 0, s.W, a.y); s.rect(0, 0, s.W, a.y, s.PAPER);
+        s.cover(0, a.y + a.h, s.W, s.H - a.y - a.h); s.rect(0, a.y + a.h, s.W, s.H - a.y - a.h, s.PAPER);
+        /* a thin rule where the board goes on, above or below */
+        if (sc > 0) s.rect(a.x, a.y - 2, a.w, 1, s.MID);
+        if (sc < scrollMax) s.rect(a.x, a.y + a.h + 1, a.w, 1, s.MID);
+      }
+      topBar(s, m, out);
+      ask(s, { x: a.x, y: a.y - 17, w: a.w }, T.askMatch);
+      /* the quit key first, as the other views list it */
+      out.unshift(out.pop());
+      var res = finish(s, m, T, out);
+      res.scrollMax = scrollMax;
+      res.rows = rows.map(function (r) { return { y: r.y, h: r.h }; });
+      res.view = a.h;
+      return res;
     }
 
     /* a sentence's tiles, the answer line, the bank and the check key.
@@ -1192,7 +1222,9 @@ var LoLearn = (function () {
         if (!sr) return;
         var r = { x: sr.x, y: y + sr.y, w: sr.w, h: sr.h };
         var st = { focus: focusOn(m, "slot" + i) };
-        if (m.phase === "fb") { if (m.fb && m.fb.ok) st.right = true; else st.wrong = true; }
+        /* a right sentence is told once, by the answer bar's tick: a tick on every word filled the screen (owner,
+           2026-11-30). A wrong one strikes only the words out of place. */
+        if (m.phase === "fb" && !(m.fb && m.fb.ok) && String(tiles[ti]).toLowerCase() !== String(seq[i] === undefined ? "" : seq[i]).toLowerCase()) st.wrong = true;
         s.choice(r, tiles[ti], st);
         if (m.phase !== "fb") out.push({ id: "slot" + i, r: r });
       });
@@ -4978,8 +5010,17 @@ var TITLE_COVER = (function () {
     });
   }
 
+  /* lo-title counts its tones the other way round (0 paper ... 3 ink, sdk/LO-TITLE.md), so the picture is handed over
+     flipped; drawn as is, the paper wall came out ink and the cover read dark (owner, 2026-11-30) */
+  function forTitle() {
+    draw();
+    var out = new Uint8Array(W * H);
+    for (var i = 0; i < out.length; i++) out[i] = 3 - PX[i];
+    return out;
+  }
+
   draw();
-  return { W: W, H: H, pixels: function () { draw(); return PX; }, draw: draw };
+  return { W: W, H: H, pixels: function () { draw(); return PX; }, forTitle: forTitle, draw: draw };
 })();
 if (typeof module !== "undefined") module.exports = TITLE_COVER;
 </script>
@@ -5651,12 +5692,24 @@ if (typeof module !== "undefined") module.exports = TITLE_COVER;
       return out;
     }
     if (cur.kind === "match") {
+      var w = run.warm, fm = /^[LR](\d+)$/.exec(run.keys && run.focus || "");
+      /* the cursor's row is brought into view (the rows of the last paint; the first paint has none and starts at 0) */
+      if (fm && w.rows && w.rows[+fm[1]]) {
+        var row = w.rows[+fm[1]];
+        if (row.y < (w.scroll || 0)) w.scroll = row.y;
+        else if (row.y + row.h > (w.scroll || 0) + w.view) w.scroll = row.y + row.h - w.view;
+      }
+      w.scroll = clamp(Math.round(w.scroll || 0), 0, w.scrollMax || 0);
       m = {
-        ex: { left: run.warm.left, right: run.warm.right },
-        matched: run.warm.matched, wrong: run.warm.wrong, selL: run.warm.selL, selR: run.warm.selR,
+        ex: { left: w.left, right: w.right }, scroll: w.scroll,
+        matched: w.matched, wrong: w.wrong, selL: w.selL, selR: w.selR,
         total: playTotal(), done: playDone(), keys: run.keys, focus: run.focus, dialog: run.dialog
       };
-      return LoLearn.views.match(scr, m, TT);
+      out = LoLearn.views.match(scr, m, TT);
+      /* the board may be taller than the screen: a long phrase takes two lines and the board scrolls (kit 0.2.0) */
+      w.scrollMax = out.scrollMax || 0; w.rows = out.rows || null; w.view = out.view || 0;
+      if (w.scroll > w.scrollMax) { w.scroll = w.scrollMax; return warmView(); }
+      return out;
     }
     return [];
   }
@@ -6157,9 +6210,9 @@ if (typeof module !== "undefined") module.exports = TITLE_COVER;
       titleCanvas.style.height = "100%";
       titleCanvas.setAttribute("aria-label", titleLabel(items, note));
       document.getElementById("stage").appendChild(titleCanvas);
-      var art = (typeof TITLE_COVER !== "undefined") ? { w: TITLE_COVER.W, h: TITLE_COVER.H, px: TITLE_COVER.pixels() } : null;
+      var art = (typeof TITLE_COVER !== "undefined") ? { w: TITLE_COVER.W, h: TITLE_COVER.H, px: TITLE_COVER.forTitle() } : null;
       titleMenu = LoTitle.mount(titleCanvas, {
-        layout: "card", menu: "buttons",
+        layout: "card", menu: "buttons", theme: "light",
         art: art,
         title: { text: TXT.title },
         items: items,
@@ -6643,14 +6696,22 @@ if (typeof module !== "undefined") module.exports = TITLE_COVER;
   /* ---------- touch first, then the keys; both read the same targets ---------- */
   function pointerDown(e) {
     if (!settled || !scr) return;
-    drag = { p: scr.point(e), scroll: screen === "phrases" ? PB.scroll : PM.scroll, moved: false };
+    var board = warmBoard();
+    drag = { p: scr.point(e), scroll: board ? board.scroll || 0 : screen === "phrases" ? PB.scroll : PM.scroll, moved: false };
+  }
+  /* the warm-up's match board when it can scroll, else null */
+  function warmBoard() {
+    if (screen !== "run" || !run || run.step !== "warm" || run.dialog || !run.warm || !run.warm.scrollMax) return null;
+    return Warmup.current(run.warm).kind === "match" ? run.warm : null;
   }
   function pointerMove(e) {
-    if (!drag || (screen !== "path" && screen !== "phrases")) return;
+    var board = warmBoard();
+    if (!drag || (screen !== "path" && screen !== "phrases" && !board)) return;
     var dy = scr.point(e).y - drag.p.y;
     if (Math.abs(dy) > 4) drag.moved = true;
     if (drag.moved) {
-      if (screen === "phrases") PB.scroll = clamp(Math.round(drag.scroll - dy), 0, PB.maxScroll);
+      if (board) board.scroll = clamp(Math.round(drag.scroll - dy), 0, board.scrollMax);
+      else if (screen === "phrases") PB.scroll = clamp(Math.round(drag.scroll - dy), 0, PB.maxScroll);
       else PM.scroll = clamp(Math.round(drag.scroll - dy), 0, PM.maxScroll);
       paint();
     }
