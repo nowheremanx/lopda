@@ -16,6 +16,7 @@ const SRC = {
   play: read("registry", "apps", "english-travel", "src", "play.js"),
   drill: read("registry", "apps", "english-travel", "src", "drill.js"),
   scenes: read("registry", "apps", "english-travel", "src", "scenes.js"),
+  warmup: read("registry", "apps", "english-travel", "src", "warmup.js"),
   savedoc: read("registry", "apps", "english-travel", "src", "savedoc.js"),
   unittest: read("registry", "apps", "english-travel", "src", "unittest.js")
 };
@@ -24,7 +25,7 @@ const FONT = JSON.parse(read("sdk", "fonts", "lopix12.json"));
 function context() {
   const ctx = vm.createContext({ console, atob: (s) => Buffer.from(s, "base64").toString("binary"), devicePixelRatio: 2 });
   ctx.window = ctx;
-  for (const key of ["learn", "course", "play", "drill", "scenes", "savedoc", "unittest"]) {
+  for (const key of ["learn", "course", "play", "drill", "scenes", "warmup", "savedoc", "unittest"]) {
     vm.runInContext(SRC[key], ctx, { filename: key + ".js" });
   }
   return ctx;
@@ -37,6 +38,7 @@ const Play = C.Play;
 const Drill = C.Drill;
 const LoLearn = C.LoLearn;
 const Scenes = C.Scenes;
+const Warmup = C.Warmup;
 const SaveDoc = C.SaveDoc;
 const UnitTest = C.UnitTest;
 const LESSONS = COURSE.lessons;
@@ -661,6 +663,54 @@ test("save reader: junk is dropped, a newer save is never written, an unreadable
     assert.deepEqual(plain(r.doc), plain(SaveDoc.blank()));
   }
   assert.equal(SaveDoc.V, 1);
+});
+
+/* ---------- the warm-up ---------- */
+
+test("warm-up: every lesson's teach items are cards, then one match board, then the scene", () => {
+  for (const lesson of LESSONS) {
+    assert.ok(lesson.teach.length >= 3 && lesson.teach.length <= 6, lesson.id + ": " + lesson.teach.length + " teach items");
+    const w = Warmup.start(lesson, 11, false);
+    assert.deepEqual(plain(w.cards), plain(lesson.teach), lesson.id + ": one card per teach item");
+    assert.equal(w.total, lesson.teach.length + 1, lesson.id + ": the cards plus the match board");
+    assert.equal(w.skip, false);
+    assert.equal(w.phase, "card");
+    assert.equal(Warmup.current(w).kind, "card");
+    assert.deepEqual(plain(w.left.map((x) => x.text)), lesson.teach.map((t) => t.en), lesson.id + ": English keeps teaching order");
+    assert.deepEqual(plain(w.right.map((x) => x.key)).sort(), plain(w.left.map((x) => x.key)).sort());
+
+    const again = Warmup.start(lesson, 11, true);
+    assert.deepEqual(plain(again.right), plain(w.right), lesson.id + ": the seed shuffles the Chinese the same way");
+    assert.equal(again.skip, true, lesson.id + ": a done lesson may skip");
+
+    for (let i = 0; i < lesson.teach.length; i++) {
+      assert.equal(Warmup.current(w).kind, "card");
+      Warmup.nextCard(w);
+    }
+    assert.equal(w.phase, "match");
+    assert.equal(w.at, lesson.teach.length);
+    assert.equal(Warmup.current(w).kind, "match");
+
+    const wrongAt = w.right.findIndex((r) => r.key !== w.left[0].key);
+    assert.equal(Warmup.select(w, "L", 0).kind, "select");
+    assert.equal(Warmup.select(w, "R", wrongAt).kind, "wrong", lesson.id + ": a wrong pair is marked");
+    assert.equal(Warmup.matchedCount(w), 0);
+    Warmup.clearWrong(w);
+    assert.equal(w.selL, -1);
+    assert.equal(w.selR, -1);
+
+    for (let i = 0; i < w.left.length; i++) {
+      const j = w.right.findIndex((r) => r.key === w.left[i].key);
+      assert.equal(Warmup.select(w, "L", i).kind, "select");
+      assert.equal(Warmup.select(w, "R", j).kind, "match", lesson.id + ": pair " + i + " matches");
+    }
+    assert.ok(Warmup.allMatched(w));
+    assert.equal(Warmup.matchedCount(w), w.left.length);
+  }
+  const none = Warmup.start({ teach: [] }, 1, true);
+  assert.equal(none.phase, "match");
+  assert.equal(none.total, 1);
+  assert.equal(none.skip, false, "nothing to skip when there are no cards");
 });
 
 /* ---------- the unit 4 checkpoint ---------- */

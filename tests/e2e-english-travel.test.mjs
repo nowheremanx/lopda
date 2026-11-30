@@ -1,6 +1,6 @@
 // English for Travel (registry/apps/english-travel) in the dev harness, at the smallest handheld screen,
-// 331 x 359, and at 390 x 844: the title opens the path and the phrasebook, 4-1's tip pad and drill reach
-// the photo card, 4-2's menu rows and 4-3's receipt and percentage tip are tapped, 4-4 reaches its photo card,
+// 331 x 359, and at 390 x 844: the title opens the path and the phrasebook, every lesson passes its warm-up
+// (cards then match), 4-1's tip pad and drill reach the photo card, 4-2's menu rows and 4-3's receipt and percentage tip are tapped, 4-4 reaches its photo card,
 // the unit checkpoint ends on its badge, and the review asks due phrases by meaning, fill and order. It also
 // watches the save (v:2 is never written over, an unreadable save is left alone).
 // Needs Playwright, which the repo does not depend on, so this test skips without it:
@@ -150,9 +150,39 @@ async function answerRight(frame, s) {
   assert.fail("unknown view " + ex.view);
 }
 
+/* the warm-up: every card's continue key (after the 400 ms guard), then every English/Chinese pair */
+async function driveWarm(frame, s, opt = {}) {
+  let cards = 0;
+  for (let i = 0; i < 80; i++) {
+    s = await state(frame);
+    if (s.step !== "warm") return s;
+    const list = await targets(frame);
+    if (opt.onWarm) await opt.onWarm(s, list);
+    if (s.warm.phase === "card") {
+      assert.equal(s.warm.at, cards, "the card index follows the cards shown");
+      assert.ok(s.warm.at < s.warm.cards);
+      cards++;
+      await sleep(430);                 /* the warm card's 400 ms guard, kept as on the handheld */
+      await tapTarget(frame, "next");
+    } else {
+      assert.equal(s.warm.phase, "match");
+      for (let li = 0; li < s.warm.left.length; li++) {
+        const ri = s.warm.right.findIndex((r) => r.key === s.warm.left[li].key);
+        assert.ok(ri >= 0, "a Chinese key for " + s.warm.left[li].text);
+        await tapTarget(frame, "L" + li);
+        await tapTarget(frame, "R" + ri);
+      }
+      await frame.waitForFunction(() => window.__et.state().step === "play", null, { timeout: 5000 });
+      return state(frame);
+    }
+  }
+  assert.fail("the warm-up did not reach the scene");
+}
+
 /* play one lesson from its first line to its photo card. opt.freePick(s) chooses a free key;
    opt.onState(s) sees every state before the tap (receipts, menu rows, ...) */
 async function playToPhoto(frame, w, h, opt = {}) {
+  let warmSeen = false;
   for (let i = 0; i < 200; i++) {
     const s = await state(frame);
     assert.equal(s.screen, "run", "the lesson runs");
@@ -162,7 +192,9 @@ async function playToPhoto(frame, w, h, opt = {}) {
     tappableTargets(list, s.lesson + " " + s.step + " " + s.phase);
     if (s.step === "photo") return s;
     if (opt.onState) await opt.onState(s);
+    if (s.step === "warm") { warmSeen = true; await driveWarm(frame, s, opt); continue; }
     if (s.step === "play") {
+      assert.ok(warmSeen, "the lesson passed through its warm-up before the scene");
       if (s.phase === "line" || s.phase === "oops") { await tapTarget(frame, s.receipt ? "receipt" : "next"); continue; }
       if (s.phase === "choice") { await tapTarget(frame, "opt" + s.answer); continue; }
       if (s.phase === "free") {
@@ -243,8 +275,22 @@ test("english-travel: 4-1 at 331 x 359: No tip, the drill, the photo card, then 
   await openFromTitle(frame, "learn");
   assert.equal((await state(frame)).screen, "path");
   await tapTarget(frame, "n0");
+  const opening = await state(frame);
+  assert.deepEqual([opening.step, opening.warm.phase, opening.warm.cards], ["warm", "card", 6], "4-1 opens on its six warm cards");
+  let warmCards = 0, warmMatch = false;
   let s = await playToPhoto(frame, 331, 359, {
     lesson: "u4-1",
+    onWarm: (st, list) => {
+      if (st.warm.phase === "card") {
+        warmCards = Math.max(warmCards, st.warm.at + 1);
+        if (st.warm.at === 0) assert.ok(!list.some((x) => x.id === "skip"), "a first run has no Skip key");
+      } else {
+        warmMatch = true;
+        assert.equal(st.warm.matched, 0, "the board starts unpaired");
+        assert.equal(st.warm.left.length, 6);
+        assert.equal(st.warm.right.length, 6);
+      }
+    },
     onFree: async (st) => {
       if (st.labels.indexOf("No tip") < 0 || st.focus === "opt0") return;
       assert.equal(st.keys, false, "no cursor is shown at first");
@@ -257,6 +303,8 @@ test("english-travel: 4-1 at 331 x 359: No tip, the drill, the photo card, then 
     },
     freePick: (x) => x.labels.indexOf("No tip")
   });
+  assert.equal(warmCards, 6, "all six cards were shown before the scene");
+  assert.equal(warmMatch, true, "the match board came after the cards");
   assert.equal(s.phase, "photo");
   assert.equal(s.photo.title, "Ordering coffee");
   assert.equal(s.photo.line, "4 new phrases");
@@ -280,6 +328,34 @@ test("english-travel: 4-1 at 331 x 359: No tip, the drill, the photo card, then 
   assert.equal((await state(frame)).screen, "phrases", "a tap on a phrase speaks it and stays");
   await tapTarget(frame, "back");
   await frame.waitForFunction(() => window.__et.state().screen === "title", null, { timeout: 5000 });
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("english-travel: replaying a done lesson offers Skip on the first warm card", { skip, timeout: 90000 }, async (t) => {
+  const { p, errors } = await open(t, 331, 359);
+  const frame = await seed(p, {
+    v: 1, srs: { boxes: {}, days: { last: "", streak: 0 } },
+    prog: { les: ["u4-1"], goal: { day: "", n: 0 }, log: [] }, picks: {}, seen: ["u4-1"]
+  });
+  await openFromTitle(frame, "learn");
+  await tapTarget(frame, "n0");
+  const s = await state(frame);
+  assert.deepEqual([s.step, s.warm.phase, s.warm.at, s.warm.skip], ["warm", "card", 0, true], "a done lesson may skip its warm-up");
+  const skipTarget = (await targets(frame)).find((x) => x.id === "skip");
+  assert.ok(skipTarget, "the first card carries Skip");
+  assert.ok(skipTarget.r.h >= 43.5, "Skip is a 44 px target");
+  /* B on a warm card opens the lesson's own quit dialog, and Stay returns to the card */
+  await p.keyboard.press("z");
+  await frame.waitForFunction(() => window.__et.state().dialog, null, { timeout: 5000 });
+  assert.ok((await targets(frame)).some((x) => x.id === "dlg0"));
+  await tapTarget(frame, "dlg0");
+  let back = await state(frame);
+  assert.deepEqual([back.step, back.dialog, back.warm.at], ["warm", false, 0], "Stay keeps the warm card");
+  await sleep(430);
+  await tapTarget(frame, "skip");
+  await frame.waitForFunction(() => window.__et.state().step === "play", null, { timeout: 5000 });
+  const play = await state(frame);
+  assert.deepEqual([play.step, play.lesson, play.phase], ["play", "u4-1", "line"], "Skip goes straight to the scene");
   assert.deepEqual(errors, [], "no page errors");
 });
 
