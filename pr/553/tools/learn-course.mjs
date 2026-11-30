@@ -19,8 +19,10 @@
 //
 // A scene line is the picture acting, not a sentence: {who: "scene", act: "serve", show: [...]}. `show` names
 // the dishes the meal puts on the table, a pick key ("drink", "starter", "main", "dessert") or a literal
-// {"item": "<dish>"} from Scenes.dishes (the 4-4 tray). It has no en/zh and is not a drill or phrase target;
-// it counts as one of the lesson's 4-20 lines, since it is one more tap in the scene.
+// {"item": "<dish>"} from Scenes.dishes (the 4-4 tray). A pick key must be one a menu can fill: a free line's
+// option with an item, in this lesson or an earlier one of the same unit. It has no en/zh and is not a drill or
+// phrase target; act "serve" belongs to these lines alone (not to a spoken line or an option), and a scene line
+// counts as one of the lesson's 4-20 lines, since it is one more tap in the scene.
 //
 // Usage: node tools/learn-course.mjs <appDir> [--check]
 //   --check   check only, write nothing; exit 1 when src/course-data.js or course/ids.json is not what a run
@@ -42,6 +44,49 @@ const DRILL_TYPES = new Set(["meaning", "english", "fill", "order", "listen"]);
 const FREE_NAMES = new Set(["tip", "menu"]);
 /* the dishes a scene line may name by pick key; a literal dish is {"item": "<name>"} from Scenes.dishes */
 const SHOW_KEYS = new Set(["drink", "starter", "main", "dessert"]);
+/* play.js's courseOf: the notebook key a free line's English title stands for */
+const COURSE_OF = { "drinks": "drink", "starters": "starter", "main course": "main", "steak": "steak", "desserts": "dessert" };
+function pickKeyOf(line) {
+  const en = String((line && line.en) || "").toLowerCase();
+  if (COURSE_OF[en]) return COURSE_OF[en];
+  return (en.split(/\s+/)[0] || "");
+}
+function courseNo(lesson) {
+  const m = /-(\d+)$/.exec(String((lesson && lesson.id) || ""));
+  return m ? Number(m[1]) : 0;
+}
+function eachLine(list, fn) {
+  (Array.isArray(list) ? list : []).forEach((l) => {
+    if (!isObj(l)) return;
+    fn(l);
+    eachOption(l.options, fn);
+  });
+}
+function eachOption(list, fn) {
+  (Array.isArray(list) ? list : []).forEach((o) => {
+    if (!isObj(o)) return;
+    if (Array.isArray(o.more)) eachOption(o.more, fn);
+    if (Array.isArray(o.then)) eachLine(o.then, fn);
+  });
+}
+/* the notebook keys this lesson can hold: a menu line's option with an item, in this lesson or an earlier one of
+   the same unit (4-2's order is on 4-3's bill because 4-3 comes later) */
+function producedPicks(lessons, lesson) {
+  const out = new Set(), n = courseNo(lesson);
+  if (!isObj(lesson) || lesson.unit === undefined) return out;
+  for (const l of lessons) {
+    if (!isObj(l) || l.unit !== lesson.unit) continue;
+    const ln = courseNo(l);
+    if (ln < 1 || ln > n) continue;
+    eachLine(l.lines, (line) => {
+      if (line.free === undefined || typeof line.en !== "string") return;
+      const key = pickKeyOf(line);
+      const opts = Array.isArray(line.options) ? line.options : [];
+      if (key && opts.some((o) => isObj(o) && typeof o.item === "string" && o.item)) out.add(key);
+    });
+  }
+  return out;
+}
 const CAST_NAME = /^[a-z][a-z0-9_-]*$/;
 const NUMBER_TOKEN = /^\d+(?:st|nd|rd|th|s)?$/;
 
@@ -67,6 +112,8 @@ const GLYPHS = JSON.parse(readFileSync(join(ROOT, "sdk", "fonts", "lopix12.json"
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const len = (s) => Array.from(String(s)).length;
+/* a sentence's key, as drill.js's textKey: trimmed, spaces folded, lowercased (Chinese has no case) */
+const textKey = (s) => String(s === undefined || s === null ? "" : s).replace(/\s+/g, " ").trim().toLowerCase();
 
 /* The words of an English text, lowercased, with the contractions split as the design asks:
    can't -> can, not; it's -> it, is; I'll -> i, will; that's -> that, is; let's -> let, us. */
@@ -237,6 +284,7 @@ function checkOption(ctx, where, opt, extras) {
     }
   }
   checkAct(ctx, where, opt.act);
+  if (opt.act === "serve") fail(ctx.file, ctx.id, `${where}.act`, 'act "serve" is the meal arriving: only a {who: "scene"} line may use it');
   if (opt.react !== undefined) {
     const rw = `${where}.react`;
     if (!isObj(opt.react)) fail(ctx.file, ctx.id, rw, "must be {who, en, zh}");
@@ -297,8 +345,12 @@ function checkSceneLine(ctx, where, line, info) {
     const sw = `${where}.show[${i}]`;
     if (typeof s === "string") {
       if (!SHOW_KEYS.has(s)) { fail(ctx.file, ctx.id, sw, `"${s}" is not a pick key (${[...SHOW_KEYS].join(", ")})`); return; }
-      if (seen.has(s)) fail(ctx.file, ctx.id, sw, `"${s}" is listed twice`);
+      if (seen.has(s)) { fail(ctx.file, ctx.id, sw, `"${s}" is listed twice`); return; }
       seen.add(s);
+      /* the learner can only carry a dish into this line if a menu earlier in the unit (or this lesson) filled it */
+      if (ctx.pickKeys && !ctx.pickKeys.has(s)) {
+        fail(ctx.file, ctx.id, sw, `"${s}" is never on the menu here: no free line with an item for it in this lesson or an earlier one of the unit`);
+      }
       return;
     }
     if (!isObj(s)) { fail(ctx.file, ctx.id, sw, 'must be a pick key or {"item": "<dish>"}'); return; }
@@ -321,6 +373,8 @@ function checkLineObject(ctx, where, line, extras, info) {
     info.scene = line.who === "scene";
   }
   if (line.who === "scene") { checkSceneLine(ctx, where, line, info); return; }
+  /* the meal arriving is the picture's own moment, never a line someone says */
+  if (line.act === "serve") fail(ctx.file, ctx.id, `${where}.act`, 'act "serve" is the meal arriving: only a {who: "scene"} line may use it');
   if (typeof line.who !== "string" || !ctx.cast.has(line.who)) {
     fail(ctx.file, ctx.id, `${where}.who`, `"${line.who}" is not "you" or a cast member`);
   }
@@ -429,19 +483,22 @@ function checkDrill(ctx, wordList) {
     if (d.type === "fill" && lineOk && !ctx.lineInfo[d.line].hasGap) {
       fail(ctx.file, ctx.id, where, "fill needs a gap on its line");
     }
-    /* Chinese -> English: the line and two other sentences of the lesson (never its own, never one that means
-       the same) must exist, or the app cannot show three keys with one right answer */
+    /* Chinese -> English: the line and two other sentences of the lesson, with an English AND a Chinese of their
+       own (drill.js's englishOptions drops a key whose sentence or meaning repeats one already offered), so the
+       app really gets three keys with one right answer */
     if (d.type === "english" && lineOk) {
       const target = ctx.lesson.lines[d.line] || {};
-      const others = new Set();
+      const en = new Set([textKey(target.en)]), zh = new Set([textKey(target.zh)]);
+      let others = 0;
       ctx.lines.forEach((l, li) => {
         if (li === d.line || !isObj(l) || l.free !== undefined) return;
         if (typeof l.en !== "string" || !l.en || typeof l.zh !== "string" || !l.zh) return;
-        if (l.en.toLowerCase() === String(target.en || "").toLowerCase()) return;
-        if (l.zh === target.zh) return;
-        others.add(l.en);
+        const ke = textKey(l.en), kz = textKey(l.zh);
+        if (en.has(ke) || zh.has(kz)) return;
+        en.add(ke); zh.add(kz);
+        others += 1;
       });
-      if (others.size < 2) fail(ctx.file, ctx.id, where, `english needs two other lines with a different English and Chinese (this lesson has ${others.size})`);
+      if (others < 2) fail(ctx.file, ctx.id, where, `english needs two other lines with a different English and a different Chinese (this lesson has ${others})`);
     }
     if (d.word !== undefined) {
       const ww = `${where}.word`;
@@ -974,6 +1031,7 @@ function main(argv) {
       file: lesson.__file, id: typeof lesson.id === "string" ? lesson.id : "-", lesson,
       cast: new Set(["you"]), acts: new Set(), actsValid: false, spots: false, sceneName: lesson.scene,
       lessonWords: new Set(), lines: [], lineInfo: [], dishes: new Set(dishes),
+      pickKeys: producedPicks(lessons, lesson),
     };
     checkLesson(ctx, scenes, reportRows);
   }
