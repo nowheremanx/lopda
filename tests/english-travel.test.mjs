@@ -15,14 +15,16 @@ const SRC = {
   course: read("registry", "apps", "english-travel", "src", "course-data.js"),
   play: read("registry", "apps", "english-travel", "src", "play.js"),
   drill: read("registry", "apps", "english-travel", "src", "drill.js"),
-  scenes: read("registry", "apps", "english-travel", "src", "scenes.js")
+  scenes: read("registry", "apps", "english-travel", "src", "scenes.js"),
+  savedoc: read("registry", "apps", "english-travel", "src", "savedoc.js"),
+  unittest: read("registry", "apps", "english-travel", "src", "unittest.js")
 };
 const FONT = JSON.parse(read("sdk", "fonts", "lopix12.json"));
 
 function context() {
   const ctx = vm.createContext({ console, atob: (s) => Buffer.from(s, "base64").toString("binary"), devicePixelRatio: 2 });
   ctx.window = ctx;
-  for (const key of ["learn", "course", "play", "drill", "scenes"]) {
+  for (const key of ["learn", "course", "play", "drill", "scenes", "savedoc", "unittest"]) {
     vm.runInContext(SRC[key], ctx, { filename: key + ".js" });
   }
   return ctx;
@@ -35,6 +37,8 @@ const Play = C.Play;
 const Drill = C.Drill;
 const LoLearn = C.LoLearn;
 const Scenes = C.Scenes;
+const SaveDoc = C.SaveDoc;
+const UnitTest = C.UnitTest;
 const LESSONS = COURSE.lessons;
 
 /* the same 331 x 359 stage as tests/lo-learn.test.mjs: a 165 x 179 LCD with the real letters */
@@ -362,9 +366,14 @@ test("scenes: every act the course names exists and draws in the four tones", ()
   }
 });
 
-/* ---------- lengths at the smallest screen ---------- */
+test("path: the English unit signs ('1 Arrival · Soon') fit the 165 px LCD", () => {
+  const names = ["1 Arrival · Soon", "2 Transit · Soon", "3 Hotel · Soon", "4 Eating", "5 Shops · Soon", "6 Trouble · Soon"];
+  for (const name of names) {
+    assert.ok(UI.measure(name, 1) <= UI.column().w - 12, name + " is " + UI.measure(name, 1) + " px");
+  }
+});
 
-/* Every text the app can draw, with the room it has. A speech box shows two lines of English and two of Chinese
+/* ---------- lengths at the smallest screen ---------- *//* Every text the app can draw, with the room it has. A speech box shows two lines of English and two of Chinese
    at 165 x 179; a key shows two. Three wrapped lines is the most a screen region can hold without a scroll, and
    a tip is read on its own card, so it may run to six. */
 function allTexts(lesson) {
@@ -580,6 +589,12 @@ test("drill: every lesson builds every question, and each type checks a right an
     }
   }
   assert.deepEqual([...seen].sort(), ["fill", "listen", "meaning", "order", "reply"]);
+  /* 4-3's order question is eight words in the dialogue, too long for the smallest build screen:
+     it asks the line's own phrase ("Can we get the check, please?"), which fits */
+  const u43 = LESSONS.find((l) => l.id === "u4-3");
+  const orderEx = Drill.build(u43, 8).find((ex) => ex.type === "order");
+  assert.equal(orderEx.sentence, "Can we get the check, please?");
+  assert.ok(orderEx.seq.length <= 7);
 });
 
 test("drill: the session asks the missed questions once more at the end, then ends", () => {
@@ -601,4 +616,99 @@ test("drill: the session asks the missed questions once more at the end, then en
     assert.equal(s.count(), base + 1);
     assert.equal(s.misses().length, 1);
   }
+});
+
+/* ---------- the save reader ---------- */
+
+test("save reader: junk is dropped, a newer save is never written, an unreadable load is blank", () => {
+  const order = LESSONS.map((l) => l.id).concat(["u4-test"]);
+  const ids = LESSONS.map((l) => l.id);
+  const junk = SaveDoc.load({
+    v: 1,
+    srs: { boxes: { "u4-1.1": [1, "2026-11-30"], nope: ["x"], "u4-1.2": [9, "2026-02-31"] }, days: { last: "bad", streak: "x" } },
+    prog: { les: [1, "u4-1", "ghost", "u4-test", "u4-1"], goal: { day: "2026-02-31", n: -1 }, log: ["2026-13-01", "2026-11-30", "2026-11-30"] },
+    picks: { u4: { drink: "water", bad: 3, tip: "20%" }, x: { drink: "water" }, u5: "no" },
+    seen: ["u4-1", "ghost", 1, "u4-1"]
+  }, false, order, ids);
+  assert.equal(junk.newer, false);
+  assert.equal(junk.unreadable, false);
+  assert.equal(junk.canWrite, true);
+  const doc = plain(junk.doc);
+  assert.deepEqual(doc.srs.boxes, { "u4-1.1": [1, "2026-11-30"] });
+  assert.deepEqual(doc.srs.days, { last: "", streak: 0 });
+  assert.deepEqual(doc.prog.les, ["u4-1", "u4-test"]);
+  assert.deepEqual(doc.prog.goal, { day: "", n: 0 });
+  assert.deepEqual(doc.prog.log, ["2026-11-30"]);
+  assert.deepEqual(doc.picks, { u4: { drink: "water", tip: "20%" } });
+  assert.deepEqual(doc.seen, ["u4-1"]);
+
+  /* v:2 is read as far as this build knows, but canWrite false means save() never overwrites it */
+  const newer = SaveDoc.load({ v: 2, srs: { boxes: { "u4-1.1": [2, "2026-12-01"] } }, prog: { les: ["u4-1"] }, picks: {}, seen: ["u4-1"] },
+    false, order, ids);
+  assert.equal(newer.newer, true);
+  assert.equal(newer.canWrite, false, "a newer save is never written over");
+  assert.deepEqual(plain(newer.doc.prog.les), ["u4-1"], "it is still read");
+
+  const failed = SaveDoc.load({ v: 1, picks: { u4: { drink: "water" } } }, true, order, ids);
+  assert.equal(failed.unreadable, true);
+  assert.equal(failed.canWrite, false, "a load that failed is never written over");
+  assert.deepEqual(plain(failed.doc), plain(SaveDoc.blank()));
+
+  for (const junkValue of [null, undefined, "text", 4, []]) {
+    const r = SaveDoc.load(junkValue, false, order, ids);
+    assert.equal(r.newer, false);
+    assert.equal(r.canWrite, true);
+    assert.deepEqual(plain(r.doc), plain(SaveDoc.blank()));
+  }
+  assert.equal(SaveDoc.V, 1);
+});
+
+/* ---------- the unit 4 checkpoint ---------- */
+
+test("unit test: 4-1's whole scene and 4-3's checkout, a choice at every learner line, a miss stays", () => {
+  const state = UnitTest.start(COURSE, 7);
+  const steps = state.steps;
+  assert.ok(state.total > 10, "the checkpoint has both scenes");
+  assert.equal(steps[0].lesson, "u4-1");
+  assert.equal(steps[0].kind, "line", "the barista opens 4-1");
+  assert.ok(!steps.some((s) => s.kind === "free"), "no free screen (the tip pad is skipped)");
+
+  const first = LESSONS.find((l) => l.id === "u4-1");
+  const you = (l) => l.lines.filter((line) => line.who === "you" && !line.free).map((line) => line.en);
+  const firstChoice = steps.filter((s) => s.lesson === "u4-1" && s.kind === "choice").map((s) => s.en);
+  assert.deepEqual(plain(firstChoice), you(first), "every learner's line in 4-1 is a choice");
+  assert.deepEqual(plain(steps.filter((s) => s.lesson === "u4-1").map((s) => s.en).filter(Boolean)),
+    first.lines.filter((l) => !l.free).map((l) => l.en), "4-1's whole scene, minus its free tip line");
+
+  const last = LESSONS.find((l) => l.id === "u4-3");
+  const third = steps.filter((s) => s.lesson === "u4-3");
+  assert.deepEqual(plain(third.map((s) => s.en)), last.lines.slice(0, UnitTest.CHECK_LINES).map((l) => l.en), "4-3's checkout lines 0-3 only");
+  assert.deepEqual(plain(third.filter((s) => s.kind === "choice").map((s) => s.en)), you(last).slice(0, 2), "both learner lines are choices");
+  assert.equal(third.find((s) => s.actNow === "check").en, "Sure. Here you go.", "the receipt is on the check line");
+
+  for (const s of steps.filter((x) => x.kind === "choice")) {
+    assert.ok(s.choices.length === 2 || s.choices.length === 3, s.en + ": 2-3 keys");
+    assert.equal(s.choices[s.answer], s.en, s.en + ": the right key is an answer");
+    assert.equal(new Set(s.choices).size, s.choices.length, s.en + ": no duplicate keys");
+  }
+
+  const st = UnitTest.start(COURSE, 7);
+  while (UnitTest.current(st).kind === "line") UnitTest.answer(st, 0);
+  const cur = UnitTest.current(st);
+  assert.equal(cur.kind, "choice");
+  const at = st.at;
+  const wrong = (cur.answer + 1) % cur.choices.length;
+  assert.equal(UnitTest.answer(st, wrong).ok, false);
+  assert.equal(st.at, at, "a wrong key repeats the step");
+  assert.equal(UnitTest.current(st), cur, "and the same question");
+  assert.equal(UnitTest.answer(st, cur.answer).ok, true);
+  assert.equal(st.at, at + 1, "the right key advances");
+
+  let guard = 0;
+  while (!UnitTest.done(st) && guard++ < 100) {
+    const c = UnitTest.current(st);
+    UnitTest.answer(st, c.kind === "choice" ? c.answer : 0);
+  }
+  assert.ok(UnitTest.done(st), "the checkpoint can be completed");
+  assert.equal(UnitTest.current(st).kind, "end");
 });

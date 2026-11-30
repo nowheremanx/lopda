@@ -1,7 +1,8 @@
 // English for Travel (registry/apps/english-travel) in the dev harness, at the smallest handheld screen,
-// 331 x 359, and at 390 x 844: the title opens the path and the phrasebook, a whole lesson 4-1 is played to
-// its photo card by taps (No tip, then Custom tip -> $10), the phrasebook lists the lesson's phrases and
-// scrolls under a finger, and the daily review asks due phrases by meaning, fill and order and saves their boxes.
+// 331 x 359, and at 390 x 844: the title opens the path and the phrasebook, 4-1's tip pad and drill reach
+// the photo card, 4-2's menu rows and 4-3's receipt and percentage tip are tapped, 4-4 reaches its photo card,
+// the unit checkpoint ends on its badge, and the review asks due phrases by meaning, fill and order. It also
+// watches the save (v:2 is never written over, an unreadable save is left alone).
 // Needs Playwright, which the repo does not depend on, so this test skips without it:
 //   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-english-travel.test.mjs
 import { test, before, after } from "node:test";
@@ -111,6 +112,14 @@ function insideTargets(list, w, h) {
   }
 }
 
+/* every canvas target but the top bar's quit/back (and the full-screen anywhere) is a 44 css px finger target */
+function tappableTargets(list, where) {
+  for (const x of list) {
+    if (x.id === "quit" || x.id === "back" || x.id === "anywhere") continue;
+    assert.ok(x.r.h >= 43.5, `${where}: ${x.id} is ${Math.round(x.r.h)} px tall (need 44)`);
+  }
+}
+
 /* one exercise, answered right by taps */
 async function answerRight(frame, s) {
   const ex = s.ex;
@@ -141,18 +150,24 @@ async function answerRight(frame, s) {
   assert.fail("unknown view " + ex.view);
 }
 
-/* play 4-1 from its first line to its photo card; freePick(names) picks one of a free screen's labels */
-async function playToPhoto(frame, w, h, freePick) {
-  for (let i = 0; i < 120; i++) {
+/* play one lesson from its first line to its photo card. opt.freePick(s) chooses a free key;
+   opt.onState(s) sees every state before the tap (receipts, menu rows, ...) */
+async function playToPhoto(frame, w, h, opt = {}) {
+  for (let i = 0; i < 200; i++) {
     const s = await state(frame);
-    assert.deepEqual([s.screen, s.lesson], ["run", "u4-1"], "the lesson runs");
-    insideTargets(await targets(frame), w, h);
+    assert.equal(s.screen, "run", "the lesson runs");
+    if (opt.lesson) assert.equal(s.lesson, opt.lesson, "the lesson is " + opt.lesson);
+    const list = await targets(frame);
+    insideTargets(list, w, h);
+    tappableTargets(list, s.lesson + " " + s.step + " " + s.phase);
     if (s.step === "photo") return s;
+    if (opt.onState) await opt.onState(s);
     if (s.step === "play") {
-      if (s.phase === "line" || s.phase === "oops") { await tapTarget(frame, "next"); continue; }
+      if (s.phase === "line" || s.phase === "oops") { await tapTarget(frame, s.receipt ? "receipt" : "next"); continue; }
       if (s.phase === "choice") { await tapTarget(frame, "opt" + s.answer); continue; }
       if (s.phase === "free") {
-        const at = freePick(s.labels);
+        if (opt.onFree) await opt.onFree(s, list);
+        const at = opt.freePick ? opt.freePick(s) : 0;
         assert.ok(at >= 0, "a key for the free screen " + JSON.stringify(s.labels));
         await tapTarget(frame, "opt" + at);
         continue;
@@ -228,7 +243,20 @@ test("english-travel: 4-1 at 331 x 359: No tip, the drill, the photo card, then 
   await openFromTitle(frame, "learn");
   assert.equal((await state(frame)).screen, "path");
   await tapTarget(frame, "n0");
-  let s = await playToPhoto(frame, 331, 359, (labels) => labels.indexOf("No tip"));
+  let s = await playToPhoto(frame, 331, 359, {
+    lesson: "u4-1",
+    onFree: async (st) => {
+      if (st.labels.indexOf("No tip") < 0 || st.focus === "opt0") return;
+      assert.equal(st.keys, false, "no cursor is shown at first");
+      await p.keyboard.press("x");
+      await sleep(100);
+      const after = await state(frame);
+      assert.equal(after.phase, "free", "A only shows the cursor, it does not pick $1");
+      assert.equal(after.keys, true);
+      assert.equal(after.focus, "opt0");
+    },
+    freePick: (x) => x.labels.indexOf("No tip")
+  });
   assert.equal(s.phase, "photo");
   assert.equal(s.photo.title, "Ordering coffee");
   assert.equal(s.photo.line, "4 new phrases");
@@ -259,10 +287,13 @@ test("english-travel: 4-1 at 390 x 844: Custom tip -> $10, through the drill to 
   const { frame, errors } = await open(t, 390, 844);
   await openFromTitle(frame, "learn");
   await tapTarget(frame, "n0");
-  const s = await playToPhoto(frame, 390, 844, (labels) => {
-    if (labels.indexOf("Custom tip") >= 0) return labels.indexOf("Custom tip");
-    if (labels.indexOf("$10") >= 0) return labels.indexOf("$10");
-    return -1;
+  const s = await playToPhoto(frame, 390, 844, {
+    lesson: "u4-1",
+    freePick: (x) => {
+      if (x.labels.indexOf("Custom tip") >= 0) return x.labels.indexOf("Custom tip");
+      if (x.labels.indexOf("$10") >= 0) return x.labels.indexOf("$10");
+      return -1;
+    }
   });
   assert.equal(s.phase, "photo");
   assert.deepEqual(s.picks, { u4: { tip: "$10" } }, "the custom tip is remembered");
@@ -272,12 +303,144 @@ test("english-travel: 4-1 at 390 x 844: Custom tip -> $10, through the drill to 
   assert.deepEqual(errors, [], "no page errors");
 });
 
+test("english-travel: 4-2's menu card gives every dish a 44 px row, at 331 x 359", { skip, timeout: 120000 }, async (t) => {
+  const { p, errors } = await open(t, 331, 359);
+  const frame = await seed(p, {
+    v: 1, srs: { boxes: {}, days: { last: "", streak: 0 } },
+    prog: { les: ["u4-1"], goal: { day: "", n: 0 }, log: [] }, picks: {}, seen: ["u4-1"]
+  });
+  await openFromTitle(frame, "learn");
+  await tapTarget(frame, "n1");
+  let menus = 0, rows = 0;
+  const s = await playToPhoto(frame, 331, 359, {
+    lesson: "u4-2",
+    onFree: async (st, list) => {
+      menus++;
+      const opts = list.filter((x) => /^opt/.test(x.id));
+      assert.equal(opts.length, st.labels.length, "one target per menu row");
+      for (const o of opts) assert.ok(o.r.h >= 43.5, `${o.id} is ${Math.round(o.r.h)} px tall on the menu`);
+      rows += opts.length;
+    },
+    freePick: (st) => {
+      for (const want of ["Iced tea", "Soup of the day", "Steak", "Medium rare", "Apple pie"]) {
+        if (st.labels.indexOf(want) >= 0) return st.labels.indexOf(want);
+      }
+      return 0;
+    }
+  });
+  assert.equal(s.phase, "photo");
+  assert.equal(s.photo.title, "Ordering a meal");
+  assert.deepEqual(s.picks, { u4: { drink: "iced tea", starter: "soup of the day", main: "steak", steak: "Medium rare", dessert: "apple pie" } });
+  assert.ok(menus >= 5, "five menu cards were tapped: " + menus);
+  assert.ok(rows >= menus * 3, "every row on every menu is a target: " + rows);
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("english-travel: 4-3's receipt, the 18% tip with its amount, then the total, at 331 x 359", { skip, timeout: 120000 }, async (t) => {
+  const { p, errors } = await open(t, 331, 359);
+  const picks = { u4: { drink: "iced tea", starter: "soup of the day", main: "steak", steak: "Medium rare", dessert: "apple pie" } };
+  const frame = await seed(p, {
+    v: 1, srs: { boxes: {}, days: { last: "", streak: 0 } },
+    prog: { les: ["u4-1", "u4-2"], goal: { day: "", n: 0 }, log: [] }, picks, seen: ["u4-1", "u4-2"]
+  });
+  await openFromTitle(frame, "learn");
+  await tapTarget(frame, "n2");
+  let receipt = null, tipSubs = null, totals = [];
+  const s = await playToPhoto(frame, 331, 359, {
+    lesson: "u4-3",
+    onState: (st) => {
+      if (st.receipt) receipt = st.receipt;
+      if (st.totalLine) totals.push(st.totalLine);
+    },
+    onFree: (st) => {
+      if (st.free === "tip" && st.labels.indexOf("18%") >= 0) tipSubs = st.subLabels.slice(0, 3);
+    },
+    freePick: (st) => st.labels.indexOf("18%")
+  });
+  assert.ok(receipt, "the check line shows the receipt");
+  assert.deepEqual(receipt.items.map((i) => [i.name, i.price]), [
+    ["Iced tea", "$3.00"], ["Soup of the day", "$7.00"], ["Steak", "$28.00"], ["Apple pie", "$8.00"]
+  ]);
+  assert.equal(receipt.subtotal, "$46.00");
+  assert.equal(receipt.tax, "$4.08", "8.875% of the pre-tax subtotal");
+  assert.ok(receipt.note.includes("8.875%"), receipt.note);
+  assert.deepEqual(tipSubs, ["$6.90", "$8.28", "$9.20"], "15, 18 and 20 percent in dollars");
+  assert.ok(totals.includes("Total $58.36"), "the next card carries the total: " + JSON.stringify(totals));
+  assert.equal(s.photo.total, "Total $58.36", "and the photo card keeps it");
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("english-travel: 4-4 to its photo card at 331 x 359", { skip, timeout: 120000 }, async (t) => {
+  const { p, errors } = await open(t, 331, 359);
+  const frame = await seed(p, {
+    v: 1, srs: { boxes: {}, days: { last: "", streak: 0 } },
+    prog: { les: ["u4-1", "u4-2", "u4-3"], goal: { day: "", n: 0 }, log: [] }, picks: {},
+    seen: ["u4-1", "u4-2", "u4-3"]
+  });
+  await openFromTitle(frame, "learn");
+  await tapTarget(frame, "n3");
+  const s = await playToPhoto(frame, 331, 359, { lesson: "u4-4" });
+  assert.equal(s.phase, "photo");
+  assert.equal(s.photo.title, "Fast food");
+  assert.equal(s.photo.line, "4 new phrases");
+  assert.ok((await targets(frame)).some((x) => x.id === "next"));
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("english-travel: the unit checkpoint asks 4-1 and 4-3, repeats a wrong key, and inks the unit sign", { skip, timeout: 120000 }, async (t) => {
+  const { p, errors } = await open(t, 331, 359);
+  const frame = await seed(p, {
+    v: 1, srs: { boxes: {}, days: { last: "", streak: 0 } },
+    prog: { les: ["u4-1", "u4-2", "u4-3", "u4-4"], goal: { day: "", n: 0 }, log: [] },
+    picks: { u4: { drink: "iced tea", starter: "soup of the day", main: "burger", dessert: "apple pie" } },
+    seen: ["u4-1", "u4-2", "u4-3", "u4-4"]
+  });
+  await openFromTitle(frame, "learn");
+  await tapTarget(frame, "n4");
+  let s = await state(frame);
+  assert.equal(s.kind, "test");
+  assert.equal(s.step, "test");
+  let wrongDone = false, choices = 0;
+  for (let i = 0; i < 80; i++) {
+    s = await state(frame);
+    assert.notEqual(s.step, "drill", "the checkpoint never drills");
+    const list = await targets(frame);
+    insideTargets(list, 331, 359);
+    tappableTargets(list, "unit test " + s.phase);
+    if (s.step === "done") break;
+    if (s.phase === "line") { await tapTarget(frame, s.receipt ? "receipt" : "next"); continue; }
+    assert.equal(s.phase, "choice");
+    choices++;
+    if (!wrongDone) {
+      wrongDone = true;
+      const at = s.index, labels = s.labels.slice(), wrong = (s.answer + 1) % labels.length;
+      await tapTarget(frame, "opt" + wrong);
+      const after = await state(frame);
+      assert.equal(after.index, at, "a wrong key leaves the step where it is");
+      assert.deepEqual(after.labels, labels, "and asks the same line again");
+      assert.equal(after.phase, "choice");
+    }
+    await tapTarget(frame, "opt" + s.answer);
+  }
+  assert.ok(choices >= 6, "every learner line was a choice: " + choices);
+  assert.equal(s.step, "done", "the checkpoint ends on its badge card");
+  assert.equal(s.end.title, "Unit 4 cleared");
+  assert.equal(s.end.stats[0][1], choices + "/" + (choices + 1), "one deliberate miss, then every line right");
+  await tapTarget(frame, "next");
+  await frame.waitForFunction(() => window.__et.state().screen === "path", null, { timeout: 5000 });
+  s = await state(frame);
+  assert.ok(s.prog.indexOf("u4-test") >= 0, "the unit test is saved in prog");
+  assert.equal(s.unitBadge, true, "the unit sign is ink");
+  assert.equal(s.due, 0);
+  assert.deepEqual(errors, [], "no page errors");
+});
+
 test("english-travel: the review asks the due phrases by meaning, fill and order, then saves their boxes", { skip, timeout: 120000 }, async (t) => {
   const { p, errors } = await open(t, 331, 359);
   const today = daysAgo(0), yesterday = daysAgo(1), inTwo = daysAgo(-2);
   const frame = await seed(p, {
     v: 1,
-    srs: { boxes: { "u4-1.1": [1, today], "u4-1.2": [1, today], "u4-1.3": [1, today] }, days: { last: yesterday, streak: 3 } },
+    srs: { boxes: { "u4-1.1": [1, today], "u4-1.2": [1, today], "u4-1.3": [1, today], "u4-9.1": [1, today] }, days: { last: yesterday, streak: 3 } },
     prog: { les: ["u4-1"], goal: { day: today, n: 0 }, log: [yesterday] },
     picks: {}, seen: ["u4-1"]
   });
@@ -311,5 +474,65 @@ test("english-travel: the review asks the due phrases by meaning, fill and order
   assert.deepEqual(saved.srs.days, { last: today, streak: 4 });
   assert.deepEqual(saved.prog.log, [yesterday, today], "the day is logged");
   assert.deepEqual(saved.prog.goal, { day: today, n: 0 }, "a review does not count toward the lesson goal");
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("english-travel: a v:2 save is read but never written over", { skip, timeout: 90000 }, async (t) => {
+  const { p, errors } = await open(t, 331, 359);
+  const today = daysAgo(0);
+  const newer = {
+    v: 2,
+    srs: { boxes: { "u4-1.1": [1, today] }, days: { last: "", streak: 0 } },
+    prog: { les: ["u4-1"], goal: { day: "", n: 0 }, log: [] },
+    picks: {}, seen: ["u4-1"], future: "keep me"
+  };
+  const frame = await seed(p, newer);
+  await openFromTitle(frame, "learn");
+  await tapTarget(frame, "review");
+  let s = await state(frame);
+  assert.deepEqual([s.kind, s.total], ["review", 1], "the newer save is still read");
+  await answerRight(frame, s);
+  await sleep(150);
+  const raw = await p.evaluate(() => JSON.parse(localStorage.getItem("lopda-dev:english-travel") || "{}")["english-travel-state"]);
+  assert.deepEqual(raw, newer, "a v:2 save is never overwritten, even after an answer");
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("english-travel: an unreadable save is never written, and the title says so", { skip, timeout: 90000 }, async (t) => {
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  t.after(() => p.close());
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await p.addInitScript(() => {
+    window.__etPendingLoad = null;
+    window.addEventListener("message", (e) => {
+      const d = e.data;
+      if (!d || !d.pad || d.op !== "load") return;
+      window.__etPendingLoad = { source: e.source, id: d.i };
+      e.stopImmediatePropagation();
+    }, true);
+  });
+  await p.goto(`${base}/sdk/dev.html?app=${APP}&lang=en`, { waitUntil: "load" });
+  await p.waitForFunction(() => /loaded |load failed/.test(document.getElementById("log").textContent), null, { timeout: 5000 });
+  let frame = null;
+  for (let i = 0; i < 80 && !frame; i++) {
+    const f = p.frames().find((x) => x !== p.mainFrame());
+    if (f) { try { await f.waitForFunction(() => !!window.PAD && !!window.__et, null, { timeout: 300 }); frame = f; } catch {} }
+    if (!frame) await sleep(50);
+  }
+  assert.ok(frame, "the app frame loads");
+  await p.locator("#app").evaluate((el) => { el.style.width = "331px"; el.style.height = "359px"; el.style.flex = "none"; });
+  await frame.waitForFunction(() => document.documentElement.clientWidth === 331 && document.documentElement.clientHeight === 359, null, { timeout: 5000 });
+  await p.waitForFunction(() => !!window.__etPendingLoad, null, { timeout: 5000 });
+  await p.evaluate(() => {
+    const pending = window.__etPendingLoad;
+    pending.source.postMessage({ pad: 1, op: "loaded", i: pending.id, error: "corrupt" }, "*");
+    window.__etPendingLoad = null;
+  });
+  await frame.waitForFunction(() => window.__et.state().ready, null, { timeout: 5000 });
+  const label = await frame.evaluate(() => document.querySelector("canvas.lotitle").getAttribute("aria-label"));
+  assert.ok(label.includes("Save can't be read"), label);
+  assert.equal(await p.evaluate(() => localStorage.getItem("lopda-dev:english-travel")), null, "nothing was written");
   assert.deepEqual(errors, [], "no page errors");
 });

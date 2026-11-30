@@ -221,11 +221,19 @@ var Drill = (function () {
     },
 
     order: function (ctx, target) {
-      var line = lineAt(ctx.lesson, target.line), seq = wordsOf(line.en);
+      var line = lineAt(ctx.lesson, target.line), text = line.en, seq = wordsOf(text), i;
+      /* a line too long for the smallest build screen (4-3's "Excuse me, can we get the check, please?")
+         asks its own phrase instead: the phrase is that line's saying, and six words fit */
+      if (seq.length > 7 && Array.isArray(ctx.lesson.phrases)) {
+        for (i = 0; i < ctx.lesson.phrases.length; i++) {
+          var p = ctx.lesson.phrases[i];
+          if (p && p.line === target.line && typeof p.en === "string" && p.en && !/\.\.\./.test(p.en)) { text = p.en; seq = wordsOf(text); break; }
+        }
+      }
       return {
         type: "order", view: "build", target: targetOf(target),
         tiles: scrambled(seq, ctx.rng), seq: seq, sentence: seq.join(" "),
-        en: line.en, zh: line.zh, say: line.en, answer: seq.join(" ")
+        en: text, zh: line.zh, say: text, answer: seq.join(" ")
       };
     },
 
@@ -287,7 +295,7 @@ var Drill = (function () {
 
     order: function (ctx, phrase, text) {
       var words = wordsOf(text.en);
-      if (words.length < 3 || words.length > 9 || /\.\.\./.test(text.en)) return null;
+      if (words.length < 3 || words.length > 7 || /\.\.\./.test(text.en)) return null;
       return {
         type: "order", view: "build", target: reviewTarget(phrase), review: true, phrase: phrase.id,
         tiles: scrambled(words, ctx.rng), seq: words.slice(), sentence: words.join(" "),
