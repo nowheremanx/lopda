@@ -24,6 +24,7 @@
       next: "继续", check: "检查", hearWord: "点这里听", noAudio: "不方便听",
       askMeaning: "选出它的意思", askHear: "听一听，选出这个单词", askWord: "读一读，选出这个单词",
       askFill: "填上缺的词", right: "对！", answer: "答案：", tapOn: "点一下继续",
+      newWord: "新说法", askMatch: "把英文和中文配对", skip: "跳过",
       quitQ: "退出这一课？", quitSub: "这一课的进度不会保存", stay: "继续学", quit: "退出",
       start: "开始", goalFoot: "今日 {n}/{g}", daysTab: "连续 {n} 天",
       reviewBtn: "复习 {n}", reviewNone: "复习", soon: "即将推出",
@@ -44,6 +45,7 @@
       next: "Continue", check: "Check", hearWord: "Tap to hear", noAudio: "No audio",
       askMeaning: "Pick its meaning", askHear: "Listen and pick the word", askWord: "Read it and pick the word",
       askFill: "Fill in the missing word", right: "Right!", answer: "Answer: ", tapOn: "Tap to go on",
+      newWord: "New word", askMatch: "Match the English with its Chinese", skip: "Skip",
       quitQ: "Leave this lesson?", quitSub: "This lesson won't be saved", stay: "Stay", quit: "Leave",
       start: "Start", goalFoot: "Goal {n}/{g}", daysTab: "{n}-day streak",
       reviewBtn: "{n} to review", reviewNone: "Review", soon: "Soon",
@@ -99,7 +101,7 @@
   var titleRow = 0, titleCanvas = null, titleMenu = null, titleSig = "";
   var run = null;
   var scr = null, canvas = null, targets = [], guard = null;
-  var drag = null, blinkTimer = null, raf = 0, lastPaintAt = 0;
+  var drag = null, blinkTimer = null, raf = 0, lastPaintAt = 0, warmTimer = null;
 
   function save() {
     if (!loaded || saveBlocked) return;
@@ -179,11 +181,15 @@
 
   /* the play's own progress row: the lines behind us out of the lesson's lines */
   function playTotal() {
+    if (run && run.step === "warm" && run.warm) return run.warm.total;
     if (run && run.step === "test" && run.test) return run.test.total;
     var l = run && run.playOf ? BY_ID[run.playOf] : null;
     return l ? l.lines.length : 0;
   }
   function playDone() {
+    if (run && run.step === "warm" && run.warm) {
+      return run.warm.at + (run.warm.phase === "match" && Warmup.allMatched(run.warm) ? 1 : 0);
+    }
     if (run && run.step === "test" && run.test) return run.test.at;
     var t = playTotal();
     return run && run.play ? clamp(t - run.play.queue.length, 0, t) : 0;
@@ -222,6 +228,7 @@
     var rows = b.items.length + 2 + 1;
     var h = 8 + rows * 13, card = { x: col.x - 2, y: scr.H - 4 - h, w: col.w + 4, h: h };
     var x = card.x + 6, w = card.w - 12, y = card.y + 4;
+    scr.cover(card.x, card.y, card.w, card.h);
     scr.card(card);
     function moneyRow(name, money) {
       var pw = scr.measure(money, 1);
@@ -256,7 +263,8 @@
       play: null, playOf: "", sceneT0: 0, moment: null, talkUntil: 0, talkWho: null,
       noAudio: false, dialog: false, keys: false, focus: "",
       drill: null, ex: null, phase: "ask", fb: null, sel: -1, placed: [], filled: [],
-      res: { right: 0, wrong: 0 }, total: 0, done: 0, act: "", scene: "", photo: null, totalLine: ""
+      res: { right: 0, wrong: 0 }, total: 0, done: 0, act: "", scene: "", photo: null, totalLine: "",
+      warm: null, warmSaid: -1
     };
     screen = "run";
     notice = "";
@@ -264,11 +272,38 @@
        no PAD.say at all goes straight to reading */
     voiceOk = true; sayMisses = 0; lastSay = -1e9;
     if (!voiceApi()) run.noAudio = true;
-    startPlay(ids[0]);
+    startWarm(ids[0]);
+  }
+  function stopWarmTimer() { if (warmTimer) { clearTimeout(warmTimer); warmTimer = null; } }
+  function sayWarmCard() {
+    if (!run || run.step !== "warm") return;
+    var c = Warmup.current(run.warm);
+    if (c.kind === "card" && c.card && run.warmSaid !== c.index) {
+      run.warmSaid = c.index;
+      say(c.card.en);
+    }
+  }
+  /* a lesson starts with its warm-up: a card per teach item, then one match board, then the scene */
+  function startWarm(id) {
+    var lesson = BY_ID[id];
+    if (!lesson) { leaveRun(); return; }
+    run.playOf = id;
+    run.warm = Warmup.start(lesson, run.seed, data.prog.les.indexOf(id) >= 0);
+    if (!run.warm.cards.length) { startPlay(id); return; }
+    run.step = "warm";
+    run.total = run.warm.total;
+    run.done = 0;
+    run.dialog = false; run.keys = false; run.focus = "";
+    run.warmSaid = -1;
+    sayWarmCard();
+    render();
   }
   function startPlay(id) {
     var lesson = BY_ID[id];
     if (!lesson) { leaveRun(); return; }
+    stopWarmTimer();
+    run.step = "play";
+    run.warm = null;
     run.playOf = id;
     run.act = "";                 /* every scene starts at the lesson's own first act */
     run.play = Play.start(lesson, data.picks["u" + lesson.unit] || {}, (run.seed + run.at * 37) >>> 0);
@@ -523,8 +558,79 @@
     if (id === "next") { sfx("tap"); testAdvance(0); }
   }
 
-  /* "No audio" (and a phone that will not speak): this session's listening questions are read instead. The word is
-     taken from the lesson line that has it, so the reading question is still about the same sentence. */
+  function warmView() {
+    var cur = Warmup.current(run.warm), out, m, col;
+    if (cur.kind === "card") {
+      col = scr.column();
+      m = {
+        ex: { big: cur.card.en, small: cur.card.zh },
+        total: playTotal(), done: playDone(), voice: voiceOn(), keys: run.keys, focus: run.focus,
+        dialog: run.dialog
+      };
+      out = LoLearn.views.intro(scr, m, TT);
+      if (!run.dialog && run.warm.at === 0 && run.warm.skip) {
+        var key = { x: col.x + Math.floor(col.w / 2) - 30, y: scr.H - scr.bottomGap() - 22 - 26, w: 60, h: 22 };
+        scr.cover(key.x, key.y, key.w, key.h);
+        scr.button(key, TXT.skip, { focus: focusOn(run, "skip") });
+        out.push({ id: "skip", r: key });
+      }
+      return out;
+    }
+    if (cur.kind === "match") {
+      m = {
+        ex: { left: run.warm.left, right: run.warm.right },
+        matched: run.warm.matched, wrong: run.warm.wrong, selL: run.warm.selL, selR: run.warm.selR,
+        total: playTotal(), done: playDone(), keys: run.keys, focus: run.focus, dialog: run.dialog
+      };
+      return LoLearn.views.match(scr, m, TT);
+    }
+    return [];
+  }
+  function warmActivate(id) {
+    var cur = Warmup.current(run.warm);
+    if (!cur || cur.kind === "done") return;
+    if (id === "hear") { if (cur.kind === "card" && cur.card) say(cur.card.en, true); return; }
+    if (cur.kind === "card") {
+      if (id !== "next" && id !== "skip") return;
+      if (guard && !guard()) return;
+      sfx("tap");
+      if (id === "skip") { startPlay(run.playOf); return; }
+      Warmup.nextCard(run.warm);
+      run.keys = false; run.focus = ""; run.warmSaid = -1;
+      sayWarmCard();
+      render();
+      return;
+    }
+    if (cur.kind !== "match") return;
+    if (!id || (id.charAt(0) !== "L" && id.charAt(0) !== "R")) return;
+    var side = id.charAt(0), idx = Number(id.slice(1));
+    if (!(idx >= 0) || id.length < 2) return;
+    var r = Warmup.select(run.warm, side, idx);
+    if (r.kind === "none") return;
+    run.keys = false; run.focus = "";
+    if (r.kind === "match") {
+      sfx("ok");
+      if (r.done) {
+        render();
+        stopWarmTimer();
+        warmTimer = setTimeout(function () {
+          warmTimer = null;
+          if (run && run.step === "warm") startPlay(run.playOf);
+        }, 450);
+      } else render();
+    } else if (r.kind === "wrong") {
+      sfx("miss");
+      render();
+      stopWarmTimer();
+      warmTimer = setTimeout(function () {
+        warmTimer = null;
+        if (!run || run.step !== "warm") return;
+        Warmup.clearWrong(run.warm);
+        render();
+      }, 650);
+    } else render();
+  }
+
   function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
   function splitGaps(text, gaps) {
     var parts = [], rest = String(text), i;
@@ -1079,6 +1185,7 @@
       return res.targets;
     }
     if (!run) return [];
+    if (run.step === "warm") return warmView();
     if (run.step === "test") return testView();
     if (run.step === "play") {
       var cur = run.moment;
@@ -1200,6 +1307,9 @@
     if (run.dialog) return "dlg0";
     if (run.step === "done") return "next";
     if (run.step === "photo") return "next";
+    if (run.step === "warm") {
+      return Warmup.current(run.warm).kind === "match" ? "L0" : "next";
+    }
     if (run.step === "test") {
       var ts = UnitTest.current(run.test);
       return ts.kind === "choice" ? "opt0" : ts.kind === "end" ? "" : "next";
@@ -1299,6 +1409,7 @@
     }
   }
   function leaveRun() {
+    stopWarmTimer();
     stopFrames();
     openPath();
   }
@@ -1325,12 +1436,18 @@
     }
     if (screen === "path") { pathActivate(id); return; }
     if (!run) return;
-    if (id === "quit") { run.dialog = true; run.keys = false; run.focus = "dlg0"; render(); return; }
+    if (id === "quit") {
+      stopWarmTimer();
+      run.dialog = true; run.keys = false; run.focus = "dlg0";
+      render();
+      return;
+    }
     if (run.dialog) {
       if (id === "dlg0") { run.dialog = false; run.focus = ""; render(); }
       else if (id === "dlg1") { leaveRun(); }
       return;
     }
+    if (run.step === "warm") { warmActivate(id); return; }
     if (run.step === "test") { testActivate(id); return; }
     if (run.step === "play") { playActivate(id); return; }
     if (run.step === "drill") { drillActivate(id); return; }
@@ -1407,7 +1524,7 @@
     if (button === "a") {
       var d = run.focus || defaultId();
       /* the first A shows the cursor on the first option; it never picks it by surprise */
-      if (!run.keys && d && (d.indexOf("opt") === 0 || d.indexOf("tile") === 0)) {
+      if (!run.keys && d && (d.indexOf("opt") === 0 || d.indexOf("tile") === 0 || d.charAt(0) === "L" || d.charAt(0) === "R")) {
         run.keys = true; run.focus = d; paint(); return;
       }
       activate(d);
@@ -1470,7 +1587,17 @@
       out.totalLine = run.totalLine || "";
       out.index = run.at;
       out.total = run.ids.length;
-      if (run.step === "play" && run.moment) {
+      if (run.step === "warm" && run.warm) {
+        var wc = Warmup.current(run.warm);
+        out.phase = wc.kind;
+        out.index = run.warm.at;
+        out.total = run.warm.total;
+        out.warm = {
+          phase: run.warm.phase, at: run.warm.at, cards: run.warm.cards.length, total: run.warm.total,
+          matched: Warmup.matchedCount(run.warm), skip: !!run.warm.skip,
+          left: run.warm.left, right: run.warm.right
+        };
+      } else if (run.step === "play" && run.moment) {
         var c = run.moment;
         out.phase = c.kind;
         out.free = c.free || "";
