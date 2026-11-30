@@ -101,7 +101,7 @@
   var titleRow = 0, titleCanvas = null, titleMenu = null, titleSig = "";
   var run = null;
   var scr = null, canvas = null, targets = [], guard = null;
-  var drag = null, blinkTimer = null, raf = 0, lastPaintAt = 0, warmTimer = null;
+  var drag = null, blinkTimer = null, raf = 0, lastPaintAt = 0, warmTimer = null, warmSayTimer = null;
 
   function save() {
     if (!loaded || saveBlocked) return;
@@ -134,14 +134,15 @@
   function hasVoice() { return voiceOk && voiceApi(); }
   function voiceOn() { return hasVoice() && !!run && !run.noAudio; }
   function say(text, asked) {
-    if (!text) return;
+    if (!text) return false;
     if (!hasVoice()) {
       if (asked && typeof PAD !== "undefined" && !PAD.say) notice = TXT.legacy;
-      return;
+      return false;
     }
-    if (!asked && run && run.noAudio) return;
+    if (!asked && run && run.noAudio) return false;
     var now = Date.now();
-    if (now - lastSay < SAY_GAP) return;          /* never queued: the older line keeps its second */
+    /* never queued: the older line keeps its second; false says the call did not go out */
+    if (now - lastSay < SAY_GAP) return false;
     lastSay = now;
     PAD.say(text, { lang: "en" }).then(function (r) {
       if (r === "unavailable") {
@@ -152,6 +153,7 @@
         voiceOk = true;
       }
     }, function () { sayMisses += 1; });
+    return true;
   }
   function noVoice() {
     voiceOk = false;
@@ -264,7 +266,7 @@
       noAudio: false, dialog: false, keys: false, focus: "",
       drill: null, ex: null, phase: "ask", fb: null, sel: -1, placed: [], filled: [],
       res: { right: 0, wrong: 0 }, total: 0, done: 0, act: "", scene: "", photo: null, totalLine: "",
-      warm: null, warmSaid: -1
+      warm: null, warmSaid: -1, warmGuard: 0
     };
     screen = "run";
     notice = "";
@@ -275,19 +277,35 @@
     startWarm(ids[0]);
   }
   function stopWarmTimer() { if (warmTimer) { clearTimeout(warmTimer); warmTimer = null; } }
+  function stopWarmSayTimer() { if (warmSayTimer) { clearTimeout(warmSayTimer); warmSayTimer = null; } }
+  /* the English is said once on show. If PAD.say's once-a-second gap swallowed the call, one timer tries again
+     after the gap; a screen change or another card clears it. noAudio means no automatic call at all. */
   function sayWarmCard() {
-    if (!run || run.step !== "warm") return;
+    if (!run || run.step !== "warm" || !voiceOn()) { stopWarmSayTimer(); return; }
     var c = Warmup.current(run.warm);
-    if (c.kind === "card" && c.card && run.warmSaid !== c.index) {
+    if (c.kind !== "card" || !c.card || run.warmSaid === c.index) { stopWarmSayTimer(); return; }
+    if (say(c.card.en)) {
       run.warmSaid = c.index;
-      say(c.card.en);
+      stopWarmSayTimer();
+      return;
     }
+    var wait = Math.max(80, lastSay + SAY_GAP - Date.now() + 20);
+    stopWarmSayTimer();
+    warmSayTimer = setTimeout(function () {
+      warmSayTimer = null;
+      if (!run || run.step !== "warm") return;
+      var now = Warmup.current(run.warm);
+      if (now.kind !== "card" || !now.card || run.warmSaid === now.index) return;
+      sayWarmCard();
+    }, wait);
   }
   /* a lesson starts with its warm-up: a card per teach item, then one match board, then the scene */
   function startWarm(id) {
     var lesson = BY_ID[id];
     if (!lesson) { leaveRun(); return; }
     run.playOf = id;
+    /* only a lesson has a warm-up: reviews and the unit checkpoint go straight to their own start */
+    if (!Warmup.applies(run.kind)) { startPlay(id); return; }
     run.warm = Warmup.start(lesson, run.seed, data.prog.les.indexOf(id) >= 0);
     if (!run.warm.cards.length) { startPlay(id); return; }
     run.step = "warm";
@@ -295,6 +313,7 @@
     run.done = 0;
     run.dialog = false; run.keys = false; run.focus = "";
     run.warmSaid = -1;
+    stopWarmSayTimer();
     sayWarmCard();
     render();
   }
@@ -302,6 +321,7 @@
     var lesson = BY_ID[id];
     if (!lesson) { leaveRun(); return; }
     stopWarmTimer();
+    stopWarmSayTimer();
     run.step = "play";
     run.warm = null;
     run.playOf = id;
@@ -568,7 +588,7 @@
         dialog: run.dialog
       };
       out = LoLearn.views.intro(scr, m, TT);
-      if (!run.dialog && run.warm.at === 0 && run.warm.skip) {
+      if (!run.dialog && Warmup.skipAllowed(run.warm)) {
         var key = { x: col.x + Math.floor(col.w / 2) - 30, y: scr.H - scr.bottomGap() - 22 - 26, w: 60, h: 22 };
         scr.cover(key.x, key.y, key.w, key.h);
         scr.button(key, TXT.skip, { focus: focusOn(run, "skip") });
@@ -586,49 +606,76 @@
     }
     return [];
   }
+  function warmNextCard() {
+    if (!run || run.step !== "warm") return;
+    stopWarmSayTimer();
+    Warmup.nextCard(run.warm);
+    run.keys = false; run.focus = ""; run.warmSaid = -1;
+    if (run.warm.phase === "match") {
+      run.warmGuard = Date.now() + 400;      /* a double tap on the last Continue must not pick a pair */
+      stopWarmSayTimer();
+    } else sayWarmCard();
+    render();
+  }
   function warmActivate(id) {
     var cur = Warmup.current(run.warm);
     if (!cur || cur.kind === "done") return;
-    if (id === "hear") { if (cur.kind === "card" && cur.card) say(cur.card.en, true); return; }
     if (cur.kind === "card") {
+      if (id === "hear") {
+        /* with no voice the card itself is just another Continue key */
+        if (voiceOn()) {
+          stopWarmSayTimer();
+          if (say(cur.card.en, true)) run.warmSaid = cur.index;
+          else sayWarmCard();
+          return;
+        }
+        id = "next";
+      }
       if (id !== "next" && id !== "skip") return;
+      if (id === "skip" && !Warmup.skipAllowed(run.warm)) return;
       if (guard && !guard()) return;
       sfx("tap");
       if (id === "skip") { startPlay(run.playOf); return; }
-      Warmup.nextCard(run.warm);
-      run.keys = false; run.focus = ""; run.warmSaid = -1;
-      sayWarmCard();
-      render();
+      warmNextCard();
       return;
     }
     if (cur.kind !== "match") return;
+    if (Date.now() < (run.warmGuard || 0)) return;
     if (!id || (id.charAt(0) !== "L" && id.charAt(0) !== "R")) return;
     var side = id.charAt(0), idx = Number(id.slice(1));
     if (!(idx >= 0) || id.length < 2) return;
     var r = Warmup.select(run.warm, side, idx);
     if (r.kind === "none") return;
-    run.keys = false; run.focus = "";
     if (r.kind === "match") {
       sfx("ok");
       if (r.done) {
+        run.keys = false; run.focus = "";
         render();
         stopWarmTimer();
         warmTimer = setTimeout(function () {
           warmTimer = null;
           if (run && run.step === "warm") startPlay(run.playOf);
         }, 450);
-      } else render();
+      } else {
+        warmFocusNext();
+        render();
+      }
     } else if (r.kind === "wrong") {
       sfx("miss");
+      run.keys = false; run.focus = "";
       render();
       stopWarmTimer();
       warmTimer = setTimeout(function () {
         warmTimer = null;
         if (!run || run.step !== "warm") return;
         Warmup.clearWrong(run.warm);
+        warmFocusNext();
         render();
       }, 650);
-    } else render();
+    } else {
+      warmFocusNext();
+      render();
+    }
   }
 
   function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
@@ -1298,6 +1345,31 @@
   }
 
   /* ---------- what a target does ---------- */
+  /* the next key on the match board: the first unmatched English; after a left pick the right that belongs to
+     it; after a right pick the left that belongs to it; after a match the next unmatched English */
+  function warmDefaultId() {
+    var w = run && run.warm, i, j, key;
+    if (!w || w.phase !== "match") return "";
+    if (w.selL >= 0 && w.selR < 0) {
+      key = w.left[w.selL].key;
+      for (j = 0; j < w.right.length; j++) if (!w.matched["R" + j] && w.right[j].key === key) return "R" + j;
+    }
+    if (w.selR >= 0 && w.selL < 0) {
+      key = w.right[w.selR].key;
+      for (i = 0; i < w.left.length; i++) if (!w.matched["L" + i] && w.left[i].key === key) return "L" + i;
+    }
+    for (i = 0; i < w.left.length; i++) if (!w.matched["L" + i]) return "L" + i;
+    return "";
+  }
+  function warmFocusNext() {
+    run.focus = warmDefaultId();
+    run.keys = !!run.focus;
+  }
+  function warmWrongPending() {
+    if (!run || !run.warm || !run.warm.wrong) return false;
+    for (var k in run.warm.wrong) if (has(run.warm.wrong, k)) return true;
+    return false;
+  }
   function defaultId() {
     if (screen === "path") {
       var nx = LoLearn.progress.next(ORDER, data.prog.les);
@@ -1308,7 +1380,7 @@
     if (run.step === "done") return "next";
     if (run.step === "photo") return "next";
     if (run.step === "warm") {
-      return Warmup.current(run.warm).kind === "match" ? "L0" : "next";
+      return Warmup.current(run.warm).kind === "match" ? warmDefaultId() : "next";
     }
     if (run.step === "test") {
       var ts = UnitTest.current(run.test);
@@ -1438,13 +1510,27 @@
     if (!run) return;
     if (id === "quit") {
       stopWarmTimer();
+      stopWarmSayTimer();
+      if (run.step === "warm" && run.warm && Warmup.current(run.warm).kind === "match") Warmup.clearWrong(run.warm);
       run.dialog = true; run.keys = false; run.focus = "dlg0";
       render();
       return;
     }
     if (run.dialog) {
-      if (id === "dlg0") { run.dialog = false; run.focus = ""; render(); }
-      else if (id === "dlg1") { leaveRun(); }
+      if (id === "dlg0") {
+        run.dialog = false; run.focus = "";
+        if (run.step === "warm" && run.warm) {
+          var wc = Warmup.current(run.warm);
+          if (wc.kind === "match") {
+            if (Warmup.allMatched(run.warm)) { startPlay(run.playOf); return; }
+            warmFocusNext();
+            render();
+            return;
+          }
+          if (wc.kind === "card") sayWarmCard();
+        }
+        render();
+      } else if (id === "dlg1") { leaveRun(); }
       return;
     }
     if (run.step === "warm") { warmActivate(id); return; }
@@ -1595,7 +1681,7 @@
         out.warm = {
           phase: run.warm.phase, at: run.warm.at, cards: run.warm.cards.length, total: run.warm.total,
           matched: Warmup.matchedCount(run.warm), skip: !!run.warm.skip,
-          left: run.warm.left, right: run.warm.right
+          wrong: Object.keys(run.warm.wrong), left: run.warm.left, right: run.warm.right
         };
       } else if (run.step === "play" && run.moment) {
         var c = run.moment;
@@ -1649,7 +1735,17 @@
   window.addEventListener("resize", relayout);
   if (typeof window.ResizeObserver === "function") new window.ResizeObserver(relayout).observe(document.documentElement);
   document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState !== "visible") { stopFrames(); stopBlink(); return; }
+    if (document.visibilityState !== "visible") {
+      stopFrames(); stopBlink(); stopWarmTimer(); stopWarmSayTimer();
+      return;
+    }
+    if (run && run.step === "warm" && run.warm) {
+      var wc = Warmup.current(run.warm);
+      if (wc.kind === "match") {
+        if (Warmup.allMatched(run.warm)) { startPlay(run.playOf); return; }
+        if (warmWrongPending()) { Warmup.clearWrong(run.warm); warmFocusNext(); }
+      } else if (wc.kind === "card") sayWarmCard();
+    }
     relayout();
     if (wantsFrames()) { paint(); startFrames(); }
   });
