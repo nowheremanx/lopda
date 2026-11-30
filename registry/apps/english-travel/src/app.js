@@ -15,6 +15,11 @@
   var TXT = {
     zh: {
       title: "英语·旅游篇", you: "你", youSay: "你说：",
+      learn: "学习", phrasebook: "短语本", phrEmpty: "先上一课，这里会收着这一课的说法",
+      lessonAt: "第 {n} 课", allDone: "四课都学完了", phrCount: "{n} 个说法",
+      reviewDone: "复习完成", statRight: "答对", statUp: "升盒", statTomorrow: "明天",
+      streakDays: "连续 {n} 天", quitSubR: "已经答过的会保存",
+      week: ["日", "一", "二", "三", "四", "五", "六"],
       next: "继续", check: "检查", hearWord: "点这里听", noAudio: "不方便听",
       askMeaning: "选出它的意思", askHear: "听一听，选出这个单词", askWord: "读一读，选出这个单词",
       askFill: "填上缺的词", right: "对！", answer: "答案：", tapOn: "点一下继续",
@@ -29,6 +34,11 @@
     },
     en: {
       title: "English for Travel", you: "You", youSay: "You say:",
+      learn: "Learn", phrasebook: "Phrasebook", phrEmpty: "Finish a lesson and its phrases collect here",
+      lessonAt: "Lesson {n}", allDone: "All four lessons done", phrCount: "{n} phrases",
+      reviewDone: "Review done", statRight: "Right", statUp: "Boxes up", statTomorrow: "Tomorrow",
+      streakDays: "{n}-day streak", quitSubR: "What you answered is kept",
+      week: ["S", "M", "T", "W", "T", "F", "S"],
       next: "Continue", check: "Check", hearWord: "Tap to hear", noAudio: "No audio",
       askMeaning: "Pick its meaning", askHear: "Listen and pick the word", askWord: "Read it and pick the word",
       askFill: "Fill in the missing word", right: "Right!", answer: "Answer: ", tapOn: "Tap to go on",
@@ -57,6 +67,16 @@
   LESSONS.forEach(function (l) { if (l && l.id) BY_ID[l.id] = l; });
   var TEST_ID = "u4-test";
   var ORDER = LESSONS.map(function (l) { return l.id; }).concat([TEST_ID]);
+  /* every phrase of the course, in course order, and the way back from a review's phrase id */
+  var PHRASES = [], PHRASE_OF = {};
+  LESSONS.forEach(function (l) {
+    (Array.isArray(l.phrases) ? l.phrases : []).forEach(function (p) {
+      if (!p || !p.id) return;
+      var rec = { lesson: l, phrase: p };
+      PHRASES.push(rec);
+      PHRASE_OF[p.id] = rec;
+    });
+  });
   /* the whole trip, unit by unit; units 1-3, 5-6 are signs until their lessons arrive */
   var TRIP = [
     { n: 1, zh: "抵达", en: "Arrival" },
@@ -77,8 +97,10 @@
   }
   var data = blank();
   var loaded = false, settled = false, saveBlocked = false, notice = "";
-  var screen = "path";
+  var screen = "title";
   var PM = { scroll: 0, blink: true, keys: false, focus: "", center: true, maxScroll: 0, path: null };
+  var PB = { scroll: 0, maxScroll: 0, sel: 0, rows: [], total: 0 };
+  var titleRow = 0, titleCanvas = null, titleMenu = null, titleSig = "";
   var run = null;
   var scr = null, canvas = null, targets = [], guard = null;
   var drag = null, blinkTimer = null, raf = 0, lastPaintAt = 0;
@@ -201,6 +223,7 @@
   /* ---------- the lesson run ---------- */
   function startRun(ids, kind) {
     stopBlink();
+    TT.quitSub = TXT.quitSub;
     run = {
       kind: kind, ids: ids.slice(), at: 0, step: "play", seed: Math.floor(Math.random() * 1e9),
       play: null, playOf: "", sceneT0: 0, moment: null, talkUntil: 0, talkWho: null,
@@ -281,7 +304,7 @@
           var extra = [];
           misses.forEach(function (m) {
             var fresh = Drill.again(m.ex, m.lesson, seed + 1, LANG);
-            if (fresh) extra.push({ ex: fresh, lesson: m.lesson });
+            if (fresh) { fresh.redo = true; extra.push({ ex: fresh, lesson: m.lesson }); }
           });
           list = list.concat(extra);
         }
@@ -305,6 +328,66 @@
     run.dialog = false;
     stopFrames();
     nextExercise();
+  }
+
+  /* ---------- the daily review: one question per phrase due today ---------- */
+  function startReview() {
+    var due = LoLearn.srs.dueList(data.srs.boxes, today(), phraseIds(), 0, 0).due, seed, pairs = [];
+    if (!due.length) { sfx("err"); return; }
+    seed = Math.floor(Math.random() * 1e9);
+    due.forEach(function (id, i) {
+      var rec = PHRASE_OF[id];
+      if (!rec) return;
+      var ex = Drill.review(rec.lesson, rec.phrase, seed + i * 13, LANG, ["meaning", "fill", "order"][i % 3]);
+      if (ex) pairs.push({ ex: ex, lesson: rec.lesson });
+    });
+    if (!pairs.length) { sfx("err"); return; }
+    stopBlink();
+    stopFrames();
+    TT.quitSub = TXT.quitSubR;
+    run = {
+      kind: "review", ids: [], at: 0, step: "drill", seed: seed,
+      play: null, playOf: "", sceneT0: 0, moment: null, talkUntil: 0, talkWho: null,
+      noAudio: false, dialog: false, keys: false, focus: "",
+      drill: null, ex: null, phase: "ask", fb: null, sel: -1, placed: [], filled: [],
+      res: { right: 0, wrong: 0, up: 0 }, total: due.length, done: 0, act: "", scene: "", photo: null, end: null
+    };
+    screen = "run";
+    notice = "";
+    voiceOk = true; sayMisses = 0; lastSay = -1e9;
+    if (!voiceApi()) run.noAudio = true;
+    run.drill = makeSession(pairs, seed);
+    nextExercise();
+  }
+  function weekLabels() {
+    var out = [], t = today();
+    for (var i = 6; i >= 0; i--) {
+      var d = LoLearn.srs.addDays(t, -i);
+      out.push(TXT.week[new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))).getDay()]);
+    }
+    return out;
+  }
+  function finishReview() {
+    var t = today();
+    run.step = "done";
+    stopFrames();
+    data.srs.days = LoLearn.srs.streakAfter(data.srs.days, t);
+    data.prog.log = LoLearn.progress.logDay(data.prog.log, t);
+    var tomorrow = LoLearn.srs.dueList(data.srs.boxes, LoLearn.srs.addDays(t, 1), phraseIds(), 0, 0).due.length;
+    run.end = {
+      title: TXT.reviewDone, sub: "",
+      stats: [
+        [TXT.statRight, (run.res.right || 0) + "/" + ((run.res.right || 0) + (run.res.wrong || 0))],
+        [TXT.statUp, String(run.res.up || 0)],
+        [TXT.statTomorrow, String(tomorrow)]
+      ],
+      week: LoLearn.progress.week(data.prog.log, t),
+      weekLabels: weekLabels(),
+      goal: fmt(TXT.streakDays, { n: data.srs.days.streak })
+    };
+    sfx("win");
+    save();
+    render();
   }
 
   /* "No audio" (and a phone that will not speak): this session's listening questions are read instead. The word is
@@ -364,7 +447,7 @@
   }
   function nextExercise() {
     var pair = run.drill ? run.drill.pair() : null;
-    if (!pair) { startPhoto(); return; }
+    if (!pair) { if (run.kind === "review") finishReview(); else startPhoto(); return; }
     run.ex = run.noAudio ? quiet(pair.ex, pair.lesson) : pair.ex;
     run.total = run.drill.count();
     run.done = run.drill.index();
@@ -376,6 +459,15 @@
     if (!run || run.step !== "drill" || run.phase !== "ask" || !run.ex) return;
     var r = LoLearn.ex.check(run.ex, answer);
     if (r.ok) run.res.right++; else run.res.wrong++;
+    /* the phrase's box moves on a review's first ask; a mistaken phrase asked again at the end is not counted twice */
+    if (run.kind === "review" && run.ex.review && !run.ex.redo) {
+      var pid = run.ex.target && run.ex.target.phrase;
+      var was = data.srs.boxes[pid] ? data.srs.boxes[pid][0] : 0;
+      var nb = LoLearn.srs.applyAnswer(data.srs.boxes[pid] || null, r.ok, today());
+      data.srs.boxes[pid] = nb;
+      if (r.ok && nb[0] > was) run.res.up = (run.res.up || 0) + 1;
+      save();
+    }
     run.drill.answer(r.ok);
     run.phase = "fb";
     run.fb = { ok: r.ok, title: r.ok ? TXT.right : TXT.answer, line: r.answer };
@@ -579,6 +671,18 @@
     });
     return out;
   }
+  /* a lesson reached the phrasebook once it is seen or finished; a phrase already in a box (an older save,
+     or one whose seen list was pruned) counts too, so a learner never loses a phrase they have met */
+  function lessonSeen(l) {
+    if (!l) return false;
+    if (data.seen.indexOf(l.id) >= 0 || data.prog.les.indexOf(l.id) >= 0) return true;
+    return (l.phrases || []).some(function (p) { return p && p.id && data.srs.boxes[p.id]; });
+  }
+  function seenPhraseCount() {
+    var n = 0;
+    LESSONS.forEach(function (l) { if (lessonSeen(l)) n += (l.phrases || []).length; });
+    return n;
+  }
   function dueCount() { return LoLearn.srs.dueList(data.srs.boxes, today(), phraseIds(), 0, 0).due.length; }
   function pathModel() {
     var done = data.prog.les, t = today(), nx = LoLearn.progress.next(ORDER, done), due = dueCount(), units = [];
@@ -597,7 +701,7 @@
       /* the streak is the top band's chip (a tab that is on is a label, not a target); today's goal and the
          review key share the foot, so all three fit 165 px */
       tabs: [{ id: "days", label: fmt(TXT.daysTab, { n: streak }), on: true }],
-      review: { n: due, label: due ? fmt(TXT.reviewBtn, { n: due }) : "" },
+      review: { n: due, label: due ? fmt(TXT.reviewBtn, { n: due }) : TXT.reviewNone },
       foot: notice || fmt(TXT.goalFoot, {
         n: LoLearn.progress.goalToday(data.prog.goal, t),
         g: LoLearn.progress.GOAL
@@ -605,7 +709,186 @@
       units: units
     };
   }
+  /* ---------- the title: lo-title's card, the cover, and two keys ---------- */
+  function titleItems() {
+    var out = [{ label: TXT.learn }, { label: TXT.phrasebook }];
+    if (settled) {
+      var nx = LoLearn.progress.next(ORDER, data.prog.les);
+      out[0].status = nx
+        ? TXT.unitName + " · " + fmt(TXT.lessonAt, { n: ORDER.indexOf(nx) + 1 })
+        : TXT.unitName + " · " + TXT.allDone;
+      out[1].status = fmt(TXT.phrCount, { n: seenPhraseCount() });
+    }
+    return out;
+  }
+  function titleNote() {
+    if (!settled) return "";
+    if (notice) return notice;
+    return fmt(TXT.goalFoot, { n: LoLearn.progress.goalToday(data.prog.goal, today()), g: LoLearn.progress.GOAL }) +
+      " · " + fmt(TXT.daysTab, { n: LoLearn.srs.liveStreak(data.srs.days, today()) });
+  }
+  function titleLabel(items, note) {
+    return TXT.title + ". " + items.map(function (it) { return it.label + (it.status ? ": " + it.status : ""); }).join(". ") + (note ? ". " + note : "");
+  }
+  function titlePick(i) {
+    if (!settled) return;
+    titleRow = i;
+    sfx("tap");
+    if (i === 0) openPath(); else openPhrasebook();
+  }
+  function titleSync() {
+    if (typeof LoTitle === "undefined") return;
+    var items = titleItems(), note = titleNote(), sig = JSON.stringify(items) + "|" + note;
+    if (!titleCanvas || !titleMenu) {
+      titleCanvas = document.createElement("canvas");
+      titleCanvas.className = "lotitle";
+      titleCanvas.style.width = "100%";
+      titleCanvas.style.height = "100%";
+      titleCanvas.setAttribute("aria-label", titleLabel(items, note));
+      document.getElementById("stage").appendChild(titleCanvas);
+      var art = (typeof TITLE_COVER !== "undefined") ? { w: TITLE_COVER.W, h: TITLE_COVER.H, px: TITLE_COVER.pixels() } : null;
+      titleMenu = LoTitle.mount(titleCanvas, {
+        layout: "card", menu: "buttons",
+        art: art,
+        title: { text: TXT.title },
+        items: items,
+        index: titleRow,
+        note: note,
+        onMove: function (i) { titleRow = i; sfx("move"); },
+        onPick: function (i) { titlePick(i); }
+      });
+      titleSig = sig;
+      return;
+    }
+    if (sig !== titleSig) {
+      titleMenu.set({ items: items, note: note, index: titleRow });
+      titleCanvas.setAttribute("aria-label", titleLabel(items, note));
+      titleSig = sig;
+    }
+  }
+  function titleUnmount() {
+    if (titleMenu && titleMenu.destroy) titleMenu.destroy();
+    titleMenu = null;
+    titleSig = "";
+    if (titleCanvas && titleCanvas.parentNode) titleCanvas.parentNode.removeChild(titleCanvas);
+    titleCanvas = null;
+  }
+  /* the two menu boxes in page pixels, so a test taps what a finger taps */
+  function titleTargets() {
+    if (!titleCanvas || !titleMenu) return [];
+    var r = titleCanvas.getBoundingClientRect(), ids = ["learn", "phrases"], out = [];
+    for (var i = 0; i < ids.length; i++) {
+      var b = titleMenu.box(i);
+      if (b) out.push({ id: ids[i], r: { x: r.left + b.x, y: r.top + b.y, w: b.w, h: b.h } });
+    }
+    return out;
+  }
+  function openTitle() {
+    stopFrames();
+    stopBlink();
+    run = null;
+    screen = "title";
+    render();
+  }
+
+  /* ---------- the phrasebook: the seen lessons' phrases, a tap says one ---------- */
+  function phraseGroups() {
+    var out = [];
+    LESSONS.forEach(function (l) {
+      if (!lessonSeen(l)) return;
+      var list = (l.phrases || []).filter(function (p) { return p && p.id; });
+      if (list.length) out.push({ lesson: l, phrases: list });
+    });
+    return out;
+  }
+  function phrasebookRows() {
+    var col = scr.column(), tw = col.w - 12, rows = [], list = [], y = 0, n = 0;
+    phraseGroups().forEach(function (g) {
+      rows.push({ kind: "head", y: y, h: 18, text: localized(g.lesson.title) || g.lesson.id });
+      y += 18;
+      g.phrases.forEach(function (p) {
+        var en = scr.wrap(String(p.en || ""), tw, 1), zh = scr.wrap(String(p.zh || ""), tw, 1);
+        var h = 4 + Math.max(1, en.length) * 13 + (zh.length ? 3 + zh.length * 13 : 0) + 4;
+        rows.push({ kind: "phrase", y: y, h: h, p: p, en: en, zh: zh, i: n });
+        list.push(p);
+        y += h + 4;
+        n++;
+      });
+      y += 4;
+    });
+    return { rows: rows, list: list, total: y, count: n };
+  }
+  function phrasebookView() {
+    var col = scr.column(), head = 24, top = head + 4, bot = scr.H - 4;
+    var model = phrasebookRows();
+    PB.rows = model.rows; PB.list = model.list; PB.total = model.total; PB.count = model.count;
+    PB.maxScroll = Math.max(0, model.total - (bot - top));
+    PB.scroll = clamp(Math.round(PB.scroll), 0, PB.maxScroll);
+    if (PB.sel >= model.count) PB.sel = Math.max(0, model.count - 1);
+    scr.clear();
+    var out = [];
+    if (!model.count) {
+      scr.center(scr.clip(TXT.phrEmpty, col.w, 1), col.x, col.w, Math.floor((scr.H - 13) / 2), scr.DARK, 1);
+    } else {
+      var oy = top - PB.scroll;
+      model.rows.forEach(function (row) {
+        var y = oy + row.y;
+        if (y + row.h < top || y > bot) return;
+        if (row.kind === "head") {
+          if (y + 13 > top && y < bot) scr.text(scr.clip(row.text, col.w, 1), col.x, y + 2, scr.DARK, 1);
+          if (y + 16 >= top && y + 16 < bot) scr.rect(col.x, y + 16, col.w, 1, scr.MID);
+          return;
+        }
+        scr.card({ x: col.x, y: y, w: col.w, h: row.h });
+        var ty = y + 4, i;
+        for (i = 0; i < row.en.length; i++) {
+          if (ty + i * 13 + 13 > top && ty + i * 13 < bot) scr.text(scr.clip(row.en[i], col.w - 12, 1), col.x + 6, ty + i * 13, scr.INK, 1);
+        }
+        var zy = ty + Math.max(1, row.en.length) * 13 + 3;
+        for (i = 0; i < row.zh.length; i++) {
+          if (zy + i * 13 + 13 > top && zy + i * 13 < bot) scr.text(scr.clip(row.zh[i], col.w - 12, 1), col.x + 6, zy + i * 13, scr.DARK, 1);
+        }
+        if (row.i === PB.sel) scr.rect(col.x + 3, y + 4, 2, Math.max(2, row.h - 8), scr.INK);
+        var a = Math.max(top, y), b = Math.min(bot, y + row.h);
+        if (b > a) out.push({ id: "p" + row.i, r: { x: col.x, y: a, w: col.w, h: b - a } });
+      });
+    }
+    /* the head band over any card that scrolled up under it */
+    scr.rect(0, 0, scr.W, head, scr.INK);
+    var back = { x: col.x, y: 1, w: 26, h: 22 };
+    scr.icon("back", back.x + 4, back.y + 6, scr.PAPER);
+    scr.center(scr.clip(TXT.phrasebook, Math.max(1, col.w - 30), 1), col.x + 28, Math.max(1, col.w - 28), 6, scr.PAPER, 1);
+    out.unshift({ id: "back", r: back });
+    return out;
+  }
+  function phraseRowAt(i) {
+    for (var k = 0; k < PB.rows.length; k++) if (PB.rows[k].kind === "phrase" && PB.rows[k].i === i) return PB.rows[k];
+    return null;
+  }
+  function phraseEnsureVisible() {
+    var row = phraseRowAt(PB.sel), top = 28, vis = scr.H - 4 - top;
+    if (!row) return;
+    if (row.y < PB.scroll) PB.scroll = row.y;
+    else if (row.y + row.h > PB.scroll + vis) PB.scroll = row.y + row.h - vis;
+    PB.scroll = clamp(Math.round(PB.scroll), 0, PB.maxScroll);
+  }
+  function phraseSpeak(i) {
+    var p = PB.list && PB.list[i];
+    if (p && p.en) say(String(p.en), true);
+  }
+  function openPhrasebook() {
+    stopFrames();
+    stopBlink();
+    titleUnmount();
+    run = null;
+    screen = "phrases";
+    PB.scroll = 0; PB.sel = 0; PB.maxScroll = 0;
+    render();
+  }
+
   function drawScreen() {
+    if (screen === "title") return [];
+    if (screen === "phrases") return phrasebookView();
     if (screen === "path") {
       PM.path = pathModel();
       var res = LoLearn.views.path(scr, PM, TT);
@@ -662,6 +945,7 @@
       return out;
     }
     if (run.step === "drill") return drillView();
+    if (run.step === "done") return LoLearn.views.done(scr, { end: run.end, keys: run.keys, focus: run.focus }, TT);
     if (run.step === "photo") return photoView();
     return [];
   }
@@ -669,8 +953,12 @@
   /* ---------- drawing and the frame loop ---------- */
   function paint() {
     if (!scr) return;
+    if (screen === "title") { titleSync(); targets = []; return; }
+    if (titleCanvas || titleMenu) titleUnmount();
     var changed = scr.fit();
-    if (changed && screen === "path") PM.center = true;
+    if (changed) {
+      if (screen === "path") PM.center = true;
+    }
     targets = drawScreen();
     scr.present();
   }
@@ -705,6 +993,7 @@
   }
   function stopBlink() { if (blinkTimer) { clearInterval(blinkTimer); blinkTimer = null; } }
   function openPath() {
+    titleUnmount();
     PM.center = true; PM.scroll = 0; PM.keys = false; PM.focus = "";
     screen = "path";
     run = null;
@@ -721,6 +1010,7 @@
     }
     if (!run) return "";
     if (run.dialog) return "dlg0";
+    if (run.step === "done") return "next";
     if (run.step === "photo") return "next";
     if (run.step === "play") {
       var k = run.moment && run.moment.kind;
@@ -739,8 +1029,8 @@
     return -1;
   }
   function pathActivate(id) {
-    if (id === "back") { PM.center = true; render(); return; }   /* a title screen arrives in part C */
-    if (id === "review") return;                   /* the review arrives in part C */
+    if (id === "back") { sfx("tap"); openTitle(); return; }
+    if (id === "review") { startReview(); return; }
     if (id.indexOf("n") !== 0) return;             /* a tab is a label for now */
     var n = Number(id.slice(1)), lessonId = ORDER[n];
     if (!lessonId) return;
@@ -825,6 +1115,21 @@
       if (guard && !guard()) return;
       id = "next";
     }
+    if (screen === "title") {
+      if (id === "learn") titlePick(0); else if (id === "phrases") titlePick(1);
+      return;
+    }
+    if (screen === "phrases") {
+      if (id === "back") { sfx("tap"); openTitle(); return; }
+      if (id.indexOf("p") === 0) {
+        var pi = Number(id.slice(1));
+        if (!(pi >= 0 && pi < PB.count)) return;
+        PB.sel = pi;
+        phraseSpeak(pi);
+        render();
+      }
+      return;
+    }
     if (screen === "path") { pathActivate(id); return; }
     if (!run) return;
     if (id === "quit") { run.dialog = true; run.keys = false; run.focus = "dlg0"; render(); return; }
@@ -835,20 +1140,22 @@
     }
     if (run.step === "play") { playActivate(id); return; }
     if (run.step === "drill") { drillActivate(id); return; }
+    if (run.step === "done" && id === "next") { sfx("tap"); leaveRun(); return; }
     if (run.step === "photo" && id === "next") { sfx("tap"); leaveRun(); }
   }
 
   /* ---------- touch first, then the keys; both read the same targets ---------- */
   function pointerDown(e) {
     if (!settled || !scr) return;
-    drag = { p: scr.point(e), scroll: PM.scroll, moved: false };
+    drag = { p: scr.point(e), scroll: screen === "phrases" ? PB.scroll : PM.scroll, moved: false };
   }
   function pointerMove(e) {
-    if (!drag || screen !== "path") return;
+    if (!drag || (screen !== "path" && screen !== "phrases")) return;
     var dy = scr.point(e).y - drag.p.y;
     if (Math.abs(dy) > 4) drag.moved = true;
     if (drag.moved) {
-      PM.scroll = clamp(Math.round(drag.scroll - dy), 0, PM.maxScroll);
+      if (screen === "phrases") PB.scroll = clamp(Math.round(drag.scroll - dy), 0, PB.maxScroll);
+      else PM.scroll = clamp(Math.round(drag.scroll - dy), 0, PM.maxScroll);
       paint();
     }
   }
@@ -864,6 +1171,18 @@
   function onKey(button) {
     if (!settled) return;
     var dir = button === "up" || button === "down" || button === "left" || button === "right";
+    if (screen === "title") { if (titleMenu) titleMenu.press(button); return; }
+    if (screen === "phrases") {
+      if (button === "up" || button === "down") {
+        PB.sel = clamp(PB.sel + (button === "up" ? -1 : 1), 0, Math.max(0, PB.count - 1));
+        phraseEnsureVisible();
+        paint();
+        return;
+      }
+      if (button === "a" || button === "start") { phraseSpeak(PB.sel); return; }
+      if (button === "b") { openTitle(); return; }
+      return;
+    }
     if (screen === "path") {
       if (button === "up" || button === "down") {
         PM.scroll = clamp(PM.scroll + (button === "up" ? -34 : 34), 0, PM.maxScroll);
@@ -879,6 +1198,7 @@
         return;
       }
       if (button === "a" || button === "start") { var d = defaultId(); if (d) activate(d); return; }
+      if (button === "b") { openTitle(); return; }
       return;
     }
     if (!run) return;
@@ -893,7 +1213,7 @@
     if (button === "a") { activate(run.focus || defaultId()); return; }
     if (button === "b") {
       if (run.dialog) { activate("dlg0"); return; }
-      if (run.step === "photo") { leaveRun(); return; }
+      if (run.step === "photo" || run.step === "done") { leaveRun(); return; }
       if (run.phase === "ask" && run.ex && run.ex.view === "build" && run.placed.length) {
         run.placed.pop(); sfx("tick"); render(); return;
       }
@@ -901,7 +1221,7 @@
       return;
     }
     if (button === "start") {
-      if (run.step === "photo") { activate("next"); return; }
+      if (run.step === "photo" || run.step === "done") { activate("next"); return; }
       if (run.phase === "fb") { activate("next"); return; }
       if (run.step === "drill" && run.ex) {
         if (run.ex.view === "build" && run.placed.length) { activate("check"); return; }
@@ -914,6 +1234,7 @@
 
   /* ---------- for the e2e: where the targets are and what the app is doing ---------- */
   function cssTargets() {
+    if (screen === "title") return titleTargets();
     if (!scr || !canvas) return [];
     var r = canvas.getBoundingClientRect();
     var k = scr.u * (scr.cssW / scr.devW);
@@ -924,7 +1245,9 @@
   function summary() {
     var out = {
       screen: screen, lesson: "", kind: "", step: "", phase: "", index: 0, total: 0,
-      free: "", options: 0, noAudio: false, dialog: false, voice: hasVoice(),
+      free: "", options: 0, noAudio: false, dialog: false, voice: hasVoice(), ready: settled,
+      phraseCount: seenPhraseCount(), phraseScroll: PB.scroll, phraseMax: PB.maxScroll,
+      phraseIds: screen === "phrases" && PB.list ? PB.list.map(function (p) { return p.id; }) : [],
       prog: data.prog.les.slice(), seen: data.seen.slice(), due: dueCount(),
       goal: LoLearn.progress.goalToday(data.prog.goal, today()),
       streak: LoLearn.srs.liveStreak(data.srs.days, today()),
@@ -943,14 +1266,20 @@
         out.phase = c.kind;
         out.free = c.free || "";
         out.options = (c.kind === "choice" ? c.choices : c.kind === "free" ? c.options : []).length;
+        out.answer = c.kind === "choice" ? c.answer : -1;
+        out.labels = (c.kind === "choice" ? c.choices.map(function (x) { return x.text; })
+          : c.kind === "free" ? c.options.map(function (x) { return x.label; }) : []);
+        out.level = c.level || 0;
       } else if (run.step === "drill") {
         out.phase = run.phase;
         out.type = run.ex ? run.ex.type : "";
+        out.ex = run.ex;
         out.index = run.drill ? run.drill.index() : 0;
         out.total = run.drill ? run.drill.count() : 0;
         out.placed = run.placed.slice();
         out.filled = run.filled.slice();
-      } else if (run.step === "photo") out.phase = "photo";
+      } else if (run.step === "photo") { out.phase = "photo"; out.photo = run.photo; }
+      else if (run.step === "done") { out.phase = "done"; out.end = run.end; }
     }
     return out;
   }

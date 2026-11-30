@@ -13,6 +13,11 @@
      Drill.build(lesson, seed, lang)   -> one exercise per item of lesson.drill, in order. `lang` picks the cast
                                           names ("zh" by default, "en" for an English UI). `seed` makes every
                                           shuffle repeatable.
+     Drill.review(lesson, phrase, seed, lang, kind) -> one exercise for a phrase in the daily review, built from
+                                          its source line (falling back to the phrase's own words when that line is
+                                          a free-line title). `kind` is "meaning", "fill" or "order"; without it
+                                          the seed picks one, and an unusable kind falls back to another.
+     Drill.phraseText(lesson, phrase)  -> the {en, zh} sentence a phrase reviews from.
      Drill.again(ex, lesson, seed, lang) -> the same type and target, asked afresh (for a mistake at the end).
      Drill.retry(list, lesson, seed, lang) -> [again() for each exercise in the list].
      Drill.session(lesson, seed, lang) -> a run whose misses are asked once more at the end:
@@ -114,6 +119,17 @@ var Drill = (function () {
     }
     lines(lesson).forEach(line);
     return out;
+  }
+
+  /* the sentence a phrase reviews from. A phrase's `line` is where it appears, but 4-2's "I'll have the ..."
+     points at the free main-course menu, whose line is the menu's title ("Main course"), not a sentence: such a
+     line falls back to the phrase's own words, so a review never asks the meaning of a menu heading. */
+  function phraseText(lesson, phrase) {
+    var line = lineAt(lesson, phrase && phrase.line);
+    if (isObj(line) && !line.free && typeof line.en === "string" && line.en) {
+      return { en: line.en, zh: typeof line.zh === "string" && line.zh ? line.zh : String((phrase && phrase.zh) || "") };
+    }
+    return { en: String((phrase && phrase.en) || ""), zh: String((phrase && phrase.zh) || "") };
   }
 
   function pickList(ctx, right, wrong, extra) {
@@ -227,6 +243,83 @@ var Drill = (function () {
     }
   };
 
+  /* ---------- the daily review: one phrase, one question from its source line ---------- */
+
+  var REVIEW_TYPES = ["meaning", "fill", "order"];
+
+  /* the longest word that can be a gap, so a fill is never "to" or "a" */
+  function gapWord(text) {
+    var words = wordsOf(text).map(clean).filter(function (w) { return /^[A-Za-z']{2,}$/.test(w); });
+    var best = "";
+    words.forEach(function (w) { if (w.length > best.length) best = w; });
+    return best;
+  }
+
+  function reviewTarget(phrase) { return { phrase: phrase && phrase.id }; }
+
+  var REVIEW_MAKE = {
+    meaning: function (ctx, phrase, text) {
+      var pool = [];
+      (Array.isArray(ctx.lesson.phrases) ? ctx.lesson.phrases : []).forEach(function (p) {
+        if (p && p.id !== phrase.id && typeof p.zh === "string" && p.zh && p.zh !== text.zh) pool.push(p.zh);
+      });
+      lessonMeanings(ctx.lesson).forEach(function (zh) { if (zh !== text.zh) pool.push(zh); });
+      var c = pickList(ctx, text.zh, shuffle(ctx, pool), 2);
+      return {
+        type: "meaning", view: "pick", target: reviewTarget(phrase), review: true, phrase: phrase.id,
+        ask: "askMeaning", big: text.en, say: text.en, autoSay: true, options: c.options, answer: c.answer
+      };
+    },
+
+    fill: function (ctx, phrase, text) {
+      var gap = gapWord(text.en), i, n = 0;
+      if (!gap) return null;
+      var pool = lessonWords(ctx.lesson).filter(function (w) { return norm(w) !== norm(gap); });
+      var parts = splitGaps(text.en, [gap]);
+      for (i = 0; i < parts.length; i++) if (parts[i] === null) n++;
+      if (!n) return null;
+      return {
+        type: "fill", view: "fill", target: reviewTarget(phrase), review: true, phrase: phrase.id,
+        parts: parts, gapWords: [gap], tiles: shuffle(ctx, [gap].concat(shuffle(ctx, pool).slice(0, 2))),
+        hint: text.zh, answer: gap
+      };
+    },
+
+    order: function (ctx, phrase, text) {
+      var words = wordsOf(text.en);
+      if (words.length < 3 || words.length > 9 || /\.\.\./.test(text.en)) return null;
+      return {
+        type: "order", view: "build", target: reviewTarget(phrase), review: true, phrase: phrase.id,
+        tiles: scrambled(words, ctx.rng), seq: words.slice(), sentence: words.join(" "),
+        en: text.en, zh: text.zh, say: text.en, answer: words.join(" ")
+      };
+    }
+  };
+
+  function phraseOf(lesson, id) {
+    var list = isObj(lesson) && Array.isArray(lesson.phrases) ? lesson.phrases : [];
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+    return null;
+  }
+
+  /* kind is a request, not a promise: an order question on a "...," phrase or a ten-word line would not fit
+     the smallest screen, so such a phrase is asked by fill instead (or meaning when no word can be gapped) */
+  function review(lesson, phrase, seed, lang, kind) {
+    if (!isObj(lesson) || !isObj(phrase) || !phrase.id || phrase.id === "") return null;
+    var ctx = context(lesson, seed, lang), text = phraseText(lesson, phrase), seq = [], i;
+    if (kind && REVIEW_TYPES.indexOf(kind) >= 0) {
+      seq = [kind].concat(REVIEW_TYPES.filter(function (t) { return t !== kind; }));
+    } else {
+      var at = Math.abs(isFinite(seed) ? Math.floor(seed) : 0) % REVIEW_TYPES.length;
+      seq = [REVIEW_TYPES[at]].concat(REVIEW_TYPES.filter(function (t) { return t !== REVIEW_TYPES[at]; }));
+    }
+    for (i = 0; i < seq.length; i++) {
+      var ex = REVIEW_MAKE[seq[i]](ctx, phrase, text);
+      if (ex) return ex;
+    }
+    return null;
+  }
+
   function register() {
     if (REGISTERED) return;
     if (typeof LoLearn === "undefined" || !LoLearn || !LoLearn.ex) {
@@ -253,7 +346,13 @@ var Drill = (function () {
   }
 
   function again(ex, lesson, seed, lang) {
-    if (!isObj(ex) || TYPES.indexOf(ex.type) < 0 || !isObj(ex.target)) return null;
+    if (!isObj(ex) || TYPES.indexOf(ex.type) < 0) return null;
+    /* a review's question names its phrase, not a drill target: ask the same phrase afresh */
+    if (ex.review) {
+      var phrase = phraseOf(lesson, ex.target && ex.target.phrase);
+      return phrase ? review(lesson, phrase, seed, lang, ex.kind || ex.type) : null;
+    }
+    if (!isObj(ex.target)) return null;
     return LoLearn.ex.make(ex.type, context(lesson, seed, lang), ex.target);
   }
 
@@ -313,6 +412,9 @@ var Drill = (function () {
   };
 
   register();
-  return { TYPES: TYPES, build: build, again: again, retry: retry, session: session, register: register };
+  return {
+    TYPES: TYPES, REVIEW_TYPES: REVIEW_TYPES, build: build, review: review, phraseText: phraseText,
+    again: again, retry: retry, session: session, register: register
+  };
 })();
 if (typeof module !== "undefined") module.exports = Drill;

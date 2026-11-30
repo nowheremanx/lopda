@@ -431,6 +431,38 @@ test("text: no English or Chinese line needs more than the 165 px screen can sho
   assert.ok(checked > 150, "every line was measured: " + checked);
 });
 
+/* ---------- the daily review's phrases ---------- */
+
+test("review: every phrase is asked from its source line, by meaning, fill or order", () => {
+  let asked = 0, fallbacks = 0;
+  for (const lesson of LESSONS) {
+    for (const phrase of lesson.phrases) {
+      const text = plain(Drill.phraseText(lesson, phrase));
+      const line = lesson.lines[phrase.line];
+      if (line && !line.free) assert.equal(text.en, line.en, phrase.id + ": the line it points at is the sentence");
+      else assert.equal(text.en, phrase.en, phrase.id + ": a free-line title falls back to the phrase itself");
+      for (const kind of Drill.REVIEW_TYPES) {
+        const ex = Drill.review(lesson, phrase, 3, "zh", kind);
+        assert.ok(ex, phrase.id + " " + kind + ": an exercise");
+        assert.ok(["meaning", "fill", "order"].includes(ex.type), phrase.id + " " + kind + ": " + ex.type);
+        if (ex.type !== kind) fallbacks++;
+        assert.deepEqual(plain(ex.target), { phrase: phrase.id }, phrase.id + ": the target is the phrase");
+        assert.equal(ex.review, true);
+        assert.deepEqual(plain(LoLearn.ex.check(ex, rightAnswer(ex))).ok, true,
+          phrase.id + " " + kind + ": the right answer is right");
+        assert.equal(plain(LoLearn.ex.check(ex, wrongAnswer(ex))).ok, false, phrase.id + " " + kind + ": a wrong answer is wrong");
+        const again = Drill.again(ex, lesson, 9, "zh");
+        assert.ok(again && again.review && again.phrase === phrase.id, phrase.id + ": the retry keeps the phrase");
+        assert.equal(again.type, ex.type);
+        asked++;
+      }
+    }
+  }
+  assert.ok(asked >= 45, "every phrase was asked three ways: " + asked);
+  assert.ok(fallbacks >= 1, "the '...,' phrase falls back instead of making an impossible order: " + fallbacks);
+  assert.equal(Drill.review(LESSONS[0], null, 1), null, "no phrase, no question");
+});
+
 /* ---------- the drill ---------- */
 
 function rightAnswer(ex) {
