@@ -1,0 +1,153 @@
+{
+ "id": "u4-4",
+ "unit": 4,
+ "title": {
+  "zh": "快餐店",
+  "en": "Fast food"
+ },
+ "scene": "burger",
+ "cast": {
+  "cashier": {
+   "zh": "店员",
+   "en": "Cashier"
+  }
+ },
+ "lines": [
+  {
+   "who": "cashier",
+   "en": "Hi, what can I get for you?",
+   "zh": "你好，要点什么？"
+  },
+  {
+   "who": "you",
+   "en": "Can I get a cheeseburger meal?",
+   "zh": "我要一个芝士汉堡套餐。",
+   "gap": [
+    "meal"
+   ]
+  },
+  {
+   "who": "cashier",
+   "en": "What would you like to drink?",
+   "zh": "喝什么？"
+  },
+  {
+   "who": "you",
+   "en": "An iced tea, please.",
+   "zh": "冰红茶，谢谢。",
+   "wrong": [
+    {
+     "en": "Tea ice.",
+     "oops": {
+      "who": "cashier",
+      "en": "Uh... just ice?",
+      "zh": "呃……只要冰？"
+     }
+    }
+   ]
+  },
+  {
+   "who": "cashier",
+   "en": "For here or to go?",
+   "zh": "在这儿吃还是带走？"
+  },
+  {
+   "who": "you",
+   "en": "For here.",
+   "zh": "在这儿吃。"
+  },
+  {
+   "who": "cashier",
+   "en": "Is that everything?",
+   "zh": "就这些吗？"
+  },
+  {
+   "who": "you",
+   "en": "Yes, that's it.",
+   "zh": "对，就这些。"
+  },
+  {
+   "who": "cashier",
+   "en": "Number fifty-two!",
+   "zh": "52 号！",
+   "act": "number"
+  },
+  {
+   "who": "you",
+   "en": "That's me. Thanks!",
+   "zh": "是我，谢谢！",
+   "act": "tray",
+   "wrong": [
+    {
+     "en": "I am fifty-two.",
+     "oops": {
+      "who": "cashier",
+      "en": "You look great for fifty-two!",
+      "zh": "52 岁？您保养得真好！"
+     }
+    }
+   ]
+  }
+ ],
+ "phrases": [
+  {
+   "en": "What would you like to drink?",
+   "zh": "喝什么？",
+   "line": 2
+  },
+  {
+   "en": "For here.",
+   "zh": "在这儿吃。",
+   "line": 5
+  },
+  {
+   "en": "That's it.",
+   "zh": "就这些。",
+   "line": 7
+  },
+  {
+   "en": "That's me.",
+   "zh": "是我。",
+   "line": 9
+  }
+ ],
+ "tip": {
+  "zh": "美国说 fries，英国说 chips；美国的 chips 是英国的 crisps（薯片）。",
+  "en": "Fries in the US are chips in the UK; US chips are UK crisps.",
+  "src": "https://www.oxfordlearnersdictionaries.com/definition/english/chip_1"
+ },
+ "drill": [
+  {
+   "type": "meaning",
+   "line": 2
+  },
+  {
+   "type": "meaning",
+   "line": 6
+  },
+  {
+   "type": "reply",
+   "line": 4
+  },
+  {
+   "type": "reply",
+   "line": 8
+  },
+  {
+   "type": "fill",
+   "line": 1
+  },
+  {
+   "type": "order",
+   "line": 1
+  },
+  {
+   "type": "listen",
+   "word": "meal"
+  }
+ ],
+ "extra": [
+  "cheeseburger",
+  "iced"
+ ]
+}
