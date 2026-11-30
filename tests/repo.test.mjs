@@ -316,3 +316,11 @@ test("events/events.js: both languages everywhere, cards point at real issues, a
     }
   }
 });
+
+test("browser tests start Chromium through launchChromium, so a run makes no sound", () => {
+  /* helpers.mjs's launchChromium adds --mute-audio and --disable-audio-output and silences speechSynthesis; a test
+     that starts Playwright's Chromium itself would play every sound and voice on the laptop */
+  const bad = readdirSync(join(ROOT, "tests")).filter((f) => f.endsWith(".mjs") && f !== "helpers.mjs")
+    .filter((f) => /chromium\s*\.\s*(launch|launchPersistentContext)\s*\(/.test(read("tests/" + f)));
+  assert.deepEqual(bad, [], "use launchChromium(pw, options) from tests/helpers.mjs");
+});

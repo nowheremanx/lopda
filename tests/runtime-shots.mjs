@@ -37,6 +37,7 @@ import { join, extname, normalize, resolve, dirname, delimiter } from "node:path
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
+import { launchChromium } from "./helpers.mjs";
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json",
   ".png": "image/png", ".wasm": "application/wasm", ".webmanifest": "application/manifest+json" };
@@ -111,7 +112,7 @@ async function capture(rootArg, outArg) {
 
   const server = await serve(root);
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await pw.chromium.launch({ args: [
+  const browser = await launchChromium(pw, { args: [
     "--disable-site-isolation-trials",      /* sandboxed iframes render blank without it */
     "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${y4m}`,
     "--force-color-profile=srgb", "--font-render-hinting=none"] });
@@ -410,7 +411,7 @@ async function compare(aArg, bArg) {
   const all = [...new Set([...la, ...lb])].sort();
   let bad = 0;
   const pw = await loadPlaywright();
-  const browser = await pw.chromium.launch();
+  const browser = await launchChromium(pw);
   const page = await browser.newPage();
   await mkdir(join(B, "diff"), { recursive: true });
   await rm(join(B, "diff"), { recursive: true, force: true });
