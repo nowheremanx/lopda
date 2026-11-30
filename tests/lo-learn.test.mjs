@@ -1123,3 +1123,26 @@ test("0.2.0: a fine line is recorded on whole LCD pixels, as the dots are", () =
   b.ui.present();
   assert.equal(b.signature(), a.signature(), "a y of 60.7 lands where 60 does");
 });
+
+test("0.2.0: a tight key keeps a paper row between its label's cell and the rule, so a descender clears it", () => {
+  for (const h of [18, 19, 20, 22, 26]) {      /* 18 is the least a 13-row cell and one paper row take */
+    const r = { x: 10, y: 20, w: 92, h };
+    const s = surface(331, 359);
+    s.ui.clear();
+    s.ui.button(r, "gy", {});
+    s.ui.present();
+    const fh = h - 2, ruleTop = r.y + fh - 1;
+    /* the label is stamped as dots here (no document); its lowest ink row */
+    let low = -1;
+    for (let y = r.y + 1; y < ruleTop; y++) for (let x = r.x + 2; x < r.x + r.w - 2; x++) if (s.tone(x, y) === 0) low = y;
+    assert.ok(low >= 0, "the label is drawn at h " + h);
+    assert.ok(low <= ruleTop - 2, "h " + h + ": the descender ends at " + low + ", the rule starts at " + ruleTop);
+  }
+});
+
+test("0.2.0: six pairs on the smallest screen still get keys of 18 rows or more", () => {
+  const side = (zh) => ["latte", "medium", "iced", "to go", "card", "tip"].map((t, i) => ({ text: zh ? "中文" + i : t, key: i }));
+  const s = surface(331, 359);
+  const got = s.L.views.match(s.ui, { ex: { left: side(), right: side(true) } }, T);
+  for (const t of got.filter((x) => /^[LR]\d$/.test(x.id))) assert.ok(t.r.h >= 18, t.id + " is " + t.r.h + " rows");
+});

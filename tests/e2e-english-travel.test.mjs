@@ -162,8 +162,15 @@ async function driveWarm(frame, s, opt = {}) {
       assert.equal(s.warm.at, cards, "the card index follows the cards shown");
       assert.ok(s.warm.at < s.warm.cards);
       cards++;
-      await sleep(430);                 /* the warm card's 400 ms guard, kept as on the handheld */
-      await tapTarget(frame, "next");
+      /* the warm card's 400 ms guard starts at the repaint, which a slow machine draws late: a tap inside it is
+         dropped on purpose, so tap again until the card moves on */
+      const at = s.warm.at;
+      for (let k = 0; k < 6; k++) {
+        await sleep(430);
+        await tapTarget(frame, "next");
+        const now = await state(frame);
+        if (now.step !== "warm" || now.warm.phase !== "card" || now.warm.at !== at) break;
+      }
     } else {
       assert.equal(s.warm.phase, "match");
       await sleep(430);                 /* the board's own 400 ms guard, for the Continue double tap */
