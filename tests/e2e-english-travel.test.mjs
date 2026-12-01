@@ -5,13 +5,17 @@
 // the unit quiz opens on its own card, asks all four lessons' phrases (a miss asked again), ends on its badge,
 // and the review opens on its card and asks due phrases by meaning, english, fill and order. It also watches the
 // save (v:2 is never written over, an unreadable save is left alone).
+// Unit 4's stones, its quiz and the title's status are found from the real course, so the tests do not care which
+// other units COURSE.units holds: a stop's path number is the trip's, and the road is dragged until its stone shows.
 // Needs Playwright, which the repo does not depend on, so this test skips without it:
 //   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-english-travel.test.mjs
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
+import vm from "node:vm";
 import { ROOT, launchChromium } from "./helpers.mjs";
 
 let pw = null;
@@ -83,6 +87,67 @@ async function seed(p, doc, w = 331, h = 359) {
 
 const state = (frame) => frame.evaluate(() => window.__et.state());
 const targets = (frame) => frame.evaluate(() => window.__et.targets());
+
+/* the real course, so a unit-4 stop is the stone the trip's numbering gives it whatever other units exist:
+   every stop is numbered once across the trip, so "n0" is only unit 4's first lesson while unit 4 is first. */
+const COURSE_CTX = (() => {
+  const ctx = vm.createContext({});
+  ctx.window = ctx;
+  for (const f of ["course-data.js", "coursemap.js"]) {
+    vm.runInContext(readFileSync(join(ROOT, APP, "src", f), "utf8"), ctx, { filename: f });
+  }
+  return ctx;
+})();
+const UNITS = COURSE_CTX.CourseMap.units(COURSE_CTX.COURSE);
+const TRIP_NUMS = [1, 2, 3, 4, 5, 6];           /* app.js's TRIP, the trip's unit order */
+const STOPS = COURSE_CTX.CourseMap.flat(UNITS, TRIP_NUMS);
+const UNIT_NAMES = { 1: "Arrival", 2: "Transit", 3: "Hotel", 4: "Eating", 5: "Shops", 6: "Trouble" };
+function stopOf(id) {
+  const stop = STOPS.find((s) => s.id === id);
+  assert.ok(stop, "the course holds the stop " + id);
+  return stop;
+}
+/* the title's status, as the app computes it: the first unfinished stop in trip order */
+function statusOf(done) {
+  const stop = COURSE_CTX.CourseMap.firstUnfinished(UNITS, TRIP_NUMS, done);
+  if (!stop) return "All done";
+  return stop.unit + " " + UNIT_NAMES[stop.unit] + " · " + (stop.test ? "Unit quiz" : "Lesson " + stop.no);
+}
+
+/* a finger drag up or down the path's road (dir 1: the stones below come into view) */
+async function dragRoad(frame, dir) {
+  const box = await frame.evaluate(() => document.querySelector("canvas.learn").getBoundingClientRect().toJSON());
+  const mid = Math.round(box.height / 2), half = Math.min(55, Math.round(box.height / 4));
+  await dragUp(frame, Math.round(box.width / 2),
+    dir > 0 ? mid + half : mid - half,
+    dir > 0 ? mid - half : mid + half);
+}
+
+/* bring a path stone on screen: the path opens on the first unfinished stop, which may be in another unit, so
+   drag the road the way a finger does until the stone is wholly in view; if it is not below, look above */
+async function showStop(frame, stop) {
+  const id = "n" + stop.n;
+  const shown = () => frame.evaluate((want) => window.__et.targets().some((t) => t.id === want), id);
+  const sig = () => frame.evaluate(() => window.__et.targets().map((t) => t.id + "@" + Math.round(t.r.y)).join(","));
+  for (const dir of [1, -1]) {
+    let last = null;
+    for (let k = 0; k < 40 && !(await shown()); k++) {
+      const at = await sig();
+      if (at === last) break;           /* the road has no more to give this way */
+      last = at;
+      await dragRoad(frame, dir);
+      await sleep(70);
+    }
+    if (await shown()) return;
+  }
+  assert.fail("the path never showed stop " + id);
+}
+
+/* tap a stop: drag its stone into view, then tap it */
+async function tapStop(frame, stop) {
+  await showStop(frame, stop);
+  await tapTarget(frame, "n" + stop.n);
+}
 
 /* a tap on a target by its id: the canvas under the point gets the pointer events a finger sends. It waits out the
    screen's 400 ms guard first (a tap inside it is dropped on purpose); tapNow() is the raw tap, for a test that
@@ -349,6 +414,7 @@ test("english-travel: the title's two keys, and the phrasebook scrolls and goes 
   for (const x of await targets(frame)) assert.ok(x.r.w >= 44 && x.r.h >= 40, `${x.id} is finger-sized (${x.r.w}x${x.r.h})`);
   const label = await frame.evaluate(() => document.querySelector("canvas.lotitle").getAttribute("aria-label"));
   assert.ok(label.includes("English for Travel") && label.includes("Learn") && label.includes("Phrasebook"), label);
+  assert.ok(label.includes(statusOf([])), "the learn status is the first unfinished stop: " + label);
 
   /* all four lessons seen, so the phrasebook is long enough to scroll */
   const seeded = await seed(p, { v: 1, srs: { boxes: {}, days: { last: "", streak: 0 } },
@@ -376,7 +442,7 @@ test("english-travel: 4-1 at 331 x 359: No tip, the drill, the photo card, then 
   const { p, frame, errors } = await open(t, 331, 359);
   await openFromTitle(frame, "learn");
   assert.equal((await state(frame)).screen, "path");
-  await tapTarget(frame, "n0");
+  await tapStop(frame, stopOf("u4-1"));
   let opening = await state(frame);
   assert.deepEqual([opening.step, opening.part, opening.partName, opening.partSub], ["part", "warm", "Warm-up", "Meet 6 words first"],
     "4-1 opens on its warm-up card");
@@ -466,7 +532,7 @@ test("english-travel: replaying a done lesson offers Skip on the first warm card
     prog: { les: ["u4-1"], goal: { day: "", n: 0 }, log: [] }, picks: {}, seen: ["u4-1"]
   });
   await openFromTitle(frame, "learn");
-  await tapTarget(frame, "n0");
+  await tapStop(frame, stopOf("u4-1"));
   let s = await state(frame);
   assert.equal(s.step, "part", "the warm-up card comes before the cards");
   s = await drivePart(frame, s);
@@ -493,7 +559,7 @@ test("english-travel: replaying a done lesson offers Skip on the first warm card
 test("english-travel: a wrong warm-up pair flashes, then clears, at 331 x 359", { skip, timeout: 90000 }, async (t) => {
   const { p, frame, errors } = await open(t, 331, 359);
   await openFromTitle(frame, "learn");
-  await tapTarget(frame, "n0");
+  await tapStop(frame, stopOf("u4-1"));
   let s = await warmToMatch(frame);
   assert.equal(s.warm.matched, 0);
   const wrongAt = s.warm.right.findIndex((r) => r.key !== s.warm.left[0].key);
@@ -526,7 +592,7 @@ test("english-travel: a wrong warm-up pair flashes, then clears, at 331 x 359", 
 test("english-travel: quit during the go-on, Stay, reaches the scene", { skip, timeout: 90000 }, async (t) => {
   const { p, frame, errors } = await open(t, 331, 359);
   await openFromTitle(frame, "learn");
-  await tapTarget(frame, "n0");
+  await tapStop(frame, stopOf("u4-1"));
   const s = await warmToMatch(frame);
   for (let li = 0; li < s.warm.left.length; li++) {
     const ri = s.warm.right.findIndex((r) => r.key === s.warm.left[li].key);
@@ -549,7 +615,7 @@ test("english-travel: quit during the go-on, Stay, reaches the scene", { skip, t
 test("english-travel: A alone finishes the warm-up match board", { skip, timeout: 90000 }, async (t) => {
   const { p, frame, errors } = await open(t, 331, 359);
   await openFromTitle(frame, "learn");
-  await tapTarget(frame, "n0");
+  await tapStop(frame, stopOf("u4-1"));
   await warmToMatch(frame);
   for (let i = 0; i < 200; i++) {
     const s = await state(frame);
@@ -566,7 +632,7 @@ test("english-travel: A alone finishes the warm-up match board", { skip, timeout
 test("english-travel: leaving during the warm-up leaves the lesson undone", { skip, timeout: 90000 }, async (t) => {
   const { p, frame, errors } = await open(t, 331, 359);
   await openFromTitle(frame, "learn");
-  await tapTarget(frame, "n0");
+  await tapStop(frame, stopOf("u4-1"));
   const s0 = await state(frame);
   assert.deepEqual([s0.step, s0.part], ["part", "warm"], "the warm-up card is up");
   await p.keyboard.press("z");
@@ -583,7 +649,7 @@ test("english-travel: leaving during the warm-up leaves the lesson undone", { sk
 test("english-travel: 4-1 at 390 x 844: Custom tip -> $10, through the drill to the photo card", { skip, timeout: 150000 }, async (t) => {
   const { frame, errors } = await open(t, 390, 844);
   await openFromTitle(frame, "learn");
-  await tapTarget(frame, "n0");
+  await tapStop(frame, stopOf("u4-1"));
   const s = await playToPhoto(frame, 390, 844, {
     lesson: "u4-1",
     freePick: (x) => {
@@ -605,7 +671,7 @@ test("english-travel: 4-1 Iced + For here reaches an iced latte in the close-up,
   for (const [w, h, lcdW, lcdH] of [[331, 359, 165, 179], [390, 844, 195, 422]]) {
     const { frame, errors } = await open(t, w, h);
     await openFromTitle(frame, "learn");
-    await tapTarget(frame, "n0");
+    await tapStop(frame, stopOf("u4-1"));
     let served = null, label = null, boxes = null;
     const s = await playToPhoto(frame, w, h, {
       lesson: "u4-1",
@@ -652,7 +718,7 @@ test("english-travel: 4-4 To go shows the bag with three targets and labels, at 
       seen: ["u4-1", "u4-2", "u4-3"]
     }, w, h);
     await openFromTitle(frame, "learn");
-    await tapTarget(frame, "n3");
+    await tapStop(frame, stopOf("u4-4"));
     const labels = [], widths = [];
     const s = await playToPhoto(frame, w, h, {
       lesson: "u4-4",
@@ -694,7 +760,7 @@ test("english-travel: 4-2's menu card gives every dish a 44 px row, at 331 x 359
     prog: { les: ["u4-1"], goal: { day: "", n: 0 }, log: [] }, picks: {}, seen: ["u4-1"]
   });
   await openFromTitle(frame, "learn");
-  await tapTarget(frame, "n1");
+  await tapStop(frame, stopOf("u4-2"));
   let menus = 0, rows = 0, served = null, servedLabel = "", servedDish = "";
   const s = await playToPhoto(frame, 331, 359, {
     lesson: "u4-2",
@@ -762,7 +828,7 @@ test("english-travel: 4-2's meal arrives at 390 x 844: a tap names the dish, Go 
     prog: { les: ["u4-1"], goal: { day: "", n: 0 }, log: [] }, picks: {}, seen: ["u4-1"]
   });
   await openFromTitle(frame, "learn");
-  await tapTarget(frame, "n1");
+  await tapStop(frame, stopOf("u4-2"));
   let served = null, label = "", dish = "";
   const s = await playToPhoto(frame, 390, 844, {
     lesson: "u4-2",
@@ -802,7 +868,7 @@ test("english-travel: 4-3's receipt, the 18% tip with its amount, then the total
     prog: { les: ["u4-1", "u4-2"], goal: { day: "", n: 0 }, log: [] }, picks, seen: ["u4-1", "u4-2"]
   });
   await openFromTitle(frame, "learn");
-  await tapTarget(frame, "n2");
+  await tapStop(frame, stopOf("u4-3"));
   let receipt = null, tipSubs = null, totals = [], tipKeys = null;
   const s = await playToPhoto(frame, 331, 359, {
     lesson: "u4-3",
@@ -846,7 +912,7 @@ test("english-travel: 4-4 to its photo card at 331 x 359", { skip, timeout: 1200
     seen: ["u4-1", "u4-2", "u4-3"]
   });
   await openFromTitle(frame, "learn");
-  await tapTarget(frame, "n3");
+  await tapStop(frame, stopOf("u4-4"));
   let served = null;
   const s = await playToPhoto(frame, 331, 359, {
     lesson: "u4-4",
@@ -879,10 +945,10 @@ test("english-travel: the unit quiz asks all four lessons' phrases, repeats a mi
     seen: ["u4-1", "u4-2", "u4-3", "u4-4"]
   });
   await openFromTitle(frame, "learn");
-  await tapTarget(frame, "n4");
+  await tapStop(frame, stopOf("u4-test"));
   let s = await state(frame);
   assert.deepEqual([s.kind, s.step, s.part, s.partName, s.partSub],
-    ["test", "part", "quiz", "Unit quiz", "Phrases from all four lessons"], "the unit quiz opens on its own card");
+    ["test", "part", "quiz", "Unit quiz", "Phrases from all 4 lessons"], "the unit quiz opens on its own card");
   assert.deepEqual(s.partRow, [], "the quiz is not one of a lesson's steps");
   s = await drivePart(frame, s);
   assert.deepEqual([s.step, s.total], ["drill", 10], "ten questions follow the card");
@@ -932,7 +998,7 @@ test("english-travel: the unit quiz asks all four lessons' phrases, repeats a mi
   assert.ok(fills >= 1, "a fill question came up: " + fills);
   assert.equal(s.step, "done", "the quiz ends on its badge card");
   assert.equal(s.end.title, "Unit 4 passed");
-  assert.equal(s.end.sub, "All four lessons' phrases");
+  assert.equal(s.end.sub, "All 4 lessons' phrases");
   assert.equal(s.end.stats[0][1], "10/11", "one deliberate miss, then every question right (the miss came back)");
   assert.equal(s.end.stats[1][1], "1", "the streak");
   assert.equal(s.end.goal, "1-day streak");
@@ -940,7 +1006,7 @@ test("english-travel: the unit quiz asks all four lessons' phrases, repeats a mi
   await frame.waitForFunction(() => window.__et.state().screen === "path", null, { timeout: 5000 });
   s = await state(frame);
   assert.ok(s.prog.indexOf("u4-test") >= 0, "the quiz is saved in prog");
-  assert.equal(s.unitBadge, true, "the unit sign is ink");
+  assert.ok(s.passed.includes(4), "unit 4's sign is ink (its quiz is passed)");
   assert.deepEqual(errors, [], "no page errors");
 });
 
@@ -1109,5 +1175,64 @@ test("english-travel: an unreadable save is never written, and the title says so
   const label = await frame.evaluate(() => document.querySelector("canvas.lotitle").getAttribute("aria-label"));
   assert.ok(label.includes("Save can't be read"), label);
   assert.equal(await p.evaluate(() => localStorage.getItem("lopda-dev:english-travel")), null, "nothing was written");
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("english-travel: leaving a lesson brings the path back to its stone, and a flicked path keeps moving", { skip, timeout: 90000 }, async (t) => {
+  const { frame, errors } = await open(t, 331, 359);
+  await openFromTitle(frame, "learn");
+  /* unit 4's first lesson: open from the start, and far below the first unfinished stone (unit 1's) */
+  const stop = stopOf("u4-1");
+  await tapStop(frame, stop);
+  let s = await state(frame);
+  assert.equal(s.screen, "run", "the lesson started");
+  await tapTarget(frame, "quit");
+  await frame.waitForFunction(() => window.__et.state().dialog, null, { timeout: 2000 });
+  await tapTarget(frame, "dlg1");
+  await frame.waitForFunction(() => window.__et.state().screen === "path", null, { timeout: 5000 });
+  const ids = (await targets(frame)).map((x) => x.id);
+  assert.ok(ids.includes("n" + stop.n), "the stone of the lesson just left is on screen: " + ids.join(","));
+
+  /* a quick flick up: the path goes on scrolling after the finger lifts, then stops */
+  await frame.evaluate(() => { window.__flick0 = window.__et.state().pathScroll; });
+  s = await state(frame);
+  const dir = s.pathScroll > s.pathMax / 2 ? -1 : 1;      /* flick towards the side with more road */
+  const released = await frame.evaluate(async (dir) => {
+    const c = document.querySelector("canvas.learn"), r = c.getBoundingClientRect();
+    const o = (y) => ({ clientX: r.left + r.width / 2, clientY: r.top + y, bubbles: true, pointerId: 5 });
+    const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+    const y0 = r.height / 2 + dir * 60;
+    c.dispatchEvent(new PointerEvent("pointerdown", o(y0)));
+    for (let k = 1; k <= 6; k++) { await wait(16); c.dispatchEvent(new PointerEvent("pointermove", o(y0 - dir * 20 * k))); }
+    c.dispatchEvent(new PointerEvent("pointerup", o(y0 - dir * 120)));
+    return window.__et.state().pathScroll;
+  }, dir);
+  await frame.waitForFunction(() => !window.__et.state().flinging, null, { timeout: 5000 });
+  const rest = (await state(frame)).pathScroll;
+  assert.ok(dir > 0 ? rest > released : rest < released, "the path kept moving after the release: " + released + " -> " + rest);
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("english-travel: after a tap on the match board the board still scrolls, and no cursor points at the answer", { skip, timeout: 90000 }, async (t) => {
+  const { frame, errors } = await open(t, 331, 359);
+  await openFromTitle(frame, "learn");
+  await tapStop(frame, stopOf("u1-1"));
+  let s = await warmToMatch(frame);
+  assert.ok(s.warm.scrollMax > 0, "u1-1's board is taller than the smallest screen");
+  /* the owner's case: tap "check a bag", then drag the board */
+  const li = s.warm.left.findIndex((x) => /check a bag/i.test(x.text || x.label || x.en || ""));
+  assert.ok(li >= 0, "the board has check a bag: " + JSON.stringify(s.warm.left));
+  await tapTarget(frame, "L" + li);
+  s = await state(frame);
+  assert.equal(s.keys, false, "a tap shows no cursor");
+  for (const dir of [1, -1]) {
+    const before = (await state(frame)).warm.scroll;
+    const box = await frame.evaluate(() => document.querySelector("canvas.learn").getBoundingClientRect().toJSON());
+    const mid = Math.round(box.height / 2);
+    await dragUp(frame, Math.round(box.width / 2), mid + dir * 60, mid - dir * 60);
+    await sleep(100);
+    const after = (await state(frame)).warm.scroll;
+    assert.ok(dir > 0 ? after > before : after < before, "the board moved with the finger (" + before + " -> " + after + ")");
+  }
   assert.deepEqual(errors, [], "no page errors");
 });

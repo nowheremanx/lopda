@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "./helpers.mjs";
 
@@ -18,16 +18,20 @@ const SRC = {
   scenes: read("registry", "apps", "english-travel", "src", "scenes.js"),
   warmup: read("registry", "apps", "english-travel", "src", "warmup.js"),
   parts: read("registry", "apps", "english-travel", "src", "parts.js"),
+  coursemap: read("registry", "apps", "english-travel", "src", "coursemap.js"),
   savedoc: read("registry", "apps", "english-travel", "src", "savedoc.js"),
   unittest: read("registry", "apps", "english-travel", "src", "unittest.js")
 };
 const FONT = JSON.parse(read("sdk", "fonts", "lopix12.json"));
+const UNIT_SCENES = readdirSync(join(ROOT, "registry", "apps", "english-travel", "src")).filter((n) => /^scenes-u\d+\.js$/.test(n)).sort();
 
 function context() {
   const ctx = vm.createContext({ console, atob: (s) => Buffer.from(s, "base64").toString("binary"), devicePixelRatio: 2 });
   ctx.window = ctx;
-  for (const key of ["learn", "course", "play", "drill", "scenes", "warmup", "parts", "savedoc", "unittest"]) {
+  for (const key of ["learn", "course", "play", "drill", "scenes", "warmup", "parts", "coursemap", "savedoc", "unittest"]) {
     vm.runInContext(SRC[key], ctx, { filename: key + ".js" });
+    /* the other units' scene files add to Scenes right after it, in name order, as index.html loads them */
+    if (key === "scenes") for (const f of UNIT_SCENES) vm.runInContext(read("registry", "apps", "english-travel", "src", f), ctx, { filename: f });
   }
   return ctx;
 }
@@ -50,6 +54,7 @@ const LoLearn = C.LoLearn;
 const Scenes = C.Scenes;
 const Warmup = C.Warmup;
 const Parts = C.Parts;
+const CourseMap = C.CourseMap;
 const SaveDoc = C.SaveDoc;
 const UnitTest = C.UnitTest;
 const LESSONS = COURSE.lessons;
@@ -91,7 +96,9 @@ test("play: every lesson reaches the end by always taking the right answer (and 
     assert.ok(choices > 0, lesson.id + " asks something");
     if (lesson.lines.some((l) => l.free)) assert.ok(frees > 0, lesson.id + " has its free screen");
   }
-  assert.deepEqual(Object.keys(NAMES).sort(), ["u4-1", "u4-2", "u4-3", "u4-4"]);
+  /* unit 4 is the model; the other units' lessons arrive one unit at a time */
+  assert.deepEqual(Object.keys(NAMES).filter((id) => id.startsWith("u4-")).sort(), ["u4-1", "u4-2", "u4-3", "u4-4"]);
+  for (const id of Object.keys(NAMES)) assert.match(id, /^u[1-6]-\d+$/, id + " is a unit's lesson");
 });
 
 test("play: every wrong option shows its oops, then the right sentence, then the same choice again", () => {
@@ -164,7 +171,9 @@ test("play: every free option path ends and writes the expected notebook", () =>
 
   for (const lesson of LESSONS) {
     const paths = freePaths(lesson);
-    assert.equal(paths.length, expected[lesson.id], lesson.id + ": every free path");
+    /* unit 4's counts are known by hand; another unit's lesson only has to end on every path */
+    if (lesson.unit === 4) assert.equal(paths.length, expected[lesson.id], lesson.id + ": every free path");
+    else assert.ok(paths.length >= 1, lesson.id + ": every free path");
     for (const path of paths) {
       const p = path.picks;
       if (lesson.id === "u4-1") assert.ok(tips.includes(p.tip), "u4-1 tip " + p.tip);
@@ -547,6 +556,126 @@ test("path: the English unit signs ('1 Arrival · Soon') fit the 165 px LCD", ()
     assert.ok(UI.measure(name, 1) <= UI.column().w - 12, name + " is " + UI.measure(name, 1) + " px");
   }
 });
+
+/* ---------- the course's map: whatever units COURSE.units holds ---------- */
+
+/* a fake course built in memory: unit 1 gets two tiny copies of the cafe lesson (so it has a quiz), before the
+   real unit 4. Never written to disk: the app must play whatever units its course holds. */
+function fakeCourse() {
+  const clone = (id) => {
+    const l = plain(COURSE.lessons[0]);
+    l.id = id;
+    l.unit = 1;
+    l.title = { zh: "单元一 " + id, en: "Unit one " + id };
+    l.phrases = l.phrases.map((p, i) => ({ ...p, id: id + "." + (i + 1) }));
+    return l;
+  };
+  return {
+    units: [
+      { unit: 1, lessons: ["u1-1", "u1-2"] },
+      { unit: 4, lessons: ["u4-1", "u4-2", "u4-3", "u4-4"] }
+    ],
+    lessons: [clone("u1-1"), clone("u1-2"), ...COURSE.lessons]
+  };
+}
+
+test("course: unit 4 is four lessons and its quiz, one stop after another", () => {
+  const all = plain(CourseMap.units(COURSE));
+  const nums = all.map((u) => u.unit);
+  assert.ok(nums.includes(4) && nums.every((n) => n >= 1 && n <= 6), "units of the trip, unit 4 among them");
+  assert.deepEqual(nums, nums.slice().sort((a, b) => a - b), "in trip order");
+  const units = all.filter((u) => u.unit === 4);
+  assert.deepEqual(units[0].order, ["u4-1", "u4-2", "u4-3", "u4-4", "u4-test"], "the four lessons, then the quiz");
+  assert.equal(units[0].test, "u4-test");
+  const stops = plain(CourseMap.flat(units, [1, 2, 3, 4, 5, 6]));
+  assert.deepEqual(stops.map((s) => s.n), [0, 1, 2, 3, 4], "five stones, numbered once");
+  assert.deepEqual(stops.map((s) => s.no), [1, 2, 3, 4, 0], "the quiz is no lesson number");
+});
+
+test("course: a unit's order is its lessons then its quiz, and every unit opens from the start", () => {
+  const units = plain(CourseMap.units(fakeCourse()));
+  assert.deepEqual(units.map((u) => u.unit), [1, 4]);
+  assert.deepEqual(units[0].order, ["u1-1", "u1-2", "u1-test"], "two lessons earn a quiz");
+  assert.equal(units[0].test, "u1-test");
+  assert.deepEqual(units[1].order, ["u4-1", "u4-2", "u4-3", "u4-4", "u4-test"]);
+  /* a one-lesson unit has no quiz (its order is the lesson alone) */
+  const solo = plain(CourseMap.units({ units: [{ unit: 2, lessons: ["u4-1"] }], lessons: COURSE.lessons }));
+  assert.deepEqual(solo[0].order, ["u4-1"]);
+  assert.equal(solo[0].test, "");
+  /* every unit is open from the start; each has its own now stone, and its own second lesson waits */
+  const done = [];
+  for (const u of units) assert.equal(LoLearn.progress.open(u.order, done, u.order[0]), true, "unit " + u.unit + " opens");
+  assert.equal(LoLearn.progress.open(units[0].order, done, "u1-2"), false, "u1-2 waits for u1-1");
+  assert.equal(LoLearn.progress.open(units[1].order, done, "u4-2"), false, "u4-2 waits for u4-1");
+  assert.equal(LoLearn.progress.open(units[1].order, done, "u4-1"), true, "unit 4 opens whatever unit 1 does");
+  assert.equal(LoLearn.progress.next(units[0].order, ["u1-1"]), "u1-2");
+  assert.equal(LoLearn.progress.next(units[1].order, ["u1-1"]), "u4-1", "each unit has its own now");
+});
+
+test("title: the status is the first unfinished stop in trip order, and the quiz stop says the quiz", () => {
+  const course = fakeCourse(), units = CourseMap.units(course), nums = [1, 2, 3, 4, 5, 6];
+  const name = (s, lang) => s.unit === 1 ? (lang === "zh" ? "1 抵达" : "1 Arrival") : (lang === "zh" ? "4 吃" : "4 Eating");
+  const en = { lessonAt: "Lesson {n}", partQuiz: "Unit quiz", allDone: "All done" };
+  const zh = { lessonAt: "第 {n} 课", partQuiz: "单元测验", allDone: "全部学完" };
+  const status = (done, T, lang) => {
+    const s = CourseMap.firstUnfinished(units, nums, done);
+    return CourseMap.status(s, T, s ? name(s, lang) : "");
+  };
+  assert.equal(status([], en, "en"), "1 Arrival · Lesson 1");
+  assert.equal(status(["u1-1"], en, "en"), "1 Arrival · Lesson 2");
+  assert.equal(status(["u1-1", "u1-2"], en, "en"), "1 Arrival · Unit quiz");
+  assert.equal(status(["u1-1", "u1-2", "u1-test"], en, "en"), "4 Eating · Lesson 1", "unit 1 done, unit 4's first lesson");
+  assert.equal(status(plain(CourseMap.flat(units, nums)).map((s) => s.id), en, "en"), "All done");
+  assert.equal(status([], zh, "zh"), "1 抵达 · 第 1 课");
+  assert.equal(status(["u1-1"], zh, "zh"), "1 抵达 · 第 2 课");
+  assert.equal(status(["u1-1", "u1-2"], zh, "zh"), "1 抵达 · 单元测验");
+  assert.equal(status(plain(CourseMap.flat(units, nums)).map((s) => s.id), zh, "zh"), "全部学完");
+});
+
+test("quiz: each unit asks only its own lessons, and its badge names the unit and its lesson count", () => {
+  const course = fakeCourse();
+  for (const seed of [1, 7]) {
+    const q = plain(UnitTest.start(CourseMap.quizCourse(course, 1), seed, "en"));
+    assert.ok(q.total > 0, "unit 1's quiz has questions");
+    assert.deepEqual([...new Set(q.list.map((x) => x.ex.target.phrase.split(".")[0]))].sort(), ["u1-1", "u1-2"],
+      "only unit 1's lessons");
+    assert.ok(q.list.every((x) => x.lesson.unit === 1), "every question's lesson is unit 1's");
+    const q4 = plain(UnitTest.start(CourseMap.quizCourse(course, 4), seed, "en"));
+    assert.equal(q4.total, 10, "unit 4's quiz is still ten questions");
+    assert.ok(q4.list.every((x) => x.lesson.unit === 4), "every question's lesson is unit 4's");
+  }
+  /* the counts in the UI's language: Chinese numerals for Chinese, plain numbers for English */
+  assert.equal(CourseMap.numText(2, "zh"), "两");
+  assert.equal(CourseMap.numText(3, "zh"), "三");
+  assert.equal(CourseMap.numText(4, "zh"), "四");
+  assert.equal(CourseMap.numText(4, "en"), "4");
+  assert.equal(CourseMap.lessonText("{n}课的词句混在一起考", 2, "zh"), "两课的词句混在一起考");
+  assert.equal(CourseMap.lessonText("{n}课的词句混在一起考", 4, "zh"), "四课的词句混在一起考");
+  assert.equal(CourseMap.lessonText("Phrases from all {n} lessons", 4, "en"), "Phrases from all 4 lessons");
+  assert.equal(CourseMap.lessonText("{n}课的词句都考了一遍", 4, "zh"), "四课的词句都考了一遍");
+  /* the badge names the unit, and its sub line the lesson count */
+  assert.equal(CourseMap.fmt("Unit {u} passed", { u: 1 }), "Unit 1 passed");
+  assert.equal(CourseMap.fmt("单元 {u} 过关", { u: 4 }), "单元 4 过关");
+});
+
+test("scene picks: a lesson's art reads its own unit's notebook, never unit 4's", () => {
+  const picks = { u1: { "latte-temp": "iced" }, u4: { drink: "iced tea" } };
+  assert.deepEqual(plain(CourseMap.picksFor(picks, { unit: 1 })), { "latte-temp": "iced" });
+  assert.deepEqual(plain(CourseMap.picksFor(picks, { unit: 4 })), { drink: "iced tea" });
+  assert.deepEqual(plain(CourseMap.picksFor(picks, { unit: 9 })), {}, "a unit with no notebook yet");
+  assert.deepEqual(plain(CourseMap.picksFor(picks, {})), {});
+  assert.deepEqual(plain(CourseMap.picksFor(null, { unit: 1 })), {});
+});
+
+test("tip pad: the amount under a percentage is unit 4's bill, so only unit 4 shows it", () => {
+  const money = (pct) => "$" + pct + ".00";
+  assert.equal(CourseMap.optionSub(4, "tip", "15%", money), "$15.00");
+  assert.equal(CourseMap.optionSub(4, "tip", "20%", money), "$20.00");
+  assert.equal(CourseMap.optionSub(1, "tip", "15%", money), "", "another unit's tip pad shows the label alone");
+  assert.equal(CourseMap.optionSub(4, "menu", "15%", money), "", "a menu row has no amount under it");
+  assert.equal(CourseMap.optionSub(4, "tip", "Custom tip", money), "", "only a percentage has an amount");
+});
+
 
 /* ---------- lengths at the smallest screen ---------- *//* Every text the app can draw, with the room it has. A speech box shows two lines of English and two of Chinese
    at 165 x 179; a key shows two. Three wrapped lines is the most a screen region can hold without a scroll, and
@@ -1052,10 +1181,11 @@ test("serve: 4-4's tray, 4-1's coffee, and the moment comes where the brief puts
 
 test("serve: every dish is drawn in the four tones inside its box, and every ordered dish has one", () => {
   const dishes = Object.keys(Scenes.dishes);
-  assert.deepEqual(dishes.slice().sort(), [
+  /* unit 4's dishes are all there; other units add their own small objects (a boarding pass, a receipt) */
+  for (const item of [
     "apple pie", "burger", "cheeseburger", "chicken salad", "fries", "garlic bread", "ice cream",
     "iced latte", "iced tea", "latte", "lemonade", "soup of the day", "steak", "water"
-  ], "the dishes the unit's menus and trays can name");
+  ]) assert.ok(dishes.includes(item), item + ": a dish unit 4's menus and trays can name");
   for (const item of dishes) {
     const d = Scenes.dishes[item];
     assert.ok(typeof d.zh === "string" && d.zh.length > 0, item + " has a Chinese name");
@@ -1201,9 +1331,9 @@ test("serve: one to four dishes always fit the close-up, never overlapping and i
 
 /* ---------- the unit 4 quiz ---------- */
 
-test("unit quiz: ten questions from all four lessons, every kind of the drill", () => {
+test("unit quiz: ten questions from unit 4's four lessons, every kind of the drill", () => {
   for (const seed of [1, 7, 99, 123456]) {
-    const quiz = plain(UnitTest.start(COURSE, seed, "zh"));
+    const quiz = plain(UnitTest.start(CourseMap.quizCourse(COURSE, 4), seed, "zh"));
     assert.equal(quiz.total, 10, "ten questions (seed " + seed + ")");
     assert.equal(quiz.list.length, 10);
     const kinds = new Set(), lessons = new Set(), ids = new Set();
@@ -1223,16 +1353,108 @@ test("unit quiz: ten questions from all four lessons, every kind of the drill", 
     assert.equal(ids.size, 10, "ten different phrases");
   }
   /* one seed, one quiz; another seed, another one */
-  const a = plain(UnitTest.start(COURSE, 7, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
-  const b = plain(UnitTest.start(COURSE, 7, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
+  const a = plain(UnitTest.start(CourseMap.quizCourse(COURSE, 4), 7, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
+  const b = plain(UnitTest.start(CourseMap.quizCourse(COURSE, 4), 7, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
   assert.deepEqual(a, b, "the same seed builds the same quiz");
-  const c = plain(UnitTest.start(COURSE, 8, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
+  const c = plain(UnitTest.start(CourseMap.quizCourse(COURSE, 4), 8, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
   assert.notDeepEqual(a, c, "another seed builds another one");
   /* a missed question can be asked again: `again` rebuilds the same phrase's question */
-  plain(UnitTest.start(COURSE, 7, "zh")).list.forEach((q) => {
+  plain(UnitTest.start(CourseMap.quizCourse(COURSE, 4), 7, "zh")).list.forEach((q) => {
     const again = Drill.again(q.ex, q.lesson, 9, "zh");
     assert.ok(again && again.review, "a quiz question is a review question");
     assert.equal(again.target.phrase, q.ex.target.phrase);
     assert.equal(plain(LoLearn.ex.check(again, rightAnswer(again))).ok, true);
   });
+});
+
+/* ---------- the other units' scene files ride in the bundle right after scenes.js ---------- */
+test("scenes: every src/scenes-u<N>.js is a script of index.html, after scenes.js and before the course data", () => {
+  const html = read("registry", "apps", "english-travel", "index.html");
+  const at = (f) => html.indexOf('data-src="src/' + f + '"');
+  let last = at("scenes.js");
+  assert.ok(last >= 0, "scenes.js is in index.html");
+  for (const f of UNIT_SCENES) {
+    const i = at(f);
+    assert.ok(i > last, f + " is in index.html after the one before it");
+    last = i;
+  }
+  assert.ok(at("course-data.js") > last, "the course data comes after every scene file");
+});
+
+/* ---------- the build screen: every order question fits 331 x 359 (u2-4's nine words did not) ---------- */
+test("drill: every order question of every lesson, review and unit quiz fits the build screen", () => {
+  for (const lesson of COURSE.lessons) {
+    for (let seed = 1; seed <= 3; seed++) {
+      for (const ex of plain(Drill.build(lesson, seed, "zh")).filter((e) => e.type === "order")) {
+        assert.ok(ex.tiles.length <= 7 && ex.sentence.length <= 36, lesson.id + " order: " + ex.sentence);
+      }
+    }
+    for (const p of lesson.phrases || []) {
+      const ex = plain(Drill.review(lesson, p, 7, "zh", "order"));
+      if (ex && ex.type === "order") assert.ok(ex.tiles.length <= 7 && ex.sentence.length <= 36, p.id + " review: " + ex.sentence);
+    }
+  }
+});
+
+/* ---------- every drill screen, drawn with the real letters at the smallest stage ---------- */
+
+/* The drill views draw each exercise's words with text()/center(). A spy surface records every string they draw
+   at the 331 x 359 stage (165 x 179 LCD, the real lopix12 letters) and the test checks each one lies inside the
+   screen and was not clipped with "…". u3-1's build card once showed the whole line's Chinese (可以看一下您的证件
+   和信用卡吗？) on one line past both edges, for tiles that built only "Can I see your ID?". */
+function drawnTexts(ex) {
+  const seen = [];
+  const spy = Object.assign(Object.create(Object.getPrototypeOf(UI)), UI);
+  spy.text = (str, x, y, t, s, o) => { seen.push({ str: String(str), x: Math.round(x), k: s || 1 }); return UI.text(str, x, y, t, s, o); };
+  spy.center = (str, x, w, y, t, s, o) => spy.text(str, x + Math.floor((w - UI.measure(str, s)) / 2), y, t, s, o);
+  const m = {
+    ex, total: 8, done: 2, phase: "ask", fb: null, sel: -1, answer: typeof ex.answer === "number" ? ex.answer : -1,
+    focus: "", keys: false, dialog: false, voice: true, placed: [], filled: []
+  };
+  if (ex.view === "fill") {
+    m.parts = ex.parts; m.tiles = ex.tiles; m.ask = "填上缺的词";
+    let gw = 0;
+    (ex.gapWords || []).forEach((w) => { gw = Math.max(gw, UI.measure(String(w), 1)); });
+    if (gw) m.gapW = gw + 4;
+    LoLearn.views.fill(spy, m, {});
+  } else if (ex.view === "build") seen.targets = LoLearn.views.build(spy, m, {});
+  else LoLearn.views.pick(spy, m, {});
+  return seen;
+}
+
+test("drill: every exercise's words fit the smallest screen, none cut, in both languages", () => {
+  let checked = 0;
+  const exercises = [];
+  for (const lang of ["zh", "en"]) {
+    for (const lesson of LESSONS) {
+      for (const seed of [1, 2, 3]) Drill.build(lesson, seed, lang).forEach((ex) => exercises.push([lesson.id + " " + lang, ex]));
+      for (const p of lesson.phrases) for (const kind of Drill.REVIEW_TYPES) {
+        const ex = Drill.review(lesson, p, 5, lang, kind);
+        if (ex) exercises.push([p.id + " review " + lang, ex]);
+      }
+    }
+  }
+  for (const [where, ex] of exercises) {
+    const drawn = drawnTexts(ex);
+    if (drawn.targets) {
+      /* a two-line prompt shrinks the tiles; the view lists only a tile that lies above the Check key (u2-4's ninth
+         word did not), so every tile must be a target */
+      const tiles = drawn.targets.filter((t) => /^tile/.test(t.id));
+      assert.equal(tiles.length, ex.tiles.length, where + " " + ex.sentence + ": every tile can be tapped");
+    }
+    for (const d of drawn) {
+      const w = UI.measure(d.str, d.k);
+      assert.ok(!/…/.test(d.str), where + " " + ex.type + ": cut text " + JSON.stringify(d.str));
+      assert.ok(d.x >= 0 && d.x + w <= UI.W, where + " " + ex.type + ": " + JSON.stringify(d.str) + " runs off the " + UI.W + " px screen (x " + d.x + ", " + w + " px)");
+      checked++;
+    }
+  }
+  assert.ok(checked > 1000, "checked " + checked + " drawn lines");
+});
+
+test("drill: an order question that falls back to its phrase asks that phrase's Chinese", () => {
+  const lesson = LESSONS.find((l) => l.id === "u3-1");
+  const ex = Drill.build(lesson, 1, "zh").find((e) => e.type === "order");
+  assert.equal(ex.sentence, "Can I see your ID?");
+  assert.equal(ex.zh, "可以看一下您的证件吗？");
 });

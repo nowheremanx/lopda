@@ -321,6 +321,19 @@ test("contractions are split and a lemma makes a form common", (t) => {
   assert.equal(r.code, 0, r.out);
 });
 
+test("an -ing form the lemma table misses reads as its base word", (t) => {
+  const lesson = plainLesson({
+    lines: [
+      { who: "barista", en: "Where are you staying?", zh: "你住哪里？" },
+      { who: "you", en: "I'm making tea, running late.", zh: "我在泡茶，要迟到了。", gap: ["tea"], wrong: [wrongChoice("Not yet.")] },
+      { who: "barista", en: "Fine.", zh: "好。" },
+      { who: "you", en: "Thanks for the tea.", zh: "谢谢你的茶。", wrong: [wrongChoice("No.")] },
+    ],
+  });
+  const r = run(writeApp(t, [lesson]));
+  assert.equal(r.code, 0, r.out);
+});
+
 test("an English word outside the 5000 most common needs extra", (t) => {
   const lesson = plainLesson();
   lesson.lines[0].en = "Hi, what can I get you? A venti?";
@@ -1308,4 +1321,19 @@ test("usage errors exit 2", (t) => {
   assert.equal(run().code, 2);
   assert.equal(run(dir, "--now").code, 2);
   assert.equal(run(dir, dir).code, 2);
+});
+
+test("an order drill must fit the build screen: 7 words and 36 characters, or a phrase of its line that does", (t) => {
+  /* 8 words on a line with no phrase: refused */
+  const long = plainLesson({ drill: [{ type: "order", line: 0 }, { type: "listen", word: "card" }] });
+  long.lines[0].en = "Hi there, what can I get for you today?";
+  let r = run(writeApp(t, [long]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /drill\[0\]: order is too long for the build screen/);
+  /* the same length on a line whose phrase fits: asked by the phrase, so it passes */
+  const own = plainLesson({ drill: [{ type: "order", line: 1 }, { type: "listen", word: "card" }] });
+  own.lines[1].en = "Can I get a medium latte to go, please?";
+  own.phrases = [{ en: "Can I get a medium latte?", zh: "请给我一杯中杯拿铁。", line: 1 }, { en: "Can I pay by card?", zh: "可以刷卡吗？", line: 3 }];
+  r = run(writeApp(t, [own]));
+  assert.equal(r.code, 0, r.out);
 });

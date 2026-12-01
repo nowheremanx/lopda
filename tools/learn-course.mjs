@@ -136,7 +136,15 @@ function commonWord(token, extras) {
   if (NUMBER_TOKEN.test(token)) return true;   /* 42, 4.50's parts, 42nd, 1990s all pass */
   if (COMMON.has(token) || SPLIT_FORMS.has(token) || extras.has(token)) return true;
   const lemmas = LEMMA.get(token);
-  return !!lemmas && lemmas.some((l) => COMMON.has(l) || SPLIT_FORMS.has(l));
+  if (lemmas && lemmas.some((l) => COMMON.has(l) || SPLIT_FORMS.has(l))) return true;
+  /* ECDICT's lemma table misses many -ing forms ("staying"), so try the base: stay, make(e), run(n) */
+  if (token.length > 5 && token.endsWith("ing")) {
+    const stem = token.slice(0, -3);
+    const bases = [stem, stem + "e"];
+    if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) bases.push(stem.slice(0, -1));
+    return bases.some((b) => COMMON.has(b) && !b.endsWith("ing"));
+  }
+  return false;
 }
 
 /* ---- the checks ---- */
@@ -603,6 +611,17 @@ function checkDrill(ctx, wordList) {
       } else lineOk = true;
     } else if (d.type !== "listen") {
       fail(ctx.file, ctx.id, `${where}.line`, `a ${d.type} exercise needs a line`);
+    }
+    /* the build screen holds about seven tiles at 331 x 359 (src/drill.js buildFits: 7 words, 36 characters); a longer
+       line is asked by its own phrase when that phrase fits, as drill.js does, else the drill cannot be finished */
+    if (d.type === "order" && lineOk) {
+      const fits = (t) => { const w = String(t || "").trim().split(/\s+/); return w.length <= 7 && w.join(" ").length <= 36; };
+      const line = ctx.lesson.lines[d.line] || {};
+      const phrases = Array.isArray(ctx.lesson.phrases) ? ctx.lesson.phrases : [];
+      const own = phrases.find((p) => isObj(p) && p.line === d.line && typeof p.en === "string" && p.en && !/\.\.\./.test(p.en));
+      if (!fits(line.en) && !(own && fits(own.en))) {
+        fail(ctx.file, ctx.id, where, `order is too long for the build screen at 331 x 359: at most 7 words and 36 characters (or a phrase of that line that is): "${line.en}"`);
+      }
     }
     if (d.type === "fill" && lineOk && !ctx.lineInfo[d.line].hasGap) {
       fail(ctx.file, ctx.id, where, "fill needs a gap on its line");
@@ -1142,6 +1161,10 @@ function main(argv) {
     sceneCtx = vm.createContext({});
     try {
       vm.runInContext(readFileSync(join(appDir, scenesRel), "utf8"), sceneCtx, { filename: scenesRel, timeout: 2000 });
+      /* each unit may keep its scenes in src/scenes-u<N>.js, run after scenes.js in name order (index.html loads them the same way) */
+      for (const f of readdirSync(join(appDir, "src")).filter((n) => /^scenes-u\d+\.js$/.test(n)).sort()) {
+        vm.runInContext(readFileSync(join(appDir, "src", f), "utf8"), sceneCtx, { filename: "src/" + f, timeout: 2000 });
+      }
       const meta = JSON.parse(vm.runInContext(SCENE_META_SCRIPT, sceneCtx, { filename: scenesRel, timeout: 2000 }));
       if (isObj(meta) && isObj(meta.scenes)) { scenes = meta.scenes; dishes = Array.isArray(meta.dishes) ? meta.dishes : []; }
       else fail(scenesRel, "-", "scene", "does not define a Scenes object");

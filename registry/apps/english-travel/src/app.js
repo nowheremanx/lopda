@@ -16,7 +16,7 @@
     zh: {
       title: "英语·旅游篇", you: "你", youSay: "你说：",
       learn: "学习", phrasebook: "短语本", phrEmpty: "先上一课，这里会收着这一课的词句",
-      lessonAt: "第 {n} 课", allDone: "四课都学完了", phrCount: "{n} 个词句",
+      lessonAt: "第 {n} 课", allDone: "全部学完", phrCount: "{n} 个词句",
       reviewDone: "复习完成", statRight: "答对", statUp: "升盒", statTomorrow: "明天", statStreak: "连续",
       streakDays: "连续 {n} 天", quitSubR: "已经答过的会保存",
       subtotal: "小计", tax: "税", total: "总计 {money}", receiptNote: "税是 8.875%。",
@@ -26,23 +26,23 @@
       askFill: "填上缺的词", right: "对！", answer: "答案：", tapOn: "点一下继续",
       askMatch: "把英文和中文配对", skip: "跳过",
       partWarm: "热身", partScene: "场景", partPractice: "练习", partReview: "复习",
-      partQuiz: "单元测验", partQuizSub: "四课的词句混在一起考",
+      partQuiz: "单元测验", partQuizSub: "{n}课的词句混在一起考",
       partWarmSub: "先认识 {n} 个词", partPracticeSub: "把刚学的词句再用一遍",
       partReviewSub: "今天有 {n} 句要复习",
-      goOn: "继续", serveHint: "点一下菜，听听英文",
+      goOn: "继续", serveHint: "点一下，听听英文",
       quitQ: "退出这一课？", quitSub: "这一课的进度不会保存", stay: "继续学", quit: "退出",
       start: "开始", goalFoot: "今日 {n}/{g}", daysTab: "连续 {n} 天",
       reviewBtn: "复习 {n}", reviewNone: "复习", soon: "即将推出",
-      unitTest: "关", badge: "单元 4 过关", badgeSub: "四课的词句都考了一遍",
-      phrasesN: "学会 {n} 个词句", unitPhrases: "四课共 {n} 个词句",
-      toPath: "回到路线", unitName: "4 吃",
+      unitTest: "关", badge: "单元 {u} 过关", badgeSub: "{n}课的词句都考了一遍",
+      phrasesN: "学会 {n} 个词句", unitPhrases: "本单元共 {n} 个词句",
+      toPath: "回到路线",
       unreadable: "存档读不出来", noVoice: "英语朗读暂不可用；仍可继续学习。",
       legacy: "此版本不支持英语朗读；仍可继续学习。"
     },
     en: {
       title: "English for Travel", you: "You", youSay: "You say:",
       learn: "Learn", phrasebook: "Phrasebook", phrEmpty: "Finish a lesson and its phrases collect here",
-      lessonAt: "Lesson {n}", allDone: "All four lessons done", phrCount: "{n} phrases",
+      lessonAt: "Lesson {n}", allDone: "All done", phrCount: "{n} phrases",
       reviewDone: "Review done", statRight: "Right", statUp: "Boxes up", statTomorrow: "Tomorrow", statStreak: "Streak",
       streakDays: "{n}-day streak", quitSubR: "What you answered is kept",
       subtotal: "Subtotal", tax: "Tax", total: "Total {money}", receiptNote: "Tax is 8.875%.",
@@ -50,18 +50,18 @@
       next: "Continue", check: "Check", hearWord: "Tap to hear", noAudio: "No audio",
       askMeaning: "Pick its meaning", askEnglish: "Pick its English", askHear: "Listen and pick the word", askWord: "Read it and pick the word",
       askFill: "Fill in the missing word", right: "Right!", answer: "Answer: ", tapOn: "Tap to go on",
-      askMatch: "Match the English with its Chinese", skip: "Skip",
+      askMatch: "Match each pair", skip: "Skip",
       partWarm: "Warm-up", partScene: "Scene", partPractice: "Practice", partReview: "Review",
-      partQuiz: "Unit quiz", partQuizSub: "Phrases from all four lessons",
+      partQuiz: "Unit quiz", partQuizSub: "Phrases from all {n} lessons",
       partWarmSub: "Meet {n} words first", partPracticeSub: "Use what you just learned",
       partReviewSub: "{n} to review today",
-      goOn: "Go on", serveHint: "Tap a dish to hear it",
+      goOn: "Go on", serveHint: "Tap one to hear it",
       quitQ: "Leave this lesson?", quitSub: "This lesson won't be saved", stay: "Stay", quit: "Leave",
       start: "Start", goalFoot: "Goal {n}/{g}", daysTab: "{n}-day streak",
       reviewBtn: "{n} to review", reviewNone: "Review", soon: "Soon",
-      unitTest: "T", badge: "Unit 4 passed", badgeSub: "All four lessons' phrases",
+      unitTest: "T", badge: "Unit {u} passed", badgeSub: "All {n} lessons' phrases",
       phrasesN: "{n} new phrases", unitPhrases: "{n} phrases in the unit",
-      toPath: "Back to the path", unitName: "4 Eating",
+      toPath: "Back to the path",
       unreadable: "Save can't be read", noVoice: "English speech is unavailable; you can keep studying.",
       legacy: "English speech needs a newer handheld; keep studying."
     }
@@ -75,12 +75,10 @@
   function clamp(n, lo, hi) { return n < lo ? lo : n > hi ? hi : n; }
   function today() { return LoLearn.srs.dayKey(new Date()); }
 
-  /* ---------- the course: unit 4's four lessons and the unit test after them ---------- */
+  /* ---------- the course: whatever units COURSE.units holds, each with its own lessons and quiz ---------- */
   var LESSONS = (typeof COURSE !== "undefined" && COURSE && Array.isArray(COURSE.lessons)) ? COURSE.lessons : [];
   var BY_ID = {};
   LESSONS.forEach(function (l) { if (l && l.id) BY_ID[l.id] = l; });
-  var TEST_ID = "u4-test";
-  var ORDER = LESSONS.map(function (l) { return l.id; }).concat([TEST_ID]);
   var LESSON_IDS = LESSONS.map(function (l) { return l.id; });
   /* every phrase of the course, in course order, and the way back from a review's phrase id */
   var PHRASES = [], PHRASE_OF = {};
@@ -92,7 +90,7 @@
       PHRASE_OF[p.id] = rec;
     });
   });
-  /* the whole trip, unit by unit; units 1-3, 5-6 are signs until their lessons arrive */
+  /* the whole trip, unit by unit; a unit without lessons is a sign until its lessons arrive */
   var TRIP = [
     { n: 1, zh: "抵达", en: "Arrival" },
     { n: 2, zh: "出行", en: "Transit" },
@@ -101,6 +99,33 @@
     { n: 5, zh: "逛街", en: "Shops" },
     { n: 6, zh: "麻烦", en: "Trouble" }
   ];
+  var TRIP_NUMS = TRIP.map(function (u) { return u.n; });
+  /* the course's units (each lesson, then its quiz when it has two or more), and the trip's flat stops */
+  var UNITS = CourseMap.units(COURSE);
+  var STOPS = CourseMap.flat(UNITS, TRIP_NUMS);
+  /* the save's order: every stop of every unit, so an old save's ids stay its own */
+  var ORDER = [];
+  UNITS.forEach(function (u) { u.order.forEach(function (id) { ORDER.push(id); }); });
+
+  function tripOf(n) {
+    for (var i = 0; i < TRIP.length; i++) if (TRIP[i].n === n) return TRIP[i];
+    return null;
+  }
+  function unitRec(n) { return CourseMap.rec(UNITS, n); }
+  function unitOrder(n) { var r = unitRec(n); return r ? r.order : []; }
+  function unitLessons(n) { var r = unitRec(n); return r ? r.lessons : []; }
+  function testOf(n) { var r = unitRec(n); return r ? r.test : ""; }
+  /* the unit of the lesson being played (or of the quiz being taken), 0 outside a run */
+  function runUnit() {
+    var l = run && run.playOf ? BY_ID[run.playOf] : null;
+    if (l && typeof l.unit === "number") return l.unit;
+    return run && typeof run.unit === "number" ? run.unit : 0;
+  }
+  /* a unit's name on the path and the title ("4 吃" / "4 Eating") */
+  function tripName(n) {
+    var u = tripOf(n);
+    return u ? u.n + " " + (LANG === "en" ? u.en : u.zh) : String(n);
+  }
 
   /* ---------- the save: {v, srs, prog, picks, seen}; junk is dropped, never written before the first read ---------- */
   var data = SaveDoc.blank();
@@ -111,7 +136,7 @@
   var titleRow = 0, titleCanvas = null, titleMenu = null, titleSig = "";
   var run = null;
   var scr = null, canvas = null, targets = [], guard = null, guardKey = "";
-  var drag = null, blinkTimer = null, raf = 0, lastPaintAt = 0, warmTimer = null, warmSayTimer = null, drawnDialog = null;
+  var byTouch = false, drag = null, blinkTimer = null, raf = 0, lastPaintAt = 0, warmTimer = null, warmSayTimer = null, drawnDialog = null;
 
   /* the quit box's second line: a review keeps what was answered, a lesson is not saved. TT is the table the
      kit's views draw from, so its value follows the run too (the app's own dialog calls quitSub()). */
@@ -212,12 +237,11 @@
     sc.draw(PEN, t, { talk: still ? null : talkNow(), act: act || "", show: show, picks: scenePicks() });
     return PIC;
   }
-  /* the notebook the drawings read: Play's first value for every branch under the learner's saved picks, so a
-     cup or a bag and resolveShow agree even before the learner has answered the branch in this run */
+  /* the notebook the drawings read: Play's first value for every branch under the learner's saved picks of the
+     lesson's own unit, so a cup or a bag and resolveShow agree even before the learner has answered in this run */
   function scenePicks() {
     if (run && run.play) return Play.resolvedPicks(run.play);
-    var p = data.picks && data.picks.u4;
-    return isObj(p) ? p : {};
+    return CourseMap.picksFor(data.picks, run && run.playOf ? BY_ID[run.playOf] : null);
   }
   /* ms since the meal started arriving (the serve moment's own clock, not the scene's) */
   function serveTime() { return Math.max(0, Date.now() - (run && run.serveT0 ? run.serveT0 : 0)); }
@@ -253,9 +277,10 @@
       note: TXT.receiptNote
     };
   }
-  /* the receipt is the check line itself (4-3's "Here you go."), not every line until the next act */
+  /* the receipt is the check line itself (4-3's "Here you go."), not every line until the next act: the bill is
+     unit 4's, so no other unit draws it */
   function receiptOn() {
-    if (!run) return false;
+    if (!run || runUnit() !== 4) return false;
     if (run.step === "play") return !!(run.play && run.play.line && run.play.line.act === "check");
     return false;
   }
@@ -357,10 +382,17 @@
     if (run.part === "quiz") { beginQuiz(); return; }
   }
   /* the card's words: the part's name, its one line, and the row of the lesson's three parts (none for the
-     review, which is not one of them) */
+     review, which is not one of them). The quiz's line takes the unit's own lesson count. */
+  function partText() {
+    if (!run || run.part !== "quiz") return TT;
+    var t = {}, k;
+    for (k in TT) if (has(TT, k)) t[k] = TT[k];
+    t.partQuizSub = CourseMap.lessonText(TXT.partQuizSub, unitLessons(run.unit).length, LANG);
+    return t;
+  }
   function partCard() {
     var lesson = BY_ID[(run && (run.playOf || run.ids[0]))] || null;
-    return Parts.card(run ? run.part : "warm", TXT, {
+    return Parts.card(run ? run.part : "warm", partText(), {
       title: lesson ? localized(lesson.title) : "",
       teach: lesson && Array.isArray(lesson.teach) ? lesson.teach.length : 0,
       due: run && run.due ? run.due.length : 0
@@ -569,14 +601,14 @@
     render();
   }
 
-  /* ---------- the unit 4 quiz: ten questions from the four lessons' phrases ---------- */
+  /* ---------- a unit's quiz: ten questions from that unit's lessons' phrases ---------- */
   /* the last stone is not a stitched scene (a coffee shop then a restaurant bill made no sense): it opens on its
-     part card, then asks the unit's phrases by english, meaning, fill and order, a miss again at the end */
-  function startUnitTest() {
+     part card, then asks that unit's phrases by english, meaning, fill and order, a miss again at the end */
+  function startUnitTest(unit) {
     stopBlink();
     stopFrames();
     run = {
-      kind: "test", ids: [], at: 0, step: "part", part: "quiz", due: null, seed: Math.floor(Math.random() * 1e9),
+      kind: "test", unit: unit, ids: [], at: 0, step: "part", part: "quiz", due: null, seed: Math.floor(Math.random() * 1e9),
       play: null, playOf: "", sceneT0: 0, moment: null, talkUntil: 0, talkWho: null,
       noAudio: false, dialog: false, keys: false, focus: "",
       drill: null, ex: null, phase: "ask", fb: null, sel: -1, placed: [], filled: [],
@@ -590,7 +622,7 @@
     showPart("quiz");
   }
   function beginQuiz() {
-    var seed = run.seed, quiz = UnitTest.start(COURSE, seed, LANG), pairs = [];
+    var seed = run.seed, quiz = UnitTest.start(CourseMap.quizCourse(COURSE, run.unit), seed, LANG), pairs = [];
     (quiz.list || []).forEach(function (q) { if (q && q.ex) pairs.push({ ex: q.ex, lesson: q.lesson }); });
     if (!pairs.length) { sfx("err"); leaveRun(); return; }
     run.drill = makeSession(pairs, seed);
@@ -603,13 +635,13 @@
     nextExercise();
   }
   function finishUnitTest() {
-    var t = today();
+    var t = today(), unit = run.unit || 4, count = unitLessons(unit).length;
     run.step = "done";
     stopFrames();
-    data.prog = LoLearn.progress.finishLesson(data.prog, TEST_ID, t);
+    data.prog = LoLearn.progress.finishLesson(data.prog, CourseMap.testId(unit), t);
     data.srs.days = LoLearn.srs.streakAfter(data.srs.days, t);
     run.end = {
-      title: TXT.badge, sub: TXT.badgeSub,
+      title: fmt(TXT.badge, { u: unit }), sub: CourseMap.lessonText(TXT.badgeSub, count, LANG),
       stats: [
         [TXT.statRight, (run.res.right || 0) + "/" + ((run.res.right || 0) + (run.res.wrong || 0))],
         [TXT.statStreak, String(data.srs.days.streak)]
@@ -644,7 +676,7 @@
     if (cur.kind === "match") {
       var w = run.warm, fm = /^[LR](\d+)$/.exec(run.keys && run.focus || "");
       /* the cursor's row is brought into view (the rows of the last paint; the first paint has none and starts at 0) */
-      if (fm && w.rows && w.rows[+fm[1]]) {
+      if (fm && w.rows && w.rows[+fm[1]] && !(drag && drag.moved) && !flick.moving()) {
         var row = w.rows[+fm[1]];
         if (row.y < (w.scroll || 0)) w.scroll = row.y;
         else if (row.y + row.h > (w.scroll || 0) + w.view) w.scroll = row.y + row.h - w.view;
@@ -851,7 +883,7 @@
       scene: run.scene || first.scene,
       act: run.act,
       title: localized(first.title),
-      sub: TXT.unitName,
+      sub: typeof first.unit === "number" ? tripName(first.unit) : "",
       line: fmt(TXT.phrasesN, { n: count }),
       total: run.totalLine || ""
     };
@@ -882,9 +914,13 @@
      a key (44 css px at the smallest stage). When a menu's rows do not fit one to a row, it uses two columns; when
      even that needs more room than the picture leaves, the picture band shrinks (to nothing), never the keys. */
   function freeOptions(cur) {
+    var unit = runUnit();
     return (cur.options || []).map(function (o) {
-      var label = String(o.label || ""), sub = "", m = /^(\d+)%$/.exec(label);
-      if (cur.free === "tip" && m) sub = Play.money(Play.bill(unitPicks(), Number(m[1])).tip);
+      var label = String(o.label || "");
+      /* the money under a percentage is unit 4's bill (4-2's order); another unit's tip pad shows the label alone */
+      var sub = CourseMap.optionSub(unit, cur.free, label, function (pct) {
+        return Play.money(Play.bill(unitPicks(), pct).tip);
+      });
       return { label: label, sub: sub, more: !!o.more };
     });
   }
@@ -1230,14 +1266,17 @@
     return Math.min(LoLearn.progress.goalToday(data.prog.goal, t), LoLearn.progress.GOAL);
   }
   function pathModel() {
-    var done = data.prog.les, t = today(), nx = LoLearn.progress.next(ORDER, done), due = dueCount(), units = [];
+    var done = data.prog.les, t = today(), due = dueCount(), units = [], si = 0;
     var streak = LoLearn.srs.liveStreak(data.srs.days, t);
     TRIP.forEach(function (u) {
-      var name = u.n + " " + (LANG === "en" ? u.en : u.zh), lessons = [];
-      if (u.n === 4) {
-        ORDER.forEach(function (id, i) {
+      var name = tripName(u.n), rec = unitRec(u.n), lessons = [];
+      if (rec && rec.lessons.length) {
+        /* every unit is open from the start: its own next stone is its "now" */
+        var nx = LoLearn.progress.next(rec.order, done);
+        rec.order.forEach(function (id) {
+          var stop = STOPS[si++];
           var state = done.indexOf(id) >= 0 ? "done" : id === nx ? "now" : "lock";
-          lessons.push({ n: i, label: id === TEST_ID ? TXT.unitTest : String(i + 1), state: state });
+          lessons.push({ n: stop ? stop.n : si - 1, id: id, label: id === rec.test ? TXT.unitTest : String(rec.lessons.indexOf(id) + 1), state: state });
         });
       } else name += " · " + TXT.soon;
       name = scr.clip(name, scr.column().w - 12, 1);
@@ -1252,15 +1291,28 @@
       units: units
     };
   }
-  /* the unit 4 sign turns ink once the quiz is passed; the road's own drawing has no unit state,
+  /* a unit's sign turns ink once its own quiz is passed; the road's own drawing has no unit state,
      so the sign is painted again over it at the same place */
-  function unitBadge() { return data.prog.les.indexOf(TEST_ID) >= 0; }
+  function unitPassed(n) {
+    var t = testOf(n);
+    return !!t && data.prog.les.indexOf(t) >= 0;
+  }
+  function unitBadge() {
+    var has = false, i, t;
+    for (i = 0; i < TRIP.length; i++) {
+      t = testOf(TRIP[i].n);
+      if (!t) continue;
+      if (!unitPassed(TRIP[i].n)) return false;
+      has = true;
+    }
+    return has;
+  }
   function drawUnitSign() {
     var col = scr.column(), head = 24, foot = 24, y = head + 6 - PM.scroll, i;
     for (i = 0; i < TRIP.length; i++) {
-      var u = TRIP[i], count = u.n === 4 ? ORDER.length : 0;
-      if (u.n === 4 && y >= head + 1 && y + 15 <= scr.H - foot) {
-        var name = u.n + " " + (LANG === "en" ? u.en : u.zh);
+      var u = TRIP[i], count = unitOrder(u.n).length;
+      if (count && unitPassed(u.n) && y >= head + 1 && y + 15 <= scr.H - foot) {
+        var name = tripName(u.n);
         var nw = scr.measure(name, 1) + 10, cx = col.x + Math.floor(col.w / 2);
         scr.rect(cx - Math.floor(nw / 2), y, nw, 15, scr.INK);
         scr.center(name, col.x, col.w, y + 1, scr.PAPER, 1);
@@ -1268,14 +1320,27 @@
       y += 22 + count * 34 + 6;
     }
   }
+  /* the y of a stone on the road as path() lays it out (the head included), for the first look at the path:
+     the title's first unfinished stop is the one in the middle */
+  function pathAnchor(model, n) {
+    var head = 24, y = head + 6, i, j, ls;
+    for (i = 0; i < model.units.length; i++) {
+      y += 22;
+      ls = model.units[i].lessons;
+      for (j = 0; j < ls.length; j++) {
+        if (ls[j].n === n) return y - head;
+        y += 34;
+      }
+      y += 6;
+    }
+    return 0;
+  }
   /* ---------- the title: lo-title's card, the cover, and two keys ---------- */
   function titleItems() {
     var out = [{ label: TXT.learn }, { label: TXT.phrasebook }];
     if (settled) {
-      var nx = LoLearn.progress.next(ORDER, data.prog.les);
-      out[0].status = nx
-        ? TXT.unitName + " · " + fmt(TXT.lessonAt, { n: ORDER.indexOf(nx) + 1 })
-        : TXT.unitName + " · " + TXT.allDone;
+      var first = CourseMap.firstUnfinished(UNITS, TRIP_NUMS, data.prog.les);
+      out[0].status = CourseMap.status(first, TT, first ? tripName(first.unit) : "");
       out[1].status = fmt(TXT.phrCount, { n: seenPhraseCount() });
     }
     return out;
@@ -1351,19 +1416,25 @@
   }
 
   /* ---------- the phrasebook: the seen lessons' phrases, a tap says one ---------- */
+  /* grouped by unit, in trip order, as the path groups its stones */
   function phraseGroups() {
     var out = [];
-    LESSONS.forEach(function (l) {
-      if (!lessonSeen(l)) return;
-      var list = (l.phrases || []).filter(function (p) { return p && p.id; });
-      if (list.length) out.push({ lesson: l, phrases: list });
+    TRIP.forEach(function (u) {
+      var rec = unitRec(u.n), phrases = [];
+      if (!rec) return;
+      rec.lessons.forEach(function (id) {
+        var l = BY_ID[id];
+        if (!l || !lessonSeen(l)) return;
+        (l.phrases || []).filter(function (p) { return p && p.id; }).forEach(function (p) { phrases.push(p); });
+      });
+      if (phrases.length) out.push({ unit: u, phrases: phrases });
     });
     return out;
   }
   function phrasebookRows() {
     var col = scr.column(), tw = col.w - 12, rows = [], list = [], y = 0, n = 0;
     phraseGroups().forEach(function (g) {
-      rows.push({ kind: "head", y: y, h: 18, text: localized(g.lesson.title) || g.lesson.id });
+      rows.push({ kind: "head", y: y, h: 18, text: tripName(g.unit.n) });
       y += 18;
       g.phrases.forEach(function (p) {
         var en = scr.wrap(String(p.en || ""), tw, 1), zh = scr.wrap(String(p.zh || ""), tw, 1);
@@ -1452,10 +1523,14 @@
       PM.path = pathModel();
       var res = LoLearn.views.path(scr, PM, TT);
       if (PM.center) {
-        /* first look: the current stone in the middle. Every stone done means there is no current one, so the
-           last one is used as the anchor (marked for one draw, its own geometry read, then put back). */
+        /* first look: the first unfinished stop in trip order is in the middle. Every stone done means there is
+           no current one, so the last one is used as the anchor (marked for one draw, its own geometry read,
+           then put back). */
         PM.center = false;
-        var anchor = res.nowY, mark = null, u, ls;
+        var first = CourseMap.firstUnfinished(UNITS, TRIP_NUMS, data.prog.les), bi;
+        for (bi = 0; PM.back && bi < STOPS.length; bi++) if (STOPS[bi].id === PM.back) { first = STOPS[bi]; break; }
+        PM.back = "";
+        var anchor = first ? pathAnchor(PM.path, first.n) : 0, mark = null, u, ls;
         if (!anchor) {
           for (u = PM.path.units.length - 1; u >= 0 && !mark; u--) {
             ls = PM.path.units[u].lessons;
@@ -1471,7 +1546,7 @@
         res = LoLearn.views.path(scr, PM, TT);
       }
       PM.maxScroll = Math.max(0, res.height - res.view);
-      if (unitBadge()) drawUnitSign();
+      drawUnitSign();
       return res.targets;
     }
     if (!run) return [];
@@ -1599,9 +1674,11 @@
     }, 600);
   }
   function stopBlink() { if (blinkTimer) { clearInterval(blinkTimer); blinkTimer = null; } }
-  function openPath() {
+  /* back: the stop just played or left, so the path opens where the learner was (owner, 2026-12-01: it jumped to
+     the first unfinished stone, often another unit); from the title it opens at the first unfinished one */
+  function openPath(back) {
     titleUnmount();
-    PM.center = true; PM.scroll = 0; PM.keys = false; PM.focus = "";
+    PM.center = true; PM.scroll = 0; PM.keys = false; PM.focus = ""; PM.back = back || "";
     screen = "path";
     run = null;
     stopFrames();
@@ -1626,7 +1703,11 @@
     for (i = 0; i < w.left.length; i++) if (!w.matched["L" + i]) return "L" + i;
     return "";
   }
+  /* the cursor moves on only for a player on the keys. After a tap it sat on the right half of the pair (a hint
+     the finger never asked for), and since the board keeps the cursor's row in view, every drag snapped back to it:
+     the board could not be scrolled (owner, 2026-12-01, u1-1's "check a bag") */
   function warmFocusNext() {
+    if (byTouch) { run.focus = ""; run.keys = false; return; }
     run.focus = warmDefaultId();
     run.keys = !!run.focus;
   }
@@ -1637,8 +1718,8 @@
   }
   function defaultId() {
     if (screen === "path") {
-      var nx = LoLearn.progress.next(ORDER, data.prog.les);
-      return nx ? "n" + ORDER.indexOf(nx) : "";
+      var first = CourseMap.firstUnfinished(UNITS, TRIP_NUMS, data.prog.les);
+      return first ? "n" + first.n : "";
     }
     if (!run) return "";
     if (run.dialog) return "dlg0";
@@ -1669,12 +1750,12 @@
     if (id === "back") { sfx("tap"); openTitle(); return; }
     if (id === "review") { startReview(); return; }
     if (id.indexOf("n") !== 0) return;             /* a tab is a label for now */
-    var n = Number(id.slice(1)), lessonId = ORDER[n];
-    if (!lessonId) return;
-    if (!LoLearn.progress.open(ORDER, data.prog.les, lessonId)) { sfx("err"); return; }
+    var n = Number(id.slice(1)), stop = STOPS[n], rec = stop ? unitRec(stop.unit) : null;
+    if (!stop || !rec || rec.order.indexOf(stop.id) < 0) return;
+    if (!LoLearn.progress.open(rec.order, data.prog.les, stop.id)) { sfx("err"); return; }
     sfx("tap");
-    if (lessonId === TEST_ID) startUnitTest();
-    else startRun([lessonId], "lesson");
+    if (stop.test) startUnitTest(stop.unit);
+    else startRun([stop.id], "lesson");
   }
   function playActivate(id) {
     var cur = run.moment;
@@ -1748,11 +1829,19 @@
       }
     }
   }
+  /* the path stone of the run being left: a lesson's own, a unit quiz's; a review has none */
+  function runStop() {
+    if (!run) return "";
+    if (run.kind === "test") return CourseMap.testId(run.unit || 4);
+    if (run.kind === "lesson" && run.ids && run.ids.length) return run.ids[0];
+    return "";
+  }
   function leaveRun() {
+    var back = runStop();
     stopWarmTimer();
     stopDrillSay();
     stopFrames();
-    openPath();
+    openPath(back);
   }
   function activate(id) {
     if (!settled || !id) return;
@@ -1813,9 +1902,43 @@
   /* ---------- touch first, then the keys; both read the same targets ---------- */
   function pointerDown(e) {
     if (!settled || !scr) return;
-    var board = warmBoard();
-    drag = { p: scr.point(e), scroll: board ? board.scroll || 0 : screen === "phrases" ? PB.scroll : PM.scroll, moved: false };
+    byTouch = true;
+    stopFling();                                   /* a finger on a moving list stops it, as on a phone */
+    var board = warmBoard(), p = scr.point(e);
+    drag = {
+      p: p, scroll: board ? board.scroll || 0 : screen === "phrases" ? PB.scroll : PM.scroll, moved: false
+    };
+    flick.down(p.y, Date.now());
   }
+  /* ---------- the fling: a list let go while moving keeps going and slows down (owner, 2026-12-01: the path
+     stopped dead under the finger). LoLearn.ui.fling keeps the finger's speed and its decay; this drives the
+     frames for whichever list the finger moved. ---------- */
+  var flick = LoLearn.ui.fling(), flickRun = 0;
+  /* the scroll a drag or a fling moves: the warm-up board, the phrasebook or the path, read and written alike */
+  function scrollBox() {
+    var board = warmBoard();
+    if (board) return { get: function () { return board.scroll || 0; }, set: function (v) { board.scroll = clamp(Math.round(v), 0, board.scrollMax); }, max: function () { return board.scrollMax; } };
+    if (screen === "phrases") return { get: function () { return PB.scroll; }, set: function (v) { PB.scroll = clamp(Math.round(v), 0, PB.maxScroll); }, max: function () { return PB.maxScroll; } };
+    if (screen === "path") return { get: function () { return PM.scroll; }, set: function (v) { PM.scroll = clamp(Math.round(v), 0, PM.maxScroll); }, max: function () { return PM.maxScroll; } };
+    return null;
+  }
+  function startFling() {
+    var box = scrollBox();
+    if (!box || !flick.moving()) { flick.stop(); return; }
+    var where = screen, pos = box.get(), t0 = Date.now(), me = ++flickRun;
+    var tick = typeof requestAnimationFrame === "function" ? requestAnimationFrame : function (f) { return setTimeout(f, 16); };
+    function step() {
+      if (me !== flickRun || screen !== where || !flick.moving()) return;
+      var now = Date.now();
+      pos = flick.step(now - t0, pos, box.max());
+      t0 = now;
+      box.set(pos);
+      paint();
+      if (flick.moving()) tick(step);
+    }
+    tick(step);
+  }
+  function stopFling() { flick.stop(); flickRun++; }
   /* the warm-up's match board when it can scroll, else null */
   function warmBoard() {
     if (screen !== "run" || !run || run.step !== "warm" || run.dialog || !run.warm || !run.warm.scrollMax) return null;
@@ -1824,7 +1947,8 @@
   function pointerMove(e) {
     var board = warmBoard();
     if (!drag || (screen !== "path" && screen !== "phrases" && !board)) return;
-    var dy = scr.point(e).y - drag.p.y;
+    var py = scr.point(e).y, dy = py - drag.p.y;
+    flick.move(py, Date.now());
     if (Math.abs(dy) > 4) drag.moved = true;
     if (drag.moved) {
       if (board) board.scroll = clamp(Math.round(drag.scroll - dy), 0, board.scrollMax);
@@ -1837,13 +1961,19 @@
     var d = drag;
     drag = null;
     if (!d || !scr) return;
-    if (d.moved) return;
+    if (d.moved) {
+      flick.up(scr.point(e).y, Date.now());
+      startFling();
+      return;
+    }
     var i = LoLearn.ui.hit(targets, scr.point(e));
     if (i >= 0) activate(targets[i].id);
     else paint();
   }
   function onKey(button) {
     if (!settled) return;
+    byTouch = false;
+    stopFling();
     var dir = button === "up" || button === "down" || button === "left" || button === "right";
     if (screen === "title") { if (titleMenu) titleMenu.press(button); return; }
     if (screen === "phrases") {
@@ -1931,8 +2061,10 @@
       screen: screen, lesson: "", kind: "", step: "", phase: "", index: 0, total: 0,
       free: "", options: 0, noAudio: false, dialog: false, voice: hasVoice(), ready: settled,
       phraseCount: seenPhraseCount(), phraseScroll: PB.scroll, phraseMax: PB.maxScroll,
+      pathScroll: PM.scroll, pathMax: PM.maxScroll, flinging: flick.moving(),
       phraseIds: screen === "phrases" && PB.list ? PB.list.map(function (p) { return p.id; }) : [],
       prog: data.prog.les.slice(), seen: data.seen.slice(), due: dueCount(), unitBadge: unitBadge(),
+      passed: TRIP.filter(function (u) { return unitPassed(u.n); }).map(function (u) { return u.n; }),
       goal: LoLearn.progress.goalToday(data.prog.goal, today()),
       goalShown: goalShown(today()),
       streak: LoLearn.srs.liveStreak(data.srs.days, today()),
@@ -1941,6 +2073,8 @@
     };
     if (run) {
       out.kind = run.kind;
+      out.unit = runUnit();
+      out.keys = !!run.keys; out.focus = run.focus || "";
       out.step = run.step;
       out.lesson = run.playOf || "";
       out.part = run.part || "";
@@ -1967,7 +2101,8 @@
         out.warm = {
           phase: run.warm.phase, at: run.warm.at, cards: run.warm.cards.length, total: run.warm.total,
           matched: Warmup.matchedCount(run.warm), skip: !!run.warm.skip,
-          wrong: Object.keys(run.warm.wrong), left: run.warm.left, right: run.warm.right
+          wrong: Object.keys(run.warm.wrong), left: run.warm.left, right: run.warm.right,
+          scroll: run.warm.scroll || 0, scrollMax: run.warm.scrollMax || 0
         };
       } else if (run.step === "play" && run.moment) {
         var c = run.moment;

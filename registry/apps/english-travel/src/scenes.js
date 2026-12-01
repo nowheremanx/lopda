@@ -701,6 +701,14 @@ var Scenes = (function () {
     spots: function (show, t, picks) { return picks && picks["meal-where"] === "togo" ? bagSpots(show) : serveSpots(show, t); }
   };
 
-  return { pen: pen, cafe: cafe, diner: diner, burger: burger, dishes: DISHES, serveSpots: serveSpots };
+  /* the drawing kit for the other units' scene files (src/scenes-u<N>.js): they add their scenes and their
+     close-up things to Scenes and Scenes.dishes with the same pens, people and serve layout as unit 4 */
+  var kit = {
+    INK: INK, DARK: DARK, MID: MID, PAPER: PAPER,
+    person: person, restArm: restArm, reach: reach, steam: steam, stars: stars, ellipse: ellipse,
+    dishPlate: dishPlate, tumbler: tumbler, street: street, tableCounter: tableCounter,
+    serveDraw: serveDraw, serveSpots: serveSpots
+  };
+  return { pen: pen, kit: kit, cafe: cafe, diner: diner, burger: burger, dishes: DISHES, serveSpots: serveSpots };
 })();
 if (typeof module !== "undefined") module.exports = Scenes;
