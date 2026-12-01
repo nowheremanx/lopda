@@ -98,7 +98,7 @@
   };
 
   /* a clear cup of water on the plane's tray: the water showing through, a few bubbles, a paper rim */
-  S.dishes["water cup"] = {
+  S.dishes["cup of water"] = {
     zh: "水", w: 38, h: 34,
     draw: function (p, cx, base) {
       var j, half;

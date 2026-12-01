@@ -66,8 +66,8 @@
     },
     {
       "who": "person",
-      "en": "That's right. One block is not far.",
-      "zh": "对。一个街区不远。"
+      "en": "That's right. Then the park is on your left.",
+      "zh": "对，然后公园就在你左手边。"
     },
     {
       "who": "person",
@@ -94,7 +94,7 @@
   ],
   "teach": [
     { "en": "straight", "zh": "一直" },
-    { "en": "block", "zh": "街区" },
+    { "en": "two blocks", "zh": "两个街区" },
     { "en": "turn left", "zh": "左转" },
     { "en": "turn right", "zh": "右转" },
     { "en": "far", "zh": "远" }
@@ -111,7 +111,7 @@
     { "type": "english", "line": 1 },
     { "type": "fill", "line": 1 },
     { "type": "order", "line": 1 },
-    { "type": "listen", "word": "block" }
+    { "type": "listen", "word": "left" }
   ],
   "extra": []
 }

@@ -24,12 +24,12 @@
     {
       "who": "worker",
       "en": "Yes, just tap it on the reader.",
-      "zh": "可以，在读写器上碰一下。",
+      "zh": "可以，在读卡器上碰一下。",
       "act": "tap"
     },
     {
       "who": "you",
-      "en": "Sure, I'll tap my phone.",
+      "en": "Great, I'll tap my phone.",
       "zh": "好，我用手机碰一下。",
       "pick": "pay",
       "value": "phone",
