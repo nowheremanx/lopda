@@ -1992,6 +1992,7 @@
       phraseCount: seenPhraseCount(), phraseScroll: PB.scroll, phraseMax: PB.maxScroll,
       phraseIds: screen === "phrases" && PB.list ? PB.list.map(function (p) { return p.id; }) : [],
       prog: data.prog.les.slice(), seen: data.seen.slice(), due: dueCount(), unitBadge: unitBadge(),
+      passed: TRIP.filter(function (u) { return unitPassed(u.n); }).map(function (u) { return u.n; }),
       goal: LoLearn.progress.goalToday(data.prog.goal, today()),
       goalShown: goalShown(today()),
       streak: LoLearn.srs.liveStreak(data.srs.days, today()),
