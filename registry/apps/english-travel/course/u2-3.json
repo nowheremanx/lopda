@@ -59,8 +59,8 @@
     },
     {
       "who": "driver",
-      "en": "This is 42nd Street. We're here.",
-      "zh": "这是 42 街。我们到了。",
+      "en": "Fifth and 42nd Street. We're here.",
+      "zh": "第五大道 42 街，到了。",
       "act": "stop"
     },
     {

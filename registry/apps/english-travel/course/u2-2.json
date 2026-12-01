@@ -97,8 +97,8 @@
     },
     {
       "who": "you",
-      "en": "Here goes.",
-      "zh": "好，我按了。",
+      "en": "Sure, I'll press it.",
+      "zh": "好，我按一下。",
       "act": "ding",
       "wrong": [
         {

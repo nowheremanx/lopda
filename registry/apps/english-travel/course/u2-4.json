@@ -66,13 +66,13 @@
     },
     {
       "who": "person",
-      "en": "That's right. One block more, then left.",
-      "zh": "对。再走一个街区，然后左转。"
+      "en": "That's right. One block is not far.",
+      "zh": "对。一个街区不远。"
     },
     {
       "who": "person",
-      "en": "Do not turn right. You can't miss it.",
-      "zh": "别右转，你不会错过的。",
+      "en": "You can't miss it.",
+      "zh": "你不会错过的。",
       "act": "walk"
     },
     {
