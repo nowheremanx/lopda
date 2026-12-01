@@ -41,7 +41,8 @@ var COURSE = {
       "extra": [
         "latte",
         "iced",
-        "lin"
+        "lin",
+        "um"
       ],
       "id": "u4-1",
       "lines": [
@@ -74,8 +75,27 @@ var COURSE = {
           "zh": "热的还是冰的？"
         },
         {
+          "alts": [
+            {
+              "en": "Iced, please.",
+              "value": "iced",
+              "zh": "冰的，谢谢。"
+            }
+          ],
           "en": "Hot, please.",
+          "pick": "latte-temp",
+          "value": "hot",
           "who": "you",
+          "wrong": [
+            {
+              "en": "Yes, please.",
+              "oops": {
+                "en": "Hot, or iced?",
+                "who": "barista",
+                "zh": "要热的还是冰的？"
+              }
+            }
+          ],
           "zh": "热的，谢谢。"
         },
         {
@@ -84,7 +104,16 @@ var COURSE = {
           "zh": "在这儿喝还是带走？"
         },
         {
+          "alts": [
+            {
+              "en": "For here, please.",
+              "value": "here",
+              "zh": "在这儿喝。"
+            }
+          ],
           "en": "To go, please.",
+          "pick": "latte-where",
+          "value": "togo",
           "who": "you",
           "wrong": [
             {
@@ -127,6 +156,16 @@ var COURSE = {
         {
           "en": "Can I pay by card?",
           "who": "you",
+          "wrong": [
+            {
+              "en": "Can I have a card?",
+              "oops": {
+                "en": "A card? Like a birthday card?",
+                "who": "barista",
+                "zh": "卡？生日贺卡吗？"
+              }
+            }
+          ],
           "zh": "可以刷卡吗？"
         },
         {
@@ -215,7 +254,16 @@ var COURSE = {
           "act": "serve",
           "show": [
             {
+              "if": {
+                "latte-temp": "hot"
+              },
               "item": "latte"
+            },
+            {
+              "if": {
+                "latte-temp": "iced"
+              },
+              "item": "iced latte"
             }
           ],
           "who": "scene"
@@ -223,6 +271,16 @@ var COURSE = {
         {
           "en": "Thanks!",
           "who": "you",
+          "wrong": [
+            {
+              "en": "You're welcome!",
+              "oops": {
+                "en": "Um... thank YOU?",
+                "who": "barista",
+                "zh": "呃……该我谢你吧？"
+              }
+            }
+          ],
           "zh": "谢谢！"
         }
       ],
@@ -667,6 +725,16 @@ var COURSE = {
         {
           "en": "Can I pay by card?",
           "who": "you",
+          "wrong": [
+            {
+              "en": "I pay card.",
+              "oops": {
+                "en": "Sure... you want to pay by card?",
+                "who": "server",
+                "zh": "好……你是想刷卡吧？"
+              }
+            }
+          ],
           "zh": "可以刷卡吗？"
         },
         {
@@ -851,7 +919,8 @@ var COURSE = {
       ],
       "extra": [
         "cheeseburger",
-        "iced"
+        "iced",
+        "burger"
       ],
       "id": "u4-4",
       "lines": [
@@ -866,6 +935,16 @@ var COURSE = {
             "meal"
           ],
           "who": "you",
+          "wrong": [
+            {
+              "en": "Can I be a cheeseburger?",
+              "oops": {
+                "en": "Uh... you want to BE a burger?",
+                "who": "cashier",
+                "zh": "呃……你想变成汉堡？"
+              }
+            }
+          ],
           "zh": "我要一个芝士汉堡套餐。"
         },
         {
@@ -894,8 +973,27 @@ var COURSE = {
           "zh": "在这儿吃还是带走？"
         },
         {
-          "en": "For here.",
+          "alts": [
+            {
+              "en": "To go, please.",
+              "value": "togo",
+              "zh": "带走。"
+            }
+          ],
+          "en": "For here, please.",
+          "pick": "meal-where",
+          "value": "here",
           "who": "you",
+          "wrong": [
+            {
+              "en": "For go.",
+              "oops": {
+                "en": "Sorry, for here or to go?",
+                "who": "cashier",
+                "zh": "抱歉，在这儿吃还是带走？"
+              }
+            }
+          ],
           "zh": "在这儿吃。"
         },
         {
@@ -906,6 +1004,16 @@ var COURSE = {
         {
           "en": "Yes, that's it.",
           "who": "you",
+          "wrong": [
+            {
+              "en": "No, thanks, I'm full.",
+              "oops": {
+                "en": "Full? You haven't eaten yet!",
+                "who": "cashier",
+                "zh": "饱了？你还没吃呢！"
+              }
+            }
+          ],
           "zh": "对，就这些。"
         },
         {
@@ -918,12 +1026,39 @@ var COURSE = {
           "act": "serve",
           "show": [
             {
+              "if": {
+                "meal-where": "here"
+              },
               "item": "cheeseburger"
             },
             {
+              "if": {
+                "meal-where": "here"
+              },
               "item": "fries"
             },
             {
+              "if": {
+                "meal-where": "here"
+              },
+              "item": "iced tea"
+            },
+            {
+              "if": {
+                "meal-where": "togo"
+              },
+              "item": "cheeseburger"
+            },
+            {
+              "if": {
+                "meal-where": "togo"
+              },
+              "item": "fries"
+            },
+            {
+              "if": {
+                "meal-where": "togo"
+              },
               "item": "iced tea"
             }
           ],
@@ -954,7 +1089,7 @@ var COURSE = {
           "zh": "喝什么？"
         },
         {
-          "en": "For here.",
+          "en": "For here, please.",
           "id": "u4-4.2",
           "line": 5,
           "zh": "在这儿吃。"

@@ -24,6 +24,16 @@
    "zh": "我要一个芝士汉堡套餐。",
    "gap": [
     "meal"
+   ],
+   "wrong": [
+    {
+     "en": "Can I be a cheeseburger?",
+     "oops": {
+      "who": "cashier",
+      "en": "Uh... you want to BE a burger?",
+      "zh": "呃……你想变成汉堡？"
+     }
+    }
    ]
   },
   {
@@ -53,8 +63,27 @@
   },
   {
    "who": "you",
-   "en": "For here.",
-   "zh": "在这儿吃。"
+   "en": "For here, please.",
+   "zh": "在这儿吃。",
+   "pick": "meal-where",
+   "value": "here",
+   "alts": [
+    {
+     "en": "To go, please.",
+     "zh": "带走。",
+     "value": "togo"
+    }
+   ],
+   "wrong": [
+    {
+     "en": "For go.",
+     "oops": {
+      "who": "cashier",
+      "en": "Sorry, for here or to go?",
+      "zh": "抱歉，在这儿吃还是带走？"
+     }
+    }
+   ]
   },
   {
    "who": "cashier",
@@ -64,7 +93,17 @@
   {
    "who": "you",
    "en": "Yes, that's it.",
-   "zh": "对，就这些。"
+   "zh": "对，就这些。",
+   "wrong": [
+    {
+     "en": "No, thanks, I'm full.",
+     "oops": {
+      "who": "cashier",
+      "en": "Full? You haven't eaten yet!",
+      "zh": "饱了？你还没吃呢！"
+     }
+    }
+   ]
   },
   {
    "who": "cashier",
@@ -77,13 +116,40 @@
    "act": "serve",
    "show": [
     {
-     "item": "cheeseburger"
+     "item": "cheeseburger",
+     "if": {
+      "meal-where": "here"
+     }
     },
     {
-     "item": "fries"
+     "item": "fries",
+     "if": {
+      "meal-where": "here"
+     }
     },
     {
-     "item": "iced tea"
+     "item": "iced tea",
+     "if": {
+      "meal-where": "here"
+     }
+    },
+    {
+     "item": "cheeseburger",
+     "if": {
+      "meal-where": "togo"
+     }
+    },
+    {
+     "item": "fries",
+     "if": {
+      "meal-where": "togo"
+     }
+    },
+    {
+     "item": "iced tea",
+     "if": {
+      "meal-where": "togo"
+     }
     }
    ]
   },
@@ -111,9 +177,10 @@
    "line": 2
   },
   {
-   "en": "For here.",
+   "en": "For here, please.",
    "zh": "在这儿吃。",
-   "line": 5
+   "line": 5,
+   "keep": "u4-4.2"
   },
   {
    "en": "That's it.",
@@ -185,6 +252,7 @@
  ],
  "extra": [
   "cheeseburger",
-  "iced"
+  "iced",
+  "burger"
  ]
 }

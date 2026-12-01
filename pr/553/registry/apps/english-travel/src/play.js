@@ -4,8 +4,11 @@
 
    A lesson is one object of COURSE.lessons (src/course-data.js): lines, cast, scene. A line is spoken by a cast
    member or by "you"; a "you" line with `wrong` becomes a question (the right sentence and its wrong ones,
-   shuffled), a line with `free` ("tip" or "menu") is a pad or a menu with no right answer, and an option may
-   react, carry an act, fill a say template, open `more` keys or insert `then` lines (the steak's doneness).
+   shuffled), a line with `alts` becomes a branch (the taught sentence and every alternative are right, each with
+   its own `value`; a picked one writes `picks[pick]`), a line with `free` ("tip" or "menu") is a pad or a menu
+   with no right answer, and an option may react, carry an act, fill a say template, open `more` keys or insert
+   `then` lines (the steak's doneness). A line (or a serve item) with `if` ({pick: value}) plays only when the
+   notebook holds that value; a missing pick counts as its line's first `value`, so an old save still plays.
 
    The API (all ES5, one global):
      Play.start(lesson, picks, seed)   -> state. `picks` is the unit's notebook so far ({drink, starter, main,
@@ -13,7 +16,7 @@
                                           shuffles repeatable.
      Play.current(state)               -> what to show now:
          { kind: "line",   who, en, zh, line: {en, zh}, act, talk, said }
-         { kind: "choice", who: "you", choices: [{text}], answer, hint, wrong, act, talk: false }
+         { kind: "choice", who: "you", choices: [{text, ok}], answer, hint, wrong, act, talk: false }
          { kind: "oops",   who, en, zh, line: {en, zh}, act, talk: true }
          { kind: "free",   who: "you", free: "tip"|"menu", title: {en, zh}, say, level,
                            options: [{label, more, item}], act }
@@ -60,6 +63,36 @@ var Play = (function () {
   }
   function capital(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
 
+  /* every pick a line of the lesson writes, and its first value (the taught sentence's): a save that has no
+     value for a pick still plays the first branch, so an old lesson keeps working after the choice is added */
+  function buildDefaults(lesson) {
+    var out = {};
+    if (lesson && Array.isArray(lesson.lines)) {
+      for (var i = 0; i < lesson.lines.length; i++) {
+        var l = lesson.lines[i];
+        if (isObj(l) && typeof l.pick === "string" && typeof l.value === "string" && out[l.pick] === undefined) {
+          out[l.pick] = l.value;
+        }
+      }
+    }
+    return out;
+  }
+
+  function pickValue(state, key) {
+    var v = state.picks[key];
+    if (typeof v === "string" && v) return v;
+    return state.defaults[key];
+  }
+
+  /* an `if` names one or more picks and the value each must hold */
+  function matchesIf(state, cond) {
+    if (!isObj(cond)) return true;
+    for (var k in cond) {
+      if (Object.prototype.hasOwnProperty.call(cond, k) && pickValue(state, k) !== cond[k]) return false;
+    }
+    return true;
+  }
+
   /* the notebook key a free line writes under, e.g. "Drinks" -> "drink" */
   function courseOf(line) {
     var en = String((line && line.en) || "").toLowerCase();
@@ -87,15 +120,17 @@ var Play = (function () {
   }
 
   /* the table a scene line puts out: a pick key is the dish the learner ordered (nothing if they passed on it),
-     an {item} is a dish the lesson names itself (the cheeseburger meal's tray) */
-  function resolveShow(show, picks) {
+     an {item} is a dish the lesson names itself (the cheeseburger meal's tray). An item with `if` is laid only
+     when the notebook holds that value (4-1's hot or iced cup, 4-4's tray or bag). */
+  function resolveShow(show, state) {
     var out = [];
     if (!Array.isArray(show)) return out;
     show.forEach(function (s) {
       if (typeof s === "string") {
-        var v = picks[s];
+        var v = state.picks[s];
         if (typeof v === "string" && v) out.push({ key: s, item: v });
       } else if (isObj(s) && typeof s.item === "string" && s.item) {
+        if (s.if !== undefined && !matchesIf(state, s.if)) return;
         out.push({ key: "", item: s.item });
       }
     });
@@ -108,40 +143,62 @@ var Play = (function () {
     return LoLearn.ex.shuffle(list, LoLearn.ex.rng(seed));
   }
 
-  /* show the next line in the queue, setting up its phase and its act */
+  /* show the next line in the queue, setting up its phase and its act; a line whose `if` the notebook does not
+     match is passed over (it belongs to another branch of the scene) */
   function advance(state) {
     state.line = null; state.choices = []; state.right = -1; state.hint = "";
     state.wrongIndex = -1; state.oops = null; state.freeLine = null; state.options = []; state.level = 0;
     state.show = [];
-    if (!state.queue.length) { state.phase = "end"; return; }
-    var line = state.queue.shift();
-    state.line = line;
-    if (line.act) state.act = line.act;
-    /* a scene line is the picture doing something: the meal arrives and waits for the learner */
-    if (line.who === "scene") {
-      state.phase = "serve";
-      state.show = resolveShow(line.show, state.picks);
-      return;
-    }
-    if (line.free) {
-      state.phase = "free";
-      state.freeLine = line;
-      state.options = Array.isArray(line.options) ? line.options.slice() : [];
-      state.level = 0;
-      return;
-    }
-    if (line.who === "you" && Array.isArray(line.wrong) && line.wrong.length) {
-      var list = [{ text: line.en, ok: true, oops: null }], i;
-      for (i = 0; i < line.wrong.length; i++) {
-        list.push({ text: line.wrong[i].en, ok: false, oops: line.wrong[i].oops || null });
+    while (state.queue.length) {
+      var line = state.queue.shift();
+      if (isObj(line) && line.if !== undefined && !matchesIf(state, line.if)) continue;
+      state.line = line;
+      if (line.act) state.act = line.act;
+      /* a scene line is the picture doing something: the meal arrives and waits for the learner */
+      if (line.who === "scene") {
+        state.phase = "serve";
+        state.show = resolveShow(line.show, state);
+        return;
       }
-      state.choices = shuffleFor(state, list);
-      state.right = -1;
-      for (i = 0; i < state.choices.length; i++) if (state.choices[i].ok) state.right = i;
-      state.phase = "choice";
+      if (line.free) {
+        state.phase = "free";
+        state.freeLine = line;
+        state.options = Array.isArray(line.options) ? line.options.slice() : [];
+        state.level = 0;
+        return;
+      }
+      var hasAlts = Array.isArray(line.alts) && line.alts.length > 0;
+      if (line.who === "you" && ((Array.isArray(line.wrong) && line.wrong.length) || hasAlts)) {
+        var list = [{
+          text: line.en, ok: true, main: true, oops: null, en: line.en, zh: line.zh,
+          pickKey: hasAlts ? line.pick : "", value: hasAlts ? line.value : ""
+        }], i;
+        if (hasAlts) {
+          for (i = 0; i < line.alts.length; i++) {
+            var alt = line.alts[i];
+            if (!isObj(alt)) continue;
+            list.push({
+              text: alt.en, ok: true, oops: null, en: alt.en, zh: alt.zh,
+              pickKey: line.pick, value: alt.value
+            });
+          }
+        }
+        if (Array.isArray(line.wrong)) {
+          for (i = 0; i < line.wrong.length; i++) {
+            list.push({ text: line.wrong[i].en, ok: false, oops: line.wrong[i].oops || null });
+          }
+        }
+        state.choices = shuffleFor(state, list);
+        state.right = -1;
+        /* `answer` names the taught sentence (its first right one), a stable hint for the app and the tests */
+        for (i = 0; i < state.choices.length; i++) if (state.choices[i].main) { state.right = i; break; }
+        state.phase = "choice";
+        return;
+      }
+      state.phase = "line";
       return;
     }
-    state.phase = "line";
+    state.phase = "end";
   }
 
   function start(lesson, picks, seed) {
@@ -151,6 +208,7 @@ var Play = (function () {
       used: 0,
       queue: lesson && Array.isArray(lesson.lines) ? lesson.lines.slice() : [],
       picks: copyPicks(picks),
+      defaults: buildDefaults(lesson),
       phase: "end", line: null, choices: [], right: -1, hint: "", wrongIndex: -1, oops: null,
       freeLine: null, options: [], level: 0, act: "", mistakes: []
     };
@@ -179,7 +237,7 @@ var Play = (function () {
     if (state.phase === "choice") {
       return {
         kind: "choice", who: "you", act: state.act, talk: false, said: false,
-        line: { en: "", zh: "" }, choices: state.choices.map(function (c) { return { text: c.text }; }),
+        line: { en: "", zh: "" }, choices: state.choices.map(function (c) { return { text: c.text, ok: !!c.ok }; }),
         answer: state.right, hint: state.hint, wrong: state.wrongIndex
       };
     }
@@ -206,8 +264,13 @@ var Play = (function () {
       if (!state.choices[choice]) return state;
       var picked = state.choices[choice];
       if (picked.ok) {
-        /* the right sentence becomes the learner's line, shown until the next tap */
-        state.line = { who: "you", en: state.line.en, zh: state.line.zh, act: state.line.act, said: true };
+        /* the picked sentence becomes the learner's line, shown until the next tap; a branch also writes its
+           value into the unit notebook (a question writes nothing) */
+        if (picked.pickKey) state.picks[picked.pickKey] = picked.value;
+        state.line = {
+          who: "you", en: picked.en !== undefined ? picked.en : state.line.en,
+          zh: picked.zh !== undefined ? picked.zh : state.line.zh, act: state.line.act, said: true
+        };
         state.choices = []; state.right = -1; state.hint = ""; state.wrongIndex = -1;
         state.phase = "line";
       } else {
