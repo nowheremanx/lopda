@@ -759,9 +759,11 @@ the app's bottom key can land on HOME. Two optional hooks fix both. Added in run
 `lopda/1`'s promises: an app needs no spec or permission change to use them.
 
 - **`PAD.on("back", fn)`**: while the app listens, a tap on the runtime's ◂ releases the chin keys held and calls
-  `fn()` instead of closing the app. Do there what B does: go one step back (close a dialog, leave a lesson for its
-  list, ask "leave this lesson?"). On the app's top screen call `PAD.off("back", fn)`, so ◂ closes the app as before:
-  the app never traps the player. The item follows the listeners like 说明 / Help (section 6.9).
+  `fn()` instead of closing the app. Store apps follow one rule (sdk/UI.md 8.1): from any screen ◂ goes straight back
+  to the app's **main screen** (the one it opens on: a game's title, a tool's first page), closing dialogs on the way;
+  during play that is guarded (below), it first opens the game's pause menu. On the main screen call
+  `PAD.off("back", fn)`, so ◂ closes the app as before: the app never traps the player. B still goes one step back.
+  The item follows the listeners like 说明 / Help (section 6.9).
 - **`PAD.guard(text)`**: while a sudden exit would lose something (a lesson half done), call it with one short line,
   at most 60 characters, such as "This lesson won't be saved"; call `PAD.guard(null)` as soon as nothing would be lost
   (the lesson ends and is saved, the player is back on a list). Meanwhile HOME, and a ◂ the app does not take, leave

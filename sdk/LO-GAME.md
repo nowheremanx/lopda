@@ -230,6 +230,33 @@ game.top()                    // the scene that is updating now
 `game.go` clears timers and tweens. Promises from `game.wait` that are pending at
 that moment never resolve, so don't wait across a scene change.
 
+**◂ and HOME** (runtime 1.9.0, SPEC.md 6.10, UI.md 8.1). Every scene's `enter` says what the runtime's ◂ does there:
+nothing on the title (◂ closes the app), the title on every other screen, and the pause menu during play that is not
+saved yet, which also holds HOME:
+
+```js
+var backFn = null;
+function onBack() { if (backFn) backFn(); }
+function leave(fn, guardText) {            // fn: what ◂ does on this screen, null on the title
+  if (typeof PAD === "undefined" || !PAD || typeof PAD.guard !== "function") return;   // older runtimes
+  if (!fn !== !backFn) { if (fn) PAD.on("back", onBack); else PAD.off("back", onBack); }
+  backFn = fn || null;
+  PAD.guard(guardText || null);
+}
+function toTitle() { game.go("title"); }
+function playing() { leave(function () { game.push("pause"); }, "This level would start over"); }
+game.scene("title", { enter: function () { leave(null); }, ... });
+game.scene("levels", { enter: function () { leave(toTitle); }, ... });
+game.scene("play", { enter: playing, ... });
+game.scene("pause", {                      // pushed over play: play's enter does not run again on resume
+  enter: function () { leave(toTitle, "This level would start over"); },
+  exit: playing, ...
+});
+game.scene("results", { enter: function () { leave(toTitle); }, ... });   // saved: no guard
+```
+
+`PAD.guard` only says what is on now: every `leave` call sets it, `null` where nothing is lost (results, lists).
+
 ## 6. Input
 
 ```js
