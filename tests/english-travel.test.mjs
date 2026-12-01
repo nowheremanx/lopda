@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "./helpers.mjs";
 
@@ -22,12 +22,15 @@ const SRC = {
   unittest: read("registry", "apps", "english-travel", "src", "unittest.js")
 };
 const FONT = JSON.parse(read("sdk", "fonts", "lopix12.json"));
+const UNIT_SCENES = readdirSync(join(ROOT, "registry", "apps", "english-travel", "src")).filter((n) => /^scenes-u\d+\.js$/.test(n)).sort();
 
 function context() {
   const ctx = vm.createContext({ console, atob: (s) => Buffer.from(s, "base64").toString("binary"), devicePixelRatio: 2 });
   ctx.window = ctx;
   for (const key of ["learn", "course", "play", "drill", "scenes", "warmup", "parts", "savedoc", "unittest"]) {
     vm.runInContext(SRC[key], ctx, { filename: key + ".js" });
+    /* the other units' scene files add to Scenes right after it, in name order, as index.html loads them */
+    if (key === "scenes") for (const f of UNIT_SCENES) vm.runInContext(read("registry", "apps", "english-travel", "src", f), ctx, { filename: f });
   }
   return ctx;
 }
@@ -1235,4 +1238,18 @@ test("unit quiz: ten questions from all four lessons, every kind of the drill", 
     assert.equal(again.target.phrase, q.ex.target.phrase);
     assert.equal(plain(LoLearn.ex.check(again, rightAnswer(again))).ok, true);
   });
+});
+
+/* ---------- the other units' scene files ride in the bundle right after scenes.js ---------- */
+test("scenes: every src/scenes-u<N>.js is a script of index.html, after scenes.js and before the course data", () => {
+  const html = read("registry", "apps", "english-travel", "index.html");
+  const at = (f) => html.indexOf('data-src="src/' + f + '"');
+  let last = at("scenes.js");
+  assert.ok(last >= 0, "scenes.js is in index.html");
+  for (const f of UNIT_SCENES) {
+    const i = at(f);
+    assert.ok(i > last, f + " is in index.html after the one before it");
+    last = i;
+  }
+  assert.ok(at("course-data.js") > last, "the course data comes after every scene file");
 });

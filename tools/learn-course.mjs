@@ -1142,6 +1142,10 @@ function main(argv) {
     sceneCtx = vm.createContext({});
     try {
       vm.runInContext(readFileSync(join(appDir, scenesRel), "utf8"), sceneCtx, { filename: scenesRel, timeout: 2000 });
+      /* each unit may keep its scenes in src/scenes-u<N>.js, run after scenes.js in name order (index.html loads them the same way) */
+      for (const f of readdirSync(join(appDir, "src")).filter((n) => /^scenes-u\d+\.js$/.test(n)).sort()) {
+        vm.runInContext(readFileSync(join(appDir, "src", f), "utf8"), sceneCtx, { filename: "src/" + f, timeout: 2000 });
+      }
       const meta = JSON.parse(vm.runInContext(SCENE_META_SCRIPT, sceneCtx, { filename: scenesRel, timeout: 2000 }));
       if (isObj(meta) && isObj(meta.scenes)) { scenes = meta.scenes; dishes = Array.isArray(meta.dishes) ? meta.dishes : []; }
       else fail(scenesRel, "-", "scene", "does not define a Scenes object");
