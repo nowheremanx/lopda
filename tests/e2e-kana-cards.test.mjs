@@ -709,6 +709,8 @@ test("kana-cards: A on a lesson's first card goes on, as a tap anywhere does, an
   await frame.waitForFunction(() => window.__kana.learn().mode === "lesson");
   const first = await frame.evaluate(() => ({ pos: window.__kana.learn().pos, view: window.__kana.learn().ex.view }));
   assert.equal(first.view, "intro", "the first lesson opens on a new kana's card");
+  /* A waits out the quiet after a screen change, as a tap does */
+  await frame.waitForFunction(() => window.__kana.learn().mayTap, null, { timeout: 5000 });
   /* lo-learn lists the "anywhere" target last and the quit key first: A with no corners shown must still go on */
   await pressPad(p, "a");
   await frame.waitForFunction((pos) => window.__kana.learn().pos !== pos, first.pos, { timeout: 5000 });

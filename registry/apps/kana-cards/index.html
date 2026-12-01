@@ -226,9 +226,9 @@ throw new TypeError('LoLearn.ex.register("'+type+'") needs make and check');TYPE
 function make(type,ctx,target){var t=TYPES[type];if(!t)throw new Error('LoLearn.ex: no type "'+type+'" is registered');return t.make(ctx,target);}
 function check(ex,answer){var t=ex&&TYPES[ex.type];if(!t)throw new Error('LoLearn.ex: no type "'+(ex&&ex.type)+'" is registered');return t.check(ex,answer);}
 function scored(ex){var t=ex&&TYPES[ex.type];return!!(t&&t.scored);}
-var ui=(function(){var INK=0,DARK=1,MID=2,PAPER=3;var RGB=[[0x1f,0x2a,0x14],[0x4a,0x5a,0x32],[0x7d,0x8a,0x58],[0xa3,0xad,0x7e]];var MIN_W=160,MIN_H=176;var CACHE={};var BIGCACHE={};function glyph(font,ch){if(CACHE[ch])return CACHE[ch];var g;if(font&&font.glyphs&&font.glyphs[ch]){var parts=font.glyphs[ch].split(":"),w=parseInt(parts[0],10),h=font.cell||13;var raw=atob(parts[1]),bits=[];for(var b=0;b<w*h;b++)bits.push((raw.charCodeAt(b>>3)>>(7-(b&7)))&1);g={w:w,h:h,bits:bits};}else g={w:6,h:13,bits:null};CACHE[ch]=g;return g;}
+var ui=(function(){var INK=0,DARK=1,MID=2,PAPER=3;var RGB=[[0x1f,0x2a,0x14],[0x4a,0x5a,0x32],[0x7d,0x8a,0x58],[0xa3,0xad,0x7e]];var MIN_W=160,MIN_H=176;var CACHE={};function glyph(font,ch){if(CACHE[ch])return CACHE[ch];var g;if(font&&font.glyphs&&font.glyphs[ch]){var parts=font.glyphs[ch].split(":"),w=parseInt(parts[0],10),h=font.cell||13;var raw=atob(parts[1]),bits=[];for(var b=0;b<w*h;b++)bits.push((raw.charCodeAt(b>>3)>>(7-(b&7)))&1);g={w:w,h:h,bits:bits};}else g={w:6,h:13,bits:null};CACHE[ch]=g;return g;}
 function unpack(entry,h){var parts=entry.split(":"),w=parseInt(parts[0],10),raw=atob(parts[1]),bits=[];for(var b=0;b<w*h;b++)bits.push((raw.charCodeAt(b>>3)>>(7-(b&7)))&1);return{w:w,h:h,bits:bits};}
-function bigGlyph(big,ch){if(!big||!big.glyphs||!big.glyphs[ch])return null;if(!BIGCACHE[ch])BIGCACHE[ch]=unpack(big.glyphs[ch],big.cell||16);return BIGCACHE[ch];}
+function bigGlyph(big,ch,cache){if(!big||!big.glyphs||!big.glyphs[ch])return null;if(!cache[ch])cache[ch]=unpack(big.glyphs[ch],big.cell||16);return cache[ch];}
 var CLOSE="，。！？、；：,.;:!?%)]}）】」』”’…";function isCJK(ch){return ch.charCodeAt(0)>=0x2e80;}
 function isSpace(ch){return ch===" "||ch==="\u3000"||ch==="\t"||ch==="\r";}
 function isClose(ch){return CLOSE.indexOf(ch)>=0;}
@@ -237,7 +237,7 @@ for(var i=0;i<chars.length;i++){var ch=chars[i];if(isSpace(ch)){flush();out.push
 else if(isCJK(ch)){flush();out.push({t:ch});}
 else word+=ch;}
 flush();return out;}
-function create(canvas,opts){var o=opts||{};var font=o.font||(typeof LoTitle!=="undefined"&&LoTitle.fontData?LoTitle.fontData():null);var big=o.big||null;var FF=o.fineFonts||{},FINE={latin:typeof FF.latin==="string"&&FF.latin?FF.latin:'"Helvetica Neue","Arial",sans-serif',kana:typeof FF.kana==="string"&&FF.kana?FF.kana:'"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP","Noto Sans JP",sans-serif',han:typeof FF.han==="string"&&FF.han?FF.han:'"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif'
+function create(canvas,opts){var o=opts||{};var font=o.font||(typeof LoTitle!=="undefined"&&LoTitle.fontData?LoTitle.fontData():null);var big=o.big||null,bigCache={};var FF=o.fineFonts||{},FINE={latin:typeof FF.latin==="string"&&FF.latin?FF.latin:'"Helvetica Neue","Arial",sans-serif',kana:typeof FF.kana==="string"&&FF.kana?FF.kana:'"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP","Noto Sans JP",sans-serif',han:typeof FF.han==="string"&&FF.han?FF.han:'"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif'
 };if(typeof document!=="undefined"&&document.head&&document.createElement&&!document.getElementById("lo-learn-css")){var css=document.createElement("style");css.id="lo-learn-css";css.textContent="html,body,canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}";document.head.appendChild(css);}
 var ctx=canvas.getContext("2d");var S={W:0,H:0,u:1,devW:0,devH:0,cssW:0,cssH:0,buf:null,img:null,px:null,fine:[]};var MASKS={},scratch=null,scratchCtx=null;var COLORS=RGB.map(function(c){return(255<<24)|(c[2]<<16)|(c[1]<<8)|c[0];});function fit(){var box=(canvas.parentNode||canvas).getBoundingClientRect();var dpr=(typeof window!=="undefined"&&window.devicePixelRatio)||1;var devW=Math.max(1,Math.round(box.width*dpr)),devH=Math.max(1,Math.round(box.height*dpr));if(devW===S.devW&&devH===S.devH)return false;var u=Math.max(1,Math.floor(Math.min(devW/MIN_W,devH/MIN_H)));S.u=u;S.devW=devW;S.devH=devH;S.cssW=box.width;S.cssH=box.height;S.W=Math.floor(devW/u);S.H=Math.floor(devH/u);canvas.width=devW;canvas.height=devH;canvas.style.width=box.width+"px";canvas.style.height=box.height+"px";S.buf=new Uint8Array(S.W*S.H);S.img=ctx.createImageData(devW,devH);S.px=new Uint32Array(S.img.data.buffer);return true;}
 function present(){if(!S.img)return;var W=S.W,u=S.u,row=new Uint32Array(S.devW),y,x,ly;for(ly=0;ly<S.H;ly++){for(x=0;x<S.devW;x++)row[x]=COLORS[S.buf[ly*W+Math.min(W-1,Math.floor(x/u))]];var y0=ly*u,y1=ly===S.H-1?S.devH:y0+u;for(y=y0;y<y1;y++)S.px.set(row,y*S.devW);}
@@ -262,8 +262,8 @@ function frame(x,y,w,h,t,th){var k=th||1;rect(x,y,w,k,t);rect(x,y+h-k,w,k,t);rec
 function dither(x,y,w,h,t){x=Math.floor(x);y=Math.floor(y);for(var j=Math.max(0,y);j<Math.min(S.H,y+h);j++)
 for(var i=Math.max(0,x);i<Math.min(S.W,x+w);i++)if(((i+j)&1)===0)S.buf[j*S.W+i]=t;}
 function dot(x,y,t){x=Math.floor(x);y=Math.floor(y);if(x>=0&&y>=0&&x<S.W&&y<S.H)S.buf[y*S.W+x]=t;}
-function letter(ch){return bigGlyph(big,ch)||glyph(font,ch);}
-function hasBig(str){if(!big)return false;var chars=Array.from(String(str));for(var i=0;i<chars.length;i++)if(bigGlyph(big,chars[i]))return true;return false;}
+function letter(ch){return bigGlyph(big,ch,bigCache)||glyph(font,ch);}
+function hasBig(str){if(!big)return false;var chars=Array.from(String(str));for(var i=0;i<chars.length;i++)if(bigGlyph(big,chars[i],bigCache))return true;return false;}
 function lineH(str,s){return(hasBig(str)?(big.cell||16):13)*(s||1);}
 function measure(str,s){var k=s||1,w=0,chars=Array.from(String(str));chars.forEach(function(ch){w+=(letter(ch).w+1)*k;});return chars.length?w-k:0;}
 function text(str,x,y,t,s,opts){var k=s||1,x0=Math.round(x),cx=x0,o=opts||{},dots=[];var tall=hasBig(str),lh=lineH(str,k);var fine=typeof document!=="undefined"&&!!document.createElement&&(k>=2||tall||o.fine)&&String(str).trim()!=="";Array.from(String(str)).forEach(function(ch){var g=letter(ch);var gy=y+(tall&&g.h<(big.cell||16)?2*k:0);if(fine)dots.push({g:g,bx:cx,by:gy});else stamp(g,cx,gy,k,t);cx+=(g.w+1)*k;});if(fine)S.fine.push({str:String(str),x:Math.floor(x0),y:Math.floor(y),w:Math.max(1,cx-k-x0),h:lh,t:t,k:k,dots:dots});return cx;}
@@ -1543,7 +1543,8 @@ return{trace:trace};})();
   function drawLearn() {
     if (!L) return;
     /* when the screen last changed what it asks of the learner: a tap waits a moment after it (LoLearn.ui.guard) */
-    var shown = [L.mode, L.phase, L.pos, L.dialog ? "dlg" : "", L.tr ? L.tr.step : ""].join("|");
+    /* the quit box is not a new question: opening or closing it does not start the quiet again (kana 2.1's key) */
+    var shown = [L.mode, L.phase, L.pos, L.tr ? L.tr.step : ""].join("|");
     if (shown !== L.shown) { L.shown = shown; mayTap = LoLearn.ui.guard(400); }
     var s = screenObj();
     s.fit();
@@ -1793,7 +1794,9 @@ return{trace:trace};})();
   function activate(id) {
     if (!L || !id) return;
     if (id === "anywhere") {
-      /* a tap off the keys goes on: the 400 ms rule of a screen that just changed is kept by the guard, in pointerUp */
+      /* a tap off the keys, or A with no corners shown, goes on, but not the tap that answered nor a second one
+         landing a moment after it: the guard covers A here as it did in kana 2.1 */
+      if (mayTap && !mayTap()) return;
       id = "next";
     }
     if (L.mode === "trace") { traceActivate(id); return; }
@@ -1948,9 +1951,11 @@ return{trace:trace};})();
     var i = LoLearn.ui.hit(targets, scr.point(e));
     if (i >= 0) {
       /* a hurried tap after the screen changed must not answer the next question or skip a card; leaving
-         (the quit key) is never an accident the guard should stop */
-      if (targets[i].id !== "quit" && mayTap && !mayTap()) return;
-      activate(targets[i].id);
+         (the quit key, the quit box's own keys, the path's back key and tabs) is never an accident the guard should
+         stop. A swallowed tap still repaints, so the d-pad's corners go */
+      var id = targets[i].id, leave = id === "quit" || id === "back" || id === "hira" || id === "kata" || /^dlg/.test(id);
+      if (!leave && mayTap && !mayTap()) { drawLearn(); return; }
+      activate(id);
     } else drawLearn();
   }
   /* ---------- the fling: a list let go while moving keeps going and slows down (owner, 2026-12-01: the path

@@ -315,7 +315,6 @@ var LoLearn = (function () {
     var RGB = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
     var MIN_W = 160, MIN_H = 176;
     var CACHE = {};                 /* the glyphs decoded so far; the exported GLYPHS is another thing entirely */
-    var BIGCACHE = {};              /* opts.big's letters, decoded once, never per frame */
 
     /* ---- letters: lopix12 is "width:base64" per character, 13 rows of bits, row by row ---- */
     function glyph(font, ch) {
@@ -341,11 +340,12 @@ var LoLearn = (function () {
       for (var b = 0; b < w * h; b++) bits.push((raw.charCodeAt(b >> 3) >> (7 - (b & 7))) & 1);
       return { w: w, h: h, bits: bits };
     }
-    /* the big font's glyph for ch, or null when it has none */
-    function bigGlyph(big, ch) {
+    /* the big font's glyph for ch, or null when it has none; cache is the surface's own (see ui.create), so two
+       surfaces with different big fonts never share a letter */
+    function bigGlyph(big, ch, cache) {
       if (!big || !big.glyphs || !big.glyphs[ch]) return null;
-      if (!BIGCACHE[ch]) BIGCACHE[ch] = unpack(big.glyphs[ch], big.cell || 16);
-      return BIGCACHE[ch];
+      if (!cache[ch]) cache[ch] = unpack(big.glyphs[ch], big.cell || 16);
+      return cache[ch];
     }
 
     /* a closing mark may not start a line: the breaker pulls the piece before it down with the mark */
@@ -372,7 +372,7 @@ var LoLearn = (function () {
       var o = opts || {};
       var font = o.font || (typeof LoTitle !== "undefined" && LoTitle.fontData ? LoTitle.fontData() : null);
       /* the extra bitmap font for some characters, or null: every helper below stays on the 0.2.1 path without it */
-      var big = o.big || null;
+      var big = o.big || null, bigCache = {};   /* its letters, decoded once, never per frame */
       /* the faces fine text is typed in, a CSS font-family list each: a course may pass its own three; Latin is
          never a Japanese face by default, since the kit serves any course */
       var FF = o.fineFonts || {}, FINE = {
@@ -538,12 +538,12 @@ var LoLearn = (function () {
       function dot(x, y, t) { x = Math.floor(x); y = Math.floor(y); if (x >= 0 && y >= 0 && x < S.W && y < S.H) S.buf[y * S.W + x] = t; }
 
       /* a line's letters: the big font's letter where it has one, lopix12's otherwise */
-      function letter(ch) { return bigGlyph(big, ch) || glyph(font, ch); }
+      function letter(ch) { return bigGlyph(big, ch, bigCache) || glyph(font, ch); }
       /* does any character of the line use the big font (which sets the line's height)? */
       function hasBig(str) {
         if (!big) return false;
         var chars = Array.from(String(str));
-        for (var i = 0; i < chars.length; i++) if (bigGlyph(big, chars[i])) return true;
+        for (var i = 0; i < chars.length; i++) if (bigGlyph(big, chars[i], bigCache)) return true;
         return false;
       }
       /* a line's height at scale s: lopix12's 13 dots, or the big font's cell (16) when the line holds one of its
