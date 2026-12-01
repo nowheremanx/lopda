@@ -200,6 +200,9 @@ node --test                                  # the test suite; must pass
   `initiator`, `PAD.on("link", fn)` with {type:"message", data} | {type:"close", reason}; one link at a time, `PAD.mic` gives
   "none" meanwhile; the runtime's dialog on the first open, listed in Settings; registry/apps/gomoku is the example;
   decisions.md section 46.
+- `PAD.on("back", fn)` and `PAD.guard(text | null)` (runtime 1.9.0+, SPEC.md 6.10, decisions.md section 90): the runtime's ◂ is the
+  app's back key while it listens; while guarded, HOME (and a ◂ the app does not take) leaves only when held 0.6 s
+  (core.js holdToLeave). `LoLearn.leave` (lo-learn 0.4.0) wires both for learning apps.
 - `PAD.say(text, {lang})` (runtime 0.26.0+, no permission, SPEC.md 6.5): the phone's voice through `runtime/speech.js` (shared with
   the dictionary's 发音), follows the volume, ≤ 200 characters, once a second, stops on HOME or a hidden page.
 - `PAD.dict` (runtime 0.36.0+, no permission, SPEC.md 6.7): `PAD.dict.words({len, pattern, letters, level, max, offset})` ->

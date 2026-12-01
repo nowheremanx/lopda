@@ -4,7 +4,7 @@
   "name": "五十音图",
   "glyph": "あ",
   "category": "education",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "一课一课学平假名和片假名：认读、听音、配对、拼词，照着笔顺描红写字，每天复习到期的假名。",
   "i18n": {
     "zh": {

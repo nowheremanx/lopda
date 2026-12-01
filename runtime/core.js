@@ -63,7 +63,7 @@ function own(snapData){ return snapData ? JSON.parse(JSON.stringify(snapData)) :
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
 var toastTimer;
 /* ms: how long it stays up, 2.6 s unless a longer message asks for more */
-function toast(msg,ms){ var t=$("toast"); t.textContent=msg; t.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(function(){ t.hidden=true; },ms>0 ? ms : 2600); }
+function toast(msg,ms){ var t=$("toast"); t.classList.remove("mid"); t.textContent=msg; t.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(function(){ t.hidden=true; },ms>0 ? ms : 2600); }
 var chains={};
 /* one write at a time per document; resolves true when it landed */
 function put(ref,data){
@@ -220,7 +220,40 @@ function show(name){
   if(name==="home"){ renderHome(); refresh("apps"); }
   if(target && target.enter) target.enter();
 }
-$("home-key").onclick=function(){ LP.flushNote(); show("home"); sfx("home"); };
+/* Hold to leave (PAD.guard, runtime 1.9.0, SPEC.md 6.10, decisions.md section 90). While the running app guards its
+   progress (a lesson half done), a key that would close it (HOME, and the runner's ◂ when the app does not take it as
+   its own back) leaves only when held for HOLD_MS; the key fills up meanwhile. A tap only tells the player to hold, with
+   the app's own line under it, so a thumb that brushes HOME on the way to 继续 costs nothing. No dialog: there is no
+   second key to miss, and letting go is the "stay". A click with no pointer behind it (Enter on a focused key) cannot be
+   held: the second one within a few seconds of the hint leaves. Nothing changes while no app guards. */
+var HOLD_MS=600;
+LP.leaveGuard=null;   /* set by the runner: function(key) -> the app's line ("" for none) while it guards, else null */
+function holdHint(msg){
+  toast(msg,2600); $("toast").classList.add("mid");
+}
+function holdToLeave(el,key,go){
+  var timer=0, done=false, hinted=0;
+  var guarded=function(){ var g=LP.leaveGuard ? LP.leaveGuard(key) : null; return typeof g==="string" ? g : null; };
+  var stop=function(){ if(timer){ clearTimeout(timer); timer=0; } el.classList.remove("holding"); };
+  el.addEventListener("pointerdown",function(){
+    stop(); done=false;
+    if(guarded()===null) return;
+    el.classList.add("holding");
+    timer=setTimeout(function(){ timer=0; el.classList.remove("holding"); if(guarded()===null) return; done=true; go(); },HOLD_MS);
+  });
+  ["pointerup","pointercancel","pointerleave"].forEach(function(n){ el.addEventListener(n,stop); });
+  el.addEventListener("contextmenu",function(e){ e.preventDefault(); });   /* a long press is ours, not the browser's menu */
+  el.addEventListener("click",function(e){
+    if(done){ done=false; return; }   /* the hold already left; this is the release's click */
+    var g=guarded();
+    if(g===null){ go(); return; }
+    if(e.detail===0 && hinted && Date.now()-hinted<4000){ hinted=0; go(); return; }
+    hinted=Date.now();
+    holdHint(tr(key==="home" ? "run.hold.home" : "run.hold.back")+(g ? "\n"+g : ""));
+  });
+}
+LP.holdToLeave=holdToLeave;
+holdToLeave($("home-key"),"home",function(){ LP.flushNote(); show("home"); sfx("home"); });
 
 /* ---------- keeping the screen on (Screen Wake Lock) ----------
    A view where the hands may rest while the eyes stay on the screen (a book page, a game, the viewfinder, a running app)
@@ -257,7 +290,7 @@ document.addEventListener("visibilitychange",function(){
 });
 
 /* ---------- sound: tiny chip sounds through Web Audio (the named sounds themselves are in chip.js) ---------- */
-var RUNTIME_VERSION="1.8.4";   /* keep in step with VERSION in sw.js */
+var RUNTIME_VERSION="1.9.0";   /* keep in step with VERSION in sw.js */
 /* One volume, five steps, 0 is off (decisions.md section 10). It sets the master gain and nothing else does.
    Under the master: `ui` for the runtime's own clicks and the built-ins' prompts, held at a fraction so they stay as
    quiet as they always were (step 2 gives them 0.11, their level before 0.12.0), and `app` for apps, music and the
