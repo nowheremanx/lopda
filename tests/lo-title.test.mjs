@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readJSON, tool, copyApp, runScript } from "./helpers.mjs";
-import { LIBT, LIBT_VERSION, LIBT_BLOCK, build, sha } from "../tools/lo-game-lib.mjs";
+import { LIBT, LIBT_MIN, LIBT_VERSION, LIBT_BLOCK, build, sha } from "../tools/lo-game-lib.mjs";
 
 test("the current lo-title.js is a released version", () => {
   const versions = readJSON("sdk/lo-title.versions.json");
   assert.match(LIBT_VERSION, /^\d+\.\d+\.\d+$/);
   assert.equal(versions[LIBT_VERSION], sha(LIBT), "bump VERSION and add the new hash to sdk/lo-title.versions.json");
+  assert.equal(versions[LIBT_VERSION + " min"], sha(LIBT_MIN), "add the stripped copy's hash too (node tools/bundle-app.mjs --hash)");
   assert.match(LIBT, new RegExp("lo-title\\.js " + LIBT_VERSION.replace(/\./g, "\\.")), "header comment names the version");
   assert.doesNotMatch(LIBT, /<\/script/i);
   assert.doesNotMatch(LIBT.replace(/\/\*[\s\S]*?\*\//g, ""), /\.drawImage\(/, "putImageData only (Safari swaps red and blue)");
@@ -29,7 +30,7 @@ test("an empty lo-title block fails the checker; the tool fills it and its font 
   const r = tool("bundle-app.mjs", dir);
   assert.equal(r.code, 0, r.out);
   const html = readFileSync(file, "utf8");
-  assert.ok(html.includes(`<script data-lo-title="${LIBT_VERSION}">\n${LIBT}</script>\n<script data-lo-font="lopix12">`), "the font follows the block");
+  assert.ok(html.includes(`<script data-lo-title="${LIBT_VERSION}">\n${LIBT_MIN}</script>\n<script data-lo-font="lopix12">`), "the font follows the block");
   assert.match(html, /\nLoTitle\.font\(\{/);
   assert.equal(build(html, dir), html, "idempotent");
   const c = tool("check-app.mjs", dir);

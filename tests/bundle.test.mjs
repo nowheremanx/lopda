@@ -22,14 +22,14 @@ test("bundle fills a data-src block from src/ and is idempotent", (t) => {
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /ok .*1 src file/);
   const once = readFileSync(file, "utf8");
-  assert.ok(once.includes('<script data-src="src/a.js">\nvar FROM_SRC = 1;\n</script>'));
+  assert.ok(once.includes('<script data-src="src/a.js">\nvar FROM_SRC=1;\n</script>'), "stripped (section 87)");
   assert.equal(tool("bundle-app.mjs", dir).code, 0);
   assert.equal(readFileSync(file, "utf8"), once);
   /* a changed source file replaces the old content instead of adding to it */
   writeFileSync(join(dir, "src", "a.js"), "var FROM_SRC = 2;\n");
   tool("bundle-app.mjs", dir);
   const twice = readFileSync(file, "utf8");
-  assert.ok(twice.includes("FROM_SRC = 2") && !twice.includes("FROM_SRC = 1"));
+  assert.ok(twice.includes("FROM_SRC=2") && !twice.includes("FROM_SRC=1"));
   assert.equal(twice.split('data-src="src/a.js"').length, 2);
   const c = tool("check-app.mjs", dir);
   assert.equal(c.code, 0, c.out);
@@ -86,7 +86,7 @@ test("the checker wants index.html to match src/ exactly", (t) => {
   writeFileSync(join(dir, "src", "a.js"), "var FROM_SRC = 3;\n");
   assert.match(tool("check-app.mjs", dir).out, /out of date with src\//);
   tool("bundle-app.mjs", dir);
-  writeFileSync(file, readFileSync(file, "utf8").replace("FROM_SRC = 3", "FROM_SRC = 4"));
+  writeFileSync(file, readFileSync(file, "utf8").replace("FROM_SRC=3", "FROM_SRC=4"));
   assert.match(tool("check-app.mjs", dir).out, /out of date with src\//, "editing the bundled copy is caught");
 });
 

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { read, readJSON, runScript, ROOT } from "./helpers.mjs";
 import { boot } from "./app-vm.mjs";
+import { strip } from "../tools/strip-js.mjs";
 
 const QS = runScript("registry/apps/sisyphus/src/quotes.js").QS;
 const FONT = readJSON("sdk/fonts/lopix12.json");
@@ -73,7 +74,7 @@ test("a saved seen list keeps its order and ignores unknown ids", () => {
 test("the source file is the bundled one and the manifest is a store app", () => {
   const html = read("registry/apps/sisyphus/index.html");
   const src = read("registry/apps/sisyphus/src/quotes.js");
-  assert.ok(html.includes(src.trim().slice(0, 80)));
+  assert.ok(html.includes(strip(src).trim().slice(0, 80)));
   const m = readJSON("registry/apps/sisyphus/manifest.json");
   assert.equal(m.id, "sisyphus");
   assert.equal(m.spec, "lopda/1");

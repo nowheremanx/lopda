@@ -17,6 +17,7 @@ const LANGS = ["zh", "en"];
 const SOUNDS = ["tap", "tick", "move", "ok", "err", "hit", "miss", "coin", "win", "lose"];
 const AMBIENCES = ["rain", "waves", "waterfall", "wind", "fire", "stream"];
 const MAX_BYTES = 512 * 1024;
+const WARN_BYTES = 450 * 1024;      /* room left for a fix or a translation before the limit */
 const PERMISSIONS = ["files", "motion", "mic", "notes", "camera", "wordbook", "link"];
 const CATEGORIES = ["game", "productivity", "education", "create", "story", "life"];
 const LICENSES = ["MIT", "0BSD", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Apache-2.0", "CC0-1.0", "Unlicense"];
@@ -43,6 +44,8 @@ const FORBIDDEN = [
   [/url\(\s*["']?(?:https?:)?\/\//i, "external url() in CSS"],
   [/\bwindow\.open\s*\(|\btop\.location\b|\bparent\.location\b/, "navigation outside the app"],
 ];
+
+const kb = (n) => Math.round(n / 1024);
 
 function stripComments(s) {
   return s.replace(/<!--[\s\S]*?-->/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'\\])\/\/[^\n]*/g, "$1");
@@ -148,6 +151,8 @@ export function checkApp(dir) {
 
   const size = statSync(hPath).size;
   if (size > MAX_BYTES) errors.push(`index.html is ${size} bytes; the limit is ${MAX_BYTES}`);
+  else if (size > WARN_BYTES) warnings.push(`index.html is ${kb(size)} KB, close to the ${kb(MAX_BYTES)} KB limit: move code into src/ (the bundler strips it), drop unused art or split the app`);
+  info.push(`size ${kb(size)} KB of ${kb(MAX_BYTES)} KB`);
   let html = readFileSync(hPath, "utf8");
   /* src/ files bundled into data-src blocks: index.html must hold exactly the current files */
   const filled = fillSrc(html, dir);
@@ -168,9 +173,11 @@ export function checkApp(dir) {
     if (fb[0].replace(/^\n/, "") !== fontBlock(html)) errors.push("the lo-font block is out of date or was edited: run node tools/bundle-app.mjs " + dir);
     else info.push("lo-font verified (" + (fb[0].match(/"glyphs":\{/) ? Object.keys(JSON.parse(fb[0].match(/(?:LoGame\.font\(|LO_FONT = |LoTitle\.font\()(\{.*\})\)?;/)[1]).glyphs).length : 0) + " glyphs)");
   }
-  if (hit3d) info.push("lo-3d " + hit3d[0].replace(" (sdk)", "") + " verified");
-  if (hit) info.push("lo-game " + hit[0].replace(" (sdk)", "") + " verified");
-  if (hitT) info.push("lo-title " + hitT[0].replace(" (sdk)", "") + " verified");
+  /* "1.5.0 min (sdk)" -> "1.5.0 verified (stripped)" */
+  const said = (name, h) => `${name} ${h[0].replace(" (sdk)", "").replace(" min", "")} verified${/ min\b/.test(h[0]) ? " (stripped)" : ""}`;
+  if (hit3d) info.push(said("lo-3d", hit3d));
+  if (hit) info.push(said("lo-game", hit));
+  if (hitT) info.push(said("lo-title", hitT));
   if (hit3d) html = html.replace(block3d[0], "<script></script>");
   if ((hit || hitT) && fb) html = html.replace(fb[0], "");
   if (hit) html = html.replace(block[0], "<script></script>");
