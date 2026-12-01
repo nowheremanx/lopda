@@ -537,6 +537,8 @@ catch(e){result=Promise.reject(e);}
 Promise.resolve(result).then(function(answer){appendBusy=false;slipState.written=answer==="saved";appendStatus=answer==="saved"?"saved":"denied";saveSlip();if(answer==="saved")sfx("ok");else sfx("err");},function(){appendBusy=false;slipState.written=false;appendStatus="denied";saveSlip();sfx("err");});}
 function openSection(id){if(id!=="counter"&&id!=="compass"&&id!=="fortune"&&id!=="almanac"&&id!=="hexagram")return;game.go(id,null,{fade:false});}
 function backToCounter(){openSection("counter");}
+var backOn=false;function backTo(on){if(typeof PAD==="undefined"||typeof PAD.guard!=="function"||on===backOn)return;backOn=on;if(on)PAD.on("back",onBack);else PAD.off("back",onBack);}
+function onBack(){if(section==="counter")return;panel=false;almanacGlossary=false;guaExplain=false;sfx("tap");backToCounter();}
 function sectionSummary(id){syncSlipDate();if(id==="almanac"){var today=new Date(),a=ALMANAC.day(today.getFullYear(),today.getMonth()+1,today.getDate());var yi=a.yi,ji=a.ji,zh=game.lang!=="en";var full=(zh?"宜 ":"Do ")+yi.slice(0,2).join(" ")+
 (zh?" · 忌 ":" · Avoid ")+ji.slice(0,2).join(" ");if(game.g.measure(full)<=128)return full;var shortLine=(zh?"宜 ":"Do ")+(yi[0]||"无")+
 (zh?" · 忌 ":" · Avoid ")+(ji[0]||"无");return game.g.measure(shortLine)<=128?shortLine:fitSummary(shortLine,128);}
@@ -677,12 +679,12 @@ function updateGuaExplain(dt){if(game.pressed("b")||game.pressed("select")){guaE
 var rows=guaExplainRows(game.g),total=0;for(var i=0;i<rows.length;i++)total+=rows[i].height;guaExplainScroll=scrollUpdate(guaExplainScroller,{x:10,y:27,w:196,h:174},total,dt,game.g.lineHeight||14);}
 function drawGuaExplain(g){g.clear(g.PAPER);g.rect(0,0,W,19,g.INK);g.text(T({zh:"八卦 · 详解",en:"I Ching · More"}),CX,2,{align:"center",color:g.PAPER});var rows=guaExplainRows(g),total=0,area={x:10,y:27,w:196,h:174};for(var i=0;i<rows.length;i++)total+=rows[i].height;guaExplainScroller.max=scrollMax(total,area.h);guaExplainScroll=guaExplainScroller.offset;g.clip(area.x,area.y,area.w,area.h);var y=area.y-guaExplainScroll;for(i=0;i<rows.length;i++){var row=rows[i];if(row.type!=="gap")g.text(row.text,10,y,{color:row.color});y+=row.height;}
 g.clip();g.text(T({zh:"↑↓ 读 · B/SELECT 返回",en:"↑↓ read · B/SELECT back"}),CX,211,{align:"center",color:g.INK});}
-game.scene("counter",{enter:function(){section="counter";syncMotion();},update:updateCounter,draw:drawCounter
-});game.scene("fortune",{enter:function(){section="fortune";slipScroll=0;syncMotion();},update:updateFortune,draw:drawFortune
-});game.scene("almanac",{enter:function(){section="almanac";almanacScroll=0;almanacScroller.offset=0;syncMotion();},update:updateAlmanac,draw:drawAlmanac
-});game.scene("compass",{enter:function(){section="compass";syncMotion();},update:function(dt){if(game.pressed("b")&&!panel){backToCounter();return;}
+game.scene("counter",{enter:function(){section="counter";backTo(false);syncMotion();},update:updateCounter,draw:drawCounter
+});game.scene("fortune",{enter:function(){section="fortune";backTo(true);slipScroll=0;syncMotion();},update:updateFortune,draw:drawFortune
+});game.scene("almanac",{enter:function(){section="almanac";backTo(true);almanacScroll=0;almanacScroller.offset=0;syncMotion();},update:updateAlmanac,draw:drawAlmanac
+});game.scene("compass",{enter:function(){section="compass";backTo(true);syncMotion();},update:function(dt){if(game.pressed("b")&&!panel){backToCounter();return;}
 update(dt);},draw:function(g){var dt=shownDate(),p=pillarOf(dt);g.clear(g.PAPER);drawHeader(g,headerText(dt,p));drawPlate(g);drawDial(g,p.stem);drawVial(g);drawThreads(g);drawFaceMark(g);drawNotice(g);drawFaced(g,p.stem);g.text(keyLine(),CX,212,{align:"center",color:g.DARK});g.text(HINT,CX,226,{align:"center",color:g.DARK});if(panel)drawPanel(g,p.stem);}
-});game.scene("hexagram",{enter:function(){section="hexagram";guaScroll=0;syncGuaDate();syncMotion();},update:updateHexagram,draw:function(g){if(guaExplain)drawGuaExplain(g);else drawHexagram(g);}
+});game.scene("hexagram",{enter:function(){section="hexagram";backTo(true);guaScroll=0;syncGuaDate();syncMotion();},update:updateHexagram,draw:function(g){if(guaExplain)drawGuaExplain(g);else drawHexagram(g);}
 });readSlip();readGua();game.start("counter");
 </script>
 </body>

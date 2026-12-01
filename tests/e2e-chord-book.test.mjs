@@ -41,13 +41,16 @@ const fakePad = ([lang, saved]) => {
   window.__saves = saved ? { set: saved } : {};
   window.__press = (k) => (handlers.press || []).forEach((fn) => fn(k));
   window.__help = () => (handlers.help || []).forEach((fn) => fn());
+  window.__back = () => (handlers.back || []).forEach((fn) => fn());
+  window.__backOn = () => (handlers.back || []).length;
   window.PAD = {
     lang,
     sfx(s) { window.__log.push(typeof s === "string" ? s : "custom"); },
     save(k, v) { window.__saves[k] = JSON.parse(JSON.stringify(v)); },
     load(k) { return Promise.resolve(window.__saves[k] == null ? null : window.__saves[k]); },
     on(kind, fn) { (handlers[kind] = handlers[kind] || []).push(fn); },
-    off() {},
+    off(kind, fn) { if (handlers[kind]) handlers[kind] = handlers[kind].filter((g) => g !== fn); },
+    guard() {},
     isDown() { return false; }
   };
 };
@@ -2323,5 +2326,36 @@ test("chord-book 1.7.0: the runtime's 说明 opens the help screen over the main
   await tap(p, "#hback");
   assert.equal(await shown(), false);
   assert.equal(await p.evaluate(() => document.getElementById("picker").classList.contains("open")), true, "back where it was");
+  assert.deepEqual(errors, []);
+});
+
+test("chord-book 1.8.0: ◂ closes every page over the chord at once; on the chord page it is left to the runtime (UI.md 8.1)", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await open(t);
+  const isOpen = (sel) => p.locator(sel).evaluate((e) => e.classList.contains("open"));
+  assert.equal(await p.evaluate(() => window.__backOn()), 0, "the chord page does not take ◂: it closes the app");
+  /* picker -> finder (from the picker) -> ◂: straight to the chord page, not back to the picker */
+  await tap(p, "#chord");
+  await tap(p, p.locator("#roots button", { hasText: /^C#\/Db$/ }).first());
+  await tap(p, "#tofind");
+  assert.ok(await isOpen("#finder"));
+  assert.equal(await p.evaluate(() => window.__backOn()), 1);
+  await p.evaluate(() => window.__back());
+  await p.waitForTimeout(80);
+  assert.ok(!(await isOpen("#finder")), "the finder closed");
+  assert.ok(!(await isOpen("#picker")), "and the picker under it");
+  assert.equal(await p.evaluate(() => window.__backOn()), 0);
+  /* progressions -> a card's notes -> ◂ */
+  await tap(p, "#prog");
+  assert.ok(await isOpen("#progs"));
+  await p.evaluate(() => window.__back());
+  await p.waitForTimeout(80);
+  assert.ok(!(await isOpen("#progs")), "the progressions closed");
+  /* help from the run bar -> ◂ */
+  await p.evaluate(() => window.__help());
+  assert.ok(await isOpen("#help"));
+  await p.evaluate(() => window.__back());
+  await p.waitForTimeout(80);
+  assert.ok(!(await isOpen("#help")));
+  assert.equal(await p.evaluate(() => window.__backOn()), 0);
   assert.deepEqual(errors, []);
 });
