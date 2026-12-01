@@ -450,8 +450,9 @@ function fakePad(initial, fail, failKeys) {
   const pad = {
     lang: "zh",
     on(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
-    off() {},
+    off(type, fn) { const a = listeners[type] || []; if (a.indexOf(fn) >= 0) a.splice(a.indexOf(fn), 1); },
     isDown() { return false; },
+    guard() {},
     sfx() {},
     save(key, value) {
       const copy = JSON.parse(JSON.stringify(value));
@@ -465,7 +466,8 @@ function fakePad(initial, fail, failKeys) {
     remove(key) { delete data[key]; writes.push({ key, removed: true }); }
   };
   return {
-    pad, data, writes,
+    pad, data, writes, listeners,
+    back() { (listeners.back || []).slice().forEach((fn) => fn()); },
     press(button) { (listeners.press || []).forEach((fn) => fn(button)); },
     release(button) { (listeners.release || []).forEach((fn) => fn(button)); }
   };
@@ -1627,4 +1629,20 @@ test("daily-box app: B on the calendar returns to title, pause menu or card (app
   assert.equal(BOX.state().ui, "calendar");
   tapButton(fromCard.app, fromCard.pad, "b");
   assert.equal(BOX.state().ui, "card");
+});
+
+test("daily-box: ◂ goes straight to the title from the board, and the title's start picks the day up (runtime 1.9.0)", async () => {
+  const { app, pad } = bootBox({ "box-help": 1 });
+  await settleApp();
+  run(app, 3);
+  assert.equal((pad.listeners.back || []).length, 0, "the title does not take ◂");
+  const BOX = openTodayOn(app);
+  run(app, 3);
+  assert.equal((pad.listeners.back || []).length, 1, "the board takes ◂");
+  tapButton(app, pad, "start");
+  assert.equal(BOX.state().ui, "menu");
+  pad.back();
+  run(app, 3);
+  assert.equal(BOX.state().ui, "title", "◂ in the menu goes to the title, not back to the board");
+  assert.equal((pad.listeners.back || []).length, 0, "where ◂ closes the app");
 });
