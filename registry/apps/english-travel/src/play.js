@@ -35,6 +35,8 @@
                                           `hint` set.
      Play.done(state)                  -> true at the end.
      Play.picks(state)                 -> the unit's notebook now (a copy; store it with the lesson's progress).
+     Play.resolvedPicks(state)         -> the notebook the art reads: each branch's first value (Play's default)
+                                          under the saved picks, so a scene and resolveShow agree on a missing pick.
 
    The bill: 4-2's menu feeds 4-3's check. The prices are the menu's, in cents; New York City's sales tax is
    8.875% of the pre-tax subtotal, rounded to the cent, and a tip is a percentage of the pre-tax subtotal too:
@@ -309,6 +311,15 @@ var Play = (function () {
 
   function done(state) { return !state || state.phase === "end"; }
   function picks(state) { return copyPicks(state && state.picks); }
+  /* the notebook the drawings read: each branch's first value under what the learner picked, the same defaults
+     resolveShow and an `if` use, so a saved pick and the art never disagree */
+  function resolvedPicks(state) {
+    var out = {}, k;
+    if (!state) return out;
+    for (k in state.defaults) if (Object.prototype.hasOwnProperty.call(state.defaults, k)) out[k] = state.defaults[k];
+    for (k in state.picks) if (Object.prototype.hasOwnProperty.call(state.picks, k)) out[k] = state.picks[k];
+    return out;
+  }
 
   /* the check for a set of picks; the tip is a percentage of the pre-tax subtotal, like the tax */
   function bill(picks, tipPct) {
@@ -340,7 +351,7 @@ var Play = (function () {
   }
 
   return {
-    start: start, current: current, answer: answer, done: done, picks: picks,
+    start: start, current: current, answer: answer, done: done, picks: picks, resolvedPicks: resolvedPicks,
     bill: bill, tipPctOf: tipPctOf, money: money, PRICES: PRICES, TAX: TAX
   };
 })();

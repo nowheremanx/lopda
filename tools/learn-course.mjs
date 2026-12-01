@@ -283,7 +283,11 @@ function checkAlts(ctx, where, line, extras) {
   const w = `${where}.alts`;
   if (!Array.isArray(line.alts) || !line.alts.length) { fail(ctx.file, ctx.id, w, "must be an array of right choices"); return; }
   if (typeof line.pick !== "string" || line.pick.trim() === "") fail(ctx.file, ctx.id, `${where}.pick`, "must be the notebook key the branch writes");
-  const values = new Set();
+  else if (SHOW_KEYS.has(line.pick) || (ctx.pickKeys && ctx.pickKeys.has(line.pick))) {
+    fail(ctx.file, ctx.id, `${where}.pick`, `"${line.pick}" is a menu key; a branch pick needs a lesson-scoped name like latte-temp`);
+  }
+  const values = new Set(), texts = new Set();
+  if (typeof line.en === "string") texts.add(textKey(line.en));
   if (typeof line.value !== "string" || line.value.trim() === "") {
     fail(ctx.file, ctx.id, `${where}.value`, "must be the first right value");
   } else values.add(line.value);
@@ -292,6 +296,11 @@ function checkAlts(ctx, where, line, extras) {
     if (!isObj(alt)) { fail(ctx.file, ctx.id, aw, "must be {en, zh, value}"); return; }
     if (checkText(ctx, `${aw}.en`, alt.en, 60)) checkWords(ctx, `${aw}.en`, alt.en, extras);
     checkText(ctx, `${aw}.zh`, alt.zh, 24);
+    if (typeof alt.en === "string") {
+      const key = textKey(alt.en);
+      if (texts.has(key)) fail(ctx.file, ctx.id, `${aw}.en`, `"${alt.en}" repeats another right sentence in the branch`);
+      texts.add(key);
+    }
     if (typeof alt.value !== "string" || alt.value.trim() === "") fail(ctx.file, ctx.id, `${aw}.value`, "must be a right value");
     else if (values.has(alt.value)) fail(ctx.file, ctx.id, `${aw}.value`, `"${alt.value}" is used twice in the branch`);
     else values.add(alt.value);
@@ -394,7 +403,7 @@ function checkSceneLine(ctx, where, line, info) {
   checkIf(ctx, `${where}.if`, line.if);
   const show = line.show;
   if (!Array.isArray(show) || show.length < 1) {
-    fail(ctx.file, ctx.id, `${where}.show`, "must be an array of 1-4 dishes");
+    fail(ctx.file, ctx.id, `${where}.show`, "must be an array of 1-8 dishes");
     return;
   }
   if (show.length > 8) { fail(ctx.file, ctx.id, `${where}.show`, `${show.length} dishes listed (at most 8)`); return; }
@@ -459,6 +468,7 @@ function checkLineObject(ctx, where, line, extras, info) {
     info.who = line.who;
     info.hasSay = line.say !== undefined;
     info.scene = line.who === "scene";
+    info.hasIf = line.if !== undefined;
   }
   if (line.who === "scene") { checkSceneLine(ctx, where, line, info); return; }
   /* the meal arriving is the picture's own moment, never a line someone says */
@@ -478,6 +488,10 @@ function checkLineObject(ctx, where, line, extras, info) {
       && !(Array.isArray(line.wrong) && line.wrong.length)
       && !(Array.isArray(line.alts) && line.alts.length)) {
     fail(ctx.file, ctx.id, where, "every line the learner says is a choice: add wrong ones or alts");
+  }
+  /* a line without alts has no branch to write, so pick/value are stray */
+  if ((line.pick !== undefined || line.value !== undefined) && !(Array.isArray(line.alts) && line.alts.length)) {
+    fail(ctx.file, ctx.id, where, "pick and value need alts: a single right line is a question or a free screen");
   }
 
   if (line.gap !== undefined) {
@@ -523,6 +537,8 @@ function checkLine(ctx, i, extras) {
   checkLineObject(ctx, `lines[${i}]`, line, extras, info);
   /* an `if` later in this lesson may read the branch this line writes; its first value is the taught one */
   if (isObj(line) && typeof line.pick === "string" && Array.isArray(line.alts) && line.alts.length) {
+    if (ctx.picksSeen.has(line.pick)) fail(ctx.file, ctx.id, `lines[${i}].pick`, `"${line.pick}" is already used by lines[${ctx.picksSeen.get(line.pick)}]`);
+    else ctx.picksSeen.set(line.pick, i);
     const values = new Set();
     if (typeof line.value === "string") values.add(line.value);
     line.alts.forEach((a) => { if (isObj(a) && typeof a.value === "string") values.add(a.value); });
@@ -547,6 +563,8 @@ function checkPhrases(ctx, extras) {
     } else if (ctx.lineInfo[p.line] && ctx.lineInfo[p.line].free && !ctx.lineInfo[p.line].hasSay) {
       /* a menu line with a say template is where "I'll have the ..., please." comes from; a tip screen is not */
       fail(ctx.file, ctx.id, `${where}.line`, "points at a free line without a say; free lines have no saying to collect");
+    } else if (ctx.lineInfo[p.line] && ctx.lineInfo[p.line].hasIf) {
+      fail(ctx.file, ctx.id, `${where}.line`, "points at an if line; an if line is not a phrase target");
     }
     if (p.keep === true) {
       fail(ctx.file, ctx.id, `${where}.keep`, 'keep: true is no longer accepted; name the id to keep, e.g. "keep": "u4-1.3"');
@@ -580,6 +598,8 @@ function checkDrill(ctx, wordList) {
         fail(ctx.file, ctx.id, `${where}.line`, "points at a scene line; scene lines are not drill targets");
       } else if (ctx.lineInfo[d.line] && ctx.lineInfo[d.line].free) {
         fail(ctx.file, ctx.id, `${where}.line`, "points at a free line; free lines are not drill targets");
+      } else if (ctx.lineInfo[d.line] && ctx.lineInfo[d.line].hasIf) {
+        fail(ctx.file, ctx.id, `${where}.line`, "points at an if line; an if line is not a drill target");
       } else lineOk = true;
     } else if (d.type !== "listen") {
       fail(ctx.file, ctx.id, `${where}.line`, `a ${d.type} exercise needs a line`);
@@ -655,6 +675,7 @@ function checkLesson(ctx, scenes, reportRows) {
   ctx.lines = Array.isArray(lesson.lines) ? lesson.lines : [];
   ctx.lineInfo = [];
   ctx.earlierPicks = new Map();
+  ctx.picksSeen = new Map();
 
   /* id and unit */
   if (typeof lesson.id !== "string") fail(ctx.file, ctx.id, "id", 'must be a string like "u4-1"');

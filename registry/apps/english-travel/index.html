@@ -2863,9 +2863,10 @@ var Scenes = (function () {
     ellipse(p, x, y - 30, 17, 3, INK); ellipse(p, x, y - 31, 16, 2, PAPER); ellipse(p, x, y - 31, 13, 1, MID);
     p.line(x + 6, y - 32, x + 12, y - 41, INK); p.line(x + 7, y - 32, x + 13, y - 41, MID);
   }
-  /* which of the two right places the notebook holds; a missing pick reads as the first value (to go) */
+  /* the app hands in the resolved notebook (each branch's first value under the saved picks); the art reads the
+     value it holds, and only a notebook missing entirely falls back to the taught first value (to go) */
   function cupWhere(picks) {
-    return picks && picks["latte-where"] === "here" ? "here" : "togo";
+    return picks && picks["latte-where"] ? picks["latte-where"] : "togo";
   }
   /* a cup for the close-up: the item says hot or iced, the notebook says here or to go */
   function latteDish(p, x, y, t, iced, picks) {
@@ -3077,32 +3078,38 @@ var Scenes = (function () {
     return placed;
   }
   /* 4-4 to go: a tall paper bag standing on the counter, a wrapped burger and the fries peeking out of its
-     open, crinkled mouth, and the iced tea with a lid and straw beside it. The three boxes are the app's tap
+     crinkled open mouth, and the iced tea in a tall to-go cup beside it. The three boxes are the app's tap
      targets, each on a visible part: the burger and fries above the bag's front edge, the tea to the right. */
   function bagSpots(show) {
     var boxes = [
-      { x: 28, y: 12, w: 34, h: 28 },
-      { x: 62, y: 12, w: 36, h: 28 },
-      { x: 104, y: 42, w: 42, h: 44 }
+      { x: 18, y: 10, w: 26, h: 24 },
+      { x: 44, y: 10, w: 24, h: 24 },
+      { x: 94, y: 36, w: 34, h: 48 }
     ];
     return (Array.isArray(show) ? show : []).map(function (item, i) {
       var b = boxes[i] || { x: 8 + i * 48, y: 30, w: 40, h: 44 };
       return { i: i, item: item, x: b.x, y: b.y, w: b.w, h: b.h };
     });
   }
-  /* the tea beside the bag: a paper to-go cup with a sleeve, a flat lid and a straw */
+  /* the tea beside the bag: a tall, narrow to-go cup: one paper body, tea and ice showing, a sleeve, a flat
+     lid and a straw */
   function liddedTea(p, x, y, t) {
     var j, half;
-    for (j = 0; j < 24; j++) {
-      half = 13 + Math.round(4 * j / 23);
+    for (j = 0; j < 30; j++) {
+      half = 9 + Math.round(2 * j / 29);
       p.rect(x - half, y - 2 - j, 2 * half + 1, 1, INK);
-      if (j > 0) p.rect(x - half + 1, y - 2 - j, 2 * half - 1, 1, j < 9 ? DARK : PAPER);
+      if (j > 0) p.rect(x - half + 1, y - 2 - j, 2 * half - 1, 1, PAPER);
     }
-    p.rect(x - 15, y - 1, 31, 1, INK);
-    p.rect(x - 16, y - 16, 33, 9, MID); p.rect(x - 16, y - 16, 33, 1, DARK); p.rect(x - 16, y - 8, 33, 1, DARK);
-    p.rect(x - 18, y - 28, 37, 4, INK); p.rect(x - 17, y - 28, 35, 1, MID);
-    ellipse(p, x, y - 29, 18, 2, PAPER);
-    p.line(x + 6, y - 30, x + 12, y - 42, INK); p.line(x + 7, y - 30, x + 13, y - 42, MID);
+    for (j = 0; j < 14; j++) {
+      half = 9 + Math.round(2 * j / 29);
+      p.rect(x - half + 2, y - 2 - j, 2 * half - 3, 1, DARK);
+    }
+    p.box(x - 6, y - 9, 4, 4, PAPER); p.box(x + 1, y - 12, 4, 4, MID); p.box(x - 3, y - 5, 3, 3, MID);
+    p.rect(x - 10, y - 20, 21, 7, DARK); p.rect(x - 11, y - 20, 23, 1, INK); p.rect(x - 11, y - 14, 23, 1, INK);
+    p.disc(x, y - 17, 2, PAPER);
+    p.rect(x - 13, y - 34, 27, 4, INK); p.rect(x - 12, y - 34, 25, 1, MID); ellipse(p, x, y - 35, 13, 2, PAPER);
+    p.line(x + 4, y - 36, x + 8, y - 44, INK); p.line(x + 5, y - 36, x + 9, y - 44, MID);
+    p.rect(x - 10, y - 1, 21, 1, INK);
   }
   /* a paper-wrapped round burger, a fold gathered at the top */
   function wrappedBurger(p, x, y) {
@@ -3124,30 +3131,31 @@ var Scenes = (function () {
   }
   function bagDraw(p, items, t) {
     var list = Array.isArray(items) ? items : [], x;
-    /* the bag: a tall brown body with a side gusset and a crinkled open top edge */
-    p.rect(24, 40, 70, 44, DARK); p.frame(24, 40, 70, 44, INK);
-    p.rect(82, 41, 4, 42, MID); p.rect(82, 41, 1, 42, INK);
-    p.rect(28, 42, 2, 40, MID);
-    p.rect(22, 32, 74, 8, MID); p.frame(22, 32, 74, 8, INK);
-    for (x = 24; x < 94; x += 7) { p.line(x, 32, x + 3, 26, INK); p.line(x + 3, 26, x + 7, 32, MID); }
+    /* a bag taller than it is wide: brown body, side gusset, crinkled open top edge */
+    p.rect(22, 34, 44, 50, DARK); p.frame(22, 34, 44, 50, INK);
+    p.rect(58, 35, 4, 48, MID); p.rect(58, 35, 1, 48, INK);
+    p.rect(26, 36, 2, 46, MID);
+    p.rect(20, 28, 48, 7, MID); p.frame(20, 28, 48, 7, INK);
+    for (x = 22; x < 66; x += 6) { p.line(x, 28, x + 3, 23, INK); p.line(x + 3, 23, x + 6, 28, MID); }
     /* the food, then the bag's front edge over its lower part: it sits inside, not in front */
-    if (list[0] !== undefined) wrappedBurger(p, 44, 46);
-    if (list[1] !== undefined) bagFries(p, 80, 48);
-    p.rect(24, 40, 70, 10, DARK); p.rect(24, 40, 70, 1, INK); p.rect(24, 49, 70, 1, INK);
-    p.rect(82, 41, 4, 9, MID);
-    if (list[2] !== undefined) liddedTea(p, 125, 84, t);
+    if (list[0] !== undefined) wrappedBurger(p, 32, 44);
+    if (list[1] !== undefined) bagFries(p, 54, 46);
+    p.rect(22, 34, 44, 10, DARK); p.rect(22, 34, 44, 1, INK); p.rect(22, 43, 44, 1, INK);
+    p.rect(58, 35, 4, 9, MID);
+    if (list[2] !== undefined) liddedTea(p, 108, 84, t);
   }
-  /* the bag on the counter, for 4-4's last line and photo card when it is to go */
+  /* the bag on the counter, for 4-4's last act and photo card when it is to go: tall and narrow, food out of
+     the mouth, the lidded tea beside it */
   function bagCounter(p) {
-    p.rect(46, 54, 46, 20, DARK); p.frame(46, 54, 46, 20, INK);
-    p.rect(82, 55, 3, 18, MID);
-    p.rect(44, 49, 50, 6, MID); p.frame(44, 49, 50, 6, INK);
-    for (var x = 46; x < 94; x += 7) { p.line(x, 49, x + 3, 45, INK); p.line(x + 3, 45, x + 7, 49, MID); }
-    p.rect(52, 42, 15, 10, PAPER); p.frame(52, 42, 15, 10, INK); p.line(53, 46, 66, 44, MID);
-    for (var k = 0; k < 6; k++) p.rect(74 + k * 3, 38 + (k % 2) * 2, 2, 10, MID);
-    p.rect(72, 47, 22, 3, INK);
-    p.rect(46, 55, 44, 8, DARK); p.rect(46, 55, 44, 1, INK);
-    p.box(104, 52, 9, 16, PAPER); p.rect(105, 58, 7, 6, DARK); p.rect(102, 50, 13, 3, INK); p.line(111, 49, 114, 43, INK);
+    p.rect(54, 48, 24, 24, DARK); p.frame(54, 48, 24, 24, INK);
+    p.rect(74, 49, 2, 22, MID);
+    p.rect(52, 43, 28, 6, MID); p.frame(52, 43, 28, 6, INK);
+    for (var x = 54; x < 78; x += 6) { p.line(x, 43, x + 3, 39, INK); p.line(x + 3, 39, x + 6, 43, MID); }
+    p.rect(56, 39, 9, 8, PAPER); p.frame(56, 39, 9, 8, INK); p.line(57, 42, 63, 41, MID);
+    for (var k = 0; k < 4; k++) p.rect(68 + k * 2, 37 + (k % 2) * 2, 1, 8, MID);
+    p.rect(66, 44, 12, 2, INK);
+    p.rect(55, 49, 22, 8, DARK); p.rect(55, 49, 22, 1, INK);
+    p.box(92, 52, 8, 16, PAPER); p.rect(93, 58, 6, 6, DARK); p.rect(90, 50, 12, 3, INK); p.line(99, 49, 102, 43, INK);
   }
 
   /* a window with a calm street behind it */
@@ -3163,7 +3171,7 @@ var Scenes = (function () {
     acts: ["machine", "hand", "stars", "serve"],
     draw: function (g, t, st) {
       var p = pen(g), s = st || {};
-      var picks = s.picks || {}, iced = picks["latte-temp"] === "iced", where = picks["latte-where"] === "here" ? "here" : "togo";
+      var picks = s.picks || {}, iced = picks["latte-temp"] === "iced", where = cupWhere(picks);
       /* the meal, close up: the counter from just above, the cup set down on it */
       if (s.act === "serve") { tableCafe(p); serveDraw(p, s.show || [], t, picks); return; }
       p.rect(0, 0, 160, 96, PAPER); p.dither(0, 0, 160, 70, MID, 4);
@@ -3298,7 +3306,7 @@ var Scenes = (function () {
       p.rect(0, 72, 160, 3, INK); p.rect(0, 75, 160, 21, MID); p.dither(0, 75, 160, 21, DARK, 2); p.rect(0, 93, 160, 3, INK);
       restArm(p, cx - 22, 73);
       if (a === "tray" || a === "number") {
-        if (a === "tray" && togo) {
+        if (togo) {
           bagCounter(p);
         } else {
           p.box(46, 68, 52, 5, DARK);                          /* the tray */
@@ -3364,6 +3372,8 @@ var COURSE = {"lessons":[{"cast":{"barista":{"en":"Barista","zh":"店员"}},"dri
                                           `hint` set.
      Play.done(state)                  -> true at the end.
      Play.picks(state)                 -> the unit's notebook now (a copy; store it with the lesson's progress).
+     Play.resolvedPicks(state)         -> the notebook the art reads: each branch's first value (Play's default)
+                                          under the saved picks, so a scene and resolveShow agree on a missing pick.
 
    The bill: 4-2's menu feeds 4-3's check. The prices are the menu's, in cents; New York City's sales tax is
    8.875% of the pre-tax subtotal, rounded to the cent, and a tip is a percentage of the pre-tax subtotal too:
@@ -3638,6 +3648,15 @@ var Play = (function () {
 
   function done(state) { return !state || state.phase === "end"; }
   function picks(state) { return copyPicks(state && state.picks); }
+  /* the notebook the drawings read: each branch's first value under what the learner picked, the same defaults
+     resolveShow and an `if` use, so a saved pick and the art never disagree */
+  function resolvedPicks(state) {
+    var out = {}, k;
+    if (!state) return out;
+    for (k in state.defaults) if (Object.prototype.hasOwnProperty.call(state.defaults, k)) out[k] = state.defaults[k];
+    for (k in state.picks) if (Object.prototype.hasOwnProperty.call(state.picks, k)) out[k] = state.picks[k];
+    return out;
+  }
 
   /* the check for a set of picks; the tip is a percentage of the pre-tax subtotal, like the tax */
   function bill(picks, tipPct) {
@@ -3669,7 +3688,7 @@ var Play = (function () {
   }
 
   return {
-    start: start, current: current, answer: answer, done: done, picks: picks,
+    start: start, current: current, answer: answer, done: done, picks: picks, resolvedPicks: resolvedPicks,
     bill: bill, tipPctOf: tipPctOf, money: money, PRICES: PRICES, TAX: TAX
   };
 })();
@@ -4786,9 +4805,10 @@ if (typeof module !== "undefined") module.exports = TITLE_COVER;
     sc.draw(PEN, t, { talk: still ? null : talkNow(), act: act || "", show: show, picks: scenePicks() });
     return PIC;
   }
-  /* the notebook the drawings read: a branch's place (4-1's cup, 4-4's bag) and the unit's order */
+  /* the notebook the drawings read: Play's first value for every branch under the learner's saved picks, so a
+     cup or a bag and resolveShow agree even before the learner has answered the branch in this run */
   function scenePicks() {
-    if (run && run.play) return Play.picks(run.play);
+    if (run && run.play) return Play.resolvedPicks(run.play);
     var p = data.picks && data.picks.u4;
     return isObj(p) ? p : {};
   }

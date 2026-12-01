@@ -681,7 +681,7 @@ test("english-travel: 4-4 To go shows the bag with three targets and labels, at 
     });
     assert.equal(s.phase, "serve");
     assert.deepEqual(labels, ["cheeseburger / 芝士汉堡", "fries / 薯条", "iced tea / 冰红茶"]);
-    assert.deepEqual(widths, [34, 36, 42], "the bag's three boxes, not the tray's");
+    assert.deepEqual(widths, [26, 24, 34], "the bag's three boxes, not the tray's");
     assert.equal(s.picks.u4["meal-where"], "togo", "To go is remembered");
     assert.deepEqual(errors, [], "no page errors");
   }

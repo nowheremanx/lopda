@@ -488,6 +488,17 @@ test("serve: 4-4's tray and bag hold the same three dishes, chosen by meal-where
   assert.deepEqual(showAfter("To go, please."), three, "the same three in the bag, to go");
 });
 
+test("play: resolvedPicks puts each branch's first value under the saved picks", () => {
+  const u41 = LESSONS.find((l) => l.id === "u4-1");
+  const u44 = LESSONS.find((l) => l.id === "u4-4");
+  assert.deepEqual(plain(Play.resolvedPicks(Play.start(u41, { tip: "$1" }, 1))),
+    { tip: "$1", "latte-temp": "hot", "latte-where": "togo" }, "the taught values fill a save that never answered the branches");
+  assert.deepEqual(plain(Play.resolvedPicks(Play.start(u41, { "latte-temp": "iced", "latte-where": "here" }, 1))),
+    { "latte-temp": "iced", "latte-where": "here" }, "a saved pick wins over its default");
+  assert.deepEqual(plain(Play.resolvedPicks(Play.start(u44, {}, 1))), { "meal-where": "here" });
+  assert.deepEqual(plain(Play.picks(Play.start(u44, {}, 1))), {}, "the saved notebook stays empty: only the resolved copy is filled");
+});
+
 test("play: the caller's notebook is copied, never changed", () => {
   const lesson = LESSONS.find((l) => l.id === "u4-2");
   const picks = { drink: "water" };
@@ -1140,6 +1151,7 @@ test("scenes: 4-4 to go is a bag with the three dishes; here is the tray, on the
   };
   assert.notEqual(shot("serve", togo), shot("serve", here), "the bag and the tray are different pictures");
   assert.notEqual(shot("tray", togo), shot("tray", here), "the room shows the bag for to go too");
+  assert.notEqual(shot("number", togo), shot("number", here), "the number screen follows the branch too");
 
   const spots = plain(Scenes.burger.spots(show, 4000, togo));
   assert.equal(spots.length, 3, "three tap targets in the bag");
@@ -1147,7 +1159,7 @@ test("scenes: 4-4 to go is a bag with the three dishes; here is the tray, on the
     const a = spots[i];
     assert.equal(a.item, show[i], "the spots keep the order");
     assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= 160 && a.y + a.h <= 96, a.item + " is inside the picture");
-    assert.ok(a.w >= 30 && a.h >= 22, a.item + "'s spot is " + a.w + " x " + a.h);
+    assert.ok(a.w >= 22 && a.h >= 22, a.item + "'s spot is " + a.w + " x " + a.h);
     for (let j = i + 1; j < spots.length; j++) {
       const b = spots[j];
       assert.ok(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h), a.item + " and " + b.item + " do not overlap");

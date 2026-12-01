@@ -452,6 +452,79 @@ test("if names an earlier line's pick and one of its values", (t) => {
   }
 });
 
+test("pick and value need alts: a line with no branch cannot write the notebook", (t) => {
+  let lesson = branchLesson();
+  delete lesson.lines[1].alts;
+  let r = run(writeApp(t, [lesson]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /lines\[1\]: pick and value need alts: a single right line is a question or a free screen/);
+
+  lesson = branchLesson();
+  lesson.lines[3].value = "somewhere";
+  r = run(writeApp(t, [lesson]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /lines\[3\]: pick and value need alts/);
+});
+
+test("the same pick cannot be written by two lines of one lesson", (t) => {
+  const lesson = branchLesson();
+  lesson.lines[3] = {
+    who: "you", en: "Iced, please.", zh: "冰的，谢谢。", pick: "latte-temp", value: "iced",
+    alts: [{ en: "Hot, please.", zh: "热的，谢谢。", value: "hot" }],
+  };
+  const r = run(writeApp(t, [lesson]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /lines\[3\]\.pick: "latte-temp" is already used by lines\[1\]/);
+});
+
+test("a branch pick may not take a menu key", (t) => {
+  let lesson = branchLesson();
+  lesson.lines[1].pick = "drink";
+  let r = run(writeApp(t, [lesson]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /lines\[1\]\.pick: "drink" is a menu key; a branch pick needs a lesson-scoped name like latte-temp/);
+
+  /* any key a free menu writes, not just the four course keys */
+  lesson = branchLesson();
+  lesson.lines.push({
+    who: "you", free: "menu", en: "Coffee", zh: "咖啡",
+    options: [
+      { label: "Latte", item: "latte", say: "A latte, please." },
+      { label: "Water", item: "water", say: "Water, please." },
+    ],
+  });
+  lesson.lines[1].pick = "coffee";
+  r = run(writeApp(t, [lesson]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /lines\[1\]\.pick: "coffee" is a menu key; a branch pick needs a lesson-scoped name like latte-temp/);
+});
+
+test("alts may not repeat the line or another alt", (t) => {
+  let lesson = branchLesson();
+  lesson.lines[1].alts[0].en = "Hot, please.";
+  let r = run(writeApp(t, [lesson]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /lines\[1\]\.alts\[0\]\.en: "Hot, please\." repeats another right sentence in the branch/);
+
+  lesson = branchLesson();
+  lesson.lines[1].alts.push({ en: "Iced, please.", zh: "冰的，谢谢。", value: "cold" });
+  r = run(writeApp(t, [lesson]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /lines\[1\]\.alts\[1\]\.en: "Iced, please\." repeats another right sentence in the branch/);
+});
+
+test("an if line cannot be a drill or a phrase target", (t) => {
+  const lesson = branchLesson({
+    drill: [{ type: "meaning", line: 2 }],
+    phrases: [{ en: "For here or to go?", zh: "在这儿喝还是带走？", line: 2 }],
+  });
+  lesson.lines[2].if = { "latte-temp": "hot" };
+  const r = run(writeApp(t, [lesson]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /drill\[0\]\.line: points at an if line; an if line is not a drill target/);
+  assert.match(r.out, /phrases\[0\]\.line: points at an if line; an if line is not a phrase target/);
+});
+
 test("a serve show may list both branches; the same dish under the same if is still a duplicate", (t) => {
   /* 4-4's tray and bag: the same three dishes, each listed once per branch */
   const lesson = branchLesson();
@@ -844,12 +917,12 @@ test("scene lines: act serve, a show of pick keys or known dishes, no sentence, 
   for (const want of [
     /lines\[4\]\.act: a scene line's act must be "serve" \(the meal arrives\)/,
     /lines\[5\]\.en: a scene line is not a sentence: it has no en/,
-    /lines\[6\]\.show: must be an array of 1-4 dishes/,
+    /lines\[6\]\.show: must be an array of 1-8 dishes/,
     /lines\[7\]\.show\[0\]: "tip" is not a pick key \(drink, starter, main, dessert\)/,
     /lines\[8\]\.show\[0\]\.item: "pizza" is not a dish in src\/scenes\.js \(Scenes\.dishes\)/,
     /lines\[9\]\.show\[0\]: must be \{"item": "<dish>"\} with an optional "if"/,
     /lines\[10\]\.show\[1\]: "drink" is listed twice/,
-    /lines\[11\]\.show: must be an array of 1-4 dishes/,
+    /lines\[11\]\.show: must be an array of 1-8 dishes/,
     /drill\[1\]\.line: points at a scene line; scene lines are not drill targets/,
     /phrases\[0\]\.line: points at a scene line; scene lines are not phrase targets/,
   ]) assert.match(r.out, want, want.source);
