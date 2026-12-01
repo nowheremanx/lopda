@@ -100,8 +100,8 @@ var LearnUI = (function () {
     /* a whole line is typed at once, in the phone font's own spacing, centred on the box lopix12 gives it (w x h in
        device pixels): letter by letter in lopix12's cells, the narrow ones (t, i, l) came out spaced and sized unlike the
        rest (owner, 2026-11-30). slack is room on each side the line may spill into; past that it is scaled down. */
-    function mask(str, w, h, slack) {
-      var key = str + "|" + w + "|" + h + "|" + slack;
+    function mask(str, w, h, slack, mid) {
+      var key = str + "|" + w + "|" + h + "|" + slack + (mid ? "|m" : "");
       if (MASKS[key]) return MASKS[key];
       if (!scratch) { scratch = document.createElement("canvas"); scratch.width = 8; scratch.height = 8; }
       var cw = w + 2 * slack;
@@ -116,7 +116,16 @@ var LearnUI = (function () {
       var tw = c.measureText(str).width;
       if (tw > cw) { px = Math.max(1, Math.floor(px * cw / tw)); c.font = fineFont(str, px); }
       c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#1f2a14";
-      c.fillText(str, cw / 2, h / 2 + (kana ? 0 : h * 0.04));
+      var ty = h / 2 + (kana ? 0 : h * 0.04);
+      if (mid) {
+        /* a key's label: its ink in the middle of the box. "middle" centres the em box, whose room for capitals and
+           descenders left lowercase romaji ("u", "a") sitting low in the match keys (owner, 2026-12-01) */
+        c.textBaseline = "alphabetic";
+        var mt = c.measureText(str), up = mt.actualBoundingBoxAscent, down = mt.actualBoundingBoxDescent;
+        if (isFinite(up) && isFinite(down) && up + down > 0) ty = h / 2 + (up - down) / 2;
+        else { c.textBaseline = "middle"; }
+      }
+      c.fillText(str, cw / 2, ty);
       var d = c.getImageData(0, 0, cw, h).data, bits = new Uint8Array(cw * h);
       for (var i = 0; i < cw * h; i++) bits[i] = d[i * 4 + 3] >= 128 ? 1 : 0;
       MASKS[key] = { w: cw, h: h, bits: bits, ox: slack };
@@ -124,7 +133,7 @@ var LearnUI = (function () {
     }
     function fineOut(f) {
       var u = S.u, x0 = Math.round(f.x * u), y0 = Math.round(f.y * u), slack = Math.round(f.k * u);
-      var m = mask(f.str, Math.max(1, Math.round(f.w * u)), Math.max(1, Math.round(f.h * u)), slack);
+      var m = mask(f.str, Math.max(1, Math.round(f.w * u)), Math.max(1, Math.round(f.h * u)), slack, f.mid);
       var col = COLORS[f.t], cuts = (f.cuts || []).map(function (r) {
         return { x0: Math.round(r.x * u), y0: Math.round(r.y * u), x1: Math.round((r.x + r.w) * u), y1: Math.round((r.y + r.h) * u) };
       });
@@ -204,7 +213,7 @@ var LearnUI = (function () {
       chars.forEach(function (ch) { w += (letter(ch).w + 1) * k; });
       return chars.length ? w - k : 0;
     }
-    function text(str, x, y, t, s) {
+    function text(str, x, y, t, s, opts) {
       var k = s || 1, x0 = Math.round(x), cx = x0, tall = hasBig(str), lh = lineH(str, k), dots = [];
       /* fine letters need a document to type in; the tests' fake one has none, and get the dots */
       var fine = typeof document !== "undefined" && !!document.createElement && (k >= 2 || tall) && String(str).trim() !== "";
@@ -217,10 +226,31 @@ var LearnUI = (function () {
         cx += (g.w + 1) * k;
       });
       /* the dots are kept for flatten(), which turns the line back into them */
-      if (fine) S.fine.push({ str: String(str), x: x0, y: y, w: Math.max(1, cx - k - x0), h: lh, t: t, k: k, dots: dots });
+      if (fine) S.fine.push({ str: String(str), x: x0, y: y, w: Math.max(1, cx - k - x0), h: lh, t: t, k: k, dots: dots, mid: !!(opts && opts.mid) });
       return cx;
     }
-    function center(str, x, w, y, t, s) { text(str, x + Math.floor((w - measure(str, s)) / 2), y, t, s); }
+    function center(str, x, w, y, t, s, opts) { return text(str, x + Math.floor((w - measure(str, s)) / 2), y, t, s, opts); }
+    /* would text() type this line in the phone's font (and so place its ink itself)? */
+    function isFine(str, s) {
+      return typeof document !== "undefined" && !!document.createElement && ((s || 1) >= 2 || hasBig(str)) && String(str).trim() !== "";
+    }
+    /* the rows a line's dots really ink, top and bottom, in dots from the line's top (null for a blank line) */
+    function inkRows(str) {
+      var top = 99, bot = -1, tall = hasBig(str);
+      Array.from(String(str)).forEach(function (ch) {
+        var g = letter(ch), dy = tall && g.h < (big.cell || 16) ? 2 : 0, r, q;
+        if (!g.bits) return;
+        for (r = 0; r < g.h; r++) for (q = 0; q < g.w; q++) if (g.bits[r * g.w + q]) { top = Math.min(top, r + dy); bot = Math.max(bot, r + dy); break; }
+      });
+      return bot < 0 ? null : { top: top, bot: bot };
+    }
+    /* a key's label with its ink in the middle of the face (fh tall from fy) */
+    function keyLabel(label, r, fy, fh, t, k) {
+      if (isFine(label, k)) { center(label, r.x, r.w, fy + Math.floor((fh - lineH(label, k)) / 2), t, k, { mid: true }); return; }
+      var ink = inkRows(label);
+      var ty = ink ? fy + Math.round((fh - (ink.bot - ink.top + 1) * k) / 2) - ink.top * k : fy + Math.floor((fh - lineH(label, k)) / 2);
+      center(label, r.x, r.w, ty, t, k);
+    }
     /* the biggest whole scale (up to max) at which str fits in w */
     function scaleFor(str, w, max) {
       for (var k = max; k > 1; k--) if (measure(str, k) <= w) return k;
@@ -253,7 +283,7 @@ var LearnUI = (function () {
       if (s.off) {
         frame(r.x, r.y, r.w, r.h - 2, MID);
         dither(r.x + 1, r.y + 1, r.w - 2, r.h - 4, MID);
-        if (label) center(label, r.x, r.w, r.y + Math.floor((r.h - 2 - lineH(label, k)) / 2), MID, k);
+        if (label) keyLabel(label, r, r.y, r.h - 2, MID, k);
         if (s.focus) corners(r, DARK);
         return;
       }
@@ -264,8 +294,7 @@ var LearnUI = (function () {
       rect(r.x, fy, r.w, fh + (sunk ? 0 : 2), INK);
       if (!inkFace) rect(r.x + 1, fy + 1, r.w - 2, fh - 2, s.wrong || s.right ? MID : PAPER);
       if (s.right && fh >= 16) icon("check", r.x + r.w - 15, fy + 4, INK);
-      var ty = fy + Math.floor((fh - lineH(label, k)) / 2) + (hasBig(label) ? 0 : 1);
-      if (label) center(label, r.x, r.w, ty, inkFace ? PAPER : INK, k);
+      if (label) keyLabel(label, r, fy, fh, inkFace ? PAPER : INK, k);
       if (s.wrong) rect(r.x + 3, fy + Math.floor(fh / 2), r.w - 6, 1, INK);
       if (s.focus) corners(r);
     }

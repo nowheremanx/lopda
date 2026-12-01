@@ -249,5 +249,9 @@ The screen fixes from the kana course (decisions.md section 86), which 0.1.1's a
 
 ## 0.2.1
 
+- `ui.create` adds one style to the page: `html, body, canvas` take `user-select: none`, `-webkit-touch-callout: none`
+  and a transparent tap highlight, so a long press on iPhone selects nothing and opens no callout. An app that draws
+  its own screens without the kit must set the same (sdk/UI.md).
+
 - `pick`'s prompt card shows as many wrapped lines as it holds (up to three on a card 43 px or taller) before it
   cuts the last one with "…": a long English line on the smallest screen read "blocks, then turn…".

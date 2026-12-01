@@ -65,6 +65,10 @@ and scrolls if it must, and an optional fixed footer.
 - At least 8 px between separate targets.
 - A tap does one thing, on `pointerup` or `click`, not both. Use `touch-action: manipulation` on tappable
   things (the runtime already sets it) so a double tap does not zoom.
+- A long press must not select text or open the iPhone's callout. An app whose screen is a canvas, or whose
+  keys are drawn rather than typed, sets `html, body, canvas { -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }` (lo-game and lo-learn set it for you).
+  Keep text the player may copy (a note, a result to share) selectable.
 
 ## 4. Text and the four tones
 

@@ -50,7 +50,7 @@
       next: "Continue", check: "Check", hearWord: "Tap to hear", noAudio: "No audio",
       askMeaning: "Pick its meaning", askEnglish: "Pick its English", askHear: "Listen and pick the word", askWord: "Read it and pick the word",
       askFill: "Fill in the missing word", right: "Right!", answer: "Answer: ", tapOn: "Tap to go on",
-      askMatch: "Match the English with its Chinese", skip: "Skip",
+      askMatch: "Match each pair", skip: "Skip",
       partWarm: "Warm-up", partScene: "Scene", partPractice: "Practice", partReview: "Review",
       partQuiz: "Unit quiz", partQuizSub: "Phrases from all {n} lessons",
       partWarmSub: "Meet {n} words first", partPracticeSub: "Use what you just learned",
