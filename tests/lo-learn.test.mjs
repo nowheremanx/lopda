@@ -1282,3 +1282,35 @@ test("0.2.0: match gives the long English word the room, so 'cheeseburger' is no
   const burger = drawn.find((d) => d.label === "cheeseburger");
   assert.deepEqual(Array.from(burger.lines), ["cheeseburger"], "one line, whole");
 });
+
+test("ui.fling: a flick keeps the list going, slows it a quarter every 100 ms, and stops at an end, a touch or a crawl", () => {
+  const f = L.ui.fling();
+  /* a finger going up 60 px in 96 ms: the list scrolls on, downwards, at 0.625 px a ms */
+  f.down(200, 0);
+  for (let k = 1; k <= 6; k++) f.move(200 - 10 * k, 16 * k);
+  const v = f.up(140, 96);
+  assert.ok(Math.abs(v - 0.625) < 1e-9, "speed " + v);
+  assert.equal(f.moving(), true);
+  let pos = 100;
+  pos = f.step(100, pos, 1000);
+  assert.ok(pos > 100 && pos < 100 + 0.625 * 100 + 1e-9, "it moved on: " + pos);
+  assert.ok(Math.abs(f.speed() / v - Math.pow(0.997, 64)) < 1e-9, "a long frame counts as 64 ms at most");
+  let frames = 0;
+  while (f.moving() && frames++ < 1000) pos = f.step(16, pos, 1000);
+  assert.ok(frames < 200, "it comes to rest in about three seconds: " + frames + " frames");
+  assert.ok(pos > 250 && pos < 400, "about v / -ln(0.997) further: " + pos);
+  /* the end stops it */
+  f.down(200, 0); f.move(100, 50); f.up(0, 100);
+  assert.equal(f.step(16, 995, 1000), 1000);
+  assert.equal(f.moving(), false, "the end of the list stops it");
+  /* a touch stops it */
+  f.down(200, 0); f.move(150, 50); f.up(100, 100);
+  assert.equal(f.moving(), true);
+  f.stop();
+  assert.equal(f.moving(), false);
+  /* a drag of a few ms (a test's synthetic events, a jump in the clock) or a slow one is no flick */
+  f.down(200, 0); f.move(100, 1); assert.equal(f.up(0, 2), 0);
+  f.down(200, 0); f.move(197, 50); assert.equal(f.up(195, 100), 0, "0.05 px a ms is a slow drag, under START: no flick");
+  /* a wild finger is held to MAX */
+  f.down(1000, 0); f.move(0, 30); assert.equal(f.up(-1000, 60), L.ui.FLING.MAX);
+});

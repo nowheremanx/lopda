@@ -748,7 +748,7 @@
       ],
       "version": "2.1.1",
       "released": "2026-10-19",
-      "updated": "2026-11-29",
+      "updated": "2026-12-01",
       "description": "一课一课学平假名和片假名：认读、听音、配对、拼词，照着笔顺描红写字，每天复习到期的假名。",
       "i18n": {
         "zh": {
@@ -807,8 +807,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/english-travel/index.html",
-      "sha256": "aefeab3a98730f477aed739675c44c19f857ca18338f106a5dcbe17ff8d69ccb",
-      "bytes": 367301
+      "sha256": "9a092365af2447d7592b6bd557a8851e0c897a413ecaf87ac89ca3db5d5d37c5",
+      "bytes": 367658
     },
     {
       "spec": "lopda/1",

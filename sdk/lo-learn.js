@@ -872,7 +872,47 @@ var LoLearn = (function () {
       return function () { return now() - t0 >= wait; };
     }
 
-    return { INK: INK, DARK: DARK, MID: MID, PAPER: PAPER, MIN_W: MIN_W, MIN_H: MIN_H, create: create, nav: nav, hit: hit, guard: guard };
+    /* a flick (0.2.1): a list let go while moving keeps going and slows down, like a phone's (owner, 2026-12-01: a
+       path stopped dead under the finger). Pure: the app passes the times and drives the frames.
+         var f = LoLearn.ui.fling();
+         down: f.down(y, t)   move: f.move(y, t)   up: f.up(y, t)   (y in screen pixels, t in ms)
+         each frame while f.moving(): pos = f.step(dt, pos, max)     a touch or a key: f.stop()
+       The speed is the finger's over its last 100 ms (none for a drag shorter than 24 ms, whose speed would be
+       noise; at most 3 px a ms); the list loses about a quarter of it every 100 ms and stops at either end or
+       under 0.02 px a ms. */
+    var FLING = { KEEP: 0.997, MIN: 0.02, START: 0.08, WINDOW: 100, SHORT: 24, MAX: 3 };
+    function fling() {
+      var track = [], v = 0;
+      function add(y, t) { track.push({ y: y, t: t }); if (track.length > 12) track.shift(); }
+      return {
+        down: function (y, t) { track = []; v = 0; add(y, t); },
+        move: function (y, t) { add(y, t); },
+        /* the list's speed when the finger lifts (against the finger: a finger going up scrolls down) */
+        up: function (y, t) {
+          add(y, t);
+          var last = track[track.length - 1], first = last, i;
+          for (i = track.length - 1; i >= 0 && last.t - track[i].t <= FLING.WINDOW; i--) first = track[i];
+          var dt = last.t - first.t, fv = dt >= FLING.SHORT ? (last.y - first.y) / dt : 0;
+          v = -Math.max(-FLING.MAX, Math.min(FLING.MAX, fv));
+          if (Math.abs(v) < FLING.START) v = 0;
+          return v;
+        },
+        /* where the list is dt ms later */
+        step: function (dt, pos, max) {
+          var d = Math.max(1, Math.min(64, dt || 16)), p = pos + v * d;
+          v *= Math.pow(FLING.KEEP, d);
+          if (p <= 0 || p >= max) { p = Math.max(0, Math.min(max, p)); v = 0; }
+          if (Math.abs(v) < FLING.MIN) v = 0;
+          return p;
+        },
+        moving: function () { return v !== 0; },
+        speed: function () { return v; },
+        stop: function () { v = 0; }
+      };
+    }
+
+    return { INK: INK, DARK: DARK, MID: MID, PAPER: PAPER, MIN_W: MIN_W, MIN_H: MIN_H, create: create, nav: nav, hit: hit, guard: guard,
+      fling: fling, FLING: FLING };
   })();
 
   /* ---------- views: one function a screen ----------
