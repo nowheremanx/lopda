@@ -202,6 +202,12 @@ var Drill = (function () {
     return parts;
   }
 
+  /* the build screen holds about seven tiles in three rows at 331 x 359; a longer or wider sentence pushes its last
+     row under the Check band, where it cannot be tapped (u2-4's nine words did). tools/learn-course.mjs checks the
+     same numbers, so an authored order drill always fits. */
+  var BUILD_WORDS = 7, BUILD_CHARS = 36;
+  function buildFits(seq) { return seq.length <= BUILD_WORDS && seq.join(" ").length <= BUILD_CHARS; }
+
   /* the words of a line, shuffled; never the line's own order (a puzzle should be a puzzle) */
   function scrambled(seq, rng) {
     var tiles = LoLearn.ex.shuffle(seq.slice(), rng), i;
@@ -270,7 +276,7 @@ var Drill = (function () {
       var line = lineAt(ctx.lesson, target.line), text = line.en, seq = wordsOf(text), i;
       /* a line too long for the smallest build screen (4-3's "Excuse me, can we get the check, please?")
          asks its own phrase instead: the phrase is that line's saying, and six words fit */
-      if (seq.length > 7 && Array.isArray(ctx.lesson.phrases)) {
+      if (!buildFits(seq) && Array.isArray(ctx.lesson.phrases)) {
         for (i = 0; i < ctx.lesson.phrases.length; i++) {
           var p = ctx.lesson.phrases[i];
           if (p && p.line === target.line && typeof p.en === "string" && p.en && !/\.\.\./.test(p.en)) { text = p.en; seq = wordsOf(text); break; }
@@ -351,7 +357,7 @@ var Drill = (function () {
 
     order: function (ctx, phrase, text) {
       var words = wordsOf(text.en);
-      if (words.length < 3 || words.length > 7 || /\.\.\./.test(text.en)) return null;
+      if (words.length < 3 || !buildFits(words) || /\.\.\./.test(text.en)) return null;
       return {
         type: "order", view: "build", target: reviewTarget(phrase), review: true, phrase: phrase.id,
         tiles: scrambled(words, ctx.rng), seq: words.slice(), sentence: words.join(" "),
@@ -482,7 +488,7 @@ var Drill = (function () {
   register();
   return {
     TYPES: TYPES, REVIEW_TYPES: REVIEW_TYPES, build: build, review: review, phraseText: phraseText,
-    again: again, retry: retry, session: session, register: register
+    again: again, retry: retry, session: session, register: register, buildFits: buildFits
   };
 })();
 if (typeof module !== "undefined") module.exports = Drill;

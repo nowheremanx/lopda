@@ -1380,3 +1380,18 @@ test("scenes: every src/scenes-u<N>.js is a script of index.html, after scenes.j
   }
   assert.ok(at("course-data.js") > last, "the course data comes after every scene file");
 });
+
+/* ---------- the build screen: every order question fits 331 x 359 (u2-4's nine words did not) ---------- */
+test("drill: every order question of every lesson, review and unit quiz fits the build screen", () => {
+  for (const lesson of COURSE.lessons) {
+    for (let seed = 1; seed <= 3; seed++) {
+      for (const ex of plain(Drill.build(lesson, seed, "zh")).filter((e) => e.type === "order")) {
+        assert.ok(ex.tiles.length <= 7 && ex.sentence.length <= 36, lesson.id + " order: " + ex.sentence);
+      }
+    }
+    for (const p of lesson.phrases || []) {
+      const ex = plain(Drill.review(lesson, p, 7, "zh", "order"));
+      if (ex && ex.type === "order") assert.ok(ex.tiles.length <= 7 && ex.sentence.length <= 36, p.id + " review: " + ex.sentence);
+    }
+  }
+});
