@@ -488,32 +488,48 @@ var Scenes = (function () {
     p.rect(x - 15, y - 15, 31, 3, INK); p.rect(x - 14, y - 12, 29, 10, DARK);
     p.rect(x - 14, y - 12, 29, 1, PAPER); p.dither(x - 13, y - 9, 27, 6, MID, 2);
   }
+  /* a kraft bag's cut edge: small paper teeth along y, from x0 to x1 */
+  function teeth(p, x0, x1, y) {
+    for (var x = x0; x < x1; x += 4) { p.rect(x, y - 1, 2, 1, INK); p.dot(x + 2, y, INK); }
+  }
+  /* a paper bag standing open (owner 2026-12-01: the dark box did not read as a bag): a light kraft front with
+     a cut, toothed top edge, the side gusset in shade with its folded-in V at the top, the flat bottom's fold,
+     and the bag's dark inside showing behind the food. Drawn back wall, food, then the front over the food. */
+  function paperBag(p, x, y, w, h, gw, inside) {
+    var top = y - h;
+    /* the back wall's inside, a little higher than the front edge */
+    p.rect(x + 2, top - 6, w - 4, 7, DARK); p.frame(x + 2, top - 6, w - 4, 7, INK);
+    teeth(p, x + 2, x + w - 2, top - 6);
+    if (inside) inside();
+    /* the front panel: light kraft (paper over a mid dither, apart from the counter), a light streak at its left, the bottom's fold two thirds down */
+    p.rect(x, top, w - gw, h, PAPER); p.dither(x + 1, top + 1, w - gw - 2, h - 2, MID, 2);
+    p.rect(x + 2, top + 3, 1, h - 6, PAPER);
+    p.rect(x + 1, y - 8, w - gw - 2, 7, MID); p.dither(x + 1, y - 7, w - gw - 2, 6, DARK, 4);
+    p.rect(x + 1, y - 8, w - gw - 2, 1, DARK);
+    teeth(p, x, x + w - gw, top);
+    /* the gusset: in shade, its centre crease, the V where it folds in at the top */
+    p.rect(x + w - gw - 1, top, gw + 1, h, MID); p.frame(x + w - gw - 1, top, gw + 1, h, INK);
+    p.dither(x + w - gw, top + 1, gw - 1, h - 2, DARK, 4);
+    var cx = x + w - gw - 1 + Math.floor(gw / 2);
+    p.line(x + w - gw - 1, top, cx, top + gw, INK); p.line(cx, top + gw, x + w - 1, top, INK);
+    p.rect(cx, top + gw, 1, h - gw - 1, MID);
+  }
   function bagDraw(p, items, t) {
-    var list = Array.isArray(items) ? items : [], x;
-    /* a bag taller than it is wide: brown body, side gusset, crinkled open top edge */
-    p.rect(22, 34, 44, 50, DARK); p.frame(22, 34, 44, 50, INK);
-    p.rect(58, 35, 4, 48, MID); p.rect(58, 35, 1, 48, INK);
-    p.rect(26, 36, 2, 46, MID);
-    p.rect(20, 28, 48, 7, MID); p.frame(20, 28, 48, 7, INK);
-    for (x = 22; x < 66; x += 6) { p.line(x, 28, x + 3, 23, INK); p.line(x + 3, 23, x + 6, 28, MID); }
-    /* the food, then the bag's front edge over its lower part: it sits inside, not in front */
-    if (list[0] !== undefined) wrappedBurger(p, 32, 44);
-    if (list[1] !== undefined) bagFries(p, 54, 46);
-    p.rect(22, 34, 44, 10, DARK); p.rect(22, 34, 44, 1, INK); p.rect(22, 43, 44, 1, INK);
-    p.rect(58, 35, 4, 9, MID);
+    var list = Array.isArray(items) ? items : [];
+    paperBag(p, 20, 84, 50, 48, 10, function () {
+      if (list[0] !== undefined) wrappedBurger(p, 33, 44);
+      if (list[1] !== undefined) bagFries(p, 52, 41);
+    });
     if (list[2] !== undefined) liddedTea(p, 108, 84, t);
   }
-  /* the bag on the counter, for 4-4's last act and photo card when it is to go: tall and narrow, food out of
+  /* the bag on the counter, for 4-4's last act and photo card when it is to go: the same bag, small, food out of
      the mouth, the lidded tea beside it */
   function bagCounter(p) {
-    p.rect(54, 48, 24, 24, DARK); p.frame(54, 48, 24, 24, INK);
-    p.rect(74, 49, 2, 22, MID);
-    p.rect(52, 43, 28, 6, MID); p.frame(52, 43, 28, 6, INK);
-    for (var x = 54; x < 78; x += 6) { p.line(x, 43, x + 3, 39, INK); p.line(x + 3, 39, x + 6, 43, MID); }
-    p.rect(56, 39, 9, 8, PAPER); p.frame(56, 39, 9, 8, INK); p.line(57, 42, 63, 41, MID);
-    for (var k = 0; k < 4; k++) p.rect(68 + k * 2, 37 + (k % 2) * 2, 1, 8, MID);
-    p.rect(66, 44, 12, 2, INK);
-    p.rect(55, 49, 22, 8, DARK); p.rect(55, 49, 22, 1, INK);
+    paperBag(p, 52, 72, 28, 24, 6, function () {
+      p.rect(56, 40, 9, 9, PAPER); p.frame(56, 40, 9, 9, INK); p.line(57, 43, 63, 42, MID);
+      for (var k = 0; k < 4; k++) p.rect(67 + k * 2, 38 + (k % 2) * 2, 1, 9, MID);
+      p.rect(66, 45, 9, 3, INK);
+    });
     p.box(92, 52, 8, 16, PAPER); p.rect(93, 58, 6, 6, DARK); p.rect(90, 50, 12, 3, INK); p.line(99, 49, 102, 43, INK);
   }
 
