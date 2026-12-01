@@ -417,7 +417,7 @@
 
   /* ---- the things the learner is handed (the close-up's items; the name "dishes" is historical) ---- */
   var DISHES = {
-    "water bottle": { zh: "瓶装水", w: 44, h: 44, draw: function (p, x, y) { bottle(p, x + 9, y); bottle(p, x - 9, y - 1); } },
+    "bottled water": { zh: "瓶装水", w: 44, h: 44, draw: function (p, x, y) { bottle(p, x + 9, y); bottle(p, x - 9, y - 1); } },
     "paper bag": { zh: "纸袋", w: 44, h: 44, draw: function (p, x, y) {
       p.rect(x - 13, y - 38, 5, 11, PAPER); p.frame(x - 13, y - 38, 5, 11, INK);
       p.rect(x + 8, y - 38, 5, 11, PAPER); p.frame(x + 8, y - 38, 5, 11, INK);

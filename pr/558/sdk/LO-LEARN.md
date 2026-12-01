@@ -10,7 +10,7 @@ passes the words in.
 Keep two empty blocks before your own script and run the bundler:
 
 ```html
-<script data-lo-learn="0.2.0"></script>
+<script data-lo-learn="0.2.1"></script>
 <script data-lo-title="0.3.1"></script>
 ```
 
@@ -246,3 +246,8 @@ The screen fixes from the kana course (decisions.md section 86), which 0.1.1's a
 - `dot` and `dither` already rounded their place in 0.1.1; every part still draws on whole pixels.
 
 0.1.1's apps keep working: a `T` without `noAudio` draws no such key, and a model without `voice` gets no way out.
+
+## 0.2.1
+
+- `pick`'s prompt card shows as many wrapped lines as it holds (up to three on a card 43 px or taller) before it
+  cuts the last one with "…": a long English line on the smallest screen read "blocks, then turn…".

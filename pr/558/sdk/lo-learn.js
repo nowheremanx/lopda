@@ -1,4 +1,4 @@
-/* lo-learn.js 0.2.0: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
+/* lo-learn.js 0.2.1: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
  *
  * Five parts, one file, no DOM outside a canvas and no PAD: the app keeps its own buttons and passes in plain models.
  *
@@ -37,7 +37,7 @@
  */
 var LoLearn = (function () {
   "use strict";
-  var VERSION = "0.2.0";
+  var VERSION = "0.2.1";
   var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -1035,7 +1035,8 @@ var LoLearn = (function () {
         return;
       }
       s.card(r);
-      var lh = 13, rows = r.h >= 30 ? Math.min(2, Math.max(1, lines.length)) : 1;
+      /* as many lines as the card holds (three on a 43 px card), so a long line is not cut while there is room */
+      var lh = 13, rows = Math.max(1, Math.min(3, lines.length, Math.floor((r.h - 4) / lh)));
       var y = r.y + Math.max(2, Math.floor((r.h - rows * lh) / 2)), shown = lines.slice(0, rows);
       if (!shown.length) shown = [""];
       if (lines.length > shown.length) shown[shown.length - 1] += "…";

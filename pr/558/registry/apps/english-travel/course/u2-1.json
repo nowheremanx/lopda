@@ -58,7 +58,7 @@
     {
       "who": "you",
       "en": "Does this train go to Times Square?",
-      "zh": "请问，这趟车到时代广场吗？",
+      "zh": "这趟车到时代广场吗？",
       "gap": ["train"],
       "wrong": [
         {
