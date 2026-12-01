@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, read, readJSON, runScript, tool, copyApp, PHONE_STAGES } from "./helpers.mjs";
-import { LIB, LIB_VERSION, LIB_BLOCK, FONT_BLOCK, build, fontBlock, appText, sha } from "../tools/lo-game-lib.mjs";
+import { LIB, LIB_MIN, LIB_VERSION, LIB_BLOCK, FONT_BLOCK, build, fontBlock, appText, sha } from "../tools/lo-game-lib.mjs";
 
 const APPS = readdirSync(join(ROOT, "registry", "apps")).map((id) => join(ROOT, "registry", "apps", id));
 const lib = (globals) => runScript("sdk/lo-game.js", globals).LoGame;
@@ -14,6 +14,7 @@ test("the current lo-game.js is a released version", () => {
   const versions = readJSON("sdk/lo-game.versions.json");
   assert.match(LIB_VERSION, /^\d+\.\d+\.\d+$/);
   assert.equal(versions[LIB_VERSION], sha(LIB), "bump VERSION and add the new hash to sdk/lo-game.versions.json");
+  assert.equal(versions[LIB_VERSION + " min"], sha(LIB_MIN), "add the stripped copy's hash too (node tools/bundle-app.mjs --hash)");
   assert.equal(LoGame.VERSION, LIB_VERSION);
   assert.match(LIB, new RegExp("lo-game\\.js " + LIB_VERSION.replace(/\./g, "\\.")), "header comment names the version");
 });
@@ -40,7 +41,7 @@ test("registry games are already built: current, or pinning a released copy", ()
     if (!block) continue;
     games++;
     if (build(html) === html) continue;
-    assert.equal(released[block[1]], sha(block[2]), `${dir}: run node tools/lo-game.mjs ${dir}`);
+    assert.ok([released[block[1]], released[block[1] + " min"]].includes(sha(block[2])), `${dir}: run node tools/lo-game.mjs ${dir}`);
   }
   assert.ok(games > 0);
 });
@@ -48,7 +49,7 @@ test("registry games are already built: current, or pinning a released copy", ()
 test("build fills the block, adds a font block, and is idempotent", () => {
   const app = '<body><script data-lo-game="1.0.0"></script>\n<script>game.text("你好 OK");</script></body>';
   const once = build(app);
-  assert.ok(once.includes(`<script data-lo-game="${LIB_VERSION}">\n${LIB}</script>`));
+  assert.ok(once.includes(`<script data-lo-game="${LIB_VERSION}">\n${LIB_MIN}</script>`));
   assert.ok(once.indexOf("data-lo-font") > once.indexOf("data-lo-game"));
   assert.equal(build(once), once);
   assert.equal(build("<p>no block</p>"), null);
@@ -81,15 +82,17 @@ test("the tool rewrites an app in place and reports a folder without a block", (
   assert.match(r2.out, /no data-src, data-lo-3d, data-lo-game, data-lo-title or data-lo-learn block/);
 });
 
-test("--hash prints the version and hash", () => {
-  assert.match(tool("lo-game.mjs", "--hash").out, new RegExp(`^lo-game ${LIB_VERSION} ${sha(LIB)}$`, "m"));
+test("--hash prints the version and hash, of the file and of its stripped copy", () => {
+  const out = tool("lo-game.mjs", "--hash").out;
+  assert.match(out, new RegExp(`^lo-game ${LIB_VERSION} ${sha(LIB)}$`, "m"));
+  assert.match(out, new RegExp(`^lo-game ${LIB_VERSION} min ${sha(LIB_MIN)}$`, "m"));
 });
 
 test("an edited lo-game copy or font block is rejected by the checker", (t) => {
   const dir = copyApp(t, "sdk/template-game", "my-game");
   tool("lo-game.mjs", dir);
   const file = join(dir, "index.html"), good = readFileSync(file, "utf8");
-  writeFileSync(file, good.replace("var INK = 0", "var INK = 0 /* mine */"));
+  writeFileSync(file, good.replace("var INK=0", "var INK=0/* mine */"));
   assert.match(tool("check-app.mjs", dir).out, /differs from every released version/);
   writeFileSync(file, good.replace('"cell":', '"evil":1,"cell":'));
   assert.match(tool("check-app.mjs", dir).out, /lo-font block is out of date or was edited/);

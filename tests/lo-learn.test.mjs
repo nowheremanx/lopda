@@ -6,7 +6,7 @@ import vm from "node:vm";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, readJSON, tool, copyApp } from "./helpers.mjs";
-import { LIBL, LIBL_VERSION, LIBL_BLOCK, appText, build, fontBlock, sha } from "../tools/lo-game-lib.mjs";
+import { LIBL, LIBL_MIN, LIBL_VERSION, LIBL_BLOCK, appText, build, fontBlock, sha } from "../tools/lo-game-lib.mjs";
 
 const SRC = readFileSync(join(ROOT, "sdk", "lo-learn.js"), "utf8");
 const FONT = JSON.parse(readFileSync(join(ROOT, "sdk", "fonts", "lopix12.json"), "utf8"));
@@ -16,6 +16,7 @@ test("the current lo-learn.js is a released version", () => {
   assert.equal(LIBL_VERSION, "0.2.0");
   assert.match(LIBL_VERSION, /^\d+\.\d+\.\d+$/);
   assert.equal(versions[LIBL_VERSION], sha(LIBL), "bump VERSION and add the new hash to sdk/lo-learn.versions.json");
+  assert.equal(versions[LIBL_VERSION + " min"], sha(LIBL_MIN), "add the stripped copy's hash too (node tools/bundle-app.mjs --hash)");
   assert.match(LIBL, new RegExp("lo-learn\\.js " + LIBL_VERSION.replace(/\./g, "\\.")), "header comment names the version");
   assert.match(LIBL, /var LoLearn = \(function \(\) \{/);
   assert.doesNotMatch(LIBL, /<\/script/i);
@@ -569,7 +570,7 @@ test("an empty lo-learn block fails the checker; the tool fills it, and the app 
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /lo-learn \d+\.\d+\.\d+/);
   const html = readFileSync(file, "utf8");
-  assert.ok(html.includes(`<script data-lo-learn="${LIBL_VERSION}">\n${LIBL}</script>`));
+  assert.ok(html.includes(`<script data-lo-learn="${LIBL_VERSION}">\n${LIBL_MIN}</script>`));
   assert.ok(html.includes("<script data-lo-font=\"lopix12\">"), "the title block's font follows");
   assert.equal(build(html, dir), html, "idempotent");
   const c = tool("check-app.mjs", dir);
@@ -590,7 +591,7 @@ test("lo-learn without a lo-title block is filled, gets no font block, and the c
   const r = tool("bundle-app.mjs", dir);
   assert.equal(r.code, 0, r.out);
   const html = readFileSync(file, "utf8");
-  assert.ok(html.includes(`<script data-lo-learn="${LIBL_VERSION}">\n${LIBL}</script>`));
+  assert.ok(html.includes(`<script data-lo-learn="${LIBL_VERSION}">\n${LIBL_MIN}</script>`));
   assert.ok(!html.includes("data-lo-font"), "the letters come from lo-title");
   /* every letter would be blank without the font block, so this is an error, not advice */
   const c = tool("check-app.mjs", dir);
