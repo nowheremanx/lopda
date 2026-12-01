@@ -700,11 +700,21 @@ var guardOn=null;
 var GUARD=LANG==='zh'?{solo:'这一局不会保存',link:'离开会结束这场对战'}:{solo:'This game is not saved',link:'Leaving ends the match'};
 function guardSync(){
   if(typeof PAD==='undefined'||!PAD||typeof PAD.guard!=='function')return;
-  var playing=ov.classList.contains('hide')&&!over;
+  var onBoard=ov.classList.contains('hide'),playing=onBoard&&!over;
   var g=null;
   if(playing&&mode==='link'&&(linkOpen||moves.length))g=GUARD.link;
   else if(playing&&mode==='solo'&&hist.length)g=GUARD.solo;
   if(g!==guardOn){guardOn=g;PAD.guard(g);}
+  /* ◂ (UI.md 8.1): the menu does not take it (◂ closes the app there); a board with no game under way goes back to
+     the menu. A game under way has no pause menu to open, so it leaves ◂ to the runtime, which wants it held. */
+  var want=onBoard&&!g;
+  if(want!==backOn){backOn=want;if(want)PAD.on('back',onBack);else PAD.off('back',onBack);}
+}
+var backOn=false;
+function onBack(){
+  if(guardOn||!ov.classList.contains('hide'))return;
+  PAD.sfx('tap');
+  if(mode==='link')leaveMatch();else showMenu();
 }
 var D=[[1,0],[0,1],[1,1],[1,-1]];
 function checkWin(x,y,v){

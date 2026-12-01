@@ -155,8 +155,10 @@ test("gomoku: the radio match is secondary, and a win keeps the board and its li
   await waitState(frame, () => window.__gomoku().mode === "solo" && document.getElementById("ov").classList.contains("hide"));
   // the mis-tap guard (runtime 1.9.0): an empty board has nothing to lose, the first stone starts an unsaved game
   assert.equal(await p.textContent("#guard"), "guard: off", "an empty board is not guarded");
+  assert.equal(await p.isDisabled("#back"), false, "an empty board takes ◂ (back to the menu)");
   await place(solo, frame, 3, 3);
   await p.waitForFunction(() => document.getElementById("guard").textContent === "guard: 这一局不会保存", null, { timeout: 5000 });
+  assert.equal(await p.isDisabled("#back"), true, "a game under way leaves ◂ to the runtime, which wants it held");
   await frame.evaluate(() => window.__gomoku.set([[6, 7, 1], [7, 7, 1], [8, 7, 1], [9, 7, 1]]));
   await place(solo, frame, 5, 7);
   await waitState(frame, () => window.__gomoku().over && window.__gomoku().winLine, null, 5000);
@@ -165,6 +167,7 @@ test("gomoku: the radio match is secondary, and a win keeps the board and its li
   await waitState(frame, () => window.__gomoku().result, null, 5000);
   await assertResultBar(frame, "你赢了");
   assert.equal(await p.textContent("#guard"), "guard: off", "a finished game is not guarded");
+  assert.equal(await p.isDisabled("#back"), false, "a finished game takes ◂ again");
 
   // (b) the winning line is still known to the page (and was drawn at endGame)
   const s = await state(frame);
@@ -175,6 +178,11 @@ test("gomoku: the radio match is secondary, and a win keeps the board and its li
   await tapButton(solo, frame, "again");
   await waitState(frame, () => !window.__gomoku().over && !window.__gomoku().result);
   assert.equal((await state(frame)).winLine, null, "a new game has no winning line");
+
+  // ◂ on a board with no game under way goes back to the menu, where ◂ closes the app
+  await p.click("#back");
+  await waitState(frame, () => !document.getElementById("ov").classList.contains("hide"));
+  await p.waitForFunction(() => document.getElementById("back").disabled, null, { timeout: 5000 });
 
   assert.deepEqual(solo.errors, [], "no page errors");
 });
