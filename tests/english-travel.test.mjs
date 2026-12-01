@@ -1,6 +1,6 @@
 // english-travel: the pure play state machine and drill builder on the real unit 4 course, the cards between the
 // parts, plus the scenes' acts and the length of every line at the smallest screen. No browser: sdk/lo-learn.js,
-// src/course-data.js, src/play.js, src/drill.js, src/scenes.js, src/warmup.js and src/parts.js run in node:vm, and
+// sdk/lo-course.js, src/course-data.js, src/trip.js and src/scenes.js run in node:vm, and
 // the screens are measured with the real lopix12 font (the same way tests/lo-learn.test.mjs gets it).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,14 +13,9 @@ const read = (...parts) => readFileSync(join(ROOT, ...parts), "utf8");
 const SRC = {
   learn: read("sdk", "lo-learn.js"),
   course: read("registry", "apps", "english-travel", "src", "course-data.js"),
-  play: read("registry", "apps", "english-travel", "src", "play.js"),
-  drill: read("registry", "apps", "english-travel", "src", "drill.js"),
-  scenes: read("registry", "apps", "english-travel", "src", "scenes.js"),
-  warmup: read("registry", "apps", "english-travel", "src", "warmup.js"),
-  parts: read("registry", "apps", "english-travel", "src", "parts.js"),
-  coursemap: read("registry", "apps", "english-travel", "src", "coursemap.js"),
-  savedoc: read("registry", "apps", "english-travel", "src", "savedoc.js"),
-  unittest: read("registry", "apps", "english-travel", "src", "unittest.js")
+  locourse: read("sdk", "lo-course.js"),
+  trip: read("registry", "apps", "english-travel", "src", "trip.js"),
+  scenes: read("registry", "apps", "english-travel", "src", "scenes.js")
 };
 const FONT = JSON.parse(read("sdk", "fonts", "lopix12.json"));
 const UNIT_SCENES = readdirSync(join(ROOT, "registry", "apps", "english-travel", "src")).filter((n) => /^scenes-u\d+\.js$/.test(n)).sort();
@@ -28,7 +23,7 @@ const UNIT_SCENES = readdirSync(join(ROOT, "registry", "apps", "english-travel",
 function context() {
   const ctx = vm.createContext({ console, atob: (s) => Buffer.from(s, "base64").toString("binary"), devicePixelRatio: 2 });
   ctx.window = ctx;
-  for (const key of ["learn", "course", "play", "drill", "scenes", "warmup", "parts", "coursemap", "savedoc", "unittest"]) {
+  for (const key of ["learn", "course", "locourse", "trip", "scenes"]) {
     vm.runInContext(SRC[key], ctx, { filename: key + ".js" });
     /* the other units' scene files add to Scenes right after it, in name order, as index.html loads them */
     if (key === "scenes") for (const f of UNIT_SCENES) vm.runInContext(read("registry", "apps", "english-travel", "src", f), ctx, { filename: f });

@@ -4,7 +4,7 @@
 import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join, basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sha, fontBlock, fillSrc, released, FONT_BLOCK, LIB_BLOCK, LIB3D_BLOCK, LIBT_BLOCK, LIBL_BLOCK, SRC_BLOCK } from "./lo-game-lib.mjs";
+import { sha, fontBlock, fillSrc, released, FONT_BLOCK, LIB_BLOCK, LIB3D_BLOCK, LIBT_BLOCK, LIBL_BLOCK, LIBC_BLOCK, SRC_BLOCK } from "./lo-game-lib.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 /* known releases of the framework libraries: sdk/<name>.versions.json plus the current sdk copy */
@@ -12,6 +12,7 @@ const LO_GAME = released("lo-game");
 const LO_3D = released("lo-3d");
 const LO_TITLE = released("lo-title");
 const LO_LEARN = released("lo-learn");
+const LO_COURSE = released("lo-course");
 
 const SPECS = ["lopda/0", "lopda/1"];
 const LANGS = ["zh", "en"];
@@ -176,6 +177,14 @@ export function checkApp(dir) {
   /* lo-learn takes its letters from LoTitle.fontData(): with no title block there is no font block, and every
      letter it draws would be blank, so this is an error, not advice */
   if (hitL && !hitT) errors.push("the lo-learn block needs a data-lo-title block for its font: add an empty one and run the bundler");
+  const blockC = html.match(LIBC_BLOCK);
+  const hitC = blockC && verifyBlock("lo-course", blockC, LO_COURSE, dir, errors);
+  /* lo-course is built on lo-learn (its rules, its buttons, its letters) and takes its font from the title block:
+     without either block the app would break or draw blank letters, so both are errors, not advice */
+  if (blockC && !blockL) errors.push("the lo-course block needs a data-lo-learn block: add an empty one and run the bundler");
+  if (blockC && !blockT) errors.push("the lo-course block needs a data-lo-title block for its font: add an empty one and run the bundler");
+  /* LoCourse reads LoLearn while the page loads, so its block has to be the later one */
+  if (blockC && blockL && html.search(LIBC_BLOCK) < html.search(LIBL_BLOCK)) errors.push("the lo-course block must come after the data-lo-learn block");
   /* the font block must be exactly what the tool builds from this app's text: data, no code */
   const fb = html.match(FONT_BLOCK);
   if ((hit || hitT) && fb) {
@@ -188,11 +197,13 @@ export function checkApp(dir) {
   if (hit) info.push(said("lo-game", hit));
   if (hitT) info.push(said("lo-title", hitT));
   if (hitL) info.push(said("lo-learn", hitL));
+  if (hitC) info.push(said("lo-course", hitC));
   if (hit3d) html = html.replace(block3d[0], "<script></script>");
   if ((hit || hitT) && fb) html = html.replace(fb[0], "");
   if (hit) html = html.replace(block[0], "<script></script>");
   if (hitT) html = html.replace(blockT[0], "<script></script>");
   if (hitL) html = html.replace(blockL[0], "<script></script>");
+  if (hitC) html = html.replace(blockC[0], "<script></script>");
   /* a data-src opener is not an external script */
   html = html.replace(new RegExp(SRC_BLOCK.source, "g"), (m, p, body) => "<script>\n" + body + "</script>");
   const code = stripComments(html);
