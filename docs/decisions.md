@@ -2849,5 +2849,5 @@ EXIF，相册就能把照片放到地图上。
   - **手机的手感是套件的事**：长按不选字、拖动有惯性（`LoLearn.ui.fling`），都放进 lo-learn 0.2.1，下一个学习 app 不用再想；
     五十音图还用自己那份旧套件，所以拿不到这些，要迁过来（单独一个线程）。
   - **商店名最多 8 个字符**：「English for Travel」放不下，英文名用 EN Trip，以后的语言照着起（JP Trip）。
-  - **词表不认动词变形**：「Where are you staying?」因为 staying 不在 5000 词里只好写成「Where will you stay?」，
-    之后让 learn-course 认 -ing / -ed 形式。
+  - **词表不认动词变形**：staying 查不到原形，「Where are you staying?」一度只能写成「Where will you stay?」。
+    现在 learn-course 把查不到的 -ing 形式当原形算；-ed 等其他变形以后遇到再补。
