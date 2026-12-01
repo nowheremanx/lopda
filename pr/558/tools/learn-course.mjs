@@ -136,7 +136,15 @@ function commonWord(token, extras) {
   if (NUMBER_TOKEN.test(token)) return true;   /* 42, 4.50's parts, 42nd, 1990s all pass */
   if (COMMON.has(token) || SPLIT_FORMS.has(token) || extras.has(token)) return true;
   const lemmas = LEMMA.get(token);
-  return !!lemmas && lemmas.some((l) => COMMON.has(l) || SPLIT_FORMS.has(l));
+  if (lemmas && lemmas.some((l) => COMMON.has(l) || SPLIT_FORMS.has(l))) return true;
+  /* ECDICT's lemma table misses many -ing forms ("staying"), so try the base: stay, make(e), run(n) */
+  if (token.length > 5 && token.endsWith("ing")) {
+    const stem = token.slice(0, -3);
+    const bases = [stem, stem + "e"];
+    if (stem.length > 2 && stem[stem.length - 1] === stem[stem.length - 2]) bases.push(stem.slice(0, -1));
+    return bases.some((b) => COMMON.has(b) && !b.endsWith("ing"));
+  }
+  return false;
 }
 
 /* ---- the checks ---- */

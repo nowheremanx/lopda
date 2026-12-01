@@ -87,7 +87,7 @@
   },
   {
    "who": "officer",
-   "en": "Where will you stay?",
+   "en": "Where are you staying?",
    "zh": "您住在哪里？"
   },
   {
@@ -173,7 +173,7 @@
    "line": 4
   },
   {
-   "en": "Where will you stay?",
+   "en": "Where are you staying?",
    "zh": "您住在哪里？",
    "line": 6
   }
