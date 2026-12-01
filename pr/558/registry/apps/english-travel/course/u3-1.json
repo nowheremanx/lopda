@@ -1,0 +1,239 @@
+{
+  "id": "u3-1",
+  "unit": 3,
+  "title": {
+    "zh": "入住",
+    "en": "Checking in"
+  },
+  "scene": "lobby",
+  "cast": {
+    "clerk": {
+      "zh": "前台",
+      "en": "Clerk"
+    }
+  },
+  "lines": [
+    {
+      "who": "clerk",
+      "en": "Hi, welcome! Are you here to check in?",
+      "zh": "你好，欢迎！是来入住的吗？"
+    },
+    {
+      "who": "you",
+      "en": "Yes, I have a reservation.",
+      "zh": "是的，我有预订。",
+      "gap": [
+        "reservation"
+      ],
+      "wrong": [
+        {
+          "en": "No, I'm on vacation.",
+          "oops": {
+            "who": "clerk",
+            "en": "Vacation? So are you here to check in?",
+            "zh": "度假？那您是要入住吗？"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "en": "What's the name, please?",
+      "zh": "请问您贵姓？"
+    },
+    {
+      "who": "you",
+      "en": "It's Lin.",
+      "zh": "我叫 Lin。",
+      "wrong": [
+        {
+          "en": "It's raining.",
+          "oops": {
+            "who": "clerk",
+            "en": "Okay... and your name?",
+            "zh": "好吧……那您的名字是？"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "en": "Can I see your ID and a credit card?",
+      "zh": "可以看一下您的证件和信用卡吗？"
+    },
+    {
+      "who": "you",
+      "en": "Sure, here you go.",
+      "zh": "好的，给您。",
+      "wrong": [
+        {
+          "en": "Sure, here is my cat.",
+          "oops": {
+            "who": "clerk",
+            "en": "Cute, but I need your ID.",
+            "zh": "真可爱，不过我要看您的证件。"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "en": "Would you like a high floor or a low floor?",
+      "zh": "您想住高楼层还是低楼层？"
+    },
+    {
+      "who": "you",
+      "en": "A high floor, please.",
+      "zh": "高楼层，谢谢。",
+      "pick": "floor",
+      "value": "high",
+      "alts": [
+        {
+          "en": "A low floor is fine.",
+          "zh": "低楼层也可以。",
+          "value": "low"
+        }
+      ],
+      "wrong": [
+        {
+          "en": "A big floor, please.",
+          "oops": {
+            "who": "clerk",
+            "en": "All our floors are the same size!",
+            "zh": "我们每层都一样大！"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "en": "Here's your key card.",
+      "zh": "这是您的房卡。",
+      "act": "card"
+    },
+    {
+      "who": "clerk",
+      "en": "The Wi-Fi code is on it.",
+      "zh": "Wi-Fi 密码在上面。",
+      "act": "card"
+    },
+    {
+      "who": "scene",
+      "act": "serve",
+      "show": [
+        {
+          "item": "key card"
+        }
+      ]
+    },
+    {
+      "who": "you",
+      "en": "What time is breakfast?",
+      "zh": "早餐几点？",
+      "gap": [
+        "breakfast"
+      ],
+      "wrong": [
+        {
+          "en": "What time is the moon?",
+          "oops": {
+            "who": "clerk",
+            "en": "The moon? It comes out at night.",
+            "zh": "月亮？它晚上才出来。"
+          }
+        }
+      ],
+      "act": "card"
+    },
+    {
+      "who": "clerk",
+      "en": "From seven to ten.",
+      "zh": "早上七点到十点。",
+      "act": "card"
+    }
+  ],
+  "phrases": [
+    {
+      "en": "I have a reservation.",
+      "zh": "我有预订。",
+      "line": 1
+    },
+    {
+      "en": "Can I see your ID?",
+      "zh": "可以看一下您的证件吗？",
+      "line": 4
+    },
+    {
+      "en": "What time is breakfast?",
+      "zh": "早餐几点？",
+      "line": 11
+    }
+  ],
+  "teach": [
+    {
+      "en": "reservation",
+      "zh": "预订"
+    },
+    {
+      "en": "ID",
+      "zh": "证件"
+    },
+    {
+      "en": "credit card",
+      "zh": "信用卡"
+    },
+    {
+      "en": "floor",
+      "zh": "楼层"
+    },
+    {
+      "en": "key card",
+      "zh": "房卡"
+    },
+    {
+      "en": "breakfast",
+      "zh": "早餐"
+    }
+  ],
+  "tip": {
+    "zh": "在美国，临街的那层叫 first floor；英国的 ground floor 才是临街层，first floor 是再上一层。",
+    "en": "In the US the street level is the first floor. In the UK that is the ground floor, and the first floor is one up.",
+    "src": "https://www.oxfordlearnersdictionaries.com/definition/english/first-floor"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 0
+    },
+    {
+      "type": "meaning",
+      "line": 6
+    },
+    {
+      "type": "english",
+      "line": 1
+    },
+    {
+      "type": "english",
+      "line": 11
+    },
+    {
+      "type": "fill",
+      "line": 1
+    },
+    {
+      "type": "order",
+      "line": 4
+    },
+    {
+      "type": "listen",
+      "word": "breakfast"
+    }
+  ],
+  "extra": [
+    "wi",
+    "fi",
+    "lin",
+    "id"
+  ]
+}

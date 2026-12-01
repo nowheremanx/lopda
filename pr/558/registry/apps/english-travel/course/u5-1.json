@@ -1,0 +1,224 @@
+{
+ "id": "u5-1",
+ "unit": 5,
+ "title": {
+  "zh": "街角小店",
+  "en": "The corner store"
+ },
+ "scene": "store",
+ "cast": {
+  "clerk": {
+   "zh": "店员",
+   "en": "Clerk"
+  }
+ },
+ "lines": [
+  {
+   "who": "you",
+   "en": "Excuse me, do you have water?",
+   "zh": "你好，有卖水吗？",
+   "gap": [
+    "water"
+   ],
+   "wrong": [
+    {
+     "en": "Excuse me, do you have a horse?",
+     "oops": {
+      "who": "clerk",
+      "en": "A horse? No... just cold drinks.",
+      "zh": "马？没有……只有冷饮。"
+     }
+    }
+   ]
+  },
+  {
+   "who": "clerk",
+   "en": "Yes, in the fridge in the back.",
+   "zh": "有，在后面冰箱里。",
+   "act": "fridge"
+  },
+  {
+   "who": "you",
+   "en": "How much is this?",
+   "zh": "这个多少钱？",
+   "act": "counter",
+   "wrong": [
+    {
+     "en": "How much is the fridge?",
+     "oops": {
+      "who": "clerk",
+      "en": "The fridge? It's not for sale!",
+      "zh": "冰箱？不卖的！"
+     }
+    }
+   ]
+  },
+  {
+   "who": "clerk",
+   "en": "That's $2.50.",
+   "zh": "2.50 美元。"
+  },
+  {
+   "who": "you",
+   "en": "Do you take cards?",
+   "zh": "可以刷卡吗？",
+   "wrong": [
+    {
+     "en": "Do you take cats?",
+     "oops": {
+      "who": "clerk",
+      "en": "No! He stays here.",
+      "zh": "不行！它留在这儿。"
+     }
+    }
+   ]
+  },
+  {
+   "who": "clerk",
+   "en": "Sure.",
+   "zh": "可以。"
+  },
+  {
+   "who": "clerk",
+   "en": "Do you need a bag?",
+   "zh": "要袋子吗？",
+   "act": "bag"
+  },
+  {
+   "who": "you",
+   "en": "No, I'm good, thanks.",
+   "zh": "不用，谢谢。",
+   "pick": "bag",
+   "value": "no",
+   "alts": [
+    {
+     "en": "Yes, please.",
+     "zh": "要，谢谢。",
+     "value": "yes"
+    }
+   ],
+   "wrong": [
+    {
+     "en": "No, I'm bad, thanks.",
+     "oops": {
+      "who": "clerk",
+      "en": "Oh no! Are you okay?",
+      "zh": "天哪！你还好吗？"
+     }
+    }
+   ]
+  },
+  {
+   "who": "scene",
+   "act": "serve",
+   "show": [
+    {
+     "item": "water bottle"
+    },
+    {
+     "item": "paper bag",
+     "if": {
+      "bag": "yes"
+     }
+    }
+   ]
+  },
+  {
+   "who": "you",
+   "en": "Thanks! Bye!",
+   "zh": "谢谢！再见！",
+   "wrong": [
+    {
+     "en": "You're welcome!",
+     "oops": {
+      "who": "clerk",
+      "en": "Okay... bye?",
+      "zh": "呃……再见？"
+     }
+    }
+   ]
+  }
+ ],
+ "phrases": [
+  {
+   "en": "Do you have ...?",
+   "zh": "有……吗？",
+   "line": 0
+  },
+  {
+   "en": "How much is this?",
+   "zh": "这个多少钱？",
+   "line": 2
+  },
+  {
+   "en": "Do you take cards?",
+   "zh": "可以刷卡吗？",
+   "line": 4
+  },
+  {
+   "en": "I'm good, thanks.",
+   "zh": "不用了，谢谢。",
+   "line": 7
+  }
+ ],
+ "teach": [
+  {
+   "en": "water",
+   "zh": "水"
+  },
+  {
+   "en": "fridge",
+   "zh": "冰箱"
+  },
+  {
+   "en": "how much",
+   "zh": "多少钱"
+  },
+  {
+   "en": "cards",
+   "zh": "卡"
+  },
+  {
+   "en": "bag",
+   "zh": "袋子"
+  }
+ ],
+ "tip": {
+  "zh": "纽约的商店不能主动给塑料袋；在纽约市，纸袋要 5 美分。",
+  "en": "New York shops may not hand out plastic carryout bags; in New York City a paper bag costs 5 cents.",
+  "src": "https://dec.ny.gov/environmental-protection/recycling-composting/nys-plastics-reduction-laws/plastic-bag-waste-reduction"
+ },
+ "drill": [
+  {
+   "type": "meaning",
+   "line": 1
+  },
+  {
+   "type": "meaning",
+   "line": 6
+  },
+  {
+   "type": "english",
+   "line": 0
+  },
+  {
+   "type": "english",
+   "line": 7
+  },
+  {
+   "type": "fill",
+   "line": 0
+  },
+  {
+   "type": "order",
+   "line": 4
+  },
+  {
+   "type": "listen",
+   "word": "fridge"
+  }
+ ],
+ "extra": [
+  "fridge"
+ ]
+}

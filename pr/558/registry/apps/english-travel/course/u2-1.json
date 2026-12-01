@@ -1,0 +1,142 @@
+{
+  "id": "u2-1",
+  "unit": 2,
+  "title": { "zh": "地铁", "en": "The subway" },
+  "scene": "subway",
+  "cast": {
+    "worker": { "zh": "站务员", "en": "Station worker" },
+    "rider": { "zh": "乘客", "en": "Rider" },
+    "voice": { "zh": "广播", "en": "Announcement" }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "en": "Can I pay with my phone?",
+      "zh": "可以用手机付吗？",
+      "gap": ["phone"],
+      "wrong": [
+        {
+          "en": "Can I pay with a smile?",
+          "oops": { "who": "worker", "en": "Nice try.", "zh": "想得美。" }
+        }
+      ]
+    },
+    {
+      "who": "worker",
+      "en": "Yes, just tap it on the reader.",
+      "zh": "可以，在读写器上碰一下。",
+      "act": "tap"
+    },
+    {
+      "who": "you",
+      "en": "Sure, I'll tap my phone.",
+      "zh": "好，我用手机碰一下。",
+      "pick": "pay",
+      "value": "phone",
+      "alts": [
+        { "en": "I'll use my card.", "zh": "我用卡。", "value": "card" }
+      ],
+      "wrong": [
+        {
+          "en": "I'll tap my shoe.",
+          "oops": { "who": "worker", "en": "Your shoe? The gate will not open.", "zh": "你的鞋？闸机不会开。" }
+        }
+      ]
+    },
+    {
+      "who": "worker",
+      "en": "The light is green. Go on through.",
+      "zh": "灯绿了，过去吧。",
+      "if": { "pay": "phone" }
+    },
+    {
+      "who": "worker",
+      "en": "The card works. Go on through.",
+      "zh": "卡可以用，过去吧。",
+      "if": { "pay": "card" }
+    },
+    {
+      "who": "you",
+      "en": "Does this train go to Times Square?",
+      "zh": "请问，这趟车到时代广场吗？",
+      "gap": ["train"],
+      "wrong": [
+        {
+          "en": "Does this train go to the moon?",
+          "oops": { "who": "rider", "en": "No, the moon train is next week.", "zh": "去月球的列车下周才开。" }
+        }
+      ]
+    },
+    {
+      "who": "rider",
+      "en": "This is the downtown subway.",
+      "zh": "这是下城方向的地铁。"
+    },
+    {
+      "who": "rider",
+      "en": "You need the uptown side.",
+      "zh": "你要去上城那边。"
+    },
+    {
+      "who": "you",
+      "en": "How do I get there?",
+      "zh": "怎么过去？",
+      "wrong": [
+        {
+          "en": "Can I drive the train?",
+          "oops": { "who": "rider", "en": "Only with a train license!", "zh": "除非你有开列车的驾照！" }
+        }
+      ]
+    },
+    {
+      "who": "rider",
+      "en": "Go upstairs to the uptown platform.",
+      "zh": "上楼到上城那边的站台。",
+      "act": "train"
+    },
+    {
+      "who": "voice",
+      "en": "Stand clear of the closing doors, please.",
+      "zh": "请勿靠近正在关闭的车门。",
+      "act": "doors"
+    },
+    {
+      "who": "you",
+      "en": "Thanks!",
+      "zh": "谢谢！",
+      "wrong": [
+        {
+          "en": "Stand clear of me too.",
+          "oops": { "who": "rider", "en": "Me too? I am standing right here.", "zh": "我也是？我就站在这儿呢。" }
+        }
+      ]
+    }
+  ],
+  "phrases": [
+    { "en": "Does this train go to ...?", "zh": "这趟车到……吗？", "line": 5 },
+    { "en": "You need the uptown side.", "zh": "你要去上城那边。", "line": 7 },
+    { "en": "Stand clear of the closing doors.", "zh": "请勿靠近正在关闭的车门。", "line": 10 }
+  ],
+  "teach": [
+    { "en": "subway", "zh": "地铁" },
+    { "en": "tap", "zh": "碰一下" },
+    { "en": "uptown", "zh": "上城方向" },
+    { "en": "downtown", "zh": "下城方向" },
+    { "en": "platform", "zh": "站台" }
+  ],
+  "tip": {
+    "zh": "纽约地铁可以用非接触的银行卡或手机在读卡器上碰一下进站（OMNY）。7 天内付满 12 次，之后免费。",
+    "en": "In New York you can tap a contactless card or phone at the turnstile (OMNY). After 12 paid rides in 7 days, the rest are free.",
+    "src": "https://omny.info"
+  },
+  "drill": [
+    { "type": "meaning", "line": 1 },
+    { "type": "meaning", "line": 7 },
+    { "type": "english", "line": 7 },
+    { "type": "english", "line": 9 },
+    { "type": "fill", "line": 0 },
+    { "type": "order", "line": 5 },
+    { "type": "listen", "word": "platform" }
+  ],
+  "extra": ["subway", "uptown", "times", "closing"]
+}

@@ -1,0 +1,158 @@
+{
+  "id": "u2-3",
+  "unit": 2,
+  "title": { "zh": "打车", "en": "A yellow cab" },
+  "scene": "cab",
+  "cast": {
+    "driver": { "zh": "司机", "en": "Driver" }
+  },
+  "lines": [
+    {
+      "who": "driver",
+      "en": "Where to?",
+      "zh": "去哪儿？"
+    },
+    {
+      "who": "you",
+      "en": "Can you take me to Fifth Avenue?",
+      "zh": "能带我去第五大道吗？",
+      "gap": ["avenue"],
+      "wrong": [
+        {
+          "en": "Take me to your leader.",
+          "oops": { "who": "driver", "en": "Ha! I am the leader of this cab.", "zh": "哈！这辆车我说了算。" }
+        }
+      ]
+    },
+    {
+      "who": "driver",
+      "en": "Sure thing.",
+      "zh": "没问题。"
+    },
+    {
+      "who": "you",
+      "en": "Can you open the window?",
+      "zh": "能开一下窗吗？",
+      "pick": "window",
+      "value": "open",
+      "alts": [
+        { "en": "Can you turn on the AC?", "zh": "能开空调吗？", "value": "ac" }
+      ],
+      "wrong": [
+        {
+          "en": "Can you open the roof?",
+          "oops": { "who": "driver", "en": "The roof? This is not a boat!", "zh": "车顶？这可不是船！" }
+        }
+      ]
+    },
+    {
+      "who": "driver",
+      "en": "Sure. The wind feels good.",
+      "zh": "好。风吹着舒服。",
+      "if": { "window": "open" }
+    },
+    {
+      "who": "driver",
+      "en": "Sure. Cool air is coming.",
+      "zh": "好。冷气来了。",
+      "if": { "window": "ac" }
+    },
+    {
+      "who": "driver",
+      "en": "Fifth and 42nd Street. We're here.",
+      "zh": "第五大道 42 街，到了。",
+      "act": "stop"
+    },
+    {
+      "who": "driver",
+      "en": "The meter says $18.40.",
+      "zh": "计价器显示 18.40 美元。"
+    },
+    {
+      "who": "you",
+      "free": "tip",
+      "en": "Add a tip?",
+      "zh": "加小费吗？",
+      "options": [
+        {
+          "label": "20%",
+          "react": { "who": "driver", "en": "Thanks! Have a good night!", "zh": "谢谢！晚安！" }
+        },
+        {
+          "label": "25%",
+          "react": { "who": "driver", "en": "Thank you so much!", "zh": "太感谢了！" }
+        },
+        {
+          "label": "30%",
+          "react": { "who": "driver", "en": "You're the best!", "zh": "你最好了！" },
+          "act": "beam"
+        },
+        {
+          "label": "No tip",
+          "react": { "who": "driver", "en": "...Okay. Have a good night.", "zh": "……好吧，晚安。" },
+          "act": "frozen"
+        }
+      ]
+    },
+    {
+      "who": "you",
+      "en": "Can I get a receipt?",
+      "zh": "能给我一张小票吗？",
+      "wrong": [
+        {
+          "en": "Can I keep the meter?",
+          "oops": { "who": "driver", "en": "No, the meter stays with the cab!", "zh": "不行，计价器得留在车上！" }
+        }
+      ]
+    },
+    {
+      "who": "driver",
+      "en": "Here you go.",
+      "zh": "给你。"
+    },
+    {
+      "who": "scene",
+      "act": "serve",
+      "show": [{ "item": "taxi receipt" }]
+    },
+    {
+      "who": "you",
+      "en": "Thanks!",
+      "zh": "谢谢！",
+      "wrong": [
+        {
+          "en": "Thanks, keep the receipt!",
+          "oops": { "who": "driver", "en": "But you asked for it!", "zh": "可这是你要的啊！" }
+        }
+      ]
+    }
+  ],
+  "phrases": [
+    { "en": "Where to?", "zh": "去哪儿？", "line": 0 },
+    { "en": "Can you take me to ...?", "zh": "能带我去……吗？", "line": 1 },
+    { "en": "We're here.", "zh": "我们到了。", "line": 6 },
+    { "en": "Can I get a receipt?", "zh": "能给我一张小票吗？", "line": 9 }
+  ],
+  "teach": [
+    { "en": "avenue", "zh": "大道" },
+    { "en": "street", "zh": "街" },
+    { "en": "meter", "zh": "计价器" },
+    { "en": "receipt", "zh": "小票" },
+    { "en": "tip", "zh": "小费" }
+  ],
+  "tip": {
+    "zh": "纽约的黄色出租车，车顶号码牌亮着就是空车。车费按计价器算，后座的小屏幕可以给小费。",
+    "en": "In New York a yellow cab with its roof number lit is free. The fare runs on the meter, and the screen in the back offers a tip.",
+    "src": "https://www.nyc.gov/site/tlc/passengers/taxi-fare.page"
+  },
+  "drill": [
+    { "type": "meaning", "line": 0 },
+    { "type": "meaning", "line": 6 },
+    { "type": "english", "line": 1 },
+    { "type": "english", "line": 6 },
+    { "type": "fill", "line": 1 },
+    { "type": "order", "line": 1 },
+    { "type": "listen", "word": "receipt" }
+  ],
+  "extra": ["ac"]
+}
