@@ -2908,3 +2908,28 @@ EXIF，相册就能把照片放到地图上。
 - **只有一屏的 app**（计算器、调音器、矢量梦）什么都不用做。
 - **写进文档**：SPEC.md 6.10 的 `PAD.on("back")` 一条、sdk/UI.md 8.1（新）和 11 的第 7 条、sdk/PROMPT.md、sdk/LO-GAME.md 5 节（lo-game
   游戏的写法：每个场景的 enter 里说 ◂ 在这一屏做什么）。别的 agent 做新 app 时照这个来。
+
+## 92. 场景课程播放器搬进 SDK：lo-course 0.1.0
+
+2026-12-01，业主在做中文·旅游篇之前：「还有东西没进 lo-learn？那我们肯定要先把 sdk 搞好，以后不用到处 maintain」。设计见
+docs/design/lo-course.md，用法见 sdk/LO-COURSE.md。
+
+- **为什么单独一个块**：lo-learn 是所有学习 app 的底层（字体、按钮、视图、SRS），场景课只是其中一种课。塞进 lo-learn，五十音图每次
+  打包都要多背三千多行用不到的代码。所以新开一个带版本的块 `data-lo-course`，规则和 lo-learn 一样：versions.json 里记原样和压缩两个
+  哈希，check-app 只认发布过的副本，并且要求同时有 lo-learn 和 lo-title 两个块，lo-course 必须排在 lo-learn 后面（它加载时就要往
+  LoLearn.ex 里注册题型）。kana-cards 和 lo-learn 一行没动。
+- **搬了什么**：英语·旅游篇的 play / drill / warmup / parts / coursemap / savedoc / unittest 成了 `LoCourse.play / drill / warm / parts
+  / map / save / quiz`，app.js 的流程和画面成了 `LoCourse.app(opts)`，scenes.js 的笔、小人和上菜的排法成了 `LoCourse.art`。英语课的
+  src/ 只剩课程数据、场景、封面、文字表、行程和纽约的东西；app.js 从 2224 行变成一份约 160 行的配置。
+- **语言档案 profile**：「目标语言是英语、解释是中文」以前散在各处，现在收进 `LoCourse.profiles.en`（字段名、分词、比较、拼接、排序题
+  的长度上限、发音语言、取第一个词）。库里读课程数据的目标语言和解释都经过它。库交出来的对象（练习题、场景这一句、热身卡）键名还叫
+  `en` / `zh`，意思是「目标」和「解释」；中文课到时再定要不要改名。界面语言（`PAD.lang`、人物名）和目标语言是两回事，不经过 profile。
+- **ext**：库里没有美元、税、小费、收据、纽约和菜名。英语课通过 ext 传进去：菜单的笔记键 `pickKey`、"Water" 那一行 `pickValue`、小费键
+  下的钱 `optionSub`、付完小费的总额 `totalLine`、4-3 的收据 `receipt`、菜名标签 `dishLabel / dishLines`。判断标准：出现价格、税、小费、
+  收据、纽约或某道菜的名字，就留在 app。
+- **怎么证明一个像素都没变**：先在 main 上写好 `tests/course-shots.mjs`（固定时钟、固定随机数，24 个画面 × 331×359 和 390×844 两种尺寸），
+  在 main 上连抓两次完全相同，再和每一步搬完的分支比：48 张全部相同，PNG 文件逐字节一样。另外课程数据重新生成逐字节相同，
+  english-travel、learn-course 和 e2e 的测试一条断言没改。打包后字体少了两个弯引号 ‘’：它们只在比较单词的正则里出现，从来不画。
+  lo-course 自己会画的字（路线上的中文数字）写在它的 `GLYPHS` 行里，打包工具读这一行，和 lo-learn 一样。
+- **以后**：lo-course 每次改动都是一个新版本（升 VERSION、加两个哈希、重新打包用到它的 app），并跑一遍 course-shots 和 main 比。英语课
+  版本 1.3.0，玩家看到的东西没有变化。

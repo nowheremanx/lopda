@@ -11,109 +11,12 @@
 var Scenes = (function () {
   var INK = 0, DARK = 1, MID = 2, PAPER = 3;
 
-  function pen(g) {
-    function dot(x, y, c) { x |= 0; y |= 0; if (x >= 0 && y >= 0 && x < g.W && y < g.H) g.buf[y * g.W + x] = c; }
-    function rect(x, y, w, h, c) { for (var j = y; j < y + h; j++) for (var i = x; i < x + w; i++) dot(i, j, c); }
-    function frame(x, y, w, h, c) { rect(x, y, w, 1, c); rect(x, y + h - 1, w, 1, c); rect(x, y, 1, h, c); rect(x + w - 1, y, 1, h, c); }
-    function box(x, y, w, h, fill) { rect(x, y, w, h, fill); frame(x, y, w, h, INK); }
-    /* step 2: a checkerboard; step 4: a sparse grain */
-    function dither(x, y, w, h, c, step) {
-      for (var j = y; j < y + h; j++) for (var i = x; i < x + w; i++)
-        if (step === 4 ? (i % 4 === 0 && j % 4 === ((i >> 2) & 1) * 2) : ((i + j) & 1) === 0) dot(i, j, c);
-    }
-    function line(x0, y0, x1, y1, c) {
-      var dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
-      for (;;) { dot(x0, y0, c); if (x0 === x1 && y0 === y1) break; var e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
-    }
-    function disc(cx, cy, r, c) { for (var j = -r; j <= r; j++) for (var i = -r; i <= r; i++) if (i * i + j * j <= r * r + r * 0.6) dot(cx + i, cy + j, c); }
-    /* digits 3 x 5, for prices and order numbers on screens in the scene */
-    var DIG = ["111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001",
-               "111100111001111", "111100111101111", "111001001001001", "111101111101111", "111101111001111"];
-    function digits(str, x, y, c) {
-      String(str).split("").forEach(function (ch, k) {
-        var d = DIG[+ch]; if (!d) return;
-        for (var i = 0; i < 15; i++) if (d[i] === "1") dot(x + k * 4 + i % 3, y + Math.floor(i / 3), c);
-      });
-    }
-    return { dot: dot, rect: rect, frame: frame, box: box, dither: dither, line: line, disc: disc, digits: digits };
-  }
+  /* the pens every scene shares live in the library (LoCourse.art): these names are what the scenes below and
+     src/scenes-u<N>.js have always called them by */
+  var art = LoCourse.art;
+  var pen = art.pen, person = art.person, restArm = art.restArm, reach = art.reach,
+      steam = art.steam, stars = art.stars, ellipse = art.ellipse;
 
-  /* a person from the waist up, head centre at (x, y). o: {hair: "bun" | "short" | "cap" | "long", shirt, apron, cap}
-     They blink every few seconds and their mouth moves while they talk. Returns where the shoulders are. */
-  function person(p, x, y, o, t, talk) {
-    var top = y + 18, shirt = o.shirt === undefined ? MID : o.shirt;
-    p.rect(x - 15, top, 31, 96 - top, shirt);
-    p.rect(x - 16, top + 2, 1, 96, INK); p.rect(x + 16, top + 2, 1, 96, INK); p.rect(x - 14, top - 1, 29, 1, INK);
-    p.rect(x - 15, top, 1, 2, INK); p.rect(x + 15, top, 1, 2, INK);
-    if (o.apron !== undefined) {
-      p.box(x - 8, top + 3, 17, 96, o.apron);
-      p.rect(x - 8, top - 1, 2, 5, o.apron); p.rect(x + 7, top - 1, 2, 5, o.apron);
-    }
-    p.box(x - 3, y + 11, 7, 8, PAPER);                    /* neck */
-    p.disc(x, y, 11, INK); p.disc(x, y + 1, 10, PAPER);   /* head */
-    var hair = o.hair || "short";
-    if (hair === "cap") {
-      p.rect(x - 11, y - 12, 23, 8, o.cap === undefined ? DARK : o.cap); p.frame(x - 11, y - 12, 23, 8, INK);
-      p.rect(x - 16, y - 5, 18, 2, INK);                  /* the brim, to the left */
-      p.rect(x + 9, y - 4, 3, 4, INK);
-    } else {
-      p.rect(x - 11, y - 11, 23, 7, INK); p.rect(x - 11, y - 4, 4, 6, INK); p.rect(x + 8, y - 4, 4, 4, INK);
-      p.rect(x - 2, y - 5, 6, 2, INK);
-      if (hair === "bun") p.rect(x + 9, y - 13, 5, 5, INK);
-      if (hair === "long") { p.rect(x - 12, y - 2, 3, 16, INK); p.rect(x + 10, y - 2, 3, 16, INK); }
-    }
-    /* the face: mood "" (a smile), "beam" (eyes shut in arcs, a wide smile), "sulk" (brows down, mouth turned down),
-       "frozen" (a straight mouth that stays still, a drop of sweat) */
-    var mood = o.mood || "", blink = (t % 3400) < 140, open = talk && mood !== "frozen" && Math.floor(t / 160) % 2 === 0;
-    if (mood === "beam") { [-5, 4].forEach(function (ex) { p.dot(x + ex - 1, y + 1, INK); p.rect(x + ex, y, 2, 1, INK); p.dot(x + ex + 2, y + 1, INK); }); }
-    else if (blink && mood !== "frozen") { p.rect(x - 6, y + 1, 4, 1, INK); p.rect(x + 3, y + 1, 4, 1, INK); }
-    else { p.rect(x - 5, y, 2, 3, INK); p.rect(x + 4, y, 2, 3, INK); }
-    if (mood === "sulk") { p.line(x - 7, y - 3, x - 3, y - 2, INK); p.line(x + 8, y - 3, x + 4, y - 2, INK); }
-    if (open) p.rect(x - 1, y + 5, 4, 3, INK);
-    else if (mood === "beam") { p.rect(x - 3, y + 5, 7, 2, INK); p.rect(x - 2, y + 7, 5, 1, INK); }
-    else if (mood === "sulk") { p.rect(x - 2, y + 6, 5, 1, INK); p.dot(x - 3, y + 7, INK); p.dot(x + 3, y + 7, INK); }
-    else if (mood === "frozen") { p.rect(x - 3, y + 6, 7, 1, INK); p.rect(x + 13, y - 1, 2, 3, MID); p.dot(x + 13, y - 2, MID); p.frame(x + 12, y - 1, 4, 4, INK); }
-    else { p.rect(x - 2, y + 6, 5, 1, INK); p.dot(x - 3, y + 5, INK); p.dot(x + 3, y + 5, INK); }
-    p.rect(x - 8, y + 4, 2, 1, MID); p.rect(x + 7, y + 4, 2, 1, MID);
-    return { top: top };
-  }
-
-  /* a forearm resting on a surface at y, the hand at hx */
-  function restArm(p, hx, y) { p.box(hx, y - 8, 6, 8, MID); p.box(hx - 1, y - 3, 8, 4, PAPER); }
-  /* an arm reaching left to (hx, hy) from the shoulder at sx */
-  function reach(p, sx, hx, hy) { p.box(hx + 4, hy, sx - hx - 4, 6, MID); p.box(hx, hy - 1, 6, 8, PAPER); }
-
-  function steam(p, x, y, t, c) {
-    var col = c === undefined ? PAPER : c;
-    for (var k = 0; k < 3; k++) {
-      var ph = ((t / 90) + k * 6) % 18;
-      var yy = y - ph, xx = x + k * 3 + Math.round(Math.sin((t / 260) + k * 2 + ph / 3) * 1.5);
-      if (ph < 15) { p.dot(xx, yy, col); p.dot(xx, yy - 1, col); if (ph < 9) p.dot(xx + 1, yy - 2, col === PAPER ? MID : DARK); }
-    }
-  }
-
-  /* little stars popping round a head at (x, y): four points that twinkle in turn */
-  function stars(p, x, y, t) {
-    [[-18, -10], [16, -14], [-14, 6], [19, 2]].forEach(function (d, k) {
-      var on = Math.floor(t / 180 + k) % 3, cx = x + d[0], cy = y + d[1];
-      if (on === 0) return;
-      var r = on === 2 ? 3 : 1;
-      p.rect(cx - r, cy, 2 * r + 1, 1, INK); p.rect(cx, cy - r, 1, 2 * r + 1, INK); if (on === 2) p.rect(cx - 1, cy - 1, 3, 3, INK);
-    });
-  }
-
-  /* ---- the serve moment: a close-up of the table, seen from just above ----
-     The whole 160 x 96 picture is the table (the diner's checked cloth, the burger place's tray, the cafe's
-     counter), and every dish is drawn big, 36-50 px wide, so a learner can see what arrived. Each dish's box is
-     [cx - w/2, cx + w/2] x [base - h, base]; spots(show, t) hands those boxes to the app as targets. */
-  function ellipse(p, cx, cy, rx, ry, c) {
-    for (var j = -ry; j <= ry; j++) {
-      var k = 1 - (j * j) / (ry * ry);
-      if (k < 0) continue;
-      var half = Math.round(rx * Math.sqrt(k));
-      p.rect(cx - half, cy + j, 2 * half + 1, 1, c);
-    }
-  }
   /* a plate a little from above, its rim's lowest point at base: an ink rim, a paper face, a mid well */
   function dishPlate(p, cx, base, rx, ry) {
     ellipse(p, cx, base - ry - 1, rx, ry, INK);
@@ -388,54 +291,10 @@ var Scenes = (function () {
     p.rect(0, 92, 160, 4, DARK); p.rect(0, 91, 160, 1, INK);
   }
 
-  /* where the dishes sit, and when each is set down: 1-3 in a row, 4 as two rows of two, never overlapping */
-  var SERVE_GAP = 6;             /* boxes 6 apart; their spots pad 2 each, so the targets keep 2 px between them */
-  function serveBoxes(items) {
-    var list = (Array.isArray(items) ? items : []).slice(0, 4), rows, out = [], n = 0;
-    function width(it) { return (DISHES[it] || { w: 40 }).w; }
-    function height(it) { return (DISHES[it] || { h: 30 }).h; }
-    var oneRow = 0;
-    list.forEach(function (it) { oneRow += width(it); });
-    oneRow += SERVE_GAP * Math.max(0, list.length - 1);
-    if (list.length <= 3 && oneRow <= 156) rows = [list];
-    else { var half = Math.ceil(list.length / 2); rows = [list.slice(0, half), list.slice(half)]; }
-    rows.forEach(function (row, r) {
-      var total = SERVE_GAP * Math.max(0, row.length - 1), x, base;
-      row.forEach(function (it) { total += width(it); });
-      x = Math.max(2, Math.floor((160 - total) / 2));
-      base = rows.length === 1 ? 84 : r === 0 ? 46 : 94;
-      row.forEach(function (it) {
-        var w = width(it), h = height(it);
-        out.push({ i: n++, item: it, x: x, y: base - h, w: w, h: h, cx: x + Math.floor(w / 2), base: base });
-        x += w + SERVE_GAP;
-      });
-    });
-    return out;
-  }
-  /* the dishes already set down at t (0, .75, 1.5, 2.25 s), each lowered 6 px onto the table */
-  function servePlace(items, t) {
-    return serveBoxes(items).map(function (b) {
-      var land = b.i * 750, drop = 0;
-      if (t < land) return null;
-      if (t < land + 260) drop = 6 - Math.round(6 * (t - land) / 260);
-      return { i: b.i, item: b.item, x: b.x, y: b.y, w: b.w, h: b.h, cx: b.cx, base: b.base, drop: drop, at: land };
-    }).filter(Boolean);
-  }
-  function serveSpots(items, t) {
-    return servePlace(items, t).map(function (d) {
-      return { i: d.i, item: d.item, x: d.x - 2, y: d.y - d.drop - 2, w: d.w + 4, h: d.h + 4 };
-    });
-  }
-  function serveDraw(p, items, t, picks) {
-    var placed = servePlace(items, t);
-    for (var i = 0; i < placed.length; i++) {
-      var d = placed[i], def = DISHES[d.item];
-      if (def) def.draw(p, d.cx, d.base - d.drop, t, picks);
-      else { p.box(d.cx - 12, d.base - 10, 25, 10, PAPER); p.frame(d.cx - 12, d.base - 10, 25, 10, INK); }
-      if (def && def.hot && t > d.at + 300) steam(p, d.cx - 2, d.y - 2 - d.drop, t, MID);
-    }
-    return placed;
-  }
+  /* the serve layout is the library's too, bound to this course's dish table */
+  var serve = art.serve(DISHES);
+  var serveBoxes = serve.serveBoxes, servePlace = serve.servePlace,
+      serveSpots = serve.serveSpots, serveDraw = serve.serveDraw;
   /* 4-4 to go: a tall paper bag standing on the counter, a wrapped burger and the fries peeking out of its
      crinkled open mouth, and the iced tea in a tall to-go cup beside it. The three boxes are the app's tap
      targets, each on a visible part: the burger and fries above the bag's front edge, the tea to the right. */

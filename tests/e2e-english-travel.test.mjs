@@ -93,8 +93,8 @@ const targets = (frame) => frame.evaluate(() => window.__et.targets());
 const COURSE_CTX = (() => {
   const ctx = vm.createContext({});
   ctx.window = ctx;
-  for (const f of ["course-data.js", "coursemap.js"]) {
-    vm.runInContext(readFileSync(join(ROOT, APP, "src", f), "utf8"), ctx, { filename: f });
+  for (const f of ["sdk/lo-learn.js", "sdk/lo-course.js", APP + "/src/course-data.js", APP + "/src/trip.js"]) {
+    vm.runInContext(readFileSync(join(ROOT, f), "utf8"), ctx, { filename: f });
   }
   return ctx;
 })();

@@ -58,7 +58,7 @@ test("unterminated literals throw instead of guessing", () => {
 /* every script the bundler strips today: the SDK libraries and each registry app's src/ files */
 function sources() {
   const out = ["sdk/lo-game.js", "sdk/lo-3d.js", "sdk/lo-title.js"];
-  for (const lib of ["sdk/lo-learn.js"]) if (existsSync(join(ROOT, lib))) out.push(lib);
+  for (const lib of ["sdk/lo-learn.js", "sdk/lo-course.js"]) if (existsSync(join(ROOT, lib))) out.push(lib);
   const walk = (rel) => {
     for (const e of readdirSync(join(ROOT, rel), { withFileTypes: true })) {
       if (e.isDirectory()) walk(rel + "/" + e.name);
