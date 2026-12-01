@@ -10,7 +10,7 @@ passes the words in.
 Keep two empty blocks before your own script and run the bundler:
 
 ```html
-<script data-lo-learn="0.2.1"></script>
+<script data-lo-learn="0.3.0"></script>
 <script data-lo-title="0.3.1"></script>
 ```
 
@@ -23,7 +23,7 @@ The checker accepts only unmodified released copies (`sdk/lo-learn.versions.json
 Give it a canvas sized by your CSS, then draw a screen and present it:
 
 ```js
-var ui = LoLearn.ui.create(canvas, {});      // {font} overrides LoTitle.fontData()
+var ui = LoLearn.ui.create(canvas, {});      // {font} overrides LoTitle.fontData(); {big} adds a second bitmap font
 ui.fit();                                    // true when the LCD grid changed (then draw again)
 var targets = LoLearn.views.pick(ui, m, T);  // draws the whole screen, returns [{id, r}]
 ui.present();                                // one putImageData for the frame
@@ -113,13 +113,24 @@ so a seeded rng makes a session repeatable in a test.
 
 ### `ui`
 
-`LoLearn.ui.create(canvas, {font, fineFonts})` returns the surface; `fit`, `present`, `point`, `clear`, `rect`,
-`frame`, `dither`, `dot`, `measure`, `text`, `center`, `scaleFor`, `clip`, `corners`, `button`, `choice`, `pips`,
-`card`, `icon`, `flow`, `stat`, `week`, `feedback`, `column`, `dialog`, `image`, `bubble`, `wrap`, `bottomGap`,
-`cover`, `flatten` and (on `LoLearn.ui` itself) `hit`, `nav`, `guard`. Every pixel is one of the four tones, written
-with `putImageData`. `font` overrides `LoTitle.fontData()`; `fineFonts` is `{latin, kana, han}`, a CSS font-family
-list each, for the fine text below (defaults: `"Helvetica Neue","Arial",sans-serif` for Latin, a Japanese face for
-kana, a Chinese face for Han; a kana course passes its Latin face as the Japanese one so its romaji matches).
+`LoLearn.ui.create(canvas, {font, big, fineFonts})` returns the surface; `fit`, `present`, `point`, `clear`, `rect`,
+`frame`, `dither`, `dot`, `measure`, `lineH`, `text`, `center`, `scaleFor`, `clip`, `corners`, `button`, `choice`,
+`pips`, `card`, `icon`, `flow`, `stat`, `week`, `feedback`, `column`, `dialog`, `image`, `bubble`, `wrap`,
+`bottomGap`, `cover`, `flatten` and (on `LoLearn.ui` itself) `hit`, `nav`, `guard`. Every pixel is one of the four
+tones, written with `putImageData`. `font` overrides `LoTitle.fontData()`; `fineFonts` is `{latin, kana, han}`, a CSS
+font-family list each, for the fine text below (defaults: `"Helvetica Neue","Arial",sans-serif` for Latin, a
+Japanese face for kana, a Chinese face for Han; a kana course passes its Latin face as the Japanese one so its romaji
+matches).
+
+- `big` is a second bitmap font for some characters, in the font block's own format: `{cell: 16, glyphs: {ch:
+  "width:base64"}}`, `cell` rows of bits, row by row (kana-cards passes its 16-dot kana from `src/kana16.js`). A
+  character it has is used wherever it appears, so `measure` takes its width and `lineH(str, s)` is 13 dots a line,
+  or the big font's cell (16) when the line holds one of its letters, times the scale. `bigCard` (and `buildTiles`'
+  tiles) are laid out with it. A line with a big letter is typed in the phone's font at **any** scale, even at
+  scale 1, since a 16-dot letter drawn dot by dot on a phone is unreadable; its lopix12 letters drop 2 dots, so the
+  two baselines meet. A one-line key whose text holds a big letter takes kana's quarter-step scale — as large as the
+  key's height allows, up to 2, 0.25 down while it does not fit, never under 1: a 16-dot kana is drawn at 1.25 on a
+  28-row key, 2 on a 44-row one. Without `big`, `lineH` is `13 * s` and every screen keeps its 0.2.1 layout.
 
 - `text(str, x, y, tone, scale, opts)` draws a line at scale 1 or more. A line at **scale 2 or more** — a card's
   big word, a big answer — is not blown up dot by dot: it is typed in the phone's own font at the device's
@@ -127,8 +138,9 @@ kana, a Chinese face for Han; a kana course passes its Latin face as the Japanes
   call is one line in that font's own spacing, centred on the box lopix12 measures for it; it may spill into a
   letter gap on each side and is scaled down only past that. The bitmaps stay for measuring, so wrapping and
   centring never change. The face follows the line's script: kana, else Han, else Latin (`fineFonts`). At scale 1
-  the call has to ask: `text(str, ..., 1, {fine: true})`; otherwise a small line stays dots. This is the one place
-  the four-tone rule is drawn finer than the LCD grid (decisions.md section 86).
+  the call has to ask: `text(str, ..., 1, {fine: true})`, unless the line holds a big letter (`opts.big`), which is
+  always typed; otherwise a small line stays dots. This is the one place the four-tone rule is drawn finer than the
+  LCD grid (decisions.md section 86).
 - `cover(x, y, w, h)` darkens nothing by itself: it tells the fine lines already drawn that the box is about to
   cover them, so only the part under the box goes and the rest stays fine (the answer bar, the path's bands).
   `flatten(x, y, w, h)` is the other way: the fine lines inside the box become dots again, for the dimmed dialog,
@@ -152,12 +164,22 @@ fields: `total` and `done` (the progress row), `phase` (`"ask"` or `"fb"`) and `
 bar), `focus` and `keys` (the key cursor), `dialog` (the quit box). Common `T` fields: `next`, `check`, `quitQ`,
 `quitSub`, `stay`, `quit`, `start`, `hearWord`.
 
+An exercise may carry `m.ex.look`, the parts of the kana course's screens an app keeps. Each field absent (or false)
+is that screen's 0.2.1 layout, so an app that never sets `look` draws exactly what it drew before:
+
+| field | what it does |
+| --- | --- |
+| `keyScale2At` | a one-line key's text goes to scale 2 from this row height up (default 36; the kana course's 28): `pick`'s grid and `match`'s board. A label holding a big-font letter (`opts.big`) ignores the threshold and takes kana's quarter-step scale instead: up to 2, 0.25 down while it does not fit, never under 1 (1.25 on a 28-row key) |
+| `buildTiles` | `true` draws kana's `build`: every tile the same width and height, worked out from the line's own height (`lineH`) and at scale 2 when the screen is wide (`W >= 250`) or tall (`H >= 280`) enough, instead of a tile per word shrunk to fit |
+| `buildAsk` | `true` draws the line asking for the sentence above `build`'s card on a screen 220 dots tall or more (`T.askBuild`, or `T.askSeq` when the exercise has no `ex.zh`) and moves the block down its 17 rows |
+| `buildLang` | `true` picks `build`'s prompt by the UI's language (`T.lang === "en" ? ex.en : ex.zh`) and puts `ex.romaji` under it, as kana does; the default asks in Chinese in both UIs and shows `ex.hint` |
+
 | view | model | targets |
 | --- | --- | --- |
 | `intro` | `ex {big, small}` | `quit`, `hear`, `next`, `anywhere` |
 | `pick` | `ex {ask, big, options: [{text}], answer, autoSay, sel}` | `quit`, `opt0..`, `hear` (a heard prompt), `noaudio` |
 | `match` | `ex {left: [{text, key}], right: [{text, key}]}`, `matched`, `wrong`, `selL`, `selR` | `quit`, `L0..`, `R0..` |
-| `build` | `ex {tiles, seq, zh, en, hint, big}`, `placed: [tile index...]` | `quit`, `slot0..`, `tile0..`, `check` |
+| `build` | `ex {tiles, seq, zh, en, hint, romaji, big, look}`, `placed: [tile index...]` | `quit`, `slot0..`, `tile0..`, `check` |
 | `done` | `end {title, sub, stats: [[label, value] x3], week: [7], weekLabels, goal}` | `next`, `anywhere` |
 | `path` | `path {tabs: [{id, label, on, dot}], foot, review: {n, label}, units: [{name, lessons: [{n, label, state}]}]}`, `scroll`, `blink` | `back`, a tab id, `n<lesson>`, `review` |
 | `scene` | `pic {w, h, px}`, `line {name, en, zh}`, `choices: [{text}]`, `voice`, `answer`, `sel` | `quit`, `next` (no choices), `anywhere` (no choices), `hear`, `opt0..` |
@@ -260,3 +282,16 @@ The screen fixes from the kana course (decisions.md section 86), which 0.1.1's a
 
 - `pick`'s prompt card shows as many wrapped lines as it holds (up to three on a card 43 px or taller) before it
   cuts the last one with "…": a long English line on the smallest screen read "blocks, then turn…".
+
+## 0.3.0
+
+A pure addition: an app on 0.2.1 draws exactly the same screens, pixel for pixel and target for target (the tests
+compare every view at 331 x 359, 334 x 722 and 390 x 844 against the 0.2.1 block english-travel still ships).
+
+- `ui.create(canvas, {big})` takes a second bitmap font for some characters — `{cell: 16, glyphs: {ch:
+  "width:base64"}}`, the font block's format — and the surface gains `lineH(str, s)`. A line holding one of its
+  letters is 16 dots tall, is typed in the phone's font even at scale 1, and its lopix12 letters drop 2 dots.
+  `bigCard` sizes its line by `lineH`. Kana-cards passes its 16-dot kana; a course on lopix12 alone does not.
+- `m.ex.look` keeps the kana course's look where the owner asked for it (see the table above): `keyScale2At`,
+  `buildTiles`, `buildAsk` and `buildLang`. Everything else on those screens follows lo-learn's own look.
+
