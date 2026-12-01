@@ -986,7 +986,17 @@ function solid(tx, ty) { var c = at(tx, ty); return c === "#" || (c === "D" && !
 function centre(tx, ty) { return { x: tx * TILE + 4, y: ty * TILE + 4, tx: tx, ty: ty }; }
 function near(a, b, r) { var dx = a.x - b.x, dy = a.y - b.y; return dx * dx + dy * dy < r * r; }
 
+/* The mis-tap guard (runtime 1.9.0, SPEC.md 6.10): a level's gems and lit checkpoints are only kept when it is
+   cleared, so from the start of a level until it is cleared (or left through the menu) the runtime's HOME must be
+   held to leave; a tap shows the hint with this line under it. Older runtimes have no PAD.guard: HOME leaves at once. */
+var guardOn = false;
+function guard(on) {
+  if (on === guardOn || typeof PAD === "undefined" || !PAD || typeof PAD.guard !== "function") return;
+  guardOn = on;
+  PAD.guard(on ? T({ zh: "这一关要从头再走", en: "This level would start over" }) : null);
+}
 function loadLevel(n, intro) {
+  guard(true);
   level = n; M = LEVELS[n].map; MH = M.length; MW = M[0].length; paused = false;
   gems = []; checks = []; beetles = []; button = null; gatesOpen = false; sparks = []; runT = 0;
   for (var ty = 0; ty < MH; ty++) for (var tx = 0; tx < MW; tx++) {
@@ -1154,6 +1164,7 @@ function bite() {
 }
 
 function clear() {
+  guard(false);                                         /* the level is saved below: nothing left to lose */
   state = "clear"; stateT = 0; sensorOff();             /* nothing to tilt for until the next level starts */
   ball.vx = ball.vy = 0; ball.sx = ball.x; ball.sy = ball.y; tallied = 0;
   game.sfx("win");
@@ -1675,7 +1686,7 @@ var playScene = game.scene("play", {
     else sensorOn();
     if (mode === "tilt" && HAS_MOTION) say(T({ zh: "倾斜机身，或用方向键", en: "Tilt, or use the D-pad" }), 2.5);
   },
-  exit: function () { sensorOff(); },
+  exit: function () { sensorOff(); guard(false); },
   update: function (dt) {
     noteTouch();
     stateT += dt;
