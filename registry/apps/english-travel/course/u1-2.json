@@ -88,7 +88,7 @@
      }
     },
     {
-     "item": "water cup",
+     "item": "cup of water",
      "if": {
       "drink-plane": "water"
      }
@@ -110,11 +110,11 @@
    ],
    "wrong": [
     {
-     "en": "Could I get a door?",
+     "en": "Could I get off here?",
      "oops": {
       "who": "attendant",
-      "en": "A door? Please stay in your seat!",
-      "zh": "门？请留在座位上！"
+      "en": "Here? We're in the sky!",
+      "zh": "下飞机？我们在天上呢！"
      }
     }
    ]

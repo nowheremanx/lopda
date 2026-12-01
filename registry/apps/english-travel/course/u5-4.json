@@ -16,7 +16,7 @@
   {
    "who": "you",
    "en": "How much is this mug?",
-   "zh": "这个杯子多少钱？",
+   "zh": "这个马克杯多少钱？",
    "wrong": [
     {
      "en": "How much is the street?",
@@ -31,7 +31,7 @@
   {
    "who": "seller",
    "en": "Ten dollars. Two for fifteen.",
-   "zh": "十美元，两个十五。",
+   "zh": "十美元，两个十五美元。",
    "act": "show"
   },
   {
@@ -118,8 +118,8 @@
      "en": "No, thank you.",
      "oops": {
       "who": "seller",
-      "en": "No? But you just bought them!",
-      "zh": "不要？你刚买下它们呀！"
+      "en": "No? But you just got a souvenir!",
+      "zh": "不要？你刚买了纪念品呀！"
      }
     }
    ]
@@ -128,7 +128,7 @@
  "phrases": [
   {
    "en": "Two for fifteen.",
-   "zh": "两个十五。",
+   "zh": "两个十五美元。",
    "line": 1
   },
   {

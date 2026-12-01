@@ -41,7 +41,7 @@
   {
    "who": "you",
    "en": "I'll take the train.",
-   "zh": "我坐火车。",
+   "zh": "我坐列车。",
    "pick": "way",
    "value": "train",
    "alts": [
@@ -105,11 +105,11 @@
    ],
    "wrong": [
     {
-     "en": "How old does it take?",
+     "en": "How long does it sleep?",
      "oops": {
       "who": "clerk",
-      "en": "Time doesn't get old. About an hour?",
-      "zh": "时间不会变老，大约一小时吧。"
+      "en": "Sleep? It runs all day and night!",
+      "zh": "睡觉？它日夜都在跑！"
      }
     }
    ]
@@ -179,7 +179,7 @@
   },
   {
    "en": "train",
-   "zh": "火车"
+   "zh": "列车"
   },
   {
    "en": "outside",

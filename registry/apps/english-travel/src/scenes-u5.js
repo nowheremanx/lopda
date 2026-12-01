@@ -447,7 +447,7 @@
       p.rect(x - 18, y - 5, 37, 4, MID); p.rect(x - 18, y - 2, 37, 1, INK);
     } },
     "mug": { zh: "马克杯", w: 42, h: 38, draw: function (p, x, y) { mugPen(p, x - 2, y, 31); } },
-    "two mugs": { zh: "两个杯子", w: 50, h: 38, draw: function (p, x, y) {
+    "two mugs": { zh: "两个马克杯", w: 50, h: 38, draw: function (p, x, y) {
       mugPen(p, x + 8, y - 1, 22);
       mugPen(p, x - 12, y, 22);
     } }

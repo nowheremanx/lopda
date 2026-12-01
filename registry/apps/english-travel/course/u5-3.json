@@ -62,7 +62,7 @@
      "oops": {
       "who": "cashier",
       "en": "Cold? I think you mean card!",
-      "zh": "冷？刷卡机不是冰箱！"
+      "zh": "冷？你是说刷卡吧！"
      }
     }
    ]
@@ -114,11 +114,11 @@
    "zh": "太好了，谢谢！",
    "wrong": [
     {
-     "en": "Great, no thanks!",
+     "en": "Great, I'll return it now!",
      "oops": {
       "who": "cashier",
-      "en": "No thanks? The bag is free!",
-      "zh": "不用谢？袋子是免费的！"
+      "en": "Now? You didn't even put it on!",
+      "zh": "现在？你还没穿上呢！"
      }
     }
    ]
