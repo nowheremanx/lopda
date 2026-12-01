@@ -1395,3 +1395,66 @@ test("drill: every order question of every lesson, review and unit quiz fits the
     }
   }
 });
+
+/* ---------- every drill screen, drawn with the real letters at the smallest stage ---------- */
+
+/* The drill views draw each exercise's words with text()/center(). A spy surface records every string they draw
+   at the 331 x 359 stage (165 x 179 LCD, the real lopix12 letters) and the test checks each one lies inside the
+   screen and was not clipped with "…". u3-1's build card once showed the whole line's Chinese (可以看一下您的证件
+   和信用卡吗？) on one line past both edges, for tiles that built only "Can I see your ID?". */
+function drawnTexts(ex) {
+  const seen = [];
+  const spy = Object.assign(Object.create(Object.getPrototypeOf(UI)), UI);
+  spy.text = (str, x, y, t, s, o) => { seen.push({ str: String(str), x: Math.round(x), k: s || 1 }); return UI.text(str, x, y, t, s, o); };
+  spy.center = (str, x, w, y, t, s, o) => spy.text(str, x + Math.floor((w - UI.measure(str, s)) / 2), y, t, s, o);
+  const m = {
+    ex, total: 8, done: 2, phase: "ask", fb: null, sel: -1, answer: typeof ex.answer === "number" ? ex.answer : -1,
+    focus: "", keys: false, dialog: false, voice: true, placed: [], filled: []
+  };
+  if (ex.view === "fill") {
+    m.parts = ex.parts; m.tiles = ex.tiles; m.ask = "填上缺的词";
+    let gw = 0;
+    (ex.gapWords || []).forEach((w) => { gw = Math.max(gw, UI.measure(String(w), 1)); });
+    if (gw) m.gapW = gw + 4;
+    LoLearn.views.fill(spy, m, {});
+  } else if (ex.view === "build") seen.targets = LoLearn.views.build(spy, m, {});
+  else LoLearn.views.pick(spy, m, {});
+  return seen;
+}
+
+test("drill: every exercise's words fit the smallest screen, none cut, in both languages", () => {
+  let checked = 0;
+  const exercises = [];
+  for (const lang of ["zh", "en"]) {
+    for (const lesson of LESSONS) {
+      for (const seed of [1, 2, 3]) Drill.build(lesson, seed, lang).forEach((ex) => exercises.push([lesson.id + " " + lang, ex]));
+      for (const p of lesson.phrases) for (const kind of Drill.REVIEW_TYPES) {
+        const ex = Drill.review(lesson, p, 5, lang, kind);
+        if (ex) exercises.push([p.id + " review " + lang, ex]);
+      }
+    }
+  }
+  for (const [where, ex] of exercises) {
+    const drawn = drawnTexts(ex);
+    if (drawn.targets) {
+      /* a two-line prompt shrinks the tiles; the view lists only a tile that lies above the Check key (u2-4's ninth
+         word did not), so every tile must be a target */
+      const tiles = drawn.targets.filter((t) => /^tile/.test(t.id));
+      assert.equal(tiles.length, ex.tiles.length, where + " " + ex.sentence + ": every tile can be tapped");
+    }
+    for (const d of drawn) {
+      const w = UI.measure(d.str, d.k);
+      assert.ok(!/…/.test(d.str), where + " " + ex.type + ": cut text " + JSON.stringify(d.str));
+      assert.ok(d.x >= 0 && d.x + w <= UI.W, where + " " + ex.type + ": " + JSON.stringify(d.str) + " runs off the " + UI.W + " px screen (x " + d.x + ", " + w + " px)");
+      checked++;
+    }
+  }
+  assert.ok(checked > 1000, "checked " + checked + " drawn lines");
+});
+
+test("drill: an order question that falls back to its phrase asks that phrase's Chinese", () => {
+  const lesson = LESSONS.find((l) => l.id === "u3-1");
+  const ex = Drill.build(lesson, 1, "zh").find((e) => e.type === "order");
+  assert.equal(ex.sentence, "Can I see your ID?");
+  assert.equal(ex.zh, "可以看一下您的证件吗？");
+});

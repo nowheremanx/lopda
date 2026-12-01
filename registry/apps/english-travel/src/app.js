@@ -1527,7 +1527,9 @@
            no current one, so the last one is used as the anchor (marked for one draw, its own geometry read,
            then put back). */
         PM.center = false;
-        var first = CourseMap.firstUnfinished(UNITS, TRIP_NUMS, data.prog.les);
+        var first = CourseMap.firstUnfinished(UNITS, TRIP_NUMS, data.prog.les), bi;
+        for (bi = 0; PM.back && bi < STOPS.length; bi++) if (STOPS[bi].id === PM.back) { first = STOPS[bi]; break; }
+        PM.back = "";
         var anchor = first ? pathAnchor(PM.path, first.n) : 0, mark = null, u, ls;
         if (!anchor) {
           for (u = PM.path.units.length - 1; u >= 0 && !mark; u--) {
@@ -1672,9 +1674,11 @@
     }, 600);
   }
   function stopBlink() { if (blinkTimer) { clearInterval(blinkTimer); blinkTimer = null; } }
-  function openPath() {
+  /* back: the stop just played or left, so the path opens where the learner was (owner, 2026-12-01: it jumped to
+     the first unfinished stone, often another unit); from the title it opens at the first unfinished one */
+  function openPath(back) {
     titleUnmount();
-    PM.center = true; PM.scroll = 0; PM.keys = false; PM.focus = "";
+    PM.center = true; PM.scroll = 0; PM.keys = false; PM.focus = ""; PM.back = back || "";
     screen = "path";
     run = null;
     stopFrames();
@@ -1821,11 +1825,19 @@
       }
     }
   }
+  /* the path stone of the run being left: a lesson's own, a unit quiz's; a review has none */
+  function runStop() {
+    if (!run) return "";
+    if (run.kind === "test") return CourseMap.testId(run.unit || 4);
+    if (run.kind === "lesson" && run.ids && run.ids.length) return run.ids[0];
+    return "";
+  }
   function leaveRun() {
+    var back = runStop();
     stopWarmTimer();
     stopDrillSay();
     stopFrames();
-    openPath();
+    openPath(back);
   }
   function activate(id) {
     if (!settled || !id) return;
@@ -1886,9 +1898,57 @@
   /* ---------- touch first, then the keys; both read the same targets ---------- */
   function pointerDown(e) {
     if (!settled || !scr) return;
-    var board = warmBoard();
-    drag = { p: scr.point(e), scroll: board ? board.scroll || 0 : screen === "phrases" ? PB.scroll : PM.scroll, moved: false };
+    stopFling();                                   /* a finger on a moving list stops it, as on a phone */
+    var board = warmBoard(), p = scr.point(e);
+    drag = {
+      p: p, scroll: board ? board.scroll || 0 : screen === "phrases" ? PB.scroll : PM.scroll, moved: false,
+      track: [{ t: Date.now(), y: p.y }]
+    };
   }
+  /* ---------- the fling: a list let go while moving keeps going and slows down (owner, 2026-12-01: the path
+     stopped dead under the finger). Velocity comes from the last 100 ms of the drag; the list loses about a
+     quarter of its speed every 100 ms and stops at either end, at a crawl or when touched. ---------- */
+  var fling = null;
+  var FLING_KEEP = 0.997, FLING_MIN = 0.02, FLING_WINDOW = 100, FLING_MAX = 3;
+  /* the scroll a drag or a fling moves: the warm-up board, the phrasebook or the path, read and written alike */
+  function scrollBox() {
+    var board = warmBoard();
+    if (board) return { get: function () { return board.scroll || 0; }, set: function (v) { board.scroll = clamp(Math.round(v), 0, board.scrollMax); }, max: function () { return board.scrollMax; } };
+    if (screen === "phrases") return { get: function () { return PB.scroll; }, set: function (v) { PB.scroll = clamp(Math.round(v), 0, PB.maxScroll); }, max: function () { return PB.maxScroll; } };
+    if (screen === "path") return { get: function () { return PM.scroll; }, set: function (v) { PM.scroll = clamp(Math.round(v), 0, PM.maxScroll); }, max: function () { return PM.maxScroll; } };
+    return null;
+  }
+  function trackVelocity(track) {
+    var last = track[track.length - 1], i, first = last;
+    for (i = track.length - 1; i >= 0 && last.t - track[i].t <= FLING_WINDOW; i--) first = track[i];
+    /* a drag shorter than a frame or two is no flick (and its speed would be noise); a real one tops out near
+       2 LCD px a ms, so a jump in the clock never throws the list to its end */
+    var dt = last.t - first.t;
+    return dt >= 24 ? clamp((last.y - first.y) / dt, -FLING_MAX, FLING_MAX) : 0;     /* LCD px per ms, finger direction */
+  }
+  function startFling(v) {
+    var box = scrollBox();
+    if (!box || Math.abs(v) < FLING_MIN * 4) return;
+    var where = screen, pos = box.get(), t0 = Date.now();
+    var tick = typeof requestAnimationFrame === "function" ? requestAnimationFrame : function (f) { return setTimeout(f, 16); };
+    fling = { stop: false };
+    var me = fling;
+    function step() {
+      if (me.stop || fling !== me || screen !== where) return;
+      var now = Date.now(), dt = Math.min(64, Math.max(1, now - t0));
+      t0 = now;
+      pos += v * dt;
+      v *= Math.pow(FLING_KEEP, dt);
+      var max = box.max();
+      if (pos <= 0 || pos >= max) { pos = clamp(pos, 0, max); v = 0; }
+      box.set(pos);
+      paint();
+      if (Math.abs(v) < FLING_MIN) { fling = null; return; }
+      tick(step);
+    }
+    tick(step);
+  }
+  function stopFling() { if (fling) { fling.stop = true; fling = null; } }
   /* the warm-up's match board when it can scroll, else null */
   function warmBoard() {
     if (screen !== "run" || !run || run.step !== "warm" || run.dialog || !run.warm || !run.warm.scrollMax) return null;
@@ -1897,7 +1957,9 @@
   function pointerMove(e) {
     var board = warmBoard();
     if (!drag || (screen !== "path" && screen !== "phrases" && !board)) return;
-    var dy = scr.point(e).y - drag.p.y;
+    var py = scr.point(e).y, dy = py - drag.p.y;
+    drag.track.push({ t: Date.now(), y: py });
+    if (drag.track.length > 12) drag.track.shift();
     if (Math.abs(dy) > 4) drag.moved = true;
     if (drag.moved) {
       if (board) board.scroll = clamp(Math.round(drag.scroll - dy), 0, board.scrollMax);
@@ -1910,13 +1972,18 @@
     var d = drag;
     drag = null;
     if (!d || !scr) return;
-    if (d.moved) return;
+    if (d.moved) {
+      d.track.push({ t: Date.now(), y: scr.point(e).y });
+      startFling(-trackVelocity(d.track));     /* the list moves against the finger's direction of travel */
+      return;
+    }
     var i = LoLearn.ui.hit(targets, scr.point(e));
     if (i >= 0) activate(targets[i].id);
     else paint();
   }
   function onKey(button) {
     if (!settled) return;
+    stopFling();
     var dir = button === "up" || button === "down" || button === "left" || button === "right";
     if (screen === "title") { if (titleMenu) titleMenu.press(button); return; }
     if (screen === "phrases") {
@@ -2004,6 +2071,7 @@
       screen: screen, lesson: "", kind: "", step: "", phase: "", index: 0, total: 0,
       free: "", options: 0, noAudio: false, dialog: false, voice: hasVoice(), ready: settled,
       phraseCount: seenPhraseCount(), phraseScroll: PB.scroll, phraseMax: PB.maxScroll,
+      pathScroll: PM.scroll, pathMax: PM.maxScroll, flinging: !!fling,
       phraseIds: screen === "phrases" && PB.list ? PB.list.map(function (p) { return p.id; }) : [],
       prog: data.prog.les.slice(), seen: data.seen.slice(), due: dueCount(), unitBadge: unitBadge(),
       passed: TRIP.filter(function (u) { return unitPassed(u.n); }).map(function (u) { return u.n; }),

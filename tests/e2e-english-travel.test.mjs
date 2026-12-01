@@ -1177,3 +1177,38 @@ test("english-travel: an unreadable save is never written, and the title says so
   assert.equal(await p.evaluate(() => localStorage.getItem("lopda-dev:english-travel")), null, "nothing was written");
   assert.deepEqual(errors, [], "no page errors");
 });
+
+test("english-travel: leaving a lesson brings the path back to its stone, and a flicked path keeps moving", { skip, timeout: 90000 }, async (t) => {
+  const { frame, errors } = await open(t, 331, 359);
+  await openFromTitle(frame, "learn");
+  /* unit 4's first lesson: open from the start, and far below the first unfinished stone (unit 1's) */
+  const stop = stopOf("u4-1");
+  await tapStop(frame, stop);
+  let s = await state(frame);
+  assert.equal(s.screen, "run", "the lesson started");
+  await tapTarget(frame, "quit");
+  await frame.waitForFunction(() => window.__et.state().dialog, null, { timeout: 2000 });
+  await tapTarget(frame, "dlg1");
+  await frame.waitForFunction(() => window.__et.state().screen === "path", null, { timeout: 5000 });
+  const ids = (await targets(frame)).map((x) => x.id);
+  assert.ok(ids.includes("n" + stop.n), "the stone of the lesson just left is on screen: " + ids.join(","));
+
+  /* a quick flick up: the path goes on scrolling after the finger lifts, then stops */
+  await frame.evaluate(() => { window.__flick0 = window.__et.state().pathScroll; });
+  s = await state(frame);
+  const dir = s.pathScroll > s.pathMax / 2 ? -1 : 1;      /* flick towards the side with more road */
+  const released = await frame.evaluate(async (dir) => {
+    const c = document.querySelector("canvas.learn"), r = c.getBoundingClientRect();
+    const o = (y) => ({ clientX: r.left + r.width / 2, clientY: r.top + y, bubbles: true, pointerId: 5 });
+    const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+    const y0 = r.height / 2 + dir * 60;
+    c.dispatchEvent(new PointerEvent("pointerdown", o(y0)));
+    for (let k = 1; k <= 6; k++) { await wait(16); c.dispatchEvent(new PointerEvent("pointermove", o(y0 - dir * 20 * k))); }
+    c.dispatchEvent(new PointerEvent("pointerup", o(y0 - dir * 120)));
+    return window.__et.state().pathScroll;
+  }, dir);
+  await frame.waitForFunction(() => !window.__et.state().flinging, null, { timeout: 5000 });
+  const rest = (await state(frame)).pathScroll;
+  assert.ok(dir > 0 ? rest > released : rest < released, "the path kept moving after the release: " + released + " -> " + rest);
+  assert.deepEqual(errors, [], "no page errors");
+});
