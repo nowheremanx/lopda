@@ -1,6 +1,7 @@
-/* lo-learn.js 0.3.0: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
+/* lo-learn.js 0.4.0: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
  *
- * Five parts, one file, no DOM outside a canvas and no PAD: the app keeps its own buttons and passes in plain models.
+ * Five parts, one file, no DOM outside a canvas and no PAD but LoLearn.leave: the app keeps its own buttons and passes in
+ * plain models.
  *
  *   LoLearn.srs       Leitner boxes for any string ids, the daily due list and the streak days
  *   LoLearn.progress  the lessons done, today's goal and the 14-day log
@@ -17,6 +18,10 @@
  * continue key also return a full-screen "anywhere" target, listed last, that hit() takes only when no other part
  * is under the point; pick offers a "noaudio" way out of a listening question; and LoLearn.ui.guard(ms) keeps a
  * tap from counting just after a screen changed.
+ *
+ * 0.4.0 (runtime 1.9.0, SPEC.md 6.10): LoLearn.leave(back, guard) makes the runtime's ◂ the app's back key and has
+ * HOME held while a lesson is half done; m.noQuit then drops the lesson screens' own quit cross. Nothing changes for an
+ * app that does not call it.
  *
  * 0.3.0 is a pure addition, so an app on 0.2.1 draws exactly the same screens (same pixels, same targets). Two
  * options come from the kana course:
@@ -57,7 +62,7 @@
  */
 var LoLearn = (function () {
   "use strict";
-  var VERSION = "0.3.0";
+  var VERSION = "0.4.0";
   var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -1004,8 +1009,11 @@ var LoLearn = (function () {
       return Math.max(1, k);
     }
 
+    /* m.noQuit (0.4.0): the runtime's ◂ is the lesson's way out (LoLearn.leave), so the screen draws no cross of its
+       own under it (two backs a finger apart were mixed up; owner, 2026-12-01) and the pips take the whole row */
     function topBar(s, m, out) {
       var col = s.column(), q = { x: col.x, y: 2, w: 22, h: 22 };
+      if (m.noQuit) { s.pips({ x: col.x, y: 10, w: col.w, h: 6 }, m.total, m.done); return; }
       s.icon("x", q.x + 6, q.y + 6, s.DARK);
       out.push({ id: "quit", r: q });
       s.pips({ x: col.x + 28, y: 10, w: col.w - 28, h: 6 }, m.total, m.done);
@@ -1316,7 +1324,7 @@ var LoLearn = (function () {
       topBar(s, m, out);
       ask(s, { x: a.x, y: a.y - 17, w: a.w }, T.askMatch);
       /* the quit key first, as the other views list it */
-      out.unshift(out.pop());
+      if (!m.noQuit) out.unshift(out.pop());
       var res = finish(s, m, T, out);
       res.scrollMax = scrollMax;
       res.rows = rows.map(function (r) { return { y: r.y, h: r.h }; });
@@ -1686,8 +1694,31 @@ var LoLearn = (function () {
     return { BAR: BAR, intro: intro, pick: pick, match: match, build: build, done: done, path: path, scene: scene, reply: reply, fill: fill };
   })();
 
+  /* ---------- leaving (0.4.0; runtime 1.9.0, SPEC.md 6.10) ----------
+     leave(back, guard): call it whenever the screen changes (it only tells the runtime what changed).
+       back: a function while the app has a step back to take (the runtime's ◂ then runs it, as B would), or null on
+             the app's top screen, where ◂ closes the app as before.
+       guard: the line under "Hold HOME to leave" while a sudden exit would lose progress (a lesson half done), or
+             null. Not for a review that keeps each answer, or a finished lesson: nothing is lost there.
+     Returns true when the runtime has both (its views may then draw no quit cross: m.noQuit), false on an older
+     runtime or outside one, where the app keeps its own cross. */
+  var leaving = { fn: null, on: false, guard: null };
+  function leaveBack() { if (leaving.fn) leaving.fn(); }
+  function leaveSupported() { return typeof PAD !== "undefined" && !!PAD && typeof PAD.guard === "function" && typeof PAD.on === "function"; }
+  function leave(back, guard) {
+    if (!leaveSupported()) return false;
+    leaving.fn = typeof back === "function" ? back : null;
+    var want = !!leaving.fn;
+    if (want !== leaving.on) { leaving.on = want; if (want) PAD.on("back", leaveBack); else PAD.off("back", leaveBack); }
+    var g = typeof guard === "string" ? guard : null;
+    if (g !== leaving.guard) { leaving.guard = g; PAD.guard(g); }
+    return true;
+  }
+  leave.supported = leaveSupported;
+
   return {
     VERSION: VERSION,
+    leave: leave,
     /* every character this file draws or measures from its own literals: the word space, the wrapping ellipsis
        and the path's START tag. The app's font block is built from the app's text with this copy left out, so
        tools/lo-game-lib.mjs reads this line and adds these characters to it. */

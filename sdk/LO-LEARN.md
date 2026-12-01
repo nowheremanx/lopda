@@ -295,3 +295,20 @@ compare every view at 331 x 359, 334 x 722 and 390 x 844 against the 0.2.1 block
 - `m.ex.look` keeps the kana course's look where the owner asked for it (see the table above): `keyScale2At`,
   `buildTiles`, `buildAsk` and `buildLang`. Everything else on those screens follows lo-learn's own look.
 
+
+## 0.4.0
+
+A pure addition, for runtime 1.9.0's `PAD.on("back")` and `PAD.guard` (SPEC.md 6.10): an app that does not use it
+draws the same screens as on 0.3.0.
+
+- `LoLearn.leave(back, guard)`: call it whenever the screen changes; it tells the runtime only what changed.
+  `back` is a function while the app has a step back to take (the runtime's ◂ then runs it, as B would) and null on
+  the app's top screen, where ◂ closes the app as before. `guard` is the line under "Hold HOME to leave" while a
+  sudden exit would lose progress (a lesson half done), else null. Returns true when the runtime has both;
+  `LoLearn.leave.supported()` asks without changing anything.
+- `m.noQuit`: the lesson views (`intro`, `pick`, `match`, `build`, `scene`, `reply`, `fill`) draw no quit cross and
+  return no `quit` target; the pips take the whole top row. Set it when `leave.supported()`, so the screen has one
+  way back, the runtime's ◂ (two backs a finger apart were mixed up on a phone; owner, 2026-12-01). The quit box
+  (`m.dialog`) is unchanged: ◂ in a lesson opens it, as B does.
+- Guard only what a sudden exit loses: a lesson or a quiz half done. A review that keeps each answer, a finished
+  lesson, the path and the title stay unguarded, so HOME there leaves at once.

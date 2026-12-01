@@ -32,6 +32,8 @@
  *                           {pad:1, op:"link", i, action:"send", data}    (data: a string or a Uint8Array)
  *                           {pad:1, op:"link", action:"close"}
  *                           {pad:1, op:"help", has}   (has: true while the app listens to PAD.on("help"))
+ *                           {pad:1, op:"back", has}   (has: true while the app listens to PAD.on("back"), runtime 1.9.0+)
+ *                           {pad:1, op:"guard", text}   (text: a string while the app guards its progress, else null)
  * Messages runtime -> app:  {pad:1, op:"loaded", i, v}  or  {pad:1, op:"loaded", i, error}
  *                           {pad:1, op:"infoed", i, v}  or  {pad:1, op:"infoed", i, error}
  *                           {pad:1, op:"filed", i, v}  or  {pad:1, op:"filed", i, error}
@@ -49,6 +51,7 @@
  *                           {pad:1, op:"button", b, down}   (chin buttons, lopda/1)
  *                           {pad:1, op:"release-all"}
  *                           {pad:1, op:"help"}   (the player chose 说明 / Help in the runtime's menu, runtime 1.8.0 and later)
+ *                           {pad:1, op:"back"}   (the player tapped the runtime's ◂ while the app listens, runtime 1.9.0 and later)
  */
 function lopdaPadShim(opts) {
   var seq = 0, waiting = {}, infoing = {}, filing = {}, sensing = {}, noting = {}, saying = {}, snapping = {}, dicting = {};
@@ -64,7 +67,7 @@ function lopdaPadShim(opts) {
   var SOUNDS = ["tap", "tick", "move", "ok", "err", "hit", "miss", "coin", "win", "lose"];
   var KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
     x: "a", X: "a", z: "b", Z: "b", Enter: "start", Shift: "select" };
-  var held = {}, on = { press: [], release: [], tilt: [], shake: [], sound: [], link: [], help: [] };
+  var held = {}, on = { press: [], release: [], tilt: [], shake: [], sound: [], link: [], help: [], back: [] };
   var listening = function () { return on.press.length + on.release.length > 0; };
   var emit = function (type, arg) {
     on[type].slice().forEach(function (f) {
@@ -353,17 +356,25 @@ function lopdaPadShim(opts) {
     dict: dict,
     link: link,
     /* "help" (runtime 1.8.0+, SPEC.md 6.9): the runtime offers 说明 / Help in its ⋯ menu only while the app listens,
-       so the shim tells it when the first listener comes and the last one goes. Older runtimes ignore the message. */
+       so the shim tells it when the first listener comes and the last one goes. "back" (runtime 1.9.0+, SPEC.md 6.10)
+       works the same way: while the app listens, the runtime's ◂ is the app's own back key instead of closing it.
+       Older runtimes ignore both messages. */
     on: function (type, fn) {
       if (!on[type] || typeof fn !== "function") return;
       on[type].push(fn);
-      if (type === "help" && on.help.length === 1) post({ op: "help", has: true });
+      if ((type === "help" || type === "back") && on[type].length === 1) post({ op: type, has: true });
     },
     off: function (type, fn) {
       if (!on[type]) return;
       var had = on[type].length;
       on[type] = on[type].filter(function (f) { return f !== fn; });
-      if (type === "help" && had && !on.help.length) post({ op: "help", has: false });
+      if ((type === "help" || type === "back") && had && !on[type].length) post({ op: type, has: false });
+    },
+    /* guard(text) (runtime 1.9.0+, SPEC.md 6.10): while the app has progress a sudden exit would lose, HOME (and a ◂
+       that would close the app) leaves only when held; a tap shows "Hold HOME to leave" and this line under it.
+       guard(null) ends it. One short line (at most 60 characters); PAD.exit() is never held. */
+    guard: function (text) {
+      post({ op: "guard", text: typeof text === "string" ? text.slice(0, 60) : null });
     },
     isDown: function (b) { return !!held[b]; },
     /* -> Promise<"saved" | "cancelled">. data: a data: URL (images) or a string (text). */
@@ -451,6 +462,7 @@ function lopdaPadShim(opts) {
     else if (d.op === "button") setButton(String(d.b), !!d.down);
     else if (d.op === "release-all") releaseAll();
     else if (d.op === "help") { releaseAll(); emit("help"); }
+    else if (d.op === "back") { releaseAll(); emit("back"); }
   });
   var typing = function (t) { return t && (t.nodeName === "INPUT" || t.nodeName === "TEXTAREA" || t.isContentEditable); };
   addEventListener("keydown", function (e) {

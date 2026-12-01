@@ -134,6 +134,35 @@ test("help: the runtime hears of the first listener and the last one, and the ev
   assert.deepEqual(log, ["-a", "help1", "help2"]);
 });
 
+test("back: the runtime's ◂ is the app's own back key while it listens; the event releases held keys", () => {
+  const a = app(), log = [];
+  const f = () => log.push("back");
+  a.PAD.on("back", f);
+  a.PAD.on("back", f);                                         /* a second listener says nothing new */
+  assert.deepEqual(a.posted().filter((m) => m.op === "back"), [{ pad: 1, op: "back", has: true }]);
+  a.PAD.on("release", (b) => log.push("-" + b));
+  a.fromRuntime({ pad: 1, op: "button", b: "b", down: true });
+  a.fromRuntime({ pad: 1, op: "back" });
+  assert.deepEqual(log, ["-b", "back", "back"]);
+  a.fromRuntime({ pad: 1, op: "back" }, {});                   /* not from the runtime: ignored */
+  a.PAD.off("back", f);                                        /* off removes every copy of f */
+  assert.deepEqual(a.posted().filter((m) => m.op === "back"), [{ pad: 1, op: "back", has: true }, { pad: 1, op: "back", has: false }]);
+  a.fromRuntime({ pad: 1, op: "back" });
+  assert.equal(log.filter((x) => x === "back").length, 2);
+});
+
+test("guard: a string turns it on with its line (60 characters at most), anything else turns it off", () => {
+  const a = app();
+  a.PAD.guard("This lesson won't be saved");
+  a.PAD.guard("x".repeat(80));
+  a.PAD.guard("");
+  a.PAD.guard(null);
+  a.PAD.guard();
+  a.PAD.guard(true);
+  assert.deepEqual(a.posted().filter((m) => m.op === "guard").map((m) => m.text),
+    ["This lesson won't be saved", "x".repeat(60), "", null, null, null]);
+});
+
 test("a throwing listener does not stop the others", (t) => {
   const thrown = [];
   const a = app();

@@ -19,7 +19,8 @@ writing into the player's notes (`"permissions": ["notes"]`, `PAD.notes.append`)
 one photo taken by the player (`"permissions": ["camera"]`, `PAD.camera.snap`), see section 6.6; the built-in
 dictionary's words and entries (`PAD.dict`) and the player's word book (`"permissions": ["wordbook"]`), see section 6.7;
 the save's metadata and schema (`PAD.saveInfo`, `PAD.setSchema`), see sections 6 and 8; 说明 / Help in the runtime's
-⋯ menu (`PAD.on("help")`, runtime 1.8.0), see section 6.9. One more is **experimental**:
+⋯ menu (`PAD.on("help")`, runtime 1.8.0), see section 6.9; the runtime's ◂ as the app's back key and HOME held while
+progress would be lost (`PAD.on("back")`, `PAD.guard`, runtime 1.9.0), see section 6.10. One more is **experimental**:
 a message link to another handheld (`"permissions": ["link"]`, `PAD.link`), see section 6.8. It is part of `lopda/1`
 but not frozen with it, and may still change.
 
@@ -220,6 +221,10 @@ PAD.on("link", fn)                    // fn({type:"message", data}) | fn({type:"
 
 // lopda/1, optional, runtime 1.8.0 and later (section 6.9); older runtimes never call fn
 PAD.on("help", fn)                    // fn() when the player picks 说明 / Help in the runtime's ⋯ menu
+
+// lopda/1, optional, runtime 1.9.0 and later (section 6.10); check typeof PAD.guard === "function"
+PAD.on("back", fn)                    // while listening, the runtime's ◂ calls fn() instead of closing the app
+PAD.guard(text)                       // text: a string while progress would be lost (HOME must be held), null to end
 ```
 
 Sounds, roughly: `tap` key click, `tick` short tick (timers), `move` cursor step,
@@ -745,6 +750,31 @@ so an app needs no spec or permission change to use it.
 - **Keep your own way in.** The ⋯ menu is touch only and older runtimes have no item, so the help screen stays
   reachable from the app itself as well (a title menu row, a help key). The ⋯ item is the shortcut every app shares.
 - In `sdk/dev.html` the **Help** button sends the same event; it is enabled while the app listens.
+
+### 6.10 Back and leaving
+
+Above a running app the runtime draws a ◂ that closes it, and under the screen the HOME key. An app with steps inside
+it (a lesson, a level) has its own back control too, and on a phone the two sit a finger apart; and a thumb going for
+the app's bottom key can land on HOME. Two optional hooks fix both. Added in runtime 1.9.0, they add nothing to
+`lopda/1`'s promises: an app needs no spec or permission change to use them.
+
+- **`PAD.on("back", fn)`**: while the app listens, a tap on the runtime's ◂ releases the chin keys held and calls
+  `fn()` instead of closing the app. Do there what B does: go one step back (close a dialog, leave a lesson for its
+  list, ask "leave this lesson?"). On the app's top screen call `PAD.off("back", fn)`, so ◂ closes the app as before:
+  the app never traps the player. The item follows the listeners like 说明 / Help (section 6.9).
+- **`PAD.guard(text)`**: while a sudden exit would lose something (a lesson half done), call it with one short line,
+  at most 60 characters, such as "This lesson won't be saved"; call `PAD.guard(null)` as soon as nothing would be lost
+  (the lesson ends and is saved, the player is back on a list). Meanwhile HOME, and a ◂ the app does not take, leave
+  only when held for 0.6 s: the key fills up as it is held, and a tap shows "Hold HOME to leave" with the app's line
+  under it. The runtime draws the hint; nothing reaches the app. `PAD.exit()` is never held.
+- **Guard only real losses.** A review that keeps each answer, a settings page, a title screen: no guard. A held key
+  is a small cost every time, and a guard that is always on teaches the player to hold without reading.
+- **One way back on the screen.** When the runtime has these hooks (`typeof PAD.guard === "function"`, both came in
+  1.9.0), an app that listens to `"back"` may drop its own back or quit cross from its top-left corner; on older
+  runtimes it keeps it. `sdk/lo-learn.js` 0.4.0 does both for a learning app (`LoLearn.leave`, `m.noQuit`).
+- A new run starts unguarded and not listening; the state ends with the app.
+- In `sdk/dev.html` the **◂ Back** button sends the same event while the app listens, and the guard's state is shown
+  beside it.
 
 ## 7. Size and quality
 

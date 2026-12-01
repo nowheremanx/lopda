@@ -135,6 +135,25 @@
   var PB = { scroll: 0, maxScroll: 0, sel: 0, rows: [], total: 0 };
   var titleRow = 0, titleCanvas = null, titleMenu = null, titleSig = "";
   var run = null;
+  /* leaving (lo-learn 0.4.0, runtime 1.9.0): the runtime's ◂ is this app's back key on every screen but the title,
+     and HOME must be held while a lesson is half done. Then no screen draws a quit cross of its own (two backs a
+     finger apart were mixed up; owner, 2026-12-01). On an older runtime nothing changes. */
+  var NOQUIT = LoLearn.leave.supported();
+  var Views = {};
+  Object.keys(LoLearn.views).forEach(function (k) {
+    var v = LoLearn.views[k];
+    Views[k] = typeof v !== "function" ? v : function (s, m, T) { if (m) m.noQuit = NOQUIT; return v(s, m, T); };
+  });
+  /* only a lesson or a unit test half done loses anything: a review keeps every answer, a finished one is saved */
+  function syncLeave() {
+    var busy = screen === "run" && !!run && run.kind !== "review" && run.step !== "done" && run.step !== "photo";
+    LoLearn.leave(screen === "title" ? null : onBack, busy ? quitSub() : null);
+  }
+  function onBack() {
+    var t = byTouch;
+    onKey("b");
+    byTouch = t;
+  }
   var scr = null, canvas = null, targets = [], guard = null, guardKey = "";
   var byTouch = false, drag = null, blinkTimer = null, raf = 0, lastPaintAt = 0, warmTimer = null, warmSayTimer = null, drawnDialog = null;
 
@@ -664,7 +683,7 @@
         total: playTotal(), done: playDone(), voice: voiceOn(), keys: run.keys, focus: run.focus,
         dialog: run.dialog
       };
-      out = LoLearn.views.intro(scr, m, TT);
+      out = Views.intro(scr, m, TT);
       if (!run.dialog && Warmup.skipAllowed(run.warm)) {
         var key = { x: col.x + Math.floor(col.w / 2) - 30, y: scr.H - scr.bottomGap() - 22 - 26, w: 60, h: 22 };
         scr.cover(key.x, key.y, key.w, key.h);
@@ -687,7 +706,7 @@
         matched: w.matched, wrong: w.wrong, selL: w.selL, selR: w.selR,
         total: playTotal(), done: playDone(), keys: run.keys, focus: run.focus, dialog: run.dialog
       };
-      out = LoLearn.views.match(scr, m, TT);
+      out = Views.match(scr, m, TT);
       /* the board may be taller than the screen: a long phrase takes two lines and the board scrolls (kit 0.2.0) */
       w.scrollMax = out.scrollMax || 0; w.rows = out.rows || null; w.view = out.view || 0;
       if (w.scroll > w.scrollMax) { w.scroll = w.scrollMax; return warmView(); }
@@ -895,6 +914,7 @@
   /* ---------- screens drawn by the app itself ---------- */
   function topBar(out, total, done) {
     var col = scr.column(), q = { x: col.x, y: 2, w: 22, h: 22 };
+    if (NOQUIT) { scr.pips({ x: col.x, y: 10, w: col.w, h: 6 }, total, done); return; }
     scr.icon("x", q.x + 6, q.y + 6, scr.DARK);
     out.push({ id: "quit", r: q });
     scr.pips({ x: col.x + 28, y: 10, w: col.w - 28, h: 6 }, total, done);
@@ -1175,7 +1195,7 @@
     var out = [], col = scr.column(), p = partCard();
     scr.clear();
     var q = { x: col.x, y: 2, w: 22, h: 22 }, top = 28;
-    scr.icon("x", q.x + 6, q.y + 6, scr.DARK);
+    if (!NOQUIT) scr.icon("x", q.x + 6, q.y + 6, scr.DARK);
     var key = { x: col.x, y: scr.H - scr.bottomGap() - 22, w: col.w, h: 22 };
     var lines = scr.wrap(p.sub, col.w - 16, 1).slice(0, 2);
     var k = Math.max(2, scr.scaleFor(p.name, col.w - 10, 4));
@@ -1203,7 +1223,8 @@
       x += widths[i] + rowGap;
     });
     scr.button(key, TXT.next, { primary: true, focus: focusOn({ keys: run.keys, focus: run.focus }, "next") });
-    out.push({ id: "quit", r: q }, { id: "next", r: key }, { id: "anywhere", r: { x: 0, y: 0, w: scr.W, h: scr.H }, skip: true });
+    if (!NOQUIT) out.push({ id: "quit", r: q });
+    out.push({ id: "next", r: key }, { id: "anywhere", r: { x: 0, y: 0, w: scr.W, h: scr.H }, skip: true });
     return withDialog({ dialog: run.dialog, keys: run.keys, focus: run.focus }, out);
   }
 
@@ -1224,15 +1245,15 @@
       (ex.gapWords || []).forEach(function (w) { gw = Math.max(gw, scr.measure(String(w), 1)); });
       if (gw) m.gapW = gw + 4;
       run.gapW = m.gapW || 0;
-      return LoLearn.views.fill(scr, m, TT);
+      return Views.fill(scr, m, TT);
     }
-    if (ex.view === "build") return LoLearn.views.build(scr, m, TT);
+    if (ex.view === "build") return Views.build(scr, m, TT);
     if (ex.view === "reply") {
       m.line = ex.line || { name: "", en: ex.say || "", zh: "" };
       m.choices = ex.options || [];
-      return LoLearn.views.reply(scr, m, TT);
+      return Views.reply(scr, m, TT);
     }
-    return LoLearn.views.pick(scr, m, TT);
+    return Views.pick(scr, m, TT);
   }
 
   /* ---------- the path ---------- */
@@ -1521,7 +1542,7 @@
     if (screen === "phrases") return phrasebookView();
     if (screen === "path") {
       PM.path = pathModel();
-      var res = LoLearn.views.path(scr, PM, TT);
+      var res = Views.path(scr, PM, TT);
       if (PM.center) {
         /* first look: the first unfinished stop in trip order is in the middle. Every stone done means there is
            no current one, so the last one is used as the anchor (marked for one draw, its own geometry read,
@@ -1538,12 +1559,12 @@
           }
           if (mark) {
             mark.state = "now";
-            anchor = LoLearn.views.path(scr, PM, TT).nowY;
+            anchor = Views.path(scr, PM, TT).nowY;
             mark.state = "done";
           }
         }
         PM.scroll = Math.max(0, Math.min(res.height - res.view, anchor - Math.floor(res.view / 2)));
-        res = LoLearn.views.path(scr, PM, TT);
+        res = Views.path(scr, PM, TT);
       }
       PM.maxScroll = Math.max(0, res.height - res.view);
       drawUnitSign();
@@ -1574,7 +1595,7 @@
         m.line = { name: speakerName(cur.who, lesson), en: cur.en || "", zh: cur.zh || "" };
         m.voice = voiceOn() && cur.who !== "you";
       }
-      var out = LoLearn.views.scene(scr, m, TT);
+      var out = Views.scene(scr, m, TT);
       if (receiptOn()) out.push({ id: "receipt", r: drawReceipt() });
       /* a tall stage leaves paper under the speech box: the lesson's name, the total after a tip, and the rule */
       if (!m.choices.length && scr.H >= 250) {
@@ -1587,7 +1608,7 @@
       return out;
     }
     if (run.step === "drill") return drillView();
-    if (run.step === "done") return LoLearn.views.done(scr, { end: run.end, keys: run.keys, focus: run.focus }, TT);
+    if (run.step === "done") return Views.done(scr, { end: run.end, keys: run.keys, focus: run.focus }, TT);
     if (run.step === "photo") return photoView();
     return [];
   }
@@ -1612,6 +1633,7 @@
   }
   function paint() {
     if (!scr) return;
+    syncLeave();
     if (screen === "title") { titleSync(); targets = []; return; }
     if (titleCanvas || titleMenu) titleUnmount();
     var changed = scr.fit();
