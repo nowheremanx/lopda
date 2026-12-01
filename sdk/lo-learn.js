@@ -1,4 +1,4 @@
-/* lo-learn.js 0.2.0: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
+/* lo-learn.js 0.2.1: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
  *
  * Five parts, one file, no DOM outside a canvas and no PAD: the app keeps its own buttons and passes in plain models.
  *
@@ -37,7 +37,7 @@
  */
 var LoLearn = (function () {
   "use strict";
-  var VERSION = "0.2.0";
+  var VERSION = "0.2.1";
   var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -340,6 +340,14 @@ var LoLearn = (function () {
         kana: typeof FF.kana === "string" && FF.kana ? FF.kana : '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP","Noto Sans JP",sans-serif',
         han: typeof FF.han === "string" && FF.han ? FF.han : '"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif'
       };
+      /* a long press on the screen must not select text or open the iPhone's callout (0.2.1): the kit draws every
+         word itself, so nothing on the page is text to copy. Once per page, before the first drawing. */
+      if (typeof document !== "undefined" && document.head && document.createElement && !document.getElementById("lo-learn-css")) {
+        var css = document.createElement("style");
+        css.id = "lo-learn-css";
+        css.textContent = "html,body,canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}";
+        document.head.appendChild(css);
+      }
       var ctx = canvas.getContext("2d");
       var S = { W: 0, H: 0, u: 1, devW: 0, devH: 0, cssW: 0, cssH: 0, buf: null, img: null, px: null, fine: [] };
       var MASKS = {}, scratch = null, scratchCtx = null;
@@ -864,7 +872,47 @@ var LoLearn = (function () {
       return function () { return now() - t0 >= wait; };
     }
 
-    return { INK: INK, DARK: DARK, MID: MID, PAPER: PAPER, MIN_W: MIN_W, MIN_H: MIN_H, create: create, nav: nav, hit: hit, guard: guard };
+    /* a flick (0.2.1): a list let go while moving keeps going and slows down, like a phone's (owner, 2026-12-01: a
+       path stopped dead under the finger). Pure: the app passes the times and drives the frames.
+         var f = LoLearn.ui.fling();
+         down: f.down(y, t)   move: f.move(y, t)   up: f.up(y, t)   (y in screen pixels, t in ms)
+         each frame while f.moving(): pos = f.step(dt, pos, max)     a touch or a key: f.stop()
+       The speed is the finger's over its last 100 ms (none for a drag shorter than 24 ms, whose speed would be
+       noise; at most 3 px a ms); the list loses about a quarter of it every 100 ms and stops at either end or
+       under 0.02 px a ms. */
+    var FLING = { KEEP: 0.997, MIN: 0.02, START: 0.08, WINDOW: 100, SHORT: 24, MAX: 3 };
+    function fling() {
+      var track = [], v = 0;
+      function add(y, t) { track.push({ y: y, t: t }); if (track.length > 12) track.shift(); }
+      return {
+        down: function (y, t) { track = []; v = 0; add(y, t); },
+        move: function (y, t) { add(y, t); },
+        /* the list's speed when the finger lifts (against the finger: a finger going up scrolls down) */
+        up: function (y, t) {
+          add(y, t);
+          var last = track[track.length - 1], first = last, i;
+          for (i = track.length - 1; i >= 0 && last.t - track[i].t <= FLING.WINDOW; i--) first = track[i];
+          var dt = last.t - first.t, fv = dt >= FLING.SHORT ? (last.y - first.y) / dt : 0;
+          v = -Math.max(-FLING.MAX, Math.min(FLING.MAX, fv));
+          if (Math.abs(v) < FLING.START) v = 0;
+          return v;
+        },
+        /* where the list is dt ms later */
+        step: function (dt, pos, max) {
+          var d = Math.max(1, Math.min(64, dt || 16)), p = pos + v * d;
+          v *= Math.pow(FLING.KEEP, d);
+          if (p <= 0 || p >= max) { p = Math.max(0, Math.min(max, p)); v = 0; }
+          if (Math.abs(v) < FLING.MIN) v = 0;
+          return p;
+        },
+        moving: function () { return v !== 0; },
+        speed: function () { return v; },
+        stop: function () { v = 0; }
+      };
+    }
+
+    return { INK: INK, DARK: DARK, MID: MID, PAPER: PAPER, MIN_W: MIN_W, MIN_H: MIN_H, create: create, nav: nav, hit: hit, guard: guard,
+      fling: fling, FLING: FLING };
   })();
 
   /* ---------- views: one function a screen ----------
@@ -1035,7 +1083,8 @@ var LoLearn = (function () {
         return;
       }
       s.card(r);
-      var lh = 13, rows = r.h >= 30 ? Math.min(2, Math.max(1, lines.length)) : 1;
+      /* as many lines as the card holds (three on a 43 px card), so a long line is not cut while there is room */
+      var lh = 13, rows = Math.max(1, Math.min(3, lines.length, Math.floor((r.h - 4) / lh)));
       var y = r.y + Math.max(2, Math.floor((r.h - rows * lh) / 2)), shown = lines.slice(0, rows);
       if (!shown.length) shown = [""];
       if (lines.length > shown.length) shown[shown.length - 1] += "…";

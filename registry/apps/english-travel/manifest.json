@@ -4,16 +4,16 @@
   "name": "英语·旅游篇",
   "glyph": "旅",
   "category": "education",
-  "version": "1.0.0",
-  "description": "跟着一趟纽约之旅学英语：在咖啡店、餐厅和快餐店演一段对话，点一顿饭，再练这一课的词句。",
+  "version": "1.1.0",
+  "description": "跟着一趟纽约之旅学英语：从机场、地铁、酒店到吃饭、购物和小麻烦，六个单元，每课演一段对话，再练这一课的词句。",
   "i18n": {
     "zh": {
       "name": "英语·旅游篇",
-      "description": "跟着一趟纽约之旅学英语：在咖啡店、餐厅和快餐店演一段对话，点一顿饭，再练这一课的词句。"
+      "description": "跟着一趟纽约之旅学英语：从机场、地铁、酒店到吃饭、购物和小麻烦，六个单元，每课演一段对话，再练这一课的词句。"
     },
     "en": {
-      "name": "Travel",
-      "description": "Play each scene, order a meal and practise the phrases on a New York trip."
+      "name": "EN Trip",
+      "description": "English for a New York trip in six units: play each scene, then its phrases."
     }
   },
   "author": "Haowei Wu",
