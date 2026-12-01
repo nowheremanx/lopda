@@ -147,6 +147,20 @@ test("lost-deck app: clearing deck 1 opens deck 2 and keeps the best time", asyn
   assert.equal(p.data.save.best["1"].marks.length, 3);
 });
 
+test("lost-deck app: HOME is held only while a deck is being played (runtime 1.9.0 PAD.guard)", async () => {
+  const p = fakePad({}), guards = [];
+  p.pad.guard = (text) => { guards.push(text); };
+  const app = boot(APP, { pad: p.pad, seed: 3 });
+  await settle(); frames(app, 5);
+  assert.deepEqual(guards, [], "the title loses nothing");
+  const L = app.ctx.get("LD");
+  L.dbgStart(0); frames(app, 5);
+  assert.equal(guards[guards.length - 1], "这一层要从头再打", "a deck under way is guarded");
+  L.dbg().hooks.exit(); frames(app, 120);
+  await settle();
+  assert.equal(guards[guards.length - 1], null, "a cleared deck is saved, so the results let HOME go at once");
+});
+
 test("lost-deck app: a save from a newer version, or one that cannot be read, is never written over", async () => {
   const newer = { save: { v: 2, unlocked: 6, best: {}, tips: {}, future: true } };
   const p = await clearDeck(newer);

@@ -269,8 +269,17 @@
       }
     });
   }
+  /* The mis-tap guard (runtime 1.9.0, SPEC.md 6.10): a deck is only saved when it is cleared, so while one is being
+     played (and paused) the runtime's HOME must be held to leave; a tap shows the hint with this line under it.
+     Every other screen turns it off: nothing is lost there. Older runtimes have no PAD.guard and HOME leaves at once. */
+  var guardOn = false;
+  function guard(on) {
+    if (on === guardOn || typeof PAD === "undefined" || !PAD || typeof PAD.guard !== "function") return;
+    guardOn = on;
+    PAD.guard(on ? t("这一层要从头再打", "This deck would start over") : null);
+  }
   game.scene("title", {
-    enter: function () { music(LD.MUSIC.title); game.ambience(null); titleUnmount(); titleMount(); },
+    enter: function () { guard(false); music(LD.MUSIC.title); game.ambience(null); titleUnmount(); titleMount(); },
     update: function () {
       if (!titleMenu) return;
       var keys = ["up", "down", "a", "start"];
@@ -316,7 +325,7 @@
   /* ---------------- deck list ---------------- */
   var deckSel = 0;
   game.scene("decks", {
-    enter: function () { deckSel = Math.min(save.unlocked, LD.DECKS.length) - 1; music(LD.MUSIC.title); game.ambience(null); },
+    enter: function () { guard(false); deckSel = Math.min(save.unlocked, LD.DECKS.length) - 1; music(LD.MUSIC.title); game.ambience(null); },
     update: function () {
       var d = game.dir(), n = LD.DECKS.length;
       if (d.y) { deckSel = (deckSel + d.y + n) % n; sfx("tick"); }
@@ -359,7 +368,7 @@
   var deckIdx = 0;
   function startDeck(i) { deckIdx = i; game.go("brief", null, { to: 0 }); }
   game.scene("brief", {
-    enter: function () { this.t = 0; musicStop(); game.ambience("wind", 0.25); },
+    enter: function () { guard(false); this.t = 0; musicStop(); game.ambience("wind", 0.25); },
     update: function (dt) {
       this.t += dt;
       if (game.pressed("b")) { sfx("tap"); game.go("decks"); return; }
@@ -450,6 +459,7 @@
     enter: function () {
       var D = LD.DECKS[deckIdx];
       world = new LD.World(D, hooks);
+      guard(true);
       toast = null; toastT = 0; pending = null; endT = 0; bHeld = 0; bMoved = false; bArmed = false; aLock = true; touch = null;
       bigMsg = t("第{n}层 {name}", "DECK {n} {name}", { n: deckIdx + 1, name: dname(D) }); bigT = 2.2;
       music(D.boss ? LD.MUSIC.boss : LD.MUSIC.deck);
@@ -666,7 +676,7 @@
     game.go(D.boss ? "ending" : "results", null, { to: 0 });
   }
   game.scene("results", {
-    enter: function () { this.t = 0; music(LD.MUSIC.clear, { loop: false }); game.ambience(null); },
+    enter: function () { guard(false); this.t = 0; music(LD.MUSIC.clear, { loop: false }); game.ambience(null); },
     update: function (dt) {
       this.t += dt;
       if (this.t < 0.6) return;
@@ -698,7 +708,7 @@
     }
   });
   game.scene("dead", {
-    enter: function () { this.t = 0; game.ambience(null); },
+    enter: function () { guard(false); this.t = 0; game.ambience(null); },
     update: function (dt) {
       this.t += dt;
       if (this.t < 0.8) return;
@@ -714,7 +724,7 @@
     }
   });
   game.scene("ending", {
-    enter: function () { this.t = 0; music(LD.MUSIC.title); game.ambience(null); },
+    enter: function () { guard(false); this.t = 0; music(LD.MUSIC.title); game.ambience(null); },
     /* the lines come one by one; A, START or B first shows them all, and only then goes back to the title */
     update: function (dt) {
       this.t += dt;
