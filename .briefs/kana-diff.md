@@ -425,3 +425,13 @@ only claimed a difference in *which* face or size is asked for, not its pixels. 
 (build's block placement) is SAME: the third-of-the-spare-room shift is 0 at both sizes for kana's words — but it is
 the one row a screenshot pass should re-check on a taller window. (c) The 390×664 grid depends on
 `devicePixelRatio`: at dpr 2 it is `W = 195, H = 332`, still `H >= 280`, so V17/V19 keep their conclusions.
+
+## Decision (owner, 2026-12-01): a mix
+
+| Items | Decision |
+|---|---|
+| 1, 2, 3, 4, 6, 7, 9, 14 | Take lo-learn's look; kana changes (1-4 px shifts, key label centring, foot key position, body height, tap-to-hear scale, locked stone label). No opt-in. |
+| 8 | Rename kana's `noear` target id and T key to lo-learn's `noaudio` / `T.noAudio`; update tests/e2e-kana-cards.test.mjs. Wording stays 不方便听 / No audio. |
+| 5, 10, 11, 12, 13 | Keep kana's look through generic opt-in options of lo-learn 0.3.0 (absent = exactly 0.2.1 output, EN Trip unchanged), documented in lo-learn's header comment: match romaji scale threshold; build tile width/scale (scale 2 on a phone); build ask line kept on tall screens; build prompt romaji hint / T.lang. |
+
+Part D's allowed differences: exactly the "take lo-learn's look" items above plus lo-learn's intended 0.2.x changes.
