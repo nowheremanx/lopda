@@ -763,8 +763,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/kana-cards/index.html",
-      "sha256": "65c578a64583cfd94c437a198fcf0ae4b288f1d1ad0e9b0061b673547b5a1b33",
-      "bytes": 255914
+      "sha256": "d144a8b7e8c7d5e933e08855976c1d2d0b3edf1978ef4274b64fd56bf8f8e52c",
+      "bytes": 241366
     },
     {
       "spec": "lopda/1",
@@ -807,8 +807,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/english-travel/index.html",
-      "sha256": "58c9e6620bb0f8d00aeabcefad1a2de801521e848a440f49801d31252f2dfe90",
-      "bytes": 403827
+      "sha256": "c4fe189cfa395488681168b5a2ce168dbd639cc3eab84428be7a8447480f94e4",
+      "bytes": 391326
     },
     {
       "spec": "lopda/1",

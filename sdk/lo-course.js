@@ -56,17 +56,20 @@
  *                             "water" menu row stores "water" although it has no item)
  *   drills                    exercise types the course brings itself, {name: {make(ctx, item), check?(ex, i)}}:
  *                             a lesson's drill list may then ask {type: "tone", ...}, and build makes it through the
- *                             kit's own registry (scored), so a run counts it with the six built-in types; an
+ *                             kit's own registry (scored), so a run counts it with the six built-in types, and a
+ *                             missed one is asked again at the end (again hands the same item back to make); an
  *                             unknown type is still skipped (see Drill.build)
  *
  * The course data's third line (0.2.0): a line, phrase, option, wrong sentence or teach item may carry `py` (the
  * whole sentence's reading) and `seg` (its words in order, each [text, reading]; punctuation left out); a teach
  * item may carry `hook`, a mnemonic in the reader's own letters ("knee how"). Every object this library hands
- * back then carries what the data has: play.current's `py` and `line.py`, its choices' `py`; a drill's `py` for a
- * target shown big, `options[i].py` when the options are target texts, `tilesPy` for its order and fill tiles, and
- * `join: ""` for an order question whose tiles join with no space; a warm card's `py` and `hook`; and
- * Drill.phraseText's `py`. A profile with no `reading` (profiles.en) adds none of them, so an English course's
- * objects stay exactly what they were.
+ * back then carries what the data has: play.current's `py` and `line.py`, its choices' `py` and — after a
+ * mistake — the hint's `hintPy`; a drill's `py` for a target shown big, `options[i].py` when the options are
+ * target texts (a heard word's keys too), `tilesPy` for its order and fill tiles (the no-voice fill from a
+ * listening question included), and `join: ""` for an order question whose tiles join with no space; a warm
+ * card's `py` and `hook`; Drill.phraseText's `py`; and the phrasebook's own pinyin row, which app draws under
+ * each phrase that has one. A profile with no `reading` (profiles.en) adds none of them, so an English course's
+ * objects and screens stay exactly what they were.
  *
  * app reads a few more hooks for what belongs to one course alone (its prices, bill, receipt and dish names); see
  * its section below. When one is missing the app still works: no receipt, no money line, a plain item label.
@@ -226,7 +229,8 @@ var LoCourse = (function () {
                               never made (a "No, thanks") is left out, so `show` is the table as it really is.
            { kind: "end",    act }
           A line, an oops and a choice's keys carry `py` — the speech box's `line.py` and each key's own — when
-          the profile has a reading field and the course filled it in.
+          the profile has a reading field and the course filled it in; a question's hint keeps its reading in
+          `hintPy` once a mistake has shown it.
          `act` is the scene act in force ("" until a line names one), `talk` is true while the other person is
          speaking and `said` marks a sentence the learner has just said (a menu pick or a right answer). The app
          names the speaker from the lesson's cast; a choice's line is empty because the box says "you say".
@@ -449,7 +453,7 @@ var LoCourse = (function () {
         };
       }
       if (state.phase === "choice") {
-        return {
+        var ch = {
           kind: "choice", who: "you", act: state.act, talk: false, said: false,
           line: { en: "", zh: "" },
           choices: state.choices.map(function (c) {
@@ -459,6 +463,9 @@ var LoCourse = (function () {
           }),
           answer: state.right, hint: state.hint, wrong: state.wrongIndex
         };
+        /* the right sentence the box shows after a mistake ("you say") keeps its reading too */
+        if (P.reading && state.hint && state.line && state.line[P.reading]) ch.hintPy = state.line[P.reading];
+        return ch;
       }
       if (state.phase === "oops") {
         var o = state.oops || emptyLine();
@@ -569,7 +576,8 @@ var LoCourse = (function () {
 
      A course may bring its own types too (ext.drills, 0.2.0): an item of lesson.drill whose type is not one of the
      six is made by that type's own make(ctx, item) once its `check` is registered with the kit, so a run counts it
-     (see the header). An item of a type nobody knows is still skipped.
+     and a miss is asked again at the end (the exercise keeps the drill item, and again hands it back to make with
+     a fresh seed). An item of a type nobody knows is still skipped.
 
      API:
        Drill.build(lesson, seed, lang)   -> one exercise per item of lesson.drill, in order. `lang` picks the cast
@@ -583,6 +591,8 @@ var LoCourse = (function () {
        Drill.phraseText(lesson, phrase)  -> the {en, zh} sentence a phrase reviews from (`py` when the course has
                                             a reading).
        Drill.again(ex, lesson, seed, lang) -> the same type and target, asked afresh (for a mistake at the end).
+                                            A type the course brings (ext.drills) is rebuilt from the drill item
+                                            the exercise kept, through the course's own make, with the new seed.
        Drill.retry(list, lesson, seed, lang) -> [again() for each exercise in the list].
        Drill.session(lesson, seed, lang) -> a run whose misses are asked once more at the end:
            {current(), answer(ok), done(), count(), index(), misses()}
@@ -920,6 +930,8 @@ var LoCourse = (function () {
         pool.sort(function (a, b) { return Math.abs(a.length - word.length) - Math.abs(b.length - word.length); });
         var wrong = shuffle(ctx, pool.slice(0, Math.max(12, 3))).slice(0, 3);
         var c = pickList(ctx, word, shuffle(ctx, wrong), 3);
+        /* a heard word's keys are words too: each says how it sounds when the course's seg knows it */
+        if (P.reading) c.options.forEach(function (o) { var r = wordPy(ctx, o.text); if (r) o.py = r; });
         return {
           type: "listen", view: "pick", target: targetOf(target), ask: "askHear",
           big: "", say: word, autoSay: true, options: c.options, answer: c.answer
@@ -1052,13 +1064,20 @@ var LoCourse = (function () {
       };
     }
 
+    /* the course's own type (ext.drills) under this name, or null: {make(ctx, item), check?(ex, i)} */
+    function customDef(type) {
+      var defs = isObj(EXT.drills) ? EXT.drills : null;
+      var def = defs && typeof type === "string" && has(defs, type) ? defs[type] : null;
+      return isObj(def) && typeof def.make === "function" ? def : null;
+    }
+
     /* a type the course brings (ext.drills): registered with the kit the first time a lesson asks it, so its check
-       runs in the same session as the six built-in ones. A type no course knows is skipped, as it always was. */
+       runs in the same session as the six built-in ones. A type no course knows is skipped, as it always was. The
+       drill list's own item stays on the exercise, so again() can ask the same question afresh. */
     var EXT_REG = {};
     function custom(ctx, item) {
-      var defs = isObj(EXT.drills) ? EXT.drills : null;
-      var def = defs && has(defs, item.type) ? defs[item.type] : null;
-      if (!isObj(def) || typeof def.make !== "function") return null;
+      var def = customDef(item.type);
+      if (!def) return null;
       var check = typeof def.check === "function" ? def.check : pickCheck;
       var seen = EXT_REG[item.type];
       if (!seen || seen.make !== def.make || seen.check !== check) {
@@ -1066,8 +1085,10 @@ var LoCourse = (function () {
         EXT_REG[item.type] = { make: def.make, check: check };
       }
       var ex = def.make(ctx, item);
-      if (isObj(ex) && !ex.type) ex.type = item.type;
-      return isObj(ex) ? ex : null;
+      if (!isObj(ex)) return null;
+      if (!ex.type) ex.type = item.type;
+      ex.item = item;
+      return ex;
     }
 
     function build(lesson, seed, lang) {
@@ -1090,7 +1111,12 @@ var LoCourse = (function () {
     }
 
     function again(ex, lesson, seed, lang) {
-      if (!isObj(ex) || TYPES.indexOf(ex.type) < 0) return null;
+      if (!isObj(ex)) return null;
+      /* a type the course brings itself: the same drill item, a fresh seed, through the course's own make */
+      if (TYPES.indexOf(ex.type) < 0) {
+        if (!customDef(ex.type) || !isObj(ex.item)) return null;
+        return custom(context(lesson, seed, lang), ex.item);
+      }
       /* a review's question names its phrase, not a drill target: ask the same phrase afresh */
       if (ex.review) {
         var phrase = phraseOf(lesson, ex.target && ex.target.phrase);
@@ -2460,12 +2486,27 @@ var LoCourse = (function () {
       copy.big = word; copy.ask = "askWord"; copy.autoSay = false;
       return copy;
     }
-    return {
+    var tiles = ex.options.map(function (o) { return o.text; }), fill = {
       type: "fill", view: "fill", target: ex.target, reading: true,
       parts: splitGaps(line[P.target], [word]), gapWords: [word],
-      tiles: ex.options.map(function (o) { return o.text; }),
+      tiles: tiles,
       hint: line[P.gloss] || "", answer: word
     };
+    /* the tiles keep their reading, as a fill's always do: from the lesson's own segmentation */
+    if (P.reading) fill.tilesPy = tiles.map(function (w) { return lessonWordPy(lesson, w); });
+    return fill;
+  }
+  /* a word's reading in this lesson, from its lines' and phrases' own segmentation ("" when the course has none) */
+  function lessonWordPy(lesson, word) {
+    if (!P.reading || !lesson) return "";
+    var srcs = [], i;
+    (Array.isArray(lesson.lines) ? lesson.lines : []).forEach(function (l) { if (isObj(l)) srcs.push(l); });
+    (Array.isArray(lesson.phrases) ? lesson.phrases : []).forEach(function (p) { if (isObj(p)) srcs.push(p); });
+    for (i = 0; i < srcs.length; i++) {
+      var r = P.readingOf(word, srcs[i]);
+      if (r) return r;
+    }
+    return "";
   }
   function goQuiet() {
     if (!run) return;
@@ -3098,15 +3139,33 @@ var LoCourse = (function () {
     });
     return out;
   }
+  /* the pinyin row's size on this surface: lo-learn 0.5.0's LoLearn.ui.READ (a reading line is smaller than a
+     text line). An English course's readings are "" and none of this is drawn. */
+  function pySize() { return LoLearn.ui && LoLearn.ui.READ ? LoLearn.ui.READ.py : 10; }
+
+  /* a phrase's reading: its own, else its source line's when that line is the same sentence */
+  function phrasePy(p) {
+    if (!P.reading || !isObj(p)) return "";
+    if (typeof p[P.reading] === "string" && p[P.reading]) return p[P.reading];
+    var rec = PHRASE_OF[p.id], lines = rec && isObj(rec.lesson) && Array.isArray(rec.lesson.lines) ? rec.lesson.lines : [];
+    var line = lines[p.line];
+    if (isObj(line) && typeof line[P.reading] === "string" && line[P.reading] &&
+        String(line[P.target] || "") === String(p[P.target] || "")) return line[P.reading];
+    return "";
+  }
   function phrasebookRows() {
-    var col = scr.column(), tw = col.w - 12, rows = [], list = [], y = 0, n = 0;
+    var col = scr.column(), tw = col.w - 12, rows = [], list = [], y = 0, n = 0, PY = pySize();
     phraseGroups().forEach(function (g) {
       rows.push({ kind: "head", y: y, h: 18, text: tripName(g.unit.n) });
       y += 18;
       g.phrases.forEach(function (p) {
         var en = scr.wrap(String(p[P.target] || ""), tw, 1), zh = scr.wrap(String(p[P.gloss] || ""), tw, 1);
-        var h = 4 + Math.max(1, en.length) * 13 + (zh.length ? 3 + zh.length * 13 : 0) + 4;
-        rows.push({ kind: "phrase", y: y, h: h, p: p, en: en, zh: zh, i: n });
+        /* the reading under the target line: the phone font at READ.py, wrapped to the same column. A course
+           without one (an English course) leaves pyH 0 and the row exactly as it always was. */
+        var py = P.reading ? phrasePy(p) : "", pyL = py ? scr.fineWrap(py, tw, PY) : [];
+        var pyH = pyL.length ? pyL.length * PY + 1 : 0;
+        var h = 4 + Math.max(1, en.length) * 13 + pyH + (zh.length ? 3 + zh.length * 13 : 0) + 4;
+        rows.push({ kind: "phrase", y: y, h: h, p: p, en: en, zh: zh, py: pyL, pyH: pyH, i: n });
         list.push(p);
         y += h + 4;
         n++;
@@ -3137,11 +3196,15 @@ var LoCourse = (function () {
           return;
         }
         scr.card({ x: col.x, y: y, w: col.w, h: row.h });
-        var ty = y + 4, i;
+        var ty = y + 4, i, PY = pySize(), enH = Math.max(1, row.en.length) * 13;
         for (i = 0; i < row.en.length; i++) {
           if (ty + i * 13 + 13 > top && ty + i * 13 < bot) scr.text(scr.clip(row.en[i], col.w - 12, 1), col.x + 6, ty + i * 13, scr.INK, 1);
         }
-        var zy = ty + Math.max(1, row.en.length) * 13 + 3;
+        for (i = 0; i < row.py.length; i++) {
+          var pyy = ty + enH + 1 + i * PY;
+          if (pyy + PY > top && pyy < bot) scr.fineText(row.py[i], col.x + 6, pyy, scr.DARK, PY);
+        }
+        var zy = ty + enH + row.pyH + 3;
         for (i = 0; i < row.zh.length; i++) {
           if (zy + i * 13 + 13 > top && zy + i * 13 < bot) scr.text(scr.clip(row.zh[i], col.w - 12, 1), col.x + 6, zy + i * 13, scr.DARK, 1);
         }
@@ -3150,7 +3213,8 @@ var LoCourse = (function () {
         if (b > a) out.push({ id: "p" + row.i, r: { x: col.x, y: a, w: col.w, h: b - a } });
       });
     }
-    /* the head band over any card that scrolled up under it */
+    /* the head band over any card that scrolled up under it (and over the pinyin the fine layer drew there) */
+    scr.cover(0, 0, scr.W, head);
     scr.rect(0, 0, scr.W, head, scr.INK);
     var back = { x: col.x, y: 1, w: 26, h: 22 };
     scr.icon("back", back.x + 4, back.y + 6, scr.PAPER);
@@ -3233,6 +3297,7 @@ var LoCourse = (function () {
       };
       if (cur.kind === "choice") {
         m.line = { name: TXT.youSay, en: cur.hint || "", zh: "" };
+        if (P.reading && cur.hintPy) m.line.py = cur.hintPy;
         m.choices = cur.choices;
       } else if (cur.kind === "oops") {
         m.line = sceneLine(speakerName(cur.who, lesson), cur);

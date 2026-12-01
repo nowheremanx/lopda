@@ -1,6 +1,6 @@
 // sdk/lo-learn.js 0.5.0: the reading line, the hook, fineMeasure/fineText/fineWrap and the views that use them.
 // The screens are drawn on a fake canvas under node:vm. Views with no new field must still draw exactly what the
-// 0.4.0 copy at HEAD drew, so that copy is read through git at test time and the device pictures compared byte for
+// 0.4.0 copy at bd5271c5 drew, so that copy is read through git at test time and the device pictures compared byte for
 // byte (never assert.deepEqual on two pixel buffers: it walks every byte and hangs the run).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { ROOT } from "./helpers.mjs";
 
 const SRC = readFileSync(join(ROOT, "sdk", "lo-learn.js"), "utf8");
-const OLD_SRC = execFileSync("git", ["show", "HEAD:sdk/lo-learn.js"], { cwd: ROOT, encoding: "utf8" });
+const OLD_SRC = execFileSync("git", ["show", "bd5271c5:sdk/lo-learn.js"], { cwd: ROOT, encoding: "utf8" });
 const FONT = JSON.parse(readFileSync(join(ROOT, "sdk", "fonts", "lopix12.json"), "utf8"));
 
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -227,7 +227,7 @@ for (const [name, view, model] of CASES) {
 }
 
 test("0.5.0: without the new fields every changed view draws exactly what the 0.4.0 copy drew", () => {
-  assert.match(OLD_SRC, /lo-learn\.js 0\.4\.0/, "HEAD is the 0.4.0 block");
+  assert.match(OLD_SRC, /lo-learn\.js 0\.4\.0/, "bd5271c5 is the 0.4.0 block");
   for (const size of SIZES) for (const [name, view, model] of CASES) {
     const where = name + " " + size.join("x");
     /* no document: both copies draw their bitmap letters, so the comparison is the whole picture */

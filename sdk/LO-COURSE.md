@@ -116,10 +116,11 @@ nothing when the profile has no `reading`:
 | object | fields |
 |---|---|
 | `play.current` (a line, an oops) | `py` and `line.py` |
-| `play.current` (a question) | `choices[i].py`, each key's sentence |
-| `drill.build` / `drill.review` | `py` when the big text is the target (meaning), `options[i].py` when the options are target sentences (english), `tilesPy` for an order or a fill's tiles, and `join: ""` on an order whose tiles join with no space |
+| `play.current` (a question) | `choices[i].py`, each key's sentence; `hintPy` once a mistake shows the right sentence in the "you say" box |
+| `drill.build` / `drill.review` | `py` when the big text is the target (meaning), `options[i].py` when the options are target texts (english, and a heard word's keys), `tilesPy` for an order or a fill's tiles (the no-voice fill a listening question turns into included), and `join: ""` on an order whose tiles join with no space |
 | `LoCourse.warm` cards | `py` and `hook` |
 | `Drill.phraseText` | `py` |
+| the phrasebook (`LoCourse.app`) | the pinyin row under each phrase's target line, in the phone font at `LoLearn.ui.READ.py` |
 
 `LoCourse.app` hands the views those fields, and fills the hook into the app's `words[lang].hookLike` — write it as
 `"like \"{hook}\""` in English (`"knee how"` becomes `like "knee how"`) and `"像 \"{hook}\""` in Chinese; a course
@@ -150,8 +151,10 @@ LoCourse.app({
 
 `Drill.build` registers the type with `LoLearn.ex` (scored) the first time a lesson asks it, then makes the
 exercise through your `make`; `check` is optional and falls back to picking the right option index. The view is one
-of the kit's own, so `pick` is the usual choice. A drill item of a type nobody knows is skipped, as before, and an
-`again` at the end of a run knows only the six built-in types: a missed custom question is not asked twice.
+of the kit's own, so `pick` is the usual choice. The exercise keeps the drill list's own item, so a missed custom
+question is asked once more at the end of a run exactly like a built-in one: `Drill.again` / `retry` hand that item
+back to your `make` with a fresh seed (`ctx.rng` is new; `ctx.srcs` still holds the lesson's segmentations). A
+drill item of a type nobody knows is skipped, as before.
 
 ## ext: what only one course has
 

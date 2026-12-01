@@ -429,3 +429,152 @@ test("profiles.en: english-travel's own lessons gain no py, tilesPy, join or hoo
   assert.equal(zhCur.py, "nǐ hǎo", "the same line under profiles.zh does");
   LoCourse.setup({ profile: LoCourse.profiles.en });
 });
+
+/* ---------- 0.2.0 follow-up: the "you say" hint, a heard word's keys, and the course's own types again ---------- */
+
+test("play: a question's hint keeps its reading once a mistake shows it", () => {
+  zhSetup();
+  const state = LoCourse.play.start(ZH_LESSON, {}, 1);
+  LoCourse.play.answer(state, 0);
+  let cur = plain(LoCourse.play.current(state));
+  assert.equal(cur.kind, "choice");
+  assert.equal("hintPy" in cur, false, "no hint yet: the box is the name strip alone");
+
+  LoCourse.play.answer(state, cur.answer === 0 ? 1 : 0);
+  assert.equal(plain(LoCourse.play.current(state)).kind, "oops", "a wrong key shows its oops first");
+  LoCourse.play.answer(state, 0);
+  cur = plain(LoCourse.play.current(state));
+  assert.equal(cur.kind, "choice");
+  assert.equal(cur.hint, "我要一杯奶茶，少糖。", "the right sentence the box shows after a mistake");
+  assert.equal(cur.hintPy, "Wǒ yào yì bēi nǎichá, shǎo táng.", "and its reading travels with it");
+  assert.equal(cur.line.py, undefined, "the box itself is still empty: the app puts the hint in it");
+
+  /* the English course's choice carries no such key */
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+  const en = LoCourse.play.start({
+    lines: [
+      { who: "a", en: "Hello.", zh: "你好。" },
+      { who: "you", en: "One tea.", zh: "一杯茶。", wrong: [{ en: "Two teas.", zh: "两杯茶。" }] }
+    ]
+  }, {}, 1);
+  LoCourse.play.answer(en, 0);
+  let ec = plain(LoCourse.play.current(en));
+  LoCourse.play.answer(en, ec.answer === 0 ? 1 : 0);
+  LoCourse.play.answer(en, 0);
+  ec = plain(LoCourse.play.current(en));
+  assert.equal(ec.hint, "One tea.");
+  assert.equal("hintPy" in ec, false, "profiles.en adds nothing");
+});
+
+/* one lesson whose only question is a heard word, with its reading in the line's own segmentation */
+const LISTEN_ZH = {
+  id: "zl",
+  lines: [
+    { who: "clerk", zh: "请喝奶茶。", py: "Qǐng hē nǎichá.", en: "Please have a milk tea.",
+      seg: [["请", "qǐng"], ["喝", "hē"], ["奶茶", "nǎichá"]] },
+    { who: "you", zh: "我要一杯。", py: "Wǒ yào yì bēi.", en: "I would like one cup.",
+      seg: [["我", "wǒ"], ["要", "yào"], ["一杯", "yì bēi"]] }
+  ],
+  drill: [{ type: "listen", word: "奶茶" }]
+};
+
+test("drill: a heard word's keys say how they sound when the lesson's seg knows them", () => {
+  zhSetup();
+  const ex = plain(LoCourse.drill.build(LISTEN_ZH, 1)[0]);
+  assert.equal(ex.type, "listen");
+  const right = ex.options[ex.answer];
+  assert.equal(right.text, "奶茶", "the word heard is the right key");
+  assert.equal(right.py, "nǎichá", "and its reading is under it");
+  assert.ok(ex.options.every((o) => o.py), "every wrong key here is a word with a reading in the lesson");
+  ex.options.forEach((o) => assert.equal(o.py, { 奶茶: "nǎichá", 请: "qǐng", 喝: "hē", 我: "wǒ", 要: "yào", 一杯: "yì bēi" }[o.text], o.text));
+
+  /* a word the seg never carries keeps no py key: the same lesson, heard by a word from no segmentation */
+  const bare = {
+    id: "zl2",
+    lines: [
+      { who: "clerk", zh: "糖。", en: "Sugar.", py: "táng." },
+      { who: "you", zh: "请喝奶茶。", py: "Qǐng hē nǎichá.", en: "A milk tea.",
+        seg: [["请", "qǐng"], ["喝", "hē"], ["奶茶", "nǎichá"]] }
+    ],
+    drill: [{ type: "listen", word: "糖" }]
+  };
+  const bareEx = plain(LoCourse.drill.build(bare, 1)[0]);
+  const bareRight = bareEx.options[bareEx.answer];
+  assert.equal(bareRight.text, "糖");
+  assert.equal("py" in bareRight, false, "no seg knows 糖, so its key has no reading");
+  assert.ok(bareEx.options.filter((o) => o.text !== "糖").every((o) => o.py), "the words the seg knows still do");
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+/* one lesson for the course's own type: two tone questions, no built-in drill at all */
+const TONE_LESSON = {
+  id: "zt",
+  lines: [{ who: "clerk", zh: "妈。", py: "mā.", en: "Mum.", seg: [["妈", "mā"]] }],
+  drill: [{ type: "tone", word: "妈" }, { type: "tone", word: "马" }]
+};
+
+function toneDrill() {
+  return {
+    make: (ctx, item) => ({
+      type: "tone", view: "pick", ask: "askTone", big: item.word,
+      options: [{ text: "1" }, { text: "2" }], answer: 1
+    }),
+    check: (ex, i) => ({ ok: i === ex.answer, answer: ex.options[ex.answer].text })
+  };
+}
+
+test("drill: a course's own type is asked again and retried, rebuilt from its own drill item", () => {
+  zhSetup({ drills: { tone: toneDrill() } });
+  const list = LoCourse.drill.build(TONE_LESSON, 1);
+  assert.equal(list.length, 2);
+  const first = list[0];
+  assert.equal(first.big, "妈");
+  assert.deepEqual(plain(first.item), { type: "tone", word: "妈" }, "the exercise keeps the drill list's item");
+
+  const fresh = plain(LoCourse.drill.again(first, TONE_LESSON, 9, "zh"));
+  assert.ok(fresh, "a missed course question is asked again");
+  assert.equal(fresh.type, "tone");
+  assert.equal(fresh.big, "妈", "the same item, through the course's own make");
+  assert.deepEqual(plain(fresh.item), { type: "tone", word: "妈" });
+  assert.deepEqual(plain(C.LoLearn.ex.check(fresh, 1)), { ok: true, answer: "2" }, "the retry still answers");
+
+  assert.deepEqual(plain(LoCourse.drill.retry(list, TONE_LESSON, 9, "zh")).map((ex) => ex.big), ["妈", "马"],
+    "retry() asks each one afresh");
+
+  /* a run: the second question is missed, and the run grows by one, asking it again at the end */
+  const s = LoCourse.drill.session(TONE_LESSON, 1, "zh");
+  assert.equal(s.count(), 2);
+  s.answer(true);
+  s.answer(false);
+  assert.equal(s.count(), 3, "the miss is asked once more at the end");
+  const again = s.current();
+  assert.equal(again.type, "tone");
+  assert.equal(again.big, "马", "the question that was missed");
+  s.answer(true);
+  assert.equal(s.done(), true);
+  assert.equal(s.misses().length, 1);
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+test("drill: a course type no ext.drills carries is still skipped, and again() does not invent one", () => {
+  zhSetup();
+  assert.deepEqual(plain(LoCourse.drill.build(TONE_LESSON, 1)), [], "nobody knows 'tone'");
+  zhSetup({ drills: { tone: toneDrill() } });
+  const first = LoCourse.drill.build(TONE_LESSON, 1)[0];
+  zhSetup();
+  assert.equal(LoCourse.drill.again(first, TONE_LESSON, 9, "zh"), null, "the course no longer brings it");
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+/* item 2 lives inside app(): quiet() turns a listening question into a fill when the phone will not speak.
+   app() needs a canvas and a document, so there is no vm seam for it; this guard keeps the fallback's tiles'
+   readings from being dropped again (tests/english-travel.test.mjs proves the English screens are untouched). */
+test("app: a listening question's no-voice fill keeps its tiles' readings (source guard)", () => {
+  const code = stripComments(SRC);
+  assert.match(code, /fill\.tilesPy = tiles\.map\(function \(w\) \{ return lessonWordPy\(lesson, w\); \}\)/,
+    "quiet()'s fallback fill maps its tiles through the lesson's seg");
+  assert.match(code, /function lessonWordPy\(lesson, word\) \{[\s\S]*?P\.readingOf\(word, srcs\[i\]\)/,
+    "and looks each one up with P.readingOf");
+  assert.ok(code.indexOf("lessonWordPy(lesson, w)") < code.indexOf("function goQuiet()"),
+    "the fill is built in quiet(), before the no-audio session turns its questions over");
+});
