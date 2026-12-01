@@ -223,8 +223,18 @@ function isActStart(i) { return i === 0 || SONGS[i].act !== SONGS[i - 1].act; }
 function venueOf(i) { return SONGS[i].venue || "hall"; }
 
 /* ---------- boot ---------- */
+/* The mis-tap guard (runtime 1.9.0, SPEC.md 6.10): a tune is only scored and saved at its end, so while one is being
+   played (paused included) the runtime's HOME must be held to leave, and a tap shows the hint with this line under
+   it. Every other scene turns it off again; the story and the record are saved as they go. */
+var guardOn = false;
+function guard(on) {
+  if (on === guardOn || typeof PAD === "undefined" || !PAD || typeof PAD.guard !== "function") return;
+  guardOn = on;
+  PAD.guard(on ? T({ zh: "这首曲子要从头再来", en: "This tune would start over" }) : null);
+}
 game.scene("boot", {
   enter: function () {
+    guard(false);
     bandView.mode = "quiet"; bandView.status = null;
     game.go("title", null, { fade: false });
   },
@@ -345,6 +355,7 @@ function titlePick(i) {
 }
 game.scene("title", {
   enter: function () {
+    guard(false);
     titleBusy = false;
     game.musicStop();
     game.ambience(null);
@@ -441,6 +452,7 @@ async function runStory(a) {
 }
 game.scene("story", {
   enter: function (a) {
+    guard(false);
     storyView.i = a.i;
     storyView.speaker = "narr";
     storyView.mood = "calm";
@@ -503,6 +515,7 @@ var selectSel = 0, selectTop = 0, selectLock = 0, selectEncore = false;
 var ROW_H = 23, VIEW_ROWS = 4, LIST_Y = 20;
 game.scene("select", {
   enter: function (a) {
+    guard(false);
     selectEncore = !!(a && a.encore);
     selectSel = Math.max(0, Math.min(SONGS.length - 1, a && a.i != null ? a.i : profile.story));
     if (selectSel >= SONGS.length) selectSel = 0;
@@ -581,7 +594,7 @@ game.scene("select", {
 /* ---------- how to play ---------- */
 var howPage = 0, howLock = 0;
 game.scene("howto", {
-  enter: function () { howPage = 0; howLock = game.time + 0.2; game.musicStop(); bandVenue("hall"); },
+  enter: function () { guard(false); howPage = 0; howLock = game.time + 0.2; game.musicStop(); bandVenue("hall"); },
   update: function () {
     var canGo = game.time >= howLock;
     if (game.pressed("b")) { game.sfx("miss"); game.go("title"); return; }
@@ -973,6 +986,7 @@ function drawPause(g, P) {
 
 game.scene("play", {
   enter: function (a) {
+    guard(true);
     P = buildPlay(a.i, a.story, a.encore);
     P.caughtCool = 0;
     bandView.mode = a.retry ? "quiet" : "stage";
@@ -1372,6 +1386,7 @@ function resultOptions(stats, i, story) {
 }
 game.scene("result", {
   enter: function (a) {
+    guard(false);
     resultArgs = a;
     resultItems = resultOptions(a.stats, a.i, a.story);
     resultSel = 0;
@@ -1447,6 +1462,7 @@ game.scene("result", {
 var endingKey = "trueSong";
 game.scene("ending", {
   enter: function (a) {
+    guard(false);
     game.musicStop();
     endingKey = STORY.endingFor(profile.truth, a && a.stats);
     bandEnding(endingKey);
