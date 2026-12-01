@@ -834,7 +834,8 @@ Reference and AI prompt: `sdk/LO-GAME.md`.
 
 An app may keep its code in a `src/` folder next to `index.html` and include each file with
 `<script data-src="src/battle.js"></script>`. `node tools/bundle-app.mjs registry/apps/<id>` copies
-the file into the block verbatim. Paths are relative, start with `src/`, have no `..`, end in `.js`
+the file into the block, without its comments and spare whitespace (`tools/strip-js.mjs`; every token is kept, and
+comments that carry a licence or copyright stay whole). Paths are relative, start with `src/`, have no `..`, end in `.js`
 (story and data files too, e.g. `var STORY = {...};`), and the file must not contain `</script`.
 Reviewers read `src/`; the checker fails when `index.html` is not exactly what the tool builds,
 and the bundled code is scanned like any other app code. Only `index.html` ships; the 512 KB limit
