@@ -3162,8 +3162,9 @@ test("sound: a context the phone stopped is woken or replaced on the next touch,
   const { p, errors } = await page(t, { locale: "zh-CN" });
   await p.goto(base + "/runtime/", { waitUntil: "load" });
   await p.waitForFunction(() => window.LP && window.LP.S.db);
-  const tower = await readFile(join(ROOT, "registry/apps/paper-tower/index.html"), "utf8");
-  await runInRuntime(p, "paper-tower", tower);
+  /* a tune that loops and keys that do nothing else: a real game would answer them (paper-tower's x starts the climb,
+     which has had no music since 2.2.0, so the song stopped under the test whenever the title was ready in time) */
+  await runInRuntime(p, "tune", '<!doctype html><html><body><script>PAD.music.play({ bpm: 120, p1: "o4 l4 c e g e c e g >c" }, { loop: true });</script></body></html>');
   await p.keyboard.press("x");
   await p.waitForFunction(() => LP.chip.state().playing && LP.chip.beat() > 2);
   /* a check found it dead (its clock stood still): the next key replaces it, inside the key press */
