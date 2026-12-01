@@ -128,8 +128,8 @@ g.clear();return game;}
 return{VERSION:VERSION,TONES:TONES.slice(),font:font,INK:INK,DARK:DARK,MID:MID,PAPER:PAPER,BUTTONS:BUTTONS.slice(),create:create,sprite:sprite,sprites:sprites,tilemap:tilemap,camera:camera,rng:rng,fillLayout:fillLayout,containLayout:containLayout,clamp:clamp,lerp:lerp,approach:approach,t:t
 };})();
 </script>
-<script data-lo-title="0.3.0">
-/* lo-title.js 0.3.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+<script data-lo-title="0.3.1">
+/* lo-title.js 0.3.1: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
  *
  * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
  * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
@@ -170,7 +170,7 @@ return{VERSION:VERSION,TONES:TONES.slice(),font:font,INK:INK,DARK:DARK,MID:MID,P
  * Touch: a tap on the chosen word picks, a tap on a small word rolls to it (in a list, chooses it), a finger dragged
  * up or down turns a drum menu (a list does not drag).
  */
-var LoTitle=(function(){"use strict";var VERSION="0.3.0";var CODE=[[0xa3,0xad,0x7e],[0x7d,0x8a,0x58],[0x4a,0x5a,0x32],[0x1f,0x2a,0x14]];var ROLL_MS=130,SHAKE_MS=320,FLASH_MS=160,REASON_MS=1500;var B4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];var B8=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21
+var LoTitle=(function(){"use strict";var VERSION="0.3.1";var CODE=[[0xa3,0xad,0x7e],[0x7d,0x8a,0x58],[0x4a,0x5a,0x32],[0x1f,0x2a,0x14]];var ROLL_MS=130,SHAKE_MS=320,FLASH_MS=160,REASON_MS=1500;var B4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];var B8=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21
 ];function dither(x,y,level){return(B8[(y&7)*8+(x&7)]+0.5)/64<level;}
 var NOISE=(function(){var a=new Uint8Array(256*256),s=1337;for(var i=0;i<a.length;i++){s=(s*1103515245+12345)&0x7fffffff;a[i]=(s>>16)&255;}
 return a;})();function vnoise(x,y){var x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0;var u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);function g(i,j){return NOISE[((j&255)<<8)|(i&255)]/255;}
@@ -328,7 +328,8 @@ st.drag=null;}
 set(opts||{});canvas.style.touchAction="none";canvas.addEventListener("pointerdown",onDown);canvas.addEventListener("pointermove",onMoveP);canvas.addEventListener("pointerup",onUp);canvas.addEventListener("pointercancel",onCancel);addEventListener("resize",onResize);ready=true;syncVisibility();if(hasPaint())o.art.paint(o.art.px,0);layout();render(0,true);fullNext=false;if(hasPaint())kick();return{press:press,set:set,index:current,redraw:function(){if(dead)return;layout();fullNext=true;kick();},box:function(i){for(var k=hits.length-1;k>=0;k--){var r=hits[k];if(r.i!==i)continue;return{x:r.x0/dpr,y:r.y0/dpr,w:(r.x1-r.x0)/dpr,h:(r.y1-r.y0)/dpr};}
 return null;},destroy:destroy
 };}
-return{VERSION:VERSION,font:font,mount:mount};})();if(typeof window!=="undefined")window.LoTitle=LoTitle;
+function fontData(){return FONT;}
+return{VERSION:VERSION,font:font,fontData:fontData,mount:mount};})();if(typeof window!=="undefined")window.LoTitle=LoTitle;
 </script>
 <script data-lo-font="lopix12">
 /*
@@ -645,7 +646,9 @@ return{R:R,debugOn:false,ellipsis:ellipsis,text:text,right:right,header:header,f
 var S=null;function fresh(){var ing={};for(var i=0;i<DATA.ING_ORDER.length;i++)ing[DATA.ING_ORDER[i]]=0;ing.mushroom=4;ing.rice=2;ing.greens=2;var unlocked={};for(var d=0;d<DATA.DISH_ORDER.length;d++){if(DATA.DISHES[DATA.DISH_ORDER[d]].unlock==="base")unlocked[DATA.DISH_ORDER[d]]=true;}
 var npc={};for(var n=0;n<DATA.NPC_ORDER.length;n++)npc[DATA.NPC_ORDER[n]]=0;return{v:SAVE_VERSION,phase:"morning",day:1,money:80,rep:1,ap:2,weather:DATA.WEATHER_BY_DAY[0],ingredients:ing,menu:[],stock:{},demand:[],unlocked:unlocked,upgrades:{},npc:npc,staff:null,seen:{},flags:{},stats:{served:0,lost:0,earned:0,tips:0,days:0},rentPaid:0,debt:0,lastLedger:null
 };}
-var serviceLive=false;function save(){if(bootFailed||serviceLive)return;if(S)game.save(SAVE_KEY,S);}
+var serviceLive=false;function setServiceLive(on){serviceLive=on;if(typeof PAD!=="undefined"&&PAD&&typeof PAD.guard==="function")
+PAD.guard(on?game.t({zh:"今晚的营业会从头再来",en:"This evening would start over"}):null);}
+function save(){if(bootFailed||serviceLive)return;if(S)game.save(SAVE_KEY,S);}
 function seen(id){return!!(S&&S.seen[id]);}
 function mark(id){if(S){S.seen[id]=1;save();}}
 function flag(id){return!!(S&&S.flags[id]);}
@@ -959,9 +962,9 @@ return true;}
 return false;}
 function finishService(early){if(SERV.done)return;SERV.done=true;for(var i=0;i<SERV.customers.length;i++){var c=SERV.customers[i];if(c.state==="eat")payCustomer(c);else if(c.state!=="leave")lostCustomer(c,null);}
 var rep=Math.round(SERV.served/2)-SERV.lost;addRep(rep);SERV.repDelta=rep;S.phase="night";S.lastLedger={served:SERV.served,lost:SERV.lost,earned:SERV.earned,tips:SERV.tips,repDelta:rep,leftover:stockTotal(),early:!!early
-};S.stats.served+=SERV.served;S.stats.lost+=SERV.lost;S.stats.earned+=SERV.earned;S.stats.tips+=SERV.tips;serviceLive=false;save();var pending=SERV.storyQueue.filter(function(st){return!st.lost;});SERV.storyQueue=[];playStories(pending).then(function(){save();game.go("night");});}
+};S.stats.served+=SERV.served;S.stats.lost+=SERV.lost;S.stats.earned+=SERV.earned;S.stats.tips+=SERV.tips;setServiceLive(false);save();var pending=SERV.storyQueue.filter(function(st){return!st.lost;});SERV.storyQueue=[];playStories(pending).then(function(){save();game.go("night");});}
 game.scene("service",{enter:function(){var seats=tableCount();SERV={clock:1080,end:1320,seats:seats,sel:0,tables:new Array(seats).fill(null),queue:[],customers:[],schedule:buildSchedule(),spawnAt:0,served:0,lost:0,earned:0,tips:0,repDelta:0,satisfied:0,missed:0,busy:false,menuOpen:false,paused:false,pauseSel:0,done:false,storyQueue:[],fx:[],staffTimer:5,waiter:{x:120,y:144,fx:120,fy:144,tx:120,ty:144,t:1,action:""}
-};game.ambience(S.weather==="rain"?"rain":null,0.3);if(typeof playMusic==="function")playMusic("service");S.phase="service";serviceLive=false;save();serviceLive=true;},update:function(dt){if(!SERV||SERV.done)return;if(SERV.paused){if(game.repeat("up")||game.repeat("left")){SERV.pauseSel=(SERV.pauseSel+1)%2;game.sfx("move");}
+};game.ambience(S.weather==="rain"?"rain":null,0.3);if(typeof playMusic==="function")playMusic("service");S.phase="service";serviceLive=false;save();setServiceLive(true);},update:function(dt){if(!SERV||SERV.done)return;if(SERV.paused){if(game.repeat("up")||game.repeat("left")){SERV.pauseSel=(SERV.pauseSel+1)%2;game.sfx("move");}
 if(game.repeat("down")||game.repeat("right")){SERV.pauseSel=(SERV.pauseSel+1)%2;game.sfx("move");}
 if(game.pressed("a")){if(SERV.pauseSel===0){SERV.paused=false;game.sfx("tap");}
 else{game.sfx("tap");finishService(true);}

@@ -363,3 +363,29 @@ test("the title menu ignores B and locked 听曲 stays on the title", async () =
   assert.equal(z.get("titleMenu"), title);
   assert.equal(title.index(), 3);
 });
+
+/* ---------- the mis-tap guard (runtime 1.9.0, SPEC.md 6.10) ----------
+   Progress is only written at a stone, so HOME must be held while the run has moved on from it, and not otherwise. */
+test("HOME is guarded only while there is progress since the last save stone", async () => {
+  const z = await start();
+  const calls = [];
+  globalThis.PAD = { guard: (t) => { calls.push(t); } };
+  try {
+    const guard = () => (calls.length ? calls[calls.length - 1] : null);
+    await z.run(40);
+    assert.equal(guard(), null, "the title is never guarded");
+    await pick(z, 0);                     // 继续: the hero stands on the stone he saved at
+    await z.run(300);
+    assert.equal(z.get("ZT").state().map, "floor1");
+    assert.equal(guard(), null, "a continue that has not moved yet loses nothing");
+    z.get("hero.c += 1");                 // a step away from the stone
+    await z.run(40);
+    assert.match(guard(), /上次存档后的进度会丢|Progress since the last save/);
+    z.get("doSave()");                    // what a stone does
+    await z.run(40);
+    assert.equal(guard(), null, "a save stone ends the guard at once");
+    z.get("me.gold = (me.gold || 0) + 5");
+    await z.run(40);
+    assert.ok(guard(), "a change to the hero counts as progress");
+  } finally { delete globalThis.PAD; }
+});

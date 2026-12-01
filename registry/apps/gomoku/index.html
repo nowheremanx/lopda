@@ -387,7 +387,7 @@ var TXT={
     yours:'黑棋落子',thinking:'白棋思考中',tip:'点交叉点落子',tipsure:'点别处可换位置',tipover:'点重新开始再来一局',wins:'胜 ',
     win:'你赢了',lose:'你输了',draw:'平局',winnote:'五子连珠，漂亮。',losenote:'电脑连成五子。',drawnote:'棋盘已满。',
     myTurn:'你的回合',peerTurn:'对方的回合',waiting:'等对方…',sending:'发送中…',linked:'已连线',linking:'连接中…',offline:'断线了',notYet:'没连上',
-    reconnect:'重新连接',leave:'离开',menuTip:'点回到菜单',
+    reconnect:'重新连接',leave:'离开',guard:'这一局不会保存',guardLink:'离开会结束这场对战',menuTip:'点回到菜单',
     linkWin:'你赢了',linkLose:'对方赢了',linkWinnote:'五子连珠，漂亮。',linkLosenote:'对方连成五子。',linkDrawnote:'棋盘已满。',
     linkTip:'点交叉点落子',offlineTip:'点重新连接',
     why:{bye:'对方离开了',lost:'信号断了','other-app':'对方换了别的程序',timeout:'没找到对方',home:'这边离开了',cancelled:'连线取消了',denied:'没有允许连线',none:'这台掌机不能连线',busy:'已经有别的连线',big:'消息太长',other:'连线出了错'}},
@@ -395,7 +395,7 @@ var TXT={
     yours:'Your move',thinking:'White thinking',tip:'Tap a point',tipsure:'Tap elsewhere to move',tipover:'Restart for another',wins:'Wins ',
     win:'You win',lose:'You lose',draw:'Draw',winnote:'Five in a row. Nice.',losenote:'The computer made five.',drawnote:'The board is full.',
     myTurn:'Your turn',peerTurn:'Their turn',waiting:'Waiting…',sending:'Sending…',linked:'Linked',linking:'Connecting…',offline:'Disconnected',notYet:'No link',
-    reconnect:'Reconnect',leave:'Leave',menuTip:'Tap Menu',
+    reconnect:'Reconnect',leave:'Leave',guard:'This game is not saved',guardLink:'Leaving ends the match',menuTip:'Tap Menu',
     linkWin:'You win',linkLose:'They win',linkWinnote:'Five in a row. Nice.',linkLosenote:'The other side made five.',linkDrawnote:'The board is full.',
     linkTip:'Tap a point',offlineTip:'Tap Reconnect',
     why:{bye:'the other side left',lost:'the signal went',"other-app":'the other side switched apps',timeout:'nobody was found',home:'this side left',cancelled:'pairing was cancelled',denied:'the link was not allowed',none:'this handheld cannot link',busy:'another link is busy',big:'the message was too long',other:'the link failed'}}
@@ -689,6 +689,19 @@ function draw(){
   if(!b)return;
   ctx.fillStyle=C1;ctx.fillRect(0,0,L.W,L.H);
   drawTable();drawBoard();drawTop();drawBottom();
+  guardSync();
+}
+/* Mis-tap guard (runtime 1.9.0, SPEC.md 6.10): a game is never saved, only the win count, so while one is under way
+   the runtime's HOME must be held to leave, and a tap only shows the hint with our line under it. A radio match is
+   guarded from the moment it is linked: leaving ends it for both sides. Off on the menu and once a game is over. */
+var guardOn=null;
+function guardSync(){
+  if(typeof PAD==='undefined'||!PAD||typeof PAD.guard!=='function')return;
+  var playing=ov.classList.contains('hide')&&!over;
+  var g=null;
+  if(playing&&mode==='link'&&(linkOpen||moves.length))g=TXT.guardLink;
+  else if(playing&&mode==='solo'&&hist.length)g=TXT.guard;
+  if(g!==guardOn){guardOn=g;PAD.guard(g);}
 }
 var D=[[1,0],[0,1],[1,1],[1,-1]];
 function checkWin(x,y,v){
@@ -974,6 +987,7 @@ function showMenu(){
   updateButtons();
   ov.classList.remove('hide');
   titleMount();
+  guardSync();
 }
 /* the receiver of "sync" answers with the whole game (one message, or chunks of whole moves) */
 function sendAll(){

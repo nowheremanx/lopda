@@ -25,6 +25,14 @@ function fresh() {
  * flags) stay in memory until finishService writes the whole night at once, so
  * a save never lands half way through an evening (see the service scene). */
 var serviceLive = false;
+/* The same evening is the one stretch where a stray tap on HOME loses play: from runtime 1.9.0 (SPEC.md 6.10)
+ * HOME must be held while it runs, and a tap only shows the hint with this line under it.  The rest of the
+ * game saves as it goes, so nothing else is guarded. */
+function setServiceLive(on) {
+  serviceLive = on;
+  if (typeof PAD !== "undefined" && PAD && typeof PAD.guard === "function")
+    PAD.guard(on ? game.t({ zh: "今晚的营业会从头再来", en: "This evening would start over" }) : null);
+}
 function save() { if (bootFailed || serviceLive) return; if (S) game.save(SAVE_KEY, S); }
 function seen(id) { return !!(S && S.seen[id]); }
 function mark(id) { if (S) { S.seen[id] = 1; save(); } }
