@@ -212,9 +212,10 @@
     sc.draw(PEN, t, { talk: still ? null : talkNow(), act: act || "", show: show, picks: scenePicks() });
     return PIC;
   }
-  /* the notebook the drawings read: a branch's place (4-1's cup, 4-4's bag) and the unit's order */
+  /* the notebook the drawings read: Play's first value for every branch under the learner's saved picks, so a
+     cup or a bag and resolveShow agree even before the learner has answered the branch in this run */
   function scenePicks() {
-    if (run && run.play) return Play.picks(run.play);
+    if (run && run.play) return Play.resolvedPicks(run.play);
     var p = data.picks && data.picks.u4;
     return isObj(p) ? p : {};
   }
