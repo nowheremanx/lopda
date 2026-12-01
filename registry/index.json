@@ -746,7 +746,7 @@
         "..000..0....0...",
         ".........000...."
       ],
-      "version": "2.1.1",
+      "version": "2.2.0",
       "released": "2026-10-19",
       "updated": "2026-12-01",
       "description": "一课一课学平假名和片假名：认读、听音、配对、拼词，照着笔顺描红写字，每天复习到期的假名。",
@@ -763,8 +763,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/kana-cards/index.html",
-      "sha256": "c32ddd90b7f528e8a6ebaee4a73c216866b228dc7c0d872ee07be304418d1222",
-      "bytes": 198055
+      "sha256": "b5bee7aa832049dfdc162d3305bf69c90bccb7ba0d30592bc8d5d38466d15f6b",
+      "bytes": 231417
     },
     {
       "spec": "lopda/1",

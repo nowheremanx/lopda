@@ -1,4 +1,4 @@
-/* lo-learn.js 0.2.1: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
+/* lo-learn.js 0.3.0: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
  *
  * Five parts, one file, no DOM outside a canvas and no PAD: the app keeps its own buttons and passes in plain models.
  *
@@ -17,6 +17,26 @@
  * continue key also return a full-screen "anywhere" target, listed last, that hit() takes only when no other part
  * is under the point; pick offers a "noaudio" way out of a listening question; and LoLearn.ui.guard(ms) keeps a
  * tap from counting just after a screen changed.
+ *
+ * 0.3.0 is a pure addition, so an app on 0.2.1 draws exactly the same screens (same pixels, same targets). Two
+ * options come from the kana course:
+ *
+ *   opts.big        a second bitmap font for some characters, {cell: 16, glyphs: {ch: "width:base64"}} in the font
+ *                   block's own format (a 16-dot kana set today, a Hangul one later). A letter it has is used wherever
+ *                   it appears: the line is lineH(str) dots tall (the cell, 16, instead of lopix12's 13), it is typed
+ *                   in the phone's font even at scale 1, and its lopix12 letters drop 2 dots so the baselines meet.
+ *                   A key whose one-line text holds one of its letters takes kana's quarter-step scale (up to 2,
+ *                   0.25 down while it does not fit): a typed 16-dot kana is drawn at 1.25 on a 28-row key.
+ *   m.ex.look       the parts of kana's screens an app keeps, one object on the exercise it makes:
+ *                     keyScale2At  a one-line key's text goes to scale 2 from this row height (default 36; kana 28):
+ *                                  pick's grid and match's board (a label with a big letter uses the steps above)
+ *                     buildTiles   true draws kana's build screen: every tile the same width and height from the
+ *                                  line's own height, at scale 2 when the screen is wide or tall enough
+ *                     buildAsk     true draws the line that asks for the sentence above build's card on a screen
+ *                                  220 dots tall or more (T.askBuild, or T.askSeq for a sequence)
+ *                     buildLang    true picks build's prompt by the UI's language (T.lang === "en" ? ex.en : ex.zh)
+ *                                  and puts ex.romaji under it, as kana does
+ *                   A field absent is that screen's 0.2.1 layout, untouched.
  *
  * The letters come from the shared font block: lo-learn needs lo-title's data-lo-title block for its font block.
  * tools/bundle-app.mjs still writes that font block after the later of the lo-game and lo-title blocks; an app
@@ -37,7 +57,7 @@
  */
 var LoLearn = (function () {
   "use strict";
-  var VERSION = "0.2.1";
+  var VERSION = "0.3.0";
   var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -310,6 +330,24 @@ var LoLearn = (function () {
       return g;
     }
 
+    /* ---- a second bitmap font for some characters (opts.big) ----
+       A course whose own letters are not in lopix12 hands in {cell: 16, glyphs: {ch: "width:base64"}}, the same
+       entry format as the font block, cell rows of bits: the 16-dot kana of kana-cards today, a Hangul set later.
+       A character it has is used wherever it appears and nothing else changes; without opts.big both helpers are
+       quiet, so every screen keeps its 0.2.1 layout. */
+    function unpack(entry, h) {
+      var parts = entry.split(":"), w = parseInt(parts[0], 10), raw = atob(parts[1]), bits = [];
+      for (var b = 0; b < w * h; b++) bits.push((raw.charCodeAt(b >> 3) >> (7 - (b & 7))) & 1);
+      return { w: w, h: h, bits: bits };
+    }
+    /* the big font's glyph for ch, or null when it has none; cache is the surface's own (see ui.create), so two
+       surfaces with different big fonts never share a letter */
+    function bigGlyph(big, ch, cache) {
+      if (!big || !big.glyphs || !big.glyphs[ch]) return null;
+      if (!cache[ch]) cache[ch] = unpack(big.glyphs[ch], big.cell || 16);
+      return cache[ch];
+    }
+
     /* a closing mark may not start a line: the breaker pulls the piece before it down with the mark */
     var CLOSE = "，。！？、；：,.;:!?%)]}）】」』”’…";
     function isCJK(ch) { return ch.charCodeAt(0) >= 0x2e80; }
@@ -333,6 +371,8 @@ var LoLearn = (function () {
     function create(canvas, opts) {
       var o = opts || {};
       var font = o.font || (typeof LoTitle !== "undefined" && LoTitle.fontData ? LoTitle.fontData() : null);
+      /* the extra bitmap font for some characters, or null: every helper below stays on the 0.2.1 path without it */
+      var big = o.big || null, bigCache = {};   /* its letters, decoded once, never per frame */
       /* the faces fine text is typed in, a CSS font-family list each: a course may pass its own three; Latin is
          never a Japanese face by default, since the kit serves any course */
       var FF = o.fineFonts || {}, FINE = {
@@ -497,25 +537,42 @@ var LoLearn = (function () {
          buffer writes nothing (dither too), so the dotted road blinked in and out while scrolling (owner, iPhone, 0.1.1) */
       function dot(x, y, t) { x = Math.floor(x); y = Math.floor(y); if (x >= 0 && y >= 0 && x < S.W && y < S.H) S.buf[y * S.W + x] = t; }
 
+      /* a line's letters: the big font's letter where it has one, lopix12's otherwise */
+      function letter(ch) { return bigGlyph(big, ch, bigCache) || glyph(font, ch); }
+      /* does any character of the line use the big font (which sets the line's height)? */
+      function hasBig(str) {
+        if (!big) return false;
+        var chars = Array.from(String(str));
+        for (var i = 0; i < chars.length; i++) if (bigGlyph(big, chars[i], bigCache)) return true;
+        return false;
+      }
+      /* a line's height at scale s: lopix12's 13 dots, or the big font's cell (16) when the line holds one of its
+         letters; bigCard and the even build tiles are laid out with it */
+      function lineH(str, s) { return (hasBig(str) ? (big.cell || 16) : 13) * (s || 1); }
       function measure(str, s) {
         var k = s || 1, w = 0, chars = Array.from(String(str));
-        chars.forEach(function (ch) { w += (glyph(font, ch).w + 1) * k; });
+        chars.forEach(function (ch) { w += (letter(ch).w + 1) * k; });
         return chars.length ? w - k : 0;
       }
       function text(str, x, y, t, s, opts) {
         var k = s || 1, x0 = Math.round(x), cx = x0, o = opts || {}, dots = [];
+        var tall = hasBig(str), lh = lineH(str, k);
         /* fine letters need a document to type in; the tests' fake one has none, and get the dots. Scale 2 and up
-           is fine by default; at scale 1 the call has to ask ({fine: true}) */
-        var fine = typeof document !== "undefined" && !!document.createElement && (k >= 2 || o.fine) && String(str).trim() !== "";
+           is fine by default, a line holding a big letter at any scale (a single kana at scale 1 in kana-cards), and
+           at scale 1 the call may ask ({fine: true}) */
+        var fine = typeof document !== "undefined" && !!document.createElement && (k >= 2 || tall || o.fine) && String(str).trim() !== "";
         Array.from(String(str)).forEach(function (ch) {
-          var g = glyph(font, ch);
-          if (fine) dots.push({ g: g, bx: cx, by: y });
-          else stamp(g, cx, y, k, t);
+          var g = letter(ch);
+          /* in a 16-dot line a lopix12 letter drops 2 dots, so its baseline meets the big font's */
+          var gy = y + (tall && g.h < (big.cell || 16) ? 2 * k : 0);
+          if (fine) dots.push({ g: g, bx: cx, by: gy });
+          else stamp(g, cx, gy, k, t);
           cx += (g.w + 1) * k;
         });
         /* the dots are kept for flatten(), which turns the line back into them; the record is on whole LCD pixels,
-           as the dot path's rect() is */
-        if (fine) S.fine.push({ str: String(str), x: Math.floor(x0), y: Math.floor(y), w: Math.max(1, cx - k - x0), h: 13 * k, t: t, k: k, dots: dots });
+           as the dot path's rect() is. Its height is the line's own (16 dots with a big letter in it), because
+           mask() types the line to fill it */
+        if (fine) S.fine.push({ str: String(str), x: Math.floor(x0), y: Math.floor(y), w: Math.max(1, cx - k - x0), h: lh, t: t, k: k, dots: dots });
         return cx;
       }
       function center(str, x, w, y, t, s, opts) { text(str, x + Math.floor((w - measure(str, s)) / 2), y, t, s, opts); }
@@ -618,7 +675,7 @@ var LoLearn = (function () {
         if (s.off) {
           frame(r.x, r.y, r.w, r.h - 2, MID);
           dither(r.x + 1, r.y + 1, r.w - 2, r.h - 4, MID);
-          if (label) center(label, r.x, r.w, r.y + Math.floor((r.h - 2 - 13 * k) / 2), MID, k);
+          if (label) center(label, r.x, r.w, r.y + Math.floor((r.h - 2 - lineH(label, k)) / 2), MID, k);
           if (s.focus) corners(r, DARK);
           return;
         }
@@ -629,8 +686,9 @@ var LoLearn = (function () {
         rect(r.x, fy, r.w, fh + (sunk ? 0 : 2), INK);
         if (!inkFace) rect(r.x + 1, fy + 1, r.w - 2, fh - 2, s.wrong || s.right ? MID : PAPER);
         /* one pixel lower looks centred, as the rule under the face weighs on it; a tight face (under 5 spare rows)
-           goes without it, or a descender ("g", "y") sits on the rule */
-        var pad = fh - 13 * k, ty = fy + Math.floor(pad / 2) + (pad >= 5 ? 1 : 0);
+           goes without it, or a descender ("g", "y") sits on the rule. A line with an opts.big letter in it is
+           that font's height (lineH), so a 16-dot kana sits in the middle too */
+        var pad = fh - lineH(label || "", k), ty = fy + Math.floor(pad / 2) + (pad >= 5 ? 1 : 0);
         if (label) center(label, r.x, r.w, ty, inkFace ? PAPER : INK, k);
         /* the marks go over the label, and cover() keeps a fine label from painting over them in present() */
         if (s.right && fh >= 16) { icon("check", r.x + r.w - 15, fy + 4, INK); cover(r.x + r.w - 15, fy + 4, 10, 8); }
@@ -821,7 +879,7 @@ var LoLearn = (function () {
         get W() { return S.W; }, get H() { return S.H; }, get u() { return S.u; },
         get devW() { return S.devW; }, get cssW() { return S.cssW; },
         fit: fit, present: present, point: point, clear: clear, rect: rect, frame: frame, dither: dither, dot: dot,
-        measure: measure, text: text, center: center, scaleFor: scaleFor, clip: clip, wrap: wrap, corners: corners,
+        measure: measure, lineH: lineH, text: text, center: center, scaleFor: scaleFor, clip: clip, wrap: wrap, corners: corners,
         /* the parts of a wrapped sentence: piecesOf() splits text into words and CJK characters, layout() breaks
            those pieces (plus fixed-width blanks) into lines, for a view that draws a sentence with gaps in it */
         pieces: piecesOf, layout: layout,
@@ -926,6 +984,26 @@ var LoLearn = (function () {
 
     function words(T) { return T || {}; }
 
+    /* an exercise's optional look (m.ex.look; see the header): the parts of kana's screens an app keeps. Absent or
+       false leaves the 0.2.1 layout exactly as it was, so an app that never sets it sees no change. */
+    function lookOf(ex) { return isObj(ex && ex.look) ? ex.look : {}; }
+    /* the row height at which a one-line key's text goes to scale 2 (0.2.1's 36; the kana course's 28) */
+    function scale2At(look) {
+      return typeof look.keyScale2At === "number" && isFinite(look.keyScale2At) ? look.keyScale2At : 36;
+    }
+    /* the scale of a one-line key's text. A label of lopix12 letters takes scale 2 when it fits and the key is tall
+       enough (keyScale2At). A label holding a big-font letter (opts.big) is typed rather than blown up, so it takes
+       kana's quarter steps instead: as large as the key's height allows, up to 2, 0.25 down while it does not fit,
+       never under 1 — at a 28-row key a 16-dot kana is drawn at 1.25. Without opts.big every line is 13 dots, so this
+       is the plain rule and 0.2.1's output does not change. */
+    function keyScaleAt(s, text, w, h, thr) {
+      var lh = s.lineH(text, 1);
+      if (lh === 13) return s.measure(text, 2) <= w - 8 && h >= thr ? 2 : 1;
+      var k = Math.min(2, Math.floor((h - 8) / (lh * 0.86) * 4) / 4);
+      while (k > 1 && s.measure(text, k) > w - 8) k -= 0.25;
+      return Math.max(1, k);
+    }
+
     function topBar(s, m, out) {
       var col = s.column(), q = { x: col.x, y: 2, w: 22, h: 22 };
       s.icon("x", q.x + 6, q.y + 6, s.DARK);
@@ -949,9 +1027,11 @@ var LoLearn = (function () {
     function bigCard(s, r, big, small, hear) {
       s.card(r);
       /* a short card keeps the big line big and tucks the small line into its corner */
-      var tuck = small && big && Math.floor((r.h - 26) / 13) < 2 && Math.floor((r.h - 8) / 13) >= 2;
-      var smallH = small && !tuck ? 18 : 0, k = Math.max(1, Math.min(s.scaleFor(big, r.w - 12 - (tuck ? 2 * s.measure(small, 1) : 0), 7), Math.floor((r.h - 8 - smallH) / 13)));
-      var bh = big ? 13 * k : 0, y = r.y + Math.floor((r.h - bh - smallH) / 2);
+      /* lh: the big line's height at scale 1 — 13 dots of lopix12, or the cell of an extra font (opts.big) */
+      var lh = big ? s.lineH(big, 1) : 13;
+      var tuck = small && big && Math.floor((r.h - 26) / lh) < 2 && Math.floor((r.h - 8) / lh) >= 2;
+      var smallH = small && !tuck ? 18 : 0, k = Math.max(1, Math.min(s.scaleFor(big, r.w - 12 - (tuck ? 2 * s.measure(small, 1) : 0), 7), Math.floor((r.h - 8 - smallH) / lh)));
+      var bh = big ? lh * k : 0, y = r.y + Math.floor((r.h - bh - smallH) / 2);
       if (big) s.center(big, r.x, r.w, y, s.INK, k);
       if (small && tuck) s.text(small, r.x + r.w - 5 - s.measure(small, 1), r.y + r.h - 16, s.DARK, 1);
       else if (small) s.center(small, r.x, r.w, y + bh + 4, s.DARK, 1);
@@ -1097,7 +1177,7 @@ var LoLearn = (function () {
        English line and its speaker. A grid of five or six answers is three rows tall, sized to fit. */
     function pick(s, m, T) {
       T = words(T);
-      var out = [], ex = m.ex || {}, opts = ex.options || [], i, n = opts.length;
+      var out = [], ex = m.ex || {}, opts = ex.options || [], i, n = opts.length, look = lookOf(ex), s2 = scale2At(look);
       s.clear();
       topBar(s, m, out);
       var a = body(s, false), gap = 5;
@@ -1160,7 +1240,7 @@ var LoLearn = (function () {
       var gy = a.y + a.h - gridH;
       opts.forEach(function (o, j) {
         var b = { x: a.x + (j % 2) * (half + gap), y: gy + Math.floor(j / 2) * (bh + gap), w: half, h: bh };
-        var st = { scale: bh >= 36 && s.measure(o.text || "", 2) <= half - 8 ? 2 : 1, focus: focusOn(m, "opt" + j) };
+        var st = { scale: keyScaleAt(s, o.text || "", half, bh, s2), focus: focusOn(m, "opt" + j) };
         if (m.phase === "fb") { if (j === ex.answer) st.right = true; else if (j === m.sel) st.wrong = true; }
         s.choice(b, o.text, st);
         out.push({ id: "opt" + j, r: b });
@@ -1179,7 +1259,7 @@ var LoLearn = (function () {
     function match(s, m, T) {
       T = words(T);
       var ex = m.ex || {}, left = ex.left || [], right = ex.right || [];
-      var out = [], n = Math.max(left.length, right.length);
+      var out = [], n = Math.max(left.length, right.length), look = lookOf(ex), s2 = scale2At(look);
       s.clear();
       var a = body(s, false);
       a.y += 17; a.h -= 17;
@@ -1216,7 +1296,7 @@ var LoLearn = (function () {
           var lines = linesOf(o, c);
           if (b.h < KEY2) lines = [s.clip(o.text || "", bwc - 8, 1)];
           var done = m.matched && m.matched[id];
-          var st = { scale: b.h >= 36 && lines.length === 1 && s.measure(o.text || "", 2) <= bwc - 8 ? 2 : 1, focus: focusOn(m, id), lines: lines };
+          var st = { scale: lines.length === 1 ? keyScaleAt(s, o.text || "", bwc, b.h, s2) : 1, focus: focusOn(m, id), lines: lines };
           if (done) st.off = true;
           else if (m.wrong && m.wrong[id]) st.wrong = true;
           else if (m.selL === i && !c || m.selR === i && c) st.primary = true;
@@ -1245,14 +1325,26 @@ var LoLearn = (function () {
     }
 
     /* a sentence's tiles, the answer line, the bank and the check key.
-       m.ex: { tiles: [word...], seq: [word in the right order...], zh, en, hint, say }, m.placed: [tile indices] */
+       m.ex: { tiles: [word...], seq: [word in the right order...], zh, en, hint, romaji, say, look },
+       m.placed: [tile indices]. ex.look (see the header) may draw kana's build screen instead (buildTiles), keep the
+       ask line on a tall screen (buildAsk) and pick the prompt by the UI's language with the romaji (buildLang). */
     function build(s, m, T) {
       T = words(T);
-      var out = [], ex = m.ex || {}, placed = m.placed || [], col = s.column();
+      var out = [], ex = m.ex || {}, placed = m.placed || [], col = s.column(), look = lookOf(ex);
       var seq = (ex.seq || ex.chars || []).map(String), tiles = (ex.tiles || []).map(String);
       s.clear();
       topBar(s, m, out);
       var a = body(s, true), key = { x: col.x, y: s.H - s.bottomGap() - 22, w: col.w, h: 22 };
+      var lang = !!look.buildLang;
+      /* the prompt: without buildLang the sentence to build is asked in Chinese in both UIs (the English is the
+         answer) and the small line is ex.hint; buildLang names the meaning by the UI's language and puts the romaji
+         under it, as kana does */
+      var meaning = lang ? (ex.zh ? (T.lang === "en" ? ex.en : ex.zh) || "" : "") : (ex.zh || "");
+      var small = lang ? (meaning ? ex.romaji || "" : "") : (ex.hint || "");
+      var big = meaning || (lang ? ex.romaji : ex.big) || "";
+      /* the line asking for the sentence, on a screen tall enough to give it 17 rows (kana's rule) */
+      if (look.buildAsk && s.H >= 220) { a.y += ask(s, a, (ex.zh ? T.askBuild : T.askSeq) || ""); a.h -= 17; }
+      if (look.buildTiles) return buildEven(s, m, T, out, a, key, seq, tiles, placed, meaning, small, big);
       var gap = 3, k = s.H >= 280 ? 2 : 1, minH = 13 * k + 4, th = 13 * k + (s.H >= 220 ? 12 : 8);
       /* the answer line is laid out for the whole sentence, so the prompt card above it keeps its height while tiles
          are placed (owner, 2026-12-01: the card grew with the first word); the placed words are drawn in it */
@@ -1273,22 +1365,19 @@ var LoLearn = (function () {
       }
       fit(a.h);
       var rowH = th + gap, need = (line.rows + bank.rows) * rowH + 6;
-      /* the sentence to build is asked in Chinese in both UIs: the English is the answer (an English UI once showed
-         the very sentence to build) */
-      var meaning = ex.zh || "", small = ex.hint || "";
       var cardH = Math.max(0, Math.min(s.H >= 280 ? 84 : 64, a.h - need - 6));
       if (cardH < 22) cardH = 0;
       var y = a.y;
       if (cardH) {
-        bigCard(s, { x: a.x, y: y, w: a.w, h: cardH }, meaning || ex.big || "", meaning ? small : "", false);
+        bigCard(s, { x: a.x, y: y, w: a.w, h: cardH }, big, meaning ? small : "", false);
         y += cardH + 6;
-      } else if (meaning || ex.big) {
+      } else if (big) {
         /* no room for the card (six or seven tiles on the smallest screen): the prompt still shows, as one line over
            the tiles, and the tiles shrink for it. Without it the learner had no idea which sentence to build. */
         var ph = 16;
         fit(a.h - ph);
         rowH = th + gap;
-        s.text(s.clip(meaning || ex.big, a.w, 1), a.x, y + 1, s.INK, 1);
+        s.text(s.clip(big, a.w, 1), a.x, y + 1, s.INK, 1);
         y += ph;
       }
       /* the answer line: what was placed, on ruled slots (more rows only if extra words overflow the sentence's) */
@@ -1316,6 +1405,47 @@ var LoLearn = (function () {
         var used = placed.indexOf(j) >= 0;
         s.button(b, used ? "" : label, { off: used, focus: focusOn(m, "tile" + j) });
         /* a bank taller than the screen keeps the rows that fit: a course keeps its sentences short */
+        if (!used && b.y + b.h <= a.y + a.h) out.push({ id: "tile" + j, r: b });
+      });
+      var placedOK = placed.length > 0;
+      s.button(key, T.check, { primary: placedOK, off: !placedOK, focus: focusOn(m, "check") });
+      if (placedOK) out.push({ id: "check", r: key });
+      return finish(s, m, T, out);
+    }
+
+    /* kana's build screen (ex.look.buildTiles): every tile the same width and height, worked out from the line's own
+       height (16 dots with a 16-dot letter in it), at scale 2 when the screen is wide or tall enough, and the block
+       sat a third of the way down the room that is left. A tile the bank cannot show on the screen is drawn but is no
+       target, as in the other build; the marks after a check stay lo-learn's (a right sentence carries no ticks). */
+    function buildEven(s, m, T, out, a, key, seq, tiles, placed, meaning, small, big) {
+      var gap = 3, k = s.W >= 250 || s.H >= 280 ? 2 : 1;
+      var lh = s.lineH(tiles.join(""), 1);
+      var tw = lh * k + 12 - (lh - 12), th = lh * k + (s.H >= 220 ? 13 : 9) - (lh - 13);
+      var perRow = Math.max(1, Math.floor((a.w + gap) / (tw + gap)));
+      var bankRows = Math.ceil(tiles.length / perRow);
+      var lineRows = Math.max(1, Math.ceil(Math.max(placed.length, seq.length) / perRow));
+      var rest = lineRows * (th + gap) + 8 + bankRows * (th + gap) + 6;
+      var cardH = Math.max(30, Math.min(s.H >= 280 ? 84 : 64, a.h - rest - 6));
+      a.y += Math.max(0, Math.floor((a.h - cardH - 6 - rest) / 3));
+      var r = { x: a.x, y: a.y, w: a.w, h: cardH };
+      bigCard(s, r, big, meaning ? small : "", false);
+      var lineY = r.y + r.h + 6;
+      var slots = s.flow(placed.map(function () { return ""; }), { x: a.x, y: lineY, w: a.w }, tw, th, gap);
+      s.rect(a.x, lineY + lineRows * (th + gap), a.w, 1, s.INK);
+      placed.forEach(function (ti, i) {
+        var sr = slots[i];
+        if (!sr) return;
+        var st = { focus: focusOn(m, "slot" + i), scale: k };
+        if (m.phase === "fb" && !(m.fb && m.fb.ok) && String(tiles[ti]).toLowerCase() !== String(seq[i] === undefined ? "" : seq[i]).toLowerCase()) st.wrong = true;
+        s.choice(sr, tiles[ti], st);
+        if (m.phase !== "fb") out.push({ id: "slot" + i, r: sr });
+      });
+      var bankY = lineY + lineRows * (th + gap) + 6, bank = s.flow(tiles, { x: a.x, y: bankY, w: a.w }, tw, th, gap);
+      tiles.forEach(function (label, j) {
+        var b = bank[j];
+        if (!b) return;
+        var used = placed.indexOf(j) >= 0;
+        s.choice(b, used ? "" : label, { off: used, scale: k, focus: focusOn(m, "tile" + j) });
         if (!used && b.y + b.h <= a.y + a.h) out.push({ id: "tile" + j, r: b });
       });
       var placedOK = placed.length > 0;

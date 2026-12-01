@@ -10685,6 +10685,7 @@ test("kana-cards: browse both kana scripts, read Japanese aloud when supported, 
   await until(p, async () => /say \(ja\): あ/.test(await p.textContent("#log")), "the new kana is spoken");
   /* the next kana within the runtime's one-second limit still speaks: the app waits out the second instead of
      taking the refusal for a phone with no Japanese voice (a tap on "tap to hear" said nothing on the iPhone) */
+  await f.waitForFunction(() => window.__kana.learn().mayTap !== false);
   await f.evaluate(() => {
     const t = window.__kana.targets().find((x) => x.id === "next"), c = document.querySelector("canvas.learn"), r = c.getBoundingClientRect();
     const o = { clientX: r.left + t.x + t.w / 2, clientY: r.top + t.y + t.h / 2, bubbles: true, pointerId: 1 };
@@ -10801,12 +10802,16 @@ test("kana-cards: a missed lesson question shows the answer, comes back at the e
   await ppKanaTitleItem(p, 0);
   await f.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
   await p.locator('#pad [data-b="a"]').click();
-  const tapTarget = (id) => f.evaluate((want) => {
-    const t = window.__kana.targets().find((x) => x.id === want), c = document.querySelector("canvas.learn"), r = c.getBoundingClientRect();
-    const o = { clientX: r.left + t.x + t.w / 2, clientY: r.top + t.y + t.h / 2, bubbles: true, pointerId: 1 };
-    c.dispatchEvent(new PointerEvent("pointerdown", o)); c.dispatchEvent(new PointerEvent("pointerup", o));
-  }, id);
   await f.waitForFunction(() => window.__kana.learn().mode === "lesson");
+  /* a tap right after the screen changed does not count (lo-learn's 400 ms guard): wait for it, as a learner would */
+  const tapTarget = async (id) => {
+    await f.waitForFunction((want) => window.__kana.learn().mayTap !== false && window.__kana.targets().some((t) => t.id === want), id);
+    return f.evaluate((want) => {
+      const t = window.__kana.targets().find((x) => x.id === want), c = document.querySelector("canvas.learn"), r = c.getBoundingClientRect();
+      const o = { clientX: r.left + t.x + t.w / 2, clientY: r.top + t.y + t.h / 2, bubbles: true, pointerId: 1 };
+      c.dispatchEvent(new PointerEvent("pointerdown", o)); c.dispatchEvent(new PointerEvent("pointerup", o));
+    }, id);
+  };
   await tapTarget("next");
   await tapTarget("next");
   const ex = await f.evaluate(() => window.__kana.learn());
@@ -10819,7 +10824,7 @@ test("kana-cards: a missed lesson question shows the answer, comes back at the e
   assert.deepEqual([fb.fb.ok, fb.fb.title, fb.fb.line], [false, "Answer: ", "あ = a"], "the miss shows the right answer");
   assert.equal(fb.total, total + 1, "the missed question comes back once at the end");
   /* only the answer bar's key, and the screen around it (a tap anywhere goes on, owner 2026-11-30), answer now */
-  assert.deepEqual(await f.evaluate(() => window.__kana.targets().map((t) => t.id)), ["anywhere", "next"], "only going on answers now");
+  assert.deepEqual(await f.evaluate(() => window.__kana.targets().map((t) => t.id)), ["next", "anywhere"], "only going on answers now");
   await tapTarget("next");
   assert.equal(await f.evaluate(() => window.__kana.learn().phase), "ask", "the key moves on");
 
