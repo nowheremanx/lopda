@@ -250,6 +250,7 @@ function titlePick(i) {
 }
 var titleScene = game.scene("title", {
   enter: function () {
+    backTo(false);
     S.mode = "title";
     resetRun(false);
     S.pose = "look";
@@ -264,7 +265,7 @@ var titleScene = game.scene("title", {
     for (var i = 0; i < keys.length; i++) if (game.pressed(keys[i])) { titleMenu.press(keys[i]); return; }
   },
   draw: drawTitlePicture,
-  exit: titleUnmount
+  exit: function () { titleUnmount(); backTo(true); }
 });
 
 /* ---------------- climb ---------------- */
@@ -663,6 +664,25 @@ function snapToBase() {
   S.dust = [];
 }
 
+/* ---------------- ◂ (runtime 1.9.0, SPEC.md 6.10, UI.md 8.1) ----------------
+   The title does not take ◂, so there it closes the app; the handbook opened from the title goes back to it. On the
+   mountain ◂ opens the pause menu, as START does, and ◂ in the menu or the handbook goes to the title. A summit is
+   saved when it is reached and a push is meant to roll back, so HOME is never held. */
+var backOn = false;
+function backTo(on) {
+  if (typeof PAD === "undefined" || !PAD || typeof PAD.guard !== "function" || on === backOn) return;
+  backOn = on;
+  if (on) PAD.on("back", onBack); else PAD.off("back", onBack);
+}
+function onBack() {
+  if (S.gallerySaving) return;                       /* the notes dialog is up */
+  if (S.mode === "title") { if (game.top() === galleryScene) { SFX.click(game); game.pop(); } return; }
+  if (S.menuOpen || game.top() === galleryScene || S.mode === "fall" || S.mode === "quote") {
+    SFX.click(game); game.go("title"); return;
+  }
+  openMenu();
+}
+
 /* ---------------- menu and gallery ---------------- */
 function openMenu() {
   if (S.mode === "fall" || S.mode === "quote") return;
@@ -723,8 +743,9 @@ game.scene("menu", {
   }
 });
 
-game.scene("gallery", {
+var galleryScene = game.scene("gallery", {
   enter: function () {
+    backTo(true);
     S.galleryList = QS.seenList(S);
     S.galleryIndex = 0;
     S.galleryStatus = null;
@@ -732,7 +753,7 @@ game.scene("gallery", {
     S.galleryDone = 0;
     S.calm = true;
   },
-  exit: function () { S.calm = false; },
+  exit: function () { S.calm = false; if (S.mode === "title") backTo(false); },
   update: function (dt) {
     S.time = game.time;
     if (S.gallerySaving) return;

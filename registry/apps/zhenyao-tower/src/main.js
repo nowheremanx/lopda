@@ -347,6 +347,23 @@ function guardSync() {
   }
   var text = want ? titleText("上次存档后的进度会丢", "Progress since the last save will be lost") : null;
   if (text !== guardOn) { guardOn = text; PAD.guard(text); }
+  /* ◂ (UI.md 8.1): nothing on the title (◂ closes the app); on a map the field menu while progress would be lost,
+     the title otherwise or from that menu; the title from the end roll and the practice fights. A real fight does
+     not take ◂: it is short, and the runtime then wants ◂ held like HOME. */
+  backTo(where === "map" ? mapBack : where === "credits" || (where === "battle" && !realFight) ? toTitle : null);
+}
+var backFn = null;
+function onBack() { if (backFn) backFn(); }
+function backTo(fn) {
+  if (!fn === !backFn) { backFn = fn; return; }
+  backFn = fn;
+  if (fn) PAD.on("back", onBack); else PAD.off("back", onBack);
+}
+function toTitle() { if (where === "title") return; fm = null; game.sfx("tap"); game.go("title", null, { to: LoGame.INK }); }
+function mapBack() {
+  if (where !== "map" || busy) return;                  /* a dialogue or a cutscene is on: it ends on its own */
+  if (!fm && guardOn) fmOpen();
+  else toTitle();
 }
 
 function doSave() {

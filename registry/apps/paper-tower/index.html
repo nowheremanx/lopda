@@ -132,8 +132,8 @@ return{VERSION:VERSION,TONES:TONES.slice(),font:font,INK:INK,DARK:DARK,MID:MID,P
 </script>
 <!-- The shared title screen (sdk/lo-title.js). The bundler fills it, and places the shared font block after the
      later of the lo-game and lo-title blocks; this is the order sdk/LO-TITLE.md shows. -->
-<script data-lo-title="0.3.0">
-/* lo-title.js 0.3.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+<script data-lo-title="0.3.1">
+/* lo-title.js 0.3.1: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
  *
  * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
  * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
@@ -174,7 +174,7 @@ return{VERSION:VERSION,TONES:TONES.slice(),font:font,INK:INK,DARK:DARK,MID:MID,P
  * Touch: a tap on the chosen word picks, a tap on a small word rolls to it (in a list, chooses it), a finger dragged
  * up or down turns a drum menu (a list does not drag).
  */
-var LoTitle=(function(){"use strict";var VERSION="0.3.0";var CODE=[[0xa3,0xad,0x7e],[0x7d,0x8a,0x58],[0x4a,0x5a,0x32],[0x1f,0x2a,0x14]];var ROLL_MS=130,SHAKE_MS=320,FLASH_MS=160,REASON_MS=1500;var B4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];var B8=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21
+var LoTitle=(function(){"use strict";var VERSION="0.3.1";var CODE=[[0xa3,0xad,0x7e],[0x7d,0x8a,0x58],[0x4a,0x5a,0x32],[0x1f,0x2a,0x14]];var ROLL_MS=130,SHAKE_MS=320,FLASH_MS=160,REASON_MS=1500;var B4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];var B8=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21
 ];function dither(x,y,level){return(B8[(y&7)*8+(x&7)]+0.5)/64<level;}
 var NOISE=(function(){var a=new Uint8Array(256*256),s=1337;for(var i=0;i<a.length;i++){s=(s*1103515245+12345)&0x7fffffff;a[i]=(s>>16)&255;}
 return a;})();function vnoise(x,y){var x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0;var u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);function g(i,j){return NOISE[((j&255)<<8)|(i&255)]/255;}
@@ -332,7 +332,8 @@ st.drag=null;}
 set(opts||{});canvas.style.touchAction="none";canvas.addEventListener("pointerdown",onDown);canvas.addEventListener("pointermove",onMoveP);canvas.addEventListener("pointerup",onUp);canvas.addEventListener("pointercancel",onCancel);addEventListener("resize",onResize);ready=true;syncVisibility();if(hasPaint())o.art.paint(o.art.px,0);layout();render(0,true);fullNext=false;if(hasPaint())kick();return{press:press,set:set,index:current,redraw:function(){if(dead)return;layout();fullNext=true;kick();},box:function(i){for(var k=hits.length-1;k>=0;k--){var r=hits[k];if(r.i!==i)continue;return{x:r.x0/dpr,y:r.y0/dpr,w:(r.x1-r.x0)/dpr,h:(r.y1-r.y0)/dpr};}
 return null;},destroy:destroy
 };}
-return{VERSION:VERSION,font:font,mount:mount};})();if(typeof window!=="undefined")window.LoTitle=LoTitle;
+function fontData(){return FONT;}
+return{VERSION:VERSION,font:font,fontData:fontData,mount:mount};})();if(typeof window!=="undefined")window.LoTitle=LoTitle;
 </script>
 <script data-lo-font="lopix12">
 /*
@@ -782,7 +783,9 @@ if(titleAuto&&pick.key!=="auto"){var ok=await game.choose([t("读这个存档","
 S=pick.v;saveAuto();busy=false;goPlay();return;}
 if(act==="help"){titleShow(false);await helpPages();busy=false;titleShow(true);if(titleMenu)titleMenu.redraw();return;}
 busy=false;}
-game.scene("title",{enter:function(){S=null;busy=false;titleAuto=null;titleMeta=null;music("title");game.ambience(null);titleUnmount();titleMount();loadRun("auto").then(function(v){titleAuto=v;titleRefresh();});game.load("meta").then(function(v){titleMeta=v;titleRefresh();},function(){unreadable();titleRefresh();});},update:function(){if(busy||!titleMenu)return;var keys=["up","down","left","right","a","start"];for(var i=0;i<keys.length;i++)if(game.pressed(keys[i])){titleMenu.press(keys[i]);return;}
+var backOn=false,fighting=false,ending=false;function backTo(on){if(typeof PAD==="undefined"||typeof PAD.guard!=="function"||on===backOn)return;backOn=on;if(on)PAD.on("back",onBack);else PAD.off("back",onBack);}
+function onBack(){if(!S||fading||fighting||(game.top()===playScene&&busy))return;if(ending&&endingPhase!=="done")return;if(!ending)saveAuto();busy=false;game.sfx("tap");music("title");game.ambience(null);goFade("title");}
+game.scene("title",{enter:function(){backTo(false);fighting=false;ending=false;S=null;busy=false;titleAuto=null;titleMeta=null;music("title");game.ambience(null);titleUnmount();titleMount();loadRun("auto").then(function(v){titleAuto=v;titleRefresh();});game.load("meta").then(function(v){titleMeta=v;titleRefresh();},function(){unreadable();titleRefresh();});},update:function(){if(busy||!titleMenu)return;var keys=["up","down","left","right","a","start"];for(var i=0;i<keys.length;i++)if(game.pressed(keys[i])){titleMenu.press(keys[i]);return;}
 },draw:function(g){g.clear(g.PAPER);},exit:function(){titleUnmount();}
 });function bandsCalm(){return!S||busy||fading||game.top()!==playScene;}
 function goFade(name,args,o){fading=true;o=o||{};o.fade=true;return game.go(name,args,o).then(function(){fading=false;});}
@@ -797,7 +800,7 @@ function facingTile(){var d=DIRS[p.dir];return{x:S.x+d[0],y:S.y+d[1]};}
 function tileText(ch,x,y){if(ch==="#")return null;if(ch==="%")return t("墙上有折缝。","A seam in the wall.");if(D.isMonster(ch)||ch==="z"||ch==="Z"){var m=R.monsterFor(S,ch);return m?tname(m.name):null;}
 if(D.isDoor(ch))return t("用钥匙开门。","Open it with a key.");if(ch==="m")return t("墨铺。按 A 交易。","Ink shop. A to trade.");if(ch==="n")return t("有人。按 A 说话。","Someone. A to talk.");if(ch==="f")return t("一眼墨泉。","An ink spring.");if(ch==="L")return t("长明灯。","The Everlamp.");if(D.isStair(ch))return ch===">"?t("上一页。","Up a page."):t("下一页。","Down a page.");return null;}
 function heldDir(){var dirs=["up","down","left","right"];if(p.lastDir&&game.btn(p.lastDir))return p.lastDir;for(var i=0;i<dirs.length;i++)if(game.btn(dirs[i]))return dirs[i];return null;}
-var playScene=game.scene("play",{enter:function(){busy=false;syncHeroBase();toastT=0;toastMsg=null;banner=D.FLOOR_NAMES[S.floor-1];bannerT=1.8;music(null);setAmbience(S.floor);if(!S.flags.intro){S.flags.intro=true;saveAuto();busy=true;bannerT=0;game.say([t("你是阿折，纸塔的送信人。爬上十二页，把灭了的灯点回来。","You are A Zhe, a courier. Climb twelve pages, relight the lamp."),t("方向键走，A 开门、说话、打怪。START 菜单，SELECT 摸身边的折缝。","Arrows walk. A opens and fights. START menu. SELECT feels a wall."),t("打之前先看损耗；倒下只回到本页入口。详细玩法在菜单「说明」。","Cost first; a fall sends you to this page's start. More: How to play.")
+var playScene=game.scene("play",{enter:function(){backTo(true);busy=false;syncHeroBase();toastT=0;toastMsg=null;banner=D.FLOOR_NAMES[S.floor-1];bannerT=1.8;music(null);setAmbience(S.floor);if(!S.flags.intro){S.flags.intro=true;saveAuto();busy=true;bannerT=0;game.say([t("你是阿折，纸塔的送信人。爬上十二页，把灭了的灯点回来。","You are A Zhe, a courier. Climb twelve pages, relight the lamp."),t("方向键走，A 开门、说话、打怪。START 菜单，SELECT 摸身边的折缝。","Arrows walk. A opens and fights. START menu. SELECT feels a wall."),t("打之前先看损耗；倒下只回到本页入口。详细玩法在菜单「说明」。","Cost first; a fall sends you to this page's start. More: How to play.")
 ],{name:t("纸塔","Paper Tower")}).then(function(){busy=false;});}
 },update:function(dt){if(!S)return;S.time+=dt;if(bannerT>0)bannerT-=dt;if(toastT>0)toastT-=dt;if(p.holdT>0)p.holdT-=dt;if(busy)return;if(p.moving){advanceMove(dt);return;}
 var d=game.dir();if(d.x||d.y){p.autoPath=null;p.autoAct=null;p.lastDir=d.y?(d.y<0?"up":"down"):(d.x<0?"left":"right");if(tryMove(p.lastDir))p.holdT=0;else p.holdT=0.12;return;}
@@ -839,7 +842,7 @@ if(ch==="L"){reachLamp();return;}
 }
 async function goFloor(delta){if(delta>0&&S.floor>=12)return;if(delta<0&&S.floor<=1)return;sfx("page");busy=true;await game.fade("out",0.16);var moved=delta>0?R.nextFloor(S):R.prevFloor(S);if(!moved){await game.fade("in",0.16);busy=false;return;}
 saveAuto();await game.go("play",null,{fade:false});busy=true;await game.fade("in",0.16);busy=false;}
-async function fightAt(x,y,ch){busy=true;var m=R.monsterFor(S,ch);if(m&&!S.flags["seen:"+ch])S.flags["seen:"+ch]=true;var res=await game.push("battle",{ch:ch,x:x,y:y});busy=false;syncHero();if(!res)return;if(res.won){saveAuto();if(res.boss)toast(t("守页的怪倒下了。","The page's keeper falls."));else toast(t("损耗 {n}　得 {g} 金","Lost {n}　got {g}g").replace("{n}",res.loss).replace("{g}",res.gold));}else if(res.died){toast(t("丢了 {n} 金，回到本页入口。","Lost {n}g. Back at the page's entrance.").replace("{n}",res.lost));}else if(res.blocked){toast(t("攻不破它的守。","You cannot break its guard."));}
+async function fightAt(x,y,ch){busy=true;var m=R.monsterFor(S,ch);if(m&&!S.flags["seen:"+ch])S.flags["seen:"+ch]=true;fighting=true;var res=await game.push("battle",{ch:ch,x:x,y:y});fighting=false;busy=false;syncHero();if(!res)return;if(res.won){saveAuto();if(res.boss)toast(t("守页的怪倒下了。","The page's keeper falls."));else toast(t("损耗 {n}　得 {g} 金","Lost {n}　got {g}g").replace("{n}",res.loss).replace("{g}",res.gold));}else if(res.died){toast(t("丢了 {n} 金，回到本页入口。","Lost {n}g. Back at the page's entrance.").replace("{n}",res.lost));}else if(res.blocked){toast(t("攻不破它的守。","You cannot break its guard."));}
 }
 async function actFacing(){var f=facingTile(),ch=R.tile(S,f.x,f.y);if(ch==="m"){await openShop();return;}
 if(ch==="n"){await talk();return;}
@@ -993,7 +996,7 @@ if(Math.floor(game.time*2)%2===0)g.text(t("A 继续","A continue"),80,96,{align:
 function finishBattle(){var result=B.result,loss=B.loss;if(result==="die"){var rv=R.revive(S);game.pop({won:false,died:true,lost:rv.lost});return;}
 game.pop({won:result==="win",blocked:result==="blocked",loss:loss,gold:B.gold,boss:!!B.m.boss});}
 function rankOf(S){var score=(S.flags["boss:12"]?2000:0)+S.wicks*1000+Math.floor(S.hp/50)+S.gold*2-S.steps*5-S.deaths*300;return{score:score,rank:score>=8000?"S":score>=7000?"A":score>=6000?"B":"C"};}
-game.scene("ending",{enter:async function(){endingPhase="intro";music(null);game.ambience("fire",0.3);var many=S.wicks>=D.WICKS;endingRank=rankOf(S);await game.say([t("你踩上灯座。蠹王化成一小撮墨灰，落在纸上。","You step onto the lamp stand. The King crumbles into a pinch of ink ash."),many?t("三根灯芯一起点着了。纸塔轻轻响了一声，像合上一本书。","Three wicks catch together. The tower makes one soft sound, like a book closing.")
+game.scene("ending",{enter:async function(){endingPhase="intro";ending=true;music(null);game.ambience("fire",0.3);var many=S.wicks>=D.WICKS;endingRank=rankOf(S);await game.say([t("你踩上灯座。蠹王化成一小撮墨灰，落在纸上。","You step onto the lamp stand. The King crumbles into a pinch of ink ash."),many?t("三根灯芯一起点着了。纸塔轻轻响了一声，像合上一本书。","Three wicks catch together. The tower makes one soft sound, like a book closing.")
 :S.wicks>0?t("你带来的灯芯点着了。纸塔轻轻响了一声，像合上一本书。","The wicks you brought catch. The tower makes one soft sound, like a book closing.")
 :t("你划着那根火柴，凑到灯上。纸塔轻轻响了一声，像合上一本书。","You strike the match and hold it to the lamp. The tower makes one soft sound, like a book closing."),t("守灯人从灯影里走出来。她说，塔不必再折了。","The lamp keeper steps out of the shadow. She says the tower need not fold again."),t("你把最后一封信放在灯下。收信人写着：下一个爬上来的人。","You leave the last letter under the lamp. It is addressed to whoever climbs next.")
 ],{name:t("长明灯","The Everlamp")});if(S.wicks===0){await game.say(t("你只带了那根火柴。火苗很小，但够亮。","You had only the match. The flame is small, but it is enough."),{name:t("守灯人","Lamp Keeper")});}else if(!many){await game.say(t("灯芯不够三根。火苗矮一点，像在打盹。","Fewer than three wicks. The flame is shorter, as if dozing."),{name:t("守灯人","Lamp Keeper")});}

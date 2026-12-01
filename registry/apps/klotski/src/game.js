@@ -1708,11 +1708,26 @@ function pageBack() {
 }
 
 /* ---------------- go ---------------- */
-game.scene("table", tableScene);
-game.scene("title", titleScene);
-game.scene("levels", levelsScene);
-game.scene("lessons", lessonsScene);
-game.scene("pages", pagesScene);
+/* ◂ (runtime 1.9.0, SPEC.md 6.10, UI.md 8.1): the title does not take it, so there ◂ closes the app; from every other
+   screen (the level list, the lessons, a board, the how-to pages) ◂ goes straight to the title. A board is saved
+   after every move, so HOME is never held. Each scene's update says whether the screen on top takes ◂. */
+var backOn = false;
+function backSync(on) {
+  if (on === backOn || typeof PAD === "undefined" || !PAD || typeof PAD.guard !== "function") return;
+  backOn = on;
+  if (on) PAD.on("back", onBack); else PAD.off("back", onBack);
+}
+function onBack() { if (game.top() !== titleScene) { game.sfx("tap"); game.go("title"); } }
+function takesBack(scene) {
+  var update = scene.update;
+  scene.update = function (dt) { backSync(scene !== titleScene); return update.call(this, dt); };
+  return scene;
+}
+game.scene("table", takesBack(tableScene));
+game.scene("title", takesBack(titleScene));
+game.scene("levels", takesBack(levelsScene));
+game.scene("lessons", takesBack(lessonsScene));
+game.scene("pages", takesBack(pagesScene));
 game.start("title");
 
 /* the runtime's ... menu Help item (runtime 1.8.0+, SPEC.md 6.9): the same How-to pages as the title menu, from any screen.

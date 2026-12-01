@@ -269,17 +269,24 @@
       }
     });
   }
-  /* The mis-tap guard (runtime 1.9.0, SPEC.md 6.10): a deck is only saved when it is cleared, so while one is being
-     played (and paused) the runtime's HOME must be held to leave; a tap shows the hint with this line under it.
-     Every other screen turns it off: nothing is lost there. Older runtimes have no PAD.guard and HOME leaves at once. */
-  var guardOn = false;
-  function guard(on) {
-    if (on === guardOn || typeof PAD === "undefined" || !PAD || typeof PAD.guard !== "function") return;
-    guardOn = on;
-    PAD.guard(on ? t("这一层要从头再打", "This deck would start over") : null);
+  /* ◂ and HOME (runtime 1.9.0, SPEC.md 6.10, UI.md 8.1). leave(fn, guarded) is called by every scene's enter:
+     fn is what the runtime's ◂ does on that screen (null on the title, where ◂ closes the app), and guarded holds
+     HOME while a deck is played or paused, since a deck is only saved when it is cleared. ◂ during a deck opens the
+     pause menu, and ◂ there goes to the title: two presses are meant. Older runtimes have no PAD.guard: nothing here. */
+  var backFn = null, guardOn = false;
+  function onBack() { if (backFn) backFn(); }
+  function leave(fn, guarded) {
+    if (typeof PAD === "undefined" || !PAD || typeof PAD.guard !== "function") return;
+    if (!fn !== !backFn) { if (fn) PAD.on("back", onBack); else PAD.off("back", onBack); }
+    backFn = fn || null;
+    guarded = !!guarded;
+    if (guarded !== guardOn) { guardOn = guarded; PAD.guard(guarded ? t("这一层要从头再打", "This deck would start over") : null); }
   }
-  game.scene("title", {
-    enter: function () { guard(false); music(LD.MUSIC.title); game.ambience(null); titleUnmount(); titleMount(); },
+  function toTitle() { sfx("tap"); game.go("title"); }
+  function toPause() { if (pending || game.top() !== playScene) return; sfx("tap"); overlay(); game.push("pause"); }
+  function playing() { leave(toPause, true); }
+  var titleScene = game.scene("title", {
+    enter: function () { leave(null); music(LD.MUSIC.title); game.ambience(null); titleUnmount(); titleMount(); },
     update: function () {
       if (!titleMenu) return;
       var keys = ["up", "down", "a", "start"];
@@ -298,6 +305,7 @@
 
   /* ---------------- controls ---------------- */
   game.scene("help", {
+    enter: function () { leave(toTitle); },
     update: function () { if (game.pressed("b") || game.pressed("a") || game.pressed("start") || tapped()) { sfx("tap"); game.go("title"); } },
     draw: function () {
       g.clear(3);
@@ -325,7 +333,7 @@
   /* ---------------- deck list ---------------- */
   var deckSel = 0;
   game.scene("decks", {
-    enter: function () { guard(false); deckSel = Math.min(save.unlocked, LD.DECKS.length) - 1; music(LD.MUSIC.title); game.ambience(null); },
+    enter: function () { leave(toTitle); deckSel = Math.min(save.unlocked, LD.DECKS.length) - 1; music(LD.MUSIC.title); game.ambience(null); },
     update: function () {
       var d = game.dir(), n = LD.DECKS.length;
       if (d.y) { deckSel = (deckSel + d.y + n) % n; sfx("tick"); }
@@ -368,7 +376,7 @@
   var deckIdx = 0;
   function startDeck(i) { deckIdx = i; game.go("brief", null, { to: 0 }); }
   game.scene("brief", {
-    enter: function () { guard(false); this.t = 0; musicStop(); game.ambience("wind", 0.25); },
+    enter: function () { leave(toTitle); this.t = 0; musicStop(); game.ambience("wind", 0.25); },
     update: function (dt) {
       this.t += dt;
       if (game.pressed("b")) { sfx("tap"); game.go("decks"); return; }
@@ -455,11 +463,11 @@
     coreDown: function () { pending = "core"; endT = 0; world.safe = true; musicStop(); }
   };
 
-  game.scene("play", {
+  var playScene = game.scene("play", {
     enter: function () {
       var D = LD.DECKS[deckIdx];
       world = new LD.World(D, hooks);
-      guard(true);
+      playing();
       toast = null; toastT = 0; pending = null; endT = 0; bHeld = 0; bMoved = false; bArmed = false; aLock = true; touch = null;
       bigMsg = t("第{n}层 {name}", "DECK {n} {name}", { n: deckIdx + 1, name: dname(D) }); bigT = 2.2;
       music(D.boss ? LD.MUSIC.boss : LD.MUSIC.deck);
@@ -608,8 +616,9 @@
 
   /* ---------------- pause and the map ---------------- */
   var pauseSel = 0;
-  game.scene("pause", {
-    enter: function () { pauseSel = 0; },
+  var pauseScene = game.scene("pause", {
+    enter: function () { pauseSel = 0; leave(toTitle, true); },
+    exit: playing,                         /* back on the deck: ◂ pauses again (a go() to another scene sets its own) */
     update: function () {
       var d = game.dir();
       if (d.y) { pauseSel = (pauseSel + d.y + 3) % 3; sfx("tick"); }
@@ -676,7 +685,7 @@
     game.go(D.boss ? "ending" : "results", null, { to: 0 });
   }
   game.scene("results", {
-    enter: function () { guard(false); this.t = 0; music(LD.MUSIC.clear, { loop: false }); game.ambience(null); },
+    enter: function () { leave(toTitle); this.t = 0; music(LD.MUSIC.clear, { loop: false }); game.ambience(null); },
     update: function (dt) {
       this.t += dt;
       if (this.t < 0.6) return;
@@ -708,7 +717,7 @@
     }
   });
   game.scene("dead", {
-    enter: function () { guard(false); this.t = 0; game.ambience(null); },
+    enter: function () { leave(toTitle); this.t = 0; game.ambience(null); },
     update: function (dt) {
       this.t += dt;
       if (this.t < 0.8) return;
@@ -724,7 +733,7 @@
     }
   });
   game.scene("ending", {
-    enter: function () { guard(false); this.t = 0; music(LD.MUSIC.title); game.ambience(null); },
+    enter: function () { leave(toTitle); this.t = 0; music(LD.MUSIC.title); game.ambience(null); },
     /* the lines come one by one; A, START or B first shows them all, and only then goes back to the title */
     update: function (dt) {
       this.t += dt;
@@ -750,5 +759,6 @@
   loadSave().then(function () { game.start("title"); });
   LD.game = game;
   LD.dbg = function () { return world; };   /* for the tests */
+  LD.dbgScene = function () { var top = game.top(); return top === playScene ? "play" : top === pauseScene ? "pause" : top === titleScene ? "title" : "other"; };
   LD.dbgStart = function (i) { deckIdx = i; game.go("play", null, { fade: false }); };
 })();

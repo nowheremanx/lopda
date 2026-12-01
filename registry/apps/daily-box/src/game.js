@@ -1114,11 +1114,30 @@ function handlePlayInput(now) {
 
 /* ---------------- the scene ---------------- */
 
+/* ◂ (runtime 1.9.0, SPEC.md 6.10, UI.md 8.1): the title does not take it, so there ◂ closes the app; from the board,
+   the menu, the calendar, the help or a result card ◂ goes straight to the title. Every move is saved (box-now), so
+   the title's start picks the day up where it was, and HOME is never held. */
+var backOn = false;
+function backSync() {
+  var want = ui !== "title" && ui !== "loading";
+  if (want === backOn || typeof PAD === "undefined" || !PAD || typeof PAD.guard !== "function") return;
+  backOn = want;
+  if (want) PAD.on("back", onBack); else PAD.off("back", onBack);
+}
+function onBack() {
+  if (ui === "title" || ui === "loading") return;
+  if (replay) { replay = null; saveNow(); }        /* as stopReplay, without its sound */
+  game.sfx("tap");
+  ui = "title";
+  clearInput();
+}
+
 game.scene("play", {
   enter: function () {
     loadAll();
   },
   update: function (dt) {
+    backSync();
     var now = game.time * 1000;
     if (ui === "loading") return;
     if (ui === "title") { titleMount(); updateTitle(); return; }

@@ -987,17 +987,26 @@ function solid(tx, ty) { var c = at(tx, ty); return c === "#" || (c === "D" && !
 function centre(tx, ty) { return { x: tx * TILE + 4, y: ty * TILE + 4, tx: tx, ty: ty }; }
 function near(a, b, r) { var dx = a.x - b.x, dy = a.y - b.y; return dx * dx + dy * dy < r * r; }
 
-/* The mis-tap guard (runtime 1.9.0, SPEC.md 6.10): a level's gems and lit checkpoints are only kept when it is
-   cleared, so from the start of a level until it is cleared (or left through the menu) the runtime's HOME must be
-   held to leave; a tap shows the hint with this line under it. Older runtimes have no PAD.guard: HOME leaves at once. */
-var guardOn = false;
-function guard(on) {
-  if (on === guardOn || typeof PAD === "undefined" || !PAD || typeof PAD.guard !== "function") return;
-  guardOn = on;
-  PAD.guard(on ? T({ zh: "这一关要从头再走", en: "This level would start over" }) : null);
+/* ◂ and HOME (runtime 1.9.0, SPEC.md 6.10, UI.md 8.1). Every screen calls leave(fn, guarded): fn is what the
+   runtime's ◂ does there (null on the title, where ◂ closes the app); guarded holds HOME from the start of a level
+   until it is cleared, since its gems and lit checkpoints are only kept then. In a level ◂ opens the pause menu, and
+   ◂ again goes to the title; a cleared level is saved, so ◂ goes to the title at once. */
+var backFn = null, guardOn = false;
+function onBack() { if (backFn) backFn(); }
+function leave(fn, guarded) {
+  if (typeof PAD === "undefined" || !PAD || typeof PAD.guard !== "function") return;
+  if (!fn !== !backFn) { if (fn) PAD.on("back", onBack); else PAD.off("back", onBack); }
+  backFn = fn || null;
+  guarded = !!guarded;
+  if (guarded !== guardOn) { guardOn = guarded; PAD.guard(guarded ? T({ zh: "这一关要从头再走", en: "This level would start over" }) : null); }
+}
+function toTitle() { game.sfx("tap"); game.go("title"); }
+function playBack() {
+  if (paused || state === "clear") { paused = false; toTitle(); return; }
+  if (state !== "intro" && game.top() === playScene) pause();
 }
 function loadLevel(n, intro) {
-  guard(true);
+  leave(playBack, true);
   level = n; M = LEVELS[n].map; MH = M.length; MW = M[0].length; paused = false;
   gems = []; checks = []; beetles = []; button = null; gatesOpen = false; sparks = []; runT = 0;
   for (var ty = 0; ty < MH; ty++) for (var tx = 0; tx < MW; tx++) {
@@ -1165,7 +1174,7 @@ function bite() {
 }
 
 function clear() {
-  guard(false);                                         /* the level is saved below: nothing left to lose */
+  leave(playBack, false);                               /* the level is saved below: nothing left to lose */
   state = "clear"; stateT = 0; sensorOff();             /* nothing to tilt for until the next level starts */
   ball.vx = ball.vy = 0; ball.sx = ball.x; ball.sy = ball.y; tallied = 0;
   game.sfx("win");
@@ -1191,6 +1200,7 @@ async function pause() {
   if (HAS_MOTION) acts.push(["mode", mode === "tilt" ? { zh: "按键玩法", en: "Play with keys" } : { zh: "倾斜玩法", en: "Play with tilt" }]);
   acts.push(["levels", { zh: "选关", en: "Levels" }]);
   var i = await game.choose(acts.map(function (a) { return T(a[1]); }), { title: T({ zh: "暂停", en: "Paused" }) });
+  if (game.top() !== playScene) return;                  /* ◂ went to the title while the menu was open */
   var act = i < 0 ? "go" : acts[i][0];                   /* B resumes */
   if (act === "levels") { paused = false; game.go("levels"); return; }
   if (act === "again") loadLevel(level, false);
@@ -1607,7 +1617,7 @@ if (typeof PAD !== "undefined" && PAD.on) PAD.on("press", function (b) {
 /* ---- scenes ---- */
 var sel = 0;
 game.scene("title", {
-  enter: function () { sensorOff(); titleMount(); },
+  enter: function () { leave(null); sensorOff(); titleMount(); },
   update: function () {},
   draw: drawTitleCover,
   exit: titleUnmount
@@ -1626,7 +1636,7 @@ function lockedHint() {
   say(T({ zh: "通关前一关后开放", en: "clear the previous level" }), 2.5);
 }
 game.scene("levels", {
-  enter: function () { sensorOff(); sel = Math.min(sel, prog.unlocked); noteUntil = 0; },
+  enter: function () { leave(toTitle); sensorOff(); sel = Math.min(sel, prog.unlocked); noteUntil = 0; },
   update: function () {
     var d = game.dir();
     if (d.y) {
@@ -1687,7 +1697,7 @@ var playScene = game.scene("play", {
     else sensorOn();
     if (mode === "tilt" && HAS_MOTION) say(T({ zh: "倾斜机身，或用方向键", en: "Tilt, or use the D-pad" }), 2.5);
   },
-  exit: function () { sensorOff(); guard(false); },
+  exit: function () { sensorOff(); },
   update: function (dt) {
     noteTouch();
     stateT += dt;
@@ -1738,7 +1748,7 @@ var playScene = game.scene("play", {
 
 /* after the twelfth level: the gems of the whole run */
 game.scene("end", {
-  enter: function () { sensorOff(); },
+  enter: function () { leave(toTitle); sensorOff(); },
   update: function () { if (game.ok() || game.pressed("b")) { game.sfx("ok"); game.go("title"); } },
   draw: function (g) {
     g.clear(g.INK);
