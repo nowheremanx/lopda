@@ -44,8 +44,8 @@
     </div>
   </div>
 </div>
-<script data-lo-title="0.3.0">
-/* lo-title.js 0.3.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+<script data-lo-title="0.3.1">
+/* lo-title.js 0.3.1: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
  *
  * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
  * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
@@ -86,7 +86,7 @@
  * Touch: a tap on the chosen word picks, a tap on a small word rolls to it (in a list, chooses it), a finger dragged
  * up or down turns a drum menu (a list does not drag).
  */
-var LoTitle=(function(){"use strict";var VERSION="0.3.0";var CODE=[[0xa3,0xad,0x7e],[0x7d,0x8a,0x58],[0x4a,0x5a,0x32],[0x1f,0x2a,0x14]];var ROLL_MS=130,SHAKE_MS=320,FLASH_MS=160,REASON_MS=1500;var B4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];var B8=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21
+var LoTitle=(function(){"use strict";var VERSION="0.3.1";var CODE=[[0xa3,0xad,0x7e],[0x7d,0x8a,0x58],[0x4a,0x5a,0x32],[0x1f,0x2a,0x14]];var ROLL_MS=130,SHAKE_MS=320,FLASH_MS=160,REASON_MS=1500;var B4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];var B8=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21
 ];function dither(x,y,level){return(B8[(y&7)*8+(x&7)]+0.5)/64<level;}
 var NOISE=(function(){var a=new Uint8Array(256*256),s=1337;for(var i=0;i<a.length;i++){s=(s*1103515245+12345)&0x7fffffff;a[i]=(s>>16)&255;}
 return a;})();function vnoise(x,y){var x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0;var u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);function g(i,j){return NOISE[((j&255)<<8)|(i&255)]/255;}
@@ -244,7 +244,8 @@ st.drag=null;}
 set(opts||{});canvas.style.touchAction="none";canvas.addEventListener("pointerdown",onDown);canvas.addEventListener("pointermove",onMoveP);canvas.addEventListener("pointerup",onUp);canvas.addEventListener("pointercancel",onCancel);addEventListener("resize",onResize);ready=true;syncVisibility();if(hasPaint())o.art.paint(o.art.px,0);layout();render(0,true);fullNext=false;if(hasPaint())kick();return{press:press,set:set,index:current,redraw:function(){if(dead)return;layout();fullNext=true;kick();},box:function(i){for(var k=hits.length-1;k>=0;k--){var r=hits[k];if(r.i!==i)continue;return{x:r.x0/dpr,y:r.y0/dpr,w:(r.x1-r.x0)/dpr,h:(r.y1-r.y0)/dpr};}
 return null;},destroy:destroy
 };}
-return{VERSION:VERSION,font:font,mount:mount};})();if(typeof window!=="undefined")window.LoTitle=LoTitle;
+function fontData(){return FONT;}
+return{VERSION:VERSION,font:font,fontData:fontData,mount:mount};})();if(typeof window!=="undefined")window.LoTitle=LoTitle;
 </script>
 <script data-lo-font="lopix12">
 /*
@@ -351,7 +352,7 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 */
-LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicAAA==","1":"6:AAIYIIIIIIcAAA==","2":"6:AAciCCEIQg+AAA==","3":"6:AAciCCMCCicAAA==","4":"6:AAEMMUUk+EEAAA==","5":"6:AA+ggg8CCicAAA==","6":"6:AAcigg8iiicAAA==","7":"6:AA+CCEEIIIIAAA==","8":"6:AAciiiciiicAAA==","9":"6:AAciiieCCicAAA=="," ":"6:AAAAAAAAAAAAAA==","!":"4:AEREREBAAA==","\"":"6:AAUUUAAAAAAAAA==","#":"7:AAEiT8kSJPyRIAAA","$":"6:AIcqoocKKqcIAA==","%":"8:AABEpEgIECAkSkQAAA==","&":"7:AADCRIYZSokR0AAA","'":"4:AERAAAAAAA==","(":"6:AEIIQQQQQIIEAA==",")":"6:AQIIEEEEEIIQAA==","*":"6:AAAAAIqcqIAAAA==","+":"6:AAAAAII+IIAAAA==",",":"4:AAAAAABEgA==","-":"6:AAAAAAA+AAAAAA==",".":"4:AAAAAABAAA==","/":"6:ACCEEIIIQQggAA==",":":"4:AAAEAABAAA==",";":"4:AAAEAABEgA==","<":"5:AAABERBBBAAA","=":"6:AAAAAA+A+AAAAA==",">":"5:AAAIIIIiIAAA","?":"6:AAciCCEIIAIAAA==","@":"8:AAA4RJqqqqqqtkA8AA==","A":"8:AAAQECgoRHxEgoIAAA==","B":"7:AAPkKFC+QoUL4AAA","C":"7:AADiKBAgQICI4AAA","D":"7:AAPESFChQoUTwAAA","E":"7:AAP0CBA+QIED8AAA","F":"7:AAP0CBA+QIECAAAA","G":"7:AADiKBAgRoSI8AAA","H":"7:AAIUKFC/QoUKEAAA","I":"4:AORERETgAA==","J":"6:AACCCCCCiicAAA==","K":"7:AAIUSRQwUJESEAAA","L":"6:AAgggggggg+AAA==","M":"8:AACCgsbGqqqSkpIAAA==","N":"7:AAIWKlSlSo0aEAAA","O":"8:AAA4RIKCgoKCRDgAAA==","P":"7:AAPkKFC+QIECAAAA","Q":"8:AAA4RIKCgoKKRDoAAA==","R":"7:AAPkKFC+SIkSEAAA","S":"7:AAHkKAgMBAUJ4AAA","T":"8:AAD+EBAQEBAQEBAAAA==","U":"7:AAIUKFChQoUJ4AAA","V":"8:AACCgkRERCgoEBAAAA==","W":"10:AAAIiiKIlUVRVCIIgiAAAAA=","X":"8:AACCREQoEChERIIAAA==","Y":"8:AACCREQoKBAQEBAAAA==","Z":"7:AAPwIIIIEEED8AAA","[":"6:AcQQQQQQQQQcAA==","\\":"6:AggQQIIIEECCAA==","]":"6:AcEEEEEEEEEcAA==","^":"6:AAIUiAAAAAAAAA==","_":"6:AAAAAAAAAAAA+A==","`":"5:ABBAAAAAAAAA","a":"6:AAAAAcCeiieAAA==","b":"6:AAggg8iiii8AAA==","c":"6:AAAAAciggicAAA==","d":"6:AACCCeiiiieAAA==","e":"6:AAAAAci+gicAAA==","f":"5:AAyEeQhCEAAA","g":"6:AAAAAeiiiieCcA==","h":"6:AAgggsyiiiiAAA==","i":"4:AEAMRETgAA==","j":"4:ACAOIiIiwA==","k":"6:AAgggiswokiAAA==","l":"4:AMRERERgAA==","m":"8:AAAAAADskpKSkpIAAA==","n":"6:AAAAAsyiiiiAAA==","o":"6:AAAAAciiiicAAA==","p":"6:AAAAA8iiii8ggA==","q":"6:AAAAAeiiiieCCA==","r":"5:AAAAWxCEIAAA","s":"6:AAAAAciYEicAAA==","t":"5:ABCEeQhCDAAA","u":"6:AAAAAiiiimaAAA==","v":"6:AAAAAiiUUIIAAA==","w":"8:AAAAAACSkqqqREQAAA==","x":"6:AAAAAiUIIUiAAA==","y":"6:AAAAAiiiUUIIwA==","z":"6:AAAAA+EIQg+AAA==","{":"7:ADCBAgQQECBAgMAA","|":"4:BEREREREAA==","}":"7:AMBAgQICCBAgQwAA","~":"6:AAAAAQqEAAAAAA==","·":"12:AAAAAAAAAAAABgBgAAAAAAAAAAA=","。":"12:AAAAAAAAAAAAAAAAMASASAMAAAA=","一":"12:AAAAAAAAAAAA/+AAAAAAAAAAAAA=","下":"12:AA/+BABABABQBIBEBABABABAAAA=","两":"12:AA/+EQEQ/+kSkSqqxGgCgCgOAAA=","中":"12:AABABA/+hChChC/+BABABABAAAA=","了":"12:AAf8AEAIAQAgAgAgAgAgAgDgAAA=","价":"12:AAIQIoREWCxERERERERERESEAAA=","会":"12:AABACgMYwGP4AAAA/+EAIIf0AAA=","偷":"12:AAIwJISEV6wAXqUqXqUqXiUmAAA=","全":"12:AABACgMYwGP4BABAf8BABA/+AAA=","关":"12:AAIIEQf8BABABA/+CgEQIIwGAAA=","再":"12:AA/+BAf8REf8RERE/+QEQEQcAAA=","冒":"12:AA/+gCv6gCv6IIP4IIP4IIP4AAA=","击":"12:AABABAf8BABA/+BAREREREf8AAA=","分":"12:AAEQEQIIIIQEv6CICIEIIIwwAAA=","别":"12:AA/ChShS/SIS/SJSJSRCRCmOAAA=","到":"12:AA/iEKIKRK+qEKEK/qECHi4OAAA=","加":"12:AAIAIe/SJSJSJSJSJSRSRSmeAAA=","卡":"12:AABABAB8BABA/+BABQBIBEBAAAA=","命":"12:AABACgMY32AAe8SkSkSkesAgAAA=","回":"12:AA/+gCgCnykSkSkSnygCgC/+AAA=","地":"12:AAQQSQSW66XSSSSWaQyCCCB+AAA=","坚":"12:AAF+lCkkkYlmEABAf8BABA/+AAA=","增":"12:AAREX+US9WX+QAT8aEz8CED8AAA=","头":"12:AAIgEgQgIgAg/+BABQCIMEwCAAA=","始":"12:AAIQIQ8kVEX6UAl+VCJCVCh+AAA=","定":"12:AABA/+gCAAf8BAJAJ8JAXAg+AAA=","对":"12:AAAE8EF+kEUEVEIkIkUEUEgcAAA=","小":"12:AABABABAJIJERERChCBABAHAAAA=","就":"12:AAIU+SAQ/+iQio+oIoqqqqZOAAA=","尽":"12:AAP8IEIEP8IIIITEgyAAGABwAAA=","局":"12:AAf8QEf8QAf+QCXyUSUSXygMAAA=","开":"12:AA/+IIIIIIII/+IIIIQIQIgIAAA=","式":"12:AAAUAS/+AQAQ/QEQEIEKHG4CAAA=","录":"12:AAf8AEf8AE/+BAREJoDQNIzGAAA=","得":"12:AAL8SEj8KET8wAX+QIX+SIRYAAA=","快":"12:AAIgIgr8skokokP+IgJQKIMGAAA=","戴":"12:AAEUfSEQ/+VQfUVUfIKK/WSiAAA=","打":"12:AAJ+II8IIIIIMI4IIIIIII44AAA=","持":"12:AAQQR84QQQT+YEz+REQkQEwcAAA=","换":"12:AAQgQ45IT8SUaUyUX+QoRE2CAAA=","数":"12:AAlQWQ/eMkWUlUIU/UJIOUxiAAA=","新":"12:AAEG/YRQKQ/eEU/UEUVUkkMkAAA=","无":"12:AAf8BABABA/+CgCgEgEiIiw+AAA=","时":"12:AAAE8El+kEkE9EkkkkkE8EAcAAA=","星":"12:AAf8QEf8QEf8RAf8hAf8BA/+AAA=","普":"12:AAEQ/+SkKo/+AAf8QEf8QEf8AAA=","更":"12:AA/+BAf8REf8REf8RAJAGA5+AAA=","最":"12:AAf8QEf8QE/+SAe+SiXU6IC2AAA=","有":"12:AACA/+EAIAP8YEv8IEP8IEIcAAA=","来":"12:AABAf8BAJIFQ/+DgFQJIxGBAAAA=","标":"12:AAJ8IA8AL+IQYQdUpSJSKSIwAAA=","模":"12:AAIoL+8oJ8JEZ8dEr+IQIoLGAAA=","没":"12:AAR4JIBIhIWOAAD8SERIgwnOAAA=","洞":"12:AAn+UCF6kCV6FKFKVKV6kCkGAAA=","火":"12:AABABAJEJERIBACgCgEQIIwGAAA=","点":"12:AABAB+BABAf8QEQEf8AAUkiSAAA=","的":"12:AAIgQg++jCiCiS+KiKiCiC+MAAA=","盔":"12:AAIA/+IgUkVUiIMGf8SkSk/+AAA=","目":"12:AAf8QEQEf8QEQEQEf8QEQEf8AAA=","砸":"12:AA7+SISIi+6qqqqqquqI6ID+AAA=","确":"12:AA8gI8JET+dS1+VSV+VSdSCWAAA=","碰":"12:AA9EIoL+Qoco0oWqVsUocoD+AAA=","秒":"12:AAEQ4QJUJS9SKQYScEoIIwLAAAA=","第":"12:AAQge+lIf8BEf8RAf+FCJCxMAAA=","纪":"12:AAT8QEgEoEwET8iA6ACCKCx+AAA=","花":"12:AAEQ/+EQAAEgIiYsrwIgIiIeAAA=","要":"12:AA/+Cgf8Skf8CA/+EIMQDg8eAAA=","记":"12:AAj8QEAEAEwET8SASAWCaCR+AAA=","评":"12:AAj+QQCSBUwQT+QQQQUQYQQQAAA=","跑":"12:AA9Al+mC96JKJKt6pGpAtCw+AAA=","踩":"12:AA8Gn4ki+SJEIQr+s4pUuSwQAAA=","轻":"12:AAJ88EQIoQpo+GJ8MQ4QIQL+AAA=","过":"12:AAgIQIH+AIyIRIRIQIQ4oAn+AAA=","返":"12:AAgOTwCACAz+TCSkSYVmoAn+AAA=","还":"12:AAn+QQAgAgxoSkUiQgQgoAn+AAA=","连":"12:AAggX+BACQyQT+QQX+QQoQn+AAA=","选":"12:AAiQT8EQAQ3+RIRISKUOoAn+AAA=","通":"12:AAj8QoAQD+yST+SST+SSoAn+AAA=","避":"12:AAnIV+FUnUU+HI9+VIXIoAn+AAA=","部":"12:AAEefSASRUKU/yASfSRcRQfQAAA=","金":"12:AABACgMYwGP4BABAf8JIFQ/+AAA=","长":"12:AAIIIQIgLAIA/+JAIgIQKIMGAAA=","闯":"12:AAn+QCHygSkSn6gKvqgKhygGAAA=","间":"12:AAn+QCACnykSkSnykSkSnygGAAA=","雷":"12:AAf8BA/+hCtaAAf8REf8REf8AAA=","高":"12:AABA/+IIP4AA/+gCnykSnygGAAA=","鼠":"12:AAe8QEe8QEf8AAVUTMVUTMdyAAA=","，":"12:AAAAAAAAAAAAAAAAMAMAEAIAAAA=","：":"12:AAAAAAMAMAAAAAAAAAMAMAAAAAA="}});
+LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicAAA==","1":"6:AAIYIIIIIIcAAA==","2":"6:AAciCCEIQg+AAA==","3":"6:AAciCCMCCicAAA==","4":"6:AAEMMUUk+EEAAA==","5":"6:AA+ggg8CCicAAA==","6":"6:AAcigg8iiicAAA==","7":"6:AA+CCEEIIIIAAA==","8":"6:AAciiiciiicAAA==","9":"6:AAciiieCCicAAA=="," ":"6:AAAAAAAAAAAAAA==","!":"4:AEREREBAAA==","\"":"6:AAUUUAAAAAAAAA==","#":"7:AAEiT8kSJPyRIAAA","$":"6:AIcqoocKKqcIAA==","%":"8:AABEpEgIECAkSkQAAA==","&":"7:AADCRIYZSokR0AAA","'":"4:AERAAAAAAA==","(":"6:AEIIQQQQQIIEAA==",")":"6:AQIIEEEEEIIQAA==","*":"6:AAAAAIqcqIAAAA==","+":"6:AAAAAII+IIAAAA==",",":"4:AAAAAABEgA==","-":"6:AAAAAAA+AAAAAA==",".":"4:AAAAAABAAA==","/":"6:ACCEEIIIQQggAA==",":":"4:AAAEAABAAA==",";":"4:AAAEAABEgA==","<":"5:AAABERBBBAAA","=":"6:AAAAAA+A+AAAAA==",">":"5:AAAIIIIiIAAA","?":"6:AAciCCEIIAIAAA==","@":"8:AAA4RJqqqqqqtkA8AA==","A":"8:AAAQECgoRHxEgoIAAA==","B":"7:AAPkKFC+QoUL4AAA","C":"7:AADiKBAgQICI4AAA","D":"7:AAPESFChQoUTwAAA","E":"7:AAP0CBA+QIED8AAA","F":"7:AAP0CBA+QIECAAAA","G":"7:AADiKBAgRoSI8AAA","H":"7:AAIUKFC/QoUKEAAA","I":"4:AORERETgAA==","J":"6:AACCCCCCiicAAA==","K":"7:AAIUSRQwUJESEAAA","L":"6:AAgggggggg+AAA==","M":"8:AACCgsbGqqqSkpIAAA==","N":"7:AAIWKlSlSo0aEAAA","O":"8:AAA4RIKCgoKCRDgAAA==","P":"7:AAPkKFC+QIECAAAA","Q":"8:AAA4RIKCgoKKRDoAAA==","R":"7:AAPkKFC+SIkSEAAA","S":"7:AAHkKAgMBAUJ4AAA","T":"8:AAD+EBAQEBAQEBAAAA==","U":"7:AAIUKFChQoUJ4AAA","V":"8:AACCgkRERCgoEBAAAA==","W":"10:AAAIiiKIlUVRVCIIgiAAAAA=","X":"8:AACCREQoEChERIIAAA==","Y":"8:AACCREQoKBAQEBAAAA==","Z":"7:AAPwIIIIEEED8AAA","[":"6:AcQQQQQQQQQcAA==","\\":"6:AggQQIIIEECCAA==","]":"6:AcEEEEEEEEEcAA==","^":"6:AAIUiAAAAAAAAA==","_":"6:AAAAAAAAAAAA+A==","`":"5:ABBAAAAAAAAA","a":"6:AAAAAcCeiieAAA==","b":"6:AAggg8iiii8AAA==","c":"6:AAAAAciggicAAA==","d":"6:AACCCeiiiieAAA==","e":"6:AAAAAci+gicAAA==","f":"5:AAyEeQhCEAAA","g":"6:AAAAAeiiiieCcA==","h":"6:AAgggsyiiiiAAA==","i":"4:AEAMRETgAA==","j":"4:ACAOIiIiwA==","k":"6:AAgggiswokiAAA==","l":"4:AMRERERgAA==","m":"8:AAAAAADskpKSkpIAAA==","n":"6:AAAAAsyiiiiAAA==","o":"6:AAAAAciiiicAAA==","p":"6:AAAAA8iiii8ggA==","q":"6:AAAAAeiiiieCCA==","r":"5:AAAAWxCEIAAA","s":"6:AAAAAciYEicAAA==","t":"5:ABCEeQhCDAAA","u":"6:AAAAAiiiimaAAA==","v":"6:AAAAAiiUUIIAAA==","w":"8:AAAAAACSkqqqREQAAA==","x":"6:AAAAAiUIIUiAAA==","y":"6:AAAAAiiiUUIIwA==","z":"6:AAAAA+EIQg+AAA==","{":"7:ADCBAgQQECBAgMAA","|":"4:BEREREREAA==","}":"7:AMBAgQICCBAgQwAA","~":"6:AAAAAQqEAAAAAA==","·":"12:AAAAAAAAAAAABgBgAAAAAAAAAAA=","。":"12:AAAAAAAAAAAAAAAAMASASAMAAAA=","一":"12:AAAAAAAAAAAA/+AAAAAAAAAAAAA=","下":"12:AA/+BABABABQBIBEBABABABAAAA=","两":"12:AA/+EQEQ/+kSkSqqxGgCgCgOAAA=","中":"12:AABABA/+hChChC/+BABABABAAAA=","了":"12:AAf8AEAIAQAgAgAgAgAgAgDgAAA=","价":"12:AAIQIoREWCxERERERERERESEAAA=","会":"12:AABACgMYwGP4AAAA/+EAIIf0AAA=","作":"12:AAJAJAR+Sg0gQ+QgQgQ+QgQgAAA=","偷":"12:AAIwJISEV6wAXqUqXqUqXiUmAAA=","全":"12:AABACgMYwGP4BABAf8BABA/+AAA=","关":"12:AAIIEQf8BABABA/+CgEQIIwGAAA=","再":"12:AA/+BAf8REf8RERE/+QEQEQcAAA=","冒":"12:AA/+gCv6gCv6IIP4IIP4IIP4AAA=","击":"12:AABABAf8BABA/+BAREREREf8AAA=","分":"12:AAEQEQIIIIQEv6CICIEIIIwwAAA=","别":"12:AA/ChShS/SIS/SJSJSRCRCmOAAA=","到":"12:AA/iEKIKRK+qEKEK/qECHi4OAAA=","加":"12:AAIAIe/SJSJSJSJSJSRSRSmeAAA=","卡":"12:AABABAB8BABA/+BABQBIBEBAAAA=","命":"12:AABACgMY32AAe8SkSkSkesAgAAA=","回":"12:AA/+gCgCnykSkSkSnygCgC/+AAA=","地":"12:AAQQSQSW66XSSSSWaQyCCCB+AAA=","坚":"12:AAF+lCkkkYlmEABAf8BABA/+AAA=","增":"12:AAREX+US9WX+QAT8aEz8CED8AAA=","头":"12:AAIgEgQgIgAg/+BABQCIMEwCAAA=","始":"12:AAIQIQ8kVEX6UAl+VCJCVCh+AAA=","定":"12:AABA/+gCAAf8BAJAJ8JAXAg+AAA=","对":"12:AAAE8EF+kEUEVEIkIkUEUEgcAAA=","小":"12:AABABABAJIJERERChCBABAHAAAA=","就":"12:AAIU+SAQ/+iQio+oIoqqqqZOAAA=","尽":"12:AAP8IEIEP8IIIITEgyAAGABwAAA=","局":"12:AAf8QEf8QAf+QCXyUSUSXygMAAA=","废":"12:AAAgf+VIVEf+SAT8SEVIUwrOAAA=","开":"12:AA/+IIIIIIII/+IIIIQIQIgIAAA=","式":"12:AAAUAS/+AQAQ/QEQEIEKHG4CAAA=","录":"12:AAf8AEf8AE/+BAREJoDQNIzGAAA=","得":"12:AAL8SEj8KET8wAX+QIX+SIRYAAA=","快":"12:AAIgIgr8skokokP+IgJQKIMGAAA=","戴":"12:AAEUfSEQ/+VQfUVUfIKK/WSiAAA=","打":"12:AAJ+II8IIIIIMI4IIIIIII44AAA=","持":"12:AAQQR84QQQT+YEz+REQkQEwcAAA=","换":"12:AAQgQ45IT8SUaUyUX+QoRE2CAAA=","数":"12:AAlQWQ/eMkWUlUIU/UJIOUxiAAA=","新":"12:AAEG/YRQKQ/eEU/UEUVUkkMkAAA=","无":"12:AAf8BABABA/+CgCgEgEiIiw+AAA=","时":"12:AAAE8El+kEkE9EkkkkkE8EAcAAA=","星":"12:AAf8QEf8QEf8RAf8hAf8BA/+AAA=","普":"12:AAEQ/+SkKo/+AAf8QEf8QEf8AAA=","更":"12:AA/+BAf8REf8REf8RAJAGA5+AAA=","最":"12:AAf8QEf8QE/+SAe+SiXU6IC2AAA=","有":"12:AACA/+EAIAP8YEv8IEP8IEIcAAA=","来":"12:AABAf8BAJIFQ/+DgFQJIxGBAAAA=","标":"12:AAJ8IA8AL+IQYQdUpSJSKSIwAAA=","模":"12:AAIoL+8oJ8JEZ8dEr+IQIoLGAAA=","没":"12:AAR4JIBIhIWOAAD8SERIgwnOAAA=","洞":"12:AAn+UCF6kCV6FKFKVKV6kCkGAAA=","火":"12:AABABAJEJERIBACgCgEQIIwGAAA=","点":"12:AABAB+BABAf8QEQEf8AAUkiSAAA=","的":"12:AAIgQg++jCiCiS+KiKiCiC+MAAA=","盔":"12:AAIA/+IgUkVUiIMGf8SkSk/+AAA=","目":"12:AAf8QEQEf8QEQEQEf8QEQEf8AAA=","砸":"12:AA7+SISIi+6qqqqqquqI6ID+AAA=","确":"12:AA8gI8JET+dS1+VSV+VSdSCWAAA=","碰":"12:AA9EIoL+Qoco0oWqVsUocoD+AAA=","秒":"12:AAEQ4QJUJS9SKQYScEoIIwLAAAA=","第":"12:AAQge+lIf8BEf8RAf+FCJCxMAAA=","纪":"12:AAT8QEgEoEwET8iA6ACCKCx+AAA=","花":"12:AAEQ/+EQAAEgIiYsrwIgIiIeAAA=","要":"12:AA/+Cgf8Skf8CA/+EIMQDg8eAAA=","记":"12:AAj8QEAEAEwET8SASAWCaCR+AAA=","评":"12:AAj+QQCSBUwQT+QQQQUQYQQQAAA=","跑":"12:AA9Al+mC96JKJKt6pGpAtCw+AAA=","踩":"12:AA8Gn4ki+SJEIQr+s4pUuSwQAAA=","轻":"12:AAJ88EQIoQpo+GJ8MQ4QIQL+AAA=","过":"12:AAgIQIH+AIyIRIRIQIQ4oAn+AAA=","返":"12:AAgOTwCACAz+TCSkSYVmoAn+AAA=","还":"12:AAn+QQAgAgxoSkUiQgQgoAn+AAA=","这":"12:AAggQQH+AExEQoQQQoTGoAn+AAA=","连":"12:AAggX+BACQyQT+QQX+QQoQn+AAA=","选":"12:AAiQT8EQAQ3+RIRISKUOoAn+AAA=","通":"12:AAj8QoAQD+yST+SST+SSoAn+AAA=","避":"12:AAnIV+FUnUU+HI9+VIXIoAn+AAA=","部":"12:AAEefSASRUKU/yASfSRcRQfQAAA=","金":"12:AABACgMYwGP4BABAf8JIFQ/+AAA=","长":"12:AAIIIQIgLAIA/+JAIgIQKIMGAAA=","闯":"12:AAn+QCHygSkSn6gKvqgKhygGAAA=","间":"12:AAn+QCACnykSkSnykSkSnygGAAA=","雷":"12:AAf8BA/+hCtaAAf8REf8REf8AAA=","高":"12:AABA/+IIP4AA/+gCnykSnygGAAA=","鼠":"12:AAe8QEe8QEf8AAVUTMVUTMdyAAA=","，":"12:AAAAAAAAAAAAAAAAMAMAEAIAAAA=","：":"12:AAAAAAMAMAAAAAAAAAMAMAAAAAA="}});
 </script>
 <script>
 (function () {
@@ -361,7 +362,7 @@ LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicA
   /* two languages: PAD.lang from the runtime; older runtimes have none, so Chinese is the default */
   var LANG = typeof PAD !== "undefined" && PAD.lang === "en" ? "en" : "zh";
   var TXT = {
-    zh: { title: "打地鼠",
+    zh: { title: "打地鼠", guard: "这一局会作废",
       mode60: "60 秒", modeEndless: "无尽", modeLevels: "闯关", startLevel: "开始",
       bests: "60 秒 {s} · 无尽 {t}", noRecords: "还没有记录",
       again: "再来一局", modes: "选模式", record: "新纪录", over: "时间到", boom: "踩雷",
@@ -371,7 +372,7 @@ LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicA
       levelTitle: "第 {n} 关", levelTarget: "目标 {n} 分",
       levelList: "关卡", back: "返回", next: "下一关", levels: "关卡",
       levelResult: "得分 {s} · {n} 星", newStars: "新纪录：星数增加", levelDone: "过关", levelAgain: "再来" },
-    en: { title: "MOLE BOP",
+    en: { title: "MOLE BOP", guard: "This round would be lost",
       mode60: "60s", modeEndless: "ENDLESS", modeLevels: "LEVELS", startLevel: "START",
       bests: "60s {s} · ENDLESS {t}", noRecords: "No records yet",
       again: "AGAIN", modes: "MODES", record: "NEW RECORD", over: "TIME UP", boom: "BOOM",
@@ -771,14 +772,14 @@ LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicA
     if (screen === "title" && titleMenu && (b === "up" || b === "down" || b === "left" || b === "right" || b === "a" || b === "start")) titleMenu.press(b);
   });
   function showTitle() {
-    playing = false; dying = false; MODE = "60"; screen = "title";
+    playing = false; dying = false; guard(false); MODE = "60"; screen = "title";
     showBests();
     document.getElementById("ov").classList.add("hide");
     titleMount();
     score = 0; combo = 0; setClock(60);
   }
   function showLevels() {
-    playing = false; dying = false; screen = "levels";
+    playing = false; dying = false; guard(false); screen = "levels";
     titleUnmount();
     document.getElementById("ot").classList.remove("hide");
     document.getElementById("op").classList.add("hide");
@@ -796,7 +797,7 @@ LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicA
   }
   function refreshLevelList() { if (screen === "levels") showLevels(); }
   function showLevelCard() {
-    playing = false; dying = false; screen = "card";
+    playing = false; dying = false; guard(false); screen = "card";
     document.getElementById("ot").classList.remove("hide");
     document.getElementById("op").classList.remove("hide");
     var data = LEVELS[levelNo - 1];
@@ -1092,6 +1093,15 @@ LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicA
     } else { combo = 0; PAD.sfx("miss"); }
   }
 
+  /* The mis-tap guard (runtime 1.9.0, SPEC.md 6.10): a round's score is only kept at its end, so while one is being
+     played the runtime's HOME must be held to leave; a tap shows the hint with TXT.guard under it. Every way out of
+     the round turns it off. Older runtimes have no PAD.guard and HOME leaves at once. */
+  var guardOn = false;
+  function guard(on) {
+    if (on === !!guardOn || typeof PAD === "undefined" || typeof PAD.guard !== "function") return;
+    guardOn = on;
+    PAD.guard(on ? TXT.guard : null);
+  }
   function start(mode) {
     MODE = mode === "endless" ? "endless" : (mode === "level" ? "level" : "60");
     screen = "play";
@@ -1111,12 +1121,12 @@ LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicA
     document.getElementById("ot").classList.remove("hide");
     document.getElementById("op").classList.remove("hide");
     document.getElementById("ov").classList.add("hide");
-    playing = true; PAD.sfx("ok");
+    playing = true; guard(true); PAD.sfx("ok");
   }
   function finish(reason) { transition(function () { finishScreen(reason); }); }
   function finishScreen(reason) {
     if (!playing) return;
-    playing = false; dying = false;
+    playing = false; dying = false; guard(false);
     var endNow = endedAt || performance.now();
     var elapsed = Math.max(0, Math.round((endNow - startAt) / 1000));
     var record;

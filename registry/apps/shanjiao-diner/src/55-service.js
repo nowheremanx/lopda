@@ -355,7 +355,7 @@ function finishService(early) {
   S.stats.lost += SERV.lost;
   S.stats.earned += SERV.earned;
   S.stats.tips += SERV.tips;
-  serviceLive = false;
+  setServiceLive(false);
   save();
   /* the guests paid just now have not had their scene yet */
   var pending = SERV.storyQueue.filter(function (st) { return !st.lost; });
@@ -382,7 +382,7 @@ game.scene("service", {
     S.phase = "service";
     serviceLive = false;
     save();
-    serviceLive = true;
+    setServiceLive(true);
   },
   update: function (dt) {
     if (!SERV || SERV.done) return;

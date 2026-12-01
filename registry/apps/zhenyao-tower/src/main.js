@@ -32,7 +32,7 @@ function frame(g, view, actors) { g.sprite(World.render(R, town, view, actors), 
 function scene(name, def) {
   var update = def.update, draw = def.draw;
   return game.scene(name, Object.assign({}, def, {
-    update: function (dt) { where = name; if (game.pressed("select")) perf.show = !perf.show; if (update) update(dt); },
+    update: function (dt) { where = name; if (game.pressed("select")) perf.show = !perf.show; if (update) update(dt); guardSync(); },
     draw: function (g) {
       var t0 = performance.now();
       draw(g);
@@ -176,7 +176,10 @@ function titleOpen(it) {
   busy = true;
   if (it.id === "continue") game.go("map", { id: lastSave.map, resume: clone(lastSave) }, { to: LoGame.INK });
   else if (it.id === "new") game.go("map", { id: "town", intro: true, fresh: true }, { to: LoGame.INK });
-  else if (it.id === "gallery") game.go("battle", { ids: ["golem", "wraith", "bronze"], area: "top", hero: galleryHero(), demo: true, back: "title", from: new Uint8Array(R.image.px) }, { fade: false });
+  else if (it.id === "gallery") {
+    realFight = false;                                  /* practice: nothing to lose */
+    game.go("battle", { ids: ["golem", "wraith", "bronze"], area: "top", hero: galleryHero(), demo: true, back: "title", from: new Uint8Array(R.image.px) }, { fade: false });
+  }
   else if (it.id === "music") {
     titleShow(false);
     game.push(musicRoom()).then(function () {
@@ -322,10 +325,35 @@ async function talk(pages) {
 function toMap(id) { return game.go("map", { id: id }, { to: LoGame.INK }); }
 
 /* progress: written at the save stones. The seen-list goes with it */
+/* ---------- the mis-tap guard (runtime 1.9.0, SPEC.md 6.10) ----------
+   Progress is written only at a save stone, so a stray tap on HOME could throw away everything since the last one.
+   While the run has moved on from its last stone (another tile, map, level, item or flag; turning on the spot does not
+   count) or a real fight is on, HOME must be held to leave and a tap only shows the hint. Off on the title, in the
+   practice fights, on the end card, and again the moment a stone is used. Checked twice a second, not every frame. */
+var guardBase = null, guardOn = null, guardT = 0, realFight = false;
+function guardKey(map, c, r, h, f) { return JSON.stringify([map, c, r, h, f]); }
+function guardSync() {
+  if (typeof PAD === "undefined" || !PAD || typeof PAD.guard !== "function") return;
+  var want = null;
+  if (!ended && (where === "battle" ? realFight : where === "map" && cur && hero && me)) {
+    if (where === "battle") want = true;
+    else {
+      if (game.time - guardT < 0.5 && guardOn !== null) return;
+      guardT = game.time;
+      var now = guardKey(cur.id, hero.c, hero.r, me, flags);
+      if (guardBase === null) guardBase = now;          /* a new game or a continue: what the player starts from */
+      want = now !== guardBase;
+    }
+  }
+  var text = want ? titleText("上次存档后的进度会丢", "Progress since the last save will be lost") : null;
+  if (text !== guardOn) { guardOn = text; PAD.guard(text); }
+}
+
 function doSave() {
   var p = { v: 1, map: cur.id, x: hero.c, y: hero.r, face: hero.face, hero: clone(me), flags: clone(flags) };
   lastSave = clone(p);
   runSave = clone(p);
+  guardBase = guardKey(p.map, p.x, p.y, p.hero, p.flags);
   if (!saveLocked) game.save("progress", p);
   writeSeen();
 }
@@ -379,6 +407,7 @@ function fight(key, ids, area, at) {
   busy = true;
   /* at: where the hero stands when he comes back, when a cutscene has moved him from where he started it */
   var back = { id: cur.id, key: key, at: at || { c: hero.c, r: hero.r, face: hero.face }, prev: at ? { c: at.c, r: at.r } : { c: hero.pc, r: hero.pr } };
+  realFight = true;
   game.go("battle", { ids: ids, area: area, hero: me, back: "map", backArgs: back, from: new Uint8Array(R.image.px) }, { fade: false });
 }
 /* ---------- the cutscenes ----------
@@ -786,8 +815,9 @@ var MAP = scene("map", {
     busy = false;
     stage = []; glows = []; rip.k = 0; panel = null; FX.reset(); fxT = game.time;
     cur = mapInfo(args.id || "town");
-    if (args.fresh) { me = Rules.newHero(1); flags = freshFlags(); runSave = null; ended = false; }
-    if (args.resume) { me = args.resume.hero; flags = args.resume.flags; runSave = clone(args.resume); }
+    realFight = false;
+    if (args.fresh) { me = Rules.newHero(1); flags = freshFlags(); runSave = null; ended = false; guardBase = null; }
+    if (args.resume) { me = args.resume.hero; flags = args.resume.flags; runSave = clone(args.resume); guardBase = null; }
     if (args.hero) me = args.hero;
     if (args.flags) flags = args.flags;
     if (!me) { me = Rules.newHero(1); flags = flags || freshFlags(); }
@@ -975,6 +1005,7 @@ var ZT = {
   },
   fight: function (p, k) {
     var part = BATTLE.ROUTE[p];
+    realFight = false;
     game.go("battle", { ids: part.fights[k], area: part.area, hero: ZT.heroAt(p, k), back: "title", from: new Uint8Array(R.image.px) }, { fade: false });
   },
   goto: function (id, o) {
