@@ -214,6 +214,18 @@ for (const [name, change] of PASSES) {
   });
 }
 
+test("prints each app's index.html size, and warns above 450 KB without failing", (t) => {
+  let r = tool("check-app.mjs", counter(t));
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /info:\s+index\.html \d+ KB/);
+  assert.doesNotMatch(r.out, /over the 450 KB advice/);
+
+  const big = counter(t, { html: (h) => h + "<!--" + "x".repeat(460 * 1024) + "-->" });
+  r = tool("check-app.mjs", big);
+  assert.equal(r.code, 0, "the advice is a warning, not a failure:\n" + r.out);
+  assert.match(r.out, /warn:\s+index\.html is \d+ KB, over the 450 KB advice/);
+});
+
 test("warns, without failing, about PAD.on with buttons off and about extra files", (t) => {
   const dir = counter(t, { manifest: (m) => delete m.buttons });
   writeFileSync(join(dir, "notes.txt"), "x");

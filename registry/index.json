@@ -768,6 +768,49 @@
     },
     {
       "spec": "lopda/1",
+      "id": "english-travel",
+      "name": "英语·旅游篇",
+      "glyph": "旅",
+      "category": "education",
+      "icon": [
+        "......0...0.....",
+        ".....0...0......",
+        "......0...0.....",
+        ".....0...0......",
+        "..0000000000....",
+        "..0000000000....",
+        "..0........0000.",
+        "..0........0..0.",
+        "..0........0000.",
+        "..0000000000....",
+        "................",
+        "....00000000....",
+        "...0000000000...",
+        "................",
+        "................",
+        "................"
+      ],
+      "version": "1.0.0",
+      "released": "2026-11-30",
+      "description": "跟着一趟纽约之旅学英语：在咖啡店、餐厅和快餐店演一段对话，点一顿饭，再练这一课的词句。",
+      "i18n": {
+        "zh": {
+          "name": "英语·旅游篇",
+          "description": "跟着一趟纽约之旅学英语：在咖啡店、餐厅和快餐店演一段对话，点一顿饭，再练这一课的词句。"
+        },
+        "en": {
+          "name": "Travel",
+          "description": "Play each scene, order a meal and practise the phrases on a New York trip."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "path": "apps/english-travel/index.html",
+      "sha256": "bf5eb072b2dd8caf457aaf872c67cbbecf89c39e775d1af5d11f71575bb6149f",
+      "bytes": 239888
+    },
+    {
+      "spec": "lopda/1",
       "id": "paint",
       "name": "点阵画板",
       "glyph": "画",
