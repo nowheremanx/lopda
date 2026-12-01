@@ -110,7 +110,7 @@
       ],
       "version": "4.5.0",
       "released": "2026-10-07",
-      "updated": "2026-11-29",
+      "updated": "2026-12-01",
       "description": "十关闯关、60 秒冲分或无尽生存。头盔两下，金鼠加分，避开地雷。",
       "i18n": {
         "en": {
@@ -492,8 +492,8 @@
         "link"
       ],
       "path": "apps/gomoku/index.html",
-      "sha256": "2b5c89df7281003947dddeb9804764747ff7ecd69d1d9c2149c2880a00a49330",
-      "bytes": 103517
+      "sha256": "6db75fec13f5884382bb27e91177dfb92316813d5c7eb4e54c00361fe18872f2",
+      "bytes": 103644
     },
     {
       "spec": "lopda/1",
