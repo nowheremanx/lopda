@@ -575,6 +575,7 @@ function runApp(a){
   $("run-title").textContent=a.local ? appName(a) : appName(a)+" · v"+(a.version||"?");
   closeRunMenu();
   S.runHelp=false; $("run-help").hidden=true;   /* 说明 waits for the new app's PAD.on("help") */
+  S.runBack=false; S.runGuard=null;   /* ◂ closes and HOME leaves at once until the new app asks otherwise */
   /* local scripts are removed in the scripts app and have no link: no 分享 or 卸载, and no ⋯ unless they offer 说明 */
   $("run-share").hidden=!!a.local; $("run-del-wrap").hidden=!!a.local;
   $("run-more").hidden=!!a.local;
@@ -593,7 +594,20 @@ function runApp(a){
     a.missing=true; toast(tr("run.missing"));
   }).catch(function(e){ if(S.running===a) toast(tr("run.loadfail",{code:(e&&e.code)||tr("common.unknown")})); });
 }
-$("run-back").onclick=function(){ show(S.running && S.running.back || "home"); };
+/* ◂: closes the app, unless the app takes it as its own back key (PAD.on("back"), runtime 1.9.0, SPEC.md 6.10,
+   decisions.md section 90): then it goes one step back inside the app, as B does, and the app closes itself from its
+   top screen by not listening there. While the app guards its progress (PAD.guard) a ◂ that would close it is held,
+   like HOME (core.js holdToLeave). */
+LP.holdToLeave($("run-back"),"back",function(){
+  var f=$("run-frame");
+  if(S.runBack && f.contentWindow){ closeRunMenu(); if($("toast").classList.contains("mid")) $("toast").hidden=true; f.contentWindow.postMessage({pad:1,op:"back"},"*"); try{ f.focus(); }catch(e){} return; }
+  show(S.running && S.running.back || "home");
+});
+LP.leaveGuard=function(key){
+  if(!S.running || $("v-run").hidden || typeof S.runGuard!=="string") return null;
+  if(key==="back" && S.runBack) return null;   /* the app's own back: it asks its own question, if any */
+  return S.runGuard;
+};
 /* ⋯: the running app's own menu, 分享 (the same link as the store's) and 卸载 (still a second tap to confirm).
    Touch only; the chin pad stays the app's. It closes on a second ⋯, on a tap anywhere else, and when the app takes the focus. */
 function closeRunMenu(){
@@ -788,6 +802,11 @@ window.addEventListener("message",function(e){
     show(S.running && S.running.back || "home");
   } else if(d.op==="help"){
     setRunHelp(d.has===true);
+  } else if(d.op==="back"){
+    S.runBack=d.has===true;
+  } else if(d.op==="guard"){
+    /* the line under 按住 HOME 离开: the app's own words, one short line, no markup (textContent) */
+    S.runGuard=typeof d.text==="string" ? LP.noEmoji(d.text).replace(/[\u0000-\u001f]/g," ").trim().slice(0,60) : null;
   } else if(d.op==="file"){
     fileRequest(S.running,f.contentWindow,d);
   } else if(d.op==="sense"){
@@ -1404,6 +1423,7 @@ LP.builtin({id:"run", view:"run", keepPad:true,
   leave:function(){
     if(S.running) flushKv(S.running.id);
     closeRunMenu(); closeAsk(false); LP.snap.cancel(); LP.speech.stop(); closeLink(S.running); sensors.stopAll(); LP.chip.stop(); LP.keepAwake(false); freshRunFrame(); S.running=null;
+    S.runBack=false; S.runGuard=null;
   },
   /* the page going to the background may be its last moment: iOS freezes the 500 ms timer and may then end the page,
      so a save still waiting is written now (issue #440). Nothing waiting, nothing written. */

@@ -185,6 +185,9 @@ Four tones and big pixels are the charm, not an excuse. The models to copy are L
 6. **One thing per screen**: the first screen shows the game or the tool, not a page of instructions. Teach in one line
    at the moment it matters (a hint the first time, the key legend of section 6), and put the rest behind a help key. Listen to `PAD.on("help")` as well, so the runtime's ⋯ menu opens the same help
    screen (SPEC.md 6.9).
+7. **One way back, and no lost progress**: an app with steps inside it listens to `PAD.on("back")`, so the runtime's ◂ is
+   its back key (as B), and drops its own top-left back or quit cross when the runtime has it; while a lesson or a level
+   is half done it calls `PAD.guard("...")`, so HOME must be held (SPEC.md 6.10). Guard only what a sudden exit loses.
 
 ## 12. Check before you submit
 

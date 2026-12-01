@@ -356,7 +356,9 @@ test("kana-cards: the review asks only due kana, moves their boxes, and keeps wh
   assert.equal(first.ex.target, 0, "oldest first, in table order");
   await answerRight(frame);
   await tapTarget(frame, "next");
-  await tapTarget(frame, "quit");
+  /* a review keeps each answer: ◂ (the dev harness's Back) leaves it, and HOME is never held */
+  assert.equal(await p.textContent("#guard"), "guard: off", "a review is not guarded");
+  await p.click("#back");
   await tapTarget(frame, "dlg1");
   await frame.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
   assert.equal(await frame.evaluate(() => window.__kana.learn().path.review.n), 2, "a review left half way goes back to the path");
@@ -553,7 +555,9 @@ test("kana-cards: 386 x 738 gives the title canvas the stage and the table the w
   const opts = (await frame.evaluate(() => window.__kana.targets())).filter((x) => /^opt/.test(x.id));
   assert.equal(opts.length, 4);
   assert.ok(opts.every((o) => o.h >= 70 && o.w >= 150), `the answers grew with the screen (${opts.map((o) => Math.round(o.w) + "x" + Math.round(o.h))})`);
-  await tapTarget(frame, "quit"); await tapTarget(frame, "dlg1");
+  assert.ok(!(await frame.evaluate(() => window.__kana.targets())).some((x) => x.id === "quit"), "no quit cross under the runtime's ◂");
+  assert.match(await p.textContent("#guard"), /^guard: (这一课的进度不会保存|This lesson won't be saved)$/, "a lesson half done is guarded");
+  await p.click("#back"); await tapTarget(frame, "dlg1");
   await frame.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
   await p.locator('#pad [data-b="b"]').click();
   await frame.waitForFunction(() => document.body.classList.contains("home"));

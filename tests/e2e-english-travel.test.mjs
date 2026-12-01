@@ -1179,19 +1179,25 @@ test("english-travel: an unreadable save is never written, and the title says so
 });
 
 test("english-travel: leaving a lesson brings the path back to its stone, and a flicked path keeps moving", { skip, timeout: 90000 }, async (t) => {
-  const { frame, errors } = await open(t, 331, 359);
+  const { p, frame, errors } = await open(t, 331, 359);
   await openFromTitle(frame, "learn");
   /* unit 4's first lesson: open from the start, and far below the first unfinished stone (unit 1's) */
   const stop = stopOf("u4-1");
   await tapStop(frame, stop);
   let s = await state(frame);
   assert.equal(s.screen, "run", "the lesson started");
-  await tapTarget(frame, "quit");
+  /* the runtime's ◂ is the lesson's way out (lo-learn 0.4.0, SPEC.md 6.10): no cross of its own, HOME held meanwhile */
+  assert.ok(!(await targets(frame)).some((x) => x.id === "quit"), "no quit cross under the runtime's ◂");
+  await p.waitForFunction(() => !document.getElementById("back").disabled);
+  assert.match(await p.textContent("#guard"), /guard: 这一课的进度不会保存|guard: This lesson won't be saved/);
+  await frame.waitForFunction(() => window.__et.state().mayTap !== false, null, { timeout: 5000 });
+  await p.click("#back");
   await frame.waitForFunction(() => window.__et.state().dialog, null, { timeout: 2000 });
   await tapTarget(frame, "dlg1");
   await frame.waitForFunction(() => window.__et.state().screen === "path", null, { timeout: 5000 });
   const ids = (await targets(frame)).map((x) => x.id);
   assert.ok(ids.includes("n" + stop.n), "the stone of the lesson just left is on screen: " + ids.join(","));
+  assert.equal(await p.textContent("#guard"), "guard: off", "the path loses nothing: HOME leaves at once");
 
   /* a quick flick up: the path goes on scrolling after the finger lifts, then stops */
   await frame.evaluate(() => { window.__flick0 = window.__et.state().pathScroll; });

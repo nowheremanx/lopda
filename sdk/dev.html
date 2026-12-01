@@ -49,6 +49,8 @@
       <button id="reload" type="button">Reload</button>
       <button id="wipe" type="button">Clear saved data</button>
       <button id="help" type="button" disabled title="the runtime's ⋯ menu shows 说明 / Help while the app listens to PAD.on(&quot;help&quot;)">Help</button>
+      <button id="back" type="button" disabled title="the runtime's ◂ is the app's own back key while the app listens to PAD.on(&quot;back&quot;)">◂ Back</button>
+      <span id="guard" title="PAD.guard: while on, the runtime's HOME leaves only when held">guard: off</span>
     </div>
     <div class="row">
       <label for="lang">PAD.lang</label>
@@ -222,6 +224,8 @@
   function run() {
     runToken++;
     document.getElementById("help").disabled = true;   /* until the new frame listens to PAD.on("help") */
+    document.getElementById("back").disabled = true;   /* and PAD.on("back") */
+    document.getElementById("guard").textContent = "guard: off";
     if (chip) chip.stop();
     if (chip) document.getElementById("amb").value = "";
     senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); linkReset();
@@ -247,8 +251,10 @@
     }
     else if (d.op === "schema" && typeof d.n === "number" && isFinite(d.n) && d.n >= 0) localStorage.setItem(key() + ":schema", String(Math.floor(d.n)));
     else if (d.op === "error") log("ERROR " + d.msg);
+    else if (d.op === "back") { document.getElementById("back").disabled = d.has !== true; log("PAD.on(\"back\"): " + (d.has === true ? "◂ is the app's back key" : "◂ closes the app")); }
+    else if (d.op === "guard") { var gOn = typeof d.text === "string"; document.getElementById("guard").textContent = gOn ? "guard: " + (d.text || "on") : "guard: off"; log("PAD.guard: " + (gOn ? "on, HOME must be held" + (d.text ? " (" + d.text + ")" : "") : "off")); }
     else if (d.op === "help") { document.getElementById("help").disabled = d.has !== true; log("PAD.on(\"help\"): " + (d.has === true ? "the ⋯ menu shows Help" : "Help hidden")); }
-    else if (d.op === "exit") { runToken++; wbAsk = null; document.getElementById("wordbookbox").hidden = true; log("app asked to exit"); document.getElementById("help").disabled = true; if (chip) chip.stop(); senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); linkReset(); frame.srcdoc = ""; }
+    else if (d.op === "exit") { runToken++; wbAsk = null; document.getElementById("wordbookbox").hidden = true; log("app asked to exit"); document.getElementById("help").disabled = true; document.getElementById("back").disabled = true; document.getElementById("guard").textContent = "guard: off"; if (chip) chip.stop(); senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); linkReset(); frame.srcdoc = ""; }
     else if (d.op === "notes") notesOp(d);
     else if (d.op === "say") sayOp(d);
     else if (d.op === "sense") sense(d);
@@ -764,6 +770,8 @@
   document.getElementById("reload").onclick = run;
   /* the runtime's ⋯ → 说明 / Help: the app opens its own help screen */
   document.getElementById("help").onclick = function () { log("Help"); frame.contentWindow.postMessage({ pad: 1, op: "help" }, "*"); frame.focus(); };
+  /* the runtime's ◂ while the app listens to PAD.on("back"): one step back inside the app */
+  document.getElementById("back").onclick = function () { log("◂ Back"); frame.contentWindow.postMessage({ pad: 1, op: "back" }, "*"); frame.focus(); };
   document.getElementById("wipe").onclick = function () { localStorage.removeItem(key()); showStore(); log("cleared"); };
   var q = new URLSearchParams(location.search).get("app"); if (q) document.getElementById("path").value = q;
   var ql = new URLSearchParams(location.search).get("lang");

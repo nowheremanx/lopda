@@ -902,6 +902,83 @@ test("the ⋯ menu offers 说明 only while the app listens to PAD.on(\"help\"),
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
+test("◂ is the app's back key while it listens to PAD.on(\"back\"); PAD.guard makes HOME and ◂ leave only when held", { skip, timeout: 30000 }, async (t) => {
+  const { p, errors } = await page(t, { locale: "zh-CN" });
+  await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.LP && LP.S.apps.some((a) => a.id === "calculator"));
+  /* an app that counts ◂ and switches its back and guard by a word in its page */
+  const html = '<!doctype html><body style="height:100%"><p id="n">0</p><script>var n=0;function b(){n++;document.getElementById("n").textContent=String(n);}' +
+    'window.addEventListener("message",function(e){var d=e.data;if(!d||!d.probe)return;if(d.probe==="back")PAD.on("back",b);if(d.probe==="noback")PAD.off("back",b);' +
+    'if(d.probe==="guard")PAD.guard("这一课的进度不会保存");if(d.probe==="noguard")PAD.guard(null);});<\/script></body>';
+  const probe = (w) => p.evaluate((x) => document.getElementById("run-frame").contentWindow.postMessage({ probe: x }, "*"), w);
+  const hold = async (sel, ms) => {
+    const r = await p.locator(sel).boundingBox();
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up();
+  };
+  const run = () => p.evaluate((h) => LP.runApp({ id: "back-probe", name: "Probe", version: "1.0.0", html: h }), html);
+  await run();
+  await p.waitForSelector("#v-run:not([hidden])");
+  await p.frameLocator("#run-frame").locator("#n").waitFor();
+
+  /* listening: ◂ goes to the app, the app stays */
+  await probe("back");
+  await p.waitForFunction(() => LP.S.runBack === true);
+  await p.click("#run-back");
+  await p.frameLocator("#run-frame").locator("#n", { hasText: "1" }).waitFor();
+  assert.equal(await p.isHidden("#v-run"), false);
+
+  /* guarded: a tap on HOME only shows the hint with the app's line; the app is still there */
+  await probe("guard");
+  await p.waitForFunction(() => LP.S.runGuard === "这一课的进度不会保存");
+  await p.click("#home-key");
+  await p.waitForFunction(() => /按住 HOME 离开\n这一课的进度不会保存/.test(document.getElementById("toast").textContent));
+  assert.equal(await p.$eval("#toast", (e) => e.classList.contains("mid")), true, "the hint sits mid-screen");
+  assert.equal(await p.isHidden("#v-run"), false, "a tap on HOME does not leave");
+  /* a short press is a tap too */
+  await hold("#home-key", 250);
+  assert.equal(await p.isHidden("#v-run"), false, "let go too early: still there");
+  /* ◂ is the app's back, so it is never held */
+  await p.click("#run-back");
+  await p.frameLocator("#run-frame").locator("#n", { hasText: "2" }).waitFor();
+
+  /* not listening to back but guarded: ◂ needs the hold too */
+  await probe("noback");
+  await p.waitForFunction(() => LP.S.runBack === false);
+  await p.click("#run-back");
+  await p.waitForFunction(() => /按住 ◂ 离开/.test(document.getElementById("toast").textContent));
+  assert.equal(await p.isHidden("#v-run"), false);
+  await hold("#run-back", 800);
+  await p.waitForSelector("#v-home:not([hidden])");
+  assert.equal(await p.$eval("#run-back", (e) => e.classList.contains("holding")), false);
+
+  /* again, then held HOME leaves; and the guard ends with the app */
+  await run();
+  await p.waitForSelector("#v-run:not([hidden])");
+  await p.frameLocator("#run-frame").locator("#n").waitFor();
+  assert.equal(await p.evaluate(() => LP.S.runGuard), null, "a new run starts unguarded");
+  await probe("guard");
+  await p.waitForFunction(() => typeof LP.S.runGuard === "string");
+  await hold("#home-key", 800);
+  await p.waitForSelector("#v-home:not([hidden])");
+  assert.equal(await p.evaluate(() => LP.S.runGuard), null);
+
+  /* turned off: one tap leaves, as before */
+  await run();
+  await p.waitForSelector("#v-run:not([hidden])");
+  await p.frameLocator("#run-frame").locator("#n").waitFor();
+  await probe("guard"); await p.waitForFunction(() => typeof LP.S.runGuard === "string");
+  await probe("noguard"); await p.waitForFunction(() => LP.S.runGuard === null);
+  await p.click("#home-key");
+  await p.waitForSelector("#v-home:not([hidden])");
+  /* an app that never calls either (calculator): ◂ and HOME leave at once */
+  await p.evaluate(() => LP.runApp(LP.S.apps.find((a) => a.id === "calculator")));
+  await p.waitForSelector("#v-run:not([hidden])");
+  await p.click("#run-back");
+  await p.waitForSelector("#v-home:not([hidden])");
+  assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
+});
+
 test("files: the runtime's dialog guards PAD.exportFile and PAD.importFile (paint)", { skip, timeout: 30000 }, async (t) => {
   /* a mouse, not touch: on a coarse pointer the runtime saves through the share sheet, which headless Chromium lacks */
   const p = await browser.newPage({ viewport: { width: 390, height: 844 }, acceptDownloads: true, locale: "zh-CN" });

@@ -746,7 +746,7 @@
         "..000..0....0...",
         ".........000...."
       ],
-      "version": "2.2.0",
+      "version": "2.3.0",
       "released": "2026-10-19",
       "updated": "2026-12-01",
       "description": "一课一课学平假名和片假名：认读、听音、配对、拼词，照着笔顺描红写字，每天复习到期的假名。",
@@ -763,8 +763,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/kana-cards/index.html",
-      "sha256": "b5bee7aa832049dfdc162d3305bf69c90bccb7ba0d30592bc8d5d38466d15f6b",
-      "bytes": 231417
+      "sha256": "daaada100015f76f847ff29b032ff95654f2a3c5cd92d13832a27757940f7120",
+      "bytes": 233118
     },
     {
       "spec": "lopda/1",
@@ -790,7 +790,7 @@
         "................",
         "................"
       ],
-      "version": "1.1.0",
+      "version": "1.2.0",
       "released": "2026-11-30",
       "updated": "2026-11-30",
       "description": "跟着一趟纽约之旅学英语：从机场、地铁、酒店到吃饭、购物和小麻烦，六个单元，每课演一段对话，再练这一课的词句。",
@@ -807,8 +807,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/english-travel/index.html",
-      "sha256": "86ddde11c3009aa097683c1d6d8feef056f795cc8041687c755063cb5d67118d",
-      "bytes": 367938
+      "sha256": "a62a939cc4b3f00a6a40ba6bd303adca44c4423685a15ed741a595ebfb65ec33",
+      "bytes": 374431
     },
     {
       "spec": "lopda/1",

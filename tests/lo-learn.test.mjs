@@ -13,7 +13,7 @@ const FONT = JSON.parse(readFileSync(join(ROOT, "sdk", "fonts", "lopix12.json"),
 
 test("the current lo-learn.js is a released version", () => {
   const versions = readJSON("sdk/lo-learn.versions.json");
-  assert.equal(LIBL_VERSION, "0.3.0");
+  assert.equal(LIBL_VERSION, "0.4.0");
   assert.match(LIBL_VERSION, /^\d+\.\d+\.\d+$/);
   assert.equal(versions[LIBL_VERSION], sha(LIBL), "bump VERSION and add the new hash to sdk/lo-learn.versions.json");
   assert.equal(versions[LIBL_VERSION + " min"], sha(LIBL_MIN), "add the stripped copy's hash too (node tools/bundle-app.mjs --hash)");
@@ -1318,11 +1318,10 @@ test("ui.fling: a flick keeps the list going, slows it a quarter every 100 ms, a
 
 /* ---------- 0.3.0: a pure addition (opts.big and ex.look) ---------- */
 
-/* english-travel ships 0.2.1 and is not rebundled in this part, so its block is the reference the new code must
-   draw exactly when neither new option is set */
-const ET_HTML = readFileSync(join(ROOT, "registry", "apps", "english-travel", "index.html"), "utf8");
-const OLD_BLOCK = ET_HTML.match(LIBL_BLOCK);
-const OLD_SRC = OLD_BLOCK && OLD_BLOCK[2];
+/* the released 0.2.1 block (english-travel shipped it until lo-learn 0.4.0; kept in tests/fixtures as it was) is
+   the reference the new code must draw exactly when no new option is set */
+const OLD_SRC = readFileSync(join(ROOT, "tests", "fixtures", "lo-learn-0.2.1.js"), "utf8");
+const OLD_BLOCK = [null, "0.2.1", OLD_SRC];
 /* a view's return: the target list (or the path's object) with its extra fields, JSON-plain on both sides */
 const flatResult = (got) => {
   if (!Array.isArray(got)) return plain(got);
@@ -1333,7 +1332,7 @@ const flatResult = (got) => {
 };
 
 test("0.3.0: without opts.big and without ex.look every screen draws exactly what 0.2.1 drew", () => {
-  assert.equal(OLD_BLOCK[1], "0.2.1", "english-travel's block is the 0.2.1 reference");
+  assert.equal(sha(OLD_SRC), readJSON("sdk/lo-learn.versions.json")["0.2.1 min"], "the fixture is the released 0.2.1 block");
   assert.match(OLD_SRC, /lo-learn\.js 0\.2\.1/, "the block carries the 0.2.1 code");
   const longPick = () => ({ ex: { ask: "askMeaning", big: "", options: [
     { text: "Here you go." }, { text: "Can I get a medium latte, please?" }, { text: "Can I pay by card?" }, { text: "For here or to go?" }
@@ -1603,4 +1602,44 @@ test("0.3.0 ex.look.buildLang: the prompt follows the UI's language and puts the
   bare.ui.center = (str, ...r) => { bareSaid.push(String(str)); return bareCenter(str, ...r); };
   bare.L.views.build(bare.ui, bareModel, T);
   assert.ok(bareSaid.includes("a"), "the romaji is the prompt when there is no meaning");
+});
+
+/* ---------- 0.4.0: leaving through the runtime (LoLearn.leave, m.noQuit) ---------- */
+
+for (const [name, view, model] of CASES) {
+  if (!VIEWS[model].includes("quit")) continue;
+  test("0.4.0 view " + name + " with m.noQuit: no quit cross, the pips take the whole top row, the rest unchanged", () => {
+    for (const size of SIZES) {
+      const plainRun = screen(size, name, (ui2, api) => api.views[view](ui2, MODELS[model](), T));
+      const noQuit = screen(size, name + " noQuit", (ui2, api) => api.views[view](ui2, Object.assign(MODELS[model](), { noQuit: true }), T));
+      assert.deepEqual(ids(noQuit.got), VIEWS[model].filter((id) => id !== "quit").sort(), name + " " + size.join("x"));
+      const rest = (got) => plain(got.filter((t) => t.id !== "quit"));
+      assert.deepEqual(rest(noQuit.got), rest(plainRun.got), "every other target stays where it was");
+    }
+  });
+}
+
+test("0.4.0 leave(): tells the runtime only what changed, and says false where there is no PAD.guard", () => {
+  const ctx = vm.createContext({ console, atob: (s) => Buffer.from(s, "base64").toString("binary") });
+  ctx.window = ctx;
+  vm.runInContext(SRC, ctx, { filename: "sdk/lo-learn.js" });
+  assert.equal(ctx.LoLearn.leave.supported(), false, "no PAD: unsupported");
+  assert.equal(ctx.LoLearn.leave(() => {}, "x"), false);
+  ctx.PAD = { on() {}, off() {} };
+  assert.equal(ctx.LoLearn.leave.supported(), false, "an older runtime: PAD without guard");
+  const log = [], ons = [];
+  ctx.PAD = {
+    on: (t, f) => { log.push("on " + t); ons.push(f); },
+    off: (t, f) => { log.push("off " + t); assert.equal(f, ons[0], "the same wrapper goes"); },
+    guard: (g) => log.push("guard " + g)
+  };
+  const hits = [];
+  assert.equal(ctx.LoLearn.leave(() => hits.push(1), "lost"), true);
+  ctx.LoLearn.leave(() => hits.push(2), "lost");             /* nothing new: no message */
+  ons[0]();                                                     /* the runtime's ◂ runs the latest back */
+  ctx.LoLearn.leave(() => hits.push(3), null);
+  ctx.LoLearn.leave(null, null);
+  ctx.LoLearn.leave(null, null);
+  assert.deepEqual(log, ["on back", "guard lost", "guard null", "off back"]);
+  assert.deepEqual(hits, [2]);
 });

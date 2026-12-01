@@ -131,10 +131,11 @@
   </div>
   <div id="status" aria-live="polite"></div>
 </main>
-<script data-lo-learn="0.3.0">
-/* lo-learn.js 0.3.0: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
+<script data-lo-learn="0.4.0">
+/* lo-learn.js 0.4.0: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
  *
- * Five parts, one file, no DOM outside a canvas and no PAD: the app keeps its own buttons and passes in plain models.
+ * Five parts, one file, no DOM outside a canvas and no PAD but LoLearn.leave: the app keeps its own buttons and passes in
+ * plain models.
  *
  *   LoLearn.srs       Leitner boxes for any string ids, the daily due list and the streak days
  *   LoLearn.progress  the lessons done, today's goal and the 14-day log
@@ -151,6 +152,10 @@
  * continue key also return a full-screen "anywhere" target, listed last, that hit() takes only when no other part
  * is under the point; pick offers a "noaudio" way out of a listening question; and LoLearn.ui.guard(ms) keeps a
  * tap from counting just after a screen changed.
+ *
+ * 0.4.0 (runtime 1.9.0, SPEC.md 6.10): LoLearn.leave(back, guard) makes the runtime's ◂ the app's back key and has
+ * HOME held while a lesson is half done; m.noQuit then drops the lesson screens' own quit cross. Nothing changes for an
+ * app that does not call it.
  *
  * 0.3.0 is a pure addition, so an app on 0.2.1 draws exactly the same screens (same pixels, same targets). Two
  * options come from the kana course:
@@ -189,7 +194,7 @@
  *
  * ES5 on purpose: the file is pasted into an app's script tag with no module loader, like lo-game and lo-title.
  */
-var LoLearn=(function(){"use strict";var VERSION="0.3.0";var DAY_RE=/^\d{4}-\d{2}-\d{2}$/;function has(o,k){return Object.prototype.hasOwnProperty.call(o,k);}
+var LoLearn=(function(){"use strict";var VERSION="0.4.0";var DAY_RE=/^\d{4}-\d{2}-\d{2}$/;function has(o,k){return Object.prototype.hasOwnProperty.call(o,k);}
 function isObj(o){return!!o&&typeof o==="object"&&!Array.isArray(o);}
 function isDay(s){if(typeof s!=="string"||!DAY_RE.test(s))return false;var y=Number(s.slice(0,4)),m=Number(s.slice(5,7)),d=Number(s.slice(8,10));var t=new Date(y,m-1,d);return t.getFullYear()===y&&t.getMonth()===m-1&&t.getDate()===d;}
 function isInt(n){return typeof n==="number"&&isFinite(n)&&Math.floor(n)===n;}
@@ -335,7 +340,8 @@ return{INK:INK,DARK:DARK,MID:MID,PAPER:PAPER,MIN_W:MIN_W,MIN_H:MIN_H,create:crea
 function lookOf(ex){return isObj(ex&&ex.look)?ex.look:{};}
 function scale2At(look){return typeof look.keyScale2At==="number"&&isFinite(look.keyScale2At)?look.keyScale2At:36;}
 function keyScaleAt(s,text,w,h,thr){var lh=s.lineH(text,1);if(lh===13)return s.measure(text,2)<=w-8&&h>=thr?2:1;var k=Math.min(2,Math.floor((h-8)/(lh*0.86)*4)/4);while(k>1&&s.measure(text,k)>w-8)k-=0.25;return Math.max(1,k);}
-function topBar(s,m,out){var col=s.column(),q={x:col.x,y:2,w:22,h:22};s.icon("x",q.x+6,q.y+6,s.DARK);out.push({id:"quit",r:q});s.pips({x:col.x+28,y:10,w:col.w-28,h:6},m.total,m.done);}
+function topBar(s,m,out){var col=s.column(),q={x:col.x,y:2,w:22,h:22};if(m.noQuit){s.pips({x:col.x,y:10,w:col.w,h:6},m.total,m.done);return;}
+s.icon("x",q.x+6,q.y+6,s.DARK);out.push({id:"quit",r:q});s.pips({x:col.x+28,y:10,w:col.w-28,h:6},m.total,m.done);}
 function body(s,keyRow){var col=s.column(),top=28,gap=s.bottomGap(),bottom=s.H-(keyRow?26+gap:4);if(s.H>=250)bottom=Math.min(bottom,s.H-BAR-gap-4);return{x:col.x,y:top,w:col.w,h:bottom-top};}
 function ask(s,a,line){if(line)s.text(s.clip(line,a.w,1),a.x,a.y,s.DARK,1);return 17;}
 function bigCard(s,r,big,small,hear){s.card(r);var lh=big?s.lineH(big,1):13;var tuck=small&&big&&Math.floor((r.h-26)/lh)<2&&Math.floor((r.h-8)/lh)>=2;var smallH=small&&!tuck?18:0,k=Math.max(1,Math.min(s.scaleFor(big,r.w-12-(tuck?2*s.measure(small,1):0),7),Math.floor((r.h-8-smallH)/lh)));var bh=big?lh*k:0,y=r.y+Math.floor((r.h-bh-smallH)/2);if(big)s.center(big,r.x,r.w,y,s.INK,k);if(small&&tuck)s.text(small,r.x+r.w-5-s.measure(small,1),r.y+r.h-16,s.DARK,1);else if(small)s.center(small,r.x,r.w,y+bh+4,s.DARK,1);if(hear)s.icon("speaker",r.x+r.w-17,r.y+5,s.DARK);}
@@ -367,7 +373,7 @@ s.choice(b,o.text,st);out.push({id:"opt"+j,r:b});});if(focusOn(m,"hear"))s.corne
 function match(s,m,T){T=words(T);var ex=m.ex||{},left=ex.left||[],right=ex.right||[];var out=[],n=Math.max(left.length,right.length),look=lookOf(ex),s2=scale2At(look);s.clear();var a=body(s,false);a.y+=17;a.h-=17;var gap=6,bw=Math.floor((a.w-10)/2);var fit=function(g){return Math.min(44,Math.max(1,Math.floor((a.h-g*Math.max(0,n-1))/Math.max(1,n))));};var bh=fit(gap);if(bh<19){gap=3;bh=Math.max(19,fit(gap));}
 var longest=function(list){var most=0;list.forEach(function(o){String((o&&o.text)||"").split(/\s+/).forEach(function(wd){most=Math.max(most,s.measure(wd,1));});});return most+10;};var widths=[bw,bw],room=a.w-6,needL=longest(left),needR=longest(right);if(needL>bw&&needL+needR<=room)widths=[needL,room-needL];else if(needR>bw&&needL+needR<=room)widths=[room-needR,needR];var linesOf=function(o,c){return s.wrap((o&&o.text)||"",widths[c]-8,1).slice(0,2);};var rows=[],y=0,i;for(i=0;i<n;i++){var two=linesOf(left[i],0).length>1||linesOf(right[i],1).length>1;rows.push({y:y,h:two?Math.max(bh,KEY2):bh});y+=rows[i].h+gap;}
 var total=Math.max(0,y-gap),scrollMax=Math.max(0,total-a.h);var sc=Math.max(0,Math.min(scrollMax,Math.round(m.scroll||0)));var y0=a.y+(scrollMax?-sc:Math.max(0,Math.floor((a.h-total)/2)));["L","R"].forEach(function(side,c){var list=c?right:left;list.forEach(function(o,i){var bwc=widths[c],row=rows[i],b={x:a.x+(c?a.w-widths[1]:0),y:y0+row.y,w:bwc,h:row.h},id=side+i;if(b.y+b.h<=a.y||b.y>=a.y+a.h)return;var lines=linesOf(o,c);if(b.h<KEY2)lines=[s.clip(o.text||"",bwc-8,1)];var done=m.matched&&m.matched[id];var st={scale:lines.length===1?keyScaleAt(s,o.text||"",bwc,b.h,s2):1,focus:focusOn(m,id),lines:lines};if(done)st.off=true;else if(m.wrong&&m.wrong[id])st.wrong=true;else if(m.selL===i&&!c||m.selR===i&&c)st.primary=true;s.choice(b,done?"":o.text,st);if(!done&&b.y>=a.y&&b.y+b.h<=a.y+a.h)out.push({id:id,r:b});});});if(scrollMax){s.cover(0,0,s.W,a.y);s.rect(0,0,s.W,a.y,s.PAPER);s.cover(0,a.y+a.h,s.W,s.H-a.y-a.h);s.rect(0,a.y+a.h,s.W,s.H-a.y-a.h,s.PAPER);if(sc>0)s.rect(a.x,a.y-2,a.w,1,s.MID);if(sc<scrollMax)s.rect(a.x,a.y+a.h+1,a.w,1,s.MID);}
-topBar(s,m,out);ask(s,{x:a.x,y:a.y-17,w:a.w},T.askMatch);out.unshift(out.pop());var res=finish(s,m,T,out);res.scrollMax=scrollMax;res.rows=rows.map(function(r){return{y:r.y,h:r.h};});res.view=a.h;return res;}
+topBar(s,m,out);ask(s,{x:a.x,y:a.y-17,w:a.w},T.askMatch);if(!m.noQuit)out.unshift(out.pop());var res=finish(s,m,T,out);res.scrollMax=scrollMax;res.rows=rows.map(function(r){return{y:r.y,h:r.h};});res.view=a.h;return res;}
 function build(s,m,T){T=words(T);var out=[],ex=m.ex||{},placed=m.placed||[],col=s.column(),look=lookOf(ex);var seq=(ex.seq||ex.chars||[]).map(String),tiles=(ex.tiles||[]).map(String);s.clear();topBar(s,m,out);var a=body(s,true),key={x:col.x,y:s.H-s.bottomGap()-22,w:col.w,h:22};var lang=!!look.buildLang;var meaning=lang?(ex.zh?(T.lang==="en"?ex.en:ex.zh)||"":""):(ex.zh||"");var small=lang?(meaning?ex.romaji||"":""):(ex.hint||"");var big=meaning||(lang?ex.romaji:ex.big)||"";if(look.buildAsk&&s.H>=220){a.y+=ask(s,a,(ex.zh?T.askBuild:T.askSeq)||"");a.h-=17;}
 if(look.buildTiles)return buildEven(s,m,T,out,a,key,seq,tiles,placed,meaning,small,big);var gap=3,k=s.H>=280?2:1,minH=13*k+4,th=13*k+(s.H>=220?12:8);var lineLabels=seq.length?seq:tiles;var placedLabels=placed.map(function(i){return tiles[i]===undefined?"":tiles[i];});var line,bank,th0=th;function fit(h){th=th0;line=tilesOf(s,lineLabels,{x:a.x,y:0,w:a.w},gap,th);bank=tilesOf(s,tiles,{x:a.x,y:0,w:a.w},gap,th);for(;;){if((line.rows+bank.rows)*(th+gap)+6<=h||th<=minH)break;th=Math.max(minH,th-2);line=tilesOf(s,lineLabels,{x:a.x,y:0,w:a.w},gap,th);bank=tilesOf(s,tiles,{x:a.x,y:0,w:a.w},gap,th);}
 }
@@ -398,7 +404,12 @@ var ps=s.pieces(String(parts[p]));for(i=0;i<ps.length;i++)items.push(ps[i]);}
 var lines=s.layout(items,a.w,1);var askH=m.ask?17:0,tileH=baseTileH,bank=null,bankH=0,bankY=0,room=0;var place=function(){bank=tilesOf(s,tiles.map(String),{x:a.x,y:0,w:a.w},tgap,tileH,10);bankH=bank.rows*tileH+(bank.rows?(bank.rows-1)*tgap:0);bankY=key.y-6-bankH;room=bankY-6-(a.y+askH);};place();if(lines.length*18>room&&askH){askH=0;place();}
 while(lines.length*18>room&&tileH>14){tileH-=2;place();}
 var lineH=Math.max(1,Math.min(18,Math.floor(room/Math.max(1,lines.length))));if(m.ask&&askH)s.text(s.clip(m.ask,a.w,1),a.x,a.y,s.DARK,1);var space=s.measure(" ",1),gapRects=[],sentenceH=lines.length*lineH;var offset=Math.max(0,Math.floor((room-sentenceH)/3));lines.forEach(function(row,li){var cx=a.x,ly=a.y+askH+offset+li*lineH;row.forEach(function(it){if(it.sp)cx+=space;if(it.gap!==undefined){var gr={x:cx,y:ly,w:it.w,h:lineH};var pickIdx=filled[it.gap];s.rect(cx,ly+Math.min(14,lineH-3),it.w-4,1,s.INK);if(pickIdx!==undefined&&pickIdx!==null&&tiles[pickIdx]!==undefined)s.text(s.clip(String(tiles[pickIdx]),it.w-4,1),cx,ly,s.INK,1);gapRects.push({id:"gap"+it.gap,r:gr});}else s.text(it.t,cx,ly,s.INK,1);cx+=it.w;});});gapRects.forEach(function(g){out.push(g);});tiles.forEach(function(label,j){var br=bank.rects[j];if(!br)return;var b={x:br.x,y:bankY+br.y,w:br.w,h:br.h};var used=filled.indexOf(j)>=0;s.button(b,String(label),{off:used,focus:focusOn(m,"tile"+j)});if(!used&&b.y>=0&&b.y+b.h<=s.H)out.push({id:"tile"+j,r:b});});var filledAny=filled.some(function(v){return v!==null&&v!==undefined;});s.button(key,T.check,{primary:filledAny,off:!filledAny,focus:focusOn(m,"check")});if(filledAny)out.push({id:"check",r:key});return finish(s,m,T,out);}
-return{BAR:BAR,intro:intro,pick:pick,match:match,build:build,done:done,path:path,scene:scene,reply:reply,fill:fill};})();return{VERSION:VERSION,GLYPHS:" …START",srs:{CAP:CAP,WAIT:WAIT,dayKey:dayKey,addDays:addDays,read:readSrs,dueList:dueList,applyAnswer:applyAnswer,streakAfter:streakAfter,liveStreak:liveStreak
+return{BAR:BAR,intro:intro,pick:pick,match:match,build:build,done:done,path:path,scene:scene,reply:reply,fill:fill};})();var leaving={fn:null,on:false,guard:null};function leaveBack(){if(leaving.fn)leaving.fn();}
+function leaveSupported(){return typeof PAD!=="undefined"&&!!PAD&&typeof PAD.guard==="function"&&typeof PAD.on==="function";}
+function leave(back,guard){if(!leaveSupported())return false;leaving.fn=typeof back==="function"?back:null;var want=!!leaving.fn;if(want!==leaving.on){leaving.on=want;if(want)PAD.on("back",leaveBack);else PAD.off("back",leaveBack);}
+var g=typeof guard==="string"?guard:null;if(g!==leaving.guard){leaving.guard=g;PAD.guard(g);}
+return true;}
+leave.supported=leaveSupported;return{VERSION:VERSION,leave:leave,GLYPHS:" …START",srs:{CAP:CAP,WAIT:WAIT,dayKey:dayKey,addDays:addDays,read:readSrs,dueList:dueList,applyAnswer:applyAnswer,streakAfter:streakAfter,liveStreak:liveStreak
 },progress:{GOAL:GOAL,LOG:LOG,next:next,open:open,finishLesson:finishLesson,logDay:logDay,goalToday:goalToday,week:week,readProgress:readProgress
 },ex:{rng:rng,shuffle:shuffle,register:register,make:make,check:check,scored:scored
 },ui:ui,views:views
@@ -1379,6 +1390,7 @@ return{trace:trace};})();
     }
     updateCues();
     keepDayTimer();
+    syncLeave();
   }
   function switchScript() {
     /* a lesson or review belongs to the script it was started in: switching leaves it for home */
@@ -1540,8 +1552,19 @@ return{trace:trace};})();
       units: units
     };
   }
+  /* leaving (lo-learn 0.4.0, runtime 1.9.0): the runtime's ◂ is this app's back key everywhere but home, and HOME
+     must be held while a lesson is half done; the lessons then draw no quit cross of their own (two backs a finger
+     apart were mixed up; owner, 2026-12-01). A review keeps each answer and a finished lesson is saved: no hold.
+     On an older runtime nothing changes. */
+  var NOQUIT = LoLearn.leave.supported();
+  function syncLeave() {
+    var busy = data.screen === "learn" && !!L && L.mode === "lesson" && L.kind !== "review";
+    LoLearn.leave(data.screen === "home" ? null : function () { handle("b"); }, busy ? TXT.quitSub : null);
+  }
   function drawLearn() {
+    syncLeave();
     if (!L) return;
+    L.noQuit = NOQUIT;
     /* when the screen last changed what it asks of the learner: a tap waits a moment after it (LoLearn.ui.guard) */
     /* the quit box is not a new question: opening or closing it does not start the quiet again (kana 2.1's key) */
     var shown = [L.mode, L.phase, L.pos, L.tr ? L.tr.step : ""].join("|");
