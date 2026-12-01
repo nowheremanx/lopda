@@ -1160,6 +1160,12 @@ function main(argv) {
   else {
     sceneCtx = vm.createContext({});
     try {
+      /* a course's scenes are drawn with the shared pens (sdk/lo-course.js LoCourse.art, which needs lo-learn) */
+      const sdk = join(ROOT, "sdk");
+      for (const lib of ["lo-learn.js", "lo-course.js"]) {
+        const file = join(sdk, lib);
+        if (existsSync(file)) vm.runInContext(readFileSync(file, "utf8"), sceneCtx, { filename: "sdk/" + lib, timeout: 2000 });
+      }
       vm.runInContext(readFileSync(join(appDir, scenesRel), "utf8"), sceneCtx, { filename: scenesRel, timeout: 2000 });
       /* each unit may keep its scenes in src/scenes-u<N>.js, run after scenes.js in name order (index.html loads them the same way) */
       for (const f of readdirSync(join(appDir, "src")).filter((n) => /^scenes-u\d+\.js$/.test(n)).sort()) {
