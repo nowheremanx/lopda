@@ -10905,7 +10905,8 @@ test("kana-cards: a missed lesson question shows the answer, comes back at the e
   await tapTarget("next");
   assert.equal(await f.evaluate(() => window.__kana.learn().phase), "ask", "the key moves on");
 
-  await tapTarget("quit");
+  /* the lesson's way out is the runtime's ◂ (the dev harness's Back; lo-learn 0.4.0, SPEC.md 6.10) */
+  await p.click("#back");
   await tapTarget("dlg1");
   await f.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
   await p.locator('#pad [data-b="b"]').click();
