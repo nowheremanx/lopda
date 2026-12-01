@@ -340,6 +340,14 @@ var LoLearn = (function () {
         kana: typeof FF.kana === "string" && FF.kana ? FF.kana : '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP","Noto Sans JP",sans-serif',
         han: typeof FF.han === "string" && FF.han ? FF.han : '"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif'
       };
+      /* a long press on the screen must not select text or open the iPhone's callout (0.2.1): the kit draws every
+         word itself, so nothing on the page is text to copy. Once per page, before the first drawing. */
+      if (typeof document !== "undefined" && document.head && document.createElement && !document.getElementById("lo-learn-css")) {
+        var css = document.createElement("style");
+        css.id = "lo-learn-css";
+        css.textContent = "html,body,canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}";
+        document.head.appendChild(css);
+      }
       var ctx = canvas.getContext("2d");
       var S = { W: 0, H: 0, u: 1, devW: 0, devH: 0, cssW: 0, cssH: 0, buf: null, img: null, px: null, fine: [] };
       var MASKS = {}, scratch = null, scratchCtx = null;
