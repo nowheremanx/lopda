@@ -1212,3 +1212,27 @@ test("english-travel: leaving a lesson brings the path back to its stone, and a 
   assert.ok(dir > 0 ? rest > released : rest < released, "the path kept moving after the release: " + released + " -> " + rest);
   assert.deepEqual(errors, [], "no page errors");
 });
+
+test("english-travel: after a tap on the match board the board still scrolls, and no cursor points at the answer", { skip, timeout: 90000 }, async (t) => {
+  const { frame, errors } = await open(t, 331, 359);
+  await openFromTitle(frame, "learn");
+  await tapStop(frame, stopOf("u1-1"));
+  let s = await warmToMatch(frame);
+  assert.ok(s.warm.scrollMax > 0, "u1-1's board is taller than the smallest screen");
+  /* the owner's case: tap "check a bag", then drag the board */
+  const li = s.warm.left.findIndex((x) => /check a bag/i.test(x.text || x.label || x.en || ""));
+  assert.ok(li >= 0, "the board has check a bag: " + JSON.stringify(s.warm.left));
+  await tapTarget(frame, "L" + li);
+  s = await state(frame);
+  assert.equal(s.keys, false, "a tap shows no cursor");
+  for (const dir of [1, -1]) {
+    const before = (await state(frame)).warm.scroll;
+    const box = await frame.evaluate(() => document.querySelector("canvas.learn").getBoundingClientRect().toJSON());
+    const mid = Math.round(box.height / 2);
+    await dragUp(frame, Math.round(box.width / 2), mid + dir * 60, mid - dir * 60);
+    await sleep(100);
+    const after = (await state(frame)).warm.scroll;
+    assert.ok(dir > 0 ? after > before : after < before, "the board moved with the finger (" + before + " -> " + after + ")");
+  }
+  assert.deepEqual(errors, [], "no page errors");
+});

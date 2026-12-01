@@ -136,7 +136,7 @@
   var titleRow = 0, titleCanvas = null, titleMenu = null, titleSig = "";
   var run = null;
   var scr = null, canvas = null, targets = [], guard = null, guardKey = "";
-  var drag = null, blinkTimer = null, raf = 0, lastPaintAt = 0, warmTimer = null, warmSayTimer = null, drawnDialog = null;
+  var byTouch = false, drag = null, blinkTimer = null, raf = 0, lastPaintAt = 0, warmTimer = null, warmSayTimer = null, drawnDialog = null;
 
   /* the quit box's second line: a review keeps what was answered, a lesson is not saved. TT is the table the
      kit's views draw from, so its value follows the run too (the app's own dialog calls quitSub()). */
@@ -676,7 +676,7 @@
     if (cur.kind === "match") {
       var w = run.warm, fm = /^[LR](\d+)$/.exec(run.keys && run.focus || "");
       /* the cursor's row is brought into view (the rows of the last paint; the first paint has none and starts at 0) */
-      if (fm && w.rows && w.rows[+fm[1]]) {
+      if (fm && w.rows && w.rows[+fm[1]] && !(drag && drag.moved) && !flick.moving()) {
         var row = w.rows[+fm[1]];
         if (row.y < (w.scroll || 0)) w.scroll = row.y;
         else if (row.y + row.h > (w.scroll || 0) + w.view) w.scroll = row.y + row.h - w.view;
@@ -1703,7 +1703,11 @@
     for (i = 0; i < w.left.length; i++) if (!w.matched["L" + i]) return "L" + i;
     return "";
   }
+  /* the cursor moves on only for a player on the keys. After a tap it sat on the right half of the pair (a hint
+     the finger never asked for), and since the board keeps the cursor's row in view, every drag snapped back to it:
+     the board could not be scrolled (owner, 2026-12-01, u1-1's "check a bag") */
   function warmFocusNext() {
+    if (byTouch) { run.focus = ""; run.keys = false; return; }
     run.focus = warmDefaultId();
     run.keys = !!run.focus;
   }
@@ -1898,6 +1902,7 @@
   /* ---------- touch first, then the keys; both read the same targets ---------- */
   function pointerDown(e) {
     if (!settled || !scr) return;
+    byTouch = true;
     stopFling();                                   /* a finger on a moving list stops it, as on a phone */
     var board = warmBoard(), p = scr.point(e);
     drag = {
@@ -1967,6 +1972,7 @@
   }
   function onKey(button) {
     if (!settled) return;
+    byTouch = false;
     stopFling();
     var dir = button === "up" || button === "down" || button === "left" || button === "right";
     if (screen === "title") { if (titleMenu) titleMenu.press(button); return; }
@@ -2068,6 +2074,7 @@
     if (run) {
       out.kind = run.kind;
       out.unit = runUnit();
+      out.keys = !!run.keys; out.focus = run.focus || "";
       out.step = run.step;
       out.lesson = run.playOf || "";
       out.part = run.part || "";
@@ -2094,7 +2101,8 @@
         out.warm = {
           phase: run.warm.phase, at: run.warm.at, cards: run.warm.cards.length, total: run.warm.total,
           matched: Warmup.matchedCount(run.warm), skip: !!run.warm.skip,
-          wrong: Object.keys(run.warm.wrong), left: run.warm.left, right: run.warm.right
+          wrong: Object.keys(run.warm.wrong), left: run.warm.left, right: run.warm.right,
+          scroll: run.warm.scroll || 0, scrollMax: run.warm.scrollMax || 0
         };
       } else if (run.step === "play" && run.moment) {
         var c = run.moment;
