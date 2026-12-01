@@ -369,7 +369,9 @@ test("the title menu ignores B and locked 听曲 stays on the title", async () =
 test("HOME is guarded only while there is progress since the last save stone", async () => {
   const z = await start();
   const calls = [];
-  globalThis.PAD = { guard: (t) => { calls.push(t); } };
+  const backs = [];
+  globalThis.PAD = { guard: (t) => { calls.push(t); }, on: (t, f) => { if (t === "back") backs.push(f); },
+    off: (t, f) => { if (t === "back") backs.splice(backs.indexOf(f), 1); } };
   try {
     const guard = () => (calls.length ? calls[calls.length - 1] : null);
     await z.run(40);
@@ -387,5 +389,15 @@ test("HOME is guarded only while there is progress since the last save stone", a
     z.get("me.gold = (me.gold || 0) + 5");
     await z.run(40);
     assert.ok(guard(), "a change to the hero counts as progress");
+    /* ◂ (UI.md 8.1): the field menu while progress would be lost, then the title, where ◂ closes the app */
+    assert.equal(backs.length, 1, "a map takes ◂");
+    backs[0]();
+    await z.run(5);
+    assert.equal(z.get("fm.kind"), "main", "◂ opens the field menu first");
+    backs[0]();
+    await z.run(120);
+    assert.equal(z.get("ZT").state().scene, "title", "◂ in the field menu goes to the title");
+    assert.equal(backs.length, 0, "on the title ◂ closes the app");
+    assert.equal(guard(), null);
   } finally { delete globalThis.PAD; }
 });
