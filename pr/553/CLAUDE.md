@@ -56,7 +56,8 @@ sdk/            MIT. pad-shim.js (PAD bridge), lo-game.js (game framework), LO-G
                 dev.html (app harness), template/, template-game/, template-vn/ (visual novel),
                 examples/ (save-book, sound-board, sensor-desk, blow-candles: working examples kept out of the store, `dev.html?app=sdk/examples/<id>`; decisions.md section 72), fonts/ (lopix12, OFL)
 registry/       index.json (generated; its order is the store order inside each category, from order.json, unlisted apps after by id) + apps/<id>/{manifest.json,index.html,src/ (optional sources)}
-tools/          check-app.mjs, build-index.mjs (also stamps each app's released/updated dates from git), bundle-app.mjs (+ lo-game.mjs alias), lo-game-lib.mjs, stamp-preview.mjs (Node 20+, no deps);
+tools/          check-app.mjs (also prints each app's size, warns over 450 KB), build-index.mjs (also stamps each app's released/updated dates from git), bundle-app.mjs (+ lo-game.mjs alias), lo-game-lib.mjs, strip-js.mjs (what the bundler ships: every block
+                it fills loses comments and spare whitespace, tokens untouched, licence comments kept; decisions.md section 87), stamp-preview.mjs (Node 20+, no deps);
                 ai-review.mjs (the AI pre-review behind .github/workflows/ai-review.yml: the owner's `/review` on a PR; diff as text only,
                 a fixed local scan with red/yellow levels per area, one chat completion with no tools whose rules are docs/ai-review.md,
                 a comment headed by one badge (PASS / CHECK / BLOCK, the stricter of scan and model); OpenCode by OIDC with var OPENCODE_CLIENT_ID, or secret AI_REVIEW_KEY; vars AI_REVIEW_URL / AI_REVIEW_MODEL);
@@ -222,8 +223,9 @@ node --test                                  # the test suite; must pass
   calls are each limited to 4 a second.
 - Games may use `sdk/lo-game.js`: the app keeps an empty `<script data-lo-game="1.5.0">` block and
   `tools/bundle-app.mjs` fills it, plus a `data-lo-font` block with only the glyphs the app uses.
-  The checker accepts only unmodified released copies (`sdk/lo-game.versions.json`). When you change
-  lo-game.js: bump its VERSION, add the new hash to versions.json, re-run the tool on apps.
+  The checker accepts only unmodified released copies (`sdk/lo-game.versions.json`: each version as written, "1.5.0", and
+  stripped, "1.5.0 min"; the tool ships the stripped one). When you change lo-game.js: bump its VERSION, add both hashes
+  from `node tools/bundle-app.mjs --hash` to versions.json, re-run the tool on apps.
 - `data-lo-3d` (`sdk/lo-3d.js`, `sdk/LO-3D.md`, `sdk/lo-3d.versions.json`) and `data-lo-title` (`sdk/lo-title.js`, `sdk/LO-TITLE.md`,
   `sdk/lo-title.versions.json`; the font block follows it too) follow the same rules as lo-game.
   An app may keep sources in `src/` and include them with `<script data-src="src/x.js"></script>`;

@@ -1,17 +1,21 @@
 // Shared by tools/bundle-app.mjs (and its alias lo-game.mjs) and tools/check-app.mjs: builds the framework
 // blocks of an app.
-//   <script data-src="src/x.js"> a source file of the app, verbatim </script>
-//   <script data-lo-3d="VERSION"> sdk/lo-3d.js, verbatim </script>
-//   <script data-lo-game="VERSION"> sdk/lo-game.js, verbatim </script>
-//   <script data-lo-title="VERSION"> sdk/lo-title.js, verbatim (the shared title screen) </script>
-//   <script data-lo-learn="VERSION"> sdk/lo-learn.js, verbatim (the shared learning kit) </script>
+//   <script data-src="src/x.js"> a source file of the app, stripped </script>
+//   <script data-lo-3d="VERSION"> sdk/lo-3d.js, stripped </script>
+//   <script data-lo-game="VERSION"> sdk/lo-game.js, stripped </script>
+//   <script data-lo-title="VERSION"> sdk/lo-title.js, stripped (the shared title screen) </script>
+//   <script data-lo-learn="VERSION"> sdk/lo-learn.js, stripped (the shared learning kit) </script>
 //   <script data-lo-font="lopix12"> license notice + only the glyphs the app uses </script>
 //     after whichever of the lo-game and lo-title blocks comes later in the file (LoGame.font and/or LoTitle.font);
 //     with both, it feeds both. lo-learn draws its letters through LoTitle.fontData(), so an app that uses it also
 //     needs a data-lo-title block; lo-learn's own block takes no part in placing the font block.
+// "Stripped" is tools/strip-js.mjs: comments and spare whitespace out, every token kept, so the shipped copy is about a
+// third smaller than the commented source while the repo keeps the readable one (docs/decisions.md section 87).
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
+import { strip } from "./strip-js.mjs";
+export { strip };
 
 const ROOT = join(import.meta.dirname, "..");
 export const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -31,17 +35,23 @@ export const LIBL_BLOCK = /<script data-lo-learn="([^"]*)">\n?([\s\S]*?)<\/scrip
 /* the characters lo-learn itself draws, read from its GLYPHS line */
 const LIBL_GLYPHS = /GLYPHS: "([^"]*)"/;
 export const SRC_BLOCK = /<script data-src="([^"]*)">\n?([\s\S]*?)<\/script>/g;
+/* what the blocks carry: the stripped copies */
+export const LIB_MIN = strip(LIB), LIB3D_MIN = strip(LIB3D), LIBT_MIN = strip(LIBT), LIBL_MIN = strip(LIBL);
 export const FONT_BLOCK = /\n?<script data-lo-font="[^"]*">[\s\S]*?<\/script>/;
 const FONT = JSON.parse(readFileSync(join(ROOT, "sdk", "fonts", "lopix12.json"), "utf8"));
 const FONT_NOTICE = readFileSync(join(ROOT, "sdk", "fonts", "LICENSE-lopix12.txt"), "utf8");
 
-/* known releases of a library: sdk/<name>.versions.json plus the current sdk copy, as {version: hash} */
+/* known releases of a library: sdk/<name>.versions.json plus the current sdk copy, as {version: hash}. Each version
+   has two entries: "1.5.0" the file as written, "1.5.0 min" its stripped copy (what tools/bundle-app.mjs ships since
+   section 87); an app's block may hold either. */
 export function released(name) {
   const known = {};
   try { Object.assign(known, JSON.parse(readFileSync(join(ROOT, "sdk", name + ".versions.json"), "utf8"))); } catch {}
   try {
     const cur = readFileSync(join(ROOT, "sdk", name + ".js"), "utf8");
-    known[(cur.match(VERSION_RE) || [])[1] + " (sdk)"] = sha(cur);
+    const v = (cur.match(VERSION_RE) || [])[1];
+    known[v + " (sdk)"] = sha(cur);
+    known[v + " min (sdk)"] = sha(strip(cur));
   } catch {}
   return known;
 }
@@ -89,7 +99,7 @@ export function fillSrc(html, dir) {
     if (!existsSync(file) || !statSync(file).isFile()) { errors.push(`${p} does not exist`); return m; }
     let body = readFileSync(file, "utf8");
     if (/<\/script/i.test(body)) { errors.push(`${p} must not contain </script`); return m; }
-    if (!body.endsWith("\n")) body += "\n";
+    try { body = strip(body); } catch (e) { errors.push(`${p}: ${e.message}`); return m; }
     return `<script data-src="${p}">\n${body}</script>`;
   });
   return { html: out, errors, paths };
@@ -111,12 +121,12 @@ export function build(html, dir) {
     if (r.errors.length) throw new Error(r.errors.join("; "));
     out = r.html;
   }
-  if (LIB3D_BLOCK.test(out)) out = out.replace(LIB3D_BLOCK, () => `<script data-lo-3d="${LIB3D_VERSION}">\n${LIB3D}</script>`);
-  if (LIBL_BLOCK.test(out)) out = out.replace(LIBL_BLOCK, () => `<script data-lo-learn="${LIBL_VERSION}">\n${LIBL}</script>`);
+  if (LIB3D_BLOCK.test(out)) out = out.replace(LIB3D_BLOCK, () => `<script data-lo-3d="${LIB3D_VERSION}">\n${LIB3D_MIN}</script>`);
+  if (LIBL_BLOCK.test(out)) out = out.replace(LIBL_BLOCK, () => `<script data-lo-learn="${LIBL_VERSION}">\n${LIBL_MIN}</script>`);
   if (LIB_BLOCK.test(out) || LIBT_BLOCK.test(out)) {
     out = out.replace(FONT_BLOCK, "");
-    if (LIB_BLOCK.test(out)) out = out.replace(LIB_BLOCK, () => `<script data-lo-game="${LIB_VERSION}">\n${LIB}</script>`);
-    if (LIBT_BLOCK.test(out)) out = out.replace(LIBT_BLOCK, () => `<script data-lo-title="${LIBT_VERSION}">\n${LIBT}</script>`);
+    if (LIB_BLOCK.test(out)) out = out.replace(LIB_BLOCK, () => `<script data-lo-game="${LIB_VERSION}">\n${LIB_MIN}</script>`);
+    if (LIBT_BLOCK.test(out)) out = out.replace(LIBT_BLOCK, () => `<script data-lo-title="${LIBT_VERSION}">\n${LIBT_MIN}</script>`);
     const font = fontBlock(out);
     /* the font block names both LoGame.font and LoTitle.font, so it has to sit after the block that is later in
        the file: with lo-title after lo-game the old "after lo-game" rule called LoTitle.font before LoTitle existed */
