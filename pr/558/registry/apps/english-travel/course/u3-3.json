@@ -20,11 +20,11 @@
       "act": "bags",
       "wrong": [
         {
-          "en": "Hi, I'd like to check in again and again.",
+          "en": "Hi, I'd like to stay forever.",
           "oops": {
             "who": "clerk",
-            "en": "Again and again? You just got here!",
-            "zh": "一遍又一遍？您才刚住下呀！"
+            "en": "Forever? Someone has your room tonight!",
+            "zh": "永远？今晚这间房有别人订了！"
           }
         }
       ]
@@ -84,7 +84,7 @@
     {
       "who": "clerk",
       "en": "Of course. Here's your tag.",
-      "zh": "当然。这是您的行李牌。",
+      "zh": "当然。这是您的寄存牌。",
       "act": "tag"
     },
     {
@@ -148,11 +148,11 @@
     },
     {
       "en": "tag",
-      "zh": "行李牌"
+      "zh": "寄存牌"
     }
   ],
   "tip": {
-    "zh": "很多酒店退房后可以免费寄存行李几小时，会给你一个行李牌，凭牌取回。",
+    "zh": "很多酒店退房后还可以寄存行李几小时，会给你一个寄存牌，凭牌取回。",
     "en": "Many hotels keep your bags for a few hours after check-out. You get a tag and collect them with it.",
     "src": "https://www.oxfordlearnersdictionaries.com/definition/english/check-out_1"
   },

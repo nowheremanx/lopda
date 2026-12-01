@@ -62,7 +62,7 @@
 
   /* the plane's chicken tray: rice, a roasted piece with its bone, a sprig */
   S.dishes["chicken"] = {
-    zh: "鸡肉饭", w: 44, h: 38,
+    zh: "鸡肉", w: 44, h: 38,
     draw: function (p, cx, base) {
       dishPlate(p, cx, base, 20, 6);
       ellipse(p, cx - 9, base - 15, 8, 5, PAPER);
@@ -99,7 +99,7 @@
 
   /* a clear cup of water on the plane's tray: the water showing through, a few bubbles, a paper rim */
   S.dishes["cup of water"] = {
-    zh: "水", w: 38, h: 34,
+    zh: "一杯水", w: 38, h: 34,
     draw: function (p, cx, base) {
       var j, half;
       for (j = 0; j < 27; j++) {

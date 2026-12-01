@@ -50,7 +50,7 @@
   {
    "who": "you",
    "en": "Just water, please.",
-   "zh": "白水就好，谢谢。",
+   "zh": "水就好，谢谢。",
    "pick": "drink-plane",
    "value": "water",
    "alts": [
@@ -160,7 +160,7 @@
   },
   {
    "en": "Just water, please.",
-   "zh": "白水就好。",
+   "zh": "水就好。",
    "line": 3
   },
   {
