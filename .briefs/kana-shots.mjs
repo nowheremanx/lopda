@@ -128,9 +128,11 @@ async function setStage(p, frame, w, h) {
   await frame.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 
-/* a tap on a lesson target, by its id: the canvas gets the pointer events a finger sends */
+/* a tap on a lesson target, by its id: the canvas gets the pointer events a finger sends. The kit's 400 ms guard
+   ignores a tap just after the screen changed, so the tap waits for it, as a learner would. */
 async function tapTarget(frame, id) {
-  await frame.waitForFunction((want) => window.__kana.targets().some((t) => t.id === want), id, { timeout: 8000 });
+  await frame.waitForFunction((want) => window.__kana.targets().some((t) => t.id === want) &&
+    (!window.__kana.learn() || window.__kana.learn().mayTap !== false), id, { timeout: 8000 });
   await frame.evaluate((want) => {
     const t = window.__kana.targets().find((x) => x.id === want), c = document.querySelector("canvas.learn"), r = c.getBoundingClientRect();
     const o = { clientX: r.left + t.x + t.w / 2, clientY: r.top + t.y + t.h / 2, bubbles: true, pointerId: 1 };
@@ -254,7 +256,7 @@ const SCREENS = [
   { name: "lesson-listen-noaudio", lang: "zh", reach: async ({ p, frame }) => {
     await startLesson(p, frame, 0);
     await advanceUntil(frame, (s) => s.mode === "lesson" && s.phase === "ask" && s.ex.type === "listen");
-    await tapTarget(frame, "noear");
+    await tapTarget(frame, "noaudio");
     await waitLearn(frame, () => { const s = window.__kana.learn(); return s.phase === "ask" && s.ex.ask === "askKana" &&
       !!s.ex.big && !s.ex.autoSay; });
   } },
