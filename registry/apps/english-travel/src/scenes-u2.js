@@ -288,8 +288,8 @@
   };
 
   /* ---- the thing handed over in the cab: a printed receipt, torn at the bottom ---- */
-  S.dishes["receipt"] = {
-    zh: "小票", w: 40, h: 44, draw: function (p, cx, base) {
+  S.dishes["taxi receipt"] = {
+    zh: "出租车小票", w: 40, h: 44, draw: function (p, cx, base) {
       var x = cx - 18, y = base - 42, w = 36, h = 40, i;
       p.rect(x, y, w, h, PAPER);
       p.frame(x, y, w, h, INK);

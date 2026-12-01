@@ -113,7 +113,7 @@
     {
       "who": "scene",
       "act": "serve",
-      "show": [{ "item": "receipt" }]
+      "show": [{ "item": "taxi receipt" }]
     },
     {
       "who": "you",
