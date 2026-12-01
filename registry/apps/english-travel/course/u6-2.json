@@ -1,0 +1,194 @@
+{
+ "id": "u6-2",
+ "unit": 6,
+ "title": {
+  "zh": "失物招领",
+  "en": "Lost and found"
+ },
+ "scene": "desk",
+ "cast": {
+  "guard": {
+   "zh": "保安",
+   "en": "Guard"
+  }
+ },
+ "lines": [
+  {
+   "who": "you",
+   "en": "Excuse me, I lost my bag.",
+   "zh": "打扰一下，我的包丢了。",
+   "gap": [
+    "lost"
+   ],
+   "wrong": [
+    {
+     "en": "Excuse me, I lost my head.",
+     "oops": {
+      "who": "guard",
+      "en": "Your head? It's right there.",
+      "zh": "你的头？它就在你脖子上。"
+     }
+    }
+   ]
+  },
+  {
+   "who": "guard",
+   "en": "What does it look like?",
+   "zh": "它长什么样？"
+  },
+  {
+   "who": "you",
+   "en": "It's a small black bag.",
+   "zh": "是一个黑色的小包。",
+   "pick": "bag-color",
+   "value": "black",
+   "alts": [
+    {
+     "en": "It's a small blue bag.",
+     "zh": "是一个蓝色的小包。",
+     "value": "blue"
+    }
+   ],
+   "wrong": [
+    {
+     "en": "It's a small bag of money.",
+     "oops": {
+      "who": "guard",
+      "en": "Then I hope nobody found it!",
+      "zh": "那我希望没人捡到它！"
+     }
+    }
+   ]
+  },
+  {
+   "who": "guard",
+   "en": "Where did you see it last?",
+   "zh": "你最后在哪儿看见它的？"
+  },
+  {
+   "who": "you",
+   "en": "In the coffee shop, I think.",
+   "zh": "我想是在咖啡店。",
+   "wrong": [
+    {
+     "en": "In my dreams.",
+     "oops": {
+      "who": "guard",
+      "en": "Let's check the real world first.",
+      "zh": "我们先在现实里找找。"
+     }
+    }
+   ]
+  },
+  {
+   "who": "guard",
+   "en": "Let me check.",
+   "zh": "我查一下。",
+   "act": "search"
+  },
+  {
+   "who": "guard",
+   "en": "Is this it?",
+   "zh": "是这个吗？"
+  },
+  {
+   "who": "scene",
+   "act": "serve",
+   "show": [
+    {
+     "item": "bag"
+    }
+   ]
+  },
+  {
+   "who": "you",
+   "en": "Yes! Thank you so much!",
+   "zh": "对！太谢谢你了！",
+   "wrong": [
+    {
+     "en": "No, it's not mine.",
+     "oops": {
+      "who": "guard",
+      "en": "But it has your name in it!",
+      "zh": "可上面写着你的名字呀！"
+     }
+    }
+   ]
+  }
+ ],
+ "phrases": [
+  {
+   "en": "I lost my bag.",
+   "zh": "我的包丢了。",
+   "line": 0
+  },
+  {
+   "en": "What does it look like?",
+   "zh": "它长什么样？",
+   "line": 1
+  },
+  {
+   "en": "Is this it?",
+   "zh": "是这个吗？",
+   "line": 6
+  }
+ ],
+ "teach": [
+  {
+   "en": "lost",
+   "zh": "丢了"
+  },
+  {
+   "en": "bag",
+   "zh": "包"
+  },
+  {
+   "en": "black",
+   "zh": "黑色"
+  },
+  {
+   "en": "blue",
+   "zh": "蓝色"
+  },
+  {
+   "en": "look like",
+   "zh": "看起来像"
+  }
+ ],
+ "tip": {
+  "zh": "在纽约，东西落在出租车里，可以打 311 或找出租车管理委员会，车票上的车牌号很有用。",
+  "en": "Left something in a New York taxi? Call 311 or the taxi commission; the receipt helps.",
+  "src": "https://portal.311.nyc.gov/article/?kanumber=KA-01045"
+ },
+ "drill": [
+  {
+   "type": "meaning",
+   "line": 1
+  },
+  {
+   "type": "meaning",
+   "line": 6
+  },
+  {
+   "type": "english",
+   "line": 0
+  },
+  {
+   "type": "english",
+   "line": 4
+  },
+  {
+   "type": "fill",
+   "line": 0
+  },
+  {
+   "type": "order",
+   "line": 1
+  },
+  {
+   "type": "listen",
+   "word": "bag"
+  }
+ ],
+ "extra": []
+}
