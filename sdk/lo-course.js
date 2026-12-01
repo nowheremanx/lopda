@@ -1,4 +1,4 @@
-/* lo-course.js 0.1.0: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
+/* lo-course.js 0.2.0: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
  *
  * Nine parts, one file. The first seven take a course's lesson data in and give plain models out, so the same
  * lesson plays the same way in a test and on the phone; art draws a scene's pictures, and app is the whole phone
@@ -19,33 +19,54 @@
  * every shuffle is LoLearn.ex.rng / LoLearn.ex.shuffle. app also needs lo-learn's views and lo-title's font block.
  *
  * The profile: a course is written in two languages, the one learned (the target) and the one explaining it (the
- * gloss). English travel is target "en", gloss "zh", so a lesson's line is {en, zh} and so is its phrase. The
- * profile says where those two texts live in the data and how the target language is cut, compared and joined:
+ * gloss). English travel is target "en", gloss "zh", so a lesson's line is {en, zh} and so is its phrase. A course
+ * whose target is written in Han characters adds a third line under the two, the reading (pinyin):
+ * LoCourse.profiles.zh is target "zh", gloss "en", reading "py", so a line of the Chinese course is {zh, py, en}.
+ * The profile says where those texts live in the data and how the target language is cut, compared and joined:
  *
  *   target, gloss    the field names, e.g. "en" / "zh"
- *   words(text)      the words of a target sentence
+ *   reading          the field the reading lives in ("py" for a Han course, "" for one without: no reading is drawn)
+ *   words(text, src) the words of a target sentence; src is the line or phrase the text came from, whose `seg`
+ *                    (the course's own segmentation) gives both the words and their readings
+ *   readingOf(word, src) the reading of that word in src's `seg`, else ""
  *   clean(word)      the word without the marks around it
  *   norm(word)       a word cut to what two words are compared by
  *   textKey(text)    a whole text cut to what two texts are compared by
  *   join(tokens)     tiles back into one sentence
- *   wordChar         the characters a word is made of, for a word boundary RegExp
+ *   wordChar         the characters a word is made of, for a word boundary RegExp ("" for a script with no word
+ *                    boundaries: a gap is then found by plain indexOf)
  *   isWord(w)        true for a word that may be a fill's gap
  *   wordOk(w)        true for a word the drill may offer as a tile: no single letters, no numbers
  *   fits             what a build screen and a gloss line hold: {words, chars, gloss}
+ *   limits           what a key, a reading, a hook and a dialogue line hold, for the course's own checker:
+ *                    {option, optionPy, hook, line}; profiles.en has {}
  *   say              the language the phone's voice reads the target in
- *   first(text)      the first word of an already lowercased target text
+ *   first(text, src) the first word of an already lowercased target text (src's first `seg` word for a Han course)
  *
  *   LoCourse.setup({profile: LoCourse.profiles.en, ext: {pickKey: fn, pickValue: fn}});  // the default: profiles.en and {}
  *   var played = LoCourse.play.start(lesson, picks, seed);
  *
- * LoCourse.profiles.en is the only profile so far; a course in another language adds its own. `ext` is what one
- * course has that this library must not know:
+ * LoCourse.profiles.en and LoCourse.profiles.zh are the two profiles; a course in another language adds its own.
+ * `ext` is what one course has that this library must not know:
  *
  *   pickKey(line)             the notebook key a free menu line writes under ("" when the line is not its own),
  *                             with the target text's first word as the fallback
  *   pickValue(line, opt, val) the value a free option stores: the library works it out as the label (a tip), the
  *                             item (a dish) or "", and hands it over; the course may change it (English travel's
  *                             "water" menu row stores "water" although it has no item)
+ *   drills                    exercise types the course brings itself, {name: {make(ctx, item), check?(ex, i)}}:
+ *                             a lesson's drill list may then ask {type: "tone", ...}, and build makes it through the
+ *                             kit's own registry (scored), so a run counts it with the six built-in types; an
+ *                             unknown type is still skipped (see Drill.build)
+ *
+ * The course data's third line (0.2.0): a line, phrase, option, wrong sentence or teach item may carry `py` (the
+ * whole sentence's reading) and `seg` (its words in order, each [text, reading]; punctuation left out); a teach
+ * item may carry `hook`, a mnemonic in the reader's own letters ("knee how"). Every object this library hands
+ * back then carries what the data has: play.current's `py` and `line.py`, its choices' `py`; a drill's `py` for a
+ * target shown big, `options[i].py` when the options are target texts, `tilesPy` for its order and fill tiles, and
+ * `join: ""` for an order question whose tiles join with no space; a warm card's `py` and `hook`; and
+ * Drill.phraseText's `py`. A profile with no `reading` (profiles.en) adds none of them, so an English course's
+ * objects stay exactly what they were.
  *
  * app reads a few more hooks for what belongs to one course alone (its prices, bill, receipt and dish names); see
  * its section below. When one is missing the app still works: no receipt, no money line, a plain item label.
@@ -53,7 +74,7 @@
  * ES5 on purpose: the file is pasted into an app's script tag with no module loader, like lo-learn and lo-title.
  */
 var LoCourse = (function () {
-  var VERSION = "0.1.0";
+  var VERSION = "0.2.0";
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function isObj(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
@@ -82,25 +103,87 @@ var LoCourse = (function () {
     return String(text === undefined || text === null ? "" : text).replace(/\s+/g, " ").trim().toLowerCase();
   }
 
-  /* the English course's profile: target "en", gloss "zh", the behaviour this library was born with */
+  /* the English course's profile: target "en", gloss "zh", the behaviour this library was born with. Joining two
+     words with a space is what an order question builds, so it gets no `join` marker; it has no third line. */
   var EN = {
     target: "en",
     gloss: "zh",
+    reading: "",
     words: enWords,
     clean: enClean,
     norm: enNorm,
     textKey: enTextKey,
+    readingOf: function () { return ""; },
     join: function (tokens) { return tokens.join(" "); },
     wordChar: "A-Za-z0-9'",
     isWord: function (w) { return /^[A-Za-z']{2,}$/.test(w); },
     /* the tiles a fill or a listening question may offer: no single letters, no numbers */
     wordOk: function (w) { return w.length >= 2 && !/^\d/.test(w); },
     fits: { words: 7, chars: 36, gloss: 12 },
+    limits: {},
     say: { lang: "en" },
     /* play's pick fallback: the first word of a target title, already lowercased by the caller */
     first: function (text) { return String(text === undefined || text === null ? "" : text).split(/\s+/)[0] || ""; }
   };
-  var profiles = { en: EN };
+
+  /* ---- the Han course's profile: target "zh", gloss "en", the reading in `py` ----
+     Its words are the course's own, from each line's `seg` ([["一杯", "yì bēi"], ...]) when it has one; with no seg
+     they are one character at a time. A word is compared without its marks, so "奶茶，" and "奶茶" are the same
+     word and a gap is found by plain indexOf (wordChar ""). Tiles join with no space, and one line holds fewer
+     characters than English words: a build screen shows six tiles and fourteen characters. */
+  var ZH_MARKS = /[\s，。！？、；：,.!?;:'"“”‘’「」『』（）()［］\[\]{}《》〈〉【】…—–\-~～·]+/g;
+  function zhClean(word) { return String(word === undefined || word === null ? "" : word).replace(ZH_MARKS, ""); }
+  function zhNorm(word) { return zhClean(word).toLowerCase(); }
+
+  /* the words of the target text: the course's segmentation when the line or phrase carries one, else a character
+     at a time, marks dropped */
+  function zhWords(text, src) {
+    if (src && Array.isArray(src.seg)) {
+      return src.seg.map(function (it) { return Array.isArray(it) && typeof it[0] === "string" ? it[0] : ""; })
+        .filter(Boolean);
+    }
+    return Array.from(String(text === undefined || text === null ? "" : text)).filter(function (ch) {
+      return zhClean(ch) !== "";
+    });
+  }
+
+  /* a word's reading: the second item of its [word, reading] pair in the source's seg, else "" */
+  function zhReadingOf(word, src) {
+    if (!src || !Array.isArray(src.seg)) return "";
+    var w = zhClean(word), i;
+    for (i = 0; i < src.seg.length; i++) {
+      var it = src.seg[i];
+      if (Array.isArray(it) && zhClean(it[0]) === w && typeof it[1] === "string") return it[1];
+    }
+    return "";
+  }
+
+  var ZH = {
+    target: "zh",
+    gloss: "en",
+    reading: "py",
+    words: zhWords,
+    clean: zhClean,
+    norm: zhNorm,
+    textKey: zhNorm,
+    readingOf: zhReadingOf,
+    join: function (tokens) { return tokens.join(""); },
+    wordChar: "",
+    isWord: function (w) { return /^[\u4e00-\u9fff]+$/.test(String(w)); },
+    /* one Han character is a word the drill may offer; a number is not */
+    wordOk: function (w) { return w.length >= 1 && !/^\d/.test(w); },
+    fits: { words: 6, chars: 14, gloss: 40 },
+    /* what C2's learn-course checks the Chinese course against, from the C1 mock (design section 3): a key is 9
+       characters with a reading of no more than 24, a hook 16, a dialogue line 14 */
+    limits: { option: 9, optionPy: 24, hook: 16, line: 14 },
+    say: { lang: "zh" },
+    /* play's pick fallback: the first of the line's own words */
+    first: function (text, src) {
+      var words = zhWords(text, src);
+      return words.length ? String(words[0]) : "";
+    }
+  };
+  var profiles = { en: EN, zh: ZH };
 
   /* the profile and the ext every module reads, at call time, through setup() */
   var P = EN;
@@ -142,6 +225,8 @@ var LoCourse = (function () {
                               ("drink", "starter", "main", "dessert") or a literal {item}. A pick the learner
                               never made (a "No, thanks") is left out, so `show` is the table as it really is.
            { kind: "end",    act }
+          A line, an oops and a choice's keys carry `py` — the speech box's `line.py` and each key's own — when
+          the profile has a reading field and the course filled it in.
          `act` is the scene act in force ("" until a line names one), `talk` is true while the other person is
          speaking and `said` marks a sentence the learner has just said (a menu pick or a right answer). The app
          names the speaker from the lesson's cast; a choice's line is empty because the box says "you say".
@@ -200,7 +285,7 @@ var LoCourse = (function () {
         var k = EXT.pickKey(line);
         if (typeof k === "string" && k) return k;
       }
-      return P.first(String((line && line[P.target]) || "").toLowerCase()) || "pick";
+      return P.first(String((line && line[P.target]) || "").toLowerCase(), line) || "pick";
     }
 
     /* the option's own sentence, filled from the option's item, or from the line's template */
@@ -246,11 +331,13 @@ var LoCourse = (function () {
       return LoLearn.ex.shuffle(list, LoLearn.ex.rng(seed));
     }
 
-    /* the learner's own line: the picked sentence in the profile's two fields, as course data has it */
-    function saidLine(t, g, act) {
+    /* the learner's own line: the picked sentence in the profile's two fields, as course data has it. `py` is the
+       reading the course gave the picked sentence; a profile with no reading field writes no such key */
+    function saidLine(t, g, act, py) {
       var o = { who: "you", act: act, said: true };
       o[P.target] = t;
       o[P.gloss] = g;
+      if (P.reading && py) o[P.reading] = py;
       return o;
     }
     /* an empty sentence for a wrong key that has no oops of its own */
@@ -293,6 +380,7 @@ var LoCourse = (function () {
           };
           taught[P.target] = line[P.target];
           taught[P.gloss] = line[P.gloss];
+          if (P.reading && line[P.reading]) taught[P.reading] = line[P.reading];
           var list = [taught], i;
           if (hasAlts) {
             for (i = 0; i < line.alts.length; i++) {
@@ -301,12 +389,16 @@ var LoCourse = (function () {
               var pick = { text: alt[P.target], ok: true, oops: null, pickKey: line.pick, value: alt.value };
               pick[P.target] = alt[P.target];
               pick[P.gloss] = alt[P.gloss];
+              if (P.reading && alt[P.reading]) pick[P.reading] = alt[P.reading];
               list.push(pick);
             }
           }
           if (Array.isArray(line.wrong)) {
             for (i = 0; i < line.wrong.length; i++) {
-              list.push({ text: line.wrong[i][P.target], ok: false, oops: line.wrong[i].oops || null });
+              var wl = line.wrong[i], bad = { text: wl[P.target], ok: false, oops: wl.oops || null };
+              /* a wrong key may carry its own reading too, so the box under it says how it sounds */
+              if (P.reading && wl[P.reading]) bad[P.reading] = wl[P.reading];
+              list.push(bad);
             }
           }
           state.choices = shuffleFor(state, list);
@@ -359,20 +451,29 @@ var LoCourse = (function () {
       if (state.phase === "choice") {
         return {
           kind: "choice", who: "you", act: state.act, talk: false, said: false,
-          line: { en: "", zh: "" }, choices: state.choices.map(function (c) { return { text: c.text, ok: !!c.ok }; }),
+          line: { en: "", zh: "" },
+          choices: state.choices.map(function (c) {
+            var key = { text: c.text, ok: !!c.ok };
+            if (P.reading && c[P.reading]) key.py = c[P.reading];
+            return key;
+          }),
           answer: state.right, hint: state.hint, wrong: state.wrongIndex
         };
       }
       if (state.phase === "oops") {
         var o = state.oops || emptyLine();
-        return { kind: "oops", who: o.who, act: state.act, talk: o.who !== "you", said: false,
+        var om = { kind: "oops", who: o.who, act: state.act, talk: o.who !== "you", said: false,
           en: o[P.target], zh: o[P.gloss], line: { en: o[P.target], zh: o[P.gloss] } };
+        if (P.reading && o[P.reading]) { om.py = o[P.reading]; om.line.py = o[P.reading]; }
+        return om;
       }
       var ln = state.line || {};
-      return {
+      var out = {
         kind: "line", who: ln.who, act: state.act, talk: ln.who !== "you", said: !!ln.said,
         en: ln[P.target] || "", zh: ln[P.gloss] || "", line: { en: ln[P.target] || "", zh: ln[P.gloss] || "" }
       };
+      if (P.reading && ln[P.reading]) { out.py = ln[P.reading]; out.line.py = ln[P.reading]; }
+      return out;
     }
 
     function answer(state, choice) {
@@ -392,7 +493,8 @@ var LoCourse = (function () {
           state.line = saidLine(
             picked[P.target] !== undefined ? picked[P.target] : state.line[P.target],
             picked[P.gloss] !== undefined ? picked[P.gloss] : state.line[P.gloss],
-            state.line.act
+            state.line.act,
+            picked[P.reading] !== undefined ? picked[P.reading] : state.line[P.reading]
           );
           state.choices = []; state.right = -1; state.hint = ""; state.wrongIndex = -1;
           state.phase = "line";
@@ -422,6 +524,7 @@ var LoCourse = (function () {
           var react = { who: opt.react.who, act: opt.act };
           react[P.target] = opt.react[P.target];
           react[P.gloss] = opt.react[P.gloss];
+          if (P.reading && opt.react[P.reading]) react[P.reading] = opt.react[P.reading];
           inserted.push(react);
         }
         if (Array.isArray(opt.then)) inserted = inserted.concat(opt.then);
@@ -464,6 +567,10 @@ var LoCourse = (function () {
        order    the words of a line, shuffled, to put back   view "build"
        listen   a word heard, four words to choose           view "pick"
 
+     A course may bring its own types too (ext.drills, 0.2.0): an item of lesson.drill whose type is not one of the
+     six is made by that type's own make(ctx, item) once its `check` is registered with the kit, so a run counts it
+     (see the header). An item of a type nobody knows is still skipped.
+
      API:
        Drill.build(lesson, seed, lang)   -> one exercise per item of lesson.drill, in order. `lang` picks the cast
                                             names ("zh" by default, "en" for an English UI). `seed` makes every
@@ -473,7 +580,8 @@ var LoCourse = (function () {
                                             its source line (falling back to the phrase's own words when that line is
                                             a free-line title). `kind` is "meaning", "english", "fill" or "order";
                                             without it the seed picks one, and an unusable kind falls back to another.
-       Drill.phraseText(lesson, phrase)  -> the {en, zh} sentence a phrase reviews from.
+       Drill.phraseText(lesson, phrase)  -> the {en, zh} sentence a phrase reviews from (`py` when the course has
+                                            a reading).
        Drill.again(ex, lesson, seed, lang) -> the same type and target, asked afresh (for a mistake at the end).
        Drill.retry(list, lesson, seed, lang) -> [again() for each exercise in the list].
        Drill.session(lesson, seed, lang) -> a run whose misses are asked once more at the end:
@@ -483,7 +591,9 @@ var LoCourse = (function () {
 
      `LoLearn.ex.check` reads each exercise: pick types take the option index, fill takes the tile index per gap,
      order takes the tile indices in the learner's order. Each exercise keeps its `target`, so `again` can rebuild
-     the same question without keeping the whole course. */
+     the same question without keeping the whole course. When the profile has a reading field, an exercise whose
+     big text is the target carries `py`, its target-sentence options carry their own `py`, and its order or fill
+     tiles carry `tilesPy` (plus `join: ""` for order when the profile's tiles join with no space). */
   var drill = (function () {
     var TYPES = ["meaning", "english", "reply", "fill", "order", "listen"];
     var REGISTERED = false;
@@ -498,24 +608,25 @@ var LoCourse = (function () {
       return ctx.lang === "en" ? cast.en : cast.zh;
     }
 
-    /* every target text a lesson shows, including free options and the lines they insert */
+    /* every target text a lesson shows, including free options and the lines they insert, each with the object it
+       came from: that object's `seg` (the course's segmentation) is what the words and their readings come from */
     function targetTexts(lesson) {
       var out = [];
-      function add(v) { if (typeof v === "string" && v) out.push(v); }
+      function add(v, src) { if (typeof v === "string" && v) out.push({ t: v, s: src }); }
       function options(list) {
         if (!Array.isArray(list)) return;
         list.forEach(function (o) {
           if (!isObj(o)) return;
-          add(o.label); add(o.item); add(o.say);
-          if (isObj(o.react)) add(o.react[P.target]);
+          add(o.label, o); add(o.item, o); add(o.say, o);
+          if (isObj(o.react)) add(o.react[P.target], o.react);
           options(o.more);
           if (Array.isArray(o.then)) o.then.forEach(line);
         });
       }
       function line(l) {
         if (!isObj(l)) return;
-        add(l[P.target]);
-        if (Array.isArray(l.wrong)) l.wrong.forEach(function (w) { if (isObj(w)) { add(w[P.target]); if (isObj(w.oops)) add(w.oops[P.target]); } });
+        add(l[P.target], l);
+        if (Array.isArray(l.wrong)) l.wrong.forEach(function (w) { if (isObj(w)) { add(w[P.target], w); if (isObj(w.oops)) add(w.oops[P.target], w.oops); } });
         options(l.options);
         if (Array.isArray(l.then)) l.then.forEach(line);
       }
@@ -527,7 +638,7 @@ var LoCourse = (function () {
     function lessonWords(lesson) {
       var seen = {}, out = [];
       targetTexts(lesson).forEach(function (text) {
-        P.words(text).forEach(function (raw) {
+        P.words(text.t, text.s).forEach(function (raw) {
           var w = P.clean(raw), key = w.toLowerCase();
           if (!w || !P.wordOk(w) || seen[key]) return;
           seen[key] = true;
@@ -535,6 +646,32 @@ var LoCourse = (function () {
         });
       });
       return out;
+    }
+
+    /* every object a lesson keeps words' readings in: the lines and the phrases (their `seg`) */
+    function readingSources(lesson) {
+      var out = [];
+      function add(o) { if (isObj(o)) out.push(o); }
+      lines(lesson).forEach(add);
+      if (isObj(lesson) && Array.isArray(lesson.phrases)) lesson.phrases.forEach(add);
+      return out;
+    }
+
+    /* a word's reading, from the first of the lesson's own segmentations that has it (a profile with no
+       readingOf, or a course with no seg, gives "") */
+    function wordPy(ctx, word) {
+      var srcs = ctx.srcs || [], i;
+      for (i = 0; i < srcs.length; i++) {
+        var r = P.readingOf(word, srcs[i]);
+        if (r) return r;
+      }
+      return "";
+    }
+
+    /* the reading of a target sentence, out of the pairs the option list was made from */
+    function textPy(pairs, text) {
+      for (var i = 0; i < pairs.length; i++) if (pairs[i].t === text) return pairs[i].r || "";
+      return "";
     }
 
     /* every gloss line a lesson shows, for the meaning choices */
@@ -570,13 +707,14 @@ var LoCourse = (function () {
 
     /* the sentences a lesson's dialogue repeats in both languages, for the gloss-to-target question. Only the
        top-level lines: a free line is a menu card or a pad ("Drinks", "Add a tip?"), not a sentence to translate,
-       and a reaction or an inserted line is not one of the dialogue's own lines. */
+       and a reaction or an inserted line is not one of the dialogue's own lines. `r` is the sentence's reading,
+       when the course has one. */
     function targetPairs(lesson) {
       var out = [], list = lines(lesson), i;
       for (i = 0; i < list.length; i++) {
         var l = list[i];
         if (!isObj(l) || l.free || typeof l[P.target] !== "string" || !l[P.target] || typeof l[P.gloss] !== "string" || !l[P.gloss]) continue;
-        out.push({ t: l[P.target], g: l[P.gloss] });
+        out.push({ t: l[P.target], g: l[P.gloss], r: P.reading && l[P.reading] ? l[P.reading] : "" });
       }
       return out;
     }
@@ -600,21 +738,25 @@ var LoCourse = (function () {
 
     /* the sentence a phrase reviews from. A phrase's `line` is where it appears, but a menu's "I'll have the ..."
        points at the free main-course menu, whose line is the menu's title ("Main course"), not a sentence: such a
-       line falls back to the phrase's own words, so a review never asks the meaning of a menu heading. */
+       line falls back to the phrase's own words, so a review never asks the meaning of a menu heading. `s` is the
+       object the sentence came from (its `seg` gives the words). */
     function phrasePair(lesson, phrase) {
       var line = lineAt(lesson, phrase && phrase.line);
       if (isObj(line) && !line.free && typeof line[P.target] === "string" && line[P.target]) {
         return {
           t: line[P.target],
-          g: typeof line[P.gloss] === "string" && line[P.gloss] ? line[P.gloss] : String((phrase && phrase[P.gloss]) || "")
+          g: typeof line[P.gloss] === "string" && line[P.gloss] ? line[P.gloss] : String((phrase && phrase[P.gloss]) || ""),
+          s: line
         };
       }
-      return { t: String((phrase && phrase[P.target]) || ""), g: String((phrase && phrase[P.gloss]) || "") };
+      return { t: String((phrase && phrase[P.target]) || ""), g: String((phrase && phrase[P.gloss]) || ""), s: phrase };
     }
-    /* the {en, zh} sentence a phrase reviews from (the views' contract) */
+    /* the {en, zh} sentence a phrase reviews from (the views' contract), with its reading when the course has one */
     function phraseText(lesson, phrase) {
       var pair = phrasePair(lesson, phrase);
-      return { en: pair.t, zh: pair.g };
+      var out = { en: pair.t, zh: pair.g };
+      if (P.reading && isObj(pair.s) && pair.s[P.reading]) out.py = pair.s[P.reading];
+      return out;
     }
 
     function pickList(ctx, right, wrong, extra) {
@@ -676,18 +818,24 @@ var LoCourse = (function () {
         var line = lineAt(ctx.lesson, target.line);
         var pool = lessonMeanings(ctx.lesson).filter(function (g) { return g !== line[P.gloss]; });
         var c = pickList(ctx, line[P.gloss], shuffle(ctx, pool), 2);
-        return {
+        var ex = {
           type: "meaning", view: "pick", target: targetOf(target), ask: "askMeaning",
           big: line[P.target], say: line[P.target], autoSay: true, options: c.options, answer: c.answer
         };
+        /* the card holds the target sentence, so it holds its reading too */
+        if (P.reading && line[P.reading]) ex.py = line[P.reading];
+        return ex;
       },
 
       /* the gloss of a line, three target lines of the same lesson. Silent while the question shows (the target
-         sentence would be the answer); the app reads it once the learner is right. */
+         sentence would be the answer); the app reads it once the learner is right. The big text here is the gloss,
+         so the reading goes on the keys (each is a target sentence), never under the card. */
       english: function (ctx, target) {
         var line = lineAt(ctx.lesson, target.line) || {};
         var t = typeof line[P.target] === "string" ? line[P.target] : "", g = typeof line[P.gloss] === "string" ? line[P.gloss] : "";
-        var c = targetOptions(ctx, t, g, targetPairs(ctx.lesson));
+        var pairs = targetPairs(ctx.lesson);
+        var c = targetOptions(ctx, t, g, pairs);
+        if (P.reading) c.options.forEach(function (o) { var r = textPy(pairs, o.text); if (r) o.py = r; });
         return {
           type: "english", view: "pick", target: targetOf(target), ask: "askEnglish",
           big: g, say: t, autoSay: false, options: c.options, answer: c.answer
@@ -703,10 +851,16 @@ var LoCourse = (function () {
           if (i === target.line + 1) continue;
           if (all[i].who === "you" && !all[i].free && all[i][P.target]) wrong.push(all[i][P.target]);
         }
-        var c = pickList(ctx, right, shuffle(ctx, wrong), 2);
+        var c = pickList(ctx, right, shuffle(ctx, wrong), 2), pairs = null;
+        if (P.reading) {
+          pairs = targetPairs(ctx.lesson);
+          c.options.forEach(function (o) { var r = textPy(pairs, o.text); if (r) o.py = r; });
+        }
+        var box = { name: castName(ctx, prompt.who), en: prompt[P.target], zh: prompt[P.gloss] };
+        if (P.reading && prompt[P.reading]) box.py = prompt[P.reading];
         return {
           type: "reply", view: "reply", target: targetOf(target),
-          line: { name: castName(ctx, prompt.who), en: prompt[P.target], zh: prompt[P.gloss] },
+          line: box,
           who: prompt.who, say: prompt[P.target], autoSay: true, options: c.options, answer: c.answer
         };
       },
@@ -719,15 +873,18 @@ var LoCourse = (function () {
         });
         var extra = shuffle(ctx, pool).slice(0, 2);
         var tiles = shuffle(ctx, gaps.concat(extra));
-        return {
+        var ex = {
           type: "fill", view: "fill", target: targetOf(target),
           parts: splitGaps(line[P.target], gaps), gapWords: gaps, tiles: tiles,
           hint: line[P.gloss], answer: gaps.join(", ")
         };
+        if (P.reading) ex.tilesPy = tiles.map(function (w) { return wordPy(ctx, w); });
+        return ex;
       },
 
       order: function (ctx, target) {
-        var line = lineAt(ctx.lesson, target.line), text = line[P.target], gloss = line[P.gloss], seq = P.words(text), i;
+        var line = lineAt(ctx.lesson, target.line), src = line;
+        var text = line[P.target], gloss = line[P.gloss], seq = P.words(text, src), i;
         /* a line too long for the smallest build screen ("Excuse me, can we get the check, please?") asks its own
            phrase instead: the phrase is that line's saying, and six words fit */
         if ((!buildFits(seq) || !glossFits(gloss)) && Array.isArray(ctx.lesson.phrases)) {
@@ -736,17 +893,24 @@ var LoCourse = (function () {
             if (p && p.line === target.line && typeof p[P.target] === "string" && p[P.target] && !/\.\.\./.test(p[P.target])) {
               /* the phrase's own gloss too: the line's would ask a longer sentence than the tiles build (u3-1's
                  "...and a credit card?") and run past the build card's one line */
-              text = p[P.target]; seq = P.words(text);
+              text = p[P.target]; src = p; seq = P.words(text, src);
               if (typeof p[P.gloss] === "string" && p[P.gloss]) gloss = p[P.gloss];
               break;
             }
           }
         }
-        return {
+        var tiles = scrambled(seq, ctx.rng);
+        var ex = {
           type: "order", view: "build", target: targetOf(target),
-          tiles: scrambled(seq, ctx.rng), seq: seq, sentence: P.join(seq),
+          tiles: tiles, seq: seq, sentence: P.join(seq),
           en: text, zh: gloss, say: text, answer: P.join(seq)
         };
+        if (P.reading) {
+          ex.tilesPy = tiles.map(function (w) { return wordPy(ctx, w); });
+          /* the build view joins placed tiles with the profile's own join: the marker says when that is no space */
+          if (P.join(["a", "b"]) === "ab") ex.join = "";
+        }
+        return ex;
       },
 
       listen: function (ctx, target) {
@@ -768,8 +932,8 @@ var LoCourse = (function () {
     var REVIEW_TYPES = ["meaning", "english", "fill", "order"];
 
     /* the longest word that can be a gap, so a fill is never "to" or "a" */
-    function gapWord(text) {
-      var words = P.words(text).map(function (w) { return P.clean(w); }).filter(function (w) { return P.isWord(w); });
+    function gapWord(text, src) {
+      var words = P.words(text, src).map(function (w) { return P.clean(w); }).filter(function (w) { return P.isWord(w); });
       var best = "";
       words.forEach(function (w) { if (w.length > best.length) best = w; });
       return best;
@@ -785,16 +949,20 @@ var LoCourse = (function () {
         });
         lessonMeanings(ctx.lesson).forEach(function (g) { if (g !== text.g) pool.push(g); });
         var c = pickList(ctx, text.g, shuffle(ctx, pool), 2);
-        return {
+        var ex = {
           type: "meaning", view: "pick", target: reviewTarget(phrase), review: true, phrase: phrase.id,
           ask: "askMeaning", big: text.t, say: text.t, autoSay: true, options: c.options, answer: c.answer
         };
+        if (P.reading && text.s && text.s[P.reading]) ex.py = text.s[P.reading];
+        return ex;
       },
 
       english: function (ctx, phrase, text) {
         /* "..." is a template ("I'll have the ..., please."), not a sentence to translate: ask it another way */
         if (!text.t || !text.g || /\.\.\.|…/.test(text.t)) return null;
-        var c = targetOptions(ctx, text.t, text.g, targetPairs(ctx.lesson));
+        var pairs = targetPairs(ctx.lesson);
+        var c = targetOptions(ctx, text.t, text.g, pairs);
+        if (P.reading) c.options.forEach(function (o) { var r = textPy(pairs, o.text); if (r) o.py = r; });
         return {
           type: "english", view: "pick", target: reviewTarget(phrase), review: true, phrase: phrase.id,
           ask: "askEnglish", big: text.g, say: text.t, autoSay: false, options: c.options, answer: c.answer
@@ -802,33 +970,42 @@ var LoCourse = (function () {
       },
 
       fill: function (ctx, phrase, text) {
-        var gap = gapWord(text.t), i, n = 0;
+        var gap = gapWord(text.t, text.s), i, n = 0;
         if (!gap) return null;
         var pool = lessonWords(ctx.lesson).filter(function (w) { return P.norm(w) !== P.norm(gap); });
         var parts = splitGaps(text.t, [gap]);
         for (i = 0; i < parts.length; i++) if (parts[i] === null) n++;
         if (!n) return null;
-        return {
+        var tiles = shuffle(ctx, [gap].concat(shuffle(ctx, pool).slice(0, 2)));
+        var ex = {
           type: "fill", view: "fill", target: reviewTarget(phrase), review: true, phrase: phrase.id,
-          parts: parts, gapWords: [gap], tiles: shuffle(ctx, [gap].concat(shuffle(ctx, pool).slice(0, 2))),
+          parts: parts, gapWords: [gap], tiles: tiles,
           hint: text.g, answer: gap
         };
+        if (P.reading) ex.tilesPy = tiles.map(function (w) { return wordPy(ctx, w); });
+        return ex;
       },
 
       order: function (ctx, phrase, text) {
         /* the line's words are the review's; when they would not fit the build screen, the phrase's own (u1-2's
            "Could I get a blanket?" for "Excuse me, could I get a blanket?") */
-        if ((!buildFits(P.words(text.t)) || !glossFits(text.g)) && phrase[P.target] && phrase[P.gloss] && !/\.\.\./.test(phrase[P.target])) {
-          text = { t: String(phrase[P.target]), g: String(phrase[P.gloss]) };
+        if ((!buildFits(P.words(text.t, text.s)) || !glossFits(text.g)) && phrase[P.target] && phrase[P.gloss] && !/\.\.\./.test(phrase[P.target])) {
+          text = { t: String(phrase[P.target]), g: String(phrase[P.gloss]), s: phrase };
         }
         if (!glossFits(text.g)) return null;
-        var words = P.words(text.t);
+        var words = P.words(text.t, text.s);
         if (words.length < 3 || !buildFits(words) || /\.\.\./.test(text.t)) return null;
-        return {
+        var tiles = scrambled(words, ctx.rng);
+        var ex = {
           type: "order", view: "build", target: reviewTarget(phrase), review: true, phrase: phrase.id,
-          tiles: scrambled(words, ctx.rng), seq: words.slice(), sentence: P.join(words),
+          tiles: tiles, seq: words.slice(), sentence: P.join(words),
           en: text.t, zh: text.g, say: text.t, answer: P.join(words)
         };
+        if (P.reading) {
+          ex.tilesPy = tiles.map(function (w) { return wordPy(ctx, w); });
+          if (P.join(["a", "b"]) === "ab") ex.join = "";
+        }
+        return ex;
       }
     };
 
@@ -868,13 +1045,41 @@ var LoCourse = (function () {
     }
 
     function context(lesson, seed, lang) {
-      return { lesson: lesson, rng: LoLearn.ex.rng(isFinite(seed) ? Math.floor(seed) >>> 0 : 0), lang: lang === "en" ? "en" : "zh" };
+      return {
+        lesson: lesson, rng: LoLearn.ex.rng(isFinite(seed) ? Math.floor(seed) >>> 0 : 0), lang: lang === "en" ? "en" : "zh",
+        /* the lesson's own segmentations, for the words' readings: only a course with a reading needs them */
+        srcs: P.reading ? readingSources(lesson) : null
+      };
+    }
+
+    /* a type the course brings (ext.drills): registered with the kit the first time a lesson asks it, so its check
+       runs in the same session as the six built-in ones. A type no course knows is skipped, as it always was. */
+    var EXT_REG = {};
+    function custom(ctx, item) {
+      var defs = isObj(EXT.drills) ? EXT.drills : null;
+      var def = defs && has(defs, item.type) ? defs[item.type] : null;
+      if (!isObj(def) || typeof def.make !== "function") return null;
+      var check = typeof def.check === "function" ? def.check : pickCheck;
+      var seen = EXT_REG[item.type];
+      if (!seen || seen.make !== def.make || seen.check !== check) {
+        LoLearn.ex.register(item.type, { scored: true, make: def.make, check: check });
+        EXT_REG[item.type] = { make: def.make, check: check };
+      }
+      var ex = def.make(ctx, item);
+      if (isObj(ex) && !ex.type) ex.type = item.type;
+      return isObj(ex) ? ex : null;
     }
 
     function build(lesson, seed, lang) {
       var ctx = context(lesson, seed, lang), list = isObj(lesson) && Array.isArray(lesson.drill) ? lesson.drill : [], out = [];
       list.forEach(function (d) {
-        if (!isObj(d) || TYPES.indexOf(d.type) < 0) return;
+        if (!isObj(d)) return;
+        /* a type the course brings itself (ext.drills) is made by it; one nobody knows is skipped */
+        if (TYPES.indexOf(d.type) < 0) {
+          var ex = custom(ctx, d);
+          if (ex) out.push(ex);
+          return;
+        }
         /* an old course's reply (the learner picks what to say next) is asked as gloss -> target on its own
            line: the type stays registered, so a script or a save from before the change still runs */
         var type = d.type === "reply" ? "english" : d.type;
@@ -964,12 +1169,17 @@ var LoCourse = (function () {
      the board with lo-learn's views and passes taps back in. */
   var warm = (function () {
 
-    /* the lesson's teach pairs that are complete, in teaching order, in the profile's two fields */
+    /* the lesson's teach pairs that are complete, in teaching order, in the profile's two fields; `r` is the
+       reading and `h` the hook when the course gives them */
     function teachOf(lesson) {
       var out = [];
       (isObj(lesson) && Array.isArray(lesson.teach) ? lesson.teach : []).forEach(function (t) {
         if (isObj(t) && typeof t[P.target] === "string" && t[P.target] && typeof t[P.gloss] === "string" && t[P.gloss]) {
-          out.push({ t: t[P.target], g: t[P.gloss] });
+          out.push({
+            t: t[P.target], g: t[P.gloss],
+            r: P.reading && t[P.reading] ? String(t[P.reading]) : "",
+            h: typeof t.hook === "string" ? t.hook : ""
+          });
         }
       });
       return out;
@@ -994,9 +1204,14 @@ var LoCourse = (function () {
     }
 
     function start(lesson, seed, canSkip) {
-      var cards = [], left = [], right = [], i, pairs = teachOf(lesson);
+      var cards = [], left = [], right = [], i, pairs = teachOf(lesson), card;
       for (i = 0; i < pairs.length; i++) {
-        cards.push({ en: pairs[i].t, zh: pairs[i].g });
+        card = { en: pairs[i].t, zh: pairs[i].g };
+        /* a card carries the reading and the hook when the course has them (a profile without a reading
+           field still shows a hook: the hook is the course's own words, not a reading) */
+        if (pairs[i].r) card.py = pairs[i].r;
+        if (pairs[i].h) card.hook = pairs[i].h;
+        cards.push(card);
         left.push({ key: String(i), text: pairs[i].t });
         right.push({ key: String(i), text: pairs[i].g });
       }
@@ -1495,12 +1710,16 @@ var LoCourse = (function () {
      (scenes, cover), its profile and what only it knows (ext); the app reads its own words from words[lang].
      The body below is english-travel's src/app.js moved here as it was: Play, Drill, Warmup, Parts, CourseMap,
      SaveDoc and UnitTest are this library's modules, and COURSE, TRIP, TXT, Scenes, TITLE_COVER and KEY are the
-     caller's objects. Its ext hooks, all optional:
+     caller's objects. It hands the views what the course's data has: a scene's `line.py`, a key's `py`, a pick's
+     `ex.py` and its options' `py`, a teaching card's `py` and its hook line (`words[lang].hookLike` fills the
+     hook in, "like \"{hook}\""; a course without that word shows the hook bare), and an order or fill's tilesPy.
+     Its ext hooks, all optional:
        optionSub(unit, free, label, picks)  the line under a tip key ("" for none)
        totalLine(lessonId, T, picks)   the line to keep after a tip ("" for none)
        receipt {on(state), data(picks), draw(scr, picks)}   the check's card: when, what and how it is drawn
        dishLabel(item), dishLines(item) a dish's name and the lines of its label card
        pickKey(line), pickValue(line, opt, value)            play's notebook hooks (see the header)
+       drills                        the course's own exercise types (see the header)
      Without one the app still works: no receipt, no money line, a label that is the item. */
   function app(opts) {
   "use strict";
@@ -1744,6 +1963,12 @@ var LoCourse = (function () {
     var cast = lesson && isObj(lesson.cast) ? lesson.cast[who] : null;
     if (!cast) return who || "";
     return LANG === "en" ? (cast.en || cast.zh || who) : (cast.zh || cast.en || who);
+  }
+  /* the speech box's line: the target, its reading when the course has one, and the gloss */
+  function sceneLine(name, cur) {
+    var line = { name: name, en: cur.en || "", zh: cur.zh || "" };
+    if (P.reading && cur.py) line.py = cur.py;
+    return line;
   }
   function localized(title) {
     if (!isObj(title)) return "";
@@ -2100,6 +2325,10 @@ var LoCourse = (function () {
         total: playTotal(), done: playDone(), voice: voiceOn(), keys: run.keys, focus: run.focus,
         dialog: run.dialog
       };
+      /* the reading under the big word, and the hook under the small line: a ready string, in the UI's own words
+         ("like \"knee how\"" / "像 \"knee how\""), the hook alone when the course has no hookLike word */
+      if (cur.card.py) m.ex.py = cur.card.py;
+      if (cur.card.hook) m.ex.hook = fmt(TXT.hookLike || "{hook}", { hook: cur.card.hook });
       out = Views.intro(scr, m, TT);
       if (!run.dialog && Warmup.skipAllowed(run.warm)) {
         var key = { x: col.x + Math.floor(col.w / 2) - 30, y: scr.H - scr.bottomGap() - 22 - 26, w: 60, h: 22 };
@@ -2654,6 +2883,8 @@ var LoCourse = (function () {
     };
     if (ex.view === "fill") {
       m.parts = ex.parts; m.tiles = ex.tiles; m.ask = TXT.askFill;
+      /* a Han course's tiles are two lines: the word and its reading, as the build screen's are */
+      if (ex.tilesPy) m.tilesPy = ex.tilesPy;
       /* the blank is as wide as its answer, so a word and the mark right after it ("the ___, please?") sit
          together instead of the mark floating past a fixed-width box */
       var gw = 0;
@@ -3004,10 +3235,10 @@ var LoCourse = (function () {
         m.line = { name: TXT.youSay, en: cur.hint || "", zh: "" };
         m.choices = cur.choices;
       } else if (cur.kind === "oops") {
-        m.line = { name: speakerName(cur.who, lesson), en: cur.en || "", zh: cur.zh || "" };
+        m.line = sceneLine(speakerName(cur.who, lesson), cur);
         m.voice = voiceOn() && cur.who !== "you";
       } else {
-        m.line = { name: speakerName(cur.who, lesson), en: cur.en || "", zh: cur.zh || "" };
+        m.line = sceneLine(speakerName(cur.who, lesson), cur);
         m.voice = voiceOn() && cur.who !== "you";
       }
       var out = Views.scene(scr, m, TT);

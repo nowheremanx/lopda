@@ -116,7 +116,8 @@ so a seeded rng makes a session repeatable in a test.
 `LoLearn.ui.create(canvas, {font, big, fineFonts})` returns the surface; `fit`, `present`, `point`, `clear`, `rect`,
 `frame`, `dither`, `dot`, `measure`, `lineH`, `text`, `center`, `scaleFor`, `clip`, `corners`, `button`, `choice`,
 `pips`, `card`, `icon`, `flow`, `stat`, `week`, `feedback`, `column`, `dialog`, `image`, `bubble`, `wrap`,
-`bottomGap`, `cover`, `flatten` and (on `LoLearn.ui` itself) `hit`, `nav`, `guard`. Every pixel is one of the four
+`bottomGap`, `cover`, `flatten`, `fineMeasure`, `fineText`, `fineWrap` and (on `LoLearn.ui` itself) `hit`, `nav`,
+`guard` and `READ`. Every pixel is one of the four
 tones, written with `putImageData`. `font` overrides `LoTitle.fontData()`; `fineFonts` is `{latin, kana, han}`, a CSS
 font-family list each, for the fine text below (defaults: `"Helvetica Neue","Arial",sans-serif` for Latin, a
 Japanese face for kana, a Chinese face for Han; a kana course passes its Latin face as the Japanese one so its romaji
@@ -312,3 +313,33 @@ draws the same screens as on 0.3.0.
   (`m.dialog`) is unchanged: ◂ in a lesson opens it, as B does.
 - Guard only what a sudden exit loses: a lesson or a quiz half done. A review that keeps each answer, a finished
   lesson, the path and the title stay unguarded, so HOME there leaves at once.
+
+## 0.5.0
+
+A pure addition for a course whose target is written in the phone's font (Chinese today). Every new field is
+optional; when none is set, each screen draws exactly what 0.4.0 drew, pixel for pixel and target for target.
+
+**The surface.** `ui.create` returns three more calls and the row sizes in `LoLearn.ui.READ`:
+
+| call | what it does |
+| --- | --- |
+| `fineMeasure(str, size)` | the width in LCD px of `str` typed in the phone font at `size` LCD rows (13 is a hanzi line, 10 a reading line). Without a document (the Node tests) it falls back to `measure(str, 1) * size / 13` |
+| `fineText(str, x, y, tone, size)` | types `str` **left-aligned** at `x`, `size` rows tall, in one tone, and records it like the fine lines `text()` already records, so `cover()`, `flatten()` and `present()` treat it the same; returns the x after it |
+| `fineWrap(str, w, size)` | lines no wider than `w` by `fineMeasure`: CJK breaks per character, Latin at spaces, and no line starts with `，。！？` (the same rule as `wrap()`) |
+
+`LoLearn.ui.READ` is `{hanzi: 13, py: 10}`; a course's own reading size can be passed to the three calls directly.
+
+**The views.** The keys stay as they are: `en` is the target text, `zh` the gloss. The reading is a new field:
+
+| view | field | what it draws |
+| --- | --- | --- |
+| `scene`, `reply` | `m.line.py` | the target `line.en` with `fineWrap`/`fineText` at `READ.hanzi`, then `line.py` at `READ.py` in DARK, then `line.zh` as before |
+| `scene`, `reply` | `m.choices[i].py` | that answer's text in the phone font and its reading under it; the key's height accounts for the second line |
+| `pick` | `m.ex.py` | the reading under the prompt card's big target text |
+| `pick` | `m.ex.options[i].py` | each answer's text and its reading under it; answers with a reading take the one-column layout so the reading has the column's width |
+| `intro` | `m.ex.py` | the reading under the big word (`READ.py` or a little larger) |
+| `intro` | `m.ex.hook` | a ready line such as `like "knee how"`, one DARK line under `ex.small`; the big line's scale shrinks to fit |
+| `build` | `m.ex.tilesPy` | each tile, in the bank and placed, is two lines: the tile at `READ.hanzi` and its reading at `READ.py`. When `m.ex.join === ""` placed tiles join with no space |
+| `fill` | `m.tilesPy` | the bank's tiles are two lines, as in `build`; the sentence and its gaps are unchanged |
+
+`match` is unchanged in 0.5.0. A field absent, empty or an empty string is the 0.4.0 path for that part of the screen.

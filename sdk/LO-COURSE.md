@@ -15,7 +15,7 @@ Keep three empty blocks, lo-course after lo-learn, then your own scripts, and ru
 
 ```html
 <script data-lo-learn="0.4.0"></script>
-<script data-lo-course="0.1.0"></script>
+<script data-lo-course="0.2.0"></script>
 <script data-lo-title="0.3.1"></script>
 <script data-src="src/scenes.js"></script>      <!-- your scenes, drawn with LoCourse.art -->
 <script data-src="src/course-data.js"></script> <!-- written by tools/learn-course.mjs -->
@@ -62,19 +62,96 @@ live in a line, a phrase or an option, and how the target is cut, compared and j
 | Field | English |
 |---|---|
 | `target`, `gloss` | the field names in the course data: `"en"`, `"zh"` |
-| `words(text)`, `join(tokens)` | split on spaces, join with a space |
+| `words(text, src)`, `join(tokens)` | split on spaces, join with a space (`src` is ignored) |
 | `clean(word)`, `norm(word)`, `textKey(text)` | strip marks; lowercase and straight quotes; trim and fold spaces |
 | `wordChar`, `isWord(w)`, `wordOk(w)` | `A-Za-z0-9'`; a fill gap is two or more letters; a tile word is 2+ characters and not a number |
 | `fits` | the build screen holds 7 words, 36 characters, and a gloss of 12 characters |
+| `limits` | `{}` (English is checked by `fits` alone) |
 | `say` | `{lang: "en"}`, passed to `PAD.say` |
-| `first(text)` | the first word, a menu line's fallback notebook key |
+| `first(text, src)` | the first word, a menu line's fallback notebook key (`src` is ignored) |
 
-Only profiles.en exists so far. A course in another language writes its own object with the same fields and passes
-it as `profile`. In the objects the library hands back (an exercise, `play.current`, a warm-up card) the keys stay
-`en` and `zh`: there `en` means the target and `zh` means the gloss, whatever the profile is.
+`LoCourse.profiles.zh` is the other profile: target `"zh"`, gloss `"en"`, reading `"py"` (a Han course, whose
+lesson data carries a third line). `words(text, src)` is the course's own segmentation (`src.seg`, below) when the
+line or phrase has one, else one character at a time with the punctuation dropped; `readingOf(word, src)` is that
+word's reading out of `src.seg`; marks (Han and Latin punctuation, spaces) are stripped before two words are
+compared, and `norm` also lowercases Latin; `join(tokens)` is `tokens.join("")` and `wordChar` is `""` (a gap is
+found by plain `indexOf`); `isWord(w)` is one or more Han characters, `wordOk(w)` any non-empty word that is not a
+number; `fits` is `{words: 6, chars: 14, gloss: 40}`; `say` is `{lang: "zh"}`; `first(text, src)` is the first
+`seg` word.
+
+| Field | Chinese |
+|---|---|
+| `target`, `gloss`, `reading` | `"zh"`, `"en"`, `"py"` |
+| `words(text, src)`, `readingOf(word, src)`, `join(tokens)` | the course's `seg`; tiles joined with no space |
+| `clean(word)`, `norm(word)`, `textKey(text)` | strip Han and Latin marks and spaces; lowercase Latin |
+| `wordChar`, `isWord(w)`, `wordOk(w)` | `""`; 1+ Han characters; a word that is not a number |
+| `fits` | the build screen holds 6 tiles, 14 characters, and a gloss of 40 characters |
+| `limits` | `{option: 9, optionPy: 24, hook: 16, line: 14}`: what C2's learn-course checks a key, its reading, a hook and a dialogue line against |
+| `say` | `{lang: "zh"}` |
+
+Only profiles.en and profiles.zh exist so far. A course in another language writes its own object with the same
+fields and passes it as `profile`. In the objects the library hands back (an exercise, `play.current`, a warm-up
+card) the keys stay `en` and `zh`: there `en` means the target and `zh` means the gloss, whatever the profile is.
+A `reading` of `""` (profiles.en) means the course has no third line, and no reading is ever added.
 
 The UI language (`PAD.lang`, a cast member's name, `words[lang]`) is a different thing and never goes through the
 profile.
+
+## A course's third line: py, seg and hook (0.2.0)
+
+A Han course writes its readings into the same data. A line, a phrase, an option, a wrong sentence or a teach item
+may carry `py` (the whole sentence's pinyin) and `seg` (its words in order, each `[text, reading]`, punctuation
+left out); a teach item may also carry `hook`, a mnemonic in the reader's own letters:
+
+```json
+{ "who": "you", "zh": "我要一杯奶茶，少糖。", "py": "Wǒ yào yì bēi nǎichá, shǎo táng.",
+  "en": "A milk tea, less sugar, please.", "gap": ["少糖"],
+  "seg": [["我", "wǒ"], ["要", "yào"], ["一杯", "yì bēi"], ["奶茶", "nǎichá"], ["少糖", "shǎo táng"]] }
+```
+
+`node tools/learn-course.mjs` checks them (C2) against the profile's `limits`: a key is at most 9 characters with
+a reading of 24, a hook 16, a dialogue line 14. Every object the library hands back carries what the data has, and
+nothing when the profile has no `reading`:
+
+| object | fields |
+|---|---|
+| `play.current` (a line, an oops) | `py` and `line.py` |
+| `play.current` (a question) | `choices[i].py`, each key's sentence |
+| `drill.build` / `drill.review` | `py` when the big text is the target (meaning), `options[i].py` when the options are target sentences (english), `tilesPy` for an order or a fill's tiles, and `join: ""` on an order whose tiles join with no space |
+| `LoCourse.warm` cards | `py` and `hook` |
+| `Drill.phraseText` | `py` |
+
+`LoCourse.app` hands the views those fields, and fills the hook into the app's `words[lang].hookLike` — write it as
+`"like \"{hook}\""` in English (`"knee how"` becomes `like "knee how"`) and `"像 \"{hook}\""` in Chinese; a course
+without that word shows the hook bare.
+
+## ext.drills: a type the course brings (0.2.0)
+
+A course may register its own exercise type (C2's "listen, then pick the tone", say) without changing the library.
+Give it to `ext.drills`; a lesson's `drill` list may then ask it by name:
+
+```js
+LoCourse.app({
+  /* ..., profile, words, course */
+  ext: {
+    drills: {
+      tone: {
+        /* item is the drill list's own object: {type: "tone", word: "妈"} */
+        make: function (ctx, item) {
+          return { type: "tone", view: "pick", ask: "askTone", big: item.word,
+            options: [{ text: "1" }, { text: "2" }, { text: "3" }, { text: "4" }], answer: 0 };
+        },
+        check: function (ex, i) { return { ok: i === ex.answer, answer: ex.options[ex.answer].text }; }
+      }
+    }
+  }
+});
+```
+
+`Drill.build` registers the type with `LoLearn.ex` (scored) the first time a lesson asks it, then makes the
+exercise through your `make`; `check` is optional and falls back to picking the right option index. The view is one
+of the kit's own, so `pick` is the usual choice. A drill item of a type nobody knows is skipped, as before, and an
+`again` at the end of a run knows only the six built-in types: a missed custom question is not asked twice.
 
 ## ext: what only one course has
 
