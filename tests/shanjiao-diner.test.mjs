@@ -71,7 +71,8 @@ async function bootDiner(seed, save, opts = {}) {
     remove(k) { delete store[k]; },
     sfx() {}, ambience() {},
     on(t, fn) { (listeners[t] ||= []).push(fn); },
-    off() {}, isDown() { return false; },
+    off(t, fn) { const a = listeners[t] || []; if (a.indexOf(fn) >= 0) a.splice(a.indexOf(fn), 1); },
+    isDown() { return false; },
     guard(t) { guards.push(t); }          // runtime 1.9.0: HOME must be held while a string is set
   };
   /* a stage exactly the world's size: fill adds no bands, and a tap at world
@@ -362,6 +363,37 @@ test("#421: an evening is saved once as 'service' and 继续 starts that evening
   assert.equal(guards[guards.length - 1], null, "the night is saved: HOME leaves at once again");
   assert.ok(store.diner.money >= old.money + 7, "the evening's takings are in the night's save");
   assert.equal(store.diner.seen.svc_ahe, 1);
+});
+
+test("◂ pauses the evening, then goes to the title, whose 继续 starts the evening again from its save", async () => {
+  const old = await day1Save();
+  old.menu = ["mushroom_soup"]; old.stock = { mushroom_soup: 3 }; old.flags.opened = 1;
+  const { app, listeners, store, guards } = await bootDiner(12, old);
+  const { tick } = buttons(app, listeners);
+  const back = () => (listeners.back || []).slice().forEach((f) => f());
+  /* 继续, as titleChoose does it (the title's own canvas menu does not run in this VM) */
+  const cont = () => { app.ctx.get("busy = false"); app.ctx.get("S = bootSave"); app.ctx.get("game").go(app.ctx.get("S").phase === "service" ? "service" : "morning"); };
+  await tick(6);
+  assert.equal((listeners.back || []).length, 0, "the title does not take ◂");
+  cont();                               // 继续
+  await tick(60);
+  assert.equal((listeners.back || []).length, 1, "the morning takes ◂");
+  app.ctx.get("game").go("service");
+  await tick(60);
+  const money = app.ctx.get("S").money;
+  app.ctx.get("addMoney")(9);           // takings that are never written half way
+  back(); await tick(2);
+  assert.equal(app.ctx.get("SERV").paused, true, "◂ pauses the evening first");
+  assert.equal(guards[guards.length - 1], "今晚的营业会从头再来");
+  back();
+  for (let i = 0; i < 8; i++) { await new Promise((r) => setImmediate(r)); await tick(10); }
+  assert.equal((listeners.back || []).length, 0, "◂ in the pause went to the title");
+  assert.equal(guards[guards.length - 1], null, "HOME leaves at once on the title");
+  assert.equal(store.diner.money, money, "the half evening was not saved");
+  cont();                               // 继续 again
+  await tick(60);
+  assert.equal(app.ctx.get("S").money, money, "继续 starts from the save, not from the evening left half way");
+  assert.ok(app.ctx.get("SERV") && !app.ctx.get("SERV").done, "the evening starts again");
 });
 
 test("#422: after the ending the save keeps its record and the title offers 结局", async () => {
