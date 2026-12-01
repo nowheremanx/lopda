@@ -321,6 +321,19 @@ test("contractions are split and a lemma makes a form common", (t) => {
   assert.equal(r.code, 0, r.out);
 });
 
+test("an -ing form the lemma table misses reads as its base word", (t) => {
+  const lesson = plainLesson({
+    lines: [
+      { who: "barista", en: "Where are you staying?", zh: "你住哪里？" },
+      { who: "you", en: "I'm making tea, running late.", zh: "我在泡茶，要迟到了。", gap: ["tea"], wrong: [wrongChoice("Not yet.")] },
+      { who: "barista", en: "Fine.", zh: "好。" },
+      { who: "you", en: "Thanks for the tea.", zh: "谢谢你的茶。", wrong: [wrongChoice("No.")] },
+    ],
+  });
+  const r = run(writeApp(t, [lesson]));
+  assert.equal(r.code, 0, r.out);
+});
+
 test("an English word outside the 5000 most common needs extra", (t) => {
   const lesson = plainLesson();
   lesson.lines[0].en = "Hi, what can I get you? A venti?";
