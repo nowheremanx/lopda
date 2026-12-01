@@ -3,7 +3,7 @@
    (the bill and the tip), the notebook keys the menu's English titles stand for, and the old global names (Play,
    Drill, Warmup, Parts, CourseMap, SaveDoc, UnitTest) that app.js and the tests already use. The course player
    itself is sdk/lo-course.js; this file runs after it and after course-data.js, sets the English profile, and
-   hands it the one hook the library must not know: pickKey.
+   hands it the hooks the library must not know: pickKey and pickValue.
 
    The bill: 4-2's menu feeds 4-3's check. The prices are the menu's, in cents; New York City's sales tax is
    8.875% of the pre-tax subtotal, rounded to the cent, and a tip is a percentage of the pre-tax subtotal too:
@@ -62,8 +62,15 @@ var Play = (function () {
     return COURSE_OF[en] || "";
   }
 
+  /* the library stores a free option's label or item; this menu's "Water" row has neither, so it stores "water"
+     (it was the library's own rule until 0.1.0's ext hook) */
+  function pickValue(line, opt, value) {
+    if (value === "" && String((opt && opt.label) || "").toLowerCase() === "water") return "water";
+    return value;
+  }
+
   /* the course player is the library: tell it this course's two languages and its menu keys */
-  LoCourse.setup({ profile: LoCourse.profiles.en, ext: { pickKey: pickKey } });
+  LoCourse.setup({ profile: LoCourse.profiles.en, ext: { pickKey: pickKey, pickValue: pickValue } });
 
   var out = {}, k;
   for (k in LoCourse.play) if (Object.prototype.hasOwnProperty.call(LoCourse.play, k)) out[k] = LoCourse.play[k];
@@ -72,6 +79,8 @@ var Play = (function () {
   out.money = money;
   out.PRICES = PRICES;
   out.TAX = TAX;
+  out.pickKey = pickKey;
+  out.pickValue = pickValue;
   return out;
 })();
 var Drill = LoCourse.drill, Warmup = LoCourse.warm, Parts = LoCourse.parts;

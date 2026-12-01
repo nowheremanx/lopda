@@ -112,6 +112,79 @@ test("play: pickKey is the ext's key when it has one, else the title's first wor
   assert.deepEqual(picked({}), { drinks: "lemonade" });
 });
 
+/* ---------- the ext hook: the value a free option stores ---------- */
+
+const WATER = {
+  lines: [{
+    who: "you", free: "menu", en: "Drinks", zh: "饮料",
+    options: [{ label: "Water" }]
+  }]
+};
+function waterPick() {
+  const state = LoCourse.play.start(WATER, {}, 1);
+  assert.equal(LoCourse.play.current(state).kind, "free");
+  LoCourse.play.answer(state, 0);
+  return plain(LoCourse.play.picks(state));
+}
+
+test("play: pickValue is the ext's value when it has one, else the library stores nothing", () => {
+  /* no hook: a label with no item and no tip is stored as "" (the notebook drops it) */
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+  assert.deepEqual(waterPick(), {}, "the default leaves the value as it is");
+
+  /* the course's own rule: the water row has no item, yet its notebook says water */
+  LoCourse.setup({ profile: LoCourse.profiles.en, ext: {
+    pickValue: (line, opt, value) => (value === "" && String(opt.label).toLowerCase() === "water" ? "water" : value)
+  } });
+  assert.deepEqual(waterPick(), { drinks: "water" }, "the hook's value is what is stored");
+
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+/* ---------- the profile's word rule ---------- */
+
+test("profile: wordOk is English's rule, and the drill's word tiles read the current profile", () => {
+  const en = LoCourse.profiles.en;
+  assert.equal(en.wordOk("a"), false, "one letter is not a tile");
+  assert.equal(en.wordOk("42"), false, "a number is not a tile");
+  assert.equal(en.wordOk("go"), true);
+
+  const FILL = {
+    lines: [{ who: "you", en: "One two three four five six seven", zh: "一", gap: ["four"] }],
+    drill: [{ type: "fill", line: 0 }]
+  };
+  LoCourse.setup({ profile: en });
+  assert.equal(plain(LoCourse.drill.build(FILL, 1))[0].tiles.length, 3, "the gap and two words the profile allows");
+
+  /* a profile that allows no word leaves the gap alone: wordOk, not a length rule of the library's */
+  const noWords = Object.assign({}, en, { wordOk: () => false });
+  LoCourse.setup({ profile: noWords });
+  assert.deepEqual(plain(LoCourse.drill.build(FILL, 1))[0].tiles, ["four"]);
+
+  LoCourse.setup({ profile: en });
+});
+
+/* ---------- the shared art ---------- */
+
+test("art: the pens are the library's, and serve binds one course's dish table", () => {
+  for (const k of ["pen", "person", "restArm", "reach", "steam", "stars", "ellipse"]) {
+    assert.equal(typeof LoCourse.art[k], "function", "LoCourse.art." + k);
+  }
+  const g = { W: 160, H: 96, buf: new Uint8Array(160 * 96) };
+  const p = LoCourse.art.pen(g);
+  p.digits("8", 0, 0, 3);
+  assert.equal(g.buf[0], 3, "the pen's digits write into the buffer");
+
+  const drawn = [];
+  const serve = LoCourse.art.serve({ soup: { w: 40, h: 30, hot: true, draw: (pen, cx, base) => drawn.push([cx, base]) } });
+  assert.deepEqual(Object.keys(serve).sort(), ["serveBoxes", "serveDraw", "servePlace", "serveSpots"]);
+  const boxes = serve.serveBoxes(["soup"]);
+  assert.equal(boxes.length, 1);
+  assert.deepEqual([boxes[0].x, boxes[0].y, boxes[0].w, boxes[0].h, boxes[0].cx, boxes[0].base], [60, 54, 40, 30, 80, 84]);
+  serve.serveDraw(LoCourse.art.pen({ W: 160, H: 96, buf: new Uint8Array(160 * 96) }), ["soup"], 400, {});
+  assert.deepEqual(drawn, [[80, 84]], "the dish table's own draw function places it");
+});
+
 /* ---------- what stayed in the app ---------- */
 
 function stripComments(src) {
@@ -120,9 +193,17 @@ function stripComments(src) {
 
 test("lo-course: the New York check (prices, tax, tip, money) is not in the library", () => {
   const code = stripComments(SRC);
-  for (const word of ["TAX", "PRICES", "8875", "tipPctOf"]) {
+  for (const word of ["TAX", "PRICES", "8875", "8.875", "tipPctOf"]) {
     assert.ok(!code.includes(word), "the library has no " + word);
   }
   /* the money sign as text: "$4.50" is built with a quoted dollar. A RegExp's $ anchor is ES5 syntax, not money. */
   assert.ok(!/["']\$/.test(code), "the library has no dollar");
+});
+
+test("lo-course: app is a function, and the file is ES5", () => {
+  assert.equal(typeof LoCourse.app, "function", "LoCourse.app is the course's flow and screens");
+  const code = stripComments(SRC);
+  assert.ok(!/\b(?:let|const)\s/.test(code), "no let or const");
+  assert.ok(!/=>/.test(code), "no arrow functions");
+  assert.ok(!/`/.test(code), "no template literals");
 });
