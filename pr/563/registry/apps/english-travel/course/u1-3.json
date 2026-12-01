@@ -1,0 +1,244 @@
+{
+ "id": "u1-3",
+ "unit": 1,
+ "title": {
+  "zh": "入境过关",
+  "en": "Passport control"
+ },
+ "scene": "border",
+ "cast": {
+  "officer": {
+   "zh": "边检员",
+   "en": "Officer"
+  }
+ },
+ "lines": [
+  {
+   "who": "officer",
+   "en": "Next! Passport, please.",
+   "zh": "下一位！请出示护照。"
+  },
+  {
+   "who": "you",
+   "en": "Here you go.",
+   "zh": "给您。",
+   "wrong": [
+    {
+     "en": "No, thank you.",
+     "oops": {
+      "who": "officer",
+      "en": "That wasn't a question.",
+      "zh": "我不是在问你。"
+     }
+    }
+   ]
+  },
+  {
+   "who": "officer",
+   "en": "What's the purpose of your visit?",
+   "zh": "您此行的目的是什么？"
+  },
+  {
+   "who": "you",
+   "en": "I'm here on vacation.",
+   "zh": "我是来度假的。",
+   "pick": "purpose",
+   "value": "vacation",
+   "alts": [
+    {
+     "en": "I'm here to see a friend.",
+     "zh": "我来见一位朋友。",
+     "value": "friend"
+    }
+   ],
+   "wrong": [
+    {
+     "en": "I'm here for the free food.",
+     "oops": {
+      "who": "officer",
+      "en": "Nothing is free in New York.",
+      "zh": "纽约可没有免费的东西。"
+     }
+    }
+   ]
+  },
+  {
+   "who": "officer",
+   "en": "How long will you stay?",
+   "zh": "您打算停留多久？"
+  },
+  {
+   "who": "you",
+   "en": "One week.",
+   "zh": "一个星期。",
+   "gap": [
+    "week"
+   ],
+   "wrong": [
+    {
+     "en": "Since 1998.",
+     "oops": {
+      "who": "officer",
+      "en": "...That's not how time works.",
+      "zh": "……时间不是这样算的。"
+     }
+    }
+   ]
+  },
+  {
+   "who": "officer",
+   "en": "Where are you staying?",
+   "zh": "您住在哪里？"
+  },
+  {
+   "who": "you",
+   "en": "At a hotel in Midtown.",
+   "zh": "住在曼哈顿中城的一家酒店。",
+   "wrong": [
+    {
+     "en": "In your booth, if that's fine.",
+     "oops": {
+      "who": "officer",
+      "en": "It's not fine.",
+      "zh": "不行。"
+     }
+    }
+   ]
+  },
+  {
+   "who": "officer",
+   "en": "And where does your friend live?",
+   "zh": "您的朋友住在哪里？",
+   "if": {
+    "purpose": "friend"
+   }
+  },
+  {
+   "who": "you",
+   "en": "In Brooklyn.",
+   "zh": "在布鲁克林。",
+   "wrong": [
+    {
+     "en": "In the airport, I think.",
+     "oops": {
+      "who": "officer",
+      "en": "You can't live at the airport.",
+      "zh": "机场里不能住人。"
+     }
+    }
+   ]
+  },
+  {
+   "who": "officer",
+   "en": "Put your fingers on the scanner, please.",
+   "zh": "请把手指放在扫描仪上。",
+   "act": "scan"
+  },
+  {
+   "who": "you",
+   "en": "Like this?",
+   "zh": "这样吗？",
+   "wrong": [
+    {
+     "en": "My fingers are shy.",
+     "oops": {
+      "who": "officer",
+      "en": "Fingers don't get shy.",
+      "zh": "手指不会害羞。"
+     }
+    }
+   ]
+  },
+  {
+   "who": "officer",
+   "en": "All good. Welcome to New York!",
+   "zh": "好了。欢迎来到纽约！",
+   "act": "stamp"
+  }
+ ],
+ "phrases": [
+  {
+   "en": "What's the purpose of your visit?",
+   "zh": "您此行的目的是什么？",
+   "line": 2
+  },
+  {
+   "en": "I'm here on vacation.",
+   "zh": "我是来度假的。",
+   "line": 3
+  },
+  {
+   "en": "How long will you stay?",
+   "zh": "您打算停留多久？",
+   "line": 4
+  },
+  {
+   "en": "Where are you staying?",
+   "zh": "您住在哪里？",
+   "line": 6
+  }
+ ],
+ "teach": [
+  {
+   "en": "purpose",
+   "zh": "目的"
+  },
+  {
+   "en": "visit",
+   "zh": "来访"
+  },
+  {
+   "en": "vacation",
+   "zh": "假期"
+  },
+  {
+   "en": "stay",
+   "zh": "停留"
+  },
+  {
+   "en": "scanner",
+   "zh": "扫描仪"
+  }
+ ],
+ "tip": {
+  "zh": "美国入境时，边检人员会采集访客的指纹和照片；回答简单清楚就好。",
+  "en": "At US entry, officers take visitors' fingerprints and a photo. Answer their questions simply.",
+  "src": "https://www.cbp.gov/travel/international-visitors"
+ },
+ "drill": [
+  {
+   "type": "meaning",
+   "line": 0
+  },
+  {
+   "type": "meaning",
+   "line": 2
+  },
+  {
+   "type": "english",
+   "line": 3
+  },
+  {
+   "type": "english",
+   "line": 6
+  },
+  {
+   "type": "fill",
+   "line": 5
+  },
+  {
+   "type": "order",
+   "line": 1
+  },
+  {
+   "type": "listen",
+   "word": "vacation"
+  }
+ ],
+ "extra": [
+  "scanner",
+  "midtown",
+  "brooklyn",
+  "passport"
+ ]
+}
