@@ -741,3 +741,33 @@ for (const [wicks, line] of [[3, /三根灯芯一起点着了/], [1, /你带来�
     if (wicks < 3) assert.doesNotMatch(said[0][1], /三根/);
   });
 }
+
+test("◂ in the tower saves the run and goes straight to the title, which leaves ◂ to the runtime (UI.md 8.1)", async () => {
+  const run0 = R.newGame(); run0.floor = 3; run0.flags.intro = true;
+  const stored = { auto: plain(run0) };
+  const on = { press: [], release: [], back: [] }, writes = [];
+  const pad = {
+    lang: "zh", spec: "lopda/1", guard() {},
+    on: (type, f) => { if (on[type]) on[type].push(f); },
+    off: (type, f) => { if (on[type]) on[type] = on[type].filter((g) => g !== f); },
+    isDown: () => false,
+    load: (k) => Promise.resolve(stored[k] ? plain(stored[k]) : null),
+    save(k, v) { writes.push([k, v.floor]); stored[k] = plain(v); }, remove() {}, exit() {}, sfx() {}
+  };
+  const app = boot(join(ROOT, "registry/apps/paper-tower/index.html"), { pad });
+  const game = app.ctx.get("game");
+  const run = async (n) => { for (let i = 0; i < n; i++) { app.frame(); await app.ctx.get("__yield")(); } };
+  await run(10);
+  assert.equal(on.back.length, 0, "the title does not take ◂: it closes the app");
+  await app.ctx.get("titlePick")(0);  /* 继续 */
+  await run(40);
+  assert.equal(game.top(), app.ctx.get("playScene"));
+  assert.equal(on.back.length, 1, "the tower takes ◂");
+  app.ctx.get("S").floor = 4;         /* something the step-by-step saves have not written yet */
+  on.back.forEach((f) => f());
+  await run(40);
+  assert.notEqual(game.top(), app.ctx.get("playScene"), "◂ left the tower");
+  assert.equal(app.ctx.get("S"), null, "the title is up");
+  assert.deepEqual(writes.at(-1), ["auto", 4], "the run was written first");
+  assert.equal(on.back.length, 0);
+});

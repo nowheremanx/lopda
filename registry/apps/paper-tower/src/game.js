@@ -152,8 +152,26 @@ async function titlePick(i) {
   }
   busy = false;
 }
+/* The runtime's back key (runtime 1.9.0+, UI.md 8.1). On the title it is not taken, so it closes the app. In the
+   tower, from the page or any menu, shop or talk over it, it goes straight to the title: the run is written first,
+   as 回标题's 存好并回去 does, so 继续 comes back to the same spot and HOME needs no guard. A fight, a page turn and
+   the ending's last words are a few seconds long and end in a save of their own: ◂ waits them out. */
+var backOn = false, fighting = false, ending = false;
+function backTo(on) {
+  if (typeof PAD === "undefined" || typeof PAD.guard !== "function" || on === backOn) return;
+  backOn = on;
+  if (on) PAD.on("back", onBack); else PAD.off("back", onBack);
+}
+function onBack() {
+  if (!S || fading || fighting || (game.top() === playScene && busy)) return;
+  if (ending && endingPhase !== "done") return;
+  if (!ending) saveAuto();
+  busy = false; game.sfx("tap"); music("title"); game.ambience(null);
+  goFade("title");
+}
 game.scene("title", {
   enter: function () {
+    backTo(false); fighting = false; ending = false;
     S = null; busy = false; titleAuto = null; titleMeta = null;
     music("title"); game.ambience(null);
     titleUnmount();
@@ -242,6 +260,7 @@ function heldDir() {
 }
 var playScene = game.scene("play", {
   enter: function () {
+    backTo(true);
     busy = false; syncHeroBase();
     toastT = 0; toastMsg = null;
     banner = D.FLOOR_NAMES[S.floor - 1]; bannerT = 1.8;
@@ -380,7 +399,9 @@ async function fightAt(x, y, ch) {
   busy = true;
   var m = R.monsterFor(S, ch);
   if (m && !S.flags["seen:" + ch]) S.flags["seen:" + ch] = true;
+  fighting = true;
   var res = await game.push("battle", { ch: ch, x: x, y: y });
+  fighting = false;
   busy = false;
   syncHero();
   if (!res) return;
@@ -1103,7 +1124,7 @@ function rankOf(S) {
 /* ---------- the lamp ---------- */
 game.scene("ending", {
   enter: async function () {
-    endingPhase = "intro";
+    endingPhase = "intro"; ending = true;
     music(null); game.ambience("fire", 0.3);
     var many = S.wicks >= D.WICKS;
     endingRank = rankOf(S);
