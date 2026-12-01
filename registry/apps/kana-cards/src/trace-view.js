@@ -109,13 +109,13 @@ var KanaTraceView = (function () {
     (tr.drawn || []).forEach(function (pts) { pen(s, px(pts), nib, s.INK); });
     if (tr.cur) pen(s, px(tr.cur), nib, s.INK);
     out.push({ id: "box", r: b, skip: true });
-    /* the keys under the box */
+    /* the keys under the box, on the same line as lo-learn's keys and its answer bar's key (H - bottomGap - 22) */
     var keys = tr.step === 0 ? [{ id: "replay", label: T.again }, { id: "go", label: T.toTrace, primary: true }]
       : tr.step === 1 ? [{ id: "clear", label: T.redo }, { id: "step0", label: T.showOrder }]
       : [{ id: "clear", label: T.redo }, { id: "step0", label: T.showOrder }];
     var kw = Math.floor((col.w - 6) / 2);
     keys.forEach(function (key, i) {
-      var r = { x: col.x + i * (kw + 6), y: s.H - 26 - s.bottomGap(), w: kw, h: 22 };
+      var r = { x: col.x + i * (kw + 6), y: s.H - s.bottomGap() - 22, w: kw, h: 22 };
       s.button(r, key.label, { primary: key.primary, focus: focusOn(m, key.id === "step0" ? "order" : key.id) });
       out.push({ id: key.id === "step0" ? "order" : key.id, r: r });
     });

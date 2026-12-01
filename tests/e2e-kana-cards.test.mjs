@@ -56,8 +56,9 @@ async function appFrame(p, lang) {
 }
 
 /* one dev-harness page with the app frame at the smallest size; a fresh browser context, so no saved state */
-async function open(t, lang) {
+async function open(t, lang, init) {
   const p = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  if (init) await p.addInitScript(init);
   t.after(() => p.close());
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
@@ -678,8 +679,26 @@ test("kana-cards: after an answer a tap anywhere goes on, but not one landing st
   assert.deepEqual(errors, []);
 });
 
+/* a Japanese voice on every machine: a Linux runner has none, so PAD.say answers "unavailable", and after two misses the
+   lesson asks by romaji on its own, before the 400 ms after a screen change (kana 2.2) lets a tap count. The voice is
+   only listed; QUIET_SPEECH (tests/helpers.mjs) still keeps the machine silent. */
+function JA_VOICE() {
+  const P = window.SpeechSynthesis && window.SpeechSynthesis.prototype;
+  if (!P) return;
+  const real = P.getVoices;
+  const ja = { name: "Test ja", lang: "ja-JP", voiceURI: "test-ja", localService: true, default: false };
+  Object.defineProperty(P, "getVoices", { configurable: true, writable: true, value() {
+    const list = real.call(this) || [];
+    return list.some((v) => /^ja/i.test(v.lang)) ? list : list.concat([ja]);
+  } });
+  /* an utterance takes only a real SpeechSynthesisVoice: this one is kept as a plain value */
+  const U = window.SpeechSynthesisUtterance && window.SpeechSynthesisUtterance.prototype;
+  const store = new WeakMap();
+  if (U) Object.defineProperty(U, "voice", { configurable: true, get() { return store.get(this) || null; }, set(v) { store.set(this, v); } });
+}
+
 test("kana-cards: a question by ear can be turned off for the session, and it is asked by romaji instead", { skip, timeout: 60000 }, async (t) => {
-  const { p, frame, errors } = await open(t, "en");
+  const { p, frame, errors } = await open(t, "en", JA_VOICE);
   await pickHome(p, frame, 0);
   await frame.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
   await tapTarget(frame, "n0");
