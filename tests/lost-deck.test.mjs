@@ -147,18 +147,38 @@ test("lost-deck app: clearing deck 1 opens deck 2 and keeps the best time", asyn
   assert.equal(p.data.save.best["1"].marks.length, 3);
 });
 
-test("lost-deck app: HOME is held only while a deck is being played (runtime 1.9.0 PAD.guard)", async () => {
-  const p = fakePad({}), guards = [];
+test("lost-deck app: HOME is held only while a deck is played; ◂ pauses, then goes to the title (runtime 1.9.0)", async () => {
+  const p = fakePad({}), guards = [], backs = [];
   p.pad.guard = (text) => { guards.push(text); };
+  const keys = {};
+  p.pad.on = (type, fn) => { if (type === "back") backs.push(fn); else (keys[type] = keys[type] || []).push(fn); };
+  const key = (b) => { (keys.press || []).forEach((f) => f(b)); frames(app, 3); (keys.release || []).forEach((f) => f(b)); frames(app, 3); };
+  p.pad.off = (type, fn) => { if (type === "back") backs.splice(backs.indexOf(fn), 1); };
+  const back = () => backs.slice().forEach((f) => f());
   const app = boot(APP, { pad: p.pad, seed: 3 });
   await settle(); frames(app, 5);
-  assert.deepEqual(guards, [], "the title loses nothing");
-  const L = app.ctx.get("LD");
+  assert.ok(!guards.some((g) => g), "the title loses nothing");
+  assert.equal(backs.length, 0, "on the title ◂ closes the app");
+  const L = app.ctx.get("LD"), scene = () => L.dbgScene();
   L.dbgStart(0); frames(app, 5);
   assert.equal(guards[guards.length - 1], "这一层要从头再打", "a deck under way is guarded");
+  assert.equal(scene(), "play");
+  back(); frames(app, 2);
+  assert.equal(scene(), "pause", "◂ on the deck opens the pause menu");
+  assert.equal(backs.length, 1, "the pause menu listens too");
+  key("start");                            // START resumes: ◂ pauses again
+  assert.equal(scene(), "play");
+  back(); frames(app, 2);
+  assert.equal(scene(), "pause");
+  back(); for (let i = 0; i < 6; i++) { frames(app, 20); await settle(); }   // ◂ in the pause menu: the title
+  assert.equal(scene(), "title");
+  assert.equal(backs.length, 0, "back on the title, ◂ closes the app again");
+  assert.equal(guards[guards.length - 1], null, "and HOME leaves at once");
+  L.dbgStart(0); frames(app, 5);
   L.dbg().hooks.exit(); frames(app, 120);
   await settle();
   assert.equal(guards[guards.length - 1], null, "a cleared deck is saved, so the results let HOME go at once");
+  assert.equal(backs.length, 1, "the results listen: ◂ goes to the title");
 });
 
 test("lost-deck app: a save from a newer version, or one that cannot be read, is never written over", async () => {
