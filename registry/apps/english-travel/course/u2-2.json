@@ -21,7 +21,7 @@
     {
       "who": "driver",
       "en": "Yes. Tap your card on the reader.",
-      "zh": "到的。在读卡器上刷一下卡。",
+      "zh": "到。在读卡器上刷一下卡。",
       "act": "tap"
     },
     {

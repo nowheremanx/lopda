@@ -38,8 +38,8 @@
     },
     {
       "who": "clerk",
-      "en": "What's the name, please?",
-      "zh": "请问您贵姓？"
+      "en": "What's the name on the reservation?",
+      "zh": "预订用的是什么名字？"
     },
     {
       "who": "you",
@@ -113,8 +113,8 @@
     },
     {
       "who": "clerk",
-      "en": "The Wi-Fi code is on it.",
-      "zh": "Wi-Fi 密码在上面。",
+      "en": "The Wi-Fi details are on it.",
+      "zh": "Wi-Fi 信息也在上面。",
       "act": "card"
     },
     {

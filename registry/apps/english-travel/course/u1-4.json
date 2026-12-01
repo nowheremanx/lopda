@@ -36,7 +36,7 @@
   {
    "who": "clerk",
    "en": "You can take the AirTrain, or a taxi.",
-   "zh": "可以坐AirTrain，也可以打车。"
+   "zh": "可以坐 AirTrain，也可以打车。"
   },
   {
    "who": "you",
@@ -65,7 +65,7 @@
   {
    "who": "clerk",
    "en": "Take the AirTrain to Jamaica.",
-   "zh": "坐AirTrain到Jamaica。",
+   "zh": "坐 AirTrain 到 Jamaica 站。",
    "act": "point",
    "if": {
     "way": "train"
