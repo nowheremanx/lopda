@@ -604,6 +604,17 @@ function checkDrill(ctx, wordList) {
     } else if (d.type !== "listen") {
       fail(ctx.file, ctx.id, `${where}.line`, `a ${d.type} exercise needs a line`);
     }
+    /* the build screen holds about seven tiles at 331 x 359 (src/drill.js buildFits: 7 words, 36 characters); a longer
+       line is asked by its own phrase when that phrase fits, as drill.js does, else the drill cannot be finished */
+    if (d.type === "order" && lineOk) {
+      const fits = (t) => { const w = String(t || "").trim().split(/\s+/); return w.length <= 7 && w.join(" ").length <= 36; };
+      const line = ctx.lesson.lines[d.line] || {};
+      const phrases = Array.isArray(ctx.lesson.phrases) ? ctx.lesson.phrases : [];
+      const own = phrases.find((p) => isObj(p) && p.line === d.line && typeof p.en === "string" && p.en && !/\.\.\./.test(p.en));
+      if (!fits(line.en) && !(own && fits(own.en))) {
+        fail(ctx.file, ctx.id, where, `order is too long for the build screen at 331 x 359: at most 7 words and 36 characters (or a phrase of that line that is): "${line.en}"`);
+      }
+    }
     if (d.type === "fill" && lineOk && !ctx.lineInfo[d.line].hasGap) {
       fail(ctx.file, ctx.id, where, "fill needs a gap on its line");
     }

@@ -110,7 +110,7 @@
     { "type": "english", "line": 6 },
     { "type": "english", "line": 1 },
     { "type": "fill", "line": 1 },
-    { "type": "order", "line": 0 },
+    { "type": "order", "line": 1 },
     { "type": "listen", "word": "block" }
   ],
   "extra": []
