@@ -675,7 +675,7 @@ var LoLearn = (function () {
         if (s.off) {
           frame(r.x, r.y, r.w, r.h - 2, MID);
           dither(r.x + 1, r.y + 1, r.w - 2, r.h - 4, MID);
-          if (label) center(label, r.x, r.w, r.y + Math.floor((r.h - 2 - 13 * k) / 2), MID, k);
+          if (label) center(label, r.x, r.w, r.y + Math.floor((r.h - 2 - lineH(label, k)) / 2), MID, k);
           if (s.focus) corners(r, DARK);
           return;
         }
@@ -686,8 +686,9 @@ var LoLearn = (function () {
         rect(r.x, fy, r.w, fh + (sunk ? 0 : 2), INK);
         if (!inkFace) rect(r.x + 1, fy + 1, r.w - 2, fh - 2, s.wrong || s.right ? MID : PAPER);
         /* one pixel lower looks centred, as the rule under the face weighs on it; a tight face (under 5 spare rows)
-           goes without it, or a descender ("g", "y") sits on the rule */
-        var pad = fh - 13 * k, ty = fy + Math.floor(pad / 2) + (pad >= 5 ? 1 : 0);
+           goes without it, or a descender ("g", "y") sits on the rule. A line with an opts.big letter in it is
+           that font's height (lineH), so a 16-dot kana sits in the middle too */
+        var pad = fh - lineH(label || "", k), ty = fy + Math.floor(pad / 2) + (pad >= 5 ? 1 : 0);
         if (label) center(label, r.x, r.w, ty, inkFace ? PAPER : INK, k);
         /* the marks go over the label, and cover() keeps a fine label from painting over them in present() */
         if (s.right && fh >= 16) { icon("check", r.x + r.w - 15, fy + 4, INK); cover(r.x + r.w - 15, fy + 4, 10, 8); }

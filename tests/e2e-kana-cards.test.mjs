@@ -129,9 +129,11 @@ async function assertGuideRow(frame, where) {
   assert.ok(mode.top >= 0 && guide.bottom <= 359, `${where}: the guide row is inside the screen`);
 }
 
-/* a tap on a lesson target, by its id: the canvas gets the pointer events a finger sends */
+/* a tap on a lesson target, by its id: the canvas gets the pointer events a finger sends. A tap just after the
+   screen changed does not count (lo-learn's 400 ms guard), so the tap waits for the guard, as a learner would. */
 async function tapTarget(frame, id) {
-  await frame.waitForFunction((want) => window.__kana.targets().some((t) => t.id === want), id, { timeout: 5000 });
+  await frame.waitForFunction((want) => window.__kana.targets().some((t) => t.id === want) &&
+    (!window.__kana.learn() || window.__kana.learn().mayTap !== false), id, { timeout: 8000 });
   await frame.evaluate((want) => {
     const t = window.__kana.targets().find((x) => x.id === want), c = document.querySelector("canvas.learn"), r = c.getBoundingClientRect();
     const o = { clientX: r.left + t.x + t.w / 2, clientY: r.top + t.y + t.h / 2, bubbles: true, pointerId: 1 };
@@ -691,10 +693,25 @@ test("kana-cards: a question by ear can be turned off for the session, and it is
   await frame.evaluate(() => { const ex = window.__kana.learn().ex; ex.type = "listen"; ex.big = ""; ex.autoSay = true; ex.ask = "askHear"; });
   await setStage(p, frame, 331, 360);
   await setStage(p, frame, 331, 359);
-  await tapTarget(frame, "noear");
+  await tapTarget(frame, "noaudio");
   const s = await frame.evaluate(() => window.__kana.learn());
   assert.equal(s.ex.ask, "askKana", "the question now asks for the kana of a romaji");
   assert.ok(s.ex.big && !s.ex.autoSay, "the card shows the romaji and does not speak");
-  assert.equal(await frame.evaluate(() => window.__kana.targets().some((x) => x.id === "noear" || x.id === "hear")), false, "nothing to hear any more");
+  assert.equal(await frame.evaluate(() => window.__kana.targets().some((x) => x.id === "noaudio" || x.id === "hear")), false, "nothing to hear any more");
+  assert.deepEqual(errors, []);
+});
+
+test("kana-cards: A on a lesson's first card goes on, as a tap anywhere does, and never opens the quit box", { skip, timeout: 90000 }, async (t) => {
+  const { p, frame, errors } = await open(t, "zh");
+  await pickHome(p, frame, 0);
+  await frame.waitForFunction(() => window.__kana.learn() && window.__kana.learn().mode === "path");
+  await tapTarget(frame, "n0");
+  await frame.waitForFunction(() => window.__kana.learn().mode === "lesson");
+  const first = await frame.evaluate(() => ({ pos: window.__kana.learn().pos, view: window.__kana.learn().ex.view }));
+  assert.equal(first.view, "intro", "the first lesson opens on a new kana's card");
+  /* lo-learn lists the "anywhere" target last and the quit key first: A with no corners shown must still go on */
+  await pressPad(p, "a");
+  await frame.waitForFunction((pos) => window.__kana.learn().pos !== pos, first.pos, { timeout: 5000 });
+  assert.equal(await frame.evaluate(() => window.__kana.targets().some((x) => /^dlg/.test(x.id))), false, "no quit box");
   assert.deepEqual(errors, []);
 });
