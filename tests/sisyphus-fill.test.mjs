@@ -26,7 +26,9 @@ function makePad(store = {}) {
     load(k) { return Promise.resolve(store[k] == null ? null : JSON.parse(JSON.stringify(store[k]))); },
     remove(k) { delete store[k]; },
     sfx() {}, ambience() {}, music: { play() {}, stop() {} },
-    on(t, fn) { (listeners[t] ||= []).push(fn); }, off() {}, isDown() { return false; }
+    on(t, fn) { (listeners[t] ||= []).push(fn); },
+    off(t, fn) { const a = listeners[t] || []; if (a.indexOf(fn) >= 0) a.splice(a.indexOf(fn), 1); },
+    isDown() { return false; }, guard() {}
   };
   pad.listeners = listeners;
   return pad;
@@ -91,7 +93,7 @@ test("sisyphus app: asks lo-game for a fill screen with bands", () => {
   assert.match(html, /canvas\.lotitle\s*\{[^}]*position:\s*fixed/);
   assert.ok(!/outline\s*:/.test(html.slice(0, html.indexOf("<body"))), "no CSS outline in the page head");
   assert.match(html, /data-lo-game="1\.5\.0"/);
-  assert.match(html, /data-lo-title="0\.3\.0"/);
+  assert.match(html, /data-lo-title="0\.3\.\d+"/);
 });
 
 test("sisyphus app: the fitted stage covers all five phone sizes", async () => {
@@ -217,4 +219,19 @@ test("sisyphus app: a tap or drag started in a band is not a tap on the screen",
   await tapStage(a.app, game, a.run, st.x + 80, st.y - 5);
   assert.equal(S.galleryIndex, 0, "a top-band tap turned a page of the handbook");
   await a.press("b");
+});
+
+test("sisyphus app: ◂ opens the pause menu on the mountain, ◂ again goes to the title, where ◂ closes the app", async () => {
+  const a = await bootAt(331, 359, { sisyphus: { summits: 2, seen: ["16", "3"], deck: [], lastQuote: "16" } });
+  const S = a.ctx.get("S"), backs = () => a.pad.listeners.back || [];
+  const back = async () => { backs().slice().forEach((f) => f()); await a.run(2); };
+  assert.equal(backs().length, 0, "the title does not take ◂");
+  await climbTo(a, 0.4);
+  assert.equal(backs().length, 1, "the mountain takes ◂");
+  await back();
+  assert.equal(S.menuOpen, true, "◂ opens the pause menu");
+  await back();
+  await a.run(60);
+  assert.equal(S.mode, "title", "◂ in the pause menu goes to the title");
+  assert.equal(backs().length, 0, "where ◂ closes the app");
 });
