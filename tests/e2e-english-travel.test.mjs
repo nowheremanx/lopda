@@ -349,6 +349,7 @@ test("english-travel: the title's two keys, and the phrasebook scrolls and goes 
   for (const x of await targets(frame)) assert.ok(x.r.w >= 44 && x.r.h >= 40, `${x.id} is finger-sized (${x.r.w}x${x.r.h})`);
   const label = await frame.evaluate(() => document.querySelector("canvas.lotitle").getAttribute("aria-label"));
   assert.ok(label.includes("English for Travel") && label.includes("Learn") && label.includes("Phrasebook"), label);
+  assert.ok(label.includes("4 Eating · Lesson 1"), "the learn status is the first unfinished stop: " + label);
 
   /* all four lessons seen, so the phrasebook is long enough to scroll */
   const seeded = await seed(p, { v: 1, srs: { boxes: {}, days: { last: "", streak: 0 } },
@@ -882,7 +883,7 @@ test("english-travel: the unit quiz asks all four lessons' phrases, repeats a mi
   await tapTarget(frame, "n4");
   let s = await state(frame);
   assert.deepEqual([s.kind, s.step, s.part, s.partName, s.partSub],
-    ["test", "part", "quiz", "Unit quiz", "Phrases from all four lessons"], "the unit quiz opens on its own card");
+    ["test", "part", "quiz", "Unit quiz", "Phrases from all 4 lessons"], "the unit quiz opens on its own card");
   assert.deepEqual(s.partRow, [], "the quiz is not one of a lesson's steps");
   s = await drivePart(frame, s);
   assert.deepEqual([s.step, s.total], ["drill", 10], "ten questions follow the card");
@@ -932,7 +933,7 @@ test("english-travel: the unit quiz asks all four lessons' phrases, repeats a mi
   assert.ok(fills >= 1, "a fill question came up: " + fills);
   assert.equal(s.step, "done", "the quiz ends on its badge card");
   assert.equal(s.end.title, "Unit 4 passed");
-  assert.equal(s.end.sub, "All four lessons' phrases");
+  assert.equal(s.end.sub, "All 4 lessons' phrases");
   assert.equal(s.end.stats[0][1], "10/11", "one deliberate miss, then every question right (the miss came back)");
   assert.equal(s.end.stats[1][1], "1", "the streak");
   assert.equal(s.end.goal, "1-day streak");
