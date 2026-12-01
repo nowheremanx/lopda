@@ -153,6 +153,10 @@ test("gomoku: the radio match is secondary, and a win keeps the board and its li
   // start a solo game and put four black stones in a row, then win with the fifth
   await p.keyboard.press("x");
   await waitState(frame, () => window.__gomoku().mode === "solo" && document.getElementById("ov").classList.contains("hide"));
+  // the mis-tap guard (runtime 1.9.0): an empty board has nothing to lose, the first stone starts an unsaved game
+  assert.equal(await p.textContent("#guard"), "guard: off", "an empty board is not guarded");
+  await place(solo, frame, 3, 3);
+  await p.waitForFunction(() => document.getElementById("guard").textContent === "guard: 这一局不会保存", null, { timeout: 5000 });
   await frame.evaluate(() => window.__gomoku.set([[6, 7, 1], [7, 7, 1], [8, 7, 1], [9, 7, 1]]));
   await place(solo, frame, 5, 7);
   await waitState(frame, () => window.__gomoku().over && window.__gomoku().winLine, null, 5000);
@@ -160,6 +164,7 @@ test("gomoku: the radio match is secondary, and a win keeps the board and its li
   // (a) the result appears after the beat, painted in the bottom bar, and the board stays uncovered
   await waitState(frame, () => window.__gomoku().result, null, 5000);
   await assertResultBar(frame, "你赢了");
+  assert.equal(await p.textContent("#guard"), "guard: off", "a finished game is not guarded");
 
   // (b) the winning line is still known to the page (and was drawn at endGame)
   const s = await state(frame);
@@ -186,6 +191,8 @@ test("gomoku link: a decided match ends in the same dock, not the full-screen ov
   await waitState(one.frame, () => window.__gomoku() && window.__gomoku().open);
   await waitState(two.frame, () => window.__gomoku() && window.__gomoku().open);
 
+  // a linked match is guarded from the start: leaving ends it for both sides
+  await one.p.waitForFunction(() => document.getElementById("guard").textContent === "guard: 离开会结束这场对战", null, { timeout: 5000 });
   const s1 = await state(one.frame), s2 = await state(two.frame);
   const black = s1.colour === 1 ? one : two;
   assert.equal([s1.colour, s2.colour].sort().join(","), "1,2", "exactly one side is black");

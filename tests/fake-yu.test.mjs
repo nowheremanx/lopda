@@ -135,14 +135,15 @@ test("story still has ten chapters, one choice and four endings", () => {
 /* one run of the app with a fake PAD and a manual clock; press()/release() go through
    PAD's press/release events, exactly as the chin buttons do */
 function harness(file, seed, lang) {
-  const on = { press: [], release: [] }, down = new Set();
+  const on = { press: [], release: [] }, down = new Set(), guards = [];
   let image = null;
   const pad = {
     lang: lang || "zh", spec: "lopda/1",
     on: (type, fn) => { if (on[type]) on[type].push(fn); }, off() {},
     isDown: (b) => down.has(b),
     load: () => Promise.resolve(null), save() {}, remove() {}, exit() {}, sfx() {},
-    music: { play() {}, stop() {} }, ambience() {}
+    music: { play() {}, stop() {} }, ambience() {},
+    guard: (t) => { guards.push(t); }     // runtime 1.9.0: HOME must be held while a string is set
   };
   const app = boot(file, { pad, seed: seed || 7, onPut: (img) => { image = img; } });
   const frame = async (n) => {
@@ -150,7 +151,7 @@ function harness(file, seed, lang) {
   };
   const press = (b) => { if (down.has(b)) return; down.add(b); on.press.forEach((f) => f(b)); };
   const release = (b) => { if (!down.has(b)) return; down.delete(b); on.release.forEach((f) => f(b)); };
-  return { app, game: app.ctx.get("game"), frame, press, release, down, image: () => image };
+  return { app, game: app.ctx.get("game"), frame, press, release, down, image: () => image, guards };
 }
 
 /* the bundle's lopix12 subset, so a text call's row can be turned into the rows its
@@ -365,6 +366,18 @@ for (const lang of ["zh", "en"]) {
     }
   });
 }
+
+test("HOME is held only while a tune is played (runtime 1.9.0 PAD.guard)", async () => {
+  const h = harness(APP);
+  await h.frame(12);
+  assert.ok(!h.guards.some((g) => g), "the title loses nothing");
+  h.game.go("play", { i: 0 }, { fade: false });
+  await h.frame(10);
+  assert.equal(h.guards[h.guards.length - 1], "这首曲子要从头再来", "a tune under way is guarded");
+  h.game.go("select", {}, { fade: false });
+  await h.frame(10);
+  assert.equal(h.guards[h.guards.length - 1], null, "the song list lets HOME go at once");
+});
 
 test("an unreadable save: the title says so and a cleared song writes nothing over it (#311)", async () => {
   let saves = 0;

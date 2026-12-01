@@ -57,7 +57,7 @@ const DINER_FILE = process.env.SJ_FILE || "registry/apps/shanjiao-diner/index.ht
 
 async function bootDiner(seed, save, opts = {}) {
   const { boot } = await import("./app-vm.mjs");
-  const store = {}, listeners = {}, writes = [];
+  const store = {}, listeners = {}, writes = [], guards = [];
   // a save goes in under SAVE_KEY, "diner" in src/00-main.js, so 继续 is offered
   if (save) store.diner = JSON.parse(JSON.stringify(save));
   const pad = {
@@ -71,11 +71,12 @@ async function bootDiner(seed, save, opts = {}) {
     remove(k) { delete store[k]; },
     sfx() {}, ambience() {},
     on(t, fn) { (listeners[t] ||= []).push(fn); },
-    off() {}, isDown() { return false; }
+    off() {}, isDown() { return false; },
+    guard(t) { guards.push(t); }          // runtime 1.9.0: HOME must be held while a string is set
   };
   /* a stage exactly the world's size: fill adds no bands, and a tap at world
      pixel (x, y) is (x, y) on the stage, as these tests read it */
-  return { app: boot(DINER_FILE, { pad, seed, stage: { w: 216, h: 240 } }), listeners, store, writes };
+  return { app: boot(DINER_FILE, { pad, seed, stage: { w: 216, h: 240 } }), listeners, store, writes, guards };
 }
 
 /* one chin press, then a few frames so the scene sees it */
@@ -323,15 +324,17 @@ test("#420: 新局 over a save asks first; B keeps the old save", async () => {
 test("#421: an evening is saved once as 'service' and 继续 starts that evening again", async () => {
   const old = await day1Save();
   old.menu = ["mushroom_soup"]; old.stock = { mushroom_soup: 3 }; old.flags.opened = 1;
-  const { app, listeners, store, writes } = await bootDiner(10, old);
+  const { app, listeners, store, writes, guards } = await bootDiner(10, old);
   const { tick, press } = buttons(app, listeners);
   await tick(6);
   await press("a");                     // 继续
   await tick(60);
+  assert.deepEqual(guards, [], "the morning saves as it goes: HOME is not guarded");
   const game = app.ctx.get("game");
   game.go("service");                   // what 开门营业 does after its save
   await tick(60);
   assert.equal(store.diner.phase, "service", "entering the evening saves it as service");
+  assert.equal(guards[guards.length - 1], "今晚的营业会从头再来", "the evening holds HOME: leaving starts it over");
   assert.deepEqual(store.diner.stock, { mushroom_soup: 3 }, "with the stock it opened with");
   const before = writes.length;
   app.ctx.get("addNpc")("ahe", 1);      // a regular's favourite, mid-evening
@@ -356,6 +359,7 @@ test("#421: an evening is saved once as 'service' and 继续 starts that evening
   app.ctx.get("finishService")(false);
   await tick(3);
   assert.equal(store.diner.phase, "night");
+  assert.equal(guards[guards.length - 1], null, "the night is saved: HOME leaves at once again");
   assert.ok(store.diner.money >= old.money + 7, "the evening's takings are in the night's save");
   assert.equal(store.diner.seen.svc_ahe, 1);
 });

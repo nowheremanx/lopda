@@ -18,7 +18,7 @@ test("tilt-maze app: asks for a fill screen with bands", () => {
   const src = read("registry/apps/tilt-maze/index.html");
   assert.match(src, /LoGame\.create\(\{ width: 160, height: 176, lang: "zh", fill: true, bands: paintBands \}\)/);
   assert.match(src, /data-lo-game="1\.5\.0"/);
-  assert.match(src, /data-lo-title="0\.3\.0"/);
+  assert.match(src, /data-lo-title="0\.3\.\d+"/);
   assert.ok(!/<style/i.test(src.slice(0, src.indexOf("<body"))), "no CSS matte around the canvas");
 });
 

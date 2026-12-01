@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { boot } from "./app-vm.mjs";
 
 function bootApp(store = {}, opt = {}) {
-  const listeners = {}, sfx = [];
+  const listeners = {}, sfx = [], guards = [];
   let releaseLoad = null;
   const held = opt.holdLoad ? new Promise((r) => { releaseLoad = r; }) : null;
   const pad = {
@@ -20,7 +20,8 @@ function bootApp(store = {}, opt = {}) {
     remove(k) { delete store[k]; },
     sfx(n) { sfx.push(n); },
     on(t, fn) { (listeners[t] ||= []).push(fn); },
-    off() {}, isDown() { return false; }
+    off() {}, isDown() { return false; },
+    guard(t) { guards.push(t); }          // runtime 1.9.0: HOME must be held while a string is set
   };
   if (opt.motion) pad.motion = {
     start() { opt.motion.push("start"); return Promise.resolve("on"); },
@@ -34,7 +35,7 @@ function bootApp(store = {}, opt = {}) {
     (listeners.press || []).forEach((f) => f(b)); await tick(2);
     (listeners.release || []).forEach((f) => f(b)); await tick(1);
   };
-  return { app, store, tick, press, sfx, release: () => releaseLoad && releaseLoad() };
+  return { app, store, tick, press, sfx, guards, release: () => releaseLoad && releaseLoad() };
 }
 
 const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -206,10 +207,12 @@ test("best 0 opens level 1 only; a damaged prog falls back to best and never thr
 });
 
 test("clearing a level saves prog: gems, best time and the next level open", async () => {
-  const { app, store, tick, press } = bootApp();
+  const { app, store, tick, press, guards } = bootApp();
   await tick(6);
+  assert.deepEqual(guards, [], "the title loses nothing");
   await press("a");
   await tick(180);
+  assert.equal(guards[guards.length - 1], "这一关要从头再走", "a level under way holds HOME (runtime 1.9.0 PAD.guard)");
   const ctx = app.ctx;
   ctx.get("gems")[0].got = true; ctx.get("gems")[2].got = true;
   const ball = ctx.get("ball"), G0 = ctx.get("G0");
@@ -220,6 +223,7 @@ test("clearing a level saves prog: gems, best time and the next level open", asy
   assert.equal(store.prog.gems[0], 2);
   assert.ok(store.prog.times[0] > 0);
   assert.equal(store.best, undefined, "best is never written");
+  assert.equal(guards[guards.length - 1], null, "a cleared level is saved: HOME leaves at once");
 });
 
 test("a beetle's bite sends the ball back to the last lit checkpoint and the beetles back to sleep", async () => {

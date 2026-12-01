@@ -130,8 +130,8 @@ g.clear();return game;}
 return{VERSION:VERSION,TONES:TONES.slice(),font:font,INK:INK,DARK:DARK,MID:MID,PAPER:PAPER,BUTTONS:BUTTONS.slice(),create:create,sprite:sprite,sprites:sprites,tilemap:tilemap,camera:camera,rng:rng,fillLayout:fillLayout,containLayout:containLayout,clamp:clamp,lerp:lerp,approach:approach,t:t
 };})();
 </script>
-<script data-lo-title="0.3.0">
-/* lo-title.js 0.3.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+<script data-lo-title="0.3.1">
+/* lo-title.js 0.3.1: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
  *
  * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
  * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
@@ -172,7 +172,7 @@ return{VERSION:VERSION,TONES:TONES.slice(),font:font,INK:INK,DARK:DARK,MID:MID,P
  * Touch: a tap on the chosen word picks, a tap on a small word rolls to it (in a list, chooses it), a finger dragged
  * up or down turns a drum menu (a list does not drag).
  */
-var LoTitle=(function(){"use strict";var VERSION="0.3.0";var CODE=[[0xa3,0xad,0x7e],[0x7d,0x8a,0x58],[0x4a,0x5a,0x32],[0x1f,0x2a,0x14]];var ROLL_MS=130,SHAKE_MS=320,FLASH_MS=160,REASON_MS=1500;var B4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];var B8=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21
+var LoTitle=(function(){"use strict";var VERSION="0.3.1";var CODE=[[0xa3,0xad,0x7e],[0x7d,0x8a,0x58],[0x4a,0x5a,0x32],[0x1f,0x2a,0x14]];var ROLL_MS=130,SHAKE_MS=320,FLASH_MS=160,REASON_MS=1500;var B4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];var B8=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21
 ];function dither(x,y,level){return(B8[(y&7)*8+(x&7)]+0.5)/64<level;}
 var NOISE=(function(){var a=new Uint8Array(256*256),s=1337;for(var i=0;i<a.length;i++){s=(s*1103515245+12345)&0x7fffffff;a[i]=(s>>16)&255;}
 return a;})();function vnoise(x,y){var x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0;var u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);function g(i,j){return NOISE[((j&255)<<8)|(i&255)]/255;}
@@ -330,7 +330,8 @@ st.drag=null;}
 set(opts||{});canvas.style.touchAction="none";canvas.addEventListener("pointerdown",onDown);canvas.addEventListener("pointermove",onMoveP);canvas.addEventListener("pointerup",onUp);canvas.addEventListener("pointercancel",onCancel);addEventListener("resize",onResize);ready=true;syncVisibility();if(hasPaint())o.art.paint(o.art.px,0);layout();render(0,true);fullNext=false;if(hasPaint())kick();return{press:press,set:set,index:current,redraw:function(){if(dead)return;layout();fullNext=true;kick();},box:function(i){for(var k=hits.length-1;k>=0;k--){var r=hits[k];if(r.i!==i)continue;return{x:r.x0/dpr,y:r.y0/dpr,w:(r.x1-r.x0)/dpr,h:(r.y1-r.y0)/dpr};}
 return null;},destroy:destroy
 };}
-return{VERSION:VERSION,font:font,mount:mount};})();if(typeof window!=="undefined")window.LoTitle=LoTitle;
+function fontData(){return FONT;}
+return{VERSION:VERSION,font:font,fontData:fontData,mount:mount};})();if(typeof window!=="undefined")window.LoTitle=LoTitle;
 </script>
 <script data-lo-font="lopix12">
 /*
@@ -760,20 +761,21 @@ function titleUnmount(){if(titleMenu&&titleMenu.destroy)titleMenu.destroy();titl
 function titleMount(){if(titleMenu||typeof LoTitle==="undefined")return;titleCanvas=document.createElement("canvas");titleCanvas.className="lotitle";document.body.appendChild(titleCanvas);var items=titleItems(),px=new Uint8Array(160*160);titleMenu=LoTitle.mount(titleCanvas,{art:{w:160,h:160,px:px,paint:function(tones){for(var y=0;y<160;y++)for(var x=0;x<160;x++)tones[y*160+x]=3-g.get(x,y);}
 },title:{text:t("失联站","LOST DECK")},items:items,index:0,note:saveMsg||undefined,hint:t("选 · A 确定","A picks"),onMove:function(){sfx("tick");},onPick:function(i){sfx("ok");var act=titleActs[i];if(act==="go")startDeck(Math.min(save.unlocked,LD.DECKS.length)-1);else if(act==="decks")game.go("decks");else if(act==="help")game.go("help");}
 });}
-game.scene("title",{enter:function(){music(LD.MUSIC.title);game.ambience(null);titleUnmount();titleMount();},update:function(){if(!titleMenu)return;var keys=["up","down","a","start"];for(var i=0;i<keys.length;i++)if(game.pressed(keys[i])){titleMenu.press(keys[i]);return;}
+var guardOn=false;function guard(on){if(on===guardOn||typeof PAD==="undefined"||!PAD||typeof PAD.guard!=="function")return;guardOn=on;PAD.guard(on?t("这一层要从头再打","This deck would start over"):null);}
+game.scene("title",{enter:function(){guard(false);music(LD.MUSIC.title);game.ambience(null);titleUnmount();titleMount();},update:function(){if(!titleMenu)return;var keys=["up","down","a","start"];for(var i=0;i<keys.length;i++)if(game.pressed(keys[i])){titleMenu.press(keys[i]);return;}
 },draw:function(gg){drawStars(1/60,0.25);var cx=80,cy=62;for(var a=0;a<64;a++){var ang=a/64*Math.PI*2;gg.pixel(cx+Math.cos(ang)*34,cy+Math.sin(ang)*10,1);gg.pixel(cx+Math.cos(ang)*33,cy+Math.sin(ang)*9.5,1);}
 gg.rect(cx-2,cy-24,4,48,1);gg.rect(cx-8,cy-4,16,8,1);gg.rect(cx-6,cy-2,12,4,2);if(Math.floor(game.time*1.5)&1)gg.pixel(cx,cy-25,3);},exit:titleUnmount
 });game.scene("help",{update:function(){if(game.pressed("b")||game.pressed("a")||game.pressed("start")||tapped()){sfx("tap");game.go("title");}},draw:function(){g.clear(3);g.text(t("操作","Controls"),80,6,{align:"center"});g.rect(8,22,144,1,0);var rows=[[t("上 下","UP DOWN"),t("前进 后退","walk")],[t("左 右","LEFT RIGHT"),t("转身","turn")],[t("A 按住","A hold"),t("开火","fire")],[t("B","B"),t("按开关 读终端","use, read")],[t("B+左右","B+L/R"),t("横移","sidestep")],[t("SELECT","SELECT"),t("换武器","weapon")],[t("START","START"),t("暂停 地图","pause, map")],[t("拖动/点画面","drag/tap view"),t("转身/开火","turn/fire")]
 ];for(var i=0;i<rows.length;i++){g.text(rows[i][0],10,26+i*13);g.text(rows[i][1],150,26+i*13,{align:"right",color:0});}
 g.text(t("走向门就会开。","Doors open as you walk in."),80,132,{align:"center",color:0});g.text(t("B 返回","B back"),80,146,{align:"center",color:0});}
-});var deckSel=0;game.scene("decks",{enter:function(){deckSel=Math.min(save.unlocked,LD.DECKS.length)-1;music(LD.MUSIC.title);game.ambience(null);},update:function(){var d=game.dir(),n=LD.DECKS.length;if(d.y){deckSel=(deckSel+d.y+n)%n;sfx("tick");}
+});var deckSel=0;game.scene("decks",{enter:function(){guard(false);deckSel=Math.min(save.unlocked,LD.DECKS.length)-1;music(LD.MUSIC.title);game.ambience(null);},update:function(){var d=game.dir(),n=LD.DECKS.length;if(d.y){deckSel=(deckSel+d.y+n)%n;sfx("tick");}
 if(game.pressed("b")){sfx("tap");game.go("title");return;}
 var top=Math.max(0,Math.min(deckSel-3,n-7)),hit=tapRow(21,17,16,Math.min(7,n-top),0,160);if(hit>=0)deckSel=top+hit;if(game.pressed("a")||game.pressed("start")||hit>=0){if(deckSel<save.unlocked){sfx("ok");startDeck(deckSel);}else sfx("err");}
 },draw:function(){g.clear(3);g.text(t("选层","Decks"),6,4);var got=0;Object.keys(save.best).forEach(function(k){var b=save.best[k];if(b&&b.marks)b.marks.forEach(function(m){if(m)got++;});});g.text(t("标记 {a}/{b}","Marks {a}/{b}",{a:got,b:LD.DECKS.length*3}),154,4,{align:"right",color:0});g.rect(0,19,160,1,0);var top=Math.max(0,Math.min(deckSel-3,LD.DECKS.length-7));for(var i=top;i<Math.min(LD.DECKS.length,top+7);i++){var D=LD.DECKS[i],y=22+(i-top)*17,sel=i===deckSel,open=i<save.unlocked,b=save.best[D.id];if(sel)g.rect(0,y-1,160,16,0);var c=sel?3:open?0:1;g.text((i+1)+" "+(open?dname(D):"------"),6,y+1,{color:c});if(b){for(var m=0;m<3;m++){var mx=122+m*10;if(b.marks[m])g.rect(mx,y+3,7,7,c);else g.frame(mx,y+3,7,7,c);}
 }else if(open)g.text(t("新","new"),154,y+1,{color:c,align:"right"});}
 var D2=LD.DECKS[deckSel],b2=save.best[D2.id];g.rect(0,141,160,1,0);var line=deckSel>=save.unlocked?t("先通过上一层","Clear deck {n} first",{n:deckSel}):b2?t("最快 {a}  标准 {b}","Best {a}  par {b}",{a:clock(b2.time),b:clock(D2.par)}):t("标准 {b}","Par {b}",{b:clock(D2.par)});g.text(line,80,145,{align:"center",color:0});}
 });var deckIdx=0;function startDeck(i){deckIdx=i;game.go("brief",null,{to:0});}
-game.scene("brief",{enter:function(){this.t=0;musicStop();game.ambience("wind",0.25);},update:function(dt){this.t+=dt;if(game.pressed("b")){sfx("tap");game.go("decks");return;}
+game.scene("brief",{enter:function(){guard(false);this.t=0;musicStop();game.ambience("wind",0.25);},update:function(dt){this.t+=dt;if(game.pressed("b")){sfx("tap");game.go("decks");return;}
 if(game.pressed("a")||game.pressed("start")||tapped()){var D=LD.DECKS[deckIdx],full=T(D.brief).length;if(this.t*30<full){this.t=99;return;}
 sfx("ok");game.go("play",null,{to:0});}
 },draw:function(){var D=LD.DECKS[deckIdx];g.clear(0);g.text(t("第{n}层","DECK {n}",{n:deckIdx+1}),8,6,{color:3});g.text(dname(D),8,20,{color:3});var y=36+g.text(t("目标：","Goal: ")+T(D.goal),8,36,{color:3,width:144});g.rect(8,y+2,144,1,1);var txt=T(D.brief),n=Math.min(txt.length,Math.floor(this.t*30));g.text(txt.slice(0,n),8,y+7,{color:3,width:144});if(n>=txt.length&&(Math.floor(this.t*2)&1))g.text(t("A 出发","A go"),152,6,{color:3,align:"right"});if(Math.floor(this.t*3)&1&&n<txt.length)g.rect(146,10,5,2,3);}
@@ -788,7 +790,7 @@ else if(it.kind==="gun"){sfx("card");say(t("散钉枪！SELECT 换枪","Scatter 
 else if(it.kind==="ammo"){sfx("coin");say(t("铆钉 +{n}","Rivets +{n}",{n:it.n}),1.2);}
 else{sfx("coin");say(t("医疗 +{n}","Med +{n}",{n:it.n}),1.2);}
 },full:function(it){if(it.kind==="med")say(t("生命已满","Health full"),1.2);else if(it.kind==="ammo")say(t("铆钉已满","Rivets full"),1.2);},wake:function(e){sfx("wake");if(FOE_TIP[e.type])tip("foe-"+e.type,T(FOE_TIP[e.type]));},zap:function(){sfx("zap");},spawn:function(){sfx("puff");},coreDown:function(){pending="core";endT=0;world.safe=true;musicStop();}
-};game.scene("play",{enter:function(){var D=LD.DECKS[deckIdx];world=new LD.World(D,hooks);toast=null;toastT=0;pending=null;endT=0;bHeld=0;bMoved=false;bArmed=false;aLock=true;touch=null;bigMsg=t("第{n}层 {name}","DECK {n} {name}",{n:deckIdx+1,name:dname(D)});bigT=2.2;music(D.boss?LD.MUSIC.boss:LD.MUSIC.deck);game.ambience("wind",D.dark?0.35:0.18);if(deckIdx===0)game.after(2.4,function(){tip("move",t("上下走，左右转，A开火。","UP/DOWN walk, LEFT/RIGHT turn, A fires."));});if(D.dark)game.after(2.4,function(){if(!world.M.lit)tip("dark",t("停电了，只有手电。找电闸。","Power is out. Find the switch."));});},update:function(dt){if(!world)return;toastT-=dt;bigT-=dt;if(pending){endT+=dt;world.update(dt*(pending==="dead"?0.3:1),{});return this.finish();}
+};game.scene("play",{enter:function(){var D=LD.DECKS[deckIdx];world=new LD.World(D,hooks);guard(true);toast=null;toastT=0;pending=null;endT=0;bHeld=0;bMoved=false;bArmed=false;aLock=true;touch=null;bigMsg=t("第{n}层 {name}","DECK {n} {name}",{n:deckIdx+1,name:dname(D)});bigT=2.2;music(D.boss?LD.MUSIC.boss:LD.MUSIC.deck);game.ambience("wind",D.dark?0.35:0.18);if(deckIdx===0)game.after(2.4,function(){tip("move",t("上下走，左右转，A开火。","UP/DOWN walk, LEFT/RIGHT turn, A fires."));});if(D.dark)game.after(2.4,function(){if(!world.M.lit)tip("dark",t("停电了，只有手电。找电闸。","Power is out. Find the switch."));});},update:function(dt){if(!world)return;toastT-=dt;bigT-=dt;if(pending){endT+=dt;world.update(dt*(pending==="dead"?0.3:1),{});return this.finish();}
 if(game.pressed("start")){sfx("tap");overlay();game.push("pause");return;}
 var input={up:game.btn("up"),down:game.btn("down"),left:game.btn("left"),right:game.btn("right")};if(game.pressed("b")){bHeld=0;bMoved=false;bArmed=true;}
 if(game.btn("b")){bHeld+=dt;if(input.left||input.right)bMoved=true;input.strafe=true;}
@@ -826,17 +828,17 @@ else if(c>=10&&c<=13){g.rect(px,py,k,k,2);if(c>10&&!Wd.cards[c-10])g.rect(px+1,p
 else if(c===8)g.rect(px,py,k,k,Wd.cards[4]?3:((Math.floor(game.time*3)&1)?3:0));else if(c===19)g.rect(px,py,k,k,(Math.floor(game.time*3)&1)?3:2);else g.rect(px,py,k,k,2);}
 var P=Wd.P,cx=ox+P.x*k,cy=oy+P.y*k;g.rect(cx-1,cy-1,3,3,3);g.line(cx,cy,cx+Math.cos(P.a)*k*1.6,cy+Math.sin(P.a)*k*1.6,3);}
 var result=null;function finishDeck(){var D=LD.DECKS[deckIdx];var r={time:world.time,kills:world.kills,foes:world.foes,secrets:world.secretsFound,total:world.secrets};r.marks=[r.time<=D.par,r.kills>=r.foes,r.secrets>=r.total];var old=save.best[D.id],newBest=!old||r.time<old.time;if(old){r.best={time:Math.min(old.time,r.time),kills:Math.max(old.kills,r.kills),foes:r.foes,secrets:Math.max(old.secrets,r.secrets),total:r.total,marks:[old.marks[0]||r.marks[0],old.marks[1]||r.marks[1],old.marks[2]||r.marks[2]]};}else r.best={time:r.time,kills:r.kills,foes:r.foes,secrets:r.secrets,total:r.total,marks:r.marks.slice()};r.newBest=newBest&&!!old;save.best[D.id]=r.best;save.unlocked=Math.max(save.unlocked,deckIdx+2);writeSave();result=r;game.go(D.boss?"ending":"results",null,{to:0});}
-game.scene("results",{enter:function(){this.t=0;music(LD.MUSIC.clear,{loop:false});game.ambience(null);},update:function(dt){this.t+=dt;if(this.t<0.6)return;if(game.pressed("a")||game.pressed("start")||tapped()){sfx("ok");if(deckIdx+1<LD.DECKS.length)startDeck(deckIdx+1);else game.go("title");}
+game.scene("results",{enter:function(){guard(false);this.t=0;music(LD.MUSIC.clear,{loop:false});game.ambience(null);},update:function(dt){this.t+=dt;if(this.t<0.6)return;if(game.pressed("a")||game.pressed("start")||tapped()){sfx("ok");if(deckIdx+1<LD.DECKS.length)startDeck(deckIdx+1);else game.go("title");}
 else if(game.pressed("b")){sfx("tap");game.go("decks");}
 },draw:function(){var D=LD.DECKS[deckIdx],r=result,k=Math.min(1,this.t/1.2);drawStars(1/60,3);g.text(t("第{n}层 通过","DECK {n} CLEAR",{n:deckIdx+1}),80,10,{color:3,align:"center"});g.text(dname(D),80,24,{color:3,align:"center"});var rows=[[t("用时","Time"),clock(r.time*k),t("标准 {p}","par {p}",{p:clock(D.par)}),r.marks[0]],[t("消灭","Kills"),Math.round(r.kills*k)+"/"+r.foes,"",r.marks[1]],[t("暗格","Secrets"),Math.round(r.secrets*k)+"/"+r.total,"",r.marks[2]]
 ];for(var i=0;i<3;i++){var y=46+i*22;g.text(rows[i][0],12,y,{color:3});g.text(rows[i][1],108,y,{color:3,align:"right"});if(rows[i][2])g.text(rows[i][2],108,y+11,{color:3,align:"right"});if(this.t>1.3+i*0.25){if(rows[i][3])g.rect(132,y+2,9,9,3);else g.frame(132,y+2,9,9,2);}
 }
 if(r.newBest&&this.t>2)g.text(t("新纪录","New best"),80,112,{color:3,align:"center"});if(this.t>1.6){var next=deckIdx+1<LD.DECKS.length?t("A 下一层","A next deck"):t("A 返回","A back");g.text(next+"   "+t("B 选层","B decks"),80,144,{color:3,align:"center"});}
 }
-});game.scene("dead",{enter:function(){this.t=0;game.ambience(null);},update:function(dt){this.t+=dt;if(this.t<0.8)return;if(game.pressed("a")||game.pressed("start")||tapped()){sfx("ok");game.go("play",null,{to:0});}
+});game.scene("dead",{enter:function(){guard(false);this.t=0;game.ambience(null);},update:function(dt){this.t+=dt;if(this.t<0.8)return;if(game.pressed("a")||game.pressed("start")||tapped()){sfx("ok");game.go("play",null,{to:0});}
 else if(game.pressed("b")){sfx("tap");game.go("decks");}
 },draw:function(){g.clear(0);for(var y=0;y<160;y+=2)if(Math.random()<0.5)g.rect(0,y,160,1,1);g.text(t("信号中断","SIGNAL LOST"),80,60,{color:3,align:"center"});g.text(t("第{n}层 {t}","Deck {n}  {t}",{n:deckIdx+1,t:clock(world?world.time:0)}),80,78,{color:3,align:"center"});if(this.t>0.8)g.text(t("A 再来  B 选层","A retry  B decks"),80,140,{color:3,align:"center"});}
-});game.scene("ending",{enter:function(){this.t=0;music(LD.MUSIC.title);game.ambience(null);},update:function(dt){this.t+=dt;var lines=LD.ENDING[game.lang]||LD.ENDING.zh,all=(lines.length-1)/0.7;if(!(game.pressed("a")||game.pressed("start")||game.pressed("b")||tapped()))return;if(this.t<all){this.t=Math.max(this.t,all);return;}
+});game.scene("ending",{enter:function(){guard(false);this.t=0;music(LD.MUSIC.title);game.ambience(null);},update:function(dt){this.t+=dt;var lines=LD.ENDING[game.lang]||LD.ENDING.zh,all=(lines.length-1)/0.7;if(!(game.pressed("a")||game.pressed("start")||game.pressed("b")||tapped()))return;if(this.t<all){this.t=Math.max(this.t,all);return;}
 if(this.t>all+0.5){sfx("ok");game.go("title");}
 },draw:function(){drawStars(1/60,0.6);var lines=LD.ENDING[game.lang]||LD.ENDING.zh,all=(lines.length-1)/0.7;var LH=g.lineHeight,sum=0,n=lines.length,i;for(i=0;i<n;i++)sum+=g.wrap(lines[i],150).length*LH;var gap=Math.max(0,Math.min(4,Math.floor((142-sum)/Math.max(1,n-1))));var y=Math.max(1,Math.floor((144-sum-gap*(n-1))/2));var shown=Math.floor(this.t*0.7);for(i=0;i<Math.min(n,shown+1);i++){y+=g.text(lines[i],5,y,{color:3,align:"center",width:150})+gap;}
 if(this.t>all+0.5)g.text(t("A 返回","A back"),80,146,{color:3,align:"center"});}

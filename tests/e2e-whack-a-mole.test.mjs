@@ -304,6 +304,7 @@ test("whack-a-mole: a 60 s game still ends at 60 s", { skip, timeout: 90000 }, a
   const { p, frame, errors } = await tab(t, { lang: "zh", clock: new Date(2026, 10, 24, 12, 0) });
   await titlePick(p, 1);
   assert.equal(await frame.evaluate(() => window.__mole().playing), true);
+  assert.equal(await p.textContent("#guard"), "guard: 这一局会作废", "a round under way holds HOME (runtime 1.9.0 PAD.guard)");
 
   /* freeze the wall clock, then move only by hand: a second of runFor is a second of play */
   await p.clock.pauseAt(new Date(await p.evaluate(() => Date.now()) + 1000));
@@ -323,6 +324,7 @@ test("whack-a-mole: a 60 s game still ends at 60 s", { skip, timeout: 90000 }, a
   assert.equal(end.title, "时间到");
   assert.equal(end.clock, 0);
   assert.match(end.result, /命中 \d+\/\d+/);
+  assert.equal(await p.textContent("#guard"), "guard: off", "the result screen lets HOME go at once");
   assert.deepEqual(errors, []);
 });
 
