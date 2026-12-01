@@ -68,9 +68,9 @@
         "2222220333022222",
         "2222220333022222"
       ],
-      "version": "1.2.1",
+      "version": "1.2.2",
       "released": "2026-11-26",
-      "updated": "2026-11-29",
+      "updated": "2026-12-01",
       "description": "第一人称迷宫射击：空间站失联了，带着铆钉枪一层层往下，找门卡、躲光弹、关掉核心。",
       "i18n": {
         "en": {
@@ -81,8 +81,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/lost-deck/index.html",
-      "sha256": "13d0599669255c30204e75e5297a1072679a5ba4de65bd379d7217284dab4186",
-      "bytes": 164521
+      "sha256": "5771d79f462226bc13c6d3ec21231d5a233cc7c82f16cb0bfad688e8fff855e4",
+      "bytes": 164877
     },
     {
       "spec": "lopda/1",
@@ -108,7 +108,7 @@
         "................",
         "................"
       ],
-      "version": "4.4.2",
+      "version": "4.5.0",
       "released": "2026-10-07",
       "updated": "2026-11-29",
       "description": "十关闯关、60 秒冲分或无尽生存。头盔两下，金鼠加分，避开地雷。",
@@ -121,8 +121,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/whack-a-mole/index.html",
-      "sha256": "673d6227bf70d7b96a2307cb34cf7588a134f6ae227b6e030fd3d9fc33af3b67",
-      "bytes": 100327
+      "sha256": "0ad7dd26feaea9dcb2bc07a47322b3b67586f0f62711c4e59b2197ea6c1a74f0",
+      "bytes": 101161
     },
     {
       "spec": "lopda/1",
@@ -131,9 +131,9 @@
       "glyph": "塔",
       "category": "game",
       "buttons": true,
-      "version": "0.5.2",
+      "version": "0.5.3",
       "released": "2026-10-10",
-      "updated": "2026-11-29",
+      "updated": "2026-12-01",
       "description": "仙侠序章，可通关。卡带内置 LX-3D 协处理器：三维小镇、山道、塔内与斗法。",
       "i18n": {
         "en": {
@@ -144,8 +144,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/zhenyao-tower/index.html",
-      "sha256": "8e2d5f6d1d21d92bf8f2ad6d9c61947f46b9625cf9e57e06044ce8e393b5a66e",
-      "bytes": 255320
+      "sha256": "967cc1a502580dc1c467c5e925e2733364e991d8d3e2fa070a74c15b7860e667",
+      "bytes": 256318
     },
     {
       "spec": "lopda/1",
@@ -172,9 +172,9 @@
         "................",
         "................"
       ],
-      "version": "0.2.1",
+      "version": "0.2.2",
       "released": "2026-10-28",
-      "updated": "2026-11-29",
+      "updated": "2026-12-01",
       "description": "七天，守住山脚的小馆：采买、打怪、备菜、待客。",
       "i18n": {
         "en": {
@@ -185,8 +185,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/shanjiao-diner/index.html",
-      "sha256": "3c513781b7d5136e81affc7855215e5a28ed8451dc4fe320caaef2ca83cb58cc",
-      "bytes": 240419
+      "sha256": "ea94165ce82e4f40b164bfc78e341072b5cd28210d6e0e24524e06e62e3e2cf4",
+      "bytes": 240689
     },
     {
       "spec": "lopda/1",
@@ -213,9 +213,9 @@
         "................",
         "................"
       ],
-      "version": "2.4.1",
+      "version": "2.4.2",
       "released": "2026-10-21",
-      "updated": "2026-11-29",
+      "updated": "2026-12-01",
       "description": "节奏故事：十首古典曲、三幕剧情、四种结局。A 吹竽、B 敲磬；国王睁眼时停手，闭上再起手。",
       "i18n": {
         "en": {
@@ -226,8 +226,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/fake-yu/index.html",
-      "sha256": "afcee8dd2617b68c9c773c79f7616e69c102f52b03980f023971e51dc21954f2",
-      "bytes": 199726
+      "sha256": "1cc98043ffb78e39deb5fba8b3df6bd9ed3678b5c7ac37b80f917d6208efdfe9",
+      "bytes": 200106
     },
     {
       "spec": "lopda/1",
@@ -476,9 +476,9 @@
         "................",
         "................"
       ],
-      "version": "1.10.1",
+      "version": "1.11.0",
       "released": "2026-10-07",
-      "updated": "2026-11-29",
+      "updated": "2026-12-01",
       "description": "15×15 棋盘，你执黑先手和电脑下，可以悔棋；也能通过电波和另一台掌机对战。",
       "i18n": {
         "en": {
@@ -492,8 +492,8 @@
         "link"
       ],
       "path": "apps/gomoku/index.html",
-      "sha256": "448a0434bf8109f1f7b25efc509347459f11ff2c5f415390c317355169b5a7e5",
-      "bytes": 102393
+      "sha256": "2b5c89df7281003947dddeb9804764747ff7ecd69d1d9c2149c2880a00a49330",
+      "bytes": 103517
     },
     {
       "spec": "lopda/1",
@@ -568,9 +568,9 @@
         "0333112033333330",
         "0000000000000000"
       ],
-      "version": "2.2.1",
+      "version": "2.2.2",
       "released": "2026-10-16",
-      "updated": "2026-11-29",
+      "updated": "2026-12-01",
       "description": "倾斜机身让小钢珠滚过花园、地窖和钟楼十二关：捡宝石、点亮存档点、绕开慢吞吞的甲虫，别掉进洞。也能用方向键推。",
       "i18n": {
         "zh": {
@@ -588,8 +588,8 @@
         "motion"
       ],
       "path": "apps/tilt-maze/index.html",
-      "sha256": "58784d841b8aee9d80c8c8545e8a6b4d53833f245d1e744c79e800ccb0972b06",
-      "bytes": 130237
+      "sha256": "a628d6f5b4e36984149df34287ae53ba877ebb739731ed9d00fa6fb34faa45bf",
+      "bytes": 131238
     },
     {
       "spec": "lopda/1",
@@ -792,7 +792,7 @@
       ],
       "version": "1.2.0",
       "released": "2026-11-30",
-      "updated": "2026-11-30",
+      "updated": "2026-12-01",
       "description": "跟着一趟纽约之旅学英语：从机场、地铁、酒店到吃饭、购物和小麻烦，六个单元，每课演一段对话，再练这一课的词句。",
       "i18n": {
         "zh": {
