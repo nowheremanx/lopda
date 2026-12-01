@@ -1231,6 +1231,24 @@ test("0.2.0: build keeps its Chinese prompt when seven tiles fill the smallest s
   }
 });
 
+test("0.2.0: build's prompt card and bank stay put while words are placed", () => {
+  /* 4-2's dessert line on the smallest screen: the card grew when the first word went in (owner, 2026-12-01) */
+  const seq = ["Did", "you", "save", "room", "for", "dessert?"];
+  const tiles = seq.slice().reverse();
+  const at = (placed) => {
+    const s = surface(331, 359);
+    const got = s.L.views.build(s.ui, { ex: { tiles, seq, zh: "还吃得下甜点吗？" }, placed, total: 8, done: 2 }, T);
+    const r = {};
+    got.forEach((t) => { if (/^tile/.test(t.id)) r[t.id] = [t.r.x, t.r.y, t.r.w, t.r.h]; });
+    return r;
+  };
+  const none = at([]), one = at([5]), three = at([5, 4, 3]);
+  for (const id of Object.keys(three)) {
+    assert.deepEqual(one[id], none[id], id + " moved after one word");
+    assert.deepEqual(three[id], none[id], id + " moved after three words");
+  }
+});
+
 test("0.2.0: the answer bar shows a long right answer whole, on rows of its own", () => {
   /* the bar's top is its 2-row ink rule across the whole width */
   const barTop = (s) => { for (let y = 0; y < s.ui.H; y++) { let all = true; for (let x = 0; x < s.ui.W && all; x++) if (s.tone(x, y) !== 0) all = false; if (all) return y; } return -1; };
