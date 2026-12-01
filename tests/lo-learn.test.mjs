@@ -13,7 +13,7 @@ const FONT = JSON.parse(readFileSync(join(ROOT, "sdk", "fonts", "lopix12.json"),
 
 test("the current lo-learn.js is a released version", () => {
   const versions = readJSON("sdk/lo-learn.versions.json");
-  assert.equal(LIBL_VERSION, "0.2.1");
+  assert.equal(LIBL_VERSION, "0.3.0");
   assert.match(LIBL_VERSION, /^\d+\.\d+\.\d+$/);
   assert.equal(versions[LIBL_VERSION], sha(LIBL), "bump VERSION and add the new hash to sdk/lo-learn.versions.json");
   assert.equal(versions[LIBL_VERSION + " min"], sha(LIBL_MIN), "add the stripped copy's hash too (node tools/bundle-app.mjs --hash)");
@@ -26,13 +26,14 @@ test("the current lo-learn.js is a released version", () => {
   assert.doesNotMatch(code, /=>/, "ES5 only");
 });
 
-/* a context with the library in it; each screen gets its own, like a fresh page */
-function context(dpr, doc) {
+/* a context with the library in it; each screen gets its own, like a fresh page. src lets a test run another
+   released copy (english-travel's 0.2.1 block) beside the current one. */
+function context(dpr, doc, src) {
   const ctx = vm.createContext({ console, atob: (s) => Buffer.from(s, "base64").toString("binary") });
   ctx.window = ctx;
   ctx.devicePixelRatio = dpr === undefined ? 2 : dpr;
   if (doc) ctx.document = doc;
-  vm.runInContext(SRC, ctx, { filename: "sdk/lo-learn.js" });
+  vm.runInContext(src || SRC, ctx, { filename: "sdk/lo-learn.js" });
   return ctx.LoLearn;
 }
 const L = context();
@@ -41,8 +42,8 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 const arr = (v) => Array.from(v);
 
 /* a canvas 331 x 359 gives a 165 x 179 LCD; 334 x 722 gives 167 x 361; 390 x 844 gives 195 x 422 */
-function surface(w, h, dpr = 2, doc, opts) {
-  const api = context(dpr, doc);
+function surface(w, h, dpr = 2, doc, opts, src) {
+  const api = context(dpr, doc, src);
   let image = null;
   const canvas = {
     width: 0, height: 0, style: {},
@@ -99,7 +100,7 @@ function surface(w, h, dpr = 2, doc, opts) {
     for (let q = 0; q < image.data.length; q += 4) h = (Math.imul(h, 31) + image.data[q] + image.data[q + 1] * 3 + image.data[q + 2] * 7) >>> 0;
     return h;
   };
-  return { L: api, ui, canvas, tone, palette, devInk, blocky, signature };
+  return { L: api, ui, canvas, tone, palette, devInk, blocky, signature, img: () => image };
 }
 
 const T = {
@@ -1313,4 +1314,293 @@ test("ui.fling: a flick keeps the list going, slows it a quarter every 100 ms, a
   f.down(200, 0); f.move(197, 50); assert.equal(f.up(195, 100), 0, "0.05 px a ms is a slow drag, under START: no flick");
   /* a wild finger is held to MAX */
   f.down(1000, 0); f.move(0, 30); assert.equal(f.up(-1000, 60), L.ui.FLING.MAX);
+});
+
+/* ---------- 0.3.0: a pure addition (opts.big and ex.look) ---------- */
+
+/* english-travel ships 0.2.1 and is not rebundled in this part, so its block is the reference the new code must
+   draw exactly when neither new option is set */
+const ET_HTML = readFileSync(join(ROOT, "registry", "apps", "english-travel", "index.html"), "utf8");
+const OLD_BLOCK = ET_HTML.match(LIBL_BLOCK);
+const OLD_SRC = OLD_BLOCK && OLD_BLOCK[2];
+/* a view's return: the target list (or the path's object) with its extra fields, JSON-plain on both sides */
+const flatResult = (got) => {
+  if (!Array.isArray(got)) return plain(got);
+  const out = {};
+  got.forEach((t, i) => { out[i] = plain(t); });
+  Object.keys(got).forEach((k) => { if (!/^\d+$/.test(k)) out[k] = plain(got[k]); });
+  return out;
+};
+
+test("0.3.0: without opts.big and without ex.look every screen draws exactly what 0.2.1 drew", () => {
+  assert.equal(OLD_BLOCK[1], "0.2.1", "english-travel's block is the 0.2.1 reference");
+  assert.match(OLD_SRC, /lo-learn\.js 0\.2\.1/, "the block carries the 0.2.1 code");
+  const longPick = () => ({ ex: { ask: "askMeaning", big: "", options: [
+    { text: "Here you go." }, { text: "Can I get a medium latte, please?" }, { text: "Can I pay by card?" }, { text: "For here or to go?" }
+  ], answer: 1 }, total: 8, done: 2 });
+  const side = (zh) => ["latte", "medium", "iced", "to go", "card", "tip"].map((t, i) => ({ text: zh ? "中文" + i : t, key: i }));
+  const sixPairs = () => ({ ex: { left: side(), right: side(true) }, total: 8, done: 2 });
+  const pathM = () => ({ path: { tabs: [{ id: "t1", label: "UNIT 1", on: true }, { id: "t2", label: "UNIT 2", dot: true }],
+    foot: "goal 0/1", review: { n: 2, label: "REVIEW" }, units: [
+      { name: "UNIT 1", lessons: [{ n: 1, label: "1", state: "done" }, { n: 2, label: "2", state: "now" }, { n: 3, label: "3", state: "open" }, { n: 4, label: "4", state: "lock" }] },
+      { name: "UNIT 2", lessons: [{ n: 5, label: "5", state: "lock" }] }] }, scroll: 0, blink: true, total: 8, done: 2 });
+  const cases = [
+    ["intro", "intro", MODELS.intro],
+    ["pick", "pick", MODELS.pick],
+    ["pick long answers", "pick", longPick],
+    ["match", "match", MODELS.match],
+    ["match six pairs", "match", sixPairs],
+    ["build", "build", MODELS.build],
+    ["build placed", "build", MODELS.buildPlaced],
+    ["build without a meaning", "build", () => ({ ex: { tiles: ["Can", "I"], seq: ["Can", "I"] }, placed: [], total: 4, done: 1 })],
+    ["build seven tiles", "build", () => ({ ex: { tiles: ["Thanks.", "please?", "check,", "the", "get", "I", "Could"],
+      seq: ["Could", "I", "get", "the", "check,", "please?", "Thanks."], zh: "请给我账单，谢谢。" }, placed: [], total: 8, done: 2 })],
+    ["fill", "fill", MODELS.fill],
+    ["fill filled", "fill", MODELS.fillFilled],
+    ["scene", "scene", MODELS.scene],
+    ["scene choices", "scene", MODELS.sceneChoices],
+    ["reply", "reply", MODELS.reply],
+    ["done", "done", MODELS.done],
+    ["path", "path", pathM],
+    ["answer bar right", "pick", () => Object.assign({}, MODELS.pick(), { phase: "fb", fb: { ok: true, title: "RIGHT", line: "cappuccino" } })],
+    ["answer bar wrong", "pick", () => Object.assign({}, MODELS.pick(), { sel: 2, phase: "fb", fb: { ok: false, title: "NO", line: "a longer answer line" } })],
+    ["quit box", "scene", () => Object.assign({}, MODELS.scene(), { dialog: true })]
+  ];
+  for (const size of SIZES) for (const [name, view, model] of cases) {
+    const where = name + " " + size.join("x");
+    const old = surface(size[0], size[1], 2, undefined, undefined, OLD_SRC);
+    const now = surface(size[0], size[1], 2, undefined, undefined, SRC);
+    const a = old.L.views[view](old.ui, model(), T);
+    old.ui.present();
+    const b = now.L.views[view](now.ui, model(), T);
+    now.ui.present();
+    /* never assert.deepEqual on two pixel buffers: it walks every byte and hangs the run */
+    assert.equal(Buffer.compare(Buffer.from(old.img().data.buffer), Buffer.from(now.img().data.buffer)), 0, where + ": the same pixels");
+    assert.deepEqual(flatResult(a), flatResult(b), where + ": the same targets");
+  }
+});
+
+/* a "width:base64" glyph in opts.big's format: rows of "#" and "." */
+function packGlyph(w, h, rows) {
+  const bits = new Uint8Array(w * h);
+  rows.forEach((row, y) => Array.from(row).forEach((ch, x) => { if (ch === "#") bits[y * w + x] = 1; }));
+  const bytes = Buffer.alloc(Math.ceil(w * h / 8));
+  for (let i = 0; i < w * h; i++) if (bits[i]) bytes[i >> 3] |= 1 << (7 - (i & 7));
+  return w + ":" + bytes.toString("base64");
+}
+const INK_ROWS = (w, h, yes) => Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => (yes(y, x) ? "#" : ".")).join(""));
+const BIG_FONT = { cell: 16, glyphs: {} };
+[
+  ["\u3042", 14], ["\u3044", 13], ["\u3046", 14], ["\u3048", 15], ["\u304a", 14], ["\u304b", 14]
+].forEach(([ch, w]) => { BIG_FONT.glyphs[ch] = packGlyph(w, 16, INK_ROWS(w, 16, (y) => y >= 2 && y <= 13)); });
+
+test("0.3.0 opts.big: a line holding a 16-dot letter is 16 high and its lopix12 letters drop 2 dots", () => {
+  const s = surface(331, 359, 2, undefined, { big: BIG_FONT });
+  assert.equal(s.ui.lineH("\u3042", 1), 16, "the big font's cell");
+  assert.equal(s.ui.lineH("\u3042\u3044", 2), 32, "at scale 2");
+  assert.equal(s.ui.lineH("a\u3042", 1), 16, "one big letter sets the whole line's height");
+  assert.equal(s.ui.lineH("abc", 1), 13, "a line without one is lopix12's 13");
+  assert.equal(s.ui.lineH("abc", 2), 26);
+  assert.equal(ui.lineH("\u3042", 1), 13, "without opts.big no line is 16");
+  assert.equal(s.ui.measure("\u3042", 1), 14, "the big letter's own advance, 14 + 1 - the letter gap");
+  assert.equal(ui.measure("\u3042", 1), 12, "and without opts.big the shared font's own kana, 12 wide");
+  assert.equal(s.ui.measure("a", 1), ui.measure("a", 1), "lopix12 letters measure as before");
+
+  /* a 'a' drawn alone, and the same 'a' in a line with a big letter: the second sits 2 dots lower */
+  const inkRows = (x0, x1) => {
+    const rows = [];
+    for (let y = 18; y < 42; y++) for (let x = x0; x < x1; x++) if (s.tone(x, y) === 0) { rows.push(y); break; }
+    return rows;
+  };
+  const w = s.ui.measure("a", 1);
+  s.ui.clear();
+  s.ui.text("a", 20, 20, s.ui.INK, 1);
+  s.ui.present();
+  const alone = inkRows(20, 20 + w);
+  s.ui.clear();
+  s.ui.text("a\u3042", 20, 20, s.ui.INK, 1);
+  s.ui.present();
+  const mixed = inkRows(20, 20 + w);
+  assert.ok(alone.length > 0, "the letter is drawn");
+  assert.deepEqual(mixed.map((y) => y - 2), alone, "the lopix12 letter drops 2 dots in a 16-dot line");
+
+  /* a line with a big letter is typed in the phone's font even at scale 1; without one it stays dots */
+  const typed = fineDoc();
+  const t = surface(331, 359, 2, typed, { big: BIG_FONT });
+  t.ui.clear();
+  t.ui.text("\u3042", 20, 40, t.ui.INK, 1);
+  t.ui.present();
+  assert.ok(typed.fonts.length > 0, "a 16-dot line is fine at scale 1");
+  assert.ok(!t.blocky(), "so its strokes cross the LCD's own pixels");
+  const dotty = fineDoc();
+  const d = surface(331, 359, 2, dotty);
+  d.ui.clear();
+  d.ui.text("\u3042", 20, 40, d.ui.INK, 1);
+  d.ui.present();
+  assert.equal(dotty.fonts.length, 0, "without opts.big a scale-1 line stays dots");
+  /* the palette is still the four tones */
+  assert.ok(t.palette().every((c) => FOUR.includes(c)), t.palette().join(" "));
+});
+
+test("0.3.0 ex.look.keyScale2At: a one-line key goes to scale 2 at that row height, in match and in pick", () => {
+  const four = () => ({ ex: { left: ["card", "tip", "cash", "bill"].map((t) => ({ text: t })),
+    right: [{ text: "卡" }, { text: "小费" }, { text: "现金" }, { text: "账单" }] }, total: 8, done: 2 });
+  const six = () => ({ ex: { ask: "askMeaning", options: ["Yes", "No", "Hi", "Ok", "Go", "Up"].map((t) => ({ text: t })), answer: 0 }, total: 8, done: 2 });
+  const scales = (view, model, look, wh) => {
+    const m = model();
+    if (look) m.ex.look = look;
+    const s = surface(wh[0], wh[1]), seen = [];
+    const choice = s.ui.choice;
+    s.ui.choice = (r, label, st) => { if (label) seen.push(st && st.scale); return choice(r, label, st); };
+    s.L.views[view](s.ui, m, T);
+    return seen;
+  };
+  /* 165 x 179: the match board's rows are 28 tall, under 0.2.1's 36 and at kana's 28 */
+  assert.deepEqual(scales("match", four, null, [331, 359]), [1, 1, 1, 1, 1, 1, 1, 1], "0.2.1's threshold keeps them at scale 1");
+  assert.deepEqual(scales("match", four, { keyScale2At: 28 }, [331, 359]), [2, 2, 2, 2, 2, 2, 2, 2], "kana's 28 takes them to 2");
+  assert.deepEqual(scales("match", four, { keyScale2At: 40 }, [331, 359]), [1, 1, 1, 1, 1, 1, 1, 1], "a higher bar leaves them");
+  /* a tall screen's 44 px rows are over both thresholds, so the option changes nothing there */
+  assert.deepEqual(scales("match", four, null, [334, 722]), [2, 2, 2, 2, 2, 2, 2, 2]);
+  assert.deepEqual(scales("match", four, { keyScale2At: 28 }, [334, 722]), [2, 2, 2, 2, 2, 2, 2, 2]);
+  /* pick's grid: 165 x 195 gives its rows 32 px, between the two thresholds */
+  const mid = [331, 390];
+  assert.deepEqual(scales("pick", six, null, mid), [1, 1, 1, 1, 1, 1], "0.2.1's 36 keeps 32 px keys at 1");
+  assert.deepEqual(scales("pick", six, { keyScale2At: 28 }, mid), [2, 2, 2, 2, 2, 2], "28 takes them to 2");
+});
+
+test("0.3.0 opts.big: a key whose text holds a big letter takes kana's quarter steps (1.25 at 28 rows)", () => {
+  const KANA = (l) => l >= "\u3040";
+  const at = (model, look) => { if (look) model.ex.look = look; return model; };
+  const scales = (model, wh, opts) => {
+    const s = surface(wh[0], wh[1], 2, undefined, opts), seen = [];
+    const choice = s.ui.choice;
+    s.ui.choice = (r, label, st) => { if (label) seen.push({ label, scale: st && st.scale }); return choice(r, label, st); };
+    s.L.views.match(s.ui, model, T);
+    return seen;
+  };
+  const byLabel = (list, pred) => list.filter((x) => pred(x.label)).map((x) => x.scale);
+  const four = () => ({ ex: { left: ["\u3042", "\u3044", "\u3046", "\u3048"].map((t) => ({ text: t })),
+    right: ["a", "i", "u", "e"].map((t) => ({ text: t })) }, total: 8, done: 2 });
+  /* 165 x 179: the match rows are 28 tall; a 16-dot kana is (28 - 8) / 13.76 = 1.45, floored to a quarter: 1.25 */
+  const big = scales(four(), [331, 359], { big: BIG_FONT });
+  assert.deepEqual(byLabel(big, KANA), [1.25, 1.25, 1.25, 1.25], "the big labels at 1.25");
+  assert.deepEqual(byLabel(big, (l) => !KANA(l)), [1, 1, 1, 1], "the romaji keep the 0.2.1 rule");
+  /* with kana's 28 the romaji go to 2; the big labels keep their steps */
+  const looked = scales(at(four(), { keyScale2At: 28 }), [331, 359], { big: BIG_FONT });
+  assert.deepEqual(byLabel(looked, (l) => !KANA(l)), [2, 2, 2, 2], "keyScale2At still moves a lopix12 label");
+  assert.deepEqual(byLabel(looked, KANA), [1.25, 1.25, 1.25, 1.25], "and the big ones keep their steps");
+  /* a label that does not fit at 1.25 steps down to 1 */
+  const long = { ex: { left: [{ text: "\u3042\u3042\u3042\u3042" }, { text: "\u3044" }, { text: "\u3046" }, { text: "\u3048" }],
+    right: ["a", "i", "u", "e"].map((t) => ({ text: t })) }, total: 8, done: 2 };
+  assert.equal(scales(long, [331, 359], { big: BIG_FONT })[0].scale, 1, "four kana are 73.75 at 1.25, over the key's 66");
+  /* pick's grid takes the same steps: 167 x 195 gives its rows 32 px, so 1.5 */
+  const six = { ex: { ask: "askMeaning", options: ["\u3042", "\u3044", "\u3046", "\u3048", "\u304a", "\u304b"].map((t) => ({ text: t })), answer: 0 }, total: 8, done: 2 };
+  const pick = surface(331, 390, 2, undefined, { big: BIG_FONT }), picked = [];
+  const pickChoice = pick.ui.choice;
+  pick.ui.choice = (r, label, st) => { if (label) picked.push(st && st.scale); return pickChoice(r, label, st); };
+  pick.L.views.pick(pick.ui, six, T);
+  assert.deepEqual(picked, [1.5, 1.5, 1.5, 1.5, 1.5, 1.5], "32-row keys: 1.5");
+  /* and only with opts.big: an 'あ' of lopix12 is 13 dots and keeps the plain rule */
+  const plain = scales(at(four(), { keyScale2At: 28 }), [331, 359]);
+  assert.deepEqual(byLabel(plain, KANA), [2, 2, 2, 2], "without a big font the threshold applies");
+});
+
+test("0.3.0 ex.look.buildTiles: every tile is one size from the line, at scale 2 on a tall screen", () => {
+  const model = (look) => {
+    const ex = { tiles: ["Can", "I", "get", "a", "latte"], seq: ["Can", "I", "get", "a", "latte"], zh: "请给我一杯拿铁" };
+    if (look) ex.look = look;
+    return { ex, placed: [], total: 8, done: 2 };
+  };
+  const draw = (wh, look) => {
+    const s = surface(wh[0], wh[1]), seen = [];
+    const choice = s.ui.choice;
+    s.ui.choice = (r, label, st) => { if (label) seen.push({ label, scale: st && st.scale }); return choice(r, label, st); };
+    const got = s.L.views.build(s.ui, model(look), T);
+    s.ui.present();
+    return { s, got, seen };
+  };
+  const tilesOf = (got) => got.filter((t) => /^tile\d$/.test(t.id));
+  /* 165 x 179: 0.2.1 sizes each tile to its word and draws 21-row tiles; kana's are all 24 wide and 22 tall */
+  const plainDraw = draw([331, 359]);
+  const evenDraw = draw([331, 359], { buildTiles: true });
+  assert.ok(new Set(tilesOf(plainDraw.got).map((t) => t.r.w)).size > 1, "0.2.1: a tile is as wide as its word");
+  assert.deepEqual(Array.from(new Set(tilesOf(evenDraw.got).map((t) => t.r.w))), [24], "buildTiles: one width for every tile");
+  assert.equal(tilesOf(plainDraw.got)[0].r.h, 21);
+  assert.equal(tilesOf(evenDraw.got)[0].r.h, 22, "and the row is a dot taller");
+  assert.ok(!plainDraw.seen.some((x) => x.scale === 2), "0.2.1 draws the labels at scale 1");
+  /* 195 x 422: kana's rule takes the labels to scale 2 (H >= 280) */
+  const tall = draw([390, 844], { buildTiles: true });
+  assert.ok(tilesOf(tall.got).length === 5);
+  assert.ok(tall.seen.some((x) => x.scale === 2), "buildTiles: scale 2 on a tall screen");
+  assert.ok(!draw([390, 844]).seen.some((x) => x.scale === 2), "and only when the option is set");
+});
+
+test("0.3.0 ex.look.buildAsk: the line that asks for the sentence is drawn on a tall screen, above the card", () => {
+  const model = (look) => {
+    const ex = { tiles: ["Can", "I", "get", "a", "latte"], seq: ["Can", "I", "get", "a", "latte"], zh: "请给我一杯拿铁" };
+    if (look) ex.look = look;
+    return { ex, placed: [], total: 8, done: 2 };
+  };
+  const seen = (look, wh, TT) => {
+    const s = surface(wh[0], wh[1]), said = [], cards = [];
+    const center = s.ui.center, text = s.ui.text;
+    s.ui.center = (str, x, w, y, t, k, o) => { said.push(String(str)); if (String(str).indexOf("请给我") === 0) cards.push(y); return center(str, x, w, y, t, k, o); };
+    s.ui.text = (str, x, y, t, k, o) => { said.push(String(str)); return text(str, x, y, t, k, o); };
+    const got = s.L.views.build(s.ui, model(look), TT);
+    s.ui.present();
+    return { said, cards, got, s };
+  };
+  const tall = [334, 722];      /* 167 x 361: H >= 220 */
+  const plain = seen(null, tall, T);
+  assert.ok(!plain.said.includes("BUILD"), "0.2.1 never asks on build");
+  const asked = seen({ buildAsk: true }, tall, T);
+  assert.ok(asked.said.includes("BUILD"), "T.askBuild above the card");
+  assert.equal(asked.cards[0], plain.cards[0] + 17, "the card moves down by the line's 17 rows");
+  /* the shortest screen has no room for it */
+  const short = seen({ buildAsk: true }, [331, 359], T);
+  assert.ok(!short.said.includes("BUILD"), "nothing on 165 x 179");
+  /* a sequence (no zh) asks with T.askSeq */
+  const seqModel = (look) => ({ ex: Object.assign({ look: look, seq: ["a", "b"], tiles: ["a", "b"] }), placed: [], total: 4, done: 1 });
+  const seq = surface(tall[0], tall[1]), seqSaid = [];
+  const seqText = seq.ui.text;
+  seq.ui.text = (str, ...r) => { seqSaid.push(String(str)); return seqText(str, ...r); };
+  seq.L.views.build(seq.ui, seqModel({ buildAsk: true }), T);
+  assert.ok(seqSaid.includes("SEQ"), "T.askSeq for a sequence");
+});
+
+test("0.3.0 ex.look.buildLang: the prompt follows the UI's language and puts the romaji under it", () => {
+  const model = (look) => {
+    const ex = { tiles: ["Can", "I", "get", "a", "latte"], seq: ["Can", "I", "get", "a", "latte"],
+      zh: "请给我一杯拿铁", en: "A latte, please", hint: "HINT", romaji: "ra-te" };
+    if (look) ex.look = look;
+    return { ex, placed: [], total: 8, done: 2 };
+  };
+  const said = (look, TT) => {
+    const s = surface(331, 359), out = [];
+    const center = s.ui.center, text = s.ui.text;
+    s.ui.center = (str, ...r) => { out.push(String(str)); return center(str, ...r); };
+    s.ui.text = (str, ...r) => { out.push(String(str)); return text(str, ...r); };
+    s.L.views.build(s.ui, model(look), TT);
+    return out;
+  };
+  const EN = Object.assign({}, T, { lang: "en" });
+  const plain = said(null, EN);
+  assert.ok(plain.includes("请给我一杯拿铁"), "0.2.1 asks in Chinese whatever the UI's language");
+  assert.ok(plain.includes("HINT"), "and takes its small line from ex.hint");
+  assert.ok(!plain.includes("A latte, please") && !plain.includes("ra-te"), "the English and the romaji never show");
+  const kana = said({ buildLang: true }, EN);
+  assert.ok(kana.includes("A latte, please"), "buildLang: the English meaning on an English UI");
+  assert.ok(kana.includes("ra-te"), "with the romaji under it");
+  assert.ok(!kana.includes("请给我一杯拿铁") && !kana.includes("HINT"));
+  const zh = said({ buildLang: true }, T);
+  assert.ok(zh.includes("请给我一杯拿铁") && zh.includes("ra-te"), "a Chinese UI gets the Chinese meaning and the romaji");
+  assert.ok(!zh.includes("HINT"), "ex.hint is not read then");
+  /* a word with no meaning shows its romaji alone */
+  const bare = surface(331, 359);
+  const bareModel = { ex: { tiles: ["a"], seq: ["a"], romaji: "a", look: { buildLang: true } }, placed: [], total: 4, done: 1 };
+  const bareSaid = [];
+  const bareCenter = bare.ui.center;
+  bare.ui.center = (str, ...r) => { bareSaid.push(String(str)); return bareCenter(str, ...r); };
+  bare.L.views.build(bare.ui, bareModel, T);
+  assert.ok(bareSaid.includes("a"), "the romaji is the prompt when there is no meaning");
 });
