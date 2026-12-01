@@ -1205,8 +1205,10 @@ var LoLearn = (function () {
       topBar(s, m, out);
       var a = body(s, true), key = { x: col.x, y: s.H - s.bottomGap() - 22, w: col.w, h: 22 };
       var gap = 3, k = s.H >= 280 ? 2 : 1, minH = 13 * k + 4, th = 13 * k + (s.H >= 220 ? 12 : 8);
-      var lineLabels = placed.map(function (i) { return tiles[i] === undefined ? "" : tiles[i]; });
-      if (!lineLabels.length) lineLabels = seq;
+      /* the answer line is laid out for the whole sentence, so the prompt card above it keeps its height while tiles
+         are placed (owner, 2026-12-01: the card grew with the first word); the placed words are drawn in it */
+      var lineLabels = seq.length ? seq : tiles;
+      var placedLabels = placed.map(function (i) { return tiles[i] === undefined ? "" : tiles[i]; });
       var line, bank, th0 = th;
       /* shrink the tiles until the answer line and the bank fit h */
       function fit(h) {
@@ -1240,7 +1242,10 @@ var LoLearn = (function () {
         s.text(s.clip(meaning || ex.big, a.w, 1), a.x, y + 1, s.INK, 1);
         y += ph;
       }
-      /* the answer line: what was placed, on ruled slots */
+      /* the answer line: what was placed, on ruled slots (more rows only if extra words overflow the sentence's) */
+      var put = tilesOf(s, placedLabels, { x: a.x, y: 0, w: a.w }, gap, th);
+      if (put.rows > line.rows) line = { rows: put.rows, rects: put.rects };
+      line.rects = put.rects;
       s.rect(a.x, y + line.rows * rowH, a.w, 1, s.INK);
       placed.forEach(function (ti, i) {
         var sr = line.rects[i];
