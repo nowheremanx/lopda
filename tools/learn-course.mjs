@@ -3,10 +3,10 @@
 // (the code-drawn scenes, loaded in node:vm) and an optional <appDir>/course/cover.png, checks every rule of
 // docs/design/english-travel.md section 2, and only when all of them pass writes <appDir>/src/course-data.js:
 //
-//   var COURSE = {
-//     units: [{ unit: 4, lessons: ["u4-1", "u4-2"] }],
-//     lessons: [ ...the authored lessons, sorted by unit and number, each phrase with its id... ]
-//   };
+//   var COURSE = { units: [{ unit: 4, lessons: ["u4-1", "u4-2"] }], lessons: [ ... ] };
+//
+// (one line, keys sorted: the header comment then the whole document on one line, so two runs over the same
+// input write identical bytes and a diff shows the course, not the indentation)
 //
 // A phrase's id is "<lesson id>.<n>" and never changes. <appDir>/course/ids.json remembers every id ever
 // handed out (id -> English text) and the tool only ever adds to it. A phrase keeps the recorded id whose
@@ -1046,7 +1046,8 @@ function buildCourse(lessons) {
   }
   const out = { units, lessons: ordered.map((l) => { const c = { ...l }; delete c.__file; return c; }) };
   if (/<\/script/i.test(JSON.stringify(out))) return null;
-  return COURSE_HEADER + "var COURSE = " + JSON.stringify(sortDeep(out), null, 2) + ";\n";
+  /* one line, so a diff of the generated file is a diff of the course, not of its indentation */
+  return COURSE_HEADER + "var COURSE = " + JSON.stringify(sortDeep(out)) + ";\n";
 }
 
 function writeAtomic(file, text) {

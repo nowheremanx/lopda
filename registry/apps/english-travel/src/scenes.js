@@ -174,6 +174,87 @@ var Scenes = (function () {
       if (ph < 2) p.dot(sx + 1, sy - 3, PAPER);
     }
   }
+  /* a hot latte in a mug on a saucer, seen a little from above, with steam (4-1's "for here") */
+  function hotHere(p, x, y, t) {
+    var j, k, ph, sx, sy;
+    ellipse(p, x, y - 3, 22, 3, INK); ellipse(p, x, y - 4, 21, 2, PAPER);
+    for (j = 0; j < 24; j++) {
+      var half = 14 + Math.round(2 * j / 23);
+      p.rect(x - half, y - 8 - j, 2 * half + 1, 1, INK);
+      if (j > 0) p.rect(x - half + 1, y - 8 - j, 2 * half - 1, 1, PAPER);
+    }
+    p.rect(x - 13, y - 14, 27, 1, MID);
+    p.disc(x, y - 20, 2, MID); p.rect(x - 1, y - 21, 1, 3, MID);
+    p.line(x + 15, y - 25, x + 21, y - 21, INK); p.line(x + 21, y - 21, x + 21, y - 14, INK); p.line(x + 21, y - 14, x + 15, y - 11, INK);
+    p.line(x + 15, y - 23, x + 19, y - 20, MID); p.line(x + 19, y - 20, x + 19, y - 15, MID); p.line(x + 19, y - 15, x + 15, y - 13, MID);
+    ellipse(p, x, y - 31, 17, 3, INK); ellipse(p, x, y - 32, 16, 2, DARK);
+    for (k = 0; k < 3; k++) {
+      ph = Math.floor(((t || 0) / 220 + k * 4) % 5);
+      sx = x - 3 + k * 3 + Math.round(Math.sin((t || 0) / 300 + k * 2));
+      sy = y - 34 - ph;
+      p.dot(sx, sy, PAPER); if (ph < 3) p.dot(sx, sy - 1, PAPER); if (ph < 1) p.dot(sx + 1, sy - 2, PAPER);
+    }
+  }
+  /* an iced latte to go: a clear tapered cup, coffee under milk, ice cubes, a dome lid and a straw */
+  function icedTogo(p, x, y, t) {
+    var j, half;
+    for (j = 0; j < 25; j++) {
+      half = 15 + Math.round(3 * j / 24);
+      p.rect(x - half, y - 2 - j, 2 * half + 1, 1, INK);
+      if (j > 0) p.rect(x - half + 1, y - 2 - j, 2 * half - 1, 1, j < 13 ? DARK : PAPER);
+    }
+    p.rect(x - 16, y - 1, 33, 1, INK);
+    for (j = -12; j <= 12; j++) p.dot(x + j, y - 15 + (Math.abs(j) % 3 === 0 ? 1 : 0), MID);
+    p.box(x - 9, y - 11, 6, 6, PAPER); p.box(x + 1, y - 20, 6, 6, MID); p.box(x - 4, y - 6, 5, 5, MID);
+    p.rect(x - 19, y - 28, 39, 2, INK);
+    ellipse(p, x, y - 31, 18, 4, INK); ellipse(p, x, y - 32, 17, 3, PAPER); ellipse(p, x, y - 32, 13, 1, MID);
+    p.line(x + 5, y - 34, x + 12, y - 42, INK); p.line(x + 6, y - 34, x + 13, y - 42, MID);
+  }
+  /* an iced latte for here: a tall glass with the two layers, ice cubes and a straw, no lid */
+  function icedHere(p, x, y, t) {
+    p.rect(x - 17, y - 30, 35, 29, INK);
+    p.rect(x - 16, y - 29, 33, 27, PAPER);
+    p.rect(x - 15, y - 14, 31, 10, DARK);
+    p.rect(x - 15, y - 24, 31, 10, PAPER); p.dither(x - 15, y - 24, 31, 10, MID, 4);
+    p.rect(x - 15, y - 15, 31, 1, MID);
+    p.box(x - 10, y - 21, 6, 6, MID); p.box(x + 2, y - 11, 6, 6, PAPER); p.box(x - 3, y - 6, 5, 5, MID);
+    p.rect(x - 16, y - 2, 33, 2, INK);
+    ellipse(p, x, y - 30, 17, 3, INK); ellipse(p, x, y - 31, 16, 2, PAPER); ellipse(p, x, y - 31, 13, 1, MID);
+    p.line(x + 6, y - 32, x + 12, y - 41, INK); p.line(x + 7, y - 32, x + 13, y - 41, MID);
+  }
+  /* which of the two right places the notebook holds; a missing pick reads as the first value (to go) */
+  function cupWhere(picks) {
+    return picks && picks["latte-where"] === "here" ? "here" : "togo";
+  }
+  /* a cup for the close-up: the item says hot or iced, the notebook says here or to go */
+  function latteDish(p, x, y, t, iced, picks) {
+    var where = cupWhere(picks);
+    if (iced) { if (where === "here") icedHere(p, x, y, t); else icedTogo(p, x, y, t); }
+    else if (where === "here") hotHere(p, x, y, t);
+    else latteCup(p, x, y, t);
+  }
+  /* the little cup the barista hands over: the same branch, at scene size, left edge at x (8-13 px wide) */
+  function cupFor(p, x, y, t, iced, where) {
+    if (iced) {
+      if (where === "here") {
+        p.rect(x, y - 10, 9, 10, PAPER); p.frame(x, y - 10, 9, 10, INK);
+        p.rect(x + 1, y - 4, 7, 3, DARK); p.dot(x + 3, y - 7, MID); p.dot(x + 6, y - 5, MID);
+        p.line(x + 6, y - 10, x + 9, y - 14, INK);
+      } else {
+        p.rect(x + 1, y - 9, 7, 9, PAPER); p.frame(x + 1, y - 9, 7, 9, INK);
+        p.rect(x + 2, y - 4, 5, 3, DARK);
+        ellipse(p, x + 4, y - 10, 4, 2, INK); p.line(x + 6, y - 11, x + 9, y - 15, INK);
+      }
+    } else if (where === "here") {
+      p.box(x, y - 9, 9, 9, PAPER);
+      p.rect(x + 9, y - 7, 2, 4, INK);
+      p.rect(x - 2, y - 1, 13, 2, PAPER); p.rect(x - 2, y, 13, 1, INK);
+      p.dot(x + 4, y - 12, MID);
+    } else {
+      p.box(x, y - 11, 8, 11, PAPER); p.rect(x + 1, y - 7, 6, 4, DARK); p.rect(x - 1, y - 13, 10, 2, INK);
+    }
+  }
+
   var DISHES = {
     "lemonade": { zh: "柠檬水", w: 46, h: 44, draw: function (p, x, y) { tumbler(p, x, y, MID, true); } },
     "iced tea": { zh: "冰红茶", w: 46, h: 44, draw: function (p, x, y) { tumbler(p, x, y, DARK, false); } },
@@ -255,10 +336,8 @@ var Scenes = (function () {
       p.rect(x - 15, y - 11, 31, 1, INK); p.dot(x - 4, y - 7, PAPER); p.dot(x + 5, y - 5, PAPER);
       p.rect(x - 16, y - 2, 33, 1, INK);
     } },
-    "latte": { zh: "拿铁", w: 46, h: 44, draw: latteCup },
-    /* the iced cup's own drawing comes with the four cups (part B); until then it reuses the hot one so the
-       serve line and the checks know the dish */
-    "iced latte": { zh: "冰拿铁", w: 46, h: 44, draw: latteCup }
+    "latte": { zh: "拿铁", w: 46, h: 44, draw: function (p, x, y, t, picks) { latteDish(p, x, y, t, false, picks); } },
+    "iced latte": { zh: "冰拿铁", w: 46, h: 44, draw: function (p, x, y, t, picks) { latteDish(p, x, y, t, true, picks); } }
   };
 
   /* the place, seen from just above: the diner's checked cloth, the burger place's tray, the cafe's counter */
@@ -295,6 +374,17 @@ var Scenes = (function () {
       p.dither(32 - nl, 68 + ny, nl, 1, MID, 2);
     }
     p.line(10, 68, 31, 82, MID); p.line(11, 68, 31, 81, INK);
+  }
+  /* 4-4's to-go close-up: the same calm counter, with nothing else on it */
+  function tableCounter(p) {
+    p.rect(0, 0, 160, 96, MID);
+    p.rect(0, 38, 160, 1, DARK);
+    p.rect(0, 74, 160, 1, DARK);
+    p.rect(108, 39, 1, 35, DARK);
+    [[10, 12, 14], [48, 8, 9], [120, 26, 12], [22, 58, 11], [130, 56, 10], [70, 88, 13]].forEach(function (g) {
+      p.rect(g[0], g[1], g[2], 1, PAPER);
+    });
+    p.rect(0, 92, 160, 4, DARK); p.rect(0, 91, 160, 1, INK);
   }
 
   /* where the dishes sit, and when each is set down: 1-3 in a row, 4 as two rows of two, never overlapping */
@@ -335,19 +425,89 @@ var Scenes = (function () {
       return { i: d.i, item: d.item, x: d.x - 2, y: d.y - d.drop - 2, w: d.w + 4, h: d.h + 4 };
     });
   }
-  function serveDraw(p, items, t) {
+  function serveDraw(p, items, t, picks) {
     var placed = servePlace(items, t);
     for (var i = 0; i < placed.length; i++) {
       var d = placed[i], def = DISHES[d.item];
-      if (def) def.draw(p, d.cx, d.base - d.drop, t);
+      if (def) def.draw(p, d.cx, d.base - d.drop, t, picks);
       else { p.box(d.cx - 12, d.base - 10, 25, 10, PAPER); p.frame(d.cx - 12, d.base - 10, 25, 10, INK); }
       if (def && def.hot && t > d.at + 300) steam(p, d.cx - 2, d.y - 2 - d.drop, t, MID);
     }
     return placed;
   }
-
-  /* a paper cup, base at (x, y) */
-  function cup(p, x, y) { p.box(x, y - 11, 8, 11, PAPER); p.rect(x + 1, y - 7, 6, 4, DARK); p.rect(x - 1, y - 13, 10, 2, INK); }
+  /* 4-4 to go: a tall paper bag standing on the counter, a wrapped burger and the fries peeking out of its
+     open, crinkled mouth, and the iced tea with a lid and straw beside it. The three boxes are the app's tap
+     targets, each on a visible part: the burger and fries above the bag's front edge, the tea to the right. */
+  function bagSpots(show) {
+    var boxes = [
+      { x: 28, y: 12, w: 34, h: 28 },
+      { x: 62, y: 12, w: 36, h: 28 },
+      { x: 104, y: 42, w: 42, h: 44 }
+    ];
+    return (Array.isArray(show) ? show : []).map(function (item, i) {
+      var b = boxes[i] || { x: 8 + i * 48, y: 30, w: 40, h: 44 };
+      return { i: i, item: item, x: b.x, y: b.y, w: b.w, h: b.h };
+    });
+  }
+  /* the tea beside the bag: a paper to-go cup with a sleeve, a flat lid and a straw */
+  function liddedTea(p, x, y, t) {
+    var j, half;
+    for (j = 0; j < 24; j++) {
+      half = 13 + Math.round(4 * j / 23);
+      p.rect(x - half, y - 2 - j, 2 * half + 1, 1, INK);
+      if (j > 0) p.rect(x - half + 1, y - 2 - j, 2 * half - 1, 1, j < 9 ? DARK : PAPER);
+    }
+    p.rect(x - 15, y - 1, 31, 1, INK);
+    p.rect(x - 16, y - 16, 33, 9, MID); p.rect(x - 16, y - 16, 33, 1, DARK); p.rect(x - 16, y - 8, 33, 1, DARK);
+    p.rect(x - 18, y - 28, 37, 4, INK); p.rect(x - 17, y - 28, 35, 1, MID);
+    ellipse(p, x, y - 29, 18, 2, PAPER);
+    p.line(x + 6, y - 30, x + 12, y - 42, INK); p.line(x + 7, y - 30, x + 13, y - 42, MID);
+  }
+  /* a paper-wrapped round burger, a fold gathered at the top */
+  function wrappedBurger(p, x, y) {
+    ellipse(p, x, y - 15, 14, 13, INK);
+    ellipse(p, x, y - 16, 13, 12, PAPER);
+    p.line(x - 11, y - 13, x + 10, y - 19, INK); p.line(x - 10, y - 10, x + 11, y - 16, MID);
+    p.line(x - 6, y - 27, x - 1, y - 33, INK); p.line(x - 1, y - 33, x + 4, y - 27, INK);
+    p.line(x - 1, y - 33, x + 1, y - 26, MID);
+    p.dot(x + 7, y - 24, MID); p.dot(x - 8, y - 20, MID);
+  }
+  /* the fries standing out of the bag, in their carton's lip */
+  function bagFries(p, x, y) {
+    for (var k = 0; k < 8; k++) {
+      var fx = x - 12 + k * 3 + (k % 2), fy = y - 34 + (k % 3) * 2;
+      p.rect(fx, fy, 2, 20, MID); p.rect(fx, fy, 1, 20, INK);
+    }
+    p.rect(x - 15, y - 15, 31, 3, INK); p.rect(x - 14, y - 12, 29, 10, DARK);
+    p.rect(x - 14, y - 12, 29, 1, PAPER); p.dither(x - 13, y - 9, 27, 6, MID, 2);
+  }
+  function bagDraw(p, items, t) {
+    var list = Array.isArray(items) ? items : [], x;
+    /* the bag: a tall brown body with a side gusset and a crinkled open top edge */
+    p.rect(24, 40, 70, 44, DARK); p.frame(24, 40, 70, 44, INK);
+    p.rect(82, 41, 4, 42, MID); p.rect(82, 41, 1, 42, INK);
+    p.rect(28, 42, 2, 40, MID);
+    p.rect(22, 32, 74, 8, MID); p.frame(22, 32, 74, 8, INK);
+    for (x = 24; x < 94; x += 7) { p.line(x, 32, x + 3, 26, INK); p.line(x + 3, 26, x + 7, 32, MID); }
+    /* the food, then the bag's front edge over its lower part: it sits inside, not in front */
+    if (list[0] !== undefined) wrappedBurger(p, 44, 46);
+    if (list[1] !== undefined) bagFries(p, 80, 48);
+    p.rect(24, 40, 70, 10, DARK); p.rect(24, 40, 70, 1, INK); p.rect(24, 49, 70, 1, INK);
+    p.rect(82, 41, 4, 9, MID);
+    if (list[2] !== undefined) liddedTea(p, 125, 84, t);
+  }
+  /* the bag on the counter, for 4-4's last line and photo card when it is to go */
+  function bagCounter(p) {
+    p.rect(46, 54, 46, 20, DARK); p.frame(46, 54, 46, 20, INK);
+    p.rect(82, 55, 3, 18, MID);
+    p.rect(44, 49, 50, 6, MID); p.frame(44, 49, 50, 6, INK);
+    for (var x = 46; x < 94; x += 7) { p.line(x, 49, x + 3, 45, INK); p.line(x + 3, 45, x + 7, 49, MID); }
+    p.rect(52, 42, 15, 10, PAPER); p.frame(52, 42, 15, 10, INK); p.line(53, 46, 66, 44, MID);
+    for (var k = 0; k < 6; k++) p.rect(74 + k * 3, 38 + (k % 2) * 2, 2, 10, MID);
+    p.rect(72, 47, 22, 3, INK);
+    p.rect(46, 55, 44, 8, DARK); p.rect(46, 55, 44, 1, INK);
+    p.box(104, 52, 9, 16, PAPER); p.rect(105, 58, 7, 6, DARK); p.rect(102, 50, 13, 3, INK); p.line(111, 49, 114, 43, INK);
+  }
 
   /* a window with a calm street behind it */
   function street(p, x, y, w, h) {
@@ -362,8 +522,9 @@ var Scenes = (function () {
     acts: ["machine", "hand", "stars", "serve"],
     draw: function (g, t, st) {
       var p = pen(g), s = st || {};
+      var picks = s.picks || {}, iced = picks["latte-temp"] === "iced", where = picks["latte-where"] === "here" ? "here" : "togo";
       /* the meal, close up: the counter from just above, the cup set down on it */
-      if (s.act === "serve") { tableCafe(p); serveDraw(p, s.show || [], t); return; }
+      if (s.act === "serve") { tableCafe(p); serveDraw(p, s.show || [], t, picks); return; }
       p.rect(0, 0, 160, 96, PAPER); p.dither(0, 0, 160, 70, MID, 4);
       street(p, 4, 10, 30, 32);
       p.line(57, 0, 57, 5, INK); p.rect(51, 5, 13, 4, INK); p.rect(49, 9, 17, 1, INK); p.dither(47, 10, 21, 3, PAPER, 2);
@@ -380,11 +541,15 @@ var Scenes = (function () {
       p.rect(0, 70, 160, 3, INK); p.rect(0, 73, 160, 23, DARK);
       for (var x = 4; x < 160; x += 26) p.frame(x, 76, 22, 16, MID);
       p.rect(0, 93, 160, 3, INK);
-      if (s.act === "hand") { reach(p, bx - 14, bx - 45, 56); cup(p, bx - 50, 62); steam(p, bx - 49, 47, t); }
+      if (s.act === "hand") {
+        reach(p, bx - 14, bx - 45, 56);
+        cupFor(p, bx - 50, 62, t, iced, where);
+        if (!iced) steam(p, bx - 49, 47, t);
+      }
       else restArm(p, bx - 19, 71);
       restArm(p, bx + 14, 71);
       p.box(12, 60, 9, 10, PAPER); p.rect(13, 65, 7, 4, MID); p.rect(11, 59, 11, 2, INK);    /* tip jar */
-      if (s.act === "machine") { cup(p, 53, 70); steam(p, 54, 54, t); }
+      if (s.act === "machine") { cupFor(p, 53, 70, t, iced, where); if (!iced) steam(p, 54, 54, t); }
     },
     spots: function (show, t) { return serveSpots(show, t); }
   };
@@ -393,9 +558,9 @@ var Scenes = (function () {
   var diner = {
     acts: ["menu", "water", "soup", "bread", "food", "dessert", "check", "reader", "sulk", "beam", "frozen", "serve"],
     draw: function (g, t, st) {
-      var p = pen(g), s = st || {}, a = s.act || "menu";
+      var p = pen(g), s = st || {}, a = s.act || "menu", picks = s.picks || {};
       /* the meal, close up: the checked cloth from just above, the dishes set down on it */
-      if (a === "serve") { tableDiner(p); serveDraw(p, s.show || [], t); return; }
+      if (a === "serve") { tableDiner(p); serveDraw(p, s.show || [], t, picks); return; }
       p.rect(0, 0, 160, 96, PAPER); p.dither(0, 0, 160, 56, MID, 4);
       /* wainscot and a booth along the back wall */
       p.rect(0, 50, 160, 2, INK); p.rect(0, 52, 160, 44, MID);
@@ -455,9 +620,13 @@ var Scenes = (function () {
   var burger = {
     acts: ["order", "tray", "number", "serve"],
     draw: function (g, t, st) {
-      var p = pen(g), s = st || {}, a = s.act || "order";
-      /* the meal, close up: the tray from just above, the order set down on it */
-      if (a === "serve") { tableBurger(p); serveDraw(p, s.show || [], t); return; }
+      var p = pen(g), s = st || {}, a = s.act || "order", picks = s.picks || {}, togo = picks["meal-where"] === "togo";
+      /* the meal, close up: the tray from just above, or the counter with a paper bag when it is to go */
+      if (a === "serve") {
+        if (togo) { tableCounter(p); bagDraw(p, s.show || [], t); }
+        else { tableBurger(p); serveDraw(p, s.show || [], t, picks); }
+        return;
+      }
       p.rect(0, 0, 160, 96, PAPER);
       /* the menu board: three lit boxes with a burger, fries and a cup, prices as digits */
       p.rect(0, 0, 160, 30, INK);
@@ -488,20 +657,24 @@ var Scenes = (function () {
       p.rect(0, 72, 160, 3, INK); p.rect(0, 75, 160, 21, MID); p.dither(0, 75, 160, 21, DARK, 2); p.rect(0, 93, 160, 3, INK);
       restArm(p, cx - 22, 73);
       if (a === "tray" || a === "number") {
-        p.box(46, 68, 52, 5, DARK);                          /* the tray */
-        /* the burger: bun, lettuce, patty, bun */
-        p.disc(60, 60, 8, INK); p.disc(60, 60, 7, MID); p.rect(52, 60, 17, 9, PAPER);
-        p.rect(52, 60, 17, 2, INK); p.rect(51, 62, 19, 2, PAPER); p.dither(51, 62, 19, 2, MID, 2); p.rect(52, 64, 17, 2, INK); p.box(52, 66, 17, 3, MID);
-        p.dot(57, 56, PAPER); p.dot(62, 55, PAPER); p.dot(64, 58, PAPER);
-        /* the fries in their box */
-        for (var k = 0; k < 6; k++) p.rect(74 + k * 2, 55 + (k % 2) * 2, 1, 7, PAPER);
-        p.box(72, 61, 14, 8, MID); p.rect(72, 61, 14, 1, INK);
-        /* the drink */
-        p.box(88, 56, 9, 13, PAPER); p.rect(89, 60, 7, 4, DARK); p.rect(87, 54, 11, 2, INK); p.line(93, 53, 96, 47, INK);
+        if (a === "tray" && togo) {
+          bagCounter(p);
+        } else {
+          p.box(46, 68, 52, 5, DARK);                          /* the tray */
+          /* the burger: bun, lettuce, patty, bun */
+          p.disc(60, 60, 8, INK); p.disc(60, 60, 7, MID); p.rect(52, 60, 17, 9, PAPER);
+          p.rect(52, 60, 17, 2, INK); p.rect(51, 62, 19, 2, PAPER); p.dither(51, 62, 19, 2, MID, 2); p.rect(52, 64, 17, 2, INK); p.box(52, 66, 17, 3, MID);
+          p.dot(57, 56, PAPER); p.dot(62, 55, PAPER); p.dot(64, 58, PAPER);
+          /* the fries in their box */
+          for (var k = 0; k < 6; k++) p.rect(74 + k * 2, 55 + (k % 2) * 2, 1, 7, PAPER);
+          p.box(72, 61, 14, 8, MID); p.rect(72, 61, 14, 1, INK);
+          /* the drink */
+          p.box(88, 56, 9, 13, PAPER); p.rect(89, 60, 7, 4, DARK); p.rect(87, 54, 11, 2, INK); p.line(93, 53, 96, 47, INK);
+        }
       }
       restArm(p, cx + 15, 73);
     },
-    spots: function (show, t) { return serveSpots(show, t); }
+    spots: function (show, t, picks) { return picks && picks["meal-where"] === "togo" ? bagSpots(show) : serveSpots(show, t); }
   };
 
   return { pen: pen, cafe: cafe, diner: diner, burger: burger, dishes: DISHES, serveSpots: serveSpots };

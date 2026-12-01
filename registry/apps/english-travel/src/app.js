@@ -209,8 +209,14 @@
     var show = act === "serve" && run && run.served ? run.served : null;
     var t = at !== undefined ? at : still ? (show ? 6000 : 0) : show ? serveTime() : Math.max(0, Date.now() - (run ? run.sceneT0 : 0));
     PIC.px.fill(3);
-    sc.draw(PEN, t, { talk: still ? null : talkNow(), act: act || "", show: show });
+    sc.draw(PEN, t, { talk: still ? null : talkNow(), act: act || "", show: show, picks: scenePicks() });
     return PIC;
+  }
+  /* the notebook the drawings read: a branch's place (4-1's cup, 4-4's bag) and the unit's order */
+  function scenePicks() {
+    if (run && run.play) return Play.picks(run.play);
+    var p = data.picks && data.picks.u4;
+    return isObj(p) ? p : {};
   }
   /* ms since the meal started arriving (the serve moment's own clock, not the scene's) */
   function serveTime() { return Math.max(0, Date.now() - (run && run.serveT0 ? run.serveT0 : 0)); }
@@ -983,7 +989,8 @@
     var zh = Scenes.dishes && Scenes.dishes[item] ? Scenes.dishes[item].zh : "";
     return zh ? item + " / " + zh : String(item || "");
   }
-  /* the label by the tapped dish: above it or below, inside the screen, and never over another dish's centre */
+  /* the label by the tapped dish: above, below or beside it, inside the screen, never over the dish itself
+     and never over another dish's centre */
   function labelCovers(box, self, boxes) {
     for (var i = 0; i < boxes.length; i++) {
       var b = boxes[i];
@@ -992,6 +999,9 @@
       if (cx >= box.x && cx <= box.x + box.w && cy >= box.y && cy <= box.y + box.h) return true;
     }
     return false;
+  }
+  function rectsOverlap(a, b) {
+    return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   }
   function drawDishLabel(s, boxes, key) {
     var text = dishLabel(s.item), maxW = Math.min(scr.W - 6, 152);
@@ -1002,11 +1012,28 @@
     w = Math.min(maxW, w);
     var h = lines.length * 13 + 4;
     var x = clamp(Math.round(s.x + s.w / 2 - w / 2), 1, Math.max(1, scr.W - 1 - w));
-    var top = 26, bottom = Math.max(26, key.y - 4 - h);
-    var tries = [{ x: x, y: s.y - h - 3 }, { x: x, y: s.y + s.h + 3 }], box = null;
+    var top = 26, bottom = Math.max(26, key.y - 4 - h), box = null;
+    var midY = s.y + Math.round((s.h - h) / 2);
+    /* above, below, right, left: the first that fits the screen and covers neither this dish nor another's centre */
+    var tries = [
+      { x: x, y: s.y - h - 3 }, { x: x, y: s.y + s.h + 3 },
+      { x: s.x + s.w + 3, y: midY }, { x: s.x - w - 3, y: midY }
+    ];
     for (i = 0; i < tries.length && !box; i++) {
-      var b = { x: x, y: clamp(Math.round(tries[i].y), top, bottom), w: w, h: h };
-      if (!labelCovers(b, s, boxes)) box = b;
+      var b = {
+        x: clamp(Math.round(tries[i].x), 1, Math.max(1, scr.W - 1 - w)),
+        y: clamp(Math.round(tries[i].y), top, bottom), w: w, h: h
+      };
+      if (!labelCovers(b, s, boxes) && !rectsOverlap(b, s)) box = b;
+    }
+    if (!box) {
+      for (i = 0; i < tries.length && !box; i++) {
+        var c = {
+          x: clamp(Math.round(tries[i].x), 1, Math.max(1, scr.W - 1 - w)),
+          y: clamp(Math.round(tries[i].y), top, bottom), w: w, h: h
+        };
+        if (!rectsOverlap(c, s)) box = c;
+      }
     }
     if (!box) box = { x: x, y: clamp(Math.round(s.y - h - 3), top, bottom), w: w, h: h };
     scr.card(box);
@@ -1029,7 +1056,7 @@
       scr.center(scr.clip(TXT.serveHint, col.w, 1), col.x, col.w, py + 96 + 6, scr.DARK, 1);
     }
     var sc = scene ? Scenes[scene] : null;
-    var spots = sc && sc.spots ? sc.spots(items, t) : [];
+    var spots = sc && sc.spots ? sc.spots(items, t, scenePicks()) : [];
     var boxes = spots.map(function (sp) { return { i: sp.i, item: sp.item, x: ix + sp.x, y: py + sp.y, w: sp.w, h: sp.h }; });
     run.serveBoxes = boxes;
     run.labelBox = null;

@@ -148,6 +148,9 @@ export function checkApp(dir) {
   }
 
   const size = statSync(hPath).size;
+  const sizeKb = Math.round(size / 1024);
+  info.push(`index.html ${sizeKb} KB`);
+  if (size > 450 * 1024) warnings.push(`index.html is ${sizeKb} KB, over the 450 KB advice`);
   if (size > MAX_BYTES) errors.push(`index.html is ${size} bytes; the limit is ${MAX_BYTES}`);
   let html = readFileSync(hPath, "utf8");
   /* src/ files bundled into data-src blocks: index.html must hold exactly the current files */

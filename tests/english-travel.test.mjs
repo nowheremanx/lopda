@@ -34,6 +34,15 @@ function context() {
 const C = context();
 /* values made inside the vm have that realm's prototypes, which a strict deepEqual refuses */
 const plain = (v) => JSON.parse(JSON.stringify(v));
+/* a small FNV-1a hash of a picture region: four tones compared by a number, never a whole buffer */
+function hashRegion(buf, x0, y0, x1, y1) {
+  let h = 2166136261;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    h ^= buf[y * 160 + x];
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
 const COURSE = plain(C.COURSE);
 const Play = C.Play;
 const Drill = C.Drill;
@@ -1084,6 +1093,65 @@ test("serve: every dish is drawn in the four tones inside its box, and every ord
     assert.equal(plain(Scenes[scene].spots(three, 0)).length, 1, scene + ": the first plate is down at once");
     assert.equal(plain(Scenes[scene].spots(three, 3000)).length, 3, scene + ": all three are down by three seconds");
     assert.equal(plain(Scenes[scene].spots([], 4000)).length, 0, scene + ": an empty table is no targets");
+  }
+});
+
+test("scenes: 4-1's four cups follow both picks, are all different, and stay in the 46 x 44 box", () => {
+  const variants = [
+    ["hot", "togo", "latte"], ["hot", "here", "latte"],
+    ["iced", "togo", "iced latte"], ["iced", "here", "iced latte"]
+  ];
+  const hashes = new Set(), handHashes = new Set();
+  for (const [temp, where, item] of variants) {
+    const picks = { "latte-temp": temp, "latte-where": where };
+    const d = Scenes.dishes[item];
+    const g = { W: 160, H: 96, buf: new Uint8Array(160 * 96) };
+    g.buf.fill(3);
+    d.draw(Scenes.pen(g), 80, 68, 2000, picks);
+    let x0 = 999, x1 = -1, y0 = 999, y1 = -1;
+    for (let y = 0; y < 96; y++) for (let x = 0; x < 160; x++) {
+      const v = g.buf[y * 160 + x];
+      assert.ok(v >= 0 && v <= 3, item + " " + temp + "/" + where + ": byte " + v);
+      if (v === 3) continue;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    assert.ok(x1 >= x0 && y1 >= y0, item + " " + temp + "/" + where + " draws something");
+    assert.ok(x0 >= 80 - Math.ceil(d.w / 2) && x1 <= 80 + Math.floor(d.w / 2), item + " " + temp + "/" + where + " stays in its width");
+    assert.ok(y0 >= 68 - d.h && y1 <= 68, item + " " + temp + "/" + where + " stays in its height");
+    hashes.add(hashRegion(g.buf, x0, y0, x1, y1));
+
+    /* the hand-over's little cup (at 86, 62 in the cafe) follows the same two picks */
+    const h = { W: 160, H: 96, buf: new Uint8Array(160 * 96) };
+    Scenes.cafe.draw(h, 1000, { act: "hand", talk: null, show: null, picks });
+    handHashes.add(hashRegion(h.buf, 80, 42, 104, 64));
+  }
+  assert.equal(hashes.size, 4, "four different cups in the close-up");
+  assert.equal(handHashes.size, 4, "four different cups in the barista's hand");
+});
+
+test("scenes: 4-4 to go is a bag with the three dishes; here is the tray, on the counter and close up", () => {
+  const show = ["cheeseburger", "fries", "iced tea"];
+  const togo = { "meal-where": "togo" }, here = { "meal-where": "here" };
+  const shot = (act, picks) => {
+    const g = { W: 160, H: 96, buf: new Uint8Array(160 * 96) };
+    Scenes.burger.draw(g, 4000, { act, talk: null, show: act === "serve" ? show : null, picks });
+    for (let i = 0; i < g.buf.length; i++) assert.ok(g.buf[i] >= 0 && g.buf[i] <= 3, act + ": byte " + i);
+    return hashRegion(g.buf, 0, 0, 159, 95);
+  };
+  assert.notEqual(shot("serve", togo), shot("serve", here), "the bag and the tray are different pictures");
+  assert.notEqual(shot("tray", togo), shot("tray", here), "the room shows the bag for to go too");
+
+  const spots = plain(Scenes.burger.spots(show, 4000, togo));
+  assert.equal(spots.length, 3, "three tap targets in the bag");
+  for (let i = 0; i < spots.length; i++) {
+    const a = spots[i];
+    assert.equal(a.item, show[i], "the spots keep the order");
+    assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= 160 && a.y + a.h <= 96, a.item + " is inside the picture");
+    assert.ok(a.w >= 30 && a.h >= 22, a.item + "'s spot is " + a.w + " x " + a.h);
+    for (let j = i + 1; j < spots.length; j++) {
+      const b = spots[j];
+      assert.ok(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h), a.item + " and " + b.item + " do not overlap");
+    }
   }
 });
 
