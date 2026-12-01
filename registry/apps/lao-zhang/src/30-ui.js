@@ -300,6 +300,27 @@ GM.ui = (function () {
     updateIntro();
     musicFor(screen);
     saveRun();
+    backSync(screen);
+  }
+
+  /* ◂ (runtime 1.9.0, SPEC.md 6.10, UI.md 8.1): the title does not take it, so there ◂ closes the app. In a level
+     ◂ pauses (as START does), and ◂ in the pause goes to the title, as 回标题 does; every other screen (the shop,
+     the codex, a result) goes to the title too. The run is saved between levels, so HOME is never held. */
+  var backOn = false;
+  function backSync(screen) {
+    if (typeof PAD === "undefined" || !PAD || typeof PAD.guard !== "function") return;
+    var want = screen !== "title";
+    if (want === backOn) return;
+    backOn = want;
+    if (want) PAD.on("back", onBack); else PAD.off("back", onBack);
+  }
+  function onBack() {
+    var s = state.screen;
+    if (s === "title") return;
+    sfx("tap");
+    if (s === "play" || s === "intro") { if (GM.pause(state)) enter("paused"); return; }
+    GM.toTitle(state);
+    enter("title");
   }
 
   function updateIntro() {
