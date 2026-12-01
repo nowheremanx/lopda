@@ -24,11 +24,11 @@
    "zh": "我随便看看，谢谢。",
    "wrong": [
     {
-     "en": "I'm just a shop, thanks.",
+     "en": "I'm just a ghost, thanks.",
      "oops": {
       "who": "clerk",
-      "en": "You're a shop? Wow!",
-      "zh": "你是商店？哇！"
+      "en": "A ghost? But I can see you!",
+      "zh": "鬼？可我看得见你呀！"
      }
     }
    ]

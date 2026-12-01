@@ -53,8 +53,8 @@
     },
     {
       "who": "driver",
-      "en": "Sure. Cool air is coming.",
-      "zh": "好。冷气来了。",
+      "en": "Sure. The AC is on.",
+      "zh": "好，空调开了。",
       "if": { "window": "ac" }
     },
     {

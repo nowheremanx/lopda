@@ -45,7 +45,7 @@
   {
    "who": "pharmacist",
    "en": "How long have you had it?",
-   "zh": "这样多久了？"
+   "zh": "这样有多久了？"
   },
   {
    "who": "you",
@@ -118,7 +118,7 @@
   },
   {
    "en": "How long have you had it?",
-   "zh": "这样多久了？",
+   "zh": "这样有多久了？",
    "line": 2
   },
   {

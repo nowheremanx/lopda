@@ -28,11 +28,11 @@
    ],
    "wrong": [
     {
-     "en": "I'd like to book a table to keep.",
+     "en": "I'd like to eat a table for tonight.",
      "oops": {
       "who": "host",
-      "en": "To keep? Tables are for eating!",
-      "zh": "留着？桌子是用来吃饭的！"
+      "en": "Eat a table? Let's book one first.",
+      "zh": "吃桌子？还是先订一张吧。"
      }
     }
    ]

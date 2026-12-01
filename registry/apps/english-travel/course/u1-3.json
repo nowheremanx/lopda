@@ -93,7 +93,7 @@
   {
    "who": "you",
    "en": "At a hotel in Midtown.",
-   "zh": "住在市中心的一家酒店。",
+   "zh": "住在曼哈顿中城的一家酒店。",
    "wrong": [
     {
      "en": "In your booth, if that's fine.",
@@ -185,7 +185,7 @@
   },
   {
    "en": "visit",
-   "zh": "拜访"
+   "zh": "来访"
   },
   {
    "en": "vacation",
