@@ -166,8 +166,8 @@
   <div id="cover-actions"><button id="cover-btn" type="button"></button><button id="cover-btn2" type="button" hidden></button></div>
   <div id="cover-foot" hidden></div>
 </div>
-<script data-lo-title="0.3.0">
-/* lo-title.js 0.3.0: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+<script data-lo-title="0.3.1">
+/* lo-title.js 0.3.1: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
  *
  * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
  * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
@@ -208,7 +208,7 @@
  * Touch: a tap on the chosen word picks, a tap on a small word rolls to it (in a list, chooses it), a finger dragged
  * up or down turns a drum menu (a list does not drag).
  */
-var LoTitle=(function(){"use strict";var VERSION="0.3.0";var CODE=[[0xa3,0xad,0x7e],[0x7d,0x8a,0x58],[0x4a,0x5a,0x32],[0x1f,0x2a,0x14]];var ROLL_MS=130,SHAKE_MS=320,FLASH_MS=160,REASON_MS=1500;var B4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];var B8=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21
+var LoTitle=(function(){"use strict";var VERSION="0.3.1";var CODE=[[0xa3,0xad,0x7e],[0x7d,0x8a,0x58],[0x4a,0x5a,0x32],[0x1f,0x2a,0x14]];var ROLL_MS=130,SHAKE_MS=320,FLASH_MS=160,REASON_MS=1500;var B4=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];var B8=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21
 ];function dither(x,y,level){return(B8[(y&7)*8+(x&7)]+0.5)/64<level;}
 var NOISE=(function(){var a=new Uint8Array(256*256),s=1337;for(var i=0;i<a.length;i++){s=(s*1103515245+12345)&0x7fffffff;a[i]=(s>>16)&255;}
 return a;})();function vnoise(x,y){var x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0;var u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);function g(i,j){return NOISE[((j&255)<<8)|(i&255)]/255;}
@@ -366,7 +366,8 @@ st.drag=null;}
 set(opts||{});canvas.style.touchAction="none";canvas.addEventListener("pointerdown",onDown);canvas.addEventListener("pointermove",onMoveP);canvas.addEventListener("pointerup",onUp);canvas.addEventListener("pointercancel",onCancel);addEventListener("resize",onResize);ready=true;syncVisibility();if(hasPaint())o.art.paint(o.art.px,0);layout();render(0,true);fullNext=false;if(hasPaint())kick();return{press:press,set:set,index:current,redraw:function(){if(dead)return;layout();fullNext=true;kick();},box:function(i){for(var k=hits.length-1;k>=0;k--){var r=hits[k];if(r.i!==i)continue;return{x:r.x0/dpr,y:r.y0/dpr,w:(r.x1-r.x0)/dpr,h:(r.y1-r.y0)/dpr};}
 return null;},destroy:destroy
 };}
-return{VERSION:VERSION,font:font,mount:mount};})();if(typeof window!=="undefined")window.LoTitle=LoTitle;
+function fontData(){return FONT;}
+return{VERSION:VERSION,font:font,fontData:fontData,mount:mount};})();if(typeof window!=="undefined")window.LoTitle=LoTitle;
 </script>
 <script data-lo-font="lopix12">
 /*
@@ -1125,6 +1126,7 @@ var ART = (function () {
     coverEl.hidden = false;
     mountTitle();
     guardTitleCanvas();
+    backSync(false);
   }
   /* The cover that just closed is still under the finger. For the rest of the 300 ms guard the canvas takes no
      pointer at all, so a tap on a small word cannot even roll the menu; the keys stay blocked in press(). */
@@ -1169,6 +1171,7 @@ var ART = (function () {
   function openTitleRow(i) {
     var act = titleActs[i];
     if (!act) return;
+    backSync(true);
     titlePick = i;
     if (act === "continue") { PAD.sfx("ok"); openRound(mainRound); }
     else if (act === "pick") { PAD.sfx("tap"); showPick(); }
@@ -1823,6 +1826,40 @@ var ART = (function () {
     } catch (e) { saveWarn = true; }
   }
 
+  /* ---------- the runtime's back key ---------- */
+
+  /* Runtime 1.9.0+ (UI.md 8.1): on the title ◂ is not taken, so it closes the app; from every other screen it goes
+     straight to the title, with no "leave?" question (B keeps that one: it is the key that also deletes letters).
+     Every found word is saved already, so there is no HOME guard. The blink and tune of a cleared round, and the
+     load, are a moment long: ◂ waits them out. */
+  var backOn = false;
+  function backSync(want) {
+    if (typeof PAD === "undefined" || typeof PAD.guard !== "function" || want === backOn) return;
+    backOn = want;
+    if (want) PAD.on("back", onBack); else PAD.off("back", onBack);
+  }
+  function onBack() {
+    if (phase === "title" || phase === "load" || phase === "clear") return;
+    if (phase === "help") {
+      var from = helpBack;
+      closeHelp();
+      if (from === "title") return;
+    }
+    if (phase === "done") { doneToTitle(); return; }
+    if (phase === "practice" || state.mode === "practice") { practiceToTitle(); return; }
+    PAD.sfx("tap");
+    demoTimers.forEach(clearTimeout); demoTimers = [];
+    fingerEl.hidden = true;
+    if (phase === "pick" || phase === "error") {
+      clearPickMsg();
+      hideCover();
+      titleGuardAt = Date.now() + 300;
+      showTitle();
+      return;
+    }
+    leaveToTitle();                  /* play, the leave question, the first round's demo and its "your turn" card */
+  }
+
   /* ---------- tutorial, error, next round ---------- */
 
   /* The first round teaches by showing: a finger slides over the letters of one grid word (the shortest open one,
@@ -1888,6 +1925,7 @@ var ART = (function () {
   function openHelp() {
     if (phase !== "play" && phase !== "done" && phase !== "title") return;
     helpBack = phase; phase = "help";
+    backSync(true);
     coverEl.classList.remove("title", "pick", "confirm", "done");
     coverEl.classList.add("help");
     showCover(TXT.help, TXT.ok);
