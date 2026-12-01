@@ -955,7 +955,13 @@
         for (var ci = 0; ci < colsList.length; ci++) {
           var rows = chunk(opts, colsList[ci]);
           var avail = Math.floor((room - blockTitle - gap * (rows.length - 1)) / Math.max(1, rows.length));
-          if (avail >= minKH) {
+          /* a menu label too wide for a half-width key ("Soup of the day") wraps onto two lines, never "Soup of t..."
+             so in two columns such a menu needs keys tall enough for two lines */
+          var needKH = minKH;
+          if (cur.free !== "tip" && colsList[ci] === 2 && opts.some(function (o) {
+            return scr.measure(o.label || "", 1) > Math.floor((w - gap) / 2) - 6;
+          })) needKH = 30;
+          if (avail >= needKH) {
             return { picH: p, tab: tab, x: x, w: w, ts: ts, title: title, sub: sub, rows: rows,
               kh: Math.min(30, avail), gap: gap, blockTitle: blockTitle };
           }
@@ -981,7 +987,15 @@
         ty = r.y + Math.max(0, Math.floor((r.h - 13 * lines.length) / 2));
         lines.forEach(function (l, i) { scr.center(scr.clip(l, w, 1), r.x, r.w, ty + i * 13, scr.INK, 1); });
       }
-    } else scr.button(r, scr.clip(o.label, r.w - 6, 1), { focus: f });
+    } else if (scr.measure(o.label || "", 1) <= r.w - 6 || r.h < 30) {
+      scr.button(r, scr.clip(o.label, r.w - 6, 1), { focus: f });
+    } else {
+      /* a long menu label in a tall key: two whole lines */
+      scr.button(r, "", { focus: f });
+      lines = scr.wrap(o.label, r.w - 6, 1).slice(0, 2);
+      ty = r.y + Math.max(0, Math.floor((r.h - 2 - 13 * lines.length) / 2));
+      lines.forEach(function (l, i) { scr.center(scr.clip(l, r.w - 6, 1), r.x, r.w, ty + i * 13, scr.INK, 1); });
+    }
     if (f) scr.corners(r);
   }
   function freeView() {
