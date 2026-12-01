@@ -96,7 +96,9 @@ test("play: every lesson reaches the end by always taking the right answer (and 
     assert.ok(choices > 0, lesson.id + " asks something");
     if (lesson.lines.some((l) => l.free)) assert.ok(frees > 0, lesson.id + " has its free screen");
   }
-  assert.deepEqual(Object.keys(NAMES).sort(), ["u4-1", "u4-2", "u4-3", "u4-4"]);
+  /* unit 4 is the model; the other units' lessons arrive one unit at a time */
+  assert.deepEqual(Object.keys(NAMES).filter((id) => id.startsWith("u4-")).sort(), ["u4-1", "u4-2", "u4-3", "u4-4"]);
+  for (const id of Object.keys(NAMES)) assert.match(id, /^u[1-6]-\d+$/, id + " is a unit's lesson");
 });
 
 test("play: every wrong option shows its oops, then the right sentence, then the same choice again", () => {
@@ -169,7 +171,9 @@ test("play: every free option path ends and writes the expected notebook", () =>
 
   for (const lesson of LESSONS) {
     const paths = freePaths(lesson);
-    assert.equal(paths.length, expected[lesson.id], lesson.id + ": every free path");
+    /* unit 4's counts are known by hand; another unit's lesson only has to end on every path */
+    if (lesson.unit === 4) assert.equal(paths.length, expected[lesson.id], lesson.id + ": every free path");
+    else assert.ok(paths.length >= 1, lesson.id + ": every free path");
     for (const path of paths) {
       const p = path.picks;
       if (lesson.id === "u4-1") assert.ok(tips.includes(p.tip), "u4-1 tip " + p.tip);
@@ -575,9 +579,12 @@ function fakeCourse() {
   };
 }
 
-test("course: today's course is unit 4's four lessons and its quiz, one stop after another", () => {
-  const units = plain(CourseMap.units(COURSE));
-  assert.deepEqual(units.map((u) => u.unit), [4], "one unit in the course today");
+test("course: unit 4 is four lessons and its quiz, one stop after another", () => {
+  const all = plain(CourseMap.units(COURSE));
+  const nums = all.map((u) => u.unit);
+  assert.ok(nums.includes(4) && nums.every((n) => n >= 1 && n <= 6), "units of the trip, unit 4 among them");
+  assert.deepEqual(nums, nums.slice().sort((a, b) => a - b), "in trip order");
+  const units = all.filter((u) => u.unit === 4);
   assert.deepEqual(units[0].order, ["u4-1", "u4-2", "u4-3", "u4-4", "u4-test"], "the four lessons, then the quiz");
   assert.equal(units[0].test, "u4-test");
   const stops = plain(CourseMap.flat(units, [1, 2, 3, 4, 5, 6]));
@@ -1174,10 +1181,11 @@ test("serve: 4-4's tray, 4-1's coffee, and the moment comes where the brief puts
 
 test("serve: every dish is drawn in the four tones inside its box, and every ordered dish has one", () => {
   const dishes = Object.keys(Scenes.dishes);
-  assert.deepEqual(dishes.slice().sort(), [
+  /* unit 4's dishes are all there; other units add their own small objects (a boarding pass, a receipt) */
+  for (const item of [
     "apple pie", "burger", "cheeseburger", "chicken salad", "fries", "garlic bread", "ice cream",
     "iced latte", "iced tea", "latte", "lemonade", "soup of the day", "steak", "water"
-  ], "the dishes the unit's menus and trays can name");
+  ]) assert.ok(dishes.includes(item), item + ": a dish unit 4's menus and trays can name");
   for (const item of dishes) {
     const d = Scenes.dishes[item];
     assert.ok(typeof d.zh === "string" && d.zh.length > 0, item + " has a Chinese name");
@@ -1323,9 +1331,9 @@ test("serve: one to four dishes always fit the close-up, never overlapping and i
 
 /* ---------- the unit 4 quiz ---------- */
 
-test("unit quiz: ten questions from all four lessons, every kind of the drill", () => {
+test("unit quiz: ten questions from unit 4's four lessons, every kind of the drill", () => {
   for (const seed of [1, 7, 99, 123456]) {
-    const quiz = plain(UnitTest.start(COURSE, seed, "zh"));
+    const quiz = plain(UnitTest.start(CourseMap.quizCourse(COURSE, 4), seed, "zh"));
     assert.equal(quiz.total, 10, "ten questions (seed " + seed + ")");
     assert.equal(quiz.list.length, 10);
     const kinds = new Set(), lessons = new Set(), ids = new Set();
@@ -1345,13 +1353,13 @@ test("unit quiz: ten questions from all four lessons, every kind of the drill", 
     assert.equal(ids.size, 10, "ten different phrases");
   }
   /* one seed, one quiz; another seed, another one */
-  const a = plain(UnitTest.start(COURSE, 7, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
-  const b = plain(UnitTest.start(COURSE, 7, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
+  const a = plain(UnitTest.start(CourseMap.quizCourse(COURSE, 4), 7, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
+  const b = plain(UnitTest.start(CourseMap.quizCourse(COURSE, 4), 7, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
   assert.deepEqual(a, b, "the same seed builds the same quiz");
-  const c = plain(UnitTest.start(COURSE, 8, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
+  const c = plain(UnitTest.start(CourseMap.quizCourse(COURSE, 4), 8, "zh")).list.map((q) => q.ex.target.phrase + ":" + q.ex.type);
   assert.notDeepEqual(a, c, "another seed builds another one");
   /* a missed question can be asked again: `again` rebuilds the same phrase's question */
-  plain(UnitTest.start(COURSE, 7, "zh")).list.forEach((q) => {
+  plain(UnitTest.start(CourseMap.quizCourse(COURSE, 4), 7, "zh")).list.forEach((q) => {
     const again = Drill.again(q.ex, q.lesson, 9, "zh");
     assert.ok(again && again.review, "a quiz question is a review question");
     assert.equal(again.target.phrase, q.ex.target.phrase);

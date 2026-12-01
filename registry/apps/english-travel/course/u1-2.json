@@ -1,0 +1,235 @@
+{
+ "id": "u1-2",
+ "unit": 1,
+ "title": {
+  "zh": "飞机上",
+  "en": "On the plane"
+ },
+ "scene": "plane",
+ "cast": {
+  "attendant": {
+   "zh": "空乘",
+   "en": "Flight attendant"
+  }
+ },
+ "lines": [
+  {
+   "who": "attendant",
+   "en": "Would you like chicken or pasta?",
+   "zh": "要鸡肉还是意面？"
+  },
+  {
+   "who": "you",
+   "en": "Chicken, please.",
+   "zh": "鸡肉，谢谢。",
+   "pick": "meal-plane",
+   "value": "chicken",
+   "alts": [
+    {
+     "en": "Pasta, please.",
+     "zh": "意面，谢谢。",
+     "value": "pasta"
+    }
+   ],
+   "wrong": [
+    {
+     "en": "The window, please.",
+     "oops": {
+      "who": "attendant",
+      "en": "The window isn't on the menu!",
+      "zh": "窗户不在菜单上！"
+     }
+    }
+   ]
+  },
+  {
+   "who": "attendant",
+   "en": "Anything to drink?",
+   "zh": "喝点什么吗？"
+  },
+  {
+   "who": "you",
+   "en": "Just water, please.",
+   "zh": "白水就好，谢谢。",
+   "pick": "drink-plane",
+   "value": "water",
+   "alts": [
+    {
+     "en": "Orange juice, please.",
+     "zh": "橙汁，谢谢。",
+     "value": "juice"
+    }
+   ],
+   "wrong": [
+    {
+     "en": "A hundred cups, please.",
+     "oops": {
+      "who": "attendant",
+      "en": "A hundred? We have small cups!",
+      "zh": "一百杯？我们只有小杯子！"
+     }
+    }
+   ]
+  },
+  {
+   "who": "scene",
+   "act": "serve",
+   "show": [
+    {
+     "item": "chicken",
+     "if": {
+      "meal-plane": "chicken"
+     }
+    },
+    {
+     "item": "pasta",
+     "if": {
+      "meal-plane": "pasta"
+     }
+    },
+    {
+     "item": "water cup",
+     "if": {
+      "drink-plane": "water"
+     }
+    },
+    {
+     "item": "orange juice",
+     "if": {
+      "drink-plane": "juice"
+     }
+    }
+   ]
+  },
+  {
+   "who": "you",
+   "en": "Excuse me, could I get a blanket?",
+   "zh": "打扰一下，能给我一条毯子吗？",
+   "gap": [
+    "blanket"
+   ],
+   "wrong": [
+    {
+     "en": "Could I get a door?",
+     "oops": {
+      "who": "attendant",
+      "en": "A door? Please stay in your seat!",
+      "zh": "门？请留在座位上！"
+     }
+    }
+   ]
+  },
+  {
+   "who": "attendant",
+   "en": "Sure, here you go.",
+   "zh": "当然，给您。",
+   "act": "blanket"
+  },
+  {
+   "who": "attendant",
+   "en": "We're landing soon.",
+   "zh": "我们快降落了。",
+   "act": "landing"
+  },
+  {
+   "who": "attendant",
+   "en": "Please put your seat up.",
+   "zh": "请把座椅调直。"
+  },
+  {
+   "who": "you",
+   "en": "Oh, sorry!",
+   "zh": "哦，抱歉！",
+   "wrong": [
+    {
+     "en": "No, I live here now.",
+     "oops": {
+      "who": "attendant",
+      "en": "You... live on the plane?",
+      "zh": "你……住在飞机上？"
+     }
+    }
+   ]
+  }
+ ],
+ "phrases": [
+  {
+   "en": "Would you like chicken or pasta?",
+   "zh": "要鸡肉还是意面？",
+   "line": 0
+  },
+  {
+   "en": "Just water, please.",
+   "zh": "白水就好。",
+   "line": 3
+  },
+  {
+   "en": "Could I get a blanket?",
+   "zh": "能给我一条毯子吗？",
+   "line": 5
+  },
+  {
+   "en": "We're landing soon.",
+   "zh": "我们快降落了。",
+   "line": 7
+  }
+ ],
+ "teach": [
+  {
+   "en": "chicken",
+   "zh": "鸡肉"
+  },
+  {
+   "en": "pasta",
+   "zh": "意面"
+  },
+  {
+   "en": "blanket",
+   "zh": "毯子"
+  },
+  {
+   "en": "landing",
+   "zh": "降落"
+  },
+  {
+   "en": "seat",
+   "zh": "座位"
+  }
+ ],
+ "tip": {
+  "zh": "美国公共场所一般说 restroom 或 bathroom，飞机上的牌子写的是 lavatory。",
+  "en": "In the US, public places say restroom or bathroom; on a plane the sign says lavatory.",
+  "src": "https://www.oxfordlearnersdictionaries.com/definition/english/restroom"
+ },
+ "drill": [
+  {
+   "type": "meaning",
+   "line": 0
+  },
+  {
+   "type": "meaning",
+   "line": 7
+  },
+  {
+   "type": "english",
+   "line": 3
+  },
+  {
+   "type": "english",
+   "line": 5
+  },
+  {
+   "type": "fill",
+   "line": 5
+  },
+  {
+   "type": "order",
+   "line": 6
+  },
+  {
+   "type": "listen",
+   "word": "blanket"
+  }
+ ],
+ "extra": []
+}
