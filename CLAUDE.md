@@ -53,6 +53,7 @@ runtime/        the PWA: index.html, core.js (shared LP object: utils, views, so
                 vendor/ecdict/ (abridged ECDICT in StarDict format, MIT + WordNet licence),
                 vendor/qrcode-generator/ (the share page's QR encoder, MIT)
 sdk/            MIT. pad-shim.js (PAD bridge), lo-game.js (game framework), LO-GAME.md, lo-3d.js (3D), LO-3D.md, lo-title.js (the shared title screen: the cover picture edge to edge, the menu as words over it; theme dark | light, base fog | short | band | plate | none, menu drum | list), LO-TITLE.md, PROMPT.md, UI.md (app layout rules),
+                lo-course.js (the scene-course player on lo-learn: LoCourse.app with a language profile and per-course ext hooks; english-travel runs on it; decisions.md section 92), LO-COURSE.md,
                 dev.html (app harness), template/, template-game/, template-vn/ (visual novel),
                 examples/ (save-book, sound-board, sensor-desk, blow-candles: working examples kept out of the store, `dev.html?app=sdk/examples/<id>`; decisions.md section 72), fonts/ (lopix12, OFL)
 registry/       index.json (generated; its order is the store order inside each category, from order.json, unlisted apps after by id) + apps/<id>/{manifest.json,index.html,src/ (optional sources)}
@@ -72,7 +73,7 @@ tools/          check-app.mjs (also prints each app's size, warns over 450 KB), 
                 vendor/ecdict/) with stardict-write.mjs (StarDict + dictzip writer, also used by tests); lao-zhang-sim.mjs
                 (矿工老张's auto-player: solo haul, target headroom and whole-run difficulty, also used by the tests)
 tests/          node:test suite (no deps): tools, strings, PAD shim, gamepad, app save documents, sensors, speech, platform store, backup, lo-game, negative, develop, notetext, zip, repo rules, petplay, lao-zhang;
-                runtime-shots.mjs (before/after screenshots of the runtime), hko-compare.mjs (lunar table vs the HKO tables, manual)
+                runtime-shots.mjs (before/after screenshots of the runtime), course-shots.mjs (the same for english-travel's 24 screens at two sizes; run it on every lo-course change), hko-compare.mjs (lunar table vs the HKO tables, manual)
 events/         the events page (index.html, linked from the landing page): two ways in (a script on the phone, an app for the store
                 with a coding agent), challenge cards and, once an event ends,
                 a summary of what people made; all data in events.js ({en, zh} text), pictures in shots/<event>/<app>.png
