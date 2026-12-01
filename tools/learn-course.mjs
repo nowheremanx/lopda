@@ -24,6 +24,11 @@
 // phrase target; act "serve" belongs to these lines alone (not to a spoken line or an option), and a scene line
 // counts as one of the lesson's 4-20 lines, since it is one more tap in the scene.
 //
+// A line the learner says is always a choice: a question (`wrong`), a branch (`pick`, `value`, `alts`) or a
+// free screen (`free`). A branch's `value` and its alts' values are distinct, and any right one goes on with
+// picks[pick] = value. A line, and every item of a serve `show`, may carry `if` ({pick: value}): it plays or
+// shows only when the notebook holds that value, and the pick must be set by an earlier line of the same lesson.
+//
 // Usage: node tools/learn-course.mjs <appDir> [--check]
 //   --check   check only, write nothing; exit 1 when src/course-data.js or course/ids.json is not what a run
 //             would write.
@@ -245,6 +250,54 @@ function checkAct(ctx, where, act) {
   if (!ctx.acts.has(act)) fail(ctx.file, ctx.id, `${where}.act`, `"${act}" is not an act of scene "${ctx.sceneName}"`);
 }
 
+/* an `if` ({pick: value}) plays only when the notebook holds that value. The pick must be one an earlier line
+   of the same lesson writes, and the value one of its branch's values; a missing pick counts as the first. */
+function checkIf(ctx, where, cond) {
+  if (cond === undefined) return true;
+  if (!isObj(cond) || !Object.keys(cond).length) {
+    fail(ctx.file, ctx.id, where, "must be an object of pick -> value");
+    return false;
+  }
+  let ok = true;
+  for (const key of Object.keys(cond)) {
+    const value = cond[key];
+    const w = `${where}.${key}`;
+    if (typeof value !== "string" || value.trim() === "") { fail(ctx.file, ctx.id, w, "must be a value"); ok = false; continue; }
+    const site = ctx.earlierPicks ? ctx.earlierPicks.get(key) : null;
+    if (!site) {
+      fail(ctx.file, ctx.id, w, `"${key}" is not a pick set by an earlier line of this lesson`);
+      ok = false;
+    } else if (!site.values.has(value)) {
+      fail(ctx.file, ctx.id, w, `"${value}" is not a value of "${key}" (${[...site.values].join(", ")})`);
+      ok = false;
+    }
+  }
+  return ok;
+}
+
+/* A branch: the line's own sentence is the first right one, and `alts` are the other right ones. Every one
+   writes `value` under `pick`; the values are distinct. Alt English follows the same two-line limit as a line. */
+function checkAlts(ctx, where, line, extras) {
+  if (line.alts === undefined) return;
+  if (line.who !== "you") { fail(ctx.file, ctx.id, `${where}.alts`, 'alts only make sense on a "you" line'); return; }
+  const w = `${where}.alts`;
+  if (!Array.isArray(line.alts) || !line.alts.length) { fail(ctx.file, ctx.id, w, "must be an array of right choices"); return; }
+  if (typeof line.pick !== "string" || line.pick.trim() === "") fail(ctx.file, ctx.id, `${where}.pick`, "must be the notebook key the branch writes");
+  const values = new Set();
+  if (typeof line.value !== "string" || line.value.trim() === "") {
+    fail(ctx.file, ctx.id, `${where}.value`, "must be the first right value");
+  } else values.add(line.value);
+  line.alts.forEach((alt, i) => {
+    const aw = `${w}[${i}]`;
+    if (!isObj(alt)) { fail(ctx.file, ctx.id, aw, "must be {en, zh, value}"); return; }
+    if (checkText(ctx, `${aw}.en`, alt.en, 60)) checkWords(ctx, `${aw}.en`, alt.en, extras);
+    checkText(ctx, `${aw}.zh`, alt.zh, 24);
+    if (typeof alt.value !== "string" || alt.value.trim() === "") fail(ctx.file, ctx.id, `${aw}.value`, "must be a right value");
+    else if (values.has(alt.value)) fail(ctx.file, ctx.id, `${aw}.value`, `"${alt.value}" is used twice in the branch`);
+    else values.add(alt.value);
+  });
+}
+
 /* a free line's say template and an option's own sentence are option keys, so {item} is removed when counting */
 function checkSay(ctx, where, value, extras) {
   if (typeof value !== "string" || value.trim() === "") { fail(ctx.file, ctx.id, where, "must be a non-empty string"); return; }
@@ -313,9 +366,12 @@ function checkFreeLine(ctx, where, line, extras) {
   if (line.who !== "you") fail(ctx.file, ctx.id, where, 'a free line must have who "you"');
   if (line.gap !== undefined) fail(ctx.file, ctx.id, where, "a free line has no right answer, so it cannot have gap");
   if (line.wrong !== undefined) fail(ctx.file, ctx.id, where, "a free line has no right answer, so it cannot have wrong");
+  if (line.alts !== undefined) fail(ctx.file, ctx.id, where, "a free line has no right answer, so it cannot have alts");
+  if (line.pick !== undefined || line.value !== undefined) fail(ctx.file, ctx.id, where, "a free line has no right answer, so it cannot have pick or value");
   checkText(ctx, `${where}.en`, line.en, 60);
   checkText(ctx, `${where}.zh`, line.zh, 24);
   checkWords(ctx, `${where}.en`, line.en, extras);
+  checkIf(ctx, `${where}.if`, line.if);
   if (line.say !== undefined) checkSay(ctx, `${where}.say`, line.say, extras);
   checkOptions(ctx, `${where}.options`, line.options, extras, "options");
   if (hasItemPlaceholder(line.say)) checkItemFill(ctx, `${where}.options`, line.options);
@@ -332,21 +388,25 @@ function checkSceneLine(ctx, where, line, info) {
   if (line.act !== "serve") fail(ctx.file, ctx.id, `${where}.act`, 'a scene line\'s act must be "serve" (the meal arrives)');
   else if (ctx.actsValid && !ctx.acts.has("serve")) fail(ctx.file, ctx.id, `${where}.act`, `"serve" is not an act of scene "${ctx.sceneName}"`);
   else if (ctx.actsValid && !ctx.spots) fail(ctx.file, ctx.id, `${where}.act`, `scene "${ctx.sceneName}" has no spots(show, t), so the app cannot place its dishes`);
-  for (const k of ["en", "zh", "free", "gap", "wrong", "say", "options"]) {
+  for (const k of ["en", "zh", "free", "gap", "wrong", "say", "options", "pick", "value", "alts"]) {
     if (line[k] !== undefined) fail(ctx.file, ctx.id, `${where}.${k}`, "a scene line is not a sentence: it has no " + k);
   }
+  checkIf(ctx, `${where}.if`, line.if);
   const show = line.show;
-  if (!Array.isArray(show) || show.length < 1 || show.length > 4) {
+  if (!Array.isArray(show) || show.length < 1) {
     fail(ctx.file, ctx.id, `${where}.show`, "must be an array of 1-4 dishes");
     return;
   }
-  const seen = new Set();
+  if (show.length > 8) { fail(ctx.file, ctx.id, `${where}.show`, `${show.length} dishes listed (at most 8)`); return; }
+  const seen = new Set(), items = [];
+  let condsOk = true;
   show.forEach((s, i) => {
     const sw = `${where}.show[${i}]`;
     if (typeof s === "string") {
       if (!SHOW_KEYS.has(s)) { fail(ctx.file, ctx.id, sw, `"${s}" is not a pick key (${[...SHOW_KEYS].join(", ")})`); return; }
-      if (seen.has(s)) { fail(ctx.file, ctx.id, sw, `"${s}" is listed twice`); return; }
-      seen.add(s);
+      if (seen.has(s + "|")) { fail(ctx.file, ctx.id, sw, `"${s}" is listed twice`); return; }
+      seen.add(s + "|");
+      items.push({ cond: null });
       /* the learner can only carry a dish into this line if a menu earlier in the unit (or this lesson) filled it */
       if (ctx.pickKeys && !ctx.pickKeys.has(s)) {
         fail(ctx.file, ctx.id, sw, `"${s}" is never on the menu here: no free line with an item for it in this lesson or an earlier one of the unit`);
@@ -355,12 +415,40 @@ function checkSceneLine(ctx, where, line, info) {
     }
     if (!isObj(s)) { fail(ctx.file, ctx.id, sw, 'must be a pick key or {"item": "<dish>"}'); return; }
     const keys = Object.keys(s);
-    if (keys.length !== 1 || keys[0] !== "item") { fail(ctx.file, ctx.id, sw, 'must be {"item": "<dish>"} and nothing else'); return; }
+    const extra = keys.filter((k) => k !== "item" && k !== "if");
+    if (keys.indexOf("item") < 0 || extra.length) { fail(ctx.file, ctx.id, sw, 'must be {"item": "<dish>"} with an optional "if"'); return; }
     if (typeof s.item !== "string" || s.item.trim() === "") { fail(ctx.file, ctx.id, `${sw}.item`, "must be a dish"); return; }
+    if (s.if !== undefined && !checkIf(ctx, `${sw}.if`, s.if)) condsOk = false;
+    const cond = isObj(s.if) ? s.if : null;
+    const dup = s.item + "|" + (cond ? JSON.stringify(cond) : "");
     if (ctx.dishes && !ctx.dishes.has(s.item)) fail(ctx.file, ctx.id, `${sw}.item`, `"${s.item}" is not a dish in src/scenes.js (Scenes.dishes)`);
-    else if (seen.has(s.item)) fail(ctx.file, ctx.id, sw, `"${s.item}" is listed twice`);
-    seen.add(s.item);
+    else if (seen.has(dup)) fail(ctx.file, ctx.id, sw, `"${s.item}" is listed twice`);
+    seen.add(dup);
+    items.push({ cond });
   });
+  if (!condsOk) return;
+  /* at most four dishes lie on the table at once: walk each value of the picks the items read, and count */
+  const condKeys = [];
+  items.forEach((it) => { if (it.cond) for (const k of Object.keys(it.cond)) if (!condKeys.includes(k)) condKeys.push(k); });
+  let combos = [{}];
+  for (const k of condKeys) {
+    const site = ctx.earlierPicks ? ctx.earlierPicks.get(k) : null;
+    const vals = site ? [...site.values] : [undefined];
+    const next = [];
+    combos.forEach((c) => vals.forEach((v) => { next.push({ ...c, [k]: v }); }));
+    combos = next;
+  }
+  for (const c of combos) {
+    let n = 0;
+    items.forEach((it) => {
+      if (it.cond) {
+        for (const k of Object.keys(it.cond)) if (c[k] !== it.cond[k]) return;
+      }
+      n++;
+    });
+    if (n < 1) { fail(ctx.file, ctx.id, `${where}.show`, "no dish is shown on one branch"); return; }
+    if (n > 4) { fail(ctx.file, ctx.id, `${where}.show`, `${n} dishes at once (need 1-4)`); return; }
+  }
 }
 
 function checkLineObject(ctx, where, line, extras, info) {
@@ -383,6 +471,14 @@ function checkLineObject(ctx, where, line, extras, info) {
   checkText(ctx, `${where}.en`, line.en, 60);
   checkText(ctx, `${where}.zh`, line.zh, 24);
   checkWords(ctx, `${where}.en`, line.en, extras);
+  checkIf(ctx, `${where}.if`, line.if);
+  checkAlts(ctx, where, line, extras);
+  /* the owner's rule (2026-12-01): a line the learner says is never just said for them */
+  if (line.who === "you"
+      && !(Array.isArray(line.wrong) && line.wrong.length)
+      && !(Array.isArray(line.alts) && line.alts.length)) {
+    fail(ctx.file, ctx.id, where, "every line the learner says is a choice: add wrong ones or alts");
+  }
 
   if (line.gap !== undefined) {
     if (!Array.isArray(line.gap)) fail(ctx.file, ctx.id, `${where}.gap`, "must be an array of 1-2 words");
@@ -423,7 +519,15 @@ function checkLineObject(ctx, where, line, extras, info) {
 function checkLine(ctx, i, extras) {
   const info = { free: false, who: "", hasGap: false, hasSay: false, scene: false };
   ctx.lineInfo.push(info);
-  checkLineObject(ctx, `lines[${i}]`, ctx.lesson.lines[i], extras, info);
+  const line = ctx.lesson.lines[i];
+  checkLineObject(ctx, `lines[${i}]`, line, extras, info);
+  /* an `if` later in this lesson may read the branch this line writes; its first value is the taught one */
+  if (isObj(line) && typeof line.pick === "string" && Array.isArray(line.alts) && line.alts.length) {
+    const values = new Set();
+    if (typeof line.value === "string") values.add(line.value);
+    line.alts.forEach((a) => { if (isObj(a) && typeof a.value === "string") values.add(a.value); });
+    ctx.earlierPicks.set(line.pick, { values, index: i });
+  }
 }
 
 function checkPhrases(ctx, extras) {
@@ -550,6 +654,7 @@ function checkLesson(ctx, scenes, reportRows) {
   const lesson = ctx.lesson;
   ctx.lines = Array.isArray(lesson.lines) ? lesson.lines : [];
   ctx.lineInfo = [];
+  ctx.earlierPicks = new Map();
 
   /* id and unit */
   if (typeof lesson.id !== "string") fail(ctx.file, ctx.id, "id", 'must be a string like "u4-1"');

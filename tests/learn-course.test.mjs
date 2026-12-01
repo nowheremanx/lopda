@@ -51,12 +51,17 @@ const REAL_SCENES = `var Scenes = (function () {
 
 function words(times, word) { return Array.from({ length: times }, () => word).join(" "); }
 
+/* the fixture for the owner's rule: every "you" line needs a choice (a question's wrong key is enough) */
+function wrongChoice(en = "Yes, please.", who = "barista") {
+  return { en, oops: { who, en: "Sorry?", zh: "抱歉？" } };
+}
+
 function plainLines() {
   return [
     { who: "barista", en: "Hi, what can I get you?", zh: "你好，想要点什么？" },
-    { who: "you", en: "Can I get a medium latte, please?", zh: "请给我一杯中杯拿铁。", gap: ["medium"] },
+    { who: "you", en: "Can I get a medium latte, please?", zh: "请给我一杯中杯拿铁。", gap: ["medium"], wrong: [wrongChoice("I'd like a pizza, please.")] },
     { who: "barista", en: "Hot or iced?", zh: "热的还是冰的？" },
-    { who: "you", en: "Can I pay by card?", zh: "可以刷卡吗？" },
+    { who: "you", en: "Can I pay by card?", zh: "可以刷卡吗？", wrong: [wrongChoice("Can I have a card?")] },
   ];
 }
 
@@ -113,7 +118,7 @@ function richLesson(over = {}) {
         }],
       },
       { who: "barista", en: "Hot or iced?", zh: "热的还是冰的？", act: "machine" },
-      { who: "you", en: "Can I pay by card?", zh: "可以刷卡吗？" },
+      { who: "you", en: "Can I pay by card?", zh: "可以刷卡吗？", wrong: [wrongChoice("Can I have a card?")] },
       { who: "barista", en: "That's $4.50.", zh: "一共 4.5 美元。" },
       {
         who: "you", free: "tip", en: "Add a tip?", zh: "加小费吗？",
@@ -124,6 +129,28 @@ function richLesson(over = {}) {
       },
     ],
     extra: ["latte", "iced"],
+    ...over,
+  });
+}
+
+/* a branch (two right sentences, one pick) plus a serve item that reads it; every "you" line is a choice */
+function branchLesson(over = {}) {
+  return plainLesson({
+    lines: [
+      { who: "barista", en: "Hot or iced?", zh: "热的还是冰的？" },
+      {
+        who: "you", en: "Hot, please.", zh: "热的，谢谢。", pick: "latte-temp", value: "hot",
+        alts: [{ en: "Iced, please.", zh: "冰的，谢谢。", value: "iced" }],
+      },
+      { who: "barista", en: "For here or to go?", zh: "在这儿喝还是带走？" },
+      { who: "you", en: "To go, please.", zh: "带走。", wrong: [wrongChoice()] },
+      { who: "scene", act: "serve", show: [
+        { item: "latte", if: { "latte-temp": "hot" } },
+        { item: "water", if: { "latte-temp": "iced" } },
+      ] },
+    ],
+    phrases: [{ en: "Hot or iced?", zh: "热的还是冰的？", line: 0 }],
+    drill: [{ type: "meaning", line: 0 }],
     ...over,
   });
 }
@@ -284,9 +311,9 @@ test("contractions are split and a lemma makes a form common", (t) => {
   const lesson = plainLesson({
     lines: [
       { who: "barista", en: "It's fine. I'll go.", zh: "没关系，我走。" },
-      { who: "you", en: "That's it, can't wait.", zh: "就这样，等不及了。", gap: ["wait"] },
+      { who: "you", en: "That's it, can't wait.", zh: "就这样，等不及了。", gap: ["wait"], wrong: [wrongChoice("Not yet.")] },
       { who: "barista", en: "He doesn't know.", zh: "他不知道。" },
-      { who: "you", en: "She ran here.", zh: "她跑来的。" },
+      { who: "you", en: "She ran here.", zh: "她跑来的。", wrong: [wrongChoice("She runs.")] },
     ],
   });
   const r = run(writeApp(t, [lesson]));
@@ -325,7 +352,7 @@ test("structural errors are all listed and nothing is written", (t) => {
         who: "barista", en: "Can I get a latte, please?", zh: "可以给我拿铁吗？", gap: ["mocha"],
         wrong: [{ en: "I want tea.", oops: { who: "ghost", en: "Sure.", zh: "好的。" } }],
       },
-      { who: "you", en: "Hot, please.", zh: "热的，谢谢。", act: "nope" },
+      { who: "you", en: "Hot, please.", zh: "热的，谢谢。", act: "nope", wrong: [wrongChoice()] },
     ],
     phrases: [{ en: "Hi.", zh: "你好。", line: 9 }],
     drill: [
@@ -354,6 +381,96 @@ test("structural errors are all listed and nothing is written", (t) => {
   ]) assert.match(r.out, want, want.source);
   assert.equal(existsSync(join(dir, "src", "course-data.js")), false);
   assert.equal(existsSync(join(dir, "course", "ids.json")), false);
+});
+
+test("every line the learner says is a choice: a plain \"you\" line is refused", (t) => {
+  const lesson = branchLesson();
+  lesson.lines[1] = { who: "you", en: "Hot, please.", zh: "热的，谢谢。" };
+  const r = run(writeApp(t, [lesson]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /lines\[1\]: every line the learner says is a choice: add wrong ones or alts/);
+});
+
+test("a branch passes its pick, value and alts through, and a serve item reads them with if", (t) => {
+  const dir = writeApp(t, [branchLesson()]);
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  const lesson = courseOf(dir).lessons[0];
+  const line = lesson.lines[1];
+  assert.equal(line.pick, "latte-temp");
+  assert.equal(line.value, "hot");
+  assert.deepEqual(line.alts, [{ en: "Iced, please.", zh: "冰的，谢谢。", value: "iced" }]);
+  assert.deepEqual(lesson.lines[4].show, [
+    { item: "latte", if: { "latte-temp": "hot" } },
+    { item: "water", if: { "latte-temp": "iced" } },
+  ], "a serve item's if comes through with it");
+  /* a branch with a wrong key too is one shuffled choice list, not two screens */
+  const withWrong = branchLesson();
+  withWrong.lines[1].wrong = [wrongChoice()];
+  const dir2 = writeApp(t, [withWrong]);
+  assert.equal(run(dir2).code, 0, "");
+  assert.equal(courseOf(dir2).lessons[0].lines[1].wrong.length, 1);
+});
+
+test("alts need pick, value and a value on every alt, and alt text follows the line rules", (t) => {
+  const cases = [
+    { why: "no pick", mutate: (l) => { delete l.lines[1].pick; }, want: /lines\[1\]\.pick: must be the notebook key the branch writes/ },
+    { why: "no value", mutate: (l) => { delete l.lines[1].value; }, want: /lines\[1\]\.value: must be the first right value/ },
+    { why: "empty alts", mutate: (l) => { l.lines[1].alts = []; }, want: /lines\[1\]\.alts: must be an array of right choices/ },
+    { why: "alt en", mutate: (l) => { delete l.lines[1].alts[0].en; }, want: /lines\[1\]\.alts\[0\]\.en: must be a non-empty string/ },
+    { why: "alt zh", mutate: (l) => { delete l.lines[1].alts[0].zh; }, want: /lines\[1\]\.alts\[0\]\.zh: must be a non-empty string/ },
+    { why: "alt value", mutate: (l) => { delete l.lines[1].alts[0].value; }, want: /lines\[1\]\.alts\[0\]\.value: must be a right value/ },
+    { why: "same value", mutate: (l) => { l.lines[1].alts[0].value = "hot"; }, want: /lines\[1\]\.alts\[0\]\.value: "hot" is used twice in the branch/ },
+    { why: "alt on barista", mutate: (l) => { l.lines[0].alts = [{ en: "Iced, please.", zh: "冰的，谢谢。", value: "iced" }]; }, want: /lines\[0\]\.alts: alts only make sense on a "you" line/ },
+    { why: "alt wraps", mutate: (l) => { l.lines[1].alts[0].en = "Hi, I'm your server. Can I get you something to drink?"; }, want: /lines\[1\]\.alts\[0\]\.en: wraps to 3 lines at 147 px \(at most 2\)/ },
+    { why: "alt word", mutate: (l) => { l.lines[1].alts[0].en = "A venti, please."; }, want: /lines\[1\]\.alts\[0\]\.en: "venti" is outside the 5000 most common words/ },
+  ];
+  for (const c of cases) {
+    const lesson = branchLesson();
+    c.mutate(lesson);
+    const r = run(writeApp(t, [lesson]));
+    assert.equal(r.code, 1, c.why);
+    assert.match(r.out, c.want, c.why);
+  }
+});
+
+test("if names an earlier line's pick and one of its values", (t) => {
+  const cases = [
+    { why: "no pick", mutate: (l) => { l.lines[2].if = { "meal-where": "here" }; }, want: /lines\[2\]\.if\.meal-where: "meal-where" is not a pick set by an earlier line of this lesson/ },
+    { why: "later pick", mutate: (l) => { l.lines[0].if = { "latte-temp": "hot" }; }, want: /lines\[0\]\.if\.latte-temp: "latte-temp" is not a pick set by an earlier line of this lesson/ },
+    { why: "not a value", mutate: (l) => { l.lines[2].if = { "latte-temp": "cold" }; }, want: /lines\[2\]\.if\.latte-temp: "cold" is not a value of "latte-temp" \(hot, iced\)/ },
+    { why: "not an object", mutate: (l) => { l.lines[2].if = "hot"; }, want: /lines\[2\]\.if: must be an object of pick -> value/ },
+    { why: "serve item", mutate: (l) => { l.lines[4].show[0].if = { "meal-where": "here" }; }, want: /lines\[4\]\.show\[0\]\.if\.meal-where: "meal-where" is not a pick set by an earlier line of this lesson/ },
+  ];
+  for (const c of cases) {
+    const lesson = branchLesson();
+    c.mutate(lesson);
+    const r = run(writeApp(t, [lesson]));
+    assert.equal(r.code, 1, c.why);
+    assert.match(r.out, c.want, c.why);
+  }
+});
+
+test("a serve show may list both branches; the same dish under the same if is still a duplicate", (t) => {
+  /* 4-4's tray and bag: the same three dishes, each listed once per branch */
+  const lesson = branchLesson();
+  lesson.lines[4].show = [
+    { item: "latte", if: { "latte-temp": "hot" } },
+    { item: "water", if: { "latte-temp": "hot" } },
+    { item: "latte", if: { "latte-temp": "iced" } },
+    { item: "water", if: { "latte-temp": "iced" } },
+  ];
+  let dir = writeApp(t, [lesson]);
+  let r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(courseOf(dir).lessons[0].lines[4].show.length, 4, "both branches are listed");
+
+  /* the same dish with the same condition twice is still a duplicate */
+  const dup = branchLesson();
+  dup.lines[4].show.push({ item: "latte", if: { "latte-temp": "hot" } });
+  r = run(writeApp(t, [dup]));
+  assert.equal(r.code, 1);
+  assert.match(r.out, /lines\[4\]\.show\[2\]: "latte" is listed twice/);
 });
 
 test("free lines have no right answer and need 2-6 options", (t) => {
@@ -500,6 +617,7 @@ test("the four real unit 4 lessons pass every check but the common-word list", (
   for (const n of [1, 2, 3, 4]) {
     writeFileSync(join(dir, "course", `u4-${n}.json`), readFileSync(join(ROOT, "registry", "apps", "english-travel", "course", `u4-${n}.json`)));
   }
+  writeFileSync(join(dir, "course", "ids.json"), readFileSync(join(ROOT, "registry", "apps", "english-travel", "course", "ids.json")));
   writeFileSync(join(dir, "src", "scenes.js"), readFileSync(join(ROOT, "registry", "apps", "english-travel", "src", "scenes.js")));
 
   const r = run(dir);
@@ -536,9 +654,9 @@ test("lengths and glyphs are checked on text the learner sees", (t) => {
   const lesson = plainLesson({
     lines: [
       { who: "barista", en: "Hi, what can I get you?", zh: "你好，想要点什么？" },
-      { who: "you", en: words(12, "please"), zh: "字".repeat(25), gap: ["please"] },
+      { who: "you", en: words(12, "please"), zh: "字".repeat(25), gap: ["please"], wrong: [wrongChoice()] },
       { who: "barista", en: "That is £5.", zh: "一共五英镑。" },
-      { who: "you", en: "Hot, please.", zh: "热的，谢谢。" },
+      { who: "you", en: "Hot, please.", zh: "热的，谢谢。", wrong: [wrongChoice()] },
     ],
     phrases: [{ en: "Hi, what can I get you?", zh: "你好。", line: 0 }],
   });
@@ -554,9 +672,9 @@ test("an English line must wrap to two lines of the 147 px speech box", (t) => {
   const lesson = plainLesson({
     lines: [
       { who: "barista", en: "Hi, I'm your server. Can I get you something to drink?", zh: "你好。" },
-      { who: "you", en: "Can I get a latte, please?", zh: "请给我一杯拿铁。" },
+      { who: "you", en: "Can I get a latte, please?", zh: "请给我一杯拿铁。", wrong: [wrongChoice()] },
       { who: "barista", en: "Sure thing.", zh: "好的。" },
-      { who: "you", en: "Thanks.", zh: "谢谢。" },
+      { who: "you", en: "Thanks.", zh: "谢谢。", wrong: [wrongChoice("You're welcome.")] },
     ],
     phrases: [{ en: "Can I get a latte, please?", zh: "请给我一杯拿铁。", line: 1 }],
   });
@@ -570,9 +688,9 @@ test("the warm-up: 3-6 words or short phrases, each from the lesson", (t) => {
   let r = run(writeApp(t, [plainLesson({ teach: undefined })]));
   assert.equal(r.code, 1);
   assert.match(r.out, /teach: must be 3-6 items/);
-  r = run(writeApp(t, [plainLesson({ teach: [{ en: "latte", zh: "拿铁" }, { en: "pizza", zh: "披萨" }, { en: "latte", zh: "拿铁" }] })]));
+  r = run(writeApp(t, [plainLesson({ teach: [{ en: "latte", zh: "拿铁" }, { en: "banana", zh: "香蕉" }, { en: "latte", zh: "拿铁" }] })]));
   assert.equal(r.code, 1);
-  assert.match(r.out, /teach\[1\]: "pizza" does not occur in the lesson/);
+  assert.match(r.out, /teach\[1\]: "banana" does not occur in the lesson/);
   assert.match(r.out, /teach\[2\]: "latte" is listed twice/);
 });
 
@@ -592,8 +710,8 @@ test("english is a drill type and reply is refused; the lesson needs two other l
     lines: [
       { who: "barista", en: "Hot, please.", zh: "热的，谢谢。" },
       { who: "barista", en: "Hot, please.", zh: "热的，谢谢。" },
-      { who: "you", en: "Can I get a latte, please?", zh: "请给我一杯拿铁。", gap: ["latte"] },
-      { who: "you", en: "Hot, please.", zh: "热的，谢谢。" },
+      { who: "you", en: "Can I get a latte, please?", zh: "请给我一杯拿铁。", gap: ["latte"], wrong: [wrongChoice()] },
+      { who: "you", en: "Hot, please.", zh: "热的，谢谢。", wrong: [wrongChoice()] },
     ],
     drill: [{ type: "english", line: 3 }, { type: "fill", line: 2 }],
   });
@@ -606,9 +724,9 @@ test("english: two lines that both mean the same cannot both be wrong keys (the 
   const lesson = plainLesson({
     lines: [
       { who: "barista", en: "Hot or iced?", zh: "热的。" },
-      { who: "you", en: "Hot, please.", zh: "热的。" },
+      { who: "you", en: "Hot, please.", zh: "热的。", wrong: [wrongChoice()] },
       { who: "barista", en: "Warm, please.", zh: "热的。" },
-      { who: "you", en: "Two, please.", zh: "两位。" },
+      { who: "you", en: "Two, please.", zh: "两位。", wrong: [wrongChoice()] },
     ],
     drill: [{ type: "english", line: 1 }],
     phrases: [{ en: "Hot, please.", zh: "热的。", line: 1 }],
@@ -728,7 +846,7 @@ test("scene lines: act serve, a show of pick keys or known dishes, no sentence, 
     /lines\[6\]\.show: must be an array of 1-4 dishes/,
     /lines\[7\]\.show\[0\]: "tip" is not a pick key \(drink, starter, main, dessert\)/,
     /lines\[8\]\.show\[0\]\.item: "pizza" is not a dish in src\/scenes\.js \(Scenes\.dishes\)/,
-    /lines\[9\]\.show\[0\]: must be \{"item": "<dish>"\} and nothing else/,
+    /lines\[9\]\.show\[0\]: must be \{"item": "<dish>"\} with an optional "if"/,
     /lines\[10\]\.show\[1\]: "drink" is listed twice/,
     /lines\[11\]\.show: must be an array of 1-4 dishes/,
     /drill\[1\]\.line: points at a scene line; scene lines are not drill targets/,

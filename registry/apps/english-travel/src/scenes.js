@@ -146,6 +146,34 @@ var Scenes = (function () {
     ellipse(p, x, y - 26, 15, 9, INK); ellipse(p, x, y - 27, 14, 8, MID);
     p.dot(x - 7, y - 30, PAPER); p.dot(x, y - 33, PAPER); p.dot(x + 6, y - 30, PAPER); p.dot(x + 10, y - 26, PAPER);
   }
+  /* a takeaway cup on the counter: a tapered paper body in a kraft sleeve, a lid that oversails it with a
+     sip hole, and three wisps of steam from the hole (owner 2026-11-30: it was a small cup in a wide box).
+     The box keeps the 44 px height of the other dishes, so the diner's two-row table still fits four */
+  function latteCup(p, x, y, t) {
+    var j, half, k, ph, sx, sy;
+    for (j = 0; j < 28; j++) {
+      half = 15 + Math.round(4 * j / 27);
+      p.rect(x - half, y - 1 - j, 2 * half + 1, 1, INK);
+      if (j > 0) p.rect(x - half + 1, y - 1 - j, 2 * half - 1, 1, PAPER);
+    }
+    for (j = 10; j <= 21; j++) {
+      half = 15 + Math.round(4 * j / 27);
+      p.rect(x - half + 1, y - 1 - j, 2 * half - 1, 1, j === 10 || j === 21 ? MID : DARK);
+    }
+    p.disc(x, y - 16, 2, PAPER); p.line(x - 1, y - 17, x + 1, y - 15, MID);       /* the sleeve's bean */
+    p.rect(x - 21, y - 32, 43, 5, INK); p.rect(x - 20, y - 31, 41, 1, MID);
+    ellipse(p, x, y - 33, 22, 4, INK); ellipse(p, x, y - 34, 21, 3, PAPER);
+    ellipse(p, x, y - 34, 15, 2, MID);
+    p.rect(x + 3, y - 36, 7, 2, INK); p.rect(x + 4, y - 36, 5, 1, DARK);          /* the sip hole */
+    for (k = 0; k < 3; k++) {
+      ph = Math.floor(((t || 0) / 170 + k * 3) % 6);       /* 0-5, so the top wisp stays inside the box */
+      sx = x + 3 + k * 3 + Math.round(Math.sin((t || 0) / 340 + k * 2 + ph));
+      sy = y - 38 - ph;
+      p.dot(sx, sy, PAPER); p.dot(sx, sy - 1, PAPER);
+      if (ph < 4) p.dot(sx, sy - 2, PAPER);
+      if (ph < 2) p.dot(sx + 1, sy - 3, PAPER);
+    }
+  }
   var DISHES = {
     "lemonade": { zh: "柠檬水", w: 46, h: 44, draw: function (p, x, y) { tumbler(p, x, y, MID, true); } },
     "iced tea": { zh: "冰红茶", w: 46, h: 44, draw: function (p, x, y) { tumbler(p, x, y, DARK, false); } },
@@ -227,34 +255,10 @@ var Scenes = (function () {
       p.rect(x - 15, y - 11, 31, 1, INK); p.dot(x - 4, y - 7, PAPER); p.dot(x + 5, y - 5, PAPER);
       p.rect(x - 16, y - 2, 33, 1, INK);
     } },
-    "latte": { zh: "拿铁", w: 46, h: 44, draw: function (p, x, y, t) {
-      /* a takeaway cup on the counter: a tapered paper body in a kraft sleeve, a lid that oversails it with a
-         sip hole, and three wisps of steam from the hole (owner 2026-11-30: it was a small cup in a wide box).
-         The box keeps the 44 px height of the other dishes, so the diner's two-row table still fits four */
-      var j, half, k, ph, sx, sy;
-      for (j = 0; j < 28; j++) {
-        half = 15 + Math.round(4 * j / 27);
-        p.rect(x - half, y - 1 - j, 2 * half + 1, 1, INK);
-        if (j > 0) p.rect(x - half + 1, y - 1 - j, 2 * half - 1, 1, PAPER);
-      }
-      for (j = 10; j <= 21; j++) {
-        half = 15 + Math.round(4 * j / 27);
-        p.rect(x - half + 1, y - 1 - j, 2 * half - 1, 1, j === 10 || j === 21 ? MID : DARK);
-      }
-      p.disc(x, y - 16, 2, PAPER); p.line(x - 1, y - 17, x + 1, y - 15, MID);       /* the sleeve's bean */
-      p.rect(x - 21, y - 32, 43, 5, INK); p.rect(x - 20, y - 31, 41, 1, MID);
-      ellipse(p, x, y - 33, 22, 4, INK); ellipse(p, x, y - 34, 21, 3, PAPER);
-      ellipse(p, x, y - 34, 15, 2, MID);
-      p.rect(x + 3, y - 36, 7, 2, INK); p.rect(x + 4, y - 36, 5, 1, DARK);          /* the sip hole */
-      for (k = 0; k < 3; k++) {
-        ph = Math.floor(((t || 0) / 170 + k * 3) % 6);       /* 0-5, so the top wisp stays inside the box */
-        sx = x + 3 + k * 3 + Math.round(Math.sin((t || 0) / 340 + k * 2 + ph));
-        sy = y - 38 - ph;
-        p.dot(sx, sy, PAPER); p.dot(sx, sy - 1, PAPER);
-        if (ph < 4) p.dot(sx, sy - 2, PAPER);
-        if (ph < 2) p.dot(sx + 1, sy - 3, PAPER);
-      }
-    } }
+    "latte": { zh: "拿铁", w: 46, h: 44, draw: latteCup },
+    /* the iced cup's own drawing comes with the four cups (part B); until then it reuses the hot one so the
+       serve line and the checks know the dish */
+    "iced latte": { zh: "冰拿铁", w: 46, h: 44, draw: latteCup }
   };
 
   /* the place, seen from just above: the diner's checked cloth, the burger place's tray, the cafe's counter */

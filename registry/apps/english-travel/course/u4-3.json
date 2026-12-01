@@ -41,7 +41,17 @@
   {
    "who": "you",
    "en": "Can I pay by card?",
-   "zh": "可以刷卡吗？"
+   "zh": "可以刷卡吗？",
+   "wrong": [
+    {
+     "en": "I pay card.",
+     "oops": {
+      "who": "server",
+      "en": "Sure... you want to pay by card?",
+      "zh": "好……你是想刷卡吧？"
+     }
+    }
+   ]
   },
   {
    "who": "server",

@@ -44,7 +44,26 @@
   {
    "who": "you",
    "en": "Hot, please.",
-   "zh": "热的，谢谢。"
+   "zh": "热的，谢谢。",
+   "pick": "latte-temp",
+   "value": "hot",
+   "alts": [
+    {
+     "en": "Iced, please.",
+     "zh": "冰的，谢谢。",
+     "value": "iced"
+    }
+   ],
+   "wrong": [
+    {
+     "en": "Yes, please.",
+     "oops": {
+      "who": "barista",
+      "en": "Hot, or iced?",
+      "zh": "要热的还是冰的？"
+     }
+    }
+   ]
   },
   {
    "who": "barista",
@@ -55,6 +74,15 @@
    "who": "you",
    "en": "To go, please.",
    "zh": "带走。",
+   "pick": "latte-where",
+   "value": "togo",
+   "alts": [
+    {
+     "en": "For here, please.",
+     "zh": "在这儿喝。",
+     "value": "here"
+    }
+   ],
    "wrong": [
     {
      "en": "Go, please.",
@@ -95,7 +123,17 @@
   {
    "who": "you",
    "en": "Can I pay by card?",
-   "zh": "可以刷卡吗？"
+   "zh": "可以刷卡吗？",
+   "wrong": [
+    {
+     "en": "Can I have a card?",
+     "oops": {
+      "who": "barista",
+      "en": "A card? Like a birthday card?",
+      "zh": "卡？生日贺卡吗？"
+     }
+    }
+   ]
   },
   {
    "who": "barista",
@@ -184,14 +222,33 @@
    "act": "serve",
    "show": [
     {
-     "item": "latte"
+     "item": "latte",
+     "if": {
+      "latte-temp": "hot"
+     }
+    },
+    {
+     "item": "iced latte",
+     "if": {
+      "latte-temp": "iced"
+     }
     }
    ]
   },
   {
    "who": "you",
    "en": "Thanks!",
-   "zh": "谢谢！"
+   "zh": "谢谢！",
+   "wrong": [
+    {
+     "en": "You're welcome!",
+     "oops": {
+      "who": "barista",
+      "en": "Um... thank YOU?",
+      "zh": "呃……该我谢你吧？"
+     }
+    }
+   ]
   }
  ],
  "phrases": [
@@ -280,6 +337,7 @@
  "extra": [
   "latte",
   "iced",
-  "lin"
+  "lin",
+  "um"
  ]
 }

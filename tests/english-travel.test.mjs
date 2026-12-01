@@ -94,7 +94,7 @@ test("play: every wrong option shows its oops, then the right sentence, then the
       if (cur.kind === "choice") {
         const right = cur.choices[cur.answer].text;
         for (let i = 0; i < cur.choices.length; i++) {
-          if (i === cur.answer) continue;
+          if (cur.choices[i].ok) continue;
           Play.answer(state, i);
           const oops = Play.current(state);
           assert.equal(oops.kind, "oops", lesson.id + ": a wrong key shows the oops");
@@ -168,7 +168,7 @@ test("play: every free option path ends and writes the expected notebook", () =>
         if (p.main === "steak") assert.ok(doneness.includes(p.steak), "steak " + p.steak);
         else assert.equal(p.steak, undefined, "no doneness without the steak");
       }
-      if (lesson.id === "u4-4") assert.deepEqual(p, {}, "no free screen in 4-4");
+      if (lesson.id === "u4-4") assert.deepEqual(p, { "meal-where": "here" }, "4-4's branch writes its pick, no free screen");
     }
   }
 });
@@ -289,14 +289,14 @@ test("play: 4-1's Custom tip opens $5/$10/$20, $10 beams (the stars act) and is 
   assert.equal(cur.kind, "line", "the barista reacts");
   assert.equal(cur.who, "barista");
   assert.equal(cur.act, "stars", "the scene shows the stars");
-  assert.deepEqual(plain(Play.picks(state)), { tip: "$10" });
+  assert.deepEqual(plain(Play.picks(state)), { "latte-temp": "hot", "latte-where": "togo", tip: "$10" });
 
   /* No tip leaves the scene as it was (the machine is still there) and still ends the lesson */
   const second = Play.start(lesson, {}, 2);
   const tip = untilFree(second, "Add a tip?");
   Play.answer(second, optionIndex(tip, "No tip"));
   assert.equal(Play.current(second).act, "machine", "no new act for a plain thank-you");
-  assert.deepEqual(plain(Play.picks(second)), { tip: "No tip" });
+  assert.deepEqual(plain(Play.picks(second)), { "latte-temp": "hot", "latte-where": "togo", tip: "No tip" });
   while (!Play.done(second)) Play.answer(second, 0);
 });
 
@@ -326,6 +326,157 @@ test("play: 4-2's steak inserts the doneness menu before the next line", () => {
   while (!Play.done(state)) Play.answer(state, 0);
   assert.deepEqual(plain(Play.picks(state)), { drink: "lemonade", starter: "soup of the day", main: "steak", steak: "Medium rare", dessert: "apple pie" },
     "the check keeps the pick");
+});
+
+/* ---------- branches and if ---------- */
+
+/* walk to a choice list that holds every one of these sentences, taking the taught answer and the first free key */
+function untilChoiceWith(state, texts) {
+  for (let i = 0; i < 500; i++) {
+    const cur = Play.current(state);
+    assert.notEqual(cur.kind, "end", "ran out before the choice with " + texts.join(" / "));
+    if (cur.kind === "choice" && texts.every((t) => cur.choices.some((c) => c.text === t))) return cur;
+    if (cur.kind === "choice") Play.answer(state, cur.answer);
+    else if (cur.kind === "free") Play.answer(state, 0);
+    else Play.answer(state, 0);
+  }
+  assert.fail("no choice with " + texts.join(" / "));
+}
+
+test("play: no \"you\" line is said for the learner: every one is a question, a branch or free", () => {
+  for (const lesson of LESSONS) {
+    lesson.lines.forEach((line, i) => {
+      if (line.who !== "you" || line.free) return;
+      const choice = (Array.isArray(line.wrong) && line.wrong.length) || (Array.isArray(line.alts) && line.alts.length);
+      assert.ok(choice, lesson.id + " line " + i + " is spoken by the learner but is not a choice: " + line.en);
+    });
+  }
+});
+
+test("play: a branch's every right sentence goes on, says its own words and writes its pick", () => {
+  const branches = [
+    { id: "u4-1", texts: ["Hot, please.", "Iced, please."], pick: "latte-temp", values: ["hot", "iced"] },
+    { id: "u4-1", texts: ["To go, please.", "For here, please."], pick: "latte-where", values: ["togo", "here"] },
+    { id: "u4-4", texts: ["For here, please.", "To go, please."], pick: "meal-where", values: ["here", "togo"] },
+  ];
+  for (const b of branches) {
+    const lesson = LESSONS.find((l) => l.id === b.id);
+    const zhOf = {};
+    lesson.lines.forEach((l) => { if (l.en) zhOf[l.en] = l.zh; (l.alts || []).forEach((a) => { zhOf[a.en] = a.zh; }); });
+    for (let k = 0; k < b.texts.length; k++) {
+      const state = Play.start(lesson, {}, 7);
+      const cur = untilChoiceWith(state, b.texts);
+      const i = cur.choices.findIndex((c) => c.text === b.texts[k]);
+      assert.ok(cur.choices[i].ok, b.texts[k] + " is a right choice");
+      Play.answer(state, i);
+      const said = Play.current(state);
+      assert.equal(said.kind, "line", b.texts[k] + " becomes the learner's line");
+      assert.equal(said.who, "you");
+      assert.equal(said.said, true);
+      assert.equal(said.en, b.texts[k]);
+      assert.equal(said.zh, zhOf[b.texts[k]], b.texts[k] + "'s Chinese");
+      assert.equal(plain(Play.picks(state))[b.pick], b.values[k], b.texts[k] + " writes " + b.pick);
+      /* the whole lesson still ends after this branch */
+      let steps = 0;
+      while (!Play.done(state) && steps++ < 600) {
+        const now = Play.current(state);
+        if (now.kind === "choice") Play.answer(state, now.answer);
+        else Play.answer(state, 0);
+      }
+      assert.ok(Play.done(state), b.id + " ended after " + b.texts[k]);
+    }
+  }
+});
+
+test("play: an if line plays only on its branch", () => {
+  const lesson = {
+    lines: [
+      {
+        who: "you", en: "Hot, please.", zh: "热的，谢谢。", pick: "temp", value: "hot",
+        alts: [{ en: "Iced, please.", zh: "冰的，谢谢。", value: "iced" }],
+      },
+      { who: "barista", en: "Hot one coming up!", zh: "热的马上来。", if: { temp: "hot" } },
+      { who: "barista", en: "Iced one coming up!", zh: "冰的马上来。", if: { temp: "iced" } },
+      { who: "barista", en: "Anything else?", zh: "还要别的吗？" },
+    ],
+  };
+  const heard = (iced) => {
+    const state = Play.start(lesson, {}, 1), out = [];
+    let steps = 0;
+    while (!Play.done(state) && steps++ < 50) {
+      const cur = Play.current(state);
+      if (cur.kind === "choice") {
+        Play.answer(state, iced ? cur.choices.findIndex((c) => c.text === "Iced, please.") : cur.answer);
+        continue;
+      }
+      if (cur.kind === "line" && !cur.said) out.push(cur.en);
+      Play.answer(state, 0);
+    }
+    return out;
+  };
+  assert.deepEqual(heard(false), ["Hot one coming up!", "Anything else?"]);
+  assert.deepEqual(heard(true), ["Iced one coming up!", "Anything else?"]);
+});
+
+test("serve: 4-1's cup follows the branch; a save without the pick plays the first value", () => {
+  const lesson = LESSONS.find((l) => l.id === "u4-1");
+  const cupAfter = (text) => {
+    const state = Play.start(lesson, {}, 5);
+    const cur = untilChoiceWith(state, ["Hot, please.", "Iced, please."]);
+    Play.answer(state, cur.choices.findIndex((c) => c.text === text));
+    let steps = 0;
+    while (steps++ < 200) {
+      const now = Play.current(state);
+      if (now.kind === "serve") return { show: plain(now.show), picks: plain(Play.picks(state)) };
+      if (now.kind === "choice") Play.answer(state, now.answer);
+      else Play.answer(state, 0);
+    }
+    assert.fail("no serve after " + text);
+  };
+  const iced = cupAfter("Iced, please.");
+  assert.deepEqual(iced.show, [{ key: "", item: "iced latte" }], "an iced latte is on the counter");
+  assert.equal(iced.picks["latte-temp"], "iced");
+  const hot = cupAfter("Hot, please.");
+  assert.deepEqual(hot.show, [{ key: "", item: "latte" }], "a hot latte is on the counter");
+  assert.equal(hot.picks["latte-temp"], "hot");
+
+  /* an old save has no latte-temp: the first value (hot) is what the scene plays, never the iced branch */
+  const old = {
+    lines: [
+      { who: "scene", act: "serve", show: [
+        { item: "latte", if: { "latte-temp": "hot" } },
+        { item: "iced latte", if: { "latte-temp": "iced" } },
+      ] },
+      {
+        who: "you", en: "Hot, please.", zh: "热的，谢谢。", pick: "latte-temp", value: "hot",
+        alts: [{ en: "Iced, please.", zh: "冰的，谢谢。", value: "iced" }],
+      },
+    ],
+  };
+  const state = Play.start(old, {}, 1);
+  assert.deepEqual(plain(Play.current(state).show), [{ key: "", item: "latte" }], "the missing pick reads as hot");
+});
+
+test("serve: 4-4's tray and bag hold the same three dishes, chosen by meal-where", () => {
+  const lesson = LESSONS.find((l) => l.id === "u4-4");
+  const three = [
+    { key: "", item: "cheeseburger" }, { key: "", item: "fries" }, { key: "", item: "iced tea" }
+  ];
+  const showAfter = (text) => {
+    const state = Play.start(lesson, {}, 5);
+    const cur = untilChoiceWith(state, ["For here, please.", "To go, please."]);
+    Play.answer(state, cur.choices.findIndex((c) => c.text === text));
+    let steps = 0;
+    while (steps++ < 200) {
+      const now = Play.current(state);
+      if (now.kind === "serve") return plain(now.show);
+      if (now.kind === "choice") Play.answer(state, now.answer);
+      else Play.answer(state, 0);
+    }
+    assert.fail("no serve after " + text);
+  };
+  assert.deepEqual(showAfter("For here, please."), three, "the tray, for here");
+  assert.deepEqual(showAfter("To go, please."), three, "the same three in the bag, to go");
 });
 
 test("play: the caller's notebook is copied, never changed", () => {
@@ -399,6 +550,10 @@ function allTexts(lesson) {
   const lineTexts = (l, where) => {
     add(l.en, where + ".en");
     add(l.zh, where + ".zh");
+    (l.alts || []).forEach((a, i) => {
+      add(a.en, where + ".alts[" + i + "].en");
+      add(a.zh, where + ".alts[" + i + "].zh");
+    });
     (l.wrong || []).forEach((w, i) => {
       add(w.en, where + ".wrong[" + i + "].en");
       if (w.oops) { add(w.oops.en, where + ".wrong[" + i + "].oops.en", 3); add(w.oops.zh, where + ".wrong[" + i + "].oops.zh", 3); }
@@ -516,6 +671,7 @@ function lessonZh(lesson) {
   const out = new Set();
   const walk = (l) => {
     if (typeof l.zh === "string") out.add(l.zh);
+    (l.alts || []).forEach((a) => { if (a.zh) out.add(a.zh); });
     (l.wrong || []).forEach((w) => { if (w.oops && w.oops.zh) out.add(w.oops.zh); });
     (l.options || []).forEach((o) => {
       if (o.react && o.react.zh) out.add(o.react.zh);
@@ -540,6 +696,7 @@ function lessonEnWords(lesson) {
   });
   const line = (l) => {
     collect(l.en);
+    (l.alts || []).forEach((a) => collect(a.en));
     (l.wrong || []).forEach((w) => { collect(w.en); if (w.oops) collect(w.oops.en); });
     options(l.options);
     (l.then || []).forEach(line);
@@ -868,14 +1025,16 @@ test("serve: 4-4's tray, 4-1's coffee, and the moment comes where the brief puts
   assert.deepEqual(plain(cup.cur.show), [{ key: "", item: "latte" }], "the coffee the barista just handed over");
   assert.equal(cup.prev.en, "Here you go, Lin!", "after the hand-over line");
   Play.answer(cup.state, 0);
-  assert.equal(Play.current(cup.state).en, "Thanks!", "and before the learner says thanks");
+  const thanks = Play.current(cup.state);
+  assert.equal(thanks.kind, "choice", "and before the learner says thanks");
+  assert.ok(thanks.choices.some((c) => c.text === "Thanks!"));
 });
 
 test("serve: every dish is drawn in the four tones inside its box, and every ordered dish has one", () => {
   const dishes = Object.keys(Scenes.dishes);
   assert.deepEqual(dishes.slice().sort(), [
     "apple pie", "burger", "cheeseburger", "chicken salad", "fries", "garlic bread", "ice cream",
-    "iced tea", "latte", "lemonade", "soup of the day", "steak", "water"
+    "iced latte", "iced tea", "latte", "lemonade", "soup of the day", "steak", "water"
   ], "the dishes the unit's menus and trays can name");
   for (const item of dishes) {
     const d = Scenes.dishes[item];

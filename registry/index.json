@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-11-30",
+  "generated": "2026-12-01",
   "apps": [
     {
       "spec": "lopda/1",
@@ -806,8 +806,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/english-travel/index.html",
-      "sha256": "49b3b083bbbeb46b3990f87991ce3d170b59a91765a96c80718fead828e6ddd2",
-      "bytes": 360765
+      "sha256": "08101ed418a4afc3c16d8e77ab228cec2f090ae21c74de38150e8ddb8cc9ac25",
+      "bytes": 367852
     },
     {
       "spec": "lopda/1",

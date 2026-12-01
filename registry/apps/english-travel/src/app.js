@@ -424,6 +424,8 @@
   function advancePlay(choice) {
     if (!run || run.step !== "play") return;
     var before = run.moment;
+    /* a branch's answer is the unit notebook's pick, saved like a menu's (the serve later reads it) */
+    var branchPick = before && before.kind === "choice" && run.play.line ? run.play.line.pick : "";
     Play.answer(run.play, choice);
     if (before && before.kind === "free") {
       storePicks();
@@ -431,6 +433,8 @@
       if (before.free === "tip" && run.playOf === "u4-3") {
         run.totalLine = fmt(TXT.total, { money: Play.money(billNow().total) });
       }
+    } else if (branchPick && run.play.line && run.play.line.said) {
+      storePicks();
     }
     var next = Play.current(run.play);
     if (next.kind === "end") { endPlay(); return; }
