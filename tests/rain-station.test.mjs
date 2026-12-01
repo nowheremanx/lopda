@@ -8,11 +8,13 @@ import { boot } from "./app-vm.mjs";
 const APP = join(ROOT, "registry/apps/rain-station/index.html");
 
 function bootWith(initial, options = {}) {
-  const on = { press: [], release: [] }, data = JSON.parse(JSON.stringify(initial)), writes = [];
+  const on = { press: [], release: [], back: [] }, data = JSON.parse(JSON.stringify(initial)), writes = [];
   let resolveLoad, rejectLoad;
   const pad = {
     lang: "zh", spec: "lopda/1",
-    on: (type, f) => { if (on[type]) on[type].push(f); }, off() {}, isDown: () => false,
+    on: (type, f) => { if (on[type]) on[type].push(f); },
+    off: (type, f) => { if (on[type]) on[type] = on[type].filter((g) => g !== f); },
+    guard() {}, isDown: () => false,
     load: (k) => options.pendingLoad && k === "story"
       ? new Promise((resolve, reject) => { resolveLoad = resolve; rejectLoad = reject; })
       : options.rejectLoad && k === "story" ? Promise.reject(new Error("unreadable"))
@@ -27,7 +29,7 @@ function bootWith(initial, options = {}) {
   const run = async (n) => { for (let i = 0; i < n; i++) { app.frame(); await app.ctx.get("__yield")(); } };
   const tap = async (b) => { on.press.forEach((f) => f(b)); await run(2); on.release.forEach((f) => f(b)); await run(4); };
   return {
-    app, data, writes, run, tap,
+    app, data, writes, run, tap, on,
     resolveLoad: (v) => resolveLoad(v),
     rejectLoad: (e) => rejectLoad(e)
   };
@@ -189,4 +191,24 @@ test("the end song plays on over the title; a new reading stops it (#398)", asyn
   await t2.tap("a");                                 /* 开始 */
   await t2.run(40);
   assert.ok(stops2.length > before, "a new reading stops it");
+});
+
+test("◂ goes straight to the title while the story reads; 继续 picks up the saved line; the title leaves ◂ alone (UI.md 8.1)", async () => {
+  const t = bootWith({});
+  await t.run(10);
+  assert.equal(t.on.back.length, 0, "the title does not take ◂: it closes the app");
+  await t.tap("a");
+  await t.run(40);
+  assert.equal(t.on.back.length, 1, "the story takes ◂");
+  for (let i = 0; i < 6; i++) { await t.tap("a"); await t.run(30); }
+  const at = t.data.story.at;
+  assert.ok(at > 0, "the story moved on and was saved");
+  t.on.back.forEach((f) => f());
+  await t.run(40);
+  assert.equal(t.app.ctx.get("titleOn"), true, "◂ went to the title");
+  assert.equal(t.on.back.length, 0);
+  assert.equal(t.app.ctx.get("titleItems")()[0].label, "继续");
+  await t.tap("a");
+  await t.run(40);
+  assert.equal(t.app.ctx.get("S").at, at, "继续 resumes the line ◂ left");
 });
