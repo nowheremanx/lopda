@@ -1901,15 +1901,14 @@
     stopFling();                                   /* a finger on a moving list stops it, as on a phone */
     var board = warmBoard(), p = scr.point(e);
     drag = {
-      p: p, scroll: board ? board.scroll || 0 : screen === "phrases" ? PB.scroll : PM.scroll, moved: false,
-      track: [{ t: Date.now(), y: p.y }]
+      p: p, scroll: board ? board.scroll || 0 : screen === "phrases" ? PB.scroll : PM.scroll, moved: false
     };
+    flick.down(p.y, Date.now());
   }
   /* ---------- the fling: a list let go while moving keeps going and slows down (owner, 2026-12-01: the path
-     stopped dead under the finger). Velocity comes from the last 100 ms of the drag; the list loses about a
-     quarter of its speed every 100 ms and stops at either end, at a crawl or when touched. ---------- */
-  var fling = null;
-  var FLING_KEEP = 0.997, FLING_MIN = 0.02, FLING_WINDOW = 100, FLING_MAX = 3;
+     stopped dead under the finger). LoLearn.ui.fling keeps the finger's speed and its decay; this drives the
+     frames for whichever list the finger moved. ---------- */
+  var flick = LoLearn.ui.fling(), flickRun = 0;
   /* the scroll a drag or a fling moves: the warm-up board, the phrasebook or the path, read and written alike */
   function scrollBox() {
     var board = warmBoard();
@@ -1918,37 +1917,23 @@
     if (screen === "path") return { get: function () { return PM.scroll; }, set: function (v) { PM.scroll = clamp(Math.round(v), 0, PM.maxScroll); }, max: function () { return PM.maxScroll; } };
     return null;
   }
-  function trackVelocity(track) {
-    var last = track[track.length - 1], i, first = last;
-    for (i = track.length - 1; i >= 0 && last.t - track[i].t <= FLING_WINDOW; i--) first = track[i];
-    /* a drag shorter than a frame or two is no flick (and its speed would be noise); a real one tops out near
-       2 LCD px a ms, so a jump in the clock never throws the list to its end */
-    var dt = last.t - first.t;
-    return dt >= 24 ? clamp((last.y - first.y) / dt, -FLING_MAX, FLING_MAX) : 0;     /* LCD px per ms, finger direction */
-  }
-  function startFling(v) {
+  function startFling() {
     var box = scrollBox();
-    if (!box || Math.abs(v) < FLING_MIN * 4) return;
-    var where = screen, pos = box.get(), t0 = Date.now();
+    if (!box || !flick.moving()) { flick.stop(); return; }
+    var where = screen, pos = box.get(), t0 = Date.now(), me = ++flickRun;
     var tick = typeof requestAnimationFrame === "function" ? requestAnimationFrame : function (f) { return setTimeout(f, 16); };
-    fling = { stop: false };
-    var me = fling;
     function step() {
-      if (me.stop || fling !== me || screen !== where) return;
-      var now = Date.now(), dt = Math.min(64, Math.max(1, now - t0));
+      if (me !== flickRun || screen !== where || !flick.moving()) return;
+      var now = Date.now();
+      pos = flick.step(now - t0, pos, box.max());
       t0 = now;
-      pos += v * dt;
-      v *= Math.pow(FLING_KEEP, dt);
-      var max = box.max();
-      if (pos <= 0 || pos >= max) { pos = clamp(pos, 0, max); v = 0; }
       box.set(pos);
       paint();
-      if (Math.abs(v) < FLING_MIN) { fling = null; return; }
-      tick(step);
+      if (flick.moving()) tick(step);
     }
     tick(step);
   }
-  function stopFling() { if (fling) { fling.stop = true; fling = null; } }
+  function stopFling() { flick.stop(); flickRun++; }
   /* the warm-up's match board when it can scroll, else null */
   function warmBoard() {
     if (screen !== "run" || !run || run.step !== "warm" || run.dialog || !run.warm || !run.warm.scrollMax) return null;
@@ -1958,8 +1943,7 @@
     var board = warmBoard();
     if (!drag || (screen !== "path" && screen !== "phrases" && !board)) return;
     var py = scr.point(e).y, dy = py - drag.p.y;
-    drag.track.push({ t: Date.now(), y: py });
-    if (drag.track.length > 12) drag.track.shift();
+    flick.move(py, Date.now());
     if (Math.abs(dy) > 4) drag.moved = true;
     if (drag.moved) {
       if (board) board.scroll = clamp(Math.round(drag.scroll - dy), 0, board.scrollMax);
@@ -1973,8 +1957,8 @@
     drag = null;
     if (!d || !scr) return;
     if (d.moved) {
-      d.track.push({ t: Date.now(), y: scr.point(e).y });
-      startFling(-trackVelocity(d.track));     /* the list moves against the finger's direction of travel */
+      flick.up(scr.point(e).y, Date.now());
+      startFling();
       return;
     }
     var i = LoLearn.ui.hit(targets, scr.point(e));
@@ -2071,7 +2055,7 @@
       screen: screen, lesson: "", kind: "", step: "", phase: "", index: 0, total: 0,
       free: "", options: 0, noAudio: false, dialog: false, voice: hasVoice(), ready: settled,
       phraseCount: seenPhraseCount(), phraseScroll: PB.scroll, phraseMax: PB.maxScroll,
-      pathScroll: PM.scroll, pathMax: PM.maxScroll, flinging: !!fling,
+      pathScroll: PM.scroll, pathMax: PM.maxScroll, flinging: flick.moving(),
       phraseIds: screen === "phrases" && PB.list ? PB.list.map(function (p) { return p.id; }) : [],
       prog: data.prog.les.slice(), seen: data.seen.slice(), due: dueCount(), unitBadge: unitBadge(),
       passed: TRIP.filter(function (u) { return unitPassed(u.n); }).map(function (u) { return u.n; }),
