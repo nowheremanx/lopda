@@ -442,8 +442,13 @@ LoTitle.font(LO_FONT);
 </script>
 <script data-src="src/00-main.js">
 var game=LoGame.create({width:216,height:240,lang:"zh",fill:true,bands:function(s,stage){paintBands(s,stage);}
-});var bandScreen="title";var sceneBase=game.scene;game.scene=function(name,def){var update=def.update;def.update=function(dt){bandScreen=name;var canCodex=!busy&&name!=="title"&&name!=="help"&&name!=="ending"&&name!=="event"&&name!=="battle"&&name!=="codex";if(canCodex&&game.pressed("select")){game.sfx("tap");game.push("codex",{from:name});return;}
-if(update)update.call(this,dt);};return sceneBase.call(game,name,def);};var T=game.t;var W=216,H=240;var SAVE_KEY="diner";var SAVE_VERSION=1;var busy=false;var toast={text:"",until:0};function sayToast(text){toast.text=text;toast.until=game.time+2.6;}
+});var bandScreen="title";var sceneBase=game.scene;game.scene=function(name,def){var update=def.update,enter=def.enter;def.enter=function(args){backSync(name);if(enter)return enter.call(this,args);};def.update=function(dt){bandScreen=name;backSync(name);var canCodex=!busy&&name!=="title"&&name!=="help"&&name!=="ending"&&name!=="event"&&name!=="battle"&&name!=="codex";if(canCodex&&game.pressed("select")){game.sfx("tap");game.push("codex",{from:name});return;}
+if(update)update.call(this,dt);};return sceneBase.call(game,name,def);};var backOn=false,backScene="title";function backSync(name){backScene=name;var want=name!=="title";if(want===backOn||typeof PAD==="undefined"||!PAD||typeof PAD.guard!=="function")return;backOn=want;if(want)PAD.on("back",onBack);else PAD.off("back",onBack);}
+function onBack(){if(busy||backScene==="title")return;if(serviceLive){if(backScene!=="service"||!SERV||SERV.done)return;if(!SERV.paused){SERV.paused=true;SERV.pauseSel=0;game.sfx("tap");return;}
+}
+toTitle();}
+function toTitle(){busy=true;game.sfx("tap");var go=function(){if(serviceLive)setServiceLive(false);game.go("title");};game.load(SAVE_KEY).then(function(v){if(!bootFailed&&v&&v.v===SAVE_VERSION)bootSave=v;},function(){}).then(go);}
+var T=game.t;var W=216,H=240;var SAVE_KEY="diner";var SAVE_VERSION=1;var busy=false;var toast={text:"",until:0};function sayToast(text){toast.text=text;toast.until=game.time+2.6;}
 document.documentElement.lang=game.lang==="zh"?"zh-CN":"en";
 </script>
 <script data-src="src/10-data.js">

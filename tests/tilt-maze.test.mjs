@@ -20,7 +20,8 @@ function bootApp(store = {}, opt = {}) {
     remove(k) { delete store[k]; },
     sfx(n) { sfx.push(n); },
     on(t, fn) { (listeners[t] ||= []).push(fn); },
-    off() {}, isDown() { return false; },
+    off(t, fn) { const a = listeners[t] || []; if (a.indexOf(fn) >= 0) a.splice(a.indexOf(fn), 1); },
+    isDown() { return false; },
     guard(t) { guards.push(t); }          // runtime 1.9.0: HOME must be held while a string is set
   };
   if (opt.motion) pad.motion = {
@@ -35,7 +36,8 @@ function bootApp(store = {}, opt = {}) {
     (listeners.press || []).forEach((f) => f(b)); await tick(2);
     (listeners.release || []).forEach((f) => f(b)); await tick(1);
   };
-  return { app, store, tick, press, sfx, guards, release: () => releaseLoad && releaseLoad() };
+  const back = () => (listeners.back || []).slice().forEach((f) => f());
+  return { app, store, tick, press, sfx, guards, back, listeners, release: () => releaseLoad && releaseLoad() };
 }
 
 const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -224,6 +226,23 @@ test("clearing a level saves prog: gems, best time and the next level open", asy
   assert.ok(store.prog.times[0] > 0);
   assert.equal(store.best, undefined, "best is never written");
   assert.equal(guards[guards.length - 1], null, "a cleared level is saved: HOME leaves at once");
+});
+
+test("◂ in a level opens the pause menu, ◂ again goes to the title, where ◂ closes the app (runtime 1.9.0)", async () => {
+  const { app, tick, press, guards, back, listeners } = bootApp();
+  await tick(6);
+  assert.equal((listeners.back || []).length, 0, "the title does not take ◂");
+  await press("a");
+  await tick(180);
+  assert.equal(app.ctx.get("state"), "roll");
+  back(); await tick(5);
+  assert.equal(app.ctx.get("paused"), true, "◂ pauses the level");
+  assert.equal(guards[guards.length - 1], "这一关要从头再走", "HOME stays held while paused");
+  back();
+  for (let i = 0; i < 6; i++) await tick(20);
+  assert.equal((listeners.back || []).length, 0, "◂ in the pause menu went to the title");
+  assert.equal(guards[guards.length - 1], null);
+  assert.equal(app.ctx.get("paused"), false);
 });
 
 test("a beetle's bite sends the ball back to the last lit checkpoint and the beetles back to sleep", async () => {

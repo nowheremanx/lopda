@@ -143,6 +143,13 @@ Hard rules for index.html:
 - A help screen (how to play, what things mean), if the app needs one: reach it from the app itself, and also call
     PAD.on("help", openHelp) so the runtime's ... menu offers 说明 / Help (runtime 1.8.0 and later; older runtimes
     never call it). B closes it; a game pauses first.
+- Back and HOME (runtime 1.9.0 and later; check typeof PAD.guard === "function" first): on every screen but the main
+  one (the screen the app opens on), PAD.on("back", toMain) so the runtime's back arrow goes straight to the main
+  screen; on the main screen PAD.off("back", toMain), so the arrow closes the app. While play would be lost if the
+  app closed (a level or round not saved yet), PAD.guard("This round would be lost") makes HOME a hold, and the
+  arrow opens the pause menu instead (no pause menu: PAD.off("back") meanwhile, and the runtime wants the arrow
+  held too); PAD.guard(null) as soon as nothing would be lost. Never guard a title, a list
+  or play that saves every step.
 - Pixel art: draw on a small canvas and scale it up with
   image-rendering: pixelated.
 - A game is different from the layout above: every screen of it (title, play,

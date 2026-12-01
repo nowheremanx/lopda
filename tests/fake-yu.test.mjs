@@ -135,11 +135,12 @@ test("story still has ten chapters, one choice and four endings", () => {
 /* one run of the app with a fake PAD and a manual clock; press()/release() go through
    PAD's press/release events, exactly as the chin buttons do */
 function harness(file, seed, lang) {
-  const on = { press: [], release: [] }, down = new Set(), guards = [];
+  const on = { press: [], release: [], back: [] }, down = new Set(), guards = [];
   let image = null;
   const pad = {
     lang: lang || "zh", spec: "lopda/1",
-    on: (type, fn) => { if (on[type]) on[type].push(fn); }, off() {},
+    on: (type, fn) => { if (on[type]) on[type].push(fn); },
+    off: (type, fn) => { if (on[type] && on[type].indexOf(fn) >= 0) on[type].splice(on[type].indexOf(fn), 1); },
     isDown: (b) => down.has(b),
     load: () => Promise.resolve(null), save() {}, remove() {}, exit() {}, sfx() {},
     music: { play() {}, stop() {} }, ambience() {},
@@ -151,7 +152,8 @@ function harness(file, seed, lang) {
   };
   const press = (b) => { if (down.has(b)) return; down.add(b); on.press.forEach((f) => f(b)); };
   const release = (b) => { if (!down.has(b)) return; down.delete(b); on.release.forEach((f) => f(b)); };
-  return { app, game: app.ctx.get("game"), frame, press, release, down, image: () => image, guards };
+  const back = () => on.back.slice().forEach((f) => f());
+  return { app, game: app.ctx.get("game"), frame, press, release, down, image: () => image, guards, back, backs: on.back };
 }
 
 /* the bundle's lopix12 subset, so a text call's row can be turned into the rows its
@@ -367,16 +369,23 @@ for (const lang of ["zh", "en"]) {
   });
 }
 
-test("HOME is held only while a tune is played (runtime 1.9.0 PAD.guard)", async () => {
+test("HOME is held only while a tune is played; ◂ pauses, then goes to the title (runtime 1.9.0)", async () => {
   const h = harness(APP);
   await h.frame(12);
   assert.ok(!h.guards.some((g) => g), "the title loses nothing");
+  assert.equal(h.backs.length, 0, "on the title ◂ closes the app");
   h.game.go("play", { i: 0 }, { fade: false });
   await h.frame(10);
   assert.equal(h.guards[h.guards.length - 1], "这首曲子要从头再来", "a tune under way is guarded");
+  h.back(); await h.frame(2);
+  assert.equal(h.app.ctx.get("P").pause.kind, "menu", "◂ during a tune opens the pause menu");
+  h.back(); await h.frame(90);
+  assert.equal(h.backs.length, 0, "◂ in the pause menu goes to the title, where ◂ closes the app");
+  assert.equal(h.guards[h.guards.length - 1], null, "and HOME leaves at once");
   h.game.go("select", {}, { fade: false });
   await h.frame(10);
   assert.equal(h.guards[h.guards.length - 1], null, "the song list lets HOME go at once");
+  assert.equal(h.backs.length, 1, "and its ◂ goes to the title");
 });
 
 test("an unreadable save: the title says so and a cleared song writes nothing over it (#311)", async () => {

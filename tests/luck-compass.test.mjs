@@ -797,3 +797,28 @@ test("scrolled to the end, the last line has 16 px of paper under it; content th
   assert.equal(scrollMax(171, 171), 0);
   assert.equal(scrollMax(100, 171), 0);
 });
+
+test("◂ goes straight back to the counter from a section and its panels; the counter leaves ◂ to the runtime (UI.md 8.1)", async () => {
+  const listeners = { back: [] };
+  const pad = {
+    lang: "zh", guard() {},
+    on(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
+    off(type, fn) { if (listeners[type]) listeners[type] = listeners[type].filter((g) => g !== fn); },
+    isDown() { return false; }, sfx() {}, load: () => Promise.resolve(null), save() {}
+  };
+  const app = pagePointer(boot(APP, { pad, seed: 1, stage: STAGE }));
+  await settle(); app.frame(); app.frame();
+  const section = () => app.ctx.get("section");
+  assert.equal(section(), "counter");
+  assert.equal(listeners.back.length, 0, "the counter does not take ◂: it closes the app");
+  for (const id of ["compass", "fortune", "almanac", "hexagram"]) {
+    app.ctx.get("openSection")(id);
+    await settle(); app.frame(); app.frame();
+    assert.equal(section(), id);
+    assert.equal(listeners.back.length, 1, `${id} takes ◂`);
+    listeners.back.forEach((f) => f());
+    await settle(); app.frame(); app.frame();
+    assert.equal(section(), "counter", `◂ in ${id} goes to the counter`);
+    assert.equal(listeners.back.length, 0);
+  }
+});

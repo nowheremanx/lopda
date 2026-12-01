@@ -233,3 +233,23 @@ test("crossing: the tutorial's word is saved with taught, so leaving on the last
   assert.equal(again.done.length, given, "a second word was handed over");
   assert.deepEqual(errors, []);
 });
+
+test("crossing: ◂ goes straight to the title from a round and the picker, and the title leaves it to the runtime (UI.md 8.1)", { skip, timeout: 90000 }, async (t) => {
+  const { p, errors, frame } = await openRound(t, { round: 3, cleared: 2, taught: true, hints: 3, done: [] });
+  const back = p.locator("#back");
+  assert.equal(await back.isDisabled(), false, "a round takes ◂");
+  await back.click();
+  await until(p, () => frame.evaluate(() => game.phase === "title"), "the title after ◂ in play");
+  assert.equal(await back.isDisabled(), true, "the title does not take ◂: it closes the app");
+  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem("lopda-dev:crossing")).game);
+  assert.equal(saved.round, 3, "the round is kept");
+  /* 选关 is the second item */
+  await p.waitForTimeout(350);
+  await press(p, "down");
+  await press(p, "a");
+  await until(p, () => frame.evaluate(() => game.phase === "pick"), "the picker");
+  assert.equal(await back.isDisabled(), false);
+  await back.click();
+  await until(p, () => frame.evaluate(() => game.phase === "title"), "the title after ◂ in the picker");
+  assert.deepEqual(errors, []);
+});

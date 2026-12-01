@@ -39,13 +39,16 @@ test("lao-zhang: A on the title waits for the saves, then continues the run on d
 function newRun() {
   const on = {}, saves = [];
   const pad = {
-    lang: "zh", spec: "lopda/1", on: (t, f) => { (on[t] = on[t] || []).push(f); }, off() {}, isDown: () => false,
+    lang: "zh", spec: "lopda/1", on: (t, f) => { (on[t] = on[t] || []).push(f); },
+    off: (t, f) => { const a = on[t] || []; if (a.indexOf(f) >= 0) a.splice(a.indexOf(f), 1); }, isDown: () => false,
+    guard() {},                                     /* runtime 1.9.0: the app may take ◂ */
     load: () => Promise.resolve(null), save: (k, v) => saves.push([k, v]), setSchema() {}, remove() {}, exit() {}, sfx() {},
     music: { play() {}, stop() {} }
   };
   const t = bootDom(APP, { pad, seed: 2 });
   const press = (b) => { (on.press || []).forEach((f) => f(b)); t.advance(20); };
-  return { t, press, saves };
+  const back = () => { (on.back || []).slice().forEach((f) => f()); t.advance(20); };
+  return { t, press, saves, on, back };
 }
 
 test("lao-zhang: START on the pause page resumes, wherever the cursor is (#344)", async () => {
@@ -67,4 +70,21 @@ test("lao-zhang: START on the pause page resumes, wherever the cursor is (#344)"
 test("lao-zhang: no canvas is drawn onto another canvas (Safari swaps red and blue on that path, #346)", () => {
   const code = readFileSync(APP, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   assert.doesNotMatch(code, /\.drawImage\(/, "use putImageData into the target canvas instead");
+});
+
+test("lao-zhang: ◂ pauses a level, ◂ again goes to the title, where ◂ closes the app (runtime 1.9.0)", async () => {
+  const { t, press, on, back } = newRun();
+  t.advance(20);
+  await settle();
+  t.advance(20);
+  assert.equal((on.back || []).length, 0, "the title does not take ◂");
+  press("a");                                       /* a new game: level 1 */
+  t.advance(500);
+  assert.equal(t.els.ov.hidden, true, "the game is playing");
+  assert.equal((on.back || []).length, 1, "a level takes ◂");
+  back();
+  assert.equal(t.els.ov.hidden, false, "◂ opened the pause page");
+  assert.match(String(t.els.ov.innerHTML), /resume/, "it is the pause page");
+  back();
+  assert.equal((on.back || []).length, 0, "◂ in the pause went to the title");
 });

@@ -772,14 +772,14 @@ LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicA
     if (screen === "title" && titleMenu && (b === "up" || b === "down" || b === "left" || b === "right" || b === "a" || b === "start")) titleMenu.press(b);
   });
   function showTitle() {
-    playing = false; dying = false; guard(false); MODE = "60"; screen = "title";
+    playing = false; dying = false; MODE = "60"; screen = "title"; leaveSync();
     showBests();
     document.getElementById("ov").classList.add("hide");
     titleMount();
     score = 0; combo = 0; setClock(60);
   }
   function showLevels() {
-    playing = false; dying = false; guard(false); screen = "levels";
+    playing = false; dying = false; screen = "levels"; leaveSync();
     titleUnmount();
     document.getElementById("ot").classList.remove("hide");
     document.getElementById("op").classList.add("hide");
@@ -797,7 +797,7 @@ LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicA
   }
   function refreshLevelList() { if (screen === "levels") showLevels(); }
   function showLevelCard() {
-    playing = false; dying = false; guard(false); screen = "card";
+    playing = false; dying = false; screen = "card"; leaveSync();
     document.getElementById("ot").classList.remove("hide");
     document.getElementById("op").classList.remove("hide");
     var data = LEVELS[levelNo - 1];
@@ -1093,15 +1093,18 @@ LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicA
     } else { combo = 0; PAD.sfx("miss"); }
   }
 
-  /* The mis-tap guard (runtime 1.9.0, SPEC.md 6.10): a round's score is only kept at its end, so while one is being
-     played the runtime's HOME must be held to leave; a tap shows the hint with TXT.guard under it. Every way out of
-     the round turns it off. Older runtimes have no PAD.guard and HOME leaves at once. */
-  var guardOn = false;
-  function guard(on) {
-    if (on === !!guardOn || typeof PAD === "undefined" || typeof PAD.guard !== "function") return;
-    guardOn = on;
-    PAD.guard(on ? TXT.guard : null);
+  /* ◂ and HOME (runtime 1.9.0, SPEC.md 6.10, UI.md 8.1), set by leaveSync() whenever the screen changes. During a
+     round HOME must be held (its score is only kept at its end), and the app does not take ◂, so the runtime wants
+     that held too: there is no pause menu to open. The title does not take ◂ either, so there it closes the app; on
+     every other screen (levels, the level card, the result) ◂ goes to the title. Older runtimes: nothing here. */
+  var guardOn = false, backOn = false;
+  function leaveSync() {
+    if (typeof PAD === "undefined" || typeof PAD.guard !== "function") return;
+    if (playing !== !!guardOn) { guardOn = playing; PAD.guard(playing ? TXT.guard : null); }
+    var want = !playing && screen !== "title";
+    if (want !== !!backOn) { backOn = want; if (want) PAD.on("back", onBack); else PAD.off("back", onBack); }
   }
+  function onBack() { if (!playing && screen !== "title") { PAD.sfx("tap"); transition(showTitle); } }
   function start(mode) {
     MODE = mode === "endless" ? "endless" : (mode === "level" ? "level" : "60");
     screen = "play";
@@ -1121,17 +1124,17 @@ LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicA
     document.getElementById("ot").classList.remove("hide");
     document.getElementById("op").classList.remove("hide");
     document.getElementById("ov").classList.add("hide");
-    playing = true; guard(true); PAD.sfx("ok");
+    playing = true; leaveSync(); PAD.sfx("ok");
   }
   function finish(reason) { transition(function () { finishScreen(reason); }); }
   function finishScreen(reason) {
     if (!playing) return;
-    playing = false; dying = false; guard(false);
+    playing = false; dying = false;
     var endNow = endedAt || performance.now();
     var elapsed = Math.max(0, Math.round((endNow - startAt) / 1000));
     var record;
     if (MODE === "level") {
-      screen = "tally";
+      screen = "tally"; leaveSync();
       var data = LEVELS[levelNo - 1], earned = starsFor(score, data.target), old = stars[levelNo - 1];
       record = !levelSaveProtected && earned > old;
       if (!levelSaveProtected && record) {
@@ -1147,7 +1150,7 @@ LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicA
       results.push({ label: TXT.levels, fn: function () { transition(showLevels); }, wide: true });
       setButtons(results);
     } else if (MODE === "60") {
-      screen = "tally";
+      screen = "tally"; leaveSync();
       record = score > best60;
       if (record) { best60 = score; PAD.save("best60", best60); }
       document.getElementById("op").innerHTML = tx("got", score) + "<br>" +
@@ -1155,7 +1158,7 @@ LoTitle.font({"name":"lopix12","cell":13,"line":14,"glyphs":{"0":"6:AAciimqyiicA
         (record || !best60 ? "" : tx("bestline", best60));
       $t("ot", record ? "record" : "over");
     } else {
-      screen = "tally";
+      screen = "tally"; leaveSync();
       var recScore = score > bestEndless, recTime = elapsed > bestEndlessTime && score > 0;
       record = recScore || recTime;
       if (recScore) { bestEndless = score; PAD.save("bestEndless", bestEndless); }

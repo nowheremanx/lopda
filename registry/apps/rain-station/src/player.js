@@ -156,8 +156,20 @@ function animate(dt) {
   }
 }
 
+/* The runtime's back key (runtime 1.9.0+, UI.md 8.1): on the title it is not taken, so it closes the app; while
+   the story reads it goes straight to the title. Every line is saved as it opens, so 继续 picks the story up where
+   it was and HOME needs no guard. */
+var backOn = false;
+function backTo(on) {
+  if (typeof PAD === "undefined" || typeof PAD.guard !== "function" || on === backOn) return;
+  backOn = on;
+  if (on) PAD.on("back", onBack); else PAD.off("back", onBack);
+}
+function onBack() { if (!titleOn) { game.sfx("tap"); game.go("title"); } }
+
 game.scene("play", {
   enter: function (saved) {
+    backTo(true);
     S = valid(saved) ? saved : fresh();
     view = "play"; titleOn = false; heard = undefined;
     game.musicStop();
@@ -334,6 +346,7 @@ function titleMount() {
 }
 game.scene("title", {
   enter: function () {
+    backTo(false);
     saved = null; loading = true; unreadable = false; newer = false; titleOn = true; heard = undefined;
     listen("title", { rain: 2 });
     titleMount();

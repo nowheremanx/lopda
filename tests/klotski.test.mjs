@@ -211,15 +211,17 @@ function fakePad(initial, lang) {
   const pad = {
     lang: lang || "zh",
     on(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
-    off() {},
+    off(type, fn) { const a = listeners[type] || []; if (a.indexOf(fn) >= 0) a.splice(a.indexOf(fn), 1); },
     isDown() { return false; },
+    guard() {},
     sfx() {},
     save(key, value) { data[key] = JSON.parse(JSON.stringify(value)); },
     load(key) { return Promise.resolve(key in data ? JSON.parse(JSON.stringify(data[key])) : null); },
     remove(key) { delete data[key]; }
   };
   return {
-    pad, data,
+    pad, data, listeners,
+    back() { (listeners.back || []).slice().forEach((fn) => fn()); },
     press(button) { (listeners.press || []).forEach((fn) => fn(button)); },
     release(button) { (listeners.release || []).forEach((fn) => fn(button)); }
   };
@@ -527,7 +529,7 @@ const LoGame = runScript("sdk/lo-game.js").LoGame;
 
 test("klotski app: asks lo-game for a fill screen with bands", () => {
   assert.match(read("registry/apps/klotski/src/game.js"), /LoGame\.create\(\{[^}]*fill: true, bands: paintBands/);
-  assert.match(read(APP_REL), /<script data-lo-title="0\.3\.0">/);
+  assert.match(read(APP_REL), /<script data-lo-title="0\.3\.\d+">/);
 });
 
 test("klotski app: the fitted stage covers all five phone sizes", async () => {
@@ -605,4 +607,19 @@ test("klotski bands: the table round the board, flat lacquer on calm screens", a
     table.ui = ui;
     assert.equal(calm(), true, `${ui} is calm`);
   }
+});
+
+test("klotski app: ◂ goes straight to the title from a board, where ◂ closes the app (runtime 1.9.0)", async () => {
+  const { app, pad } = await bootApp();
+  const K = app.ctx.get("window").KLOTSKI, game = app.ctx.get("game");
+  run(app, 3);
+  assert.equal((pad.listeners.back || []).length, 0, "the title does not take ◂");
+  assert.ok(K.open("k01"));
+  run(app, 40);
+  assert.equal((pad.listeners.back || []).length, 1, "a board takes ◂");
+  pad.back();
+  for (let i = 0; i < 6; i++) { run(app, 20); await settle(); }
+  assert.equal(game.top(), app.ctx.get("titleScene"), "◂ went to the title, not to the level list");
+  run(app, 2);
+  assert.equal((pad.listeners.back || []).length, 0, "where ◂ closes the app");
 });

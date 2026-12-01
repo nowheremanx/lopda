@@ -137,6 +137,23 @@ Contrast of the four tones against each other (WCAG contrast ratio):
 - A confirmation is a small in-app panel with two choices, the safe one selected first. Never `alert`/`confirm`.
 - Prefer a new screen to a crowded one. Two simple screens beat one screen with ten controls.
 
+### 8.1 ◂ and HOME: two levels (SPEC.md 6.10, decisions.md 91)
+
+Above the app the runtime draws ◂, and under the screen sits HOME. Every app with more than one screen does this:
+
+- **The main screen** is the one the app opens on: a game's title, a tool's first page. There the app does not listen to
+  `PAD.on("back")`, so ◂ closes the app.
+- **Any other screen** (a list, a page, a dialog, a result, settings, help): ◂ goes **straight back to the main screen**,
+  closing whatever is open on the way. Never one step at a time: that is B's job. Listen on every screen but the main
+  one, stop listening on the main one.
+- **Play that would be lost** (a level, a round, a match that is not saved yet): call `PAD.guard("one line")` for as long
+  as it lasts, so HOME must be held, and make ◂ open the game's own pause menu; ◂ again from that menu goes to the main
+  screen. A game without a pause menu stops listening during such play instead: the runtime then wants ◂ held like
+  HOME. Play that saves every step has no guard: ◂ goes to the main screen at once.
+- **Do not drop a key**: B, the app's own buttons and the title's items keep working. Older runtimes have no
+  `PAD.guard`; check `typeof PAD.guard === "function"` and change nothing there.
+- A learning app uses `LoLearn.leave` (LO-LEARN.md): its course map is the main screen, and a lesson asks first.
+
 ## 9. Tilt and the microphone (SPEC.md 6.4)
 
 - They are another way to play. Every screen also works with keys or touch, and the first screen says how to switch
@@ -185,9 +202,10 @@ Four tones and big pixels are the charm, not an excuse. The models to copy are L
 6. **One thing per screen**: the first screen shows the game or the tool, not a page of instructions. Teach in one line
    at the moment it matters (a hint the first time, the key legend of section 6), and put the rest behind a help key. Listen to `PAD.on("help")` as well, so the runtime's ⋯ menu opens the same help
    screen (SPEC.md 6.9).
-7. **One way back, and no lost progress**: an app with steps inside it listens to `PAD.on("back")`, so the runtime's ◂ is
-   its back key (as B), and drops its own top-left back or quit cross when the runtime has it; while a lesson or a level
-   is half done it calls `PAD.guard("...")`, so HOME must be held (SPEC.md 6.10). Guard only what a sudden exit loses.
+7. **One way back, and no lost progress**: an app with more than one screen listens to `PAD.on("back")` everywhere but
+   its main screen, so the runtime's ◂ goes straight back to the main screen (section 8.1), and drops its own top-left
+   back or quit cross when the runtime has it; while a lesson or a level is half done it calls `PAD.guard("...")`, so
+   HOME must be held, and ◂ opens the pause menu (SPEC.md 6.10). Guard only what a sudden exit loses.
 
 ## 12. Check before you submit
 

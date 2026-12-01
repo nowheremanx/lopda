@@ -279,7 +279,31 @@
     if (set.cur.i < 0) set.cur.i = 0;
     return { list: l, v: l[set.cur.i] };
   }
+  /* The runtime's back key (runtime 1.9.0+, UI.md 8.1). The chord page is the main screen: there ◂ is not taken, so it
+     closes the app (B keeps 1.5.2's way back to a progression list). From every page over it (the picker, the finder,
+     the progressions, a card's shapes or notes, help, the why page) ◂ closes them all at once, back to the chord. */
+  var backOn = false;
+  function backSync() {
+    if (typeof PAD.guard !== "function") return;
+    var want = !!(whyOpen || helpOpen || inUseOpen || shapesOpen || gl || fs || pick);
+    if (want === backOn) return;
+    backOn = want;
+    if (want) PAD.on("back", toChord); else PAD.off("back", toChord);
+  }
+  function toChord() {
+    if (whyOpen) { whyOpen = false; $("whyfull").classList.remove("open"); }
+    if (helpOpen) { helpOpen = false; $("help").classList.remove("open"); }
+    if (inUseOpen) { inUseOpen = false; $("inuse").classList.remove("open"); $("ibody").innerHTML = ""; }
+    if (shapesOpen) closeShapes(true);
+    if (gl) { stopSeq(); progs.classList.remove("open"); gl = null; gshown = []; }
+    if (fs) { finder.classList.remove("open"); fs = null; finderFromPicker = false; }
+    if (pick) { picker.classList.remove("open"); pick = null; }
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    sfx("tap");
+    show();
+  }
   function show() {
+    backSync();
     var cur = current(), c = chord(), Q = Chords.qual(c.q), v = cur.v, sv = set.view === "scale";
     /* in the improv view the footer steps through scales, and a chord with a single scale leaves both off (1.4.3) */
     var one = sv && modes().sc.list.length < 2;
@@ -372,8 +396,9 @@
     $("whyfull").querySelector(".body").scrollTop = 0;
     whyOpen = true;
     sfx("tap");
+    backSync();
   }
-  function closeWhy() { whyOpen = false; $("whyfull").classList.remove("open"); sfx("tap"); }
+  function closeWhy() { whyOpen = false; $("whyfull").classList.remove("open"); sfx("tap"); backSync(); }
   /* the help screen (1.5.3): opened from the picker's last row, one scrolling page of the terms the UI uses. The
      picker stays open behind it, so B (or 返回) goes back there and a second B closes the picker. */
   var helpOpen = false;
@@ -397,8 +422,9 @@
     $("help").classList.add("open");
     $("hbody").scrollTop = 0;
     sfx("tap");
+    backSync();
   }
-  function closeHelp() { helpOpen = false; $("help").classList.remove("open"); sfx("tap"); }
+  function closeHelp() { helpOpen = false; $("help").classList.remove("open"); sfx("tap"); backSync(); }
   $("phelp").addEventListener("click", openHelp);
   /* the runtime's ⋯ menu offers 说明 / Help while an app listens (runtime 1.8.0, SPEC.md 6.9); the picker's 说明 stays
      the way in on older runtimes. #help is the last screen, so it opens over whichever one is showing. */
@@ -579,6 +605,7 @@
     buildPicker();
     $("pmain").scrollTop = 0;
     sfx("tap");
+    backSync();
   }
   function closePicker() { picker.classList.remove("open"); pick = null; show(); }
   /* the bass row's keys (1.6.4): 无 then every pitch class but the root, in the row's own order; the root can never
@@ -739,6 +766,7 @@
     progs.classList.add("open");
     $("glist").scrollTop = 0;
     sfx("tap");
+    backSync();
   }
   function closeProgs() { stopSeq(); progs.classList.remove("open"); gl = null; gshown = []; show(); }
   /* back to the exact list a jumped chord came from: the original shape and voicing, its tonic filter and scroll */
@@ -889,12 +917,14 @@
     $("progshapes").classList.add("open");
     $("sbody").scrollTop = 0;
     sfx("tap");
+    backSync();
   }
   function closeShapes(quiet) {
     shapesOpen = false; shapeCard = -1;
     $("progshapes").classList.remove("open");
     $("sbody").innerHTML = "";
     if (quiet !== true) sfx("tap");
+    backSync();
   }
   function buildShapes() {
     var r = gshown[shapeCard], body = $("sbody");
@@ -945,12 +975,14 @@
     body.scrollTop = 0;
     inUseOpen = true;
     sfx("tap");
+    backSync();
   }
   function closeInUse() {
     inUseOpen = false;
     $("inuse").classList.remove("open");
     $("ibody").innerHTML = "";
     sfx("tap");
+    backSync();
   }
   $("iback").addEventListener("click", closeInUse);
   function focusProg(d) {
@@ -980,6 +1012,7 @@
     finder.classList.add("open");
     buildFinder();
     sfx("tap");
+    backSync();
   }
   function closeFinder() {
     finder.classList.remove("open"); fs = null;

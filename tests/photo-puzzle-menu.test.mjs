@@ -168,3 +168,42 @@ test("photo-puzzle: a key does not end lesson 4's demo; START leaves it and 继�
   a.press("right"); a.press("a");
   assert.deepEqual([a.P().lesson, a.P().lessonDone, a.P().moves], [3, false, 0], "再看一遍 starts lesson 4 again");
 });
+
+test("photo-puzzle: ◂ goes straight to the title from play and the menu, and is not taken on the title (UI.md 8.1)", async () => {
+  const on = {}, off = [];
+  const data = { game: { v: 1, n: 3, moves: 7, tiles: [0, 1, 2, 3, 8, 5, 6, 4, 7], src: "builtin", picKey: "lake", arcade: true, left: 30 } };
+  const pad = {
+    lang: "en", spec: "lopda/1", guard() {},
+    on: (t, f) => { (on[t] = on[t] || []).push(f); },
+    off: (t, f) => { off.push(t); if (on[t]) on[t] = on[t].filter((g) => g !== f); },
+    isDown: () => false,
+    load: (k) => Promise.resolve(k in data ? JSON.parse(JSON.stringify(data[k])) : null),
+    save: (k, v) => { data[k] = JSON.parse(JSON.stringify(v)); }, remove: (k) => { delete data[k]; }, exit() {}, sfx() {}
+  };
+  const t = bootDom(APP, { pad, seed: 4 });
+  const press = (b) => { (on.press || []).forEach((f) => f(b)); (on.release || []).forEach((f) => f(b)); t.advance(50); };
+  const back = () => { (on.back || []).forEach((f) => f()); t.advance(50); };
+  const P = () => t.get("window").PUZZLE.state();
+  await settle();
+  t.advance(1000);
+  assert.equal(P().screen, "title");
+  assert.equal((on.back || []).length, 0, "the title leaves ◂ to the runtime");
+  press("a");
+  t.advance(2000);
+  assert.equal(P().screen, "play");
+  assert.equal(on.back.length, 1, "play takes ◂");
+  t.advance(1000);
+  back();
+  assert.equal(P().screen, "title", "◂ in play goes to the title");
+  assert.equal(on.back.length, 0);
+  const left = data.game.left;
+  assert.ok(left < 30, `the fuse that burnt is saved (${left})`);
+  await settle();
+  press("a");
+  t.advance(2000);
+  assert.equal(P().screen, "play", "the run continues");
+  press("start");
+  assert.equal(P().screen, "menu");
+  back();
+  assert.equal(P().screen, "title", "◂ in the pause menu goes to the title, not back to play");
+});

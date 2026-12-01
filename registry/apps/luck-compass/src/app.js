@@ -821,6 +821,20 @@ function openSection(id) {
   game.go(id, null, { fade: false });
 }
 function backToCounter() { openSection("counter"); }
+/* The runtime's back key (runtime 1.9.0+, UI.md 8.1). The counter is the main screen: there ◂ is not taken, so it
+   closes the app. From a section, and from a panel or glossary over it, ◂ goes straight back to the counter. */
+var backOn = false;
+function backTo(on) {
+  if (typeof PAD === "undefined" || typeof PAD.guard !== "function" || on === backOn) return;
+  backOn = on;
+  if (on) PAD.on("back", onBack); else PAD.off("back", onBack);
+}
+function onBack() {
+  if (section === "counter") return;
+  panel = false; almanacGlossary = false; guaExplain = false;
+  sfx("tap");
+  backToCounter();
+}
 function sectionSummary(id) {
   syncSlipDate();
   if (id === "almanac") {
@@ -1669,22 +1683,22 @@ function drawGuaExplain(g) {
 }
 
 game.scene("counter", {
-  enter: function () { section = "counter"; syncMotion(); },
+  enter: function () { section = "counter"; backTo(false); syncMotion(); },
   update: updateCounter,
   draw: drawCounter
 });
 game.scene("fortune", {
-  enter: function () { section = "fortune"; slipScroll = 0; syncMotion(); },
+  enter: function () { section = "fortune"; backTo(true); slipScroll = 0; syncMotion(); },
   update: updateFortune,
   draw: drawFortune
 });
 game.scene("almanac", {
-  enter: function () { section = "almanac"; almanacScroll = 0; almanacScroller.offset = 0; syncMotion(); },
+  enter: function () { section = "almanac"; backTo(true); almanacScroll = 0; almanacScroller.offset = 0; syncMotion(); },
   update: updateAlmanac,
   draw: drawAlmanac
 });
 game.scene("compass", {
-  enter: function () { section = "compass"; syncMotion(); },
+  enter: function () { section = "compass"; backTo(true); syncMotion(); },
   update: function (dt) {
     if (game.pressed("b") && !panel) { backToCounter(); return; }
     update(dt);
@@ -1706,7 +1720,7 @@ game.scene("compass", {
   }
 });
 game.scene("hexagram", {
-  enter: function () { section = "hexagram"; guaScroll = 0; syncGuaDate(); syncMotion(); },
+  enter: function () { section = "hexagram"; backTo(true); guaScroll = 0; syncGuaDate(); syncMotion(); },
   update: updateHexagram,
   draw: function (g) { if (guaExplain) drawGuaExplain(g); else drawHexagram(g); }
 });

@@ -1274,7 +1274,12 @@ var guardBase=null,guardOn=null,guardT=0,realFight=false;function guardKey(map,c
 function guardSync(){if(typeof PAD==="undefined"||!PAD||typeof PAD.guard!=="function")return;var want=null;if(!ended&&(where==="battle"?realFight:where==="map"&&cur&&hero&&me)){if(where==="battle")want=true;else{if(game.time-guardT<0.5&&guardOn!==null)return;guardT=game.time;var now=guardKey(cur.id,hero.c,hero.r,me,flags);if(guardBase===null)guardBase=now;want=now!==guardBase;}
 }
 var text=want?titleText("上次存档后的进度会丢","Progress since the last save will be lost"):null;if(text!==guardOn){guardOn=text;PAD.guard(text);}
-}
+backTo(where==="map"?mapBack:where==="credits"||(where==="battle"&&!realFight)?toTitle:null);}
+var backFn=null;function onBack(){if(backFn)backFn();}
+function backTo(fn){if(!fn===!backFn){backFn=fn;return;}
+backFn=fn;if(fn)PAD.on("back",onBack);else PAD.off("back",onBack);}
+function toTitle(){if(where==="title")return;fm=null;game.sfx("tap");game.go("title",null,{to:LoGame.INK});}
+function mapBack(){if(where!=="map"||busy)return;if(!fm&&guardOn)fmOpen();else toTitle();}
 function doSave(){var p={v:1,map:cur.id,x:hero.c,y:hero.r,face:hero.face,hero:clone(me),flags:clone(flags)};lastSave=clone(p);runSave=clone(p);guardBase=guardKey(p.map,p.x,p.y,p.hero,p.flags);if(!saveLocked)game.save("progress",p);writeSeen();}
 async function saveStone(){busy=true;Snd.fx("save");await saySeq(STORY.save);Rules.rest(me);doSave();busy=false;}
 async function openChest(i){busy=true;var key=cur.id+":"+i,id=cur.def.chests[i];if(flags.opened[key])await game.say(STORY.chestEmpty);else{flags.opened[key]=1;me.items[id]=(me.items[id]||0)+1;Snd.fx("chest");await game.say(STORY.chest.replace("{item}",BATTLE.ITEMS[id].name));}
