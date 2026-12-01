@@ -147,7 +147,8 @@ Hard rules for index.html:
   one (the screen the app opens on), PAD.on("back", toMain) so the runtime's back arrow goes straight to the main
   screen; on the main screen PAD.off("back", toMain), so the arrow closes the app. While play would be lost if the
   app closed (a level or round not saved yet), PAD.guard("This round would be lost") makes HOME a hold, and the
-  arrow opens the pause menu instead; PAD.guard(null) as soon as nothing would be lost. Never guard a title, a list
+  arrow opens the pause menu instead (no pause menu: PAD.off("back") meanwhile, and the runtime wants the arrow
+  held too); PAD.guard(null) as soon as nothing would be lost. Never guard a title, a list
   or play that saves every step.
 - Pixel art: draw on a small canvas and scale it up with
   image-rendering: pixelated.

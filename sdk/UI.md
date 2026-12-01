@@ -147,9 +147,9 @@ Above the app the runtime draws ◂, and under the screen sits HOME. Every app w
   closing whatever is open on the way. Never one step at a time: that is B's job. Listen on every screen but the main
   one, stop listening on the main one.
 - **Play that would be lost** (a level, a round, a match that is not saved yet): call `PAD.guard("one line")` for as long
-  as it lasts, so HOME must be held, and make ◂ open the game's own pause menu (a game without one shows a small "leave
-  this game?" panel, the safe choice first). ◂ again from that menu goes to the main screen. Play that saves every step
-  has no guard: ◂ goes to the main screen at once.
+  as it lasts, so HOME must be held, and make ◂ open the game's own pause menu; ◂ again from that menu goes to the main
+  screen. A game without a pause menu stops listening during such play instead: the runtime then wants ◂ held like
+  HOME. Play that saves every step has no guard: ◂ goes to the main screen at once.
 - **Do not drop a key**: B, the app's own buttons and the title's items keep working. Older runtimes have no
   `PAD.guard`; check `typeof PAD.guard === "function"` and change nothing there.
 - A learning app uses `LoLearn.leave` (LO-LEARN.md): its course map is the main screen, and a lesson asks first.
