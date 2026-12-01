@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, readJSON, runScript } from "./helpers.mjs";
+import { strip } from "../tools/strip-js.mjs";
 
 const Layout = runScript("registry/apps/kana-cards/src/layout.js").KanaLayout;
 const SIZES = [[331, 359], [346, 518], [386, 606], [386, 650], [386, 738], [348, 323]];
@@ -66,7 +67,7 @@ test("layout: apply writes every size the stylesheet reads", () => {
 test("layout: the bundled page carries this same file", () => {
   const html = readFileSync(join(ROOT, "registry/apps/kana-cards/index.html"), "utf8");
   const src = readFileSync(join(ROOT, "registry/apps/kana-cards/src/layout.js"), "utf8");
-  assert.ok(html.includes(src.trim()), "the src block is filled into index.html");
+  assert.ok(html.includes(strip(src).trim()), "the src block is filled into index.html (stripped, decisions.md 87)");
    /* the 331 x 359 sizes are the stylesheet's defaults, for the first frame before fitLayout runs;
       307 is the width that stage really gets, so the first frame is already right */
   assert.match(html, /:root \{ --content: 307px; --cardw: 307px; --gap: 6px; --row: 44px;/);

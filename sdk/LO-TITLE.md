@@ -22,7 +22,7 @@ Use it for the title of a game or a story (two to five items). Long lists, round
    <script data-lo-title="0.3.1"></script>
    ```
 
-   `node tools/bundle-app.mjs registry/apps/<id>` fills it with the released copy and writes a `data-lo-font` block
+   `node tools/bundle-app.mjs registry/apps/<id>` fills it with the released copy (stripped of comments and spare whitespace) and writes a `data-lo-font` block
    with the lopix12 glyphs your app uses (one block feeds both lo-game and lo-title when an app has the two; it
    goes after whichever framework block comes later in the file). The checker accepts only unmodified released
    copies (`sdk/lo-title.versions.json`).

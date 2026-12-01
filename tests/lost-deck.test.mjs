@@ -247,8 +247,9 @@ test("lost-deck app: menus take a tap on their rows, the controls page takes A, 
   p.pad.on = (type, fn) => { (on[type] = on[type] || []).push(fn); };
   const app = boot(APP, { pad: p.pad, seed: 3 });
   await settle(); frames(app, 5);
-  /* lo-game keeps no scene names on the stack, so each scene is told by a word only its draw uses */
-  const MARK = { title: "drawStars(1 / 60, 0.25)", help: "Doors open", decks: "Marks {a}", brief: "A go", pause: "Restart deck", play: "drawGun", dead: "SIGNAL LOST" };
+  /* lo-game keeps no scene names on the stack, so each scene is told by a word only its draw uses (the bundled,
+     stripped code: no spaces round operators, decisions.md 87) */
+  const MARK = { title: "drawStars(1/60,0.25)", help: "Doors open", decks: "Marks {a}", brief: "A go", pause: "Restart deck", play: "drawGun", dead: "SIGNAL LOST" };
   const L = app.ctx.get("LD"), top = () => { const d = String(L.game.top().draw); return Object.keys(MARK).find((k) => d.includes(MARK[k])); };
   /* a scene change fades through promises, so the event loop has to turn between the frames */
   const run = async (n) => { for (let i = 0; i < n; i++) { frames(app, 1); await settle(); } };
