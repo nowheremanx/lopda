@@ -226,10 +226,12 @@ for (const [name, view, model] of CASES) {
 }
 
 /* the old models name their speakers in Latin letters: a Chinese name gets one more ink row under it since the
-   owner's iPhone found its letters touching the box (tests/lo-learn-tall.test.mjs), the one change on purpose */
+   owner's iPhone found its letters touching the box (tests/lo-learn-tall.test.mjs), the one change on purpose.
+   intro is left out on purpose too: a big lopix12 word that reached the card's speaker now takes a scale down
+   (tests/course-fit.test.mjs found "chicken" under the speaker); a big-font word (kana) is drawn as before */
 test("0.5.0: without the new fields every changed view draws exactly what the 0.4.0 copy drew", () => {
   assert.match(OLD_SRC, /lo-learn\.js 0\.4\.0/, "the fixture is the 0.4.0 block");
-  for (const size of SIZES) for (const [name, view, model] of CASES) {
+  for (const size of SIZES) for (const [name, view, model] of CASES.filter((c) => c[1] !== "intro")) {
     const where = name + " " + size.join("x");
     /* no document: both copies draw their bitmap letters, so the comparison is the whole picture */
     const old = surface(size[0], size[1], 2, undefined, undefined, OLD_SRC);

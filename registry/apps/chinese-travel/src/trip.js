@@ -71,11 +71,13 @@ var Trip = (function () {
       totalLine: totalText(b.total, l)
     };
   }
-  function drawReceipt(scr, picks) {
-    var b = bill(unitPicks(picks)), l = lang(), col = scr.column(), i;
+  function drawReceipt(scr, picks, at) {
+    var b = bill(unitPicks(picks)), l = lang(), col = scr.column(), i, o = at || {};
     var rows = b.items.length;
-    var h = rows * 15 + 28;
-    var card = { x: col.x - 2, y: scr.H - 4 - h, w: col.w + 4, h: h };
+    var h = rows * 15 + 28, y0 = scr.H - 4 - h;
+    /* never over the speech box: at the foot when it is clear of the box, else over the picture */
+    if (isFinite(o.boxBottom) && y0 < o.boxBottom + 4) y0 = Math.max(28, o.boxTop - 4 - h);
+    var card = { x: col.x - 2, y: y0, w: col.w + 4, h: h };
     var x = card.x + 6, w = card.w - 12, y = card.y + 6;
     scr.cover(card.x, card.y, card.w, card.h);
     scr.card(card);

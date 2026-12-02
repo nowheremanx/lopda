@@ -143,14 +143,18 @@ test("0.5.0 scenePlan on the smallest stage keeps every key on the screen", () =
   }
 });
 
-test("0.5.0 scenePlan: the picture never goes while the body has room, and the block is centred", () => {
+test("0.5.0 scenePlan: the picture gives way only to keep every line whole, and the block is centred", () => {
   for (const size of [[331, 359], [390, 844], [430, 932]]) {
     const s = surface(size[0], size[1]);
     const V = s.L.views, ui = s.ui;
     /* a lesson whose tallest lines and three two-line answers do not fit the smallest body */
     const screens = [{ line: LONG, choices: [] }, { line: LONG, choices: CHOICES }, { line: SHORT, choices: CHOICES }];
     const plan = V.scenePlan(ui, screens, PIC);
-    assert.ok(plan.band >= 48 && plan.band <= 96, size.join("x") + ": at least 48 rows of picture: " + plan.band);
+    /* 48 rows of picture at least, unless that would cut a line: words before pictures (owner, 2026-12-02), so a
+       lesson too long for the smallest stage keeps a thinner band, or none, and every line whole */
+    const bodyH = ui.H - 4 - 28;
+    const rest = plan.block - plan.band - (plan.band ? 1 : 0);
+    assert.ok(plan.band <= 96 && (plan.band >= 48 || 48 + 1 + rest > bodyH), size.join("x") + ": at least 48 rows of picture, unless they would cut a line: " + plan.band + ", " + plan.block);
     const bottom = ui.H - 4;
     if (plan.top + plan.block <= bottom) {
       const above = plan.top - 28, below = bottom - (plan.top + plan.block);
@@ -163,7 +167,7 @@ test("0.5.0 scenePlan: the picture never goes while the body has room, and the b
     assert.ok(bandTop >= 28, size.join("x") + ": the band starts under the top bar: " + bandTop);
     let ink = 0;
     for (let y = bandTop; y < bandTop + plan.band; y++) for (let x = 0; x < ui.W; x++) if (s.tone(x, y) === 1) ink++;
-    assert.ok(ink > 100, size.join("x") + ": the picture is there: " + ink + " dark pixels");
+    if (plan.band) assert.ok(ink > 100, size.join("x") + ": the picture is there: " + ink + " dark pixels");
   }
 });
 
