@@ -836,22 +836,22 @@
       ],
       "version": "1.0.0",
       "released": "2026-12-01",
-      "description": "跟着一趟上海之旅学中文：先打拼音底子，再学点菜、扫码买单和奶茶，0 单元和 4 单元先上。",
+      "description": "跟着一趟上海之旅学中文：先打拼音底子，再从落地、坐地铁、住酒店、吃饭、购物一路学到景点和遇到麻烦。",
       "i18n": {
         "zh": {
           "name": "中文·旅游篇",
-          "description": "跟着一趟上海之旅学中文：先打拼音底子，再学点菜、扫码买单和奶茶，0 单元和 4 单元先上。"
+          "description": "跟着一趟上海之旅学中文：先打拼音底子，再从落地、坐地铁、住酒店、吃饭、购物一路学到景点和遇到麻烦。"
         },
         "en": {
           "name": "CN Trip",
-          "description": "Chinese for a first Shanghai trip: pinyin and eating out, units 0 and 4 so far."
+          "description": "Chinese for a Shanghai trip: pinyin, metro, hotel, food, shops and getting help."
         }
       },
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/chinese-travel/index.html",
-      "sha256": "16d76c89a53056ca3be7394081df1345c9d11da5ee91fc1d5e46db5a9623856e",
-      "bytes": 441259
+      "sha256": "65639e0e4f25b3799403150e9212dc3d788179e66f98fa9b9fad593c68396103",
+      "bytes": 468333
     },
     {
       "spec": "lopda/1",
