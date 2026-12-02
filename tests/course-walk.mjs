@@ -147,7 +147,7 @@ export function installWalker() {
       const id = "n" + stop.n;
       if (!showStop(id) || !tap(id)) throw new Error("stop " + id + " never showed");
       out.stops++;
-      let wrong = false, dragDir = 1;
+      let wrong = false, dragDir = 1, boardChecked = false;
       for (let i = 0; i < 400; i++) {
         const s = step("lesson " + stop.id + " " + st().step + " " + (st().phase || ""));
         if (s.screen !== "run") break;
@@ -159,6 +159,16 @@ export function installWalker() {
              apart to be tapped on the smallest stage, and the keys are drawn either way) */
           out.board++;
           if (out.board > 40 * o.lessons.length) throw new Error("the board never finished");
+          /* a cell half scrolled out still takes a tap, and its row then comes wholly into view (owner, 2026-12-02:
+             such a cell did nothing on the iPhone). Checked once per board, on the first partial cell. */
+          const part = s.warm.matched === 0 && !boardChecked ? tg().find((t) => /^[LR]\d+$/.test(t.id) && t.partial) : null;
+          if (part) {
+            boardChecked = true;
+            const sc0 = s.warm.scroll;
+            tap(part.id);
+            const s2 = st();
+            if (s2.warm.scroll === sc0) out.problems.push({ where: "lesson " + stop.id + " warm board", s: part.id, lost: "a half-shown match cell did not scroll into view on a tap", screen: [innerWidth, innerHeight] });
+          }
           key("x");
           continue;
         }
@@ -181,6 +191,10 @@ export function installWalker() {
           const ex = s.ex;
           if (s.phase === "fb") { tap("next"); continue; }
           if (!ex) throw new Error("a drill with no exercise");
+          /* a question by ear always shows its way out (the "can't listen now" key), while a voice can speak */
+          if ((!s.phase || s.phase === "ask") && ex.autoSay && !ex.big && s.voice && !s.noAudio && !tg().some((t) => t.id === "noaudio")) {
+            out.problems.push({ where: "lesson " + stop.id + " drill " + ex.type, s: ex.say || ex.type, lost: "a listening question with no skip key", screen: [innerWidth, innerHeight] });
+          }
           if (!wrong && ex.view === "pick" && (ex.options || []).length > 1) {
             wrong = true; tap("opt" + ((ex.answer + 1) % ex.options.length)); continue;
           }

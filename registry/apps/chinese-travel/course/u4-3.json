@@ -20,6 +20,19 @@
       "en": "Excuse me, the check please!",
       "gap": [
         "买单"
+      ],
+      "wrong": [
+        {
+          "zh": "服务员，买菜！",
+          "py": "Fúwùyuán, mǎi cài!",
+          "en": "Excuse me, groceries!",
+          "oops": {
+            "who": "waiter",
+            "zh": "买菜？我们是饭店呀！",
+            "py": "Mǎi cài? Wǒmen shì fàndiàn ya!",
+            "en": "Groceries? This is a restaurant!"
+          }
+        }
       ]
     },
     {

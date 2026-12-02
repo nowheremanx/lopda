@@ -2,8 +2,8 @@
   "id": "u0-1",
   "unit": 0,
   "title": {
-    "zh": "你好、谢谢",
-    "en": "Hello and thanks"
+    "zh": "四个声调",
+    "en": "The four tones"
   },
   "scene": "park",
   "cast": {
@@ -40,37 +40,38 @@
     },
     {
       "who": "auntie",
-      "zh": "你是美国人吗？",
-      "py": "Nǐ shì Měiguórén ma?",
-      "en": "Are you American?"
+      "zh": "喝茶吗？",
+      "py": "Hē chá ma?",
+      "en": "Some tea?"
     },
     {
       "who": "you",
-      "zh": "对，我是美国人。",
-      "py": "Duì, wǒ shì Měiguórén.",
-      "en": "Yes, I'm American.",
+      "zh": "好，我要茶！",
+      "py": "Hǎo, wǒ yào chá!",
+      "en": "Yes, I'd like tea!",
       "gap": [
-        "美国人"
+        "茶"
       ],
       "wrong": [
         {
-          "zh": "对，我是米饭。",
-          "py": "Duì, wǒ shì mǐfàn.",
-          "en": "Yes, I'm rice.",
+          "zh": "好，我要叉！",
+          "py": "Hǎo, wǒ yào chā!",
+          "en": "Yes, I'd like a fork!",
           "oops": {
             "who": "auntie",
-            "zh": "米饭？哈哈，你是美国人吧！",
-            "py": "Mǐfàn? Hāhā, nǐ shì Měiguórén ba!",
-            "en": "Rice? Ha, you mean American!"
+            "zh": "叉？叉子不能喝！是茶！",
+            "py": "Chā? Chāzi bù néng hē! Shì chá!",
+            "en": "A fork? You can't drink a fork! It's chá!"
           }
         }
       ]
     },
     {
       "who": "auntie",
-      "zh": "欢迎来上海！",
-      "py": "Huānyíng lái Shànghǎi!",
-      "en": "Welcome to Shanghai!"
+      "zh": "给你！",
+      "py": "Gěi nǐ!",
+      "en": "Here you go!",
+      "act": "tea"
     },
     {
       "who": "you",
@@ -93,9 +94,9 @@
     },
     {
       "who": "auntie",
-      "zh": "不客气！再见！",
-      "py": "Bú kèqi! Zàijiàn!",
-      "en": "You're welcome! Bye!"
+      "zh": "不客气！欢迎来上海！",
+      "py": "Bú kèqi! Huānyíng lái Shànghǎi!",
+      "en": "You're welcome! Welcome to Shanghai!"
     },
     {
       "who": "you",
@@ -112,47 +113,47 @@
       "line": 0
     },
     {
-      "zh": "你是美国人吗？",
-      "py": "Nǐ shì Měiguórén ma?",
-      "en": "Are you American?",
+      "zh": "喝茶吗？",
+      "py": "Hē chá ma?",
+      "en": "Some tea?",
       "line": 2
+    },
+    {
+      "zh": "好，我要茶！",
+      "py": "Hǎo, wǒ yào chá!",
+      "en": "Yes, I'd like tea!",
+      "line": 3
     },
     {
       "zh": "谢谢！",
       "py": "Xièxie!",
       "en": "Thank you!",
       "line": 5
-    },
-    {
-      "zh": "不客气！再见！",
-      "py": "Bú kèqi! Zàijiàn!",
-      "en": "You're welcome! Bye!",
-      "line": 6
     }
   ],
   "teach": [
     {
-      "zh": "妈",
-      "py": "mā",
-      "en": "mom",
+      "zh": "喝",
+      "py": "hē",
+      "en": "tone 1: high, flat",
       "hook": "laaa"
     },
     {
-      "zh": "麻",
-      "py": "má",
-      "en": "hemp",
+      "zh": "茶",
+      "py": "chá",
+      "en": "tone 2: rises",
       "hook": "What?"
     },
     {
-      "zh": "马",
-      "py": "mǎ",
-      "en": "horse",
+      "zh": "好",
+      "py": "hǎo",
+      "en": "tone 3: dips",
       "hook": "Uh-oh"
     },
     {
-      "zh": "骂",
-      "py": "mà",
-      "en": "scold",
+      "zh": "要",
+      "py": "yào",
+      "en": "tone 4: drops",
       "hook": "No!"
     },
     {
@@ -169,26 +170,42 @@
     }
   ],
   "tip": {
-    "zh": "普通话有四个声调加一个轻声，同一个音换个声调就是另一个词（mā 妈 / mǎ 马）。",
-    "en": "Mandarin has four tones and a neutral tone. The same sound in another tone is another word: mā 妈, mǎ 马.",
+    "zh": "普通话有四个声调。同一个音换个声调，就是另一个词：汤 tāng 是 soup，糖 táng 是 sugar。",
+    "en": "Mandarin has four tones. The same sound in another tone is another word: tāng 汤 is soup, táng 糖 is sugar.",
     "src": "https://en.wikipedia.org/wiki/Standard_Chinese_phonology"
   },
   "drill": [
     {
       "type": "tone",
-      "char": "马"
+      "char": "茶"
     },
     {
       "type": "tone",
-      "char": "妈"
+      "char": "要"
     },
     {
       "type": "tone",
-      "char": "骂"
+      "char": "喝"
     },
     {
       "type": "tone",
-      "char": "麻"
+      "char": "好"
+    },
+    {
+      "type": "pair",
+      "say": "糖",
+      "words": [
+        {
+          "zh": "汤",
+          "py": "tāng",
+          "en": "soup"
+        },
+        {
+          "zh": "糖",
+          "py": "táng",
+          "en": "sugar"
+        }
+      ]
     },
     {
       "type": "meaning",

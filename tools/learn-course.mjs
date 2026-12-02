@@ -71,6 +71,10 @@
 // picks[pick] = value. A line, and every item of a serve `show`, may carry `if` ({pick: value}): it plays or
 // shows only when the notebook holds that value, and the pick must be set by an earlier line of the same lesson.
 //
+//   - also its tone pair, {type: "pair", say: "糖", words: [{zh: "汤", py: "tāng", en: "soup"}, {zh: "糖", ...}]}: two
+//     to four words that differ in tone, one Han character each with a one-syllable py and an English gloss; `say`
+//     is one of them (the one the phone says).
+//
 // Usage: node tools/learn-course.mjs <appDir> [--check]
 //   --check   check only, write nothing; exit 1 when src/course-data.js or course/ids.json is not what a run
 //             would write.
@@ -91,7 +95,7 @@ const TONES = new Set(["31,42,20", "74,90,50", "125,138,88", "163,173,126"]);   
 const DRILL_TYPES = new Set(["meaning", "english", "fill", "order", "listen"]);
 /* a zh course's own exercise type (sdk/LO-COURSE.md ext.drills): hear a character, pick its tone. The tool
    cannot build it, so it only checks that the item names the character and no line of the dialogue */
-const ZH_DRILL_TYPES = new Set(["tone"]);
+const ZH_DRILL_TYPES = new Set(["tone", "pair"]);
 const FREE_NAMES = new Set(["tip", "menu"]);
 /* the dishes a scene line may name by pick key; a literal dish is {"item": "<name>"} from Scenes.dishes.
    A zh course's 蔬菜 menu writes "side", the colleague of starter and dessert */
@@ -1084,6 +1088,21 @@ function checkDrill(ctx, wordList) {
       /* a course may bring its own exercise type (ext.drills): the Chinese course's tone question */
       if (!ctx.zh || !ZH_DRILL_TYPES.has(d.type)) {
         fail(ctx.file, ctx.id, `${where}.type`, `"${d.type}" is not one of ${[...DRILL_TYPES].join(", ")}`);
+        return;
+      }
+      if (d.type === "pair") {
+        /* a tone pair: words that sound alike but for the tone, the phone says one, the learner picks it */
+        const ws = Array.isArray(d.words) ? d.words : [];
+        if (ws.length < 2 || ws.length > 4) fail(ctx.file, ctx.id, `${where}.words`, "a tone pair names two to four words");
+        ws.forEach((w, j) => {
+          const ww = `${where}.words[${j}]`;
+          if (!isObj(w) || typeof w.zh !== "string" || !/^[\u4e00-\u9fff]$/.test(w.zh)) { fail(ctx.file, ctx.id, `${ww}.zh`, "one Han character"); return; }
+          if (typeof w.py !== "string" || !w.py) { fail(ctx.file, ctx.id, `${ww}.py`, "needs its pinyin"); return; }
+          if (checkPySyllables(ctx, `${ww}.py`, w.py).count !== 1) fail(ctx.file, ctx.id, `${ww}.py`, "one syllable");
+          if (typeof w.en !== "string" || !w.en) fail(ctx.file, ctx.id, `${ww}.en`, "needs its English");
+        });
+        if (!ws.some((w) => isObj(w) && w.zh === d.say)) fail(ctx.file, ctx.id, `${where}.say`, "must be one of the pair's words");
+        if (d.line !== undefined || d.word !== undefined) fail(ctx.file, ctx.id, where, "a tone pair names its own words, not a line or a word");
         return;
       }
       if (typeof d.char !== "string" || !/^[\u4e00-\u9fff]{1,2}$/.test(d.char)) {

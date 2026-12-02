@@ -344,6 +344,15 @@ optional; when none is set, each screen draws exactly what 0.4.0 drew, pixel for
 
 `match` takes no reading field. A field absent, empty or an empty string is the 0.4.0 path for that part of the screen.
 
+**Small additions (0.5.0, owner's iPhone test 2026-12-02).**
+
+| view | field / change | what it does |
+| --- | --- | --- |
+| `intro` | `m.skip` (a label) | a Skip key shares the Continue row, a third of it on the left (target `skip`), so the card keeps its whole height |
+| `pick` | `m.earKey` | the way out of a question by ear (`noaudio`) is drawn as a framed key, not an underlined word |
+| `match` | partial targets (with `boardFit`) | a cell partly scrolled out is a target on the part in view (`partial: true`), not only a wholly shown one; the app scrolls its row into view on the tap |
+| `fill`, `build` | tile widths | a two-line tile leaves `fineWrap`'s own margin, so a reading is never wrapped and half lost; a word or reading a key has no rows for is reported to the fit guard |
+
 **One picture band and one speech box per lesson.** `scene` worked its picture band out from the line it was drawing,
 so the picture changed height and the box and the keys moved up and down between two lines of one lesson. Three pure
 calls work a lesson's numbers out once, and the views draw them:
@@ -352,7 +361,7 @@ calls work a lesson's numbers out once, and the views draw them:
 | --- | --- |
 | `views.sceneNeed(s, line, choices)` | the rows that line needs: its speech box (`sceneBox`), its keys and the gap between them (4 with no keys, 6 with) |
 | `views.sceneBox(s, line, choices)` | the rows its speech box alone needs: the name strip (15), the target's two lines at most (13 each, 13 at least), the reading (11 each), the gloss (13 each, and none when keys ask what to say), and the 4 rows under them; a box with no sentence at all is its name strip alone (17) |
-| `views.scenePlan(s, screens, pic)` | one lesson's `{band, boxH, keysY, keyH, top, block}` for this screen size. `screens` is `[{line, choices}]`, every screen the lesson draws with `scene()`; `pic` is its picture `{w, h}` or `null`. `band = clamp(body height - (the tallest box + the tallest keys) - 8, 0, pic.h)` but never under `min(48, pic.h)` while the body has 120 rows (the picture is the lesson), and 0 under 24 rows; `boxH` is the tallest box; the rows a tall screen leaves go to the keys first (up to 30 each) and then equally above and below the block. A scene line never shows the answer bar, so no room is kept for it |
+| `views.scenePlan(s, screens, pic)` | one lesson's `{band, boxH, keysY, keyH, top, block}` for this screen size. `screens` is `[{line, choices}]`, every screen the lesson draws with `scene()`; `pic` is its picture `{w, h}` or `null`. `band = clamp(body height - (the tallest box + the tallest keys) - 8, 0, pic.h)` but never under `min(48, pic.h)` while the body has 120 rows (the picture is the lesson), and 0 under `min(48, pic.h)` rows (a thinner band is a sliver with the speech box on the faces: whole picture, a crop of at least 48 rows, or none; the fit guard reports a thinner one); `boxH` is the tallest box; the rows a tall screen leaves go to the keys first (up to 30 each) and then equally above and below the block. A scene line never shows the answer bar, so no room is kept for it |
 
 `scene` and `reply` take that plan as `m.layout`, `{band, boxH, keysY, keyH?, block}` (`keysY` and the rest are absolute
 LCD rows; `keyH` is a one-line key's height, 20 or 22 as today when absent). The band, the box and the keys' row then stay

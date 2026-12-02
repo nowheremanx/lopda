@@ -83,8 +83,11 @@
           "oops": {
             "who": "kid",
             "zh": "四四？……哦，谢谢！哈哈。",
-            "py": "Sì sì? ...O, xièxie! Hāhā.",
-            "en": "Four four? ...Oh, thanks! Haha."
+            "py": "Sì sì? ...Ò, xièxie! Hāhā.",
+            "en": "Four four? ...Oh, thanks! Haha.",
+            "read": {
+              "哦": "ò"
+            }
           }
         }
       ]
@@ -132,7 +135,8 @@
     {
       "zh": "谢谢",
       "py": "xièxie",
-      "en": "thanks"
+      "en": "thanks",
+      "hook": "shyeh-shyeh"
     },
     {
       "zh": "吃",
@@ -156,7 +160,7 @@
       "zh": "再见",
       "py": "zàijiàn",
       "en": "bye",
-      "hook": "ds"
+      "hook": "dzai jyen"
     }
   ],
   "tip": {

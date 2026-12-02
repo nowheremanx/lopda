@@ -91,7 +91,7 @@ test("course: eight lessons, unit 0 before the trip's unit 4, each in its own sc
       for (const o of line.options || []) if (o.act) assert.ok(actOf(l).includes(o.act), l.id + " option act " + o.act);
     }
   }
-  const titles = { "u0-1": "你好、谢谢", "u0-2": "难发的音", "u0-3": "数字和价钱", "u0-4": "救命十句",
+  const titles = { "u0-1": "四个声调", "u0-2": "难发的音", "u0-3": "数字和价钱", "u0-4": "救命十句",
     "u4-1": "早点摊", "u4-2": "小笼包馆点菜", "u4-3": "扫码买单", "u4-4": "奶茶店" };
   for (const id of Object.keys(titles)) assert.equal(LESSON[id].title.zh, titles[id], id + "'s title");
 });
@@ -271,25 +271,29 @@ test("menus: 饮料/点心/蔬菜 write drink/main/side, and 4-2's serve line la
 test("drill: the tone question asks the four syllables and checks the character's own", () => {
   const lesson = LESSON["u0-1"];
   const tones = plain(Drill.build(lesson, 3)).filter((ex) => ex.type === "tone");
-  assert.equal(tones.length, 4, "four tone questions, as the content asks");
-  const chars = ["妈", "麻", "马", "骂"];
-  const pinyin = ["mā", "má", "mǎ", "mà"];
+  assert.equal(tones.length, 4, "four tone questions, one per tone (owner 12-02: travel words, not ma ma ma ma)");
+  /* 喝 hē, 茶 chá, 好 hǎo, 要 yào: one word the trip uses in each tone */
+  const right = { "喝": "hē", "茶": "chá", "好": "hǎo", "要": "yào" };
   const seen = new Set();
   for (const ex of tones) {
     assert.equal(ex.view, "pick", "a tone question is a pick");
     assert.equal(ex.ask, "askTone", "it asks for the tone");
-    assert.ok(chars.includes(ex.big), "it shows the character: " + ex.big);
+    assert.ok(right[ex.big], "it shows the character: " + ex.big);
     assert.equal(ex.say, ex.big, "the phone says the character");
     assert.equal(ex.autoSay, true, "on show, without a tap");
     assert.equal(ex.options.length, 4);
-    assert.deepEqual(ex.options.map((o) => o.text), pinyin, "mā, má, mǎ, mà in tone order");
-    assert.equal(ex.options[ex.answer].text, pinyin[chars.indexOf(ex.big)], ex.big + "'s own tone is the right key");
+    /* the same syllable in tones 1 to 4, in tone order */
+    const base = right[ex.big].normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    assert.deepEqual(ex.options.map((o) => o.text.normalize("NFD").replace(/[\u0300-\u036f]/g, "")), [base, base, base, base]);
+    assert.deepEqual(ex.options.map((o) => o.text.normalize("NFD").match(/[\u0304\u0301\u030C\u0300]/)[0]),
+      ["\u0304", "\u0301", "\u030C", "\u0300"], "tones 1 to 4 in order");
+    assert.equal(ex.options[ex.answer].text, right[ex.big], ex.big + "'s own tone is the right key");
     assert.equal(plain(LoLearn.ex.check(ex, ex.answer)).ok, true);
     assert.equal(plain(LoLearn.ex.check(ex, (ex.answer + 1) % 4)).ok, false);
-    /* the keys are the teach card's own reading with each tone, not a table of their own */
     const card = lesson.teach.find((t) => t.zh === ex.big);
     assert.ok(card, ex.big + " was a teaching card");
     assert.equal(ex.options[ex.answer].text, card.py, ex.big + "'s right key is its card's reading");
+    assert.match(card.en, /^tone [1-4]: /, ex.big + "'s card names its tone, so the match board pairs a word with its tone");
     seen.add(ex.big);
   }
   assert.equal(seen.size, 4, "all four characters were asked");
@@ -297,14 +301,49 @@ test("drill: the tone question asks the four syllables and checks the character'
   assert.equal(again.type, "tone");
   assert.equal(again.big, tones[0].big);
   assert.equal(plain(LoLearn.ex.check(again, again.answer)).ok, true);
-  /* the drill items are the content's order: 4 tone questions, then a meaning, then a listen */
-  assert.deepEqual(lesson.drill.map((d) => d.type), ["tone", "tone", "tone", "tone", "meaning", "listen"]);
+  /* no 妈 麻 马 骂 and no "hemp" anywhere in the lesson */
+  assert.ok(!/[麻骂]|hemp/.test(JSON.stringify(lesson)), "the ma/hemp set is gone");
+  assert.deepEqual(lesson.drill.map((d) => d.type), ["tone", "tone", "tone", "tone", "pair", "meaning", "listen"]);
+});
+
+test("drill: the tone pair says one of 汤 tāng / 糖 táng and keys each with hanzi, English and pinyin", () => {
+  const lesson = LESSON["u0-1"];
+  const pair = plain(Drill.build(lesson, 5)).find((ex) => ex.type === "pair");
+  assert.ok(pair, "0-1 asks a tone pair");
+  assert.equal(pair.view, "pick");
+  assert.equal(pair.say, "糖", "the phone says táng");
+  assert.equal(pair.big, "", "by ear: the card shows no answer");
+  assert.equal(pair.quietBig, "táng", "with no voice, the said word's pinyin");
+  assert.deepEqual(pair.options.map((o) => [o.text, o.py]), [["汤 soup", "tāng"], ["糖 sugar", "táng"]]);
+  assert.equal(pair.options[pair.answer].py, "táng");
+  assert.equal(plain(LoLearn.ex.check(pair, pair.answer)).ok, true);
+  assert.equal(plain(LoLearn.ex.check(pair, 1 - pair.answer)).ok, false);
+});
+
+test("drill: every key with hanzi carries its pinyin, in every lesson and every seed (one alignment for all)", () => {
+  const han = /[\u4e00-\u9fff]/;
+  for (const lesson of LESSONS) {
+    for (const seed of [1, 2, 3, 5, 8, 13]) {
+      for (const ex of plain(Drill.build(lesson, seed))) {
+        for (const o of ex.options || []) {
+          if (han.test(o.text)) assert.ok(o.py, lesson.id + " " + ex.type + ": the key " + o.text + " shows its pinyin");
+        }
+        /* a pick's keys are all read or none (a mix lays some keys out centred and some left-aligned) */
+        if (ex.view === "pick" && (ex.options || []).some((o) => o.py)) {
+          for (const o of ex.options) assert.ok(o.py, lesson.id + " " + ex.type + ": every key has a reading when one has");
+        }
+        if (Array.isArray(ex.tiles) && ex.tilesPy) {
+          ex.tiles.forEach((t, i) => { if (han.test(t)) assert.ok(ex.tilesPy[i], lesson.id + " " + ex.type + ": tile " + t + " has its pinyin"); });
+        }
+      }
+    }
+  }
 });
 
 /* ---------- the drill ---------- */
 
 function rightAnswer(ex) {
-  if (ex.type === "meaning" || ex.type === "english" || ex.type === "listen" || ex.type === "tone") return ex.answer;
+  if (ex.type === "meaning" || ex.type === "english" || ex.type === "listen" || ex.type === "tone" || ex.type === "pair") return ex.answer;
   if (ex.type === "fill") {
     const used = new Set();
     return ex.gapWords.map((g) => {
@@ -352,7 +391,7 @@ test("drill: every lesson builds every question, and each one checks a right and
     assert.equal(s.misses().length, 1);
     assert.equal(plain(s.misses()[0]).type, first.type);
   }
-  for (const type of ["meaning", "english", "fill", "order", "listen", "tone"]) {
+  for (const type of ["meaning", "english", "fill", "order", "listen", "tone", "pair"]) {
     assert.ok(kinds.has(type), "the course asks a " + type + " question");
   }
 });

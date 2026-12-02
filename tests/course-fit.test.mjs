@@ -28,7 +28,9 @@ before(async () => {
 });
 after(async () => { await browser?.close(); srv?.close(); });
 
-const STAGES = [[331, 359], [390, 844], [430, 932]];
+/* the stages the runtime really gives an app (sdk/UI.md): an iPhone SE with and without the chin pad, a 6.1" iPhone
+   and a Pro Max. The course apps run without the pad, so 346 x 650 is the owner's own screen; 331 x 359 is the floor */
+const STAGES = [[331, 359], [331, 473], [346, 650], [386, 738]];
 const APPS = [{ id: "english-travel", hook: "__et" }, { id: "chinese-travel", hook: "__ct" }];
 
 /* every app, stage and UI language: the walk, and what it found */

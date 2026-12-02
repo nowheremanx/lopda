@@ -28,12 +28,15 @@
         {
           "zh": "二位。",
           "py": "Èr wèi.",
-          "en": "Two (of people).",
+          "en": "Two.",
           "oops": {
             "who": "waiter",
             "zh": "二位？……哦，两位！这边请。",
-            "py": "Èr wèi? ...O, liǎng wèi! Zhèbiān qǐng.",
-            "en": "\"Er wei\"? ...Oh, two! This way."
+            "py": "Èr wèi? ...Ò, liǎng wèi! Zhèbiān qǐng.",
+            "en": "\"Er wei\"? ...Oh, two! This way.",
+            "read": {
+              "哦": "ò"
+            }
           }
         }
       ]
@@ -173,8 +176,11 @@
           "oops": {
             "who": "waiter",
             "zh": "糖？蘸小笼包？……哦，醋！给你。",
-            "py": "Táng? Zhàn xiǎolóngbāo? ...O, cù! Gěi nǐ.",
-            "en": "Sugar? For dumplings? ...Oh, vinegar! Here."
+            "py": "Táng? Zhàn xiǎolóngbāo? ...Ò, cù! Gěi nǐ.",
+            "en": "Sugar? For dumplings? ...Oh, vinegar! Here.",
+            "read": {
+              "哦": "ò"
+            }
           }
         }
       ]

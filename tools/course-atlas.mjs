@@ -2,7 +2,7 @@
 // the board, every line, a wrong key, the drill, the photo card), at the smallest stage and a tall phone side by
 // side, so a person reviews content and pictures, not layout. Problems the fit guard found are listed in red under
 // the screen they were on. The sheets are for review only: never commit them.
-//   node tools/course-atlas.mjs <app-id> [--out=dir] [--lang=en|zh] [--only=u0-1,u4-2] [--stages=331x359,390x844]
+//   node tools/course-atlas.mjs <app-id> [--out=dir] [--lang=en|zh] [--only=u0-1,u4-2] [--stages=331x359,346x650]
 // Needs Playwright (as tests/course-fit.test.mjs does).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -19,7 +19,7 @@ const app = { id, hook: args.hook || HOOKS[id] || "__et" };
 const lang = args.lang || "en";
 const out = resolve(args.out || join("tmp-atlas", id + "-" + lang));
 const only = args.only ? String(args.only).split(",") : null;
-const stages = String(args.stages || "331x359,390x844").split(",").map((s) => s.split("x").map(Number));
+const stages = String(args.stages || "331x359,346x650").split(",").map((s) => s.split("x").map(Number));
 mkdirSync(out, { recursive: true });
 
 const pw = await import("playwright");

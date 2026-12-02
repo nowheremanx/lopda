@@ -9,26 +9,29 @@
 
 ## 0 单元：拼音打底
 
-### 0-1 你好、谢谢（四个声调）· 场景：公园，晨练的阿姨
+### 0-1 四个声调 · 场景：公园，晨练的阿姨请你喝茶
+
+改版（owner 2026-12-02）：原来的 妈麻马骂 + "hemp" 让人觉得在背怪词，不像在学声调。现在四个声调各配一个旅途里真要说的字，
+场景就是用这四个字的一段对话；配对题把字和它的声调配在一起。
 
 | 谁 | 汉字 | 拼音 | English | 备注 |
 |---|---|---|---|---|
 | 阿姨 | 你好！ | Nǐ hǎo! | Hello! | |
 | 你 | 你好！ | Nǐ hǎo! | Hello! | 错：再见！ → 阿姨：再见？我们刚见面呀！（Bye? We just met!） |
-| 阿姨 | 你是美国人吗？ | Nǐ shì Měiguórén ma? | Are you American? | |
-| 你 | 对，我是美国人。 | Duì, wǒ shì Měiguórén. | Yes, I'm American. | 空：美国人；错：对，我是米饭。 → 阿姨：米饭？哈哈，你是美国人吧！（Rice? Ha, you mean American!） |
-| 阿姨 | 欢迎来上海！ | Huānyíng lái Shànghǎi! | Welcome to Shanghai! | |
+| 阿姨 | 喝茶吗？ | Hē chá ma? | Some tea? | |
+| 你 | 好，我要茶！ | Hǎo, wǒ yào chá! | Yes, I'd like tea! | 空：茶；错：好，我要叉！（chā，叉子）→ 阿姨：叉？叉子不能喝！是茶！（A fork? You can't drink a fork! It's chá!）声调错了意思就变 |
+| 阿姨 | 给你！ | Gěi nǐ! | Here you go! | 动作：递一杯茶（凳子上是她的保温壶） |
 | 你 | 谢谢！ | Xièxie! | Thank you! | 错：不客气！ → 阿姨：哈哈，这句该我说！（Ha, that's my line!） |
-| 阿姨 | 不客气！再见！ | Bú kèqi! Zàijiàn! | You're welcome! Bye! | |
+| 阿姨 | 不客气！欢迎来上海！ | Bú kèqi! Huānyíng lái Shànghǎi! | You're welcome! Welcome to Shanghai! | |
 | 你 | 再见！ | Zàijiàn! | Bye! | |
 
-热身教卡：先四张声调卡，再四张词卡。
-- 妈 mā（1 声，像唱歌拖长 "laaa"，又高又平）· 麻 má（2 声，像惊讶地问 "What?"）· 马 mǎ（3 声，像 "Uh-oh"，先往下再上来）·
-  骂 mà（4 声，像喊 "No!"，一下砸下去）。只听不学意思，卡上写 mom / hemp / horse / scold。
-- 你好 nǐ hǎo（hello，像 "knee how"）· 谢谢 xièxie（thanks，像 "shyeh-shyeh"）· 再见 zàijiàn（bye，像 "dzai jyen"）·
-  不客气 bú kèqi（you're welcome，像 "boo kuh-chee"）
-- 练习：4 道"听一个音，选声调"（妈麻马骂打乱）+ 意思题 + 听力题。
-- 小知识：普通话有四个声调加一个轻声，同一个音换个声调就是另一个词（mā 妈 / mǎ 马）。
+热身教卡（卡上的英文就是声调，所以配对题是"字 ↔ 声调"）：
+- 喝 hē（tone 1: high, flat，像唱歌拖长 "laaa"）· 茶 chá（tone 2: rises，像惊讶地问 "What?"）·
+  好 hǎo（tone 3: dips，像 "Uh-oh"）· 要 yào（tone 4: drops，像喊 "No!"）
+- 你好 nǐ hǎo（hello，像 "knee how"）· 谢谢 xièxie（thanks，像 "shyeh-shyeh"）
+- 练习：4 道"听一个字，选声调"（茶、要、喝、好，选项是同一个音的四个声调）+ 1 道声调对比"汤 tāng / 糖 táng"
+  （手机念 táng，选 糖 sugar；没声音时显示 táng，看声调符号选）+ 意思题 + 听力题。
+- 小知识：普通话有四个声调。同一个音换个声调，就是另一个词：汤 tāng 是 soup，糖 táng 是 sugar。
   来源 https://en.wikipedia.org/wiki/Standard_Chinese_phonology
 
 ### 0-2 难发的音（x q zh ch sh c z ü）· 场景：弄堂口，一个小孩
@@ -40,7 +43,7 @@
 | 小孩 | 外滩在那边。 | Wàitān zài nàbiān. | The Bund is that way. | |
 | 你 | 谢谢你！ | Xièxie nǐ! | Thank you! | |
 | 小孩 | 你要吃糖吗？ | Nǐ yào chī táng ma? | Want a candy? | |
-| 你 | 好呀，谢谢！ | Hǎo ya, xièxie! | Sure, thanks! | 换：不用了，谢谢。 Bú yòng le, xièxie.（No, thanks.）；错：好呀，四四！ → 小孩：四四？……哦，谢谢！哈哈。（Four four? ...Oh, thanks! Haha.） |
+| 你 | 好呀，谢谢！ | Hǎo ya, xièxie! | Sure, thanks! | 换：不用了，谢谢。 Bú yòng le, xièxie.（No, thanks.）；错：好呀，四四！ → 小孩：四四？……哦，谢谢！哈哈。（Sì sì? ...Ò, xièxie! Hāhā. 哦 读 ò；Four four? ...Oh, thanks! Haha.） |
 | 小孩 | 再见！ | Zàijiàn! | Bye! | |
 
 热身教卡（每个难音一张，配英语近音）：
@@ -109,7 +112,7 @@
 | 谁 | 汉字 | 拼音 | English | 备注 |
 |---|---|---|---|---|
 | 服务员 | 你好！几位？ | Nǐ hǎo! Jǐ wèi? | Hi! How many? | |
-| 你 | 两位。 | Liǎng wèi. | Two, please. | 错：二位。 → 服务员：二位？……哦，两位！这边请。（"Er wei"? ...Oh, two! This way.） |
+| 你 | 两位。 | Liǎng wèi. | Two, please. | 错：二位。（Two.）→ 服务员：二位？……哦，两位！这边请。（Èr wèi? ...Ò, liǎng wèi! 哦 读 ò；"Er wei"? ...Oh, two! This way.） |
 | 服务员 | 这边请。这是菜单。 | Zhèbiān qǐng. Zhè shì càidān. | This way. Here's the menu. | 动作：菜单 |
 | 服务员 | 喝点什么？ | Hē diǎn shénme? | Something to drink? | |
 | 你 | 【菜单：饮料】 | | Drinks | 茶 → 来一壶茶。Lái yì hú chá.（10 块）· 可乐 → 来一瓶可乐。Lái yì píng kělè.（6 块）· 不用 → 不用了，谢谢。Bú yòng le, xièxie. |
