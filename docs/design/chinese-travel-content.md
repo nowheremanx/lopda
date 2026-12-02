@@ -119,7 +119,7 @@
 | 你 | 【菜单：蔬菜】 | | Greens | 炒青菜 → 再来一个炒青菜。Zài lái yí ge chǎo qīngcài.（18 块）· 不要了 → 不要了，就这些。Bú yào le, jiù zhèxiē. |
 | 场景 | 上菜 | | | 桌上是点了的东西 |
 | 你 | 可以给我一点醋吗？ | Kěyǐ gěi wǒ yìdiǎn cù ma? | Could I have some vinegar? | 空：醋；错：可以给我一点糖吗？ → 服务员：糖？蘸小笼包？……哦，醋！给你。（Sugar? For dumplings? ...Oh, vinegar! Here.） |
-| 服务员 | 给你。小心，里面的汤很烫。 | Gěi nǐ. Xiǎoxīn, lǐmiàn de tāng hěn tàng. | Here. Careful, the soup inside is very hot. | |
+| 服务员 | 给你。小心，里面的汤很烫。 | Gěi nǐ. Xiǎoxīn, lǐmiàn de tāng hěn tàng. | Here. The soup inside is hot! | |
 | 你 | 很好吃，谢谢！ | Hěn hǎochī, xièxie! | It's delicious, thanks! | 错：很好看，谢谢！ → 服务员：好看？……也好吃吧？（Pretty? ...Tasty too, I hope?） |
 
 教卡：几位 jǐ wèi（how many people）· 两位 liǎng wèi（two people）· 菜单 càidān（menu）· 小笼包 xiǎolóngbāo
