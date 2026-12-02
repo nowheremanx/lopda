@@ -408,9 +408,13 @@ test("chinese-travel: 4-4 plays through to its photo card at 331 x 359", { skip,
 });
 
 test("chinese-travel: \"can't listen now\" skips the listening question, it does not become a fill", { skip, timeout: 180000 }, async (t) => {
-  const { p, frame, errors } = await open(t, 331, 359);
+  const { p, errors } = await open(t, 331, 359);
   const seeded = await seed(p, seedDoc(["u4-1"]));
-  if (!(await state(seeded)).voice) { t.skip("no Chinese voice on this machine"); return; }
+  /* a voice that always answers, so the listening question is asked on every machine (CI has no zh voice) */
+  await seeded.evaluate(() => {
+    PAD.say = function () { return Promise.resolve("done"); };
+    PAD.say.languages = ["zh"];
+  });
   await openFromTitle(seeded, "learn");
   await tapStop(seeded, stopOf("u4-2"));
   let before = null, after = null, skipped = false;
