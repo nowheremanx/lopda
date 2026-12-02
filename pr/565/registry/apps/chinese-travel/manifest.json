@@ -5,15 +5,15 @@
   "glyph": "中",
   "category": "education",
   "version": "1.0.0",
-  "description": "跟着一趟上海之旅学中文：先打拼音底子，再学点菜、扫码买单和奶茶，0 单元和 4 单元先上。",
+  "description": "跟着一趟上海之旅学中文：先打拼音底子，再从落地、坐地铁、住酒店、吃饭、购物一路学到景点和遇到麻烦。",
   "i18n": {
     "zh": {
       "name": "中文·旅游篇",
-      "description": "跟着一趟上海之旅学中文：先打拼音底子，再学点菜、扫码买单和奶茶，0 单元和 4 单元先上。"
+      "description": "跟着一趟上海之旅学中文：先打拼音底子，再从落地、坐地铁、住酒店、吃饭、购物一路学到景点和遇到麻烦。"
     },
     "en": {
       "name": "CN Trip",
-      "description": "Chinese for a first Shanghai trip: pinyin and eating out, units 0 and 4 so far."
+      "description": "Chinese for a Shanghai trip: pinyin, metro, hotel, food, shops and getting help."
     }
   },
   "author": "Haowei Wu",

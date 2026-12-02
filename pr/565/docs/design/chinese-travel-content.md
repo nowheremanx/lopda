@@ -481,6 +481,77 @@
 - 小知识：中国衣服的尺码一般比美国小一号，买的时候可以挑大一号的试试。
   来源 https://www.thelist.com/628604/clothing-sizes-in-china-vs-us-how-to-figure-out-your-size
 
+## 6 单元：景点和麻烦（对照英语课 6 单元，2026-12-02 Claude 写）
+
+### 6-1 景点买票 · Garden tickets
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 售票员 | 您好，要几张票？ | Nín hǎo, yào jǐ zhāng piào? | Hello, how many tickets? |  |
+| 你 | 一张成人票。 | Yì zhāng chéngrén piào. | One adult ticket. | 空：成人；错：一张儿童票。（One child ticket.）→ 售票员：儿童票？您比我还高！（A child's ticket? You're taller than me!） |
+| 售票员 | 请出示护照。买票要实名。 | Qǐng chūshì hùzhào. Mǎi piào yào shímíng. | Passport, please. Tickets need ID. | 动作：passport |
+| 你 | 给你。 | Gěi nǐ. | Here you are. | 错：我没带。（I didn't bring it.）→ 售票员：没带护照？那今天进不去哦！（No passport? Then you can't go in today!）；动作：passport |
+| 售票员 | 一共四十块。 | Yígòng sìshí kuài. | That's 40 yuan. | 动作：ticket |
+| 你 | 几点关门？ | Jǐ diǎn guānmén? | What time do you close? | 空：关门；错：几点开饭？（What time is dinner?）→ 售票员：开饭？这是园子，不是饭店！（Dinner? It's a garden, not a diner!）；动作：ticket |
+| 售票员 | 下午五点。里面人多，看好包。 | Xiàwǔ wǔ diǎn. Lǐmiàn rén duō, kān hǎo bāo. | Five o'clock. It's busy, mind your bag. | 动作：ticket |
+| 你 | 好的，谢谢！ | Hǎo de, xièxie! | OK, thanks! | 动作：in |
+
+教卡：票 piào（ticket，像 "pyow"） · 成人 chéngrén（adult） · 护照 hùzhào（passport，像 "hoo jow"） · 实名 shímíng（in your real name） · 关门 guānmén（close）
+- 小知识：中国的很多景点买票要实名，外国游客买票和进门都要带护照。豫园就是这样。
+  来源 https://www.thechinajourney.com/do-you-need-a-passport-for-yu-garden/
+
+### 6-2 药店 · The pharmacy
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 药剂师 | 你好，哪里不舒服？ | Nǐ hǎo, nǎlǐ bù shūfu? | Hi, what seems to be wrong? |  |
+| 你 | 我头疼。 | Wǒ tóuténg. | I have a headache. | 换：我肚子疼。 Wǒ dùzi téng.（I have a stomachache.）；错：我头发疼。（My hair hurts.）→ 药剂师：头发疼？是头疼吧？（Your hair hurts? You mean your head?） |
+| 药剂师 | 疼了多久了？ | Téng le duōjiǔ le? | How long has it hurt? |  |
+| 你 | 从今天早上开始。 | Cóng jīntiān zǎoshang kāishǐ. | Since this morning. |  |
+| 药剂师 | 吃这个药，一天三次，一次一片。 | Chī zhège yào, yì tiān sān cì, yí cì yí piàn. | Take this: one pill, three times a day. | 动作：pills |
+| 你 | 饭前吃还是饭后吃？ | Fàn qián chī háishi fàn hòu chī? | Before or after meals? | 空：饭后；错：饭前吃还是饭后睡？（Eat before, or sleep after meals?）→ 药剂师：睡？我是说吃药！（Sleep? I mean the pills!）；动作：pills |
+| 药剂师 | 饭后吃。多喝热水！ | Fàn hòu chī. Duō hē rè shuǐ! | After. And drink lots of hot water! | 动作：pills |
+| 你 | 谢谢，多少钱？ | Xièxie, duōshao qián? | Thanks. How much? | 动作：bag |
+
+教卡：不舒服 bù shūfu（unwell，像 "boo shoo-foo"） · 头疼 tóuténg（headache） · 肚子 dùzi（belly，像 "doo-dzuh"） · 药 yào（medicine，像 "yow"） · 一天三次 yì tiān sān cì（3 times daily）
+- 小知识：药店可以直接买感冒药、过敏药这类非处方药；抗生素等很多药要医生的处方。
+  来源 https://english.shanghai.gov.cn/en-Healthcare/20240110/67fc990ef85c4543a213b7e3755c9427.html
+
+### 6-3 手机丢了 · Lost phone
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 你 | 你好，我的手机丢了。 | Nǐ hǎo, wǒ de shǒujī diū le. | Hi, I've lost my phone. | 空：手机；错：你好，我的手丢了。（Hi, I've lost my hand.）→ 工作人员：手？您的手不是在这儿吗？（Your hand? Isn't it right there?） |
+| 工作人员 | 别着急。在哪儿丢的？ | Bié zháojí. Zài nǎr diū de? | Don't worry. Where did you lose it? |  |
+| 你 | 在二号线上，大概十点。 | Zài èr hào xiàn shang, dàgài shí diǎn. | On Line 2, around ten. |  |
+| 工作人员 | 什么样的手机？ | Shénme yàng de shǒujī? | What does it look like? |  |
+| 你 | 黑色的。 | Hēisè de. | A black one. | 换：白色的。 Báisè de.（A white one.）；错：好吃的。（A tasty one.）→ 工作人员：好吃？手机可不能吃！（Tasty? You can't eat a phone!） |
+| 工作人员 | 我查一下。 | Wǒ chá yíxià. | Let me check. | 动作：search |
+| 工作人员 | 是这个吗？ | Shì zhège ma? | Is this it? | 动作：phone |
+| 你 | 是我的！太感谢了！ | Shì wǒ de! Tài gǎnxiè le! | That's mine! Thank you so much! | 动作：phone |
+| 工作人员 | 请在这里签个字。 | Qǐng zài zhèlǐ qiān ge zì. | Please sign here. | 动作：sign |
+
+教卡：手机 shǒujī（mobile phone，像 "show jee"） · 丢 diū（lose，像 "dyo"） · 别着急 bié zháojí（don't worry） · 黑色 hēisè（black） · 签字 qiān zì（sign your name）
+- 小知识：上海的 12345 市民热线 24 小时都有人接，除了中文还能说英语等 18 种外语。
+  来源 https://english.shanghai.gov.cn/en/20231223/7b8359d283634bd99b4e7a2c5a89314c.html
+
+### 6-4 问警察 · Asking the police
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 你 | 您好，我迷路了。 | Nín hǎo, wǒ mílù le. | Hello, I'm lost. | 空：迷路；错：您好，我很迷人。（Hello, I'm very charming.）→ 警察：迷人？……您是迷路了吧？（Charming? ...You mean you're lost?） |
+| 警察 | 你要去哪儿？ | Nǐ yào qù nǎr? | Where are you going? |  |
+| 你 | 我的酒店，在南京东路。 | Wǒ de jiǔdiàn, zài Nánjīng Dōng Lù. | My hotel, on East Nanjing Road. |  |
+| 警察 | 往前走，过两个路口，左转。 | Wǎng qián zǒu, guò liǎng ge lùkǒu, zuǒ zhuǎn. | Go straight, two blocks, then left. | 动作：point |
+| 你 | 能在地图上指一下吗？ | Néng zài dìtú shang zhǐ yíxià ma? | Can you show me on the map? | 空：地图；错：能在地上指一下吗？（Can you point at the ground?）→ 警察：地上？……您是说地图吧？（The ground? ...You mean the map?）；动作：map |
+| 警察 | 你看，我们在这儿，酒店在这儿。 | Nǐ kàn, wǒmen zài zhèr, jiǔdiàn zài zhèr. | Look, we're here, and your hotel's here. | 动作：map |
+| 你 | 明白了！谢谢您！ | Míngbai le! Xièxie nín! | Got it! Thank you! | 动作：map |
+| 警察 | 不客气，注意安全！ | Bú kèqi, zhùyì ānquán! | You're welcome. Stay safe! |  |
+
+教卡：迷路 mílù（lost (your way)，像 "me loo"） · 警察 jǐngchá（police officer） · 路口 lùkǒu（crossing） · 地图 dìtú（map） · 明白 míngbai（understand，像 "ming bye"）
+- 小知识：中国的报警电话是 110，急救是 120，火警是 119。
+  来源 https://english.shanghai.gov.cn/en-EmergencyNumbers/20240104/8eec5a3d2b864187af8f383cc6b94ae5.html
+
 ## 写的时候拿不准、请 owner 看的
 
 1. 错句的笑点会不会太傻（米饭、扫地、奶奶、去北京）？目标是让美国人记住一个真实的易错点，而不是讲冷笑话。
@@ -493,3 +564,5 @@
 7. 来源不是官方的几条：外滩亮灯时间（travelchinaguide）、讲价从一半开始（Wendy Wu Tours 博客）、
    衣服尺码小一号（The List）、火车实名（trip.com）。owner 觉得哪条不放心就删掉那条小知识。
 8. 错句的笑点里有几处和前面的课呼应（叉 / 茶、包 / 包子、茶叶蛋去便利店、自来水），看会不会太绕。
+9. 6-1 豫园门票 40 块、下午五点关门是剧情里的数，没有官方来源（豫园旺季淡季票价和开放时间会变）。
+   6-1 小知识（景点买票要护照）的来源是第三方网站 thechinajourney，不是官方。
