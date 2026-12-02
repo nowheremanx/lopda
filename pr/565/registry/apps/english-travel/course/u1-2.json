@@ -126,6 +126,10 @@
    "act": "blanket"
   },
   {
+   "who": "scene",
+   "act": "flight"
+  },
+  {
    "who": "attendant",
    "en": "We're landing soon.",
    "zh": "我们快降落了。",
@@ -171,7 +175,7 @@
   {
    "en": "We're landing soon.",
    "zh": "我们快降落了。",
-   "line": 7
+   "line": 8
   }
  ],
  "teach": [
@@ -208,7 +212,7 @@
   },
   {
    "type": "meaning",
-   "line": 7
+   "line": 8
   },
   {
    "type": "english",

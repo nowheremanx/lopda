@@ -285,12 +285,44 @@
     p.box(hx, hy - 2, 7, 9, PAPER);
   }
 
+  /* the cutscene before the landing: the plane crossing a bright sky, its clouds drifting under it. The beat's own
+     clock moves them (lo-course plays an act with no words for about two seconds). */
+  function flight(p, t) {
+    var c = Math.max(0, t || 0), i, x, y, w, k, drift = Math.round(c / 55) % 220;
+    p.rect(0, 0, 160, 96, PAPER);
+    p.dither(0, 0, 160, 16, MID, 3);                   /* haze over the high sky */
+    p.dither(0, 78, 160, 18, MID, 2);                  /* and under the wing */
+    p.disc(136, 15, 9, MID); p.disc(136, 15, 7, PAPER);
+    /* three clouds, flat-bottomed heaps of paper over a mid shadow, drifting left */
+    for (i = 0; i < 3; i++) {
+      x = 24 + i * 54 - drift;
+      while (x < -40) x += 220;
+      y = 34 + i * 20;
+      w = 26 + i * 6;
+      ellipse(p, x, y, 13 + i * 3, 4, MID);
+      ellipse(p, x - 6, y - 3, 8 + i * 2, 4, PAPER);
+      ellipse(p, x + 6, y - 4, 8 + i * 2, 4, PAPER);
+      ellipse(p, x, y - 6, 6 + i, 3, PAPER);
+    }
+    /* the plane, a little higher and further along as the beat plays */
+    x = 40 + Math.round(c / 140); y = 46 - Math.round(c / 260);
+    p.dither(x - 26, y + 2, 22, 2, MID, 2);            /* its trail */
+    p.rect(x, y, 44, 6, INK);                          /* the fuselage */
+    p.rect(x + 44, y + 1, 5, 4, INK);                  /* the nose */
+    p.rect(x, y + 4, 44, 2, DARK);
+    for (k = 8; k < 34; k += 5) p.dot(x + k, y + 2, PAPER);   /* the windows */
+    p.rect(x - 7, y - 7, 3, 9, INK); p.rect(x - 4, y - 4, 4, 6, INK);   /* the tail fin */
+    p.rect(x + 10, y + 6, 15, 3, MID); p.rect(x + 16, y + 9, 10, 3, MID); p.rect(x + 22, y + 12, 5, 2, MID);
+    p.rect(x + 14, y - 2, 11, 2, MID);                 /* the far wing, above the body */
+  }
+
   var plane = {
-    acts: ["cart", "blanket", "landing", "serve"],
+    acts: ["cart", "blanket", "landing", "flight", "serve"],
     draw: function (g, t, st) {
       var p = S.pen(g), s = st || {}, picks = s.picks || {}, a = s.act || "";
       var meal = pickOf(picks, "meal-plane", "chicken"), drink = pickOf(picks, "drink-plane", "water");
       var b;
+      if (a === "flight") { flight(p, t); return; }
       if (a === "serve") { trayTable(p); K.serveDraw(p, s.show || [], t, picks); return; }
 
       p.rect(0, 0, 160, 96, PAPER);
