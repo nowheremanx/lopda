@@ -1204,19 +1204,25 @@ var LoLearn = (function () {
       var fh = r.h - 2, sunk = st && st.down ? 2 : 0, fy = r.y + sunk;
       var inner = st && isFinite(st.pad) ? Math.max(2, Math.floor(st.pad / 2)) : 5;
       var fg = st && st.primary ? s.PAPER : st && st.off ? s.MID : s.INK;
-      var txt = s.fineWrap(String(text || ""), r.w - 2 * inner, s.READ.hanzi).slice(0, 2);
-      var rd = s.fineWrap(String(py || ""), r.w - 2 * inner, s.READ.py).slice(0, 2);
+      var txtAll = s.fineWrap(String(text || ""), r.w - 2 * inner, s.READ.hanzi), txt = txtAll.slice(0, 2);
+      var rdAll = s.fineWrap(String(py || ""), r.w - 2 * inner, s.READ.py), rd = rdAll.slice(0, 2);
       var contentH = txt.length * s.READ.hanzi + rd.length * s.READ.py;
-      var y = fy + Math.max(0, Math.floor((fh - contentH) / 2)), x = r.x + inner, i;
+      var y = fy + Math.max(0, Math.floor((fh - contentH) / 2)), x = r.x + inner, i, shownT = 0, shownR = 0;
       for (i = 0; i < txt.length; i++) {
         if (y + s.READ.hanzi > fy + fh) break;
         s.fineText(txt[i], x, y, fg, s.READ.hanzi);
-        y += s.READ.hanzi;
+        y += s.READ.hanzi; shownT++;
       }
       for (i = 0; i < rd.length; i++) {
         if (y + s.READ.py > fy + fh) break;
         s.fineText(rd[i], x, y, st && st.primary ? s.PAPER : s.DARK, s.READ.py);
-        y += s.READ.py;
+        y += s.READ.py; shownR++;
+      }
+      /* a line of the word or its reading the key had no rows for is text lost: the fit guard hears of it (a tile
+         whose reading wrapped used to drop the rest silently) */
+      if (s.fitLost) {
+        if (shownT < txtAll.length) s.fitLost(String(text || ""), "no room");
+        if (shownR < rdAll.length) s.fitLost(String(py || ""), "no room");
       }
       if (st && st.right && fh >= 16) s.cover(r.x + r.w - 15, fy + 4, 10, 8);
       if (st && st.wrong) s.cover(r.x + 3, fy + Math.floor(fh / 2), r.w - 6, 1);
@@ -1350,12 +1356,15 @@ var LoLearn = (function () {
     /* a question by ear's way out: the "tap to hear" word and the learner's key under it, both inside the card
        (the key is a target the app may answer; the view only draws it). The word is lifted for a short card so the
        two never overlap. */
-    function noAudioKey(s, card, T) {
-      var w = Math.min(card.w - 8, s.measure(T.noAudio, 1) + 12);
-      var r = { x: card.x + Math.floor((card.w - w) / 2), y: card.y + card.h - 22, w: w, h: 20 };
+    function noAudioKey(s, card, T, asKey) {
+      var w = Math.min(card.w - 8, s.measure(T.noAudio, 1) + (asKey ? 16 : 12));
+      var r = { x: card.x + Math.floor((card.w - w) / 2), y: card.y + card.h - (asKey ? 24 : 22), w: w, h: 20 };
       var wy = card.y + Math.floor((card.h - 13) / 2) - 7;
-      if (wy + 13 > r.y) wy = r.y - 13;
+      if (wy + (asKey ? 15 : 13) > r.y) wy = r.y - (asKey ? 15 : 13);
       s.center(T.hearWord || "", card.x, card.w, wy, s.INK, 1);
+      /* m.earKey (0.5.0): a real key, framed like Skip, so the way out of a listening question is seen as one
+         (owner, 2026-12-02: an underlined word read as no skip at all); without it, 0.4.0's underlined word */
+      if (asKey) { s.button(r, s.clip(T.noAudio, w - 8, 1), {}); return r; }
       s.center(s.clip(T.noAudio, w - 8, 1), r.x, r.w, r.y + 3, s.DARK, 1);
       s.rect(r.x + 6, r.y + 15, w - 12, 1, s.DARK);
       return r;
@@ -1370,7 +1379,9 @@ var LoLearn = (function () {
           pureW = s.measure(String(labels[i] === undefined ? "" : labels[i]), 1);
           if (labels[i] !== undefined && String(labels[i]) !== "") pureW = Math.max(pureW, s.fineMeasure(String(labels[i]), s.READ.hanzi));
           if (pys[i] !== undefined && String(pys[i]) !== "") pureW = Math.max(pureW, s.fineMeasure(String(pys[i]), s.READ.py));
-          tw = Math.min(areaW, Math.ceil(pureW) + padv);
+          /* fineWrap keeps a safety margin inside the width it is given (fineRoomOf): the tile leaves that room too,
+             or a reading as wide as the tile wraps and its second half is lost ("táng" drawn as "tán") */
+          tw = Math.min(areaW, Math.ceil(pureW) + Math.max(3, Math.ceil(pureW * 0.08) + 1) + padv);
         } else tw = Math.min(areaW, s.measure(String(labels[i]), 1) + padv);
         if (row.length && w + gap + tw > areaW) { rows.push({ items: row, w: w }); row = []; w = 0; }
         row.push({ i: i, w: tw });
@@ -1473,11 +1484,17 @@ var LoLearn = (function () {
       var a = body(s, true);
       a.y += ask(s, a, T.newWord); a.h -= 17;
       var r = { x: a.x, y: a.y, w: a.w, h: a.h - 4 };
-      /* m.skipRoom (0.5.0): the app puts a Skip key over the Continue key, so the card stops above it */
-      if (m.skipRoom) r.h = Math.min(r.h, s.H - s.bottomGap() - 22 - 26 - 4 - r.y);
       bigCard(s, r, ex.big, ex.small, m.voice, ex.py, ex.hook);
       out.push({ id: "hear", r: r });
       var key = { x: a.x, y: s.H - s.bottomGap() - 22, w: a.w, h: 22 };
+      /* m.skip (0.5.0): a Skip key shares the Continue row, a third of it on the left, so the card keeps its
+         whole height (a Skip key stacked above Continue shrank the first card's big word to the small size) */
+      if (m.skip) {
+        var sw = Math.max(60, Math.floor(a.w / 3)), sk = { x: a.x, y: key.y, w: sw, h: 22 };
+        key = { x: a.x + sw + 5, y: key.y, w: a.w - sw - 5, h: 22 };
+        s.button(sk, String(m.skip), { focus: focusOn(m, "skip") });
+        out.push({ id: "skip", r: sk });
+      }
       s.button(key, T.next, { primary: true, focus: focusOn(m, "next") });
       out.push({ id: "next", r: key });
       /* a tap anywhere off the card goes on too; listed last, and hit() takes it only when no other part is there */
@@ -1557,15 +1574,18 @@ var LoLearn = (function () {
         var pBody = String(ex.big || T.hearWord || ""), pMin = 26;
         if (readPrompt) pMin = Math.max(26, Math.min(3, s.fineWrap(pBody, a.w - 14, s.READ.hanzi).length) * s.READ.hanzi + (ex.py ? s.READ.py : 0) + 8);
         else if (!ex.autoSay || ex.big) pMin = Math.max(26, Math.min(3, s.wrap(pBody, a.w - 14 - (hear ? 28 : 0), 1).length) * 13 + 8);
+        /* m.earKey: a question by ear keeps room in its card for "tap to hear" over the way-out key, so the key is
+           never left out on a short stage (the keys give way instead, wrong answers first) */
+        if (m.earKey && ex.autoSay && !ex.big && m.voice) pMin = Math.max(pMin, 46);
         var askY = askH && a.h >= Math.max(26, pMin) + keysH + 17 + 8 ? 17 : 0;
         var cardH = Math.min(s.H >= 280 ? 84 : 64, Math.max(pMin, a.h - askY - keysH - 8));
         card = { x: a.x, y: a.y + askY, w: a.w, h: cardH };
         if (askY) ask(s, a, T[ex.ask]);    /* the ask above the card, as in the grid (it was reserved, never drawn) */
         /* the way out is drawn here too, under the same rule as the grid: no big prompt, a voice, no bar yet */
-        var noEar = !ex.big && ex.autoSay && m.voice && m.phase !== "fb" && card.h >= 40 && T.noAudio;
+        var noEar = !ex.big && ex.autoSay && m.voice && m.phase !== "fb" && card.h >= (m.earKey ? 44 : 40) && T.noAudio;
         promptCard(s, card, ex.big, noEar ? "" : T.hearWord, hear, readPrompt ? ex.py : undefined);
         if (ex.autoSay) out.push({ id: "hear", r: card });
-        if (noEar) out.push({ id: "noaudio", r: noAudioKey(s, card, T) });
+        if (noEar) out.push({ id: "noaudio", r: noAudioKey(s, card, T, !!m.earKey) });
         /* the keys under the card, at the body's foot; a column too short tightens, then leaves wrong answers out
            (columnKeys), rather than cut an answer to one line */
         var ky = card.y + cardH + 8;
@@ -1574,17 +1594,18 @@ var LoLearn = (function () {
         return finish(s, m, T, out);
       }
       /* the two-column grid, its rows sized to the room left under the card */
-      var bh = Math.min(s.H >= 240 ? 44 : 36, Math.max(22, Math.floor((a.h - askH - 8 - 30 - (rows - 1) * gap) / rows)));
+      var earRoom = m.earKey && !ex.big && ex.autoSay && m.voice ? 46 : 30;
+      var bh = Math.min(s.H >= 240 ? 44 : 36, Math.max(22, Math.floor((a.h - askH - 8 - earRoom - (rows - 1) * gap) / rows)));
       var gridH = rows * bh + (rows - 1) * gap;
       a.y += ask(s, a, T[ex.ask] || ""); a.h -= 17;
       var r = { x: a.x, y: a.y, w: a.w, h: Math.max(30, a.h - gridH - 8) };
       /* a question by ear has a way out under "tap to hear", for a quiet room or a voice that will not speak. The
          view only draws it: the app decides what the session does next (the later listening questions become
          reading ones, and nothing is saved) */
-      var noEar = !ex.big && ex.autoSay && m.voice && m.phase !== "fb" && r.h >= 40 && T.noAudio;
+      var noEar = !ex.big && ex.autoSay && m.voice && m.phase !== "fb" && r.h >= (m.earKey ? 44 : 40) && T.noAudio;
       promptCard(s, r, ex.big, noEar ? "" : T.hearWord, hear, readPrompt ? ex.py : undefined);
       if (ex.autoSay) out.push({ id: "hear", r: r });
-      if (noEar) out.push({ id: "noaudio", r: noAudioKey(s, r, T) });
+      if (noEar) out.push({ id: "noaudio", r: noAudioKey(s, r, T, !!m.earKey) });
       var gy = a.y + a.h - gridH;
       opts.forEach(function (o, j) {
         var b = { x: a.x + (j % 2) * (half + gap), y: gy + Math.floor(j / 2) * (bh + gap), w: half, h: bh };
@@ -1651,8 +1672,12 @@ var LoLearn = (function () {
           else if (m.wrong && m.wrong[id]) st.wrong = true;
           else if (m.selL === i && !c || m.selR === i && c) st.primary = true;
           s.choice(b, done ? "" : o.text, st);
-          /* only a key wholly in view answers a tap; one half under the bar is scrolled to first */
-          if (!done && b.y >= a.y && b.y + b.h <= a.y + a.h) out.push({ id: id, r: b });
+          /* with m.boardFit (0.5.0) a key partly scrolled out answers a tap on the part in view (owner, 2026-12-02: a half-shown cell did
+             nothing on the iPhone); the app then scrolls its row fully into view. A sliver under 8 rows is not a
+             target, so a tap on the rule at the board's edge does not pick it. */
+          var vy0 = Math.max(b.y, a.y), vy1 = Math.min(b.y + b.h, a.y + a.h);
+          if (!m.boardFit) { if (!done && b.y >= a.y && b.y + b.h <= a.y + a.h) out.push({ id: id, r: b }); }
+          else if (!done && vy1 - vy0 >= Math.min(8, b.h)) out.push({ id: id, r: { x: b.x, y: vy0, w: b.w, h: vy1 - vy0 }, partial: vy1 - vy0 < b.h });
         });
       });
       /* the top bar and the ask line over keys scrolled up under them, and paper under the board */
@@ -2004,7 +2029,9 @@ var LoLearn = (function () {
            keep a picture (owner, 2026-12-02), so a lesson too long for the smallest stage gets a thinner band for
            all its lines, or none */
         if (a.h >= 120 && band < minBand && minBand + 1 + boxH + gap <= a.h) band = minBand;
-        if (band < 24) band = 0;
+        /* a band thinner than MINBAND is a sliver of the picture with the speech box on the faces (owner, 2026-12-02:
+           "the picture is covered by the dialogue box"): the whole picture, a crop of at least MINBAND rows, or none */
+        if (band < minBand) band = 0;
       }
       var keyH = base, room = a.h - (band + (band ? 1 : 0) + boxH + gap);
       if (room > 0 && count) keyH = Math.min(30, base + Math.floor(room / count));
@@ -2039,7 +2066,7 @@ var LoLearn = (function () {
            that cannot fit under the band gives way in the old order (the gloss line, then the target to one line,
            then the keys), never the picture. */
         band = picH ? Math.min(picH, Math.max(0, Math.round(lay.band || 0))) : 0;
-        if (band < 24) band = 0;
+        if (band < Math.min(48, picH)) band = 0;
         var planBox = Math.max(17, Math.round(lay.boxH || 0));
         var strip = !!(choices.length && !en.length && !py.length && !zh.length);
         keysTop = isFinite(lay.keysY) ? Math.round(lay.keysY) : a.y + a.h - keysH;
@@ -2065,6 +2092,7 @@ var LoLearn = (function () {
         if (band) y += band + 1;
         keysTop = a.y + a.h - keysH; keysArea = keysH;
       }
+      if (lay && band && band < Math.min(48, picH) && s.fitLost) s.fitLost("picture band " + band + " rows", "no room");
       if (band) {
         /* a short band keeps the upper part, where the faces are, or centres on pic.fy when the scene names a row */
         var cy = typeof pic.fy === "number" ? Math.round(pic.fy - band / 2) : Math.floor((picH - band) / 3);

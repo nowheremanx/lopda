@@ -175,6 +175,14 @@ question is asked once more at the end of a run exactly like a built-in one: `Dr
 back to your `make` with a fresh seed (`ctx.rng` is new; `ctx.srcs` still holds the lesson's segmentations). A
 drill item of a type nobody knows is skipped, as before.
 
+A question by ear of the course's own (no `big`, `autoSay: true`) may name `quietBig`: when the learner presses the
+"can't listen now" key, that question shows `quietBig` as its prompt and asks it by reading instead (chinese-travel's
+tone pair shows the said word's pinyin, `táng`). Without it, only the built-in `listen` type turns quiet.
+
+Every option of a zh course's pick carries its reading: a listening key's words are looked up in every `seg` the
+lesson has (lines, phrases, wrong sentences, oops lines, alts, teach items), and a gap of two seg words (多少钱 = 多少 +
+钱) takes their readings joined, so no key shows bare hanzi next to keys with pinyin.
+
 ## ext: what only one course has
 
 The library knows no money, prices, tax, receipt, city or dish name. A course passes those in:

@@ -39,9 +39,45 @@
     p.dot(x - 4, y + 2, INK); p.dot(x + 4, y + 3, INK);
   }
 
-  /* ---- 0-1 the park in the morning: an auntie at her tai chi, a tree, a bench ---- */
+  /* a child about four heads tall, the head's centre at (x, y) and the shoes on row y + 40: a round head with a
+     fringe, a short-sleeved shirt, shorts, two legs. `give` holds a wrapped candy out to the left; otherwise the
+     arms hang. The mouth opens while the child talks. */
+  function kid(p, x, y, t, talk, give) {
+    var blink = (t % 3100) < 140, open = talk && Math.floor(t / 160) % 2 === 0;
+    /* legs and shoes first, the shorts over their tops */
+    p.rect(x - 6, y + 26, 5, 12, PAPER); p.frame(x - 6, y + 26, 5, 12, INK);
+    p.rect(x + 2, y + 26, 5, 12, PAPER); p.frame(x + 2, y + 26, 5, 12, INK);
+    p.rect(x - 8, y + 37, 7, 3, INK); p.rect(x + 2, y + 37, 7, 3, INK);
+    p.rect(x - 8, y + 21, 17, 8, DARK); p.frame(x - 8, y + 21, 17, 8, INK);
+    p.rect(x, y + 24, 1, 5, INK);
+    /* the shirt, its short sleeves, the neck */
+    p.rect(x - 9, y + 8, 19, 15, MID); p.frame(x - 9, y + 8, 19, 15, INK);
+    p.rect(x - 2, y + 8, 5, 3, PAPER); p.rect(x - 2, y + 11, 5, 1, INK);
+    p.rect(x - 12, y + 9, 4, 6, MID); p.frame(x - 12, y + 9, 4, 6, INK);
+    p.rect(x + 9, y + 9, 4, 6, MID); p.frame(x + 9, y + 9, 4, 6, INK);
+    p.rect(x + 9, y + 15, 4, 7, PAPER); p.frame(x + 9, y + 15, 4, 7, INK);
+    if (give) {
+      /* the left arm out in front, a candy in the hand: a twist of paper either side of the sweet */
+      p.rect(x - 22, y + 11, 11, 4, PAPER); p.frame(x - 22, y + 11, 11, 4, INK);
+      ellipse(p, x - 27, y + 12, 4, 3, INK); ellipse(p, x - 27, y + 12, 3, 2, MID);
+      p.rect(x - 28, y + 11, 2, 1, PAPER);
+      p.line(x - 31, y + 11, x - 34, y + 9, INK); p.line(x - 31, y + 13, x - 34, y + 15, INK);
+      p.line(x - 23, y + 11, x - 21, y + 9, INK); p.line(x - 23, y + 13, x - 21, y + 15, INK);
+    } else { p.rect(x - 12, y + 15, 4, 7, PAPER); p.frame(x - 12, y + 15, 4, 7, INK); }
+    /* the head: round, a fringe cut straight, two eyes, the cheeks */
+    p.disc(x, y, 8, INK); p.disc(x, y + 1, 7, PAPER);
+    p.rect(x - 8, y - 8, 17, 5, INK); p.rect(x - 8, y - 3, 3, 4, INK); p.rect(x + 6, y - 3, 3, 4, INK);
+    p.rect(x - 3, y - 4, 2, 2, INK); p.rect(x + 2, y - 4, 2, 2, INK);
+    if (blink) { p.rect(x - 4, y + 1, 3, 1, INK); p.rect(x + 2, y + 1, 3, 1, INK); }
+    else { p.rect(x - 3, y, 2, 2, INK); p.rect(x + 2, y, 2, 2, INK); }
+    p.rect(x - 6, y + 3, 2, 1, MID); p.rect(x + 5, y + 3, 2, 1, MID);
+    if (open) p.rect(x - 1, y + 4, 3, 2, INK);
+    else { p.rect(x - 1, y + 5, 3, 1, INK); p.dot(x - 2, y + 4, INK); p.dot(x + 2, y + 4, INK); }
+  }
+
+  /* ---- 0-1 the park in the morning: an auntie at her tai chi, a tree, a bench with her tea flask ---- */
   var park = {
-    acts: [], fy: 46,
+    acts: ["tea"], fy: 46,
     draw: function (g, t, st) {
       var p = S.pen(g), s = st || {}, k;
       p.rect(0, 0, 160, 96, PAPER);
@@ -65,19 +101,32 @@
       p.rect(44, 62, 32, 4, PAPER); p.frame(43, 61, 34, 6, INK);
       p.rect(45, 58, 2, 5, INK); p.rect(72, 58, 2, 5, INK);
       p.rect(45, 66, 2, 8, INK); p.rect(72, 66, 2, 8, INK);
-      /* the auntie, her arms sweeping through the slow form: one hand out in front, one raised */
-      var x = 122, sw = Math.sin(t / 900);
+      /* her tea flask on the bench, the way park regulars carry one: a tall body, a cap, a band */
+      p.rect(64, 37, 7, 15, DARK); p.frame(63, 36, 9, 16, INK);
+      p.rect(64, 33, 7, 4, MID); p.frame(63, 32, 9, 5, INK);
+      p.rect(64, 42, 7, 2, MID);
+      /* the auntie: at her slow form, one hand out in front, one raised; at "tea" she holds a cup of it out to
+         you, steam rising */
+      var x = 122, sw = Math.sin(t / 900), a = s.act || "";
       person(p, x, 36, { hair: "bun", shirt: MID }, t, s.talk);
       p.rect(x - 3, 54, 7, 2, PAPER);
-      armBend(p, x - 14, 56, x - 26, 48, x - 38 + Math.round(sw * 3), 52, MID);
-      armBend(p, x + 14, 56, x + 26, 46, x + 30 - Math.round(sw * 3), 34 - Math.round(sw * 5), MID);
+      if (a === "tea") {
+        armTo(p, x - 14, 60, x - 34, 58, MID);
+        p.rect(x - 45, 51, 9, 9, PAPER); p.frame(x - 46, 50, 11, 11, INK);
+        p.rect(x - 45, 52, 9, 2, MID); p.rect(x - 36, 53, 2, 4, INK);
+        K.steam(p, x - 45, 47, t, MID);
+        restArm(p, x + 6, 78);
+      } else {
+        armBend(p, x - 14, 56, x - 26, 48, x - 38 + Math.round(sw * 3), 52, MID);
+        armBend(p, x + 14, 56, x + 26, 46, x + 30 - Math.round(sw * 3), 34 - Math.round(sw * 5), MID);
+      }
     },
     spots: function (show, t) { return K.serveSpots(show, t); }
   };
 
   /* ---- 0-2 the lane's stone gate: a kid comes out with a candy ---- */
   var lane = {
-    acts: ["candy"], fy: 48,
+    acts: ["candy"], fy: 62,
     draw: function (g, t, st) {
       var p = S.pen(g), s = st || {}, a = s.act || "", x = 108, k;
       p.rect(0, 0, 160, 96, PAPER);
@@ -108,18 +157,11 @@
       K.laneWindow(p, 128, 48, 28, 22);
       p.box(96, 82, 10, 10, MID); p.frame(95, 81, 12, 12, INK);
       p.disc(101, 78, 5, DARK); p.disc(101, 77, 3, MID);
-      /* the kid, out of the gate with a candy */
-      person(p, x, 48, { hair: "short", shirt: PAPER }, t, s.talk);
-      if (a === "candy") {
-        armBend(p, x - 14, 66, x - 24, 64, x - 30, 62, PAPER);
-        ellipse(p, x - 36, 61, 5, 4, INK); ellipse(p, x - 36, 61, 4, 3, MID);
-        p.rect(x - 37, 60, 2, 2, PAPER);
-        p.line(x - 41, 60, x - 44, 59, INK); p.line(x - 41, 62, x - 44, 63, INK);
-        p.line(x - 31, 60, x - 28, 59, INK); p.line(x - 31, 62, x - 28, 63, INK);
-      } else restArm(p, x - 20, 78);
-      restArm(p, x + 2, 78);
       /* the step in front of the houses */
       p.rect(0, 88, 160, 8, MID); p.rect(0, 88, 160, 1, INK); p.dither(0, 89, 160, 7, PAPER, 4);
+      /* the kid, out of the gate with a candy: a child's size, whole from the hair to the shoes, standing on the
+         step (an adult's person() would put the waist below the picture and leave only a head and a neck) */
+      kid(p, x, 50, t, s.talk, a === "candy");
     },
     spots: function (show, t) { return K.serveSpots(show, t); }
   };

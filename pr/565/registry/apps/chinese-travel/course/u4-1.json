@@ -124,6 +124,19 @@
       "en": "Can I scan to pay?",
       "gap": [
         "扫码"
+      ],
+      "wrong": [
+        {
+          "zh": "可以扫地吗？",
+          "py": "Kěyǐ sǎodì ma?",
+          "en": "Can I sweep the floor?",
+          "oops": {
+            "who": "auntie",
+            "zh": "扫地？……码在这儿！",
+            "py": "Sǎodì? ...Mǎ zài zhèr!",
+            "en": "Sweep? The code's right here!"
+          }
+        }
       ]
     },
     {

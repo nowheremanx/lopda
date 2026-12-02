@@ -160,6 +160,16 @@ var LoCourse = (function () {
       var it = src.seg[i];
       if (Array.isArray(it) && zhClean(it[0]) === w && typeof it[1] === "string") return it[1];
     }
+    /* a gap of two seg words (多少钱 = 多少 + 钱): the run of words that spells it, their readings joined */
+    for (i = 0; i < src.seg.length; i++) {
+      var text = "", reads = [], j;
+      for (j = i; j < src.seg.length && text.length < w.length; j++) {
+        var sj = src.seg[j];
+        if (!Array.isArray(sj) || typeof sj[1] !== "string") break;
+        text += zhClean(sj[0]); reads.push(sj[1]);
+        if (text === w && reads.length > 1) return reads.join(" ");
+      }
+    }
     return "";
   }
 
@@ -192,6 +202,24 @@ var LoCourse = (function () {
     }
   };
   var profiles = { en: EN, zh: ZH };
+
+  /* every object of a lesson that carries a `seg` (its words and their readings): the lines and the phrases
+     first, in order, then the rest of the lesson walked deep (wrong sentences, oops lines, alts, teach items,
+     then lines), so a word's reading is found wherever the lesson spells it */
+  function segSources(lesson) {
+    var out = [], seen = [];
+    function walk(o, depth) {
+      if (depth > 8 || o === null || typeof o !== "object") return;
+      if (Array.isArray(o)) { o.forEach(function (v) { walk(v, depth + 1); }); return; }
+      if (Array.isArray(o.seg) && seen.indexOf(o) < 0) { seen.push(o); out.push(o); }
+      for (var k in o) if (has(o, k) && k !== "seg") walk(o[k], depth + 1);
+    }
+    if (!isObj(lesson)) return out;
+    (Array.isArray(lesson.lines) ? lesson.lines : []).forEach(function (l) { if (isObj(l) && Array.isArray(l.seg) && seen.indexOf(l) < 0) { seen.push(l); out.push(l); } });
+    (Array.isArray(lesson.phrases) ? lesson.phrases : []).forEach(function (p) { if (isObj(p) && Array.isArray(p.seg) && seen.indexOf(p) < 0) { seen.push(p); out.push(p); } });
+    walk(lesson.lines, 0); walk(lesson.teach, 0);
+    return out;
+  }
 
   /* the profile and the ext every module reads, at call time, through setup() */
   var P = EN;
@@ -669,14 +697,10 @@ var LoCourse = (function () {
       return out;
     }
 
-    /* every object a lesson keeps words' readings in: the lines and the phrases (their `seg`) */
-    function readingSources(lesson) {
-      var out = [];
-      function add(o) { if (isObj(o)) out.push(o); }
-      lines(lesson).forEach(add);
-      if (isObj(lesson) && Array.isArray(lesson.phrases)) lesson.phrases.forEach(add);
-      return out;
-    }
+    /* every object a lesson keeps words' readings in: the lines and the phrases first, then every other object
+       with a `seg` (a wrong sentence, its oops, an alt, a teach item), so each word a drill offers has its reading:
+       the listening keys' words come from all of those (0.2.0: a word only a wrong sentence had showed bare) */
+    function readingSources(lesson) { return segSources(lesson); }
 
     /* a word's reading, from the first of the lesson's own segmentations that has it (a profile with no
        readingOf, or a course with no seg, gives "") */
@@ -2470,15 +2494,9 @@ var LoCourse = (function () {
          ("like \"knee how\"" / "像 \"knee how\""), the hook alone when the course has no hookLike word */
       if (cur.card.py) m.ex.py = cur.card.py;
       if (cur.card.hook) m.ex.hook = fmt(TXT.hookLike || "{hook}", { hook: cur.card.hook });
-      m.skipRoom = !run.dialog && Warmup.skipAllowed(run.warm);
-      out = Views.intro(scr, m, TT);
-      if (!run.dialog && Warmup.skipAllowed(run.warm)) {
-        var key = { x: col.x + Math.floor(col.w / 2) - 30, y: scr.H - scr.bottomGap() - 22 - 26, w: 60, h: 22 };
-        scr.cover(key.x, key.y, key.w, key.h);
-        scr.button(key, TXT.skip, { focus: focusOn(run, "skip") });
-        out.push({ id: "skip", r: key });
-      }
-      return out;
+      /* Skip shares the Continue row (lo-learn's intro draws it), so the first card is as tall as the rest */
+      if (!run.dialog && Warmup.skipAllowed(run.warm)) m.skip = TXT.skip;
+      return Views.intro(scr, m, TT);
     }
     if (cur.kind === "match") {
       var w = run.warm, fm = /^[LR](\d+)$/.exec(run.keys && run.focus || "");
@@ -2543,6 +2561,12 @@ var LoCourse = (function () {
     if (!(idx >= 0) || id.length < 2) return;
     var r = Warmup.select(run.warm, side, idx);
     if (r.kind === "none") return;
+    /* a cell tapped while partly scrolled out comes fully into view, as the cursor's row does */
+    var tw = run.warm, trow = tw.rows && tw.rows[idx];
+    if (trow && tw.view) {
+      if (trow.y < (tw.scroll || 0)) tw.scroll = trow.y;
+      else if (trow.y + trow.h > (tw.scroll || 0) + tw.view) tw.scroll = trow.y + trow.h - tw.view;
+    }
     if (r.kind === "match") {
       sfx("ok");
       if (r.done) {
@@ -2596,6 +2620,14 @@ var LoCourse = (function () {
     return null;
   }
   function quiet(ex, lesson) {
+    var copy0, k0;
+    /* a course's own question by ear (ext.drills) names what it shows without a voice: quietBig */
+    if (ex && ex.type !== "listen" && typeof ex.quietBig === "string" && ex.quietBig) {
+      copy0 = {};
+      for (k0 in ex) if (has(ex, k0)) copy0[k0] = ex[k0];
+      copy0.big = ex.quietBig; copy0.ask = "askWord"; copy0.autoSay = false;
+      return copy0;
+    }
     if (!ex || ex.type !== "listen") return ex;
     var word = String(ex.say || ""), line = findingLine(lesson, word), copy, k;
     if (!line) {
@@ -2617,9 +2649,7 @@ var LoCourse = (function () {
   /* a word's reading in this lesson, from its lines' and phrases' own segmentation ("" when the course has none) */
   function lessonWordPy(lesson, word) {
     if (!P.reading || !lesson) return "";
-    var srcs = [], i;
-    (Array.isArray(lesson.lines) ? lesson.lines : []).forEach(function (l) { if (isObj(l)) srcs.push(l); });
-    (Array.isArray(lesson.phrases) ? lesson.phrases : []).forEach(function (p) { if (isObj(p)) srcs.push(p); });
+    var srcs = segSources(lesson), i;
     for (i = 0; i < srcs.length; i++) {
       var r = P.readingOf(word, srcs[i]);
       if (r) return r;
@@ -2630,7 +2660,7 @@ var LoCourse = (function () {
     if (!run) return;
     run.noAudio = true;
     var pair = run.drill ? run.drill.pair() : null;
-    if (pair && run.ex && run.ex.type === "listen") {
+    if (pair && run.ex && (run.ex.type === "listen" || run.ex.quietBig)) {
       run.ex = quiet(pair.ex, pair.lesson);
       setupAsk();
     }
@@ -3082,6 +3112,9 @@ var LoCourse = (function () {
       m.layout = replyLayout();
       return Views.reply(scr, m, TT);
     }
+    /* a question by ear shows its way out as a key (lo-learn 0.5.0 m.earKey): it turns the run's listening
+       questions into reading ones, so it is the listening step's skip */
+    m.earKey = true;
     return Views.pick(scr, m, TT);
   }
 
@@ -3953,7 +3986,9 @@ var LoCourse = (function () {
     var r = canvas.getBoundingClientRect();
     var k = scr.u * (scr.cssW / scr.devW);
     return targets.map(function (t) {
-      return { id: t.id, r: { x: r.left + t.r.x * k, y: r.top + t.r.y * k, w: t.r.w * k, h: t.r.h * k } };
+      var o = { id: t.id, r: { x: r.left + t.r.x * k, y: r.top + t.r.y * k, w: t.r.w * k, h: t.r.h * k } };
+      if (t.partial) o.partial = true;
+      return o;
     });
   }
   function summary() {
