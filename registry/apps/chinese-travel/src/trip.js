@@ -159,8 +159,7 @@ var Trip = (function () {
   /* ---------- the tone pair (ext.drills) ----------
      {type: "pair", say: "糖", words: [{zh: "汤", py: "tāng", en: "soup"}, {zh: "糖", py: "táng", en: "sugar"}]}: the
      phone says one word, the keys are the words that differ only in tone, each with its hanzi, its English and its
-     pinyin. The ear tells tāng from táng; with no voice the question shows the said word's pinyin instead
-     (quietBig), so the tone mark is what the learner reads. */
+     pinyin. The ear tells tāng from táng; a learner who cannot listen skips it (as every question by ear). */
   drills.pair = {
     make: function (ctx, item) {
       var ws = (item && Array.isArray(item.words)) ? item.words : [];
@@ -172,7 +171,7 @@ var Trip = (function () {
       if (options.length < 2 || answer < 0) return null;
       return {
         type: "pair", view: "pick", ask: "askHear",
-        big: "", say: say, autoSay: true, quietBig: options[answer].py,
+        big: "", say: say, autoSay: true,
         options: options, answer: answer
       };
     },

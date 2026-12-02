@@ -336,7 +336,6 @@ test("drill: the tone pair says one of 汤 tāng / 糖 táng and keys each with 
   assert.equal(pair.view, "pick");
   assert.equal(pair.say, "糖", "the phone says táng");
   assert.equal(pair.big, "", "by ear: the card shows no answer");
-  assert.equal(pair.quietBig, "táng", "with no voice, the said word's pinyin");
   assert.deepEqual(pair.options.map((o) => [o.text, o.py]), [["汤 soup", "tāng"], ["糖 sugar", "táng"]]);
   assert.equal(pair.options[pair.answer].py, "táng");
   assert.equal(plain(LoLearn.ex.check(pair, pair.answer)).ok, true);

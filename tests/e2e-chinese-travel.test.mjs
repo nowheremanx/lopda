@@ -306,6 +306,8 @@ async function playToPhoto(frame, w, h, opt = {}) {
         continue;
       }
     } else if (s.step === "drill") {
+      /* a test may take the screen itself (the "can't listen now" key); true means it did */
+      if (opt.onDrill && await opt.onDrill(s, list)) continue;
       await answerRight(frame, s);
       continue;
     }
@@ -402,6 +404,34 @@ test("chinese-travel: 4-4 plays through to its photo card at 331 x 359", { skip,
   assert.ok((await targets(seeded)).some((x) => x.id === "next"), "the photo card has its way back");
   await tapTarget(seeded, "next");
   await seeded.waitForFunction(() => window.__ct.state().screen === "path", null, { timeout: 5000 });
+  assert.deepEqual(errors, [], "no page errors");
+});
+
+test("chinese-travel: \"can't listen now\" skips the listening question, it does not become a fill", { skip, timeout: 180000 }, async (t) => {
+  const { p, frame, errors } = await open(t, 331, 359);
+  const seeded = await seed(p, seedDoc(["u4-1"]));
+  if (!(await state(seeded)).voice) { t.skip("no Chinese voice on this machine"); return; }
+  await openFromTitle(seeded, "learn");
+  await tapStop(seeded, stopOf("u4-2"));
+  let before = null, after = null, skipped = false;
+  const s = await playToPhoto(seeded, 331, 359, {
+    lesson: "u4-2",
+    onDrill: async (st, list) => {
+      if (skipped || !list.some((x) => x.id === "noaudio")) return false;
+      skipped = true;
+      before = { index: st.index, type: st.type, phase: st.phase };
+      await tapTarget(seeded, "noaudio");
+      const next = await state(seeded);
+      after = { index: next.index, type: next.type, phase: next.phase, step: next.step };
+      return true;
+    }
+  });
+  assert.ok(skipped, "the listening question offered its way out");
+  assert.ok(after.step === "photo" || after.index > before.index, "the question moved on: " +
+    JSON.stringify({ before, after }));
+  assert.ok(after.step === "photo" || !(after.phase === "ask" && after.type === "fill"),
+    "the skipped question is not asked again as a fill: " + JSON.stringify(after));
+  assert.equal(s.phase, "photo", "the lesson still ends on its photo card");
   assert.deepEqual(errors, [], "no page errors");
 });
 

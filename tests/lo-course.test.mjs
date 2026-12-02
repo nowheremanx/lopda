@@ -30,12 +30,12 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 /* ---------- the file itself ---------- */
 
 test("lo-course: an ES5 block whose header names its version", () => {
-  assert.ok(SRC.startsWith("/* lo-course.js 0.2.2: the scene-course player for Lo-PDA learning apps. MIT License."),
+  assert.ok(SRC.startsWith("/* lo-course.js 0.2.3: the scene-course player for Lo-PDA learning apps. MIT License."),
     "the first line names the file and the version");
-  assert.ok(SRC.includes('var VERSION = "0.2.2";'), "the version is in the file");
+  assert.ok(SRC.includes('var VERSION = "0.2.3";'), "the version is in the file");
   assert.ok(SRC.includes("var LoCourse = (function () {"), "one IIFE, one global");
   assert.ok(!SRC.includes("</script"), "never the text that would close an app's script block");
-  assert.equal(LoCourse.VERSION, "0.2.2");
+  assert.equal(LoCourse.VERSION, "0.2.3");
 });
 
 /* ---------- the profile: drill.build reads the current one, at call time ---------- */
@@ -553,6 +553,15 @@ test("drill: a course's own type is asked again and retried, rebuilt from its ow
   s.answer(true);
   assert.equal(s.done(), true);
   assert.equal(s.misses().length, 1);
+
+  /* a skip (no audio) moves on without a miss, and asks nothing again at the end */
+  const sk = LoCourse.drill.session(TONE_LESSON, 1, "zh");
+  sk.skip();
+  assert.equal(sk.index(), 1, "the skipped question is behind us");
+  assert.equal(sk.misses().length, 0, "a skip is not a miss");
+  sk.skip();
+  assert.equal(sk.done(), true);
+  assert.equal(sk.count(), 2, "no retry round for a skip");
   LoCourse.setup({ profile: LoCourse.profiles.en });
 });
 
@@ -566,17 +575,17 @@ test("drill: a course type no ext.drills carries is still skipped, and again() d
   LoCourse.setup({ profile: LoCourse.profiles.en });
 });
 
-/* item 2 lives inside app(): quiet() turns a listening question into a fill when the phone will not speak.
-   app() needs a canvas and a document, so there is no vm seam for it; this guard keeps the fallback's tiles'
-   readings from being dropped again (tests/english-travel.test.mjs proves the English screens are untouched). */
-test("app: a listening question's no-voice fill keeps its tiles' readings (source guard)", () => {
+/* the no-audio behavior lives inside app() (no vm seam): a question by ear is skipped, not turned into a fill or
+   a reading question (owner, 2026-12-02: "不方便听就直接跳过"). This source guard keeps the skip in place. */
+test("app: with no audio a question by ear is skipped, not turned into another (source guard)", () => {
   const code = stripComments(SRC);
-  assert.match(code, /fill\.tilesPy = tiles\.map\(function \(w\) \{ return lessonWordPy\(lesson, w\); \}\)/,
-    "quiet()'s fallback fill maps its tiles through the lesson's seg");
-  assert.match(code, /function lessonWordPy\(lesson, word\) \{[\s\S]*?P\.readingOf\(word, srcs\[i\]\)/,
-    "and looks each one up with P.readingOf");
-  assert.ok(code.indexOf("lessonWordPy(lesson, w)") < code.indexOf("function goQuiet()"),
-    "the fill is built in quiet(), before the no-audio session turns its questions over");
+  assert.match(code, /function asksByEar\(ex\) \{[\s\S]*?ex\.type === "listen"/,
+    "a question by ear is the listen type, a course's quietBig type, or one with no text to read");
+  assert.match(code, /while \(pair && run\.noAudio && asksByEar\(pair\.ex\)\) \{ run\.drill\.skip\(\); pair = run\.drill\.pair\(\); \}/,
+    "the session skips every question by ear while there is no audio");
+  assert.match(code, /run\.drill\.skip\(\);\s*nextExercise\(\);/,
+    "the key skips the question in front of the learner");
+  assert.doesNotMatch(code, /function quiet\(|lessonWordPy/, "the old reading/fill fallback is gone");
 });
 
 /* ---------- a cutscene: a scene line with an act and no show ---------- */
