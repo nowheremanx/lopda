@@ -1,4 +1,4 @@
-# 中文·旅游篇：0 单元和 4 单元的内容初稿
+# 中文·旅游篇：课程内容
 
 状态：初稿，2026-12-01，Claude 写。给 owner 过目中文是否自然（他是母语者，比我们准）。
 确认后转成 `registry/apps/chinese-travel/course/*.json`（格式见 chinese-travel.md 第 4 节）。
@@ -84,6 +84,93 @@
 救命十句（学完固定在短语本最上面）：你好 · 谢谢 · 不要（bú yào，"boo yow"，推销时用）· 多少钱 · 这个（指着东西说）·
 厕所在哪儿 · 我听不懂（"waw ting boo dong"）· 买单（"my dan"）· 可以扫码吗 · 帮帮我（bāngbang wǒ，help me）
 - 小知识：一句话听不懂，就说"我听不懂"再用手指；大多数人会放慢或比划给你看。（常识，不配来源；owner 看要不要删）
+
+## 1 单元：落地（对照英语课 1 单元，2026-12-02 Claude 写）
+
+### 1-1 入境 · Passport control
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 警官 | 你好！请出示护照。 | Nǐ hǎo! Qǐng chūshì hùzhào. | Hello! Passport, please. |  |
+| 你 | 给您。 | Gěi nín. | Here you go. | 错：我要护照。（I want a passport.）→ 警官：你要护照？是我要你的护照！（You want one? I need yours!） |
+| 警官 | 来中国做什么？ | Lái Zhōngguó zuò shénme? | What brings you to China? |  |
+| 你 | 来旅游。 | Lái lǚyóu. | I'm here as a tourist. | 换：来看朋友。 Lái kàn péngyou.（To see a friend.）；错：来旅馆。（Here for a hotel.）→ 警官：旅馆？……是旅游吧？（A hotel? ...You mean a trip?） |
+| 警官 | 待几天？ | Dāi jǐ tiān? | How many days? |  |
+| 你 | 七天。 | Qī tiān. | Seven days. | 空：天；错：七年。（Seven years.）→ 警官：七年？那可不行！（Seven years? No way!） |
+| 警官 | 住在哪儿？ | Zhù zài nǎr? | Where are you staying? |  |
+| 你 | 住酒店。 | Zhù jiǔdiàn. | At a hotel. | 错：住机场。（At the airport.）→ 警官：机场可不能住！（You can't live at the airport!） |
+| 警官 | 请按一下手指。 | Qǐng àn yíxià shǒuzhǐ. | Press your fingers here, please. | 动作：scan |
+| 你 | 这样吗？ | Zhèyàng ma? | Like this? |  |
+| 警官 | 好了，欢迎来上海！ | Hǎo le, huānyíng lái Shànghǎi! | All set. Welcome to Shanghai! | 动作：stamp |
+| 你 | 谢谢！ | Xièxie! | Thank you! |  |
+
+教卡：护照 hùzhào（passport，像 "who jow"） · 旅游 lǚyóu（travel） · 天 tiān（day） · 酒店 jiǔdiàn（hotel，像 "jyoh dyen"） · 手指 shǒuzhǐ（finger）
+- 小知识：美国游客过境中国，可以免签停留最多 240 小时（10 天），手里要有去第三个国家或地区的机票。
+  来源 https://english.shanghai.gov.cn/en-FAQs-TravelinShanghai/20250123/06f41af45c36475e903d864856e90702.html
+
+### 1-2 买电话卡 · A SIM card
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 店员 | 你好，要办电话卡吗？ | Nǐ hǎo, yào bàn diànhuàkǎ ma? | Hi, need a SIM card? |  |
+| 你 | 对，我要一张电话卡。 | Duì, wǒ yào yì zhāng diànhuàkǎ. | Yes, one SIM card, please. | 空：电话卡；错：对，我要一张银行卡。（Yes, one bank card, please.）→ 店员：银行卡？这儿不是银行！（A bank card? This isn't a bank!） |
+| 店员 | 请给我看一下护照。 | Qǐng gěi wǒ kàn yíxià hùzhào. | May I see your passport? | 动作：passport |
+| 你 | 好，给您。 | Hǎo, gěi nín. | Sure, here. |  |
+| 店员 | 要七天的还是三十天的？ | Yào qī tiān de háishi sānshí tiān de? | Seven days or thirty days? |  |
+| 你 | 七天的。 | Qī tiān de. | Seven days. | 换：三十天的。 Sānshí tiān de.（Thirty days.）；错：七块的。（The seven-yuan one.）→ 店员：七块？没有七块的！（Seven yuan? There's no such card!） |
+| 店员 | 一共八十五块。 | Yígòng bāshíwǔ kuài. | That's 85 yuan. | 只在选了 plan=7 时 |
+| 店员 | 一共一百九十五块。 | Yígòng yìbǎi jiǔshíwǔ kuài. | That's 195 yuan. | 只在选了 plan=30 时 |
+| 你 | 可以刷卡吗？ | Kěyǐ shuā kǎ ma? | Can I pay by card? | 错：可以刷牙吗？（Can I brush my teeth?）→ 店员：刷牙？……刷卡可以！（Brush your teeth? ...A card is fine!） |
+| 店员 | 可以。好了，手机能上网了。 | Kěyǐ. Hǎo le, shǒujī néng shàngwǎng le. | Sure. Done, your phone is online. | 动作：sim |
+| 你 | 太好了，谢谢！ | Tài hǎo le, xièxie! | Great, thanks! |  |
+
+教卡：电话卡 diànhuàkǎ（SIM card，像 "dyen-hwa kah"） · 办 bàn（to get (a card)） · 手机 shǒujī（mobile phone，像 "show jee"） · 上网 shàngwǎng（go online） · 刷卡 shuā kǎ（pay by card，像 "shwah kah"）
+- 小知识：上海有专门卖给外国游客的短期电话卡：7 天、15 天和 30 天三种。
+  来源 https://english.shanghai.gov.cn/en-Latest-WhatsNew/20240315/91afe032075741a192f2a84a90924e0b.html
+
+### 1-3 坐磁浮 · The maglev
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 售票员 | 你好，几张票？ | Nǐ hǎo, jǐ zhāng piào? | Hi, how many tickets? |  |
+| 你 | 一张。 | Yì zhāng. | One. | 空：张；错：一张纸。（One sheet of paper.）→ 售票员：纸？我们只卖票！（Paper? We only sell tickets!） |
+| 售票员 | 单程还是往返？ | Dānchéng háishi wǎngfǎn? | One way or round trip? |  |
+| 你 | 单程。 | Dānchéng. | One way. | 换：往返。 Wǎngfǎn.（Round trip.）；错：单人床。（A single bed.）→ 售票员：床？这是火车，不是酒店！（A bed? It's a train, not a hotel!） |
+| 售票员 | 有今天的机票吗？ | Yǒu jīntiān de jīpiào ma? | Got a plane ticket for today? | 只在选了 trip=single 时 |
+| 你 | 有，给您看。 | Yǒu, gěi nín kàn. | Yes, here it is. | 只在选了 trip=single 时 |
+| 售票员 | 那就四十块。 | Nà jiù sìshí kuài. | Then it's 40 yuan. | 只在选了 trip=single 时；动作：ticket |
+| 售票员 | 往返八十块。 | Wǎngfǎn bāshí kuài. | Round trip is 80 yuan. | 只在选了 trip=return 时；动作：ticket |
+| 你 | 到龙阳路要多久？ | Dào Lóngyáng Lù yào duō jiǔ? | How long to Longyang Road? | 错：到龙阳路要多少钱？（How much to Longyang Road?）→ 售票员：钱？你刚付过了呀！（Money? You just paid!） |
+| 售票员 | 八分钟就到。 | Bā fēnzhōng jiù dào. | Just eight minutes. |  |
+| 你 | 这么快！ | Zhème kuài! | That fast! | 空：快；错：这么慢！（That slow!）→ 售票员：慢？这可是磁浮！（Slow? This is the maglev!） |
+| 售票员 | 车来了，上车吧！ | Chē lái le, shàng chē ba! | Here's the train. Hop on! | 动作：train |
+| 你 | 谢谢！ | Xièxie! | Thanks! |  |
+
+教卡：票 piào（ticket，像 "pyow"） · 单程 dānchéng（one way） · 往返 wǎngfǎn（round trip） · 多久 duō jiǔ（how long，像 "dwaw jyoh"） · 快 kuài（fast）
+- 小知识：磁浮从浦东机场开到龙阳路，30 公里只要 8 分钟左右。单程 50 块，拿当天的机票买单程打八折，40 块。
+  来源 https://www.chinahighlights.com/shanghai/transportation/maglev-train.htm
+
+### 1-4 打车去酒店 · A taxi to the hotel
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 你 | 师傅，去这个地址。 | Shīfu, qù zhège dìzhǐ. | To this address, please. | 空：地址；错：师傅，去这个地铁。（To this subway, please.）→ 司机：地铁？我是出租车呀！（The subway? I'm a taxi!） |
+| 司机 | 好的，我看看。 | Hǎo de, wǒ kànkan. | OK, let me see. | 动作：phone |
+| 司机 | 行李放后面吧。 | Xíngli fàng hòumiàn ba. | Put your bags in the back. | 动作：trunk |
+| 你 | 好，谢谢。 | Hǎo, xièxie. | OK, thanks. |  |
+| 司机 | 第一次来上海？ | Dì-yī cì lái Shànghǎi? | First time in Shanghai? |  |
+| 你 | 对，第一次来。 | Duì, dì-yī cì lái. | Yes, my first time. | 换：不，第二次了。 Bù, dì-èr cì le.（No, my second.）；错：对，第一次来北京。（Yes, first time in Beijing.）→ 司机：北京？这儿是上海呀！（Beijing? This is Shanghai!） |
+| 司机 | 请系好安全带。 | Qǐng jì hǎo ānquándài. | Please buckle up. |  |
+| 司机 | 到了，六十八块。 | Dào le, liùshíbā kuài. | Here we are. 68 yuan. | 动作：meter |
+| 你 | 给您一百。 | Gěi nín yìbǎi. | Here's a hundred. | 错：给您一百个。（Here's a hundred of them.）→ 司机：一百个什么？一百块吧！（A hundred what? Yuan, right?） |
+| 司机 | 找您三十二。 | Zhǎo nín sānshí'èr. | Here's 32 back. | 动作：meter |
+| 你 | 师傅，可以给我发票吗？ | Shīfu, kěyǐ gěi wǒ fāpiào ma? | Could I have a receipt? | 空：发票；错：师傅，可以给我车票吗？（Could I have a train ticket?）→ 司机：车票？这是出租车，给你发票！（A ticket? It's a taxi. Here's a receipt!） |
+| 司机 | 给你。东西别忘了！ | Gěi nǐ. Dōngxi bié wàng le! | Here. Don't forget your things! | 动作：receipt |
+| 你 | 谢谢，再见！ | Xièxie, zàijiàn! | Thanks, bye! |  |
+
+教卡：师傅 shīfu（driver (polite)，像 "shir-foo"） · 地址 dìzhǐ（address，像 "dee jir"） · 第一次 dì-yī cì（first time） · 找 zhǎo（give change） · 发票 fāpiào（receipt，像 "fah pyow"）
+- 小知识：上海打车，下车时记得要发票：上面有车牌、司机和行程，东西落在车上可以凭它找回来。
+  来源 https://english.shanghai.gov.cn/en-Transportation/20250919/5dd5b4725b7344cab776d3ddcbce224d.html
 
 ## 4 单元：吃（对照英语课 4 单元）
 
