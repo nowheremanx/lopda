@@ -46,7 +46,7 @@ async function fitRun(wide) {
         assert.equal(res.photos, stops.length, `${app.id} ${w}x${h} ${lang}: every lesson reached its photo card (${res.photos})`);
         assert.ok(res.cards >= 4 * stops.length, `${app.id} ${w}x${h} ${lang}: the teach cards were walked (${res.cards})`);
         assert.ok(res.drills >= 4 * stops.length, `${app.id} ${w}x${h} ${lang}: the drills were walked (${res.drills})`);
-        for (const pr of res.problems) if (pr.hidden) found.push(`${app.id} ${w}x${h} ${lang}: "${pr.s}" (${pr.line.join(",")}) is hidden under a ${pr.hidden} (${pr.box.join(",")}) at "${pr.where}"`); else if (pr.lost) found.push(`${app.id} ${w}x${h} ${lang}: "${pr.s}" is ${pr.lost === "clip" ? "cut short" : "left out (no room)"} at "${pr.where}"`); else found.push(`${app.id} ${w}x${h} ${lang}: "${pr.s}" (${pr.line.join(",")}) leaves its box (${pr.box.join(",")}) by ${pr.over} px at "${pr.where}"`);
+        for (const pr of res.problems) if (pr.hidden) found.push(`${app.id} ${w}x${h} ${lang}: "${pr.s}" (${pr.line.join(",")}) is hidden under a ${pr.hidden} (${pr.box.join(",")}) at "${pr.where}"`); else if (pr.lost) found.push(`${app.id} ${w}x${h} ${lang}: "${pr.s}" is ${pr.lost === "clip" ? "cut short" : pr.lost === "no room" ? "left out (no room)" : "wrong: " + pr.lost} at "${pr.where}"`); else found.push(`${app.id} ${w}x${h} ${lang}: "${pr.s}" (${pr.line.join(",")}) leaves its box (${pr.box.join(",")}) by ${pr.over} px at "${pr.where}"`);
         if (!res.problems.length) found.push(`ok ${app.id} ${w}x${h} ${lang}: ${res.screens} screens, ${res.lines} lines`);
       }
     }

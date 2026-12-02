@@ -172,6 +172,16 @@ export function installWalker() {
           key("x");
           continue;
         }
+        /* every answer key of a play or drill screen is wholly on the screen (a menu's third key once fell off the
+           foot of the smallest stage, with nothing cut to tell the fit guard) */
+        if (s.step === "play" || s.step === "drill") {
+          for (const t of tg()) {
+            if (!/^opt\d+$/.test(t.id)) continue;
+            if (t.r.y < -0.5 || t.r.x < -0.5 || t.r.y + t.r.h > innerHeight + 0.5 || t.r.x + t.r.w > innerWidth + 0.5) {
+              out.problems.push({ where: "lesson " + stop.id + " " + s.step + " " + (s.phase || ""), s: t.id, lost: "a key off the screen", screen: [innerWidth, innerHeight] });
+            }
+          }
+        }
         if (s.step === "play") {
           if (s.phase === "line" || s.phase === "oops") { tap("next"); continue; }
           if (s.phase === "cut") { out.cuts++; tap("anywhere"); continue; }

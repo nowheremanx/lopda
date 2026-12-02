@@ -276,7 +276,7 @@ test("profiles.zh: a Han course's words, marks, join, fits and limits", () => {
   assert.equal(p.wordOk("奶"), true, "one Han character is a tile");
   assert.equal(p.wordOk("2"), false, "a number is not");
 
-  assert.deepEqual(plain(p.fits), { words: 6, chars: 14, gloss: 40 }, "six tiles, fourteen characters, a 40-character gloss");
+  assert.deepEqual(plain(p.fits), { words: 5, chars: 14, gloss: 40 }, "five two-line tiles (six ran into the Check key at 331 x 359), fourteen characters, a 40-character gloss");
   assert.deepEqual(plain(p.limits), { option: 9, optionPy: 24, sentence: 9, hook: 16, line: 14 },
     "the menu key and reading limits, the scene choice's sentence, the hook and the line limits, for learn-course");
 

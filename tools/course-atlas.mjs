@@ -32,7 +32,7 @@ try {
     const { res, errors } = await walkApp(browser, srv.base, app, w, h, lang, { shots: true, only, scale: 2 });
     if (errors.length) problems.push(`${w}x${h}: page errors: ${errors.join(" | ")}`);
     if (res.log.length) problems.push(`${w}x${h}: walk: ${res.log.join(" | ")}`);
-    const say = (pr) => `"${pr.s}" ` + (pr.hidden ? "under a " + pr.hidden : pr.lost ? (pr.lost === "clip" ? "cut short" : "left out") : "leaves its box by " + pr.over + " px");
+    const say = (pr) => `"${pr.s}" ` + (pr.hidden ? "under a " + pr.hidden : pr.lost ? (pr.lost === "clip" ? "cut short" : pr.lost === "no room" ? "left out" : pr.lost) : "leaves its box by " + pr.over + " px");
     for (const pr of res.problems) problems.push(`${w}x${h} ${pr.where}: ${say(pr)}`);
     res.shots.forEach((s, si) => {
       const m = /^lesson (\S+)/.exec(s.where), key = m ? m[1] : "_screens";

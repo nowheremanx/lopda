@@ -147,6 +147,8 @@ test("a py word written with a space is two words: 一杯 / yì bēi is 一 / y�
   const lesson = baseLesson();
   lesson.lines[1].py = "Wǒ yào yì bēi nǎichá, shǎotáng.";
   lesson.phrases[0].py = "Wǒ yào yì bēi nǎichá, shǎotáng.";
+  /* six words now: too many for the build screen's five tiles, so no order drill asks this line here */
+  lesson.drill = lesson.drill.filter((d) => d.type !== "order");
   const dir = writeApp(t, lesson);
   const r = run(dir);
   assert.equal(r.code, 0, r.out);
@@ -301,7 +303,7 @@ test("an order drill's line is at most fits.words seg tiles", (t) => {
   lesson.phrases[0].line = 0;   /* no phrase of line 1 to fall back on */
   const r = run(writeApp(t, lesson));
   assert.equal(r.code, 1);
-  assert.match(r.out, /drill\[2\]: order is too long for the build screen at 331 x 359: at most 6 tiles/);
+  assert.match(r.out, /drill\[2\]: order is too long for the build screen at 331 x 359: at most 5 tiles/);
 });
 
 test("a menu option carries its label's reading and its say's own", (t) => {
