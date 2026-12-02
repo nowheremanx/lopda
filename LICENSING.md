@@ -89,6 +89,12 @@ See `CONTRIBUTING.md`.
     about English (running is a form of run), not a copy of either tool.
   The dictionary program only imports other dictionaries the user brings. It does not ship, link
   to or recommend any.
+- Chinese course readings: `tools/data/zh-readings.json` keeps the Mandarin readings (kMandarin and
+  kHanyuPinyin, all of them) of the 3755 characters of GB2312 level 1 and of every character a
+  Chinese course writes, taken from the Unicode Character Database's Unihan database (Unicode
+  License v3) by `tools/gen-zh-readings.mjs`; licence `tools/data/LICENSE-unihan.txt`. Read only by
+  `tools/learn-course.mjs`, which warns when a course writes a reading a character does not have;
+  never shipped in an app.
 - Sample books: `runtime/books/alice.txt` is Lewis Carroll's *Alice's Adventures in Wonderland*
   (1865, public domain), taken from Project Gutenberg eBook #11
   (https://www.gutenberg.org/ebooks/11, plain text UTF-8). `runtime/books/lunyu.txt` is the

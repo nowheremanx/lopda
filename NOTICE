@@ -19,6 +19,8 @@ Third-party parts keep their own licenses:
   runtime/vendor/ecdict/   English-Chinese dictionary (abridged ECDICT), MIT, Linwei (skywind3000)
                            — see its LICENSE; English senses largely from WordNet 3.0,
                            Copyright 2006 by Princeton University — see LICENSE-WordNet
+  tools/data/zh-readings.json  Chinese course reading table from the Unicode Character Database (Unihan),
+                           Unicode License v3, Unicode, Inc. — see LICENSE-unihan.txt; tools only, not shipped
   runtime/books/           Sample books, public domain: Lewis Carroll, Alice's Adventures in Wonderland
                            (Project Gutenberg eBook #11) and the Analects (論語, Project Gutenberg eBook
                            #23839); Project Gutenberg's header, footer, licence and trademark removed
