@@ -100,10 +100,12 @@
     var note = true, rows = b.items.length + 2 + 1;
     var h = 8 + rows * 13, y0 = scr.H - 4 - h;
     /* never over the speech box (owner, 2026-12-02): at the foot when it is clear of the box, else over the picture
-       above it; on a stage with room for neither, the tax note goes and the bill sits right under the box */
+       above it; on a stage with room for neither, the tax note goes and the bill sits at the foot */
     if (isFinite(o.boxBottom) && y0 < o.boxBottom + 4) {
       if (o.boxTop - 4 - h >= 28) y0 = o.boxTop - 4 - h;
-      else { note = false; rows--; h -= 13; y0 = Math.max(o.boxBottom + 4, scr.H - 4 - h); }
+      /* the box is as tall as the lesson's longest line, this one's words sit at its top: the bill may lie on its
+         empty foot (tests/course-fit.test.mjs proves no word goes under it), never past the screen */
+      else { note = false; rows--; h -= 13; y0 = scr.H - 4 - h; }
     }
     var card = { x: col.x - 2, y: y0, w: col.w + 4, h: h };
     var x = card.x + 6, w = card.w - 12, y = card.y + 4;

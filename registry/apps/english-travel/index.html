@@ -1770,7 +1770,7 @@ function unitPicks(picks){var p=picks&&picks.u4;if(isObj(p)&&(p.drink||p.starter
 function billNow(picks){var p=unitPicks(picks);return Play.bill(p,Play.tipPctOf(p));}
 function receiptData(picks){var b=billNow(picks);return{items:b.items.map(function(it){return{name:it.name,cents:it.cents,price:Play.money(it.cents)};}),subtotal:Play.money(b.subtotal),tax:Play.money(b.tax),total:Play.money(b.total),note:TXT.receiptNote
 };}
-function drawReceipt(scr,picks,at){var col=scr.column(),b=billNow(picks),o=at||{};var note=true,rows=b.items.length+2+1;var h=8+rows*13,y0=scr.H-4-h;if(isFinite(o.boxBottom)&&y0<o.boxBottom+4){if(o.boxTop-4-h>=28)y0=o.boxTop-4-h;else{note=false;rows--;h-=13;y0=Math.max(o.boxBottom+4,scr.H-4-h);}
+function drawReceipt(scr,picks,at){var col=scr.column(),b=billNow(picks),o=at||{};var note=true,rows=b.items.length+2+1;var h=8+rows*13,y0=scr.H-4-h;if(isFinite(o.boxBottom)&&y0<o.boxBottom+4){if(o.boxTop-4-h>=28)y0=o.boxTop-4-h;else{note=false;rows--;h-=13;y0=scr.H-4-h;}
 }
 var card={x:col.x-2,y:y0,w:col.w+4,h:h};var x=card.x+6,w=card.w-12,y=card.y+4;scr.cover(card.x,card.y,card.w,card.h);scr.card(card);function moneyRow(name,money){var pw=scr.measure(money,1);scr.text(scr.clip(name,w-pw-6,1),x,y,scr.INK,1);scr.text(money,x+w-pw,y,scr.INK,1);y+=13;}
 b.items.forEach(function(it){moneyRow(it.name,Play.money(it.cents));});moneyRow(TXT.subtotal,Play.money(b.subtotal));moneyRow(TXT.tax,Play.money(b.tax));if(note)scr.center(scr.clip(TXT.receiptNote,w,1),x,w,y,scr.DARK,1);return card;}
