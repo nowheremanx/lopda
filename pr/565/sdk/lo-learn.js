@@ -1649,7 +1649,12 @@ var LoLearn = (function () {
       var widths = [bw, bw], room = a.w - 6, needL = longest(left), needR = longest(right);
       if (needL > bw && needL + needR <= room) widths = [needL, room - needL];
       else if (needR > bw && needL + needR <= room) widths = [room - needR, needR];
-      var linesOf = function (o, c) { return s.wrap((o && o.text) || "", widths[c] - 8, 1).slice(0, 2); };
+      /* a key holds two lines; a third would be dropped without a mark, so the fit guard hears of it when drawn */
+      var linesOf = function (o, c, drawn) {
+        var all = s.wrap((o && o.text) || "", widths[c] - 8, 1);
+        if (drawn && all.length > 2 && s.fitLost) s.fitLost(all.slice(2).join(" "), "no room");
+        return all.slice(0, 2);
+      };
       var rows = [], y = 0, i;
       for (i = 0; i < n; i++) {
         var two = linesOf(left[i], 0).length > 1 || linesOf(right[i], 1).length > 1;
@@ -1664,7 +1669,7 @@ var LoLearn = (function () {
         list.forEach(function (o, i) {
           var bwc = widths[c], row = rows[i], b = { x: a.x + (c ? a.w - widths[1] : 0), y: y0 + row.y, w: bwc, h: row.h }, id = side + i;
           if (b.y + b.h <= a.y || b.y >= a.y + a.h) return;
-          var lines = linesOf(o, c);
+          var lines = linesOf(o, c, true);
           if (b.h < KEY2) lines = [s.clip(o.text || "", bwc - 8, 1)];
           var done = m.matched && m.matched[id];
           var st = { scale: lines.length === 1 ? keyScaleAt(s, o.text || "", bwc, b.h, s2) : 1, focus: focusOn(m, id), lines: lines,
