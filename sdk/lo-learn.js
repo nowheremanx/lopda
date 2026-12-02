@@ -388,9 +388,36 @@ var LoLearn = (function () {
       var font = o.font || (typeof LoTitle !== "undefined" && LoTitle.fontData ? LoTitle.fontData() : null);
       /* the extra bitmap font for some characters, or null: every helper below stays on the 0.2.1 path without it */
       var big = o.big || null, bigCache = {};   /* its letters, decoded once, never per frame */
+      /* ---- the fit guard (tests only; window.LOLEARN_FIT_DEBUG) ----
+         Every line is recorded with the ink it really draws (a typed line's own mask, not the bitmaps) and the box it
+         was drawn into, so tests/course-fit.test.mjs can prove that no line leaves its key, card or speech box. The
+         whole thing is off unless a test sets the flag: then DBG is false and each call below returns at once. It
+         changes no pixel either way, and window.LOLEARN_FIT_FONTS lets a test type the lines in another face. */
+      var DBG = typeof window !== "undefined" && !!window.LOLEARN_FIT_DEBUG;
+      var FIT = { box: null, list: [] };
+      function fitScreen() { return { x: 0, y: 0, w: S.W, h: S.H }; }
+      function fitBox(r) { if (DBG) FIT.box = r ? { x: r.x, y: r.y, w: r.w, h: r.h } : fitScreen(); }
+      function fitReset() { if (DBG) { FIT.box = fitScreen(); FIT.list = []; } }
+      function fitNote(str, x, y, w, h) { if (DBG) FIT.list.push({ s: String(str), x: x, y: y, w: w, h: h, box: FIT.box || fitScreen() }); }
+      /* a fine line's box is taken when it is queued; its ink is only known once mask() has typed it (fineOut) */
+      function fitAttach() { if (DBG && S.fine.length) S.fine[S.fine.length - 1].box = FIT.box || fitScreen(); }
+      function fitMask(f, m, x0, y0) {
+        if (!DBG) return;
+        var minX = m.w, maxX = -1, minY = m.h, maxY = -1, u = S.u || 1, i, j;
+        for (j = 0; j < m.h; j++) for (i = 0; i < m.w; i++) if (m.bits[j * m.w + i]) {
+          if (i < minX) minX = i;
+          if (i > maxX) maxX = i;
+          if (j < minY) minY = j;
+          if (j > maxY) maxY = j;
+        }
+        if (maxX < 0) return;                      /* no ink at all (" " and the like) cannot leave anything */
+        FIT.list.push({ s: f.str, x: (x0 + minX) / u, y: (y0 + minY) / u,
+          w: (maxX - minX + 1) / u, h: (maxY - minY + 1) / u, box: f.box || fitScreen() });
+      }
+      function fitPublish() { if (DBG && typeof window !== "undefined") window.LOLEARN_FIT = { W: S.W, H: S.H, lines: FIT.list }; }
       /* the faces fine text is typed in, a CSS font-family list each: a course may pass its own three; Latin is
          never a Japanese face by default, since the kit serves any course */
-      var FF = o.fineFonts || {}, FINE = {
+      var FF = (DBG && typeof window !== "undefined" && isObj(window.LOLEARN_FIT_FONTS) ? window.LOLEARN_FIT_FONTS : null) || o.fineFonts || {}, FINE = {
         latin: typeof FF.latin === "string" && FF.latin ? FF.latin : '"Helvetica Neue","Arial",sans-serif',
         kana: typeof FF.kana === "string" && FF.kana ? FF.kana : '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP","Noto Sans JP",sans-serif',
         han: typeof FF.han === "string" && FF.han ? FF.han : '"PingFang SC","Hiragino Sans GB","Noto Sans CJK SC","Microsoft YaHei",sans-serif'
@@ -407,7 +434,6 @@ var LoLearn = (function () {
       var S = { W: 0, H: 0, u: 1, devW: 0, devH: 0, cssW: 0, cssH: 0, buf: null, img: null, px: null, fine: [] };
       var MASKS = {}, scratch = null, scratchCtx = null;
       var COLORS = RGB.map(function (c) { return (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]; });
-
       /* size the canvas to its box; true when the LCD grid changed and everything must be drawn again */
       function fit() {
         var box = (canvas.parentNode || canvas).getBoundingClientRect();
@@ -436,6 +462,7 @@ var LoLearn = (function () {
           for (y = y0; y < y1; y++) S.px.set(row, y * S.devW);
         }
         S.fine.forEach(fineOut);
+        fitPublish();
         ctx.putImageData(S.img, 0, 0);
       }
 
@@ -488,12 +515,13 @@ var LoLearn = (function () {
         return MASKS[key];
       }
       function fineOut(f) {
-        var u = S.u, x0 = Math.round(f.x * u), y0 = Math.round(f.y * u), slack = Math.round(f.k * u);
+        var u = S.u, x0 = Math.round(f.x * u), y0 = Math.round(f.y * u), slack = Math.round((f.slack === undefined ? f.k : f.slack) * u);
         var m = mask(f.str, Math.max(1, Math.round(f.w * u)), Math.max(1, Math.round(f.h * u)), f.left ? 0 : slack, f.left);
         var col = COLORS[f.t], cuts = (f.cuts || []).map(function (r) {
           return { x0: Math.round(r.x * u), y0: Math.round(r.y * u), x1: Math.round((r.x + r.w) * u), y1: Math.round((r.y + r.h) * u) };
         });
         x0 -= m.ox;
+        fitMask(f, m, x0, y0);
         for (var j = 0; j < m.h; j++) {
           var yy = y0 + j;
           if (yy < 0 || yy >= S.devH) continue;
@@ -533,7 +561,7 @@ var LoLearn = (function () {
         return { x: (e.clientX - r.left) * (S.devW / r.width) / S.u, y: (e.clientY - r.top) * (S.devH / r.height) / S.u };
       }
 
-      function clear(t) { S.buf.fill(t === undefined ? PAPER : t); S.fine = []; }
+      function clear(t) { S.buf.fill(t === undefined ? PAPER : t); S.fine = []; fitReset(); }
       function rect(x, y, w, h, t) {
         var x0 = Math.max(0, Math.floor(x)), y0 = Math.max(0, Math.floor(y));
         var x1 = Math.min(S.W, Math.floor(x + w)), y1 = Math.min(S.H, Math.floor(y + h));
@@ -570,6 +598,16 @@ var LoLearn = (function () {
         chars.forEach(function (ch) { w += (letter(ch).w + 1) * k; });
         return chars.length ? w - k : 0;
       }
+      /* the fine line's room and the letter gap it may spill into: the caller's box width (opts.w, LCD px) when it
+         gives one, else the bitmap box plus its k-pixel gaps. A typed line is centred on the bitmap box either way,
+         so a wider room moves no pixel: it only stops mask() shrinking a line that fits its box and stops one that
+         does not from spilling past the box's edge (C1d: a said line and its gloss left their speech box). */
+      function fineRoom(bw, k, opts) {
+        var room = isFinite(opts && opts.w) && opts.w > 0 ? opts.w : bw + 2 * k;
+        /* never more than the letter gaps the 0.2.0 look already gave the line: a roomier box does not make the
+           type bigger, it only stops a line that is too wide from spilling past the box */
+        return { room: room, gap: Math.max(0, Math.min(k, Math.floor((room - bw) / 2))) };
+      }
       function text(str, x, y, t, s, opts) {
         var k = s || 1, x0 = Math.round(x), cx = x0, o = opts || {}, dots = [];
         var tall = hasBig(str), lh = lineH(str, k);
@@ -588,10 +626,22 @@ var LoLearn = (function () {
         /* the dots are kept for flatten(), which turns the line back into them; the record is on whole LCD pixels,
            as the dot path's rect() is. Its height is the line's own (16 dots with a big letter in it), because
            mask() types the line to fill it */
-        if (fine) S.fine.push({ str: String(str), x: Math.floor(x0), y: Math.floor(y), w: Math.max(1, cx - k - x0), h: lh, t: t, k: k, dots: dots });
+        if (fine) {
+          /* a line the bitmap makes wider than its box is cut to the box (mask() then types it smaller), kept on the
+             bitmap box's centre: the fraction is left in x, so the device-pixel centring is the same as before */
+          var bw0 = Math.max(1, cx - k - x0), fr = fineRoom(bw0, k, o), fw = Math.max(1, Math.min(bw0, fr.room));
+          S.fine.push({ str: String(str), x: fw === bw0 ? Math.floor(x0) : x0 + (bw0 - fw) / 2, y: Math.floor(y), w: fw, h: lh, t: t, k: k,
+            slack: fw === bw0 ? fr.gap : 0, dots: dots });
+        }
+        if (fine) fitAttach();
+        else fitNote(String(str), x0, Math.floor(y), Math.max(1, cx - k - x0), lh);
         return cx;
       }
-      function center(str, x, w, y, t, s, opts) { text(str, x + Math.floor((w - measure(str, s)) / 2), y, t, s, opts); }
+      function center(str, x, w, y, t, s, opts) {
+        var o = opts || {};
+        /* the box, so a typed line can never be wider than what it is centred in (text() reads opts.w) */
+        text(str, x + Math.floor((w - measure(str, s)) / 2), y, t, s, { fine: o.fine, w: w });
+      }
       /* the biggest whole scale (up to max) at which str fits in w */
       function scaleFor(str, w, max) {
         for (var k = max; k > 1; k--) if (measure(str, k) <= w) return k;
@@ -638,6 +688,7 @@ var LoLearn = (function () {
           bx = x0;
           for (i = 0; i < chars.length; i++) { g = letter(chars[i]); dots.push({ g: g, bx: bx, by: y0 }); bx += g.w + 1; }
           S.fine.push({ str: txt, x: Math.floor(x), y: y0, w: Math.max(1, Math.ceil(wide)), h: n, t: t, k: 1, left: true, size: n, dots: dots });
+          fitAttach();
         } else {
           bx = x0;
           for (i = 0; i < chars.length; i++) { g = letter(chars[i]); stamp(g, bx, y0, 1, t); bx += g.w + 1; }
@@ -659,9 +710,14 @@ var LoLearn = (function () {
         return out;
       }
       /* the text as lines no wider than w at `size` LCD rows; "\n" starts a new line */
+      /* the headroom a typed line keeps inside its column: a canvas measures the whole line, layout() adds the
+         pieces up (kerning is not additive), and a phone's face may round a hair wider than the canvas that measured
+         it. 6% of the column, at least 2 LCD px */
+      function fineRoomOf(w) { return Math.max(2, Math.round(w * 0.06)); }
       function fineWrap(str, w, size) {
         var n = isFinite(size) && size > 0 ? size : READ.hanzi;
         var width = Math.max(1, Math.floor(isFinite(w) ? w : 0));
+        width = Math.max(1, width - fineRoomOf(width));
         var text = String(str === undefined || str === null ? "" : str), out = [];
         if (!text) return out;
         var paras = text.split("\n");
@@ -671,6 +727,17 @@ var LoLearn = (function () {
           for (var i = 0; i < lines.length; i++) out.push(lineText(lines[i]));
         }
         return out;
+      }
+
+      /* the first part of str that fits w typed at `size` rows, with "…" when it was cut (fineWrap's font, so a
+         line typed at scale 1 keeps its whole sentence when the phone font has room for it) */
+      function fineClip(str, w, size) {
+        var n = isFinite(size) && size > 0 ? size : READ.hanzi;
+        var width = Math.max(1, isFinite(w) ? w : 0), txt = String(str === undefined || str === null ? "" : str);
+        if (fineMeasure(txt, n) <= width) return txt;
+        var chars = Array.from(txt);
+        while (chars.length && fineMeasure(chars.join("") + "…", n) > width) chars.pop();
+        return chars.join("") + "…";
       }
 
       /* ---- text wrapping ---- */
@@ -758,6 +825,7 @@ var LoLearn = (function () {
          wrong (struck out), scale } */
       function button(r, label, st) {
         var s = st || {}, k = s.scale || 1;
+        fitBox(r);
         if (s.off) {
           frame(r.x, r.y, r.w, r.h - 2, MID);
           dither(r.x + 1, r.y + 1, r.w - 2, r.h - 4, MID);
@@ -820,6 +888,7 @@ var LoLearn = (function () {
 
       /* a card: a 2-pixel ink border round paper */
       function card(r, t) {
+        fitBox(r);
         rect(r.x, r.y, r.w, r.h, t === undefined ? PAPER : t);
         frame(r.x, r.y, r.w, r.h, INK, 2);
       }
@@ -851,6 +920,7 @@ var LoLearn = (function () {
 
       /* a framed number with its label on an ink strip */
       function stat(r, label, value) {
+        fitBox(r);
         rect(r.x, r.y, r.w, r.h, INK);
         center(clip(label, r.w - 4, 1), r.x, r.w, r.y + 2, PAPER, 1);
         rect(r.x + 2, r.y + 17, r.w - 4, r.h - 19, PAPER);
@@ -863,6 +933,7 @@ var LoLearn = (function () {
         var w = size || 14;
         flags.forEach(function (on, i) {
           var bx = x + i * (w + 2);
+          fitBox({ x: bx, y: y, w: w, h: w + 2 });
           if (on) { rect(bx, y, w, w + 2, INK); center(labels[i], bx, w, y + 2, PAPER, 1); }
           else { frame(bx, y, w, w + 2, MID); center(labels[i], bx, w, y + 2, MID, 1); }
         });
@@ -883,6 +954,7 @@ var LoLearn = (function () {
         var gap = bottomGap(), h = 52 + gap + (rows ? 13 * rows.length : 0), y = S.H - h;
         cover(0, y, S.W, h);
         rect(0, y, S.W, h, PAPER); rect(0, y, S.W, 2, INK);
+        fitBox({ x: 0, y: y, w: S.W, h: h });
         if (!ok) dither(0, y + 2, S.W, 2, INK);
         var tx = col.x;
         if (ok) { icon("check", tx, y + 8, INK); tx += 16; }
@@ -959,6 +1031,7 @@ var LoLearn = (function () {
         }
         if (o.icon) icon("speaker", box.x + box.w - 17, box.y + (strip ? 2 : 4), strip ? PAPER : DARK);
         var body = { x: box.x + 6, y: box.y + strip + 4, w: box.w - 12, h: box.h - strip - 8 };
+        fitBox({ x: body.x, y: body.y, w: body.w, h: Math.max(0, box.y + box.h - 2 - body.y) });
         var list = Array.isArray(lines) ? lines : wrap(lines, body.w, 1), i;
         for (i = 0; i < list.length && body.y + i * 13 + 13 <= box.y + box.h - 2; i++) text(list[i], body.x, body.y + i * 13, INK, 1);
         return body;
@@ -972,11 +1045,11 @@ var LoLearn = (function () {
         measure: measure, lineH: lineH, text: text, center: center, scaleFor: scaleFor, clip: clip, wrap: wrap, corners: corners,
         /* the phone-font line at a given number of LCD rows (0.5.0): width in LCD px, a left-aligned fine line and
            its wrapping; READ holds the two row sizes a reading line uses */
-        fineMeasure: fineMeasure, fineText: fineText, fineWrap: fineWrap, READ: READ,
+        fineMeasure: fineMeasure, fineText: fineText, fineWrap: fineWrap, fineClip: fineClip, READ: READ,
         /* the parts of a wrapped sentence: piecesOf() splits text into words and CJK characters, layout() breaks
            those pieces (plus fixed-width blanks) into lines, for a view that draws a sentence with gaps in it */
         pieces: piecesOf, layout: layout,
-        button: button, choice: choice, pips: pips, card: card, icon: icon, flow: flow, stat: stat,
+        button: button, choice: choice, pips: pips, card: card, icon: icon, flow: flow, stat: stat, fitBox: fitBox,
         week: weekRow, feedback: feedback, column: column, dialog: dialog, image: image, bubble: bubble,
         bottomGap: bottomGap, flatten: flatten, cover: cover
       };
@@ -1151,15 +1224,21 @@ var LoLearn = (function () {
     /* scene/reply's speech box: with line.py the target is typed in the phone font with its reading under it;
        otherwise bubble() draws the target exactly as before */
     function speechBox(s, br, line, en, py, zh, voice) {
+      var bot = br.y + br.h - 2;          /* the box's last row a line's letters may reach (as bubble() measures it) */
       if (!line.py) {
         var bd0 = s.bubble(br, line.name || "", en, { icon: !!voice });
-        zh.forEach(function (l, i) { s.text(l, bd0.x, bd0.y + en.length * 13 + i * 13, s.DARK, 1); });
+        /* the gloss is drawn by this call, not by bubble(): a box too short for it shows the lines that fit, and
+           never a line below the box (a said sentence and its gloss did; owner, iPhone) */
+        zh.forEach(function (l, i) {
+          var yy = bd0.y + en.length * 13 + i * 13;
+          if (yy + 13 <= bot) s.text(l, bd0.x, yy, s.DARK, 1);
+        });
         return bd0;
       }
       var bd = s.bubble(br, line.name || "", [], { icon: !!voice }), yy = bd.y, i;
-      for (i = 0; i < en.length; i++) { s.fineText(en[i], bd.x, yy, s.INK, s.READ.hanzi); yy += s.READ.hanzi; }
-      for (i = 0; i < py.length; i++) { s.fineText(py[i], bd.x, yy, s.DARK, s.READ.py); yy += s.READ.py; }
-      for (i = 0; i < zh.length; i++) s.text(zh[i], bd.x, yy + i * 13, s.DARK, 1);
+      for (i = 0; i < en.length && yy + s.READ.hanzi <= bot; i++) { s.fineText(en[i], bd.x, yy, s.INK, s.READ.hanzi); yy += s.READ.hanzi; }
+      for (i = 0; i < py.length && yy + s.READ.py <= bot; i++) { s.fineText(py[i], bd.x, yy, s.DARK, s.READ.py); yy += s.READ.py; }
+      for (i = 0; i < zh.length && yy + i * 13 + 13 <= bot; i++) s.text(zh[i], bd.x, yy + i * 13, s.DARK, 1);
       return bd;
     }
 
@@ -1203,10 +1282,11 @@ var LoLearn = (function () {
       var bh = big ? lh * k : 0;
       var y = r.y + (read ? Math.max(2, Math.floor((r.h - bh - smallH - pyH - hookH) / 2)) : Math.floor((r.h - bh - smallH) / 2));
       if (big) {
-        if (read) {
-          var bw = s.fineMeasure(big, s.READ.hanzi * k);
-          s.text(big, r.x + Math.floor((r.w - bw) / 2), y, s.INK, k, { fine: true });
-        } else s.center(big, r.x, r.w, y, s.INK, k);
+        /* a Han word is typed, so it is centred on the card itself: text() puts the typed line on the bitmap box's
+           centre, and center() puts that centre on the card's (a fineMeasure offset here left it off-centre). A dots
+           line too wide for the card even at scale 1 is cut with "…", never drawn past its edge */
+        var line = !read && s.measure(big, k) > r.w - 12 ? s.clip(big, r.w - 12, k) : big;
+        s.center(line, r.x, r.w, y, s.INK, k, read ? { fine: true } : undefined);
       }
       if (py) {
         var yy = y + bh, psz = pySize, pw = s.fineMeasure(py, psz);
@@ -1541,6 +1621,7 @@ var LoLearn = (function () {
         }
       }
       topBar(s, m, out);
+      s.fitBox({ x: a.x, y: a.y - 17, w: a.w, h: 17 });
       ask(s, { x: a.x, y: a.y - 17, w: a.w }, T.askMatch);
       /* the quit key first, as the other views list it */
       if (!m.noQuit) out.unshift(out.pop());
@@ -1714,6 +1795,7 @@ var LoLearn = (function () {
       y += bh + 8;
       var cw = Math.min(14, Math.floor((col.w - 12) / 7)), ww = 7 * (cw + 2) - 2;
       s.week(col.x + Math.floor((col.w - ww) / 2), y, e.week || [], e.weekLabels || [], cw); y += cw + 8;
+      s.fitBox({ x: col.x, y: y, w: col.w, h: 13 });
       if (e.goal) s.center(s.clip(e.goal, col.w, 1), col.x, col.w, y, s.INK, 1);
       var key = { x: col.x, y: s.H - s.bottomGap() - 22, w: col.w, h: 22 };
       s.button(key, T.next, { primary: true, focus: focusOn(m, "next") });
@@ -1734,6 +1816,7 @@ var LoLearn = (function () {
         s.rect(col.x, y + 4, col.w, 1, s.MID);
         var nw = s.measure(u.name, 1) + 10;
         s.rect(cx - Math.floor(nw / 2), y, nw, 15, s.PAPER);
+        s.fitBox({ x: col.x, y: y, w: col.w, h: 15 });
         s.center(u.name, col.x, col.w, y + 1, s.DARK, 1);
         y += 22;
         u.lessons.forEach(function (l) {
@@ -1741,12 +1824,13 @@ var LoLearn = (function () {
           /* the dotted road to the next stone */
           var nx = cx + sway[(i + 1) % 4];
           for (var t = 3; t < 8; t++) s.dot(Math.round(cx + sway[i % 4] + (nx - cx - sway[i % 4]) * t / 10), y + stoneH + Math.round((step - stoneH) * t / 10) - 1, s.DARK);
+          s.fitBox(r);
           if (l.state === "lock") { s.frame(r.x, r.y, r.w, r.h - 2, s.MID); s.dither(r.x + 1, r.y + 1, r.w - 2, r.h - 4, s.MID); s.center(l.label, r.x, r.w, r.y + 6, s.MID, 1); }
           else if (l.state === "now") {
             nowY = y + (m.scroll || 0) - head;
             s.button(r, l.label, { focus: true });
             var tag = T.start || "START", tw = s.measure(tag, 1) + 8, tx = sway[i % 4] > 0 ? r.x - tw - 6 : r.x + r.w + 6;
-            if (m.blink) { s.rect(tx, r.y + 4, tw, 16, s.INK); s.text(tag, tx + 4, r.y + 6, s.PAPER, 1); }
+            if (m.blink) { s.rect(tx, r.y + 4, tw, 16, s.INK); s.fitBox({ x: tx, y: r.y + 4, w: tw, h: 16 }); s.text(tag, tx + 4, r.y + 6, s.PAPER, 1); }
           } else s.button(r, l.label, { primary: true, focus: focusOn(m, "n" + l.n) });
           /* only a stone wholly on the road is a target: a partly hidden one could sit off the screen */
           if (r.y >= head && r.y + r.h <= s.H - foot) out.push({ id: "n" + l.n, r: r });
@@ -1766,6 +1850,7 @@ var LoLearn = (function () {
       tabList.forEach(function (t, k) {
         var r = { x: col.x + 30 + k * (tw2 + 2), y: 2, w: tw2, h: head - 2 };
         if (r.x + r.w > s.W) return;    /* more tabs than the band holds: the rest are not drawn */
+        s.fitBox(r);
         if (t.on) { s.rect(r.x, r.y, r.w, r.h, s.PAPER); s.center(s.clip(t.label, r.w - 4, 1), r.x, r.w, 6, s.INK, 1); }
         else {
           s.frame(r.x, r.y + 1, r.w, r.h - 3, s.MID);
@@ -1781,9 +1866,11 @@ var LoLearn = (function () {
       /* the review key at the right of the bottom band, faint when nothing is due; today's goal and the streak beside it */
       var review = p.review || {}, rlabel = String(review.label || "");
       var rw = rlabel ? s.measure(rlabel, 1) + 12 : 12, rr = { x: col.x + col.w - rw, y: s.H - foot + 2, w: rw, h: foot - 3 };
+      s.fitBox(rr);
       if (review.n && rlabel) { s.rect(rr.x, rr.y, rr.w, rr.h, s.PAPER); s.center(rlabel, rr.x, rr.w, rr.y + 4, s.INK, 1); }
       else if (rlabel) s.center(rlabel, rr.x, rr.w, rr.y + 4, s.MID, 1);
       if (review.n && rlabel) out.push({ id: "review", r: rr });
+      s.fitBox({ x: col.x, y: s.H - foot + 6, w: Math.max(1, col.w - rw - 4), h: 13 });
       s.text(s.clip(p.foot || "", col.w - rw - 4, 1), col.x, s.H - foot + 6, s.PAPER, 1);
       return { targets: out, height: height, nowY: nowY, view: s.H - head - foot };
     }

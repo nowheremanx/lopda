@@ -763,8 +763,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/kana-cards/index.html",
-      "sha256": "bc7064ad5199932070d9701a0d72ba576a9dc39c692d955a58f954ac49b9f982",
-      "bytes": 245595
+      "sha256": "fab1263942ecd02a51811c13413610f18dc256b2852d373fc51c39876e0bc29e",
+      "bytes": 248053
     },
     {
       "spec": "lopda/1",
@@ -790,7 +790,7 @@
         "................",
         "................"
       ],
-      "version": "1.3.1",
+      "version": "1.3.2",
       "released": "2026-11-30",
       "updated": "2026-12-01",
       "description": "跟着一趟纽约之旅学英语：从机场、地铁、酒店到吃饭、购物和小麻烦，六个单元，每课演一段对话，再练这一课的词句。",
@@ -807,8 +807,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/english-travel/index.html",
-      "sha256": "9a6579700774e09e70e847f85e96ebd4710dbb25d5a6a73446ff8ece539376bb",
-      "bytes": 397929
+      "sha256": "2f9cfb6e35a9bbe8fd4f96047f0741203a44b5d89886a9823c53b67d9ff35567",
+      "bytes": 402801
     },
     {
       "spec": "lopda/1",
@@ -850,8 +850,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/chinese-travel/index.html",
-      "sha256": "4106176ef1b3b1440ca15104c58592f7e4f1bb967fcf12e3b202500e1746f79e",
-      "bytes": 306162
+      "sha256": "be0cd0545b6bc7692b267663819657393544e2c7c8d537af675b45e4a0d5ac8a",
+      "bytes": 310216
     },
     {
       "spec": "lopda/1",

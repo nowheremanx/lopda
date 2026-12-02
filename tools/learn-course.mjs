@@ -847,14 +847,22 @@ function checkFreeLine(ctx, where, line, extras) {
    point at one; it counts as one of the lesson's lines (one more tap in the scene). */
 function checkSceneLine(ctx, where, line, info) {
   if (info) { info.scene = true; info.who = "scene"; }
-  if (line.act !== "serve") fail(ctx.file, ctx.id, `${where}.act`, 'a scene line\'s act must be "serve" (the meal arrives)');
-  else if (ctx.actsValid && !ctx.acts.has("serve")) fail(ctx.file, ctx.id, `${where}.act`, `"serve" is not an act of scene "${ctx.sceneName}"`);
-  else if (ctx.actsValid && !ctx.spots) fail(ctx.file, ctx.id, `${where}.act`, `scene "${ctx.sceneName}" has no spots(show, t), so the app cannot place its dishes`);
   for (const k of ["en", "zh", "free", "gap", "wrong", "say", "options", "pick", "value", "alts"]) {
     if (line[k] !== undefined) fail(ctx.file, ctx.id, `${where}.${k}`, "a scene line is not a sentence: it has no " + k);
   }
   checkIf(ctx, `${where}.if`, line.if);
   const show = line.show;
+  /* a cutscene: the picture plays one act for a beat and the scene goes on (C1d). It has no show: act "serve"
+     is the meal arriving, and always names its dishes */
+  if (show === undefined) {
+    if (!line.act) fail(ctx.file, ctx.id, `${where}.act`, "a cutscene names the act the picture plays");
+    else if (line.act === "serve") fail(ctx.file, ctx.id, `${where}.act`, 'act "serve" is the meal arriving: it lists its show');
+    else if (ctx.actsValid && !ctx.acts.has(line.act)) fail(ctx.file, ctx.id, `${where}.act`, `"${line.act}" is not an act of scene "${ctx.sceneName}"`);
+    return;
+  }
+  if (line.act !== "serve") fail(ctx.file, ctx.id, `${where}.act`, 'a scene line\'s act must be "serve" (the meal arrives)');
+  else if (ctx.actsValid && !ctx.acts.has("serve")) fail(ctx.file, ctx.id, `${where}.act`, `"serve" is not an act of scene "${ctx.sceneName}"`);
+  else if (ctx.actsValid && !ctx.spots) fail(ctx.file, ctx.id, `${where}.act`, `scene "${ctx.sceneName}" has no spots(show, t), so the app cannot place its dishes`);
   if (!Array.isArray(show) || show.length < 1) {
     fail(ctx.file, ctx.id, `${where}.show`, "must be an array of 1-8 dishes");
     return;
