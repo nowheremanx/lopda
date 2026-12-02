@@ -1204,8 +1204,11 @@ var LoLearn = (function () {
       var fh = r.h - 2, sunk = st && st.down ? 2 : 0, fy = r.y + sunk;
       var inner = st && isFinite(st.pad) ? Math.max(2, Math.floor(st.pad / 2)) : 5;
       var fg = st && st.primary ? s.PAPER : st && st.off ? s.MID : s.INK;
-      var txtAll = s.fineWrap(String(text || ""), r.w - 2 * inner, s.READ.hanzi), txt = txtAll.slice(0, 2);
-      var rdAll = s.fineWrap(String(py || ""), r.w - 2 * inner, s.READ.py), rd = rdAll.slice(0, 2);
+      /* a key is sized to its word's measured width (rowsOf): give fineWrap back the safety margin it keeps inside
+         the width it is handed, or a reading as wide as the key wraps and its end is lost ("táng" drawn "tán") */
+      var inW = r.w - 2 * inner, wrapW = inW + Math.max(2, Math.round(inW * 0.07)) + 1;
+      var txtAll = s.fineWrap(String(text || ""), wrapW, s.READ.hanzi), txt = txtAll.slice(0, 2);
+      var rdAll = s.fineWrap(String(py || ""), wrapW, s.READ.py), rd = rdAll.slice(0, 2);
       var contentH = txt.length * s.READ.hanzi + rd.length * s.READ.py;
       var y = fy + Math.max(0, Math.floor((fh - contentH) / 2)), x = r.x + inner, i, shownT = 0, shownR = 0;
       for (i = 0; i < txt.length; i++) {
@@ -1379,9 +1382,7 @@ var LoLearn = (function () {
           pureW = s.measure(String(labels[i] === undefined ? "" : labels[i]), 1);
           if (labels[i] !== undefined && String(labels[i]) !== "") pureW = Math.max(pureW, s.fineMeasure(String(labels[i]), s.READ.hanzi));
           if (pys[i] !== undefined && String(pys[i]) !== "") pureW = Math.max(pureW, s.fineMeasure(String(pys[i]), s.READ.py));
-          /* fineWrap keeps a safety margin inside the width it is given (fineRoomOf): the tile leaves that room too,
-             or a reading as wide as the tile wraps and its second half is lost ("táng" drawn as "tán") */
-          tw = Math.min(areaW, Math.ceil(pureW) + Math.max(3, Math.ceil(pureW * 0.08) + 1) + padv);
+          tw = Math.min(areaW, Math.ceil(pureW) + padv);
         } else tw = Math.min(areaW, s.measure(String(labels[i]), 1) + padv);
         if (row.length && w + gap + tw > areaW) { rows.push({ items: row, w: w }); row = []; w = 0; }
         row.push({ i: i, w: tw });

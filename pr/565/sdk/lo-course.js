@@ -187,7 +187,7 @@ var LoCourse = (function () {
     isWord: function (w) { return /^[\u4e00-\u9fff]+$/.test(String(w)); },
     /* one Han character is a word the drill may offer; a number is not */
     wordOk: function (w) { return w.length >= 1 && !/^\d/.test(w); },
-    fits: { words: 6, chars: 14, gloss: 40 },
+    fits: { words: 5, chars: 14, gloss: 40 },
     /* what C2's learn-course checks the Chinese course against (design section 3): a menu key is 9 characters
        with a reading of no more than 24; a sentence the learner taps in a scene choice (the taught sentence, an
        alt, a wrong key) is 9 characters and its reading may take two lines; a hook 16, a dialogue line 14.
@@ -484,10 +484,13 @@ var LoCourse = (function () {
         var fl = state.freeLine || {};
         return {
           kind: "free", who: "you", act: state.act, talk: false, said: false,
-          free: fl.free, title: { en: fl[P.target] || "", zh: fl[P.gloss] || "" }, say: fl.say || "",
+          free: fl.free, title: { en: fl[P.target] || "", zh: fl[P.gloss] || "", py: P.reading && fl[P.reading] ? String(fl[P.reading]) : "" }, say: fl.say || "",
           level: state.level,
           options: state.options.map(function (o) {
-            return { label: o.label, more: Array.isArray(o.more), item: o.item === undefined ? "" : o.item };
+            var fo = { label: o.label, more: Array.isArray(o.more), item: o.item === undefined ? "" : o.item };
+            /* a menu key's reading (a zh course's 茶 / chá): the key shows it under the label */
+            if (P.reading && typeof o[P.reading] === "string" && o[P.reading]) fo.py = o[P.reading];
+            return fo;
           })
         };
       }
@@ -2776,7 +2779,9 @@ var LoCourse = (function () {
       var label = String(o.label || "");
       /* the money under a percentage is the course's own check (4-2's order); without the hook, the label alone */
       var sub = typeof EXT.optionSub === "function" ? EXT.optionSub(unit, cur.free, label, data.picks) : "";
-      return { label: label, sub: sub, more: !!o.more };
+      var fo = { label: label, sub: sub, more: !!o.more };
+      if (o.py) fo.py = String(o.py);
+      return fo;
     });
   }
   function chunk(list, n) {
@@ -2787,9 +2792,18 @@ var LoCourse = (function () {
   function freeLayout(cur, opts) {
     var col = scr.column(), top = 28, gap = cur.free === "tip" ? 4 : 5;
     var title = cur.title.en || cur.title.zh || "", sub = cur.title.zh || "";
+    /* a zh course's menu title carries its reading: "yǐnliào · Drinks" under 饮料 */
+    var subs = sub ? [sub] : [];
+    if (cur.title.py) {
+      var one = cur.title.py + (sub ? " \u00b7 " + sub : "");
+      subs = scr.measure(one, 1) <= col.w - 16 ? [one] : [cur.title.py].concat(sub ? [sub] : []);
+    }
     var tsMax = Math.min(2, scr.scaleFor(title, col.w - 4, 2));
     /* a tip key shows a label over its amount ("15%" over "$4.65"): 30 px, two whole lines */
     var minKH = cur.free === "tip" ? 30 : 22;
+    /* a key with a reading is two lines, the label and its pinyin, and never goes to two columns' half width */
+    var readKeys = opts.some(function (o) { return !!o.py; });
+    if (readKeys) minKH = 30;
     var start = Math.min(96, Math.max(0, Math.floor((scr.H - top) * 0.42)));
     var pics = [], p, pi;
     for (p = start; p > 0; p -= 6) pics.push(p);
@@ -2805,7 +2819,7 @@ var LoCourse = (function () {
       var tss = cur.free === "tip" && tsMax > 1 ? [tsMax, tsMax - 1] : [tsMax];
       for (var ti = 0; ti < tss.length; ti++) {
         var ts = tss[ti];
-        var blockTitle = 13 * ts + (sub ? 17 : 0) + 6;
+        var blockTitle = 13 * ts + (subs.length ? 17 + 13 * (subs.length - 1) : 0) + 6;
         var colsList = cur.free === "tip" ? [2] : [1, 2];
         for (var ci = 0; ci < colsList.length; ci++) {
           var rows = chunk(opts, colsList[ci]);
@@ -2816,12 +2830,38 @@ var LoCourse = (function () {
           if (cur.free !== "tip" && colsList[ci] === 2 && opts.some(function (o) {
             return scr.measure(o.label || "", 1) > Math.floor((w - gap) / 2) - 6;
           })) needKH = 30;
+          /* a key with a reading in half the width: its label and its pinyin must each fit on one line */
+          if (readKeys && colsList[ci] === 2 && opts.some(function (o) {
+            var half = Math.floor((w - gap) / 2) - 12;
+            return scr.fineMeasure(o.label || "", scr.READ.hanzi) > half || scr.fineMeasure(o.py || "", scr.READ.py) > half;
+          })) continue;
           if (avail >= needKH) {
-            return { picH: p, tab: tab, x: x, w: w, ts: ts, title: title, sub: sub, rows: rows,
+            return { picH: p, tab: tab, x: x, w: w, ts: ts, title: title, sub: sub, subs: subs, rows: rows,
               kh: Math.min(30, avail), gap: gap, blockTitle: blockTitle };
           }
-          if (!fallback) fallback = { picH: p, tab: tab, x: x, w: w, ts: ts, title: title, sub: sub, rows: rows,
+          if (!fallback) fallback = { picH: p, tab: tab, x: x, w: w, ts: ts, title: title, sub: sub, subs: subs, rows: rows,
             kh: minKH, gap: gap, blockTitle: blockTitle };
+        }
+      }
+    }
+    /* keys with a reading that fit none of those (a three-dish menu with long pinyin on the smallest stage): no
+       picture, the title at scale 1 over one line (pinyin and English when they fit, else the English), and keys
+       of 26 rows, the least a label over its reading holds. Every key stays on the screen. */
+    if (readKeys) {
+      var tab0 = { x: col.x - 2, y: top, w: col.w + 4, h: scr.H - 4 - top }, w0 = tab0.w - 12;
+      var one0 = subs.length > 1 ? (scr.measure(subs.join(" \u00b7 "), 1) <= w0 ? [subs.join(" \u00b7 ")] : [sub || subs[0]]) : subs;
+      var bt0 = 13 + (one0.length ? 17 : 0) + 6;
+      var cols0 = [1, 2], c0;
+      for (c0 = 0; c0 < cols0.length; c0++) {
+        var rows0 = chunk(opts, cols0[c0]);
+        if (cols0[c0] === 2 && opts.some(function (o) {
+          var half = Math.floor((w0 - gap) / 2) - 12;
+          return scr.fineMeasure(o.label || "", scr.READ.hanzi) > half || scr.fineMeasure(o.py || "", scr.READ.py) > half;
+        })) continue;
+        var av0 = Math.floor((tab0.h - 12 - bt0 - gap * (rows0.length - 1)) / Math.max(1, rows0.length));
+        if (av0 >= 26) {
+          return { picH: 0, tab: tab0, x: tab0.x + 6, w: w0, ts: 1, title: title, sub: sub, subs: one0, rows: rows0,
+            kh: Math.min(30, av0), gap: gap, blockTitle: bt0 };
         }
       }
     }
@@ -2842,6 +2882,13 @@ var LoCourse = (function () {
         ty = r.y + Math.max(0, Math.floor((r.h - 13 * lines.length) / 2));
         lines.forEach(function (l, i) { scr.center(scr.clip(l, w, 1), r.x, r.w, ty + i * 13, scr.INK, 1); });
       }
+    } else if (o.py) {
+      /* the label over its reading, left-aligned as every key with a reading is (lo-learn's pick and scene keys) */
+      var RD = LoLearn.ui.READ;
+      scr.button(r, "", { focus: f });
+      ty = r.y + Math.max(0, Math.floor((r.h - 2 - RD.hanzi - RD.py) / 2));
+      scr.fineText(o.label, r.x + 6, ty, scr.INK, RD.hanzi);
+      scr.fineText(o.py, r.x + 6, ty + RD.hanzi, scr.DARK, RD.py);
     } else if (scr.measure(o.label || "", 1) <= r.w - 6 || r.h < 30) {
       scr.button(r, scr.clip(o.label, r.w - 6, 1), { focus: f });
     } else {
@@ -2870,7 +2917,10 @@ var LoCourse = (function () {
     var y = lay.tab.y + Math.max(6, Math.floor((lay.tab.h - blockH) / 2));
     scr.center(scr.clip(lay.title, w - 4, 1), x, w, y, scr.INK, lay.ts);
     y += 13 * lay.ts;
-    if (lay.sub) { scr.center(scr.clip(lay.sub, w, 1), x, w, y + 2, scr.DARK, 1); y += 17; }
+    if (lay.subs && lay.subs.length) {
+      lay.subs.forEach(function (t, i) { scr.center(scr.clip(t, w, 1), x, w, y + 2 + i * 13, scr.DARK, 1); });
+      y += 17 + 13 * (lay.subs.length - 1);
+    }
     y += 6;
     var idx = 0;
     lay.rows.forEach(function (row) {

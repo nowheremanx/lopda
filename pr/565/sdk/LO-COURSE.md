@@ -181,7 +181,9 @@ tone pair shows the said word's pinyin, `táng`). Without it, only the built-in 
 
 Every option of a zh course's pick carries its reading: a listening key's words are looked up in every `seg` the
 lesson has (lines, phrases, wrong sentences, oops lines, alts, teach items), and a gap of two seg words (多少钱 = 多少 +
-钱) takes their readings joined, so no key shows bare hanzi next to keys with pinyin.
+钱) takes their readings joined, so no key shows bare hanzi next to keys with pinyin. A free menu's keys carry
+their option's `py` too (the label over its pinyin, left-aligned) and its title shows `yǐnliào · Drinks`; on the
+smallest stage such a menu drops the picture and tightens to 26-row keys before any key leaves the screen.
 
 ## ext: what only one course has
 
