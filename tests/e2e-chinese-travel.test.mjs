@@ -410,10 +410,12 @@ test("chinese-travel: 4-4 plays through to its photo card at 331 x 359", { skip,
 test("chinese-travel: \"can't listen now\" skips the listening question, it does not become a fill", { skip, timeout: 180000 }, async (t) => {
   const { p, errors } = await open(t, 331, 359);
   const seeded = await seed(p, seedDoc(["u4-1"]));
-  /* a voice that always answers, so the listening question is asked on every machine (CI has no zh voice) */
+  /* a voice that always answers, so the listening question is asked on every machine (CI has no zh voice). PAD is
+     frozen, so replace the global with a copy whose say() lists zh and answers */
   await seeded.evaluate(() => {
-    PAD.say = function () { return Promise.resolve("done"); };
-    PAD.say.languages = ["zh"];
+    const say = function () { return Promise.resolve("done"); };
+    say.languages = ["zh"];
+    window.PAD = Object.assign({}, PAD, { say: say });
   });
   await openFromTitle(seeded, "learn");
   await tapStop(seeded, stopOf("u4-2"));
