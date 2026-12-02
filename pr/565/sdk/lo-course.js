@@ -1321,8 +1321,9 @@ var LoCourse = (function () {
       if (l.key === r.key) {
         w.matched["L" + w.selL] = true;
         w.matched["R" + w.selR] = true;
+        var pair = ["L" + w.selL, "R" + w.selR];
         w.selL = -1; w.selR = -1;
-        return { kind: "match", done: allMatched(w) };
+        return { kind: "match", done: allMatched(w), ids: pair };
       }
       var ids = ["L" + w.selL, "R" + w.selR];
       w.wrong[ids[0]] = true; w.wrong[ids[1]] = true;
@@ -2504,8 +2505,9 @@ var LoCourse = (function () {
     if (cur.kind === "match") {
       var w = run.warm, fm = /^[LR](\d+)$/.exec(run.keys && run.focus || "");
       /* the cursor's row is brought into view (the rows of the last paint; the first paint has none and starts at 0) */
-      if (fm && w.rows && w.rows[+fm[1]] && !(drag && drag.moved) && !flick.moving()) {
-        var row = w.rows[+fm[1]];
+      var frow = fm && (w.slots ? w.slots[run.focus] : w.rows && w.rows[+fm[1]]);
+      if (frow && !(drag && drag.moved) && !flick.moving()) {
+        var row = frow;
         if (row.y < (w.scroll || 0)) w.scroll = row.y;
         else if (row.y + row.h > (w.scroll || 0) + w.view) w.scroll = row.y + row.h - w.view;
       }
@@ -2513,13 +2515,15 @@ var LoCourse = (function () {
       m = {
         ex: { left: w.left, right: w.right }, scroll: w.scroll,
         matched: w.matched, wrong: w.wrong, selL: w.selL, selR: w.selR,
+        /* a pair found leaves the board and the rest float up (kit 0.5.0's m.vanish; owner, 2026-12-01) */
+        vanish: true, pop: warmPopAges(w),
         total: playTotal(), done: playDone(), keys: run.keys, focus: run.focus, dialog: run.dialog,
         /* the board takes the screen's height: rows up to 56, the answer bar's room only while it shows (kit 0.5.0) */
         boardFit: true
       };
       out = Views.match(scr, m, TT);
       /* the board may be taller than the screen: a long phrase takes two lines and the board scrolls (kit 0.2.0) */
-      w.scrollMax = out.scrollMax || 0; w.rows = out.rows || null; w.view = out.view || 0;
+      w.scrollMax = out.scrollMax || 0; w.rows = out.rows || null; w.slots = out.slots || null; w.view = out.view || 0;
       if (w.scroll > w.scrollMax) { w.scroll = w.scrollMax; return warmView(); }
       return out;
     }
@@ -2565,13 +2569,17 @@ var LoCourse = (function () {
     var r = Warmup.select(run.warm, side, idx);
     if (r.kind === "none") return;
     /* a cell tapped while partly scrolled out comes fully into view, as the cursor's row does */
-    var tw = run.warm, trow = tw.rows && tw.rows[idx];
+    var tw = run.warm, trow = tw.slots ? tw.slots[id] : tw.rows && tw.rows[idx];
     if (trow && tw.view) {
       if (trow.y < (tw.scroll || 0)) tw.scroll = trow.y;
       else if (trow.y + trow.h > (tw.scroll || 0) + tw.view) tw.scroll = trow.y + trow.h - tw.view;
     }
     if (r.kind === "match") {
       sfx("ok");
+      /* the pair's flash and burst, then the keys under it float up: frames run until the board is still */
+      var tnow = Date.now();
+      tw.popAt = tw.popAt || {};
+      r.ids.forEach(function (pid) { tw.popAt[pid] = tnow; });
       if (r.done) {
         run.keys = false; run.focus = "";
         render();
@@ -3633,7 +3641,21 @@ var LoCourse = (function () {
     if (wantsFrames()) startFrames(); else stopFrames();
   }
   function wantsFrames() {
-    return screen === "run" && !!run && run.step === "play" && !run.dialog;
+    return screen === "run" && !!run && (run.step === "play" && !run.dialog || run.step === "warm" && warmPopping());
+  }
+  /* the match board's vanish: how long ago each found key was matched, while its flash or slide still runs */
+  var WARM_POP_MS = 460;
+  function warmPopAges(w) {
+    var ages = {}, now = Date.now(), k;
+    if (!w || !w.popAt) return ages;
+    for (k in w.popAt) if (Object.prototype.hasOwnProperty.call(w.popAt, k) && k) ages[k] = Math.max(0, now - w.popAt[k]);
+    return ages;
+  }
+  function warmPopping() {
+    var w = run && run.warm, now = Date.now(), k;
+    if (!w || !w.popAt) return false;
+    for (k in w.popAt) if (Object.prototype.hasOwnProperty.call(w.popAt, k) && now - w.popAt[k] < WARM_POP_MS) return true;
+    return false;
   }
   function startFrames() {
     if (raf || !wantsFrames()) return;
@@ -3644,8 +3666,10 @@ var LoCourse = (function () {
   function frame(now) {
     raf = 0;
     if (typeof document !== "undefined" && document.hidden) return;
-    if (!wantsFrames()) return;
-    if (now - lastPaintAt >= 80) { lastPaintAt = now; paint(); }
+    /* the match board's last frame of a vanish is painted too, so the board comes to rest where it ends */
+    if (!wantsFrames()) { if (screen === "run" && run && run.step === "warm") paint(); return; }
+    /* a scene moves at 12 frames a second; the board's vanish at the screen's own rate, or the slide would stutter */
+    if (now - lastPaintAt >= (run.step === "warm" ? 0 : 80)) { lastPaintAt = now; paint(); }
     if (wantsFrames()) raf = requestAnimationFrame(frame);
   }
   function startBlink() {
