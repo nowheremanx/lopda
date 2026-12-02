@@ -1,4 +1,4 @@
-/* lo-learn.js 0.5.0: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
+/* lo-learn.js 0.5.1: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
  *
  * Five parts, one file, no DOM outside a canvas and no PAD but LoLearn.leave: the app keeps its own buttons and passes in
  * plain models.
@@ -70,7 +70,7 @@
  */
 var LoLearn = (function () {
   "use strict";
-  var VERSION = "0.5.0";
+  var VERSION = "0.5.1";
   var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -2133,7 +2133,22 @@ var LoLearn = (function () {
         keysTop = isFinite(lay.keysY) ? Math.round(lay.keysY) : a.y + a.h - keysH;
         y = Math.max(a.y + (band ? band + 1 : 0), keysTop - 6 - planBox);
         bh = strip ? 17 : planBox;
-        if (lay.block > a.h) {
+        /* the lesson's one geometry gives the picture up for its tallest line; this screen's own line and keys may
+           still leave it room (owner 2026-12-02: "I can't see the picture, there is space enough"). Then it packs
+           itself: its own box, a band of at least 48 rows, the keys under it, the whole block in the middle, and
+           the "tap to go on" row and the lesson's name under the box (45 rows) kept on the screen. */
+        var ownBand = 0, tail = (!choices.length && s.H >= 250) ? 45 : 0;
+        if (!band && picH) {
+          ownBand = Math.min(picH, Math.max(0, a.h - (strip ? 17 : parts.box) - keysH - (keysH ? 6 : parts.gap) - 8 - tail));
+          if (ownBand >= Math.min(48, picH)) { band = ownBand; bh = strip ? 17 : parts.box; }
+          else ownBand = 0;
+        }
+        if (ownBand) {
+          var ownH = band + 1 + bh + (keysH ? 6 : 0) + keysH + tail;
+          y = a.y + Math.max(0, Math.round((a.h - ownH) / 2)) + band + 1;
+          keysTop = y + bh + 6;
+          keysArea = Math.max(1, Math.min(keysH, a.y + a.h - keysTop));
+        } else if (lay.block > a.h) {
           /* the lesson's own block is taller than the body: this screen packs itself under the band */
           bh = strip ? 17 : Math.min(planBox, speechRows(s, read, en, py, zh, false));
           keysTop = y + bh + 6;

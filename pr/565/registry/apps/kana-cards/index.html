@@ -131,8 +131,8 @@
   </div>
   <div id="status" aria-live="polite"></div>
 </main>
-<script data-lo-learn="0.5.0">
-/* lo-learn.js 0.5.0: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
+<script data-lo-learn="0.5.1">
+/* lo-learn.js 0.5.1: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
  *
  * Five parts, one file, no DOM outside a canvas and no PAD but LoLearn.leave: the app keeps its own buttons and passes in
  * plain models.
@@ -202,7 +202,7 @@
  *
  * ES5 on purpose: the file is pasted into an app's script tag with no module loader, like lo-game and lo-title.
  */
-var LoLearn=(function(){"use strict";var VERSION="0.5.0";var DAY_RE=/^\d{4}-\d{2}-\d{2}$/;function has(o,k){return Object.prototype.hasOwnProperty.call(o,k);}
+var LoLearn=(function(){"use strict";var VERSION="0.5.1";var DAY_RE=/^\d{4}-\d{2}-\d{2}$/;function has(o,k){return Object.prototype.hasOwnProperty.call(o,k);}
 function isObj(o){return!!o&&typeof o==="object"&&!Array.isArray(o);}
 function isDay(s){if(typeof s!=="string"||!DAY_RE.test(s))return false;var y=Number(s.slice(0,4)),m=Number(s.slice(5,7)),d=Number(s.slice(8,10));var t=new Date(y,m-1,d);return t.getFullYear()===y&&t.getMonth()===m-1&&t.getDate()===d;}
 function isInt(n){return typeof n==="number"&&isFinite(n)&&Math.floor(n)===n;}
@@ -476,7 +476,9 @@ return most;}
 var band=0;if(picH){band=Math.min(picH,Math.max(0,a.h-boxH-gap-8));if(a.h>=120&&band<minBand&&minBand+1+boxH+gap<=a.h)band=minBand;if(band<minBand)band=0;}
 var keyH=base,room=a.h-(band+(band?1:0)+boxH+gap);if(room>0&&count)keyH=Math.min(30,base+Math.floor(room/count));var keysHigh=keysRoom(keyH),block=band+(band?1:0)+boxH+6+keysHigh;var top=a.y+Math.max(0,Math.floor((a.h-block)/2));return{band:band,boxH:boxH,keyH:keyH,keysY:top+band+(band?1:0)+boxH+6,top:top,block:block
 };}
-function scene(s,m,T){T=words(T);var out=[],col=s.column(),line=m.line||{},choices=m.choices||[],pic=m.pic;var read=!!line.py,lay=isObj(m.layout)?m.layout:null;s.clear();topBar(s,m,out);var a=lay?body(s,false,!(m.phase==="fb")):body(s,false),gap=4,baseH=lay&&isFinite(lay.keyH)?Math.max(s.H>=220?22:20,Math.min(30,Math.round(lay.keyH))):(s.H>=220?22:20);var parts=sceneParts(s,line,choices);var keysH=choices.length?keysHeight(s,choices,col.w,baseH):0;var en=parts.en,py=parts.py,zh=parts.zh,bh=parts.box;var need=bh+keysH+parts.gap;var band=0,picH=pic&&pic.h?pic.h:0,y=a.y,keysTop=a.y+a.h-keysH,keysArea=keysH;if(lay){band=picH?Math.min(picH,Math.max(0,Math.round(lay.band||0))):0;if(band<Math.min(48,picH))band=0;var planBox=Math.max(17,Math.round(lay.boxH||0));var strip=!!(choices.length&&!en.length&&!py.length&&!zh.length);keysTop=isFinite(lay.keysY)?Math.round(lay.keysY):a.y+a.h-keysH;y=Math.max(a.y+(band?band+1:0),keysTop-6-planBox);bh=strip?17:planBox;if(lay.block>a.h){bh=strip?17:Math.min(planBox,speechRows(s,read,en,py,zh,false));keysTop=y+bh+6;if(bh+6+keysH>a.y+a.h-y){if(zh.length){zh=[];bh=Math.min(planBox,speechRows(s,read,en,py,zh,false));}
+function scene(s,m,T){T=words(T);var out=[],col=s.column(),line=m.line||{},choices=m.choices||[],pic=m.pic;var read=!!line.py,lay=isObj(m.layout)?m.layout:null;s.clear();topBar(s,m,out);var a=lay?body(s,false,!(m.phase==="fb")):body(s,false),gap=4,baseH=lay&&isFinite(lay.keyH)?Math.max(s.H>=220?22:20,Math.min(30,Math.round(lay.keyH))):(s.H>=220?22:20);var parts=sceneParts(s,line,choices);var keysH=choices.length?keysHeight(s,choices,col.w,baseH):0;var en=parts.en,py=parts.py,zh=parts.zh,bh=parts.box;var need=bh+keysH+parts.gap;var band=0,picH=pic&&pic.h?pic.h:0,y=a.y,keysTop=a.y+a.h-keysH,keysArea=keysH;if(lay){band=picH?Math.min(picH,Math.max(0,Math.round(lay.band||0))):0;if(band<Math.min(48,picH))band=0;var planBox=Math.max(17,Math.round(lay.boxH||0));var strip=!!(choices.length&&!en.length&&!py.length&&!zh.length);keysTop=isFinite(lay.keysY)?Math.round(lay.keysY):a.y+a.h-keysH;y=Math.max(a.y+(band?band+1:0),keysTop-6-planBox);bh=strip?17:planBox;var ownBand=0,tail=(!choices.length&&s.H>=250)?45:0;if(!band&&picH){ownBand=Math.min(picH,Math.max(0,a.h-(strip?17:parts.box)-keysH-(keysH?6:parts.gap)-8-tail));if(ownBand>=Math.min(48,picH)){band=ownBand;bh=strip?17:parts.box;}
+else ownBand=0;}
+if(ownBand){var ownH=band+1+bh+(keysH?6:0)+keysH+tail;y=a.y+Math.max(0,Math.round((a.h-ownH)/2))+band+1;keysTop=y+bh+6;keysArea=Math.max(1,Math.min(keysH,a.y+a.h-keysTop));}else if(lay.block>a.h){bh=strip?17:Math.min(planBox,speechRows(s,read,en,py,zh,false));keysTop=y+bh+6;if(bh+6+keysH>a.y+a.h-y){if(zh.length){zh=[];bh=Math.min(planBox,speechRows(s,read,en,py,zh,false));}
 if(bh+6+keysH>a.y+a.h-y&&en.length>1){en=en.slice(0,1);bh=Math.min(planBox,speechRows(s,read,en,py,zh,false));}
 keysTop=y+bh+6;}
 }
