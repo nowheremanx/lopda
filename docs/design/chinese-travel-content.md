@@ -247,6 +247,70 @@
 - 小知识：中国的火车票是实名的：外国人用护照买票，进站时把护照给工作人员查验。
   来源 https://uk.trip.com/guide/train/china-high-speed-train.html
 
+## 3 单元：酒店（对照英语课 3 单元，2026-12-02 Claude 写）
+
+### 3-1 入住 · Checking in
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 前台 | 您好，欢迎光临！ | Nín hǎo, huānyíng guānglín! | Hello, welcome! |  |
+| 你 | 你好，我有预订。 | Nǐ hǎo, wǒ yǒu yùdìng. | Hi, I have a reservation. | 空：预订；错：你好，我要退房。（Hi, I'd like to check out.）→ 前台：退房？您还没住呢！（Check out? You haven't checked in!） |
+| 前台 | 请出示一下护照。 | Qǐng chūshì yíxià hùzhào. | Your passport, please. | 动作：passport |
+| 你 | 给您。 | Gěi nín. | Here you are. |  |
+| 前台 | 大床房，住三晚，对吗？ | Dàchuángfáng, zhù sān wǎn, duì ma? | A double room, three nights? |  |
+| 你 | 对，三晚。 | Duì, sān wǎn. | Yes, three nights. | 空：晚；错：对，三点。（Yes, three o'clock.）→ 前台：三点？我问的是住几晚！（Three? I meant nights!） |
+| 前台 | 要交五百块押金。 | Yào jiāo wǔbǎi kuài yājīn. | There's a 500-yuan deposit. |  |
+| 你 | 押金退房的时候退吗？ | Yājīn tuìfáng de shíhou tuì ma? | Do I get it back at check-out? |  |
+| 前台 | 对，退房时退给您。 | Duì, tuìfáng shí tuì gěi nín. | Yes, when you check out. |  |
+| 前台 | 这是房卡，八楼，八零六。 | Zhè shì fángkǎ, bā lóu, bā líng liù. | Here's your key card. 8th floor, room 806. | 动作：card |
+| 你 | 早饭几点？ | Zǎofàn jǐ diǎn? | What time is breakfast? | 错：早饭几岁？（How old is breakfast?）→ 前台：几岁？早饭可不是人！（How old? Breakfast isn't a person!） |
+| 前台 | 早上七点到十点，在二楼。 | Zǎoshang qī diǎn dào shí diǎn, zài èr lóu. | Seven to ten, on the second floor. |  |
+| 你 | 好，谢谢！ | Hǎo, xièxie! | Great, thanks! |  |
+
+教卡：预订 yùdìng（reservation，像 "yoo ding"） · 晚 wǎn（night (hotel)） · 押金 yājīn（deposit，像 "yah jin"） · 早饭 zǎofàn（breakfast） · 楼 lóu（floor）
+- 小知识：外国人在中国住酒店，入住时要出示护照，填一张住宿登记表。
+  来源 https://english.shanghai.gov.cn/en-FAQs-TravelinShanghai/20231225/ae178747b46741f8857f6f93ba8c4a6c.html
+
+### 3-2 找前台帮忙 · Calling the front desk
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 前台 | 您好，前台。 | Nín hǎo, qiántái. | Front desk, hello. | 动作：phone |
+| 你 | 网络密码是多少？ | Wǎngluò mìmǎ shì duōshao? | What's the Wi-Fi password? | 空：密码；错：网络密码多少钱？（How much is the Wi-Fi password?）→ 前台：不要钱，免费的！（It's free, no charge!）；动作：phone |
+| 前台 | 密码是八个八。 | Mìmǎ shì bā ge bā. | It's eight 8s. | 动作：phone |
+| 你 | 还有，房间没有热水。 | Hái yǒu, fángjiān méiyǒu rèshuǐ. | Also, there's no hot water. | 换：还有，毛巾不够。 Hái yǒu, máojīn bú gòu.（Also, we need more towels.）；错：还有，房间没有热狗。（Also, there are no hot dogs.）→ 前台：热狗？……您是说热水吧？（Hot dogs? ...You mean hot water?）；动作：phone |
+| 前台 | 桌上有热水壶，可以烧水。 | Zhuō shang yǒu rèshuǐhú, kěyǐ shāo shuǐ. | There's a kettle on the desk. | 只在选了 need=hot 时；动作：kettle |
+| 前台 | 好的，马上给您送来。 | Hǎo de, mǎshàng gěi nín sòng lái. | Sure, we'll bring some right up. | 只在选了 need=towels 时；动作：phone |
+| 你 | 自来水能喝吗？ | Zìláishuǐ néng hē ma? | Can I drink the tap water? | 动作：phone |
+| 前台 | 最好烧开了再喝。 | Zuìhǎo shāo kāi le zài hē. | Better boil it first. | 动作：phone |
+| 服务员 | 您好，送两瓶水。 | Nín hǎo, sòng liǎng píng shuǐ. | Hello, two bottles of water for you. | 只在选了 need=hot 时；动作：knock |
+| 服务员 | 您好，送毛巾。 | Nín hǎo, sòng máojīn. | Hello, your towels. | 只在选了 need=towels 时；动作：knock |
+| 你 | 谢谢，麻烦你了！ | Xièxie, máfan nǐ le! | Thanks, sorry for the trouble! | 动作：knock |
+
+教卡：密码 mìmǎ（password，像 "mee mah"） · 热水 rèshuǐ（hot water） · 毛巾 máojīn（towel，像 "mao jin"） · 烧开 shāo kāi（boil） · 麻烦你了 máfan nǐ le（sorry to bother）
+- 小知识：中国大陆的自来水不能直接喝，大城市也一样。酒店一般会给瓶装水，或者放一个烧水壶。
+  来源 https://www.cdc.gov/yellow-book/hcp/asia/china.html
+
+### 3-3 退房 · Checking out
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 你 | 你好，我要退房。 | Nǐ hǎo, wǒ yào tuìfáng. | Hi, I'd like to check out. | 空：退房；错：你好，我要退钱。（Hi, I want a refund.）→ 前台：退钱？……您是要退房吧？（A refund? ...You mean check out?） |
+| 前台 | 好的，请给我房卡。 | Hǎo de, qǐng gěi wǒ fángkǎ. | Sure, your key card, please. | 动作：card |
+| 你 | 给您。 | Gěi nín. | Here you are. | 动作：card |
+| 前台 | 请稍等，查一下房。 | Qǐng shāo děng, chá yíxià fáng. | One moment, we'll check the room. |  |
+| 前台 | 好了。押金五百块退给您。 | Hǎo le. Yājīn wǔbǎi kuài tuì gěi nín. | All done. Here's your 500 back. | 动作：money |
+| 你 | 可以寄存行李吗？ | Kěyǐ jìcún xíngli ma? | Can I leave my bags here? | 空：行李；错：可以寄存房间吗？（Can I leave the room here?）→ 前台：房间？行李可以，房间不行！（The room? Bags yes, the room no!） |
+| 前台 | 可以。几点来拿？ | Kěyǐ. Jǐ diǎn lái ná? | Sure. When will you pick them up? | 动作：bags |
+| 你 | 下午三点。 | Xiàwǔ sān diǎn. | Three in the afternoon. | 错：下午三天。（Three days in the afternoon.）→ 前台：三天？是三点吧？（Three days? You mean three o'clock?） |
+| 前台 | 好，这是行李牌。 | Hǎo, zhè shì xínglipái. | OK, here's your bag tag. | 动作：tag |
+| 前台 | 欢迎下次再来！ | Huānyíng xià cì zài lái! | Come again! |  |
+| 你 | 谢谢，再见！ | Xièxie, zàijiàn! | Thanks, bye! |  |
+
+教卡：退房 tuìfáng（check out，像 "tway fahng"） · 房卡 fángkǎ（key card） · 寄存 jìcún（leave (bags)） · 行李 xíngli（luggage，像 "shing lee"） · 下午 xiàwǔ（afternoon）
+- 小知识：中国的酒店入住时常收一笔押金，退房时退还；退房后还可以请前台寄存行李。
+  来源 https://english.shanghai.gov.cn/en-LearnChinese/20240823/5220ec39c0824cc1b0acc154e4f64a56.html
+
 ## 4 单元：吃（对照英语课 4 单元）
 
 ### 4-1 早点摊 · 场景：弄堂口的早点摊，摊主阿姨（对照 4-1 咖啡店）
