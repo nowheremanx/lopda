@@ -1,4 +1,4 @@
-// chinese-travel: the pure play state machine and drill builder on the real course (units 0 and 4), the tone
+// chinese-travel: the pure play state machine and drill builder on the real course (units 0-6), the tone
 // question the course brings (ext.drills), the bill in kuai, the UI's words in both languages, and the pinyin
 // every line, key and phrase must carry (profile zh: target zh, gloss en, reading py). No browser:
 // sdk/lo-learn.js, sdk/lo-course.js, src/course-data.js, src/trip.js and the scene files run in node:vm.
@@ -77,11 +77,26 @@ const UI = surface();
 
 /* ---------- the course ---------- */
 
-test("course: eight lessons, unit 0 before the trip's unit 4, each in its own scene", () => {
-  assert.deepEqual(COURSE.units.map((u) => u.unit), [0, 4], "the pinyin start, then eating");
-  assert.deepEqual(COURSE.units[0].lessons, ["u0-1", "u0-2", "u0-3", "u0-4"]);
-  assert.deepEqual(COURSE.units[1].lessons, ["u4-1", "u4-2", "u4-3", "u4-4"]);
-  const scenes = { "u0-1": "park", "u0-2": "lane", "u0-3": "fruit", "u0-4": "corner", "u4-1": "breakfast", "u4-2": "xlb", "u4-3": "xlb", "u4-4": "milktea" };
+test("course: the whole trip, unit 0 before units 1-6, every lesson in its own scene", () => {
+  assert.deepEqual(COURSE.units.map((u) => u.unit), [0, 1, 2, 3, 4, 5, 6], "the pinyin start, then the trip");
+  assert.deepEqual(COURSE.units.map((u) => u.lessons), [
+    ["u0-1", "u0-2", "u0-3", "u0-4"],
+    ["u1-1", "u1-2", "u1-3", "u1-4"],
+    ["u2-1", "u2-2", "u2-3", "u2-4"],
+    ["u3-1", "u3-2", "u3-3"],
+    ["u4-1", "u4-2", "u4-3", "u4-4"],
+    ["u5-1", "u5-2", "u5-3", "u5-4"],
+    ["u6-1", "u6-2", "u6-3", "u6-4"]
+  ]);
+  const scenes = {
+    "u0-1": "park", "u0-2": "lane", "u0-3": "fruit", "u0-4": "corner",
+    "u1-1": "border", "u1-2": "simcard", "u1-3": "maglev", "u1-4": "taxi",
+    "u2-1": "metro", "u2-2": "pickup", "u2-3": "bund", "u2-4": "railway",
+    "u3-1": "lobby", "u3-2": "room", "u3-3": "lobby",
+    "u4-1": "breakfast", "u4-2": "xlb", "u4-3": "xlb", "u4-4": "milktea",
+    "u5-1": "store", "u5-2": "market", "u5-3": "souvenir", "u5-4": "clothes",
+    "u6-1": "gate", "u6-2": "pharmacy", "u6-3": "lostdesk", "u6-4": "police"
+  };
   for (const l of LESSONS) {
     assert.equal(l.scene, scenes[l.id], l.id + " plays in its own scene");
     assert.ok(Scenes[l.scene] && typeof Scenes[l.scene].draw === "function", l.scene + " draws");
@@ -91,8 +106,16 @@ test("course: eight lessons, unit 0 before the trip's unit 4, each in its own sc
       for (const o of line.options || []) if (o.act) assert.ok(actOf(l).includes(o.act), l.id + " option act " + o.act);
     }
   }
-  const titles = { "u0-1": "四个声调", "u0-2": "难发的音", "u0-3": "数字和价钱", "u0-4": "救命十句",
-    "u4-1": "早点摊", "u4-2": "小笼包馆点菜", "u4-3": "扫码买单", "u4-4": "奶茶店" };
+  const titles = {
+    "u0-1": "四个声调", "u0-2": "难发的音", "u0-3": "数字和价钱", "u0-4": "救命十句",
+    "u1-1": "入境", "u1-2": "买电话卡", "u1-3": "坐磁浮", "u1-4": "打车去酒店",
+    "u2-1": "坐地铁", "u2-2": "网约车", "u2-3": "问路去外滩", "u2-4": "高铁去苏州",
+    "u3-1": "入住", "u3-2": "找前台帮忙", "u3-3": "退房",
+    "u4-1": "早点摊", "u4-2": "小笼包馆点菜", "u4-3": "扫码买单", "u4-4": "奶茶店",
+    "u5-1": "便利店", "u5-2": "市场讲价", "u5-3": "买纪念品", "u5-4": "试衣服",
+    "u6-1": "景点买票", "u6-2": "药店", "u6-3": "手机丢了", "u6-4": "问警察"
+  };
+  assert.deepEqual(LESSONS.map((l) => l.id).sort(), Object.keys(scenes).sort(), "every lesson is named here");
   for (const id of Object.keys(titles)) assert.equal(LESSON[id].title.zh, titles[id], id + "'s title");
 });
 
