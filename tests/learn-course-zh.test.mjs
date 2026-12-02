@@ -5,9 +5,21 @@
 // words, readings against tools/data/zh-readings.json (a warning), and no 5000-word list.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import vm from "node:vm";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tempDir, tool } from "./helpers.mjs";
+import { ROOT, tempDir, tool } from "./helpers.mjs";
+
+/* the limits the tool reads from sdk/lo-course.js, loaded here the same way (lo-learn first) so a test never
+   copies a number the checker really takes from the profile */
+const LIMITS = (() => {
+  const ctx = vm.createContext({ console });
+  ctx.window = ctx;
+  for (const lib of ["lo-learn.js", "lo-course.js"]) {
+    vm.runInContext(readFileSync(join(ROOT, "sdk", lib), "utf8"), ctx, { filename: "sdk/" + lib });
+  }
+  return JSON.parse(vm.runInContext("JSON.stringify(LoCourse.profiles.zh.limits)", ctx));
+})();
 
 /* a tiny scenes file in the shape the tool reads: a global Scenes with a draw(g, t, st) into a 160 x 96 buffer */
 const SCENES = `var Scenes = (function () {
@@ -217,6 +229,46 @@ test("the pinyin mirrors the hanzi's punctuation and starts each sentence with a
   assert.equal(r.code, 0, r.out.split("\n").filter((x) => !/warning:/.test(x)).join("\n"));
 });
 
+test("a scene choice's sentence is at most limits.sentence hanzi, read from the profile", (t) => {
+  const n = LIMITS.sentence;
+  assert.ok(Number.isInteger(n) && n > 0 && n <= LIMITS.line, "profiles.zh.limits.sentence is a real limit: " + n);
+  /* a pool of syllables with their Han characters: a line of exactly n, and one of n + 1 */
+  const POOL = [["我", "wǒ"], ["要", "yào"], ["一", "yī"], ["杯", "bēi"], ["奶", "nǎi"], ["茶", "chá"],
+    ["谢", "xiè"], ["谢", "xie"], ["你", "nǐ"], ["们", "men"], ["请", "qǐng"], ["问", "wèn"], ["多", "duō"], ["少", "shao"]];
+  const sentence = (k) => ({
+    zh: POOL.slice(0, k).map((p) => p[0]).join("") + "。",
+    py: POOL.slice(0, k).map((p, i) => (i ? p[1] : "W" + p[1].slice(1))).join(" ") + ".",
+    en: "A sentence of " + k + " characters."
+  });
+  const plain = () => {
+    const lesson = baseLesson();
+    delete lesson.lines[1].gap;                        /* the fixture's gap belongs to its own sentence */
+    lesson.drill = [{ type: "meaning", line: 0 }];     /* no fill or order on the changed line */
+    lesson.phrases[0].line = 0;
+    return lesson;
+  };
+
+  /* at the limit: the taught sentence of a choice, its reading one line or two, passes */
+  const at = plain();
+  Object.assign(at.lines[1], sentence(n));
+  let r = run(writeApp(t, at));
+  assert.equal(r.code, 0, r.out);
+
+  /* one character over: the taught sentence fails */
+  const over = plain();
+  Object.assign(over.lines[1], sentence(n + 1));
+  r = run(writeApp(t, over));
+  assert.equal(r.code, 1);
+  assert.match(r.out, new RegExp(`lines\\[1\\]\\.zh: ${n + 1} hanzi \\(at most ${n}\\)`));
+
+  /* a wrong key is a tapped sentence too */
+  const wrong = plain();
+  Object.assign(wrong.lines[1].wrong[0], sentence(n + 1));
+  r = run(writeApp(t, wrong));
+  assert.equal(r.code, 1);
+  assert.match(r.out, new RegExp(`lines\\[1\\]\\.wrong\\[0\\]\\.zh: ${n + 1} hanzi \\(at most ${n}\\)`));
+});
+
 test("a line is at most the profile's line limit, a menu key its option limits", (t) => {
   let lesson = baseLesson();
   lesson.lines[2].zh = "一二三四五六七八九十一二三四五。";
@@ -266,7 +318,7 @@ test("a menu option carries its label's reading and its say's own", (t) => {
   assert.match(r.out, /lines\[5\]\.options\[1\]\.sayPy: needs a "sayPy" reading/);
 });
 
-test("an unknown reading is a warning, and a line's read settles it", (t) => {
+test("a toned unknown reading is a warning, and a neutral tone is not", (t) => {
   const lesson = baseLesson();
   lesson.lines[0].zh = "妈！";
   lesson.lines[0].py = "Mǎ!";
@@ -282,15 +334,15 @@ test("an unknown reading is a warning, and a line's read settles it", (t) => {
   r = run(dir);
   assert.equal(r.code, 0, r.out);
   assert.doesNotMatch(r.out, /warning:/);
-  /* a neutral tone also settles with read */
+
+  /* a neutral tone is the character's listed reading with its mark taken off: 谢谢 xièxie, 多少 duōshao */
   lesson.lines[0].read = undefined;
-  lesson.lines[0].zh = "不。";
-  lesson.lines[0].py = "Bu.";
-  lesson.lines[0].read = { "不": "bu" };
+  lesson.lines[0].zh = "谢谢，多少？";
+  lesson.lines[0].py = "Xièxie, duōshao?";
   writeFileSync(join(dir, "course", "u4-1.json"), JSON.stringify(lesson, null, 2));
   r = run(dir);
   assert.equal(r.code, 0, r.out);
-  assert.doesNotMatch(r.out, /warning:/);
+  assert.doesNotMatch(r.out, /warning:/, "xiè/xie and duō/shao: the second syllables are neutral tones");
 });
 
 test("the English 5000-word list is not applied to a zh course's glosses", (t) => {

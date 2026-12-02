@@ -176,9 +176,12 @@ var LoCourse = (function () {
     /* one Han character is a word the drill may offer; a number is not */
     wordOk: function (w) { return w.length >= 1 && !/^\d/.test(w); },
     fits: { words: 6, chars: 14, gloss: 40 },
-    /* what C2's learn-course checks the Chinese course against, from the C1 mock (design section 3): a key is 9
-       characters with a reading of no more than 24, a hook 16, a dialogue line 14 */
-    limits: { option: 9, optionPy: 24, hook: 16, line: 14 },
+    /* what C2's learn-course checks the Chinese course against (design section 3): a menu key is 9 characters
+       with a reading of no more than 24; a sentence the learner taps in a scene choice (the taught sentence, an
+       alt, a wrong key) is 9 characters and its reading may take two lines; a hook 16, a dialogue line 14.
+       `sentence` was measured at the course app's no-pad stage 331 x 473 (sdk/UI.md): three such keys stay whole
+       on the first ask and on the after-a-mistake screen there, with their ordinary one-line readings. */
+    limits: { option: 9, optionPy: 24, sentence: 9, hook: 16, line: 14 },
     say: { lang: "zh" },
     /* play's pick fallback: the first of the line's own words */
     first: function (text, src) {
@@ -2034,12 +2037,14 @@ var LoCourse = (function () {
       if (l.who === "scene" || l.free) return;
       var alts = Array.isArray(l.alts) && l.alts.length > 0;
       if (l.who === "you" && (alts || Array.isArray(l.wrong) && l.wrong.length)) {
-        /* the learner's turn: the hint line in the box (no gloss) and the keys to answer it with */
+        /* the learner's turn: the hint line in the box (no gloss) and the keys to answer it with. Every key is
+           measured with the reading the screen draws under it (a player hands each choice its `py`), so the plan
+           reserves the pinyin rows; with profiles.en there is no reading and nothing changes. */
         var keys = [key(l, l[P.reading])];
-        if (alts) l.alts.forEach(function (a) { if (isObj(a)) keys.push(key(a)); });
+        if (alts) l.alts.forEach(function (a) { if (isObj(a)) keys.push(key(a, a[P.reading])); });
         if (Array.isArray(l.wrong)) l.wrong.forEach(function (w) {
           if (!isObj(w)) return;
-          keys.push(key(w));
+          keys.push(key(w, w[P.reading]));
           /* a wrong key's reply is a line of its own, shown with no keys */
           if (isObj(w.oops)) out.push({ line: text(w.oops), choices: [] });
         });

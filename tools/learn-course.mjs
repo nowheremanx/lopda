@@ -27,11 +27,14 @@
 //     … -> ...), and every sentence starts with a capital letter;
 //   - every character's syllable is a reading that character has in tools/data/zh-readings.json, else a WARNING
 //     (printed, the run still passes); a line may settle a polyphone with "read": {"还": "hái"}, and 一 / 不
-//     also take their sandhi tones (yī yí yì, bù bú);
+//     also take their sandhi tones (yī yí yì, bù bú); a neutral tone (no mark: 谢谢 xièxie, 这个 zhège) matches
+//     a listed reading with its tone mark taken off, while a toned syllable must match exactly;
 //   - the limits come from profiles.zh in sdk/lo-course.js (read there, not copied): a line, phrase, oops,
-//     reaction or teach item is at most limits.line Han characters, a menu key at most limits.option with a
-//     reading of at most limits.optionPy characters, an order drill's line at most fits.words seg words, and a
-//     hook at most limits.hook characters;
+//     reaction or teach item is at most limits.line Han characters; the taught sentence, the alts and the wrong
+//     keys of a scene choice are keys the learner taps, so each is at most limits.sentence Han characters (no
+//     limit on its reading, which may wrap to two lines); a menu key at most limits.option with a reading of at
+//     most limits.optionPy characters; an order drill's line at most fits.words seg words; and a hook at most
+//     limits.hook characters;
 //   - the English 5000-word list is not applied: a zh course's English is a gloss.
 // The pinyin's own words are the course's words: each space-separated pinyin word takes as many Han characters
 // as it has syllables (nǎichá takes 奶茶; 一杯 written "yì bēi" is two words, 一 / yì and 杯 / bēi, while 哪儿 is
@@ -444,7 +447,9 @@ function checkPySyllables(ctx, where, py) {
 }
 
 /* each syllable's Han character must have that reading in tools/data/zh-readings.json (a warning); a line's
-   "read": {"还": "hái"} settles a polyphone, and 一 / 不 also take their sandhi tones */
+   "read": {"还": "hái"} settles a polyphone, and 一 / 不 also take their sandhi tones. A neutral tone (no mark:
+   谢谢 xièxie, 这个 zhège, 多少 duōshao) matches a listed reading with its tone mark taken off; a toned
+   syllable must match exactly. */
 function checkReadings(ctx, where, obj, units) {
   if (!ctx.readings) return;
   const read = isObj(obj.read) ? obj.read : {};
@@ -456,6 +461,8 @@ function checkReadings(ctx, where, obj, units) {
     if (u.ch === "不" && (syl === "bù" || syl === "bú")) continue;
     const known = ctx.readings.get(u.ch);
     if (known && known.indexOf(syl) >= 0) continue;
+    const info = syllableBase(syl);
+    if (known && info.count === 0 && known.some((r) => syllableBase(r).base === info.base)) continue;
     warn(ctx.file, ctx.id, where,
       `warning: "${syl}" is not a reading of "${u.ch}" in tools/data/zh-readings.json (settle it with "read": {"${u.ch}": "${syl}"})`);
   }
@@ -519,6 +526,15 @@ function checkTargetZh(ctx, where, pyWhere, text, obj, pyField, maxHan, maxPy, o
     for (const pair of al.seg) ctx.lessonWords.add(pair[0]);
   }
   return true;
+}
+
+/* A key the learner taps in a scene choice is a whole sentence: the profile's limits.sentence Han characters,
+   with no limit on its reading (the key's pinyin may wrap to two lines). A course without the field falls back
+   to the dialogue line's limit. */
+function sentenceLimit(ctx) {
+  if (!ctx.limits) return 0;
+  const own = ctx.limits.sentence;
+  return own ? Math.min(ctx.limits.line || own, own) : ctx.limits.line;
 }
 
 /* a zh course's English gloss: drawn in lopix12, two lines at most, no 5000-word list */
@@ -680,7 +696,7 @@ function checkAlts(ctx, where, line, extras) {
     const aw = `${w}[${i}]`;
     if (!isObj(alt)) { fail(ctx.file, ctx.id, aw, "must be {en, zh, value}"); return; }
     if (ctx.zh) {
-      checkTargetZh(ctx, `${aw}.zh`, `${aw}.py`, alt.zh, alt, "py", ctx.limits && ctx.limits.line);
+      checkTargetZh(ctx, `${aw}.zh`, `${aw}.py`, alt.zh, alt, "py", sentenceLimit(ctx));
       checkGloss(ctx, `${aw}.en`, alt.en, 60);
     } else {
       if (checkText(ctx, `${aw}.en`, alt.en, 60)) checkWords(ctx, `${aw}.en`, alt.en, extras);
@@ -896,7 +912,11 @@ function checkLineObject(ctx, where, line, extras, info) {
   if (line.free !== undefined) { checkFreeLine(ctx, where, line, extras); return; }
 
   if (ctx.zh) {
-    checkTargetZh(ctx, `${where}.zh`, `${where}.py`, line.zh, line, "py", ctx.limits && ctx.limits.line);
+    /* a "you" line with wrong answers or alts is the taught key of a scene choice: the sentence limit */
+    const choice = line.who === "you"
+      && ((Array.isArray(line.wrong) && line.wrong.length > 0) || (Array.isArray(line.alts) && line.alts.length > 0));
+    checkTargetZh(ctx, `${where}.zh`, `${where}.py`, line.zh, line, "py",
+      choice ? sentenceLimit(ctx) : (ctx.limits && ctx.limits.line));
     checkGloss(ctx, `${where}.en`, line.en, 60);
   } else {
     checkText(ctx, `${where}.en`, line.en, 60);
@@ -945,7 +965,7 @@ function checkLineObject(ctx, where, line, extras, info) {
         const ww = `${where}.wrong[${wi}]`;
         if (!isObj(w)) { fail(ctx.file, ctx.id, ww, "must be {en, oops}"); return; }
         if (ctx.zh) {
-          checkTargetZh(ctx, `${ww}.zh`, `${ww}.py`, w.zh, w, "py", ctx.limits && ctx.limits.line);
+          checkTargetZh(ctx, `${ww}.zh`, `${ww}.py`, w.zh, w, "py", sentenceLimit(ctx));
           checkGloss(ctx, `${ww}.en`, w.en, 60);
         } else {
           checkText(ctx, `${ww}.en`, w.en, 60);

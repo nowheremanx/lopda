@@ -86,7 +86,7 @@ number; `fits` is `{words: 6, chars: 14, gloss: 40}`; `say` is `{lang: "zh"}`; `
 | `clean(word)`, `norm(word)`, `textKey(text)` | strip Han and Latin marks and spaces; lowercase Latin |
 | `wordChar`, `isWord(w)`, `wordOk(w)` | `""`; 1+ Han characters; a word that is not a number |
 | `fits` | the build screen holds 6 tiles, 14 characters, and a gloss of 40 characters |
-| `limits` | `{option: 9, optionPy: 24, hook: 16, line: 14}`: what C2's learn-course checks a key, its reading, a hook and a dialogue line against |
+| `limits` | `{option: 9, optionPy: 24, sentence: 9, hook: 16, line: 14}`: what C2's learn-course checks a menu key, its reading, a scene choice's sentence, a hook and a dialogue line against |
 | `say` | `{lang: "zh"}` |
 
 Only profiles.en and profiles.zh exist so far. A course in another language writes its own object with the same
@@ -109,8 +109,10 @@ left out); a teach item may also carry `hook`, a mnemonic in the reader's own le
   "seg": [["我", "wǒ"], ["要", "yào"], ["一杯", "yì bēi"], ["奶茶", "nǎichá"], ["少糖", "shǎo táng"]] }
 ```
 
-`node tools/learn-course.mjs` checks them (C2) against the profile's `limits`: a key is at most 9 characters with
-a reading of 24, a hook 16, a dialogue line 14. Every object the library hands back carries what the data has, and
+`node tools/learn-course.mjs` checks them (C2) against the profile's `limits`: a menu key is at most 9 characters
+with a reading of 24; a sentence the learner taps in a scene choice (the taught sentence, an alt, a wrong key) is
+at most `sentence` (9) characters, with no length limit of its own on the reading; a hook 16, a dialogue line 14.
+Every object the library hands back carries what the data has, and
 nothing when the profile has no `reading`:
 
 | object | fields |
