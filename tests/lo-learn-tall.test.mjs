@@ -242,3 +242,29 @@ test("0.5.0 match m.boardFit: more below shows a chevron at the board's foot unt
   assert.equal(plain(quiet.scrollMax), 0, "six pairs fit 0.4.0's body");
   assert.ok(s.tone(10, 10) >= 0, "the screen is drawn");
 });
+
+/* The owner's iPhone (zh UI, 2026-12-02): after a choice the speaker's strip (值机员, 你说：) looked cut: a lopix12 hanzi's
+   bottom stroke sat on the strip's last ink row, right against the paper of the box under it. A Chinese name now gets
+   one more ink row under it; a Latin name already had one. */
+test("0.5.0 a speech box's name strip keeps an ink row under the name, and the text box starts below the strip", () => {
+  for (const [w, h] of [[331, 359], [390, 844]]) {
+    for (const name of ["值机员", "你说：", "你", "Barista", "You say:"]) {
+      const { ui, tone } = surface(w, h);
+      ui.clear();
+      const box = { x: 3, y: 40, w: 150, h: 60 };
+      const body = ui.bubble(box, name, ["Hello there."], {});
+      ui.present();
+      const x0 = box.x + 6, x1 = x0 + ui.measure(name, 1);
+      /* the strip's last ink row, measured right of the name (where no letter is) */
+      let stripBottom = box.y + 2;
+      while (tone(box.x + box.w - 6, stripBottom + 1) === 0) stripBottom++;
+      /* the name's lowest row that holds a letter (paper on the ink strip) */
+      let low = -1;
+      for (let y = box.y + 2; y <= stripBottom; y++) for (let x = x0; x < x1; x++) if (tone(x, y) === 3) low = Math.max(low, y);
+      assert.ok(low > box.y + 2, `${name} at ${w}x${h}: the name is drawn`);
+      assert.ok(stripBottom > low, `${name} at ${w}x${h}: an ink row lies under the name's lowest letter row (${low}); the strip ends at ${stripBottom}`);
+      for (let x = x0; x < x1; x++) assert.equal(tone(x, low + 1), 0, `${name} at ${w}x${h}: the row under the name is ink at x ${x}`);
+      assert.ok(body.y > stripBottom, `${name} at ${w}x${h}: the text box (y ${body.y}) starts below the strip (last ink row ${stripBottom})`);
+    }
+  }
+});

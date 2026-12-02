@@ -950,7 +950,11 @@ var LoLearn = (function () {
         var strip = name ? 15 : 0;
         card(box);
         if (strip) {
-          rect(box.x + 2, box.y + 2, box.w - 4, strip - 2, INK);
+          /* a lopix12 hanzi's bottom stroke, and a Latin descender (g j p q y , ;), reach the strip's last ink row, so
+             the letter touched the paper of the box under it and looked cut (owner, iPhone, zh UI, 2026-12-02): such a
+             name gets two more ink rows (a descender reaches one row lower than a hanzi), still above the box's text.
+             A name without them draws as before. */
+          rect(box.x + 2, box.y + 2, box.w - 4, strip - 2 + (/[gjpqy,;\u3000-\u9fff\uf900-\ufaff\uff00-\uffef]/.test(String(name)) ? 2 : 0), INK);
           text(clip(String(name), box.w - 14, 1), box.x + 6, box.y + 3, PAPER, 1);
         }
         if (o.icon) icon("speaker", box.x + box.w - 17, box.y + (strip ? 2 : 4), strip ? PAPER : DARK);

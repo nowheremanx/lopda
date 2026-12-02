@@ -168,18 +168,18 @@ test("0.5.0 fineText types left-aligned at its real width and returns the x afte
 const PY = {
   scene: {
     read: { pic: PIC, line: { name: "你", en: "我要一杯奶茶，少糖。", py: "Wǒ yào yì bēi nǎichá, shǎo táng.", zh: "A milk tea, less sugar, please." }, voice: true, total: 8, done: 2 },
-    old: { pic: PIC, line: { name: "你", en: "我要一杯奶茶，少糖。", zh: "A milk tea, less sugar, please." }, voice: true, total: 8, done: 2 }
+    old: { pic: PIC, line: { name: "You", en: "我要一杯奶茶，少糖。", zh: "A milk tea, less sugar, please." }, voice: true, total: 8, done: 2 }
   },
   sceneChoices: {
     read: { pic: PIC, line: { name: "你", en: "我要一杯奶茶。", py: "Wǒ yào yì bēi nǎichá.", zh: "A milk tea.", }, voice: true,
       choices: [{ text: "好的。", py: "Hǎo de." }, { text: "不要糖。", py: "Bú yào táng." }, { text: "谢谢。", py: "Xièxie." }], total: 8, done: 2 },
-    old: { pic: PIC, line: { name: "你", en: "我要一杯奶茶。", zh: "A milk tea." }, voice: true,
+    old: { pic: PIC, line: { name: "You", en: "我要一杯奶茶。", zh: "A milk tea." }, voice: true,
       choices: [{ text: "好的。" }, { text: "不要糖。" }, { text: "谢谢。" }], total: 8, done: 2 }
   },
   reply: {
     read: { line: { name: "店员", en: "在这儿吃还是带走？", py: "Zài zhèr chī háishì dàizǒu?", zh: "For here or to go?" }, voice: true,
       choices: [{ text: "在这儿吃。", py: "Zài zhèr chī." }, { text: "带走。", py: "Dàizǒu." }, { text: "谢谢。", py: "Xièxie." }], total: 8, done: 2 },
-    old: { line: { name: "店员", en: "在这儿吃还是带走？", zh: "For here or to go?" }, voice: true,
+    old: { line: { name: "Clerk", en: "在这儿吃还是带走？", zh: "For here or to go?" }, voice: true,
       choices: [{ text: "在这儿吃。" }, { text: "带走。" }, { text: "谢谢。" }], total: 8, done: 2 }
   },
   pick: {
@@ -226,6 +226,8 @@ for (const [name, view, model] of CASES) {
   });
 }
 
+/* the old models name their speakers in Latin letters: a Chinese name gets one more ink row under it since the
+   owner's iPhone found its letters touching the box (tests/lo-learn-tall.test.mjs), the one change on purpose */
 test("0.5.0: without the new fields every changed view draws exactly what the 0.4.0 copy drew", () => {
   assert.match(OLD_SRC, /lo-learn\.js 0\.4\.0/, "bd5271c5 is the 0.4.0 block");
   for (const size of SIZES) for (const [name, view, model] of CASES) {
