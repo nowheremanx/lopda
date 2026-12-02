@@ -1,0 +1,230 @@
+{
+  "id": "u4-1",
+  "unit": 4,
+  "title": {
+    "zh": "早点摊",
+    "en": "The breakfast stall"
+  },
+  "scene": "breakfast",
+  "cast": {
+    "auntie": {
+      "zh": "阿姨",
+      "en": "Auntie"
+    }
+  },
+  "lines": [
+    {
+      "who": "auntie",
+      "zh": "早！吃点什么？",
+      "py": "Zǎo! Chī diǎn shénme?",
+      "en": "Morning! What'll you have?"
+    },
+    {
+      "who": "you",
+      "zh": "我要四个生煎。",
+      "py": "Wǒ yào sì ge shēngjiān.",
+      "en": "Four pan-fried buns, please.",
+      "gap": [
+        "生煎"
+      ],
+      "wrong": [
+        {
+          "zh": "我要四个人。",
+          "py": "Wǒ yào sì ge rén.",
+          "en": "I want four people.",
+          "oops": {
+            "who": "auntie",
+            "zh": "四个人？你就一个人呀！",
+            "py": "Sì ge rén? Nǐ jiù yí ge rén ya!",
+            "en": "Four people? You're just one!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "auntie",
+      "zh": "豆浆要甜的还是咸的？",
+      "py": "Dòujiāng yào tián de háishi xián de?",
+      "en": "Soy milk, sweet or savory?"
+    },
+    {
+      "who": "you",
+      "zh": "甜的，谢谢。",
+      "py": "Tián de, xièxie.",
+      "en": "Sweet, please.",
+      "pick": "doujiang",
+      "value": "sweet",
+      "alts": [
+        {
+          "zh": "咸的，谢谢。",
+          "py": "Xián de, xièxie.",
+          "en": "Savory, please.",
+          "value": "savory"
+        }
+      ],
+      "wrong": [
+        {
+          "zh": "热的，谢谢。",
+          "py": "Rè de, xièxie.",
+          "en": "Hot, please.",
+          "oops": {
+            "who": "auntie",
+            "zh": "都是热的呀！甜的还是咸的？",
+            "py": "Dōu shì rè de ya! Tián de háishi xián de?",
+            "en": "They're all hot! Sweet or savory?"
+          }
+        }
+      ]
+    },
+    {
+      "who": "auntie",
+      "zh": "在这儿吃还是带走？",
+      "py": "Zài zhèr chī háishi dàizǒu?",
+      "en": "Eat here or take it to go?"
+    },
+    {
+      "who": "you",
+      "zh": "带走。",
+      "py": "Dàizǒu.",
+      "en": "To go.",
+      "pick": "place",
+      "value": "togo",
+      "alts": [
+        {
+          "zh": "在这儿吃。",
+          "py": "Zài zhèr chī.",
+          "en": "For here.",
+          "value": "here"
+        }
+      ],
+      "wrong": [
+        {
+          "zh": "走吧。",
+          "py": "Zǒu ba.",
+          "en": "Let's go.",
+          "oops": {
+            "who": "auntie",
+            "zh": "走？你还没付钱呢！",
+            "py": "Zǒu? Nǐ hái méi fù qián ne!",
+            "en": "Leaving? You haven't paid!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "auntie",
+      "zh": "一共十八块。",
+      "py": "Yígòng shíbā kuài.",
+      "en": "That's 18 yuan."
+    },
+    {
+      "who": "you",
+      "zh": "可以扫码吗？",
+      "py": "Kěyǐ sǎomǎ ma?",
+      "en": "Can I scan to pay?",
+      "gap": [
+        "扫码"
+      ]
+    },
+    {
+      "who": "auntie",
+      "zh": "可以，扫这个。",
+      "py": "Kěyǐ, sǎo zhège.",
+      "en": "Sure, scan this.",
+      "act": "qr"
+    },
+    {
+      "who": "auntie",
+      "zh": "小心烫！",
+      "py": "Xiǎoxīn tàng!",
+      "en": "Careful, it's hot!",
+      "act": "bag"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "我要四个生煎。",
+      "py": "Wǒ yào sì ge shēngjiān.",
+      "en": "Four pan-fried buns, please.",
+      "line": 1
+    },
+    {
+      "zh": "豆浆要甜的还是咸的？",
+      "py": "Dòujiāng yào tián de háishi xián de?",
+      "en": "Soy milk, sweet or savory?",
+      "line": 2
+    },
+    {
+      "zh": "在这儿吃还是带走？",
+      "py": "Zài zhèr chī háishi dàizǒu?",
+      "en": "Eat here or take it to go?",
+      "line": 4
+    },
+    {
+      "zh": "可以扫码吗？",
+      "py": "Kěyǐ sǎomǎ ma?",
+      "en": "Can I scan to pay?",
+      "line": 7
+    }
+  ],
+  "teach": [
+    {
+      "zh": "生煎",
+      "py": "shēngjiān",
+      "en": "pan-fried bun"
+    },
+    {
+      "zh": "豆浆",
+      "py": "dòujiāng",
+      "en": "soy milk"
+    },
+    {
+      "zh": "甜",
+      "py": "tián",
+      "en": "sweet"
+    },
+    {
+      "zh": "咸",
+      "py": "xián",
+      "en": "savory"
+    },
+    {
+      "zh": "带走",
+      "py": "dàizǒu",
+      "en": "to go"
+    },
+    {
+      "zh": "扫码",
+      "py": "sǎomǎ",
+      "en": "scan to pay",
+      "hook": "sow mah"
+    }
+  ],
+  "tip": {
+    "zh": "上海的早点摊有咸豆浆：热豆浆里加醋、酱油、虾皮、油条碎，会结成软软的豆花。",
+    "en": "Shanghai's breakfast stalls serve savory soy milk: hot soy milk with vinegar, soy sauce, dried shrimp and youtiao, set into soft curds.",
+    "src": "https://english.shanghai.gov.cn/en-Snack-travelinshanghai/20231205/a9c1a3a19a0e4e48a60901857f1b74d2.html"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 0
+    },
+    {
+      "type": "english",
+      "line": 2
+    },
+    {
+      "type": "fill",
+      "line": 1
+    },
+    {
+      "type": "order",
+      "line": 3
+    },
+    {
+      "type": "listen",
+      "word": "生煎"
+    }
+  ]
+}
