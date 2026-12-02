@@ -372,7 +372,7 @@ When the lesson's own block is taller than the body (`block` over the body's hei
 band and gives way in the old order — the gloss line, then the target to one line, then the keys — rather than the
 picture, which keeps its 48 rows. Without `m.layout` both views draw the 0.4.0 screen, line by line.
 
-**A screen that fits still shows the picture (0.5.1).** The plan gives the picture up for the lesson's tallest line, but
+**A screen that fits still shows the picture (0.5.1+).** The plan gives the picture up for the lesson's tallest line, but
 that line may be the only one too tall for a small stage: the first line of a lesson can leave half the body blank under
 an empty box while no picture is drawn. So when the plan's `band` is 0 and this screen's own box and keys leave room for
 a band of at least 48 rows, `scene` packs the screen itself — its own box, that band (cropped from the middle of the
@@ -385,11 +385,3 @@ packed screen keeps them on the screen.
 kept only while `m.phase === "fb"`. A board that still scrolls draws a small DARK chevron at the foot of the board
 until the last row is in view. Without the field the board is 0.4.0's, pixel for pixel.
 
-**`match` with `m.vanish`** (0.5.0, "消消乐"). A found pair leaves the board: `m.pop` gives each matched key's age in ms
-(`{L2: 120, R0: 120}`); for its first 260 ms the key flashes on its "right" face, then its frame shrinks to the middle
-while four sparks fly out, and over the next 180 ms its slot closes and the keys under it in that column float up.
-A matched key with no age (or an old one) takes no room. Each column stacks its own keys, so the board gets shorter as
-it is solved and a scroll often goes away. The board keeps the top it had when full. The result adds `slots`
-(`{id: {y, h}}`, where each key sits now on the unscrolled board) for the app to scroll a cursor or a tapped key into
-view. The app keeps painting while an age is under 440 ms (lo-course runs its frame loop for it). Without the field,
-matched keys stay as dithered blanks.

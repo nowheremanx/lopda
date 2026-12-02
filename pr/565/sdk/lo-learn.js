@@ -1,4 +1,4 @@
-/* lo-learn.js 0.5.1: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
+/* lo-learn.js 0.5.2: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
  *
  * Five parts, one file, no DOM outside a canvas and no PAD but LoLearn.leave: the app keeps its own buttons and passes in
  * plain models.
@@ -70,7 +70,7 @@
  */
 var LoLearn = (function () {
   "use strict";
-  var VERSION = "0.5.1";
+  var VERSION = "0.5.2";
   var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -1408,8 +1408,6 @@ var LoLearn = (function () {
     /* how tall a column of option keys is: a two-line answer gets 26 px, a one-line one baseH, plus the gaps */
     /* a key with two lines of answer: two 13 px lines, the face's edges and the 3 px rule under it */
     var KEY2 = 32;
-    /* the match board's vanish (m.vanish): the flash and burst, then the slide of the keys under it, in ms */
-    var VANISH_POP = 260, VANISH_SLIDE = 180;
 
     function keysHeight(s, choices, w, baseH) {
       var total = 4 * Math.max(0, choices.length - 1);
@@ -1663,51 +1661,17 @@ var LoLearn = (function () {
         rows.push({ y: y, h: two ? Math.max(bh, KEY2) : bh });
         y += rows[i].h + gap;
       }
-      var total = Math.max(0, y - gap);
-      /* m.vanish (0.5.0, owner 2026-12-01: "消消乐"): a pair found flashes, bursts and leaves the board, and the keys
-         under it in each column float up to close the gap, so a long board gets shorter as it is solved instead of
-         keeping dead cells to scroll past. Each column stacks its own keys (a pair no longer shares a row once the
-         columns have lost different rows); m.pop {id: ms since that key was matched} drives the flash (VANISH_POP)
-         and the slide (VANISH_SLIDE). The board keeps the top it had when full, so the first keys do not jump. */
-      var slots = null, full = total;
-      if (m.vanish) {
-        slots = {};
-        var pop = m.pop || {}, colH = [0, 0];
-        full = 0;
-        ["L", "R"].forEach(function (side, c) {
-          var list = c ? right : left, yy = 0, fy = 0;
-          list.forEach(function (o, k) {
-            var id = side + k, h = linesOf(o, c).length > 1 ? Math.max(bh, KEY2) : bh, take = h, age = pop[id];
-            if (m.matched && m.matched[id]) {
-              if (age === undefined || age >= VANISH_POP + VANISH_SLIDE) take = 0;
-              else if (age > VANISH_POP) { var e = (age - VANISH_POP) / VANISH_SLIDE; take = Math.round(h * (1 - e * (2 - e))); }
-            }
-            slots[id] = { y: yy, h: h, take: take, age: age };
-            if (take) yy += take + Math.round(gap * take / h);
-            fy += h + gap;
-          });
-          colH[c] = Math.max(0, yy - gap);
-          full = Math.max(full, fy - gap);
-        });
-        total = Math.max(colH[0], colH[1]);
-      }
-      var scrollMax = Math.max(0, total - a.h);
+      var total = Math.max(0, y - gap), scrollMax = Math.max(0, total - a.h);
       var sc = Math.max(0, Math.min(scrollMax, Math.round(m.scroll || 0)));
-      var y0 = a.y + (scrollMax ? -sc : Math.max(0, Math.floor((a.h - full) / 2)));
+      var y0 = a.y + (scrollMax ? -sc : Math.max(0, Math.floor((a.h - total) / 2)));
       ["L", "R"].forEach(function (side, c) {
         var list = c ? right : left;
         list.forEach(function (o, i) {
-          var bwc = widths[c], row = slots ? slots[side + i] : rows[i], id = side + i;
-          var b = { x: a.x + (c ? a.w - widths[1] : 0), y: y0 + row.y, w: bwc, h: row.h };
+          var bwc = widths[c], row = rows[i], b = { x: a.x + (c ? a.w - widths[1] : 0), y: y0 + row.y, w: bwc, h: row.h }, id = side + i;
           if (b.y + b.h <= a.y || b.y >= a.y + a.h) return;
-          var done = m.matched && m.matched[id];
-          if (slots && done) {
-            /* a vanishing key draws only its flash and burst; once sliding, its shrinking slot stays paper */
-            if (row.age !== undefined && row.age < VANISH_POP && row.take) vanishKey(s, b, o, c, row.age);
-            return;
-          }
           var lines = linesOf(o, c, true);
           if (b.h < KEY2) lines = [s.clip(o.text || "", bwc - 8, 1)];
+          var done = m.matched && m.matched[id];
           var st = { scale: lines.length === 1 ? keyScaleAt(s, o.text || "", bwc, b.h, s2) : 1, focus: focusOn(m, id), lines: lines,
             partial: b.y < a.y || b.y + b.h > a.y + a.h };
           if (done) st.off = true;
@@ -1722,23 +1686,6 @@ var LoLearn = (function () {
           else if (!done && vy1 - vy0 >= Math.min(8, b.h)) out.push({ id: id, r: { x: b.x, y: vy0, w: b.w, h: vy1 - vy0 }, partial: vy1 - vy0 < b.h });
         });
       });
-      /* the flash and burst of a key leaving the board: first the found key on its "right" face, then its frame
-         shrinking to the middle while four sparks fly out of the corners */
-      function vanishKey(s, b, o, c, age) {
-        var half = VANISH_POP / 2;
-        if (age < half) { s.choice(b, o.text, { right: true, lines: linesOf(o, c, true), scale: 1 }); return; }
-        var p = (age - half) / half, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-        var hw = Math.max(1, Math.round(b.w / 2 * (1 - p))), hh = Math.max(1, Math.round(b.h / 2 * (1 - p)));
-        s.rect(Math.round(cx - hw), Math.round(cy - hh), hw * 2, 1, s.INK);
-        s.rect(Math.round(cx - hw), Math.round(cy + hh) - 1, hw * 2, 1, s.INK);
-        s.rect(Math.round(cx - hw), Math.round(cy - hh), 1, hh * 2, s.INK);
-        s.rect(Math.round(cx + hw) - 1, Math.round(cy - hh), 1, hh * 2, s.INK);
-        var fly = Math.round(4 + 10 * p);
-        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (d) {
-          var x = Math.round(cx + d[0] * (hw + fly)), yy = Math.round(cy + d[1] * (hh + fly / 2));
-          if (yy >= a.y && yy + 2 <= a.y + a.h) s.rect(x - 1, yy - 1, 2, 2, p < 0.5 ? s.INK : s.DARK);
-        });
-      }
       /* the top bar and the ask line over keys scrolled up under them, and paper under the board */
       if (scrollMax) {
         s.cover(0, 0, s.W, a.y); s.rect(0, 0, s.W, a.y, s.PAPER);
@@ -1761,8 +1708,6 @@ var LoLearn = (function () {
       var res = finish(s, m, T, out);
       res.scrollMax = scrollMax;
       res.rows = rows.map(function (r) { return { y: r.y, h: r.h }; });
-      /* with m.vanish the columns stack apart: where each key sits now, by id, for a cursor or a tap to scroll to */
-      if (slots) { res.slots = {}; for (var sid in slots) if (has(slots, sid)) res.slots[sid] = { y: slots[sid].y, h: slots[sid].h }; }
       res.view = a.h;
       return res;
     }
