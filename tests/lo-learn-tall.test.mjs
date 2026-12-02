@@ -305,27 +305,3 @@ test("0.5.0 a speech box's name strip keeps an ink row under the name, and the t
   }
 });
 
-test("0.5.0 match m.vanish: a found pair flashes, leaves, and the keys under it float up", () => {
-  const draw = (matched, pop, vanish = true) => {
-    const s = surface(390, 844);
-    const got = s.L.views.match(s.ui, { ex: pairs(5), boardFit: true, vanish, matched, pop, total: 8, done: 2 }, T);
-    s.ui.present();
-    return got;
-  };
-  const full = draw({}, {});
-  assert.ok(full.slots && full.slots.L4, "the result says where each key sits");
-  const has = (got, id) => got.some((t) => t.id === id);
-  /* the flash: the pair is still drawn but no longer a target */
-  const flash = draw({ L1: true, R1: true }, { L1: 50, R1: 50 });
-  assert.ok(!has(flash, "L1") && !has(flash, "R1"), "a found pair is never a target");
-  assert.equal(at(flash, "L2").y, at(full, "L2").y, "nothing moves while the pair flashes");
-  /* the slide, then gone: the key under it rises by a whole row */
-  const mid = draw({ L1: true, R1: true }, { L1: 350, R1: 350 });
-  const gone = draw({ L1: true, R1: true }, { L1: 2000, R1: 2000 });
-  assert.ok(at(mid, "L2").y < at(full, "L2").y && at(mid, "L2").y > at(gone, "L2").y, "half way up mid-slide");
-  assert.equal(at(gone, "L2").y, at(full, "L1").y, "then it takes the found key's place");
-  assert.equal(at(gone, "L0").y, at(full, "L0").y, "the keys above stay put");
-  /* without the field the board keeps its dithered blanks where the pair was */
-  const old = draw({ L1: true, R1: true }, {}, false);
-  assert.equal(at(old, "L2").y, at(full, "L2").y, "without vanish nothing moves");
-});

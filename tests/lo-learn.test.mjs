@@ -13,7 +13,7 @@ const FONT = JSON.parse(readFileSync(join(ROOT, "sdk", "fonts", "lopix12.json"),
 
 test("the current lo-learn.js is a released version", () => {
   const versions = readJSON("sdk/lo-learn.versions.json");
-  assert.equal(LIBL_VERSION, "0.5.1");
+  assert.equal(LIBL_VERSION, "0.5.2");
   assert.match(LIBL_VERSION, /^\d+\.\d+\.\d+$/);
   assert.equal(versions[LIBL_VERSION], sha(LIBL), "bump VERSION and add the new hash to sdk/lo-learn.versions.json");
   assert.equal(versions[LIBL_VERSION + " min"], sha(LIBL_MIN), "add the stripped copy's hash too (node tools/bundle-app.mjs --hash)");

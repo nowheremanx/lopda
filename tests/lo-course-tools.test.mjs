@@ -13,7 +13,7 @@ const skip = existsSync(join(ROOT, "sdk", "lo-course.js")) ? false : "sdk/lo-cou
 
 test("the current lo-course.js is a released version", { skip }, () => {
   const versions = readJSON("sdk/lo-course.versions.json");
-  assert.equal(LIBC_VERSION, "0.2.1");
+  assert.equal(LIBC_VERSION, "0.2.2");
   assert.match(LIBC_VERSION, /^\d+\.\d+\.\d+$/);
   assert.equal(versions[LIBC_VERSION], sha(LIBC), "bump VERSION and add the new hash to sdk/lo-course.versions.json");
   assert.equal(versions[LIBC_VERSION + " min"], sha(LIBC_MIN), "add the stripped copy's hash too (node tools/bundle-app.mjs --hash)");
