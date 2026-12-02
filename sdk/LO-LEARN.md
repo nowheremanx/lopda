@@ -179,12 +179,12 @@ is that screen's 0.2.1 layout, so an app that never sets `look` draws exactly wh
 | --- | --- | --- |
 | `intro` | `ex {big, small}` | `quit`, `hear`, `next`, `anywhere` |
 | `pick` | `ex {ask, big, options: [{text}], answer, autoSay, sel}` | `quit`, `opt0..`, `hear` (a heard prompt), `noaudio` |
-| `match` | `ex {left: [{text, key}], right: [{text, key}]}`, `matched`, `wrong`, `selL`, `selR` | `quit`, `L0..`, `R0..` |
+| `match` | `ex {left: [{text, key}], right: [{text, key}]}`, `matched`, `wrong`, `selL`, `selR`, `boardFit?` (0.5.0) | `quit`, `L0..`, `R0..` |
 | `build` | `ex {tiles, seq, zh, en, hint, romaji, big, look}`, `placed: [tile index...]` | `quit`, `slot0..`, `tile0..`, `check` |
 | `done` | `end {title, sub, stats: [[label, value] x3], week: [7], weekLabels, goal}` | `next`, `anywhere` |
 | `path` | `path {tabs: [{id, label, on, dot}], foot, review: {n, label}, units: [{name, lessons: [{n, label, state}]}]}`, `scroll`, `blink` | `back`, a tab id, `n<lesson>`, `review` |
-| `scene` | `pic {w, h, px}`, `line {name, en, zh}`, `choices: [{text}]`, `voice`, `answer`, `sel` | `quit`, `next` (no choices), `anywhere` (no choices), `hear`, `opt0..` |
-| `reply` | `line {name, en, zh}`, `choices: [{text}]`, `voice`, `answer`, `sel` | `quit`, `hear`, `opt0..` |
+| `scene` | `pic {w, h, px}`, `line {name, en, zh}`, `choices: [{text}]`, `voice`, `answer`, `sel`, `layout?` (0.5.0) | `quit`, `next` (no choices), `anywhere` (no choices), `hear`, `opt0..` |
+| `reply` | `line {name, en, zh}`, `choices: [{text}]`, `voice`, `answer`, `sel`, `layout?` (0.5.0) | `quit`, `hear`, `opt0..` |
 | `fill` | `parts: ["Can I get a ", null, ", please?"]`, `tiles`, `filled: [tile index or null per gap]`, `ask`, `gapW` | `quit`, `gap0..`, `tile0..`, `check` |
 
 `path` is the one screen that returns more than its targets: `{targets, height, nowY, view}`, so the app can scroll
@@ -342,4 +342,28 @@ optional; when none is set, each screen draws exactly what 0.4.0 drew, pixel for
 | `build` | `m.ex.tilesPy` | each tile, in the bank and placed, is two lines: the tile at `READ.hanzi` and its reading at `READ.py`. When `m.ex.join === ""` placed tiles join with no space |
 | `fill` | `m.tilesPy` | the bank's tiles are two lines, as in `build`; the sentence and its gaps are unchanged |
 
-`match` is unchanged in 0.5.0. A field absent, empty or an empty string is the 0.4.0 path for that part of the screen.
+`match` takes no reading field. A field absent, empty or an empty string is the 0.4.0 path for that part of the screen.
+
+**One picture band and one speech box per lesson.** `scene` worked its picture band out from the line it was drawing,
+so the picture changed height and the box and the keys moved up and down between two lines of one lesson. Three pure
+calls work a lesson's numbers out once, and the views draw them:
+
+| call | what it does |
+| --- | --- |
+| `views.sceneNeed(s, line, choices)` | the rows that line needs: its speech box (`sceneBox`), its keys and the gap between them (4 with no keys, 6 with) |
+| `views.sceneBox(s, line, choices)` | the rows its speech box alone needs: the name strip (15), the target's two lines at most (13 each, 13 at least), the reading (11 each), the gloss (13 each, and none when keys ask what to say), and the 4 rows under them; a box with no sentence at all is its name strip alone (17) |
+| `views.scenePlan(s, screens, pic)` | one lesson's `{band, boxH, keysY, keyH, top, block}` for this screen size. `screens` is `[{line, choices}]`, every screen the lesson draws with `scene()`; `pic` is its picture `{w, h}` or `null`. `band = clamp(body height - (the tallest box + the tallest keys) - 8, 0, pic.h)` but never under `min(48, pic.h)` while the body has 120 rows (the picture is the lesson), and 0 under 24 rows; `boxH` is the tallest box; the rows a tall screen leaves go to the keys first (up to 30 each) and then equally above and below the block. A scene line never shows the answer bar, so no room is kept for it |
+
+`scene` and `reply` take that plan as `m.layout`, `{band, boxH, keysY, keyH?, block}` (`keysY` and the rest are absolute
+LCD rows; `keyH` is a one-line key's height, 20 or 22 as today when absent). The band, the box and the keys' row then stay
+put for the whole lesson and the box's text sits at the top of it. The learner's turn before a mistake has no hint yet:
+its box is the 17-row name strip at the box's top, the paper under it plain, and the keys where the plan puts them.
+
+When the lesson's own block is taller than the body (`block` over the body's height) each screen packs itself under the
+band and gives way in the old order — the gloss line, then the target to one line, then the keys — rather than the
+picture, which keeps its 48 rows. Without `m.layout` both views draw the 0.4.0 screen, line by line.
+
+**`match` with `m.boardFit`.** `true` lets the board use the body's height: a row is
+`floor((body - gaps) / rows)` up to 56 LCD rows (44 without it), the board is centred, and the answer bar's room is
+kept only while `m.phase === "fb"`. A board that still scrolls draws a small DARK chevron at the foot of the board
+until the last row is in view. Without the field the board is 0.4.0's, pixel for pixel.

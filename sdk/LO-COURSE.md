@@ -126,6 +126,23 @@ nothing when the profile has no `reading`:
 `"like \"{hook}\""` in English (`"knee how"` becomes `like "knee how"`) and `"像 \"{hook}\""` in Chinese; a course
 without that word shows the hook bare.
 
+## How a course says it is Chinese: `course/course.json` (0.2.0)
+
+`tools/learn-course.mjs` reads `course/course.json`, a reserved file name beside the lessons (like `ids.json`, it
+is never read as a lesson). `{"target": "zh"}` makes the course a Han course: the target is `zh`, the gloss `en`,
+the reading `py`, and every check reads `profiles.zh`. Without the file, or with `{"target": "en"}`, the course is
+English and nothing changes.
+
+A zh course writes each target object's sentence in `zh`, its English in `en` and its pinyin in `py`; the tool
+writes `seg` from the pinyin's own word spacing (each space-separated pinyin word takes as many Han characters as
+it has syllables: 一杯 written `yìbēi` is one word, written `yì bēi` it is two; 哪儿 written `nǎr` is one word that
+takes both characters). An option that is said carries its sentence's reading in `sayPy` beside `say`, and a
+menu's option carries `py`, the reading of its label. The tool checks the syllable table, one tone mark on the
+right vowel, the Han count, the sentence's punctuation, a capital at each sentence's start and the limits of
+`profiles.zh` (line 14, option 9 / 24, hook 16), and warns about a reading the character does not have in
+`tools/data/zh-readings.json` (a line settles a polyphone with `"read": {"还": "hái"}`). The English 5000-word
+list does not apply to a zh course's glosses.
+
 ## ext.drills: a type the course brings (0.2.0)
 
 A course may register its own exercise type (C2's "listen, then pick the tone", say) without changing the library.
@@ -178,6 +195,20 @@ Without a hook the course still plays: no money line, no receipt, a label that i
 `person`, `restArm`, `reach`, `steam`, `stars` and `ellipse` draw people and small effects, and
 `LoCourse.art.serve(dishes)` returns `{serveBoxes, servePlace, serveSpots, serveDraw}` laid out over your dish table.
 Only rectangles, lines, discs and dither: no images.
+
+## One picture band per lesson (0.5.0)
+
+`LoCourse.app` lists the screens a lesson draws with `scene()` — its lines, their wrong keys' replies and the learner's
+own questions — and works one geometry out for the whole lesson and screen size (`LoLearn.views.scenePlan`), cached by
+lesson and stage size and dropped on a resize. Every screen of that lesson therefore keeps one picture band (at least 48
+rows: the scene is the lesson, so it never goes while the stage has room for it), one speech box (the lesson's tallest,
+its text at the top; 17 rows on the learner's turn before a hint) and one row for the keys, from the first line to the
+last: the picture no longer changes height and nothing moves between two lines. A tall stage's spare rows go to the keys
+first (up to 30 each, easier to tap) and then equally above and below the block, so "tap to go on" and the lesson's name
+stand right under the box instead of at the foot of the screen. A lesson too tall for the stage drops the gloss line,
+then one-lines the target and then shares the keys out, rather than the picture. The warm-up's match board takes the
+stage's height too (rows up to 56, the answer bar's room only while it shows, a chevron at the board's foot when more is
+below).
 
 ## The pure parts
 

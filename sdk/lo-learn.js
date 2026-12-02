@@ -26,6 +26,10 @@
  * 0.5.0 (a pure addition) adds a reading line for a course whose target is written in the phone's font: fineMeasure,
  * fineText and fineWrap, READ {hanzi: 13, py: 10}, and the optional view fields line.py, choices[i].py / options[i].py,
  * ex.py, ex.hook and the two-line tiles ex.tilesPy / m.tilesPy. A field absent is 0.4.0's exact path. See LO-LEARN.md.
+ * 0.5.0 also gives a lesson one picture band and one speech box: views.sceneNeed / sceneBox / scenePlan work the
+ * numbers out once per lesson and screen size, and scene and reply take m.layout {band, boxH, keysY, keyH}. match
+ * with m.boardFit uses the body's height (rows up to 56, the answer bar's room only while it shows) and says when
+ * more is below. A view without those model fields draws what it drew before.
  *
  * 0.3.0 is a pure addition, so an app on 0.2.1 draws exactly the same screens (same pixels, same targets). Two
  * options come from the kana course:
@@ -1165,10 +1169,11 @@ var LoLearn = (function () {
       s.pips({ x: col.x + 28, y: 10, w: col.w - 28, h: 6 }, m.total, m.done);
     }
 
-    /* the area left for the exercise: under the top bar, above the bottom keys (and above the bar on a tall screen) */
-    function body(s, keyRow) {
+    /* the area left for the exercise: under the top bar, above the bottom keys (and above the bar on a tall screen).
+       noBar leaves the answer bar's room to a screen that only shows the bar when it has an answer (0.5.0's match). */
+    function body(s, keyRow, noBar) {
       var col = s.column(), top = 28, gap = s.bottomGap(), bottom = s.H - (keyRow ? 26 + gap : 4);
-      if (s.H >= 250) bottom = Math.min(bottom, s.H - BAR - gap - 4);
+      if (s.H >= 250 && !noBar) bottom = Math.min(bottom, s.H - BAR - gap - 4);
       return { x: col.x, y: top, w: col.w, h: bottom - top };
     }
 
@@ -1472,10 +1477,11 @@ var LoLearn = (function () {
       var ex = m.ex || {}, left = ex.left || [], right = ex.right || [];
       var out = [], n = Math.max(left.length, right.length), look = lookOf(ex), s2 = scale2At(look);
       s.clear();
-      var a = body(s, false);
+      /* m.boardFit (0.5.0): the board takes the body's height, and the answer bar's room only while it shows */
+      var a = body(s, false, !!(m.boardFit && m.phase !== "fb"));
       a.y += 17; a.h -= 17;
-      var gap = 6, bw = Math.floor((a.w - 10) / 2);
-      var fit = function (g) { return Math.min(44, Math.max(1, Math.floor((a.h - g * Math.max(0, n - 1)) / Math.max(1, n)))); };
+      var cap = m.boardFit ? 56 : 44, gap = 6, bw = Math.floor((a.w - 10) / 2);
+      var fit = function (g) { return Math.min(cap, Math.max(1, Math.floor((a.h - g * Math.max(0, n - 1)) / Math.max(1, n)))); };
       var bh = fit(gap);
       /* six pairs on the smallest screen: narrower gaps give the keys back the rows a line of text needs */
       if (bh < 19) { gap = 3; bh = Math.max(19, fit(gap)); }
@@ -1523,6 +1529,12 @@ var LoLearn = (function () {
         /* a thin rule where the board goes on, above or below */
         if (sc > 0) s.rect(a.x, a.y - 2, a.w, 1, s.MID);
         if (sc < scrollMax) s.rect(a.x, a.y + a.h + 1, a.w, 1, s.MID);
+        /* more below: a small chevron at the board's foot until the last row is in view (m.boardFit's board) */
+        if (m.boardFit && sc < scrollMax) {
+          var mx = a.x + Math.floor(a.w / 2), my = a.y + a.h - 8, k;
+          s.cover(mx - 7, my, 15, 9); s.rect(mx - 7, my, 15, 9, s.PAPER);
+          for (k = 0; k < 4; k++) s.rect(mx - 4 + k, my + 1 + k, 9 - 2 * k, 1, s.DARK);
+        }
       }
       topBar(s, m, out);
       ask(s, { x: a.x, y: a.y - 17, w: a.w }, T.askMatch);
@@ -1772,77 +1784,199 @@ var LoLearn = (function () {
       return { targets: out, height: height, nowY: nowY, view: s.H - head - foot };
     }
 
+    /* ---------- one lesson's one geometry (0.5.0) ----------
+       A scene worked its picture band out line by line, so the picture changed height and the box and keys moved up
+       and down between two lines of one lesson. A course now gives the lesson's lines to scenePlan once per screen
+       size and passes the answer as m.layout: every line keeps one band, one box and one keys row. A view without
+       m.layout draws what it drew before. */
+
+    /* the rows a speech box takes: the name strip (15), the target's lines (13 each, and at least one), the reading's
+       (s.READ.py each) and the gloss's (13 each), and the 4 rows under them; a box that holds no sentence at all (the
+       learner's turn, before a mistake) is its name strip alone (17) */
+    function speechRows(s, read, en, py, zh, nameOnly) {
+      if (nameOnly) return 17;
+      return 15 + Math.max(13, en.length * (read ? s.READ.hanzi : 13) + py.length * s.READ.py) + zh.length * 13 + 8;
+    }
+
+    /* one scene line's box, its keys and the gap between them: {box, keys, gap} and the wrapped lines themselves.
+       scene() draws exactly these numbers, so a lesson's layout and its screens cannot drift apart. */
+    function sceneParts(s, line, choices) {
+      var col = s.column(), l = line || {}, list = choices || [], read = !!l.py;
+      var en = read ? s.fineWrap(l.en || "", col.w - 12, s.READ.hanzi).slice(0, 2) : s.wrap(l.en || "", col.w - 12, 1).slice(0, 2);
+      var py = read ? s.fineWrap(l.py || "", col.w - 12, s.READ.py).slice(0, 2) : [];
+      var zh = list.length ? [] : s.wrap(l.zh || "", col.w - 12, 1).slice(0, 2);
+      var keys = list.length ? keysHeight(s, list, col.w, s.H >= 220 ? 22 : 20) : 0;
+      var nameOnly = !!(list.length && !en.length && !py.length && !zh.length);
+      return { box: speechRows(s, read, en, py, zh, nameOnly), keys: keys, gap: keys ? 6 : 4, en: en, py: py, zh: zh };
+    }
+
+    /* the rows one line of a lesson needs: its speech box, its keys and the gap between them */
+    function sceneNeed(s, line, choices) {
+      var p = sceneParts(s, line, choices);
+      return p.box + p.keys + p.gap;
+    }
+
+    /* the rows its speech box alone needs: what a lesson's one box is the tallest of */
+    function sceneBox(s, line, choices) { return sceneParts(s, line, choices).box; }
+
+    /* a lesson's one geometry for this screen size, from every screen it may draw with scene():
+       screens = [{line, choices}] (in any order; see LO-LEARN.md), pic = the scene picture {w, h} or null for a
+       lesson without a picture (a reply screen). Returns the m.layout the views take plus where it sits:
+         {band, boxH, keysY, keyH}  band: the picture's rows (0 under 24, and 0 with no picture); boxH: the tallest
+                                    speech box; keysY: where the keys start; keyH: a one-line key's height
+         {top, block}               the block's top row and its height
+       band = clamp(body height - (the tallest box + the tallest keys) - 8, 0, pic.h), but never under MINBAND while
+       the body has 120 rows (the picture is the lesson); the rows a tall screen still leaves go to the keys first (up
+       to 30 each) and then above and below the block alike. A block taller than the body is drawn from the body's top
+       and each screen packs itself (scene's own give-way), so `block > body height` tells scene to do that.
+       A scene line never shows the answer bar, so the body keeps no room for it. */
+    function scenePlan(s, screens, pic) {
+      var col = s.column(), a = body(s, false, true), list = Array.isArray(screens) ? screens : [];
+      var picH = pic && pic.h ? Math.floor(pic.h) : 0, base = s.H >= 220 ? 22 : 20;
+      var minBand = picH ? Math.min(48, picH) : 0;
+      var boxH = 17, gap = 0, count = 0, i, b, n, c;
+      for (i = 0; i < list.length; i++) {
+        b = sceneBox(s, list[i] && list[i].line, list[i] && list[i].choices);
+        n = sceneNeed(s, list[i] && list[i].line, list[i] && list[i].choices);
+        if (b > boxH) boxH = b;
+        if (n - b > gap) gap = n - b;
+        c = list[i] && list[i].choices;
+        if (c && c.length > count) count = c.length;
+      }
+      /* the keys' rows with a given one-line height: the tallest stack of them the lesson shows (no gap) */
+      function keysRoom(h) {
+        var most = 0, j, ch;
+        for (j = 0; j < list.length; j++) {
+          ch = list[j] && list[j].choices;
+          if (ch && ch.length) most = Math.max(most, keysHeight(s, ch, col.w, h));
+        }
+        return most;
+      }
+      /* the picture never goes while the body has room for it: at least MINBAND rows, whatever the lines need (the
+         screens that do not fit under it give way instead, in scene's own order) */
+      var band = 0;
+      if (picH) {
+        band = Math.min(picH, Math.max(0, a.h - boxH - gap - 8));
+        if (a.h >= 120 && band < minBand) band = minBand;
+        if (band < 24) band = 0;
+      }
+      var keyH = base, room = a.h - (band + (band ? 1 : 0) + boxH + gap);
+      if (room > 0 && count) keyH = Math.min(30, base + Math.floor(room / count));
+      var keysHigh = keysRoom(keyH), block = band + (band ? 1 : 0) + boxH + 6 + keysHigh;
+      var top = a.y + Math.max(0, Math.floor((a.h - block) / 2));
+      return {
+        band: band, boxH: boxH, keyH: keyH,
+        keysY: top + band + (band ? 1 : 0) + boxH + 6,
+        top: top, block: block
+      };
+    }
+
     /* a scene: the picture band on top (cropped from the middle when the screen is short), the speech box under
        it, and the learner's option keys under that when m.choices is set.
-       m: { pic: {w, h, px}, line: {name, en, zh}, choices: [{text}], voice, total, done, phase, fb, focus, keys, dialog } */
+       m: { pic: {w, h, px}, line: {name, en, zh}, choices: [{text}], voice, total, done, phase, fb, focus, keys, dialog }
+       m.layout (0.5.0, from scenePlan) fixes the band, the box and where the keys start for the whole lesson. */
     function scene(s, m, T) {
       T = words(T);
       var out = [], col = s.column(), line = m.line || {}, choices = m.choices || [], pic = m.pic;
-      var read = !!line.py;
+      var read = !!line.py, lay = isObj(m.layout) ? m.layout : null;
       s.clear();
       topBar(s, m, out);
-      var a = body(s, false), gap = 4, baseH = s.H >= 220 ? 22 : 20;
+      var a = lay ? body(s, false, !(m.phase === "fb")) : body(s, false), gap = 4, baseH = lay && isFinite(lay.keyH) ? Math.max(s.H >= 220 ? 22 : 20, Math.min(30, Math.round(lay.keyH))) : (s.H >= 220 ? 22 : 20);
+      var parts = sceneParts(s, line, choices);
       var keysH = choices.length ? keysHeight(s, choices, col.w, baseH) : 0;
-      /* the box: the name strip, the target line (two lines at most), and the gloss line when there are no keys;
-         a line with a reading is typed in the phone font with its reading under it (0.5.0) */
-      var en = read ? s.fineWrap(line.en || "", col.w - 12, s.READ.hanzi).slice(0, 2) : s.wrap(line.en || "", col.w - 12, 1).slice(0, 2);
-      var py = read ? s.fineWrap(line.py || "", col.w - 12, s.READ.py).slice(0, 2) : [];
-      var zh = choices.length ? [] : s.wrap(line.zh || "", col.w - 12, 1).slice(0, 2);
-      /* with keys and no target line (the learner's turn) the box is the name strip alone */
-      var boxH = function (e, p, z) {
-        if (choices.length && !e.length && !p.length && !z.length) return 17;
-        return 15 + Math.max(13, e.length * (read ? s.READ.hanzi : 13) + p.length * s.READ.py) + z.length * 13 + 8;
-      };
-      var bh = boxH(en, py, zh), need = bh + keysH + (keysH ? 6 : 4);
-      /* make room in order: the gloss line, then the target to one line, then the keys share what is left */
-      if (need > a.h && zh.length) { zh = []; bh = boxH(en, py, zh); need = bh + keysH + 6; }
-      if (need > a.h && en.length > 1) { en = en.slice(0, 1); bh = boxH(en, py, zh); need = bh + keysH + 6; }
-      if (need > a.h && keysH) { keysH = Math.max(14, a.h - bh - 4); need = bh + keysH + 4; }
-      var band = 0, picH = pic && pic.h ? pic.h : 0;
-      if (picH) { band = Math.min(picH, Math.max(0, a.h - need - 8)); if (band < 24) band = 0; }
-      var y = a.y;
+      var en = parts.en, py = parts.py, zh = parts.zh, bh = parts.box;
+      var need = bh + keysH + parts.gap;
+      var band = 0, picH = pic && pic.h ? pic.h : 0, y = a.y, keysTop = a.y + a.h - keysH, keysArea = keysH;
+      if (lay) {
+        /* the lesson's own band, box and keys row. The box's text sits at the top of it; the learner's turn with no
+           hint yet is its name strip alone (17 rows) at the same top, the paper under it. Every screen of the lesson
+           that cannot fit under the band gives way in the old order (the gloss line, then the target to one line,
+           then the keys), never the picture. */
+        band = picH ? Math.min(picH, Math.max(0, Math.round(lay.band || 0))) : 0;
+        if (band < 24) band = 0;
+        var planBox = Math.max(17, Math.round(lay.boxH || 0));
+        var strip = !!(choices.length && !en.length && !py.length && !zh.length);
+        keysTop = isFinite(lay.keysY) ? Math.round(lay.keysY) : a.y + a.h - keysH;
+        y = Math.max(a.y + (band ? band + 1 : 0), keysTop - 6 - planBox);
+        bh = strip ? 17 : planBox;
+        if (lay.block > a.h) {
+          /* the lesson's own block is taller than the body: this screen packs itself under the band */
+          bh = strip ? 17 : Math.min(planBox, speechRows(s, read, en, py, zh, false));
+          keysTop = y + bh + 6;
+          if (bh + 6 + keysH > a.y + a.h - y) {
+            if (zh.length) { zh = []; bh = Math.min(planBox, speechRows(s, read, en, py, zh, false)); }
+            if (bh + 6 + keysH > a.y + a.h - y && en.length > 1) { en = en.slice(0, 1); bh = Math.min(planBox, speechRows(s, read, en, py, zh, false)); }
+            keysTop = y + bh + 6;
+          }
+        }
+        keysArea = Math.max(1, Math.min(keysH, a.y + a.h - keysTop));
+      } else {
+        /* make room in order: the gloss line, then the target to one line, then the keys share what is left */
+        if (need > a.h && zh.length) { zh = []; bh = speechRows(s, read, en, py, zh, choices.length && !en.length && !py.length); need = bh + keysH + 6; }
+        if (need > a.h && en.length > 1) { en = en.slice(0, 1); bh = speechRows(s, read, en, py, zh, choices.length && !en.length && !py.length); need = bh + keysH + 6; }
+        if (need > a.h && keysH) { keysH = Math.max(14, a.h - bh - 4); need = bh + keysH + 4; }
+        if (picH) { band = Math.min(picH, Math.max(0, a.h - need - 8)); if (band < 24) band = 0; }
+        if (band) y += band + 1;
+        keysTop = a.y + a.h - keysH; keysArea = keysH;
+      }
       if (band) {
         /* a short band keeps the upper part, where the faces are, or centres on pic.fy when the scene names a row */
         var cy = typeof pic.fy === "number" ? Math.round(pic.fy - band / 2) : Math.floor((picH - band) / 3);
-        s.image(Math.floor((s.W - pic.w) / 2), y, pic, { y: Math.max(0, Math.min(picH - band, cy)), h: band });
-        s.rect(0, y + band, s.W, 1, s.INK);
-        y += band + 1;
+        s.image(Math.floor((s.W - pic.w) / 2), y - band - 1, pic, { y: Math.max(0, Math.min(picH - band, cy)), h: band });
+        s.rect(0, y - 1, s.W, 1, s.INK);
       }
-      var br = { x: col.x, y: y, w: col.w, h: Math.min(bh, Math.max(17, a.y + a.h - y - keysH - (keysH ? 6 : 0))) };
+      var br = { x: col.x, y: y, w: col.w, h: lay ? bh : Math.min(bh, Math.max(17, a.y + a.h - y - keysH - (keysH ? 6 : 0))) };
       speechBox(s, br, line, en, py, zh, m.voice);
       if (!choices.length) out.push({ id: "next", r: br });
       if (m.voice) out.push({ id: "hear", r: { x: br.x + br.w - 18, y: br.y + (line.name ? 2 : 4), w: 15, h: 13 } });
-      drawChoices(s, m, choices, columnKeys(s, choices, { x: col.x, y: a.y + a.h - keysH, w: col.w, h: keysH }, gap, baseH), out, m.answer);
+      drawChoices(s, m, choices, columnKeys(s, choices, { x: col.x, y: keysTop, w: col.w, h: keysArea }, gap, baseH), out, m.answer);
       /* a line to go on from: the speech box and, last, a tap anywhere else on the screen */
       if (!choices.length) out.push({ id: "anywhere", r: { x: 0, y: 0, w: s.W, h: s.H }, skip: true });
       return finish(s, m, T, out);
     }
 
     /* another's line in a speech box, the learner's three replies under it.
-       m: { line: {name, en, zh, py?}, choices: [{text, py?}], voice, total, done, phase, fb, answer, sel, focus, keys, dialog } */
+       m: { line: {name, en, zh, py?}, choices: [{text, py?}], voice, total, done, phase, fb, answer, sel, focus, keys, dialog }
+       m.layout (0.5.0, from scenePlan with no picture) fixes the box and where the keys start for the whole lesson. */
     function reply(s, m, T) {
       T = words(T);
       var out = [], col = s.column(), line = m.line || {}, choices = m.choices || [];
-      var read = !!line.py;
+      var read = !!line.py, lay = isObj(m.layout) ? m.layout : null;
       s.clear();
       topBar(s, m, out);
-      var a = body(s, false), gap = 4, baseH = s.H >= 220 ? 22 : 20;
+      var a = lay ? body(s, false, !(m.phase === "fb")) : body(s, false), gap = 4, baseH = lay && isFinite(lay.keyH) ? Math.max(s.H >= 220 ? 22 : 20, Math.min(30, Math.round(lay.keyH))) : (s.H >= 220 ? 22 : 20);
       var keysH = choices.length ? keysHeight(s, choices, col.w, baseH) : 0;
       var en = read ? s.fineWrap(line.en || "", col.w - 12, s.READ.hanzi).slice(0, 2) : s.wrap(line.en || "", col.w - 12, 1).slice(0, 2);
       var py = read ? s.fineWrap(line.py || "", col.w - 12, s.READ.py).slice(0, 2) : [];
       var zh = s.wrap(line.zh || "", col.w - 12, 1).slice(0, 2);
-      var boxH = function (e, p, z) {
-        return 15 + Math.max(13, e.length * (read ? s.READ.hanzi : 13) + p.length * s.READ.py) + z.length * 13 + 8;
-      };
-      var bh = boxH(en, py, zh);
-      /* the speech box gives way first, then the keys share the rest */
-      if (bh + keysH + 6 > a.h && zh.length) { zh = []; bh = boxH(en, py, zh); }
-      if (bh + keysH + 6 > a.h && en.length > 1) { en = en.slice(0, 1); bh = boxH(en, py, zh); }
-      bh = Math.min(bh, Math.max(17, a.h - keysH - 6));
-      var br = { x: col.x, y: a.y, w: col.w, h: bh };
+      var bh = speechRows(s, read, en, py, zh, false), y = a.y, keysTop = a.y + a.h - keysH, keysArea = keysH;
+      if (lay) {
+        var planBox = Math.max(17, Math.round(lay.boxH || 0));
+        keysTop = isFinite(lay.keysY) ? Math.round(lay.keysY) : keysTop;
+        y = Math.max(a.y, keysTop - 6 - planBox);
+        bh = planBox;
+        if (lay.block > a.h) {
+          /* the lesson's block is taller than the body: this screen packs itself and gives way, as scene does */
+          bh = Math.min(planBox, speechRows(s, read, en, py, zh, false));
+          keysTop = y + bh + 6;
+          if (bh + 6 + keysH > a.y + a.h - y) {
+            if (zh.length) { zh = []; bh = Math.min(planBox, speechRows(s, read, en, py, zh, false)); }
+            if (bh + 6 + keysH > a.y + a.h - y && en.length > 1) { en = en.slice(0, 1); bh = Math.min(planBox, speechRows(s, read, en, py, zh, false)); }
+            keysTop = y + bh + 6;
+          }
+        }
+        keysArea = Math.max(1, Math.min(keysH, a.y + a.h - keysTop));
+      } else {
+        /* the speech box gives way first, then the keys share the rest */
+        if (bh + keysH + 6 > a.h && zh.length) { zh = []; bh = speechRows(s, read, en, py, zh, false); }
+        if (bh + keysH + 6 > a.h && en.length > 1) { en = en.slice(0, 1); bh = speechRows(s, read, en, py, zh, false); }
+        bh = Math.min(bh, Math.max(17, a.h - keysH - 6));
+        keysTop = a.y + a.h - keysH; keysArea = keysH;
+      }
+      var br = { x: col.x, y: y, w: col.w, h: bh };
       speechBox(s, br, line, en, py, zh, m.voice);
       if (m.voice) out.push({ id: "hear", r: { x: br.x + br.w - 18, y: br.y + (line.name ? 2 : 4), w: 15, h: 13 } });
-      drawChoices(s, m, choices, columnKeys(s, choices, { x: col.x, y: a.y + a.h - keysH, w: col.w, h: keysH }, gap, baseH), out, m.answer);
+      drawChoices(s, m, choices, columnKeys(s, choices, { x: col.x, y: keysTop, w: col.w, h: keysArea }, gap, baseH), out, m.answer);
       return finish(s, m, T, out);
     }
 
@@ -1915,7 +2049,9 @@ var LoLearn = (function () {
       return finish(s, m, T, out);
     }
 
-    return { BAR: BAR, intro: intro, pick: pick, match: match, build: build, done: done, path: path, scene: scene, reply: reply, fill: fill };
+    return { BAR: BAR, intro: intro, pick: pick, match: match, build: build, done: done, path: path, scene: scene, reply: reply, fill: fill,
+      /* 0.5.0: one lesson's one picture band and speech box */
+      sceneNeed: sceneNeed, sceneBox: sceneBox, scenePlan: scenePlan };
   })();
 
   /* ---------- leaving (0.4.0; runtime 1.9.0, SPEC.md 6.10) ----------

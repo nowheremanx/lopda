@@ -2001,6 +2001,89 @@ var LoCourse = (function () {
     return LANG === "en" ? (title.en || title.zh || "") : (title.zh || title.en || "");
   }
 
+  /* ---------- one picture band and one speech box for a lesson (kit 0.5.0) ----------
+     Every line of a lesson used to work its own picture band out, so the picture changed height and the box and the
+     keys moved between two lines of one lesson; on a tall phone the "tap to go on" line sank to the foot. The screens
+     a lesson draws with scene() are listed once, LoLearn.views.scenePlan works the band, the box and the keys' row
+     out for this screen size, and every one of them draws that. */
+  function sceneScreens(lesson) {
+    var out = [];
+    function text(o) {
+      var l = { name: "", en: String(o[P.target] === undefined ? "" : o[P.target]), zh: String(o[P.gloss] === undefined ? "" : o[P.gloss]) };
+      if (P.reading && o[P.reading]) l.py = String(o[P.reading]);
+      return l;
+    }
+    function key(o, py) {
+      var k = { text: String(o[P.target] === undefined ? "" : o[P.target]) };
+      if (P.reading && py) k.py = String(py);
+      return k;
+    }
+    function options(list) {
+      (Array.isArray(list) ? list : []).forEach(function (o) {
+        if (!isObj(o)) return;
+        if (isObj(o.react)) line(o.react);
+        options(o.more);
+        (Array.isArray(o.then) ? o.then : []).forEach(line);
+      });
+    }
+    function line(l) {
+      if (!isObj(l)) return;
+      (Array.isArray(l.then) ? l.then : []).forEach(line);
+      options(l.options);
+      /* the serve moment and a free pad (a menu, the tip) have screens of their own, not scene()'s */
+      if (l.who === "scene" || l.free) return;
+      var alts = Array.isArray(l.alts) && l.alts.length > 0;
+      if (l.who === "you" && (alts || Array.isArray(l.wrong) && l.wrong.length)) {
+        /* the learner's turn: the hint line in the box (no gloss) and the keys to answer it with */
+        var keys = [key(l, l[P.reading])];
+        if (alts) l.alts.forEach(function (a) { if (isObj(a)) keys.push(key(a)); });
+        if (Array.isArray(l.wrong)) l.wrong.forEach(function (w) {
+          if (!isObj(w)) return;
+          keys.push(key(w));
+          /* a wrong key's reply is a line of its own, shown with no keys */
+          if (isObj(w.oops)) out.push({ line: text(w.oops), choices: [] });
+        });
+        var hint = { name: "", en: String(l[P.target] === undefined ? "" : l[P.target]), zh: "" };
+        if (P.reading && l[P.reading]) hint.py = String(l[P.reading]);
+        out.push({ line: hint, choices: keys });
+        return;
+      }
+      out.push({ line: text(l), choices: [] });
+    }
+    (lesson && Array.isArray(lesson.lines) ? lesson.lines : []).forEach(line);
+    return out;
+  }
+
+  /* the plans, one for each lesson and stage size; a new stage (a rotation, a resize) drops them all */
+  var LAYOUTS = {};
+  function layoutFor(lesson, pic) {
+    if (!lesson || !scr) return null;
+    var k = "s" + (lesson.id || "") + "|" + scr.W + "x" + scr.H + "|p" + (pic && pic.h ? Math.floor(pic.h) : 0), lay = LAYOUTS[k];
+    if (!lay) { lay = LoLearn.views.scenePlan(scr, sceneScreens(lesson), pic); LAYOUTS[k] = lay; }
+    return lay;
+  }
+  /* a reply screen (a drill a course brings) has no picture; its keys are sentences of the lessons the run asks from,
+     so one three-key screen of the longest of them sizes its row */
+  function replyLayout() {
+    if (!scr) return null;
+    var ids = (run && run.ids) || [], k = "r" + ids.join(",") + "|" + scr.W + "x" + scr.H, lay = LAYOUTS[k], screens = [];
+    if (lay) return lay;
+    ids.forEach(function (id) {
+      var l = BY_ID[id], own, best = null, kk;
+      if (!l) return;
+      own = sceneScreens(l);
+      screens = screens.concat(own);
+      own.forEach(function (sc) { if (!best || sc.line.en.length > best.line.en.length) best = sc; });
+      if (!best) return;
+      kk = { text: best.line.en };
+      if (best.line.py) kk.py = best.line.py;
+      screens.push({ line: best.line, choices: [kk, kk, kk] });
+    });
+    lay = LoLearn.views.scenePlan(scr, screens, null);
+    LAYOUTS[k] = lay;
+    return lay;
+  }
+
   /* ---------- the lesson run ---------- */
   function startRun(ids, kind) {
     stopBlink();
@@ -2376,7 +2459,9 @@ var LoCourse = (function () {
       m = {
         ex: { left: w.left, right: w.right }, scroll: w.scroll,
         matched: w.matched, wrong: w.wrong, selL: w.selL, selR: w.selR,
-        total: playTotal(), done: playDone(), keys: run.keys, focus: run.focus, dialog: run.dialog
+        total: playTotal(), done: playDone(), keys: run.keys, focus: run.focus, dialog: run.dialog,
+        /* the board takes the screen's height: rows up to 56, the answer bar's room only while it shows (kit 0.5.0) */
+        boardFit: true
       };
       out = Views.match(scr, m, TT);
       /* the board may be taller than the screen: a long phrase takes two lines and the board scrolls (kit 0.2.0) */
@@ -2938,6 +3023,7 @@ var LoCourse = (function () {
     if (ex.view === "reply") {
       m.line = ex.line || { name: "", en: ex.say || "", zh: "" };
       m.choices = ex.options || [];
+      m.layout = replyLayout();
       return Views.reply(scr, m, TT);
     }
     return Views.pick(scr, m, TT);
@@ -3295,6 +3381,8 @@ var LoCourse = (function () {
         total: playTotal(), done: playDone(), phase: "ask", fb: null, sel: -1, answer: -1,
         focus: run.keys ? run.focus : "", keys: run.keys, dialog: run.dialog
       };
+      /* one picture band and one speech box for every line of this lesson (kit 0.5.0) */
+      m.layout = layoutFor(BY_ID[run.playOf], m.pic);
       if (cur.kind === "choice") {
         m.line = { name: TXT.youSay, en: cur.hint || "", zh: "" };
         if (P.reading && cur.hintPy) m.line.py = cur.hintPy;
@@ -3308,11 +3396,12 @@ var LoCourse = (function () {
       }
       var out = Views.scene(scr, m, TT);
       if (receiptOn() && EXT.receipt && typeof EXT.receipt.draw === "function") out.push({ id: "receipt", r: EXT.receipt.draw(scr, data.picks) });
-      /* a tall stage leaves paper under the speech box: the lesson's name, the total after a tip, and the rule */
+      /* the hint and the lesson's name stand right under the box, never at the foot of a tall stage */
       if (!m.choices.length && scr.H >= 250) {
-        if (run.totalLine) scr.center(scr.clip(run.totalLine, col.w, 1), col.x, col.w, scr.H - 56, scr.INK, 1);
-        else scr.center(scr.clip(localized(lesson.title), col.w, 1), col.x, col.w, scr.H - 56, scr.DARK, 1);
-        scr.center(TXT.tapOn, col.x, col.w, scr.H - 34, scr.DARK, 1);
+        var ty = m.layout ? m.layout.keysY : scr.H - 34;
+        if (run.totalLine) scr.center(scr.clip(run.totalLine, col.w, 1), col.x, col.w, ty + 19, scr.INK, 1);
+        else scr.center(scr.clip(localized(lesson.title), col.w, 1), col.x, col.w, ty + 19, scr.DARK, 1);
+        scr.center(TXT.tapOn, col.x, col.w, ty, scr.DARK, 1);
       } else if (!m.choices.length && run.totalLine) {
         scr.center(scr.clip(run.totalLine, col.w, 1), col.x, col.w, scr.H - 20, scr.DARK, 1);
       }
@@ -3350,6 +3439,7 @@ var LoCourse = (function () {
     var changed = scr.fit();
     if (changed) {
       if (screen === "path") PM.center = true;
+      LAYOUTS = {};                  /* another LCD grid: the lessons' picture bands and boxes are worked out again */
     }
     targets = padTargets(drawScreen());
     scr.present();
@@ -3890,6 +3980,7 @@ var LoCourse = (function () {
 
   function relayout() {
     if (!scr || !settled) return;
+    LAYOUTS = {};                    /* another stage size: the lessons' picture bands and boxes are worked out again */
     paint();
     if (screen === "path") startBlink();
   }
