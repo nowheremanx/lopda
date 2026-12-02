@@ -182,14 +182,16 @@ is that screen's 0.2.1 layout, so an app that never sets `look` draws exactly wh
 | `match` | `ex {left: [{text, key}], right: [{text, key}]}`, `matched`, `wrong`, `selL`, `selR`, `boardFit?` (0.5.0) | `quit`, `L0..`, `R0..` |
 | `build` | `ex {tiles, seq, zh, en, hint, romaji, big, look}`, `placed: [tile index...]` | `quit`, `slot0..`, `tile0..`, `check` |
 | `done` | `end {title, sub, stats: [[label, value] x3], week: [7], weekLabels, goal}` | `next`, `anywhere` |
-| `path` | `path {tabs: [{id, label, on, dot}], foot, review: {n, label}, units: [{name, lessons: [{n, label, state}]}]}`, `scroll`, `blink` | `back`, a tab id, `n<lesson>`, `review` |
+| `path` | `path {tabs: [{id, label, on, dot}], foot, review: {n, label}, step?, units: [{name, lessons: [{n, label, state, title?}]}]}`, `scroll`, `blink` | `back`, a tab id, `n<lesson>`, `review` |
 | `scene` | `pic {w, h, px}`, `line {name, en, zh}`, `choices: [{text}]`, `voice`, `answer`, `sel`, `layout?` (0.5.0) | `quit`, `next` (no choices), `anywhere` (no choices), `hear`, `opt0..` |
 | `reply` | `line {name, en, zh}`, `choices: [{text}]`, `voice`, `answer`, `sel`, `layout?` (0.5.0) | `quit`, `hear`, `opt0..` |
 | `fill` | `parts: ["Can I get a ", null, ", please?"]`, `tiles`, `filled: [tile index or null per gap]`, `ask`, `gapW` | `quit`, `gap0..`, `tile0..`, `check` |
 
 `path` is the one screen that returns more than its targets: `{targets, height, nowY, view}`, so the app can scroll
 the road (`height` is the road's full height, `nowY` where the current stone sits on it, `view` the height shown).
-Only a stone wholly on the road is a target. With `phase: "fb"` the answer bar takes every target away and returns
+A lesson may give a `title`: it is drawn under its stone in the 10 px phone font, wrapped to the road's width, so a
+course's lessons are named before they open. `path.step` is the distance from one stone to the next (34 when absent);
+give it the rows the longest title needs (34 + its title rows x 10 + 4). Only a stone wholly on the road is a target. With `phase: "fb"` the answer bar takes every target away and returns
 `next` and `anywhere`; with `dialog` the quit box returns only `dlg0` and `dlg1`. A drag gives fractional scrolls; since 0.1.1 every part draws on whole pixels, so any scroll works, but keep
 `scroll` a whole number anyway (`Math.round`) so the road does not shimmer between two rows while the finger moves.
 
@@ -197,8 +199,8 @@ Only a stone wholly on the road is a target. With `phase: "fb"` the answer bar t
 has `noAudio`, it draws that word under "tap to hear" as the target `noaudio` — a way out for a quiet room or a
 voice that will not speak — in both layouts (the grid and the one column of long answers). The view only draws it:
 the app decides what the session does next. The kana course turns the rest of that session's listening questions
-into reading ones (the prompt shows its romaji) and saves nothing; the next session is back to listening. Do the
-same or ask the learner again, but keep it session-only.
+into reading ones (the prompt shows its romaji) and saves nothing; the travel courses skip such a question instead
+(no right, no wrong) and skip the session's later ones by ear too. Do either, but keep it session-only.
 
 A voice that answers "unavailable" may simply be too soon: `PAD.say` speaks once a second, so a second call inside
 that second is refused. Count only repeated misses as no voice, and let the learner's `noaudio` key end it. The word
@@ -376,9 +378,9 @@ picture, which keeps its 48 rows. Without `m.layout` both views draw the 0.4.0 s
 that line may be the only one too tall for a small stage: the first line of a lesson can leave half the body blank under
 an empty box while no picture is drawn. So when the plan's `band` is 0 and this screen's own box and keys leave room for
 a band of at least 48 rows, `scene` packs the screen itself — its own box, that band (cropped from the middle of the
-picture), the keys under it, the block in the middle. No choices on a stage of 250 rows or more also keep 45 rows under
-the box for the "tap to go on" row and the lesson's name; the player draws those two rows from the box's own bottom, so a
-packed screen keeps them on the screen.
+picture), the keys under it, the block in the middle. No choices on a stage of 250 rows or more also keep 38 rows under
+the box for the "tap to go on" row and a course's own line under it (a bill's total); the player draws those from the
+box's own bottom, so a packed screen keeps them on the screen.
 
 **`match` with `m.boardFit`.** `true` lets the board use the body's height: a row is
 `floor((body - gaps) / rows)` up to 56 LCD rows (44 without it), the board is centred, and the answer bar's room is

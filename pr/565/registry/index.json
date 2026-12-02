@@ -763,8 +763,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/kana-cards/index.html",
-      "sha256": "6caa88389569f992c2c89c0ac3e7cf4fb6647e3a501214fe086aebc4e5dbd472",
-      "bytes": 252329
+      "sha256": "df8c567e7a1343fc663a9ed1aed6d18b9a978aaee71fd69653ff4ce61173be80",
+      "bytes": 252845
     },
     {
       "spec": "lopda/1",
@@ -807,8 +807,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/english-travel/index.html",
-      "sha256": "35a48fc279c6e6df44f3538904aa0d459f18e73803097d09cac01b23fff941e2",
-      "bytes": 410511
+      "sha256": "23f1d5fe3f1536e0d8cc2eb7c1caee2ecd062ae6094cb1f824d30e477b9b1e3f",
+      "bytes": 409808
     },
     {
       "spec": "lopda/1",
@@ -850,8 +850,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/chinese-travel/index.html",
-      "sha256": "7bc6bb41ea6a052c7765670c87968b30627b680962e6d02af324a6cf4ed42e2f",
-      "bytes": 469016
+      "sha256": "a46689a219ae2455458b32a8967412011c3c7c3a7146417abe06ef79f124cd21",
+      "bytes": 468285
     },
     {
       "spec": "lopda/1",

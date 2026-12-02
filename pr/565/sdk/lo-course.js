@@ -1,4 +1,4 @@
-/* lo-course.js 0.2.2: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
+/* lo-course.js 0.2.4: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
  *
  * Nine parts, one file. The first seven take a course's lesson data in and give plain models out, so the same
  * lesson plays the same way in a test and on the phone; art draws a scene's pictures, and app is the whole phone
@@ -77,7 +77,7 @@
  * ES5 on purpose: the file is pasted into an app's script tag with no module loader, like lo-learn and lo-title.
  */
 var LoCourse = (function () {
-  var VERSION = "0.2.2";
+  var VERSION = "0.2.4";
   /* a cutscene's beat: the picture alone, about this long (a tap goes on sooner) */
   var CUT_MS = 2000;
 
@@ -637,7 +637,7 @@ var LoCourse = (function () {
                                             the exercise kept, through the course's own make, with the new seed.
        Drill.retry(list, lesson, seed, lang) -> [again() for each exercise in the list].
        Drill.session(lesson, seed, lang) -> a run whose misses are asked once more at the end:
-           {current(), answer(ok), done(), count(), index(), misses()}
+           {current(), answer(ok), skip(), done(), count(), index(), misses()}  (skip advances without a miss)
        Drill.register()                  -> registers the types (done when this file loads).
        Drill.TYPES                       -> the six names.
 
@@ -1177,17 +1177,20 @@ var LoCourse = (function () {
        a third time, so a run always ends. */
     function session(lesson, seed, lang) {
       var list = build(lesson, seed, lang), at = 0, misses = [], second = false;
+      /* ok === null is a skip: the question goes without a miss and without a right */
+      function advance(ok) {
+        if (at >= list.length) return;
+        if (ok === false) misses.push(list[at]);
+        at += 1;
+        if (at >= list.length && !second && misses.length) {
+          second = true;
+          list = list.concat(retry(misses, lesson, (isFinite(seed) ? seed : 0) + 1, lang));
+        }
+      }
       return {
         current: function () { return at < list.length ? list[at] : null; },
-        answer: function (ok) {
-          if (at >= list.length) return;
-          if (!ok) misses.push(list[at]);
-          at += 1;
-          if (at >= list.length && !second && misses.length) {
-            second = true;
-            list = list.concat(retry(misses, lesson, (isFinite(seed) ? seed : 0) + 1, lang));
-          }
-        },
+        answer: function (ok) { advance(ok); },
+        skip: function () { advance(null); },
         done: function () { return at >= list.length; },
         count: function () { return list.length; },
         index: function () { return at; },
@@ -1913,7 +1916,7 @@ var LoCourse = (function () {
   /* ---------- the phone's English voice ----------
      PAD.say speaks once a second and answers "unavailable" to a call inside that second, so the app never calls
      twice inside SAY_GAP and never queues: a line that comes too soon is simply not read. Only two misses in a
-     row, each with the gap respected, count as no voice; the session then goes quiet and reading. */
+     row, each with the gap respected, count as no voice; the session then goes quiet and skips its questions by ear. */
   var lastSay = -1e9, sayMisses = 0, voiceOk = true;
   function voiceApi() {
     return typeof PAD !== "undefined" && !!PAD.say && !!PAD.say.languages && PAD.say.languages.indexOf(P.say.lang) >= 0;
@@ -2322,22 +2325,25 @@ var LoCourse = (function () {
   /* ---------- the drill: the lesson's questions, a miss asked once more at the end ---------- */
   function makeSession(pairs, seed) {
     var list = pairs.slice(), at = 0, misses = [], second = false;
+    /* ok === null is a skip: no miss, no right; the missing-question round still runs for real misses */
+    function advance(ok) {
+      if (at >= list.length) return;
+      if (ok === false) misses.push(list[at]);
+      at += 1;
+      if (at >= list.length && !second && misses.length) {
+        second = true;
+        var extra = [];
+        misses.forEach(function (m) {
+          var fresh = Drill.again(m.ex, m.lesson, seed + 1, LANG);
+          if (fresh) { fresh.redo = true; extra.push({ ex: fresh, lesson: m.lesson }); }
+        });
+        list = list.concat(extra);
+      }
+    }
     return {
       pair: function () { return at < list.length ? list[at] : null; },
-      answer: function (ok) {
-        if (at >= list.length) return;
-        if (!ok) misses.push(list[at]);
-        at += 1;
-        if (at >= list.length && !second && misses.length) {
-          second = true;
-          var extra = [];
-          misses.forEach(function (m) {
-            var fresh = Drill.again(m.ex, m.lesson, seed + 1, LANG);
-            if (fresh) { fresh.redo = true; extra.push({ ex: fresh, lesson: m.lesson }); }
-          });
-          list = list.concat(extra);
-        }
-      },
+      answer: function (ok) { advance(ok); },
+      skip: function () { advance(null); },
       count: function () { return list.length; },
       index: function () { return at; }
     };
@@ -2602,70 +2608,21 @@ var LoCourse = (function () {
     }
   }
 
-  function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
-  function splitGaps(text, gaps) {
-    var parts = [], rest = String(text), i;
-    for (i = 0; i < gaps.length; i++) {
-      var g = gaps[i], m = new RegExp("(^|[^" + P.wordChar + "])" + escapeRe(g) + "(?=[^" + P.wordChar + "]|$)", "i").exec(rest);
-      if (!m) { parts.push(rest); rest = ""; continue; }
-      var start = m.index + m[1].length;
-      parts.push(rest.slice(0, start));
-      parts.push(null);
-      rest = rest.slice(start + g.length);
-    }
-    parts.push(rest);
-    return parts;
+  /* a question that cannot be answered without hearing: the listen type, or any opened with a word and no text to
+     read in its place (the same ones the view gives a "can't listen now" key) */
+  function asksByEar(ex) {
+    return !!ex && (ex.type === "listen" || (!!ex.autoSay && !ex.big));
   }
-  function findingLine(lesson, word) {
-    var lines = lesson && Array.isArray(lesson.lines) ? lesson.lines : [];
-    var re = new RegExp("(^|[^" + P.wordChar + "])" + escapeRe(word) + "(?=[^" + P.wordChar + "]|$)", "i");
-    for (var i = 0; i < lines.length; i++) if (lines[i] && re.test(String(lines[i][P.target] || ""))) return lines[i];
-    return null;
-  }
-  function quiet(ex, lesson) {
-    var copy0, k0;
-    /* a course's own question by ear (ext.drills) names what it shows without a voice: quietBig */
-    if (ex && ex.type !== "listen" && typeof ex.quietBig === "string" && ex.quietBig) {
-      copy0 = {};
-      for (k0 in ex) if (has(ex, k0)) copy0[k0] = ex[k0];
-      copy0.big = ex.quietBig; copy0.ask = "askWord"; copy0.autoSay = false;
-      return copy0;
-    }
-    if (!ex || ex.type !== "listen") return ex;
-    var word = String(ex.say || ""), line = findingLine(lesson, word), copy, k;
-    if (!line) {
-      copy = {};
-      for (k in ex) if (has(ex, k)) copy[k] = ex[k];
-      copy.big = word; copy.ask = "askWord"; copy.autoSay = false;
-      return copy;
-    }
-    var tiles = ex.options.map(function (o) { return o.text; }), fill = {
-      type: "fill", view: "fill", target: ex.target, reading: true,
-      parts: splitGaps(line[P.target], [word]), gapWords: [word],
-      tiles: tiles,
-      hint: line[P.gloss] || "", answer: word
-    };
-    /* the tiles keep their reading, as a fill's always do: from the lesson's own segmentation */
-    if (P.reading) fill.tilesPy = tiles.map(function (w) { return lessonWordPy(lesson, w); });
-    return fill;
-  }
-  /* a word's reading in this lesson, from its lines' and phrases' own segmentation ("" when the course has none) */
-  function lessonWordPy(lesson, word) {
-    if (!P.reading || !lesson) return "";
-    var srcs = segSources(lesson), i;
-    for (i = 0; i < srcs.length; i++) {
-      var r = P.readingOf(word, srcs[i]);
-      if (r) return r;
-    }
-    return "";
-  }
+  /* the learner says they cannot listen (or the phone has no voice): the session goes quiet and every question by
+     ear is skipped, not turned into another question (owner, 2026-12-02: "不方便听就直接跳过") */
   function goQuiet() {
     if (!run) return;
     run.noAudio = true;
-    var pair = run.drill ? run.drill.pair() : null;
-    if (pair && run.ex && (run.ex.type === "listen" || run.ex.quietBig)) {
-      run.ex = quiet(pair.ex, pair.lesson);
-      setupAsk();
+    if (run.step === "drill" && run.phase === "ask" && run.drill && asksByEar(run.ex)) {
+      stopDrillSay();
+      run.drill.skip();
+      nextExercise();
+      return;
     }
     render();
   }
@@ -2679,13 +2636,15 @@ var LoCourse = (function () {
   function nextExercise() {
     stopDrillSay();
     var pair = run.drill ? run.drill.pair() : null;
+    /* with no audio a question by ear is not asked: it is skipped, no right and no wrong, and the pips move on */
+    while (pair && run.noAudio && asksByEar(pair.ex)) { run.drill.skip(); pair = run.drill.pair(); }
     if (!pair) {
       if (run.kind === "review") finishReview();
       else if (run.kind === "test") finishUnitTest();
       else startPhoto();
       return;
     }
-    run.ex = run.noAudio ? quiet(pair.ex, pair.lesson) : pair.ex;
+    run.ex = pair.ex;
     run.total = run.drill.count();
     run.done = run.drill.index();
     run.dialog = false; run.keys = false; run.focus = "";
@@ -3200,16 +3159,19 @@ var LoCourse = (function () {
   }
   function pathModel() {
     var done = data.prog.les, t = today(), due = dueCount(), units = [], si = 0;
-    var streak = LoLearn.srs.liveStreak(data.srs.days, t);
+    var streak = LoLearn.srs.liveStreak(data.srs.days, t), capW = scr.column().w - 12, capMax = 0;
     TRIP.forEach(function (u) {
       var name = tripName(u.n), rec = unitRec(u.n), lessons = [];
       if (rec && rec.lessons.length) {
         /* every unit is open from the start: its own next stone is its "now" */
         var nx = LoLearn.progress.next(rec.order, done);
         rec.order.forEach(function (id) {
-          var stop = STOPS[si++];
+          var stop = STOPS[si++], lesson = BY_ID[id];
           var state = done.indexOf(id) >= 0 ? "done" : id === nx ? "now" : "lock";
-          lessons.push({ n: stop ? stop.n : si - 1, id: id, label: id === rec.test ? TXT.unitTest : String(rec.lessons.indexOf(id) + 1), state: state });
+          /* the lesson's own name under its stone, so the road says what each one is (owner, 2026-12-02) */
+          var cap = id === rec.test ? TXT.partQuiz : (lesson ? localized(lesson.title) : "");
+          if (cap) capMax = Math.max(capMax, scr.fineWrap(cap, capW, 10).length);
+          lessons.push({ n: stop ? stop.n : si - 1, id: id, label: id === rec.test ? TXT.unitTest : String(rec.lessons.indexOf(id) + 1), state: state, title: cap });
         });
       } else {
         /* a unit still to come says so when its sign has room; a long name keeps its words and the empty road
@@ -3226,6 +3188,8 @@ var LoCourse = (function () {
       tabs: [{ id: "days", label: fmt(TXT.daysTab, { n: streak }), on: true }],
       review: { n: due, label: due ? fmt(TXT.reviewBtn, { n: due }) : TXT.reviewNone },
       foot: notice || fmt(TXT.goalFoot, { n: goalShown(t), g: LoLearn.progress.GOAL }),
+      /* a stone's step grows to hold its name; lo-learn's path and this app's anchor/sign agree on it */
+      step: 34 + (capMax ? capMax * 10 + 4 : 0),
       units: units
     };
   }
@@ -3247,6 +3211,7 @@ var LoCourse = (function () {
   }
   function drawUnitSign() {
     var col = scr.column(), head = 24, foot = 24, y = head + 6 - PM.scroll, i;
+    var step = (PM.path && PM.path.step) || 34;
     for (i = 0; i < TRIP.length; i++) {
       var u = TRIP[i], count = unitOrder(u.n).length;
       if (count && unitPassed(u.n) && y >= head + 1 && y + 15 <= scr.H - foot) {
@@ -3255,7 +3220,7 @@ var LoCourse = (function () {
         scr.rect(cx - Math.floor(nw / 2), y, nw, 15, scr.INK);
         scr.center(name, col.x, col.w, y + 1, scr.PAPER, 1);
       }
-      y += 22 + count * 34 + 6;
+      y += 22 + count * step + 6;
     }
   }
   /* the y of a stone on the road as path() lays it out (the head included), for the first look at the path:
@@ -3267,7 +3232,7 @@ var LoCourse = (function () {
       ls = model.units[i].lessons;
       for (j = 0; j < ls.length; j++) {
         if (ls[j].n === n) return y - head;
-        y += 34;
+        y += model.step || 34;
       }
       y += 6;
     }
@@ -3563,11 +3528,11 @@ var LoCourse = (function () {
         var saidBox = null;
         out.forEach(function (t) { if (t.id === "next" && !saidBox) saidBox = t.r; });
         var ty = saidBox ? saidBox.y + saidBox.h + 6 : (m.layout ? m.layout.keysY : scr.H - 34);
-        /* a name too long for one row takes two, never an ellipsis; a packed screen's box sits lower, so a second
-           row that would fall off the foot stays off rather than being cut */
-        var under = run.totalLine || localized(lesson.title), ul = scr.measure(under, 1) <= col.w ? [under] : scr.wrap(under, col.w, 1).slice(0, 2);
+        /* the lesson's name is on the path and the part card before the scene; under "tap to go on" only the
+           course's own line (a bill's total) belongs, never the name repeated on every line (owner, 2026-12-02) */
+        var under = run.totalLine || "", ul = under ? (scr.measure(under, 1) <= col.w ? [under] : scr.wrap(under, col.w, 1).slice(0, 2)) : [];
         if (ul.length > 1 && ty + 19 + 13 * ul.length > scr.H) ul = ul.slice(0, 1);
-        ul.forEach(function (l, i) { scr.center(scr.clip(l, col.w, 1), col.x, col.w, ty + 19 + i * 13, run.totalLine ? scr.INK : scr.DARK, 1); });
+        ul.forEach(function (l, i) { scr.center(scr.clip(l, col.w, 1), col.x, col.w, ty + 19 + i * 13, scr.INK, 1); });
         scr.center(TXT.tapOn, col.x, col.w, ty, scr.DARK, 1);
       } else if (!m.choices.length && run.totalLine) {
         scr.center(scr.clip(run.totalLine, col.w, 1), col.x, col.w, scr.H - 20, scr.DARK, 1);
