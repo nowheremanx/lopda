@@ -1,4 +1,4 @@
-/* lo-learn.js 0.5.2: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
+/* lo-learn.js 0.5.3: the shared learning kit for Lo-PDA apps. MIT License. See sdk/LO-LEARN.md.
  *
  * Five parts, one file, no DOM outside a canvas and no PAD but LoLearn.leave: the app keeps its own buttons and passes in
  * plain models.
@@ -70,7 +70,7 @@
  */
 var LoLearn = (function () {
   "use strict";
-  var VERSION = "0.5.2";
+  var VERSION = "0.5.3";
   var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -1892,7 +1892,7 @@ var LoLearn = (function () {
     function path(s, m, T) {
       T = words(T);
       var out = [], p = m.path || {}, col = s.column(), head = 24, foot = 24, cx = col.x + Math.floor(col.w / 2);
-      var nowY = 0, y = head + 6 - (m.scroll || 0), sway = [0, -26, 0, 26], stoneW = 30, stoneH = 26, step = 34, i = 0;
+      var nowY = 0, y = head + 6 - (m.scroll || 0), sway = [0, -26, 0, 26], stoneW = 30, stoneH = 26, step = p.step || 34, i = 0;
       s.clear();
       (p.units || []).forEach(function (u) {
         /* the unit's sign across the road */
@@ -1904,9 +1904,19 @@ var LoLearn = (function () {
         y += 22;
         u.lessons.forEach(function (l) {
           var x = cx + sway[i % 4] - Math.floor(stoneW / 2), r = { x: x, y: y, w: stoneW, h: stoneH };
-          /* the dotted road to the next stone */
+          /* the lesson's name under its stone (a course may give one), in the small phone font */
+          var cap = l.title ? s.fineWrap(String(l.title), col.w - 12, 10) : [], capH = cap.length * 10;
+          /* the dotted road to the next stone: under the name when there is one, else the 0.2.1 road unchanged */
           var nx = cx + sway[(i + 1) % 4];
-          for (var t = 3; t < 8; t++) s.dot(Math.round(cx + sway[i % 4] + (nx - cx - sway[i % 4]) * t / 10), y + stoneH + Math.round((step - stoneH) * t / 10) - 1, s.DARK);
+          if (!capH) {
+            for (var t = 3; t < 8; t++) s.dot(Math.round(cx + sway[i % 4] + (nx - cx - sway[i % 4]) * t / 10), y + stoneH + Math.round((step - stoneH) * t / 10) - 1, s.DARK);
+          } else {
+            var roadY = stoneH + capH + 3;
+            for (t = 0; t <= 4 && roadY < step; t++) {
+              var fy = y + roadY + Math.round((step - roadY) * t / 4);
+              s.dot(Math.round(cx + sway[i % 4] + (nx - cx - sway[i % 4]) * t / 4), Math.min(y + step - 1, fy), s.DARK);
+            }
+          }
           s.fitBox(r);
           if (l.state === "lock") { s.frame(r.x, r.y, r.w, r.h - 2, s.MID); s.dither(r.x + 1, r.y + 1, r.w - 2, r.h - 4, s.MID); s.center(l.label, r.x, r.w, r.y + 6, s.MID, 1); }
           else if (l.state === "now") {
@@ -1917,6 +1927,14 @@ var LoLearn = (function () {
           } else s.button(r, l.label, { primary: true, focus: focusOn(m, "n" + l.n) });
           /* only a stone wholly on the road is a target: a partly hidden one could sit off the screen */
           if (r.y >= head && r.y + r.h <= s.H - foot) out.push({ id: "n" + l.n, r: r });
+          if (cap.length) {
+            var mx = cx + sway[i % 4];
+            cap.forEach(function (line, k) {
+              var cw = s.fineMeasure(line, 10), tx = Math.round(mx - cw / 2), ty = y + stoneH + 2 + k * 10;
+              s.fitBox({ x: tx, y: ty, w: cw, h: 10 });
+              s.fineText(line, tx, ty, l.state === "lock" ? s.MID : s.DARK, 10);
+            });
+          }
           y += step; i++;
         });
         y += 6;
@@ -2082,7 +2100,7 @@ var LoLearn = (function () {
            still leave it room (owner 2026-12-02: "I can't see the picture, there is space enough"). Then it packs
            itself: its own box, a band of at least 48 rows, the keys under it, the whole block in the middle, and
            the "tap to go on" row and the lesson's name under the box (45 rows) kept on the screen. */
-        var ownBand = 0, tail = (!choices.length && s.H >= 250) ? 45 : 0;
+        var ownBand = 0, tail = (!choices.length && s.H >= 250) ? 38 : 0;
         if (!band && picH) {
           ownBand = Math.min(picH, Math.max(0, a.h - (strip ? 17 : parts.box) - keysH - (keysH ? 6 : parts.gap) - 8 - tail));
           if (ownBand >= Math.min(48, picH)) { band = ownBand; bh = strip ? 17 : parts.box; }

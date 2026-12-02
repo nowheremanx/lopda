@@ -217,17 +217,26 @@ lesson and stage size and dropped on a resize. Every screen of that lesson there
 rows: the scene is the lesson, so it never goes while the stage has room for it), one speech box (the lesson's tallest,
 its text at the top; 17 rows on the learner's turn before a hint) and one row for the keys, from the first line to the
 last: the picture no longer changes height and nothing moves between two lines. A tall stage's spare rows go to the keys
-first (up to 30 each, easier to tap) and then equally above and below the block, so "tap to go on" and the lesson's name
-stand right under the box instead of at the foot of the screen. A lesson too tall for the stage drops the gloss line,
+first (up to 30 each, easier to tap) and then equally above and below the block, so "tap to go on" stands right under
+the box instead of at the foot of the screen. The lesson's name is not repeated there: it is under its stone on the
+path and on the scene's part card (owner, 2026-12-02: the name under every line looked odd). A lesson too tall for the stage drops the gloss line,
 then one-lines the target and then shares the keys out, rather than the picture. When the tallest line leaves no band at
 all on a small stage, a screen whose own box and keys do fit packs itself with its own box and a band from the middle of
-the picture (at least 48 rows) and keeps the "tap to go on" row and the lesson's name under it, so the picture is not
+the picture (at least 48 rows) and keeps the "tap to go on" row under it, so the picture is not
 lost on every line because one line was long (0.5.1/0.5.2; owner 2026-12-02: "I can't see the picture, there is space
 enough"). A check line's bill is the exception: on a stage with no band it puts the picture aside, so the card can sit
 on the speech box's empty foot without covering a word (and the picture would be under the card anyway). The warm-up's
 match board takes the
 stage's height too (rows up to 56, the answer bar's room only while it shows, a chevron at the board's foot when more is
 below).
+
+## The path names every lesson (0.2.4)
+
+Each stone on the road carries its lesson's own name under it, in the 10 px phone font, so a learner can see what a
+lesson is before opening it (owner, 2026-12-02: the name was only repeated under every scene line, which looked odd).
+The unit test's stone says 单元测验 / Unit quiz. The path model gives each lesson a `title` and the road a `step` tall
+enough for the longest name (34 rows when a course gives none, as kana does); `pathAnchor` and the unit signs use the
+same step, so the first look at the road and the signs stay on their stones.
 
 ## The pure parts
 

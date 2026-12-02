@@ -1,4 +1,4 @@
-/* lo-course.js 0.2.3: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
+/* lo-course.js 0.2.4: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
  *
  * Nine parts, one file. The first seven take a course's lesson data in and give plain models out, so the same
  * lesson plays the same way in a test and on the phone; art draws a scene's pictures, and app is the whole phone
@@ -77,7 +77,7 @@
  * ES5 on purpose: the file is pasted into an app's script tag with no module loader, like lo-learn and lo-title.
  */
 var LoCourse = (function () {
-  var VERSION = "0.2.3";
+  var VERSION = "0.2.4";
   /* a cutscene's beat: the picture alone, about this long (a tap goes on sooner) */
   var CUT_MS = 2000;
 
@@ -3159,16 +3159,19 @@ var LoCourse = (function () {
   }
   function pathModel() {
     var done = data.prog.les, t = today(), due = dueCount(), units = [], si = 0;
-    var streak = LoLearn.srs.liveStreak(data.srs.days, t);
+    var streak = LoLearn.srs.liveStreak(data.srs.days, t), capW = scr.column().w - 12, capMax = 0;
     TRIP.forEach(function (u) {
       var name = tripName(u.n), rec = unitRec(u.n), lessons = [];
       if (rec && rec.lessons.length) {
         /* every unit is open from the start: its own next stone is its "now" */
         var nx = LoLearn.progress.next(rec.order, done);
         rec.order.forEach(function (id) {
-          var stop = STOPS[si++];
+          var stop = STOPS[si++], lesson = BY_ID[id];
           var state = done.indexOf(id) >= 0 ? "done" : id === nx ? "now" : "lock";
-          lessons.push({ n: stop ? stop.n : si - 1, id: id, label: id === rec.test ? TXT.unitTest : String(rec.lessons.indexOf(id) + 1), state: state });
+          /* the lesson's own name under its stone, so the road says what each one is (owner, 2026-12-02) */
+          var cap = id === rec.test ? TXT.partQuiz : (lesson ? localized(lesson.title) : "");
+          if (cap) capMax = Math.max(capMax, scr.fineWrap(cap, capW, 10).length);
+          lessons.push({ n: stop ? stop.n : si - 1, id: id, label: id === rec.test ? TXT.unitTest : String(rec.lessons.indexOf(id) + 1), state: state, title: cap });
         });
       } else {
         /* a unit still to come says so when its sign has room; a long name keeps its words and the empty road
@@ -3185,6 +3188,8 @@ var LoCourse = (function () {
       tabs: [{ id: "days", label: fmt(TXT.daysTab, { n: streak }), on: true }],
       review: { n: due, label: due ? fmt(TXT.reviewBtn, { n: due }) : TXT.reviewNone },
       foot: notice || fmt(TXT.goalFoot, { n: goalShown(t), g: LoLearn.progress.GOAL }),
+      /* a stone's step grows to hold its name; lo-learn's path and this app's anchor/sign agree on it */
+      step: 34 + (capMax ? capMax * 10 + 4 : 0),
       units: units
     };
   }
@@ -3206,6 +3211,7 @@ var LoCourse = (function () {
   }
   function drawUnitSign() {
     var col = scr.column(), head = 24, foot = 24, y = head + 6 - PM.scroll, i;
+    var step = (PM.path && PM.path.step) || 34;
     for (i = 0; i < TRIP.length; i++) {
       var u = TRIP[i], count = unitOrder(u.n).length;
       if (count && unitPassed(u.n) && y >= head + 1 && y + 15 <= scr.H - foot) {
@@ -3214,7 +3220,7 @@ var LoCourse = (function () {
         scr.rect(cx - Math.floor(nw / 2), y, nw, 15, scr.INK);
         scr.center(name, col.x, col.w, y + 1, scr.PAPER, 1);
       }
-      y += 22 + count * 34 + 6;
+      y += 22 + count * step + 6;
     }
   }
   /* the y of a stone on the road as path() lays it out (the head included), for the first look at the path:
@@ -3226,7 +3232,7 @@ var LoCourse = (function () {
       ls = model.units[i].lessons;
       for (j = 0; j < ls.length; j++) {
         if (ls[j].n === n) return y - head;
-        y += 34;
+        y += model.step || 34;
       }
       y += 6;
     }
@@ -3522,11 +3528,11 @@ var LoCourse = (function () {
         var saidBox = null;
         out.forEach(function (t) { if (t.id === "next" && !saidBox) saidBox = t.r; });
         var ty = saidBox ? saidBox.y + saidBox.h + 6 : (m.layout ? m.layout.keysY : scr.H - 34);
-        /* a name too long for one row takes two, never an ellipsis; a packed screen's box sits lower, so a second
-           row that would fall off the foot stays off rather than being cut */
-        var under = run.totalLine || localized(lesson.title), ul = scr.measure(under, 1) <= col.w ? [under] : scr.wrap(under, col.w, 1).slice(0, 2);
+        /* the lesson's name is on the path and the part card before the scene; under "tap to go on" only the
+           course's own line (a bill's total) belongs, never the name repeated on every line (owner, 2026-12-02) */
+        var under = run.totalLine || "", ul = under ? (scr.measure(under, 1) <= col.w ? [under] : scr.wrap(under, col.w, 1).slice(0, 2)) : [];
         if (ul.length > 1 && ty + 19 + 13 * ul.length > scr.H) ul = ul.slice(0, 1);
-        ul.forEach(function (l, i) { scr.center(scr.clip(l, col.w, 1), col.x, col.w, ty + 19 + i * 13, run.totalLine ? scr.INK : scr.DARK, 1); });
+        ul.forEach(function (l, i) { scr.center(scr.clip(l, col.w, 1), col.x, col.w, ty + 19 + i * 13, scr.INK, 1); });
         scr.center(TXT.tapOn, col.x, col.w, ty, scr.DARK, 1);
       } else if (!m.choices.length && run.totalLine) {
         scr.center(scr.clip(run.totalLine, col.w, 1), col.x, col.w, scr.H - 20, scr.DARK, 1);
