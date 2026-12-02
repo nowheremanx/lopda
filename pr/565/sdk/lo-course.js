@@ -2470,6 +2470,7 @@ var LoCourse = (function () {
          ("like \"knee how\"" / "像 \"knee how\""), the hook alone when the course has no hookLike word */
       if (cur.card.py) m.ex.py = cur.card.py;
       if (cur.card.hook) m.ex.hook = fmt(TXT.hookLike || "{hook}", { hook: cur.card.hook });
+      m.skipRoom = !run.dialog && Warmup.skipAllowed(run.warm);
       out = Views.intro(scr, m, TT);
       if (!run.dialog && Warmup.skipAllowed(run.warm)) {
         var key = { x: col.x + Math.floor(col.w / 2) - 30, y: scr.H - scr.bottomGap() - 22 - 26, w: 60, h: 22 };
@@ -2985,12 +2986,14 @@ var LoCourse = (function () {
     scr.clear();
     var key = { x: col.x, y: scr.H - scr.bottomGap() - 22, w: col.w, h: 22 };
     var ts = Math.min(2, scr.scaleFor(p.title || "", col.w - 6, 2));
-    var titleH = 13 * ts, subH = p.sub ? 17 : 0, lineH = 17 + (p.total ? 17 : 0);
+    /* a title too long for one row at scale 1 takes two, never an ellipsis */
+    var tLines = ts > 1 || scr.measure(p.title || "", 1) <= col.w ? [p.title || ""] : scr.wrap(p.title || "", col.w, 1).slice(0, 2);
+    var titleH = 13 * ts * tLines.length, subH = p.sub ? 17 : 0, lineH = 17 + (p.total ? 17 : 0);
     var chrome = titleH + subH + 6 + 8 + lineH;
     var ph = Math.max(0, Math.min(96, key.y - 14 - chrome));
     var blockH = chrome + ph;
     var y = Math.max(6, Math.min(key.y - 8 - blockH, Math.floor((scr.H - blockH) / 3)));
-    scr.center(scr.clip(p.title || "", col.w, 1), col.x, col.w, y, scr.INK, ts);
+    tLines.forEach(function (l, i) { scr.center(scr.clip(l, col.w, 1), col.x, col.w, y + i * 13, scr.INK, ts); });
     y += titleH;
     if (p.sub) { scr.center(scr.clip(p.sub, col.w, 1), col.x, col.w, y + 2, scr.DARK, 1); y += subH; }
     y += 6;
@@ -3125,7 +3128,12 @@ var LoCourse = (function () {
           var state = done.indexOf(id) >= 0 ? "done" : id === nx ? "now" : "lock";
           lessons.push({ n: stop ? stop.n : si - 1, id: id, label: id === rec.test ? TXT.unitTest : String(rec.lessons.indexOf(id) + 1), state: state });
         });
-      } else name += " · " + TXT.soon;
+      } else {
+        /* a unit still to come says so when its sign has room; a long name keeps its words and the empty road
+           under it says the rest */
+        var soon = name + " · " + TXT.soon;
+        if (scr.measure(soon, 1) <= scr.column().w - 12) name = soon;
+      }
       name = scr.clip(name, scr.column().w - 12, 1);
       units.push({ name: name, lessons: lessons });
     });
@@ -3451,13 +3459,20 @@ var LoCourse = (function () {
       }
       var out = Views.scene(scr, m, TT);
       fitBox({ x: col.x, y: 0, w: col.w, h: scr.H });
-      if (receiptOn() && EXT.receipt && typeof EXT.receipt.draw === "function") out.push({ id: "receipt", r: EXT.receipt.draw(scr, data.picks) });
+      if (receiptOn() && EXT.receipt && typeof EXT.receipt.draw === "function") {
+        /* the speech box, so a receipt never lies over the line being said: under it when there is room, else over
+           the picture above it */
+        var said = null;
+        out.forEach(function (t) { if (t.id === "next" && !said) said = t.r; });
+        out.push({ id: "receipt", r: EXT.receipt.draw(scr, data.picks, said ? { boxTop: said.y, boxBottom: said.y + said.h } : {}) });
+      }
       fitBox({ x: col.x, y: 0, w: col.w, h: scr.H });
       /* the hint and the lesson's name stand right under the box, never at the foot of a tall stage */
       if (!m.choices.length && scr.H >= 250) {
         var ty = m.layout ? m.layout.keysY : scr.H - 34;
-        if (run.totalLine) scr.center(scr.clip(run.totalLine, col.w, 1), col.x, col.w, ty + 19, scr.INK, 1);
-        else scr.center(scr.clip(localized(lesson.title), col.w, 1), col.x, col.w, ty + 19, scr.DARK, 1);
+        /* a name too long for one row takes two, never an ellipsis */
+        var under = run.totalLine || localized(lesson.title), ul = scr.measure(under, 1) <= col.w ? [under] : scr.wrap(under, col.w, 1).slice(0, 2);
+        ul.forEach(function (l, i) { scr.center(scr.clip(l, col.w, 1), col.x, col.w, ty + 19 + i * 13, run.totalLine ? scr.INK : scr.DARK, 1); });
         scr.center(TXT.tapOn, col.x, col.w, ty, scr.DARK, 1);
       } else if (!m.choices.length && run.totalLine) {
         scr.center(scr.clip(run.totalLine, col.w, 1), col.x, col.w, scr.H - 20, scr.DARK, 1);

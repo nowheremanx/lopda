@@ -394,13 +394,20 @@ var LoLearn = (function () {
          whole thing is off unless a test sets the flag: then DBG is false and each call below returns at once. It
          changes no pixel either way, and window.LOLEARN_FIT_FONTS lets a test type the lines in another face. */
       var DBG = typeof window !== "undefined" && !!window.LOLEARN_FIT_DEBUG;
-      var FIT = { box: null, list: [] };
+      var FIT = { box: null, list: [], lost: [], covers: [], ord: 0 };
       function fitScreen() { return { x: 0, y: 0, w: S.W, h: S.H }; }
       function fitBox(r) { if (DBG) FIT.box = r ? { x: r.x, y: r.y, w: r.w, h: r.h } : fitScreen(); }
-      function fitReset() { if (DBG) { FIT.box = fitScreen(); FIT.list = []; } }
-      function fitNote(str, x, y, w, h) { if (DBG) FIT.list.push({ s: String(str), x: x, y: y, w: w, h: h, box: FIT.box || fitScreen() }); }
+      function fitReset() { if (DBG) { FIT.box = fitScreen(); FIT.list = []; FIT.lost = []; FIT.covers = []; FIT.ord = 0; } }
+      /* an opaque face drawn over the screen (a key, a card, the answer bar) or an icon: a line whose ink falls under
+         a face drawn after it, or under any icon, is hidden; tests/course-fit.test.mjs checks both */
+      function fitCover(r, kind, partial) {
+        if (DBG && !partial) FIT.covers.push({ x: r.x, y: r.y, w: r.w, h: r.h, kind: kind, ord: ++FIT.ord });
+      }
+      /* text that was cut ("…") or left out because its box had no room: the guard fails on it as on an overflow */
+      function fitLost(str, why) { if (DBG) FIT.lost.push({ s: String(str), why: why }); }
+      function fitNote(str, x, y, w, h) { if (DBG) FIT.list.push({ s: String(str), x: x, y: y, w: w, h: h, box: FIT.box || fitScreen(), ord: ++FIT.ord }); }
       /* a fine line's box is taken when it is queued; its ink is only known once mask() has typed it (fineOut) */
-      function fitAttach() { if (DBG && S.fine.length) S.fine[S.fine.length - 1].box = FIT.box || fitScreen(); }
+      function fitAttach() { if (DBG && S.fine.length) { S.fine[S.fine.length - 1].box = FIT.box || fitScreen(); S.fine[S.fine.length - 1].ord = ++FIT.ord; } }
       function fitMask(f, m, x0, y0) {
         if (!DBG) return;
         var minX = m.w, maxX = -1, minY = m.h, maxY = -1, u = S.u || 1, i, j;
@@ -412,9 +419,9 @@ var LoLearn = (function () {
         }
         if (maxX < 0) return;                      /* no ink at all (" " and the like) cannot leave anything */
         FIT.list.push({ s: f.str, x: (x0 + minX) / u, y: (y0 + minY) / u,
-          w: (maxX - minX + 1) / u, h: (maxY - minY + 1) / u, box: f.box || fitScreen() });
+          w: (maxX - minX + 1) / u, h: (maxY - minY + 1) / u, box: f.box || fitScreen(), ord: f.ord || 0 });
       }
-      function fitPublish() { if (DBG && typeof window !== "undefined") window.LOLEARN_FIT = { W: S.W, H: S.H, lines: FIT.list }; }
+      function fitPublish() { if (DBG && typeof window !== "undefined") window.LOLEARN_FIT = { W: S.W, H: S.H, lines: FIT.list, lost: FIT.lost, covers: FIT.covers }; }
       /* the faces fine text is typed in, a CSS font-family list each: a course may pass its own three; Latin is
          never a Japanese face by default, since the kit serves any course */
       var FF = (DBG && typeof window !== "undefined" && isObj(window.LOLEARN_FIT_FONTS) ? window.LOLEARN_FIT_FONTS : null) || o.fineFonts || {}, FINE = {
@@ -650,6 +657,7 @@ var LoLearn = (function () {
       /* the first part of str that fits in w, with "…" when it was cut */
       function clip(str, w, s) {
         if (measure(str, s) <= w) return str;
+        fitLost(str, "clip");
         var chars = Array.from(String(str));
         while (chars.length && measure(chars.join("") + "…", s) > w) chars.pop();
         return chars.join("") + "…";
@@ -735,6 +743,7 @@ var LoLearn = (function () {
         var n = isFinite(size) && size > 0 ? size : READ.hanzi;
         var width = Math.max(1, isFinite(w) ? w : 0), txt = String(str === undefined || str === null ? "" : str);
         if (fineMeasure(txt, n) <= width) return txt;
+        fitLost(txt, "clip");
         var chars = Array.from(txt);
         while (chars.length && fineMeasure(chars.join("") + "…", n) > width) chars.pop();
         return chars.join("") + "…";
@@ -825,7 +834,7 @@ var LoLearn = (function () {
          wrong (struck out), scale } */
       function button(r, label, st) {
         var s = st || {}, k = s.scale || 1;
-        fitBox(r);
+        fitBox(r); fitCover(r, "key", s.partial);
         if (s.off) {
           frame(r.x, r.y, r.w, r.h - 2, MID);
           dither(r.x + 1, r.y + 1, r.w - 2, r.h - 4, MID);
@@ -888,7 +897,7 @@ var LoLearn = (function () {
 
       /* a card: a 2-pixel ink border round paper */
       function card(r, t) {
-        fitBox(r);
+        fitBox(r); fitCover(r, "card");
         rect(r.x, r.y, r.w, r.h, t === undefined ? PAPER : t);
         frame(r.x, r.y, r.w, r.h, INK, 2);
       }
@@ -896,6 +905,7 @@ var LoLearn = (function () {
       /* small marks, drawn rather than typed: the quit cross, the speaker and the back arrow */
       function icon(name, x, y, t) {
         var c = t === undefined ? INK : t, i;
+        if (name === "speaker") fitCover({ x: x, y: y, w: 11, h: 11 }, "icon");
         if (name === "x") for (i = 0; i < 9; i++) { dot(x + i, y + i, c); dot(x + i + 1, y + i, c); dot(x + 8 - i, y + i, c); dot(x + 9 - i, y + i, c); }
         if (name === "speaker") {
           rect(x, y + 3, 3, 5, c); rect(x + 3, y + 2, 1, 7, c); rect(x + 4, y + 1, 1, 9, c); rect(x + 5, y, 1, 11, c);
@@ -954,7 +964,7 @@ var LoLearn = (function () {
         var gap = bottomGap(), h = 52 + gap + (rows ? 13 * rows.length : 0), y = S.H - h;
         cover(0, y, S.W, h);
         rect(0, y, S.W, h, PAPER); rect(0, y, S.W, 2, INK);
-        fitBox({ x: 0, y: y, w: S.W, h: h });
+        fitBox({ x: 0, y: y, w: S.W, h: h }); fitCover({ x: 0, y: y, w: S.W, h: h }, "bar");
         if (!ok) dither(0, y + 2, S.W, 2, INK);
         var tx = col.x;
         if (ok) { icon("check", tx, y + 8, INK); tx += 16; }
@@ -1034,6 +1044,7 @@ var LoLearn = (function () {
         fitBox({ x: body.x, y: body.y, w: body.w, h: Math.max(0, box.y + box.h - 2 - body.y) });
         var list = Array.isArray(lines) ? lines : wrap(lines, body.w, 1), i;
         for (i = 0; i < list.length && body.y + i * 13 + 13 <= box.y + box.h - 2; i++) text(list[i], body.x, body.y + i * 13, INK, 1);
+        for (; i < list.length; i++) fitLost(list[i], "no room");
         return body;
       }
 
@@ -1049,7 +1060,7 @@ var LoLearn = (function () {
         /* the parts of a wrapped sentence: piecesOf() splits text into words and CJK characters, layout() breaks
            those pieces (plus fixed-width blanks) into lines, for a view that draws a sentence with gaps in it */
         pieces: piecesOf, layout: layout,
-        button: button, choice: choice, pips: pips, card: card, icon: icon, flow: flow, stat: stat, fitBox: fitBox,
+        button: button, choice: choice, pips: pips, card: card, icon: icon, flow: flow, stat: stat, fitBox: fitBox, fitLost: fitLost,
         week: weekRow, feedback: feedback, column: column, dialog: dialog, image: image, bubble: bubble,
         bottomGap: bottomGap, flatten: flatten, cover: cover
       };
@@ -1213,11 +1224,11 @@ var LoLearn = (function () {
     /* the answer keys: a reading under the target when that answer has one, else the 0.4.0 key. right is the index
        of the right answer (ex.answer in pick, m.answer in scene/reply). */
     function drawChoices(s, m, choices, keys, out, right) {
-      choices.forEach(function (c, i) {
-        var b = keys.rects[i], st = { focus: focusOn(m, "opt" + i) };
+      (keys.idx || choices.map(function (c, i) { return i; })).forEach(function (i, k) {
+        var c = choices[i], b = keys.rects[k], st = { focus: focusOn(m, "opt" + i) };
         if (m.phase === "fb") { if (i === right) st.right = true; else if (i === m.sel) st.wrong = true; }
         if (c.py) pyKey(s, b, c.text, c.py, st);
-        else { st.lines = keys.lines[i]; s.choice(b, c.text, st); }
+        else { st.lines = keys.lines[k]; s.choice(b, c.text, st); }
         out.push({ id: "opt" + i, r: b });
       });
     }
@@ -1232,13 +1243,15 @@ var LoLearn = (function () {
         zh.forEach(function (l, i) {
           var yy = bd0.y + en.length * 13 + i * 13;
           if (yy + 13 <= bot) s.text(l, bd0.x, yy, s.DARK, 1);
+          else if (s.fitLost) s.fitLost(l, "no room");
         });
         return bd0;
       }
       var bd = s.bubble(br, line.name || "", [], { icon: !!voice }), yy = bd.y, i;
-      for (i = 0; i < en.length && yy + s.READ.hanzi <= bot; i++) { s.fineText(en[i], bd.x, yy, s.INK, s.READ.hanzi); yy += s.READ.hanzi; }
-      for (i = 0; i < py.length && yy + s.READ.py <= bot; i++) { s.fineText(py[i], bd.x, yy, s.DARK, s.READ.py); yy += s.READ.py; }
-      for (i = 0; i < zh.length && yy + i * 13 + 13 <= bot; i++) s.text(zh[i], bd.x, yy + i * 13, s.DARK, 1);
+      var lost = function (l) { if (s.fitLost) s.fitLost(l, "no room"); };
+      for (i = 0; i < en.length; i++) { if (yy + s.READ.hanzi <= bot) s.fineText(en[i], bd.x, yy, s.INK, s.READ.hanzi); else lost(en[i]); yy += s.READ.hanzi; }
+      for (i = 0; i < py.length; i++) { if (yy + s.READ.py <= bot) s.fineText(py[i], bd.x, yy, s.DARK, s.READ.py); else lost(py[i]); yy += s.READ.py; }
+      for (i = 0; i < zh.length; i++) { if (yy + i * 13 + 13 <= bot) s.text(zh[i], bd.x, yy + i * 13, s.DARK, 1); else lost(zh[i]); }
       return bd;
     }
 
@@ -1275,18 +1288,29 @@ var LoLearn = (function () {
       var pySize = py ? Math.max(s.READ.py, 12) : 0, pyH = py ? pySize + 3 : 0;
       /* a short card keeps the big line big and tucks the small line into its corner (only without a reading) */
       var tuck = !read && small && big && Math.floor((r.h - 26) / lh) < 2 && Math.floor((r.h - 8) / lh) >= 2;
-      var smallH = small && !tuck ? 18 : 0, hookH = hook ? 15 : 0;
+      /* a hook too wide for the card ("like \"dwaw-shaow chyen\"") takes a second row rather than an ellipsis */
+      var hookLines = hook ? (s.measure(hook, 1) <= r.w - 12 ? [hook] : s.wrap(hook, r.w - 12, 1).slice(0, 2)) : [];
+      var smallH = small && !tuck ? 18 : 0, hookH = hookLines.length ? 15 + 13 * (hookLines.length - 1) : 0;
       var k = Math.max(1, Math.min(s.scaleFor(big, r.w - 12 - (tuck ? 2 * s.measure(small, 1) : 0), 7),
         Math.floor((r.h - 8 - smallH - pyH - hookH) / lh)));
       if (read && big && k >= 2) k = Math.max(1, Math.min(k, scaleForFine(s, big, r.w - 12, k)));
       var bh = big ? lh * k : 0;
       var y = r.y + (read ? Math.max(2, Math.floor((r.h - bh - smallH - pyH - hookH) / 2)) : Math.floor((r.h - bh - smallH) / 2));
+      /* a big word that would reach the speaker in the corner (its rows and its columns) takes the next scale down */
+      while (hear && big && lh === 13 && k > 1 && y < r.y + 17 && (read ? s.fineMeasure(big, s.READ.hanzi * k) : s.measure(big, k)) > r.w - 12 - 36) {
+        k--; bh = lh * k;
+        y = r.y + (read ? Math.max(2, Math.floor((r.h - bh - smallH - pyH - hookH) / 2)) : Math.floor((r.h - bh - smallH) / 2));
+      }
       if (big) {
         /* a Han word is typed, so it is centred on the card itself: text() puts the typed line on the bitmap box's
            centre, and center() puts that centre on the card's (a fineMeasure offset here left it off-centre). A dots
            line too wide for the card even at scale 1 is cut with "…", never drawn past its edge */
-        var line = !read && s.measure(big, k) > r.w - 12 ? s.clip(big, r.w - 12, k) : big;
-        s.center(line, r.x, r.w, y, s.INK, k, read ? { fine: true } : undefined);
+        /* a sentence too wide even at scale 1 takes two rows when the card has them (a build drill's meaning) */
+        var two = !read && k === 1 && !small && s.measure(big, 1) > r.w - 12 && r.h >= 34 ? s.wrap(big, r.w - 12, 1).slice(0, 2) : null;
+        if (two && two.length === 2) {
+          var y2 = r.y + Math.floor((r.h - 26) / 2);
+          two.forEach(function (l, i) { s.center(s.clip(l, r.w - 12, 1), r.x, r.w, y2 + i * 13, s.INK, 1); });
+        } else s.center(!read && s.measure(big, k) > r.w - 12 ? s.clip(big, r.w - 12, k) : big, r.x, r.w, y, s.INK, k, read ? { fine: true } : undefined);
       }
       if (py) {
         var yy = y + bh, psz = pySize, pw = s.fineMeasure(py, psz);
@@ -1299,8 +1323,8 @@ var LoLearn = (function () {
       else if (small) {
         if (read) s.center(s.clip(small, r.w - 12, 1), r.x, r.w, sy, s.DARK, 1);
         else s.center(small, r.x, r.w, sy, s.DARK, 1);
-        if (hook) s.center(s.clip(hook, r.w - 12, 1), r.x, r.w, sy + smallH, s.DARK, 1);
-      } else if (hook) s.center(s.clip(hook, r.w - 12, 1), r.x, r.w, sy, s.DARK, 1);
+        hookLines.forEach(function (l, i) { s.center(s.clip(l, r.w - 12, 1), r.x, r.w, sy + smallH + i * 13, s.DARK, 1); });
+      } else hookLines.forEach(function (l, i) { s.center(s.clip(l, r.w - 12, 1), r.x, r.w, sy + i * 13, s.DARK, 1); });
       if (hear) s.icon("speaker", r.x + r.w - 17, r.y + 5, s.DARK);
     }
 
@@ -1389,35 +1413,55 @@ var LoLearn = (function () {
     }
 
     /* full-width option keys in a column, each as tall as its answer needs (plus READ.py when it has a reading).
-       When the column is too short the keys share it and a key that cannot hold two lines shows one, cut with an
-       ellipsis (never a silent cut). */
-    function columnKeys(s, choices, area, gap, baseH) {
-      var n = choices.length, per = [], need = [], i, total = gap * Math.max(0, n - 1);
+       When the column is too short, in this order: the gaps and the two-line keys tighten (30 rows, the least a
+       two-line face holds), then wrong answers are left out, the last first, down to two keys (answer: the right
+       one's index, never left out). Only past that do the keys share the column, one cut line each, and the fit
+       guard reports it. idx lists the shown answers' own indices: a key's id is "opt" + its own index. */
+    function columnKeys(s, choices, area, gap, baseH, answer) {
+      var n = choices.length, per = [], rdl = [], i;
       for (i = 0; i < n; i++) {
         if (choices[i].py) {
           per.push(s.fineWrap(choices[i].text || "", area.w - 10, s.READ.hanzi).slice(0, 2));
-          var r = s.fineWrap(String(choices[i].py), area.w - 10, s.READ.py).slice(0, 2);
-          need.push(Math.max(baseH || 22, per[i].length * s.READ.hanzi + r.length * s.READ.py + 7));
+          rdl.push(s.fineWrap(String(choices[i].py), area.w - 10, s.READ.py).slice(0, 2));
         } else {
           per.push(s.wrap(choices[i].text || "", area.w - 10, 1));
-          need.push(per[i].length > 1 ? KEY2 : (baseH || 22));
+          rdl.push(null);
         }
-        total += need[i];
       }
-      if (total > area.h && n) {
-        var each = Math.max(1, Math.floor((area.h - gap * (n - 1)) / n));
-        for (i = 0; i < n; i++) need[i] = Math.min(each, need[i]);
-        total = gap * (n - 1);
-        for (i = 0; i < n; i++) total += need[i];
+      function needOf(j, tight) {
+        if (rdl[j]) return Math.max(baseH || 22, per[j].length * s.READ.hanzi + rdl[j].length * s.READ.py + (tight ? 5 : 7));
+        return per[j].length > 1 ? (tight ? 30 : KEY2) : (baseH || 22);
+      }
+      var idx = [], g = gap, tight = false, need, total;
+      for (i = 0; i < n; i++) idx.push(i);
+      function measureAll() {
+        need = idx.map(function (j) { return needOf(j, tight); });
+        total = g * Math.max(0, idx.length - 1);
+        need.forEach(function (h) { total += h; });
+      }
+      measureAll();
+      if (total > area.h && n) { tight = true; g = Math.min(gap, 2); measureAll(); }
+      while (total > area.h && idx.length > 2) {
+        for (i = idx.length - 1; i >= 0 && idx[i] === answer; i--) {}
+        if (i < 0 || typeof answer !== "number") break;
+        if (s.fitLost) s.fitLost(choices[idx[i]].text || "", "dropped");
+        idx.splice(i, 1);
+        measureAll();
+      }
+      if (total > area.h && idx.length) {
+        var each = Math.max(1, Math.floor((area.h - g * (idx.length - 1)) / idx.length));
+        need = need.map(function (h) { return Math.min(each, h); });
+        total = g * (idx.length - 1);
+        need.forEach(function (h) { total += h; });
       }
       var y = area.y + Math.max(0, area.h - total), rects = [], lines = [];
-      for (i = 0; i < n; i++) {
-        rects.push({ x: area.x, y: y, w: area.w, h: need[i] });
-        if (choices[i].py) lines.push(per[i].slice(0, 2));
-        else lines.push(need[i] >= KEY2 ? per[i].slice(0, 2) : [s.clip(choices[i].text || "", area.w - 10, 1)]);
-        y += need[i] + gap;
-      }
-      return { rects: rects, lines: lines, h: total };
+      idx.forEach(function (j, k) {
+        rects.push({ x: area.x, y: y, w: area.w, h: need[k] });
+        if (rdl[j]) lines.push(per[j].slice(0, 2));
+        else lines.push(need[k] >= 30 ? per[j].slice(0, 2) : [s.clip(choices[j].text || "", area.w - 10, 1)]);
+        y += need[k] + g;
+      });
+      return { rects: rects, lines: lines, h: total, idx: idx };
     }
 
     /* a new word: big, with its small line, a speaker; continue at the bottom */
@@ -1429,6 +1473,8 @@ var LoLearn = (function () {
       var a = body(s, true);
       a.y += ask(s, a, T.newWord); a.h -= 17;
       var r = { x: a.x, y: a.y, w: a.w, h: a.h - 4 };
+      /* m.skipRoom (0.5.0): the app puts a Skip key over the Continue key, so the card stops above it */
+      if (m.skipRoom) r.h = Math.min(r.h, s.H - s.bottomGap() - 22 - 26 - 4 - r.y);
       bigCard(s, r, ex.big, ex.small, m.voice, ex.py, ex.hook);
       out.push({ id: "hear", r: r });
       var key = { x: a.x, y: s.H - s.bottomGap() - 22, w: a.w, h: 22 };
@@ -1444,8 +1490,16 @@ var LoLearn = (function () {
        the target's reading is typed under it (0.5.0) */
     function promptCard(s, r, text, fallback, hear, py) {
       var body = String(text || fallback || "");
+      /* the speaker sits in the card's top right: a centred sentence keeps clear of it on both sides */
+      var tw = r.w - 14 - (hear ? 28 : 0);
       var pyLines = py ? s.fineWrap(String(py), r.w - 14, s.READ.py) : [];
-      var lines = py ? s.fineWrap(body, r.w - 14, s.READ.hanzi) : s.wrap(body, r.w - 14, 1);
+      /* only the first row shares its height with the speaker; the rows under it have the card's whole width */
+      var wrapW = function (str, w) { return py ? s.fineWrap(str, w, s.READ.hanzi) : s.wrap(str, w, 1); };
+      var lines = wrapW(body, tw);
+      if (hear && lines.length > 1) {
+        var rest = body.slice(body.indexOf(lines[0]) + lines[0].length).replace(/^\s+/, "");
+        lines = [lines[0]].concat(rest ? wrapW(rest, r.w - 14) : []);
+      }
       if (lines.length <= 1 && (py
           ? scaleForFine(s, body, r.w - 14, 7) >= 2 && r.h >= 26 + s.READ.hanzi + (pyLines.length ? s.READ.py : 0)
           : s.measure(body, 1) <= r.w - 14 && r.h >= 30)) {
@@ -1459,10 +1513,10 @@ var LoLearn = (function () {
       var rows = Math.max(1, Math.min(3, lines.length, Math.floor((r.h - 4 - pyN * s.READ.py) / lh)));
       var y = r.y + Math.max(2, Math.floor((r.h - rows * lh - pyN * s.READ.py) / 2)), shown = lines.slice(0, rows), i;
       if (!shown.length) shown = [""];
-      if (lines.length > shown.length) shown[shown.length - 1] += "…";
+      if (lines.length > shown.length) { shown[shown.length - 1] += "…"; if (s.fitLost) s.fitLost(body, "no room"); }
       for (i = 0; i < rows; i++) {
         if (py) s.fineText(shown[i], r.x + 7, y + i * lh, s.INK, lh);
-        else s.center(s.clip(shown[i], r.w - 14, 1), r.x, r.w, y + i * lh, s.INK, 1);
+        else s.center(s.clip(shown[i], i ? r.w - 14 : tw, 1), r.x, r.w, y + i * lh, s.INK, 1);
       }
       if (py) for (i = 0; i < pyN; i++) s.fineText(pyLines[i], r.x + 7, y + rows * lh + i * s.READ.py, s.DARK, s.READ.py);
       if (hear) s.icon("speaker", r.x + r.w - 17, r.y + 5, s.DARK);
@@ -1498,13 +1552,13 @@ var LoLearn = (function () {
         });
         var keysH = gap * Math.max(0, n - 1);
         want.forEach(function (h0) { keysH += h0; });
-        var askY = askH && a.h >= 26 + keysH + 17 + 8 ? 17 : 0;
-        var cardH = Math.min(s.H >= 280 ? 84 : 64, Math.max(26, a.h - askY - keysH - 8));
-        var room = a.h - askY - cardH - keysH - 8, h = 0;
-        if (room < 0) {                     /* still too tall: the keys share what is left, one line each */
-          h = Math.floor((a.h - askY - cardH - 8 - gap * (n - 1)) / Math.max(1, n));
-          h = Math.max(1, Math.min(h, 22));
-        }
+        /* the card's least height is the prompt's own rows (up to three), so a sentence is not cut to one row
+           with "…" while the ask line takes room above it: the ask line goes first */
+        var pBody = String(ex.big || T.hearWord || ""), pMin = 26;
+        if (readPrompt) pMin = Math.max(26, Math.min(3, s.fineWrap(pBody, a.w - 14, s.READ.hanzi).length) * s.READ.hanzi + (ex.py ? s.READ.py : 0) + 8);
+        else if (!ex.autoSay || ex.big) pMin = Math.max(26, Math.min(3, s.wrap(pBody, a.w - 14 - (hear ? 28 : 0), 1).length) * 13 + 8);
+        var askY = askH && a.h >= Math.max(26, pMin) + keysH + 17 + 8 ? 17 : 0;
+        var cardH = Math.min(s.H >= 280 ? 84 : 64, Math.max(pMin, a.h - askY - keysH - 8));
         card = { x: a.x, y: a.y + askY, w: a.w, h: cardH };
         if (askY) ask(s, a, T[ex.ask]);    /* the ask above the card, as in the grid (it was reserved, never drawn) */
         /* the way out is drawn here too, under the same rule as the grid: no big prompt, a voice, no bar yet */
@@ -1512,16 +1566,10 @@ var LoLearn = (function () {
         promptCard(s, card, ex.big, noEar ? "" : T.hearWord, hear, readPrompt ? ex.py : undefined);
         if (ex.autoSay) out.push({ id: "hear", r: card });
         if (noEar) out.push({ id: "noaudio", r: noAudioKey(s, card, T) });
-        var y = a.y + a.h, rects = [], showLines = [];
-        if (h) {
-          y -= h * n + gap * (n - 1);
-          for (i = 0; i < n; i++) rects.push({ x: a.x, y: y + i * (h + gap), w: a.w, h: h });
-        } else {
-          y -= keysH;
-          for (i = 0; i < n; i++) { rects.push({ x: a.x, y: y, w: a.w, h: want[i] }); y += want[i] + gap; }
-        }
-        for (i = 0; i < n; i++) showLines.push(h && h < KEY2 ? [s.clip(opts[i].text || "", a.w - 10, 1)] : lines[i]);
-        drawChoices(s, m, opts, { rects: rects, lines: showLines }, out, ex.answer);
+        /* the keys under the card, at the body's foot; a column too short tightens, then leaves wrong answers out
+           (columnKeys), rather than cut an answer to one line */
+        var ky = card.y + cardH + 8;
+        drawChoices(s, m, opts, columnKeys(s, opts, { x: a.x, y: ky, w: a.w, h: a.y + a.h - ky }, gap, 22, ex.answer), out, ex.answer);
         if (focusOn(m, "hear")) s.corners(card);
         return finish(s, m, T, out);
       }
@@ -1597,7 +1645,8 @@ var LoLearn = (function () {
           var lines = linesOf(o, c);
           if (b.h < KEY2) lines = [s.clip(o.text || "", bwc - 8, 1)];
           var done = m.matched && m.matched[id];
-          var st = { scale: lines.length === 1 ? keyScaleAt(s, o.text || "", bwc, b.h, s2) : 1, focus: focusOn(m, id), lines: lines };
+          var st = { scale: lines.length === 1 ? keyScaleAt(s, o.text || "", bwc, b.h, s2) : 1, focus: focusOn(m, id), lines: lines,
+            partial: b.y < a.y || b.y + b.h > a.y + a.h };
           if (done) st.off = true;
           else if (m.wrong && m.wrong[id]) st.wrong = true;
           else if (m.selL === i && !c || m.selR === i && c) st.primary = true;
@@ -1690,7 +1739,8 @@ var LoLearn = (function () {
       }
       var rowH = th + gap, need = rowsNow() * rowH + 6;
       var cardH = Math.max(0, Math.min(s.H >= 280 ? 84 : 64, bodyH - need - 6));
-      if (cardH < 22) cardH = 0;
+      /* a card too short for a two-row sentence gives way to the prompt lines over the tiles, which wrap */
+      if (cardH < 22 || (cardH < 34 && big && !(meaning && small) && s.measure(big, 1) > a.w - 12)) cardH = 0;
       var y = a.y;
       if (cardH) {
         bigCard(s, { x: a.x, y: y, w: a.w, h: cardH }, big, meaning ? small : "", false);
@@ -1698,13 +1748,15 @@ var LoLearn = (function () {
       } else if (big) {
         /* no room for the card (six or seven tiles on the smallest screen): the prompt still shows, as one line over
            the tiles, and the tiles shrink for it. Without it the learner had no idea which sentence to build. */
+        /* a prompt wider than the screen takes two rows, never an ellipsis */
+        var bigLines = s.measure(big, 1) <= a.w ? [big] : s.wrap(big, a.w, 1).slice(0, 2), bigH = 16 + 13 * (bigLines.length - 1);
         if (!twoLine) {
           th = th0; layout();
-          for (;;) { if (fits(bodyH - 16) || th <= minH) break; th = Math.max(minH, th - 2); layout(); }
+          for (;;) { if (fits(bodyH - bigH) || th <= minH) break; th = Math.max(minH, th - 2); layout(); }
           rowH = th + gap;
         }
-        s.text(s.clip(big, a.w, 1), a.x, y + 1, s.INK, 1);
-        y += 16;
+        bigLines.forEach(function (l, i) { s.text(s.clip(l, a.w, 1), a.x, y + 1 + i * 13, s.INK, 1); });
+        y += bigH;
       }
       var bottom = twoLine ? a.y + bodyH : a.y + a.h;
       /* the answer line: what was placed, on ruled slots (more rows only if extra words overflow the sentence's) */
@@ -1948,7 +2000,10 @@ var LoLearn = (function () {
       var band = 0;
       if (picH) {
         band = Math.min(picH, Math.max(0, a.h - boxH - gap - 8));
-        if (a.h >= 120 && band < minBand) band = minBand;
+        /* the picture keeps MINBAND rows only while every line still fits whole under it: words are never cut to
+           keep a picture (owner, 2026-12-02), so a lesson too long for the smallest stage gets a thinner band for
+           all its lines, or none */
+        if (a.h >= 120 && band < minBand && minBand + 1 + boxH + gap <= a.h) band = minBand;
         if (band < 24) band = 0;
       }
       var keyH = base, room = a.h - (band + (band ? 1 : 0) + boxH + gap);
@@ -2020,7 +2075,7 @@ var LoLearn = (function () {
       speechBox(s, br, line, en, py, zh, m.voice);
       if (!choices.length) out.push({ id: "next", r: br });
       if (m.voice) out.push({ id: "hear", r: { x: br.x + br.w - 18, y: br.y + (line.name ? 2 : 4), w: 15, h: 13 } });
-      drawChoices(s, m, choices, columnKeys(s, choices, { x: col.x, y: keysTop, w: col.w, h: keysArea }, gap, baseH), out, m.answer);
+      drawChoices(s, m, choices, columnKeys(s, choices, { x: col.x, y: keysTop, w: col.w, h: keysArea }, gap, baseH, m.answer), out, m.answer);
       /* a line to go on from: the speech box and, last, a tap anywhere else on the screen */
       if (!choices.length) out.push({ id: "anywhere", r: { x: 0, y: 0, w: s.W, h: s.H }, skip: true });
       return finish(s, m, T, out);
@@ -2067,7 +2122,7 @@ var LoLearn = (function () {
       var br = { x: col.x, y: y, w: col.w, h: bh };
       speechBox(s, br, line, en, py, zh, m.voice);
       if (m.voice) out.push({ id: "hear", r: { x: br.x + br.w - 18, y: br.y + (line.name ? 2 : 4), w: 15, h: 13 } });
-      drawChoices(s, m, choices, columnKeys(s, choices, { x: col.x, y: keysTop, w: col.w, h: keysArea }, gap, baseH), out, m.answer);
+      drawChoices(s, m, choices, columnKeys(s, choices, { x: col.x, y: keysTop, w: col.w, h: keysArea }, gap, baseH, m.answer), out, m.answer);
       return finish(s, m, T, out);
     }
 
@@ -2095,7 +2150,9 @@ var LoLearn = (function () {
       }
       var lines = s.layout(items, a.w, 1);
       /* make room in order: the ask line goes, then the tiles shrink (and the bank drops closer to the key) */
-      var askH = m.ask ? 17 : 0, tileH = tileH0, bank = null, bankH = 0, bankY = 0, room = 0;
+      /* an ask wider than the screen (a course's meaning line) takes two rows, never an ellipsis */
+      var askLines = m.ask ? (s.measure(m.ask, 1) <= a.w ? [m.ask] : s.wrap(m.ask, a.w, 1).slice(0, 2)) : [];
+      var askH = m.ask ? 17 + 13 * (askLines.length - 1) : 0, tileH = tileH0, bank = null, bankH = 0, bankY = 0, room = 0;
       var place = function () {
         bank = tilesOf(s, tiles.map(String), { x: a.x, y: 0, w: a.w }, tgap, tileH, 10, tilesPy);
         bankH = bank.rows * tileH + (bank.rows ? (bank.rows - 1) * tgap : 0);
@@ -2103,11 +2160,11 @@ var LoLearn = (function () {
         room = bankY - 6 - (a.y + askH);
       };
       place();
-      if (lines.length * 18 > room && askH) { askH = 0; place(); }
+      if (lines.length * 18 > room && askH) { askH = 0; place(); if (s.fitLost) s.fitLost(m.ask, "no room"); }
       while (lines.length * 18 > room && tileH > minTile) { tileH -= 2; if (tileH < minTile) tileH = minTile; place(); }
       /* the line height follows the room that is left, so even a long sentence stays above the tiles */
       var lineH = Math.max(1, Math.min(18, Math.floor(room / Math.max(1, lines.length))));
-      if (m.ask && askH) s.text(s.clip(m.ask, a.w, 1), a.x, a.y, s.DARK, 1);
+      if (m.ask && askH) askLines.forEach(function (l, i) { s.text(s.clip(l, a.w, 1), a.x, a.y + i * 13, s.DARK, 1); });
       var space = s.measure(" ", 1), gapRects = [], sentenceH = lines.length * lineH;
       var offset = Math.max(0, Math.floor((room - sentenceH) / 3));
       lines.forEach(function (row, li) {
