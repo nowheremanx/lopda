@@ -1,0 +1,202 @@
+{
+  "id": "u0-1",
+  "unit": 0,
+  "title": {
+    "zh": "你好、谢谢",
+    "en": "Hello and thanks"
+  },
+  "scene": "park",
+  "cast": {
+    "auntie": {
+      "zh": "阿姨",
+      "en": "Auntie"
+    }
+  },
+  "lines": [
+    {
+      "who": "auntie",
+      "zh": "你好！",
+      "py": "Nǐ hǎo!",
+      "en": "Hello!"
+    },
+    {
+      "who": "you",
+      "zh": "你好！",
+      "py": "Nǐ hǎo!",
+      "en": "Hello!",
+      "wrong": [
+        {
+          "zh": "再见！",
+          "py": "Zàijiàn!",
+          "en": "Bye!",
+          "oops": {
+            "who": "auntie",
+            "zh": "再见？我们刚见面呀！",
+            "py": "Zàijiàn? Wǒmen gāng jiànmiàn ya!",
+            "en": "Bye? We just met!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "auntie",
+      "zh": "你是美国人吗？",
+      "py": "Nǐ shì Měiguórén ma?",
+      "en": "Are you American?"
+    },
+    {
+      "who": "you",
+      "zh": "对，我是美国人。",
+      "py": "Duì, wǒ shì Měiguórén.",
+      "en": "Yes, I'm American.",
+      "gap": [
+        "美国人"
+      ],
+      "wrong": [
+        {
+          "zh": "对，我是米饭。",
+          "py": "Duì, wǒ shì mǐfàn.",
+          "en": "Yes, I'm rice.",
+          "oops": {
+            "who": "auntie",
+            "zh": "米饭？哈哈，你是美国人吧！",
+            "py": "Mǐfàn? Hāhā, nǐ shì Měiguórén ba!",
+            "en": "Rice? Ha, you mean American!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "auntie",
+      "zh": "欢迎来上海！",
+      "py": "Huānyíng lái Shànghǎi!",
+      "en": "Welcome to Shanghai!"
+    },
+    {
+      "who": "you",
+      "zh": "谢谢！",
+      "py": "Xièxie!",
+      "en": "Thank you!",
+      "wrong": [
+        {
+          "zh": "不客气！",
+          "py": "Bú kèqi!",
+          "en": "You're welcome!",
+          "oops": {
+            "who": "auntie",
+            "zh": "哈哈，这句该我说！",
+            "py": "Hāhā, zhè jù gāi wǒ shuō!",
+            "en": "Ha, that's my line!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "auntie",
+      "zh": "不客气！再见！",
+      "py": "Bú kèqi! Zàijiàn!",
+      "en": "You're welcome! Bye!"
+    },
+    {
+      "who": "you",
+      "zh": "再见！",
+      "py": "Zàijiàn!",
+      "en": "Bye!"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "你好！",
+      "py": "Nǐ hǎo!",
+      "en": "Hello!",
+      "line": 0
+    },
+    {
+      "zh": "你是美国人吗？",
+      "py": "Nǐ shì Měiguórén ma?",
+      "en": "Are you American?",
+      "line": 2
+    },
+    {
+      "zh": "谢谢！",
+      "py": "Xièxie!",
+      "en": "Thank you!",
+      "line": 5
+    },
+    {
+      "zh": "不客气！再见！",
+      "py": "Bú kèqi! Zàijiàn!",
+      "en": "You're welcome! Bye!",
+      "line": 6
+    }
+  ],
+  "teach": [
+    {
+      "zh": "妈",
+      "py": "mā",
+      "en": "mom",
+      "hook": "laaa"
+    },
+    {
+      "zh": "麻",
+      "py": "má",
+      "en": "hemp",
+      "hook": "What?"
+    },
+    {
+      "zh": "马",
+      "py": "mǎ",
+      "en": "horse",
+      "hook": "Uh-oh"
+    },
+    {
+      "zh": "骂",
+      "py": "mà",
+      "en": "scold",
+      "hook": "No!"
+    },
+    {
+      "zh": "你好",
+      "py": "nǐ hǎo",
+      "en": "hello",
+      "hook": "knee how"
+    },
+    {
+      "zh": "谢谢",
+      "py": "xièxie",
+      "en": "thanks",
+      "hook": "shyeh-shyeh"
+    }
+  ],
+  "tip": {
+    "zh": "普通话有四个声调加一个轻声，同一个音换个声调就是另一个词（mā 妈 / mǎ 马）。",
+    "en": "Mandarin has four tones and a neutral tone. The same sound in another tone is another word: mā 妈, mǎ 马.",
+    "src": "https://en.wikipedia.org/wiki/Standard_Chinese_phonology"
+  },
+  "drill": [
+    {
+      "type": "tone",
+      "char": "马"
+    },
+    {
+      "type": "tone",
+      "char": "妈"
+    },
+    {
+      "type": "tone",
+      "char": "骂"
+    },
+    {
+      "type": "tone",
+      "char": "麻"
+    },
+    {
+      "type": "meaning",
+      "line": 2
+    },
+    {
+      "type": "listen",
+      "word": "谢谢"
+    }
+  ]
+}
