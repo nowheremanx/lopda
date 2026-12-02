@@ -83,6 +83,38 @@ test("0.5.0 sceneNeed is the box, the keys and the gap between them, as scene() 
     "under 220 rows a one-line key is 20");
 });
 
+test("0.5.1 a screen the lesson's tallest line left without a picture takes its own band back", () => {
+  /* 331 x 473: the long line + three answers fill the body, so the plan gives the picture up; the short line's own
+     box leaves plenty of room and must not be drawn as half a screen of blank paper (owner 2026-12-02) */
+  const s = surface(331, 473);
+  const V = s.L.views, ui = s.ui;
+  const READ = [{ text: "Yes, please.", py: "shì" }, { text: "No, thanks.", py: "bù" }, { text: "For here or to go?", py: "zǒu" }];
+  const screens = [{ line: SHORT, choices: [] }, { line: LONG, choices: [] }, { line: SHORT, choices: READ }];
+  const plan = V.scenePlan(ui, screens, PIC);
+  assert.equal(plan.band, 0, "the lesson's one geometry has no band at this stage");
+  const short = at(V.scene(ui, { pic: PIC, line: SHORT, choices: [], layout: plan, total: 8, done: 2 }, T), "next");
+  assert.ok(short.y > 28 + 48, "the short line packs itself under its own band");
+  const picTop = short.y - 96 - 1;
+  assert.ok(picTop >= 28, "the picture starts under the top bar");
+  s.ui.present();
+  assert.equal(s.tone(80, picTop + 48), 1, "the picture's own row is drawn (tone 1 at row 48 of the crop)");
+  /* the answer screen fits too, with its own shorter box (the learner's turn before a hint is 17 rows) */
+  const choice = at(V.scene(ui, { pic: PIC, line: { name: "You", en: "", zh: "" }, choices: READ, layout: plan, total: 8, done: 2 }, T), "opt0");
+  assert.ok(choice.y > short.y - 96, "the keys stay under a picture");
+  /* the smallest stage cannot hold both this screen's keys and a band: no sliver, no picture */
+  const tiny = surface(331, 359);
+  const tplan = tiny.L.views.scenePlan(tiny.ui, [{ line: LONG, choices: READ }], PIC);
+  assert.equal(tplan.band, 0);
+  const tinyShort = at(tiny.L.views.scene(tiny.ui, { pic: PIC, line: SHORT, choices: [], layout: tplan, total: 8, done: 2 }, T), "next");
+  assert.ok(tinyShort.y > 28 + 48, "a short line still packs its own band at 331 x 359: " + tinyShort.y);
+  /* 346 x 518 is 250 rows or more: the packed line keeps 45 rows under its box for "tap to go on" and the name */
+  const tall = surface(346, 518);
+  const tallPlan = tall.L.views.scenePlan(tall.ui, screens, PIC);
+  assert.equal(tallPlan.band, 0);
+  const tallShort = at(tall.L.views.scene(tall.ui, { pic: PIC, line: SHORT, choices: [], layout: tallPlan, total: 8, done: 2 }, T), "next");
+  assert.ok(tallShort.y + tallShort.h + 6 + 19 + 13 <= tall.ui.H, "the tap row and the name still fit under the box");
+});
+
 test("0.5.0 scenePlan: one band and one box for a lesson, and m.layout keeps the box where it was", () => {
   const s = surface(390, 844);
   const V = s.L.views, ui = s.ui;

@@ -1,4 +1,4 @@
-/* lo-course.js 0.2.0: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
+/* lo-course.js 0.2.1: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
  *
  * Nine parts, one file. The first seven take a course's lesson data in and give plain models out, so the same
  * lesson plays the same way in a test and on the phone; art draws a scene's pictures, and app is the whole phone
@@ -77,7 +77,7 @@
  * ES5 on purpose: the file is pasted into an app's script tag with no module loader, like lo-learn and lo-title.
  */
 var LoCourse = (function () {
-  var VERSION = "0.2.0";
+  var VERSION = "0.2.1";
   /* a cutscene's beat: the picture alone, about this long (a tap goes on sooner) */
   var CUT_MS = 2000;
 
@@ -3529,14 +3529,21 @@ var LoCourse = (function () {
       if (cur && cur.kind === "cut") return cutView();
       if (!cur || cur.kind === "end") return [];
       var lesson = BY_ID[run.playOf] || { cast: {} }, col = scr.column();
+      /* the check line's receipt is the content: the picture under it would only be covered, and a short stage
+         needs the room (a packed screen's box otherwise sits under the bill) */
+      var receiptNow = receiptOn(), pic = drawPicture(lesson.scene, cur.act, false);
       var m = {
-        pic: drawPicture(lesson.scene, cur.act, false),
+        pic: pic,
         line: { name: "", en: "", zh: "" }, choices: [], voice: false,
         total: playTotal(), done: playDone(), phase: "ask", fb: null, sel: -1, answer: -1,
         focus: run.keys ? run.focus : "", keys: run.keys, dialog: run.dialog
       };
       /* one picture band and one speech box for every line of this lesson (kit 0.5.0) */
-      m.layout = layoutFor(BY_ID[run.playOf], m.pic);
+      m.layout = layoutFor(BY_ID[run.playOf], pic);
+      /* a check line with no band at all (a small stage) gives its picture up to the bill: the box would otherwise
+         sit under the card, and the picture would be covered anyway. A tall stage keeps its picture; the bill lies at
+         the foot under the box. */
+      if (receiptNow && (!m.layout || !m.layout.band)) m.pic = null;
       if (cur.kind === "choice") {
         m.line = { name: TXT.youSay, en: cur.hint || "", zh: "" };
         if (P.reading && cur.hintPy) m.line.py = cur.hintPy;
@@ -3550,7 +3557,7 @@ var LoCourse = (function () {
       }
       var out = Views.scene(scr, m, TT);
       fitBox({ x: col.x, y: 0, w: col.w, h: scr.H });
-      if (receiptOn() && EXT.receipt && typeof EXT.receipt.draw === "function") {
+      if (receiptNow && EXT.receipt && typeof EXT.receipt.draw === "function") {
         /* the speech box, so a receipt never lies over the line being said: under it when there is room, else over
            the picture above it */
         var said = null;
@@ -3558,11 +3565,16 @@ var LoCourse = (function () {
         out.push({ id: "receipt", r: EXT.receipt.draw(scr, data.picks, said ? { boxTop: said.y, boxBottom: said.y + said.h } : {}) });
       }
       fitBox({ x: col.x, y: 0, w: col.w, h: scr.H });
-      /* the hint and the lesson's name stand right under the box, never at the foot of a tall stage */
+      /* the hint and the lesson's name stand right under the box, never at the foot of a tall stage. The box's own
+         bottom is used, so a screen that packed itself (a short stage's picture back in place) keeps them under it. */
       if (!m.choices.length && scr.H >= 250) {
-        var ty = m.layout ? m.layout.keysY : scr.H - 34;
-        /* a name too long for one row takes two, never an ellipsis */
+        var saidBox = null;
+        out.forEach(function (t) { if (t.id === "next" && !saidBox) saidBox = t.r; });
+        var ty = saidBox ? saidBox.y + saidBox.h + 6 : (m.layout ? m.layout.keysY : scr.H - 34);
+        /* a name too long for one row takes two, never an ellipsis; a packed screen's box sits lower, so a second
+           row that would fall off the foot stays off rather than being cut */
         var under = run.totalLine || localized(lesson.title), ul = scr.measure(under, 1) <= col.w ? [under] : scr.wrap(under, col.w, 1).slice(0, 2);
+        if (ul.length > 1 && ty + 19 + 13 * ul.length > scr.H) ul = ul.slice(0, 1);
         ul.forEach(function (l, i) { scr.center(scr.clip(l, col.w, 1), col.x, col.w, ty + 19 + i * 13, run.totalLine ? scr.INK : scr.DARK, 1); });
         scr.center(TXT.tapOn, col.x, col.w, ty, scr.DARK, 1);
       } else if (!m.choices.length && run.totalLine) {

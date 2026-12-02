@@ -372,6 +372,14 @@ When the lesson's own block is taller than the body (`block` over the body's hei
 band and gives way in the old order — the gloss line, then the target to one line, then the keys — rather than the
 picture, which keeps its 48 rows. Without `m.layout` both views draw the 0.4.0 screen, line by line.
 
+**A screen that fits still shows the picture (0.5.1).** The plan gives the picture up for the lesson's tallest line, but
+that line may be the only one too tall for a small stage: the first line of a lesson can leave half the body blank under
+an empty box while no picture is drawn. So when the plan's `band` is 0 and this screen's own box and keys leave room for
+a band of at least 48 rows, `scene` packs the screen itself — its own box, that band (cropped from the middle of the
+picture), the keys under it, the block in the middle. No choices on a stage of 250 rows or more also keep 45 rows under
+the box for the "tap to go on" row and the lesson's name; the player draws those two rows from the box's own bottom, so a
+packed screen keeps them on the screen.
+
 **`match` with `m.boardFit`.** `true` lets the board use the body's height: a row is
 `floor((body - gaps) / rows)` up to 56 LCD rows (44 without it), the board is centred, and the answer bar's room is
 kept only while `m.phase === "fb"`. A board that still scrolls draws a small DARK chevron at the foot of the board

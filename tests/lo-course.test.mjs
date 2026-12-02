@@ -30,12 +30,12 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 /* ---------- the file itself ---------- */
 
 test("lo-course: an ES5 block whose header names its version", () => {
-  assert.ok(SRC.startsWith("/* lo-course.js 0.2.0: the scene-course player for Lo-PDA learning apps. MIT License."),
+  assert.ok(SRC.startsWith("/* lo-course.js 0.2.1: the scene-course player for Lo-PDA learning apps. MIT License."),
     "the first line names the file and the version");
-  assert.ok(SRC.includes('var VERSION = "0.2.0";'), "the version is in the file");
+  assert.ok(SRC.includes('var VERSION = "0.2.1";'), "the version is in the file");
   assert.ok(SRC.includes("var LoCourse = (function () {"), "one IIFE, one global");
   assert.ok(!SRC.includes("</script"), "never the text that would close an app's script block");
-  assert.equal(LoCourse.VERSION, "0.2.0");
+  assert.equal(LoCourse.VERSION, "0.2.1");
 });
 
 /* ---------- the profile: drill.build reads the current one, at call time ---------- */
