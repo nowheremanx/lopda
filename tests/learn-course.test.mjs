@@ -1337,3 +1337,21 @@ test("an order drill must fit the build screen: 7 words and 36 characters, or a 
   r = run(writeApp(t, [own]));
   assert.equal(r.code, 0, r.out);
 });
+
+/* ---------- unit 0: the Chinese course's pinyin first step ---------- */
+
+test("a lesson of unit 0 passes like any other, and unit 7 is still no unit", (t) => {
+  const zero = plainLesson({ id: "u0-1", unit: 0 });
+  const dir = writeApp(t, [zero]);
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(courseOf(dir).units, [{ lessons: ["u0-1"], unit: 0 }], "unit 0 keeps its own group, before unit 1");
+  assert.deepEqual(courseOf(dir).lessons.map((l) => l.id), ["u0-1"]);
+
+  const seven = run(writeApp(t, [plainLesson({ id: "u7-1", unit: 7 })]));
+  assert.equal(seven.code, 1);
+  assert.match(seven.out, /u7-1: id: "u7-1" is not u<unit>-<n> with unit 0-6/);
+  assert.match(seven.out, /u7-1: unit: must be an integer 0-6/);
+  const mixed = run(writeApp(t, [plainLesson({ id: "u0-1", unit: 7 })]));
+  assert.match(mixed.out, /the id says unit 0 but "unit" is 7/);
+});

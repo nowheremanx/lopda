@@ -351,3 +351,36 @@ test("the English 5000-word list is not applied to a zh course's glosses", (t) =
   const r = run(writeApp(t, lesson));
   assert.equal(r.code, 0, r.out);
 });
+
+test("a zh course may say a courtesy line with no wrong key; an English one may not", (t) => {
+  const lesson = baseLesson();
+  lesson.lines.push({ who: "you", zh: "再见！", py: "Zàijiàn!", en: "Bye!" });
+  const r = run(writeApp(t, lesson));
+  assert.equal(r.code, 0, r.out);
+  const dir = writeApp(t, lesson);
+  assert.equal(run(dir).code, 0);
+  assert.equal(courseOf(dir).lessons[0].lines.slice(-1)[0].zh, "再见！", "the courtesy line is in the course");
+});
+
+test("a zh course may ask its own tone question (ext.drills)", (t) => {
+  const withTone = (item) => {
+    const lesson = baseLesson();
+    lesson.drill.push(item);
+    return lesson;
+  };
+  const dir = writeApp(t, withTone({ type: "tone", char: "妈" }));
+  const r = run(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(courseOf(dir).lessons[0].drill.slice(-1), [{ type: "tone", char: "妈" }], "the item passes through");
+
+  /* the question names the character it asks; no line or word belongs to it */
+  let bad = run(writeApp(t, withTone({ type: "tone" })));
+  assert.equal(bad.code, 1);
+  assert.match(bad.out, /drill\[5\]\.char: a tone question needs a "char": one or two Han characters/);
+  bad = run(writeApp(t, withTone({ type: "tone", char: "妈", line: 0 })));
+  assert.match(bad.out, /drill\[5\]: a tone question names its own characters, not a line or a word/);
+  /* a type nobody brings is still refused */
+  bad = run(writeApp(t, withTone({ type: "melody", char: "妈" })));
+  assert.equal(bad.code, 1);
+  assert.match(bad.out, /drill\[5\]\.type: "melody" is not one of/);
+});
