@@ -172,6 +172,81 @@
 - 小知识：上海打车，下车时记得要发票：上面有车牌、司机和行程，东西落在车上可以凭它找回来。
   来源 https://english.shanghai.gov.cn/en-Transportation/20250919/5dd5b4725b7344cab776d3ddcbce224d.html
 
+## 2 单元：出行（对照英语课 2 单元，2026-12-02 Claude 写）
+
+### 2-1 坐地铁 · The metro
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 你 | 去南京东路坐几号线？ | Qù Nánjīng Dōng Lù zuò jǐ hào xiàn? | Which line to East Nanjing Road? | 错：去南京东路吃几号线？（Which line do I eat?）→ 站务员：吃？线不能吃，是坐！（Eat? You ride a line!） |
+| 站务员 | 坐二号线就到。 | Zuò èr hào xiàn jiù dào. | Line 2 takes you there. |  |
+| 你 | 怎么买票？ | Zěnme mǎi piào? | How do I buy a ticket? | 空：买；错：怎么卖票？（How do I sell tickets?）→ 站务员：卖票？你是要买票吧！（Sell? You mean buy one!） |
+| 站务员 | 在机器上买，或者用手机扫码。 | Zài jīqì shang mǎi, huòzhě yòng shǒujī sǎomǎ. | At the machine, or scan with your phone. | 动作：machine |
+| 你 | 好，谢谢！ | Hǎo, xièxie! | OK, thanks! |  |
+| 广播 | 下一站，南京东路。 | Xià yí zhàn, Nánjīng Dōng Lù. | Next stop: East Nanjing Road. | 动作：train |
+| 乘客 | 你下车吗？ | Nǐ xià chē ma? | Are you getting off? | 动作：train |
+| 你 | 下，谢谢！ | Xià, xièxie! | Yes, thanks! | 空：下；错：上，谢谢！（On, thanks!）→ 乘客：上？你已经在车上了！（On? You're already on the train!） |
+| 广播 | 南京东路到了。 | Nánjīng Dōng Lù dào le. | This is East Nanjing Road. | 动作：doors |
+
+教卡：地铁 dìtiě（metro，像 "dee tyeh"） · 号线 hào xiàn（(metro) line） · 站 zhàn（stop, station） · 买 mǎi（buy） · 下车 xià chē（get off）
+- 小知识：上海地铁站的服务中心可以刷外国银行卡买票（Visa、Mastercard 等），售票机也能买单程票。
+  来源 https://english.shanghai.gov.cn/en-Transportation/20231214/c727f5e15eff4b8c9340651dd95f3f7c.html
+
+### 2-2 网约车 · A ride-hailing car
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 你 | 你好，是去外滩的吗？ | Nǐ hǎo, shì qù Wàitān de ma? | Hi, are you going to the Bund? | 空：外滩；错：你好，是去外星的吗？（Hi, going to outer space?）→ 司机：外星？我开的是车，不是飞船！（Space? It's a car, not a rocket!） |
+| 司机 | 对。你手机尾号多少？ | Duì. Nǐ shǒujī wěihào duōshao? | Yes. Last four digits of your phone? |  |
+| 你 | 三八六二。 | Sān bā liù èr. | 3862. | 错：三八六二块。（3,862 yuan.）→ 司机：块？不是钱，是你的手机号！（Yuan? Not money, your number!） |
+| 司机 | 没错，上车吧。 | Méi cuò, shàng chē ba. | That's right. Hop in. | 动作：door |
+| 你 | 可以开空调吗？ | Kěyǐ kāi kōngtiáo ma? | Could you turn on the AC? | 换：可以开窗吗？ Kěyǐ kāi chuāng ma?（May I open the window?）；错：可以开飞机吗？（Could you fly a plane?）→ 司机：飞机？我只会开车！（A plane? I only drive cars!） |
+| 司机 | 好的，没问题。 | Hǎo de, méi wèntí. | Sure, no problem. | 动作：air |
+| 司机 | 前面堵车，要二十分钟。 | Qiánmiàn dǔchē, yào èrshí fēnzhōng. | Traffic ahead. Twenty minutes. | 动作：jam |
+| 你 | 没关系，不着急。 | Méi guānxi, bù zháojí. | No problem, I'm in no hurry. |  |
+| 司机 | 到了，就在这儿下吧。 | Dào le, jiù zài zhèr xià ba. | We're here. Hop out. | 动作：stop |
+| 你 | 谢谢师傅！ | Xièxie shīfu! | Thank you! |  |
+
+教卡：尾号 wěihào（last digits，像 "way how"） · 空调 kōngtiáo（air conditioning，像 "kong tyow"） · 堵车 dǔchē（traffic jam，像 "doo chuh"） · 没关系 méi guānxi（no problem） · 着急 zháojí（in a hurry）
+- 小知识：网约车到了，先看车牌和软件上的一样不一样，再和司机对一下手机号的后四位，对上了再上车。
+  来源 https://english.shanghai.gov.cn/en-UsefulApps/20240206/976515bc601f4803b9ce2f64ae9f0cd3.html
+
+### 2-3 问路去外滩 · The way to the Bund
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 你 | 请问，外滩怎么走？ | Qǐngwèn, Wàitān zěnme zǒu? | Excuse me, how do I get to the Bund? | 空：怎么；错：请问，外滩怎么卖？（How much is the Bund?）→ 路人：卖？外滩可不卖！（Buy it? The Bund's not for sale!） |
+| 路人 | 一直往前走，到路口右转。 | Yìzhí wǎng qián zǒu, dào lùkǒu yòu zhuǎn. | Go straight, then right at the corner. | 动作：point |
+| 你 | 右转，对吧？ | Yòu zhuǎn, duì ba? | Right at the corner, yes? | 空：右；错：左转，对吧？（Left at the corner, yes?）→ 路人：不对，是右转！（No, it's right!） |
+| 路人 | 对。不远，走路十分钟。 | Duì. Bù yuǎn, zǒulù shí fēnzhōng. | Yes. It's close, ten minutes' walk. |  |
+| 你 | 外滩晚上好看吗？ | Wàitān wǎnshang hǎokàn ma? | Is the Bund pretty at night? | 错：外滩晚上好吃吗？（Is the Bund tasty at night?）→ 路人：好吃？外滩是看的，不是吃的！（Tasty? You look at it, not eat it!） |
+| 路人 | 好看！六点以后灯就亮了。 | Hǎokàn! Liù diǎn yǐhòu dēng jiù liàng le. | Lovely! The lights come on after six. | 动作：lights |
+| 你 | 太好了，谢谢！ | Tài hǎo le, xièxie! | Great, thanks! |  |
+| 路人 | 不客气，玩得开心！ | Bú kèqi, wán de kāixīn! | You're welcome. Have fun! | 动作：lights |
+
+教卡：怎么走 zěnme zǒu（the way to，像 "dzuh-muh dzoh"） · 一直 yìzhí（straight on） · 右转 yòu zhuǎn（turn right） · 左转 zuǒ zhuǎn（turn left） · 好看 hǎokàn（nice to look at）
+- 小知识：外滩的灯 11 月到 4 月是 18 点到 22 点亮，5 月到 10 月是 19 点到 23 点。从地铁南京东路站往江边走，大约 10 分钟。
+  来源 https://www.travelchinaguide.com/attraction/shanghai/bund.htm
+
+### 2-4 高铁去苏州 · A fast train to Suzhou
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 你 | 一张去苏州的票。 | Yì zhāng qù Sūzhōu de piào. | One ticket to Suzhou, please. | 错：一张去苏州的飞机。（One plane to Suzhou, please.）→ 售票员：飞机？这儿是火车站！（A plane? This is a train station!） |
+| 售票员 | 几点的？ | Jǐ diǎn de? | What time? |  |
+| 你 | 十点的。 | Shí diǎn de. | The ten o'clock. | 空：点；换：十一点的。 Shíyī diǎn de.（The eleven o'clock.）；错：十块的。（The ten-yuan one.）→ 售票员：十块？我问几点，不是多少钱！（I asked what time, not how much!） |
+| 售票员 | 请给我护照。 | Qǐng gěi wǒ hùzhào. | Your passport, please. | 动作：passport |
+| 你 | 给您。 | Gěi nín. | Here you are. |  |
+| 售票员 | 二等座，可以吗？ | Èr děng zuò, kěyǐ ma? | Second class, OK? |  |
+| 你 | 可以，谢谢。 | Kěyǐ, xièxie. | Yes, thanks. |  |
+| 售票员 | 拿护照进站，七号检票口。 | Ná hùzhào jìn zhàn, qī hào jiǎnpiàokǒu. | Bring your passport in. Gate 7. | 动作：ticket |
+| 你 | 七号，谢谢！ | Qī hào, xièxie! | Gate 7, thanks! | 空：号；错：七楼，谢谢！（Floor 7, thanks!）→ 售票员：七楼？没有七楼，是七号口！（Floor 7? There's none. Gate 7!） |
+| 售票员 | 祝你玩得开心！ | Zhù nǐ wán de kāixīn! | Have a good trip! | 动作：train |
+
+教卡：高铁 gāotiě（high-speed train，像 "gow tyeh"） · 点 diǎn（o'clock） · 二等座 èr děng zuò（second class） · 进站 jìn zhàn（enter the station） · 检票口 jiǎnpiàokǒu（ticket gate）
+- 小知识：中国的火车票是实名的：外国人用护照买票，进站时把护照给工作人员查验。
+  来源 https://uk.trip.com/guide/train/china-high-speed-train.html
+
 ## 4 单元：吃（对照英语课 4 单元）
 
 ### 4-1 早点摊 · 场景：弄堂口的早点摊，摊主阿姨（对照 4-1 咖啡店）
