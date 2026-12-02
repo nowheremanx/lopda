@@ -402,9 +402,94 @@
 - 小知识：中国的奶茶店几乎都让你选甜度和冰量：全糖、少糖、半糖、无糖；正常冰、少冰、去冰、热的。
   来源 https://www.smartshanghai.com/articles/dining/the-world-of-milk-tea-deep-dive（待核对原文）
 
+## 5 单元：买（对照英语课 5 单元，2026-12-02 Claude 写）
+
+### 5-1 便利店 · The corner shop
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 店员 | 欢迎光临！ | Huānyíng guānglín! | Welcome! |  |
+| 你 | 请问，有矿泉水吗？ | Qǐngwèn, yǒu kuàngquánshuǐ ma? | Do you have bottled water? | 空：矿泉水；错：请问，有自来水吗？（Do you have tap water?）→ 店员：自来水？矿泉水在冰柜里！（Tap water? Bottled is in the fridge!） |
+| 店员 | 在冰柜里，左边。 | Zài bīngguì li, zuǒbian. | In the fridge, on the left. | 动作：fridge |
+| 你 | 我还要一个包子。 | Wǒ hái yào yí ge bāozi. | And a steamed bun, please. | 换：我还要一个茶叶蛋。 Wǒ hái yào yí ge cháyèdàn.（And a tea egg, please.）；错：我还要一个包。（And a handbag, please.）→ 店员：包？……您是要包子吧？（A bag? ...You mean a bun?） |
+| 店员 | 要热一下吗？ | Yào rè yíxià ma? | Shall I heat it up? | 只在选了 food=bun 时 |
+| 你 | 好，谢谢。 | Hǎo, xièxie. | Yes, thanks. | 只在选了 food=bun 时 |
+| 店员 | 要袋子吗？袋子要钱。 | Yào dàizi ma? Dàizi yào qián. | Need a bag? Bags cost extra. | 动作：counter |
+| 你 | 不用，谢谢。 | Bú yòng, xièxie. | No, thanks. | 换：要一个。 Yào yí ge.（Yes, one please.）；错：要，我要十个。（Yes, ten please.）→ 店员：十个袋子？您才买两样！（Ten bags? You bought two things!）；动作：counter |
+| 店员 | 一共十二块。 | Yígòng shí'èr kuài. | That's 12 yuan. | 动作：counter |
+| 你 | 这是二十。 | Zhè shì èrshí. | Here's twenty. | 动作：counter |
+| 店员 | 找您八块。欢迎再来！ | Zhǎo nín bā kuài. Huānyíng zài lái! | Eight back. Come again! | 动作：bag |
+
+教卡：矿泉水 kuàngquánshuǐ（bottled water） · 冰柜 bīngguì（fridge） · 包子 bāozi（steamed bun，像 "bao-dzuh"） · 热 rè（hot, heat up） · 袋子 dàizi（bag，像 "dye-dzuh"）
+- 小知识：从 2008 年起，中国的商店不能免费送塑料袋，要袋子得另外买。
+  来源 https://leap.unep.org/en/countries/cn/national-legislation/administrative-measures-paid-use-plastic-bags-commodity-retailing
+
+### 5-2 市场讲价 · Bargaining
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 你 | 老板，这个包多少钱？ | Lǎobǎn, zhège bāo duōshao qián? | How much is this bag? | 空：包；错：老板，这个包子多少钱？（How much is this bun?）→ 老板：包子？我卖包，不卖包子！（Buns? I sell bags, not buns!） |
+| 老板 | 三百块。 | Sānbǎi kuài. | 300 yuan. |  |
+| 你 | 太贵了！便宜一点吧。 | Tài guì le! Piányi yìdiǎn ba. | Too much! A bit cheaper? | 空：贵；错：太便宜了！（That's so cheap!）→ 老板：便宜？那你多给点！（Cheap? Then pay me more!） |
+| 老板 | 那两百八。 | Nà liǎngbǎi bā. | OK, 280. |  |
+| 你 | 一百块，行吗？ | Yìbǎi kuài, xíng ma? | 100 yuan, OK? | 换：一百五，行吗？ Yìbǎi wǔ, xíng ma?（150, OK?）；错：一千块，行吗？（1,000 yuan, OK?）→ 老板：一千？好呀！……你确定？（1,000? Sure! ...Are you sure?） |
+| 老板 | 一百太少了！ | Yìbǎi tài shǎo le! | 100 is too little! | 只在选了 offer=100 时 |
+| 老板 | 最低一百六，不能再少了。 | Zuì dī yìbǎi liù, bù néng zài shǎo le. | 160, and not a yuan less. |  |
+| 你 | 那我再看看。 | Nà wǒ zài kànkan. | Then I'll look around. | 动作：walk |
+| 老板 | 好好好，一百五，卖给你！ | Hǎo hǎo hǎo, yìbǎi wǔ, mài gěi nǐ! | Fine, fine! 150, it's yours! | 动作：bag |
+| 你 | 成交！ | Chéngjiāo! | Deal! | 动作：bag |
+
+教卡：老板 lǎobǎn（shop owner，像 "laow-bahn"） · 太贵了 tài guì le（too expensive，像 "tie gway luh"） · 最低 zuì dī（lowest） · 看看 kànkan（have a look） · 成交 chéngjiāo（deal）
+- 小知识：在市场里，东西的价钱基本都能讲；商场里一般不讲价。可以从开价的一半左右开始还价。
+  来源 https://www.wendywutours.co.uk/blog/china/guide-to-haggling-in-china/
+
+### 5-3 买纪念品 · Souvenirs
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 店员 | 您好，随便看看！ | Nín hǎo, suíbiàn kànkan! | Hello, have a look around! |  |
+| 你 | 这是什么茶？ | Zhè shì shénme chá? | What tea is this? | 空：茶；错：这是什么叉？（What fork is this?）→ 店员：叉？是茶！龙井茶！（Fork? It's tea! Longjing tea!） |
+| 店员 | 龙井，绿茶，您尝尝。 | Lóngjǐng, lǜchá, nín chángchang. | Longjing, a green tea. Try some. | 动作：taste |
+| 你 | 好香！ | Hǎo xiāng! | Smells lovely! | 错：好臭！（It stinks!）→ 店员：臭？这可是好茶！（Stinks? This is fine tea!）；动作：taste |
+| 店员 | 这是丝巾，送人很好。 | Zhè shì sījīn, sòng rén hěn hǎo. | Silk scarves make lovely gifts. | 动作：scarf |
+| 你 | 我要一盒茶。 | Wǒ yào yì hé chá. | A box of tea, please. | 换：我要一条丝巾。 Wǒ yào yì tiáo sījīn.（A silk scarf, please.）；错：我要一盒茶叶蛋。（A box of tea eggs, please.）→ 店员：茶叶蛋？去便利店吧！（Tea eggs? Try the corner shop!） |
+| 你 | 可以包一下吗？送朋友。 | Kěyǐ bāo yíxià ma? Sòng péngyou. | Could you wrap it? It's a gift. |  |
+| 店员 | 好的，给您包好看一点。 | Hǎo de, gěi nín bāo hǎokàn yìdiǎn. | Sure, I'll make it pretty. | 动作：wrap |
+| 你 | 谢谢！ | Xièxie! | Thanks! | 动作：wrap |
+
+教卡：绿茶 lǜchá（green tea，像 "lyoo chah"） · 尝尝 chángchang（have a taste） · 香 xiāng（fragrant） · 丝巾 sījīn（silk scarf，像 "sz jin"） · 送人 sòng rén（give as a gift）
+- 小知识：龙井茶产自杭州西湖一带，是中国最有名的绿茶之一。
+  来源 https://en.wikipedia.org/wiki/Longjing_tea
+
+### 5-4 试衣服 · Trying it on
+
+| 谁 | 汉字 | 拼音 | English | 备注 |
+|---|---|---|---|---|
+| 你 | 可以试一下吗？ | Kěyǐ shì yíxià ma? | Can I try it on? | 空：试；错：可以吃一下吗？（Can I eat it?）→ 店员：吃？这是衣服，不能吃！（Eat it? It's a shirt!） |
+| 店员 | 可以，试衣间在那边。 | Kěyǐ, shìyījiān zài nàbiān. | Sure, the fitting room's over there. | 动作：curtain |
+| 店员 | 怎么样？ | Zěnmeyàng? | How is it? | 动作：mirror |
+| 你 | 有点小。 | Yǒudiǎn xiǎo. | A bit small. | 换：有点大。 Yǒudiǎn dà.（A bit big.）；错：有点小气。（A bit stingy.）→ 店员：小气？您是说衣服小吧？（Stingy? You mean it's small?）；动作：mirror |
+| 你 | 有大一号的吗？ | Yǒu dà yí hào de ma? | Is there one size up? | 只在选了 fit=small 时 |
+| 你 | 有小一号的吗？ | Yǒu xiǎo yí hào de ma? | Is there one size down? | 只在选了 fit=big 时 |
+| 店员 | 这件大一号，您再试试。 | Zhè jiàn dà yí hào, nín zài shìshi. | This one's a size up. Try it. | 只在选了 fit=small 时；动作：swap |
+| 店员 | 这件小一号，您再试试。 | Zhè jiàn xiǎo yí hào, nín zài shìshi. | This one's a size down. Try it. | 只在选了 fit=big 时；动作：swap |
+| 店员 | 这次怎么样？ | Zhè cì zěnmeyàng? | How about now? | 动作：mirror |
+| 你 | 正好！就要这件。 | Zhènghǎo! Jiù yào zhè jiàn. | Just right! I'll take it. | 空：正好；错：正好！就要试衣间。（Just right! I'll take the fitting room.）→ 店员：试衣间？那可不卖！（The fitting room? Not for sale!）；动作：mirror |
+| 店员 | 好的，这边付款。 | Hǎo de, zhèbiān fùkuǎn. | Great, you can pay over here. |  |
+
+教卡：试 shì（try (on)） · 试衣间 shìyījiān（fitting room） · 有点 yǒudiǎn（a bit） · 大一号 dà yí hào（a size up） · 正好 zhènghǎo（just right，像 "jung how"）
+- 小知识：中国衣服的尺码一般比美国小一号，买的时候可以挑大一号的试试。
+  来源 https://www.thelist.com/628604/clothing-sizes-in-china-vs-us-how-to-figure-out-your-size
+
 ## 写的时候拿不准、请 owner 看的
 
 1. 错句的笑点会不会太傻（米饭、扫地、奶奶、去北京）？目标是让美国人记住一个真实的易错点，而不是讲冷笑话。
 2. 4-1 生煎：上海的摊上常按"两"卖（一两四个）。按"个"说更好懂，所以用了"四个"。要不要在小知识里提一句"一两"？
 3. 价格（豆浆生煎 18、小笼包 28、馄饨 18 等）是按上海普通小店估的，没有来源，只是剧情里的数。
 4. 谐音全部是按美国人的读法写的，没请美国人念过。上线前最好找一两个美国朋友念一遍。
+5. 1-6 单元的剧情价钱：电话卡 85 / 195 块、磁浮 40 / 80 块有来源；出租车 68 块、押金 500 块、便利店 12 块、
+   包 300 → 150 块是按常见情况估的，只是剧情里的数。
+6. 2-4 没写上海到苏州要多久：查到的说法从 10 分钟（最快一班，第三方网站）到半小时不等，所以台词只说"祝你玩得开心"。
+7. 来源不是官方的几条：外滩亮灯时间（travelchinaguide）、讲价从一半开始（Wendy Wu Tours 博客）、
+   衣服尺码小一号（The List）、火车实名（trip.com）。owner 觉得哪条不放心就删掉那条小知识。
+8. 错句的笑点里有几处和前面的课呼应（叉 / 茶、包 / 包子、茶叶蛋去便利店、自来水），看会不会太绕。
