@@ -78,6 +78,8 @@
  */
 var LoCourse = (function () {
   var VERSION = "0.2.0";
+  /* a cutscene's beat: the picture alone, about this long (a tap goes on sooner) */
+  var CUT_MS = 2000;
 
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function isObj(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
@@ -366,7 +368,8 @@ var LoCourse = (function () {
         if (isObj(line) && line.if !== undefined && !matchesIf(state, line.if)) continue;
         state.line = line;
         if (line.act) state.act = line.act;
-        /* a scene line is the picture doing something: the meal arrives and waits for the learner */
+        /* a scene line is the picture doing something: the meal arrives and waits for the learner, or (with no
+           show) the picture plays one act for a beat and the scene goes on by itself */
         if (line.who === "scene") {
           state.phase = "serve";
           state.show = resolveShow(line.show, state);
@@ -439,6 +442,11 @@ var LoCourse = (function () {
     function current(state) {
       if (!state || state.phase === "end") return { kind: "end", act: state ? state.act : "" };
       if (state.phase === "serve") {
+        /* a scene line with no `show` is a cutscene: the picture plays its act for a beat, with no speech box and
+           nothing to tap but "go on" (the app times it; see LO-COURSE.md) */
+        if (state.line && state.line.show === undefined) {
+          return { kind: "cut", who: "scene", act: state.act, talk: false, said: false, show: [] };
+        }
         return {
           kind: "serve", who: "scene", act: state.act, talk: false, said: false,
           show: (state.show || []).map(function (d) { return { key: d.key, item: d.item }; })
@@ -2021,6 +2029,18 @@ var LoCourse = (function () {
       if (P.reading && py) k.py = String(py);
       return k;
     }
+    /* the line a learner's pick becomes: the sentence and the gloss the play shows, with its reading when the
+       course has one (an alt without a gloss of its own keeps the line's) */
+    function said(l, o) {
+      var out = { name: "", en: String(l[P.target] === undefined ? "" : l[P.target]), zh: String(l[P.gloss] === undefined ? "" : l[P.gloss]) };
+      if (isObj(o)) {
+        if (o[P.target] !== undefined) out.en = String(o[P.target]);
+        if (o[P.gloss] !== undefined) out.zh = String(o[P.gloss]);
+      }
+      var py = isObj(o) && o[P.reading] !== undefined ? o[P.reading] : l[P.reading];
+      if (P.reading && py) out.py = String(py);
+      return out;
+    }
     function options(list) {
       (Array.isArray(list) ? list : []).forEach(function (o) {
         if (!isObj(o)) return;
@@ -2051,6 +2071,10 @@ var LoCourse = (function () {
         var hint = { name: "", en: String(l[P.target] === undefined ? "" : l[P.target]), zh: "" };
         if (P.reading && l[P.reading]) hint.py = String(l[P.reading]);
         out.push({ line: hint, choices: keys });
+        /* and the line the pick becomes, with its gloss: the play shows it as the learner's own sentence, so the
+           lesson's one box must hold it as well (C1d: a said sentence and its gloss left the box) */
+        out.push({ line: said(l, null), choices: [] });
+        if (alts) l.alts.forEach(function (a) { if (isObj(a)) out.push({ line: said(l, a), choices: [] }); });
         return;
       }
       out.push({ line: text(l), choices: [] });
@@ -2216,7 +2240,10 @@ var LoCourse = (function () {
     run.labelBox = null;
     /* the photo card keeps the last act that was the room, never the dish close-up */
     if (cur && cur.act && cur.act !== "serve") run.act = cur.act;
-    if (cur && cur.kind === "serve") {
+    if (cur && cur.kind === "cut") {
+      run.cutT0 = Date.now();               /* the beat's own clock: about CUT_MS of picture, a tap goes on sooner */
+      run.served = null;
+    } else if (cur && cur.kind === "serve") {
       run.serveT0 = Date.now();
       run.served = cur.show.map(function (d) { return d.item; });
     } else if (!cur || cur.act !== "serve") {
@@ -2706,6 +2733,8 @@ var LoCourse = (function () {
     return [{ id: "dlg0", r: keys[0] }, { id: "dlg1", r: keys[1] }];
   }
   function focusOn(m, id) { return !!m.keys && m.focus === id; }
+  /* the box the next line is drawn into, for the kit's fit guard (tests only; a no-op otherwise) */
+  function fitBox(r) { if (scr && scr.fitBox) scr.fitBox(r); }
 
   /* a free line is a tablet (tip) or a menu card over the scene's lower half: no right answer, at least 22 LCD px
      a key (44 css px at the smallest stage). When a menu's rows do not fit one to a row, it uses two columns; when
@@ -2934,6 +2963,23 @@ var LoCourse = (function () {
     render();
   }
 
+  /* a cutscene: one act of the scene's picture on its own, no speech box, nothing to answer; the learner may tap
+     for the next line at once, and the app's own clock (CUT_MS) carries on by itself. The library knows nothing
+     about the act: the course's scene draws it. */
+  function cutView() {
+    var out = [], cur = run.moment || {};
+    scr.clear();
+    topBar(out, playTotal(), playDone());
+    var pic = drawPicture((BY_ID[run.playOf] || {}).scene, cur.act, false, Math.max(0, Date.now() - (run.cutT0 || 0)));
+    if (pic) {
+      var ix = Math.floor((scr.W - 160) / 2), y = 28 + Math.max(0, Math.floor((scr.H - 32 - 96) / 2));
+      scr.image(ix, y, pic);
+      scr.frame(ix - 2, y - 2, 164, 100, scr.INK, 1);
+    }
+    /* a tap anywhere (or A) goes on; nothing else is on the screen */
+    out.push({ id: "anywhere", r: { x: 0, y: 0, w: scr.W, h: scr.H }, skip: true });
+    return out;
+  }
   function photoView() {
     var p = run.photo || {}, out = [], col = scr.column();
     scr.clear();
@@ -2972,15 +3018,17 @@ var LoCourse = (function () {
     var q = { x: col.x, y: 2, w: 22, h: 22 }, top = 28;
     if (!NOQUIT) scr.icon("x", q.x + 6, q.y + 6, scr.DARK);
     var key = { x: col.x, y: scr.H - scr.bottomGap() - 22, w: col.w, h: 22 };
-    var lines = scr.wrap(p.sub, col.w - 16, 1).slice(0, 2);
+    /* the part's one line is typed in the phone font ({fine: true} below), so it is wrapped in that font too */
+    var lines = scr.fineWrap(p.sub, col.w - 16, scr.READ.hanzi).slice(0, 2);
     var k = Math.max(2, scr.scaleFor(p.name, col.w - 10, 4));
     var rowH = 17, hasRow = p.parts.length > 0;
     var total = 13 * k + 8 + lines.length * 13 + (hasRow ? 14 + rowH : 0);
     var y = top + Math.max(0, Math.floor((key.y - 8 - top - total) / 2));
+    fitBox({ x: col.x, y: top, w: col.w, h: Math.max(1, key.y - 8 - top) });
     scr.center(p.name, col.x, col.w, y, scr.INK, k);
     y += 13 * k + 8;
     lines.forEach(function (l, i) {
-      scr.center(scr.clip(l, col.w - 12, 1), col.x, col.w, y + i * 13, scr.DARK, 1, { fine: true });
+      scr.center(scr.fineClip(l, col.w - 12, scr.READ.hanzi), col.x, col.w, y + i * 13, scr.DARK, 1, { fine: true });
     });
     y += lines.length * 13 + (hasRow ? 14 : 0);
     /* the row of parts: each a word, the current one on an ink bar */
@@ -3309,6 +3357,7 @@ var LoCourse = (function () {
     scr.rect(0, 0, scr.W, head, scr.INK);
     var back = { x: col.x, y: 1, w: 26, h: 22 };
     scr.icon("back", back.x + 4, back.y + 6, scr.PAPER);
+    fitBox({ x: col.x + 28, y: 0, w: Math.max(1, col.w - 28), h: 22 });
     scr.center(scr.clip(TXT.phrasebook, Math.max(1, col.w - 30), 1), col.x + 28, Math.max(1, col.w - 28), 6, scr.PAPER, 1);
     out.unshift({ id: "back", r: back });
     return out;
@@ -3378,6 +3427,7 @@ var LoCourse = (function () {
       var cur = run.moment;
       if (cur && cur.kind === "free") return freeView();
       if (cur && cur.kind === "serve") return serveView();
+      if (cur && cur.kind === "cut") return cutView();
       if (!cur || cur.kind === "end") return [];
       var lesson = BY_ID[run.playOf] || { cast: {} }, col = scr.column();
       var m = {
@@ -3400,7 +3450,9 @@ var LoCourse = (function () {
         m.voice = voiceOn() && cur.who !== "you";
       }
       var out = Views.scene(scr, m, TT);
+      fitBox({ x: col.x, y: 0, w: col.w, h: scr.H });
       if (receiptOn() && EXT.receipt && typeof EXT.receipt.draw === "function") out.push({ id: "receipt", r: EXT.receipt.draw(scr, data.picks) });
+      fitBox({ x: col.x, y: 0, w: col.w, h: scr.H });
       /* the hint and the lesson's name stand right under the box, never at the foot of a tall stage */
       if (!m.choices.length && scr.H >= 250) {
         var ty = m.layout ? m.layout.keysY : scr.H - 34;
@@ -3438,6 +3490,11 @@ var LoCourse = (function () {
   }
   function paint() {
     if (!scr) return;
+    /* a cutscene's beat ends by itself: the frames keep coming, and this is where the picture's time runs out */
+    if (run && run.step === "play" && !run.dialog && run.moment && run.moment.kind === "cut" && Date.now() - (run.cutT0 || 0) >= CUT_MS) {
+      advancePlay(0);
+      return;
+    }
     syncLeave();
     if (screen === "title") { titleSync(); targets = []; return; }
     if (titleCanvas || titleMenu) titleUnmount();
@@ -4031,7 +4088,7 @@ var LoCourse = (function () {
   }
 
   return {
-    VERSION: VERSION, profiles: profiles, setup: setup, profile: profile,
+    VERSION: VERSION, CUT_MS: CUT_MS, profiles: profiles, setup: setup, profile: profile,
     play: play, drill: drill, warm: warm, parts: parts, map: map, save: saveDoc, quiz: quiz, art: art, app: app,
     /* the characters the library itself puts on screen (map.numText's Chinese numerals). The bundler leaves the
        library's code out of the app's font subset and reads this line instead, as it does lo-learn's */

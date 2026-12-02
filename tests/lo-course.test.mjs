@@ -578,3 +578,33 @@ test("app: a listening question's no-voice fill keeps its tiles' readings (sourc
   assert.ok(code.indexOf("lessonWordPy(lesson, w)") < code.indexOf("function goQuiet()"),
     "the fill is built in quiet(), before the no-audio session turns its questions over");
 });
+
+/* ---------- a cutscene: a scene line with an act and no show ---------- */
+
+const BEAT = {
+  id: "beat",
+  title: { zh: "切幕", en: "Beat" },
+  lines: [
+    { who: "attendant", zh: "我们快到了。", en: "We're almost there." },
+    { who: "scene", act: "flight" },
+    { who: "attendant", zh: "到了。", en: "Here we are." }
+  ]
+};
+
+test("play: a scene line with an act and no show is a beat the picture plays, then the scene goes on", () => {
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+  assert.equal(LoCourse.CUT_MS, 2000, "a beat is about two seconds of picture");
+  const state = LoCourse.play.start(BEAT, {}, 3);
+  assert.equal(LoCourse.play.current(state).kind, "line", "the first line is spoken");
+  LoCourse.play.answer(state, 0);
+  const cut = LoCourse.play.current(state);
+  assert.equal(cut.kind, "cut", "the beat, not the meal arriving");
+  assert.equal(cut.act, "flight", "the act the course's scene draws");
+  assert.equal(cut.show.length, 0, "a beat has nothing to tap");
+  assert.equal(cut.en, undefined, "a beat has no words");
+  assert.equal(cut.talk, false, "and says nothing");
+  LoCourse.play.answer(state, 0);          /* the app's clock, or the learner's tap */
+  const after = LoCourse.play.current(state);
+  assert.equal(after.kind, "line", "the scene goes on by itself");
+  assert.equal(after.en, "Here we are.", "with the next line");
+});
