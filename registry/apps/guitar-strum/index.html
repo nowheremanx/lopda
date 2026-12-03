@@ -212,7 +212,7 @@ button.main{background:#1f2a14;color:#a3ad7e}
    AudioContext can be made. It does not follow the runtime's volume, so it stays quiet and has its own switch
    (off, small, middle).
    MIT License. Copyright (c) 2026 Haowei Wu. */
-var Guitar=(function(){"use strict";var ctx=null,master=null,cache={},playing=[],level=2,fellBack=false;var LEVELS=[0,0.30,0.55];var NAMES=["c","c+","d","d+","e","f","f+","g","g+","a","a+","b"];var TONES=[{exc:7000,at:0.13,attack:0.0004,pick:0.10,pickHz:4500,t60:9,hi:1.3,twin:0.35,cents:0.9,body:[[98,4,5],[205,3,3.5],[3200,0.9,3]],lowpass:0,pickup:0,drive:0,cab:0,gain:1.0,gap:1.0},{exc:1700,at:0.22,attack:0.006,pick:0,pickHz:0,t60:5,hi:0.22,twin:0.15,cents:0.4,body:[[92,3.5,6],[190,2.5,5],[420,1.5,2]],lowpass:3600,pickup:0,drive:0,cab:0,gain:0.8,gap:1.7},{exc:5000,at:0.12,attack:0.0008,pick:0.05,pickHz:3500,t60:14,hi:2.2,twin:0,cents:0,body:[],lowpass:0,pickup:{at:0.21,hz:2900,q:2.2},drive:2.2,cab:5200,gain:0.5,gap:0.8}
+var Guitar=(function(){"use strict";var ctx=null,master=null,cache={},playing=[],level=3,fellBack=false;var LEVELS=[0,0.30,0.55,1.0];var NAMES=["c","c+","d","d+","e","f","f+","g","g+","a","a+","b"];var TONES=[{exc:7000,at:0.13,attack:0.0004,pick:0.10,pickHz:4500,t60:9,hi:1.3,twin:0.35,cents:0.9,body:[[98,4,5],[205,3,3.5],[3200,0.9,3]],lowpass:0,pickup:0,drive:0,cab:0,gain:1.0,gap:1.0},{exc:1700,at:0.22,attack:0.006,pick:0,pickHz:0,t60:5,hi:0.22,twin:0.15,cents:0.4,body:[[92,3.5,6],[190,2.5,5],[420,1.5,2]],lowpass:3600,pickup:0,drive:0,cab:0,gain:0.8,gap:1.7},{exc:5000,at:0.12,attack:0.0008,pick:0.05,pickHz:3500,t60:14,hi:2.2,twin:0,cents:0,body:[],lowpass:0,pickup:{at:0.21,hz:2900,q:2.2},drive:2.2,cab:5200,gain:0.5,gap:0.8}
 ];var toneId=0;function rng(seed){var x=seed>>>0||1;return function(){x^=x<<13;x^=x>>>17;x^=x<<5;return(x>>>0)/4294967296;};}
 function freq(midi){return 440*Math.pow(2,(midi-69)/12);}
 function wake(){if(!ctx)return false;if(ctx.state==="closed")return false;if(ctx.state==="suspended"||ctx.state==="interrupted"){if(!ctx.resume)return false;try{var p=ctx.resume();if(p&&p.catch)p.catch(function(){});}catch(e){return false;}
@@ -243,7 +243,7 @@ function stop(){if(fellBack){fellBack=false;try{if(typeof PAD!=="undefined"&&PAD
 if(!ctx)return;hush(playing);playing=[];}
 function play(notes,gap,ring){if(!level||!notes.length)return false;if(!ensure()){if(!ring)stop();return fallback(notes);}
 if(!ring)stop();else if(playing.length+notes.length>8)hush(playing.splice(0,playing.length+notes.length-8));var t0=ctx.currentTime+0.02,step=gap<0.05?gap*TONES[toneId].gap:gap;notes.forEach(function(m,k){var b=bufferFor(m),src=ctx.createBufferSource(),g=ctx.createGain();src.buffer=b.buf;g.gain.value=0.08*b.gain;src.connect(g);g.connect(master);src.start(t0+k*step);playing.push({src:src,g:g});});return true;}
-function setLevel(n){level=Math.max(0,Math.min(2,n|0));if(master)master.gain.value=LEVELS[level];if(!level)stop();}
+function setLevel(n){level=Math.max(0,Math.min(LEVELS.length-1,n|0));if(master)master.gain.value=LEVELS[level];if(!level)stop();}
 function setTone(n){n=Math.max(0,Math.min(2,n|0));if(n===toneId)return;toneId=n;cache={};stop();}
 if(typeof document!=="undefined")document.addEventListener("visibilitychange",function(){if(!document.hidden)return;stop();if(ctx&&ctx.suspend)ctx.suspend();});var chk=null;function chkBuffer(){if(chk)return chk;var sr=ctx.sampleRate,len=Math.floor(sr*0.045),b=ctx.createBuffer(1,len,sr),d=b.getChannelData(0);var r=rng(0x51ed27),x=new Float64Array(len),i,peak=0;for(i=0;i<len;i++)x[i]=(r()*2-1)*Math.exp(-i/(sr*0.012));biquad(x,"peak",1800,1.2,9,sr);biquad(x,"lp",3500,0.7,0,sr);biquad(x,"hp",300,0.7,0,sr);for(i=0;i<len;i++)peak=Math.max(peak,Math.abs(x[i]));for(i=0;i<len;i++)d[i]=peak?x[i]/peak:0;chk=b;return b;}
 function strumAt(notes,when,dir,mute,vol){if(!level||!notes.length||!ensure())return false;var t0=when===null||when===undefined?ctx.currentTime+0.005:Math.max(when,ctx.currentTime);var list=dir==="u"?notes.slice(-4).reverse():notes.slice();var up=dir==="u",step=0.011*TONES[toneId].gap*(up?0.8:1),v=(vol===undefined?1:vol)*(up?0.7:1);playing.forEach(function(p){try{p.g.gain.cancelScheduledValues(t0);p.g.gain.setTargetAtTime(0,t0,mute?0.008:0.03);p.src.stop(t0+0.3);}catch(e){}
@@ -253,7 +253,9 @@ function click(when,accent,vol){if(!level||!ensure())return false;var t=Math.max
 function now(){return ctx?ctx.currentTime:null;}
 function start(){return!!ensure();}
 function latency(){if(!ctx)return{out:0,base:0};return{out:ctx.outputLatency||0,base:ctx.baseLatency||0};}
-return{strumAt:strumAt,click:click,now:now,start:start,latency:latency,play:play,stop:stop,setLevel:setLevel,level:function(){return level;},setTone:setTone,tone:function(){return toneId;}};})();
+function reset(){stop();try{if(ctx&&ctx.close){var p=ctx.close();if(p&&p.catch)p.catch(function(){});}}catch(e){}
+ctx=null;master=null;cache={};playing=[];}
+return{strumAt:strumAt,click:click,now:now,start:start,latency:latency,reset:reset,play:play,stop:stop,setLevel:setLevel,level:function(){return level;},setTone:setTone,tone:function(){return toneId;}};})();
 </script>
 <script data-src="src/rhythm.js">
 /* 吉他扫弦课 / Guitar Strum: the levels, the timeline and the judge. No DOM, no PAD, no audio, so
@@ -332,7 +334,7 @@ function paintGrid(el,lit){var bar=levelBar(cur),len=bar.length,cells=el.childre
 function learn(id){cur=Rhythm.lesson(id);if(micOn)micStop();if(screen!=="play"&&screen!=="result")bpm=sessionBpm[id]||cur.bpm;sessionBpm[id]=bpm;show("learn");$("lname").textContent=T(cur.zh,cur.en);var tip=T(cur.tipZh,cur.tipEn);if(cur.test)tip+=" "+T("混合：","Mixed: ")+cur.from.join(" ");$("tip").textContent=tip;$("chords").textContent=cur.chords.join("  ");setupGrid($("grid"),levelBar(cur));paintGrid($("grid"),-1);$("bpm").textContent=bpm;$("pass").textContent=T("过关 "+cur.pass+" BPM","Pass at "+cur.pass+" BPM");}
 $("slower").onclick=function(){bpm=Math.max(50,bpm-5);sessionBpm[cur.id]=bpm;$("bpm").textContent=bpm;};$("faster").onclick=function(){bpm=Math.min(140,bpm+5);sessionBpm[cur.id]=bpm;$("bpm").textContent=bpm;};$("demo").onclick=function(){run("demo");};$("go").onclick=function(){if(!save.cal)cal(true);else run("play");};$("guitar").onclick=function(){if(typeof PAD==="undefined"||!PAD.mic){$("tip").textContent=T("这台设备听不了麦克风。","No microphone here.");return;}
 micBegin(function(){if(!save.micCal)micCalStart();else run("mic");});};var events=[],next=0,timer=0,raf=0,mode=null,notes=[],judged=[],J=null,t0=0,endAt=0,playLen=8;var demoRand=Rhythm.rand(1986);var micOn=false,micLevel=0,micCal=false,micRun=false,micListen=null;var micQuiet=0,micOnsets=[],micTrace=[],micClicks=[],micTraceFrom=0,micHeardUntil=0;var calMicMode=false;function micStop(){micCal=false;micRun=false;micListen=null;micOn=false;try{if(typeof PAD!=="undefined"&&PAD.mic)PAD.mic.stop();}catch(e){}
-}
+Guitar.reset();}
 function micDenied(){micStop();var msg=T("没有麦克风权限，可以在设置里打开。","No microphone. Allow it in Settings.");if(screen==="learn")$("tip").textContent=msg;else if(screen==="micresult")$("madvice").textContent=msg;else $("calres").textContent=msg;}
 function micBegin(then){if(!Guitar.start()){$("tip").textContent=T("这台设备放不了声音。","No sound on this device.");return;}
 try{var p=PAD.mic.start();if(p&&p.then)p.then(function(v){if(v==="on"){micOn=true;then();}else micDenied();},micDenied);else if(p==="on"){micOn=true;then();}

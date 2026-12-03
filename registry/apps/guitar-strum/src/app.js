@@ -169,6 +169,8 @@
   function micStop() {
     micCal = false; micRun = false; micListen = null; micOn = false;
     try { if (typeof PAD !== "undefined" && PAD.mic) PAD.mic.stop(); } catch (e) {}
+    /* a context that played with the mic on keeps the iPhone on the earpiece: start the next sound on a new one */
+    Guitar.reset();
   }
   function micDenied() {
     micStop();
