@@ -184,8 +184,12 @@
     if (!Guitar.start()) { $("tip").textContent = T("这台设备放不了声音。", "No sound on this device."); return; }
     try {
       var p = PAD.mic.start();
-      if (p && p.then) p.then(function (v) { if (v === "on") { micOn = true; then(); } else micDenied(); }, micDenied);
-      else if (p === "on") { micOn = true; then(); }
+      /* Opening the mic moves iOS to the phone-call route, which can stop the app's audio clock for a moment
+         (decisions.md, 0.24.1-0.24.2: the runtime waits 200 ms and resumes its own). Do the same before listening,
+         or a frozen clock would stamp every reading with one time and no strum could ever be heard. */
+      var go = function () { micOn = true; setTimeout(function () { Guitar.start(); then(); }, 300); };
+      if (p && p.then) p.then(function (v) { if (v === "on") go(); else micDenied(); }, micDenied);
+      else if (p === "on") go();
       else micDenied();
     } catch (e) { micDenied(); }
   }
