@@ -32,7 +32,7 @@
   /* the tempo last used for each level in this session, so coming back to a level keeps the player's choice */
   var sessionBpm = {};
   function show(id) {
-    ["home", "learn", "play", "result", "cal", "metro"].forEach(function (s) { $(s).classList.toggle("open", s === id); });
+    ["home", "learn", "play", "result", "micresult", "cal", "metro"].forEach(function (s) { $(s).classList.toggle("open", s === id); });
     screen = id;
     guard(id === "play" || id === "cal");
   }
@@ -40,7 +40,9 @@
   function back() {
     stopRun();
     metroStop();
-    if (screen === "play" || screen === "result") learn(cur.id);
+    /* the microphone must never keep listening behind the learn or home screen */
+    if (micOn) micStop();
+    if (screen === "play" || screen === "result" || screen === "micresult") learn(cur.id);
     else if (screen === "learn" || screen === "cal" || screen === "metro") home();
     else PAD.exit();
   }
@@ -56,6 +58,7 @@
 
   /* ---- home: the path, one headed group per chapter ---- */
   function home() {
+    if (micOn) micStop();
     show("home");
     var list = $("lessons"), nextId = Rhythm.nextLevel(save.best);
     list.innerHTML = "";
@@ -125,6 +128,8 @@
   /* ---- learn: the bar on a grid, a demo, the tempo and the pass mark ---- */
   function learn(id) {
     cur = Rhythm.lesson(id);
+    /* coming back from a run or a result: the mic is already off; a stray one is put out here */
+    if (micOn) micStop();
     if (screen !== "play" && screen !== "result") bpm = sessionBpm[id] || cur.bpm;
     sessionBpm[id] = bpm;
     show("learn");
@@ -142,10 +147,46 @@
   $("faster").onclick = function () { bpm = Math.min(140, bpm + 5); sessionBpm[cur.id] = bpm; $("bpm").textContent = bpm; };
   $("demo").onclick = function () { run("demo"); };
   $("go").onclick = function () { if (!save.cal) cal(true); else run("play"); };
+  /* the real-guitar mode: the mic answers "on" only after the runtime's own permission dialog */
+  $("guitar").onclick = function () {
+    if (typeof PAD === "undefined" || !PAD.mic) {
+      $("tip").textContent = T("这台设备听不了麦克风。", "No microphone here.");
+      return;
+    }
+    micBegin(function () { if (!save.micCal) micCalStart(); else run("mic"); });
+  };
 
   /* ---- the scheduler: events are put on the audio clock 150 ms ahead, so stopping is immediate ---- */
   var events = [], next = 0, timer = 0, raf = 0, mode = null, notes = [], judged = [], J = null, t0 = 0, endAt = 0, playLen = 8;
   var demoRand = Rhythm.rand(1986);
+  /* ---- listening to a real guitar: the mic's coarse level against the same timeline ----
+     PAD.mic reports a level 0-1 in 1/32 steps, at most 20 times a second and only when it changed.
+     micOn is the hardware's state; micCal / micRun say which screen is listening, so a sound can
+     never be fed to a listener that no screen owns. */
+  var micOn = false, micLevel = 0, micCal = false, micRun = false, micListen = null;
+  var micQuiet = 0, micOnsets = [], micTrace = [], micClicks = [], micTraceFrom = 0, micHeardUntil = 0;
+  var calMicMode = false;
+  function micStop() {
+    micCal = false; micRun = false; micListen = null; micOn = false;
+    try { if (typeof PAD !== "undefined" && PAD.mic) PAD.mic.stop(); } catch (e) {}
+  }
+  function micDenied() {
+    micStop();
+    var msg = T("没有麦克风权限，可以在设置里打开。", "No microphone. Allow it in Settings.");
+    if (screen === "learn") $("tip").textContent = msg;
+    else if (screen === "micresult") $("madvice").textContent = msg;
+    else $("calres").textContent = msg;
+  }
+  /* Guitar first (run() and the calibration both need its clock), then the mic's own permission promise. */
+  function micBegin(then) {
+    if (!Guitar.start()) { $("tip").textContent = T("这台设备放不了声音。", "No sound on this device."); return; }
+    try {
+      var p = PAD.mic.start();
+      if (p && p.then) p.then(function (v) { if (v === "on") { micOn = true; then(); } else micDenied(); }, micDenied);
+      else if (p === "on") { micOn = true; then(); }
+      else micDenied();
+    } catch (e) { micDenied(); }
+  }
   function startSched(list) {
     events = list; next = 0;
     clearInterval(timer);
@@ -157,7 +198,8 @@
     if (now === null) return;
     while (next < events.length && events[next].t < now + 0.15) {
       var e = events[next++];
-      if (e.click) Guitar.click(e.t, e.accent, 0.8);
+      /* the mic run's clicks sit under the player's guitar, so they are softer than the screen mode's */
+      if (e.click) Guitar.click(e.t, e.accent, e.vol === undefined ? 0.8 : e.vol);
       else {
         var f = Rhythm.feel(e.slot, demoRand, e.len);
         Guitar.strumAt(Rhythm.voicing(e.chord), e.t + f.dt, e.dir, e.kind === "mute", 0.8 * f.vol);
@@ -187,13 +229,35 @@
     notes = Rhythm.timeline(cur, bpm, t0, bars);
     playLen = notes.length ? notes[0].len : 8;
     var list = clicks(t0 - beat * 4, 4 * (bars + 1), bpm);
+    if (m === "mic") {
+      /* the guitar is the player's own: no strum is scheduled, every click is softer, and the
+         count-in bar is also where the room's own level is measured */
+      list.forEach(function (e) { e.vol = 0.5; });
+      micCal = false;
+      micRun = true;
+      /* the last level is the bar's first reading: the mic only reports changes, so a steady room sends no more */
+      micQuiet = micLevel;
+      micOnsets = [];
+      micTrace = [];
+      micTraceFrom = t0 - beat * 4;
+      micListen = Rhythm.listener(playLen === 16 ? 15 / bpm : 30 / bpm);
+      micHeardUntil = 0;
+    }
     if (m === "demo") list = list.concat(notes.filter(function (n) { return n.kind !== "ghost"; }));
     list.sort(function (a, b) { return a.t - b.t; });
     startSched(list);
     endAt = t0 + bars * 4 * beat;
-    if (m === "play") {
-      judged = notes.filter(function (n) { return n.kind !== "ghost"; });
-      J = Rhythm.judge(judged, bpm);
+    if (m === "play" || m === "mic") {
+      if (m === "play") {
+        judged = notes.filter(function (n) { return n.kind !== "ghost"; });
+        J = Rhythm.judge(judged, bpm);
+        $("pad").style.display = ""; $("palm").style.display = ""; $("listen").classList.remove("on");
+      } else {
+        /* the strings and the palm strip belong to the screen mode; here the panel shows what the mic hears */
+        J = null; judged = [];
+        $("pad").style.display = "none"; $("palm").style.display = "none"; $("listen").classList.add("on");
+        $("lvl").style.width = "0%"; $("lword").textContent = "";
+      }
       show("play");
       $("pname").textContent = T(cur.zh, cur.en) + " · " + bpm;
       flash("", "");
@@ -213,6 +277,14 @@
       var slot = t >= t0 && t < endAt ? Math.floor((t - t0) / gap) % len : -1;
       paintGrid($("grid"), slot);
       if (t > endAt + 0.3) { stopRun(); paintGrid($("grid"), -1); return; }
+    } else if (mode === "mic") {
+      lane(t);
+      if (t < t0) $("count").textContent = String(Math.floor((t - (t0 - 4 * beat)) / beat) + 1);
+      else $("count").textContent = "";
+      /* the panel answers at reading speed, not at frame speed: a strum's word is cleared by its own deadline */
+      $("lvl").style.width = Math.round(micLevel * 100) + "%";
+      $("lword").textContent = Guitar.now() < micHeardUntil ? T("听到", "Heard") : "";
+      if (t > endAt + 0.3) { finishMic(); return; }
     } else {
       J.sweep(Guitar.now() - save.cal.offset).forEach(function (i) { judged[i].done = "miss"; flash(T("漏", "Miss"), ""); combo = 0; });
       lane(t);
@@ -245,7 +317,8 @@
       lx.fillText(Rhythm.count(n.slot, n.len), x, LH - 4);
       if (n.kind === "ghost") { lx.fillRect(Math.round(x) - 2, mid - 2, 4, 4); return; }
       var done = n.done;
-      lx.fillStyle = done ? (done === "miss" ? DARK : PAPER) : INK;
+      /* a mic run has no tap grades: a strum the mic heard is shown in the paper tone, like a hit */
+      lx.fillStyle = done ? (done === "miss" ? DARK : PAPER) : n.heard ? PAPER : INK;
       /* 1-4 has no arrows: the count itself sits where the stroke would be, as it does on the learn grid */
       if (cur && cur.countsOnly) {
         lx.font = "18px monospace";
@@ -338,6 +411,178 @@
     } else if (e.key === " " || e.key === "x") { hit(t, "mute", null); e.preventDefault(); }
   });
 
+  /* ---- the mic's readings: calibration and the real-guitar run ---- */
+  /* A reading only comes when the level changed, so the same attack may be two or three readings;
+     Rhythm.listener's refractory is what makes it one onset. Every reading is kept for the trace. */
+  function markHeard(t) {
+    var gap = notes.length > 1 ? notes[1].t - notes[0].t : 0.4, w = Math.min(0.15, gap * 0.45);
+    var best = null, bd = Infinity;
+    notes.forEach(function (n) {
+      if (n.kind !== "strum" || n.heard) return;
+      var d = Math.abs(t - n.t);
+      if (d <= w && d < bd) { bd = d; best = n; }
+    });
+    if (best) best.heard = true;
+    var s = Rhythm.micJudge(notes, micOnsets);
+    if (s) $("bar").style.width = Math.round(100 * s.rate) + "%";
+  }
+  function micCalStart() {
+    if (!Guitar.start()) { $("tip").textContent = T("这台设备放不了声音。", "No sound on this device."); return; }
+    stopRun();
+    calMicMode = true;
+    micCal = false; micRun = false; micListen = null;
+    micQuiet = 0; micOnsets = []; micTrace = []; micClicks = [];
+    show("cal");
+    $("calmsg").textContent = T("先别弹，听 4 下；然后跟着“嗒”在琴上扫 8 下（空弦或 Em 都行）。戴耳机更准。",
+      "Listen to 4 clicks, then strum with the next 8 (open strings or Em). Headphones work best.");
+    $("calres").textContent = save.micCal ? T("现在：", "Now: ") + fmt(save.micCal.offset) : "";
+    $("caltap").style.display = "none";
+    $("calmic").style.display = "flex";
+    $("callvl").style.width = "0%";
+    dots(0);
+    $("calgo").style.display = "";
+    $("calgo").textContent = T("开始", "Start");
+  }
+  /* twelve clicks at 90: the first four measure the room (the speaker's own click included), the rest are the strums */
+  function micCalGo() {
+    if (!Guitar.start()) return;
+    $("calgo").style.display = "none";
+    micCal = true; micRun = false; micListen = Rhythm.listener(60 / 90);
+    micOnsets = []; micTrace = []; micQuiet = micLevel;
+    dots(0);
+    var beat = 60 / 90, from = Guitar.now() + 0.4;
+    micClicks = [];
+    for (var i = 0; i < 12; i++) micClicks.push(from + i * beat);
+    micTraceFrom = micClicks[0];
+    startSched(micClicks.map(function (t, i) { return { t: t, click: true, accent: i === 0, vol: 0.8 }; }));
+    setTimeout(micCalEnd, (0.4 + 11 * beat + 0.6) * 1000);
+  }
+  function micCalEnd() {
+    if (!micCal) return;
+    micCal = false; micListen = null;
+    clearInterval(timer); timer = 0;
+    var r = Rhythm.calibrate(micClicks.slice(4), micOnsets);
+    $("calgo").style.display = "";
+    if (!r) { $("calres").textContent = T("没听清，再来一次。", "Couldn't hear enough. Again."); return; }
+    if (r.spread > 0.2) { $("calres").textContent = T("忽快忽慢，再来一次。", "Too uneven. Again."); return; }
+    save.micCal = { offset: r.offset, spread: r.spread };
+    store();
+    $("calres").textContent = T("麦克风延迟 ", "Mic delay ") + fmt(r.offset);
+    /* straight into the run, unless the player has already left the calibration screen */
+    setTimeout(function () { if (screen === "cal" && !micCal && micOn) run("mic"); }, 900);
+  }
+  function finishMic() {
+    var s = Rhythm.micJudge(notes, micOnsets) ||
+      { hits: 0, total: 0, extra: 0, stars: 0, meanMs: 0, worstSlot: -1, rate: 0 };
+    stopRun();
+    micStop();
+    show("micresult");
+    $("mstars").textContent = stars(s.stars);
+    $("mheard").textContent = T("听到 " + s.hits + " / " + s.total + " 下", "Heard " + s.hits + " of " + s.total);
+    $("mextra").style.display = s.extra > 0 ? "" : "none";
+    $("mextra").textContent = s.extra > 0 ? T("多了 " + s.extra + " 下", s.extra + " extra") : "";
+    var lean = !s.hits ? T("一下都没听到", "Nothing heard") :
+      Math.abs(s.meanMs) < 30 ? T("快慢正好", "Right in time") :
+      s.meanMs < 0 ? T("偏早 ", "A little early, ") + (-s.meanMs) + " ms" :
+      T("偏晚 ", "A little late, ") + s.meanMs + " ms";
+    var worst = s.worstSlot >= 0 ? T("“" + Rhythm.count(s.worstSlot, playLen) + "”那一下最常出错。",
+      "Most slips on \"" + Rhythm.count(s.worstSlot, playLen) + "\".") : "";
+    $("madvice").textContent = lean + T("。", ". ") + worst;
+
+    /* the same save rule as the screen mode: only a starred run at the pass tempo is kept */
+    var follow = null, wasOpen = false;
+    Rhythm.LEVELS.forEach(function (ls, i) { if (ls.id === cur.id) follow = Rhythm.LEVELS[i + 1] || null; });
+    wasOpen = follow ? Rhythm.unlocked(save.best, follow.id) : false;
+    var ok = Rhythm.passed(cur, bpm, s.stars);
+    if (ok) {
+      var b = save.best[cur.id];
+      if (!b || s.stars > b.stars || (s.stars === b.stars && bpm > b.bpm)) { save.best[cur.id] = { stars: s.stars, bpm: bpm }; store(); }
+    }
+    var unlockId = follow && !wasOpen && Rhythm.unlocked(save.best, follow.id) ? follow.id : null;
+    $("mpassline").textContent = ok ? (unlockId ? T("解锁 " + unlockId, "Unlocked " + unlockId) : "") :
+      (bpm < cur.pass ? T("到 " + cur.pass + " BPM 才算过关", "Counts from " + cur.pass + " BPM") : "");
+    $("mnext").style.display = unlockId ? "" : "none";
+    $("mfaster").style.display = unlockId ? "none" : "";
+    if (unlockId) $("mnext").onclick = function () { learn(unlockId); };
+    drawTrace();
+  }
+  /* the trace: the count-in bar and the run across x, the level up y, a tick per asked strum, a
+     shorter tick per chuck, and a square per onset where the judge puts it (already offset-corrected) */
+  function drawTrace() {
+    var cv = $("mtrace"), ctx = cv.getContext("2d");
+    var w = cv.clientWidth || 300, h = cv.clientHeight || 84, dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = MID; ctx.fillRect(0, 0, w, h);
+    var t1 = micTraceFrom, t2 = endAt;
+    if (!(t2 > t1)) t2 = t1 + 1;
+    function xof(t) { return (t - t1) / (t2 - t1) * w; }
+    var prev = 0, v = 0, i, p, x;
+    ctx.fillStyle = DARK;
+    for (i = 0; i < micTrace.length; i++) {
+      p = micTrace[i];
+      if (p.t < t1) continue;
+      if (p.t > t2) break;
+      x = Math.max(0, Math.min(w, xof(p.t)));
+      if (x > prev) { ctx.fillRect(prev, h - v * h, x - prev, v * h); prev = x; }
+      v = Math.max(0, Math.min(1, p.v));
+    }
+    if (prev < w) ctx.fillRect(prev, h - v * h, w - prev, v * h);
+    var len = notes.length ? notes[0].len : 8;
+    notes.forEach(function (n) {
+      var nx = xof(n.t);
+      if (nx < 0 || nx > w) return;
+      if (n.kind === "strum" && !(len === 16 && n.slot % 2)) {
+        ctx.fillStyle = INK;
+        ctx.fillRect(Math.round(nx), 0, n.heard ? 3 : 1, h);
+      } else if (n.kind === "mute") {
+        ctx.fillStyle = DARK;
+        ctx.fillRect(Math.round(nx), Math.round(h * 0.45), 1, Math.round(h * 0.55));
+      }
+    });
+    ctx.fillStyle = PAPER;
+    micOnsets.forEach(function (t) {
+      var ox = xof(t);
+      if (ox < 0 || ox > w) return;
+      ctx.fillRect(Math.round(ox) - 2, h - 5, 4, 4);
+    });
+  }
+  if (typeof PAD !== "undefined" && PAD.on) PAD.on("sound", function (s) {
+    if (!s || typeof s.level !== "number") return;
+    micLevel = s.level;
+    /* the bars follow every reading, not the frame: the calibration screen has no run loop of its own */
+    if (calMicMode) $("callvl").style.width = Math.round(micLevel * 100) + "%";
+    if (micRun) $("lvl").style.width = Math.round(micLevel * 100) + "%";
+    var t = Guitar.now();
+    if (t === null) return;
+    if (micCal) {
+      if (!micClicks.length || t < micClicks[0] - 0.05) return;
+      micTrace.push({ t: t, v: micLevel });
+      /* the quiet clicks are fed too, so the listener starts the strums with the room's level as its base */
+      var early = t < micClicks[4];
+      if (early && micLevel > micQuiet) micQuiet = micLevel;
+      var on = micListen ? micListen.feed(t, micLevel) : null;
+      if (early) return;
+      /* the speaker's click sits at the room's own level (quiet); only a louder strum counts */
+      if (on !== null && on >= micClicks[4] && on <= micClicks[11] + 0.3 && micLevel >= micQuiet + 2 / 32) {
+        micOnsets.push(on);
+        dots(Math.min(micOnsets.length, 8));
+      }
+    } else if (micRun) {
+      if (t < micTraceFrom) return;
+      /* the trace is drawn on the timeline's clock, as the onsets are: moved by the mic's calibration */
+      micTrace.push({ t: t - (save.micCal ? save.micCal.offset : 0), v: micLevel });
+      if (t < t0) { if (micLevel > micQuiet) micQuiet = micLevel; }
+      var on2 = micListen ? micListen.feed(t, micLevel) : null;
+      if (t < t0 || on2 === null) return;
+      if (micLevel < Math.max(micQuiet + 2 / 32, Rhythm.MIC.floor)) return;
+      var ct = on2 - (save.micCal ? save.micCal.offset : 0);
+      micOnsets.push(ct);
+      markHeard(ct);
+      micHeardUntil = Guitar.now() + 0.15;
+    }
+  });
+
   /* ---- result ---- */
   function finish() {
     var s = J.summary();
@@ -382,23 +627,37 @@
   }
   $("again").onclick = function () { run("play"); };
   $("faster2").onclick = function () { bpm = Math.min(140, bpm + 5); sessionBpm[cur.id] = bpm; run("play"); };
+  /* the mic result's foot: the mic was stopped on the way in, so every one of these starts it again */
+  $("magain").onclick = function () { micBegin(function () { run("mic"); }); };
+  $("mfaster").onclick = function () {
+    bpm = Math.min(140, bpm + 5); sessionBpm[cur.id] = bpm;
+    micBegin(function () { run("mic"); });
+  };
+  $("recal").onclick = function () { micBegin(micCalStart); };
 
   /* ---- calibration: eight clicks at 90, tap with each; the first two are warm-up ---- */
   var calClicks = [], calTaps = [], calOn = false, calThen = false;
   function cal(thenPlay) {
     stopRun();
+    calMicMode = false;
+    micCal = false; micListen = null;
     calThen = !!thenPlay;
     show("cal");
     $("calmsg").textContent = T("跟着“嗒”在下面点 8 下。练习时戴耳机，就戴着校准。", "Tap with the click 8 times, with the headphones you play in.");
     $("calres").textContent = save.cal ? T("现在：", "Now: ") + fmt(save.cal.offset) : "";
+    $("caltap").style.display = "";
+    $("calmic").style.display = "none";
     dots(0);
     $("calgo").style.display = "";
+    $("calgo").textContent = T("开始", "Start");
   }
   function dots(n) {
     var d = $("dots"); d.innerHTML = "";
     for (var i = 0; i < 8; i++) { var s = document.createElement("span"); if (i < n) s.className = "on"; d.appendChild(s); }
   }
   $("calgo").onclick = function () {
+    /* a hidden page puts the mic out; Start brings it back rather than listening to nothing */
+    if (calMicMode) { if (micOn) micCalGo(); else micBegin(micCalGo); return; }
     if (!Guitar.start()) return;
     $("calgo").style.display = "none";
     calTaps = []; calOn = true;
@@ -537,7 +796,10 @@
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) return;
     metroStop();
+    /* a hidden page stops everything, the microphone included, and a half-heard run is abandoned */
+    if (micOn) micStop();
     if (mode) { stopRun(); if (screen === "play") learn(cur.id); }
+    else if (screen === "cal" && calMicMode) { micCal = false; micListen = null; $("calgo").style.display = ""; }
   });
 
   home();

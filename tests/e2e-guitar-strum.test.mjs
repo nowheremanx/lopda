@@ -86,6 +86,17 @@ async function shot(frame, name) {
   await el.screenshot({ path: join(process.env.SHOTS, name + ".png") });
 }
 
+/* dev.html's fake mic: the slider is read every 100 ms and a changed level is posted to the app.
+   Setting the value is enough; there is no need to dispatch input for the sound loop to see it. */
+async function setMic(p, value) {
+  await p.evaluate((v) => { document.getElementById("miclevel").value = String(v); }, value);
+}
+const wall = () => Date.now();
+async function until(when) {
+  const wait = when - wall();
+  if (wait > 0) await sleep(wait);
+}
+
 /* every open screen fits: no scrolling page, every visible button at least 31 px tall */
 async function fits(frame, what) {
   const r = await frame.evaluate(() => {
@@ -237,3 +248,111 @@ for (const lang of ["zh", "en"]) {
     assert.deepEqual(errors, []);
   });
 }
+
+/* the real-guitar prototype: 2-2 is open, its Guitar button starts a mic calibration, the fake mic's
+   level is driven on the clicks (quiet for four, a strum level for eight), and then on 2-2's strum slots
+   through the run; the result must show what was heard and the harness must report the mic off again. */
+for (const lang of ["zh", "en"]) {
+  test(`guitar-strum (${lang}): mic calibration, a real-guitar run and the heard trace`, { skip, timeout: 120000 }, async (t) => {
+    const { p, frame, errors } = await open(t, lang, seeded("2-1"));
+    await frame.waitForFunction(() => {
+      const b = document.querySelector('#lessons .lesson[data-id="2-2"]');
+      return b && !b.disabled;
+    });
+    await frame.locator('#lessons .lesson[data-id="2-2"]').click();
+    await frame.waitForSelector("#learn.open");
+    assert.equal(await frame.locator("#learn .foot button").count(), 3, "Listen, On screen, Guitar");
+    assert.match(await frame.locator("#guitar").textContent(), /真琴练|Guitar/);
+    await fits(frame, "learn with the guitar foot");
+    const bpm = parseInt(await frame.locator("#bpm").textContent(), 10);
+
+    /* a room level below the mic's floor, then silence until the clicks begin */
+    await setMic(p, 3 / 32);
+    await frame.locator("#guitar").click();
+    await frame.waitForSelector("#cal.open");
+    assert.equal(await frame.locator("#caltap").isVisible(), false, "the tap pad is hidden in mic mode");
+    assert.equal(await frame.locator("#calmic").isVisible(), true, "the live level bar shows");
+    await fits(frame, "mic calibration");
+
+    await frame.locator("#calgo").click();
+    const start = wall(), beat = 60 / 90;
+    /* clicks 1-4 measure the room; a small pulse makes the harness send a reading at each */
+    for (let i = 0; i < 4; i++) {
+      await until(start + 400 + i * beat * 1000 + 60);
+      await setMic(p, 4 / 32);
+      await sleep(120);
+      await setMic(p, 3 / 32);
+    }
+    /* clicks 5-12: a strum on each */
+    for (let i = 4; i < 12; i++) {
+      await until(start + 400 + i * beat * 1000 + 100);
+      await setMic(p, 0.75);
+      await sleep(150);
+      await setMic(p, 3 / 32);
+    }
+    await frame.waitForSelector("#play.open", { timeout: 30000 });
+    const saved = await p.evaluate(() => {
+      try { return JSON.parse(localStorage.getItem("lopda-dev:guitar-strum")); } catch (e) { return null; }
+    });
+    assert.ok(saved && saved.strum && saved.strum.micCal, "the mic calibration is stored");
+    assert.equal(typeof saved.strum.micCal.offset, "number");
+
+    /* drive the fake mic on each strum slot of 2-2 ("D-DU-UDU", four bars) */
+    const anchor = await frame.evaluate(() => ({ t: Guitar.now(), w: Date.now() }));
+    const runBeat = 60 / bpm, gap = 30 / bpm;
+    const t0 = anchor.t + 0.35 + 4 * runBeat;
+    const bar = "D-DU-UDU";
+    for (let b = 0; b < 4; b++) {
+      for (let s = 0; s < bar.length; s++) {
+        if (bar[s] === "-") continue;
+        await until(anchor.w + (t0 + (b * 8 + s) * gap - anchor.t) * 1000 + 40);
+        await setMic(p, 0.75);
+        await sleep(110);
+        await setMic(p, 3 / 32);
+      }
+    }
+    await frame.waitForSelector("#micresult.open", { timeout: 30000 });
+    await fits(frame, "mic result");
+    assert.match(await frame.locator("#mstars").textContent(), /^[★☆]{3}$/);
+    assert.match(await frame.locator("#mheard").textContent(), /听到|Heard/);
+    assert.equal(await frame.locator("#mtrace").count(), 1);
+    const trace = await frame.evaluate(() => {
+      const c = document.querySelector("#mtrace"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let painted = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] !== 125 || d[i + 1] !== 138 || d[i + 2] !== 88) painted++;
+      return { w: c.clientWidth, h: c.clientHeight, painted };
+    });
+    assert.ok(trace.w > 250, `trace is full width (${trace.w})`);
+    assert.ok(trace.h >= 70, `trace is about 90 px tall (${trace.h})`);
+    assert.ok(trace.painted > 0, "the trace has something drawn on it");
+    const low = await frame.evaluate(() => Math.max(...[...document.querySelectorAll("#micresult button")]
+      .filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().bottom)));
+    assert.ok(low <= 359, `lowest mic-result button at ${low}`);
+    await shot(frame, `${lang}-9-mic-result`);
+
+    /* at the result the microphone is off again */
+    await p.waitForFunction(() => document.getElementById("sensestate").textContent.includes("mic off"), null, { timeout: 5000 });
+    await frame.locator("#micresult .top [data-back]").click();
+    await frame.waitForSelector("#learn.open");
+    assert.deepEqual(errors, []);
+  });
+}
+
+test("guitar-strum: a stored micCal takes #guitar straight into the run", { skip, timeout: 40000 }, async (t) => {
+  const seed = seeded("2-1");
+  seed.micCal = { offset: 0.05, spread: 0.03 };
+  const { p, frame, errors } = await open(t, "zh", seed);
+  await frame.waitForFunction(() => {
+    const b = document.querySelector('#lessons .lesson[data-id="2-2"]');
+    return b && !b.disabled;
+  });
+  await frame.locator('#lessons .lesson[data-id="2-2"]').click();
+  await frame.locator("#guitar").click();
+  await frame.waitForSelector("#play.open", { timeout: 15000 });
+  assert.equal(await frame.locator("#cal.open").count(), 0, "no calibration screen");
+  await p.waitForFunction(() => document.getElementById("sensestate").textContent.includes("mic on"), null, { timeout: 5000 });
+  await frame.locator("#play .top [data-back]").click();
+  await frame.waitForSelector("#learn.open");
+  await p.waitForFunction(() => document.getElementById("sensestate").textContent.includes("mic off"), null, { timeout: 5000 });
+  assert.deepEqual(errors, []);
+});
