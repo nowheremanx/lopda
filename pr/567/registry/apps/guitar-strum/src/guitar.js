@@ -309,7 +309,9 @@ var Guitar = (function () {
     if (!level || !notes.length || !ensure()) return false;
     var t0 = when === null || when === undefined ? ctx.currentTime + 0.005 : Math.max(when, ctx.currentTime);
     var list = dir === "u" ? notes.slice(-4).reverse() : notes.slice();
-    var step = 0.011 * TONES[toneId].gap, v = vol === undefined ? 1 : vol;
+    /* an up stroke is lighter and quicker than a down stroke: the pick meets the thin strings first, catches three or
+       four of them and rarely digs in (sample libraries record the two strokes apart for this reason) */
+    var up = dir === "u", step = 0.011 * TONES[toneId].gap * (up ? 0.8 : 1), v = (vol === undefined ? 1 : vol) * (up ? 0.7 : 1);
     /* damp what rings, just before this stroke's first string */
     playing.forEach(function (p) {
       try { p.g.gain.cancelScheduledValues(t0); p.g.gain.setTargetAtTime(0, t0, mute ? 0.008 : 0.03); p.src.stop(t0 + 0.3); } catch (e) {}

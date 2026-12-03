@@ -26,11 +26,12 @@ This file says where things are and what must not break. Why things are the way 
 | `src/draw.js` | The four pictures as tone buffers (0 ink, 1 dark, 2 mid, 3 paper), their hit tests, and `paint` onto a canvas | yes, except `paint` |
 | `src/guitar.js` | The Karplus-Strong string and the strum, with the app's own AudioContext | no |
 | `src/progs.js` | The progressions table, its why-it-works notes and each card's real-world notes; `forChord` finds and spells the ones a chord is in | yes |
+| `src/metro.js` | The practice page's metronome: where each beat falls (count-in, the card's bars, laps), the tempo marks, and the runner that puts clicks on the audio clock ahead of time | yes |
 | `src/scales.js` | The improv view's scales per quality, the four kinds of note, picking the mode from a key | yes |
 | `src/app.js` | Screens, keys, the save | no |
 
-The load order in `index.html` matters: chords, draw, guitar, progs, scales, app. The later files use the earlier
-ones' globals (`Chords`, `Draw`, `Guitar`, `Progs`, `Scales`).
+The load order in `index.html` matters: chords, draw, guitar, progs, scales, metro, app. The later files use the earlier
+ones' globals (`Chords`, `Draw`, `Guitar`, `Progs`, `Scales`, `Metro`).
 
 ## The main screen
 
@@ -169,8 +170,8 @@ screen on the voicing it was played with, and the key's spelling follows. After 
 same): it reopens the same cards, tonic filter and scroll, with the original chord back on the main screen; 进行 still opens the new chord’s own progressions. A real
 chord, capo or 指型 change clears this one-level return, so it never points at a different board (1.5.2).
 
-Each card's 听 / Play row also has a 指法 / Shapes button: it opens an overview of every chord in that card, each on the
-voicing Play uses (1.6.0, below).
+Each card's 听 / Play row also has a 练习 / Practice button: it opens an overview of every chord in that card, each on the
+voicing Play uses (1.6.0), with a metronome under it (1.9.0, below).
 
 The progressions header has one compact 44 px filter button (`#gfilter`, 主和弦 / Tonic); there is no separate row, and
 the title keeps `flex:1`, so it takes the whole width whenever the button hides. All cards show by default;
@@ -205,18 +206,31 @@ choice is common or worth trying, never "correct".
 The optional 6–8 extra cards in #529 are deferred; adding them later means appending to `LIST` with `why` and `use`, and
 leaves the 32 cards, the default list and the hash `2099df65` alone.
 
-### The shapes overview (1.6.0)
+### The practice page: shapes overview (1.6.0) and metronome (1.9.0)
 
-A card's 指法 / Shapes button opens `#progshapes`, a full-screen scrolling two-column grid with one cell per chord, in card
+A card's 练习 / Practice button (指法 / Shapes before 1.9.0) opens `#progshapes`, a full-screen scrolling two-column grid with one cell per chord, in card
 order: the chord's name, its Roman numeral and a 104 x 104 box of the exact voicing the card's Play uses. That is
 `voicingFor(r, i)`, the same call behind the sound, so the box and the strum are one hand; the box's root is the shape's
 root below the capo, as `Draw.box` always takes it, while the subtitle names the real key and adds `变调夹 n` (15.2).
 The chord the card came from is underlined. A tap on a cell closes the overview and runs the same `jumpTo` as a chip, so
 the 1.5.2 返回 (or B) reopens the same cards, filter and scroll; the overview is closed first so it cannot sit above the
-main screen. Four-chord cards are 2 x 2 and fit at 331 x 473; an eight-chord card scrolls. A chord with no shape is drawn
+main screen. Four-chord cards are 2 x 2 and fit at 331 x 473 with the metronome under them (name and numeral share a
+line since 1.9.0 to make the room); an eight-chord card scrolls. A chord with no shape is drawn
 disabled with `这个和弦没有按法`. B closes the overview before it closes the progressions; there is no other key. The tab
 (六线谱) view in #527 is **not wanted for now**: the owner (2026-11-29) accepted the box overview for progressions;
 tab, with a switch to a five-line staff, is deferred until future improv-lick examples (docs/design/chord-book.md 18.5).
+
+The metronome (1.9.0, `src/metro.js`, docs/design/chord-book.md 22): four beat squares in the header (the bar's first
+bigger), the lap at the end of the card's line, and `−` / tempo / `+` / 开始 (Start) at the foot. Start counts one bar
+in (预备 4 3 2 1, the first chord already framed to hold, no dashed frame yet), then the card's chords light in turn for their `p.bars` (four beats a bar, 4/4 for every card), looping, with
+第 n 遍 / Lap n: the chord sounding has a thick frame and its name reversed, the next one a dashed frame, and the grid
+scrolls to it. The tempo steps along a mechanical metronome's marks, 40 to 160 (`Metro.TEMPI`), default 72; − and +
+repeat while held, ← ↓ and → ↑ do the same, A starts and stops, B leaves (and stops). It is saved as `set.bpm`. While it
+runs a tap on a cell strums that chord and stays; stopped, a tap opens it as before. The clicks are scheduled on the
+AudioContext's clock about 0.12 s ahead (`Metro.Runner`), so a slow timer never moves a beat; the screen follows each
+beat as its time comes. The click (`Guitar.click`) is a soft wood block: two sines, 880 Hz on beat one and 660 Hz on the
+others, 2 ms in and a 20 ms fall, through the guitar's master, so the 声音 switch sets it and Off is silent (the squares
+still move). A hidden page, Back or B stops it, and it never restarts by itself; the phone's silent switch silences it.
 
 ### Rules the screen depends on
 
