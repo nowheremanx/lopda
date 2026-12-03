@@ -11,6 +11,7 @@ vm.runInContext(read("registry/apps/chord-book/src/chords.js"), ctx, { filename:
 vm.runInContext(read("registry/apps/chord-book/src/draw.js"), ctx, { filename: "draw.js" });
 vm.runInContext(read("registry/apps/chord-book/src/progs.js"), ctx, { filename: "progs.js" });
 vm.runInContext(read("registry/apps/chord-book/src/scales.js"), ctx, { filename: "scales.js" });
+vm.runInContext(read("registry/apps/chord-book/src/metro.js"), ctx, { filename: "metro.js" });
 const C = ctx.Chords;
 const P = ctx.Progs;
 const D = ctx.Draw;
@@ -1207,4 +1208,68 @@ test("chord-book 1.7.0: chord tones are spelled from the root's letter, never a 
   assert.equal(spelled("C/Bb"), "Bb C E G", "a slash bass keeps the plain name");
   assert.equal(spelled("F#7", "Gb"), "Gb Bb Db Fb", "a progression's Gb spells its own tones");
   assert.equal(C.spell("C", "", 6), "F#", "no degree: the plain name");
+});
+
+test("chord-book 1.9.0: the metronome counts one bar in, then the card's chords for their bars, looping", () => {
+  const M = ctx.Metro;
+  const at = (n, bars) => { const w = M.at(n, bars); return [w.count, w.beat, w.chord, w.next, w.lap]; };
+  assert.deepEqual(at(0, [1, 1]), [true, 0, -1, 0, 0]);
+  assert.deepEqual(at(3, [1, 1]), [true, 3, -1, 0, 0]);
+  assert.deepEqual(at(4, [1, 1]), [false, 0, 0, 1, 1], "the first chord on the first beat after the count-in");
+  assert.deepEqual(at(8, [1, 1]), [false, 0, 1, 0, 1]);
+  assert.deepEqual(at(12, [1, 1]), [false, 0, 0, 1, 2], "it loops, and the lap goes up");
+  /* the twelve-bar blues' first chord holds four bars */
+  assert.deepEqual(at(4 + 15, [4, 2, 2]), [false, 3, 0, 1, 1]);
+  assert.deepEqual(at(4 + 16, [4, 2, 2]), [false, 0, 1, 2, 1]);
+  assert.deepEqual(at(4 + 31, [4, 2, 2]), [false, 3, 2, 0, 1]);
+  assert.deepEqual(at(4 + 32, [4, 2, 2]), [false, 0, 0, 1, 2]);
+  assert.deepEqual(at(4, [undefined, 1]), [false, 0, 0, 1, 1], "a missing bar count is one bar");
+});
+
+test("chord-book 1.9.0: the tempo steps along a mechanical metronome's marks, 40 to 160", () => {
+  const M = ctx.Metro;
+  assert.equal(M.DEFAULT, 72);
+  assert.ok(M.valid(72) && !M.valid(73) && !M.valid("72"));
+  assert.equal(M.step(72, 1), 76);
+  assert.equal(M.step(72, -1), 69);
+  assert.equal(M.step(160, 1), 160, "the top stays");
+  assert.equal(M.step(40, -1), 40, "the bottom stays");
+  assert.equal(M.step(73, 1), 76, "off the list goes to the nearest mark up");
+  for (let i = 1; i < M.TEMPI.length; i++) assert.ok(M.TEMPI[i] > M.TEMPI[i - 1]);
+});
+
+test("chord-book 1.9.0: the runner puts each click on the clock ahead of time and tells the screen when it comes", () => {
+  const M = ctx.Metro;
+  let now = 10, timers = [], clicks = [], beats = [], bpm = 120;
+  const r = M.Runner({
+    now: () => now, click: (t, a) => clicks.push([+t.toFixed(4), a]), bpm: () => bpm, onBeat: (n) => beats.push(n),
+    setTimeout: (fn) => { timers.push(fn); return timers.length; }, clearTimeout: () => {}
+  });
+  const run = (until) => { while (now < until) { now = +(now + 0.025).toFixed(4); const fn = timers.shift(); if (fn) fn(); } };
+  r.start();
+  assert.deepEqual(clicks, [[10.1, true]], "beat one, accented, is on the clock at once, 0.1 s out");
+  run(10.05);
+  assert.deepEqual(beats, [], "the screen waits for the click's own time");
+  run(10.125);
+  assert.deepEqual(beats, [0]);
+  run(12.2);
+  assert.deepEqual(clicks.map((c) => c[0]), [10.1, 10.6, 11.1, 11.6, 12.1, 12.6].filter((t) => t < 12.2 + 0.12 + 1e-9));
+  assert.deepEqual(clicks.map((c) => c[1]).slice(0, 5), [true, false, false, false, true], "every fourth is accented");
+  assert.deepEqual(beats, [0, 1, 2, 3, 4]);
+  bpm = 60;
+  const last = clicks[clicks.length - 1][0];
+  run(14);
+  const later = clicks.map((c) => c[0]).filter((t) => t > last);
+  assert.ok(Math.abs(later[0] - last - 1) < 1e-6, "a new tempo takes effect from the next beat");
+  /* a timer two seconds late: no burst of past beats, the next one just after now */
+  const before = clicks.length, nb = beats.length;
+  now = 16; timers.shift()();
+  assert.equal(clicks.length, before + 1, "one click, not a burst");
+  assert.ok(clicks[clicks.length - 1][0] >= 16, "and it is not in the past");
+  r.stop();
+  const n = clicks.length;
+  timers.length = 0;
+  run(18);
+  assert.equal(clicks.length, n, "nothing after stop");
+  assert.equal(r.running(), false);
 });

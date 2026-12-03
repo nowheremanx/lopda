@@ -15,7 +15,8 @@
     capo: "Capo", sounds: "sounds {c}", shapes: "Shapes", jazz: "Jazz",
     progs: "Progs", backProgs: "Back", progTitle: "Progressions with {c}", keyMaj: "{k} major", keyMin: "{k} minor", play: "Play", stopIt: "Stop",
     useTitle: "In use", where: "Where", feel: "Feel", how: "How",
-    fingerings: "Shapes", tonicShort: "Tonic", allCards: "All",
+    fingerings: "Practice", tonicShort: "Tonic", allCards: "All",
+    start: "Start", bpm: "BPM", countIn: "Count-in", lap: "Lap {n}", slower: "Slower", faster: "Faster",
     role: "{c} is {rn} here", spelled: "{c} is written {s} in this key: {rn}", loose: "{c} without its bass: {rn}",
     legend: "■ root ● chord ○ tension × avoid", inKey: "Picked for {k} plus this chord's notes. ",
     noVoicing: "No voicing for this chord"
@@ -30,7 +31,8 @@
     capo: "变调夹", sounds: "实际 {c}", shapes: "指型", jazz: "爵士",
     progs: "进行", backProgs: "返回", progTitle: "{c} 的和弦进行", keyMaj: "{k} 大调", keyMin: "{k} 小调", play: "听", stopIt: "停",
     useTitle: "现实用法", where: "场景", feel: "感觉", how: "怎么弹",
-    fingerings: "指法", tonicShort: "主和弦", allCards: "全部",
+    fingerings: "练习", tonicShort: "主和弦", allCards: "全部",
+    start: "开始", bpm: "拍 / 分", countIn: "预备", lap: "第 {n} 遍", slower: "慢一点", faster: "快一点",
     role: "{c} 在这里是 {rn}", spelled: "{c} 在这个调里写作 {s}，是 {rn}", loose: "按不带低音的 {c} 算，是 {rn}",
     legend: "■ 根音 ● 和弦音 ○ 延伸音 × 避免音", inKey: "按 {k}和这个和弦的音选的。",
     noVoicing: "这个和弦没有按法"
@@ -79,7 +81,8 @@
       ["Roman numerals", "I (or i) is the tonic, ii, IV and V are degrees; the 6 in V6 / I6 is the first inversion (third in the bass), 6/4 the second (fifth in the bass)."],
       ["Tonic", "keeps only the cards where this chord is I (or i) in its key; the button sits in the progressions header, and every visit starts with all of them."],
       ["Play", "one chord a bar; tap again to stop. A chord chip opens it; the header's Back returns to the same cards, filter and scroll."],
-      ["Shapes", "each card's Shapes button shows every chord's shape in that card; a tap opens it, and Back returns to the same card."],
+      ["Practice", "each card's Practice page shows every chord's shape in that card; a tap opens it, and Back returns to the same card."],
+      ["Metronome", "Start counts one bar in, then lights the card's chords bar by bar and loops; - / + set the tempo (40-160). While it runs a tap strums that chord. The phone's silent switch silences it; the squares still keep the beat."],
       ["In use", "each card's In use page gives where it is common, how it feels and how to play it; no songs are named."]
     ] },
     { h: "Finder", rows: [
@@ -140,7 +143,8 @@
       ["罗马数字", "I（或 i）是主和弦，ii、IV、V 是级数；V6 / I6 的 6 是第一转位（三音在低音），6/4 是第二转位（五音在低音）。"],
       ["主和弦", "只留下这个和弦在它调里是 I（或 i）的卡；按钮在进行一屏的头部；每次打开都从全部开始。"],
       ["听", "一小节一个和弦；再点「停」。点卡上的和弦打开它；头部的「返回」回到刚才那一屏、同一个筛选和滚动位置。"],
-      ["指法", "每张卡的「指法」打开这张卡所有和弦的按法；点一格打开它，返回回到同一张卡。"],
+      ["练习", "每张卡的「练习」打开这张卡所有和弦的按法；点一格打开它，返回回到同一张卡。"],
+      ["节拍器", "「开始」先数一小节预备拍，然后按卡上的小节数一个个亮出和弦，一直循环；- / + 改速度（40-160）。打拍子时点一格是扫这个和弦。手机的静音键开着时没有声音，方块照样跳。"],
       ["现实用法", "每张卡的「现实用法」打开场景、感觉和怎么弹；不写歌名。"]
     ] },
     { h: "反查", rows: [
@@ -167,7 +171,7 @@
   function sfx(n) { try { PAD.sfx(n); } catch (e) {} }
 
   /* ---------------- state and save (section 5) ---------------- */
-  var set = { v: 1, cur: { root: 0, q: "", bass: null, i: 0 }, sort: "common", view: "box", vol: 2, capo: 0, filter: "all", tone: 0, recent: [] };
+  var set = { v: 1, cur: { root: 0, q: "", bass: null, i: 0 }, sort: "common", view: "box", vol: 2, capo: 0, filter: "all", tone: 0, bpm: Metro.DEFAULT, recent: [] };
   var lastVol = 2;          /* the last level that made a sound: what the picker's 声音 row remembers (1.4.3) */
   var temp = null;          /* a voicing from the finder that is not in the chord's list: shown first until the chord changes */
   var spelledName = null;   /* the chord opened from a progression, as that key writes it (1.4.4) */
@@ -188,6 +192,8 @@
     if (s.lastVol === 1 || s.lastVol === 2) set.lastVol = s.lastVol;
     /* the guitar's voice (1.6.1): 0 Steel, 1 Nylon, 2 Electric clean; an old save, or any other value, is Steel */
     if (s.tone === 0 || s.tone === 1 || s.tone === 2) set.tone = s.tone;
+    /* the practice page's tempo (1.9.0): one of the metronome's marks; an old save, or any other value, is 72 */
+    if (Metro.valid(s.bpm)) set.bpm = s.bpm;
     /* the capo (1.4.10): a whole number 0-12; a save from before it, or any other value, is 0 */
     if (typeof s.capo === "number" && s.capo === Math.floor(s.capo) && s.capo >= 0 && s.capo <= 12) set.capo = s.capo;
     /* the picker's 指型 filter (1.5.0): only all / jazz; an old save, or any other value, is all. It stays jazz even
@@ -914,12 +920,14 @@
     shapeCard = n;
     shapesOpen = true;
     buildShapes();
+    metroUI();
     $("progshapes").classList.add("open");
     $("sbody").scrollTop = 0;
     sfx("tap");
     backSync();
   }
   function closeShapes(quiet) {
+    stopMetro();
     shapesOpen = false; shapeCard = -1;
     $("progshapes").classList.remove("open");
     $("sbody").innerHTML = "";
@@ -930,14 +938,21 @@
     var r = gshown[shapeCard], body = $("sbody");
     if (!r) return;
     body.innerHTML = "";
-    body.appendChild(el("div", "ssub", (EN ? r.p.en : r.p.zh) + " · " +
+    var sub = el("div", "ssub slap");
+    sub.appendChild(el("span", "", (EN ? r.p.en : r.p.zh) + " · " +
       t(r.p.key === "min" ? "keyMin" : "keyMaj", { k: r.keyName }) + (set.capo ? " · " + capoText() : "")));
+    var lap = el("span");
+    lap.id = "mlap";
+    sub.appendChild(lap);
+    body.appendChild(sub);
     var grid = el("div", "sgrid");
     r.chords.forEach(function (x, i) {
       var v = voicingFor(r, i);
       var cell = el("button", "scell" + (i === r.at ? " me" : ""));
-      cell.appendChild(el("b", "sname", r.names[i]));
-      cell.appendChild(el("span", "srn", r.p.rn[i]));
+      var head = el("div", "shead");
+      head.appendChild(el("b", "sname", r.names[i]));
+      head.appendChild(el("span", "srn", r.p.rn[i]));
+      cell.appendChild(head);
       if (v) {
         /* the hand the card plays: the shape's root below the capo, as Draw.box takes it (15.2) */
         var canvas = el("canvas");
@@ -945,7 +960,12 @@
         Draw.paint(canvas, Draw.box(v, shapeOf(x).root), 128, 128);
         cell.appendChild(canvas);
         cell.appendChild(el("span", "sfret", Chords.fretText(v.frets)));
-        cell.addEventListener("click", function () { closeShapes(true); jumpTo(r, i); });
+        /* while the metronome runs the page is for playing: a tap strums the chord with the clicks; stopped, it opens
+           the chord as before (1.9.0) */
+        cell.addEventListener("click", function () {
+          if (metro.running()) { if (Guitar.level()) Guitar.play(Chords.midiOf(v.frets, set.capo), 0.012); return; }
+          closeShapes(true); jumpTo(r, i);
+        });
       } else {
         cell.appendChild(el("span", "sfret", t("noVoicing")));
         cell.disabled = true;
@@ -955,6 +975,82 @@
     body.appendChild(grid);
   }
   $("sback").addEventListener("click", function () { closeShapes(); });
+  /* ---------------- the practice page's metronome (1.9.0, docs/design/chord-book.md 22) ----------------
+     Start counts one bar in, then the card's chords light bar by bar, looping, until Stop, Back or a hidden page. The
+     clicks are on the audio clock (Metro.Runner); the screen follows each beat as its time comes. With the sound off
+     or no audio to be had it runs on the page's clock, silent, and the squares still keep the beat. */
+  var audioCtx = null, mbeat = -1, starting = false;
+  var metro = Metro.Runner({
+    now: function () { return audioCtx ? audioCtx.currentTime : performance.now() / 1000; },
+    click: function (t, accent) { if (audioCtx) Guitar.click(t, accent); },
+    bpm: function () { return set.bpm; },
+    onBeat: function (n) { mbeat = n; metroUI(); }
+  });
+  function cardBars() {
+    var r = gshown[shapeCard];
+    return r ? r.chords.map(function (x, i) { return (r.p.bars && r.p.bars[i]) || 1; }) : [1];
+  }
+  function startMetro() {
+    if (metro.running() || starting || shapeCard < 0) return;
+    stopSeq(); Guitar.stop();
+    starting = true;
+    Guitar.clock(function (c) {
+      starting = false;
+      if (!shapesOpen || document.hidden) return;
+      audioCtx = c; mbeat = -1;
+      metro.start();
+      metroUI();
+    });
+  }
+  function stopMetro() {
+    starting = false;
+    if (!metro.running()) return;
+    metro.stop(); Guitar.stopClicks();
+    mbeat = -1;
+    if (shapesOpen) metroUI();
+  }
+  function toggleMetro() { sfx("tap"); if (metro.running()) stopMetro(); else startMetro(); }
+  function tempo(d) {
+    var b = Metro.step(set.bpm, d);
+    if (b === set.bpm) return false;
+    set.bpm = b; store();
+    $("mbpm").firstChild.textContent = String(b);
+    return true;
+  }
+  function metroUI() {
+    var on = metro.running(), w = on && mbeat >= 0 ? Metro.at(mbeat, cardBars()) : null;
+    var sq = $("mbeats").querySelectorAll("i"), k;
+    for (k = 0; k < sq.length; k++) sq[k].className = (k === 0 ? "one" : "") + (w && w.beat === k ? " on" : "");
+    if ($("mlap")) $("mlap").textContent = !w ? "" : w.count ? t("countIn") : t("lap", { n: w.lap });
+    $("mbpm").firstChild.textContent = String(set.bpm);
+    $("mgo").textContent = t(on ? "stopIt" : "start");
+    $("mgo").classList.toggle("on", on);
+    var cells = $("sbody").querySelectorAll(".scell"), now = w ? (w.count ? -1 : w.chord) : -1;
+    var next = w && cells.length > 1 ? w.next : -1;
+    for (k = 0; k < cells.length; k++) {
+      cells[k].classList.toggle("now", k === now);
+      cells[k].classList.toggle("next", k === next && k !== now);
+    }
+    if (w && w.beat === 0 && cells[w.count ? 0 : now] && cells[w.count ? 0 : now].scrollIntoView)
+      cells[w.count ? 0 : now].scrollIntoView({ block: "nearest" });
+  }
+  /* - and + step on a press and keep stepping while held, like a real metronome's weight slid along its rod */
+  function holdStep(id, d) {
+    var b = $(id), wait = 0;
+    function end() { clearTimeout(wait); wait = 0; }
+    function again() { if (tempo(d)) { sfx("tick"); wait = setTimeout(again, 110); } else end(); }
+    b.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      end();
+      if (tempo(d)) { sfx("tick"); wait = setTimeout(again, 400); }
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (k) { b.addEventListener(k, end); });
+    /* a keyboard's Enter or Space on the focused button is a click with no pointer */
+    b.addEventListener("click", function (e) { if (e.detail === 0 && tempo(d)) sfx("tick"); });
+  }
+  holdStep("mslow", -1);
+  holdStep("mfast", 1);
+  $("mgo").addEventListener("click", toggleMetro);
   /* the real-world notes (1.6.2, #529): a card's 现实用法 opens where / feel / how on a scrolling page. The card list
      stays open behind it, so 返回 or B comes back to the same cards, filter and scroll; a running sequence is left
      playing and nothing is rebuilt. */
@@ -997,7 +1093,7 @@
   $("prog").addEventListener("click", openProgs);
   $("gfilter").addEventListener("click", toggleTonic);
   $("gback").addEventListener("click", function () { sfx("tap"); closeProgs(); });
-  document.addEventListener("visibilitychange", function () { if (document.hidden) stopSeqUI(); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) { stopSeqUI(); stopMetro(); } });
 
   /* ---------------- the finder (section 3.4) ---------------- */
   var fs = null;     /* {frets, base, cur} */
@@ -1123,7 +1219,13 @@
     if (whyOpen) { if (k === "b") closeWhy(); return; }
     if (helpOpen) { if (k === "b") closeHelp(); return; }
     if (inUseOpen) { if (k === "b") closeInUse(); return; }
-    if (shapesOpen) { if (k === "b") closeShapes(); return; }
+    if (shapesOpen) {
+      if (k === "b") closeShapes();
+      else if (k === "a") toggleMetro();
+      else if (k === "left" || k === "down") { if (tempo(-1)) sfx("tick"); }
+      else if (k === "right" || k === "up") { if (tempo(1)) sfx("tick"); }
+      return;
+    }
     if (gl) {
       if (k === "b") { sfx("tap"); closeProgs(); }
       else if (k === "up" || k === "left") focusProg(-1);
@@ -1201,6 +1303,8 @@
   $("fplay").textContent = t("listen"); $("fsee").textContent = t("see");
   $("phelp").textContent = t("help"); $("hback").textContent = t("back"); $("htitle").textContent = t("help");
   $("sback").textContent = t("back"); $("stitle").textContent = t("fingerings");
+  $("mslow").setAttribute("aria-label", t("slower")); $("mfast").setAttribute("aria-label", t("faster"));
+  $("mbpm").lastChild.textContent = t("bpm");
   $("iback").textContent = t("back");
   buildHelp();
   document.documentElement.lang = EN ? "en" : "zh";

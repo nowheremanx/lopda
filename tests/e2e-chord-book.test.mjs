@@ -1740,13 +1740,13 @@ test("chord-book 1.6.0: a four-chord card's 指法 shows four boxes; a cell open
     await tap(p, "#prog");
     const card = p.locator("#glist .card").first();
     assert.equal(await card.locator(".chips").textContent(), "CGAmF", "the pop four");
-    assert.equal(await card.locator(".gshapes").textContent(), "指法");
+    assert.equal(await card.locator(".gshapes").textContent(), "练习");
     const rows = await p.evaluate(() => [...document.querySelectorAll("#glist .grow")].map((r) => r.scrollWidth <= r.clientWidth + 1));
     assert.ok(rows.every(Boolean), `the role text and both buttons fit their row at ${size.width}x${size.height}`);
     const count = await p.locator("#glist .card").count();
     await tap(p, card.locator(".gshapes"));
     assert.ok(await p.locator("#progshapes").evaluate((e) => e.classList.contains("open")));
-    assert.equal(await text(p, "#stitle"), "指法");
+    assert.equal(await text(p, "#stitle"), "练习");
     assert.equal(await p.locator("#sbody .scell").count(), 4);
     assert.equal(await p.locator("#sbody .scell canvas").count(), 4, "one box per chord");
     assert.equal(await p.locator("#sbody .scell .sname").first().textContent(), "C");
@@ -1860,9 +1860,9 @@ test("chord-book 1.6.0: the shapes overview in English", { skip, timeout: 60000 
   const { p, errors } = await open(t, { lang: "en" });
   await tap(p, "#prog");
   const card = p.locator("#glist .card").first();
-  assert.equal(await card.locator(".gshapes").textContent(), "Shapes");
+  assert.equal(await card.locator(".gshapes").textContent(), "Practice");
   await tap(p, card.locator(".gshapes"));
-  assert.equal(await text(p, "#stitle"), "Shapes");
+  assert.equal(await text(p, "#stitle"), "Practice");
   assert.ok((await text(p, "#sbody .ssub")).includes("C major"), await text(p, "#sbody .ssub"));
   assert.deepEqual(errors, []);
 });
@@ -1986,7 +1986,7 @@ test("chord-book 1.6.2: the real-world notes in English", { skip, timeout: 60000
 
 test("chord-book 1.5.3: the picker's 说明 row opens ten scrolling sections; B and 返回 go back to the picker", { skip, timeout: 60000 }, async (t) => {
   const terms = ["框图", "指板", "度数", "即兴", "常用", "把位", "开放", "延伸音", "避免音", "Shell", "Drop 2", "Rootless",
-    "主和弦", "按钮在进行一屏的头部", "变调夹", "实际", "临时按法", "键盘", "扫弦", "分解", "静音", "指法", "音色", "现实用法", "滑过"];
+    "主和弦", "按钮在进行一屏的头部", "变调夹", "实际", "临时按法", "键盘", "扫弦", "分解", "静音", "练习", "节拍器", "音色", "现实用法", "滑过"];
   for (const size of [SMALL, LARGE]) {
     const { p, errors } = await open(t, { size });
     await tap(p, "#chord");
@@ -2358,4 +2358,81 @@ test("chord-book 1.8.0: ◂ closes every page over the chord at once; on the cho
   assert.ok(!(await isOpen("#help")));
   assert.equal(await p.evaluate(() => window.__backOn()), 0);
   assert.deepEqual(errors, []);
+});
+
+/* ---------------- the practice page's metronome (1.9.0, docs/design/chord-book.md 22) ---------------- */
+
+test("chord-book 1.9.0: the practice page counts a bar in, lights the card's chords bar by bar, and stops", { skip, timeout: 60000 }, async (t) => {
+  for (const size of [SMALL, LARGE]) {
+    const { p, errors } = await open(t, { size });
+    await tap(p, "#prog");
+    await tap(p, p.locator("#glist .card").first().locator(".gshapes"));
+    await fits(p, "#progshapes", size, "the practice page with its metronome");
+    assert.equal(await text(p, "#mgo"), "开始");
+    assert.equal(await text(p, "#mbpm b"), "72", "a first visit is 72");
+    assert.equal(await p.locator("#mbeats i.on").count(), 0, "no beat while stopped");
+    /* a bar of count-in at 160 is 1.5 s; the first chord comes after it */
+    for (let k = 0; k < 40; k++) await p.evaluate(() => window.__press("right"));
+    assert.equal(await text(p, "#mbpm b"), "160", "+ stops at the top mark");
+    await tap(p, "#mgo");
+    assert.equal(await text(p, "#mgo"), "停");
+    await p.waitForFunction(() => document.getElementById("mlap").textContent === "预备");
+    assert.equal(await p.locator("#sbody .scell.now").count(), 0, "nothing is sounding during the count-in");
+    assert.ok(await p.locator("#sbody .scell").first().evaluate((e) => e.classList.contains("next")), "the first chord is next");
+    await p.waitForFunction(() => document.getElementById("mlap").textContent === "第 1 遍", null, { timeout: 4000 });
+    assert.ok(await p.locator("#sbody .scell").nth(0).evaluate((e) => e.classList.contains("now")));
+    assert.ok(await p.locator("#sbody .scell").nth(1).evaluate((e) => e.classList.contains("next")));
+    assert.equal(await p.locator("#mbeats i.on").count(), 1, "one square for the beat");
+    /* the second chord after one bar (1.5 s at 160) */
+    await p.waitForFunction(() => document.querySelectorAll("#sbody .scell")[1].classList.contains("now"), null, { timeout: 4000 });
+    /* while it runs a tap on a cell plays it and stays on the page */
+    await tap(p, p.locator("#sbody .scell").nth(2));
+    assert.ok(await p.locator("#progshapes").evaluate((e) => e.classList.contains("open")), "a tap while running does not leave");
+    await tap(p, "#mgo");
+    assert.equal(await text(p, "#mgo"), "开始");
+    assert.equal(await p.locator("#sbody .scell.now").count(), 0);
+    assert.equal(await p.locator("#mbeats i.on").count(), 0);
+    await p.waitForTimeout(400);
+    assert.equal(await p.evaluate(() => window.__saves.set.bpm), 160, "the tempo is saved");
+    /* stopped, a tap opens the chord as before */
+    await tap(p, p.locator("#sbody .scell").first());
+    assert.ok(!(await p.locator("#progshapes").evaluate((e) => e.classList.contains("open"))));
+    assert.deepEqual(errors, []);
+  }
+});
+
+test("chord-book 1.9.0: a hidden page or Back stops the metronome; the saved tempo comes back; English labels", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await open(t, { saved: { v: 1, cur: { root: 0, q: "", bass: null, i: 0 }, bpm: 96 } });
+  await tap(p, "#prog");
+  await tap(p, p.locator("#glist .card").first().locator(".gshapes"));
+  assert.equal(await text(p, "#mbpm b"), "96");
+  await p.evaluate(() => window.__press("left"));
+  assert.equal(await text(p, "#mbpm b"), "92", "- steps down one mark");
+  await p.evaluate(() => window.__press("a"));
+  await p.waitForFunction(() => document.getElementById("mgo").textContent === "停");
+  await p.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  assert.equal(await text(p, "#mgo"), "开始", "a hidden page stops it");
+  assert.equal(await text(p, "#mlap"), "");
+  await p.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => false });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await p.waitForTimeout(800);
+  assert.equal(await text(p, "#mlap"), "", "and it does not start again by itself");
+  await p.evaluate(() => window.__press("a"));
+  await p.waitForFunction(() => document.getElementById("mgo").textContent === "停");
+  await p.evaluate(() => window.__press("b"));
+  assert.ok(!(await p.locator("#progshapes").evaluate((e) => e.classList.contains("open"))), "B leaves the page");
+  await tap(p, p.locator("#glist .card").first().locator(".gshapes"));
+  assert.equal(await text(p, "#mgo"), "开始", "and the metronome stopped with it");
+  assert.deepEqual(errors, []);
+  const en = await open(t, { lang: "en" });
+  await tap(en.p, "#prog");
+  await tap(en.p, en.p.locator("#glist .card").first().locator(".gshapes"));
+  assert.equal(await text(en.p, "#mgo"), "Start");
+  assert.equal(await text(en.p, "#mbpm span"), "BPM");
+  assert.deepEqual(en.errors, []);
 });
