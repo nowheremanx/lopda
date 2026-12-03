@@ -124,9 +124,25 @@ var Rhythm = (function () {
     return { offset: med, spread: spread };
   }
 
+  /* How hard a stroke lands, as a player's hand does it: beat 1 strongest, beat 3 next, the other downs a little
+     lighter (the up strokes are already lighter in the guitar itself). With a random source r (0-1), a demo stroke
+     also drifts by up to +-6% in loudness and +-6 ms in time, so the demo does not sound like a machine; a stroke
+     the player makes gets no drift, since the player's own hand already gives it. -> {vol, dt} */
+  var ACCENT = [1, 0.84, 0.86, 0.84, 0.94, 0.84, 0.86, 0.84];
+  function feel(slot, r) {
+    var v = ACCENT[slot & 7], dt = 0;
+    if (r) { v *= 0.94 + 0.12 * r(); dt = (r() - 0.5) * 0.012; }
+    return { vol: v, dt: dt };
+  }
+  /* a small seeded random source (xorshift), so a demo sounds the same each time it is tested */
+  function rand(seed) {
+    var x = seed >>> 0 || 1;
+    return function () { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return (x >>> 0) / 4294967296; };
+  }
+
   /* the count's text for a slot: 1 & 2 & 3 & 4 & */
   function count(slot) { return slot % 2 ? "&" : String(slot / 2 + 1); }
 
   return { CHORDS: CHORDS, LESSONS: LESSONS, lesson: lesson, voicing: voicing, timeline: timeline,
-    windows: windows, judge: judge, calibrate: calibrate, count: count };
+    windows: windows, judge: judge, calibrate: calibrate, count: count, feel: feel, rand: rand };
 })();

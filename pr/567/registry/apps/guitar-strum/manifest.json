@@ -4,7 +4,7 @@
   "name": "吉他扫弦课",
   "glyph": "扫",
   "category": "education",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "吉他扫弦节奏课（试做版）：看拍格学扫法，跟着节拍在屏幕上扫弦，判早晚和准不准。",
   "i18n": {
     "zh": {
