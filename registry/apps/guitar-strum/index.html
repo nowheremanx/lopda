@@ -337,8 +337,7 @@ micBegin(function(){if(!save.micCal)micCalStart();else run("mic");});};var event
 Guitar.reset();}
 function micDenied(){micStop();var msg=T("没有麦克风权限，可以在设置里打开。","No microphone. Allow it in Settings.");if(screen==="learn")$("tip").textContent=msg;else if(screen==="micresult")$("madvice").textContent=msg;else $("calres").textContent=msg;}
 function micBegin(then){if(!Guitar.start()){$("tip").textContent=T("这台设备放不了声音。","No sound on this device.");return;}
-try{var p=PAD.mic.start();if(p&&p.then)p.then(function(v){if(v==="on"){micOn=true;then();}else micDenied();},micDenied);else if(p==="on"){micOn=true;then();}
-else micDenied();}catch(e){micDenied();}
+try{var p=PAD.mic.start();var go=function(){micOn=true;setTimeout(function(){Guitar.start();then();},300);};if(p&&p.then)p.then(function(v){if(v==="on")go();else micDenied();},micDenied);else if(p==="on")go();else micDenied();}catch(e){micDenied();}
 }
 function startSched(list){events=list;next=0;clearInterval(timer);timer=setInterval(pump,25);pump();}
 function pump(){var now=Guitar.now();if(now===null)return;while(next<events.length&&events[next].t<now+0.15){var e=events[next++];if(e.click)Guitar.click(e.t,e.accent,e.vol===undefined?0.8:e.vol);else{var f=Rhythm.feel(e.slot,demoRand,e.len);Guitar.strumAt(Rhythm.voicing(e.chord),e.t+f.dt,e.dir,e.kind==="mute",0.8*f.vol);}
