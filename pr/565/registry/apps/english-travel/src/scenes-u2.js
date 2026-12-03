@@ -138,9 +138,10 @@
       movingStreet(p, 9, 19, 103, 55, t, a === "door");
       p.frame(8, 18, 96, 38, INK);
       p.rect(8, 18, 96, 1, PAPER);
-      /* the yellow stop strip above the window; it blinks once the stop is asked for */
+      /* the yellow stop strip above the window, with its pull handle: it blinks once the stop is asked for */
       p.rect(4, 11, 100, 5, INK);
       for (i = 0; i < 12; i++) p.rect(8 + i * 8, 12, 5, 3, a === "ding" && Math.floor((t || 0) / 260) % 2 === 0 ? PAPER : MID);
+      p.rect(86, 16, 1, 5, MID); p.box(84, 20, 5, 3, a === "ding" ? INK : DARK);
       /* the driver */
       K.person(p, 134, 24, { hair: "cap", cap: INK, shirt: DARK }, t, s.talk);
       /* the steering wheel and the dashboard */
@@ -161,6 +162,9 @@
       if (picks["sit"] === "stand") {
         p.rect(53, 24, 3, 72, DARK);
         p.rect(51, 24, 7, 2, INK);
+        /* the stop button on the pole, under the hand */
+        p.disc(54, 51, 2, INK);
+        p.disc(54, 51, 1, a === "ding" ? PAPER : MID);
         p.box(47, 62, 14, 9, PAPER);
         p.rect(48, 65, 12, 1, MID); p.rect(48, 67, 12, 1, MID);
         p.rect(52, 66, 1, 5, INK);
@@ -171,6 +175,9 @@
         p.rect(7, 58, 26, 1, MID);
         p.rect(2, 66, 46, 2, MID);
         p.rect(42, 48, 3, 16, MID); p.rect(40, 46, 7, 2, INK);
+        /* and on the stanchion by the seat */
+        p.box(44, 49, 4, 4, INK);
+        p.rect(45, 50, 2, 2, a === "ding" ? PAPER : MID);
         p.rect(0, 64, 50, 1, INK);
       }
       /* the back door opens at the stop */
