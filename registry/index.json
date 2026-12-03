@@ -684,6 +684,49 @@
     },
     {
       "spec": "lopda/1",
+      "id": "guitar-strum",
+      "name": "吉他扫弦课",
+      "glyph": "扫",
+      "category": "education",
+      "icon": [
+        "................",
+        "..00000000000...",
+        "..0.........0...",
+        "..0.22222.0.0...",
+        "..0.......0.0...",
+        "..0.22222.0.0...",
+        "..0.......0.0...",
+        "..0.22222.0.0...",
+        "..0.....00000...",
+        "..0.22222.000...",
+        "..0.........0...",
+        "..0.22222...0...",
+        "..0.........0...",
+        "..00000000000...",
+        "................",
+        "................"
+      ],
+      "version": "0.1.0",
+      "released": "2026-12-03",
+      "description": "吉他扫弦节奏课（试做版）：看拍格学扫法，跟着节拍在屏幕上扫弦，判早晚和准不准。",
+      "i18n": {
+        "zh": {
+          "name": "吉他扫弦课",
+          "description": "吉他扫弦节奏课（试做版）：看拍格学扫法，跟着节拍在屏幕上扫弦，判早晚和准不准。"
+        },
+        "en": {
+          "name": "Strum",
+          "description": "Strumming lessons (preview): learn a strum, play it in time, see early or late."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "path": "apps/guitar-strum/index.html",
+      "sha256": "e763ad2f986815898264f4ed8123f7b866903b757029d7f0495228d8e7c1a40f",
+      "bytes": 34212
+    },
+    {
+      "spec": "lopda/1",
       "id": "calculator",
       "name": "计算器",
       "glyph": "算",
@@ -1030,48 +1073,6 @@
       "path": "apps/luck-compass/index.html",
       "sha256": "64f687931f756ada47df955b1070d293bd00841ca3ef5f5147a24a544307cf29",
       "bytes": 346388
-    },
-    {
-      "spec": "lopda/1",
-      "id": "guitar-strum",
-      "name": "吉他扫弦课",
-      "glyph": "扫",
-      "category": "education",
-      "icon": [
-        "................",
-        "..00000000000...",
-        "..0.........0...",
-        "..0.22222.0.0...",
-        "..0.......0.0...",
-        "..0.22222.0.0...",
-        "..0.......0.0...",
-        "..0.22222.0.0...",
-        "..0.....00000...",
-        "..0.22222.000...",
-        "..0.........0...",
-        "..0.22222...0...",
-        "..0.........0...",
-        "..00000000000...",
-        "................",
-        "................"
-      ],
-      "version": "0.1.0",
-      "description": "吉他扫弦节奏课（试做版）：看拍格学扫法，跟着节拍在屏幕上扫弦，判早晚和准不准。",
-      "i18n": {
-        "zh": {
-          "name": "吉他扫弦课",
-          "description": "吉他扫弦节奏课（试做版）：看拍格学扫法，跟着节拍在屏幕上扫弦，判早晚和准不准。"
-        },
-        "en": {
-          "name": "Strum",
-          "description": "Strumming lessons (preview): learn a strum, play it in time, see early or late."
-        }
-      },
-      "author": "Haowei Wu",
-      "license": "MIT",
-      "path": "apps/guitar-strum/index.html",
-      "sha256": "a3a999d4d8ff1a5e58c5345a6dafaea9ef244a0fdb0f16514461cadee0a12fdf",
-      "bytes": 33986
     }
   ]
 }
