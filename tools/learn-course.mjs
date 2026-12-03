@@ -8,8 +8,50 @@
 // (one line, keys sorted: the header comment then the whole document on one line, so two runs over the same
 // input write identical bytes and a diff shows the course, not the indentation)
 //
+// The course's language: <appDir>/course/course.json, a reserved name like ids.json (it is never read as a
+// lesson), says {"target": "zh"} for the Chinese course (docs/design/chinese-travel.md). Without that file, or
+// with {"target": "en"}, the course is English, exactly as before.
+//
+// A lesson's id is u<unit>-<n> with unit 0-6: unit 0 is the Chinese course's pinyin first step (docs/design/
+// chinese-travel.md), and English's units 1-6 are unchanged. A zh course may also (docs/design/… section 3):
+//   - write a courtesy line the learner says with no wrong key and no alt (谢谢！, 再见！, 我听不懂。): the app
+//     shows it in the learner's own box and the scene goes on (play's "line" phase). An English course's rule
+//     stands: a line the learner says is always a choice;
+//   - ask its own exercise type in `drill`, {type: "tone", char: "妈"}: the app's ext.drills builds it, the tool
+//     only checks that the item names one or two Han characters and no line.
+//
+// A zh course (target "zh", gloss "en", reading "py" — sdk/lo-course.js profiles.zh) writes every target
+// sentence in `zh`, its English in `en` and its pinyin in `py`; the checks are:
+//   - every target text has py: a line (and a then line), a wrong sentence and its oops, an alt, a free line's
+//     title, a phrase, a teach item, a reaction, and an option that is said (its sayPy beside say; a line's say
+//     and an option's say that hold {item} are templates and have no fixed reading); a menu's option also
+//     carries `py`, the reading of its label (the key the learner taps);
+//   - the Han characters (CJK ideographs; punctuation, digits and letters left out) equal the pinyin syllables,
+//     an erhua syllable's r covering the 儿 too (哪儿 = nǎr);
+//   - each syllable is a Mandarin syllable from the table below (erhua = a syllable + r), with at most one tone
+//     mark, on the right vowel (a, o, e; else the last vowel), or none for the neutral tone; ü is written ü
+//     (lü, nü) and u after j q x y;
+//   - the pinyin repeats the Han sentence's punctuation in the same order (，。！？：；、 -> , . ! ? : ; , and
+//     … -> ...), and every sentence starts with a capital letter;
+//   - every character's syllable is a reading that character has in tools/data/zh-readings.json, else a WARNING
+//     (printed, the run still passes); a line may settle a polyphone with "read": {"还": "hái"}, and 一 / 不
+//     also take their sandhi tones (yī yí yì, bù bú); a neutral tone (no mark: 谢谢 xièxie, 这个 zhège) matches
+//     a listed reading with its tone mark taken off, while a toned syllable must match exactly;
+//   - the limits come from profiles.zh in sdk/lo-course.js (read there, not copied): a line, phrase, oops,
+//     reaction or teach item is at most limits.line Han characters; the taught sentence, the alts and the wrong
+//     keys of a scene choice are keys the learner taps, so each is at most limits.sentence Han characters (no
+//     limit on its reading, which may wrap to two lines); a menu key at most limits.option with a reading of at
+//     most limits.optionPy characters; an order drill's line at most fits.words seg words; and a hook at most
+//     limits.hook characters;
+//   - the English 5000-word list is not applied: a zh course's English is a gloss.
+// The pinyin's own words are the course's words: each space-separated pinyin word takes as many Han characters
+// as it has syllables (nǎichá takes 奶茶; 一杯 written "yì bēi" is two words, 一 / yì and 杯 / bēi, while 哪儿 is
+// one, nǎr, taking both). Each object that carries py gets `seg`, those [Han word, pinyin] pairs in order, which
+// is what the app's tiles, gaps and readings are cut from. Hyphenated words count their parts (yī-èr).
+//
 // A phrase's id is "<lesson id>.<n>" and never changes. <appDir>/course/ids.json remembers every id ever
-// handed out (id -> English text) and the tool only ever adds to it. A phrase keeps the recorded id whose
+// handed out (id -> the phrase's own sentence: English, or Chinese in a zh course) and the tool only ever
+// adds to it. A phrase keeps the recorded id whose
 // English equals its own, so moving phrases around is safe. A phrase whose English changed must name the id
 // to keep: "keep": "<old id>"; "keep": true is no longer accepted. Anything else gets a new id, one above the
 // highest number ever recorded for that lesson. When ids.json is missing, the ids in an existing
@@ -29,14 +71,18 @@
 // picks[pick] = value. A line, and every item of a serve `show`, may carry `if` ({pick: value}): it plays or
 // shows only when the notebook holds that value, and the pick must be set by an earlier line of the same lesson.
 //
+//   - also its tone pair, {type: "pair", say: "糖", words: [{zh: "汤", py: "tāng", en: "soup"}, {zh: "糖", ...}]}: two
+//     to four words that differ in tone, one Han character each with a one-syllable py and an English gloss; `say`
+//     is one of them (the one the phone says).
+//
 // Usage: node tools/learn-course.mjs <appDir> [--check]
 //   --check   check only, write nothing; exit 1 when src/course-data.js or course/ids.json is not what a run
 //             would write.
 //
 // Exit 0 when every check passes, 1 when one fails, 2 on a usage error. Every error is one line
-// "file: lesson id: where: what is wrong" (the scenes file and the cover use "-" for the lesson); the report
-// printed on success has one row per lesson. No dates, the clock, or a random order: two runs over the same
-// input write identical bytes.
+// "file: lesson id: where: what is wrong" (the scenes file and the cover use "-" for the lesson; a zh course's
+// reading warnings use the same shape with "warning:" after the where); the report printed on success has one
+// row per lesson. No dates, the clock, or a random order: two runs over the same input write identical bytes.
 import { existsSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync, inflateSync } from "node:zlib";
@@ -44,14 +90,27 @@ import vm from "node:vm";
 
 const ROOT = join(import.meta.dirname, "..");
 const COURSE_HEADER = "/* English travel course data; generated by tools/learn-course.mjs -- do not edit. */\n";
+const COURSE_HEADER_ZH = "/* Chinese travel course data; generated by tools/learn-course.mjs -- do not edit. */\n";
 const TONES = new Set(["31,42,20", "74,90,50", "125,138,88", "163,173,126"]);   /* #1f2a14 #4a5a32 #7d8a58 #a3ad7e */
 const DRILL_TYPES = new Set(["meaning", "english", "fill", "order", "listen"]);
+/* a zh course's own exercise type (sdk/LO-COURSE.md ext.drills): hear a character, pick its tone. The tool
+   cannot build it, so it only checks that the item names the character and no line of the dialogue */
+const ZH_DRILL_TYPES = new Set(["tone", "pair"]);
 const FREE_NAMES = new Set(["tip", "menu"]);
-/* the dishes a scene line may name by pick key; a literal dish is {"item": "<name>"} from Scenes.dishes */
+/* the dishes a scene line may name by pick key; a literal dish is {"item": "<name>"} from Scenes.dishes.
+   A zh course's 蔬菜 menu writes "side", the colleague of starter and dessert */
 const SHOW_KEYS = new Set(["drink", "starter", "main", "dessert"]);
+const SHOW_KEYS_ZH = new Set(["side"]);
+function showKeyOk(ctx, s) { return SHOW_KEYS.has(s) || (!!ctx.zh && SHOW_KEYS_ZH.has(s)); }
 /* play.js's courseOf: the notebook key a free line's English title stands for */
 const COURSE_OF = { "drinks": "drink", "starters": "starter", "main course": "main", "steak": "steak", "desserts": "dessert" };
-function pickKeyOf(line) {
+/* a zh course's menu titles: the app's own ext.pickKey maps these three, and the tool must agree with it */
+const COURSE_OF_ZH = { "饮料": "drink", "点心": "main", "蔬菜": "side" };
+function pickKeyOf(line, zh) {
+  if (zh) {
+    const key = COURSE_OF_ZH[String((line && line.zh) || "")];
+    if (key) return key;
+  }
   const en = String((line && line.en) || "").toLowerCase();
   if (COURSE_OF[en]) return COURSE_OF[en];
   return (en.split(/\s+/)[0] || "");
@@ -76,7 +135,7 @@ function eachOption(list, fn) {
 }
 /* the notebook keys this lesson can hold: a menu line's option with an item, in this lesson or an earlier one of
    the same unit (4-2's order is on 4-3's bill because 4-3 comes later) */
-function producedPicks(lessons, lesson) {
+function producedPicks(lessons, lesson, zh) {
   const out = new Set(), n = courseNo(lesson);
   if (!isObj(lesson) || lesson.unit === undefined) return out;
   for (const l of lessons) {
@@ -85,7 +144,7 @@ function producedPicks(lessons, lesson) {
     if (ln < 1 || ln > n) continue;
     eachLine(l.lines, (line) => {
       if (line.free === undefined || typeof line.en !== "string") return;
-      const key = pickKeyOf(line);
+      const key = pickKeyOf(line, zh);
       const opts = Array.isArray(line.options) ? line.options : [];
       if (key && opts.some((o) => isObj(o) && typeof o.item === "string" && o.item)) out.add(key);
     });
@@ -120,6 +179,178 @@ const len = (s) => Array.from(String(s)).length;
 /* a sentence's key, as drill.js's textKey: trimmed, spaces folded, lowercased (Chinese has no case) */
 const textKey = (s) => String(s === undefined || s === null ? "" : s).replace(/\s+/g, " ").trim().toLowerCase();
 
+/* ---- Chinese, for a course whose course/course.json says {"target": "zh"} ----
+   The target sentence lives in `zh`, its English gloss in `en`, its pinyin in `py`. Every pinyin text is
+   checked against the syllable table below (tone mark on the right vowel, neutral tone bare), its Han
+   characters must add up to its syllables (erhua's r covers the 儿: 哪儿 = nǎr), its punctuation must mirror
+   the Han sentence's, and each syllable must be a reading the character has in tools/data/zh-readings.json
+   (a warning, not an error; a line may settle a polyphone with "read": {"还": "hái"}).
+
+   The words of a sentence are the pinyin's own: each space-separated pinyin word takes as many Han characters
+   as it has syllables (nǎichá takes 奶茶), so 一杯 written "yì bēi" is two words (一 / yì, 杯 / bēi) and 哪儿 is
+   one (nǎr, which takes both characters). Those pairs are written to each object's `seg`. */
+const HAN = /\p{Unified_Ideograph}/u;
+const hanOf = (s) => Array.from(String(s === undefined || s === null ? "" : s)).filter((ch) => HAN.test(ch));
+
+/* Mandarin's syllables without their tone marks: the 409 of the table, erhua being one of them plus r (nǎr),
+   and the interjections whose tone sits on the nasal (ń, ǹg, hm) or on ê. */
+const ZH_SYLLABLES = new Set(`
+a ai an ang ao
+ba bai ban bang bao bei ben beng bi bian biao bie bin bing bo bu
+ca cai can cang cao ce cen ceng cha chai chan chang chao che chen cheng chi chong chou chu chua chuai
+chuan chuang chui chun chuo ci cong cou cu cuan cui cun cuo
+da dai dan dang dao de dei den deng di dia dian diao die ding diu dong dou du duan dui dun duo
+e ei en eng er
+fa fan fang fei fen feng fo fou fu
+ga gai gan gang gao ge gei gen geng gong gou gu gua guai guan guang gui gun guo
+ha hai han hang hao he hei hen heng hong hou hu hua huai huan huang hui hun huo
+ji jia jian jiang jiao jie jin jing jiong jiu ju juan jue jun
+ka kai kan kang kao ke ken keng kong kou ku kua kuai kuan kuang kui kun kuo
+la lai lan lang lao le lei leng li lia lian liang liao lie lin ling liu long lou lu luan lun luo lü lüe
+ma mai man mang mao me mei men meng mi mian miao mie min ming miu mo mou mu
+na nai nan nang nao ne nei nen neng ni nian niang niao nie nin ning niu nong nou nu nuan nuo nü nüe
+o ou
+pa pai pan pang pao pei pen peng pi pian piao pie pin ping po pou pu
+qi qia qian qiang qiao qie qin qing qiong qiu qu quan que qun
+ran rang rao re ren reng ri rong rou ru rua ruan rui run ruo
+sa sai san sang sao se sen seng sha shai shan shang shao she shei shen sheng shi shou shu shua shuai
+shuan shuang shui shun shuo si song sou su suan sui sun suo
+ta tai tan tang tao te tei teng ti tian tiao tie ting tong tou tu tuan tui tun tuo
+wa wai wan wang wei wen weng wo wu
+xi xia xian xiang xiao xie xin xing xiong xiu xu xuan xue xun
+ya yan yang yao ye yi yin ying yo yong you yu yuan yue yun
+za zai zan zang zao ze zei zen zeng zha zhai zhan zhang zhao zhe zhei zhen zheng zhi zhong zhou zhu
+zhua zhuai zhuan zhuang zhui zhun zhuo zi zong zou zu zuan zui zun zuo
+m n ng hm hng ê
+`.trim().split(/\s+/));
+
+/* the four tone marks, as the combining characters they decompose to */
+const TONE_MARK = { "\u0304": 1, "\u0301": 2, "\u030C": 3, "\u0300": 4 };
+const TONE_RE = /[\u0304\u0301\u030C\u0300]/g;
+const TONE_CHAR = ["", "\u0304", "\u0301", "\u030C", "\u0300"];
+
+/* a syllable's base (no tone marks, ü kept), how many marks it has and the letter one sits on */
+function syllableBase(raw) {
+  const nfd = String(raw).toLowerCase().normalize("NFD");
+  let count = 0, at = -1;
+  for (let i = 0; i < nfd.length; i++) {
+    if (TONE_MARK[nfd[i]] !== undefined) { count++; at = i; }
+  }
+  const base = nfd.replace(TONE_RE, "").normalize("NFC");
+  let bearing = "";
+  if (count === 1) {
+    /* the letter under the mark: step back over ü's own diaeresis and any other combining mark */
+    let j = at - 1;
+    while (j >= 0 && /[\u0300-\u036f]/.test(nfd[j]) && TONE_MARK[nfd[j]] === undefined) j--;
+    bearing = nfd.slice(j, at).normalize("NFC");
+  }
+  return { count, tone: count === 1 ? TONE_MARK[nfd[at]] : 0, base, bearing };
+}
+
+/* which vowel a tone mark sits on: a, o or e when the syllable has one, else its last vowel; the nasal
+   interjections carry it on the m or n, ê on itself */
+function toneVowel(base) {
+  if (base === "ê") return "ê";
+  if (base === "m" || base === "hm") return "m";
+  if (base === "n" || base === "ng" || base === "hng") return "n";
+  if (base.indexOf("a") >= 0) return "a";
+  if (base.indexOf("o") >= 0) return "o";
+  if (base.indexOf("e") >= 0) return "e";
+  for (let i = base.length - 1; i >= 0; i--) if ("iuü".indexOf(base[i]) >= 0) return base[i];
+  return "";
+}
+
+/* the syllable with `tone` on `vowel`, for the "write it like this" half of a wrong-mark error */
+function toneOn(base, vowel, tone) {
+  const nfd = base.normalize("NFD"), v = vowel.normalize("NFD"), at = nfd.indexOf(v);
+  if (at < 0 || !tone) return base;
+  return (nfd.slice(0, at + v.length) + TONE_CHAR[tone] + nfd.slice(at + v.length)).normalize("NFC");
+}
+
+/* a syllable's base if it is Mandarin, else null; erhua is a syllable plus r (nǎr, zhèr) */
+function mandarinBase(syllable) {
+  const b = syllableBase(syllable).base;
+  if (ZH_SYLLABLES.has(b)) return b;
+  if (b.length > 1 && b.endsWith("r") && ZH_SYLLABLES.has(b.slice(0, -1))) return b.slice(0, -1);
+  return null;
+}
+
+/* is the syllable's r the 儿 of an erhua pair? (哪儿 = nǎr takes both characters; ér is the syllable "er") */
+function isErhua(syllable) {
+  const b = syllableBase(syllable).base;
+  return b !== "er" && b.endsWith("r") && ZH_SYLLABLES.has(b.slice(0, -1));
+}
+
+/* The syllables of one pinyin word: a word is written joined (nǎichá) and ' or - separate syllables inside it
+   (Sānshí'èr, yī-èr). Longest syllable first, stepping back when the rest cannot be read; null when a piece
+   is not a Mandarin syllable. An erhua r only ends a word (nǎr, yìdiǎnr): in guórén it is 国 + 人, not guór + én. */
+function splitSyllables(word) {
+  const w = String(word);
+  const walk = (i) => {
+    if (i >= w.length) return [];
+    for (let n = Math.min(7, w.length - i); n >= 1; n--) {
+      const cand = w.slice(i, i + n);
+      if (n > 1 && /['’\-]/.test(cand)) continue;
+      if (!mandarinBase(cand)) continue;
+      let j = i + n;
+      while (j < w.length && /['’\-]/.test(w[j])) j++;
+      if (isErhua(cand) && j !== w.length) continue;
+      const rest = walk(j);
+      if (rest) return [cand].concat(rest);
+    }
+    return null;
+  };
+  return walk(0);
+}
+
+/* a py sentence's words: spaces, with its punctuation set aside */
+function pyWords(py) {
+  return String(py).replace(/[,\.!\?:;…]/g, " ").split(/\s+/).filter(Boolean);
+}
+
+/* the punctuation of the Han sentence and of the pinyin, as the Latin marks the pinyin must repeat (a run of
+   ellipsis characters, or of dots, is one "...") */
+const HAN_PUNCT = { "，": ",", "、": ",", "。": ".", "．": ".", "！": "!", "？": "?", "：": ":", "；": ";" };
+function hanPunct(text) {
+  const s = String(text);
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === "…") { while (s[i + 1] === "…") i++; out += "..."; }
+    else if (HAN_PUNCT[ch]) out += HAN_PUNCT[ch];
+    else if (",.!?:;".indexOf(ch) >= 0) out += ch;
+  }
+  return out;
+}
+function pyPunct(py) {
+  const s = String(py);
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === "…") { while (s[i + 1] === "…") i++; out += "..."; }
+    else if (ch === ".") {
+      let n = 1;
+      while (s[i + 1] === ".") { n++; i++; }
+      out += n >= 2 ? "..." : ".";
+    } else if (",!?:;".indexOf(ch) >= 0) out += ch;
+  }
+  return out;
+}
+
+/* every sentence's first letter is a capital. A text with no sentence punctuation (. ! ?) is a word or a key,
+   not a sentence, so 奶茶's reading "nǎichá" on a teaching card stays lowercase; an ellipsis is a pause, not
+   the end of a sentence */
+function lowerStarts(py) {
+  const s = String(py).replace(/…+/g, " ").replace(/\.{2,}/g, " ");
+  if (!/[.!?]/.test(s)) return [];
+  const out = [];
+  for (const part of s.split(/[.!?]+/).map((x) => x.trim()).filter(Boolean)) {
+    const first = Array.from(part).find((ch) => ch.toLowerCase() !== ch.toUpperCase());
+    if (first && first === first.toLowerCase() && first !== first.toUpperCase()) out.push(first);
+  }
+  return out;
+}
+
 /* The words of an English text, lowercased, with the contractions split as the design asks:
    can't -> can, not; it's -> it, is; I'll -> i, will; that's -> that, is; let's -> let, us. */
 function words(text) {
@@ -149,18 +380,21 @@ function commonWord(token, extras) {
 
 /* ---- the checks ---- */
 const errors = [];
+const warnings = [];
 function fail(file, id, where, what) { errors.push(`${file}: ${id || "-"}: ${where}: ${what}`); }
 
 /* every character of a string must be a lopix12 glyph; "</script" would end the app's inline block */
-function checkText(ctx, where, value, max) {
+function checkText(ctx, where, value, max, opts) {
+  const o = opts || {};
   if (typeof value !== "string" || value.trim() === "") { fail(ctx.file, ctx.id, where, "must be a non-empty string"); return false; }
   if (max && len(value) > max) fail(ctx.file, ctx.id, where, `${len(value)} characters (at most ${max})`);
   if (/<\/script/i.test(value)) fail(ctx.file, ctx.id, where, 'must not contain "</script"');
   const missing = new Set();
-  for (const ch of value) if (!GLYPHS[ch]) missing.add(ch);
+  /* a zh course's Han text is drawn with the phone font, not lopix12: only its English gloss is checked */
+  if (o.glyphs !== false) for (const ch of value) if (!GLYPHS[ch]) missing.add(ch);
   if (missing.size) fail(ctx.file, ctx.id, where, "missing glyphs: " + [...missing].sort().join(" "));
   /* an English line shows in a speech box two lines high: it must wrap to two lines of the smallest screen's column */
-  if (max && /\.en$/.test(where) && !missing.size) {
+  if (max && o.wrap !== false && /\.en$/.test(where) && !missing.size) {
     const n = wrapCount(value, LINE_W);
     if (n > 2) fail(ctx.file, ctx.id, where, `wraps to ${n} lines at ${LINE_W} px (at most 2)`);
   }
@@ -181,6 +415,7 @@ function wrapCount(str, w) {
 }
 
 function checkWords(ctx, where, value, extras) {
+  if (ctx.zh) return;   /* the 5000-word list is English; a Chinese course's English is a gloss */
   if (typeof value !== "string") return;
   for (const token of words(value)) {
     ctx.lessonWords.add(token);
@@ -188,6 +423,162 @@ function checkWords(ctx, where, value, extras) {
       fail(ctx.file, ctx.id, where, `"${token}" is outside the 5000 most common words and not in "extra"`);
     }
   }
+}
+
+/* ---- the Chinese checks (see the block above `HAN`) ---- */
+function warn(file, id, where, what) { warnings.push(`${file}: ${id || "-"}: ${where}: ${what}`); }
+
+/* every syllable of a py sentence: Mandarin, at most one tone mark and on the right vowel; returns how many,
+   and how many words could not be read at all (no syllable of them) */
+function checkPySyllables(ctx, where, py) {
+  let count = 0, failed = 0;
+  for (const word of pyWords(py)) {
+    const syls = splitSyllables(word);
+    if (!syls) {
+      let why = `"${word}" is not a Mandarin syllable or a run of them`;
+      if (/v/i.test(word)) why += ' (ü is written ü, not v: lü, nü)';
+      else if (/^[jqxy]ü/i.test(word)) why += ' (u, not ü, after j q x y: ju, qu, xu, yu)';
+      fail(ctx.file, ctx.id, where, why);
+      count += 1;
+      failed += 1;
+      continue;
+    }
+    for (const syl of syls) {
+      count += 1;
+      const info = syllableBase(syl);
+      if (info.count > 1) {
+        fail(ctx.file, ctx.id, where, `"${syl}" has two tone marks`);
+        continue;   /* still counted, so the hanzi/syllable check does not report the same text twice */
+      }
+      const base = mandarinBase(syl);
+      if (!base) {
+        let why = `"${syl}" is not a Mandarin syllable`;
+        if (/v/i.test(info.base)) why += ' (ü is written ü, not v: lü, nü)';
+        else if (/^[jqxy]ü/i.test(info.base)) why += ' (u, not ü, after j q x y: ju, qu, xu, yu)';
+        fail(ctx.file, ctx.id, where, why);
+        continue;
+      }
+      if (info.count === 1) {
+        const want = toneVowel(info.base);
+        if (want && info.bearing !== want) {
+          fail(ctx.file, ctx.id, where,
+            `the tone mark in "${syl}" is on "${info.bearing}", not on "${want}" (write "${toneOn(info.base, want, info.tone)}")`);
+        }
+      }
+    }
+  }
+  return { count, failed };
+}
+
+/* each syllable's Han character must have that reading in tools/data/zh-readings.json (a warning); a line's
+   "read": {"还": "hái"} settles a polyphone, and 一 / 不 also take their sandhi tones. A neutral tone (no mark:
+   谢谢 xièxie, 这个 zhège, 多少 duōshao) matches a listed reading with its tone mark taken off; a toned
+   syllable must match exactly. */
+function checkReadings(ctx, where, obj, units) {
+  if (!ctx.readings) return;
+  const read = isObj(obj.read) ? obj.read : {};
+  for (const u of units) {
+    if (u.extra) continue;                      /* the 儿 of an erhua pair: the r is its reading */
+    const syl = u.syl.toLowerCase();
+    if (typeof read[u.ch] === "string" && read[u.ch] === syl) continue;
+    if (u.ch === "一" && (syl === "yī" || syl === "yí" || syl === "yì")) continue;
+    if (u.ch === "不" && (syl === "bù" || syl === "bú")) continue;
+    const known = ctx.readings.get(u.ch);
+    if (known && known.indexOf(syl) >= 0) continue;
+    const info = syllableBase(syl);
+    if (known && info.count === 0 && known.some((r) => syllableBase(r).base === info.base)) continue;
+    warn(ctx.file, ctx.id, where,
+      `warning: "${syl}" is not a reading of "${u.ch}" in tools/data/zh-readings.json (settle it with "read": {"${u.ch}": "${syl}"})`);
+  }
+}
+
+/* the words of a Han sentence and its pinyin: each py word's syllables take that many characters, punctuation
+   left out (erhua's r takes the 儿 too); null when they do not add up */
+function alignSeg(zh, py) {
+  const han = hanOf(zh), units = [], seg = [];
+  let i = 0;
+  for (const word of pyWords(py)) {
+    const syls = splitSyllables(word);
+    if (!syls) return null;
+    let text = "";
+    for (const syl of syls) {
+      if (i >= han.length) return null;
+      const take = isErhua(syl) && han[i] !== "儿" && han[i + 1] === "儿" ? 2 : 1;
+      units.push({ ch: han[i], extra: take === 2 ? han[i + 1] : "", syl });
+      text += han.slice(i, i + take).join("");
+      i += take;
+    }
+    seg.push([text, word.toLowerCase()]);
+  }
+  return i === han.length ? { seg, units } : null;
+}
+
+/* A target sentence of a zh course: its Han count and its py (a reading, valid syllables, the Han sentence's
+   punctuation, a capital at every sentence's start), then the two are aligned and the seg written. `maxPy` is
+   the reading's own character limit (an option key's); 0 for none. */
+function checkTargetZh(ctx, where, pyWhere, text, obj, pyField, maxHan, maxPy, opts) {
+  const o = opts || {};
+  if (!checkText(ctx, where, text, 0, { glyphs: false })) return false;
+  const han = hanOf(text);
+  if (maxHan && han.length > maxHan) fail(ctx.file, ctx.id, where, `${han.length} hanzi (at most ${maxHan})`);
+  const py = obj[pyField];
+  if (typeof py !== "string" || py.trim() === "") {
+    fail(ctx.file, ctx.id, pyWhere, `needs a "${pyField}" reading`);
+    return false;
+  }
+  if (/<\/script/i.test(py)) { fail(ctx.file, ctx.id, pyWhere, 'must not contain "</script"'); return false; }
+  if (maxPy && len(py) > maxPy) fail(ctx.file, ctx.id, pyWhere, `${len(py)} characters (at most ${maxPy})`);
+  const syl = checkPySyllables(ctx, pyWhere, py);
+  const want = hanPunct(text), got = pyPunct(py);
+  if (want !== got) {
+    fail(ctx.file, ctx.id, pyWhere,
+      `the punctuation does not mirror the hanzi: the sentence has "${want || "none"}", the py "${got || "none"}"`);
+  }
+  for (const first of lowerStarts(py)) {
+    fail(ctx.file, ctx.id, pyWhere, `a sentence starts with "${first}" (a sentence's first letter is a capital)`);
+  }
+  const al = alignSeg(text, py);
+  if (!al) {
+    /* an unreadable word already says why; its syllable count is not known */
+    if (!syl.failed) fail(ctx.file, ctx.id, where, `${han.length} hanzi but ${syl.count} pinyin syllables`);
+    return false;
+  }
+  checkReadings(ctx, pyWhere, obj, al.units);
+  /* a say's reading has no pair of its own to write: the option's or line's own seg is what the app cuts */
+  if (o.seg !== false) {
+    obj.seg = al.seg;
+    for (const pair of al.seg) ctx.lessonWords.add(pair[0]);
+  }
+  return true;
+}
+
+/* A key the learner taps in a scene choice is a whole sentence: the profile's limits.sentence Han characters,
+   with no limit on its reading (the key's pinyin may wrap to two lines). A course without the field falls back
+   to the dialogue line's limit. */
+function sentenceLimit(ctx) {
+  if (!ctx.limits) return 0;
+  const own = ctx.limits.sentence;
+  return own ? Math.min(ctx.limits.line || own, own) : ctx.limits.line;
+}
+
+/* a zh course's English gloss: drawn in lopix12, two lines at most, no 5000-word list */
+function checkGloss(ctx, where, value, max) {
+  return checkText(ctx, where, value, max);
+}
+
+/* a free line's say template and an option's own sentence in a zh course: its reading is `sayPy` beside it.
+   A template with {item} in it has no fixed sentence, so only its visible Han count is checked. */
+function checkSayZh(ctx, where, obj, sayField, pyField) {
+  const say = obj[sayField];
+  if (!checkText(ctx, where, say, 0, { glyphs: false })) return;
+  const visible = String(say).replace(/\{item\}/g, "");
+  if (/\{item\}/.test(say)) {
+    const han = hanOf(visible).length;
+    if (ctx.limits && han > ctx.limits.line) fail(ctx.file, ctx.id, where, `${han} hanzi without {item} (at most ${ctx.limits.line})`);
+    return;
+  }
+  const pyWhere = where.replace(/\.[a-z]+$/i, "." + pyField);
+  checkTargetZh(ctx, where, pyWhere, say, obj, pyField, ctx.limits && ctx.limits.line, 0, { seg: false });
 }
 
 /* a gap word must sit in the line as a whole word, case-insensitively, with ’ and ' read the same */
@@ -226,7 +617,7 @@ function checkCast(ctx) {
     names.add(name);
     const who = ctx.lesson.cast[name];
     if (!isObj(who)) { fail(ctx.file, ctx.id, where, "must be {zh, en}"); continue; }
-    checkText(ctx, `${where}.zh`, who.zh);
+    checkText(ctx, `${where}.zh`, who.zh, 0, ctx.zh ? { glyphs: false } : undefined);
     checkText(ctx, `${where}.en`, who.en);
   }
   return names;
@@ -283,6 +674,31 @@ function checkIf(ctx, where, cond) {
   return ok;
 }
 
+/* An aside: a run of lines gated on one pick whose values cover only some of that pick's values (u1-3's "And where
+   does your friend live?" plays only for "friend"). The learner's line right after it answers the aside, so it must be
+   gated the same way, or every other branch hears an answer to a question nobody asked. A run that covers every value
+   (u1-4's train and taxi) is a fork that rejoins, and the shared line after it needs no gate. */
+function checkAsides(ctx) {
+  const lines = ctx.lines;
+  const keyOf = (l) => (isObj(l) && isObj(l.if) && Object.keys(l.if).length === 1 ? Object.keys(l.if)[0] : "");
+  for (let i = 0; i < lines.length; i++) {
+    const key = keyOf(lines[i]);
+    if (!key || lines[i].who === "you" || keyOf(lines[i + 1]) === key) continue;
+    let start = i;
+    while (start > 0 && keyOf(lines[start - 1]) === key) start--;
+    const covered = new Set(lines.slice(start, i + 1).map((l) => l.if[key]));
+    const site = ctx.earlierPicks.get(key);
+    if (!site || [...site.values].every((v) => covered.has(v))) continue;
+    const next = lines[i + 1];
+    if (!isObj(next) || next.who !== "you") continue;
+    const gate = isObj(next.if) ? next.if[key] : undefined;
+    if (gate === undefined || !covered.has(gate)) {
+      const shown = [...covered].join(" or ");
+      fail(ctx.file, ctx.id, `lines[${i + 1}]`, `answers lines[${i}], which plays only when "${key}" is ${shown}: give it "if": {"${key}": "${[...covered][0]}"}`);
+    }
+  }
+}
+
 /* A branch: the line's own sentence is the first right one, and `alts` are the other right ones. Every one
    writes `value` under `pick`; the values are distinct. Alt English follows the same two-line limit as a line. */
 function checkAlts(ctx, where, line, extras) {
@@ -291,22 +707,28 @@ function checkAlts(ctx, where, line, extras) {
   const w = `${where}.alts`;
   if (!Array.isArray(line.alts) || !line.alts.length) { fail(ctx.file, ctx.id, w, "must be an array of right choices"); return; }
   if (typeof line.pick !== "string" || line.pick.trim() === "") fail(ctx.file, ctx.id, `${where}.pick`, "must be the notebook key the branch writes");
-  else if (SHOW_KEYS.has(line.pick) || (ctx.pickKeys && ctx.pickKeys.has(line.pick))) {
+  else if (showKeyOk(ctx, line.pick) || (ctx.pickKeys && ctx.pickKeys.has(line.pick))) {
     fail(ctx.file, ctx.id, `${where}.pick`, `"${line.pick}" is a menu key; a branch pick needs a lesson-scoped name like latte-temp`);
   }
+  const target = ctx.zh ? "zh" : "en";
   const values = new Set(), texts = new Set();
-  if (typeof line.en === "string") texts.add(textKey(line.en));
+  if (typeof line[target] === "string") texts.add(textKey(line[target]));
   if (typeof line.value !== "string" || line.value.trim() === "") {
     fail(ctx.file, ctx.id, `${where}.value`, "must be the first right value");
   } else values.add(line.value);
   line.alts.forEach((alt, i) => {
     const aw = `${w}[${i}]`;
     if (!isObj(alt)) { fail(ctx.file, ctx.id, aw, "must be {en, zh, value}"); return; }
-    if (checkText(ctx, `${aw}.en`, alt.en, 60)) checkWords(ctx, `${aw}.en`, alt.en, extras);
-    checkText(ctx, `${aw}.zh`, alt.zh, 24);
-    if (typeof alt.en === "string") {
-      const key = textKey(alt.en);
-      if (texts.has(key)) fail(ctx.file, ctx.id, `${aw}.en`, `"${alt.en}" repeats another right sentence in the branch`);
+    if (ctx.zh) {
+      checkTargetZh(ctx, `${aw}.zh`, `${aw}.py`, alt.zh, alt, "py", sentenceLimit(ctx));
+      checkGloss(ctx, `${aw}.en`, alt.en, 60);
+    } else {
+      if (checkText(ctx, `${aw}.en`, alt.en, 60)) checkWords(ctx, `${aw}.en`, alt.en, extras);
+      checkText(ctx, `${aw}.zh`, alt.zh, 24);
+    }
+    if (typeof alt[target] === "string") {
+      const key = textKey(alt[target]);
+      if (texts.has(key)) fail(ctx.file, ctx.id, `${aw}.${target}`, `"${alt[target]}" repeats another right sentence in the branch`);
       texts.add(key);
     }
     if (typeof alt.value !== "string" || alt.value.trim() === "") fail(ctx.file, ctx.id, `${aw}.value`, "must be a right value");
@@ -327,11 +749,12 @@ function checkSay(ctx, where, value, extras) {
   checkWords(ctx, where, visible, extras);
 }
 
-/* the keys of a free screen: 2-6 at every level; `more` opens another level (Custom tip) */
-function checkOptions(ctx, where, list, extras, kind) {
+/* the keys of a free screen: 2-6 at every level; `more` opens another level (Custom tip). `menu` says the keys
+   are a menu's dishes, whose labels in a zh course carry their reading (py) and the limits of a tapped key. */
+function checkOptions(ctx, where, list, extras, kind, menu) {
   if (!Array.isArray(list)) { fail(ctx.file, ctx.id, where, `needs 2-6 ${kind}`); return; }
   if (list.length < 2 || list.length > 6) fail(ctx.file, ctx.id, where, `${list.length} ${kind} (need 2-6)`);
-  list.forEach((opt, i) => checkOption(ctx, `${where}[${i}]`, opt, extras));
+  list.forEach((opt, i) => checkOption(ctx, `${where}[${i}]`, opt, extras, !!menu));
 }
 
 /* lines only picked options insert; they are ordinary lines but not top-level ones (no drill or phrase target) */
@@ -342,12 +765,25 @@ function checkThen(ctx, where, list, extras) {
   list.forEach((line, i) => checkLineObject(ctx, `${w}[${i}]`, line, extras, null));
 }
 
-function checkOption(ctx, where, opt, extras) {
+function checkOption(ctx, where, opt, extras, menu) {
   if (!isObj(opt)) { fail(ctx.file, ctx.id, where, "must be an object with a label"); return; }
-  if (checkText(ctx, `${where}.label`, opt.label, 40)) checkWords(ctx, `${where}.label`, opt.label, extras);
-  if (opt.item !== undefined && checkText(ctx, `${where}.item`, opt.item, 40)) checkWords(ctx, `${where}.item`, opt.item, extras);
+  if (ctx.zh) {
+    /* a menu's keys are what the learner taps: each carries the reading of its label, and its own sentence's
+       reading is `sayPy` beside it */
+    if (menu) checkTargetZh(ctx, `${where}.label`, `${where}.py`, opt.label, opt, "py",
+      ctx.limits && ctx.limits.option, ctx.limits && ctx.limits.optionPy);
+    else {
+      const ok = checkText(ctx, `${where}.label`, opt.label, 40, { glyphs: false });
+      if (ok && opt.py !== undefined) checkTargetZh(ctx, `${where}.label`, `${where}.py`, opt.label, opt, "py",
+        ctx.limits && ctx.limits.option, ctx.limits && ctx.limits.optionPy);
+    }
+  } else if (checkText(ctx, `${where}.label`, opt.label, 40)) checkWords(ctx, `${where}.label`, opt.label, extras);
+  if (opt.item !== undefined && checkText(ctx, `${where}.item`, opt.item, 40, ctx.zh ? { glyphs: false } : undefined)) {
+    checkWords(ctx, `${where}.item`, opt.item, extras);
+  }
   if (opt.say !== undefined) {
-    checkSay(ctx, `${where}.say`, opt.say, extras);
+    if (ctx.zh) checkSayZh(ctx, `${where}.say`, opt, "say", "sayPy");
+    else checkSay(ctx, `${where}.say`, opt.say, extras);
     if (hasItemPlaceholder(opt.say)) {
       if (Array.isArray(opt.more)) checkItemFill(ctx, `${where}.more`, opt.more);
       else if (opt.more === undefined && opt.item === undefined) fail(ctx.file, ctx.id, where, 'needs an "item": its say template has {item}');
@@ -363,13 +799,18 @@ function checkOption(ctx, where, opt, extras) {
       if (typeof opt.react.who !== "string" || opt.react.who === "you" || !ctx.cast.has(opt.react.who)) {
         fail(ctx.file, ctx.id, `${rw}.who`, `"${opt.react.who}" is not a cast member`);
       }
-      checkText(ctx, `${rw}.en`, opt.react.en, 60);
-      checkText(ctx, `${rw}.zh`, opt.react.zh, 24);
-      checkWords(ctx, `${rw}.en`, opt.react.en, extras);
+      if (ctx.zh) {
+        checkTargetZh(ctx, `${rw}.zh`, `${rw}.py`, opt.react.zh, opt.react, "py", ctx.limits && ctx.limits.line);
+        checkGloss(ctx, `${rw}.en`, opt.react.en, 60);
+      } else {
+        checkText(ctx, `${rw}.en`, opt.react.en, 60);
+        checkText(ctx, `${rw}.zh`, opt.react.zh, 24);
+        checkWords(ctx, `${rw}.en`, opt.react.en, extras);
+      }
     }
   }
   /* a key may open another list (Custom tip) or insert lines (the steak question) instead of reacting */
-  if (opt.more !== undefined) checkOptions(ctx, `${where}.more`, opt.more, extras, "more options");
+  if (opt.more !== undefined) checkOptions(ctx, `${where}.more`, opt.more, extras, "more options", menu);
   if (opt.then !== undefined) checkThen(ctx, where, opt.then, extras);
 }
 
@@ -385,12 +826,20 @@ function checkFreeLine(ctx, where, line, extras) {
   if (line.wrong !== undefined) fail(ctx.file, ctx.id, where, "a free line has no right answer, so it cannot have wrong");
   if (line.alts !== undefined) fail(ctx.file, ctx.id, where, "a free line has no right answer, so it cannot have alts");
   if (line.pick !== undefined || line.value !== undefined) fail(ctx.file, ctx.id, where, "a free line has no right answer, so it cannot have pick or value");
-  checkText(ctx, `${where}.en`, line.en, 60);
-  checkText(ctx, `${where}.zh`, line.zh, 24);
-  checkWords(ctx, `${where}.en`, line.en, extras);
+  if (ctx.zh) {
+    checkTargetZh(ctx, `${where}.zh`, `${where}.py`, line.zh, line, "py", ctx.limits && ctx.limits.line);
+    checkGloss(ctx, `${where}.en`, line.en, 60);
+  } else {
+    checkText(ctx, `${where}.en`, line.en, 60);
+    checkText(ctx, `${where}.zh`, line.zh, 24);
+    checkWords(ctx, `${where}.en`, line.en, extras);
+  }
   checkIf(ctx, `${where}.if`, line.if);
-  if (line.say !== undefined) checkSay(ctx, `${where}.say`, line.say, extras);
-  checkOptions(ctx, `${where}.options`, line.options, extras, "options");
+  if (line.say !== undefined) {
+    if (ctx.zh) checkSayZh(ctx, `${where}.say`, line, "say", "sayPy");
+    else checkSay(ctx, `${where}.say`, line.say, extras);
+  }
+  checkOptions(ctx, `${where}.options`, line.options, extras, "options", name === "menu");
   if (hasItemPlaceholder(line.say)) checkItemFill(ctx, `${where}.options`, line.options);
 }
 
@@ -402,14 +851,22 @@ function checkFreeLine(ctx, where, line, extras) {
    point at one; it counts as one of the lesson's lines (one more tap in the scene). */
 function checkSceneLine(ctx, where, line, info) {
   if (info) { info.scene = true; info.who = "scene"; }
-  if (line.act !== "serve") fail(ctx.file, ctx.id, `${where}.act`, 'a scene line\'s act must be "serve" (the meal arrives)');
-  else if (ctx.actsValid && !ctx.acts.has("serve")) fail(ctx.file, ctx.id, `${where}.act`, `"serve" is not an act of scene "${ctx.sceneName}"`);
-  else if (ctx.actsValid && !ctx.spots) fail(ctx.file, ctx.id, `${where}.act`, `scene "${ctx.sceneName}" has no spots(show, t), so the app cannot place its dishes`);
   for (const k of ["en", "zh", "free", "gap", "wrong", "say", "options", "pick", "value", "alts"]) {
     if (line[k] !== undefined) fail(ctx.file, ctx.id, `${where}.${k}`, "a scene line is not a sentence: it has no " + k);
   }
   checkIf(ctx, `${where}.if`, line.if);
   const show = line.show;
+  /* a cutscene: the picture plays one act for a beat and the scene goes on (C1d). It has no show: act "serve"
+     is the meal arriving, and always names its dishes */
+  if (show === undefined) {
+    if (!line.act) fail(ctx.file, ctx.id, `${where}.act`, "a cutscene names the act the picture plays");
+    else if (line.act === "serve") fail(ctx.file, ctx.id, `${where}.act`, 'act "serve" is the meal arriving: it lists its show');
+    else if (ctx.actsValid && !ctx.acts.has(line.act)) fail(ctx.file, ctx.id, `${where}.act`, `"${line.act}" is not an act of scene "${ctx.sceneName}"`);
+    return;
+  }
+  if (line.act !== "serve") fail(ctx.file, ctx.id, `${where}.act`, 'a scene line\'s act must be "serve" (the meal arrives)');
+  else if (ctx.actsValid && !ctx.acts.has("serve")) fail(ctx.file, ctx.id, `${where}.act`, `"serve" is not an act of scene "${ctx.sceneName}"`);
+  else if (ctx.actsValid && !ctx.spots) fail(ctx.file, ctx.id, `${where}.act`, `scene "${ctx.sceneName}" has no spots(show, t), so the app cannot place its dishes`);
   if (!Array.isArray(show) || show.length < 1) {
     fail(ctx.file, ctx.id, `${where}.show`, "must be an array of 1-8 dishes");
     return;
@@ -420,7 +877,7 @@ function checkSceneLine(ctx, where, line, info) {
   show.forEach((s, i) => {
     const sw = `${where}.show[${i}]`;
     if (typeof s === "string") {
-      if (!SHOW_KEYS.has(s)) { fail(ctx.file, ctx.id, sw, `"${s}" is not a pick key (${[...SHOW_KEYS].join(", ")})`); return; }
+      if (!showKeyOk(ctx, s)) { fail(ctx.file, ctx.id, sw, `"${s}" is not a pick key (${[...SHOW_KEYS].join(", ")})`); return; }
       if (seen.has(s + "|")) { fail(ctx.file, ctx.id, sw, `"${s}" is listed twice`); return; }
       seen.add(s + "|");
       items.push({ cond: null });
@@ -486,15 +943,27 @@ function checkLineObject(ctx, where, line, extras, info) {
   }
   if (line.free !== undefined) { checkFreeLine(ctx, where, line, extras); return; }
 
-  checkText(ctx, `${where}.en`, line.en, 60);
-  checkText(ctx, `${where}.zh`, line.zh, 24);
-  checkWords(ctx, `${where}.en`, line.en, extras);
+  if (ctx.zh) {
+    /* a "you" line with wrong answers or alts is the taught key of a scene choice: the sentence limit */
+    const choice = line.who === "you"
+      && ((Array.isArray(line.wrong) && line.wrong.length > 0) || (Array.isArray(line.alts) && line.alts.length > 0));
+    checkTargetZh(ctx, `${where}.zh`, `${where}.py`, line.zh, line, "py",
+      choice ? sentenceLimit(ctx) : (ctx.limits && ctx.limits.line));
+    checkGloss(ctx, `${where}.en`, line.en, 60);
+  } else {
+    checkText(ctx, `${where}.en`, line.en, 60);
+    checkText(ctx, `${where}.zh`, line.zh, 24);
+    checkWords(ctx, `${where}.en`, line.en, extras);
+  }
   checkIf(ctx, `${where}.if`, line.if);
   checkAlts(ctx, where, line, extras);
-  /* the owner's rule (2026-12-01): a line the learner says is never just said for them */
+  /* the owner's rule (2026-12-01): a line the learner says is never just said for them. A zh course writes
+     courtesy lines the content gives no wrong key for (谢谢！, 再见！, 我听不懂。) as plain learner lines: the
+     picture shows them in the learner's box and the scene goes on, and the app plays them (play's "line"). */
   if (line.who === "you"
       && !(Array.isArray(line.wrong) && line.wrong.length)
-      && !(Array.isArray(line.alts) && line.alts.length)) {
+      && !(Array.isArray(line.alts) && line.alts.length)
+      && !ctx.zh) {
     fail(ctx.file, ctx.id, where, "every line the learner says is a choice: add wrong ones or alts");
   }
   /* a line without alts has no branch to write, so pick/value are stray */
@@ -509,6 +978,12 @@ function checkLineObject(ctx, where, line, extras, info) {
       line.gap.forEach((g, gi) => {
         const gw = `${where}.gap[${gi}]`;
         if (typeof g !== "string" || g.trim() === "") { fail(ctx.file, ctx.id, gw, "must be a word"); return; }
+        if (ctx.zh) {
+          /* a gap is a run of the line's Han characters, as written (少糖 may be within "shǎotáng" or "shǎo táng") */
+          if (hanOf(line.zh).join("").indexOf(g.trim()) < 0) fail(ctx.file, ctx.id, gw, `"${g}" does not appear in the line`);
+          else if (info) info.hasGap = true;
+          return;
+        }
         checkText(ctx, gw, g);
         checkWords(ctx, gw, g, extras);
         if (!literalWord(line.en, g)) fail(ctx.file, ctx.id, gw, `"${g}" does not appear as a word in the line`);
@@ -524,15 +999,25 @@ function checkLineObject(ctx, where, line, extras, info) {
       line.wrong.forEach((w, wi) => {
         const ww = `${where}.wrong[${wi}]`;
         if (!isObj(w)) { fail(ctx.file, ctx.id, ww, "must be {en, oops}"); return; }
-        checkText(ctx, `${ww}.en`, w.en, 60);
-        checkWords(ctx, `${ww}.en`, w.en, extras);
+        if (ctx.zh) {
+          checkTargetZh(ctx, `${ww}.zh`, `${ww}.py`, w.zh, w, "py", sentenceLimit(ctx));
+          checkGloss(ctx, `${ww}.en`, w.en, 60);
+        } else {
+          checkText(ctx, `${ww}.en`, w.en, 60);
+          checkWords(ctx, `${ww}.en`, w.en, extras);
+        }
         if (!isObj(w.oops)) { fail(ctx.file, ctx.id, `${ww}.oops`, "must be {who, en, zh}"); return; }
         if (typeof w.oops.who !== "string" || !ctx.cast.has(w.oops.who)) {
           fail(ctx.file, ctx.id, `${ww}.oops.who`, `"${w.oops.who}" is not "you" or in cast`);
         }
-        checkText(ctx, `${ww}.oops.en`, w.oops.en, 60);
-        checkText(ctx, `${ww}.oops.zh`, w.oops.zh, 24);
-        checkWords(ctx, `${ww}.oops.en`, w.oops.en, extras);
+        if (ctx.zh) {
+          checkTargetZh(ctx, `${ww}.oops.zh`, `${ww}.oops.py`, w.oops.zh, w.oops, "py", ctx.limits && ctx.limits.line);
+          checkGloss(ctx, `${ww}.oops.en`, w.oops.en, 60);
+        } else {
+          checkText(ctx, `${ww}.oops.en`, w.oops.en, 60);
+          checkText(ctx, `${ww}.oops.zh`, w.oops.zh, 24);
+          checkWords(ctx, `${ww}.oops.en`, w.oops.en, extras);
+        }
       });
     }
   }
@@ -561,9 +1046,14 @@ function checkPhrases(ctx, extras) {
   list.forEach((p, i) => {
     const where = `phrases[${i}]`;
     if (!isObj(p)) { fail(ctx.file, ctx.id, where, "must be an object with en, zh and line"); return; }
-    checkText(ctx, `${where}.en`, p.en, 60);
-    checkText(ctx, `${where}.zh`, p.zh, 24);
-    checkWords(ctx, `${where}.en`, p.en, extras);
+    if (ctx.zh) {
+      checkTargetZh(ctx, `${where}.zh`, `${where}.py`, p.zh, p, "py", ctx.limits && ctx.limits.line);
+      checkGloss(ctx, `${where}.en`, p.en, 60);
+    } else {
+      checkText(ctx, `${where}.en`, p.en, 60);
+      checkText(ctx, `${where}.zh`, p.zh, 24);
+      checkWords(ctx, `${where}.en`, p.en, extras);
+    }
     if (!Number.isInteger(p.line) || p.line < 0 || p.line >= ctx.lines.length) {
       fail(ctx.file, ctx.id, `${where}.line`, "must point at one of the lesson's lines");
     } else if (ctx.lineInfo[p.line] && ctx.lineInfo[p.line].scene) {
@@ -595,7 +1085,32 @@ function checkDrill(ctx, wordList) {
       return;
     }
     if (!DRILL_TYPES.has(d.type)) {
-      fail(ctx.file, ctx.id, `${where}.type`, `"${d.type}" is not one of ${[...DRILL_TYPES].join(", ")}`);
+      /* a course may bring its own exercise type (ext.drills): the Chinese course's tone question */
+      if (!ctx.zh || !ZH_DRILL_TYPES.has(d.type)) {
+        fail(ctx.file, ctx.id, `${where}.type`, `"${d.type}" is not one of ${[...DRILL_TYPES].join(", ")}`);
+        return;
+      }
+      if (d.type === "pair") {
+        /* a tone pair: words that sound alike but for the tone, the phone says one, the learner picks it */
+        const ws = Array.isArray(d.words) ? d.words : [];
+        if (ws.length < 2 || ws.length > 4) fail(ctx.file, ctx.id, `${where}.words`, "a tone pair names two to four words");
+        ws.forEach((w, j) => {
+          const ww = `${where}.words[${j}]`;
+          if (!isObj(w) || typeof w.zh !== "string" || !/^[\u4e00-\u9fff]$/.test(w.zh)) { fail(ctx.file, ctx.id, `${ww}.zh`, "one Han character"); return; }
+          if (typeof w.py !== "string" || !w.py) { fail(ctx.file, ctx.id, `${ww}.py`, "needs its pinyin"); return; }
+          if (checkPySyllables(ctx, `${ww}.py`, w.py).count !== 1) fail(ctx.file, ctx.id, `${ww}.py`, "one syllable");
+          if (typeof w.en !== "string" || !w.en) fail(ctx.file, ctx.id, `${ww}.en`, "needs its English");
+        });
+        if (!ws.some((w) => isObj(w) && w.zh === d.say)) fail(ctx.file, ctx.id, `${where}.say`, "must be one of the pair's words");
+        if (d.line !== undefined || d.word !== undefined) fail(ctx.file, ctx.id, where, "a tone pair names its own words, not a line or a word");
+        return;
+      }
+      if (typeof d.char !== "string" || !/^[\u4e00-\u9fff]{1,2}$/.test(d.char)) {
+        fail(ctx.file, ctx.id, `${where}.char`, 'a tone question needs a "char": one or two Han characters');
+      }
+      if (d.line !== undefined || d.word !== undefined) {
+        fail(ctx.file, ctx.id, where, "a tone question names its own characters, not a line or a word");
+      }
       return;
     }
     let lineOk = false;
@@ -613,14 +1128,24 @@ function checkDrill(ctx, wordList) {
       fail(ctx.file, ctx.id, `${where}.line`, `a ${d.type} exercise needs a line`);
     }
     /* the build screen holds about seven tiles at 331 x 359 (src/drill.js buildFits: 7 words, 36 characters); a longer
-       line is asked by its own phrase when that phrase fits, as drill.js does, else the drill cannot be finished */
+       line is asked by its own phrase when that phrase fits, as drill.js does, else the drill cannot be finished.
+       A zh course counts seg words instead: its profile's fits.words tiles */
     if (d.type === "order" && lineOk) {
-      const fits = (t) => { const w = String(t || "").trim().split(/\s+/); return w.length <= 7 && w.join(" ").length <= 36; };
       const line = ctx.lesson.lines[d.line] || {};
       const phrases = Array.isArray(ctx.lesson.phrases) ? ctx.lesson.phrases : [];
-      const own = phrases.find((p) => isObj(p) && p.line === d.line && typeof p.en === "string" && p.en && !/\.\.\./.test(p.en));
-      if (!fits(line.en) && !(own && fits(own.en))) {
-        fail(ctx.file, ctx.id, where, `order is too long for the build screen at 331 x 359: at most 7 words and 36 characters (or a phrase of that line that is): "${line.en}"`);
+      if (ctx.zh) {
+        const max = ctx.fits.words;
+        const own = phrases.find((p) => isObj(p) && p.line === d.line && Array.isArray(p.seg) && !/…|\.\.\./.test(String(p.zh || "")));
+        const count = Array.isArray(line.seg) ? line.seg.length : 0;
+        if (!(count > 0 && count <= max) && !(own && own.seg.length <= max)) {
+          fail(ctx.file, ctx.id, where, `order is too long for the build screen at 331 x 359: at most ${max} tiles (or a phrase of that line that is): "${line.zh}"`);
+        }
+      } else {
+        const fits = (t) => { const w = String(t || "").trim().split(/\s+/); return w.length <= 7 && w.join(" ").length <= 36; };
+        const own = phrases.find((p) => isObj(p) && p.line === d.line && typeof p.en === "string" && p.en && !/\.\.\./.test(p.en));
+        if (!fits(line.en) && !(own && fits(own.en))) {
+          fail(ctx.file, ctx.id, where, `order is too long for the build screen at 331 x 359: at most 7 words and 36 characters (or a phrase of that line that is): "${line.en}"`);
+        }
       }
     }
     if (d.type === "fill" && lineOk && !ctx.lineInfo[d.line].hasGap) {
@@ -631,22 +1156,29 @@ function checkDrill(ctx, wordList) {
        app really gets three keys with one right answer */
     if (d.type === "english" && lineOk) {
       const target = ctx.lesson.lines[d.line] || {};
-      const en = new Set([textKey(target.en)]), zh = new Set([textKey(target.zh)]);
+      const tf = ctx.zh ? "zh" : "en", gf = ctx.zh ? "en" : "zh";
+      const one = new Set([textKey(target[tf])]), two = new Set([textKey(target[gf])]);
       let others = 0;
       ctx.lines.forEach((l, li) => {
         if (li === d.line || !isObj(l) || l.free !== undefined) return;
-        if (typeof l.en !== "string" || !l.en || typeof l.zh !== "string" || !l.zh) return;
-        const ke = textKey(l.en), kz = textKey(l.zh);
-        if (en.has(ke) || zh.has(kz)) return;
-        en.add(ke); zh.add(kz);
+        if (typeof l[tf] !== "string" || !l[tf] || typeof l[gf] !== "string" || !l[gf]) return;
+        const k1 = textKey(l[tf]), k2 = textKey(l[gf]);
+        if (one.has(k1) || two.has(k2)) return;
+        one.add(k1); two.add(k2);
         others += 1;
       });
-      if (others < 2) fail(ctx.file, ctx.id, where, `english needs two other lines with a different English and a different Chinese (this lesson has ${others})`);
+      if (others < 2) {
+        fail(ctx.file, ctx.id, where, ctx.zh
+          ? `english needs two other lines with a different Chinese and a different English (this lesson has ${others})`
+          : `english needs two other lines with a different English and a different Chinese (this lesson has ${others})`);
+      }
     }
     if (d.word !== undefined) {
       const ww = `${where}.word`;
       if (typeof d.word !== "string" || d.word.trim() === "" || /\s/.test(d.word)) {
         fail(ctx.file, ctx.id, ww, "must be one word");
+      } else if (ctx.zh) {
+        if (!wordList.has(d.word)) fail(ctx.file, ctx.id, ww, `"${d.word}" is not used in the lesson`);
       } else {
         checkText(ctx, ww, d.word);
         const parts = words(d.word);
@@ -661,7 +1193,7 @@ function checkDrill(ctx, wordList) {
 function checkTip(ctx) {
   const tip = ctx.lesson.tip;
   if (!isObj(tip)) { fail(ctx.file, ctx.id, "tip", "must be {zh, en, src}"); return; }
-  checkText(ctx, "tip.zh", tip.zh);
+  checkText(ctx, "tip.zh", tip.zh, 0, ctx.zh ? { glyphs: false } : undefined);
   checkText(ctx, "tip.en", tip.en);
   if (typeof tip.src !== "string") { fail(ctx.file, ctx.id, "tip.src", "must be an https link"); return; }
   let ok = false;
@@ -670,7 +1202,8 @@ function checkTip(ctx) {
 }
 
 /* the warm-up before the scene (owner, 11-30: a beginner should not be dropped into the dialogue cold):
-   3-6 of the lesson's key words or short phrases, each {en, zh}; every word of each must occur in the lesson */
+   3-6 of the lesson's key words or short phrases, each {en, zh}; every word of each must occur in the lesson.
+   A zh course's item is {zh, py, en} with an optional `hook`, the sounds-like line. */
 function checkTeach(ctx, extras) {
   const list = ctx.lesson.teach;
   if (!Array.isArray(list) || list.length < 3 || list.length > 6) { fail(ctx.file, ctx.id, "teach", "must be 3-6 items {en, zh}"); return; }
@@ -678,6 +1211,21 @@ function checkTeach(ctx, extras) {
   list.forEach((it, i) => {
     const where = `teach[${i}]`;
     if (!isObj(it)) { fail(ctx.file, ctx.id, where, "must be {en, zh}"); return; }
+    if (ctx.zh) {
+      if (!checkTargetZh(ctx, `${where}.zh`, `${where}.py`, it.zh, it, "py", ctx.limits && ctx.limits.line)) return;
+      if (!checkText(ctx, `${where}.en`, it.en, 20)) return;
+      if (it.hook !== undefined) {
+        if (typeof it.hook !== "string" || it.hook.trim() === "") fail(ctx.file, ctx.id, `${where}.hook`, "must be a non-empty string");
+        else {
+          if (ctx.limits && len(it.hook) > ctx.limits.hook) fail(ctx.file, ctx.id, `${where}.hook`, `${len(it.hook)} characters (at most ${ctx.limits.hook})`);
+          if (/<\/script/i.test(it.hook)) fail(ctx.file, ctx.id, `${where}.hook`, 'must not contain "</script"');
+        }
+      }
+      const key = String(it.zh).toLowerCase();
+      if (seen.has(key)) fail(ctx.file, ctx.id, where, `"${it.zh}" is listed twice`);
+      seen.add(key);
+      return;
+    }
     if (!checkText(ctx, `${where}.word`, it.en, 20) || !checkText(ctx, `${where}.zh`, it.zh, 12)) return;
     const key = it.en.toLowerCase();
     if (seen.has(key)) fail(ctx.file, ctx.id, where, `"${it.en}" is listed twice`);
@@ -696,18 +1244,21 @@ function checkLesson(ctx, scenes, reportRows) {
   ctx.earlierPicks = new Map();
   ctx.picksSeen = new Map();
 
-  /* id and unit */
+  /* id and unit: the Chinese course's unit 0 is its pinyin first step, before the trip's units 1-6 */
   if (typeof lesson.id !== "string") fail(ctx.file, ctx.id, "id", 'must be a string like "u4-1"');
   else {
-    const m = lesson.id.match(/^u([1-6])-([1-9]\d*)$/);
-    if (!m) fail(ctx.file, ctx.id, "id", `"${lesson.id}" is not u<unit>-<n> with unit 1-6`);
+    const m = lesson.id.match(/^u([0-6])-([1-9]\d*)$/);
+    if (!m) fail(ctx.file, ctx.id, "id", `"${lesson.id}" is not u<unit>-<n> with unit 0-6`);
     else if (Number(m[1]) !== lesson.unit) fail(ctx.file, ctx.id, "unit", `the id says unit ${m[1]} but "unit" is ${lesson.unit}`);
   }
-  if (!Number.isInteger(lesson.unit) || lesson.unit < 1 || lesson.unit > 6) fail(ctx.file, ctx.id, "unit", "must be an integer 1-6");
+  if (!Number.isInteger(lesson.unit) || lesson.unit < 0 || lesson.unit > 6) fail(ctx.file, ctx.id, "unit", "must be an integer 0-6");
 
   /* title */
   if (!isObj(lesson.title)) fail(ctx.file, ctx.id, "title", "must be {zh, en}");
-  else { checkText(ctx, "title.zh", lesson.title.zh); checkText(ctx, "title.en", lesson.title.en); }
+  else {
+    checkText(ctx, "title.zh", lesson.title.zh, 0, ctx.zh ? { glyphs: false } : undefined);
+    checkText(ctx, "title.en", lesson.title.en);
+  }
 
   /* scene: the name must be a key of Scenes, with a draw function and an acts list */
   ctx.acts = new Set();
@@ -736,6 +1287,7 @@ function checkLesson(ctx, scenes, reportRows) {
     lesson.lines.forEach((_, i) => checkLine(ctx, i, extrasSet));
   }
   ctx.lines = ctx.lineInfo.length ? lesson.lines : [];
+  checkAsides(ctx);
 
   checkPhrases(ctx, extrasSet);
   checkTeach(ctx, extrasSet);
@@ -743,6 +1295,13 @@ function checkLesson(ctx, scenes, reportRows) {
   checkTip(ctx);
 
   /* the report row */
+  if (ctx.zh) {
+    let longest = 0, hooks = 0;
+    for (const line of ctx.lines) if (isObj(line) && typeof line.zh === "string") longest = Math.max(longest, hanOf(line.zh).length);
+    if (Array.isArray(lesson.teach)) for (const it of lesson.teach) if (isObj(it) && typeof it.hook === "string" && it.hook) hooks++;
+    reportRows.push({ id: lesson.id, unit: lesson.unit, lines: ctx.lines.length, words: ctx.lessonWords.size, longest, hooks });
+    return;
+  }
   let longest = 0;
   for (const line of ctx.lines) if (isObj(line) && typeof line.en === "string") longest = Math.max(longest, len(line.en));
   const outside = [...ctx.lessonWords].filter((w) => !TOP2000.has(w) && !SPLIT_FORMS.has(w) && !NUMBER_TOKEN.test(w)).sort();
@@ -958,22 +1517,24 @@ function checkCover(appDir) {
   if (bad) fail(rel, "-", "cover", `${bad} pixels are not one of the four tones (fully opaque)`);
 }
 
-/* ---- phrase ids: "<lesson id>.<n>", remembered forever in course/ids.json (and seeded from course-data) ---- */
-function loadIds(appDir) {
+/* ---- phrase ids: "<lesson id>.<n>", remembered forever in course/ids.json (and seeded from course-data) ----
+   The ledger records the phrase's own sentence: its English in an English course, its Chinese in a zh course. */
+function loadIds(appDir, zh) {
   const rel = "course/ids.json";
   const file = join(appDir, rel);
+  const field = zh ? "zh" : "en";
   const ids = {};
   if (existsSync(file)) {
     let parsed, bad = false;
     try { parsed = JSON.parse(readFileSync(file, "utf8")); } catch (e) { fail(rel, "-", "ids", "is not valid JSON: " + e.message); return null; }
-    if (!isObj(parsed)) { fail(rel, "-", "ids", "must be an object of id -> English text"); return null; }
+    if (!isObj(parsed)) { fail(rel, "-", "ids", "must be an object of id -> the phrase's text"); return null; }
     for (const id of Object.keys(parsed)) {
-      if (typeof parsed[id] !== "string") { fail(rel, "-", "ids", `"${id}" must map to the phrase's English text`); bad = true; }
+      if (typeof parsed[id] !== "string") { fail(rel, "-", "ids", `"${id}" must map to the phrase's text`); bad = true; }
       else ids[id] = parsed[id];
     }
     if (bad) return null;
   }
-  /* A missing ledger must not reset every id: an existing course-data still records each phrase's id + en. */
+  /* A missing ledger must not reset every id: an existing course-data still records each phrase's id + text. */
   const dataFile = join(appDir, "src", "course-data.js");
   if (existsSync(dataFile)) {
     const text = readFileSync(dataFile, "utf8");
@@ -987,7 +1548,7 @@ function loadIds(appDir) {
         if (!isObj(lesson) || !Array.isArray(lesson.phrases)) continue;
         for (const p of lesson.phrases) {
           /* the ledger wins on a conflict; course-data only fills the gaps */
-          if (isObj(p) && typeof p.id === "string" && typeof p.en === "string" && ids[p.id] === undefined) ids[p.id] = p.en;
+          if (isObj(p) && typeof p.id === "string" && typeof p[field] === "string" && ids[p.id] === undefined) ids[p.id] = p[field];
         }
       }
     }
@@ -1016,16 +1577,18 @@ function nextId(lesson, ids) {
 }
 
 /* Ids follow the words, not the slot: a moved phrase keeps its recorded id; an edited one must name the id it
-   keeps with "keep": "<old id>"; anything else gets the next number this lesson ever had. */
-function assignIds(lesson, ids) {
+   keeps with "keep": "<old id>"; anything else gets the next number this lesson ever had. In a zh course the
+   phrase's words are its Chinese. */
+function assignIds(lesson, ids, zh) {
   if (!Array.isArray(lesson.phrases)) return [];
+  const field = zh ? "zh" : "en";
   const out = [], claimed = new Map();
   const ledgerIds = Object.keys(ids).filter((id) => idNumber(id, lesson.id) !== null)
     .sort((a, b) => idNumber(a, lesson.id) - idNumber(b, lesson.id));
   lesson.phrases.forEach((p, i) => {
     if (!isObj(p)) { out.push(p); return; }
     const where = `phrases[${i}]`;
-    const en = p.en;
+    const en = p[field];
     if (p.keep === true) {
       fail(lesson.__file, lesson.id, where, 'keep: true is no longer accepted; name the id to keep, e.g. "keep": "u4-1.3"');
     } else if (p.keep !== undefined && (typeof p.keep !== "string" || p.keep === "")) {
@@ -1072,7 +1635,7 @@ function sortDeep(v) {
   return v;
 }
 
-function buildCourse(lessons) {
+function buildCourse(lessons, zh) {
   const ordered = [...lessons].sort((a, b) => {
     if (a.unit !== b.unit) return a.unit - b.unit;
     const na = Number((a.id.match(/-(\d+)$/) || [])[1] || 0), nb = Number((b.id.match(/-(\d+)$/) || [])[1] || 0);
@@ -1087,7 +1650,7 @@ function buildCourse(lessons) {
   const out = { units, lessons: ordered.map((l) => { const c = { ...l }; delete c.__file; return c; }) };
   if (/<\/script/i.test(JSON.stringify(out))) return null;
   /* one line, so a diff of the generated file is a diff of the course, not of its indentation */
-  return COURSE_HEADER + "var COURSE = " + JSON.stringify(sortDeep(out)) + ";\n";
+  return (zh ? COURSE_HEADER_ZH : COURSE_HEADER) + "var COURSE = " + JSON.stringify(sortDeep(out)) + ";\n";
 }
 
 function writeAtomic(file, text) {
@@ -1096,10 +1659,16 @@ function writeAtomic(file, text) {
   catch (e) { try { unlinkSync(tmp); } catch {} throw e; }
 }
 
-function printReport(rows) {
+function printReport(rows, zh) {
   /* course order: unit, then the number in the id */
   const ordered = [...rows].sort((a, b) => (a.unit - b.unit) || String(a.id).localeCompare(String(b.id), "en", { numeric: true }));
-  const cols = [
+  const cols = zh ? [
+    ["lesson", (r) => r.id],
+    ["lines", (r) => String(r.lines)],
+    ["words", (r) => String(r.words)],
+    ["longest", (r) => String(r.longest)],
+    ["hooks", (r) => String(r.hooks)],
+  ] : [
     ["lesson", (r) => r.id],
     ["lines", (r) => String(r.lines)],
     ["words", (r) => String(r.words)],
@@ -1112,6 +1681,41 @@ function printReport(rows) {
   console.log(row(cols.map(([head]) => head)));
   console.log(row(width.map((w) => "-".repeat(w))));
   for (const r of ordered) console.log(row(cols.map(([, get]) => get(r))));
+}
+
+/* The zh profile's limits and fits come from sdk/lo-course.js itself (it needs lo-learn first), read in a vm:
+   the numbers are not copied here. */
+function loadZhProfile() {
+  const ctx = vm.createContext({});
+  ctx.window = ctx;
+  for (const lib of ["lo-learn.js", "lo-course.js"]) {
+    const file = join(ROOT, "sdk", lib);
+    if (!existsSync(file)) throw new Error(`sdk/${lib} is missing`);
+    vm.runInContext(readFileSync(file, "utf8"), ctx, { filename: "sdk/" + lib, timeout: 2000 });
+  }
+  const profile = JSON.parse(vm.runInContext("JSON.stringify(LoCourse.profiles.zh)", ctx, { timeout: 2000 }));
+  if (!isObj(profile) || !isObj(profile.limits) || !isObj(profile.fits)) throw new Error("profiles.zh has no limits or fits");
+  return { limits: profile.limits, fits: profile.fits };
+}
+
+/* tools/data/zh-readings.json: a character's readings, space-separated in one long string per character */
+function loadReadings() {
+  const rel = "tools/data/zh-readings.json";
+  const file = join(ROOT, rel);
+  if (!existsSync(file)) {
+    fail(rel, "-", "readings", "is missing (run tools/gen-zh-readings.mjs <path to Unihan_Readings.txt>)");
+    return null;
+  }
+  let parsed;
+  try { parsed = JSON.parse(readFileSync(file, "utf8")); }
+  catch (e) { fail(rel, "-", "readings", "is not valid JSON: " + e.message); return null; }
+  if (!isObj(parsed)) { fail(rel, "-", "readings", "must be an object of character -> readings"); return null; }
+  const out = new Map();
+  for (const ch of Object.keys(parsed)) {
+    if (typeof parsed[ch] !== "string") { fail(rel, "-", "readings", `"${ch}" must map to its readings as one string`); continue; }
+    out.set(ch, parsed[ch].split(/\s+/).filter(Boolean));
+  }
+  return out;
 }
 
 /* ---- main ---- */
@@ -1134,8 +1738,35 @@ function main(argv) {
     return 1;
   }
 
-  /* every lesson file except ids.json (the id ledger) */
-  const files = readdirSync(courseDir).filter((f) => f.endsWith(".json") && f !== "ids.json")
+  /* course/course.json names the language; without it the course is English */
+  let target = "en";
+  const metaFile = join(courseDir, "course.json");
+  if (existsSync(metaFile)) {
+    let meta;
+    try { meta = JSON.parse(readFileSync(metaFile, "utf8")); }
+    catch (e) { fail("course/course.json", "-", "json", e.message); }
+    if (meta !== undefined) {
+      if (!isObj(meta)) fail("course/course.json", "-", "course", 'must be an object like {"target": "zh"}');
+      else if (meta.target === undefined) fail("course/course.json", "-", "target", 'must be "en" or "zh"');
+      else if (meta.target !== "en" && meta.target !== "zh") fail("course/course.json", "-", "target", `"${meta.target}" is not a language this tool knows (en, zh)`);
+      else target = meta.target;
+    }
+  }
+  const zh = target === "zh";
+  let profile = null, readings = null;
+  if (zh) {
+    try { profile = loadZhProfile(); }
+    catch (e) { fail("sdk/lo-course.js", "-", "profiles.zh", e && e.message ? e.message : String(e)); }
+    readings = loadReadings();
+    /* without the profile or the reading table a zh course cannot be checked at all */
+    if (!profile || !readings) {
+      for (const e of errors) console.error(e);
+      return 1;
+    }
+  }
+
+  /* every lesson file except ids.json (the id ledger) and course.json (the course's own name) */
+  const files = readdirSync(courseDir).filter((f) => f.endsWith(".json") && f !== "ids.json" && f !== "course.json")
     .filter((f) => { try { return statSync(join(courseDir, f)).isFile(); } catch { return false; } }).sort();
   const lessons = [];
   const seenIds = new Map();
@@ -1180,14 +1811,15 @@ function main(argv) {
     }
   }
 
-  const ids = loadIds(appDir);
+  const ids = loadIds(appDir, zh);
   const reportRows = [];
   for (const lesson of lessons) {
     const ctx = {
       file: lesson.__file, id: typeof lesson.id === "string" ? lesson.id : "-", lesson,
       cast: new Set(["you"]), acts: new Set(), actsValid: false, spots: false, sceneName: lesson.scene,
       lessonWords: new Set(), lines: [], lineInfo: [], dishes: new Set(dishes),
-      pickKeys: producedPicks(lessons, lesson),
+      pickKeys: producedPicks(lessons, lesson, zh),
+      zh, limits: profile && profile.limits, fits: profile && profile.fits, readings,
     };
     checkLesson(ctx, scenes, reportRows);
   }
@@ -1213,17 +1845,19 @@ function main(argv) {
   /* ids are only handed out when everything else is sound; a failed run never grows the ledger */
   if (!errors.length && ids) {
     for (const lesson of lessons) {
-      const out = assignIds(lesson, ids);
+      const out = assignIds(lesson, ids, zh);
       if (Array.isArray(lesson.phrases)) lesson.phrases = out;
     }
   }
 
   if (errors.length) {
+    for (const w of warnings) console.error(w);
     for (const e of errors) console.error(e);
     return 1;
   }
+  for (const w of warnings) console.error(w);
 
-  const code = buildCourse(lessons);
+  const code = buildCourse(lessons, zh);
   if (code === null) {
     console.error("course: -: output: a text contains \"</script\"");
     return 1;
@@ -1234,7 +1868,7 @@ function main(argv) {
   const idsOld = existsSync(idsFile) ? readFileSync(idsFile, "utf8") : null;
 
   if (check) {
-    printReport(reportRows);
+    printReport(reportRows, zh);
     let stale = false;
     const target = join(appDir, "src", "course-data.js");
     if (!existsSync(target)) { console.error("check: src/course-data.js does not exist (run the tool)"); stale = true; }
@@ -1254,7 +1888,7 @@ function main(argv) {
     console.error(`course: -: write: ${e.message}`);
     return 1;
   }
-  printReport(reportRows);
+  printReport(reportRows, zh);
   console.log(`wrote src/course-data.js${idsWritten ? " and course/ids.json" : ""}`);
   return 0;
 }

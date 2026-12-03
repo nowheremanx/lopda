@@ -2,7 +2,7 @@
 // of the app or of the course player it will share (sdk/lo-course.js) leaves every screen the learner sees identical.
 // Not a node:test file (no *.test.mjs); needs Playwright, which the repo does not depend on.
 //
-//   node tests/course-shots.mjs capture <repoRoot> <outDir> [--only=<substring>]
+//   node tests/course-shots.mjs capture <repoRoot> <outDir> [--only=<substring>] [--sizes=430x932,...]
 //                                                  serve <repoRoot>, drive the app in sdk/dev.html, write one PNG per screen
 //   node tests/course-shots.mjs compare <dirA> <dirB>   pixel-compare same-named files; exit 1 on any DIFF/missing
 //                                                       (per-channel differences up to 2 count as equal, see TOLERANCE;
@@ -52,7 +52,9 @@ import { inflateSync, deflateSync } from "node:zlib";
 import { launchChromium } from "./helpers.mjs";
 
 const APP = "registry/apps/english-travel";
-const SIZES = [[331, 359], [390, 844]];              /* the smallest stage (sdk/UI.md) and a tall phone */
+/* the smallest stage (sdk/UI.md) and a tall phone; --sizes=430x932,... captures other phones instead */
+const sizesArg = process.argv.find((a) => a.indexOf("--sizes=") === 0);
+const SIZES = sizesArg ? sizesArg.slice(8).split(",").map((t) => t.split("x").map(Number)) : [[331, 359], [390, 844]];
 /* The fixed instant the fake clock starts at: the day the review and the goal are read on, in UTC (the context
    pins the time zone). */
 const FIXED_TIME = "2026-12-01T09:00:00Z";
@@ -692,7 +694,7 @@ async function compare(aArg, bArg) {
 const args = process.argv.slice(2);
 const onlyArg = args.find((a) => a.indexOf("--only=") === 0);
 const only = onlyArg ? onlyArg.slice("--only=".length) : "";
-const [cmd, a, b] = args.filter((x) => x.indexOf("--only=") !== 0);
+const [cmd, a, b] = args.filter((x) => x.indexOf("--only=") !== 0 && x.indexOf("--sizes=") !== 0);
 if (cmd === "capture" && a && b) await capture(a, b, only);
 else if (cmd === "compare" && a && b) await compare(a, b);
-else { console.error("usage: node tests/course-shots.mjs capture <repoRoot> <outDir> [--only=<substring>] | compare <dirA> <dirB>"); process.exit(2); }
+else { console.error("usage: node tests/course-shots.mjs capture <repoRoot> <outDir> [--only=<substring>] [--sizes=WxH,...] | compare <dirA> <dirB>"); process.exit(2); }

@@ -1,7 +1,8 @@
-// lo-course 0.1.0: the seams of sdk/lo-course.js only, not the course's behaviour (tests/english-travel.test.mjs
+// lo-course: the seams of sdk/lo-course.js only, not the course's behaviour (tests/english-travel.test.mjs
 // asks that, on the real unit 4 course). Here: the file is the ES5 block it claims to be; the language profile
 // really is what drill.build reads; play's pick key goes through ext.pickKey and falls back to the first word; and
 // this course's check (its prices, tax, tip and money format) stayed in the app's src/trip.js, not in the library.
+// 0.2.0's additions are here too: profiles.zh and the reading (py/seg), and ext.drills, on a hand-written Han lesson.
 // No browser: sdk/lo-learn.js then sdk/lo-course.js run in node:vm, as tests/english-travel.test.mjs loads them.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -29,12 +30,12 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 /* ---------- the file itself ---------- */
 
 test("lo-course: an ES5 block whose header names its version", () => {
-  assert.ok(SRC.startsWith("/* lo-course.js 0.1.0: the scene-course player for Lo-PDA learning apps. MIT License."),
+  assert.ok(SRC.startsWith("/* lo-course.js 0.2.4: the scene-course player for Lo-PDA learning apps. MIT License."),
     "the first line names the file and the version");
-  assert.ok(SRC.includes('var VERSION = "0.1.0";'), "the version is in the file");
+  assert.ok(SRC.includes('var VERSION = "0.2.4";'), "the version is in the file");
   assert.ok(SRC.includes("var LoCourse = (function () {"), "one IIFE, one global");
   assert.ok(!SRC.includes("</script"), "never the text that would close an app's script block");
-  assert.equal(LoCourse.VERSION, "0.1.0");
+  assert.equal(LoCourse.VERSION, "0.2.4");
 });
 
 /* ---------- the profile: drill.build reads the current one, at call time ---------- */
@@ -206,4 +207,413 @@ test("lo-course: app is a function, and the file is ES5", () => {
   assert.ok(!/\b(?:let|const)\s/.test(code), "no let or const");
   assert.ok(!/=>/.test(code), "no arrow functions");
   assert.ok(!/`/.test(code), "no template literals");
+});
+
+/* ---------- 0.2.0: a course in another language ---------- */
+
+/* a two-line lesson of the Chinese course, written by hand: the target is the Han sentence, the gloss its English,
+   the reading its pinyin, and each line's `seg` is its words with their readings (what C2's learn-course writes).
+   The first line is the clerk's (a plain line, with a reading); the second is the learner's, with one wrong
+   sentence, so it is a question; the drill list asks three of the six types and one the course brings itself. */
+const ZH_LESSON = {
+  id: "z1",
+  title: { zh: "奶茶", en: "Milk tea" },
+  cast: { clerk: { zh: "店员", en: "Clerk" } },
+  lines: [
+    { who: "clerk", zh: "你好，要点什么？", py: "Nǐ hǎo, yào diǎn shénme?", en: "Hello, what would you like?",
+      seg: [["你", "nǐ"], ["好", "hǎo"], ["要", "yào"], ["点", "diǎn"], ["什么", "shénme"]] },
+    { who: "you", zh: "我要一杯奶茶，少糖。", py: "Wǒ yào yì bēi nǎichá, shǎo táng.",
+      en: "A milk tea, less sugar, please.",
+      seg: [["我", "wǒ"], ["要", "yào"], ["一杯", "yì bēi"], ["奶茶", "nǎichá"], ["少糖", "shǎo táng"]],
+      wrong: [{ zh: "我要一杯糖。", py: "Wǒ yào yì bēi táng.", en: "A cup of sugar.",
+        oops: { who: "clerk", zh: "一杯……糖？", py: "Yì bēi... táng?", en: "A cup of... sugar?" } }] }
+  ],
+  teach: [{ zh: "你好", py: "nǐ hǎo", en: "Hello", hook: "knee how" }],
+  drill: [
+    { type: "meaning", line: 1 }, { type: "english", line: 0 }, { type: "order", line: 1 },
+    { type: "tone", word: "妈" }
+  ],
+  phrases: [{
+    id: "z1.1", line: 1, zh: "我要一杯奶茶，少糖。", py: "Wǒ yào yì bēi nǎichá, shǎo táng.",
+    en: "A milk tea, less sugar, please.",
+    seg: [["我", "wǒ"], ["要", "yào"], ["一杯", "yì bēi"], ["奶茶", "nǎichá"], ["少糖", "shǎo táng"]]
+  }]
+};
+
+/* every seg word of the lesson and its reading, for checking a tile's line */
+const ZH_PY = { 你: "nǐ", 好: "hǎo", 要: "yào", 点: "diǎn", 什么: "shénme", 我: "wǒ", 一杯: "yì bēi", 奶茶: "nǎichá", 少糖: "shǎo táng" };
+
+function zhSetup(ext) {
+  LoCourse.setup({ profile: LoCourse.profiles.zh, ext: ext || {} });
+  return LoCourse.profiles.zh;
+}
+
+test("profiles.zh: a Han course's words, marks, join, fits and limits", () => {
+  const p = zhSetup();
+  assert.equal(p.target, "zh");
+  assert.equal(p.gloss, "en");
+  assert.equal(p.reading, "py", "the reading lives in py");
+  assert.deepEqual(plain(p.say), { lang: "zh" }, "the phone's Mandarin voice");
+
+  /* the words are the course's own segmentation, with their readings */
+  const line = ZH_LESSON.lines[1];
+  assert.deepEqual(plain(p.words(line.zh, line)), ["我", "要", "一杯", "奶茶", "少糖"]);
+  assert.equal(p.readingOf("一杯", line), "yì bēi");
+  assert.equal(p.readingOf("糖", line), "", "a word the line has no pair for");
+  assert.equal(p.readingOf("一杯", null), "", "no source, no reading");
+  assert.equal(p.first(line.zh, line), "我", "the first word of the segmentation");
+
+  /* with no seg, one character at a time, punctuation dropped */
+  assert.deepEqual(plain(p.words("你好。")), ["你", "好"]);
+  assert.equal(p.first("你好。"), "你");
+
+  assert.equal(p.join(["我", "要", "一杯"]), "我要一杯", "tiles join with no space");
+  assert.equal(p.clean("奶茶，"), "奶茶", "a word without its marks");
+  assert.equal(p.norm("Wǒ"), "wǒ", "norm lowercases Latin");
+  assert.equal(p.textKey(" 你好， "), "你好", "a text's key is its characters, no marks, no spaces");
+  assert.equal(p.isWord("奶茶"), true);
+  assert.equal(p.isWord("milk"), false, "not a Han word");
+  assert.equal(p.wordOk("奶"), true, "one Han character is a tile");
+  assert.equal(p.wordOk("2"), false, "a number is not");
+
+  assert.deepEqual(plain(p.fits), { words: 5, chars: 14, gloss: 40 }, "five two-line tiles (six ran into the Check key at 331 x 359), fourteen characters, a 40-character gloss");
+  assert.deepEqual(plain(p.limits), { option: 9, optionPy: 24, sentence: 9, hook: 16, line: 14 },
+    "the menu key and reading limits, the scene choice's sentence, the hook and the line limits, for learn-course");
+
+  /* the English profile gains the two fields a course may have and nothing else */
+  assert.equal(LoCourse.profiles.en.reading, "");
+  assert.equal(LoCourse.profiles.en.readingOf("一杯", line), "", "English has no reading");
+  assert.deepEqual(plain(LoCourse.profiles.en.limits), {});
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+test("play: a Han line carries its reading, and so does each key", () => {
+  zhSetup();
+  const state = LoCourse.play.start(ZH_LESSON, {}, 1);
+  let cur = plain(LoCourse.play.current(state));
+  assert.equal(cur.kind, "line", "the clerk's line first");
+  assert.equal(cur.py, "Nǐ hǎo, yào diǎn shénme?");
+  assert.equal(cur.line.py, cur.py, "the speech box's own line carries it too");
+  assert.equal(cur.line.en, "你好，要点什么？", "en is still the target");
+  assert.equal(cur.line.zh, "Hello, what would you like?", "zh is still the gloss");
+
+  LoCourse.play.answer(state, 0);
+  cur = plain(LoCourse.play.current(state));
+  assert.equal(cur.kind, "choice");
+  assert.deepEqual(cur.choices.map((c) => c.py).sort(),
+    ["Wǒ yào yì bēi nǎichá, shǎo táng.", "Wǒ yào yì bēi táng."].sort(), "every key has its own reading");
+  assert.equal(cur.choices[cur.answer].text, "我要一杯奶茶，少糖。");
+  assert.equal(cur.choices[cur.answer].py, "Wǒ yào yì bēi nǎichá, shǎo táng.", "the right key's reading is the line's");
+
+  LoCourse.play.answer(state, cur.answer);
+  cur = plain(LoCourse.play.current(state));
+  assert.equal(cur.kind, "line", "the learner's own sentence");
+  assert.equal(cur.said, true);
+  assert.equal(cur.py, "Wǒ yào yì bēi nǎichá, shǎo táng.", "the picked sentence keeps its reading");
+  assert.equal(cur.line.py, cur.py);
+
+  /* a wrong key's oops carries the reading the course gave it */
+  const other = LoCourse.play.start(ZH_LESSON, {}, 1);
+  LoCourse.play.answer(other, 0);
+  const at = plain(LoCourse.play.current(other));
+  LoCourse.play.answer(other, at.answer === 0 ? 1 : 0);
+  const oops = plain(LoCourse.play.current(other));
+  assert.equal(oops.kind, "oops");
+  assert.equal(oops.py, "Yì bēi... táng?");
+  assert.equal(oops.line.py, "Yì bēi... táng?");
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+test("drill: a Han order question builds from seg, with a reading per tile and no space between them", () => {
+  zhSetup();
+  const order = plain(LoCourse.drill.build(ZH_LESSON, 1).find((ex) => ex.type === "order"));
+  assert.deepEqual(plain(order.seq), ["我", "要", "一杯", "奶茶", "少糖"], "the line's own words, in order");
+  assert.equal(order.sentence, "我要一杯奶茶少糖", "and they join with no space");
+  assert.equal(order.join, "", "so the build screen joins placed tiles with none");
+  assert.equal(order.tiles.length, 5);
+  assert.equal(order.tilesPy.length, order.tiles.length, "a reading for every tile, in the tiles' own order");
+  order.tiles.forEach((w, i) => assert.equal(order.tilesPy[i], ZH_PY[w], "the reading of " + w));
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+test("drill: a reading goes under a target shown big, never under a gloss, and each target key has its own", () => {
+  zhSetup();
+  const list = plain(LoCourse.drill.build(ZH_LESSON, 1));
+  const meaning = list.find((ex) => ex.type === "meaning");
+  assert.equal(meaning.big, "我要一杯奶茶，少糖。", "the target is the card");
+  assert.equal(meaning.py, "Wǒ yào yì bēi nǎichá, shǎo táng.");
+  assert.ok(meaning.options.every((o) => !("py" in o)), "the meanings are glosses: no reading under them");
+
+  const english = list.find((ex) => ex.type === "english");
+  assert.equal(english.big, "Hello, what would you like?", "here the card is the gloss");
+  assert.equal(english.py, undefined, "so no reading goes under it");
+  const right = english.options[english.answer];
+  assert.equal(right.text, "你好，要点什么？");
+  assert.equal(right.py, "Nǐ hǎo, yào diǎn shénme?", "but each target key says how it sounds");
+  assert.ok(english.options.every((o) => o.py), "and every key is a target sentence of the lesson");
+
+  const text = plain(LoCourse.drill.phraseText(ZH_LESSON, ZH_LESSON.phrases[0]));
+  assert.equal(text.py, "Wǒ yào yì bēi nǎichá, shǎo táng.", "a phrase's text carries its reading");
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+test("warm: a Han teaching card carries its reading and its hook", () => {
+  zhSetup();
+  const w = LoCourse.warm.start(ZH_LESSON, 1, false);
+  assert.deepEqual(plain(w.cards), [{ en: "你好", zh: "Hello", py: "nǐ hǎo", hook: "knee how" }],
+    "the card has its reading and the course's hook");
+  assert.equal(w.phase, "card");
+  assert.equal(w.left.length, 1, "the match board is unchanged");
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+test("drill: ext.drills makes a type the course brings, and an unknown type is still skipped", () => {
+  const tone = {
+    make: (ctx, item) => ({
+      type: "tone", view: "pick", ask: "askTone", big: item.word,
+      options: [{ text: "1" }, { text: "2" }, { text: "3" }, { text: "4" }], answer: 3
+    }),
+    check: (ex, i) => ({ ok: i === ex.answer, answer: ex.options[ex.answer].text })
+  };
+  zhSetup();
+  const plainList = plain(LoCourse.drill.build(ZH_LESSON, 1));
+  assert.equal(plainList.length, 3, "with no ext.drills the tone item is skipped, as an unknown type always was");
+  assert.ok(!plainList.some((ex) => ex.type === "tone"));
+
+  zhSetup({ drills: { tone } });
+  const list = LoCourse.drill.build(ZH_LESSON, 1);
+  assert.equal(list.length, 4, "the course's own type is asked too");
+  const made = list.find((ex) => ex.type === "tone");
+  assert.ok(made, "it is in the run");
+  assert.equal(made.big, "妈", "made by the course's own make(ctx, item)");
+  assert.equal(C.LoLearn.ex.scored(made), true, "registered with the kit as a scored type");
+  assert.deepEqual(plain(C.LoLearn.ex.check(made, 3)), { ok: true, answer: "4" }, "and its check answers");
+  assert.deepEqual(plain(C.LoLearn.ex.check(made, 0)), { ok: false, answer: "4" });
+
+  /* asking again builds the same list: a type is registered once, and the run is the same */
+  assert.deepEqual(plain(LoCourse.drill.build(ZH_LESSON, 1).map((ex) => ex.type)), ["meaning", "english", "order", "tone"]);
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+test("profiles.en: english-travel's own lessons gain no py, tilesPy, join or hook", () => {
+  vm.runInContext(read("registry", "apps", "english-travel", "src", "course-data.js"), C, { filename: "course-data.js" });
+  const lessons = C.COURSE.lessons;
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+  let checked = 0;
+  for (const lesson of lessons) {
+    for (const ex of plain(LoCourse.drill.build(lesson, 3))) {
+      assert.ok(!("py" in ex), lesson.id + " " + ex.type + ": no py");
+      assert.ok(!("tilesPy" in ex), lesson.id + " " + ex.type + ": no tilesPy");
+      assert.ok(!("join" in ex), lesson.id + " " + ex.type + ": no join marker");
+      (ex.options || []).forEach((o) => assert.ok(!("py" in o), lesson.id + " " + ex.type + ": no key has a py"));
+      if (ex.line) assert.ok(!("py" in ex.line), lesson.id + ": the reply box has none");
+      checked++;
+    }
+    for (const card of plain(LoCourse.warm.start(lesson, 3, false).cards)) {
+      assert.deepEqual(Object.keys(card).sort(), ["en", "zh"], lesson.id + ": a teaching card is still en and zh");
+    }
+    for (const phrase of lesson.phrases) {
+      const text = plain(LoCourse.drill.phraseText(lesson, phrase));
+      assert.deepEqual(Object.keys(text).sort(), ["en", "zh"], phrase.id + ": a phrase's text is still en and zh");
+    }
+  }
+  assert.ok(checked > 40, "every lesson's questions were checked: " + checked);
+
+  /* the gate is the profile's reading field, not the data: the same line under profiles.zh does carry one */
+  const line = { who: "clerk", en: "Hello.", zh: "你好。", py: "nǐ hǎo", seg: [["Hello.", "nǐ hǎo"]] };
+  const state = LoCourse.play.start({ lines: [line] }, {}, 1);
+  const cur = plain(LoCourse.play.current(state));
+  assert.ok(!("py" in cur) && !("py" in cur.line), "profiles.en reads no py even when the data has one");
+  LoCourse.setup({ profile: LoCourse.profiles.zh });
+  const zhCur = plain(LoCourse.play.current(LoCourse.play.start({ lines: [line] }, {}, 1)));
+  assert.equal(zhCur.py, "nǐ hǎo", "the same line under profiles.zh does");
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+/* ---------- 0.2.0 follow-up: the "you say" hint, a heard word's keys, and the course's own types again ---------- */
+
+test("play: a question's hint keeps its reading once a mistake shows it", () => {
+  zhSetup();
+  const state = LoCourse.play.start(ZH_LESSON, {}, 1);
+  LoCourse.play.answer(state, 0);
+  let cur = plain(LoCourse.play.current(state));
+  assert.equal(cur.kind, "choice");
+  assert.equal("hintPy" in cur, false, "no hint yet: the box is the name strip alone");
+
+  LoCourse.play.answer(state, cur.answer === 0 ? 1 : 0);
+  assert.equal(plain(LoCourse.play.current(state)).kind, "oops", "a wrong key shows its oops first");
+  LoCourse.play.answer(state, 0);
+  cur = plain(LoCourse.play.current(state));
+  assert.equal(cur.kind, "choice");
+  assert.equal(cur.hint, "我要一杯奶茶，少糖。", "the right sentence the box shows after a mistake");
+  assert.equal(cur.hintPy, "Wǒ yào yì bēi nǎichá, shǎo táng.", "and its reading travels with it");
+  assert.equal(cur.line.py, undefined, "the box itself is still empty: the app puts the hint in it");
+
+  /* the English course's choice carries no such key */
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+  const en = LoCourse.play.start({
+    lines: [
+      { who: "a", en: "Hello.", zh: "你好。" },
+      { who: "you", en: "One tea.", zh: "一杯茶。", wrong: [{ en: "Two teas.", zh: "两杯茶。" }] }
+    ]
+  }, {}, 1);
+  LoCourse.play.answer(en, 0);
+  let ec = plain(LoCourse.play.current(en));
+  LoCourse.play.answer(en, ec.answer === 0 ? 1 : 0);
+  LoCourse.play.answer(en, 0);
+  ec = plain(LoCourse.play.current(en));
+  assert.equal(ec.hint, "One tea.");
+  assert.equal("hintPy" in ec, false, "profiles.en adds nothing");
+});
+
+/* one lesson whose only question is a heard word, with its reading in the line's own segmentation */
+const LISTEN_ZH = {
+  id: "zl",
+  lines: [
+    { who: "clerk", zh: "请喝奶茶。", py: "Qǐng hē nǎichá.", en: "Please have a milk tea.",
+      seg: [["请", "qǐng"], ["喝", "hē"], ["奶茶", "nǎichá"]] },
+    { who: "you", zh: "我要一杯。", py: "Wǒ yào yì bēi.", en: "I would like one cup.",
+      seg: [["我", "wǒ"], ["要", "yào"], ["一杯", "yì bēi"]] }
+  ],
+  drill: [{ type: "listen", word: "奶茶" }]
+};
+
+test("drill: a heard word's keys say how they sound when the lesson's seg knows them", () => {
+  zhSetup();
+  const ex = plain(LoCourse.drill.build(LISTEN_ZH, 1)[0]);
+  assert.equal(ex.type, "listen");
+  const right = ex.options[ex.answer];
+  assert.equal(right.text, "奶茶", "the word heard is the right key");
+  assert.equal(right.py, "nǎichá", "and its reading is under it");
+  assert.ok(ex.options.every((o) => o.py), "every wrong key here is a word with a reading in the lesson");
+  ex.options.forEach((o) => assert.equal(o.py, { 奶茶: "nǎichá", 请: "qǐng", 喝: "hē", 我: "wǒ", 要: "yào", 一杯: "yì bēi" }[o.text], o.text));
+
+  /* a word the seg never carries keeps no py key: the same lesson, heard by a word from no segmentation */
+  const bare = {
+    id: "zl2",
+    lines: [
+      { who: "clerk", zh: "糖。", en: "Sugar.", py: "táng." },
+      { who: "you", zh: "请喝奶茶。", py: "Qǐng hē nǎichá.", en: "A milk tea.",
+        seg: [["请", "qǐng"], ["喝", "hē"], ["奶茶", "nǎichá"]] }
+    ],
+    drill: [{ type: "listen", word: "糖" }]
+  };
+  const bareEx = plain(LoCourse.drill.build(bare, 1)[0]);
+  const bareRight = bareEx.options[bareEx.answer];
+  assert.equal(bareRight.text, "糖");
+  assert.equal("py" in bareRight, false, "no seg knows 糖, so its key has no reading");
+  assert.ok(bareEx.options.filter((o) => o.text !== "糖").every((o) => o.py), "the words the seg knows still do");
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+/* one lesson for the course's own type: two tone questions, no built-in drill at all */
+const TONE_LESSON = {
+  id: "zt",
+  lines: [{ who: "clerk", zh: "妈。", py: "mā.", en: "Mum.", seg: [["妈", "mā"]] }],
+  drill: [{ type: "tone", word: "妈" }, { type: "tone", word: "马" }]
+};
+
+function toneDrill() {
+  return {
+    make: (ctx, item) => ({
+      type: "tone", view: "pick", ask: "askTone", big: item.word,
+      options: [{ text: "1" }, { text: "2" }], answer: 1
+    }),
+    check: (ex, i) => ({ ok: i === ex.answer, answer: ex.options[ex.answer].text })
+  };
+}
+
+test("drill: a course's own type is asked again and retried, rebuilt from its own drill item", () => {
+  zhSetup({ drills: { tone: toneDrill() } });
+  const list = LoCourse.drill.build(TONE_LESSON, 1);
+  assert.equal(list.length, 2);
+  const first = list[0];
+  assert.equal(first.big, "妈");
+  assert.deepEqual(plain(first.item), { type: "tone", word: "妈" }, "the exercise keeps the drill list's item");
+
+  const fresh = plain(LoCourse.drill.again(first, TONE_LESSON, 9, "zh"));
+  assert.ok(fresh, "a missed course question is asked again");
+  assert.equal(fresh.type, "tone");
+  assert.equal(fresh.big, "妈", "the same item, through the course's own make");
+  assert.deepEqual(plain(fresh.item), { type: "tone", word: "妈" });
+  assert.deepEqual(plain(C.LoLearn.ex.check(fresh, 1)), { ok: true, answer: "2" }, "the retry still answers");
+
+  assert.deepEqual(plain(LoCourse.drill.retry(list, TONE_LESSON, 9, "zh")).map((ex) => ex.big), ["妈", "马"],
+    "retry() asks each one afresh");
+
+  /* a run: the second question is missed, and the run grows by one, asking it again at the end */
+  const s = LoCourse.drill.session(TONE_LESSON, 1, "zh");
+  assert.equal(s.count(), 2);
+  s.answer(true);
+  s.answer(false);
+  assert.equal(s.count(), 3, "the miss is asked once more at the end");
+  const again = s.current();
+  assert.equal(again.type, "tone");
+  assert.equal(again.big, "马", "the question that was missed");
+  s.answer(true);
+  assert.equal(s.done(), true);
+  assert.equal(s.misses().length, 1);
+
+  /* a skip (no audio) moves on without a miss, and asks nothing again at the end */
+  const sk = LoCourse.drill.session(TONE_LESSON, 1, "zh");
+  sk.skip();
+  assert.equal(sk.index(), 1, "the skipped question is behind us");
+  assert.equal(sk.misses().length, 0, "a skip is not a miss");
+  sk.skip();
+  assert.equal(sk.done(), true);
+  assert.equal(sk.count(), 2, "no retry round for a skip");
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+test("drill: a course type no ext.drills carries is still skipped, and again() does not invent one", () => {
+  zhSetup();
+  assert.deepEqual(plain(LoCourse.drill.build(TONE_LESSON, 1)), [], "nobody knows 'tone'");
+  zhSetup({ drills: { tone: toneDrill() } });
+  const first = LoCourse.drill.build(TONE_LESSON, 1)[0];
+  zhSetup();
+  assert.equal(LoCourse.drill.again(first, TONE_LESSON, 9, "zh"), null, "the course no longer brings it");
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+/* the no-audio behavior lives inside app() (no vm seam): a question by ear is skipped, not turned into a fill or
+   a reading question (owner, 2026-12-02: "不方便听就直接跳过"). This source guard keeps the skip in place. */
+test("app: with no audio a question by ear is skipped, not turned into another (source guard)", () => {
+  const code = stripComments(SRC);
+  assert.match(code, /function asksByEar\(ex\) \{[\s\S]*?ex\.type === "listen"/,
+    "a question by ear is the listen type, a course's quietBig type, or one with no text to read");
+  assert.match(code, /while \(pair && run\.noAudio && asksByEar\(pair\.ex\)\) \{ run\.drill\.skip\(\); pair = run\.drill\.pair\(\); \}/,
+    "the session skips every question by ear while there is no audio");
+  assert.match(code, /run\.drill\.skip\(\);\s*nextExercise\(\);/,
+    "the key skips the question in front of the learner");
+  assert.doesNotMatch(code, /function quiet\(|lessonWordPy/, "the old reading/fill fallback is gone");
+});
+
+/* ---------- a cutscene: a scene line with an act and no show ---------- */
+
+const BEAT = {
+  id: "beat",
+  title: { zh: "切幕", en: "Beat" },
+  lines: [
+    { who: "attendant", zh: "我们快到了。", en: "We're almost there." },
+    { who: "scene", act: "flight" },
+    { who: "attendant", zh: "到了。", en: "Here we are." }
+  ]
+};
+
+test("play: a scene line with an act and no show is a beat the picture plays, then the scene goes on", () => {
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+  assert.equal(LoCourse.CUT_MS, 2000, "a beat is about two seconds of picture");
+  const state = LoCourse.play.start(BEAT, {}, 3);
+  assert.equal(LoCourse.play.current(state).kind, "line", "the first line is spoken");
+  LoCourse.play.answer(state, 0);
+  const cut = LoCourse.play.current(state);
+  assert.equal(cut.kind, "cut", "the beat, not the meal arriving");
+  assert.equal(cut.act, "flight", "the act the course's scene draws");
+  assert.equal(cut.show.length, 0, "a beat has nothing to tap");
+  assert.equal(cut.en, undefined, "a beat has no words");
+  assert.equal(cut.talk, false, "and says nothing");
+  LoCourse.play.answer(state, 0);          /* the app's clock, or the learner's tap */
+  const after = LoCourse.play.current(state);
+  assert.equal(after.kind, "line", "the scene goes on by itself");
+  assert.equal(after.en, "Here we are.", "with the next line");
 });
