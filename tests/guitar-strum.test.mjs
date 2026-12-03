@@ -67,3 +67,14 @@ test("calibration takes the median after two warm-up taps", () => {
   assert.ok(Math.abs(r.offset - 0.09) < 1e-9);
   assert.equal(R.calibrate(clicks, [0, 1, 2]), null);
 });
+
+test("the feel: beat 1 strongest, beat 3 next; a demo drifts a little, the player's strokes do not", () => {
+  assert.equal(R.feel(0).vol, 1);
+  assert.ok(R.feel(4).vol < 1 && R.feel(4).vol > R.feel(2).vol);
+  assert.equal(R.feel(3).dt, 0);
+  const r = R.rand(7);
+  for (let i = 0; i < 200; i++) {
+    const f = R.feel(i % 8, r);
+    assert.ok(Math.abs(f.dt) <= 0.006 && f.vol > 0.75 && f.vol <= 1.06);
+  }
+});

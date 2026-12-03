@@ -89,6 +89,7 @@
 
   /* ---- the scheduler: events are put on the audio clock 150 ms ahead, so stopping is immediate ---- */
   var events = [], next = 0, timer = 0, raf = 0, mode = null, notes = [], judged = [], J = null, t0 = 0, endAt = 0;
+  var demoRand = Rhythm.rand(1986);
   function startSched(list) {
     events = list; next = 0;
     clearInterval(timer);
@@ -101,7 +102,10 @@
     while (next < events.length && events[next].t < now + 0.15) {
       var e = events[next++];
       if (e.click) Guitar.click(e.t, e.accent, 0.8);
-      else Guitar.strumAt(Rhythm.voicing(e.chord), e.t, e.dir, e.kind === "mute", 0.8);
+      else {
+        var f = Rhythm.feel(e.slot, demoRand);
+        Guitar.strumAt(Rhythm.voicing(e.chord), e.t + f.dt, e.dir, e.kind === "mute", 0.8 * f.vol);
+      }
     }
   }
   function stopRun() {
@@ -220,7 +224,7 @@
     var ct = t - (save.cal ? save.cal.offset : 0), n = nearest(ct), r = J.tap(ct, kind);
     /* the guitar answers at once, with the chord and direction of the nearest slot (the swipe's own direction is not
        known yet when the finger lands) */
-    Guitar.strumAt(Rhythm.voicing(n ? n.chord : "Em"), null, n ? n.dir : "d", kind === "mute");
+    Guitar.strumAt(Rhythm.voicing(n ? n.chord : "Em"), null, n ? n.dir : "d", kind === "mute", n ? Rhythm.feel(n.slot).vol : 1);
     if (r.i !== undefined) judged[r.i].done = r.grade;
     if (r.grade === "perfect") { combo++; flash(T("准", "On time"), combo > 2 ? T("连击 ", "Streak ") + combo : ""); }
     else if (r.grade === "early" || r.grade === "late") {
