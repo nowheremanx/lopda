@@ -4,16 +4,16 @@
   "name": "吉他扫弦课",
   "glyph": "扫",
   "category": "education",
-  "version": "0.1.4",
-  "description": "吉他扫弦节奏课（试做版）：看拍格学扫法，跟着节拍在屏幕上扫弦，判早晚和准不准。",
+  "version": "0.2.0",
+  "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），看拍格学扫法，跟着节拍在屏幕上扫弦，判早晚和准不准，附节拍器。",
   "i18n": {
     "zh": {
       "name": "吉他扫弦课",
-      "description": "吉他扫弦节奏课（试做版）：看拍格学扫法，跟着节拍在屏幕上扫弦，判早晚和准不准。"
+      "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），看拍格学扫法，跟着节拍在屏幕上扫弦，判早晚和准不准，附节拍器。"
     },
     "en": {
       "name": "Strum",
-      "description": "Strumming lessons (preview): learn a strum, play it in time, see early or late."
+      "description": "A five-chapter strumming course, steady beats to sixteenths, with a metronome."
     }
   },
   "author": "Haowei Wu",

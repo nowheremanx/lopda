@@ -1,6 +1,5 @@
-/* 吉他扫弦课 / Guitar Strum, prototype: three lessons, a calibration and a scored practice run. The point of this
-   version is to find out on a real iPhone whether tapping and swiping in time can be judged fairly (touch latency,
-   the speaker, Bluetooth). Design: docs/design/guitar-strum.md.
+/* 吉他扫弦课 / Guitar Strum: a strumming course in five chapters. The path page, a beat grid for 8 and 16 slots,
+   a metronome, a calibration and a scored practice run. Design: docs/design/guitar-strum.md.
    MIT License. Copyright (c) 2026 Haowei Wu. */
 (function () {
   "use strict";
@@ -9,18 +8,29 @@
   var $ = function (id) { return document.getElementById(id); };
   var INK = "#1f2a14", DARK = "#4a5a32", MID = "#7d8a58", PAPER = "#a3ad7e";
 
-  /* ---- the save: {v:1, cal:{offset, spread}, best:{id:{stars, bpm}}} ---- */
+  /* ---- the save: {v:1, cal:{offset, spread}, best:{id:{stars, bpm}}, metro:{...}} ---- */
   var save = { v: 1, cal: null, best: {} };
   function store() { try { PAD.save("strum", save); } catch (e) {} }
   function load() {
     try {
       var p = PAD.load("strum");
-      if (p && p.then) p.then(function (v) { if (v && v.v === 1) save = v; save.best = save.best || {}; home(); }, function () {});
+      if (p && p.then) p.then(function (v) {
+        if (v && v.v === 1) save = v;
+        var before = save.best || {};
+        /* 0.1.x kept best under "eighths"/"folk"/"chuck"; move those to their new level ids once, and write the
+           save back only when something actually changed. */
+        var mapped = Rhythm.mapOldSave(before);
+        if (JSON.stringify(mapped) !== JSON.stringify(before)) { save.best = mapped; store(); }
+        else save.best = mapped;
+        home();
+      }, function () {});
     } catch (e) {}
   }
 
   /* ---- screens ---- */
   var screen = "home", cur = null, bpm = 70;
+  /* the tempo last used for each level in this session, so coming back to a level keeps the player's choice */
+  var sessionBpm = {};
   function show(id) {
     ["home", "learn", "play", "result", "cal", "metro"].forEach(function (s) { $(s).classList.toggle("open", s === id); });
     screen = id;
@@ -42,54 +52,99 @@
     }).join("");
   }
   function stars(n) { return "★★★".slice(0, n) + "☆☆☆".slice(0, 3 - n); }
+  function levelBar(ls) { return Rhythm.firstBar(ls); }
 
+  /* ---- home: the path, one headed group per chapter ---- */
   function home() {
     show("home");
-    var list = $("lessons");
+    var list = $("lessons"), nextId = Rhythm.nextLevel(save.best);
     list.innerHTML = "";
-    Rhythm.LESSONS.forEach(function (ls, i) {
-      var b = document.createElement("button"), best = save.best[ls.id];
-      b.className = "lesson";
-      b.innerHTML = "<span class=n>" + (i + 1) + "</span><span class=t><b>" + T(ls.zh, ls.en) + "</b><i>" + arrows(ls.bar) +
-        "</i></span><span class=s>" + (best ? stars(best.stars) + "<br>" + best.bpm : "") + "</span>";
-      b.onclick = function () { learn(ls.id); };
-      list.appendChild(b);
+    Rhythm.CHAPTERS.forEach(function (ch) {
+      var levels = Rhythm.LEVELS.filter(function (ls) { return ls.chapter === ch.n; });
+      if (!levels.length) return;
+      var head = document.createElement("div");
+      head.className = "chapter";
+      head.textContent = T("第 " + ch.n + " 章 " + ch.zh, "Chapter " + ch.n + " " + ch.en);
+      list.appendChild(head);
+      levels.forEach(function (ls) {
+        var b = document.createElement("button"), best = save.best[ls.id];
+        var open = Rhythm.unlocked(save.best, ls.id), isNext = ls.id === nextId;
+        b.className = "lesson" + (open ? "" : " locked") + (isNext ? " next" : "");
+        b.setAttribute("data-id", ls.id);
+        b.disabled = !open;
+        /* a test has no bar: show that it is mixed and the ids it mixes; a sixteenth bar gets a smaller font so all
+           16 fit one line */
+        var sub = ls.test ? T("混合 ", "Mixed ") + ls.from.join(" ") : arrows(ls.bar);
+        var subClass = ls.test ? "mix" : ls.bar.length === 16 ? "long" : "";
+        b.innerHTML = "<span class=n>" + ls.id + "</span><span class=t><b>" + T(ls.zh, ls.en) + "</b><i class=\"" + subClass +
+          "\">" + sub + "</i></span><span class=s>" + (best ? stars(best.stars) + "<br>" + best.bpm + " BPM" : "") + "</span>";
+        b.onclick = function () { learn(ls.id); };
+        list.appendChild(b);
+      });
     });
+    var nx = list.querySelector(".lesson.next");
+    if (nx && nx.scrollIntoView) nx.scrollIntoView({ block: "center" });
     $("calv").textContent = save.cal ? fmt(save.cal.offset) : T("还没校准", "not yet");
   }
   function fmt(sec) { var ms = Math.round(sec * 1000); return (ms > 0 ? "+" : "") + ms + " ms"; }
 
-  /* ---- learn: the bar on a grid, a demo, the tempo ---- */
+  /* ---- the beat grid: 8 slots are one row; 16 slots are two rows of 8 (beats 1-2 then beats 3-4), each cell with
+     its count underneath. Cells and counts are built once per bar length, then only repainted while a demo runs. ---- */
+  function cellIndex(s, len) { return len === 8 ? s : (s >> 3) * 16 + (s & 7); }
+  function numIndex(s, len) { return len === 8 ? 8 + s : (s >> 3) * 16 + 8 + (s & 7); }
+  function setupGrid(el, bar) {
+    var len = bar.length;
+    if (el.getAttribute("data-len") === String(len)) return;
+    el.setAttribute("data-len", String(len));
+    el.className = len === 16 ? "g16" : "";
+    el.innerHTML = "";
+    for (var half = 0; half * 8 < len; half++) {
+      for (var s = half * 8; s < half * 8 + 8; s++) {
+        var a = document.createElement("span");
+        a.className = "cell";
+        el.appendChild(a);
+      }
+      for (var n = half * 8; n < half * 8 + 8; n++) {
+        var c = document.createElement("span");
+        c.className = "num";
+        el.appendChild(c);
+      }
+    }
+  }
+  function paintGrid(el, lit) {
+    var bar = levelBar(cur), len = bar.length, cells = el.children;
+    for (var s = 0; s < len; s++) {
+      var c = bar.charAt(s), a = cells[cellIndex(s, len)], n = cells[numIndex(s, len)];
+      a.className = "cell" + (c === "-" ? " ghost" : "") + (cur.countsOnly ? " big" : "") + (s === lit ? " lit" : "");
+      a.textContent = cur.countsOnly ? Rhythm.count(s, len) : c === "X" ? "×" : s % 2 ? "↑" : "↓";
+      n.className = "num" + (s === lit ? " lit" : "");
+      n.textContent = Rhythm.count(s, len);
+    }
+  }
+
+  /* ---- learn: the bar on a grid, a demo, the tempo and the pass mark ---- */
   function learn(id) {
     cur = Rhythm.lesson(id);
-    if (screen !== "play" && screen !== "result") bpm = (save.best[id] && save.best[id].bpm) || cur.bpm;
+    if (screen !== "play" && screen !== "result") bpm = sessionBpm[id] || cur.bpm;
+    sessionBpm[id] = bpm;
     show("learn");
     $("lname").textContent = T(cur.zh, cur.en);
-    $("tip").textContent = T(cur.tipZh, cur.tipEn);
+    var tip = T(cur.tipZh, cur.tipEn);
+    if (cur.test) tip += " " + T("混合：", "Mixed: ") + cur.from.join(" ");
+    $("tip").textContent = tip;
     $("chords").textContent = cur.chords.join("  ");
-    grid($("grid"), -1);
+    setupGrid($("grid"), levelBar(cur));
+    paintGrid($("grid"), -1);
     $("bpm").textContent = bpm;
+    $("pass").textContent = T("过关 " + cur.pass + " BPM", "Pass at " + cur.pass + " BPM");
   }
-  function grid(el, lit) {
-    if (!el.children.length) {
-      for (var s = 0; s < 16; s++) el.appendChild(document.createElement("span"));
-    }
-    var cells = el.children;
-    for (var i = 0; i < 8; i++) {
-      var c = cur.bar.charAt(i), a = cells[i], n = cells[i + 8];
-      a.className = "cell" + (c === "-" ? " ghost" : "") + (i === lit ? " lit" : "");
-      a.textContent = c === "X" ? "×" : i % 2 ? "↑" : "↓";
-      n.className = "num" + (i === lit ? " lit" : "");
-      n.textContent = Rhythm.count(i);
-    }
-  }
-  $("slower").onclick = function () { bpm = Math.max(50, bpm - 5); $("bpm").textContent = bpm; };
-  $("faster").onclick = function () { bpm = Math.min(140, bpm + 5); $("bpm").textContent = bpm; };
+  $("slower").onclick = function () { bpm = Math.max(50, bpm - 5); sessionBpm[cur.id] = bpm; $("bpm").textContent = bpm; };
+  $("faster").onclick = function () { bpm = Math.min(140, bpm + 5); sessionBpm[cur.id] = bpm; $("bpm").textContent = bpm; };
   $("demo").onclick = function () { run("demo"); };
   $("go").onclick = function () { if (!save.cal) cal(true); else run("play"); };
 
   /* ---- the scheduler: events are put on the audio clock 150 ms ahead, so stopping is immediate ---- */
-  var events = [], next = 0, timer = 0, raf = 0, mode = null, notes = [], judged = [], J = null, t0 = 0, endAt = 0;
+  var events = [], next = 0, timer = 0, raf = 0, mode = null, notes = [], judged = [], J = null, t0 = 0, endAt = 0, playLen = 8;
   var demoRand = Rhythm.rand(1986);
   function startSched(list) {
     events = list; next = 0;
@@ -104,7 +159,7 @@
       var e = events[next++];
       if (e.click) Guitar.click(e.t, e.accent, 0.8);
       else {
-        var f = Rhythm.feel(e.slot, demoRand);
+        var f = Rhythm.feel(e.slot, demoRand, e.len);
         Guitar.strumAt(Rhythm.voicing(e.chord), e.t + f.dt, e.dir, e.kind === "mute", 0.8 * f.vol);
       }
     }
@@ -122,14 +177,15 @@
   }
 
   /* demo: one bar counted in, two bars played by the guitar while the grid lights the slot.
-     play: one bar counted in, four bars the player strums over the click, judged. */
+     play: one bar counted in, then the level (4 bars) or the chapter test (8 bars) over the click, judged. */
   function run(m) {
     if (!Guitar.start()) { $("tip").textContent = T("这台设备放不了声音。", "No sound on this device."); return; }
     stopRun();
     mode = m;
-    var beat = 60 / bpm, bars = m === "demo" ? 2 : 4;
+    var beat = 60 / bpm, bars = m === "demo" ? 2 : (cur.test ? 8 : 4);
     t0 = Guitar.now() + 0.35 + beat * 4;
     notes = Rhythm.timeline(cur, bpm, t0, bars);
+    playLen = notes.length ? notes[0].len : 8;
     var list = clicks(t0 - beat * 4, 4 * (bars + 1), bpm);
     if (m === "demo") list = list.concat(notes.filter(function (n) { return n.kind !== "ghost"; }));
     list.sort(function (a, b) { return a.t - b.t; });
@@ -152,9 +208,11 @@
     if (!mode) return;
     var t = vis(), beat = 60 / bpm;
     if (mode === "demo") {
-      var slot = t >= t0 && t < endAt ? Math.floor((t - t0) / (beat / 2)) % 8 : -1;
-      grid($("grid"), slot);
-      if (t > endAt + 0.3) { stopRun(); grid($("grid"), -1); return; }
+      var len = notes.length ? notes[0].len : 8;
+      var gap = len === 16 ? 15 / bpm : 30 / bpm;
+      var slot = t >= t0 && t < endAt ? Math.floor((t - t0) / gap) % len : -1;
+      paintGrid($("grid"), slot);
+      if (t > endAt + 0.3) { stopRun(); paintGrid($("grid"), -1); return; }
     } else {
       J.sweep(Guitar.now() - save.cal.offset).forEach(function (i) { judged[i].done = "miss"; flash(T("漏", "Miss"), ""); combo = 0; });
       lane(t);
@@ -165,7 +223,8 @@
     raf = requestAnimationFrame(frame);
   }
 
-  /* ---- the lane: arrows travel right to left and meet the line at x = LINE ---- */
+  /* ---- the lane: arrows travel right to left and meet the line at x = LINE. A slot keeps 44 css px, so a sixteenth
+     bar's notes move twice as fast per second as an eighth bar's (they are half as far apart). ---- */
   var lc = $("lane"), lx = lc.getContext("2d"), LW = 0, LH = 0, LINE = 54, combo = 0;
   function sizeLane() {
     var r = lc.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -174,7 +233,7 @@
     lx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   function lane(t) {
-    var px = 44 / (30 / bpm), mid = LH / 2 - 6;
+    var gap = playLen === 16 ? 15 / bpm : 30 / bpm, px = 44 / gap, mid = LH / 2 - 6;
     lx.fillStyle = MID; lx.fillRect(0, 0, LW, LH);
     lx.fillStyle = INK; lx.fillRect(LINE - 2, 0, 4, LH);
     notes.forEach(function (n) {
@@ -183,10 +242,16 @@
       if (n.slot === 0) { lx.fillStyle = DARK; lx.fillRect(Math.round(x - 22), 0, 1, LH); }
       lx.fillStyle = DARK;
       lx.font = "11px monospace"; lx.textAlign = "center";
-      lx.fillText(Rhythm.count(n.slot), x, LH - 4);
+      lx.fillText(Rhythm.count(n.slot, n.len), x, LH - 4);
       if (n.kind === "ghost") { lx.fillRect(Math.round(x) - 2, mid - 2, 4, 4); return; }
       var done = n.done;
       lx.fillStyle = done ? (done === "miss" ? DARK : PAPER) : INK;
+      /* 1-4 has no arrows: the count itself sits where the stroke would be, as it does on the learn grid */
+      if (cur && cur.countsOnly) {
+        lx.font = "18px monospace";
+        lx.fillText(Rhythm.count(n.slot, n.len), x, mid + 8);
+        return;
+      }
       if (n.kind === "mute") cross(x, mid); else arrow(x, mid, n.dir);
     });
   }
@@ -225,7 +290,7 @@
     var ct = t - (save.cal ? save.cal.offset : 0), n = nearest(ct), r = J.tap(ct, kind);
     /* the guitar answers at once, with the chord and direction of the nearest slot (the swipe's own direction is not
        known yet when the finger lands) */
-    Guitar.strumAt(Rhythm.voicing(n ? n.chord : "Em"), null, n ? n.dir : "d", kind === "mute", n ? Rhythm.feel(n.slot).vol : 1);
+    Guitar.strumAt(Rhythm.voicing(n ? n.chord : "Em"), null, n ? n.dir : "d", kind === "mute", n ? Rhythm.feel(n.slot, null, n.len).vol : 1);
     if (r.i !== undefined) judged[r.i].done = r.grade;
     if (r.grade === "perfect") { combo++; flash(T("准", "On time"), combo > 2 ? T("连击 ", "Streak ") + combo : ""); }
     else if (r.grade === "early" || r.grade === "late") {
@@ -286,19 +351,37 @@
     var lean = !hits ? T("一下都没扫中", "No strum landed") : Math.abs(s.meanMs) < 12 ? T("快慢正好", "Right in time") :
       s.meanMs < 0 ? T("偏早，平均 ", "A little early, on average ") + (-s.meanMs) + " ms" :
       T("偏晚，平均 ", "A little late, on average ") + s.meanMs + " ms";
-    var worst = s.worstSlot >= 0 ? T("“" + Rhythm.count(s.worstSlot) + "”那一下最常出错。", "Most slips on \"" + Rhythm.count(s.worstSlot) + "\".") : "";
+    var worst = s.worstSlot >= 0 ? T("“" + Rhythm.count(s.worstSlot, playLen) + "”那一下最常出错。",
+      "Most slips on \"" + Rhythm.count(s.worstSlot, playLen) + "\".") : "";
     var dir = s.wrongDir ? T("方向反了 ", "Wrong way ") + s.wrongDir + T(" 次。", " times.") : "";
-    $("advice").textContent = lean + "。" + worst + dir;
+    $("advice").textContent = lean + T("。", ". ") + worst + dir;
     $("next").textContent = s.stars === 0 ? T("一颗星：八成以上扫中，多扫不超过 2 下。", "One star: 80% hit, 2 extra at most.") :
       s.stars < 3 ? T("再快 5 拍试试，或者再准一点拿下一颗星。", "Try 5 faster, or tighter for the next star.") : T("满星。加速吧。", "Full marks. Speed up.");
+
+    /* Save only a run at the level's pass tempo: below it the stars are shown but nothing is kept, so a fast,
+       sloppy run cannot skip the work. A starred level opens the one after it; say so the first time it happens. */
+    var idx = -1, follow = null;
+    Rhythm.LEVELS.forEach(function (ls, i) { if (ls.id === cur.id) { idx = i; follow = Rhythm.LEVELS[i + 1] || null; } });
+    var wasOpen = follow ? Rhythm.unlocked(save.best, follow.id) : false;
+    var ok = Rhythm.passed(cur, bpm, s.stars);
+    if (ok) {
+      var b = save.best[cur.id];
+      if (!b || s.stars > b.stars || (s.stars === b.stars && bpm > b.bpm)) { save.best[cur.id] = { stars: s.stars, bpm: bpm }; store(); }
+    }
+    var unlockId = follow && !wasOpen && Rhythm.unlocked(save.best, follow.id) ? follow.id : null;
+    $("passline").textContent = ok ? (unlockId ? T("解锁 " + unlockId, "Unlocked " + unlockId) : "") :
+      (bpm < cur.pass ? T("到 " + cur.pass + " BPM 才算过关", "Counts from " + cur.pass + " BPM") : "");
+    /* one Next button replaces +5 BPM when this run opened the next level, so the foot stays two buttons at 331 px */
+    $("nextlvl").style.display = unlockId ? "" : "none";
+    $("faster2").style.display = unlockId ? "none" : "";
+    if (unlockId) $("nextlvl").onclick = function () { learn(unlockId); };
+
     var lat = Guitar.latency();
     $("debug").textContent = T("校准 ", "cal ") + fmt(save.cal.offset) + " · out " + Math.round(lat.out * 1000) +
       " · base " + Math.round(lat.base * 1000) + " ms";
-    var b = save.best[cur.id];
-    if (s.stars && (!b || s.stars > b.stars || (s.stars === b.stars && bpm > b.bpm))) { save.best[cur.id] = { stars: s.stars, bpm: bpm }; store(); }
   }
   $("again").onclick = function () { run("play"); };
-  $("faster2").onclick = function () { bpm = Math.min(140, bpm + 5); run("play"); };
+  $("faster2").onclick = function () { bpm = Math.min(140, bpm + 5); sessionBpm[cur.id] = bpm; run("play"); };
 
   /* ---- calibration: eight clicks at 90, tap with each; the first two are warm-up ---- */
   var calClicks = [], calTaps = [], calOn = false, calThen = false;
