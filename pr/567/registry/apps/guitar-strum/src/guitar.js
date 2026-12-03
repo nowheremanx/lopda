@@ -15,11 +15,14 @@
    MIT License. Copyright (c) 2026 Haowei Wu. */
 var Guitar = (function () {
   "use strict";
-  var ctx = null, master = null, cache = {}, playing = [], level = 2, fellBack = false;
+  var ctx = null, master = null, cache = {}, playing = [], level = 3, fellBack = false;
   /* Six strings at 0.08 each through a master of 0.55 at Middle: 6 * 0.08 * 0.55 = 0.264, under the 0.3 peak the
      old six at 0.09 x 0.6 could reach. Low is 0.30 (0.144), Off is 0. The pick transient is inside the normalised
      buffer, so it costs no extra headroom. */
-  var LEVELS = [0, 0.30, 0.55];
+  var LEVELS = [0, 0.30, 0.55, 1.0];
+  /* Strum adds Loud (1.0, 6 * 0.08 = 0.48 at the peak, still clear of clipping) and plays at it: a practice app is
+     heard over a real guitar in the room, and the owner found Middle too quiet on an iPhone at full volume
+     (2026-12-03). The chord book keeps its three levels. */
   var NAMES = ["c", "c+", "d", "d+", "e", "f", "f+", "g", "g+", "a", "a+", "b"];
   /* The three guitars (1.6.5, docs/design/chord-book.md 19): one physical recipe, three instruments. A string is a
      Karplus-Strong loop tuned exactly (a one-pole loss filter plus a first-order allpass for the fraction of a sample),
@@ -263,7 +266,7 @@ var Guitar = (function () {
   }
 
   function setLevel(n) {
-    level = Math.max(0, Math.min(2, n | 0));
+    level = Math.max(0, Math.min(LEVELS.length - 1, n | 0));
     if (master) master.gain.value = LEVELS[level];
     if (!level) stop();
   }
@@ -367,7 +370,17 @@ var Guitar = (function () {
     return { out: ctx.outputLatency || 0, base: ctx.baseLatency || 0 };
   }
 
-  return { strumAt: strumAt, click: click, now: now, start: start, latency: latency,
+  /* After the microphone: an AudioContext that played while the mic was on keeps iOS on the phone-call route (the
+     earpiece, quiet, the silent switch ignored) even once the mic is off (docs/decisions.md, 0.24.3: the runtime does
+     the same for its own). So the app drops its context when the mic stops; the next tap's start() makes a new one
+     on the normal route. The strings are rendered again for it. */
+  function reset() {
+    stop();
+    try { if (ctx && ctx.close) { var p = ctx.close(); if (p && p.catch) p.catch(function () {}); } } catch (e) {}
+    ctx = null; master = null; cache = {}; playing = [];
+  }
+
+  return { strumAt: strumAt, click: click, now: now, start: start, latency: latency, reset: reset,
     play: play, stop: stop, setLevel: setLevel, level: function () { return level; },
     setTone: setTone, tone: function () { return toneId; } };
 })();
