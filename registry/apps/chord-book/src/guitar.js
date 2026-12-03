@@ -256,10 +256,57 @@ var Guitar = (function () {
     return true;
   }
 
+  /* the metronome's click (1.9.0, docs/design/chord-book.md 22.3): a soft wood block, never a square wave (owner,
+     decisions.md section 84). Two sines, the body and a quieter, faster-dying overtone at 2.4 times it; 880 Hz on the
+     bar's first beat and 660 Hz on the others, both well under the 1 kHz the runtime's softened sounds keep to. 2 ms
+     in, a 20 ms fall. It goes through the same master as the guitar, so the 声音 switch sets it too: at Mid the
+     accent peaks at 0.45 x 0.55 = 0.25, under the six strings' 0.264. Off schedules nothing. */
+  var clicks = [];
+  function click(t, accent) {
+    if (!ctx || !level) return;
+    var f = accent ? 880 : 660, peak = accent ? 0.45 : 0.3;
+    clicks = clicks.filter(function (c) { return c.end > ctx.currentTime; });
+    [[f, 1, 0.02], [f * 2.4, 0.25, 0.008]].forEach(function (p) {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = p[0];
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(peak * p[1], t + 0.002);
+      g.gain.setTargetAtTime(0, t + 0.002, p[2]);
+      o.connect(g);
+      g.connect(master);
+      o.start(t);
+      o.stop(t + 0.2);
+      clicks.push({ o: o, g: g, end: t + 0.2 });
+    });
+  }
+  /* clicks already on the clock (up to 0.12 s ahead) must not sound after Stop */
+  function stopClicks() {
+    if (!ctx) { clicks = []; return; }
+    var t = ctx.currentTime;
+    clicks.forEach(function (c) {
+      try { c.g.gain.cancelScheduledValues(t); c.g.gain.setValueAtTime(0, t); c.o.stop(t + 0.01); } catch (e) {}
+    });
+    clicks = [];
+  }
+  /* the clock the metronome runs on: the AudioContext's, so clicks and the screen agree, once it is running; with the
+     sound off, or no context to be had, or one that does not wake within 0.4 s, the page's own clock (cb(null)) and
+     the metronome is silent but still shows the beat */
+  function clock(cb) {
+    var done = false;
+    function give(c) { if (!done) { done = true; cb(c); } }
+    if (!level || !ensure()) { give(null); return; }
+    if (ctx.state === "running") { give(ctx); return; }
+    var p = null;
+    try { p = ctx.resume && ctx.resume(); } catch (e) {}
+    if (p && p.then) p.then(function () { give(ctx.state === "running" ? ctx : null); }, function () { give(null); });
+    setTimeout(function () { give(ctx && ctx.state === "running" ? ctx : null); }, 400);
+  }
+
   function setLevel(n) {
     level = Math.max(0, Math.min(2, n | 0));
     if (master) master.gain.value = LEVELS[level];
-    if (!level) stop();
+    if (!level) { stop(); stopClicks(); }
   }
   /* a new voice drops the buffers made for the old one and hushes what is still ringing, so no string carries on
      in the old tone; the same voice again is no work */
@@ -278,5 +325,5 @@ var Guitar = (function () {
   });
 
   return { play: play, stop: stop, setLevel: setLevel, level: function () { return level; },
-    setTone: setTone, tone: function () { return toneId; } };
+    setTone: setTone, tone: function () { return toneId; }, click: click, stopClicks: stopClicks, clock: clock };
 })();
