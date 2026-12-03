@@ -130,3 +130,26 @@ test("guitar-strum: the chuck lesson's demo plays without an error", { skip, tim
   await sleep(5000);
   assert.deepEqual(errors, []);
 });
+
+for (const lang of ["zh", "en"]) {
+  test(`guitar-strum (${lang}): the metronome fits 331x359, ticks, steps and keeps its tempo`, { skip, timeout: 40000 }, async (t) => {
+    const { frame, errors } = await open(t, lang);
+    await frame.locator("#metrobtn").click();
+    await frame.waitForSelector("#metro.open");
+    await fits(frame, "metronome");
+    assert.match(await frame.locator("#mbpm").textContent(), /^72/);
+    await frame.locator("#mup").click();
+    assert.match(await frame.locator("#mbpm").textContent(), /^73/);
+    await frame.locator('#mbeats [data-b="3"]').click();
+    assert.equal(await frame.locator("#mdots span").count(), 3);
+    await frame.locator("#mgo").click();
+    await frame.waitForSelector("#mdots span.lit", { timeout: 4000 });
+    await shot(frame, `${lang}-6-metronome`);
+    /* every button is inside the frame: nothing cut off at the bottom */
+    const low = await frame.evaluate(() => Math.max(...[...document.querySelectorAll("#metro button")].map((b) => b.getBoundingClientRect().bottom)));
+    assert.ok(low <= 359, `lowest button at ${low}`);
+    await frame.locator("#mgo").click();
+    assert.equal(await frame.locator("#mdots span.lit").count(), 0);
+    assert.deepEqual(errors, []);
+  });
+}

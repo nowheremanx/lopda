@@ -22,15 +22,16 @@
   /* ---- screens ---- */
   var screen = "home", cur = null, bpm = 70;
   function show(id) {
-    ["home", "learn", "play", "result", "cal"].forEach(function (s) { $(s).classList.toggle("open", s === id); });
+    ["home", "learn", "play", "result", "cal", "metro"].forEach(function (s) { $(s).classList.toggle("open", s === id); });
     screen = id;
     guard(id === "play" || id === "cal");
   }
   function guard(on) { if (typeof PAD !== "undefined" && typeof PAD.guard === "function") PAD.guard(on ? T("练习中", "Practising") : null); }
   function back() {
     stopRun();
+    metroStop();
     if (screen === "play" || screen === "result") learn(cur.id);
-    else if (screen === "learn" || screen === "cal") home();
+    else if (screen === "learn" || screen === "cal" || screen === "metro") home();
     else PAD.exit();
   }
   if (typeof PAD !== "undefined" && PAD.on) PAD.on("back", back);
@@ -54,7 +55,7 @@
       b.onclick = function () { learn(ls.id); };
       list.appendChild(b);
     });
-    $("calv").textContent = save.cal ? T("校准 ", "Calibrated ") + fmt(save.cal.offset) : T("还没校准", "Not calibrated");
+    $("calv").textContent = save.cal ? fmt(save.cal.offset) : T("还没校准", "not yet");
   }
   function fmt(sec) { var ms = Math.round(sec * 1000); return (ms > 0 ? "+" : "") + ms + " ms"; }
 
@@ -345,13 +346,116 @@
   }
   $("calbtn").onclick = function () { cal(false); };
 
+  /* ---- the metronome: a plain click for free practice, the same soft tick as the lessons ----
+     BPM 40-220, 2, 3, 4 or 6 beats with the first one higher, eighths as a quieter tick between beats; tapping the
+     number four times in time sets the tempo. Kept in the save as metro {bpm, beats, sub}. */
+  var M = { on: false, timer: 0, raf: 0, next: 0, n: 0, q: [], taps: [] };
+  function mset() { return save.metro || (save.metro = { bpm: 72, beats: 4, sub: false }); }
+  function metroOpen() {
+    stopRun();
+    show("metro");
+    metroDraw();
+  }
+  function metroDraw() {
+    var m = mset(), d = $("mdots");
+    $("mbpm").innerHTML = m.bpm + "<small>BPM</small>";
+    [].forEach.call($("mbeats").querySelectorAll("[data-b]"), function (b) { b.classList.toggle("sel", +b.getAttribute("data-b") === m.beats); });
+    $("msub").classList.toggle("sel", !!m.sub);
+    $("mgo").textContent = M.on ? T("停", "Stop") : T("开始", "Start");
+    if (d.children.length !== m.beats) {
+      d.innerHTML = "";
+      for (var i = 0; i < m.beats; i++) d.appendChild(document.createElement("span"));
+    }
+  }
+  function metroStart() {
+    if (!Guitar.start()) return;
+    M.on = true; M.n = 0; M.q = [];
+    M.next = Guitar.now() + 0.12;
+    clearInterval(M.timer);
+    M.timer = setInterval(metroPump, 25);
+    metroPump();
+    M.raf = requestAnimationFrame(metroFrame);
+    metroDraw();
+  }
+  function metroStop() {
+    if (!M.on) return;
+    M.on = false;
+    clearInterval(M.timer); M.timer = 0;
+    cancelAnimationFrame(M.raf); M.raf = 0;
+    [].forEach.call($("mdots").children, function (c) { c.classList.remove("lit"); });
+    metroDraw();
+  }
+  /* the tempo and the beats are read at every tick, so a change while it runs takes effect on the next one */
+  function metroPump() {
+    var now = Guitar.now(), m = mset();
+    if (now === null) return;
+    while (M.next < now + 0.15) {
+      var per = m.sub ? 2 : 1, k = M.n % (m.beats * per), onBeat = k % per === 0, beat = Math.floor(k / per);
+      if (onBeat) Guitar.click(M.next, beat === 0, 0.8);
+      else Guitar.click(M.next, false, 0.35);
+      if (onBeat) M.q.push({ t: M.next, beat: beat });
+      M.n++;
+      M.next += 60 / m.bpm / per;
+    }
+    if (M.q.length > 16) M.q.splice(0, M.q.length - 16);
+  }
+  function metroFrame() {
+    if (!M.on) return;
+    var t = Guitar.now() - Guitar.latency().out, lit = -1;
+    M.q.forEach(function (e) { if (e.t <= t && t - e.t < 0.15) lit = e.beat; });
+    [].forEach.call($("mdots").children, function (c, i) { c.classList.toggle("lit", i === lit); });
+    M.raf = requestAnimationFrame(metroFrame);
+  }
+  function metroBpm(v) {
+    var m = mset();
+    m.bpm = Math.max(40, Math.min(220, Math.round(v)));
+    metroDraw();
+  }
+  /* - and + step by one; held, they keep stepping */
+  function stepper(el, d) {
+    var hold = 0, rep = 0;
+    function end() { clearTimeout(hold); clearInterval(rep); store(); }
+    el.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      metroBpm(mset().bpm + d);
+      hold = setTimeout(function () { rep = setInterval(function () { metroBpm(mset().bpm + d); }, 70); }, 400);
+    });
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
+    el.addEventListener("pointerleave", end);
+  }
+  stepper($("mdown"), -1);
+  stepper($("mup"), 1);
+  /* tap tempo: the mean gap of the last taps less than 2 s apart, from the second tap on */
+  $("mbpm").addEventListener("pointerdown", function (e) {
+    var now = e.timeStamp || performance.now();
+    M.taps = M.taps.filter(function (t) { return now - t < 2000 * 4; });
+    if (M.taps.length && now - M.taps[M.taps.length - 1] > 2000) M.taps = [];
+    M.taps.push(now);
+    if (M.taps.length > 5) M.taps.shift();
+    if (M.taps.length >= 2) {
+      metroBpm(60000 * (M.taps.length - 1) / (M.taps[M.taps.length - 1] - M.taps[0]));
+      store();
+    }
+  });
+  [].forEach.call($("mbeats").querySelectorAll("[data-b]"), function (b) {
+    b.onclick = function () { mset().beats = +b.getAttribute("data-b"); M.n = 0; metroDraw(); store(); };
+  });
+  $("msub").onclick = function () { var m = mset(); m.sub = !m.sub; M.n = 0; metroDraw(); store(); };
+  $("mgo").onclick = function () { if (M.on) metroStop(); else metroStart(); };
+  $("metrobtn").onclick = metroOpen;
+
   document.querySelectorAll("[data-back]").forEach(function (b) { b.onclick = back; });
   document.querySelectorAll("[data-t]").forEach(function (el) {
     var p = el.getAttribute("data-t").split("|");
     el.textContent = T(p[0], p[1]);
   });
   window.addEventListener("resize", function () { if (screen === "play") sizeLane(); });
-  document.addEventListener("visibilitychange", function () { if (document.hidden && mode) { stopRun(); if (screen === "play") learn(cur.id); } });
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) return;
+    metroStop();
+    if (mode) { stopRun(); if (screen === "play") learn(cur.id); }
+  });
 
   home();
   load();

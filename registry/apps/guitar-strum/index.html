@@ -29,8 +29,21 @@ button.main{background:#1f2a14;color:#a3ad7e}
 .lesson .t b{font-size:17px}
 .lesson .t i{font-style:normal;font-size:20px;letter-spacing:2px}
 .lesson .s{flex:none;font-size:13px;text-align:right;color:#4a5a32}
-.cal{display:flex;align-items:center;gap:10px;color:#4a5a32;font-size:14px}
-.cal span{flex:1}
+#calbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2}
+#calv{font-size:11px;color:#4a5a32}
+/* metronome */
+.mbody{display:flex;flex-direction:column;align-items:center}
+#mbpm{font-size:72px;line-height:1;margin-top:4px;padding:4px 16px;cursor:pointer;touch-action:manipulation}
+#mbpm small{font-size:14px;color:#4a5a32;margin-left:4px}
+#mhint{font-size:12px;color:#4a5a32}
+#mdots{display:flex;gap:8px;margin:14px 0}
+#mdots span{width:30px;height:30px;background:#7d8a58}
+#mdots span:first-child{box-shadow:inset 0 0 0 3px #1f2a14}
+#mdots span.lit{background:#1f2a14}
+.mrow{display:flex;gap:6px;width:100%}
+.mrow button{flex:1;padding:0;min-width:0}
+.mrow button.sel{background:#1f2a14;color:#a3ad7e}
+.foot .step{flex:none;width:64px;font-size:24px}
 /* learn */
 #grid{display:grid;grid-template-columns:repeat(8,1fr);gap:3px}
 .cell{height:46px;display:flex;align-items:center;justify-content:center;font-size:30px;background:#1f2a14;color:#a3ad7e}
@@ -81,7 +94,17 @@ button.main{background:#1f2a14;color:#a3ad7e}
 <div class="screen" id="home">
   <div class="top"><b data-t="吉他扫弦课|Guitar Strum"></b></div>
   <div class="body"><div id="lessons"></div></div>
-  <div class="foot cal"><span id="calv"></span><button id="calbtn" data-t="校准|Calibrate"></button></div>
+  <div class="foot"><button id="metrobtn" data-t="节拍器|Metronome"></button><button id="calbtn"><span data-t="校准|Calibrate"></span><small id="calv"></small></button></div>
+</div>
+<div class="screen" id="metro">
+  <div class="top"><button data-back data-t="返回|Back"></button><b data-t="节拍器|Metronome"></b></div>
+  <div class="body mbody">
+    <div id="mbpm" role="button"></div>
+    <div id="mhint" data-t="跟着拍子点数字，可以测速|Tap the number in time to set it"></div>
+    <div id="mdots"></div>
+    <div class="mrow" id="mbeats"><button data-b="2">2</button><button data-b="3">3</button><button data-b="4">4</button><button data-b="6">6</button><button id="msub" data-t="八分|8ths"></button></div>
+  </div>
+  <div class="foot"><button id="mdown" class="step">-</button><button id="mgo" class="main"></button><button id="mup" class="step">+</button></div>
 </div>
 <div class="screen" id="learn">
   <div class="top"><button data-back data-t="返回|Back"></button><b data-t="学|Learn"></b></div>
@@ -216,13 +239,13 @@ return{CHORDS:CHORDS,LESSONS:LESSONS,lesson:lesson,voicing:voicing,timeline:time
 var $=function(id){return document.getElementById(id);};var INK="#1f2a14",DARK="#4a5a32",MID="#7d8a58",PAPER="#a3ad7e";var save={v:1,cal:null,best:{}};function store(){try{PAD.save("strum",save);}catch(e){}}
 function load(){try{var p=PAD.load("strum");if(p&&p.then)p.then(function(v){if(v&&v.v===1)save=v;save.best=save.best||{};home();},function(){});}catch(e){}
 }
-var screen="home",cur=null,bpm=70;function show(id){["home","learn","play","result","cal"].forEach(function(s){$(s).classList.toggle("open",s===id);});screen=id;guard(id==="play"||id==="cal");}
+var screen="home",cur=null,bpm=70;function show(id){["home","learn","play","result","cal","metro"].forEach(function(s){$(s).classList.toggle("open",s===id);});screen=id;guard(id==="play"||id==="cal");}
 function guard(on){if(typeof PAD!=="undefined"&&typeof PAD.guard==="function")PAD.guard(on?T("练习中","Practising"):null);}
-function back(){stopRun();if(screen==="play"||screen==="result")learn(cur.id);else if(screen==="learn"||screen==="cal")home();else PAD.exit();}
+function back(){stopRun();metroStop();if(screen==="play"||screen==="result")learn(cur.id);else if(screen==="learn"||screen==="cal"||screen==="metro")home();else PAD.exit();}
 if(typeof PAD!=="undefined"&&PAD.on)PAD.on("back",back);function arrows(bar){return bar.split("").map(function(c,s){return c==="-"?"·":c==="X"?"×":s%2?"↑":"↓";}).join("");}
 function stars(n){return"★★★".slice(0,n)+"☆☆☆".slice(0,3-n);}
 function home(){show("home");var list=$("lessons");list.innerHTML="";Rhythm.LESSONS.forEach(function(ls,i){var b=document.createElement("button"),best=save.best[ls.id];b.className="lesson";b.innerHTML="<span class=n>"+(i+1)+"</span><span class=t><b>"+T(ls.zh,ls.en)+"</b><i>"+arrows(ls.bar)+
-"</i></span><span class=s>"+(best?stars(best.stars)+"<br>"+best.bpm:"")+"</span>";b.onclick=function(){learn(ls.id);};list.appendChild(b);});$("calv").textContent=save.cal?T("校准 ","Calibrated ")+fmt(save.cal.offset):T("还没校准","Not calibrated");}
+"</i></span><span class=s>"+(best?stars(best.stars)+"<br>"+best.bpm:"")+"</span>";b.onclick=function(){learn(ls.id);};list.appendChild(b);});$("calv").textContent=save.cal?fmt(save.cal.offset):T("还没校准","not yet");}
 function fmt(sec){var ms=Math.round(sec*1000);return(ms>0?"+":"")+ms+" ms";}
 function learn(id){cur=Rhythm.lesson(id);if(screen!=="play"&&screen!=="result")bpm=(save.best[id]&&save.best[id].bpm)||cur.bpm;show("learn");$("lname").textContent=T(cur.zh,cur.en);$("tip").textContent=T(cur.tipZh,cur.tipEn);$("chords").textContent=cur.chords.join("  ");grid($("grid"),-1);$("bpm").textContent=bpm;}
 function grid(el,lit){if(!el.children.length){for(var s=0;s<16;s++)el.appendChild(document.createElement("span"));}
@@ -269,7 +292,21 @@ $("calgo").onclick=function(){if(!Guitar.start())return;$("calgo").style.display
 $("caltap").addEventListener("pointerdown",function(e){e.preventDefault();calTap(tapTime(e));});function calEnd(){if(!calOn)return;calOn=false;clearInterval(timer);var r=Rhythm.calibrate(calClicks,calTaps);$("calgo").style.display="";if(!r){$("calres").textContent=T("点得太少，再来一次。","Too few taps. Again.");return;}
 if(r.spread>0.15){$("calres").textContent=T("忽快忽慢，再来一次。","Too uneven. Again.");return;}
 save.cal={offset:r.offset,spread:r.spread};store();$("calres").textContent=T("你的手机：","Your phone: ")+fmt(r.offset)+(r.offset>0.15?T("（像是蓝牙耳机）"," (Bluetooth?)"):"");if(calThen)setTimeout(function(){if(screen==="cal")run("play");},900);}
-$("calbtn").onclick=function(){cal(false);};document.querySelectorAll("[data-back]").forEach(function(b){b.onclick=back;});document.querySelectorAll("[data-t]").forEach(function(el){var p=el.getAttribute("data-t").split("|");el.textContent=T(p[0],p[1]);});window.addEventListener("resize",function(){if(screen==="play")sizeLane();});document.addEventListener("visibilitychange",function(){if(document.hidden&&mode){stopRun();if(screen==="play")learn(cur.id);}});home();load();})();
+$("calbtn").onclick=function(){cal(false);};var M={on:false,timer:0,raf:0,next:0,n:0,q:[],taps:[]};function mset(){return save.metro||(save.metro={bpm:72,beats:4,sub:false});}
+function metroOpen(){stopRun();show("metro");metroDraw();}
+function metroDraw(){var m=mset(),d=$("mdots");$("mbpm").innerHTML=m.bpm+"<small>BPM</small>";[].forEach.call($("mbeats").querySelectorAll("[data-b]"),function(b){b.classList.toggle("sel",+b.getAttribute("data-b")===m.beats);});$("msub").classList.toggle("sel",!!m.sub);$("mgo").textContent=M.on?T("停","Stop"):T("开始","Start");if(d.children.length!==m.beats){d.innerHTML="";for(var i=0;i<m.beats;i++)d.appendChild(document.createElement("span"));}
+}
+function metroStart(){if(!Guitar.start())return;M.on=true;M.n=0;M.q=[];M.next=Guitar.now()+0.12;clearInterval(M.timer);M.timer=setInterval(metroPump,25);metroPump();M.raf=requestAnimationFrame(metroFrame);metroDraw();}
+function metroStop(){if(!M.on)return;M.on=false;clearInterval(M.timer);M.timer=0;cancelAnimationFrame(M.raf);M.raf=0;[].forEach.call($("mdots").children,function(c){c.classList.remove("lit");});metroDraw();}
+function metroPump(){var now=Guitar.now(),m=mset();if(now===null)return;while(M.next<now+0.15){var per=m.sub?2:1,k=M.n%(m.beats*per),onBeat=k%per===0,beat=Math.floor(k/per);if(onBeat)Guitar.click(M.next,beat===0,0.8);else Guitar.click(M.next,false,0.35);if(onBeat)M.q.push({t:M.next,beat:beat});M.n++;M.next+=60/m.bpm/per;}
+if(M.q.length>16)M.q.splice(0,M.q.length-16);}
+function metroFrame(){if(!M.on)return;var t=Guitar.now()-Guitar.latency().out,lit=-1;M.q.forEach(function(e){if(e.t<=t&&t-e.t<0.15)lit=e.beat;});[].forEach.call($("mdots").children,function(c,i){c.classList.toggle("lit",i===lit);});M.raf=requestAnimationFrame(metroFrame);}
+function metroBpm(v){var m=mset();m.bpm=Math.max(40,Math.min(220,Math.round(v)));metroDraw();}
+function stepper(el,d){var hold=0,rep=0;function end(){clearTimeout(hold);clearInterval(rep);store();}
+el.addEventListener("pointerdown",function(e){e.preventDefault();metroBpm(mset().bpm+d);hold=setTimeout(function(){rep=setInterval(function(){metroBpm(mset().bpm+d);},70);},400);});el.addEventListener("pointerup",end);el.addEventListener("pointercancel",end);el.addEventListener("pointerleave",end);}
+stepper($("mdown"),-1);stepper($("mup"),1);$("mbpm").addEventListener("pointerdown",function(e){var now=e.timeStamp||performance.now();M.taps=M.taps.filter(function(t){return now-t<2000*4;});if(M.taps.length&&now-M.taps[M.taps.length-1]>2000)M.taps=[];M.taps.push(now);if(M.taps.length>5)M.taps.shift();if(M.taps.length>=2){metroBpm(60000*(M.taps.length-1)/(M.taps[M.taps.length-1]-M.taps[0]));store();}
+});[].forEach.call($("mbeats").querySelectorAll("[data-b]"),function(b){b.onclick=function(){mset().beats=+b.getAttribute("data-b");M.n=0;metroDraw();store();};});$("msub").onclick=function(){var m=mset();m.sub=!m.sub;M.n=0;metroDraw();store();};$("mgo").onclick=function(){if(M.on)metroStop();else metroStart();};$("metrobtn").onclick=metroOpen;document.querySelectorAll("[data-back]").forEach(function(b){b.onclick=back;});document.querySelectorAll("[data-t]").forEach(function(el){var p=el.getAttribute("data-t").split("|");el.textContent=T(p[0],p[1]);});window.addEventListener("resize",function(){if(screen==="play")sizeLane();});document.addEventListener("visibilitychange",function(){if(!document.hidden)return;metroStop();if(mode){stopRun();if(screen==="play")learn(cur.id);}
+});home();load();})();
 </script>
 </body>
 </html>

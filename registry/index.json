@@ -706,7 +706,7 @@
         "................",
         "................"
       ],
-      "version": "0.1.3",
+      "version": "0.1.4",
       "released": "2026-12-03",
       "updated": "2026-12-03",
       "description": "吉他扫弦节奏课（试做版）：看拍格学扫法，跟着节拍在屏幕上扫弦，判早晚和准不准。",
@@ -723,8 +723,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/guitar-strum/index.html",
-      "sha256": "388bafa62793669a8336e3688d68109963ff43ee2ea41d517586233e6264394f",
-      "bytes": 34657
+      "sha256": "232f67f69d27991057167db2ee5cd24ce65e411231dc15699f4022021238563f",
+      "bytes": 39135
     },
     {
       "spec": "lopda/1",
