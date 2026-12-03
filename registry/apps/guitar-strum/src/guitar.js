@@ -321,10 +321,12 @@ var Guitar = (function () {
       var b = bufferFor(m), src = ctx.createBufferSource(), g = ctx.createGain(), t = t0 + k * step;
       src.buffer = b.buf;
       g.gain.setValueAtTime(0.08 * b.gain * v * (mute ? 0.5 : 1), t);
-      if (mute) { g.gain.setTargetAtTime(0, t + 0.006, 0.006); src.stop(t + 0.08); }
+      if (mute) g.gain.setTargetAtTime(0, t + 0.006, 0.006);
       src.connect(g);
       g.connect(master);
       src.start(t);
+      /* stop() only after start(): before it, Safari and Chromium throw InvalidStateError (0.1.3) */
+      if (mute) src.stop(t + 0.08);
       if (!mute) playing.push({ src: src, g: g });
     });
     if (mute) {

@@ -120,3 +120,13 @@ for (const lang of ["zh", "en"]) {
     assert.deepEqual(errors, []);
   });
 }
+
+/* the chuck lesson's demo plays muted strums: a stop() before start() threw on every one of them (0.1.2) */
+test("guitar-strum: the chuck lesson's demo plays without an error", { skip, timeout: 30000 }, async (t) => {
+  const { frame, errors } = await open(t, "zh");
+  await frame.locator("#lessons .lesson").nth(2).click();
+  await frame.waitForSelector("#learn.open");
+  await frame.locator("#demo").click();
+  await sleep(5000);
+  assert.deepEqual(errors, []);
+});
