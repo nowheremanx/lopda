@@ -329,7 +329,76 @@ var Rhythm = (function () {
     return out;
   }
 
+  /* ---- listening to a real guitar (0.2.1, a prototype to try on the iPhone) ----
+     The player strums a real guitar and PAD.mic reports how loud the room is: a level 0-1 in steps of 1/32 (about
+     1.9 dB a step, -60 dB is 0), at most 20 times a second and only when it changed. That is all we get: no samples,
+     no time stamps. So the judge here is rough on purpose and leans towards giving credit, because a judge that marks
+     a good player down would train a good rhythm bad (owner, 2026-12-03). It does not tell down from up, and a chuck
+     slot asks for nothing: a chuck may sound or not, it is never a miss and never an extra.
+
+     A strum is a jump in loudness: the level rises at least MIC.rise above the quietest reading of the last
+     MIC.look seconds (a strum over a chord still ringing jumps less than one out of silence, so the window looks back
+     past the ringing's own small wobbles), above a floor so the room's noise never counts. After a strum the next one
+     can only come after half a slot, so the two or three readings of one attack count once. */
+  var MIC = { rise: 2 / 32, floor: 8 / 32, look: 0.16 };
+  function listener(slotGap) {
+    var hist = [], held = null, last = -Infinity, refractory = Math.max(0.09, slotGap * 0.5);
+    /* feed(t, level): t the audio-clock time the reading arrived. Returns t when it is a strum, else null.
+       A reading only comes when the level changed, so the last one that left the window still holds until this
+       one: out of silence the reading before a strum may be seconds old, and it is the base of the jump. */
+    function feed(t, level) {
+      while (hist.length && t - hist[0].t > MIC.look) held = hist.shift().v;
+      var base = held === null ? level : Math.min(level, held);
+      hist.forEach(function (h) { if (h.v < base) base = h.v; });
+      hist.push({ t: t, v: level });
+      if (level < MIC.floor || level - base < MIC.rise - 1e-9 || t - last < refractory) return null;
+      last = t;
+      return t;
+    }
+    return { feed: feed };
+  }
+
+  /* Judge a run from the strums heard. notes: the whole timeline (ghost and chuck slots too); onsets: the strum times
+     already moved by the microphone's calibration. Each onset goes to the nearest slot within the window: a strum slot
+     not yet hit is a hit, a chuck slot takes it quietly, a ghost slot makes it an extra, a slot already hit lets it go
+     (an echo of the same attack). The window is wide (+-150 ms, never more than 45% of a slot so slots never share
+     one), since 50 ms readings, the level's own averaging and the calibration each add their error.
+     Stars: the share of strums heard; past one free extra per four bars each extra counts as two misses (strumming
+     every gap is not the pattern): 1 star 75%, 2 stars 88%, 3 stars 95%. */
+  function micJudge(notes, onsets) {
+    if (!notes.length) return null;
+    var len = notes[0].len || 8, gap = notes.length > 1 ? notes[1].t - notes[0].t : 0.4;
+    var w = Math.min(0.15, gap * 0.45), hit = notes.map(function () { return null; }), extra = 0;
+    onsets.forEach(function (t) {
+      var best = -1, bd = Infinity;
+      notes.forEach(function (n, i) { var d = Math.abs(t - n.t); if (d <= w && d < bd) { bd = d; best = i; } });
+      if (best < 0) return;
+      var n = notes[best];
+      if (n.kind === "ghost") extra++;
+      else if (n.kind === "strum" && !hit[best]) hit[best] = { dt: t - n.t };
+    });
+    /* In a sixteenth bar the up strokes on "e" and "a" come 1/4 beat after a down, inside the strum still ringing:
+       at 20 readings a second the level often has no room to jump between the two. So there they count when heard
+       and are never a miss; the strokes on the beat and on "&" are judged as usual. */
+    function asked(n) { return n.kind === "strum" && !(len === 16 && n.slot % 2); }
+    var strums = 0, hits = 0, sum = 0, slotMiss = [], bars = 0, i;
+    for (i = 0; i < len; i++) slotMiss.push(0);
+    notes.forEach(function (n, k) {
+      bars = Math.max(bars, n.bar + 1);
+      if (!asked(n)) return;
+      strums++;
+      if (hit[k]) { hits++; sum += hit[k].dt; } else slotMiss[n.slot]++;
+    });
+    var free = Math.floor(bars / 4), score = hits / ((strums + 2 * Math.max(0, extra - free)) || 1);
+    var stars = score >= 0.95 ? 3 : score >= 0.88 ? 2 : score >= 0.75 ? 1 : 0;
+    var worst = -1, wc = 1;
+    slotMiss.forEach(function (m, s) { if (m > wc) { wc = m; worst = s; } });
+    return { hits: hits, total: strums, extra: extra, rate: hits / (strums || 1), score: score, stars: stars,
+      meanMs: hits ? Math.round(sum / hits * 1000) : 0, worstSlot: worst, hit: hit, window: w };
+  }
+
   return { CHORDS: CHORDS, CHAPTERS: CHAPTERS, LEVELS: LEVELS, LESSONS: LESSONS, OLD_IDS: OLD_IDS,
+    MIC: MIC, listener: listener, micJudge: micJudge,
     lesson: lesson, firstBar: firstBar, voicing: voicing, timeline: timeline, barsFor: barsFor,
     windows: windows, judge: judge, calibrate: calibrate, count: count, feel: feel, rand: rand,
     unlocked: unlocked, nextLevel: nextLevel, passed: passed, mapOldSave: mapOldSave };
