@@ -126,7 +126,10 @@
       "zh": "机场里不能住人。"
      }
     }
-   ]
+   ],
+   "if": {
+    "purpose": "friend"
+   }
   },
   {
    "who": "officer",

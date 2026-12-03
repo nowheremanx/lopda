@@ -19,7 +19,7 @@
       streakDays: "连续 {n} 天", quitSubR: "已经答过的会保存",
       subtotal: "小计", tax: "税", total: "总计 {money}", receiptNote: "税是 8.875%。",
       week: ["日", "一", "二", "三", "四", "五", "六"],
-      next: "继续", check: "检查", hearWord: "点这里听", noAudio: "不方便听",
+      next: "继续", check: "检查", hearWord: "点这里听", noAudio: "现在不方便听",
       askMeaning: "选出它的意思", askEnglish: "选出它的英文", askHear: "听一听，选出这个单词", askWord: "读一读，选出这个单词",
       askFill: "填上缺的词", right: "对！", answer: "答案：", tapOn: "点一下继续",
       askMatch: "把英文和中文配对", skip: "跳过",
@@ -45,8 +45,8 @@
       streakDays: "{n}-day streak", quitSubR: "What you answered is kept",
       subtotal: "Subtotal", tax: "Tax", total: "Total {money}", receiptNote: "Tax is 8.875%.",
       week: ["S", "M", "T", "W", "T", "F", "S"],
-      next: "Continue", check: "Check", hearWord: "Tap to hear", noAudio: "No audio",
-      askMeaning: "Pick its meaning", askEnglish: "Pick its English", askHear: "Listen and pick the word", askWord: "Read it and pick the word",
+      next: "Continue", check: "Check", hearWord: "Tap to hear", noAudio: "Can't listen now",
+      askMeaning: "Pick its meaning", askEnglish: "Pick its English", askHear: "Pick what you hear", askWord: "Read it and pick the word",
       askFill: "Fill in the missing word", right: "Right!", answer: "Answer: ", tapOn: "Tap to go on",
       askMatch: "Match each pair", skip: "Skip",
       partWarm: "Warm-up", partScene: "Scene", partPractice: "Practice", partReview: "Review",
@@ -95,10 +95,19 @@
     };
   }
   /* the receipt is drawn with the screen helpers LoCourse.app hands in: it knows nothing of dollars itself */
-  function drawReceipt(scr, picks) {
-    var col = scr.column(), b = billNow(picks);
-    var rows = b.items.length + 2 + 1;
-    var h = 8 + rows * 13, card = { x: col.x - 2, y: scr.H - 4 - h, w: col.w + 4, h: h };
+  function drawReceipt(scr, picks, at) {
+    var col = scr.column(), b = billNow(picks), o = at || {};
+    var note = true, rows = b.items.length + 2 + 1;
+    var h = 8 + rows * 13, y0 = scr.H - 4 - h;
+    /* never over the speech box (owner, 2026-12-02): at the foot when it is clear of the box, else over the picture
+       above it; on a stage with room for neither, the tax note goes and the bill sits at the foot */
+    if (isFinite(o.boxBottom) && y0 < o.boxBottom + 4) {
+      if (o.boxTop - 4 - h >= 28) y0 = o.boxTop - 4 - h;
+      /* the box is as tall as the lesson's longest line, this one's words sit at its top: the bill may lie on its
+         empty foot (tests/course-fit.test.mjs proves no word goes under it), never past the screen */
+      else { note = false; rows--; h -= 13; y0 = scr.H - 4 - h; }
+    }
+    var card = { x: col.x - 2, y: y0, w: col.w + 4, h: h };
     var x = card.x + 6, w = card.w - 12, y = card.y + 4;
     scr.cover(card.x, card.y, card.w, card.h);
     scr.card(card);
@@ -111,7 +120,7 @@
     b.items.forEach(function (it) { moneyRow(it.name, Play.money(it.cents)); });
     moneyRow(TXT.subtotal, Play.money(b.subtotal));
     moneyRow(TXT.tax, Play.money(b.tax));
-    scr.center(scr.clip(TXT.receiptNote, w, 1), x, w, y, scr.DARK, 1);
+    if (note) scr.center(scr.clip(TXT.receiptNote, w, 1), x, w, y, scr.DARK, 1);
     return card;
   }
   function dishLabel(item) {

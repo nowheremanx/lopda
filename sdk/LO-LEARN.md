@@ -116,7 +116,8 @@ so a seeded rng makes a session repeatable in a test.
 `LoLearn.ui.create(canvas, {font, big, fineFonts})` returns the surface; `fit`, `present`, `point`, `clear`, `rect`,
 `frame`, `dither`, `dot`, `measure`, `lineH`, `text`, `center`, `scaleFor`, `clip`, `corners`, `button`, `choice`,
 `pips`, `card`, `icon`, `flow`, `stat`, `week`, `feedback`, `column`, `dialog`, `image`, `bubble`, `wrap`,
-`bottomGap`, `cover`, `flatten` and (on `LoLearn.ui` itself) `hit`, `nav`, `guard`. Every pixel is one of the four
+`bottomGap`, `cover`, `flatten`, `fineMeasure`, `fineText`, `fineWrap` and (on `LoLearn.ui` itself) `hit`, `nav`,
+`guard` and `READ`. Every pixel is one of the four
 tones, written with `putImageData`. `font` overrides `LoTitle.fontData()`; `fineFonts` is `{latin, kana, han}`, a CSS
 font-family list each, for the fine text below (defaults: `"Helvetica Neue","Arial",sans-serif` for Latin, a
 Japanese face for kana, a Chinese face for Han; a kana course passes its Latin face as the Japanese one so its romaji
@@ -178,17 +179,19 @@ is that screen's 0.2.1 layout, so an app that never sets `look` draws exactly wh
 | --- | --- | --- |
 | `intro` | `ex {big, small}` | `quit`, `hear`, `next`, `anywhere` |
 | `pick` | `ex {ask, big, options: [{text}], answer, autoSay, sel}` | `quit`, `opt0..`, `hear` (a heard prompt), `noaudio` |
-| `match` | `ex {left: [{text, key}], right: [{text, key}]}`, `matched`, `wrong`, `selL`, `selR` | `quit`, `L0..`, `R0..` |
+| `match` | `ex {left: [{text, key}], right: [{text, key}]}`, `matched`, `wrong`, `selL`, `selR`, `boardFit?` (0.5.0) | `quit`, `L0..`, `R0..` |
 | `build` | `ex {tiles, seq, zh, en, hint, romaji, big, look}`, `placed: [tile index...]` | `quit`, `slot0..`, `tile0..`, `check` |
 | `done` | `end {title, sub, stats: [[label, value] x3], week: [7], weekLabels, goal}` | `next`, `anywhere` |
-| `path` | `path {tabs: [{id, label, on, dot}], foot, review: {n, label}, units: [{name, lessons: [{n, label, state}]}]}`, `scroll`, `blink` | `back`, a tab id, `n<lesson>`, `review` |
-| `scene` | `pic {w, h, px}`, `line {name, en, zh}`, `choices: [{text}]`, `voice`, `answer`, `sel` | `quit`, `next` (no choices), `anywhere` (no choices), `hear`, `opt0..` |
-| `reply` | `line {name, en, zh}`, `choices: [{text}]`, `voice`, `answer`, `sel` | `quit`, `hear`, `opt0..` |
+| `path` | `path {tabs: [{id, label, on, dot}], foot, review: {n, label}, step?, units: [{name, lessons: [{n, label, state, title?}]}]}`, `scroll`, `blink` | `back`, a tab id, `n<lesson>`, `review` |
+| `scene` | `pic {w, h, px}`, `line {name, en, zh}`, `choices: [{text}]`, `voice`, `answer`, `sel`, `layout?` (0.5.0) | `quit`, `next` (no choices), `anywhere` (no choices), `hear`, `opt0..` |
+| `reply` | `line {name, en, zh}`, `choices: [{text}]`, `voice`, `answer`, `sel`, `layout?` (0.5.0) | `quit`, `hear`, `opt0..` |
 | `fill` | `parts: ["Can I get a ", null, ", please?"]`, `tiles`, `filled: [tile index or null per gap]`, `ask`, `gapW` | `quit`, `gap0..`, `tile0..`, `check` |
 
 `path` is the one screen that returns more than its targets: `{targets, height, nowY, view}`, so the app can scroll
 the road (`height` is the road's full height, `nowY` where the current stone sits on it, `view` the height shown).
-Only a stone wholly on the road is a target. With `phase: "fb"` the answer bar takes every target away and returns
+A lesson may give a `title`: it is drawn under its stone in the 10 px phone font, wrapped to the road's width, so a
+course's lessons are named before they open. `path.step` is the distance from one stone to the next (34 when absent);
+give it the rows the longest title needs (34 + its title rows x 10 + 4). Only a stone wholly on the road is a target. With `phase: "fb"` the answer bar takes every target away and returns
 `next` and `anywhere`; with `dialog` the quit box returns only `dlg0` and `dlg1`. A drag gives fractional scrolls; since 0.1.1 every part draws on whole pixels, so any scroll works, but keep
 `scroll` a whole number anyway (`Math.round`) so the road does not shimmer between two rows while the finger moves.
 
@@ -196,8 +199,8 @@ Only a stone wholly on the road is a target. With `phase: "fb"` the answer bar t
 has `noAudio`, it draws that word under "tap to hear" as the target `noaudio` — a way out for a quiet room or a
 voice that will not speak — in both layouts (the grid and the one column of long answers). The view only draws it:
 the app decides what the session does next. The kana course turns the rest of that session's listening questions
-into reading ones (the prompt shows its romaji) and saves nothing; the next session is back to listening. Do the
-same or ask the learner again, but keep it session-only.
+into reading ones (the prompt shows its romaji) and saves nothing; the travel courses skip such a question instead
+(no right, no wrong) and skip the session's later ones by ear too. Do either, but keep it session-only.
 
 A voice that answers "unavailable" may simply be too soon: `PAD.say` speaks once a second, so a second call inside
 that second is refused. Count only repeated misses as no voice, and let the learner's `noaudio` key end it. The word
@@ -312,3 +315,75 @@ draws the same screens as on 0.3.0.
   (`m.dialog`) is unchanged: ◂ in a lesson opens it, as B does.
 - Guard only what a sudden exit loses: a lesson or a quiz half done. A review that keeps each answer, a finished
   lesson, the path and the title stay unguarded, so HOME there leaves at once.
+
+## 0.5.0
+
+A pure addition for a course whose target is written in the phone's font (Chinese today). Every new field is
+optional; when none is set, each screen draws exactly what 0.4.0 drew, pixel for pixel and target for target.
+
+**The surface.** `ui.create` returns three more calls and the row sizes in `LoLearn.ui.READ`:
+
+| call | what it does |
+| --- | --- |
+| `fineMeasure(str, size)` | the width in LCD px of `str` typed in the phone font at `size` LCD rows (13 is a hanzi line, 10 a reading line). Without a document (the Node tests) it falls back to `measure(str, 1) * size / 13` |
+| `fineText(str, x, y, tone, size)` | types `str` **left-aligned** at `x`, `size` rows tall, in one tone, and records it like the fine lines `text()` already records, so `cover()`, `flatten()` and `present()` treat it the same; returns the x after it |
+| `fineWrap(str, w, size)` | lines no wider than `w` by `fineMeasure`: CJK breaks per character, Latin at spaces, and no line starts with `，。！？` (the same rule as `wrap()`) |
+
+`LoLearn.ui.READ` is `{hanzi: 13, py: 10}`; a course's own reading size can be passed to the three calls directly.
+
+**The views.** The keys stay as they are: `en` is the target text, `zh` the gloss. The reading is a new field:
+
+| view | field | what it draws |
+| --- | --- | --- |
+| `scene`, `reply` | `m.line.py` | the target `line.en` with `fineWrap`/`fineText` at `READ.hanzi`, then `line.py` at `READ.py` in DARK, then `line.zh` as before |
+| `scene`, `reply` | `m.choices[i].py` | that answer's text in the phone font and its reading under it; the key's height accounts for the second line |
+| `pick` | `m.ex.py` | the reading under the prompt card's big target text |
+| `pick` | `m.ex.options[i].py` | each answer's text and its reading under it; answers with a reading take the one-column layout so the reading has the column's width |
+| `intro` | `m.ex.py` | the reading under the big word (`READ.py` or a little larger) |
+| `intro` | `m.ex.hook` | a ready line such as `like "knee how"`, one DARK line under `ex.small`; the big line's scale shrinks to fit |
+| `build` | `m.ex.tilesPy` | each tile, in the bank and placed, is two lines: the tile at `READ.hanzi` and its reading at `READ.py`. When `m.ex.join === ""` placed tiles join with no space |
+| `fill` | `m.tilesPy` | the bank's tiles are two lines, as in `build`; the sentence and its gaps are unchanged |
+
+`match` takes no reading field. A field absent, empty or an empty string is the 0.4.0 path for that part of the screen.
+
+**Small additions (0.5.0, owner's iPhone test 2026-12-02).**
+
+| view | field / change | what it does |
+| --- | --- | --- |
+| `intro` | `m.skip` (a label) | a Skip key shares the Continue row, a third of it on the left (target `skip`), so the card keeps its whole height |
+| `pick` | `m.earKey` | the way out of a question by ear (`noaudio`) is drawn as a framed key, not an underlined word |
+| `match` | partial targets (with `boardFit`) | a cell partly scrolled out is a target on the part in view (`partial: true`), not only a wholly shown one; the app scrolls its row into view on the tap |
+| `fill`, `build` | tile widths | a two-line tile leaves `fineWrap`'s own margin, so a reading is never wrapped and half lost; a word or reading a key has no rows for is reported to the fit guard |
+
+**One picture band and one speech box per lesson.** `scene` worked its picture band out from the line it was drawing,
+so the picture changed height and the box and the keys moved up and down between two lines of one lesson. Three pure
+calls work a lesson's numbers out once, and the views draw them:
+
+| call | what it does |
+| --- | --- |
+| `views.sceneNeed(s, line, choices)` | the rows that line needs: its speech box (`sceneBox`), its keys and the gap between them (4 with no keys, 6 with) |
+| `views.sceneBox(s, line, choices)` | the rows its speech box alone needs: the name strip (15), the target's two lines at most (13 each, 13 at least), the reading (11 each), the gloss (13 each, and none when keys ask what to say), and the 4 rows under them; a box with no sentence at all is its name strip alone (17) |
+| `views.scenePlan(s, screens, pic)` | one lesson's `{band, boxH, keysY, keyH, top, block}` for this screen size. `screens` is `[{line, choices}]`, every screen the lesson draws with `scene()`; `pic` is its picture `{w, h}` or `null`. `band = clamp(body height - (the tallest box + the tallest keys) - 8, 0, pic.h)` but never under `min(48, pic.h)` while the body has 120 rows (the picture is the lesson), and 0 under `min(48, pic.h)` rows (a thinner band is a sliver with the speech box on the faces: whole picture, a crop of at least 48 rows, or none; the fit guard reports a thinner one); `boxH` is the tallest box; the rows a tall screen leaves go to the keys first (up to 30 each) and then equally above and below the block. A scene line never shows the answer bar, so no room is kept for it |
+
+`scene` and `reply` take that plan as `m.layout`, `{band, boxH, keysY, keyH?, block}` (`keysY` and the rest are absolute
+LCD rows; `keyH` is a one-line key's height, 20 or 22 as today when absent). The band, the box and the keys' row then stay
+put for the whole lesson and the box's text sits at the top of it. The learner's turn before a mistake has no hint yet:
+its box is the 17-row name strip at the box's top, the paper under it plain, and the keys where the plan puts them.
+
+When the lesson's own block is taller than the body (`block` over the body's height) each screen packs itself under the
+band and gives way in the old order — the gloss line, then the target to one line, then the keys — rather than the
+picture, which keeps its 48 rows. Without `m.layout` both views draw the 0.4.0 screen, line by line.
+
+**A screen that fits still shows the picture (0.5.1+).** The plan gives the picture up for the lesson's tallest line, but
+that line may be the only one too tall for a small stage: the first line of a lesson can leave half the body blank under
+an empty box while no picture is drawn. So when the plan's `band` is 0 and this screen's own box and keys leave room for
+a band of at least 48 rows, `scene` packs the screen itself — its own box, that band (cropped from the middle of the
+picture), the keys under it, the block in the middle. No choices on a stage of 250 rows or more also keep 38 rows under
+the box for the "tap to go on" row and a course's own line under it (a bill's total); the player draws those from the
+box's own bottom, so a packed screen keeps them on the screen.
+
+**`match` with `m.boardFit`.** `true` lets the board use the body's height: a row is
+`floor((body - gaps) / rows)` up to 56 LCD rows (44 without it), the board is centred, and the answer bar's room is
+kept only while `m.phase === "fb"`. A board that still scrolls draws a small DARK chevron at the foot of the board
+until the last row is in view. Without the field the board is 0.4.0's, pixel for pixel.
+
