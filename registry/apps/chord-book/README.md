@@ -222,7 +222,7 @@ tab, with a switch to a five-line staff, is deferred until future improv-lick ex
 
 The metronome (1.9.0, `src/metro.js`, docs/design/chord-book.md 22): four beat squares in the header (the bar's first
 bigger), the lap at the end of the card's line, and `−` / tempo / `+` / 开始 (Start) at the foot. Start counts one bar
-in (预备), then the card's chords light in turn for their `p.bars` (four beats a bar, 4/4 for every card), looping, with
+in (预备 4 3 2 1, the first chord already framed to hold, no dashed frame yet), then the card's chords light in turn for their `p.bars` (four beats a bar, 4/4 for every card), looping, with
 第 n 遍 / Lap n: the chord sounding has a thick frame and its name reversed, the next one a dashed frame, and the grid
 scrolls to it. The tempo steps along a mechanical metronome's marks, 40 to 160 (`Metro.TEMPI`), default 72; − and +
 repeat while held, ← ↓ and → ↑ do the same, A starts and stops, B leaves (and stops). It is saved as `set.bpm`. While it

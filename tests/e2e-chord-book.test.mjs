@@ -2376,9 +2376,10 @@ test("chord-book 1.9.0: the practice page counts a bar in, lights the card's cho
     assert.equal(await text(p, "#mbpm b"), "160", "+ stops at the top mark");
     await tap(p, "#mgo");
     assert.equal(await text(p, "#mgo"), "停");
-    await p.waitForFunction(() => document.getElementById("mlap").textContent === "预备");
-    assert.equal(await p.locator("#sbody .scell.now").count(), 0, "nothing is sounding during the count-in");
-    assert.ok(await p.locator("#sbody .scell").first().evaluate((e) => e.classList.contains("next")), "the first chord is next");
+    await p.waitForFunction(() => /^预备 [1-4]$/.test(document.getElementById("mlap").textContent));
+    assert.ok(await p.locator("#sbody .scell").first().evaluate((e) => e.classList.contains("now")), "the count-in frames the first chord to hold");
+    assert.equal(await p.locator("#sbody .scell.next").count(), 0, "no dashed next during the count-in");
+    await p.waitForFunction(() => document.getElementById("mlap").textContent === "预备 1", null, { timeout: 3000 });
     await p.waitForFunction(() => document.getElementById("mlap").textContent === "第 1 遍", null, { timeout: 4000 });
     assert.ok(await p.locator("#sbody .scell").nth(0).evaluate((e) => e.classList.contains("now")));
     assert.ok(await p.locator("#sbody .scell").nth(1).evaluate((e) => e.classList.contains("next")));

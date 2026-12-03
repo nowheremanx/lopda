@@ -16,7 +16,7 @@
     progs: "Progs", backProgs: "Back", progTitle: "Progressions with {c}", keyMaj: "{k} major", keyMin: "{k} minor", play: "Play", stopIt: "Stop",
     useTitle: "In use", where: "Where", feel: "Feel", how: "How",
     fingerings: "Practice", tonicShort: "Tonic", allCards: "All",
-    start: "Start", bpm: "BPM", countIn: "Count-in", lap: "Lap {n}", slower: "Slower", faster: "Faster",
+    start: "Start", bpm: "BPM", countIn: "Count-in {n}", lap: "Lap {n}", slower: "Slower", faster: "Faster",
     role: "{c} is {rn} here", spelled: "{c} is written {s} in this key: {rn}", loose: "{c} without its bass: {rn}",
     legend: "■ root ● chord ○ tension × avoid", inKey: "Picked for {k} plus this chord's notes. ",
     noVoicing: "No voicing for this chord"
@@ -32,7 +32,7 @@
     progs: "进行", backProgs: "返回", progTitle: "{c} 的和弦进行", keyMaj: "{k} 大调", keyMin: "{k} 小调", play: "听", stopIt: "停",
     useTitle: "现实用法", where: "场景", feel: "感觉", how: "怎么弹",
     fingerings: "练习", tonicShort: "主和弦", allCards: "全部",
-    start: "开始", bpm: "拍 / 分", countIn: "预备", lap: "第 {n} 遍", slower: "慢一点", faster: "快一点",
+    start: "开始", bpm: "拍 / 分", countIn: "预备 {n}", lap: "第 {n} 遍", slower: "慢一点", faster: "快一点",
     role: "{c} 在这里是 {rn}", spelled: "{c} 在这个调里写作 {s}，是 {rn}", loose: "按不带低音的 {c} 算，是 {rn}",
     legend: "■ 根音 ● 和弦音 ○ 延伸音 × 避免音", inKey: "按 {k}和这个和弦的音选的。",
     noVoicing: "这个和弦没有按法"
@@ -1021,18 +1021,19 @@
     var on = metro.running(), w = on && mbeat >= 0 ? Metro.at(mbeat, cardBars()) : null;
     var sq = $("mbeats").querySelectorAll("i"), k;
     for (k = 0; k < sq.length; k++) sq[k].className = (k === 0 ? "one" : "") + (w && w.beat === k ? " on" : "");
-    if ($("mlap")) $("mlap").textContent = !w ? "" : w.count ? t("countIn") : t("lap", { n: w.lap });
+    if ($("mlap")) $("mlap").textContent = !w ? "" : w.count ? t("countIn", { n: Metro.COUNT - w.beat }) : t("lap", { n: w.lap });
     $("mbpm").firstChild.textContent = String(set.bpm);
     $("mgo").textContent = t(on ? "stopIt" : "start");
     $("mgo").classList.toggle("on", on);
-    var cells = $("sbody").querySelectorAll(".scell"), now = w ? (w.count ? -1 : w.chord) : -1;
-    var next = w && cells.length > 1 ? w.next : -1;
+    /* the count-in already frames the first chord as the one to hold (owner, 2026-12-03: a dashed "next" with nothing
+       sounding read oddly), and the lap line counts down 4 3 2 1; the dashed next frame starts with the first chord */
+    var cells = $("sbody").querySelectorAll(".scell"), now = w ? (w.count ? 0 : w.chord) : -1;
+    var next = w && !w.count && cells.length > 1 ? w.next : -1;
     for (k = 0; k < cells.length; k++) {
       cells[k].classList.toggle("now", k === now);
       cells[k].classList.toggle("next", k === next && k !== now);
     }
-    if (w && w.beat === 0 && cells[w.count ? 0 : now] && cells[w.count ? 0 : now].scrollIntoView)
-      cells[w.count ? 0 : now].scrollIntoView({ block: "nearest" });
+    if (w && w.beat === 0 && cells[now] && cells[now].scrollIntoView) cells[now].scrollIntoView({ block: "nearest" });
   }
   /* - and + step on a press and keep stepping while held, like a real metronome's weight slid along its rod */
   function holdStep(id, d) {
