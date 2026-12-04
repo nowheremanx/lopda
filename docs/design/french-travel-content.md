@@ -1,13 +1,13 @@
 # 法语·旅游篇：课程内容（0 单元和 3 单元，试玩用）
 
 状态：初稿，2026-12-03，Claude 写。等 owner 确认大纲后再逐句审，然后转成 `registry/apps/french-travel/course/*.json`。
-表里 **你** 是学的人说的句子；`空` = 填空题挖掉的词；`错 → 反应` = 选错时的错句和对方的反应（制造笑点，顺便教一个易错点）。
+表里 **你** 是学的人说的句子（工具的规矩：教卡上的词必须在本课对话里出现，每课最多 6 张；一句法语和它的英文在 147 像素宽里最多两行，大约 30 个字母）；`空` = 填空题挖掉的词；`错 → 反应` = 选错时的错句和对方的反应（制造笑点，顺便教一个易错点）。
 谐音（hook）只写给真正难的词，中文和英文各一个。法语排版：问号、叹号、冒号前空一格。
 价钱标"示意"的是巴黎常见的价，不是查来的；小知识的来源写在每课末尾，"待查"的写进 JSON 之前必须查到，查不到就删。
 
 ## 0 单元：法语打底
 
-### 0-1 Bonjour 先说 · 场景：面包店门口，面包店老板娘（la boulangère）
+### 0-1 Bonjour 先说 · 场景：面包店门口（bakerydoor），面包店老板娘（la boulangère）
 
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
@@ -15,7 +15,9 @@
 | 你 | Bonjour, madame ! | 您好，女士！ | Hello, madam! | 错：Salut ! → 老板娘：Salut ? On se connaît ?（嗨？我们认识吗？/ Hi? Do we know each other?）salut 只对熟人说 |
 | 老板娘 | Vous désirez ? | 您要点什么？ | What would you like? | |
 | 你 | Un croissant, s'il vous plaît. | 请给我一个可颂。 | A croissant, please. | 空：croissant；错：Un croissant, au revoir. → Au revoir ? Vous venez d'arriver !（再见？您才刚来呀！/ Goodbye? You just got here!） |
-| 老板娘 | Voilà ! | 给您！ | Here you go! | 动作：递一个纸袋 |
+| 老板娘 | Un seul ? | 只要一个？ | Just one? | |
+| 你 | Oui, un seul. | 对，就一个。 | Yes, just one. | |
+| 老板娘 | Voilà ! | 给您！ | Here you go! | 动作：bag，递一个纸袋 |
 | 你 | Merci ! | 谢谢！ | Thank you! | |
 | 老板娘 | Bonne journée ! | 祝您今天愉快！ | Have a nice day! | |
 | 你 | Au revoir ! | 再见！ | Goodbye! | 错：Bonne nuit ! → Bonne nuit ? Il est huit heures du matin !（晚安？现在是早上八点！/ Good night? It's eight in the morning!） |
@@ -30,55 +32,55 @@
 
 小知识：在法国，进店先说 Bonjour，再说要什么；不打招呼直接开口会显得没礼貌。来源：[Connexion France](https://www.connexionfrance.com/magazine/five-things-they-do-not-tell-you-about-shopping-in-france/669745)（大商场和超市例外）。
 
-### 0-2 怎么读 · 场景：塞纳河边的旧书摊，书摊老板（le bouquiniste）
+### 0-2 怎么读 · 场景：塞纳河边的旧书摊（bookstall），书摊老板（le bouquiniste）
 
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
-| 老板 | Bonjour ! Vous cherchez un livre ? | 你好！找书吗？ | Hello! Looking for a book? | |
-| 你 | Non, merci. Je cherche la rue Bonaparte. | 不了，谢谢。我在找波拿巴街。 | No, thanks. I'm looking for Rue Bonaparte. | 空：rue；错：Je cherche la roue Bonaparte. → La roue ? Une roue, c'est pour un vélo !（轮子？轮子是自行车上的！/ A wheel? Wheels are for bikes!）u 和 ou 说错就是另一个词 |
-| 老板 | C'est tout droit. | 一直往前走。 | It's straight ahead. | 动作：手指向前 |
-| 你 | C'est loin ? | 远吗？ | Is it far? | |
-| 老板 | Non, cinq minutes. | 不远，五分钟。 | No, five minutes. | |
+| 老板 | Bonjour ! Vous visitez Paris ? | 你好！来巴黎玩？ | Hello! Visiting Paris? | |
+| 你 | Oui ! Où est la rue Bonaparte ? | 对！波拿巴街在哪儿？ | Yes! Where is Rue Bonaparte? | 空：rue；错：Oui ! Où est la roue Bonaparte ? → La roue ? Une roue, c'est pour un vélo !（轮子？轮子是自行车上的！/ A wheel? Wheels are for bikes!）u 和 ou 说错就是另一个词 |
+| 老板 | C'est tout droit. | 一直往前走。 | It's straight ahead. | 动作：point |
+| 老板 | Là-bas, il y a du bon pain ! | 那边有好吃的面包！ | There's good bread over there! | |
+| 你 | Et du bon vin ? | 还有好酒吗？ | And good wine? | 空：vin；错：Et du bon vent ? → Du vent ? Ah, le vent, c'est gratuit !（风？风倒是不要钱！/ Wind? Well, the wind is free!）vin 和 vent 都是鼻音，元音不一样 |
+| 老板 | Bien sûr ! C'est Paris ! | 当然！这可是巴黎！ | Of course! This is Paris! | |
 | 你 | Merci, bonne journée ! | 谢谢，祝您今天愉快！ | Thanks, have a nice day! | |
 
-教卡（每张教一条读音规矩，配对题是"词 ↔ 意思"）：
-- Paris · 巴黎 / Paris · 巴黎（词尾的 s 不读）/ pa-REE (no s)
-- la rue · 街 / street · 撅着嘴说"吕" / "ew" with round lips
+教卡（每张教一条读音规矩）：
+- Paris · 巴黎 / Paris · 巴黎（s 不读）/ pa-REE (no s)
+- rue · 街 / street · 撅嘴说"吕" / "ew" with round lips
 - où · 哪里 / where · 乌 / oo
-- le pain · 面包 / bread · 鼻子里的"潘" / "pan", nasal
-- le vin · 葡萄酒 / wine · 鼻子里的"万" / "van", nasal
-- bon · 好 / good · 鼻子里的"蹦" / "bohn", nasal
+- pain · 面包 / bread · 鼻音的"潘" / "pan", nasal
+- vin · 葡萄酒 / wine · 鼻音的"万" / "van", nasal
+- bon · 好 / good · 鼻音的"蹦" / "bohn", nasal
 
 小知识：法语词尾的辅音字母大多不读：Paris 读"巴黎"，不读 s。但 c、r、f、l 常常要读（avec、bonjour、neuf、il）。
 来源：[Wikipedia: French orthography](https://en.wikipedia.org/wiki/French_orthography)（词尾辅音，"CaReFuL" 规则）。
 
-### 0-3 数字和价钱 · 场景：市场水果摊，摊主（le marchand）
+### 0-3 数字和价钱 · 场景：市场水果摊（fruitstall），摊主（le marchand）
 
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
 | 摊主 | Bonjour ! Des pêches ? | 你好！要桃子吗？ | Hello! Some peaches? | |
 | 你 | Oui ! C'est combien ? | 要！多少钱？ | Yes! How much? | 空：combien |
-| 摊主 | Quatre euros le kilo. | 四欧一公斤。 | Four euros a kilo. | 价格示意 |
-| 你 | Un kilo, s'il vous plaît. | 请给我一公斤。 | One kilo, please. | 错：Dix kilos, s'il vous plaît. → Dix kilos ? Vous avez très faim !（十公斤？您可真饿！/ Ten kilos? You must be hungry!） |
+| 摊主 | Trois euros le kilo. | 三欧一公斤。 | Three euros a kilo. | 价格示意 |
+| 你 | Deux kilos, s'il vous plaît. | 请给我两公斤。 | Two kilos, please. | 空：Deux；错：Dix kilos, s'il vous plaît. → Dix kilos ? Vous avez très faim !（十公斤？您可真饿！/ Ten kilos? You must be hungry!） |
 | 摊主 | Et avec ceci ? | 还要别的吗？ | Anything else? | |
 | 你 | C'est tout, merci. | 就这些，谢谢。 | That's all, thanks. | |
-| 摊主 | Quatre euros, s'il vous plaît. | 一共四欧。 | Four euros, please. | |
-| 你 | Voilà ! | 给您！ | Here you go! | 动作：递一张五欧 |
-| 摊主 | Et un euro pour vous. Merci ! | 找您一欧。谢谢！ | And one euro for you. Thanks! | |
+| 摊主 | Six euros, s'il vous plaît. | 一共六欧。 | Six euros, please. | |
+| 你 | Voilà dix euros. | 给您十欧。 | Here's ten euros. | 动作：pay，递一张钞票 |
+| 摊主 | Et quatre euros pour vous. Merci ! | 找您四欧。谢谢！ | And four euros for you. Thanks! | |
 
 教卡：
-- un · 一 / one · 安（鼻音）/ "uh", nasal
 - deux · 二 / two · 德 / duh
 - trois · 三 / three · 特哇 / twah
 - quatre · 四 / four · 卡特 / katr
-- cinq · 五 / five · 桑克 / sank
+- six · 六 / six · 西斯 / sees
 - dix · 十 / ten · 迪斯 / deess
 - c'est combien ? · 多少钱？ / how much? · 赛贡比安 / say kohm-BYAN
 
-练习加一道"听数字，选数字"（现成的听力题，选项是 1-10 的阿拉伯数字）。
+练习加一道"听数字，选数字"（现成的听力题，选项是数字）。
 小知识：法国人写钱用逗号当小数点：2,50 € 读作 deux euros cinquante。来源：[Wikipedia: Decimal separator](https://en.wikipedia.org/wiki/Decimal_separator)。
 
-### 0-4 救命八句 · 场景：街角，一位路人（une passante）
+### 0-4 救命六句 · 场景：街角（corner），一位路人（une passante）
 
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
@@ -89,12 +91,17 @@
 | 你 | Où sont les toilettes ? | 厕所在哪儿？ | Where are the toilets? | 空：toilettes；错：Où sont les croissants ? → Les croissants ? À la boulangerie !（可颂？去面包店呀！/ Croissants? At the bakery!） |
 | 路人 | Au café, là-bas. Demandez au serveur. | 在那边的咖啡馆。问服务员。 | At the café over there. Ask the waiter. | |
 | 你 | Pardon, je ne comprends pas. | 对不起，我没听懂。 | Sorry, I don't understand. | |
-| 路人 | Là-bas ! Le café ! | 那边！咖啡馆！ | Over there! The café! | 动作：指 |
+| 路人 | Là-bas ! Le café ! | 那边！咖啡馆！ | Over there! The café! | 动作：point |
 | 你 | Ah ! Merci beaucoup ! | 啊！太谢谢了！ | Ah! Thank you so much! | |
 
-救命八句（教卡 + 学完固定在短语本顶上）：Excusez-moi · Vous parlez anglais ? · Où sont les toilettes ? ·
-Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaît · Aidez-moi !
-谐音：excusez-moi（埃克斯丘泽-姆哇 / ex-kew-zay MWAH）、je ne comprends pas（热呢共普杭巴 / zhuh nuh kom-prahn PAH）。
+教卡（救命六句）：
+- excusez-moi · 打扰一下 / excuse me · 埃克斯丘泽姆哇 / ex-kew-zay MWAH
+- vous parlez anglais ? · 您说英语吗？ / do you speak English?（无谐音）
+- où sont les toilettes ? · 厕所在哪儿？ / where are the toilets?（无谐音）
+- pardon · 对不起 / sorry · 巴洞 / par-DOHN
+- je ne comprends pas · 我没听懂 / I don't understand · 热呢共普杭巴 / zhuh nuh kom-prahn PAH
+- merci beaucoup · 太谢谢了 / thank you so much · 梅西波古 / mair-SEE boh-KOO
+
 小知识：急救打 112（欧洲通用，免费）或 15（急救车）；巴黎街上的自动公厕（sanisette）2006 年起免费。
 来源：[service-public](https://service-public.fr/particuliers/vosdroits/F33954?lang=en)、[paris.fr](https://www.paris.fr/en/pages/paris-modernizes-its-435-public-toilets-27250)。
 
@@ -105,7 +112,9 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
 | 老板娘 | Bonjour ! | 你好！ | Hello! | |
-| 你 | Bonjour ! Une baguette, s'il vous plaît. | 你好！请给我一根法棍。 | Hello! A baguette, please. | 空：baguette；错：Une bagnole, s'il vous plaît. → Une bagnole ? Ici, c'est du pain, pas des voitures !（一辆车？这儿卖面包，不卖车！/ A car? We sell bread here, not cars!）bagnole 是口语的"车" |
+| 你 | Bonjour, madame ! | 您好，女士！ | Hello, madam! | |
+| 老板娘 | Vous désirez ? | 您要点什么？ | What would you like? | |
+| 你 | Une baguette, s'il vous plaît. | 请给我一根法棍。 | A baguette, please. | 空：baguette；错：Une bagnole, s'il vous plaît. → Une bagnole ? Ici, c'est du pain, pas des voitures !（一辆车？这儿卖面包，不卖车！/ A car? We sell bread here, not cars!）bagnole 是口语的"车" |
 | 老板娘 | Une tradition ? | 要传统法棍吗？ | A "tradition"? | |
 | 你 | Oui, une tradition. Et deux croissants. | 好，传统的。再要两个可颂。 | Yes, a tradition. And two croissants. | 空：deux |
 | 老板娘 | Et avec ceci ? | 还要别的吗？ | Anything else? | |
@@ -115,7 +124,7 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 | 老板娘 | Bien sûr ! | 当然！ | Of course! | 动作：刷卡机 |
 | 你 | Merci, bonne journée ! | 谢谢，祝您今天愉快！ | Thanks, have a nice day! | |
 
-教卡：une baguette（法棍）· un croissant（可颂，库瓦颂 / kwah-SOHN）· une tradition（传统法棍）· avec ceci（还要别的，阿韦克色西 / ah-vek suh-SEE）· c'est tout（就这些）· par carte（刷卡）。
+教卡：une baguette（法棍）· croissants（可颂，库瓦颂 / kwah-SOHN）· une tradition（传统法棍）· avec ceci（还要别的，阿韦克色西 / ah-vek suh-SEE）· c'est tout（就这些）· par carte（刷卡）。
 小知识：法棍做法 2022 年列入联合国教科文组织非物质文化遗产；"传统法棍"（baguette de tradition française）按 1993 年的法令只能用面粉、水、盐和酵母。
 来源：[UNESCO](https://ich.unesco.org/en/RL/artisanal-know-how-and-culture-of-baguette-bread-01883)、[Légifrance 第 93-1074 号法令](https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000727617)（不许冷冻、不许添加剂）。
 
@@ -124,9 +133,9 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
 | 服务员 | Bonjour ! Vous prenez quoi ? | 你好！喝点什么？ | Hello! What will you have? | |
-| 你 | Un café, s'il vous plaît. | 请给我一杯咖啡。 | A coffee, please. | 自由选（饮料菜单）：un café / un crème / un thé / un chocolat chaud；错：Un cadeau, s'il vous plaît. → Un cadeau ? Ici, c'est un café !（礼物？这儿是咖啡馆！/ A gift? This is a café!） |
+| 你 | Un café, s'il vous plaît. | 请给我一杯咖啡。 | A coffee, please. | 自由选（饮料菜单）：un café / un crème / un thé / un chocolat chaud；（自由选的菜单不能带错句） |
 | 服务员 | Et avec ça ? | 还要别的吗？ | Anything with that? | |
-| 你 | Une carafe d'eau, s'il vous plaît. | 再来一壶自来水。 | A jug of tap water, please. | 空：carafe |
+| 你 | Une carafe d'eau, s'il vous plaît. | 再来一壶自来水。 | A jug of tap water, please. | 空：carafe；错：Une girafe d'eau, s'il vous plaît. → Une girafe ? Ici, c'est un café, pas un zoo !（长颈鹿？这儿是咖啡馆，不是动物园！/ A giraffe? This is a café, not a zoo!） |
 | 服务员 | Très bien. | 好的。 | Very good. | 动作：端来一小杯咖啡和一壶水 |
 | 你 | Oh, c'est tout petit ! | 哦，这么小一杯！ | Oh, it's tiny! | 只在选了 un café 时有这句（做不到就去掉） |
 | 服务员 | C'est un express ! Vous voulez du lait ? | 这是浓缩咖啡！要加奶吗？ | It's an espresso! Want some milk? | |
@@ -145,7 +154,7 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 | 服务员 | Comme plat ? | 主菜要什么？ | Which main course? | |
 | 你 | Le steak-frites. | 牛排配薯条。 | The steak and fries. | 自由选（主菜）：le steak-frites / le poulet rôti / le poisson du jour |
 | 服务员 | Quelle cuisson ? | 要几分熟？ | How would you like it cooked? | 只在选了牛排时问（做不到就把主菜固定成牛排） |
-| 你 | À point, s'il vous plaît. | 请做五分熟。 | Medium, please. | 自由选：saignant / à point / bien cuit；错：Bleu ! → Bleu ? C'est presque cru, vous savez !（一分熟？那几乎是生的哦！/ Blue? That's almost raw, you know!） |
+| 你 | À point, s'il vous plaît. | 请做五分熟。 | Medium, please. | 自由选（Cuisson）：bleu / saignant / à point / bien cuit；选 bleu 时服务员回：Bleu ? C'est presque cru, vous savez !（一分熟？那几乎是生的哦！/ Blue? That's almost raw, you know!） |
 | 服务员 | Et comme dessert ? | 甜点要什么？ | And for dessert? | |
 | 你 | Une crème brûlée. | 一份焦糖布丁。 | A crème brûlée. | 自由选（甜点）：une crème brûlée / une mousse au chocolat / une tarte aux pommes |
 | 服务员 | Parfait ! | 好的！ | Perfect! | |
@@ -158,7 +167,9 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
-| 你 | Excusez-moi ! L'addition, s'il vous plaît. | 打扰一下！买单。 | Excuse me! The check, please. | 空：addition；错：Un dessert, s'il vous plaît. → Encore un dessert ? Vous êtes gourmand !（还要甜点？您可真馋！/ Another dessert? You've got a sweet tooth!） |
+| 你 | Excusez-moi ! | 打扰一下！ | Excuse me! | |
+| 服务员 | Oui ? | 您说？ | Yes? | |
+| 你 | L'addition, s'il vous plaît. | 请买单。 | The check, please. | 空：addition；错：Un dessert, s'il vous plaît. → Encore un dessert ? Vous êtes gourmand !（还要甜点？您可真馋！/ Another dessert? You've got a sweet tooth!） |
 | 服务员 | Tout de suite ! | 马上来！ | Right away! | 动作：账单放上桌（账单卡：3-3 点的东西） |
 | 你 | Le service est compris ? | 服务费含了吗？ | Is service included? | |
 | 服务员 | Oui, il est compris. | 含了。 | Yes, it's included. | |
