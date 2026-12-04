@@ -218,3 +218,197 @@ test("metronome: a seeded save loads its BPM, beat count, cells and accents", { 
   assert.deepEqual(errors, []);
 });
 
+for (const size of SIZES) {
+  for (const lang of ["zh", "en"]) {
+    const tag = `${lang}-${size.w}x${size.h}`;
+    test(`metronome (${tag}): 7x8 column buttons, reset and help`, { skip, timeout: 90000 }, async (t) => {
+      const save = { v: 1, bpm: 90, beats: Array.from({ length: 7 }, (_, i) => ({
+        acc: i === 0 ? 0 : 1,
+        sub: Array(8).fill(true)
+      })) };
+      const { p, frame, errors } = await open(t, lang, size, save);
+      await frame.waitForFunction(() => document.querySelectorAll("#cells .col").length === 7);
+      assert.equal(await frame.locator("#dots .dot").count(), 7);
+      for (let i = 0; i < 7; i++) {
+        assert.equal(await frame.locator(`#cells .col[data-beat="${i}"] .cell`).count(), 7);
+      }
+
+      /* the top bar: title, Help left of Presets, all inside 331 px */
+      const top = await frame.evaluate(() => {
+        const t = document.getElementById("title"), h = document.getElementById("helpBtn"), p = document.getElementById("presets");
+        const tr = t.getBoundingClientRect(), hr = h.getBoundingClientRect(), pr = p.getBoundingClientRect();
+        return { tr: tr.right, hl: hr.left, hr: hr.right, pl: pr.left, pr: pr.right, W: innerWidth,
+          clip: t.scrollWidth > t.clientWidth + 1 };
+      });
+      assert.ok(top.tr <= top.hl + 0.5, "title before Help");
+      assert.ok(top.hr <= top.pl + 0.5, "Help left of Presets");
+      assert.ok(top.pr <= top.W + 0.5, "Presets inside the frame");
+      assert.equal(top.clip, false, "the title is not clipped");
+
+      /* the column buttons are real buttons: 28 px tall, max 36 wide, centred, inside */
+      const info = await frame.evaluate(() => {
+        const W = innerWidth, H = innerHeight;
+        const cols = [...document.querySelectorAll(".col")].map((c) => {
+          const r = c.getBoundingClientRect();
+          return r.left + r.width / 2;
+        });
+        const btns = [...document.querySelectorAll("#cellminusrow button, #cellplusrow button")].map((b) => {
+          const r = b.getBoundingClientRect();
+          return { beat: +b.getAttribute("data-beat"), left: r.left, top: r.top, right: r.right,
+            bottom: r.bottom, w: r.width, h: r.height };
+        });
+        const rings = [...document.querySelectorAll("#cells .cell i")].map((i) => i.getBoundingClientRect());
+        const dot = document.querySelector('#dots .dot[data-beat="0"] i').getBoundingClientRect();
+        const plus = document.getElementById("cellplusrow").getBoundingClientRect();
+        return { W, H, cols, btns,
+          ringTop: Math.min(...rings.map((r) => r.top)), ringBottom: Math.max(...rings.map((r) => r.bottom)),
+          dotBottom: dot.bottom, plusTop: plus.top,
+          sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight };
+      });
+      assert.equal(info.btns.length, 14);
+      for (const b of info.btns) {
+        assert.ok(b.h >= 28, `column button ${b.beat} is ${b.h} px tall`);
+        assert.ok(b.w <= 36.5, `column button ${b.beat} is ${b.w} px wide`);
+        assert.ok(b.left >= -0.5 && b.top >= -0.5 && b.right <= info.W + 0.5 && b.bottom <= info.H + 0.5,
+          `column button ${b.beat} is inside the frame`);
+        assert.ok(Math.abs((b.left + b.right) / 2 - info.cols[b.beat]) < 1.5,
+          `column button ${b.beat} is centred on its column`);
+      }
+      assert.ok(info.ringTop >= info.dotBottom - 0.5, "the first ring clears the accent dot");
+      assert.ok(info.ringBottom <= info.plusTop + 0.5, "the last ring clears the plus row");
+      assert.ok(info.sw <= info.W && info.sh <= info.H, "the page does not scroll");
+      await fits(frame, "7 beats x 8 cells");
+      await shot(frame, `${tag}-6-seven-by-eight`);
+
+      /* change the beat count and the BPM, then play */
+      await frame.locator("#beatsMinus").click();
+      assert.equal(await frame.locator("#cells .col").count(), 6);
+      for (let i = 0; i < 5; i++) await frame.locator("#bpmPlus").click();
+      await frame.waitForFunction(() => document.getElementById("bpmShow").textContent.indexOf("95") === 0);
+      await frame.locator("#go").click();
+      await frame.waitForFunction(() => document.querySelectorAll(".cell.lit").length > 0, null, { timeout: 1500 });
+
+      /* the presets sheet's Reset row, and the dialog */
+      await frame.locator("#presets").click();
+      await frame.waitForSelector("#sheet.open");
+      const resetRect = await frame.evaluate(() => {
+        const r = document.getElementById("resetBtn").getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, H: innerHeight, text: document.getElementById("resetBtn").textContent };
+      });
+      assert.ok(resetRect.top < resetRect.H && resetRect.bottom <= resetRect.H + 0.5, "Reset row visible in the sheet");
+      assert.equal(resetRect.text, lang === "en" ? "Reset" : "重置");
+
+      await frame.locator("#resetBtn").click();
+      await frame.waitForSelector("#dialog.open");
+      const dlg = await frame.evaluate(() => ({
+        text: document.getElementById("dlgText").textContent,
+        cancel: document.getElementById("dlgCancel").textContent,
+        reset: document.getElementById("dlgReset").textContent,
+        active: document.activeElement && document.activeElement.id,
+        cancelSel: document.getElementById("dlgCancel").classList.contains("sel"),
+        resetSel: document.getElementById("dlgReset").classList.contains("sel")
+      }));
+      assert.equal(dlg.text, lang === "en" ? "Back to the default: 4 beats, eighths, 90 BPM?" : "回到默认：4 拍、八分、90 BPM？");
+      assert.equal(dlg.cancel, lang === "en" ? "Cancel" : "取消");
+      assert.equal(dlg.reset, lang === "en" ? "Reset" : "重置");
+      assert.equal(dlg.active, "dlgCancel", "Cancel focused by default");
+      assert.equal(dlg.cancelSel, true);
+      assert.equal(dlg.resetSel, false);
+      await shot(frame, `${tag}-6b-reset-dialog`);
+
+      /* B closes the dialog, the sheet stays */
+      await frame.locator("#dlgCancel").focus();
+      await p.keyboard.press("z");
+      await frame.waitForFunction(() => !document.getElementById("dialog").classList.contains("open"));
+      assert.equal(await frame.locator("#sheet.open").count(), 1, "the sheet stays after B");
+
+      /* the runtime's back also closes the dialog */
+      await frame.locator("#resetBtn").click();
+      await frame.waitForSelector("#dialog.open");
+      await p.locator("#back").click();
+      await p.evaluate(() => window.scrollTo(0, 0));
+      await frame.waitForFunction(() => !document.getElementById("dialog").classList.contains("open"));
+      assert.equal(await frame.locator("#sheet.open").count(), 1, "the sheet stays after back");
+
+      /* Cancel (Enter on the focused Cancel) keeps 6 beats and 95 BPM */
+      await frame.locator("#resetBtn").click();
+      await frame.waitForSelector("#dialog.open");
+      await frame.locator("#dlgCancel").focus();
+      await p.keyboard.press("Enter");
+      await frame.waitForFunction(() => !document.getElementById("dialog").classList.contains("open"));
+      assert.equal(await frame.locator("#sheet.open").count(), 1);
+      await frame.locator("#sheetClose").click();
+      await frame.waitForFunction(() => !document.getElementById("sheet").classList.contains("open"));
+      assert.equal(await frame.locator("#cells .col").count(), 6);
+      assert.equal(await frame.locator("#bpmShow").textContent(), "95BPM");
+
+      /* Reset selected with Right, confirmed with Enter: 4 beats, 90 BPM, stopped and saved */
+      await frame.locator("#presets").click();
+      await frame.waitForSelector("#sheet.open");
+      await frame.locator("#resetBtn").click();
+      await frame.waitForSelector("#dialog.open");
+      await frame.locator("#dlgCancel").focus();
+      await p.keyboard.press("ArrowRight");
+      assert.equal(await frame.evaluate(() => document.getElementById("dlgReset").classList.contains("sel")), true);
+      await p.keyboard.press("Enter");
+      await frame.waitForFunction(() => !document.getElementById("dialog").classList.contains("open") &&
+        !document.getElementById("sheet").classList.contains("open"));
+      assert.equal(await frame.locator("#cells .col").count(), 4);
+      assert.equal(await frame.locator("#dots .dot").count(), 4);
+      assert.equal(await frame.locator("#bpmShow").textContent(), "90BPM");
+      assert.equal(await frame.locator("#go").textContent(), lang === "en" ? "Start" : "开始");
+      await sleep(600);
+      assert.equal(await frame.locator(".cell.lit").count(), 0);
+      assert.equal(await frame.locator(".dot.lit").count(), 0);
+      const saved = await p.evaluate(() => {
+        try { return JSON.parse(localStorage.getItem("lopda-dev:metronome") || "null"); } catch { return null; }
+      });
+      assert.ok(saved && saved.beat, "the reset is saved");
+      assert.equal(saved.beat.bpm, 90);
+      assert.equal(saved.beat.beats.length, 4);
+      assert.deepEqual(saved.beat.beats.map((b) => b.sub.length), [2, 2, 2, 2]);
+      await shot(frame, `${tag}-7-reset`);
+
+      /* Help: a scrolling page with the real dot styles, closed by its button and by the runtime back */
+      await frame.locator("#helpBtn").click();
+      await frame.waitForSelector("#helppage.open");
+      const help = await frame.evaluate(() => {
+        const body = document.getElementById("helpBody");
+        return {
+          headings: [...body.querySelectorAll("h3")].map((h) => h.textContent),
+          dots: body.querySelectorAll(".legend .dot").length,
+          cells: body.querySelectorAll(".legend .cell").length,
+          sh: body.scrollHeight, ch: body.clientHeight,
+          sw: document.documentElement.scrollWidth, shPage: document.documentElement.scrollHeight,
+          W: innerWidth, H: innerHeight,
+          close: document.getElementById("helpClose").textContent
+        };
+      });
+      assert.deepEqual(help.headings, lang === "zh" ? ["怎么用", "练什么", "速度", "按键"] : ["How it works", "What to practise", "Tempo", "Keys"]);
+      assert.equal(help.dots, 4);
+      assert.equal(help.cells, 2);
+      assert.equal(help.close, lang === "en" ? "Close" : "关闭");
+      assert.ok(help.sw <= help.W && help.shPage <= help.H, "the help page does not scroll the page");
+      await shot(frame, `${tag}-8-help-top`);
+      if (help.sh > help.ch) {
+        const scrolled = await frame.evaluate(() => {
+          const b = document.getElementById("helpBody");
+          b.scrollTop = b.scrollHeight;
+          return b.scrollTop;
+        });
+        assert.ok(scrolled > 0, "the help body scrolls when needed");
+      }
+      await shot(frame, `${tag}-8-help`);
+      await frame.locator("#helpClose").click();
+      await frame.waitForFunction(() => !document.getElementById("helppage").classList.contains("open"));
+      await frame.locator("#helpBtn").click();
+      await frame.waitForSelector("#helppage.open");
+      await p.locator("#back").click();
+      await p.evaluate(() => window.scrollTo(0, 0));
+      await frame.waitForFunction(() => !document.getElementById("helppage").classList.contains("open"));
+
+      assert.deepEqual(errors, []);
+    });
+  }
+}
+

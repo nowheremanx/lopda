@@ -706,8 +706,9 @@
         "..011111111110..",
         "................"
       ],
-      "version": "1.0.0",
+      "version": "1.1.0",
       "released": "2026-12-03",
+      "updated": "2026-12-03",
       "description": "每拍分成 1-8 格，每格可开可关：三连音、六连音、切分，一键预设。",
       "i18n": {
         "zh": {
@@ -722,8 +723,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/metronome/index.html",
-      "sha256": "fea5a27e62dac54d3f837c71e4c6e03015c2d7edd5840ac1a969451b36b8cf4a",
-      "bytes": 23230
+      "sha256": "985752ccddb6175c9e800db17e4de313c0096a3c06d23776aae67c111dfea7c5",
+      "bytes": 31757
     },
     {
       "spec": "lopda/1",
