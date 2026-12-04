@@ -45,7 +45,8 @@ See `CONTRIBUTING.md`.
   copied unchanged into `runtime/vendor/binjgb/` with its license file.
 - Pixel font: `sdk/fonts/lopix12.json` is a modified version of Fusion Pixel Font
   (which combines Ark Pixel, Cubic 11 and Galmuri), all SIL Open Font License 1.1.
-  It is not called Fusion Pixel, a Reserved Font Name. Apps built with lo-game.js
+  Its French letters (â ç œ € « » and the accented capitals, 2026-12) are composed from its own
+  glyphs by `tools/lopix12-french.mjs`. It is not called Fusion Pixel, a Reserved Font Name. Apps built with lo-game.js
   carry a subset with the full OFL notice inside the font block
   (`sdk/fonts/LICENSE-lopix12.txt`; upstream licenses in `sdk/fonts/upstream-licenses/`).
 - LCD fonts: `runtime/fonts/` holds DotGothic16 (Fontworks Inc., The DotGothic16

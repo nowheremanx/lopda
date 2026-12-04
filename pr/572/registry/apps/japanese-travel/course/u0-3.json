@@ -134,7 +134,7 @@
           "oops": {
             "who": "passerby",
             "ja": "大好き？うーん、普通です。",
-            "ro": "Daisuki? Uun, futsū desu.",
+            "ro": "Daisuki? Ūn, futsū desu.",
             "zh": "很爱？嗯……一般吧。",
             "en": "Love it? Hmm, it's okay.",
             "seg": [
@@ -144,7 +144,7 @@
               ],
               [
                 "うーん",
-                "uun"
+                "ūn"
               ],
               [
                 "普通",
@@ -333,13 +333,13 @@
     {
       "who": "you",
       "ja": "ああ、駅！ありがとうございます！",
-      "ro": "Aa, eki! Arigatō gozaimasu!",
+      "ro": "Ā, eki! Arigatō gozaimasu!",
       "zh": "哦，车站！谢谢！",
       "en": "Oh, the station! Thank you!",
       "seg": [
         [
           "ああ",
-          "aa"
+          "ā"
         ],
         [
           "駅",
@@ -476,7 +476,7 @@
       "ja": "わかりません",
       "ro": "Wakarimasen",
       "zh": "我不懂",
-      "en": "don't know",
+      "en": "don't get it",
       "seg": [
         [
           "わかりません",
@@ -524,7 +524,6 @@
         ]
       ],
       "hook": {
-        "zh": "大概不",
         "en": "dye-JOH-boo"
       }
     }
