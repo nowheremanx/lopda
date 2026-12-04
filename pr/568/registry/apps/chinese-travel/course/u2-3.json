@@ -1,0 +1,194 @@
+{
+  "id": "u2-3",
+  "unit": 2,
+  "title": {
+    "zh": "问路去外滩",
+    "en": "The way to the Bund"
+  },
+  "scene": "bund",
+  "cast": {
+    "passer": {
+      "zh": "路人",
+      "en": "Passer-by"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "zh": "请问，外滩怎么走？",
+      "py": "Qǐngwèn, Wàitān zěnme zǒu?",
+      "en": "Excuse me, how do I get to the Bund?",
+      "gap": [
+        "怎么"
+      ],
+      "wrong": [
+        {
+          "zh": "请问，外滩怎么卖？",
+          "py": "Qǐngwèn, Wàitān zěnme mài?",
+          "en": "How much is the Bund?",
+          "oops": {
+            "who": "passer",
+            "zh": "卖？外滩可不卖！",
+            "py": "Mài? Wàitān kě bú mài!",
+            "en": "Buy it? The Bund's not for sale!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "passer",
+      "zh": "一直往前走，到路口右转。",
+      "py": "Yìzhí wǎng qián zǒu, dào lùkǒu yòu zhuǎn.",
+      "en": "Go straight, then right at the corner.",
+      "act": "point"
+    },
+    {
+      "who": "you",
+      "zh": "右转，对吧？",
+      "py": "Yòu zhuǎn, duì ba?",
+      "en": "Right at the corner, yes?",
+      "gap": [
+        "右"
+      ],
+      "wrong": [
+        {
+          "zh": "左转，对吧？",
+          "py": "Zuǒ zhuǎn, duì ba?",
+          "en": "Left at the corner, yes?",
+          "oops": {
+            "who": "passer",
+            "zh": "不对，是右转！",
+            "py": "Bú duì, shì yòu zhuǎn!",
+            "en": "No, it's right!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "passer",
+      "zh": "对。不远，走路十分钟。",
+      "py": "Duì. Bù yuǎn, zǒulù shí fēnzhōng.",
+      "en": "Yes. It's close, ten minutes' walk."
+    },
+    {
+      "who": "you",
+      "zh": "外滩晚上好看吗？",
+      "py": "Wàitān wǎnshang hǎokàn ma?",
+      "en": "Is the Bund pretty at night?",
+      "wrong": [
+        {
+          "zh": "外滩晚上好吃吗？",
+          "py": "Wàitān wǎnshang hǎochī ma?",
+          "en": "Is the Bund tasty at night?",
+          "oops": {
+            "who": "passer",
+            "zh": "好吃？外滩是看的，不是吃的！",
+            "py": "Hǎochī? Wàitān shì kàn de, bú shì chī de!",
+            "en": "Tasty? You look at it, not eat it!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "passer",
+      "zh": "好看！六点以后灯就亮了。",
+      "py": "Hǎokàn! Liù diǎn yǐhòu dēng jiù liàng le.",
+      "en": "Lovely! The lights come on after six.",
+      "act": "lights"
+    },
+    {
+      "who": "you",
+      "zh": "太好了，谢谢！",
+      "py": "Tài hǎo le, xièxie!",
+      "en": "Great, thanks!"
+    },
+    {
+      "who": "passer",
+      "zh": "不客气，玩得开心！",
+      "py": "Bú kèqi, wán de kāixīn!",
+      "en": "You're welcome. Have fun!",
+      "act": "lights"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "请问，外滩怎么走？",
+      "py": "Qǐngwèn, Wàitān zěnme zǒu?",
+      "en": "Excuse me, how do I get to the Bund?",
+      "line": 0
+    },
+    {
+      "zh": "右转，对吧？",
+      "py": "Yòu zhuǎn, duì ba?",
+      "en": "Right at the corner, yes?",
+      "line": 2
+    },
+    {
+      "zh": "对。不远，走路十分钟。",
+      "py": "Duì. Bù yuǎn, zǒulù shí fēnzhōng.",
+      "en": "Yes. It's close, ten minutes' walk.",
+      "line": 3
+    },
+    {
+      "zh": "外滩晚上好看吗？",
+      "py": "Wàitān wǎnshang hǎokàn ma?",
+      "en": "Is the Bund pretty at night?",
+      "line": 4
+    }
+  ],
+  "teach": [
+    {
+      "zh": "怎么走",
+      "py": "zěnme zǒu",
+      "en": "the way to",
+      "hook": "dzuh-muh dzoh"
+    },
+    {
+      "zh": "一直",
+      "py": "yìzhí",
+      "en": "straight on"
+    },
+    {
+      "zh": "右转",
+      "py": "yòu zhuǎn",
+      "en": "turn right"
+    },
+    {
+      "zh": "左转",
+      "py": "zuǒ zhuǎn",
+      "en": "turn left"
+    },
+    {
+      "zh": "好看",
+      "py": "hǎokàn",
+      "en": "nice to look at"
+    }
+  ],
+  "tip": {
+    "zh": "外滩的灯 11 月到 4 月是 18 点到 22 点亮，5 月到 10 月是 19 点到 23 点。从地铁南京东路站往江边走，大约 10 分钟。",
+    "en": "The Bund's lights are on 18:00-22:00 from November to April and 19:00-23:00 from May to October. From East Nanjing Road station it's a 10-minute walk to the river.",
+    "src": "https://www.travelchinaguide.com/attraction/shanghai/bund.htm"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 3
+    },
+    {
+      "type": "english",
+      "line": 4
+    },
+    {
+      "type": "fill",
+      "line": 0
+    },
+    {
+      "type": "order",
+      "line": 2
+    },
+    {
+      "type": "listen",
+      "word": "一直"
+    }
+  ]
+}
