@@ -751,7 +751,6 @@
       ],
       "version": "1.1.1",
       "released": "2026-12-03",
-      "updated": "2026-12-03",
       "description": "每拍分成 1-8 格，每格可开可关：三连音、六连音、切分，一键预设。",
       "i18n": {
         "zh": {
@@ -894,8 +893,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/english-travel/index.html",
-      "sha256": "b0c9e81abe0d098f2b8f998b484422bafc49a88dbb85197b35663a977e392efd",
-      "bytes": 411376
+      "sha256": "d682c1d71fb0ec39992f2b3438ae6e5b31a1a44eb039e4b0336c1a65bc5e56b9",
+      "bytes": 413509
     },
     {
       "spec": "lopda/1",
@@ -937,8 +936,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/chinese-travel/index.html",
-      "sha256": "58da2494957b7f61775df92613727161e57f381f7e27e1461ce5803b36c41781",
-      "bytes": 469908
+      "sha256": "d0da0a2a827d91dd98e6d91abc435b512688603ad26be021b8a0e4882c30a451",
+      "bytes": 472093
     },
     {
       "spec": "lopda/1",
