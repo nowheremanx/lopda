@@ -662,7 +662,7 @@
         "...1.1.1.1.1.1..",
         "................"
       ],
-      "version": "1.9.1",
+      "version": "1.9.2",
       "released": "2026-11-27",
       "updated": "2026-12-04",
       "description": "吉他和弦字典：32 种性质、斜线和弦、变调夹 0-12、全部/爵士指型（Shell、Drop 2/3、Rootless、Triad）、音阶、音色、节拍器练习。",
@@ -679,8 +679,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/chord-book/index.html",
-      "sha256": "7d9b44627573e301e2c2950fe63c28408ed35a65894d602473010bd6dc234bdc",
-      "bytes": 157937
+      "sha256": "6f527469f85f995a85c5a4f503724a2057f48d624450ff987c3dcbd3f2c7595b",
+      "bytes": 157943
     },
     {
       "spec": "lopda/1",
@@ -708,7 +708,7 @@
       ],
       "version": "0.4.0",
       "released": "2026-12-03",
-      "updated": "2026-12-03",
+      "updated": "2026-12-04",
       "description": "吉他扫弦课：六章扫弦节奏（稳拍到十六分、三拍子），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。",
       "i18n": {
         "zh": {

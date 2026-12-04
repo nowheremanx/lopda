@@ -200,6 +200,33 @@ test("uncaught errors are reported to the runtime", () => {
   assert.deepEqual(a.posted().map((m) => m.msg), ["x is not defined @3:9", "Promise: nope"]);
 });
 
+test("emoji scrubber: screen text loses its emoji, the code inside <script> and <style> is never touched", () => {
+  /* The parser hands the observer a script's text before the script runs. Older Chromium counts ♯ as a pictograph, so
+     stripping it there turned chord-book's /♯/g into //g and its chord maths never parsed ("Chords is not defined").
+     A copyright sign stands in for it here: every engine counts it as a pictograph. */
+  let observe = null;
+  const ctx = runScript("sdk/pad-shim.js", {
+    parent: { postMessage() {} }, addEventListener() {}, setTimeout,
+    document: { documentElement: {} },
+    MutationObserver: function (fn) { observe = fn; this.observe = () => {}; },
+  });
+  ctx.lopdaPadShim();
+  assert.ok(observe, "the scrubber watches the page");
+  const text = (value, parentNode) => ({ nodeType: 3, nodeValue: value, parentNode });
+  const el = (nodeName, kids) => { const n = { nodeType: 1, nodeName, firstChild: null }; kids.forEach((k, i) => { k.parentNode = n; k.nextSibling = kids[i + 1] || null; }); n.firstChild = kids[0] || null; return n; };
+  const script = el("SCRIPT", []), style = el("STYLE", []);
+  const code = text('s.replace(/©/g, "c")', script), css = text('p::after{content:"©"}', style);
+  const shown = text("ok ©", null), inner = text("a©b", null), p = el("P", [inner]);
+  const typed = text("x©", el("DIV", []));
+  observe([{ type: "childList", addedNodes: [code, css, shown, p, el("SCRIPT", [text("©", null)])] },
+    { type: "characterData", target: typed, addedNodes: [] }]);
+  assert.equal(code.nodeValue, 's.replace(/©/g, "c")', "a script's own text node is code");
+  assert.equal(css.nodeValue, 'p::after{content:"©"}', "a style's own text node is code");
+  assert.equal(shown.nodeValue, "ok ", "screen text loses the emoji");
+  assert.equal(inner.nodeValue, "ab", "and so does text inside an added element");
+  assert.equal(typed.nodeValue, "x", "and text that changes later");
+});
+
 test("PAD.music is there only when the runtime can play it, like PAD.lang", () => {
   assert.equal(app().PAD.music, undefined);
   assert.equal(app({ lang: "zh" }).PAD.music, undefined);
