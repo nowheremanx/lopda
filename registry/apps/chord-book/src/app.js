@@ -788,13 +788,19 @@
     $("glist").scrollTop = b.scroll;
     remember(); store(); show();
   }
-  /* the voicing each chord of a progression is played with: the one in view for the chord you came from, the nearest
-     common one to its fret position for the others, so the hand would stay in one place. A card's chords are the real ones,
-     so each is taken back below the capo to find the shape the hand holds (15.4). */
+  /* the voicing each chord of a progression is played with: the shapes are chosen for the whole card at once
+     (Progs.pickVoicings: familiar shapes, close together, easy to change between), with the chord you came from kept on
+     the shape in view so the hand starts there. A card's chords are the real ones, so each is taken back below the capo
+     to find the shape the hand holds (15.4). Worked out once per card, capo and shape in view. */
+  var cardShapes = { id: "", list: null };
   function voicingFor(r, i) {
-    var v = current().v;
-    if (i === r.at && r.exact && v) return v;
-    return Progs.nearVoicing(Chords.voicings(Chords.transpose(r.chords[i], -set.capo)), v ? v.pos : 0);
+    var v = current().v, mine = r.exact && v ? v : null;
+    var id = r.p.id + ":" + r.key + ":" + r.at + ":" + set.capo + ":" + (mine ? mine.frets.join(",") : "");
+    if (cardShapes.id !== id) {
+      var cs = r.chords.map(shapeOf);
+      cardShapes = { id: id, list: Progs.pickVoicings(cs, cs.map(function (x) { return Chords.voicings(x); }), mine ? r.at : -1, mine) };
+    }
+    return cardShapes.list[i];
   }
   /* a card's chord that has no shape once the capo is taken off would blank the main screen: it is drawn disabled, and
      Play skips it (15.5). The table has none today; the guard costs nothing. */
@@ -900,7 +906,7 @@
     if (jazz) temp = null;
     var l = jazz ? pool(c) : list(), id = v ? v.frets.join(",") : "";
     var at = l.map(function (x) { return x.frets.join(","); }).indexOf(id);
-    if (at < 0 && v && jazz) {
+    if (at < 0 && v) {
       temp = { name: Chords.name(c), v: { frets: v.frets.slice(), fingers: v.fingers || Chords.assignFingers(v.frets), tier: v.tier || 0,
         rank: v.rank || 0, pos: v.pos === undefined ? Chords.position(v.frets) : v.pos,
         barre: v.barre === undefined ? Chords.fingerCount(v.frets).barre : v.barre } };

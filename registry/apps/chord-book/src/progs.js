@@ -443,13 +443,121 @@ var Progs = (function () {
     });
     return out;
   }
-  /* the voicing to play for a chord in a progression: among its 8 commonest, the one nearest the fret position the player
-     is at, so the hand stays in one place (the commonest wins a tie) */
-  function nearVoicing(list, pos) {
-    var best = null, d = 99;
-    list.slice(0, 8).forEach(function (v) { var e = Math.abs(v.pos - pos); if (e < d) { d = e; best = v; } });
-    return best;
+  /* The shapes a progression is played with, chosen together (1.9.1). Picking each chord's nearest common shape on its
+     own gave hands nobody plays: in C, 1-5-6-4 got F as 10x211, because an open string made it count as "open
+     position". Songbooks and method books voice a progression as one hand: open chords in the open keys (C G D A E),
+     with the usual barres (F 133211, Bm x24432, F#m 244222) where a chord has no open shape; in the other keys E- and
+     A-shape barres on the low two strings, all within a few frets (I on the 6th string, IV and V on the 5th at the same
+     place). So every chord picks from its familiar shapes (the hand-written ones: open chords, then the E and A barres,
+     then the C and D shapes; computed ones only for a chord with too few of those), and the whole set is scored at once:
+     how unfamiliar each shape is, plus how far the hand moves from each chord to the next, round the loop. A chord that
+     comes back takes the same shape. The chord you came from keeps the shape in view (anchor), so the hand starts there.
+     Pure; at most 7 distinct chords of 6 shapes each, so trying every set is cheap. */
+  var POOL = 9;
+  /* how far a shape is from the ones guitarists learn: tier 100 open, 80 E/A barre, 60 C/D shape, 0 computed (with a
+     charge for what no book prints: a muted string inside the chord, open strings ringing under a hand at the 5th fret
+     or higher, fewer than four strings); i is its place in the chord's own list, so the commoner of two wins */
+  var CORE = { "": 1, m: 1, "7": 1, m7: 1, maj7: 1 };
+  function unfamiliar(v, i, q) {
+    var f = v.frets, s, n = 0, hi = 0, open = false, first = -1, last = -1, holes = 0;
+    for (s = 0; s < 6; s++) if (f[s] >= 0) { n++; if (first < 0) first = s; last = s; if (f[s] === 0) open = true; else hi = Math.max(hi, f[s]); }
+    for (s = first; s <= last; s++) if (f[s] < 0) holes++;
+    var c = v.tier >= 100 ? 0 : v.tier >= 80 ? 1 : v.tier >= 70 ? 2 : v.tier > 0 ? 4.5 : CORE[q] ? 8 : 3.5;
+    if (v.tier === 0) c += 3 * holes + (open && hi >= 5 ? hi - 3 : 0) + (n < 4 ? 1 : 0);
+    return c + 0.2 * Math.max(0, v.pos - 7) + (v.tier > 0 ? 0.5 : 0.1) * Math.min(i, 6);
+  }
+  /* the cost of a change: the hand's move along the neck (an open chord sits at the nut, a closed one at its lowest
+     fret; two frets is still the same place), then how far the fingers travel and how many strings start or stop
+     sounding, so neighbours share a shape and a sound */
+  function move(a, b) {
+    var d = Math.abs(a.pos - b.pos), c = d <= 2 ? 0.25 * d : d <= 4 ? 0.5 + 0.6 * (d - 2) : 1.7 + 1.2 * (d - 4), s;
+    for (s = 0; s < 6; s++) {
+      var x = a.frets[s], y = b.frets[s];
+      if ((x < 0) !== (y < 0)) c += 0.3;
+      else if (x >= 0) c += 0.07 * Math.abs(x - y);
+    }
+    return c;
+  }
+  /* Movable shapes every barre-chord chart prints next to the E and A shapes, but which the single-chord pages leave
+     out of a chord's 24 (they are ranked there by their own rules, which this file does not touch): the small dim,
+     m7b5, dim7 and aug grips on the top four strings (D-string root), and the E-shape aug, 6, sus4, m(maj7) and m6, so
+     a line cliché or a passing chord can stay in the hand the rest of the progression is in. Same rows as MOVABLE in
+     chords.js: [quality, root string, offsets from the root's fret (null = muted), fingers]. */
+  var MORE = [
+    ["dim", 2, [null, null, 0, 1, 3, 1], "001243"], ["m7b5", 2, [null, null, 0, 1, 1, 1], "001222"],
+    ["dim7", 2, [null, null, 0, 1, 0, 1], "001324"], ["aug", 2, [null, null, 0, 3, 3, 2], "001342"],
+    ["aug", 0, [0, 3, 2, 1, 1, 0], "143221"], ["6", 0, [0, 2, 2, 1, 2, 0], "133241"],
+    ["sus4", 0, [0, 2, 2, 2, 0, 0], "123411"], ["mmaj7", 0, [0, 2, 1, 0, 0, 0], "132111"],
+    ["m6", 0, [0, 2, 2, 0, 2, 0], "123141"]
+  ];
+  function more(c) {
+    var out = [];
+    if (c.bass !== null && c.bass !== undefined) return out;
+    MORE.forEach(function (m) {
+      if (m[0] !== c.q) return;
+      var hi = 0;
+      m[2].forEach(function (o) { if (o !== null) hi = Math.max(hi, o); });
+      for (var r = mod12(c.root - Chords.OPEN[m[1]]); r + hi <= Chords.MAX_FRET; r += 12) {
+        var frets = m[2].map(function (o) { return o === null ? -1 : r + o; });
+        var fingers = m[3].split("").map(function (x, i) { return frets[i] === 0 ? 0 : +x; });
+        out.push({ frets: frets, fingers: fingers, tier: 70, rank: 0, pos: Chords.position(frets),
+          barre: Chords.barreFromFingers(frets, fingers) });
+      }
+    });
+    return out;
+  }
+  /* a chord's candidates: its own list and the shapes above, the cheapest few by unfamiliar() */
+  function pool(list, c) {
+    var q = c.bass === null || c.bass === undefined ? c.q : "/", seen = {}, out = [];
+    list.forEach(function (v, i) { seen[v.frets.join(",")] = true; out.push({ v: v, cost: unfamiliar(v, i, q) }); });
+    more(c).forEach(function (v) { if (!seen[v.frets.join(",")]) out.push({ v: v, cost: unfamiliar(v, 0, q) }); });
+    out.sort(function (a, b) { return a.cost - b.cost; });
+    return out.slice(0, POOL);
+  }
+  function ckey(c) { return c.root + ":" + c.q + ":" + (c.bass === null || c.bass === undefined ? "" : c.bass); }
+  /* lists[i]: the voicings of chord i (most common first); at: the chord the player came from, or -1; anchor: its
+     shape in view, or null. Returns one voicing per chord (null where a chord has none). */
+  function pickVoicings(chords, lists, at, anchor) {
+    var ids = [], slot = [], opts = [], i;
+    chords.forEach(function (c, n) {
+      var k = ckey(c), j = ids.indexOf(k);
+      if (j < 0) {
+        j = ids.length; ids.push(k);
+        opts.push(n === at && anchor ? [{ v: anchor, cost: 0 }] : pool(lists[n] || [], c));
+      } else if (n === at && anchor) opts[j] = [{ v: anchor, cost: 0 }];
+      slot.push(j);
+    });
+    /* the changes round the loop, counted once per pair of distinct chords with how often they happen; each pair's
+       costs for every two shapes worked out once, so the search below only adds numbers */
+    var n = chords.length, pairs = {}, links = [];
+    for (i = 0; n > 1 && i < n; i++) {
+      var x = slot[i], y = slot[(i + 1) % n];
+      if (x === y) continue;
+      var pk = x < y ? x + "," + y : y + "," + x;
+      if (pairs[pk]) { pairs[pk].times++; continue; }
+      var m = opts[x].map(function (a) { return opts[y].map(function (b) { return move(a.v, b.v); }); });
+      links.push(pairs[pk] = { a: x, b: y, m: m, times: 1 });
+    }
+    var choice = [], best = null, bestCost = Infinity;
+    /* the links are checked as soon as both of their chords have a shape, so a set already dearer than the best is cut */
+    function walk(j, sum) {
+      if (sum >= bestCost - 1e-9) return;
+      if (j === ids.length) { bestCost = sum; best = choice.slice(); return; }
+      if (!opts[j].length) { choice[j] = -1; walk(j + 1, sum); return; }
+      for (var k = 0; k < opts[j].length; k++) {
+        choice[j] = k;
+        var add = opts[j][k].cost;
+        for (var l = 0; l < links.length; l++) {
+          var L = links[l], other = L.a === j ? L.b : L.b === j ? L.a : -1;
+          if (other < 0 || other > j || choice[other] < 0) continue;
+          add += L.times * (L.a === j ? L.m[k][choice[other]] : L.m[choice[other]][k]);
+        }
+        walk(j + 1, sum + add);
+      }
+    }
+    walk(0, 0);
+    return slot.map(function (j) { return best && best[j] >= 0 ? opts[j][best[j]].v : null; });
   }
 
-  return { LIST: LIST, forChord: forChord, nearVoicing: nearVoicing, keyName: keyName };
+  return { LIST: LIST, forChord: forChord, pickVoicings: pickVoicings, keyName: keyName };
 })();
