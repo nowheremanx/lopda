@@ -1,7 +1,7 @@
 # Lo-PDA Terminal — project ledger
 
 Spec: `docs/design/terminal.md`.
-Status: **M0 = APPROVED. M1 = review approved, rebased onto `origin/main` (1.9.0), version 1.10.0, PR for owner phone test. M2 has not started. No native read/write, VFS or Python exists yet.**
+Status: **M0 = APPROVED. M1 = APPROVED (owner authorized M2); PR #569 all checks green, preview at 1.10.0+89ee6bf. M2 = IN PROGRESS. No native read/write, VFS or Python exists yet.**
 M1 is the first implementation module; M2 and later stay blocked until M1 is independently
 reviewed and approved. The two M5 write-gate blockers from the audit are already fixed in §4.4.
 
@@ -78,8 +78,8 @@ Status vocabulary used below:
 | ID | Module | Owner files | Tests | State |
 |---|---|---|---|---|
 | M0 | Architecture audit | `docs/design/terminal-progress.md`, `docs/decisions.md` | n/a | **APPROVED 2026-12-02** |
-| M1 | Terminal shell UI | see §7.1 | see §7.1 | **APPROVED by independent review; PR for owner phone test** (implementer `ses_dc5dbc550ffe1GXlCnMdwtd4Yn`, tests `ses_dc5daee31ffeLj1O3lotfNDGPZ`, reviewer `ses_dc5cf5a93ffdu4mBYWFEp3iLDs`) |
-| M2 | Command engine | tbd | tbd | blocked on the owner phone test of the M1 PR |
+| M1 | Terminal shell UI | see §7.1 | see §7.1 | **APPROVED** (owner authorized M2; [PR #569](https://github.com/nowheremanx/lopda/pull/569) all checks green; implementer `ses_dc5dbc550ffe1GXlCnMdwtd4Yn`, tests `ses_dc5daee31ffeLj1O3lotfNDGPZ`, reviewer `ses_dc5cf5a93ffdu4mBYWFEp3iLDs`) |
+| M2 | Command engine | see §8.1 | see §8.1 | **IN PROGRESS** |
 | M3 | Virtual filesystem | tbd | tbd | blocked on M2 |
 | M4 | Pipes, redirection, utilities | tbd | tbd | blocked on M3 |
 | M5 | Native system and saves | tbd | tbd | blocked on M4 |
@@ -617,6 +617,8 @@ question anymore.
 | 2026-12-02 | M1 implementation | `ses_dc5cf5a93ffdu4mBYWFEp3iLDs` | **APPROVED WITH CHANGES** | no blockers; major focus fix + minor fixes 2-7 applied in `ses_dc5dbc...` / `ses_dc5da...` |
 | 2026-12-02 | M1 re-review | same session | **APPROVED** | all findings 1-7 fixed; no blockers; Stop busy-state remains the intended M1 limitation |
 | 2026-12-03 | M1 rebase | Coordinator | integration | rebased onto `origin/main` `bb2cf481` (1.9.0), version 1.10.0, decisions §94, `launchChromium`; 70 unit + 12 e2e pass |
+| 2026-12-03 | M1 PR | [PR #569](https://github.com/nowheremanx/lopda/pull/569) | **all checks green** | https://nowheremanx.github.io/lopda/pr/569/runtime/ (1.10.0+89ee6bf); owner authorized M2 |
+| 2026-12-03 | M2 start | see §8 | in progress | lexer/parser/stream/executor + the D6 minimal pipeline prototype; no VFS |
 
 ## 7. M1 — Terminal shell UI (PLANNED)
 
@@ -759,3 +761,101 @@ content and adding the Terminal lines:
 Post-rebase checks: repo/strings/homeorder + Terminal unit tests **70 pass**; Terminal e2e
 **12 pass, 1 intentional skip**; generic first-screen and runtime boot pass. The upstream
 `PAD.on("help")` / `back` and Settings-last assumptions were re-checked.
+
+PR **#569**: https://github.com/nowheremanx/lopda/pull/569
+Preview (phone): https://nowheremanx.github.io/lopda/pr/569/runtime/
+Version in the preview: **1.10.0+89ee6bf**. The preview was checked in Chromium with zh:
+331x359, pad shown, no page errors. All PR checks are green (test, e2e 1-4, e2e apps,
+e2e studio, registry, deploy). The owner authorized M2.
+
+## 8. M2 — Command engine (IN PROGRESS)
+
+Owner-approved scope: the lexer, parser/AST, streams, executor, exit codes, error presentation,
+and the **D6 minimal pipeline prototype** (one producer, one consumer, redirection, backpressure,
+cancellation, EPIPE) against an injected in-memory filesystem. No real VFS, no `/tmp`, no native
+reads/writes, no new user-facing utilities. The M1 UI and `term-engine.run(line, io)` facade stay
+unchanged.
+
+### 8.1 Exact file ownership
+
+**Implementer** (one `general` session):
+
+- `runtime/terminal/term-lexer.js` (new)
+- `runtime/terminal/term-parser.js` (new)
+- `runtime/terminal/term-stream.js` (new)
+- `runtime/terminal/term-exec.js` (new)
+- `runtime/terminal/term-engine.js` (rewrite the inside; keep the facade)
+- No UI, `index.html`, `sw.js`, `strings.js`, `core.js` or test files.
+
+**Test Engineer** (one `general` session):
+
+- `tests/terminal-lexer.test.mjs`
+- `tests/terminal-parser.test.mjs`
+- `tests/terminal-stream.test.mjs`
+- update `tests/terminal-engine.test.mjs` for the new grammar/pipelines (the M1 “literal
+  metacharacters” expectation is intentionally replaced)
+- update `tests/terminal-strings.test.mjs` for the new error keys
+- update `tests/e2e-terminal.test.mjs` only where the grammar changes an assertion (quote the
+  HTML-injection echo; add quoted echo, `;`/`&&` and a syntax error)
+
+**Coordinator alone:** `index.html` script tags, `sw.js` `SHELL` + version, `strings.js` keys,
+`core.js` version, this ledger, `docs/decisions.md`, `CLAUDE.md`. Version: **1.11.0**.
+
+### 8.2 Frozen M2 interfaces
+
+```js
+LopdaTermLexer.lex(line) ->
+  {ok:true, tokens:[Token]} | {ok:false, error:{code:"syntax", message, at}}
+// Token = {type:"word", value, at} | {type:"op", value:"|"|";"|"&&"|">"|">>", at}
+
+LopdaTermParser.parse(tokens) ->
+  {ok:true, ast} | {ok:false, error:{code:"syntax", message, at}}
+// Script   = {type:"script", items:[Pipeline]}
+// Pipeline = {type:"pipeline", sep:null|";"|"&&", calls:[Call]}
+// Call     = {type:"call", argv:[string], redirs:[{op:">"|">>", target:string}]}
+
+LopdaTermStream.text(str), .lines(arr), .json(value)
+LopdaTermStream.buffer(capBytes) -> {writer, reader, size, truncated}
+LopdaTermStream.pipe(highWater) -> {writer, reader}
+// Writer = {write(chunk)->Promise, close()->Promise}
+// Reader = {read()->Promise<Chunk|null>, close()->Promise, text(), lines(), json()}
+// reader.close() makes later writes reject {code:"EPIPE"}.
+
+LopdaTermExec.create({registry, session, fs, sys, tr}) ->
+  { run: function(ast, io) -> Promise<{code:number, aborted:boolean}>, abort:function(why) }
+
+LopdaTermEngine.create({registry, session, fs, sys, tr}) ->
+  { run: function(line, io) -> Promise<{code:number, aborted:boolean}>, abort:function(why) }
+// engine.run = lex -> parse -> exec; a syntax error writes term.err.syntax and returns 2.
+// The UI calls only engine.run(line, io)/abort; it does not change in M2.
+```
+
+Semantics: quotes (single literal, double with escapes), `|`, `;`, `&&`, `>`/`>>`; `&&` skips
+until a `;`; pipeline stages run concurrently with a bounded pipe; last stage goes to `io.out`;
+EPIPE is a normal early close; redirection only on the last call (`a | b > f`); `a > f | b` is a
+usage error; with `fs:null` redirection fails cleanly (`term.err.nofs`, code 1). Exit codes
+0/1/2/126/127/130. No evaluation, no glob/variable expansion. A 1 MiB per-pipeline output cap
+truncates with a notice.
+
+### 8.3 M2 acceptance
+
+- Lexer table: words, empty quotes, mid-word quotes, escapes, all operators, `>>` longest,
+  Unicode, long input, unterminated quote/escape, positions.
+- Parser table: pipelines, separators, redirs, `a | b > f`, `a > f | b` error, empty/dangling
+  commands, no execution during parse.
+- Stream/pipe: text/lines/json, buffer cap/truncated, backpressure (writer parks), reader close
+  → EPIPE, cancellation.
+- Engine: M1 `help/clear/echo`, quoted echo, `;`/`&&`, unknown 127, syntax 2, thrown 1, abort 130,
+  a producer|consumer pipeline, `head` EPIPE, redirection with a fake FS, `fs:null` failure.
+- M1 e2e still passes with quoted HTML injection; add quoted echo, `;`/`&&`, syntax error.
+- No UI change; no VFS/native read/write; no new user-facing utilities.
+- Independent reviewer approves.
+
+### 8.4 Intentional M1 test changes
+
+- `tests/terminal-engine.test.mjs` “quotes and metacharacters literal” becomes the M2 grammar
+  table (`echo "hello world"` → `hello world`; `|`/`;`/`>` are operators; to echo them, quote or
+  escape them).
+- `tests/e2e-terminal.test.mjs` HTML-injection echo becomes `echo "<b>x</b>"`; `echo <b>x</b>`
+  would now redirect.
+- M1's UI, registry and commands remain; only the engine inside changes.
