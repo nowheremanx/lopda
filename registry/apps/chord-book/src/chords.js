@@ -114,7 +114,9 @@ var Chords = (function () {
   /* "C#m7b5", "d/f#", "Bb maj7", "E♭m" -> {root, q, bass} with bass null for a plain chord; null if it is not a chord */
   function parse(text) {
     if (typeof text !== "string") return null;
-    var s = text.replace(/\s+/g, "").replace(/♯/g, "#").replace(/♭/g, "b");
+    /* the sharp and flat signs as escapes: older runtimes stripped what an old engine calls a pictograph (♯ ♭ among them)
+       from the script's own text, and a bare /♯/g became //g, a comment (1.9.2) */
+    var s = text.replace(/\s+/g, "").replace(/\u266F/g, "#").replace(/\u266D/g, "b");
     var m = /^([A-Ga-g])(#|bb|b)?(.*?)(?:\/([A-Ga-g](?:#|b)?))?$/.exec(s);
     if (!m) return null;
     var root = pcOf(m[1] + (m[2] || ""));

@@ -560,6 +560,9 @@ r 太小、出现负品位时整体上移 12 品；超过 15 品的不要。
   `guitar.js` 加 `click` / `stopClicks` / `clock`，存档多一个 `bpm`。manifest 1.9.0，中文描述「进行指法」改「节拍器练习」，英文 `prog shapes` 改 `metronome`。
 - 1.9.1（进行里的按法整张卡一起选，第 23 节）：`Progs.nearVoicing` 换成 `Progs.pickVoicings`；C 的 1-5-6-4 里 F 是 133211，
   不再是 10x211。单个和弦的 24 条、Common 顺序、界面和存档都不变。
+- 1.9.2（修安卓旧内核上的「Chords is not defined」）：运行时的 emoji 过滤把脚本自己的文字也过了一遍，旧版 Chromium
+  把 ♯ ♭ 算作图形符号，`/♯/g` 变成 `//g`（注释），和弦计算整段脚本解析失败。运行时 1.10.1 不再碰 `<script>` / `<style>`
+  里的文字；`Chords.parse` 的两个正则也改成 `\u266F` / `\u266D` 转义，老运行时上也不出错。界面、按法、节拍器都不变。
 
 ## 14. 即兴图（1.4.0）
 
