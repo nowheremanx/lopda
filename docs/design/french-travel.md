@@ -12,7 +12,7 @@
 | `registry/apps/french-travel` 1.0.0：先上 0 单元和 3 单元（吃），owner 试玩后补 1、2、4-6 单元 | 改 EN Trip、CN Trip、五十音图的任何像素、文字、存档（截图对比证明） |
 | `PAD.say` 加 `"fr"`（runtime 1.10.0，SPEC 6.5 只加不改） | 语音识别、打字输入、动词变位表、语法课 |
 | lopix12 补法语字母（从上游 Fusion Pixel 取，同一份 OFL） | 魁北克、比利时法语（小知识里提一句） |
-| lo-course 0.3.0：`profiles.fr`，解释语言跟界面走（中文界面看中文，英文界面看英文） | 第三种界面语言 |
+| `profiles.fr`，加在日语课那个共用的 lo-course 新版上（解释跟界面走，`gloss: "ui"`，日语课的线程做） | 自己再做一套"解释跟界面走" |
 | learn-course 的法语检查：字形、长度、两份解释都在 | 用许可不清的词表或课本 |
 
 ## 1. app 长什么样
@@ -78,7 +78,8 @@
 |---|---|---|
 | `PAD.say(text, {lang: "fr"})`，`PAD.say.languages` 多一个 `"fr"`；speech.js 挑 fr-FR 的声音 | runtime 1.10.0，SPEC 6.5 | 像素不变；没有法语声音的手机照样退到"不方便听" |
 | lopix12 补字：â ç ô œ û î ï ë É È Ê À Â Ç Ô Î Œ € « »（é è ê à ù ü ’ 已有） | `sdk/fonts/lopix12.json`，从上游 Fusion Pixel 12px 按原尺寸栅格化，同 OFL | 已有字形一个点都不动（逐字比对） |
-| `profiles.fr`：target `fr`，gloss 在 app 启动时按 `PAD.lang` 定（`zh` 或 `en`）；按空格切词，问号叹号前的法语空格不算一块词；撇号算词的一部分（l'addition 是一块）；`say {lang: "fr"}`；hook 是 `{zh, en}`，按界面取 | lo-course 0.3.0 | EN Trip 48/48 截图相同，CN Trip 截图相同 |
+| 解释跟界面走：`gloss: "ui"`、hook `{zh, en}`。日语课的线程做成一个小 PR 先合（docs/design/japanese-travel.md 第 3 节），这门课不另做 | lo-course 0.3.0 | 不写 "ui" 的行为不变 |
+| `profiles.fr`（在上面那版之后）：target `fr`，gloss `"ui"`；按空格切词，问号叹号前的法语空格不算一块词；撇号算词的一部分（l'addition 是一块）；`say {lang: "fr"}`；hook 是 `{zh, en}`，按界面取 | lo-course 0.3.0 | EN Trip 48/48 截图相同，CN Trip 截图相同 |
 | `fits`：排序题 7 块词、36 个字母；解释的长度按解释语言（中文 12 字、英文 40 字母） | lo-course | |
 
 课程数据里一句是 `{who, fr, zh, en}`，库内部照旧把目标语言放进 `en`、解释放进 `zh`（LO-COURSE.md 已写明）。
