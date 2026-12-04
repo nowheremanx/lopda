@@ -1,0 +1,165 @@
+{
+  "id": "u6-1",
+  "unit": 6,
+  "title": {
+    "zh": "博物馆买票",
+    "en": "Museum tickets"
+  },
+  "scene": "museum",
+  "cast": {
+    "clerk": {
+      "zh": "售票员",
+      "en": "Guichetier"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "fr": "Bonjour ! Un billet, s'il vous plaît.",
+      "zh": "你好！一张票。",
+      "en": "Hello! One ticket, please."
+    },
+    {
+      "who": "clerk",
+      "fr": "Vous avez moins de vingt-six ans ?",
+      "zh": "您不满二十六岁吗？",
+      "en": "Are you under twenty-six?"
+    },
+    {
+      "who": "you",
+      "fr": "Oui, j'ai vingt-deux ans.",
+      "zh": "是，我二十二岁。",
+      "en": "Yes, I'm twenty-two.",
+      "gap": [
+        "ans"
+      ]
+    },
+    {
+      "who": "clerk",
+      "fr": "Vous habitez dans l'Union européenne ?",
+      "zh": "您住在欧盟吗？",
+      "en": "Do you live in the European Union?"
+    },
+    {
+      "who": "you",
+      "fr": "Non, je suis en vacances.",
+      "zh": "不，我是来度假的。",
+      "en": "No, I'm on holiday."
+    },
+    {
+      "who": "clerk",
+      "fr": "Alors c'est le plein tarif.",
+      "zh": "那就是全价。",
+      "en": "Then it's the full price."
+    },
+    {
+      "who": "you",
+      "fr": "D'accord. Où est le vestiaire ?",
+      "zh": "好的。寄存处在哪儿？",
+      "en": "OK. Where's the cloakroom?",
+      "wrong": [
+        {
+          "fr": "Où est le vestige ?",
+          "zh": "遗迹在哪儿？",
+          "en": "Where's the ruin?",
+          "oops": {
+            "who": "clerk",
+            "fr": "Le vestige ? Ici, tout est vieux !",
+            "zh": "遗迹？这儿到处都是古迹！",
+            "en": "The ruin? Everything here is old!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "fr": "En bas, à gauche. Bonne visite !",
+      "zh": "楼下左边。参观愉快！",
+      "en": "Downstairs, on the left. Enjoy your visit!"
+    }
+  ],
+  "phrases": [
+    {
+      "fr": "Bonjour ! Un billet, s'il vous plaît.",
+      "zh": "你好！一张票。",
+      "en": "Hello! One ticket, please.",
+      "line": 0
+    },
+    {
+      "fr": "Oui, j'ai vingt-deux ans.",
+      "zh": "是，我二十二岁。",
+      "en": "Yes, I'm twenty-two.",
+      "line": 2
+    },
+    {
+      "fr": "Alors c'est le plein tarif.",
+      "zh": "那就是全价。",
+      "en": "Then it's the full price.",
+      "line": 5
+    },
+    {
+      "fr": "D'accord. Où est le vestiaire ?",
+      "zh": "好的。寄存处在哪儿？",
+      "en": "OK. Where's the cloakroom?",
+      "line": 6
+    }
+  ],
+  "teach": [
+    {
+      "fr": "moins de",
+      "zh": "不满",
+      "en": "under"
+    },
+    {
+      "fr": "vingt-six ans",
+      "zh": "二十六岁",
+      "en": "twenty-six"
+    },
+    {
+      "fr": "le plein tarif",
+      "zh": "全价",
+      "en": "full price"
+    },
+    {
+      "fr": "le vestiaire",
+      "zh": "寄存处",
+      "en": "cloakroom",
+      "hook": {
+        "zh": "维斯迪耶尔",
+        "en": "ves-TYAIR"
+      }
+    },
+    {
+      "fr": "en bas",
+      "zh": "楼下",
+      "en": "downstairs"
+    }
+  ],
+  "tip": {
+    "zh": "法国的国家博物馆对未满 18 岁的人免费；18 到 25 岁、住在欧洲经济区的人也免费；别的游客买全价票。",
+    "en": "France's national museums are free for anyone under 18; 18 to 25 year olds living in the European Economic Area are free too; other visitors pay the full price.",
+    "src": "https://www.culture.gouv.fr/thematiques/musees/Les-musees-en-France/les-politiques-des-musees-de-france/politique-des-publics/la-gratuite-des-collections-permanentes-pour-les-moins-de-26-ans-dans-les-musees-nationaux"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 2
+    },
+    {
+      "type": "english",
+      "line": 1
+    },
+    {
+      "type": "fill",
+      "line": 2
+    },
+    {
+      "type": "order",
+      "line": 4
+    },
+    {
+      "type": "listen",
+      "word": "vestiaire"
+    }
+  ]
+}
