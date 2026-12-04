@@ -28,7 +28,7 @@
 - madame · 女士 / madam（无谐音）
 - oui · 是 / yes · 喂 / we
 
-小知识：在法国，进店先说 Bonjour，再说要什么；不打招呼直接开口会显得没礼貌。来源：待查（法国旅游局 france.fr 或 Paris je t'aime 的礼仪页）。
+小知识：在法国，进店先说 Bonjour，再说要什么；不打招呼直接开口会显得没礼貌。来源：[Connexion France](https://www.connexionfrance.com/magazine/five-things-they-do-not-tell-you-about-shopping-in-france/669745)（大商场和超市例外）。
 
 ### 0-2 怎么读 · 场景：塞纳河边的旧书摊，书摊老板（le bouquiniste）
 
@@ -50,7 +50,7 @@
 - bon · 好 / good · 鼻子里的"蹦" / "bohn" through the nose
 
 小知识：法语词尾的辅音字母大多不读：Paris 读"巴黎"，不读 s。但 c、r、f、l 常常要读（avec、bonjour、neuf、il）。
-来源：待查（维基百科 French orthography 的 silent letters 一节）。
+来源：[Wikipedia: French orthography](https://en.wikipedia.org/wiki/French_orthography)（词尾辅音，"CaReFuL" 规则）。
 
 ### 0-3 数字和价钱 · 场景：市场水果摊，摊主（le marchand）
 
@@ -76,7 +76,7 @@
 - c'est combien ? · 多少钱？ / how much? · 赛贡比安 / say kohm-BYAN
 
 练习加一道"听数字，选数字"（现成的听力题，选项是 1-10 的阿拉伯数字）。
-小知识：法国人写钱用逗号当小数点：2,50 € 读作 deux euros cinquante。来源：待查（维基百科 Decimal separator）。
+小知识：法国人写钱用逗号当小数点：2,50 € 读作 deux euros cinquante。来源：[Wikipedia: Decimal separator](https://en.wikipedia.org/wiki/Decimal_separator)。
 
 ### 0-4 救命八句 · 场景：街角，一位路人（une passante）
 
@@ -95,7 +95,8 @@
 救命八句（教卡 + 学完固定在短语本顶上）：Excusez-moi · Vous parlez anglais ? · Où sont les toilettes ? ·
 Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaît · Aidez-moi !
 谐音：excusez-moi（埃克斯丘泽-姆哇 / ex-kew-zay MWAH）、je ne comprends pas（热呢共普杭巴 / zhuh nuh kohm-prahn PAH）。
-小知识：急救电话是 112（欧洲通用），巴黎的公共厕所多半免费。来源：待查（112 用欧盟官网；厕所用 paris.fr）。
+小知识：急救打 112（欧洲通用，免费）或 15（急救车）；巴黎街上的自动公厕（sanisette）2006 年起免费。
+来源：[service-public](https://service-public.fr/particuliers/vosdroits/F33954?lang=en)、[paris.fr](https://www.paris.fr/en/pages/paris-modernizes-its-435-public-toilets-27250)。
 
 ## 3 单元：吃
 
@@ -116,7 +117,7 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 
 教卡：une baguette（法棍）· un croissant（可颂，库瓦颂 / kwah-SOHN）· une tradition（传统法棍）· avec ceci（还要别的，阿韦克色西 / ah-vek suh-SEE）· c'est tout（就这些）· par carte（刷卡）。
 小知识：法棍做法 2022 年列入联合国教科文组织非物质文化遗产；"传统法棍"（baguette de tradition française）按 1993 年的法令只能用面粉、水、盐和酵母。
-来源：[UNESCO](https://ich.unesco.org/en/RL/artisanal-know-how-and-culture-of-baguette-bread-01883)、Légifrance 1993 年 9 月 13 日第 93-1074 号法令（链接待补）。
+来源：[UNESCO](https://ich.unesco.org/en/RL/artisanal-know-how-and-culture-of-baguette-bread-01883)、[Légifrance 第 93-1074 号法令](https://www.legifrance.gouv.fr/loda/id/JORFTEXT000000727617)（不许冷冻、不许添加剂）。
 
 ### 3-2 咖啡馆 · 场景：露天座，小圆桌和藤椅，服务员（le serveur）
 
