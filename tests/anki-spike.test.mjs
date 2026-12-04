@@ -69,15 +69,25 @@ for (const [name, kind] of [["modern.apkg", "modern"], ["legacy.apkg", "legacy"]
     assert.deepEqual(plain(A.mediaRefs(apple.fields[1])), ["tile 0 & space.png", "beep.wav"]);
     const words = c.decks.find((d) => d.name === "Lo-PDA Test::Words");
     assert.ok(c.cards.filter((k) => k.nid === apple.id).every((k) => k.did === words.id));
-    /* media: 4 pictures stored, the sound listed but left alone; every picture a note names is there, and is a PNG */
+    /* media: 4 pictures and the sound stored; every file a note names is there, pictures are PNGs, the sound a WAV */
     assert.deepEqual(plain(r.media.map((m) => m.name).sort()), ["beep.wav", "tile 0 & space.png", "tile-1.png", "tile-2.png", "tile-3.png"]);
-    assert.deepEqual(Object.keys(stored).sort(), ["tile 0 & space.png", "tile-1.png", "tile-2.png", "tile-3.png"]);
-    for (const n of c.notes) for (const f of n.fields) for (const ref of A.mediaRefs(f)) {
-      if (A.imageType(ref)) assert.ok(stored[ref], "picture " + ref);
+    assert.deepEqual(Object.keys(stored).sort(), ["beep.wav", "tile 0 & space.png", "tile-1.png", "tile-2.png", "tile-3.png"]);
+    for (const n of c.notes) for (const f of n.fields) for (const ref of A.mediaRefs(f)) assert.ok(stored[ref], "media " + ref);
+    for (const [k, u8] of Object.entries(stored)) {
+      if (k.endsWith(".png")) assert.equal(Buffer.from(u8.subarray(1, 4)).toString(), "PNG");
+      else assert.equal(Buffer.from(u8.subarray(8, 12)).toString(), "WAVE");
     }
-    for (const u8 of Object.values(stored)) assert.equal(Buffer.from(u8.subarray(1, 4)).toString(), "PNG");
+    assert.equal(r.media.find((m) => m.name === "beep.wav").type, "audio/wav");
   });
 }
+
+test("media types: pictures and sounds are stored, anything else only listed", () => {
+  assert.equal(A.mediaType("a.MP3"), "audio/mpeg");
+  assert.equal(A.mediaType("b.ogg"), "audio/ogg");
+  assert.equal(A.mediaType("c.jpeg"), "image/jpeg");
+  assert.equal(A.mediaType("d.mp4"), null);
+  assert.equal(A.mediaType("noext"), null);
+});
 
 test("layout detection follows meta first, then the collection files present", () => {
   const meta = (v) => new Uint8Array([0x08, v]);

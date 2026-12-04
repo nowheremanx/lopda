@@ -17,6 +17,7 @@
   td { border-bottom: 1px solid #4a5a32; padding: 3px 8px 3px 0; vertical-align: top; }
   .card { border: 2px solid #1f2a14; border-radius: 6px; padding: 8px; margin: 6px 0; }
   .card img { max-width: 96px; image-rendering: pixelated; display: block; margin-top: 4px; }
+  .card button { min-height: 36px; padding: 6px 10px; margin: 4px 6px 0 0; }
   #log { white-space: pre-wrap; font: 12px/1.3 ui-monospace, monospace; color: #4a5a32; }
 </style>
 </head>
@@ -67,7 +68,7 @@
       ["牌组 decks", c.decks.map(function (d) { return esc(d.name); }).join("<br>")],
       ["笔记类型 note types", c.notetypes.map(function (n) { return esc(n.name) + " [" + n.kind + "] " + esc(n.fields.join(" / ")); }).join("<br>")],
       ["笔记 notes", c.notes.length], ["卡片 cards", c.cards.length],
-      ["媒体 media", r.media.length + " (图片存入 " + r.media.filter(function (m) { return m.stored; }).length + ")"],
+      ["媒体 media", r.media.length + " (图片和声音存入 " + r.media.filter(function (m) { return m.stored; }).length + ")"],
       ["集合 collection", r.bytes ? r.bytes.collection + " B" : "-"],
       ["用时 time", r.totalMs != null ? r.totalMs + " ms" : "-"]
     ].map(function (row) { return "<tr><td>" + row[0] + "</td><td>" + row[1] + "</td></tr>"; }).join("") + "</table>";
@@ -82,17 +83,32 @@
       $("out").appendChild(box);
       return c.notes.slice(0, 6).reduce(function (pr, n) {
         return pr.then(function () {
-          var card = document.createElement("div"), pics = [];
+          var card = document.createElement("div"), pics = [], sounds = [];
           card.className = "card"; card.setAttribute("data-note", n.id);
           card.textContent = n.fields.map(text).join(" | ");
-          n.fields.forEach(function (f) { refs(f).forEach(function (r) { if (/\.(png|jpe?g|gif|webp)$/i.test(r)) pics.push(r); }); });
+          n.fields.forEach(function (f) {
+            refs(f).forEach(function (r) { if (/\.(png|jpe?g|gif|webp)$/i.test(r)) pics.push(r); });
+            sounds = sounds.concat(soundRefs(f));
+          });
           box.appendChild(card);
           return pics.reduce(function (p2, name) {
             return p2.then(function () { return P.files.get(prefix + "media/" + name); }).then(function (b) {
               if (!b) return;
               var img = document.createElement("img"); img.alt = name; img.src = URL.createObjectURL(b); card.appendChild(img);
             });
-          }, Promise.resolve());
+          }, Promise.resolve()).then(function () {
+            /* the sound's Blob is read now, before any tap: iOS lets play() start only inside the tap itself, so the
+               tap must not wait for IndexedDB first */
+            return sounds.reduce(function (p3, name) {
+              return p3.then(function () { return P.files.get(prefix + "media/" + name); }).then(function (b) {
+                if (!b) return;
+                var btn = document.createElement("button"), url = URL.createObjectURL(b);
+                btn.textContent = "播放 " + name; btn.className = "play";
+                btn.onclick = function () { play(url, name, b.type); };
+                card.appendChild(btn);
+              });
+            }, Promise.resolve());
+          });
         });
       }, Promise.resolve());
     });
@@ -103,12 +119,25 @@
     while ((m = re.exec(html))) out.push((m[1] || m[2] || m[3]).replace(/&amp;/g, "&"));
     return out;
   }
+  function soundRefs(html) {
+    var out = [], m, re = /\[sound:([^\]]+)\]/g;
+    while ((m = re.exec(html))) out.push(m[1]);
+    return out;
+  }
+  /* one audio element for the page; the runtime's built-in would call LP.claimAudio first so the tuner stops */
+  var player = new Audio();
+  function play(url, name, type) {
+    player.pause(); player.src = url;
+    var p = player.play();
+    if (p && p.then) p.then(function () { log("播放 " + name + " (" + type + ")"); window.SPIKE_PLAYED = name; },
+      function (e) { log("不能播放 " + name + " (" + type + "): " + (e && e.name)); window.SPIKE_PLAYED = "error:" + (e && e.name); });
+  }
   function stored() { return P.files.keys(ROOT).then(function (ks) { return ks.filter(function (k) { return /\/deck$/.test(k); }); }); }
 
   $("file").onchange = function () {
     var f = this.files[0]; this.value = ""; if (!f) return;
     importFile(f).then(function (x) {
-      log("完成 " + x.result.totalMs + " ms, 读取 " + x.result.ms + " ms, 图片 " + x.result.stored + ", 最大图片 " + x.result.bytes.largestMedia + " B");
+      log("完成 " + x.result.totalMs + " ms, 读取 " + x.result.ms + " ms, 图片和声音 " + x.result.stored + ", 最大图片 " + x.result.bytes.largestMedia + " B");
       window.SPIKE_RESULT = { prefix: x.prefix, layout: x.result.layout.kind, notes: x.result.collection.notes.length, cards: x.result.collection.cards.length,
         stored: x.result.stored, ms: x.result.totalMs, collectionBytes: x.result.bytes.collection };
       return show(x.prefix);

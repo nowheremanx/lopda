@@ -174,11 +174,17 @@
     return s.replace(/&(amp|lt|gt|quot|#39|#x27);/g, function (_, e) { return { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", "#x27": "'" }[e]; });
   }
   var IMAGE = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml" };
-  function imageType(name) { var m = /\.([a-z0-9]+)$/i.exec(name); return m ? IMAGE[m[1].toLowerCase()] || null : null; }
+  /* sound: what language decks carry (mp3 most of all); whether Safari plays ogg / opus / webm is for the phone to say */
+  var SOUND = { mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", wav: "audio/wav", ogg: "audio/ogg", oga: "audio/ogg", opus: "audio/ogg", webm: "audio/webm", flac: "audio/flac" };
+  function ext(name) { var m = /\.([a-z0-9]+)$/i.exec(name); return m ? m[1].toLowerCase() : ""; }
+  function imageType(name) { return IMAGE[ext(name)] || null; }
+  function soundType(name) { return SOUND[ext(name)] || null; }
+  /* what gets stored: pictures and sounds; video and anything else is listed only */
+  function mediaType(name) { return imageType(name) || soundType(name); }
 
   /* ---------- the whole read, one entry at a time ----------
      opts: {inflateRaw(u8) -> Promise<u8>, onMedia(item, bytes) -> Promise (write it, then the next one is read)}
-     -> {layout, collection, media: [{zip, name, type, size, stored}], bytes: {collection, largestMedia}} */
+     -> {layout, collection, media: [{zip, name, type, size, stored}] (pictures and sounds stored), bytes: {collection, largestMedia}} */
   function read(blob, opts) {
     var res = { bytes: { collection: 0, largestMedia: 0 } }, dir, by = {};
     return zipDirectory(blob).then(function (d) {
@@ -196,7 +202,7 @@
       res.media = mediaList(mb, res.layout);
       return res.media.reduce(function (pr, item) {
         return pr.then(function () {
-          item.type = imageType(item.name);
+          item.type = mediaType(item.name);
           var e = by[item.zip];
           if (!e) { item.missing = true; return; }
           if (!item.type || !opts.onMedia) return;
@@ -211,5 +217,5 @@
   }
 
   root.LopdaApkg = { zipDirectory: zipDirectory, zipEntry: zipEntry, layout: layout, mediaList: mediaList, readCollection: readCollection,
-    mediaRefs: mediaRefs, imageType: imageType, isZstd: isZstd, pb: pb, read: read };
+    mediaRefs: mediaRefs, imageType: imageType, soundType: soundType, mediaType: mediaType, isZstd: isZstd, pb: pb, read: read };
 })(typeof self !== "undefined" ? self : this);

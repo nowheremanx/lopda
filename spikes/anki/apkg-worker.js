@@ -1,8 +1,8 @@
 /*
  * Lo-PDA spike: the APKG import in a Worker, so a big package never blocks the page.
  * In:  {file: File, prefix: "spike-anki/<id>/"}       (a File is a Blob: posting it copies no bytes)
- * Out: {type: "media", key, blob}  one picture; the page writes it to lopda-files and answers {type: "ack"} before the
- *                                  next one is read, so at most one picture is in flight (memory stays flat)
+ * Out: {type: "media", key, blob}  one picture or sound; the page writes it to lopda-files and answers {type: "ack"} before the
+ *                                  next one is read, so at most one file is in flight (memory stays flat)
  *      {type: "done", result}      layout, the collection as plain data, the media list, byte counts, timings
  *      {type: "error", code, message}
  * {naive: true} (measure.mjs only) imitates the usual "unzip everything" reader for comparison: it also reads the whole

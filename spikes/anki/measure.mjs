@@ -61,6 +61,12 @@ for (const naive of [false, true]) {
     await again.goto(URL); await again.click("#reload");
     await again.waitForFunction(() => window.SPIKE_SHOWN != null, null, { timeout: 60000 });
     const shown = await again.evaluate(() => ({ cards: window.SPIKE_SHOWN, imgs: [...document.images].filter((i) => i.complete && i.naturalWidth > 0).length }));
+    /* the sound plays from lopda-files (a real click, as a tap on the phone) */
+    if (await again.$("button.play")) {
+      await again.click("button.play");
+      await again.waitForFunction(() => window.SPIKE_PLAYED, null, { timeout: 10000 }).catch(() => {});
+      shown.played = await again.evaluate(() => window.SPIKE_PLAYED || "no");
+    }
     rows.push({ file: basename(file), mode: naive ? "naive" : "stream", size_MB: +(readFileSync(file).length / 1048576).toFixed(1), ...r,
       base_MB: Math.round(base), peak_MB: Math.round(peak), delta_MB: Math.round(peak - base), readback: shown,
       by_type: Object.entries(peakT).map(([k, v]) => `${k} +${Math.round(v - (baseT[k] || 0))}`).join(", ") });
@@ -68,5 +74,5 @@ for (const naive of [false, true]) {
     await browser.close();
   }
 }
-console.table(rows.map(({ readback, prefix, by_type, ...r }) => ({ ...r, readback: `${readback.cards} cards, ${readback.imgs} imgs` })));
+console.table(rows.map(({ readback, prefix, by_type, ...r }) => ({ ...r, readback: `${readback.cards} cards, ${readback.imgs} imgs, sound ${readback.played || "-"}` })));
 for (const r of rows) console.log(r.file, r.mode, "peak growth by process:", r.by_type);
