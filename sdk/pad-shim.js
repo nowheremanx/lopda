@@ -501,9 +501,16 @@ function lopdaPadShim(opts) {
       });
       var mt = P.measureText; P.measureText = function (t) { return mt.call(this, clean(t)); };
     }
+    /* The text inside a <script> or <style> is code, not screen text. The parser adds it as a text node of its own, and the
+       observer sees that node before the script runs: stripping a character there changed the program. Older Chromium
+       counts the sharp and flat signs (U+266F, U+266D) as pictographs, so chord-book's regex for the sharp sign became //, a comment, and its whole script failed to parse. */
+    var isCode = function (node) { return !!node && (node.nodeName === "SCRIPT" || node.nodeName === "STYLE"); };
     var scrub = function (node) {
-      if (node.nodeType === 3) { var v = clean(node.nodeValue); if (v !== node.nodeValue) node.nodeValue = v; return; }
-      if (node.nodeName === "SCRIPT" || node.nodeName === "STYLE") return;
+      if (node.nodeType === 3) {
+        if (isCode(node.parentNode)) return;
+        var v = clean(node.nodeValue); if (v !== node.nodeValue) node.nodeValue = v; return;
+      }
+      if (isCode(node)) return;
       for (var c = node.firstChild; c; c = c.nextSibling) scrub(c);
     };
     new MutationObserver(function (ms) {
