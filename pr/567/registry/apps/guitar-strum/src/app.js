@@ -20,6 +20,7 @@
         if (v && v.v === 1) save = v;
         if (save.tone !== 1 && save.tone !== 2) save.tone = 0;
         Guitar.setTone(save.tone);
+        flipLabel();
         var before = save.best || {};
         /* 0.1.x kept best under "eighths"/"folk"/"chuck"; move those to their new level ids once, and write the
            save back only when something actually changed. */
@@ -417,7 +418,7 @@
     var f = fingers[e.pointerId];
     if (!f || f.decided) return;
     var dy = e.clientY - f.y;
-    if (Math.abs(dy) >= 8) { f.decided = true; J.dir(f.i, dy > 0 ? "d" : "u"); }
+    if (Math.abs(dy) >= 8) { f.decided = true; J.dir(f.i, (dy > 0) !== !!save.flip ? "d" : "u"); }
   });
   function lift(e) { delete fingers[e.pointerId]; }
   $("pad").addEventListener("pointerup", lift);
@@ -487,6 +488,16 @@
     dots(0);
     $("calgo").style.display = "";
   }
+  /* Which way a swipe strums (owner, 2026-12-04): with the phone held up facing you, a swipe down follows the pick's
+     way on a real guitar; laid flat, or seen from the strings' side, some players feel it the other way round. The
+     arrows on the grid always mean the stroke (down = towards the floor), only the swipe that makes it flips.
+     Kept as save.flip; the keys (ArrowDown / ArrowUp) never flip. */
+  function flipLabel() {
+    $("flip").textContent = save.flip ? T("上划 = 下扫", "Swipe up = down") : T("下划 = 下扫", "Swipe down = down");
+    $("padlbl").textContent = save.flip ? T("往上划 = 下扫 ↓，往下划 = 上扫 ↑", "Swipe up = down ↓, down = up ↑") :
+      T("往下划 = 下扫 ↓，往上划 = 上扫 ↑", "Swipe down = down ↓, up = up ↑");
+  }
+  $("flip").onclick = function () { save.flip = !save.flip; flipLabel(); store(); };
   function dots(n) {
     var d = $("dots"); d.innerHTML = "";
     for (var i = 0; i < 8; i++) { var s = document.createElement("span"); if (i < n) s.className = "on"; d.appendChild(s); }
@@ -545,6 +556,7 @@
     if (mode) { stopRun(); if (screen === "play") learn(cur.id); }
   });
 
+  flipLabel();
   home();
   load();
 })();
