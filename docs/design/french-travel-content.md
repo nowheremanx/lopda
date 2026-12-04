@@ -134,7 +134,7 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 
 教卡：un café（一小杯浓缩）· un crème（加热奶的咖啡，安克海姆 / uhn KREM）· une carafe d'eau（一壶自来水）· du lait（牛奶）· vous prenez quoi ?（您喝什么？）· c'est gentil（您真好）。
 小知识：在法国点 un café，端上来的是一小杯浓缩咖啡；想要加奶的就点 un crème。要一壶自来水可以，通常不收钱。
-来源：待查（un café 的说法；自来水按 DGCCRF 饭店页只写"可以要"）。
+来源：[DGCCRF 饭店](https://www.economie.gouv.fr/dgccrf/les-fiches-pratiques/restaurants-droits-et-obligations-des-professionnels)（可以要免费的水）；un café 指浓缩咖啡是语言本身。
 
 ### 3-3 小馆点菜 · 场景：小馆里，墙上的黑板菜单，服务员（la serveuse）
 
@@ -152,7 +152,7 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 
 套餐价（示意）：le menu 22 €（主菜 + 甜点）；3-3 点的东西带进 3-4 的账单。
 教卡：le menu（套餐）· la carte（菜单）· le plat（主菜）· le dessert（甜点）· saignant（三分熟，塞尼昂 / seh-NYAHN）· à point（五分熟，阿普万 / ah PWAN）· bien cuit（全熟）。
-小知识：法国餐馆的 menu 是定价套餐，整本菜单叫 la carte。牛排默认偏生，怕生就说 bien cuit。来源：待查。
+小知识：法国餐馆的 menu 是定价套餐，整本菜单叫 la carte。来源：语言本身（menu 和 la carte 是一对"假朋友"）。
 
 ### 3-4 买单 · 场景：桌上的小碟子和账单，服务员
 
@@ -170,7 +170,7 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 账单卡：只列 3-3 点的东西和合计，底下一行"服务费已含 / Service included"，没有小费那一行（对照 EN Trip 的小费）。
 教卡：l'addition（账单，拉迪雄 / lah-dee-SYOHN）· le service est compris（服务费已含）· par carte（刷卡）· c'était délicieux（很好吃）· bonne soirée（晚上愉快）。
 小知识：法国餐馆的价钱已经含了服务费（菜单上写 "service compris"）；小费随意，满意的话留几欧零钱。
-在桌边刷卡很常见：服务员会把刷卡机拿过来。来源：[DGCCRF 小费](https://www.economie.gouv.fr/dgccrf/les-fiches-pratiques/pourboire)；刷卡机那句待查，查不到就删。
+来源：[DGCCRF 小费](https://www.economie.gouv.fr/dgccrf/les-fiches-pratiques/pourboire)。
 
 ## 1 单元：抵达
 
