@@ -10668,7 +10668,7 @@ test("kana-cards: browse both kana scripts, read Japanese aloud when supported, 
   await until(p, async () => { f = p.frames().find((x) => x !== p.mainFrame()); return f && await f.evaluate(() => !!window.PAD && !!PAD.say).catch(() => false); }, "kana app");
   await f.waitForFunction(() => document.documentElement.lang === "en", null, { timeout: 5000 });
   await p.locator("#app").evaluate((el) => { el.style.width = "331px"; el.style.height = "359px"; el.style.flex = "none"; });
-  assert.deepEqual(await f.evaluate(() => [...PAD.say.languages]), ["zh", "en", "ja"]);
+  assert.deepEqual(await f.evaluate(() => [...PAD.say.languages]), ["zh", "en", "ja", "fr"]);
   const insideScreen = async () => f.evaluate(() => {
     const root = document.documentElement;
     const visible = ["header", "main", "#meta", "#home", "#learn", "#card", "#controls", "#status"]

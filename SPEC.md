@@ -196,7 +196,7 @@ PAD.on("sound", fn)          // fn({level, pitch, hz}), at most 20 a second
 // lopda/1 (section 6.5); undefined on runtimes before 0.26.0
 await PAD.notes.append(title, text)   // -> "saved" | "denied"   (needs "permissions": ["notes"])
 await PAD.say(text, {lang})           // -> "done" | "stopped" | "unavailable"   (no permission)
-PAD.say.languages                     // ["zh", "en", "ja"]; "ja" is runtime 0.29.0+
+PAD.say.languages                     // ["zh", "en", "ja", "fr"]; "ja" is runtime 0.29.0+, "fr" is runtime 1.10.0+
 
 // lopda/1 with "permissions": ["camera"] (section 6.6); undefined on runtimes before 0.28.0
 await PAD.camera.snap({size})         // size "small" (128x112) | "large" (256x224) -> {w, h, px} | null
@@ -490,10 +490,10 @@ choice, never in a loop.
 **`PAD.say(text, {lang})`** reads a short text aloud with the phone's own voice (the one the dictionary uses), offline.
 No permission. Use it for a word or a line the player wants to hear, and always show the text too.
 
-- `lang` is `"zh"`, `"en"` or `"ja"`, `PAD.lang` by default. The runtime picks the phone's first voice for that language
-  (Mandarin `zh-CN`, `en-US` or `en-GB` first, and `ja-JP` first for Japanese). If the phone has no voice for that
-  language, the call is unavailable; the app should remain usable without speech. `PAD.say.languages` lists the
-  languages supported by this runtime; Japanese support starts in runtime 0.29.0.
+- `lang` is `"zh"`, `"en"`, `"ja"` or `"fr"`, `PAD.lang` by default. The runtime picks the phone's first voice for that language
+  (Mandarin `zh-CN`, `en-US` or `en-GB` first, `ja-JP` first for Japanese and `fr-FR` first for French). If the phone has no
+  voice for that language, the call is unavailable; the app should remain usable without speech. `PAD.say.languages` lists the
+  languages supported by this runtime; Japanese support starts in runtime 0.29.0, French in runtime 1.10.0.
 - It follows the handheld's volume; at volume 0 it says nothing and resolves `"unavailable"`.
 - At most 200 characters (the rest is cut) and one call a second per app: a call within a second of the last resolves
   `"unavailable"` and says nothing. A new call stops the one speaking, which resolves `"stopped"`.

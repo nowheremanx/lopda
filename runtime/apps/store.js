@@ -1287,7 +1287,7 @@ function linkBegin(req){
    (step 0 says nothing), an app speaks once a second at most, 200 characters, a new call stops the one speaking, and HOME,
    another app or the page going away stops it ---------- */
 function sayRequest(app,win,d){
-  var lang=d.lang==="zh" || d.lang==="en" || d.lang==="ja" ? d.lang : I18N.lang;
+  var lang=d.lang==="zh" || d.lang==="en" || d.lang==="ja" || d.lang==="fr" ? d.lang : I18N.lang;
   LP.speech.say(app.id,typeof d.text==="string" ? LP.noEmoji(d.text) : "",lang).then(function(v){
     if(S.running===app && $("run-frame").contentWindow===win) win.postMessage({pad:1,op:"said",i:d.i,v:v},"*");
   });
