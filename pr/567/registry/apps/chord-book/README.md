@@ -170,6 +170,13 @@ screen on the voicing it was played with, and the key's spelling follows. After 
 same): it reopens the same cards, tonic filter and scroll, with the original chord back on the main screen; 进行 still opens the new chord’s own progressions. A real
 chord, capo or 指型 change clears this one-level return, so it never points at a different board (1.5.2).
 
+The card's shapes are chosen together (`Progs.pickVoicings`, 1.9.1, docs/design/chord-book.md 23), the way songbooks
+voice a progression: the chord you came from keeps the shape in view, and the others take familiar shapes (open
+chords, the E and A barres, then the C and D shapes; a small `MORE` table of the dim, aug, 6, sus4 and minor-line grips
+every barre chart prints) that sit close on the neck and are easy to change to, round the whole loop. In C the pop loop
+is x32010 320003 x02210 133211. A `MORE` shape is not among the chord's own 24, so a chip opening one shows it first as
+a temporary voicing.
+
 Each card's 听 / Play row also has a 练习 / Practice button: it opens an overview of every chord in that card, each on the
 voicing Play uses (1.6.0), with a metronome under it (1.9.0, below).
 
@@ -275,7 +282,7 @@ still move). A hidden page, Back or B stops it, and it never restarts by itself;
   this chord, and the finder does not open. The main screen's ↑ ↓ 换性质 is refused too, but silently apart from the
   `err` sound (the main screen has no message row). An old save holding one of them starts on C (1.4.4).
 - **The jazz list never hides a chord.** `Chords.jazzVoicings` is a display layer only: a chord with no jazz shape keeps
-  its all list and hides `#jbar`; the connection's play, the near-hand voicing and `identify` still use the all list and
+  its all list and hides `#jbar`; the connection's play, the card's shapes and `identify` still use the all list and
   the notes, so a display switch never changes the sound. A shape played by a progression that is not in the jazz list
   becomes a `temp` first voicing, with no family name (1.5.0). A temp is only put first when the current pool does not already hold those frets; switching back to a list that has it leaves it at its real index (All stays 24 distinct shapes).
 - **No chin pad.** SELECT exists only as Shift on a computer keyboard. Every key has a button on screen.
