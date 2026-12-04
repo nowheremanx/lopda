@@ -8,6 +8,7 @@ Design drafts for work not yet merged: `docs/design/` (current: `home-api.md`, t
 `pet-room.md`, the pet's scene objects, spots and slots; `pet-souvenir-state.md`, the souvenir state hook
 and its grow / match layers, with cycle deferred; `pet-souvenirs-100.md`, the souvenir catalogue, picking
 and origin lines;
+`metronome.md`, the Beat Grid metronome app (built as `registry/apps/metronome`);
 `chord-book.md`, the guitar chord dictionary (version 1 built as `registry/apps/chord-book`; later versions: progressions with Tape4 export, naming an arpeggio by ear, tab phrases);
 `english-travel.md`, the English travel course app and the shared learning kit `sdk/lo-learn.js`;
 `tape4-import.md`, MIDI import into Tape4, after 1.0;
