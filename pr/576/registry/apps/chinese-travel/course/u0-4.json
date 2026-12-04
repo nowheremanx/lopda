@@ -1,0 +1,144 @@
+{
+  "id": "u0-4",
+  "unit": 0,
+  "title": {
+    "zh": "救命十句",
+    "en": "Ten survival phrases"
+  },
+  "scene": "corner",
+  "cast": {
+    "passer": {
+      "zh": "路人",
+      "en": "Passer-by"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "zh": "你好！厕所在哪儿？",
+      "py": "Nǐ hǎo! Cèsuǒ zài nǎr?",
+      "en": "Hi! Where's the restroom?",
+      "gap": [
+        "厕所"
+      ],
+      "wrong": [
+        {
+          "zh": "你好！厕所多少钱？",
+          "py": "Nǐ hǎo! Cèsuǒ duōshao qián?",
+          "en": "Hi! How much is the restroom?",
+          "oops": {
+            "who": "passer",
+            "zh": "厕所……不要钱呀！",
+            "py": "Cèsuǒ... bú yào qián ya!",
+            "en": "The restroom... is free!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "passer",
+      "zh": "前面左边。",
+      "py": "Qiánmiàn zuǒbian.",
+      "en": "Up ahead, on the left."
+    },
+    {
+      "who": "you",
+      "zh": "我听不懂。",
+      "py": "Wǒ tīng bu dǒng.",
+      "en": "I don't understand."
+    },
+    {
+      "who": "passer",
+      "zh": "那儿！",
+      "py": "Nàr!",
+      "en": "There!",
+      "act": "point"
+    },
+    {
+      "who": "you",
+      "zh": "谢谢！",
+      "py": "Xièxie!",
+      "en": "Thanks!"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "你好！厕所在哪儿？",
+      "py": "Nǐ hǎo! Cèsuǒ zài nǎr?",
+      "en": "Hi! Where's the restroom?",
+      "line": 0
+    },
+    {
+      "zh": "前面左边。",
+      "py": "Qiánmiàn zuǒbian.",
+      "en": "Up ahead, on the left.",
+      "line": 1
+    },
+    {
+      "zh": "我听不懂。",
+      "py": "Wǒ tīng bu dǒng.",
+      "en": "I don't understand.",
+      "line": 2
+    },
+    {
+      "zh": "谢谢！",
+      "py": "Xièxie!",
+      "en": "Thanks!",
+      "line": 4
+    }
+  ],
+  "teach": [
+    {
+      "zh": "厕所",
+      "py": "cèsuǒ",
+      "en": "restroom"
+    },
+    {
+      "zh": "哪儿",
+      "py": "nǎr",
+      "en": "where"
+    },
+    {
+      "zh": "前面",
+      "py": "qiánmiàn",
+      "en": "up ahead"
+    },
+    {
+      "zh": "左边",
+      "py": "zuǒbian",
+      "en": "on the left"
+    },
+    {
+      "zh": "听不懂",
+      "py": "tīng bu dǒng",
+      "en": "don't understand"
+    }
+  ],
+  "tip": {
+    "zh": "一句话听不懂，就说“我听不懂”再用手指；大多数人会放慢或比划给你看。",
+    "en": "If you don't understand, say \"I don't understand\" and point; most people will slow down or gesture for you.",
+    "src": "https://english.shanghai.gov.cn/en-LearnChinese/20240620/19d99140f2a14bafb5c309968416aa0d.html"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 1
+    },
+    {
+      "type": "english",
+      "line": 0
+    },
+    {
+      "type": "fill",
+      "line": 0
+    },
+    {
+      "type": "order",
+      "line": 0
+    },
+    {
+      "type": "listen",
+      "word": "厕所"
+    }
+  ]
+}
