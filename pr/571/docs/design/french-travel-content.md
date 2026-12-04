@@ -45,9 +45,9 @@
 - Paris · 巴黎 / Paris · 巴黎（词尾的 s 不读）/ pa-REE (no s)
 - la rue · 街 / street · 撅着嘴说"吕" / "ew" with round lips
 - où · 哪里 / where · 乌 / oo
-- le pain · 面包 / bread · 鼻子里的"潘" / "pan" through the nose
-- le vin · 葡萄酒 / wine · 鼻子里的"万" / "van" through the nose
-- bon · 好 / good · 鼻子里的"蹦" / "bohn" through the nose
+- le pain · 面包 / bread · 鼻子里的"潘" / "pan", nasal
+- le vin · 葡萄酒 / wine · 鼻子里的"万" / "van", nasal
+- bon · 好 / good · 鼻子里的"蹦" / "bohn", nasal
 
 小知识：法语词尾的辅音字母大多不读：Paris 读"巴黎"，不读 s。但 c、r、f、l 常常要读（avec、bonjour、neuf、il）。
 来源：[Wikipedia: French orthography](https://en.wikipedia.org/wiki/French_orthography)（词尾辅音，"CaReFuL" 规则）。
@@ -67,7 +67,7 @@
 | 摊主 | Et un euro pour vous. Merci ! | 找您一欧。谢谢！ | And one euro for you. Thanks! | |
 
 教卡：
-- un · 一 / one · 安（鼻音）/ "uh" through the nose
+- un · 一 / one · 安（鼻音）/ "uh", nasal
 - deux · 二 / two · 德 / duh
 - trois · 三 / three · 特哇 / twah
 - quatre · 四 / four · 卡特 / katr
@@ -94,7 +94,7 @@
 
 救命八句（教卡 + 学完固定在短语本顶上）：Excusez-moi · Vous parlez anglais ? · Où sont les toilettes ? ·
 Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaît · Aidez-moi !
-谐音：excusez-moi（埃克斯丘泽-姆哇 / ex-kew-zay MWAH）、je ne comprends pas（热呢共普杭巴 / zhuh nuh kohm-prahn PAH）。
+谐音：excusez-moi（埃克斯丘泽-姆哇 / ex-kew-zay MWAH）、je ne comprends pas（热呢共普杭巴 / zhuh nuh kom-prahn PAH）。
 小知识：急救打 112（欧洲通用，免费）或 15（急救车）；巴黎街上的自动公厕（sanisette）2006 年起免费。
 来源：[service-public](https://service-public.fr/particuliers/vosdroits/F33954?lang=en)、[paris.fr](https://www.paris.fr/en/pages/paris-modernizes-its-435-public-toilets-27250)。
 
