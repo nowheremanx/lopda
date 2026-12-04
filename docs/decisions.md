@@ -3015,3 +3015,26 @@ M0 架构审计已由 owner 批准；M1（外壳 UI）开始前先记下方向�
   `PAD.say.languages` 决定要不要显示朗读键，旧 runtime 上自然不显示。
 - **不改什么**：zh / en / ja 的声音、200 字上限、一秒一次、音量、3 秒超时都不动；runtime 里另一处语言白名单（`runtime/apps/store.js`
   的 `sayRequest`）只多了 `"fr"`。app 一行不用改。
+
+## 96. 终端 M2：命令语言、流与管道原型（1.12.0）
+
+2026-12-03。M1 的外壳不动，把里面换成真正的命令语言。`docs/design/terminal.md` 第 7 节和
+`docs/design/terminal-progress.md` §8 是规格/台账；M2 独立审过。
+
+- **词法/语法**：`runtime/terminal/term-lexer.js` 和 `term-parser.js`。单引号原样、双引号允许反斜杠转义、
+  裸词允许转义；`| ; && > >>` 只在未加引号时是运算符；`>>` 先于 `>`；换行、未闭合的引号/转义是语法错误并带位置。
+  AST 只描述结构，解析时不执行任何东西。`a | b > f` 合法，`a > f | b` 是语法错误。
+- **流**：`term-stream.js`。chunk 是 text/lines/json；`buffer(cap)` 给重定向，`pipe(highWater)` 给并发管道；
+  `write` 在队列满时等待（背压），`reader.close()` 让后续写以 EPIPE 结束（`head`/取消），EPIPE 是正常早关，不报错。
+- **执行**：`term-exec.js`。`;` 继续，`&&` 跳过直到 `;`；管道各段并发，最后一段写 `io.out`；重定向只允许在
+  管道最后一条，缓冲后 `fs.write(path, chunk, {append})` 一次一个目标；`fs:null` 回 `term.err.nofs`，码 1。
+  退出码 0/1/2/126/127/130；取消 130。1 MiB 上限同时覆盖重定向缓冲和非重定向输出，整块丢弃并提示一次
+  `term.err.truncated`，命令码不变；被取消后迟到的 stdout/stderr 都不再写入。`runCall` 让不理会 signal 的命令也能
+  在取消时结清 130。
+- **facade**：`term-engine.js` 仍是 `create({registry,session,fs,sys,tr}) -> {run(line,io),abort}`；UI、
+  registry、help/clear/echo 和 M1 的 331×359/下巴键/键盘/HOME 都不改。没有 VFS、`/tmp`、原生读写、Python 或新工具。
+- **M3 冻结点**：重定向目标由执行器用 `fs.resolve(session.cwd, target)` 解析（或 VFS `write` 解析）后再交给 provider；
+  `opts` 固定为 `{append:boolean}`。buffer/pipe 的尺寸按 UTF-16 code unit 计。
+- **代码**：`runtime/terminal/term-{lexer,parser,stream,exec,engine}.js`；`runtime/index.html`、`sw.js`、
+  `strings.js`、`core.js`（1.12.0）。**测试**：`tests/terminal-{lexer,parser,stream,engine,strings}.test.mjs`
+  与 `tests/e2e-terminal.test.mjs`；79 个单元测试、14 个 e2e（1 个 M1 的 busy 跳过）、45 个 repo/strings/homeorder。

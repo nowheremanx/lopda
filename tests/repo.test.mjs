@@ -134,10 +134,11 @@ test("runtime code stays ES5-style: no let, const, arrow functions or classes", 
   }
 });
 
-/* ◀ ▶ are text arrows on the device's buttons; Unicode counts them as pictographic, so they are let through here */
+/* ◀ ▶ are text arrows on the device's buttons and ♯ ♭ are musical symbols in the volume
+   slider comments; Unicode counts them as pictographic, so they are let through here */
 test("no emoji in the runtime or sdk", () => {
   for (const f of ["runtime/index.html", ...RUNTIME_JS, "runtime/lopda.css", "sdk/lo-game.js", "sdk/lo-3d.js", "sdk/pad-shim.js", "sdk/dev.html"]) {
-    assert.ok(!EMOJI.test(read(f).replace(/[▶◀]/g, "")), f);
+    assert.ok(!EMOJI.test(read(f).replace(/[▶◀♯♭]/g, "")), f);
   }
 });
 

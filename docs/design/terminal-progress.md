@@ -1,7 +1,7 @@
 # Lo-PDA Terminal — project ledger
 
 Spec: `docs/design/terminal.md`.
-Status: **M0 = APPROVED. M1 = APPROVED (owner authorized M2); PR #569 all checks green, preview at 1.10.0+89ee6bf. M2 = IN PROGRESS. No native read/write, VFS or Python exists yet.**
+Status: **M0/M1 APPROVED. M2 = APPROVED by independent review; PR for owner testing. No native read/write, VFS or Python exists yet.**
 M1 is the first implementation module; M2 and later stay blocked until M1 is independently
 reviewed and approved. The two M5 write-gate blockers from the audit are already fixed in §4.4.
 
@@ -79,7 +79,7 @@ Status vocabulary used below:
 |---|---|---|---|---|
 | M0 | Architecture audit | `docs/design/terminal-progress.md`, `docs/decisions.md` | n/a | **APPROVED 2026-12-02** |
 | M1 | Terminal shell UI | see §7.1 | see §7.1 | **APPROVED** (owner authorized M2; [PR #569](https://github.com/nowheremanx/lopda/pull/569) all checks green; implementer `ses_dc5dbc550ffe1GXlCnMdwtd4Yn`, tests `ses_dc5daee31ffeLj1O3lotfNDGPZ`, reviewer `ses_dc5cf5a93ffdu4mBYWFEp3iLDs`) |
-| M2 | Command engine | see §8.1 | see §8.1 | **IN PROGRESS** |
+| M2 | Command engine | see §8.1 | see §8.1 | **APPROVED by independent review; PR for owner test** (implementer `ses_dc0f993b6ffeTxWohdeZmfIZai`, tests `ses_dc0f993b5ffeYf0jqfnnwzah4n`, reviewer `ses_dc0e94b64ffeE3BK7pCaoPJ4AK`) |
 | M3 | Virtual filesystem | tbd | tbd | blocked on M2 |
 | M4 | Pipes, redirection, utilities | tbd | tbd | blocked on M3 |
 | M5 | Native system and saves | tbd | tbd | blocked on M4 |
@@ -619,6 +619,11 @@ question anymore.
 | 2026-12-03 | M1 rebase | Coordinator | integration | rebased onto `origin/main` `bb2cf481` (1.9.0), version 1.10.0, decisions §94, `launchChromium`; 70 unit + 12 e2e pass |
 | 2026-12-03 | M1 PR | [PR #569](https://github.com/nowheremanx/lopda/pull/569) | **all checks green** | https://nowheremanx.github.io/lopda/pr/569/runtime/ (1.10.0+89ee6bf); owner authorized M2 |
 | 2026-12-03 | M2 start | see §8 | in progress | lexer/parser/stream/executor + the D6 minimal pipeline prototype; no VFS |
+| 2026-12-03 | M2 implementation | see §8.5 | in review | 62 unit + 14 e2e (1 skip) + 45 repo/strings/homeorder; redirect Chunk + truncation covered |
+| 2026-12-03 | M2 review | `ses_dc0e94b64ffeE3BK7pCaoPJ4AK` | **APPROVED WITH CHANGES** | no blockers; cap for non-redirected output and abort race fixed; redirect path/opts frozen for M3; tests added |
+| 2026-12-03 | M2 re-review | same session | **APPROVED WITH CHANGES** | only the lines/json cap accounting and late-write-after-abort left; fixed |
+| 2026-12-03 | M2 re-review 2 | same session | **APPROVED WITH CHANGES** | json newline accounting and late stderr gated; fixed |
+| 2026-12-03 | M2 final review | same session | **APPROVED** | no remaining findings; 79 unit + 14 e2e (1 skip) + 45 repo/strings/homeorder |
 
 ## 7. M1 — Terminal shell UI (PLANNED)
 
@@ -770,6 +775,8 @@ e2e studio, registry, deploy). The owner authorized M2.
 
 ## 8. M2 — Command engine (IN PROGRESS)
 
+Branch `terminal/m2`, stacked on `terminal/m1` (M1 is approved; the M2 PR is opened after review).
+
 Owner-approved scope: the lexer, parser/AST, streams, executor, exit codes, error presentation,
 and the **D6 minimal pipeline prototype** (one producer, one consumer, redirection, backpressure,
 cancellation, EPIPE) against an injected in-memory filesystem. No real VFS, no `/tmp`, no native
@@ -799,7 +806,7 @@ unchanged.
   HTML-injection echo; add quoted echo, `;`/`&&` and a syntax error)
 
 **Coordinator alone:** `index.html` script tags, `sw.js` `SHELL` + version, `strings.js` keys,
-`core.js` version, this ledger, `docs/decisions.md`, `CLAUDE.md`. Version: **1.11.0**.
+`core.js` version, this ledger, `docs/decisions.md`, `CLAUDE.md`. Version: **1.12.0**.
 
 ### 8.2 Frozen M2 interfaces
 
@@ -835,7 +842,11 @@ until a `;`; pipeline stages run concurrently with a bounded pipe; last stage go
 EPIPE is a normal early close; redirection only on the last call (`a | b > f`); `a > f | b` is a
 usage error; with `fs:null` redirection fails cleanly (`term.err.nofs`, code 1). Exit codes
 0/1/2/126/127/130. No evaluation, no glob/variable expansion. A 1 MiB per-pipeline output cap
-truncates with a notice.
+applies to both the redirected buffer and the non-redirected `io.out`; it drops whole chunks and
+writes one `term.err.truncated` warning, keeping the last stage's code. Redirect writes are
+`fs.write(path, chunk, {append:boolean})`; M3 freezes that the executor resolves the target with
+`fs.resolve(session.cwd, path)` (or the VFS `write` resolves) so providers receive a normalized
+path.
 
 ### 8.3 M2 acceptance
 
@@ -859,3 +870,43 @@ truncates with a notice.
 - `tests/e2e-terminal.test.mjs` HTML-injection echo becomes `echo "<b>x</b>"`; `echo <b>x</b>`
   would now redirect.
 - M1's UI, registry and commands remain; only the engine inside changes.
+
+### 8.5 M2 implementation evidence (Coordinator-verified, 2026-12-03)
+
+- Implementer session `ses_dc0f993b6ffeTxWohdeZmfIZai`; Test Engineer session
+  `ses_dc0f993b5ffeYf0jqfnnwzah4n`; independent reviewer pending.
+- New: `runtime/terminal/term-lexer.js`, `term-parser.js`, `term-stream.js`, `term-exec.js`;
+  rewritten inside `term-engine.js` (same facade). The UI, `term-registry.js`,
+  `term-commands-basic.js` and `terminal.css` are unchanged.
+- Integration (Coordinator): script tags in `runtime/index.html`; the four files in `sw.js`
+  `SHELL`; `RUNTIME_VERSION`/`VERSION` **1.12.0**; `term.err.syntax`, `term.err.nofs` and
+  `term.err.truncated` in zh/en.
+- `node --test tests/terminal-lexer.test.mjs tests/terminal-parser.test.mjs
+  tests/terminal-stream.test.mjs tests/terminal-engine.test.mjs tests/terminal-strings.test.mjs`
+  -> **79 pass, 0 fail** after the review fixes (engine 41).
+- `node --test tests/e2e-terminal.test.mjs` -> **14 pass, 0 fail, 1 intentional skip** (the M1
+  busy-command case). The M1 UI tests still pass; the new grammar cases are quoted echo,
+  `;`/`&&`, and an unterminated quote that keeps the terminal working.
+- `node --test tests/repo.test.mjs tests/strings.test.mjs tests/homeorder.test.mjs` -> **45 pass**;
+  generic built-in first screen -> pass.
+- The redirect passes a Chunk to `fs.write` (not a string); the 1 MiB buffer cap emits one
+  `term.err.truncated` warning and keeps the command's exit code; the test set covers both.
+- Notes recorded for M3: buffer/pipe size accounting is UTF-16 code units (documented in the
+  modules); multiple redirects on one call are accepted and each target gets the buffered text;
+  the buffer drops a whole chunk that would cross the cap (the kept prefix can be under 1 MiB).
+
+### 8.6 M2 review findings and dispositions
+
+Verdict: **APPROVED WITH CHANGES; no blockers.**
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| 1 | major | The 1 MiB cap existed only for redirected output; a non-redirected last stage went straight to `io.out` and could be unbounded (the UI trimmed silently). | **Fixed:** a bounded non-redirected writer, one notice, last code; lines count len+1, json counts pretty + newline; tests added (including a small-json flood). |
+| 2 | minor | Redirect targets are passed raw and cwd is ignored. | Frozen for M3: the executor resolves with `fs.resolve(session.cwd, target)` (or the VFS `write` resolves) so providers receive a normalized path. No user impact in M2 (`fs:null`). |
+| 3 | minor | The redirect `opts` shape was not frozen. | Frozen: `opts = {append:boolean}` (`true` for `>>`). |
+| 4 | minor | Abort could not settle a command that ignores `ctx.signal`. | **Fixed:** `runCall` races the command with the signal; abort settles 130 and observes a later rejection; the capped writer and `ctx.stderr` are gated on abort (late stdout/stderr dropped); tests added. |
+| 5 | minor | Missing high-value tests (write failure, multiple redirects, parked abort, middle failure, cap). | **Added:** 79 unit tests now cover them, including lines/json floods, text exactness, late stdout/stderr and a reject-after-abort. |
+| 6 | minor | Error positions only range-checked. | **Added:** exact `at` cases in the lexer/parser tests. |
+| 7 | minor | Lexer/parser messages are English inside a localized wrapper. | Accepted for M2; M8 i18n pass. |
+| 8 | minor | `''` as the command name returns 127, not 2. | Pinned as 127 (bash-like) in the engine test; no parser change. |
+| 9 | minor | Per-pipeline abort closures accumulate until the run ends. | Bounded for M2; revisit with M4 utilities. |

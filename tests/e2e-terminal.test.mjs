@@ -144,6 +144,13 @@ test("terminal: help, echo, clear and an unknown command through the input", { s
   }, null, { timeout: 8000 });
   assert.equal(await lastLine(page), "hello terminal", "the echoed line, not the prompt line");
 
+  await submit(page, 'echo "hello world"');
+  await page.waitForFunction(() => {
+    const l = document.querySelectorAll("#term-out .term-line");
+    return l.length && l[l.length - 1].textContent === "hello world";
+  }, null, { timeout: 8000 });
+  assert.equal(await lastLine(page), "hello world", "M2 groups a quoted argument into one word");
+
   await submit(page, "help");
   const summary = await page.evaluate(() => [LP.tr("term.cmd.echo.summary"), LP.tr("term.cmd.clear.summary"), LP.tr("term.cmd.help.summary")]);
   await seen(page, summary[0]);
@@ -160,6 +167,72 @@ test("terminal: help, echo, clear and an unknown command through the input", { s
     return l.length && /not found/i.test(l[l.length - 1].textContent);
   }, null, { timeout: 8000 });
   assert.match(await lastLine(page), /not found/i);
+  assert.deepEqual(errors, []);
+});
+
+test("terminal: quoted words, escaped operators, ; and && follow the M2 grammar", { skip, timeout: 60000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t);
+
+  /* quotes and escapes keep an operator or a space as one literal word */
+  await submit(page, 'echo "a|b;c>d&&e"');
+  await page.waitForFunction(() => {
+    const l = document.querySelectorAll("#term-out .term-line");
+    return l.length && l[l.length - 1].textContent === "a|b;c>d&&e";
+  }, null, { timeout: 8000 });
+  assert.equal(await lastLine(page), "a|b;c>d&&e", "quoted operators are text");
+
+  await submit(page, String.raw`echo a\|b`);
+  await page.waitForFunction(() => {
+    const l = document.querySelectorAll("#term-out .term-line");
+    return l.length && l[l.length - 1].textContent === "a|b";
+  }, null, { timeout: 8000 });
+  assert.equal(await lastLine(page), "a|b", "an escaped pipe is text");
+
+  /* ; runs both commands, in order */
+  await submit(page, "clear");
+  await page.waitForFunction(() => document.getElementById("term-out").textContent.trim() === "", null, { timeout: 8000 });
+  await submit(page, "echo one; echo two");
+  await page.waitForFunction(() => {
+    const l = document.querySelectorAll("#term-out .term-line");
+    return l.length >= 2 && l[l.length - 2].textContent === "one" && l[l.length - 1].textContent === "two";
+  }, null, { timeout: 8000 });
+
+  /* && runs the next command after success */
+  await submit(page, "echo yes && echo after");
+  await page.waitForFunction(() => {
+    const l = document.querySelectorAll("#term-out .term-line");
+    return l.length >= 2 && l[l.length - 2].textContent === "yes" && l[l.length - 1].textContent === "after";
+  }, null, { timeout: 8000 });
+
+  /* && skips after a failure, until ; resets the chain */
+  await submit(page, "clear");
+  await page.waitForFunction(() => document.getElementById("term-out").textContent.trim() === "", null, { timeout: 8000 });
+  await submit(page, "no-such-command-xyz && echo skipped-line; echo reset-line");
+  await page.waitForFunction(() => {
+    const l = document.querySelectorAll("#term-out .term-line");
+    return l.length && l[l.length - 1].textContent === "reset-line";
+  }, null, { timeout: 8000 });
+  const lines = await page.evaluate(() => [...document.querySelectorAll("#term-out .term-line")].map((e) => e.textContent));
+  assert.ok(lines.includes("reset-line"), "the ; branch ran");
+  assert.equal(lines.includes("skipped-line"), false, "the && branch was skipped");
+  assert.ok(lines.some((x) => /not found/i.test(x)), "the failure still explains itself");
+  assert.deepEqual(errors, []);
+});
+
+test("terminal: an unterminated quote is a syntax error and the terminal keeps working", { skip, timeout: 60000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t);
+  const before = await page.locator("#term-out .term-line").count();
+  await submit(page, 'echo "unterminated');
+  await page.waitForFunction((n) => document.querySelectorAll("#term-out .term-line").length > n, before, { timeout: 8000 });
+  assert.ok((await lastLine(page)).length > 0, "the error has a line on the scrollback");
+  assert.equal(await page.locator("#v-terminal").isVisible(), true, "the terminal did not crash");
+
+  await submit(page, "echo recovered");
+  await page.waitForFunction(() => {
+    const l = document.querySelectorAll("#term-out .term-line");
+    return l.length && l[l.length - 1].textContent === "recovered";
+  }, null, { timeout: 8000 });
+  assert.equal(await lastLine(page), "recovered", "the next command still runs");
   assert.deepEqual(errors, []);
 });
 
@@ -328,9 +401,9 @@ test("terminal: Stop and Done are 44 x 44 CSS px targets", { skip, timeout: 6000
   assert.deepEqual(errors, []);
 });
 
-test("terminal: output is textContent only, so echo <b>x</b> stays literal", { skip, timeout: 60000 }, async (t) => {
+test("terminal: output is textContent only, so a quoted echo <b>x</b> stays literal", { skip, timeout: 60000 }, async (t) => {
   const { p: page, errors } = await openTerm(t);
-  await submit(page, "echo <b>x</b>");
+  await submit(page, 'echo "<b>x</b>"');
   await page.waitForFunction(() => {
     const l = document.querySelectorAll("#term-out .term-line");
     return l.length && l[l.length - 1].textContent === "<b>x</b>";
