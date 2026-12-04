@@ -63,8 +63,11 @@ jobs:
           # The landing page at the site root (index.html, the pictures it shows, its events page, its gallery and the top bar they share in site/).
           LANDING=false
           if printf '%s\n' "$CHANGED" | grep -qE '^(index\.html|docs/images/|docs/video/|events/|gallery/|site/)'; then LANDING=true; fi
+          # Technical spikes (spikes/<name>/index.html): pages to try on the phone, each with its own link.
+          SPIKES=$(printf '%s\n' "$CHANGED" | { grep '^spikes/[^/]*/' || true; } | cut -d/ -f2 | sort -u | while read -r s; do
+            if [ -f "spikes/$s/index.html" ]; then echo "$s"; fi; done)
           # Docs, tests, CI only: nothing a preview could show, so no deploy and no comment.
-          if [ -z "$APPS" ] && [ "$RUNTIME" = false ] && [ "$LANDING" = false ]; then
+          if [ -z "$APPS" ] && [ "$RUNTIME" = false ] && [ "$LANDING" = false ] && [ -z "$SPIKES" ]; then
             echo "deploy=false" >> "$GITHUB_OUTPUT"
             echo "No app, sdk script or runtime change: skipping the preview."
             exit 0
@@ -73,6 +76,7 @@ jobs:
           echo "runtime=$RUNTIME" >> "$GITHUB_OUTPUT"
           echo "landing=$LANDING" >> "$GITHUB_OUTPUT"
           { echo "apps<<EOF"; echo "$APPS"; echo "EOF"; } >> "$GITHUB_OUTPUT"
+          { echo "spikes<<EOF"; echo "$SPIKES"; echo "EOF"; } >> "$GITHUB_OUTPUT"
 
       - name: Prepare the gh-pages worktree
         if: steps.plan.outputs.deploy == 'true'
@@ -141,6 +145,7 @@ jobs:
         env:
           APPS: ${{ steps.plan.outputs.apps }}
           LANDING: ${{ steps.plan.outputs.landing }}
+          SPIKES: ${{ steps.plan.outputs.spikes }}
           VERSION: ${{ steps.publish.outputs.version }}
         run: |
           {
@@ -152,6 +157,7 @@ jobs:
             # preview installed (decisions.md section 68). The dev harness is a desktop tool: small buttons, a log.
             echo "- runtime: $SITE/pr/$PR/runtime/"
             if [ "$LANDING" = true ]; then echo "- landing page / 落地页: $SITE/pr/$PR/"; echo "- events / 活动: $SITE/pr/$PR/events/"; echo "- gallery / 精选: $SITE/pr/$PR/gallery/"; fi
+            for s in $SPIKES; do echo "- spike $s / 试验页: $SITE/pr/$PR/spikes/$s/"; done
             for id in $APPS; do
               echo "- $id (phone / 手机): $SITE/pr/$PR/runtime/?app=$id"
               echo "- $id (dev harness, desktop / 开发台，电脑上用): $SITE/pr/$PR/sdk/dev.html?app=registry/apps/$id"
