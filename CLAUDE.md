@@ -7,6 +7,7 @@ Design history and open questions: `docs/decisions.md`. Read it before changing 
 Design drafts for work not yet merged: `docs/design/` (current: `terminal.md`, the built-in command environment
 and its virtual filesystem, with `terminal-progress.md` as its project ledger (M0/M1 approved, M2 review approved, PRs for owner testing);
 `home-api.md`, the home tile API;
+`imported-files.md`, re-importable large files (Anki media, dictionaries) in their own store and an optional, chunked backup;
 `pet-room.md`, the pet's scene objects, spots and slots; `pet-souvenir-state.md`, the souvenir state hook
 and its grow / match layers, with cycle deferred; `pet-souvenirs-100.md`, the souvenir catalogue, picking
 and origin lines;
