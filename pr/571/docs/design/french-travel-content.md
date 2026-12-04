@@ -160,7 +160,7 @@
 | 服务员 | Parfait ! | 好的！ | Perfect! | |
 
 套餐价（示意）：le menu 22 €（主菜 + 甜点）；3-3 点的东西带进 3-4 的账单。
-教卡：le menu（套餐）· la carte（菜单）· le plat（主菜）· le dessert（甜点）· saignant（三分熟，塞尼昂 / seh-NYAHN）· à point（五分熟，阿普万 / ah PWAN）· bien cuit（全熟）。
+教卡：le menu（套餐）· le plat（主菜）· le dessert（甜点）· saignant（三分熟，塞尼昂 / seh-NYAHN）· à point（五分熟，阿普万 / ah PWAN）· bien cuit（全熟）。
 小知识：法国餐馆的 menu 是定价套餐，整本菜单叫 la carte。来源：语言本身（menu 和 la carte 是一对"假朋友"）。
 
 ### 3-4 买单 · 场景：桌上的小碟子和账单，服务员
@@ -232,7 +232,7 @@
 | 司机 | Oui, tout compris. | 对，全包。 | Yes, everything included. | |
 | 你 | Parfait, merci ! | 太好了，谢谢！ | Perfect, thanks! | |
 
-教卡：l'adresse（地址）· la rive gauche（左岸）· le forfait（固定价，佛尔费 / for-FEH）· les bagages（行李，巴嘎日 / bah-GAHZH）· tout compris（全包）· parfait（太好了）。
+教卡：adresse（地址）· la rive gauche（左岸）· un forfait（固定价，佛尔费 / for-FEH）· les bagages（行李，巴嘎日 / bah-GAHZH）· tout compris（全包）· parfait（太好了）。
 小知识：戴高乐机场到巴黎的出租车是固定价：2026 年右岸 56 €、左岸 65 €，不加行李费。
 来源：[service-public](https://www.service-public.gouv.fr/particuliers/actualites/A15396?lang=en)。
 
@@ -255,7 +255,7 @@
 | 你 | Merci ! Il y a un ascenseur ? | 谢谢！有电梯吗？ | Thanks! Is there a lift? | |
 | 前台 | Oui, à droite. | 有，在右边。 | Yes, on the right. | |
 
-教卡：une réservation（预订）· au nom de（用……的名字）· la chambre（房间，尚布赫 / SHAHM-bruh）· le petit-déjeuner（早餐）· l'étage（楼层）· la clé（钥匙）· l'ascenseur（电梯，阿桑瑟 / ah-sahn-SUR）。
+教卡：une réservation（预订）· la chambre（房间，尚布赫 / SHAHM-bruh）· le petit-déjeuner（早餐）· étage（楼层）· la clé（钥匙）· un ascenseur（电梯，阿桑瑟 / ah-sahn-SUR）。
 小知识：法国的楼层从 rez-de-chaussée（地面层）开始数，premier étage 是中国说的二楼，troisième étage 就是四楼。
 来源：[Wikipedia: Storey](https://en.wikipedia.org/wiki/Storey#European_scheme)。
 
@@ -271,7 +271,7 @@
 | 前台 | Pardon ! J'arrive tout de suite. | 抱歉！我马上来。 | Sorry! I'll be right there. |  |
 | 你 | Merci, c'est gentil. | 谢谢，您真好。 | Thanks, that's kind. | |
 
-教卡：le code（密码）· une serviette（毛巾，塞尔维耶特 / sair-VYET）· l'eau chaude（热水）· il n'y a pas de（没有）· tout de suite（马上）· tenez（给您）。
+教卡：le code（密码）· une serviette（毛巾，塞尔维耶特 / sair-VYET）· pas d'eau chaude（没有热水）· il n'y a pas de（没有）· tout de suite（马上）· tenez（给您）。
 小知识：不写。
 
 ### 2-3 退房、寄存行李 · 场景：前台（reception）
@@ -305,7 +305,7 @@
 | 工作人员 | Cinq arrêts. | 五站。 | Five stops. | 从 Bastille 坐：Saint-Paul、Hôtel de Ville、Châtelet、Louvre-Rivoli、Palais-Royal |
 | 你 | Merci beaucoup ! | 非常感谢！ | Thank you very much! | |
 
-教卡：la ligne（线路）· la direction（方向）· descendre（下车）· l'arrêt（站，阿黑 / ah-REH）· direct（直达）· gratuit（免费，格哈蒂 / grah-TWEE）。
+教卡：la ligne（线路）· direction（方向）· descendez（下车）· arrêts（站，阿黑 / ah-REH）· direct（直达）· prenez（坐、乘）。
 小知识：巴黎地铁按终点站认方向：看准"direction + 终点站名"再上车。卢浮宫在 1 号线 Palais-Royal – Musée du Louvre 站。
 来源：[Wikipedia: Paris Métro Line 1](https://en.wikipedia.org/wiki/Paris_M%C3%A9tro_Line_1)。
 
@@ -323,7 +323,7 @@
 | 路人 | C'est ça ! | 对！ | That's it! | |
 | 你 | Merci, monsieur ! | 谢谢您，先生！ | Thank you, sir! | |
 
-教卡：loin（远，路安 / lwan）· à pied（走路）· tout droit（一直走，图德瓦 / too DRWAH）· à gauche（左边，阿勾什 / ah GOHSH）· à droite（右边）· c'est par où ?（往哪边？）。
+教卡：loin（远，路安 / lwan）· à pied（走路）· tout droit（一直走，图德瓦 / too DRWAH）· à gauche（左边，阿勾什 / ah GOHSH）· c'est ça（对）· c'est par où ?（往哪边？）。
 小知识：tout droit 是"一直往前"，不是"右"；droite 才是右。两个词很像，问路时最容易听错。来源：不需要（语言本身）。
 
 ### 4-3 坐火车去凡尔赛 · 场景：火车站的自动售票机和站台（station），站务员（l'agent）
@@ -339,7 +339,7 @@
 | 你 | Alors deux tickets, s'il vous plaît. | 那就两张票。 | Two tickets, then, please. | 空：deux |
 | 站务员 | Cinq euros dix. Bonne visite ! | 五欧一十。参观愉快！ | Five ten. Enjoy your visit! | 两张 2,55 € |
 
-教卡：le train（火车）· le billet / le ticket（票）· le retour（回程，何图尔 / ruh-TOOR）· le retard（晚点）· suffit（够了）· bonne visite（参观愉快）。
+教卡：train（火车）· ticket（票）· le retour（回程，何图尔 / ruh-TOOR）· suffit（够了）· un autre（再一个）· bonne visite（参观愉快）。
 小知识：2025 年起，巴黎大区（除机场外）坐地铁、RER 和火车都是一个价，凡尔赛也用普通票（2026 年 2,55 €）。
 来源：[IDFM 2026 fares](https://tzen4.iledefrance-mobilites.fr/en/tarifs-titre-de-transport-en-commun-2026)、[RATP 2025 票制改革](https://www.ratp.fr/en/titres-et-tarifs/revolution-billettique-2025)。
 
@@ -358,7 +358,7 @@
 | 摊主 | Voilà. Six euros. | 给您。六欧。 | Here you are. Six euros. | 价格示意 |
 | 你 | Merci, bonne journée ! | 谢谢，祝您愉快！ | Thanks, have a nice day! | |
 
-教卡：le fromage（奶酪，佛候玛日 / froh-MAHZH）· goûter（尝，古泰 / goo-TAY）· c'est bon（好吃）· deux cents grammes（两百克）· le marché（市场）· je vous sers quoi ?（要点什么？）。
+教卡：fromage（奶酪，佛候玛日 / froh-MAHZH）· goûter（尝，古泰 / goo-TAY）· c'est bon（好吃）· deux cents grammes（两百克）· tenez（您拿着）· je vous sers quoi ?（要点什么？）。
 小知识：不写（市场开放的日子各区不同）。
 
 ### 5-2 买衣服 · 场景：服装店（boutique），店员（la vendeuse）
@@ -390,7 +390,7 @@
 | 你 | Voilà mon passeport. | 这是我的护照。 | Here's my passport. | |
 | 店员 | Vous validez la détaxe à l'aéroport. | 到机场办退税确认。 | You confirm it at the airport. |  |
 
-教卡：offrir（送人）· un paquet cadeau（礼物包装）· la détaxe（退税，代塔克斯 / day-TAHKS）· à partir de（从……起）· mon passeport（我的护照）· valider（确认）。
+教卡：offrir（送人）· un paquet cadeau（礼物包装）· la détaxe（退税，代塔克斯 / day-TAHKS）· à partir de（从……起）· mon passeport（我的护照）· validez（确认）。
 小知识：住在欧盟以外的游客在一家店买满 100 € 以上可以办退税，离开欧盟时在机场的 PABLO 机器上确认。
 来源：[法国海关 PABLO](https://www.douane.gouv.fr/en/fiche/tax-exemption-france-tourists-pablo)。
 
@@ -425,7 +425,7 @@
 | 药剂师 | Voilà du paracétamol. Lisez bien la notice. | 这是扑热息痛。请仔细看说明书。 | Here's paracetamol. Read the leaflet. | 不给剂量 |
 | 你 | Merci beaucoup. | 非常感谢。 | Thank you very much. | |
 
-教卡：j'ai mal à（我……疼）· la tête（头，泰特 / tet）· depuis quand（从什么时候）· la fièvre（发烧，菲耶夫赫 / FYEV-ruh）· la pharmacie（药店）· la notice（说明书）。
+教卡：j'ai mal à（我……疼）· la tête（头，泰特 / tet）· depuis quand（从什么时候）· la fièvre（发烧，菲耶夫赫 / FYEV-ruh）· je ne crois pas（我觉得不是）· la notice（说明书）。
 小知识：急救打 15（急救车）或 112（欧洲通用）。来源：[service-public](https://service-public.fr/particuliers/vosdroits/F33954?lang=en)。
 
 ### 6-3 丢了手机 · 场景：警察局的接待台（police），警察（la policière）
