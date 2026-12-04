@@ -23,13 +23,12 @@ var Scenes = (function () {
   /* an arm from the shoulder at (sx, sy) to a hand at (hx, hy): a thin sleeve, a paper fist, a shadow under it.
      With noHand the elbow stops in a plain sleeve, for an arm drawn in two segments */
   function armTo(p, sx, sy, hx, hy, c, noHand) {
-    var dx = hx - sx, dy = hy - sy, n = Math.max(1, Math.round(Math.max(Math.abs(dx), Math.abs(dy)))), k;
-    for (k = 0; k <= n; k++) {
-      var x = Math.round(sx + dx * k / n), y = Math.round(sy + dy * k / n);
-      p.rect(x - 2, y - 3, 5, 1, INK);
-      p.rect(x - 2, y - 2, 5, 5, c === undefined ? MID : c);
-      p.rect(x - 2, y + 3, 5, 1, DARK);
-    }
+    var dx = hx - sx, dy = hy - sy, n = Math.max(1, Math.round(Math.max(Math.abs(dx), Math.abs(dy)))), k, pts = [];
+    for (k = 0; k <= n; k++) pts.push([Math.round(sx + dx * k / n), Math.round(sy + dy * k / n)]);
+    /* the outline of the whole sleeve first, then its fill: drawn step by step, a steep arm kept each step's ink
+       edge and came out as a striped ink pole (owner, 2026-12-04: "the arms look odd") */
+    pts.forEach(function (q) { p.rect(q[0] - 3, q[1] - 3, 7, 7, INK); });
+    pts.forEach(function (q) { p.rect(q[0] - 2, q[1] - 2, 5, 5, c === undefined ? MID : c); });
     if (noHand) return;
     p.rect(hx - 2, hy - 2, 5, 5, PAPER); p.frame(hx - 2, hy - 2, 5, 5, INK);
   }
@@ -378,13 +377,14 @@ var Scenes = (function () {
       /* a drinks cooler at the far left of the back wall */
       p.rect(64, 12, 22, 40, MID); p.frame(64, 12, 22, 40, INK);
       for (k = 0; k < 3; k++) { p.rect(66 + k * 7, 15, 5, 12, PAPER); p.rect(66 + k * 7, 31, 5, 10, PAPER); }
-      /* the clerk, the register on the counter in front of them */
+      /* the clerk, the register on the counter at their right hand: the arm that serves reaches left, so it
+         never passes through the register (owner, 2026-12-04) */
       person(p, x, 36, { hair: "cap", cap: DARK, shirt: PAPER, apron: MID }, t, s.talk);
       counterTop(p, 66);
-      p.rect(104, 52, 20, 14, MID); p.frame(104, 52, 20, 14, INK);
-      p.rect(106, 54, 16, 7, PAPER); p.frame(106, 54, 16, 7, INK);
-      p.rect(108, 56, 8, 1, MID); p.rect(108, 58, 5, 1, MID);
-      for (k = 0; k < 4; k++) p.rect(106 + k * 4, 62, 3, 2, DARK);
+      p.rect(143, 52, 17, 14, MID); p.frame(143, 52, 17, 14, INK);
+      p.rect(145, 54, 13, 7, PAPER); p.frame(145, 54, 13, 7, INK);
+      p.rect(147, 56, 7, 1, MID); p.rect(147, 58, 4, 1, MID);
+      for (k = 0; k < 3; k++) p.rect(145 + k * 4, 62, 3, 2, DARK);
       if (a === "counter") {
         var drop = t < 260 ? 6 - Math.round(6 * t / 260) : 0;
         bento(p, 58, 66 - drop); onigiri(p, 78, 66 - drop);
@@ -392,7 +392,7 @@ var Scenes = (function () {
         restArm(p, x + 5, 64);
       } else if (a === "heat") {
         /* the window is lit while it runs; then the meal is back on the counter, steaming */
-        if (t < 900) { armBend(p, x - 14, 56, x - 34, 52, x - 44, 49, PAPER); }
+        if (t < 900) { armBend(p, x - 14, 56, x - 22, 46, x - 26, 36, PAPER); }
         else {
           bento(p, 58, 66); onigiri(p, 78, 66);
           wisp(p, 56, 50, t, MID); wisp(p, 68, 48, t + 260, MID);
@@ -433,11 +433,10 @@ var Scenes = (function () {
       p.rect(120, 50, 12, 8, MID); p.frame(120, 50, 12, 8, INK); p.rect(122, 48, 8, 2, INK);
       if (a === "machine") {
         machineNear(p, 10, 22, 62, 68, true);
-        armBend(p, x - 14, 56, 92, 54, 78, 52, PAPER);
-        restArm(p, x + 5, 64);
+        restArm(p, x - 20, 64); restArm(p, x + 4, 64);
       } else if (a === "ticket") {
-        ticketSlip(p, 62, 54, 15, 11);
-        armBend(p, x - 14, 56, 98, 54, 80, 56, PAPER);
+        ticketSlip(p, 80, 54, 15, 11);
+        armBend(p, x - 14, 56, 106, 54, 96, 57, PAPER);
         restArm(p, x + 5, 64);
       } else if (a === "serve" || a === "empty") {
         var base = 68, top = ramenBowl(p, 60, base, 18, 7, a === "empty");
@@ -486,19 +485,19 @@ var Scenes = (function () {
       person(p, x, 36, { hair: "short", shirt: PAPER, apron: DARK }, t, s.talk);
       counterTop(p, 64);
       if (a === "otoshi") {
-        DISHES.otoshi.draw(p, 56, 63, t);
-        armBend(p, x - 14, 56, 100, 54, 76, 58, PAPER);
+        DISHES.otoshi.draw(p, 70, 63, t);
+        armBend(p, x - 14, 56, 104, 54, 90, 58, PAPER);
         restArm(p, x + 5, 62);
       } else if (a === "bill") {
         /* the bill on a small tray: a paper slip, a fold, three ruled lines and a dark total rule */
-        p.rect(46, 60, 34, 5, MID); p.frame(46, 60, 34, 5, INK);
-        p.rect(48, 58, 30, 2, PAPER); p.frame(48, 58, 30, 2, INK);
-        p.rect(54, 42, 18, 17, PAPER); p.frame(54, 42, 18, 17, INK);
-        p.rect(56, 44, 9, 2, DARK);
-        p.rect(56, 48, 14, 1, MID); p.rect(56, 51, 11, 1, MID); p.rect(56, 54, 14, 1, MID);
-        p.rect(56, 57, 14, 1, INK);
-        p.line(70, 59, 72, 57, INK);
-        armBend(p, x - 14, 56, 104, 54, 84, 52, PAPER);
+        p.rect(62, 60, 34, 5, MID); p.frame(62, 60, 34, 5, INK);
+        p.rect(64, 58, 30, 2, PAPER); p.frame(64, 58, 30, 2, INK);
+        p.rect(70, 42, 18, 17, PAPER); p.frame(70, 42, 18, 17, INK);
+        p.rect(72, 44, 9, 2, DARK);
+        p.rect(72, 48, 14, 1, MID); p.rect(72, 51, 11, 1, MID); p.rect(72, 54, 14, 1, MID);
+        p.rect(72, 57, 14, 1, INK);
+        p.line(86, 59, 88, 57, INK);
+        armBend(p, x - 14, 56, 106, 54, 90, 51, PAPER);
         restArm(p, x + 5, 62);
       } else {
         restArm(p, x - 20, 62); restArm(p, x + 4, 62);
