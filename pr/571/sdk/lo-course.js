@@ -1,4 +1,4 @@
-/* lo-course.js 0.3.0: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
+/* lo-course.js 0.4.0: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
  *
  * Nine parts, one file. The first seven take a course's lesson data in and give plain models out, so the same
  * lesson plays the same way in a test and on the phone; art draws a scene's pictures, and app is the whole phone
@@ -22,6 +22,10 @@
  * gloss). English travel is target "en", gloss "zh", so a lesson's line is {en, zh} and so is its phrase. A course
  * whose target is written in Han characters adds a third line under the two, the reading (pinyin):
  * LoCourse.profiles.zh is target "zh", gloss "en", reading "py", so a line of the Chinese course is {zh, py, en}.
+ * A French course adds profiles.fr (0.4.0): target "fr", gloss "ui" (both glosses, the reader's own one shown), no
+ * reading, so a line is {fr, zh, en}. Its words keep an apostrophe and a hyphen inside (s'il, l'addition,
+ * Excusez-moi, steak-frites) and a mark alone sticks to the word it belongs to ("C'est loin ?" -> "C'est", "loin ?");
+ * accents are kept, so où and ou are different words.
  * The profile says where those texts live in the data and how the target language is cut, compared and joined:
  *
  *   target, gloss    the field names, e.g. "en" / "zh"; gloss "ui" means both, shown in the UI language (0.3.0)
@@ -47,7 +51,8 @@
  *   LoCourse.setup({profile: LoCourse.profiles.en, ext: {pickKey: fn, pickValue: fn}});  // the default: profiles.en and {}
  *   var played = LoCourse.play.start(lesson, picks, seed);
  *
- * LoCourse.profiles.en and LoCourse.profiles.zh are the two profiles; a course in another language adds its own.
+ * LoCourse.profiles.en, LoCourse.profiles.zh and LoCourse.profiles.fr are the profiles; a course in another language
+ * adds its own.
  * `ext` is what one course has that this library must not know:
  *
  *   pickKey(line)             the notebook key a free menu line writes under ("" when the line is not its own),
@@ -87,7 +92,7 @@
  * ES5 on purpose: the file is pasted into an app's script tag with no module loader, like lo-learn and lo-title.
  */
 var LoCourse = (function () {
-  var VERSION = "0.3.0";
+  var VERSION = "0.4.0";
   /* a cutscene's beat: the picture alone, about this long (a tap goes on sooner) */
   var CUT_MS = 2000;
 
@@ -211,7 +216,65 @@ var LoCourse = (function () {
       return words.length ? String(words[0]) : "";
     }
   };
-  var profiles = { en: EN, zh: ZH };
+  /* ---- the French course's profile: target "fr", gloss "ui", no reading ----
+     French words split on whitespace, but a mark on its own is not a word: it sticks to the word it follows
+     ("C'est loin ?" -> "C'est", "loin ?") or to the one after it when it comes first ("« Bonne" -> one word).
+     An apostrophe and a hyphen stay inside a word (s'il, l'addition, Excusez-moi, steak-frites); accents are kept,
+     so où and ou are different words. Tiles join with a space, like English's. */
+  function frLetterOrDigit(ch) { return /[0-9A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153]/.test(ch); }
+  function frWords(text) {
+    var raw = String(text === undefined || text === null ? "" : text).split(/[\s\u00A0\u202F]+/).filter(Boolean);
+    var out = [], i;
+    for (i = 0; i < raw.length; i++) {
+      var t = raw[i], word = false, j;
+      for (j = 0; j < t.length; j++) if (frLetterOrDigit(t.charAt(j))) { word = true; break; }
+      if (word) out.push(t);
+      else if (out.length) out[out.length - 1] += " " + t;
+      else if (i + 1 < raw.length) raw[i + 1] = t + " " + raw[i + 1];
+    }
+    return out;
+  }
+  /* a word without the punctuation and spaces around it (an inner ' and - stay) */
+  function frClean(word) {
+    return String(word === undefined || word === null ? "" : word)
+      .replace(/^[^0-9A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153]+|[^0-9A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153]+$/g, "");
+  }
+  function frNorm(word) { return frClean(word).toLowerCase().replace(/\u2019/g, "'"); }
+  /* a text's key: trimmed, runs of spaces (an ordinary one, U+00A0 or U+202F) folded to one, ’ read as ' */
+  function frTextKey(text) {
+    return String(text === undefined || text === null ? "" : text)
+      .replace(/[\s\u00A0\u202F]+/g, " ").trim().toLowerCase().replace(/\u2019/g, "'");
+  }
+  function frIsWord(w) {
+    var s = frClean(w);
+    if (!/^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153'\-]+$/.test(s)) return false;
+    return s.replace(/[^A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153]/g, "").length >= 2;
+  }
+
+  var FR = {
+    target: "fr",
+    gloss: "ui",
+    reading: "",
+    words: frWords,
+    clean: frClean,
+    norm: frNorm,
+    textKey: frTextKey,
+    readingOf: function () { return ""; },
+    join: function (tokens) { return tokens.join(" "); },
+    wordChar: "A-Za-z0-9'\u2019\\-\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153",
+    isWord: frIsWord,
+    /* a tile word is 2+ characters and not a number, as English's */
+    wordOk: function (w) { return w.length >= 2 && !/^\d/.test(w); },
+    fits: { words: 7, chars: 36, glossBy: { zh: 12, en: 40 } },
+    limits: { hook: 22 },
+    say: { lang: "fr" },
+    /* play's pick fallback: the first word, cleaned and lowercased */
+    first: function (text) {
+      var words = frWords(text);
+      return words.length ? frClean(words[0]).toLowerCase() : "";
+    }
+  };
+  var profiles = { en: EN, zh: ZH, fr: FR };
 
   /* every object of a lesson that carries a `seg` (its words and their readings): the lines and the phrases
      first, in order, then the rest of the lesson walked deep (wrong sentences, oops lines, alts, teach items,
