@@ -4,7 +4,7 @@
   "name": "吉他扫弦课",
   "glyph": "扫",
   "category": "education",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "吉他扫弦课：六章扫弦节奏（稳拍到十六分、三拍子），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。",
   "i18n": {
     "zh": {
