@@ -1,16 +1,17 @@
 /*
- * Lo-PDA Terminal: the command engine (M1).
+ * Lo-PDA Terminal: the command engine (M2).
  *
- * The frozen facade the UI calls. M1's inside is deliberately tiny: trim the line, split it on
- * whitespace (quotes and shell metacharacters are literal), look the command up and run it with the
- * full ctx. M2 replaces this inside with the lexer, parser and executor; the facade, the registry
- * spec, the ctx shape and the UI stay the same.
+ * The frozen facade the UI calls. M2 replaces M1's whitespace split with the real command language:
+ * the line is lexed, parsed into an AST, and executed. The UI, the registry spec, the ctx shape and
+ * this signature do not change.
  *
  *   create({registry, session, fs, sys, tr}) -> {run(line, io), abort(why)}
  *   run(line, io) -> Promise<{code, aborted}>; io = {out:Writer, err:Writer, clear}
  *   Chunk = {kind:"text", text} | {kind:"lines", lines} | {kind:"json", value}
  *
- * Exit codes: 0 ok, 1 a command that threw, 127 no such command, 130 interrupted.
+ * run is lex -> parse -> exec. An empty or all-whitespace line runs nothing and succeeds. A lexer
+ * or parser error is reported through term.err.syntax (wrapped from the internal message) and
+ * returns 2; it never throws at the UI. Exit codes of the language itself are 0/1/2/126/127/130.
  * Copyright (c) 2026 Haowei Wu. MIT License, see LICENSE.
  */
 (function(){
@@ -25,13 +26,6 @@ function makeTr(opts){
   if(lp && typeof lp.tr==="function") return lp.tr;
   return fallbackTr;
 }
-function messageOf(e){
-  if(e==null) return "";
-  if(typeof e==="string") return e;
-  if(e.message!=null) return String(e.message);
-  try{ return String(e); }catch(x){ return "error"; }
-}
-/* an error line is best effort: if the error writer itself is broken, the exit code still stands */
 function writeErr(io, text){
   try{
     if(!io || !io.err || typeof io.err.write!=="function") return Promise.resolve();
@@ -41,87 +35,42 @@ function writeErr(io, text){
 
 function create(opts){
   opts=opts||{};
-  var registry=opts.registry || null;
-  var session=opts.session || {cwd:"/", env:{}, clear:function(){}};
   var tr=makeTr(opts);
-  /* fs and sys are part of the frozen create() contract. M1 runs no filesystem or native command,
-     so every command sees ctx.fs = null and ctx.sys = null; M2 supplies them. */
-  var current=null;
+  var exec=null;
 
-  function signal(){
-    var s={
-      aborted:false,
-      handlers:[],
-      onAbort:function(fn){
-        if(typeof fn!=="function") return;
-        if(s.aborted) fn(); else s.handlers.push(fn);
-      },
-      abort:function(why){
-        if(s.aborted) return;
-        s.aborted=true;
-        s.why=why || "abort";
-        var list=s.handlers;
-        s.handlers=[];
-        list.forEach(function(fn){ try{ fn(); }catch(e){} });
-      }
-    };
-    return s;
+  function executor(){
+    if(exec) return exec;
+    var E=window.LopdaTermExec;
+    if(!E) throw new Error("the terminal executor is not loaded");
+    exec=E.create(opts);
+    return exec;
+  }
+
+  function syntax(io, error){
+    var message=error && error.message ? String(error.message) : "syntax error";
+    return writeErr(io, tr("term.err.syntax",{message:message})+"\n").then(function(){
+      return {code:2, aborted:false};
+    });
   }
 
   function run(line, io){
     var text=String(line==null ? "" : line);
-    var trimmed=text.replace(/^\s+|\s+$/g,"");
-    if(!trimmed) return Promise.resolve({code:0, aborted:false});
+    if(!text.replace(/^\s+|\s+$/g,"")) return Promise.resolve({code:0, aborted:false});
 
-    var sig=signal();
-    current=sig;
-    var argv=trimmed.split(/\s+/);
-    var name=argv[0];
-    var spec=null;
-    try{ spec=registry && typeof registry.get==="function" ? registry.get(name) : null; }catch(e){ spec=null; }
+    var lexer=window.LopdaTermLexer;
+    if(!lexer) throw new Error("the terminal lexer is not loaded");
+    var lexed=lexer.lex(text);
+    if(!lexed || !lexed.ok) return syntax(io, lexed && lexed.error);
 
-    if(!spec){
-      return writeErr(io, tr("term.err.notfound",{name:name})+"\n").then(function(){
-        var aborted=sig.aborted;
-        if(current===sig) current=null;
-        return aborted ? {code:130, aborted:true} : {code:127, aborted:false};
-      });
-    }
+    var parser=window.LopdaTermParser;
+    if(!parser) throw new Error("the terminal parser is not loaded");
+    var parsed=parser.parse(lexed.tokens);
+    if(!parsed || !parsed.ok) return syntax(io, parsed && parsed.error);
 
-    var ctx={
-      session:session,
-      registry:registry,
-      fs:null,
-      stdin:null,
-      stdout:io && io.out,
-      stderr:io && io.err,
-      signal:sig,
-      sys:null
-    };
-
-    var result;
-    try{ result=spec.execute(argv.slice(1), ctx); }
-    catch(e){ result=Promise.reject(e); }
-
-    return Promise.resolve(result).then(function(code){
-      var aborted=sig.aborted;
-      if(current===sig) current=null;
-      if(aborted) return {code:130, aborted:true};
-      return {code:typeof code==="number" ? code : 0, aborted:false};
-    }, function(e){
-      var aborted=sig.aborted;
-      if(aborted){
-        if(current===sig) current=null;
-        return {code:130, aborted:true};
-      }
-      return writeErr(io, tr("term.err.failed",{name:name, message:messageOf(e)})+"\n").then(function(){
-        if(current===sig) current=null;
-        return {code:1, aborted:false};
-      });
-    });
+    return executor().run(parsed.ast, io);
   }
 
-  function abort(why){ if(current) current.abort(why); }
+  function abort(why){ if(exec) exec.abort(why); }
 
   return {run:run, abort:abort};
 }

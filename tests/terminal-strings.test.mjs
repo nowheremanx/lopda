@@ -28,6 +28,9 @@ const REQUIRED = [
   "term.cmd.echo.summary",
   "term.err.notfound",
   "term.err.failed",
+  "term.err.syntax",
+  "term.err.nofs",
+  "term.err.truncated",
   "term.nostore",
 ];
 
@@ -67,6 +70,18 @@ test("the app name and the command summary keys are real text, not the key itsel
       assert.ok(!EMOJI.test(zh.STR[lang][key]), lang + " " + key + " has emoji");
     }
   }
+});
+
+test("the M2 error keys are translated and carry their placeholders", () => {
+  for (const key of ["term.err.syntax", "term.err.nofs", "term.err.truncated"]) {
+    for (const lang of ["zh", "en"]) {
+      const value = zh.STR[lang][key];
+      assert.notEqual(value, key, lang + " " + key + " is translated");
+      assert.ok(!EMOJI.test(value), lang + " " + key + " has emoji");
+    }
+    assert.deepEqual(vars(zh.STR.en[key]).filter((v) => !vars(zh.STR.zh[key]).includes(v)), [], key);
+  }
+  assert.deepEqual(vars(zh.STR.zh["term.err.syntax"]), ["message"], "a syntax error names the reason");
 });
 
 test("no Terminal string is empty or carries emoji", () => {
