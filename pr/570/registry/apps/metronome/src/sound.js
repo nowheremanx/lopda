@@ -1,17 +1,20 @@
-/* 节拍器 / Beat Grid: the app's own soft woodblock, copied from the strum app's click (registry/apps/guitar-strum),
-   not imported. A sine drops a few semitones in 25 ms with a short decay, plus a very short lowpassed noise tick for
-   the wooden attack. No square or sawtooth wave anywhere: docs/decisions.md section 84.
-   Four kinds: strong is the highest and loudest, normal next, weak softer; a subdivision cell is softer, shorter and a
-   little lower, so it reads as "inside the beat". The app's own AudioContext, made on the first tap. It does not follow
-   the runtime's volume, so the levels stay quiet. */
+/* 节拍器 / Beat Grid: the app's own click. 1.0.0 had the strum app's soft woodblock (a sine falling in pitch through a
+   lowpassed tick); on the iPhone the owner found it dull and asked for a standard metronome sound (2026-12-04). So
+   1.1.0 makes the crisp "tock" of an electronic metronome: a high sine with no pitch drop, a faint partial at 2.76
+   times it (the first overtone of a struck wooden bar, which makes it read as wood and not as a beep), a 1 ms attack,
+   a short exponential decay, and a 5 ms band-passed noise burst around 3.5 kHz for the edge of the hit. Still no
+   square or sawtooth wave (docs/decisions.md section 84).
+   Four kinds: strong is a fifth above normal and loudest, normal is the plain beat, weak is normal and softer, a cell
+   inside the beat is lower, softer and shorter, so it reads as "inside the beat". The app's own AudioContext, made on
+   the first tap; it does not follow the runtime's volume. */
 var Sound = (function () {
   "use strict";
   var ctx = null, master = null, noiseBuf = null;
   var KINDS = {
-    strong: { hz: 1175, vol: 0.50, decay: 0.070, tick: 0.060 },
-    normal: { hz: 880,  vol: 0.32, decay: 0.060, tick: 0.040 },
-    weak:   { hz: 660,  vol: 0.17, decay: 0.050, tick: 0.024 },
-    sub:    { hz: 760,  vol: 0.10, decay: 0.035, tick: 0.016 }
+    strong: { hz: 1976, vol: 0.55, decay: 0.045, edge: 0.22 },  /* B6 */
+    normal: { hz: 1319, vol: 0.45, decay: 0.040, edge: 0.18 },  /* E6 */
+    weak:   { hz: 1319, vol: 0.24, decay: 0.032, edge: 0.10 },
+    sub:    { hz: 1047, vol: 0.17, decay: 0.024, edge: 0.07 }   /* C6 */
   };
 
   /* a context the page hid, or Safari interrupted, wakes on resume; anything else is handed back as no context */
@@ -54,37 +57,43 @@ var Sound = (function () {
     return noiseBuf;
   }
 
+  /* one sine voice: a 1 ms attack, then an exponential fall to silence over `decay` */
+  function tone(c, t, hz, vol, decay) {
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(hz, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.001);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.001 + decay);
+    o.connect(g);
+    g.connect(master);
+    o.onended = function () { try { o.disconnect(); g.disconnect(); } catch (e) {} };
+    o.start(t);
+    o.stop(t + decay + 0.02);
+  }
+
   function click(when, kind) {
     var c = ensure();
     if (!c) return false;
     var p = KINDS[kind] || KINDS.normal;
     /* a pump that stalled can ask for a past moment: play it now rather than throw */
     var t = Math.max(when, c.currentTime + 0.001);
-    var o = c.createOscillator(), g = c.createGain();
-    o.type = "sine";
-    o.frequency.setValueAtTime(p.hz, t);
-    o.frequency.exponentialRampToValueAtTime(p.hz * 0.8, t + 0.025);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(p.vol, t + 0.003);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.003 + p.decay);
-    o.connect(g);
-    g.connect(master);
-    o.onended = function () { try { o.disconnect(); g.disconnect(); } catch (e) {} };
-    o.start(t);
-    o.stop(t + p.decay + 0.025);
+    tone(c, t, p.hz, p.vol, p.decay);
+    tone(c, t, p.hz * 2.76, p.vol * 0.18, p.decay * 0.5);
 
-    var src = c.createBufferSource(), lp = c.createBiquadFilter(), ng = c.createGain();
+    var src = c.createBufferSource(), bp = c.createBiquadFilter(), ng = c.createGain();
     src.buffer = noise();
-    lp.type = "lowpass";
-    lp.frequency.value = 1400;
-    lp.Q.value = 0.7;
-    ng.gain.value = p.tick;
-    src.connect(lp);
-    lp.connect(ng);
+    bp.type = "bandpass";
+    bp.frequency.value = 3500;
+    bp.Q.value = 1.2;
+    ng.gain.setValueAtTime(p.edge, t);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.005);
+    src.connect(bp);
+    bp.connect(ng);
     ng.connect(master);
-    src.onended = function () { try { src.disconnect(); lp.disconnect(); ng.disconnect(); } catch (e) {} };
+    src.onended = function () { try { src.disconnect(); bp.disconnect(); ng.disconnect(); } catch (e) {} };
     src.start(t);
-    src.stop(t + 0.02);
+    src.stop(t + 0.008);
     return true;
   }
 

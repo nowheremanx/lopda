@@ -664,7 +664,7 @@
       ],
       "version": "1.9.1",
       "released": "2026-11-27",
-      "updated": "2026-12-03",
+      "updated": "2026-12-04",
       "description": "吉他和弦字典：32 种性质、斜线和弦、变调夹 0-12、全部/爵士指型（Shell、Drop 2/3、Rootless、Triad）、音阶、音色、节拍器练习。",
       "i18n": {
         "zh": {
@@ -681,6 +681,49 @@
       "path": "apps/chord-book/index.html",
       "sha256": "7d9b44627573e301e2c2950fe63c28408ed35a65894d602473010bd6dc234bdc",
       "bytes": 157937
+    },
+    {
+      "spec": "lopda/1",
+      "id": "guitar-strum",
+      "name": "吉他扫弦课",
+      "glyph": "扫",
+      "category": "education",
+      "icon": [
+        "................",
+        "..00000000000...",
+        "..0.........0...",
+        "..0.22222.0.0...",
+        "..0.......0.0...",
+        "..0.22222.0.0...",
+        "..0.......0.0...",
+        "..0.22222.0.0...",
+        "..0.....00000...",
+        "..0.22222.000...",
+        "..0.........0...",
+        "..0.22222...0...",
+        "..0.........0...",
+        "..00000000000...",
+        "................",
+        "................"
+      ],
+      "version": "0.3.2",
+      "released": "2026-12-03",
+      "description": "吉他扫弦课：六章扫弦节奏（稳拍到十六分、三拍子），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。",
+      "i18n": {
+        "zh": {
+          "name": "吉他扫弦课",
+          "description": "吉他扫弦课：六章扫弦节奏（稳拍到十六分、三拍子），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。"
+        },
+        "en": {
+          "name": "Strum",
+          "description": "Strumming, six chapters: play along on your guitar, screen optional, 3 voices."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "path": "apps/guitar-strum/index.html",
+      "sha256": "75d6d6fd0d79f1bef5ace3802785b99c3703aa510e7699a76baa01d5d20ab885",
+      "bytes": 51533
     },
     {
       "spec": "lopda/1",
@@ -706,8 +749,9 @@
         "..011111111110..",
         "................"
       ],
-      "version": "1.0.0",
+      "version": "1.1.0",
       "released": "2026-12-03",
+      "updated": "2026-12-03",
       "description": "每拍分成 1-8 格，每格可开可关：三连音、六连音、切分，一键预设。",
       "i18n": {
         "zh": {
@@ -722,8 +766,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/metronome/index.html",
-      "sha256": "fea5a27e62dac54d3f837c71e4c6e03015c2d7edd5840ac1a969451b36b8cf4a",
-      "bytes": 23230
+      "sha256": "5ae1a8d17882bed77893bf2512ac20f15992053d3026ac6b48dec03c4c2d2949",
+      "bytes": 31867
     },
     {
       "spec": "lopda/1",

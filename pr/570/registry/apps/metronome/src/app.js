@@ -12,9 +12,11 @@
   var state = Beat.fix(Beat.DEFAULT);
   var playing = false, timer = 0, raf = 0, origin = 0, schedTo = 0, q = [];
   var litCell = null, litDot = null;
-  var sheetOpen = false, saveTimer = 0, dirty = false, userChanged = false;
+  var sheetOpen = false, helpOpen = false, dialogOpen = false, dialogSel = 0;
+  var saveTimer = 0, dirty = false, userChanged = false;
   var cellEls = [], dotEls = [];
   var taps = [];
+  var lastKey = 0;
 
   function clock() {
     var t = Sound.now();
@@ -138,13 +140,15 @@
       var step = span / count;
       var ring = Math.max(10, Math.min(22, step * 0.46));
       var hit = Math.max(20, Math.min(44, step * 0.8));
+      /* the top of a cell's tap area may reach into the gap under the accent dot, but not over the dot itself */
+      var minTop = dotCenter + 14;
       var cells = col.querySelectorAll(".cell");
       for (j = 0; j < cells.length; j++) {
         /* the DOM holds cells 1..n-1: cell k sits at k/n of the beat */
         var k = j + 1;
         var want = dotCenter + (k / count) * span;
         var center = want;
-        if (center < hit / 2) center = hit / 2;
+        if (center < minTop + hit / 2) center = minTop + hit / 2;
         if (center > h - hit / 2) center = h - hit / 2;
         cells[j].style.top = (center - hit / 2) + "px";
         cells[j].style.height = hit + "px";
@@ -368,6 +372,84 @@
     sheetOpen = false;
   }
 
+  /* ---- reset: a row at the bottom of the presets sheet, and a two-button confirm ---- */
+  function openDialog() {
+    if (!sheetOpen) return;
+    dialogSel = 0;
+    $("dlgText").textContent = T("回到默认：4 拍、八分、90 BPM？", "Back to the default: 4 beats, eighths, 90 BPM?");
+    $("dlgCancel").textContent = T("取消", "Cancel");
+    $("dlgReset").textContent = T("重置", "Reset");
+    $("dialog").classList.add("open");
+    dialogOpen = true;
+    selectDialog(0);
+  }
+  function selectDialog(which) {
+    dialogSel = which ? 1 : 0;
+    $("dlgCancel").classList.toggle("sel", dialogSel === 0);
+    $("dlgReset").classList.toggle("sel", dialogSel === 1);
+    (dialogSel === 1 ? $("dlgReset") : $("dlgCancel")).focus();
+  }
+  function closeDialog() {
+    $("dialog").classList.remove("open");
+    dialogOpen = false;
+    if (sheetOpen) $("resetBtn").focus();
+  }
+  function doReset() {
+    stop();
+    state = Beat.fix(Beat.DEFAULT);
+    taps = [];
+    userChanged = true;
+    closeDialog();
+    closeSheet();
+    renderGrid();
+    renderBpm();
+    dirty = true;
+    flushSave();
+  }
+
+  /* ---- help: a scrolling page with the words, the keys and the real dot styles ---- */
+  function helpHTML() {
+    var out = [];
+    out.push("<h3>" + T("怎么用", "How it works") + "</h3>");
+    out.push("<p>" + T("每一列是一拍。最上面的大圆点是这一拍本身，也是它的重音：点一下，在强、中、弱、不响之间换。",
+      "Each column is a beat. The big dot at the top is the beat itself and its accent: tap it to cycle strong, normal, weak and silent.") + "</p>");
+    out.push("<p>" + T("下面的圆圈是这一拍里的格子，按时间排下来；点一下把一格打开或关掉。",
+      "The rings below are the cells inside the beat, placed by time; tap one to switch it on or off.") + "</p>");
+    out.push("<p>" + T("列顶的 − 和列底的 + 改这一拍有几格；重音排两边的 − 和 + 改整首有几拍（1-7）。",
+      "− and + on a column change how many cells that beat has; − and + at the ends of the accent row change the beats (1-7).") + "</p>");
+    out.push("<div class=\"legend\">");
+    out.push("<span class=\"lg\"><span class=\"dot acc0\"><i></i></span><small>" + T("强", "Strong") + "</small></span>");
+    out.push("<span class=\"lg\"><span class=\"dot acc1\"><i></i></span><small>" + T("中", "Normal") + "</small></span>");
+    out.push("<span class=\"lg\"><span class=\"dot acc2\"><i></i></span><small>" + T("弱", "Weak") + "</small></span>");
+    out.push("<span class=\"lg\"><span class=\"dot acc3\"><i></i></span><small>" + T("不响", "Silent") + "</small></span>");
+    out.push("<span class=\"lg\"><span class=\"cell on\"><i></i></span><small>" + T("响的格", "On cell") + "</small></span>");
+    out.push("<span class=\"lg\"><span class=\"cell off\"><i></i></span><small>" + T("关的格", "Off cell") + "</small></span>");
+    out.push("</div>");
+    out.push("<h3>" + T("练什么", "What to practise") + "</h3>");
+    out.push("<p>" + T("三连音：每拍 3 格；六连音：6 格；切分：关掉中间的一格；shuffle：三连音关掉中间一格；反拍：把拍点本身设成不响。",
+      "Triplets: 3 cells per beat. Sextuplets: 6. Syncopation: switch off a cell in the middle. Shuffle: triplets with the middle cell off. Off-beats: make the beat dot silent.") + "</p>");
+    out.push("<p>" + T("整拍不响时，细分格照样响。", "When the beat dot is silent, the cells inside still play.") + "</p>");
+    out.push("<h3>" + T("速度", "Tempo") + "</h3>");
+    out.push("<p>" + T("− / + 按住会连续加减；跟着拍子点数字，可以测出速度。",
+      "− / + repeat while held. Tap the number in time to set the tempo.") + "</p>");
+    out.push("<h3>" + T("按键", "Keys") + "</h3>");
+    out.push("<p>" + T("A 开始 / 暂停；左右 ±1；上下 ±5；START 打开预设。",
+      "A start/pause. Left/right ±1. Up/down ±5. START opens presets.") + "</p>");
+    return out.join("");
+  }
+  function openHelp() {
+    if (dialogOpen) return;
+    closeSheet();
+    $("helpBody").innerHTML = helpHTML();
+    $("helpBody").scrollTop = 0;
+    $("helppage").classList.add("open");
+    helpOpen = true;
+  }
+  function closeHelp() {
+    $("helppage").classList.remove("open");
+    helpOpen = false;
+  }
+
   /* ---- keys and the chin buttons ---- */
   function holdRepeat(el, d) {
     var hold = 0, rep = 0;
@@ -392,8 +474,13 @@
 
   function bind() {
     $("go").addEventListener("click", togglePlay);
+    $("helpBtn").addEventListener("click", openHelp);
+    $("helpClose").addEventListener("click", closeHelp);
     $("presets").addEventListener("click", openSheet);
     $("sheetClose").addEventListener("click", closeSheet);
+    $("resetBtn").addEventListener("click", openDialog);
+    $("dlgCancel").addEventListener("click", closeDialog);
+    $("dlgReset").addEventListener("click", doReset);
     $("beatsMinus").addEventListener("click", removeBeat);
     $("beatsPlus").addEventListener("click", addBeat);
     holdRepeat($("bpmMinus"), -1);
@@ -411,6 +498,40 @@
 
     document.addEventListener("keydown", function (e) {
       var k = e.key;
+      if (k === "Enter" || k === "x" || k === "X" || k === "Escape" || k === "z" || k === "Z" ||
+        k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown") {
+        /* the same key can also reach the runtime's key map in the harness: do not run its PAD press too */
+        lastKey = Date.now();
+      }
+      if (dialogOpen) {
+        if (k === "Enter" || k === "x" || k === "X") {
+          e.preventDefault();
+          if (dialogSel === 1) doReset(); else closeDialog();
+        } else if (k === "Escape" || k === "z" || k === "Z") {
+          e.preventDefault();
+          closeDialog();
+        } else if (k === "ArrowLeft" || k === "ArrowUp") {
+          e.preventDefault();
+          selectDialog(0);
+        } else if (k === "ArrowRight" || k === "ArrowDown") {
+          e.preventDefault();
+          selectDialog(1);
+        }
+        return;
+      }
+      if (helpOpen) {
+        if (k === "Escape" || k === "z" || k === "Z") {
+          e.preventDefault();
+          closeHelp();
+        } else if (k === "ArrowDown") {
+          e.preventDefault();
+          $("helpBody").scrollTop += 40;
+        } else if (k === "ArrowUp") {
+          e.preventDefault();
+          $("helpBody").scrollTop -= 40;
+        }
+        return;
+      }
       if (sheetOpen) {
         if (k === "Enter" || k === "x" || k === "X" || k === "Escape" || k === "z" || k === "Z") {
           e.preventDefault();
@@ -438,6 +559,26 @@
 
     if (typeof PAD.on === "function") {
       PAD.on("press", function (b) {
+        /* a key event already handled by the app above must not act again through the runtime's key map */
+        if (Date.now() - lastKey < 120) return;
+        if (dialogOpen) {
+          if (b === "a") {
+            if (dialogSel === 1) doReset(); else closeDialog();
+          } else if (b === "b") {
+            closeDialog();
+          } else if (b === "left" || b === "up") {
+            selectDialog(0);
+          } else if (b === "right" || b === "down") {
+            selectDialog(1);
+          }
+          return;
+        }
+        if (helpOpen) {
+          if (b === "b") closeHelp();
+          else if (b === "up") $("helpBody").scrollTop -= 40;
+          else if (b === "down") $("helpBody").scrollTop += 40;
+          return;
+        }
         if (sheetOpen) {
           if (b === "b" || b === "start") closeSheet();
           return;
@@ -450,8 +591,13 @@
         else if (b === "start") openSheet();
       });
       PAD.on("back", function () {
-        if (sheetOpen) closeSheet();
+        if (dialogOpen) closeDialog();
+        else if (helpOpen) closeHelp();
+        else if (sheetOpen) closeSheet();
         else if (typeof PAD.exit === "function") PAD.exit();
+      });
+      PAD.on("help", function () {
+        if (!dialogOpen) openHelp();
       });
     }
 
@@ -469,6 +615,7 @@
 
   function init() {
     $("title").textContent = T("节拍器", "Beat Grid");
+    $("helpBtn").textContent = T("说明", "Help");
     $("presets").textContent = T("预设", "Presets");
     $("beatsMinus").textContent = "\u2212";
     $("beatsPlus").textContent = "+";
@@ -476,6 +623,9 @@
     $("beatsPlus").setAttribute("aria-label", T("多一拍", "More beats"));
     $("sheetTitle").textContent = T("预设", "Presets");
     $("sheetClose").textContent = T("关闭", "Close");
+    $("resetBtn").textContent = T("重置", "Reset");
+    $("helpTitle").textContent = T("说明", "Help");
+    $("helpClose").textContent = T("关闭", "Close");
     $("bpmMinus").textContent = "\u2212";
     $("bpmPlus").textContent = "+";
     bind();
