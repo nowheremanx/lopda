@@ -61,3 +61,7 @@ english-travel and chinese-travel, compare: 0 differences.
 ## Mac safety
 Node tests with `--max-old-space-size=2048` and a hard timeout of about 120 s each, never in the background.
 Never the full `node --test` (CI runs it). Commit after each part; Claude pushes.
+
+## Numbers taken elsewhere (12-04)
+French PR #571 has runtime 1.10.0 and decisions.md §94. This work changes no runtime; if it adds a decisions
+section, use §95 (whoever merges second renumbers).
