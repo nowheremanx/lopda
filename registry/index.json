@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-03",
+  "generated": "2026-12-04",
   "apps": [
     {
       "spec": "lopda/1",
@@ -681,6 +681,49 @@
       "path": "apps/chord-book/index.html",
       "sha256": "8ffa22421a90aeb83ac67121aeecf31b07e37f2a1501bbe1773d71a91c7b074d",
       "bytes": 154669
+    },
+    {
+      "spec": "lopda/1",
+      "id": "metronome",
+      "name": "节拍器",
+      "glyph": "拍",
+      "category": "productivity",
+      "icon": [
+        "................",
+        "................",
+        ".......00.......",
+        "......0110......",
+        "......0110......",
+        ".....031130.....",
+        ".....031130.....",
+        "....03311330....",
+        "....03311330....",
+        "...0330003330...",
+        "...0330003330...",
+        "..033331133330..",
+        "..033331133330..",
+        "..000000000000..",
+        "..011111111110..",
+        "................"
+      ],
+      "version": "1.0.0",
+      "released": "2026-12-03",
+      "description": "每拍分成 1-8 格，每格可开可关：三连音、六连音、切分，一键预设。",
+      "i18n": {
+        "zh": {
+          "name": "节拍器",
+          "description": "每拍分成 1-8 格，每格可开可关：三连音、六连音、切分，一键预设。"
+        },
+        "en": {
+          "name": "BeatGrid",
+          "description": "Each beat splits into 1-8 on/off cells: triplets, sextuplets, syncopation."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "path": "apps/metronome/index.html",
+      "sha256": "fea5a27e62dac54d3f837c71e4c6e03015c2d7edd5840ac1a969451b36b8cf4a",
+      "bytes": 23230
     },
     {
       "spec": "lopda/1",
