@@ -407,7 +407,8 @@
     flushSave();
   }
 
-  /* ---- help: a scrolling page with the words, the keys and the real dot styles ---- */
+  /* ---- help: a scrolling page with the words, the keys and the real dot styles. It opens only from the runtime's
+     menu (PAD.on("help")), not from a button of our own: the screen stays the instrument (owner, 2026-12-04). ---- */
   function helpHTML() {
     var out = [];
     out.push("<h3>" + T("怎么用", "How it works") + "</h3>");
@@ -474,7 +475,6 @@
 
   function bind() {
     $("go").addEventListener("click", togglePlay);
-    $("helpBtn").addEventListener("click", openHelp);
     $("helpClose").addEventListener("click", closeHelp);
     $("presets").addEventListener("click", openSheet);
     $("sheetClose").addEventListener("click", closeSheet);
@@ -615,7 +615,6 @@
 
   function init() {
     $("title").textContent = T("节拍器", "Beat Grid");
-    $("helpBtn").textContent = T("说明", "Help");
     $("presets").textContent = T("预设", "Presets");
     $("beatsMinus").textContent = "\u2212";
     $("beatsPlus").textContent = "+";
