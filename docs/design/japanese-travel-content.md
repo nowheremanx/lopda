@@ -179,3 +179,351 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
    来源 https://www.japan.travel/en/plan/tipping-in-japan/
 3. 日语的长音很重要：ビール（啤酒）和 ビル（大楼）只差一个长音。`待查来源`（同 0-1 的 Japanese phonology 可以用）
 4. 菜单上的价钱一般已经含税。`待查来源`（日本 2021 年起要求标含税价，找国税厅的英文页）
+
+---
+
+以下 1-3、5、6 单元，2026-12-04 Claude 写（owner 同日确认了大纲）。格式同上。
+
+## 1 单元：落地
+
+### 1-1 入境 · 场景：机场入境柜台，审查官
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 审查官 | パスポートをお願いします。 | Pasupōto o onegai shimasu. | 请出示护照。 | Passport, please. | |
+| 你 | はい、どうぞ。 | Hai, dōzo. | 给您。 | Here you go. | 空：どうぞ |
+| 审查官 | 入国の目的は？ | Nyūkoku no mokuteki wa? | 入境目的是？ | Purpose of your visit? | |
+| 你 | 観光です。 | Kankō desu. | 观光。 | Sightseeing. | 空：観光；错：仕事です。 Shigoto desu. 工作。/ Work. → 审查官：仕事？ビザはありますか？ Shigoto? Biza wa arimasu ka? 工作？有签证吗？/ Work? Do you have a visa? |
+| 审查官 | 何日間いますか？ | Nannichikan imasu ka? | 待几天？ | How many days are you staying? | |
+| 你 | 五日間です。 | Itsukakan desu. | 五天。 | Five days. | 空：五日間；错：五年です。 Gonen desu. 五年。/ Five years. → 审查官：五年？！ Gonen?! 五年？！/ Five years?! |
+| 审查官 | どこに泊まりますか？ | Doko ni tomarimasu ka? | 住在哪儿？ | Where are you staying? | |
+| 你 | 浅草のホテルです。 | Asakusa no hoteru desu. | 浅草的酒店。 | A hotel in Asakusa. | |
+| 审查官 | はい。ようこそ日本へ。 | Hai. Yōkoso Nihon e. | 好了。欢迎来到日本。 | All set. Welcome to Japan. | 动作：盖章，递回护照 |
+
+热身教卡：パスポート pasupōto 护照 passport · 観光 kankō 观光 sightseeing（hook zh `像"抗口"` en `like "kahn-koh"`）·
+五日間 itsukakan 五天 five days · ホテル hoteru 酒店 hotel · 泊まる tomaru 住（一晚）stay the night · 仕事 shigoto 工作 work
+
+小知识：
+1. 2024 年访日游客 3,687 万人次，创历史新高。EN: Japan had a record 36.87 million visitors in 2024.
+   来源 https://www.jnto.go.jp/news/press/20250115_monthly.html
+2. 天数的说法不规则：二日 futsuka、三日 mikka、五日 itsuka，和数东西的 一つ二つ 一样，要单独记。`待查来源`
+
+### 1-2 买 IC 卡，问去浅草的车 · 场景：机场车站的窗口，站务员
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 你 | IC カードを買いたいです。 | Aishī kādo o kaitai desu. | 我想买 IC 卡。 | I'd like to buy an IC card. | 空：買いたい |
+| 站务员 | はい。いくらチャージしますか？ | Hai. Ikura chāji shimasu ka? | 好的。充多少钱？ | Sure. How much to load? | |
+| 你 | 二千円お願いします。 | Nisen en onegai shimasu. | 充两千日元。 | 2,000 yen, please. | 选 charge：换 三千円お願いします。 Sanzen en onegai shimasu. 充三千日元。/ 3,000 yen, please.；错：二千人お願いします。 Nisen nin onegai shimasu. 两千个人。/ 2,000 people, please. → 站务员：二千人？……二千円ですね。 Nisen nin? ... Nisen en desu ne. 两千个人？……是两千日元吧。/ 2,000 people? ...You mean 2,000 yen. |
+| 站务员 | はい、どうぞ。 | Hai, dōzo. | 好了，给您。 | Here you go. | 动作：递卡 |
+| 你 | 浅草に行きたいです。 | Asakusa ni ikitai desu. | 我想去浅草。 | I want to go to Asakusa. | 空：行きたい；错：浅草に来たいです。 Asakusa ni kitai desu. 我想来浅草。/ I want to come to Asakusa. → 站务员：来たい？……行きたい、ですね。 Kitai? ... Ikitai, desu ne. 想来？……是想去吧。/ Come? ...You mean go. |
+| 站务员 | 一番線の電車です。 | Ichibansen no densha desu. | 坐 1 号站台的车。 | The train on platform 1. | |
+| 站务员 | 乗り換えはありません。 | Norikae wa arimasen. | 不用换乘。 | No transfers. | `待查`：机场选羽田，京急有直通浅草的车（不是每班都直通），课里不提线路名 |
+| 你 | 乗り換えなしですね。 | Norikae nashi desu ne. | 不用换乘，对吧。 | No transfers, right? | 空：乗り換え |
+| 站务员 | はい、そうです。 | Hai, sō desu. | 对，是的。 | Yes, that's right. | |
+
+热身教卡：IC カード aishī kādo IC 卡 IC card · チャージ chāji 充值 top up · 買いたい kaitai 想买 want to buy ·
+行きたい ikitai 想去 want to go · 番線 bansen 号站台 platform · 乗り換え norikae 换乘 transfer（hook zh `像"挪里卡诶"` en `like "no-ree-kah-eh"`）
+
+小知识：
+1. IC 卡充了钱，坐电车、坐公交都能刷，很多便利店也能用它付钱。`待查来源`（JNTO 的 IC 卡页面）
+2. 想做的事说"〜たいです"：行きたいです（想去）、買いたいです（想买）。`待查来源`
+
+### 1-3 出租车去酒店 · 场景：出租车里，司机
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 司机 | どちらまで？ | Dochira made? | 去哪儿？ | Where to? | 动作：后门自己打开 |
+| 你 | このホテルまでお願いします。 | Kono hoteru made onegai shimasu. | 请到这家酒店。 | To this hotel, please. | 空：まで；动作：给司机看手机上的地址；错：このホテルをお願いします。 Kono hoteru o onegai shimasu. 我要这家酒店。/ I'd like this hotel. → 司机：ホテルを？……買うんですか？ Hoteru o? ... Kaun desu ka? 要这家酒店？……您要买下来？/ The hotel? ...You're buying it? |
+| 司机 | はい。シートベルトをお願いします。 | Hai. Shītoberuto o onegai shimasu. | 好。请系安全带。 | Okay. Seat belt, please. | |
+| 司机 | 着きました。三千二百円です。 | Tsukimashita. Sanzen nihyaku en desu. | 到了。三千二百日元。 | We're here. 3,200 yen. | |
+| 你 | カードで払えますか？ | Kādo de haraemasu ka? | 能刷卡吗？ | Can I pay by card? | 空：払えます |
+| 司机 | はい、大丈夫です。 | Hai, daijōbu desu. | 可以，没问题。 | Yes, that's fine. | |
+| 你 | ありがとうございました。 | Arigatō gozaimashita. | 谢谢您。 | Thank you. | 错：これ、チップです！ Kore, chippu desu! 这是小费！/ Here's a tip! → 司机：いえいえ、チップはいりませんよ！ Ie ie, chippu wa irimasen yo! 不不，小费不用的！/ No, no, no tip needed! |
+| 司机 | ドアが開きます。お気をつけて。 | Doa ga akimasu. Oki o tsukete. | 门要开了。慢走。 | The door's opening. Take care. | 动作：后门自己打开 |
+
+热身教卡：どちらまで dochira made 去哪儿 where to · まで made 到 to, as far as · 払う harau 付钱 pay ·
+着きました tsukimashita 到了 we're here · ドア doa 门 door · チップ chippu 小费 tip
+
+小知识：
+1. 出租车的门自己开关，上下车别自己拉。EN: Taxi doors open and close by themselves; don't touch them.
+   来源 https://www.japan.travel/en/plan/getting-around/taxis
+2. 司机不要小费；大城市的出租车一般能刷卡，乡下可能只收现金。EN: Drivers don't take tips; city taxis usually take cards, country ones may not.
+   来源同上
+
+## 2 单元：出行
+
+### 2-1 地铁换乘 · 场景：浅草站的站台，站员
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 你 | すみません、新宿に行きたいです。 | Sumimasen, Shinjuku ni ikitai desu. | 不好意思，我想去新宿。 | Excuse me, I want to go to Shinjuku. | 空：新宿 |
+| 站员 | 赤坂見附で乗り換えです。 | Akasaka-mitsuke de norikae desu. | 在赤坂见附换乘。 | Change at Akasaka-mitsuke. | 银座线到赤坂见附，同站台换丸之内线去新宿（`待审`：东京地铁官网核对） |
+| 你 | もう一度お願いします。 | Mō ichido onegai shimasu. | 请再说一遍。 | Once more, please. | 空：もう一度；错：もう一つお願いします。 Mō hitotsu onegai shimasu. 再来一个。/ One more, please. → 站员：もう一つ？……あ、もう一度ですね。 Mō hitotsu? ... A, mō ichido desu ne. 再来一个？……哦，是再说一遍吧。/ One more? ...Oh, say it again. |
+| 站员 | あかさか、みつけ、です。 | Akasaka, mitsuke, desu. | 赤坂——见附。 | Aka-saka, mi-tsuke. | 动作：放慢说 |
+| 你 | 新宿まで何分ですか？ | Shinjuku made nanpun desu ka? | 到新宿要几分钟？ | How many minutes to Shinjuku? | 空：何分；错：新宿まで何円ですか？ Shinjuku made nan'en desu ka? 到新宿几日元？/ How many yen to Shinjuku? → 站员：お金ですか？IC カードで大丈夫ですよ。 Okane desu ka? Aishī kādo de daijōbu desu yo. 问钱吗？刷 IC 卡就行。/ The fare? Your IC card covers it. |
+| 站员 | 三十分ぐらいです。 | Sanjuppun gurai desu. | 三十分钟左右。 | About 30 minutes. | |
+| 你 | わかりました。ありがとうございます！ | Wakarimashita. Arigatō gozaimasu! | 明白了。谢谢！ | Got it. Thank you! | |
+
+热身教卡：乗り換え norikae 换乘 transfer · もう一度 mō ichido 再一次 once more（hook zh `像"某一七都"` en `like "moh ee-chee-doh"`）·
+何分 nanpun 几分钟 how many minutes · 電車 densha 电车 train · 〜線 sen 〜线 line · わかりました wakarimashita 明白了 got it
+
+小知识：
+1. 电车里不打电话，说话小声，耳机音量放低。EN: On trains, no phone calls; keep your voice and your headphones low.
+   来源 https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/
+2. 听不清就说 もう一度お願いします，日本人会放慢再说一遍。`待查来源`
+
+### 2-2 问路去浅草寺 · 场景：雷门前，一位路人
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 你 | すみません、浅草寺はどちらですか？ | Sumimasen, Sensōji wa dochira desu ka? | 不好意思，浅草寺往哪边走？ | Excuse me, which way is Sensoji? | 空：どちら；错：浅草寺はどなたですか？ Sensōji wa donata desu ka? 浅草寺是哪位？/ Who is Sensoji? → 路人：どなた？お寺ですよ！ Donata? Otera desu yo! 哪位？是座寺呀！/ Who? It's a temple! |
+| 路人 | この門をくぐって、まっすぐです。 | Kono mon o kugutte, massugu desu. | 穿过这个门，一直往前。 | Through this gate, straight on. | |
+| 你 | まっすぐですね。 | Massugu desu ne. | 一直走，对吧。 | Straight ahead, right? | 空：まっすぐ；错：右ですね。 Migi desu ne. 往右，对吧。/ Right, then? → 路人：いいえ、まっすぐ！ Iie, massugu! 不，一直走！/ No, straight! |
+| 路人 | はい。両側にお店がたくさんありますよ。 | Hai. Ryōgawa ni omise ga takusan arimasu yo. | 对。两边有好多小店哦。 | Yes. Lots of shops on both sides. | |
+| 你 | 歩いて何分ですか？ | Aruite nanpun desu ka? | 走路要几分钟？ | How long on foot? | 空：歩いて |
+| 路人 | 五分ぐらいです。 | Gofun gurai desu. | 五分钟左右。 | About five minutes. | |
+| 你 | ありがとうございます！ | Arigatō gozaimasu! | 谢谢！ | Thank you! | |
+| 路人 | いいえ。楽しんでくださいね！ | Iie. Tanoshinde kudasai ne! | 不客气。玩得开心！ | No problem. Have fun! | |
+
+热身教卡：どちら dochira 哪边 which way · まっすぐ massugu 一直往前 straight on（hook zh `像"马苏古"` en `like "mahs-SOO-goo"`）·
+右 migi 右 right · 左 hidari 左 left · 歩いて aruite 走路 on foot · お寺 otera 寺庙 temple
+
+小知识：
+1. 浅草寺是东京最古老的寺院。EN: Sensoji is the oldest temple in Tokyo.
+   来源 https://www.senso-ji.jp/english/
+2. 问路时说 どちらですか（往哪边）比 どこですか（在哪儿）更客气。`待查来源`
+
+### 2-3 新干线去京都 · 场景：东京站售票处，站务员
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 站务员 | 次の方、どうぞ。 | Tsugi no kata, dōzo. | 下一位，请。 | Next, please. | |
+| 你 | 京都まで、大人一枚お願いします。 | Kyōto made, otona ichimai onegai shimasu. | 到京都，一张成人票。 | One adult to Kyoto, please. | 空：一枚；错：京都まで、子供一枚お願いします。 Kyōto made, kodomo ichimai onegai shimasu. 到京都，一张儿童票。/ One child to Kyoto, please. → 站务员：子供……ですか？ Kodomo... desu ka? 儿童……票？/ A child... ticket? |
+| 站务员 | 指定席ですか、自由席ですか？ | Shiteiseki desu ka, jiyūseki desu ka? | 对号座还是自由座？ | Reserved or non-reserved? | |
+| 你 | 指定席でお願いします。 | Shiteiseki de onegai shimasu. | 要对号座。 | Reserved, please. | 选 seat：换 自由席でお願いします。 Jiyūseki de onegai shimasu. 要自由座。/ Non-reserved, please. |
+| 站务员 | 窓側と通路側、どちらがいいですか？ | Madogawa to tsūrogawa, dochira ga ii desu ka? | 靠窗还是靠过道？ | Window or aisle? | 选了自由座时这一句和下一句跳过（`待定`：看 lo-course 能不能按选项跳行；不能就只留对号座） |
+| 你 | 窓側をお願いします。 | Madogawa o onegai shimasu. | 要靠窗的。 | Window, please. | 选 side：换 通路側をお願いします。 Tsūrogawa o onegai shimasu. 要靠过道的。/ Aisle, please. |
+| 你 | 富士山は見えますか？ | Fujisan wa miemasu ka? | 能看到富士山吗？ | Can I see Mt Fuji? | 空：見えます |
+| 站务员 | 晴れたら、右側に見えますよ。 | Haretara, migigawa ni miemasu yo. | 天晴的话，在右边能看到。 | If it's clear, on the right. | `待查`：东京往京都方向富士山在右侧 |
+| 你 | やった！ありがとうございます！ | Yatta! Arigatō gozaimasu! | 太好了！谢谢！ | Yay! Thank you! | |
+
+热身教卡：指定席 shiteiseki 对号座 reserved seat（hook zh `像"西忒一塞key"`）· 自由席 jiyūseki 自由座 non-reserved seat ·
+窓側 madogawa 靠窗 window side · 通路側 tsūrogawa 靠过道 aisle side · 大人 otona 成人 adult · 一枚 ichimai 一张 one (ticket)
+
+小知识：
+1. 新干线有自由座、对号座和更贵的绿色车厢（Green Car）；有的车次只有对号座。EN: Shinkansen have non-reserved, reserved and Green Car seats; some trains are reserved only.
+   来源 https://www.japan.travel/en/plan/getting-around/shinkansen
+2. 车票、纸张这种薄的东西用"枚"数：一枚、二枚。`待查来源`
+
+## 3 单元：住
+
+### 3-1 入住 · 场景：东京的酒店前台
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 前台 | いらっしゃいませ。 | Irasshaimase. | 欢迎光临。 | Welcome. | |
+| 你 | チェックインお願いします。 | Chekkuin onegai shimasu. | 我办入住。 | Check-in, please. | 空：チェックイン |
+| 前台 | ご予約のお名前は？ | Goyoyaku no onamae wa? | 预订的名字是？ | The name on the reservation? | |
+| 你 | 名前はこれです。 | Namae wa kore desu. | 名字是这个。 | Here's my name. | 动作：给前台看手机上的预订；空：名前 |
+| 前台 | 三泊ですね。パスポートを拝見します。 | Sanpaku desu ne. Pasupōto o haiken shimasu. | 住三晚对吧。请让我看一下护照。 | Three nights. May I see your passport? | |
+| 你 | はい、どうぞ。 | Hai, dōzo. | 给您。 | Here you go. | |
+| 前台 | コピーを取らせていただきます。 | Kopī o torasete itadakimasu. | 我复印一下。 | I'll make a copy. | |
+| 你 | 朝ごはんは何時からですか？ | Asagohan wa nanji kara desu ka? | 早饭几点开始？ | What time does breakfast start? | 空：何時；错：见表下的备注 |
+| 前台 | 七時から十時までです。 | Shichiji kara jūji made desu. | 七点到十点。 | From 7 to 10. | |
+| 前台 | お部屋は八階です。ごゆっくりどうぞ。 | Oheya wa hachikai desu. Goyukkuri dōzo. | 房间在八楼。请好好休息。 | Your room is on the 8th floor. Enjoy your stay. | |
+
+备注：朝ごはん那句的 `wrong` 用 朝ごはんは何歳からですか？ Asagohan wa nansai kara desu ka? 早饭几岁开始？/ Breakfast from what age? →
+前台：何歳？……何時、ですね。七時からです。 Nansai? ... Nanji, desu ne. Shichiji kara desu. 几岁？……是几点吧。七点开始。/ What age? ...You mean what time. From seven.
+（何時 nanji 和 何歳 nansai 只差一个音，0-2 已经出现过 何歳，这里是回扣）
+
+热身教卡：チェックイン chekkuin 办入住 check-in · 予約 yoyaku 预订 reservation（hook zh `像"哟呀库"`）· 名前 namae 名字 name ·
+何時 nanji 几点 what time · 朝ごはん asagohan 早饭 breakfast · 〜階 kai 〜楼 floor
+
+小知识：
+1. 在日本没有住址的外国人入住时，酒店要看护照并复印，这是政府的规定。EN: Hotels must see and copy a foreign guest's passport; it's the law.
+   来源 https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/0000130600_00001.html
+2. "〜から〜まで"＝从……到……：七時から十時まで。`待查来源`
+
+### 3-2 前台：Wi-Fi、寄存行李 · 场景：退房那天的前台
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 你 | すみません、Wi-Fi のパスワードは？ | Sumimasen, waifai no pasuwādo wa? | 不好意思，Wi-Fi 密码是？ | Excuse me, the Wi-Fi password? | 空：パスワード；seg 里 Wi-Fi 读 waifai（工具要允许这个拉丁词） |
+| 前台 | こちらです。 | Kochira desu. | 在这里。 | Here it is. | 动作：递一张小卡片 |
+| 你 | 荷物を預けてもいいですか？ | Nimotsu o azukete mo ii desu ka? | 可以寄存行李吗？ | Can I leave my luggage? | 空：預けて；错：荷物を開けてもいいですか？ Nimotsu o akete mo ii desu ka? 可以打开行李吗？/ Can I open my luggage? → 前台：え、ここで開けるんですか？ E, koko de akerun desu ka? 啊？在这儿打开？/ Huh? Open it here? |
+| 前台 | はい。何時ごろ戻りますか？ | Hai. Nanji goro modorimasu ka? | 可以。大概几点回来？ | Sure. About what time will you be back? | |
+| 你 | 五時ごろです。 | Goji goro desu. | 五点左右。 | Around five. | 空：ごろ |
+| 前台 | こちらが番号札です。 | Kochira ga bangōfuda desu. | 这是号码牌。 | Here's your claim tag. | 动作：递号码牌 |
+| 你 | あと、ゴミはどこに捨てますか？ | Ato, gomi wa doko ni sutemasu ka? | 还有，垃圾扔哪儿？ | Also, where do I throw away trash? | 空：ゴミ |
+| 前台 | こちらでお預かりしますよ。 | Kochira de oazukari shimasu yo. | 交给我们就行。 | We'll take it here. | `待审`：前台收垃圾的说法 |
+| 你 | 助かります！ | Tasukarimasu! | 帮大忙了！ | That's a big help! | |
+
+热身教卡：パスワード pasuwādo 密码 password · 荷物 nimotsu 行李 luggage · 預ける azukeru 寄存 leave with someone（hook zh `像"阿祖开路"` en `like "ah-zoo-keh-roo"`）·
+〜ごろ goro 左右 around (a time) · ゴミ gomi 垃圾 trash · 番号札 bangōfuda 号码牌 claim tag
+
+小知识：
+1. 日本街上的垃圾桶很少，找不到就把垃圾带回酒店。EN: Bins are rare in Japan; take your trash back with you.
+   来源 https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/
+2. 退房后很多酒店可以免费帮你寄存行李到当天晚些时候。`待查来源`，查不到就删
+
+### 3-3 日式旅馆和温泉 · 场景：京都的旅馆门口，老板娘
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 老板娘 | ようこそお越しくださいました。 | Yōkoso okoshi kudasaimashita. | 欢迎您远道而来。 | Welcome, thank you for coming. | |
+| 你 | 靴はここで脱ぎますか？ | Kutsu wa koko de nugimasu ka? | 鞋在这里脱吗？ | Do I take my shoes off here? | 空：脱ぎます；错：服はここで脱ぎますか？ Fuku wa koko de nugimasu ka? 衣服在这里脱吗？/ Do I take my clothes off here? → 老板娘：ふ、服は……お風呂でどうぞ！ Fu, fuku wa... ofuro de dōzo! 衣、衣服……请到浴室再脱！/ C-clothes... in the bath, please! |
+| 老板娘 | はい。スリッパをどうぞ。 | Hai. Surippa o dōzo. | 是的。请穿拖鞋。 | Yes. Here are slippers. | |
+| 你 | 夕食は何時ですか？ | Yūshoku wa nanji desu ka? | 晚饭几点？ | What time is dinner? | 空：夕食 |
+| 老板娘 | 六時半です。お部屋にお持ちします。 | Rokuji han desu. Oheya ni omochi shimasu. | 六点半，送到房间。 | 6:30. We'll bring it to your room. | |
+| 你 | お風呂は何時までですか？ | Ofuro wa nanji made desu ka? | 浴池开到几点？ | Until when is the bath open? | 空：まで |
+| 老板娘 | 夜十一時までです。浴衣でどうぞ。 | Yoru jūichiji made desu. Yukata de dōzo. | 到晚上十一点。可以穿浴衣去。 | Until 11 pm. Go in your yukata. | |
+| 你 | 水着はいりますか？ | Mizugi wa irimasu ka? | 要穿泳衣吗？ | Do I need a swimsuit? | |
+| 老板娘 | いいえ、水着は着ません。 | Iie, mizugi wa kimasen. | 不用，不穿泳衣。 | No, no swimsuits. | |
+| 老板娘 | 先に体を洗ってくださいね。 | Saki ni karada o aratte kudasai ne. | 请先把身体洗干净哦。 | Please wash before you get in. | |
+| 你 | わかりました！ | Wakarimashita! | 明白了！ | Got it! | |
+
+热身教卡：靴 kutsu 鞋 shoes · 脱ぐ nugu 脱 take off · スリッパ surippa 拖鞋 slippers · 夕食 yūshoku 晚饭 dinner ·
+お風呂 ofuro 浴池 bath · 浴衣 yukata 浴衣 cotton robe · 水着 mizugi 泳衣 swimsuit
+
+小知识：
+1. 日式旅馆、一些寺庙和餐厅进门要脱鞋。EN: Take your shoes off at traditional inns, some temples and restaurants.
+   来源 https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/
+2. 泡温泉前先洗干净身体，池子里不穿泳衣。EN: Wash before getting into the bath; no swimsuits.
+   来源同上（`待审`：这一段是那页的后半，抓取工具只给了摘要，人工再看一遍原文）
+
+## 5 单元：买
+
+### 5-1 药妆店退税 · 场景：药妆店收银台，店员
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 你 | これ、免税できますか？ | Kore, menzei dekimasu ka? | 这些能免税吗？ | Can I get these tax-free? | 空：免税；错：これ、無料できますか？ Kore, muryō dekimasu ka? 这些能免费吗？/ Can I get these for free? → 店员：無料？……免税ですね！ Muryō? ... Menzei desu ne! 免费？……是免税吧！/ Free? ...You mean tax-free! |
+| 店员 | はい、五千円以上なら大丈夫です。 | Hai, gosen en ijō nara daijōbu desu. | 可以，满五千日元就行。 | Yes, from 5,000 yen. | |
+| 你 | 全部でいくらですか？ | Zenbu de ikura desu ka? | 一共多少钱？ | How much altogether? | 空：全部で |
+| 店员 | 税抜きで五千四百円です。 | Zeinuki de gosen yonhyaku en desu. | 不含税五千四百日元。 | 5,400 yen before tax. | |
+| 店员 | パスポートをお願いします。 | Pasupōto o onegai shimasu. | 请出示护照。 | Your passport, please. | |
+| 你 | はい、どうぞ。 | Hai, dōzo. | 给您。 | Here you go. | |
+| 店员 | お支払いは税込みで五千九百四十円です。 | Oshiharai wa zeikomi de gosen kyūhyaku yonjū en desu. | 含税付五千九百四十日元。 | You pay 5,940 yen with tax. | 5400 × 1.1 = 5940 |
+| 店员 | 税金は空港で手続きしてください。 | Zeikin wa kūkō de tetsuzuki shite kudasai. | 税到机场办手续退。 | Claim the tax back at the airport. | |
+| 你 | 空港で、ですね。わかりました。 | Kūkō de, desu ne. Wakarimashita. | 在机场，对吧。明白了。 | At the airport. Got it. | 空：空港 |
+
+热身教卡：免税 menzei 免税 tax-free · 税込み zeikomi 含税 tax included · 税抜き zeinuki 不含税 before tax ·
+以上 ijō 以上 or more · 空港 kūkō 机场 airport · 手続き tetsuzuki 手续 paperwork
+
+小知识：
+1. 2026 年 11 月起：在店里先付含税价；同一家店同一天买满 5,000 日元（税前）才可以；离境时把东西带到机场，在退税终端刷护照，然后按店里说的方式拿回税钱。
+   EN: Since November 2026 you pay the tax in the shop (5,000 yen or more before tax, one shop, one day); at the airport you scan your passport at a tax-free kiosk with the goods, then get the tax back the way the shop told you.
+   来源 https://www.mlit.go.jp/kankocho/tax-free/page01_000001_00028.html
+2. 退税的东西不能先托运，要随身带到终端；在日本吃掉用掉的不退。EN: Carry the goods to the kiosk, don't check them in; anything used up in Japan isn't refunded.
+   来源同上
+
+### 5-2 纪念品，包成礼物 · 场景：纪念品店，店员
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 店员 | いらっしゃいませ。 | Irasshaimase. | 欢迎光临。 | Welcome. | |
+| 你 | これを三つください。 | Kore o mittsu kudasai. | 这个要三个。 | Three of these, please. | 空：三つ；错：これを三回ください。 Kore o sankai kudasai. 这个给我三次。/ This, three times, please. → 店员：三回？……三つですね！ Sankai? ... Mittsu desu ne! 三次？……是三个吧！/ Three times? ...You mean three! |
+| 店员 | プレゼント用ですか？ | Purezento-yō desu ka? | 是送人的吗？ | Are they gifts? | |
+| 你 | はい、別々に包んでください。 | Hai, betsubetsu ni tsutsunde kudasai. | 是的，请分开包。 | Yes, please wrap them separately. | 空：別々に；选 wrap：换 いいえ、自分用です。 Iie, jibun-yō desu. 不，自己用的。/ No, they're for me. |
+| 店员 | かしこまりました。 | Kashikomarimashita. | 好的，明白。 | Certainly. | |
+| 你 | これは何ですか？ | Kore wa nan desu ka? | 这是什么？ | What's this? | 动作：指一块印花的布 |
+| 店员 | 手ぬぐいです。薄いタオルです。 | Tenugui desu. Usui taoru desu. | 是手巾，薄薄的毛巾。 | A tenugui. A thin towel. | |
+| 你 | じゃあ、これも一つ。 | Jā, kore mo hitotsu. | 那这个也要一个。 | Then one of these too. | 空：も |
+
+热身教卡：プレゼント用 purezento-yō 送人用 for a gift · 包む tsutsumu 包 wrap · 別々に betsubetsu ni 分开 separately ·
+自分用 jibun-yō 自己用 for myself · かしこまりました kashikomarimashita 好的（店员说的） certainly · 手ぬぐい tenugui 手巾 cotton towel
+
+小知识：
+1. 手ぬぐい 是一块薄棉布，擦手、包东西、当头巾都行。EN: A tenugui is a thin cotton cloth: hand towel, wrap or headband.
+   来源 https://en.wikipedia.org/wiki/Tenugui
+2. かしこまりました 是店员的"好的"，比 わかりました 更客气；自己说用 わかりました 就行。`待查来源`
+
+### 5-3 试穿、换尺码 · 场景：服装店，店员
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 你 | これ、試着してもいいですか？ | Kore, shichaku shite mo ii desu ka? | 这个可以试穿吗？ | Can I try this on? | 空：試着；错：これ、食べてもいいですか？ Kore, tabete mo ii desu ka? 这个可以吃吗？/ Can I eat this? → 店员：た、食べ物じゃないです！ Ta, tabemono ja nai desu! 这、这不是吃的！/ Th-that's not food! |
+| 店员 | はい、こちらへどうぞ。 | Hai, kochira e dōzo. | 可以，这边请。 | Sure, this way. | |
+| 店员 | 靴は脱いでくださいね。 | Kutsu wa nuide kudasai ne. | 请把鞋脱了哦。 | Please take off your shoes. | 动作：试衣间门口一双拖鞋 |
+| 店员 | いかがですか？ | Ikaga desu ka? | 怎么样？ | How is it? | |
+| 你 | ちょっと小さいです。 | Chotto chiisai desu. | 有点小。 | It's a bit small. | 空：小さい；错：ちょっと高いです。 Chotto takai desu. 有点贵。/ It's a bit pricey. → 店员：お値段ですか？サイズは？ Onedan desu ka? Saizu wa? 是说价钱吗？尺码呢？/ The price? And the size? |
+| 你 | M サイズはありますか？ | Emu saizu wa arimasu ka? | 有 M 号吗？ | Do you have a medium? | 空：ありますか |
+| 店员 | はい、少々お待ちください。 | Hai, shōshō omachi kudasai. | 有，请稍等。 | Yes, one moment, please. | |
+| 你 | ぴったりです！これにします。 | Pittari desu! Kore ni shimasu. | 正合适！就要这件。 | It fits! I'll take it. | 空：これにします |
+
+热身教卡：試着 shichaku 试穿 try on（hook zh `像"西掐库"`）· 小さい chiisai 小 small · 大きい ōkii 大 big · サイズ saizu 尺码 size ·
+ぴったり pittari 正合适 a perfect fit · これにします kore ni shimasu 就要这个 I'll take this one
+
+小知识：
+1. 进试衣间要脱鞋。EN: Take your shoes off before a fitting room.
+   来源 https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/（`待审`：同 3-3，摘要里的一条）
+2. 少々お待ちください（请稍等）是店员最常说的一句，听到就等一下。`待查来源`
+
+## 6 单元：景点和麻烦
+
+### 6-1 神社参拜和拍照 · 场景：神社，神社的工作人员，然后一位游客
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 你 | すみません、写真、いいですか？ | Sumimasen, shashin, ii desu ka? | 不好意思，能拍照吗？ | Excuse me, may I take photos? | 空：写真；错：すみません、写真、売ってもいいですか？ Sumimasen, shashin, utte mo ii desu ka? 照片能卖吗？/ May I sell photos? → 工作人员：売る？！撮るだけにしてくださいね。 Uru?! Toru dake ni shite kudasai ne. 卖？！拍拍就好哦。/ Sell?! Just take them, please. |
+| 工作人员 | はい。でも本殿の中はだめです。 | Hai. Demo honden no naka wa dame desu. | 可以。但正殿里面不行。 | Yes. But not inside the main hall. | |
+| 你 | お参りはどうしますか？ | Omairi wa dō shimasu ka? | 怎么参拜？ | How do I pray? | 空：お参り |
+| 工作人员 | お賽銭を入れて、二回お辞儀します。 | Osaisen o irete, nikai ojigi shimasu. | 投香火钱，鞠两次躬。 | Put in a coin, bow twice. | |
+| 工作人员 | 二回手を叩いて、お祈りします。 | Nikai te o tataite, oinori shimasu. | 拍两下手，然后许愿。 | Clap twice, then pray. | |
+| 工作人员 | 最後にもう一回お辞儀です。 | Saigo ni mō ikkai ojigi desu. | 最后再鞠一躬。 | Then one more bow. | |
+| 你 | 撮ってもらえますか？ | Totte moraemasu ka? | 能帮我拍一张吗？ | Could you take my picture? | 对象换成路过的游客；动作：递手机；空：もらえますか |
+| 游客 | いいですよ。はい、チーズ！ | Ii desu yo. Hai, chīzu! | 好啊。来，笑一个！ | Sure. Say cheese! | |
+| 你 | ありがとうございます！ | Arigatō gozaimasu! | 谢谢！ | Thank you! | |
+
+热身教卡：写真 shashin 照片 photo · 撮る toru 拍 take (a photo) · お参り omairi 参拜 visit and pray · お賽銭 osaisen 香火钱 coin offering ·
+お辞儀 ojigi 鞠躬 bow · 二回 nikai 两次 twice
+
+小知识：
+1. 参拜的顺序（明治神宫的说明牌）：投香火钱，深鞠躬两次，在胸前慢慢拍手两次，合掌默默许愿，再深鞠躬一次。没有规定投多少钱。
+   EN: At Meiji Jingu: offer a coin, bow twice, clap twice, pray, bow once more. No set amount.
+   来源 https://www.mlit.go.jp/tagengo-db/en/H30-00530.html（这是明治神宫一处的说明，课里说"很多神社是这样"，不说"所有神社"）
+2. 寺庙和神社里有的地方不让拍照，看到 撮影禁止（禁止拍照）的牌子就别拍。`待查来源`
+
+### 6-2 药店：头疼 · 场景：药店柜台，药剂师
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 你 | すみません、頭が痛いです。 | Sumimasen, atama ga itai desu. | 不好意思，我头疼。 | Excuse me, I have a headache. | 空：頭；选 where：换 お腹が痛いです。 Onaka ga itai desu. 我肚子疼。/ I have a stomachache.；错：頭がいいです。 Atama ga ii desu. 我脑子很好。/ I'm smart. → 药剂师：そ、それはよかったです……。どこか痛いですか？ So, sore wa yokatta desu... Doko ka itai desu ka? 那、那挺好……哪里疼吗？/ Th-that's nice... Does anything hurt? |
+| 药剂师 | 熱はありますか？ | Netsu wa arimasu ka? | 发烧吗？ | Do you have a fever? | |
+| 你 | いいえ、熱はありません。 | Iie, netsu wa arimasen. | 不，没发烧。 | No, no fever. | 空：ありません |
+| 药剂师 | では、この薬はどうですか？ | Dewa, kono kusuri wa dō desu ka? | 那这个药怎么样？ | Then how about this medicine? | |
+| 你 | どうやって飲みますか？ | Dō yatte nomimasu ka? | 怎么吃？ | How do I take it? | 空：飲みます；备注：日语里吃药说"飲む"（喝） |
+| 药剂师 | 一回二錠、一日三回までです。 | Ikkai nijō, ichinichi sankai made desu. | 一次两片，一天最多三次。 | Two tablets, up to three times a day. | 课里虚构的药，不是用药建议 |
+| 你 | 食後ですか？ | Shokugo desu ka? | 饭后吃吗？ | After meals? | 空：食後 |
+| 药剂师 | はい、食後です。お大事に。 | Hai, shokugo desu. Odaiji ni. | 对，饭后。多保重。 | Yes, after meals. Take care. | |
+
+热身教卡：頭 atama 头 head · お腹 onaka 肚子 stomach · 痛い itai 疼 hurts（hook zh `像"衣太"` en `like "ee-tie"`）· 熱 netsu 发烧 fever ·
+薬 kusuri 药 medicine · 食後 shokugo 饭后 after meals · お大事に odaiji ni 多保重 get well soon
+
+小知识：
+1. 急救和火警打 119，报警打 110；游客热线 050-3816-2787 24 小时有中文和英文。EN: Ambulance and fire 119, police 110; Japan Visitor Hotline 050-3816-2787, 24 hours, in English and Chinese.
+   来源 https://www.japan.travel/en/plan/hotline/
+2. 日语"吃药"说 薬を飲む（喝药），药片也是"喝"。`待查来源`
+
+### 6-3 丢了钱包，去派出所 · 场景：派出所（交番），警察
+
+| 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
+|---|---|---|---|---|---|
+| 你 | 財布をなくしました。 | Saifu o nakushimashita. | 我钱包丢了。 | I lost my wallet. | 空：なくしました；错：財布を買いました。 Saifu o kaimashita. 我买了个钱包。/ I bought a wallet. → 警察：買った？……よかったですね？ Katta? ... Yokatta desu ne? 买了？……那挺好的？/ Bought one? ...Good for you? |
+| 警察 | どこでなくしましたか？ | Doko de nakushimashita ka? | 在哪儿丢的？ | Where did you lose it? | |
+| 你 | 電車の中だと思います。 | Densha no naka da to omoimasu. | 我想是在电车上。 | On the train, I think. | 空：電車 |
+| 警察 | 何色の財布ですか？ | Naniiro no saifu desu ka? | 什么颜色的钱包？ | What color is it? | |
+| 你 | 黒です。 | Kuro desu. | 黑色的。 | Black. | 选 color：换 赤です。 Aka desu. 红色的。/ Red.；换 茶色です。 Chairo desu. 棕色的。/ Brown. |
+| 警察 | この紙に書いてください。 | Kono kami ni kaite kudasai. | 请填一下这张表。 | Please fill in this form. | |
+| 警察 | あ、駅から電話です。 | A, eki kara denwa desu. | 啊，车站来电话了。 | Oh, a call from the station. | 动作：电话响 |
+| 警察 | 見つかりましたよ！ | Mitsukarimashita yo! | 找到了！ | It's been found! | |
+| 你 | 本当ですか！よかった！ | Hontō desu ka! Yokatta! | 真的吗！太好了！ | Really? Thank goodness! | |
+
+热身教卡：財布 saifu 钱包 wallet · なくす nakusu 丢 lose · 何色 naniiro 什么颜色 what color · 黒 kuro 黑 black ·
+見つかる mitsukaru 找到 be found · 交番 kōban 派出所 police box（hook zh `像"抠班"`）
+
+小知识：
+1. 东西丢了可以去最近的派出所（交番），也可以打警察的失物电话 0570-550-142。EN: For lost property, go to a police box (koban) or call 0570-550-142.
+   来源 https://www.japan.travel/en/plan/hotline/
+2. 交番 在车站和大路口很多，门口有红灯。`待查来源`
