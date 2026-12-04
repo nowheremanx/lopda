@@ -108,7 +108,7 @@ Hard rules for index.html:
          at most 64 characters; the text at most 4 KB. The app adds only to the note it made with that title.
   "permissions" must list "notes" for this.
 - Speech, if the idea needs a word read aloud (no permission). Check that PAD.say exists first:
-    PAD.say(text, {lang: "zh" | "en" | "ja"}) -> Promise "done" | "stopped" | "unavailable". At most 200 characters,
+    PAD.say(text, {lang: "zh" | "en" | "ja" | "fr"}) -> Promise "done" | "stopped" | "unavailable". At most 200 characters,
          once a second; a new call stops the one speaking. "unavailable" (volume 0, no voice) is normal: show the text too.
 - Words from the handheld's built-in English dictionary, if the idea needs a word list or a meaning (no permission).
   Check that PAD.dict exists first (runtime 0.36.0 and later):

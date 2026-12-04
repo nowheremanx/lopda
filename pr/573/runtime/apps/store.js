@@ -580,7 +580,7 @@ function runApp(a){
   $("run-share").hidden=!!a.local; $("run-del-wrap").hidden=!!a.local;
   $("run-more").hidden=!!a.local;
   if(!a.local) LP.resetConfirm("run-del-wrap","run-del",tr("run.remove"),removeRunning,tr("run.remove.confirm",{name:appName(a)}));
-  $("run-err").hidden=true;
+  $("run-err").hidden=true; S.runErrShown=false;
   show("run");
   showPad(!!a.buttons);
   LP.keepAwake(true);   /* a running app keeps the screen on */
@@ -636,7 +636,7 @@ $("run-help").onclick=function(){
 $("run-share").onclick=function(){ var a=S.running; closeRunMenu(); if(a && !a.local) shareLink(a); };
 document.addEventListener("pointerdown",function(e){ if(!$("run-menu").hidden && !$("run-menu").contains(e.target) && e.target!==$("run-more")) closeRunMenu(); },true);
 window.addEventListener("blur",closeRunMenu);
-$("run-err-close").onclick=function(){ $("run-err").hidden=true; };
+$("run-err-close").onclick=function(){ $("run-err").hidden=true; S.runErrShown=false; };
 
 /* Local scripts live in the scripts app but have their own storage document, one per script.
    The iframe never names the script: the runner decides from S.running.scriptId. */
@@ -790,6 +790,10 @@ window.addEventListener("message",function(e){
       f.contentWindow.postMessage({pad:1,op:"infoed",i:d.i,error:(e && e.code) || "readfail"},"*");
     });
   } else if(d.op==="error"){
+    /* the first error stays on the panel until it is closed: it is usually the cause, and the ones after it its echoes
+       (a script that failed to parse shows up later as "X is not defined") */
+    if(S.runErrShown) return;
+    S.runErrShown=true;
     var msg=String(d.msg||tr("common.unknown")).slice(0,300);
     if(d.line) msg+="\n" + tr("run.line",{line:d.line,col:d.col||0});
     if(d.stack){
@@ -1287,7 +1291,7 @@ function linkBegin(req){
    (step 0 says nothing), an app speaks once a second at most, 200 characters, a new call stops the one speaking, and HOME,
    another app or the page going away stops it ---------- */
 function sayRequest(app,win,d){
-  var lang=d.lang==="zh" || d.lang==="en" || d.lang==="ja" ? d.lang : I18N.lang;
+  var lang=d.lang==="zh" || d.lang==="en" || d.lang==="ja" || d.lang==="fr" ? d.lang : I18N.lang;
   LP.speech.say(app.id,typeof d.text==="string" ? LP.noEmoji(d.text) : "",lang).then(function(v){
     if(S.running===app && $("run-frame").contentWindow===win) win.postMessage({pad:1,op:"said",i:d.i,v:v},"*");
   });

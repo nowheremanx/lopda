@@ -806,7 +806,7 @@ unchanged.
   HTML-injection echo; add quoted echo, `;`/`&&` and a syntax error)
 
 **Coordinator alone:** `index.html` script tags, `sw.js` `SHELL` + version, `strings.js` keys,
-`core.js` version, this ledger, `docs/decisions.md`, `CLAUDE.md`. Version: **1.11.0**.
+`core.js` version, this ledger, `docs/decisions.md`, `CLAUDE.md`. Version: **1.12.0**.
 
 ### 8.2 Frozen M2 interfaces
 
@@ -879,7 +879,7 @@ path.
   rewritten inside `term-engine.js` (same facade). The UI, `term-registry.js`,
   `term-commands-basic.js` and `terminal.css` are unchanged.
 - Integration (Coordinator): script tags in `runtime/index.html`; the four files in `sw.js`
-  `SHELL`; `RUNTIME_VERSION`/`VERSION` **1.11.0**; `term.err.syntax`, `term.err.nofs` and
+  `SHELL`; `RUNTIME_VERSION`/`VERSION` **1.12.0**; `term.err.syntax`, `term.err.nofs` and
   `term.err.truncated` in zh/en.
 - `node --test tests/terminal-lexer.test.mjs tests/terminal-parser.test.mjs
   tests/terminal-stream.test.mjs tests/terminal-engine.test.mjs tests/terminal-strings.test.mjs`

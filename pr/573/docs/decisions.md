@@ -3004,7 +3004,19 @@ M0 架构审计已由 owner 批准；M1（外壳 UI）开始前先记下方向�
 - **测试（计划）**：`tests/terminal-*.test.mjs`、`tests/e2e-terminal.test.mjs`、`tests/homeorder.test.mjs`；
   每个模块独立 reviewer 审过才进下一个 milestone。
 
-## 95. 终端 M2：命令语言、流与管道原型（1.11.0）
+## 95. PAD.say 会说法语（runtime 1.11.0）
+
+2026-12-03，为法语·旅游课（`docs/design/french-travel.md`）准备：课里的单词和句子要用手机自己的法语声音读出来。
+
+- **为什么**：`PAD.say` 以前只认 `zh`、`en`、`ja`，别的语言一律当中文；法语课没法用。`lang: "fr"` 从 runtime 1.11.0 起
+  通过，`PAD.say.languages` 变成 `["zh", "en", "ja", "fr"]`，SPEC 6.5 加一句（lopda/1 冻结后的新增，做法和 0.29.0 的 `ja` 一样）。
+- **挑哪个声音**：runtime/speech.js 的 `PREFER` 加 `fr: /^fr-fr\b/`：手机同时有 fr-FR 和 fr-CA / fr-BE 时说法式法语，只有 fr-CA 就用它。
+- **没有法语声音的手机**：照旧 resolve `"unavailable"`，不报错、不落到中文；app 本来就该在没有声音时也能用，法语课按
+  `PAD.say.languages` 决定要不要显示朗读键，旧 runtime 上自然不显示。
+- **不改什么**：zh / en / ja 的声音、200 字上限、一秒一次、音量、3 秒超时都不动；runtime 里另一处语言白名单（`runtime/apps/store.js`
+  的 `sayRequest`）只多了 `"fr"`。app 一行不用改。
+
+## 96. 终端 M2：命令语言、流与管道原型（1.12.0）
 
 2026-12-03。M1 的外壳不动，把里面换成真正的命令语言。`docs/design/terminal.md` 第 7 节和
 `docs/design/terminal-progress.md` §8 是规格/台账；M2 独立审过。
@@ -3024,5 +3036,5 @@ M0 架构审计已由 owner 批准；M1（外壳 UI）开始前先记下方向�
 - **M3 冻结点**：重定向目标由执行器用 `fs.resolve(session.cwd, target)` 解析（或 VFS `write` 解析）后再交给 provider；
   `opts` 固定为 `{append:boolean}`。buffer/pipe 的尺寸按 UTF-16 code unit 计。
 - **代码**：`runtime/terminal/term-{lexer,parser,stream,exec,engine}.js`；`runtime/index.html`、`sw.js`、
-  `strings.js`、`core.js`（1.11.0）。**测试**：`tests/terminal-{lexer,parser,stream,engine,strings}.test.mjs`
+  `strings.js`、`core.js`（1.12.0）。**测试**：`tests/terminal-{lexer,parser,stream,engine,strings}.test.mjs`
   与 `tests/e2e-terminal.test.mjs`；79 个单元测试、14 个 e2e（1 个 M1 的 busy 跳过）、45 个 repo/strings/homeorder。

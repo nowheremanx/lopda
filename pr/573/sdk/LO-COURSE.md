@@ -89,7 +89,23 @@ number; `fits` is `{words: 6, chars: 14, gloss: 40}`; `say` is `{lang: "zh"}`; `
 | `limits` | `{option: 9, optionPy: 24, sentence: 9, hook: 16, line: 14}`: what C2's learn-course checks a menu key, its reading, a scene choice's sentence, a hook and a dialogue line against |
 | `say` | `{lang: "zh"}` |
 
-Only profiles.en and profiles.zh exist so far. A course in another language writes its own object with the same
+### profiles.fr (0.4.0)
+
+The French course's profile: target `"fr"`, gloss `"ui"` (both glosses, the reader's own shown; see the section
+below), no reading. A line is `{who, fr, zh, en}`.
+
+| Field | French |
+|---|---|
+| `target`, `gloss`, `reading` | `"fr"`, `"ui"`, `""` |
+| `words(text)`, `join(tokens)` | split on whitespace (U+00A0 / U+202F too); a mark alone (`? ! : ; « » …`) is not a word: it sticks to the word before it, or to the word after it when it comes first (`C'est loin ?` -> `C'est`, `loin ?`; `« Bonne` -> one word); an apostrophe and a hyphen stay inside (`s'il`, `l'addition`, `Excusez-moi`, `steak-frites`); tiles join with a space |
+| `clean(word)`, `norm(word)`, `textKey(text)` | strip the marks around a word; lowercase and `’` -> `'`, keeping accents (`où` and `ou` differ); trim and fold spaces |
+| `wordChar`, `isWord(w)`, `wordOk(w)` | `A-Za-z0-9'’\-` plus `À-ÖØ-öø-ÿŒœ`; two or more letters after `clean`; 2+ characters and not a number |
+| `fits` | `{words: 7, chars: 36, glossBy: {zh: 12, en: 40}}`: the build screen holds 7 words and 36 characters, the gloss line 12 characters in Chinese and 40 in English |
+| `limits` | `{hook: 22}`: a hook pair's side |
+| `say` | `{lang: "fr"}`, passed to `PAD.say` (runtime 1.11.0 speaks French; a phone without it goes quiet like any other) |
+| `first(text)` | the first word, cleaned and lowercased |
+
+Only profiles.en, profiles.zh and profiles.fr exist so far. A course in another language writes its own object with the same
 fields and passes it as `profile`. In the objects the library hands back (an exercise, `play.current`, a warm-up
 card) the keys stay `en` and `zh`: there `en` means the target and `zh` means the gloss, whatever the profile is.
 A `reading` of `""` (profiles.en) means the course has no third line, and no reading is ever added.
@@ -144,6 +160,33 @@ right vowel, the Han count, the sentence's punctuation, a capital at each senten
 `profiles.zh` (line 14, option 9 / 24, hook 16), and warns about a reading the character does not have in
 `tools/data/zh-readings.json` (a line settles a polyphone with `"read": {"还": "hái"}`). The English 5000-word
 list does not apply to a zh course's glosses.
+
+## A course for two audiences: gloss "ui" (0.3.0)
+
+A course whose target is neither Chinese nor English (French, Japanese) is read by both of the UI's audiences. Its
+profile says `gloss: "ui"`, and every gloss-bearing object (a line, a phrase, an option and its reaction, a wrong
+sentence and its oops, a teach item) carries both glosses:
+
+```json
+{ "who": "you", "fr": "Un café, s'il vous plaît.", "zh": "一杯咖啡，谢谢。", "en": "A coffee, please." }
+```
+
+`LoCourse.setup({profile, ext, lang})` resolves such a profile into a shallow copy whose `gloss` is the UI language
+(`lang` "en", else "zh"), and whose `fits.gloss` comes from `fits.glossBy[lang]` when the profile gives
+`glossBy: {zh: 12, en: 40}` (what profiles.fr holds). Every module keeps reading the resolved
+`gloss`, so the play, the drills, the warm-up and the phrasebook show one gloss, the reader's own; there is no
+switch (CLAUDE.md's design rule). `LoCourse.app` passes its own UI language (`PAD.lang` "en", else "zh");
+`LoCourse.profile()` returns the resolved copy. A profile without "ui" is used as given.
+
+A teach item's `hook` may be a pair, `{"zh": "蹦猪", "en": "bohn-ZHOOR"}`: the card shows the one in the gloss
+language, and none when that one is missing or empty. Each audience gets its own sounds-like line, never a
+translation of the other's. A string hook works as before.
+
+`tools/learn-course.mjs` reads it from `course/course.json`: `{"target": "<lang>", "gloss": "ui"}`. Then every
+gloss-bearing object needs a non-empty `zh` and `en` (the zh one checked as English travel's Chinese gloss, the
+en one as the Chinese course's English gloss), and a hook is a string or a `{zh, en}` pair, each at most the
+profile's `limits.hook` characters; the tool's `checkGlossPair` and `checkHook` do it for any target. "ui" does
+not go with the targets "en" and "zh", whose gloss is the other language.
 
 ## ext.drills: a type the course brings (0.2.0)
 

@@ -1,4 +1,4 @@
-/* lo-course.js 0.2.4: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
+/* lo-course.js 0.4.0: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
  *
  * Nine parts, one file. The first seven take a course's lesson data in and give plain models out, so the same
  * lesson plays the same way in a test and on the phone; art draws a scene's pictures, and app is the whole phone
@@ -22,9 +22,13 @@
  * gloss). English travel is target "en", gloss "zh", so a lesson's line is {en, zh} and so is its phrase. A course
  * whose target is written in Han characters adds a third line under the two, the reading (pinyin):
  * LoCourse.profiles.zh is target "zh", gloss "en", reading "py", so a line of the Chinese course is {zh, py, en}.
+ * A French course adds profiles.fr (0.4.0): target "fr", gloss "ui" (both glosses, the reader's own one shown), no
+ * reading, so a line is {fr, zh, en}. Its words keep an apostrophe and a hyphen inside (s'il, l'addition,
+ * Excusez-moi, steak-frites) and a mark alone sticks to the word it belongs to ("C'est loin ?" -> "C'est", "loin ?");
+ * accents are kept, so où and ou are different words.
  * The profile says where those texts live in the data and how the target language is cut, compared and joined:
  *
- *   target, gloss    the field names, e.g. "en" / "zh"
+ *   target, gloss    the field names, e.g. "en" / "zh"; gloss "ui" means both, shown in the UI language (0.3.0)
  *   reading          the field the reading lives in ("py" for a Han course, "" for one without: no reading is drawn)
  *   words(text, src) the words of a target sentence; src is the line or phrase the text came from, whose `seg`
  *                    (the course's own segmentation) gives both the words and their readings
@@ -37,7 +41,8 @@
  *                    boundaries: a gap is then found by plain indexOf)
  *   isWord(w)        true for a word that may be a fill's gap
  *   wordOk(w)        true for a word the drill may offer as a tile: no single letters, no numbers
- *   fits             what a build screen and a gloss line hold: {words, chars, gloss}
+ *   fits             what a build screen and a gloss line hold: {words, chars, gloss}; a "ui" profile may give
+ *                    glossBy {zh, en} instead of one gloss number (see "A course for two audiences" below)
  *   limits           what a key, a reading, a hook and a dialogue line hold, for the course's own checker:
  *                    {option, optionPy, hook, line}; profiles.en has {}
  *   say              the language the phone's voice reads the target in
@@ -46,7 +51,8 @@
  *   LoCourse.setup({profile: LoCourse.profiles.en, ext: {pickKey: fn, pickValue: fn}});  // the default: profiles.en and {}
  *   var played = LoCourse.play.start(lesson, picks, seed);
  *
- * LoCourse.profiles.en and LoCourse.profiles.zh are the two profiles; a course in another language adds its own.
+ * LoCourse.profiles.en, LoCourse.profiles.zh and LoCourse.profiles.fr are the profiles; a course in another language
+ * adds its own.
  * `ext` is what one course has that this library must not know:
  *
  *   pickKey(line)             the notebook key a free menu line writes under ("" when the line is not its own),
@@ -71,13 +77,22 @@
  * each phrase that has one. A profile with no `reading` (profiles.en) adds none of them, so an English course's
  * objects and screens stay exactly what they were.
  *
+ * A course for two audiences (0.3.0): a profile may say `gloss: "ui"`. Its lines (and phrases, options, wrong
+ * sentences, oops lines, reactions and teach items) then carry both glosses, `zh` and `en`, and the reader sees the
+ * one of the UI language: setup({profile, ext, lang}) resolves the profile to a shallow copy with `gloss` set to
+ * lang ("en", else "zh") and, when the profile's fits has `glossBy` ({zh: 12, en: 40}), `fits.gloss` taken from
+ * it. Every module goes on reading P.gloss, so nothing else knows; LoCourse.profile() returns the resolved copy,
+ * and app passes its own UI language (PAD.lang "en", else "zh"). A profile without "ui" is used as given (the same
+ * object). A teach item's `hook` may then be a pair too, {zh: "阿里嘎多", en: "ah-ree-GAH-toh"}: the card takes
+ * the one in the gloss language (a missing or empty one: no hook line); a string hook works as before.
+ *
  * app reads a few more hooks for what belongs to one course alone (its prices, bill, receipt and dish names); see
  * its section below. When one is missing the app still works: no receipt, no money line, a plain item label.
  *
  * ES5 on purpose: the file is pasted into an app's script tag with no module loader, like lo-learn and lo-title.
  */
 var LoCourse = (function () {
-  var VERSION = "0.2.4";
+  var VERSION = "0.4.0";
   /* a cutscene's beat: the picture alone, about this long (a tap goes on sooner) */
   var CUT_MS = 2000;
 
@@ -201,7 +216,65 @@ var LoCourse = (function () {
       return words.length ? String(words[0]) : "";
     }
   };
-  var profiles = { en: EN, zh: ZH };
+  /* ---- the French course's profile: target "fr", gloss "ui", no reading ----
+     French words split on whitespace, but a mark on its own is not a word: it sticks to the word it follows
+     ("C'est loin ?" -> "C'est", "loin ?") or to the one after it when it comes first ("« Bonne" -> one word).
+     An apostrophe and a hyphen stay inside a word (s'il, l'addition, Excusez-moi, steak-frites); accents are kept,
+     so où and ou are different words. Tiles join with a space, like English's. */
+  function frLetterOrDigit(ch) { return /[0-9A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153]/.test(ch); }
+  function frWords(text) {
+    var raw = String(text === undefined || text === null ? "" : text).split(/[\s\u00A0\u202F]+/).filter(Boolean);
+    var out = [], i;
+    for (i = 0; i < raw.length; i++) {
+      var t = raw[i], word = false, j;
+      for (j = 0; j < t.length; j++) if (frLetterOrDigit(t.charAt(j))) { word = true; break; }
+      if (word) out.push(t);
+      else if (out.length) out[out.length - 1] += " " + t;
+      else if (i + 1 < raw.length) raw[i + 1] = t + " " + raw[i + 1];
+    }
+    return out;
+  }
+  /* a word without the punctuation and spaces around it (an inner ' and - stay) */
+  function frClean(word) {
+    return String(word === undefined || word === null ? "" : word)
+      .replace(/^[^0-9A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153]+|[^0-9A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153]+$/g, "");
+  }
+  function frNorm(word) { return frClean(word).toLowerCase().replace(/\u2019/g, "'"); }
+  /* a text's key: trimmed, runs of spaces (an ordinary one, U+00A0 or U+202F) folded to one, ’ read as ' */
+  function frTextKey(text) {
+    return String(text === undefined || text === null ? "" : text)
+      .replace(/[\s\u00A0\u202F]+/g, " ").trim().toLowerCase().replace(/\u2019/g, "'");
+  }
+  function frIsWord(w) {
+    var s = frClean(w);
+    if (!/^[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153'\-]+$/.test(s)) return false;
+    return s.replace(/[^A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153]/g, "").length >= 2;
+  }
+
+  var FR = {
+    target: "fr",
+    gloss: "ui",
+    reading: "",
+    words: frWords,
+    clean: frClean,
+    norm: frNorm,
+    textKey: frTextKey,
+    readingOf: function () { return ""; },
+    join: function (tokens) { return tokens.join(" "); },
+    wordChar: "A-Za-z0-9'\u2019\\-\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153",
+    isWord: frIsWord,
+    /* a tile word is 2+ characters and not a number, as English's */
+    wordOk: function (w) { return w.length >= 2 && !/^\d/.test(w); },
+    fits: { words: 7, chars: 36, glossBy: { zh: 12, en: 40 } },
+    limits: { hook: 22 },
+    say: { lang: "fr" },
+    /* play's pick fallback: the first word, cleaned and lowercased */
+    first: function (text) {
+      var words = frWords(text);
+      return words.length ? frClean(words[0]).toLowerCase() : "";
+    }
+  };
+  var profiles = { en: EN, zh: ZH, fr: FR };
 
   /* every object of a lesson that carries a `seg` (its words and their readings): the lines and the phrases
      first, in order, then the rest of the lesson walked deep (wrong sentences, oops lines, alts, teach items,
@@ -227,9 +300,32 @@ var LoCourse = (function () {
 
   function profile() { return P; }
 
+  /* a "ui" profile as one reader sees it: the gloss in the UI language, the gloss line's fit for that language.
+     A shallow copy, so the course's own profile object is never changed and setup can resolve it again. */
+  function resolveProfile(prof, lang) {
+    if (!isObj(prof) || prof.gloss !== "ui") return prof;
+    var out = {}, k, g = lang === "en" ? "en" : "zh";
+    for (k in prof) if (has(prof, k)) out[k] = prof[k];
+    out.gloss = g;
+    if (isObj(prof.fits) && isObj(prof.fits.glossBy) && prof.fits.glossBy[g] !== undefined) {
+      var fits = {};
+      for (k in prof.fits) if (has(prof.fits, k)) fits[k] = prof.fits[k];
+      fits.gloss = prof.fits.glossBy[g];
+      out.fits = fits;
+    }
+    return out;
+  }
+
+  /* a teach item's hook: a string as it is, a pair {zh, en} in the gloss language, else none */
+  function hookOf(h) {
+    if (typeof h === "string") return h;
+    if (isObj(h) && typeof h[P.gloss] === "string") return h[P.gloss];
+    return "";
+  }
+
   function setup(opts) {
     var o = opts || {};
-    P = isObj(o.profile) ? o.profile : EN;
+    P = isObj(o.profile) ? resolveProfile(o.profile, o.lang) : EN;
     EXT = isObj(o.ext) ? o.ext : {};
     return LoCourse;
   }
@@ -1245,7 +1341,7 @@ var LoCourse = (function () {
           out.push({
             t: t[P.target], g: t[P.gloss],
             r: P.reading && t[P.reading] ? String(t[P.reading]) : "",
-            h: typeof t.hook === "string" ? t.hook : ""
+            h: hookOf(t.hook)
           });
         }
       });
@@ -1793,12 +1889,13 @@ var LoCourse = (function () {
 
   /* what the course hands in: its data, its scene art and the hooks only it knows */
   var O = opts || {};
-  setup({ profile: O.profile, ext: O.ext });
+  /* the UI language, read once: a "ui" profile's gloss follows it (see setup) */
+  var LANG = (typeof PAD !== "undefined" && PAD.lang === "en") ? "en" : "zh";
+  setup({ profile: O.profile, ext: O.ext, lang: LANG });
   var Play = play, Drill = drill, Warmup = warm, Parts = parts, CourseMap = map, SaveDoc = saveDoc, UnitTest = quiz;
   var COURSE = O.course, TRIP = O.trip || [];
   var Scenes = O.scenes || {}, TITLE_COVER = O.cover;
 
-  var LANG = (typeof PAD !== "undefined" && PAD.lang === "en") ? "en" : "zh";
   var KEY = O.key || "";
   var SAVE_V = SaveDoc.V;
   var SAY_GAP = 1100;          /* the runtime lets an app speak once a second; a call sooner is never queued */
