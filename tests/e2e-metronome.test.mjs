@@ -233,17 +233,11 @@ for (const size of SIZES) {
         assert.equal(await frame.locator(`#cells .col[data-beat="${i}"] .cell`).count(), 7);
       }
 
-      /* the top bar: title, Help left of Presets, all inside 331 px */
-      const top = await frame.evaluate(() => {
-        const t = document.getElementById("title"), h = document.getElementById("helpBtn"), p = document.getElementById("presets");
-        const tr = t.getBoundingClientRect(), hr = h.getBoundingClientRect(), pr = p.getBoundingClientRect();
-        return { tr: tr.right, hl: hr.left, hr: hr.right, pl: pr.left, pr: pr.right, W: innerWidth,
-          clip: t.scrollWidth > t.clientWidth + 1 };
-      });
-      assert.ok(top.tr <= top.hl + 0.5, "title before Help");
-      assert.ok(top.hr <= top.pl + 0.5, "Help left of Presets");
+      /* the top bar: no Help button of its own (help is in the runtime's menu), Presets inside 331 px */
+      const top = await frame.evaluate(() => ({ help: !!document.getElementById("helpBtn"),
+        pr: document.getElementById("presets").getBoundingClientRect().right, W: innerWidth }));
+      assert.equal(top.help, false, "no Help button on the screen");
       assert.ok(top.pr <= top.W + 0.5, "Presets inside the frame");
-      assert.equal(top.clip, false, "the title is not clipped");
 
       /* the column buttons are real buttons: 28 px tall, max 36 wide, centred, inside */
       const info = await frame.evaluate(() => {
@@ -370,7 +364,10 @@ for (const size of SIZES) {
       await shot(frame, `${tag}-7-reset`);
 
       /* Help: a scrolling page with the real dot styles, closed by its button and by the runtime back */
-      await frame.locator("#helpBtn").click();
+      /* help comes from the runtime's menu: the dev harness's Help button stands in for it */
+      await frame.page().locator("#help").click();
+      /* the harness's button sits below a tall frame: bring the frame back into the viewport before tapping in it */
+      await (await frame.frameElement()).scrollIntoViewIfNeeded();
       await frame.waitForSelector("#helppage.open");
       const help = await frame.evaluate(() => {
         const body = document.getElementById("helpBody");
@@ -401,7 +398,10 @@ for (const size of SIZES) {
       await shot(frame, `${tag}-8-help`);
       await frame.locator("#helpClose").click();
       await frame.waitForFunction(() => !document.getElementById("helppage").classList.contains("open"));
-      await frame.locator("#helpBtn").click();
+      /* help comes from the runtime's menu: the dev harness's Help button stands in for it */
+      await frame.page().locator("#help").click();
+      /* the harness's button sits below a tall frame: bring the frame back into the viewport before tapping in it */
+      await (await frame.frameElement()).scrollIntoViewIfNeeded();
       await frame.waitForSelector("#helppage.open");
       await p.locator("#back").click();
       await p.evaluate(() => window.scrollTo(0, 0));
