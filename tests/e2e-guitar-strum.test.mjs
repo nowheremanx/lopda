@@ -293,3 +293,21 @@ test("guitar-strum: an old save's tone loads and its metronome is never written 
   assert.deepEqual(s.strum.best["1-1"], { stars: 2, bpm: 90 });
   assert.deepEqual(errors, []);
 });
+
+/* the swipe direction switch on the calibration screen (0.3.1): it flips the label and is saved */
+test("guitar-strum: the swipe direction switch flips and is saved", { skip, timeout: 40000 }, async (t) => {
+  const { frame, errors } = await open(t, "zh");
+  await frame.locator("#calbtn").click();
+  await frame.waitForSelector("#cal.open");
+  assert.match(await frame.locator("#flip").textContent(), /下划/);
+  await frame.locator("#flip").click();
+  assert.match(await frame.locator("#flip").textContent(), /上划 = 下扫/);
+  assert.match(await frame.locator("#padlbl").textContent(), /往上划 = 下扫/);
+  await fits(frame, "calibration with the switch");
+  const low = await frame.evaluate(() => Math.max(...[...document.querySelectorAll("#cal button")].map((b) => b.getBoundingClientRect().bottom)));
+  assert.ok(low <= 359, `lowest button at ${low}`);
+  await sleep(500);
+  const saved = await frame.page().evaluate(() => Object.entries(localStorage).map(([k, v]) => v).join(" "));
+  assert.match(saved, /"flip":true/);
+  assert.deepEqual(errors, []);
+});

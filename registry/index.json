@@ -706,7 +706,7 @@
         "................",
         "................"
       ],
-      "version": "0.3.0",
+      "version": "0.3.1",
       "released": "2026-12-03",
       "updated": "2026-12-03",
       "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。",
@@ -723,8 +723,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/guitar-strum/index.html",
-      "sha256": "73b8b11ade5305a46fb13c50bce543a543e95cc1e55984d8eb14d372f811a83c",
-      "bytes": 47764
+      "sha256": "c7b157cfb80e50e2d1aa4619460b10325703dc70e2dc8e196d7c792ee7746ed2",
+      "bytes": 48177
     },
     {
       "spec": "lopda/1",
