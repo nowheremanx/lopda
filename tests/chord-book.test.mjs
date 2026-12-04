@@ -512,11 +512,63 @@ test("progressions: the 1.4.7 six, the 1.4.8 three and the 1.4.9 four have their
   }
 });
 
-test("progressions: the other chords are played near the hand's fret, the commonest shape on a tie", () => {
-  const g = C.voicings(C.parse("G"));
-  assert.equal(P.nearVoicing(g, 0), g[0]);
-  const near7 = P.nearVoicing(g, 7);
-  assert.ok(Math.abs(near7.pos - 7) <= Math.abs(g[0].pos - 7));
+/* 1.9.1: a card's shapes are chosen together, the way songbooks voice a progression (docs/design/chord-book.md 23).
+   The golden rows are the shapes method books and chord sites print for these keys; the rules below hold for every
+   card, in every key, from every chord you can come from. */
+const cardOf = (id, key) => {
+  const p = P.LIST.find((x) => x.id === id);
+  return p.ch.map((s) => ({ root: mod(key + s[0]), q: s[1], bass: s[2] === undefined ? null : mod(key + s[2]) }));
+};
+const pickText = (chords, at = -1) => {
+  const lists = chords.map((c) => C.voicings(c));
+  return [...P.pickVoicings(chords, lists, at, at < 0 ? null : lists[at][0])].map((v) => C.fretText(v.frets));
+};
+test("progressions 1.9.1: the shapes guitarists play, close together, from the tonic", () => {
+  const golden = [
+    ["pop", 0, ["x32010", "320003", "x02210", "133211"]],    /* F is the barre, never 10x211 (the owner's report) */
+    ["pop", 7, ["320003", "xx0232", "022000", "x32010"]],
+    ["pop", 2, ["xx0232", "x02220", "x24432", "320003"]],
+    ["pop", 9, ["x02220", "022100", "244222", "xx0232"]],
+    ["pop", 4, ["022100", "x24442", "x46654", "x02220"]],
+    ["pop", 5, ["133211", "x32010", "xx0231", "x13331"]],
+    ["pop", 10, ["x13331", "133211", "355333", "xx1343"]],
+    ["pop", 3, ["x68886", "688766", "x35543", "466544"]],
+    ["minor-cadence", 9, ["x02210", "xx0231", "022100", "x02210"]],
+    ["minor-cadence", 4, ["022000", "x02210", "x24442", "022000"]],
+    ["cliche", 0, ["x32010", "x3211x", "x32210", "x32310", "133211"]],   /* one finger walks up the G string */
+    ["cliche", 5, ["133211", "143221", "133231", "131211", "x13331"]]    /* the same line on the E-shape barre */
+  ];
+  for (const [id, key, want] of golden) {
+    const chords = cardOf(id, key);
+    let at = chords.findIndex((c) => c.root === key && c.bass === null && (c.q === "" || c.q === "m"));
+    assert.deepEqual(pickText(chords, at), want, `${id} in ${C.NAMES[key]}`);
+  }
+});
+
+test("progressions 1.9.1: every card, every key, from every chord: book shapes, the anchor kept, one shape per chord", () => {
+  const CORE = new Set(["", "m", "7", "m7", "maj7"]);
+  for (const p of P.LIST) for (let key = 0; key < 12; key++) {
+    const chords = cardOf(p.id, key), lists = chords.map((c) => C.voicings(c));
+    for (let at = -1; at < chords.length; at++) {
+      const anchor = at < 0 ? null : lists[at][1] || lists[at][0];
+      const out = P.pickVoicings(chords, lists, at, anchor), tag = `${p.id} in ${C.NAMES[key]} from ${at}`;
+      assert.equal(out.length, chords.length, tag);
+      if (anchor) assert.equal(out[at], anchor, `${tag}: the shape in view stays`);
+      out.forEach((v, i) => {
+        assert.ok(v, `${tag}: ${C.name(chords[i])} has a shape`);
+        assert.equal(fits(chords[i], v.frets), null, `${tag}: ${C.name(chords[i])} ${C.fretText(v.frets)}`);
+        assert.ok(v.fingers && v.fingers.length === 6, `${tag}: fingers to draw`);
+        /* the everyday chords take a shape from the book (open, barre or the C / D shapes), never a computed one; the one
+           exception is Eb7 xx1323 and Ebmaj7 xx1333, the D shapes on the top four strings, which no table lists */
+        if (CORE.has(chords[i].q) && chords[i].bass === null && i !== at) assert.ok(v.tier > 0 || chords[i].root === 3, `${tag}: ${C.name(chords[i])} ${C.fretText(v.frets)} is a book shape`);
+        chords.forEach((c, j) => { if (C.name(c) === C.name(chords[i]) && j !== at && i !== at) assert.equal(out[j], v, `${tag}: ${C.name(c)} keeps one shape`); });
+      });
+    }
+  }
+});
+test("progressions 1.9.1: in C, the four chords of the pop loop are the ones from the report, whichever you came from", () => {
+  const chords = cardOf("pop", 0);
+  for (let at = 0; at < 4; at++) assert.deepEqual(pickText(chords, at), ["x32010", "320003", "x02210", "133211"], `from ${C.name(chords[at])}`);
 });
 
 /* 1.6.2 (#529): the real-world notes are a second layer beside why, so the words in it are checked for shape and for
