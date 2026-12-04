@@ -364,6 +364,17 @@ function setDataSchema(id,n){
   });
 }
 
+/* Metadata for other built-ins (the Terminal, M3). listScripts() works before the Scripts app
+   has ever been opened; the body never leaves this function. */
+function listScriptInfo(){
+  return listScripts().then(function(list){
+    return (list || []).map(function(s){
+      return {id:s.id, name:s.name==null ? "" : String(s.name), updated:s.updated||0,
+        bodyLength:String(s.body==null ? "" : s.body).length};
+    });
+  });
+}
+
 LP.scripts={
   loadData:loadData,
   saveData:saveData,
@@ -371,6 +382,7 @@ LP.scripts={
   deleteData:deleteData,
   info:dataInfo,
   setSchema:setDataSchema,
+  list:listScriptInfo,
   size:function(id){ return M.sizes[id]||0; },
   /* for Settings' list of allowed programs (issue #409): a script's name, or null; whether it still exists, or null
      before the library has been read */

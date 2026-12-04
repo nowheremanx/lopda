@@ -643,7 +643,7 @@ $("run-err-close").onclick=function(){ $("run-err").hidden=true; S.runErrShown=f
 function localScriptId(appId){
   return S.running && S.running.local && S.running.id===appId ? S.running.scriptId : null;
 }
-var kvTimers={}, kvMeta={}, kvWarned={}, kvLoaded={}, kvSaved={};
+var kvTimers={}, kvFlush={}, kvMeta={}, kvWarned={}, kvLoaded={}, kvSaved={};
 /* read the save once per run. A document that cannot be read is not turned into {} any more: the
    app gets a rejected PAD.load and the player gets a notice; the bytes stay until Settings clears
    them (decisions.md section 43). */
@@ -670,15 +670,29 @@ function saveKvSoon(appId){
   kvMeta[appId]=AS.record(appId, S.kv[appId], kvMeta[appId], installedOf(appId), Date.now());
   kvTimers[appId]=setTimeout(function(){ delete kvTimers[appId]; put(S.refs.kv.doc(appId), kvMeta[appId]); },500);
 }
-/* leaving a run must not lose the last 500 ms of saves */
+/* leaving a run must not lose the last 500 ms of saves. The promise is kept as kvFlush so a native
+   read (LP.appSaves.read) can wait for the bytes actually to land. */
 function flushKv(appId){
   clearTimeout(kvTimers[appId]); delete kvTimers[appId];
   if(!S.db || !Object.prototype.hasOwnProperty.call(S.kv,appId)) return Promise.resolve(true);
-  var sid=localScriptId(appId);
-  if(sid && LP.scripts) return LP.scripts.saveData(sid, S.kv[appId]);
-  kvMeta[appId]=AS.record(appId, S.kv[appId], kvMeta[appId], installedOf(appId), Date.now());
-  kvSaved[appId]=true;
-  return put(S.refs.kv.doc(appId), kvMeta[appId]);
+  var sid=localScriptId(appId), p;
+  try{
+    if(sid && LP.scripts) p=LP.scripts.saveData(sid, S.kv[appId]);
+    else {
+      kvMeta[appId]=AS.record(appId, S.kv[appId], kvMeta[appId], installedOf(appId), Date.now());
+      kvSaved[appId]=true;
+      p=put(S.refs.kv.doc(appId), kvMeta[appId]);
+    }
+  }catch(e){ p=Promise.reject(e); }
+  var waiting=Promise.resolve(p).then(function(ok){
+    if(kvFlush[appId]===waiting) delete kvFlush[appId];
+    return ok;
+  }, function(e){
+    if(kvFlush[appId]===waiting) delete kvFlush[appId];
+    throw e;
+  });
+  kvFlush[appId]=waiting;
+  return waiting;
 }
 /* one notice per run, not one per PAD.load call */
 function warnSave(appId,e){
@@ -746,8 +760,40 @@ function clearAllAppSaves(){
     })).then(function(ok){ return ok.every(function(x){ return x!==false; }); });
   });
 }
+/* A read for other built-ins (the Terminal, M3): the save as it stands now, never a write.
+   If the store already holds it, that copy is the freshest one (a run writes into S.kv and the
+   disk 500 ms later), so wait for a pending flush and return a private copy. Otherwise read the
+   raw document and AS.read it, so corrupt and newer saves keep their codes. Missing is null. */
+function readAppSave(id){
+  if(typeof id!=="string" || !id) return Promise.reject(AS.error("invalid"));
+  var pending=kvFlush[id];
+  var wait=pending ? Promise.resolve(pending).then(function(ok){ return ok===false ? AS.error("readfail") : null; }, function(e){ return e || AS.error("readfail"); }) : Promise.resolve(null);
+  return wait.then(function(flushError){
+    if(flushError) throw AS.error(flushError.code || "readfail");
+    if(kvLoaded[id] && kvMeta[id] && S.kv[id]!==undefined){
+      var m=kvMeta[id];
+      if(m.code) throw AS.error(m.code);
+      var kv=own(S.kv[id])||{};
+      var exists=!!kvSaved[id] || !!m.existed || Object.keys(kv).length>0;
+      if(!exists) return null;
+      return {id:id, kv:kv, schema:m.schema==null ? null : m.schema, updated:m.updated||0,
+        bytes:AS.size(kv), app:m.app || null, exists:true};
+    }
+    var ref=S.refs.kv;
+    if(!ref && S.db) ref=S.db.doc("data/users/local/appdata").collection("items");
+    if(!ref) return null;
+    return ref.doc(id).get().then(function(sn){
+      if(!sn || !sn.exists) return null;
+      var rec=AS.read(own(sn.data()), id);
+      if(rec.code) throw AS.error(rec.code);
+      return {id:id, kv:rec.kv, schema:rec.schema, updated:rec.updated, bytes:rec.bytes,
+        app:rec.app, exists:true};
+    },function(){ throw AS.error("readfail"); });
+  });
+}
 LP.appSaves={
   list:appSaveRows,
+  read:readAppSave,
   clear:clearAppSave,
   clearAll:clearAllAppSaves,
   info:saveInfo

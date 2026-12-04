@@ -10,7 +10,7 @@ function load(language) {
 const zh = load("zh-CN"), en = load("en-US");
 const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
-/* the UI's own words, the welcome, the input row and the three command summaries */
+/* the UI's own words, the welcome, the input row, the command summaries and the error lines */
 const REQUIRED = [
   "app.terminal",
   "term.title",
@@ -26,13 +26,25 @@ const REQUIRED = [
   "term.cmd.help.summary",
   "term.cmd.clear.summary",
   "term.cmd.echo.summary",
+  "term.cmd.pwd.summary",
+  "term.cmd.cd.summary",
+  "term.cmd.ls.summary",
+  "term.cmd.cat.summary",
+  "term.cmd.stat.summary",
+  "term.cmd.file.summary",
+  "term.cmd.tree.summary",
   "term.err.notfound",
   "term.err.failed",
   "term.err.syntax",
   "term.err.nofs",
   "term.err.truncated",
+  "term.err.fs",
+  "term.err.usage",
   "term.nostore",
 ];
+
+/* every M3 filesystem command must have its own summary key */
+const FS_COMMANDS = ["pwd", "cd", "ls", "cat", "stat", "file", "tree"];
 
 test("every Terminal key exists in both languages and is not empty", () => {
   for (const key of REQUIRED) {
@@ -62,13 +74,47 @@ test("English uses no placeholder Chinese does not have", () => {
 test("the app name and the command summary keys are real text, not the key itself", () => {
   assert.ok(!/^app\.terminal$/.test(zh.STR.zh["app.terminal"]));
   assert.ok(!/^app\.terminal$/.test(zh.STR.en["app.terminal"]));
-  for (const name of ["help", "clear", "echo"]) {
+  for (const name of ["help", "clear", "echo"].concat(FS_COMMANDS)) {
     const key = "term.cmd." + name + ".summary";
-    assert.ok(REQUIRED.includes(key));
+    assert.ok(REQUIRED.includes(key), key + " is in the frozen key list");
     for (const lang of ["zh", "en"]) {
       assert.ok(zh.STR[lang][key] !== key, lang + " " + key + " is translated");
       assert.ok(!EMOJI.test(zh.STR[lang][key]), lang + " " + key + " has emoji");
     }
+  }
+});
+
+test("every M3 filesystem command has a distinct, translated summary", () => {
+  const seen = {};
+  for (const name of FS_COMMANDS) {
+    const key = "term.cmd." + name + ".summary";
+    for (const lang of ["zh", "en"]) {
+      const value = zh.STR[lang][key];
+      assert.equal(typeof value, "string", lang + " " + key);
+      assert.ok(value.length > 0, lang + " " + key + " is empty");
+      assert.notEqual(value, key, lang + " " + key + " is translated");
+      assert.ok(!EMOJI.test(value), lang + " " + key + " has emoji");
+      assert.deepEqual(vars(value), [], lang + " " + key + " is a summary, not a template");
+    }
+    assert.ok(!seen[key], "two commands share the summary key " + key);
+    seen[key] = true;
+  }
+});
+
+test("the M3 filesystem error and usage strings carry their placeholders", () => {
+  const spec = {
+    "term.err.fs": ["code", "path"],
+    "term.err.usage": ["usage"],
+  };
+  for (const key of Object.keys(spec)) {
+    for (const lang of ["zh", "en"]) {
+      const value = zh.STR[lang][key];
+      assert.equal(typeof value, "string", lang + " " + key);
+      assert.notEqual(value, key, lang + " " + key + " is translated");
+      assert.ok(!EMOJI.test(value), lang + " " + key + " has emoji");
+      assert.deepEqual(vars(value), spec[key], lang + " " + key + " takes " + spec[key].join(", "));
+    }
+    assert.deepEqual(vars(zh.STR.en[key]), vars(zh.STR.zh[key]), key + " uses the same placeholders in both languages");
   }
 });
 
