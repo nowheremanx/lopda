@@ -1,7 +1,9 @@
 # 日语·旅游篇：课程内容
 
 状态：初稿，2026-12-04，Claude 写。先写 0 单元和 4 单元（试玩用），其余单元确认后再写。
-**日语需要母语者再审一遍**（owner 不是日语母语者）：拿不准的地方标了 `待审`。
+**日语需要母语者再审一遍**（owner 不是日语母语者）：拿不准的地方标过 `待审`。
+2026-12-04 Mac 线程：27 条 `待查` / `待审` 都已处理：能找到来源的写上来源，找不到的删掉（もう一度 的小知识、撮影禁止 的小知识、退房寄存行李），
+两句对白换成通用说法（居酒屋 はい、喜んで → かしこまりました；前台收垃圾 お預かりします → 捨てておきます）。
 确认后转成 `registry/apps/japanese-travel/course/*.json`（格式同中文课，字段见 japanese-travel.md 第 3 节：
 `ja`、`ro`、`zh`、`en`，hook 写成 `{zh, en}`）。
 
@@ -38,7 +40,9 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 1. 日语只有五个元音 a i u e o，读法和拼音的 a i u e o 很像（u 嘴唇不撅）；です、ます 结尾的 u 几乎不念，desu 听起来像 "dess"。
    EN: Japanese has five vowels, a i u e o, always said the same way; the u at the end of desu and masu is almost silent.
    来源 https://en.wikipedia.org/wiki/Japanese_phonology
-2. すみません 用处很多：道歉、叫人、收到东西时说谢谢都行。想认假名，去五十音图 app 学。`待查来源`
+2. すみません 用处很多：道歉、叫人、别人帮了你时说谢谢都行。想认假名，去五十音图 app 学。
+   EN: Sumimasen does a lot: sorry, excuse me, and thanks when someone did something for you.
+   来源 https://en.wiktionary.org/wiki/すみません
 
 ### 0-2 数字和价钱 · 场景：鲷鱼烧小摊，老板
 
@@ -67,7 +71,8 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
    来源 https://en.wikipedia.org/wiki/Japanese_yen
 2. 小店和小摊常常只收现金，大城市以外更常见，身上带点现金。EN: Small shops and stalls may take cash only; carry some.
    来源 https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/
-3. 数东西用 一つ二つ，数人用 一人 二人（hitori futari），说错了意思就变了。`待查来源`（日语教材的常识，找一个开放来源）
+3. 数东西用 一つ二つ，数人用 一人 二人（hitori futari），说错了意思就变了。EN: Count things with hitotsu, futatsu; count people with hitori, futari.
+   来源 https://en.wikipedia.org/wiki/Japanese_counter_word
 
 ### 0-3 救命十句 · 场景：路口，一位路人
 
@@ -95,7 +100,8 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 1. 游客热线 050-3816-2787，24 小时，说英语、中文、韩语都行；报警 110，急救和火警 119。
    EN: Japan Visitor Hotline 050-3816-2787, 24 hours, English, Chinese and Korean. Police 110, ambulance and fire 119.
    来源 https://www.japan.travel/en/plan/hotline/
-2. 别人跟你说谢谢，回一句 いいえ（不客气）就行。`待查来源`
+2. 别人跟你说谢谢，回一句 いいえ（不客气）就行。EN: When someone thanks you, iie ("not at all") is enough.
+   来源 https://jisho.org/search/いいえ（"you're welcome; not at all"）
 
 ## 4 单元：吃
 
@@ -147,7 +153,8 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 小知识：
 1. 很多拉面店在门口放一台券机：先按键买餐券，再把券交给店员。EN: Many ramen shops have a ticket machine at the door: buy a ticket, then hand it over.
    来源 https://en.wikipedia.org/wiki/Shokken
-2. 吃之前说 いただきます，吃完说 ごちそうさまでした，店员听了会很高兴。`待查来源`
+2. 吃之前说 いただきます，吃完说 ごちそうさまでした，离开时对店员说也是一句谢谢。EN: Say itadakimasu before eating and gochisōsama deshita after; it also thanks the staff as you leave.
+   来源 https://en.wikipedia.org/wiki/Customs_and_etiquette_in_Japanese_dining
 
 ### 4-3 居酒屋 · 场景：红灯笼，吧台，店员
 
@@ -161,7 +168,7 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 | 你 | これは何ですか？ | Kore wa nan desu ka? | 这是什么？ | What's this? | 空：何 |
 | 店员 | 最初に出る小皿です。三百円です。 | Saisho ni deru kozara desu. Sanbyaku en desu. | 一开始上的小菜，三百日元。 | A small starter dish. It's 300 yen. | |
 | 你（菜单） | 焼き鳥と枝豆をください。 | Yakitori to edamame o kudasai. | 要烤鸡串和毛豆。 | Yakitori and edamame, please. | 菜单 `free`，选两样：焼き鳥 yakitori 烤鸡串 600円 · 枝豆 edamame 毛豆 400円 · 唐揚げ karaage 炸鸡块 650円。选的带进账单 |
-| 店员 | はい、喜んで！ | Hai, yorokonde! | 好嘞！ | Coming right up! | `待审`：连锁居酒屋的口头禅，不是每家都说 |
+| 店员 | かしこまりました！ | Kashikomarimashita! | 好的！ | Certainly! | 原稿是 はい、喜んで（只是一些连锁店的口头禅），换成店员通用的说法 |
 | 你 | すみません、お会計お願いします。 | Sumimasen, okaikei onegai shimasu. | 不好意思，买单。 | Excuse me, the check, please. | 空：お会計；错：ごちそうさまでした！（起身就走）→ 店员：あの、お会計がまだです！ Ano, okaikei ga mada desu! 那个，您还没买单呢！/ Um, you haven't paid yet! |
 | 店员 | 全部で千八百五十円です。 | Zenbu de sen happyaku gojū en desu. | 一共一千八百五十日元。 | 1,850 yen in total. | 金额按选的菜算：お通し 300 + 饮料（啤酒 550 / 乌龙茶 350）+ 两样菜。示例 = 300 + 550 + 600 + 400 |
 | 你 | カードで。ごちそうさまでした！ | Kādo de. Gochisōsama deshita! | 刷卡。谢谢款待！ | By card. Thanks for the meal! | |
@@ -177,8 +184,10 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
    来源 https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/
 2. 日本吃饭、坐出租车、住酒店都不给小费。EN: No tipping in Japan: restaurants, taxis, hotels.
    来源 https://www.japan.travel/en/plan/tipping-in-japan/
-3. 日语的长音很重要：ビール（啤酒）和 ビル（大楼）只差一个长音。`待查来源`（同 0-1 的 Japanese phonology 可以用）
-4. 菜单上的价钱一般已经含税。`待查来源`（日本 2021 年起要求标含税价，找国税厅的英文页）
+3. 日语的长音很重要：ビール（啤酒）和 ビル（大楼）只差一个长音。EN: Long vowels matter: bīru is beer, biru is a building.
+   来源 https://en.wikipedia.org/wiki/Japanese_phonology（长短元音区分词义）
+4. 2021 年 4 月起，日本的价签和菜单必须标含税的价钱。EN: Since April 2021, prices on tags and menus must include tax.
+   来源 https://www.nippon.com/en/articles/-/17964
 
 ---
 
@@ -206,7 +215,8 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 小知识：
 1. 2024 年访日游客 3,687 万人次，创历史新高。EN: Japan had a record 36.87 million visitors in 2024.
    来源 https://www.jnto.go.jp/news/press/20250115_monthly.html
-2. 天数的说法不规则：二日 futsuka、三日 mikka、五日 itsuka，和数东西的 一つ二つ 一样，要单独记。`待查来源`
+2. 天数的说法不规则：二日 futsuka、三日 mikka、五日 itsuka，和数东西的 一つ二つ 一样，要单独记。EN: Day counts are irregular: futsuka, mikka, itsuka.
+   来源 https://en.wikipedia.org/wiki/Japanese_counter_word
 
 ### 1-2 买 IC 卡，问去浅草的车 · 场景：机场车站的窗口，站务员
 
@@ -218,7 +228,7 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 | 站务员 | はい、どうぞ。 | Hai, dōzo. | 好了，给您。 | Here you go. | 动作：递卡 |
 | 你 | 浅草に行きたいです。 | Asakusa ni ikitai desu. | 我想去浅草。 | I want to go to Asakusa. | 空：行きたい；错：浅草に来たいです。 Asakusa ni kitai desu. 我想来浅草。/ I want to come to Asakusa. → 站务员：来たい？……行きたい、ですね。 Kitai? ... Ikitai, desu ne. 想来？……是想去吧。/ Come? ...You mean go. |
 | 站务员 | 一番線の電車です。 | Ichibansen no densha desu. | 坐 1 号站台的车。 | The train on platform 1. | |
-| 站务员 | 乗り換えはありません。 | Norikae wa arimasen. | 不用换乘。 | No transfers. | `待查`：机场选羽田，京急有直通浅草的车（不是每班都直通），课里不提线路名 |
+| 站务员 | 乗り換えはありません。 | Norikae wa arimasen. | 不用换乘。 | No transfers. | 机场选羽田：京急有直通浅草的车，但不是每班都直通（[都营交通](https://www.kotsu.metro.tokyo.jp/eng/guides/airportaccess/)）；课里不提线路名，站务员说的是他推荐的那一班 |
 | 你 | 乗り換えなしですね。 | Norikae nashi desu ne. | 不用换乘，对吧。 | No transfers, right? | 空：乗り換え |
 | 站务员 | はい、そうです。 | Hai, sō desu. | 对，是的。 | Yes, that's right. | |
 
@@ -226,8 +236,10 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 行きたい ikitai 想去 want to go · 番線 bansen 号站台 platform · 乗り換え norikae 换乘 transfer（hook zh `像"挪里卡诶"` en `like "no-ree-kah-eh"`）
 
 小知识：
-1. IC 卡充了钱，坐电车、坐公交都能刷，很多便利店也能用它付钱。`待查来源`（JNTO 的 IC 卡页面）
-2. 想做的事说"〜たいです"：行きたいです（想去）、買いたいです（想买）。`待查来源`
+1. IC 卡充了钱，坐电车、坐公交都能刷，很多便利店也能用它付钱。EN: A topped-up IC card works on trains and buses and pays at many convenience stores.
+   来源 https://www.japan.travel/en/plan/ic-card/
+2. 想做的事说"〜たいです"：行きたいです（想去）、買いたいです（想买）。EN: "I want to ..." is -tai desu: ikitai desu, kaitai desu.
+   来源 https://en.wiktionary.org/wiki/たい
 
 ### 1-3 出租车去酒店 · 场景：出租车里，司机
 
@@ -258,7 +270,7 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 | 谁 | 日文 | 罗马字 | 中文 | English | 备注 |
 |---|---|---|---|---|---|
 | 你 | すみません、新宿に行きたいです。 | Sumimasen, Shinjuku ni ikitai desu. | 不好意思，我想去新宿。 | Excuse me, I want to go to Shinjuku. | 空：新宿 |
-| 站员 | 赤坂見附で乗り換えです。 | Akasaka-mitsuke de norikae desu. | 在赤坂见附换乘。 | Change at Akasaka-mitsuke. | 银座线到赤坂见附，同站台换丸之内线去新宿（`待审`：东京地铁官网核对） |
+| 站员 | 赤坂見附で乗り換えです。 | Akasaka-mitsuke de norikae desu. | 在赤坂见附换乘。 | Change at Akasaka-mitsuke. | 银座线到赤坂见附，同站台换丸之内线去新宿（赤坂见附两线同方向同站台换乘：[Wikipedia](https://en.wikipedia.org/wiki/Akasaka-mitsuke_Station)；丸之内线有新宿站 M08：[东京地铁](https://www.tokyometro.jp/lang_en/station/line_marunouchi/index.html)） |
 | 你 | もう一度お願いします。 | Mō ichido onegai shimasu. | 请再说一遍。 | Once more, please. | 空：もう一度；错：もう一つお願いします。 Mō hitotsu onegai shimasu. 再来一个。/ One more, please. → 站员：もう一つ？……あ、もう一度ですね。 Mō hitotsu? ... A, mō ichido desu ne. 再来一个？……哦，是再说一遍吧。/ One more? ...Oh, say it again. |
 | 站员 | あかさか、みつけ、です。 | Akasaka, mitsuke, desu. | 赤坂——见附。 | Aka-saka, mi-tsuke. | 动作：放慢说 |
 | 你 | 新宿まで何分ですか？ | Shinjuku made nanpun desu ka? | 到新宿要几分钟？ | How many minutes to Shinjuku? | 空：何分；错：新宿まで何円ですか？ Shinjuku made nan'en desu ka? 到新宿几日元？/ How many yen to Shinjuku? → 站员：お金ですか？IC カードで大丈夫ですよ。 Okane desu ka? Aishī kādo de daijōbu desu yo. 问钱吗？刷 IC 卡就行。/ The fare? Your IC card covers it. |
@@ -271,7 +283,6 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 小知识：
 1. 电车里不打电话，说话小声，耳机音量放低。EN: On trains, no phone calls; keep your voice and your headphones low.
    来源 https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/
-2. 听不清就说 もう一度お願いします，日本人会放慢再说一遍。`待查来源`
 
 ### 2-2 问路去浅草寺 · 场景：雷门前，一位路人
 
@@ -292,7 +303,8 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 小知识：
 1. 浅草寺是东京最古老的寺院。EN: Sensoji is the oldest temple in Tokyo.
    来源 https://www.senso-ji.jp/english/
-2. 问路时说 どちらですか（往哪边）比 どこですか（在哪儿）更客气。`待查来源`
+2. どちら 是 どこ 的客气说法（哪边、哪里）。EN: Dochira is the polite form of doko, "where / which way".
+   来源 https://en.wiktionary.org/wiki/どちら
 
 ### 2-3 新干线去京都 · 场景：东京站售票处，站务员
 
@@ -305,7 +317,7 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 | 站务员 | 窓側と通路側、どちらがいいですか？ | Madogawa to tsūrogawa, dochira ga ii desu ka? | 靠窗还是靠过道？ | Window or aisle? | 选了自由座时这一句和下一句跳过（`待定`：看 lo-course 能不能按选项跳行；不能就只留对号座） |
 | 你 | 窓側をお願いします。 | Madogawa o onegai shimasu. | 要靠窗的。 | Window, please. | 选 side：换 通路側をお願いします。 Tsūrogawa o onegai shimasu. 要靠过道的。/ Aisle, please. |
 | 你 | 富士山は見えますか？ | Fujisan wa miemasu ka? | 能看到富士山吗？ | Can I see Mt Fuji? | 空：見えます |
-| 站务员 | 晴れたら、右側に見えますよ。 | Haretara, migigawa ni miemasu yo. | 天晴的话，在右边能看到。 | If it's clear, on the right. | `待查`：东京往京都方向富士山在右侧 |
+| 站务员 | 晴れたら、右側に見えますよ。 | Haretara, migigawa ni miemasu yo. | 天晴的话，在右边能看到。 | If it's clear, on the right. | 东京往京都方向富士山在右侧（E 座），开车约 40 分钟后，要天晴：[JR Pass](https://www.jrpass.com/blog/mount-fuji-from-the-shinkansen-which-side-which-seat-and-when-to-look) |
 | 你 | やった！ありがとうございます！ | Yatta! Arigatō gozaimasu! | 太好了！谢谢！ | Yay! Thank you! | |
 
 热身教卡：指定席 shiteiseki 对号座 reserved seat（hook zh `像"西忒一塞key"`）· 自由席 jiyūseki 自由座 non-reserved seat ·
@@ -314,7 +326,8 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 小知识：
 1. 新干线有自由座、对号座和更贵的绿色车厢（Green Car）；有的车次只有对号座。EN: Shinkansen have non-reserved, reserved and Green Car seats; some trains are reserved only.
    来源 https://www.japan.travel/en/plan/getting-around/shinkansen
-2. 车票、纸张这种薄的东西用"枚"数：一枚、二枚。`待查来源`
+2. 车票、纸张这种薄的东西用"枚"数：一枚、二枚。EN: Flat things like tickets and paper are counted with -mai: ichimai, nimai.
+   来源 https://en.wiktionary.org/wiki/枚
 
 ## 3 单元：住
 
@@ -343,7 +356,8 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 小知识：
 1. 在日本没有住址的外国人入住时，酒店要看护照并复印，这是政府的规定。EN: Hotels must see and copy a foreign guest's passport; it's the law.
    来源 https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/0000130600_00001.html
-2. "〜から〜まで"＝从……到……：七時から十時まで。`待查来源`
+2. "〜から〜まで"＝从……到……：七時から十時まで。EN: kara ... made = from ... to: shichiji kara jūji made.
+   来源 https://en.wiktionary.org/wiki/まで
 
 ### 3-2 前台：Wi-Fi、寄存行李 · 场景：退房那天的前台
 
@@ -356,16 +370,15 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 | 你 | 五時ごろです。 | Goji goro desu. | 五点左右。 | Around five. | 空：ごろ |
 | 前台 | こちらが番号札です。 | Kochira ga bangōfuda desu. | 这是号码牌。 | Here's your claim tag. | 动作：递号码牌 |
 | 你 | あと、ゴミはどこに捨てますか？ | Ato, gomi wa doko ni sutemasu ka? | 还有，垃圾扔哪儿？ | Also, where do I throw away trash? | 空：ゴミ |
-| 前台 | こちらでお預かりしますよ。 | Kochira de oazukari shimasu yo. | 交给我们就行。 | We'll take it here. | `待审`：前台收垃圾的说法 |
+| 前台 | こちらで捨てておきますね。 | Kochira de sutete okimasu ne. | 我们帮你扔掉。 | We'll throw it out for you. | 原稿 お預かりします 是"寄存"，用在垃圾上不对，改成 捨てておきます |
 | 你 | 助かります！ | Tasukarimasu! | 帮大忙了！ | That's a big help! | |
 
 热身教卡：パスワード pasuwādo 密码 password · 荷物 nimotsu 行李 luggage · 預ける azukeru 寄存 leave with someone（hook zh `像"阿祖开路"` en `like "ah-zoo-keh-roo"`）·
 〜ごろ goro 左右 around (a time) · ゴミ gomi 垃圾 trash · 番号札 bangōfuda 号码牌 claim tag
 
 小知识：
-1. 日本街上的垃圾桶很少，找不到就把垃圾带回酒店。EN: Bins are rare in Japan; take your trash back with you.
+1. 找不到垃圾桶，就把垃圾带回酒店。EN: If there is no bin around, take your trash back with you.
    来源 https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/
-2. 退房后很多酒店可以免费帮你寄存行李到当天晚些时候。`待查来源`，查不到就删
 
 ### 3-3 日式旅馆和温泉 · 场景：京都的旅馆门口，老板娘
 
@@ -387,10 +400,10 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 お風呂 ofuro 浴池 bath · 浴衣 yukata 浴衣 cotton robe · 水着 mizugi 泳衣 swimsuit
 
 小知识：
-1. 日式旅馆、一些寺庙和餐厅进门要脱鞋。EN: Take your shoes off at traditional inns, some temples and restaurants.
+1. 日式旅馆和一些餐厅进门要脱鞋。EN: Take your shoes off at traditional inns and some restaurants.
    来源 https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/
 2. 泡温泉前先洗干净身体，池子里不穿泳衣。EN: Wash before getting into the bath; no swimsuits.
-   来源同上（`待审`：这一段是那页的后半，抓取工具只给了摘要，人工再看一遍原文）
+   来源同上（页面原话：先彻底洗干净、冲掉肥皂再进池子；池子里不穿衣服和泳衣）
 
 ## 5 单元：买
 
@@ -437,7 +450,8 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 小知识：
 1. 手ぬぐい 是一块薄棉布，擦手、包东西、当头巾都行。EN: A tenugui is a thin cotton cloth: hand towel, wrap or headband.
    来源 https://en.wikipedia.org/wiki/Tenugui
-2. かしこまりました 是店员的"好的"，比 わかりました 更客气；自己说用 わかりました 就行。`待查来源`
+2. かしこまりました 是店员的"好的"，比 わかりました 更客气；自己说用 わかりました 就行。EN: Kashikomarimashita is the staff's humble "certainly"; you just say wakarimashita.
+   来源 https://en.wiktionary.org/wiki/畏まりました
 
 ### 5-3 试穿、换尺码 · 场景：服装店，店员
 
@@ -456,9 +470,10 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 ぴったり pittari 正合适 a perfect fit · これにします kore ni shimasu 就要这个 I'll take this one
 
 小知识：
-1. 进试衣间要脱鞋。EN: Take your shoes off before a fitting room.
-   来源 https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/（`待审`：同 3-3，摘要里的一条）
-2. 少々お待ちください（请稍等）是店员最常说的一句，听到就等一下。`待查来源`
+1. 有的店会请你脱鞋再进试衣间。EN: Some shops ask you to take your shoes off before the fitting room.
+   来源 https://www.japan.travel/en/responsible-travel-guide/japanese-customs-and-etiquette/
+2. 少々お待ちください 是"请稍等"，听到就等一下。EN: Shōshō omachi kudasai means "one moment, please".
+   来源 https://en.wiktionary.org/wiki/少々
 
 ## 6 单元：景点和麻烦
 
@@ -483,7 +498,6 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 1. 参拜的顺序（明治神宫的说明牌）：投香火钱，深鞠躬两次，在胸前慢慢拍手两次，合掌默默许愿，再深鞠躬一次。没有规定投多少钱。
    EN: At Meiji Jingu: offer a coin, bow twice, clap twice, pray, bow once more. No set amount.
    来源 https://www.mlit.go.jp/tagengo-db/en/H30-00530.html（这是明治神宫一处的说明，课里说"很多神社是这样"，不说"所有神社"）
-2. 寺庙和神社里有的地方不让拍照，看到 撮影禁止（禁止拍照）的牌子就别拍。`待查来源`
 
 ### 6-2 药店：头疼 · 场景：药店柜台，药剂师
 
@@ -504,7 +518,8 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 小知识：
 1. 急救和火警打 119，报警打 110；游客热线 050-3816-2787 24 小时有中文和英文。EN: Ambulance and fire 119, police 110; Japan Visitor Hotline 050-3816-2787, 24 hours, in English and Chinese.
    来源 https://www.japan.travel/en/plan/hotline/
-2. 日语"吃药"说 薬を飲む（喝药），药片也是"喝"。`待查来源`
+2. 日语"吃药"说 薬を飲む（喝药），药片也是"喝"。EN: Japanese "drink" medicine: kusuri o nomu, pills too.
+   来源 https://en.wiktionary.org/wiki/飲む
 
 ### 6-3 丢了钱包，去派出所 · 场景：派出所（交番），警察
 
@@ -526,4 +541,5 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 小知识：
 1. 东西丢了可以去最近的派出所（交番），也可以打警察的失物电话 0570-550-142。EN: For lost property, go to a police box (koban) or call 0570-550-142.
    来源 https://www.japan.travel/en/plan/hotline/
-2. 交番 在车站和大路口很多，门口有红灯。`待查来源`
+2. 交番 多在车站附近和热闹的路口，门口有红灯。EN: Police boxes (kōban) sit near stations and busy corners, with a red lamp.
+   来源 https://www.police.pref.kanagawa.jp/kurashi/english2/engg0001.html
