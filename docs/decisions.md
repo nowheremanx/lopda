@@ -3003,3 +3003,15 @@ M0 架构审计已由 owner 批准；M1（外壳 UI）开始前先记下方向�
   `runtime/index.html`、`sw.js`、`strings.js`、`core.js`（版本与 `PAD_ORDER`）、`homeorder.js`。
 - **测试（计划）**：`tests/terminal-*.test.mjs`、`tests/e2e-terminal.test.mjs`、`tests/homeorder.test.mjs`；
   每个模块独立 reviewer 审过才进下一个 milestone。
+
+## 95. PAD.say 会说法语（runtime 1.11.0）
+
+2026-12-03，为法语·旅游课（`docs/design/french-travel.md`）准备：课里的单词和句子要用手机自己的法语声音读出来。
+
+- **为什么**：`PAD.say` 以前只认 `zh`、`en`、`ja`，别的语言一律当中文；法语课没法用。`lang: "fr"` 从 runtime 1.11.0 起
+  通过，`PAD.say.languages` 变成 `["zh", "en", "ja", "fr"]`，SPEC 6.5 加一句（lopda/1 冻结后的新增，做法和 0.29.0 的 `ja` 一样）。
+- **挑哪个声音**：runtime/speech.js 的 `PREFER` 加 `fr: /^fr-fr\b/`：手机同时有 fr-FR 和 fr-CA / fr-BE 时说法式法语，只有 fr-CA 就用它。
+- **没有法语声音的手机**：照旧 resolve `"unavailable"`，不报错、不落到中文；app 本来就该在没有声音时也能用，法语课按
+  `PAD.say.languages` 决定要不要显示朗读键，旧 runtime 上自然不显示。
+- **不改什么**：zh / en / ja 的声音、200 字上限、一秒一次、音量、3 秒超时都不动；runtime 里另一处语言白名单（`runtime/apps/store.js`
+  的 `sayRequest`）只多了 `"fr"`。app 一行不用改。
