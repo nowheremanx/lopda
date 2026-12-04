@@ -2973,3 +2973,33 @@ docs/design/lo-course.md，用法见 sdk/LO-COURSE.md。
   名字（单元小关写「单元测验」），路径的步距按最长课名算，`pathAnchor` 和单元牌用同一步距；情景播放时只留「点一下继续」，
   不再每句都重复课名（账单那一句的合计仍留在下面）。课名在场景前的标题卡上本来就有。lo-learn 0.5.3，lo-course 0.2.4。
 - **五十音图**：这些改动都要新字段才打开（`m.skip`、`m.earKey`、`boardFit` 的半露格、`layout` 里的图高规则），五十音图不传，画面不变。
+
+## 94. 终端：内置命令行、虚拟文件系统与只读优先（M0 批准，2026-12-02；M1 已实现并审，1.10.0）
+
+M0 架构审计已由 owner 批准；M1（外壳 UI）开始前先记下方向。`docs/design/terminal.md` 是完整规格，
+`docs/design/terminal-progress.md` 是任务台账。**M0 没有改任何运行时代码。**
+
+- **形态**：终端是内置程序，不是商店 app；`LP.builtin({id:"terminal", ...})`，一个 `#v-terminal` 视图，
+  复用 `show()/enter()/leave()`、下巴键、字符串、字体和四色。不碰 `lopda/1`，不给 `PAD` 加能力。
+- **分层**：`runtime/apps/terminal.js`（UI）→ `runtime/terminal/term-engine.js`（UI 只调用
+  `run(line, io)`）→ `term-registry.js`/命令模块 → `term-vfs.js` 的 provider → 现有 `LP`/`LopdaPlatform`。
+  M1 只用最终 registry 契约实现 `help/clear/echo`；M2 换掉 `run` 内部（词法/语法/执行），UI 不改。
+- **存储**：不新建数据库。`/system`、`/apps`、`/users` 是只读投影；`/saves` 只读，`/tmp` 只在内存；
+  `/notes`、`/scripts` 只读。M3 先证明只读；M5 之前不允许任何原生写入。
+- **存档写入**：唯一例外是 M5 的 app 存档，且必须走 `runtime/apps/store.js` 的新
+  `LP.appSaves.read/write`，不能在终端里直接 `S.db` 写。拒绝正在运行的 app、`corrupt`/`newer`、
+  超过 256 KB、`expectedUpdated` 过期的写入；先 diff，再 `commit --yes`；原档留在会话里可
+  `rollback`。清存档仍只在设置里。
+- **下巴键**：保留（`keepPad`、`PAD_ORDER` 加 `terminal`、`LP.showPad(true)`），并加 44 px 的停止键；
+  M1 要用真实的 331×359 布局验收。键盘弹出时 CSS 会藏起下巴键和 HOME，所以提交后要能收起键盘。
+- **Python**：Terminal 1.0 不做。Pyodide 约 6.4 MB gzip、MPL-2.0、module worker、iOS 未实测，
+  且 `docs/design/scripting.md` 已经为脚本功能拒绝过它。除非 owner 另外批准一个独立实验，否则不进
+  生产路线；`python` 命令只回 126「没有安装」。
+- **命令语言**：M2 只做最小可用的管道原型（管道、`;`/`&&`、`>`/`>>`、退出码、取消、EPIPE），
+  验证背压、取消和重定向后再扩工具集；不做完整 POSIX，不做 `awk`/`sed`/`vim`。
+- **不做（1.0）**：网络、后台进程、任意 JS eval、完整文本编辑器、包管理器、把源码暴露给 `apps`、
+  在 VFS 里直接写原生存档、Python。
+- **代码（计划）**：`runtime/apps/terminal.js`，`runtime/terminal/term-*.js`，`runtime/terminal/terminal.css`；
+  `runtime/index.html`、`sw.js`、`strings.js`、`core.js`（版本与 `PAD_ORDER`）、`homeorder.js`。
+- **测试（计划）**：`tests/terminal-*.test.mjs`、`tests/e2e-terminal.test.mjs`、`tests/homeorder.test.mjs`；
+  每个模块独立 reviewer 审过才进下一个 milestone。

@@ -1,0 +1,80 @@
+// runtime/strings.js: every Terminal key exists in zh and en, with matching placeholders and no emoji.
+// The key list is the frozen M1 contract (docs/design/terminal-progress.md 7.3 and the Coordinator's brief).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { runScript, EMOJI } from "./helpers.mjs";
+
+function load(language) {
+  return runScript("runtime/strings.js", { navigator: { languages: [language], language } }).LopdaStrings;
+}
+const zh = load("zh-CN"), en = load("en-US");
+const vars = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+
+/* the UI's own words, the welcome, the input row and the three command summaries */
+const REQUIRED = [
+  "app.terminal",
+  "term.title",
+  "term.welcome.title",
+  "term.welcome.version",
+  "term.welcome.hint",
+  "term.input.ph",
+  "term.input.label",
+  "term.input.done",
+  "term.stop",
+  "term.busy",
+  "term.help.title",
+  "term.cmd.help.summary",
+  "term.cmd.clear.summary",
+  "term.cmd.echo.summary",
+  "term.err.notfound",
+  "term.err.failed",
+  "term.nostore",
+];
+
+test("every Terminal key exists in both languages and is not empty", () => {
+  for (const key of REQUIRED) {
+    assert.equal(typeof zh.STR.zh[key], "string", "zh " + key);
+    assert.equal(typeof zh.STR.en[key], "string", "en " + key);
+    assert.ok(zh.STR.zh[key].length > 0, "zh " + key + " is empty");
+    assert.ok(zh.STR.en[key].length > 0, "en " + key + " is empty");
+  }
+});
+
+test("zh and en Terminal keys are the same set, with no stray language left behind", () => {
+  const isTerm = (k) => k === "app.terminal" || k.startsWith("term.");
+  const zhKeys = Object.keys(zh.STR.zh).filter(isTerm), enKeys = Object.keys(en.STR.en).filter(isTerm);
+  assert.deepEqual(enKeys.filter((k) => !zhKeys.includes(k)), [], "missing in zh");
+  assert.deepEqual(zhKeys.filter((k) => !enKeys.includes(k)), [], "missing in en");
+  assert.ok(zhKeys.length >= REQUIRED.length, "found the Terminal keys");
+  assert.deepEqual(REQUIRED.filter((k) => !zhKeys.includes(k)), []);
+});
+
+test("English uses no placeholder Chinese does not have", () => {
+  for (const key of REQUIRED) {
+    const have = vars(zh.STR.zh[key]);
+    assert.deepEqual(vars(zh.STR.en[key]).filter((v) => !have.includes(v)), [], key);
+  }
+});
+
+test("the app name and the command summary keys are real text, not the key itself", () => {
+  assert.ok(!/^app\.terminal$/.test(zh.STR.zh["app.terminal"]));
+  assert.ok(!/^app\.terminal$/.test(zh.STR.en["app.terminal"]));
+  for (const name of ["help", "clear", "echo"]) {
+    const key = "term.cmd." + name + ".summary";
+    assert.ok(REQUIRED.includes(key));
+    for (const lang of ["zh", "en"]) {
+      assert.ok(zh.STR[lang][key] !== key, lang + " " + key + " is translated");
+      assert.ok(!EMOJI.test(zh.STR[lang][key]), lang + " " + key + " has emoji");
+    }
+  }
+});
+
+test("no Terminal string is empty or carries emoji", () => {
+  const keys = Object.keys(zh.STR.zh).filter((k) => k === "app.terminal" || k.startsWith("term."));
+  for (const key of keys) for (const lang of ["zh", "en"]) {
+    const value = zh.STR[lang][key];
+    assert.equal(typeof value, "string", lang + " " + key);
+    assert.ok(value.length > 0, lang + " " + key + " is empty");
+    assert.ok(!EMOJI.test(value), lang + " " + key + " has emoji: " + value);
+  }
+});
