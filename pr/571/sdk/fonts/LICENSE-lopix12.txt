@@ -6,6 +6,8 @@ their native size into one-bit bitmaps, and apps carry only the characters they
 use. It is distributed under the SIL Open Font License 1.1, below, and only
 under that license. It is not named Fusion Pixel, which is a Reserved Font Name.
 
+Modification note: 2026-12 French letters composed from lopix12's own glyphs (tools/lopix12-french.mjs).
+
 Fusion Pixel Font: https://github.com/TakWolf/fusion-pixel-font
 Copyright (c) 2022, TakWolf (https://takwolf.com), with Reserved Font Name 'Fusion Pixel'.
 It combines glyphs from these OFL-licensed fonts:
