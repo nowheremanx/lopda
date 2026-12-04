@@ -47,6 +47,7 @@ function appCall() {
   const profiles = ctx.LoCourse.profiles;
   let captured = null;
   ctx.LoCourse = { profiles, app: (opts) => { captured = opts; } };
+  vm.runInContext(read(APP, "src", "ja16.js"), ctx, { filename: "ja16.js" });
   vm.runInContext(SRC.app, ctx, { filename: "app.js" });
   return { captured, ctx };
 }
@@ -373,6 +374,7 @@ test("app: the call names a Japanese course, the save key, the whole trip and no
   assert.equal(captured.testHook, "__jt", "the e2e and course-fit read window.__jt");
   assert.equal(captured.profile.target, "ja", "the learned language is Japanese");
   assert.equal(captured.profile.gloss, "ui", "both glosses, shown in the reader's language");
+  assert.equal(captured.big && captured.big.cell, 16, "the 16-dot Japanese letters of src/ja16.js (lopix12 lacks 焼, 鳥, 計, ー)");
   assert.equal(captured.profile.reading, "ro", "the reading row is romaji");
   assert.deepEqual(plain(captured.course).lessons.map((l) => l.id), LESSONS.map((l) => l.id), "the course data");
   assert.ok(captured.ext && captured.ext.receipt && !captured.ext.drills, "the hooks come from src/trip.js, no tone drills");
@@ -425,4 +427,20 @@ test("gloss: the explanation, the teach cards' hooks and the fit follow PAD.lang
   const zc = zhCards.find((c) => c.en === "こんにちは"), ec = enCards.find((c) => c.en === "こんにちは");
   assert.equal(zc.hook, "空你七哇");
   assert.equal(ec.hook, "kon-NEE-chee");
+});
+
+test("letters: every kana and kanji the course writes is in lopix12 or the app's 16-dot font (src/ja16.js)", () => {
+  /* lopix12 is a Simplified Chinese font: a Japanese letter it lacks was a blank on the 331 x 359 stage, where a
+     line is drawn from bitmaps. tools/kana16.mjs --app=japanese-travel writes ja16.js from the same files. */
+  const lopix = JSON.parse(read("sdk", "fonts", "lopix12.json")).glyphs;
+  const ctx = vm.createContext({});
+  vm.runInContext(read(APP, "src", "ja16.js").replace("var Ja16", "this.Ja16"), ctx);
+  const big = ctx.Ja16.glyphs;
+  let text = "";
+  for (const sub of ["course", "src"]) {
+    for (const f of readdirSync(join(ROOT, APP, sub)).sort()) if (f !== "ja16.js" && /\.(json|js)$/.test(f)) text += read(APP, sub, f);
+  }
+  const missing = new Set();
+  for (const ch of text) if (/[ぁ-ヾ一-鿿々]/.test(ch) && !big[ch] && !lopix[ch]) missing.add(ch);
+  assert.deepEqual(Array.from(missing), [], "run node tools/kana16.mjs --app=japanese-travel");
 });

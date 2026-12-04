@@ -6,18 +6,42 @@
    grid of that glyph (its phase can be half a dot off), and keeps one bit per dot.
 
    Output: registry/apps/kana-cards/src/kana16.js, the same "width:base64" rows as sdk/fonts/lopix12.json, cell 16.
-   Usage: node tools/kana16.mjs   (needs Playwright with Chromium; serves the repo itself on a free port) */
+   Usage: node tools/kana16.mjs   (needs Playwright with Chromium; serves the repo itself on a free port)
+
+   --app=<id> (a lo-course app, today japanese-travel) writes registry/apps/<id>/src/ja16.js instead, var Ja16, with
+   ー and every kana or kanji its course/*.json and src/*.js use that lopix12 lacks (焼, 鳥, 計: lopix12 is a
+   Simplified Chinese font). A line holding one of them is typed in the phone's font (lo-learn's opts.big), so no
+   letter of it is ever blank; every other line keeps lopix12. Not all the kana: a 16-dot kana is wider, and
+   ありがとうございます no longer fits a match tile in two rows. Run it again after the course's text changes;
+   tests/japanese-travel.test.mjs checks that nothing is missing. */
 import { createServer } from "node:http";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile, readdir } from "node:fs/promises";
 import { join, normalize, extname, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const OUT = join(ROOT, "registry/apps/kana-cards/src/kana16.js");
+const APP = (process.argv.find((a) => a.startsWith("--app=")) || "").slice(6);
+if (APP && !/^[a-z0-9-]+$/.test(APP)) throw new Error("kana16: bad --app " + APP);
+const OUT = join(ROOT, APP ? "registry/apps/" + APP + "/src/ja16.js" : "registry/apps/kana-cards/src/kana16.js");
 const HIRA = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ";
 const KATA = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポ";
-const CHARS = HIRA + KATA + "ー";
+const CHARS = APP ? await appChars(APP) : HIRA + KATA + "ー";
+
+/* --app: the letters the app's own text uses that a 16-dot Japanese line needs (see the header), in code order */
+async function appChars(id) {
+  const dir = join(ROOT, "registry/apps", id), lopix = JSON.parse(await readFile(join(ROOT, "sdk/fonts/lopix12.json"), "utf8")).glyphs;
+  let text = "";
+  for (const sub of ["course", "src"]) {
+    for (const f of (await readdir(join(dir, sub)).catch(() => [])).sort()) {
+      if (f === "ja16.js" || !/\.(json|js)$/.test(f)) continue;
+      text += await readFile(join(dir, sub, f), "utf8");
+    }
+  }
+  const set = new Set("ー");
+  for (const ch of text) if (/[\u3041-\u30fe\u3005\u4e00-\u9fff]/.test(ch) && !lopix[ch]) set.add(ch);
+  return Array.from(set).sort().join("");
+}
 
 const types = { ".css": "text/css", ".woff2": "font/woff2", ".html": "text/html" };
 const server = createServer(async (req, res) => {
@@ -93,14 +117,17 @@ for (const ch of Array.from(CHARS)) {
 }
 /* the licence travels with the bitmaps: an installed app is one file, away from the repo's licence files */
 const ofl = (await readFile(join(ROOT, "runtime/fonts/OFL-DotGothic16.txt"), "utf8")).trim().replace(/\*\//g, "* /");
-const src = `/* 五十音图 / Kana: the kana of DotGothic16 as a 16-dot bitmap font, made by tools/kana16.mjs (do not edit by hand).
+const NAME = APP ? "Ja16" : "Kana16";
+const HEAD = APP ? APP + ": the letters lopix12 lacks (ー, 焼, 鳥, 計...), of DotGothic16, as a 16-dot bitmap font, made by tools/kana16.mjs --app=" + APP + " (do not edit by hand)."
+  : "五十音图 / Kana: the kana of DotGothic16 as a 16-dot bitmap font, made by tools/kana16.mjs (do not edit by hand).";
+const src = `/* ${HEAD}
    These bitmaps are a modified version of DotGothic16 and stay under its licence, the SIL Open Font License 1.1,
    copied in full below; the rest of the app is MIT.
    Each entry is "width:base64" of 16 rows of bits, row by row, the format of sdk/fonts/lopix12.json.
 
 ${ofl}
 */
-var Kana16 = { cell: 16, glyphs: {
+var ${NAME} = { cell: 16, glyphs: {
 ${entries.map((e) => "  " + e).join(",\n")}
 } };
 `;

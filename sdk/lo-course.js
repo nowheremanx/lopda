@@ -1921,7 +1921,10 @@ var LoCourse = (function () {
        dishLabel(item), dishLines(item) a dish's name and the lines of its label card
        pickKey(line), pickValue(line, opt, value)            play's notebook hooks (see the header)
        drills                        the course's own exercise types (see the header)
-     Without one the app still works: no receipt, no money line, a label that is the item. */
+     Without one the app still works: no receipt, no money line, a label that is the item.
+     opts.big (0.5.0, optional) is a second bitmap font handed to LoLearn.ui.create as its opts.big: the Japanese
+     course's 16-dot DotGothic16 letters lopix12 lacks, ー and kanji like 焼 (src/ja16.js, tools/kana16.mjs --app). A
+     line holding one of its letters is typed in the phone's font at every scale, so no letter is ever blank. */
   function app(opts) {
   "use strict";
 
@@ -4246,7 +4249,8 @@ var LoCourse = (function () {
   canvas = document.createElement("canvas");
   canvas.className = "learn";
   document.getElementById("stage").appendChild(canvas);
-  scr = LoLearn.ui.create(canvas, { font: (typeof LoTitle !== "undefined" && LoTitle.fontData) ? LoTitle.fontData() : null });
+  scr = LoLearn.ui.create(canvas, { font: (typeof LoTitle !== "undefined" && LoTitle.fontData) ? LoTitle.fontData() : null,
+    big: O.big || null });
   canvas.addEventListener("pointerdown", pointerDown);
   canvas.addEventListener("pointermove", pointerMove);
   canvas.addEventListener("pointerup", pointerUp);
