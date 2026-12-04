@@ -1,0 +1,513 @@
+{
+  "id": "u0-2",
+  "unit": 0,
+  "title": {
+    "zh": "数字和价钱",
+    "en": "Numbers and prices"
+  },
+  "scene": "taiyaki",
+  "cast": {
+    "owner": {
+      "zh": "老板",
+      "en": "Stall keeper"
+    }
+  },
+  "lines": [
+    {
+      "who": "owner",
+      "ja": "いらっしゃいませ！",
+      "ro": "Irasshaimase!",
+      "zh": "欢迎光临！",
+      "en": "Welcome!",
+      "seg": [
+        [
+          "いらっしゃいませ",
+          "irasshaimase"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "これはいくらですか？",
+      "ro": "Kore wa ikura desu ka?",
+      "zh": "这个多少钱？",
+      "en": "How much is this?",
+      "seg": [
+        [
+          "これ",
+          "kore"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "いくら",
+          "ikura"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "gap": [
+        "いくら"
+      ],
+      "wrong": [
+        {
+          "ja": "これは何歳ですか？",
+          "ro": "Kore wa nansai desu ka?",
+          "zh": "这个几岁？",
+          "en": "How old is this?",
+          "seg": [
+            [
+              "これ",
+              "kore"
+            ],
+            [
+              "は",
+              "wa"
+            ],
+            [
+              "何歳",
+              "nansai"
+            ],
+            [
+              "です",
+              "desu"
+            ],
+            [
+              "か",
+              "ka"
+            ]
+          ],
+          "oops": {
+            "who": "owner",
+            "ja": "何歳？たい焼きですよ！",
+            "ro": "Nansai? Taiyaki desu yo!",
+            "zh": "几岁？这是鲷鱼烧呀！",
+            "en": "How old? It's a taiyaki!",
+            "seg": [
+              [
+                "何歳",
+                "nansai"
+              ],
+              [
+                "たい焼き",
+                "taiyaki"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "よ",
+                "yo"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "owner",
+      "ja": "一つ二百円です。",
+      "ro": "Hitotsu nihyaku en desu.",
+      "zh": "一个两百日元。",
+      "en": "200 yen each.",
+      "seg": [
+        [
+          "一つ",
+          "hitotsu"
+        ],
+        [
+          "二百",
+          "nihyaku"
+        ],
+        [
+          "円",
+          "en"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "二つください。",
+      "ro": "Futatsu kudasai.",
+      "zh": "请给我两个。",
+      "en": "Two, please.",
+      "seg": [
+        [
+          "二つ",
+          "futatsu"
+        ],
+        [
+          "ください",
+          "kudasai"
+        ]
+      ],
+      "gap": [
+        "二つ"
+      ],
+      "wrong": [
+        {
+          "ja": "二人ください。",
+          "ro": "Futari kudasai.",
+          "zh": "请给我两个人。",
+          "en": "Two people, please.",
+          "seg": [
+            [
+              "二人",
+              "futari"
+            ],
+            [
+              "ください",
+              "kudasai"
+            ]
+          ],
+          "oops": {
+            "who": "owner",
+            "ja": "二人？人は売っていませんよ！",
+            "ro": "Futari? Hito wa utte imasen yo!",
+            "zh": "两个人？我们不卖人呀！",
+            "en": "Two people? We don't sell people!",
+            "seg": [
+              [
+                "二人",
+                "futari"
+              ],
+              [
+                "人",
+                "hito"
+              ],
+              [
+                "は",
+                "wa"
+              ],
+              [
+                "売って",
+                "utte"
+              ],
+              [
+                "いません",
+                "imasen"
+              ],
+              [
+                "よ",
+                "yo"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "owner",
+      "ja": "四百円です。",
+      "ro": "Yonhyaku en desu.",
+      "zh": "四百日元。",
+      "en": "That's 400 yen.",
+      "seg": [
+        [
+          "四百",
+          "yonhyaku"
+        ],
+        [
+          "円",
+          "en"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "カードは使えますか？",
+      "ro": "Kādo wa tsukaemasu ka?",
+      "zh": "能刷卡吗？",
+      "en": "Can I pay by card?",
+      "seg": [
+        [
+          "カード",
+          "kādo"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "使えます",
+          "tsukaemasu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ]
+    },
+    {
+      "who": "owner",
+      "ja": "すみません、現金だけです。",
+      "ro": "Sumimasen, genkin dake desu.",
+      "zh": "不好意思，只收现金。",
+      "en": "Sorry, cash only.",
+      "seg": [
+        [
+          "すみません",
+          "sumimasen"
+        ],
+        [
+          "現金",
+          "genkin"
+        ],
+        [
+          "だけ",
+          "dake"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "はい、五百円。",
+      "ro": "Hai, gohyaku en.",
+      "zh": "好，五百日元。",
+      "en": "Here, 500 yen.",
+      "act": "coin",
+      "seg": [
+        [
+          "はい",
+          "hai"
+        ],
+        [
+          "五百",
+          "gohyaku"
+        ],
+        [
+          "円",
+          "en"
+        ]
+      ]
+    },
+    {
+      "who": "owner",
+      "ja": "百円のお返しです。",
+      "ro": "Hyaku en no okaeshi desu.",
+      "zh": "找您一百日元。",
+      "en": "100 yen change.",
+      "seg": [
+        [
+          "百",
+          "hyaku"
+        ],
+        [
+          "円",
+          "en"
+        ],
+        [
+          "の",
+          "no"
+        ],
+        [
+          "お返し",
+          "okaeshi"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    }
+  ],
+  "phrases": [
+    {
+      "ja": "これはいくらですか？",
+      "ro": "Kore wa ikura desu ka?",
+      "zh": "这个多少钱？",
+      "en": "How much is this?",
+      "seg": [
+        [
+          "これ",
+          "kore"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "いくら",
+          "ikura"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "line": 1
+    },
+    {
+      "ja": "二つください。",
+      "ro": "Futatsu kudasai.",
+      "zh": "请给我两个。",
+      "en": "Two, please.",
+      "seg": [
+        [
+          "二つ",
+          "futatsu"
+        ],
+        [
+          "ください",
+          "kudasai"
+        ]
+      ],
+      "line": 3
+    },
+    {
+      "ja": "カードは使えますか？",
+      "ro": "Kādo wa tsukaemasu ka?",
+      "zh": "能刷卡吗？",
+      "en": "Can I pay by card?",
+      "seg": [
+        [
+          "カード",
+          "kādo"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "使えます",
+          "tsukaemasu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "line": 5
+    }
+  ],
+  "teach": [
+    {
+      "ja": "一つ二つ三つ",
+      "ro": "Hitotsu futatsu mittsu",
+      "zh": "一个、两个、三个",
+      "en": "1, 2, 3",
+      "seg": [
+        [
+          "一つ",
+          "hitotsu"
+        ],
+        [
+          "二つ",
+          "futatsu"
+        ],
+        [
+          "三つ",
+          "mittsu"
+        ]
+      ],
+      "hook": {
+        "zh": "希托此",
+        "en": "hee-TOH-tsoo"
+      }
+    },
+    {
+      "ja": "いくら",
+      "ro": "Ikura",
+      "zh": "多少钱",
+      "en": "how much",
+      "seg": [
+        [
+          "いくら",
+          "ikura"
+        ]
+      ]
+    },
+    {
+      "ja": "ください",
+      "ro": "Kudasai",
+      "zh": "请给我",
+      "en": "please",
+      "seg": [
+        [
+          "ください",
+          "kudasai"
+        ]
+      ],
+      "hook": {
+        "zh": "库达赛",
+        "en": "koo-dah-sigh"
+      }
+    },
+    {
+      "ja": "円",
+      "ro": "En",
+      "zh": "日元",
+      "en": "yen",
+      "seg": [
+        [
+          "円",
+          "en"
+        ]
+      ]
+    },
+    {
+      "ja": "現金",
+      "ro": "Genkin",
+      "zh": "现金",
+      "en": "cash",
+      "seg": [
+        [
+          "現金",
+          "genkin"
+        ]
+      ]
+    }
+  ],
+  "tip": {
+    "zh": "\"日元\"在日语里念 en，不念 yen；价签上写\"円\"。",
+    "en": "Japanese say \"en\", not \"yen\"; price tags say \"en\".",
+    "src": "https://en.wikipedia.org/wiki/Japanese_yen"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 1
+    },
+    {
+      "type": "english",
+      "line": 5
+    },
+    {
+      "type": "fill",
+      "line": 3
+    },
+    {
+      "type": "order",
+      "line": 3
+    },
+    {
+      "type": "listen",
+      "word": "いくら"
+    }
+  ]
+}

@@ -14,7 +14,7 @@ const args = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith
 }));
 const id = process.argv.slice(2).find((a) => !a.startsWith("--"));
 if (!id) { console.error("usage: node tools/course-atlas.mjs <app-id> [--out=dir] [--lang=en|zh] [--only=u0-1,...]"); process.exit(2); }
-const HOOKS = { "english-travel": "__et", "chinese-travel": "__ct" };
+const HOOKS = { "english-travel": "__et", "chinese-travel": "__ct", "japanese-travel": "__jt" };
 const app = { id, hook: args.hook || HOOKS[id] || "__et" };
 const lang = args.lang || "en";
 const out = resolve(args.out || join("tmp-atlas", id + "-" + lang));
