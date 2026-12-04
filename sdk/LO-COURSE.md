@@ -89,10 +89,16 @@ number; `fits` is `{words: 6, chars: 14, gloss: 40}`; `say` is `{lang: "zh"}`; `
 | `limits` | `{option: 9, optionPy: 24, sentence: 9, hook: 16, line: 14}`: what C2's learn-course checks a menu key, its reading, a scene choice's sentence, a hook and a dialogue line against |
 | `say` | `{lang: "zh"}` |
 
-Only profiles.en and profiles.zh exist so far. A course in another language writes its own object with the same
-fields and passes it as `profile`. In the objects the library hands back (an exercise, `play.current`, a warm-up
-card) the keys stay `en` and `zh`: there `en` means the target and `zh` means the gloss, whatever the profile is.
-A `reading` of `""` (profiles.en) means the course has no third line, and no reading is ever added.
+`LoCourse.profiles.ja` is the Japanese course (0.3.1): target `"ja"`, gloss `"ui"`, reading `"ro"` (Hepburn
+romaji), its words from the course's own `seg` `[ja, ro]` pairs; `isWord` is one or more hiragana, katakana (ー
+included) or CJK ideographs (々 too), and ー / ・ are not marks, so they stay inside katakana words; `fits` is
+`{words: 5, chars: 18, glossBy: {zh: 12, en: 40}}` and `limits` is
+`{option: 10, optionPy: 24, sentence: 12, hook: 16, line: 20}`. A segmented profile is made by
+`LoCourse.segProfile(opts)` (target, gloss, reading, isWord, say, fits, limits, marks), which profiles.zh and
+profiles.ja both use; profiles.en is the plain English one. A course in another language writes its own object with
+the same fields and passes it as `profile`. In the objects the library hands back (an exercise, `play.current`, a
+warm-up card) the keys stay `en` and `zh`: there `en` means the target and `zh` means the gloss, whatever the profile
+is. A `reading` of `""` (profiles.en) means the course has no third line, and no reading is ever added.
 
 The UI language (`PAD.lang`, a cast member's name, `words[lang]`) is a different thing and never goes through the
 profile.

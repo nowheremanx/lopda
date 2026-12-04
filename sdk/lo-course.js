@@ -1,4 +1,4 @@
-/* lo-course.js 0.3.0: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
+/* lo-course.js 0.3.1: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
  *
  * Nine parts, one file. The first seven take a course's lesson data in and give plain models out, so the same
  * lesson plays the same way in a test and on the phone; art draws a scene's pictures, and app is the whole phone
@@ -22,6 +22,9 @@
  * gloss). English travel is target "en", gloss "zh", so a lesson's line is {en, zh} and so is its phrase. A course
  * whose target is written in Han characters adds a third line under the two, the reading (pinyin):
  * LoCourse.profiles.zh is target "zh", gloss "en", reading "py", so a line of the Chinese course is {zh, py, en}.
+ * LoCourse.profiles.ja is the Japanese one: target "ja", gloss "ui", reading "ro" (Hepburn romaji), its words from
+ * the course's own seg [ja, ro] pairs. Both are made by LoCourse.segProfile(opts), the factory a segmented course
+ * uses; profiles.en is the plain English profile.
  * The profile says where those texts live in the data and how the target language is cut, compared and joined:
  *
  *   target, gloss    the field names, e.g. "en" / "zh"; gloss "ui" means both, shown in the UI language (0.3.0)
@@ -47,7 +50,8 @@
  *   LoCourse.setup({profile: LoCourse.profiles.en, ext: {pickKey: fn, pickValue: fn}});  // the default: profiles.en and {}
  *   var played = LoCourse.play.start(lesson, picks, seed);
  *
- * LoCourse.profiles.en and LoCourse.profiles.zh are the two profiles; a course in another language adds its own.
+ * LoCourse.profiles.en, LoCourse.profiles.zh and LoCourse.profiles.ja are the three profiles; a course in another
+ * language adds its own (segProfile makes a segmented one).
  * `ext` is what one course has that this library must not know:
  *
  *   pickKey(line)             the notebook key a free menu line writes under ("" when the line is not its own),
@@ -87,7 +91,7 @@
  * ES5 on purpose: the file is pasted into an app's script tag with no module loader, like lo-learn and lo-title.
  */
 var LoCourse = (function () {
-  var VERSION = "0.3.0";
+  var VERSION = "0.3.1";
   /* a cutscene's beat: the picture alone, about this long (a tap goes on sooner) */
   var CUT_MS = 2000;
 
@@ -141,62 +145,87 @@ var LoCourse = (function () {
     first: function (text) { return String(text === undefined || text === null ? "" : text).split(/\s+/)[0] || ""; }
   };
 
-  /* ---- the Han course's profile: target "zh", gloss "en", the reading in `py` ----
-     Its words are the course's own, from each line's `seg` ([["一杯", "yì bēi"], ...]) when it has one; with no seg
-     they are one character at a time. A word is compared without its marks, so "奶茶，" and "奶茶" are the same
-     word and a gap is found by plain indexOf (wordChar ""). Tiles join with no space, and one line holds fewer
-     characters than English words: a build screen shows six tiles and fourteen characters. */
+  /* ---- a segmented course: the target is cut into the course's own words ----
+     The Han course and the Japanese one both write their words in each line's `seg` ([text, reading] pairs) and
+     compare two words without the marks around them. segProfile builds a profile from one language's `marks`
+     (a global RegExp) and `isWord` rule, so the two share this behaviour and differ only in their characters:
+     the words are the course's own segmentation when the line or phrase has one, else one character at a time
+     with the marks dropped; a gap of several seg words gets their readings joined with a space. Tiles join with
+     no space, and one line holds fewer characters than an English line: a build screen shows five tiles. */
   var ZH_MARKS = /[\s，。！？、；：,.!?;:'"“”‘’「」『』（）()［］\[\]{}《》〈〉【】…—–\-~～·]+/g;
-  function zhClean(word) { return String(word === undefined || word === null ? "" : word).replace(ZH_MARKS, ""); }
-  function zhNorm(word) { return zhClean(word).toLowerCase(); }
+  /* the Japanese course's marks: the Han and Latin marks above. ー (U+30FC, the long vowel) and ・ (U+30FB) are
+     never among them: they sit inside katakana words (the "·" ZH_MARKS strips is U+00B7, another character). */
+  var JA_MARKS = ZH_MARKS;
 
-  /* the words of the target text: the course's segmentation when the line or phrase carries one, else a character
-     at a time, marks dropped */
-  function zhWords(text, src) {
-    if (src && Array.isArray(src.seg)) {
-      return src.seg.map(function (it) { return Array.isArray(it) && typeof it[0] === "string" ? it[0] : ""; })
-        .filter(Boolean);
-    }
-    return Array.from(String(text === undefined || text === null ? "" : text)).filter(function (ch) {
-      return zhClean(ch) !== "";
-    });
-  }
+  function segProfile(opts) {
+    var o = opts || {};
+    var marks = o.marks || ZH_MARKS;
+    function clean(word) { return String(word === undefined || word === null ? "" : word).replace(marks, ""); }
+    function norm(word) { return clean(word).toLowerCase(); }
 
-  /* a word's reading: the second item of its [word, reading] pair in the source's seg, else "" */
-  function zhReadingOf(word, src) {
-    if (!src || !Array.isArray(src.seg)) return "";
-    var w = zhClean(word), i;
-    for (i = 0; i < src.seg.length; i++) {
-      var it = src.seg[i];
-      if (Array.isArray(it) && zhClean(it[0]) === w && typeof it[1] === "string") return it[1];
-    }
-    /* a gap of two seg words (多少钱 = 多少 + 钱): the run of words that spells it, their readings joined */
-    for (i = 0; i < src.seg.length; i++) {
-      var text = "", reads = [], j;
-      for (j = i; j < src.seg.length && text.length < w.length; j++) {
-        var sj = src.seg[j];
-        if (!Array.isArray(sj) || typeof sj[1] !== "string") break;
-        text += zhClean(sj[0]); reads.push(sj[1]);
-        if (text === w && reads.length > 1) return reads.join(" ");
+    function words(text, src) {
+      if (src && Array.isArray(src.seg)) {
+        return src.seg.map(function (it) { return Array.isArray(it) && typeof it[0] === "string" ? it[0] : ""; })
+          .filter(Boolean);
       }
+      return Array.from(String(text === undefined || text === null ? "" : text)).filter(function (ch) {
+        return clean(ch) !== "";
+      });
     }
-    return "";
+
+    /* a word's reading: the second item of its [word, reading] pair in the source's seg, else "" */
+    function readingOf(word, src) {
+      if (!src || !Array.isArray(src.seg)) return "";
+      var w = clean(word), i;
+      for (i = 0; i < src.seg.length; i++) {
+        var it = src.seg[i];
+        if (Array.isArray(it) && clean(it[0]) === w && typeof it[1] === "string") return it[1];
+      }
+      /* a gap of two seg words (多少钱 = 多少 + 钱): the run of words that spells it, their readings joined */
+      for (i = 0; i < src.seg.length; i++) {
+        var text = "", reads = [], j;
+        for (j = i; j < src.seg.length && text.length < w.length; j++) {
+          var sj = src.seg[j];
+          if (!Array.isArray(sj) || typeof sj[1] !== "string") break;
+          text += clean(sj[0]); reads.push(sj[1]);
+          if (text === w && reads.length > 1) return reads.join(" ");
+        }
+      }
+      return "";
+    }
+
+    return {
+      target: o.target,
+      gloss: o.gloss,
+      reading: o.reading || "",
+      words: words,
+      clean: clean,
+      norm: norm,
+      textKey: norm,
+      readingOf: readingOf,
+      join: function (tokens) { return tokens.join(""); },
+      wordChar: "",
+      isWord: o.isWord || function () { return false; },
+      /* one word is a tile the drill may offer; a number is not */
+      wordOk: function (w) { return w.length >= 1 && !/^\d/.test(w); },
+      fits: o.fits || {},
+      limits: o.limits || {},
+      say: o.say || { lang: "" },
+      /* play's pick fallback: the first of the line's own words */
+      first: function (text, src) {
+        var w = words(text, src);
+        return w.length ? String(w[0]) : "";
+      }
+    };
   }
 
-  var ZH = {
+  /* the Han course's profile: target "zh", gloss "en", the reading in `py` */
+  var ZH = segProfile({
     target: "zh",
     gloss: "en",
     reading: "py",
-    words: zhWords,
-    clean: zhClean,
-    norm: zhNorm,
-    textKey: zhNorm,
-    readingOf: zhReadingOf,
-    join: function (tokens) { return tokens.join(""); },
-    wordChar: "",
     isWord: function (w) { return /^[\u4e00-\u9fff]+$/.test(String(w)); },
-    /* one Han character is a word the drill may offer; a number is not */
-    wordOk: function (w) { return w.length >= 1 && !/^\d/.test(w); },
+    say: { lang: "zh" },
     fits: { words: 5, chars: 14, gloss: 40 },
     /* what C2's learn-course checks the Chinese course against (design section 3): a menu key is 9 characters
        with a reading of no more than 24; a sentence the learner taps in a scene choice (the taught sentence, an
@@ -204,14 +233,24 @@ var LoCourse = (function () {
        `sentence` was measured at the course app's no-pad stage 331 x 473 (sdk/UI.md): three such keys stay whole
        on the first ask and on the after-a-mistake screen there, with their ordinary one-line readings. */
     limits: { option: 9, optionPy: 24, sentence: 9, hook: 16, line: 14 },
-    say: { lang: "zh" },
-    /* play's pick fallback: the first of the line's own words */
-    first: function (text, src) {
-      var words = zhWords(text, src);
-      return words.length ? String(words[0]) : "";
-    }
-  };
-  var profiles = { en: EN, zh: ZH };
+    marks: ZH_MARKS
+  });
+
+  /* the Japanese course's profile: target "ja", gloss "ui" (both zh and en, as the reader's UI asks), the reading
+     in `ro`, Hepburn romaji. Its words are the author's seg [ja, ro] pairs; a word is hiragana, katakana (ー too)
+     or a CJK ideograph (々 as well). The limits are provisional until the course-fit gate measures the first
+     lessons (docs/design/japanese-travel.md section 3). */
+  var JA = segProfile({
+    target: "ja",
+    gloss: "ui",
+    reading: "ro",
+    isWord: function (w) { return /^[\u3040-\u30ff\u4e00-\u9fff\u3005]+$/.test(String(w)); },
+    say: { lang: "ja" },
+    fits: { words: 5, chars: 18, glossBy: { zh: 12, en: 40 } },
+    limits: { option: 10, optionPy: 24, sentence: 12, hook: 16, line: 20 },
+    marks: JA_MARKS
+  });
+  var profiles = { en: EN, zh: ZH, ja: JA };
 
   /* every object of a lesson that carries a `seg` (its words and their readings): the lines and the phrases
      first, in order, then the rest of the lesson walked deep (wrong sentences, oops lines, alts, teach items,
@@ -4199,7 +4238,7 @@ var LoCourse = (function () {
   }
 
   return {
-    VERSION: VERSION, CUT_MS: CUT_MS, profiles: profiles, setup: setup, profile: profile,
+    VERSION: VERSION, CUT_MS: CUT_MS, profiles: profiles, segProfile: segProfile, setup: setup, profile: profile,
     play: play, drill: drill, warm: warm, parts: parts, map: map, save: saveDoc, quiz: quiz, art: art, app: app,
     /* the characters the library itself puts on screen (map.numText's Chinese numerals). The bundler leaves the
        library's code out of the app's font subset and reads this line instead, as it does lo-learn's */

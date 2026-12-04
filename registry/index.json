@@ -894,8 +894,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/english-travel/index.html",
-      "sha256": "b0c9e81abe0d098f2b8f998b484422bafc49a88dbb85197b35663a977e392efd",
-      "bytes": 411376
+      "sha256": "374f4229025619d4d60f2d3cd05057268e7abbc966d295e147512bd623c6044a",
+      "bytes": 412261
     },
     {
       "spec": "lopda/1",
@@ -937,8 +937,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/chinese-travel/index.html",
-      "sha256": "58da2494957b7f61775df92613727161e57f381f7e27e1461ce5803b36c41781",
-      "bytes": 469908
+      "sha256": "f73885a01803a2f3cd337056b92cc8cab403aeab57126d77d00811aee57de2eb",
+      "bytes": 470793
     },
     {
       "spec": "lopda/1",

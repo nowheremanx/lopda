@@ -30,12 +30,12 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 /* ---------- the file itself ---------- */
 
 test("lo-course: an ES5 block whose header names its version", () => {
-  assert.ok(SRC.startsWith("/* lo-course.js 0.3.0: the scene-course player for Lo-PDA learning apps. MIT License."),
+  assert.ok(SRC.startsWith("/* lo-course.js 0.3.1: the scene-course player for Lo-PDA learning apps. MIT License."),
     "the first line names the file and the version");
-  assert.ok(SRC.includes('var VERSION = "0.3.0";'), "the version is in the file");
+  assert.ok(SRC.includes('var VERSION = "0.3.1";'), "the version is in the file");
   assert.ok(SRC.includes("var LoCourse = (function () {"), "one IIFE, one global");
   assert.ok(!SRC.includes("</script"), "never the text that would close an app's script block");
-  assert.equal(LoCourse.VERSION, "0.3.0");
+  assert.equal(LoCourse.VERSION, "0.3.1");
 });
 
 /* ---------- the profile: drill.build reads the current one, at call time ---------- */
@@ -686,4 +686,90 @@ test("warm: a hook pair shows the gloss language's side; a missing side shows no
 test("app: the UI language goes into setup, read once from PAD.lang (source guard)", () => {
   assert.match(SRC, /var LANG = \(typeof PAD !== "undefined" && PAD\.lang === "en"\) \? "en" : "zh";\n\s+setup\(\{ profile: O\.profile, ext: O\.ext, lang: LANG \}\);/);
   assert.equal(SRC.split('var LANG = ').length, 2, "one LANG in the app");
+});
+
+/* ---------- 0.3.1: segProfile, and the Japanese profile ---------- */
+
+const ZH_MARKS = /[\s，。！？、；：,.!?;:'"“”‘’「」『』（）()［］\[\]{}《》〈〉【】…—–\-~～·]+/g;
+function zhLikeProfile() {
+  return LoCourse.segProfile({
+    target: "zh", gloss: "en", reading: "py",
+    isWord: (w) => /^[\u4e00-\u9fff]+$/.test(String(w)),
+    say: { lang: "zh" },
+    fits: { words: 5, chars: 14, gloss: 40 },
+    limits: { option: 9, optionPy: 24, sentence: 9, hook: 16, line: 14 },
+    marks: ZH_MARKS
+  });
+}
+
+test("segProfile: the zh options reproduce profiles.zh function for function", () => {
+  const mine = zhLikeProfile(), zh = LoCourse.profiles.zh;
+  const line = ZH_LESSON.lines[1];
+  const gap = { seg: [["多少", "duōshao"], ["钱", "qián"]] };
+  const texts = [line.zh, "你好。", "多少钱", "Wǒ", " 你好， ", ""];
+  for (const t of texts) {
+    assert.deepEqual(plain(mine.words(t, line)), plain(zh.words(t, line)), "words: " + t);
+    assert.equal(mine.textKey(t), zh.textKey(t), "textKey: " + t);
+  }
+  assert.deepEqual(plain(mine.words("你好。")), plain(zh.words("你好。")), "no seg: one character at a time");
+  assert.deepEqual(plain(mine.words(line.zh, line)), plain(zh.words(line.zh, line)), "with seg");
+  for (const w of ["一杯", "糖", "多少钱", "奶茶，", "我"]) {
+    assert.equal(mine.readingOf(w, line), zh.readingOf(w, line), "readingOf in the line: " + w);
+    assert.equal(mine.readingOf(w, gap), zh.readingOf(w, gap), "readingOf as a seg run: " + w);
+  }
+  assert.equal(mine.readingOf("一杯", null), zh.readingOf("一杯", null), "no source, no reading");
+  for (const w of ["奶茶，", "Wǒ", " 你好， ", "42", ""]) {
+    assert.equal(mine.clean(w), zh.clean(w), "clean: " + w);
+    assert.equal(mine.norm(w), zh.norm(w), "norm: " + w);
+  }
+  assert.equal(mine.join(["我", "要", "一杯"]), zh.join(["我", "要", "一杯"]));
+  assert.equal(mine.wordChar, zh.wordChar);
+  for (const w of ["奶茶", "milk", "妈", "2", "42", "a"]) {
+    assert.equal(mine.isWord(w), zh.isWord(w), "isWord: " + w);
+    assert.equal(mine.wordOk(w), zh.wordOk(w), "wordOk: " + w);
+  }
+  assert.equal(mine.first(line.zh, line), zh.first(line.zh, line), "first with seg");
+  assert.equal(mine.first("你好。"), zh.first("你好。"), "first without seg");
+  assert.deepEqual(plain(mine.fits), plain(zh.fits));
+  assert.deepEqual(plain(mine.limits), plain(zh.limits));
+  assert.deepEqual(plain(mine.say), plain(zh.say));
+  assert.equal(mine.target, zh.target);
+  assert.equal(mine.gloss, zh.gloss);
+  assert.equal(mine.reading, zh.reading);
+});
+
+test("profiles.ja: a Japanese course's words, readings and marks; its gloss follows the UI", () => {
+  const p = LoCourse.profiles.ja;
+  const src = {
+    ja: "駅はどこですか？", ro: "Eki wa doko desu ka?",
+    seg: [["駅", "eki"], ["は", "wa"], ["どこ", "doko"], ["です", "desu"], ["か", "ka"]]
+  };
+  assert.equal(p.target, "ja");
+  assert.equal(p.gloss, "ui");
+  assert.equal(p.reading, "ro");
+  assert.deepEqual(plain(p.say), { lang: "ja" });
+
+  assert.deepEqual(plain(p.words(src.ja, src)), ["駅", "は", "どこ", "です", "か"]);
+  assert.equal(p.readingOf("どこ", src), "doko");
+  assert.equal(p.readingOf("ですか", src), "desu ka", "a gap of two seg words joins their readings with a space");
+  assert.equal(p.readingOf("どこ", null), "", "no source, no reading");
+
+  assert.equal(p.isWord("ラーメン"), true, "katakana, the long vowel ー included");
+  assert.equal(p.isWord("A"), false, "Latin is not a word");
+  assert.equal(p.isWord("ー"), true, "ー is a word character");
+  assert.equal(p.isWord("々"), true, "々 is a word character");
+  assert.equal(p.clean("ラーメン！"), "ラーメン", "the mark ！ goes, ー stays");
+  assert.equal(p.clean("サーモン・ロール"), "サーモン・ロール", "・ is inside a katakana word");
+  assert.equal(p.join(["駅", "は", "どこ"]), "駅はどこ", "tiles join with no space");
+
+  LoCourse.setup({ profile: p, lang: "en" });
+  assert.equal(LoCourse.profile().gloss, "en", "an en reader's gloss");
+  assert.equal(LoCourse.profile().fits.gloss, 40, "the en gloss line's fit");
+  assert.equal(LoCourse.profiles.ja.gloss, "ui", "the profile itself is unchanged");
+
+  LoCourse.setup({ profile: p, lang: "zh" });
+  assert.equal(LoCourse.profile().gloss, "zh");
+  assert.equal(LoCourse.profile().fits.gloss, 12, "a zh reader's gloss line");
+
+  LoCourse.setup({ profile: LoCourse.profiles.en });
 });
