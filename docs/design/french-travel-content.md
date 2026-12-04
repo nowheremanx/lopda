@@ -114,7 +114,7 @@
 | 老板娘 | Bonjour ! | 你好！ | Hello! | |
 | 你 | Bonjour, madame ! | 您好，女士！ | Hello, madam! | |
 | 老板娘 | Vous désirez ? | 您要点什么？ | What would you like? | |
-| 你 | Une baguette, s'il vous plaît. | 请给我一根法棍。 | A baguette, please. | 空：baguette；错：Une bagnole, s'il vous plaît. → Une bagnole ? Ici, c'est du pain, pas des voitures !（一辆车？这儿卖面包，不卖车！/ A car? We sell bread here, not cars!）bagnole 是口语的"车" |
+| 你 | Une baguette, s'il vous plaît. | 请给我一根法棍。 | A baguette, please. | 空：baguette；错：Une bagnole, s'il vous plaît. → Une bagnole ? Ici, on vend du pain !（一辆车？这儿卖面包！/ A car? We sell bread here!）bagnole 是口语的"车" |
 | 老板娘 | Une tradition ? | 要传统法棍吗？ | A "tradition"? | |
 | 你 | Oui, une tradition. Et deux croissants. | 好，传统的。再要两个可颂。 | Yes, a tradition. And two croissants. | 空：deux |
 | 老板娘 | Et avec ceci ? | 还要别的吗？ | Anything else? | |
@@ -135,7 +135,7 @@
 | 服务员 | Bonjour ! Vous prenez quoi ? | 你好！喝点什么？ | Hello! What will you have? | |
 | 你 | Un café, s'il vous plaît. | 请给我一杯咖啡。 | A coffee, please. | 自由选（饮料菜单）：un café / un crème / un thé / un chocolat chaud；（自由选的菜单不能带错句） |
 | 服务员 | Et avec ça ? | 还要别的吗？ | Anything with that? | |
-| 你 | Une carafe d'eau, s'il vous plaît. | 再来一壶自来水。 | A jug of tap water, please. | 空：carafe；错：Une girafe d'eau, s'il vous plaît. → Une girafe ? Ici, c'est un café, pas un zoo !（长颈鹿？这儿是咖啡馆，不是动物园！/ A giraffe? This is a café, not a zoo!） |
+| 你 | Une carafe d'eau, s'il vous plaît. | 再来一壶自来水。 | A jug of tap water, please. | 空：carafe；错：Une girafe d'eau, s'il vous plaît. → Une girafe ? Ici, c'est un café !（长颈鹿？这儿是咖啡馆！/ A giraffe? This is a café!） |
 | 服务员 | Très bien. | 好的。 | Very good. | 动作：端来一小杯咖啡和一壶水 |
 | 你 | Oh, c'est tout petit ! | 哦，这么小一杯！ | Oh, it's tiny! | 只在选了 un café 时有这句（做不到就去掉） |
 | 服务员 | C'est un express ! Vous voulez du lait ? | 这是浓缩咖啡！要加奶吗？ | It's an espresso! Want some milk? | |
@@ -150,7 +150,7 @@
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
 | 服务员 | Bonsoir ! Vous avez choisi ? | 晚上好！选好了吗？ | Good evening! Have you chosen? | |
-| 你 | Oui. Le menu, s'il vous plaît. | 选好了。要套餐。 | Yes. The set menu, please. | 空：menu；错：La carte, s'il vous plaît. → La carte ? Vous l'avez dans les mains !（菜单？就在您手里呀！/ The menu? It's in your hands!）menu 是套餐，la carte 才是菜单 |
+| 你 | Oui. Le menu, s'il vous plaît. | 选好了。要套餐。 | Yes. The set menu, please. | 空：menu；错：La carte, s'il vous plaît. → La carte ? Elle est devant vous !（菜单？就在您面前！/ The menu? It's right there!）menu 是套餐，la carte 才是菜单 |
 | 服务员 | Comme plat ? | 主菜要什么？ | Which main course? | |
 | 你 | Le steak-frites. | 牛排配薯条。 | The steak and fries. | 自由选（主菜）：le steak-frites / le poulet rôti / le poisson du jour |
 | 服务员 | Quelle cuisson ? | 要几分熟？ | How would you like it cooked? | 只在选了牛排时问（做不到就把主菜固定成牛排） |
@@ -189,12 +189,12 @@
 
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
-| 警察 | Bonjour. Votre passeport, s'il vous plaît. | 您好。请出示护照。 | Hello. Your passport, please. | |
+| 警察 | Votre passeport, s'il vous plaît. | 请出示护照。 | Your passport, please. |  |
 | 你 | Bonjour. Voilà. | 您好。给您。 | Hello. Here you are. | 动作：递护照（stamp 前） |
 | 警察 | Vous restez combien de temps ? | 您待多久？ | How long are you staying? | |
 | 你 | Une semaine. | 一个星期。 | One week. | 空：semaine；错：Une seconde. → Une seconde ? C'est très court !（一秒？那也太短了！/ One second? That's very short!） |
 | 警察 | C'est pour le tourisme ? | 是来旅游的吗？ | Is it for tourism? | |
-| 你 | Oui, je suis touriste. | 是，我是游客。 | Yes, I'm a tourist. | 错：Oui, je suis tourisme. → Vous êtes… le tourisme ? Ha ha, touriste !（您是……旅游业？哈哈，是游客！/ You are… tourism? Ha, a tourist!） |
+| 你 | Oui, je suis touriste. | 是，我是游客。 | Yes, I'm a tourist. | 错：Oui, je suis tourisme. → Touriste, pas tourisme !（是游客，不是旅游业！/ A tourist, not tourism!） |
 | 警察 | Bon séjour en France ! | 祝您在法国玩得愉快！ | Enjoy your stay in France! | 动作：盖章（stamp） |
 | 你 | Merci, au revoir ! | 谢谢，再见！ | Thanks, goodbye! | |
 
@@ -206,12 +206,12 @@
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
 | 售票员 | Bonjour ! | 你好！ | Hello! | |
-| 你 | Bonjour ! Un billet pour Paris, s'il vous plaît. | 你好！一张去巴黎的票。 | Hello! A ticket to Paris, please. | 空：billet；错：Un billet pour Lyon, s'il vous plaît. → Lyon ? C'est à quatre cents kilomètres !（里昂？那在四百公里外！/ Lyon? That's 400 km away!） |
+| 你 | Un billet pour Paris, s'il vous plaît. | 请给我一张去巴黎的票。 | A ticket to Paris, please. | 空：billet；错：Un billet pour Lyon, s'il vous plaît. → Lyon ? C'est à quatre cents kilomètres !（里昂？那在四百公里外！/ Lyon? That's 400 km away!） |
 | 售票员 | Vous avez un passe Navigo Easy ? | 您有 Navigo Easy 卡吗？ | Do you have a Navigo Easy card? | |
 | 你 | Non. C'est quoi ? | 没有。那是什么？ | No. What's that? | |
-| 售票员 | Une carte pour les tickets. Elle coûte deux euros. | 装车票的卡。两欧一张。 | A card for tickets. It costs two euros. | 动作：举起一张卡 |
+| 售票员 | Une carte à tickets. Deux euros. | 装车票的卡。两欧。 | A ticket card. Two euros. | 动作：举起一张卡 |
 | 你 | D'accord. | 好的。 | OK. | |
-| 售票员 | Avec le ticket Aéroports, ça fait seize euros. | 加上机场票，一共十六欧。 | With the airport ticket, that's sixteen euros. | |
+| 售票员 | Avec le ticket, ça fait seize euros. | 加上车票，一共十六欧。 | With the ticket: sixteen euros. |  |
 | 你 | Je peux payer par carte ? | 可以刷卡吗？ | Can I pay by card? | |
 | 售票员 | Oui. Prenez le RER B, quai numéro deux. | 可以。坐 RER B，二号站台。 | Yes. Take the RER B, platform two. | |
 
@@ -224,7 +224,7 @@
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
 | 司机 | Bonjour ! Vous allez où ? | 你好！去哪儿？ | Hello! Where to? | |
-| 你 | Bonjour ! À cette adresse, s'il vous plaît. | 你好！去这个地址。 | Hello! To this address, please. | 空：adresse；动作：手机屏上的地址 |
+| 你 | À cette adresse, s'il vous plaît. | 请去这个地址。 | To this address, please. | 空：adresse；动作：手机屏上的地址 |
 | 司机 | Rue Bonaparte… C'est la rive gauche. | 波拿巴街……在左岸。 | Rue Bonaparte… That's the Left Bank. | |
 | 你 | C'est combien ? | 多少钱？ | How much is it? | |
 | 司机 | C'est un forfait : soixante-cinq euros. | 固定价：六十五欧。 | It's a flat fare: sixty-five euros. | |
@@ -243,12 +243,15 @@
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
 | 前台 | Bonsoir ! | 晚上好！ | Good evening! | |
-| 你 | Bonsoir. J'ai une réservation au nom de Lin. | 晚上好。我用 Lin 这个名字订了房。 | Good evening. I have a booking under the name Lin. | 空：réservation；错：J'ai une révolution au nom de Lin. → Une révolution ? Pas ce soir, j'espère !（革命？希望别是今晚！/ A revolution? Not tonight, I hope!） |
-| 前台 | Oui, cinq nuits. Votre passeport, s'il vous plaît. | 对，五晚。请出示护照。 | Yes, five nights. Your passport, please. | |
-| 你 | Voilà. Le petit-déjeuner est compris ? | 给您。含早餐吗？ | Here. Is breakfast included? | |
+| 你 | J'ai une réservation. | 我订了房。 | I have a booking. | 空：réservation；错：J'ai une révolution au nom de Lin. → Une révolution ? Pas ce soir, j'espère !（革命？希望别是今晚！/ A revolution? Not tonight, I hope!） |
+| 前台 | À quel nom ? | 用什么名字订的？ | Under what name? |  |
+| 你 | Au nom de Lin. | 用 Lin 这个名字。 | Under the name Lin. |  |
+| 前台 | Cinq nuits. Votre passeport ? | 五晚。护照呢？ | Five nights. Your passport? |  |
+| 你 | Le petit-déjeuner est compris ? | 含早餐吗？ | Is breakfast included? |  |
 | 前台 | Non, il est en supplément. | 不含，要另外付钱。 | No, it's extra. | |
 | 你 | D'accord. | 好的。 | OK. | |
-| 前台 | Votre chambre est au troisième étage. Voici la clé. | 您的房间在四楼。这是钥匙。 | Your room is on the third floor. Here's the key. | 动作：递钥匙。英文按英式楼层写 third floor |
+| 前台 | La chambre est au troisième étage. | 房间在四楼。 | The room is on the third floor. | 英文按英式楼层写 third floor |
+| 前台 | Voici la clé. | 这是钥匙。 | Here's the key. | 动作：key |
 | 你 | Merci ! Il y a un ascenseur ? | 谢谢！有电梯吗？ | Thanks! Is there a lift? | |
 | 前台 | Oui, à droite. | 有，在右边。 | Yes, on the right. | |
 
@@ -262,10 +265,10 @@
 |---|---|---|---|---|
 | 你 | Excusez-moi, quel est le code du Wi-Fi ? | 打扰一下，Wi-Fi 密码是多少？ | Excuse me, what's the Wi-Fi code? | 空：code |
 | 前台 | C'est sur la carte, dans la chambre. | 在房间里的卡片上。 | It's on the card in your room. | |
-| 你 | Merci. Et je peux avoir une serviette, s'il vous plaît ? | 谢谢。能再给我一条毛巾吗？ | Thanks. And can I have a towel, please? | 空：serviette；错：Je peux avoir une cigarette ? → Une cigarette ? Ici, on ne fume pas !（香烟？这儿不许抽烟！/ A cigarette? No smoking here!） |
+| 你 | Je peux avoir une serviette ? | 能给我一条毛巾吗？ | Can I have a towel? | 空：serviette；错：Je peux avoir une cigarette ? → Une cigarette ? Ici, on ne fume pas !（香烟？这儿不许抽烟！/ A cigarette? No smoking here!） |
 | 前台 | Bien sûr, tenez. | 当然，给您。 | Of course, here you are. | 动作：递毛巾 |
 | 你 | Il n'y a pas d'eau chaude. | 没有热水。 | There's no hot water. | |
-| 前台 | Oh, pardon ! J'envoie quelqu'un tout de suite. | 哦，抱歉！我马上叫人去。 | Oh, sorry! I'll send someone right away. | |
+| 前台 | Pardon ! J'arrive tout de suite. | 抱歉！我马上来。 | Sorry! I'll be right there. |  |
 | 你 | Merci, c'est gentil. | 谢谢，您真好。 | Thanks, that's kind. | |
 
 教卡：le code（密码）· une serviette（毛巾，塞尔维耶特 / sair-VYET）· l'eau chaude（热水）· il n'y a pas de（没有）· tout de suite（马上）· tenez（给您）。
@@ -275,11 +278,11 @@
 
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
-| 你 | Bonjour ! Je pars aujourd'hui. Voici la clé. | 你好！我今天走。这是钥匙。 | Hello! I'm leaving today. Here's the key. | 动作：还钥匙 |
+| 你 | Je pars. Voici la clé. | 我要走了。这是钥匙。 | I'm leaving. Here's the key. | 动作：还钥匙 |
 | 前台 | Merci. Il y a la taxe de séjour à payer. | 谢谢。还要交城市税。 | Thanks. There's the city tax to pay. | |
 | 你 | C'est combien ? | 多少钱？ | How much is it? | |
 | 前台 | Le montant est sur la facture. | 金额在账单上。 | The amount is on the bill. | 不写具体金额（按酒店等级和城市算） |
-| 你 | D'accord. Je peux laisser mes bagages ici ? | 好的。我能把行李寄存在这儿吗？ | OK. Can I leave my luggage here? | 空：bagages；错：Je peux laisser mes enfants ici ? → Vos enfants ? Ici, ce n'est pas une crèche !（您的孩子？这儿不是托儿所！/ Your children? This isn't a nursery!） |
+| 你 | Je peux laisser mes bagages ? | 能寄存行李吗？ | Can I leave my luggage? | 空：bagages；错：Je peux laisser mes enfants ici ? → Vos enfants ? Ici, ce n'est pas une crèche !（您的孩子？这儿不是托儿所！/ Your children? This isn't a nursery!） |
 | 前台 | Oui. Jusqu'à quelle heure ? | 可以。存到几点？ | Yes. Until what time? | |
 | 你 | Jusqu'à quinze heures. | 到下午三点。 | Until three p.m. | |
 | 前台 | Pas de problème. Bonne journée ! | 没问题。祝您愉快！ | No problem. Have a nice day! | |
@@ -294,7 +297,7 @@
 
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
-| 你 | Bonjour ! Pour aller au Louvre, s'il vous plaît ? | 你好！请问去卢浮宫怎么走？ | Hello! How do I get to the Louvre, please? | 空：Louvre |
+| 你 | Pour le Louvre, s'il vous plaît ? | 请问去卢浮宫怎么走？ | How do I get to the Louvre? | 空：Louvre |
 | 工作人员 | Prenez la ligne 1, direction La Défense. | 坐 1 号线，往 La Défense 方向。 | Take line 1, towards La Défense. | |
 | 你 | C'est direct ? | 是直达的吗？ | Is it direct? | 错：C'est gratuit ? → Gratuit ? Ah non, il faut un ticket !（免费？那可不行，要买票！/ Free? Oh no, you need a ticket!） |
 | 工作人员 | Oui. Descendez à Palais-Royal. | 是。在 Palais-Royal 下车。 | Yes. Get off at Palais-Royal. | |
@@ -310,11 +313,13 @@
 
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
-| 你 | Excusez-moi, monsieur. La place des Vosges, c'est loin ? | 打扰一下，先生。孚日广场远吗？ | Excuse me, sir. Is the Place des Vosges far? | 空：loin |
+| 你 | Excusez-moi, monsieur ! | 打扰一下，先生！ | Excuse me, sir! |  |
+| 路人 | Oui ? | 嗯？ | Yes? |  |
+| 你 | La place des Vosges, c'est loin ? | 孚日广场远吗？ | Is the Place des Vosges far? | 空：loin |
 | 路人 | Non, c'est à dix minutes à pied. | 不远，走路十分钟。 | No, it's ten minutes on foot. | |
 | 你 | C'est par où ? | 往哪边走？ | Which way is it? | |
 | 路人 | Allez tout droit, puis tournez à gauche. | 一直走，然后左转。 | Go straight on, then turn left. | 动作：指路 |
-| 你 | Tout droit, puis à gauche ? | 一直走，然后左转？ | Straight on, then left? | 错：Tout droit, puis à droite ? → Non, à gauche ! À droite, c'est la Seine !（不，是左转！右转就到塞纳河了！/ No, left! Right takes you to the Seine!） |
+| 你 | Tout droit, puis à gauche ? | 一直走，然后左转？ | Straight on, then left? | 错：Tout droit, puis à droite ? → Non ! À gauche, pas à droite !（不！是左转，不是右转！/ No! Left, not right!） |
 | 路人 | C'est ça ! | 对！ | That's it! | |
 | 你 | Merci, monsieur ! | 谢谢您，先生！ | Thank you, sir! | |
 
@@ -325,16 +330,15 @@
 
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
-| 你 | Bonjour ! Je vais à Versailles. Quel train je prends ? | 你好！我去凡尔赛。坐哪趟车？ | Hello! I'm going to Versailles. Which train do I take? | 空：Versailles |
-| 站务员 | Le RER C, direction Versailles Château Rive Gauche. | 坐 RER C，往凡尔赛城堡左岸站方向。 | The RER C, towards Versailles Château Rive Gauche. | |
+| 你 | Pour Versailles, quel train ? | 去凡尔赛坐哪趟车？ | Which train to Versailles? | 空：Versailles |
+| 站务员 | Le RER C, direction Versailles. | 坐 RER C，往凡尔赛方向。 | The RER C, towards Versailles. |  |
 | 你 | Il me faut un billet spécial ? | 要买特别的票吗？ | Do I need a special ticket? | |
-| 站务员 | Non, un ticket normal suffit. Deux euros cinquante-cinq. | 不用，普通票就行。两欧五十五。 | No, a normal ticket is enough. Two fifty-five. | |
-| 你 | Et pour le retour ? | 回来呢？ | And for the way back? | |
-| 站务员 | Il faut un autre ticket. | 要再买一张。 | You need another ticket. | 错（你上一句）：Et pour le retard ? → Le retard ? J'espère qu'il n'y en aura pas !（晚点？希望不会晚点！/ The delay? I hope there won't be one!） |
+| 站务员 | Non, un ticket normal suffit. | 不用，普通票就行。 | No, a normal ticket is enough. |  |
+| 你 | Et pour le retour ? | 回来呢？ | And for the way back? | 错：Et pour le retard ? → Le retard ? J'espère que non !（晚点？希望别晚点！/ The delay? I hope not!） |
+| 站务员 | Il faut un autre ticket. | 要再买一张。 | You need another ticket. | |
 | 你 | Alors deux tickets, s'il vous plaît. | 那就两张票。 | Two tickets, then, please. | 空：deux |
-| 站务员 | Voilà. Bonne visite ! | 给您。参观愉快！ | Here you are. Enjoy your visit! | |
+| 站务员 | Cinq euros dix. Bonne visite ! | 五欧一十。参观愉快！ | Five ten. Enjoy your visit! | 两张 2,55 € |
 
-注：错句挂在"Et pour le retour ?"这一句上（retour / retard 是一对容易混的词）。
 教卡：le train（火车）· le billet / le ticket（票）· le retour（回程，何图尔 / ruh-TOOR）· le retard（晚点）· suffit（够了）· bonne visite（参观愉快）。
 小知识：2025 年起，巴黎大区（除机场外）坐地铁、RER 和火车都是一个价，凡尔赛也用普通票（2026 年 2,55 €）。
 来源：[IDFM 2026 fares](https://tzen4.iledefrance-mobilites.fr/en/tarifs-titre-de-transport-en-commun-2026)、[RATP 2025 票制改革](https://www.ratp.fr/en/titres-et-tarifs/revolution-billettique-2025)。
@@ -366,11 +370,11 @@
 | 店员 | D'accord ! | 好的！ | Sure! | |
 | 你 | Excusez-moi, je peux essayer ce pull ? | 打扰一下，我能试试这件毛衣吗？ | Excuse me, can I try on this jumper? | 空：essayer |
 | 店员 | Oui, la cabine est au fond. | 可以，试衣间在里面。 | Yes, the fitting room is at the back. | |
-| 你 | Il est trop petit. Vous l'avez en plus grand ? | 太小了。有大一号的吗？ | It's too small. Do you have it in a bigger size? | 错：Il est trop petit. Vous l'avez en plus gras ? → Plus gras ? C'est un pull, pas un fromage !（更肥？这是毛衣，不是奶酪！/ Fattier? It's a jumper, not a cheese!） |
+| 你 | Vous l'avez en plus grand ? | 有大一号的吗？ | Do you have it bigger? | 错：Vous l'avez en plus gras ? → Plus gras ? C'est un pull !（更肥？这是毛衣！/ Fattier? It's a jumper!） |
 | 店员 | En L ? Je regarde… Oui, tenez. | L 号？我看看……有，给您。 | In L? Let me look… Yes, here. | |
 | 你 | Parfait, je le prends ! | 正好，我买了！ | Perfect, I'll take it! | |
 
-教卡：je regarde（我看看）· essayer（试，埃塞耶 / eh-seh-YAY）· la cabine（试衣间）· trop petit（太小）· plus grand（大一号）· je le prends（我买了）。
+教卡：je regarde（我看看）· essayer（试，埃塞耶 / eh-seh-YAY）· la cabine（试衣间）· plus grand（大一号）· je le prends（我买了）。
 小知识：法国的打折季（les soldes）一年两次，冬季和夏季，各四个星期，日期由国家定。来源：[service-public 打折规则](https://www.service-public.gouv.fr/particuliers/vosdroits/F24037?lang=fr)。
 
 ### 5-3 纪念品和退税 · 场景：纪念品店的柜台（souvenirs），店员（le vendeur）
@@ -382,11 +386,11 @@
 | 你 | Oui, merci ! | 好，谢谢！ | Yes, thanks! | 动作：包装 |
 | 店员 | Ça fait cent vingt euros. | 一共一百二十欧。 | That's 120 euros. | 价格示意 |
 | 你 | Je peux avoir la détaxe ? | 可以退税吗？ | Can I get a tax refund? | 错：Je peux avoir la taxe ? → La taxe ? Vous voulez payer plus ?（税？您想多付钱？/ The tax? You want to pay more?） |
-| 店员 | Oui, à partir de cent euros d'achat. Votre passeport ? | 可以，买满一百欧就行。护照呢？ | Yes, from 100 euros spent. Your passport? | |
-| 你 | Voilà. | 给您。 | Here you are. | |
-| 店员 | Merci. Vous validez la détaxe à l'aéroport. | 谢谢。到机场办退税确认。 | Thanks. You confirm the refund at the airport. | |
+| 店员 | Oui, à partir de cent euros. | 可以，满一百欧就行。 | Yes, from a hundred euros. |  |
+| 你 | Voilà mon passeport. | 这是我的护照。 | Here's my passport. | |
+| 店员 | Vous validez la détaxe à l'aéroport. | 到机场办退税确认。 | You confirm it at the airport. |  |
 
-教卡：offrir（送人）· un paquet cadeau（礼物包装）· la détaxe（退税，代塔克斯 / day-TAHKS）· à partir de（从……起）· l'achat（购买）· valider（确认）。
+教卡：offrir（送人）· un paquet cadeau（礼物包装）· la détaxe（退税，代塔克斯 / day-TAHKS）· à partir de（从……起）· mon passeport（我的护照）· valider（确认）。
 小知识：住在欧盟以外的游客在一家店买满 100 € 以上可以办退税，离开欧盟时在机场的 PABLO 机器上确认。
 来源：[法国海关 PABLO](https://www.douane.gouv.fr/en/fiche/tax-exemption-france-tourists-pablo)。
 
@@ -418,7 +422,7 @@
 | 你 | Depuis ce matin. | 从今天早上。 | Since this morning. | |
 | 药剂师 | Vous avez de la fièvre ? | 发烧吗？ | Do you have a fever? | |
 | 你 | Non, je ne crois pas. | 没有，我觉得没有。 | No, I don't think so. | |
-| 药剂师 | Voilà du paracétamol. Lisez bien la notice. | 这是扑热息痛。请仔细看说明书。 | Here's some paracetamol. Read the leaflet carefully. | 不给剂量 |
+| 药剂师 | Voilà du paracétamol. Lisez bien la notice. | 这是扑热息痛。请仔细看说明书。 | Here's paracetamol. Read the leaflet. | 不给剂量 |
 | 你 | Merci beaucoup. | 非常感谢。 | Thank you very much. | |
 
 教卡：j'ai mal à（我……疼）· la tête（头，泰特 / tet）· depuis quand（从什么时候）· la fièvre（发烧，菲耶夫赫 / FYEV-ruh）· la pharmacie（药店）· la notice（说明书）。
@@ -428,7 +432,7 @@
 
 | 谁 | Français | 中文 | English | 备注 |
 |---|---|---|---|---|
-| 你 | Bonjour, madame. J'ai perdu mon téléphone. | 您好，女士。我的手机丢了。 | Hello, madam. I've lost my phone. | 空：perdu；错：J'ai perdu mon téléphérique. → Un téléphérique ? À Paris ? Il n'y en a pas !（缆车？巴黎可没有缆车！/ A cable car? In Paris? There aren't any!） |
+| 你 | Bonjour, madame. J'ai perdu mon téléphone. | 您好，女士。我的手机丢了。 | Hello, madam. I've lost my phone. | 空：perdu；错：J'ai perdu mon téléphérique. → Un téléphérique ? Pas à Paris !（缆车？巴黎可没有！/ A cable car? Not in Paris!） |
 | 警察 | Où ça ? | 在哪儿丢的？ | Where? | |
 | 你 | Dans le métro, je crois. | 我觉得是在地铁上。 | On the metro, I think. | |
 | 警察 | On vous l'a volé ? | 是被偷了吗？ | Was it stolen? | |
