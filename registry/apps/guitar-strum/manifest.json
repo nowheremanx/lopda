@@ -4,21 +4,21 @@
   "name": "吉他扫弦课",
   "glyph": "扫",
   "category": "education",
-  "version": "0.2.3",
-  "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），看拍格学扫法，跟着节拍在屏幕上扫弦；也可以拿真吉他跟着节拍扫，手机用麦克风听你扫得准不准。附节拍器。",
+  "version": "0.3.0",
+  "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。",
   "i18n": {
     "zh": {
       "name": "吉他扫弦课",
-      "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），看拍格学扫法，跟着节拍在屏幕上扫弦；也可以拿真吉他跟着节拍扫，手机用麦克风听你扫得准不准。附节拍器。"
+      "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。"
     },
     "en": {
       "name": "Strum",
-      "description": "Strum on screen or your guitar; the phone listens. Five chapters, metronome."
+      "description": "Strumming, five chapters: play along on your guitar, screen optional, 3 voices."
     }
   },
   "author": "Haowei Wu",
   "license": "MIT",
-  "permissions": ["mic"],
+  "permissions": [],
   "icon": [
     "................",
     "..00000000000...",

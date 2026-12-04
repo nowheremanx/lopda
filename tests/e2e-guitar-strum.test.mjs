@@ -1,6 +1,7 @@
-// Guitar Strum 0.2.0: the path (chapters, locked rows, the next level), the screens fit 331x359, calibration stores an
-// offset, a practice run reaches the result, a sixteenth level shows two rows of eight, and nothing throws. The judging
-// itself is tests/guitar-strum.test.mjs. Needs Playwright:
+// Guitar Strum 0.3.0: every level open from the start, play along with a real guitar (the grid follows the bar, the
+// tempo can change mid-run, Stop ends it), three guitar voices kept in the save, and the optional screen practice with
+// its calibration and its result. Every screen fits 331x359 in zh and en. The judging itself is
+// tests/guitar-strum.test.mjs. Needs Playwright:
 //   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-guitar-strum.test.mjs
 // SHOTS=<dir> also saves a screenshot of each screen.
 import { test, before, after } from "node:test";
@@ -19,17 +20,9 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/ja
   ".png": "image/png", ".wasm": "application/wasm" };
 let server, base, browser;
 
-/* the teaching order, used only to seed a save far enough to open a level in a test */
-const ORDER = ["1-1", "1-2", "1-3", "1-4", "2-1", "2-2", "2-3", "2-4", "2-T", "3-1", "3-2", "3-3",
-  "4-1", "4-2", "4-3", "5-1", "5-2", "5-3", "5-T"];
-/* a save with a calibration and one star on every level up to (and including) `through` */
-function seeded(through) {
-  const best = {};
-  for (const id of ORDER) {
-    best[id] = { stars: 1, bpm: 70 };
-    if (id === through) break;
-  }
-  return { v: 1, cal: { offset: 0.02, spread: 0.02 }, best, metro: { bpm: 72, beats: 4, sub: false } };
+/* a save with a calibration only: the screen practice then starts at once, and no stars are needed to open a level */
+function calibrated() {
+  return { v: 1, cal: { offset: 0.02, spread: 0.02 }, best: {} };
 }
 
 before(async () => {
@@ -49,7 +42,7 @@ after(async () => { await browser?.close(); server?.close(); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function open(t, lang, saveData) {
-  /* a fresh context per test, so each one starts with no save (no calibration) unless a test seeds one */
+  /* a fresh context per test, so each one starts with no save unless a test seeds one */
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   t.after(() => context.close());
   if (saveData) {
@@ -86,26 +79,25 @@ async function shot(frame, name) {
   await el.screenshot({ path: join(process.env.SHOTS, name + ".png") });
 }
 
-/* dev.html's fake mic: the slider is read every 100 ms and a changed level is posted to the app.
-   Setting the value is enough; there is no need to dispatch input for the sound loop to see it. */
-async function setMic(p, value) {
-  await p.evaluate((v) => { document.getElementById("miclevel").value = String(v); }, value);
-}
-const wall = () => Date.now();
-async function until(when) {
-  const wait = when - wall();
-  if (wait > 0) await sleep(wait);
-}
-
-/* every open screen fits: no scrolling page, every visible button at least 31 px tall */
+/* every open screen fits the 331x359 frame: no sideways scroll, every button tall enough, and every button outside a
+   scrolling body (the top bar and the foot, so nothing is cut off at an edge) inside the frame. The top bar's 32 px
+   buttons keep their exception on height, as before. */
 async function fits(frame, what) {
   const r = await frame.evaluate(() => {
     const open = document.querySelector(".screen.open");
-    const small = [...open.querySelectorAll("button")].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 31);
-    return { sw: document.documentElement.scrollWidth, w: innerWidth, small: small.length, id: open.id };
+    const box = open.getBoundingClientRect();
+    const vis = [...open.querySelectorAll("button")].filter((b) => b.offsetParent);
+    const rect = (b) => b.getBoundingClientRect();
+    const small = vis.filter((b) => rect(b).height < 31);
+    const out = vis.filter((b) => !b.closest(".body")).filter((b) => {
+      const q = rect(b);
+      return q.left < -0.5 || q.top < -0.5 || q.right > box.width + 0.5 || q.bottom > box.height + 0.5;
+    });
+    return { sw: document.documentElement.scrollWidth, w: innerWidth, small: small.length, out: out.length, id: open.id };
   });
   assert.equal(r.sw, r.w, `${what}: no sideways scroll`);
   assert.equal(r.small, 0, `${what}: buttons big enough`);
+  assert.equal(r.out, 0, `${what}: buttons inside the frame`);
 }
 
 for (const lang of ["zh", "en"]) {
@@ -116,17 +108,21 @@ for (const lang of ["zh", "en"]) {
     await fits(frame, "home");
     await shot(frame, `${lang}-1-home`);
 
-    /* a fresh save opens 1-1 only, so that is the level to learn */
+    /* every level is open, so the first row is just the first level */
     await frame.locator("#lessons .lesson").first().click();
     await frame.waitForSelector("#learn.open");
     assert.equal(await frame.locator("#grid .cell").count(), 8);
     await fits(frame, "learn");
+    /* the three foot buttons of 0.3.0: listen, play along (main), on screen */
+    assert.equal(await frame.locator("#learn .foot button").count(), 3);
+    assert.match(await frame.locator("#along").getAttribute("class"), /\bmain\b/);
+    assert.match(await frame.locator("#alongnote").textContent(), lang === "zh" ? /真吉他/ : /your own guitar/);
     await frame.locator("#demo").click();
     await sleep(2600);
     await shot(frame, `${lang}-2-learn`);
     assert.ok(await frame.locator("#grid .cell.lit").count() <= 1);
 
-    /* no calibration yet: practise goes to calibration first */
+    /* no calibration yet: the screen practice goes to calibration first */
     await frame.locator("#go").click();
     await frame.waitForSelector("#cal.open");
     await fits(frame, "calibration");
@@ -149,45 +145,80 @@ for (const lang of ["zh", "en"]) {
     await fits(frame, "result");
     assert.match(await frame.locator("#stars").textContent(), /^[★☆]{3}$/);
     assert.match(await frame.locator("#debug").textContent(), /ms/);
+    /* no level opens another now: the foot is Again and +5 BPM, with no Next button */
+    assert.equal(await frame.locator("#result .foot button").count(), 2);
+    assert.equal(await frame.locator("#nextlvl").count(), 0);
+    assert.doesNotMatch(await frame.locator("#passline").textContent(), /解锁|Unlocked/);
     await shot(frame, `${lang}-5-result`);
     assert.deepEqual(errors, []);
   });
 }
 
-test("guitar-strum: a fresh save opens only 1-1, marked next; a locked row does nothing and the path scrolls", { skip, timeout: 40000 }, async (t) => {
+test("guitar-strum: every row is open, the path opens at the top, and 3-3 opens on a fresh save", { skip, timeout: 40000 }, async (t) => {
   const { frame, errors } = await open(t, "zh");
   assert.equal(await frame.locator("#lessons .lesson").count(), 19);
-  assert.equal(await frame.locator("#lessons .lesson:not([disabled])").count(), 1, "only one open level");
-  const first = frame.locator('#lessons .lesson[data-id="1-1"]');
-  assert.match(await first.getAttribute("class"), /\bnext\b/, "1-1 is marked next");
-  const locked = frame.locator('#lessons .lesson[data-id="2-1"]');
-  assert.match(await locked.getAttribute("class"), /\blocked\b/);
-  assert.equal(await locked.isDisabled(), true);
-  /* a disabled button ignores even a programmatic click: the path stays, no learn screen opens */
-  await locked.evaluate((el) => el.click());
-  await sleep(200);
-  assert.equal(await frame.locator("#home.open").count(), 1);
-  assert.equal(await frame.locator("#learn.open").count(), 0);
+  assert.equal(await frame.locator("#lessons .lesson:not([disabled])").count(), 19, "every level is open");
+  assert.equal(await frame.locator("#lessons .lesson.locked").count(), 0, "no locked row");
+  assert.equal(await frame.locator("#lessons .lesson.next").count(), 0, "no next mark");
 
   const path = await frame.evaluate(() => {
     const body = document.querySelector("#home .body");
     const hs = [...document.querySelectorAll("#lessons .lesson")].map((b) => b.getBoundingClientRect().height);
-    return { scrollH: body.scrollHeight, clientH: body.clientHeight, minH: Math.min(...hs) };
+    return { scrollH: body.scrollHeight, clientH: body.clientHeight, minH: Math.min(...hs), top: body.scrollTop };
   });
+  assert.equal(path.top, 0, "the path opens at the top");
   assert.ok(path.scrollH > path.clientH, "the path scrolls");
   assert.ok(path.minH >= 44, `every row is at least 44 px tall (got ${path.minH})`);
+
+  /* 3-3 is chapter 3 with no star before it: a fresh save is enough */
+  await frame.locator('#lessons .lesson[data-id="3-3"]').click();
+  await frame.waitForSelector("#learn.open");
+  assert.equal((await frame.locator("#lname").textContent()).trim(), "跨小节");
+  assert.equal(await frame.locator("#bpm").textContent(), "70");
+  await fits(frame, "learn 3-3");
+  await frame.locator("#learn .top [data-back]").click();
+  await frame.waitForSelector("#home.open");
+  assert.equal(await frame.evaluate(() => document.querySelector("#home .body").scrollTop), 0, "home comes back at the top");
   assert.deepEqual(errors, []);
 });
 
 for (const lang of ["zh", "en"]) {
+  test(`guitar-strum (${lang}): play along loops, lights the grid, takes a tempo change and stops`, { skip, timeout: 60000 }, async (t) => {
+    const { frame, errors } = await open(t, lang);
+    const playWord = lang === "zh" ? "跟着弹" : "Play along", stopWord = lang === "zh" ? "停" : "Stop";
+    await frame.locator('#lessons .lesson[data-id="1-1"]').click();
+    await frame.waitForSelector("#learn.open");
+    await fits(frame, "learn along");
+    assert.equal((await frame.locator("#along").textContent()).trim(), playWord);
+
+    await frame.locator("#along").click();
+    assert.equal((await frame.locator("#along").textContent()).trim(), stopWord, "the button says Stop while it plays");
+    /* a bar of clicks comes first (4 s at 60), then the bar sounds and the grid lights its slot */
+    await frame.waitForSelector("#grid .cell.lit", { timeout: 10000 });
+    assert.equal(await frame.locator("#grid .cell.lit").count(), 1);
+    await sleep(2000);
+    assert.equal(await frame.locator("#grid .cell.lit").count(), 1, "still lighting 2 s later");
+    await shot(frame, `${lang}-6-along`);
+
+    /* the tempo works while it plays: the next bar picks the new one up */
+    assert.equal(await frame.locator("#bpm").textContent(), "60");
+    await frame.locator("#faster").click();
+    assert.equal(await frame.locator("#bpm").textContent(), "65");
+    assert.equal((await frame.locator("#along").textContent()).trim(), stopWord);
+
+    await frame.locator("#along").click();
+    assert.equal((await frame.locator("#along").textContent()).trim(), playWord);
+    await sleep(600);
+    assert.equal(await frame.locator("#grid .cell.lit").count(), 0, "no cell lit after stop");
+    assert.deepEqual(errors, []);
+  });
+}
+
+for (const lang of ["zh", "en"]) {
   test(`guitar-strum (${lang}): 5-1 shows a sixteenth grid in two rows and its practice run reaches the result`, { skip, timeout: 90000 }, async (t) => {
-    /* stars through 4-3 open 5-1, the first level of chapter 5 */
-    const { frame, errors } = await open(t, lang, seeded("4-3"));
-    await frame.waitForFunction(() => {
-      const b = document.querySelector('#lessons .lesson[data-id="5-1"]');
-      return b && b.classList.contains("next");
-    });
-    assert.ok(await frame.evaluate(() => document.querySelector("#home .body").scrollTop) > 0, "the path scrolled to the next level");
+    /* no stars are needed to open 5-1 now; the calibration in the seed lets the screen practice start at once */
+    const { frame, errors } = await open(t, lang, calibrated());
+    await frame.waitForFunction(() => document.getElementById("calv").textContent.includes("ms"));
     await frame.locator('#lessons .lesson[data-id="5-1"]').click();
     await frame.waitForSelector("#learn.open");
     assert.equal(await frame.locator("#grid .cell").count(), 16);
@@ -215,9 +246,9 @@ for (const lang of ["zh", "en"]) {
 }
 
 /* the chuck lesson's demo plays muted strums: a stop() before start() threw on every one of them (0.1.2).
-   4-2 is now the folk chuck; a starred 4-1 opens it. */
+   4-2 is the folk chuck, open like every level now. */
 test("guitar-strum: the chuck lesson's demo plays without an error", { skip, timeout: 30000 }, async (t) => {
-  const { frame, errors } = await open(t, "zh", seeded("4-1"));
+  const { frame, errors } = await open(t, "zh");
   await frame.locator('#lessons .lesson[data-id="4-2"]').click();
   await frame.waitForSelector("#learn.open");
   assert.equal(await frame.locator("#pass").textContent(), "过关 90 BPM");
@@ -227,132 +258,38 @@ test("guitar-strum: the chuck lesson's demo plays without an error", { skip, tim
 });
 
 for (const lang of ["zh", "en"]) {
-  test(`guitar-strum (${lang}): the metronome fits 331x359, ticks, steps and keeps its tempo`, { skip, timeout: 40000 }, async (t) => {
-    const { frame, errors } = await open(t, lang);
-    await frame.locator("#metrobtn").click();
-    await frame.waitForSelector("#metro.open");
-    await fits(frame, "metronome");
-    assert.match(await frame.locator("#mbpm").textContent(), /^72/);
-    await frame.locator("#mup").click();
-    assert.match(await frame.locator("#mbpm").textContent(), /^73/);
-    await frame.locator('#mbeats [data-b="3"]').click();
-    assert.equal(await frame.locator("#mdots span").count(), 3);
-    await frame.locator("#mgo").click();
-    await frame.waitForSelector("#mdots span.lit", { timeout: 4000 });
-    await shot(frame, `${lang}-6-metronome`);
-    /* every button is inside the frame: nothing cut off at the bottom */
-    const low = await frame.evaluate(() => Math.max(...[...document.querySelectorAll("#metro button")].map((b) => b.getBoundingClientRect().bottom)));
-    assert.ok(low <= 359, `lowest button at ${low}`);
-    await frame.locator("#mgo").click();
-    assert.equal(await frame.locator("#mdots span.lit").count(), 0);
+  test(`guitar-strum (${lang}): the tone button cycles the three voices and keeps the choice`, { skip, timeout: 40000 }, async (t) => {
+    const { p, frame, errors } = await open(t, lang);
+    const names = lang === "zh" ? ["钢弦", "尼龙", "电吉他"] : ["Steel", "Nylon", "Electric"];
+    const label = async () => (await frame.locator("#tonev").textContent()).trim();
+    const store = () => p.evaluate(() => JSON.parse(localStorage.getItem("lopda-dev:guitar-strum") || "{}"));
+    await fits(frame, "home tone");
+    assert.equal(await label(), names[0], "a fresh save starts on steel");
+    for (let i = 1; i <= 3; i++) {
+      await frame.locator("#tonebtn").click();
+      await sleep(250);
+      assert.equal(await label(), names[i % 3], `tap ${i}: the name follows`);
+      const s = await store();
+      assert.equal(s.strum.tone, i % 3, `tap ${i}: the tone is saved`);
+      assert.equal(s.strum.v, 1);
+    }
+    await shot(frame, `${lang}-9-tone`);
     assert.deepEqual(errors, []);
   });
 }
 
-/* the real-guitar prototype: 2-2 is open, its Guitar button starts a mic calibration, the fake mic's
-   level is driven on the clicks (quiet for four, a strum level for eight), and then on 2-2's strum slots
-   through the run; the result must show what was heard and the harness must report the mic off again. */
-for (const lang of ["zh", "en"]) {
-  test(`guitar-strum (${lang}): mic calibration, a real-guitar run and the heard trace`, { skip, timeout: 120000 }, async (t) => {
-    const { p, frame, errors } = await open(t, lang, seeded("2-1"));
-    await frame.waitForFunction(() => {
-      const b = document.querySelector('#lessons .lesson[data-id="2-2"]');
-      return b && !b.disabled;
-    });
-    await frame.locator('#lessons .lesson[data-id="2-2"]').click();
-    await frame.waitForSelector("#learn.open");
-    assert.equal(await frame.locator("#learn .foot button").count(), 3, "Listen, On screen, Guitar");
-    assert.match(await frame.locator("#guitar").textContent(), /真琴练|Guitar/);
-    await fits(frame, "learn with the guitar foot");
-    const bpm = parseInt(await frame.locator("#bpm").textContent(), 10);
-
-    /* a room level below the mic's floor, then silence until the clicks begin */
-    await setMic(p, 3 / 32);
-    await frame.locator("#guitar").click();
-    await frame.waitForSelector("#cal.open");
-    assert.equal(await frame.locator("#caltap").isVisible(), false, "the tap pad is hidden in mic mode");
-    assert.equal(await frame.locator("#calmic").isVisible(), true, "the live level bar shows");
-    await fits(frame, "mic calibration");
-
-    await frame.locator("#calgo").click();
-    const start = wall(), beat = 60 / 90;
-    /* clicks 1-4 measure the room; a small pulse makes the harness send a reading at each */
-    for (let i = 0; i < 4; i++) {
-      await until(start + 400 + i * beat * 1000 + 60);
-      await setMic(p, 4 / 32);
-      await sleep(120);
-      await setMic(p, 3 / 32);
-    }
-    /* clicks 5-12: a strum on each */
-    for (let i = 4; i < 12; i++) {
-      await until(start + 400 + i * beat * 1000 + 100);
-      await setMic(p, 0.75);
-      await sleep(150);
-      await setMic(p, 3 / 32);
-    }
-    await frame.waitForSelector("#play.open", { timeout: 30000 });
-    const saved = await p.evaluate(() => {
-      try { return JSON.parse(localStorage.getItem("lopda-dev:guitar-strum")); } catch (e) { return null; }
-    });
-    assert.ok(saved && saved.strum && saved.strum.micCal, "the mic calibration is stored");
-    assert.equal(typeof saved.strum.micCal.offset, "number");
-
-    /* drive the fake mic on each strum slot of 2-2 ("D-DU-UDU", four bars) */
-    const anchor = await frame.evaluate(() => ({ t: Guitar.now(), w: Date.now() }));
-    const runBeat = 60 / bpm, gap = 30 / bpm;
-    const t0 = anchor.t + 0.35 + 4 * runBeat;
-    const bar = "D-DU-UDU";
-    for (let b = 0; b < 4; b++) {
-      for (let s = 0; s < bar.length; s++) {
-        if (bar[s] === "-") continue;
-        await until(anchor.w + (t0 + (b * 8 + s) * gap - anchor.t) * 1000 + 40);
-        await setMic(p, 0.75);
-        await sleep(110);
-        await setMic(p, 3 / 32);
-      }
-    }
-    await frame.waitForSelector("#micresult.open", { timeout: 30000 });
-    await fits(frame, "mic result");
-    assert.match(await frame.locator("#mstars").textContent(), /^[★☆]{3}$/);
-    assert.match(await frame.locator("#mheard").textContent(), /听到|Heard/);
-    assert.equal(await frame.locator("#mtrace").count(), 1);
-    const trace = await frame.evaluate(() => {
-      const c = document.querySelector("#mtrace"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
-      let painted = 0;
-      for (let i = 0; i < d.length; i += 4) if (d[i] !== 125 || d[i + 1] !== 138 || d[i + 2] !== 88) painted++;
-      return { w: c.clientWidth, h: c.clientHeight, painted };
-    });
-    assert.ok(trace.w > 250, `trace is full width (${trace.w})`);
-    assert.ok(trace.h >= 70, `trace is about 90 px tall (${trace.h})`);
-    assert.ok(trace.painted > 0, "the trace has something drawn on it");
-    const low = await frame.evaluate(() => Math.max(...[...document.querySelectorAll("#micresult button")]
-      .filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().bottom)));
-    assert.ok(low <= 359, `lowest mic-result button at ${low}`);
-    await shot(frame, `${lang}-9-mic-result`);
-
-    /* at the result the microphone is off again */
-    await p.waitForFunction(() => document.getElementById("sensestate").textContent.includes("mic off"), null, { timeout: 5000 });
-    await frame.locator("#micresult .top [data-back]").click();
-    await frame.waitForSelector("#learn.open");
-    assert.deepEqual(errors, []);
-  });
-}
-
-test("guitar-strum: a stored micCal takes #guitar straight into the run", { skip, timeout: 40000 }, async (t) => {
-  const seed = seeded("2-1");
-  seed.micCal = { offset: 0.05, spread: 0.03 };
-  const { p, frame, errors } = await open(t, "zh", seed);
-  await frame.waitForFunction(() => {
-    const b = document.querySelector('#lessons .lesson[data-id="2-2"]');
-    return b && !b.disabled;
-  });
-  await frame.locator('#lessons .lesson[data-id="2-2"]').click();
-  await frame.locator("#guitar").click();
-  await frame.waitForSelector("#play.open", { timeout: 15000 });
-  assert.equal(await frame.locator("#cal.open").count(), 0, "no calibration screen");
-  await p.waitForFunction(() => document.getElementById("sensestate").textContent.includes("mic on"), null, { timeout: 5000 });
-  await frame.locator("#play .top [data-back]").click();
-  await frame.waitForSelector("#learn.open");
-  await p.waitForFunction(() => document.getElementById("sensestate").textContent.includes("mic off"), null, { timeout: 5000 });
+/* an old 0.2.x save: its metronome must survive, its tone must be applied at load, and its stars still show */
+test("guitar-strum: an old save's tone loads and its metronome is never written away", { skip, timeout: 40000 }, async (t) => {
+  const metro = { bpm: 72, beats: 4, sub: false };
+  const { p, frame, errors } = await open(t, "zh", { v: 1, cal: { offset: 0.02, spread: 0.02 },
+    best: { "1-1": { stars: 2, bpm: 90 } }, tone: 2, metro });
+  await frame.waitForFunction(() => document.getElementById("tonev").textContent === "电吉他");
+  assert.match(await frame.locator('#lessons .lesson[data-id="1-1"] .s').textContent(), /★★/);
+  await frame.locator("#tonebtn").click();
+  await sleep(250);
+  const s = await p.evaluate(() => JSON.parse(localStorage.getItem("lopda-dev:guitar-strum") || "{}"));
+  assert.equal(s.strum.tone, 0);
+  assert.deepEqual(s.strum.metro, metro, "the old metronome document stays");
+  assert.deepEqual(s.strum.best["1-1"], { stars: 2, bpm: 90 });
   assert.deepEqual(errors, []);
 });

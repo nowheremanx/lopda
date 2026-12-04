@@ -154,26 +154,6 @@ test("a test's bars change every two bars, never repeat back to back, and a seed
   assert.deepEqual([...R.barsFor(R.lesson("3-3"), 4, 1)], ["--DU-UDU", "--DU-UDU", "--DU-UDU", "--DU-UDU"]);
 });
 
-test("unlocking: only the first level on a fresh save; a test or the last level opens the next chapter", () => {
-  const fresh = {};
-  assert.equal(R.unlocked(fresh, "1-1"), true);
-  assert.equal(R.unlocked(fresh, "1-2"), false);
-  assert.equal(R.unlocked(fresh, "2-1"), false);
-  assert.equal(R.nextLevel(fresh), "1-1");
-
-  const chapter1 = { "1-1": { stars: 1 }, "1-2": { stars: 1 }, "1-3": { stars: 1 }, "1-4": { stars: 1 } };
-  assert.equal(R.unlocked(chapter1, "2-1"), true);
-  assert.equal(R.unlocked(chapter1, "2-2"), false);
-  assert.equal(R.nextLevel(chapter1), "2-1");
-
-  const chapter2 = { ...chapter1, "2-1": { stars: 1 }, "2-2": { stars: 1 }, "2-3": { stars: 1 }, "2-4": { stars: 1 }, "2-T": { stars: 1 } };
-  assert.equal(R.unlocked(chapter2, "3-1"), true);
-  assert.equal(R.unlocked(chapter2, "3-2"), false);
-
-  /* a level with its own star stays open even when the one before it has none */
-  assert.equal(R.unlocked({ "3-2": { stars: 1 } }, "3-2"), true);
-});
-
 test("passed: a run below the pass tempo is not kept, one at it is", () => {
   const l = R.lesson("1-1");
   assert.equal(l.pass, 80);
@@ -195,86 +175,4 @@ test("mapOldSave moves eighths/folk/chuck and keeps the higher stars on a collis
   const c = R.mapOldSave({ folk: { stars: 3, bpm: 90 }, "2-2": { stars: 1, bpm: 80 }, "1-1": { stars: 1, bpm: 80 } });
   assert.equal(c["2-2"].stars, 3);
   assert.equal(c["1-1"].stars, 1);
-});
-
-/* ---- the real-guitar judge (0.2.1) against a simulated microphone ----
-   A rough model of what PAD.mic reports while a guitar is strummed: each strum is a pick transient (8 dB over the
-   ring, gone in 40 ms) and a ring that decays 15 dB a second; an up stroke is 3 dB softer; a chuck is a short click
-   that also stops the ring. The level is the RMS of the last 46 ms, read every 50 ms at a random phase, delivered up
-   to 15 ms late, in 1/32 steps of -60..0 dB, and sent only when it changed; the microphone adds 60 ms. The point is
-   the owner's rule: a player who plays well must get the stars, and one who misses strums must not. */
-function micSim({ notes, bpm, play, seed, latency = 0.06, peakDb = -15 }) {
-  const r = R.rand(seed);
-  const gauss = () => { let s = 0; for (let i = 0; i < 6; i++) s += r(); return (s - 3) / Math.sqrt(0.5); };
-  const strokes = play(notes, gauss, r);             // [{t, kind: "strum"|"mute", up}]
-  const amp = (db) => Math.pow(10, db / 20);
-  const ring = [];                                    // per stroke: start, peak amp, stop (a chuck stops all before it)
-  strokes.forEach((s) => {
-    if (s.kind === "mute") { ring.forEach((g) => { if (g.stop > s.t) g.stop = s.t + 0.01; }); ring.push({ t: s.t, a: amp(peakDb - 6), stop: s.t + 0.03, click: true }); }
-    else ring.push({ t: s.t, a: amp(peakDb - (s.up ? 3 : 0)), stop: Infinity });
-  });
-  const power = (t) => {
-    let p = Math.pow(amp(-55), 2);
-    ring.forEach((g) => {
-      if (t < g.t || t > g.stop) return;
-      const d = t - g.t;
-      const body = g.click ? g.a : g.a * Math.pow(10, -15 * d / 20);
-      const trans = g.click ? 0 : g.a * amp(8) * Math.max(0, 1 - d / 0.04);
-      p += body * body + trans * trans;
-    });
-    return p;
-  };
-  const end = notes[notes.length - 1].t + 1, out = [];
-  let last = null;
-  for (let t = notes[0].t - 1 + r() * 0.05; t < end; t += 0.05) {
-    let p = 0; for (let k = 0; k < 46; k++) p += power(t - latency - k / 1000); p /= 46;
-    const db = 10 * Math.log10(p), lv = Math.round(Math.max(0, Math.min(1, (db + 60) / 60)) * 32) / 32;
-    if (lv !== last) { out.push({ t: t + r() * 0.015, v: lv }); last = lv; }
-  }
-  out.sort((a, b) => a.t - b.t);
-  const gap = notes[1].t - notes[0].t, L = R.listener(gap), on = [];
-  out.forEach((x) => { const o = L.feed(x.t, x.v); if (o !== null) on.push(o); });
-  return on;
-}
-/* the calibration the app does: strum with ten clicks, Rhythm.calibrate's median offset */
-function micOffset(seed) {
-  const clicks = Array.from({ length: 10 }, (_, i) => 1 + i * 60 / 90);
-  const notes = clicks.map((t, i) => ({ t, kind: "strum", slot: 0, bar: i, dir: "d" }));
-  const on = micSim({ notes, bpm: 90, seed, play: (ns, g) => ns.map((n) => ({ t: n.t + g() * 0.015, kind: "strum" })) });
-  return R.calibrate(clicks, on).offset;
-}
-const good = (ns, g) => ns.filter((n) => n.kind !== "ghost").map((n) => ({ t: n.t + g() * 0.02, kind: n.kind, up: n.dir === "u" }));
-
-test("mic judge: a good player gets two or three stars on every level, at the start and the pass tempo", () => {
-  const off = micOffset(5);
-  for (const lv of R.LEVELS) {
-    for (const bpm of [lv.bpm, lv.pass]) {
-      for (const seed of [1, 2, 3]) {
-        const notes = R.timeline(lv, bpm, 2, lv.test ? 8 : 4, seed);
-        const on = micSim({ notes, bpm, seed: seed * 7 + bpm, play: good }).map((t) => t - off);
-        const s = R.micJudge(notes, on);
-        assert.ok(s.stars >= 2, `${lv.id} at ${bpm} seed ${seed}: ${s.hits}/${s.total} extra ${s.extra}`);
-      }
-    }
-  }
-});
-
-test("mic judge: missing a quarter of the strums, or strumming every gap too, gets no star", () => {
-  const off = micOffset(5);
-  const lv = R.lesson("2-2"), notes = R.timeline(lv, 80, 2, 4);
-  const sloppy = (ns, g, r) => good(ns, g).filter(() => r() > 0.3);
-  const s1 = R.micJudge(notes, micSim({ notes, bpm: 80, seed: 9, play: sloppy }).map((t) => t - off));
-  assert.equal(s1.stars, 0, `${s1.hits}/${s1.total}`);
-  const all = (ns, g) => ns.map((n) => ({ t: n.t + g() * 0.02, kind: "strum", up: n.dir === "u" }));
-  const s2 = R.micJudge(notes, micSim({ notes, bpm: 80, seed: 9, play: all }).map((t) => t - off));
-  assert.ok(s2.extra >= 6 && s2.stars === 0, `extra ${s2.extra}, stars ${s2.stars}`);
-});
-
-test("mic judge: a steady player a beat-and-a-half off the click gets nothing; a chuck slot is never a miss", () => {
-  const lv = R.lesson("4-1"), notes = R.timeline(lv, 70, 2, 4);
-  const late = (ns, g) => good(ns, g).map((s) => ({ ...s, t: s.t + 0.2 }));
-  const off = micOffset(5);
-  assert.equal(R.micJudge(notes, micSim({ notes, bpm: 70, seed: 4, play: late }).map((t) => t - off)).stars, 0);
-  const noChuck = (ns, g) => good(ns, g).filter((s) => s.kind !== "mute");
-  assert.ok(R.micJudge(notes, micSim({ notes, bpm: 70, seed: 4, play: noChuck }).map((t) => t - off)).stars >= 2);
 });
