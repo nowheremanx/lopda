@@ -370,17 +370,7 @@ var Guitar = (function () {
     return { out: ctx.outputLatency || 0, base: ctx.baseLatency || 0 };
   }
 
-  /* After the microphone: an AudioContext that played while the mic was on keeps iOS on the phone-call route (the
-     earpiece, quiet, the silent switch ignored) even once the mic is off (docs/decisions.md, 0.24.3: the runtime does
-     the same for its own). So the app drops its context when the mic stops; the next tap's start() makes a new one
-     on the normal route. The strings are rendered again for it. */
-  function reset() {
-    stop();
-    try { if (ctx && ctx.close) { var p = ctx.close(); if (p && p.catch) p.catch(function () {}); } } catch (e) {}
-    ctx = null; master = null; cache = {}; playing = [];
-  }
-
-  return { strumAt: strumAt, click: click, now: now, start: start, latency: latency, reset: reset,
+  return { strumAt: strumAt, click: click, now: now, start: start, latency: latency,
     play: play, stop: stop, setLevel: setLevel, level: function () { return level; },
     setTone: setTone, tone: function () { return toneId; } };
 })();

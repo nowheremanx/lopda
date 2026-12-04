@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-03",
+  "generated": "2026-12-04",
   "apps": [
     {
       "spec": "lopda/1",
@@ -706,28 +706,25 @@
         "................",
         "................"
       ],
-      "version": "0.2.3",
+      "version": "0.3.0",
       "released": "2026-12-03",
       "updated": "2026-12-03",
-      "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），看拍格学扫法，跟着节拍在屏幕上扫弦；也可以拿真吉他跟着节拍扫，手机用麦克风听你扫得准不准。附节拍器。",
+      "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。",
       "i18n": {
         "zh": {
           "name": "吉他扫弦课",
-          "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），看拍格学扫法，跟着节拍在屏幕上扫弦；也可以拿真吉他跟着节拍扫，手机用麦克风听你扫得准不准。附节拍器。"
+          "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。"
         },
         "en": {
           "name": "Strum",
-          "description": "Strum on screen or your guitar; the phone listens. Five chapters, metronome."
+          "description": "Strumming, five chapters: play along on your guitar, screen optional, 3 voices."
         }
       },
       "author": "Haowei Wu",
       "license": "MIT",
-      "permissions": [
-        "mic"
-      ],
       "path": "apps/guitar-strum/index.html",
-      "sha256": "8f229703df817f9243c579708619dcdd9e7cbb085552705cfe56bc421d3c4fb7",
-      "bytes": 63212
+      "sha256": "73b8b11ade5305a46fb13c50bce543a543e95cc1e55984d8eb14d372f811a83c",
+      "bytes": 47764
     },
     {
       "spec": "lopda/1",
