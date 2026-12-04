@@ -1,4 +1,4 @@
-// french-travel: the pure play state machine and drill builder on the real course (units 0 and 3), the free menus'
+// french-travel: the pure play state machine and drill builder on the real course (units 0-6), the free menus'
 // notebook keys, the euros and the bill card, the UI's words in both languages, and the gloss that follows the
 // reader (profile fr: target fr, gloss ui: the reader's own zh or en). No browser: sdk/lo-learn.js,
 // sdk/lo-course.js, src/course-data.js, src/trip.js and the scene files run in node:vm.
@@ -17,7 +17,12 @@ const SRC = {
   locourse: read("sdk", "lo-course.js"),
   scenes: read(APP, "src", "scenes.js"),
   u0: read(APP, "src", "scenes-u0.js"),
+  u1: read(APP, "src", "scenes-u1.js"),
+  u2: read(APP, "src", "scenes-u2.js"),
   u3: read(APP, "src", "scenes-u3.js"),
+  u4: read(APP, "src", "scenes-u4.js"),
+  u5: read(APP, "src", "scenes-u5.js"),
+  u6: read(APP, "src", "scenes-u6.js"),
   trip: read(APP, "src", "trip.js"),
   cover: read(APP, "src", "cover.js"),
   app: read(APP, "src", "app.js")
@@ -25,9 +30,9 @@ const SRC = {
 const FONT = JSON.parse(read("sdk", "fonts", "lopix12.json"));
 
 /* the course's scripts in a vm, with the hooks LoCourse.app would set up (the app's own call has its test).
-   The scenes the app loads are src/scenes.js and units 0 and 3; the other unit files are another worker's. */
+   The scenes the app loads are src/scenes.js and every unit's file. */
 function load(ctx) {
-  for (const key of ["learn", "course", "locourse", "scenes", "u0", "u3", "trip", "cover"]) {
+  for (const key of ["learn", "course", "locourse", "scenes", "u0", "u1", "u2", "u3", "u4", "u5", "u6", "trip", "cover"]) {
     vm.runInContext(SRC[key], ctx, { filename: key + ".js" });
   }
   return ctx;
@@ -78,19 +83,34 @@ const UI = surface();
 
 /* ---------- the course ---------- */
 
-test("course: units 0 and 3, every lesson in its own scene, the doc's titles", () => {
-  assert.deepEqual(COURSE.units.map((u) => u.unit), [0, 3], "the sounds first, then eating");
+test("course: units 0-6, every lesson in its own scene, the doc's titles", () => {
+  assert.deepEqual(COURSE.units.map((u) => u.unit), [0, 1, 2, 3, 4, 5, 6], "the sounds first, then the trip");
   assert.deepEqual(COURSE.units.map((u) => u.lessons), [
     ["u0-1", "u0-2", "u0-3", "u0-4"],
-    ["u3-1", "u3-2", "u3-3", "u3-4"]
+    ["u1-1", "u1-2", "u1-3"],
+    ["u2-1", "u2-2", "u2-3"],
+    ["u3-1", "u3-2", "u3-3", "u3-4"],
+    ["u4-1", "u4-2", "u4-3"],
+    ["u5-1", "u5-2", "u5-3"],
+    ["u6-1", "u6-2", "u6-3"]
   ]);
   const scenes = {
     "u0-1": "bakerydoor", "u0-2": "bookstall", "u0-3": "fruitstall", "u0-4": "corner",
-    "u3-1": "bakery", "u3-2": "terrace", "u3-3": "bistro", "u3-4": "bill"
+    "u1-1": "airport", "u1-2": "ticketdesk", "u1-3": "taxi",
+    "u2-1": "reception", "u2-2": "reception", "u2-3": "reception",
+    "u3-1": "bakery", "u3-2": "terrace", "u3-3": "bistro", "u3-4": "bill",
+    "u4-1": "metro", "u4-2": "street", "u4-3": "station",
+    "u5-1": "cheese", "u5-2": "boutique", "u5-3": "souvenirs",
+    "u6-1": "museum", "u6-2": "pharmacy", "u6-3": "police"
   };
   const titles = {
     "u0-1": "Bonjour 先说", "u0-2": "怎么读", "u0-3": "数字和价钱", "u0-4": "救命六句",
-    "u3-1": "面包店", "u3-2": "咖啡馆", "u3-3": "小馆点菜", "u3-4": "买单"
+    "u1-1": "入境", "u1-2": "买车票进城", "u1-3": "出租车",
+    "u2-1": "入住", "u2-2": "前台要东西", "u2-3": "退房、寄存行李",
+    "u3-1": "面包店", "u3-2": "咖啡馆", "u3-3": "小馆点菜", "u3-4": "买单",
+    "u4-1": "地铁", "u4-2": "问路", "u4-3": "坐火车去凡尔赛",
+    "u5-1": "市场买奶酪", "u5-2": "买衣服", "u5-3": "纪念品和退税",
+    "u6-1": "博物馆买票", "u6-2": "药店", "u6-3": "丢了手机"
   };
   assert.deepEqual(LESSONS.map((l) => l.id), Object.keys(scenes), "every lesson is here");
   for (const l of LESSONS) {
@@ -117,25 +137,33 @@ test("course: units 0 and 3, every lesson in its own scene, the doc's titles", (
 
 /* ---------- play: every lesson ---------- */
 
-test("play: every lesson reaches its end by taking the first right answer and the first free key", () => {
-  for (const lesson of LESSONS) {
-    const state = Play.start(lesson, {}, 11);
-    let choices = 0, frees = 0, serves = 0, steps = 0;
-    while (!Play.done(state) && steps++ < 300) {
-      const cur = Play.current(state);
-      assert.ok(cur.act === "" || actOf(lesson).includes(cur.act), lesson.id + ": act " + cur.act + " is in the scene");
-      if (cur.kind === "choice") { choices++; Play.answer(state, cur.answer); }
-      else if (cur.kind === "free") { frees++; Play.answer(state, 0); }
-      else if (cur.kind === "serve") { serves++; Play.answer(state, 0); }
-      else Play.answer(state, 0);
+test("play: every lesson of every unit reaches its end in both UI languages", () => {
+  let played = 0;
+  for (const lang of ["zh", "en"]) {
+    const ctx = context(lang);
+    const play = ctx.LoCourse.play;
+    for (const lesson of plain(ctx.COURSE).lessons) {
+      const meta = ctx.Scenes[lesson.scene];
+      const state = play.start(lesson, {}, 11);
+      let choices = 0, frees = 0, serves = 0, steps = 0;
+      while (!play.done(state) && steps++ < 300) {
+        const cur = plain(play.current(state));
+        assert.ok(cur.act === "" || meta.acts.includes(cur.act), lesson.id + ": act " + cur.act + " is in the scene");
+        if (cur.kind === "choice") { choices++; play.answer(state, cur.answer); }
+        else if (cur.kind === "free") { frees++; play.answer(state, 0); }
+        else if (cur.kind === "serve") { serves++; play.answer(state, 0); }
+        else play.answer(state, 0);
+      }
+      assert.ok(play.done(state), lesson.id + " ended");
+      assert.equal(play.current(state).kind, "end");
+      if (lesson.unit === 0) assert.ok(choices > 0, lesson.id + " asks a question");
+      const menus = lesson.lines.filter((l) => l.free === "menu").length;
+      if (menus) assert.ok(frees >= menus, lesson.id + " reached its menu");
+      assert.equal(serves, lesson.id === "u3-2" || lesson.id === "u3-3" ? 1 : 0, lesson.id + ": one serve moment");
+      played++;
     }
-    assert.ok(Play.done(state), lesson.id + " ended");
-    assert.equal(Play.current(state).kind, "end");
-    if (lesson.unit === 0) assert.ok(choices > 0, lesson.id + " asks a question");
-    const menus = lesson.lines.filter((l) => l.free === "menu").length;
-    if (menus) assert.ok(frees >= menus, lesson.id + " reached its menu");
-    assert.equal(serves, lesson.id === "u3-2" || lesson.id === "u3-3" ? 1 : 0, lesson.id + ": one serve moment");
   }
+  assert.equal(played, LESSONS.length * 2, "every lesson played in both languages");
 });
 
 test("play: every wrong key shows its oops, then the choice again with the right sentence", () => {
