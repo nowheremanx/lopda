@@ -1708,13 +1708,17 @@ test("chord-book 1.5.0: a progression chip under Jazz shows the shape it played,
   const { p, errors } = await open(t, { size: LARGE });
   await searchChord(p, "C7");
   await pickJazz(p);
+  const held = (await text(p, "#line")).split(" · ")[0];
   await tap(p, "#prog");
   const card = p.locator("#glist .card").first();
-  const want = await p.evaluate(() => {
-    const r = window.Progs.forChord(window.Chords.parse("C7"))[0];
-    const v = window.Progs.nearVoicing(window.Chords.voicings(r.chords[1]), 2);
-    return { name: r.names[1], frets: window.Chords.fretText(v.frets) };
-  });
+  const want = await p.evaluate((held) => {
+    /* the card's shapes are chosen together (1.9.1), around the jazz shape in view for C7 */
+    const C = window.Chords, r = window.Progs.forChord(C.parse("C7"))[0];
+    const lists = r.chords.map((c) => C.voicings(c));
+    const anchor = C.jazzVoicings(r.chords[r.at]).find((v) => C.fretText(v.frets) === held);
+    const v = window.Progs.pickVoicings(r.chords, lists, r.at, anchor)[1];
+    return { name: r.names[1], frets: C.fretText(v.frets) };
+  }, held);
   await tap(p, card.locator(".chips button").nth(1));
   assert.equal(await text(p, "#cname"), want.name);
   assert.ok((await text(p, "#line")).startsWith(want.frets + " · 1 / "), `the played shape is first: ${await text(p, "#line")}`);
