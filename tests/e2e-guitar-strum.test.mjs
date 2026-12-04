@@ -42,7 +42,9 @@ after(async () => { await browser?.close(); server?.close(); });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function open(t, lang, saveData) {
+/* the app opens on its title (0.4.0); every test but the title's own starts on the path, so open() presses Enter
+   (the title's Start) unless `stay` is set */
+async function open(t, lang, saveData, stay) {
   /* a fresh context per test, so each one starts with no save unless a test seeds one */
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   t.after(() => context.close());
@@ -66,11 +68,18 @@ async function open(t, lang, saveData) {
   for (let i = 0; i < 60 && !frame; i++) {
     for (const f of p.frames()) {
       if (f === p.mainFrame()) continue;
-      try { await f.waitForSelector("#lessons .lesson", { timeout: 200 }); frame = f; break; } catch {}
+      try { await f.waitForSelector("#title.open #tcv", { timeout: 200 }); frame = f; break; } catch {}
     }
     if (!frame) await sleep(100);
   }
   assert.ok(frame, "the app frame loaded");
+  if (!stay) {
+    /* the frame element takes focus, then the page's keyboard reaches the app (a locator's press on the frame's body
+       does not reach it in dev.html) */
+    await (await frame.frameElement()).focus();
+    await p.keyboard.press("Enter");
+    await frame.waitForSelector("#home.open #lessons .lesson");
+  }
   return { p, frame, errors };
 }
 
@@ -391,3 +400,29 @@ test("guitar-strum: the swipe direction switch flips and is saved", { skip, time
   assert.match(saved, /"flip":true/);
   assert.deepEqual(errors, []);
 });
+
+test("guitar-strum: the title shows the cover and Start, Start opens the path, back returns to the title", { skip, timeout: 40000 }, async (t) => {
+  for (const lang of ["zh", "en"]) {
+    const { p, frame, errors } = await open(t, lang, null, true);
+    await sleep(300);
+    const box = await frame.locator("#tcv").boundingBox();
+    assert.ok(box && box.width > 300 && box.height > 340, "the title canvas fills the screen: " + JSON.stringify(box));
+    /* the card's picture is drawn: the canvas holds every one of the four tones */
+    const tones = await frame.evaluate(() => {
+      const c = document.getElementById("tcv"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, seen = {};
+      for (let i = 0; i < d.length; i += 4) seen[d[i] + "," + d[i + 1] + "," + d[i + 2]] = 1;
+      return Object.keys(seen);
+    });
+    for (const k of ["163,173,126", "125,138,88", "74,90,50", "31,42,20"]) assert.ok(tones.includes(k), lang + " tone " + k);
+    assert.ok(tones.length <= 4, lang + " only the four tones: " + tones.join(" "));
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/title-${lang}.png` });
+    await (await frame.frameElement()).focus();
+    await p.keyboard.press("Enter");
+    await frame.waitForSelector("#home.open #lessons .lesson");
+    /* dev.html's ◂ is the runtime's back key: from the path it goes back to the title */
+    await p.click("#back");
+    await frame.waitForSelector("#title.open #tcv");
+    assert.deepEqual(errors, [], lang + " no page errors");
+  }
+});
+
