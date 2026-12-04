@@ -275,7 +275,7 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 
 教卡：je pars（我走了）· la taxe de séjour（城市税）· la facture（账单）· laisser（留下）· jusqu'à（直到）· quinze heures（下午三点）。
 小知识：法国用 24 小时制说时间：quinze heures 就是下午三点。巴黎的酒店按人按晚收城市税（taxe de séjour），通常退房时付。
-来源：24 小时制待查；城市税待查（paris.fr 的 taxe de séjour 页）。
+来源：[service-public 巴黎城市税](https://www.service-public.gouv.fr/particuliers/actualites/A17929?lang=fr)（未满 18 岁免）；24 小时制是语言本身。
 
 ## 4 单元：出行
 
@@ -288,12 +288,12 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 | 你 | C'est direct ? | 是直达的吗？ | Is it direct? | 错：C'est gratuit ? → Gratuit ? Ah non, il faut un ticket !（免费？那可不行，要买票！/ Free? Oh no, you need a ticket!） |
 | 工作人员 | Oui. Descendez à Palais-Royal. | 是。在 Palais-Royal 下车。 | Yes. Get off at Palais-Royal. | |
 | 你 | Merci ! C'est combien d'arrêts ? | 谢谢！坐几站？ | Thanks! How many stops? | |
-| 工作人员 | Quatre arrêts. | 四站。 | Four stops. | 从 Bastille 坐：Hôtel de Ville、Châtelet、Louvre-Rivoli、Palais-Royal |
+| 工作人员 | Cinq arrêts. | 五站。 | Five stops. | 从 Bastille 坐：Saint-Paul、Hôtel de Ville、Châtelet、Louvre-Rivoli、Palais-Royal |
 | 你 | Merci beaucoup ! | 非常感谢！ | Thank you very much! | |
 
 教卡：la ligne（线路）· la direction（方向）· descendre（下车）· l'arrêt（站，阿黑 / ah-REH）· direct（直达）· gratuit（免费，格哈蒂 / grah-TWEE）。
 小知识：巴黎地铁按终点站认方向：看准"direction + 终点站名"再上车。卢浮宫在 1 号线 Palais-Royal – Musée du Louvre 站。
-来源：待查（RATP 线路图）。
+来源：[Wikipedia: Paris Métro Line 1](https://en.wikipedia.org/wiki/Paris_M%C3%A9tro_Line_1)。
 
 ### 4-2 问路 · 场景：广场边的街口（street），路人（un passant）
 
@@ -352,15 +352,15 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 |---|---|---|---|---|
 | 店员 | Bonjour ! Je peux vous aider ? | 你好！需要帮忙吗？ | Hello! Can I help you? | |
 | 你 | Non merci, je regarde. | 不用，谢谢，我随便看看。 | No thanks, I'm just looking. | |
+| 店员 | D'accord ! | 好的！ | Sure! | |
 | 你 | Excusez-moi, je peux essayer ce pull ? | 打扰一下，我能试试这件毛衣吗？ | Excuse me, can I try on this jumper? | 空：essayer |
 | 店员 | Oui, la cabine est au fond. | 可以，试衣间在里面。 | Yes, the fitting room is at the back. | |
 | 你 | Il est trop petit. Vous l'avez en plus grand ? | 太小了。有大一号的吗？ | It's too small. Do you have it in a bigger size? | 错：Il est trop petit. Vous l'avez en plus gras ? → Plus gras ? C'est un pull, pas un fromage !（更肥？这是毛衣，不是奶酪！/ Fattier? It's a jumper, not a cheese!） |
 | 店员 | En L ? Je regarde… Oui, tenez. | L 号？我看看……有，给您。 | In L? Let me look… Yes, here. | |
 | 你 | Parfait, je le prends ! | 正好，我买了！ | Perfect, I'll take it! | |
 
-注：第二句"你"接着第一句"你"说，中间没有店员的话（店员走开了）。做不到就在中间加店员一句 D'accord !（好的！/ Sure!）。
 教卡：je regarde（我看看）· essayer（试，埃塞耶 / eh-seh-YAY）· la cabine（试衣间）· trop petit（太小）· plus grand（大一号）· je le prends（我买了）。
-小知识：法国的打折季（les soldes）一年两次，冬季和夏季，日期由国家定。来源：待查（service-public 的 soldes 页）。
+小知识：法国的打折季（les soldes）一年两次，冬季和夏季，各四个星期，日期由国家定。来源：[service-public 打折规则](https://www.service-public.gouv.fr/particuliers/vosdroits/F24037?lang=fr)。
 
 ### 5-3 纪念品和退税 · 场景：纪念品店的柜台（souvenirs），店员（le vendeur）
 
@@ -395,7 +395,7 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 | 售票员 | En bas, à gauche. Bonne visite ! | 楼下左边。参观愉快！ | Downstairs, on the left. Enjoy your visit! | |
 
 教卡：moins de（不满）· vingt-six ans（二十六岁）· l'Union européenne（欧盟）· le plein tarif（全价）· le vestiaire（寄存处，维斯迪耶尔 / ves-TYAIR）· en bas（楼下）。
-小知识：法国的国家博物馆对住在欧盟、未满 26 岁的人免费；游客按全价买票。来源：待查（卢浮宫官网票价页）。
+小知识：法国的国家博物馆对未满 18 岁的人免费；18 到 25 岁、住在欧洲经济区的人也免费；别的游客买全价票。来源：[法国文化部](https://www.culture.gouv.fr/thematiques/musees/Les-musees-en-France/les-politiques-des-musees-de-france/politique-des-publics/la-gratuite-des-collections-permanentes-pour-les-moins-de-26-ans-dans-les-musees-nationaux)。
 
 ### 6-2 药店 · 场景：药店柜台，门外的绿十字（pharmacy），药剂师（la pharmacienne）
 
@@ -411,8 +411,7 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 | 你 | Merci beaucoup. | 非常感谢。 | Thank you very much. | |
 
 教卡：j'ai mal à（我……疼）· la tête（头，泰特 / tet）· depuis quand（从什么时候）· la fièvre（发烧，菲耶夫赫 / FYEV-ruh）· la pharmacie（药店）· la notice（说明书）。
-小知识：法国的药店门口挂绿色的十字；小病可以先问药剂师。急救打 15 或 112。
-来源：急救电话见 0-4；绿十字待查。
+小知识：急救打 15（急救车）或 112（欧洲通用）。来源：[service-public](https://service-public.fr/particuliers/vosdroits/F33954?lang=en)。
 
 ### 6-3 丢了手机 · 场景：警察局的接待台（police），警察（la policière）
 
@@ -430,7 +429,7 @@ Je ne comprends pas · Pardon ? · Merci beaucoup · L'addition, s'il vous plaî
 
 教卡：j'ai perdu（我丢了，佩赫杜 / pair-DEW）· le téléphone（手机）· volé（被偷）· je ne sais pas（我不知道）· les objets trouvés（失物招领）· d'abord（先）。
 小知识：巴黎丢的东西会送到警察局的失物招领处（Service des objets trouvés）；被偷了要去警察局报案。
-来源：待查（巴黎警察局 prefecturedepolice.interieur.gouv.fr 的 objets trouvés 页）。
+来源：[Ma Sécurité](https://www.masecurite.interieur.gouv.fr/en/orientation-police/lost-and-found-in-paris)。
 
 ## 这一批的新场景（给画图的人）
 
