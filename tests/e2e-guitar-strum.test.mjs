@@ -401,7 +401,7 @@ test("guitar-strum: the swipe direction switch flips and is saved", { skip, time
   assert.deepEqual(errors, []);
 });
 
-test("the title shows the cover and Start, Start opens the path, back from the path returns to the title", async (t) => {
+test("guitar-strum: the title shows the cover and Start, Start opens the path, back returns to the title", { skip, timeout: 40000 }, async (t) => {
   for (const lang of ["zh", "en"]) {
     const { p, frame, errors } = await open(t, lang, null, true);
     await sleep(300);
