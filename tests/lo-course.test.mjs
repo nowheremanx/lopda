@@ -30,12 +30,12 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 /* ---------- the file itself ---------- */
 
 test("lo-course: an ES5 block whose header names its version", () => {
-  assert.ok(SRC.startsWith("/* lo-course.js 0.3.0: the scene-course player for Lo-PDA learning apps. MIT License."),
+  assert.ok(SRC.startsWith("/* lo-course.js 0.4.0: the scene-course player for Lo-PDA learning apps. MIT License."),
     "the first line names the file and the version");
-  assert.ok(SRC.includes('var VERSION = "0.3.0";'), "the version is in the file");
+  assert.ok(SRC.includes('var VERSION = "0.4.0";'), "the version is in the file");
   assert.ok(SRC.includes("var LoCourse = (function () {"), "one IIFE, one global");
   assert.ok(!SRC.includes("</script"), "never the text that would close an app's script block");
-  assert.equal(LoCourse.VERSION, "0.3.0");
+  assert.equal(LoCourse.VERSION, "0.4.0");
 });
 
 /* ---------- the profile: drill.build reads the current one, at call time ---------- */
@@ -680,6 +680,105 @@ test("warm: a hook pair shows the gloss language's side; a missing side shows no
   cards = plain(LoCourse.warm.start(UI_LESSON, 1, false).cards);
   assert.deepEqual(cards[0], { en: "Bonjour", zh: "Hello", hook: "bohn-ZHOOR" });
   assert.equal(cards[1].hook, "mair-SEE");
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+/* ---------- 0.4.0: profiles.fr, a French course for two audiences ---------- */
+
+/* a small French lesson: a greeting, the learner's order with a gap and a wrong key, and the two drills the
+   French app needs first (a fill and an order) */
+const FR_LESSON = {
+  id: "f1",
+  title: { zh: "咖啡", en: "Coffee" },
+  lines: [
+    { who: "serveur", fr: "Bonjour ! Vous désirez ?", zh: "您好！您要点什么？", en: "Hello! What would you like?" },
+    {
+      who: "you", fr: "Un café, s'il vous plaît.", zh: "一杯咖啡，谢谢。", en: "A coffee, please.", gap: ["café"],
+      wrong: [{
+        fr: "Un cadeau, s'il vous plaît.", zh: "一个礼物，谢谢。", en: "A gift, please.",
+        oops: { who: "serveur", fr: "Un cadeau ? Ici, c'est un café !", zh: "礼物？这儿是咖啡馆！", en: "A gift? This is a café!" }
+      }]
+    }
+  ],
+  drill: [{ type: "fill", line: 1 }, { type: "order", line: 1 }],
+  phrases: [{ id: "f1.1", line: 1, fr: "Un café, s'il vous plaît.", zh: "一杯咖啡，谢谢。", en: "A coffee, please." }],
+  teach: [{ fr: "un café", zh: "一杯咖啡", en: "a coffee" }]
+};
+
+test("profiles.fr: French words keep an apostrophe and a hyphen, and a mark stays with its word", () => {
+  const fr = LoCourse.profiles.fr;
+  assert.equal(fr.target, "fr");
+  assert.equal(fr.gloss, "ui", "both glosses, the reader's own one shown");
+  assert.equal(fr.reading, "", "no third line");
+  assert.deepEqual(plain(fr.say), { lang: "fr" }, "the phone's French voice");
+
+  assert.deepEqual(plain(fr.words("C'est loin ?")), ["C'est", "loin ?"]);
+  assert.deepEqual(plain(fr.words("« Bonne fête ! »")), ["« Bonne", "fête ! »"], "a mark first sticks to the next word");
+  assert.deepEqual(plain(fr.words("Où sont les toilettes ?")), ["Où", "sont", "les", "toilettes ?"]);
+  assert.deepEqual(plain(fr.words("C'était délicieux, merci !")), ["C'était", "délicieux,", "merci !"]);
+  assert.deepEqual(plain(fr.words("s'il l'addition Excusez-moi steak-frites")),
+    ["s'il", "l'addition", "Excusez-moi", "steak-frites"], "an apostrophe and a hyphen stay inside the word");
+  assert.deepEqual(plain(fr.words("Un\u00A0café,\u202Fmerci")), ["Un", "café,", "merci"],
+    "a no-break space splits too, though a course must not use one");
+
+  assert.equal(fr.clean("« Bonne"), "Bonne");
+  assert.equal(fr.clean("loin ?"), "loin");
+  assert.equal(fr.clean("fête ! »"), "fête");
+  assert.equal(fr.clean("s'il"), "s'il", "an inner apostrophe stays");
+  assert.equal(fr.norm("Où"), "où");
+  assert.equal(fr.norm("OÙ"), "où");
+  assert.equal(fr.norm("C’est"), "c'est", "a curly apostrophe is read as a straight one");
+  assert.equal(fr.norm("loin ?"), "loin");
+  assert.equal(fr.textKey("  Un\u00A0café,\u202F s'il  vous plaît. "), "un café, s'il vous plaît.");
+  assert.equal(fr.textKey("C’EST"), "c'est");
+  assert.equal(fr.first("C'est loin ?"), "c'est");
+  assert.equal(fr.first("Un café, s'il vous plaît."), "un");
+  assert.equal(fr.first("« Bonne fête ! »"), "bonne");
+
+  assert.equal(fr.wordChar, "A-Za-z0-9'\u2019\\-\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF\u0152\u0153");
+  assert.equal(fr.isWord("loin"), true);
+  assert.equal(fr.isWord("s'il"), true);
+  assert.equal(fr.isWord("a"), false, "one letter is not a gap");
+  assert.equal(fr.isWord("?"), false);
+  assert.equal(fr.isWord("42"), false);
+  assert.equal(fr.wordOk("a"), false, "one character is not a tile");
+  assert.equal(fr.wordOk("42"), false, "a number is not a tile");
+  assert.equal(fr.wordOk("de"), true);
+
+  assert.deepEqual(plain(fr.fits), { words: 7, chars: 36, glossBy: { zh: 12, en: 40 } });
+  assert.deepEqual(plain(fr.limits), { hook: 22 }, "a hook pair's side is at most 22 characters");
+});
+
+test("profiles.fr: gloss ui resolves to the reader's gloss and fit, and a fill and an order build in both", () => {
+  LoCourse.setup({ profile: LoCourse.profiles.fr, lang: "en" });
+  const en = LoCourse.profile();
+  assert.notEqual(en, LoCourse.profiles.fr, "a resolved copy, not the course's object");
+  assert.equal(en.gloss, "en");
+  assert.equal(en.fits.gloss, 40, "the en gloss line's fit");
+  assert.equal(LoCourse.profiles.fr.gloss, "ui", "the course's profile is unchanged");
+  assert.equal(LoCourse.profiles.fr.fits.gloss, undefined, "and so are its fits");
+
+  let fill = plain(LoCourse.drill.build(FR_LESSON, 1).find((ex) => ex.type === "fill"));
+  assert.deepEqual(fill.gapWords, ["café"]);
+  assert.equal(fill.parts.filter((p) => p === null).length, 1, "the gap is cut out of the French sentence");
+  assert.ok(fill.tiles.includes("café"));
+  assert.equal(fill.hint, "A coffee, please.", "an en reader's hint");
+  let order = plain(LoCourse.drill.build(FR_LESSON, 1).find((ex) => ex.type === "order"));
+  assert.equal(order.en, "Un café, s'il vous plaît.", "the target is the profile's own field");
+  assert.deepEqual(order.seq, ["Un", "café,", "s'il", "vous", "plaît."]);
+  assert.equal(order.sentence, "Un café, s'il vous plaît.", "French tiles join with a space");
+  assert.equal(order.join, undefined, "so the build view needs no no-space marker");
+  assert.equal(order.zh, "A coffee, please.", "an en reader's gloss");
+
+  LoCourse.setup({ profile: LoCourse.profiles.fr, lang: "zh" });
+  assert.equal(LoCourse.profile().gloss, "zh");
+  assert.equal(LoCourse.profile().fits.gloss, 12, "the zh gloss line's fit");
+  fill = plain(LoCourse.drill.build(FR_LESSON, 1).find((ex) => ex.type === "fill"));
+  assert.equal(fill.hint, "一杯咖啡，谢谢。", "a zh reader's hint");
+  order = plain(LoCourse.drill.build(FR_LESSON, 1).find((ex) => ex.type === "order"));
+  assert.equal(order.zh, "一杯咖啡，谢谢。", "a zh reader's gloss");
+  assert.equal(order.en, "Un café, s'il vous plaît.", "the target is still French");
+
   LoCourse.setup({ profile: LoCourse.profiles.en });
 });
 

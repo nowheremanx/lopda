@@ -89,7 +89,23 @@ number; `fits` is `{words: 6, chars: 14, gloss: 40}`; `say` is `{lang: "zh"}`; `
 | `limits` | `{option: 9, optionPy: 24, sentence: 9, hook: 16, line: 14}`: what C2's learn-course checks a menu key, its reading, a scene choice's sentence, a hook and a dialogue line against |
 | `say` | `{lang: "zh"}` |
 
-Only profiles.en and profiles.zh exist so far. A course in another language writes its own object with the same
+### profiles.fr (0.4.0)
+
+The French course's profile: target `"fr"`, gloss `"ui"` (both glosses, the reader's own shown; see the section
+below), no reading. A line is `{who, fr, zh, en}`.
+
+| Field | French |
+|---|---|
+| `target`, `gloss`, `reading` | `"fr"`, `"ui"`, `""` |
+| `words(text)`, `join(tokens)` | split on whitespace (U+00A0 / U+202F too); a mark alone (`? ! : ; « » …`) is not a word: it sticks to the word before it, or to the word after it when it comes first (`C'est loin ?` -> `C'est`, `loin ?`; `« Bonne` -> one word); an apostrophe and a hyphen stay inside (`s'il`, `l'addition`, `Excusez-moi`, `steak-frites`); tiles join with a space |
+| `clean(word)`, `norm(word)`, `textKey(text)` | strip the marks around a word; lowercase and `’` -> `'`, keeping accents (`où` and `ou` differ); trim and fold spaces |
+| `wordChar`, `isWord(w)`, `wordOk(w)` | `A-Za-z0-9'’\-` plus `À-ÖØ-öø-ÿŒœ`; two or more letters after `clean`; 2+ characters and not a number |
+| `fits` | `{words: 7, chars: 36, glossBy: {zh: 12, en: 40}}`: the build screen holds 7 words and 36 characters, the gloss line 12 characters in Chinese and 40 in English |
+| `limits` | `{hook: 22}`: a hook pair's side |
+| `say` | `{lang: "fr"}`, passed to `PAD.say` (runtime 1.11.0 speaks French; a phone without it goes quiet like any other) |
+| `first(text)` | the first word, cleaned and lowercased |
+
+Only profiles.en, profiles.zh and profiles.fr exist so far. A course in another language writes its own object with the same
 fields and passes it as `profile`. In the objects the library hands back (an exercise, `play.current`, a warm-up
 card) the keys stay `en` and `zh`: there `en` means the target and `zh` means the gloss, whatever the profile is.
 A `reading` of `""` (profiles.en) means the course has no third line, and no reading is ever added.
@@ -157,7 +173,7 @@ sentence and its oops, a teach item) carries both glosses:
 
 `LoCourse.setup({profile, ext, lang})` resolves such a profile into a shallow copy whose `gloss` is the UI language
 (`lang` "en", else "zh"), and whose `fits.gloss` comes from `fits.glossBy[lang]` when the profile gives
-`glossBy: {zh: 12, en: 40}` (what profiles.en and profiles.zh hold today). Every module keeps reading the resolved
+`glossBy: {zh: 12, en: 40}` (what profiles.fr holds). Every module keeps reading the resolved
 `gloss`, so the play, the drills, the warm-up and the phrasebook show one gloss, the reader's own; there is no
 switch (CLAUDE.md's design rule). `LoCourse.app` passes its own UI language (`PAD.lang` "en", else "zh");
 `LoCourse.profile()` returns the resolved copy. A profile without "ui" is used as given.

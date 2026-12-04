@@ -894,8 +894,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/english-travel/index.html",
-      "sha256": "b0c9e81abe0d098f2b8f998b484422bafc49a88dbb85197b35663a977e392efd",
-      "bytes": 411376
+      "sha256": "d682c1d71fb0ec39992f2b3438ae6e5b31a1a44eb039e4b0336c1a65bc5e56b9",
+      "bytes": 413509
     },
     {
       "spec": "lopda/1",
@@ -937,8 +937,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/chinese-travel/index.html",
-      "sha256": "58da2494957b7f61775df92613727161e57f381f7e27e1461ce5803b36c41781",
-      "bytes": 469908
+      "sha256": "d0da0a2a827d91dd98e6d91abc435b512688603ad26be021b8a0e4882c30a451",
+      "bytes": 472093
     },
     {
       "spec": "lopda/1",
@@ -1117,6 +1117,49 @@
       "path": "apps/luck-compass/index.html",
       "sha256": "64f687931f756ada47df955b1070d293bd00841ca3ef5f5147a24a544307cf29",
       "bytes": 346388
+    },
+    {
+      "spec": "lopda/1",
+      "id": "french-travel",
+      "name": "法语·旅游篇",
+      "glyph": "法",
+      "category": "education",
+      "icon": [
+        "................",
+        ".......00.......",
+        "......0000......",
+        "......0000......",
+        ".....000000.....",
+        ".....00..00.....",
+        "....000..000....",
+        "....00....00....",
+        "...000....000...",
+        "...00......00...",
+        "..00........00..",
+        "..00........00..",
+        ".000........000.",
+        ".00..........00.",
+        "000000....000000",
+        "................"
+      ],
+      "version": "0.1.0",
+      "released": "2026-12-04",
+      "description": "试用版：跟着一趟巴黎之旅学法语。先打发音底子，再去面包店、咖啡馆和小馆。法语还在请人核对。",
+      "i18n": {
+        "zh": {
+          "name": "法语·旅游篇",
+          "description": "试用版：跟着一趟巴黎之旅学法语。先打发音底子，再去面包店、咖啡馆和小馆。法语还在请人核对。"
+        },
+        "en": {
+          "name": "FR Trip",
+          "description": "Trial: French for a Paris trip. Sounds, bakery, café, bistro. Being checked."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "path": "apps/french-travel/index.html",
+      "sha256": "d185973e896fd53a9e237856e381960b3d186343628973cd170b2953de2d756e",
+      "bytes": 396208
     }
   ]
 }

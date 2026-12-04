@@ -1148,10 +1148,10 @@ test("gap words are whole words in the line, with ’ read as ', and glyph-check
 
   const glyph = plainLesson();
   glyph.lines[1].en = "It is five.";
-  glyph.lines[1].gap = ["€"];
+  glyph.lines[1].gap = ["₩"];
   r = run(writeApp(t, [glyph]));
   assert.equal(r.code, 1);
-  assert.match(r.out, /lines\[1\]\.gap\[0\]: missing glyphs: €/);
+  assert.match(r.out, /lines\[1\]\.gap\[0\]: missing glyphs: ₩/);
 });
 
 test("cast ids are lowercase ids, glyph-checked, and names are not whitelisted", (t) => {
@@ -1159,14 +1159,14 @@ test("cast ids are lowercase ids, glyph-checked, and names are not whitelisted",
     cast: {
       barista: { zh: "店员", en: "Barista" },
       Sam: { zh: "山姆", en: "Sam" },
-      "barista€": { zh: "店员", en: "Barista" },
+      "barista₩": { zh: "店员", en: "Barista" },
     },
   });
   let r = run(writeApp(t, [bad]));
   assert.equal(r.code, 1);
   assert.match(r.out, /cast\.Sam: cast ids must match/);
-  assert.match(r.out, /cast\.barista€: cast ids must match/);
-  assert.match(r.out, /cast\.barista€: missing glyphs: €/);
+  assert.match(r.out, /cast\.barista₩: cast ids must match/);
+  assert.match(r.out, /cast\.barista₩: missing glyphs: ₩/);
 
   const named = plainLesson({ cast: { lin: { zh: "林", en: "Lin" } } });
   named.lines[1].en = "It's Lin.";
