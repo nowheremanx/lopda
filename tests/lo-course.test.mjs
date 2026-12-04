@@ -30,12 +30,12 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 /* ---------- the file itself ---------- */
 
 test("lo-course: an ES5 block whose header names its version", () => {
-  assert.ok(SRC.startsWith("/* lo-course.js 0.2.4: the scene-course player for Lo-PDA learning apps. MIT License."),
+  assert.ok(SRC.startsWith("/* lo-course.js 0.3.0: the scene-course player for Lo-PDA learning apps. MIT License."),
     "the first line names the file and the version");
-  assert.ok(SRC.includes('var VERSION = "0.2.4";'), "the version is in the file");
+  assert.ok(SRC.includes('var VERSION = "0.3.0";'), "the version is in the file");
   assert.ok(SRC.includes("var LoCourse = (function () {"), "one IIFE, one global");
   assert.ok(!SRC.includes("</script"), "never the text that would close an app's script block");
-  assert.equal(LoCourse.VERSION, "0.2.4");
+  assert.equal(LoCourse.VERSION, "0.3.0");
 });
 
 /* ---------- the profile: drill.build reads the current one, at call time ---------- */
@@ -616,4 +616,74 @@ test("play: a scene line with an act and no show is a beat the picture plays, th
   const after = LoCourse.play.current(state);
   assert.equal(after.kind, "line", "the scene goes on by itself");
   assert.equal(after.en, "Here we are.", "with the next line");
+});
+
+/* ---------- 0.3.0: a course for two audiences (gloss "ui") ---------- */
+
+/* a French-shaped profile with gloss "ui": English's words and joins, its own target field, both glosses */
+const UI = Object.assign({}, LoCourse.profiles.en, {
+  target: "fr", gloss: "ui", say: { lang: "fr" },
+  fits: { words: 7, chars: 36, glossBy: { zh: 12, en: 40 } }
+});
+const UI_LESSON = {
+  id: "u3-1",
+  title: { zh: "点咖啡", en: "A coffee" },
+  lines: [{ who: "you", fr: "Un café, s'il vous plaît.", zh: "一杯咖啡，谢谢。", en: "A coffee, please." }],
+  teach: [
+    { fr: "Bonjour", zh: "你好", en: "Hello", hook: { zh: "蹦猪", en: "bohn-ZHOOR" } },
+    { fr: "Merci", zh: "谢谢", en: "Thank you", hook: { en: "mair-SEE" } },
+    { fr: "Un café", zh: "一杯咖啡", en: "A coffee", hook: "uhn ka-FAY" }
+  ],
+  drill: [{ type: "meaning", line: 0 }],
+  phrases: [{ id: "u3-1.1", line: 0, fr: "Un café, s'il vous plaît.", zh: "一杯咖啡，谢谢。", en: "A coffee, please." }]
+};
+
+test("gloss ui: setup resolves the gloss and its fit to the UI language, on a copy", () => {
+  LoCourse.setup({ profile: UI, lang: "zh" });
+  const zh = LoCourse.profile();
+  assert.notEqual(zh, UI, "a resolved copy, not the course's object");
+  assert.equal(zh.gloss, "zh");
+  assert.equal(zh.fits.gloss, 12, "the zh gloss line's fit");
+  assert.equal(zh.fits.words, 7, "the other fits are kept");
+  assert.equal(UI.gloss, "ui", "the course's profile is unchanged");
+  assert.equal(UI.fits.gloss, undefined, "and so are its fits");
+  assert.equal(plain(LoCourse.drill.build(UI_LESSON, 1))[0].options[0].text, "一杯咖啡，谢谢。", "a zh reader's meaning");
+
+  LoCourse.setup({ profile: UI, lang: "en" });
+  assert.equal(LoCourse.profile().gloss, "en");
+  assert.equal(LoCourse.profile().fits.gloss, 40, "the en gloss line's fit");
+  const ex = plain(LoCourse.drill.build(UI_LESSON, 1))[0];
+  assert.equal(ex.big, "Un café, s'il vous plaît.", "the target is the profile's own field");
+  assert.equal(ex.options[0].text, "A coffee, please.", "an en reader's meaning");
+
+  LoCourse.setup({ profile: UI });
+  assert.equal(LoCourse.profile().gloss, "zh", "no lang: the app's own default, zh");
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+test("gloss ui: a profile without it is used as given", () => {
+  LoCourse.setup({ profile: LoCourse.profiles.zh, lang: "zh" });
+  assert.equal(LoCourse.profile(), LoCourse.profiles.zh, "the same object, its gloss still en");
+  LoCourse.setup({ profile: LoCourse.profiles.en, lang: "en" });
+  assert.equal(LoCourse.profile(), LoCourse.profiles.en, "lang does not touch a course with one gloss");
+  assert.equal(LoCourse.profile().gloss, "zh");
+});
+
+test("warm: a hook pair shows the gloss language's side; a missing side shows none; a string as before", () => {
+  LoCourse.setup({ profile: UI, lang: "zh" });
+  let cards = plain(LoCourse.warm.start(UI_LESSON, 1, false).cards);
+  assert.deepEqual(cards[0], { en: "Bonjour", zh: "你好", hook: "蹦猪" });
+  assert.deepEqual(cards[1], { en: "Merci", zh: "谢谢" }, "no zh hook: no hook line");
+  assert.equal(cards[2].hook, "uhn ka-FAY", "a string hook is the same for both");
+
+  LoCourse.setup({ profile: UI, lang: "en" });
+  cards = plain(LoCourse.warm.start(UI_LESSON, 1, false).cards);
+  assert.deepEqual(cards[0], { en: "Bonjour", zh: "Hello", hook: "bohn-ZHOOR" });
+  assert.equal(cards[1].hook, "mair-SEE");
+  LoCourse.setup({ profile: LoCourse.profiles.en });
+});
+
+test("app: the UI language goes into setup, read once from PAD.lang (source guard)", () => {
+  assert.match(SRC, /var LANG = \(typeof PAD !== "undefined" && PAD\.lang === "en"\) \? "en" : "zh";\n\s+setup\(\{ profile: O\.profile, ext: O\.ext, lang: LANG \}\);/);
+  assert.equal(SRC.split('var LANG = ').length, 2, "one LANG in the app");
 });

@@ -1,4 +1,4 @@
-/* lo-course.js 0.2.4: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
+/* lo-course.js 0.3.0: the scene-course player for Lo-PDA learning apps. MIT License. See docs/design/lo-course.md.
  *
  * Nine parts, one file. The first seven take a course's lesson data in and give plain models out, so the same
  * lesson plays the same way in a test and on the phone; art draws a scene's pictures, and app is the whole phone
@@ -24,7 +24,7 @@
  * LoCourse.profiles.zh is target "zh", gloss "en", reading "py", so a line of the Chinese course is {zh, py, en}.
  * The profile says where those texts live in the data and how the target language is cut, compared and joined:
  *
- *   target, gloss    the field names, e.g. "en" / "zh"
+ *   target, gloss    the field names, e.g. "en" / "zh"; gloss "ui" means both, shown in the UI language (0.3.0)
  *   reading          the field the reading lives in ("py" for a Han course, "" for one without: no reading is drawn)
  *   words(text, src) the words of a target sentence; src is the line or phrase the text came from, whose `seg`
  *                    (the course's own segmentation) gives both the words and their readings
@@ -37,7 +37,8 @@
  *                    boundaries: a gap is then found by plain indexOf)
  *   isWord(w)        true for a word that may be a fill's gap
  *   wordOk(w)        true for a word the drill may offer as a tile: no single letters, no numbers
- *   fits             what a build screen and a gloss line hold: {words, chars, gloss}
+ *   fits             what a build screen and a gloss line hold: {words, chars, gloss}; a "ui" profile may give
+ *                    glossBy {zh, en} instead of one gloss number (see "A course for two audiences" below)
  *   limits           what a key, a reading, a hook and a dialogue line hold, for the course's own checker:
  *                    {option, optionPy, hook, line}; profiles.en has {}
  *   say              the language the phone's voice reads the target in
@@ -71,13 +72,22 @@
  * each phrase that has one. A profile with no `reading` (profiles.en) adds none of them, so an English course's
  * objects and screens stay exactly what they were.
  *
+ * A course for two audiences (0.3.0): a profile may say `gloss: "ui"`. Its lines (and phrases, options, wrong
+ * sentences, oops lines, reactions and teach items) then carry both glosses, `zh` and `en`, and the reader sees the
+ * one of the UI language: setup({profile, ext, lang}) resolves the profile to a shallow copy with `gloss` set to
+ * lang ("en", else "zh") and, when the profile's fits has `glossBy` ({zh: 12, en: 40}), `fits.gloss` taken from
+ * it. Every module goes on reading P.gloss, so nothing else knows; LoCourse.profile() returns the resolved copy,
+ * and app passes its own UI language (PAD.lang "en", else "zh"). A profile without "ui" is used as given (the same
+ * object). A teach item's `hook` may then be a pair too, {zh: "阿里嘎多", en: "ah-ree-GAH-toh"}: the card takes
+ * the one in the gloss language (a missing or empty one: no hook line); a string hook works as before.
+ *
  * app reads a few more hooks for what belongs to one course alone (its prices, bill, receipt and dish names); see
  * its section below. When one is missing the app still works: no receipt, no money line, a plain item label.
  *
  * ES5 on purpose: the file is pasted into an app's script tag with no module loader, like lo-learn and lo-title.
  */
 var LoCourse = (function () {
-  var VERSION = "0.2.4";
+  var VERSION = "0.3.0";
   /* a cutscene's beat: the picture alone, about this long (a tap goes on sooner) */
   var CUT_MS = 2000;
 
@@ -227,9 +237,32 @@ var LoCourse = (function () {
 
   function profile() { return P; }
 
+  /* a "ui" profile as one reader sees it: the gloss in the UI language, the gloss line's fit for that language.
+     A shallow copy, so the course's own profile object is never changed and setup can resolve it again. */
+  function resolveProfile(prof, lang) {
+    if (!isObj(prof) || prof.gloss !== "ui") return prof;
+    var out = {}, k, g = lang === "en" ? "en" : "zh";
+    for (k in prof) if (has(prof, k)) out[k] = prof[k];
+    out.gloss = g;
+    if (isObj(prof.fits) && isObj(prof.fits.glossBy) && prof.fits.glossBy[g] !== undefined) {
+      var fits = {};
+      for (k in prof.fits) if (has(prof.fits, k)) fits[k] = prof.fits[k];
+      fits.gloss = prof.fits.glossBy[g];
+      out.fits = fits;
+    }
+    return out;
+  }
+
+  /* a teach item's hook: a string as it is, a pair {zh, en} in the gloss language, else none */
+  function hookOf(h) {
+    if (typeof h === "string") return h;
+    if (isObj(h) && typeof h[P.gloss] === "string") return h[P.gloss];
+    return "";
+  }
+
   function setup(opts) {
     var o = opts || {};
-    P = isObj(o.profile) ? o.profile : EN;
+    P = isObj(o.profile) ? resolveProfile(o.profile, o.lang) : EN;
     EXT = isObj(o.ext) ? o.ext : {};
     return LoCourse;
   }
@@ -1245,7 +1278,7 @@ var LoCourse = (function () {
           out.push({
             t: t[P.target], g: t[P.gloss],
             r: P.reading && t[P.reading] ? String(t[P.reading]) : "",
-            h: typeof t.hook === "string" ? t.hook : ""
+            h: hookOf(t.hook)
           });
         }
       });
@@ -1793,12 +1826,13 @@ var LoCourse = (function () {
 
   /* what the course hands in: its data, its scene art and the hooks only it knows */
   var O = opts || {};
-  setup({ profile: O.profile, ext: O.ext });
+  /* the UI language, read once: a "ui" profile's gloss follows it (see setup) */
+  var LANG = (typeof PAD !== "undefined" && PAD.lang === "en") ? "en" : "zh";
+  setup({ profile: O.profile, ext: O.ext, lang: LANG });
   var Play = play, Drill = drill, Warmup = warm, Parts = parts, CourseMap = map, SaveDoc = saveDoc, UnitTest = quiz;
   var COURSE = O.course, TRIP = O.trip || [];
   var Scenes = O.scenes || {}, TITLE_COVER = O.cover;
 
-  var LANG = (typeof PAD !== "undefined" && PAD.lang === "en") ? "en" : "zh";
   var KEY = O.key || "";
   var SAVE_V = SaveDoc.V;
   var SAY_GAP = 1100;          /* the runtime lets an app speak once a second; a call sooner is never queued */
