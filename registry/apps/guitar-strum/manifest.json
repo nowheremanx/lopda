@@ -4,16 +4,16 @@
   "name": "吉他扫弦课",
   "glyph": "扫",
   "category": "education",
-  "version": "0.3.1",
-  "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。",
+  "version": "0.3.2",
+  "description": "吉他扫弦课：六章扫弦节奏（稳拍到十六分、三拍子），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。",
   "i18n": {
     "zh": {
       "name": "吉他扫弦课",
-      "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。"
+      "description": "吉他扫弦课：六章扫弦节奏（稳拍到十六分、三拍子），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。"
     },
     "en": {
       "name": "Strum",
-      "description": "Strumming, five chapters: play along on your guitar, screen optional, 3 voices."
+      "description": "Strumming, six chapters: play along on your guitar, screen optional, 3 voices."
     }
   },
   "author": "Haowei Wu",

@@ -1,6 +1,7 @@
-/* 吉他扫弦课 / Guitar Strum 0.3.0: a strumming course in five chapters, every level open from the start. The path
-   page, a beat grid for 8 and 16 slots, play along on your own guitar round and round over a soft click, three guitar
-   voices, and an optional scored practice on the screen with its calibration. Design: docs/design/guitar-strum.md.
+/* 吉他扫弦课 / Guitar Strum 0.3.2: a strumming course in six chapters, every level open from the start. The path
+   page, a beat grid for 4/4's 8 and 16 slots and the 6 of 3/4 and 6/8, play along on your own guitar round and round
+   over a soft click, three guitar voices, and an optional scored practice on the screen with its calibration.
+   Design: docs/design/guitar-strum.md.
    MIT License. Copyright (c) 2026 Haowei Wu. */
 (function () {
   "use strict";
@@ -52,7 +53,7 @@
 
   function arrows(bar) {
     return bar.split("").map(function (c, s) {
-      return c === "-" ? "·" : c === "X" ? "×" : s % 2 ? "↑" : "↓";
+      return c === "-" ? "·" : c === "X" ? "×" : Rhythm.dirAt(c, s) === "d" ? "↓" : "↑";
     }).join("");
   }
   function stars(n) { return "★★★".slice(0, n) + "☆☆☆".slice(0, 3 - n); }
@@ -64,9 +65,12 @@
 
   /* ---- home: the path, one headed group per chapter. Every level is open (owner, 2026-12-04), so there is no lock
      and no next mark; the foot holds the guitar's voice and the screen practice's calibration ---- */
+  /* where the path was left (0.3.2): a row tapped saves the body's scrollTop, and the next render puts it back, so
+     coming home from a level or its result lands where the player was. Only the very first open starts at the top. */
+  var homeTop = null;
   function home() {
     show("home");
-    var list = $("lessons");
+    var list = $("lessons"), body = list.parentNode;
     list.innerHTML = "";
     Rhythm.CHAPTERS.forEach(function (ch) {
       var levels = Rhythm.LEVELS.filter(function (ls) { return ls.chapter === ch.n; });
@@ -80,39 +84,42 @@
         b.className = "lesson";
         b.setAttribute("data-id", ls.id);
         /* a test has no bar: show that it is mixed and the ids it mixes; a sixteenth bar gets a smaller font so all
-           16 fit one line */
+           16 fit one line; a meter other than 4/4 sits after the name */
         var sub = ls.test ? T("混合 ", "Mixed ") + ls.from.join(" ") : arrows(ls.bar);
         var subClass = ls.test ? "mix" : ls.bar.length === 16 ? "long" : "";
-        b.innerHTML = "<span class=n>" + ls.id + "</span><span class=t><b>" + T(ls.zh, ls.en) + "</b><i class=\"" + subClass +
+        var meter = Rhythm.meterOf(ls);
+        var mt = meter === "4/4" ? "" : "<small class=m>" + meter + "</small>";
+        b.innerHTML = "<span class=n>" + ls.id + "</span><span class=t><b>" + T(ls.zh, ls.en) + mt + "</b><i class=\"" + subClass +
           "\">" + sub + "</i></span><span class=s>" + (best ? stars(best.stars) + "<br>" + best.bpm + " BPM" : "") + "</span>";
-        b.onclick = function () { learn(ls.id); };
+        b.onclick = function () { homeTop = body.scrollTop; learn(ls.id); };
         list.appendChild(b);
       });
     });
-    /* no level is the one to play next, so the path simply opens at the top */
-    list.parentNode.scrollTop = 0;
+    /* no level is the one to play next, so the path simply opens at the top the first time, then where it was */
+    body.scrollTop = homeTop === null ? 0 : homeTop;
     $("calv").textContent = save.cal ? fmt(save.cal.offset) : T("还没校准", "not yet");
     $("tonev").textContent = toneName();
   }
   function fmt(sec) { var ms = Math.round(sec * 1000); return (ms > 0 ? "+" : "") + ms + " ms"; }
 
   /* ---- the beat grid: 8 slots are one row; 16 slots are two rows of 8 (beats 1-2 then beats 3-4), each cell with
-     its count underneath. Cells and counts are built once per bar length, then only repainted while a demo runs. ---- */
-  function cellIndex(s, len) { return len === 8 ? s : (s >> 3) * 16 + (s & 7); }
-  function numIndex(s, len) { return len === 8 ? 8 + s : (s >> 3) * 16 + 8 + (s & 7); }
+     its count underneath; a 6-slot bar (3/4 or 6/8) is one row of 6. Cells and counts are built once per bar length,
+     then only repainted while a demo runs. ---- */
+  function cellIndex(s, len) { return len === 16 ? (s >> 3) * 16 + (s & 7) : s; }
+  function numIndex(s, len) { return len === 16 ? (s >> 3) * 16 + 8 + (s & 7) : len + s; }
   function setupGrid(el, bar) {
-    var len = bar.length;
+    var len = bar.length, cols = len === 6 ? 6 : 8;
     if (el.getAttribute("data-len") === String(len)) return;
     el.setAttribute("data-len", String(len));
-    el.className = len === 16 ? "g16" : "";
+    el.className = len === 16 ? "g16" : len === 6 ? "g6" : "";
     el.innerHTML = "";
-    for (var half = 0; half * 8 < len; half++) {
-      for (var s = half * 8; s < half * 8 + 8; s++) {
+    for (var half = 0; half * cols < len; half++) {
+      for (var s = half * cols; s < half * cols + cols && s < len; s++) {
         var a = document.createElement("span");
         a.className = "cell";
         el.appendChild(a);
       }
-      for (var n = half * 8; n < half * 8 + 8; n++) {
+      for (var n = half * cols; n < half * cols + cols && n < len; n++) {
         var c = document.createElement("span");
         c.className = "num";
         el.appendChild(c);
@@ -123,13 +130,14 @@
      one of the eight of its shuffled run */
   function paintGrid(el, lit, bar) {
     bar = bar || levelBar(cur);
-    var len = bar.length, cells = el.children;
+    var len = bar.length, meter = Rhythm.meterOf(cur), cells = el.children;
     for (var s = 0; s < len; s++) {
       var c = bar.charAt(s), a = cells[cellIndex(s, len)], n = cells[numIndex(s, len)];
+      var dir = Rhythm.dirAt(c, s) === "d" ? "↓" : "↑";
       a.className = "cell" + (c === "-" ? " ghost" : "") + (cur.countsOnly ? " big" : "") + (s === lit ? " lit" : "");
-      a.textContent = cur.countsOnly ? Rhythm.count(s, len) : c === "X" ? "×" : s % 2 ? "↑" : "↓";
+      a.textContent = cur.countsOnly ? Rhythm.count(s, len, meter) : c === "X" ? "×" : dir;
       n.className = "num" + (s === lit ? " lit" : "");
-      n.textContent = Rhythm.count(s, len);
+      n.textContent = Rhythm.count(s, len, meter);
     }
   }
 
@@ -144,7 +152,8 @@
     var tip = T(cur.tipZh, cur.tipEn);
     if (cur.test) tip += " " + T("混合：", "Mixed: ") + cur.from.join(" ");
     $("tip").textContent = tip;
-    $("chords").textContent = cur.chords.join("  ");
+    var meter = Rhythm.meterOf(cur);
+    $("chords").textContent = (meter === "4/4" ? "" : meter + " · ") + cur.chords.join("  ");
     setupGrid($("grid"), levelBar(cur));
     paintGrid($("grid"), -1);
     $("bpm").textContent = bpm;
@@ -158,7 +167,7 @@
   $("go").onclick = function () { if (!save.cal) cal(true); else run("play"); };
 
   /* ---- the scheduler: events are put on the audio clock 150 ms ahead, so stopping is immediate ---- */
-  var events = [], next = 0, timer = 0, raf = 0, mode = null, notes = [], judged = [], J = null, t0 = 0, endAt = 0, playLen = 8;
+  var events = [], next = 0, timer = 0, raf = 0, mode = null, notes = [], judged = [], J = null, t0 = 0, endAt = 0, playLen = 8, playMeter = "4/4";
   var demoRand = Rhythm.rand(1986);
   function startSched(list) {
     events = list; next = 0;
@@ -173,7 +182,7 @@
       var e = events[next++];
       if (e.click) Guitar.click(e.t, e.accent, 0.8);
       else {
-        var f = Rhythm.feel(e.slot, demoRand, e.len);
+        var f = Rhythm.feel(e.slot, demoRand, e.len, e.meter);
         Guitar.strumAt(Rhythm.voicing(e.chord), e.t + f.dt, e.dir, e.kind === "mute", 0.8 * f.vol);
       }
     }
@@ -185,9 +194,11 @@
     mode = null; events = [];
     Guitar.stop();
   }
-  function clicks(from, beats, bpmv) {
+  /* one click per beat of the meter, the first of each bar accented: 4 in 4/4, 3 in 3/4, 2 in 6/8. `per` is the
+     meter's beats a bar (default 4, so an old 4/4 call is unchanged). */
+  function clicks(from, beats, bpmv, per) {
     var out = [];
-    for (var b = 0; b < beats; b++) out.push({ t: from + b * 60 / bpmv, click: true, accent: b % 4 === 0 });
+    for (var b = 0; b < beats; b++) out.push({ t: from + b * 60 / bpmv, click: true, accent: b % (per || 4) === 0 });
     return out;
   }
 
@@ -205,10 +216,11 @@
     A.recs = [];
     A.shown = "";
     A.bars = cur.test ? Rhythm.barsFor(cur, 8, 1) : null;
-    var beat = 60 / bpm;
-    A.nextBarAt = Guitar.now() + 0.35 + 4 * beat;
+    /* the beat is 60/bpm in every meter (6/8's BPM counts the dotted quarter, so its bar is two beats) */
+    var beat = 60 / bpm, bpBar = Rhythm.beatsPerBar(cur), barDur = bpBar * beat;
+    A.nextBarAt = Guitar.now() + 0.35 + barDur;
     /* the count-in bar, softer than the practice's click: this one sits under a guitar in the room */
-    for (var k = 0; k < 4; k++) A.ev.push({ t: A.nextBarAt - (4 - k) * beat, click: true, accent: k === 0 });
+    for (var k = 0; k < bpBar; k++) A.ev.push({ t: A.nextBarAt - (bpBar - k) * beat, click: true, accent: k === 0 });
     clearInterval(A.timer);
     A.timer = setInterval(alongPump, 25);
     $("along").textContent = T("停", "Stop");
@@ -240,16 +252,17 @@
          the clock at once, start again from now */
       if (A.nextBarAt < now - 0.2) { A.nextBarAt = now + 0.05; continue; }
       var bar = A.bars ? A.bars[A.i % A.bars.length] : cur.bar;
-      var len = bar.length, beat = 60 / bpm, gap = len === 16 ? 15 / bpm : 30 / bpm;
+      var len = bar.length, beat = 60 / bpm, bpBar = Rhythm.beatsPerBar(cur), barDur = bpBar * beat;
+      var gap = Rhythm.slotGap(cur, bpm), meter = Rhythm.meterOf(cur);
       for (s = 0; s < len; s++) {
         var c = bar.charAt(s);
         if (c === "-") continue;
-        A.ev.push({ t: A.nextBarAt + s * gap, slot: s, len: len, dir: s % 2 ? "u" : "d",
+        A.ev.push({ t: A.nextBarAt + s * gap, slot: s, len: len, meter: meter, dir: Rhythm.dirAt(c, s),
           kind: c === "X" ? "mute" : "strum", chord: cur.chords[A.i % cur.chords.length] });
       }
-      for (k = 0; k < 4; k++) A.ev.push({ t: A.nextBarAt + k * beat, click: true, accent: k === 0 });
-      A.recs.push({ at: A.nextBarAt, bar: bar, len: len, bpm: bpm, dur: 4 * beat });
-      A.nextBarAt += 4 * beat;
+      for (k = 0; k < bpBar; k++) A.ev.push({ t: A.nextBarAt + k * beat, click: true, accent: k === 0 });
+      A.recs.push({ at: A.nextBarAt, bar: bar, len: len, bpm: bpm, gap: gap, dur: barDur });
+      A.nextBarAt += barDur;
       A.i++;
     }
     /* a beat click can fall between two slots, so the queue is put in time order before it is drained */
@@ -260,7 +273,7 @@
       if (e.click) Guitar.click(e.t, e.accent, 0.5);
       else {
         /* the same hand-made drift as the demo, so it does not sound like a machine */
-        var f = Rhythm.feel(e.slot, demoRand, e.len);
+        var f = Rhythm.feel(e.slot, demoRand, e.len, e.meter);
         Guitar.strumAt(Rhythm.voicing(e.chord), e.t + f.dt, e.dir, e.kind === "mute", 0.8 * f.vol);
       }
     }
@@ -271,8 +284,7 @@
     var t = Guitar.now() - Guitar.latency().out, rec = null, i;
     for (i = 0; i < A.recs.length; i++) if (A.recs[i].at <= t && t < A.recs[i].at + A.recs[i].dur) rec = A.recs[i];
     if (rec) {
-      var gap = rec.len === 16 ? 15 / rec.bpm : 30 / rec.bpm;
-      var slot = Math.floor((t - rec.at) / gap);
+      var slot = Math.floor((t - rec.at) / rec.gap);
       if (rec.bar !== A.shown) { A.shown = rec.bar; setupGrid($("grid"), rec.bar); }
       paintGrid($("grid"), slot < rec.len ? slot : -1, rec.bar);
     } else paintGrid($("grid"), -1);
@@ -280,20 +292,23 @@
   }
 
   /* demo: one bar counted in, two bars played by the guitar while the grid lights the slot.
-     play: one bar counted in, then the level (4 bars) or the chapter test (8 bars) over the click, judged. */
+     play: one bar counted in, then the level (4 bars) or the chapter test (8 bars) over the click, judged.
+     The bar's length and the count-in's beats come from the meter: 4 beats in 4/4, 3 in 3/4, 2 in 6/8. */
   function run(m) {
     if (!Guitar.start()) { $("tip").textContent = T("这台设备放不了声音。", "No sound on this device."); return; }
     stopRun();
     mode = m;
-    var beat = 60 / bpm, bars = m === "demo" ? 2 : (cur.test ? 8 : 4);
-    t0 = Guitar.now() + 0.35 + beat * 4;
+    var beat = 60 / bpm, bpBar = Rhythm.beatsPerBar(cur), barDur = bpBar * beat;
+    var bars = m === "demo" ? 2 : (cur.test ? 8 : 4);
+    t0 = Guitar.now() + 0.35 + barDur;
     notes = Rhythm.timeline(cur, bpm, t0, bars);
     playLen = notes.length ? notes[0].len : 8;
-    var list = clicks(t0 - beat * 4, 4 * (bars + 1), bpm);
+    playMeter = notes.length ? notes[0].meter : Rhythm.meterOf(cur);
+    var list = clicks(t0 - barDur, bpBar * (bars + 1), bpm, bpBar);
     if (m === "demo") list = list.concat(notes.filter(function (n) { return n.kind !== "ghost"; }));
     list.sort(function (a, b) { return a.t - b.t; });
     startSched(list);
-    endAt = t0 + bars * 4 * beat;
+    endAt = t0 + bars * barDur;
     if (m === "play") {
       judged = notes.filter(function (n) { return n.kind !== "ghost"; });
       J = Rhythm.judge(judged, bpm);
@@ -312,14 +327,14 @@
     var t = vis(), beat = 60 / bpm;
     if (mode === "demo") {
       var len = notes.length ? notes[0].len : 8;
-      var gap = len === 16 ? 15 / bpm : 30 / bpm;
+      var gap = notes.length ? notes[0].gap : Rhythm.slotGap(cur, bpm);
       var slot = t >= t0 && t < endAt ? Math.floor((t - t0) / gap) % len : -1;
       paintGrid($("grid"), slot);
       if (t > endAt + 0.3) { stopRun(); paintGrid($("grid"), -1); return; }
     } else {
       J.sweep(Guitar.now() - save.cal.offset).forEach(function (i) { judged[i].done = "miss"; flash(T("漏", "Miss"), ""); combo = 0; });
       lane(t);
-      if (t < t0) $("count").textContent = String(Math.floor((t - (t0 - 4 * beat)) / beat) + 1);
+      if (t < t0) $("count").textContent = String(Math.floor((t - (t0 - Rhythm.beatsPerBar(cur) * beat)) / beat) + 1);
       else $("count").textContent = "";
       if (t > endAt + 0.3) { finish(); return; }
     }
@@ -327,7 +342,8 @@
   }
 
   /* ---- the lane: arrows travel right to left and meet the line at x = LINE. A slot keeps 44 css px, so a sixteenth
-     bar's notes move twice as fast per second as an eighth bar's (they are half as far apart). ---- */
+     bar's notes move twice as fast per second as an eighth bar's (they are half as far apart), and a 6/8 bar's slower
+     still. ---- */
   var lc = $("lane"), lx = lc.getContext("2d"), LW = 0, LH = 0, LINE = 54, combo = 0;
   function sizeLane() {
     var r = lc.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -336,7 +352,7 @@
     lx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   function lane(t) {
-    var gap = playLen === 16 ? 15 / bpm : 30 / bpm, px = 44 / gap, mid = LH / 2 - 6;
+    var gap = notes.length ? notes[0].gap : Rhythm.slotGap(cur, bpm), px = 44 / gap, mid = LH / 2 - 6;
     lx.fillStyle = MID; lx.fillRect(0, 0, LW, LH);
     lx.fillStyle = INK; lx.fillRect(LINE - 2, 0, 4, LH);
     notes.forEach(function (n) {
@@ -345,14 +361,14 @@
       if (n.slot === 0) { lx.fillStyle = DARK; lx.fillRect(Math.round(x - 22), 0, 1, LH); }
       lx.fillStyle = DARK;
       lx.font = "11px monospace"; lx.textAlign = "center";
-      lx.fillText(Rhythm.count(n.slot, n.len), x, LH - 4);
+      lx.fillText(Rhythm.count(n.slot, n.len, n.meter), x, LH - 4);
       if (n.kind === "ghost") { lx.fillRect(Math.round(x) - 2, mid - 2, 4, 4); return; }
       var done = n.done;
       lx.fillStyle = done ? (done === "miss" ? DARK : PAPER) : INK;
       /* 1-4 has no arrows: the count itself sits where the stroke would be, as it does on the learn grid */
       if (cur && cur.countsOnly) {
         lx.font = "18px monospace";
-        lx.fillText(Rhythm.count(n.slot, n.len), x, mid + 8);
+        lx.fillText(Rhythm.count(n.slot, n.len, n.meter), x, mid + 8);
         return;
       }
       if (n.kind === "mute") cross(x, mid); else arrow(x, mid, n.dir);
@@ -393,7 +409,7 @@
     var ct = t - (save.cal ? save.cal.offset : 0), n = nearest(ct), r = J.tap(ct, kind);
     /* the guitar answers at once, with the chord and direction of the nearest slot (the swipe's own direction is not
        known yet when the finger lands) */
-    Guitar.strumAt(Rhythm.voicing(n ? n.chord : "Em"), null, n ? n.dir : "d", kind === "mute", n ? Rhythm.feel(n.slot, null, n.len).vol : 1);
+    Guitar.strumAt(Rhythm.voicing(n ? n.chord : "Em"), null, n ? n.dir : "d", kind === "mute", n ? Rhythm.feel(n.slot, null, n.len, n.meter).vol : 1);
     if (r.i !== undefined) judged[r.i].done = r.grade;
     if (r.grade === "perfect") { combo++; flash(T("准", "On time"), combo > 2 ? T("连击 ", "Streak ") + combo : ""); }
     else if (r.grade === "early" || r.grade === "late") {
@@ -454,8 +470,8 @@
     var lean = !hits ? T("一下都没扫中", "No strum landed") : Math.abs(s.meanMs) < 12 ? T("快慢正好", "Right in time") :
       s.meanMs < 0 ? T("偏早，平均 ", "A little early, on average ") + (-s.meanMs) + " ms" :
       T("偏晚，平均 ", "A little late, on average ") + s.meanMs + " ms";
-    var worst = s.worstSlot >= 0 ? T("“" + Rhythm.count(s.worstSlot, playLen) + "”那一下最常出错。",
-      "Most slips on \"" + Rhythm.count(s.worstSlot, playLen) + "\".") : "";
+    var worst = s.worstSlot >= 0 ? T("“" + Rhythm.count(s.worstSlot, playLen, playMeter) + "”那一下最常出错。",
+      "Most slips on \"" + Rhythm.count(s.worstSlot, playLen, playMeter) + "\".") : "";
     var dir = s.wrongDir ? T("方向反了 ", "Wrong way ") + s.wrongDir + T(" 次。", " times.") : "";
     $("advice").textContent = lean + T("。", ". ") + worst + dir;
     $("next").textContent = s.stars === 0 ? T("一颗星：八成以上扫中，多扫不超过 2 下。", "One star: 80% hit, 2 extra at most.") :

@@ -1,6 +1,7 @@
-// Guitar Strum 0.3.0: every level open from the start, play along with a real guitar (the grid follows the bar, the
+// Guitar Strum 0.3.2: every level open from the start, play along with a real guitar (the grid follows the bar, the
 // tempo can change mid-run, Stop ends it), three guitar voices kept in the save, and the optional screen practice with
-// its calibration and its result. Every screen fits 331x359 in zh and en. The judging itself is
+// its calibration and its result. Chapter 6's 3/4 and 6/8 bars are six slots in one row; the path keeps its scroll
+// position. Every screen fits 331x359 in zh and en. The judging itself is
 // tests/guitar-strum.test.mjs. Needs Playwright:
 //   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-guitar-strum.test.mjs
 // SHOTS=<dir> also saves a screenshot of each screen.
@@ -104,7 +105,7 @@ for (const lang of ["zh", "en"]) {
   test(`guitar-strum (${lang}): calibrate, learn, practise, result at 331x359`, { skip, timeout: 90000 }, async (t) => {
     const { frame, errors } = await open(t, lang);
     assert.equal(await frame.evaluate(() => innerWidth), 331);
-    assert.equal(await frame.locator("#lessons .lesson").count(), 19);
+    assert.equal(await frame.locator("#lessons .lesson").count(), 23);
     await fits(frame, "home");
     await shot(frame, `${lang}-1-home`);
 
@@ -156,8 +157,8 @@ for (const lang of ["zh", "en"]) {
 
 test("guitar-strum: every row is open, the path opens at the top, and 3-3 opens on a fresh save", { skip, timeout: 40000 }, async (t) => {
   const { frame, errors } = await open(t, "zh");
-  assert.equal(await frame.locator("#lessons .lesson").count(), 19);
-  assert.equal(await frame.locator("#lessons .lesson:not([disabled])").count(), 19, "every level is open");
+  assert.equal(await frame.locator("#lessons .lesson").count(), 23);
+  assert.equal(await frame.locator("#lessons .lesson:not([disabled])").count(), 23, "every level is open");
   assert.equal(await frame.locator("#lessons .lesson.locked").count(), 0, "no locked row");
   assert.equal(await frame.locator("#lessons .lesson.next").count(), 0, "no next mark");
 
@@ -170,7 +171,14 @@ test("guitar-strum: every row is open, the path opens at the top, and 3-3 opens 
   assert.ok(path.scrollH > path.clientH, "the path scrolls");
   assert.ok(path.minH >= 44, `every row is at least 44 px tall (got ${path.minH})`);
 
-  /* 3-3 is chapter 3 with no star before it: a fresh save is enough */
+  /* 3-3 is chapter 3 with no star before it: a fresh save is enough. It sits below the first screen, so the click
+     scrolls the path; 0.3.2 brings it back to that place rather than to the top. */
+  const found = await frame.evaluate(() => {
+    const body = document.querySelector("#home .body");
+    document.querySelector('#lessons .lesson[data-id="3-3"]').scrollIntoView({ block: "center" });
+    return body.scrollTop;
+  });
+  assert.ok(found > 0, "3-3 is below the fold");
   await frame.locator('#lessons .lesson[data-id="3-3"]').click();
   await frame.waitForSelector("#learn.open");
   assert.equal((await frame.locator("#lname").textContent()).trim(), "跨小节");
@@ -178,7 +186,8 @@ test("guitar-strum: every row is open, the path opens at the top, and 3-3 opens 
   await fits(frame, "learn 3-3");
   await frame.locator("#learn .top [data-back]").click();
   await frame.waitForSelector("#home.open");
-  assert.equal(await frame.evaluate(() => document.querySelector("#home .body").scrollTop), 0, "home comes back at the top");
+  const back = await frame.evaluate(() => document.querySelector("#home .body").scrollTop);
+  assert.ok(Math.abs(back - found) <= 2, `home comes back where the path was (${found} -> ${back})`);
   assert.deepEqual(errors, []);
 });
 
@@ -241,6 +250,77 @@ for (const lang of ["zh", "en"]) {
     await fits(frame, "result 16");
     assert.match(await frame.locator("#stars").textContent(), /^[★☆]{3}$/);
     await shot(frame, `${lang}-8-result16`);
+    assert.deepEqual(errors, []);
+  });
+}
+
+/* 0.3.2: the path keeps the player's place. Scroll it down, open a row near the bottom, come back: the scrollTop is
+   where it was and the row is still on screen. */
+test("guitar-strum: the path stays scrolled where the player left it", { skip, timeout: 40000 }, async (t) => {
+  const { frame, errors } = await open(t, "zh");
+  const before = await frame.evaluate(() => {
+    const body = document.querySelector("#home .body");
+    document.querySelector('#lessons .lesson[data-id="5-1"]').scrollIntoView({ block: "center" });
+    return body.scrollTop;
+  });
+  assert.ok(before > 0, "5-1 is below the first screen");
+  await frame.locator('#lessons .lesson[data-id="5-1"]').click();
+  await frame.waitForSelector("#learn.open");
+  await frame.locator("#learn .top [data-back]").click();
+  await frame.waitForSelector("#home.open");
+  const after = await frame.evaluate(() => {
+    const body = document.querySelector("#home .body");
+    const row = document.querySelector('#lessons .lesson[data-id="5-1"]');
+    const b = body.getBoundingClientRect(), r = row.getBoundingClientRect();
+    return { top: body.scrollTop, visible: r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5 };
+  });
+  assert.ok(Math.abs(after.top - before) <= 2, `scrollTop ${before} -> ${after.top}`);
+  assert.ok(after.visible, "the row opened is still on screen");
+  assert.deepEqual(errors, []);
+});
+
+for (const lang of ["zh", "en"]) {
+  test(`guitar-strum (${lang}): 6-3 is 6/8 on one row of six, plays along and reaches the result`, { skip, timeout: 90000 }, async (t) => {
+    /* the calibration in the seed lets the screen practice start at once */
+    const { frame, errors } = await open(t, lang, calibrated());
+    await frame.waitForFunction(() => document.getElementById("calv").textContent.includes("ms"));
+    /* only a meter other than 4/4 is written on its path row */
+    assert.match(await frame.locator('#lessons .lesson[data-id="6-3"] .t b').textContent(), /6\/8/);
+    assert.match(await frame.locator('#lessons .lesson[data-id="6-1"] .t b').textContent(), /3\/4/);
+    assert.doesNotMatch(await frame.locator('#lessons .lesson[data-id="5-1"] .t b').textContent(), /[346]\/[48]/);
+
+    await frame.locator('#lessons .lesson[data-id="6-3"]').click();
+    await frame.waitForSelector("#learn.open");
+    assert.equal(await frame.locator("#grid .cell").count(), 6);
+    const rows = await frame.evaluate(() => {
+      const tops = [...document.querySelectorAll("#grid .cell")].map((c) => Math.round(c.getBoundingClientRect().top));
+      return [...new Set(tops)].length;
+    });
+    assert.equal(rows, 1, "six eighths are one row");
+    assert.equal((await frame.locator("#grid .num").allTextContents()).join(" "), "1 2 3 4 5 6");
+    assert.match(await frame.locator("#chords").textContent(), /6\/8/);
+    assert.equal(await frame.locator("#bpm").textContent(), "50");
+    await fits(frame, "learn 6/8");
+    await shot(frame, `${lang}-10-learn68`);
+
+    /* the count-in is two beats, then the six cells light in turn */
+    await frame.locator("#along").click();
+    await frame.waitForSelector("#grid .cell.lit", { timeout: 10000 });
+    assert.equal(await frame.locator("#grid .cell.lit").count(), 1);
+    await sleep(1200);
+    assert.ok(await frame.locator("#grid .cell.lit").count() <= 1);
+    await frame.locator("#along").click();
+    await sleep(600);
+    assert.equal(await frame.locator("#grid .cell.lit").count(), 0, "no cell lit after stop");
+
+    /* four bars of two beats, no taps: straight to the result */
+    await frame.locator("#go").click();
+    await frame.waitForSelector("#play.open");
+    await fits(frame, "play 6/8");
+    await frame.waitForSelector("#result.open", { timeout: 45000 });
+    await fits(frame, "result 6/8");
+    assert.match(await frame.locator("#stars").textContent(), /^[★☆]{3}$/);
+    await shot(frame, `${lang}-11-result68`);
     assert.deepEqual(errors, []);
   });
 }

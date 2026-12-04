@@ -8,17 +8,22 @@ const ctx = vm.createContext({});
 vm.runInContext(fs.readFileSync(new URL("../registry/apps/guitar-strum/src/rhythm.js", import.meta.url), "utf8"), ctx);
 const R = vm.runInContext("Rhythm", ctx);
 
-test("every level is a bar of 8 or 16 slots with known letters, directions and chords", () => {
+test("every level is a bar of 6, 8 or 16 slots with known letters, directions and chords", () => {
   const ids = new Set();
   for (const ls of R.LEVELS) {
     assert.ok(!ids.has(ls.id), `${ls.id}: duplicate id`);
     ids.add(ls.id);
     const bars = ls.test ? ls.from.map((id) => R.lesson(id).bar) : [ls.bar];
     for (const bar of bars) {
-      assert.match(bar, /^(?:[DUX-]{8}|[DUX-]{16})$/, ls.id);
-      for (let s = 0; s < bar.length; s++) {
-        if (bar[s] === "D") assert.equal(s % 2, 0, `${ls.id}: D on an off-beat`);
-        if (bar[s] === "U") assert.equal(s % 2, 1, `${ls.id}: U on a beat`);
+      assert.match(bar, /^(?:[DUX-]{6}|[DUX-]{8}|[DUX-]{16})$/, ls.id);
+      /* a 4/4 letter's place says its direction; 3/4 and 6/8 are six-slot bars whose letters say it themselves */
+      if (R.meterOf(ls) === "4/4") {
+        for (let s = 0; s < bar.length; s++) {
+          if (bar[s] === "D") assert.equal(s % 2, 0, `${ls.id}: D on an off-beat`);
+          if (bar[s] === "U") assert.equal(s % 2, 1, `${ls.id}: U on a beat`);
+        }
+      } else {
+        assert.equal(bar.length, 6, `${ls.id}: a three-beat meter is six eighths`);
       }
     }
     for (const ch of ls.chords) assert.ok(R.CHORDS[ch], `${ls.id}: ${ch}`);
@@ -176,3 +181,105 @@ test("mapOldSave moves eighths/folk/chuck and keeps the higher stars on a collis
   assert.equal(c["2-2"].stars, 3);
   assert.equal(c["1-1"].stars, 1);
 });
+
+test("chapter 6 is the threes: 3/4 and 6/8, six slots a bar", () => {
+  const ch = R.CHAPTERS.find((c) => c.n === 6);
+  assert.deepEqual({ n: ch.n, zh: ch.zh, en: ch.en }, { n: 6, zh: "三拍子", en: "Threes" });
+  assert.equal(R.CHAPTERS[R.CHAPTERS.length - 1], ch, "the threes come last");
+  const six = R.LEVELS.filter((ls) => ls.chapter === 6);
+  assert.deepEqual([...six.map((ls) => ls.id)], ["6-1", "6-2", "6-3", "6-4"]);
+  assert.deepEqual([...six.map((ls) => [ls.meter, ls.bar, ls.bpm, ls.pass])],
+    [["3/4", "D-D-D-", 80, 110], ["3/4", "D-DUDU", 80, 110], ["6/8", "DDUDDU", 50, 70], ["6/8", "D-UD-U", 50, 70]]);
+  for (const ls of six) {
+    assert.match(ls.bar, /^[DUX-]{6}$/, ls.id);
+    assert.equal(R.meterOf(ls), ls.meter, ls.id);
+    assert.equal(ls.chords.length, 4, ls.id);
+    const tl = R.timeline(ls, ls.bpm, 0, 2);
+    assert.equal(tl.length, 12, ls.id);
+    for (const n of tl) {
+      assert.equal(n.len, 6, ls.id);
+      assert.equal(n.meter, ls.meter, ls.id);
+      assert.equal(n.gap, R.slotGap(ls, ls.bpm), ls.id);
+    }
+  }
+});
+
+test("3/4: six eighths over three beats, 30/bpm apart, counted 1 & 2 & 3 &", () => {
+  const waltz = R.lesson("6-2");
+  assert.equal(R.meterOf(waltz), "3/4");
+  assert.equal(R.slotGap(waltz, 80), 30 / 80);
+  assert.equal(R.beatSlots(waltz), 2);
+  assert.equal(R.beatsPerBar(waltz), 3);
+  const tl = R.timeline(waltz, 80, 0, 2);
+  assert.equal(tl[1].t, 30 / 80);
+  assert.equal(tl[0].gap, 30 / 80);
+  assert.equal(tl[6].bar, 1);
+  assert.equal(tl[6].t, 6 * (30 / 80), "the next bar starts a bar later, not a beat later");
+  assert.deepEqual([...tl.slice(0, 6).map((n) => n.kind + ":" + n.dir)],
+    ["strum:d", "ghost:u", "strum:d", "strum:u", "strum:d", "strum:u"]);
+  assert.deepEqual([...Array(6)].map((_, s) => R.count(s, 6, "3/4")), ["1", "&", "2", "&", "3", "&"]);
+  /* three downs: D on 0, 2, 4 and the hand passes on the others */
+  const downs = R.timeline(R.lesson("6-1"), 80, 0, 1);
+  assert.deepEqual([...downs.map((n) => n.kind + ":" + n.dir)],
+    ["strum:d", "ghost:u", "strum:d", "ghost:u", "strum:d", "ghost:u"]);
+});
+
+test("6/8: six eighths over two dotted quarters, 20/bpm apart, D on slot 1 is down, counted 1..6", () => {
+  const six8 = R.lesson("6-3");
+  assert.equal(R.slotGap(six8, 60), 20 / 60);
+  assert.equal(R.beatSlots(six8), 3);
+  assert.equal(R.beatsPerBar(six8), 2);
+  const tl = R.timeline(six8, 50, 0, 2);
+  assert.equal(tl[1].t, 20 / 50);
+  assert.equal(tl[0].gap, 20 / 50);
+  assert.equal(tl[6].t, 6 * (20 / 50), "a 6/8 bar is two beats of 60/bpm");
+  /* D D U D D U: the letters rule, so slot 1 (an "off" slot) is still a down stroke */
+  assert.deepEqual([...tl.slice(0, 6).map((n) => n.dir)], ["d", "d", "u", "d", "d", "u"]);
+  assert.deepEqual([...tl.slice(0, 6).map((n) => n.kind)], ["strum", "strum", "strum", "strum", "strum", "strum"]);
+  assert.deepEqual([...Array(6)].map((_, s) => R.count(s, 6, "6/8")), ["1", "2", "3", "4", "5", "6"]);
+  /* the ballad: the second eighth of each group is a gap */
+  const ballad = R.timeline(R.lesson("6-4"), 50, 0, 1);
+  assert.deepEqual([...ballad.map((n) => n.kind + ":" + n.dir)],
+    ["strum:d", "ghost:u", "strum:u", "strum:d", "ghost:d", "strum:u"]);
+});
+
+test("6/8 windows at 70 BPM never overlap, and the judge takes them from the notes' own gap", () => {
+  const w = R.windows(70, 6, "6/8");
+  assert.ok(w.good * 2 < 20 / 70, "one tap can never be near two notes");
+  assert.ok(w.perfect <= w.good);
+  const notes = R.timeline(R.lesson("6-3"), 70, 0, 2).filter((n) => n.kind !== "ghost");
+  const j = R.judge(notes, 70);
+  assert.equal(j.windows.good, w.good);
+  assert.equal(j.windows.perfect, w.perfect);
+  /* 3/4 too: 30/bpm, the eighth bar's gap */
+  assert.deepEqual(R.windows(80, 6, "3/4"), R.windows(80, 8));
+});
+
+test("the feel of the threes: 3/4 leans on 1 then 2 and 3; 6/8 leans on 1 and a little on 4", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((s) => R.feel(s, null, 6, "3/4").vol), [1, 0.84, 0.86, 0.84, 0.86, 0.84]);
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((s) => R.feel(s, null, 6, "6/8").vol), [1, 0.84, 0.84, 0.94, 0.84, 0.84]);
+  /* no meter means 4/4, exactly as before */
+  assert.equal(R.feel(0).vol, 1);
+  assert.equal(R.feel(4).vol, 0.94);
+});
+
+test("a 4/4 timeline keeps its old times and strokes, hard-coded", () => {
+  const tl = R.timeline(R.lesson("2-2"), 70, 0, 2);
+  assert.equal(tl.length, 16);
+  assert.equal(tl[0].t, 0);
+  assert.ok(Math.abs(tl[1].t - 0.42857142857142855) < 1e-12, `eighth gap, got ${tl[1].t}`);
+  assert.ok(Math.abs(tl[8].t - 3.4285714285714284) < 1e-12, `bar two, got ${tl[8].t}`);
+  assert.deepEqual([tl[0].len, tl[0].meter, tl[0].gap, tl[0].bar], [8, "4/4", 30 / 70, 0]);
+  assert.deepEqual([...tl.slice(0, 8).map((n) => [n.slot, n.dir, n.kind[0]])],
+    [[0, "d", "s"], [1, "u", "g"], [2, "d", "s"], [3, "u", "s"], [4, "d", "g"], [5, "u", "s"], [6, "d", "s"], [7, "u", "s"]]);
+  assert.equal(tl[8].bar, 1);
+  /* the sixteenths keep 15/bpm, and the judge the windows of that gap */
+  const t16 = R.timeline(R.lesson("5-1"), 60, 0, 1);
+  assert.equal(t16[1].t, 15 / 60);
+  assert.equal(t16[0].gap, 15 / 60);
+  assert.equal(t16[0].len, 16);
+  assert.deepEqual(R.judge(t16, 60).windows, R.windows(60, 16));
+  /* an eighth run's judge is unchanged by the gap field: same numbers as windows(bpm, 8) */
+  assert.deepEqual(R.judge(tl.filter((n) => n.kind !== "ghost"), 70).windows, R.windows(70, 8));
+});
+

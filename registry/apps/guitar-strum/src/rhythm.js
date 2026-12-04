@@ -16,19 +16,22 @@ var Rhythm = (function () {
   };
   function voicing(name) { return (CHORDS[name] || CHORDS.Em).filter(function (m) { return m !== null; }); }
 
-  /* The five chapters of v1, in the order they are taught. */
+  /* The chapters in the order they are taught; 0.3.2 adds the threes (3/4 and 6/8) after the sixteenths. */
   var CHAPTERS = [
     { n: 1, zh: "稳拍", en: "Steady beat" },
     { n: 2, zh: "基础扫弦", en: "Basic strums" },
     { n: 3, zh: "空拍和切分", en: "Gaps and syncopation" },
     { n: 4, zh: "闷音", en: "Chucks" },
-    { n: 5, zh: "十六分", en: "Sixteenths" }
+    { n: 5, zh: "十六分", en: "Sixteenths" },
+    { n: 6, zh: "三拍子", en: "Threes" }
   ];
 
-  /* A bar of 4/4 is a string of directions: D down, U up, X a muted strum (a chuck: the palm lands as the pick
-     crosses), "-" the hand passes without touching the strings. An 8-letter bar is eighths (down on the beat, up on
-     the "and"), a 16-letter bar is sixteenths (down/up/down/up on every "1 e & a"). The letter's place says its
-     direction, so even slots are down and odd slots are up.
+  /* A bar is a string of directions: D down, U up, X a muted strum (a chuck: the palm lands as the pick crosses),
+     "-" the hand passes without touching the strings. A 4/4 bar of 8 letters is eighths (down on the beat, up on
+     the "and"), a 16-letter bar is sixteenths (down/up/down/up on every "1 e & a"); there the letter's place says
+     its direction, so even slots are down and odd slots are up. A 6-letter bar is one bar of 3/4 (counted 1 & 2 & 3 &)
+     or of 6/8 (counted 1 2 3 4 5 6), and there the letter itself rules: D is always down, U always up, which is how
+     6/8 gets its D D U.
 
      A level's chord list cycles one chord per bar, so the left hand changes every two bars at most (the lists below
      repeat each chord twice). `bpm` is where a new player starts, `pass` is the slowest tempo whose stars are kept.
@@ -122,7 +125,26 @@ var Rhythm = (function () {
       zh: "第五章测验", en: "Chapter test",
       tipZh: "三种十六分扫法每两小节换一种。慢一点，先把每拍四下的手感弹稳。",
       tipEn: "Three sixteenth patterns, changing every two bars. Slow down until four per beat feels even.",
-      chords: ["Em", "Em", "G", "G"], bpm: 65, pass: 65 }
+      chords: ["Em", "Em", "G", "G"], bpm: 65, pass: 65 },
+
+    /* chapter 6: three beats to the bar. 3/4 is six eighths over three beats, 6/8 is six eighths over two dotted
+       quarters: same six slots, a different pulse (0.3.2). */
+    { id: "6-1", chapter: 6, meter: "3/4", zh: "三拍下扫", en: "Three downs",
+      tipZh: "三拍子一小节三下，嘴里数 1 2 3，第 1 拍重一点。空着的地方手轻轻抬起，别碰弦。",
+      tipEn: "Three beats to the bar: count 1 2 3 with the weight on 1. Lift the hand through the gaps without touching.",
+      bar: "D-D-D-", chords: ["G", "G", "Em", "Em"], bpm: 80, pass: 110 },
+    { id: "6-2", chapter: 6, meter: "3/4", zh: "华尔兹", en: "Waltz",
+      tipZh: "华尔兹：第 1 拍下扫，第 2、3 拍各一个下上。数 1 2 3，第 1 拍最重。",
+      tipEn: "The waltz: down on 1, then a down-up on 2 and on 3. Count 1 2 3 with the weight on 1.",
+      bar: "D-DUDU", chords: ["G", "G", "Em", "Em"], bpm: 80, pass: 110 },
+    { id: "6-3", chapter: 6, meter: "6/8", zh: "六八拍", en: "Six-eight",
+      tipZh: "六个八分分成两组，手是 下下上 下下上。这里的速度数的是两个大拍，不是六个八分。",
+      tipEn: "Six eighths in two groups of three: down-down-up twice. The tempo counts the two big beats, not the six.",
+      bar: "DDUDDU", chords: ["Em", "Em", "G", "G"], bpm: 50, pass: 70 },
+    { id: "6-4", chapter: 6, meter: "6/8", zh: "六八抒情", en: "Six-eight ballad",
+      tipZh: "每组三个八分里，第二个是空拍，手照样划过去：下 空 上，下 空 上。",
+      tipEn: "The second eighth of each group is a gap; the hand still passes through it: down, gap, up, down, gap, up.",
+      bar: "D-UD-U", chords: ["Em", "Em", "G", "G"], bpm: 50, pass: 70 }
   ];
   /* The prototype called this list LESSONS; other code and old tests may still ask for it. */
   var LESSONS = LEVELS;
@@ -135,6 +157,33 @@ var Rhythm = (function () {
     for (var i = 0; i < LEVELS.length; i++) if (LEVELS[i].id === key) return LEVELS[i];
     return null;
   }
+
+  /* Meters (0.3.2). A level may name one; 4/4 is the default and keeps the old rule that a 16-letter bar steps at
+     15/bpm and an 8-letter bar at 30/bpm. 3/4 is six eighths over three beats (30/bpm a slot), 6/8 is six eighths
+     over two dotted quarters, so the BPM counts the big beat and a slot is 60/bpm/3 = 20/bpm. Every helper takes a
+     level or a timeline note, whichever the caller has. */
+  function meterOf(x) { var m = x && x.meter; return m === "3/4" || m === "6/8" ? m : "4/4"; }
+  /* the bar's slot count: a note carries its own, a level its first bar */
+  function slotsOf(x) {
+    if (x && x.len) return x.len;
+    var bar = x ? (x.bar || firstBar(x)) : null;
+    return bar ? bar.length : 8;
+  }
+  function beatSlots(x) {
+    var m = meterOf(x);
+    return m === "3/4" ? 2 : m === "6/8" ? 3 : slotsOf(x) === 16 ? 4 : 2;
+  }
+  function beatsPerBar(x) {
+    var m = meterOf(x);
+    return m === "3/4" ? 3 : m === "6/8" ? 2 : 4;
+  }
+  /* seconds per slot, the one place that knows how a bar is spaced */
+  function slotGap(x, bpm) {
+    var m = meterOf(x);
+    return m === "6/8" ? 20 / bpm : m === "3/4" ? 30 / bpm : slotsOf(x) === 16 ? 15 / bpm : 30 / bpm;
+  }
+  /* a letter's stroke: D down, U up; a gap or a chuck follows the slot's place */
+  function dirAt(c, s) { return c === "D" ? "d" : c === "U" ? "u" : s % 2 ? "u" : "d"; }
 
   /* The bar a level teaches on a practice grid: its own bar, or for a test the first pattern of a run (seed 1, the
      same seed timeline uses by default, so the grid and the demo agree). */
@@ -172,38 +221,44 @@ var Rhythm = (function () {
     return out;
   }
 
-  /* every slot of a run from audio time t0: {t, slot, bar, len, dir, kind, chord}. Slot numbers restart every bar.
-     An 8-letter bar steps 30/bpm (eighths); a 16-letter bar steps 15/bpm (sixteenths). */
+  /* every slot of a run from audio time t0: {t, slot, bar, len, gap, meter, dir, kind, chord}. Slot numbers restart
+     every bar. The gap comes from the meter (see slotGap), so a 6/8 bar's slots are 20/bpm apart and its letters
+     decide the stroke. */
   function timeline(ls, bpm, t0, bars, seed) {
     var strs = barsFor(ls, bars, seed), len = strs[0].length;
-    var gap = len === 16 ? 15 / bpm : 30 / bpm, out = [], b, s;
+    var meter = meterOf(ls), gap = slotGap(ls, bpm), out = [], b, s;
     for (b = 0; b < bars; b++) {
       var str = strs[b];
       for (s = 0; s < len; s++) {
         var c = str.charAt(s);
-        out.push({ t: t0 + (b * len + s) * gap, slot: s, bar: b, len: len, dir: s % 2 ? "u" : "d",
-          kind: c === "-" ? "ghost" : c === "X" ? "mute" : "strum", chord: ls.chords[b % ls.chords.length] });
+        out.push({ t: t0 + (b * len + s) * gap, slot: s, bar: b, len: len, gap: gap, meter: meter,
+          dir: dirAt(c, s), kind: c === "-" ? "ghost" : c === "X" ? "mute" : "strum",
+          chord: ls.chords[b % ls.chords.length] });
       }
     }
     return out;
   }
 
-  /* Hit windows, seconds. Wide on purpose: a phone's touch and audio add tens of ms of jitter that no calibration
-     removes (decided with the owner: about +-60 ms; on time is +-45, early/late counts up to +-90). Never wider than
-     45% of the gap between two slots, so one tap can never be near two notes. `len` is the bar's slot count; the
-     default 8 keeps every 0.1.x result identical. */
-  function windows(bpm, len) {
-    var gap = len === 16 ? 15 / bpm : 30 / bpm;
+  /* Hit windows, seconds, from the gap between two slots. Wide on purpose: a phone's touch and audio add tens of ms of
+     jitter that no calibration removes (decided with the owner: about +-60 ms; on time is +-45, early/late counts up to
+     +-90). Never wider than 45% of the gap, so one tap can never be near two notes. `len` and `meter` are the bar's,
+     default 8 slots of 4/4, which keeps every 0.1.x result identical. */
+  function windowsOfGap(gap) {
     return { good: Math.min(0.090, gap * 0.45), perfect: Math.min(0.045, gap * 0.25) };
+  }
+  function windows(bpm, len, meter) {
+    return windowsOfGap(slotGap({ len: len === 16 ? 16 : 8, meter: meter }, bpm));
   }
 
   /* The judge of one run. notes: the timeline's strum and mute slots. tap(t, kind) takes a tap already moved by the
      calibration; it hits the nearest note of the same kind still open within the window, else it is "extra". sweep(now)
      closes notes whose window has passed as "miss". dir(i, d) records the stroke's direction once the finger moved.
-     The bar length follows the notes themselves, so a sixteenth run is judged on sixteenth windows. */
+     The windows follow the notes' own gap, so a 6/8 run is judged on 6/8 windows; the bar length fallback keeps a run
+     built by hand (no gap field) judged as before. */
   function judge(notes, bpm) {
     var len = notes.length && notes[0].len === 16 ? 16 : 8;
-    var w = windows(bpm, len), open = notes.map(function () { return true; }), res = notes.map(function () { return null; });
+    var w = notes.length && notes[0].gap !== undefined ? windowsOfGap(notes[0].gap) : windows(bpm, len);
+    var open = notes.map(function () { return true; }), res = notes.map(function () { return null; });
     var extra = 0, wrongDir = 0;
     function tap(t, kind) {
       var best = -1, bestD = Infinity;
@@ -274,16 +329,23 @@ var Rhythm = (function () {
      the player makes gets no drift, since the player's own hand already gives it. -> {vol, dt}
 
      In a sixteenth bar the four beats are slots 0, 4, 8 and 12; they take the accents of an eighth bar's beats
-     (slots 0, 2, 4, 6) and the in-between strokes stay even. */
+     (slots 0, 2, 4, 6) and the in-between strokes stay even. 3/4 leans on 1 and, less, on 2 and 3; 6/8 leans on 1 and
+     a little on the second group's first eighth. */
   var ACCENT = [1, 0.84, 0.86, 0.84, 0.94, 0.84, 0.86, 0.84];
-  function feel(slot, r, len) {
-    var v = len === 16 ? (slot % 4 === 0 ? ACCENT[slot / 2] : 0.84) : ACCENT[slot & 7], dt = 0;
+  function feel(slot, r, len, meter) {
+    var v;
+    if (meter === "3/4") v = slot === 0 ? 1 : slot % 2 ? 0.84 : 0.86;
+    else if (meter === "6/8") v = slot === 0 ? 1 : slot === 3 ? 0.94 : 0.84;
+    else v = len === 16 ? (slot % 4 === 0 ? ACCENT[slot / 2] : 0.84) : ACCENT[slot & 7];
+    var dt = 0;
     if (r) { v *= 0.94 + 0.12 * r(); dt = (r() - 0.5) * 0.012; }
     return { vol: v, dt: dt };
   }
 
-  /* the count's text for a slot: eighths "1 & 2 &", sixteenths "1 e & a 2 e & a" */
-  function count(slot, len) {
+  /* the count's text for a slot: 3/4 "1 & 2 & 3 &", 6/8 "1 2 3 4 5 6", 4/4 eighths "1 & 2 &" and sixteenths
+     "1 e & a 2 e & a" */
+  function count(slot, len, meter) {
+    if (meter === "6/8") return String(slot + 1);
     if (len === 16) return slot % 4 === 0 ? String(slot / 4 + 1) : ["e", "&", "a"][slot % 4 - 1];
     return slot % 2 ? "&" : String(slot / 2 + 1);
   }
@@ -308,5 +370,6 @@ var Rhythm = (function () {
   return { CHORDS: CHORDS, CHAPTERS: CHAPTERS, LEVELS: LEVELS, LESSONS: LESSONS, OLD_IDS: OLD_IDS,
     lesson: lesson, firstBar: firstBar, voicing: voicing, timeline: timeline, barsFor: barsFor,
     windows: windows, judge: judge, calibrate: calibrate, count: count, feel: feel, rand: rand,
-    passed: passed, mapOldSave: mapOldSave };
+    meterOf: meterOf, slotsOf: slotsOf, beatSlots: beatSlots, beatsPerBar: beatsPerBar, slotGap: slotGap,
+    dirAt: dirAt, passed: passed, mapOldSave: mapOldSave };
 })();

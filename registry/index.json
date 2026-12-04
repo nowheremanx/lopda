@@ -706,25 +706,25 @@
         "................",
         "................"
       ],
-      "version": "0.3.1",
+      "version": "0.3.2",
       "released": "2026-12-03",
       "updated": "2026-12-03",
-      "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。",
+      "description": "吉他扫弦课：六章扫弦节奏（稳拍到十六分、三拍子），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。",
       "i18n": {
         "zh": {
           "name": "吉他扫弦课",
-          "description": "吉他扫弦课：五章扫弦节奏（稳拍到十六分），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。"
+          "description": "吉他扫弦课：六章扫弦节奏（稳拍到十六分、三拍子），拿起自己的吉他跟着弹，屏幕练选做；三种吉他音色。"
         },
         "en": {
           "name": "Strum",
-          "description": "Strumming, five chapters: play along on your guitar, screen optional, 3 voices."
+          "description": "Strumming, six chapters: play along on your guitar, screen optional, 3 voices."
         }
       },
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/guitar-strum/index.html",
-      "sha256": "c7b157cfb80e50e2d1aa4619460b10325703dc70e2dc8e196d7c792ee7746ed2",
-      "bytes": 48177
+      "sha256": "75d6d6fd0d79f1bef5ace3802785b99c3703aa510e7699a76baa01d5d20ab885",
+      "bytes": 51533
     },
     {
       "spec": "lopda/1",
