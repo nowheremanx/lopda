@@ -73,12 +73,12 @@
       p.rect(37, 32, 54, 3, INK);
       p.rect(59, 26, 11, 7, PAPER); p.frame(59, 26, 11, 7, INK);
       p.rect(62, 28, 5, 3, DARK);
-      /* a stone lantern beside the path */
-      p.rect(98, 74, 12, 10, MID); p.frame(98, 74, 12, 10, INK);
-      p.rect(102, 64, 3, 10, INK);
-      p.rect(98, 57, 12, 7, PAPER); p.frame(98, 57, 12, 7, INK);
-      p.rect(101, 60, 5, 3, MID);
-      p.rect(95, 54, 18, 3, INK); p.rect(100, 51, 8, 3, INK);
+      /* a stone lantern on the far side of the path, clear of the old man's arm */
+      p.rect(18, 74, 12, 10, MID); p.frame(18, 74, 12, 10, INK);
+      p.rect(22, 64, 3, 10, INK);
+      p.rect(18, 57, 12, 7, PAPER); p.frame(18, 57, 12, 7, INK);
+      p.rect(21, 60, 5, 3, MID);
+      p.rect(15, 54, 18, 3, INK); p.rect(20, 51, 8, 3, INK);
       /* the old man, his broom stood in his right hand */
       person(p, x, 36, { hair: "short", shirt: PAPER, apron: MID }, t, s.talk);
       p.rect(x - 9, 54, 19, 2, MID);
@@ -87,10 +87,10 @@
       for (k = 0; k < 5; k++) p.line(x + 23, 86, x + 13 + k * 5, 95, MID);
       p.rect(x + 20, 82, 9, 2, INK);
       if (a === "candy") {
-        armTo(p, x - 14, 57, x - 32, 56, PAPER);
-        candy(p, x - 40, 56);
+        armBend(p, x - 14, 57, x - 20, 64, x - 28, 60, PAPER);
+        candy(p, x - 36, 60);
         armTo(p, x + 14, 57, x + 21, 58, PAPER);
-      } else { restArm(p, x - 20, 80); armTo(p, x + 14, 57, x + 21, 58, PAPER); }
+      } else { armTo(p, x - 14, 57, x - 16, 76, PAPER); armTo(p, x + 14, 57, x + 21, 58, PAPER); }
     },
     spots: function (show, t) { return K.serveSpots(show, t); }
   };
