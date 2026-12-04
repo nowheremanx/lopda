@@ -6,7 +6,7 @@ import { runScript } from "./helpers.mjs";
 const H = runScript("runtime/homeorder.js", {}).LopdaHomeOrder;
 const plain = (v) => JSON.parse(JSON.stringify(v));
 /* registration order, as index.html loads the built-ins */
-const BUILTINS = ["notes", "calendar", "dict", "reader", "camera", "darkroom", "studio", "cart", "radio", "tuner", "pet", "store", "scripts", "settings"];
+const BUILTINS = ["notes", "calendar", "dict", "reader", "camera", "darkroom", "studio", "cart", "radio", "tuner", "pet", "store", "scripts", "terminal", "settings"];
 const PRE = [{ id: "calculator", preinstalled: 1, installed: 5 }, { id: "paint", preinstalled: 2, installed: 6 }];
 
 test("a phone with no document gets the default order, then its own apps by install time", () => {
@@ -14,7 +14,7 @@ test("a phone with no document gets the default order, then its own apps by inst
   const r = H.arrange(null, BUILTINS, apps, true);
   assert.deepEqual(plain(r.keys), [
     "b:notes", "b:calendar", "b:pet", "b:camera", "b:darkroom", "b:reader", "b:dict", "b:tuner", "b:studio",
-    "b:cart", "b:radio", "b:scripts", "b:store", "b:settings", "a:calculator", "a:paint", "a:klotski", "a:gomoku"]);
+    "b:cart", "b:radio", "b:scripts", "b:store", "b:terminal", "b:settings", "a:calculator", "a:paint", "a:klotski", "a:gomoku"]);
   assert.equal(r.changed, true);
 });
 
@@ -29,7 +29,7 @@ test("the first start stores the places of paint and the calculator before they 
 
 test("a stored order is kept as it is, and a new install goes last", () => {
   const stored = ["a:paint", "b:settings", "b:notes", "a:gomoku", "b:calendar", "b:dict", "b:reader", "b:camera", "b:darkroom",
-    "b:studio", "b:cart", "b:radio", "b:tuner", "b:pet", "b:store", "b:scripts", "a:calculator"];
+    "b:studio", "b:cart", "b:radio", "b:tuner", "b:pet", "b:store", "b:scripts", "b:terminal", "a:calculator"];
   const apps = [...PRE, { id: "gomoku", installed: 30 }];
   const same = H.arrange(stored, BUILTINS, apps, true);
   assert.equal(same.changed, false);

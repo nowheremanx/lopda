@@ -14,6 +14,7 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="lopda.css">
+<link rel="stylesheet" href="terminal/terminal.css">
 </head>
 <body>
 <div class="device">
@@ -958,6 +959,9 @@
       </div>
     </section>
 
+    <!-- TERMINAL -->
+    <section class="view terminal-view" id="v-terminal" hidden></section>
+
     <!-- RUNNER -->
     <section class="view" id="v-run" hidden>
       <div class="runner">
@@ -1091,6 +1095,14 @@
 <script src="acoustic-rx.js"></script>
 <script src="acoustic-session.js"></script>
 <script src="core.js"></script>
+<script src="terminal/term-registry.js"></script>
+<script src="terminal/term-lexer.js"></script>
+<script src="terminal/term-parser.js"></script>
+<script src="terminal/term-stream.js"></script>
+<script src="terminal/term-exec.js"></script>
+<script src="terminal/term-engine.js"></script>
+<script src="terminal/term-commands-basic.js"></script>
+<script src="apps/terminal.js"></script>
 <script src="link.js"></script>
 <script src="apps/notes.js"></script>
 <script src="apps/calendar.js"></script>

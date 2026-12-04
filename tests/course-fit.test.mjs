@@ -31,7 +31,7 @@ after(async () => { await browser?.close(); srv?.close(); });
 /* the stages the runtime really gives an app (sdk/UI.md): an iPhone SE with and without the chin pad, a 6.1" iPhone
    and a Pro Max. The course apps run without the pad, so 346 x 650 is the owner's own screen; 331 x 359 is the floor */
 const STAGES = [[331, 359], [331, 473], [346, 650], [386, 738]];
-const APPS = [{ id: "english-travel", hook: "__et" }, { id: "chinese-travel", hook: "__ct" }, { id: "japanese-travel", hook: "__jt" }];
+const APPS = [{ id: "english-travel", hook: "__et" }, { id: "chinese-travel", hook: "__ct" }, { id: "french-travel", hook: "__ft" }, { id: "japanese-travel", hook: "__jt" }];
 
 /* every app, stage and UI language: the walk, and what it found */
 async function fitRun(wide) {

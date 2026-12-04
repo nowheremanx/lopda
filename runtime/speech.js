@@ -12,7 +12,7 @@ var MAX=200,        // PAD.say speaks at most this many characters; the rest is 
 
 function langOf(v){ return String(v && v.lang || "").replace(/_/g,"-").toLowerCase(); }
 /* Prefer the usual regional voice when a phone offers several choices. */
-var PREFER={en:/^en-(us|gb)\b/, zh:/^zh-(cn|hans)\b/, ja:/^ja-jp\b/};
+var PREFER={en:/^en-(us|gb)\b/, zh:/^zh-(cn|hans)\b/, ja:/^ja-jp\b/, fr:/^fr-fr\b/};
 function pick(list,lang){
   var all=(list||[]).filter(function(v){ return langOf(v).indexOf(lang)===0; });
   return all.filter(function(v){ return PREFER[lang] && PREFER[lang].test(langOf(v)); })[0] || all[0] || null;
@@ -45,7 +45,7 @@ function host(env){
       var t=now();
       if(last[who]!=null && t-last[who]<GAP){ resolve("unavailable"); return; }
       last[who]=t;
-      var language=lang==="en" || lang==="ja" ? lang : "zh";
+      var language=lang==="en" || lang==="ja" || lang==="fr" ? lang : "zh";
       var s=synth(), v=s && voice(language), vol=env.volume(), words=cut(text);
       if(!s || !v || !(vol>0)){ resolve("unavailable"); return; }
       if(!words.trim()){ resolve("done"); return; }

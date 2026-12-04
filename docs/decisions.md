@@ -2973,3 +2973,68 @@ docs/design/lo-course.md，用法见 sdk/LO-COURSE.md。
   名字（单元小关写「单元测验」），路径的步距按最长课名算，`pathAnchor` 和单元牌用同一步距；情景播放时只留「点一下继续」，
   不再每句都重复课名（账单那一句的合计仍留在下面）。课名在场景前的标题卡上本来就有。lo-learn 0.5.3，lo-course 0.2.4。
 - **五十音图**：这些改动都要新字段才打开（`m.skip`、`m.earKey`、`boardFit` 的半露格、`layout` 里的图高规则），五十音图不传，画面不变。
+
+## 94. 终端：内置命令行、虚拟文件系统与只读优先（M0 批准，2026-12-02；M1 已实现并审，1.10.0）
+
+M0 架构审计已由 owner 批准；M1（外壳 UI）开始前先记下方向。`docs/design/terminal.md` 是完整规格，
+`docs/design/terminal-progress.md` 是任务台账。**M0 没有改任何运行时代码。**
+
+- **形态**：终端是内置程序，不是商店 app；`LP.builtin({id:"terminal", ...})`，一个 `#v-terminal` 视图，
+  复用 `show()/enter()/leave()`、下巴键、字符串、字体和四色。不碰 `lopda/1`，不给 `PAD` 加能力。
+- **分层**：`runtime/apps/terminal.js`（UI）→ `runtime/terminal/term-engine.js`（UI 只调用
+  `run(line, io)`）→ `term-registry.js`/命令模块 → `term-vfs.js` 的 provider → 现有 `LP`/`LopdaPlatform`。
+  M1 只用最终 registry 契约实现 `help/clear/echo`；M2 换掉 `run` 内部（词法/语法/执行），UI 不改。
+- **存储**：不新建数据库。`/system`、`/apps`、`/users` 是只读投影；`/saves` 只读，`/tmp` 只在内存；
+  `/notes`、`/scripts` 只读。M3 先证明只读；M5 之前不允许任何原生写入。
+- **存档写入**：唯一例外是 M5 的 app 存档，且必须走 `runtime/apps/store.js` 的新
+  `LP.appSaves.read/write`，不能在终端里直接 `S.db` 写。拒绝正在运行的 app、`corrupt`/`newer`、
+  超过 256 KB、`expectedUpdated` 过期的写入；先 diff，再 `commit --yes`；原档留在会话里可
+  `rollback`。清存档仍只在设置里。
+- **下巴键**：保留（`keepPad`、`PAD_ORDER` 加 `terminal`、`LP.showPad(true)`），并加 44 px 的停止键；
+  M1 要用真实的 331×359 布局验收。键盘弹出时 CSS 会藏起下巴键和 HOME，所以提交后要能收起键盘。
+- **Python**：Terminal 1.0 不做。Pyodide 约 6.4 MB gzip、MPL-2.0、module worker、iOS 未实测，
+  且 `docs/design/scripting.md` 已经为脚本功能拒绝过它。除非 owner 另外批准一个独立实验，否则不进
+  生产路线；`python` 命令只回 126「没有安装」。
+- **命令语言**：M2 只做最小可用的管道原型（管道、`;`/`&&`、`>`/`>>`、退出码、取消、EPIPE），
+  验证背压、取消和重定向后再扩工具集；不做完整 POSIX，不做 `awk`/`sed`/`vim`。
+- **不做（1.0）**：网络、后台进程、任意 JS eval、完整文本编辑器、包管理器、把源码暴露给 `apps`、
+  在 VFS 里直接写原生存档、Python。
+- **代码（计划）**：`runtime/apps/terminal.js`，`runtime/terminal/term-*.js`，`runtime/terminal/terminal.css`；
+  `runtime/index.html`、`sw.js`、`strings.js`、`core.js`（版本与 `PAD_ORDER`）、`homeorder.js`。
+- **测试（计划）**：`tests/terminal-*.test.mjs`、`tests/e2e-terminal.test.mjs`、`tests/homeorder.test.mjs`；
+  每个模块独立 reviewer 审过才进下一个 milestone。
+
+## 95. PAD.say 会说法语（runtime 1.11.0）
+
+2026-12-03，为法语·旅游课（`docs/design/french-travel.md`）准备：课里的单词和句子要用手机自己的法语声音读出来。
+
+- **为什么**：`PAD.say` 以前只认 `zh`、`en`、`ja`，别的语言一律当中文；法语课没法用。`lang: "fr"` 从 runtime 1.11.0 起
+  通过，`PAD.say.languages` 变成 `["zh", "en", "ja", "fr"]`，SPEC 6.5 加一句（lopda/1 冻结后的新增，做法和 0.29.0 的 `ja` 一样）。
+- **挑哪个声音**：runtime/speech.js 的 `PREFER` 加 `fr: /^fr-fr\b/`：手机同时有 fr-FR 和 fr-CA / fr-BE 时说法式法语，只有 fr-CA 就用它。
+- **没有法语声音的手机**：照旧 resolve `"unavailable"`，不报错、不落到中文；app 本来就该在没有声音时也能用，法语课按
+  `PAD.say.languages` 决定要不要显示朗读键，旧 runtime 上自然不显示。
+- **不改什么**：zh / en / ja 的声音、200 字上限、一秒一次、音量、3 秒超时都不动；runtime 里另一处语言白名单（`runtime/apps/store.js`
+  的 `sayRequest`）只多了 `"fr"`。app 一行不用改。
+
+## 96. 终端 M2：命令语言、流与管道原型（1.12.0）
+
+2026-12-03。M1 的外壳不动，把里面换成真正的命令语言。`docs/design/terminal.md` 第 7 节和
+`docs/design/terminal-progress.md` §8 是规格/台账；M2 独立审过。
+
+- **词法/语法**：`runtime/terminal/term-lexer.js` 和 `term-parser.js`。单引号原样、双引号允许反斜杠转义、
+  裸词允许转义；`| ; && > >>` 只在未加引号时是运算符；`>>` 先于 `>`；换行、未闭合的引号/转义是语法错误并带位置。
+  AST 只描述结构，解析时不执行任何东西。`a | b > f` 合法，`a > f | b` 是语法错误。
+- **流**：`term-stream.js`。chunk 是 text/lines/json；`buffer(cap)` 给重定向，`pipe(highWater)` 给并发管道；
+  `write` 在队列满时等待（背压），`reader.close()` 让后续写以 EPIPE 结束（`head`/取消），EPIPE 是正常早关，不报错。
+- **执行**：`term-exec.js`。`;` 继续，`&&` 跳过直到 `;`；管道各段并发，最后一段写 `io.out`；重定向只允许在
+  管道最后一条，缓冲后 `fs.write(path, chunk, {append})` 一次一个目标；`fs:null` 回 `term.err.nofs`，码 1。
+  退出码 0/1/2/126/127/130；取消 130。1 MiB 上限同时覆盖重定向缓冲和非重定向输出，整块丢弃并提示一次
+  `term.err.truncated`，命令码不变；被取消后迟到的 stdout/stderr 都不再写入。`runCall` 让不理会 signal 的命令也能
+  在取消时结清 130。
+- **facade**：`term-engine.js` 仍是 `create({registry,session,fs,sys,tr}) -> {run(line,io),abort}`；UI、
+  registry、help/clear/echo 和 M1 的 331×359/下巴键/键盘/HOME 都不改。没有 VFS、`/tmp`、原生读写、Python 或新工具。
+- **M3 冻结点**：重定向目标由执行器用 `fs.resolve(session.cwd, target)` 解析（或 VFS `write` 解析）后再交给 provider；
+  `opts` 固定为 `{append:boolean}`。buffer/pipe 的尺寸按 UTF-16 code unit 计。
+- **代码**：`runtime/terminal/term-{lexer,parser,stream,exec,engine}.js`；`runtime/index.html`、`sw.js`、
+  `strings.js`、`core.js`（1.12.0）。**测试**：`tests/terminal-{lexer,parser,stream,engine,strings}.test.mjs`
+  与 `tests/e2e-terminal.test.mjs`；79 个单元测试、14 个 e2e（1 个 M1 的 busy 跳过）、45 个 repo/strings/homeorder。

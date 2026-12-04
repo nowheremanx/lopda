@@ -200,6 +200,33 @@ test("uncaught errors are reported to the runtime", () => {
   assert.deepEqual(a.posted().map((m) => m.msg), ["x is not defined @3:9", "Promise: nope"]);
 });
 
+test("emoji scrubber: screen text loses its emoji, the code inside <script> and <style> is never touched", () => {
+  /* The parser hands the observer a script's text before the script runs. Older Chromium counts ♯ as a pictograph, so
+     stripping it there turned chord-book's /♯/g into //g and its chord maths never parsed ("Chords is not defined").
+     A copyright sign stands in for it here: every engine counts it as a pictograph. */
+  let observe = null;
+  const ctx = runScript("sdk/pad-shim.js", {
+    parent: { postMessage() {} }, addEventListener() {}, setTimeout,
+    document: { documentElement: {} },
+    MutationObserver: function (fn) { observe = fn; this.observe = () => {}; },
+  });
+  ctx.lopdaPadShim();
+  assert.ok(observe, "the scrubber watches the page");
+  const text = (value, parentNode) => ({ nodeType: 3, nodeValue: value, parentNode });
+  const el = (nodeName, kids) => { const n = { nodeType: 1, nodeName, firstChild: null }; kids.forEach((k, i) => { k.parentNode = n; k.nextSibling = kids[i + 1] || null; }); n.firstChild = kids[0] || null; return n; };
+  const script = el("SCRIPT", []), style = el("STYLE", []);
+  const code = text('s.replace(/©/g, "c")', script), css = text('p::after{content:"©"}', style);
+  const shown = text("ok ©", null), inner = text("a©b", null), p = el("P", [inner]);
+  const typed = text("x©", el("DIV", []));
+  observe([{ type: "childList", addedNodes: [code, css, shown, p, el("SCRIPT", [text("©", null)])] },
+    { type: "characterData", target: typed, addedNodes: [] }]);
+  assert.equal(code.nodeValue, 's.replace(/©/g, "c")', "a script's own text node is code");
+  assert.equal(css.nodeValue, 'p::after{content:"©"}', "a style's own text node is code");
+  assert.equal(shown.nodeValue, "ok ", "screen text loses the emoji");
+  assert.equal(inner.nodeValue, "ab", "and so does text inside an added element");
+  assert.equal(typed.nodeValue, "x", "and text that changes later");
+});
+
 test("PAD.music is there only when the runtime can play it, like PAD.lang", () => {
   assert.equal(app().PAD.music, undefined);
   assert.equal(app({ lang: "zh" }).PAD.music, undefined);
@@ -429,7 +456,7 @@ test("notes: PAD.notes and PAD.say exist only when the runtime offers them", () 
   assert.deepEqual(Object.keys(PAD.notes), ["append"]);
   assert.ok(Object.isFrozen(PAD.notes));
   assert.equal(typeof PAD.say, "function");
-  assert.deepEqual([...PAD.say.languages], ["zh", "en", "ja"]);
+  assert.deepEqual([...PAD.say.languages], ["zh", "en", "ja", "fr"]);
   const { lopdaWrapApp: wrap } = runScript("sdk/pad-shim.js", {});
   assert.match(wrap("<p>x</p>", { notes: true, say: true, nope: true }), /\(\{"notes":true,"say":true\}\);/);
 });
@@ -456,22 +483,25 @@ test("notes: without the permission or past the limits the runtime says denied; 
   assert.deepEqual(await Promise.all([one, two]), ["denied", "denied"]);
 });
 
-test("say: the text is cut to 200 characters, lang is zh, en or ja and PAD.lang by default; the reply settles it", async () => {
+test("say: the text is cut to 200 characters, lang is zh, en, ja or fr and PAD.lang by default; the reply settles it", async () => {
   const zh = app({ say: true, lang: "zh" }), en = app({ say: true, lang: "en" }), old = app({ say: true });
   const long = "測".repeat(150) + "😀".repeat(100);
   const r1 = zh.PAD.say(long), r2 = zh.PAD.say("hello", { lang: "en" }), r3 = zh.PAD.say("あ", { lang: "ja" }), r4 = zh.PAD.say("x", { lang: "fr" });
+  const r5 = zh.PAD.say("x", { lang: "de" });
   en.PAD.say("hi"); old.PAD.say("hi");
-  const [s1, s2, s3, s4] = zh.posted();
+  const [s1, s2, s3, s4, s5] = zh.posted();
   assert.equal(Array.from(s1.text).length, 200);
   assert.equal(s1.text, "測".repeat(150) + "😀".repeat(50), "cut by characters, never inside a surrogate pair");
-  assert.deepEqual([s1.lang, s2.lang, s3.lang, s4.lang, en.posted()[0].lang, old.posted()[0].lang], ["zh", "en", "ja", "zh", "en", "zh"]);
+  assert.deepEqual([s1.lang, s2.lang, s3.lang, s4.lang, s5.lang, en.posted()[0].lang, old.posted()[0].lang], ["zh", "en", "ja", "fr", "zh", "en", "zh"]);
   assert.deepEqual(s2, { op: "say", text: "hello", lang: "en", i: s2.i, pad: 1 });
   assert.deepEqual(s3, { op: "say", text: "あ", lang: "ja", i: s3.i, pad: 1 });
+  assert.deepEqual(s4, { op: "say", text: "x", lang: "fr", i: s4.i, pad: 1 });
   zh.fromRuntime({ pad: 1, op: "said", i: s1.i, v: "stopped" });
   zh.fromRuntime({ pad: 1, op: "said", i: s2.i, v: "done" });
   zh.fromRuntime({ pad: 1, op: "said", i: s3.i, v: "done" });
-  zh.fromRuntime({ pad: 1, op: "said", i: s4.i, v: "boom" });
-  assert.deepEqual(await Promise.all([r1, r2, r3, r4]), ["stopped", "done", "done", "unavailable"]);
+  zh.fromRuntime({ pad: 1, op: "said", i: s4.i, v: "done" });
+  zh.fromRuntime({ pad: 1, op: "said", i: s5.i, v: "boom" });
+  assert.deepEqual(await Promise.all([r1, r2, r3, r4, r5]), ["stopped", "done", "done", "done", "unavailable"]);
 });
 
 /* ---------- the camera (SPEC.md 6.6, decisions.md section 28) ---------- */
