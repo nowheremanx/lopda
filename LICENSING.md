@@ -67,6 +67,11 @@ See `CONTRIBUTING.md`.
   qrcode-generator 1.4.4), MIT License, the browser file copied unchanged into
   `runtime/vendor/qrcode-generator/` with its license file. `runtime/qr.js` draws
   the code on the LCD; nothing leaves the device (see docs/decisions.md section 37).
+- Zstandard decoding (the Anki import spike only): fzstd 0.1.1 by Arjun Barrett,
+  MIT License, the UMD browser file copied unchanged into `spikes/anki/vendor/fzstd/`
+  with its license file. The spike's fixtures are made by Anki itself (AGPL-3.0) run
+  as a tool on a developer machine; no Anki code is in the repository, and the
+  fixtures' words and pictures are self-made.
 - Almanac auspicious/inauspicious-day table: lunar-javascript by 6tail, MIT
   License; the 宜忌 table and lookup data are ported into
   `registry/apps/luck-compass/src/almanac.js` (see its

@@ -14,6 +14,7 @@ Third-party parts keep their own licenses:
   registry/apps/kana-cards/src/kana16.js  DotGothic16's kana as bitmaps, SIL OFL 1.1 — licence inside the file
   runtime/vendor/holiday-cn/  China holiday data, MIT, NateScarlet — see its LICENSE
   runtime/vendor/qrcode-generator/  QR Code Generator for JavaScript, MIT, Kazuhiko Arase  — see its LICENSE
+  spikes/anki/vendor/fzstd/  fzstd 0.1.1, Zstandard decoder, MIT, Arjun Barrett — see its LICENSE
   registry/apps/luck-compass/src/almanac.js  lunar-javascript 宜忌 table, MIT, 6tail
                            — see src/LICENSE-lunar-javascript
   runtime/vendor/ecdict/   English-Chinese dictionary (abridged ECDICT), MIT, Linwei (skywind3000)
