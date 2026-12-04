@@ -4,7 +4,7 @@
   "name": "和弦大全",
   "glyph": "弦",
   "category": "productivity",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "吉他和弦字典：32 种性质、斜线和弦、变调夹 0-12、全部/爵士指型（Shell、Drop 2/3、Rootless、Triad）、音阶、音色、节拍器练习。",
   "i18n": {
     "zh": {
