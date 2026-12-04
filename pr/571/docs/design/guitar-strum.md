@@ -132,3 +132,9 @@
 - 先做判定原型（0.1.0）在 iPhone 上试外放、有线耳机、蓝牙耳机的手感，再做 v1。
 - 上下扫声音分开、重拍和示范的随机（0.1.1、0.1.2）；v1 加"回声"乐句一章（业主同意，2026-12-03）。
 - 待定：上下划弦（原型用的）还是两个大按钮；判定窗口要不要收窄；校准要不要分耳机和外放各存一份。
+
+## 0.4.0: a title
+
+The app opens on a title (lo-title's card with one Start button, like the other courses in the store): the owner's
+drawing of a hand strumming under down, up, down arrows, scaled to 160 x 160 and quantised to the four tones
+(`src/cover.js`). Start opens the path; back on the path returns to the title; back on the title leaves.

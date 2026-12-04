@@ -11,7 +11,7 @@ owner 2026-12-04：他不懂法语，大纲按这份推荐的走，用 Navigo；
 | 做 | 不做 |
 |---|---|
 | `registry/apps/french-travel` 0.1.0（试用版，说明里写明）：先上 0 单元和 3 单元（吃），owner 试玩后补 1、2、4-6 单元；懂法语的网友核对过再标 1.0 | 改 EN Trip、CN Trip、五十音图的任何像素、文字、存档（截图对比证明） |
-| `PAD.say` 加 `"fr"`（runtime 1.10.0，SPEC 6.5 只加不改） | 语音识别、打字输入、动词变位表、语法课 |
+| `PAD.say` 加 `"fr"`（runtime 1.11.0，SPEC 6.5 只加不改） | 语音识别、打字输入、动词变位表、语法课 |
 | lopix12 补法语字母（从上游 Fusion Pixel 取，同一份 OFL） | 魁北克、比利时法语（小知识里提一句） |
 | `profiles.fr`，加在日语课那个共用的 lo-course 新版上（解释跟界面走，`gloss: "ui"`，日语课的线程做） | 自己再做一套"解释跟界面走" |
 | learn-course 的法语检查：字形、长度、两份解释都在 | 用许可不清的词表或课本 |
@@ -77,7 +77,7 @@ owner 2026-12-04：他不懂法语，大纲按这份推荐的走，用 Navigo；
 
 | 加什么 | 在哪 | 别的 app |
 |---|---|---|
-| `PAD.say(text, {lang: "fr"})`，`PAD.say.languages` 多一个 `"fr"`；speech.js 挑 fr-FR 的声音 | runtime 1.10.0，SPEC 6.5 | 像素不变；没有法语声音的手机照样退到"不方便听" |
+| `PAD.say(text, {lang: "fr"})`，`PAD.say.languages` 多一个 `"fr"`；speech.js 挑 fr-FR 的声音 | runtime 1.11.0，SPEC 6.5 | 像素不变；没有法语声音的手机照样退到"不方便听" |
 | lopix12 补字：â ç ô œ û î ï ë É È Ê À Â Ç Ô Î Œ € « »（é è ê à ù ü ’ 已有） | `sdk/fonts/lopix12.json`，从上游 Fusion Pixel 12px 按原尺寸栅格化，同 OFL | 已有字形一个点都不动（逐字比对） |
 | 解释跟界面走：`gloss: "ui"`、hook `{zh, en}`。日语课的线程做成一个小 PR 先合（docs/design/japanese-travel.md 第 3 节），这门课不另做 | lo-course 0.3.0 | 不写 "ui" 的行为不变 |
 | `profiles.fr`（在上面那版之后）：target `fr`，gloss `"ui"`；按空格切词，问号叹号前的法语空格不算一块词；撇号算词的一部分（l'addition 是一块）；`say {lang: "fr"}`；hook 是 `{zh, en}`，按界面取 | lo-course 0.3.0 | EN Trip 48/48 截图相同，CN Trip 截图相同 |
@@ -114,7 +114,7 @@ learn-course 的法语检查：每个字都在 lopix12 里；对话一句 ≤ 40
 
 | 步 | 内容 | 谁 |
 |---|---|---|
-| F1 | runtime 1.10.0：`PAD.say` 的 fr；SPEC 6.5；decisions.md 一节 | opencode，Claude 审 |
+| F1 | runtime 1.11.0：`PAD.say` 的 fr；SPEC 6.5；decisions.md 第 95 节 | opencode，Claude 审 |
 | F2 | lopix12 补字（工具脚本 + 逐字比对旧字形不变） | opencode，Claude 看字 |
 | F3 | lo-course 0.3.0 `profiles.fr` + learn-course 法语检查；EN / CN Trip 截图不变 | opencode，Claude 审 |
 | F4 | app 骨架 + 0 单元 + 3 单元：对话、教卡、谐音、小知识由 Claude 写并逐句审；场景和封面 opencode 画 | Claude 写内容，opencode 写代码 |

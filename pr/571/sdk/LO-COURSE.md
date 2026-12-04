@@ -102,7 +102,7 @@ below), no reading. A line is `{who, fr, zh, en}`.
 | `wordChar`, `isWord(w)`, `wordOk(w)` | `A-Za-z0-9'’\-` plus `À-ÖØ-öø-ÿŒœ`; two or more letters after `clean`; 2+ characters and not a number |
 | `fits` | `{words: 7, chars: 36, glossBy: {zh: 12, en: 40}}`: the build screen holds 7 words and 36 characters, the gloss line 12 characters in Chinese and 40 in English |
 | `limits` | `{hook: 22}`: a hook pair's side |
-| `say` | `{lang: "fr"}`, passed to `PAD.say` (runtime 1.10.0 speaks French; a phone without it goes quiet like any other) |
+| `say` | `{lang: "fr"}`, passed to `PAD.say` (runtime 1.11.0 speaks French; a phone without it goes quiet like any other) |
 | `first(text)` | the first word, cleaned and lowercased |
 
 Only profiles.en, profiles.zh and profiles.fr exist so far. A course in another language writes its own object with the same
