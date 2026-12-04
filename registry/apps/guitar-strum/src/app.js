@@ -1,5 +1,5 @@
-/* 吉他扫弦课 / Guitar Strum 0.3.2: a strumming course in six chapters, every level open from the start. The path
-   page, a beat grid for 4/4's 8 and 16 slots and the 6 of 3/4 and 6/8, play along on your own guitar round and round
+/* 吉他扫弦课 / Guitar Strum 0.4.0: a strumming course in six chapters, every level open from the start. A title with
+   the owner's cover (lo-title's card), the path page, a beat grid for 4/4's 8 and 16 slots and the 6 of 3/4 and 6/8, play along on your own guitar round and round
    over a soft click, three guitar voices, and an optional scored practice on the screen with its calibration.
    Design: docs/design/guitar-strum.md.
    MIT License. Copyright (c) 2026 Haowei Wu. */
@@ -28,18 +28,19 @@
         var mapped = Rhythm.mapOldSave(before);
         if (JSON.stringify(mapped) !== JSON.stringify(before)) { save.best = mapped; store(); }
         else save.best = mapped;
-        home();
+        if (screen === "home") home();
       }, function () {});
     } catch (e) {}
   }
 
   /* ---- screens ---- */
-  var screen = "home", cur = null, bpm = 70;
+  var screen = "title", cur = null, bpm = 70;
   /* the tempo last used for each level in this session, so coming back to a level keeps the player's choice */
   var sessionBpm = {};
   function show(id) {
-    ["home", "learn", "play", "result", "cal"].forEach(function (s) { $(s).classList.toggle("open", s === id); });
+    ["title", "home", "learn", "play", "result", "cal"].forEach(function (s) { $(s).classList.toggle("open", s === id); });
     screen = id;
+    if (id !== "title") titleOff();
     guard(id === "play" || id === "cal");
   }
   function guard(on) { if (typeof PAD !== "undefined" && typeof PAD.guard === "function") PAD.guard(on ? T("练习中", "Practising") : null); }
@@ -47,6 +48,7 @@
     stopRun();
     if (screen === "play" || screen === "result") learn(cur.id);
     else if (screen === "learn" || screen === "cal") home();
+    else if (screen === "home") title();
     else PAD.exit();
   }
   if (typeof PAD !== "undefined" && PAD.on) PAD.on("back", back);
@@ -62,6 +64,33 @@
   /* the three guitars of guitar.js, in its order: 0 Steel, 1 Nylon, 2 Electric clean */
   var TONES = [["钢弦", "Steel"], ["尼龙", "Nylon"], ["电吉他", "Electric"]];
   function toneName() { var t = TONES[save.tone] || TONES[0]; return T(t[0], t[1]); }
+
+  /* ---- the title (0.4.0): the cover framed on paper with the name over its sky and one Start button under it, the
+     card every course and game in the store opens on (sdk/UI.md section 11, lo-title's "card" + "buttons"). Back on
+     the path comes here; back here leaves. The menu is made each time the title shows and destroyed when it goes, so
+     a hidden canvas keeps no resize listener or frame loop. ---- */
+  var titleMenu = null;
+  function title() {
+    show("title");
+    if (titleMenu || typeof LoTitle === "undefined") return;
+    titleMenu = LoTitle.mount($("tcv"), {
+      layout: "card", menu: "buttons",
+      art: { w: STRUM_COVER.W, h: STRUM_COVER.H, px: STRUM_COVER.pixels() },
+      title: { text: T("吉他扫弦课", "Strum"), y: 3, scale: 2 },
+      items: [{ label: T("开始", "Start") }],
+      note: T("六章扫弦，跟着弹", "Six chapters"),
+      onPick: function () { home(); }
+    });
+  }
+  function titleOff() {
+    if (titleMenu && titleMenu.destroy) titleMenu.destroy();
+    titleMenu = null;
+  }
+  /* the chin pad is off, so a keyboard (or a test) reaches the title through keys: Enter, x or space start */
+  document.addEventListener("keydown", function (e) {
+    if (screen !== "title" || !titleMenu || e.repeat) return;
+    if (e.key === "Enter" || e.key === "x" || e.key === " ") { titleMenu.press("a"); e.preventDefault(); }
+  });
 
   /* ---- home: the path, one headed group per chapter. Every level is open (owner, 2026-12-04), so there is no lock
      and no next mark; the foot holds the guitar's voice and the screen practice's calibration ---- */
@@ -573,6 +602,6 @@
   });
 
   flipLabel();
-  home();
+  title();
   load();
 })();
