@@ -3038,3 +3038,19 @@ M0 架构审计已由 owner 批准；M1（外壳 UI）开始前先记下方向�
 - **代码**：`runtime/terminal/term-{lexer,parser,stream,exec,engine}.js`；`runtime/index.html`、`sw.js`、
   `strings.js`、`core.js`（1.12.0）。**测试**：`tests/terminal-{lexer,parser,stream,engine,strings}.test.mjs`
   与 `tests/e2e-terminal.test.mjs`；79 个单元测试、14 个 e2e（1 个 M1 的 busy 跳过）、45 个 repo/strings/homeorder。
+
+## 97. 日语·旅游篇 0.1.0 试用版（lo-course 0.5.0：profiles.ja）
+
+2026-12-04，业主：「我都不熟悉，发布版本0.1就可以。找网友verify了再标记1.0」。法语先发（lo-course 0.4.0），日语接 0.5.0。
+
+- **先发 0、4 单元**（打招呼和求助；便利店、拉面、居酒屋），描述里写「试用版 / Trial」；其余单元以后照 `docs/design/japanese-travel-content.md` 补。
+  内容文档里的 27 处「待查 / 待审」都查到出处或删掉，没有编。日语还要母语者看一遍，才标 1.0。
+- **lo-course 0.5.0**：`segProfile(opts)` 是分词课程（中文、日语）共用的语言档；`profiles.ja`：目标 ja，释义跟界面语言（gloss "ui"），
+  读音行是罗马字（Hepburn，长音写成 ō ū）。`LoCourse.app({big})` 把第二套位图字体交给 lo-learn（`opts.big`，section 86）。
+- **罗马字的大写长音**：lopix12 没有 Ā Ē Ī Ō Ū，句首的 Ūroncha、Ā 只好写成 Uuroncha、Aa。`tools/lopix12-french.mjs` 用 ā 的长音横线
+  叠在大写字母上补了这五个字，原有的字一个不动（tests/lopix12-french.test.mjs）。
+- **日文字不能缺**：lopix12 是简体中文字库，没有 焼、鳥、計、ー 这些字，最小的 331 x 359 上（那里一行字用位图画）它们是空白，
+  「焼き鳥をください」只剩「き をください」。`tools/kana16.mjs --app=japanese-travel` 从 DotGothic16（runtime 自带，OFL）取出
+  课里用到而 lopix12 没有的字（现在 23 个），写成 `src/ja16.js`；有这些字的一行在任何尺寸都用手机字体打出来。没有把全部假名都换成
+  16 点：16 点的假名更宽，「ありがとうございます」放不进配对格的两行。`tests/japanese-travel.test.mjs` 查课里每个字都在两套字体之一。
+

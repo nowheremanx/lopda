@@ -51,7 +51,7 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 | 老板 | いらっしゃいませ！ | Irasshaimase! | 欢迎光临！ | Welcome! | |
 | 你 | これはいくらですか？ | Kore wa ikura desu ka? | 这个多少钱？ | How much is this? | 空：いくら；错：これは何歳ですか？ Kore wa nansai desu ka? 这个几岁？/ How old is this? → 老板：何歳？たい焼きですよ！ Nansai? Taiyaki desu yo! 几岁？这是鲷鱼烧呀！/ How old? It's a taiyaki! |
 | 老板 | 一つ二百円です。 | Hitotsu nihyaku en desu. | 一个两百日元。 | 200 yen each. | |
-| 你 | 二つください。 | Futatsu kudasai. | 请给我两个。 | Two, please. | 空：二つ；错：二人ください。 Futari kudasai. 请给我两个人。/ Two people, please. → 老板：二人？人は売っていませんよ！ Futari? Hito wa utte imasen yo! 两个人？我们不卖人呀！/ Two people? We don't sell people! |
+| 你 | 二つください。 | Futatsu kudasai. | 请给我两个。 | Two, please. | 空：二つ；错：二人ください。 Futari kudasai. 请给我两个人。/ Two people, please. → 老板：二人？人は売っていませんよ！ Futari? Hito wa utte imasen yo! 两个人？我们不卖人呀！/ We don't sell people! |
 | 老板 | 四百円です。 | Yonhyaku en desu. | 四百日元。 | That's 400 yen. | |
 | 你 | カードは使えますか？ | Kādo wa tsukaemasu ka? | 能刷卡吗？ | Can I pay by card? | |
 | 老板 | すみません、現金だけです。 | Sumimasen, genkin dake desu. | 不好意思，只收现金。 | Sorry, cash only. | |
@@ -93,7 +93,7 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 こんにちは · ありがとうございます · すみません · これをください · いくらですか · トイレはどこですか · わかりません ·
 英語は大丈夫ですか · カードは使えますか · 助けてください（Tasukete kudasai，救命）
 
-热身教卡：どこ doko 哪儿 where · わかりません wakarimasen 我不懂 I don't understand（hook zh `像"瓦卡里马森"` en `like "wah-kah-ree-MAH-sen"`）·
+热身教卡：どこ doko 哪儿 where · わかりません wakarimasen 我不懂 I'm lost（hook zh `像"瓦卡里马森"` en `like "wah-kah-ree-MAH-sen"`）·
 トイレ toire 厕所 restroom · 駅 eki 车站 station · 大丈夫 daijōbu 没问题 OK / all right（hook zh `像"大概不"` en `like "dye-JOH-boo"`）· 助けて tasukete 救命 help
 
 小知识：
@@ -111,7 +111,7 @@ ei 照写（sensei）；促音双写辅音（kitte）；ん 在 b m p 前也写 
 |---|---|---|---|---|---|
 | 店员 | いらっしゃいませ。 | Irasshaimase. | 欢迎光临。 | Welcome. | |
 | 你 | これ、お願いします。 | Kore, onegai shimasu. | 麻烦结一下这个。 | This, please. | 空：お願いします；动作：把便当和饭团放上台面 |
-| 店员 | お弁当は温めますか？ | Obentō wa atatamemasu ka? | 便当要加热吗？ | Shall I heat up the bento? | |
+| 店员 | お弁当は温めますか？ | Obentō wa atatamemasu ka? | 便当要加热吗？ | Heat up your bento? | |
 | 你 | はい、お願いします。 | Hai, onegai shimasu. | 好，麻烦了。 | Yes, please. | 选 heat：换 いいえ、大丈夫です。 Iie, daijōbu desu. 不用了。/ No, it's fine.；错：お弁当は食べます！ Obentō wa tabemasu! 便当我吃！/ I eat bento! → 店员：はい……あの、温めますか？ Hai... ano, atatamemasu ka? 好的……那个，要加热吗？/ Sure... um, shall I heat it? |
 | 店员 | 袋はご利用ですか？ | Fukuro wa goriyō desu ka? | 要袋子吗？ | Do you need a bag? | |
 | 你 | 袋はいりません。 | Fukuro wa irimasen. | 不要袋子。 | No bag, thanks. | 空：いりません；换 袋をお願いします。 Fukuro o onegai shimasu. 要个袋子。/ A bag, please.（店员：三円です。 San en desu. 三日元。/ That's 3 yen.）；错：袋はいりますか？ Fukuro wa irimasu ka? 你要袋子吗？/ Do you need a bag? → 店员：え、わたしですか？ E, watashi desu ka? 啊？问我吗？/ Huh, me? |

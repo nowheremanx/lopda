@@ -88,6 +88,9 @@
     scenes: Scenes, cover: TITLE_COVER,
     profile: LoCourse.profiles.ja,
     testHook: "__jt",
+    /* lopix12 is a Simplified Chinese font: 焼, 鳥, 計 and ー are not in it, so the Japanese lines carry their
+       own 16-dot letters (src/ja16.js, tools/kana16.mjs --app=japanese-travel) */
+    big: Ja16,
     ext: Trip.ext
   });
 })();
