@@ -12,6 +12,12 @@
 // lesson), says {"target": "zh"} for the Chinese course (docs/design/chinese-travel.md). Without that file, or
 // with {"target": "en"}, the course is English, exactly as before.
 //
+// A course for two audiences (sdk/lo-course.js 0.3.0, LO-COURSE.md): course.json may add "gloss": "ui" to a target
+// other than en and zh ({"target": "fr", "gloss": "ui"}): every gloss-bearing object then carries both `zh` and `en`
+// and the app shows the one of the UI language. checkGlossPair and checkHook (exported, for any such target) check
+// both glosses and a hook that is a string or a {zh, en} pair. The en and zh courses take no "ui" and are checked
+// exactly as before.
+//
 // A lesson's id is u<unit>-<n> with unit 0-6: unit 0 is the Chinese course's pinyin first step (docs/design/
 // chinese-travel.md), and English's units 1-6 are unchanged. A zh course may also (docs/design/… section 3):
 //   - write a courtesy line the learner says with no wrong key and no alt (谢谢！, 再见！, 我听不懂。): the app
@@ -83,7 +89,8 @@
 // "file: lesson id: where: what is wrong" (the scenes file and the cover use "-" for the lesson; a zh course's
 // reading warnings use the same shape with "warning:" after the where); the report printed on success has one
 // row per lesson. No dates, the clock, or a random order: two runs over the same input write identical bytes.
-import { existsSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { gunzipSync, inflateSync } from "node:zlib";
 import vm from "node:vm";
@@ -564,6 +571,49 @@ function sentenceLimit(ctx) {
 /* a zh course's English gloss: drawn in lopix12, two lines at most, no 5000-word list */
 function checkGloss(ctx, where, value, max) {
   return checkText(ctx, where, value, max);
+}
+
+/* A course for two audiences (gloss "ui"): the object's two glosses, each by the rule of the course that already
+   writes it: the zh one as English travel's Chinese gloss (24 characters, a teach item's 12), the en one as the
+   Chinese course's English gloss (60 characters and two lines, a teach item's 20). Both are drawn in lopix12.
+   Not tied to a target: the target's own text is the caller's. True when both are there and well formed. */
+function checkGlossPair(ctx, where, obj, teach) {
+  if (!isObj(obj)) { fail(ctx.file, ctx.id, where, "must be an object with zh and en"); return false; }
+  const zhOk = checkText(ctx, `${where}.zh`, obj.zh, teach ? 12 : 24);
+  const enOk = checkGloss(ctx, `${where}.en`, obj.en, teach ? 20 : 60);
+  return zhOk && enOk;
+}
+
+/* a teach item's hook: a string, or for a course for two audiences a pair {zh, en}, each one's own sounds-like
+   line (never a translation of the other); every given text non-empty and at most limits.hook characters (16
+   without a limit). A pair may leave a side out: that audience then sees no hook. */
+function checkHook(ctx, where, hook) {
+  const max = (ctx.limits && ctx.limits.hook) || 16;
+  function one(w, v) {
+    if (typeof v !== "string" || v.trim() === "") { fail(ctx.file, ctx.id, w, "must be a non-empty string"); return; }
+    if (len(v) > max) fail(ctx.file, ctx.id, w, `${len(v)} characters (at most ${max})`);
+    if (/<\/script/i.test(v)) fail(ctx.file, ctx.id, w, 'must not contain "</script"');
+  }
+  if (hook === undefined) return;
+  if (isObj(hook) && ctx.glossPair) {
+    const keys = Object.keys(hook);
+    if (!keys.length) { fail(ctx.file, ctx.id, where, "a pair needs zh, en or both"); return; }
+    for (const k of keys) {
+      if (k !== "zh" && k !== "en") fail(ctx.file, ctx.id, `${where}.${k}`, "a hook pair has only zh and en");
+      else one(`${where}.${k}`, hook[k]);
+    }
+    return;
+  }
+  one(where, hook);
+}
+
+/* course/course.json's optional "gloss": absent for a course with one gloss, "ui" for one with both. "ui" is for a
+   target that is neither gloss language. Returns true for a pair course, false for one gloss, null on an error. */
+function glossOfMeta(meta, target) {
+  if (!isObj(meta) || meta.gloss === undefined) return false;
+  if (meta.gloss !== "ui") { fail("course/course.json", "-", "gloss", `must be "ui" or left out (got ${JSON.stringify(meta.gloss)})`); return null; }
+  if (target === "en" || target === "zh") { fail("course/course.json", "-", "gloss", `"ui" is for a target other than en and zh (the ${target} course's gloss is the other language)`); return null; }
+  return true;
 }
 
 /* a free line's say template and an option's own sentence in a zh course: its reading is `sayPy` beside it.
@@ -1749,7 +1799,7 @@ function main(argv) {
       if (!isObj(meta)) fail("course/course.json", "-", "course", 'must be an object like {"target": "zh"}');
       else if (meta.target === undefined) fail("course/course.json", "-", "target", 'must be "en" or "zh"');
       else if (meta.target !== "en" && meta.target !== "zh") fail("course/course.json", "-", "target", `"${meta.target}" is not a language this tool knows (en, zh)`);
-      else target = meta.target;
+      else { target = meta.target; glossOfMeta(meta, target); }
     }
   }
   const zh = target === "zh";
@@ -1893,5 +1943,11 @@ function main(argv) {
   return 0;
 }
 
-/* process.exit would drop a long error list still in the stdout/stderr pipe */
-process.exitCode = main(process.argv.slice(2));
+/* the gloss-pair checks, for tests and for a target's own checks; `errors` is the list they write to */
+export { checkGlossPair, checkHook, glossOfMeta, errors };
+
+/* run as a command, not when a test imports the checks. process.exit would drop a long error list still in the
+   stdout/stderr pipe */
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  process.exitCode = main(process.argv.slice(2));
+}
