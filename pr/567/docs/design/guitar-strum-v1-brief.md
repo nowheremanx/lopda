@@ -1,5 +1,8 @@
 # 吉他扫弦课 v1: build brief (for the coding agent)
 
+> Superseded on 2026-12-04: Part A was built (0.2.0); the owner then changed direction (see guitar-strum.md, "0.3.0").
+> Parts B-D are on hold.
+
 Design: `docs/design/guitar-strum.md` (read sections 1, 2, 2.1, 2.2, 3, 4 first). The prototype 0.1.4 in
 `registry/apps/guitar-strum/` works and is the base: keep its judge, calibration, sound and metronome.
 Work on branch `claude/project-thread-e11lja` (PR #567). Commit and push after each part.
