@@ -79,6 +79,7 @@ Enemies (`enemies`), 2–3 frames each (soldier 3, twinling 2, bosses 2):
 | `twin` | 12×15 | `[6,15]` | two bodies with a seam |
 | `twinling` | 8×10 | `[4,10]` | the split child |
 | `oiler` | 12×15 | `[6,15]` | oil can and spout |
+| `sparrow` | 12×9 | `[6,9]` | right-facing clockwork bird, paper wing beats and a wind-up key |
 | `boss1` | 24×32 | `[12,32]` | the brass bell |
 | `boss2` | 28×32 | `[14,32]` | the gear golem |
 | `boss3` | 30×32 | `[15,32]` | the hour hand |
@@ -143,6 +144,10 @@ use the plan's fallback values inside the pack), never a different hard-coded la
   foot sits at `(col*16 + 8, row*16 + 16)`.
 - The plan's exact values are in `docs/design/clockwork-plan.md` section 1 and at the bottom of
   `21-art-pack.js` as `PLAN_PATH` / `PLAN_SLOTS`.
+- The floor map may also provide `air`, a shorter list of horizontal/vertical runs in the same
+  tile-centre format as `path`. It is an enemy route, not a build restriction: slots may sit over it.
+  The current route climbs from the door to the clock; the UI adds its dotted preview before the first
+  sparrow wave. Fliers use their own route distance and are drawn above walkers with a small floor shadow.
 
 Keep the floor quiet under the HUD and text, and leave the clock recess dark. Corner pillars, side
 pipes, night windows and the half-seen gear are flavour: they may be redrawn, but must not cover the
@@ -157,8 +162,8 @@ silhouette with a lantern, gears and stars. Keep the lower third calm for the ti
 `px`, and should stay cheap (the renderer caps it at `fps`, default 18).
 
 `ART.cover()` returns a fresh `{w, h, px, paint, fps}` for `LoTitle.mount`.
-`coverCard` is a 160×160 crop (rows 20–179) of the cover in lo-title's tone order; the owner will
-replace it with a quantized painting later.
+`coverCard` is the title card's 160×160 picture: the owner's painting, reduced to the four tones
+(lo-title's order), stored as base64 with four pixels a byte. The name is drawn into its vault.
 
 ## Looking at it
 

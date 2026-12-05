@@ -23,17 +23,14 @@ export function loadEngine(root = ROOT) {
 /* path model shared by the auto-players                             */
 /* ---------------------------------------------------------------- */
 
-function pathSamples(TD, state) {
+function pathSamples(TD, state, fly = false) {
   const points = [];
-  let last = null;
-  let length = 0;
-  for (let s = 0; s < 4000; s += 8) {
-    const p = TD.pathPoint(state, s);
-    if (last && p.x === last.x && p.y === last.y) break;
+  const length = TD.routeLength(state, fly);
+  for (let s = 0; s < length; s += 8) {
+    const p = TD.pathPoint(state, s, fly);
     points.push(p);
-    last = p;
-    length = s;
   }
+  points.push(TD.pathPoint(state, length, fly));
   return { points, length };
 }
 
@@ -49,24 +46,37 @@ function coverage(state, slotInfo, range, samples) {
 
 function makePlan(TD, state) {
   const path = pathSamples(TD, state);
-  const samples = path.points;
+  const air = pathSamples(TD, state, true);
+  let fliers = 0, totalEnemies = 0;
+  for (const wave of state.config.waves) for (const group of wave.groups) {
+    totalEnemies += group.count;
+    if (state.config.enemies[group.enemy]?.fly) fliers += group.count;
+  }
+  // Normalize route sample counts: full air coverage should be worth only its share
+  // of written-wave enemies, not nearly as much as full ground-route coverage.
+  const airWeight = totalEnemies && air.points.length
+    ? (fliers / totalEnemies) * (path.points.length / air.points.length) : 0;
   const slots = TD.slotInfo(state);
-  const start = samples[0];
+  const start = path.points[0];
   const nearStart = slots
     .map((s) => ({ index: s.slot, d: Math.hypot(s.x - start.x, s.y - start.y) }))
     .sort((a, b) => a.d - b.d || a.index - b.index)
     .map((s) => s.index);
-  return { samples, pathLength: path.length, slots, nearStart, cache: {} };
+  return {
+    samples: path.points, airSamples: air.points, airWeight: airWeight,
+    pathLength: path.length, slots, nearStart, cache: {}
+  };
 }
 
-function maybeRewind(state, TD, plan) {
+function maybeRewind(state, TD) {
   if (state.phase !== "wave" || !state.rewindReady) return;
-  let leading = -1;
+  let leading = false;
   for (const enemy of state.enemies) {
-    if (!enemy.dead && enemy.s > leading) leading = enemy.s;
+    const length = TD.routeLength(state, !!enemy.fly);
+    if (!enemy.dead && length > 0 && enemy.s / length >= 0.75) leading = true;
   }
-  // Hold the single charge until the lead enemy is roughly three quarters down the path.
-  if (leading >= plan.pathLength * 0.75) TD.rewind(state);
+  // Hold the single charge until an enemy is roughly three quarters along its own route.
+  if (leading) TD.rewind(state);
 }
 
 function rangeOf(config, towerId) {
@@ -77,7 +87,10 @@ function slotScore(state, plan, config, slotIndex, towerId) {
   const key = towerId + ":" + slotIndex;
   if (plan.cache[key] == null) {
     const info = plan.slots.find((s) => s.slot === slotIndex);
-    plan.cache[key] = info ? coverage(state, info, rangeOf(config, towerId), plan.samples) : 0;
+    plan.cache[key] = info
+      ? coverage(state, info, rangeOf(config, towerId), plan.samples) +
+        coverage(state, info, rangeOf(config, towerId), plan.airSamples) * plan.airWeight
+      : 0;
   }
   return plan.cache[key];
 }
@@ -105,7 +118,7 @@ function buildOne(state, plan, config, TD, towerId, slot) {
   return TD.build(state, chosen, towerId).ok;
 }
 
-/* Upgrade the tower whose first-level range sits over the most path. */
+/* Upgrade the tower whose first-level range covers the most ground and air travel. */
 function upgradeCore(state, plan, config, TD, opts = {}) {
   const minGold = opts.minGold == null ? 80 : opts.minGold;
   if (state.gold <= minGold) return false;
@@ -177,7 +190,7 @@ const balanced = {
   tick(state, ctx) {
     const { TD, config, plan } = ctx;
     if (state.phase === "lost" || state.phase === "won") return;
-    maybeRewind(state, TD, plan);
+    maybeRewind(state, TD);
     if (balancedBuild(state, ctx)) return;
     if (upgradeCore(state, plan, config, TD, { minGold: 120 })) return;
     // an endless camp keeps growing; standard waves 1-15 are already covered
@@ -217,7 +230,7 @@ const expert = {
   tick(state, ctx) {
     const { TD, config, plan } = ctx;
     if (state.phase === "lost" || state.phase === "won") return;
-    maybeRewind(state, TD, plan);
+    maybeRewind(state, TD);
     if (expertBuild(state, ctx)) return;
     if (upgradeCore(state, plan, config, TD, { minGold: 20 })) return;
     if (state.endless && state.wave >= 15 && state.gold > 90) {

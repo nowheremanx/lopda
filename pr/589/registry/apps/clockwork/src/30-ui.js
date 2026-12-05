@@ -610,6 +610,7 @@
   }
 
   var pathLenCache = null;
+  var airPathLenCache = null;
   function pathLength() {
     if (pathLenCache != null) return pathLenCache;
     var segs = (cfg.maps.floor && cfg.maps.floor.path) || [], total = 0;
@@ -620,18 +621,28 @@
     pathLenCache = total ? total + (segs.length - 1) * TS : 704;
     return pathLenCache;
   }
+  function airPathLength() {
+    if (airPathLenCache != null) return airPathLenCache;
+    var segs = (cfg.maps.floor && cfg.maps.floor.air) || [], total = 0;
+    for (var i = 0; i < segs.length; i++) {
+      total += (Math.abs(segs[i][2] - segs[i][0]) + Math.abs(segs[i][3] - segs[i][1])) * TS;
+    }
+    airPathLenCache = total ? total + (segs.length - 1) * TS : pathLength();
+    return airPathLenCache;
+  }
   /* How long this wave should take: its longest spawn run plus that kind's walk down the road.
      The clock's long hand is an estimate, not a timer the simulation reads back. */
   function waveDuration(st) {
     var written = cfg.waves.length, index = st.wave | 0;
-    var base = cfg.waves[index < written ? index : index % written];
-    if (!base) return 30;
+    var groups = TD.waveGroups(st, index);
+    if (!groups.length) return 30;
     var n = index < written ? 0 : index + 1 - written;
     var spdMul = n > 0 ? 1 + cfg.endless.speed * n : 1;
-    var len = pathLength(), longest = 0, i;
-    for (i = 0; i < base.groups.length; i++) {
-      var g = base.groups[i], def = cfg.enemies[g.enemy];
+    var groundLen = pathLength(), longest = 0, i;
+    for (i = 0; i < groups.length; i++) {
+      var g = groups[i], def = cfg.enemies[g.enemy];
       if (!def || !def.speed) continue;
+      var len = def.fly ? airPathLength() : groundLen;
       var t = (g.delay || 0) + Math.max(0, (g.count || 1) - 1) * (g.gap || 0) + len / (def.speed * spdMul);
       if (t > longest) longest = t;
     }
@@ -640,7 +651,7 @@
       ["boss1", "boss2", "boss3"].forEach(function (id) {
         if (cfg.enemies[id] && cfg.enemies[id].speed < bossSpeed) bossSpeed = cfg.enemies[id].speed;
       });
-      if (isFinite(bossSpeed)) longest = Math.max(longest, len / (bossSpeed * spdMul) + 1);
+      if (isFinite(bossSpeed)) longest = Math.max(longest, groundLen / (bossSpeed * spdMul) + 1);
     }
     return Math.max(8, longest + 2);
   }
@@ -681,11 +692,54 @@
     return at ? levelOf(towerDef(at.id), at.level).range : 0;
   }
 
+  var sparrowWaveCache = null;
+  function firstSparrowWave() {
+    if (sparrowWaveCache !== null) return sparrowWaveCache;
+    sparrowWaveCache = -1;
+    for (var wi = 0; wi < cfg.waves.length; wi++) {
+      var groups = cfg.waves[wi].groups || [];
+      for (var gi = 0; gi < groups.length; gi++) {
+        if (groups[gi].enemy === "sparrow") { sparrowWaveCache = wi; return wi; }
+      }
+    }
+    return -1;
+  }
+
+  function drawAirRoute(g) {
+    var map = cfg.maps.floor, segs = map && map.air;
+    if (!segs || firstSparrowWave() < 0 || play.state.wave < firstSparrowWave() - 1) return;
+    var cells = [], i, j;
+    for (i = 0; i < segs.length; i++) {
+      var s = segs[i], dx = s[2] === s[0] ? 0 : (s[2] > s[0] ? 1 : -1);
+      var dy = s[3] === s[1] ? 0 : (s[3] > s[1] ? 1 : -1);
+      var n = Math.max(Math.abs(s[2] - s[0]), Math.abs(s[3] - s[1]));
+      for (j = 0; j <= n; j++) {
+        var cell = [s[0] + dx * j, s[1] + dy * j];
+        if (cells.length) {
+          var last = cells[cells.length - 1];
+          if (last[0] === cell[0] && last[1] === cell[1]) continue;
+        }
+        cells.push(cell);
+      }
+    }
+    var carry = 0;
+    for (i = 1; i < cells.length; i++) {
+      var x0 = cells[i - 1][0] * TS + TS / 2, y0 = PY + cells[i - 1][1] * TS + TS / 2;
+      var x1 = cells[i][0] * TS + TS / 2, y1 = PY + cells[i][1] * TS + TS / 2;
+      var dx2 = x1 - x0, dy2 = y1 - y0, len = Math.sqrt(dx2 * dx2 + dy2 * dy2);
+      var at = carry ? 3.5 - carry : 0;
+      for (; at <= len; at += 3.5) g.pixel(Math.round(x0 + dx2 * at / len), Math.round(y0 + dy2 * at / len), 1);
+      carry = len - (at - 3.5);
+      if (carry < 0 || carry >= 3.5) carry = 0;
+    }
+  }
+
   function drawPlay(g) {
     if (!play.state) { CW.drawTitleBackdrop(g); return; }
     var st = play.state, info = TD.waveInfo(st), i;
     g.clear(g.INK);
     g.sprite(ART.floor(st.mapId), 0, PY);
+    drawAirRoute(g);
 
     /* the selected slot and the range it would cover, under the actors */
     for (i = 0; i < pulses.length; i++) {
@@ -703,7 +757,28 @@
     /* A small brass charge indicator sits just below the clock's rim. */
     g.circle(104, 75, 2, st.rewindReady ? 2 : 0, true);
 
-    /* enemies and towers, sorted by the foot line so nothing floats over what is in front */
+    function drawEnemy(en, x, foot) {
+      var edef = cfg.enemies[en.id];
+      var frame = Math.floor(st.time * 6 + en.uid) % 4;
+      ART.enemy(g, en.id, frame, x, foot, {
+        flash: en.hitFlash > 0,
+        slow: en.slowFor > 0
+      });
+      if (edef.boss) {
+        var bw = 18, bx = Math.round(x - bw / 2), by = Math.round(foot - 30);
+        if (en.hp < en.maxHp) {
+          g.rect(bx, by, bw, 2, 0);
+          g.rect(bx, by, Math.max(1, Math.round(bw * en.hp / en.maxHp)), 2, 3);
+        }
+      } else if (en.hp < en.maxHp) {
+        var w2 = 10, x2 = Math.round(x - w2 / 2), y2 = Math.round(foot - 15);
+        g.rect(x2, y2, w2, 2, 0);
+        g.rect(x2, y2, Math.max(1, Math.round(w2 * en.hp / en.maxHp)), 2, 3);
+      }
+      if (en.stunFor > 0) g.dither(Math.round(x) - 4, Math.round(foot) - 2, 9, 2, 2, 2);
+    }
+
+    /* Walkers and towers share the ground's foot-line; fliers are composited above them. */
     var list = [];
     for (i = 0; i < st.towers.length; i++) {
       var tw = st.towers[i], tp = slotPoint(tw.slot);
@@ -711,7 +786,7 @@
     }
     for (i = 0; i < st.enemies.length; i++) {
       var e = st.enemies[i];
-      if (e.dead) continue;
+      if (e.dead || e.fly) continue;
       list.push({ y: e.y, enemy: e, x: e.x, foot: e.y });
     }
     list.sort(function (a, b) { return a.y - b.y; });
@@ -721,25 +796,15 @@
         var t2 = it.tower;
         ART.tower(g, t2.id, t2.level, Math.floor(st.time * 4 + t2.slot), it.x, it.foot, { dim: t2.disabledFor > 0 });
       } else {
-        var en = it.enemy, edef = cfg.enemies[en.id];
-        var frame = Math.floor(st.time * 6 + en.uid) % 4;
-        ART.enemy(g, en.id, frame, it.x, it.foot, {
-          flash: en.hitFlash > 0,
-          slow: en.slowFor > 0
-        });
-        if (edef.boss) {
-          var bw = 18, bx = Math.round(it.x - bw / 2), by = Math.round(it.foot - 30);
-          if (en.hp < en.maxHp) {
-            g.rect(bx, by, bw, 2, 0);
-            g.rect(bx, by, Math.max(1, Math.round(bw * en.hp / en.maxHp)), 2, 3);
-          }
-        } else if (en.hp < en.maxHp) {
-          var w2 = 10, x2 = Math.round(it.x - w2 / 2), y2 = Math.round(it.foot - 15);
-          g.rect(x2, y2, w2, 2, 0);
-          g.rect(x2, y2, Math.max(1, Math.round(w2 * en.hp / en.maxHp)), 2, 3);
-        }
-        if (en.stunFor > 0) g.dither(Math.round(it.x) - 4, Math.round(it.foot) - 2, 9, 2, 2, 2);
+        drawEnemy(it.enemy, it.x, it.foot);
       }
+    }
+    for (i = 0; i < st.enemies.length; i++) {
+      var flier = st.enemies[i];
+      if (flier.dead || !flier.fly) continue;
+      /* A single dark row reads as a small floor shadow, three pixels below flight. */
+      for (var shx = -2; shx <= 2; shx++) g.pixel(Math.round(flier.x) + shx, Math.round(flier.y) + 3, 0);
+      drawEnemy(flier, flier.x, flier.y);
     }
 
     for (i = 0; i < st.shots.length; i++) {
