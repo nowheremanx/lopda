@@ -141,24 +141,43 @@ var CLOCK_ART = (function () {
     disc(b, cx, cy, 1, 0);
     put(b, cx, cy, 3);
   }
+  function drawTowerGear(b, cx, cy, r, phase) {
+    /* Six broad square teeth stay legible at handheld scale; the face is brighter than its mount. */
+    for (var i = 0; i < 6; i++) {
+      var a = phase + i * Math.PI / 3, ca = Math.cos(a), sa = Math.sin(a);
+      for (var depth = 0; depth < 2; depth++) for (var side = -1; side <= 1; side++) {
+        put(b, cx + ca * (r + depth) - sa * side, cy + sa * (r + depth) + ca * side, 0);
+      }
+    }
+    disc(b, cx, cy, r, 0);
+    disc(b, cx, cy, r - 1, 2);
+    disc(b, cx, cy, Math.max(1, r - 3), 2);
+    disc(b, cx, cy, 2, 1);
+    for (i = 0; i < 4; i++) {
+      a = phase + i * Math.PI / 2;
+      line(b, cx + Math.cos(a) * 1.5, cy + Math.sin(a) * 1.5,
+        cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3), 1);
+    }
+    put(b, cx, cy, 3);
+  }
 
   /* ------------------------------------------------------------------ towers */
   var gearFrames = [];
   gearFrames[0] = framesOf(20, 22, 4, function (b, f) {
     pedestal(b, 20, 22, false);
-    drawGear(b, 10, 9, 6, f * Math.PI / 4, false);
+    drawTowerGear(b, 10, 9, 6, f * Math.PI / 4);
   });
   gearFrames[1] = framesOf(22, 24, 4, function (b, f) {
     pedestal(b, 22, 24, true);
-    drawGear(b, 8, 10, 7, f * Math.PI / 4, false);
-    drawGear(b, 17, 7, 4, -f * Math.PI / 4 + 0.3, false);
+    drawTowerGear(b, 8, 10, 7, f * Math.PI / 4);
+    drawTowerGear(b, 17, 7, 4, -f * Math.PI / 4 + 0.3);
     thick(b, 12, 12, 15, 10, 1, 2);
   });
   gearFrames[2] = framesOf(24, 26, 4, function (b, f) {
     pedestal(b, 24, 26, true);
-    drawGear(b, 11, 11, 8, f * Math.PI / 4, false);
-    drawGear(b, 19, 7, 4, -f * Math.PI / 4, false);
-    drawGear(b, 4, 17, 3, f * Math.PI / 4 + 0.4, false);
+    drawTowerGear(b, 11, 11, 8, f * Math.PI / 4);
+    drawTowerGear(b, 19, 7, 4, -f * Math.PI / 4);
+    drawTowerGear(b, 4, 17, 3, f * Math.PI / 4 + 0.4);
     thick(b, 15, 13, 17, 11, 1, 2);
     thick(b, 6, 15, 8, 13, 1, 2);
   });
@@ -166,112 +185,118 @@ var CLOCK_ART = (function () {
   var steamFrames = [];
   steamFrames[0] = framesOf(20, 22, 2, function (b, f) {
     pedestal(b, 20, 22, false);
-    disc(b, 8, 11, 6, 0);
-    disc(b, 8, 11, 5, 1);
-    disc(b, 7, 10, 2, 2);
-    rect(b, 5, 6, 2, 5, 0); rect(b, 6, 6, 1, 4, 1);
-    thick(b, 10, 10, 16, 6, 0, 3);
-    thick(b, 10, 10, 16, 6, 1, 1);
-    outline(b, 14, 4, 4, 4, 0); put(b, 15, 5, 2); put(b, 16, 5, 3);
-    ring(b, 6, 13, 2, 0); put(b, 6, 13, 2);
-    line(b, 6, 13, 6 + (f ? 1 : -1), 12, 0);
-    rect(b, 2, 15, 2, 2, 0); rect(b, 17, 15, 2, 2, 2);
+    /* A tall flue and short side barrel keep the steam silhouette apart from the wheel. */
+    outline(b, 5, 7, 10, 10, 0);
+    rect(b, 6, 8, 8, 7, 1);
+    rect(b, 8, 9, 2, 4, 2);
+    rect(b, 5, 3, 5, 6, 0); rect(b, 6, 4, 3, 5, 1);
+    rect(b, 4, 2, 7, 2, 0); rect(b, 5, 2, 5, 1, 2);
+    outline(b, 13, 9, 6, 4, 0);
+    rect(b, 14, 10, 4, 2, 1); put(b, 17, 10, 3);
+    rect(b, 9, 6, 2, 2, 2);
+    put(b, f ? 11 : 12, 5, 3);
   });
   steamFrames[1] = framesOf(22, 24, 2, function (b, f) {
     pedestal(b, 22, 24, true);
-    disc(b, 9, 13, 7, 0);
-    disc(b, 9, 13, 6, 1);
-    disc(b, 8, 12, 3, 2);
-    rect(b, 5, 6, 2, 6, 0); rect(b, 6, 6, 1, 5, 1);
-    thick(b, 12, 11, 19, 5, 0, 3);
-    thick(b, 12, 11, 19, 5, 1, 1);
-    outline(b, 17, 3, 4, 4, 0); put(b, 18, 4, 2); put(b, 19, 4, 3);
-    thick(b, 15, 16, 20, 12, 0, 2);
-    ring(b, 7, 15, 2, 0); put(b, 7, 15, 2);
-    line(b, 7, 15, 7 + (f ? 1 : -1), 14, 0);
+    outline(b, 5, 7, 11, 11, 0);
+    rect(b, 6, 8, 9, 9, 1);
+    rect(b, 8, 10, 3, 4, 2);
+    rect(b, 5, 2, 5, 7, 0); rect(b, 6, 3, 3, 6, 1);
+    rect(b, 4, 1, 7, 2, 0); rect(b, 5, 1, 5, 1, 2);
+    outline(b, 15, 9, 6, 4, 0);
+    rect(b, 16, 10, 4, 2, 1); put(b, 19, 10, 3);
+    rect(b, 10, 5, 2, 2, 2);
+    outline(b, 12, 14, 3, 3, 0); put(b, 13, 15, f ? 3 : 2);
   });
   steamFrames[2] = framesOf(24, 26, 2, function (b, f) {
     pedestal(b, 24, 26, true);
-    disc(b, 10, 14, 8, 0);
-    disc(b, 10, 14, 7, 1);
-    disc(b, 9, 13, 3, 2);
-    rect(b, 5, 5, 3, 8, 0); rect(b, 6, 5, 2, 7, 1);
-    thick(b, 13, 12, 21, 5, 0, 3);
-    thick(b, 13, 12, 21, 5, 1, 1);
-    thick(b, 15, 17, 22, 11, 0, 2);
-    outline(b, 19, 2, 4, 4, 0); put(b, 20, 3, 2); put(b, 21, 3, 3);
-    ring(b, 8, 16, 2, 0); put(b, 8, 16, 2);
-    line(b, 8, 16, 8 + (f ? 1 : -1), 15, 0);
-    rect(b, 2, 18, 2, 2, 0); rect(b, 20, 18, 2, 2, 2);
+    outline(b, 5, 7, 13, 12, 0);
+    rect(b, 6, 8, 11, 10, 1);
+    rect(b, 8, 10, 3, 5, 2);
+    rect(b, 5, 1, 5, 9, 0); rect(b, 6, 2, 3, 7, 1);
+    rect(b, 4, 0, 7, 2, 0); rect(b, 5, 0, 5, 1, 2);
+    outline(b, 17, 8, 6, 5, 0);
+    rect(b, 18, 9, 4, 3, 1); put(b, 21, 9, 3);
+    rect(b, 11, 5, 2, 2, 2);
+    outline(b, 14, 14, 3, 4, 0); rect(b, 15, 15, 1, 2, f ? 3 : 2);
   });
 
   var pendulumFrames = [];
   pendulumFrames[0] = framesOf(20, 22, 4, function (b, f) {
     pedestal(b, 20, 22, false);
-    outline(b, 3, 3, 14, 4, 0); rect(b, 4, 4, 12, 2, 1);
-    rect(b, 3, 6, 2, 9, 0); rect(b, 4, 6, 1, 9, 1);
-    rect(b, 15, 6, 2, 9, 0); rect(b, 16, 6, 1, 9, 1);
-    var a = (f - 1.5) * 0.22, px = 10 + Math.sin(a) * 8, py = 5 + Math.cos(a) * 8;
-    line(b, 10, 5, px, py, 0);
+    thick(b, 10, 0, 2, 15, 0, 3);
+    thick(b, 10, 0, 18, 15, 0, 3);
+    line(b, 8, 6, 10, 4, 2); line(b, 10, 4, 12, 6, 2);
+    rect(b, 2, 14, 3, 2, 0); rect(b, 15, 14, 3, 2, 0);
+    var a = (f - 1.5) * 0.42, px = 10 + Math.sin(a) * 7, py = 1 + Math.cos(a) * 10;
+    disc(b, 10, 1, 1, 0); put(b, 10, 1, 3);
+    line(b, 10, 1, px, py, 0);
     disc(b, px, py, 3, 0); disc(b, px, py, 2, f & 1 ? 3 : 2); put(b, px, py, 0);
-    dither(b, 8, 16, 5, 4, 0, 1);
   });
   pendulumFrames[1] = framesOf(22, 24, 4, function (b, f) {
     pedestal(b, 22, 24, true);
-    outline(b, 3, 2, 16, 4, 0); rect(b, 4, 3, 14, 2, 1);
-    rect(b, 3, 5, 2, 12, 0); rect(b, 4, 5, 1, 12, 1);
-    rect(b, 17, 5, 2, 12, 0); rect(b, 18, 5, 1, 12, 1);
-    var a = (f - 1.5) * 0.2, px = 11 + Math.sin(a) * 10, py = 4 + Math.cos(a) * 10;
-    line(b, 11, 4, px, py, 0);
+    thick(b, 11, 0, 2, 17, 0, 3);
+    thick(b, 11, 0, 20, 17, 0, 3);
+    line(b, 7, 7, 11, 4, 2); line(b, 11, 4, 15, 7, 2);
+    rect(b, 2, 16, 4, 2, 0); rect(b, 16, 16, 4, 2, 0);
+    var a = (f - 1.5) * 0.38, px = 11 + Math.sin(a) * 8, py = 1 + Math.cos(a) * 11;
+    disc(b, 11, 1, 1, 0); put(b, 11, 1, 3);
+    line(b, 11, 1, px, py, 0);
     disc(b, px, py, 4, 0); disc(b, px, py, 3, 2); disc(b, px, py, 1, 1); put(b, px - 1, py - 1, 3);
-    dither(b, 8, 18, 6, 4, 0, 1);
-    put(b, 11, 2, 3);
+    line(b, 7, 5, 5, 10, 1); line(b, 5, 10, 6, 12, 0);
+    disc(b, 6, 13, 2, 0); disc(b, 6, 13, 1, f & 1 ? 3 : 2);
   });
   pendulumFrames[2] = framesOf(24, 26, 4, function (b, f) {
     pedestal(b, 24, 26, true);
-    outline(b, 3, 2, 18, 4, 0); rect(b, 4, 3, 16, 2, 1);
-    rect(b, 3, 5, 2, 14, 0); rect(b, 4, 5, 1, 14, 1);
-    rect(b, 19, 5, 2, 14, 0); rect(b, 20, 5, 1, 14, 1);
-    var a = (f - 1.5) * 0.18, px = 12 + Math.sin(a) * 12, py = 4 + Math.cos(a) * 12;
-    line(b, 12, 4, px, py, 0);
+    thick(b, 12, 0, 2, 19, 0, 3);
+    thick(b, 12, 0, 22, 19, 0, 3);
+    line(b, 7, 7, 12, 4, 2); line(b, 12, 4, 17, 7, 2);
+    rect(b, 2, 18, 4, 2, 0); rect(b, 18, 18, 4, 2, 0);
+    var a = (f - 1.5) * 0.34, px = 12 + Math.sin(a) * 9, py = 1 + Math.cos(a) * 12;
+    disc(b, 12, 1, 1, 0); put(b, 12, 1, 3);
+    line(b, 12, 1, px, py, 0);
     disc(b, px, py, 4, 0); disc(b, px, py, 3, 2); disc(b, px, py, 1, 1); put(b, px - 1, py - 1, 3);
-    var sx = 12 - Math.sin(a) * 5, sy = 4 + Math.cos(a) * 5;
-    line(b, 12, 4, sx, sy, 1); disc(b, sx, sy, 2, 0); disc(b, sx, sy, 1, 1);
-    dither(b, 9, 20, 6, 4, 0, 1);
-    put(b, 12, 2, 3); put(b, 11, 2, 1);
+    line(b, 8, 5, 6, 11, 1); line(b, 6, 11, 7, 13, 0);
+    disc(b, 7, 14, 2, 0); disc(b, 7, 14, 1, f & 1 ? 3 : 2);
+    line(b, 16, 5, 18, 11, 1); line(b, 18, 11, 17, 13, 0);
+    disc(b, 17, 14, 2, 0); disc(b, 17, 14, 1, f & 1 ? 2 : 3);
   });
 
   var boltFrames = [];
   boltFrames[0] = framesOf(20, 22, 2, function (b, f) {
     pedestal(b, 20, 22, false);
-    rect(b, 9, 7, 2, 9, 0); rect(b, 10, 8, 1, 8, 1);
-    line(b, 10, 7, 2, 4, 0); line(b, 10, 6, 18, 3, 0);
-    line(b, 10, 7, 2, 5, 1); line(b, 10, 6, 18, 4, 1);
-    line(b, 2, 4, 18, 3, f ? 0 : 2); line(b, 10, 7, 10, f ? 2 : 4, 3);
-    rect(b, 8, 15, 4, 2, 1); put(b, 9, 15, 2);
-    for (var i = 0; i < 3; i++) put(b, 10, 3 + i, 0);
+    outline(b, 8, 11, 4, 5, 0); rect(b, 9, 12, 2, 3, 1);
+    thick(b, 1, 5, 5, 3, 0, 2); thick(b, 5, 3, 10, 5, 0, 2);
+    thick(b, 10, 5, 14, 3, 0, 2); thick(b, 14, 3, 19, 5, 0, 2);
+    line(b, 1, 5, 10, 9, 2); line(b, 19, 5, 10, 9, 2);
+    rect(b, 1, 8, 18, 3, 0); rect(b, 2, 9, 16, 1, 1);
+    rect(b, 7, 9, 10, 1, 2);
+    line(b, 16, 7, 19, 9, 0); line(b, 19, 9, 16, 11, 0);
+    line(b, 4, 7, 7, 9, 2); line(b, 4, 11, 7, 9, 2);
+    if (f) put(b, 10, 7, 3);
   });
   boltFrames[1] = framesOf(22, 24, 2, function (b, f) {
     pedestal(b, 22, 24, true);
-    rect(b, 10, 8, 2, 10, 0); rect(b, 11, 9, 1, 9, 1);
-    line(b, 11, 8, 2, 4, 0); line(b, 11, 7, 20, 3, 0);
-    line(b, 11, 8, 2, 5, 1); line(b, 11, 7, 20, 4, 1);
-    line(b, 2, 4, 20, 3, f ? 0 : 2); line(b, 11, 8, 11, f ? 2 : 4, 3);
-    line(b, 2, 5, 20, 4, 1);
-    rect(b, 8, 17, 6, 2, 1); rect(b, 9, 17, 4, 1, 2);
-    for (var i = 0; i < 3; i++) put(b, 11, 3 + i, 0);
+    outline(b, 9, 13, 4, 5, 0); rect(b, 10, 14, 2, 3, 1);
+    thick(b, 1, 6, 6, 3, 0, 2); thick(b, 6, 3, 11, 6, 0, 2);
+    thick(b, 11, 6, 16, 3, 0, 2); thick(b, 16, 3, 20, 6, 0, 2);
+    line(b, 1, 6, 11, 10, 2); line(b, 20, 6, 11, 10, 2);
+    rect(b, 1, 9, 20, 3, 0); rect(b, 2, 10, 18, 1, 1);
+    rect(b, 7, 10, 11, 1, 2); rect(b, 3, 8, 6, 1, f ? 2 : 1);
+    line(b, 18, 8, 21, 10, 0); line(b, 21, 10, 18, 12, 0);
+    line(b, 4, 8, 7, 10, 2); line(b, 4, 12, 7, 10, 2);
   });
   boltFrames[2] = framesOf(24, 26, 2, function (b, f) {
     pedestal(b, 24, 26, true);
-    rect(b, 11, 8, 2, 12, 0); rect(b, 12, 9, 1, 11, 1);
-    line(b, 12, 7, 2, 3, 0); line(b, 12, 7, 22, 3, 0);
-    line(b, 12, 8, 2, 4, 1); line(b, 12, 8, 22, 4, 1);
-    line(b, 2, 3, 22, 3, f ? 0 : 2);
-    line(b, 12, 8, 12, f ? 2 : 5, 3);
-    disc(b, 6, 20, 3, 0); disc(b, 6, 20, 2, 1); put(b, 6, 20, 2);
-    line(b, 9, 18, 6, 20, 1); line(b, 12, 20, 18, 20, 0);
-    for (var i = 0; i < 3; i++) put(b, 12, 3 + i, 0);
-    put(b, 4, 18, 3); put(b, 20, 18, 3);
+    outline(b, 10, 15, 4, 5, 0); rect(b, 11, 16, 2, 3, 1);
+    thick(b, 1, 7, 6, 3, 0, 2); thick(b, 6, 3, 12, 7, 0, 2);
+    thick(b, 12, 7, 18, 3, 0, 2); thick(b, 18, 3, 23, 7, 0, 2);
+    line(b, 1, 7, 12, 11, 2); line(b, 23, 7, 12, 11, 2);
+    rect(b, 1, 10, 22, 3, 0); rect(b, 2, 11, 20, 1, 1);
+    rect(b, 6, 11, 15, 1, 2); rect(b, 3, 9, 7, 1, f ? 2 : 1);
+    rect(b, 4, 13, 7, 1, f ? 1 : 2);
+    line(b, 21, 9, 23, 11, 0); line(b, 23, 11, 21, 13, 0);
+    line(b, 4, 9, 7, 11, 2); line(b, 4, 13, 7, 11, 2);
   });
 
   var towers = {
@@ -493,6 +518,39 @@ var CLOCK_ART = (function () {
     }
   };
 
+  function addEnemyReadability(entry) {
+    entry.frames = entry.frames.map(function (rows) {
+      var grid = rows.map(function (row) { return row.split(""); });
+      var w = grid[0].length, top = -1, bottom = -1, left = w, right = -1;
+      for (var y = 0; y < grid.length; y++) for (var x = 0; x < w; x++) {
+        if (grid[y][x] !== "0") continue;
+        if (top < 0) top = y;
+        bottom = y;
+      }
+      if (top >= 0) {
+        for (var tx = 0; tx < w; tx++) if (grid[top][tx] === "0") { left = Math.min(left, tx); right = Math.max(right, tx); }
+        /* A tiny glint survives against the dark floor while the ink body reads on the road. */
+        if (left > 0 && grid[top][left - 1] === ".") grid[top][left - 1] = "3";
+        else if (right + 1 < w && grid[top][right + 1] === ".") grid[top][right + 1] = "3";
+
+        var footLeft = w, footRight = -1;
+        for (var bx = 0; bx < w; bx++) if (grid[bottom][bx] === "0") {
+          footLeft = Math.min(footLeft, bx); footRight = Math.max(footRight, bx);
+        }
+        if (bottom + 1 < grid.length) {
+          if (footLeft > 0 && grid[bottom + 1][footLeft - 1] === ".") grid[bottom + 1][footLeft - 1] = "1";
+          if (footRight + 1 < w && grid[bottom + 1][footRight + 1] === ".") grid[bottom + 1][footRight + 1] = "1";
+        } else {
+          /* A dark foot edge reads as a ground shadow without changing the frame or anchor. */
+          if (grid[bottom][footLeft] === "0") grid[bottom][footLeft] = "1";
+          if (grid[bottom][footRight] === "0") grid[bottom][footRight] = "1";
+        }
+      }
+      return grid.map(function (row) { return row.join(""); });
+    });
+  }
+  Object.keys(enemies).forEach(function (kind) { addEnemyReadability(enemies[kind]); });
+
   /* bosses: large, built from the same raster kit so their frames stay exact */
   function boss1Frame(b, f) {
     var bob = f ? 1 : 0;
@@ -663,20 +721,20 @@ var CLOCK_ART = (function () {
     cells.forEach(function (p) { inside[p[0] + "," + p[1]] = true; });
     slots.forEach(function (s) { slot[s[0] + "," + s[1]] = true; });
 
-    /* dark oak boards */
+    /* Keep the field quiet so the road and towers own the contrast. */
     px.fill(1);
-    for (var ry = 0; ry < h; ry += 16) {
-      rect(b, 0, ry, w, 1, 0);
-      for (var rx = ((ry / 16) & 1) ? 8 : 0; rx < w; rx += 32) rect(b, rx, ry + 1, 1, 15, 0);
-      for (var gx = 3; gx < w; gx += 11) {
-        var gy = ry + 3 + Math.floor(hash(gx, ry, 3) * 10);
-        if (b.px[gy * w + gx] === 1) put(b, gx, gy, 0);
-      }
-    }
-    /* a few worn brass studs in empty cells */
+    /* Broken mortar marks skip road and build cells, rather than forming a busy board grid. */
     for (var r = 0; r < h / 16; r++) for (var c = 0; c < w / 16; c++) {
       if (inside[c + "," + r] || slot[c + "," + r]) continue;
-      if (Math.floor(hash(c, r, 9) * 5) !== 0) continue;
+      var mx = c * 16, my = r * 16;
+      if ((c * 5 + r * 3) % 7 === 0) rect(b, mx + 3, my + 1, 5, 1, 0);
+      if ((c * 2 + r) % 13 === 0) rect(b, mx + 10, my + 15, 3, 1, 0);
+      if (hash(c, r, 3) < 0.04) put(b, mx + 4 + Math.floor(hash(c, r, 4) * 8), my + 5 + Math.floor(hash(c, r, 5) * 7), 0);
+    }
+    /* Occasional worn brass flecks, only in empty cells. */
+    for (var r = 0; r < h / 16; r++) for (var c = 0; c < w / 16; c++) {
+      if (inside[c + "," + r] || slot[c + "," + r]) continue;
+      if (Math.floor(hash(c, r, 9) * 17) !== 0) continue;
       put(b, c * 16 + 5, r * 16 + 12, 2);
       put(b, c * 16 + 6, r * 16 + 12, 1);
     }
@@ -748,9 +806,9 @@ var CLOCK_ART = (function () {
       disc(b, cx, cy, 6, 0);
       disc(b, cx, cy, 5, 2);
       disc(b, cx, cy, 3, 1);
-      ring(b, cx, cy, 4, 3);
-      put(b, cx - 5, cy, 3); put(b, cx + 5, cy, 3);
-      put(b, cx, cy - 5, 3); put(b, cx, cy + 5, 3);
+      ring(b, cx, cy, 4, 2);
+      put(b, cx - 5, cy, 2); put(b, cx + 5, cy, 2);
+      put(b, cx, cy - 5, 2); put(b, cx, cy + 5, 2);
       put(b, cx, cy, 0);
     });
 
