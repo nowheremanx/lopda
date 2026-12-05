@@ -67,7 +67,7 @@ var CLOCK_CONFIG = {
   enemies: {
     soldier: { name: { zh: "发条兵", en: "Soldier" }, hp: 28, speed: 13, bounty: 3, armor: 0, art: "soldier", size: 6 },
     spring: { name: { zh: "弹簧腿", en: "Springer" }, hp: 16, speed: 30, bounty: 2, armor: 0, art: "spring", size: 5 },
-    tin: { name: { zh: "铁皮兵", en: "Tin" }, hp: 68, speed: 9, bounty: 6, armor: 6, splashResist: 0.85, art: "tin", size: 7 },
+    tin: { name: { zh: "铁皮兵", en: "Tin" }, hp: 68, speed: 9, bounty: 6, armor: 6, splashResist: 0.92, art: "tin", size: 7 },
     twin: {
       name: { zh: "双子兵", en: "Twin" }, hp: 40, speed: 12, bounty: 4, armor: 0, art: "twin", size: 6,
       split: { enemy: "twinling", count: 2 }
@@ -77,19 +77,18 @@ var CLOCK_CONFIG = {
       name: { zh: "上油工", en: "Oiler" }, hp: 48, speed: 10, bounty: 5, armor: 0, art: "oiler", size: 6,
       heal: { every: 2, radius: 24, amount: 3 }
     },
-    /* boss1: 175 raw is deliberately small but plated. At wave 5 (hp x1.15) it
-       has 201 raw, but a level-3 steam shell does (45-6)*0.1 = 3.9, so it soaks
-       about 52 shells — roughly 800-2300 "effective" points depending on the
-       tower — and still takes ~45 s to bring down or reach the clock. Bolts are
-       its answer; steam alone is not. */
+    /* boss1's 80 raw is plating, not a paper boss: at wave 5 (hp x1.15) it is
+       92 raw, and a level-3 steam shell does (45-6)*0.1 = 3.9, so it takes ~24
+       shells — the same as ~1060 unmitigated points. It holds the field for
+       25-37 s; gears and bolts bring it down faster. */
     boss1: {
       name: { zh: "铜铃巨像", en: "Bell Colossus" }, hp: 80, speed: 16, bounty: 45, armor: 6, slowResist: 0.6, splashResist: 0.9, art: "boss1", size: 12,
       boss: true, ability: { kind: "stun", every: 6, radius: 32, for: 1 }
     },
-    /* boss2: 300 raw at wave 10 (hp x3.0), armor 10 and 90% splash resistance.
-       A level-3 steam hit does (45-10)*0.1 = 3.5, while a level-3 bolt does
-       32-8 = 24 and pierces. That split is the fight: the balanced camp leaks
-       it, the expert's bolts put it down. */
+    /* boss2: 300 raw at wave 10 (hp x3.0 = 900). A level-3 bolt does
+       32-(10-2) = 24, i.e. the same as a 1200-HP target, while a level-3 steam
+       hit does (45-10)*0.1 = 3.5. That split is the fight: the balanced camp
+       leaks it, the expert's bolts put it down. */
     boss2: {
       name: { zh: "齿轮巨像", en: "Gear Colossus" }, hp: 300, speed: 16, bounty: 90, armor: 10, slowResist: 0.6, splashResist: 0.9, art: "boss2", size: 14,
       boss: true, ability: { kind: "disable", every: 8, radius: 48, for: 1.5 },
