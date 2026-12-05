@@ -85,6 +85,7 @@
     var q = list.slice(), again = {}, done = 0;
     return {
       current: function () { return q[0] || null; },
+      peek: function (i) { return q[i] || null; },
       left: function () { return q.length; },
       done: function () { return done; },
       answer: function (known) {
