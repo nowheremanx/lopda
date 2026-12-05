@@ -1,0 +1,232 @@
+{
+  "id": "u2-2",
+  "unit": 2,
+  "title": {
+    "zh": "公交",
+    "en": "The bus"
+  },
+  "scene": "bus",
+  "cast": {
+    "driver": {
+      "zh": "司机",
+      "en": "Driver"
+    },
+    "announcement": {
+      "zh": "报站广播",
+      "en": "Announcement"
+    },
+    "rider": {
+      "zh": "乘客",
+      "en": "Passenger"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "en": "Does this bus go to the museum?",
+      "zh": "这趟车到博物馆吗？",
+      "wrong": [
+        {
+          "en": "Does this bus go to sleep?",
+          "oops": {
+            "who": "rider",
+            "en": "Sleep? This is a bus!",
+            "zh": "睡觉？这是公交车！"
+          }
+        }
+      ]
+    },
+    {
+      "who": "driver",
+      "en": "Yeah. Tap there.",
+      "zh": "到。在那儿刷。",
+      "act": "tap"
+    },
+    {
+      "who": "you",
+      "en": "How many stops is it?",
+      "zh": "有几站？",
+      "gap": [
+        "stops"
+      ],
+      "wrong": [
+        {
+          "en": "How many stops are you?",
+          "oops": {
+            "who": "rider",
+            "en": "Me? I'm a passenger!",
+            "zh": "我？我是乘客！"
+          }
+        }
+      ]
+    },
+    {
+      "who": "driver",
+      "en": "Six.",
+      "zh": "六站。"
+    },
+    {
+      "who": "you",
+      "en": "I'll sit down.",
+      "zh": "我坐下。",
+      "pick": "sit",
+      "value": "seat",
+      "alts": [
+        {
+          "en": "I'll stand, thanks.",
+          "zh": "我站着，谢谢。",
+          "value": "stand"
+        }
+      ],
+      "wrong": [
+        {
+          "en": "I'll sleep here.",
+          "oops": {
+            "who": "rider",
+            "en": "Not on this bus!",
+            "zh": "别在公交车上睡觉！"
+          }
+        }
+      ]
+    },
+    {
+      "who": "announcement",
+      "en": "Next stop: Museum of Natural History.",
+      "zh": "下一站：自然历史博物馆。"
+    },
+    {
+      "who": "you",
+      "en": "This is my stop.",
+      "zh": "我到了。",
+      "wrong": [
+        {
+          "en": "This is my house.",
+          "oops": {
+            "who": "rider",
+            "en": "Your house? This is a museum!",
+            "zh": "你家？这是博物馆！"
+          }
+        }
+      ]
+    },
+    {
+      "who": "you",
+      "en": "I'll press the button.",
+      "zh": "我按一下按钮。",
+      "act": "ding",
+      "wrong": [
+        {
+          "en": "I'll press the driver.",
+          "oops": {
+            "who": "rider",
+            "en": "Press the button, not the driver!",
+            "zh": "按按钮，不是按司机！"
+          }
+        }
+      ]
+    },
+    {
+      "who": "announcement",
+      "en": "Stop requested. Use the back door.",
+      "zh": "已按铃。请从后门下车。",
+      "act": "door"
+    },
+    {
+      "who": "you",
+      "en": "Thank you!",
+      "zh": "谢谢！",
+      "wrong": [
+        {
+          "en": "I'll stay here.",
+          "oops": {
+            "who": "rider",
+            "en": "But this is the museum!",
+            "zh": "可博物馆已经到了！"
+          }
+        }
+      ]
+    }
+  ],
+  "phrases": [
+    {
+      "en": "Does this bus go to ...?",
+      "zh": "这趟车到……吗？",
+      "line": 0
+    },
+    {
+      "en": "How many stops is it?",
+      "zh": "有几站？",
+      "line": 2
+    },
+    {
+      "en": "This is my stop.",
+      "zh": "我到了。",
+      "line": 6
+    },
+    {
+      "en": "Thank you!",
+      "zh": "谢谢！",
+      "line": 9
+    }
+  ],
+  "teach": [
+    {
+      "en": "bus",
+      "zh": "公交车"
+    },
+    {
+      "en": "stop",
+      "zh": "车站"
+    },
+    {
+      "en": "next stop",
+      "zh": "下一站"
+    },
+    {
+      "en": "museum",
+      "zh": "博物馆"
+    },
+    {
+      "en": "press",
+      "zh": "按"
+    },
+    {
+      "en": "back door",
+      "zh": "后门"
+    }
+  ],
+  "tip": {
+    "zh": "纽约公交不会有人报「你到站了」：听车上的报站广播，要下车就按扶手上的按钮，或拉窗边的黄色拉条，然后从后门下车。司机一般不管这些。",
+    "en": "New York buses announce each stop; listen, press the button or pull the cord, and get off at the back.",
+    "src": "https://www.mta.info/guides/riding-the-bus"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 5
+    },
+    {
+      "type": "meaning",
+      "line": 7
+    },
+    {
+      "type": "english",
+      "line": 5
+    },
+    {
+      "type": "fill",
+      "line": 2
+    },
+    {
+      "type": "order",
+      "line": 0
+    },
+    {
+      "type": "listen",
+      "word": "museum"
+    }
+  ],
+  "extra": [
+    "requested"
+  ]
+}

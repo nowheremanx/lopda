@@ -1,0 +1,238 @@
+{
+  "id": "u5-4",
+  "unit": 5,
+  "title": {
+    "zh": "试衣服",
+    "en": "Trying it on"
+  },
+  "scene": "clothes",
+  "cast": {
+    "clerk": {
+      "zh": "店员",
+      "en": "Clerk"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "zh": "可以试一下吗？",
+      "py": "Kěyǐ shì yíxià ma?",
+      "en": "Can I try it on?",
+      "gap": [
+        "试"
+      ],
+      "wrong": [
+        {
+          "zh": "可以吃一下吗？",
+          "py": "Kěyǐ chī yíxià ma?",
+          "en": "Can I eat it?",
+          "oops": {
+            "who": "clerk",
+            "zh": "吃？这是衣服，不能吃！",
+            "py": "Chī? Zhè shì yīfu, bù néng chī!",
+            "en": "Eat it? It's a shirt!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "可以，试衣间在那边。",
+      "py": "Kěyǐ, shìyījiān zài nàbiān.",
+      "en": "Sure, the fitting room's over there.",
+      "act": "curtain"
+    },
+    {
+      "who": "clerk",
+      "zh": "怎么样？",
+      "py": "Zěnmeyàng?",
+      "en": "How is it?",
+      "act": "mirror"
+    },
+    {
+      "who": "you",
+      "zh": "有点小。",
+      "py": "Yǒudiǎn xiǎo.",
+      "en": "A bit small.",
+      "act": "mirror",
+      "pick": "fit",
+      "value": "small",
+      "alts": [
+        {
+          "zh": "有点大。",
+          "py": "Yǒudiǎn dà.",
+          "en": "A bit big.",
+          "value": "big"
+        }
+      ],
+      "wrong": [
+        {
+          "zh": "有点小气。",
+          "py": "Yǒudiǎn xiǎoqi.",
+          "en": "A bit stingy.",
+          "oops": {
+            "who": "clerk",
+            "zh": "小气？您是说衣服小吧？",
+            "py": "Xiǎoqi? Nín shì shuō yīfu xiǎo ba?",
+            "en": "Stingy? You mean it's small?"
+          }
+        }
+      ]
+    },
+    {
+      "who": "you",
+      "zh": "有大一号的吗？",
+      "py": "Yǒu dà yí hào de ma?",
+      "en": "Is there one size up?",
+      "if": {
+        "fit": "small"
+      }
+    },
+    {
+      "who": "you",
+      "zh": "有小一号的吗？",
+      "py": "Yǒu xiǎo yí hào de ma?",
+      "en": "Is there one size down?",
+      "if": {
+        "fit": "big"
+      }
+    },
+    {
+      "who": "clerk",
+      "zh": "这件大一号，您再试试。",
+      "py": "Zhè jiàn dà yí hào, nín zài shìshi.",
+      "en": "This one's a size up. Try it.",
+      "if": {
+        "fit": "small"
+      },
+      "act": "swap"
+    },
+    {
+      "who": "clerk",
+      "zh": "这件小一号，您再试试。",
+      "py": "Zhè jiàn xiǎo yí hào, nín zài shìshi.",
+      "en": "This one's a size down. Try it.",
+      "if": {
+        "fit": "big"
+      },
+      "act": "swap"
+    },
+    {
+      "who": "clerk",
+      "zh": "这次怎么样？",
+      "py": "Zhè cì zěnmeyàng?",
+      "en": "How about now?",
+      "act": "mirror"
+    },
+    {
+      "who": "you",
+      "zh": "正好！就要这件。",
+      "py": "Zhènghǎo! Jiù yào zhè jiàn.",
+      "en": "Just right! I'll take it.",
+      "gap": [
+        "正好"
+      ],
+      "act": "mirror",
+      "wrong": [
+        {
+          "zh": "正好！就要试衣间。",
+          "py": "Zhènghǎo! Jiù yào shìyījiān.",
+          "en": "Just right! I'll take the fitting room.",
+          "oops": {
+            "who": "clerk",
+            "zh": "试衣间？那可不卖！",
+            "py": "Shìyījiān? Nà kě bú mài!",
+            "en": "The fitting room? Not for sale!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "好的，这边付款。",
+      "py": "Hǎo de, zhèbiān fùkuǎn.",
+      "en": "Great, you can pay over here."
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "可以试一下吗？",
+      "py": "Kěyǐ shì yíxià ma?",
+      "en": "Can I try it on?",
+      "line": 0
+    },
+    {
+      "zh": "怎么样？",
+      "py": "Zěnmeyàng?",
+      "en": "How is it?",
+      "line": 2
+    },
+    {
+      "zh": "有点小。",
+      "py": "Yǒudiǎn xiǎo.",
+      "en": "A bit small.",
+      "line": 3
+    },
+    {
+      "zh": "正好！就要这件。",
+      "py": "Zhènghǎo! Jiù yào zhè jiàn.",
+      "en": "Just right! I'll take it.",
+      "line": 9
+    }
+  ],
+  "teach": [
+    {
+      "zh": "试",
+      "py": "shì",
+      "en": "try (on)"
+    },
+    {
+      "zh": "试衣间",
+      "py": "shìyījiān",
+      "en": "fitting room"
+    },
+    {
+      "zh": "有点",
+      "py": "yǒudiǎn",
+      "en": "a bit"
+    },
+    {
+      "zh": "大一号",
+      "py": "dà yí hào",
+      "en": "a size up"
+    },
+    {
+      "zh": "正好",
+      "py": "zhènghǎo",
+      "en": "just right",
+      "hook": "jung how"
+    }
+  ],
+  "tip": {
+    "zh": "中国衣服的尺码一般比美国小一号，买的时候可以挑大一号的试试。",
+    "en": "Chinese clothing sizes usually run one size smaller than US sizes, so try one size up.",
+    "src": "https://www.thelist.com/628604/clothing-sizes-in-china-vs-us-how-to-figure-out-your-size"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 2
+    },
+    {
+      "type": "english",
+      "line": 8
+    },
+    {
+      "type": "fill",
+      "line": 9
+    },
+    {
+      "type": "order",
+      "line": 0
+    },
+    {
+      "type": "listen",
+      "word": "试衣间"
+    }
+  ]
+}
