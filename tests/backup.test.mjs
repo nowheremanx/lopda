@@ -5,7 +5,7 @@ import { crc32 as zcrc } from "node:zlib";
 import { runScript } from "./helpers.mjs";
 
 const NEG = runScript("runtime/negative.js", { TextEncoder, TextDecoder }).LopdaNegative;
-const Z = runScript("runtime/zip.js", { TextEncoder, TextDecoder, LopdaNegative: NEG }).LopdaZip;
+const Z = runScript("runtime/zip.js", { TextEncoder, TextDecoder, Blob, LopdaNegative: NEG }).LopdaZip;
 const B = runScript("runtime/backup.js", { TextEncoder, TextDecoder, Blob, File, LopdaNegative: NEG, LopdaZip: Z }).LopdaBackup;
 const tag = (v) => Object.prototype.toString.call(v).slice(8, -1);
 const enc = (s) => new TextEncoder().encode(s);
@@ -29,18 +29,19 @@ function sample() {
     ],
   };
 }
+/* a Blob entry (pack keeps Blobs as they are) as bytes */
+const bytesOf = async (d) => (tag(d) === "Blob" || tag(d) === "File" ? new Uint8Array(await d.arrayBuffer()) : d);
 async function zipOf(dump, opts) {
   const p = await B.pack(dump, Object.assign({ runtime: "0.25.0", now: NOW }, opts));
   const parts = Z.writeParts(p.entries);
-  const out = new Uint8Array(parts.reduce((n, x) => n + x.length, 0));
-  let o = 0;
-  for (const x of parts) { out.set(x, o); o += x.length; }
+  const out = new Uint8Array(await new Blob(parts).arrayBuffer());
+  assert.equal(out.length, p.size);
   return { pack: p, bytes: out };
 }
 /* rebuild a backup with one change made to its entries */
-async function tampered(fn) {
-  const { pack } = await zipOf(sample());
-  const entries = pack.entries.map((e) => ({ name: e.name, data: e.data, time: NOW }));
+async function tampered(fn, dump) {
+  const { pack } = await zipOf(dump || sample());
+  const entries = await Promise.all(pack.entries.map(async (e) => ({ name: e.name, data: await bytesOf(e.data), time: NOW })));
   fn(entries);
   return Z.write(entries);
 }
@@ -186,4 +187,66 @@ test("refused: a manifest entry that is not well formed, or a value that does no
   await rejectsWith(B.unpack(await withManifest((m) => { m.files[3].type = "Float64Array"; })), "corrupt");
   await rejectsWith(B.unpack(await withManifest((m) => { m.files[3].type = "Map"; })), "corrupt");
   await rejectsWith(B.unpack(await tampered((es) => { es[0].data = enc("{not json"); })), "corrupt");
+});
+
+/* ---------- imported files and big Blobs (docs/design/imported-files.md) ---------- */
+
+test("without imported files the manifest has no imports list and no imports/ entries", async () => {
+  const { pack, bytes } = await zipOf(sample());
+  assert.equal("imports" in pack.manifest, false);
+  assert.ok(Z.list(bytes).every((e) => !e.name.startsWith("imports/")));
+  assert.deepEqual(plain((await B.unpack(bytes)).imports), []);
+});
+
+test("pack keeps a Blob as the zip's part instead of reading it into memory", async () => {
+  const { pack } = await zipOf(sample());
+  assert.equal(tag(pack.entries[2].data), "Blob");
+  assert.equal(tag(pack.entries[4].data), "File");
+});
+
+test("imported files go into imports/<i> and come back as Blobs, from bytes and from a picked file", async () => {
+  const big = new Uint8Array(9 * 1024 * 1024 + 7);   /* more than two 4 MB slices */
+  for (let i = 0; i < big.length; i++) big[i] = (i * 31 + (i >> 9)) & 255;
+  const dump = Object.assign(sample(), { imports: [
+    { key: "dict/d1/data", value: new Blob([big], { type: "application/octet-stream" }) },
+    { key: "anki/a/m1", value: new File([enc("ogg")], "m1.ogg", { type: "audio/ogg" }) },
+  ] });
+  const { pack, bytes } = await zipOf(dump);
+  assert.deepEqual(plain(pack.manifest.imports.map((m) => [m.key, m.mime, m.name || null, m.size])),
+    [["dict/d1/data", "application/octet-stream", null, big.length], ["anki/a/m1", "audio/ogg", "m1.ogg", 3]]);
+  assert.equal(pack.manifest.imports[0].crc32, zcrc(big));
+  for (const input of [bytes, new Blob([bytes])]) {
+    const back = await B.unpack(input);
+    assert.equal(back.files.length, 4);
+    assert.deepEqual(plain(back.imports.map((f) => f.key)), ["dict/d1/data", "anki/a/m1"]);
+    const got = new Uint8Array(await back.imports[0].value.arrayBuffer());
+    assert.equal(zcrc(got), zcrc(big));
+    assert.equal(back.imports[1].value.name, "m1.ogg");
+    assert.equal(await back.imports[1].value.text(), "ogg");
+    const font = back.files[2].value;
+    assert.equal(tag(font), "File");
+    assert.equal(font.name, "pixel.ttf");
+  }
+});
+
+test("refused: an imported file that is not a Blob, a damaged or missing imports entry", async () => {
+  await rejectsWith(B.pack({ docs: [], files: [], imports: [{ key: "k", value: { a: 1 } }] }, { now: NOW }), "unsupported");
+  const dump = Object.assign(sample(), { imports: [{ key: "x/y", value: new Blob([enc("abcdef")]) }] });
+  const { bytes } = await zipOf(dump);
+  const at = Z.list(bytes).find((e) => e.name === "imports/0").offset + 30 + "imports/0".length;
+  const bad = bytes.slice(); bad[at] ^= 0xff;
+  await rejectsWith(B.unpack(bad), "corrupt");
+  await rejectsWith(B.unpack(new Blob([bad])), "corrupt");
+  await rejectsWith(B.unpack(await tampered((es) => es.pop(), dump)), "corrupt");
+  const withManifest = (fn) => tampered((es) => { const m = JSON.parse(dec(es[0].data)); fn(m); es[0].data = enc(JSON.stringify(m)); }, dump);
+  await rejectsWith(B.unpack(await withManifest((m) => { m.imports[0].crc32 ^= 1; })), "corrupt");
+  await rejectsWith(B.unpack(await withManifest((m) => { m.imports = {}; })), "corrupt");
+});
+
+test("a picked file is checked the same way as bytes", async () => {
+  const { bytes } = await zipOf(sample());
+  const back = await B.unpack(new Blob([bytes]));
+  assert.deepEqual(JSON.parse(JSON.stringify(back.docs)), sample().docs);
+  await rejectsWith(B.unpack(new Blob([bytes.subarray(0, bytes.length - 30)])), "corrupt");
+  await rejectsWith(B.unpack(new Blob([enc("not a zip")])), "corrupt");
 });

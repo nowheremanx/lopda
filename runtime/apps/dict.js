@@ -5,7 +5,10 @@
  *
  * Engine: runtime/stardict.js. The built-in ECDICT (vendor/ecdict/, made by tools/gen-ecdict.mjs) is read from the
  * offline cache each start and never stored twice; imported books keep their index and their text in
- * LopdaPlatform.files ("dict/<id>/index", "dict/<id>/data" as a Blob, read entry by entry).
+ * LopdaPlatform.imports ("dict/<id>/index" as a Blob of indexBlob below, "dict/<id>/data" as a Blob, read entry by entry):
+ * a re-import gives them back exactly, so they stay out of the backup unless the player asks (decisions.md section 100).
+ * Books imported before 1.14 sat in LopdaPlatform.files; migrate() moves them over on start, the old copy deleted only
+ * once the new one is written, and until then they are read from where they are.
  * Other programs look words up with LP.dict.lookup(word) -> Promise<[{book, name, word, head, how, text}]>
  * (and use the word book through LP.dict.inBook(word), LP.dict.inBookMany(words), LP.dict.toggleWord(word),
  * LP.dict.setWord(word, on)),
@@ -25,6 +28,7 @@ var D={
   set:{order:[BUILTIN], disabled:[], history:[], words:[]},   // data/users/local/dict: book order, disabled ids, history, word book [{w, t}]
   meta:{},                  // imported book id -> {name, words, syns, added}
   importing:{},             // ids whose files are being written in this session: never swept
+  lost:{},                  // id -> true when the book's text is in neither store (a restore without imported files)
   books:{},                 // id -> loaded book (stardict.js), or a promise while loading
   lemma:null,               // ECDICT word forms: form -> lemma
   refs:null, loading:null, loaded:false, loadErr:null,
@@ -48,9 +52,34 @@ function loadBuiltin(){
     return SD.open({ifo:a[0], idx:a[1], dict:a[2]});
   });
 }
+/* ---------- an imported book's index as one Blob (LopdaPlatform.imports keeps Blobs only) ----------
+   [u32 LE: header length][header JSON {v:1, info, words, head, n}][off: n x u32 LE][len: n x u32 LE]. The words and the
+   head map go as JSON, the two number columns as raw bytes, so a book of 300,000 words stays a few MB */
+function indexBlob(stored){
+  var ix=stored.index, n=ix.words.length;
+  var head=new TextEncoder().encode(JSON.stringify({v:1, info:stored.info, words:ix.words, head:ix.head, n:n}));
+  var pre=new Uint8Array(4); new DataView(pre.buffer).setUint32(0,head.length,true);
+  return new Blob([pre,head,le32(ix.off),le32(ix.len)],{type:"application/octet-stream"});
+}
+function le32(a){ var u=new Uint8Array(a.length*4), v=new DataView(u.buffer); for(var i=0;i<a.length;i++) v.setUint32(i*4,a[i],true); return u; }
+function unle32(u8,at,n){ var v=new DataView(u8.buffer,u8.byteOffset+at,n*4), a=new Uint32Array(n); for(var i=0;i<n;i++) a[i]=v.getUint32(i*4,true); return a; }
+function readIndexBlob(blob){
+  return blob.arrayBuffer().then(function(ab){
+    var u=new Uint8Array(ab), hl=new DataView(ab).getUint32(0,true), h=JSON.parse(new TextDecoder().decode(u.subarray(4,4+hl)));
+    if(!h || h.v!==1 || u.length!==4+hl+h.n*8) throw new Error("bad index");
+    return {info:h.info, index:{words:h.words, head:h.head, off:unle32(u,4+hl,h.n), len:unle32(u,4+hl+h.n*4,h.n)}};
+  });
+}
+function lostErr(){ var e=new Error(tr("dict.lost")); e.lost=true; return e; }
+/* from imports; a book from before 1.14 that migrate() has not moved yet, from files */
 function loadImported(id){
-  return Promise.all([P.files.get("dict/"+id+"/index"), P.files.get("dict/"+id+"/data")]).then(function(a){
-    if(!a[0] || !a[1]) throw new Error("missing");
+  return Promise.all([P.imports.get("dict/"+id+"/index"), P.imports.get("dict/"+id+"/data")]).then(function(a){
+    if(a[0] && a[1]) return readIndexBlob(a[0]).then(function(st){ return [st,a[1]]; });
+    return Promise.all([P.files.get("dict/"+id+"/index"), P.files.get("dict/"+id+"/data")]);
+  }).then(function(a){
+    /* neither place: a restore of a backup without imported files, the original has to be imported again */
+    if(!a[0] || !a[1]){ D.lost[id]=true; throw lostErr(); }
+    D.lost[id]=false;
     return {info:a[0].info, name:a[0].info.bookname, index:SD.prepare(a[0].index), data:a[1]};
   });
 }
@@ -68,7 +97,8 @@ function enabledOrder(){ return order().filter(function(id){ return !disabled(id
 function loaded(){
   return Promise.all(enabledOrder().map(function(id){
     return book(id).then(function(b){ return {id:id, b:b}; },function(e){
-      if(id!==BUILTIN && !D.warned){ D.warned=true; toast(tr("dict.loadfail",{msg:String((e&&e.message)||e).slice(0,80)})); }
+      if(id!==BUILTIN && e && e.lost){ if(!D.lostSaid){ D.lostSaid=true; toast(tr("dict.lostnote",{name:LP.noEmoji(D.meta[id].name)})); } }
+      else if(id!==BUILTIN && !D.warned){ D.warned=true; toast(tr("dict.loadfail",{msg:String((e&&e.message)||e).slice(0,80)})); }
       return null;
     });
   })).then(function(list){ return list.filter(Boolean); });
@@ -486,7 +516,7 @@ function booksSheet(sh){
     var li=el("li",i===D.bpick?"on":""), m=id===BUILTIN ? null : D.meta[id];
     li.appendChild(el("span","",m ? LP.noEmoji(m.name) : "ECDICT"));
     li.appendChild(el("small","",m ? tr("dict.entries",{n:m.words}) : tr("dict.builtin")));
-    li.appendChild(el("small","dict-book-state",disabled(id) ? tr("dict.off") : tr("dict.on")));
+    li.appendChild(el("small","dict-book-state",D.lost[id] ? tr("dict.lostrow") : disabled(id) ? tr("dict.off") : tr("dict.on")));
     li.onclick=function(){ D.bpick=i; D.armed=null; renderSheet(); };
     ul.appendChild(li);
   });
@@ -589,7 +619,8 @@ function removeBook(id){
   D.set.disabled=D.set.disabled.filter(function(x){ return x!==id; });
   delete D.meta[id]; delete D.books[id];
   saveSet(); renderSheet();
-  Promise.all([D.refs.books.doc(id).delete(), P.files.del("dict/"+id+"/index"), P.files.del("dict/"+id+"/data")])
+  delete D.lost[id];
+  Promise.all([D.refs.books.doc(id).delete(), P.imports.delPrefix("dict/"+id+"/"), P.files.del("dict/"+id+"/index"), P.files.del("dict/"+id+"/data")])
     .catch(function(){ toast(tr("dict.delfail")); });
 }
 
@@ -621,39 +652,86 @@ function group(files){
    #310). Once the documents are read, a dict/<id>/ file with no document of that id is taken away. Not while a restore
    is half done (its two databases may not match yet), and never a book being imported now */
 function sweep(known){
-  if(!P.files.keys) return;
   var half=P.restorePending ? P.restorePending() : Promise.resolve(false);
-  half.then(function(on){
+  return half.then(function(on){
     if(on) return;
-    return P.files.keys("dict/").then(function(ks){
-      ks.forEach(function(k){
-        var id=k.split("/")[1];
-        if(id && !known[id] && !D.importing[id]) P.files.del(k).then(null,function(){});
+    function drop(store){
+      return store.keys("dict/").then(function(ks){
+        ks.forEach(function(k){
+          var id=k.split("/")[1];
+          if(id && !known[id] && !D.importing[id]) store.del(k).then(null,function(){});
+        });
       });
-    });
+    }
+    return Promise.all([drop(P.files), drop(P.imports)]).then(function(){ return migrate(known); }).then(function(){ return findLost(known); });
   }).then(null,function(){});
 }
+/* books imported before 1.14 move from files to imports, one at a time: written there first, and only then deleted here.
+   A page that ends in between leaves two copies, and the next start finds the imports copy already there (write once:
+   same size, nothing to do) and deletes this one. A full phone leaves the book in files, read from there as before */
+function migrate(known){
+  return P.files.keys("dict/").then(function(ks){
+    var ids={};
+    ks.forEach(function(k){ var id=k.split("/")[1]; if(id && known[id] && !D.importing[id] && /\/data$/.test(k)) ids[id]=true; });
+    return Object.keys(ids).reduce(function(p,id){
+      return p.then(function(){
+        return Promise.all([P.files.get("dict/"+id+"/index"), P.files.get("dict/"+id+"/data")]).then(function(a){
+          if(!a[0] || !a[1] || !a[0].index) return;
+          var data=a[1] instanceof Blob ? a[1] : new Blob([a[1]]);
+          return P.imports.put("dict/"+id+"/index",indexBlob(a[0])).then(function(){ return P.imports.put("dict/"+id+"/data",data); })
+            .then(function(){ return Promise.all([P.files.del("dict/"+id+"/index"), P.files.del("dict/"+id+"/data")]); });
+        }).then(null,function(e){ if(window.console) console.warn("Lo-PDA: dictionary "+id+" stays in files for now",e); });
+      });
+    },Promise.resolve());
+  });
+}
+/* which books have their text nowhere (a restore of a backup that left imported files out): marked in the list */
+function findLost(known){
+  return Promise.all([P.imports.keys("dict/"), P.files.keys("dict/")]).then(function(r){
+    var has={};
+    r[0].concat(r[1]).forEach(function(k){ if(/\/data$/.test(k)) has[k.split("/")[1]]=true; });
+    Object.keys(known).forEach(function(id){ D.lost[id]=!has[id]; });
+    if(D.sheet==="books" && !$("v-dict").hidden) renderSheet();
+  });
+}
 function bytesOf(f){ return f.arrayBuffer().then(function(b){ return new Uint8Array(b); }); }
+/* a lost book's text written again under its id: its place in the list, on/off and the documents stay as they were */
+function refill(id,stored,blob,bk){
+  D.importing[id]=true;
+  return P.imports.delPrefix("dict/"+id+"/").then(function(){ return P.imports.put("dict/"+id+"/index",indexBlob(stored)); })
+    .then(function(){ return P.imports.put("dict/"+id+"/data",blob); })
+    .then(function(){
+      D.lost[id]=false; D.books[id]={info:bk.info, name:bk.name, index:bk.index, data:blob};
+      toast(tr("dict.refilled",{name:LP.noEmoji(D.meta[id].name)})); sfx("ok");
+    },function(){ var err=new Error(tr("dict.nospace")); err.nospace=true; throw err; })
+    .then(function(){ delete D.importing[id]; },function(e){ delete D.importing[id]; throw e; });
+}
 function importOne(g){
   D.busy=tr("dict.importing",{name:g.stem}); renderSheet();
   return Promise.all([g.ifo.text(), bytesOf(g.idx), bytesOf(g.dict), g.syn ? bytesOf(g.syn) : null]).then(function(a){
     return SD.open({ifo:a[0], idx:a[1], dict:a[2], syn:a[3]||undefined});
   }).then(function(bk){
-    var name=LP.noEmoji(bk.name)||g.stem;
-    for(var k in D.meta) if(D.meta[k].name===name && D.meta[k].words===bk.info.wordcount) throw new Error(tr("dict.dup",{name:name}));
-    var id=uid(), ix=bk.index, blob=new Blob([bk.data]);
-    D.importing[id]=true;
-    /* the search keys are rebuilt on load; storing them would double the index */
+    var name=LP.noEmoji(bk.name)||g.stem, again=null;
+    for(var k in D.meta) if(D.meta[k].name===name && D.meta[k].words===bk.info.wordcount){
+      /* the same book whose text is gone (a restore without imported files): fill it in again under its own id */
+      if(D.lost[k]){ again=k; break; }
+      throw new Error(tr("dict.dup",{name:name}));
+    }
+    var ix=bk.index, blob=new Blob([bk.data]);
     var stored={info:bk.info, index:{words:ix.words, off:ix.off, len:ix.len, head:ix.head}};
+    if(again) return refill(again,stored,blob,bk);
+    var id=uid();
+    D.importing[id]=true;
+    /* the search keys are rebuilt on load; storing them would double the index (stored, above) */
     var meta={name:name, words:bk.info.wordcount, syns:bk.info.synwordcount||0, added:Date.now()};
     /* any failed write here is storage refusing (full, or Safari's private mode): the parts already written are taken
        back, so no half book remains, and the user gets one plain line instead of the browser's error */
-    return P.files.put("dict/"+id+"/index",stored).then(function(){ return P.files.put("dict/"+id+"/data",blob); })
+    return P.imports.put("dict/"+id+"/index",indexBlob(stored)).then(function(){ return P.imports.put("dict/"+id+"/data",blob); })
       .then(function(){ return put(D.refs.books.doc(id),meta); }).then(function(ok){
         if(!ok) throw new Error("not saved");
       }).catch(function(){
         var undo=function(q){ return q.then(null,function(){}); };
-        return Promise.all([undo(D.refs.books.doc(id).delete()), undo(P.files.del("dict/"+id+"/index")), undo(P.files.del("dict/"+id+"/data"))])
+        return Promise.all([undo(D.refs.books.doc(id).delete()), undo(P.imports.delPrefix("dict/"+id+"/"))])
           .then(function(){ var err=new Error(tr("dict.nospace")); err.nospace=true; throw err; });
       }).then(function(){
         D.meta[id]=meta; D.books[id]={info:bk.info, name:bk.name, index:bk.index, data:blob};
