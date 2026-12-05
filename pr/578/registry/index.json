@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-04",
+  "generated": "2026-12-05",
   "apps": [
     {
       "spec": "lopda/1",
@@ -939,6 +939,49 @@
       "path": "apps/chinese-travel/index.html",
       "sha256": "d0da0a2a827d91dd98e6d91abc435b512688603ad26be021b8a0e4882c30a451",
       "bytes": 472093
+    },
+    {
+      "spec": "lopda/1",
+      "id": "japanese-travel",
+      "name": "日语·旅游篇",
+      "glyph": "日",
+      "category": "education",
+      "icon": [
+        "................",
+        "................",
+        ".00000000000000.",
+        ".00000000000000.",
+        "...0000000000...",
+        "...0000000000...",
+        "..0..........0..",
+        "..0..........0..",
+        "..000000000000..",
+        "..000000000000..",
+        "..0..........0..",
+        "..0..........0..",
+        "..0..........0..",
+        "..00........00..",
+        "..00........00..",
+        "................"
+      ],
+      "version": "0.1.0",
+      "released": "2026-12-04",
+      "description": "试用版：跟着一趟东京之旅学日语，罗马字注音；从入境、坐车、住店，到吃饭、购物、求助。",
+      "i18n": {
+        "zh": {
+          "name": "日语·旅游篇",
+          "description": "试用版：跟着一趟东京之旅学日语，罗马字注音；从入境、坐车、住店，到吃饭、购物、求助。"
+        },
+        "en": {
+          "name": "JP Trip",
+          "description": "Trial: Japanese for a Tokyo trip, with romaji: trains, hotels, food, shops."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "path": "apps/japanese-travel/index.html",
+      "sha256": "f34cae4e8b8976f024e8a7774dee4637dd1b72dccbc6e270f3f842cd1515f0a3",
+      "bytes": 449003
     },
     {
       "spec": "lopda/1",
