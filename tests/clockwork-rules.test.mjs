@@ -81,6 +81,13 @@ test("the config validates, and a broken one fails with useful paths", () => {
   assert.match(text, /towers\.steam\.cost/);
   assert.match(text, /slots\[28\]: sits on the path/);
   assert.match(text, /unknown enemy nobody/);
+
+  const badGroup = clone(config);
+  badGroup.waves[0].groups[0].splashResist = 1.5;
+  badGroup.waves[0].groups[0].armor = -1;
+  const groupErrors = TD.validate(badGroup).errors.join("\n");
+  assert.match(groupErrors, /splashResist: must be between 0 and 1/);
+  assert.match(groupErrors, /armor: must be >= 0/);
 });
 
 test("a wave spawns its group, clears, pays the reward and wins the last wave", () => {

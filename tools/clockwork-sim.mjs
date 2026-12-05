@@ -359,6 +359,11 @@ function printRun(run, verbose) {
       w.lost ? " lost" : ""
     );
   }
+  const normal = run.perWave.filter((w) => !w.boss);
+  const boss = run.perWave.filter((w) => w.boss);
+  const maxNormal = Math.max(...normal.map((w) => w.duration || 0));
+  console.log(`max normal wave ${maxNormal.toFixed(1)} s; boss waves ` +
+    (boss.length ? boss.map((w) => `${w.wave}:${w.duration.toFixed(1)}s`).join(" ") : "none"));
   if (run.log.length) {
     console.log("actions:");
     for (const line of run.log) console.log("  " + line);

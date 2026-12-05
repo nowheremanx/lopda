@@ -2,13 +2,14 @@
 // These runs are deterministic; a failure means the config or an engine rule moved.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { playRun, singleKindStrategies } from "../tools/clockwork-sim.mjs";
+import { loadEngine, playRun, singleKindStrategies } from "../tools/clockwork-sim.mjs";
 
 const naive = playRun("naive");
 const balanced = playRun("balanced");
 const expert = playRun("expert");
 const endless = playRun("balanced", { endless: true });
 const singles = Object.keys(singleKindStrategies).map((name) => playRun(name));
+const { config } = loadEngine();
 
 test("naive (gears only, no upgrades, early calls) stops at wave 8-12", () => {
   assert.equal(naive.won, false, "a gear-only camp must not clear the floor");
@@ -44,6 +45,20 @@ test("the skilled runs leak in small numbers, not in floods", () => {
 test("the strategies are ordered: naive dies first, expert keeps the most lives", () => {
   assert.ok(balanced.wave > naive.wave, "balanced must outlive naive");
   assert.ok(expert.lives > balanced.lives, "expert must keep more lives than balanced");
+});
+
+test("boss1 and boss2 are still a real fight after their mitigation", () => {
+  const b1 = config.enemies.boss1;
+  const b1Raw = b1.hp * config.waves[4].hp;
+  const b1SteamHit = (45 - b1.armor) * (1 - b1.splashResist);
+  const b1Effective = b1Raw * 45 / b1SteamHit;
+  assert.ok(b1Effective >= 700 && b1Effective <= 1200, `boss1 effective ${b1Effective.toFixed(0)}`);
+
+  const b2 = config.enemies.boss2;
+  const b2Raw = b2.hp * config.waves[9].hp;
+  const b2BoltHit = 32 - Math.max(0, b2.armor - 2);
+  const b2Effective = b2Raw * 32 / b2BoltHit;
+  assert.ok(b2Effective >= 700 && b2Effective <= 1200, `boss2 effective ${b2Effective.toFixed(0)}`);
 });
 
 test("no single tower kind clears the floor, even with upgrades", () => {
