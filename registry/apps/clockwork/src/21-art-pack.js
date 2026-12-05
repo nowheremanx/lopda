@@ -895,6 +895,18 @@ var CLOCK_ART = (function () {
     return { w: W, h: H, px: base, paint: paint, fps: 18 };
   })();
 
+  /* Rows 20–179 keep the clock face, keeper and tower together in the square card crop. */
+  var coverCard = (function () {
+    var W = 160, H = 160, TOP = 20, px = new Uint8Array(W * H);
+    for (var y = 0; y < H; y++) px.set(cover.px.subarray((TOP + y) * W, (TOP + y + 1) * W), y * W);
+    var full = new Uint8Array(cover.w * cover.h); /* reused: paint runs every frame */
+    function paintCard(out, t) {
+      cover.paint(full, t);
+      for (var y = 0; y < H; y++) out.set(full.subarray((TOP + y) * W, (TOP + y + 1) * W), y * W);
+    }
+    return { w: W, h: H, px: px, paint: paintCard, fps: cover.fps };
+  })();
+
   /* ------------------------------------------------------------------ the stage around the world
      On a tall phone the world sits in a band of tower stone and night. The UI draws its own simple
      version if this is absent; this keeps every visible pixel in the pack. */
@@ -970,6 +982,7 @@ var CLOCK_ART = (function () {
     clockFace: clockFace,
     floor: { floor: paintFloor },
     cover: cover,
+    coverCard: coverCard,
     bands: paintBands,
     ring: paintRing
   };

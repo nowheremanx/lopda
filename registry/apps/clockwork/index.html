@@ -716,6 +716,8 @@ if(dead){g.dither(82,26,44,44,1,1);g.line(cx-8,cy-8,cx+8,cy+8,0);g.line(cx-8,cy+
 }
 function coverArt(){var c=CLOCK_ART&&CLOCK_ART.cover;if(!c||!c.px){warnMissing("cover");return{w:160,h:240,px:new Uint8Array(160*240),fps:12};}
 var art={w:c.w||160,h:c.h||240,px:new Uint8Array(c.px),fps:c.fps||18};if(typeof c.paint==="function")art.paint=function(px,t){c.paint(px,t);};return art;}
+function coverCardArt(){var c=CLOCK_ART&&CLOCK_ART.coverCard;if(!c||!c.px){warnMissing("coverCard");return{w:160,h:160,px:new Uint8Array(160*160),fps:12};}
+var art={w:c.w||160,h:c.h||160,px:new Uint8Array(c.px),fps:c.fps||18};if(typeof c.paint==="function")art.paint=function(px,t){c.paint(px,t);};return art;}
 function bands(s,stage){if(CLOCK_ART&&typeof CLOCK_ART.bands==="function"){CLOCK_ART.bands(s,stage);return;}
 s.clear(s.INK);if(stage.y>0)s.rect(0,0,stage.w,stage.y,s.INK);if(stage.h>stage.y+stage.worldH)s.rect(0,stage.y+stage.worldH,stage.w,stage.h-stage.y-stage.worldH,s.INK);if(stage.x>0)s.rect(0,0,stage.x,stage.h,s.INK);if(stage.w>stage.x+stage.worldW)s.rect(stage.x+stage.worldW,0,stage.w-stage.x-stage.worldW,stage.h,s.INK);}
 function artCheck(g,config,time){ensure();var c=config||cfg||{};var towerIds=Object.keys((c.towers)||towerArts);var enemyIds=Object.keys((c.enemies)||enemyArts);var pages=[];pages.push(function(){var mapId=Object.keys(c.maps||{})[0];var f=floorSprite(mapId);g.clear(3);g.text("FLOOR "+f.w+"x"+f.h,3,2,{color:0});g.sprite(f,0,24);});towerIds.forEach(function(kind){pages.push(function(){g.clear(3);g.text("TOWER "+kind.toUpperCase(),3,2,{color:0});var art=towerArts[kind];if(!art)return;for(var li=0;li<art.levels.length;li++){var y=42+li*62;g.text("L"+(li+1),3,y-30,{color:1});var frames=art.levels[li].frames;for(var fi=0;fi<frames.length;fi++){var x=54+fi*34;g.frame(x-16,y-26,32,32,2);tower(g,kind,li+1,fi,x,y,{});g.text(""+(fi+1),x-2,y+3,{color:1});}
@@ -728,7 +730,7 @@ var small=[],bosses=[];enemyIds.forEach(function(k){if(/^boss/.test(k))bosses.pu
 });pages.push(function(){g.clear(3);g.text("ICONS",3,2,{color:0});var ids=Object.keys(iconArts);for(var i=0;i<ids.length;i++){var col=i%4,row=Math.floor(i/4);var x=9+col*50,y=25+row*34;g.frame(x-2,y-2,12,12,2);icon(g,ids[i],x,y);g.text(ids[i].slice(0,5),x-3,y+12,{color:1});}
 });pages.push(function(){g.clear(3);g.text("CLOCK FACE + STATES",3,2,{color:0});g.sprite(faceArt,8,32);g.text("face",10,84,{color:1});var states=[{lives:12,p:0.1,dead:false,label:"12"},{lives:6,p:0.55,dead:false,label:"6"},{lives:1,p:0.9,dead:false,label:"1"},{lives:0,p:0,dead:true,label:"stop"}];for(var i=0;i<states.length;i++){var col=i%2,row=Math.floor(i/2);var bx=72+col*66,by=32+row*88;g.frame(bx-2,by-2,50,50,2);g.clip(bx,by,48,48);g.origin(bx-80,by-24);clock(g,{lives:states[i].lives},states[i].p,{dead:states[i].dead});g.origin(0,0);g.clip();g.text(states[i].label,bx+20,by+52,{color:1});}
 g.clip();});var page=Math.floor((time||0)/5)%pages.length;pages[page]();}
-return{VERSION:VERSION,init:init,floor:floorSprite,tower:tower,enemy:enemy,fx:fx,shot:shot,muzzle:muzzle,ring:ring,icon:icon,clock:clock,cover:coverArt,bands:bands,artCheck:artCheck,missingKeys:function(){return Object.keys(missing);},warned:function(){return warned;}
+return{VERSION:VERSION,init:init,floor:floorSprite,tower:tower,enemy:enemy,fx:fx,shot:shot,muzzle:muzzle,ring:ring,icon:icon,clock:clock,cover:coverArt,coverCard:coverCardArt,bands:bands,artCheck:artCheck,missingKeys:function(){return Object.keys(missing);},warned:function(){return warned;}
 };})();
 </script>
 <script data-src="src/21-art-pack.js">
@@ -835,7 +837,8 @@ disc(b,CX,CY,R-4,1);disc(b,CX,CY,R-6,0);ring(b,CX,CY,R-13,1);ring(b,CX,CY,R-14,2
 disc(b,CX,CY,2,3);rect(b,20,116,24,2,3);disc(b,30,101,6,3);disc(b,30,101,4,1);put(b,31,100,0);rect(b,25,105,11,12,3);rect(b,26,106,9,10,1);rect(b,27,107,7,2,0);rect(b,28,111,2,4,3);rect(b,25,116,4,2,3);rect(b,32,116,4,2,3);line(b,27,109,20,113,1);rect(b,16,109,6,7,3);rect(b,17,110,4,4,0);dither(b,13,106,12,13,1,1);rect(b,17,116,3,1,0);var base=new Uint8Array(b.px);function paint(px,t){px.set(base);var bb={w:W,h:H,px:px};var minA=-Math.PI/2+(t*0.07)%(Math.PI*2);var hourA=-Math.PI/2+1.1+Math.sin(t*0.02)*0.03;line(bb,CX,CY,CX+Math.cos(hourA)*23,CY+Math.sin(hourA)*23,3);line(bb,CX+1,CY,CX+1+Math.cos(hourA)*22,CY+Math.sin(hourA)*22,3);line(bb,CX,CY,CX+Math.cos(minA)*34,CY+Math.sin(minA)*34,3);line(bb,CX+1,CY,CX+1+Math.cos(minA)*33,CY+Math.sin(minA)*33,3);line(bb,CX,CY,CX-Math.cos(minA)*7,CY-Math.sin(minA)*7,3);var secA=-Math.PI/2+(t*1.1)%(Math.PI*2);line(bb,CX,CY,CX+Math.cos(secA)*37,CY+Math.sin(secA)*37,1);disc(bb,CX,CY,2,3);put(bb,CX,CY,0);var glow=Math.sin(t*3.1)>0.2?2:1;put(bb,18,111,glow);put(bb,19,111,0);put(bb,18,112,0);var ga=t*0.4;for(var k=0;k<12;k++){var a=ga+k*Math.PI/6;put(bb,26+Math.cos(a)*27,48+Math.sin(a)*27,2);put(bb,26+Math.cos(a)*28,48+Math.sin(a)*28,2);}
 for(k=0;k<3;k++){var dy=108+Math.floor((t*5+k*7)%8);put(bb,12+Math.floor(hash(k,7,8)*12),dy,1);}
 }
-return{w:W,h:H,px:base,paint:paint,fps:18};})();function paintBands(s,st){var w=st.w,h=st.h,worldR=st.x+st.worldW,worldB=st.y+st.worldH,x,y,i;s.clear(s.INK);for(y=0;y<h;y+=16)s.rect(0,y,w,1,s.DARK);for(x=0;x<w;x+=32){var off=((x/32)&1)?0:8;for(y=off;y<h;y+=16)s.rect(x,y,1,15,s.DARK);}
+return{w:W,h:H,px:base,paint:paint,fps:18};})();var coverCard=(function(){var W=160,H=160,TOP=20,px=new Uint8Array(W*H);for(var y=0;y<H;y++)px.set(cover.px.subarray((TOP+y)*W,(TOP+y+1)*W),y*W);var full=new Uint8Array(cover.w*cover.h);function paintCard(out,t){cover.paint(full,t);for(var y=0;y<H;y++)out.set(full.subarray((TOP+y)*W,(TOP+y+1)*W),y*W);}
+return{w:W,h:H,px:px,paint:paintCard,fps:cover.fps};})();function paintBands(s,st){var w=st.w,h=st.h,worldR=st.x+st.worldW,worldB=st.y+st.worldH,x,y,i;s.clear(s.INK);for(y=0;y<h;y+=16)s.rect(0,y,w,1,s.DARK);for(x=0;x<w;x+=32){var off=((x/32)&1)?0:8;for(y=off;y<h;y+=16)s.rect(x,y,1,15,s.DARK);}
 for(x=5;x<w;x+=14)for(y=5;y<h;y+=24){s.pixel(x,y,s.MID);s.pixel(x,y+1,s.INK);}
 if(st.y>0){s.rect(0,0,w,st.y,s.INK);for(i=0;i<Math.floor(w*st.y/420);i++){var sx=(i*73+11)%w,sy=(i*37+5)%Math.max(1,st.y-2);s.pixel(sx,sy,i%5?s.DARK:s.MID);if(i%11===0)s.pixel(sx+1,sy,s.MID);}
 s.rect(0,st.y-3,w,1,s.DARK);s.rect(0,st.y-2,w,1,s.MID);s.rect(0,st.y-1,w,1,s.INK);}
@@ -848,7 +851,7 @@ if(w>worldR){s.rect(worldR,0,w-worldR,h,s.INK);s.rect(worldR,0,2,h,s.DARK);for(y
 }
 function paintRing(g,cx,cy,r,tone){if(!(r>0))return;var steps=Math.max(24,Math.round(r*6.2832));for(var i=0;i<steps;i++){var a=i*Math.PI*2/steps;var x=Math.round(cx+Math.cos(a)*r);var y=Math.round(cy+Math.sin(a)*r);if(((x+y)&1)===0)g.pixel(x,y,tone);}
 }
-return{version:1,towers:towers,enemies:enemies,fx:fx,icons:icons,clockFace:clockFace,floor:{floor:paintFloor},cover:cover,bands:paintBands,ring:paintRing
+return{version:1,towers:towers,enemies:enemies,fx:fx,icons:icons,clockFace:clockFace,floor:{floor:paintFloor},cover:cover,coverCard:coverCard,bands:paintBands,ring:paintRing
 };})();
 </script>
 <script data-src="src/30-ui.js">
@@ -1196,17 +1199,13 @@ save.unlocked.endless=true;}
 }
 clearRun();return{win:kind==="won",endless:endless,waves:reached,total:total,kills:st?st.stats.kills|0:0,leaks:st?st.stats.leaks|0:0,gold:st?st.gold|0:0,time:st?st.time:0,bestFloor:save.best.floor,bestEndless:save.best.endless,record:record
 };}
-var titleCanvas=null,titleMenu=null,titleActs=[],titleBusy=false;function hopeText(){if(save.unlocked.endless&&save.best.floor>=CLOCK_CONFIG.waves.length){return save.best.endless>0
-?t("已通关　无尽 {n}","cleared　endless {n}",{n:save.best.endless})
-:t("已通关","cleared");}
-if(save.best.floor>0)return t("最好 第 {n} 波","best wave {n}",{n:save.best.floor});return t("守钟人的一夜","a keeper's night");}
-function titleSpec(){var items=[],acts=[];if(save.run){var w=Math.max(1,(save.run.wave|0)+1);var st=t("第 {n} 波","wave {n}",{n:w});if(save.run.endless)st=t("无尽 第 {n} 波","endless {n}",{n:w});items.push({label:t("继续","Continue"),status:st});acts.push("continue");}
+var titleCanvas=null,titleMenu=null,titleActs=[],titleBusy=false;function titleSpec(){var items=[],acts=[];if(save.run){var w=Math.max(1,(save.run.wave|0)+1);var st=t("第 {n} 波","wave {n}",{n:w});if(save.run.endless)st=t("无尽 第 {n} 波","endless {n}",{n:w});items.push({label:t("继续","Continue"),status:st});acts.push("continue");}
 items.push({label:t("新的一局","New run")});acts.push("new");if(save.unlocked.endless){items.push({label:t("无尽","Endless")});acts.push("endless");}else{items.push({label:t("无尽","Endless"),locked:true,reason:t("通关一次后开放","Clear the tower once")});acts.push("endless");}
-items.push({label:t("玩法","How to play")});acts.push("help");return{items:items,acts:acts,note:canSave?hopeText():(saveMsg||t("存档读不出","Save unreadable"))};}
+items.push({label:t("玩法","How to play")});acts.push("help");return{items:items,acts:acts,note:canSave?null:(saveMsg||t("存档读不出","Save unreadable"))};}
 function titleRefresh(){if(!titleMenu)return;var at=titleMenu.index();var seen=titleActs[at];var spec=titleSpec();var next=spec.acts.indexOf(seen);titleActs=spec.acts;titleMenu.set({items:spec.items,note:spec.note,index:next>=0?next:Math.min(at,spec.items.length-1)});}
 function titleShow(on){if(!titleCanvas)return;titleCanvas.style.display=on?"block":"none";titleCanvas.style.pointerEvents=on?"auto":"none";}
 function titleUnmount(){if(titleMenu&&titleMenu.destroy)titleMenu.destroy();titleMenu=null;titleActs=[];if(titleCanvas&&titleCanvas.parentNode)titleCanvas.parentNode.removeChild(titleCanvas);titleCanvas=null;}
-function titleMount(){if(titleMenu||typeof LoTitle==="undefined")return;titleCanvas=document.createElement("canvas");titleCanvas.className="lotitle";document.body.appendChild(titleCanvas);var spec=titleSpec(),art=ART&&ART.cover?ART.cover():{w:160,h:240,px:new Uint8Array(160*240)};titleActs=spec.acts;titleBusy=false;titleMenu=LoTitle.mount(titleCanvas,{theme:"dark",base:"short",menu:"list",calm:176,art:art,title:{text:t("发条塔","COGFALL"),sub:t("COGFALL","发条塔")},items:spec.items,index:0,note:spec.note,hint:t("选 · A 确定","A picks"),onMove:function(){sfx("ui");},onPick:function(i){sfx("tap");titlePick(i);},onLocked:function(){sfx("err");}
+function titleMount(){if(titleMenu||typeof LoTitle==="undefined")return;titleCanvas=document.createElement("canvas");titleCanvas.className="lotitle";document.body.appendChild(titleCanvas);var spec=titleSpec(),art=ART&&ART.coverCard?ART.coverCard():{w:160,h:160,px:new Uint8Array(160*160)};titleActs=spec.acts;titleBusy=false;titleMenu=LoTitle.mount(titleCanvas,{layout:"card",menu:"buttons",art:art,title:{text:t("发条塔","COGFALL"),y:4,w:144},items:spec.items,index:0,note:spec.note,hint:t("选 · A 确定","A picks"),onMove:function(){sfx("ui");},onPick:function(i){sfx("tap");titlePick(i);},onLocked:function(){sfx("err");}
 });}
 function titlePick(i){if(titleBusy)return;var act=titleActs[i];if(!act)return;if(act==="help"){game.go("help",{from:"title"});return;}
 if(act==="endless"&&!save.unlocked.endless){sfx("err");return;}

@@ -126,6 +126,7 @@ test("the art pack covers every configured key", () => {
   });
   assert.ok(ART.clockFace, "clock face");
   assert.ok(ART.cover, "cover");
+  assert.ok(ART.coverCard, "card cover");
   assert.equal(typeof ART.bands, "function", "stage bands painter");
   assert.equal(typeof ART.ring, "function", "range/pulse ring painter");
 });
@@ -200,6 +201,13 @@ test("the floor and cover have the promised size and tones", () => {
     assert.equal(painted.length, cover.px.length, "paint does not resize the picture");
     for (let i = 0; i < painted.length; i++) assert.ok(painted[i] >= 0 && painted[i] <= 3, "painted pixel " + i + " is a tone");
   }
+  const card = sandbox.ART.coverCard();
+  assert.equal(card.w, 160, "card cover width");
+  assert.equal(card.h, 160, "card cover height");
+  assert.equal(card.px.length, 160 * 160, "card cover pixel count");
+  for (let i = 0; i < card.px.length; i++) {
+    assert.ok(card.px[i] >= 0 && card.px[i] <= 3, "card cover pixel " + i + " is a tone");
+  }
 });
 
 test("the floor uses the map's own path and slots", () => {
@@ -270,7 +278,7 @@ test("the manifest is a legal lopda/1 game card", () => {
   assert.equal(m.spec, "lopda/1");
   assert.equal(m.id, "clockwork");
   assert.equal(m.category, "game");
-  assert.equal(m.version, "1.1.0");
+  assert.equal(m.version, "1.2.0");
   assert.equal(m.license, "MIT");
   assert.deepEqual(m.permissions, []);
   assert.equal(m.buttons, true);

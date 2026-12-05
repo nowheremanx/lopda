@@ -131,15 +131,6 @@
   /* ---------------- the title: lo-title over the game canvas ---------------- */
   var titleCanvas = null, titleMenu = null, titleActs = [], titleBusy = false;
 
-  function hopeText() {
-    if (save.unlocked.endless && save.best.floor >= CLOCK_CONFIG.waves.length) {
-      return save.best.endless > 0
-        ? t("已通关　无尽 {n}", "cleared　endless {n}", { n: save.best.endless })
-        : t("已通关", "cleared");
-    }
-    if (save.best.floor > 0) return t("最好 第 {n} 波", "best wave {n}", { n: save.best.floor });
-    return t("守钟人的一夜", "a keeper's night");
-  }
   function titleSpec() {
     var items = [], acts = [];
     if (save.run) {
@@ -157,7 +148,7 @@
       acts.push("endless");
     }
     items.push({ label: t("玩法", "How to play") }); acts.push("help");
-    return { items: items, acts: acts, note: canSave ? hopeText() : (saveMsg || t("存档读不出", "Save unreadable")) };
+    return { items: items, acts: acts, note: canSave ? null : (saveMsg || t("存档读不出", "Save unreadable")) };
   }
   function titleRefresh() {
     if (!titleMenu) return;
@@ -184,14 +175,13 @@
     titleCanvas = document.createElement("canvas");
     titleCanvas.className = "lotitle";
     document.body.appendChild(titleCanvas);
-    var spec = titleSpec(), art = ART && ART.cover ? ART.cover() : { w: 160, h: 240, px: new Uint8Array(160 * 240) };
+    var spec = titleSpec(), art = ART && ART.coverCard ? ART.coverCard() : { w: 160, h: 160, px: new Uint8Array(160 * 160) };
     titleActs = spec.acts;
     titleBusy = false;
     titleMenu = LoTitle.mount(titleCanvas, {
-      theme: "dark", base: "short", menu: "list",
-      calm: 176,
+      layout: "card", menu: "buttons",
       art: art,
-      title: { text: t("发条塔", "COGFALL"), sub: t("COGFALL", "发条塔") },
+      title: { text: t("发条塔", "COGFALL"), y: 4, w: 144 },
       items: spec.items,
       index: 0,
       note: spec.note,

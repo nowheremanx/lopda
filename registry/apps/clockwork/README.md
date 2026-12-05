@@ -157,6 +157,8 @@ silhouette with a lantern, gears and stars. Keep the lower third calm for the ti
 `px`, and should stay cheap (the renderer caps it at `fps`, default 18).
 
 `ART.cover()` returns a fresh `{w, h, px, paint, fps}` for `LoTitle.mount`.
+`coverCard` is a 160×160 crop (rows 20–179) of the cover in lo-title's tone order; the owner will
+replace it with a quantized painting later.
 
 ## Looking at it
 

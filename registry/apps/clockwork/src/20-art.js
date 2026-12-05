@@ -289,6 +289,14 @@ var ART = (function () {
     return art;
   }
 
+  function coverCardArt() {
+    var c = CLOCK_ART && CLOCK_ART.coverCard;
+    if (!c || !c.px) { warnMissing("coverCard"); return { w: 160, h: 160, px: new Uint8Array(160 * 160), fps: 12 }; }
+    var art = { w: c.w || 160, h: c.h || 160, px: new Uint8Array(c.px), fps: c.fps || 18 };
+    if (typeof c.paint === "function") art.paint = function (px, t) { c.paint(px, t); };
+    return art;
+  }
+
   /* the stage around the world (lo-game's bands); 30-ui calls this when present */
   function bands(s, stage) {
     if (CLOCK_ART && typeof CLOCK_ART.bands === "function") { CLOCK_ART.bands(s, stage); return; }
@@ -427,6 +435,7 @@ var ART = (function () {
     icon: icon,
     clock: clock,
     cover: coverArt,
+    coverCard: coverCardArt,
     bands: bands,
     artCheck: artCheck,
     missingKeys: function () { return Object.keys(missing); },
