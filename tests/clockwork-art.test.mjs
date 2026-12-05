@@ -118,7 +118,7 @@ test("the art pack covers every configured key", () => {
     assert.equal(typeof ART.floor[key], "function", "floor painter " + key);
   });
 
-  ["spark", "smoke", "coin", "gear", "ring", "crack", "sparkle", "muzzle"].forEach((k) => {
+  ["spark", "smoke", "coin", "gear", "ball", "bolt", "beam", "ring", "crack", "sparkle", "muzzle"].forEach((k) => {
     assert.ok(ART.fx[k], "fx " + k);
   });
   ["gear", "steam", "pendulum", "bolt", "clock", "coin", "lock"].forEach((k) => {
@@ -127,6 +127,7 @@ test("the art pack covers every configured key", () => {
   assert.ok(ART.clockFace, "clock face");
   assert.ok(ART.cover, "cover");
   assert.equal(typeof ART.bands, "function", "stage bands painter");
+  assert.equal(typeof ART.ring, "function", "range/pulse ring painter");
 });
 
 test("every sprite is rectangular, four-tone and anchored inside", () => {
@@ -143,6 +144,34 @@ test("every sprite is rectangular, four-tone and anchored inside", () => {
   Object.keys(ART.icons).forEach((kind) => checkGrid(ART.icons[kind], "icon " + kind));
   const face = checkGrid(ART.clockFace, "clockFace");
   assert.deepEqual(face, { w: 48, h: 48 }, "the clock face is 48 x 48");
+});
+
+test("projectiles, muzzle flashes and rings come from the pack", () => {
+  sandbox.ART.init(CONFIG);
+  const calls = { sprite: 0, line: 0, circle: 0, pixel: [] };
+  const g = {
+    sprite: () => { calls.sprite++; },
+    line: () => { calls.line++; },
+    circle: () => { calls.circle++; },
+    pixel: (x, y, tone) => { calls.pixel.push([x, y, tone]); }
+  };
+  ["gear", "cannon", "steam", "bolt", "beam"].forEach((kind) => sandbox.ART.shot(g, kind, 100, 100, 0.7, 1));
+  assert.ok(calls.sprite >= 5, "every projectile is a pack sprite");
+  assert.equal(calls.line, 0, "shot() draws no primitive lines");
+  assert.equal(calls.circle, 0, "shot() draws no primitive circles");
+  const before = calls.sprite;
+  ["gear", "steam", "pendulum", "bolt"].forEach((kind) => sandbox.ART.muzzle(g, kind, 100, 100, 120, 90, 1));
+  assert.ok(calls.sprite > before, "muzzle() uses fx.muzzle");
+  assert.equal(calls.line, 0, "muzzle() draws no primitive lines");
+  assert.equal(calls.circle, 0, "muzzle() draws no primitive circles");
+
+  sandbox.ART.ring(g, 50, 50, 12, 1);
+  assert.ok(calls.pixel.length > 10, "ring() plots a dotted circle");
+  calls.pixel.forEach(([x, y, tone]) => {
+    assert.ok(tone >= 0 && tone <= 3, "ring tone is a pack tone");
+    const d = Math.hypot(x - 50, y - 50);
+    assert.ok(d >= 10.5 && d <= 13.5, "ring pixel sits on the radius");
+  });
 });
 
 test("the floor and cover have the promised size and tones", () => {
@@ -249,6 +278,7 @@ test("the manifest is a legal lopda/1 game card", () => {
   assert.ok(Array.from(m.i18n.en.name).length <= 8, "English name fits");
   assert.ok(Array.from(m.description).length <= 80, "Chinese description fits");
   assert.ok(Array.from(m.i18n.en.description).length <= 80, "English description fits");
+  assert.ok(!/pendulum/i.test(m.i18n.en.description), "English description matches the tower's display name");
   assert.equal(m.icon.length, 16, "icon has 16 rows");
   m.icon.forEach((row) => assert.match(row, /^[.0123]{16}$/, "icon row " + row));
 });

@@ -179,5 +179,17 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
   px = await tones();
   assert.equal(px.bad, 0, "the short stage is four tones");
 
+  /* the speed target is 34 world px tall (≈46 CSS at 348), clear of the clock and the row-0 slots */
+  const box2 = await p.locator("#app").boundingBox();
+  const speedSpot = await app(() => {
+    const st = CW.game.stage;
+    return { x: (st.x + 200) * st.k, y: (st.y + 30) * st.k };
+  });
+  await p.mouse.click(box2.x + speedSpot.x, box2.y + speedSpot.y);
+  await p.waitForTimeout(150);
+  assert.equal(await app(() => CW.dbg.save.settings.speed), 2, "the lower part of the speed target works at 348x323");
+  await press(p, "select");
+  assert.equal(await app(() => CW.dbg.save.settings.speed), 1);
+
   assert.deepEqual(errors, [], "no page errors");
 });

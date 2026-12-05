@@ -301,14 +301,14 @@
       "i18n": {
         "en": {
           "name": "Cogfall",
-          "description": "A clocktower tower defense: gears, steam, pendulums and bolts. Fifteen waves."
+          "description": "A clocktower tower defense: gears, steam, swings and bolts. Fifteen waves."
         }
       },
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/clockwork/index.html",
-      "sha256": "5d8baa0e497066d779b8cf12d845f438dc5ee654c1dc0f9155797420f5b507be",
-      "bytes": 190340
+      "sha256": "eadf084a916715aab2c47c52e9240fd4ed35a11243862342e9d773cc6b1fc3b0",
+      "bytes": 193489
     },
     {
       "spec": "lopda/1",

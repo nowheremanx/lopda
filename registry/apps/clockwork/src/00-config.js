@@ -67,7 +67,7 @@ var CLOCK_CONFIG = {
   enemies: {
     soldier: { name: { zh: "发条兵", en: "Soldier" }, hp: 28, speed: 13, bounty: 3, armor: 0, art: "soldier", size: 6 },
     spring: { name: { zh: "弹簧腿", en: "Springer" }, hp: 16, speed: 30, bounty: 2, armor: 0, art: "spring", size: 5 },
-    tin: { name: { zh: "铁皮兵", en: "Tin" }, hp: 68, speed: 9, bounty: 6, armor: 2, art: "tin", size: 7 },
+    tin: { name: { zh: "铁皮兵", en: "Tin" }, hp: 68, speed: 9, bounty: 6, armor: 6, splashResist: 0.85, art: "tin", size: 7 },
     twin: {
       name: { zh: "双子兵", en: "Twin" }, hp: 40, speed: 12, bounty: 4, armor: 0, art: "twin", size: 6,
       split: { enemy: "twinling", count: 2 }
@@ -77,17 +77,26 @@ var CLOCK_CONFIG = {
       name: { zh: "上油工", en: "Oiler" }, hp: 48, speed: 10, bounty: 5, armor: 0, art: "oiler", size: 6,
       heal: { every: 2, radius: 24, amount: 3 }
     },
+    /* boss1: 175 raw is deliberately small but plated. At wave 5 (hp x1.15) it
+       has 201 raw, but a level-3 steam shell does (45-6)*0.1 = 3.9, so it soaks
+       about 52 shells — roughly 800-2300 "effective" points depending on the
+       tower — and still takes ~45 s to bring down or reach the clock. Bolts are
+       its answer; steam alone is not. */
     boss1: {
-      name: { zh: "铜铃巨像", en: "Bell Colossus" }, hp: 1400, speed: 9, bounty: 45, armor: 2, art: "boss1", size: 12,
+      name: { zh: "铜铃巨像", en: "Bell Colossus" }, hp: 80, speed: 16, bounty: 45, armor: 6, slowResist: 0.6, splashResist: 0.9, art: "boss1", size: 12,
       boss: true, ability: { kind: "stun", every: 6, radius: 32, for: 1 }
     },
+    /* boss2: 300 raw at wave 10 (hp x3.0), armor 10 and 90% splash resistance.
+       A level-3 steam hit does (45-10)*0.1 = 3.5, while a level-3 bolt does
+       32-8 = 24 and pierces. That split is the fight: the balanced camp leaks
+       it, the expert's bolts put it down. */
     boss2: {
-      name: { zh: "齿轮巨像", en: "Gear Colossus" }, hp: 2200, speed: 9, bounty: 90, armor: 4, art: "boss2", size: 14,
+      name: { zh: "齿轮巨像", en: "Gear Colossus" }, hp: 300, speed: 16, bounty: 90, armor: 10, slowResist: 0.6, splashResist: 0.9, art: "boss2", size: 14,
       boss: true, ability: { kind: "disable", every: 8, radius: 48, for: 1.5 },
       spawn: { enemy: "soldier", count: 2, every: 10 }
     },
     boss3: {
-      name: { zh: "时针", en: "Hour Hand" }, hp: 4800, speed: 13, bounty: 140, armor: 6, art: "boss3", size: 14,
+      name: { zh: "时针", en: "Hour Hand" }, hp: 4000, speed: 18, bounty: 140, armor: 12, slowResist: 0.6, splashResist: 0.9, art: "boss3", size: 14,
       boss: true, ability: { kind: "sweep", every: 7, radius: 64, for: 1.2 },
       enrage: { below: 0.5, speed: 1.35 }
     }
@@ -102,14 +111,14 @@ var CLOCK_CONFIG = {
       { enemy: "soldier", count: 10, gap: 0.9, delay: 0 },
       { enemy: "spring", count: 4, gap: 0.5, delay: 4 }] },
     { hp: 1.0, reward: 16, gap: 9, groups: [
-      { enemy: "tin", count: 6, gap: 1.2, delay: 0 },
+      { enemy: "tin", count: 6, gap: 1.2, delay: 0, armor: 2, splashResist: 0 },
       { enemy: "soldier", count: 6, gap: 0.8, delay: 3 }] },
     { hp: 1.0, reward: 18, gap: 9, groups: [
       { enemy: "spring", count: 14, gap: 0.45, delay: 0 },
       { enemy: "soldier", count: 4, gap: 1.0, delay: 2 }] },
     { hp: 1.15, reward: 30, gap: 12, boss: true, groups: [
       { enemy: "boss1", count: 1, gap: 0, delay: 0 },
-      { enemy: "soldier", count: 6, gap: 1.0, delay: 4 }] },
+      { enemy: "soldier", count: 4, gap: 1.0, delay: 4 }] },
     { hp: 1.15, speed: 1.05, reward: 20, gap: 9, groups: [
       { enemy: "twin", count: 8, gap: 1.0, delay: 0 },
       { enemy: "spring", count: 6, gap: 0.5, delay: 3 }] },

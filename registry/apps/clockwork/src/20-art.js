@@ -18,17 +18,18 @@ var ART = (function () {
     if (typeof console !== "undefined" && console.warn) console.warn("Clockwork art missing: " + key);
   }
   function placeholder() {
-    /* 8 x 8 diagonal hatch: visible, obviously not art, never a crash */
-    return LoGame.sprite([
-      "00000000",
-      "03333330",
-      "03000030",
-      "03033030",
-      "03033030",
-      "03000030",
-      "03333330",
-      "00000000"
-    ]);
+    /* a generated 8 x 8 hatch, not a sprite literal: visible, obviously not art, never a crash */
+    var rows = [];
+    for (var y = 0; y < 8; y++) {
+      var row = "";
+      for (var x = 0; x < 8; x++) {
+        var edge = x === 0 || y === 0 || x === 7 || y === 7;
+        var diag = ((x + y) & 3) === 0 || ((x - y + 8) & 3) === 0;
+        row += edge ? "0" : diag ? "0" : ((x + y) & 1) ? "2" : "1";
+      }
+      rows.push(row);
+    }
+    return LoGame.sprite(rows);
   }
   function spriteOf(rows, key) {
     if (!rows || !rows.length) { warnMissing(key); return placeholder(); }
@@ -185,60 +186,36 @@ var ART = (function () {
     if (!art) { warnMissing("fx." + kind); art = { frames: [placeholder()], anchor: [4, 4] }; }
     var sp = frameOf(art, frame);
     var o = opts.tone == null ? {} : { color: opts.tone };
+    if (opts.flip) o.flip = true;
     g.sprite(sp, Math.round(x) - art.anchor[0], Math.round(y) - art.anchor[1], o);
   }
 
   function shot(g, kind, x, y, angle, frame) {
-    x = Math.round(x); y = Math.round(y);
-    angle = angle == null ? 0 : angle;
+    ensure();
+    var flip = Math.cos(angle == null ? 0 : angle) < 0;
     if (kind === "bolt" || kind === "boltBeam" || kind === "beam") {
-      var bx = Math.round(Math.cos(angle) * 7), by = Math.round(Math.sin(angle) * 7);
-      g.line(x - bx, y - by, x + bx, y + by, 0);
-      g.line(x - bx, y - by, x + bx, y + by, 1);
-      g.line(x, y, x + Math.round(Math.cos(angle) * 4), y + Math.round(Math.sin(angle) * 4), 3);
-      g.pixel(x + Math.round(Math.cos(angle) * 8), y + Math.round(Math.sin(angle) * 8), 3);
+      fx(g, kind === "beam" ? "beam" : "bolt", frame, x, y, { flip: flip });
       return;
     }
     if (kind === "cannon" || kind === "steam" || kind === "ball") {
-      g.circle(x, y, 2, 0, true);
-      g.circle(x, y, 1, 2, true);
-      g.pixel(x - 1, y - 1, 3);
+      fx(g, "ball", frame, x, y);
       return;
     }
-    /* the gear shot: a turning four-tooth wheel */
-    var f = (frame | 0) & 1;
-    g.circle(x, y, 2, 0, true);
-    g.circle(x, y, 1, 2, true);
-    g.pixel(x, y, 3);
-    if (f) { g.pixel(x - 3, y, 0); g.pixel(x + 3, y, 0); g.pixel(x, y - 3, 0); g.pixel(x, y + 3, 0); }
-    else { g.pixel(x - 2, y - 2, 0); g.pixel(x + 2, y - 2, 0); g.pixel(x - 2, y + 2, 0); g.pixel(x + 2, y + 2, 0); }
+    /* the gear shot: the pack's turning four-tooth wheel */
+    fx(g, "gear", frame, x, y);
   }
 
   function muzzle(g, kind, x, y, tx, ty, frame) {
     ensure();
     var a = Math.atan2(ty - y, tx - x);
-    if (kind === "bolt" || kind === "beam") {
-      fx(g, "spark", frame, x + Math.cos(a) * 3, y + Math.sin(a) * 3);
-      return;
-    }
-    if (kind === "gear") {
-      fx(g, "sparkle", frame, x, y);
-      return;
-    }
-    /* steam and cannon: a short paper flash with two side sparks, pointing at the target */
     var f = ((frame | 0) % 3 + 3) % 3;
-    if (f === 0) {
-      var px = x + Math.cos(a) * 4, py = y + Math.sin(a) * 4;
-      g.circle(px, py, 2, 3, true);
-      g.pixel(px + 2, py + 2, 3); g.pixel(px - 2, py - 2, 3);
-    } else if (f === 1) {
-      g.circle(x + Math.cos(a) * 5, y + Math.sin(a) * 5, 1, 3, true);
-      g.pixel(x + Math.cos(a + 1) * 5, y + Math.sin(a + 1) * 5, 2);
-      g.pixel(x + Math.cos(a - 1) * 5, y + Math.sin(a - 1) * 5, 2);
-    } else {
-      g.pixel(x + Math.cos(a) * 6, y + Math.sin(a) * 6, 2);
-      g.pixel(x + Math.cos(a) * 7, y + Math.sin(a) * 7, 1);
-    }
+    var d = kind === "bolt" || kind === "beam" ? 2 : 3;
+    fx(g, "muzzle", f, x + Math.cos(a) * d, y + Math.sin(a) * d, { flip: Math.cos(a) < 0 });
+  }
+
+  function ring(g, cx, cy, r, tone) {
+    if (CLOCK_ART && typeof CLOCK_ART.ring === "function") { CLOCK_ART.ring(g, cx, cy, r, tone); return; }
+    warnMissing("ring");
   }
 
   function icon(g, name, x, y, tone) {
@@ -446,6 +423,7 @@ var ART = (function () {
     fx: fx,
     shot: shot,
     muzzle: muzzle,
+    ring: ring,
     icon: icon,
     clock: clock,
     cover: coverArt,
