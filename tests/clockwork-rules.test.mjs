@@ -299,6 +299,75 @@ test("calling a wave early pays the time bonus and auto-start counts down", () =
   assert.ok(drain(auto).some((e) => e.type === "waveStart" && e.wave === 1));
 });
 
+test("rewind slows enemies once per wave, recharges, and survives old and new saves", () => {
+  const state = TD.newRun(config, "floor", { seed: 18 });
+  makeWave(state);
+  const enemy = addEnemy(state, "soldier");
+  assert.equal(state.rewindReady, true);
+  assert.equal(state.rewindFor, 0);
+  assert.equal(TD.rewind(state).ok, true);
+  assert.equal(state.rewindReady, false);
+  assert.equal(state.rewindFor, config.rewind.secs);
+  assert.ok(drain(state).some((e) => e.type === "rewind"));
+
+  const plain = TD.newRun(config, "floor", { seed: 18 });
+  makeWave(plain);
+  const plainEnemy = addEnemy(plain, "soldier");
+  for (let i = 0; i < 60; i++) { TD.step(state); TD.step(plain); }
+  assert.ok(enemy.s < plainEnemy.s, "the rewound enemy moved less over the same steps");
+  assert.ok(Math.abs(enemy.s / plainEnemy.s - config.rewind.speed) < 1e-9, "a walker moves at exactly the rewind speed");
+  assert.ok(state.rewindFor < config.rewind.secs && state.rewindFor > 0);
+  assert.equal(TD.rewind(state).reason, "used");
+  for (let i = 0; i < 120; i++) TD.step(state);
+  assert.equal(state.rewindFor, 0, "the timer expires after three seconds of wave steps");
+  assert.equal(TD.rewind(state).reason, "used", "the charge does not come back when the timer runs out");
+
+  const between = TD.newRun(config, "floor", { seed: 19 });
+  assert.equal(TD.rewind(between).reason, "not-wave");
+
+  state.phase = "between";
+  state.wave = 1;
+  state.nextIn = 0;
+  TD.step(state);
+  assert.equal(state.phase, "wave");
+  assert.equal(state.rewindReady, true);
+  assert.equal(state.rewindFor, 0);
+
+  makeWave(state);
+  TD.rewind(state);
+  const snap = TD.snapshot(state);
+  assert.equal(snap.rewindReady, false);
+  assert.ok(snap.rewindFor > 0);
+  const restored = TD.restore(config, snap);
+  assert.equal(restored.rewindReady, false);
+  assert.equal(restored.rewindFor, snap.rewindFor);
+
+  const old = TD.snapshot(TD.newRun(config, "floor", { seed: 20 }));
+  delete old.rewindReady;
+  delete old.rewindFor;
+  const oldRestored = TD.restore(config, old);
+  assert.equal(oldRestored.rewindReady, true);
+  assert.equal(oldRestored.rewindFor, 0);
+  old.rewindReady = "spent";
+  old.rewindFor = config.rewind.secs + 1;
+  const badRestored = TD.restore(config, old);
+  assert.equal(badRestored.rewindReady, true);
+  assert.equal(badRestored.rewindFor, 0);
+});
+
+test("rewind slows bosses by their configured factor", () => {
+  const state = TD.newRun(config, "floor", { seed: 21 });
+  makeWave(state);
+  const boss = addEnemy(state, "boss1");
+  const plain = TD.newRun(config, "floor", { seed: 21 });
+  makeWave(plain);
+  const plainBoss = addEnemy(plain, "boss1");
+  TD.rewind(state);
+  for (let i = 0; i < 30; i++) { TD.step(state); TD.step(plain); }
+  assert.ok(boss.s < plainBoss.s);
+  assert.ok(Math.abs(boss.s / plainBoss.s - config.rewind.bossSpeed) < 1e-9);
+});
+
 test("the steam cannon splashes everyone around its impact", () => {
   const state = TD.newRun(config, "floor", { seed: 16 });
   makeWave(state);

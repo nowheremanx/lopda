@@ -26,13 +26,15 @@ export function loadEngine(root = ROOT) {
 function pathSamples(TD, state) {
   const points = [];
   let last = null;
+  let length = 0;
   for (let s = 0; s < 4000; s += 8) {
     const p = TD.pathPoint(state, s);
     if (last && p.x === last.x && p.y === last.y) break;
     points.push(p);
     last = p;
+    length = s;
   }
-  return points;
+  return { points, length };
 }
 
 function coverage(state, slotInfo, range, samples) {
@@ -46,14 +48,25 @@ function coverage(state, slotInfo, range, samples) {
 }
 
 function makePlan(TD, state) {
-  const samples = pathSamples(TD, state);
+  const path = pathSamples(TD, state);
+  const samples = path.points;
   const slots = TD.slotInfo(state);
   const start = samples[0];
   const nearStart = slots
     .map((s) => ({ index: s.slot, d: Math.hypot(s.x - start.x, s.y - start.y) }))
     .sort((a, b) => a.d - b.d || a.index - b.index)
     .map((s) => s.index);
-  return { samples, slots, nearStart, cache: {} };
+  return { samples, pathLength: path.length, slots, nearStart, cache: {} };
+}
+
+function maybeRewind(state, TD, plan) {
+  if (state.phase !== "wave" || !state.rewindReady) return;
+  let leading = -1;
+  for (const enemy of state.enemies) {
+    if (!enemy.dead && enemy.s > leading) leading = enemy.s;
+  }
+  // Hold the single charge until the lead enemy is roughly three quarters down the path.
+  if (leading >= plan.pathLength * 0.75) TD.rewind(state);
 }
 
 function rangeOf(config, towerId) {
@@ -164,6 +177,7 @@ const balanced = {
   tick(state, ctx) {
     const { TD, config, plan } = ctx;
     if (state.phase === "lost" || state.phase === "won") return;
+    maybeRewind(state, TD, plan);
     if (balancedBuild(state, ctx)) return;
     if (upgradeCore(state, plan, config, TD, { minGold: 120 })) return;
     // an endless camp keeps growing; standard waves 1-15 are already covered
@@ -203,6 +217,7 @@ const expert = {
   tick(state, ctx) {
     const { TD, config, plan } = ctx;
     if (state.phase === "lost" || state.phase === "won") return;
+    maybeRewind(state, TD, plan);
     if (expertBuild(state, ctx)) return;
     if (upgradeCore(state, plan, config, TD, { minGold: 20 })) return;
     if (state.endless && state.wave >= 15 && state.gold > 90) {

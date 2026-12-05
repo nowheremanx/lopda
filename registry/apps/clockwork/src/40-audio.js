@@ -20,6 +20,8 @@ var AUDIO = (function () {
     leak: { wave: "triangle", from: 220, to: 98, ms: 520, attack: 8, decay: 470, vol: 0.55 },
     wave: { wave: "triangle", from: 392, to: 784, ms: 300, attack: 8, decay: 270, vol: 0.5 },
     boss: { wave: "noise", from: 240, to: 55, ms: 800, attack: 25, decay: 740, vol: 0.6 },
+    rewind: { wave: "triangle", from: 660, to: 440, ms: 75, attack: 4, decay: 62, vol: 0.28 },
+    rewindTock: { wave: "triangle", from: 440, to: 523, ms: 85, attack: 4, decay: 72, vol: 0.28 },
     ui: { wave: "triangle", from: 660, to: 660, ms: 28, attack: 1, decay: 24, vol: 0.32 }
   };
 
@@ -30,7 +32,8 @@ var AUDIO = (function () {
   /* fallback for runtimes older than 0.11.0 (no custom sfx, no music) */
   var FALLBACK = {
     gear: "tick", steam: "hit", pendulum: "miss", bolt: "hit", hit: "hit", kill: "coin",
-    coin: "coin", build: "ok", upgrade: "ok", sell: "coin", leak: "err", wave: "ok", boss: "err", ui: "tap"
+    coin: "coin", build: "ok", upgrade: "ok", sell: "coin", leak: "err", wave: "ok", boss: "err",
+    rewind: "tick", rewindTock: "tick", ui: "tap"
   };
 
   /* the engine and the UI use a few shorter names for the same event */
@@ -68,7 +71,14 @@ var AUDIO = (function () {
     if (NAMED[name]) { p.sfx(name); return true; }
     var voice = SFX[name];
     if (!voice) return false;
-    if (custom()) { p.sfx(voice); return true; }
+    if (custom()) {
+      p.sfx(voice);
+      if (name === "rewind" && typeof setTimeout === "function") {
+        /* The delayed second strike makes the rewind a tick-tock instead of a single pitch bend. */
+        setTimeout(function () { sfx("rewindTock"); }, 90);
+      }
+      return true;
+    }
     var fb = FALLBACK[name];
     if (fb) { p.sfx(fb); return true; }
     return false;

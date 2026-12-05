@@ -8,6 +8,7 @@ var CLOCK_CONFIG = {
 
   world: { w: 208, h: 240, playY: 24, playH: 192, tile: 16, cols: 13, rows: 12 },
   start: { gold: 80, lives: 12, waveGap: 9 },
+  rewind: { secs: 3, speed: 0.35, bossSpeed: 0.6 },
 
   maps: {
     floor: {

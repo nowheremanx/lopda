@@ -132,6 +132,11 @@ var TD = (function () {
         !isNum(st.waveGap) || st.waveGap < 0) {
       bad("start: needs gold >= 0, lives > 0, waveGap >= 0");
     }
+    if (!config.rewind || !isNum(config.rewind.secs) || config.rewind.secs <= 0 ||
+        !isNum(config.rewind.speed) || config.rewind.speed <= 0 || config.rewind.speed > 1 ||
+        !isNum(config.rewind.bossSpeed) || config.rewind.bossSpeed <= 0 || config.rewind.bossSpeed > 1) {
+      bad("rewind: needs secs > 0 and speed factors between 0 and 1");
+    }
 
     /* maps */
     if (!config.maps || typeof config.maps !== "object") {
@@ -356,6 +361,8 @@ var TD = (function () {
       gold: config.start.gold,
       lives: config.start.lives,
       wave: 0,
+      rewindReady: true,
+      rewindFor: 0,
       nextIn: config.start.waveGap,
       towers: [],
       enemies: [],
@@ -757,6 +764,9 @@ var TD = (function () {
 
       if (e.stunFor <= 0) {
         var factor = e.slowFor > 0 ? e.slow : 1;
+        if (state.rewindFor > 0) {
+          factor *= def.boss ? cfg.rewind.bossSpeed : cfg.rewind.speed;
+        }
         e.s = e.s + e.speed * factor * dt;
       }
       if (e.s >= L) {
@@ -817,6 +827,8 @@ var TD = (function () {
     var plan = wavePlan(state, state.wave);
     if (!plan) { finish(state, true); return; }
     state.phase = "wave";
+    state.rewindReady = true;
+    state.rewindFor = 0;
     state.pending = [];
     for (var i = 0; i < plan.groups.length; i++) {
       var g = plan.groups[i];
@@ -855,6 +867,7 @@ var TD = (function () {
   function completeWave(state) {
     var cfg = state.config;
     var clearIndex = state.wave;
+    state.rewindFor = 0;
     var def = wavePlan(state, clearIndex);
     var reward = Math.max(0, Math.round(def ? def.reward : 0));
     state.gold += reward;
@@ -892,6 +905,10 @@ var TD = (function () {
     if (state.phase === "wave") {
       spawnPending(state);
       updateEnemies(state, dt);
+      if (state.rewindFor > 0) {
+        state.rewindFor = Math.max(0, state.rewindFor - dt);
+        if (state.rewindFor < dt) state.rewindFor = 0;
+      }
       if (state.phase !== "lost") {
         updateTowers(state, dt);
         updateShots(state, dt);
@@ -916,6 +933,15 @@ var TD = (function () {
     state.nextIn = 0;
     startWave(state);
     return bonus;
+  }
+
+  function rewind(state) {
+    if (state.phase !== "wave") return { ok: false, reason: "not-wave" };
+    if (!state.rewindReady) return { ok: false, reason: "used" };
+    state.rewindReady = false;
+    state.rewindFor = state.config.rewind.secs;
+    addEvent(state, { type: "rewind" });
+    return { ok: true };
   }
 
   function invested(def, level) {
@@ -1041,6 +1067,8 @@ var TD = (function () {
       mapId: state.mapId,
       wave: state.wave,
       phase: state.phase,
+      rewindReady: state.rewindReady,
+      rewindFor: state.rewindFor,
       gold: state.gold,
       lives: state.lives,
       nextIn: state.nextIn,
@@ -1073,6 +1101,9 @@ var TD = (function () {
     if (!isNum(snap.lives) || snap.lives < 0) throw new Error("TD.restore: bad lives");
     state.phase = snap.phase;
     state.wave = Math.floor(snap.wave);
+    state.rewindReady = typeof snap.rewindReady === "boolean" ? snap.rewindReady : true;
+    state.rewindFor = isNum(snap.rewindFor) && snap.rewindFor >= 0 &&
+      snap.rewindFor <= config.rewind.secs ? snap.rewindFor : 0;
     state.gold = snap.gold;
     state.lives = snap.lives;
     state.nextIn = isNum(snap.nextIn) ? Math.max(0, snap.nextIn) : 0;
@@ -1170,6 +1201,7 @@ var TD = (function () {
     newRun: newRun,
     step: step,
     callWave: callWave,
+    rewind: rewind,
     build: build,
     upgrade: upgrade,
     sell: sell,

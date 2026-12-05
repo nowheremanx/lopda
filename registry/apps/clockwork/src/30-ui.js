@@ -243,7 +243,11 @@
   function overlayInput() {
     var o = play.overlay;
     if (!o) return;
-    if (game.pressed("start")) { callWaveNow(); return; }
+    /* a panel freezes the wave, so START there only calls the next wave; a rewind spent here would wait unseen */
+    if (game.pressed("start")) {
+      if (TD.waveInfo(play.state).phase === "between") callWaveNow();
+      return;
+    }
     if (game.pressed("select")) { toggleSpeed(); return; }
     if (game.pressed("b")) { play.overlay = null; CW.sfx("ui"); return; }
     if (o.kind === "build") {
@@ -322,6 +326,12 @@
     var st = play.state;
     if (!st) return;
     var info = TD.waveInfo(st);
+    if (info.phase === "wave") {
+      var r = TD.rewind(st);
+      if (r.ok) CW.sfx("rewind");
+      else CW.sfx("err");
+      return;
+    }
     if (info.phase !== "between") return;
     var bonus = TD.callWave(st);
     if (bonus > 0) {
@@ -474,10 +484,11 @@
       if (p.x >= 176) toggleSpeed();
       return;
     }
-    var dx = p.x - 104, dy = p.y - 48;
-    if (dx * dx + dy * dy <= 26 * 26) { callWaveNow(); return; }
     if (p.y >= BAR_Y) return;
+    /* slots first: the top-row slot's touch area overlaps the clock's, and a tap meant for it must not spend the rewind */
     var slot = slotAt(p.x, p.y);
+    var dx = p.x - 104, dy = p.y - 48;
+    if (slot < 0 && dx * dx + dy * dy <= 26 * 26) { callWaveNow(); return; }
     if (slot < 0) return;
     play.sel = slot;
     CW.sfx("ui");
@@ -644,7 +655,15 @@
     }
     if (st.phase === "wave") {
       var elapsed = Math.max(0, st.time - play.waveStartAt);
-      return Math.min(1, Math.max(0, elapsed / waveDuration(st)));
+      var duration = waveDuration(st);
+      var progress = Math.min(1, Math.max(0, elapsed / duration));
+      if (st.rewindFor > 0) {
+        var rewindSecs = cfg.rewind.secs;
+        var rewound = (rewindSecs - st.rewindFor) / rewindSecs;
+        /* one whole turn back over the rewind: the hand ends where the wave's time puts it, so it never jumps */
+        progress -= rewound;
+      }
+      return progress;
     }
     return 0;
   }
@@ -681,6 +700,8 @@
     if (range > 0) drawRing(g, fp.x, fp.y, range, 3);
 
     ART.clock(g, st, clockProgress(), {});
+    /* A small brass charge indicator sits just below the clock's rim. */
+    g.circle(104, 75, 2, st.rewindReady ? 2 : 0, true);
 
     /* enemies and towers, sorted by the foot line so nothing floats over what is in front */
     var list = [];
@@ -915,8 +936,8 @@
   }
   function drawHint(g) {
     /* the keys ride in the bottom bar for the first seconds: the board, and the door at the bottom of it, stay clear */
-    var lines = [t("方向选槽  A建造", "Arrows choose  A build"),
-      t("START开波  SELECT倍速", "START wave  SELECT speed")];
+    var lines = [t("方向选槽  A建造  START开波", "Arrows, A build, START wave"),
+      t("波中 START/点钟：拨钟", "In a wave START/clock: rewind")];
     g.rect(0, BAR_Y, W, H - BAR_Y, 0);
     g.rect(0, BAR_Y, W, 1, 2);
     g.text(lines[0], 104, BAR_Y + 1, { align: "center", color: 3 });
@@ -1047,6 +1068,7 @@
           t("空槽选卡；有塔可升级。", "Empty builds; towers upgrade or sell."),
           t("面板打开时暂停，关上继续。", "Panels pause; closing resumes."),
           t("START 提前开波换金币。", "START early pays gold."),
+          t("波中 START 或点钟：拨钟，敌人慢 3 秒，每波一次。", "During a wave, START or tap the clock: rewind slows enemies 3 s, once per wave."),
           t("SELECT 倍速（×1/2/3）；返回键暂停。", "SELECT speed (×1/2/3); back pauses."),
           t("第五、十、十五波是 Boss。", "Waves 5, 10, 15 are bosses."),
           t("通关后开无尽：敌人越走越强。", "Clear once for Endless.")
