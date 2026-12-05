@@ -94,6 +94,9 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
   assert.equal(px.bad, 0, "the title is four tones");
 
   await press(p, "a");
+  await until(p, () => app(() => CW.dbg.scene() === "story"), "the story");
+  await p.waitForTimeout(500); /* let the scene's fade finish before the first page turn */
+  for (let i = 0; i < 3; i++) { await press(p, "a"); await p.waitForTimeout(160); }
   await until(p, () => app(() => CW.dbg.scene() === "play"), "play");
   await p.waitForTimeout(350);
   assert.match(await p.locator("#guard").innerText(), /这一波会重新开始/, "an unsaved wave holds HOME");
@@ -119,6 +122,16 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
   assert.equal(await app(() => CW.playOverlay() && CW.playOverlay().kind), "tower", "a tap on a slot opens the tower panel");
   await press(p, "b");
   assert.equal(await app(() => CW.playOverlay()), null);
+
+  /* the machine above the base is part of the same target */
+  const body = await app(() => {
+    const st = CW.game.stage;
+    return { x: (st.x + 2 * 16 + 8) * st.k, y: (st.y + 24 + 9 * 16 + 11 - 18) * st.k };
+  });
+  await p.mouse.click(box.x + body.x, box.y + body.y);
+  await p.waitForTimeout(150);
+  assert.equal(await app(() => CW.playOverlay() && CW.playOverlay().kind), "tower", "a tap on the tower body opens the panel too");
+  await press(p, "b");
 
   await press(p, "start");
   await p.waitForTimeout(400);
@@ -188,8 +201,24 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
   await p.mouse.click(box2.x + speedSpot.x, box2.y + speedSpot.y);
   await p.waitForTimeout(150);
   assert.equal(await app(() => CW.dbg.save.settings.speed), 2, "the lower part of the speed target works at 348x323");
-  await press(p, "select");
-  assert.equal(await app(() => CW.dbg.save.settings.speed), 1);
+  await p.mouse.click(box2.x + speedSpot.x, box2.y + speedSpot.y);
+  await p.waitForTimeout(100);
+  assert.equal(await app(() => CW.dbg.save.settings.speed), 3, "a second tap goes to ×3");
+  await p.mouse.click(box2.x + speedSpot.x, box2.y + speedSpot.y);
+  await p.waitForTimeout(100);
+  assert.equal(await app(() => CW.dbg.save.settings.speed), 1, "a third tap wraps to ×1");
+
+  /* a new device/boss wave opens a brief and holds the sim */
+  await app(() => { CW.state.wave = 2; CW.state.phase = "between"; CW.state.nextIn = 0.05; });
+  await until(p, () => app(() => !!CW.playBrief()), "the wave 3 brief");
+  assert.equal(await app(() => CW.state.phase), "wave");
+  const briefAt = await app(() => CW.state.time);
+  await p.waitForTimeout(250);
+  assert.equal(await app(() => CW.state.time), briefAt, "the sim holds under a wave brief");
+  await press(p, "a");
+  assert.equal(await app(() => CW.playBrief()), null);
+  await p.waitForTimeout(250);
+  assert.ok(await app(() => CW.state.time) > briefAt, "the wave resumes after the brief");
 
   assert.deepEqual(errors, [], "no page errors");
 });
