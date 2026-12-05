@@ -69,6 +69,13 @@ See `CONTRIBUTING.md`.
   qrcode-generator 1.4.4), MIT License, the browser file copied unchanged into
   `runtime/vendor/qrcode-generator/` with its license file. `runtime/qr.js` draws
   the code on the LCD; nothing leaves the device (see docs/decisions.md section 37).
+- Zstandard decoding (flashcard packages, `runtime/apkg.js`): fzstd 0.1.1 by Arjun Barrett,
+  MIT License, the UMD browser file copied unchanged into `runtime/vendor/fzstd/`
+  with its license file. The test fixtures in `tests/fixtures/apkg/` are made by Anki
+  itself (AGPL-3.0) run as a tool on a developer machine (`tools/make-apkg-fixtures.py`);
+  no Anki code is in the repository, and the fixtures' words and pictures are self-made.
+  Anki is a trademark of Ankitects Pty Ltd; Lo-PDA is not affiliated with it and only
+  reads its documented export format.
 - Almanac auspicious/inauspicious-day table: lunar-javascript by 6tail, MIT
   License; the 宜忌 table and lookup data are ported into
   `registry/apps/luck-compass/src/almanac.js` (see its

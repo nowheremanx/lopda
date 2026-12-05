@@ -968,6 +968,12 @@
     <!-- TERMINAL -->
     <section class="view terminal-view" id="v-terminal" hidden></section>
 
+    <!-- CARD BOX: flashcards in a Leitner box; pages drawn by apps/cardbox.js into cb-root, keys in cb-keys -->
+    <section class="view cb-view" id="v-cardbox" hidden>
+      <div id="cb-root" class="cb-page"></div>
+      <div id="cb-keys"></div>
+    </section>
+
     <!-- RUNNER -->
     <section class="view" id="v-run" hidden>
       <div class="runner">
@@ -1073,6 +1079,11 @@
 <script src="petart.js"></script>
 <script src="petplay.js"></script>
 <script src="zip.js"></script>
+<script src="vendor/fzstd/fzstd.js"></script>
+<script src="sqlite-read.js"></script>
+<script src="apkg.js"></script>
+<script src="cardtext.js"></script>
+<script src="cardbox.js"></script>
 <script src="backup.js"></script>
 <script src="ai.js"></script>
 <script src="ailines.js"></script>
@@ -1130,6 +1141,7 @@
 <script src="apps/cart.js"></script>
 <script src="apps/radio.js"></script>
 <script src="apps/tuner.js"></script>
+<script src="apps/cardbox.js"></script>
 <script src="apps/pet.js"></script>
 <script src="apps/snap.js"></script>
 <script src="apps/store.js"></script>
