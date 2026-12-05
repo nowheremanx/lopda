@@ -174,7 +174,7 @@
     state: null, sel: 0, overlay: null, speed: 1,
     banner: null, brief: null, hintT: 0, notice: null, noticeT: 0, toast: null, toastT: 0,
     resultSent: false, hitStop: 0, slowT: 0, slowFlip: 0, waveStartAt: 0,
-    bossShakeT: 0, cannonShakeT: 0, crackT: 0, time: 0
+    bossShakeT: 0, cannonShakeT: 0, crackT: 0, time: 0, previewSlot: -1
   };
 
   function trackFor(st) {
@@ -224,8 +224,8 @@
   /* ---------------- the build sheet and the tower panel ---------------- */
   function cardRects() {
     return [
-      { x: 54, y: 138, w: 48, h: 48 }, { x: 106, y: 138, w: 48, h: 48 },
-      { x: 54, y: 190, w: 48, h: 48 }, { x: 106, y: 190, w: 48, h: 48 }
+      { x: 4, y: 138, w: 98, h: 48 }, { x: 106, y: 138, w: 98, h: 48 },
+      { x: 4, y: 190, w: 98, h: 48 }, { x: 106, y: 190, w: 98, h: 48 }
     ];
   }
   function panelRects() {
@@ -485,6 +485,16 @@
     if (tower) play.overlay = { kind: "tower", slot: slot, row: 0 };
     else play.overlay = { kind: "build", slot: slot, card: 0 };
   }
+  function updateSlotPreview() {
+    var p = game.pointer;
+    if (p.pressed) {
+      play.previewSlot = -1;
+      if (!play.overlay && worldTap() && p.y >= 24 && p.y < BAR_Y) {
+        play.previewSlot = slotAt(p.x, p.y);
+      }
+    }
+    if (p.released) play.previewSlot = -1;
+  }
   function moveSel(dir) {
     var s = SLOTS[play.sel] || [0, 0];
     var best = -1, bestScore = 1e9;
@@ -506,6 +516,7 @@
     play.state = st;
     play.sel = Math.min(DEFAULT_SLOT, Math.max(0, SLOTS.length - 1));
     play.overlay = null;
+    play.previewSlot = -1;
     play.resultSent = false;
     play.hitStop = 0; play.slowT = 0; play.slowFlip = 0;
     play.bossShakeT = 0; play.cannonShakeT = 0; play.crackT = 0;
@@ -532,6 +543,7 @@
       }
       return;
     }
+    updateSlotPreview();
     play.time += dt;
     if (play.hintT > 0) play.hintT -= dt;
     if (play.noticeT > 0) play.noticeT -= dt;
@@ -661,7 +673,7 @@
       var pu = pulses[i], k = pu.t / pu.dur;
       drawRing(g, pu.x, pu.y, Math.max(2, pu.r * easeOut(k)), Math.round(k * 2) < 2 ? 3 : 2);
     }
-    var focus = play.overlay ? play.overlay.slot : play.sel;
+    var focus = play.previewSlot >= 0 ? play.previewSlot : (play.overlay ? play.overlay.slot : play.sel);
     var fp = slotPoint(focus);
     g.circle(fp.x, fp.y, 8, 3, false);
     g.circle(fp.x, fp.y, 9, 0, false);
@@ -795,9 +807,10 @@
       var x = 4 + i * 50, y = BAR_Y + 2, w = 48, h = 20;
       var locked = st.wave + 1 < def.unlockWave;
       var on = id === selectedId;
+      var poor = locked || st.gold < def.cost;
       if (on) g.rect(x, y, w, h, 3); else g.frame(x, y, w, h, 1);
       var col = on ? 0 : 3;
-      ART.icon(g, id, x + 3, y + 6, col);
+      ART.towerStamp(g, id, x + 3, y + 5, 0.5, { tone: poor ? 1 : (on ? 0 : 3), dither: poor });
       g.text(String(def.cost), x + 16, y + 5, { color: col });
       if (locked) ART.icon(g, "lock", x + 38, y + 6, on ? 0 : 2);
     }
@@ -812,7 +825,7 @@
     var st = play.state, cards = cardRects(), i;
     var cur = towerDef(TOWER_IDS[o.card]);
     g.rect(0, 122, W, 12, 0);
-    g.text(T(cur.name) + t("　程 {r}", "  rng {r}", { r: levelOf(cur, 1).range }), 6, 123, { color: 3 });
+    g.text(T(cur.name) + t("　射程 {r}", "  Range {r}", { r: levelOf(cur, 1).range }), 6, 123, { color: 3 });
     g.text(t("A 建  B 关", "A build  B close"), 202, 123, { align: "right", color: 3 });
     g.rect(0, 134, W, H - 134, 0);
     g.rect(0, 134, W, 1, 2);
@@ -820,18 +833,23 @@
       var r = cards[i], id = TOWER_IDS[i], def = towerDef(id);
       var locked = st.wave + 1 < def.unlockWave;
       var on = o.card === i;
-      var bg = locked ? 0 : (on ? 0 : 3);
-      var fg = locked ? 3 : (on ? 3 : 0);
+      var bg = on ? 0 : 3;
+      var fg = on ? 3 : 0;
       g.rect(r.x, r.y, r.w, r.h, bg);
       g.frame(r.x, r.y, r.w, r.h, on ? 3 : (locked ? 1 : 0));
-      ART.icon(g, id, r.x + 20, r.y + 4, locked ? 2 : fg);
-      g.text(T(def.name), r.x + 2, r.y + 22, { color: fg });
+      if (on) g.rect(r.x + 1, r.y + 1, 42, 46, 3);
+      ART.towerStamp(g, id, r.x + 2, r.y + 2, 2, { tone: locked ? 1 : null });
+      g.text(T(def.name), r.x + 45, r.y + 4, { color: fg });
+      var role = def.kind === "single" ? t("单体", "Single")
+        : def.kind === "splash" ? t("范围", "Splash")
+        : def.kind === "pulse" ? t("减速", "Slow") : t("穿透", "Pierce");
+      g.text(role, r.x + 45, r.y + 18, { color: fg });
       if (locked) {
-        g.text(t("第{n}波", "w{n}", { n: def.unlockWave }), r.x + 4, r.y + 34, { color: fg });
+        g.text(t("第 {n} 波", "Wave {n}", { n: def.unlockWave }), r.x + 45, r.y + 33, { color: fg });
       } else {
         var poor = st.gold < def.cost;
-        g.text(String(def.cost), r.x + 18, r.y + 34, { color: poor ? 1 : fg });
-        ART.icon(g, "coin", r.x + 7, r.y + 37, poor ? 1 : fg);
+        ART.icon(g, "coin", r.x + 45, r.y + 34, poor ? 1 : fg);
+        g.text(String(def.cost), r.x + 56, r.y + 33, { color: poor ? 1 : fg });
       }
     }
   }
@@ -842,14 +860,17 @@
     var rows = panelRects(), i;
     g.rect(30, 56, 148, 144, 0);
     g.frame(30, 56, 148, 144, 3);
-    g.text(T(def.name) + "  Lv" + tw.level, 36, 62, { color: 3 });
-    var stat = t("伤 {d}  程 {r}", "dmg {d}  rng {r}", { d: L.damage, r: L.range });
-    if (def.kind === "splash") stat += t("  溅 {s}", "  splash {s}", { s: L.splash });
-    if (def.kind === "pulse") stat += t("  缓 {s}%", "  slow {s}%", { s: Math.round((1 - L.slow) * 100) });
-    if (def.kind === "pierce") stat += t("  穿 {p}", "  pierce {p}", { p: L.pierce });
-    g.text(stat, 36, 78, { color: 3 });
-    var nextLine = tw.level < 3 ? t("下一级 伤 {d} 程 {r}", "next dmg {d} rng {r}", { d: levelOf(def, tw.level + 1).damage, r: levelOf(def, tw.level + 1).range }) : t("已经满级", "level 3");
-    g.text(nextLine, 36, 94, { color: 3 });
+    var special = def.kind === "splash" ? t("范围 {s}", "Splash {s}", { s: L.splash })
+      : def.kind === "pulse" ? t("减速 {s}%", "Slow {s}%", { s: Math.round((1 - L.slow) * 100) })
+      : def.kind === "pierce" ? t("穿透 {p}", "Pierce {p}", { p: L.pierce }) : "";
+    var header = T(def.name) + t(" 第 {n} 级", " Level {n}", { n: tw.level });
+    if (special) header += " " + special;
+    g.text(header, 35, 62, { color: 3 });
+    g.text(t("伤害 {d}  射程 {r}", "Damage {d}  Range {r}", { d: L.damage, r: L.range }), 36, 78, { color: 3 });
+    var nextLine = tw.level < 3
+      ? t("升级后 伤害 {d} 射程 {r}", "Next: Damage {d} Range {r}", { d: levelOf(def, tw.level + 1).damage, r: levelOf(def, tw.level + 1).range })
+      : t("已经满级", "Maximum level");
+    g.text(nextLine, 31, 92, { color: 3 });
     var upPrice = tw.level < 3 ? def.upgrade[tw.level - 1] : 0;
     var sellValue = Math.floor((def.cost + (tw.level > 1 ? def.upgrade[0] : 0) + (tw.level > 2 ? def.upgrade[1] : 0)) * 0.7);
     var labels = [
@@ -894,10 +915,12 @@
   }
   function drawHint(g) {
     /* the keys ride in the bottom bar for the first seconds: the board, and the door at the bottom of it, stay clear */
-    var line = t("方向选槽 A建 START开波 SELECT速", "DPAD A BUILD START WAVE SEL");
+    var lines = [t("方向选槽  A建造", "Arrows choose  A build"),
+      t("START开波  SELECT倍速", "START wave  SELECT speed")];
     g.rect(0, BAR_Y, W, H - BAR_Y, 0);
     g.rect(0, BAR_Y, W, 1, 2);
-    g.text(line, 104, BAR_Y + 6, { align: "center", color: 3 });
+    g.text(lines[0], 104, BAR_Y + 1, { align: "center", color: 3 });
+    g.text(lines[1], 104, BAR_Y + 11, { align: "center", color: 3 });
   }
   function drawNotice(g) {
     if (!play.notice) return;

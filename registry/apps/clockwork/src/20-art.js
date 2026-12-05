@@ -161,6 +161,26 @@ var ART = (function () {
     g.sprite(sp, Math.round(x) - ax, Math.round(y) - ay, o);
   }
 
+  function towerStamp(g, kind, x, y, scale, opts) {
+    ensure();
+    var art = levelArt(kind, 1), sp = art.frames[0], step, w, h, sx, sy, tone, size;
+    opts = opts || {};
+    scale = scale || 1;
+    step = scale < 1 ? Math.round(1 / scale) : 1;
+    size = scale < 1 ? 1 : scale;
+    w = Math.ceil(sp.w / step); h = Math.ceil(sp.h / step);
+    for (var oy = 0; oy < h; oy++) for (var ox = 0; ox < w; ox++) {
+      sx = Math.min(sp.w - 1, ox * step);
+      sy = Math.min(sp.h - 1, oy * step);
+      tone = sp.px[sy * sp.w + sx];
+      if (tone === 255) continue;
+      if (opts.dither && ((ox + oy) & 1)) continue;
+      g.rect(Math.round(x) + ox * size, Math.round(y) + oy * size, size, size,
+        opts.tone == null ? tone : opts.tone);
+    }
+    return { w: w * size, h: h * size };
+  }
+
   function enemy(g, kind, frame, x, y, opts) {
     ensure();
     opts = opts || {};
@@ -427,6 +447,7 @@ var ART = (function () {
     init: init,
     floor: floorSprite,
     tower: tower,
+    towerStamp: towerStamp,
     enemy: enemy,
     fx: fx,
     shot: shot,
