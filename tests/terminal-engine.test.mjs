@@ -33,10 +33,12 @@ const plain = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 /* a small stand-in for strings.js: the engine's and commands' error/help lines */
 function tr(key, vars) {
   if (key === "term.err.notfound") return "not found: " + ((vars && vars.name) || "");
-  if (key === "term.err.failed") return "failed" + (vars && vars.name ? ": " + vars.name : "");
+  if (key === "term.err.failed") return "failed" + (vars && vars.name ? ": " + vars.name : "") + (vars && vars.message ? ": " + vars.message : "");
   if (key === "term.err.syntax") return "syntax error" + (vars && vars.message ? ": " + vars.message : "");
   if (key === "term.err.nofs") return "files are not available";
   if (key === "term.err.truncated") return "output truncated";
+  if (key === "term.err.fs") return "file error (" + ((vars && vars.code) || "") + "): " + ((vars && vars.path) || "");
+  if (key === "term.err.usage") return "usage: " + ((vars && vars.usage) || "");
   return "[" + key + "]";
 }
 
@@ -78,15 +80,28 @@ async function execWith(eng, line) {
 const exec = (line) => execWith(engine, line);
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-/* a very small in-memory filesystem that accepts the VFS provider's write/read shape */
+/* a very small in-memory filesystem that accepts the VFS provider's write/read shape.
+   M3: the executor resolves a redirect target with fs.resolve(session.cwd, target) before the write,
+   so resolve normalises and records each call; the fake keeps the provider-relative key it always had. */
 function fakeFs() {
-  const files = {}, writes = [];
+  const files = {}, writes = [], resolves = [];
   const key = (p) => String(p == null ? "" : p).replace(/^\/+/, "");
   const render = (v) => (typeof v === "string" ? v : chunkText(v));
   const store = {
     files,
     writes,
-    resolve: function (cwd, p) { return { ok: true, path: p }; },
+    resolves,
+    resolve: function (cwd, p) {
+      resolves.push({ cwd: cwd, path: p });
+      const base = String(p).charAt(0) === "/" ? "" : (cwd === "/" ? "" : String(cwd || "").replace(/\/+$/, ""));
+      const out = [];
+      for (const seg of (base + "/" + String(p)).split("/")) {
+        if (!seg || seg === ".") continue;
+        if (seg === "..") { out.pop(); continue; }
+        out.push(seg);
+      }
+      return { ok: true, path: "/" + out.join("/") };
+    },
     read: function (p) {
       const t = files[key(p)];
       return Promise.resolve(t == null ? null : { kind: "text", text: t });
@@ -416,7 +431,69 @@ test("a redirect hands the filesystem a Chunk value, the VFS write contract", as
     "fs.write(path, value, opts) takes a Chunk (docs/design/terminal-progress.md 4.3), not a bare string: " + JSON.stringify(value));
   assert.equal(value.kind, "text");
   assert.equal(value.text, "hi\n");
-  assert.equal(fs.writes[0].path, "out.txt");
+  assert.equal(fs.writes[0].path, "/out.txt", "the executor writes the resolved path");
+  assert.deepEqual(fs.resolves[fs.resolves.length - 1], { cwd: "/", path: "out.txt" }, "the target was resolved with the cwd");
+});
+
+test("a redirect target is resolved against the session cwd before fs.write", async () => {
+  const fs = fakeFs();
+  const e = makeEngine(fs);
+  session.cwd = "/tmp";
+  try {
+    let r = await execWith(e, "echo hi > a.txt");
+    assert.deepEqual(r.result, { code: 0, aborted: false });
+    assert.deepEqual(fs.resolves[fs.resolves.length - 1], { cwd: "/tmp", path: "a.txt" },
+      "fs.resolve(cwd, target) is consulted");
+    assert.equal(fs.writes[0].path, "/tmp/a.txt", "the provider receives the normalised path");
+    assert.equal(fs.files["tmp/a.txt"], "hi\n");
+
+    r = await execWith(e, "echo more >> a.txt");
+    assert.deepEqual(r.result, { code: 0, aborted: false });
+    assert.equal(fs.writes[1].path, "/tmp/a.txt");
+    assert.deepEqual(plain(fs.writes[1].opts), { append: true });
+    assert.equal(fs.files["tmp/a.txt"], "hi\nmore\n");
+
+    r = await execWith(e, "echo abs > /tmp/b.txt");
+    assert.deepEqual(r.result, { code: 0, aborted: false });
+    assert.deepEqual(fs.resolves[fs.resolves.length - 1], { cwd: "/tmp", path: "/tmp/b.txt" },
+      "an absolute target is resolved too");
+    assert.equal(fs.writes[2].path, "/tmp/b.txt");
+  } finally {
+    session.cwd = "/";
+  }
+});
+
+test("a provider that refuses a redirect with EACCES fails and writes nothing", async () => {
+  const fs = {
+    writes: 0,
+    resolve: function (cwd, p) { return { ok: true, path: p }; },
+    read: function () { return Promise.resolve(null); },
+    write: function () {
+      fs.writes++;
+      const e = new Error("EACCES: /saves/x.json is read-only");
+      e.code = "EACCES";
+      return Promise.reject(e);
+    },
+  };
+  const r = await execWith(makeEngine(fs), "echo x > /saves/x.json");
+  assert.deepEqual(r.result, { code: 1, aborted: false }, "a refused write is a failure, not a success");
+  assert.equal(r.out, "", "nothing reached the screen");
+  assert.match(r.err, /EACCES|read-only/i, "the refusal is explained");
+  assert.equal(fs.writes, 1, "one attempt, reported");
+});
+
+test("a redirect target the resolver rejects fails cleanly and is never written", async () => {
+  let writes = 0;
+  const fs = {
+    resolve: function () { return { ok: false, code: "EINVAL", message: "bad path" }; },
+    read: function () { return Promise.resolve(null); },
+    write: function () { writes++; return Promise.resolve(); },
+  };
+  const r = await execWith(makeEngine(fs), "echo x > /tmp/\u0000bad");
+  assert.deepEqual(r.result, { code: 1, aborted: false });
+  assert.equal(r.out, "");
+  assert.match(r.err, /EINVAL|bad path/i, "the resolver's reason is shown");
+  assert.equal(writes, 0, "nothing was written for a target that does not resolve");
 });
 
 test("a redirect past the 1 MiB cap keeps a prefix, warns once and still succeeds", async () => {
@@ -575,7 +652,7 @@ test("multiple redirects write the same text chunk to every target", async () =>
   assert.deepEqual(r.result, { code: 0, aborted: false });
   assert.equal(r.out, "");
   assert.equal(fs.writes.length, 2, "one write per target");
-  assert.deepEqual(fs.writes.map((w) => w.path), ["a.txt", "b.txt"]);
+  assert.deepEqual(fs.writes.map((w) => w.path), ["/a.txt", "/b.txt"], "both targets are resolved and written");
   for (const w of fs.writes) {
     assert.equal(w.value.kind, "text");
     assert.equal(w.value.text, "hello\n");

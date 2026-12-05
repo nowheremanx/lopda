@@ -5,7 +5,7 @@ Built-in programs plus a community app store of small sandboxed HTML apps.
 Owner: Haowei Wu. Repo: https://github.com/nowheremanx/lopda.
 Design history and open questions: `docs/decisions.md`. Read it before changing behaviour.
 Design drafts for work not yet merged: `docs/design/` (current: `terminal.md`, the built-in command environment
-and its virtual filesystem, with `terminal-progress.md` as its project ledger (M0/M1 approved, M2 review approved, PRs for owner testing);
+and its virtual filesystem, with `terminal-progress.md` as its project ledger (M0-M3 merged, the fresh-device preferences fix in PR);
 `home-api.md`, the home tile API;
 `imported-files.md`, re-importable large files (Anki media, dictionaries) in their own store and an optional, chunked backup;
 `pet-room.md`, the pet's scene objects, spots and slots; `pet-souvenir-state.md`, the souvenir state hook
@@ -69,7 +69,8 @@ tools/          check-app.mjs (also prints each app's size, warns over 450 KB), 
                 a comment headed by one badge (PASS / CHECK / BLOCK, the stricter of scan and model); OpenCode by OIDC with var OPENCODE_CLIENT_ID, or secret AI_REVIEW_KEY; vars AI_REVIEW_URL / AI_REVIEW_MODEL);
                 readme-shots.mjs (the README pictures: docs/images/ in English, --lang=zh into docs/images/zh/ for README.zh.md; needs Playwright) with readme-scene.mjs (the lake the fake camera sees);
                 souvenir-sheet.mjs (contact sheets of the pet's souvenir catalogue; needs Playwright);
-                kana16.mjs (DotGothic16's kana as the 16-dot bitmaps of registry/apps/kana-cards/src/kana16.js, OFL; needs Playwright);
+                kana16.mjs (DotGothic16's kana as the 16-dot bitmaps of registry/apps/kana-cards/src/kana16.js, OFL; needs Playwright;
+                --app=japanese-travel writes that app's src/ja12.js, the letters lopix12 lacks, squeezed to its 12 dots);
                 launch-video.mjs (the first launch film, about 34 s: records the runtime's scenes and cuts them with ffmpeg; needs Playwright and ffmpeg;
                 also records the promo films' scenes, the AI ones only with DEEPSEEK_KEY in the environment, with --clock, --audio, --long, --hold and the other flags in its header);
                 docs/video/ holds the landing page's two promo films as 720p copies with posters (intro-<lang> and first-app-<lang>,

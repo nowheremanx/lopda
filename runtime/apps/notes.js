@@ -884,8 +884,65 @@ function openDiary(day,onBack){
   return true;
 }
 
+/* Read-only note access for other built-ins (the Terminal, M3). The open editor is flushed first,
+   so the list and the text can never show a stale copy or lose what was just typed. The note
+   collection is read fresh, then the in-memory copy wins when it is the newer one (a save may
+   still be in flight). No write and no append. */
+function noteCollection(){
+  if(S.refs && S.refs.notes) return S.refs.notes;
+  if(S.db) return S.db.doc("data/users/local/notes").collection("items");
+  return null;
+}
+function noteCopy(n){
+  return {id:n.id, body:n.body==null ? "" : String(n.body), day:n.day==null ? null : n.day,
+    updated:n.updated||0, created:n.created!=null ? n.created : (n.updated||0),
+    pinned:!!n.pinned, src:n.src==null ? null : n.src, deleted:!!n.deleted};
+}
+function allNotesNow(){
+  try{ if(typeof LP.flushNote==="function") LP.flushNote(); }catch(e){}
+  var ref=noteCollection(), mem=S.notes || [];
+  if(!ref) return Promise.resolve(mem.map(own).filter(function(n){ return n && n.id; }));
+  return ref.get().then(function(q){
+    var map={};
+    (q.docs || []).forEach(function(d){ var o=own(d.data())||{}; o.id=d.id; map[d.id]=o; });
+    mem.forEach(function(n){
+      if(!n || !n.id) return;
+      var f=map[n.id];
+      /* a note only in memory is real only while its save is in flight; otherwise it was
+         removed (or purged) and must not come back through this list */
+      if(!f && !(pending && pending.notes && pending.notes[n.id])) return;
+      if(!f || (n.updated||0)>=(f.updated||0)) map[n.id]=own(n);
+    });
+    return Object.keys(map).map(function(id){ return map[id]; });
+  });
+}
+function listNotes(){
+  return allNotesNow().then(function(list){
+    return list.map(function(n){
+      return {id:n.id, title:NT.title(n.body), day:n.day==null ? null : n.day,
+        updated:n.updated||0, deleted:!!n.deleted, pinned:!!n.pinned, src:n.src==null ? null : n.src};
+    }).sort(function(a,b){
+      return ((b.updated||0)-(a.updated||0)) || (a.id<b.id ? -1 : a.id>b.id ? 1 : 0);
+    });
+  });
+}
+function readNote(id){
+  if(typeof id!=="string" || !id) return Promise.resolve(null);
+  try{ if(typeof LP.flushNote==="function") LP.flushNote(); }catch(e){}
+  var ref=noteCollection(), mem=byId(id);
+  if(!ref) return Promise.resolve(mem ? noteCopy(own(mem)) : null);
+  return ref.doc(id).get().then(function(sn){
+    if(!sn || !sn.exists)
+      return mem && pending && pending.notes && pending.notes[id] ? noteCopy(own(mem)) : null;
+    var disk=own(sn.data())||{}; disk.id=id;
+    if(mem && (mem.updated||0)>=(disk.updated||0)) return noteCopy(own(mem));
+    return noteCopy(disk);
+  });
+}
+
 LP.flushNote=flushNote;
-LP.notes={append:append, appendApp:appendApp, diaryDays:diaryDays, diariesOn:diariesOn, openDiary:openDiary};
+LP.notes={append:append, appendApp:appendApp, diaryDays:diaryDays, diariesOn:diariesOn, openDiary:openDiary,
+  list:listNotes, read:readNote};
 LP.onData("notes",function(){
   changed();
   if(!$("v-notes").hidden){ render(); if(N.sheet) renderSheet(); remind(); }

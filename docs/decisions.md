@@ -3038,3 +3038,63 @@ M0 架构审计已由 owner 批准；M1（外壳 UI）开始前先记下方向�
 - **代码**：`runtime/terminal/term-{lexer,parser,stream,exec,engine}.js`；`runtime/index.html`、`sw.js`、
   `strings.js`、`core.js`（1.12.0）。**测试**：`tests/terminal-{lexer,parser,stream,engine,strings}.test.mjs`
   与 `tests/e2e-terminal.test.mjs`；79 个单元测试、14 个 e2e（1 个 M1 的 busy 跳过）、45 个 repo/strings/homeorder。
+
+## 97. 日语·旅游篇 0.1.0 试用版（lo-course 0.5.0：profiles.ja）
+
+2026-12-04，业主：「我都不熟悉，发布版本0.1就可以。找网友verify了再标记1.0」。法语先发（lo-course 0.4.0），日语接 0.5.0。
+
+- **先发 0、4 单元**（打招呼和求助；便利店、拉面、居酒屋），描述里写「试用版 / Trial」；其余单元以后照 `docs/design/japanese-travel-content.md` 补。
+  内容文档里的 27 处「待查 / 待审」都查到出处或删掉，没有编。日语还要母语者看一遍，才标 1.0。
+- **lo-course 0.5.0**：`segProfile(opts)` 是分词课程（中文、日语）共用的语言档；`profiles.ja`：目标 ja，释义跟界面语言（gloss "ui"），
+  读音行是罗马字（Hepburn，长音写成 ō ū）。`LoCourse.app({big})` 把第二套位图字体交给 lo-learn（`opts.big`，section 86）。
+- **罗马字的大写长音**：lopix12 没有 Ā Ē Ī Ō Ū，句首的 Ūroncha、Ā 只好写成 Uuroncha、Aa。`tools/lopix12-french.mjs` 用 ā 的长音横线
+  叠在大写字母上补了这五个字，原有的字一个不动（tests/lopix12-french.test.mjs）。
+- **日文字不能缺**：lopix12 是简体中文字库，没有 焼、鳥、計、ー 这些字，最小的 331 x 359 上（那里一行字用位图画）它们是空白，
+  「焼き鳥をください」只剩「き をください」。`tools/kana16.mjs --app=japanese-travel` 从 DotGothic16（runtime 自带，OFL）取出
+  课里用到而 lopix12 没有的字（七个单元共 65 个），压成 lopix12 的 12 点，写成 `src/ja12.js`；有这些字的一行在任何尺寸都用手机字体打出来，
+  位图只用来量宽度（和对话框变暗时显示），所以这一行占的地方和 lopix12 的一样。先试过 16 点：16 点的字更高更宽，排序题的词块在最小屏上
+  放不下读音，「ありがとうございます」也放不进配对格的两行。`tests/japanese-travel.test.mjs` 查课里每个字都在两套字体之一。
+
+## 98. 终端 M3：只读虚拟文件系统与原生只读接口（1.13.0）
+
+2026-12-04。M1 的外壳、M2 的命令语言都不动，在引擎和存储之间加一层虚拟文件系统。
+`docs/design/terminal.md` 第 8 节和 `docs/design/terminal-progress.md` §9 是规格/台账；M3 独立审过。
+
+- **路径**：`runtime/terminal/term-paths.js`。绝对/相对、`.`/`..`、`//`、结尾 `/`、Unicode 都归一到
+  一个绝对虚拟路径；`..` 不越过 `/`；NUL、非字符串、超过 1024 个字符是 `EINVAL`。纯函数，不碰存储。
+- **VFS**：`term-vfs.js`。挂载点按整段最长匹配，`/` 是合成的根，列出各挂载点。Entry 是
+  `{name,path,type,size,mtime,readonly,provider}`，读取结果是 text/lines/json 三种 chunk；
+  错误码 `ENOENT/EACCES/EISDIR/ENOTDIR/EEXIST/EINVAL/EIO`。provider 只能声明自己的能力
+  （`caps`），VFS 在调用前就拒绝越权，所以只读挂载即使 provider 写错也写不进去。
+- **七个 provider**：`/system` 是运行时信息的投影（版本、构建、配置、存储；绝不序列化 `LP.S` 或密钥）；
+  `/apps` 是已安装 app 与内置程序的元数据投影，只收有 `label` 的程序（`note`、`run`、`set-*`、
+  `script-*`、`sensors`、`snap` 这类内部页面不算 app），只有 manifest，没有 HTML/源码；
+  `/saves` 每份 app 存档一个 `.json` 加一个 `index.json`，经 `LP.appSaves.read`（等挂起的写落盘，
+  缺失为 null，损坏/新格式各自抛 `corrupt`/`newer`）；`/notes` 每个未删除的笔记一个 `.md` 加
+  `index.json`，经 `LP.notes.list/read`（先 flush 打开的编辑器）；`/scripts` 只有脚本元数据；
+  `/users/preferences.json` 只投影设置的五个字段（`sound`、`volume`、`ui`、`lang`、`homeTipDismissed`），
+  以后新增字段不会自动暴露；设置文档还没写入时（新设备）也返回当前生效的默认值（音量 2、声音开、界面开、界面语言、未关提示），所以 `ls /users` 列出的文件一定读得到；`/tmp` 是内存盘，唯一可写，上限 1 MiB，进入终端时 `resetTmp()` 清空。
+- **命令**：`pwd`、`cd`、`ls`、`cat`、`stat`、`file`、`tree`。`cat` 一个 JSON 文件给 json chunk
+  （UI 排版由 M4 的 json 工具接手）；`cd` 到文件报 `ENOTDIR` 且 cwd 不动；相对路径总以
+  `session.cwd` 解析；错误统一 `term.err.fs`，参数错 `term.err.usage`，退出码 0/1/2。
+- **重定向**：执行器先用 `fs.resolve(session.cwd, target)` 解析目标再 `fs.write`；只有 `/tmp` 接受，
+  原生挂载回 `EACCES`，没有第二套路径解析。
+- **原生只读接口**：`LP.appSaves.read`、`LP.notes.list/read`、`LP.scripts.list`，只给内置程序，
+  永不进 `PAD`；三个接口都不写文档，读存档时也不改写损坏/新格式的文档。M3 不做原生写、
+  不改 `/saves`、不写笔记/脚本、没有 M4 工具和 Python。
+- **为什么**：先让终端能看真实数据，再谈写。只读优先把“命令出错”和“数据被改坏”分开；
+  provider 能力位让 M4 的写挂载只需加 provider，不用改命令。
+- **代码**：`runtime/terminal/term-{paths,vfs,providers,commands-fs,exec}.js`；`apps/{terminal,store,notes,scripts}.js`；
+  `runtime/index.html`、`sw.js`、`strings.js`、`core.js`（1.13.0）。**测试**：
+  `tests/terminal-{paths,vfs,providers,commands-fs,engine,strings}.test.mjs` 与
+  `tests/e2e-terminal.test.mjs`；112 个单元测试、18 个 e2e（1 个 M1 的 busy 跳过）、45 个 repo/strings/homeorder。
+
+## 99. 终端 M3 修正：新设备的 preferences 用生效默认值（1.13.1）
+
+2026-12-04，业主试 PR 预览时发现：新设备上 `ls /users` 列出 `preferences.json`，`cat` 却是
+`file error (ENOENT)`。原因是设置文档 `data/users/local/settings` 要等玩家改过设置才写入，而
+`/users` 一直列这个文件。修正后 provider 先取运行时当前生效的值（`sound` 来自音量、`volume`、
+`ui`、`lang`、`homeTipDismissed`），再用文档里白名单的五个字段覆盖；文档不存在、`get()` 报
+ENOENT、或存储没开都返回这组默认值。文件仍是只读，拼错的名字仍是 `ENOENT`，不做模糊匹配。
+测试：provider 的缺文档/部分文档两个单元用例；e2e 在全新页面删除设置文档，`ls /users` 后读默认值，
+再还原原文档。112 个单元、18 个 e2e（1 个 M1 的 busy 跳过）、45 个 repo/strings/homeorder。

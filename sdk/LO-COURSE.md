@@ -52,6 +52,9 @@ it loads), and accepts only released copies (`sdk/lo-course.versions.json`).
 ```
 
 `opts.testHook` names the window object the e2e tests read (`"__et"` in english-travel).
+`opts.big` (0.5.0, optional) is a second bitmap font, `{cell, glyphs}`, handed to lo-learn's `ui.create` as its `opts.big`:
+a line holding one of its letters is typed in the phone's font at every size. japanese-travel passes `Ja12` (src/ja12.js, at lopix12's 13-row cell,
+`node tools/kana16.mjs --app=japanese-travel`), the letters lopix12 lacks (ー, 焼, 鳥, 計), which were blank on the smallest stage.
 
 ## The profile
 
@@ -105,10 +108,20 @@ below), no reading. A line is `{who, fr, zh, en}`.
 | `say` | `{lang: "fr"}`, passed to `PAD.say` (runtime 1.11.0 speaks French; a phone without it goes quiet like any other) |
 | `first(text)` | the first word, cleaned and lowercased |
 
-Only profiles.en, profiles.zh and profiles.fr exist so far. A course in another language writes its own object with the same
+Only profiles.en, profiles.zh, profiles.fr and profiles.ja exist so far. A course in another language writes its own object with the same
 fields and passes it as `profile`. In the objects the library hands back (an exercise, `play.current`, a warm-up
 card) the keys stay `en` and `zh`: there `en` means the target and `zh` means the gloss, whatever the profile is.
 A `reading` of `""` (profiles.en) means the course has no third line, and no reading is ever added.
+
+### profiles.ja (0.5.0)
+
+`LoCourse.profiles.ja` is the Japanese course (0.5.0): target `"ja"`, gloss `"ui"`, reading `"ro"` (Hepburn
+romaji), its words from the course's own `seg` `[ja, ro]` pairs; `isWord` is one or more hiragana, katakana (ー
+included) or CJK ideographs (々 too), and ー / ・ are not marks, so they stay inside katakana words; `fits` is
+`{words: 5, chars: 18, glossBy: {zh: 12, en: 40}}` and `limits` is
+`{option: 10, optionPy: 24, sentence: 12, hook: 16, line: 20}`. A segmented profile is made by
+`LoCourse.segProfile(opts)` (target, gloss, reading, isWord, say, fits, limits, marks), which profiles.zh and
+profiles.ja both use; profiles.en is the plain English one.
 
 The UI language (`PAD.lang`, a cast member's name, `words[lang]`) is a different thing and never goes through the
 profile.
@@ -173,7 +186,7 @@ sentence and its oops, a teach item) carries both glosses:
 
 `LoCourse.setup({profile, ext, lang})` resolves such a profile into a shallow copy whose `gloss` is the UI language
 (`lang` "en", else "zh"), and whose `fits.gloss` comes from `fits.glossBy[lang]` when the profile gives
-`glossBy: {zh: 12, en: 40}` (what profiles.fr holds). Every module keeps reading the resolved
+`glossBy: {zh: 12, en: 40}` (what profiles.fr and profiles.ja hold). Every module keeps reading the resolved
 `gloss`, so the play, the drills, the warm-up and the phrasebook show one gloss, the reader's own; there is no
 switch (CLAUDE.md's design rule). `LoCourse.app` passes its own UI language (`PAD.lang` "en", else "zh");
 `LoCourse.profile()` returns the resolved copy. A profile without "ui" is used as given.

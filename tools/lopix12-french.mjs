@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-/* tools/lopix12-french.mjs: add the French letters sdk/fonts/lopix12.json lacks.
+/* tools/lopix12-french.mjs: add the French letters sdk/fonts/lopix12.json lacks (and the Japanese course's
+   macron capitals Ā Ē Ī Ō Ū, made the same way).
 
    The French travel course needs accented letters lopix12 never carried. Rather than bring in another
    font, this tool composes them from glyphs the font already has, so they keep lopix12's stroke weight
@@ -101,6 +102,7 @@ const CIRCUMFLEX = glyph("ê").rows.slice(2, 4);  /* rows 2-3 of ê */
 const DIAERESIS = glyph("ü").rows.slice(2, 3);   /* row 2 of ü */
 const ACUTE = glyph("é").rows.slice(2, 4);       /* rows 2-3 of é */
 const GRAVE = glyph("à").rows.slice(2, 4);       /* rows 2-3 of à */
+const MACRON = glyph("ā").rows.slice(2, 3);     /* row 2 of ā: the Japanese course's romaji (Ōsaka, Āa) */
 const asMark = (rows) => ({ w: rows[0].length, rows });
 
 /* a lowercase letter with a mark at rows 2.., centred over the letter's body (rows 5 down) */
@@ -188,6 +190,12 @@ const JOBS = [
   { ch: "€", base: "C", make: () => ({ ...euro(), note: "C shifted one column right, with bars on rows 5 and 7" }) },
   { ch: "«", base: "<", make: () => ({ ...guillemet(true), note: "two copies of < at rows 5-9, two dots along (one blank column between)" }) },
   { ch: "»", base: ">", make: () => ({ ...guillemet(false), note: "two copies of > at rows 5-9, two dots along (one blank column between)" }) },
+  /* the capitals with a macron, for the Japanese course's Hepburn romaji (a sentence may start with Ō or Ū) */
+  { ch: "Ā", base: "A", make: () => ({ ...capital("A", MACRON), note: "A + ā's macron on row 0, row 1 stays empty" }) },
+  { ch: "Ē", base: "E", make: () => ({ ...capital("E", MACRON), note: "E + ā's macron on row 0, row 1 stays empty" }) },
+  { ch: "Ī", base: "I", make: () => ({ ...capital("I", MACRON), note: "I + ā's macron on row 0, row 1 stays empty" }) },
+  { ch: "Ō", base: "O", make: () => ({ ...capital("O", MACRON), note: "O + ā's macron on row 0, row 1 stays empty" }) },
+  { ch: "Ū", base: "U", make: () => ({ ...capital("U", MACRON), note: "U + ā's macron on row 0, row 1 stays empty" }) },
 ];
 
 /* ---------- compose, add only what is missing ---------- */

@@ -465,6 +465,421 @@ test("terminal: without storage it still opens and says storage is unavailable",
   assert.deepEqual(errors.filter((e) => !/Lo-PDA storage failed/.test(e)), []);
 });
 
+/* ---------- M3: the read-only virtual filesystem, /tmp, and the native read APIs ---------- */
+
+/* run one command and wait until the prompt is idle and the batched scrollback has flushed */
+async function runLine(page, line) {
+  await page.fill("#term-input", line);
+  await page.press("#term-input", "Enter");
+  await page.waitForFunction(() => {
+    const stop = document.getElementById("term-stop");
+    return !!stop && stop.hidden;
+  }, null, { timeout: 8000 });
+  await page.waitForTimeout(60);
+}
+async function clearScreen(page) {
+  await runLine(page, "clear");
+  await page.waitForFunction(() => document.getElementById("term-out").textContent.trim() === "", null, { timeout: 8000 });
+}
+/* a clean scrollback, then one command: the prompt line cannot satisfy an output check by accident */
+async function fresh(page, line) {
+  await clearScreen(page);
+  await runLine(page, line);
+  return out(page);
+}
+async function waitStore(page) {
+  await page.waitForFunction(() => !!(window.LP && LP.S && LP.S.db), null, { timeout: 15000 });
+}
+
+const FS_IDS = { save: "zz-term-save", note: "zz-term-note", script: "zz-term-script" };
+async function seedFs(page) {
+  await page.evaluate(async (ids) => {
+    const db = LP.S.db;
+    const now = Date.now();
+    await db.doc("data/users/local/appdata").collection("items").doc(ids.save)
+      .set({ v: 1, kv: { marker: "SAVE-ZZ", score: 7 }, schema: 2, updated: now, bytes: 30 });
+    await db.doc("data/users/local/notes").collection("items").doc(ids.note)
+      .set({ body: "ZZNOTE-TITLE\n\nNOTE-BODY-ZZ", updated: now, created: now });
+    await db.doc("data/users/local/scripts").collection("items").doc(ids.script)
+      .set({ v: 1, id: ids.script, name: "ZZ Script", body: "SCRIPT-BODY-SECRET", created: now, updated: now });
+    LP.refresh("notes");
+    await new Promise((r) => setTimeout(r, 250));
+  }, FS_IDS);
+}
+async function cleanFs(page) {
+  await page.evaluate(async (ids) => {
+    const db = LP.S.db;
+    for (const [kind, id] of [["appdata", ids.save], ["notes", ids.note], ["scripts", ids.script]]) {
+      try { await db.doc("data/users/local/" + kind).collection("items").doc(id).delete(); } catch (e) {}
+    }
+    try { LP.refresh("notes"); } catch (e) {}
+  }, FS_IDS).catch(() => {});
+}
+/* the settings document is the user's own: save what was there, put it back afterwards */
+async function seedSettings(page) {
+  return page.evaluate(async () => {
+    const ref = LP.S.db.doc("data/users/local/settings");
+    const sn = await ref.get();
+    const prior = sn && sn.exists ? sn.data() : null;
+    await ref.set({ sound: true, volume: 2, ui: true, lang: "en", homeTipDismissed: false, marker: "ZZ-PREFS-MARKER" });
+    return prior;
+  });
+}
+async function restoreSettings(page, prior) {
+  await page.evaluate(async (saved) => {
+    const ref = LP.S.db.doc("data/users/local/settings");
+    if (saved) await ref.set(saved);
+    else await ref.delete();
+  }, prior).catch(() => {});
+}
+const termLines = (page) => page.evaluate(() => [...document.querySelectorAll("#term-out .term-line")].map((e) => e.textContent));
+
+test("terminal M3: the read-only filesystem and /tmp at 331 x 359", { skip, timeout: 120000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t, { viewport: { width: 375, height: 587 } });
+  await waitStore(page);
+  const screen = await page.evaluate(() => [document.getElementById("screen").clientWidth, document.getElementById("screen").clientHeight]);
+  assert.deepEqual(screen, [331, 359], "the smallest LCD");
+
+  await seedFs(page);
+  const priorSettings = await seedSettings(page);
+  try {
+    const runtime = await page.evaluate(() => String(LP.RUNTIME_VERSION));
+    let text;
+
+    text = await fresh(page, "ls /");
+    for (const name of ["system", "apps", "saves", "notes", "scripts", "users", "tmp"]) {
+      assert.ok(text.includes(name), "ls / lists " + name);
+    }
+
+    text = await fresh(page, "ls /system");
+    for (const name of ["info", "version", "storage", "config.json"]) assert.ok(text.includes(name), "ls /system lists " + name);
+    assert.ok(!text.includes("logs"), "there is no /system/logs in v1");
+
+    text = await fresh(page, "cat /system/info");
+    assert.ok(text.includes(runtime), "cat /system/info names runtime " + runtime);
+    assert.match(text, /Lo-PDA/, "the device name");
+
+    text = await fresh(page, "cat /system/version");
+    assert.ok(text.includes(runtime), "cat /system/version prints " + runtime);
+
+    text = await fresh(page, "stat /system/version");
+    assert.match(text, /type:\s*file/i, "stat says it is a file");
+    assert.match(text, /path:\s*\/system\/version/, "stat names the path");
+
+    text = await fresh(page, "file /system/config.json");
+    assert.match(await lastLine(page), /json/i, "file identifies JSON");
+
+    text = await fresh(page, "tree /system");
+    for (const name of ["info", "version", "storage", "config.json"]) assert.ok(text.includes(name), "tree /system shows " + name);
+
+    text = await fresh(page, "ls /saves");
+    assert.ok(text.includes(FS_IDS.save), "ls /saves lists the seeded save");
+    assert.ok(text.includes("index.json"), "ls /saves has the index");
+
+    text = await fresh(page, "cat /saves/" + FS_IDS.save + ".json");
+    assert.ok(text.includes("SAVE-ZZ"), "the save data is readable");
+    assert.ok(!text.includes("SECRET-HTML"), "no app source in a save");
+
+    text = await fresh(page, "ls /notes");
+    assert.ok(text.includes(FS_IDS.note), "ls /notes lists the seeded note");
+    assert.ok(text.includes("index.json"), "ls /notes has the index");
+
+    text = await fresh(page, "cat /notes/" + FS_IDS.note + ".md");
+    assert.ok(text.includes("NOTE-BODY-ZZ"), "the note body is readable");
+
+    text = await fresh(page, "ls /scripts");
+    assert.ok(text.includes("index.json"), "ls /scripts has the index");
+
+    text = await fresh(page, "cat /scripts/index.json");
+    assert.ok(text.includes("ZZ Script"), "the script metadata is readable");
+    assert.ok(!text.includes("SCRIPT-BODY-SECRET"), "the script body is never exposed");
+
+    text = await fresh(page, "cat /system/config.json");
+    assert.match(text, /"runtime"/, "config.json is a JSON document");
+    assert.ok(text.includes(runtime), "config.json carries the runtime version");
+
+    /* /apps: programs only, a projection with no source and no save data */
+    text = await fresh(page, "ls /apps");
+    let names = await termLines(page);
+    assert.ok(names.includes("index.json"), "ls /apps has the index");
+    assert.ok(names.includes("notes") || names.includes("settings") || names.includes("terminal"),
+      "ls /apps lists a real program");
+    for (const id of ["set-saves", "script-edit", "note", "run", "sensors", "snap"]) {
+      assert.equal(names.includes(id), false, id + " is an internal view, not an app");
+    }
+
+    text = await fresh(page, "cat /apps/index.json");
+    assert.ok(text.includes('"notes"'), "the apps index lists notes");
+    assert.ok(!/"html"|<script|DOCTYPE|sha256/i.test(text), "the apps index carries no source");
+    assert.ok(!text.includes("SAVE-ZZ"), "the apps index carries no save data");
+
+    text = await fresh(page, "cat /apps/notes/manifest.json");
+    assert.ok(text.includes('"id": "notes"'), "notes has a manifest");
+    assert.ok(!/"html"|<script/i.test(text), "a built-in manifest carries no source");
+
+    text = await fresh(page, "ls /users");
+    names = await termLines(page);
+    assert.ok(names.includes("preferences.json"), "ls /users lists preferences.json");
+
+    text = await fresh(page, "cat /users/preferences.json");
+    for (const key of ["sound", "volume", "ui", "lang"]) {
+      assert.ok(text.includes('"' + key + '"'), "preferences show " + key);
+    }
+    assert.equal(text.includes("marker"), false, "an unknown settings field is not projected");
+    assert.equal(text.includes("ZZ-PREFS-MARKER"), false, "no extra settings value leaks");
+
+    /* /tmp is writable and survives inside the session */
+    text = await fresh(page, "cd /tmp");
+    assert.ok(!/error|not found/i.test(text), "cd /tmp works");
+    text = await fresh(page, "pwd");
+    assert.equal(await lastLine(page), "/tmp", "pwd shows the new directory");
+
+    await fresh(page, "echo hi > /tmp/a");
+    text = await fresh(page, "cat /tmp/a");
+    assert.ok(text.includes("hi"), "the redirected file reads back");
+
+    await fresh(page, "echo more >> /tmp/a");
+    text = await fresh(page, "cat /tmp/a");
+    assert.ok(text.includes("hi") && text.includes("more"), "the appended content is there");
+    assert.ok(text.indexOf("hi") < text.indexOf("more"), "the append came after the first line");
+
+    text = await fresh(page, "cd ..");
+    assert.ok(!/error|not found/i.test(text), "cd .. works");
+    text = await fresh(page, "pwd");
+    assert.equal(await lastLine(page), "/", "pwd is back at the root");
+
+    /* a native mount refuses the write, and nothing is created */
+    text = await fresh(page, "echo x > /saves/x.json");
+    assert.match(text, /read-only|EACCES|permission denied|error/i, "the write to /saves is refused");
+    text = await fresh(page, "ls /saves");
+    const listed = await page.evaluate(() => [...document.querySelectorAll("#term-out .term-line")].map((e) => e.textContent));
+    assert.equal(listed.includes("x.json"), false, "the refused write created no file");
+    assert.ok(text.includes(FS_IDS.save), "the store is unchanged");
+
+    /* the screen is still the 331 x 359 handheld, with the output the only scroll region */
+    const layout = await page.evaluate(() => {
+      const v = document.getElementById("v-terminal");
+      return {
+        view: [v.scrollWidth, v.clientWidth, v.scrollHeight, v.clientHeight],
+        page: [document.documentElement.scrollWidth, document.documentElement.clientWidth,
+          document.documentElement.scrollHeight, document.documentElement.clientHeight],
+        input: document.getElementById("term-input").getBoundingClientRect().height,
+      };
+    });
+    assert.ok(layout.view[0] <= layout.view[1] + 1, "no sideways scroll in the terminal view");
+    assert.ok(layout.page[0] <= layout.page[1] + 1, "no sideways page scroll");
+    assert.ok(layout.page[2] <= layout.page[3] + 1, "no vertical page scroll");
+    assert.ok(layout.input >= 43.5, "the input row is still a 44 px target");
+  } finally {
+    await cleanFs(page);
+    await restoreSettings(page, priorSettings);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("terminal M3: the native read APIs behind the filesystem", { skip, timeout: 120000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t);
+  await waitStore(page);
+  const now = Date.now();
+  const saveId = "zz-native-save";
+  const scriptId = "zz-native-script";
+  const noteTitle = "zz native note " + now;
+
+  /* a missing save is null, not an error or an empty document */
+  assert.equal(await page.evaluate(() => LP.appSaves.read("zz-no-such-save")), null);
+
+  try {
+    await page.evaluate(async (args) => {
+      await LP.S.db.doc("data/users/local/appdata").collection("items").doc(args.id)
+        .set({ v: 1, kv: { marker: "NATIVE-SAVE-ZZ", n: 1 }, schema: 3, updated: args.now, bytes: 40 });
+    }, { id: saveId, now: now });
+    const read = await page.evaluate((id) => LP.appSaves.read(id), saveId);
+    assert.ok(read, "the seeded save reads");
+    assert.equal(read.id, saveId);
+    assert.deepEqual(read.kv, { marker: "NATIVE-SAVE-ZZ", n: 1 });
+    assert.equal(read.schema, 3);
+    assert.equal(read.exists, true, "an existing save says exists");
+    assert.equal("html" in read, false, "a save carries no app source");
+
+    /* a damaged or newer save is refused, never reported as an empty document */
+    const corruptId = "zz-corrupt-save", newerId = "zz-newer-save";
+    await page.evaluate(async (ids) => {
+      const items = LP.S.db.doc("data/users/local/appdata").collection("items");
+      await items.doc(ids.corrupt).set({ v: 1, kv: "NOT-A-PLAIN-OBJECT", marker: "CORRUPT-ZZ" });
+      await items.doc(ids.newer).set({ v: 2, kv: { x: 1 }, marker: "NEWER-ZZ" });
+    }, { corrupt: corruptId, newer: newerId });
+    const corrupt = await page.evaluate(async (id) => {
+      try { return { ok: true, value: await LP.appSaves.read(id) }; }
+      catch (e) { return { ok: false, code: e && e.code }; }
+    }, corruptId);
+    assert.equal(corrupt.ok, false, "a save whose kv is not a plain object rejects");
+    assert.equal(corrupt.code, "corrupt", "with the corrupt code");
+    const newer = await page.evaluate(async (id) => {
+      try { return { ok: true, value: await LP.appSaves.read(id) }; }
+      catch (e) { return { ok: false, code: e && e.code }; }
+    }, newerId);
+    assert.equal(newer.ok, false, "a newer save format rejects");
+    assert.equal(newer.code, "newer", "with the newer code");
+    const raw = await page.evaluate(async (ids) => {
+      const items = LP.S.db.doc("data/users/local/appdata").collection("items");
+      const a = await items.doc(ids.corrupt).get(), b = await items.doc(ids.newer).get();
+      return { corrupt: a.data(), newer: b.data() };
+    }, { corrupt: corruptId, newer: newerId });
+    assert.deepEqual(raw.corrupt, { v: 1, kv: "NOT-A-PLAIN-OBJECT", marker: "CORRUPT-ZZ" },
+      "reading a corrupt save does not rewrite it");
+    assert.deepEqual(raw.newer, { v: 2, kv: { x: 1 }, marker: "NEWER-ZZ" },
+      "reading a newer save does not rewrite it");
+
+    /* notes: LP.notes.append, then list/read after a refresh */
+    const note = await page.evaluate(async (title) => {
+      await LP.notes.append(title, "NATIVE-NOTE-BODY-ZZ");
+      LP.refresh("notes");
+      await new Promise((r) => setTimeout(r, 300));
+      const list = await LP.notes.list();
+      const row = (list || []).find((n) => n.title === title);
+      if (!row) return { row: null };
+      const got = await LP.notes.read(row.id);
+      return {
+        row: { id: row.id, title: row.title, deleted: row.deleted, day: row.day },
+        body: got && got.body, id: got && got.id,
+      };
+    }, noteTitle);
+    assert.ok(note.row, "the appended note is listed");
+    assert.equal(note.row.id, note.id);
+    assert.equal(note.row.deleted, false, "a live note is not deleted");
+    assert.ok(note.body.includes("NATIVE-NOTE-BODY-ZZ"), "the note body reads back");
+    assert.ok(note.body.includes(noteTitle), "the title is the first line");
+
+    /* scripts: list() works before the Scripts app has been opened; metadata only */
+    await page.evaluate(async (args) => {
+      await LP.S.db.doc("data/users/local/scripts").collection("items").doc(args.id)
+        .set({ v: 1, id: args.id, name: "ZZ Native Script", body: "SCRIPT-BODY-ZZ", created: args.now, updated: args.now });
+    }, { id: scriptId, now: now });
+    const scripts = await page.evaluate(() => LP.scripts.list());
+    const row = (scripts || []).find((s) => s.id === "zz-native-script");
+    assert.ok(row, "the seeded script is listed");
+    assert.equal(row.name, "ZZ Native Script");
+    assert.equal(row.bodyLength, "SCRIPT-BODY-ZZ".length, "the length is metadata");
+    assert.equal("body" in row, false, "the body never leaves the API");
+
+    /* clean up the note and the script */
+    await page.evaluate(async (args) => {
+      try { await LP.S.db.doc("data/users/local/notes").collection("items").doc(args.noteId).delete(); } catch (e) {}
+      try { await LP.S.db.doc("data/users/local/scripts").collection("items").doc(args.scriptId).delete(); } catch (e) {}
+      try { LP.refresh("notes"); } catch (e) {}
+    }, { noteId: note.row.id, scriptId });
+  } finally {
+    await page.evaluate(async (ids) => {
+      const items = LP.S.db.doc("data/users/local/appdata").collection("items");
+      for (const id of ids) {
+        try { await items.doc(id).delete(); } catch (e) {}
+      }
+    }, [saveId, "zz-corrupt-save", "zz-newer-save"]).catch(() => {});
+  }
+  assert.deepEqual(errors, []);
+});
+
+/* A pending app save flush that fails (quota, a write error) must not be hidden by the in-memory
+   copy: the read says the save could not be read. The throwaway app and the patched save ref make
+   the failure deterministic; the doc is never written, and everything is restored afterwards. */
+test("terminal M3: a failed pending save flush makes appSaves.read reject", { skip, timeout: 120000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t);
+  await waitStore(page);
+  const APP_ID = "zz-flush-app";
+  const html = "<!doctype html><html><body><script>window.ready=true;<" + "/script></body></html>";
+
+  try {
+    await page.evaluate(({ id, html }) => LP.runApp({ id, name: id, version: "t", spec: "lopda/1", buttons: true, permissions: [], html }), { id: APP_ID, html });
+    let frame = null;
+    for (let i = 0; i < 100 && !frame; i++) {
+      const f = page.frames().find((x) => x !== page.mainFrame());
+      if (f && await f.evaluate(() => !!window.ready).catch(() => false)) frame = f;
+      else await page.waitForTimeout(100);
+    }
+    assert.ok(frame, "the throwaway app is running");
+
+    /* the next write for this app fails, whether the 500 ms timer or the leave flush gets to it */
+    await page.evaluate((id) => {
+      window.__zzOrigKvDoc = LP.S.refs.kv.doc;
+      const orig = LP.S.refs.kv.doc;
+      LP.S.refs.kv.doc = function(appId) {
+        const ref = orig.call(this, appId);
+        if (appId === id) ref.set = function() { return Promise.reject({ code: "quota_exceeded" }); };
+        return ref;
+      };
+    }, APP_ID);
+
+    await frame.evaluate(() => PAD.save("k", { marker: "FLUSH-ZZ" }));
+    await page.waitForFunction((id) => !!(LP.S.kv && LP.S.kv[id] && LP.S.kv[id].k && LP.S.kv[id].k.marker === "FLUSH-ZZ"), APP_ID, { timeout: 8000 });
+    assert.equal(await page.evaluate((id) => !!(LP.S.kv && LP.S.kv[id]), APP_ID), true, "the save is in memory before the flush");
+
+    /* HOME and the read in one task: the read sees the flush still pending (or just failed), not a settled cache */
+    const result = await page.evaluate(async (id) => {
+      document.getElementById("home-key").click();
+      let read;
+      try { read = { ok: true, value: await LP.appSaves.read(id) }; }
+      catch (e) { read = { ok: false, code: e && e.code, message: e && e.message }; }
+      return { running: LP.S.running ? LP.S.running.id : null, read: read };
+    }, APP_ID);
+
+    assert.equal(result.running, null, "HOME left the app");
+    assert.equal(result.read.ok, false, "a failed flush is not answered with the in-memory save");
+    assert.equal(result.read.code, "readfail", "a save that could not be written cannot be read");
+
+    const stored = await page.evaluate(async (id) => {
+      const sn = await LP.S.db.doc("data/users/local/appdata").collection("items").doc(id).get();
+      return sn && sn.exists ? sn.data() : null;
+    }, APP_ID);
+    assert.equal(stored, null, "the failed write left no save document");
+  } finally {
+    await page.evaluate((id) => {
+      try { if (window.__zzOrigKvDoc) LP.S.refs.kv.doc = window.__zzOrigKvDoc; } catch (e) {}
+      try { if (LP.S.running) document.getElementById("home-key").click(); } catch (e) {}
+      try { delete LP.S.kv[id]; } catch (e) {}
+    }, APP_ID).catch(() => {});
+    await page.evaluate(async (id) => {
+      try { await LP.S.db.doc("data/users/local/appdata").collection("items").doc(id).delete(); } catch (e) {}
+    }, APP_ID).catch(() => {});
+  }
+  assert.deepEqual(errors, []);
+});
+
+/* A device that has never written settings is not an error: /users/preferences.json reads the
+   effective defaults, so a fresh handheld can inspect its preferences like any other. */
+test("terminal M3: preferences read with the defaults on a fresh device", { skip, timeout: 120000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t);
+  await waitStore(page);
+  const path = "data/users/local/settings";
+  const prior = await page.evaluate(async (p) => {
+    const sn = await LP.S.db.doc(p).get();
+    return sn && sn.exists ? sn.data() : null;
+  }, path);
+
+  try {
+    await page.evaluate((p) => LP.S.db.doc(p).delete(), path);
+
+    let text = await fresh(page, "ls /users");
+    const names = await termLines(page);
+    assert.ok(names.includes("preferences.json"), "ls /users lists preferences.json on a fresh device");
+
+    text = await fresh(page, "cat /users/preferences.json");
+    assert.ok(!/ENOENT|file error/i.test(text), "preferences read instead of ENOENT");
+    const lang = await page.evaluate(() => LP.I18N.lang);
+    assert.ok(text.includes('"sound": true'), "sound defaults to true");
+    assert.ok(text.includes('"volume": 2'), "volume defaults to 2");
+    assert.ok(text.includes('"ui": true'), "ui defaults to true");
+    assert.ok(text.includes('"lang": "' + lang + '"'), "lang is the UI language");
+    assert.ok(text.includes('"homeTipDismissed": false'), "homeTipDismissed defaults to false");
+  } finally {
+    await page.evaluate(async (args) => {
+      const r = LP.S.db.doc(args.path);
+      if (args.saved) await r.set(args.saved);
+      else await r.delete();
+    }, { path: path, saved: prior }).catch(() => {});
+  }
+  assert.deepEqual(errors, []);
+});
+
 /* The 200-entry history cap and the 5,000-line / 1 MiB model cap are code-review concerns:
    filling them in a browser would be slow and prove less than reading the bounds in terminal.js. */
 

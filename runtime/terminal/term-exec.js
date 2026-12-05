@@ -220,12 +220,27 @@ function create(opts){
     /* the frozen VFS write contract takes a Value, which is a Chunk (§4.3), not a bare string */
     var S=window.LopdaTermStream;
     var value=S && typeof S.text==="function" ? S.text(outText) : {kind:"text", text:outText};
+    /* every target is resolved against the session's cwd first: a provider only ever sees a
+       normalized absolute path. When the injected fs has no resolve (the M2 fake shape), the
+       target is handed over as written, which is the M2 behavior. */
+    function targetOf(target){
+      if(fs && typeof fs.resolve==="function"){
+        var r;
+        try{ r=fs.resolve(session.cwd, target); }
+        catch(e){ return {ok:false, error:e}; }
+        if(!r || !r.ok) return {ok:false, error:r || {code:"EINVAL", message:"invalid path"}};
+        return {ok:true, path:r.path};
+      }
+      return {ok:true, path:target};
+    }
     var p=Promise.resolve(true);
     redirs.forEach(function(r){
       p=p.then(function(ok){
         if(!ok || sig.aborted) return ok;
+        var resolved=targetOf(r.target);
+        if(!resolved.ok) return failed(r.target, resolved.error);
         var written;
-        try{ written=fs.write(r.target, value, {append:r.op===">>"}); }
+        try{ written=fs.write(resolved.path, value, {append:r.op===">>"}); }
         catch(e){ return failed(r.target, e); }
         return Promise.resolve(written).then(function(res){
           if(res===false) return failed(r.target, new Error("write failed"));

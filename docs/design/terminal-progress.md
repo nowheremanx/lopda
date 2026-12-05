@@ -1,7 +1,7 @@
 # Lo-PDA Terminal — project ledger
 
 Spec: `docs/design/terminal.md`.
-Status: **M0/M1 APPROVED. M2 = APPROVED by independent review; PR for owner testing. No native read/write, VFS or Python exists yet.**
+Status: **M0/M1/M2/M3 MERGED. The fresh-device preferences fix is in PR (version 1.13.1). No native write exists yet; Python is out of the 1.0 roadmap.**
 M1 is the first implementation module; M2 and later stay blocked until M1 is independently
 reviewed and approved. The two M5 write-gate blockers from the audit are already fixed in §4.4.
 
@@ -79,8 +79,8 @@ Status vocabulary used below:
 |---|---|---|---|---|
 | M0 | Architecture audit | `docs/design/terminal-progress.md`, `docs/decisions.md` | n/a | **APPROVED 2026-12-02** |
 | M1 | Terminal shell UI | see §7.1 | see §7.1 | **APPROVED** (owner authorized M2; [PR #569](https://github.com/nowheremanx/lopda/pull/569) all checks green; implementer `ses_dc5dbc550ffe1GXlCnMdwtd4Yn`, tests `ses_dc5daee31ffeLj1O3lotfNDGPZ`, reviewer `ses_dc5cf5a93ffdu4mBYWFEp3iLDs`) |
-| M2 | Command engine | see §8.1 | see §8.1 | **APPROVED by independent review; PR for owner test** (implementer `ses_dc0f993b6ffeTxWohdeZmfIZai`, tests `ses_dc0f993b5ffeYf0jqfnnwzah4n`, reviewer `ses_dc0e94b64ffeE3BK7pCaoPJ4AK`) |
-| M3 | Virtual filesystem | tbd | tbd | blocked on M2 |
+| M2 | Command engine | see §8.1 | see §8.1 | **MERGED** (PR #573, squash `0fb25ffa`; runtime 1.12.0) |
+| M3 | Virtual filesystem | see §9.1 | see §9.1 | **APPROVED — PR pending owner** (final review: APPROVED, no blockers; implementer `ses_dbcbd7570ffeuWyfhhp999Jt3U`, tests `ses_dbcbd7560ffeBF1A9dBfN8aCXS`, reviewer `ses_dbca736d2ffe1EJpOhswDceRKe`) |
 | M4 | Pipes, redirection, utilities | tbd | tbd | blocked on M3 |
 | M5 | Native system and saves | tbd | tbd | blocked on M4 |
 | M6 | Python feasibility prototype | tbd | tbd | not in the 1.0 roadmap (D7) |
@@ -624,6 +624,13 @@ question anymore.
 | 2026-12-03 | M2 re-review | same session | **APPROVED WITH CHANGES** | only the lines/json cap accounting and late-write-after-abort left; fixed |
 | 2026-12-03 | M2 re-review 2 | same session | **APPROVED WITH CHANGES** | json newline accounting and late stderr gated; fixed |
 | 2026-12-03 | M2 final review | same session | **APPROVED** | no remaining findings; 79 unit + 14 e2e (1 skip) + 45 repo/strings/homeorder |
+| 2026-12-04 | M1/M2 merge | [PR #569](https://github.com/nowheremanx/lopda/pull/569), [PR #573](https://github.com/nowheremanx/lopda/pull/573) | **MERGED** | M2 squash `0fb25ffa` on main; version 1.12.0; live site verified |
+| 2026-12-04 | M3 implementation | see §9.6 | in review | 110 unit + 17 e2e (1 skip) + 45 repo/strings/homeorder; version 1.13.0 |
+| 2026-12-04 | M3 review | `ses_dbca736d2ffe1EJpOhswDceRKe` | **APPROVED WITH CHANGES** | no blockers; built-in filtering, /apps types, save-read flush, settings whitelist, e2e/native coverage |
+| 2026-12-04 | M3 re-review | `ses_dbca736d2ffe1EJpOhswDceRKe` | **APPROVED WITH CHANGES** | all first-round fixes verified; one minor failed-flush (`false`) case and test gap found |
+| 2026-12-04 | M3 final fixes | implementer + tests | in final re-review | failed flush now rejects `readfail`; e2e regression test; 110 unit, 17 e2e |
+| 2026-12-04 | M3 final review | `ses_dbca736d2ffe1EJpOhswDceRKe` | **APPROVED** | no remaining findings; store fix and its e2e regression test verified |
+| 2026-12-04 | M3 fresh preferences | implementer + tests | fixed | `/users/preferences.json` showed ENOENT on a fresh device; now projects effective defaults |
 
 ## 7. M1 — Terminal shell UI (PLANNED)
 
@@ -910,3 +917,189 @@ Verdict: **APPROVED WITH CHANGES; no blockers.**
 | 7 | minor | Lexer/parser messages are English inside a localized wrapper. | Accepted for M2; M8 i18n pass. |
 | 8 | minor | `''` as the command name returns 127, not 2. | Pinned as 127 (bash-like) in the engine test; no parser change. |
 | 9 | minor | Per-pipeline abort closures accumulate until the run ends. | Bounded for M2; revisit with M4 utilities. |
+
+## 9. M3 — Read-only virtual filesystem (IN PROGRESS)
+
+Branch `terminal/m3`, from main `0fb25ffa` (runtime 1.12.0); M3 merged as `75fb7652` (1.13.0). Fresh-device preferences fix on `terminal/m3-prefs`, version **1.13.1**.
+Scope: path resolver, provider router, `/system`, `/apps`, `/saves` (read), `/notes` (read),
+`/scripts` (metadata), `/users` (read), `/tmp` (memory, writable), and `pwd/cd/ls/cat/stat/file/tree`.
+No native write, no `/saves` edit, no notes/scripts write, no app source, no Python.
+
+### 9.1 Exact file ownership
+
+**Implementer** (one `general` session):
+
+- `runtime/terminal/term-paths.js` (new)
+- `runtime/terminal/term-vfs.js` (new)
+- `runtime/terminal/term-providers.js` (new)
+- `runtime/terminal/term-commands-fs.js` (new)
+- `runtime/terminal/term-exec.js` — only redirect target resolution (`fs.resolve(session.cwd,target)`)
+- `runtime/apps/terminal.js` — only wiring the VFS into `ensureEngine` and resetting `/tmp` on enter
+- `runtime/apps/store.js` — `LP.appSaves.read` only
+- `runtime/apps/notes.js` — `LP.notes.list/read` only
+- `runtime/apps/scripts.js` — `LP.scripts.list` only
+
+**Test Engineer**:
+
+- `tests/terminal-paths.test.mjs`, `terminal-vfs.test.mjs`, `terminal-providers.test.mjs`,
+  `terminal-commands-fs.test.mjs`
+- update `tests/terminal-engine.test.mjs` for redirect resolution
+- update `tests/e2e-terminal.test.mjs` for real reads and `/tmp` redirection
+- update `tests/terminal-strings.test.mjs` for the new command/error keys
+
+**Coordinator alone:** `index.html` tags, `sw.js` `SHELL` + version, `strings.js` keys,
+`core.js` version, this ledger, `docs/decisions.md`, `CLAUDE.md`.
+
+### 9.2 Frozen interfaces
+
+```js
+LopdaTermPaths.resolve(cwd, path) -> {ok:true, path} | {ok:false, code, message}
+// absolute/relative, . / .. (never above /), repeated slashes, trailing slash, Unicode;
+// reject NUL/non-string/>1024 chars; a bad path is EINVAL.
+
+LopdaTermVFS.create({providers}) -> {
+  resolve(cwd,path), stat(path), list(path), read(path,opts), write(path,value,opts),
+  remove(path), mkdir(path), exists(path), resetTmp()
+}
+// Provider = {id, mount, caps:{read,write,remove,mkdir,list}, list, read, stat, write, remove, mkdir}
+// Entry = {name, path, type:"file"|"dir", size, mtime, readonly, provider}
+// Value = Chunk ({kind:"text"|"lines"|"json"})
+// Errors reject {code:"ENOENT"|"EACCES"|"EISDIR"|"ENOTDIR"|"EEXIST"|"EINVAL"|"EIO", message}
+// Mount = longest whole-segment prefix; "/" is a synthetic root.
+
+LopdaTermProviders.create({LP, S, db}) -> [Provider]
+// system, apps, saves, notes, scripts, users, tmp
+
+LopdaTermCommandsFs.register(registry, {tr}) -> adds pwd, cd, ls, cat, stat, file, tree
+
+// runtime/apps/store.js
+LP.appSaves.read(id) -> Promise<{id,kv,schema,updated,bytes,app,exists}|null>
+// awaits the pending kvFlush/flushKv, then a fresh doc read with AS.read; missing -> null;
+// never writes; allowed while an app runs.
+
+// runtime/apps/notes.js
+LP.notes.list() -> Promise<[{id,title,day,updated,deleted,pinned,src}]>
+LP.notes.read(id) -> Promise<{id,body,day,updated,created,pinned,src,deleted}|null>
+// flushNote() first; read-only.
+
+// runtime/apps/scripts.js
+LP.scripts.list() -> Promise<[{id,name,updated,bodyLength}]>
+// listScripts()/scripts items; metadata only, never body.
+```
+
+### 9.3 VFS map
+
+| Path | Source | Caps |
+|---|---|---|
+| `/` | mounts: system, apps, saves, notes, scripts, users, tmp | list |
+| `/system/info`, `/system/version`, `/system/storage` | generated from `LP.RUNTIME_VERSION`, `LP.S`, `navigator.storage` | read |
+| `/system/config.json` | generated projection (runtime, lang, storage, apps, builtins) | read |
+| `/apps/index.json`, `/apps/<id>/manifest.json` | installed metadata + built-ins; a projection, no source | read |
+| `/saves/index.json`, `/saves/<id>.json` | `LP.appSaves.read` / list rows | read |
+| `/notes/index.json`, `/notes/<id>.md` | `LP.notes.list/read`; deleted notes excluded | read |
+| `/scripts/index.json` | `LP.scripts.list`; metadata only | read |
+| `/users/preferences.json` | settings document projection | read |
+| `/tmp/` | in-memory, per terminal session, capped | read/write/list/mkdir/remove |
+
+`/system`, `/apps`, `/saves`, `/notes`, `/scripts`, `/users` reject writes with `EACCES`.
+Redirection resolves the target with `fs.resolve(session.cwd,target)` before `fs.write`;
+only `/tmp` accepts it. `/tmp` is cleared by `resetTmp()` on every `enter`.
+
+### 9.4 M3 acceptance
+
+- Paths: absolute/relative/`.`/`..`/`//`/trailing/Unicode, NUL, long input, never above root.
+- VFS: longest mount, root list, read/list/stat/exists, read-only caps, tmp write/append,
+  missing/ENOTDIR/EISDIR, provider errors.
+- Providers with fakes: system info/version/config, apps index/manifest, saves index/file,
+  notes index/file (deleted excluded), scripts metadata, users preferences, tmp.
+- Native APIs: appSaves read (missing, pending flush, corrupt/newer behavior), notes list/read
+  after a flush, scripts list before the Scripts app opened.
+- Commands: `pwd`, `cd`, `ls`, `cat`, `stat`, `file`, `tree`; errors and exit codes.
+- Engine: `echo hi > /tmp/a` works; `echo hi > /saves/x.json` is EACCES; no native write.
+- e2e at 331×359: real `/system`, `/apps`, `/saves`, `/notes`, `/scripts`, `/tmp`; M1/M2 regressions.
+- Independent reviewer approves; no native writes, no M4 utilities, no Python.
+
+### 9.5 Notes
+
+- `cat` of a JSON file returns a json chunk (the UI pretty-prints it); `json` utilities come in M4.
+- The read APIs are built-in-only (`LP.*`), never `PAD`.
+- `/tmp` is memory only and capped; it is not in the backup.
+- The `/apps` manifest is a projection; `description`/`category` may be absent.
+- The settings document stays read-only.
+
+### 9.6 M3 implementation evidence (Coordinator-verified, 2026-12-04)
+
+- Implementer session `ses_dbcbd7570ffeuWyfhhp999Jt3U`; Test Engineer session
+  `ses_dbcbd7560ffeBF1A9dBfN8aCXS`; independent reviewer pending.
+- New: `runtime/terminal/term-paths.js`, `term-vfs.js`, `term-providers.js`,
+  `term-commands-fs.js`. Changed: `term-exec.js` (resolve redirect targets), `apps/terminal.js`
+  (VFS wiring + `/tmp` reset), `apps/store.js` (`LP.appSaves.read`, `kvFlush`),
+  `apps/notes.js` (`LP.notes.list/read`), `apps/scripts.js` (`LP.scripts.list`).
+- Integration (Coordinator): script tags, `SHELL`, `RUNTIME_VERSION`/`VERSION` **1.13.0**,
+  `term.cmd.*` summaries, `term.err.fs`, `term.err.usage`; `term.err.nofs` wording updated.
+- `node --test tests/terminal-paths.test.mjs tests/terminal-vfs.test.mjs
+  tests/terminal-providers.test.mjs tests/terminal-commands-fs.test.mjs
+  tests/terminal-engine.test.mjs tests/terminal-strings.test.mjs` -> **112 pass, 0 fail**.
+- `node --test tests/e2e-terminal.test.mjs` -> **18 pass, 0 fail, 1 intentional skip** (M1
+  busy-command case). The M3 e2e seeds an app save, a note and a script in a throwaway profile,
+  then checks `/system`, `/apps`, `/saves`, `/notes`, `/scripts`, `cd`/`pwd`, `/tmp` redirection
+  and that a native write is refused; the native read APIs are checked directly too.
+- `node --test tests/repo.test.mjs tests/strings.test.mjs tests/homeorder.test.mjs` -> **45 pass**;
+  generic built-in first screen -> pass.
+- Fixed during test development: `cd` to a file leaked ENOTDIR instead of exit 1; resolver
+  `{ok:false,code}` was reported as EIO; `/system/version` stat called `.then` on a sync chunk;
+  the providers test passed `{navigator:NAV}` instead of `NAV`. `/apps/<unknown>` id validation
+  is being closed before the review.
+- Coverage notes: the index wrapper is not frozen; `/tmp` cap is asserted as bounded, not exact;
+  `stat`/`file`/`tree` prose is asserted by stable tokens; `/system/storage` and preferences are
+  provider-level only.
+
+### 9.7 M3 review findings and dispositions
+
+Verdict: **APPROVED WITH CHANGES; no blockers.**
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| 1 | major | `/apps` listed internal built-in views (set-*, script-*, note, run, sensors, snap, home-order) because it iterated every `LP.builtin`; the /system built-in count was inflated too. | **Fixed:** only built-ins with a non-empty string `label` (the programs) are used for `/apps` and the counts; internal view registrations are excluded. Tests added. |
+| 2 | minor | `/apps` provider mis-typed files/dirs: list of a manifest path fabricated a child, list of index.json was ENOENT, read of an app dir was ENOENT. | **Fixed:** ENOTDIR/EISDIR as appropriate; tests added. |
+| 3 | minor | `LP.appSaves.read` returned the in-memory save after a rejected pending flush, showing bytes that never reached disk. | **Fixed:** a flush error is thrown before the memory branch; no writes. |
+| 4 | minor | The M3 e2e omitted `/apps` and `/users`. | **Fixed:** e2e now checks `/apps` (programs only, no source) and `/users/preferences.json` (whitelist), plus corrupt/newer save reads. |
+| 5 | minor | Native read safety (pending flush, corrupt/newer, notes dirty flush) was untested. | **Added:** corrupt/newer app-save reads; notes dirty flush remains code-reviewed (the notes editor path needs an open editor). |
+| 6 | minor | `/users/preferences.json` cloned the raw settings document, so future fields would leak automatically. | **Fixed:** an explicit whitelist {sound, volume, ui, lang, homeTipDismissed}; test added. |
+| 7 | minor | A save id `index` collides with the synthetic `/saves/index.json`. | Accepted and documented; ids are a flat namespace and `index` is unlikely. |
+| 8 | nit | Stale `apps/terminal.js` header comment; duplicate §9.5 heading. | **Fixed:** header says M3; ledger headings renumbered. |
+
+### 9.8 M3 final re-review and disposition of the remaining minor
+
+The second review verified every first-round fix and left one minor read-only defect plus one test gap:
+
+- `readAppSave` only rejected a pending `kvFlush` that *rejected*, but `flushKv` resolves `false` when `put()` fails
+  (the quota path). A save that never reached disk could still be returned from `S.kv`.
+  **Fixed:** a pending flush that resolves `false` now becomes `readfail` and is thrown before the memory branch.
+  Missing → `null`, corrupt/newer unchanged; `appsaves` + `platform` 39 pass.
+- No test covered that case. **Added:** `tests/e2e-terminal.test.mjs` runs a throwaway app whose save writes are made
+  to fail, leaves it to trigger `flushKv`, and asserts `LP.appSaves.read` rejects with `readfail` and no document
+  was created. The test fails against the old `readAppSave`.
+- `/saves` id `index` collision remains accepted/documented (§9.7 #7).
+- The stale evidence count (109) is corrected, then the fresh-preferences fix brings it to **112 unit / 18 e2e (1 skip)**.
+
+Final coordinator verification: six M3 unit files **112 pass**, `e2e-terminal` **18 pass + 1 intentional skip**,
+`appsaves` + `platform` + `scripts-revise` + `notetext` **79 pass**, repo/strings/homeorder **45 pass**,
+generic built-in first screen pass, version **1.13.0**.
+
+Final review verdict: **APPROVED, no blocker remains.** The store fix (`false` pending flush → `readfail`)
+and the e2e regression test were verified against the old behaviour; the only residual is the accepted
+`/saves` id `index` collision (§9.7 #7). M3 is ready for the owner's PR review.
+
+### 9.9 M3 fresh-device preferences (owner testing, 2026-12-04)
+
+On a fresh device the settings document does not exist until Settings is changed, but `/users` always
+listed `preferences.json`; `cat` therefore answered `ENOENT` (the owner hit this on the PR preview,
+after a typo in the filename). The provider now projects the **effective** settings: it starts from the
+running runtime's defaults (`sound` from the volume, `volume`, `ui`, `lang`, `homeTipDismissed`) and
+overlays only the five whitelisted fields when the document exists. A missing document, a `get()` that
+reports ENOENT, or no storage all yield those defaults, so the listed file is always readable and stays
+read-only. Tests: provider unit cases for an absent and a partial document; an e2e on a fresh page that
+deletes the settings document, lists `/users`, reads the defaults and restores the prior document.
+Suite: **112 unit, 18 e2e (1 intentional skip), 45 repo/strings/homeorder**; version **1.13.1**.
+A misspelled path is still `ENOENT` — there is deliberately no fuzzy matching.
