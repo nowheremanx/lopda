@@ -1,13 +1,16 @@
 /*
- * Lo-PDA built-in: 终端 / Terminal (M1).
+ * Lo-PDA built-in: 终端 / Terminal (M3).
  *
  * A 1986 command screen: a small header, one scrollback, one input row. It is a normal built-in
  * (LP.builtin) with the chin pad kept; HOME leaves as always. The command language itself lives in
- * the frozen M1/M2 facade: LopdaTermRegistry, LopdaTermEngine and LopdaTermCommandsBasic. This file
- * only draws the screen, handles the keyboard and the pad, and bounds what output may do.
+ * the frozen engine facade: LopdaTermRegistry, LopdaTermEngine, LopdaTermCommandsBasic and
+ * LopdaTermCommandsFs. This file only draws the screen, handles the keyboard and the pad, bounds
+ * what output may do, and hands the engine a read-only virtual filesystem.
  *
- * M1 has help, clear and echo. Quotes and shell metacharacters are literal; there is no
- * filesystem, no native read or write, and no storage document: history lives in memory only.
+ * M3 adds pwd, cd, ls, cat, stat, file and tree over existing Lo-PDA data (system, apps, saves,
+ * notes, scripts, preferences) and a memory-only /tmp where redirection may write. Native data
+ * stays read-only: there is no native write, no save edit and no app source. /tmp is cleared on
+ * every enter, and command history lives in memory only.
  * Copyright (c) 2026 Haowei Wu. MIT License, see LICENSE.
  */
 (function(){
@@ -40,7 +43,7 @@ var EMOJI=/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{FE
 function stripEmoji(v){ return String(v).replace(EMOJI,""); }
 
 var T={
-  built:false, engine:null, registry:null, session:null,
+  built:false, engine:null, registry:null, session:null, fs:null,
   busy:false, token:0, composing:false, nostoreShown:false,
   lines:[], bytes:0, queue:[], partial:"", dom:[], raf:0,
   hist:[], hpos:-1, draft:""
@@ -411,8 +414,17 @@ function ensureEngine(){
   if(T.engine) return;
   T.registry=window.LopdaTermRegistry.create();
   window.LopdaTermCommandsBasic.register(T.registry,{tr:LP.tr});
+  /* the read-only VFS: a projection of the handheld's own data, plus memory-only /tmp. A missing
+     module or a provider failure must never stop the shell from starting: fs stays null and the
+     filesystem commands say so cleanly. */
+  T.fs=null;
+  try{
+    if(window.LopdaTermProviders && window.LopdaTermVFS)
+      T.fs=window.LopdaTermVFS.create({providers:window.LopdaTermProviders.create({LP:LP,S:LP.S,db:LP.S.db})});
+  }catch(e){ T.fs=null; }
+  if(window.LopdaTermCommandsFs) window.LopdaTermCommandsFs.register(T.registry,{tr:LP.tr});
   T.session={cwd:"/", env:{}, clear:clearOut};
-  T.engine=window.LopdaTermEngine.create({registry:T.registry, session:T.session, fs:null, sys:null, tr:LP.tr});
+  T.engine=window.LopdaTermEngine.create({registry:T.registry, session:T.session, fs:T.fs, sys:null, tr:LP.tr});
 }
 function welcome(){
   T.nostoreShown=false;
@@ -435,6 +447,7 @@ function enter(){
   T.session.cwd="/";
   T.session.env={};
   T.session.clear=clearOut;
+  if(T.fs && typeof T.fs.resetTmp==="function") T.fs.resetTmp();
   var input=el("term-input");
   if(input) input.value="";
   T.hpos=-1; T.draft=""; T.composing=false;
