@@ -5,10 +5,12 @@
  * expands anything and never runs a command; every problem it finds is a syntax error with the
  * position of the token that broke the grammar.
  *
- *   parse(tokens) -> {ok:true, ast} | {ok:false, error:{code:"syntax", message, at}}
+ *   parse(tokens) -> {ok:true, ast} | {ok:false, error:{code:"syntax", message, at, key?}}
  *   Script   = {type:"script", items:[Pipeline]}
  *   Pipeline = {type:"pipeline", sep:null|";"|"&&", calls:[Call]}
  *   Call     = {type:"call", argv:[string], redirs:[{op:">"|">>", target:string}]}
+ *
+ * `key` names the message for localization (term.syntax.<key>); message stays the English text.
  *
  * Grammar:
  *   command  := pipeline ((";" | "&&") pipeline)*
@@ -23,14 +25,16 @@
 (function(){
 "use strict";
 
-function bad(message, at){
-  return {ok:false, error:{code:"syntax", message:message, at:at}};
+function bad(message, at, key){
+  var error={code:"syntax", message:message, at:at};
+  if(key) error.key=key;
+  return {ok:false, error:error};
 }
 
 function parse(tokens){
   var list=tokens || [];
   var n=list.length, i=0, items=[], first=true;
-  if(!n) return bad("empty command", 0);
+  if(!n) return bad("empty command", 0, "empty");
 
   function endAt(){
     return n ? list[n-1].at : 0;
@@ -38,7 +42,7 @@ function parse(tokens){
 
   function parseCall(){
     var t=list[i];
-    if(!t || t.type!=="word") return bad("empty command", t ? t.at : endAt());
+    if(!t || t.type!=="word") return bad("empty command", t ? t.at : endAt(), "empty");
     var argv=[t.value], redirs=[];
     i++;
     while(i<n){
@@ -48,7 +52,7 @@ function parse(tokens){
         var op=u.value, at=u.at;
         i++;
         var target=list[i];
-        if(!target || target.type!=="word") return bad("a redirect needs a target", at);
+        if(!target || target.type!=="word") return bad("a redirect needs a target", at, "redirect");
         redirs.push({op:op, target:target.value});
         i++;
         continue;
@@ -66,10 +70,10 @@ function parse(tokens){
     while(i<n){
       var t=list[i];
       if(t.type!=="op" || t.value!=="|") break;
-      if(got.call.redirs.length) return bad("a redirect cannot be followed by a pipe", t.at);
+      if(got.call.redirs.length) return bad("a redirect cannot be followed by a pipe", t.at, "redirectpipe");
       var pipeAt=t.at;
       i++;
-      if(i>=n) return bad("empty command", pipeAt);
+      if(i>=n) return bad("empty command", pipeAt, "empty");
       got=parseCall();
       if(!got.ok) return got;
       calls.push(got.call);
@@ -82,10 +86,10 @@ function parse(tokens){
     if(!first){
       var t=list[i];
       if(t.type!=="op" || (t.value!==";" && t.value!=="&&"))
-        return bad("expected ; or &&", t.at);
+        return bad("expected ; or &&", t.at, "separator");
       sep=t.value;
       i++;
-      if(i>=n) return bad("empty command", t.at);
+      if(i>=n) return bad("empty command", t.at, "empty");
     }else{
       sep=null;
     }

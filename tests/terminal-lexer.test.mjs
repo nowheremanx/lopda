@@ -181,3 +181,25 @@ test("a newline is not allowed, even inside a quote", () => {
     assert.equal(typeof r.error.at, "number", JSON.stringify(line));
   }
 });
+
+test("syntax errors carry a localization key besides code, message and position", () => {
+  const cases = [
+    ['echo "abc', "dquote"],
+    ["echo 'abc", "squote"],
+    ["echo abc\\", "escape"],
+    ['echo "a\\"', "dquote"],
+    ["echo a\nb", "newline"],
+    ["echo 'a\nb'", "newline"],
+    ['echo "a\nb"', "newline"],
+    ["\n", "newline"],
+  ];
+  for (const [line, key] of cases) {
+    const r = lex(line);
+    assert.equal(r.ok, false, JSON.stringify(line));
+    assert.equal(r.error.code, "syntax", JSON.stringify(line));
+    assert.equal(r.error.key, key, JSON.stringify(line) + " has key " + key);
+    assert.equal(typeof r.error.message, "string", JSON.stringify(line));
+    assert.ok(r.error.message.length > 0, JSON.stringify(line));
+    assert.equal(typeof r.error.at, "number", JSON.stringify(line));
+  }
+});

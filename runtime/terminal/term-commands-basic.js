@@ -23,17 +23,47 @@ function makeTr(deps){
 function register(registry, deps){
   var tr=makeTr(deps);
 
+  function write(ctx, chunk){
+    try{ return Promise.resolve(ctx.stdout.write(chunk)); }
+    catch(e){ return Promise.reject(e); }
+  }
+  function writeErr(ctx, value){
+    try{
+      if(ctx && ctx.stderr && typeof ctx.stderr.write==="function")
+        return Promise.resolve(ctx.stderr.write({kind:"text", text:String(value==null ? "" : value)}))
+          .then(function(){}, function(){});
+    }catch(e){}
+    return Promise.resolve();
+  }
+  function usage(ctx, line){
+    return writeErr(ctx, tr("term.err.usage",{usage:line})+"\n").then(function(){ return 2; });
+  }
+  function byName(a, b){
+    var x=String(a && a.name || ""), y=String(b && b.name || "");
+    return x<y ? -1 : x>y ? 1 : 0;
+  }
+
   registry.add({
     name:"help",
     summary:"term.cmd.help.summary",
-    usage:"help",
+    usage:"help [command]",
     input:null,
     output:"text",
     execute:function(argv, ctx){
-      var p=ctx.stdout.write({kind:"text", text:tr("term.help.title")+"\n"});
-      ctx.registry.list().forEach(function(spec){
+      if(argv.length>1) return usage(ctx, "help [command]");
+      if(argv.length===1){
+        var name=String(argv[0]);
+        var spec=ctx.registry && typeof ctx.registry.get==="function" ? ctx.registry.get(name) : null;
+        if(!spec)
+          return writeErr(ctx, tr("term.err.notfound",{name:name})+"\n").then(function(){ return 1; });
+        return write(ctx, {kind:"text",
+          text:String(spec.name)+"\n  "+tr(spec.summary || "")+"\n  "+String(spec.usage || "")+"\n"})
+          .then(function(){ return 0; });
+      }
+      var p=write(ctx, {kind:"text", text:tr("term.help.title")+"\n"});
+      ctx.registry.list().slice().sort(byName).forEach(function(spec){
         p=p.then(function(){
-          return ctx.stdout.write({kind:"text", text:spec.name+"  "+tr(spec.summary)+"\n"});
+          return write(ctx, {kind:"text", text:spec.name+"  "+tr(spec.summary)+"\n"});
         });
       });
       return p.then(function(){ return 0; });

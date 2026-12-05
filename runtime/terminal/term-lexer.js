@@ -5,8 +5,10 @@
  * text the player typed, with the quoting already removed. Positions are UTF-16 indexes into the
  * line the caller passed, so an error can point at the character that caused it.
  *
- *   lex(line) -> {ok:true, tokens:[Token]} | {ok:false, error:{code:"syntax", message, at}}
+ *   lex(line) -> {ok:true, tokens:[Token]} | {ok:false, error:{code:"syntax", message, at, key?}}
  *   Token = {type:"word", value, at} | {type:"op", value:"|"|";"|"&&"|">"|">>", at}
+ *
+ * `key` names the message for localization (term.syntax.<key>); message stays the English text.
  *
  * Rules:
  *   - unquoted whitespace separates words; a newline is a syntax error (one line at a time);
@@ -22,8 +24,10 @@
 (function(){
 "use strict";
 
-function bad(message, at){
-  return {ok:false, error:{code:"syntax", message:message, at:at}};
+function bad(message, at, key){
+  var error={code:"syntax", message:message, at:at};
+  if(key) error.key=key;
+  return {ok:false, error:error};
 }
 function isSpace(ch){
   return ch===" " || ch==="\t" || ch==="\v" || ch==="\f";
@@ -51,17 +55,17 @@ function readWord(s, start){
   var buf="", i=start, n=s.length;
   while(i<n){
     var ch=s.charAt(i);
-    if(isNewline(ch)) return bad("a newline is not allowed", i);
+    if(isNewline(ch)) return bad("a newline is not allowed", i, "newline");
     if(isSpace(ch)) break;
     if(isOperatorStart(s, i)) break;
     if(ch==="'"){
       var q=i, j=i+1, closed=false;
       while(j<n){
         if(s.charAt(j)==="'"){ closed=true; break; }
-        if(isNewline(s.charAt(j))) return bad("a newline is not allowed", j);
+        if(isNewline(s.charAt(j))) return bad("a newline is not allowed", j, "newline");
         j++;
       }
-      if(!closed) return bad("unterminated single quote", q);
+      if(!closed) return bad("unterminated single quote", q, "squote");
       buf+=s.slice(i+1, j);
       i=j+1;
       continue;
@@ -74,24 +78,24 @@ function readWord(s, start){
         var c=s.charAt(i);
         if(c==='"'){ i++; done=true; break; }
         if(c==="\\"){
-          if(i+1>=n) return bad("unterminated escape", i);
+          if(i+1>=n) return bad("unterminated escape", i, "escape");
           var e=s.charAt(i+1);
-          if(isNewline(e)) return bad("a newline is not allowed", i+1);
+          if(isNewline(e)) return bad("a newline is not allowed", i+1, "newline");
           buf+=e;
           i+=2;
           continue;
         }
-        if(isNewline(c)) return bad("a newline is not allowed", i);
+        if(isNewline(c)) return bad("a newline is not allowed", i, "newline");
         buf+=c;
         i++;
       }
-      if(!done) return bad("unterminated double quote", dq);
+      if(!done) return bad("unterminated double quote", dq, "dquote");
       continue;
     }
     if(ch==="\\"){
-      if(i+1>=n) return bad("unterminated escape", i);
+      if(i+1>=n) return bad("unterminated escape", i, "escape");
       var esc=s.charAt(i+1);
-      if(isNewline(esc)) return bad("a newline is not allowed", i+1);
+      if(isNewline(esc)) return bad("a newline is not allowed", i+1, "newline");
       buf+=esc;
       i+=2;
       continue;
@@ -107,7 +111,7 @@ function lex(line){
   var tokens=[], i=0, n=s.length;
   while(i<n){
     var ch=s.charAt(i);
-    if(isNewline(ch)) return bad("a newline is not allowed", i);
+    if(isNewline(ch)) return bad("a newline is not allowed", i, "newline");
     if(isSpace(ch)){ i++; continue; }
     if(isOperatorStart(s, i)){
       var op=readOperator(s, i);

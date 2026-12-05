@@ -186,3 +186,33 @@ test("parsing is pure: tokens are untouched, the same tokens parse twice the sam
     "a command name is only a word in the AST",
   );
 });
+
+test("syntax errors carry a localization key besides code, message and position", () => {
+  const cases = [
+    [[], "empty"],
+    [[o(";"), w("a")], "empty"],
+    [[o("&&"), w("a")], "empty"],
+    [[o("|"), w("a")], "empty"],
+    [[w("a"), o(";")], "empty"],
+    [[w("a"), o("&&")], "empty"],
+    [[w("a"), o("|")], "empty"],
+    [[w("a"), o(";"), o(";"), w("b")], "empty"],
+    [[w("a"), o(">")], "redirect"],
+    [[w("a"), o(">>")], "redirect"],
+    [[w("a"), o(">"), o("|"), w("b")], "redirect"],
+    [[w("a"), o(">"), w("f"), o("|"), w("b")], "redirectpipe"],
+    [[w("a"), o(">>"), w("f"), o("|"), w("b")], "redirectpipe"],
+    /* the only way a token that is neither a separator nor part of a call reaches the
+       "expected ; or &&" path: a malformed op. It still pins that message's key. */
+    [[w("a"), { type: "op", value: "&", at: 2 }], "separator"],
+  ];
+  for (const [tokens, key] of cases) {
+    const r = parse(tokens);
+    assert.equal(r.ok, false, JSON.stringify(tokens));
+    assert.equal(r.error.code, "syntax", JSON.stringify(tokens));
+    assert.equal(r.error.key, key, JSON.stringify(tokens) + " has key " + key);
+    assert.equal(typeof r.error.message, "string", JSON.stringify(tokens));
+    assert.ok(r.error.message.length > 0, JSON.stringify(tokens));
+    assert.equal(typeof r.error.at, "number", JSON.stringify(tokens));
+  }
+});
