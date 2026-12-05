@@ -8,8 +8,9 @@
  * a box), del (delete, asked once), big (a package over 300 MB, asked once), import (progress), help.
  *
  * Kept (decisions.md section 100: what a re-import gives back goes to imports, the player's own work is always backed up):
- *   doc   data/users/local/cardbox/boxes/<id>   {v:1, name, file, size, added, updated, gen, chunks, notes, cards}
+ *   doc   data/users/local/cardbox/boxes/<id>   {v:1, name, file, size, added, updated, gen, chunks, notes, cards, mbytes?}
  *         written LAST: a box exists only once its parts are all written
+ *         mbytes: the bytes of its pictures and sounds, for the shelf (never summed from the Blobs themselves)
  *   doc   .../boxes/<id>/progress/p<0-15>       {v:1, cards: {"guid/ord": [compartment, due day]}}   (runtime/cardbox.js)
  *   doc   .../boxes/<id>/progress/day           {day, fresh, extra?}: new cards shown today, extra new ones asked for (10 a time)
  *   files cardbox/<id>/<gen>/meta                {types, decks, media: [names kept]}
@@ -52,8 +53,17 @@ function load(){
   return B.loading;
 }
 /* how much the pictures and sounds of every box take, for the shelf's last line */
+/* The files are counted by their keys alone and the bytes come from the box documents (mbytes, written at import).
+   Reading every Blob value to sum their sizes (imports.usage) was what froze the iPhone after a 400 MB, 10,000-card
+   deck: Safari makes a Blob for each of the tens of thousands of records, and the database answers nothing else
+   meanwhile (owner, 12-05). */
 function usage(){
-  return P.imports.usage("cardbox/").then(function(u){ B.used=u; if(B.live && B.page==="shelf") render(); },function(){});
+  return P.imports.keys("cardbox/").then(function(ks){
+    var bytes=0, known=true;
+    Object.keys(B.boxes).forEach(function(id){ var r=B.boxes[id]; if(r.mbytes!=null) bytes+=r.mbytes; else known=false; });
+    B.used={count:ks.length, bytes:known ? bytes : null};
+    if(B.live && B.page==="shelf") render();
+  },function(){});
 }
 /* today's number for the shelf, from the progress documents alone (no notes): due cards, plus what is left of the 20 new */
 /* how many of the day's 20 new cards are used up: shown ones, less the extra ones asked for (再学 10 张) */
@@ -154,7 +164,7 @@ function renderShelf(){
   row(ul,tr("cardbox.import"),".apkg",B.pick===list.length,function(){ B.pick=list.length; pickFile(); });
   root.appendChild(ul);
   if(!list.length) root.appendChild(el("p","hint cb-note",tr("cardbox.emptyhint")));
-  if(B.used && B.used.bytes) root.appendChild(el("p","hint cb-note",tr("cardbox.used",{n:B.used.count, size:mb(B.used.bytes)})));
+  if(B.used && B.used.count) root.appendChild(el("p","hint cb-note",B.used.bytes ? tr("cardbox.used",{n:B.used.count, size:mb(B.used.bytes)}) : tr("cardbox.usedn",{n:B.used.count})));
   softkeys({select:{label:tr("cardbox.sk.help"), fn:function(){ setPage("help"); }}, start:{label:tr("cardbox.sk.import"), fn:pickFile},
     a:{label:tr("cardbox.sk.open"), fn:function(){ var l=ids(); if(B.pick<l.length) enter(l[B.pick]); else pickFile(); }}});
 }
@@ -576,9 +586,14 @@ function run(file){
     return prev.then(function(m){
       metaOld=m;
       if(!isNew){ var mg=CB.merge({types:m.types, decks:m.decks, notes:old},deck); deck=mg.deck; added=mg.added; }
-      var names={}; ((metaOld && metaOld.media)||[]).forEach(function(n){ names[n]=true; });
-      r.media.forEach(function(x){ if(x.stored || x.skipped || have[x.name]) names[x.name]=true; });
-      return writeBox(id,gen,deck,Object.keys(names),file,isNew);
+      var names={}, bytes=isNew ? 0 : B.boxes[id].mbytes;
+      ((metaOld && metaOld.media)||[]).forEach(function(n){ names[n]=true; });
+      r.media.forEach(function(x){
+        if(!(x.stored || x.skipped || have[x.name])) return;
+        if(isNew) bytes+=x.size||x.zsize||0; else if(x.stored && bytes!=null) bytes+=x.size||0;
+        names[x.name]=true;
+      });
+      return writeBox(id,gen,deck,Object.keys(names),file,isNew,bytes);
     }).then(function(rec){
       var oldGen=isNew ? null : B.boxes[id].gen;
       B.boxes[id]=rec; delete B.importing[id];
@@ -619,7 +634,7 @@ function run(file){
   });
 }
 /* the parts first, under a new gen; the box's document last: only then the box (or its new version) exists */
-function writeBox(id,gen,deck,media,file,isNew){
+function writeBox(id,gen,deck,media,file,isNew,mbytes){
   var base="cardbox/"+id+"/"+gen+"/", chunks=Math.ceil(deck.notes.length/CHUNK), jobs=[], cards=0;
   deck.notes.forEach(function(n){ cards+=n.c.length; });
   return P.files.put(base+"meta",{types:deck.types, decks:deck.decks, media:media}).then(function(){
@@ -629,6 +644,7 @@ function writeBox(id,gen,deck,media,file,isNew){
     var was=isNew ? null : B.boxes[id], now=Date.now();
     var rec={v:1, name:was ? was.name : CB.nameOf(deck,file.name), file:file.name, size:file.size, added:was ? was.added : now, updated:now,
       gen:gen, chunks:chunks, notes:deck.notes.length, cards:cards};
+    if(mbytes!=null) rec.mbytes=mbytes;
     return B.refs.boxes.doc(id).set(rec).then(function(){ return rec; });
   });
 }
