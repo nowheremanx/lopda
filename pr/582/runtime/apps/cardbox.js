@@ -96,14 +96,24 @@ function openBox(id){
 /* ---------- the shelf, the box, the card ---------- */
 var root=null, keys=null;
 function setPage(p){ B.page=p; render(); }
+/* where each page was scrolled: the same page drawn again stays put, the box page comes back where it was left,
+   every other page opens at its top (a card never starts scrolled) */
+var drawn=null, tops={};
 function render(){
   if(!root || !B.live) return;
+  if(drawn) tops[drawn]=root.scrollTop;
+  var keep=B.page===drawn || B.page==="box" || B.page==="shelf" ? tops[B.page]||0 : 0;
+  if(B.page==="card" && drawn!=="card") keep=0;
   root.textContent=""; root.className="cb-page cbp-"+B.page;
   ({shelf:renderShelf, box:renderBox, card:renderCard, done:renderDone, menu:renderMenu, del:renderDel, big:renderBig,
     import:renderImport, help:renderHelp, pend:renderPend})[B.page]();
+  /* a new card (or its back) starts at the top too */
+  if(B.page==="card" && B.cardKey!==cardKey()){ keep=0; B.cardKey=cardKey(); }
+  root.scrollTop=keep; drawn=B.page;
   /* the screen stays on for a sitting and for an import: a locked phone stops the page, and an import with it */
   LP.keepAwake(B.page==="card" || B.page==="import");
 }
+function cardKey(){ var c=B.sit && B.sit.current(); return c ? c.k+"/"+B.side : ""; }
 function title(text,small){
   var h=el("div","cb-title"); h.appendChild(el("b",null,text));
   if(small) h.appendChild(el("small",null,small));
@@ -113,7 +123,8 @@ function row(list,text,meta,on,fn){
   var li=el("li",on?"on":null), b=el("button");
   b.type="button"; b.appendChild(el("span",null,text)); if(meta) b.appendChild(el("small",null,meta));
   b.onclick=fn; li.appendChild(b); list.appendChild(li);
-  if(on) setTimeout(function(){ if(li.scrollIntoView) li.scrollIntoView({block:"nearest"}); },0);
+  /* only when the d-pad moved the pick: a tap or a page coming back keeps its scroll */
+  if(on && byKey) setTimeout(function(){ if(li.scrollIntoView) li.scrollIntoView({block:"nearest"}); },0);
 }
 function softkeys(k){ LP.softkeys(keys,k); }
 /* the page's own buttons for its main choices: the soft keys below say the same, but a finger looks at the page first */
@@ -156,10 +167,32 @@ function enter(id){
 
 /* the box itself: five compartments drawn as stacks of cards, new ones beside them, and the decks inside to pick from */
 /* null (all) and the decks to pick from; a lone top-level deck is the same as all, so it is left out */
+/* the chapters as a tree: a chapter's own chapters show only while it is open (B.cur.open); the one picked keeps its
+   parents open */
 function boxRows(){
-  var list=CB.deckList(B.cur), tops=list.filter(function(d){ return !d.depth; });
-  if(tops.length===1) list=list.filter(function(d){ return d.depth; });
-  return [null].concat(list.map(function(d){ return d.name; }));
+  var c=B.cur, list=CB.deckList(c), tops=list.filter(function(d){ return !d.depth; }), shift=tops.length===1 ? 1 : 0;
+  if(shift) list=list.filter(function(d){ return d.depth; });
+  var open=c.open||(c.open={}), kids={};
+  list.forEach(function(d){ var i=d.name.lastIndexOf("::"); if(i>0) kids[d.name.slice(0,i)]=true; });
+  if(c.only) c.only.split("::").forEach(function(_,i,a){ if(i<a.length-1) open[a.slice(0,i+1).join("::")]=true; });
+  var out=[null];
+  list.forEach(function(d){
+    var parts=d.name.split("::"), shown=true;
+    for(var i=1+shift;i<parts.length;i++) if(!open[parts.slice(0,i).join("::")]){ shown=false; break; }
+    if(shown) out.push(d.name);
+  });
+  boxRows.kids=kids; boxRows.shift=shift;
+  return out;
+}
+function toggle(name,on){
+  var o=B.cur.open||(B.cur.open={});
+  if(!boxRows.kids || !boxRows.kids[name]) return false;
+  if(on==null) on=!o[name];
+  if(!!o[name]===on) return false;
+  if(on) o[name]=true; else delete o[name];
+  /* closing a chapter that holds the picked one picks the chapter itself */
+  if(!on && B.cur.only && B.cur.only.indexOf(name+"::")===0) B.cur.only=name;
+  sfx("move"); render(); return true;
 }
 function renderBox(){
   var c=B.cur, t=today(), all=CB.cards(c.notes,c.decks,c.only), n=CB.count(all,c.progress,t);
@@ -184,12 +217,16 @@ function renderBox(){
   if(todayN) acts([{label:tr("cardbox.start"), fn:start}]);
   else if(n.fresh) acts([{label:tr("cardbox.sk.more"), fn:more}]);
   if(c.missing) root.appendChild(el("p","hint cb-warn",tr("cardbox.missing",{n:c.missing, file:c.rec.file})));
-  var rows=boxRows(), shift=CB.deckList(c).filter(function(d){ return !d.depth; }).length===1 ? 1 : 0;
+  var rows=boxRows(), shift=boxRows.shift, kids=boxRows.kids;
   if(rows.length>1){
     var ul=el("ul","lcd-menu cb-list cb-decks");
-    rows.forEach(function(name,i){
-      var depth=name ? name.split("::").length-1-shift : 0;
-      row(ul,(name ? new Array(depth+1).join("  ")+name.split("::").pop() : tr("cardbox.alldecks")),null,(c.only||null)===name,function(){ c.only=name; sfx("move"); render(); });
+    rows.forEach(function(name){
+      var depth=name ? name.split("::").length-1-shift : 0, on=(c.only||null)===name;
+      row(ul,(name ? new Array(depth+1).join("  ")+name.split("::").pop() : tr("cardbox.alldecks")),null,on,function(){ c.only=name; sfx("move"); render(); });
+      var li=ul.lastChild, t=el("button","cb-fold",name && kids[name] ? (c.open[name] ? "-" : "+") : "");
+      t.type="button";
+      if(name && kids[name]) t.onclick=function(){ toggle(name); }; else t.disabled=true;
+      li.insertBefore(t,li.firstChild);
     });
     root.appendChild(ul);
   }
@@ -623,7 +660,12 @@ function renderHelp(){
 }
 
 /* ---------- keys (on release, see below): A confirms, B goes back, START the screen's extra action, SELECT the guide / the sound ---------- */
+var byKey=false;
 function key(b){
+  byKey=b==="up"||b==="down"||b==="left"||b==="right";
+  try{ key_(b); } finally { byKey=false; }
+}
+function key_(b){
   var p=B.page, n;
   if(p==="shelf"){
     n=ids().length;
@@ -634,6 +676,7 @@ function key(b){
   } else if(p==="box"){
     var rows=boxRows(), at=rows.indexOf(B.cur.only||null);
     if((b==="up"||b==="down") && rows.length>1){ B.cur.only=rows[Math.max(0,Math.min(rows.length-1,at+(b==="up"?-1:1)))]; sfx("move"); render(); }
+    else if((b==="right"||b==="left") && B.cur.only) toggle(B.cur.only,b==="right");
     else if(b==="a") boxA();
     else if(b==="b") back();
     else if(b==="start"){ B.mpick=0; setPage("menu"); }
