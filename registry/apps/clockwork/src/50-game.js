@@ -181,7 +181,7 @@
     titleMenu = LoTitle.mount(titleCanvas, {
       layout: "card", menu: "buttons",
       art: art,
-      title: { text: t("发条塔", "COGFALL"), y: 4, w: 144 },
+      title: { text: t("发条塔", "COGFALL"), y: 3, scale: 2, w: 144 },
       items: spec.items,
       index: 0,
       note: spec.note,
