@@ -791,9 +791,63 @@ function readAppSave(id){
     },function(){ throw AS.error("readfail"); });
   });
 }
+/* A write for other built-ins (the Terminal, M5): the only native write in v1, and only over a save
+   that already exists. S.kv may be 500 ms ahead of the disk, so a pending flush is awaited first and
+   the document read fresh; corrupt and newer saves are never replaced. Every expected failure
+   resolves {ok:false, code} (core's LP.put would only toast and resolve false) and the store's
+   in-memory copy changes only after the bytes have landed. */
+function writeAppSave(id, kv, opts){
+  opts=opts||{};
+  if(typeof id!=="string" || !id) return Promise.resolve({ok:false, code:"invalid"});
+  if(!kv || typeof kv!=="object" || Array.isArray(kv)) return Promise.resolve({ok:false, code:"invalid"});
+  if(!S.db) return Promise.resolve({ok:false, code:"nodb"});
+  if(S.running && S.running.id===id) return Promise.resolve({ok:false, code:"running"});
+  var pending=kvFlush[id];
+  /* a scheduled 500 ms save must land (or fail) before we read and overwrite its document */
+  if(!pending && kvTimers[id]) pending=flushKv(id);
+  var wait=pending ? Promise.resolve(pending).then(function(ok){
+    return ok===false ? {ok:false, code:"readfail"} : null;
+  },function(){ return {ok:false, code:"readfail"}; }) : Promise.resolve(null);
+  return wait.then(function(failed){
+    if(failed) return failed;
+    var ref=S.refs && S.refs.kv;
+    if(!ref) ref=S.db.doc("data/users/local/appdata").collection("items");
+    if(!ref) return {ok:false, code:"readfail"};
+    var doc;
+    try{ doc=ref.doc(id); }catch(e){ return {ok:false, code:"invalid"}; }
+    return doc.get().then(function(sn){
+      if(!sn || !sn.exists) return {ok:false, code:"missing"};
+      var raw;
+      try{ raw=own(sn.data()); }catch(e){ return {ok:false, code:"readfail"}; }
+      var rec=AS.read(raw, id);
+      if(rec.code) return {ok:false, code:rec.code};
+      var text;
+      try{ text=JSON.stringify(kv); }catch(e){ return {ok:false, code:"invalid"}; }
+      if(typeof text!=="string") return {ok:false, code:"invalid"};
+      if(text.length>KV_BUDGET) return {ok:false, code:"too_big"};
+      if(opts.expectedUpdated!=null && opts.expectedUpdated!==rec.updated) return {ok:false, code:"stale"};
+      /* a private parse, not the caller's working copy: it may be mutated while the set is in flight.
+         The entry guard cannot see a toJSON: kv={toJSON:...} passes it but parses to a primitive. */
+      var frozen=JSON.parse(text);
+      if(!frozen || typeof frozen!=="object" || Array.isArray(frozen)) return {ok:false, code:"invalid"};
+      var next=AS.record(id, frozen, {schema:opts.schema!=null ? opts.schema : rec.schema, app:rec.app}, installedOf(id), Date.now());
+      var write;
+      try{ write=doc.set(next); }catch(e){ return {ok:false, code:"writefail"}; }
+      return Promise.resolve(write).then(function(){
+        S.kv[id]=frozen;
+        kvMeta[id]=AS.read(next, id);
+        kvMeta[id].kv=frozen;
+        kvMeta[id].existed=true;
+        kvLoaded[id]=true; kvSaved[id]=true; delete kvWarned[id];
+        return {ok:true, updated:next.updated, bytes:next.bytes, schema:next.schema!=null ? next.schema : null};
+      },function(){ return {ok:false, code:"writefail"}; });
+    },function(){ return {ok:false, code:"readfail"}; });
+  });
+}
 LP.appSaves={
   list:appSaveRows,
   read:readAppSave,
+  write:writeAppSave,
   clear:clearAppSave,
   clearAll:clearAllAppSaves,
   info:saveInfo

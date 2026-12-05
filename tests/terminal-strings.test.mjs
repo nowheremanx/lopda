@@ -62,6 +62,29 @@ const REQUIRED = [
   "term.err.json",
   "term.err.jsonpath",
   "term.hold.leave",
+  "term.cmd.system.summary",
+  "term.cmd.apps.summary",
+  "term.cmd.saves.summary",
+  "term.save.warning",
+  "term.save.nochanges",
+  "term.save.committed",
+  "term.save.rolledback",
+  "term.save.nosave",
+  "term.save.exported",
+  "term.save.set",
+  "term.save.unset",
+  "term.err.saveedit",
+  "term.err.savemissing",
+  "term.err.savecorrupt",
+  "term.err.savenewer",
+  "term.err.saverunning",
+  "term.err.savestale",
+  "term.err.savetobig",
+  "term.err.savewrite",
+  "term.err.saveinvalid",
+  "term.err.saves",
+  "term.err.export",
+  "term.err.app",
   "term.nostore",
 ];
 
@@ -70,6 +93,8 @@ const FS_COMMANDS = ["pwd", "cd", "ls", "cat", "stat", "file", "tree"];
 /* every M4 utility must have its own summary key too */
 const M4_COMMANDS = ["head", "tail", "wc", "grep", "sort", "uniq", "find", "diff", "json",
   "tee", "date", "sleep", "count", "history", "whoami", "env", "version", "man"];
+/* M5: the native system, apps and saves commands */
+const M5_COMMANDS = ["system", "apps", "saves"];
 
 test("every Terminal key exists in both languages and is not empty", () => {
   for (const key of REQUIRED) {
@@ -99,7 +124,7 @@ test("English uses no placeholder Chinese does not have", () => {
 test("the app name and the command summary keys are real text, not the key itself", () => {
   assert.ok(!/^app\.terminal$/.test(zh.STR.zh["app.terminal"]));
   assert.ok(!/^app\.terminal$/.test(zh.STR.en["app.terminal"]));
-  for (const name of ["help", "clear", "echo"].concat(FS_COMMANDS, M4_COMMANDS)) {
+  for (const name of ["help", "clear", "echo"].concat(FS_COMMANDS, M4_COMMANDS, M5_COMMANDS)) {
     const key = "term.cmd." + name + ".summary";
     assert.ok(REQUIRED.includes(key), key + " is in the frozen key list");
     for (const lang of ["zh", "en"]) {
@@ -203,5 +228,60 @@ test("no Terminal string is empty or carries emoji", () => {
     assert.equal(typeof value, "string", lang + " " + key);
     assert.ok(value.length > 0, lang + " " + key + " is empty");
     assert.ok(!EMOJI.test(value), lang + " " + key + " has emoji: " + value);
+  }
+});
+
+test("every M5 command has a distinct, translated summary", () => {
+  const seen = {};
+  for (const name of M5_COMMANDS) {
+    const key = "term.cmd." + name + ".summary";
+    for (const lang of ["zh", "en"]) {
+      const value = zh.STR[lang][key];
+      assert.equal(typeof value, "string", lang + " " + key);
+      assert.ok(value.length > 0, lang + " " + key + " is empty");
+      assert.notEqual(value, key, lang + " " + key + " is translated");
+      assert.ok(!EMOJI.test(value), lang + " " + key + " has emoji");
+      assert.deepEqual(vars(value), [], lang + " " + key + " is a summary, not a template");
+    }
+    assert.ok(!seen[key], "two commands share the summary key " + key);
+    seen[key] = true;
+  }
+});
+
+test("the M5 save messages and errors carry exactly their placeholders", () => {
+  const spec = {
+    "term.err.savemissing": ["id"],
+    "term.err.savecorrupt": ["id"],
+    "term.err.savenewer": ["id"],
+    "term.err.saverunning": ["id"],
+    "term.err.savestale": ["id"],
+    "term.err.savewrite": ["code"],
+    "term.err.export": ["code"],
+    "term.err.app": ["id"],
+    "term.save.committed": ["bytes", "id"],
+    "term.save.rolledback": ["id"],
+    "term.save.nosave": ["id"],
+    "term.save.exported": ["name"],
+    "term.save.set": ["path"],
+    "term.save.unset": ["path"],
+  };
+  const plain = ["term.err.saveedit", "term.err.savetobig", "term.err.saveinvalid", "term.err.saves",
+    "term.save.warning", "term.save.nochanges"];
+  for (const key of Object.keys(spec)) {
+    for (const lang of ["zh", "en"]) {
+      const value = zh.STR[lang][key];
+      assert.equal(typeof value, "string", lang + " " + key);
+      assert.notEqual(value, key, lang + " " + key + " is translated");
+      assert.ok(!EMOJI.test(value), lang + " " + key + " has emoji");
+      assert.deepEqual(vars(value), spec[key], lang + " " + key + " takes " + spec[key].join(", "));
+    }
+    assert.deepEqual(vars(zh.STR.en[key]), vars(zh.STR.zh[key]), key + " uses the same placeholders in both languages");
+  }
+  for (const key of plain) {
+    for (const lang of ["zh", "en"]) {
+      assert.equal(typeof zh.STR[lang][key], "string", lang + " " + key);
+      assert.notEqual(zh.STR[lang][key], key, lang + " " + key + " is translated");
+      assert.deepEqual(vars(zh.STR[lang][key]), [], lang + " " + key + " has no placeholders");
+    }
   }
 });
