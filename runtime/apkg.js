@@ -13,7 +13,8 @@
  * In schema 11 note types and decks are JSON in the col row; in schema 18 they are tables (notetypes, fields, templates,
  * decks) with protobuf configs. Review history and Anki's scheduling are not read: the card box keeps its own.
  *
- *   LopdaApkg.read(file, {inflate, onMedia(item, blob) -> Promise, wantMedia(item) -> bool, progress(done, total)})
+ *   LopdaApkg.read(file, {inflate, ready(res) -> Promise (the notes are read, no media yet), onMedia(item, blob) -> Promise,
+ *                         wantMedia(item) -> bool, progress(done, total)})
  *     -> Promise of {layout, deck: compact(...), media: [{name, type, size, stored|skipped|missing|other}]}
  *   LopdaApkg.compact(collection) -> {types, decks, notes}: what the card box stores (see compact below)
  * Errors carry a code: badapkg, notanki, newer, zip64, nozstd, badsqlite, badzip.
@@ -187,6 +188,9 @@
     }).then(function (raw) {
       var u8 = unzstd(raw); raw = null;
       res.deck = compact(readCollection(root.LopdaSqlite.open(u8)));
+      /* the caller may look at the notes and decide where the media goes before any of it is read */
+      return opts.ready ? opts.ready(res) : null;
+    }).then(function () {
       return by.media ? entry("media") : null;
     }).then(function (mb) {
       var list = mediaList(mb, res.layout), total = list.length, done = 0;

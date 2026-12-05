@@ -1,0 +1,214 @@
+// 卡片盒 / Card Box (runtime/apps/cardbox.js, decisions.md section 101): importing .apkg packages (tests/fixtures/apkg, made
+// by Anki itself, content self-made), a sitting with pictures and sounds, re-importing (matched by guid: no duplicates,
+// progress kept, missing media filled in), a crashed import's leftovers swept, the free-space check, the big-package
+// question and deleting a box. Needs Playwright, which the repo does not depend on, so it skips without it:
+//   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-cardbox.test.mjs
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { join, extname, normalize } from "node:path";
+import { ROOT, launchChromium } from "./helpers.mjs";
+
+let pw = null;
+try { pw = await import("playwright"); } catch {}
+const skip = pw ? false : "playwright is not installed";
+
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json",
+  ".png": "image/png", ".wasm": "application/wasm", ".webmanifest": "application/manifest+json", ".woff2": "font/woff2" };
+let server, base, browser;
+
+before(async () => {
+  if (skip) return;
+  server = createServer(async (req, res) => {
+    const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
+    const file = join(ROOT, path.endsWith("/") ? path + "index.html" : path);
+    try { res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream" }); res.end(await readFile(file)); }
+    catch { res.writeHead(404); res.end(); }
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  browser = await launchChromium(pw, { args: ["--autoplay-policy=no-user-gesture-required"] });
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/* poll a page check that answers with a Promise (waitForFunction would take the Promise itself as true) */
+async function until(p, fn, what) {
+  for (let i = 0; i < 100; i++) { if (await p.evaluate(fn)) return; await sleep(100); }
+  assert.fail("timed out: " + what);
+}
+const FIX = (n) => join(ROOT, "tests/fixtures/apkg", n);
+
+async function open(t) {
+  const ctx = await browser.newContext({ viewport: { width: 375, height: 667 }, hasTouch: true, locale: "zh-CN" });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  t.after(() => ctx.close());
+  await p.goto(`${base}/runtime/?debug`);
+  await p.waitForFunction(() => window.LP && window.LP.S.db);
+  const launch = async () => {
+    await p.locator(".app", { hasText: "卡片盒" }).first().click();
+    await p.waitForFunction(() => window.LOPDA_DEBUG.cardbox.B.loaded && !document.getElementById("v-cardbox").hidden);
+  };
+  await launch();
+  const B = (fn, arg) => p.evaluate(fn, arg);
+  const page = () => B(() => window.LOPDA_DEBUG.cardbox.B.page);
+  const imported = async (file, then = "box") => {
+    const [chooser] = await Promise.all([p.waitForEvent("filechooser"), p.evaluate(() => {
+      const b = [...document.querySelectorAll("#cb-root button")].find((x) => /导入卡组|重新导入/.test(x.textContent));
+      b.click();
+    })]);
+    await chooser.setFiles(FIX(file));
+    if (then) await p.waitForFunction((pg) => { const b = window.LOPDA_DEBUG.cardbox.B; return !b.busy && b.page === pg; }, then, { timeout: 20000 });
+  };
+  const keys = (prefix) => B((x) => Promise.all([window.LopdaPlatform.files.keys(x), window.LopdaPlatform.imports.keys(x)]).then((r) => ({ files: r[0].sort(), imports: r[1].sort() })), prefix);
+  const boxes = () => B(() => window.LP.S.db.collection("data/users/local/cardbox/boxes").get().then((q) => q.docs.map((d) => Object.assign({ id: d.id }, d.data()))));
+  const toast = () => B(() => document.getElementById("toast").textContent);
+  const key = async (...names) => { for (const b of names) { await B((x) => { window.LOPDA_DEBUG.setButton(x, true); window.LOPDA_DEBUG.setButton(x, false); }, b); await sleep(80); } };
+  return { p, errors, launch, page, imported, keys, boxes, toast, key, B };
+}
+
+test("import a package, learn a few cards with pictures and sounds, and keep the progress", { skip }, async (t) => {
+  const { p, errors, imported, keys, boxes, toast, key, B, page } = await open(t);
+  await imported("modern.apkg");
+  const bx = await boxes();
+  assert.equal(bx.length, 1);
+  assert.equal(bx[0].name, "Lo-PDA Test");
+  assert.equal(bx[0].notes, 9); assert.equal(bx[0].cards, 14);
+  const id = bx[0].id, k = await keys(`cardbox/${id}/`);
+  assert.deepEqual(k.files, [`cardbox/${id}/${bx[0].gen}/meta`, `cardbox/${id}/${bx[0].gen}/n0`]);
+  assert.equal(k.imports.length, 5, "4 pictures and a sound kept as imported files");
+  assert.match(await toast(), /导入了「Lo-PDA Test」：14 张卡/);
+  /* the box: 14 new cards, 14 for today (under 20 new a day), the decks to pick from */
+  assert.match(await p.locator(".cb-today").textContent(), /今天 14 张/);
+  assert.equal(await p.locator(".cb-slot").count(), 6);
+  await key("a");
+  assert.equal(await page(), "card");
+  /* walk the cards until one with a picture: it is dithered into the four tones only */
+  let seenPic = false, seenSound = false;
+  for (let i = 0; i < 14 && (i < 3 || !(seenPic && seenSound)); i++) {
+    await key("a");
+    await sleep(300);
+    if (await p.locator(".cb-face canvas.cb-pic").count()) {
+      seenPic = true;
+      const tones = await p.evaluate(() => {
+        const c = document.querySelector(".cb-face canvas.cb-pic"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, s = new Set();
+        for (let j = 0; j < d.length; j += 4) s.add(d[j] + "," + d[j + 1] + "," + d[j + 2]);
+        return [...s];
+      });
+      assert.ok(tones.every((x) => ["31,42,20", "74,90,50", "125,138,88", "163,173,126"].includes(x)), tones.join(" "));
+    }
+    if (await p.locator(".cb-face .cb-sound:not([disabled])").count()) {
+      seenSound = true;
+      await p.waitForFunction(() => { const a = window.LOPDA_DEBUG.cardbox.AU.el; return a && /^blob:/.test(a.src); });
+    }
+    await key(i === 0 ? "start" : "a");   /* the first one forgotten, the rest known */
+  }
+  assert.ok(seenPic && seenSound, "a picture and a sound were shown");
+  await sleep(300);   /* the last answer's writes */
+  const prog = await B((x) => window.LP.S.db.collection(`data/users/local/cardbox/boxes/${x}/progress`).get().then((q) => q.docs.map((d) => [d.id, d.data()])), id);
+  const entries = prog.filter(([n]) => n !== "day").flatMap(([, v]) => Object.values(v.cards));
+  assert.ok(entries.length >= 2);
+  assert.ok(entries.every((e) => e[0] === 1), "every first answer lands in compartment 1");
+  const day = prog.find(([n]) => n === "day")[1];
+  assert.equal(day.fresh, entries.length, JSON.stringify(prog));
+  /* the card markup is the cleaned one: no attributes but data-m */
+  assert.equal(await p.locator(".cb-face [style], .cb-face [onclick], .cb-face script").count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test("re-import: the same deck again adds nothing, keeps progress; missing media come back", { skip }, async (t) => {
+  const { p, errors, imported, keys, boxes, toast, key, B, page } = await open(t);
+  await imported("modern.apkg");
+  const [box] = await boxes();
+  await key("a"); await key("a"); await key("a"); await sleep(200);   /* one card known */
+  const before = await B((x) => window.LP.S.db.collection(`data/users/local/cardbox/boxes/${x}/progress`).get().then((q) => q.docs.length), box.id);
+  await key("b");
+  assert.equal(await page(), "box");
+  /* the same package, then the legacy export of the same notes: matched by guid to this box, nothing added */
+  await key("start"); assert.equal(await page(), "menu");
+  await imported("modern.apkg");
+  assert.match(await toast(), /已经是最新的/);
+  await key("b"); await imported("legacy.apkg");
+  const all = await boxes();
+  assert.equal(all.length, 1, "no second box");
+  assert.equal(all[0].notes, 9);
+  assert.notEqual(all[0].gen, box.gen, "written under a new gen");
+  const k = await keys(`cardbox/${box.id}/`);
+  assert.ok(k.files.every((x) => x.includes(`/${all[0].gen}/`)), "the old gen is gone: " + k.files.join(" "));
+  const after = await B((x) => window.LP.S.db.collection(`data/users/local/cardbox/boxes/${x}/progress`).get().then((q) => q.docs.length), box.id);
+  assert.equal(after, before, "progress untouched");
+
+  /* a restore without imported files: the pictures and sounds are gone */
+  await B((x) => window.LopdaPlatform.imports.delPrefix(`cardbox/${x}/`), box.id);
+  await key("b"); await p.locator("#cb-root .cb-list button").first().click();
+  await p.waitForFunction(() => window.LOPDA_DEBUG.cardbox.B.page === "box");
+  assert.match(await p.locator(".cb-warn").textContent(), /缺 5 个图片和声音.*legacy\.apkg/);
+  await key("a");
+  for (let i = 0; i < 14; i++) {
+    await key("a"); await sleep(150);
+    if (await p.locator(".cb-face .cb-missing").count()) break;
+    await key("a");
+  }
+  assert.ok(await p.locator(".cb-face .cb-missing").count(), "a placeholder where the picture was");
+  await key("b"); await key("start"); await imported("modern.apkg");
+  assert.match(await toast(), /补回图片和声音 5 个/);
+  assert.equal((await keys(`cardbox/${box.id}/m/`)).imports.length, 5);
+  assert.equal(await p.locator(".cb-warn").count(), 0);
+  assert.equal((await boxes()).length, 1);
+  assert.deepEqual(errors, []);
+});
+
+test("leftovers of a killed import are swept; a full phone and a big package are asked about first", { skip }, async (t) => {
+  const { p, errors, launch, imported, keys, boxes, toast, B, page } = await open(t);
+  await imported("anki2.apkg");
+  const [box] = await boxes();
+  /* what a page killed mid-import leaves: parts of a box that has no document, and an old gen of a kept box */
+  await B((x) => Promise.all([
+    window.LopdaPlatform.files.put("cardbox/ghost/g1/meta", { types: {} }),
+    window.LopdaPlatform.imports.put("cardbox/ghost/m/a.png", new Blob([new Uint8Array(10)], { type: "image/png" })),
+    window.LopdaPlatform.files.put(`cardbox/${x}/oldgen/n0`, [])]), box.id);
+  await p.reload(); await p.waitForFunction(() => window.LP && window.LP.S.db);
+  await launch();
+  await until(p, () => window.LopdaPlatform.files.keys("cardbox/").then((k) => !k.some((x) => /ghost|oldgen/.test(x))), "sweep");
+  const k = await keys("cardbox/");
+  assert.ok(!k.imports.some((x) => x.includes("ghost")));
+  assert.equal(k.imports.length, 5, "the kept box's media stay");
+  assert.equal(k.files.length, 2);
+
+  /* not enough room: refused before anything is read */
+  await p.evaluate(() => { navigator.storage.estimate = () => Promise.resolve({ quota: 30e6, usage: 29e6 }); });
+  await imported("modern.apkg", null);
+  await p.waitForFunction(() => /空间不够/.test(document.getElementById("toast").textContent));
+  assert.equal((await boxes()).length, 1);
+  await p.evaluate(() => { navigator.storage.estimate = () => Promise.resolve({ quota: 1e10, usage: 0 }); });
+
+  /* a big package (the line lowered for the test) is asked about once; B cancels, A goes on */
+  await B(() => { window.LOPDA_DEBUG.cardbox.B.big = 1000; });
+  await imported("modern.apkg", null);
+  await p.waitForFunction(() => window.LOPDA_DEBUG.cardbox.B.page === "big");
+  assert.match(await p.locator(".cb-ask").textContent(), /这个卡组有 58 KB/);
+  await B(() => { window.LOPDA_DEBUG.setButton("b", true); window.LOPDA_DEBUG.setButton("b", false); });
+  assert.equal(await page(), "shelf");
+  assert.equal((await boxes()).length, 1);
+  await imported("modern.apkg", null);
+  await p.waitForFunction(() => window.LOPDA_DEBUG.cardbox.B.page === "big");
+  await B(() => { window.LOPDA_DEBUG.setButton("a", true); window.LOPDA_DEBUG.setButton("a", false); });
+  await p.waitForFunction(() => { const b = window.LOPDA_DEBUG.cardbox.B; return !b.busy && b.page === "box"; });
+  /* anki2.apkg and modern.apkg hold the same notes: still one box */
+  assert.equal((await boxes()).length, 1);
+  assert.match(await toast(), /已经是最新的/);
+
+  /* delete: the box, its progress and all its parts go */
+  await B(() => { const s = window.LOPDA_DEBUG.setButton; s("start", true); s("start", false); });
+  await B(() => { const s = window.LOPDA_DEBUG.setButton; s("down", true); s("down", false); s("a", true); s("a", false); });
+  assert.equal(await page(), "del");
+  await B(() => { const s = window.LOPDA_DEBUG.setButton; s("a", true); s("a", false); });
+  await until(p, () => window.LopdaPlatform.files.keys("cardbox/").then((k) => !k.length), "files gone");
+  await until(p, () => window.LopdaPlatform.imports.keys("cardbox/").then((k) => !k.length), "imports gone");
+  assert.deepEqual(await boxes(), []);
+  assert.equal(await page(), "shelf");
+  assert.deepEqual(errors, [], errors.join("\n"));
+});
