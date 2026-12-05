@@ -7,6 +7,7 @@ Design history and open questions: `docs/decisions.md`. Read it before changing 
 Design drafts for work not yet merged: `docs/design/` (current: `terminal.md`, the built-in command environment
 and its virtual filesystem, with `terminal-progress.md` as its project ledger (M0-M3 merged, the fresh-device preferences fix in PR);
 `home-api.md`, the home tile API;
+`imported-files.md`, re-importable large files in their own store `LopdaPlatform.imports` and an optional, chunked backup (built in 1.14.0, decisions.md section 100);
 `pet-room.md`, the pet's scene objects, spots and slots; `pet-souvenir-state.md`, the souvenir state hook
 and its grow / match layers, with cycle deferred; `pet-souvenirs-100.md`, the souvenir catalogue, picking
 and origin lines;
@@ -22,7 +23,7 @@ and origin lines;
 ```
 runtime/        the PWA: index.html, core.js (shared LP object: utils, views, sound, home, chin pad), apps/*.js (one file per
                 built-in), boot.js (loaded last), strings.js (zh/en text), lopda.css, platform.js (IndexedDB store, file export,
-                dumpAll / replaceAll of both databases for the backup), backup.js (the whole-device backup zip: pack, check and unpack; pure functions),
+                dumpAll / replaceAll of both databases for the backup, and `imports`: Blobs a re-import gives back, in `lopda-imports`, write-once, optional in the backup, decisions.md section 100), backup.js (the whole-device backup zip: pack, check and unpack, Blobs a slice at a time, imported files only when switched on; pure functions),
                 chip.js (sound chip: MML music, custom sound effects, ambience presets; shared with sdk/dev.html),
                 speech.js (the phone's voices for the dictionary's 发音 and PAD.say; shared with sdk/dev.html),
                 ai.js (the AI lines: a fixed table of five providers' chat completions (OpenRouter, DeepSeek, Kimi, Qwen, SiliconFlow), streamed with the user's own key, each key sent only to its own provider; decisions.md sections 34 and 61),
@@ -48,7 +49,7 @@ runtime/        the PWA: index.html, core.js (shared LP object: utils, views, so
                 petart.js (the pet's species pack "chip": 32 x 32 sprite grids and frame builder, the standard front and side poses, props, icons, souvenirs and the 162 x 120 room painter into a tone buffer; pure functions),
                 petplay.js (the pet's play packs: run and climb, deterministic 50 ms ticks over the standard 32 x 32 poses and the 162 x 120 tone buffer; pure functions),
                 inflate.js (gzip and deflate-raw decoding for older Safari),
-                zip.js (stored zips written, stored and deflated zips read; pure functions, CRC from negative.js), wav.js (a mono 16-bit WAV writer for the tape machine's export; pure functions),
+                zip.js (stored zips written, stored and deflated zips read, also from a Blob a slice at a time; pure functions, CRC from negative.js), wav.js (a mono 16-bit WAV writer for the tape machine's export; pure functions),
                 stations.js (the tuner's station list: clean names and links, parse M3U / PLS / XSPF / JSON, merge without duplicates, export M3U; pure functions),
                 studio-song.js (Tape4's song format, validate, swing scheduling, scale degrees, chords and the chain; pure functions), studio-synth.js (its drum kits and melodic voices), studio-tape.js (its tape colour: lowpass, crush, wow, hiss and crackle), studio-edit.js (the AI/local edit ops, validated atomically), studio-styles.js (style cards, grooves, bass rhythms), studio-tools.js (the AI's local tools: grooves, chords, bass, stops...), studio-theory.js (which chords and notes stay in the key), studio-critic.js (the AI melody's development moves and a critic), studio-prompts.js (each harness step's words), studio-ai.js (JSON extract, the song overview), studio-harness.js (the AI step runner: plan, lay, melodies, listen; the edit loop; retries), midi.js (one tape as a MIDI file),
                 qr.js (the runtime's QR helper: text to a module matrix, drawn with putImageData on the share page), lunar.js (lunar calendar + solar term tables, 1900-2100), stardict.js (StarDict reader), wordlist.js (the word list and the entries behind PAD.dict: check/query/entry and one source, shared by apps/dict.js, sdk/dev.html and the tests, SPEC.md 6.7), bookparse.js (TXT/EPUB parser),
@@ -100,7 +101,9 @@ README.md (English, the homepage) README.zh.md (Chinese) LICENSE NOTICE LICENSIN
   core.js, then apps/*.js, then boot.js. Files talk only through `window.LP`. Tools are Node ESM.
 - Storage: IndexedDB through `platform.js`, a small document store (`doc(path)`, `collection(path)`;
   doc paths have an even number of segments, base `data/users/local`), and `files` (get/put/del of Blobs and typed arrays,
-  its own database `lopda-files`) for large binary data.
+  its own database `lopda-files`) for large binary data, and `imports` (database `lopda-imports`) for what a re-import gives back exactly
+  (imported dictionaries; later deck media): Blobs only, written once, out of the backup unless the player switches it on, only ever
+  added by a restore. Never put the player's own work there (decisions.md section 100).
 - Built-ins, one file each in runtime/apps/: notes (记事本 2.0: the list opens on 今天, today's diary with 那年今日; other notes open to read (no keyboard) until a tap or A; search, tags read
   from `#words` with the 日记 and 摘抄 groups (and 来自 app once an app has written, PAD.notes.append), pins, a trash kept 30 days, 发送到… and a zip of .md files out and in through notetext.js
   and zip.js; `LP.notes.append(title, text, sep)` for other programs, which records `src`; `LP.notes.diaryDays`, `diariesOn` and
@@ -110,7 +113,7 @@ README.md (English, the homepage) README.zh.md (Chinese) LICENSE NOTICE LICENSIN
   on days with a diary and a read-only 日记 block on the day sheet, START opens or backfills that day's diary in notes, only through
   those three functions, section 21; `LP.calendar.upcoming(days)` -> bare `{in}` and `LP.calendar.open(day)` for the pet, no name
   or note, section 37), dict (词典; stardict.js, built-in ECDICT, imported StarDict books in
-  `LopdaPlatform.files`, `LP.dict.lookup(word)` for other programs, decisions.md section 15; its entry page selects text through textsel.js and looks words up level by level, section 18; A on an entry says the headword with the phone's English voice), reader (阅读器; bookparse.js, books, their dithered pictures and imported fonts in
+  `LopdaPlatform.imports` (moved there from files on start; a book whose text is missing says 要重新导入 and the same files fill it in again), `LP.dict.lookup(word)` for other programs, decisions.md section 15; its entry page selects text through textsel.js and looks words up level by level, section 18; A on an entry says the headword with the phone's English voice), reader (阅读器; bookparse.js, books, their dithered pictures and imported fonts in
   `LopdaPlatform.files`, layouts and an e-ink full refresh, long-press or SELECT selection that looks up through `LP.dict` and quotes (underline + `LP.notes.append`),
   decisions.md sections 16-17; `LP.reader.current()` -> `{id, pct, opened}` and `open(id)` for the pet, never a title or text,
   section 37), camera (viewfinder, film stocks, a colour latent image per frame in `LopdaPlatform.files`, SELECT cycles the

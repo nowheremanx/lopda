@@ -942,7 +942,23 @@ $("set-ui").onclick=function(){ SND.uiOn=!SND.uiOn; LP.applyLevel(); saveSetting
    data is kept in memory, the backup written over it, and written back if any write fails. Success restarts the runtime. */
 var P=window.LopdaPlatform, BK=window.LopdaBackup, ZIP=window.LopdaZip, DAY=86400000, BIG=200*1024*1024;
 var BMETA="data/users/local/backup-meta";
-var BS={last:0, busy:false, backup:null, file:null};
+/* imp: whether the player wants imported files (LopdaPlatform.imports) in the backup, kept in backup-meta; off by default.
+   impBytes: how much there is, counted when the page opens (null: none, so the switch is hidden) */
+var BS={last:0, busy:false, backup:null, file:null, imp:false, impBytes:null};
+function saveMeta(){ if(S.db) put(S.db.doc(BMETA),{last:BS.last, imports:BS.imp}); }
+function renderImp(){
+  var has=BS.impBytes!=null && BS.impBytes>0;
+  $("set-imp-row").hidden=$("set-imp-note").hidden=!has;
+  if(!has) return;
+  $("set-imp").textContent=tr(BS.imp ? "set.on" : "set.off");
+  $("set-imp").setAttribute("aria-pressed",BS.imp ? "true" : "false");
+  $("set-imp-note").textContent=tr(BS.imp ? "bk.imp.on" : "bk.imp.off",{size:sizeText(BS.impBytes)});
+}
+function countImp(){
+  if(!P.imports) return;
+  P.imports.usage().then(function(u){ BS.impBytes=u.count ? u.bytes : null; renderImp(); },function(){ BS.impBytes=null; renderImp(); });
+}
+$("set-imp").onclick=function(){ if(BS.busy) return; BS.imp=!BS.imp; renderImp(); saveMeta(); sfx("tap"); };
 function sizeText(bytes){
   var kb=Math.max(1,Math.round((bytes||0)/1024));
   return kb<1024 ? kb+" KB" : kb<10240 ? (kb/1024).toFixed(1)+" MB" : Math.round(kb/1024)+" MB";
@@ -979,23 +995,33 @@ function startBackup(after,dump){
   var done=after||closeBox, now=Date.now(), seq=++backupSeq;
   function live(){ return seq===backupSeq; }
   BS.busy=true; box(tr("bk.reading"),[{label:tr("common.cancel"), go:function(){ sfx("tap"); backupSeq++; done(false); }}]);
-  (dump ? Promise.resolve(dump) : P.dumpAll()).then(function(d){
+  /* imported files go in only when the player switched them on (and never into the copy of a failed restore's old data,
+     which is about what the restore replaced: imports are never replaced). Left out, their size is said once */
+  var withImp=!dump && BS.imp && !!P.imports, left=0;
+  var gather=dump ? Promise.resolve(dump) : Promise.all([P.dumpAll(), withImp ? P.imports.all() : null, !withImp && P.imports ? P.imports.usage().catch(function(){ return null; }) : null]).then(function(r){
+    if(r[2]) left=r[2].bytes;
+    return r[1] ? {docs:r[0].docs, files:r[0].files, imports:r[1]} : r[0];
+  });
+  gather.then(function(d){
     if(!live()) return null;
     /* the backup carries its own time, so a restored handheld says when its data was saved */
-    var docs=d.docs.filter(function(x){ return x.path!==BMETA && x.path!==AIP && x.path!==SCORE_MODELS_PATH && x.path!==P.restorePath; }).concat([{path:BMETA, data:{last:now}}]);
-    return BK.pack({docs:docs, files:d.files},{runtime:RUNTIME_VERSION, now:now});
+    var docs=d.docs.filter(function(x){ return x.path!==BMETA && x.path!==AIP && x.path!==SCORE_MODELS_PATH && x.path!==P.restorePath; }).concat([{path:BMETA, data:{last:now, imports:BS.imp}}]);
+    var all={docs:docs, files:d.files};
+    if(d.imports) all.imports=d.imports;
+    return BK.pack(all,{runtime:RUNTIME_VERSION, now:now});
   }).then(function(pk){
     if(!pk || !live()) return;
+    var warn=[pk.size>BIG ? tr("bk.big") : "", left>0 ? tr("bk.noimp",{size:sizeText(left)}) : ""].filter(Boolean).join(" ");
     box(tr("bk.ready",{size:sizeText(pk.size)}),[
       {label:tr("bk.save"), main:true, go:function(){
         var blob=new Blob(ZIP.writeParts(pk.entries),{type:"application/zip"});
         S.downloads.save({filename:BK.fileName(now), data:blob}).then(function(){
-          BS.last=now; if(S.db && !dump) put(S.db.doc(BMETA),{last:now});
+          BS.last=now; if(!dump) saveMeta();
           renderLast(); toast(tr("bk.saved")); sfx("ok"); done(true);
         },function(e){ toast(LP.saveErr(e)); sfx("err"); done(false); });
       }},
       {label:tr("common.cancel"), go:function(){ sfx("tap"); done(false); }}
-    ],pk.size>BIG ? tr("bk.big") : "");
+    ],warn);
   }).catch(function(e){
     if(!live()) return;
     if(window.console) console.error("Lo-PDA backup failed", e);
@@ -1011,11 +1037,11 @@ $("set-restore-file").onchange=function(){
   var f=this.files && this.files[0]; this.value="";
   if(!f || BS.busy) return;
   BS.busy=true; box(tr("rs.checking"));
-  f.arrayBuffer().then(function(ab){
-    return BK.unpack(new Uint8Array(ab)).then(function(bk){ BS.backup=bk; BS.file=f; askRestore(); },function(e){
-      sfx("err"); okBox(tr(e && e.code==="newer" ? "rs.newer" : "rs.bad"));
-    });
-  },function(){ sfx("err"); okBox(tr("rs.unreadable")); });
+  /* the file itself, not its bytes: backup.js reads the small parts and leaves every picture, sound or dictionary in the
+     file, checked a slice at a time, so a backup of hundreds of MB is never in memory twice (decisions.md section 100) */
+  BK.unpack(f).then(function(bk){ BS.backup=bk; BS.file=f; askRestore(); },function(e){
+    sfx("err"); okBox(tr(e && e.code==="newer" ? "rs.newer" : e && e.code==="corrupt" ? "rs.bad" : "rs.unreadable"));
+  });
 };
 /* saved: the answer of a 先备份 just before. Once the player asked for a copy first, the restore waits for one: after a
    cancelled or failed backup only 先备份 (again) and 取消 are offered, with a line saying why (issue #414, owner 2026-11-27) */
@@ -1023,6 +1049,7 @@ function askRestore(saved){
   var bk=BS.backup, when=new Date(bk.manifest.created), msg;
   BS.busy=true;
   msg=tr("rs.ask",{when:isNaN(when) ? "?" : when.getFullYear()+"/"+LP.fmt(when.getTime()), docs:bk.docs.length, files:bk.files.length, size:sizeText(BS.file.size)});
+  if(bk.imports && bk.imports.length) msg+=" "+tr("rs.askimp",{n:bk.imports.length});
   var first={label:tr("rs.first"), go:function(){ sfx("tap"); startBackup(askRestore); }}, cancel={label:tr("common.cancel"), go:function(){ sfx("tap"); closeBox(); }};
   if(saved===false){ first.main=true; box(msg,[first,cancel],tr("rs.nocopy")); return; }
   box(msg,[{label:tr("rs.go"), main:true, go:function(){ sfx("tap"); sureRestore(); }},first,cancel]);
@@ -1058,9 +1085,16 @@ function doRestore(bk){
     LP.each("restore");
     P.dumpAll().then(detach).then(function(old){
       return P.replaceAll({docs:docs, files:bk.files}).then(function(){
-        /* the page paints the line before it goes: a reload in the same turn would never show it (issue #283) */
-        box(tr("rs.done")); sfx("ok");
-        setTimeout(function(){ location.reload(); },800);
+        /* imported files are only ever added, after the rest is safely in: what this phone has stays, a missing one costs
+           a re-import, never the restore (decisions.md section 100) */
+        var imp=bk.imports && bk.imports.length && P.imports ? (box(tr("rs.imports")), P.imports.add(bk.imports)) : Promise.resolve(null);
+        return imp.then(null,function(){ return {failed:bk.imports.length}; }).then(function(res){
+          /* the page paints the line before it goes: a reload in the same turn would never show it (issue #283) */
+          sfx("ok");
+          if(res && res.failed){ BS.busy=true; box(tr("rs.impfail",{n:res.failed}),[{label:tr("bk.ok"), main:true, go:function(){ location.reload(); }}]); return; }
+          box(tr("rs.done"));
+          setTimeout(function(){ location.reload(); },800);
+        });
       },function(e){
         if(window.console) console.error("Lo-PDA restore failed, writing the old data back", e);
         return P.replaceAll(old).then(function(){ sfx("err"); okBox(tr("rs.failed")); },function(e2){
@@ -1144,8 +1178,8 @@ LP.builtin({id:"set-sense", view:"set-sense",
   lang:function(){ renderSense(); }
 });
 LP.builtin({id:"set-backup", view:"set-backup",
-  enter:function(){ renderLast(); renderStorage(); if(!BS.busy) $("set-backup-box").hidden=true; },
-  lang:function(){ renderLast(); renderStorage(); }
+  enter:function(){ renderLast(); renderStorage(); countImp(); if(!BS.busy) $("set-backup-box").hidden=true; },
+  lang:function(){ renderLast(); renderStorage(); renderImp(); }
 });
 LP.builtin({id:"set-saves", view:"set-saves",
   enter:function(){ renderSaves(); },
@@ -1165,6 +1199,6 @@ LP.builtin({id:"settings", label:"app.settings", icon:"settings", view:"settings
     readAi();
     /* a restore the page did not live to finish: say so on every start until a restore completes (platform.js, issue #278) */
     if(P.restorePending) P.restorePending().then(function(on){ if(on) toast(tr("rs.half")); },function(){});
-    S.db.doc(BMETA).get().then(function(sn){ var d=sn.exists ? LP.own(sn.data()) : null; BS.last=d && +d.last || 0; renderLast(); }).catch(function(){});
+    S.db.doc(BMETA).get().then(function(sn){ var d=sn.exists ? LP.own(sn.data()) : null; BS.last=d && +d.last || 0; BS.imp=!!(d && d.imports===true); renderLast(); renderImp(); }).catch(function(){});
   }});
 })();

@@ -31,9 +31,10 @@ function table(){
   for(var n=0;n<256;n++){ var c=n; for(var k=0;k<8;k++) c= c&1 ? 0xEDB88320^(c>>>1) : c>>>1; TABLE[n]=c>>>0; }
   return TABLE;
 }
-/* CRC-32 as PNG and zip use it, over u8[start, end) */
-function crc32(u8,start,end){
-  var T=table(), c=0xFFFFFFFF;
+/* CRC-32 as PNG and zip use it, over u8[start, end). prev, when given, is the CRC of the bytes before these, so a big
+   file can be summed a slice at a time (the backup reads Blobs in pieces) */
+function crc32(u8,start,end,prev){
+  var T=table(), c=prev==null ? 0xFFFFFFFF : (prev^0xFFFFFFFF)>>>0;
   start=start||0; end=end==null?u8.length:end;
   for(var i=start;i<end;i++) c=T[(c^u8[i])&255]^(c>>>8);
   return (c^0xFFFFFFFF)>>>0;

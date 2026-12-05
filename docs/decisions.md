@@ -3098,3 +3098,40 @@ M0 架构审计已由 owner 批准；M1（外壳 UI）开始前先记下方向�
 ENOENT、或存储没开都返回这组默认值。文件仍是只读，拼错的名字仍是 `ENOENT`，不做模糊匹配。
 测试：provider 的缺文档/部分文档两个单元用例；e2e 在全新页面删除设置文档，`ls /users` 后读默认值，
 再还原原文档。112 个单元、18 个 e2e（1 个 M1 的 busy 跳过）、45 个 repo/strings/homeorder。
+
+## 100. 导入的文件单独存，备份时可选（1.14.0）
+
+2026-12-05，runtime 1.14.0。设计稿 `docs/design/imported-files.md`。起因：Anki 读卡器试验（draft PR #577）导入一个几百 MB
+的牌组后，第 24 节的备份会把 `lopda-files` 全部读进内存，iPhone 上很可能崩溃。owner 12-04 否决了只为 Anki 写死的特例，
+12-05 选了方案 B（单独的库，不用 key 前缀），并同意三条：开关默认关、词典也搬过来、先单独做，Anki 正式版直接用。
+
+- **分类看能不能拿回来，不看大小**：用户导入的一个文件能原样重新得到的东西（词典的正文和索引、以后牌组的图片和声音）
+  放 `LopdaPlatform.imports`；拍的、写的、进度、笔记，一律还在 `files` 或文档里，永远进备份。拿不准就放 `files`。
+  照片可能也大，但丢了拿不回来，所以不按大小分。
+- **`LopdaPlatform.imports`**：自己的数据库 `lopda-imports`（PR 预览是 `lopda-pr-<n>-imports`），不升级现有两个库。
+  `put(key, blob)` 只收 Blob（备份才能分块读），同一个 key 只写一次：同大小再写什么都不做，不同大小报 `exists`。
+  还有 `get`、`del`、`delPrefix`、`keys`、`usage(prefix)` → `{count, bytes}`（只看 Blob 的 size，不读字节）、
+  `all()`（给备份）、`add(list)`（给恢复）。只给内置程序；PAD 不变，SPEC 1.0 不动。以后给 app 开大文件时，类别由来路定
+  （玩家用 `PAD.importFile` 选进来、要求留下的），不让开发者选。
+- **备份**：备份页多一行「备份导入的文件」，只在有导入的文件时出现，默认关，旁边写总大小；选择记在 `backup-meta` 的
+  `imports`，下次照旧。关着时备份和以前一样（format 1，没有新东西），提醒一行"不含导入的文件（x MB），原文件请自己留好"。
+  开着时 zip 多出 `imports/<i>`，manifest 多一个可选的 `imports: [{key, mime, name?, size, crc32}]`；1.14 以前的 runtime
+  只按 `files` 找条目，会跳过它们，其余照常恢复。
+- **分块（两种备份都用）**：`pack()` 不再把 Blob 读成字节：每个 Blob 4 MB 一片算 CRC（`negative.js` 的 `crc32` 加了第四个参数
+  接着上一片算），Blob 本身交给 `zip.js writeParts` 当一段，`new Blob(parts)` 只引用数据库自己的文件。`unpack()` 收选中的
+  文件本身：只读文件尾的中央目录和小条目（manifest、docs.json、JSON 和 typed array 的值），每个存成 Blob 的条目 4 MB 一片
+  核对 CRC，然后给回文件的一个 slice（`zip.js` 的 `source` / `listFrom` / `readFrom` / `partFrom` / `crcBlob`）。
+  以前恢复会 `f.arrayBuffer()` 整个读进来。检查全过之前数据不动，这一条没变。
+- **恢复**：文档和 `files` 照第 24 节整体替换、失败回滚（回滚的内存副本不含 imports）。替换成功后，备份里有导入的文件才
+  `imports.add()`：一个一个写，同 key 同大小留着，不同的换成备份的；**从不删**。所以同一台手机恢复一份不带导入文件的备份，
+  已有的词典还在；写不进去（空间满）不算恢复失败，只说"有 n 个没写进去，到对应程序重新导入"。
+- **词典**：新导入的书写进 imports，索引编成一个 Blob（`[u32 头长][JSON {v:1, info, words, head, n}][off][len]`）。
+  1.14 以前在 `files` 里的书，词典每次启动时搬过去：先写 imports，写好再删 `files` 的那份；中途被杀，下次启动见 imports 已有
+  （同大小，什么都不做）就删旧的；空间不够就留在 `files`，照旧从那里读。两边都没有正文的书（恢复了不带导入文件的备份）
+  在书单里写「要重新导入」，查词时提示一次；导入同样的文件（同名、同词条数）不报"已经装过"，而是补回原来的 id，顺序、开关不变。
+  没文档的残片在两个库里都清（issue #310 的规则）。
+- **iPhone 上没验证的**：几百 MB 的、由数据库 Blob 拼成的备份能不能交给分享菜单存到"文件"；从"文件"选回来恢复时 slice 读
+  是否稳定。阅读器的书、字体、相机潜影不动。
+- **测试**：`tests/platform.test.mjs`（imports 只收 Blob、只写一次、usage/delPrefix/all、add 只增、空间满停下）、
+  `tests/backup.test.mjs`（Blob 不读进内存、imports 往返、9 MB 跨片 CRC、从 Blob 恢复、坏的 imports 条目被拒）、
+  e2e：词典搬家、导入写进 imports、存不下时不留半本、正文丢了补回、备份开关（默认关、记住、开时带上、恢复写回、只增不删）。

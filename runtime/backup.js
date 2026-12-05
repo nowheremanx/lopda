@@ -6,6 +6,11 @@
  *   manifest.json  {format: 1, runtime, created (ISO), docs: n, files: [{key, type, mime?, name?, size, crc32}]}
  *   docs.json      [{path, data}], every document of the document store
  *   files/<i>      the bytes of manifest.files[i]
+ *   imports/<i>    only when the player chose to include imported files: the bytes of manifest.imports[i] {key, mime,
+ *                  name?, size, crc32}, each a Blob of LopdaPlatform.imports. The list is optional: a backup without it is
+ *                  whole, and a runtime before 1.14 skips these entries (docs/design/imported-files.md)
+ * Big Blobs are never read whole: pack() sums each one's CRC a slice at a time and hands the Blob itself to the zip, and
+ * unpack() of a picked file checks each stored Blob a slice at a time and gives back a slice of the file.
  * A file's type says how its bytes become the stored value again: "blob" (a Blob, or a File when it had a name),
  * "ArrayBuffer" or a typed array's name (the raw bytes), "json" (a structured value as JSON with markers, below).
  *
@@ -184,55 +189,87 @@ function goodPath(p){
   var seg=p.split("/");
   return seg.length%2===0 && seg.every(function(s){ return s.length>0; });
 }
-function entrySize(name,len){ return 30+46+2*utf8(name).length+len; }
+function entrySize(name,data){ return 30+46+2*utf8(name).length+(isBlob(data) ? data.size : data.length); }
 
-/* dump {docs, files: [{key, value}]} -> Promise of {manifest, entries, size}; entries go to LopdaZip.writeParts.
-   opts: {runtime, now, crc32}. size is the zip's exact length */
+/* dump {docs, files: [{key, value}], imports?: [{key, value: Blob}]} -> Promise of {manifest, entries, size}; entries go to
+   LopdaZip.writeParts. imports is there only when the player chose to include imported files; without it the backup is
+   exactly the format-1 backup of before. opts: {runtime, now, crc32, zip}. size is the zip's exact length.
+   A Blob is never read whole: its CRC is summed a slice at a time and the Blob itself becomes the entry's data, so the zip
+   (new Blob(writeParts(entries))) refers to the database's own files instead of a copy in memory */
 function pack(dump,opts){
   opts=opts||{};
-  var crc=crcOf(opts.crc32), now=opts.now==null ? Date.now() : opts.now;
-  var docs=dump.docs||[], files=dump.files||[];
+  var crc=crcOf(opts.crc32), Z=zipOf(opts.zip), now=opts.now==null ? Date.now() : opts.now;
+  var docs=dump.docs||[], files=dump.files||[], imports=Array.isArray(dump.imports) ? dump.imports : null;
   var docsJSON=Promise.resolve().then(function(){
     return Promise.all(docs.map(function(d){
       if(!goodPath(d.path)) throw fail("unsupported","document outside "+ROOT+": "+d.path);
       return encodeJSON(d.data).then(function(s){ return '{"path":'+JSON.stringify(d.path)+',"data":'+s+"}"; });
     }));
   }).then(function(list){ return "["+list.join(",\n")+"]"; });
-  var enc=files.reduce(function(p,f){
-    return p.then(function(acc){
-      if(typeof f.key!=="string") throw fail("unsupported","file key is not text");
-      return encodeFile(f.value).then(function(e){ e.key=f.key; acc.push(e); return acc; });
-    });
-  },Promise.resolve([]));
-  return Promise.all([docsJSON,enc]).then(function(r){
-    var list=r[1], entries=[], size=22;
+  /* one file after another: a Blob's slices are read and dropped, other values become (small) bytes */
+  function encodeAll(list,blobsOnly){
+    return list.reduce(function(p,f){
+      return p.then(function(acc){
+        if(typeof f.key!=="string") throw fail("unsupported","file key is not text");
+        if(isBlob(f.value)){
+          return Z.crcBlob(f.value,crc).then(function(c){
+            var e={key:f.key, type:"blob", mime:f.value.type||"", data:f.value, size:f.value.size, crc32:c};
+            if(tag(f.value)==="File" && typeof f.value.name==="string") e.name=f.value.name;
+            acc.push(e); return acc;
+          });
+        }
+        if(blobsOnly) throw fail("unsupported","an imported file is not a Blob: "+f.key);
+        return encodeFile(f.value).then(function(e){
+          acc.push({key:f.key, type:e.type, mime:e.mime, name:e.name, data:e.bytes, size:e.bytes.length, crc32:crc(e.bytes,0,e.bytes.length)});
+          return acc;
+        });
+      });
+    },Promise.resolve([]));
+  }
+  return Promise.all([docsJSON,encodeAll(files,false),imports ? encodeAll(imports,true) : null]).then(function(r){
+    var entries=[], size=22;
     var manifest={format:FORMAT, runtime:opts.runtime||"", created:new Date(now).toISOString(), docs:docs.length, files:[]};
-    var fileEntries=list.map(function(e,i){
+    function listed(e){
       var m={key:e.key, type:e.type};
       if(e.mime!=null) m.mime=e.mime;
       if(e.name!=null) m.name=e.name;
-      m.size=e.bytes.length; m.crc32=crc(e.bytes,0,e.bytes.length);
-      manifest.files.push(m);
-      return {name:"files/"+i, data:e.bytes, crc:m.crc32, time:now};
+      m.size=e.size; m.crc32=e.crc32;
+      return m;
+    }
+    var fileEntries=r[1].map(function(e,i){
+      manifest.files.push(listed(e));
+      return {name:"files/"+i, data:e.data, crc:e.crc32, time:now};
     });
+    var importEntries=[];
+    if(r[2]){
+      manifest.imports=[];
+      importEntries=r[2].map(function(e,i){
+        var m=listed(e); delete m.type;
+        manifest.imports.push(m);
+        return {name:"imports/"+i, data:e.data, crc:e.crc32, time:now};
+      });
+    }
     entries.push({name:"manifest.json", data:utf8(JSON.stringify(manifest,null,1)), time:now});
     entries.push({name:"docs.json", data:utf8(r[0]), time:now});
-    entries=entries.concat(fileEntries);
-    entries.forEach(function(en){ size+=entrySize(en.name,en.data.length); });
+    entries=entries.concat(fileEntries,importEntries);
+    entries.forEach(function(en){ size+=entrySize(en.name,en.data); });
     /* no ZIP64 in zip.js: every offset must fit 32 bits */
     if(size>0xFFFFFFFF || entries.length>65535) throw fail("toolarge","backup too large");
     return {manifest:manifest, entries:entries, size:size};
   });
 }
 
-/* the backup's bytes -> Promise of {manifest, docs: [{path, data}], files: [{key, value}]}, with every check done first.
+/* the backup (its bytes, or the picked file as a Blob) -> Promise of {manifest, docs: [{path, data}], files: [{key, value}],
+   imports: [{key, value: Blob}]}, with every check done first. From a Blob only the small parts are read whole; every stored
+   Blob is checked a slice at a time and comes back as a slice of the file.
    Rejects with code "newer" (a format this runtime does not know) or "corrupt" (anything else). opts: {crc32, zip, inflate} */
-function unpack(u8,opts){
+function unpack(input,opts){
   opts=opts||{};
-  var crc=crcOf(opts.crc32), Z=zipOf(opts.zip), byName={};
+  var crc=crcOf(opts.crc32), Z=zipOf(opts.zip), byName={}, src;
   return Promise.resolve().then(function(){
-    var list;
-    try{ list=Z.list(u8); }catch(e){ throw fail("corrupt",e.message); }
+    try{ src=Z.source(input); }catch(e){ throw fail("corrupt",e.message); }
+    return Z.listFrom(src).then(null,function(e){ throw fail("corrupt",(e&&e.message)||"not a zip"); });
+  }).then(function(list){
     list.forEach(function(en){ if(!en.dir) byName[en.name]=en; });
     if(!byName["manifest.json"] || !byName["docs.json"]) throw fail("corrupt","manifest.json or docs.json missing");
     return readText("manifest.json");
@@ -241,13 +278,18 @@ function unpack(u8,opts){
     if(!m || typeof m!=="object" || typeof m.format!=="number" || m.format!==Math.floor(m.format) || m.format<1) throw fail("corrupt","bad manifest");
     if(m.format>FORMAT) throw fail("newer","format "+m.format);
     if(!Array.isArray(m.files) || typeof m.docs!=="number") throw fail("corrupt","bad manifest");
-    var keys={};
-    m.files.forEach(function(f,i){
-      if(!f || typeof f.key!=="string" || hasOwn.call(keys,"k"+f.key) || typeof f.type!=="string" || typeof f.size!=="number" || typeof f.crc32!=="number")
-        throw fail("corrupt","bad manifest entry "+i);
-      if(!byName["files/"+i]) throw fail("corrupt","files/"+i+" missing");
-      keys["k"+f.key]=1;
-    });
+    if(m.imports!=null && !Array.isArray(m.imports)) throw fail("corrupt","bad manifest");
+    function checkList(list,dir,needType){
+      var keys={};
+      list.forEach(function(f,i){
+        if(!f || typeof f.key!=="string" || hasOwn.call(keys,"k"+f.key) || (needType && typeof f.type!=="string") || typeof f.size!=="number" || typeof f.crc32!=="number")
+          throw fail("corrupt","bad manifest entry "+dir+i);
+        if(!byName[dir+i]) throw fail("corrupt",dir+i+" missing");
+        keys["k"+f.key]=1;
+      });
+    }
+    checkList(m.files,"files/",true);
+    checkList(m.imports||[],"imports/",false);
     return readText("docs.json").then(function(text){
       var docs;
       try{ docs=decodeJSON(text); }catch(e){ throw fail("corrupt","docs.json: "+e.message); }
@@ -257,22 +299,37 @@ function unpack(u8,opts){
         if(!d || typeof d!=="object" || !goodPath(d.path) || hasOwn.call(seen,"p"+d.path)) throw fail("corrupt","bad document path "+(d&&d.path));
         seen["p"+d.path]=1;
       });
-      /* one file at a time: the bytes are views into u8, the values copies */
-      var files=[];
-      return m.files.reduce(function(p,f,i){
-        return p.then(function(){ return read("files/"+i); }).then(function(bytes){
-          if(bytes.length!==f.size || crc(bytes,0,bytes.length)!==f.crc32>>>0) throw fail("corrupt","files/"+i+" does not match the manifest");
-          var v;
-          try{ v=decodeFile(f,bytes); }catch(e){ throw e && e.code==="corrupt" ? e : fail("corrupt","files/"+i+": "+((e&&e.message)||e)); }
-          files.push({key:f.key, value:v});
-        });
-      },Promise.resolve()).then(function(){
-        return {manifest:m, docs:docs.map(function(d){ return {path:d.path, data:d.data}; }), files:files};
+      /* one file at a time */
+      var files=[], imps=[];
+      var p=m.files.reduce(function(p,f,i){
+        return p.then(function(){ return value("files/"+i,f); }).then(function(v){ files.push({key:f.key, value:v}); });
+      },Promise.resolve());
+      p=(m.imports||[]).reduce(function(p,f,i){
+        return p.then(function(){ return value("imports/"+i,{type:"blob", mime:f.mime, name:f.name, size:f.size, crc32:f.crc32}); })
+          .then(function(v){ imps.push({key:f.key, value:v}); });
+      },p);
+      return p.then(function(){
+        return {manifest:m, docs:docs.map(function(d){ return {path:d.path, data:d.data}; }), files:files, imports:imps};
       });
     });
   });
+  /* the value of one listed file: a Blob stays in the backup (checked a slice at a time), anything else is decoded */
+  function value(name,f){
+    var en=byName[name];
+    if(en.size!==f.size || (en.crc>>>0)!==(f.crc32>>>0)) return Promise.reject(fail("corrupt",name+" does not match the manifest"));
+    if(f.type==="blob" && en.method===0){
+      return Z.partFrom(src,en,typeof f.mime==="string" ? f.mime : "",crc).then(function(b){
+        if(typeof f.name==="string"){ try{ return new File([b],f.name,{type:b.type}); }catch(e){} }
+        return b;
+      },function(e){ throw fail("corrupt",(e&&e.message)||name); });
+    }
+    return read(name).then(function(bytes){
+      if(bytes.length!==f.size || crc(bytes,0,bytes.length)!==f.crc32>>>0) throw fail("corrupt",name+" does not match the manifest");
+      try{ return decodeFile(f,bytes); }catch(e){ throw e && e.code==="corrupt" ? e : fail("corrupt",name+": "+((e&&e.message)||e)); }
+    });
+  }
   function read(name){
-    return Z.read(u8,byName[name],opts.inflate,crc).then(null,function(e){ throw e && e.code==="corrupt" ? e : fail("corrupt",(e&&e.message)||name); });
+    return Z.readFrom(src,byName[name],opts.inflate,crc).then(null,function(e){ throw e && e.code==="corrupt" ? e : fail("corrupt",(e&&e.message)||name); });
   }
   function readText(name){ return read(name).then(function(b){ try{ return unutf8(b); }catch(e){ throw fail("corrupt","bad text in "+name); } }); }
   function parse(text){ try{ return JSON.parse(text); }catch(e){ throw fail("corrupt","bad JSON"); } }
