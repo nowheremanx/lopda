@@ -3135,3 +3135,28 @@ ENOENT、或存储没开都返回这组默认值。文件仍是只读，拼错�
 - **测试**：`tests/platform.test.mjs`（imports 只收 Blob、只写一次、usage/delPrefix/all、add 只增、空间满停下）、
   `tests/backup.test.mjs`（Blob 不读进内存、imports 往返、9 MB 跨片 CRC、从 Blob 恢复、坏的 imports 条目被拒）、
   e2e：词典搬家、导入写进 imports、存不下时不留半本、正文丢了补回、备份开关（默认关、记住、开时带上、恢复写回、只增不删）。
+
+## 101. 卡片盒：导入 .apkg 卡组的闪卡程序（1.15.0）
+
+2026-12-05，runtime 1.15.0。设计稿 `docs/design/cardbox.md`。来源：Anki 读取试验（draft PR #577），存储用第 100 节的 imports。
+
+- **名字**：「卡片盒 / Card Box」（owner 12-05 选的）。Anki 是 Ankitects 的商标，他们公开反对别的 app 用这个名字，所以程序名、
+  图标里都没有 Anki；说明里只写"能读 Anki 导出的 .apkg 文件，与 Anki 无关联"，LICENSING.md 也写了一句。
+- **排程**：五格莱特纳盒，等 1、3、7、14、30 天；只有「忘了」「记得」；忘了回第 1 格，本轮隔 3 张再来；每天最多 20 张新卡；
+  凌晨 4 点换天。不导入 Anki 的排程。卡片用"笔记 guid / 模板序号"识别（runtime/cardbox.js）。
+- **卡面**：Anki 模板语法的常用部分，结果清洗到一张短标签名单、去掉所有属性和样式（runtime/cardtext.js）。图片显示时才抖动成
+  四色，声音是卡上的一个键，翻面时自动放（iOS：点按的同一个事件里 `play()`，所以提前取出 Blob URL），放之前 `LP.claimAudio`。
+- **存储**：清单、进度是文档；笔记类型和笔记在 files（`cardbox/<id>/<gen>/…`）；图片和声音在 imports（`cardbox/<id>/m/<名>`）。
+  .apkg 和 SQLite 读完就扔。笔记文字进备份，换手机没有原文件也能背；媒体默认不进备份（第 100 节的开关）。
+- **导入**：先查剩余空间（包的 1.5 倍 + 20 MB），超过 300 MB 先问一次；主线程一条一条读（zip.js 的 slice，不压缩的媒体就是原
+  文件的 slice），写完一个再读下一个。先按 guid 找归属，再写媒体；清单文档最后写。失败（空间满、坏包）删掉这个 id 下写过的
+  东西。
+- **重新导入**：和已有卡片盒共享至少一半笔记（任一方）就是同一个卡组：已有笔记不改，新笔记加在后面，缺的媒体补上，进度不碰；
+  新 gen 写好、文档切过去以后才删旧 gen。所以不会重复，不会丢进度，被杀在中间也只是多了旧块（启动时扫掉）。
+- **清扫**：启动时，没有文档的 id、不是当前 gen 的块都删；还原到一半、正在导入、清单没读到时都不扫。
+- **缺媒体**：卡片盒页提示"再导入一次 xxx.apkg 就能补回，进度不变"；卡上是虚线框「缺图」、灰的「缺声音」。
+- **新文件**：runtime/apkg.js、sqlite-read.js、cardtext.js、cardbox.js、apps/cardbox.js、vendor/fzstd/（MIT）；
+  测试 `tests/apkg.test.mjs`（三种布局、对照 node:sqlite、清洗）、`tests/cardbox.test.mjs`（排程、匹配、合并）、
+  `tests/e2e-cardbox.test.mjs`（导入、背卡、四色图、声音、重新导入不重复、缺媒体补回、清扫、空间、大包、删除）。
+  fixture 由 Anki 自己导出（`tools/make-apkg-fixtures.py`，内容自制），仓库里没有 Anki 的代码。
+- **没验证的**：大包在 3–4 GB 内存的旧 iPhone 上；ogg / opus 声音在 iPhone 上。

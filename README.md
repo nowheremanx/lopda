@@ -28,6 +28,7 @@ and no tracking, and it works offline. The app spec is frozen as 1.0, so apps wr
 | Notes | 记事本 | Opens on today's diary, with "on this day" from earlier years. Tags from `#words`, search, pins, a trash kept 30 days, a zip of Markdown files out and back in. |
 | Calendar | 万年历 | 1900–2100. In English it shows US holidays, worked out offline, with the federal days off marked; in Chinese, the lunar calendar, solar terms, China's public holidays and days off. Your own anniversaries; days with a diary get a folded corner. |
 | Dictionary | 词典 | English–Chinese, built in and offline (abridged ECDICT). Import StarDict dictionaries; a word book for review; A says the word aloud. |
+| Card Box | 卡片盒 | Flashcards in a five-compartment Leitner box. Import .apkg decks (the format Anki exports; not affiliated with Anki), pictures in four tones, sounds on the card; two answers, Forgot and Knew it, at most 20 new cards a day. |
 | Reader | 阅读器 | TXT and EPUB books, your own fonts, an e-ink style full refresh. Select text to look it up or quote it into Notes. Two public-domain books included. |
 | Pet | 宠物 | A small creature that hatches once, gets a name for life and lives in a room on the screen. It eats, plays, sleeps at night, grows up, and some days comes home with a souvenir for its shelf. It never dies. |
 | Tape4 | 四轨机 | A four-track tape machine: drums, bass, chords and melody, 64 patterns chained into a song, swing and tape colour, a mixer, a tape library with a demo tune, WAV export. |
