@@ -1,0 +1,957 @@
+/* Cogfall / 发条塔: the art pack. This is the ONLY file a later artist edits.
+   Every visible pixel is here: tower and enemy frames, effects, icons, the great clock's face,
+   the battlefield floor and the title cover. 20-art.js only reads these keys; it never hardcodes
+   a sprite. MIT, like the rest of Cogfall.
+
+   A sprite entry is { frames: [rows, ...], anchor: [ax, ay] }. A row is a string of "0123."
+   (0 ink, 1 dark, 2 mid, 3 paper; "." clear) and every row in a frame has the same length.
+   The anchor is the offset from a frame's top-left corner to the point the renderer places:
+     towers   bottom-centre of the footprint (the brass slot, at the bottom of the cell)
+     enemies  bottom-centre at the feet
+     fx       centre
+   The clock face is a plain 48 x 48 sprite: ART.clock() adds the ticks, hands and cracks.
+   The cover is in lo-title's tone order (0 paper, 1 mid, 2 dark, 3 ink), the reverse of lo-game.
+
+   Everything is drawn at load time from these grids and the small raster helpers below, so a new
+   artist can either redraw a grid by hand or keep the helper calls. See README.md. */
+var CLOCK_ART = (function () {
+  "use strict";
+
+  /* ------------------------------------------------------------------ raster kit */
+  function buf(w, h, t) {
+    var px = new Uint8Array(w * h);
+    if (t != null) px.fill(t);
+    else px.fill(255);
+    return { w: w, h: h, px: px };
+  }
+  function put(b, x, y, c) {
+    x = Math.round(x); y = Math.round(y);
+    if (x < 0 || y < 0 || x >= b.w || y >= b.h) return;
+    b.px[y * b.w + x] = c;
+  }
+  function rect(b, x, y, w, h, c) {
+    x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+    for (var yy = Math.max(0, y); yy < Math.min(b.h, y + h); yy++)
+      for (var xx = Math.max(0, x); xx < Math.min(b.w, x + w); xx++) b.px[yy * b.w + xx] = c;
+  }
+  function outline(b, x, y, w, h, c) {
+    rect(b, x, y, w, 1, c); rect(b, x, y + h - 1, w, 1, c);
+    rect(b, x, y, 1, h, c); rect(b, x + w - 1, y, 1, h, c);
+  }
+  function line(b, x0, y0, x1, y1, c) {
+    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+    var dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
+    for (;;) {
+      put(b, x0, y0, c);
+      if (x0 === x1 && y0 === y1) break;
+      var e2 = 2 * e;
+      if (e2 >= dy) { e += dy; x0 += sx; }
+      if (e2 <= dx) { e += dx; y0 += sy; }
+    }
+  }
+  function thick(b, x0, y0, x1, y1, c, n) {
+    for (var i = -((n || 2) >> 1); i <= ((n || 2) >> 1); i++) {
+      line(b, x0 + i, y0, x1 + i, y1, c);
+    }
+  }
+  function disc(b, cx, cy, r, c) {
+    for (var y = -r; y <= r; y++) {
+      var span = Math.round(Math.sqrt(Math.max(0, r * r - y * y)));
+      rect(b, cx - span, cy + y, span * 2 + 1, 1, c);
+    }
+  }
+  function ring(b, cx, cy, r, c) {
+    for (var a = 0; a < 128; a++) {
+      var t = a * Math.PI / 64;
+      put(b, cx + Math.cos(t) * r, cy + Math.sin(t) * r, c);
+    }
+    /* the four pixels the 128 steps can miss on odd radii */
+    put(b, cx - r, cy, c); put(b, cx + r, cy, c); put(b, cx, cy - r, c); put(b, cx, cy + r, c);
+  }
+  function dither(b, x, y, w, h, c, level) {
+    level = level == null ? 2 : Math.max(0, Math.min(4, level));
+    for (var yy = 0; yy < h; yy++) for (var xx = 0; xx < w; xx++) {
+      var px = (x + xx) & 1, py = (y + yy) & 1;
+      var on = level === 4 || (level === 3 && !(px && py)) || (level === 2 && px === py) ||
+        (level === 1 && !px && !py);
+      if (on) put(b, x + xx, y + yy, c);
+    }
+  }
+  function stamp(b, rows, ox, oy) {
+    for (var y = 0; y < rows.length; y++) for (var x = 0; x < rows[y].length; x++) {
+      var c = rows[y].charAt(x);
+      if (c !== ".") put(b, ox + x, oy + y, c.charCodeAt(0) - 48);
+    }
+  }
+  function rowsOf(b) {
+    var out = [];
+    for (var y = 0; y < b.h; y++) {
+      var s = "";
+      for (var x = 0; x < b.w; x++) {
+        var v = b.px[y * b.w + x];
+        s += v >= 0 && v <= 3 ? String(v) : ".";
+      }
+      out.push(s);
+    }
+    return out;
+  }
+  function framesOf(w, h, count, draw) {
+    var out = [];
+    for (var f = 0; f < count; f++) {
+      var b = buf(w, h);
+      draw(b, f);
+      out.push(rowsOf(b));
+    }
+    return out;
+  }
+  function hash(x, y, k) {
+    var n = (x * 374761393 + y * 668265263 + k * 2147483647) | 0;
+    n = (n ^ (n >>> 13)) * 1274126177;
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  }
+  function lv(frames, ax, ay) { return { frames: frames, anchor: [ax, ay] }; }
+
+  /* ------------------------------------------------------------------ shared tower base */
+  function pedestal(b, w, h, wide) {
+    var x = wide ? 2 : 3, bw = w - x * 2;
+    outline(b, x, h - 7, bw, 6, 0);
+    rect(b, x + 1, h - 6, bw - 2, 4, 1);
+    rect(b, x + 2, h - 6, bw - 4, 1, 2);
+    put(b, x + 3, h - 3, 3); put(b, x + bw - 4, h - 3, 3);
+    put(b, x + 3, h - 2, 0); put(b, x + bw - 4, h - 2, 0);
+  }
+  function drawGear(b, cx, cy, r, phase, hot) {
+    var i, a;
+    /* teeth first, so the wheel's ink rim covers their roots */
+    for (i = 0; i < 8; i++) {
+      a = phase + i * Math.PI / 4;
+      line(b, cx + Math.cos(a) * (r - 1), cy + Math.sin(a) * (r - 1),
+        cx + Math.cos(a) * (r + 2), cy + Math.sin(a) * (r + 2), 0);
+      line(b, cx + Math.cos(a + 0.12) * (r + 1), cy + Math.sin(a + 0.12) * (r + 1),
+        cx + Math.cos(a + 0.12) * (r + 2), cy + Math.sin(a + 0.12) * (r + 2), 0);
+    }
+    disc(b, cx, cy, r, 0);
+    disc(b, cx, cy, r - 1, hot ? 3 : 2);
+    disc(b, cx, cy, Math.max(1, r - 3), 1);
+    for (i = 0; i < 4; i++) {
+      a = phase + i * Math.PI / 2;
+      line(b, cx + Math.cos(a) * 1.5, cy + Math.sin(a) * 1.5,
+        cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3), 2);
+    }
+    disc(b, cx, cy, 1, 0);
+    put(b, cx, cy, 3);
+  }
+
+  /* ------------------------------------------------------------------ towers */
+  var gearFrames = [];
+  gearFrames[0] = framesOf(20, 22, 4, function (b, f) {
+    pedestal(b, 20, 22, false);
+    drawGear(b, 10, 9, 6, f * Math.PI / 4, false);
+  });
+  gearFrames[1] = framesOf(22, 24, 4, function (b, f) {
+    pedestal(b, 22, 24, true);
+    drawGear(b, 8, 10, 7, f * Math.PI / 4, false);
+    drawGear(b, 17, 7, 4, -f * Math.PI / 4 + 0.3, false);
+    thick(b, 12, 12, 15, 10, 1, 2);
+  });
+  gearFrames[2] = framesOf(24, 26, 4, function (b, f) {
+    pedestal(b, 24, 26, true);
+    drawGear(b, 11, 11, 8, f * Math.PI / 4, false);
+    drawGear(b, 19, 7, 4, -f * Math.PI / 4, false);
+    drawGear(b, 4, 17, 3, f * Math.PI / 4 + 0.4, false);
+    thick(b, 15, 13, 17, 11, 1, 2);
+    thick(b, 6, 15, 8, 13, 1, 2);
+  });
+
+  var steamFrames = [];
+  steamFrames[0] = framesOf(20, 22, 2, function (b, f) {
+    pedestal(b, 20, 22, false);
+    disc(b, 8, 11, 6, 0);
+    disc(b, 8, 11, 5, 1);
+    disc(b, 7, 10, 2, 2);
+    rect(b, 5, 6, 2, 5, 0); rect(b, 6, 6, 1, 4, 1);
+    thick(b, 10, 10, 16, 6, 0, 3);
+    thick(b, 10, 10, 16, 6, 1, 1);
+    outline(b, 14, 4, 4, 4, 0); put(b, 15, 5, 2); put(b, 16, 5, 3);
+    ring(b, 6, 13, 2, 0); put(b, 6, 13, 2);
+    line(b, 6, 13, 6 + (f ? 1 : -1), 12, 0);
+    rect(b, 2, 15, 2, 2, 0); rect(b, 17, 15, 2, 2, 2);
+  });
+  steamFrames[1] = framesOf(22, 24, 2, function (b, f) {
+    pedestal(b, 22, 24, true);
+    disc(b, 9, 13, 7, 0);
+    disc(b, 9, 13, 6, 1);
+    disc(b, 8, 12, 3, 2);
+    rect(b, 5, 6, 2, 6, 0); rect(b, 6, 6, 1, 5, 1);
+    thick(b, 12, 11, 19, 5, 0, 3);
+    thick(b, 12, 11, 19, 5, 1, 1);
+    outline(b, 17, 3, 4, 4, 0); put(b, 18, 4, 2); put(b, 19, 4, 3);
+    thick(b, 15, 16, 20, 12, 0, 2);
+    ring(b, 7, 15, 2, 0); put(b, 7, 15, 2);
+    line(b, 7, 15, 7 + (f ? 1 : -1), 14, 0);
+  });
+  steamFrames[2] = framesOf(24, 26, 2, function (b, f) {
+    pedestal(b, 24, 26, true);
+    disc(b, 10, 14, 8, 0);
+    disc(b, 10, 14, 7, 1);
+    disc(b, 9, 13, 3, 2);
+    rect(b, 5, 5, 3, 8, 0); rect(b, 6, 5, 2, 7, 1);
+    thick(b, 13, 12, 21, 5, 0, 3);
+    thick(b, 13, 12, 21, 5, 1, 1);
+    thick(b, 15, 17, 22, 11, 0, 2);
+    outline(b, 19, 2, 4, 4, 0); put(b, 20, 3, 2); put(b, 21, 3, 3);
+    ring(b, 8, 16, 2, 0); put(b, 8, 16, 2);
+    line(b, 8, 16, 8 + (f ? 1 : -1), 15, 0);
+    rect(b, 2, 18, 2, 2, 0); rect(b, 20, 18, 2, 2, 2);
+  });
+
+  var pendulumFrames = [];
+  pendulumFrames[0] = framesOf(20, 22, 4, function (b, f) {
+    pedestal(b, 20, 22, false);
+    outline(b, 3, 3, 14, 4, 0); rect(b, 4, 4, 12, 2, 1);
+    rect(b, 3, 6, 2, 9, 0); rect(b, 4, 6, 1, 9, 1);
+    rect(b, 15, 6, 2, 9, 0); rect(b, 16, 6, 1, 9, 1);
+    var a = (f - 1.5) * 0.22, px = 10 + Math.sin(a) * 8, py = 5 + Math.cos(a) * 8;
+    line(b, 10, 5, px, py, 0);
+    disc(b, px, py, 3, 0); disc(b, px, py, 2, f & 1 ? 3 : 2); put(b, px, py, 0);
+    dither(b, 8, 16, 5, 4, 0, 1);
+  });
+  pendulumFrames[1] = framesOf(22, 24, 4, function (b, f) {
+    pedestal(b, 22, 24, true);
+    outline(b, 3, 2, 16, 4, 0); rect(b, 4, 3, 14, 2, 1);
+    rect(b, 3, 5, 2, 12, 0); rect(b, 4, 5, 1, 12, 1);
+    rect(b, 17, 5, 2, 12, 0); rect(b, 18, 5, 1, 12, 1);
+    var a = (f - 1.5) * 0.2, px = 11 + Math.sin(a) * 10, py = 4 + Math.cos(a) * 10;
+    line(b, 11, 4, px, py, 0);
+    disc(b, px, py, 4, 0); disc(b, px, py, 3, 2); disc(b, px, py, 1, 1); put(b, px - 1, py - 1, 3);
+    dither(b, 8, 18, 6, 4, 0, 1);
+    put(b, 11, 2, 3);
+  });
+  pendulumFrames[2] = framesOf(24, 26, 4, function (b, f) {
+    pedestal(b, 24, 26, true);
+    outline(b, 3, 2, 18, 4, 0); rect(b, 4, 3, 16, 2, 1);
+    rect(b, 3, 5, 2, 14, 0); rect(b, 4, 5, 1, 14, 1);
+    rect(b, 19, 5, 2, 14, 0); rect(b, 20, 5, 1, 14, 1);
+    var a = (f - 1.5) * 0.18, px = 12 + Math.sin(a) * 12, py = 4 + Math.cos(a) * 12;
+    line(b, 12, 4, px, py, 0);
+    disc(b, px, py, 4, 0); disc(b, px, py, 3, 2); disc(b, px, py, 1, 1); put(b, px - 1, py - 1, 3);
+    var sx = 12 - Math.sin(a) * 5, sy = 4 + Math.cos(a) * 5;
+    line(b, 12, 4, sx, sy, 1); disc(b, sx, sy, 2, 0); disc(b, sx, sy, 1, 1);
+    dither(b, 9, 20, 6, 4, 0, 1);
+    put(b, 12, 2, 3); put(b, 11, 2, 1);
+  });
+
+  var boltFrames = [];
+  boltFrames[0] = framesOf(20, 22, 2, function (b, f) {
+    pedestal(b, 20, 22, false);
+    rect(b, 9, 7, 2, 9, 0); rect(b, 10, 8, 1, 8, 1);
+    line(b, 10, 7, 2, 4, 0); line(b, 10, 6, 18, 3, 0);
+    line(b, 10, 7, 2, 5, 1); line(b, 10, 6, 18, 4, 1);
+    line(b, 2, 4, 18, 3, f ? 0 : 2); line(b, 10, 7, 10, f ? 2 : 4, 3);
+    rect(b, 8, 15, 4, 2, 1); put(b, 9, 15, 2);
+    for (var i = 0; i < 3; i++) put(b, 10, 3 + i, 0);
+  });
+  boltFrames[1] = framesOf(22, 24, 2, function (b, f) {
+    pedestal(b, 22, 24, true);
+    rect(b, 10, 8, 2, 10, 0); rect(b, 11, 9, 1, 9, 1);
+    line(b, 11, 8, 2, 4, 0); line(b, 11, 7, 20, 3, 0);
+    line(b, 11, 8, 2, 5, 1); line(b, 11, 7, 20, 4, 1);
+    line(b, 2, 4, 20, 3, f ? 0 : 2); line(b, 11, 8, 11, f ? 2 : 4, 3);
+    line(b, 2, 5, 20, 4, 1);
+    rect(b, 8, 17, 6, 2, 1); rect(b, 9, 17, 4, 1, 2);
+    for (var i = 0; i < 3; i++) put(b, 11, 3 + i, 0);
+  });
+  boltFrames[2] = framesOf(24, 26, 2, function (b, f) {
+    pedestal(b, 24, 26, true);
+    rect(b, 11, 8, 2, 12, 0); rect(b, 12, 9, 1, 11, 1);
+    line(b, 12, 7, 2, 3, 0); line(b, 12, 7, 22, 3, 0);
+    line(b, 12, 8, 2, 4, 1); line(b, 12, 8, 22, 4, 1);
+    line(b, 2, 3, 22, 3, f ? 0 : 2);
+    line(b, 12, 8, 12, f ? 2 : 5, 3);
+    disc(b, 6, 20, 3, 0); disc(b, 6, 20, 2, 1); put(b, 6, 20, 2);
+    line(b, 9, 18, 6, 20, 1); line(b, 12, 20, 18, 20, 0);
+    for (var i = 0; i < 3; i++) put(b, 12, 3 + i, 0);
+    put(b, 4, 18, 3); put(b, 20, 18, 3);
+  });
+
+  var towers = {
+    gear: { name: "齿轮", levels: [lv(gearFrames[0], 10, 22), lv(gearFrames[1], 11, 24), lv(gearFrames[2], 12, 26)] },
+    steam: { name: "蒸汽炮", levels: [lv(steamFrames[0], 10, 22), lv(steamFrames[1], 11, 24), lv(steamFrames[2], 12, 26)] },
+    pendulum: { name: "钟摆", levels: [lv(pendulumFrames[0], 10, 22), lv(pendulumFrames[1], 11, 24), lv(pendulumFrames[2], 12, 26)] },
+    bolt: { name: "弩箭", levels: [lv(boltFrames[0], 10, 22), lv(boltFrames[1], 11, 24), lv(boltFrames[2], 12, 26)] }
+  };
+
+  /* ------------------------------------------------------------------ enemies (hand grids) */
+  var enemies = {
+    soldier: {
+      frames: [
+        ["...0000.....",
+          "..000000....",
+          "..003300....",
+          "..000000....",
+          "...0000.....",
+          "..000000....",
+          ".00000000...",
+          "0003003000..",
+          "0000000000..",
+          ".00000000...",
+          "..0....0....",
+          "..0....0....",
+          ".00....00...",
+          "............"],
+        ["...0000.....",
+          "..000000....",
+          "..003300....",
+          "..000000....",
+          "...0000.....",
+          "..000000....",
+          ".00000000...",
+          "0003003000..",
+          "0000000000..",
+          ".00000000...",
+          "..0....0....",
+          ".0......0...",
+          ".0......0...",
+          "............"],
+        ["...0000.....",
+          "..00000033..",
+          "..00330033..",
+          "..000000....",
+          "...0000.....",
+          "..000000....",
+          ".00000000...",
+          "0003003000..",
+          "0000000000..",
+          ".00000000...",
+          "..0....0....",
+          "..0....0....",
+          ".00....00...",
+          "............"]
+      ],
+      anchor: [6, 14]
+    },
+    spring: {
+      frames: [
+        ["...0000...",
+          "..000000..",
+          "..003300..",
+          "..000000..",
+          "...0000...",
+          "..000000..",
+          ".00000000.",
+          "0.000000.0",
+          ".0.0000.0.",
+          "..0....0..",
+          ".00....00.",
+          ".........."],
+        ["...0000...",
+          "..000000..",
+          "..003300..",
+          "..000000..",
+          "...0000...",
+          "..000000..",
+          ".00000000.",
+          "0.000000.0",
+          ".0.0000.0.",
+          "..0....0..",
+          ".00...00..",
+          ".........."]
+      ],
+      anchor: [5, 12]
+    },
+    tin: {
+      frames: [
+        ["...000000.....",
+          "..00000000....",
+          "..00333300....",
+          "..00000000....",
+          "...000000.....",
+          ".000000000000.",
+          "00000000000000",
+          "00222222222200",
+          "00220000002200",
+          "00220000002200",
+          "00220000002200",
+          "00222222222200",
+          "00000000000000",
+          ".000000000000.",
+          "..0........0..",
+          ".00........00."],
+        ["...000000.....",
+          "..00000000....",
+          "..00333300....",
+          "..00000000....",
+          "...000000.....",
+          ".000000000000.",
+          "00000000000000",
+          "00222222222200",
+          "00220000002200",
+          "00220000002200",
+          "00220000002200",
+          "00222222222200",
+          "00000000000000",
+          ".000000000000.",
+          "..0........0..",
+          "..00......00.."]
+      ],
+      anchor: [7, 16]
+    },
+    twin: {
+      frames: [
+        ["...00..00...",
+          "..00000000..",
+          "..00330330..",
+          "..00000000..",
+          "...00..00...",
+          "..00000000..",
+          ".0000000000.",
+          "000000000000",
+          "000003300000",
+          "000000000000",
+          ".0000000000.",
+          "..0......0..",
+          "..0......0..",
+          ".00......00.",
+          "............"],
+        ["...00..00...",
+          "..00000000..",
+          "..00330330..",
+          "..00000000..",
+          "...00..00...",
+          "..00000000..",
+          ".0000000000.",
+          "000000000000",
+          "000003300000",
+          "000000000000",
+          ".0000000000.",
+          "..0......0..",
+          ".0........0.",
+          ".0........0.",
+          "............"]
+      ],
+      anchor: [6, 15]
+    },
+    twinling: {
+      frames: [
+        ["..0000..",
+          ".000000.",
+          ".003300.",
+          ".000000.",
+          "..0000..",
+          ".000000.",
+          "00000000",
+          ".000000.",
+          "..0..0..",
+          ".0....0."],
+        ["..0000..",
+          ".000000.",
+          ".003300.",
+          ".000000.",
+          "..0000..",
+          ".000000.",
+          "00000000",
+          ".000000.",
+          "..0..0..",
+          "..0..0.."]
+      ],
+      anchor: [4, 10]
+    },
+    oiler: {
+      frames: [
+        ["...0000.....",
+          "..000000....",
+          "..003300....",
+          "..000000....",
+          "...0000.....",
+          "..000000....",
+          ".000000000..",
+          "000000000.00",
+          "000000000.30",
+          "000000000.00",
+          ".00000000.00",
+          "..0....0....",
+          "..0....0....",
+          ".00....00...",
+          "............"],
+        ["...0000.....",
+          "..000000....",
+          "..003300....",
+          "..000000....",
+          "...0000.....",
+          "..000000....",
+          ".000000000..",
+          "000000000.00",
+          "000000000.30",
+          "000000000.00",
+          ".00000000.00",
+          "..0....0....",
+          ".0......0...",
+          ".0......0...",
+          "............"]
+      ],
+      anchor: [6, 15]
+    }
+  };
+
+  /* bosses: large, built from the same raster kit so their frames stay exact */
+  function boss1Frame(b, f) {
+    var bob = f ? 1 : 0;
+    /* the bell: a trapezoid with a round shoulder, a clapper and heavy feet */
+    rect(b, 7, 9 + bob, 10, 7, 0);
+    for (var y = 0; y < 10; y++) {
+      var half = 4 + Math.round(y * 0.7);
+      rect(b, 12 - half, 12 + bob + y, half * 2, 1, 0);
+      if (y > 0) rect(b, 13 - half, 12 + bob + y, half * 2 - 2, 1, 2);
+    }
+    rect(b, 8, 10 + bob, 8, 1, 3);
+    rect(b, 6, 22 + bob, 12, 1, 0);
+    disc(b, 12, 24 + bob, 3, 0); disc(b, 12, 24 + bob, 2, 2); put(b, 12, 24 + bob, 1);
+    rect(b, 9, 27 + bob, 2, 3, 0); rect(b, 13, 27 + bob, 2, 3, 0);
+    rect(b, 8, 29 + bob, 4, 1, 0); rect(b, 12, 29 + bob, 4, 1, 0);
+    /* rope and a tiny handle */
+    line(b, 7, 15 + bob, 3, 18 + bob, 1);
+    line(b, 17, 15 + bob, 21, 18 + bob, 1);
+    put(b, 11, 8 + bob, 3); put(b, 12, 8 + bob, 3);
+  }
+  function boss2Frame(b, f) {
+    var spin = f ? 0.4 : 0;
+    /* a squat gear golem: a huge toothed wheel for a body, stubby legs, a slit visor */
+    rect(b, 10, 24, 3, 7, 0); rect(b, 15, 24, 3, 7, 0);
+    rect(b, 9, 30, 5, 2, 0); rect(b, 14, 30, 5, 2, 0);
+    drawGear(b, 14, 14, 11, spin, false);
+    rect(b, 9, 11, 10, 4, 0); rect(b, 10, 12, 8, 2, 3);
+    put(b, 12, 12, 0); put(b, 15, 12, 0);
+    rect(b, 8, 17, 12, 1, 1);
+    line(b, 5, 8, 2, 4, 0); line(b, 23, 8, 26, 4, 0);
+    put(b, 2, 3, 3); put(b, 26, 3, 3);
+  }
+  function boss3Frame(b, f) {
+    var sway = f ? 1 : 0;
+    /* the hour hand: a tall body, a clock face, one long arm and a counterweight */
+    rect(b, 12, 4, 6, 6, 0); rect(b, 13, 5, 4, 4, 2);
+    line(b, 15, 5, 15, 8, 0); line(b, 15, 7, 17, 7, 0);
+    rect(b, 13, 10, 4, 13, 0); rect(b, 14, 11, 2, 11, 2);
+    rect(b, 10, 12, 3, 8, 0); rect(b, 11, 12, 1, 7, 1);
+    rect(b, 17, 12, 3, 8, 0); rect(b, 18, 12, 1, 7, 1);
+    line(b, 15, 12, 15 + sway, 23, 3);
+    disc(b, 15 + sway, 25 + (f ? 1 : 0), 4, 0); disc(b, 15 + sway, 25 + (f ? 1 : 0), 3, 2);
+    put(b, 14 + sway, 24 + (f ? 1 : 0), 3);
+    rect(b, 11, 29, 3, 3, 0); rect(b, 16, 29, 3, 3, 0);
+    line(b, 15, 13, 4, 21, 0); disc(b, 4, 21, 3, 0); disc(b, 4, 21, 2, 1);
+    put(b, 15, 2, 3); put(b, 14, 3, 1);
+  }
+  enemies.boss1 = { frames: framesOf(24, 32, 2, boss1Frame), anchor: [12, 32] };
+  enemies.boss2 = { frames: framesOf(28, 32, 2, boss2Frame), anchor: [14, 32] };
+  enemies.boss3 = { frames: framesOf(30, 32, 2, boss3Frame), anchor: [15, 32] };
+
+  /* ------------------------------------------------------------------ effects */
+  var fx = {
+    spark: { frames: [
+      [".0.0.", "0.0.0", ".030.", "0.0.0", ".0.0."],
+      ["0...0", ".0.0.", "..3..", ".0.0.", "0...0"],
+      [".....", ".0.0.", "..3..", ".0.0.", "....."]
+    ], anchor: [2, 2] },
+    smoke: { frames: [
+      ["..000..", ".03330.", "0333330", "0333330", ".03330.", "..000.."],
+      ["..000..", ".03330.", "0333330", "0322230", "0333330", ".00000."],
+      ["..000..", "..030..", ".03330.", "0333330", "0322230", "..000.."]
+    ], anchor: [3, 3] },
+    coin: { frames: [
+      ["..0000..", ".033330.", "03311330", "03100130", "03100130", "03311330", ".033330.", "..0000.."],
+      ["..0000..", ".033330.", "03111330", "03000130", "03000130", "03111330", ".033330.", "..0000.."],
+      ["..0000..", "..0330..", "..0110..", "..0110..", "..0110..", "..0110..", "..0330..", "..0000.."]
+    ], anchor: [4, 4] },
+    gear: { frames: [
+      ["..0000..", ".033330.", "03300330", "03033030", "03033030", "03300330", ".033330.", "..0000.."],
+      ["..0000..", ".033330.", "03033030", "03300330", "03300330", "03033030", ".033330.", "..0000.."]
+    ], anchor: [4, 4] },
+    ring: { frames: [
+      ["...00000...", ".003333300.", ".033000330.", "03300000330", "03000000030", "03000000030", "03000000030", "03300000330", ".033000330.", ".003333300.", "...00000..."],
+      ["...00000...", ".003333300.", ".033000330.", "03300000330", "03000000030", "03000000030", "03000000030", "03300000330", ".033000330.", ".003333300.", "...00000..."]
+    ], anchor: [5, 5] },
+    crack: { frames: [
+      [".0...0.", "0.0.0.0", ".0.0.0.", "..030..", ".0.0.0.", "0.0.0.0", ".0...0."],
+      ["0...0..", ".0.0.0.", "..0.0.0", "...3...", "..0.0.0", ".0.0.0.", "0...0.."]
+    ], anchor: [3, 3] },
+    sparkle: { frames: [
+      [".....", "..3..", ".030.", "..3..", "....."],
+      [".....", ".0.0.", "..3..", ".0.0.", "....."]
+    ], anchor: [2, 2] },
+    muzzle: { frames: [
+      ["..3..", ".303.", "33033", ".303.", "..3.."],
+      ["0.3.0", ".030.", "33.33", ".030.", "0.3.0"],
+      [".....", "0...0", "..3..", "0...0", "....."]
+    ], anchor: [2, 2] }
+  };
+
+  /* ------------------------------------------------------------------ icons (8 x 8) */
+  var icons = {
+    gear: ["..0000..", ".033330.", "03300330", "03033030", "03033030", "03300330", ".033330.", "..0000.."],
+    steam: ["..0000..", ".033330.", "03333330", "03322330", "03333330", "03333330", ".033330.", "..0000.."],
+    pendulum: [".000000.", ".033330.", ".030030.", "..0330..", "..0330..", "...00...", "..0330..", "..0000.."],
+    bolt: ["..0000..", ".033330.", "03300330", ".033330.", "..0330..", "..0330..", ".033330.", "..0000.."],
+    clock: ["..0000..", ".033330.", "03033030", "03033030", ".033330.", "..0330..", "..0330..", "..0000.."],
+    coin: ["..0000..", ".033330.", "03311330", "03100130", "03100130", "03311330", ".033330.", "..0000.."],
+    lock: [".000000.", ".033330.", ".030030.", "00000000", "03333330", "03300330", "03300330", "00000000"],
+    wave: ["..0...0.", ".0...0..", "0...0...", ".0...0..", "..0...0.", "...0...0", "....0...", ".....0.."],
+    skull: ["..0000..", ".033330.", "03033030", "03333330", ".033330.", "..0330..", "..0000..", "........"],
+    speed: ["...000..", "..0330..", ".033330.", "03333330", ".033330.", "..0330..", "..0000..", "........"],
+    pause: ["..0000..", "..0330..", "..0330..", "..0330..", "..0330..", "..0330..", "..0000..", "........"],
+    upgrade: ["...00...", "..0330..", ".033330.", "03333330", "..0330..", "..0330..", "..0000..", "........"],
+    sell: ["..0000..", ".033330.", "03300330", ".033330.", "..0330..", "..0330..", "..0000..", "........"],
+    sound: ["..0.....", ".00.0...", "000..0..", "000...0.", "000..0..", ".00.0...", "..0.....", "........"]
+  };
+
+  /* ------------------------------------------------------------------ the great clock's face
+     A 48 x 48 rim and dial with no ticks and no hands: ART.clock() draws those over it.
+     The centre is (24,24); ticks live at radius 17-21, the hands inside radius 16. */
+  var clockFace = (function () {
+    var b = buf(48, 48);
+    for (var y = 0; y < 48; y++) for (var x = 0; x < 48; x++) {
+      var dx = x + 0.5 - 24, dy = y + 0.5 - 24, d = Math.sqrt(dx * dx + dy * dy);
+      var c = 255;
+      if (d <= 23) c = 0;
+      if (d <= 22) c = 2;
+      if (d <= 21) c = 3;
+      if (d <= 16) c = 1;
+      if (d <= 15) c = 3;
+      if (d <= 2) c = 0;
+      b.px[y * 48 + x] = c;
+    }
+    /* four brass bolts, away from the tick positions */
+    var bolts = [[13, 13], [35, 13], [13, 35], [35, 35]];
+    for (var i = 0; i < bolts.length; i++) {
+      disc(b, bolts[i][0], bolts[i][1], 1, 1);
+      put(b, bolts[i][0], bolts[i][1], 3);
+    }
+    /* a faint inner ring, decorative only */
+    ring(b, 24, 24, 18, 2);
+    return rowsOf(b);
+  })();
+
+  /* ------------------------------------------------------------------ the floor */
+  var PLAN_PATH = [[0, 11, 11, 11], [11, 10, 11, 8], [10, 8, 1, 8], [1, 7, 1, 5],
+    [2, 5, 11, 5], [11, 4, 11, 3], [10, 3, 6, 3]];
+  var PLAN_SLOTS = [[8, 0], [10, 0], [4, 1], [8, 2], [10, 2], [12, 2], [5, 3], [0, 4], [2, 4], [7, 4],
+    [9, 4], [12, 4], [0, 6], [2, 6], [4, 6], [6, 6], [8, 6], [10, 6], [12, 6], [0, 8], [12, 8],
+    [2, 9], [4, 9], [6, 9], [8, 9], [10, 9], [0, 10], [12, 10]];
+
+  function pathCells(segs) {
+    var cells = [], seen = {};
+    segs.forEach(function (s) {
+      var c = s[0], r = s[1], c1 = s[2], r1 = s[3];
+      var dc = c1 === c ? 0 : (c1 > c ? 1 : -1);
+      var dr = r1 === r ? 0 : (r1 > r ? 1 : -1);
+      for (;;) {
+        var k = c + "," + r;
+        if (!seen[k]) { seen[k] = true; cells.push([c, r]); }
+        if (c === c1 && r === r1) break;
+        c += dc; r += dr;
+      }
+    });
+    return cells;
+  }
+
+  function paintFloor(px, w, h, map) {
+    var b = { w: w, h: h, px: px };
+    var path = (map && map.path) || PLAN_PATH;
+    var slots = (map && map.slots) || PLAN_SLOTS;
+    var cells = pathCells(path), inside = {}, slot = {};
+    cells.forEach(function (p) { inside[p[0] + "," + p[1]] = true; });
+    slots.forEach(function (s) { slot[s[0] + "," + s[1]] = true; });
+
+    /* dark oak boards */
+    px.fill(1);
+    for (var ry = 0; ry < h; ry += 16) {
+      rect(b, 0, ry, w, 1, 0);
+      for (var rx = ((ry / 16) & 1) ? 8 : 0; rx < w; rx += 32) rect(b, rx, ry + 1, 1, 15, 0);
+      for (var gx = 3; gx < w; gx += 11) {
+        var gy = ry + 3 + Math.floor(hash(gx, ry, 3) * 10);
+        if (b.px[gy * w + gx] === 1) put(b, gx, gy, 0);
+      }
+    }
+    /* a few worn brass studs in empty cells */
+    for (var r = 0; r < h / 16; r++) for (var c = 0; c < w / 16; c++) {
+      if (inside[c + "," + r] || slot[c + "," + r]) continue;
+      if (Math.floor(hash(c, r, 9) * 5) !== 0) continue;
+      put(b, c * 16 + 5, r * 16 + 12, 2);
+      put(b, c * 16 + 6, r * 16 + 12, 1);
+    }
+
+    /* the clock's train: a half-seen gear in the top-left corner */
+    disc(b, 21, 18, 15, 0);
+    disc(b, 21, 18, 14, 2);
+    disc(b, 21, 18, 11, 1);
+    for (var i = 0; i < 10; i++) {
+      var a = i * Math.PI / 5;
+      line(b, 21 + Math.cos(a) * 14, 18 + Math.sin(a) * 14, 21 + Math.cos(a) * 17, 18 + Math.sin(a) * 17, 0);
+    }
+    disc(b, 21, 18, 2, 0); put(b, 21, 18, 3);
+
+    /* night windows at the top corners, away from the clock */
+    [[1, 0], [11, 0]].forEach(function (wpos) {
+      var x = wpos[0] * 16, y = wpos[1] * 16;
+      rect(b, x + 3, y + 1, 10, 14, 0);
+      rect(b, x + 4, y + 2, 8, 12, 3);
+      rect(b, x + 5, y + 3, 6, 10, 0);
+      for (var i2 = 0; i2 < 5; i2++) put(b, x + 6 + (i2 * 3) % 5, y + 5 + i2, 2);
+      rect(b, x + 7, y + 2, 2, 12, 1);
+      put(b, x + 13, y + 6, 3); put(b, x + 4, y + 10, 2);
+    });
+
+    /* pipes on the outer edges, under the slot rings */
+    [0, w - 2].forEach(function (x) {
+      rect(b, x, 0, 2, h, 0); rect(b, x, 0, 1, h, 1);
+      for (var py = 8; py < h; py += 28) {
+        rect(b, x, py, 2, 4, 0); put(b, x, py + 1, 2);
+      }
+    });
+
+    /* the switchback road: paper, ink edge, a worn centre line, a shadow on the floor */
+    cells.forEach(function (p) {
+      var x = p[0] * 16, y = p[1] * 16;
+      rect(b, x, y, 16, 16, 3);
+    });
+    cells.forEach(function (p) {
+      var x = p[0] * 16, y = p[1] * 16, c = p[0], r = p[1];
+      if (!inside[c + "," + (r - 1)]) {
+        rect(b, x, y, 16, 1, 0); rect(b, x, y + 1, 16, 1, 2);
+        dither(b, x, y - 2, 16, 2, 0, 1);
+      }
+      if (!inside[c + "," + (r + 1)]) {
+        rect(b, x, y + 15, 16, 1, 0); rect(b, x, y + 14, 16, 1, 2);
+        dither(b, x, y + 16, 16, 2, 0, 1);
+      }
+      if (!inside[(c - 1) + "," + r]) {
+        rect(b, x, y, 1, 16, 0); rect(b, x + 1, y, 1, 16, 2);
+        dither(b, x - 2, y, 2, 16, 0, 1);
+      }
+      if (!inside[(c + 1) + "," + r]) {
+        rect(b, x + 15, y, 1, 16, 0); rect(b, x + 14, y, 1, 16, 2);
+        dither(b, x + 16, y, 2, 16, 0, 1);
+      }
+      /* the centre dashes only run along the road, never across a turn */
+      if (inside[c + "," + (r - 1)] || inside[c + "," + (r + 1)]) {
+        rect(b, x + 7, y + 3, 2, 3, 2); rect(b, x + 7, y + 10, 2, 3, 2);
+      }
+      if (inside[(c - 1) + "," + r] || inside[(c + 1) + "," + r]) {
+        rect(b, x + 3, y + 7, 3, 2, 2); rect(b, x + 10, y + 7, 3, 2, 2);
+      }
+    });
+
+    /* brass build slots: a ring around the cell's lower centre, where a tower's foot sits */
+    slots.forEach(function (s) {
+      var cx = s[0] * 16 + 8, cy = s[1] * 16 + 11;
+      disc(b, cx, cy, 6, 0);
+      disc(b, cx, cy, 5, 2);
+      disc(b, cx, cy, 3, 1);
+      ring(b, cx, cy, 4, 3);
+      put(b, cx - 5, cy, 3); put(b, cx + 5, cy, 3);
+      put(b, cx, cy - 5, 3); put(b, cx, cy + 5, 3);
+      put(b, cx, cy, 0);
+    });
+
+    /* corner pillars; the bottom-left cell is road, so no pillar there */
+    [[0, 0], [w - 16, 0], [w - 16, h - 16]].forEach(function (p) {
+      var x = p[0], y = p[1];
+      rect(b, x, y, 16, 16, 0);
+      rect(b, x + 1, y + 1, 14, 14, 2);
+      rect(b, x + 2, y + 2, 12, 12, 1);
+      rect(b, x + 4, y + 4, 8, 8, 0);
+      rect(b, x + 5, y + 5, 6, 6, 2);
+      put(b, x + 2, y + 2, 3); put(b, x + 13, y + 2, 3);
+      put(b, x + 2, y + 13, 3); put(b, x + 13, y + 13, 3);
+      dither(b, x + 1, y + 14, 14, 2, 0, 2);
+    });
+
+    /* the clock recess: the 48 x 48 face is drawn live over this dark seat */
+    rect(b, 79, 0, 50, 49, 1);
+    rect(b, 80, 0, 48, 47, 1);
+    dither(b, 79, 47, 50, 2, 0, 1);
+  }
+
+  /* ------------------------------------------------------------------ the title cover
+     160 x 240 in lo-title's order: 0 paper, 1 mid, 2 dark, 3 ink. */
+  var cover = (function () {
+    var W = 160, H = 240, b = buf(W, H, 3);
+
+    /* stars, sparse in the upper two thirds */
+    for (var i = 0; i < 90; i++) {
+      var sx = Math.floor(hash(i, 1, 4) * W);
+      var sy = Math.floor(hash(i, 2, 5) * 150);
+      var sr = hash(i, 3, 6);
+      put(b, sx, sy, sr > 0.82 ? 0 : sr > 0.45 ? 1 : 2);
+      if (sr > 0.94) { put(b, sx + 1, sy, 1); put(b, sx, sy + 1, 1); }
+    }
+
+    /* two slow background gears, dark brass against the ink night */
+    function coverGear(cx, cy, r, teeth, phase) {
+      disc(b, cx, cy, r, 2);
+      disc(b, cx, cy, r - 2, 3);
+      disc(b, cx, cy, Math.max(2, r - 6), 2);
+      disc(b, cx, cy, 2, 3);
+      for (var k = 0; k < teeth; k++) {
+        var a = phase + k * Math.PI * 2 / teeth;
+        line(b, cx + Math.cos(a) * (r - 1), cy + Math.sin(a) * (r - 1),
+          cx + Math.cos(a) * (r + 3), cy + Math.sin(a) * (r + 3), 2);
+      }
+      for (k = 0; k < 6; k++) {
+        var a2 = phase + k * Math.PI / 3;
+        line(b, cx + Math.cos(a2) * 3, cy + Math.sin(a2) * 3,
+          cx + Math.cos(a2) * (r - 5), cy + Math.sin(a2) * (r - 5), 2);
+      }
+    }
+    coverGear(26, 48, 24, 12, 0.2);
+    coverGear(140, 116, 28, 14, 0.6);
+    coverGear(118, 38, 14, 9, 0.1);
+
+    /* the tower: a dark mass with ink edges, windows lit paper */
+    rect(b, 34, 118, 92, 122, 2);
+    rect(b, 34, 118, 92, 2, 3);
+    rect(b, 32, 114, 12, 8, 2); rect(b, 116, 114, 12, 8, 2);
+    rect(b, 52, 104, 10, 18, 2); rect(b, 98, 104, 10, 18, 2);
+    rect(b, 72, 96, 16, 26, 2);
+    rect(b, 74, 94, 12, 4, 3);
+    rect(b, 30, 196, 100, 3, 3);
+    for (var wx = 0; wx < 3; wx++) {
+      var x0 = 44 + wx * 28;
+      rect(b, x0, 148, 8, 12, 3);
+      rect(b, x0 + 1, 149, 6, 10, 0);
+      rect(b, x0 + 3, 149, 2, 10, 1);
+      rect(b, x0, 168, 8, 12, 3);
+      rect(b, x0 + 1, 169, 6, 10, 1);
+      rect(b, x0 + 3, 169, 2, 10, 0);
+    }
+    rect(b, 34, 198, 92, 42, 2);
+    for (var by = 204; by < 240; by += 8) rect(b, 34, by, 92, 1, 3);
+    rect(b, 34, 198, 92, 1, 3);
+
+    /* the great clock: ink rim, paper dial, mid inner ring; no hands in the base */
+    var CX = 80, CY = 84, R = 46;
+    disc(b, CX, CY, R, 3);
+    for (var t = 0; t < 12; t++) {
+      var ta = t * Math.PI / 6;
+      line(b, CX + Math.cos(ta) * (R - 1), CY + Math.sin(ta) * (R - 1),
+        CX + Math.cos(ta) * (R + 4), CY + Math.sin(ta) * (R + 4), 3);
+    }
+    disc(b, CX, CY, R - 4, 1);
+    disc(b, CX, CY, R - 6, 0);
+    ring(b, CX, CY, R - 13, 1);
+    ring(b, CX, CY, R - 14, 2);
+    for (t = 0; t < 12; t++) {
+      var t2 = t * Math.PI / 6 - Math.PI / 2, r0 = t % 3 ? R - 19 : R - 17, r1 = R - 14;
+      line(b, CX + Math.cos(t2) * r0, CY + Math.sin(t2) * r0,
+        CX + Math.cos(t2) * r1, CY + Math.sin(t2) * r1, 3);
+    }
+    disc(b, CX, CY, 2, 3);
+
+    /* the keeper on the tower's top-left balcony, beside the clock, a lantern in hand */
+    rect(b, 20, 116, 24, 2, 3);
+    disc(b, 30, 101, 6, 3); disc(b, 30, 101, 4, 1); put(b, 31, 100, 0);
+    rect(b, 25, 105, 11, 12, 3); rect(b, 26, 106, 9, 10, 1);
+    rect(b, 27, 107, 7, 2, 0); rect(b, 28, 111, 2, 4, 3);
+    rect(b, 25, 116, 4, 2, 3); rect(b, 32, 116, 4, 2, 3);
+    line(b, 27, 109, 20, 113, 1);
+    rect(b, 16, 109, 6, 7, 3);
+    rect(b, 17, 110, 4, 4, 0);
+    dither(b, 13, 106, 12, 13, 1, 1);
+    rect(b, 17, 116, 3, 1, 0);
+
+    var base = new Uint8Array(b.px);
+    function paint(px, t) {
+      px.set(base);
+      var bb = { w: W, h: H, px: px };
+      /* the long hand crawls; the short hand barely moves */
+      var minA = -Math.PI / 2 + (t * 0.07) % (Math.PI * 2);
+      var hourA = -Math.PI / 2 + 1.1 + Math.sin(t * 0.02) * 0.03;
+      line(bb, CX, CY, CX + Math.cos(hourA) * 23, CY + Math.sin(hourA) * 23, 3);
+      line(bb, CX + 1, CY, CX + 1 + Math.cos(hourA) * 22, CY + Math.sin(hourA) * 22, 3);
+      line(bb, CX, CY, CX + Math.cos(minA) * 34, CY + Math.sin(minA) * 34, 3);
+      line(bb, CX + 1, CY, CX + 1 + Math.cos(minA) * 33, CY + Math.sin(minA) * 33, 3);
+      line(bb, CX, CY, CX - Math.cos(minA) * 7, CY - Math.sin(minA) * 7, 3);
+      var secA = -Math.PI / 2 + (t * 1.1) % (Math.PI * 2);
+      line(bb, CX, CY, CX + Math.cos(secA) * 37, CY + Math.sin(secA) * 37, 1);
+      disc(bb, CX, CY, 2, 3); put(bb, CX, CY, 0);
+      /* the lantern breathes */
+      var glow = Math.sin(t * 3.1) > 0.2 ? 2 : 1;
+      put(bb, 18, 111, glow); put(bb, 19, 111, 0); put(bb, 18, 112, 0);
+      /* a gear tooth turns in the dark, top left */
+      var ga = t * 0.4;
+      for (var k = 0; k < 12; k++) {
+        var a = ga + k * Math.PI / 6;
+        put(bb, 26 + Math.cos(a) * 27, 48 + Math.sin(a) * 27, 2);
+        put(bb, 26 + Math.cos(a) * 28, 48 + Math.sin(a) * 28, 2);
+      }
+      /* dust in the lantern light */
+      for (k = 0; k < 3; k++) {
+        var dy = 108 + Math.floor((t * 5 + k * 7) % 8);
+        put(bb, 12 + Math.floor(hash(k, 7, 8) * 12), dy, 1);
+      }
+    }
+
+    return { w: W, h: H, px: base, paint: paint, fps: 18 };
+  })();
+
+  /* ------------------------------------------------------------------ the stage around the world
+     On a tall phone the world sits in a band of tower stone and night. The UI draws its own simple
+     version if this is absent; this keeps every visible pixel in the pack. */
+  function paintBands(s, st) {
+    var w = st.w, h = st.h, worldR = st.x + st.worldW, worldB = st.y + st.worldH, x, y, i;
+    s.clear(s.INK);
+    /* stone courses: the same brass-and-ink family as the floor, never paper */
+    for (y = 0; y < h; y += 16) s.rect(0, y, w, 1, s.DARK);
+    for (x = 0; x < w; x += 32) {
+      var off = ((x / 32) & 1) ? 0 : 8;
+      for (y = off; y < h; y += 16) s.rect(x, y, 1, 15, s.DARK);
+    }
+    for (x = 5; x < w; x += 14) for (y = 5; y < h; y += 24) {
+      s.pixel(x, y, s.MID);
+      s.pixel(x, y + 1, s.INK);
+    }
+    /* the top band is the night above the clock: stars, and a dark crown */
+    if (st.y > 0) {
+      s.rect(0, 0, w, st.y, s.INK);
+      for (i = 0; i < Math.floor(w * st.y / 420); i++) {
+        var sx = (i * 73 + 11) % w, sy = (i * 37 + 5) % Math.max(1, st.y - 2);
+        s.pixel(sx, sy, i % 5 ? s.DARK : s.PAPER);
+        if (i % 11 === 0) s.pixel(sx + 1, sy, s.MID);
+      }
+      s.rect(0, st.y - 3, w, 1, s.DARK);
+      s.rect(0, st.y - 2, w, 1, s.MID);
+      s.rect(0, st.y - 1, w, 1, s.INK);
+    }
+    /* the floor below the world: joists and rivets */
+    if (h > worldB) {
+      s.rect(0, worldB, w, h - worldB, s.INK);
+      s.rect(0, worldB, w, 1, s.DARK);
+      for (x = 6; x < w; x += 18) {
+        s.rect(x, worldB + 4, 3, 2, s.DARK);
+        s.pixel(x + 1, worldB + 4, s.MID);
+      }
+      s.rect(0, worldB + 9, w, 1, s.DARK);
+    }
+    /* brass pipes down the sides, with a joint every few stones */
+    if (st.x > 0) {
+      s.rect(0, 0, st.x, h, s.INK);
+      s.rect(st.x - 2, 0, 2, h, s.DARK);
+      for (y = 10; y < h; y += 26) { s.rect(0, y, 3, 6, s.DARK); s.pixel(1, y + 1, s.MID); }
+    }
+    if (w > worldR) {
+      s.rect(worldR, 0, w - worldR, h, s.INK);
+      s.rect(worldR, 0, 2, h, s.DARK);
+      for (y = 10; y < h; y += 26) { s.rect(w - 3, y, 3, 6, s.DARK); s.pixel(w - 2, y + 1, s.MID); }
+    }
+  }
+
+  return {
+    version: 1,
+    towers: towers,
+    enemies: enemies,
+    fx: fx,
+    icons: icons,
+    clockFace: clockFace,
+    floor: { floor: paintFloor },
+    cover: cover,
+    bands: paintBands
+  };
+})();
