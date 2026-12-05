@@ -49,6 +49,8 @@ async function open(t) {
   t.after(() => ctx.close());
   await p.goto(`${base}/runtime/?debug`);
   await p.waitForFunction(() => window.LP && window.LP.S.db);
+  /* Card Box never reads every imported Blob to sum sizes */
+  await p.evaluate(() => { const I = window.LopdaPlatform.imports, u = I.usage.bind(I); window.__usage = 0; I.usage = (x) => (window.__usage++, u(x)); });
   const launch = async () => {
     await p.locator(".app", { hasText: "卡片盒" }).first().click();
     await p.waitForFunction(() => window.LOPDA_DEBUG.cardbox.B.loaded && !document.getElementById("v-cardbox").hidden);
@@ -81,6 +83,11 @@ test("import a package, learn a few cards with pictures and sounds, and keep the
   const id = bx[0].id, k = await keys(`cardbox/${id}/`);
   assert.deepEqual(k.files, [`cardbox/${id}/${bx[0].gen}/meta`, `cardbox/${id}/${bx[0].gen}/n0`]);
   assert.equal(k.imports.length, 5, "4 pictures and a sound kept as imported files");
+  /* the shelf's total comes from the box document, never from reading every Blob (that froze an iPhone at 10,000 cards) */
+  assert.equal(await B(() => window.__usage), 0);
+  const real = await B(() => window.LopdaPlatform.imports.all().then((l) => l.reduce((n, x) => n + x.value.size, 0)));
+  assert.equal(bx[0].mbytes, real);
+  assert.match(await p.locator("#cb-root").textContent().catch(() => ""), /./);
   assert.match(await toast(), /导入了「Lo-PDA Test」：14 张卡/);
   /* the box: 14 new cards, 14 for today (under 20 new a day), the decks to pick from */
   assert.match(await p.locator(".cb-today").textContent(), /今天 14 张/);
