@@ -19,12 +19,12 @@ registry/apps/clockwork/
     40-audio.js                  音效表、节流、MML 播放封装
     41-music.js                  三首原创 MML（tick / climb / hour）
     50-game.js                   启动、存档、标题、场景切换
-    ART-PACK.md                  ★ 给后续美工的替换说明和验收命令
+    README.md                  ★ 给后续美工的替换说明和验收命令
 docs/design/clockwork-plan.md    本文件
 tests/clockwork-rules.test.mjs
 tests/clockwork-balance.test.mjs
 tests/clockwork-art.test.mjs
-tests/clockwork-e2e.test.mjs     （Playwright，可用时跑）
+tests/e2e-clockwork.test.mjs     （Playwright，可用时跑）
 ```
 
 不新增 SDK/runtime 文件。lo-game、lo-title 用仓库当前版本，bundle 工具填。
@@ -265,7 +265,7 @@ lose {stats}
 
 ### 4.1 文件边界
 
-- 后续美工**只改 `src/21-art-pack.js`**（以及 `ART-PACK.md` 里的说明），不改 `10-rules.js`、`00-config.js`、`30-ui.js`。
+- 后续美工**只改 `src/21-art-pack.js`**（以及 `README.md` 里的说明），不改 `10-rules.js`、`00-config.js`、`30-ui.js`。
 - `src/20-art.js` 是绘制层，只认 art pack 的键；不写死任何精灵。
 - 配置里的 `tower.art` / `enemy.art` / `map.art` 是 art pack 的键。
 - `30-ui.js` 只调用 `ART.tower()/ART.enemy()/ART.floor()/ART.cover()/ART.icon()/ART.fx()`，不直接读 `LoGame.sprites`。
@@ -316,7 +316,7 @@ var CLOCK_ART = {
 
 - `ART.floor(mapId)` 返回 208×192 的 `Uint8Array`，由 art pack 的 `floor[mapId]` 画；只画一次，之后每帧 `g.sprite({w:208,h:192,px}, 0, 24)`。
 - 地板包含：木板/铆钉/管道/大齿轮/钟面/槽圈/角落柱子/窗户；槽圈由 art pack 画，颜色和塔位一致。
-- 美工换地板后，塔位/路径/钟面坐标不变；`ART-PACK.md` 写清楚坐标。
+- 美工换地板后，塔位/路径/钟面坐标不变；`README.md` 写清楚坐标。
 
 ### 4.4 封面与标题
 
@@ -328,7 +328,7 @@ var CLOCK_ART = {
 
 - `tests/clockwork-art.test.mjs`：所有塔/敌人/地图/FX/图标键存在；每级 1–4 帧；行等宽；只有 0-3；floor 208×192；cover 160×240；锚点在精灵内。
 - `index.html?artcheck`（开发用，不放进标题菜单）画一张精灵表：每个塔的 3 级、每个敌人的帧、FX、图标，附名字；换 art pack 后打开它就能看全。
-- `ART-PACK.md` 写：文件、键名、锚点、帧、色调、坐标、如何 bundle、如何跑测试/截图。
+- `README.md` 写：文件、键名、锚点、帧、色调、坐标、如何 bundle、如何跑测试/截图。
 
 ## 5. UI / 场景 / 存档
 
@@ -418,7 +418,7 @@ var CLOCK_ART = {
 - `node tools/build-index.mjs`（index.json 与 released/updated 日期）
 - `node --test tests/clockwork-*.test.mjs` 全过
 - `node --test`（至少 app 相关；完整套件在干净环境跑）
-- `tests/e2e.test.mjs` 包含新 app 的启动；`tests/clockwork-e2e.test.mjs`：
+- `tests/e2e.test.mjs` 包含新 app 的启动；`tests/e2e-clockwork.test.mjs`：
   - 331×359、348×323、386×606 三种舞台，画布盖满、无纸边、HUD 不裁切；
   - 标题 → 新的一局 → 建塔 → 开波 → 暂停 → 存档 → 回标题 → 继续；
   - 每个画布像素只有四色；
@@ -431,7 +431,7 @@ var CLOCK_ART = {
 ### 8.1 轮次
 
 1. **Engine**（一个 subagent）：`00-config.js` + `10-rules.js` + 规则/平衡测试。只写引擎和配置；不写 index/art/UI。
-2. **Presentation**（一个 subagent）：`20-art.js` + `21-art-pack.js` + `30-ui.js` + `40-audio.js` + `41-music.js` + `50-game.js` + `index.html` + `manifest.json` + `ART-PACK.md`；接引擎；先跑通一局，再做演出。
+2. **Presentation**（一个 subagent）：`20-art.js` + `21-art-pack.js` + `30-ui.js` + `40-audio.js` + `41-music.js` + `50-game.js` + `index.html` + `manifest.json` + `README.md`；接引擎；先跑通一局，再做演出。
 3. **Reviewer**（独立 subagent，不改代码）：读 diff、跑测试/模拟、截图、检查 UI.md/SPEC/数值/美术契约；输出按严重度编号的问题。
 4. **Fix**（回到对应 implementer 的 session）：逐条修；修完再跑测试。
 5. **Final review**（同一 reviewer）：只确认问题关闭；有新问题继续打回。
@@ -440,7 +440,7 @@ var CLOCK_ART = {
 ### 8.2 文件 ownership（避免冲突）
 
 - Engine agent 只碰 `00-config.js`、`10-rules.js`、`tests/clockwork-rules.test.mjs`、`tests/clockwork-balance.test.mjs`。
-- Presentation agent 只碰 `index.html`、`manifest.json`、`20-art.js`、`21-art-pack.js`、`30-ui.js`、`40-audio.js`、`41-music.js`、`50-game.js`、`ART-PACK.md`、`tests/clockwork-art.test.mjs`、`tests/clockwork-e2e.test.mjs`。
+- Presentation agent 只碰 `index.html`、`manifest.json`、`20-art.js`、`21-art-pack.js`、`30-ui.js`、`40-audio.js`、`41-music.js`、`50-game.js`、`README.md`、`tests/clockwork-art.test.mjs`、`tests/e2e-clockwork.test.mjs`。
 - 需要跨边界修改时先报告，不直接改。
 - 不 commit、不 push、不改 runtime/SDK/其他 app。
 
