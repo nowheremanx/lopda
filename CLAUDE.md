@@ -68,7 +68,8 @@ tools/          check-app.mjs (also prints each app's size, warns over 450 KB), 
                 a comment headed by one badge (PASS / CHECK / BLOCK, the stricter of scan and model); OpenCode by OIDC with var OPENCODE_CLIENT_ID, or secret AI_REVIEW_KEY; vars AI_REVIEW_URL / AI_REVIEW_MODEL);
                 readme-shots.mjs (the README pictures: docs/images/ in English, --lang=zh into docs/images/zh/ for README.zh.md; needs Playwright) with readme-scene.mjs (the lake the fake camera sees);
                 souvenir-sheet.mjs (contact sheets of the pet's souvenir catalogue; needs Playwright);
-                kana16.mjs (DotGothic16's kana as the 16-dot bitmaps of registry/apps/kana-cards/src/kana16.js, OFL; needs Playwright);
+                kana16.mjs (DotGothic16's kana as the 16-dot bitmaps of registry/apps/kana-cards/src/kana16.js, OFL; needs Playwright;
+                --app=japanese-travel writes that app's src/ja12.js, the letters lopix12 lacks, squeezed to its 12 dots);
                 launch-video.mjs (the first launch film, about 34 s: records the runtime's scenes and cuts them with ffmpeg; needs Playwright and ffmpeg;
                 also records the promo films' scenes, the AI ones only with DEEPSEEK_KEY in the environment, with --clock, --audio, --long, --hold and the other flags in its header);
                 docs/video/ holds the landing page's two promo films as 720p copies with posters (intro-<lang> and first-app-<lang>,
