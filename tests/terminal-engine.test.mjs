@@ -942,3 +942,187 @@ test("abort stops a waiting command and settles it as 130, not a silent success"
   assert.deepEqual(r, { code: 130, aborted: true });
   assert.equal(signal.aborted, true, "the command sees the signal");
 });
+
+/* ---------- M4: utility pipelines over the real registry ----------
+   The M4 modules are loaded lazily, so an absent one fails only the M4 cases and the M2/M3
+   coverage above still runs and reports its own result. */
+const M4_FILES = [
+  "runtime/terminal/term-commands-common.js",
+  "runtime/terminal/term-commands-text.js",
+  "runtime/terminal/term-commands-json.js",
+  "runtime/terminal/term-commands-util.js",
+];
+let M4 = null, M4_ERROR = null;
+function m4() {
+  if (M4 || M4_ERROR) return M4;
+  try {
+    const order = [
+      "runtime/terminal/term-registry.js",
+      "runtime/terminal/term-commands-basic.js",
+      "runtime/terminal/term-commands-fs.js",
+      ...M4_FILES,
+      "runtime/terminal/term-stream.js",
+      "runtime/terminal/term-lexer.js",
+      "runtime/terminal/term-parser.js",
+      "runtime/terminal/term-exec.js",
+      "runtime/terminal/term-engine.js",
+    ];
+    for (const file of order) read(file);
+    const c = runScript(order[0], { LP: { I18N: { lang: "en" }, RUNTIME_VERSION: "9.9.9", SND: { vol: 2, uiOn: true } }, setTimeout: setTimeout, clearTimeout: clearTimeout });
+    for (const file of order.slice(1)) vm.runInContext(read(file), c, { filename: file });
+    const reg = c.LopdaTermRegistry.create();
+    c.LopdaTermCommandsBasic.register(reg, { tr });
+    c.LopdaTermCommandsFs.register(reg, { tr });
+    c.LopdaTermCommandsText.register(reg, { tr });
+    c.LopdaTermCommandsJson.register(reg, { tr });
+    c.LopdaTermCommandsUtil.register(reg, { tr });
+
+    const tree = { "/": { type: "dir" }, "/tmp": { type: "dir" }, "/saves": { type: "dir" } };
+    const files = {
+      "/tmp/x": "hello\n",
+      "/tmp/many": Array.from({ length: 100 }, (_, i) => "l" + (i + 1)).join("\n") + "\n",
+      "/tmp/j.json": '{"a":{"b":[1,2]}}',
+      "/saves/a.json": '{"score":1}',
+    };
+    for (const p of Object.keys(files)) tree[p] = { type: "file", text: files[p] };
+    const fs = {
+      resolve(cwd, p) {
+        const base = p.charAt(0) === "/" ? "" : (cwd === "/" ? "" : cwd);
+        const out = [];
+        for (const seg of (base + "/" + p).split("/")) {
+          if (!seg || seg === ".") continue;
+          if (seg === "..") { out.pop(); continue; }
+          out.push(seg);
+        }
+        return { ok: true, path: "/" + out.join("/") };
+      },
+      read(p) {
+        const n = tree[p];
+        if (!n) { const e = new Error("ENOENT: " + p); e.code = "ENOENT"; return Promise.reject(e); }
+        if (n.type !== "file") { const e = new Error("EISDIR: " + p); e.code = "EISDIR"; return Promise.reject(e); }
+        if (/\.json$/.test(p)) { try { return Promise.resolve({ kind: "json", value: JSON.parse(n.text) }); } catch (e) {} }
+        return Promise.resolve({ kind: "text", text: n.text });
+      },
+      write(p, value, opts) {
+        const text = value == null ? "" : typeof value === "string" ? value
+          : value.kind === "text" ? value.text : value.kind === "lines" ? value.lines.join("\n") + "\n"
+            : value.kind === "json" ? JSON.stringify(value.value) : "";
+        tree[p] = { type: "file", text: opts && opts.append && tree[p] ? tree[p].text + text : text };
+        return Promise.resolve();
+      },
+      stat(p) {
+        const n = tree[p];
+        if (!n) { const e = new Error("ENOENT: " + p); e.code = "ENOENT"; return Promise.reject(e); }
+        return Promise.resolve({ name: p.split("/").pop(), path: p, type: n.type, size: n.type === "file" ? n.text.length : 0, mtime: 0, readonly: false, provider: "fake" });
+      },
+      list(p) {
+        const n = tree[p];
+        if (!n) { const e = new Error("ENOENT: " + p); e.code = "ENOENT"; return Promise.reject(e); }
+        if (n.type !== "dir") { const e = new Error("ENOTDIR: " + p); e.code = "ENOTDIR"; return Promise.reject(e); }
+        const prefix = p === "/" ? "/" : p + "/";
+        const names = {};
+        for (const k of Object.keys(tree)) {
+          if (k === p || k.indexOf(prefix) !== 0) continue;
+          const name = k.slice(prefix.length).split("/")[0];
+          if (name) names[name] = true;
+        }
+        return Promise.resolve(Object.keys(names).sort().map((name) => ({ name: name, path: prefix + name, type: tree[prefix + name].type, size: 0, mtime: 0, readonly: false, provider: "fake" })));
+      },
+      exists(p) { return Promise.resolve(!!tree[p]); },
+    };
+    const session = { cwd: "/", env: {}, history: [], clear() {} };
+    M4 = { c, reg, fs, session, engine: c.LopdaTermEngine.create({ registry: reg, session, fs: fs, sys: null, tr }) };
+  } catch (e) {
+    M4_ERROR = e;
+  }
+  return M4;
+}
+function m4OrFail() {
+  const m = m4();
+  if (!m) assert.fail("M4 module missing: " + (M4_ERROR && M4_ERROR.message));
+  return m;
+}
+async function m4run(line) {
+  const m = m4OrFail();
+  const out = writer(), err = writer();
+  const result = plain(await m.engine.run(line, { out, err, clear: function () {} }));
+  return { result, out: textOf(out.chunks), err: textOf(err.chunks), outChunks: plain(out.chunks) };
+}
+
+test("M4: echo a b | wc -w and a redirection through /tmp", async () => {
+  m4OrFail();
+  let r = await m4run("echo a b | wc -w");
+  assert.deepEqual(r.result, { code: 0, aborted: false });
+  assert.equal(r.out.trim(), "2", "two words");
+
+  r = await m4run("echo hello > /tmp/x; cat /tmp/x | grep hello");
+  assert.deepEqual(r.result, { code: 0, aborted: false });
+  assert.equal(r.out.trim(), "hello");
+
+  r = await m4run("cat /tmp/many | head -n 2");
+  assert.deepEqual(r.result, { code: 0, aborted: false });
+  assert.deepEqual(r.out.trim().split("\n"), ["l1", "l2"]);
+});
+
+test("M4: head closes a live producer early (EPIPE, no hang)", { timeout: 8000 }, async () => {
+  const m = m4OrFail();
+  let writes = 0, epipe = false;
+  if (!m.reg.get("m4-firehose")) {
+    m.reg.add({
+      name: "m4-firehose", summary: "term.cmd.echo.summary", usage: "m4-firehose", input: null, output: "lines",
+      execute: function (argv, c) {
+        function loop(i) {
+          if (i > 200) return Promise.resolve(0);
+          writes++;
+          return c.stdout.write({ kind: "lines", lines: ["f" + i] }).then(function () { return loop(i + 1); }, function (e) {
+            if (e && e.code === "EPIPE") { epipe = true; return 0; }
+            throw e;
+          });
+        }
+        return loop(1);
+      },
+    });
+  }
+  const r = await m4run("m4-firehose | head -n 2");
+  assert.deepEqual(r.result, { code: 0, aborted: false });
+  assert.deepEqual(r.out.trim().split("\n"), ["f1", "f2"]);
+  assert.equal(epipe, true, "the producer saw EPIPE");
+  assert.ok(writes < 200, "the producer stopped early (" + writes + ")");
+  assert.equal(r.err, "", "an early close is silent");
+});
+
+test("M4: cat | json pretty and json get", async () => {
+  let r = await m4run("cat /tmp/j.json | json pretty");
+  assert.deepEqual(r.result, { code: 0, aborted: false });
+  assert.match(r.out, /"a": \{/, "pretty-printed JSON");
+
+  r = await m4run("echo '{\"a\":{\"b\":[1,2]}}' | json get a.b[0]");
+  assert.deepEqual(r.result, { code: 0, aborted: false });
+  const jsonChunk = r.outChunks.find((c) => c.kind === "json");
+  assert.ok(jsonChunk, "json get produces a json chunk");
+  assert.equal(jsonChunk.value, 1);
+});
+
+test("M4: sleep 5 is aborted as 130 and the engine stays usable", { timeout: 8000 }, async () => {
+  m4OrFail();
+  const out = writer(), err = writer();
+  const pending = m4OrFail().engine.run("sleep 5", { out, err, clear: function () {} });
+  await new Promise(function (resolve) { setTimeout(resolve, 30); });
+  m4OrFail().engine.abort("user");
+  const r = plain(await pending);
+  assert.deepEqual(r, { code: 130, aborted: true });
+
+  const after = await m4run("echo after-sleep");
+  assert.deepEqual(after.result, { code: 0, aborted: false });
+  assert.equal(after.out.trim(), "after-sleep");
+});
+
+test("M4: diff | head -n 0 closes early and leaves EPIPE silent", async () => {
+  const m = m4OrFail();
+  await m.fs.write("/tmp/a", { kind: "text", text: "one\n" }, {});
+  await m.fs.write("/tmp/b", { kind: "text", text: "two\n" }, {});
+  const r = await m4run("diff /tmp/a /tmp/b | head -n 0");
+  assert.deepEqual(r.result, { code: 0, aborted: false }, "the last stage's code is the pipeline's");
+  assert.equal(r.out.trim(), "", "head -n 0 shows nothing");
+  assert.equal(r.err, "", "an early consumer close is silent, not a file error");
+});
