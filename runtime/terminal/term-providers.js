@@ -477,17 +477,33 @@ function create(deps){
     var db=dbNow();
     return db && typeof db.doc==="function" ? db.doc("data/users/local/settings") : null;
   }
+  /* the effective settings exist even before Settings has written its document: build them from
+     the runtime's own values, then let the stored document override its whitelisted fields */
+  function settingsDefaults(){
+    var snd=LP.SND || null;
+    var hasVol=!!snd && typeof snd.vol==="number";
+    return {
+      sound:hasVol ? snd.vol>0 : true,
+      volume:hasVol ? snd.vol : 2,
+      ui:!snd || snd.uiOn!==false,
+      lang:lang() || "en",
+      homeTipDismissed:!!S.homeTipDismissed
+    };
+  }
   function preferences(){
-    var ref=settingsRef();
-    if(!ref) return Promise.reject(fsError("EIO","storage is not available"));
+    var out=settingsDefaults(), ref=settingsRef();
+    if(!ref) return Promise.resolve(out);
     return Promise.resolve().then(function(){ return ref.get(); }).then(function(sn){
-      if(!sn || !sn.exists) throw fsError("ENOENT","preferences have not been written yet");
-      var d=sn.data() || {}, out={}, keys=["sound","volume","ui","lang","homeTipDismissed"];
+      if(!sn || !sn.exists) return out;
+      var d=sn.data() || {}, keys=["sound","volume","ui","lang","homeTipDismissed"];
       keys.forEach(function(k){
         if(d[k]!==undefined) out[k]=clone(d[k]);
       });
       return out;
-    }, function(e){ throw configError(e); });
+    }, function(e){
+      if(e && e.code==="ENOENT") return out;
+      throw configError(e);
+    });
   }
   var usersProvider={
     id:"users", mount:"/users",

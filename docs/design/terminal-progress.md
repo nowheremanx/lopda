@@ -630,6 +630,7 @@ question anymore.
 | 2026-12-04 | M3 re-review | `ses_dbca736d2ffe1EJpOhswDceRKe` | **APPROVED WITH CHANGES** | all first-round fixes verified; one minor failed-flush (`false`) case and test gap found |
 | 2026-12-04 | M3 final fixes | implementer + tests | in final re-review | failed flush now rejects `readfail`; e2e regression test; 110 unit, 17 e2e |
 | 2026-12-04 | M3 final review | `ses_dbca736d2ffe1EJpOhswDceRKe` | **APPROVED** | no remaining findings; store fix and its e2e regression test verified |
+| 2026-12-04 | M3 fresh preferences | implementer + tests | fixed | `/users/preferences.json` showed ENOENT on a fresh device; now projects effective defaults |
 
 ## 7. M1 — Terminal shell UI (PLANNED)
 
@@ -1038,8 +1039,8 @@ only `/tmp` accepts it. `/tmp` is cleared by `resetTmp()` on every `enter`.
   `term.cmd.*` summaries, `term.err.fs`, `term.err.usage`; `term.err.nofs` wording updated.
 - `node --test tests/terminal-paths.test.mjs tests/terminal-vfs.test.mjs
   tests/terminal-providers.test.mjs tests/terminal-commands-fs.test.mjs
-  tests/terminal-engine.test.mjs tests/terminal-strings.test.mjs` -> **110 pass, 0 fail**.
-- `node --test tests/e2e-terminal.test.mjs` -> **17 pass, 0 fail, 1 intentional skip** (M1
+  tests/terminal-engine.test.mjs tests/terminal-strings.test.mjs` -> **112 pass, 0 fail**.
+- `node --test tests/e2e-terminal.test.mjs` -> **18 pass, 0 fail, 1 intentional skip** (M1
   busy-command case). The M3 e2e seeds an app save, a note and a script in a throwaway profile,
   then checks `/system`, `/apps`, `/saves`, `/notes`, `/scripts`, `cd`/`pwd`, `/tmp` redirection
   and that a native write is refused; the native read APIs are checked directly too.
@@ -1080,12 +1081,25 @@ The second review verified every first-round fix and left one minor read-only de
   to fail, leaves it to trigger `flushKv`, and asserts `LP.appSaves.read` rejects with `readfail` and no document
   was created. The test fails against the old `readAppSave`.
 - `/saves` id `index` collision remains accepted/documented (§9.7 #7).
-- The stale evidence count (109) is corrected to **110 unit / 17 e2e (1 skip)**.
+- The stale evidence count (109) is corrected, then the fresh-preferences fix brings it to **112 unit / 18 e2e (1 skip)**.
 
-Final coordinator verification: six M3 unit files **110 pass**, `e2e-terminal` **17 pass + 1 intentional skip**,
+Final coordinator verification: six M3 unit files **112 pass**, `e2e-terminal` **18 pass + 1 intentional skip**,
 `appsaves` + `platform` + `scripts-revise` + `notetext` **79 pass**, repo/strings/homeorder **45 pass**,
 generic built-in first screen pass, version **1.13.0**.
 
 Final review verdict: **APPROVED, no blocker remains.** The store fix (`false` pending flush → `readfail`)
 and the e2e regression test were verified against the old behaviour; the only residual is the accepted
 `/saves` id `index` collision (§9.7 #7). M3 is ready for the owner's PR review.
+
+### 9.9 M3 fresh-device preferences (owner testing, 2026-12-04)
+
+On a fresh device the settings document does not exist until Settings is changed, but `/users` always
+listed `preferences.json`; `cat` therefore answered `ENOENT` (the owner hit this on the PR preview,
+after a typo in the filename). The provider now projects the **effective** settings: it starts from the
+running runtime's defaults (`sound` from the volume, `volume`, `ui`, `lang`, `homeTipDismissed`) and
+overlays only the five whitelisted fields when the document exists. A missing document, a `get()` that
+reports ENOENT, or no storage all yield those defaults, so the listed file is always readable and stays
+read-only. Tests: provider unit cases for an absent and a partial document; an e2e on a fresh page that
+deletes the settings document, lists `/users`, reads the defaults and restores the prior document.
+Suite: **112 unit, 18 e2e (1 intentional skip), 45 repo/strings/homeorder**. A misspelled path is still
+`ENOENT` — there is deliberately no fuzzy matching.
