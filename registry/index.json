@@ -272,6 +272,47 @@
     },
     {
       "spec": "lopda/1",
+      "id": "clockwork",
+      "name": "发条塔",
+      "glyph": "钟",
+      "category": "game",
+      "buttons": true,
+      "icon": [
+        "................",
+        ".......0000.....",
+        ".....00333300...",
+        "....0332222330..",
+        "...033200002330.",
+        "...032003300230.",
+        "...032030030230.",
+        "...032003300230.",
+        "...033200002330.",
+        "....0332222330..",
+        ".....00333300...",
+        ".......0000.....",
+        "......033330....",
+        ".....03311330...",
+        "....0331111330..",
+        "....0000000000.."
+      ],
+      "version": "1.1.0",
+      "released": "2026-12-05",
+      "updated": "2026-12-05",
+      "description": "钟楼塔防：在黄铜槽上摆齿轮、蒸汽炮、钟摆和弩箭，守住会走时的钟面。十五波、三个 Boss。",
+      "i18n": {
+        "en": {
+          "name": "Cogfall",
+          "description": "A clocktower tower defense: gears, steam, swings and bolts. Fifteen waves."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "path": "apps/clockwork/index.html",
+      "sha256": "0efe536dee7286bf3c7292f667339d1c058943d771588001f91f48d5da38d522",
+      "bytes": 200347
+    },
+    {
+      "spec": "lopda/1",
       "id": "sisyphus",
       "name": "西西弗斯",
       "glyph": "石",
