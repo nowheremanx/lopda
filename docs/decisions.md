@@ -3088,3 +3088,13 @@ M0 架构审计已由 owner 批准；M1（外壳 UI）开始前先记下方向�
   `runtime/index.html`、`sw.js`、`strings.js`、`core.js`（1.13.0）。**测试**：
   `tests/terminal-{paths,vfs,providers,commands-fs,engine,strings}.test.mjs` 与
   `tests/e2e-terminal.test.mjs`；112 个单元测试、18 个 e2e（1 个 M1 的 busy 跳过）、45 个 repo/strings/homeorder。
+
+## 99. 终端 M3 修正：新设备的 preferences 用生效默认值（1.13.1）
+
+2026-12-04，业主试 PR 预览时发现：新设备上 `ls /users` 列出 `preferences.json`，`cat` 却是
+`file error (ENOENT)`。原因是设置文档 `data/users/local/settings` 要等玩家改过设置才写入，而
+`/users` 一直列这个文件。修正后 provider 先取运行时当前生效的值（`sound` 来自音量、`volume`、
+`ui`、`lang`、`homeTipDismissed`），再用文档里白名单的五个字段覆盖；文档不存在、`get()` 报
+ENOENT、或存储没开都返回这组默认值。文件仍是只读，拼错的名字仍是 `ENOENT`，不做模糊匹配。
+测试：provider 的缺文档/部分文档两个单元用例；e2e 在全新页面删除设置文档，`ls /users` 后读默认值，
+再还原原文档。112 个单元、18 个 e2e（1 个 M1 的 busy 跳过）、45 个 repo/strings/homeorder。

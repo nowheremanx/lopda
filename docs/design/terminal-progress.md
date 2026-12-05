@@ -1,7 +1,7 @@
 # Lo-PDA Terminal — project ledger
 
 Spec: `docs/design/terminal.md`.
-Status: **M0/M1/M2 MERGED. M3 = IN PROGRESS (read-only VFS; version 1.13.0). No native write exists yet; Python is out of the 1.0 roadmap.**
+Status: **M0/M1/M2/M3 MERGED. The fresh-device preferences fix is in PR (version 1.13.1). No native write exists yet; Python is out of the 1.0 roadmap.**
 M1 is the first implementation module; M2 and later stay blocked until M1 is independently
 reviewed and approved. The two M5 write-gate blockers from the audit are already fixed in §4.4.
 
@@ -920,7 +920,7 @@ Verdict: **APPROVED WITH CHANGES; no blockers.**
 
 ## 9. M3 — Read-only virtual filesystem (IN PROGRESS)
 
-Branch `terminal/m3`, from main `0fb25ffa` (runtime 1.12.0). Version: **1.13.0**.
+Branch `terminal/m3`, from main `0fb25ffa` (runtime 1.12.0); M3 merged as `75fb7652` (1.13.0). Fresh-device preferences fix on `terminal/m3-prefs`, version **1.13.1**.
 Scope: path resolver, provider router, `/system`, `/apps`, `/saves` (read), `/notes` (read),
 `/scripts` (metadata), `/users` (read), `/tmp` (memory, writable), and `pwd/cd/ls/cat/stat/file/tree`.
 No native write, no `/saves` edit, no notes/scripts write, no app source, no Python.
@@ -1101,5 +1101,5 @@ overlays only the five whitelisted fields when the document exists. A missing do
 reports ENOENT, or no storage all yield those defaults, so the listed file is always readable and stays
 read-only. Tests: provider unit cases for an absent and a partial document; an e2e on a fresh page that
 deletes the settings document, lists `/users`, reads the defaults and restores the prior document.
-Suite: **112 unit, 18 e2e (1 intentional skip), 45 repo/strings/homeorder**. A misspelled path is still
-`ENOENT` — there is deliberately no fuzzy matching.
+Suite: **112 unit, 18 e2e (1 intentional skip), 45 repo/strings/homeorder**; version **1.13.1**.
+A misspelled path is still `ENOENT` — there is deliberately no fuzzy matching.
