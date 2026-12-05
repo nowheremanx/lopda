@@ -1,7 +1,8 @@
 // 卡片盒 / Card Box (runtime/apps/cardbox.js, decisions.md section 103): importing .apkg packages (tests/fixtures/apkg, made
 // by Anki itself, content self-made), a sitting with pictures and sounds, re-importing (matched by guid: no duplicates,
 // progress kept, missing media filled in), a crashed import's leftovers swept, the free-space check, the big-package
-// question and deleting a box. Needs Playwright, which the repo does not depend on, so it skips without it:
+// question, deleting a box, and looking a word up on a card (section 104). Needs Playwright, which the repo does not
+// depend on, so it skips without it:
 //   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-cardbox.test.mjs
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -318,5 +319,64 @@ test("the day's new cards used up: 10 more on request; HOME must be held while a
   await sleep(200);
   assert.equal(await p.locator("#v-cardbox").isHidden(), false);
   assert.match(await p.locator("#toast").textContent(), /按住 HOME/);
+  assert.deepEqual(errors, []);
+});
+
+/* decisions.md section 104: a word on a card looked up through LP.dict, as in the reader; the card, its answer and the
+   progress are left alone */
+test("look a word up on a card: long press or ▼ selects, A opens the entry, START keeps it in the word book", { skip }, async (t) => {
+  const { p, errors, imported, boxes, key, B, page } = await open(t);
+  await imported("modern.apkg");
+  const [box] = await boxes();
+  await key("a");
+  assert.equal(await page(), "card");
+  const front = (await p.locator(".cb-face").innerText()).trim();
+  const progress = () => B((id) => window.LP.S.db.collection(`data/users/local/cardbox/boxes/${id}/progress`).get().then((q) => q.docs.length), box.id);
+  const before = await progress();
+  /* ▼: the cursor on the first word, the soft keys the selection's */
+  await key("down");
+  assert.equal(await B(() => !!window.LOPDA_DEBUG.cardbox.SEL.s), true);
+  assert.equal(await p.locator(".cb-face mark").count(), 1);
+  assert.match(await p.locator("#cb-keys").textContent(), /查词/);
+  /* A let go: the entry in the lower half */
+  await B(() => { window.LOPDA_DEBUG.setButton("a", true); window.LOPDA_DEBUG.setButton("a", false); });
+  await p.waitForFunction(() => { const d = window.LOPDA_DEBUG.cardbox.LOOK.def; return d && d.results; }, null, { timeout: 15000 });
+  const def = await B(() => { const d = window.LOPDA_DEBUG.cardbox.LOOK.def; return { word: d.word, n: d.results.length }; });
+  assert.ok(front.toLowerCase().includes(def.word.toLowerCase()), `${def.word} is on the card "${front}"`);
+  assert.equal(await p.locator("#cb-def").isHidden(), false);
+  if (def.n) {
+    /* START: into the shared word book, and out again */
+    await key("start");
+    assert.equal(await B((w) => window.LP.dict.inBook(w), def.word), true);
+    await key("start");
+    assert.equal(await B((w) => window.LP.dict.inBook(w), def.word), false);
+  }
+  /* B: back to the selection; B again: the card as it was, not turned, nothing answered */
+  await key("b");
+  assert.equal(await p.locator("#cb-def").isHidden(), true);
+  assert.equal(await B(() => !!window.LOPDA_DEBUG.cardbox.SEL.s), true);
+  await key("b");
+  assert.equal(await B(() => !!window.LOPDA_DEBUG.cardbox.SEL.s), false);
+  assert.equal(await page(), "card");
+  assert.equal(await B(() => window.LOPDA_DEBUG.cardbox.B.side), "q");
+  assert.equal(await p.locator(".cb-face mark").count(), 0);
+  /* a long press on the word: selected, and the click after it does not turn the card */
+  const r = await p.evaluate(() => {
+    const f = document.querySelector(".cb-face"), w = document.createTreeWalker(f, NodeFilter.SHOW_TEXT);
+    let n; while ((n = w.nextNode()) && !/\w/.test(n.data));
+    const m = /\w+/.exec(n.data), rg = document.createRange(); rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
+    const b = rg.getClientRects()[0]; return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+  });
+  await p.mouse.move(r.x, r.y); await p.mouse.down(); await sleep(700); await p.mouse.up();
+  await sleep(150);
+  assert.equal(await B(() => !!window.LOPDA_DEBUG.cardbox.SEL.s), true);
+  assert.equal(await B(() => window.LOPDA_DEBUG.cardbox.B.side), "q");
+  /* a tap puts the selection away; the next tap turns the card */
+  await p.mouse.click(r.x, r.y); await sleep(150);
+  assert.equal(await B(() => !!window.LOPDA_DEBUG.cardbox.SEL.s), false);
+  assert.equal(await B(() => window.LOPDA_DEBUG.cardbox.B.side), "q");
+  await p.mouse.click(r.x, r.y); await sleep(150);
+  assert.equal(await B(() => window.LOPDA_DEBUG.cardbox.B.side), "a");
+  assert.equal(await progress(), before, "looking up wrote no progress");
   assert.deepEqual(errors, []);
 });
