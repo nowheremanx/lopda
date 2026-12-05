@@ -1,0 +1,209 @@
+{
+  "id": "u2-1",
+  "unit": 2,
+  "title": {
+    "zh": "坐地铁",
+    "en": "The metro"
+  },
+  "scene": "metro",
+  "cast": {
+    "staff": {
+      "zh": "站务员",
+      "en": "Staff"
+    },
+    "rider": {
+      "zh": "乘客",
+      "en": "Rider"
+    },
+    "voice": {
+      "zh": "广播",
+      "en": "Announcer"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "zh": "去南京东路坐几号线？",
+      "py": "Qù Nánjīng Dōng Lù zuò jǐ hào xiàn?",
+      "en": "Which line to East Nanjing Road?",
+      "wrong": [
+        {
+          "zh": "去南京东路吃几号线？",
+          "py": "Qù Nánjīng Dōng Lù chī jǐ hào xiàn?",
+          "en": "Which line do I eat?",
+          "oops": {
+            "who": "staff",
+            "zh": "吃？线不能吃，是坐！",
+            "py": "Chī? Xiàn bù néng chī, shì zuò!",
+            "en": "Eat? You ride a line!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "staff",
+      "zh": "坐二号线就到。",
+      "py": "Zuò èr hào xiàn jiù dào.",
+      "en": "Line 2 takes you there."
+    },
+    {
+      "who": "you",
+      "zh": "怎么买票？",
+      "py": "Zěnme mǎi piào?",
+      "en": "How do I buy a ticket?",
+      "gap": [
+        "买"
+      ],
+      "wrong": [
+        {
+          "zh": "怎么卖票？",
+          "py": "Zěnme mài piào?",
+          "en": "How do I sell tickets?",
+          "oops": {
+            "who": "staff",
+            "zh": "卖票？你是要买票吧！",
+            "py": "Mài piào? Nǐ shì yào mǎi piào ba!",
+            "en": "Sell? You mean buy one!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "staff",
+      "zh": "在机器上买，或者用手机扫码。",
+      "py": "Zài jīqì shang mǎi, huòzhě yòng shǒujī sǎomǎ.",
+      "en": "At the machine, or scan with your phone.",
+      "act": "machine"
+    },
+    {
+      "who": "you",
+      "zh": "好，谢谢！",
+      "py": "Hǎo, xièxie!",
+      "en": "OK, thanks!"
+    },
+    {
+      "who": "voice",
+      "zh": "下一站，南京东路。",
+      "py": "Xià yí zhàn, Nánjīng Dōng Lù.",
+      "en": "Next stop: East Nanjing Road.",
+      "act": "train"
+    },
+    {
+      "who": "rider",
+      "zh": "你下车吗？",
+      "py": "Nǐ xià chē ma?",
+      "en": "Are you getting off?",
+      "act": "train"
+    },
+    {
+      "who": "you",
+      "zh": "下，谢谢！",
+      "py": "Xià, xièxie!",
+      "en": "Yes, thanks!",
+      "gap": [
+        "下"
+      ],
+      "wrong": [
+        {
+          "zh": "上，谢谢！",
+          "py": "Shàng, xièxie!",
+          "en": "On, thanks!",
+          "oops": {
+            "who": "rider",
+            "zh": "上？你已经在车上了！",
+            "py": "Shàng? Nǐ yǐjīng zài chē shang le!",
+            "en": "On? You're already on the train!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "voice",
+      "zh": "南京东路到了。",
+      "py": "Nánjīng Dōng Lù dào le.",
+      "en": "This is East Nanjing Road.",
+      "act": "doors"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "去南京东路坐几号线？",
+      "py": "Qù Nánjīng Dōng Lù zuò jǐ hào xiàn?",
+      "en": "Which line to East Nanjing Road?",
+      "line": 0
+    },
+    {
+      "zh": "怎么买票？",
+      "py": "Zěnme mǎi piào?",
+      "en": "How do I buy a ticket?",
+      "line": 2
+    },
+    {
+      "zh": "你下车吗？",
+      "py": "Nǐ xià chē ma?",
+      "en": "Are you getting off?",
+      "line": 6
+    },
+    {
+      "zh": "下，谢谢！",
+      "py": "Xià, xièxie!",
+      "en": "Yes, thanks!",
+      "line": 7
+    }
+  ],
+  "teach": [
+    {
+      "zh": "地铁",
+      "py": "dìtiě",
+      "en": "metro",
+      "hook": "dee tyeh"
+    },
+    {
+      "zh": "号线",
+      "py": "hào xiàn",
+      "en": "(metro) line"
+    },
+    {
+      "zh": "站",
+      "py": "zhàn",
+      "en": "stop, station"
+    },
+    {
+      "zh": "买",
+      "py": "mǎi",
+      "en": "buy"
+    },
+    {
+      "zh": "下车",
+      "py": "xià chē",
+      "en": "get off"
+    }
+  ],
+  "tip": {
+    "zh": "上海地铁站的服务中心可以刷外国银行卡买票（Visa、Mastercard 等），售票机也能买单程票。",
+    "en": "Every Shanghai metro service centre takes foreign bank cards (Visa, Mastercard and more) for tickets, and the machines sell single tickets.",
+    "src": "https://english.shanghai.gov.cn/en-Transportation/20231214/c727f5e15eff4b8c9340651dd95f3f7c.html"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 1
+    },
+    {
+      "type": "english",
+      "line": 5
+    },
+    {
+      "type": "fill",
+      "line": 2
+    },
+    {
+      "type": "order",
+      "line": 6
+    },
+    {
+      "type": "listen",
+      "word": "地铁"
+    }
+  ]
+}
