@@ -844,6 +844,42 @@ test("terminal M3: a failed pending save flush makes appSaves.read reject", { sk
   assert.deepEqual(errors, []);
 });
 
+/* A device that has never written settings is not an error: /users/preferences.json reads the
+   effective defaults, so a fresh handheld can inspect its preferences like any other. */
+test("terminal M3: preferences read with the defaults on a fresh device", { skip, timeout: 120000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t);
+  await waitStore(page);
+  const path = "data/users/local/settings";
+  const prior = await page.evaluate(async (p) => {
+    const sn = await LP.S.db.doc(p).get();
+    return sn && sn.exists ? sn.data() : null;
+  }, path);
+
+  try {
+    await page.evaluate((p) => LP.S.db.doc(p).delete(), path);
+
+    let text = await fresh(page, "ls /users");
+    const names = await termLines(page);
+    assert.ok(names.includes("preferences.json"), "ls /users lists preferences.json on a fresh device");
+
+    text = await fresh(page, "cat /users/preferences.json");
+    assert.ok(!/ENOENT|file error/i.test(text), "preferences read instead of ENOENT");
+    const lang = await page.evaluate(() => LP.I18N.lang);
+    assert.ok(text.includes('"sound": true'), "sound defaults to true");
+    assert.ok(text.includes('"volume": 2'), "volume defaults to 2");
+    assert.ok(text.includes('"ui": true'), "ui defaults to true");
+    assert.ok(text.includes('"lang": "' + lang + '"'), "lang is the UI language");
+    assert.ok(text.includes('"homeTipDismissed": false'), "homeTipDismissed defaults to false");
+  } finally {
+    await page.evaluate(async (args) => {
+      const r = LP.S.db.doc(args.path);
+      if (args.saved) await r.set(args.saved);
+      else await r.delete();
+    }, { path: path, saved: prior }).catch(() => {});
+  }
+  assert.deepEqual(errors, []);
+});
+
 /* The 200-entry history cap and the 5,000-line / 1 MiB model cap are code-review concerns:
    filling them in a browser would be slow and prove less than reading the bounds in terminal.js. */
 
