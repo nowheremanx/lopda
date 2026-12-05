@@ -213,17 +213,10 @@
       return res;
     });
   }
-  /* a media file as a Blob of its own type. A stored, plain file stays a slice of the picked file (never read into memory
-     but for its CRC, 4 MB at a time); a deflated or zstd one is read, decoded and wrapped */
+  /* a media file as a Blob of its own type, made from its bytes (read, CRC-checked, inflated or zstd-decoded). Never a slice of
+     the picked file: Safari on the iPhone, storing a slice of a big picked file in IndexedDB, took seconds for each one and
+     the storage grew far past the file's size (owner's iPhone, 12-05). One file's bytes at a time is what the spike did */
   function mediaBlob(Z, src, e, type, inflate) {
-    if (e.method === 0) {
-      return Z.partFrom(src, e, type).then(function (part) {
-        return part.slice(0, 4).arrayBuffer().then(function (head) {
-          if (!isZstd(new Uint8Array(head))) return part;
-          return part.arrayBuffer().then(function (ab) { return new Blob([unzstd(new Uint8Array(ab))], { type: type }); });
-        });
-      });
-    }
     return Z.readFrom(src, e, inflate).then(function (u8) { return new Blob([unzstd(u8)], { type: type }); });
   }
 

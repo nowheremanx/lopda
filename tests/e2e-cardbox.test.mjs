@@ -212,3 +212,43 @@ test("leftovers of a killed import are swept; a full phone and a big package are
   assert.equal(await page(), "shelf");
   assert.deepEqual(errors, [], errors.join("\n"));
 });
+
+test("an import that stops halfway keeps what it stored: listed, thrown away on request, or taken up again", { skip }, async (t) => {
+  const { p, errors, launch, imported, keys, boxes, toast, B, page } = await open(t);
+  /* the page left mid-import: the third picture's write fails as a suspended page's would */
+  const breakAt = (n) => B((x) => {
+    const I = window.LopdaPlatform.imports, put = I.put.bind(I); let i = 0;
+    I.put = (k, v) => (++i === x ? Promise.reject({ code: "aborted", message: "aborted" }) : put(k, v));
+    window.__unbreak = () => { I.put = put; };
+  }, n);
+  await breakAt(3);
+  await imported("modern.apkg", "shelf");
+  assert.match(await toast(), /再选同一个文件会接着导入/);
+  assert.equal((await boxes()).length, 0);
+  assert.equal((await keys("cardbox/")).imports.length, 2, "the two written are kept");
+  assert.equal(await p.locator("#cb-root li", { hasText: "未完成：modern.apkg" }).count(), 1);
+  /* a restart does not sweep them: they are listed */
+  await p.reload(); await p.waitForFunction(() => window.LP && window.LP.S.db); await launch();
+  await sleep(300);
+  assert.equal((await keys("cardbox/")).imports.length, 2);
+  /* thrown away on request */
+  await p.locator("#cb-root li", { hasText: "未完成" }).locator("button").click();
+  assert.equal(await page(), "pend");
+  await B(() => { const s = window.LOPDA_DEBUG.setButton; s("start", true); s("start", false); });
+  await until(p, () => window.LopdaPlatform.imports.keys("cardbox/").then((k) => !k.length), "pending media gone");
+  assert.equal(await p.locator("#cb-root li", { hasText: "未完成" }).count(), 0);
+  /* stopped again, then the same file taken up: the stored ones are not written twice, the box is whole */
+  await breakAt(4);
+  await imported("modern.apkg", "shelf");
+  await B(() => window.__unbreak());
+  await B(() => { const I = window.LopdaPlatform.imports, put = I.put.bind(I); window.__puts = []; I.put = (k, v) => { window.__puts.push(k); return put(k, v); }; });
+  await imported("modern.apkg");
+  const puts = await B(() => window.__puts);
+  assert.equal(puts.length, 2, "only the two missing: " + puts.join(" "));
+  const bx = await boxes();
+  assert.equal(bx.length, 1); assert.equal(bx[0].cards, 14);
+  assert.equal((await keys("cardbox/")).imports.length, 5);
+  assert.equal(await B(() => window.LP.S.db.collection("data/users/local/cardbox/pending").get().then((q) => q.docs.length)), 0);
+  assert.match(await p.locator(".cb-today").textContent(), /今天 14 张/);
+  assert.deepEqual(errors, []);
+});

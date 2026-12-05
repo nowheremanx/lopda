@@ -27,7 +27,7 @@ var CB=window.LopdaCardBox, APKG=window.LopdaApkg, TXT=window.LopdaCardText;
 var toast=LP.toast, sfx=LP.sfx, own=LP.own, put=LP.put, uid=LP.uid;
 var CHUNK=1000, IMG_W=280, IMG_H=200;
 
-var B={refs:null, loaded:false, loading:null, boxes:{}, today:{}, page:"shelf", pick:0, mpick:0, cur:null, sit:null, side:"q",
+var B={refs:null, loaded:false, loading:null, boxes:{}, pend:{}, used:null, today:{}, page:"shelf", pick:0, mpick:0, cur:null, sit:null, side:"q",
   importing:{}, busy:null, pending:null, live:false, stopped:false,
   big:300*1024*1024};   /* over this a package is asked about once (a test lowers it) */
 
@@ -41,13 +41,19 @@ function mkey(id,name){ return "cardbox/"+id+"/m/"+name; }
 /* ---------- loading ---------- */
 function load(){
   if(B.loading) return B.loading;
-  B.loading=B.refs.boxes.get().then(function(q){
-    B.boxes={};
-    q.docs.forEach(function(d){ var r=own(d.data()); if(r && r.gen) B.boxes[d.id]=r; });
+  B.loading=Promise.all([B.refs.boxes.get(), B.refs.pend.get()]).then(function(a){
+    B.boxes={}; B.pend={};
+    a[0].docs.forEach(function(d){ var r=own(d.data()); if(r && r.gen) B.boxes[d.id]=r; });
+    a[1].docs.forEach(function(d){ var r=own(d.data()); if(r && r.file && !B.boxes[d.id]) B.pend[d.id]=r; });
     B.loaded=true;
+    usage();
     return Promise.all(ids().map(countToday));
   }).then(function(){ if(B.live) render(); },function(){ B.loading=null; });
   return B.loading;
+}
+/* how much the pictures and sounds of every box take, for the shelf's last line */
+function usage(){
+  return P.imports.usage("cardbox/").then(function(u){ B.used=u; if(B.live && B.page==="shelf") render(); },function(){});
 }
 /* today's number for the shelf, from the progress documents alone (no notes): due cards, plus what is left of the 20 new */
 function countToday(id){
@@ -92,8 +98,9 @@ function render(){
   if(!root || !B.live) return;
   root.textContent=""; root.className="cb-page cbp-"+B.page;
   ({shelf:renderShelf, box:renderBox, card:renderCard, done:renderDone, menu:renderMenu, del:renderDel, big:renderBig,
-    import:renderImport, help:renderHelp})[B.page]();
-  LP.keepAwake(B.page==="card");
+    import:renderImport, help:renderHelp, pend:renderPend})[B.page]();
+  /* the screen stays on for a sitting and for an import: a locked phone stops the page, and an import with it */
+  LP.keepAwake(B.page==="card" || B.page==="import");
 }
 function title(text,small){
   var h=el("div","cb-title"); h.appendChild(el("b",null,text));
@@ -119,15 +126,21 @@ function renderShelf(){
     row(ul,LP.noEmoji(r.name),(n!=null ? tr("cardbox.todayn",{n:n})+" · " : "")+tr("cardbox.cardsn",{n:r.cards}),i===B.pick,function(){ B.pick=i; enter(id); });
   });
   row(ul,tr("cardbox.import"),".apkg",B.pick===list.length,function(){ B.pick=list.length; pickFile(); });
+  /* imports that stopped halfway (the page was left or killed): what they stored is kept, to go on or to throw away */
+  Object.keys(B.pend).forEach(function(id){
+    var r=B.pend[id];
+    row(ul,tr("cardbox.pending",{file:r.file}),r.size ? mb(r.size) : null,false,function(){ B.pendId=id; setPage("pend"); });
+  });
   root.appendChild(ul);
   if(!list.length) root.appendChild(el("p","hint cb-note",tr("cardbox.emptyhint")));
+  if(B.used && B.used.bytes) root.appendChild(el("p","hint cb-note",tr("cardbox.used",{n:B.used.count, size:mb(B.used.bytes)})));
   softkeys({select:{label:tr("cardbox.sk.help"), fn:function(){ setPage("help"); }}, start:{label:tr("cardbox.sk.import"), fn:pickFile},
     a:{label:tr("cardbox.sk.open"), fn:function(){ var l=ids(); if(B.pick<l.length) enter(l[B.pick]); else pickFile(); }}});
 }
 function enter(id){
   if(B.busy) return;
   sfx("tap");
-  B.cur=null; B.mpick=0;
+  dropUrls(); B.cur=null; B.mpick=0;
   openBox(id).then(function(c){ B.cur=c; setPage("box"); },function(){ toast(tr("cardbox.openfail")); sfx("err"); });
 }
 
@@ -387,7 +400,7 @@ function sweep(){
         if(!rec || rec.gen!==p[2]) P.files.del(k).then(null,function(){});
       });
       var gone={};
-      r[1].forEach(function(k){ var id=k.split("/")[1]; if(!B.boxes[id] && !B.importing[id]) gone[id]=true; });
+      r[1].forEach(function(k){ var id=k.split("/")[1]; if(!B.boxes[id] && !B.pend[id] && !B.importing[id]) gone[id]=true; });
       return Promise.all(Object.keys(gone).map(function(id){ return P.imports.delPrefix("cardbox/"+id+"/"); }));
     });
   }).then(null,function(){});
@@ -454,9 +467,15 @@ function run(file){
         var sets={};
         list.forEach(function(k,i){ notesOf[k]=all[i]; sets[k]=all[i].map(function(n){ return n.g; }); });
         var m=CB.match(sets,r.deck.notes.map(function(n){ return n.g; }));
-        if(m){ id=m; isNew=false; old=notesOf[m]; } else id=uid();
+        if(m){ id=m; isNew=false; old=notesOf[m]; B.importing[id]=true; return P.imports.keys("cardbox/"+id+"/m/"); }
+        /* a new box: an import of the same file that stopped halfway goes on where it stopped (its media are kept) */
+        Object.keys(B.pend).forEach(function(k){ if(!id && B.pend[k].file===file.name && B.pend[k].size===file.size) id=k; });
+        id=id||uid();
         B.importing[id]=true;
-        return P.imports.keys("cardbox/"+id+"/m/");
+        var mark={file:file.name, size:file.size, started:(B.pend[id] && B.pend[id].started)||Date.now()};
+        B.pend[id]=mark;
+        /* written before any media: the media of a stopped import stay listed (and can be thrown away) instead of hidden */
+        return B.refs.pend.doc(id).set(mark).then(function(){ return P.imports.keys("cardbox/"+id+"/m/"); });
       }).then(function(ks){ var pre=mkey(id,""); ks.forEach(function(k){ have[k.slice(pre.length)]=true; }); });
     },
     wantMedia:function(item){ return !have[item.name]; },
@@ -480,6 +499,8 @@ function run(file){
     }).then(function(rec){
       var oldGen=isNew ? null : B.boxes[id].gen;
       B.boxes[id]=rec; delete B.importing[id];
+      if(B.pend[id]){ delete B.pend[id]; B.refs.pend.doc(id).delete().then(null,function(){}); }
+      usage();
       if(oldGen) dropParts(id,gen);
       var name=LP.noEmoji(rec.name);
       if(isNew) toast(tr("cardbox.imported",{name:name, n:rec.cards}),4000);
@@ -490,12 +511,21 @@ function run(file){
       return countToday(id).then(function(){ if(B.live) enter(id); else B.page="shelf"; });
     });
   }).catch(function(e){
-    var code=e && e.code, mine=id;
-    if(mine){ delete B.importing[mine]; if(isNew) dropParts(mine,null); else dropParts(mine,B.boxes[mine] && B.boxes[mine].gen); }
-    B.busy=null;
+    var code=e && e.code, mine=id, bad=/^(newer|notanki|empty|zip64|badzip|badapkg|badsqlite|nozstd)$/.test(code||"");
+    if(mine){
+      delete B.importing[mine];
+      if(!isNew) dropParts(mine,B.boxes[mine] && B.boxes[mine].gen);
+      /* a broken package is thrown away whole; anything else (the page left, a full phone) keeps the media stored so far,
+         and choosing the same file again goes on from there */
+      else if(bad){ delete B.pend[mine]; B.refs.pend.doc(mine).delete().then(null,function(){}); dropParts(mine,null); }
+      else dropParts(mine,"-");
+    }
+    B.busy=null; usage();
+    var left=isNew && mine && !bad && B.pend[mine];
     var msg=code==="quota_exceeded" || (e && e.name==="QuotaExceededError") ? tr("cardbox.full")
       : code==="newer" ? tr("cardbox.newer") : code==="notanki" ? tr("cardbox.notdeck") : code==="empty" ? tr("cardbox.empty")
       : code==="zip64" ? tr("cardbox.zip64") : tr("cardbox.importfail",{msg:String((e&&e.message)||code||e).slice(0,80)});
+    if(left) msg+=" "+tr("cardbox.resume");
     toast(msg,6000); sfx("err");
     if(B.live) setPage(B.cur ? "box" : "shelf"); else B.page="shelf";
   });
@@ -515,6 +545,21 @@ function writeBox(id,gen,deck,media,file,isNew){
   });
 }
 
+/* ---------- an import that stopped halfway ---------- */
+function renderPend(){
+  var r=B.pend[B.pendId]; if(!r){ setPage("shelf"); return; }
+  title(tr("cardbox.pendtitle"));
+  root.appendChild(el("p","cb-ask",tr("cardbox.pendask",{file:r.file, size:mb(r.size||0)})));
+  softkeys({b:{label:tr("cardbox.sk.back"), fn:function(){ setPage("shelf"); }}, start:{label:tr("cardbox.sk.delete"), fn:dropPending},
+    a:{label:tr("cardbox.sk.goon"), fn:pickFile}});
+}
+function dropPending(){
+  var id=B.pendId; if(!id || B.busy) return;
+  delete B.pend[id];
+  B.refs.pend.doc(id).delete().then(function(){ return dropParts(id,null); }).then(function(){ toast(tr("cardbox.pendgone")); sfx("ok"); usage(); },function(){ toast(tr("cardbox.delfail")); sfx("err"); });
+  setPage("shelf");
+}
+
 /* ---------- help ---------- */
 function renderHelp(){
   title(tr("cardbox.sk.help"));
@@ -524,7 +569,7 @@ function renderHelp(){
   softkeys({b:{label:tr("cardbox.sk.back"), fn:function(){ setPage(B.cur ? "box" : "shelf"); }}});
 }
 
-/* ---------- keys: A confirms, B goes back, START the screen's extra action, SELECT the guide / the sound ---------- */
+/* ---------- keys (on release, see below): A confirms, B goes back, START the screen's extra action, SELECT the guide / the sound ---------- */
 function key(b){
   var p=B.page, n;
   if(p==="shelf"){
@@ -551,10 +596,12 @@ function key(b){
   } else if(p==="del"){ if(b==="a") delBox(); else if(b==="b") back(); }
   else if(p==="done"){ if(b==="a"||b==="b") back(); }
   else if(p==="big"){ if(b==="a"){ var f=B.pending; B.pending=null; run(f); } else if(b==="b"){ B.pending=null; setPage(B.back||"shelf"); } }
+  else if(p==="pend"){ if(b==="a") pickFile(); else if(b==="start") dropPending(); else if(b==="b") setPage("shelf"); }
   else if(p==="help"){ if(b==="b"||b==="a") setPage(B.cur ? "box" : "shelf"); }
 }
 if(window.LOPDA_DEBUG) window.LOPDA_DEBUG.cardbox={B:B, AU:AU, sweep:sweep};
-LP.padRoute("cardbox",function(b,down){ if($("v-cardbox").hidden) return false; if(down) key(b); return true; });
+/* on the release, as the dictionary's A: iOS opens the file picker and lets a sound start only there */
+LP.padRoute("cardbox",function(b,down){ if($("v-cardbox").hidden) return false; if(!down) key(b); return true; });
 
 /* ---------- home icon: a card box, its lid open, cards standing in it ---------- */
 var ICON=["................","................","...0000000000...","...0333333330...","..003333333300..","..033033033030..","..030030030030..","..0000000000000.","..0222222222220.","..0233333333320.","..0232222222320.","..0233333333320.","..0222222222220.","..0000000000000.","................","................"];
@@ -574,7 +621,8 @@ LP.builtin({id:"cardbox", label:"app.cardbox", icon:function(){ return ICON; }, 
   claim:function(who){ if(who!=="cardbox") stopSound(); },
   restore:function(){ B.stopped=true; stopSound(); },
   ready:function(){
-    B.refs={boxes:LP.S.db.doc("data/users/local/cardbox").collection("boxes")};
+    var base=LP.S.db.doc("data/users/local/cardbox");
+    B.refs={boxes:base.collection("boxes"), pend:base.collection("pending")};
     load().then(sweep);
   }});
 })();
