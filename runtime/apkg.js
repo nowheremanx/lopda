@@ -197,6 +197,8 @@
       res.media = list.map(function (m) { return { name: m.name, zip: m.zip, type: mediaType(m.name) }; });
       res.media.forEach(function (item) {
         var e = by[item.zip];
+        /* the directory's size, known before (or without) reading it: a skipped file still counts in a box's total */
+        if (e) item.zsize = e.size;
         if (!e) item.missing = true;
         else if (!item.type) item.other = true;
         else if (opts.wantMedia && !opts.wantMedia(item)) item.skipped = true;
