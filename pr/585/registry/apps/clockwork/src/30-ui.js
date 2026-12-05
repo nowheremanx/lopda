@@ -8,7 +8,7 @@
   var CW = window.CW = window.CW || {};
   CW.scenes = CW.scenes || {};
 
-  var W = 208, H = 240, PY = 24, HUD_H = 22, BAR_Y = 216, TS = 16;
+  var W = 208, H = 240, PY = 24, PLAY_H = 192, HUD_H = 22, BAR_Y = 216, TS = 16;
   var TOWER_IDS = ["gear", "steam", "pendulum", "bolt"];
   var DEFAULT_SLOT = 21;   /* [2, 9]: by the door at the bottom left, on the first stretch of road */
   function guardText() { return t("这一波会重新开始", "This wave would start over"); }
@@ -130,7 +130,13 @@
     var r2 = radius * radius, best = -1, bd = 1e9;
     for (var i = 0; i < SLOTS.length; i++) {
       var p = slotPoint(i), d = (p.x - px) * (p.x - px) + (p.y - py) * (p.y - py);
-      if (d <= r2 && d < bd) { bd = d; best = i; }
+      var hit = d <= r2;
+      /* a built tower is a big target: its base AND the machine above it open the panel */
+      if (!hit && towerAt(i)) {
+        var left = p.x - 13, right = p.x + 13, top = p.y - 31, bottom = p.y + 5;
+        hit = px >= left && px <= right && py >= top && py <= bottom;
+      }
+      if (hit && d < bd) { bd = d; best = i; }
     }
     return best;
   }
@@ -166,7 +172,7 @@
   /* ---------------- the play scene's own state ---------------- */
   var play = {
     state: null, sel: 0, overlay: null, speed: 1,
-    banner: null, hintT: 0, notice: null, noticeT: 0, toast: null, toastT: 0,
+    banner: null, brief: null, hintT: 0, notice: null, noticeT: 0, toast: null, toastT: 0,
     resultSent: false, hitStop: 0, slowT: 0, slowFlip: 0, waveStartAt: 0,
     bossShakeT: 0, cannonShakeT: 0, crackT: 0, time: 0
   };
@@ -183,6 +189,35 @@
       var e = play.state.enemies[i];
       if (!e.dead && cfg.enemies[e.id] && cfg.enemies[e.id].boss) return e;
     }
+    return null;
+  }
+
+  /* the short story/hint at a wave where something new arrives; the sim holds while it is open */
+  function waveBrief(no) {
+    if (no === 3) return { title: t("第 3 波 · 新设备", "Wave 3 · New gear"), lines: [
+      t("钟摆先减速。铁皮兵有甲，弩箭要到第六波。", "Swing slows first. Tin is armoured; the bolt comes at wave 6."),
+      t("把钟摆放在转角。", "Put it on a corner.")
+    ] };
+    if (no === 5) return { title: t("第 5 波 · 第一声钟", "Wave 5 · The first bell"), lines: [
+      t("铜铃巨像会摇铃，让附近的塔停摆。", "The Bell Colossus rings: nearby towers stop."),
+      t("离它远一点，或用弩箭先点掉它。", "Keep your machines clear, or bolt it down early.")
+    ] };
+    if (no === 6) return { title: t("第 6 波 · 新设备", "Wave 6 · New gear"), lines: [
+      t("弩箭直线穿透，克铁皮。", "The bolt pierces a line; it bites armour."),
+      t("双子兵死后会分裂。", "Twins split when they die.")
+    ] };
+    if (no === 9) return { title: t("第 9 波 · 上油工", "Wave 9 · Oilers"), lines: [
+      t("上油工给周围的敌人回血。", "Oilers heal the enemies around them."),
+      t("先打上油工，再打铁皮。", "Kill the oilers before the tin.")
+    ] };
+    if (no === 10) return { title: t("第 10 波 · 第二座巨像", "Wave 10 · The gear colossus"), lines: [
+      t("齿轮巨像砸地，塔会停火；它还会召兵。", "The Gear Colossus slams; towers stop and it calls soldiers."),
+      t("把爆发留给它。", "Save your burst for it.")
+    ] };
+    if (no === 15) return { title: t("第 15 波 · 时针", "Wave 15 · The hour hand"), lines: [
+      t("最后一座钟。时针横扫，把塔拨停。", "The last clock. The Hour Hand sweeps towers still."),
+      t("它越快，越不能让它靠近钟面。", "The faster it gets, the less you can let it reach the face.")
+    ] };
     return null;
   }
 
@@ -279,7 +314,7 @@
   }
 
   function toggleSpeed() {
-    play.speed = play.speed === 1 ? 2 : 1;
+    play.speed = play.speed === 1 ? 2 : play.speed === 2 ? 3 : 1;
     if (api) { api.settings.speed = play.speed; api.writeSave(); }
     CW.sfx("ui");
   }
@@ -315,6 +350,8 @@
         if (ev.wave === 3) play.banner.sub = t("新：钟摆", "new: Swing");
         if (ev.wave === 6) play.banner.sub = t("新：弩箭", "new: bolt");
         CW.music(ev.boss ? "hour" : "climb");
+        var br = waveBrief(ev.wave);
+        if (br) play.brief = br;
         CW.waveSnap = TD.snapshot(play.state);
         if (api) api.saveRun(CW.waveSnap);
         break;
@@ -472,9 +509,9 @@
     play.resultSent = false;
     play.hitStop = 0; play.slowT = 0; play.slowFlip = 0;
     play.bossShakeT = 0; play.cannonShakeT = 0; play.crackT = 0;
-    play.banner = null; play.toast = null; play.toastT = 0;
+    play.banner = null; play.brief = null; play.toast = null; play.toastT = 0;
     parts = []; coins = []; pulses = []; muzzles = [];
-    play.speed = api.settings.speed === 2 ? 2 : 1;
+    play.speed = api.settings.speed === 3 ? 3 : api.settings.speed === 2 ? 2 : 1;
     play.waveStartAt = st.time;
     CW.waveSnap = TD.snapshot(st);
     play.hintT = (st.stats.played < 2) ? 4.5 : 0;
@@ -489,6 +526,12 @@
   function playUpdate(dt) {
     if (!play.state || play.resultSent) return;
     var st = play.state;
+    if (play.brief) {
+      if (game.pressed("a") || game.pressed("start") || game.pressed("b") || worldTap()) {
+        play.brief = null; CW.sfx("ui");
+      }
+      return;
+    }
     play.time += dt;
     if (play.hintT > 0) play.hintT -= dt;
     if (play.noticeT > 0) play.noticeT -= dt;
@@ -511,11 +554,12 @@
       doStep = play.slowFlip === 0;
     }
     if (doStep) {
-      var n = (!play.slowT && play.speed === 2) ? 2 : 1;
+      var n = (!play.slowT && play.speed > 1) ? play.speed : 1;
       for (var i = 0; i < n; i++) {
         if (play.resultSent) break;
         stepOnce();
         if (!play.state) break;
+        if (play.brief) break;
         var ph = play.state.phase;
         if (ph === "won" || ph === "lost") break;
       }
@@ -706,6 +750,7 @@
 
     drawHUD(g);
     drawBar(g);
+    if (play.brief) { drawBrief(g); return; }
     if (play.hintT > 0 && !play.overlay && !(play.notice && play.noticeT > 0)) drawHint(g);
     if (play.notice && play.noticeT > 0) drawNotice(g);
     drawOverlay(g);
@@ -820,6 +865,20 @@
       g.text(values[i], r.x + r.w - 6, r.y + 10, { align: "right", color: on ? 0 : 3 });
     }
     g.text(t("A 确认   B 关闭", "A choose   B close"), 104, 182, { align: "center", color: 3 });
+  }
+  function drawBrief(g) {
+    var b = play.brief;
+    if (!b) return;
+    g.dither(0, 0, W, H, 0, 2);
+    g.window(10, 62, 188, 124);
+    g.text(b.title, 16, 70, { color: 0 });
+    var y = 88;
+    for (var i = 0; i < b.lines.length; i++) {
+      var lines = g.wrap(b.lines[i], 176);
+      for (var j = 0; j < lines.length; j++) { g.text(lines[j], 16, y, { color: 0 }); y += 14; }
+      y += 2;
+    }
+    g.text(t("A 开始   B 跳过", "A start   B skip"), 104, 172, { align: "center", color: 0 });
   }
   function drawBanner(g) {
     var b = play.banner;
@@ -965,7 +1024,7 @@
           t("空槽选卡；有塔可升级。", "Empty builds; towers upgrade or sell."),
           t("面板打开时暂停，关上继续。", "Panels pause; closing resumes."),
           t("START 提前开波换金币。", "START early pays gold."),
-          t("SELECT 倍速；返回键暂停。", "SELECT speed; back pauses."),
+          t("SELECT 倍速（×1/2/3）；返回键暂停。", "SELECT speed (×1/2/3); back pauses."),
           t("第五、十、十五波是 Boss。", "Waves 5, 10, 15 are bosses."),
           t("通关后开无尽：敌人越走越强。", "Clear once for Endless.")
         ]
@@ -1074,9 +1133,67 @@
     g.dither(0, 0, W, H, 0, 1);
   };
 
+
+  /* ---------------- the story before a new run ---------------- */
+  var storyPage = 0;
+  function storyPages() {
+    return [
+      { title: t("钟楼", "The Clock Tower"), lines: [
+        t("钟楼每晚要走一次时。走完，镇上的钟才会响。", "The tower is wound once a night. Only then do the town clocks run."),
+        t("你是守钟人。今晚，塔底的门开着。", "You are the keeper. Tonight the door at the foot of the tower stands open.")
+      ] },
+      { title: t("上发条的客人", "The Wind-up Guests"), lines: [
+        t("上发条的锡兵沿着楼梯上来，想拆走主发条。", "Wind-up soldiers climb the stair, coming for the mainspring."),
+        t("把齿轮、蒸汽、钟摆和弩箭摆上黄铜槽，别让它们碰到钟面。", "Set gears, steam, swing and bolts on the brass slots. Keep them from the clock.")
+      ] },
+      { title: t("十二格", "Twelve Ticks"), lines: [
+        t("钟面有十二格。漏一只灭一格，漏一个 Boss 灭三格。", "The clock has twelve ticks. A leak puts one out; a boss costs three."),
+        t("守住这一夜。", "Hold the night.")
+      ] }
+    ];
+  }
+  function storyEnd() { game.go("play"); }
+  function storyEnter() {
+    storyPage = 0;
+    CW.leave(api.toTitle, null);
+    CW.music("tick");
+  }
+  function storyUpdate() {
+    if (game.pressed("b") || game.pressed("select") || game.pressed("start")) { storyEnd(); return; }
+    if (game.pressed("a") || worldTap()) {
+      if (storyPage < storyPages().length - 1) { storyPage++; CW.sfx("ui"); }
+      else storyEnd();
+    }
+  }
+  function storyDraw(g) {
+    var pages = storyPages(), pg = pages[storyPage] || pages[0];
+    g.clear(0);
+    if (window.ART) {
+      try { g.sprite(ART.floor("floor"), 0, PY); } catch (e) {}
+    }
+    g.dither(0, PY, W, PLAY_H, 0, 2);
+    if (window.ART) {
+      try { ART.clock(g, { lives: 12 }, 0.08, {}); } catch (e) {}
+    }
+    g.rect(0, 0, W, 22, 0);
+    g.rect(0, 21, W, 1, 2);
+    g.text(pg.title, 5, 3, { color: 3 });
+    g.text((storyPage + 1) + "/" + pages.length, 202, 3, { align: "right", color: 3 });
+    g.window(4, 74, W - 8, 136);
+    var y = 82;
+    for (var i = 0; i < pg.lines.length; i++) {
+      var lines = g.wrap(pg.lines[i], W - 20);
+      for (var j = 0; j < lines.length; j++) { g.text(lines[j], 8, y, { color: 0 }); y += 14; }
+      y += 3;
+    }
+    g.rect(0, 214, W, 26, 0);
+    g.text(t("A 继续   B 跳过", "A next   B skip"), 104, 220, { align: "center", color: 3 });
+  }
+
   /* what the tests read without guessing at private variables */
   CW.playOverlay = function () { return play.overlay; };
   CW.playSel = function () { return play.sel; };
+  CW.playBrief = function () { return play.brief; };
 
   /* ---------------- install: make the scenes, once ---------------- */
   CW.install = function (a) {
@@ -1086,6 +1203,8 @@
     CW.confirm = function (text, yes, no, guardText, after) {
       return game.push("confirm", { text: text, yes: yes, no: no, guard: guardText || null, after: after || null });
     };
+    CW.startStory = function () { game.go("story"); };
+    CW.scenes.story = game.scene("story", { enter: storyEnter, update: storyUpdate, draw: storyDraw });
     CW.scenes.play = game.scene("play", { enter: playEnter, update: playUpdate, draw: drawPlay });
     CW.scenes.pause = game.scene("pause", { enter: pauseEnter, exit: pauseExit, update: pauseUpdate, draw: pauseDraw });
     CW.scenes.help = game.scene("help", { enter: helpEnter, exit: helpExit, update: helpUpdate, draw: helpDraw });

@@ -36,7 +36,7 @@
       if (v.unlocked && typeof v.unlocked === "object") save.unlocked.endless = !!v.unlocked.endless;
       save.helpSeen = !!v.helpSeen;
       if (v.settings && typeof v.settings === "object") {
-        save.settings.speed = v.settings.speed === 2 ? 2 : 1;
+        save.settings.speed = v.settings.speed === 3 ? 3 : v.settings.speed === 2 ? 2 : 1;
         save.settings.fx = v.settings.fx === "calm" ? "calm" : "full";
       }
       if (typeof p.setSchema === "function") p.setSchema(SAVE_V);
@@ -76,7 +76,7 @@
     /* a new run replaces whatever was on the card at once: closing before wave 1 must not continue the old one */
     save.run = CW.waveSnap;
     writeSave();
-    game.go("play");
+    if (!endless && CW.startStory) CW.startStory(); else game.go("play");
   }
   function continueRun() {
     var snap = save.run;
@@ -300,6 +300,7 @@
     scene: function () {
       var top = game.top();
       if (top === titleScene) return "title";
+      if (top === CW.scenes.story) return "story";
       if (top === CW.scenes.play) return "play";
       if (top === CW.scenes.pause) return "pause";
       if (top === CW.scenes.help) return "help";
