@@ -102,6 +102,9 @@ var drawn=null, tops={};
 function render(){
   if(!root || !B.live) return;
   if(drawn) tops[drawn]=root.scrollTop;
+  /* a selection or an entry belongs to the face being drawn over */
+  if(SEL.s) SEL.end();
+  closeDef(true);
   var keep=B.page===drawn || B.page==="box" || B.page==="shelf" ? tops[B.page]||0 : 0;
   if(B.page==="card" && drawn!=="card") keep=0;
   root.textContent=""; root.className="cb-page cbp-"+B.page;
@@ -262,10 +265,22 @@ function renderCard(){
   var face=el("div","cb-face"+(B.side==="a"?" back":""));
   face.innerHTML=f.html;   /* built by cardtext.js from scratch: only plain tags, no attributes but data-m numbers */
   dress(face,f.media,B.side==="a" ? faceOf(card,"q").media : []);
-  if(B.side==="q") face.onclick=function(e){ if(!e.target.closest("button")) flip(); };
+  touchFace(face);
   root.appendChild(face);
   preload(s);
-  var snd={label:tr("cardbox.sk.sound"), fn:replay, disabled:!f.media.some(function(m){ return m.sound && c.have[m.name]; })};
+  B.hasSound=f.media.some(function(m){ return m.sound && c.have[m.name]; });
+  cardKeys();
+}
+/* the card page's soft keys: a selection's own while there is one (as in the reader), else the card's */
+function cardKeys(){
+  if(SEL.s){
+    softkeys({select:{label:tr("sk.unit."+SEL.s.unit), fn:function(){ lookKey("select",true); lookKey("select",false); }},
+      start:{label:tr("sk.quote"), fn:function(){ lookKey("start",true); lookKey("start",false); }},
+      b:{label:tr("sk.cancel"), fn:function(){ lookKey("b",true); lookKey("b",false); }},
+      a:{label:tr("sk.lookup"), fn:function(){ lookKey("a",true); lookKey("a",false); }}});
+    return;
+  }
+  var snd={label:tr("cardbox.sk.sound"), fn:replay, disabled:!B.hasSound};
   if(B.side==="q") softkeys({select:snd, b:{label:tr("cardbox.sk.back"), fn:back}, a:{label:tr("cardbox.sk.flip"), fn:flip}});
   else softkeys({select:snd, start:{label:tr("cardbox.forgot"), fn:function(){ answer(false); }}, b:{label:tr("cardbox.sk.back"), fn:back},
     a:{label:tr("cardbox.knew"), fn:function(){ answer(true); }}});
@@ -308,6 +323,138 @@ function renderDone(){
   acts(left ? [{label:tr("cardbox.sk.more"), fn:more}, {label:tr("cardbox.sk.ok"), ghost:true, fn:back}] : [{label:tr("cardbox.sk.ok"), fn:back}]);
   softkeys(left ? {b:{label:tr("cardbox.sk.back"), fn:back}, a:{label:tr("cardbox.sk.more"), fn:more}}
     : {b:{label:tr("cardbox.sk.back"), fn:back}, a:{label:tr("cardbox.sk.ok"), fn:back}});
+}
+
+/* ---------- looking a word up on a card: runtime/textsel.js and LP.dict, as in the reader (decisions.md section 104) ----------
+   A long press on a word, or ▲ / ▼, starts a selection over the face's text; A (let go) opens the word in the lower
+   sheet through LP.dict (the built-in dictionary and every StarDict book imported in 词典, so other languages work once
+   their dictionary is there), and START there adds the headword to the word book the dictionary and the reader share.
+   The face is one block. Its text is the DOM's text with the sound keys, the missing-picture boxes and furigana
+   readings blanked to spaces of the same length (offsets still match the DOM), so the cursor never lands on them.
+   Nothing here is kept, and nothing about the card, its answer or the schedule changes. */
+var TS=window.LopdaTextSel, LINE=24, LOOK={def:null}, flipTap=false;
+function faceEl(){ return root && root.querySelector(".cb-face"); }
+function faceText(){
+  var e=faceEl(); if(!e) return "";
+  var w=document.createTreeWalker(e,NodeFilter.SHOW_TEXT), n, s="";
+  while((n=w.nextNode())) s+=n.parentNode.closest("button,.cb-missing,rt") ? n.data.replace(/[\s\S]/g," ") : n.data;
+  return s;
+}
+var SEL=TS.create({
+  root:faceEl,
+  el:function(){ return faceEl(); },
+  text:function(){ return faceText(); },
+  blocks:function(){ return faceEl() ? [0] : []; },
+  frame:function(){ var r=faceEl().getBoundingClientRect(); return {left:r.left, top:r.top}; },
+  edge:function(){ sfx("err"); },
+  moved:function(t){ reveal(t); },
+  changed:function(){ if(B.page==="card") cardKeys(); },
+  lookup:function(){ lookUp(); },
+  menuBox:function(){ return $("cb-selmenu"); },
+  quote:function(){ quoteSel(); },
+  done:function(){ endSel(); },
+  scroll:function(back){ var top=root.scrollTop; root.scrollTop=top+(back?-LINE:LINE); return root.scrollTop!==top; }
+});
+/* where the face starts inside the scrolling page */
+function faceTop(){ var f=faceEl(); return f ? f.getBoundingClientRect().top-root.getBoundingClientRect().top+root.scrollTop : 0; }
+function reveal(t){
+  var y=faceTop()+t.y, top=root.scrollTop, h=root.clientHeight;
+  if(y<top) root.scrollTop=y-8; else if(y+t.h>top+h) root.scrollTop=y+t.h-h+8;
+}
+/* a tap on the question side turns it over (on the click that follows, so that click cannot land on the back's sound
+   key); a long press selects the word under the finger; with a selection or an entry up, a tap only puts it away */
+function touchFace(face){
+  SEL.touch(face,{
+    down:function(e){ flipTap=false; if(e.target.closest && e.target.closest("button")) return false; },
+    canHold:function(){ return B.page==="card"; },
+    hold:function(x,y){
+      closeDef(true);
+      if(!SEL.select(x,y)){ SEL.end(); cardKeys(); toast(tr("cardbox.nowords")); }
+    },
+    up:function(e,g){
+      if(Math.abs(g.dx)>12 || Math.abs(g.dy)>12) return;
+      if(LOOK.def){ closeDef(); return; }
+      if(SEL.s){ endSel(); sfx("tap"); return; }
+      if(B.side==="q") flipTap=true;
+    }
+  });
+  face.addEventListener("click",function(e){ if(flipTap && !e.target.closest("button")){ flipTap=false; flip(); } });
+}
+/* ▲ / ▼: the cursor on the first word on screen */
+function enterSel(){
+  if(B.page!=="card" || !faceEl()) return;
+  SEL.start(false);
+  var t=SEL.s.toks;
+  if(!t.length){ SEL.end(); cardKeys(); sfx("err"); toast(tr("cardbox.nowords")); return; }
+  var top=root.scrollTop-faceTop();
+  for(var i=0;i<t.length;i++) if(t[i].y>=top-1){ SEL.s.cur=i; break; }
+  SEL.paint(); reveal(t[SEL.s.cur]); sfx("tap");
+}
+function endSel(){ SEL.end(); closeDef(true); if(B.page==="card") cardKeys(); }
+/* the keys while a selection or an entry is up; the entry's act on the release, so no release falls through to the card */
+function lookKey(b,down){
+  if(LOOK.def){
+    var pg=$("cb-def").querySelector(".dict-page");
+    if(down) return;
+    if(b==="a"||b==="b") closeDef();
+    else if(b==="start") toggleWord();
+    else if((b==="up"||b==="down") && pg) pg.scrollTop+=b==="up" ? -LINE : LINE;
+    return;
+  }
+  if(SEL.key(b,down)) return;
+  if(!down && b==="b"){ endSel(); sfx("tap"); }
+}
+function lookUp(){
+  var w=SEL.word(); if(!w) return;
+  if(!LP.dict){ toast(tr("reader.nodict")); return; }
+  var d={word:w, results:null};
+  LOOK.def=d; drawDef(); sfx("tap");
+  LP.dict.lookup(w).then(function(r){ if(LOOK.def===d){ d.results=r; drawDef(); } },
+    function(e){ if(LOOK.def===d){ d.results=[]; d.error=String((e && e.message)||e).slice(0,100); drawDef(); } });
+}
+/* the headword the book keeps: the entry's own word when the lookup went to a base form or a near match */
+function headOf(d){ var r=d.results; return r && r.length && r[0].how!=="exact" ? r[0].word : d.word; }
+function toggleWord(){
+  var d=LOOK.def; if(!d || !d.results || !d.results.length || !LP.dict) return;
+  LP.dict.toggleWord(headOf(d)); sfx("tap"); drawDef();
+}
+function closeDef(quiet){
+  var sh=$("cb-def"); if(!LOOK.def && sh.hidden) return;
+  LOOK.def=null; sh.hidden=true; sh.textContent="";
+  if(!quiet) sfx("tap");
+}
+/* the entry in the lower half, as in the reader: the dictionaries' names, their senses, START for the word book */
+function drawDef(){
+  var sh=$("cb-def"), d=LOOK.def; sh.textContent=""; sh.hidden=!d; if(!d) return;
+  var word=headOf(d), title=el("p","sheet-title"), page=el("div","dict-page"), keysEl=el("div");
+  title.appendChild(el("span",null,word));
+  sh.appendChild(title); sh.appendChild(page); sh.appendChild(keysEl);
+  if(!d.results) page.appendChild(document.createTextNode(tr("dict.loading")));
+  else if(!d.results.length) page.appendChild(document.createTextNode(d.error ? tr("dict.loadfail",{msg:d.error}) : tr("dict.notfound",{w:d.word})));
+  else {
+    if(d.results[0].how==="lemma") page.appendChild(document.createTextNode(tr("dict.lemma",{w:d.word, base:d.results[0].word})+"\n"));
+    if(d.results[0].how==="prefix") page.appendChild(document.createTextNode(tr("dict.notfound",{w:d.word})+" · "+tr("dict.near")+"\n"));
+    var last=null;
+    d.results.forEach(function(r){
+      var label=r.name+(r.word!==word ? " · "+r.word : "")+(r.head && r.head!==r.word ? " → "+r.head : "");
+      if(label!==last){ page.appendChild(el("b",null,label)); page.appendChild(document.createTextNode("\n")); last=label; }
+      page.appendChild(document.createTextNode(r.text+"\n"));
+    });
+  }
+  var has=d.results && d.results.length && LP.dict;
+  LP.softkeys(keysEl,{select:null,
+    start:has ? {label:tr(LP.dict.inBook(word) ? "sk.saved" : "sk.addword"), fn:toggleWord} : null,
+    b:{label:tr("sk.back"), fn:function(){ closeDef(); }},
+    a:{label:tr("sk.back"), fn:function(){ closeDef(); }}});
+}
+/* 摘抄 (START's menu): the selection into the note 《卡片盒》 under the box's name; the clipboard is 复制's job */
+function quoteSel(){
+  var text=SEL.text().replace(/[ \t]+/g," ").trim(); if(!text) return;
+  var name=tr("cardbox.notename"), c=B.cur;
+  if(!LP.notes){ toast(tr("sel.quotefail",{msg:"notes"})); return; }
+  LP.notes.append(name,name+" "+LP.noEmoji(c ? c.rec.name : "")+"\n「"+text+"」").then(function(){
+    endSel(); toast(tr("sel.quoted")); sfx("ok");
+  },function(e){ toast(tr("sel.quotefail",{msg:String((e && e.message)||e).slice(0,100)})); sfx("err"); });
 }
 
 /* ---------- pictures and sounds ---------- */
@@ -681,7 +828,8 @@ function key_(b){
     else if(b==="b") back();
     else if(b==="start"){ B.mpick=0; setPage("menu"); }
   } else if(p==="card"){
-    if(b==="b") back();
+    if(b==="up"||b==="down") enterSel();
+    else if(b==="b") back();
     else if(b==="select") replay();
     else if(B.side==="q"){ if(b==="a") flip(); }
     else if(b==="a"||b==="right") answer(true);
@@ -696,9 +844,14 @@ function key_(b){
   else if(p==="pend"){ if(b==="a") pickFile(); else if(b==="start") dropPending(); else if(b==="b") setPage("shelf"); }
   else if(p==="help"){ if(b==="b"||b==="a") setPage(B.cur ? "box" : "shelf"); }
 }
-if(window.LOPDA_DEBUG) window.LOPDA_DEBUG.cardbox={B:B, AU:AU, sweep:sweep};
+if(window.LOPDA_DEBUG) window.LOPDA_DEBUG.cardbox={B:B, AU:AU, sweep:sweep, SEL:SEL, LOOK:LOOK};
 /* on the release, as the dictionary's A: iOS opens the file picker and lets a sound start only there */
-LP.padRoute("cardbox",function(b,down){ if($("v-cardbox").hidden) return false; if(!down) key(b); return true; });
+LP.padRoute("cardbox",function(b,down){
+  if($("v-cardbox").hidden) return false;
+  /* a selection takes the press too (A held extends it); everything else acts on the release */
+  if(B.page==="card" && (SEL.s || LOOK.def)) lookKey(b,down); else if(!down) key(b);
+  return true;
+});
 
 /* while a card is up, HOME leaves only when held (core.js holdToLeave), as in a guarded app: a thumb on its way to 记得
    costs nothing. Every answer is already saved; what a brush of HOME would lose is the sitting itself. */
@@ -718,7 +871,7 @@ LP.builtin({id:"cardbox", label:"app.cardbox", icon:function(){ return ICON; }, 
     render();
     if(B.refs) load().then(function(){ return Promise.all(ids().map(countToday)); }).then(function(){ if(B.live && B.page==="shelf") render(); });
   },
-  leave:function(){ if(!B.live) return; B.live=false; stopSound(); LP.keepAwake(false); },
+  leave:function(){ if(!B.live) return; B.live=false; stopSound(); if(SEL.s) SEL.end(); closeDef(true); LP.keepAwake(false); },
   lang:function(){ if(B.live) render(); },
   pause:function(){ stopSound(); },
   claim:function(who){ if(who!=="cardbox") stopSound(); },
