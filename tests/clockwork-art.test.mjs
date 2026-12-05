@@ -30,7 +30,7 @@ const PLAN = {
     bolt: { art: "bolt", levels: [1, 2, 3] }
   },
   enemies: {
-    soldier: { art: "soldier" }, spring: { art: "spring" }, tin: { art: "tin" },
+    soldier: { art: "soldier" }, spring: { art: "spring" }, sparrow: { art: "sparrow" }, tin: { art: "tin" },
     twin: { art: "twin" }, twinling: { art: "twinling" }, oiler: { art: "oiler" },
     boss1: { art: "boss1" }, boss2: { art: "boss2" }, boss3: { art: "boss3" }
   }
@@ -112,6 +112,12 @@ test("the art pack covers every configured key", () => {
     assert.ok(ART.enemies[kind], "enemy art " + kind);
     assert.ok(ART.enemies[kind].frames.length >= 1, kind + " has at least one frame");
   });
+  assert.equal(ART.enemies.sparrow.frames.length, 2, "sparrow has two wing frames");
+  assert.deepEqual(
+    { w: ART.enemies.sparrow.frames[0][0].length, h: ART.enemies.sparrow.frames[0].length },
+    { w: 12, h: 9 },
+    "sparrow is about 12x9"
+  );
 
   Object.keys(CONFIG.maps || {}).forEach((id) => {
     const key = (CONFIG.maps[id] && CONFIG.maps[id].art) || id;
