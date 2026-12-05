@@ -1,4 +1,4 @@
-// japanese-travel: the pure play state machine and drill builder on the trial course (units 0 and 4), the izakaya
+// japanese-travel: the pure play state machine and drill builder on the course (units 0 to 6), the izakaya
 // bill in yen (300 + 550 + 600 + 400 = 1,850), the menu's notebook keys, the UI's words in both languages, and the
 // gloss that follows PAD.lang (profile ja: target ja, gloss "ui", reading ro). No browser: sdk/lo-learn.js,
 // sdk/lo-course.js, src/course-data.js, src/trip.js and the scene files run in node:vm.
@@ -47,7 +47,7 @@ function appCall() {
   const profiles = ctx.LoCourse.profiles;
   let captured = null;
   ctx.LoCourse = { profiles, app: (opts) => { captured = opts; } };
-  vm.runInContext(read(APP, "src", "ja16.js"), ctx, { filename: "ja16.js" });
+  vm.runInContext(read(APP, "src", "ja12.js"), ctx, { filename: "ja12.js" });
   vm.runInContext(SRC.app, ctx, { filename: "app.js" });
   return { captured, ctx };
 }
@@ -62,16 +62,54 @@ const actOf = (lesson) => Scenes[lesson.scene].acts;
 
 /* ---------- the course ---------- */
 
-test("course: the trial's two units, each lesson in its own scene", () => {
-  assert.deepEqual(COURSE.units.map((u) => u.unit), [0, 4], "unit 0 and unit 4, the trial");
-  assert.deepEqual(COURSE.units.map((u) => u.lessons), [["u0-1", "u0-2", "u0-3"], ["u4-1", "u4-2", "u4-3"]]);
+test("course: the whole trip, unit 0 to unit 6, each lesson in its own scene", () => {
+  assert.deepEqual(COURSE.units.map((u) => u.unit), [0, 1, 2, 3, 4, 5, 6], "every unit of the trip");
+  assert.deepEqual(COURSE.units.map((u) => u.lessons), [["u0-1", "u0-2", "u0-3"], ["u1-1", "u1-2", "u1-3"], ["u2-1", "u2-2", "u2-3"], ["u3-1", "u3-2", "u3-3"], ["u4-1", "u4-2", "u4-3"], ["u5-1", "u5-2", "u5-3"], ["u6-1", "u6-2", "u6-3"]]);
   const scenes = {
-    "u0-1": "shrine", "u0-2": "taiyaki", "u0-3": "crossing",
-    "u4-1": "konbini", "u4-2": "ramen", "u4-3": "izakaya"
+    "u0-1": "shrine",
+    "u0-2": "taiyaki",
+    "u0-3": "crossing",
+    "u1-1": "immigration",
+    "u1-2": "icwindow",
+    "u1-3": "taxi",
+    "u2-1": "platform",
+    "u2-2": "kaminarimon",
+    "u2-3": "shinkansen",
+    "u3-1": "hotel",
+    "u3-2": "frontdesk",
+    "u3-3": "ryokan",
+    "u4-1": "konbini",
+    "u4-2": "ramen",
+    "u4-3": "izakaya",
+    "u5-1": "drugstore",
+    "u5-2": "souvenir",
+    "u5-3": "clothes",
+    "u6-1": "hall",
+    "u6-2": "pharmacy",
+    "u6-3": "koban"
   };
   const titles = {
-    "u0-1": "你好、谢谢、不好意思", "u0-2": "数字和价钱", "u0-3": "救命十句",
-    "u4-1": "便利店", "u4-2": "拉面店", "u4-3": "居酒屋点菜和买单"
+    "u0-1": "你好、谢谢、不好意思",
+    "u0-2": "数字和价钱",
+    "u0-3": "救命十句",
+    "u1-1": "入境",
+    "u1-2": "买 IC 卡，问去浅草的车",
+    "u1-3": "出租车去酒店",
+    "u2-1": "地铁换乘",
+    "u2-2": "问路去浅草寺",
+    "u2-3": "新干线去京都",
+    "u3-1": "入住",
+    "u3-2": "前台：Wi-Fi、寄存行李",
+    "u3-3": "日式旅馆和温泉",
+    "u4-1": "便利店",
+    "u4-2": "拉面店",
+    "u4-3": "居酒屋点菜和买单",
+    "u5-1": "药妆店退税",
+    "u5-2": "纪念品，包成礼物",
+    "u5-3": "试穿、换尺码",
+    "u6-1": "神社参拜和拍照",
+    "u6-2": "药店：头疼",
+    "u6-3": "丢了钱包，去派出所"
   };
   assert.deepEqual(LESSONS.map((l) => l.id).sort(), Object.keys(scenes).sort(), "every lesson is named here");
   for (const l of LESSONS) {
@@ -374,7 +412,7 @@ test("app: the call names a Japanese course, the save key, the whole trip and no
   assert.equal(captured.testHook, "__jt", "the e2e and course-fit read window.__jt");
   assert.equal(captured.profile.target, "ja", "the learned language is Japanese");
   assert.equal(captured.profile.gloss, "ui", "both glosses, shown in the reader's language");
-  assert.equal(captured.big && captured.big.cell, 16, "the 16-dot Japanese letters of src/ja16.js (lopix12 lacks 焼, 鳥, 計, ー)");
+  assert.equal(captured.big && captured.big.cell, 13, "the Japanese letters of src/ja12.js, at lopix12's cell (lopix12 lacks 焼, 鳥, 計, ー)");
   assert.equal(captured.profile.reading, "ro", "the reading row is romaji");
   assert.deepEqual(plain(captured.course).lessons.map((l) => l.id), LESSONS.map((l) => l.id), "the course data");
   assert.ok(captured.ext && captured.ext.receipt && !captured.ext.drills, "the hooks come from src/trip.js, no tone drills");
@@ -429,16 +467,16 @@ test("gloss: the explanation, the teach cards' hooks and the fit follow PAD.lang
   assert.equal(ec.hook, "kon-NEE-chee");
 });
 
-test("letters: every kana and kanji the course writes is in lopix12 or the app's 16-dot font (src/ja16.js)", () => {
+test("letters: every kana and kanji the course writes is in lopix12 or the app's own letters (src/ja12.js)", () => {
   /* lopix12 is a Simplified Chinese font: a Japanese letter it lacks was a blank on the 331 x 359 stage, where a
-     line is drawn from bitmaps. tools/kana16.mjs --app=japanese-travel writes ja16.js from the same files. */
+     line is drawn from bitmaps. tools/kana16.mjs --app=japanese-travel writes ja12.js from the same files. */
   const lopix = JSON.parse(read("sdk", "fonts", "lopix12.json")).glyphs;
   const ctx = vm.createContext({});
-  vm.runInContext(read(APP, "src", "ja16.js").replace("var Ja16", "this.Ja16"), ctx);
-  const big = ctx.Ja16.glyphs;
+  vm.runInContext(read(APP, "src", "ja12.js").replace("var Ja12", "this.Ja12"), ctx);
+  const big = ctx.Ja12.glyphs;
   let text = "";
   for (const sub of ["course", "src"]) {
-    for (const f of readdirSync(join(ROOT, APP, sub)).sort()) if (f !== "ja16.js" && /\.(json|js)$/.test(f)) text += read(APP, sub, f);
+    for (const f of readdirSync(join(ROOT, APP, sub)).sort()) if (f !== "ja12.js" && /\.(json|js)$/.test(f)) text += read(APP, sub, f);
   }
   const missing = new Set();
   for (const ch of text) if (/[ぁ-ヾ一-鿿々]/.test(ch) && !big[ch] && !lopix[ch]) missing.add(ch);

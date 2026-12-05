@@ -52,8 +52,8 @@ it loads), and accepts only released copies (`sdk/lo-course.versions.json`).
 ```
 
 `opts.testHook` names the window object the e2e tests read (`"__et"` in english-travel).
-`opts.big` (0.5.0, optional) is a second bitmap font, `{cell: 16, glyphs}`, handed to lo-learn's `ui.create` as its `opts.big`:
-a line holding one of its letters is typed in the phone's font at every size. japanese-travel passes `Ja16` (src/ja16.js,
+`opts.big` (0.5.0, optional) is a second bitmap font, `{cell, glyphs}`, handed to lo-learn's `ui.create` as its `opts.big`:
+a line holding one of its letters is typed in the phone's font at every size. japanese-travel passes `Ja12` (src/ja12.js, at lopix12's 13-row cell,
 `node tools/kana16.mjs --app=japanese-travel`), the letters lopix12 lacks (ー, 焼, 鳥, 計), which were blank on the smallest stage.
 
 ## The profile
