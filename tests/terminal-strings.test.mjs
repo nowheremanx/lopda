@@ -61,6 +61,14 @@ const REQUIRED = [
   "term.err.option",
   "term.err.json",
   "term.err.jsonpath",
+  "term.syntax.newline",
+  "term.syntax.squote",
+  "term.syntax.dquote",
+  "term.syntax.escape",
+  "term.syntax.empty",
+  "term.syntax.redirect",
+  "term.syntax.redirectpipe",
+  "term.syntax.separator",
   "term.hold.leave",
   "term.cmd.system.summary",
   "term.cmd.apps.summary",
@@ -284,4 +292,20 @@ test("the M5 save messages and errors carry exactly their placeholders", () => {
       assert.deepEqual(vars(zh.STR[lang][key]), [], lang + " " + key + " has no placeholders");
     }
   }
+});
+
+test("the M8 syntax keys are translated in both languages with no placeholders", () => {
+  const keys = ["term.syntax.newline", "term.syntax.squote", "term.syntax.dquote", "term.syntax.escape",
+    "term.syntax.empty", "term.syntax.redirect", "term.syntax.redirectpipe", "term.syntax.separator"];
+  for (const key of keys) {
+    for (const lang of ["zh", "en"]) {
+      const value = zh.STR[lang][key];
+      assert.equal(typeof value, "string", lang + " " + key);
+      assert.ok(value.length > 0, lang + " " + key + " is empty");
+      assert.notEqual(value, key, lang + " " + key + " is translated");
+      assert.ok(!EMOJI.test(value), lang + " " + key + " has emoji");
+      assert.deepEqual(vars(value), [], lang + " " + key + " has no placeholders");
+    }
+  }
+  assert.notDeepEqual(keys.map((k) => zh.STR.zh[k]), keys.map((k) => zh.STR.en[k]), "the two languages differ");
 });

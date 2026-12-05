@@ -5,7 +5,7 @@ Built-in programs plus a community app store of small sandboxed HTML apps.
 Owner: Haowei Wu. Repo: https://github.com/nowheremanx/lopda.
 Design history and open questions: `docs/decisions.md`. Read it before changing behaviour.
 Design drafts for work not yet merged: `docs/design/` (current: `terminal.md`, the built-in command environment
-and its virtual filesystem, with `terminal-progress.md` as its project ledger (M0-M4 merged, M5 native system/apps/saves review approved, PR for owner testing);
+and its virtual filesystem, with `terminal-progress.md` as its project ledger (M0-M5 merged, M8 polish review approved, PR for owner testing);
 `home-api.md`, the home tile API;
 `imported-files.md`, re-importable large files in their own store `LopdaPlatform.imports` and an optional, chunked backup (built in 1.14.0, decisions.md section 100);
 `pet-room.md`, the pet's scene objects, spots and slots; `pet-souvenir-state.md`, the souvenir state hook
