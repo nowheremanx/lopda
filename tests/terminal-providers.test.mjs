@@ -111,6 +111,7 @@ function deps(over) {
     doc: function () {
       return {
         get: function () {
+          if (over.settingsMissing) return Promise.resolve({ exists: false });
           return Promise.resolve({ exists: true, data: function () { return Object.assign({}, settings); } });
         },
       };
@@ -345,6 +346,31 @@ test("/users/preferences.json projects the settings document and stays read-only
   await rejects(() => vfs.write("/users/preferences.json", { kind: "json", value: { lang: "zh" } }), "EACCES", "write the settings projection");
   const again = jsonOf(await vfs.read("/users/preferences.json"), "preferences again");
   assert.deepEqual(again, plain(prefs), "the settings document did not change");
+});
+
+test("/users/preferences.json answers with the effective defaults on a fresh device", async () => {
+  const ctx = load(NAV);
+  /* no settings document yet, as on a device that has never written one */
+  const { vfs } = mount(ctx, deps({ settingsMissing: true }));
+
+  const prefs = jsonOf(await vfs.read("/users/preferences.json"), "preferences");
+  assert.deepEqual(prefs, { sound: true, volume: 2, ui: true, lang: "en", homeTipDismissed: false },
+    "an absent settings document reads as the effective defaults, not ENOENT");
+  assert.deepEqual(Object.keys(prefs).sort(), ["homeTipDismissed", "lang", "sound", "ui", "volume"],
+    "exactly the five preferences");
+  assert.equal("marker" in prefs, false, "no unknown field appears in the defaults");
+
+  await rejects(() => vfs.write("/users/preferences.json", { kind: "json", value: { lang: "zh" } }), "EACCES",
+    "preferences are read-only on a fresh device too");
+});
+
+test("/users/preferences.json fills only the missing fields from the defaults", async () => {
+  const ctx = load(NAV);
+  const { vfs } = mount(ctx, deps({ settings: { volume: 3 } }));
+
+  const prefs = jsonOf(await vfs.read("/users/preferences.json"), "preferences");
+  assert.deepEqual(prefs, { sound: true, volume: 3, ui: true, lang: "en", homeTipDismissed: false },
+    "the stored value wins, the rest fall back to the defaults");
 });
 
 test("every native mount refuses a write with EACCES and nothing is created", async () => {
