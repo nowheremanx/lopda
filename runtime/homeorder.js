@@ -16,9 +16,10 @@
 
 var FORMAT=1;
 /* three to a row on the smallest screen: notes, calendar, pet / camera, darkroom, reader / dictionary, tuner, Tape4 /
-   cartridge, radio, scripts / store, settings, calculator; then paint and the apps the player installed */
+   cartridge, radio, scripts / store, terminal, card box / settings, calculator, paint; then the apps the player installed.
+   A phone that already has an order gets a new built-in at the end, as any later one (decisions.md section 71) */
 var DEFAULT=["b:notes","b:calendar","b:pet","b:camera","b:darkroom","b:reader","b:dict","b:tuner","b:studio",
-             "b:cart","b:radio","b:scripts","b:store","b:terminal","b:settings","a:calculator","a:paint"];
+             "b:cart","b:radio","b:scripts","b:store","b:terminal","b:cardbox","b:settings","a:calculator","a:paint"];
 var MAX_KEYS=2000;   /* far above any real phone; a damaged document cannot make the home screen loop for long */
 
 function bkey(id){ return "b:"+id; }
