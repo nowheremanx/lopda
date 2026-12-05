@@ -132,7 +132,12 @@ function enter(id){
 }
 
 /* the box itself: five compartments drawn as stacks of cards, new ones beside them, and the decks inside to pick from */
-function boxRows(){ return [null].concat(CB.deckList(B.cur).map(function(d){ return d.name; })); }
+/* null (all) and the decks to pick from; a lone top-level deck is the same as all, so it is left out */
+function boxRows(){
+  var list=CB.deckList(B.cur), tops=list.filter(function(d){ return !d.depth; });
+  if(tops.length===1) list=list.filter(function(d){ return d.depth; });
+  return [null].concat(list.map(function(d){ return d.name; }));
+}
 function renderBox(){
   var c=B.cur, t=today(), all=CB.cards(c.notes,c.decks,c.only), n=CB.count(all,c.progress,t);
   var fresh=c.day.day===t ? c.day.fresh||0 : 0, first=CB.plan(all,c.progress,t,fresh), todayN=first.length;
@@ -153,17 +158,15 @@ function renderBox(){
   root.appendChild(box);
   root.appendChild(el("p","cb-today",todayN ? tr("cardbox.today",{n:todayN, due:n.due, fresh:todayN-Math.min(n.due,todayN)}) : tr("cardbox.nothing")));
   if(c.missing) root.appendChild(el("p","hint cb-warn",tr("cardbox.missing",{n:c.missing, file:c.rec.file})));
-  var rows=boxRows();
-  if(rows.length>2){
+  var rows=boxRows(), shift=CB.deckList(c).filter(function(d){ return !d.depth; }).length===1 ? 1 : 0;
+  if(rows.length>1){
     var ul=el("ul","lcd-menu cb-list cb-decks");
     rows.forEach(function(name,i){
-      var depth=name ? name.split("::").length-1 : 0;
+      var depth=name ? name.split("::").length-1-shift : 0;
       row(ul,(name ? new Array(depth+1).join("  ")+name.split("::").pop() : tr("cardbox.alldecks")),null,(c.only||null)===name,function(){ c.only=name; sfx("move"); render(); });
     });
     root.appendChild(ul);
   }
-  var go=el("button","btn cb-go",tr("cardbox.start")); go.type="button"; go.disabled=!todayN; go.onclick=start;
-  root.appendChild(go);
   softkeys({b:{label:tr("cardbox.sk.back"), fn:back}, start:{label:tr("cardbox.sk.menu"), fn:function(){ B.mpick=0; setPage("menu"); }},
     a:{label:tr("cardbox.sk.start"), fn:start, disabled:!todayN}});
 }
@@ -263,6 +266,9 @@ function dither(blob,cv,maxW){
       var nw=img.naturalWidth||1, nh=img.naturalHeight||1, w=Math.min(maxW,nw), h=Math.round(w*nh/nw);
       if(h>IMG_H){ h=IMG_H; w=Math.round(h*nw/nh); }
       w=Math.max(1,w); h=Math.max(1,h); cv.width=w; cv.height=h;
+      /* a small picture (an icon, a pixel drawing) is shown bigger in whole steps, its dots kept square */
+      var up=Math.max(1,Math.min(8,Math.floor(96/Math.max(w,h)),Math.floor(maxW/w)));
+      if(up>1){ cv.style.width=(w*up)+"px"; cv.style.height=(h*up)+"px"; }
       var x=cv.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,w,h); x.drawImage(img,0,0,w,h);
       var d=x.getImageData(0,0,w,h).data, lum=new Float32Array(w*h), i;
       for(i=0;i<lum.length;i++) lum[i]=(0.2126*d[i*4]+0.7152*d[i*4+1]+0.0722*d[i*4+2])/255;
@@ -529,7 +535,7 @@ function key(b){
     else if(b==="select") setPage("help");
   } else if(p==="box"){
     var rows=boxRows(), at=rows.indexOf(B.cur.only||null);
-    if((b==="up"||b==="down") && rows.length>2){ B.cur.only=rows[Math.max(0,Math.min(rows.length-1,at+(b==="up"?-1:1)))]; sfx("move"); render(); }
+    if((b==="up"||b==="down") && rows.length>1){ B.cur.only=rows[Math.max(0,Math.min(rows.length-1,at+(b==="up"?-1:1)))]; sfx("move"); render(); }
     else if(b==="a") start();
     else if(b==="b") back();
     else if(b==="start"){ B.mpick=0; setPage("menu"); }
