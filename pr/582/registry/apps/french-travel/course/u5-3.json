@@ -1,0 +1,171 @@
+{
+  "id": "u5-3",
+  "unit": 5,
+  "title": {
+    "zh": "纪念品和退税",
+    "en": "Souvenirs and tax back"
+  },
+  "scene": "souvenirs",
+  "cast": {
+    "shop": {
+      "zh": "店员",
+      "en": "Vendeur"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "fr": "Bonjour ! C'est pour offrir.",
+      "zh": "你好！这是送人的。",
+      "en": "Hello! It's a gift.",
+      "gap": [
+        "offrir"
+      ]
+    },
+    {
+      "who": "shop",
+      "fr": "Je vous fais un paquet cadeau ?",
+      "zh": "给您包成礼物吗？",
+      "en": "Shall I gift-wrap it?"
+    },
+    {
+      "who": "you",
+      "fr": "Oui, merci !",
+      "zh": "好，谢谢！",
+      "en": "Yes, thanks!",
+      "act": "wrap"
+    },
+    {
+      "who": "shop",
+      "fr": "Ça fait cent vingt euros.",
+      "zh": "一共一百二十欧。",
+      "en": "That's 120 euros."
+    },
+    {
+      "who": "you",
+      "fr": "Je peux avoir la détaxe ?",
+      "zh": "可以退税吗？",
+      "en": "Can I get a tax refund?",
+      "wrong": [
+        {
+          "fr": "Je peux avoir la taxe ?",
+          "zh": "我可以要税吗？",
+          "en": "Can I have the tax?",
+          "oops": {
+            "who": "shop",
+            "fr": "La taxe ? Vous voulez payer plus ?",
+            "zh": "税？您想多付钱？",
+            "en": "The tax? You want to pay more?"
+          }
+        }
+      ]
+    },
+    {
+      "who": "shop",
+      "fr": "Oui, à partir de cent euros.",
+      "zh": "可以，满一百欧就行。",
+      "en": "Yes, from a hundred euros."
+    },
+    {
+      "who": "you",
+      "fr": "Voilà mon passeport.",
+      "zh": "这是我的护照。",
+      "en": "Here's my passport."
+    },
+    {
+      "who": "shop",
+      "fr": "Vous validez la détaxe à l'aéroport.",
+      "zh": "到机场办退税确认。",
+      "en": "You confirm it at the airport."
+    }
+  ],
+  "phrases": [
+    {
+      "fr": "Bonjour ! C'est pour offrir.",
+      "zh": "你好！这是送人的。",
+      "en": "Hello! It's a gift.",
+      "line": 0
+    },
+    {
+      "fr": "Je vous fais un paquet cadeau ?",
+      "zh": "给您包成礼物吗？",
+      "en": "Shall I gift-wrap it?",
+      "line": 1
+    },
+    {
+      "fr": "Je peux avoir la détaxe ?",
+      "zh": "可以退税吗？",
+      "en": "Can I get a tax refund?",
+      "line": 4
+    },
+    {
+      "fr": "Voilà mon passeport.",
+      "zh": "这是我的护照。",
+      "en": "Here's my passport.",
+      "line": 6
+    }
+  ],
+  "teach": [
+    {
+      "fr": "offrir",
+      "zh": "送人",
+      "en": "to give"
+    },
+    {
+      "fr": "un paquet cadeau",
+      "zh": "礼物包装",
+      "en": "gift wrap"
+    },
+    {
+      "fr": "la détaxe",
+      "zh": "退税",
+      "en": "tax refund",
+      "hook": {
+        "zh": "代塔克斯",
+        "en": "day-TAHKS"
+      }
+    },
+    {
+      "fr": "à partir de",
+      "zh": "从……起",
+      "en": "from"
+    },
+    {
+      "fr": "mon passeport",
+      "zh": "我的护照",
+      "en": "my passport"
+    },
+    {
+      "fr": "validez",
+      "zh": "确认",
+      "en": "confirm"
+    }
+  ],
+  "tip": {
+    "zh": "住在欧盟以外的游客在一家店买满 100 € 以上可以办退税，离开欧盟时在机场的 PABLO 机器上确认。",
+    "en": "Visitors living outside the EU can claim a tax refund on purchases of over €100 in one shop, confirmed on the airport's PABLO machines when they leave the EU.",
+    "src": "https://www.douane.gouv.fr/en/fiche/tax-exemption-france-tourists-pablo"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 0
+    },
+    {
+      "type": "english",
+      "line": 1
+    },
+    {
+      "type": "fill",
+      "line": 0
+    },
+    {
+      "type": "order",
+      "line": 6
+    },
+    {
+      "type": "listen",
+      "word": "détaxe"
+    }
+  ]
+}
