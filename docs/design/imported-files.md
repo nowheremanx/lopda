@@ -52,6 +52,7 @@ owner 问"让开发者区别大小文件"。我建议换个问法：**这份数�
 ```
 LopdaPlatform.imports
   put(key, blob)      -> Promise。只收 Blob；同一个 key 已经存在且大小不同就拒绝（只写一次，write-once）
+  putMany([{key, value}]) -> {written, kept, exists}：几个一起在一个事务里写，规则同 put（卡片盒导入用，iPhone 上每个事务都有开销；1.15.0 加）
   get(key)            -> Blob | undefined
   del(key) / delPrefix(prefix)
   keys(prefix)        -> 只读 key

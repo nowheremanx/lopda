@@ -504,6 +504,24 @@ test("imports: Blobs only, written once, in a database of their own", async () =
   assert.deepEqual(plain((await P.dumpAll()).files), []);
 });
 
+test("imports: putMany writes several in one go, each written once", async () => {
+  const { P } = platform();
+  await P.imports.put("deck/m/a", new Blob(["aa"]));
+  const r = await P.imports.putMany([
+    { key: "deck/m/a", value: new Blob(["AA"]) },
+    { key: "deck/m/b", value: new Blob(["bbb"]) },
+    { key: "deck/m/c", value: new Blob(["c"]) }
+  ]);
+  assert.deepEqual(plain(r), { written: ["deck/m/b", "deck/m/c"], kept: ["deck/m/a"], exists: [] });
+  assert.equal(await (await P.imports.get("deck/m/a")).text(), "aa");
+  assert.equal(await (await P.imports.get("deck/m/b")).text(), "bbb");
+  const r2 = await P.imports.putMany([{ key: "deck/m/b", value: new Blob(["longer"]) }]);
+  assert.deepEqual(plain(r2.exists), ["deck/m/b"]);
+  assert.equal(await (await P.imports.get("deck/m/b")).text(), "bbb");
+  await assert.rejects(P.imports.putMany([{ key: "deck/m/d", value: new Uint8Array([1]) }]), (e) => e.code === "not_blob");
+  assert.deepEqual(plain(await P.imports.putMany([])), { written: [], kept: [], exists: [] });
+});
+
 test("imports: keys, usage, delPrefix, all", async () => {
   const { P } = platform();
   await P.imports.put("dict/a/index", new Blob(["12"]));

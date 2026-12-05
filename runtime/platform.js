@@ -252,6 +252,29 @@
         return out;
       }).then(function () {});
     },
+    /* several puts in one transaction (an import's media, a few MB at a time: the iPhone pays for every transaction), each
+       with put's write-once rule. -> {written: [keys], kept: [keys], exists: [keys]}; fails as a whole like put (quota) */
+    putMany: function (list) {
+      list = list || [];
+      for (var i = 0; i < list.length; i++) {
+        if (typeof list[i].key !== "string" || !list[i].key) return Promise.reject(err("bad_request"));
+        if (!isBlob(list[i].value)) return Promise.reject(err("not_blob"));
+      }
+      var res = { written: [], kept: [], exists: [] };
+      if (!list.length) return Promise.resolve(res);
+      return importsTx("readwrite", function (os) {
+        list.forEach(function (f) {
+          var g = os.get(f.key);
+          g.onsuccess = function () {
+            var cur = g.result;
+            if (cur == null) { os.put(f.value, f.key); res.written.push(f.key); }
+            else if (isBlob(cur) && cur.size === f.value.size) res.kept.push(f.key);
+            else res.exists.push(f.key);
+          };
+        });
+        return { result: res };
+      });
+    },
     get: function (key) { return importsTx("readonly", function (os) { return os.get(key); }); },
     del: function (key) { return importsTx("readwrite", function (os) { return os.delete(key); }).then(function () {}); },
     /* every key that starts with prefix, in one transaction */

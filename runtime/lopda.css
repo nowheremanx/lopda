@@ -1388,8 +1388,6 @@ html.kb .radio-write-actions{margin-top:0}
 .cb-missing{display:inline-block;margin:4px;padding:10px 8px;border:2px dashed var(--ink-2);font-size:13px;color:var(--ink-2)}
 .cb-sound{display:inline-flex;align-items:center;min-height:44px;margin:4px;padding:0 12px;background:var(--lcd);border:2px solid var(--ink);font:inherit;font-size:15px;color:var(--ink);cursor:pointer;vertical-align:middle}
 .cb-sound:disabled{border-style:dashed;border-color:var(--ink-2);color:var(--ink-2);cursor:default}
-.cb-answer{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.cb-answer .cb-flip{grid-column:1/-1}
 .cb-done{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
 .cb-done b{font-weight:normal;font-size:20px}
 .cb-done p,.cb-ask{margin:0;font-size:15px;line-height:1.55;padding:0 4px}

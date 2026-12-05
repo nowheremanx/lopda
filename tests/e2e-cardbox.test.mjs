@@ -215,11 +215,16 @@ test("leftovers of a killed import are swept; a full phone and a big package are
 
 test("an import that stops halfway keeps what it stored: listed, thrown away on request, or taken up again", { skip }, async (t) => {
   const { p, errors, launch, imported, keys, boxes, toast, B, page } = await open(t);
-  /* the page left mid-import: the third picture's write fails as a suspended page's would */
+  /* the page left mid-import: the media are written a batch at a time; the batch holding the third one is cut after the
+     first two, as a suspended page's would be */
   const breakAt = (n) => B((x) => {
-    const I = window.LopdaPlatform.imports, put = I.put.bind(I); let i = 0;
-    I.put = (k, v) => (++i === x ? Promise.reject({ code: "aborted", message: "aborted" }) : put(k, v));
-    window.__unbreak = () => { I.put = put; };
+    const I = window.LopdaPlatform.imports, many = I.putMany.bind(I); let i = 0;
+    I.putMany = (list) => {
+      if (i + list.length < x) { i += list.length; return many(list); }
+      const ok = list.slice(0, x - 1 - i); i = x;
+      return many(ok).then(() => Promise.reject({ code: "aborted", message: "aborted" }));
+    };
+    window.__unbreak = () => { I.putMany = many; };
   }, n);
   await breakAt(3);
   await imported("modern.apkg", "shelf");
@@ -241,7 +246,7 @@ test("an import that stops halfway keeps what it stored: listed, thrown away on 
   await breakAt(4);
   await imported("modern.apkg", "shelf");
   await B(() => window.__unbreak());
-  await B(() => { const I = window.LopdaPlatform.imports, put = I.put.bind(I); window.__puts = []; I.put = (k, v) => { window.__puts.push(k); return put(k, v); }; });
+  await B(() => { const I = window.LopdaPlatform.imports, many = I.putMany.bind(I); window.__puts = []; I.putMany = (list) => { list.forEach((f) => window.__puts.push(f.key)); return many(list); }; });
   await imported("modern.apkg");
   const puts = await B(() => window.__puts);
   assert.equal(puts.length, 2, "only the two missing: " + puts.join(" "));
@@ -250,5 +255,61 @@ test("an import that stops halfway keeps what it stored: listed, thrown away on 
   assert.equal((await keys("cardbox/")).imports.length, 5);
   assert.equal(await B(() => window.LP.S.db.collection("data/users/local/cardbox/pending").get().then((q) => q.docs.length)), 0);
   assert.match(await p.locator(".cb-today").textContent(), /今天 14 张/);
+  assert.deepEqual(errors, []);
+});
+
+test("an import is cancelled halfway: what it stored is kept, one key throws it away", { skip }, async (t) => {
+  const { p, errors, imported, keys, boxes, toast, B, page } = await open(t);
+  /* the first batch's write waits until the test lets it go, so the import page is up with its 取消 key */
+  await B(() => {
+    const I = window.LopdaPlatform.imports, many = I.putMany.bind(I);
+    window.__go = null;
+    I.putMany = (list) => new Promise((r) => { window.__go = r; }).then(() => many(list));
+  });
+  const [chooser] = await Promise.all([p.waitForEvent("filechooser"), p.evaluate(() => {
+    const b = [...document.querySelectorAll("#cb-root button")].find((x) => /导入卡组/.test(x.textContent));
+    b.dispatchEvent(new PointerEvent("pointerup", { bubbles: true })); b.click();
+  })]);
+  await chooser.setFiles(FIX("modern.apkg"));
+  await until(p, () => !!window.__go, "first batch");
+  assert.equal(await page(), "import");
+  await B(() => { const s = window.LOPDA_DEBUG.setButton; s("b", true); s("b", false); });
+  assert.match(await p.locator("#cb-root").textContent(), /正在停下/);
+  await B(() => window.__go());
+  await until(p, () => window.LOPDA_DEBUG.cardbox.B.page === "pend", "pend page: " );
+  assert.match(await toast(), /取消了/);
+  assert.equal((await boxes()).length, 0);
+  assert.ok((await keys("cardbox/")).imports.length > 0, "the stored batch is kept");
+  await B(() => { const s = window.LOPDA_DEBUG.setButton; s("start", true); s("start", false); });
+  await until(p, () => window.LopdaPlatform.imports.keys("cardbox/").then((k) => !k.length), "cancelled media gone");
+  assert.equal(await page(), "shelf");
+  assert.deepEqual(errors, []);
+});
+
+test("the day's new cards used up: 10 more on request; HOME must be held while a card is up", { skip }, async (t) => {
+  const { p, errors, imported, boxes, key, B, page } = await open(t);
+  await imported("modern.apkg");
+  const [box] = await boxes();
+  /* 20 new cards already shown today */
+  await B((id) => {
+    const D = window.LopdaCardBox.day(Date.now()), B = window.LOPDA_DEBUG.cardbox.B;
+    B.cur.day = { day: D, fresh: 20 };
+    return window.LP.S.db.doc(`data/users/local/cardbox/boxes/${id}/progress/day`).set({ day: D, fresh: 20 });
+  }, box.id);
+  await key("b"); await key("a");   /* back to the shelf and in again: the box page reads the day anew */
+  await p.waitForFunction(() => window.LOPDA_DEBUG.cardbox.B.page === "box");
+  assert.match(await p.locator(".cb-today").textContent(), /再学 10 张/);
+  await key("a");
+  assert.equal(await page(), "card");
+  assert.equal(await B(() => window.LOPDA_DEBUG.cardbox.B.sit.left()), 10);
+  const day = await B((id) => window.LP.S.db.doc(`data/users/local/cardbox/boxes/${id}/progress/day`).get().then((d) => d.data()), box.id);
+  assert.equal(day.extra, 10);
+  /* no second row of answer buttons: the soft keys carry them */
+  assert.equal(await p.locator("#cb-root .cb-answer").count(), 0);
+  /* a tap on HOME only tells to hold it */
+  await p.locator("#home-key").click();
+  await sleep(200);
+  assert.equal(await p.locator("#v-cardbox").isHidden(), false);
+  assert.match(await p.locator("#toast").textContent(), /按住 HOME/);
   assert.deepEqual(errors, []);
 });

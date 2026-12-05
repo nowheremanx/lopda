@@ -24,7 +24,7 @@ and origin lines;
 ```
 runtime/        the PWA: index.html, core.js (shared LP object: utils, views, sound, home, chin pad), apps/*.js (one file per
                 built-in), boot.js (loaded last), strings.js (zh/en text), lopda.css, platform.js (IndexedDB store, file export,
-                dumpAll / replaceAll of both databases for the backup, and `imports`: Blobs a re-import gives back, in `lopda-imports`, write-once, optional in the backup, decisions.md section 100), backup.js (the whole-device backup zip: pack, check and unpack, Blobs a slice at a time, imported files only when switched on; pure functions),
+                dumpAll / replaceAll of both databases for the backup, and `imports`: Blobs a re-import gives back, in `lopda-imports`, write-once (`putMany` for several in one transaction), optional in the backup, decisions.md section 100), backup.js (the whole-device backup zip: pack, check and unpack, Blobs a slice at a time, imported files only when switched on; pure functions),
                 chip.js (sound chip: MML music, custom sound effects, ambience presets; shared with sdk/dev.html),
                 speech.js (the phone's voices for the dictionary's 发音 and PAD.say; shared with sdk/dev.html),
                 ai.js (the AI lines: a fixed table of five providers' chat completions (OpenRouter, DeepSeek, Kimi, Qwen, SiliconFlow), streamed with the user's own key, each key sent only to its own provider; decisions.md sections 34 and 61),
