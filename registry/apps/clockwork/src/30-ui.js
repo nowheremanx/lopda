@@ -708,7 +708,7 @@
       var locked = st.wave + 1 < def.unlockWave;
       var on = id === selectedId;
       if (on) g.rect(x, y, w, h, 3); else g.frame(x, y, w, h, 1);
-      var col = on ? 0 : (locked ? 2 : 3);
+      var col = on ? 0 : 3;
       ART.icon(g, id, x + 3, y + 6, col);
       g.text(String(def.cost), x + 16, y + 5, { color: col });
       if (locked) ART.icon(g, "lock", x + 38, y + 6, on ? 0 : 2);
@@ -761,7 +761,7 @@
     if (def.kind === "pierce") stat += t("  穿 {p}", "  pierce {p}", { p: L.pierce });
     g.text(stat, 36, 78, { color: 3 });
     var nextLine = tw.level < 3 ? t("下一级 伤 {d} 程 {r}", "next dmg {d} rng {r}", { d: levelOf(def, tw.level + 1).damage, r: levelOf(def, tw.level + 1).range }) : t("已经满级", "level 3");
-    g.text(nextLine, 36, 94, { color: 2 });
+    g.text(nextLine, 36, 94, { color: 3 });
     var upPrice = tw.level < 3 ? def.upgrade[tw.level - 1] : 0;
     var sellValue = Math.floor((def.cost + (tw.level > 1 ? def.upgrade[0] : 0) + (tw.level > 2 ? def.upgrade[1] : 0)) * 0.7);
     var labels = [
@@ -776,7 +776,7 @@
       g.text(labels[i], r.x + 6, r.y + 8, { color: on ? 0 : 3 });
       g.text(values[i], r.x + r.w - 6, r.y + 8, { align: "right", color: on ? 0 : 3 });
     }
-    g.text(t("A 确认   B 关闭", "A choose   B close"), 104, 178, { align: "center", color: 2 });
+    g.text(t("A 确认   B 关闭", "A choose   B close"), 104, 178, { align: "center", color: 3 });
   }
   function drawBanner(g) {
     var b = play.banner;
@@ -879,8 +879,9 @@
   /* ---------------- help ---------------- */
   var helpPage = 0, helpFrom = "title";
   function helpClose() {
-    if (helpFrom === "pause") game.pop();
-    else api.toTitle();
+    /* UI.md 8.1: a non-main screen's ◂ goes straight to the title, closing whatever is open. */
+    if (helpFrom === "pause") saveForPause();
+    api.toTitle();
   }
   function helpEnter(args) {
     helpPage = 0;
@@ -894,7 +895,7 @@
     }
   }
   function helpUpdate() {
-    if (game.pressed("b")) { CW.sfx("ui"); helpClose(); return; }
+    if (game.pressed("b")) { CW.sfx("ui"); if (helpFrom === "pause") game.pop(); else api.toTitle(); return; }
     if (game.pressed("a") || game.pressed("left") || game.pressed("right")) {
       helpPage = (helpPage + 1) % 2; CW.sfx("ui"); return;
     }
