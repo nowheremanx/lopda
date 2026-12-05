@@ -31,10 +31,15 @@ test("answers move a card through the five compartments", () => {
 
 test("cards are known by guid/ord and filtered by deck with its subdecks", () => {
   const all = C.cards(DECK.notes, DECK.decks, null);
-  assert.deepEqual(plain(all.map((c) => c.k)), ["a/0", "a/1", "b/0", "c/0"]);
+  /* in the chapters' order as the tree shows them (Other, Words, Words::Verbs), the package's order within one */
+  assert.deepEqual(plain(all.map((c) => c.k)), ["c/0", "a/0", "a/1", "b/0"]);
   assert.deepEqual(plain(C.cards(DECK.notes, DECK.decks, "Words").map((c) => c.k)), ["a/0", "a/1", "b/0"]);
   assert.deepEqual(plain(C.cards(DECK.notes, DECK.decks, "Words::Verbs").map((c) => c.k)), ["b/0"]);
   assert.deepEqual(plain(C.deckList(DECK)), [{ name: "Other", depth: 0 }, { name: "Words", depth: 0 }, { name: "Words::Verbs", depth: 1 }]);
+  /* numbers in chapter names read as numbers */
+  assert.deepEqual(plain(C.deckList({ decks: { 1: "NCE::Lesson 10", 2: "NCE::Lesson 2", 3: "NCE::Lesson 1" } }).map((d) => d.name)),
+    ["NCE", "NCE::Lesson 1", "NCE::Lesson 2", "NCE::Lesson 10"]);
+  assert.deepEqual(plain(C.cards([note("x", [0]), note("y", [0])].map((n, i) => (n.c[0][1] = i + 1, n)), { 1: "L 10", 2: "L 9" }, null).map((c) => c.k)), ["y/0", "x/0"]);
   assert.ok(C.chunkOf("a") >= 0 && C.chunkOf("a") < C.CHUNKS && C.chunkOf("a") === C.chunkOf("a"));
 });
 

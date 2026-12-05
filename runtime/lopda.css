@@ -1398,3 +1398,6 @@ html.kb .radio-write-actions{margin-top:0}
 .cb-acts .btn{flex:1 1 0;min-width:0}
 .cb-pend{padding:6px 8px;border:2px dashed var(--ink);margin-top:4px}
 .cb-pend p{margin:0;font-size:15px;line-height:1.45}
+.cb-decks li{display:flex;align-items:stretch}
+.cb-decks .cb-fold{flex:none;width:36px;min-height:44px;background:none;border:0;font:inherit;font-size:20px;color:inherit;padding:0;cursor:pointer}
+.cb-decks .cb-fold:disabled{cursor:default}

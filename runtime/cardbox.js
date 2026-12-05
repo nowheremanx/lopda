@@ -41,15 +41,31 @@
 
   /* the cards of a box: [{n: note index, o: ord, d: deck id, k: key}], in the package's order; only: a deck name, its
      subdecks too ("A" takes "A" and "A::B"), or null for all */
+  /* chapter names in reading order: "Lesson 2" before "Lesson 10" */
+  function byName(a, b) {
+    var x = String(a).split(/(\d+)/), y = String(b).split(/(\d+)/);
+    for (var i = 0; i < Math.min(x.length, y.length); i++) {
+      if (x[i] === y[i]) continue;
+      if (i % 2) return (+x[i]) - (+y[i]) || (x[i] < y[i] ? -1 : 1);
+      return x[i] < y[i] ? -1 : 1;
+    }
+    return x.length - y.length;
+  }
+  /* every card (of one chapter and its own chapters, or all), in the chapters' order as the tree shows them, and within
+     a chapter in the package's order: that is the order new cards come in */
   function cards(notes, decks, only) {
-    var out = [];
+    var out = [], rank = {};
+    Object.keys(decks).map(function (id) { return [id, String(decks[id])]; }).sort(function (a, b) { return byName(a[1].split("::").join("\u0000"), b[1].split("::").join("\u0000")); })
+      .forEach(function (d, i) { rank[d[0]] = i; });
     notes.forEach(function (note, n) {
       note.c.forEach(function (c) {
         var name = decks[c[1]] || "";
         if (only && name !== only && name.indexOf(only + "::") !== 0) return;
-        out.push({ n: n, o: c[0], d: c[1], k: key(note.g, c[0]) });
+        out.push({ n: n, o: c[0], d: c[1], k: key(note.g, c[0]), i: out.length });
       });
     });
+    out.sort(function (a, b) { return ((rank[a.d] || 0) - (rank[b.d] || 0)) || a.i - b.i; });
+    out.forEach(function (c) { delete c.i; });
     return out;
   }
 
@@ -145,9 +161,9 @@
       var parts = String(deck.decks[id]).split("::");
       for (var i = 1; i <= parts.length; i++) names[parts.slice(0, i).join("::")] = true;
     });
-    return Object.keys(names).sort().map(function (n) { return { name: n, depth: n.split("::").length - 1 }; });
+    return Object.keys(names).sort(function (a, b) { return byName(a.split("::").join("\u0000"), b.split("::").join("\u0000")); }).map(function (n) { return { name: n, depth: n.split("::").length - 1 }; });
   }
 
   root.LopdaCardBox = { WAIT: WAIT, NEW_A_DAY: NEW_A_DAY, CHUNKS: CHUNKS, AGAIN_AFTER: AGAIN_AFTER, day: day, key: key, chunkOf: chunkOf,
-    answer: answer, cards: cards, count: count, plan: plan, sitting: sitting, match: match, merge: merge, nameOf: nameOf, deckList: deckList };
+    answer: answer, cards: cards, count: count, plan: plan, sitting: sitting, match: match, merge: merge, nameOf: nameOf, deckList: deckList, byName: byName };
 })(typeof self !== "undefined" ? self : this);
