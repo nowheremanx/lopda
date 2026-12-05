@@ -3098,3 +3098,33 @@ M0 架构审计已由 owner 批准；M1（外壳 UI）开始前先记下方向�
 ENOENT、或存储没开都返回这组默认值。文件仍是只读，拼错的名字仍是 `ENOENT`，不做模糊匹配。
 测试：provider 的缺文档/部分文档两个单元用例；e2e 在全新页面删除设置文档，`ls /users` 后读默认值，
 再还原原文档。112 个单元、18 个 e2e（1 个 M1 的 busy 跳过）、45 个 repo/strings/homeorder。
+
+## 100. 终端 M4：工具命令与按住 HOME 离开（1.14.0）
+
+2026-12-04。M2 的管道、`;`/`&&`、重定向、取消已经能用，M4 把工具补齐；M3 的只读 VFS 不变，
+`/tmp` 仍是唯一可写挂载。
+
+- **文字工具**：`runtime/terminal/term-commands-text.js`。`head`/`tail`（`-n N`，head 另有 `-N`）、
+  `wc`（`-l/-w/-c`，`-c` 数 UTF-8 字节）、`grep`（字面文字，不做正则；`-i/-n/-v`，有匹配 0、无匹配 1、
+  用法 2）、`sort`（`-r/-n`，稳定）、`uniq`（`-c`）、`find`（递归、`*`/`?`、`-type f|d`、上限 1000）、
+  `diff`（`---`/`+++`，LCS 400 行以内，超过则整文件替换；相同 0、不同 1、用法 2）。`head` 拿到 N 行就
+  关掉 stdin，上游得到 EPIPE，不会一直跑。
+- **JSON**：`term-commands-json.js`。`json pretty` 打印两格缩进；`json get a.b[0].c`（也接受 `0.id`）
+  返回 json chunk；坏 JSON 是 `term.err.json`，路径不存在是 `term.err.jsonpath`。
+- **小工具**：`term-commands-util.js`。`date`（本地 `YYYY-MM-DD HH:MM:SS`）、`sleep`（0-3600，
+  可取消，中止 130）、`count`（行数，管道里的 `wc -l`）、`history`（内存历史，带编号）、`whoami`
+  （`player`）、`env`（`PWD`、`LANG` 和 `session.env`）、`version`、`man`、`tee`（`-a`，经
+  `fs.write` 写文件；无 stdin 是用法 2；写入失败每个目标只报一次，屏幕照常输出）。
+- **共享**：`term-commands-common.js` 统一读文件/管道、chunk 转换、选项、错误和 UTF-8 字节数。
+  EPIPE 始终是“下游提前挂断”，不写 `term.err.fs`（M3 的 `cat`/`ls`/`tree` 也改成这样）。
+  `wc -l`/`count` 按行记录数，最后一行没有换行也算一行（和 GNU 的换行字节数不同，已写进台账）。
+- **按住 HOME 离开**：业主 2026-12-04 要求像语言课程一样。`runtime/core.js` 加
+  `LP.addLeaveGuard(fn)`，`holdToLeave` 先问 app runner 的 `LP.leaveGuard`，再问内置程序注册的
+  guard；终端只在 `#v-terminal` 可见时返回 `term.hold.leave`（会话和 /tmp 会丢失）。点一下只显示
+  “按住 HOME 离开”，0.6 秒才真的离开；别的内置程序和运行中的 app 不受影响。
+- **不做**：正则 `grep -r`、`cut`/`tr`/`base64`/`hexdump`/`glob`、`awk`/`sed`、持久化历史、任何原生写。
+- **代码**：`runtime/terminal/term-commands-{common,text,json,util}.js`；`runtime/apps/terminal.js`、
+  `runtime/core.js`、`runtime/index.html`、`sw.js`、`strings.js`（1.14.0）。**测试**：
+  `tests/terminal-commands-{text,json,util}.test.mjs`、`terminal-engine.test.mjs`、
+  `terminal-strings.test.mjs`、`e2e-terminal.test.mjs`、`e2e.test.mjs`（通用首屏按住 HOME）；
+  199 个终端测试、45 个 repo/strings/homeorder、79 个 appsaves/platform/scripts-revise/notetext。

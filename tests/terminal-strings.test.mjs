@@ -33,6 +33,24 @@ const REQUIRED = [
   "term.cmd.stat.summary",
   "term.cmd.file.summary",
   "term.cmd.tree.summary",
+  "term.cmd.head.summary",
+  "term.cmd.tail.summary",
+  "term.cmd.wc.summary",
+  "term.cmd.grep.summary",
+  "term.cmd.sort.summary",
+  "term.cmd.uniq.summary",
+  "term.cmd.find.summary",
+  "term.cmd.diff.summary",
+  "term.cmd.json.summary",
+  "term.cmd.tee.summary",
+  "term.cmd.date.summary",
+  "term.cmd.sleep.summary",
+  "term.cmd.count.summary",
+  "term.cmd.history.summary",
+  "term.cmd.whoami.summary",
+  "term.cmd.env.summary",
+  "term.cmd.version.summary",
+  "term.cmd.man.summary",
   "term.err.notfound",
   "term.err.failed",
   "term.err.syntax",
@@ -40,11 +58,18 @@ const REQUIRED = [
   "term.err.truncated",
   "term.err.fs",
   "term.err.usage",
+  "term.err.option",
+  "term.err.json",
+  "term.err.jsonpath",
+  "term.hold.leave",
   "term.nostore",
 ];
 
 /* every M3 filesystem command must have its own summary key */
 const FS_COMMANDS = ["pwd", "cd", "ls", "cat", "stat", "file", "tree"];
+/* every M4 utility must have its own summary key too */
+const M4_COMMANDS = ["head", "tail", "wc", "grep", "sort", "uniq", "find", "diff", "json",
+  "tee", "date", "sleep", "count", "history", "whoami", "env", "version", "man"];
 
 test("every Terminal key exists in both languages and is not empty", () => {
   for (const key of REQUIRED) {
@@ -74,7 +99,7 @@ test("English uses no placeholder Chinese does not have", () => {
 test("the app name and the command summary keys are real text, not the key itself", () => {
   assert.ok(!/^app\.terminal$/.test(zh.STR.zh["app.terminal"]));
   assert.ok(!/^app\.terminal$/.test(zh.STR.en["app.terminal"]));
-  for (const name of ["help", "clear", "echo"].concat(FS_COMMANDS)) {
+  for (const name of ["help", "clear", "echo"].concat(FS_COMMANDS, M4_COMMANDS)) {
     const key = "term.cmd." + name + ".summary";
     assert.ok(REQUIRED.includes(key), key + " is in the frozen key list");
     for (const lang of ["zh", "en"]) {
@@ -98,6 +123,47 @@ test("every M3 filesystem command has a distinct, translated summary", () => {
     }
     assert.ok(!seen[key], "two commands share the summary key " + key);
     seen[key] = true;
+  }
+});
+
+test("every M4 utility has a distinct, translated summary", () => {
+  const seen = {};
+  for (const name of M4_COMMANDS) {
+    const key = "term.cmd." + name + ".summary";
+    for (const lang of ["zh", "en"]) {
+      const value = zh.STR[lang][key];
+      assert.equal(typeof value, "string", lang + " " + key);
+      assert.ok(value.length > 0, lang + " " + key + " is empty");
+      assert.notEqual(value, key, lang + " " + key + " is translated");
+      assert.ok(!EMOJI.test(value), lang + " " + key + " has emoji");
+      assert.deepEqual(vars(value), [], lang + " " + key + " is a summary, not a template");
+    }
+    assert.ok(!seen[key], "two commands share the summary key " + key);
+    seen[key] = true;
+  }
+});
+
+test("the M4 error strings carry their placeholders", () => {
+  const spec = {
+    "term.err.option": ["option"],
+    "term.err.json": ["message"],
+    "term.err.jsonpath": ["path"],
+  };
+  for (const key of Object.keys(spec)) {
+    for (const lang of ["zh", "en"]) {
+      const value = zh.STR[lang][key];
+      assert.equal(typeof value, "string", lang + " " + key);
+      assert.notEqual(value, key, lang + " " + key + " is translated");
+      assert.ok(!EMOJI.test(value), lang + " " + key + " has emoji");
+      assert.deepEqual(vars(value), spec[key], lang + " " + key + " takes " + spec[key].join(", "));
+    }
+    assert.deepEqual(vars(zh.STR.en[key]), vars(zh.STR.zh[key]), key + " uses the same placeholders in both languages");
+  }
+  for (const key of ["term.hold.leave"]) {
+    for (const lang of ["zh", "en"]) {
+      assert.notEqual(zh.STR[lang][key], key, lang + " " + key + " is translated");
+      assert.ok(!EMOJI.test(zh.STR[lang][key]), lang + " " + key + " has emoji");
+    }
   }
 });
 

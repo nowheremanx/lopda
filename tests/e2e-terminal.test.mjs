@@ -36,6 +36,14 @@ const out = (p) => p.locator("#term-out").textContent();
 const seen = (p, text) => p.waitForFunction((s) => document.getElementById("term-out").textContent.includes(s), text, { timeout: 8000 });
 /* the last rendered scrollback row: the prompt row is the one before it, so it can never satisfy an echo check */
 const lastLine = (p) => p.locator("#term-out .term-line").last().textContent();
+/* press and hold a chin key (the terminal's HOME is hold-to-leave in M4) */
+async function holdKey(page, selector, ms) {
+  const r = await page.locator(selector).boundingBox();
+  await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(ms);
+  await page.mouse.up();
+}
 
 /* the input is a real <input>: fill it, then Enter, as a phone keyboard would */
 async function submit(p, line) {
@@ -284,7 +292,8 @@ test("terminal: Done gives the keyboard back and HOME still works", { skip, time
   await page.click("#term-done");
   assert.notEqual(await page.evaluate(() => document.activeElement.id), "term-input", "the input gives up the focus");
   assert.equal(await page.locator("#home-key").isVisible(), true, "the HOME key is reachable again");
-  await page.click("#home-key");
+  /* M4: HOME is hold-to-leave on the terminal */
+  await holdKey(page, "#home-key", 800);
   await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
   assert.equal(await page.locator("#v-terminal").isVisible(), false);
   assert.equal(await page.locator("#gamepad").isVisible(), false, "HOME puts the chin pad away");
@@ -880,10 +889,141 @@ test("terminal M3: preferences read with the defaults on a fresh device", { skip
   assert.deepEqual(errors, []);
 });
 
+/* ---------- M4: utilities, pipelines and the owner's hold-to-quit ---------- */
+test("terminal M4: pipelines and utilities at 331 x 359", { skip, timeout: 120000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t, { viewport: { width: 375, height: 587 } });
+  await waitStore(page);
+  const id = "zz-m4-save";
+  await page.evaluate(async (saveId) => {
+    await LP.S.db.doc("data/users/local/appdata").collection("items").doc(saveId)
+      .set({ v: 1, kv: { marker: "M4-SAVE" }, schema: 1, updated: Date.now(), bytes: 24 });
+  }, id);
+
+  try {
+    let text = await fresh(page, "echo hello > /tmp/test.txt");
+    assert.ok(!/error|not found/i.test(text), "the redirection ran");
+
+    text = await fresh(page, "cat /tmp/test.txt | wc -l");
+    assert.equal(await lastLine(page), "1", "one line through the pipe");
+
+    /* two files through a consumer that hangs up after one line: the second write is EPIPE,
+       which is an early close, not a file error on the screen */
+    await fresh(page, "echo one > /tmp/a");
+    await fresh(page, "echo two > /tmp/b");
+    text = await fresh(page, "cat /tmp/a /tmp/b | head -n 1");
+    assert.equal(await lastLine(page), "one", "head shows the first line");
+    assert.ok(!/file error|EPIPE|ENOENT/i.test(text), "an early consumer close prints no file error: " + JSON.stringify(text));
+
+    /* head -n 0 hangs up before diff writes at all: still silent */
+    text = await fresh(page, "diff /tmp/a /tmp/b | head -n 0");
+    assert.ok(!/file error|EPIPE|ENOENT/i.test(text), "diff into a closed consumer prints no file error: " + JSON.stringify(text));
+
+    text = await fresh(page, "ls /saves | grep " + id);
+    let lines = await termLines(page);
+    assert.ok(lines.includes(id + ".json"), "ls | grep finds the seeded save");
+
+    text = await fresh(page, "cat /saves/" + id + ".json | json pretty");
+    assert.ok(!/error|not found/i.test(text), "json pretty read the save");
+    assert.ok(text.includes('"marker": "M4-SAVE"'), "the pretty JSON shows the save data");
+
+    text = await fresh(page, "find /tmp");
+    lines = await termLines(page);
+    assert.ok(lines.includes("/tmp/test.txt"), "find lists the file made above");
+
+    text = await fresh(page, "history");
+    lines = await termLines(page);
+    assert.ok(lines.some((l) => /cat \/tmp\/test\.txt \| wc -l/.test(l)),
+      "history keeps the commands of this session: " + JSON.stringify(lines.slice(-5)));
+
+    text = await fresh(page, "man grep");
+    const summary = await page.evaluate(() => LP.tr("term.cmd.grep.summary"));
+    assert.ok(text.includes(summary), "man shows the translated summary");
+    assert.ok(text.includes("grep [-i]"), "man shows the usage line");
+
+    const layout = await page.evaluate(() => {
+      const v = document.getElementById("v-terminal");
+      return {
+        view: [v.scrollWidth, v.clientWidth, v.scrollHeight, v.clientHeight],
+        page: [document.documentElement.scrollWidth, document.documentElement.clientWidth,
+          document.documentElement.scrollHeight, document.documentElement.clientHeight],
+        input: document.getElementById("term-input").getBoundingClientRect().height,
+      };
+    });
+    assert.ok(layout.view[0] <= layout.view[1] + 1, "no sideways scroll in the terminal view");
+    assert.ok(layout.page[0] <= layout.page[1] + 1, "no sideways page scroll");
+    assert.ok(layout.page[2] <= layout.page[3] + 1, "no vertical page scroll");
+    assert.ok(layout.input >= 43.5, "the input row is still a 44 px target");
+  } finally {
+    await page.evaluate(async (saveId) => {
+      try { await LP.S.db.doc("data/users/local/appdata").collection("items").doc(saveId).delete(); } catch (e) {}
+    }, id).catch(() => {});
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("terminal M4: HOME is hold-to-leave on the terminal only", { skip, timeout: 60000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t);
+  const hint = await page.evaluate(() => LP.tr("run.hold.home"));
+  const loss = await page.evaluate(() => LP.tr("term.hold.leave"));
+
+  /* a tap only says how to leave: the session stays */
+  await page.click("#home-key");
+  await page.waitForFunction((s) => document.getElementById("toast").textContent.includes(s), hint, { timeout: 8000 });
+  assert.ok((await page.locator("#toast").textContent()).includes(loss), "the hint says the session and /tmp will be lost");
+  assert.equal(await page.locator("#v-terminal").isVisible(), true, "a tap does not leave the terminal");
+
+  /* a short hold is still a tap */
+  await holdKey(page, "#home-key", 250);
+  assert.equal(await page.locator("#v-terminal").isVisible(), true, "letting go before 0.6 s stays");
+
+  /* a real hold leaves */
+  await holdKey(page, "#home-key", 800);
+  await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
+  assert.equal(await page.locator("#v-terminal").isVisible(), false);
+
+  /* other built-ins are not guarded: one tap leaves */
+  await page.evaluate(() => LP.show("notes"));
+  await page.waitForSelector("#v-notes:not([hidden])", { timeout: 8000 });
+  await page.click("#home-key");
+  await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
+
+  await page.evaluate(() => LP.show("settings"));
+  await page.waitForSelector("#v-settings:not([hidden])", { timeout: 8000 });
+  await page.click("#home-key");
+  await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
+
+  assert.deepEqual(errors, []);
+});
+
 /* The 200-entry history cap and the 5,000-line / 1 MiB model cap are code-review concerns:
    filling them in a browser would be slow and prove less than reading the bounds in terminal.js. */
 
-/* M1 has only instant commands, so there is nothing to interrupt. The engine unit test covers abort -> 130. */
-test("terminal: Ctrl+C and Escape while a command runs", { skip: skip || "M1 has no command that can be made busy; abort is covered by tests/terminal-engine.test.mjs", timeout: 60000 }, async () => {
-  assert.fail("unreachable: there is no busy command in M1");
+test("terminal: Ctrl+C, Escape and Stop end a running sleep 5 and the prompt comes back", { skip, timeout: 60000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t);
+  const idle = () => page.waitForFunction(() => {
+    const stop = document.getElementById("term-stop");
+    return stop.hidden && document.getElementById("term-state").textContent === "";
+  }, null, { timeout: 8000 });
+  const echoBack = async (marker) => {
+    await submit(page, "echo " + marker);
+    await page.waitForFunction((s) => {
+      const l = document.querySelectorAll("#term-out .term-line");
+      return l.length && l[l.length - 1].textContent === s;
+    }, marker, { timeout: 8000 });
+    assert.equal(await lastLine(page), marker, "the terminal ran the next command");
+  };
+
+  for (const [label, abort] of [
+    ["Ctrl+C", () => page.press("#term-input", "Control+c")],
+    ["Escape", () => page.press("#term-input", "Escape")],
+    ["Stop", () => page.click("#term-stop")],
+  ]) {
+    await submit(page, "sleep 5");
+    await page.waitForSelector("#term-stop:not([hidden])", { timeout: 8000 });
+    await abort();
+    await idle();
+    assert.equal(await page.locator("#v-terminal").isVisible(), true, label + " leaves the terminal usable");
+    await echoBack("after-" + label.toLowerCase().replace("+", "-"));
+  }
+  assert.deepEqual(errors, []);
 });

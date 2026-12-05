@@ -1,7 +1,7 @@
 # Lo-PDA Terminal — project ledger
 
 Spec: `docs/design/terminal.md`.
-Status: **M0/M1/M2/M3 MERGED. The fresh-device preferences fix is in PR (version 1.13.1). No native write exists yet; Python is out of the 1.0 roadmap.**
+Status: **M0/M1/M2/M3 MERGED (1.13.1). M4 = IMPLEMENTED AND REVIEWED (utilities + hold-to-quit; PR pending owner, 1.14.0). No native write exists yet; Python is out of the 1.0 roadmap.**
 M1 is the first implementation module; M2 and later stay blocked until M1 is independently
 reviewed and approved. The two M5 write-gate blockers from the audit are already fixed in §4.4.
 
@@ -81,7 +81,7 @@ Status vocabulary used below:
 | M1 | Terminal shell UI | see §7.1 | see §7.1 | **APPROVED** (owner authorized M2; [PR #569](https://github.com/nowheremanx/lopda/pull/569) all checks green; implementer `ses_dc5dbc550ffe1GXlCnMdwtd4Yn`, tests `ses_dc5daee31ffeLj1O3lotfNDGPZ`, reviewer `ses_dc5cf5a93ffdu4mBYWFEp3iLDs`) |
 | M2 | Command engine | see §8.1 | see §8.1 | **MERGED** (PR #573, squash `0fb25ffa`; runtime 1.12.0) |
 | M3 | Virtual filesystem | see §9.1 | see §9.1 | **APPROVED — PR pending owner** (final review: APPROVED, no blockers; implementer `ses_dbcbd7570ffeuWyfhhp999Jt3U`, tests `ses_dbcbd7560ffeBF1A9dBfN8aCXS`, reviewer `ses_dbca736d2ffe1EJpOhswDceRKe`) |
-| M4 | Pipes, redirection, utilities | tbd | tbd | blocked on M3 |
+| M4 | Pipes, redirection, utilities | see §10 | see §10 | **APPROVED — PR pending owner** (final review: APPROVED, no blockers) |
 | M5 | Native system and saves | tbd | tbd | blocked on M4 |
 | M6 | Python feasibility prototype | tbd | tbd | not in the 1.0 roadmap (D7) |
 | M7 | Python integration | tbd | tbd | not in the 1.0 roadmap (D7) |
@@ -630,7 +630,10 @@ question anymore.
 | 2026-12-04 | M3 re-review | `ses_dbca736d2ffe1EJpOhswDceRKe` | **APPROVED WITH CHANGES** | all first-round fixes verified; one minor failed-flush (`false`) case and test gap found |
 | 2026-12-04 | M3 final fixes | implementer + tests | in final re-review | failed flush now rejects `readfail`; e2e regression test; 110 unit, 17 e2e |
 | 2026-12-04 | M3 final review | `ses_dbca736d2ffe1EJpOhswDceRKe` | **APPROVED** | no remaining findings; store fix and its e2e regression test verified |
-| 2026-12-04 | M3 fresh preferences | implementer + tests | fixed | `/users/preferences.json` showed ENOENT on a fresh device; now projects effective defaults |
+| 2026-12-04 | M3 fresh preferences | implementer + tests | **MERGED** | PR #580, runtime 1.13.1; `/users/preferences.json` now projects effective defaults |
+| 2026-12-04 | M4 start | see §10 | in progress | utilities + hold-to-quit; version 1.14.0 |
+| 2026-12-04 | M4 review | `ses_dbbd7346fffeFjRvoAhntAIvFB` | **APPROVED WITH CHANGES** | EPIPE leaks, tee no-stdin/repeated errors, header; fixed |
+| 2026-12-04 | M4 final review | same session | **APPROVED** | no blockers; 199 terminal tests, 45 repo/strings/homeorder |
 
 ## 7. M1 — Terminal shell UI (PLANNED)
 
@@ -1103,3 +1106,132 @@ read-only. Tests: provider unit cases for an absent and a partial document; an e
 deletes the settings document, lists `/users`, reads the defaults and restores the prior document.
 Suite: **112 unit, 18 e2e (1 intentional skip), 45 repo/strings/homeorder**; version **1.13.1**.
 A misspelled path is still `ENOENT` — there is deliberately no fuzzy matching.
+
+## 10. M4 — Utilities and hold-to-quit (IN PROGRESS)
+
+Branch `terminal/m4`, from main `306357e0` (runtime 1.13.1). Version: **1.14.0**.
+The M2 engine already has pipelines, `;`/`&&`, redirection, bounded output and cancellation; M4
+adds the utility commands, the history/env hooks they need, and the owner's close guard. No native
+write is added: `/tmp` remains the only writable mount.
+
+### 10.1 Exact file ownership
+
+Implementer:
+
+- `runtime/terminal/term-commands-common.js` — shared input/option/error helpers (`LopdaTermCommandsCommon`).
+- `runtime/terminal/term-commands-text.js` — `head`, `tail`, `wc`, `grep`, `sort`, `uniq`, `find`, `diff`.
+- `runtime/terminal/term-commands-json.js` — `json`.
+- `runtime/terminal/term-commands-util.js` — `date`, `sleep`, `count`, `history`, `whoami`, `env`, `version`, `man`, `tee`.
+- `runtime/apps/terminal.js` — register the four modules, `session.history`, the hold guard.
+
+Coordinator: `runtime/index.html`, `runtime/sw.js`, `runtime/core.js` (`LP.addLeaveGuard`),
+`runtime/strings.js`, this ledger, `docs/decisions.md`, `CLAUDE.md`, version 1.14.0.
+
+Test Engineer: `tests/terminal-commands-text.test.mjs`, `terminal-commands-json.test.mjs`,
+`terminal-commands-util.test.mjs`, updates to `terminal-engine.test.mjs`/`terminal-strings.test.mjs`/
+`e2e-terminal.test.mjs` (including unskipping the Ctrl+C case with `sleep`).
+
+### 10.2 Frozen command contract
+
+All commands register through `LopdaTermRegistry`; `{name, summary, usage, input, output, execute}`.
+Summaries are `term.cmd.<name>.summary` keys in `runtime/strings.js`. Usage lines are literal syntax.
+Errors: usage → `term.err.usage`, exit 2; missing filesystem → `term.err.nofs`, 1; provider error →
+`term.err.fs`, 1; invalid JSON → `term.err.json`, 1; bad JSON path → `term.err.jsonpath`, 1; unknown
+option → `term.err.option`, 2. Text is UTF-16 code-unit based except `wc -c`, which counts UTF-8 bytes. `wc -l` and `count` count records,
+so a final line without a newline still counts (unlike GNU `wc -l`, which counts newline bytes).
+
+Shared input rules: with file arguments, resolve each against `session.cwd` with `ctx.fs.resolve` and
+read it; with no file arguments, read `ctx.stdin` (a command run from the prompt has none → usage).
+`text` chunks concatenate, `lines` chunks keep their lines, `json` chunks stringify compactly — the
+same conversions as `LopdaTermStream.reader.text()/lines()`. Output is `lines` for line commands and
+`text` for scalars, so pipelines see real lines.
+
+| Command | Usage | Behaviour |
+|---|---|---|
+| `head` | `head [-n N] [file...]` | First N lines (default 10); also accepts `-N`; stops reading stdin after N and closes the reader (producer gets EPIPE). |
+| `tail` | `tail [-n N] [file...]` | Last N lines (default 10); reads all input. |
+| `wc` | `wc [-l] [-w] [-c] [file...]` | Lines, whitespace-separated words and UTF-8 bytes; default all three. One input prints `L W C`; files add the path; multiple files add a `total` line. |
+| `grep` | `grep [-i] [-n] [-v] pattern [file...]` | Literal substring (no regex engine). `-i` fold case, `-n` line numbers, `-v` invert. Exit 0 if a line matched, 1 if none; usage/unknown option 2; a provider error is the global `term.err.fs` + 1. |
+| `sort` | `sort [-r] [-n] [file...]` | Line sort; `-n` numeric, `-r` reverse; stable. |
+| `uniq` | `uniq [-c] [file...]` | Remove adjacent duplicate lines; `-c` prefixes the count and a space. |
+| `find` | `find [path] [pattern] [-type f\|d]` | Recursive walk under `path` (default cwd), basename pattern with `*`/`?` (default `*`), absolute paths, sorted names, directories before/with files; `-type` filters. Cap 1000 results, then one `...` line. |
+| `diff` | `diff file1 file2` | Line diff with `---`/`+++` headers and ` `/`-`/`+` lines; LCS up to 400 lines each, otherwise a whole-file replacement diff. Exit 0 same, 1 different; usage/unknown option 2; a provider error is `term.err.fs` + 1. |
+| `json pretty` | `json pretty [file]` | Parse one JSON value, print 2-space indented text plus newline. |
+| `json get` | `json get <path> [file]` | Path `a.b[0].c` / `0.id`; output the selected value as a json chunk; missing key/index is `term.err.jsonpath`. |
+| `tee` | `tee [-a] [file...]` | Copy stdin to stdout and to every file through `ctx.fs.write` (append with `-a`); no stdin is usage (2); native mounts fail with their provider code, exit 1, reported once per target; stdout is still written. |
+| `date` | `date` | Local `YYYY-MM-DD HH:MM:SS`. |
+| `sleep` | `sleep <seconds>` | 0–3600, fractional allowed; abortable (`ctx.signal`) and returns 130 when aborted. |
+| `count` | `count [file...]` | Number of lines, as a bare decimal; the pipeline-friendly `wc -l`. |
+| `history` | `history` | Numbered command history, oldest first: `  1  command`; memory only, from `session.history`. |
+| `whoami` | `whoami` | `player`. |
+| `env` | `env` | `PWD=<cwd>`, `LANG=<ui language>`, then `session.env` keys sorted as `KEY=value`. |
+| `version` | `version` | `Lo-PDA <RUNTIME_VERSION>`. |
+| `man` | `man <command>` | Name, localized summary and usage of one registered command; unknown name → `term.err.notfound`, 1. |
+
+Non-goals for M4: `-r` grep, regex, `cut`, `tr`, `base64`, `hexdump`, `glob`, `awk`/`sed`, persisted
+history, and any native write.
+
+### 10.3 Hold to quit (owner, 2026-12-04)
+
+While `#v-terminal` is the visible view, HOME is a **hold-to-leave** key, like the language courses:
+a tap shows the existing `run.hold.home` hint plus `term.hold.leave` ("The session and /tmp will be
+lost"), and only a 0.6 s hold leaves. Core gains a small composed guard list:
+
+```js
+LP.addLeaveGuard(fn)   // fn(key) -> string | null; returns fn
+```
+
+`LP.leaveGuard` (the app runner's guard) stays as it is; `holdToLeave` asks it first, then each
+registered built-in guard, and uses the first string. Terminal registers one guard that returns null
+unless HOME is pressed while its view is visible. No other view is affected.
+
+### 10.4 Acceptance
+
+- The four spec examples: `ls /saves | grep gomoku`, `cat /saves/gomoku.json | json pretty`,
+  `echo hello > /tmp/test.txt`, `cat /tmp/test.txt | wc -l`.
+- `head` closes a live producer early (EPIPE, no hang); `sleep 5` is cancelled by Ctrl+C/Escape/Stop
+  with exit 130, and the terminal is usable immediately after.
+- `grep` exit 0/1/2, `diff` exit 0/1/2, `json get` missing path; `tee` writes `/tmp` and refuses a
+  native mount without losing stdout.
+- Hold HOME: tap and short hold stay, 0.6 s hold leaves; notes/settings still leave on one tap.
+- 331×359, no page scroll, output textContent only, zh/en summaries, no emoji/URL; every new runtime
+  file is in `index.html` and `SHELL`; `RUNTIME_VERSION` = `sw.js` VERSION = 1.14.0.
+
+### 10.5 M4 implementation evidence (Coordinator-verified, 2026-12-04)
+
+- Implementer `ses_dbbe5ecc3ffegOF1vvoEJxVTiY`; Test Engineer `ses_dbcbd7560ffeBF1A9dBfN8aCXS`;
+  independent reviewer `ses_dbbd7346fffeFjRvoAhntAIvFB`.
+- New: `runtime/terminal/term-commands-common.js` (shared input/options/errors),
+  `term-commands-text.js` (head, tail, wc, grep, sort, uniq, find, diff), `term-commands-json.js`
+  (json pretty/get), `term-commands-util.js` (date, sleep, count, history, whoami, env, version, man, tee).
+- Changed: `runtime/apps/terminal.js` registers the four modules, passes `session.history`/`session.lang`,
+  and registers the hold-HOME guard; `runtime/core.js` composes `LP.leaveGuards` through
+  `LP.addLeaveGuard`; `runtime/index.html`/`sw.js` load the new files; strings zh/en; version **1.14.0**.
+- `node --test tests/terminal-*.test.mjs` -> **199 pass, 0 fail** (includes the 21 e2e terminal tests).
+- `node --test tests/repo.test.mjs tests/strings.test.mjs tests/homeorder.test.mjs` -> **45 pass**;
+  `appsaves` + `platform` + `scripts-revise` + `notetext` -> **79 pass**; generic built-in first screen
+  pass with a held HOME for the terminal.
+- E2E: the four spec examples at 331×359, `find`, `history`, `man`, hold HOME (tap/250 ms stay,
+  800 ms leaves, notes/settings still one tap), and Ctrl+C/Escape/Stop ending `sleep 5` (130).
+- Fixed during review: `cat`/`ls`/`tree`/`diff` reported EPIPE as `term.err.fs` when `head` closed
+  early (now silent, pipeline 0); `wc file` without storage said EINVAL instead of `term.err.nofs`;
+  `tee` with no stdin created files (now usage 2); `tee` repeated a persistent target error per chunk
+  (now once); stale terminal header. `common.lines([])` now emits nothing (no phantom blank line).
+- Non-blocking notes: `wc -l`/`count` count records (a final unterminated line counts); `diff` emits
+  `+` before `-` on ties; custom `--` handling is only in `parseOptions` (frozen usages do not need it).
+
+### 10.6 M4 review findings and dispositions
+
+Verdict: **APPROVED; no blockers.**
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| 1 | minor | `diff` converted EPIPE to `term.err.fs` when downstream hung up. | **Fixed:** EPIPE is rethrown by `fail`/`fsFail`; `diff | head -n 0` is silent. |
+| 2 | minor | M3 `cat`/`ls` (and `tree`) did the same EPIPE conversion. | **Fixed:** `term-commands-fs.js` `fsFail` rethrows EPIPE; e2e covers `cat … | head -n 1`. |
+| 3 | info | `wc -l` counts a final unterminated line (record semantics, not GNU newline bytes). | Documented in §10.2; `count`/`reader.lines()` agree. |
+| 4 | info | `diff` puts `+` before `-` on ties. | Accepted; valid edit script, exit codes and headers correct. |
+| 5 | minor | `--` is not accepted by the custom head/tail/find/diff parsers. | Accepted for the frozen usages; `parseOptions` supports it where used. |
+| 6 | minor | `tee` with no stdin created/truncated files. | **Fixed:** usage 2, no writes; empty-but-present stdin still truncates. |
+| 7 | minor | `tee` repeated a persistent target error per chunk. | **Fixed:** once per target; stdout continues, exit 1. |
+| 8 | info | `diff` >400-line branch, `tee` stdout-EPIPE and guard composition lacked tests. | **Added:** diff replacement branch, tee stdout EPIPE/no-stdin/repeated failure, e2e pipeline EPIPE; guard covered by e2e. |
+| 9 | nit | Stale `terminal.js` header ("HOME leaves as always"). | **Fixed.** |

@@ -216,7 +216,14 @@ test("each built-in's fresh-profile first screen has visible content", { skip, t
     assert.ok(text, `${ids[i]} first screen is blank`);
     firstScreens.push(`${ids[i]}: ${text.replace(/\s+/g, " ").slice(0, 100)}`);
     if (ids[i] === "cam" && await p.locator("#cam-boot").isVisible()) await p.locator("#cam-boot").click();
-    await p.click("#home-key");
+    if (ids[i] === "terminal") {
+      /* M4: the terminal is hold-to-leave, like a lesson in progress */
+      const r = await p.locator("#home-key").boundingBox();
+      await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+      await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up();
+    } else {
+      await p.click("#home-key");
+    }
   }
   assert.deepEqual(errors, []);
   assert.equal(firstScreens.length, ids.length);
