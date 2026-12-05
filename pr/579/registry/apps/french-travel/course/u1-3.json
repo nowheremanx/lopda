@@ -1,0 +1,175 @@
+{
+  "id": "u1-3",
+  "unit": 1,
+  "title": {
+    "zh": "出租车",
+    "en": "The taxi"
+  },
+  "scene": "taxi",
+  "cast": {
+    "driver": {
+      "zh": "司机",
+      "en": "Chauffeur"
+    }
+  },
+  "lines": [
+    {
+      "who": "driver",
+      "fr": "Bonjour ! Vous allez où ?",
+      "zh": "你好！去哪儿？",
+      "en": "Hello! Where to?"
+    },
+    {
+      "who": "you",
+      "fr": "À cette adresse, s'il vous plaît.",
+      "zh": "请去这个地址。",
+      "en": "To this address, please.",
+      "gap": [
+        "adresse"
+      ],
+      "act": "phone"
+    },
+    {
+      "who": "driver",
+      "fr": "Rue Bonaparte… C'est la rive gauche.",
+      "zh": "波拿巴街……在左岸。",
+      "en": "Rue Bonaparte… That's the Left Bank."
+    },
+    {
+      "who": "you",
+      "fr": "C'est combien ?",
+      "zh": "多少钱？",
+      "en": "How much is it?"
+    },
+    {
+      "who": "driver",
+      "fr": "C'est un forfait : soixante-cinq euros.",
+      "zh": "固定价：六十五欧。",
+      "en": "It's a flat fare: sixty-five euros."
+    },
+    {
+      "who": "you",
+      "fr": "Avec les bagages ?",
+      "zh": "包括行李吗？",
+      "en": "Including the luggage?",
+      "wrong": [
+        {
+          "fr": "Avec les baguettes ?",
+          "zh": "包括法棍吗？",
+          "en": "Including the baguettes?",
+          "oops": {
+            "who": "driver",
+            "fr": "Des baguettes ? Vous avez faim ?",
+            "zh": "法棍？您饿了吗？",
+            "en": "Baguettes? Are you hungry?"
+          }
+        }
+      ]
+    },
+    {
+      "who": "driver",
+      "fr": "Oui, tout compris.",
+      "zh": "对，全包。",
+      "en": "Yes, everything included."
+    },
+    {
+      "who": "you",
+      "fr": "Parfait, merci !",
+      "zh": "太好了，谢谢！",
+      "en": "Perfect, thanks!"
+    }
+  ],
+  "phrases": [
+    {
+      "fr": "À cette adresse, s'il vous plaît.",
+      "zh": "请去这个地址。",
+      "en": "To this address, please.",
+      "line": 1
+    },
+    {
+      "fr": "C'est combien ?",
+      "zh": "多少钱？",
+      "en": "How much is it?",
+      "line": 3
+    },
+    {
+      "fr": "C'est un forfait : soixante-cinq euros.",
+      "zh": "固定价：六十五欧。",
+      "en": "It's a flat fare: sixty-five euros.",
+      "line": 4
+    },
+    {
+      "fr": "Parfait, merci !",
+      "zh": "太好了，谢谢！",
+      "en": "Perfect, thanks!",
+      "line": 7
+    }
+  ],
+  "teach": [
+    {
+      "fr": "adresse",
+      "zh": "地址",
+      "en": "address"
+    },
+    {
+      "fr": "la rive gauche",
+      "zh": "左岸",
+      "en": "the Left Bank"
+    },
+    {
+      "fr": "un forfait",
+      "zh": "固定价",
+      "en": "flat fare",
+      "hook": {
+        "zh": "佛尔费",
+        "en": "for-FEH"
+      }
+    },
+    {
+      "fr": "les bagages",
+      "zh": "行李",
+      "en": "luggage",
+      "hook": {
+        "zh": "巴嘎日",
+        "en": "bah-GAHZH"
+      }
+    },
+    {
+      "fr": "tout compris",
+      "zh": "全包",
+      "en": "everything included"
+    },
+    {
+      "fr": "parfait",
+      "zh": "太好了",
+      "en": "perfect"
+    }
+  ],
+  "tip": {
+    "zh": "戴高乐机场到巴黎的出租车是固定价：2026 年右岸 56 €、左岸 65 €，不加行李费。",
+    "en": "A taxi from Charles de Gaulle airport to Paris is a flat fare: in 2026, €56 to the Right Bank and €65 to the Left Bank, with no charge for luggage.",
+    "src": "https://www.service-public.gouv.fr/particuliers/actualites/A15396?lang=en"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 2
+    },
+    {
+      "type": "english",
+      "line": 0
+    },
+    {
+      "type": "fill",
+      "line": 1
+    },
+    {
+      "type": "order",
+      "line": 3
+    },
+    {
+      "type": "listen",
+      "word": "adresse"
+    }
+  ]
+}
