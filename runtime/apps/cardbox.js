@@ -149,17 +149,34 @@ function renderShelf(){
     acts([{label:tr("cardbox.goon"), fn:function(){ B.pendId=id; pickFile(); }}, {label:tr("cardbox.pendrm"), ghost:true, fn:function(){ B.pendId=id; dropPending(); }}]);
   });
   var ul=el("ul","lcd-menu cb-list");
-  B.pick=Math.max(0,Math.min(list.length,B.pick));
+  B.pick=Math.max(0,Math.min(shelfRows()-1,B.pick));
   list.forEach(function(id,i){
     var r=B.boxes[id], n=B.today[id];
     row(ul,LP.noEmoji(r.name),(n!=null ? tr("cardbox.todayn",{n:n})+" · " : "")+tr("cardbox.cardsn",{n:r.cards}),i===B.pick,function(){ B.pick=i; enter(id); });
   });
   row(ul,tr("cardbox.import"),".apkg",B.pick===list.length,function(){ B.pick=list.length; pickFile(); });
+  /* an empty shelf also offers the sample deck: no file to find first (decisions.md section 105) */
+  if(!list.length) row(ul,tr("cardbox.sample"),tr("cardbox.samplemeta"),B.pick===1,function(){ B.pick=1; sample(); });
   root.appendChild(ul);
   if(!list.length) root.appendChild(el("p","hint cb-note",tr("cardbox.emptyhint")));
   if(B.used && B.used.bytes) root.appendChild(el("p","hint cb-note",tr("cardbox.used",{n:B.used.count, size:mb(B.used.bytes)})));
   softkeys({select:{label:tr("cardbox.sk.help"), fn:function(){ setPage("help"); }}, start:{label:tr("cardbox.sk.import"), fn:pickFile},
-    a:{label:tr("cardbox.sk.open"), fn:function(){ var l=ids(); if(B.pick<l.length) enter(l[B.pick]); else pickFile(); }}});
+    a:{label:tr("cardbox.sk.open"), fn:shelfA}});
+}
+function shelfRows(){ var n=ids().length; return n ? n+1 : 2; }
+function shelfA(){ var l=ids(); if(B.pick<l.length) enter(l[B.pick]); else if(!l.length && B.pick===1) sample(); else pickFile(); }
+/* the sample deck ships with the runtime (runtime/samples/, made by tools/make-cardbox-sample.py from the english-travel
+   course, MIT) and goes through the same import as a picked file, so it is an ordinary box: deleted like any other,
+   and offered again once the shelf is empty. The same file is on the website, to show importing */
+var SAMPLE="samples/cardbox-sample.apkg";
+function sample(){
+  if(B.busy) return;
+  sfx("tap");
+  fetch(SAMPLE).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.blob(); }).then(function(b){
+    var name=SAMPLE.split("/").pop(), f;
+    try{ f=new File([b],name,{type:"application/octet-stream"}); }catch(e){ f=b; f.name=name; }
+    chosen(f);
+  },function(e){ toast(tr("cardbox.importfail",{msg:String((e && e.message)||e).slice(0,80)})); sfx("err"); });
 }
 function enter(id){
   if(B.busy) return;
@@ -565,7 +582,8 @@ function renderMenu(){
 }
 function menuGo(){
   var it=menuItems()[B.mpick][0]; sfx("tap");
-  if(it==="reimport") pickFile();
+  /* the sample deck comes back from the runtime's own copy: no file to find */
+  if(it==="reimport"){ if(B.cur && B.cur.rec.file===SAMPLE.split("/").pop()) sample(); else pickFile(); }
   else if(it==="del") setPage("del");
   else setPage("help");
 }
@@ -815,9 +833,9 @@ function key(b){
 function key_(b){
   var p=B.page, n;
   if(p==="shelf"){
-    n=ids().length;
-    if(b==="up"||b==="down"){ B.pick=Math.max(0,Math.min(n,B.pick+(b==="up"?-1:1))); sfx("move"); render(); }
-    else if(b==="a"){ if(B.pick<n) enter(ids()[B.pick]); else pickFile(); }
+    n=shelfRows();
+    if(b==="up"||b==="down"){ B.pick=Math.max(0,Math.min(n-1,B.pick+(b==="up"?-1:1))); sfx("move"); render(); }
+    else if(b==="a") shelfA();
     else if(b==="start") pickFile();
     else if(b==="select") setPage("help");
   } else if(p==="box"){

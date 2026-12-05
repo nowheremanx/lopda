@@ -373,3 +373,40 @@ test("look a word up on a card: long press or ▼ selects, A opens the entry, ST
   assert.equal(await progress(), before, "looking up wrote no progress");
   assert.deepEqual(errors, []);
 });
+
+/* decisions.md section 105: the sample deck on an empty shelf, imported like any package; deleted, it is offered again */
+test("the sample deck: one tap on an empty shelf, an ordinary box with pictures, offered again once deleted", { skip }, async (t) => {
+  const { p, errors, boxes, keys, B, page, key } = await open(t);
+  assert.equal(await p.locator("#cb-root button", { hasText: "试试示例卡组" }).count(), 1);
+  await key("down");   /* the d-pad reaches it too: import, then the sample */
+  assert.equal(await B(() => window.LOPDA_DEBUG.cardbox.B.pick), 1);
+  await key("a");
+  await p.waitForFunction(() => { const b = window.LOPDA_DEBUG.cardbox.B; return !b.busy && b.page === "box"; }, null, { timeout: 20000 });
+  const [box] = await boxes();
+  assert.equal(box.file, "cardbox-sample.apkg");
+  assert.ok(box.cards >= 60, `${box.cards} cards`);
+  assert.equal((await keys(`cardbox/${box.id}/m/`)).imports.length, 6);
+  assert.match(box.name, /旅行英语示例/);
+  /* fixed guids, so a later version of the file merges into this box */
+  const notes = await B((x) => window.LopdaPlatform.files.get(`cardbox/${x.id}/${x.gen}/n0`), box);
+  assert.ok(notes.every((n) => /^lopda-sample\//.test(n.g)), notes.slice(0, 3).map((n) => n.g).join(" "));
+  /* a picture on the back of a word card, in the four tones */
+  await key("a");
+  assert.equal(await page(), "card");
+  let pic = false;
+  for (let i = 0; i < 12 && !pic; i++) {
+    await key("a"); await sleep(300);
+    pic = (await p.locator(".cb-face canvas.cb-pic").count()) > 0;
+    await key("a");
+  }
+  assert.ok(pic, "a scene picture was shown");
+  /* deleted: the shelf offers it again */
+  await key("b"); await key("start");
+  await p.waitForFunction(() => window.LOPDA_DEBUG.cardbox.B.page === "menu");
+  await key("down", "a");
+  assert.equal(await page(), "del");
+  await key("a");
+  await p.waitForFunction(() => window.LOPDA_DEBUG.cardbox.B.page === "shelf");
+  assert.equal(await p.locator("#cb-root button", { hasText: "试试示例卡组" }).count(), 1);
+  assert.deepEqual(errors, []);
+});
