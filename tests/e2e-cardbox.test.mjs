@@ -1,4 +1,4 @@
-// 卡片盒 / Card Box (runtime/apps/cardbox.js, decisions.md section 101): importing .apkg packages (tests/fixtures/apkg, made
+// 卡片盒 / Card Box (runtime/apps/cardbox.js, decisions.md section 103): importing .apkg packages (tests/fixtures/apkg, made
 // by Anki itself, content self-made), a sitting with pictures and sounds, re-importing (matched by guid: no duplicates,
 // progress kept, missing media filled in), a crashed import's leftovers swept, the free-space check, the big-package
 // question and deleting a box. Needs Playwright, which the repo does not depend on, so it skips without it:

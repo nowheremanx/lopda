@@ -2,7 +2,7 @@
  * Lo-PDA built-in: 卡片盒 / Card Box. Flashcards in a Leitner box (runtime/cardbox.js), from decks the player imports as
  * .apkg files, the package format Anki exports (runtime/apkg.js; Lo-PDA is not affiliated with Anki or Ankitects).
  * A card's two faces are the deck's own templates, cleaned to plain tags (runtime/cardtext.js), in four tones: pictures
- * are dithered when shown, sounds play from a key on the card. Design: docs/design/cardbox.md, decisions.md section 101.
+ * are dithered when shown, sounds play from a key on the card. Design: docs/design/cardbox.md, decisions.md section 103.
  *
  * Pages, one view: shelf (the boxes), box (its five compartments and its decks), card (a sitting), done, menu (START on
  * a box), del (delete, asked once), big (a package over 300 MB, asked once), import (progress), help.
@@ -658,17 +658,10 @@ if(window.LOPDA_DEBUG) window.LOPDA_DEBUG.cardbox={B:B, AU:AU, sweep:sweep};
 LP.padRoute("cardbox",function(b,down){ if($("v-cardbox").hidden) return false; if(!down) key(b); return true; });
 
 /* while a card is up, HOME leaves only when held (core.js holdToLeave), as in a guarded app: a thumb on its way to 记得
-   costs nothing. Every answer is already saved; what a brush of HOME would lose is the sitting itself. Wraps the runner's
-   guard (store.js sets it before ready runs) and hands everything else to it. */
-var guarded=false;
-function guardHome(){
-  if(guarded) return; guarded=true;
-  var prev=LP.leaveGuard;
-  LP.leaveGuard=function(key){
-    if(key==="home" && B.live && B.page==="card" && !$("v-cardbox").hidden) return tr("cardbox.guard");
-    return prev ? prev(key) : null;
-  };
-}
+   costs nothing. Every answer is already saved; what a brush of HOME would lose is the sitting itself. */
+LP.addLeaveGuard(function(key){
+  return key==="home" && B.live && B.page==="card" && !$("v-cardbox").hidden ? tr("cardbox.guard") : null;
+});
 
 /* ---------- home icon: a card box, its lid open, cards standing in it ---------- */
 var ICON=["................","................","...0000000000...","...0333333330...","..003333333300..","..033033033030..","..030030030030..","..0000000000000.","..0222222222220.","..0233333333320.","..0232222222320.","..0233333333320.","..0222222222220.","..0000000000000.","................","................"];
@@ -688,7 +681,6 @@ LP.builtin({id:"cardbox", label:"app.cardbox", icon:function(){ return ICON; }, 
   claim:function(who){ if(who!=="cardbox") stopSound(); },
   restore:function(){ B.stopped=true; stopSound(); },
   ready:function(){
-    guardHome();
     var base=LP.S.db.doc("data/users/local/cardbox");
     B.refs={boxes:base.collection("boxes"), pend:base.collection("pending")};
     load().then(sweep);

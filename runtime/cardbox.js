@@ -8,7 +8,7 @@
  * for each box. A day turns at 4 in the morning, so a late evening still counts as today.
  *
  * A card is known by its note's guid and its template number (ord): "guid/ord". They stay the same in a newer export of
- * the same deck, so progress and re-imports follow them (decisions.md section 101).
+ * the same deck, so progress and re-imports follow them (decisions.md section 103).
  *   progress: {"guid/ord": [compartment 1-5, due day]}; a card not in it is new
  * Copyright (c) 2026 Haowei Wu. MIT License, see LICENSE.
  */

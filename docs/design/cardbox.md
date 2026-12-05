@@ -1,6 +1,6 @@
 # 卡片盒 / Card Box：导入 .apkg 卡组的闪卡程序
 
-状态：**已实现，runtime 1.15.0，decisions.md 第 101 节**。来源：Anki 读取试验（draft PR #577，`spikes/anki/REPORT.md`），
+状态：**已实现，runtime 1.17.0，decisions.md 第 103 节**。来源：Anki 读取试验（draft PR #577，`spikes/anki/REPORT.md`），
 存储用第 100 节的 `LopdaPlatform.imports`。
 
 ## 1. 名字

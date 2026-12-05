@@ -3136,9 +3136,74 @@ ENOENT、或存储没开都返回这组默认值。文件仍是只读，拼错�
   `tests/backup.test.mjs`（Blob 不读进内存、imports 往返、9 MB 跨片 CRC、从 Blob 恢复、坏的 imports 条目被拒）、
   e2e：词典搬家、导入写进 imports、存不下时不留半本、正文丢了补回、备份开关（默认关、记住、开时带上、恢复写回、只增不删）。
 
-## 101. 卡片盒：导入 .apkg 卡组的闪卡程序（1.15.0）
+## 101. 终端 M4：工具命令与按住 HOME 离开（1.15.0）
 
-2026-12-05，runtime 1.15.0。设计稿 `docs/design/cardbox.md`。来源：Anki 读取试验（draft PR #577），存储用第 100 节的 imports。
+2026-12-04。主线的 1.14.0 是导入文件；M4 接在它后面，所以是 1.15.0。M2 的管道、`;`/`&&`、重定向、取消已经能用，M4 把工具补齐；M3 的只读 VFS 不变，
+`/tmp` 仍是唯一可写挂载。
+
+- **文字工具**：`runtime/terminal/term-commands-text.js`。`head`/`tail`（`-n N`，head 另有 `-N`）、
+  `wc`（`-l/-w/-c`，`-c` 数 UTF-8 字节）、`grep`（字面文字，不做正则；`-i/-n/-v`，有匹配 0、无匹配 1、
+  用法 2）、`sort`（`-r/-n`，稳定）、`uniq`（`-c`）、`find`（递归、`*`/`?`、`-type f|d`、上限 1000）、
+  `diff`（`---`/`+++`，LCS 400 行以内，超过则整文件替换；相同 0、不同 1、用法 2）。`head` 拿到 N 行就
+  关掉 stdin，上游得到 EPIPE，不会一直跑。
+- **JSON**：`term-commands-json.js`。`json pretty` 打印两格缩进；`json get a.b[0].c`（也接受 `0.id`）
+  返回 json chunk；坏 JSON 是 `term.err.json`，路径不存在是 `term.err.jsonpath`。
+- **小工具**：`term-commands-util.js`。`date`（本地 `YYYY-MM-DD HH:MM:SS`）、`sleep`（0-3600，
+  可取消，中止 130）、`count`（行数，管道里的 `wc -l`）、`history`（内存历史，带编号）、`whoami`
+  （`player`）、`env`（`PWD`、`LANG` 和 `session.env`）、`version`、`man`、`tee`（`-a`，经
+  `fs.write` 写文件；无 stdin 是用法 2；写入失败每个目标只报一次，屏幕照常输出）。
+- **共享**：`term-commands-common.js` 统一读文件/管道、chunk 转换、选项、错误和 UTF-8 字节数。
+  EPIPE 始终是“下游提前挂断”，不写 `term.err.fs`（M3 的 `cat`/`ls`/`tree` 也改成这样）。
+  `wc -l`/`count` 按行记录数，最后一行没有换行也算一行（和 GNU 的换行字节数不同，已写进台账）。
+- **按住 HOME 离开**：业主 2026-12-04 要求像语言课程一样。`runtime/core.js` 加
+  `LP.addLeaveGuard(fn)`，`holdToLeave` 先问 app runner 的 `LP.leaveGuard`，再问内置程序注册的
+  guard；终端只在 `#v-terminal` 可见时返回 `term.hold.leave`（会话和 /tmp 会丢失）。点一下只显示
+  “按住 HOME 离开”，0.6 秒才真的离开；别的内置程序和运行中的 app 不受影响。
+- **不做**：正则 `grep -r`、`cut`/`tr`/`base64`/`hexdump`/`glob`、`awk`/`sed`、持久化历史、任何原生写。
+- **代码**：`runtime/terminal/term-commands-{common,text,json,util}.js`；`runtime/apps/terminal.js`、
+  `runtime/core.js`、`runtime/index.html`、`sw.js`、`strings.js`（1.15.0）。**测试**：
+  `tests/terminal-commands-{text,json,util}.test.mjs`、`terminal-engine.test.mjs`、
+  `terminal-strings.test.mjs`、`e2e-terminal.test.mjs`、`e2e.test.mjs`（通用首屏按住 HOME）；
+  199 个终端测试、45 个 repo/strings/homeorder、79 个 appsaves/platform/scripts-revise/notetext。
+
+## 102. 终端 M5：系统、程序与存档编辑；第一次原生写（1.16.0）
+
+2026-12-05。M5 是第一个能改原生数据的里程碑，但只写一份**已经存在**的 app 存档，而且只经
+`LP.appSaves.write`。`/tmp` 仍是唯一可写的 VFS 挂载；`/system`、`/apps`、`/users`、`/notes`、
+`/scripts` 只读；清存档和整机备份仍归 Settings。
+
+- **原生 API**：`runtime/apps/store.js` 的 `LP.appSaves.write(id, kv, {expectedUpdated?, schema?})`
+  -> `{ok:true,updated,bytes,schema}` 或 `{ok:false,code}`。码：`invalid`、`nodb`、`running`、
+  `missing`、`corrupt`、`newer`、`too_big`（JSON > 256 KiB）、`stale`、`readfail`、`writefail`。
+  先拒绝正在运行的程序和无存储；有 `kvFlush` 就等它，只有定时器在等也先 `flushKv`，落盘失败
+  （reject 或 false）算 `readfail`；然后重新读盘，缺失不创建，`corrupt`/`newer` 原字节不动；
+  只接受普通对象，`expectedUpdated` 不符是 `stale`；用 `AS.record` 保留 schema/app，直接
+  `doc.set`，不走 `LP.put`（它只弹提示并 resolve false）。只有写成功才更新
+  `S.kv`/`kvMeta`/`kvLoaded`/`kvSaved`；失败什么都不改。v1 假设单标签页，写入总是重读磁盘，
+  `expectedUpdated` 挡住旧编辑器。
+- **system**：`system info|version|storage` 读 `/system/*`；`system status` 用内存里的 runtime、
+  存储、语言、cwd、正在运行的程序。没有 `logs`（D8）。
+- **apps**：`apps list` 文本，`apps list --json` 是 `/apps` 的数组（`apps list --json | json get 0.id`）；
+  `apps info` 摘要，`apps inspect` 是 manifest 的 JSON，`apps saves` 只看存档元数据。任何输出都
+  没有 HTML、源码或密钥。
+- **saves**：`list`/`info`/`inspect`/`export`/`edit`/`get`/`set`/`unset`/`diff`/`commit [--yes]`/
+  `rollback`。`edit` 把 `{base, working, updated}` 放进 `session.savesEdit`；`set`/`unset` 只改
+  工作副本，路径是 `a.b[0].c`，v1 只改已存在的键/索引，不创建；数组只认数字下标，
+  `__proto__`/`prototype`/`constructor` 一律拒绝。`commit` 只打印 diff 和警告，**不写**；
+  `commit --yes` 才调原生 API，成功才让 base 追上 working；没有改动时连 `--yes` 也不写。
+  `rollback` 只还原未提交的工作副本。`export` 经 `LP.saveBlob` 生成
+  `lopda-save-<id>.json`，iOS 拒绝分享时由 platform 的一次点击兜底；不另做备份/恢复。
+- **为什么**：先证明“读真实数据”再开写；把写集中到一个 API 和一条命令，编辑在内存里可 diff、
+  可回滚，提交要显式 `--yes`。Settings 仍是清存档和整机备份的权威。
+- **代码**：`runtime/terminal/term-commands-{system,saves}.js`；`runtime/apps/store.js`、
+  `apps/terminal.js`、`core.js`、`index.html`、`sw.js`、`strings.js`（1.16.0）。**测试**：
+  `tests/terminal-commands-{system,saves}.test.mjs`、`terminal-engine.test.mjs`、
+  `terminal-strings.test.mjs`、`e2e-terminal.test.mjs`；224 个终端测试、45 个
+  repo/strings/homeorder、60 个 appsaves/platform/backup。
+
+## 103. 卡片盒：导入 .apkg 卡组的闪卡程序（1.17.0）
+
+2026-12-05，runtime 1.17.0。设计稿 `docs/design/cardbox.md`。来源：Anki 读取试验（draft PR #577），存储用第 100 节的 imports。
 
 - **名字**：「卡片盒 / Card Box」（owner 12-05 选的）。Anki 是 Ankitects 的商标，他们公开反对别的 app 用这个名字，所以程序名、
   图标里都没有 Anki；说明里只写"能读 Anki 导出的 .apkg 文件，与 Anki 无关联"，LICENSING.md 也写了一句。
