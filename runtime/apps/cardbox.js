@@ -116,11 +116,24 @@ function row(list,text,meta,on,fn){
   if(on) setTimeout(function(){ if(li.scrollIntoView) li.scrollIntoView({block:"nearest"}); },0);
 }
 function softkeys(k){ LP.softkeys(keys,k); }
+/* the page's own buttons for its main choices: the soft keys below say the same, but a finger looks at the page first */
+function acts(list){
+  var d=el("div","cb-acts");
+  list.forEach(function(a){ var b=el("button","btn"+(a.ghost?" ghost":""),a.label); b.type="button"; b.onclick=a.fn; d.appendChild(b); });
+  root.appendChild(d);
+}
 
 function renderShelf(){
   var list=ids();
   title(tr("cardbox.title"));
   if(!B.loaded){ root.appendChild(el("p","empty",tr("cardbox.loading"))); softkeys({}); return; }
+  /* imports that stopped halfway come first: what they stored is kept, to go on or to throw away */
+  Object.keys(B.pend).forEach(function(id){
+    var r=B.pend[id], d=el("div","cb-pend");
+    d.appendChild(el("p",null,tr("cardbox.pending",{file:r.file})+(r.size ? "（"+mb(r.size)+"）" : "")));
+    root.appendChild(d);
+    acts([{label:tr("cardbox.goon"), fn:function(){ B.pendId=id; pickFile(); }}, {label:tr("cardbox.pendrm"), ghost:true, fn:function(){ B.pendId=id; dropPending(); }}]);
+  });
   var ul=el("ul","lcd-menu cb-list");
   B.pick=Math.max(0,Math.min(list.length,B.pick));
   list.forEach(function(id,i){
@@ -128,11 +141,6 @@ function renderShelf(){
     row(ul,LP.noEmoji(r.name),(n!=null ? tr("cardbox.todayn",{n:n})+" · " : "")+tr("cardbox.cardsn",{n:r.cards}),i===B.pick,function(){ B.pick=i; enter(id); });
   });
   row(ul,tr("cardbox.import"),".apkg",B.pick===list.length,function(){ B.pick=list.length; pickFile(); });
-  /* imports that stopped halfway (the page was left or killed): what they stored is kept, to go on or to throw away */
-  Object.keys(B.pend).forEach(function(id){
-    var r=B.pend[id];
-    row(ul,tr("cardbox.pending",{file:r.file}),r.size ? mb(r.size) : null,false,function(){ B.pendId=id; setPage("pend"); });
-  });
   root.appendChild(ul);
   if(!list.length) root.appendChild(el("p","hint cb-note",tr("cardbox.emptyhint")));
   if(B.used && B.used.bytes) root.appendChild(el("p","hint cb-note",tr("cardbox.used",{n:B.used.count, size:mb(B.used.bytes)})));
@@ -173,6 +181,8 @@ function renderBox(){
   root.appendChild(box);
   root.appendChild(el("p","cb-today",todayN ? tr("cardbox.today",{n:todayN, due:n.due, fresh:todayN-Math.min(n.due,todayN)})
     : tr(n.fresh ? "cardbox.nothingmore" : "cardbox.nothing")));
+  if(todayN) acts([{label:tr("cardbox.start"), fn:start}]);
+  else if(n.fresh) acts([{label:tr("cardbox.sk.more"), fn:more}]);
   if(c.missing) root.appendChild(el("p","hint cb-warn",tr("cardbox.missing",{n:c.missing, file:c.rec.file})));
   var rows=boxRows(), shift=CB.deckList(c).filter(function(d){ return !d.depth; }).length===1 ? 1 : 0;
   if(rows.length>1){
@@ -258,6 +268,7 @@ function renderDone(){
   var left=freshLeft(c);
   if(left) d.appendChild(el("p","hint",tr("cardbox.morehint",{n:left})));
   root.appendChild(d);
+  acts(left ? [{label:tr("cardbox.sk.more"), fn:more}, {label:tr("cardbox.sk.ok"), ghost:true, fn:back}] : [{label:tr("cardbox.sk.ok"), fn:back}]);
   softkeys(left ? {b:{label:tr("cardbox.sk.back"), fn:back}, a:{label:tr("cardbox.sk.more"), fn:more}}
     : {b:{label:tr("cardbox.sk.back"), fn:back}, a:{label:tr("cardbox.sk.ok"), fn:back}});
 }
@@ -377,6 +388,7 @@ function menuGo(){
 function renderDel(){
   var c=B.cur; title(tr("cardbox.delete"));
   root.appendChild(el("p","cb-ask",tr("cardbox.delask",{name:LP.noEmoji(c.rec.name), n:c.rec.cards})));
+  acts([{label:tr("cardbox.sk.delete"), fn:delBox}, {label:tr("cardbox.sk.cancel"), ghost:true, fn:back}]);
   softkeys({b:{label:tr("cardbox.sk.cancel"), fn:back}, a:{label:tr("cardbox.sk.delete"), fn:delBox}});
 }
 /* progress first, then the box's document (it leaves the shelf), then its parts; what a killed page leaves is swept */
@@ -443,6 +455,8 @@ function chosen(f){
 function renderBig(){
   title(tr("cardbox.bigtitle"));
   root.appendChild(el("p","cb-ask",tr("cardbox.big",{size:mb(B.pending.size)})));
+  acts([{label:tr("cardbox.sk.goon"), fn:function(){ var f=B.pending; B.pending=null; run(f); }},
+    {label:tr("cardbox.sk.cancel"), ghost:true, fn:function(){ B.pending=null; setPage(B.back||"shelf"); }}]);
   softkeys({b:{label:tr("cardbox.sk.cancel"), fn:function(){ B.pending=null; setPage(B.back||"shelf"); }},
     a:{label:tr("cardbox.sk.goon"), fn:function(){ var f=B.pending; B.pending=null; run(f); }}});
 }
@@ -453,6 +467,7 @@ function renderImport(){
   root.appendChild(el("p","cb-ask",b.total ? tr("cardbox.media",{n:b.done, of:b.total}) : tr("cardbox.reading")));
   root.appendChild(p);
   root.appendChild(el("p","hint cb-note",tr(b.cancel ? "cardbox.stopping" : "cardbox.stay")));
+  if(!b.cancel) acts([{label:tr("cardbox.sk.cancel"), ghost:true, fn:cancelImport}]);
   softkeys(b.cancel ? {} : {b:{label:tr("cardbox.sk.cancel"), fn:cancelImport}});
 }
 function cancelImport(){ if(B.busy && !B.busy.cancel){ B.busy.cancel=true; sfx("tap"); busyShow(true); } }
@@ -542,7 +557,9 @@ function run(file){
       return countToday(id).then(function(){ if(B.live) enter(id); else B.page="shelf"; });
     });
   }).catch(function(e){
-    var code=e && e.code, mine=id, bad=/^(newer|notanki|empty|zip64|badzip|badapkg|badsqlite|nozstd)$/.test(code||"");
+    /* a package found bad before any media was written is thrown away; once media are stored (the 未完成 document is
+       written first), nothing is: whatever stopped it, what was stored waits to go on or to be deleted */
+    var code=e && e.code, mine=id, bad=/^(newer|notanki|empty|zip64|badzip|badapkg|badsqlite|nozstd)$/.test(code||"") && !(mine && B.pend[mine]);
     if(mine){
       delete B.importing[mine];
       if(!isNew) dropParts(mine,B.boxes[mine] && B.boxes[mine].gen);
@@ -553,18 +570,14 @@ function run(file){
     }
     B.busy=null; usage();
     var left=isNew && mine && !bad && B.pend[mine];
-    if(code==="cancelled"){
-      /* what was stored stays: the same file goes on from there, or the 未完成 page throws it away (one key) */
-      toast(tr("cardbox.cancelled"),4000); sfx("tap");
-      if(left){ B.pendId=mine; if(B.live) setPage("pend"); else B.page="shelf"; }
-      else if(B.live) setPage(B.cur ? "box" : "shelf"); else B.page="shelf";
-      return;
-    }
-    var msg=code==="quota_exceeded" || (e && e.name==="QuotaExceededError") ? tr("cardbox.full")
+    var msg=code==="cancelled" ? tr("cardbox.cancelled")
+      : code==="quota_exceeded" || (e && e.name==="QuotaExceededError") ? tr("cardbox.full")
       : code==="newer" ? tr("cardbox.newer") : code==="notanki" ? tr("cardbox.notdeck") : code==="empty" ? tr("cardbox.empty")
       : code==="zip64" ? tr("cardbox.zip64") : tr("cardbox.importfail",{msg:String((e&&e.message)||code||e).slice(0,80)});
-    if(left) msg+=" "+tr("cardbox.resume");
-    toast(msg,6000); sfx("err");
+    sfx(code==="cancelled" ? "tap" : "err");
+    /* stopped with media stored: straight to the page that goes on or deletes, the reason on it */
+    if(left){ B.pend[mine].why=msg; B.pendId=mine; if(B.live) setPage("pend"); else B.page="shelf"; return; }
+    toast(msg,6000);
     if(B.live) setPage(B.cur ? "box" : "shelf"); else B.page="shelf";
   });
 }
@@ -587,7 +600,9 @@ function writeBox(id,gen,deck,media,file,isNew){
 function renderPend(){
   var r=B.pend[B.pendId]; if(!r){ setPage("shelf"); return; }
   title(tr("cardbox.pendtitle"));
+  if(r.why) root.appendChild(el("p","hint cb-warn",r.why));
   root.appendChild(el("p","cb-ask",tr("cardbox.pendask",{file:r.file, size:mb(r.size||0)})));
+  acts([{label:tr("cardbox.goon"), fn:pickFile}, {label:tr("cardbox.pendrm"), ghost:true, fn:dropPending}]);
   softkeys({b:{label:tr("cardbox.sk.back"), fn:function(){ setPage("shelf"); }}, start:{label:tr("cardbox.sk.delete"), fn:dropPending},
     a:{label:tr("cardbox.sk.goon"), fn:pickFile}});
 }

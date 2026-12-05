@@ -219,11 +219,16 @@
           return grp.items.reduce(function (p2, item) {
             return p2.then(function () {
               var e = by[item.zip];
+              /* one damaged file (CRC, header) costs that file only: the card shows it missing, the rest goes on */
               return entryFrom(Z, buf, grp.start, e, opts.inflate).then(function (u8) {
-                var blob = new Blob([unzstd(u8)], { type: item.type });
+                return new Blob([unzstd(u8)], { type: item.type });
+              }).then(function (blob) {
                 item.size = blob.size;
-                return opts.onMedia ? opts.onMedia(item, blob) : null;
-              }).then(function () { item.stored = true; done++; if (opts.progress) opts.progress(done, total); });
+                return Promise.resolve(opts.onMedia ? opts.onMedia(item, blob) : null).then(function () { item.stored = true; });
+              }, function (err) {
+                if (!err || err.code !== "badzip") throw err;
+                item.broken = true;
+              }).then(function () { done++; if (opts.progress) opts.progress(done, total); });
             });
           }, Promise.resolve());
         });

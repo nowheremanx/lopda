@@ -57,7 +57,7 @@ async function open(t) {
   const page = () => B(() => window.LOPDA_DEBUG.cardbox.B.page);
   const imported = async (file, then = "box") => {
     const [chooser] = await Promise.all([p.waitForEvent("filechooser"), p.evaluate(() => {
-      const b = [...document.querySelectorAll("#cb-root button")].find((x) => /导入卡组|重新导入/.test(x.textContent));
+      const b = [...document.querySelectorAll("#cb-root button")].find((x) => /导入卡组|重新导入|接着导入/.test(x.textContent));
       b.click();
     })]);
     await chooser.setFiles(FIX(file));
@@ -227,24 +227,24 @@ test("an import that stops halfway keeps what it stored: listed, thrown away on 
     window.__unbreak = () => { I.putMany = many; };
   }, n);
   await breakAt(3);
-  await imported("modern.apkg", "shelf");
-  assert.match(await toast(), /再选同一个文件会接着导入/);
+  /* straight to the page that goes on or deletes, with the reason and buttons a finger can press */
+  await imported("modern.apkg", "pend");
+  assert.match(await p.locator("#cb-root").textContent(), /导入失败：aborted/);
+  assert.equal(await p.locator("#cb-root .cb-acts button", { hasText: "接着导入" }).count(), 1);
   assert.equal((await boxes()).length, 0);
   assert.equal((await keys("cardbox/")).imports.length, 2, "the two written are kept");
-  assert.equal(await p.locator("#cb-root li", { hasText: "未完成：modern.apkg" }).count(), 1);
-  /* a restart does not sweep them: they are listed */
+  /* a restart does not sweep them: they are listed first on the shelf */
   await p.reload(); await p.waitForFunction(() => window.LP && window.LP.S.db); await launch();
   await sleep(300);
   assert.equal((await keys("cardbox/")).imports.length, 2);
-  /* thrown away on request */
-  await p.locator("#cb-root li", { hasText: "未完成" }).locator("button").click();
-  assert.equal(await page(), "pend");
-  await B(() => { const s = window.LOPDA_DEBUG.setButton; s("start", true); s("start", false); });
+  assert.match(await p.locator("#cb-root .cb-pend").textContent(), /未完成：modern.apkg/);
+  /* thrown away on request, one tap */
+  await p.locator("#cb-root .cb-acts button", { hasText: "全部删掉" }).click();
   await until(p, () => window.LopdaPlatform.imports.keys("cardbox/").then((k) => !k.length), "pending media gone");
-  assert.equal(await p.locator("#cb-root li", { hasText: "未完成" }).count(), 0);
+  assert.equal(await p.locator("#cb-root .cb-pend").count(), 0);
   /* stopped again, then the same file taken up: the stored ones are not written twice, the box is whole */
   await breakAt(4);
-  await imported("modern.apkg", "shelf");
+  await imported("modern.apkg", "pend");
   await B(() => window.__unbreak());
   await B(() => { const I = window.LopdaPlatform.imports, many = I.putMany.bind(I); window.__puts = []; I.putMany = (list) => { list.forEach((f) => window.__puts.push(f.key)); return many(list); }; });
   await imported("modern.apkg");
@@ -277,7 +277,7 @@ test("an import is cancelled halfway: what it stored is kept, one key throws it 
   assert.match(await p.locator("#cb-root").textContent(), /正在停下/);
   await B(() => window.__go());
   await until(p, () => window.LOPDA_DEBUG.cardbox.B.page === "pend", "pend page: " );
-  assert.match(await toast(), /取消了/);
+  assert.match(await p.locator("#cb-root").textContent(), /取消了/);
   assert.equal((await boxes()).length, 0);
   assert.ok((await keys("cardbox/")).imports.length > 0, "the stored batch is kept");
   await B(() => { const s = window.LOPDA_DEBUG.setButton; s("start", true); s("start", false); });
