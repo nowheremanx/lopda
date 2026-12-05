@@ -565,6 +565,17 @@ var CLOCK_ART = (function () {
       ["..0000..", ".033330.", "03300330", "03033030", "03033030", "03300330", ".033330.", "..0000.."],
       ["..0000..", ".033330.", "03033030", "03300330", "03300330", "03033030", ".033330.", "..0000.."]
     ], anchor: [4, 4] },
+    ball: { frames: [
+      ["..000..", ".01110.", "0112110", "0111210", "0112110", ".01110.", "..000.."],
+      ["..000..", ".01110.", "0111210", "0112110", "0111210", ".01110.", "..000.."]
+    ], anchor: [3, 3] },
+    bolt: { frames: [
+      ["....000", "...0330", "0003330", "...0330", "....000"],
+      ["...0000", "..03330", "0003330", "..03330", "...0000"]
+    ], anchor: [3, 2] },
+    beam: { frames: [
+      ["0000000000000", "0333333333330", "0000000000000"]
+    ], anchor: [6, 1] },
     ring: { frames: [
       ["...00000...", ".003333300.", ".033000330.", "03300000330", "03000000030", "03000000030", "03000000030", "03300000330", ".033000330.", ".003333300.", "...00000..."],
       ["...00000...", ".003333300.", ".033000330.", "03300000330", "03000000030", "03000000030", "03000000030", "03300000330", ".033000330.", ".003333300.", "...00000..."]
@@ -578,9 +589,9 @@ var CLOCK_ART = (function () {
       [".....", ".0.0.", "..3..", ".0.0.", "....."]
     ], anchor: [2, 2] },
     muzzle: { frames: [
-      ["..3..", ".303.", "33033", ".303.", "..3.."],
-      ["0.3.0", ".030.", "33.33", ".030.", "0.3.0"],
-      [".....", "0...0", "..3..", "0...0", "....."]
+      ["..0..", ".030.", "00300", ".030.", "..0.."],
+      ["0.0.0", ".030.", "03030", ".030.", "0.0.0"],
+      ["..0..", "..0..", "00300", "..0..", "..0.."]
     ], anchor: [2, 2] }
   };
 
@@ -913,7 +924,7 @@ var CLOCK_ART = (function () {
       s.rect(0, 0, w, st.y, s.INK);
       for (i = 0; i < Math.floor(w * st.y / 420); i++) {
         var sx = (i * 73 + 11) % w, sy = (i * 37 + 5) % Math.max(1, st.y - 2);
-        s.pixel(sx, sy, i % 5 ? s.DARK : s.PAPER);
+        s.pixel(sx, sy, i % 5 ? s.DARK : s.MID);
         if (i % 11 === 0) s.pixel(sx + 1, sy, s.MID);
       }
       s.rect(0, st.y - 3, w, 1, s.DARK);
@@ -943,6 +954,21 @@ var CLOCK_ART = (function () {
     }
   }
 
+  /* ------------------------------------------------------------------ range / pulse rings
+     The UI's range circle, pendulum pulse and boss telegraph all use this: a one-pixel dotted
+     ring in the pack's own tones, so no ring geometry is hard-coded in the renderer. */
+  function paintRing(g, cx, cy, r, tone) {
+    if (!(r > 0)) return;
+    var steps = Math.max(24, Math.round(r * 6.2832));
+    for (var i = 0; i < steps; i++) {
+      var a = i * Math.PI * 2 / steps;
+      var x = Math.round(cx + Math.cos(a) * r);
+      var y = Math.round(cy + Math.sin(a) * r);
+      /* every other pixel: the checkerboard read of the old dithered ring, still 1 px */
+      if (((x + y) & 1) === 0) g.pixel(x, y, tone);
+    }
+  }
+
   return {
     version: 1,
     towers: towers,
@@ -952,6 +978,7 @@ var CLOCK_ART = (function () {
     clockFace: clockFace,
     floor: { floor: paintFloor },
     cover: cover,
-    bands: paintBands
+    bands: paintBands,
+    ring: paintRing
   };
 })();

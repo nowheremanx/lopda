@@ -8,7 +8,7 @@
   var CW = window.CW = window.CW || {};
   CW.scenes = CW.scenes || {};
 
-  var W = 208, H = 240, PY = 24, PLAY_H = 192, HUD_H = 22, BAR_Y = 216, TS = 16;
+  var W = 208, H = 240, PY = 24, HUD_H = 22, BAR_Y = 216, TS = 16;
   var TOWER_IDS = ["gear", "steam", "pendulum", "bolt"];
   var DEFAULT_SLOT = 21;   /* [2, 9]: by the door at the bottom left, on the first stretch of road */
   function guardText() { return t("这一波会重新开始", "This wave would start over"); }
@@ -22,10 +22,8 @@
   function easeOut(k) { return 1 - (1 - k) * (1 - k); }
   function pad2(n) { return (n < 10 ? "0" : "") + n; }
   function clockText(sec) { var s = Math.max(0, Math.floor(sec || 0)); return Math.floor(s / 60) + ":" + pad2(s % 60); }
-  function waveNo(st) { return Math.max(1, (st.wave | 0) + 1); }
   function towerDef(id) { return cfg.towers[id]; }
   function levelOf(def, level) { return def.levels[Math.max(0, Math.min(2, (level | 0) - 1))]; }
-  function totalWaves() { return cfg.waves.length; }
 
   /* ---------------- ◂ and HOME (SPEC.md 6.10, UI.md 8.1): every scene's enter says what ◂ does here ---------------- */
   var backFn = null, guardOn = null;
@@ -116,6 +114,10 @@
   }
   function drawRing(g, cx, cy, r, tone) {
     if (!(r > 0)) return;
+    /* the art pack owns the ring; this dither is only the fallback when ART.ring is missing */
+    if (window.ART && typeof ART.ring === "function") {
+      try { ART.ring(g, Math.round(cx), Math.round(cy), Math.round(r), tone); return; } catch (e) {}
+    }
     var pts = ringPoints(r);
     for (var i = 0; i < pts.length; i += 2) {
       var x = cx + pts[i], y = cy + pts[i + 1];
@@ -192,7 +194,7 @@
     ];
   }
   function panelRects() {
-    return [{ x: 30, y: 110, w: 148, h: 30 }, { x: 30, y: 142, w: 148, h: 30 }];
+    return [{ x: 30, y: 108, w: 148, h: 34 }, { x: 30, y: 144, w: 148, h: 34 }];
   }
   function inRect(p, r) { return p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h; }
 
@@ -310,7 +312,7 @@
           play.banner.sub = t("巨像来了", "a colossus");
           CW.sfx("boss");
         } else CW.sfx("wave");
-        if (ev.wave === 3) play.banner.sub = t("新：钟摆", "new: pendulum");
+        if (ev.wave === 3) play.banner.sub = t("新：钟摆", "new: Swing");
         if (ev.wave === 6) play.banner.sub = t("新：弩箭", "new: bolt");
         CW.music(ev.boss ? "hour" : "climb");
         CW.waveSnap = TD.snapshot(play.state);
@@ -347,14 +349,14 @@
           addPart(ev.x + 2, ev.y - 14, (Math.random() - 0.5) * 6, -6, 0.4, 3, "smoke");
           if (play.cannonShakeT <= 0) { shake(1, 0.08); play.cannonShakeT = 0.2; }
         }
-        CW.sfx(ev.tower);
+        /* flight is silent: the sound budget belongs to the impact, the kill and the coin */
         break;
       case "hit":
         for (i = 0; i < (fxFull() ? 4 : 2); i++) {
           addPart(ev.x + (Math.random() * 8 - 4), ev.y - 5 + (Math.random() * 4 - 2),
             Math.random() * 26 - 13, Math.random() * 18 - 14, 0.14 + Math.random() * 0.12, 3, "spark");
         }
-        CW.sfx("hit");
+        CW.sfx(ev.kind === "splash" ? "steam" : "hit");
         break;
       case "kill":
         burst(ev.x, ev.y - 5, ev.boss ? 14 : 7, 3, ev.boss ? 40 : 24, "spark");
@@ -429,6 +431,8 @@
     }
     if (!worldTap()) return;
     var p = game.pointer;
+    /* ×1/×2: a 34-world-px (≈46 CSS at 348) target at the far right, clear of the clock and the row-0 slot */
+    if (p.y < 34 && p.x >= 184) { toggleSpeed(); return; }
     if (p.y < 22) {
       if (p.x >= 176) toggleSpeed();
       return;
@@ -538,6 +542,40 @@
     for (i = muzzles.length - 1; i >= 0; i--) { muzzles[i].t += dt; if (muzzles[i].t >= muzzles[i].dur) muzzles.splice(i, 1); }
   }
 
+  var pathLenCache = null;
+  function pathLength() {
+    if (pathLenCache != null) return pathLenCache;
+    var segs = (cfg.maps.floor && cfg.maps.floor.path) || [], total = 0;
+    for (var i = 0; i < segs.length; i++) {
+      total += (Math.abs(segs[i][2] - segs[i][0]) + Math.abs(segs[i][3] - segs[i][1])) * TS;
+    }
+    pathLenCache = total || 608;
+    return pathLenCache;
+  }
+  /* How long this wave should take: its longest spawn run plus that kind's walk down the road.
+     The clock's long hand is an estimate, not a timer the simulation reads back. */
+  function waveDuration(st) {
+    var written = cfg.waves.length, index = st.wave | 0;
+    var base = cfg.waves[index < written ? index : index % written];
+    if (!base) return 30;
+    var n = index < written ? 0 : index + 1 - written;
+    var spdMul = n > 0 ? 1 + cfg.endless.speed * n : 1;
+    var len = pathLength(), longest = 0, i;
+    for (i = 0; i < base.groups.length; i++) {
+      var g = base.groups[i], def = cfg.enemies[g.enemy];
+      if (!def || !def.speed) continue;
+      var t = (g.delay || 0) + Math.max(0, (g.count || 1) - 1) * (g.gap || 0) + len / (def.speed * spdMul);
+      if (t > longest) longest = t;
+    }
+    if (n > 0 && n % cfg.endless.bossEvery === 0) {
+      var bossSpeed = Infinity;
+      ["boss1", "boss2", "boss3"].forEach(function (id) {
+        if (cfg.enemies[id] && cfg.enemies[id].speed < bossSpeed) bossSpeed = cfg.enemies[id].speed;
+      });
+      if (isFinite(bossSpeed)) longest = Math.max(longest, len / (bossSpeed * spdMul) + 1);
+    }
+    return Math.max(8, longest + 2);
+  }
   function clockProgress() {
     var st = play.state;
     if (!st) return 0;
@@ -546,7 +584,10 @@
       var gap = (w && w.gap) || cfg.start.waveGap;
       return 1 - Math.min(1, Math.max(0, st.nextIn / gap));
     }
-    if (st.phase === "wave") return ((st.time - play.waveStartAt) / 45) % 1;
+    if (st.phase === "wave") {
+      var elapsed = Math.max(0, st.time - play.waveStartAt);
+      return Math.min(1, Math.max(0, elapsed / waveDuration(st)));
+    }
     return 0;
   }
   function selectedRange() {
@@ -773,10 +814,10 @@
       var r = rows[i], on = o.row === i;
       g.rect(r.x, r.y, r.w, r.h, on ? 3 : 0);
       g.frame(r.x, r.y, r.w, r.h, on ? 3 : 1);
-      g.text(labels[i], r.x + 6, r.y + 8, { color: on ? 0 : 3 });
-      g.text(values[i], r.x + r.w - 6, r.y + 8, { align: "right", color: on ? 0 : 3 });
+      g.text(labels[i], r.x + 6, r.y + 10, { color: on ? 0 : 3 });
+      g.text(values[i], r.x + r.w - 6, r.y + 10, { align: "right", color: on ? 0 : 3 });
     }
-    g.text(t("A 确认   B 关闭", "A choose   B close"), 104, 178, { align: "center", color: 3 });
+    g.text(t("A 确认   B 关闭", "A choose   B close"), 104, 182, { align: "center", color: 3 });
   }
   function drawBanner(g) {
     var b = play.banner;
@@ -830,7 +871,7 @@
     CW.leave(pauseToTitle, api.canSave() ? null : guardText());
   }
   function pauseExit() { if (play.state) armPlayBack(); }
-  function pauseRows() { return [84, 114, 144, 174]; }
+  function pauseRows() { return [76, 110, 144, 178]; }
   function pauseUpdate() {
     if (game.pressed("b")) { CW.sfx("ui"); game.pop(); return; }
     if (game.pressed("up")) { pauseSel = (pauseSel + 3) % 4; CW.sfx("ui"); }
@@ -839,7 +880,7 @@
     if (worldTap()) {
       var p = game.pointer;
       if (p.x < 44 || p.x >= 164) return;
-      for (var i = 0; i < 4; i++) if (p.y >= pauseRows()[i] && p.y < pauseRows()[i] + 28) hit = i;
+      for (var i = 0; i < 4; i++) if (p.y >= pauseRows()[i] && p.y < pauseRows()[i] + 34) hit = i;
       if (hit < 0) return;
       pauseSel = hit;
     }
@@ -861,16 +902,16 @@
   }
   function pauseDraw(g) {
     g.dither(0, 0, W, H, 0, 3);
-    g.rect(44, 54, 120, 156, 0);
-    g.frame(44, 54, 120, 156, 3);
-    g.text(t("暂停", "PAUSED"), 104, 60, { align: "center", color: 3 });
+    g.rect(44, 50, 120, 164, 0);
+    g.frame(44, 50, 120, 164, 3);
+    g.text(t("暂停", "PAUSED"), 104, 56, { align: "center", color: 3 });
     var items = [t("继续", "Resume"), t("玩法", "How to play"), t("重新开始", "Restart"), t("回标题", "Title")];
     var ys = pauseRows();
     for (var i = 0; i < 4; i++) {
       var y = ys[i], on = i === pauseSel;
-      if (on) g.rect(50, y, 108, 28, 3);
-      else g.frame(50, y, 108, 28, 1);
-      g.text(items[i], 104, y + 8, { align: "center", color: on ? 0 : 3 });
+      if (on) g.rect(50, y, 108, 34, 3);
+      else g.frame(50, y, 108, 34, 1);
+      g.text(items[i], 104, y + 11, { align: "center", color: on ? 0 : 3 });
     }
     g.rect(0, 214, W, 18, 0);
     g.text(t("B 继续   返回键 标题", "B resume   back title"), 104, 218, { align: "center", color: 3 });
@@ -879,7 +920,8 @@
   /* ---------------- help ---------------- */
   var helpPage = 0, helpFrom = "title";
   function helpClose() {
-    /* UI.md 8.1: a non-main screen's ◂ goes straight to the title, closing whatever is open. */
+    /* UI.md 8.1: a non-main screen's ◂ goes straight to the title, closing whatever is open.
+       Only the pause menu's run needs a save first; help opened from the title has no run to write. */
     if (helpFrom === "pause") saveForPause();
     api.toTitle();
   }
@@ -917,12 +959,13 @@
       {
         title: t("键位与波次", "Keys & waves"),
         lines: [
-          t("方向键在槽之间跳，A 建造或查看。", "Arrows jump between slots; A builds or inspects."),
-          t("空槽：四张卡；有塔：升级 / 卖出。", "Empty slot: four cards. Tower: upgrade / sell."),
-          t("START 提前开波，跳过的时间换成金币。", "START calls the wave early; the skipped time pays gold."),
+          t("方向选槽，A 建造或查看。", "Arrows pick; A builds."),
+          t("空槽选卡；有塔可升级。", "Empty builds; towers upgrade or sell."),
+          t("面板打开时暂停，关上继续。", "Panels pause; closing resumes."),
+          t("START 提前开波换金币。", "START early pays gold."),
           t("SELECT 倍速；返回键暂停。", "SELECT speed; back pauses."),
-          t("十五波，第五、十、十五波是 Boss。", "Fifteen waves; 5, 10 and 15 are bosses."),
-          t("通关后开无尽：敌人越走越强。", "Clearing opens Endless: foes keep growing.")
+          t("第五、十、十五波是 Boss。", "Waves 5, 10, 15 are bosses."),
+          t("通关后开无尽：敌人越走越强。", "Clear once for Endless.")
         ]
       }
     ];
@@ -956,7 +999,6 @@
     if (game.pressed("a") || game.pressed("start") || (worldTap() && game.pointer.y > 206)) { api.toTitle(); return; }
     if (game.pressed("b")) { api.startRun(!!resultData.endless); }
   }
-  function resultsReplay() { if (resultData) api.startRun(!!resultData.endless); }
   function resultsDraw(g) {
     var d = resultData || {};
     var win = !!d.win, lines = [], i;
@@ -987,7 +1029,7 @@
   var confirmSel = 1, confirmData = null;
   function confirmOpen(args) { confirmData = args || {}; confirmSel = 1; }
   function confirmExit() { if (confirmData && confirmData.after) confirmData.after(); }
-  function confirmRows() { return [{ x: 40, y: 128, w: 128, h: 28 }, { x: 40, y: 160, w: 128, h: 28 }]; }
+  function confirmRows() { return [{ x: 40, y: 124, w: 128, h: 34 }, { x: 40, y: 160, w: 128, h: 34 }]; }
   function confirmUpdate() {
     if (game.pressed("b")) { CW.sfx("ui"); game.pop(-1); return; }
     if (game.pressed("left") || game.pressed("right") || game.pressed("up") || game.pressed("down")) {
@@ -1014,7 +1056,7 @@
       var on = confirmSel === i;
       g.rect(rows[i].x, rows[i].y, rows[i].w, rows[i].h, on ? 3 : 0);
       g.frame(rows[i].x, rows[i].y, rows[i].w, rows[i].h, on ? 3 : 1);
-      g.text(labels[i], 104, rows[i].y + 8, { align: "center", color: on ? 0 : 3 });
+      g.text(labels[i], 104, rows[i].y + 11, { align: "center", color: on ? 0 : 3 });
     }
   }
 

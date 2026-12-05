@@ -1,9 +1,9 @@
 # 发条塔 / Cogfall — the art pack
 
-`src/21-art-pack.js` is the only file a later artist edits. It holds every visible pixel except the
-HUD's plain rectangles and `g.text`: tower and enemy frames, effects, icons, the great clock's face,
-the battlefield floor and the title cover. `src/20-art.js` is the renderer; it knows the keys and
-the anchor rule, never a sprite.
+`src/21-art-pack.js` is the only file a later artist edits. It holds every visible game pixel:
+tower and enemy frames, effects, icons, the great clock's face, the battlefield floor, the stage
+around it and the title cover. The HUD, health bars, panels and text are UI code. `src/20-art.js` is
+the renderer; it knows the keys and the anchor rule, never a sprite.
 
 ```
 registry/apps/clockwork/src/21-art-pack.js   ← edit me
@@ -88,9 +88,26 @@ frames may be a 1-pixel bob or a turning gear.
 
 Effects (`fx`), anchors at the centre:
 
-`spark` (5×5, 3 frames), `smoke` (6×6, 3), `coin` (8×8, 3), `gear` (8×8, 2), `ring` (11×11, 2),
-`crack` (7×7, 2), `sparkle` (5×5, 2), `muzzle` (5×5, 3). Keep them readable at 1.5 CSS px per pixel:
-a single tone plus one highlight is enough.
+`spark` (5×5, 3 frames), `smoke` (6×6, 3), `coin` (8×8, 3), `gear` (8×8, 2), `ball` (7×7, 2),
+`bolt` (7×5, 2), `beam` (13×3, 1), `ring` (11×11, 2), `crack` (7×7, 2), `sparkle` (5×5, 2),
+`muzzle` (5×5, 3). Keep them readable at 1.5 CSS px per pixel: a single tone plus one highlight is
+enough.
+
+`ART.shot(g, kind, x, y, angle, frame)` uses the pack: `gear` for a gear shot, `ball` for a steam
+cannonball, `bolt` or `beam` for a bolt. `ART.muzzle(g, kind, x, y, tx, ty, frame)` places
+`fx.muzzle` toward the target, so the flash is a sprite, not a `g.circle`. There is no trail: a short
+sprite is enough at this scale.
+
+Range and pulse rings are a pack function, not a sprite:
+
+```js
+ring: function (g, cx, cy, r, tone) { /* one-pixel dotted circle, pack tones */ }
+```
+
+`ART.ring(g, cx, cy, r, tone)` forwards to it; the UI's range circle, pendulum pulse and boss
+telegraph use the same look. The selected-slot cursor (the two plain circles around the active slot),
+enemy and boss health bars, the HUD, build/pause/result panels and buttons, and all text are UI code,
+not art.
 
 Icons (`icons`) are plain grids, not frame entries: 8×8 each. At least `gear`, `steam`, `pendulum`,
 `bolt`, `clock`, `coin`, `lock`; the pack also has `wave`, `skull`, `speed`, `pause`, `upgrade`,
@@ -147,7 +164,7 @@ silhouette with a lantern, gears and stars. Keep the lower third calm for the ti
 - `index.html?artcheck` (development only; not a title menu item) draws every configured tower level
   and frame, every enemy and boss, the effects, the icons, the clock states and the floor in labelled
   pages, changing every five seconds. `ART.artCheck(g, config, time)` is the implementation.
-- A missing key draws an 8×8 diagonal placeholder and logs one `console.warn`; the test still fails,
+- A missing key draws a generated 8×8 hatch and logs one `console.warn`; the test still fails,
   because the store build must not ship a placeholder.
 - Screenshot at 2× device pixel ratio on 331×359 (iPhone SE): the world is about 1.5 CSS px per
   pixel, and that is where the silhouettes must read. A browser screenshot is enough for art review;

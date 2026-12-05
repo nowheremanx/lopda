@@ -191,7 +191,7 @@
       theme: "dark", base: "short", menu: "list",
       calm: 176,
       art: art,
-      title: { text: "发条塔", sub: "COGFALL" },
+      title: { text: t("发条塔", "COGFALL"), sub: t("COGFALL", "发条塔") },
       items: spec.items,
       index: 0,
       note: spec.note,

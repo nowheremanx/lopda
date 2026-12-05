@@ -39,6 +39,7 @@ function addEnemy(state, id, opts = {}) {
     hitFlash: 0,
     x: p.x, y: p.y,
     hpMul: 1, spdMul: 1, bountyMul: opts.bountyMul == null ? 1 : opts.bountyMul,
+    armor: def.armor || 0, splashResist: def.splashResist || 0, slowResist: def.slowResist || 0,
     enraged: false, dead: false
   };
   state.enemies.push(e);
@@ -136,7 +137,7 @@ test("armour subtracts, and a level-3 bolt ignores it", () => {
   for (let i = 0; i < 30; i++) TD.step(gearState);
   const gearHits = drain(gearState).filter((e) => e.type === "hit");
   assert.ok(gearHits.length >= 1);
-  assert.equal(gearHits[0].damage, 7 - 2);
+  assert.equal(gearHits[0].damage, 7 - config.enemies.tin.armor);
 
   const boltState = TD.newRun(config, "floor", { seed: 4 });
   makeWave(boltState);
@@ -146,7 +147,7 @@ test("armour subtracts, and a level-3 bolt ignores it", () => {
   for (let i = 0; i < 30; i++) TD.step(boltState);
   const boltHits = drain(boltState).filter((e) => e.type === "hit");
   assert.ok(boltHits.length >= 1);
-  assert.equal(boltHits[0].damage, 32);
+  assert.equal(boltHits[0].damage, 32 - Math.max(0, config.enemies.tin.armor - 2));
 });
 
 test("a pulse slows the strongest way and the slow expires", () => {
@@ -302,6 +303,28 @@ test("the steam cannon splashes everyone around its impact", () => {
   const hitUids = new Set(hits.map((e) => e.uid));
   assert.ok(hitUids.has(a.uid) && hitUids.has(b.uid), "both soldiers were splashed");
   for (const h of hits) assert.equal(h.damage, 18);
+});
+
+test("wave 3 uses the unplated tin, wave 7 the plated one", () => {
+  const early = TD.newRun(config, "floor", { seed: 17, endless: false });
+  early.wave = 2; // wave 3
+  early.phase = "between";
+  early.nextIn = 0;
+  TD.step(early);
+  const earlyTin = early.enemies.find((e) => e.id === "tin");
+  assert.ok(earlyTin, "wave 3 spawned a tin");
+  assert.equal(earlyTin.armor, 2);
+  assert.equal(earlyTin.splashResist, 0);
+
+  const late = TD.newRun(config, "floor", { seed: 17, endless: false });
+  late.wave = 6; // wave 7
+  late.phase = "between";
+  late.nextIn = 0;
+  TD.step(late);
+  const lateTin = late.enemies.find((e) => e.id === "tin");
+  assert.ok(lateTin, "wave 7 spawned a tin");
+  assert.equal(lateTin.armor, config.enemies.tin.armor);
+  assert.equal(lateTin.splashResist, config.enemies.tin.splashResist);
 });
 
 test("a full auto-played run terminates with finite, legal values", () => {

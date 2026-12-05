@@ -142,8 +142,8 @@ const BALANCED_BUILDS = [
   [1, "gear", 2], [2, "gear", 3], [3, "steam", 1], [3, "gear", 4],
   [4, "pendulum", 1], [5, "steam", 2], [5, "pendulum", 2],
   [6, "bolt", 1], [6, "steam", 3], [7, "pendulum", 3], [8, "steam", 4],
-  [9, "gear", 5], [10, "bolt", 2], [11, "steam", 5], [12, "gear", 6],
-  [13, "pendulum", 4], [14, "steam", 6], [15, "gear", 7]
+  [9, "gear", 5], [10, "bolt", 2], [11, "gear", 6], [12, "bolt", 3],
+  [13, "pendulum", 4], [14, "steam", 5], [15, "gear", 7]
 ];
 
 function balancedBuild(state, ctx) {
@@ -180,9 +180,9 @@ const balanced = {
 const EXPERT_BUILDS = [
   [1, "gear", 2], [2, "gear", 3], [3, "steam", 1], [3, "gear", 4],
   [4, "pendulum", 1], [5, "steam", 2], [5, "pendulum", 2],
-  [6, "steam", 3], [6, "bolt", 1], [7, "pendulum", 3], [8, "steam", 4],
-  [9, "steam", 5], [10, "bolt", 2], [10, "steam", 6], [11, "bolt", 3],
-  [12, "steam", 7], [13, "gear", 5], [14, "steam", 8], [15, "bolt", 4]
+  [6, "bolt", 1], [6, "steam", 3], [7, "bolt", 2], [7, "pendulum", 3],
+  [8, "bolt", 3], [9, "steam", 4], [10, "bolt", 4], [11, "bolt", 5],
+  [12, "gear", 5], [13, "bolt", 6], [14, "gear", 6], [15, "bolt", 7]
 ];
 
 function expertBuild(state, ctx) {
@@ -204,7 +204,7 @@ const expert = {
     const { TD, config, plan } = ctx;
     if (state.phase === "lost" || state.phase === "won") return;
     if (expertBuild(state, ctx)) return;
-    if (upgradeCore(state, plan, config, TD, { minGold: 20, order: ["steam", "bolt", "gear", "pendulum"] })) return;
+    if (upgradeCore(state, plan, config, TD, { minGold: 20 })) return;
     if (state.endless && state.wave >= 15 && state.gold > 90) {
       const missing = ["bolt", "steam", "pendulum", "gear"].find((id) =>
         state.gold >= config.towers[id].cost && bestEmptySlot(state, plan, config, id, TD) >= 0);
@@ -220,7 +220,41 @@ const expert = {
   }
 };
 
-export const strategies = { naive, balanced, expert };
+/* One-kind camps, used to prove no single tower clears the floor. They use the
+   same greedy placement (most path covered) and upgrade (most-covered tower)
+   logic, and call the next wave as soon as they can. */
+function makeSingle(kind) {
+  return {
+    name: kind + "-only",
+    tick(state, { TD, config, plan }) {
+      if (state.phase === "lost" || state.phase === "won") return;
+      if (state.wave + 1 < config.towers[kind].unlockWave) return;
+      if (state.gold >= config.towers[kind].cost) {
+        const slot = bestEmptySlot(state, plan, config, kind, TD);
+        if (slot >= 0) TD.build(state, slot, kind);
+      }
+      if (state.gold > config.towers[kind].upgrade[0] + 10) {
+        let slot = -1, best = -1;
+        for (const s of TD.slotInfo(state)) {
+          if (!s.tower || s.tower.id !== kind || s.tower.level >= 3) continue;
+          const score = slotScore(state, plan, config, s.slot, kind);
+          if (score > best) { best = score; slot = s.slot; }
+        }
+        if (slot >= 0) TD.upgrade(state, slot);
+      }
+      if (state.phase === "between" && state.nextIn > 2) TD.callWave(state);
+    }
+  };
+}
+
+export const singleKindStrategies = {
+  "gear-only": makeSingle("gear"),
+  "steam-only": makeSingle("steam"),
+  "pendulum-only": makeSingle("pendulum"),
+  "bolt-only": makeSingle("bolt")
+};
+
+export const strategies = Object.assign({ naive, balanced, expert }, singleKindStrategies);
 
 /* ---------------------------------------------------------------- */
 /* one run                                                           */

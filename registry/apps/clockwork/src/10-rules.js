@@ -264,6 +264,8 @@ var TD = (function () {
         if (!isNum(enemy.bounty) || enemy.bounty < 0) bad(ep + ".bounty: must be >= 0");
         if (!isNum(enemy.armor) || enemy.armor < 0) bad(ep + ".armor: must be >= 0");
         if (!isNum(enemy.size) || enemy.size <= 0) bad(ep + ".size: must be positive");
+        if (enemy.slowResist != null && (!isNum(enemy.slowResist) || enemy.slowResist < 0 || enemy.slowResist > 1)) bad(ep + ".slowResist: must be between 0 and 1");
+        if (enemy.splashResist != null && (!isNum(enemy.splashResist) || enemy.splashResist < 0 || enemy.splashResist > 1)) bad(ep + ".splashResist: must be between 0 and 1");
         if (enemy.split) {
           if (!enemy.split.enemy || !config.enemies[enemy.split.enemy]) bad(ep + ".split.enemy: unknown enemy");
           if (!isNum(enemy.split.count) || enemy.split.count < 1) bad(ep + ".split.count: must be >= 1");
@@ -311,6 +313,9 @@ var TD = (function () {
           if (!isNum(group.gap) || group.gap < 0) bad(gp + ".gap: must be >= 0");
           if (!isNum(group.delay) || group.delay < 0) bad(gp + ".delay: must be >= 0");
           if (group.count > 1 && group.gap <= 0) bad(gp + ".gap: a group of more than one needs a gap");
+          if (group.armor != null && (!isNum(group.armor) || group.armor < 0)) bad(gp + ".armor: must be >= 0");
+          if (group.splashResist != null && (!isNum(group.splashResist) || group.splashResist < 0 || group.splashResist > 1)) bad(gp + ".splashResist: must be between 0 and 1");
+          if (group.slowResist != null && (!isNum(group.slowResist) || group.slowResist < 0 || group.slowResist > 1)) bad(gp + ".slowResist: must be between 0 and 1");
         }
       }
     }
@@ -332,10 +337,12 @@ var TD = (function () {
   var TOWER_KEYS = ["slot", "id", "level", "cd", "disabledFor", "phase"];
   var ENEMY_KEYS = ["uid", "id", "s", "hp", "maxHp", "speed", "slow", "slowFor",
     "stunFor", "healCd", "abilityCd", "spawnCd", "hitFlash", "x", "y",
-    "hpMul", "spdMul", "bountyMul", "enraged", "dead"];
+    "hpMul", "spdMul", "bountyMul", "enraged", "dead",
+    "armor", "splashResist", "slowResist"];
   var SHOT_KEYS = ["id", "x", "y", "tx", "ty", "t", "dur", "kind", "tower", "slot",
     "target", "damage", "splash", "push", "pierce", "armorPierce", "resolve", "dead"];
-  var PENDING_KEYS = ["enemyId", "at", "count", "gap", "hpMul", "spdMul", "bountyMul", "boss"];
+  var PENDING_KEYS = ["enemyId", "at", "count", "gap", "hpMul", "spdMul", "bountyMul", "boss",
+    "armor", "splashResist", "slowResist"];
 
   function newRun(config, mapId, opts) {
     opts = opts || {};
@@ -391,7 +398,10 @@ var TD = (function () {
     for (i = 0; i < base.groups.length; i++) {
       g = base.groups[i];
       if (cfg.enemies[g.enemy] && cfg.enemies[g.enemy].boss) boss = true;
-      groups.push({ enemy: g.enemy, count: g.count, gap: g.gap, delay: g.delay });
+      groups.push({
+        enemy: g.enemy, count: g.count, gap: g.gap, delay: g.delay,
+        armor: g.armor, splashResist: g.splashResist, slowResist: g.slowResist
+      });
     }
     if (n > 0 && !boss && n % cfg.endless.bossEvery === 0) {
       var order = ["boss1", "boss2", "boss3"];
@@ -434,10 +444,14 @@ var TD = (function () {
   /* spawning                                                           */
   /* ------------------------------------------------------------------ */
 
-  function spawnEnemy(state, enemyId, s, hpMul, spdMul, bountyMul) {
+  function spawnEnemy(state, enemyId, s, hpMul, spdMul, bountyMul, overrides) {
     var cfg = state.config, def = cfg.enemies[enemyId];
     var data = mapData(state);
     var at = pathPointFor(data, clamp(s, 0, data.length));
+    overrides = overrides || {};
+    var armor = overrides.armor != null ? overrides.armor : (def.armor || 0);
+    var splashResist = overrides.splashResist != null ? overrides.splashResist : (def.splashResist || 0);
+    var slowResist = overrides.slowResist != null ? overrides.slowResist : (def.slowResist || 0);
     var e = {
       uid: state.nextUid++,
       id: enemyId,
@@ -454,7 +468,8 @@ var TD = (function () {
       hpMul: hpMul, spdMul: spdMul,
       bountyMul: bountyMul,
       enraged: false,
-      dead: false
+      dead: false,
+      armor: armor, splashResist: splashResist, slowResist: slowResist
     };
     state.enemies.push(e);
     addEvent(state, { type: "spawn", enemy: enemyId, x: at.x, y: at.y, uid: e.uid, boss: !!def.boss, hp: e.maxHp });
@@ -493,8 +508,12 @@ var TD = (function () {
   function damageEnemy(state, e, damage, armorPierce, kind) {
     if (e.dead) return false;
     var def = state.config.enemies[e.id];
-    var armor = Math.max(0, (def.armor || 0) - (armorPierce || 0));
-    var dealt = Math.max(1, damage - armor);
+    var armor = Math.max(0, (e.armor || 0) - (armorPierce || 0));
+    var dealt = Math.max(0, damage - armor);
+    /* Bosses may shrug off part of a splash hit; a kind-specific shield is the
+       hard counter to a steam-only camp without touching single-target towers. */
+    if (kind === "splash" && e.splashResist) dealt *= 1 - e.splashResist;
+    dealt = Math.max(1, dealt);
     e.hp -= dealt;
     e.hitFlash = 0.12;
     state.stats.damage += dealt;
@@ -578,7 +597,8 @@ var TD = (function () {
         damageEnemy(state, e, L.damage, 0, "pulse");
         if (e.dead) continue;
         if (L.slow != null) {
-          if (e.slowFor <= 0 || L.slow < e.slow) e.slow = L.slow;
+          var factor = L.slow + (1 - L.slow) * (e.slowResist || 0);
+          if (e.slowFor <= 0 || factor < e.slow) e.slow = factor;
           e.slowFor = Math.max(e.slowFor, L.slowFor || 1.5);
         }
         if (L.stun != null) e.stunFor = Math.max(e.stunFor, L.stun);
@@ -800,6 +820,7 @@ var TD = (function () {
     state.pending = [];
     for (var i = 0; i < plan.groups.length; i++) {
       var g = plan.groups[i];
+      var gdef = cfg.enemies[g.enemy] || {};
       state.pending.push({
         enemyId: g.enemy,
         at: state.time + g.delay,
@@ -808,7 +829,10 @@ var TD = (function () {
         hpMul: plan.hpMul,
         spdMul: plan.spdMul,
         bountyMul: plan.bountyMul,
-        boss: plan.boss
+        boss: plan.boss,
+        armor: g.armor != null ? g.armor : (gdef.armor || 0),
+        splashResist: g.splashResist != null ? g.splashResist : (gdef.splashResist || 0),
+        slowResist: g.slowResist != null ? g.slowResist : (gdef.slowResist || 0)
       });
     }
     addEvent(state, { type: "waveStart", wave: state.wave + 1, index: state.wave, boss: plan.boss });
@@ -819,7 +843,8 @@ var TD = (function () {
     for (i = state.pending.length - 1; i >= 0; i--) {
       var p = state.pending[i];
       while (p.count > 0 && state.time >= p.at) {
-        spawnEnemy(state, p.enemyId, 0, p.hpMul, p.spdMul, p.bountyMul);
+        spawnEnemy(state, p.enemyId, 0, p.hpMul, p.spdMul, p.bountyMul,
+          { armor: p.armor, splashResist: p.splashResist, slowResist: p.slowResist });
         p.count--;
         if (p.count <= 0) { state.pending.splice(i, 1); break; }
         p.at += p.gap > 0 ? p.gap : 0.05;
@@ -1095,6 +1120,9 @@ var TD = (function () {
       e.hpMul = isNum(e.hpMul) && e.hpMul > 0 ? e.hpMul : 1;
       e.spdMul = isNum(e.spdMul) && e.spdMul > 0 ? e.spdMul : 1;
       e.bountyMul = isNum(e.bountyMul) && e.bountyMul >= 0 ? e.bountyMul : 1;
+      e.armor = isNum(e.armor) ? e.armor : (config.enemies[e.id].armor || 0);
+      e.splashResist = isNum(e.splashResist) ? e.splashResist : (config.enemies[e.id].splashResist || 0);
+      e.slowResist = isNum(e.slowResist) ? e.slowResist : (config.enemies[e.id].slowResist || 0);
       e.enraged = !!e.enraged;
       e.dead = !!e.dead;
       var ep = pathPointFor(data, e.s);
@@ -1120,6 +1148,9 @@ var TD = (function () {
       p.spdMul = isNum(p.spdMul) && p.spdMul > 0 ? p.spdMul : 1;
       p.bountyMul = isNum(p.bountyMul) && p.bountyMul >= 0 ? p.bountyMul : 1;
       p.boss = !!p.boss;
+      if (p.armor == null) p.armor = config.enemies[p.enemyId].armor || 0;
+      if (p.splashResist == null) p.splashResist = config.enemies[p.enemyId].splashResist || 0;
+      if (p.slowResist == null) p.slowResist = config.enemies[p.enemyId].slowResist || 0;
     }
     state.nextUid = isNum(snap.nextUid) ? Math.max(snap.nextUid, maxUid + 1) : maxUid + 1;
     state.nextShotId = isNum(snap.nextShotId) ? Math.max(snap.nextShotId, maxShot + 1) : maxShot + 1;
