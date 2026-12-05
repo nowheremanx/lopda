@@ -225,15 +225,29 @@ function show(name){
    its own back) leaves only when held for HOLD_MS; the key fills up meanwhile. A tap only tells the player to hold, with
    the app's own line under it, so a thumb that brushes HOME on the way to 继续 costs nothing. No dialog: there is no
    second key to miss, and letting go is the "stay". A click with no pointer behind it (Enter on a focused key) cannot be
-   held: the second one within a few seconds of the hint leaves. Nothing changes while no app guards. */
+   held: the second one within a few seconds of the hint leaves. Nothing changes while no app or built-in guards. */
 var HOLD_MS=600;
 LP.leaveGuard=null;   /* set by the runner: function(key) -> the app's line ("" for none) while it guards, else null */
+LP.leaveGuards=[];    /* built-ins that ask for the same hold while their own view is visible */
+LP.addLeaveGuard=function(fn){
+  if(typeof fn==="function") LP.leaveGuards.push(fn);
+  return fn;
+};
 function holdHint(msg){
   toast(msg,2600); $("toast").classList.add("mid");
 }
 function holdToLeave(el,key,go){
   var timer=0, done=false, hinted=0;
-  var guarded=function(){ var g=LP.leaveGuard ? LP.leaveGuard(key) : null; return typeof g==="string" ? g : null; };
+  var guarded=function(){
+    var g=LP.leaveGuard ? LP.leaveGuard(key) : null;
+    if(typeof g==="string") return g;
+    for(var i=0;i<LP.leaveGuards.length;i++){
+      var x;
+      try{ x=LP.leaveGuards[i](key); }catch(e){ x=null; }
+      if(typeof x==="string") return x;
+    }
+    return null;
+  };
   var stop=function(){ if(timer){ clearTimeout(timer); timer=0; } el.classList.remove("holding"); };
   el.addEventListener("pointerdown",function(){
     stop(); done=false;
@@ -290,7 +304,7 @@ document.addEventListener("visibilitychange",function(){
 });
 
 /* ---------- sound: tiny chip sounds through Web Audio (the named sounds themselves are in chip.js) ---------- */
-var RUNTIME_VERSION="1.15.0+1b4bf78";   /* keep in step with VERSION in sw.js */
+var RUNTIME_VERSION="1.17.0+e3062f1";   /* keep in step with VERSION in sw.js */
 /* One volume, five steps, 0 is off (decisions.md section 10). It sets the master gain and nothing else does.
    Under the master: `ui` for the runtime's own clicks and the built-ins' prompts, held at a fraction so they stay as
    quiet as they always were (step 2 gives them 0.11, their level before 0.12.0), and `app` for apps, music and the

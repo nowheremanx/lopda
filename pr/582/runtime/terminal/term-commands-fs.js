@@ -47,6 +47,8 @@ function noFs(ctx, tr){
   return writeErr(ctx, tr("term.err.nofs")+"\n").then(function(){ return 1; });
 }
 function fsFail(ctx, tr, path, e){
+  /* EPIPE means the reader hung up; the executor treats it as a normal early close */
+  if(e && e.code==="EPIPE") return Promise.reject(e);
   var code=e && e.code ? String(e.code) : "EIO";
   return writeErr(ctx, tr("term.err.fs",{code:code, path:String(path==null ? "" : path)})+"\n").then(function(){ return 1; });
 }

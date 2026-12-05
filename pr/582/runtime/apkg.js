@@ -193,38 +193,71 @@
     }).then(function () {
       return by.media ? entry("media") : null;
     }).then(function (mb) {
-      var list = mediaList(mb, res.layout), total = list.length, done = 0;
+      var list = mediaList(mb, res.layout), total = list.length, done = 0, want = [];
       res.media = list.map(function (m) { return { name: m.name, zip: m.zip, type: mediaType(m.name) }; });
-      /* one at a time: read, hand over, and only when it is written read the next one */
-      return res.media.reduce(function (pr, item) {
-        return pr.then(function () {
-          var e = by[item.zip];
-          if (!e) { item.missing = true; return; }
-          if (!item.type) { item.other = true; return; }
-          if (opts.wantMedia && !opts.wantMedia(item)) { item.skipped = true; return; }
-          return mediaBlob(Z, src, e, item.type, opts.inflate).then(function (blob) {
-            item.size = blob.size;
-            return opts.onMedia ? opts.onMedia(item, blob) : null;
-          }).then(function () { item.stored = true; });
-        }).then(function () { done++; if (opts.progress) opts.progress(done, total); });
-      }, Promise.resolve());
+      res.media.forEach(function (item) {
+        var e = by[item.zip];
+        if (!e) item.missing = true;
+        else if (!item.type) item.other = true;
+        else if (opts.wantMedia && !opts.wantMedia(item)) item.skipped = true;
+        else want.push(item);
+      });
+      done = total - want.length;
+      if (opts.progress) opts.progress(done, total);
+      /* in the file's order, a few MB of neighbouring files per read: the phone's file reads are slow one by one */
+      var ends = ends_(dir, src.size);
+      want.sort(function (x, y) { return by[x.zip].offset - by[y.zip].offset; });
+      var groups = [], g = null;
+      want.forEach(function (item) {
+        var e = by[item.zip], end = ends[e.offset];
+        if (!g || end - g.start > GROUP) { g = { start: e.offset, end: end, items: [] }; groups.push(g); }
+        g.end = end; g.items.push(item);
+      });
+      /* one group in memory at a time; each file handed over (and written) before the next is decoded */
+      return groups.reduce(function (pr, grp) {
+        return pr.then(function () { return src.read(grp.start, grp.end); }).then(function (buf) {
+          return grp.items.reduce(function (p2, item) {
+            return p2.then(function () {
+              var e = by[item.zip];
+              /* one damaged file (CRC, header) costs that file only: the card shows it missing, the rest goes on */
+              return entryFrom(Z, buf, grp.start, e, opts.inflate).then(function (u8) {
+                return new Blob([unzstd(u8)], { type: item.type });
+              }).then(function (blob) {
+                item.size = blob.size;
+                return Promise.resolve(opts.onMedia ? opts.onMedia(item, blob) : null).then(function () { item.stored = true; });
+              }, function (err) {
+                if (!err || err.code !== "badzip") throw err;
+                item.broken = true;
+              }).then(function () { done++; if (opts.progress) opts.progress(done, total); });
+            });
+          }, Promise.resolve());
+        });
+      }, Promise.resolve()).then(function () { return opts.flush ? opts.flush() : null; });
     }).then(function () {
       res.media.forEach(function (m) { delete m.zip; });
       return res;
     });
   }
-  /* a media file as a Blob of its own type. A stored, plain file stays a slice of the picked file (never read into memory
-     but for its CRC, 4 MB at a time); a deflated or zstd one is read, decoded and wrapped */
-  function mediaBlob(Z, src, e, type, inflate) {
-    if (e.method === 0) {
-      return Z.partFrom(src, e, type).then(function (part) {
-        return part.slice(0, 4).arrayBuffer().then(function (head) {
-          if (!isZstd(new Uint8Array(head))) return part;
-          return part.arrayBuffer().then(function (ab) { return new Blob([unzstd(new Uint8Array(ab))], { type: type }); });
-        });
-      });
-    }
-    return Z.readFrom(src, e, inflate).then(function (u8) { return new Blob([unzstd(u8)], { type: type }); });
+  /* Media files become Blobs of their own bytes (read, CRC-checked, inflated or zstd-decoded), never slices of the picked
+     file: Safari on the iPhone, storing a slice of a big picked file in IndexedDB, took seconds for each one and the storage
+     grew far past the file's size (owner's iPhone, 12-05). */
+  var GROUP = 8 * 1024 * 1024;
+  /* where each entry's bytes end at the latest: the next entry's start (the central directory, or the file's end, after the last) */
+  function ends_(dir, size) {
+    var offs = dir.map(function (e) { return e.offset; }).sort(function (a, b) { return a - b; }), out = {};
+    var cd = Math.min.apply(null, [size].concat(dir.map(function (e) { return e.cdAt || size; })));
+    offs.forEach(function (o, i) { out[o] = i + 1 < offs.length ? offs[i + 1] : cd; });
+    return out;
+  }
+  /* one entry out of a buffer that holds the file's bytes from base on: its local header, then zip.js checks size and CRC */
+  function entryFrom(Z, buf, base, e, inflate) {
+    return Promise.resolve().then(function () {
+      var o = e.offset - base, v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+      if (o < 0 || o + 30 > buf.length || v.getUint32(o, true) !== 0x04034b50) throw fail("bad local header for " + e.name, "badzip");
+      var start = o + 30 + v.getUint16(o + 26, true) + v.getUint16(o + 28, true);
+      if (start + e.csize > buf.length) throw fail("entry out of range: " + e.name, "badzip");
+      return Z.read(buf.subarray(start, start + e.csize), e, inflate, null, true);
+    });
   }
 
   root.LopdaApkg = { read: read, layout: layout, mediaList: mediaList, readCollection: readCollection, compact: compact,

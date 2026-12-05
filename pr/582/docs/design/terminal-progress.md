@@ -1,7 +1,7 @@
 # Lo-PDA Terminal — project ledger
 
 Spec: `docs/design/terminal.md`.
-Status: **M0/M1/M2/M3 MERGED. The fresh-device preferences fix is in PR (version 1.13.1). No native write exists yet; Python is out of the 1.0 roadmap.**
+Status: **M0-M4 MERGED (1.15.0). M5 = IMPLEMENTED AND REVIEWED (native system/apps/saves; the first native write is app saves only; PR pending owner, 1.16.0). Python is out of the 1.0 roadmap.**
 M1 is the first implementation module; M2 and later stay blocked until M1 is independently
 reviewed and approved. The two M5 write-gate blockers from the audit are already fixed in §4.4.
 
@@ -81,8 +81,8 @@ Status vocabulary used below:
 | M1 | Terminal shell UI | see §7.1 | see §7.1 | **APPROVED** (owner authorized M2; [PR #569](https://github.com/nowheremanx/lopda/pull/569) all checks green; implementer `ses_dc5dbc550ffe1GXlCnMdwtd4Yn`, tests `ses_dc5daee31ffeLj1O3lotfNDGPZ`, reviewer `ses_dc5cf5a93ffdu4mBYWFEp3iLDs`) |
 | M2 | Command engine | see §8.1 | see §8.1 | **MERGED** (PR #573, squash `0fb25ffa`; runtime 1.12.0) |
 | M3 | Virtual filesystem | see §9.1 | see §9.1 | **APPROVED — PR pending owner** (final review: APPROVED, no blockers; implementer `ses_dbcbd7570ffeuWyfhhp999Jt3U`, tests `ses_dbcbd7560ffeBF1A9dBfN8aCXS`, reviewer `ses_dbca736d2ffe1EJpOhswDceRKe`) |
-| M4 | Pipes, redirection, utilities | tbd | tbd | blocked on M3 |
-| M5 | Native system and saves | tbd | tbd | blocked on M4 |
+| M4 | Pipes, redirection, utilities | see §10 | see §10 | **APPROVED — PR pending owner** (final review: APPROVED, no blockers) |
+| M5 | Native system and saves | see §11 | see §11 | **APPROVED — PR pending owner** (final review: APPROVED, no blockers) |
 | M6 | Python feasibility prototype | tbd | tbd | not in the 1.0 roadmap (D7) |
 | M7 | Python integration | tbd | tbd | not in the 1.0 roadmap (D7) |
 | M8 | Integration and polish | tbd | tbd | blocked on M5 |
@@ -630,7 +630,14 @@ question anymore.
 | 2026-12-04 | M3 re-review | `ses_dbca736d2ffe1EJpOhswDceRKe` | **APPROVED WITH CHANGES** | all first-round fixes verified; one minor failed-flush (`false`) case and test gap found |
 | 2026-12-04 | M3 final fixes | implementer + tests | in final re-review | failed flush now rejects `readfail`; e2e regression test; 110 unit, 17 e2e |
 | 2026-12-04 | M3 final review | `ses_dbca736d2ffe1EJpOhswDceRKe` | **APPROVED** | no remaining findings; store fix and its e2e regression test verified |
-| 2026-12-04 | M3 fresh preferences | implementer + tests | fixed | `/users/preferences.json` showed ENOENT on a fresh device; now projects effective defaults |
+| 2026-12-04 | M3 fresh preferences | implementer + tests | **MERGED** | PR #580, runtime 1.13.1; `/users/preferences.json` now projects effective defaults |
+| 2026-12-04 | M4 start | see §10 | in progress | utilities + hold-to-quit; version 1.14.0 then 1.15.0 after the main rebase |
+| 2026-12-04 | M4 review | `ses_dbbd7346fffeFjRvoAhntAIvFB` | **APPROVED WITH CHANGES** | EPIPE leaks, tee no-stdin/repeated errors, header; fixed |
+| 2026-12-04 | M4 final review | same session | **APPROVED** | no blockers; 199 terminal tests, 45 repo/strings/homeorder |
+| 2026-12-05 | M4 merge | [PR #581](https://github.com/nowheremanx/lopda/pull/581) | **MERGED** | squash `893f5409`; runtime 1.15.0 |
+| 2026-12-05 | M5 start | see §11 | in progress | system/apps/saves; first native write (saves only), version 1.16.0 |
+| 2026-12-05 | M5 review | `ses_dbb8298daffe8dDoXxniF9Obpo` | **APPROVED WITH CHANGES** | plain-object guard, timer flush, path/error hardening; fixed |
+| 2026-12-05 | M5 final review | same session | **APPROVED** | no blockers; 224 terminal tests, 45 repo/strings/homeorder |
 
 ## 7. M1 — Terminal shell UI (PLANNED)
 
@@ -1103,3 +1110,270 @@ read-only. Tests: provider unit cases for an absent and a partial document; an e
 deletes the settings document, lists `/users`, reads the defaults and restores the prior document.
 Suite: **112 unit, 18 e2e (1 intentional skip), 45 repo/strings/homeorder**; version **1.13.1**.
 A misspelled path is still `ENOENT` — there is deliberately no fuzzy matching.
+
+## 10. M4 — Utilities and hold-to-quit (IN PROGRESS)
+
+Branch `terminal/m4`, from main `306357e0` (runtime 1.13.1); rebased onto 1.14.0. Version: **1.15.0**.
+The M2 engine already has pipelines, `;`/`&&`, redirection, bounded output and cancellation; M4
+adds the utility commands, the history/env hooks they need, and the owner's close guard. No native
+write is added: `/tmp` remains the only writable mount.
+
+### 10.1 Exact file ownership
+
+Implementer:
+
+- `runtime/terminal/term-commands-common.js` — shared input/option/error helpers (`LopdaTermCommandsCommon`).
+- `runtime/terminal/term-commands-text.js` — `head`, `tail`, `wc`, `grep`, `sort`, `uniq`, `find`, `diff`.
+- `runtime/terminal/term-commands-json.js` — `json`.
+- `runtime/terminal/term-commands-util.js` — `date`, `sleep`, `count`, `history`, `whoami`, `env`, `version`, `man`, `tee`.
+- `runtime/apps/terminal.js` — register the four modules, `session.history`, the hold guard.
+
+Coordinator: `runtime/index.html`, `runtime/sw.js`, `runtime/core.js` (`LP.addLeaveGuard`),
+`runtime/strings.js`, this ledger, `docs/decisions.md`, `CLAUDE.md`, version 1.15.0.
+
+Test Engineer: `tests/terminal-commands-text.test.mjs`, `terminal-commands-json.test.mjs`,
+`terminal-commands-util.test.mjs`, updates to `terminal-engine.test.mjs`/`terminal-strings.test.mjs`/
+`e2e-terminal.test.mjs` (including unskipping the Ctrl+C case with `sleep`).
+
+### 10.2 Frozen command contract
+
+All commands register through `LopdaTermRegistry`; `{name, summary, usage, input, output, execute}`.
+Summaries are `term.cmd.<name>.summary` keys in `runtime/strings.js`. Usage lines are literal syntax.
+Errors: usage → `term.err.usage`, exit 2; missing filesystem → `term.err.nofs`, 1; provider error →
+`term.err.fs`, 1; invalid JSON → `term.err.json`, 1; bad JSON path → `term.err.jsonpath`, 1; unknown
+option → `term.err.option`, 2. Text is UTF-16 code-unit based except `wc -c`, which counts UTF-8 bytes. `wc -l` and `count` count records,
+so a final line without a newline still counts (unlike GNU `wc -l`, which counts newline bytes).
+
+Shared input rules: with file arguments, resolve each against `session.cwd` with `ctx.fs.resolve` and
+read it; with no file arguments, read `ctx.stdin` (a command run from the prompt has none → usage).
+`text` chunks concatenate, `lines` chunks keep their lines, `json` chunks stringify compactly — the
+same conversions as `LopdaTermStream.reader.text()/lines()`. Output is `lines` for line commands and
+`text` for scalars, so pipelines see real lines.
+
+| Command | Usage | Behaviour |
+|---|---|---|
+| `head` | `head [-n N] [file...]` | First N lines (default 10); also accepts `-N`; stops reading stdin after N and closes the reader (producer gets EPIPE). |
+| `tail` | `tail [-n N] [file...]` | Last N lines (default 10); reads all input. |
+| `wc` | `wc [-l] [-w] [-c] [file...]` | Lines, whitespace-separated words and UTF-8 bytes; default all three. One input prints `L W C`; files add the path; multiple files add a `total` line. |
+| `grep` | `grep [-i] [-n] [-v] pattern [file...]` | Literal substring (no regex engine). `-i` fold case, `-n` line numbers, `-v` invert. Exit 0 if a line matched, 1 if none; usage/unknown option 2; a provider error is the global `term.err.fs` + 1. |
+| `sort` | `sort [-r] [-n] [file...]` | Line sort; `-n` numeric, `-r` reverse; stable. |
+| `uniq` | `uniq [-c] [file...]` | Remove adjacent duplicate lines; `-c` prefixes the count and a space. |
+| `find` | `find [path] [pattern] [-type f\|d]` | Recursive walk under `path` (default cwd), basename pattern with `*`/`?` (default `*`), absolute paths, sorted names, directories before/with files; `-type` filters. Cap 1000 results, then one `...` line. |
+| `diff` | `diff file1 file2` | Line diff with `---`/`+++` headers and ` `/`-`/`+` lines; LCS up to 400 lines each, otherwise a whole-file replacement diff. Exit 0 same, 1 different; usage/unknown option 2; a provider error is `term.err.fs` + 1. |
+| `json pretty` | `json pretty [file]` | Parse one JSON value, print 2-space indented text plus newline. |
+| `json get` | `json get <path> [file]` | Path `a.b[0].c` / `0.id`; output the selected value as a json chunk; missing key/index is `term.err.jsonpath`. |
+| `tee` | `tee [-a] [file...]` | Copy stdin to stdout and to every file through `ctx.fs.write` (append with `-a`); no stdin is usage (2); native mounts fail with their provider code, exit 1, reported once per target; stdout is still written. |
+| `date` | `date` | Local `YYYY-MM-DD HH:MM:SS`. |
+| `sleep` | `sleep <seconds>` | 0–3600, fractional allowed; abortable (`ctx.signal`) and returns 130 when aborted. |
+| `count` | `count [file...]` | Number of lines, as a bare decimal; the pipeline-friendly `wc -l`. |
+| `history` | `history` | Numbered command history, oldest first: `  1  command`; memory only, from `session.history`. |
+| `whoami` | `whoami` | `player`. |
+| `env` | `env` | `PWD=<cwd>`, `LANG=<ui language>`, then `session.env` keys sorted as `KEY=value`. |
+| `version` | `version` | `Lo-PDA <RUNTIME_VERSION>`. |
+| `man` | `man <command>` | Name, localized summary and usage of one registered command; unknown name → `term.err.notfound`, 1. |
+
+Non-goals for M4: `-r` grep, regex, `cut`, `tr`, `base64`, `hexdump`, `glob`, `awk`/`sed`, persisted
+history, and any native write.
+
+### 10.3 Hold to quit (owner, 2026-12-04)
+
+While `#v-terminal` is the visible view, HOME is a **hold-to-leave** key, like the language courses:
+a tap shows the existing `run.hold.home` hint plus `term.hold.leave` ("The session and /tmp will be
+lost"), and only a 0.6 s hold leaves. Core gains a small composed guard list:
+
+```js
+LP.addLeaveGuard(fn)   // fn(key) -> string | null; returns fn
+```
+
+`LP.leaveGuard` (the app runner's guard) stays as it is; `holdToLeave` asks it first, then each
+registered built-in guard, and uses the first string. Terminal registers one guard that returns null
+unless HOME is pressed while its view is visible. No other view is affected.
+
+### 10.4 Acceptance
+
+- The four spec examples: `ls /saves | grep gomoku`, `cat /saves/gomoku.json | json pretty`,
+  `echo hello > /tmp/test.txt`, `cat /tmp/test.txt | wc -l`.
+- `head` closes a live producer early (EPIPE, no hang); `sleep 5` is cancelled by Ctrl+C/Escape/Stop
+  with exit 130, and the terminal is usable immediately after.
+- `grep` exit 0/1/2, `diff` exit 0/1/2, `json get` missing path; `tee` writes `/tmp` and refuses a
+  native mount without losing stdout.
+- Hold HOME: tap and short hold stay, 0.6 s hold leaves; notes/settings still leave on one tap.
+- 331×359, no page scroll, output textContent only, zh/en summaries, no emoji/URL; every new runtime
+  file is in `index.html` and `SHELL`; `RUNTIME_VERSION` = `sw.js` VERSION = 1.15.0.
+
+### 10.5 M4 implementation evidence (Coordinator-verified, 2026-12-04)
+
+- Implementer `ses_dbbe5ecc3ffegOF1vvoEJxVTiY`; Test Engineer `ses_dbcbd7560ffeBF1A9dBfN8aCXS`;
+  independent reviewer `ses_dbbd7346fffeFjRvoAhntAIvFB`.
+- New: `runtime/terminal/term-commands-common.js` (shared input/options/errors),
+  `term-commands-text.js` (head, tail, wc, grep, sort, uniq, find, diff), `term-commands-json.js`
+  (json pretty/get), `term-commands-util.js` (date, sleep, count, history, whoami, env, version, man, tee).
+- Changed: `runtime/apps/terminal.js` registers the four modules, passes `session.history`/`session.lang`,
+  and registers the hold-HOME guard; `runtime/core.js` composes `LP.leaveGuards` through
+  `LP.addLeaveGuard`; `runtime/index.html`/`sw.js` load the new files; strings zh/en; version **1.15.0**.
+- `node --test tests/terminal-*.test.mjs` -> **199 pass, 0 fail** (includes the 21 e2e terminal tests).
+- `node --test tests/repo.test.mjs tests/strings.test.mjs tests/homeorder.test.mjs` -> **45 pass**;
+  `appsaves` + `platform` + `scripts-revise` + `notetext` -> **79 pass**; generic built-in first screen
+  pass with a held HOME for the terminal.
+- E2E: the four spec examples at 331×359, `find`, `history`, `man`, hold HOME (tap/250 ms stay,
+  800 ms leaves, notes/settings still one tap), and Ctrl+C/Escape/Stop ending `sleep 5` (130).
+- Fixed during review: `cat`/`ls`/`tree`/`diff` reported EPIPE as `term.err.fs` when `head` closed
+  early (now silent, pipeline 0); `wc file` without storage said EINVAL instead of `term.err.nofs`;
+  `tee` with no stdin created files (now usage 2); `tee` repeated a persistent target error per chunk
+  (now once); stale terminal header. `common.lines([])` now emits nothing (no phantom blank line).
+- Non-blocking notes: `wc -l`/`count` count records (a final unterminated line counts); `diff` emits
+  `+` before `-` on ties; custom `--` handling is only in `parseOptions` (frozen usages do not need it).
+
+### 10.6 M4 review findings and dispositions
+
+Verdict: **APPROVED; no blockers.**
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| 1 | minor | `diff` converted EPIPE to `term.err.fs` when downstream hung up. | **Fixed:** EPIPE is rethrown by `fail`/`fsFail`; `diff | head -n 0` is silent. |
+| 2 | minor | M3 `cat`/`ls` (and `tree`) did the same EPIPE conversion. | **Fixed:** `term-commands-fs.js` `fsFail` rethrows EPIPE; e2e covers `cat … | head -n 1`. |
+| 3 | info | `wc -l` counts a final unterminated line (record semantics, not GNU newline bytes). | Documented in §10.2; `count`/`reader.lines()` agree. |
+| 4 | info | `diff` puts `+` before `-` on ties. | Accepted; valid edit script, exit codes and headers correct. |
+| 5 | minor | `--` is not accepted by the custom head/tail/find/diff parsers. | Accepted for the frozen usages; `parseOptions` supports it where used. |
+| 6 | minor | `tee` with no stdin created/truncated files. | **Fixed:** usage 2, no writes; empty-but-present stdin still truncates. |
+| 7 | minor | `tee` repeated a persistent target error per chunk. | **Fixed:** once per target; stdout continues, exit 1. |
+| 8 | info | `diff` >400-line branch, `tee` stdout-EPIPE and guard composition lacked tests. | **Added:** diff replacement branch, tee stdout EPIPE/no-stdin/repeated failure, e2e pipeline EPIPE; guard covered by e2e. |
+| 9 | nit | Stale `terminal.js` header ("HOME leaves as always"). | **Fixed.** |
+
+## 11. M5 — Native system, apps and saves (IN PROGRESS)
+
+Branch `terminal/m5`, from main `893f5409` (runtime 1.15.0). Version: **1.16.0**.
+This is the first milestone allowed to write native data. The only writable resource is an existing
+app save, through `LP.appSaves.write`; `/tmp` stays the only writable VFS mount. `/apps`, `/system`,
+`/users`, `/notes` and `/scripts` remain read-only. Settings remains the authority for clearing saves
+and the whole-device backup.
+
+### 11.1 Exact file ownership
+
+Implementer A (native API): `runtime/apps/store.js` — `LP.appSaves.write` only.
+
+Implementer B (commands): `runtime/terminal/term-commands-system.js` (`system`, `apps`),
+`runtime/terminal/term-commands-saves.js` (`saves`), and the registration lines in
+`runtime/apps/terminal.js`.
+
+Coordinator: `runtime/index.html`, `runtime/sw.js`, `runtime/strings.js`, this ledger,
+`docs/decisions.md`, `CLAUDE.md`, version 1.16.0.
+
+Test Engineer: `tests/terminal-commands-system.test.mjs`, `terminal-commands-saves.test.mjs`,
+updates to `terminal-engine.test.mjs`/`terminal-strings.test.mjs`/`e2e-terminal.test.mjs`.
+
+### 11.2 Frozen native API — `LP.appSaves.write`
+
+```js
+LP.appSaves.write(id, kv, {expectedUpdated?, schema?}) ->
+  Promise<{ok:true, updated, bytes, schema}|{ok:false, code}>
+```
+
+Codes: `invalid` (bad id/kv), `nodb`, `running` (the app is running), `missing` (no document),
+`corrupt`, `newer`, `too_big` (JSON > 256*1024 chars), `stale` (expectedUpdated mismatch),
+`readfail`, `writefail` (the document write rejected). The promise resolves the result union; it
+does not reject for these expected failures. Invariants:
+
+- Refuse while `S.running.id === id`. Refuse without `S.db`.
+- If `kvFlush[id]` is pending, await it first; a rejected flush or a resolved `false` is
+  `readfail` and no write happens. If nothing is pending, do not rewrite or flush anything.
+- Read the raw document with `S.refs.kv.doc(id).get()`; a missing document is `missing`.
+  `AS.read` the document; `corrupt` and `newer` are refused and their bytes are never replaced.
+- `kv` must be a plain object; its JSON form must be <= 256*1024 characters.
+- `expectedUpdated` (when given) must equal the document's `updated`; otherwise `stale`.
+- Write with `AS.record(id, kv, {schema: opts.schema ?? rec.schema, app: rec.app},
+  installedOf(id), Date.now())` directly with `S.refs.kv.doc(id).set(rec)`, never through `LP.put`.
+- Only after a successful write update `S.kv[id]`, `kvMeta[id]`, `kvLoaded[id]`, `kvSaved[id]`;
+  a failed write leaves them untouched.
+- Never create a save for an id that has none; never delete one (Settings owns clearing); never
+  touch `apps/items` or `code/items`.
+- Multi-tab is not solved: a write always re-reads the disk and `expectedUpdated` catches a stale
+  editor; documented as the v1 assumption.
+
+### 11.3 Frozen commands
+
+All errors are `term.err.*`; usage/unknown option → 2; a native API code → 1 with its own message.
+`system` and `apps` read through `ctx.fs` (the `/system` and `/apps` projections); `saves` uses
+`LP.appSaves` and never writes through the VFS. No app source, HTML or secret is printed.
+
+| Command | Behaviour |
+|---|---|
+| `system info` | `/system/info` text (runtime, language, app/built-in counts, storage). |
+| `system version` | `/system/version` text. |
+| `system storage` | `/system/storage` text (quota, usage, persisted). |
+| `system status` | `runtime:`, `storage: ready|unavailable`, `language:`, `cwd:`, `running: <id>|none`. |
+| `apps list [--json]` | Text: `id  name  version  builtin|installed`; `--json` is the `/apps/index.json` **array** of app objects, for `apps list --json | json get 0.id`. |
+| `apps info <id>` | Text: id, name, version, builtin, permissions; no source. |
+| `apps inspect <id>` | The manifest as a pretty-printed JSON document (same fields as info). |
+| `apps saves <id>` | Save metadata from `LP.appSaves.read`: id, schema, updated, bytes; `no save` when null. |
+| `saves list [--json]` | `LP.appSaves.list()` rows: id, name, size, updated, schema, bad; `--json` is the array. |
+| `saves info <id>` | Metadata only (no kv): id, schema, updated, bytes, app. |
+| `saves inspect <id>` | `{v:1, kv, schema?, updated, bytes?, app?}` as a JSON document. |
+| `saves export <id>` | `LP.saveBlob` a re-importable JSON document named `lopda-save-<id>.json`; the platform's one-tap fallback handles iOS activation. No backup implementation. |
+| `saves edit <id>` | Load `{id, base, working, updated}` into the session; print the metadata. Any previous edit is replaced. |
+| `saves get <path>` | Print the working value as a json chunk; missing path → `term.err.jsonpath`. |
+| `saves set <path> <json>` | Replace an **existing** value; the argument is JSON when it parses, else a bare string; missing path → `term.err.jsonpath`; invalid container → 1. |
+| `saves unset <path>` | Remove an existing object key (array index splices); missing → `term.err.jsonpath`. |
+| `saves diff` | Line diff of pretty base vs working; `no changes` when equal; exit 0 either way. |
+| `saves commit` | Print the diff and the editing warning; **never writes**. |
+| `saves commit --yes` | Call `LP.appSaves.write(id, working, {expectedUpdated})`; on success base=working, updated=new; print committed bytes. |
+| `saves rollback` | Restore working=base (uncommitted only); print rolled back. |
+
+Session state lives in `ctx.session.savesEdit`; `enter()` clears it with the rest of the session.
+A JSON path is dot/bracket notation (`player.money`, `items[0].name`); `get`/`set`/`unset` require
+the path to exist (v1 does not create keys). `saves get`/`set`/`unset`/`diff`/`commit`/`rollback`
+without an edit are `term.err.saveedit` (1). Commit is the only native write; `--yes` is the
+confirmation, same spirit as the language apps' hold.
+
+Strings: summaries `term.cmd.{system,apps,saves}.summary`; errors `term.err.saveedit`,
+`term.err.savemissing`, `term.err.savecorrupt`, `term.err.savenewer`, `term.err.saverunning`,
+`term.err.savestale`, `term.err.savetobig`, `term.err.savewrite`, `term.err.export`,
+`term.err.system`; warning `term.save.warning`; `term.save.nochanges`, `term.save.committed`,
+`term.save.rolledback`, `term.save.nosave`.
+
+### 11.4 Acceptance
+
+- Real data: `system info|version|storage|status`, `apps list|info|inspect|saves`,
+  `apps list --json | json get 0.id`.
+- Save safety: missing/corrupt/newer/running/too-big/stale refuse without changing bytes; a valid
+  edit changes only after `commit --yes`; `commit` alone changes nothing; rollback restores;
+  Settings' clear still works; a run after commit loads the new value; a failed write reports it and
+  leaves the old bytes and `S.kv` untouched.
+- Export opens the platform save path (download in the test) with a re-importable JSON document.
+- No source/HTML/secret in any output; no VFS native write; no `saves backup`/`restore`.
+- 331×359, zh/en, no emoji/URL, every new runtime file in `index.html` and `SHELL`,
+  `RUNTIME_VERSION` = `sw.js` VERSION = 1.16.0.
+
+### 11.5 M5 implementation evidence (Coordinator-verified, 2026-12-05)
+
+- Native API implementer `ses_dbb968420ffdS4X6pNufAu0L00`; commands implementer
+  `ses_dbb9630b6ffe48Vpm5sORS63Yv`; Test Engineer `ses_dbcbd7560ffeBF1A9dBfN8aCXS`;
+  independent reviewer `ses_dbb8298daffe8dDoXxniF9Obpo`.
+- New: `runtime/terminal/term-commands-system.js` (`system`, `apps`),
+  `term-commands-saves.js` (`saves`, the working copy and commit gate).
+  Changed: `runtime/apps/store.js` (`LP.appSaves.write`), `runtime/apps/terminal.js` (registration,
+  `savesEdit` cleared on enter), `runtime/index.html`/`sw.js`, strings zh/en, version **1.16.0**.
+- `node --test tests/terminal-*.test.mjs` -> **224 pass, 0 fail** (23 e2e).
+- `node --test tests/repo.test.mjs tests/strings.test.mjs tests/homeorder.test.mjs` -> **45 pass**;
+  `appsaves` + `platform` + `backup` -> **60 pass**.
+- Real IDB e2e: system/apps output, `apps list --json | json get 0.id`, saves list/info/inspect,
+  edit→get→set→diff→commit (unchanged)→commit --yes (schema/app preserved, app sees the new value),
+  stale refusal, export download, missing/corrupt/newer/too-big/invalid/running/writefail bytes
+  untouched, `S.kv` untouched after a failed write.
+- Review fixes: `writeAppSave` re-checks the parsed private copy is a plain object (Date/toJSON),
+  flushes a timer-only pending save, and clears the warning on success; `apps saves` read errors and
+  `saves` path safety (`__proto__`/`prototype`/`constructor`, array meta keys) hardened; unused
+  `term.err.system` removed; commit --yes is a no-op when unchanged.
+
+### 11.6 M5 review findings and dispositions
+
+Verdict: **APPROVED; no blockers.**
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| 1 | minor | `writeAppSave` accepted a `Date`/`toJSON` object whose JSON parse is a primitive and could write a corrupt document. | **Fixed:** re-check the private parse is a non-null non-array object → `invalid`; e2e pins it. |
+| 2 | minor | `apps saves` said "could not write the save" for a read failure. | **Fixed:** readfail/unknown → `term.err.saves`; corrupt/newer/running stay specific. |
+| 3 | info | The API awaited only `kvFlush`, not a timer-only pending save, though the runner lifecycle made it safe. | **Fixed:** if no flush but `kvTimers[id]` exists, `flushKv(id)` and await it before the read/write. |
+| 4 | nit | JSON paths could touch array meta-properties (`items.length`) or prototype keys. | **Fixed:** arrays accept numeric indices only; `__proto__`/`prototype`/`constructor` refused; tests added. |
+| 5 | nit | No assertion that schema/app survive commit or that `S.kv` stays old after a failed write. | **Added** to the e2e/unit suites. |
+| 6 | nit | Unused `term.err.system` string. | **Removed** from strings and tests. |

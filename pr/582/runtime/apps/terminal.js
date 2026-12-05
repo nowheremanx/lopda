@@ -1,16 +1,25 @@
 /*
- * Lo-PDA built-in: 终端 / Terminal (M3).
+ * Lo-PDA built-in: 终端 / Terminal (M4).
  *
  * A 1986 command screen: a small header, one scrollback, one input row. It is a normal built-in
- * (LP.builtin) with the chin pad kept; HOME leaves as always. The command language itself lives in
- * the frozen engine facade: LopdaTermRegistry, LopdaTermEngine, LopdaTermCommandsBasic and
- * LopdaTermCommandsFs. This file only draws the screen, handles the keyboard and the pad, bounds
- * what output may do, and hands the engine a read-only virtual filesystem.
+ * (LP.builtin) with the chin pad kept; HOME is hold-to-leave while this view is open. The command
+ * language itself lives in the frozen engine facade: LopdaTermRegistry, LopdaTermEngine,
+ * LopdaTermCommandsBasic and LopdaTermCommandsFs. This file only draws the screen, handles the
+ * keyboard and the pad, bounds what output may do, and hands the engine a read-only virtual
+ * filesystem.
  *
  * M3 adds pwd, cd, ls, cat, stat, file and tree over existing Lo-PDA data (system, apps, saves,
  * notes, scripts, preferences) and a memory-only /tmp where redirection may write. Native data
  * stays read-only: there is no native write, no save edit and no app source. /tmp is cleared on
  * every enter, and command history lives in memory only.
+ *
+ * M4 adds the utility commands (head, tail, wc, grep, sort, uniq, find, diff, json, tee, date,
+ * sleep, count, history, whoami, env, version, man) through term-commands-common/-text/-json/-util,
+ * and makes HOME a hold-to-leave key while this view is open.
+ *
+ * M5 adds system, apps and saves. Saves are the only writable native data, and only through
+ * LP.appSaves.write in `saves commit --yes`; the working copy lives in the session and is cleared
+ * on every enter.
  * Copyright (c) 2026 Haowei Wu. MIT License, see LICENSE.
  */
 (function(){
@@ -409,6 +418,15 @@ function pad(b,down){
 }
 LP.padRoute("terminal",pad);
 
+/* The owner's close guard: while this view is the visible one, HOME is held, not tapped, so a
+   session and its /tmp are never lost by a brushed thumb. The hint is the same hold the language
+   courses use; every other view still leaves on one tap. */
+if(typeof LP.addLeaveGuard==="function") LP.addLeaveGuard(function(key){
+  if(key!=="home") return null;
+  var v=el(VIEW);
+  return v && !v.hidden ? tr("term.hold.leave") : null;
+});
+
 /* ---------- the session and the built-in's life ---------- */
 function ensureEngine(){
   if(T.engine) return;
@@ -423,7 +441,16 @@ function ensureEngine(){
       T.fs=window.LopdaTermVFS.create({providers:window.LopdaTermProviders.create({LP:LP,S:LP.S,db:LP.S.db})});
   }catch(e){ T.fs=null; }
   if(window.LopdaTermCommandsFs) window.LopdaTermCommandsFs.register(T.registry,{tr:LP.tr});
-  T.session={cwd:"/", env:{}, clear:clearOut};
+  /* M4 utilities: they share term-commands-common.js and each guards itself when that file is absent,
+     so an older cached shell still starts the terminal with the commands it has. */
+  if(window.LopdaTermCommandsText) window.LopdaTermCommandsText.register(T.registry,{tr:LP.tr});
+  if(window.LopdaTermCommandsJson) window.LopdaTermCommandsJson.register(T.registry,{tr:LP.tr});
+  if(window.LopdaTermCommandsUtil) window.LopdaTermCommandsUtil.register(T.registry,{tr:LP.tr});
+  /* M5: native system/app information and the save editor. They share term-commands-common.js and
+     guard themselves when it is absent, like the utilities. */
+  if(window.LopdaTermCommandsSystem) window.LopdaTermCommandsSystem.register(T.registry,{tr:LP.tr, LP:LP});
+  if(window.LopdaTermCommandsSaves) window.LopdaTermCommandsSaves.register(T.registry,{tr:LP.tr, LP:LP});
+  T.session={cwd:"/", env:{}, clear:clearOut, history:T.hist, lang:(LP.I18N&&LP.I18N.lang)||"en"};
   T.engine=window.LopdaTermEngine.create({registry:T.registry, session:T.session, fs:T.fs, sys:null, tr:LP.tr});
 }
 function welcome(){
@@ -447,6 +474,8 @@ function enter(){
   T.session.cwd="/";
   T.session.env={};
   T.session.clear=clearOut;
+  T.session.lang=(LP.I18N&&LP.I18N.lang)||"en";
+  delete T.session.savesEdit;
   if(T.fs && typeof T.fs.resetTmp==="function") T.fs.resetTmp();
   var input=el("term-input");
   if(input) input.value="";
