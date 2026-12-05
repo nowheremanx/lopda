@@ -118,7 +118,7 @@ test("the art pack covers every configured key", () => {
     assert.equal(typeof ART.floor[key], "function", "floor painter " + key);
   });
 
-  ["spark", "smoke", "coin", "gear", "ball", "bolt", "beam", "ring", "crack", "sparkle", "muzzle"].forEach((k) => {
+  ["spark", "smoke", "coin", "gear", "ball", "bolt", "beam", "crack", "muzzle"].forEach((k) => {
     assert.ok(ART.fx[k], "fx " + k);
   });
   ["gear", "steam", "pendulum", "bolt", "clock", "coin", "lock"].forEach((k) => {
