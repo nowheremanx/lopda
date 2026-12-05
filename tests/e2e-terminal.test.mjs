@@ -36,6 +36,7 @@ const out = (p) => p.locator("#term-out").textContent();
 const seen = (p, text) => p.waitForFunction((s) => document.getElementById("term-out").textContent.includes(s), text, { timeout: 8000 });
 /* the last rendered scrollback row: the prompt row is the one before it, so it can never satisfy an echo check */
 const lastLine = (p) => p.locator("#term-out .term-line").last().textContent();
+const plain = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 /* press and hold a chin key (the terminal's HOME is hold-to-leave in M4) */
 async function holdKey(page, selector, ms) {
   const r = await page.locator(selector).boundingBox();
@@ -992,6 +993,276 @@ test("terminal M4: HOME is hold-to-leave on the terminal only", { skip, timeout:
   await page.click("#home-key");
   await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
 
+  assert.deepEqual(errors, []);
+});
+
+/* ---------- M5: native system, apps and safe save editing ---------- */
+const M5_ID = "zz-m5-save";
+async function seedM5Save(page, id) {
+  await page.evaluate(async (saveId) => {
+    const kv = { player: { money: 10, items: ["a", "b"] }, note: "M5-NOTE" };
+    await LP.S.db.doc("data/users/local/appdata").collection("items").doc(saveId)
+      .set({ v: 1, kv: kv, schema: 3, updated: 1700000000000, bytes: JSON.stringify(kv).length, app: { id: saveId, name: "ZZ M5" } });
+  }, id);
+}
+async function readM5Save(page, id) {
+  return page.evaluate(async (saveId) => {
+    const sn = await LP.S.db.doc("data/users/local/appdata").collection("items").doc(saveId).get();
+    return sn && sn.exists ? sn.data() : null;
+  }, id);
+}
+async function m5Frame(page) {
+  for (let i = 0; i < 100; i++) {
+    const f = page.frames().find((x) => x !== page.mainFrame());
+    if (f && await f.evaluate(() => !!window.ready).catch(() => false)) return f;
+    await page.waitForTimeout(100);
+  }
+  return null;
+}
+
+test("terminal M5: system, apps and the save editing workflow", { skip, timeout: 120000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t, { viewport: { width: 375, height: 587 } });
+  await waitStore(page);
+  await seedM5Save(page, M5_ID);
+  try {
+    const runtime = await page.evaluate(() => String(LP.RUNTIME_VERSION));
+
+    let text = await fresh(page, "system info");
+    assert.ok(text.includes(runtime), "system info names the runtime");
+    assert.match(text, /Lo-PDA/, "the device");
+    text = await fresh(page, "system version");
+    assert.ok(text.includes(runtime));
+    text = await fresh(page, "system storage");
+    assert.ok(!/file error|ENOENT/i.test(text), "storage reads");
+
+    text = await fresh(page, "system status");
+    assert.match(text, new RegExp("runtime:\\s*" + runtime.replace(/\./g, "\\.")));
+    assert.match(text, /storage:\s*ready/);
+    assert.match(text, /language:\s*\w+/);
+    assert.match(text, /cwd:\s*\//);
+    assert.match(text, /running:\s*none/);
+
+    text = await fresh(page, "apps list");
+    let lines = await termLines(page);
+    assert.ok(lines.some((l) => /\bnotes\b/.test(l)), "apps list shows notes");
+    assert.ok(!/<!doctype|<html|SECRET-HTML/i.test(text), "no app source in apps list");
+
+    const appIds = lines.filter((l) => l && !l.startsWith("$")).map((l) => l.trim().split(/\s+/)[0]);
+    text = await fresh(page, "apps list --json | json get 0.id");
+    const first = (await lastLine(page)).replace(/^"|"$/g, "");
+    assert.ok(appIds.includes(first), "json get 0.id is the first app id (" + first + ")");
+
+    text = await fresh(page, "apps info notes");
+    assert.ok(text.includes("notes"));
+    assert.ok(!/<!doctype|<html|SECRET-HTML/i.test(text), "apps info shows no HTML");
+
+    text = await fresh(page, "apps saves " + M5_ID);
+    assert.ok(text.includes(M5_ID), "apps saves names the save");
+    assert.match(text, /schema/i);
+
+    text = await fresh(page, "saves list");
+    lines = await termLines(page);
+    assert.ok(lines.some((l) => l.includes(M5_ID)), "saves list shows the seeded save");
+    text = await fresh(page, "saves info " + M5_ID);
+    assert.match(text, /schema:\s*3/);
+    assert.ok(!text.includes("M5-NOTE"), "saves info is metadata only");
+    text = await fresh(page, "saves inspect " + M5_ID);
+    assert.ok(text.includes("M5-NOTE"), "saves inspect shows the document");
+
+    /* the editing workflow: nothing changes until commit --yes */
+    text = await fresh(page, "saves edit " + M5_ID);
+    assert.ok(!/error/i.test(text), "the save is loaded");
+    text = await fresh(page, "saves get player.money");
+    assert.equal(await lastLine(page), "10");
+    await fresh(page, "saves set player.money 25");
+    text = await fresh(page, "saves diff");
+    assert.ok(text.includes("10") && text.includes("25"), "the diff has both values");
+    lines = await termLines(page);
+    assert.ok(lines.some((l) => l.startsWith("-") || l.startsWith("+")), "a real diff");
+
+    const before = await readM5Save(page, M5_ID);
+    text = await fresh(page, "saves commit");
+    assert.ok(/commit --yes|warning/i.test(text), "commit alone warns");
+    const unchanged = await readM5Save(page, M5_ID);
+    assert.deepEqual(unchanged, before, "commit without --yes does not write");
+
+    text = await fresh(page, "saves commit --yes");
+    assert.match(text, /committed|saved/i, "the commit is confirmed");
+    const committed = await readM5Save(page, M5_ID);
+    assert.equal(committed.kv.player.money, 25, "the new value is on disk");
+    assert.notEqual(committed.updated, before.updated, "updated moved");
+    assert.equal(committed.schema, 3, "the app's schema is preserved");
+    assert.equal(committed.app && committed.app.id, M5_ID, "the app snapshot is preserved");
+    text = await fresh(page, "saves get player.money");
+    assert.equal(await lastLine(page), "25", "the working copy saw the commit");
+
+    /* a run after commit loads the new value */
+    const html = "<!doctype html><html><body><script>window.ready=true;PAD.load('player').then(function(v){window.__v=v;},function(e){window.__e=e.code;});<" + "/script></body></html>";
+    await page.evaluate(({ id, html }) => LP.runApp({ id: id, name: "M5 probe", version: "1", spec: "lopda/1", buttons: true, permissions: [], html: html }), { id: M5_ID, html: html });
+    const frame = await m5Frame(page);
+    assert.ok(frame, "the probe app is running");
+    let seen = null;
+    for (let i = 0; i < 100 && !seen; i++) {
+      const got = await frame.evaluate(() => ({ v: window.__v, e: window.__e }));
+      if (got.v || got.e) seen = got;
+      else await page.waitForTimeout(50);
+    }
+    assert.ok(seen && seen.v, "PAD.load answered: " + JSON.stringify(seen));
+    assert.deepEqual(seen.v, { money: 25, items: ["a", "b"] }, "the app sees the committed value");
+    await page.click("#home-key");
+    await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
+    await page.evaluate(() => LP.show("terminal"));
+    await page.waitForSelector("#v-terminal:not([hidden])", { timeout: 8000 });
+
+    /* a stale editor is refused and changes nothing */
+    await fresh(page, "saves edit " + M5_ID);
+    await fresh(page, "saves set player.money 30");
+    await page.evaluate(async (id) => {
+      const items = LP.S.db.doc("data/users/local/appdata").collection("items");
+      const sn = await items.doc(id).get();
+      const d = sn.data();
+      d.updated = d.updated + 5000;
+      await items.doc(id).set(d);
+    }, M5_ID);
+    text = await fresh(page, "saves commit --yes");
+    assert.match(text, /stale|changed/i, "a stale commit is refused");
+    const stale = await readM5Save(page, M5_ID);
+    assert.equal(stale.kv.player.money, 25, "the refused commit left the document alone");
+
+    /* export opens the platform save path with a re-importable document */
+    const downloadPromise = page.waitForEvent("download", { timeout: 8000 });
+    await fresh(page, "saves export " + M5_ID);
+    const download = await downloadPromise;
+    assert.equal(download.suggestedFilename(), "lopda-save-" + M5_ID + ".json");
+    const file = await download.path();
+    assert.ok(file, "the export reached the download path");
+    const exported = JSON.parse(await readFile(file, "utf8"));
+    assert.equal(exported.v, 1);
+    assert.deepEqual(exported.kv, stale.kv, "the exported document carries the save");
+    assert.equal("html" in exported, false, "no app source in the export");
+
+    /* no output anywhere carried source */
+    const all = await out(page);
+    assert.ok(!/<!doctype|<html|SECRET-HTML/i.test(all), "the terminal never printed app source");
+  } finally {
+    await page.evaluate(async (id) => {
+      try { if (LP.S.running) document.getElementById("home-key").click(); } catch (e) {}
+      try { await LP.S.db.doc("data/users/local/appdata").collection("items").doc(id).delete(); } catch (e) {}
+    }, M5_ID).catch(() => {});
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("terminal M5: LP.appSaves.write refuses unsafe writes without changing bytes", { skip, timeout: 120000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t);
+  await waitStore(page);
+  const missing = "zz-m5-write-missing", corrupt = "zz-m5-write-corrupt", newer = "zz-m5-write-newer",
+    big = "zz-m5-write-big", run = "zz-m5-write-run", quota = "zz-m5-write-quota";
+  const ids = [missing, corrupt, newer, big, run, quota];
+  const put = (id, data) => page.evaluate(async (args) => {
+    await LP.S.db.doc("data/users/local/appdata").collection("items").doc(args.id).set(args.data);
+  }, { id: id, data: data });
+  const getRaw = (id) => page.evaluate(async (saveId) => {
+    const sn = await LP.S.db.doc("data/users/local/appdata").collection("items").doc(saveId).get();
+    return sn && sn.exists ? sn.data() : null;
+  }, id);
+  const write = (id, kv, opts) => page.evaluate(async (args) => {
+    try { return await LP.appSaves.write(args.id, args.kv, args.opts); }
+    catch (e) { return { rejected: true, code: e && e.code }; }
+  }, { id: id, kv: kv, opts: opts || null });
+
+  try {
+    /* missing: a save is never created */
+    let r = await write(missing, { x: 1 });
+    assert.deepEqual(plain(r), { ok: false, code: "missing" }, "a missing save is missing");
+    assert.equal(await getRaw(missing), null, "and was not created");
+
+    /* corrupt and newer bytes are never replaced */
+    const bad = { v: 1, kv: "NOT-AN-OBJECT", marker: "CORRUPT-ZZ" };
+    await put(corrupt, bad);
+    r = await write(corrupt, { x: 1 });
+    assert.deepEqual(plain(r), { ok: false, code: "corrupt" });
+    assert.deepEqual(await getRaw(corrupt), bad, "a corrupt save keeps its bytes");
+
+    const newDoc = { v: 2, kv: {}, marker: "NEWER-ZZ" };
+    await put(newer, newDoc);
+    r = await write(newer, { x: 1 });
+    assert.deepEqual(plain(r), { ok: false, code: "newer" });
+    assert.deepEqual(await getRaw(newer), newDoc, "a newer save keeps its bytes");
+
+    /* too big and not a plain object */
+    const bigDoc = { v: 1, kv: {}, updated: 100, bytes: 2 };
+    await put(big, bigDoc);
+    r = await write(big, { blob: "x".repeat(262500) });
+    assert.equal(r.code, "too_big");
+    assert.deepEqual(await getRaw(big), bigDoc, "an oversize value changes nothing");
+
+    r = await write(big, "not-an-object");
+    assert.equal(r.code, "invalid");
+    r = await write(big, [1, 2]);
+    assert.equal(r.code, "invalid", "an array is not a plain object");
+    r = await page.evaluate(async (id) => LP.appSaves.write(id, new Date()), big);
+    assert.equal(r.code, "invalid", "an object that serialises to a primitive is not a plain object");
+
+    /* running: the app itself is protected */
+    const runDoc = { v: 1, kv: { marker: "RUN-ZZ" }, updated: 100, bytes: 10 };
+    await put(run, runDoc);
+    const html = "<!doctype html><html><body><script>window.ready=true;<" + "/script></body></html>";
+    await page.evaluate(({ id, html }) => LP.runApp({ id: id, name: "M5 running", version: "1", spec: "lopda/1", buttons: true, permissions: [], html: html }), { id: run, html: html });
+    assert.ok(await m5Frame(page), "the running probe is up");
+    r = await write(run, { marker: "CHANGED" });
+    assert.deepEqual(plain(r), { ok: false, code: "running" }, "a running app's save is refused");
+    assert.deepEqual(await getRaw(run), runDoc, "and unchanged");
+    await page.click("#home-key");
+    await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
+
+    /* a write the storage rejects is writefail, never a silent success */
+    const quotaDoc = { v: 1, kv: { marker: "QUOTA-ZZ" }, updated: 100, bytes: 12 };
+    await put(quota, quotaDoc);
+    /* load it through a real run first, so the in-memory save exists and would go stale on a bug */
+    const quotaHtml = "<!doctype html><html><body><script>window.ready=true;PAD.load('marker').then(function(v){window.__v=v;},function(e){window.__e=e.code;});<" + "/script></body></html>";
+    await page.evaluate(({ id, html }) => LP.runApp({ id: id, name: "M5 quota", version: "1", spec: "lopda/1", buttons: true, permissions: [], html: html }), { id: quota, html: quotaHtml });
+    const quotaFrame = await m5Frame(page);
+    assert.ok(quotaFrame, "the quota probe is running");
+    let quotaLoaded = null;
+    for (let i = 0; i < 100 && !quotaLoaded; i++) {
+      const got = await quotaFrame.evaluate(() => ({ v: window.__v, e: window.__e }));
+      if (got.v !== undefined || got.e) quotaLoaded = got;
+      else await page.waitForTimeout(50);
+    }
+    assert.equal(quotaLoaded && quotaLoaded.v, "QUOTA-ZZ", "the save was loaded into memory");
+    await page.click("#home-key");
+    await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
+    /* leaving the run flushed the loaded save with a new updated/bytes; put the seed back so the
+       failed-write assertions compare against the original document */
+    await put(quota, quotaDoc);
+    assert.deepEqual(await page.evaluate((id) => LP.S.kv[id], quota), { marker: "QUOTA-ZZ" },
+      "the run put the save in S.kv");
+
+    const quotaResult = await page.evaluate(async (id) => {
+      const orig = LP.S.refs.kv.doc;
+      LP.S.refs.kv.doc = function (sid) {
+        const ref = orig.call(this, sid);
+        if (sid === id) ref.set = function () { return Promise.reject({ code: "quota_exceeded" }); };
+        return ref;
+      };
+      let result;
+      try { result = await LP.appSaves.write(id, { marker: "CHANGED" }); }
+      finally { LP.S.refs.kv.doc = orig; }
+      return result;
+    }, quota);
+    assert.deepEqual(plain(quotaResult), { ok: false, code: "writefail" }, "a rejected document write is writefail");
+    assert.deepEqual(await getRaw(quota), quotaDoc, "the old bytes survive a failed write");
+    assert.deepEqual(await page.evaluate((id) => LP.S.kv[id], quota), { marker: "QUOTA-ZZ" },
+      "a failed write leaves the in-memory save at its old value");
+  } finally {
+    await page.evaluate(async (list) => {
+      try { if (LP.S.running) document.getElementById("home-key").click(); } catch (e) {}
+      const items = LP.S.db.doc("data/users/local/appdata").collection("items");
+      for (const id of list) { try { await items.doc(id).delete(); } catch (e) {} }
+      for (const id of list) { try { delete LP.S.kv[id]; } catch (e) {} }
+    }, ids).catch(() => {});
+  }
   assert.deepEqual(errors, []);
 });
 
