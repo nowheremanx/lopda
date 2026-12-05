@@ -1,0 +1,538 @@
+{
+  "id": "u6-3",
+  "unit": 6,
+  "title": {
+    "zh": "丢了钱包，去派出所",
+    "en": "Lost wallet, police box"
+  },
+  "scene": "koban",
+  "cast": {
+    "officer": {
+      "zh": "警察",
+      "en": "Officer"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "ja": "財布をなくしました。",
+      "ro": "Saifu o nakushimashita.",
+      "zh": "我钱包丢了。",
+      "en": "I lost my wallet.",
+      "seg": [
+        [
+          "財布",
+          "saifu"
+        ],
+        [
+          "を",
+          "o"
+        ],
+        [
+          "なくしました",
+          "nakushimashita"
+        ]
+      ],
+      "gap": [
+        "なくしました"
+      ],
+      "wrong": [
+        {
+          "ja": "財布を買いました。",
+          "ro": "Saifu o kaimashita.",
+          "zh": "我买了个钱包。",
+          "en": "I bought a wallet.",
+          "seg": [
+            [
+              "財布",
+              "saifu"
+            ],
+            [
+              "を",
+              "o"
+            ],
+            [
+              "買いました",
+              "kaimashita"
+            ]
+          ],
+          "oops": {
+            "who": "officer",
+            "ja": "買った？……よかったですね？",
+            "ro": "Katta? ... Yokatta desu ne?",
+            "zh": "买了？……那挺好的？",
+            "en": "Bought one? ...Good for you?",
+            "seg": [
+              [
+                "買った",
+                "katta"
+              ],
+              [
+                "よかった",
+                "yokatta"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "ね",
+                "ne"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "officer",
+      "ja": "どこでなくしましたか？",
+      "ro": "Doko de nakushimashita ka?",
+      "zh": "在哪儿丢的？",
+      "en": "Where did you lose it?",
+      "seg": [
+        [
+          "どこ",
+          "doko"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "なくしました",
+          "nakushimashita"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "電車の中だと思います。",
+      "ro": "Densha no naka da to omoimasu.",
+      "zh": "我想是在电车上。",
+      "en": "On the train, I think.",
+      "seg": [
+        [
+          "電車",
+          "densha"
+        ],
+        [
+          "の",
+          "no"
+        ],
+        [
+          "中",
+          "naka"
+        ],
+        [
+          "だ",
+          "da"
+        ],
+        [
+          "と",
+          "to"
+        ],
+        [
+          "思います",
+          "omoimasu"
+        ]
+      ],
+      "gap": [
+        "電車"
+      ]
+    },
+    {
+      "who": "officer",
+      "ja": "何色の財布ですか？",
+      "ro": "Naniiro no saifu desu ka?",
+      "zh": "什么颜色的钱包？",
+      "en": "What color is it?",
+      "seg": [
+        [
+          "何色",
+          "naniiro"
+        ],
+        [
+          "の",
+          "no"
+        ],
+        [
+          "財布",
+          "saifu"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "黒です。",
+      "ro": "Kuro desu.",
+      "zh": "黑色的。",
+      "en": "Black.",
+      "seg": [
+        [
+          "黒",
+          "kuro"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "pick": "color",
+      "value": "black",
+      "alts": [
+        {
+          "ja": "赤です。",
+          "ro": "Aka desu.",
+          "zh": "红色的。",
+          "en": "Red.",
+          "seg": [
+            [
+              "赤",
+              "aka"
+            ],
+            [
+              "です",
+              "desu"
+            ]
+          ],
+          "value": "red"
+        },
+        {
+          "ja": "茶色です。",
+          "ro": "Chairo desu.",
+          "zh": "棕色的。",
+          "en": "Brown.",
+          "seg": [
+            [
+              "茶色",
+              "chairo"
+            ],
+            [
+              "です",
+              "desu"
+            ]
+          ],
+          "value": "brown"
+        }
+      ]
+    },
+    {
+      "who": "officer",
+      "ja": "この紙に書いてください。",
+      "ro": "Kono kami ni kaite kudasai.",
+      "zh": "请填一下这张表。",
+      "en": "Please fill in this form.",
+      "act": "form",
+      "seg": [
+        [
+          "この",
+          "kono"
+        ],
+        [
+          "紙",
+          "kami"
+        ],
+        [
+          "に",
+          "ni"
+        ],
+        [
+          "書いて",
+          "kaite"
+        ],
+        [
+          "ください",
+          "kudasai"
+        ]
+      ]
+    },
+    {
+      "who": "officer",
+      "ja": "あ、駅から電話です。",
+      "ro": "A, eki kara denwa desu.",
+      "zh": "啊，车站来电话了。",
+      "en": "Oh, a call from the station.",
+      "act": "phone",
+      "seg": [
+        [
+          "あ",
+          "a"
+        ],
+        [
+          "駅",
+          "eki"
+        ],
+        [
+          "から",
+          "kara"
+        ],
+        [
+          "電話",
+          "denwa"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ]
+    },
+    {
+      "who": "officer",
+      "ja": "見つかりましたよ！",
+      "ro": "Mitsukarimashita yo!",
+      "zh": "找到了！",
+      "en": "It's been found!",
+      "seg": [
+        [
+          "見つかりました",
+          "mitsukarimashita"
+        ],
+        [
+          "よ",
+          "yo"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "本当ですか！よかった！",
+      "ro": "Hontō desu ka! Yokatta!",
+      "zh": "真的吗！太好了！",
+      "en": "Really? Thank goodness!",
+      "seg": [
+        [
+          "本当",
+          "hontō"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ],
+        [
+          "よかった",
+          "yokatta"
+        ]
+      ]
+    }
+  ],
+  "phrases": [
+    {
+      "ja": "財布をなくしました。",
+      "ro": "Saifu o nakushimashita.",
+      "zh": "我钱包丢了。",
+      "en": "I lost my wallet.",
+      "seg": [
+        [
+          "財布",
+          "saifu"
+        ],
+        [
+          "を",
+          "o"
+        ],
+        [
+          "なくしました",
+          "nakushimashita"
+        ]
+      ],
+      "line": 0
+    },
+    {
+      "ja": "電車の中だと思います。",
+      "ro": "Densha no naka da to omoimasu.",
+      "zh": "我想是在电车上。",
+      "en": "On the train, I think.",
+      "seg": [
+        [
+          "電車",
+          "densha"
+        ],
+        [
+          "の",
+          "no"
+        ],
+        [
+          "中",
+          "naka"
+        ],
+        [
+          "だ",
+          "da"
+        ],
+        [
+          "と",
+          "to"
+        ],
+        [
+          "思います",
+          "omoimasu"
+        ]
+      ],
+      "line": 2
+    },
+    {
+      "ja": "この紙に書いてください。",
+      "ro": "Kono kami ni kaite kudasai.",
+      "zh": "请填一下这张表。",
+      "en": "Please fill in this form.",
+      "seg": [
+        [
+          "この",
+          "kono"
+        ],
+        [
+          "紙",
+          "kami"
+        ],
+        [
+          "に",
+          "ni"
+        ],
+        [
+          "書いて",
+          "kaite"
+        ],
+        [
+          "ください",
+          "kudasai"
+        ]
+      ],
+      "line": 5
+    },
+    {
+      "ja": "あ、駅から電話です。",
+      "ro": "A, eki kara denwa desu.",
+      "zh": "啊，车站来电话了。",
+      "en": "Oh, a call from the station.",
+      "seg": [
+        [
+          "あ",
+          "a"
+        ],
+        [
+          "駅",
+          "eki"
+        ],
+        [
+          "から",
+          "kara"
+        ],
+        [
+          "電話",
+          "denwa"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "line": 6
+    }
+  ],
+  "teach": [
+    {
+      "ja": "財布",
+      "ro": "Saifu",
+      "zh": "钱包",
+      "en": "wallet",
+      "seg": [
+        [
+          "財布",
+          "saifu"
+        ]
+      ]
+    },
+    {
+      "ja": "なくす",
+      "ro": "Nakusu",
+      "zh": "丢",
+      "en": "lose",
+      "seg": [
+        [
+          "なくす",
+          "nakusu"
+        ]
+      ]
+    },
+    {
+      "ja": "何色",
+      "ro": "Naniiro",
+      "zh": "什么颜色",
+      "en": "what color",
+      "seg": [
+        [
+          "何色",
+          "naniiro"
+        ]
+      ]
+    },
+    {
+      "ja": "黒",
+      "ro": "Kuro",
+      "zh": "黑",
+      "en": "black",
+      "seg": [
+        [
+          "黒",
+          "kuro"
+        ]
+      ]
+    },
+    {
+      "ja": "見つかる",
+      "ro": "Mitsukaru",
+      "zh": "找到",
+      "en": "be found",
+      "seg": [
+        [
+          "見つかる",
+          "mitsukaru"
+        ]
+      ]
+    }
+  ],
+  "tip": {
+    "zh": "东西丢了可以去最近的派出所（交番），也可以打警察的失物电话 0570-550-142。",
+    "en": "For lost property, go to a police box (koban) or call 0570-550-142.",
+    "src": "https://www.japan.travel/en/plan/hotline/"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 7
+    },
+    {
+      "type": "english",
+      "line": 6
+    },
+    {
+      "type": "fill",
+      "line": 0
+    },
+    {
+      "type": "order",
+      "line": 3
+    },
+    {
+      "type": "listen",
+      "word": "財布"
+    }
+  ]
+}
