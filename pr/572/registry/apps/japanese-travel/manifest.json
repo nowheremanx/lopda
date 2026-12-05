@@ -5,15 +5,15 @@
   "glyph": "日",
   "category": "education",
   "version": "0.1.0",
-  "description": "试用版：跟着一趟东京之旅学日语，罗马字注音；先学打招呼和数字，再学便利店、拉面店、居酒屋。",
+  "description": "试用版：跟着一趟东京之旅学日语，罗马字注音；从入境、坐车、住店，到吃饭、购物、求助。",
   "i18n": {
     "zh": {
       "name": "日语·旅游篇",
-      "description": "试用版：跟着一趟东京之旅学日语，罗马字注音；先学打招呼和数字，再学便利店、拉面店、居酒屋。"
+      "description": "试用版：跟着一趟东京之旅学日语，罗马字注音；从入境、坐车、住店，到吃饭、购物、求助。"
     },
     "en": {
       "name": "JP Trip",
-      "description": "Trial: Japanese for a Tokyo trip, with romaji: greetings, numbers, food, shops."
+      "description": "Trial: Japanese for a Tokyo trip, with romaji: trains, hotels, food, shops."
     }
   },
   "author": "Haowei Wu",

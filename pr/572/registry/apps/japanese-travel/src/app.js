@@ -70,8 +70,7 @@
     }
   };
 
-  /* the whole trip, unit by unit (docs/design/japanese-travel.md section 2); a unit without lessons is a sign
-     until its lessons arrive. This trial ships unit 0 and unit 4 only */
+  /* the whole trip, unit by unit (docs/design/japanese-travel.md section 2); all seven units have their lessons */
   var TRIP = [
     { n: 0, zh: "打底", en: "Basics" },
     { n: 1, zh: "落地", en: "Arrival" },
@@ -89,8 +88,8 @@
     profile: LoCourse.profiles.ja,
     testHook: "__jt",
     /* lopix12 is a Simplified Chinese font: 焼, 鳥, 計 and ー are not in it, so the Japanese lines carry their
-       own 16-dot letters (src/ja16.js, tools/kana16.mjs --app=japanese-travel) */
-    big: Ja16,
+       own letters (src/ja12.js, tools/kana16.mjs --app=japanese-travel); such a line is typed in the phone's font */
+    big: Ja12,
     ext: Trip.ext
   });
 })();

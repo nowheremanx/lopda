@@ -1923,7 +1923,7 @@ var LoCourse = (function () {
        drills                        the course's own exercise types (see the header)
      Without one the app still works: no receipt, no money line, a label that is the item.
      opts.big (0.5.0, optional) is a second bitmap font handed to LoLearn.ui.create as its opts.big: the Japanese
-     course's 16-dot DotGothic16 letters lopix12 lacks, ー and kanji like 焼 (src/ja16.js, tools/kana16.mjs --app). A
+     course's DotGothic16 letters lopix12 lacks, ー and kanji like 焼 (src/ja12.js, tools/kana16.mjs --app). A
      line holding one of its letters is typed in the phone's font at every scale, so no letter is ever blank. */
   function app(opts) {
   "use strict";

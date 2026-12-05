@@ -58,7 +58,7 @@ See `CONTRIBUTING.md`.
   The kana app (`registry/apps/kana-cards/src/kana16.js`) carries the kana of DotGothic16 as
   16-dot bitmaps made by `tools/kana16.mjs`, a modified version of the font that stays under
   the OFL, with the licence copied in full in that file. The Japanese course
-  (`registry/apps/japanese-travel/src/ja16.js`) carries the same kind of bitmaps for the letters lopix12 lacks
+  (`registry/apps/japanese-travel/src/ja12.js`) carries the same kind of bitmaps, squeezed to 12 dots, for the letters lopix12 lacks
   (ー and kanji such as 焼), made by `tools/kana16.mjs --app=japanese-travel`, under the OFL in the same way.
 - China holiday data: statutory days off and make-up workdays from holiday-cn by
   NateScarlet, MIT License, the year files copied unchanged into
