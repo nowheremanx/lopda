@@ -270,7 +270,7 @@ test("the manifest is a legal lopda/1 game card", () => {
   assert.equal(m.spec, "lopda/1");
   assert.equal(m.id, "clockwork");
   assert.equal(m.category, "game");
-  assert.equal(m.version, "1.0.0");
+  assert.equal(m.version, "1.1.0");
   assert.equal(m.license, "MIT");
   assert.deepEqual(m.permissions, []);
   assert.equal(m.buttons, true);
