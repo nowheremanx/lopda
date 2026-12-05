@@ -169,6 +169,12 @@
             </div>
           </div>
           <p class="hint" id="set-backup-last" aria-live="polite"></p>
+          <!-- imported files (dictionaries, decks): only shown when there are some; off by default (decisions.md section 100) -->
+          <div class="set-row" id="set-imp-row" hidden>
+            <span class="set-label" data-i18n="bk.imp">备份导入的文件</span>
+            <button class="btn ghost" id="set-imp" type="button" aria-pressed="false">关</button>
+          </div>
+          <p class="hint set-subnote" id="set-imp-note" hidden></p>
           <div class="set-backup-box" id="set-backup-box" role="alertdialog" aria-live="assertive" hidden>
             <p id="set-backup-msg"></p>
             <p class="hint" id="set-backup-warn" hidden></p>

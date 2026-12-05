@@ -484,3 +484,58 @@ test("replaceAll refuses a bad document path before writing anything", async () 
   await assert.rejects(P.replaceAll({ docs: [{ path: NOTES + "/ok", data: {} }, { path: BASE + "/notes/items", data: {} }], files: [] }), (e) => e.code === "invalid_argument");
   assert.deepEqual(await plainDump(P), before);
 });
+
+/* ---------- imported files (docs/design/imported-files.md) ---------- */
+
+test("imports: Blobs only, written once, in a database of their own", async () => {
+  const { P, indexedDB } = platform();
+  const names = [], open = indexedDB.open;
+  indexedDB.open = (name, v) => (names.push(name), open(name, v));
+  await P.imports.put("dict/a/data", new Blob(["hello"]));
+  assert.ok(names.includes("lopda-imports"));
+  assert.equal(await (await P.imports.get("dict/a/data")).text(), "hello");
+  await assert.rejects(P.imports.put("dict/a/x", new Uint8Array([1])), (e) => e.code === "not_blob");
+  await assert.rejects(P.imports.put("", new Blob(["x"])), (e) => e.code === "bad_request");
+  /* the same key and size again: nothing to do; another size: refused, the first one stays */
+  await P.imports.put("dict/a/data", new Blob(["HELLO"]));
+  await assert.rejects(P.imports.put("dict/a/data", new Blob(["longer"])), (e) => e.code === "exists");
+  assert.equal(await (await P.imports.get("dict/a/data")).text(), "hello");
+  /* not in files, so not in dumpAll */
+  assert.deepEqual(plain((await P.dumpAll()).files), []);
+});
+
+test("imports: keys, usage, delPrefix, all", async () => {
+  const { P } = platform();
+  await P.imports.put("dict/a/index", new Blob(["12"]));
+  await P.imports.put("dict/a/data", new Blob(["12345"]));
+  await P.imports.put("anki/b/1", new Blob(["xyz"]));
+  assert.deepEqual(plain(await P.imports.keys("dict/")), ["dict/a/data", "dict/a/index"]);
+  assert.deepEqual(plain(await P.imports.usage()), { count: 3, bytes: 10 });
+  assert.deepEqual(plain(await P.imports.usage("anki/")), { count: 1, bytes: 3 });
+  assert.deepEqual(plain((await P.imports.all()).map((f) => [f.key, f.value.size])), [["anki/b/1", 3], ["dict/a/data", 5], ["dict/a/index", 2]]);
+  await P.imports.delPrefix("dict/a/");
+  assert.deepEqual(plain(await P.imports.keys()), ["anki/b/1"]);
+  await P.imports.del("anki/b/1");
+  assert.deepEqual(plain(await P.imports.usage()), { count: 0, bytes: 0 });
+});
+
+test("imports.add: a restore only adds, keeps what matches, and a full disk stops without failing", async () => {
+  const { P } = platform();
+  await P.imports.put("k/same", new Blob(["abc"]));
+  await P.imports.put("k/other", new Blob(["abc"]));
+  await P.imports.put("k/mine", new Blob(["only here"]));
+  const res = await P.imports.add([
+    { key: "k/same", value: new Blob(["ABC"]) }, { key: "k/other", value: new Blob(["abcd"]) }, { key: "k/new", value: new Blob(["n"]) },
+    { key: "k/bad", value: { not: "a blob" } },
+  ]);
+  assert.deepEqual(plain(res), { written: 2, kept: 1, failed: 1 });
+  assert.equal(await (await P.imports.get("k/same")).text(), "abc");
+  assert.equal(await (await P.imports.get("k/other")).text(), "abcd");
+  assert.equal(await (await P.imports.get("k/mine")).text(), "only here");
+  /* the fake's quota refuses every put here: the first one says the disk is full, the second is not even tried */
+  const q = platform({ quota: 1 }).P;
+  let tried = 0;
+  const r2 = await q.imports.add([{ key: "a/1", value: new Blob(["x"]) }, { key: "a/2", get value() { tried++; return new Blob(["y"]); } }]);
+  assert.deepEqual(plain(r2), { written: 0, kept: 0, failed: 2 });
+  assert.ok(tried <= 1);
+});

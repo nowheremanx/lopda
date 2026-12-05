@@ -1691,8 +1691,9 @@ test("dictionary: an import the storage refuses (full, private mode) says so pla
     { name: "tiny.dict.dz", mimeType: "application/octet-stream", buffer: sd.dictdz }];
   const { p, errors } = await dictPage(t);
   /* the index goes in, the text does not: storage full */
+  /* imported books go to LopdaPlatform.imports (decisions.md section 100) */
   await p.evaluate(() => {
-    const files = window.LopdaPlatform.files, real = files.put;
+    const files = window.LopdaPlatform.imports, real = files.put;
     window.__puts = [];
     files.put = (key, value) => {
       window.__puts.push(key);
@@ -1706,13 +1707,42 @@ test("dictionary: an import the storage refuses (full, private mode) says so pla
   assert.equal(await p.textContent("#toast"), "空间不够，或浏览器不让存（无痕模式）。");
   const puts = await p.evaluate(() => window.__puts);
   assert.equal(puts.length, 2, "the index was written, the text refused");
-  assert.deepEqual(await p.evaluate((keys) => Promise.all(keys.map((k) => window.LopdaPlatform.files.get(k))), puts), [undefined, undefined], "nothing of it stays in files");
+  assert.deepEqual(await p.evaluate((keys) => Promise.all(keys.map((k) => window.LopdaPlatform.imports.get(k))), puts), [undefined, undefined], "nothing of it stays in imports");
   const books = () => p.$$eval("#dict-sheet .lcd-menu li span", (l) => l.map((x) => x.textContent));
   assert.deepEqual(await books(), ["ECDICT"]);
   await p.reload({ waitUntil: "networkidle" });
   await p.locator("#home .app", { hasText: "词典" }).click();
   await p.click("#dict-keys .sk-start");
   assert.deepEqual(await books(), ["ECDICT"], "no book doc stays either");
+  assert.deepEqual(errors, []);
+});
+
+test("dictionary: a book whose text a restore left out says so, and importing the same files fills it in again", { skip, timeout: 60000 }, async (t) => {
+  const { writeStarDict } = await import("../tools/stardict-write.mjs");
+  const sd = writeStarDict({ bookname: "Tiny", entries: [{ word: "zyzzyva", text: "a weevil (test)" }] });
+  const files = [{ name: "tiny.ifo", mimeType: "text/plain", buffer: Buffer.from(sd.ifo) }, { name: "tiny.idx", mimeType: "application/octet-stream", buffer: sd.idx },
+    { name: "tiny.dict.dz", mimeType: "application/octet-stream", buffer: sd.dictdz }];
+  const { p, errors } = await dictPage(t);
+  await p.click("#dict-keys .sk-start");
+  await p.setInputFiles("#dict-file", files);
+  await p.waitForFunction(() => /Tiny/.test(document.getElementById("dict-sheet").textContent), null, { timeout: 10000 });
+  const keys = await p.evaluate(() => LopdaPlatform.imports.keys("dict/"));
+  assert.equal(keys.length, 2, "an imported book lives in imports");
+  assert.deepEqual(await p.evaluate(() => LopdaPlatform.files.keys("dict/")), []);
+  /* as after restoring a backup without imported files on another phone: the documents are there, the text is not */
+  await p.evaluate(() => LopdaPlatform.imports.delPrefix("dict/"));
+  await p.reload({ waitUntil: "networkidle" });
+  await p.locator("#home .app", { hasText: "词典" }).click();
+  await p.click("#dict-keys .sk-start");
+  await p.waitForFunction(() => /要重新导入/.test(document.querySelector("#dict-sheet .lcd-menu li:nth-child(2)")?.textContent || ""), null, { timeout: 10000 });
+  assert.deepEqual(await p.evaluate(() => LP.dict.lookup("zyzzyva")), []);
+  await p.waitForFunction(() => /内容不在这台掌机上/.test(document.getElementById("toast").textContent), null, { timeout: 5000 });
+  /* the same files again: no "already installed", the book is whole again in its old place */
+  await p.setInputFiles("#dict-file", files);
+  await p.waitForFunction(() => /补回来了/.test(document.getElementById("toast").textContent), null, { timeout: 10000 });
+  const found = await p.evaluate(() => LP.dict.lookup("zyzzyva").then((r) => r.map((x) => x.name)));
+  assert.deepEqual(found, ["Tiny"]);
+  assert.deepEqual(await p.$$eval("#dict-sheet .lcd-menu li span", (l) => l.map((x) => x.textContent)), ["ECDICT", "Tiny"]);
   assert.deepEqual(errors, []);
 });
 
@@ -2137,22 +2167,27 @@ test("dictionary: the word book ignores case, as the reader and apps see it; can
   assert.deepEqual(errors, []);
 });
 
-test("dictionary: files of an import that never got its document are taken away on the next start; a book's own files stay", { skip, timeout: 60000 }, async (t) => {
+test("dictionary: files of an import that never got its document are taken away on the next start; a book's own files move to imports", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await dictPage(t);
   await fillBook(p, []);
-  /* a kept book (document and files) and a half one (files only), as a page killed mid-import leaves it (issue #310) */
+  /* a kept book (document and files, as imported before 1.14) and half ones (files only, in either store), as a page killed
+     mid-import leaves them (issue #310) */
   await p.evaluate(async () => {
     const P = LopdaPlatform;
-    await P.files.put("dict/keep/index", { info: { bookname: "k" }, index: { words: [], off: [], len: [], head: {} } });
+    await P.files.put("dict/keep/index", { info: { bookname: "k" }, index: { words: ["a"], off: new Uint32Array([0]), len: new Uint32Array([1]), head: {} } });
     await P.files.put("dict/keep/data", new Blob(["x"]));
-    await P.db.doc("data/users/local/dict").collection("books").doc("keep").set({ name: "Kept", words: 0, syns: 0, added: 1 });
+    await P.db.doc("data/users/local/dict").collection("books").doc("keep").set({ name: "Kept", words: 1, syns: 0, added: 1 });
     await P.files.put("dict/half/index", { info: { bookname: "h" } });
     await P.files.put("dict/half/data", new Blob(["y"]));
+    await P.imports.put("dict/half2/data", new Blob(["z"]));
   });
   await p.reload({ waitUntil: "networkidle" });
-  await p.waitForFunction(() => LopdaPlatform.files.keys("dict/").then((k) => k.length === 2), null, { timeout: 10000 }).catch(() => {});
-  const keys = await p.evaluate(() => LopdaPlatform.files.keys("dict/").then((k) => k.sort()));
-  assert.deepEqual(keys, ["dict/keep/data", "dict/keep/index"]);
+  const state = () => p.evaluate(async () => [(await LopdaPlatform.files.keys("dict/")).sort(), (await LopdaPlatform.imports.keys("dict/")).sort()]);
+  await p.waitForFunction(() => Promise.all([LopdaPlatform.files.keys("dict/"), LopdaPlatform.imports.keys("dict/")]).then((k) => k[0].length === 0 && k[1].length === 2), null, { timeout: 10000 }).catch(() => {});
+  assert.deepEqual(await state(), [[], ["dict/keep/data", "dict/keep/index"]]);
+  /* the moved book still reads: its index came through the Blob form whole */
+  const idx = await p.evaluate(async () => { const b = await LopdaPlatform.imports.get("dict/keep/index"); return b.size; });
+  assert.ok(idx > 8);
   assert.deepEqual(errors, []);
 });
 
@@ -10361,6 +10396,60 @@ test("backup: Settings saves every document and file; after a wipe, restore brin
   assert.equal(await p.evaluate(() => LP.sensorGrants.list().map((g) => g.id).join()), "probe");
   await settings();
   assert.match(await p.textContent("#set-backup-last"), /^上次备份：今天$/, "the restored handheld knows when its data was saved");
+  assert.deepEqual(notBlocked(errors), []);
+});
+
+test("backup: imported files stay out unless switched on, come back with it, and a restore only adds them", { skip, timeout: 120000 }, async (t) => {
+  const { p, errors, boot, settings, msg, backup, pick } = await backupPage(t);
+  const Z = zipReader();
+  await boot();
+  const bytes = Array.from({ length: 300 * 1024 }, (_, i) => (i * 7 + (i >> 8)) & 255);
+  await p.evaluate((b) => LopdaPlatform.imports.put("probe/deck/1", new Blob([new Uint8Array(b)], { type: "audio/ogg" })), bytes);
+  const manifestOf = (file) => { const u8 = new Uint8Array(file.bytes), l = Z.list(u8); return Z.read(u8, l.find((e) => e.name === "manifest.json")).then((b) => JSON.parse(new TextDecoder().decode(b))); };
+  const impKeys = () => p.evaluate(() => LopdaPlatform.imports.keys());
+  await settings();
+  await p.waitForSelector("#set-imp-row:not([hidden])");
+  assert.equal(await p.textContent("#set-imp"), "关", "off by default");
+  assert.match(await p.textContent("#set-imp-note"), /共 300 KB，能重新导入，所以不进备份/);
+  /* off: the backup says what it leaves out, and has no imports */
+  await p.click("#set-backup-go");
+  await p.waitForFunction(() => /^备份全部数据/.test(document.getElementById("set-backup-msg").textContent), null, { timeout: 20000 });
+  assert.match(await p.textContent("#set-backup-warn"), /不含导入的文件（300 KB）/);
+  await p.click("#set-backup-btns .btn.ghost");
+  const without = await backup();
+  assert.equal("imports" in await manifestOf(without), false);
+  assert.ok(Z.list(new Uint8Array(without.bytes)).every((e) => !e.name.startsWith("imports/")));
+  /* on: kept across starts, and the backup carries them */
+  await p.click("#set-imp");
+  assert.equal(await p.textContent("#set-imp"), "开");
+  await p.waitForFunction(() => LP.S.db.doc("data/users/local/backup-meta").get().then((s) => s.exists && s.data().imports === true), null, { timeout: 5000 });
+  await p.reload({ waitUntil: "networkidle" }); await boot("reload");
+  await settings();
+  await p.waitForFunction(() => document.getElementById("set-imp").textContent === "开", null, { timeout: 5000 });
+  const withImp = await backup();
+  const m = await manifestOf(withImp);
+  assert.deepEqual(m.imports.map((f) => [f.key, f.mime, f.size]), [["probe/deck/1", "audio/ogg", bytes.length]]);
+  /* everything gone (the imports database too): the backup with them brings the file back byte for byte */
+  await wipeRaw(p);
+  await p.evaluate(() => LopdaPlatform.imports.delPrefix("probe/"));
+  await p.reload({ waitUntil: "networkidle" }); await boot("reload");
+  await settings();
+  await pick(withImp.bytes);
+  await p.waitForFunction(() => /^这个备份做于 /.test(document.getElementById("set-backup-msg").textContent), null, { timeout: 20000 });
+  assert.match(await msg(), /另有 1 个导入的文件。$/);
+  await p.click("#set-backup-btns .btn:not(.ghost)");
+  await Promise.all([p.waitForEvent("load", { timeout: 20000 }), p.click("#set-backup-btns .btn:not(.ghost)")]);
+  await boot("reload");
+  assert.deepEqual(await impKeys(), ["probe/deck/1"]);
+  assert.deepEqual(await p.evaluate(async () => Array.from(new Uint8Array(await (await LopdaPlatform.imports.get("probe/deck/1")).arrayBuffer()))), bytes);
+  /* the backup without them: what this phone has stays */
+  await settings();
+  await pick(without.bytes);
+  await p.waitForFunction(() => /^这个备份做于 /.test(document.getElementById("set-backup-msg").textContent), null, { timeout: 20000 });
+  await p.click("#set-backup-btns .btn:not(.ghost)");
+  await Promise.all([p.waitForEvent("load", { timeout: 20000 }), p.click("#set-backup-btns .btn:not(.ghost)")]);
+  await boot("reload");
+  assert.deepEqual(await impKeys(), ["probe/deck/1"], "a restore never takes imported files away");
   assert.deepEqual(notBlocked(errors), []);
 });
 
