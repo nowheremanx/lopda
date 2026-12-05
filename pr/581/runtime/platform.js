@@ -7,8 +7,10 @@
  *
  *   LopdaPlatform.db         a tiny document store on IndexedDB
  *                            doc(path) / collection(path), get / set / update / delete / where
- *   LopdaPlatform.files      a key-value store for large binary data (dictionaries): get / put / del,
+ *   LopdaPlatform.files      a key-value store for large binary data (photos' latent images, books, fonts): get / put / del,
  *                            keys(prefix) -> the keys only, to find parts nothing points to any more
+ *   LopdaPlatform.imports    Blobs that a re-import gives back exactly (dictionaries, decks' media), in their own database:
+ *                            put (write once) / get / del / delPrefix / keys / usage / all / add; optional in the backup
  *   LopdaPlatform.downloads  save({filename, data}) -> share sheet on phones, download elsewhere;
  *                            saveAll([{filename, data}], label) -> one share sheet with every file
  *   LopdaPlatform.dumpAll()  -> {docs: [{path, data}], files: [{key, value}]}, everything both databases hold
@@ -159,49 +161,60 @@
   function reconnect() {
     var p = opening; opening = null;
     if (p) p.then(function (d) { try { d.close(); } catch (e) {} }, function () {});
-    var f = filesOpening; filesOpening = null;
-    if (f) f.then(function (d) { try { d.close(); } catch (e) {} }, function () {});
+    filesDB.close(); importsDB.close();
   }
   var db = { doc: docRef, collection: collRef, ready: function () { return open().then(function () { return true; }); }, reconnect: reconnect };
 
   /* ---------------- binary store ----------------
      Dictionaries are megabytes of Blobs and typed arrays, which the document store's JSON copies would break.
      They get their own database, so adding it needs no version upgrade of the documents database. */
-  var filesOpening = null;
-  function openFiles() {
-    if (filesOpening) return filesOpening;
-    filesOpening = new Promise(function (resolve, reject) {
-      var req = indexedDB.open(DB_NAME + "-files", 1);
-      req.onupgradeneeded = function () { req.result.createObjectStore("files"); };
-      req.onsuccess = function () {
-        var fdb = req.result, mine = filesOpening;
-        /* as the documents: a connection iOS closed is forgotten (no time limit here, files can be megabytes) */
-        fdb.onclose = fdb.onversionchange = function () { if (filesOpening === mine) filesOpening = null; try { fdb.close(); } catch (e) {} };
-        resolve(fdb);
-      };
-      req.onerror = function () { filesOpening = null; reject(err("unavailable", req.error)); };
-    });
-    return filesOpening;
-  }
-  function filesTx(mode, fn, retried) {
-    var p = openFiles();
-    return p.then(function (fdb) {
-      return new Promise(function (resolve, reject) {
-        var t, r;
-        try { t = fdb.transaction("files", mode); }
-        catch (e) {
-          if (filesOpening === p) filesOpening = null;
-          try { fdb.close(); } catch (x) {}
-          if (!retried && e && e.name === "InvalidStateError") resolve(filesTx(mode, fn, true)); else reject(err("unavailable", e));
-          return;
-        }
-        try { r = fn(t.objectStore("files")); } catch (e) { try { t.abort(); } catch (x) {} reject(err("unavailable", e)); return; }
-        t.oncomplete = function () { resolve(r && "result" in r ? r.result : undefined); };
-        t.onerror = function () { reject(err("unavailable", t.error)); };
-        t.onabort = function () { reject(err(t.error && t.error.name === "QuotaExceededError" ? "quota_exceeded" : "unavailable", t.error)); };
+  /* one small key-value database of its own: open(), tx(mode, fn), close(). Used twice: lopda-files and lopda-imports */
+  function binDB(name, store) {
+    var opening = null;
+    function openIt() {
+      if (opening) return opening;
+      var mine = opening = new Promise(function (resolve, reject) {
+        var req = indexedDB.open(name, 1);
+        req.onupgradeneeded = function () { req.result.createObjectStore(store); };
+        req.onsuccess = function () {
+          var fdb = req.result;
+          /* as the documents: a connection iOS closed is forgotten (no time limit here, files can be megabytes) */
+          fdb.onclose = fdb.onversionchange = function () { if (opening === mine) opening = null; try { fdb.close(); } catch (e) {} };
+          resolve(fdb);
+        };
+        req.onerror = function () { if (opening === mine) opening = null; reject(err("unavailable", req.error)); };
       });
-    });
+      return mine;
+    }
+    function run(mode, fn, retried) {
+      var p = openIt();
+      return p.then(function (fdb) {
+        return new Promise(function (resolve, reject) {
+          var t, r;
+          try { t = fdb.transaction(store, mode); }
+          catch (e) {
+            if (opening === p) opening = null;
+            try { fdb.close(); } catch (x) {}
+            if (!retried && e && e.name === "InvalidStateError") resolve(run(mode, fn, true)); else reject(err("unavailable", e));
+            return;
+          }
+          try { r = fn(t.objectStore(store)); } catch (e) { try { t.abort(); } catch (x) {} reject(err("unavailable", e)); return; }
+          t.oncomplete = function () {
+            /* fn may refuse after reading (imports.put's write-once rule) without failing the transaction */
+            if (r && r.refused) reject(err(r.refused)); else resolve(r && "result" in r ? r.result : undefined);
+          };
+          t.onerror = function () { reject(err("unavailable", t.error)); };
+          t.onabort = function () { reject(err(t.error && t.error.name === "QuotaExceededError" ? "quota_exceeded" : "unavailable", t.error)); };
+        });
+      });
+    }
+    function close() {
+      var p = opening; opening = null;
+      if (p) p.then(function (d) { try { d.close(); } catch (e) {} }, function () {});
+    }
+    return { tx: run, close: close };
   }
+  var filesDB = binDB(DB_NAME + "-files", "files"), filesTx = filesDB.tx;
   var files = {
     get: function (key) { return filesTx("readonly", function (os) { return os.get(key); }); },
     put: function (key, value) { return filesTx("readwrite", function (os) { return os.put(value, key); }).then(function () {}); },
@@ -211,6 +224,85 @@
       return filesTx("readonly", function (os) { return os.getAllKeys(); }).then(function (ks) {
         return (ks || []).filter(function (k) { return typeof k === "string" && (!prefix || k.indexOf(prefix) === 0); });
       });
+    }
+  };
+
+  /* ---------------- imported files (docs/design/imported-files.md, decisions.md section 100) ----------------
+     What can be got back exactly from a file the player imported (a dictionary's text and index, a deck's pictures and
+     sounds) lives here, in its own database lopda-imports; everything else (photos, progress, notes) stays in files or the
+     documents. The backup leaves these out unless the player asks for them, and a restore only ever adds them, so the rule
+     is: put a thing here only if losing it costs a re-import, never the player's own work. When unsure, use files.
+     Only Blobs (a backup reads them a slice at a time), and a key is written once: a second put of the same key and size is
+     a no-op, another size is refused ("exists"), so a backup and a restore can never mix two versions of one key. To
+     replace a thing, write it under a new key (or del the old one first). */
+  var importsDB = binDB(DB_NAME + "-imports", "imports"), importsTx = importsDB.tx;
+  function isBlob(v) { var t = Object.prototype.toString.call(v); return t === "[object Blob]" || t === "[object File]"; }
+  function under(prefix) { return function (k) { return typeof k === "string" && (!prefix || k.indexOf(prefix) === 0); }; }
+  var imports = {
+    put: function (key, blob) {
+      if (typeof key !== "string" || !key) return Promise.reject(err("bad_request"));
+      if (!isBlob(blob)) return Promise.reject(err("not_blob"));
+      return importsTx("readwrite", function (os) {
+        var out = {}, g = os.get(key);
+        g.onsuccess = function () {
+          var cur = g.result;
+          if (cur != null) { if (!isBlob(cur) || cur.size !== blob.size) out.refused = "exists"; return; }
+          os.put(blob, key);
+        };
+        return out;
+      }).then(function () {});
+    },
+    get: function (key) { return importsTx("readonly", function (os) { return os.get(key); }); },
+    del: function (key) { return importsTx("readwrite", function (os) { return os.delete(key); }).then(function () {}); },
+    /* every key that starts with prefix, in one transaction */
+    delPrefix: function (prefix) {
+      if (typeof prefix !== "string" || !prefix) return Promise.reject(err("bad_request"));
+      return importsTx("readwrite", function (os) {
+        var r = os.getAllKeys();
+        r.onsuccess = function () { (r.result || []).filter(under(prefix)).forEach(function (k) { os.delete(k); }); };
+      }).then(function () {});
+    },
+    keys: function (prefix) {
+      return importsTx("readonly", function (os) { return os.getAllKeys(); }).then(function (ks) { return (ks || []).filter(under(prefix)); });
+    },
+    /* -> {count, bytes} of the keys under prefix (all when none). The values read are the database's Blob handles: their
+       size is known without reading a byte */
+    usage: function (prefix) {
+      return importsTx("readonly", function (os) {
+        var keys = os.getAllKeys(), vals = os.getAll();
+        return { get result() {
+          var n = 0, b = 0, ok = under(prefix);
+          (keys.result || []).forEach(function (k, i) { if (ok(k)) { n++; b += (vals.result[i] && vals.result[i].size) || 0; } });
+          return { count: n, bytes: b };
+        } };
+      });
+    },
+    /* -> [{key, value}] every imported file, for the backup (Blob handles, not bytes) */
+    all: function () {
+      return importsTx("readonly", function (os) {
+        var keys = os.getAllKeys(), vals = os.getAll();
+        return { get result() { return (keys.result || []).map(function (k, i) { return { key: k, value: vals.result[i] }; }); } };
+      });
+    },
+    /* a restore's imported files, added one at a time (each its own transaction, so the phone holds one at a time).
+       Nothing is cleared: a key already here with the same size is left alone, another size is replaced by the backup's.
+       Never fails as a whole: -> {written, kept, failed}, and a quota error stops the rest (they count as failed) */
+    add: function (list) {
+      var res = { written: 0, kept: 0, failed: 0 }, full = false;
+      return (list || []).reduce(function (p, f) {
+        return p.then(function () {
+          if (full || typeof f.key !== "string" || !isBlob(f.value)) { res.failed++; return; }
+          return importsTx("readwrite", function (os) {
+            var out = { result: "kept" }, g = os.get(f.key);
+            g.onsuccess = function () {
+              var cur = g.result;
+              if (isBlob(cur) && cur.size === f.value.size) return;
+              os.put(f.value, f.key); out.result = "written";
+            };
+            return out;
+          }).then(function (how) { res[how]++; }, function (e) { res.failed++; if (e && e.code === "quota_exceeded") full = true; });
+        });
+      }, Promise.resolve()).then(function () { return res; });
     }
   };
 
@@ -335,5 +427,5 @@
     return Promise.resolve(false);
   }
 
-  window.LopdaPlatform = { db: db, files: files, downloads: downloads, persist: persist, dumpAll: dumpAll, replaceAll: replaceAll, restorePending: restorePending, restorePath: PENDING, user: { id: function () { return Promise.resolve("local"); } } };
+  window.LopdaPlatform = { db: db, files: files, imports: imports, downloads: downloads, persist: persist, dumpAll: dumpAll, replaceAll: replaceAll, restorePending: restorePending, restorePath: PENDING, user: { id: function () { return Promise.resolve("local"); } } };
 })();

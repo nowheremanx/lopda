@@ -1,7 +1,7 @@
 # Lo-PDA Terminal — project ledger
 
 Spec: `docs/design/terminal.md`.
-Status: **M0/M1/M2/M3 MERGED (1.13.1). M4 = IMPLEMENTED AND REVIEWED (utilities + hold-to-quit; PR pending owner, 1.14.0). No native write exists yet; Python is out of the 1.0 roadmap.**
+Status: **M0/M1/M2/M3 MERGED (1.13.1). M4 = IMPLEMENTED AND REVIEWED (utilities + hold-to-quit; PR pending owner, 1.15.0). No native write exists yet; Python is out of the 1.0 roadmap.**
 M1 is the first implementation module; M2 and later stay blocked until M1 is independently
 reviewed and approved. The two M5 write-gate blockers from the audit are already fixed in §4.4.
 
@@ -631,7 +631,7 @@ question anymore.
 | 2026-12-04 | M3 final fixes | implementer + tests | in final re-review | failed flush now rejects `readfail`; e2e regression test; 110 unit, 17 e2e |
 | 2026-12-04 | M3 final review | `ses_dbca736d2ffe1EJpOhswDceRKe` | **APPROVED** | no remaining findings; store fix and its e2e regression test verified |
 | 2026-12-04 | M3 fresh preferences | implementer + tests | **MERGED** | PR #580, runtime 1.13.1; `/users/preferences.json` now projects effective defaults |
-| 2026-12-04 | M4 start | see §10 | in progress | utilities + hold-to-quit; version 1.14.0 |
+| 2026-12-04 | M4 start | see §10 | in progress | utilities + hold-to-quit; version 1.14.0 then 1.15.0 after the main rebase |
 | 2026-12-04 | M4 review | `ses_dbbd7346fffeFjRvoAhntAIvFB` | **APPROVED WITH CHANGES** | EPIPE leaks, tee no-stdin/repeated errors, header; fixed |
 | 2026-12-04 | M4 final review | same session | **APPROVED** | no blockers; 199 terminal tests, 45 repo/strings/homeorder |
 
@@ -1109,7 +1109,7 @@ A misspelled path is still `ENOENT` — there is deliberately no fuzzy matching.
 
 ## 10. M4 — Utilities and hold-to-quit (IN PROGRESS)
 
-Branch `terminal/m4`, from main `306357e0` (runtime 1.13.1). Version: **1.14.0**.
+Branch `terminal/m4`, from main `306357e0` (runtime 1.13.1); rebased onto 1.14.0. Version: **1.15.0**.
 The M2 engine already has pipelines, `;`/`&&`, redirection, bounded output and cancellation; M4
 adds the utility commands, the history/env hooks they need, and the owner's close guard. No native
 write is added: `/tmp` remains the only writable mount.
@@ -1125,7 +1125,7 @@ Implementer:
 - `runtime/apps/terminal.js` — register the four modules, `session.history`, the hold guard.
 
 Coordinator: `runtime/index.html`, `runtime/sw.js`, `runtime/core.js` (`LP.addLeaveGuard`),
-`runtime/strings.js`, this ledger, `docs/decisions.md`, `CLAUDE.md`, version 1.14.0.
+`runtime/strings.js`, this ledger, `docs/decisions.md`, `CLAUDE.md`, version 1.15.0.
 
 Test Engineer: `tests/terminal-commands-text.test.mjs`, `terminal-commands-json.test.mjs`,
 `terminal-commands-util.test.mjs`, updates to `terminal-engine.test.mjs`/`terminal-strings.test.mjs`/
@@ -1195,7 +1195,7 @@ unless HOME is pressed while its view is visible. No other view is affected.
   native mount without losing stdout.
 - Hold HOME: tap and short hold stay, 0.6 s hold leaves; notes/settings still leave on one tap.
 - 331×359, no page scroll, output textContent only, zh/en summaries, no emoji/URL; every new runtime
-  file is in `index.html` and `SHELL`; `RUNTIME_VERSION` = `sw.js` VERSION = 1.14.0.
+  file is in `index.html` and `SHELL`; `RUNTIME_VERSION` = `sw.js` VERSION = 1.15.0.
 
 ### 10.5 M4 implementation evidence (Coordinator-verified, 2026-12-04)
 
@@ -1206,7 +1206,7 @@ unless HOME is pressed while its view is visible. No other view is affected.
   (json pretty/get), `term-commands-util.js` (date, sleep, count, history, whoami, env, version, man, tee).
 - Changed: `runtime/apps/terminal.js` registers the four modules, passes `session.history`/`session.lang`,
   and registers the hold-HOME guard; `runtime/core.js` composes `LP.leaveGuards` through
-  `LP.addLeaveGuard`; `runtime/index.html`/`sw.js` load the new files; strings zh/en; version **1.14.0**.
+  `LP.addLeaveGuard`; `runtime/index.html`/`sw.js` load the new files; strings zh/en; version **1.15.0**.
 - `node --test tests/terminal-*.test.mjs` -> **199 pass, 0 fail** (includes the 21 e2e terminal tests).
 - `node --test tests/repo.test.mjs tests/strings.test.mjs tests/homeorder.test.mjs` -> **45 pass**;
   `appsaves` + `platform` + `scripts-revise` + `notetext` -> **79 pass**; generic built-in first screen
