@@ -16,6 +16,10 @@
  * M4 adds the utility commands (head, tail, wc, grep, sort, uniq, find, diff, json, tee, date,
  * sleep, count, history, whoami, env, version, man) through term-commands-common/-text/-json/-util,
  * and makes HOME a hold-to-leave key while this view is open.
+ *
+ * M5 adds system, apps and saves. Saves are the only writable native data, and only through
+ * LP.appSaves.write in `saves commit --yes`; the working copy lives in the session and is cleared
+ * on every enter.
  * Copyright (c) 2026 Haowei Wu. MIT License, see LICENSE.
  */
 (function(){
@@ -442,6 +446,10 @@ function ensureEngine(){
   if(window.LopdaTermCommandsText) window.LopdaTermCommandsText.register(T.registry,{tr:LP.tr});
   if(window.LopdaTermCommandsJson) window.LopdaTermCommandsJson.register(T.registry,{tr:LP.tr});
   if(window.LopdaTermCommandsUtil) window.LopdaTermCommandsUtil.register(T.registry,{tr:LP.tr});
+  /* M5: native system/app information and the save editor. They share term-commands-common.js and
+     guard themselves when it is absent, like the utilities. */
+  if(window.LopdaTermCommandsSystem) window.LopdaTermCommandsSystem.register(T.registry,{tr:LP.tr, LP:LP});
+  if(window.LopdaTermCommandsSaves) window.LopdaTermCommandsSaves.register(T.registry,{tr:LP.tr, LP:LP});
   T.session={cwd:"/", env:{}, clear:clearOut, history:T.hist, lang:(LP.I18N&&LP.I18N.lang)||"en"};
   T.engine=window.LopdaTermEngine.create({registry:T.registry, session:T.session, fs:T.fs, sys:null, tr:LP.tr});
 }
@@ -467,6 +475,7 @@ function enter(){
   T.session.env={};
   T.session.clear=clearOut;
   T.session.lang=(LP.I18N&&LP.I18N.lang)||"en";
+  delete T.session.savesEdit;
   if(T.fs && typeof T.fs.resetTmp==="function") T.fs.resetTmp();
   var input=el("term-input");
   if(input) input.value="";

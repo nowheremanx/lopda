@@ -1,7 +1,7 @@
 # Lo-PDA Terminal — project ledger
 
 Spec: `docs/design/terminal.md`.
-Status: **M0/M1/M2/M3 MERGED (1.13.1). M4 = IMPLEMENTED AND REVIEWED (utilities + hold-to-quit; PR pending owner, 1.15.0). No native write exists yet; Python is out of the 1.0 roadmap.**
+Status: **M0-M4 MERGED (1.15.0). M5 = IMPLEMENTED AND REVIEWED (native system/apps/saves; the first native write is app saves only; PR pending owner, 1.16.0). Python is out of the 1.0 roadmap.**
 M1 is the first implementation module; M2 and later stay blocked until M1 is independently
 reviewed and approved. The two M5 write-gate blockers from the audit are already fixed in §4.4.
 
@@ -82,7 +82,7 @@ Status vocabulary used below:
 | M2 | Command engine | see §8.1 | see §8.1 | **MERGED** (PR #573, squash `0fb25ffa`; runtime 1.12.0) |
 | M3 | Virtual filesystem | see §9.1 | see §9.1 | **APPROVED — PR pending owner** (final review: APPROVED, no blockers; implementer `ses_dbcbd7570ffeuWyfhhp999Jt3U`, tests `ses_dbcbd7560ffeBF1A9dBfN8aCXS`, reviewer `ses_dbca736d2ffe1EJpOhswDceRKe`) |
 | M4 | Pipes, redirection, utilities | see §10 | see §10 | **APPROVED — PR pending owner** (final review: APPROVED, no blockers) |
-| M5 | Native system and saves | tbd | tbd | blocked on M4 |
+| M5 | Native system and saves | see §11 | see §11 | **APPROVED — PR pending owner** (final review: APPROVED, no blockers) |
 | M6 | Python feasibility prototype | tbd | tbd | not in the 1.0 roadmap (D7) |
 | M7 | Python integration | tbd | tbd | not in the 1.0 roadmap (D7) |
 | M8 | Integration and polish | tbd | tbd | blocked on M5 |
@@ -634,6 +634,10 @@ question anymore.
 | 2026-12-04 | M4 start | see §10 | in progress | utilities + hold-to-quit; version 1.14.0 then 1.15.0 after the main rebase |
 | 2026-12-04 | M4 review | `ses_dbbd7346fffeFjRvoAhntAIvFB` | **APPROVED WITH CHANGES** | EPIPE leaks, tee no-stdin/repeated errors, header; fixed |
 | 2026-12-04 | M4 final review | same session | **APPROVED** | no blockers; 199 terminal tests, 45 repo/strings/homeorder |
+| 2026-12-05 | M4 merge | [PR #581](https://github.com/nowheremanx/lopda/pull/581) | **MERGED** | squash `893f5409`; runtime 1.15.0 |
+| 2026-12-05 | M5 start | see §11 | in progress | system/apps/saves; first native write (saves only), version 1.16.0 |
+| 2026-12-05 | M5 review | `ses_dbb8298daffe8dDoXxniF9Obpo` | **APPROVED WITH CHANGES** | plain-object guard, timer flush, path/error hardening; fixed |
+| 2026-12-05 | M5 final review | same session | **APPROVED** | no blockers; 224 terminal tests, 45 repo/strings/homeorder |
 
 ## 7. M1 — Terminal shell UI (PLANNED)
 
@@ -1235,3 +1239,141 @@ Verdict: **APPROVED; no blockers.**
 | 7 | minor | `tee` repeated a persistent target error per chunk. | **Fixed:** once per target; stdout continues, exit 1. |
 | 8 | info | `diff` >400-line branch, `tee` stdout-EPIPE and guard composition lacked tests. | **Added:** diff replacement branch, tee stdout EPIPE/no-stdin/repeated failure, e2e pipeline EPIPE; guard covered by e2e. |
 | 9 | nit | Stale `terminal.js` header ("HOME leaves as always"). | **Fixed.** |
+
+## 11. M5 — Native system, apps and saves (IN PROGRESS)
+
+Branch `terminal/m5`, from main `893f5409` (runtime 1.15.0). Version: **1.16.0**.
+This is the first milestone allowed to write native data. The only writable resource is an existing
+app save, through `LP.appSaves.write`; `/tmp` stays the only writable VFS mount. `/apps`, `/system`,
+`/users`, `/notes` and `/scripts` remain read-only. Settings remains the authority for clearing saves
+and the whole-device backup.
+
+### 11.1 Exact file ownership
+
+Implementer A (native API): `runtime/apps/store.js` — `LP.appSaves.write` only.
+
+Implementer B (commands): `runtime/terminal/term-commands-system.js` (`system`, `apps`),
+`runtime/terminal/term-commands-saves.js` (`saves`), and the registration lines in
+`runtime/apps/terminal.js`.
+
+Coordinator: `runtime/index.html`, `runtime/sw.js`, `runtime/strings.js`, this ledger,
+`docs/decisions.md`, `CLAUDE.md`, version 1.16.0.
+
+Test Engineer: `tests/terminal-commands-system.test.mjs`, `terminal-commands-saves.test.mjs`,
+updates to `terminal-engine.test.mjs`/`terminal-strings.test.mjs`/`e2e-terminal.test.mjs`.
+
+### 11.2 Frozen native API — `LP.appSaves.write`
+
+```js
+LP.appSaves.write(id, kv, {expectedUpdated?, schema?}) ->
+  Promise<{ok:true, updated, bytes, schema}|{ok:false, code}>
+```
+
+Codes: `invalid` (bad id/kv), `nodb`, `running` (the app is running), `missing` (no document),
+`corrupt`, `newer`, `too_big` (JSON > 256*1024 chars), `stale` (expectedUpdated mismatch),
+`readfail`, `writefail` (the document write rejected). The promise resolves the result union; it
+does not reject for these expected failures. Invariants:
+
+- Refuse while `S.running.id === id`. Refuse without `S.db`.
+- If `kvFlush[id]` is pending, await it first; a rejected flush or a resolved `false` is
+  `readfail` and no write happens. If nothing is pending, do not rewrite or flush anything.
+- Read the raw document with `S.refs.kv.doc(id).get()`; a missing document is `missing`.
+  `AS.read` the document; `corrupt` and `newer` are refused and their bytes are never replaced.
+- `kv` must be a plain object; its JSON form must be <= 256*1024 characters.
+- `expectedUpdated` (when given) must equal the document's `updated`; otherwise `stale`.
+- Write with `AS.record(id, kv, {schema: opts.schema ?? rec.schema, app: rec.app},
+  installedOf(id), Date.now())` directly with `S.refs.kv.doc(id).set(rec)`, never through `LP.put`.
+- Only after a successful write update `S.kv[id]`, `kvMeta[id]`, `kvLoaded[id]`, `kvSaved[id]`;
+  a failed write leaves them untouched.
+- Never create a save for an id that has none; never delete one (Settings owns clearing); never
+  touch `apps/items` or `code/items`.
+- Multi-tab is not solved: a write always re-reads the disk and `expectedUpdated` catches a stale
+  editor; documented as the v1 assumption.
+
+### 11.3 Frozen commands
+
+All errors are `term.err.*`; usage/unknown option → 2; a native API code → 1 with its own message.
+`system` and `apps` read through `ctx.fs` (the `/system` and `/apps` projections); `saves` uses
+`LP.appSaves` and never writes through the VFS. No app source, HTML or secret is printed.
+
+| Command | Behaviour |
+|---|---|
+| `system info` | `/system/info` text (runtime, language, app/built-in counts, storage). |
+| `system version` | `/system/version` text. |
+| `system storage` | `/system/storage` text (quota, usage, persisted). |
+| `system status` | `runtime:`, `storage: ready|unavailable`, `language:`, `cwd:`, `running: <id>|none`. |
+| `apps list [--json]` | Text: `id  name  version  builtin|installed`; `--json` is the `/apps/index.json` **array** of app objects, for `apps list --json | json get 0.id`. |
+| `apps info <id>` | Text: id, name, version, builtin, permissions; no source. |
+| `apps inspect <id>` | The manifest as a pretty-printed JSON document (same fields as info). |
+| `apps saves <id>` | Save metadata from `LP.appSaves.read`: id, schema, updated, bytes; `no save` when null. |
+| `saves list [--json]` | `LP.appSaves.list()` rows: id, name, size, updated, schema, bad; `--json` is the array. |
+| `saves info <id>` | Metadata only (no kv): id, schema, updated, bytes, app. |
+| `saves inspect <id>` | `{v:1, kv, schema?, updated, bytes?, app?}` as a JSON document. |
+| `saves export <id>` | `LP.saveBlob` a re-importable JSON document named `lopda-save-<id>.json`; the platform's one-tap fallback handles iOS activation. No backup implementation. |
+| `saves edit <id>` | Load `{id, base, working, updated}` into the session; print the metadata. Any previous edit is replaced. |
+| `saves get <path>` | Print the working value as a json chunk; missing path → `term.err.jsonpath`. |
+| `saves set <path> <json>` | Replace an **existing** value; the argument is JSON when it parses, else a bare string; missing path → `term.err.jsonpath`; invalid container → 1. |
+| `saves unset <path>` | Remove an existing object key (array index splices); missing → `term.err.jsonpath`. |
+| `saves diff` | Line diff of pretty base vs working; `no changes` when equal; exit 0 either way. |
+| `saves commit` | Print the diff and the editing warning; **never writes**. |
+| `saves commit --yes` | Call `LP.appSaves.write(id, working, {expectedUpdated})`; on success base=working, updated=new; print committed bytes. |
+| `saves rollback` | Restore working=base (uncommitted only); print rolled back. |
+
+Session state lives in `ctx.session.savesEdit`; `enter()` clears it with the rest of the session.
+A JSON path is dot/bracket notation (`player.money`, `items[0].name`); `get`/`set`/`unset` require
+the path to exist (v1 does not create keys). `saves get`/`set`/`unset`/`diff`/`commit`/`rollback`
+without an edit are `term.err.saveedit` (1). Commit is the only native write; `--yes` is the
+confirmation, same spirit as the language apps' hold.
+
+Strings: summaries `term.cmd.{system,apps,saves}.summary`; errors `term.err.saveedit`,
+`term.err.savemissing`, `term.err.savecorrupt`, `term.err.savenewer`, `term.err.saverunning`,
+`term.err.savestale`, `term.err.savetobig`, `term.err.savewrite`, `term.err.export`,
+`term.err.system`; warning `term.save.warning`; `term.save.nochanges`, `term.save.committed`,
+`term.save.rolledback`, `term.save.nosave`.
+
+### 11.4 Acceptance
+
+- Real data: `system info|version|storage|status`, `apps list|info|inspect|saves`,
+  `apps list --json | json get 0.id`.
+- Save safety: missing/corrupt/newer/running/too-big/stale refuse without changing bytes; a valid
+  edit changes only after `commit --yes`; `commit` alone changes nothing; rollback restores;
+  Settings' clear still works; a run after commit loads the new value; a failed write reports it and
+  leaves the old bytes and `S.kv` untouched.
+- Export opens the platform save path (download in the test) with a re-importable JSON document.
+- No source/HTML/secret in any output; no VFS native write; no `saves backup`/`restore`.
+- 331×359, zh/en, no emoji/URL, every new runtime file in `index.html` and `SHELL`,
+  `RUNTIME_VERSION` = `sw.js` VERSION = 1.16.0.
+
+### 11.5 M5 implementation evidence (Coordinator-verified, 2026-12-05)
+
+- Native API implementer `ses_dbb968420ffdS4X6pNufAu0L00`; commands implementer
+  `ses_dbb9630b6ffe48Vpm5sORS63Yv`; Test Engineer `ses_dbcbd7560ffeBF1A9dBfN8aCXS`;
+  independent reviewer `ses_dbb8298daffe8dDoXxniF9Obpo`.
+- New: `runtime/terminal/term-commands-system.js` (`system`, `apps`),
+  `term-commands-saves.js` (`saves`, the working copy and commit gate).
+  Changed: `runtime/apps/store.js` (`LP.appSaves.write`), `runtime/apps/terminal.js` (registration,
+  `savesEdit` cleared on enter), `runtime/index.html`/`sw.js`, strings zh/en, version **1.16.0**.
+- `node --test tests/terminal-*.test.mjs` -> **224 pass, 0 fail** (23 e2e).
+- `node --test tests/repo.test.mjs tests/strings.test.mjs tests/homeorder.test.mjs` -> **45 pass**;
+  `appsaves` + `platform` + `backup` -> **60 pass**.
+- Real IDB e2e: system/apps output, `apps list --json | json get 0.id`, saves list/info/inspect,
+  edit→get→set→diff→commit (unchanged)→commit --yes (schema/app preserved, app sees the new value),
+  stale refusal, export download, missing/corrupt/newer/too-big/invalid/running/writefail bytes
+  untouched, `S.kv` untouched after a failed write.
+- Review fixes: `writeAppSave` re-checks the parsed private copy is a plain object (Date/toJSON),
+  flushes a timer-only pending save, and clears the warning on success; `apps saves` read errors and
+  `saves` path safety (`__proto__`/`prototype`/`constructor`, array meta keys) hardened; unused
+  `term.err.system` removed; commit --yes is a no-op when unchanged.
+
+### 11.6 M5 review findings and dispositions
+
+Verdict: **APPROVED; no blockers.**
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| 1 | minor | `writeAppSave` accepted a `Date`/`toJSON` object whose JSON parse is a primitive and could write a corrupt document. | **Fixed:** re-check the private parse is a non-null non-array object → `invalid`; e2e pins it. |
+| 2 | minor | `apps saves` said "could not write the save" for a read failure. | **Fixed:** readfail/unknown → `term.err.saves`; corrupt/newer/running stay specific. |
+| 3 | info | The API awaited only `kvFlush`, not a timer-only pending save, though the runner lifecycle made it safe. | **Fixed:** if no flush but `kvTimers[id]` exists, `flushKv(id)` and await it before the read/write. |
+| 4 | nit | JSON paths could touch array meta-properties (`items.length`) or prototype keys. | **Fixed:** arrays accept numeric indices only; `__proto__`/`prototype`/`constructor` refused; tests added. |
+| 5 | nit | No assertion that schema/app survive commit or that `S.kv` stays old after a failed write. | **Added** to the e2e/unit suites. |
+| 6 | nit | Unused `term.err.system` string. | **Removed** from strings and tests. |

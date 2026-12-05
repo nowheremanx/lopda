@@ -3165,3 +3165,38 @@ ENOENT、或存储没开都返回这组默认值。文件仍是只读，拼错�
   `tests/terminal-commands-{text,json,util}.test.mjs`、`terminal-engine.test.mjs`、
   `terminal-strings.test.mjs`、`e2e-terminal.test.mjs`、`e2e.test.mjs`（通用首屏按住 HOME）；
   199 个终端测试、45 个 repo/strings/homeorder、79 个 appsaves/platform/scripts-revise/notetext。
+
+## 102. 终端 M5：系统、程序与存档编辑；第一次原生写（1.16.0）
+
+2026-12-05。M5 是第一个能改原生数据的里程碑，但只写一份**已经存在**的 app 存档，而且只经
+`LP.appSaves.write`。`/tmp` 仍是唯一可写的 VFS 挂载；`/system`、`/apps`、`/users`、`/notes`、
+`/scripts` 只读；清存档和整机备份仍归 Settings。
+
+- **原生 API**：`runtime/apps/store.js` 的 `LP.appSaves.write(id, kv, {expectedUpdated?, schema?})`
+  -> `{ok:true,updated,bytes,schema}` 或 `{ok:false,code}`。码：`invalid`、`nodb`、`running`、
+  `missing`、`corrupt`、`newer`、`too_big`（JSON > 256 KiB）、`stale`、`readfail`、`writefail`。
+  先拒绝正在运行的程序和无存储；有 `kvFlush` 就等它，只有定时器在等也先 `flushKv`，落盘失败
+  （reject 或 false）算 `readfail`；然后重新读盘，缺失不创建，`corrupt`/`newer` 原字节不动；
+  只接受普通对象，`expectedUpdated` 不符是 `stale`；用 `AS.record` 保留 schema/app，直接
+  `doc.set`，不走 `LP.put`（它只弹提示并 resolve false）。只有写成功才更新
+  `S.kv`/`kvMeta`/`kvLoaded`/`kvSaved`；失败什么都不改。v1 假设单标签页，写入总是重读磁盘，
+  `expectedUpdated` 挡住旧编辑器。
+- **system**：`system info|version|storage` 读 `/system/*`；`system status` 用内存里的 runtime、
+  存储、语言、cwd、正在运行的程序。没有 `logs`（D8）。
+- **apps**：`apps list` 文本，`apps list --json` 是 `/apps` 的数组（`apps list --json | json get 0.id`）；
+  `apps info` 摘要，`apps inspect` 是 manifest 的 JSON，`apps saves` 只看存档元数据。任何输出都
+  没有 HTML、源码或密钥。
+- **saves**：`list`/`info`/`inspect`/`export`/`edit`/`get`/`set`/`unset`/`diff`/`commit [--yes]`/
+  `rollback`。`edit` 把 `{base, working, updated}` 放进 `session.savesEdit`；`set`/`unset` 只改
+  工作副本，路径是 `a.b[0].c`，v1 只改已存在的键/索引，不创建；数组只认数字下标，
+  `__proto__`/`prototype`/`constructor` 一律拒绝。`commit` 只打印 diff 和警告，**不写**；
+  `commit --yes` 才调原生 API，成功才让 base 追上 working；没有改动时连 `--yes` 也不写。
+  `rollback` 只还原未提交的工作副本。`export` 经 `LP.saveBlob` 生成
+  `lopda-save-<id>.json`，iOS 拒绝分享时由 platform 的一次点击兜底；不另做备份/恢复。
+- **为什么**：先证明“读真实数据”再开写；把写集中到一个 API 和一条命令，编辑在内存里可 diff、
+  可回滚，提交要显式 `--yes`。Settings 仍是清存档和整机备份的权威。
+- **代码**：`runtime/terminal/term-commands-{system,saves}.js`；`runtime/apps/store.js`、
+  `apps/terminal.js`、`core.js`、`index.html`、`sw.js`、`strings.js`（1.16.0）。**测试**：
+  `tests/terminal-commands-{system,saves}.test.mjs`、`terminal-engine.test.mjs`、
+  `terminal-strings.test.mjs`、`e2e-terminal.test.mjs`；224 个终端测试、45 个
+  repo/strings/homeorder、60 个 appsaves/platform/backup。
