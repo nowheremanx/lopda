@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
-const FRENCH = Array.from("âçôœûîïëÿÉÈÊËÀÂÇÔÎÛÙŒ€«»");
+const FRENCH = Array.from("âçôœûîïëÿÉÈÊËÀÂÇÔÎÛÙŒ€«»ĀĒĪŌŪ");   /* the last five: the Japanese course's romaji */
 
 const font = JSON.parse(readFileSync(join(ROOT, "sdk", "fonts", "lopix12.json"), "utf8"));
 const before = JSON.parse(execFileSync("git", ["show", "HEAD:sdk/fonts/lopix12.json"], { cwd: ROOT, encoding: "utf8" }));
