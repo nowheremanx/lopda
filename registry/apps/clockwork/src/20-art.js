@@ -346,7 +346,7 @@ var ART = (function () {
           g.text(kind, x - 24, y - 36, { color: 1 });
           var art = enemyArts[kind];
           if (!art) continue;
-          for (var fi = 0; fi < Math.min(3, art.frames.length); fi++) {
+          for (var fi = 0; fi < art.frames.length; fi++) {
             g.frame(x - 14 + fi * 18, y - 26, 17, 32, 2);
             enemy(g, kind, fi, x + fi * 18, y, {});
           }
@@ -364,12 +364,12 @@ var ART = (function () {
       var ids = Object.keys(fxFrames);
       for (var i = 0; i < ids.length; i++) {
         var kind = ids[i], row = i % 8, col = Math.floor(i / 8);
-        var x = 18 + col * 104, y = 30 + row * 26;
+        var x = 18 + col * 92, y = 30 + row * 26;
         g.text(kind, x, y - 10, { color: 1 });
         var art = fxFrames[kind];
         for (var fi = 0; fi < Math.min(4, art.frames.length); fi++) {
-          g.frame(x + 34 + fi * 20, y - 8, 18, 18, 2);
-          fx(g, kind, fi, x + 43 + fi * 20, y + 1, {});
+          g.frame(x + 30 + fi * 16, y - 8, 15, 18, 2);
+          fx(g, kind, fi, x + 37 + fi * 16, y + 1, {});
         }
       }
     });

@@ -549,7 +549,8 @@
     for (var i = 0; i < segs.length; i++) {
       total += (Math.abs(segs[i][2] - segs[i][0]) + Math.abs(segs[i][3] - segs[i][1])) * TS;
     }
-    pathLenCache = total || 608;
+    /* each segment's delta misses the cell it starts on; the joins add them back */
+    pathLenCache = total ? total + (segs.length - 1) * TS : 704;
     return pathLenCache;
   }
   /* How long this wave should take: its longest spawn run plus that kind's walk down the road.
@@ -582,7 +583,8 @@
     if (st.phase === "between") {
       var w = cfg.waves[st.wave] || cfg.waves[cfg.waves.length - 1];
       var gap = (w && w.gap) || cfg.start.waveGap;
-      return 1 - Math.min(1, Math.max(0, st.nextIn / gap));
+      /* the gap winds the hand backwards to 12 (design §3.2) */
+      return Math.min(1, Math.max(0, st.nextIn / gap));
     }
     if (st.phase === "wave") {
       var elapsed = Math.max(0, st.time - play.waveStartAt);

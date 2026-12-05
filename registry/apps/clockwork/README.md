@@ -89,8 +89,7 @@ frames may be a 1-pixel bob or a turning gear.
 Effects (`fx`), anchors at the centre:
 
 `spark` (5×5, 3 frames), `smoke` (6×6, 3), `coin` (8×8, 3), `gear` (8×8, 2), `ball` (7×7, 2),
-`bolt` (7×5, 2), `beam` (13×3, 1), `ring` (11×11, 2), `crack` (7×7, 2), `sparkle` (5×5, 2),
-`muzzle` (5×5, 3). Keep them readable at 1.5 CSS px per pixel: a single tone plus one highlight is
+`bolt` (7×5, 2), `beam` (13×3, 1), `crack` (7×7, 2), `muzzle` (5×5, 3). Keep them readable at 1.5 CSS px per pixel: a single tone plus one highlight is
 enough.
 
 `ART.shot(g, kind, x, y, angle, frame)` uses the pack: `gear` for a gear shot, `ball` for a steam
