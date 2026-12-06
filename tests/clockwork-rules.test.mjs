@@ -23,12 +23,14 @@ const SLOT = 26;
 function addEnemy(state, id, opts = {}) {
   const def = config.enemies[id];
   const s = opts.s == null ? 0 : opts.s;
-  const p = TD.pathPoint(state, s);
+  const fly = opts.fly == null ? !!def.fly : !!opts.fly;
+  const p = TD.pathPoint(state, s, fly);
   const hp = opts.hp == null ? def.hp : opts.hp;
   const e = {
     uid: state.nextUid++,
     id: id,
     s: s,
+    fly: fly,
     hp: hp,
     maxHp: opts.maxHp == null ? def.hp : opts.maxHp,
     speed: opts.speed == null ? def.speed : opts.speed,
@@ -88,6 +90,145 @@ test("the config validates, and a broken one fails with useful paths", () => {
   const groupErrors = TD.validate(badGroup).errors.join("\n");
   assert.match(groupErrors, /splashResist: must be between 0 and 1/);
   assert.match(groupErrors, /armor: must be >= 0/);
+
+  const brokenAir = clone(config);
+  brokenAir.maps.floor.air[1] = [4, 9, 2, 9];
+  assert.match(TD.validate(brokenAir).errors.join("\n"), /maps\.floor\.air: segments must meet at adjacent tiles/);
+  const oldMap = clone(config);
+  delete oldMap.maps.floor.air;
+  assert.equal(TD.validate(oldMap).ok, true, "maps without an air route remain valid");
+
+  const oneCellAir = clone(config);
+  oneCellAir.maps.floor.air = [[0, 11, 0, 11]];
+  assert.match(TD.validate(oneCellAir).errors.join("\n"), /maps\.floor\.air: needs at least two distinct cells/);
+  const offBoardAir = clone(config);
+  offBoardAir.maps.floor.air[6] = [6, 4, 6, 13];
+  assert.match(TD.validate(offBoardAir).errors.join("\n"), /maps\.floor\.air: leaves the 13x12 board/);
+});
+
+test("sparrows follow the shorter air route and leaks cost a life", () => {
+  const birdWaves = config.waves.map((wave, i) =>
+    wave.groups.some((group) => group.enemy === "sparrow") ? i + 1 : 0).filter(Boolean);
+  assert.equal(Array.from(birdWaves).join(","), "7,8,11,12,13,14");
+  const state = TD.newRun(config, "floor", { seed: 101 });
+  makeWave(state);
+  const bird = addEnemy(state, "sparrow");
+  assert.equal(bird.fly, true);
+  for (let i = 0; i < 30; i++) TD.step(state);
+  assert.ok(bird.s > 0);
+  const point = TD.pathPoint(state, bird.s, true);
+  assert.ok(Math.abs(point.x - bird.x) < 1e-9 && Math.abs(point.y - bird.y) < 1e-9);
+  const groundPoint = TD.pathPoint(state, bird.s);
+  assert.ok(Math.abs(point.x - groundPoint.x) > 1 || Math.abs(point.y - groundPoint.y) > 1,
+    "the bird has moved along the air segments rather than the ground route");
+  const end = TD.routeLength(state, true);
+  const leak = TD.newRun(config, "floor", { seed: 102 });
+  makeWave(leak);
+  addEnemy(leak, "sparrow", { s: end - 1, speed: 1000 });
+  TD.step(leak);
+  assert.equal(leak.lives, config.start.lives - 1);
+  assert.ok(drain(leak).some((ev) => ev.type === "leak" && ev.enemy === "sparrow"));
+});
+
+test("a real wave 7 spawn creates a sparrow on the air route", () => {
+  const state = TD.newRun(config, "floor", { seed: 106 });
+  state.wave = 6;
+  state.phase = "between";
+  state.nextIn = 0;
+  TD.step(state);
+  assert.equal(state.phase, "wave");
+  assert.equal(state.wave, 6);
+  let bird = null;
+  for (let i = 0; i < 600 && !bird; i++) {
+    TD.step(state);
+    bird = state.enemies.find((enemy) => enemy.id === "sparrow") || null;
+  }
+  assert.ok(bird, "wave 7 spawned the configured sparrow group");
+  assert.equal(bird.fly, true);
+  for (let i = 0; i < 30; i++) TD.step(state);
+  const air = TD.pathPoint(state, bird.s, true);
+  const ground = TD.pathPoint(state, bird.s);
+  assert.ok(Math.abs(air.x - bird.x) < 1e-9 && Math.abs(air.y - bird.y) < 1e-9);
+  assert.ok(Math.abs(air.x - ground.x) > 1 || Math.abs(air.y - ground.y) > 1);
+});
+
+test("target choice compares remaining distance across routes", () => {
+  const state = TD.newRun(config, "floor", { seed: 107 });
+  makeWave(state);
+  /* slot 12 sits by the left wall: the bird flies up past it, and the road's long bottom loop
+     brings the walker within range at s 368 while it still has half the road to go */
+  build(state, "gear", 12);
+  const bird = addEnemy(state, "sparrow", { s: 100, hp: 1000, maxHp: 1000 });
+  const walker = addEnemy(state, "soldier", { s: 368, hp: 1000, maxHp: 1000 });
+  assert.ok(bird.s < walker.s, "the flier has the smaller raw route distance");
+  assert.ok(TD.routeLength(state, true) - bird.s < TD.routeLength(state, false) - walker.s,
+    "the flier is closer to the clock by remaining distance");
+  TD.step(state);
+  const shot = state.shots.find((item) => item.target != null);
+  assert.ok(shot);
+  assert.equal(shot.target, bird.uid, "the gear shoots the enemy that reaches the clock sooner");
+});
+
+test("a level-3 steam push leaves a flier on its air route", () => {
+  const state = TD.newRun(config, "floor", { seed: 108 });
+  makeWave(state);
+  build(state, "steam", 12, 3);
+  const bird = addEnemy(state, "sparrow", { s: 100, hp: 1000, maxHp: 1000 });
+  let hit = false;
+  for (let i = 0; i < 50 && !hit; i++) {
+    TD.step(state);
+    hit = drain(state).some((event) => event.type === "hit" && event.uid === bird.uid);
+  }
+  assert.ok(hit, "the level-3 steam shell hit the sparrow");
+  const air = TD.pathPoint(state, bird.s, true);
+  assert.ok(Math.abs(air.x - bird.x) < 1e-9 && Math.abs(air.y - bird.y) < 1e-9);
+});
+
+test("every tower kind damages a flier and pendulum slow has half strength", () => {
+  for (const kind of ["gear", "steam", "pendulum", "bolt"]) {
+    const state = TD.newRun(config, "floor", { seed: 103 });
+    makeWave(state);
+    state.wave = kind === "bolt" ? 5 : 2;
+    build(state, kind, SLOT, kind === "pendulum" ? 3 : 1);
+    const bird = addEnemy(state, "sparrow", { hp: 1000, maxHp: 1000 });
+    TD.step(state);
+    if (kind === "pendulum") assert.equal(bird.stunFor, config.towers.pendulum.levels[2].stun / 2);
+    for (let i = 1; i < 18; i++) TD.step(state);
+    const hits = drain(state).filter((ev) => ev.type === "hit" && ev.uid === bird.uid);
+    assert.ok(hits.length > 0, kind + " hits a flying target");
+    if (kind === "pendulum") {
+      assert.equal(bird.slow, 1 - (1 - config.towers.pendulum.levels[2].slow) / 2);
+      assert.ok(bird.slowFor > 0 && bird.slowFor < config.towers.pendulum.levels[2].slowFor);
+    }
+  }
+});
+
+test("snapshots preserve an air-route enemy and old enemy records default to ground", () => {
+  const state = TD.newRun(config, "floor", { seed: 104 });
+  makeWave(state);
+  const bird = addEnemy(state, "sparrow", { s: 80 });
+  const snap = TD.snapshot(state);
+  assert.equal(snap.enemies[0].fly, true);
+  const restored = TD.restore(config, snap);
+  assert.equal(restored.enemies[0].fly, true);
+  assert.equal(restored.enemies[0].s, state.enemies[0].s);
+  assert.equal(restored.enemies[0].x, state.enemies[0].x);
+  assert.equal(restored.enemies[0].y, state.enemies[0].y);
+  TD.step(restored);
+  const p = TD.pathPoint(restored, restored.enemies[0].s, true);
+  assert.ok(Math.abs(p.x - restored.enemies[0].x) < 1e-9);
+  assert.ok(Math.abs(p.y - restored.enemies[0].y) < 1e-9);
+
+  const oldState = TD.newRun(config, "floor", { seed: 105 });
+  makeWave(oldState);
+  addEnemy(oldState, "soldier", { s: 80 });
+  const old = TD.snapshot(oldState);
+  delete old.enemies[0].fly;
+  const oldLoaded = TD.restore(config, old);
+  assert.equal(oldLoaded.enemies[0].fly, false);
+  const ground = TD.pathPoint(oldLoaded, oldLoaded.enemies[0].s);
+  assert.equal(oldLoaded.enemies[0].x, ground.x);
+  assert.equal(oldLoaded.enemies[0].y, ground.y);
 });
 
 test("a wave spawns its group, clears, pays the reward and wins the last wave", () => {
@@ -114,12 +255,13 @@ test("a wave spawns its group, clears, pays the reward and wins the last wave", 
 
 test("build, upgrade and sell follow the prices and the 70% refund", () => {
   const state = TD.newRun(config, "floor", { seed: 1 });
+  const start = config.start.gold;
   assert.equal(TD.build(state, SLOT, "gear").ok, true);
-  assert.equal(state.gold, 60);
+  assert.equal(state.gold, start - 20);
   assert.equal(TD.build(state, SLOT, "gear").reason, "occupied");
   assert.equal(TD.build(state, SLOT + 1, "pendulum").reason, "locked");
   assert.equal(TD.build(state, SLOT + 1, "gear").ok, true);
-  assert.equal(state.gold, 40);
+  assert.equal(state.gold, start - 40);
 
   state.gold = 1000;
   assert.equal(TD.upgrade(state, SLOT).ok, true);
@@ -189,7 +331,7 @@ test("a twin splits into two bounty-free twinlings", () => {
     assert.equal(child.id, "twinling");
     assert.equal(child.bountyMul, 0);
   }
-  assert.equal(state.gold, 60 + 4);
+  assert.equal(state.gold, config.start.gold - 20 + config.enemies.twin.bounty);
 });
 
 test("an oiler heals nearby enemies every two seconds", () => {
@@ -266,6 +408,14 @@ test("an endless wave scales HP and never crashes", () => {
   assert.ok(soldier);
   assert.ok(soldier.maxHp > config.enemies.soldier.hp);
   assert.ok(soldier.s >= 0 && soldier.s <= pathLength(state));
+
+  const air = TD.newRun(config, "floor", { seed: 22, endless: true });
+  air.wave = 17; // endless wave 18 (third endless cycle): sparrows enter its plan
+  air.phase = "between";
+  air.nextIn = 0;
+  assert.ok(TD.waveGroups(air, air.wave).some((group) => group.enemy === "sparrow"));
+  TD.step(air);
+  assert.ok(air.pending.some((p) => p.enemyId === "sparrow"));
 });
 
 test("snapshot / restore round trips and two runs stay byte-identical", () => {
@@ -297,6 +447,75 @@ test("calling a wave early pays the time bonus and auto-start counts down", () =
   for (let i = 0; i < Math.ceil(config.start.waveGap * 60) + 2; i++) TD.step(auto);
   assert.equal(auto.phase, "wave");
   assert.ok(drain(auto).some((e) => e.type === "waveStart" && e.wave === 1));
+});
+
+test("rewind slows enemies once per wave, recharges, and survives old and new saves", () => {
+  const state = TD.newRun(config, "floor", { seed: 18 });
+  makeWave(state);
+  const enemy = addEnemy(state, "soldier");
+  assert.equal(state.rewindReady, true);
+  assert.equal(state.rewindFor, 0);
+  assert.equal(TD.rewind(state).ok, true);
+  assert.equal(state.rewindReady, false);
+  assert.equal(state.rewindFor, config.rewind.secs);
+  assert.ok(drain(state).some((e) => e.type === "rewind"));
+
+  const plain = TD.newRun(config, "floor", { seed: 18 });
+  makeWave(plain);
+  const plainEnemy = addEnemy(plain, "soldier");
+  for (let i = 0; i < 60; i++) { TD.step(state); TD.step(plain); }
+  assert.ok(enemy.s < plainEnemy.s, "the rewound enemy moved less over the same steps");
+  assert.ok(Math.abs(enemy.s / plainEnemy.s - config.rewind.speed) < 1e-9, "a walker moves at exactly the rewind speed");
+  assert.ok(state.rewindFor < config.rewind.secs && state.rewindFor > 0);
+  assert.equal(TD.rewind(state).reason, "used");
+  for (let i = 0; i < 120; i++) TD.step(state);
+  assert.equal(state.rewindFor, 0, "the timer expires after three seconds of wave steps");
+  assert.equal(TD.rewind(state).reason, "used", "the charge does not come back when the timer runs out");
+
+  const between = TD.newRun(config, "floor", { seed: 19 });
+  assert.equal(TD.rewind(between).reason, "not-wave");
+
+  state.phase = "between";
+  state.wave = 1;
+  state.nextIn = 0;
+  TD.step(state);
+  assert.equal(state.phase, "wave");
+  assert.equal(state.rewindReady, true);
+  assert.equal(state.rewindFor, 0);
+
+  makeWave(state);
+  TD.rewind(state);
+  const snap = TD.snapshot(state);
+  assert.equal(snap.rewindReady, false);
+  assert.ok(snap.rewindFor > 0);
+  const restored = TD.restore(config, snap);
+  assert.equal(restored.rewindReady, false);
+  assert.equal(restored.rewindFor, snap.rewindFor);
+
+  const old = TD.snapshot(TD.newRun(config, "floor", { seed: 20 }));
+  delete old.rewindReady;
+  delete old.rewindFor;
+  const oldRestored = TD.restore(config, old);
+  assert.equal(oldRestored.rewindReady, true);
+  assert.equal(oldRestored.rewindFor, 0);
+  old.rewindReady = "spent";
+  old.rewindFor = config.rewind.secs + 1;
+  const badRestored = TD.restore(config, old);
+  assert.equal(badRestored.rewindReady, true);
+  assert.equal(badRestored.rewindFor, 0);
+});
+
+test("rewind slows bosses by their configured factor", () => {
+  const state = TD.newRun(config, "floor", { seed: 21 });
+  makeWave(state);
+  const boss = addEnemy(state, "boss1");
+  const plain = TD.newRun(config, "floor", { seed: 21 });
+  makeWave(plain);
+  const plainBoss = addEnemy(plain, "boss1");
+  TD.rewind(state);
+  for (let i = 0; i < 30; i++) { TD.step(state); TD.step(plain); }
+  assert.ok(boss.s < plainBoss.s);
+  assert.ok(Math.abs(boss.s / plainBoss.s - config.rewind.bossSpeed) < 1e-9);
 });
 
 test("the steam cannon splashes everyone around its impact", () => {

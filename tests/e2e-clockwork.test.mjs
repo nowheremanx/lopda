@@ -101,7 +101,7 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
   await p.waitForTimeout(350);
   assert.match(await p.locator("#guard").innerText(), /这一波会重新开始/, "an unsaved wave holds HOME");
   assert.equal(await p.locator("#back").isDisabled(), false, "play takes ◂");
-  assert.deepEqual(await app(() => ({ gold: CW.state.gold, lives: CW.state.lives, phase: CW.state.phase, sel: CW.playSel() })), { gold: 80, lives: 12, phase: "between", sel: 21 });
+  assert.deepEqual(await app(() => ({ gold: CW.state.gold, lives: CW.state.lives, phase: CW.state.phase, sel: CW.playSel() })), { gold: 75, lives: 12, phase: "between", sel: 21 });
   await until(p, () => app(() => PAD.load("clockwork").then((v) => v && v.run && v.run.phase === "between")), "the fresh run's first save");
 
   await press(p, "a");
@@ -109,7 +109,7 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
   assert.equal(await app(() => CW.playOverlay() && CW.playOverlay().kind), "build", "A on an empty slot opens the build sheet");
   await press(p, "a");
   await p.waitForTimeout(150);
-  assert.deepEqual(await app(() => ({ towers: CW.state.towers.length, gold: CW.state.gold, slot: CW.state.towers[0] && CW.state.towers[0].slot })), { towers: 1, gold: 60, slot: 21 });
+  assert.deepEqual(await app(() => ({ towers: CW.state.towers.length, gold: CW.state.gold, slot: CW.state.towers[0] && CW.state.towers[0].slot })), { towers: 1, gold: 55, slot: 21 });
 
   /* a tap on the built slot opens the same panel the keyboard does */
   const box = await p.locator("#app").boundingBox();
@@ -133,9 +133,29 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
   assert.equal(await app(() => CW.playOverlay() && CW.playOverlay().kind), "tower", "a tap on the tower body opens the panel too");
   await press(p, "b");
 
+  /* between waves START calls the wave */
   await press(p, "start");
   await p.waitForTimeout(400);
+  assert.equal(await app(() => CW.dbg.scene()), "play", "START between waves is not the menu");
   assert.deepEqual(await app(() => ({ phase: CW.state.phase, wave: CW.state.wave })), { phase: "wave", wave: 0 });
+
+  /* in a wave the cursor goes up to the clock and A rewinds; START pauses */
+  const before = await app(() => CW.playSel());
+  for (let i = 0; i < 12 && (await app(() => CW.playSel())) !== -2; i++) await press(p, "up");
+  assert.equal(await app(() => CW.playSel()), -2, "up from the board reaches the clock");
+  await press(p, "a");
+  assert.equal(await app(() => CW.state.rewindReady), false, "A on the clock rewinds");
+  assert.equal(await app(() => CW.playOverlay()), null, "A on the clock opens no sheet");
+  /* back to the built slot: a tap selects it (and opens its panel, closed again) */
+  await p.mouse.click(box.x + spot.x, box.y + spot.y);
+  await p.waitForTimeout(150);
+  await press(p, "b");
+  assert.equal(await app(() => CW.playSel()), before, "a tap brings the cursor back to the slot");
+  await press(p, "start");
+  await until(p, () => app(() => CW.dbg.scene() === "pause"), "START in a wave pauses");
+  await press(p, "a");
+  await p.waitForTimeout(150);
+  assert.equal(await app(() => CW.dbg.scene()), "play", "the menu's first row is 继续");
   px = await tones();
   assert.equal(px.bad, 0, "the wave is four tones");
   assert.equal(px.n, 1, "the title canvas is gone while playing");
@@ -203,10 +223,7 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
   assert.equal(await app(() => CW.dbg.save.settings.speed), 2, "the lower part of the speed target works at 348x323");
   await p.mouse.click(box2.x + speedSpot.x, box2.y + speedSpot.y);
   await p.waitForTimeout(100);
-  assert.equal(await app(() => CW.dbg.save.settings.speed), 3, "a second tap goes to ×3");
-  await p.mouse.click(box2.x + speedSpot.x, box2.y + speedSpot.y);
-  await p.waitForTimeout(100);
-  assert.equal(await app(() => CW.dbg.save.settings.speed), 1, "a third tap wraps to ×1");
+  assert.equal(await app(() => CW.dbg.save.settings.speed), 1, "a second tap wraps to ×1 (no ×3)");
 
   /* a new device/boss wave opens a brief and holds the sim */
   await app(() => { CW.state.wave = 2; CW.state.phase = "between"; CW.state.nextIn = 0.05; });

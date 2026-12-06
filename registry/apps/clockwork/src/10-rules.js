@@ -54,32 +54,36 @@ var TD = (function () {
     }
     var map = config.maps[mapId];
     var tile = config.world.tile, playY = config.world.playY;
-    var cells = [], segs = map.path;
-    for (i = 0; i < segs.length; i++) {
-      var seg = segs[i];
-      var x0 = seg[0], y0 = seg[1], x1 = seg[2], y1 = seg[3];
-      var sx = x1 === x0 ? 0 : (x1 > x0 ? 1 : -1);
-      var sy = y1 === y0 ? 0 : (y1 > y0 ? 1 : -1);
-      var n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-      for (j = 0; j <= n; j++) {
-        var c = x0 + sx * j, r = y0 + sy * j;
-        if (cells.length) {
-          var last = cells[cells.length - 1];
-          if (last.c === c && last.r === r) continue;
+    function routeData(segs) {
+      var cells = [], points = [], cum = [0], total = 0;
+      for (var ri = 0; ri < segs.length; ri++) {
+        var seg = segs[ri];
+        var x0 = seg[0], y0 = seg[1], x1 = seg[2], y1 = seg[3];
+        var sx = x1 === x0 ? 0 : (x1 > x0 ? 1 : -1);
+        var sy = y1 === y0 ? 0 : (y1 > y0 ? 1 : -1);
+        var n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+        for (var rj = 0; rj <= n; rj++) {
+          var c = x0 + sx * rj, r = y0 + sy * rj;
+          if (cells.length) {
+            var last = cells[cells.length - 1];
+            if (last.c === c && last.r === r) continue;
+          }
+          cells.push({ c: c, r: r });
         }
-        cells.push({ c: c, r: r });
       }
-    }
-    var points = [], cum = [0], total = 0;
-    for (k = 0; k < cells.length; k++) {
-      var px = cells[k].c * tile + tile / 2;
-      var py = playY + cells[k].r * tile + tile / 2;
-      points.push({ x: px, y: py });
-      if (k > 0) {
-        total += Math.sqrt(dist2(points[k - 1].x, points[k - 1].y, px, py));
-        cum.push(total);
+      for (var rk = 0; rk < cells.length; rk++) {
+        var px = cells[rk].c * tile + tile / 2;
+        var py = playY + cells[rk].r * tile + tile / 2;
+        points.push({ x: px, y: py });
+        if (rk > 0) {
+          total += Math.sqrt(dist2(points[rk - 1].x, points[rk - 1].y, px, py));
+          cum.push(total);
+        }
       }
+      return { cells: cells, points: points, cum: cum, length: total };
     }
+    var ground = routeData(map.path);
+    var air = map.air && map.air.length ? routeData(map.air) : null;
     var slotPoints = [];
     for (k = 0; k < map.slots.length; k++) {
       slotPoints.push({
@@ -87,12 +91,17 @@ var TD = (function () {
         y: playY + map.slots[k][1] * tile + tile / 2
       });
     }
-    var data = { cells: cells, points: points, cum: cum, length: total, slots: slotPoints };
+    var data = {
+      cells: ground.cells, points: ground.points, cum: ground.cum, length: ground.length,
+      air: air, slots: slotPoints
+    };
     MAP_CACHE.push({ config: config, mapId: mapId, data: data });
     return data;
   }
 
   function mapData(state) { return buildMapData(state.config, state.mapId); }
+
+  function routeDataFor(data, fly) { return fly && data.air ? data.air : data; }
 
   function pathPointFor(data, s) {
     var points = data.points, n = points.length;
@@ -131,6 +140,11 @@ var TD = (function () {
     if (!st || !isNum(st.gold) || st.gold < 0 || !isNum(st.lives) || st.lives <= 0 ||
         !isNum(st.waveGap) || st.waveGap < 0) {
       bad("start: needs gold >= 0, lives > 0, waveGap >= 0");
+    }
+    if (!config.rewind || !isNum(config.rewind.secs) || config.rewind.secs <= 0 ||
+        !isNum(config.rewind.speed) || config.rewind.speed <= 0 || config.rewind.speed > 1 ||
+        !isNum(config.rewind.bossSpeed) || config.rewind.bossSpeed <= 0 || config.rewind.bossSpeed > 1) {
+      bad("rewind: needs secs > 0 and speed factors between 0 and 1");
     }
 
     /* maps */
@@ -180,6 +194,51 @@ var TD = (function () {
           if (w && (cells[ci].c < 0 || cells[ci].c >= w.cols || cells[ci].r < 0 || cells[ci].r >= w.rows)) {
             bad(pre + ".path: leaves the " + w.cols + "x" + w.rows + " board");
             break;
+          }
+        }
+        if (map.air != null) {
+          var airCells = [], airKeys = {}, airDuplicate = false, airContiguous = true;
+          if (!Array.isArray(map.air) || !map.air.length) {
+            bad(pre + ".air: empty");
+          } else {
+            for (var ai = 0; ai < map.air.length; ai++) {
+              var aseg = map.air[ai];
+              if (!aseg || aseg.length !== 4 || !isNum(aseg[0]) || !isNum(aseg[1]) ||
+                  !isNum(aseg[2]) || !isNum(aseg[3])) {
+                bad(pre + ".air[" + ai + "]: needs four numbers");
+                airContiguous = false;
+                continue;
+              }
+              if (aseg[0] !== aseg[2] && aseg[1] !== aseg[3]) {
+                bad(pre + ".air[" + ai + "]: must be horizontal or vertical");
+                airContiguous = false;
+              }
+              var ax0 = aseg[0], ay0 = aseg[1], ax1 = aseg[2], ay1 = aseg[3];
+              var asx = ax1 === ax0 ? 0 : (ax1 > ax0 ? 1 : -1);
+              var asy = ay1 === ay0 ? 0 : (ay1 > ay0 ? 1 : -1);
+              var an = Math.max(Math.abs(ax1 - ax0), Math.abs(ay1 - ay0));
+              for (var aj = 0; aj <= an; aj++) {
+                var ac = ax0 + asx * aj, ar = ay0 + asy * aj;
+                if (aj === 0 && airCells.length) {
+                  var alast = airCells[airCells.length - 1];
+                  if (Math.abs(alast.c - ac) + Math.abs(alast.r - ar) !== 1) airContiguous = false;
+                }
+                var akey = ac + "," + ar;
+                if (airKeys[akey]) airDuplicate = true;
+                airKeys[akey] = true;
+                airCells.push({ c: ac, r: ar });
+              }
+            }
+            if (Object.keys(airKeys).length < 2) bad(pre + ".air: needs at least two distinct cells");
+            if (airDuplicate) bad(pre + ".air: crosses itself");
+            if (!airContiguous) bad(pre + ".air: segments must meet at adjacent tiles");
+            for (var aci = 0; aci < airCells.length; aci++) {
+              if (w && (airCells[aci].c < 0 || airCells[aci].c >= w.cols ||
+                  airCells[aci].r < 0 || airCells[aci].r >= w.rows)) {
+                bad(pre + ".air: leaves the " + w.cols + "x" + w.rows + " board");
+                break;
+              }
+            }
           }
         }
         if (!map.slots || !map.slots.length) { bad(pre + ".slots: empty"); continue; }
@@ -335,7 +394,7 @@ var TD = (function () {
   /* ------------------------------------------------------------------ */
 
   var TOWER_KEYS = ["slot", "id", "level", "cd", "disabledFor", "phase"];
-  var ENEMY_KEYS = ["uid", "id", "s", "hp", "maxHp", "speed", "slow", "slowFor",
+  var ENEMY_KEYS = ["uid", "id", "s", "fly", "hp", "maxHp", "speed", "slow", "slowFor",
     "stunFor", "healCd", "abilityCd", "spawnCd", "hitFlash", "x", "y",
     "hpMul", "spdMul", "bountyMul", "enraged", "dead",
     "armor", "splashResist", "slowResist"];
@@ -356,6 +415,8 @@ var TD = (function () {
       gold: config.start.gold,
       lives: config.start.lives,
       wave: 0,
+      rewindReady: true,
+      rewindFor: 0,
       nextIn: config.start.waveGap,
       towers: [],
       enemies: [],
@@ -411,10 +472,22 @@ var TD = (function () {
         boss = true;
       }
     }
+    if (n > 0 && cfg.endless.sparrowEvery && n % cfg.endless.sparrowEvery === 0 &&
+        cfg.enemies.sparrow && !groups.some(function (group) { return group.enemy === "sparrow"; })) {
+      groups.push({ enemy: "sparrow", count: 5, gap: 1.2, delay: 4 });
+    }
     return {
       groups: groups, reward: base.reward, gap: base.gap,
       boss: boss, hpMul: hpMul, spdMul: spdMul, bountyMul: bountyMul
     };
+  }
+
+  function waveGroups(state, index) {
+    var plan = wavePlan(state, index);
+    if (!plan) return [];
+    var groups = [];
+    for (var i = 0; i < plan.groups.length; i++) groups.push(cloneObj(plan.groups[i]));
+    return groups;
   }
 
   /* ------------------------------------------------------------------ */
@@ -446,8 +519,8 @@ var TD = (function () {
 
   function spawnEnemy(state, enemyId, s, hpMul, spdMul, bountyMul, overrides) {
     var cfg = state.config, def = cfg.enemies[enemyId];
-    var data = mapData(state);
-    var at = pathPointFor(data, clamp(s, 0, data.length));
+    var data = mapData(state), route = routeDataFor(data, !!def.fly);
+    var at = pathPointFor(route, clamp(s, 0, route.length));
     overrides = overrides || {};
     var armor = overrides.armor != null ? overrides.armor : (def.armor || 0);
     var splashResist = overrides.splashResist != null ? overrides.splashResist : (def.splashResist || 0);
@@ -455,7 +528,8 @@ var TD = (function () {
     var e = {
       uid: state.nextUid++,
       id: enemyId,
-      s: clamp(s, 0, data.length),
+      s: clamp(s, 0, route.length),
+      fly: !!def.fly,
       hp: def.hp * hpMul,
       maxHp: def.hp * hpMul,
       speed: def.speed * spdMul,
@@ -517,7 +591,9 @@ var TD = (function () {
     e.hp -= dealt;
     e.hitFlash = 0.12;
     state.stats.damage += dealt;
-    addEvent(state, { type: "hit", enemy: e.id, uid: e.uid, x: e.x, y: e.y, damage: dealt, kind: kind || "hit" });
+    /* blocked: armour or a shield took more than half the blow, so the UI can say why the bar barely moves */
+    addEvent(state, { type: "hit", enemy: e.id, uid: e.uid, x: e.x, y: e.y, damage: dealt, kind: kind || "hit",
+      blocked: dealt * 2 < damage });
     if (e.hp <= 0) {
       killEnemy(state, e);
       return true;
@@ -557,19 +633,22 @@ var TD = (function () {
     return def.levels[tower.level - 1];
   }
 
-  /* Towers shoot the leading enemy, but a Boss in range comes first: bosses are
-     slow and lag behind their escort, so a plain "furthest along the path" rule
-     would let every boss walk past the camp untouched. The player's answer to a
-     boss is to have enough towers near it, not to hope the escort dies first. */
+  /* Towers prioritize a Boss in range, then the enemy with least route left. Bosses are slow
+     and lag behind their escort, so without the exception they could walk past untouched. */
   function pickTarget(state, x, y, range) {
-    var best = null, bestS = -1, bestBoss = false, r2 = range * range, i, e;
+    var best = null, bestRemaining = Infinity, bestBoss = false, r2 = range * range, i, e;
+    var data = mapData(state);
     for (i = 0; i < state.enemies.length; i++) {
       e = state.enemies[i];
       if (e.dead || e.hp <= 0) continue;
       if (dist2(x, y, e.x, e.y) > r2) continue;
       var boss = !!state.config.enemies[e.id].boss;
-      if (boss && !bestBoss) { best = e; bestS = e.s; bestBoss = true; }
-      else if (boss === bestBoss && e.s > bestS) { best = e; bestS = e.s; }
+      /* Remaining distance compares when mixed-route enemies will reach the clock; raw
+         progress would treat a short-route flier as equally urgent too early. */
+      var route = routeDataFor(data, !!e.fly);
+      var remaining = route.length - e.s;
+      if (boss && !bestBoss) { best = e; bestRemaining = remaining; bestBoss = true; }
+      else if (boss === bestBoss && remaining < bestRemaining) { best = e; bestRemaining = remaining; }
     }
     return best;
   }
@@ -598,10 +677,11 @@ var TD = (function () {
         if (e.dead) continue;
         if (L.slow != null) {
           var factor = L.slow + (1 - L.slow) * (e.slowResist || 0);
+          if (e.fly) factor = 1 - (1 - factor) / 2;
           if (e.slowFor <= 0 || factor < e.slow) e.slow = factor;
           e.slowFor = Math.max(e.slowFor, L.slowFor || 1.5);
         }
-        if (L.stun != null) e.stunFor = Math.max(e.stunFor, L.stun);
+        if (L.stun != null) e.stunFor = Math.max(e.stunFor, L.stun * (e.fly ? 0.5 : 1));
       }
       return true;
     }
@@ -668,7 +748,7 @@ var TD = (function () {
         damageEnemy(state, e, shot.damage, 0, "splash");
         if (!e.dead && shot.push > 0) {
           e.s = Math.max(0, e.s - shot.push);
-          var p = pathPointFor(mapData(state), e.s);
+          var p = pathPointFor(routeDataFor(mapData(state), !!e.fly), e.s);
           e.x = p.x; e.y = p.y;
         }
       }
@@ -700,7 +780,7 @@ var TD = (function () {
 
   function updateEnemies(state, dt) {
     var cfg = state.config, data = mapData(state);
-    var L = data.length, i, e;
+    var i, e;
     for (i = 0; i < state.enemies.length; i++) {
       e = state.enemies[i];
       if (e.dead) continue;
@@ -757,11 +837,15 @@ var TD = (function () {
 
       if (e.stunFor <= 0) {
         var factor = e.slowFor > 0 ? e.slow : 1;
+        if (state.rewindFor > 0) {
+          factor *= def.boss ? cfg.rewind.bossSpeed : cfg.rewind.speed;
+        }
         e.s = e.s + e.speed * factor * dt;
       }
+      var route = routeDataFor(data, !!e.fly), L = route.length;
       if (e.s >= L) {
         e.s = L;
-        var p = pathPointFor(data, L);
+        var p = pathPointFor(route, L);
         e.x = p.x; e.y = p.y;
         e.dead = true;
         var cost = def.boss ? 3 : 1;
@@ -773,7 +857,7 @@ var TD = (function () {
         });
         if (state.lives <= 0) { finish(state, false); return; }
       } else {
-        var at = pathPointFor(data, e.s);
+        var at = pathPointFor(route, e.s);
         e.x = at.x; e.y = at.y;
       }
     }
@@ -817,6 +901,8 @@ var TD = (function () {
     var plan = wavePlan(state, state.wave);
     if (!plan) { finish(state, true); return; }
     state.phase = "wave";
+    state.rewindReady = true;
+    state.rewindFor = 0;
     state.pending = [];
     for (var i = 0; i < plan.groups.length; i++) {
       var g = plan.groups[i];
@@ -855,6 +941,7 @@ var TD = (function () {
   function completeWave(state) {
     var cfg = state.config;
     var clearIndex = state.wave;
+    state.rewindFor = 0;
     var def = wavePlan(state, clearIndex);
     var reward = Math.max(0, Math.round(def ? def.reward : 0));
     state.gold += reward;
@@ -892,6 +979,10 @@ var TD = (function () {
     if (state.phase === "wave") {
       spawnPending(state);
       updateEnemies(state, dt);
+      if (state.rewindFor > 0) {
+        state.rewindFor = Math.max(0, state.rewindFor - dt);
+        if (state.rewindFor < dt) state.rewindFor = 0;
+      }
       if (state.phase !== "lost") {
         updateTowers(state, dt);
         updateShots(state, dt);
@@ -916,6 +1007,15 @@ var TD = (function () {
     state.nextIn = 0;
     startWave(state);
     return bonus;
+  }
+
+  function rewind(state) {
+    if (state.phase !== "wave") return { ok: false, reason: "not-wave" };
+    if (!state.rewindReady) return { ok: false, reason: "used" };
+    state.rewindReady = false;
+    state.rewindFor = state.config.rewind.secs;
+    addEvent(state, { type: "rewind" });
+    return { ok: true };
   }
 
   function invested(def, level) {
@@ -1031,9 +1131,13 @@ var TD = (function () {
     return out;
   }
 
-  function pathPoint(state, s) {
-    var data = mapData(state);
+  function pathPoint(state, s, fly) {
+    var data = routeDataFor(mapData(state), !!fly);
     return pathPointFor(data, clamp(isNum(s) ? s : 0, 0, data.length));
+  }
+
+  function routeLength(state, fly) {
+    return routeDataFor(mapData(state), !!fly).length;
   }
 
   function snapshot(state) {
@@ -1041,6 +1145,8 @@ var TD = (function () {
       mapId: state.mapId,
       wave: state.wave,
       phase: state.phase,
+      rewindReady: state.rewindReady,
+      rewindFor: state.rewindFor,
       gold: state.gold,
       lives: state.lives,
       nextIn: state.nextIn,
@@ -1073,6 +1179,9 @@ var TD = (function () {
     if (!isNum(snap.lives) || snap.lives < 0) throw new Error("TD.restore: bad lives");
     state.phase = snap.phase;
     state.wave = Math.floor(snap.wave);
+    state.rewindReady = typeof snap.rewindReady === "boolean" ? snap.rewindReady : true;
+    state.rewindFor = isNum(snap.rewindFor) && snap.rewindFor >= 0 &&
+      snap.rewindFor <= config.rewind.secs ? snap.rewindFor : 0;
     state.gold = snap.gold;
     state.lives = snap.lives;
     state.nextIn = isNum(snap.nextIn) ? Math.max(0, snap.nextIn) : 0;
@@ -1106,7 +1215,9 @@ var TD = (function () {
       if (!config.enemies[e.id]) throw new Error("TD.restore: unknown enemy " + e.id);
       if (!isNum(e.hp)) throw new Error("TD.restore: enemy without hp");
       e.uid = isNum(e.uid) ? e.uid : (maxUid + 1);
-      e.s = clamp(isNum(e.s) ? e.s : 0, 0, data.length);
+      e.fly = e.fly === true;
+      var enemyRoute = routeDataFor(data, e.fly);
+      e.s = clamp(isNum(e.s) ? e.s : 0, 0, enemyRoute.length);
       e.maxHp = isNum(e.maxHp) && e.maxHp > 0 ? e.maxHp : Math.max(1, e.hp);
       e.hp = Math.min(e.hp, e.maxHp);
       e.speed = isNum(e.speed) && e.speed > 0 ? e.speed : config.enemies[e.id].speed;
@@ -1125,7 +1236,7 @@ var TD = (function () {
       e.slowResist = isNum(e.slowResist) ? e.slowResist : (config.enemies[e.id].slowResist || 0);
       e.enraged = !!e.enraged;
       e.dead = !!e.dead;
-      var ep = pathPointFor(data, e.s);
+      var ep = pathPointFor(enemyRoute, e.s);
       if (!isNum(e.x) || !isNum(e.y)) { e.x = ep.x; e.y = ep.y; }
       if (e.uid > maxUid) maxUid = e.uid;
     }
@@ -1170,14 +1281,17 @@ var TD = (function () {
     newRun: newRun,
     step: step,
     callWave: callWave,
+    rewind: rewind,
     build: build,
     upgrade: upgrade,
     sell: sell,
     waveInfo: waveInfo,
+    waveGroups: waveGroups,
     slotInfo: slotInfo,
     snapshot: snapshot,
     restore: restore,
     pathPoint: pathPoint,
+    routeLength: routeLength,
     drainEvents: drainEvents
   };
 })();

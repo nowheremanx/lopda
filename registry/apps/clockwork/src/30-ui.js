@@ -24,6 +24,8 @@
   function clockText(sec) { var s = Math.max(0, Math.floor(sec || 0)); return Math.floor(s / 60) + ":" + pad2(s % 60); }
   function towerDef(id) { return cfg.towers[id]; }
   function levelOf(def, level) { return def.levels[Math.max(0, Math.min(2, (level | 0) - 1))]; }
+  /* a level that fires several shots shows them (8×2), so level 3's 8 does not read as a drop from 12 */
+  function dmgText(L) { return L.shots > 1 ? L.damage + "×" + L.shots : String(L.damage); }
 
   /* ---------------- ◂ and HOME (SPEC.md 6.10, UI.md 8.1): every scene's enter says what ◂ does here ---------------- */
   var backFn = null, guardOn = null;
@@ -90,6 +92,9 @@
   };
 
   /* ---------------- geometry: where a slot's foot is, and its ring ---------------- */
+  /* the clock is a cursor target too: play.sel === CLOCK_SEL; it sits above the top-row slots */
+  var CLOCK_SEL = -2, CLOCK_POS = [6.5, -0.6];
+  function selPos(i) { return i === CLOCK_SEL ? CLOCK_POS : SLOTS[i] || [0, 0]; }
   function slotPoint(i) {
     var s = SLOTS[i] || [0, 0];
     return { x: s[0] * TS + TS / 2, y: PY + s[1] * TS + 11, c: s[0], r: s[1] };
@@ -147,7 +152,7 @@
   }
 
   /* ---------------- particles, coins, rings: a fixed pool, never an allocation storm ---------------- */
-  var parts = [], coins = [], pulses = [], muzzles = [];
+  var parts = [], coins = [], pulses = [], muzzles = [], blocks = [], blockAt = {};
   function addPart(x, y, vx, vy, life, tone, kind) {
     if (parts.length >= 160) parts.shift();
     parts.push({ x: x, y: y, vx: vx, vy: vy, t: 0, life: life, tone: tone, kind: kind || "dot" });
@@ -174,7 +179,7 @@
     state: null, sel: 0, overlay: null, speed: 1,
     banner: null, brief: null, hintT: 0, notice: null, noticeT: 0, toast: null, toastT: 0,
     resultSent: false, hitStop: 0, slowT: 0, slowFlip: 0, waveStartAt: 0,
-    bossShakeT: 0, cannonShakeT: 0, crackT: 0, time: 0
+    bossShakeT: 0, cannonShakeT: 0, crackT: 0, time: 0, previewSlot: -1
   };
 
   function trackFor(st) {
@@ -215,8 +220,8 @@
       t("把爆发留给它。", "Save your burst for it.")
     ] };
     if (no === 15) return { title: t("第 15 波 · 时针", "Wave 15 · The hour hand"), lines: [
-      t("最后一座钟。时针横扫，把塔拨停。", "The last clock. The Hour Hand sweeps towers still."),
-      t("它越快，越不能让它靠近钟面。", "The faster it gets, the less you can let it reach the face.")
+      t("时针披着甲：齿轮、钟摆只能擦伤，弩箭能穿甲。", "The Hour Hand is armoured: gears and swings scratch it, bolts pierce."),
+      t("钟摆拖住它；它掉到一半会加速，那时拨钟。", "Swings hold it; at half it speeds up: rewind then.")
     ] };
     return null;
   }
@@ -224,8 +229,8 @@
   /* ---------------- the build sheet and the tower panel ---------------- */
   function cardRects() {
     return [
-      { x: 54, y: 138, w: 48, h: 48 }, { x: 106, y: 138, w: 48, h: 48 },
-      { x: 54, y: 190, w: 48, h: 48 }, { x: 106, y: 190, w: 48, h: 48 }
+      { x: 4, y: 138, w: 98, h: 48 }, { x: 106, y: 138, w: 98, h: 48 },
+      { x: 4, y: 190, w: 98, h: 48 }, { x: 106, y: 190, w: 98, h: 48 }
     ];
   }
   function panelRects() {
@@ -243,7 +248,11 @@
   function overlayInput() {
     var o = play.overlay;
     if (!o) return;
-    if (game.pressed("start")) { callWaveNow(); return; }
+    /* a panel freezes the wave, so START there only calls the next wave; a rewind spent here would wait unseen */
+    if (game.pressed("start")) {
+      if (TD.waveInfo(play.state).phase === "between") callWaveNow();
+      return;
+    }
     if (game.pressed("select")) { toggleSpeed(); return; }
     if (game.pressed("b")) { play.overlay = null; CW.sfx("ui"); return; }
     if (o.kind === "build") {
@@ -314,7 +323,7 @@
   }
 
   function toggleSpeed() {
-    play.speed = play.speed === 1 ? 2 : play.speed === 2 ? 3 : 1;
+    play.speed = play.speed === 1 ? 2 : 1;
     if (api) { api.settings.speed = play.speed; api.writeSave(); }
     CW.sfx("ui");
   }
@@ -322,6 +331,19 @@
     var st = play.state;
     if (!st) return;
     var info = TD.waveInfo(st);
+    if (info.phase === "wave") {
+      var r = TD.rewind(st);
+      if (r.ok) {
+        CW.sfx("rewind");
+        play.tip = null;
+        /* once the player has found the rewind, the first-wave tip stops for good */
+        if (api && !api.settings.rewindUsed) { api.settings.rewindUsed = true; api.writeSave(); }
+      } else {
+        CW.sfx("err");
+        if (r.reason === "used") toast(t("这一波已拨过", "Already rewound this wave"));
+      }
+      return;
+    }
     if (info.phase !== "between") return;
     var bonus = TD.callWave(st);
     if (bonus > 0) {
@@ -352,6 +374,11 @@
         CW.music(ev.boss ? "hour" : "climb");
         var br = waveBrief(ev.wave);
         if (br) play.brief = br;
+        /* the rewind is easy to miss: the run's first wave points at the clock, until it has been used once */
+        if (!play.tipShown && api && !api.settings.rewindUsed) {
+          play.tipShown = true;
+          play.tip = { t: -1.8, dur: 3.6 };
+        }
         CW.waveSnap = TD.snapshot(play.state);
         if (api) api.saveRun(CW.waveSnap);
         break;
@@ -389,6 +416,18 @@
         /* flight is silent: the sound budget belongs to the impact, the kill and the coin */
         break;
       case "hit":
+        if (ev.blocked) {
+          /* armour took most of it: a dull tap, two mid-tone sparks and, at most every 0.8 s per enemy, 挡 */
+          for (i = 0; i < 2; i++) {
+            addPart(ev.x + (Math.random() * 6 - 3), ev.y - 5, Math.random() * 16 - 8, Math.random() * 8 - 10, 0.12, 1, "spark");
+          }
+          if (!(blockAt[ev.uid] > play.state.time - 0.8)) {
+            blockAt[ev.uid] = play.state.time;
+            blocks.push({ x: ev.x, y: ev.y - 14, t: 0 });
+            CW.sfx("block");
+          }
+          break;
+        }
         for (i = 0; i < (fxFull() ? 4 : 2); i++) {
           addPart(ev.x + (Math.random() * 8 - 4), ev.y - 5 + (Math.random() * 4 - 2),
             Math.random() * 26 - 13, Math.random() * 18 - 14, 0.14 + Math.random() * 0.12, 3, "spark");
@@ -455,7 +494,13 @@
   function playInput() {
     if (!play.state) return;
     if (game.pressed("select")) { toggleSpeed(); return; }
-    if (game.pressed("start")) { callWaveNow(); }
+    /* START calls the wave while the board waits, and pauses once it runs */
+    if (game.pressed("start")) {
+      if (TD.waveInfo(play.state).phase === "between") callWaveNow(); else openPause();
+      return;
+    }
+    /* A on the clock does what a tap on it does: the wave between waves, the rewind in one */
+    if (game.pressed("a") && play.sel === CLOCK_SEL) { callWaveNow(); return; }
     if (game.pressed("a")) {
       var tw = towerAt(play.sel);
       if (tw) { play.overlay = { kind: "tower", slot: play.sel, row: 0 }; CW.sfx("ui"); }
@@ -474,10 +519,11 @@
       if (p.x >= 176) toggleSpeed();
       return;
     }
-    var dx = p.x - 104, dy = p.y - 48;
-    if (dx * dx + dy * dy <= 26 * 26) { callWaveNow(); return; }
     if (p.y >= BAR_Y) return;
+    /* slots first: the top-row slot's touch area overlaps the clock's, and a tap meant for it must not spend the rewind */
     var slot = slotAt(p.x, p.y);
+    var dx = p.x - 104, dy = p.y - 48;
+    if (slot < 0 && dx * dx + dy * dy <= 26 * 26) { callWaveNow(); return; }
     if (slot < 0) return;
     play.sel = slot;
     CW.sfx("ui");
@@ -485,11 +531,22 @@
     if (tower) play.overlay = { kind: "tower", slot: slot, row: 0 };
     else play.overlay = { kind: "build", slot: slot, card: 0 };
   }
+  function updateSlotPreview() {
+    var p = game.pointer;
+    if (p.pressed) {
+      play.previewSlot = -1;
+      if (!play.overlay && worldTap() && p.y >= 24 && p.y < BAR_Y) {
+        play.previewSlot = slotAt(p.x, p.y);
+      }
+    }
+    if (p.released) play.previewSlot = -1;
+  }
   function moveSel(dir) {
-    var s = SLOTS[play.sel] || [0, 0];
-    var best = -1, bestScore = 1e9;
-    for (var i = 0; i < SLOTS.length; i++) {
-      var q = SLOTS[i], dc = q[0] - s[0], dr = q[1] - s[1];
+    var s = selPos(play.sel);
+    var best = -1e9, bestScore = 1e9;
+    for (var i = CLOCK_SEL; i < SLOTS.length; i++) {
+      if (i === -1) continue;
+      var q = selPos(i), dc = q[0] - s[0], dr = q[1] - s[1];
       var primary = dir === "left" ? -dc : dir === "right" ? dc : dir === "up" ? -dr : dr;
       if (primary <= 0) continue;
       var lateral = (dir === "left" || dir === "right") ? Math.abs(dr) : Math.abs(dc);
@@ -497,7 +554,7 @@
       if (primary === 1 && lateral === 0) score -= 0.4;
       if (score < bestScore) { bestScore = score; best = i; }
     }
-    if (best >= 0 && best !== play.sel) { play.sel = best; CW.sfx("ui"); }
+    if (best !== -1e9 && best !== play.sel) { play.sel = best; CW.sfx("ui"); }
   }
 
   function playEnter() {
@@ -506,12 +563,14 @@
     play.state = st;
     play.sel = Math.min(DEFAULT_SLOT, Math.max(0, SLOTS.length - 1));
     play.overlay = null;
+    play.previewSlot = -1;
     play.resultSent = false;
     play.hitStop = 0; play.slowT = 0; play.slowFlip = 0;
     play.bossShakeT = 0; play.cannonShakeT = 0; play.crackT = 0;
     play.banner = null; play.brief = null; play.toast = null; play.toastT = 0;
-    parts = []; coins = []; pulses = []; muzzles = [];
-    play.speed = api.settings.speed === 3 ? 3 : api.settings.speed === 2 ? 2 : 1;
+    play.tip = null; play.tipShown = false;
+    parts = []; coins = []; pulses = []; muzzles = []; blocks = []; blockAt = {};
+    play.speed = api.settings.speed >= 2 ? 2 : 1;
     play.waveStartAt = st.time;
     CW.waveSnap = TD.snapshot(st);
     play.hintT = (st.stats.played < 2) ? 4.5 : 0;
@@ -532,11 +591,13 @@
       }
       return;
     }
+    updateSlotPreview();
     play.time += dt;
     if (play.hintT > 0) play.hintT -= dt;
     if (play.noticeT > 0) play.noticeT -= dt;
     if (play.toastT > 0) play.toastT -= dt;
     if (play.banner) { play.banner.t += dt; if (play.banner.t >= play.banner.dur) play.banner = null; }
+    if (play.tip && !play.brief && !play.overlay) { play.tip.t += dt; if (play.tip.t >= play.tip.dur) play.tip = null; }
     if (play.crackT > 0) play.crackT -= dt;
     if (play.cannonShakeT > 0) play.cannonShakeT -= dt;
 
@@ -549,12 +610,14 @@
     var doStep = !frozen;
     if (doStep && play.hitStop > 0) { play.hitStop -= dt; doStep = false; }
     if (doStep && play.slowT > 0) {
-      play.slowT -= dt;
+      /* clamp at 0: a slowT left a hair below 0 kept "!play.slowT" false, and with it SELECT's
+         speed off for the rest of the run after the first boss fell */
+      play.slowT = Math.max(0, play.slowT - dt);
       play.slowFlip = (play.slowFlip + 1) % 2;
       doStep = play.slowFlip === 0;
     }
     if (doStep) {
-      var n = (!play.slowT && play.speed > 1) ? play.speed : 1;
+      var n = (play.slowT <= 0 && play.speed > 1) ? play.speed : 1;
       for (var i = 0; i < n; i++) {
         if (play.resultSent) break;
         stepOnce();
@@ -584,9 +647,11 @@
     for (i = coins.length - 1; i >= 0; i--) { coins[i].t += dt; if (coins[i].t >= coins[i].dur) coins.splice(i, 1); }
     for (i = pulses.length - 1; i >= 0; i--) { pulses[i].t += dt; if (pulses[i].t >= pulses[i].dur) pulses.splice(i, 1); }
     for (i = muzzles.length - 1; i >= 0; i--) { muzzles[i].t += dt; if (muzzles[i].t >= muzzles[i].dur) muzzles.splice(i, 1); }
+    for (i = blocks.length - 1; i >= 0; i--) { blocks[i].t += dt; blocks[i].y -= 10 * dt; if (blocks[i].t >= 0.6) blocks.splice(i, 1); }
   }
 
   var pathLenCache = null;
+  var airPathLenCache = null;
   function pathLength() {
     if (pathLenCache != null) return pathLenCache;
     var segs = (cfg.maps.floor && cfg.maps.floor.path) || [], total = 0;
@@ -597,18 +662,28 @@
     pathLenCache = total ? total + (segs.length - 1) * TS : 704;
     return pathLenCache;
   }
+  function airPathLength() {
+    if (airPathLenCache != null) return airPathLenCache;
+    var segs = (cfg.maps.floor && cfg.maps.floor.air) || [], total = 0;
+    for (var i = 0; i < segs.length; i++) {
+      total += (Math.abs(segs[i][2] - segs[i][0]) + Math.abs(segs[i][3] - segs[i][1])) * TS;
+    }
+    airPathLenCache = total ? total + (segs.length - 1) * TS : pathLength();
+    return airPathLenCache;
+  }
   /* How long this wave should take: its longest spawn run plus that kind's walk down the road.
      The clock's long hand is an estimate, not a timer the simulation reads back. */
   function waveDuration(st) {
     var written = cfg.waves.length, index = st.wave | 0;
-    var base = cfg.waves[index < written ? index : index % written];
-    if (!base) return 30;
+    var groups = TD.waveGroups(st, index);
+    if (!groups.length) return 30;
     var n = index < written ? 0 : index + 1 - written;
     var spdMul = n > 0 ? 1 + cfg.endless.speed * n : 1;
-    var len = pathLength(), longest = 0, i;
-    for (i = 0; i < base.groups.length; i++) {
-      var g = base.groups[i], def = cfg.enemies[g.enemy];
+    var groundLen = pathLength(), longest = 0, i;
+    for (i = 0; i < groups.length; i++) {
+      var g = groups[i], def = cfg.enemies[g.enemy];
       if (!def || !def.speed) continue;
+      var len = def.fly ? airPathLength() : groundLen;
       var t = (g.delay || 0) + Math.max(0, (g.count || 1) - 1) * (g.gap || 0) + len / (def.speed * spdMul);
       if (t > longest) longest = t;
     }
@@ -617,7 +692,7 @@
       ["boss1", "boss2", "boss3"].forEach(function (id) {
         if (cfg.enemies[id] && cfg.enemies[id].speed < bossSpeed) bossSpeed = cfg.enemies[id].speed;
       });
-      if (isFinite(bossSpeed)) longest = Math.max(longest, len / (bossSpeed * spdMul) + 1);
+      if (isFinite(bossSpeed)) longest = Math.max(longest, groundLen / (bossSpeed * spdMul) + 1);
     }
     return Math.max(8, longest + 2);
   }
@@ -632,7 +707,15 @@
     }
     if (st.phase === "wave") {
       var elapsed = Math.max(0, st.time - play.waveStartAt);
-      return Math.min(1, Math.max(0, elapsed / waveDuration(st)));
+      var duration = waveDuration(st);
+      var progress = Math.min(1, Math.max(0, elapsed / duration));
+      if (st.rewindFor > 0) {
+        var rewindSecs = cfg.rewind.secs;
+        var rewound = (rewindSecs - st.rewindFor) / rewindSecs;
+        /* one whole turn back over the rewind: the hand ends where the wave's time puts it, so it never jumps */
+        progress -= rewound;
+      }
+      return progress;
     }
     return 0;
   }
@@ -650,27 +733,104 @@
     return at ? levelOf(towerDef(at.id), at.level).range : 0;
   }
 
+  var sparrowWaveCache = null;
+  function firstSparrowWave() {
+    if (sparrowWaveCache !== null) return sparrowWaveCache;
+    sparrowWaveCache = -1;
+    for (var wi = 0; wi < cfg.waves.length; wi++) {
+      var groups = cfg.waves[wi].groups || [];
+      for (var gi = 0; gi < groups.length; gi++) {
+        if (groups[gi].enemy === "sparrow") { sparrowWaveCache = wi; return wi; }
+      }
+    }
+    return -1;
+  }
+
+  function drawAirRoute(g) {
+    var map = cfg.maps.floor, segs = map && map.air;
+    if (!segs || firstSparrowWave() < 0 || play.state.wave < firstSparrowWave() - 1) return;
+    var cells = [], i, j;
+    for (i = 0; i < segs.length; i++) {
+      var s = segs[i], dx = s[2] === s[0] ? 0 : (s[2] > s[0] ? 1 : -1);
+      var dy = s[3] === s[1] ? 0 : (s[3] > s[1] ? 1 : -1);
+      var n = Math.max(Math.abs(s[2] - s[0]), Math.abs(s[3] - s[1]));
+      for (j = 0; j <= n; j++) {
+        var cell = [s[0] + dx * j, s[1] + dy * j];
+        if (cells.length) {
+          var last = cells[cells.length - 1];
+          if (last[0] === cell[0] && last[1] === cell[1]) continue;
+        }
+        cells.push(cell);
+      }
+    }
+    var carry = 0;
+    for (i = 1; i < cells.length; i++) {
+      var x0 = cells[i - 1][0] * TS + TS / 2, y0 = PY + cells[i - 1][1] * TS + TS / 2;
+      var x1 = cells[i][0] * TS + TS / 2, y1 = PY + cells[i][1] * TS + TS / 2;
+      var dx2 = x1 - x0, dy2 = y1 - y0, len = Math.sqrt(dx2 * dx2 + dy2 * dy2);
+      var at = carry ? 3.5 - carry : 0;
+      for (; at <= len; at += 3.5) g.pixel(Math.round(x0 + dx2 * at / len), Math.round(y0 + dy2 * at / len), 1);
+      carry = len - (at - 3.5);
+      if (carry < 0 || carry >= 3.5) carry = 0;
+    }
+  }
+
   function drawPlay(g) {
     if (!play.state) { CW.drawTitleBackdrop(g); return; }
     var st = play.state, info = TD.waveInfo(st), i;
     g.clear(g.INK);
     g.sprite(ART.floor(st.mapId), 0, PY);
+    drawAirRoute(g);
 
     /* the selected slot and the range it would cover, under the actors */
     for (i = 0; i < pulses.length; i++) {
       var pu = pulses[i], k = pu.t / pu.dur;
       drawRing(g, pu.x, pu.y, Math.max(2, pu.r * easeOut(k)), Math.round(k * 2) < 2 ? 3 : 2);
     }
-    var focus = play.overlay ? play.overlay.slot : play.sel;
-    var fp = slotPoint(focus);
-    g.circle(fp.x, fp.y, 8, 3, false);
-    g.circle(fp.x, fp.y, 9, 0, false);
+    var focus = play.previewSlot >= 0 ? play.previewSlot : (play.overlay ? play.overlay.slot : play.sel);
+    if (focus === CLOCK_SEL) {
+      g.circle(104, 48, 26, 3, false);
+      g.circle(104, 48, 27, 0, false);
+    } else {
+      var fp = slotPoint(focus);
+      g.circle(fp.x, fp.y, 8, 3, false);
+      g.circle(fp.x, fp.y, 9, 0, false);
+    }
     var range = selectedRange();
     if (range > 0) drawRing(g, fp.x, fp.y, range, 3);
 
     ART.clock(g, st, clockProgress(), {});
+    /* A small brass charge indicator sits just below the clock's rim. While a wave runs and the charge is
+       ready, it blinks once a second and the rim gives a short paper pulse every 2 s: the clock asks to be tapped. */
+    var ready = st.rewindReady && info.phase === "wave";
+    g.circle(104, 75, 2, !st.rewindReady ? 0 : ready && Math.floor(st.time) % 2 ? 3 : 2, true);
+    if (ready && st.time % 2 < 0.35) {
+      var pr = st.time % 2 / 0.35;
+      g.circle(104, 48, 25 + Math.round(pr * 3), pr < 0.6 ? 3 : 2, false);
+    }
 
-    /* enemies and towers, sorted by the foot line so nothing floats over what is in front */
+    function drawEnemy(en, x, foot) {
+      var edef = cfg.enemies[en.id];
+      var frame = Math.floor(st.time * 6 + en.uid) % 4;
+      ART.enemy(g, en.id, frame, x, foot, {
+        flash: en.hitFlash > 0,
+        slow: en.slowFor > 0
+      });
+      if (edef.boss) {
+        var bw = 18, bx = Math.round(x - bw / 2), by = Math.round(foot - 30);
+        if (en.hp < en.maxHp) {
+          g.rect(bx, by, bw, 2, 0);
+          g.rect(bx, by, Math.max(1, Math.round(bw * en.hp / en.maxHp)), 2, 3);
+        }
+      } else if (en.hp < en.maxHp) {
+        var w2 = 10, x2 = Math.round(x - w2 / 2), y2 = Math.round(foot - 15);
+        g.rect(x2, y2, w2, 2, 0);
+        g.rect(x2, y2, Math.max(1, Math.round(w2 * en.hp / en.maxHp)), 2, 3);
+      }
+      if (en.stunFor > 0) g.dither(Math.round(x) - 4, Math.round(foot) - 2, 9, 2, 2, 2);
+    }
+
+    /* Walkers and towers share the ground's foot-line; fliers are composited above them. */
     var list = [];
     for (i = 0; i < st.towers.length; i++) {
       var tw = st.towers[i], tp = slotPoint(tw.slot);
@@ -678,7 +838,7 @@
     }
     for (i = 0; i < st.enemies.length; i++) {
       var e = st.enemies[i];
-      if (e.dead) continue;
+      if (e.dead || e.fly) continue;
       list.push({ y: e.y, enemy: e, x: e.x, foot: e.y });
     }
     list.sort(function (a, b) { return a.y - b.y; });
@@ -688,25 +848,15 @@
         var t2 = it.tower;
         ART.tower(g, t2.id, t2.level, Math.floor(st.time * 4 + t2.slot), it.x, it.foot, { dim: t2.disabledFor > 0 });
       } else {
-        var en = it.enemy, edef = cfg.enemies[en.id];
-        var frame = Math.floor(st.time * 6 + en.uid) % 4;
-        ART.enemy(g, en.id, frame, it.x, it.foot, {
-          flash: en.hitFlash > 0,
-          slow: en.slowFor > 0
-        });
-        if (edef.boss) {
-          var bw = 18, bx = Math.round(it.x - bw / 2), by = Math.round(it.foot - 30);
-          if (en.hp < en.maxHp) {
-            g.rect(bx, by, bw, 2, 0);
-            g.rect(bx, by, Math.max(1, Math.round(bw * en.hp / en.maxHp)), 2, 3);
-          }
-        } else if (en.hp < en.maxHp) {
-          var w2 = 10, x2 = Math.round(it.x - w2 / 2), y2 = Math.round(it.foot - 15);
-          g.rect(x2, y2, w2, 2, 0);
-          g.rect(x2, y2, Math.max(1, Math.round(w2 * en.hp / en.maxHp)), 2, 3);
-        }
-        if (en.stunFor > 0) g.dither(Math.round(it.x) - 4, Math.round(it.foot) - 2, 9, 2, 2, 2);
+        drawEnemy(it.enemy, it.x, it.foot);
       }
+    }
+    for (i = 0; i < st.enemies.length; i++) {
+      var flier = st.enemies[i];
+      if (flier.dead || !flier.fly) continue;
+      /* A single dark row reads as a small floor shadow, three pixels below flight. */
+      for (var shx = -2; shx <= 2; shx++) g.pixel(Math.round(flier.x) + shx, Math.round(flier.y) + 3, 0);
+      drawEnemy(flier, flier.x, flier.y);
     }
 
     for (i = 0; i < st.shots.length; i++) {
@@ -726,6 +876,11 @@
       if (pt.kind === "spark") ART.fx(g, "spark", Math.floor(pt.t * 30) % 3, pt.x, pt.y, { tone: pt.tone });
       else if (pt.kind === "smoke") ART.fx(g, "smoke", Math.floor(pt.t * 20) % 3, pt.x, pt.y, { tone: pt.tone });
       else g.pixel(pt.x, pt.y, pt.tone);
+    }
+    for (i = 0; i < blocks.length; i++) {
+      var bk = blocks[i], bw = g.measure(t("挡", "block")) + 4;
+      g.rect(Math.round(bk.x - bw / 2), Math.round(bk.y) - 1, bw, 13, 0);
+      g.text(t("挡", "block"), Math.round(bk.x), Math.round(bk.y), { align: "center", color: 3 });
     }
     for (i = 0; i < coins.length; i++) {
       var c = coins[i], ck = c.t / c.dur;
@@ -755,6 +910,7 @@
     if (play.notice && play.noticeT > 0) drawNotice(g);
     drawOverlay(g);
     drawBanner(g);
+    if (play.tip && play.tip.t > 0 && !play.overlay) drawTip(g);
     if (play.toast && play.toastT > 0) drawToast(g);
   }
 
@@ -795,9 +951,10 @@
       var x = 4 + i * 50, y = BAR_Y + 2, w = 48, h = 20;
       var locked = st.wave + 1 < def.unlockWave;
       var on = id === selectedId;
+      var poor = locked || st.gold < def.cost;
       if (on) g.rect(x, y, w, h, 3); else g.frame(x, y, w, h, 1);
       var col = on ? 0 : 3;
-      ART.icon(g, id, x + 3, y + 6, col);
+      ART.towerStamp(g, id, x + 3, y + 5, 0.5, { tone: poor ? 1 : (on ? 0 : 3), dither: poor });
       g.text(String(def.cost), x + 16, y + 5, { color: col });
       if (locked) ART.icon(g, "lock", x + 38, y + 6, on ? 0 : 2);
     }
@@ -812,7 +969,7 @@
     var st = play.state, cards = cardRects(), i;
     var cur = towerDef(TOWER_IDS[o.card]);
     g.rect(0, 122, W, 12, 0);
-    g.text(T(cur.name) + t("　程 {r}", "  rng {r}", { r: levelOf(cur, 1).range }), 6, 123, { color: 3 });
+    g.text(T(cur.name) + t("　射程 {r}", "  Range {r}", { r: levelOf(cur, 1).range }), 6, 123, { color: 3 });
     g.text(t("A 建  B 关", "A build  B close"), 202, 123, { align: "right", color: 3 });
     g.rect(0, 134, W, H - 134, 0);
     g.rect(0, 134, W, 1, 2);
@@ -820,18 +977,23 @@
       var r = cards[i], id = TOWER_IDS[i], def = towerDef(id);
       var locked = st.wave + 1 < def.unlockWave;
       var on = o.card === i;
-      var bg = locked ? 0 : (on ? 0 : 3);
-      var fg = locked ? 3 : (on ? 3 : 0);
+      var bg = on ? 0 : 3;
+      var fg = on ? 3 : 0;
       g.rect(r.x, r.y, r.w, r.h, bg);
       g.frame(r.x, r.y, r.w, r.h, on ? 3 : (locked ? 1 : 0));
-      ART.icon(g, id, r.x + 20, r.y + 4, locked ? 2 : fg);
-      g.text(T(def.name), r.x + 2, r.y + 22, { color: fg });
+      if (on) g.rect(r.x + 1, r.y + 1, 42, 46, 3);
+      ART.towerStamp(g, id, r.x + 2, r.y + 2, 2, { tone: locked ? 1 : null });
+      g.text(T(def.name), r.x + 45, r.y + 4, { color: fg });
+      var role = def.kind === "single" ? t("单体", "Single")
+        : def.kind === "splash" ? t("范围", "Splash")
+        : def.kind === "pulse" ? t("减速", "Slow") : t("穿透", "Pierce");
+      g.text(role, r.x + 45, r.y + 18, { color: fg });
       if (locked) {
-        g.text(t("第{n}波", "w{n}", { n: def.unlockWave }), r.x + 4, r.y + 34, { color: fg });
+        g.text(t("第 {n} 波", "Wave {n}", { n: def.unlockWave }), r.x + 45, r.y + 33, { color: fg });
       } else {
         var poor = st.gold < def.cost;
-        g.text(String(def.cost), r.x + 18, r.y + 34, { color: poor ? 1 : fg });
-        ART.icon(g, "coin", r.x + 7, r.y + 37, poor ? 1 : fg);
+        ART.icon(g, "coin", r.x + 45, r.y + 34, poor ? 1 : fg);
+        g.text(String(def.cost), r.x + 56, r.y + 33, { color: poor ? 1 : fg });
       }
     }
   }
@@ -842,14 +1004,17 @@
     var rows = panelRects(), i;
     g.rect(30, 56, 148, 144, 0);
     g.frame(30, 56, 148, 144, 3);
-    g.text(T(def.name) + "  Lv" + tw.level, 36, 62, { color: 3 });
-    var stat = t("伤 {d}  程 {r}", "dmg {d}  rng {r}", { d: L.damage, r: L.range });
-    if (def.kind === "splash") stat += t("  溅 {s}", "  splash {s}", { s: L.splash });
-    if (def.kind === "pulse") stat += t("  缓 {s}%", "  slow {s}%", { s: Math.round((1 - L.slow) * 100) });
-    if (def.kind === "pierce") stat += t("  穿 {p}", "  pierce {p}", { p: L.pierce });
-    g.text(stat, 36, 78, { color: 3 });
-    var nextLine = tw.level < 3 ? t("下一级 伤 {d} 程 {r}", "next dmg {d} rng {r}", { d: levelOf(def, tw.level + 1).damage, r: levelOf(def, tw.level + 1).range }) : t("已经满级", "level 3");
-    g.text(nextLine, 36, 94, { color: 3 });
+    var special = def.kind === "splash" ? t("范围 {s}", "Splash {s}", { s: L.splash })
+      : def.kind === "pulse" ? t("减速 {s}%", "Slow {s}%", { s: Math.round((1 - L.slow) * 100) })
+      : def.kind === "pierce" ? t("穿透 {p}", "Pierce {p}", { p: L.pierce }) : "";
+    var header = T(def.name) + t(" 第 {n} 级", " Level {n}", { n: tw.level });
+    if (special) header += " " + special;
+    g.text(header, 35, 62, { color: 3 });
+    g.text(t("伤害 {d}  射程 {r}", "Damage {d}  Range {r}", { d: dmgText(L), r: L.range }), 36, 78, { color: 3 });
+    var nextLine = tw.level < 3
+      ? t("升级后 伤害 {d} 射程 {r}", "Next: Damage {d} Range {r}", { d: dmgText(levelOf(def, tw.level + 1)), r: levelOf(def, tw.level + 1).range })
+      : t("已经满级", "Maximum level");
+    g.text(nextLine, 31, 92, { color: 3 });
     var upPrice = tw.level < 3 ? def.upgrade[tw.level - 1] : 0;
     var sellValue = Math.floor((def.cost + (tw.level > 1 ? def.upgrade[0] : 0) + (tw.level > 2 ? def.upgrade[1] : 0)) * 0.7);
     var labels = [
@@ -894,10 +1059,12 @@
   }
   function drawHint(g) {
     /* the keys ride in the bottom bar for the first seconds: the board, and the door at the bottom of it, stay clear */
-    var line = t("方向选槽 A建 START开波 SELECT速", "DPAD A BUILD START WAVE SEL");
+    var lines = [t("方向选槽  A建造  START开波", "Arrows, A build, START wave"),
+      t("波中点钟或选钟按A：拨钟", "In a wave, clock + A: rewind")];
     g.rect(0, BAR_Y, W, H - BAR_Y, 0);
     g.rect(0, BAR_Y, W, 1, 2);
-    g.text(line, 104, BAR_Y + 6, { align: "center", color: 3 });
+    g.text(lines[0], 104, BAR_Y + 1, { align: "center", color: 3 });
+    g.text(lines[1], 104, BAR_Y + 11, { align: "center", color: 3 });
   }
   function drawNotice(g) {
     if (!play.notice) return;
@@ -906,6 +1073,16 @@
     g.rect(4, 150, W - 8, h, 0);
     g.frame(4, 150, W - 8, h, 3);
     for (var i = 0; i < lines.length; i++) g.text(lines[i], 8, 153 + i * 14, { color: 3 });
+  }
+  /* the first-wave tip: a box under the clock with a notch pointing up at it */
+  function drawTip(g) {
+    var text = t("点钟面：拨钟，敌人慢 3 秒", "Tap the clock: rewind, 3 s slow");
+    var w = Math.min(W - 4, g.measure(text) + 10), x = Math.round(104 - w / 2), y = 82;
+    g.rect(x, y, w, 15, 0);
+    g.frame(x, y, w, 15, 3);
+    g.rect(102, 79, 5, 3, 0);
+    g.rect(103, 78, 3, 1, 0);
+    g.text(text, 104, y + 2, { align: "center", color: 3 });
   }
   function drawToast(g) {
     if (!play.toast) return;
@@ -933,15 +1110,16 @@
   }
   function pauseExit() { if (play.state) armPlayBack(); }
   function pauseRows() { return [76, 110, 144, 178]; }
+  var PAUSE_ROW_H = 34;
   function pauseUpdate() {
-    if (game.pressed("b")) { CW.sfx("ui"); game.pop(); return; }
+    if (game.pressed("b") || game.pressed("start")) { CW.sfx("ui"); game.pop(); return; }
     if (game.pressed("up")) { pauseSel = (pauseSel + 3) % 4; CW.sfx("ui"); }
     if (game.pressed("down")) { pauseSel = (pauseSel + 1) % 4; CW.sfx("ui"); }
     var hit = -1;
     if (worldTap()) {
       var p = game.pointer;
       if (p.x < 44 || p.x >= 164) return;
-      for (var i = 0; i < 4; i++) if (p.y >= pauseRows()[i] && p.y < pauseRows()[i] + 34) hit = i;
+      for (var i = 0; i < 4; i++) if (p.y >= pauseRows()[i] && p.y < pauseRows()[i] + PAUSE_ROW_H) hit = i;
       if (hit < 0) return;
       pauseSel = hit;
     }
@@ -970,12 +1148,12 @@
     var ys = pauseRows();
     for (var i = 0; i < 4; i++) {
       var y = ys[i], on = i === pauseSel;
-      if (on) g.rect(50, y, 108, 34, 3);
-      else g.frame(50, y, 108, 34, 1);
+      if (on) g.rect(50, y, 108, PAUSE_ROW_H, 3);
+      else g.frame(50, y, 108, PAUSE_ROW_H, 1);
       g.text(items[i], 104, y + 11, { align: "center", color: on ? 0 : 3 });
     }
     g.rect(0, 214, W, 18, 0);
-    g.text(t("B 继续   返回键 标题", "B resume   back title"), 104, 218, { align: "center", color: 3 });
+    g.text(t("B/START 继续   返回键 标题", "B/START resume   back title"), 104, 218, { align: "center", color: 3 });
   }
 
   /* ---------------- help ---------------- */
@@ -1023,8 +1201,10 @@
           t("方向选槽，A 建造或查看。", "Arrows pick; A builds."),
           t("空槽选卡；有塔可升级。", "Empty builds; towers upgrade or sell."),
           t("面板打开时暂停，关上继续。", "Panels pause; closing resumes."),
-          t("START 提前开波换金币。", "START early pays gold."),
-          t("SELECT 倍速（×1/2/3）；返回键暂停。", "SELECT speed (×1/2/3); back pauses."),
+          t("START 或点钟提前开波，换金币。", "START or the clock calls early for gold."),
+          t("波中点钟，或方向键选中钟按 A：拨钟，敌人慢 3 秒，每波一次。", "In a wave, tap the clock or pick it and press A: rewind slows enemies 3 s, once per wave."),
+          t("波中 START 或返回键暂停。", "In a wave START or back pauses."),
+          t("SELECT 倍速（×1/×2）。", "SELECT speed (×1/×2)."),
           t("第五、十、十五波是 Boss。", "Waves 5, 10, 15 are bosses."),
           t("通关后开无尽：敌人越走越强。", "Clear once for Endless.")
         ]
