@@ -30,7 +30,7 @@ const PLAN = {
     bolt: { art: "bolt", levels: [1, 2, 3] }
   },
   enemies: {
-    soldier: { art: "soldier" }, spring: { art: "spring" }, tin: { art: "tin" },
+    soldier: { art: "soldier" }, spring: { art: "spring" }, sparrow: { art: "sparrow" }, tin: { art: "tin" },
     twin: { art: "twin" }, twinling: { art: "twinling" }, oiler: { art: "oiler" },
     boss1: { art: "boss1" }, boss2: { art: "boss2" }, boss3: { art: "boss3" }
   }
@@ -112,6 +112,12 @@ test("the art pack covers every configured key", () => {
     assert.ok(ART.enemies[kind], "enemy art " + kind);
     assert.ok(ART.enemies[kind].frames.length >= 1, kind + " has at least one frame");
   });
+  assert.equal(ART.enemies.sparrow.frames.length, 2, "sparrow has two wing frames");
+  assert.deepEqual(
+    { w: ART.enemies.sparrow.frames[0][0].length, h: ART.enemies.sparrow.frames[0].length },
+    { w: 12, h: 9 },
+    "sparrow is about 12x9"
+  );
 
   Object.keys(CONFIG.maps || {}).forEach((id) => {
     const key = (CONFIG.maps[id] && CONFIG.maps[id].art) || id;
@@ -126,6 +132,7 @@ test("the art pack covers every configured key", () => {
   });
   assert.ok(ART.clockFace, "clock face");
   assert.ok(ART.cover, "cover");
+  assert.ok(ART.coverCard, "card cover");
   assert.equal(typeof ART.bands, "function", "stage bands painter");
   assert.equal(typeof ART.ring, "function", "range/pulse ring painter");
 });
@@ -200,6 +207,13 @@ test("the floor and cover have the promised size and tones", () => {
     assert.equal(painted.length, cover.px.length, "paint does not resize the picture");
     for (let i = 0; i < painted.length; i++) assert.ok(painted[i] >= 0 && painted[i] <= 3, "painted pixel " + i + " is a tone");
   }
+  const card = sandbox.ART.coverCard();
+  assert.equal(card.w, 160, "card cover width");
+  assert.equal(card.h, 160, "card cover height");
+  assert.equal(card.px.length, 160 * 160, "card cover pixel count");
+  for (let i = 0; i < card.px.length; i++) {
+    assert.ok(card.px[i] >= 0 && card.px[i] <= 3, "card cover pixel " + i + " is a tone");
+  }
 });
 
 test("the floor uses the map's own path and slots", () => {
@@ -270,7 +284,7 @@ test("the manifest is a legal lopda/1 game card", () => {
   assert.equal(m.spec, "lopda/1");
   assert.equal(m.id, "clockwork");
   assert.equal(m.category, "game");
-  assert.equal(m.version, "1.1.0");
+  assert.equal(m.version, "1.2.0");
   assert.equal(m.license, "MIT");
   assert.deepEqual(m.permissions, []);
   assert.equal(m.buttons, true);
