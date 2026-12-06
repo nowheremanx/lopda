@@ -152,7 +152,7 @@
   }
 
   /* ---------------- particles, coins, rings: a fixed pool, never an allocation storm ---------------- */
-  var parts = [], coins = [], pulses = [], muzzles = [];
+  var parts = [], coins = [], pulses = [], muzzles = [], blocks = [], blockAt = {};
   function addPart(x, y, vx, vy, life, tone, kind) {
     if (parts.length >= 160) parts.shift();
     parts.push({ x: x, y: y, vx: vx, vy: vy, t: 0, life: life, tone: tone, kind: kind || "dot" });
@@ -220,8 +220,8 @@
       t("把爆发留给它。", "Save your burst for it.")
     ] };
     if (no === 15) return { title: t("第 15 波 · 时针", "Wave 15 · The hour hand"), lines: [
-      t("最后一座钟。时针横扫，把塔拨停。", "The last clock. The Hour Hand sweeps towers still."),
-      t("它越快，越不能让它靠近钟面。", "The faster it gets, the less you can let it reach the face.")
+      t("时针披着甲：齿轮、钟摆只能擦伤，弩箭能穿甲。", "The Hour Hand is armoured: gears and swings scratch it, bolts pierce."),
+      t("钟摆拖住它；它掉到一半会加速，那时拨钟。", "Swings hold it; at half it speeds up: rewind then.")
     ] };
     return null;
   }
@@ -323,7 +323,7 @@
   }
 
   function toggleSpeed() {
-    play.speed = play.speed === 1 ? 2 : play.speed === 2 ? 3 : 1;
+    play.speed = play.speed === 1 ? 2 : 1;
     if (api) { api.settings.speed = play.speed; api.writeSave(); }
     CW.sfx("ui");
   }
@@ -416,6 +416,18 @@
         /* flight is silent: the sound budget belongs to the impact, the kill and the coin */
         break;
       case "hit":
+        if (ev.blocked) {
+          /* armour took most of it: a dull tap, two mid-tone sparks and, at most every 0.8 s per enemy, 挡 */
+          for (i = 0; i < 2; i++) {
+            addPart(ev.x + (Math.random() * 6 - 3), ev.y - 5, Math.random() * 16 - 8, Math.random() * 8 - 10, 0.12, 1, "spark");
+          }
+          if (!(blockAt[ev.uid] > play.state.time - 0.8)) {
+            blockAt[ev.uid] = play.state.time;
+            blocks.push({ x: ev.x, y: ev.y - 14, t: 0 });
+            CW.sfx("block");
+          }
+          break;
+        }
         for (i = 0; i < (fxFull() ? 4 : 2); i++) {
           addPart(ev.x + (Math.random() * 8 - 4), ev.y - 5 + (Math.random() * 4 - 2),
             Math.random() * 26 - 13, Math.random() * 18 - 14, 0.14 + Math.random() * 0.12, 3, "spark");
@@ -557,8 +569,8 @@
     play.bossShakeT = 0; play.cannonShakeT = 0; play.crackT = 0;
     play.banner = null; play.brief = null; play.toast = null; play.toastT = 0;
     play.tip = null; play.tipShown = false;
-    parts = []; coins = []; pulses = []; muzzles = [];
-    play.speed = api.settings.speed === 3 ? 3 : api.settings.speed === 2 ? 2 : 1;
+    parts = []; coins = []; pulses = []; muzzles = []; blocks = []; blockAt = {};
+    play.speed = api.settings.speed >= 2 ? 2 : 1;
     play.waveStartAt = st.time;
     CW.waveSnap = TD.snapshot(st);
     play.hintT = (st.stats.played < 2) ? 4.5 : 0;
@@ -635,6 +647,7 @@
     for (i = coins.length - 1; i >= 0; i--) { coins[i].t += dt; if (coins[i].t >= coins[i].dur) coins.splice(i, 1); }
     for (i = pulses.length - 1; i >= 0; i--) { pulses[i].t += dt; if (pulses[i].t >= pulses[i].dur) pulses.splice(i, 1); }
     for (i = muzzles.length - 1; i >= 0; i--) { muzzles[i].t += dt; if (muzzles[i].t >= muzzles[i].dur) muzzles.splice(i, 1); }
+    for (i = blocks.length - 1; i >= 0; i--) { blocks[i].t += dt; blocks[i].y -= 10 * dt; if (blocks[i].t >= 0.6) blocks.splice(i, 1); }
   }
 
   var pathLenCache = null;
@@ -863,6 +876,11 @@
       if (pt.kind === "spark") ART.fx(g, "spark", Math.floor(pt.t * 30) % 3, pt.x, pt.y, { tone: pt.tone });
       else if (pt.kind === "smoke") ART.fx(g, "smoke", Math.floor(pt.t * 20) % 3, pt.x, pt.y, { tone: pt.tone });
       else g.pixel(pt.x, pt.y, pt.tone);
+    }
+    for (i = 0; i < blocks.length; i++) {
+      var bk = blocks[i], bw = g.measure(t("挡", "block")) + 4;
+      g.rect(Math.round(bk.x - bw / 2), Math.round(bk.y) - 1, bw, 13, 0);
+      g.text(t("挡", "block"), Math.round(bk.x), Math.round(bk.y), { align: "center", color: 3 });
     }
     for (i = 0; i < coins.length; i++) {
       var c = coins[i], ck = c.t / c.dur;
@@ -1186,7 +1204,7 @@
           t("START 或点钟提前开波，换金币。", "START or the clock calls early for gold."),
           t("波中点钟，或方向键选中钟按 A：拨钟，敌人慢 3 秒，每波一次。", "In a wave, tap the clock or pick it and press A: rewind slows enemies 3 s, once per wave."),
           t("波中 START 或返回键暂停。", "In a wave START or back pauses."),
-          t("SELECT 倍速（×1/2/3）。", "SELECT speed (×1/2/3)."),
+          t("SELECT 倍速（×1/×2）。", "SELECT speed (×1/×2)."),
           t("第五、十、十五波是 Boss。", "Waves 5, 10, 15 are bosses."),
           t("通关后开无尽：敌人越走越强。", "Clear once for Endless.")
         ]

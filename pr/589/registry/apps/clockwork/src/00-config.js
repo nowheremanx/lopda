@@ -100,8 +100,12 @@ var CLOCK_CONFIG = {
       boss: true, ability: { kind: "disable", every: 8, radius: 48, for: 1.5 },
       spawn: { enemy: "soldier", count: 2, every: 10 }
     },
+    /* boss3: Part F made it a fight, not a wall. At armor 12 gears and swings did nothing and steam
+       a tenth, so it lost ~6% on its whole walk even against the expert. Now 500 raw (x5.0 = 2500),
+       armor 6, half of a splash, a step slower: the balanced camp wears it down at a steady rate and
+       kills it at the last stretch; the expert kills it with room. */
     boss3: {
-      name: { zh: "时针", en: "Hour Hand" }, hp: 4000, speed: 18, bounty: 140, armor: 12, slowResist: 0.6, splashResist: 0.9, art: "boss3", size: 14,
+      name: { zh: "时针", en: "Hour Hand" }, hp: 500, speed: 14, bounty: 140, armor: 6, slowResist: 0.6, splashResist: 0.5, art: "boss3", size: 14,
       boss: true, ability: { kind: "sweep", every: 7, radius: 64, for: 1.2 },
       enrage: { below: 0.5, speed: 1.35 }
     }

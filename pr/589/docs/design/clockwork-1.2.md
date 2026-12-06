@@ -132,3 +132,22 @@ The reference rule is that money runs out with the field 60-70% full. Here the e
 binding limit rather than gold. The balance test now requires the expert's investment to stay at or
 below 70%. The pressure-ratio metric and a human-like sim player, calibrated to the owner's runs, come
 in a later PR.
+
+### The Hour Hand: a fight, not a wall
+
+The owner's run stalled at wave 15. The Hour Hand had armor 12: gears and swings dealt 1 per hit, and
+steam dealt a tenth of its damage. Against every sim camp it lost about 6% of its health on the whole walk,
+then leaked for three lives. It now has armor 6, 500 raw health (x5.0 = 2500), half of a splash hit, and
+speed 14. Its health, in % left every 5 s against the balanced camp:
+
+| Boss | Balanced camp, every 5 s | End |
+|---|---|---|
+| Hour Hand, before | 100 99 99 99 97 96 95 94 | leak |
+| Hour Hand, after | 100 91 80 75 56 42 22 11 1 | kill at 41 s |
+| Gear Colossus (unchanged) | 100 86 80 75 61 47 27 24 22 | leak |
+| Bell Colossus (unchanged) | 100 92 91 87 76 57 41 18 3 | kill |
+
+Killing the Hour Hand gives back the three lives its leak used to cost. Balanced now ends with 5-6 lives,
+expert with 9, and naive still dies at wave 9. A hit that armour or a shield mostly absorbs now shows 挡 /
+"block" with a dull clank, at most once every 0.8 s per enemy. The wave-15 brief says how to beat the boss.
+The speed toggle is now x1 / x2 only (owner: at x3 a wave was over before he could react); a saved 3 loads as 2.
