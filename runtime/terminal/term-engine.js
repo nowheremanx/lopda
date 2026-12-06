@@ -10,8 +10,9 @@
  *   Chunk = {kind:"text", text} | {kind:"lines", lines} | {kind:"json", value}
  *
  * run is lex -> parse -> exec. An empty or all-whitespace line runs nothing and succeeds. A lexer
- * or parser error is reported through term.err.syntax (wrapped from the internal message) and
- * returns 2; it never throws at the UI. Exit codes of the language itself are 0/1/2/126/127/130.
+ * or parser error is reported through term.err.syntax (a term.syntax.<key> translation when one
+ * exists, else the internal message) and returns 2; it never throws at the UI. Exit codes of the
+ * language itself are 0/1/2/126/127/130.
  * Copyright (c) 2026 Haowei Wu. MIT License, see LICENSE.
  */
 (function(){
@@ -48,6 +49,13 @@ function create(opts){
 
   function syntax(io, error){
     var message=error && error.message ? String(error.message) : "syntax error";
+    /* the lexer/parser name the message; the runtime may have a translation, and a fake tr or an
+       older strings table that has no such key leaves the English message in place */
+    if(error && error.key){
+      var key="term.syntax."+String(error.key);
+      var localized=tr(key);
+      if(typeof localized==="string" && localized && localized!==key) message=localized;
+    }
     return writeErr(io, tr("term.err.syntax",{message:message})+"\n").then(function(){
       return {code:2, aborted:false};
     });

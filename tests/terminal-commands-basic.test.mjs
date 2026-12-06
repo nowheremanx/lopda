@@ -113,3 +113,39 @@ test("every registered command's summary key exists in zh and en", () => {
     assert.ok(S.STR.zh[spec.summary].length && S.STR.en[spec.summary].length);
   }
 });
+
+test("help lists the commands sorted by name", async () => {
+  const r = await run("help", []);
+  assert.equal(r.code, 0);
+  const lines = r.out.split("\n").filter(Boolean);
+  assert.equal(lines[0], S.t("term.help.title"), "the header comes first");
+  const rows = lines.slice(1).map((line) => line.split("  ")[0]);
+  assert.deepEqual(rows, names(), "every command, in the registry's sorted order");
+  assert.ok(rows.indexOf("clear") < rows.indexOf("echo"), "clear before echo");
+  assert.ok(rows.indexOf("echo") < rows.indexOf("help"), "echo before help");
+});
+
+test("help <command> shows its name, localized summary and usage", async () => {
+  const spec = R.get("echo");
+  const r = await run("help", ["echo"]);
+  assert.equal(r.code, 0);
+  assert.equal(r.err, "");
+  assert.ok(r.out.includes("echo"), "the name");
+  assert.ok(r.out.includes(S.t(spec.summary)), "the summary");
+  assert.ok(r.out.includes(spec.usage), "the usage line");
+});
+
+test("help with an unknown command is not found and exits 1", async () => {
+  const r = await run("help", ["no-such-command"]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /not found/i);
+  assert.ok(r.err.includes("no-such-command"));
+  assert.equal(r.out, "", "nothing is printed on stdout");
+});
+
+test("help with too many arguments is a usage error", async () => {
+  const r = await run("help", ["echo", "extra"]);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /usage/i);
+  assert.ok(r.err.includes(R.get("help").usage), "the usage line");
+});

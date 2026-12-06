@@ -1266,6 +1266,136 @@ test("terminal M5: LP.appSaves.write refuses unsafe writes without changing byte
   assert.deepEqual(errors, []);
 });
 
+/* ---------- M8: Tab completion, help polish, localized syntax errors ---------- */
+test("terminal M8: Tab completes commands and paths and never runs anything", { skip, timeout: 60000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t);
+  const value = () => page.inputValue("#term-input");
+  const rows = () => page.locator("#term-out .term-line").count();
+  await page.click("#term-input");
+  const before = await rows();
+
+  await page.fill("#term-input", "sy");
+  await page.keyboard.press("Tab");
+  assert.equal(await value(), "system", "one command candidate fills the word");
+  assert.equal(await rows(), before, "Tab did not submit or run the command");
+
+  await page.fill("#term-input", "  sy");
+  await page.keyboard.press("Tab");
+  assert.equal(await value(), "  system", "leading spaces still complete the first word");
+
+  await page.fill("#term-input", "s");
+  const cycle = [];
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("Tab");
+    cycle.push(await value());
+  }
+  assert.deepEqual(cycle.slice(0, 5), ["saves", "sleep", "sort", "stat", "system"], "sorted command candidates");
+  assert.equal(cycle[5], "saves", "the cycle wraps");
+  assert.equal(await rows(), before, "the cycle never ran a command");
+
+  await page.fill("#term-input", "zz");
+  await page.keyboard.press("Tab");
+  assert.equal(await value(), "zz", "no candidate leaves the line alone");
+
+  await page.fill("#term-input", "cat /sys");
+  await page.keyboard.press("Tab");
+  assert.equal(await value(), "cat /system/", "a directory gets its trailing slash");
+  assert.equal(await rows(), before, "path completion does not run cat");
+
+  /* a second Tab, without editing, moves on to the completed directory's first entry */
+  await page.keyboard.press("Tab");
+  assert.equal(await value(), "cat /system/config.json", "the next segment completes");
+  await page.keyboard.press("Tab");
+  assert.equal(await value(), "cat /system/info", "and a further Tab cycles it");
+
+  /* empty and whitespace-only lines have nothing to complete */
+  await page.fill("#term-input", "");
+  await page.keyboard.press("Tab");
+  assert.equal(await value(), "", "empty input is left alone");
+  await page.fill("#term-input", "   ");
+  await page.keyboard.press("Tab");
+  assert.equal(await value(), "   ", "whitespace is left alone");
+
+  /* a trailing space still completes the first entry of the cwd */
+  await page.fill("#term-input", "cat ");
+  await page.keyboard.press("Tab");
+  assert.equal(await value(), "cat apps/", "the first cwd entry fills the empty word");
+
+  /* quoted and option-like words are not completed */
+  await page.fill("#term-input", 'echo "-n');
+  await page.keyboard.press("Tab");
+  assert.equal(await value(), 'echo "-n', "a quoted word is left alone");
+  await page.fill("#term-input", "cat -");
+  await page.keyboard.press("Tab");
+  assert.equal(await value(), "cat -", "an option-like word is left alone");
+
+  await page.fill("#term-input", "cat /system/");
+  const entries = [];
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press("Tab");
+    entries.push((await value()).replace(/^cat \/system\//, ""));
+  }
+  assert.deepEqual(entries.slice(0, 4), ["config.json", "info", "storage", "version"], "sorted path candidates");
+  assert.equal(entries[4], "config.json", "the path cycle wraps");
+
+  await page.fill("#term-input", "cat /nope");
+  await page.keyboard.press("Tab");
+  assert.equal(await value(), "cat /nope", "a failed path leaves the line alone");
+  assert.equal(await rows(), before, "still nothing ran");
+
+  /* a relative path resolves from the session cwd */
+  await runLine(page, "cd /system");
+  await page.click("#term-input");
+  await page.fill("#term-input", "cat ../sy");
+  await page.keyboard.press("Tab");
+  assert.equal(await value(), "cat ../system/", "the relative directory completes");
+  assert.deepEqual(errors, []);
+});
+
+test("terminal M8: sorted help, help <command> and localized syntax errors", { skip, timeout: 60000 }, async (t) => {
+  const { p: page, errors } = await openTerm(t);
+
+  let text = await fresh(page, "help");
+  const lines = await termLines(page);
+  const title = await page.evaluate(() => LP.tr("term.help.title"));
+  const start = lines.indexOf(title);
+  assert.ok(start >= 0, "the help header is on the scrollback");
+  const listed = lines.slice(start + 1).filter(Boolean).map((l) => l.split("  ")[0]);
+  assert.deepEqual(listed, [...listed].sort(), "help is sorted by name: " + JSON.stringify(listed));
+  assert.ok(listed.indexOf("apps") < listed.indexOf("cat"), "apps comes before cat");
+
+  text = await fresh(page, "help saves");
+  const summary = await page.evaluate(() => LP.tr("term.cmd.saves.summary"));
+  assert.ok(text.includes(summary), "help saves shows the localized summary");
+  assert.ok(text.includes("saves list"), "and the usage line");
+
+  text = await fresh(page, "help nope");
+  const notFound = await page.evaluate(() => LP.tr("term.err.notfound", { name: "nope" }));
+  assert.ok(text.includes(notFound), "an unknown command says it was not found");
+
+  /* English first: the same broken line shows the English term.syntax.dquote text */
+  const enDquote = await page.evaluate(() => LP.tr("term.syntax.dquote"));
+  await submit(page, 'echo "unterminated');
+  await page.waitForFunction((s) => document.getElementById("term-out").textContent.includes(s), enDquote, { timeout: 8000 });
+  assert.ok((await lastLine(page)).includes(enDquote), "the English syntax message is shown");
+
+  /* zh: an unterminated double quote shows the Chinese term.syntax.dquote text */
+  await page.evaluate(() => LP.setLang("zh"));
+  await page.waitForFunction(() => document.getElementById("term-title").textContent === LP.tr("term.title"));
+  const dquote = await page.evaluate(() => LP.tr("term.syntax.dquote"));
+  await submit(page, 'echo "unterminated');
+  await page.waitForFunction((s) => document.getElementById("term-out").textContent.includes(s), dquote, { timeout: 8000 });
+  assert.ok((await lastLine(page)).includes(dquote), "the Chinese syntax message is shown");
+
+  await submit(page, "echo recovered-zh");
+  await page.waitForFunction(() => {
+    const l = document.querySelectorAll("#term-out .term-line");
+    return l.length && l[l.length - 1].textContent === "recovered-zh";
+  }, null, { timeout: 8000 });
+  assert.equal(await lastLine(page), "recovered-zh", "the next command still works");
+  assert.deepEqual(errors, []);
+});
+
 /* The 200-entry history cap and the 5,000-line / 1 MiB model cap are code-review concerns:
    filling them in a browser would be slow and prove less than reading the bounds in terminal.js. */
 
@@ -1296,5 +1426,56 @@ test("terminal: Ctrl+C, Escape and Stop end a running sleep 5 and the prompt com
     assert.equal(await page.locator("#v-terminal").isVisible(), true, label + " leaves the terminal usable");
     await echoBack("after-" + label.toLowerCase().replace("+", "-"));
   }
+  assert.deepEqual(errors, []);
+});
+
+test("terminal: hidden from the home screen until Settings -> About -> developer mode, which survives a reload", { skip, timeout: 60000 }, async (t) => {
+  const p = await browser.newPage({ viewport: { width: 375, height: 667 }, locale: "zh-CN" });
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  t.after(() => p.close());
+  const labels = () => p.$$eval("#home .app.builtin .label", (l) => l.map((x) => x.textContent));
+  const home = async () => {
+    await p.waitForFunction(() => window.LP && LP.S.refs.settings && document.querySelectorAll("#home .app.builtin").length > 0);
+    await sleep(300);   /* the settings document is read after the first draw */
+    return labels();
+  };
+  await p.goto(`${base}/runtime/`, { waitUntil: "networkidle" });
+  let tiles = await home();
+  assert.ok(!tiles.includes("终端"), "a new phone has no terminal tile: " + tiles);
+  assert.ok(tiles.includes("卡片盒") && tiles.includes("设置"), "the other built-ins are there");
+
+  /* switch it on in About */
+  await p.locator("#home .app", { hasText: "设置" }).click();
+  await p.click("#set-about-open");
+  await p.waitForSelector("#v-set-about:not([hidden])");
+  assert.equal(await p.locator("#set-dev").textContent(), "关");
+  await p.click("#set-dev");
+  assert.equal(await p.locator("#set-dev").textContent(), "开");
+  assert.equal(await p.locator("#set-dev").getAttribute("aria-pressed"), "true");
+  await p.click("#home-key");
+  tiles = await home();
+  assert.ok(tiles.includes("终端"), "developer mode shows the terminal");
+  /* in its default place: after the store, before the card box */
+  assert.equal(tiles.indexOf("终端"), tiles.indexOf("应用商店") + 1);
+
+  /* kept across a reload; the other settings stay as they were */
+  await p.reload({ waitUntil: "networkidle" });
+  tiles = await home();
+  assert.ok(tiles.includes("终端"), "developer mode is stored");
+  await p.locator("#home .app", { hasText: "终端" }).click();
+  await p.waitForSelector("#v-terminal:not([hidden])");
+  await holdKey(p, "#home-key", 800);
+  await p.waitForSelector("#v-home:not([hidden])");
+
+  /* off again: the tile goes, the order keeps its place */
+  await p.locator("#home .app", { hasText: "设置" }).click();
+  await p.click("#set-about-open");
+  await p.click("#set-dev");
+  assert.equal(await p.locator("#set-dev").textContent(), "关");
+  await p.click("#home-key");
+  tiles = await home();
+  assert.ok(!tiles.includes("终端"), "switched off, the tile is gone");
   assert.deepEqual(errors, []);
 });

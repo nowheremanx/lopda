@@ -1126,3 +1126,30 @@ test("M4: diff | head -n 0 closes early and leaves EPIPE silent", async () => {
   assert.equal(r.out.trim(), "", "head -n 0 shows nothing");
   assert.equal(r.err, "", "an early consumer close is silent, not a file error");
 });
+
+test("a syntax error is localized when term.syntax.<key> exists, and falls back to the English message", async () => {
+  const lexed = plain(ctx.LopdaTermLexer.lex('echo "abc'));
+  assert.equal(lexed.ok, false);
+  const english = lexed.error.message;
+
+  function trLocalized(key, vars) {
+    if (key === "term.err.syntax") return "syntax error: " + ((vars && vars.message) || "");
+    if (key === "term.syntax.dquote") return "LOCALIZED-DQUOTE";
+    return undefined;
+  }
+  function trPlain(key, vars) {
+    if (key === "term.err.syntax") return "syntax error: " + ((vars && vars.message) || "");
+    return undefined;
+  }
+
+  const localized = ctx.LopdaTermEngine.create({ registry: R, session: session, fs: null, sys: null, tr: trLocalized });
+  let r = await execWith(localized, 'echo "abc');
+  assert.deepEqual(r.result, { code: 2, aborted: false }, "a syntax error is still 2");
+  assert.match(r.err, /LOCALIZED-DQUOTE/, "the translated message is printed");
+  assert.equal(r.err.includes(english), false, "the English lexer message is not shown when a translation exists");
+
+  const plainEngine = ctx.LopdaTermEngine.create({ registry: R, session: session, fs: null, sys: null, tr: trPlain });
+  r = await execWith(plainEngine, 'echo "abc');
+  assert.deepEqual(r.result, { code: 2, aborted: false }, "the fallback is still 2");
+  assert.ok(r.err.includes(english), "without term.syntax.dquote the English message is kept: " + JSON.stringify(r.err));
+});

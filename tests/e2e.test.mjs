@@ -141,7 +141,7 @@ test("the add-to-home card is iOS Safari only, remembers dismissal, and boot ask
   }));
   assert.equal(dismissed, true);
   await p.reload({ waitUntil: "networkidle" });
-  await p.waitForFunction(() => window.LopdaPlatform && window.LP && LP.builtins.filter((b) => b.icon).length > 0 && document.querySelectorAll("#home .app.builtin").length === LP.builtins.filter((b) => b.icon).length);
+  await p.waitForFunction(() => window.LopdaPlatform && window.LP && LP.builtins.filter((b) => b.icon && !b.dev).length > 0 && document.querySelectorAll("#home .app.builtin").length === LP.builtins.filter((b) => b.icon && !b.dev).length);
   assert.equal(await p.locator("#home-add-tip").count(), 0);
   assert.deepEqual(await p.evaluate(() => window.__permissionCalls), { camera: 0, motion: 0, notification: 0 });
   await p.locator("#home .app.builtin").last().click();
@@ -160,7 +160,7 @@ test("the add-to-home card is iOS Safari only, remembers dismissal, and boot ask
   }));
   await p.click("#home-key");
   await p.reload({ waitUntil: "networkidle" });
-  await p.waitForFunction(() => window.LopdaPlatform && window.LP && LP.builtins.filter((b) => b.icon).length > 0 && document.querySelectorAll("#home .app.builtin").length === LP.builtins.filter((b) => b.icon).length);
+  await p.waitForFunction(() => window.LopdaPlatform && window.LP && LP.builtins.filter((b) => b.icon && !b.dev).length > 0 && document.querySelectorAll("#home .app.builtin").length === LP.builtins.filter((b) => b.icon && !b.dev).length);
   assert.equal(await p.locator("#home-add-tip").count(), 0, "saving Settings keeps the dismissal");
   assert.deepEqual(await p.evaluate(() => window.__permissionCalls), { camera: 0, motion: 0, notification: 0 });
   assert.deepEqual(errors, []);
@@ -192,7 +192,7 @@ test("the add-to-home card stays hidden in standalone mode and on desktop", { sk
       }
     }, { standalone, displayMode });
     await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
-    await p.waitForFunction(() => window.LopdaPlatform && window.LP && LP.builtins.filter((b) => b.icon).length > 0 && document.querySelectorAll("#home .app.builtin").length === LP.builtins.filter((b) => b.icon).length);
+    await p.waitForFunction(() => window.LopdaPlatform && window.LP && LP.builtins.filter((b) => b.icon && !b.dev).length > 0 && document.querySelectorAll("#home .app.builtin").length === LP.builtins.filter((b) => b.icon && !b.dev).length);
     assert.equal(await p.locator("#home-add-tip").count(), expected ? 1 : 0, userAgent);
   }
 });
@@ -200,7 +200,7 @@ test("the add-to-home card stays hidden in standalone mode and on desktop", { sk
 test("each built-in's fresh-profile first screen has visible content", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await page(t, { locale: "en-US" });
   await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
-  await p.waitForFunction(() => window.LP && LP.builtins.filter((b) => b.icon).length > 0 && document.querySelectorAll("#home .app.builtin").length === LP.builtins.filter((b) => b.icon).length);
+  await p.waitForFunction(() => window.LP && LP.builtins.filter((b) => b.icon && !b.dev).length > 0 && document.querySelectorAll("#home .app.builtin").length === LP.builtins.filter((b) => b.icon && !b.dev).length);
   /* the views in home-screen order (decisions.md section 71: a stored order, not the order the built-ins registered) */
   const ids = await p.evaluate(() => [...document.querySelectorAll("#home .app.builtin .label")]
     .map((l) => LP.builtins.find((b) => b.icon && LP.tr(b.label) === l.textContent).view));
