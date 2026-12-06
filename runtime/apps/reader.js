@@ -251,10 +251,15 @@ function chapterTitle(ch){
    quotes, the underlines), so the box keeps the emoji's length: one box and word joiners, which take no room. A run
    is an emoji when it has a code point past U+1F000 (faces, flags, skin tones) or a joiner or emoji selector; plain
    BMP symbols books use (the copyright sign, stars, notes) stay as the font draws them */
-var EMO_RUN=/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{FE0F}\u{200D}\u{20E3}]+/gu;
+/* A regex the engine may not know: \p{...} and \u{...} need the u flag (Chrome 64+, Extended_Pictographic later). As a literal
+   it is a syntax error there that kills the whole file, so it is built here and an older engine gets the rough fallback
+   (decisions.md section 107). Modern engines get exactly the same regex as the literal. */
+function reOr(src,flags,old,oldFlags){ try{ return new RegExp(src,flags); }catch(e){ return new RegExp(old,oldFlags); } }
+var EMO_RUN=reOr("[\\p{Extended_Pictographic}\\u{1F1E6}-\\u{1F1FF}\\u{1F3FB}-\\u{1F3FF}\\u{FE0F}\\u{200D}\\u{20E3}]+","gu","(?:"+"[\\uD83C-\\uD83E][\\uDC00-\\uDFFF]|[\\u2600-\\u27BF\\uFE0F\\u200D\\u20E3]"+")+","g");
+var EMO_ASTRAL=reOr("[\\u{1F000}-\\u{10FFFF}\\u{FE0F}\\u{200D}\\u{20E3}]","u","[\\uD83C-\\uDBFF\\uFE0F\\u200D\\u20E3]","");
 function boxEmoji(s){
   return s.replace(EMO_RUN,function(run){
-    if(!/[\u{1F000}-\u{10FFFF}\u{FE0F}\u{200D}\u{20E3}]/u.test(run)) return run;
+    if(!EMO_ASTRAL.test(run)) return run;
     return "\u25A1"+new Array(run.length).join("\u2060");
   });
 }

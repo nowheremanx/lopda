@@ -66,4 +66,6 @@ LP.renderHome();
     });
   }
 })();
+/* the boot guard (bootguard.js) stays quiet from here on */
+window.LOPDA_BOOTED=true;
 })();

@@ -3288,3 +3288,30 @@ ENOENT、或存储没开都返回这组默认值。文件仍是只读，拼错�
   `runtime/strings.js`、`core.js`、`sw.js`（1.20.0）。**测试**：lexer/parser/engine/commands-basic/
   strings 单元与 `tests/e2e-terminal.test.mjs`；232 个终端单元测试、25 个 e2e、45 个
   repo/strings/homeorder。
+
+## 107. 旧内核安卓浏览器：启动不再卡在「启动中」（1.20.1）
+
+2026-12-06。一位用荣耀手机的网友打不开：荣耀自带浏览器 9.9.03 和夸克 10.19 都停在「启动中」，左上角时钟一直是
+`--:--`，WiFi 和移动网络都一样，同一 WiFi 的电脑正常。时钟没走说明 `boot.js` 第一步都没跑到，也就是 `core.js`
+没有生效。
+
+- **原因（推测，没有真机验证）**：`core.js` 里有一个正则字面量 `/[\p{Extended_Pictographic}…]/gu`。`\p{…}`
+  要 Chrome 64 以后，`Extended_Pictographic` 还要更晚。正则字面量在解析时就检查，旧引擎遇到它是语法错误，
+  整个 `core.js` 一行都不执行，`window.LP` 不存在，后面所有脚本跟着失败。国内不少安卓浏览器带自己的内核，
+  基于较旧的 Chromium（UC/夸克一系的 UA 长年写着 Chrome/57），这正是会出事的范围。同样的字面量还在
+  `pad-shim.js`（每个应用的 iframe）、`textsel.js`、`notetext.js`、终端、阅读器和宠物里。
+- **修法**：这些正则都改成 `new RegExp(源, 标志)` 放在 try 里，失败就用一个只靠 BMP 和代理对的粗略版本
+  （表情去掉得粗一点，标签和取词只认常见文字，YAML 一律加引号）。新浏览器拿到的正则和原来的字面量逐字
+  相同，行为不变。现在整个运行时能按 ES2015 解析（acorn 检查）。`tests/repo.test.mjs` 守住：运行时和
+  pad-shim 里不许再有带 u / s 标志、后行断言或命名分组的正则字面量。
+- **启动看门狗**：新文件 `runtime/bootguard.js`，在 `<head>` 里最先加载，纯 ES3。它记下 `boot.js` 跑完之前的
+  第一个脚本错误；`DOMContentLoaded` 时（这时所有同步脚本都已执行）若 `boot.js` 没把 `window.LOPDA_BOOTED`
+  设上，就盖一层四色页面，中英两句：「这个浏览器启动不了 Lo-PDA，请换用最新版 Chrome、Edge、Firefox 或
+  Safari」，一个 刷新 / Reload 按钮，一行小字详情（第一个错误、文件和行号、Chrome/版本号），方便网友截图
+  报告。脚本 30 秒还没加载完则说「没有加载完，稍后刷新」，之后真启动了就自己撤掉。这两句不进
+  `strings.js`：要说话的时候 `strings.js` 本身可能就是坏的那个文件。正常启动的浏览器上它什么也不做。
+- **不变**：SPEC、PAD、存储的数据、新浏览器上的一切行为。商店应用自己的代码（lo-game 等）若用了新语法，
+  在旧内核上仍可能打不开，那由各应用的错误面板说明，这次不改。
+- **代码**：`runtime/bootguard.js`（新）、`index.html`、`sw.js`（SHELL + 1.20.1）、`boot.js`、`core.js`、
+  `notetext.js`、`textsel.js`、`apps/{terminal,reader,pet}.js`、`sdk/pad-shim.js`；测试 `tests/repo.test.mjs`。
+

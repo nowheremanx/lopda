@@ -14,8 +14,12 @@ function title(body){ return String(body||"").split("\n")[0].trim(); }
    those: a pictograph that shows as text by default (the copyright, trademark, star and arrow signs) stays unless a variation selector asks for the colour form,
    and so do digits and # in front of a keycap. A ZWJ sequence goes whole; leftover flags, skin tones, tags and selectors go */
 var EMO_ONE="(?:\\p{Extended_Pictographic}\\uFE0F|\\p{Emoji_Presentation}\\uFE0F?)[\\u{1F3FB}-\\u{1F3FF}]?";
-var EMOJI_SEQ=new RegExp(EMO_ONE+"(?:\\u200D(?:"+EMO_ONE+"|\\p{Extended_Pictographic}))*","gu");
-var EMOJI_REST=/[\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}⃣️]/gu;
+/* A regex the engine may not know: \p{...} and \u{...} need the u flag (Chrome 64+, Extended_Pictographic later). As a literal
+   it is a syntax error there that kills the whole file, so it is built here and an older engine gets the rough fallback
+   (decisions.md section 107). Modern engines get exactly the same regex as the literal. */
+function reOr(src,flags,old,oldFlags){ try{ return new RegExp(src,flags); }catch(e){ return new RegExp(old,oldFlags); } }
+var EMOJI_SEQ=reOr(EMO_ONE+"(?:\\u200D(?:"+EMO_ONE+"|\\p{Extended_Pictographic}))*","gu","(?:[\\uD83C-\\uD83E][\\uDC00-\\uDFFF]|[\\u2600-\\u27BF]\\uFE0F)(?:\\u200D(?:[\\uD83C-\\uD83E][\\uDC00-\\uDFFF]|[\\u2600-\\u27BF]\\uFE0F?))*","g");
+var EMOJI_REST=reOr("[\\u{1F1E6}-\\u{1F1FF}\\u{1F3FB}-\\u{1F3FF}\\u{E0020}-\\u{E007F}\\u20E3\\uFE0F]","gu","\\uD83C[\\uDDE6-\\uDDFF\\uDFFB-\\uDFFF]|\\uDB40[\\uDC20-\\uDC7F]|[\\u20E3\\uFE0F]","g");
 function dropEmoji(s){ return String(s==null?"":s).replace(EMOJI_SEQ,"").replace(EMOJI_REST,""); }
 
 /* ---------- the 摘抄 group (owner 2026-10-16): src "reader" or "dict", which LP.notes.append writes on notes it creates;
@@ -65,7 +69,7 @@ function preview(text,lines,chars){
 
 /* ---------- tags: # or ＃ followed by letters, digits or _, at most 20 of them. Read from the body every time, never stored.
    A # right after an ASCII letter, digit, & or / is not a tag: C#, page#anchor, &#39;, a/b#c */
-var TAG=/[#＃]([\p{L}\p{N}\p{M}_]+)/gu, NOT_BEFORE=/[A-Za-z0-9&\/]/, TAG_MAX=20;
+var TAG=reOr("[#＃]([\\p{L}\\p{N}\\p{M}_]+)","gu","[#＃]([A-Za-z0-9_\\u00C0-\\u024F\\u0300-\\u036F\\u0370-\\u03FF\\u0400-\\u04FF\\u3040-\\u30FF\\u3400-\\u9FFF\\uAC00-\\uD7AF]+)","g"), NOT_BEFORE=/[A-Za-z0-9&\/]/, TAG_MAX=20;
 function tags(body){
   var s=String(body||""), out=[], seen={}, m;
   TAG.lastIndex=0;
@@ -191,7 +195,9 @@ function iso(ts){
   return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate())+"T"+pad2(d.getHours())+":"+pad2(d.getMinutes())+":"+pad2(d.getSeconds())+
     (off<0?"-":"+")+pad2(Math.floor(a/60))+":"+pad2(a%60);
 }
-function yamlString(s){ return /^[\p{L}\p{N}_]+$/u.test(s) && !/^(true|false|null|yes|no|on|off|~|\d+(\.\d+)?)$/i.test(s) ? s : JSON.stringify(s); }
+/* an older engine quotes every string, which YAML reads the same */
+var BARE=reOr("^[\\p{L}\\p{N}_]+$","u","[^\\s\\S]","");
+function yamlString(s){ return BARE.test(s) && !/^(true|false|null|yes|no|on|off|~|\d+(\.\d+)?)$/i.test(s) ? s : JSON.stringify(s); }
 /* meta: {created, updated (times), tags [..], pinned, date "2026-10-15", source "app:<id>"}; the last three only when there */
 function frontMatter(meta){
   var lines=["---"];
