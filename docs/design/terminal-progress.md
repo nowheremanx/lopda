@@ -1,7 +1,7 @@
 # Lo-PDA Terminal — project ledger
 
 Spec: `docs/design/terminal.md`.
-Status: **M0-M4 MERGED (1.15.0). M5 = IMPLEMENTED AND REVIEWED (native system/apps/saves; the first native write is app saves only; PR pending owner, 1.16.0). Python is out of the 1.0 roadmap.**
+Status: **M0-M5 MERGED (1.16.0). M8 polish = IMPLEMENTED AND REVIEWED (Tab completion, help polish, localized syntax errors; PR pending owner, 1.20.0). Hidden from the home screen unless Settings -> About -> developer mode is on (owner 2026-12-06, decisions.md §106). No new writes; persisted history stays out unless the owner asks (D10). Python is out of the 1.0 roadmap.**
 M1 is the first implementation module; M2 and later stay blocked until M1 is independently
 reviewed and approved. The two M5 write-gate blockers from the audit are already fixed in §4.4.
 
@@ -85,7 +85,7 @@ Status vocabulary used below:
 | M5 | Native system and saves | see §11 | see §11 | **APPROVED — PR pending owner** (final review: APPROVED, no blockers) |
 | M6 | Python feasibility prototype | tbd | tbd | not in the 1.0 roadmap (D7) |
 | M7 | Python integration | tbd | tbd | not in the 1.0 roadmap (D7) |
-| M8 | Integration and polish | tbd | tbd | blocked on M5 |
+| M8 | Polish | see §12 | see §12 | **APPROVED — PR pending owner** (final review: APPROVED, no blockers) |
 
 **Implemented functionality to date: none.** M0 produced this audit only; M1 is the first
 production change.
@@ -638,6 +638,10 @@ question anymore.
 | 2026-12-05 | M5 start | see §11 | in progress | system/apps/saves; first native write (saves only), version 1.16.0 |
 | 2026-12-05 | M5 review | `ses_dbb8298daffe8dDoXxniF9Obpo` | **APPROVED WITH CHANGES** | plain-object guard, timer flush, path/error hardening; fixed |
 | 2026-12-05 | M5 final review | same session | **APPROVED** | no blockers; 224 terminal tests, 45 repo/strings/homeorder |
+| 2026-12-05 | M5 merge | [PR #583](https://github.com/nowheremanx/lopda/pull/583) | **MERGED** | squash `d81b9ee6`; runtime 1.16.0 |
+| 2026-12-05 | M8 start | see §12 | in progress | autocomplete, help, localized syntax; version 1.20.0 |
+| 2026-12-05 | M8 review | `ses_dbb49b811ffeKvjqwejGk31GaN` | **APPROVED WITH CHANGES** | Tab descent/empty prompt; fixed |
+| 2026-12-05 | M8 final review | same session | **APPROVED** | no blockers; 232 unit + 25 e2e terminal tests, 45 repo/strings/homeorder |
 
 ## 7. M1 — Terminal shell UI (PLANNED)
 
@@ -1377,3 +1381,91 @@ Verdict: **APPROVED; no blockers.**
 | 4 | nit | JSON paths could touch array meta-properties (`items.length`) or prototype keys. | **Fixed:** arrays accept numeric indices only; `__proto__`/`prototype`/`constructor` refused; tests added. |
 | 5 | nit | No assertion that schema/app survive commit or that `S.kv` stays old after a failed write. | **Added** to the e2e/unit suites. |
 | 6 | nit | Unused `term.err.system` string. | **Removed** from strings and tests. |
+
+## 12. M8 — Polish (IN PROGRESS)
+
+Branch `terminal/m8`, from main `d81b9ee6` (runtime 1.16.0), merged with main at 1.19.0 (Card Box took 1.17.0-1.19.0 and §§103-105). Version: **1.20.0**.
+The owner chose the non-Python M8 slice: Tab completion, help polish and localized syntax errors.
+No new commands, no new data writes, no persisted history (D10), no Python.
+
+### 12.1 Exact file ownership
+
+- Implementer A: `runtime/terminal/term-lexer.js`, `term-parser.js`, `term-engine.js` — error keys and
+  localization.
+- Implementer B: `runtime/terminal/term-commands-basic.js`, `runtime/apps/terminal.js` — sorted help,
+  `help <command>`, Tab completion.
+- Coordinator: `runtime/strings.js`, this ledger, `docs/decisions.md`, `CLAUDE.md`, version 1.20.0.
+- Test Engineer: `tests/terminal-lexer.test.mjs`, `terminal-parser.test.mjs`, `terminal-engine.test.mjs`,
+  `terminal-commands-basic.test.mjs`, `terminal-strings.test.mjs`, `e2e-terminal.test.mjs`.
+
+### 12.2 Frozen behavior
+
+**Tab completion (terminal.js only).** With the input focused, Tab replaces the word before the caret:
+
+- first word (no whitespace before it): command names from the live registry, sorted;
+- any later word: VFS paths in the session cwd (directories get a trailing `/`); the part before the
+  last `/` is resolved through `ctx.fs.resolve`, the directory stat/list, the basename prefix filters;
+- one candidate fills it; several candidates cycle in sorted order on repeated Tab; no candidate
+  leaves the line alone. Tab never submits, never writes, and never runs a command. Any other key,
+  submit or history navigation resets the cycle.
+- It is a hardware-keyboard affordance (Bluetooth keyboards); the phone's chin pad and software
+  keyboard get no new key. Quoted words and words starting with `-` are not completed in v1.
+
+**Help.** `help` lists every registered command, sorted by name, one `name  summary` line.
+`help <command>` prints that command's name, localized summary and usage (the same shape as `man`),
+and an unknown name is `term.err.notfound` + 1. `man` is unchanged.
+
+**Localized syntax errors.** Lexer/parser errors carry a `key` in addition to the existing
+`code`/`message`/`at`: `newline`, `squote`, `dquote`, `escape`, `empty`, `redirect`,
+`redirectpipe`, `separator`. `term-engine.js` asks for `term.syntax.<key>`; when the runtime has a
+translation it uses it, otherwise it falls back to the English `message`, so old tests and fakes
+still pass. `term.err.syntax` keeps its `{message}` shape and exit 2. The position is unchanged in
+this slice.
+
+### 12.3 Acceptance
+
+- Tab: `sy<Tab>` → `system`; `s<Tab>` cycles saves/sleep/sort/stat/system; `cat /sys<Tab>` →
+  `cat /system/`; `cat /system/<Tab>` cycles config.json/info/storage/version; a failed path leaves
+  the line alone; Tab never runs anything.
+- Help: sorted output; `help saves` shows summary + usage; unknown `help nope` is 1.
+- Syntax: an unterminated quote in zh shows the Chinese message; in en it still shows the English
+  one; fakes without the new keys keep the old message; exit 2 and the next command works.
+- No new files, no writes, no Python, no persisted history; 331×359 and M1-M5 regressions;
+  `RUNTIME_VERSION` = `sw.js` VERSION = 1.20.0.
+
+### 12.4 M8 implementation evidence (Coordinator-verified, 2026-12-05)
+
+- Implementer A `ses_dbbe5ecc3ffegOF1vvoEJxVTiY` (lexer/parser/engine error keys);
+  Implementer B `ses_dbb9630b6ffe48Vpm5sORS63Yv` (help + Tab);
+  Test Engineer `ses_dbcbd7560ffeBF1A9dBfN8aCXS`; reviewer `ses_dbb49b811ffeKvjqwejGk31GaN`.
+- `runtime/terminal/term-lexer.js`, `term-parser.js`: every syntax error also carries a `key`
+  (`newline`, `squote`, `dquote`, `escape`, `empty`, `redirect`, `redirectpipe`, `separator`).
+- `term-engine.js`: uses `term.syntax.<key>` when the runtime translates it, otherwise the English
+  `message`; `term.err.syntax` keeps `{message}` and exit 2.
+- `term-commands-basic.js`: `help` sorted; `help <command>` shows name/summary/usage; unknown is 1;
+  too many args is 2.
+- `apps/terminal.js`: Tab completes the first word from the live registry and later words from the
+  VFS cwd; one fills, several cycle and wrap; a second Tab after a unique directory descends;
+  empty/whitespace prompts do nothing; quoted/`-` words and failed paths are untouched; Tab never
+  submits or runs anything. No persisted history (D10).
+- Integration: strings zh/en (8 syntax keys), version **1.20.0**; no new files, no writes, no Python.
+- `node --test tests/terminal-*.test.mjs` -> **232 pass**; `tests/e2e-terminal.test.mjs` -> **25 pass**;
+  `repo/strings/homeorder` -> **45 pass**.
+- Review fixes: a single-item completion now recomputes at the new caret (directory descent instead
+  of stopping); Tab on an empty/whitespace prompt no longer inserts a command. Tests pin descent,
+  empty/whitespace, trailing-space path, quoted/`-` no-op, `../` from cwd and the English syntax
+  fallback before zh.
+
+### 12.5 M8 review findings and dispositions
+
+Verdict: **APPROVED; no blockers.**
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| 1 | minor | A second Tab after a unique directory completion did not descend. | **Fixed:** single-item completions fall through and recompute; e2e covers `/sys<Tab><Tab>`. |
+| 2 | minor | Tab on an empty prompt inserted the first command. | **Fixed:** empty/whitespace prompts do nothing; `cat ` still completes the cwd. |
+| 3 | minor | A command after `|`/`;`/`&&` completes as a path. | Accepted by the frozen §12.2 rule; no change. |
+| 4 | minor | Escaped spaces split the completion word. | Accepted conservative behavior; quoted contexts are skipped, not corrupted. |
+| 5 | minor | Double-Tab during an async path lookup restarts the query. | Accepted; only very fast repeats, no corruption. |
+| 6 | minor | Some Tab/help/syntax paths lacked explicit e2e assertions. | **Added:** descent, empty/whitespace, trailing-space path, quoted/`-`, `../`, English fallback. |
+| 7 | process | Ledger still said IN PROGRESS; decisions section missing. | Closed in this evidence and `docs/decisions.md` §106. |

@@ -45,6 +45,8 @@ function renderSettings(){
   /* the runtime's and the built-ins' clicks and prompts: off on its own, apps and games unchanged */
   $("set-ui").textContent=tr(SND.uiOn?"set.on":"set.off");
   $("set-ui").setAttribute("aria-pressed",SND.uiOn?"true":"false");
+  $("set-dev").textContent=tr(S.devMode?"set.on":"set.off");
+  $("set-dev").setAttribute("aria-pressed",S.devMode?"true":"false");
   $("set-version").textContent=tr("set.version",{v:RUNTIME_VERSION});
   Array.prototype.forEach.call(document.querySelectorAll("[data-lang]"),function(b){
     var on=b.getAttribute("data-lang")===I18N.lang; b.className=on?"btn":"btn ghost"; b.setAttribute("aria-checked",on?"true":"false");
@@ -924,6 +926,7 @@ function saveSettings(){
   if(S.db){
     var data={sound:SND.vol>0, volume:SND.vol, ui:SND.uiOn, lang:I18N.lang};
     if(S.homeTipDismissed) data.homeTipDismissed=true;
+    if(S.devMode) data.dev=true;
     put(S.refs.settings,data);
   }
 }
@@ -935,6 +938,9 @@ $("set-vol-down").onclick=function(){ if(SND.vol>0) setVol(SND.vol-1); };
 $("set-vol-up").onclick=function(){ if(SND.vol<LP.VOL_MAX) setVol(SND.vol+1); };
 /* turning the clicks off is itself silent, like a real volume control; turning them back on gives the click */
 $("set-ui").onclick=function(){ SND.uiOn=!SND.uiOn; LP.applyLevel(); saveSettings(); sfx("tap"); };
+/* developer mode: the experimental built-ins (the terminal) get their home tiles; nothing else changes
+   (decisions.md section 106). Switching it off hides the tiles and keeps every program's data. */
+$("set-dev").onclick=function(){ S.devMode=!S.devMode; saveSettings(); sfx("tap"); };
 
 /* ---------- the whole-device backup and restore (decisions.md section 24) ----------
    Backup: dump both databases, pack them (backup.js), show the size, save the zip from the tap on 保存.
@@ -1189,8 +1195,8 @@ LP.builtin({id:"set-share", view:"set-share",
   enter:function(){ openShare(); }
 });
 LP.builtin({id:"set-about", view:"set-about",
-  enter:function(){ $("set-version").textContent=tr("set.version",{v:RUNTIME_VERSION}); },
-  lang:function(){ $("set-version").textContent=tr("set.version",{v:RUNTIME_VERSION}); }
+  enter:function(){ renderSettings(); },
+  lang:function(){ renderSettings(); }
 });
 LP.builtin({id:"settings", label:"app.settings", icon:"settings", view:"settings",
   open:function(){ openSettings(); },

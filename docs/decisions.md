@@ -3258,3 +3258,33 @@ ENOENT、或存储没开都返回这组默认值。文件仍是只读，拼错�
   删光了又会出现。它的「重新导入」用自带的那份，不用找文件。
 - **网站**：同一个文件就在 `runtime/samples/` 下，README 两种语言都链到它，用来演示"从电脑导出、导进手机"。
 - **不变**：导入、存储、排程、备份都不变；书架上已经有卡片盒时不提示示例。
+
+## 106. 终端 M8：补全、帮助与本地化语法错误（1.20.0）
+
+2026-12-05。业主选 M8 的非 Python 部分；不加命令、不加写入、不做持久历史（D10），也不做 Python。
+
+- **Tab 补全**：`runtime/apps/terminal.js`。硬件键盘（蓝牙键盘）在输入框里按 Tab：第一个词从
+  当前 registry 的命令名里补，排序；后面的词按 cwd 补 VFS 路径，目录补成带 `/`。一个候选直接填入；
+  多个按排序循环，再按 Tab 会绕回；单个目录补全后再按 Tab 会进入目录继续补；空行/只有空格时
+  Tab 什么都不做；引号里的词、以 `-` 开头的词、找不到的路径都不动。Tab 只改输入行，不执行、
+  不提交；其他键、回车、上下历史、进入/离开都会清掉循环状态。插入的补全保留光标后的文字和光标位置。
+  手机上不新增按键：这是蓝牙键盘功能，软键盘和下巴键不变。
+- **帮助**：`term-commands-basic.js`。`help` 按名字排序列出全部命令和一句话说明；`help <命令>`
+  显示名字、当前语言的说明和用法（和 `man` 同形）；不存在的名字给 `term.err.notfound`，返回 1；
+  多于一个参数是用例错误，返回 2。`man` 不变。
+- **本地化语法错误**：`term-lexer.js`/`term-parser.js` 的每个错误在原来的 `code`/`message`/`at`
+  之外加一个 `key`：`newline`、`squote`、`dquote`、`escape`、`empty`、`redirect`、`redirectpipe`、
+  `separator`。`term-engine.js` 只在运行时确实有 `term.syntax.<key>` 翻译时用它，否则保留英文
+  `message`；`term.err.syntax` 仍是 `{message}`，退出码 2。这样旧测试和只认英文的 fake 仍然可用，
+  中文界面能看到中文原因。位置显示不在这一版改。
+- **默认隐藏，开发者模式才出现**（业主 2026-12-06）：终端是实验性的，普通玩家的桌面上不该多一个
+  要决定的东西。内置程序可以带 `dev:true`；`core.js` 的 `homeBuiltins` 只在 `S.devMode` 为真时画它的
+  图标。开关在 设置 → 关于 → 开发者模式（`data/users/local/settings` 的 `dev:true`，关掉时不写这个键），
+  默认关。隐藏时它在首页顺序里的位置照留（homeorder.js 本来就保留每个内置程序的键），打开后回到
+  原位（应用商店后面）。关掉不删任何数据；`?app=terminal` 链接仍能直接打开它，给开发者和测试用。
+- **为什么**：补全让蓝牙键盘下的长命令和路径可用，帮助让 30 多条命令可发现，语法错误不再在中文
+  界面里夹一句英文。三者都不碰数据，风险只在 UI。
+- **代码**：`runtime/apps/terminal.js`、`runtime/terminal/term-{lexer,parser,engine,commands-basic}.js`；
+  `runtime/strings.js`、`core.js`、`sw.js`（1.20.0）。**测试**：lexer/parser/engine/commands-basic/
+  strings 单元与 `tests/e2e-terminal.test.mjs`；232 个终端单元测试、25 个 e2e、45 个
+  repo/strings/homeorder。

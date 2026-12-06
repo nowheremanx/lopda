@@ -15,6 +15,7 @@ var S = {
   apps:[], notes:[],
   revealApp:null,         // the app an install/update should scroll into view on the next home render
   homeTipDismissed:null,
+  devMode:false,          // Settings -> About -> 开发者模式: shows the experimental built-ins (dev:true) on the home screen
   kv:{},                  // appId -> {key:value}
   running:null, editing:null,
   registry:null           // last fetched registry/index.json
@@ -23,6 +24,8 @@ var S = {
 /* The shared object. Built-ins register with LP.builtin({...}); hooks are optional:
      id, label (string key), icon (key in ICONS, or a function returning 16 such rows), open(), tag() -> text under the icon,
      view, enter(), leave(), keepPad   the view it owns: called by show()
+     dev                               experimental: its tile shows only in developer mode (decisions.md section 106);
+                                       its place in the home order is kept while hidden
      lang()                            redraw after the language changes
      padLayout()                       the chin pad appeared or went away
      ready(), nostore(), pause(), resume()   storage opened / failed, page hidden / shown (boot.js)
@@ -304,7 +307,7 @@ document.addEventListener("visibilitychange",function(){
 });
 
 /* ---------- sound: tiny chip sounds through Web Audio (the named sounds themselves are in chip.js) ---------- */
-var RUNTIME_VERSION="1.19.0";   /* keep in step with VERSION in sw.js */
+var RUNTIME_VERSION="1.20.0";   /* keep in step with VERSION in sw.js */
 /* One volume, five steps, 0 is off (decisions.md section 10). It sets the master gain and nothing else does.
    Under the master: `ui` for the runtime's own clicks and the built-ins' prompts, held at a fraction so they stay as
    quiet as they always were (step 2 gives them 0.11, their level before 0.12.0), and `app` for apps, music and the
@@ -582,7 +585,9 @@ function dismissAddHomeTip(){
    have been read, so a slow read never stores half a home screen. */
 var HO=window.LopdaHomeOrder;
 var H={stored:null, loaded:false, appsKnown:false, restoring:false, newer:false};
-function homeBuiltins(){ return LP.builtins.filter(function(b){ return b.icon; }); }
+/* an experimental built-in (dev:true) has no tile until developer mode is on; its key stays in the stored order
+   (homeorder.js keeps every built-in key), so switching it on brings the tile back where it was */
+function homeBuiltins(){ return LP.builtins.filter(function(b){ return b.icon && (!b.dev || S.devMode); }); }
 function homeArrange(){
   return HO.arrange(H.stored, homeBuiltins().map(function(b){ return b.id; }), S.apps, H.appsKnown);
 }

@@ -55,7 +55,7 @@ var T={
   built:false, engine:null, registry:null, session:null, fs:null,
   busy:false, token:0, composing:false, nostoreShown:false,
   lines:[], bytes:0, queue:[], partial:"", dom:[], raf:0,
-  hist:[], hpos:-1, draft:""
+  hist:[], hpos:-1, draft:"", comp:null, compSeq:0
 };
 
 function el(id){ return document.getElementById(id); }
@@ -109,6 +109,7 @@ function bind(){
     input.addEventListener("input",function(){
       /* editing a recalled line makes it the new draft: Up from here saves what is on screen */
       if(T.hpos!==-1){ T.hpos=-1; T.draft=input.value; }
+      resetComp();
     });
     input.addEventListener("compositionstart",function(){ T.composing=true; });
     input.addEventListener("compositionend",function(){ T.composing=false; });
@@ -321,6 +322,7 @@ function runLine(line){
 }
 function submitLine(){
   if(T.busy) return;
+  resetComp();
   var input=el("term-input");
   if(!input) return;
   var line=input.value;
@@ -342,6 +344,7 @@ function caretEnd(){
   try{ input.setSelectionRange(input.value.length,input.value.length); }catch(e){}
 }
 function histPrev(){
+  resetComp();
   if(!T.hist.length) return;
   if(T.hpos===-1){
     T.draft=el("term-input") ? el("term-input").value : "";
@@ -354,6 +357,7 @@ function histPrev(){
   caretEnd();
 }
 function histNext(){
+  resetComp();
   if(T.hpos===-1) return;
   var input=el("term-input");
   if(!input) return;
@@ -370,15 +374,131 @@ function histNext(){
 function moveCaret(d){
   var input=el("term-input");
   if(!input || document.activeElement!==input) return;
+  resetComp();
   var p=input.selectionStart;
   if(typeof p!=="number") p=input.value.length;
   p=Math.max(0,Math.min(input.value.length,p+d));
   try{ input.setSelectionRange(p,p); }catch(e){}
 }
 
+/* ---------- Tab completion: hardware keyboards only, one word at a time ---------- */
+function resetComp(){
+  T.comp=null;
+  T.compSeq++;
+}
+function insideQuote(text){
+  var q="", esc=false, i, c;
+  for(i=0;i<text.length;i++){
+    c=text.charAt(i);
+    if(q==="'"){ if(c==="'") q=""; continue; }
+    if(esc){ esc=false; continue; }
+    if(c==="\\"){ esc=true; continue; }
+    if(c==="'"){ if(!q) q="'"; continue; }
+    if(c==='"'){ if(q==='"') q=""; else if(!q) q='"'; }
+  }
+  return q!=="";
+}
+function wordBefore(value, pos){
+  var i=pos;
+  while(i>0 && !/\s/.test(value.charAt(i-1))) i--;
+  return {start:i, text:value.slice(i,pos)};
+}
+function commandCandidates(prefix){
+  if(!T.registry || typeof T.registry.names!=="function") return [];
+  var names=T.registry.names(), out=[], i;
+  for(i=0;i<names.length;i++){
+    if(String(names[i]).indexOf(prefix)===0) out.push(String(names[i]));
+  }
+  out.sort();
+  return out;
+}
+function pathCandidates(word){
+  if(!T.fs || typeof T.fs.resolve!=="function" || typeof T.fs.stat!=="function" || typeof T.fs.list!=="function")
+    return Promise.resolve([]);
+  var slash=word.lastIndexOf("/"), dirPart, base;
+  if(slash<0){ dirPart="."; base=word; }
+  else if(slash===0){ dirPart="/"; base=word.slice(1); }
+  else { dirPart=word.slice(0,slash); base=word.slice(slash+1); }
+  var r;
+  try{ r=T.fs.resolve((T.session && T.session.cwd) || "/", dirPart); }
+  catch(e){ return Promise.resolve([]); }
+  if(!r || r.ok!==true || !r.path) return Promise.resolve([]);
+  var prefix=slash<0 ? "" : word.slice(0,slash+1);
+  return Promise.resolve().then(function(){ return T.fs.stat(r.path); }).then(function(entry){
+    if(!entry || entry.type!=="dir") return [];
+    return Promise.resolve().then(function(){ return T.fs.list(r.path); });
+  }).then(function(entries){
+    var out=[], i, entry, name;
+    entries=entries || [];
+    for(i=0;i<entries.length;i++){
+      entry=entries[i];
+      name=entry && entry.name!=null ? String(entry.name) : String(entry==null ? "" : entry);
+      if(!name || name.indexOf(base)!==0) continue;
+      out.push(prefix+name+(entry && entry.type==="dir" ? "/" : ""));
+    }
+    out.sort();
+    return out;
+  }, function(){ return []; });
+}
+function applyComp(input, comp, candidate){
+  var value=comp.base+candidate+comp.suffix;
+  var caret=comp.base.length+candidate.length;
+  input.value=value;
+  try{ input.setSelectionRange(caret,caret); }catch(e){}
+  comp.expected=value;
+  comp.caret=caret;
+}
+function startComp(input, value, pos, start, items, candidate){
+  var comp={base:value.slice(0,start), suffix:value.slice(pos), items:items, index:0,
+    expected:value, caret:pos};
+  T.comp=comp;
+  applyComp(input, comp, candidate);
+}
+function completeInput(){
+  var input=el("term-input");
+  if(!input || document.activeElement!==input) return;
+  var value=input.value;
+  var pos=input.selectionStart;
+  if(typeof pos!=="number") pos=value.length;
+  if(pos<0) pos=0;
+  if(pos>value.length) pos=value.length;
+  /* an empty or whitespace-only prompt has no word to complete */
+  if(!/\S/.test(value)) return;
+  var comp=T.comp;
+  /* repeated Tab on the line the last completion left cycles a real list; a single item falls
+     through so a unique directory can be entered and then listed by the next Tab */
+  if(comp && value===comp.expected && pos===comp.caret && comp.items.length>1){
+    comp.index=(comp.index+1)%comp.items.length;
+    applyComp(input, comp, comp.items[comp.index]);
+    return;
+  }
+  T.comp=null;
+  var seq=++T.compSeq;
+  var w=wordBefore(value, pos), word=w.text;
+  if(word.charAt(0)==="-") return;
+  if(word.indexOf('"')>=0 || word.indexOf("'")>=0) return;
+  if(insideQuote(value.slice(0,pos))) return;
+  if(!/\S/.test(value.slice(0, w.start))){
+    var items=commandCandidates(word);
+    if(!items.length) return;
+    startComp(input, value, pos, w.start, items, items[0]);
+    return;
+  }
+  pathCandidates(word).then(function(items){
+    if(seq!==T.compSeq || !items.length) return;
+    if(input.value!==value) return;
+    var at=input.selectionStart;
+    if(typeof at!=="number") at=input.value.length;
+    if(at!==pos) return;
+    startComp(input, value, pos, w.start, items, items[0]);
+  });
+}
+
 /* ---------- the keyboard inside the input ---------- */
 function onKey(e){
   if(e.isComposing || e.keyCode===229) return;
+  if(e.key==="Tab"){ e.preventDefault(); completeInput(); return; }
+  resetComp();
   if(e.key==="Enter"){ e.preventDefault(); submitLine(); return; }
   if(e.key==="ArrowUp"){ e.preventDefault(); histPrev(); return; }
   if(e.key==="ArrowDown"){ e.preventDefault(); histNext(); return; }
@@ -403,7 +523,7 @@ function pad(b,down){
   }
   if(b==="b"){
     if(T.busy) abortRun("pad");
-    else if(input){ input.value=""; T.hpos=-1; T.draft=""; }
+    else if(input){ input.value=""; T.hpos=-1; T.draft=""; resetComp(); }
     return true;
   }
   if(b==="start"){
@@ -480,6 +600,7 @@ function enter(){
   var input=el("term-input");
   if(input) input.value="";
   T.hpos=-1; T.draft=""; T.composing=false;
+  resetComp();
   applyLang();
   clearOut();
   welcome();
@@ -489,6 +610,7 @@ function enter(){
 function leave(){
   T.token++;
   T.composing=false;
+  resetComp();
   if(T.engine){ try{ T.engine.abort("leave"); }catch(e){} }
   setBusy(false);
   if(T.built){
@@ -521,6 +643,7 @@ function open(){
 }
 
 LP.builtin({id:"terminal", label:"app.terminal", icon:function(){ return ICON; }, view:"terminal", keepPad:true,
+  dev:true,   /* experimental: on the home screen only in developer mode (decisions.md section 106) */
   open:open,
   enter:enter,
   leave:leave,
