@@ -58,7 +58,11 @@ LP.softkeys = function(container,keys){
 };
 
 /* ---------- small utils ---------- */
-var EMOJI=/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{FE0F}\u{200D}\u{20E3}]/gu;
+/* A regex the engine may not know: \p{...} and \u{...} need the u flag (Chrome 64+, Extended_Pictographic later). As a literal
+   it is a syntax error there that kills the whole file, so it is built here and an older engine gets the rough fallback
+   (decisions.md section 107). Modern engines get exactly the same regex as the literal. */
+function reOr(src,flags,old,oldFlags){ try{ return new RegExp(src,flags); }catch(e){ return new RegExp(old,oldFlags); } }
+var EMOJI=reOr("[\\p{Extended_Pictographic}\\u{1F1E6}-\\u{1F1FF}\\u{1F3FB}-\\u{1F3FF}\\u{FE0F}\\u{200D}\\u{20E3}]","gu","[\\uD83C-\\uD83E][\\uDC00-\\uDFFF]|[\\u2600-\\u27BF\\uFE0F\\u200D\\u20E3]","g");
 function noEmoji(v){ return String(v==null?"":v).replace(EMOJI,"").trim(); }
 function glyphOf(a){ return noEmoji(a.glyph) || Array.from(noEmoji(a.name))[0] || "?"; }
 /* store snapshots may hand back shared objects: always work on a private copy */
@@ -307,7 +311,7 @@ document.addEventListener("visibilitychange",function(){
 });
 
 /* ---------- sound: tiny chip sounds through Web Audio (the named sounds themselves are in chip.js) ---------- */
-var RUNTIME_VERSION="1.20.0";   /* keep in step with VERSION in sw.js */
+var RUNTIME_VERSION="1.20.1";   /* keep in step with VERSION in sw.js */
 /* One volume, five steps, 0 is off (decisions.md section 10). It sets the master gain and nothing else does.
    Under the master: `ui` for the runtime's own clicks and the built-ins' prompts, held at a fraction so they stay as
    quiet as they always were (step 2 gives them 0.11, their level before 0.12.0), and `app` for apps, music and the

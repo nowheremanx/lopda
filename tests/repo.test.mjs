@@ -134,6 +134,24 @@ test("runtime code stays ES5-style: no let, const, arrow functions or classes", 
   }
 });
 
+/* Some Android browsers run an old Chromium of their own (decisions.md section 107). A regex literal the engine does not know
+   is a syntax error that stops the whole file, and in core.js that left the screen on 启动中 for good. So the runtime builds
+   any regex with the u or s flag, lookbehind or named groups through new RegExp in a try, with a fallback. */
+test("runtime scripts have no regex literal an older engine cannot parse", () => {
+  for (const f of [...RUNTIME_JS, "sdk/pad-shim.js"]) {
+    const code = read(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""');
+    assert.doesNotMatch(code, /\/(?:[^\/\\\n]|\\.)+\/[gimy]*[su][gimsuy]*(?![\w$])/, f + ": a regex literal with the u or s flag");
+    assert.doesNotMatch(code, /\/(?:[^\/\\\n]|\\.)*\(\?<(?:[=!]|[A-Za-z])(?:[^\/\\\n]|\\.)*\//, f + ": a regex literal with lookbehind or a named group");
+  }
+});
+
+test("the boot guard is the first script the page loads, and boot.js clears it", () => {
+  const html = read("runtime/index.html");
+  assert.ok(html.indexOf('<script src="bootguard.js"></script>') > 0 && html.indexOf('<script src="bootguard.js"></script>') < html.indexOf("<script", html.indexOf("</head>")), "bootguard.js loads in <head>, before every other script");
+  assert.equal(html.match(/<script/g).length - html.match(/<script src=/g).length, 0, "no inline scripts");
+  assert.match(read("runtime/boot.js"), /window\.LOPDA_BOOTED=true;\n\}\)\(\);\s*$/, "boot.js sets LOPDA_BOOTED as its last step");
+});
+
 /* ◀ ▶ are text arrows on the device's buttons and ♯ ♭ are musical symbols in the volume
    slider comments; Unicode counts them as pictographic, so they are let through here */
 test("no emoji in the runtime or sdk", () => {

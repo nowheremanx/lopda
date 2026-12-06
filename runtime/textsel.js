@@ -25,7 +25,13 @@
 "use strict";
 var UNITS=["word","sent","para"], LONG_MS=450, EDGE_PX=20, EDGE_MS=120;
 /* a word for the cursor: one CJK character, or a run of letters and digits with inner apostrophes and hyphens */
-var TOK=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]|(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}])[\p{L}\p{N}])+(?:['’\-](?:(?![\p{Script=Han}])[\p{L}\p{N}])+)*/gu;
+/* A regex the engine may not know: \p{...} and \u{...} need the u flag (Chrome 64+, Extended_Pictographic later). As a literal
+   it is a syntax error there that kills the whole file, so it is built here and an older engine gets the rough fallback
+   (decisions.md section 107). Modern engines get exactly the same regex as the literal. */
+function reOr(src,flags,old,oldFlags){ try{ return new RegExp(src,flags); }catch(e){ return new RegExp(old,oldFlags); } }
+var CJK="[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}]";
+var TOK=reOr(CJK+"|(?:(?!"+CJK+")[\\p{L}\\p{N}])+(?:['’\\-](?:(?![\\p{Script=Han}])[\\p{L}\\p{N}])+)*","gu",
+  "[\\u3040-\\u30FF\\u3400-\\u9FFF\\uF900-\\uFAFF\\uAC00-\\uD7AF]|[A-Za-z0-9\\u00C0-\\u024F\\u0370-\\u03FF\\u0400-\\u04FF]+(?:['’\\-][A-Za-z0-9\\u00C0-\\u024F\\u0370-\\u03FF\\u0400-\\u04FF]+)*","g");
 /* where a sentence ends: CJK and Latin stops, then any closing quotes or brackets after them. An abbreviation
    ("Mr. Smith") ends a sentence too: nothing here knows abbreviations */
 var STOP=/[。！？!?…]/, CLOSE=/[」』”’"')）\]】》]/;

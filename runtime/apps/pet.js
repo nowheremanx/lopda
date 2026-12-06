@@ -80,7 +80,11 @@ function useSpotAt(kind,fallback){
 var WALK_MS_PER_PX=30, AWAKE_TICKS=240;                 /* 2 minutes of the 500 ms room tick */
 /* the small puff of an angry wake: drawn beside the head for the 1.5 s of the grumble */
 var PUFF=[".mm..","mppm.",".mm.."];
-var NAME_EMOJI=/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{FE0F}\u{200D}\u{20E3}]/gu;
+/* A regex the engine may not know: \p{...} and \u{...} need the u flag (Chrome 64+, Extended_Pictographic later). As a literal
+   it is a syntax error there that kills the whole file, so it is built here and an older engine gets the rough fallback
+   (decisions.md section 107). Modern engines get exactly the same regex as the literal. */
+function reOr(src,flags,old,oldFlags){ try{ return new RegExp(src,flags); }catch(e){ return new RegExp(old,oldFlags); } }
+var NAME_EMOJI=reOr("[\\p{Extended_Pictographic}\\u{1F1E6}-\\u{1F1FF}\\u{1F3FB}-\\u{1F3FF}\\u{FE0F}\\u{200D}\\u{20E3}]","gu","[\\uD83C-\\uD83E][\\uDC00-\\uDFFF]|[\\u2600-\\u27BF\\uFE0F\\u200D\\u20E3]","g");
 
 var P={
   save:null, loaded:false, nostore:false, writeFailed:false, retryTimer:0, caughtAt:0, aLabel:null, readTried:false, readFailed:false, inView:false,
