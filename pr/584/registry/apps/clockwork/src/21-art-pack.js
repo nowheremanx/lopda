@@ -141,24 +141,43 @@ var CLOCK_ART = (function () {
     disc(b, cx, cy, 1, 0);
     put(b, cx, cy, 3);
   }
+  function drawTowerGear(b, cx, cy, r, phase) {
+    /* Six broad square teeth stay legible at handheld scale; the face is brighter than its mount. */
+    for (var i = 0; i < 6; i++) {
+      var a = phase + i * Math.PI / 3, ca = Math.cos(a), sa = Math.sin(a);
+      for (var depth = 0; depth < 2; depth++) for (var side = -1; side <= 1; side++) {
+        put(b, cx + ca * (r + depth) - sa * side, cy + sa * (r + depth) + ca * side, 0);
+      }
+    }
+    disc(b, cx, cy, r, 0);
+    disc(b, cx, cy, r - 1, 2);
+    disc(b, cx, cy, Math.max(1, r - 3), 2);
+    disc(b, cx, cy, 2, 1);
+    for (i = 0; i < 4; i++) {
+      a = phase + i * Math.PI / 2;
+      line(b, cx + Math.cos(a) * 1.5, cy + Math.sin(a) * 1.5,
+        cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3), 1);
+    }
+    put(b, cx, cy, 3);
+  }
 
   /* ------------------------------------------------------------------ towers */
   var gearFrames = [];
   gearFrames[0] = framesOf(20, 22, 4, function (b, f) {
     pedestal(b, 20, 22, false);
-    drawGear(b, 10, 9, 6, f * Math.PI / 4, false);
+    drawTowerGear(b, 10, 9, 6, f * Math.PI / 4);
   });
   gearFrames[1] = framesOf(22, 24, 4, function (b, f) {
     pedestal(b, 22, 24, true);
-    drawGear(b, 8, 10, 7, f * Math.PI / 4, false);
-    drawGear(b, 17, 7, 4, -f * Math.PI / 4 + 0.3, false);
+    drawTowerGear(b, 8, 10, 7, f * Math.PI / 4);
+    drawTowerGear(b, 17, 7, 4, -f * Math.PI / 4 + 0.3);
     thick(b, 12, 12, 15, 10, 1, 2);
   });
   gearFrames[2] = framesOf(24, 26, 4, function (b, f) {
     pedestal(b, 24, 26, true);
-    drawGear(b, 11, 11, 8, f * Math.PI / 4, false);
-    drawGear(b, 19, 7, 4, -f * Math.PI / 4, false);
-    drawGear(b, 4, 17, 3, f * Math.PI / 4 + 0.4, false);
+    drawTowerGear(b, 11, 11, 8, f * Math.PI / 4);
+    drawTowerGear(b, 19, 7, 4, -f * Math.PI / 4);
+    drawTowerGear(b, 4, 17, 3, f * Math.PI / 4 + 0.4);
     thick(b, 15, 13, 17, 11, 1, 2);
     thick(b, 6, 15, 8, 13, 1, 2);
   });
@@ -166,112 +185,118 @@ var CLOCK_ART = (function () {
   var steamFrames = [];
   steamFrames[0] = framesOf(20, 22, 2, function (b, f) {
     pedestal(b, 20, 22, false);
-    disc(b, 8, 11, 6, 0);
-    disc(b, 8, 11, 5, 1);
-    disc(b, 7, 10, 2, 2);
-    rect(b, 5, 6, 2, 5, 0); rect(b, 6, 6, 1, 4, 1);
-    thick(b, 10, 10, 16, 6, 0, 3);
-    thick(b, 10, 10, 16, 6, 1, 1);
-    outline(b, 14, 4, 4, 4, 0); put(b, 15, 5, 2); put(b, 16, 5, 3);
-    ring(b, 6, 13, 2, 0); put(b, 6, 13, 2);
-    line(b, 6, 13, 6 + (f ? 1 : -1), 12, 0);
-    rect(b, 2, 15, 2, 2, 0); rect(b, 17, 15, 2, 2, 2);
+    /* A tall flue and short side barrel keep the steam silhouette apart from the wheel. */
+    outline(b, 5, 7, 10, 10, 0);
+    rect(b, 6, 8, 8, 7, 1);
+    rect(b, 8, 9, 2, 4, 2);
+    rect(b, 5, 3, 5, 6, 0); rect(b, 6, 4, 3, 5, 1);
+    rect(b, 4, 2, 7, 2, 0); rect(b, 5, 2, 5, 1, 2);
+    outline(b, 13, 9, 6, 4, 0);
+    rect(b, 14, 10, 4, 2, 1); put(b, 17, 10, 3);
+    rect(b, 9, 6, 2, 2, 2);
+    put(b, f ? 11 : 12, 5, 3);
   });
   steamFrames[1] = framesOf(22, 24, 2, function (b, f) {
     pedestal(b, 22, 24, true);
-    disc(b, 9, 13, 7, 0);
-    disc(b, 9, 13, 6, 1);
-    disc(b, 8, 12, 3, 2);
-    rect(b, 5, 6, 2, 6, 0); rect(b, 6, 6, 1, 5, 1);
-    thick(b, 12, 11, 19, 5, 0, 3);
-    thick(b, 12, 11, 19, 5, 1, 1);
-    outline(b, 17, 3, 4, 4, 0); put(b, 18, 4, 2); put(b, 19, 4, 3);
-    thick(b, 15, 16, 20, 12, 0, 2);
-    ring(b, 7, 15, 2, 0); put(b, 7, 15, 2);
-    line(b, 7, 15, 7 + (f ? 1 : -1), 14, 0);
+    outline(b, 5, 7, 11, 11, 0);
+    rect(b, 6, 8, 9, 9, 1);
+    rect(b, 8, 10, 3, 4, 2);
+    rect(b, 5, 2, 5, 7, 0); rect(b, 6, 3, 3, 6, 1);
+    rect(b, 4, 1, 7, 2, 0); rect(b, 5, 1, 5, 1, 2);
+    outline(b, 15, 9, 6, 4, 0);
+    rect(b, 16, 10, 4, 2, 1); put(b, 19, 10, 3);
+    rect(b, 10, 5, 2, 2, 2);
+    outline(b, 12, 14, 3, 3, 0); put(b, 13, 15, f ? 3 : 2);
   });
   steamFrames[2] = framesOf(24, 26, 2, function (b, f) {
     pedestal(b, 24, 26, true);
-    disc(b, 10, 14, 8, 0);
-    disc(b, 10, 14, 7, 1);
-    disc(b, 9, 13, 3, 2);
-    rect(b, 5, 5, 3, 8, 0); rect(b, 6, 5, 2, 7, 1);
-    thick(b, 13, 12, 21, 5, 0, 3);
-    thick(b, 13, 12, 21, 5, 1, 1);
-    thick(b, 15, 17, 22, 11, 0, 2);
-    outline(b, 19, 2, 4, 4, 0); put(b, 20, 3, 2); put(b, 21, 3, 3);
-    ring(b, 8, 16, 2, 0); put(b, 8, 16, 2);
-    line(b, 8, 16, 8 + (f ? 1 : -1), 15, 0);
-    rect(b, 2, 18, 2, 2, 0); rect(b, 20, 18, 2, 2, 2);
+    outline(b, 5, 7, 13, 12, 0);
+    rect(b, 6, 8, 11, 10, 1);
+    rect(b, 8, 10, 3, 5, 2);
+    rect(b, 5, 1, 5, 9, 0); rect(b, 6, 2, 3, 7, 1);
+    rect(b, 4, 0, 7, 2, 0); rect(b, 5, 0, 5, 1, 2);
+    outline(b, 17, 8, 6, 5, 0);
+    rect(b, 18, 9, 4, 3, 1); put(b, 21, 9, 3);
+    rect(b, 11, 5, 2, 2, 2);
+    outline(b, 14, 14, 3, 4, 0); rect(b, 15, 15, 1, 2, f ? 3 : 2);
   });
 
   var pendulumFrames = [];
   pendulumFrames[0] = framesOf(20, 22, 4, function (b, f) {
     pedestal(b, 20, 22, false);
-    outline(b, 3, 3, 14, 4, 0); rect(b, 4, 4, 12, 2, 1);
-    rect(b, 3, 6, 2, 9, 0); rect(b, 4, 6, 1, 9, 1);
-    rect(b, 15, 6, 2, 9, 0); rect(b, 16, 6, 1, 9, 1);
-    var a = (f - 1.5) * 0.22, px = 10 + Math.sin(a) * 8, py = 5 + Math.cos(a) * 8;
-    line(b, 10, 5, px, py, 0);
+    thick(b, 10, 0, 2, 15, 0, 3);
+    thick(b, 10, 0, 18, 15, 0, 3);
+    line(b, 8, 6, 10, 4, 2); line(b, 10, 4, 12, 6, 2);
+    rect(b, 2, 14, 3, 2, 0); rect(b, 15, 14, 3, 2, 0);
+    var a = (f - 1.5) * 0.42, px = 10 + Math.sin(a) * 7, py = 1 + Math.cos(a) * 10;
+    disc(b, 10, 1, 1, 0); put(b, 10, 1, 3);
+    line(b, 10, 1, px, py, 0);
     disc(b, px, py, 3, 0); disc(b, px, py, 2, f & 1 ? 3 : 2); put(b, px, py, 0);
-    dither(b, 8, 16, 5, 4, 0, 1);
   });
   pendulumFrames[1] = framesOf(22, 24, 4, function (b, f) {
     pedestal(b, 22, 24, true);
-    outline(b, 3, 2, 16, 4, 0); rect(b, 4, 3, 14, 2, 1);
-    rect(b, 3, 5, 2, 12, 0); rect(b, 4, 5, 1, 12, 1);
-    rect(b, 17, 5, 2, 12, 0); rect(b, 18, 5, 1, 12, 1);
-    var a = (f - 1.5) * 0.2, px = 11 + Math.sin(a) * 10, py = 4 + Math.cos(a) * 10;
-    line(b, 11, 4, px, py, 0);
+    thick(b, 11, 0, 2, 17, 0, 3);
+    thick(b, 11, 0, 20, 17, 0, 3);
+    line(b, 7, 7, 11, 4, 2); line(b, 11, 4, 15, 7, 2);
+    rect(b, 2, 16, 4, 2, 0); rect(b, 16, 16, 4, 2, 0);
+    var a = (f - 1.5) * 0.38, px = 11 + Math.sin(a) * 8, py = 1 + Math.cos(a) * 11;
+    disc(b, 11, 1, 1, 0); put(b, 11, 1, 3);
+    line(b, 11, 1, px, py, 0);
     disc(b, px, py, 4, 0); disc(b, px, py, 3, 2); disc(b, px, py, 1, 1); put(b, px - 1, py - 1, 3);
-    dither(b, 8, 18, 6, 4, 0, 1);
-    put(b, 11, 2, 3);
+    line(b, 7, 5, 5, 10, 1); line(b, 5, 10, 6, 12, 0);
+    disc(b, 6, 13, 2, 0); disc(b, 6, 13, 1, f & 1 ? 3 : 2);
   });
   pendulumFrames[2] = framesOf(24, 26, 4, function (b, f) {
     pedestal(b, 24, 26, true);
-    outline(b, 3, 2, 18, 4, 0); rect(b, 4, 3, 16, 2, 1);
-    rect(b, 3, 5, 2, 14, 0); rect(b, 4, 5, 1, 14, 1);
-    rect(b, 19, 5, 2, 14, 0); rect(b, 20, 5, 1, 14, 1);
-    var a = (f - 1.5) * 0.18, px = 12 + Math.sin(a) * 12, py = 4 + Math.cos(a) * 12;
-    line(b, 12, 4, px, py, 0);
+    thick(b, 12, 0, 2, 19, 0, 3);
+    thick(b, 12, 0, 22, 19, 0, 3);
+    line(b, 7, 7, 12, 4, 2); line(b, 12, 4, 17, 7, 2);
+    rect(b, 2, 18, 4, 2, 0); rect(b, 18, 18, 4, 2, 0);
+    var a = (f - 1.5) * 0.34, px = 12 + Math.sin(a) * 9, py = 1 + Math.cos(a) * 12;
+    disc(b, 12, 1, 1, 0); put(b, 12, 1, 3);
+    line(b, 12, 1, px, py, 0);
     disc(b, px, py, 4, 0); disc(b, px, py, 3, 2); disc(b, px, py, 1, 1); put(b, px - 1, py - 1, 3);
-    var sx = 12 - Math.sin(a) * 5, sy = 4 + Math.cos(a) * 5;
-    line(b, 12, 4, sx, sy, 1); disc(b, sx, sy, 2, 0); disc(b, sx, sy, 1, 1);
-    dither(b, 9, 20, 6, 4, 0, 1);
-    put(b, 12, 2, 3); put(b, 11, 2, 1);
+    line(b, 8, 5, 6, 11, 1); line(b, 6, 11, 7, 13, 0);
+    disc(b, 7, 14, 2, 0); disc(b, 7, 14, 1, f & 1 ? 3 : 2);
+    line(b, 16, 5, 18, 11, 1); line(b, 18, 11, 17, 13, 0);
+    disc(b, 17, 14, 2, 0); disc(b, 17, 14, 1, f & 1 ? 2 : 3);
   });
 
   var boltFrames = [];
   boltFrames[0] = framesOf(20, 22, 2, function (b, f) {
     pedestal(b, 20, 22, false);
-    rect(b, 9, 7, 2, 9, 0); rect(b, 10, 8, 1, 8, 1);
-    line(b, 10, 7, 2, 4, 0); line(b, 10, 6, 18, 3, 0);
-    line(b, 10, 7, 2, 5, 1); line(b, 10, 6, 18, 4, 1);
-    line(b, 2, 4, 18, 3, f ? 0 : 2); line(b, 10, 7, 10, f ? 2 : 4, 3);
-    rect(b, 8, 15, 4, 2, 1); put(b, 9, 15, 2);
-    for (var i = 0; i < 3; i++) put(b, 10, 3 + i, 0);
+    outline(b, 8, 11, 4, 5, 0); rect(b, 9, 12, 2, 3, 1);
+    thick(b, 1, 5, 5, 3, 0, 2); thick(b, 5, 3, 10, 5, 0, 2);
+    thick(b, 10, 5, 14, 3, 0, 2); thick(b, 14, 3, 19, 5, 0, 2);
+    line(b, 1, 5, 10, 9, 2); line(b, 19, 5, 10, 9, 2);
+    rect(b, 1, 8, 18, 3, 0); rect(b, 2, 9, 16, 1, 1);
+    rect(b, 7, 9, 10, 1, 2);
+    line(b, 16, 7, 19, 9, 0); line(b, 19, 9, 16, 11, 0);
+    line(b, 4, 7, 7, 9, 2); line(b, 4, 11, 7, 9, 2);
+    if (f) put(b, 10, 7, 3);
   });
   boltFrames[1] = framesOf(22, 24, 2, function (b, f) {
     pedestal(b, 22, 24, true);
-    rect(b, 10, 8, 2, 10, 0); rect(b, 11, 9, 1, 9, 1);
-    line(b, 11, 8, 2, 4, 0); line(b, 11, 7, 20, 3, 0);
-    line(b, 11, 8, 2, 5, 1); line(b, 11, 7, 20, 4, 1);
-    line(b, 2, 4, 20, 3, f ? 0 : 2); line(b, 11, 8, 11, f ? 2 : 4, 3);
-    line(b, 2, 5, 20, 4, 1);
-    rect(b, 8, 17, 6, 2, 1); rect(b, 9, 17, 4, 1, 2);
-    for (var i = 0; i < 3; i++) put(b, 11, 3 + i, 0);
+    outline(b, 9, 13, 4, 5, 0); rect(b, 10, 14, 2, 3, 1);
+    thick(b, 1, 6, 6, 3, 0, 2); thick(b, 6, 3, 11, 6, 0, 2);
+    thick(b, 11, 6, 16, 3, 0, 2); thick(b, 16, 3, 20, 6, 0, 2);
+    line(b, 1, 6, 11, 10, 2); line(b, 20, 6, 11, 10, 2);
+    rect(b, 1, 9, 20, 3, 0); rect(b, 2, 10, 18, 1, 1);
+    rect(b, 7, 10, 11, 1, 2); rect(b, 3, 8, 6, 1, f ? 2 : 1);
+    line(b, 18, 8, 21, 10, 0); line(b, 21, 10, 18, 12, 0);
+    line(b, 4, 8, 7, 10, 2); line(b, 4, 12, 7, 10, 2);
   });
   boltFrames[2] = framesOf(24, 26, 2, function (b, f) {
     pedestal(b, 24, 26, true);
-    rect(b, 11, 8, 2, 12, 0); rect(b, 12, 9, 1, 11, 1);
-    line(b, 12, 7, 2, 3, 0); line(b, 12, 7, 22, 3, 0);
-    line(b, 12, 8, 2, 4, 1); line(b, 12, 8, 22, 4, 1);
-    line(b, 2, 3, 22, 3, f ? 0 : 2);
-    line(b, 12, 8, 12, f ? 2 : 5, 3);
-    disc(b, 6, 20, 3, 0); disc(b, 6, 20, 2, 1); put(b, 6, 20, 2);
-    line(b, 9, 18, 6, 20, 1); line(b, 12, 20, 18, 20, 0);
-    for (var i = 0; i < 3; i++) put(b, 12, 3 + i, 0);
-    put(b, 4, 18, 3); put(b, 20, 18, 3);
+    outline(b, 10, 15, 4, 5, 0); rect(b, 11, 16, 2, 3, 1);
+    thick(b, 1, 7, 6, 3, 0, 2); thick(b, 6, 3, 12, 7, 0, 2);
+    thick(b, 12, 7, 18, 3, 0, 2); thick(b, 18, 3, 23, 7, 0, 2);
+    line(b, 1, 7, 12, 11, 2); line(b, 23, 7, 12, 11, 2);
+    rect(b, 1, 10, 22, 3, 0); rect(b, 2, 11, 20, 1, 1);
+    rect(b, 6, 11, 15, 1, 2); rect(b, 3, 9, 7, 1, f ? 2 : 1);
+    rect(b, 4, 13, 7, 1, f ? 1 : 2);
+    line(b, 21, 9, 23, 11, 0); line(b, 23, 11, 21, 13, 0);
+    line(b, 4, 9, 7, 11, 2); line(b, 4, 13, 7, 11, 2);
   });
 
   var towers = {
@@ -490,8 +515,53 @@ var CLOCK_ART = (function () {
           "............"]
       ],
       anchor: [6, 15]
+    },
+    sparrow: {
+      /* Side-on bird facing right; a paper wing stays legible where the ink body cannot. */
+      frames: [
+        [".....00.....", "....0330....", "...003330...", "...22000000.",
+          "..0020000003", "000020003002", "..00000000..", "....0..0....",
+          "............"],
+        ["............", "............", "...00000000.", "...22000000.",
+          "..0020000003", "000020003002", "..00000000..", "....0330....",
+          "....0000...."]
+      ],
+      anchor: [6, 9]
     }
   };
+
+  function addEnemyReadability(entry) {
+    entry.frames = entry.frames.map(function (rows) {
+      var grid = rows.map(function (row) { return row.split(""); });
+      var w = grid[0].length, top = -1, bottom = -1, left = w, right = -1;
+      for (var y = 0; y < grid.length; y++) for (var x = 0; x < w; x++) {
+        if (grid[y][x] !== "0") continue;
+        if (top < 0) top = y;
+        bottom = y;
+      }
+      if (top >= 0) {
+        for (var tx = 0; tx < w; tx++) if (grid[top][tx] === "0") { left = Math.min(left, tx); right = Math.max(right, tx); }
+        /* A tiny glint survives against the dark floor while the ink body reads on the road. */
+        if (left > 0 && grid[top][left - 1] === ".") grid[top][left - 1] = "3";
+        else if (right + 1 < w && grid[top][right + 1] === ".") grid[top][right + 1] = "3";
+
+        var footLeft = w, footRight = -1;
+        for (var bx = 0; bx < w; bx++) if (grid[bottom][bx] === "0") {
+          footLeft = Math.min(footLeft, bx); footRight = Math.max(footRight, bx);
+        }
+        if (bottom + 1 < grid.length) {
+          if (footLeft > 0 && grid[bottom + 1][footLeft - 1] === ".") grid[bottom + 1][footLeft - 1] = "1";
+          if (footRight + 1 < w && grid[bottom + 1][footRight + 1] === ".") grid[bottom + 1][footRight + 1] = "1";
+        } else {
+          /* A dark foot edge reads as a ground shadow without changing the frame or anchor. */
+          if (grid[bottom][footLeft] === "0") grid[bottom][footLeft] = "1";
+          if (grid[bottom][footRight] === "0") grid[bottom][footRight] = "1";
+        }
+      }
+      return grid.map(function (row) { return row.join(""); });
+    });
+  }
+  Object.keys(enemies).forEach(function (kind) { addEnemyReadability(enemies[kind]); });
 
   /* bosses: large, built from the same raster kit so their frames stay exact */
   function boss1Frame(b, f) {
@@ -663,20 +733,20 @@ var CLOCK_ART = (function () {
     cells.forEach(function (p) { inside[p[0] + "," + p[1]] = true; });
     slots.forEach(function (s) { slot[s[0] + "," + s[1]] = true; });
 
-    /* dark oak boards */
+    /* Keep the field quiet so the road and towers own the contrast. */
     px.fill(1);
-    for (var ry = 0; ry < h; ry += 16) {
-      rect(b, 0, ry, w, 1, 0);
-      for (var rx = ((ry / 16) & 1) ? 8 : 0; rx < w; rx += 32) rect(b, rx, ry + 1, 1, 15, 0);
-      for (var gx = 3; gx < w; gx += 11) {
-        var gy = ry + 3 + Math.floor(hash(gx, ry, 3) * 10);
-        if (b.px[gy * w + gx] === 1) put(b, gx, gy, 0);
-      }
-    }
-    /* a few worn brass studs in empty cells */
+    /* Broken mortar marks skip road and build cells, rather than forming a busy board grid. */
     for (var r = 0; r < h / 16; r++) for (var c = 0; c < w / 16; c++) {
       if (inside[c + "," + r] || slot[c + "," + r]) continue;
-      if (Math.floor(hash(c, r, 9) * 5) !== 0) continue;
+      var mx = c * 16, my = r * 16;
+      if ((c * 5 + r * 3) % 7 === 0) rect(b, mx + 3, my + 1, 5, 1, 0);
+      if ((c * 2 + r) % 13 === 0) rect(b, mx + 10, my + 15, 3, 1, 0);
+      if (hash(c, r, 3) < 0.04) put(b, mx + 4 + Math.floor(hash(c, r, 4) * 8), my + 5 + Math.floor(hash(c, r, 5) * 7), 0);
+    }
+    /* Occasional worn brass flecks, only in empty cells. */
+    for (var r = 0; r < h / 16; r++) for (var c = 0; c < w / 16; c++) {
+      if (inside[c + "," + r] || slot[c + "," + r]) continue;
+      if (Math.floor(hash(c, r, 9) * 17) !== 0) continue;
       put(b, c * 16 + 5, r * 16 + 12, 2);
       put(b, c * 16 + 6, r * 16 + 12, 1);
     }
@@ -748,9 +818,9 @@ var CLOCK_ART = (function () {
       disc(b, cx, cy, 6, 0);
       disc(b, cx, cy, 5, 2);
       disc(b, cx, cy, 3, 1);
-      ring(b, cx, cy, 4, 3);
-      put(b, cx - 5, cy, 3); put(b, cx + 5, cy, 3);
-      put(b, cx, cy - 5, 3); put(b, cx, cy + 5, 3);
+      ring(b, cx, cy, 4, 2);
+      put(b, cx - 5, cy, 2); put(b, cx + 5, cy, 2);
+      put(b, cx, cy - 5, 2); put(b, cx, cy + 5, 2);
       put(b, cx, cy, 0);
     });
 
@@ -895,6 +965,117 @@ var CLOCK_ART = (function () {
     return { w: W, h: H, px: base, paint: paint, fps: 18 };
   })();
 
+  /* The title card's picture: the owner's painting of the clocktower (keeper, wind-up soldiers on the
+     stair, the four towers round the clock at 11:58), drawn in ChatGPT, cut to 160x160 and reduced to the
+     four tones by taking the most common tone in each block. Stored as base64, four pixels a byte, low
+     bits first, in lo-title's tone order (0 paper .. 3 ink). The full-screen cover above stays for ART.cover(). */
+  var COVER_CARD_B64 =
+      "/////////////////////////////////////////////////////9///6uq+v////+qqv//r+r///+r6v///6/6//+rqv////+/" +
+      "qur///ff//+qqv7///+/qur//6vq////qqr9//+rqv//r6r6////v6qq///X3/+/qqr/////r6r+//+q/v//v/pv+v//v6r+/7+q" +
+      "6v////+qqv7/1+//q6rq/////6qq//+/qv///6/+f+r///+q+v//q6r+////r6rq/+vf/6qq/v///6+q+v//q+r///+n///a////" +
+      "q+r//6+q+v///7+qqv/X17+qqv7///+rqv7//6v6////l///V////6+q////qur/////qqr+19evqur///+/qur///+q/v///9X/" +
+      "/1f///+vqv///6uq/v///6uq+tffq6r6////r6r+//+/qv/////1//9f////v6r+//+/qvr///+uqurX76qqvv///6qq////r6r/" +
+      "//9/9cP/f/3///+q+v///6qq////uqqq69eqqr///7+q+v///6/q////f/X//3/9////q/r///+vqv7///qrquvXqvq///+vqv7/" +
+      "//+r+v///7/1//9//f///6/q////v6r6///6r6rX16r+v///qqr/////qvr///+f/v//v/r///+vqv////+qqv//+r+q19eq/7//" +
+      "v6r6v6r+/6r+////X/3//3/1////v6r+v6r6r6r+//r/qtfX6v+//6uq/r+q+v+q/v///1/9/w9/9f///7+q/q+q/r+q6v/6/6vX" +
+      "1/v/v/+q6v//qvq/qv////9f/f/Pf/X/////qv6vqv7/q6r/+v+v1////7+vqvr//6r6r6r//////////////////6v6r6r//6+q" +
+      "+vr////f/f+/q6r///+r+q/q/////1/9////1f////+r+q+q////qur7///1V73//6rq////q/qv6v////9f/f///9X/////r+qv" +
+      "6v///6uq/v971Ve9/r+q+v///6v6r+r/////V/3////V/////6/qr+r///+vqvq/etVXveq/qv////+v+qv6/////1ddVVV11f//" +
+      "//+v6q/6/////6r6q3rVV72qvur/////r/qr+v////9fTVVQwdX/////v+qv+v////+vvqp61Vf9qur/////////////////////" +
+      "/////////////////////6uqf9VXvb+q/v////+/qqr6/////6uqqqqq6v////+/qqqq/////7+q+n7VV736q/7/////v6qq+v//" +
+      "//+vqqqqqur/////v6qqqv////+/qq9+1Ve9qr++qqr//7+qqvr/////r6+qqurq/////7+qqvr//6mquvqrftVXvar6v6qq/+//" +
+      "////////////////////////////6v+qqrqvqn7VV72qqr+qqv+rqqr//////////6qq/v////////+qqur/qqr6qup61f+/vqr+" +
+      "////q6qq//////+vquqqqq6qqv//////qqrq////v6r++v9fvf6r/qrq/6+qqv////+vqqqqqqqrqqr6/////6qq6v+rqr/q/3rV" +
+      "V73+v76qqv//////////qqqqqquqq6qqqv7/////////qqq++v961Ve9/v+vqqr/////////r6qqqqqrqquqqqrq/////////6uq" +
+      "+v//etVXvf7/q6qq/7+u6v//v6qq+v///////6+qqvr//6/6/v+rqqr//3rVV73+/6qqqv//q/r//6uqqv//////////q6qq//+/" +
+      "6v//q6qq//961Ve9/r+qqqr//6r+/7+qqv7//6uqqur//7+qqvr/v6r//6uqqvr/etVXvf6vqur//7+q//+vqvr//6uqqqqq+v//" +
+      "r6rq//+r/v//q6rq/3rVV73+q6r6//+v6v//qqr//6uq9v//v2r2//+qqv//q/r//6+qqv961Ve9/qqq/v//r/r//6rq/7+q6v/z" +
+      "D/xvWf7/q6r6/6/q//+/qqr+etX/v7+qqv/+/6v+/6+q+v+bqv8A8A8A/Jvq/7+q+v+/6v///6qq+vr/X/2rqvq/+v9r/v+rqv+/" +
+      "qv0DAPAPAAC/af3/qqr//////+qvqup71Vf9qqr+u+r/p/7/qur/W+oPAADwDwAAwFv1/6uq/v/V/7/qv6qqf9VXvaqq/+///6v+" +
+      "v6r6/2f+ADwA8A8AAAB/Vf+/qv7/1f+v+vqqqnrVV72q6v+/qv+r/q+q/n+VDwA8APAPAAAA8Jb9v6r6/9X/q/7qq6p61Ve9qvr/" +
+      "v6r/q/+vqv9f+QMA/AAAAAAAAMBf+f+q6v/V/6r/6q+qetVXvar+//+v/6v/q+r/Wz0AAPwDAAAAAAAAvNX/q6r/1b/q/+q/qnrV" +
+      "V72q//9/9f+r/6r6/2oPAAD8A8ADAAAAAPBV/6+q/9Wv+v/q/6p61Ve96v/XX/XXq/+q+n/lAwAA8APAAwAAAADAV/2/qv7vq/7/" +
+      "6v+retVXvfr/1V/1Vau/qv5f9QAAAPAP8A8AAAAAAF/1v6r+1av//+r/r3rV/7/+/1VVVdX/v6r+Vz0AAADAD/A/AAAAAAB81f+q" +
+      "+tXq///q/7/6/1e9//9XVVXVf7+q/1cNAAAAwA/wPwAAAAAAcGX/qvrV+v//6v//e9VX/X/9VVVVVV39qv9VAwAAAMA/8A8AAAAA" +
+      "AMBV/6v61f///+r//3/VV/1fVVX1f1VV/ep/1QMAAAAAP/APAAAAAAAAV/2r+tX////q//9+1Vf9f1XV3/9fVf/qf9UAAAAAAD/w" +
+      "DwAAAAAAAF/1///V////6v//etVX/f9V9dX/9VX/+l81AAAAAAD/8A8AAAAAAABc9a/6/////+r//3rVV/3/Vf9V/9VXfftfPQAA" +
+      "AAAA/PAPAAAAAAAAfNWv+tX////q//961Vf9fVX/Vf/1X1X9Xw0AAAAAAPzzDwAAAAAAAPDXr/rVqqrq6v//etVX/VXV/1d99X9V" +
+      "/VcPAAAAAADw8w8AAAAAAAD/77/61f///+r//3rVX31V9f9fffX/Vf1XAwAAAAAA8PMPAAAAAADAV/W/+tX////q//961V/9VfX/" +
+      "X/3//1X/WgMAAAAAAPD/DwAAAAAAcPXl//7V/////v//etVX/Vf9//9X8atX/+oAAMA/AADA/w8AAAAAAPBf77/61f///8/8/3rV" +
+      "V/1XXf//VdCrX/3lAADw8AAAwP8PAAAAAADA83+/+tX////P/f961Vf9V11Vf9UP51/V9wAAPAADAMD/DwAAAADwwDBzvfr///8P" +
+      "fP//etVXfVVVVV01fP1f1TcAAAwADAAA/w8AAAAAfM8AXL361f//8P/P/3rVV31VVVVdDVP9f9U7qvIPAAwAAP8/AAAAABz7w3+9" +
+      "+tX/D/9XP/x61Vd9Vf1fXV3f/X/9OqoOAAAMAABP8QAAAAD8q8/+v/rV//D/Bv/zetVX/Vf//199cW1/vSqqDgAAPADAw8MDAAAA" +
+      "/K//ar/6/c///wb/z3rVX/1X//9f9X9ddf0qqg4AAMAAwPPfAwAAAOvzz269+s3///8N/z971f//V/3/f9VfXXXVKwAMAADAAMDz" +
+      "zwMAAAD/A8P2vfrtAvz/Df///P9ffVX9//VVVf91VSsALAAAAADAw88DAAAAAwPO9cP6/aoK8P///3PVV31V9V/VV9X/f1UrAI8A" +
+      "AAAAAE/xAAAAAAPDwvXz+vv+q2oD/P/P1Vf9XfVX9f///V/9JwBDAADAAAD8/wAAAAADw/7Vv/rV3/+/8ywA/9dX/X/VVf3ff/pf" +
+      "/aXwAAAAMAAA8A8AAAAA/8P+97361X///wOsqurcV/1/1VX/X/3VX/2mPw8ApDoAAMADAAAAAAAA/3+9+tX/9f8N///r3lf9V1XX" +
+      "/1f9VVf99Q88ALAOAADAAwAAwP/////////V/1/f3f//+ddX/VdV/f9X/edV9T9w/ADwAwAAwAMAAMBVVVVV+f//////9f//X3/V" +
+      "V/1fX/X/V/33Vf0A1P0ANAAAAMADAADAVVVVVamqqqr+/z/M//B/1V///1/V/1f9f/UPQNX3IA4AAADAAwAAwFVVVVWlqqqq/v8/" +
+      "f9P/+vVfvf9/Vf1X/df/AFTV9+ADAAAAwAMAAMD/////////////PHv//3rVV73+f1VV/1+/PwBV9es/AAAAAMADAAAA/Kv+////" +
+      "/////3x///961Ve9+l9VVVXV/+tTVf/7AAAAAADAAwAAAMCv+vX3q/6q/s/11ff/etVX/ep/9VVVtV+vV9X/PwAAAAAAwAMAAAAA" +
+      "vOr396r/qv7/9f///3rVV72r//9XVfVXtF/9/ycAAAAAAMADAAAAAPCq/7/q/6r+9f/1f/961Vd9rf7/V//t9dfe/39VAAAAAADA" +
+      "AwAAAADAq/6f+v+q/vdv1Xf9etVXfbX6/1f//f3X/v//VQ8AAAAAAAAAAAAAYK/6q/7/6//////3/3rVV/3V6v////t93/9f/1c9" +
+      "AAAAAAAAAAAAAFy96mr//1dVVVVV1f9/1f//Vqv////7Xd3+9/Ff9QAAAACADgD8AwBX9ar/X1VVVVVVVVVV9f9X/Vqt/v///33f" +
+      "/v3zf1UDAAAAoAoArA7wVfX7f1XV////////X3XVV/21tfr////97/9d3/9VPQAAAKAKAPsPfFX/X2X9/2//57/5b/9/1Vf99dXq" +
+      "///VVdX5Xc//V9UDAACgCgD4z1fV/1f1/9Vf/dV/9V//etVX/fVXq/9/9VXV6vXX/X9VPwAAoAr8+3xV/f//v/nVX/3Vf/Vf/3XV" +
+      "V/31X6//f//////39ff/VfUDAIAKDP9fVf//V1X11V/91X/1X/911Vf9//9fVVVVVVVV///f/39V9Q8AAAz8XP3/v1dV9dVf/dV/" +
+      "9V//ddVXfVVVVVVVVVVVVVVV////VVX9///P/H///69XVfXrr//rv/qv/3XVV31VVVVVVdVf/19VVdX//39VWVVVDT/x//+rV/3/" +
+      "VVVVVVVVVVV91V/9///////////9//9V9f//X1VVVfVXzf+/qv8DQFVVVVVVVVVVdfVffVVVVVdVVVV1VbXq/1X/////////Asz/" +
+      "r/oDAPD////////////1V31VVVVXVVVVdVW1qvpf//////z//w7//6s+APy/qqqqqqqqqqp61Vd9VVVVV1VVVXVVtaqq+v///88/" +
+      "//8D/APwA/C/qqqqqqqqqqqqetVXfVVVVVdVVVV1VbWqqqr////PP////7+q+gD8uqqqqqqqqqqqqnrVV31VVVVXVVVVdVW1qqqq" +
+      "////z+////+/qj+Av7qqqqqqqqqqqqp61Vd9VVVVV1VVVfVW/b+qqv//z8/v/z8/D9QP6q+6qqr///////+/etVX/f////////9/" +
+      "VfX//6r//wPPD/+/76/6APi+uv7//////////3/V//////////+/elX1//+v//8z/8//A7+qOgC+rvr///+qfv2v/v+66le9/f//" +
+      "////qvr/////////A/DPf6qqqj4Af72/qv6/qn/9r/r/etVXff2/6v///6rqVfn//////zM//A+gAKAP6H/9v6r+r+p//b/q/3rV" +
+      "V339r/r///+q6lX1//////8DXwWrqqqqA/B1/X9V/a/6X/3/qv911Vd9/av+//////9X////APz//181r6qq6gPwdf9/Vf2q/k/9" +
+      "/6v+ddVXff2q/////6rqVfX/P//z//8O9AwAAMAAfPX/f1W9qv8P//+v+nXVV3296v////+q6lX1/z//8////v6sqqrqAHz1/39V" +
+      "rer/D///v+p11Vf9r+r//+r/qupV9f8///P//w9wr6qq+gB//f///6/6/w////+qddVXfa36//+q/6rqVfX/P//z//8PcAsAAPCq" +
+      "X/3/f1Wr/v8P////q3XV/3+t/v//qv6q6lX1/78D8v+v/v+qqqo+AFf//35Vqf//w////6/1/199rf///6/6qupV9QM///D/r/7/" +
+      "qqqqDsDX/6/6/+v//8P/////f9VXfe3///+/6qvq///z/P//PwA8/AAAAAzA1/+n+lX7///D////f3XVV339/////+qr+lX188D/" +
+      "/K+qvv6qqqoOwNf/Vn9V////w////3911Vd9/f/////rqupV9QPo//+vqr+qqqqqDuD//9p/Vf////P///9/ddVX/f///////6vq" +
+      "VfXz/ADDAAA/AAAAAA/A13/pf1X////z/////3/VV339//////+r6lX1M3xVw6qqqqqqquoD4Nd/9X9V////8P////911Vd9/f//" +
+      "/wMAvOpV9Q97VQurqqqqqqrqA+DXf/1/Vf////D/////ddVXff3////z/7PqVfX/e1U/qKqqqqqq+gDo/3/9f1X////8/////3XV" +
+      "X339////+/+z6lX1/zsAD6+qqqqqmr+q+td//f9V/////P////911f9//f////v/8/////////urqqqqquoDgP7X////////P/z/" +
+      "////9f9Xff3////7/7Hqqvr/DwDrq6qqqqo/AKjv13/9/1X//z/8/////3rVV339////+/+x6qr6/w8ADwAAAADADwDq6+tf/f9V" +
+      "//8//P////911Vd9/f8P/Pv/seqq+j/+/6+qqqqq+QCg+v/XX/3/Vf//D///////ddVXff3/A/ADALDqqvqv/fejqqqqqr+qqv/X" +
+      "91/9/1X//wP1/////3XVV339//Dw///P6ur/r/73n6qqquoDgOr71f9f/f9V////1/////911Vd9/f/w8P8//+r6AwDw8wMAAAA8" +
+      "AKD++uvvX/3rVf8DQP3/////ddVXff3/AwD8P6Dqfqqq+v+rqqqqDwCo////6n/96lX/gFXV/////3XV/3/9/wMA/D+g6r+qqvqv" +
+      "qqqq6gMA6v/2uup/vfr/P5RVVf/////6/199/f/w8P//v+q/qqr6r6qqqvoAgPr++q/qX636VQ8FVFX9////ddVXff3/8PALQM//" +
+      "v6qq+q+qqqr+qqq+/vqr6l+t/lVPAVRV9f///3XVV339/wOw/lsDAwAAAAAAAAAAPACof/3/qupfrf9VQwBUVff///911Vd9/f8D" +
+      "vKpaCqiqqqqqqqqqqg8A6H/9var6X+3/VUMAVVX3////ddVXff3//7+qWgtsqqqqqqqqqqoPAPp//a+q7l/9/1VTQFVV9////3XV" +
+      "V339//+/qlovfqqqqqqqqqrqAwD6fv2rqutf/f9VU0FVVff///911Vd9/f//vwJUr7Cqqqqqqqqq6gMA+v//qurqv/5/VVdVVdX3" +
+      "////etVXff3//z8AQD8wAAAAAAAAAMCqqr6+rqp+1X/9//9fVVXV9////3XVX339/wO8qio/vACqqqoqAIDyAAC+vquqf9Vf/f9V" +
+      "X1VV9ff///911V99/f+XvgLg37+qqqqqqqqq+gAA//+q6n/VX/1/VV9VVf39////ddVXff3/Vz0AAO+/qqqqqqqqqvoAAL++qvp/" +
+      "1X/9/1V/XdV//f///3XVV339/1cNAABev6qqqqqqqqo6AAC/r6r+f9X///9V//X/X/////911Vf9//+nL/8PXq+qqqqqqqqqOgAA" +
+      "/6uq/3/Vl/X/Vf9X/9X////XddVX/QAAAPz//z8AAAAAAAAAADwAAP+q6v9/1f//f1X//1X/////1XrVVz0AAAD8//8zAAAAAAAA" +
+      "AAA8AAC/qvr///////9V////////X/V51Vf9VZWq+n/9g6qqqqqqqqrqPwAArKr+/1/VX/X/Vf///////1X9ddVXfVVVqjVw/bOq" +
+      "qqqqqqqq6r8AAKyq/79e1V/1/////////3/V/3XVX31VVarKc/2wqqqqqqqqquq/AACwqv+/XtX///9W//////9f9f911f9/VVWl" +
+      "+n/9f6qqqqqqqqrqvwAAsOr/v17VX/3/Vv//////Vf/f9f9X/aqqqv5f/f+qqqqqqqqq6r8CAMD6/79e1V9d/Wr/////f9X/13/V" +
+      "Vz0AAADwD/w/AAAAAAAAAAC/AgDA+v+/XtVfXdWr/////1f9r95/1Vf9AAAA/A8AAAAAAAAAAAAAvAoAwP//v17VX31V/f////9V" +
+      "/6tefdVX/auqqv7/q6qqqqqqqqqqqr4KAAD//6/+/1/9V9X///9f9f+qV3XVV/2rqqr6/6uqqqqqqqqqqqr+qqqq/v+vXtVf/X9V" +
+      "/f//V/2v6ld11Vf9l6qq+v+rqqqqqqqqqqqq/ioAAPD/r17VX73+V9X//1X/r/5XddVX/ZeWqur/q6qqqqqqqqqqqv6rAADA/69e" +
+      "1V+9+n9V9V/2/6X/33/VV/3////7/6uq+v//v///v/r/qwIAAP+vrtVfvfr/V1V//q/V/9991Vf9AwAAAAAAAAAAAAAAAAAA/K8K" +
+      "AAD/r27VX736739V9f+r/f/XddVf/QAAAAAAAAAAAAAAAAAAAPC/CgAA/K9e9V+9+q//V1X/mf//33XV////////////////////" +
+      "/////////////////////////////////w==";
+
+  /* plain base64 so the pack needs no atob (the art test runs it in a bare vm) */
+  function unbase64(str) {
+    var abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    var out = [], acc = 0, bits = 0;
+    for (var i = 0; i < str.length; i++) {
+      var v = abc.indexOf(str.charAt(i));
+      if (v < 0) continue; /* "=" padding */
+      acc = (acc << 6) | v; bits += 6;
+      if (bits >= 8) { bits -= 8; out.push((acc >> bits) & 255); }
+    }
+    return out;
+  }
+
+  var coverCard = (function () {
+    var W = 160, H = 160, bytes = unbase64(COVER_CARD_B64), px = new Uint8Array(W * H);
+    for (var i = 0; i < W * H; i++) px[i] = (bytes[i >> 2] >> ((i & 3) * 2)) & 3;
+    return { w: W, h: H, px: px, fps: 1 };
+  })();
+
   /* ------------------------------------------------------------------ the stage around the world
      On a tall phone the world sits in a band of tower stone and night. The UI draws its own simple
      version if this is absent; this keeps every visible pixel in the pack. */
@@ -970,6 +1151,7 @@ var CLOCK_ART = (function () {
     clockFace: clockFace,
     floor: { floor: paintFloor },
     cover: cover,
+    coverCard: coverCard,
     bands: paintBands,
     ring: paintRing
   };

@@ -161,6 +161,26 @@ var ART = (function () {
     g.sprite(sp, Math.round(x) - ax, Math.round(y) - ay, o);
   }
 
+  function towerStamp(g, kind, x, y, scale, opts) {
+    ensure();
+    var art = levelArt(kind, 1), sp = art.frames[0], step, w, h, sx, sy, tone, size;
+    opts = opts || {};
+    scale = scale || 1;
+    step = scale < 1 ? Math.round(1 / scale) : 1;
+    size = scale < 1 ? 1 : scale;
+    w = Math.ceil(sp.w / step); h = Math.ceil(sp.h / step);
+    for (var oy = 0; oy < h; oy++) for (var ox = 0; ox < w; ox++) {
+      sx = Math.min(sp.w - 1, ox * step);
+      sy = Math.min(sp.h - 1, oy * step);
+      tone = sp.px[sy * sp.w + sx];
+      if (tone === 255) continue;
+      if (opts.dither && ((ox + oy) & 1)) continue;
+      g.rect(Math.round(x) + ox * size, Math.round(y) + oy * size, size, size,
+        opts.tone == null ? tone : opts.tone);
+    }
+    return { w: w * size, h: h * size };
+  }
+
   function enemy(g, kind, frame, x, y, opts) {
     ensure();
     opts = opts || {};
@@ -285,6 +305,14 @@ var ART = (function () {
     var c = CLOCK_ART && CLOCK_ART.cover;
     if (!c || !c.px) { warnMissing("cover"); return { w: 160, h: 240, px: new Uint8Array(160 * 240), fps: 12 }; }
     var art = { w: c.w || 160, h: c.h || 240, px: new Uint8Array(c.px), fps: c.fps || 18 };
+    if (typeof c.paint === "function") art.paint = function (px, t) { c.paint(px, t); };
+    return art;
+  }
+
+  function coverCardArt() {
+    var c = CLOCK_ART && CLOCK_ART.coverCard;
+    if (!c || !c.px) { warnMissing("coverCard"); return { w: 160, h: 160, px: new Uint8Array(160 * 160), fps: 12 }; }
+    var art = { w: c.w || 160, h: c.h || 160, px: new Uint8Array(c.px), fps: c.fps || 18 };
     if (typeof c.paint === "function") art.paint = function (px, t) { c.paint(px, t); };
     return art;
   }
@@ -419,6 +447,7 @@ var ART = (function () {
     init: init,
     floor: floorSprite,
     tower: tower,
+    towerStamp: towerStamp,
     enemy: enemy,
     fx: fx,
     shot: shot,
@@ -427,6 +456,7 @@ var ART = (function () {
     icon: icon,
     clock: clock,
     cover: coverArt,
+    coverCard: coverCardArt,
     bands: bands,
     artCheck: artCheck,
     missingKeys: function () { return Object.keys(missing); },
