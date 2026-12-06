@@ -1,7 +1,7 @@
 # Lo-PDA Terminal — project ledger
 
 Spec: `docs/design/terminal.md`.
-Status: **M0-M5 MERGED (1.16.0). M8 polish = IMPLEMENTED AND REVIEWED (Tab completion, help polish, localized syntax errors; PR pending owner, 1.17.0). No new writes; persisted history stays out unless the owner asks (D10). Python is out of the 1.0 roadmap.**
+Status: **M0-M5 MERGED (1.16.0). M8 polish = IMPLEMENTED AND REVIEWED (Tab completion, help polish, localized syntax errors; PR pending owner, 1.20.0). No new writes; persisted history stays out unless the owner asks (D10). Python is out of the 1.0 roadmap.**
 M1 is the first implementation module; M2 and later stay blocked until M1 is independently
 reviewed and approved. The two M5 write-gate blockers from the audit are already fixed in §4.4.
 
@@ -639,7 +639,7 @@ question anymore.
 | 2026-12-05 | M5 review | `ses_dbb8298daffe8dDoXxniF9Obpo` | **APPROVED WITH CHANGES** | plain-object guard, timer flush, path/error hardening; fixed |
 | 2026-12-05 | M5 final review | same session | **APPROVED** | no blockers; 224 terminal tests, 45 repo/strings/homeorder |
 | 2026-12-05 | M5 merge | [PR #583](https://github.com/nowheremanx/lopda/pull/583) | **MERGED** | squash `d81b9ee6`; runtime 1.16.0 |
-| 2026-12-05 | M8 start | see §12 | in progress | autocomplete, help, localized syntax; version 1.17.0 |
+| 2026-12-05 | M8 start | see §12 | in progress | autocomplete, help, localized syntax; version 1.20.0 |
 | 2026-12-05 | M8 review | `ses_dbb49b811ffeKvjqwejGk31GaN` | **APPROVED WITH CHANGES** | Tab descent/empty prompt; fixed |
 | 2026-12-05 | M8 final review | same session | **APPROVED** | no blockers; 232 unit + 25 e2e terminal tests, 45 repo/strings/homeorder |
 
@@ -1384,7 +1384,7 @@ Verdict: **APPROVED; no blockers.**
 
 ## 12. M8 — Polish (IN PROGRESS)
 
-Branch `terminal/m8`, from main `d81b9ee6` (runtime 1.16.0). Version: **1.17.0**.
+Branch `terminal/m8`, from main `d81b9ee6` (runtime 1.16.0), merged with main at 1.19.0 (Card Box took 1.17.0-1.19.0 and §§103-105). Version: **1.20.0**.
 The owner chose the non-Python M8 slice: Tab completion, help polish and localized syntax errors.
 No new commands, no new data writes, no persisted history (D10), no Python.
 
@@ -1394,7 +1394,7 @@ No new commands, no new data writes, no persisted history (D10), no Python.
   localization.
 - Implementer B: `runtime/terminal/term-commands-basic.js`, `runtime/apps/terminal.js` — sorted help,
   `help <command>`, Tab completion.
-- Coordinator: `runtime/strings.js`, this ledger, `docs/decisions.md`, `CLAUDE.md`, version 1.17.0.
+- Coordinator: `runtime/strings.js`, this ledger, `docs/decisions.md`, `CLAUDE.md`, version 1.20.0.
 - Test Engineer: `tests/terminal-lexer.test.mjs`, `terminal-parser.test.mjs`, `terminal-engine.test.mjs`,
   `terminal-commands-basic.test.mjs`, `terminal-strings.test.mjs`, `e2e-terminal.test.mjs`.
 
@@ -1431,7 +1431,7 @@ this slice.
 - Syntax: an unterminated quote in zh shows the Chinese message; in en it still shows the English
   one; fakes without the new keys keep the old message; exit 2 and the next command works.
 - No new files, no writes, no Python, no persisted history; 331×359 and M1-M5 regressions;
-  `RUNTIME_VERSION` = `sw.js` VERSION = 1.17.0.
+  `RUNTIME_VERSION` = `sw.js` VERSION = 1.20.0.
 
 ### 12.4 M8 implementation evidence (Coordinator-verified, 2026-12-05)
 
@@ -1448,7 +1448,7 @@ this slice.
   VFS cwd; one fills, several cycle and wrap; a second Tab after a unique directory descends;
   empty/whitespace prompts do nothing; quoted/`-` words and failed paths are untouched; Tab never
   submits or runs anything. No persisted history (D10).
-- Integration: strings zh/en (8 syntax keys), version **1.17.0**; no new files, no writes, no Python.
+- Integration: strings zh/en (8 syntax keys), version **1.20.0**; no new files, no writes, no Python.
 - `node --test tests/terminal-*.test.mjs` -> **232 pass**; `tests/e2e-terminal.test.mjs` -> **25 pass**;
   `repo/strings/homeorder` -> **45 pass**.
 - Review fixes: a single-item completion now recomputes at the new caret (directory descent instead
@@ -1468,4 +1468,4 @@ Verdict: **APPROVED; no blockers.**
 | 4 | minor | Escaped spaces split the completion word. | Accepted conservative behavior; quoted contexts are skipped, not corrupted. |
 | 5 | minor | Double-Tab during an async path lookup restarts the query. | Accepted; only very fast repeats, no corruption. |
 | 6 | minor | Some Tab/help/syntax paths lacked explicit e2e assertions. | **Added:** descent, empty/whitespace, trailing-space path, quoted/`-`, `../`, English fallback. |
-| 7 | process | Ledger still said IN PROGRESS; decisions section missing. | Closed in this evidence and `docs/decisions.md` §103. |
+| 7 | process | Ledger still said IN PROGRESS; decisions section missing. | Closed in this evidence and `docs/decisions.md` §106. |

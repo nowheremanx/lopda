@@ -1346,3 +1346,62 @@ html.kb .radio-write-actions{margin-top:0}
 #tn-page-list .bar,.tn-find-page .tn-note,#tn-page-list .tn-note{flex:none}
 .tn-help{padding:4px 12px 12px;font-size:14px;line-height:1.5}
 .tn-help p{margin:8px 0}
+
+/* ---------- CARD BOX (apps/cardbox.js): the shelf, a box drawn as five compartments of stacked cards, the card ---------- */
+.cb-view{display:flex;flex-direction:column;overflow:hidden;padding:0 6px 4px;gap:4px}
+.cb-page{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:6px 2px 8px;scrollbar-width:none}
+.cb-page::-webkit-scrollbar{display:none}
+.cb-title{display:flex;align-items:baseline;gap:8px;border-bottom:2px solid var(--ink);padding:0 2px 4px;flex:none}
+.cb-title b{flex:1;min-width:0;font-weight:normal;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cb-title small{flex:none;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--ink-2)}
+.cb-list li{padding:0}
+.cb-list li button{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:8px;background:none;border:0;padding:6px 10px 6px 0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.cb-list li button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:pre}
+.cb-list li button small{flex:none;font-family:var(--f-pix);font-size:15px}
+.cb-note{padding:0 4px;line-height:1.5}
+.cb-warn{padding:4px 6px;border:2px dashed var(--ink-2);color:var(--ink);line-height:1.45}
+/* the box: a tray with six slots; each pile is a stack of card edges (two tones in thin bands) */
+.cb-box{flex:none;display:grid;grid-template-columns:repeat(6,1fr);gap:3px;align-items:end;padding:6px 6px 4px;border:3px solid var(--ink);border-top-width:8px;background:var(--lcd-2);box-shadow:3px 3px 0 var(--ink-2)}
+.cb-slot{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;min-width:0;min-height:96px;font-family:var(--f-pix);line-height:1}
+.cb-slot b{font-weight:normal;font-size:17px}
+.cb-pile{display:block;width:80%;background:repeating-linear-gradient(to bottom,var(--lcd) 0 2px,var(--ink-2) 2px 3px);border:2px solid var(--ink);border-bottom-width:3px}
+.cb-slot:first-child .cb-pile{background:repeating-linear-gradient(to bottom,var(--lcd) 0 2px,var(--lcd-3) 2px 3px);border-style:dashed}
+.cb-slot span{font-family:var(--f-lcd);font-size:13px;margin-top:2px;white-space:nowrap}
+.cb-slot small{font-size:12px;color:var(--ink-2)}
+.cb-today{margin:0;padding:0 4px;font-size:15px;line-height:1.4}
+.cb-head{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--ink-2);flex:none}
+.cb-head span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cb-head b{font-weight:normal;font-family:var(--f-pix);font-size:15px;color:var(--ink);flex:none}
+/* the card: an index card on the tray, the top band ruled; text centred, as most decks lay their cards out */
+.cb-face{flex:1 0 auto;min-height:120px;background:var(--lcd);border:2px solid var(--ink);border-top:6px double var(--ink);box-shadow:3px 3px 0 var(--ink-2);padding:12px 10px;text-align:center;font-size:20px;line-height:1.45;overflow-wrap:anywhere;cursor:pointer}
+.cb-face.back{cursor:default}
+.cb-face hr{border:0;border-top:2px dashed var(--ink-2);margin:10px 0}
+.cb-face b,.cb-face h3{font-weight:normal;text-decoration:underline;text-decoration-thickness:2px}
+.cb-face h3{font-size:22px;margin:4px 0}
+.cb-face small,.cb-face rt{font-size:.6em}
+.cb-face table{margin:4px auto;border-collapse:collapse;font-size:16px}
+.cb-face td,.cb-face th{border:1px solid var(--ink-2);padding:2px 6px}
+.cb-face ul,.cb-face ol{text-align:left;margin:4px 0;padding-left:1.4em;font-size:17px}
+.cb-face pre,.cb-face code{font-family:var(--f-pix);white-space:pre-wrap}
+.cb-face .cz{background:var(--ink);color:var(--lcd);padding:0 3px}
+.cb-pic{display:block;margin:6px auto;max-width:100%;image-rendering:pixelated}
+.cb-missing{display:inline-block;margin:4px;padding:10px 8px;border:2px dashed var(--ink-2);font-size:13px;color:var(--ink-2)}
+.cb-sound{display:inline-flex;align-items:center;min-height:44px;margin:4px;padding:0 12px;background:var(--lcd);border:2px solid var(--ink);font:inherit;font-size:15px;color:var(--ink);cursor:pointer;vertical-align:middle}
+.cb-sound:disabled{border-style:dashed;border-color:var(--ink-2);color:var(--ink-2);cursor:default}
+/* a word looked up on a card: the reader's lower sheet, scrolled by finger or ▲▼ instead of paged */
+.cb-def .dict-page{scrollbar-width:none;padding-bottom:12px}
+.cb-def .dict-page::-webkit-scrollbar{display:none}
+.cb-face mark{background:var(--ink);color:var(--lcd)}
+.cb-done{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
+.cb-done b{font-weight:normal;font-size:20px}
+.cb-done p,.cb-ask{margin:0;font-size:15px;line-height:1.55;padding:0 4px}
+.cb-progress{height:14px;border:2px solid var(--ink);background:var(--lcd)}
+.cb-progress i{display:block;height:100%;background:var(--ink)}
+.cb-help p{margin:0 0 8px;font-size:14px;line-height:1.55}
+.cb-acts{display:flex;gap:8px;flex-wrap:wrap;padding:6px 0}
+.cb-acts .btn{flex:1 1 0;min-width:0}
+.cb-pend{padding:6px 8px;border:2px dashed var(--ink);margin-top:4px}
+.cb-pend p{margin:0;font-size:15px;line-height:1.45}
+.cb-decks li{display:flex;align-items:stretch}
+.cb-decks .cb-fold{flex:none;width:36px;min-height:44px;background:none;border:0;font:inherit;font-size:20px;color:inherit;padding:0;cursor:pointer}
+.cb-decks .cb-fold:disabled{cursor:default}
