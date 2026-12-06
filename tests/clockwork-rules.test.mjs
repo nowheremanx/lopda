@@ -255,12 +255,13 @@ test("a wave spawns its group, clears, pays the reward and wins the last wave", 
 
 test("build, upgrade and sell follow the prices and the 70% refund", () => {
   const state = TD.newRun(config, "floor", { seed: 1 });
+  const start = config.start.gold;
   assert.equal(TD.build(state, SLOT, "gear").ok, true);
-  assert.equal(state.gold, 60);
+  assert.equal(state.gold, start - 20);
   assert.equal(TD.build(state, SLOT, "gear").reason, "occupied");
   assert.equal(TD.build(state, SLOT + 1, "pendulum").reason, "locked");
   assert.equal(TD.build(state, SLOT + 1, "gear").ok, true);
-  assert.equal(state.gold, 40);
+  assert.equal(state.gold, start - 40);
 
   state.gold = 1000;
   assert.equal(TD.upgrade(state, SLOT).ok, true);
@@ -330,7 +331,7 @@ test("a twin splits into two bounty-free twinlings", () => {
     assert.equal(child.id, "twinling");
     assert.equal(child.bountyMul, 0);
   }
-  assert.equal(state.gold, 60 + 4);
+  assert.equal(state.gold, config.start.gold - 20 + config.enemies.twin.bounty);
 });
 
 test("an oiler heals nearby enemies every two seconds", () => {

@@ -101,7 +101,7 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
   await p.waitForTimeout(350);
   assert.match(await p.locator("#guard").innerText(), /这一波会重新开始/, "an unsaved wave holds HOME");
   assert.equal(await p.locator("#back").isDisabled(), false, "play takes ◂");
-  assert.deepEqual(await app(() => ({ gold: CW.state.gold, lives: CW.state.lives, phase: CW.state.phase, sel: CW.playSel() })), { gold: 80, lives: 12, phase: "between", sel: 21 });
+  assert.deepEqual(await app(() => ({ gold: CW.state.gold, lives: CW.state.lives, phase: CW.state.phase, sel: CW.playSel() })), { gold: 75, lives: 12, phase: "between", sel: 21 });
   await until(p, () => app(() => PAD.load("clockwork").then((v) => v && v.run && v.run.phase === "between")), "the fresh run's first save");
 
   await press(p, "a");
@@ -109,7 +109,7 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
   assert.equal(await app(() => CW.playOverlay() && CW.playOverlay().kind), "build", "A on an empty slot opens the build sheet");
   await press(p, "a");
   await p.waitForTimeout(150);
-  assert.deepEqual(await app(() => ({ towers: CW.state.towers.length, gold: CW.state.gold, slot: CW.state.towers[0] && CW.state.towers[0].slot })), { towers: 1, gold: 60, slot: 21 });
+  assert.deepEqual(await app(() => ({ towers: CW.state.towers.length, gold: CW.state.gold, slot: CW.state.towers[0] && CW.state.towers[0].slot })), { towers: 1, gold: 55, slot: 21 });
 
   /* a tap on the built slot opens the same panel the keyboard does */
   const box = await p.locator("#app").boundingBox();
