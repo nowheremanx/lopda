@@ -110,3 +110,25 @@ On the Mac: `--max-old-space-size=2048` and a hard timeout. Version: manifest 1.
   waves, not four; 9.8 minutes, not 7-9; waves 1-2 take 23-24 s, not under 20; two normal waves take 41 s.
   On this board the camp either holds a normal wave completely or collapses; small leaks spread over many
   waves need a design change (tower range, slots or route), left for later.
+
+## Part F: a tighter purse (after the owner's iPhone run)
+
+The owner found the floor too easy. The sim agreed: the expert ended with 9 lives and the field nearly
+built out. Part F changed the economy only. Towers, the map, the sparrow route and the pacing stayed the same.
+
+- Start gold 80 -> 75. Wave rewards x0.9. From wave 6, a kill pays 0.85 of its bounty (rounded per kill).
+- Waves 9 and 10 at hp 3.1 (from 2.8 and 3.0). Endless growth: hp 8, speed 0.3 per wave past 15.
+
+| Run | Before | After |
+|---|---|---|
+| naive | loses at wave 10 | loses at wave 9 |
+| balanced (seeds 1-3) | wins, 3 lives | wins, 2-3 lives |
+| expert | wins, 9 lives | wins, 6 lives |
+| expert endless | wave 23 | wave 20 |
+| gear-only / steam-only | lose at 12 | lose at 10 |
+
+The reference rule is that money runs out with the field 60-70% full. Here the expert ends with 20 of
+28 slots built, at 54% of a full field's cost, and keeps about 70 gold. On this board, lives are the
+binding limit rather than gold. The balance test now requires the expert's investment to stay at or
+below 70%. The pressure-ratio metric and a human-like sim player, calibrated to the owner's runs, come
+in a later PR.

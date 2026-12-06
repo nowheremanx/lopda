@@ -7,7 +7,7 @@ var CLOCK_CONFIG = {
   version: 1,
 
   world: { w: 208, h: 240, playY: 24, playH: 192, tile: 16, cols: 13, rows: 12 },
-  start: { gold: 80, lives: 12, waveGap: 9 },
+  start: { gold: 75, lives: 12, waveGap: 9 },
   rewind: { secs: 3, speed: 0.35, bossSpeed: 0.6 },
 
   maps: {
@@ -91,7 +91,7 @@ var CLOCK_CONFIG = {
       name: { zh: "铜铃巨像", en: "Bell Colossus" }, hp: 80, speed: 16, bounty: 45, armor: 6, slowResist: 0.6, splashResist: 0.9, art: "boss1", size: 12,
       boss: true, ability: { kind: "stun", every: 6, radius: 32, for: 1 }
     },
-    /* boss2: 300 raw at wave 10 (hp x3.0 = 900). A level-3 bolt does
+    /* boss2: 300 raw at wave 10 (hp x3.1 = 930). A level-3 bolt does
        32-(10-2) = 24, i.e. the same as a 1200-HP target, while a level-3 steam
        hit does (45-10)*0.1 = 3.5. That split is the fight: the balanced camp
        leaks it, the expert's bolts put it down. */
@@ -112,60 +112,63 @@ var CLOCK_CONFIG = {
   waves: [
     /* waves 1-2 are short lessons (about 20 s each); gaps are 6 s, 8 s before a boss,
        and START calls a wave early for gold. Sparrows come from wave 7. Retuned for
-       1.2.0 with tools/clockwork-sim.mjs (docs/design/clockwork-1.2.md, Part D). */
-    { hp: 1.0, reward: 12, gap: 8, groups: [
+       1.2.0 with tools/clockwork-sim.mjs (docs/design/clockwork-1.2.md, Part D).
+       Part F tightened the purse, not the towers or the pace: from wave 6 a kill pays 0.85 of the
+       bounty, every wave's reward is 0.9 of D's, the camp starts with 75 gold, and waves 9-10 carry
+       hp 3.1. The expert now ends with a bit over half the field built and spends lives at the bosses. */
+    { hp: 1.0, reward: 11, gap: 8, groups: [
       { enemy: "soldier", count: 5, gap: 0.6, delay: 0 }] },
-    { hp: 1.0, reward: 14, gap: 6, groups: [
+    { hp: 1.0, reward: 13, gap: 6, groups: [
       { enemy: "soldier", count: 5, gap: 0.6, delay: 0 },
       { enemy: "spring", count: 4, gap: 0.4, delay: 1.5 }] },
-    { hp: 1.0, reward: 16, gap: 6, groups: [
+    { hp: 1.0, reward: 14, gap: 6, groups: [
       { enemy: "tin", count: 6, gap: 1.2, delay: 0, armor: 2, splashResist: 0 },
       { enemy: "soldier", count: 5, gap: 0.8, delay: 3 }] },
-    { hp: 1.0, reward: 18, gap: 6, groups: [
+    { hp: 1.0, reward: 16, gap: 6, groups: [
       { enemy: "spring", count: 14, gap: 0.45, delay: 0 },
       { enemy: "soldier", count: 4, gap: 1.0, delay: 2 }] },
-    { hp: 1.15, reward: 30, gap: 8, boss: true, groups: [
+    { hp: 1.15, reward: 27, gap: 8, boss: true, groups: [
       { enemy: "boss1", count: 1, gap: 0, delay: 0 },
       { enemy: "soldier", count: 4, gap: 1.0, delay: 4 }] },
-    { hp: 1.15, speed: 1.05, reward: 20, gap: 6, groups: [
+    { hp: 1.15, speed: 1.05, reward: 18, bounty: 0.85, gap: 6, groups: [
       { enemy: "twin", count: 8, gap: 1.0, delay: 0 },
       { enemy: "spring", count: 6, gap: 0.5, delay: 3 }] },
-    { hp: 1.3, speed: 1.05, reward: 22, gap: 6, groups: [
+    { hp: 1.3, speed: 1.05, reward: 20, bounty: 0.85, gap: 6, groups: [
       { enemy: "tin", count: 8, gap: 1.1, delay: 0 },
       { enemy: "spring", count: 8, gap: 0.5, delay: 2 },
       { enemy: "sparrow", count: 4, gap: 0.6, delay: 3 }] },
-    { hp: 2.4, speed: 1.12, reward: 24, gap: 6, groups: [
+    { hp: 2.4, speed: 1.12, reward: 22, bounty: 0.85, gap: 6, groups: [
       { enemy: "soldier", count: 30, gap: 0.45, delay: 0 },
       { enemy: "tin", count: 4, gap: 1.5, delay: 2 },
       { enemy: "sparrow", count: 3, gap: 0.6, delay: 6 }] },
-    { hp: 2.8, speed: 1.15, reward: 26, gap: 6, groups: [
+    { hp: 3.1, speed: 1.15, reward: 23, bounty: 0.85, gap: 6, groups: [
       { enemy: "oiler", count: 3, gap: 2.0, delay: 0 },
       { enemy: "tin", count: 10, gap: 1.0, delay: 2 }] },
-    { hp: 3.0, speed: 1.18, reward: 40, gap: 8, boss: true, groups: [
+    { hp: 3.1, speed: 1.18, reward: 36, bounty: 0.85, gap: 8, boss: true, groups: [
       { enemy: "boss2", count: 1, gap: 0, delay: 0 },
       { enemy: "twin", count: 8, gap: 1.0, delay: 3 }] },
-    { hp: 3.4, speed: 1.22, reward: 28, gap: 6, groups: [
+    { hp: 3.4, speed: 1.22, reward: 25, bounty: 0.85, gap: 6, groups: [
       { enemy: "spring", count: 12, gap: 0.4, delay: 0 },
       { enemy: "twin", count: 8, gap: 0.8, delay: 2 },
       { enemy: "sparrow", count: 12, gap: 0.4, delay: 3 }] },
-    { hp: 3.8, speed: 1.26, reward: 30, gap: 6, groups: [
+    { hp: 3.8, speed: 1.26, reward: 27, bounty: 0.85, gap: 6, groups: [
       { enemy: "tin", count: 12, gap: 0.8, delay: 0 },
       { enemy: "oiler", count: 4, gap: 2.0, delay: 2 },
       { enemy: "sparrow", count: 12, gap: 0.4, delay: 4 }] },
-    { hp: 4.2, speed: 1.3, reward: 32, gap: 6, groups: [
+    { hp: 4.2, speed: 1.3, reward: 29, bounty: 0.85, gap: 6, groups: [
       { enemy: "soldier", count: 30, gap: 0.4, delay: 0 },
       { enemy: "spring", count: 10, gap: 0.45, delay: 2 },
       { enemy: "sparrow", count: 12, gap: 0.4, delay: 5 }] },
-    { hp: 4.6, speed: 1.34, reward: 36, gap: 6, groups: [
+    { hp: 4.6, speed: 1.34, reward: 32, bounty: 0.85, gap: 6, groups: [
       { enemy: "oiler", count: 6, gap: 2.0, delay: 0 },
       { enemy: "tin", count: 10, gap: 0.8, delay: 1 },
       { enemy: "spring", count: 10, gap: 0.4, delay: 3 },
       { enemy: "sparrow", count: 12, gap: 0.4, delay: 4 }] },
-    { hp: 5.0, speed: 1.4, reward: 60, gap: 8, boss: true, groups: [
+    { hp: 5.0, speed: 1.4, reward: 54, bounty: 0.85, gap: 8, boss: true, groups: [
       { enemy: "boss3", count: 1, gap: 0, delay: 0 },
       { enemy: "twin", count: 10, gap: 0.9, delay: 3 },
       { enemy: "spring", count: 10, gap: 0.35, delay: 5 }] }
   ],
 
-  endless: { hp: 4.0, speed: 0.2, bounty: 0.03, bossEvery: 5, sparrowEvery: 3 }
+  endless: { hp: 8, speed: 0.3, bounty: 0.03, bossEvery: 5, sparrowEvery: 3 }
 };
