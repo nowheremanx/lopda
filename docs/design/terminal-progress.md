@@ -1,7 +1,7 @@
 # Lo-PDA Terminal — project ledger
 
 Spec: `docs/design/terminal.md`.
-Status: **M0-M5 MERGED (1.16.0). M8 polish = IMPLEMENTED AND REVIEWED (Tab completion, help polish, localized syntax errors; PR pending owner, 1.20.0). No new writes; persisted history stays out unless the owner asks (D10). Python is out of the 1.0 roadmap.**
+Status: **M0-M5 MERGED (1.16.0). M8 polish = IMPLEMENTED AND REVIEWED (Tab completion, help polish, localized syntax errors; PR pending owner, 1.20.0). Hidden from the home screen unless Settings -> About -> developer mode is on (owner 2026-12-06, decisions.md §106). No new writes; persisted history stays out unless the owner asks (D10). Python is out of the 1.0 roadmap.**
 M1 is the first implementation module; M2 and later stay blocked until M1 is independently
 reviewed and approved. The two M5 write-gate blockers from the audit are already fixed in §4.4.
 

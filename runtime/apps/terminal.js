@@ -643,6 +643,7 @@ function open(){
 }
 
 LP.builtin({id:"terminal", label:"app.terminal", icon:function(){ return ICON; }, view:"terminal", keepPad:true,
+  dev:true,   /* experimental: on the home screen only in developer mode (decisions.md section 106) */
   open:open,
   enter:enter,
   leave:leave,

@@ -1428,3 +1428,54 @@ test("terminal: Ctrl+C, Escape and Stop end a running sleep 5 and the prompt com
   }
   assert.deepEqual(errors, []);
 });
+
+test("terminal: hidden from the home screen until Settings -> About -> developer mode, which survives a reload", { skip, timeout: 60000 }, async (t) => {
+  const p = await browser.newPage({ viewport: { width: 375, height: 667 }, locale: "zh-CN" });
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  t.after(() => p.close());
+  const labels = () => p.$$eval("#home .app.builtin .label", (l) => l.map((x) => x.textContent));
+  const home = async () => {
+    await p.waitForFunction(() => window.LP && LP.S.refs.settings && document.querySelectorAll("#home .app.builtin").length > 0);
+    await sleep(300);   /* the settings document is read after the first draw */
+    return labels();
+  };
+  await p.goto(`${base}/runtime/`, { waitUntil: "networkidle" });
+  let tiles = await home();
+  assert.ok(!tiles.includes("终端"), "a new phone has no terminal tile: " + tiles);
+  assert.ok(tiles.includes("卡片盒") && tiles.includes("设置"), "the other built-ins are there");
+
+  /* switch it on in About */
+  await p.locator("#home .app", { hasText: "设置" }).click();
+  await p.click("#set-about-open");
+  await p.waitForSelector("#v-set-about:not([hidden])");
+  assert.equal(await p.locator("#set-dev").textContent(), "关");
+  await p.click("#set-dev");
+  assert.equal(await p.locator("#set-dev").textContent(), "开");
+  assert.equal(await p.locator("#set-dev").getAttribute("aria-pressed"), "true");
+  await p.click("#home-key");
+  tiles = await home();
+  assert.ok(tiles.includes("终端"), "developer mode shows the terminal");
+  /* in its default place: after the store, before the card box */
+  assert.equal(tiles.indexOf("终端"), tiles.indexOf("应用商店") + 1);
+
+  /* kept across a reload; the other settings stay as they were */
+  await p.reload({ waitUntil: "networkidle" });
+  tiles = await home();
+  assert.ok(tiles.includes("终端"), "developer mode is stored");
+  await p.locator("#home .app", { hasText: "终端" }).click();
+  await p.waitForSelector("#v-terminal:not([hidden])");
+  await holdKey(p, "#home-key", 800);
+  await p.waitForSelector("#v-home:not([hidden])");
+
+  /* off again: the tile goes, the order keeps its place */
+  await p.locator("#home .app", { hasText: "设置" }).click();
+  await p.click("#set-about-open");
+  await p.click("#set-dev");
+  assert.equal(await p.locator("#set-dev").textContent(), "关");
+  await p.click("#home-key");
+  tiles = await home();
+  assert.ok(!tiles.includes("终端"), "switched off, the tile is gone");
+  assert.deepEqual(errors, []);
+});
