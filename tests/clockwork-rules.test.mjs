@@ -109,7 +109,7 @@ test("the config validates, and a broken one fails with useful paths", () => {
 test("sparrows follow the shorter air route and leaks cost a life", () => {
   const birdWaves = config.waves.map((wave, i) =>
     wave.groups.some((group) => group.enemy === "sparrow") ? i + 1 : 0).filter(Boolean);
-  assert.equal(Array.from(birdWaves).join(","), "7,11,14");
+  assert.equal(Array.from(birdWaves).join(","), "7,8,11,12,13,14");
   const state = TD.newRun(config, "floor", { seed: 101 });
   makeWave(state);
   const bird = addEnemy(state, "sparrow");
@@ -155,9 +155,11 @@ test("a real wave 7 spawn creates a sparrow on the air route", () => {
 test("target choice compares remaining distance across routes", () => {
   const state = TD.newRun(config, "floor", { seed: 107 });
   makeWave(state);
-  build(state, "gear", 14);
+  /* slot 12 sits by the left wall: the bird flies up past it, and the road's long bottom loop
+     brings the walker within range at s 368 while it still has half the road to go */
+  build(state, "gear", 12);
   const bird = addEnemy(state, "sparrow", { s: 100, hp: 1000, maxHp: 1000 });
-  const walker = addEnemy(state, "soldier", { s: 520, hp: 1000, maxHp: 1000 });
+  const walker = addEnemy(state, "soldier", { s: 368, hp: 1000, maxHp: 1000 });
   assert.ok(bird.s < walker.s, "the flier has the smaller raw route distance");
   assert.ok(TD.routeLength(state, true) - bird.s < TD.routeLength(state, false) - walker.s,
     "the flier is closer to the clock by remaining distance");
@@ -170,7 +172,7 @@ test("target choice compares remaining distance across routes", () => {
 test("a level-3 steam push leaves a flier on its air route", () => {
   const state = TD.newRun(config, "floor", { seed: 108 });
   makeWave(state);
-  build(state, "steam", 14, 3);
+  build(state, "steam", 12, 3);
   const bird = addEnemy(state, "sparrow", { s: 100, hp: 1000, maxHp: 1000 });
   let hit = false;
   for (let i = 0; i < 50 && !hit; i++) {

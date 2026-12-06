@@ -19,9 +19,10 @@ var CLOCK_CONFIG = {
          at the bottom left up into the clock face. */
       path: [[0, 11, 11, 11], [11, 10, 11, 8], [10, 8, 1, 8], [1, 7, 1, 5],
               [2, 5, 11, 5], [11, 4, 11, 3], [10, 3, 6, 3]],
-      /* A short stair through the clockworks, from the door to the clock. */
-      air: [[0, 11, 0, 9], [1, 9, 2, 9], [2, 8, 2, 7], [3, 7, 4, 7],
-            [4, 6, 4, 5], [5, 5, 6, 5], [6, 4, 6, 3]],
+      /* The sparrows' route: up the left wall from the door, along the top edge and down
+         into the clock (21 cells against the road's 45). It keeps to the rim of the board,
+         away from the middle where the road doubles back, so covering it is a choice. */
+      air: [[0, 11, 0, 0], [1, 0, 6, 0], [6, 1, 6, 3]],
       slots: [[8, 0], [10, 0], [4, 1], [8, 2], [10, 2], [12, 2], [5, 3], [0, 4],
               [2, 4], [7, 4], [9, 4], [12, 4], [0, 6], [2, 6], [4, 6], [6, 6],
               [8, 6], [10, 6], [12, 6], [0, 8], [12, 8], [2, 9], [4, 9], [6, 9],
@@ -69,7 +70,7 @@ var CLOCK_CONFIG = {
   },
 
   enemies: {
-    soldier: { name: { zh: "发条兵", en: "Soldier" }, hp: 28, speed: 13, bounty: 3, armor: 0, art: "soldier", size: 6 },
+    soldier: { name: { zh: "发条兵", en: "Soldier" }, hp: 28, speed: 17, bounty: 3, armor: 0, art: "soldier", size: 6 },
     spring: { name: { zh: "弹簧腿", en: "Springer" }, hp: 16, speed: 30, bounty: 2, armor: 0, art: "spring", size: 5 },
     tin: { name: { zh: "铁皮兵", en: "Tin" }, hp: 68, speed: 9, bounty: 6, armor: 6, splashResist: 0.92, art: "tin", size: 7 },
     twin: {
@@ -81,7 +82,7 @@ var CLOCK_CONFIG = {
       name: { zh: "上油工", en: "Oiler" }, hp: 48, speed: 10, bounty: 5, armor: 0, art: "oiler", size: 6,
       heal: { every: 2, radius: 24, amount: 3 }
     },
-    sparrow: { name: { zh: "钟雀", en: "Cog Sparrow" }, hp: 20, speed: 16, bounty: 3, armor: 0, art: "sparrow", size: 5, fly: true },
+    sparrow: { name: { zh: "钟雀", en: "Cog Sparrow" }, hp: 22, speed: 24, bounty: 3, armor: 0, art: "sparrow", size: 5, fly: true },
     /* boss1's 80 raw is plating, not a paper boss: at wave 5 (hp x1.15) it is
        92 raw, and a level-3 steam shell does (45-6)*0.1 = 3.9, so it takes ~24
        shells — the same as ~1060 unmitigated points. It holds the field for
@@ -109,52 +110,58 @@ var CLOCK_CONFIG = {
   /* waves carry an optional hp / speed / bounty multiplier on top of the enemy
      base stats; it is what makes the late waves bite and the endless curve steep. */
   waves: [
-    { hp: 1.0, reward: 12, gap: 9, groups: [
-      { enemy: "soldier", count: 8, gap: 1.0, delay: 0 }] },
-    { hp: 1.0, reward: 14, gap: 9, groups: [
-      { enemy: "soldier", count: 10, gap: 0.9, delay: 0 },
-      { enemy: "spring", count: 4, gap: 0.5, delay: 4 }] },
-    { hp: 1.0, reward: 16, gap: 9, groups: [
+    /* waves 1-2 are short lessons (about 20 s each); gaps are 6 s, 8 s before a boss,
+       and START calls a wave early for gold. Sparrows come from wave 7. Retuned for
+       1.2.0 with tools/clockwork-sim.mjs (docs/design/clockwork-1.2.md, Part D). */
+    { hp: 1.0, reward: 12, gap: 8, groups: [
+      { enemy: "soldier", count: 5, gap: 0.6, delay: 0 }] },
+    { hp: 1.0, reward: 14, gap: 6, groups: [
+      { enemy: "soldier", count: 5, gap: 0.6, delay: 0 },
+      { enemy: "spring", count: 4, gap: 0.4, delay: 1.5 }] },
+    { hp: 1.0, reward: 16, gap: 6, groups: [
       { enemy: "tin", count: 6, gap: 1.2, delay: 0, armor: 2, splashResist: 0 },
-      { enemy: "soldier", count: 6, gap: 0.8, delay: 3 }] },
-    { hp: 1.0, reward: 18, gap: 9, groups: [
+      { enemy: "soldier", count: 5, gap: 0.8, delay: 3 }] },
+    { hp: 1.0, reward: 18, gap: 6, groups: [
       { enemy: "spring", count: 14, gap: 0.45, delay: 0 },
       { enemy: "soldier", count: 4, gap: 1.0, delay: 2 }] },
-    { hp: 1.15, reward: 30, gap: 12, boss: true, groups: [
+    { hp: 1.15, reward: 30, gap: 8, boss: true, groups: [
       { enemy: "boss1", count: 1, gap: 0, delay: 0 },
       { enemy: "soldier", count: 4, gap: 1.0, delay: 4 }] },
-    { hp: 1.15, speed: 1.05, reward: 20, gap: 9, groups: [
+    { hp: 1.15, speed: 1.05, reward: 20, gap: 6, groups: [
       { enemy: "twin", count: 8, gap: 1.0, delay: 0 },
       { enemy: "spring", count: 6, gap: 0.5, delay: 3 }] },
-    { hp: 1.3, speed: 1.05, reward: 22, gap: 9, groups: [
+    { hp: 1.3, speed: 1.05, reward: 22, gap: 6, groups: [
       { enemy: "tin", count: 8, gap: 1.1, delay: 0 },
       { enemy: "spring", count: 8, gap: 0.5, delay: 2 },
-      { enemy: "sparrow", count: 5, gap: 1.2, delay: 4 }] },
-    { hp: 2.4, speed: 1.12, reward: 24, gap: 9, groups: [
+      { enemy: "sparrow", count: 4, gap: 0.6, delay: 3 }] },
+    { hp: 2.4, speed: 1.12, reward: 24, gap: 6, groups: [
       { enemy: "soldier", count: 30, gap: 0.45, delay: 0 },
-      { enemy: "tin", count: 4, gap: 1.5, delay: 2 }] },
-    { hp: 2.8, speed: 1.15, reward: 26, gap: 9, groups: [
+      { enemy: "tin", count: 4, gap: 1.5, delay: 2 },
+      { enemy: "sparrow", count: 3, gap: 0.6, delay: 6 }] },
+    { hp: 2.8, speed: 1.15, reward: 26, gap: 6, groups: [
       { enemy: "oiler", count: 3, gap: 2.0, delay: 0 },
       { enemy: "tin", count: 10, gap: 1.0, delay: 2 }] },
-    { hp: 3.0, speed: 1.18, reward: 40, gap: 12, boss: true, groups: [
+    { hp: 3.0, speed: 1.18, reward: 40, gap: 8, boss: true, groups: [
       { enemy: "boss2", count: 1, gap: 0, delay: 0 },
       { enemy: "twin", count: 8, gap: 1.0, delay: 3 }] },
-    { hp: 3.4, speed: 1.22, reward: 28, gap: 9, groups: [
+    { hp: 3.4, speed: 1.22, reward: 28, gap: 6, groups: [
       { enemy: "spring", count: 12, gap: 0.4, delay: 0 },
       { enemy: "twin", count: 8, gap: 0.8, delay: 2 },
-      { enemy: "sparrow", count: 5, gap: 1.2, delay: 4 }] },
-    { hp: 3.8, speed: 1.26, reward: 30, gap: 9, groups: [
-      { enemy: "tin", count: 14, gap: 0.8, delay: 0 },
-      { enemy: "oiler", count: 4, gap: 2.0, delay: 2 }] },
-    { hp: 4.2, speed: 1.3, reward: 32, gap: 9, groups: [
+      { enemy: "sparrow", count: 12, gap: 0.4, delay: 3 }] },
+    { hp: 3.8, speed: 1.26, reward: 30, gap: 6, groups: [
+      { enemy: "tin", count: 12, gap: 0.8, delay: 0 },
+      { enemy: "oiler", count: 4, gap: 2.0, delay: 2 },
+      { enemy: "sparrow", count: 12, gap: 0.4, delay: 4 }] },
+    { hp: 4.2, speed: 1.3, reward: 32, gap: 6, groups: [
       { enemy: "soldier", count: 30, gap: 0.4, delay: 0 },
-      { enemy: "spring", count: 10, gap: 0.45, delay: 2 }] },
-    { hp: 4.6, speed: 1.34, reward: 36, gap: 9, groups: [
+      { enemy: "spring", count: 10, gap: 0.45, delay: 2 },
+      { enemy: "sparrow", count: 12, gap: 0.4, delay: 5 }] },
+    { hp: 4.6, speed: 1.34, reward: 36, gap: 6, groups: [
       { enemy: "oiler", count: 6, gap: 2.0, delay: 0 },
-      { enemy: "tin", count: 12, gap: 0.8, delay: 1 },
+      { enemy: "tin", count: 10, gap: 0.8, delay: 1 },
       { enemy: "spring", count: 10, gap: 0.4, delay: 3 },
-      { enemy: "sparrow", count: 7, gap: 1.0, delay: 4 }] },
-    { hp: 5.0, speed: 1.4, reward: 60, gap: 12, boss: true, groups: [
+      { enemy: "sparrow", count: 12, gap: 0.4, delay: 4 }] },
+    { hp: 5.0, speed: 1.4, reward: 60, gap: 8, boss: true, groups: [
       { enemy: "boss3", count: 1, gap: 0, delay: 0 },
       { enemy: "twin", count: 10, gap: 0.9, delay: 3 },
       { enemy: "spring", count: 10, gap: 0.35, delay: 5 }] }
