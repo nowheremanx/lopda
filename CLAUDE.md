@@ -22,7 +22,7 @@ and origin lines;
 ## Layout
 
 ```
-runtime/        the PWA: index.html, core.js (shared LP object: utils, views, sound, home, chin pad), apps/*.js (one file per
+runtime/        the PWA: index.html, bootguard.js (loaded first, ES3: if boot.js has not run by DOMContentLoaded, a bilingual "use another browser" page with the first error; decisions.md section 107), core.js (shared LP object: utils, views, sound, home, chin pad), apps/*.js (one file per
                 built-in), boot.js (loaded last), strings.js (zh/en text), lopda.css, platform.js (IndexedDB store, file export,
                 dumpAll / replaceAll of both databases for the backup, and `imports`: Blobs a re-import gives back, in `lopda-imports`, write-once (`putMany` for several in one transaction), optional in the backup, decisions.md section 100), backup.js (the whole-device backup zip: pack, check and unpack, Blobs a slice at a time, imported files only when switched on; pure functions),
                 chip.js (sound chip: MML music, custom sound effects, ambience presets; shared with sdk/dev.html),
@@ -101,7 +101,7 @@ README.md (English, the homepage) README.zh.md (Chinese) LICENSE NOTICE LICENSIN
 
 - Plain HTML/CSS/JS. No npm dependencies, no framework. The runtime has no build step; an app may
   keep its source in `src/` and use `tools/bundle-app.mjs` to fill it into its single `index.html`.
-- Runtime JS is ES5-style (`var`, `function`, one IIFE per file, no ES modules, no build step). index.html loads
+- Runtime JS is ES5-style (`var`, `function`, one IIFE per file, no ES modules, no build step). No regex literal with the u or s flag, lookbehind or named groups: old Android engines reject the whole file; build it with `new RegExp` in a try with a fallback (`reOr`, decisions.md section 107). index.html loads
   core.js, then apps/*.js, then boot.js. Files talk only through `window.LP`. Tools are Node ESM.
 - Storage: IndexedDB through `platform.js`, a small document store (`doc(path)`, `collection(path)`;
   doc paths have an even number of segments, base `data/users/local`), and `files` (get/put/del of Blobs and typed arrays,

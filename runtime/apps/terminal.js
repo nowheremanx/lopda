@@ -48,7 +48,11 @@ var ICON=[
 var RAF=window.requestAnimationFrame || function(fn){ return setTimeout(fn,16); };
 var CAF=window.cancelAnimationFrame || function(id){ clearTimeout(id); };
 /* display only: the same class core.js strips, without its trim; the input and the history keep their text */
-var EMOJI=/[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{FE0F}\u{200D}\u{20E3}]/gu;
+/* A regex the engine may not know: \p{...} and \u{...} need the u flag (Chrome 64+, Extended_Pictographic later). As a literal
+   it is a syntax error there that kills the whole file, so it is built here and an older engine gets the rough fallback
+   (decisions.md section 107). Modern engines get exactly the same regex as the literal. */
+function reOr(src,flags,old,oldFlags){ try{ return new RegExp(src,flags); }catch(e){ return new RegExp(old,oldFlags); } }
+var EMOJI=reOr("[\\p{Extended_Pictographic}\\u{1F1E6}-\\u{1F1FF}\\u{1F3FB}-\\u{1F3FF}\\u{FE0F}\\u{200D}\\u{20E3}]","gu","[\\uD83C-\\uD83E][\\uDC00-\\uDFFF]|[\\u2600-\\u27BF\\uFE0F\\u200D\\u20E3]","g");
 function stripEmoji(v){ return String(v).replace(EMOJI,""); }
 
 var T={

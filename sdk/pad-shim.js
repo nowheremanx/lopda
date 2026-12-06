@@ -491,7 +491,9 @@ function lopdaPadShim(opts) {
 
   /* The screen has no colour glyphs: strip emoji from DOM text and canvas text. */
   try {
-    var E = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{FE0F}\u{200D}\u{20E3}]/gu;
+    /* built, not a literal: an engine without \p{...} (Chrome before 64) would reject the whole shim (decisions.md section 107) */
+    var E;
+    try { E = new RegExp("[\\p{Extended_Pictographic}\\u{1F1E6}-\\u{1F1FF}\\u{1F3FB}-\\u{1F3FF}\\u{FE0F}\\u{200D}\\u{20E3}]", "gu"); } catch (e1) { E = new RegExp("[\\uD83C-\\uD83E][\\uDC00-\\uDFFF]|[\\u2600-\\u27BF\\uFE0F\\u200D\\u20E3]", "g"); }
     var clean = function (t) { return String(t).replace(E, ""); };
     var P = window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype;
     if (P) {
