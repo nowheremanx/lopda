@@ -99,3 +99,14 @@ node tools/build-index.mjs
 
 On the Mac: `--max-old-space-size=2048` and a hard timeout. Version: manifest 1.2.0. One commit per part
 (A-E), pushed to the branch after each. Open a draft PR after the first push.
+
+## Outcome (shipped in 1.2.0)
+
+- Part D: the owner chose pace (option A) plus an outer route for the sparrows: up the left wall, along the
+  top edge, down into the clock (21 cells against the road's 45). Measured with the sim (rewind on):
+  naive loses at wave 10; balanced wins with 3 lives and leaks on three normal waves (7, 11, 12); expert wins
+  with 9 lives; gear-only and steam-only lose; expert endless reaches wave 23; balanced takes 9.8 minutes.
+- Missed against the targets above, and written so in tests/clockwork-balance.test.mjs: leaks on three normal
+  waves, not four; 9.8 minutes, not 7-9; waves 1-2 take 23-24 s, not under 20; two normal waves take 41 s.
+  On this board the camp either holds a normal wave completely or collapses; small leaks spread over many
+  waves need a design change (tower range, slots or route), left for later.
