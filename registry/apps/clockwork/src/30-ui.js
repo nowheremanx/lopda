@@ -330,8 +330,15 @@
     var info = TD.waveInfo(st);
     if (info.phase === "wave") {
       var r = TD.rewind(st);
-      if (r.ok) CW.sfx("rewind");
-      else CW.sfx("err");
+      if (r.ok) {
+        CW.sfx("rewind");
+        play.tip = null;
+        /* once the player has found the rewind, the first-wave tip stops for good */
+        if (api && !api.settings.rewindUsed) { api.settings.rewindUsed = true; api.writeSave(); }
+      } else {
+        CW.sfx("err");
+        if (r.reason === "used") toast(t("这一波已拨过", "Already rewound this wave"));
+      }
       return;
     }
     if (info.phase !== "between") return;
@@ -364,6 +371,11 @@
         CW.music(ev.boss ? "hour" : "climb");
         var br = waveBrief(ev.wave);
         if (br) play.brief = br;
+        /* the rewind is easy to miss: the run's first wave points at the clock, until it has been used once */
+        if (!play.tipShown && api && !api.settings.rewindUsed) {
+          play.tipShown = true;
+          play.tip = { t: -1.8, dur: 3.6 };
+        }
         CW.waveSnap = TD.snapshot(play.state);
         if (api) api.saveRun(CW.waveSnap);
         break;
@@ -467,7 +479,8 @@
   function playInput() {
     if (!play.state) return;
     if (game.pressed("select")) { toggleSpeed(); return; }
-    if (game.pressed("start")) { callWaveNow(); }
+    /* START is the pause menu, as on any handheld; the clock (a tap, or the menu's first row) calls and rewinds */
+    if (game.pressed("start")) { openPause(); return; }
     if (game.pressed("a")) {
       var tw = towerAt(play.sel);
       if (tw) { play.overlay = { kind: "tower", slot: play.sel, row: 0 }; CW.sfx("ui"); }
@@ -534,6 +547,7 @@
     play.hitStop = 0; play.slowT = 0; play.slowFlip = 0;
     play.bossShakeT = 0; play.cannonShakeT = 0; play.crackT = 0;
     play.banner = null; play.brief = null; play.toast = null; play.toastT = 0;
+    play.tip = null; play.tipShown = false;
     parts = []; coins = []; pulses = []; muzzles = [];
     play.speed = api.settings.speed === 3 ? 3 : api.settings.speed === 2 ? 2 : 1;
     play.waveStartAt = st.time;
@@ -562,6 +576,7 @@
     if (play.noticeT > 0) play.noticeT -= dt;
     if (play.toastT > 0) play.toastT -= dt;
     if (play.banner) { play.banner.t += dt; if (play.banner.t >= play.banner.dur) play.banner = null; }
+    if (play.tip && !play.brief && !play.overlay) { play.tip.t += dt; if (play.tip.t >= play.tip.dur) play.tip = null; }
     if (play.crackT > 0) play.crackT -= dt;
     if (play.cannonShakeT > 0) play.cannonShakeT -= dt;
 
@@ -758,8 +773,14 @@
     if (range > 0) drawRing(g, fp.x, fp.y, range, 3);
 
     ART.clock(g, st, clockProgress(), {});
-    /* A small brass charge indicator sits just below the clock's rim. */
-    g.circle(104, 75, 2, st.rewindReady ? 2 : 0, true);
+    /* A small brass charge indicator sits just below the clock's rim. While a wave runs and the charge is
+       ready, it blinks once a second and the rim gives a short paper pulse every 2 s: the clock asks to be tapped. */
+    var ready = st.rewindReady && info.phase === "wave";
+    g.circle(104, 75, 2, !st.rewindReady ? 0 : ready && Math.floor(st.time) % 2 ? 3 : 2, true);
+    if (ready && st.time % 2 < 0.35) {
+      var pr = st.time % 2 / 0.35;
+      g.circle(104, 48, 25 + Math.round(pr * 3), pr < 0.6 ? 3 : 2, false);
+    }
 
     function drawEnemy(en, x, foot) {
       var edef = cfg.enemies[en.id];
@@ -857,6 +878,7 @@
     if (play.notice && play.noticeT > 0) drawNotice(g);
     drawOverlay(g);
     drawBanner(g);
+    if (play.tip && play.tip.t > 0 && !play.overlay) drawTip(g);
     if (play.toast && play.toastT > 0) drawToast(g);
   }
 
@@ -880,7 +902,7 @@
       g.rect(0, 22, Math.max(1, Math.round(W * clamp(boss.hp / boss.maxHp, 0, 1))), 2, 3);
     }
     if (info.phase === "between" && info.nextIn > 0 && play.hintT <= 0 && !play.overlay) {
-      var cd = t("START {n}", "START {n}", { n: Math.ceil(info.nextIn) });
+      var cd = t("点钟开波 {n}", "Tap clock {n}", { n: Math.ceil(info.nextIn) });
       var cw = g.measure(cd) + 10;
       g.rect(104 - cw / 2, 200, cw, 14, 0);
       g.text(cd, 104, 201, { align: "center", color: 3 });
@@ -1005,8 +1027,8 @@
   }
   function drawHint(g) {
     /* the keys ride in the bottom bar for the first seconds: the board, and the door at the bottom of it, stay clear */
-    var lines = [t("方向选槽  A建造  START开波", "Arrows, A build, START wave"),
-      t("波中 START/点钟：拨钟", "In a wave START/clock: rewind")];
+    var lines = [t("方向选槽  A建造  START暂停", "Arrows, A build, START pause"),
+      t("点钟：开波；波中再点：拨钟", "Clock: wave; in a wave: rewind")];
     g.rect(0, BAR_Y, W, H - BAR_Y, 0);
     g.rect(0, BAR_Y, W, 1, 2);
     g.text(lines[0], 104, BAR_Y + 1, { align: "center", color: 3 });
@@ -1019,6 +1041,16 @@
     g.rect(4, 150, W - 8, h, 0);
     g.frame(4, 150, W - 8, h, 3);
     for (var i = 0; i < lines.length; i++) g.text(lines[i], 8, 153 + i * 14, { color: 3 });
+  }
+  /* the first-wave tip: a box under the clock with a notch pointing up at it */
+  function drawTip(g) {
+    var text = t("点钟面：拨钟，敌人慢 3 秒", "Tap the clock: rewind, 3 s slow");
+    var w = Math.min(W - 4, g.measure(text) + 10), x = Math.round(104 - w / 2), y = 82;
+    g.rect(x, y, w, 15, 0);
+    g.frame(x, y, w, 15, 3);
+    g.rect(102, 79, 5, 3, 0);
+    g.rect(103, 78, 3, 1, 0);
+    g.text(text, 104, y + 2, { align: "center", color: 3 });
   }
   function drawToast(g) {
     if (!play.toast) return;
@@ -1040,29 +1072,43 @@
     var snap = play.state.phase === "wave" ? CW.waveSnap : TD.snapshot(play.state);
     if (snap) api.saveRun(snap);
   }
+  /* the first row is the clock's action: 开波 between waves, 拨钟 in a wave (dimmed once spent) */
+  function clockRow() {
+    var st = play.state, ph = st ? TD.waveInfo(st).phase : "";
+    if (ph === "between") return { label: t("开波", "Call wave"), ok: true };
+    if (ph === "wave") return st.rewindReady ? { label: t("拨钟", "Rewind"), ok: true } : { label: t("拨钟", "Rewind"), used: t("已用", "used"), ok: false };
+    return { label: t("开波", "Call wave"), ok: false };
+  }
   function pauseEnter() {
-    pauseSel = 0;
+    pauseSel = clockRow().ok ? 0 : 1;
     CW.leave(pauseToTitle, api.canSave() ? null : guardText());
   }
   function pauseExit() { if (play.state) armPlayBack(); }
-  function pauseRows() { return [76, 110, 144, 178]; }
+  function pauseRows() { return [70, 98, 126, 154, 182]; }
+  var PAUSE_ROW_H = 26;
   function pauseUpdate() {
-    if (game.pressed("b")) { CW.sfx("ui"); game.pop(); return; }
-    if (game.pressed("up")) { pauseSel = (pauseSel + 3) % 4; CW.sfx("ui"); }
-    if (game.pressed("down")) { pauseSel = (pauseSel + 1) % 4; CW.sfx("ui"); }
+    if (game.pressed("b") || game.pressed("start")) { CW.sfx("ui"); game.pop(); return; }
+    if (game.pressed("up")) { pauseSel = (pauseSel + 4) % 5; CW.sfx("ui"); }
+    if (game.pressed("down")) { pauseSel = (pauseSel + 1) % 5; CW.sfx("ui"); }
     var hit = -1;
     if (worldTap()) {
       var p = game.pointer;
       if (p.x < 44 || p.x >= 164) return;
-      for (var i = 0; i < 4; i++) if (p.y >= pauseRows()[i] && p.y < pauseRows()[i] + 34) hit = i;
+      for (var i = 0; i < 5; i++) if (p.y >= pauseRows()[i] && p.y < pauseRows()[i] + PAUSE_ROW_H) hit = i;
       if (hit < 0) return;
       pauseSel = hit;
     }
     if (game.pressed("a") || hit >= 0) {
+      if (pauseSel === 0) {
+        if (!clockRow().ok) { CW.sfx("err"); return; }
+        game.pop();
+        callWaveNow();
+        return;
+      }
       CW.sfx("ui");
-      if (pauseSel === 0) { game.pop(); return; }
-      if (pauseSel === 1) { game.push("help", { from: "pause" }); return; }
-      if (pauseSel === 2) {
+      if (pauseSel === 1) { game.pop(); return; }
+      if (pauseSel === 2) { game.push("help", { from: "pause" }); return; }
+      if (pauseSel === 3) {
         var backGuard = api.canSave() ? null : guardText();
         CW.confirm(t("重新开始这一局？", "Start this run over?"), t("重开", "Restart"), t("再想想", "Not yet"), guardText(), function () {
           CW.leave(pauseToTitle, backGuard);
@@ -1076,19 +1122,20 @@
   }
   function pauseDraw(g) {
     g.dither(0, 0, W, H, 0, 3);
-    g.rect(44, 50, 120, 164, 0);
-    g.frame(44, 50, 120, 164, 3);
-    g.text(t("暂停", "PAUSED"), 104, 56, { align: "center", color: 3 });
-    var items = [t("继续", "Resume"), t("玩法", "How to play"), t("重新开始", "Restart"), t("回标题", "Title")];
+    g.rect(44, 46, 120, 168, 0);
+    g.frame(44, 46, 120, 168, 3);
+    g.text(t("暂停", "PAUSED"), 104, 52, { align: "center", color: 3 });
+    var cr = clockRow();
+    var items = [cr.used ? cr.label + "  " + cr.used : cr.label, t("继续", "Resume"), t("玩法", "How to play"), t("重新开始", "Restart"), t("回标题", "Title")];
     var ys = pauseRows();
-    for (var i = 0; i < 4; i++) {
-      var y = ys[i], on = i === pauseSel;
-      if (on) g.rect(50, y, 108, 34, 3);
-      else g.frame(50, y, 108, 34, 1);
-      g.text(items[i], 104, y + 11, { align: "center", color: on ? 0 : 3 });
+    for (var i = 0; i < 5; i++) {
+      var y = ys[i], on = i === pauseSel, dim = i === 0 && !cr.ok;
+      if (on) g.rect(50, y, 108, PAUSE_ROW_H, dim ? 1 : 3);
+      else g.frame(50, y, 108, PAUSE_ROW_H, 1);
+      g.text(items[i], 104, y + 7, { align: "center", color: on ? 0 : dim ? 1 : 3 });
     }
     g.rect(0, 214, W, 18, 0);
-    g.text(t("B 继续   返回键 标题", "B resume   back title"), 104, 218, { align: "center", color: 3 });
+    g.text(t("B/START 继续   返回键 标题", "B/START resume   back title"), 104, 218, { align: "center", color: 3 });
   }
 
   /* ---------------- help ---------------- */
@@ -1136,9 +1183,10 @@
           t("方向选槽，A 建造或查看。", "Arrows pick; A builds."),
           t("空槽选卡；有塔可升级。", "Empty builds; towers upgrade or sell."),
           t("面板打开时暂停，关上继续。", "Panels pause; closing resumes."),
-          t("START 提前开波换金币。", "START early pays gold."),
-          t("波中 START 或点钟：拨钟，敌人慢 3 秒，每波一次。", "During a wave, START or tap the clock: rewind slows enemies 3 s, once per wave."),
-          t("SELECT 倍速（×1/2/3）；返回键暂停。", "SELECT speed (×1/2/3); back pauses."),
+          t("点钟提前开波换金币。", "Tap the clock early for gold."),
+          t("波中点钟：拨钟，敌人慢 3 秒，每波一次。", "During a wave, tap the clock: rewind slows enemies 3 s, once per wave."),
+          t("START 或返回键暂停；菜单第一项也能开波、拨钟。", "START or back pauses; the menu's first row calls or rewinds too."),
+          t("SELECT 倍速（×1/2/3）。", "SELECT speed (×1/2/3)."),
           t("第五、十、十五波是 Boss。", "Waves 5, 10, 15 are bosses."),
           t("通关后开无尽：敌人越走越强。", "Clear once for Endless.")
         ]

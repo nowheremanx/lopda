@@ -15,7 +15,7 @@
     best: { floor: 0, endless: 0 },
     unlocked: { endless: false },
     helpSeen: false,
-    settings: { speed: 1, fx: "full" }
+    settings: { speed: 1, fx: "full", rewindUsed: false }
   };
   var canSave = true, saveMsg = null;
 
@@ -38,6 +38,7 @@
       if (v.settings && typeof v.settings === "object") {
         save.settings.speed = v.settings.speed === 3 ? 3 : v.settings.speed === 2 ? 2 : 1;
         save.settings.fx = v.settings.fx === "calm" ? "calm" : "full";
+        save.settings.rewindUsed = !!v.settings.rewindUsed;
       }
       if (typeof p.setSchema === "function") p.setSchema(SAVE_V);
     }, function () {

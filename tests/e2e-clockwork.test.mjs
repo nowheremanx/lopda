@@ -133,9 +133,27 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
   assert.equal(await app(() => CW.playOverlay() && CW.playOverlay().kind), "tower", "a tap on the tower body opens the panel too");
   await press(p, "b");
 
+  /* START is the pause menu; its first row calls the wave between waves */
   await press(p, "start");
+  await until(p, () => app(() => CW.dbg.scene() === "pause"), "START opens the pause menu");
+  assert.equal(await app(() => CW.state.phase), "between", "START alone does not call the wave");
+  await press(p, "a");
   await p.waitForTimeout(400);
+  assert.equal(await app(() => CW.dbg.scene()), "play", "A on 开波 closes the menu");
   assert.deepEqual(await app(() => ({ phase: CW.state.phase, wave: CW.state.wave })), { phase: "wave", wave: 0 });
+
+  /* in a wave the first row is 拨钟: A spends the rewind, and once spent the menu opens on 继续 */
+  await press(p, "start");
+  await until(p, () => app(() => CW.dbg.scene() === "pause"), "START opens the pause menu in a wave");
+  await press(p, "a");
+  await p.waitForTimeout(150);
+  assert.equal(await app(() => CW.dbg.scene()), "play");
+  assert.equal(await app(() => CW.state.rewindReady), false, "A on 拨钟 rewinds");
+  await press(p, "start");
+  await until(p, () => app(() => CW.dbg.scene() === "pause"), "pause again");
+  await press(p, "a");
+  await p.waitForTimeout(150);
+  assert.equal(await app(() => CW.dbg.scene()), "play", "a spent rewind opens the menu on 继续, so A resumes");
   px = await tones();
   assert.equal(px.bad, 0, "the wave is four tones");
   assert.equal(px.n, 1, "the title canvas is gone while playing");
