@@ -170,18 +170,59 @@
     if (titleCanvas && titleCanvas.parentNode) titleCanvas.parentNode.removeChild(titleCanvas);
     titleCanvas = null;
   }
+  /* The name is stamped into the cover's own pixels: solid paper letters with a 1-px ink rim, at a whole
+     scale, in the dark vault above the clock face (rows 3-34 of the painting; the face starts at row 36).
+     lo-title's own title is a paper-to-mid gradient, which at 331x359 left the strokes of 发条塔 hollow.
+     Cover tones are lo-title's: 0 paper, 3 ink. */
+  var TITLE_TOP = 4, TITLE_BOTTOM = 34;
+  function stampTitle(art, text) {
+    var F = LoTitle.fontData && LoTitle.fontData();
+    if (!F || !F.glyphs) return false;
+    var h = F.cell, chars = Array.from(text), gs = [], total = 0, i, x, y;
+    for (i = 0; i < chars.length; i++) {
+      var src = F.glyphs[chars[i]];
+      if (!src) return false;
+      var cut = src.indexOf(":"), raw = atob(src.slice(cut + 1)), adv = +src.slice(0, cut), m = new Uint8Array(h * adv);
+      for (x = 0; x < h * adv; x++) m[x] = (raw.charCodeAt(x >> 3) >> (7 - (x & 7))) & 1;
+      gs.push({ w: adv, m: m });
+      total += adv;
+    }
+    /* the biggest whole scale whose letters, rim included, fit the vault and the picture's width */
+    var s = 1;
+    while ((s + 1) * h + 2 <= TITLE_BOTTOM - TITLE_TOP && (s + 1) * total + 2 <= art.w - 8) s++;
+    var W = total * s + 2, H = h * s + 2, mask = new Uint8Array(W * H), ox = 1;
+    for (i = 0; i < gs.length; i++) {
+      var g = gs[i];
+      for (y = 0; y < h * s; y++) for (x = 0; x < g.w * s; x++)
+        if (g.m[Math.floor(y / s) * g.w + Math.floor(x / s)]) mask[(y + 1) * W + ox + x] = 1;
+      ox += g.w * s;
+    }
+    var left = Math.floor((art.w - W) / 2), top = TITLE_TOP + Math.floor((TITLE_BOTTOM - TITLE_TOP - H) / 2);
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
+      var on = mask[y * W + x], rim = 0, dx, dy;
+      if (!on) for (dy = -1; dy <= 1 && !rim; dy++) for (dx = -1; dx <= 1; dx++) {
+        var yy = y + dy, xx = x + dx;
+        if (yy >= 0 && yy < H && xx >= 0 && xx < W && mask[yy * W + xx]) { rim = 1; break; }
+      }
+      if (on) art.px[(top + y) * art.w + left + x] = 0;
+      else if (rim) art.px[(top + y) * art.w + left + x] = 3;
+    }
+    return true;
+  }
   function titleMount() {
     if (titleMenu || typeof LoTitle === "undefined") return;
     titleCanvas = document.createElement("canvas");
     titleCanvas.className = "lotitle";
     document.body.appendChild(titleCanvas);
     var spec = titleSpec(), art = ART && ART.coverCard ? ART.coverCard() : { w: 160, h: 160, px: new Uint8Array(160 * 160) };
+    var stamped = stampTitle(art, t("发条塔", "COGFALL"));
     titleActs = spec.acts;
     titleBusy = false;
     titleMenu = LoTitle.mount(titleCanvas, {
       layout: "card", menu: "buttons",
       art: art,
-      title: { text: t("发条塔", "COGFALL"), y: 3, scale: 2, w: 144 },
+      /* lo-title's own title only if the font block is missing */
+      title: stamped ? null : { text: t("发条塔", "COGFALL"), y: 3, scale: 2, w: 144 },
       items: spec.items,
       index: 0,
       note: spec.note,

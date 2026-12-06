@@ -24,6 +24,8 @@
   function clockText(sec) { var s = Math.max(0, Math.floor(sec || 0)); return Math.floor(s / 60) + ":" + pad2(s % 60); }
   function towerDef(id) { return cfg.towers[id]; }
   function levelOf(def, level) { return def.levels[Math.max(0, Math.min(2, (level | 0) - 1))]; }
+  /* a level that fires several shots shows them (8×2), so level 3's 8 does not read as a drop from 12 */
+  function dmgText(L) { return L.shots > 1 ? L.damage + "×" + L.shots : String(L.damage); }
 
   /* ---------------- ◂ and HOME (SPEC.md 6.10, UI.md 8.1): every scene's enter says what ◂ does here ---------------- */
   var backFn = null, guardOn = null;
@@ -952,9 +954,9 @@
     var header = T(def.name) + t(" 第 {n} 级", " Level {n}", { n: tw.level });
     if (special) header += " " + special;
     g.text(header, 35, 62, { color: 3 });
-    g.text(t("伤害 {d}  射程 {r}", "Damage {d}  Range {r}", { d: L.damage, r: L.range }), 36, 78, { color: 3 });
+    g.text(t("伤害 {d}  射程 {r}", "Damage {d}  Range {r}", { d: dmgText(L), r: L.range }), 36, 78, { color: 3 });
     var nextLine = tw.level < 3
-      ? t("升级后 伤害 {d} 射程 {r}", "Next: Damage {d} Range {r}", { d: levelOf(def, tw.level + 1).damage, r: levelOf(def, tw.level + 1).range })
+      ? t("升级后 伤害 {d} 射程 {r}", "Next: Damage {d} Range {r}", { d: dmgText(levelOf(def, tw.level + 1)), r: levelOf(def, tw.level + 1).range })
       : t("已经满级", "Maximum level");
     g.text(nextLine, 31, 92, { color: 3 });
     var upPrice = tw.level < 3 ? def.upgrade[tw.level - 1] : 0;
