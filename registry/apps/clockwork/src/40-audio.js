@@ -12,6 +12,8 @@ var AUDIO = (function () {
     pendulum: { wave: "triangle", from: 440, to: 392, ms: 140, attack: 6, decay: 125, vol: 0.4, vibrato: { depth: 0.5, rate: 6 } },
     bolt: { wave: "square", duty: 2, from: 220, to: 110, ms: 70, attack: 1, decay: 60, vol: 0.3 },
     hit: { wave: "noise", from: 700, to: 280, ms: 45, attack: 1, decay: 38, vol: 0.3 },
+    /* armour taking the blow: lower and shorter than a hit, a clank rather than a crack */
+    block: { wave: "square", duty: 1, from: 180, to: 150, ms: 40, attack: 1, decay: 34, vol: 0.18 },
     kill: { wave: "noise", from: 600, to: 110, ms: 150, attack: 2, decay: 135, vol: 0.42 },
     coin: { wave: "triangle", from: 880, to: 1320, ms: 90, attack: 2, decay: 80, vol: 0.4 },
     build: { wave: "triangle", from: 330, to: 523, ms: 170, attack: 4, decay: 150, vol: 0.45 },
@@ -31,7 +33,7 @@ var AUDIO = (function () {
 
   /* fallback for runtimes older than 0.11.0 (no custom sfx, no music) */
   var FALLBACK = {
-    gear: "tick", steam: "hit", pendulum: "miss", bolt: "hit", hit: "hit", kill: "coin",
+    gear: "tick", steam: "hit", pendulum: "miss", bolt: "hit", hit: "hit", block: "tick", kill: "coin",
     coin: "coin", build: "ok", upgrade: "ok", sell: "coin", leak: "err", wave: "ok", boss: "err",
     rewind: "tick", rewindTock: "tick", ui: "tap"
   };

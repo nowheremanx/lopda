@@ -223,10 +223,7 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
   assert.equal(await app(() => CW.dbg.save.settings.speed), 2, "the lower part of the speed target works at 348x323");
   await p.mouse.click(box2.x + speedSpot.x, box2.y + speedSpot.y);
   await p.waitForTimeout(100);
-  assert.equal(await app(() => CW.dbg.save.settings.speed), 3, "a second tap goes to ×3");
-  await p.mouse.click(box2.x + speedSpot.x, box2.y + speedSpot.y);
-  await p.waitForTimeout(100);
-  assert.equal(await app(() => CW.dbg.save.settings.speed), 1, "a third tap wraps to ×1");
+  assert.equal(await app(() => CW.dbg.save.settings.speed), 1, "a second tap wraps to ×1 (no ×3)");
 
   /* a new device/boss wave opens a brief and holds the sim */
   await app(() => { CW.state.wave = 2; CW.state.phase = "between"; CW.state.nextIn = 0.05; });

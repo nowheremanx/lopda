@@ -36,7 +36,8 @@
       if (v.unlocked && typeof v.unlocked === "object") save.unlocked.endless = !!v.unlocked.endless;
       save.helpSeen = !!v.helpSeen;
       if (v.settings && typeof v.settings === "object") {
-        save.settings.speed = v.settings.speed === 3 ? 3 : v.settings.speed === 2 ? 2 : 1;
+        /* ×3 is gone (owner: a wave ended before he could react); a saved 3 loads as 2 */
+        save.settings.speed = v.settings.speed === 2 || v.settings.speed === 3 ? 2 : 1;
         save.settings.fx = v.settings.fx === "calm" ? "calm" : "full";
         save.settings.rewindUsed = !!v.settings.rewindUsed;
       }

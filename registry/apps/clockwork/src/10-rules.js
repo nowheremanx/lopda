@@ -591,7 +591,9 @@ var TD = (function () {
     e.hp -= dealt;
     e.hitFlash = 0.12;
     state.stats.damage += dealt;
-    addEvent(state, { type: "hit", enemy: e.id, uid: e.uid, x: e.x, y: e.y, damage: dealt, kind: kind || "hit" });
+    /* blocked: armour or a shield took more than half the blow, so the UI can say why the bar barely moves */
+    addEvent(state, { type: "hit", enemy: e.id, uid: e.uid, x: e.x, y: e.y, damage: dealt, kind: kind || "hit",
+      blocked: dealt * 2 < damage });
     if (e.hp <= 0) {
       killEnemy(state, e);
       return true;

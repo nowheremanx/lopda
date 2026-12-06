@@ -330,6 +330,8 @@ export function playRun(strategyName, opts = {}) {
     TD.step(state);
     const events = TD.drainEvents(state);
     steps++;
+    /* a probe for tuning: called after every step with the state and its events */
+    if (opts.onStep) opts.onStep(state, events);
     for (const ev of events) {
       if (ev.type === "waveStart") startWave(ev);
       else if (ev.type === "waveClear") closeWave(ev, false);
