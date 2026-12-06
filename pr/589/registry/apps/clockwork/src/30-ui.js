@@ -574,12 +574,14 @@
     var doStep = !frozen;
     if (doStep && play.hitStop > 0) { play.hitStop -= dt; doStep = false; }
     if (doStep && play.slowT > 0) {
-      play.slowT -= dt;
+      /* clamp at 0: a slowT left a hair below 0 kept "!play.slowT" false, and with it SELECT's
+         speed off for the rest of the run after the first boss fell */
+      play.slowT = Math.max(0, play.slowT - dt);
       play.slowFlip = (play.slowFlip + 1) % 2;
       doStep = play.slowFlip === 0;
     }
     if (doStep) {
-      var n = (!play.slowT && play.speed > 1) ? play.speed : 1;
+      var n = (play.slowT <= 0 && play.speed > 1) ? play.speed : 1;
       for (var i = 0; i < n; i++) {
         if (play.resultSent) break;
         stepOnce();

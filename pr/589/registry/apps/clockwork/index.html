@@ -1109,8 +1109,8 @@ updateSlotPreview();play.time+=dt;if(play.hintT>0)play.hintT-=dt;if(play.noticeT
 if(play.crackT>0)play.crackT-=dt;if(play.cannonShakeT>0)play.cannonShakeT-=dt;var info=TD.waveInfo(st);if(info.phase==="won"){openResults("won");return;}
 if(info.phase==="lost"){openResults("lost");return;}
 var frozen=!!play.overlay;var doStep=!frozen;if(doStep&&play.hitStop>0){play.hitStop-=dt;doStep=false;}
-if(doStep&&play.slowT>0){play.slowT-=dt;play.slowFlip=(play.slowFlip+1)%2;doStep=play.slowFlip===0;}
-if(doStep){var n=(!play.slowT&&play.speed>1)?play.speed:1;for(var i=0;i<n;i++){if(play.resultSent)break;stepOnce();if(!play.state)break;if(play.brief)break;var ph=play.state.phase;if(ph==="won"||ph==="lost")break;}
+if(doStep&&play.slowT>0){play.slowT=Math.max(0,play.slowT-dt);play.slowFlip=(play.slowFlip+1)%2;doStep=play.slowFlip===0;}
+if(doStep){var n=(play.slowT<=0&&play.speed>1)?play.speed:1;for(var i=0;i<n;i++){if(play.resultSent)break;stepOnce();if(!play.state)break;if(play.brief)break;var ph=play.state.phase;if(ph==="won"||ph==="lost")break;}
 }
 if(play.resultSent)return;if(play.overlay)overlayInput();else playInput();if(play.bossShakeT>0)play.bossShakeT-=dt;if(!frozen&&firstBoss()&&TD.waveInfo(play.state).phase==="wave"&&play.bossShakeT<=0){shake(1,0.08);play.bossShakeT=0.5;}
 for(i=parts.length-1;i>=0;i--){var p=parts[i];p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=26*dt;p.vx*=0.985;if(p.t>=p.life)parts.splice(i,1);}
