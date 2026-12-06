@@ -3277,6 +3277,11 @@ ENOENT、或存储没开都返回这组默认值。文件仍是只读，拼错�
   `separator`。`term-engine.js` 只在运行时确实有 `term.syntax.<key>` 翻译时用它，否则保留英文
   `message`；`term.err.syntax` 仍是 `{message}`，退出码 2。这样旧测试和只认英文的 fake 仍然可用，
   中文界面能看到中文原因。位置显示不在这一版改。
+- **默认隐藏，开发者模式才出现**（业主 2026-12-06）：终端是实验性的，普通玩家的桌面上不该多一个
+  要决定的东西。内置程序可以带 `dev:true`；`core.js` 的 `homeBuiltins` 只在 `S.devMode` 为真时画它的
+  图标。开关在 设置 → 关于 → 开发者模式（`data/users/local/settings` 的 `dev:true`，关掉时不写这个键），
+  默认关。隐藏时它在首页顺序里的位置照留（homeorder.js 本来就保留每个内置程序的键），打开后回到
+  原位（应用商店后面）。关掉不删任何数据；`?app=terminal` 链接仍能直接打开它，给开发者和测试用。
 - **为什么**：补全让蓝牙键盘下的长命令和路径可用，帮助让 30 多条命令可发现，语法错误不再在中文
   界面里夹一句英文。三者都不碰数据，风险只在 UI。
 - **代码**：`runtime/apps/terminal.js`、`runtime/terminal/term-{lexer,parser,engine,commands-basic}.js`；
