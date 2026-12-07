@@ -86,6 +86,14 @@ var LZ_AIM = "(function(){clearInterval(window.__lzAim);window.__lzAim=setInterv
   "if(t>0&&off<it.r+7&&t<bd){bd=t;best=it;}}" +
   "if(best&&(best.kind==='gold'||best.kind==='gem')&&best.value>=300)GM.fire(s);},16);})()";
 
+function courseTap(hook, id) {
+  return "(function(){var h=window[" + JSON.stringify(hook) + "],t;if(!h||!h.targets)return;" +
+    "t=h.targets().filter(function(x){return x.id===" + JSON.stringify(id) + "})[0];if(!t)return;" +
+    "var x=t.r.x+t.r.w/2,y=t.r.y+t.r.h/2,el=document.elementFromPoint(x,y);if(!el)return;" +
+    "var o={clientX:x,clientY:y,bubbles:true,pointerId:1};el.dispatchEvent(new PointerEvent('pointerdown',o));" +
+    "el.dispatchEvent(new PointerEvent('pointerup',o))})()";
+}
+
 window.LOPDA_GALLERY = [
   {
     id: "lost-deck",
@@ -370,6 +378,109 @@ window.LOPDA_GALLERY = [
       /* the main screen is the title: the name over a built-in picture that solves itself (the film never uses a camera) */
       setup: [["wait", 1200], ["cover"], ["wait", 300]],
       clip: [["wait", 2400], ["still"], ["wait", 2400]]
+    }
+  },
+  {
+    id: "clockwork",
+    title: { en: "Cogfall", zh: "发条塔" },
+    note: {
+      en: "Place gears, steam cannons, pendulums and crossbows in brass slots around a moving clock face. Hold fifteen waves and three bosses back from the clock.",
+      zh: "在会走时的钟面周围，把齿轮、蒸汽炮、钟摆和弩箭摆进黄铜槽。守住十五波和三个 Boss。"
+    },
+    uses: ["lo-game", "music", "save", "buttons"],
+    scene: {
+      setup: [["wait", 1700], ["cover"], ["key", "x", 80], ["wait", 550],
+        ["key", "x", 80], ["wait", 220], ["key", "x", 80], ["wait", 220], ["key", "x", 80], ["wait", 650],
+        ["key", "x", 80], ["wait", 250], ["key", "x", 80], ["wait", 250], ["key", "Enter", 80], ["wait", 700]],
+      clip: [["wait", 1700], ["still"], ["key", "ArrowRight", 100], ["wait", 900], ["key", "ArrowDown", 100], ["wait", 1400]]
+    }
+  },
+  {
+    id: "metronome",
+    title: { en: "BeatGrid", zh: "节拍器" },
+    note: {
+      en: "Each beat has its own accent and one to eight on/off cells. Start with a preset, then change the pattern as it plays.",
+      zh: "每一拍都能设重音和一到八格的开关。先选一个预设，再边听边改节奏。"
+    },
+    uses: ["touch"],
+    scene: {
+      setup: [["wait", 1200], ["cover"]],
+      clip: [["tapIn", "#presets", 0.5, 0.5], ["wait", 350], ["tapIn", "#presetList [data-id=\"triplets\"]", 0.5, 0.5],
+        ["wait", 350], ["tapIn", "#go", 0.5, 0.5], ["wait", 900], ["still"], ["wait", 2200]]
+    }
+  },
+  {
+    id: "guitar-strum",
+    title: { en: "Strum", zh: "吉他扫弦课" },
+    note: {
+      en: "Six chapters of strumming rhythms, from a steady beat to sixteenths and three-time. Play along on your own guitar; screen practice is optional.",
+      zh: "六章扫弦节奏，从稳拍到十六分和三拍子。拿自己的吉他跟着弹，屏幕练习可选。"
+    },
+    uses: ["save", "touch"],
+    scene: {
+      setup: [["wait", 1500], ["cover"], ["eval", "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))"],
+        ["wait", 700], ["tapIn", "#lessons .lesson", 0.5, 0.5], ["wait", 800]],
+      clip: [["tapIn", "#demo", 0.5, 0.5], ["wait", 1200], ["still"], ["wait", 1800]]
+    }
+  },
+  {
+    id: "english-travel",
+    title: { en: "EN Trip", zh: "英语·旅游篇" },
+    note: {
+      en: "Six units follow an English-language trip: play each scene, then practise its phrases.",
+      zh: "六个单元跟着一趟旅程学英语：先演一段对话，再练这一课的词句。"
+    },
+    uses: ["save", "touch"],
+    scene: {
+      setup: [["wait", 1500], ["cover"], ["eval", courseTap("__et", "learn")], ["wait", 250],
+        ["eval", courseTap("__et", "learn")], ["wait", 800], ["eval", courseTap("__et", "n0")], ["wait", 1100],
+        ["eval", courseTap("__et", "next")], ["wait", 900]],
+      clip: [["eval", courseTap("__et", "next")], ["wait", 1100], ["still"], ["eval", courseTap("__et", "next")], ["wait", 1500]]
+    }
+  },
+  {
+    id: "chinese-travel",
+    title: { en: "CN Trip", zh: "中文·旅游篇" },
+    note: {
+      en: "Follow a Shanghai trip: build a pinyin base, then practise phrases for getting around, staying, eating, shopping and asking for help.",
+      zh: "跟着一趟上海之旅学中文：先打拼音底子，再练交通、住宿、吃饭、购物和求助的词句。"
+    },
+    uses: ["save", "touch"],
+    scene: {
+      setup: [["wait", 1500], ["cover"], ["eval", courseTap("__ct", "learn")], ["wait", 250],
+        ["eval", courseTap("__ct", "learn")], ["wait", 800], ["eval", courseTap("__ct", "n0")], ["wait", 1100],
+        ["eval", courseTap("__ct", "next")], ["wait", 900]],
+      clip: [["eval", courseTap("__ct", "next")], ["wait", 1100], ["still"], ["eval", courseTap("__ct", "next")], ["wait", 1500]]
+    }
+  },
+  {
+    id: "japanese-travel",
+    title: { en: "JP Trip", zh: "日语·旅游篇" },
+    note: {
+      en: "Trial 0.1.0. Follow a Tokyo trip through greetings, trains, hotels, food, shopping and asking for help, with romaji readings.",
+      zh: "0.1.0 试用版。跟着东京之旅学日语，配罗马字注音：问候、坐车、住店、吃饭、购物和求助。"
+    },
+    uses: ["save", "touch"],
+    scene: {
+      setup: [["wait", 1500], ["cover"], ["eval", courseTap("__jt", "learn")], ["wait", 250],
+        ["eval", courseTap("__jt", "learn")], ["wait", 800], ["eval", courseTap("__jt", "n0")], ["wait", 1100],
+        ["eval", courseTap("__jt", "next")], ["wait", 900]],
+      clip: [["eval", courseTap("__jt", "next")], ["wait", 1100], ["still"], ["eval", courseTap("__jt", "next")], ["wait", 1500]]
+    }
+  },
+  {
+    id: "french-travel",
+    title: { en: "FR Trip", zh: "法语·旅游篇" },
+    note: {
+      en: "Trial 0.1.0. Start with French sounds, then practise at a bakery, café and bistro. The course is still being checked.",
+      zh: "0.1.0 试用版。先打发音底子，再去面包店、咖啡馆和小馆练习；课程内容仍在核对。"
+    },
+    uses: ["save", "touch"],
+    scene: {
+      setup: [["wait", 1500], ["cover"], ["eval", courseTap("__ft", "learn")], ["wait", 250],
+        ["eval", courseTap("__ft", "learn")], ["wait", 800], ["eval", courseTap("__ft", "n0")], ["wait", 1100],
+        ["eval", courseTap("__ft", "next")], ["wait", 900]],
+      clip: [["eval", courseTap("__ft", "next")], ["wait", 1100], ["still"], ["eval", courseTap("__ft", "next")], ["wait", 1500]]
     }
   }
 ];
