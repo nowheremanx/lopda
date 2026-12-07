@@ -6,18 +6,18 @@ A four-tone handheld that lives on your phone. Hi-PDA's low-fidelity cousin.
 
 **Try it:** https://nowheremanx.github.io/lopda/ — open it on a phone and "Add to Home Screen".
 
-**Watch:** [Lo-PDA in a minute](https://nowheremanx.github.io/lopda/docs/video/intro-en.mp4) · [Your first app, start to finish](https://nowheremanx.github.io/lopda/docs/video/first-app-en.mp4) (vertical, about a minute each)
+**Runtime 1.20.1** · **App spec 1.0, frozen**
 
 **Gallery:** [the best store apps, a cover and a short film each](https://nowheremanx.github.io/lopda/gallery/)
 
-![Lo-PDA on its home screen, beside the title screens of eight store apps: Lost Deck, Fake Yu, Kana, Oracle, Mole Bop, Tune Up, Pagoda and DailyBox](docs/images/readme-hero.png)
+![Lo-PDA on its home screen, beside the title screens of eight store apps: LostDeck, Fake Yu, Kana, Oracle, Mole Bop, Tune Up, Pagoda and DailyBox](docs/images/readme-hero.png)
 
-Lo-PDA is a Progressive Web App styled as a fictional 1986 PDA: a green LCD that shows four tones and nothing else,
-a D-pad, A and B, SELECT and START on its chin, and a HOME key. It comes with a store of small community apps (games,
-stories, a guitar chord book, a tuner, kana lessons, an almanac), a four-track tape machine, a diary, a calendar, a
-dictionary, a book reader, a pet that lives in the handheld, internet radio, a film camera with a darkroom and a
-cartridge player. Pair a Bluetooth controller and its buttons are the handheld's. Everything runs and is saved on the phone. There are no accounts, no ads
-and no tracking, and it works offline. The app spec is frozen as 1.0, so apps written today keep working.
+Lo-PDA is a Progressive Web App styled as a fictional 1986 handheld: a green LCD with four tones, a D-pad, A and B,
+SELECT and START, and a HOME key. It comes with 29 small community apps, a four-track tape machine, a diary, a
+calendar, a dictionary, a book reader, Card Box flashcards, a pet, internet radio, a film camera and darkroom, and a
+cartridge player. Pair a Bluetooth controller and its buttons become the handheld's. Everything runs and is saved on
+the phone. No accounts, ads or tracking; it works offline. The app spec is frozen at 1.0, so apps written to it keep
+working.
 
 ## What's inside
 
@@ -28,32 +28,35 @@ and no tracking, and it works offline. The app spec is frozen as 1.0, so apps wr
 | Notes | 记事本 | Opens on today's diary, with "on this day" from earlier years. Tags from `#words`, search, pins, a trash kept 30 days, a zip of Markdown files out and back in. |
 | Calendar | 万年历 | 1900–2100. In English it shows US holidays, worked out offline, with the federal days off marked; in Chinese, the lunar calendar, solar terms, China's public holidays and days off. Your own anniversaries; days with a diary get a folded corner. |
 | Dictionary | 词典 | English–Chinese, built in and offline (abridged ECDICT). Import StarDict dictionaries; a word book for review; A says the word aloud. |
-| Card Box | 卡片盒 | Flashcards in a five-compartment Leitner box. Import .apkg decks (the format Anki exports; not affiliated with Anki), pictures in four tones, sounds on the card; two answers, Forgot and Knew it, at most 20 new cards a day. Hold a word on a card to look it up. An empty shelf offers a sample deck (travel English); the same [sample .apkg](https://nowheremanx.github.io/lopda/runtime/samples/cardbox-sample.apkg) is here to try importing. |
+| Card Box | 卡片盒 | Flashcards in a five-compartment Leitner box. Import .apkg decks; pictures in four tones, sounds on the card; two answers, Forgot and Knew it, at most 20 new cards a day. Hold a word on a card to look it up. An empty shelf offers a sample deck; the same [sample .apkg](https://nowheremanx.github.io/lopda/runtime/samples/cardbox-sample.apkg) is here to try importing. |
 | Reader | 阅读器 | TXT and EPUB books, your own fonts, an e-ink style full refresh. Select text to look it up or quote it into Notes. Two public-domain books included. |
 | Pet | 宠物 | A small creature that hatches once, gets a name for life and lives in a room on the screen. It eats, plays, sleeps at night, grows up, and some days comes home with a souvenir for its shelf. It never dies. |
 | Tape4 | 四轨机 | A four-track tape machine: drums, bass, chords and melody, 64 patterns chained into a song, swing and tape colour, a mixer, a tape library with a demo tune, WAV export. |
 | Camera | 点阵相机 | Live dithered viewfinder, rolls of film, seven stocks, every lens on the phone. |
 | Darkroom | 冲洗店 | The film box: develop, view in colour, print, export and import negatives. |
-| Cartridge | 卡带机 | Plays black-and-white Game Boy files you supply, with the chin buttons. Saves can be exported and imported. No games are included. |
+| Cartridge | 卡带机 | Bring your own ROMs. Saves can be exported and imported. |
 | Tuner | 收音机 | Internet radio on a dial: turn it with LEFT / RIGHT or a finger, hiss between stations. Keeps playing when you leave it or lock the phone, with lock-screen controls and a sleep timer. Find stations in the radio-browser.info directory, add a link, import and export .m3u. Six stations to start. |
 | Radio | 电波台 | Experimental. Two handhelds talk over sound, like a 1986 modem: both press Link, then send short text and 16 × 16 pictures. Slow on purpose. |
+| Terminal | 终端 | Experimental, in Developer Mode. |
 | Store | 应用商店 | Install, update and run community apps, by category, with search. |
 | Scripts | 脚本 | Your own small HTML/JS programs: one line to an AI line and it writes the program (or copy the prompt into any AI chat and paste the code back), then run it in the sandbox. Revise changes it with one more sentence; the old code is kept first, ten versions per script. |
-| Settings | 设置 | Sound, volume, language (中文 / English), which apps may use the sensors and camera, app saves, backup and restore of the whole device, AI lines (your own keys for DeepSeek, Kimi, Qwen, SiliconFlow or OpenRouter, like SIM cards), controller keys, updates. |
+| Settings | 设置 | Sound, volume, language (中文 / English), app permissions and saves, whole-device backup and restore (imported files are optional), AI lines, controller keys, updates. |
 
 **Controllers.** A Bluetooth controller (Joy-Con, Pro Controller, Xbox, PlayStation), a page turner or a keyboard paired to the phone presses the same keys as the chin buttons, in the built-ins and in store games that use the chin buttons: play with real buttons, or turn the reader's pages with a remote from across the room. Settings → Controller lets you choose which button is which.
 
 ## The app store
 
-![Four store apps in use: a fight in Lost Deck, kana pairs matched in Kana, Tune Up on an in-tune low E, and the day's almanac in Oracle](docs/images/readme-apps.png)
+![Four store apps in use: a fight in LostDeck, kana pairs matched in Kana, Tune Up on an in-tune low E, and the day's almanac in Oracle](docs/images/readme-apps.png)
 
-Twenty-two apps today, all open source and all made for Lo-PDA:
+Twenty-nine apps today, all open source and made for Lo-PDA. Names below match the store:
 
 | Kind | Apps |
 |---|---|
-| Games | LostDeck (a first-person maze shooter on a silent space station), Paper Tower (a ten-minute tower climb), Fake Yu (a one-key rhythm story), SnapTile (a sliding puzzle from your own photo), Marble (tilt the phone), Gomoku (also a two-handheld match over sound), Mole Bop, Gold Dig (a sixty-second hook-and-haul mine), Pagoda (a 3D prologue), Sisyphus (a meditative climb with sixteen lines from Camus), Crossing (spell words on a wheel to fill a crossword), DailyBox (one crate-pushing puzzle a day), Klotski (the sliding-block escape), Foothill (seven days running a mountain diner) |
-| Story | Rain Station: Fifty Minutes Late, a ten-minute visual novel (a rainy platform, a late train, your dad seeing you off to university) |
-| Tools and toys | Calc and Paint (both preinstalled), Chords (a guitar chord dictionary that plays every shape), Tune Up (a tuner for guitar, bass, ukulele, violin, erhu and more), Kana (hiragana and katakana lesson by lesson: read, hear, match, spell), Oracle (an old almanac shop: the day's almanac, a fortune stick, a compass, the eight trigrams), VecDream |
+| Tools | Calc (business calculator), Paint (four-tone pixel canvas), Tune Up (instrument tuner), Oracle (almanac, fortune slip and compass), VecDream (hand-made 3D renderer) |
+| Games | GOLD DIG (hook-and-haul mine), LostDeck (first-person maze shooter), Mole Bop, Pagoda (3D prologue), Foothill (mountain diner), Fake Yu (rhythm story), Paper (tower climb), Cogfall (clocktower tower defense), Sisyphus, DailyBox, Klotski, SnapTile (photo puzzle), Gomoku, Crossing (word crossword), Marble (tilt maze) |
+| Learning | Kana (hiragana and katakana), EN Trip (English), CN Trip (Chinese), JP Trip (Japanese, trial 0.1.0), FR Trip (French, trial 0.1.0), Strum (guitar lessons) |
+| Music | Chords (guitar chord dictionary), BeatGrid (metronome) |
+| Reading | Rain Stn (short visual novel) |
 
 The [gallery](https://nowheremanx.github.io/lopda/gallery/) shows the best of them with a cover and a short film each, and opens one on your phone with a tap.
 
@@ -125,6 +128,13 @@ when it is missing (the tables up to now ship with the app). And if you add your
 until you do; DeepSeek, Kimi, Qwen, SiliconFlow or OpenRouter, and each key goes only to its own provider), Scripts
 can write and revise a program for you, Tape4 can edit a tape with you and the pet can bring home a souvenir it made up. Each request carries only what it needs (the script you asked for, the tape being edited, the
 pet's mood and the season), never your notes or photos, and the key is not in the backup. Apps cannot reach the network at all.
+
+Imported dictionaries and other re-importable files have their own store. Whole-device backups can include them in
+optional, chunked form; the default backup leaves them out.
+
+The runtime's ⋯ menu offers Help when an app provides it. Learning apps can use ◂ to return within the app and
+require a hold on HOME when leaving would lose progress. On older Android browsers that cannot start Lo-PDA, a
+startup notice explains the problem instead of leaving the screen stuck.
 
 ## Run it locally
 
