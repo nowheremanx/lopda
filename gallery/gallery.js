@@ -8,6 +8,9 @@
  * it writes into gallery/media/<id>/. Nothing else changes, and no promo film needs re-recording.
  *
  * Every text field is {en, zh}. "uses" are keys of LOPDA_GALLERY_USES below.
+ * kind (optional): the label on the card when the store's category says too little ("music" for the music tools,
+ * which the store files under tools). The first eight entries are one of each kind, so the page opens on the
+ * whole handheld, not only its games (owner, 2026-11-27 and 2026-12-06).
  *
  * scene: what the capture tool does in the runtime after starting the app (tools/gallery-shots.mjs runs it):
  *   setup  steps before filming (past a title card, into play)
@@ -115,6 +118,7 @@ window.LOPDA_GALLERY = [
   },
   {
     id: "chord-book",
+    kind: "music",
     title: { en: "A guitar chord dictionary that plays", zh: "会出声的吉他和弦字典" },
     note: {
       en: "Thirty-two chord qualities in every key, slash chords, a capo, jazz shapes and common progressions. Every shape shows its fingers on the neck; strum it with a swipe or hear it note by note.",
@@ -129,17 +133,18 @@ window.LOPDA_GALLERY = [
     }
   },
   {
-    id: "fake-yu",
-    title: { en: "Play along, and freeze when the king looks", zh: "跟着吹，国王一睁眼就停手" },
+    id: "english-travel",
+    title: { en: "EN Trip", zh: "英语·旅游篇" },
     note: {
-      en: "The old tale of the man who could not play the yu and hid in the king's orchestra. A rhythm game in three acts: A blows the yu, B strikes the chime, and when the king opens his eyes you stop. Ten classical tunes, four endings.",
-      zh: "滥竽充数的老故事：不会吹竽的南郭先生混在国王的乐队里。三幕的节奏游戏：A 吹竽，B 敲磬，国王一睁眼就得停手。十首古典曲子，四种结局。"
+      en: "Six units follow an English-language trip: play each scene, then practise its phrases.",
+      zh: "六个单元跟着一趟旅程学英语：先演一段对话，再练这一课的词句。"
     },
-    uses: ["lo-game", "music", "save", "buttons"],
+    uses: ["save", "touch"],
     scene: {
-      /* the title is the cover; then into the first act (as tools/launch-video.mjs does) and a few notes */
-      setup: [["wait", 1800], ["cover"], ["key", "ArrowDown", 80], ["key", "x", 80], ["wait", 800], ["key", "x", 80], ["wait", 4000]],
-      clip: [["wait", 900], ["key", "x", 80], ["wait", 600], ["key", "z", 80], ["wait", 600], ["key", "x", 80], ["wait", 700], ["key", "x", 80], ["wait", 900]]
+      setup: [["wait", 1500], ["cover"], ["eval", courseTap("__et", "learn")], ["wait", 250],
+        ["eval", courseTap("__et", "learn")], ["wait", 800], ["eval", courseTap("__et", "n0")], ["wait", 1100],
+        ["eval", courseTap("__et", "next")], ["wait", 900]],
+      clip: [["eval", courseTap("__et", "next")], ["wait", 1100], ["still"], ["eval", courseTap("__et", "next")], ["wait", 1500]]
     }
   },
   {
@@ -154,6 +159,20 @@ window.LOPDA_GALLERY = [
       /* the shop's own front is the cover; then the almanac, turned a day on and on (the stick and the compass ask for motion) */
       setup: [["wait", 1500], ["cover"]],
       clip: [["key", "x", 80], ["wait", 1400], ["still"], ["key", "ArrowRight", 80], ["wait", 1100], ["key", "ArrowRight", 80], ["wait", 1100], ["key", "ArrowRight", 80], ["wait", 1100]]
+    }
+  },
+  {
+    id: "fake-yu",
+    title: { en: "Play along, and freeze when the king looks", zh: "跟着吹，国王一睁眼就停手" },
+    note: {
+      en: "The old tale of the man who could not play the yu and hid in the king's orchestra. A rhythm game in three acts: A blows the yu, B strikes the chime, and when the king opens his eyes you stop. Ten classical tunes, four endings.",
+      zh: "滥竽充数的老故事：不会吹竽的南郭先生混在国王的乐队里。三幕的节奏游戏：A 吹竽，B 敲磬，国王一睁眼就得停手。十首古典曲子，四种结局。"
+    },
+    uses: ["lo-game", "music", "save", "buttons"],
+    scene: {
+      /* the title is the cover; then into the first act (as tools/launch-video.mjs does) and a few notes */
+      setup: [["wait", 1800], ["cover"], ["key", "ArrowDown", 80], ["key", "x", 80], ["wait", 800], ["key", "x", 80], ["wait", 4000]],
+      clip: [["wait", 900], ["key", "x", 80], ["wait", 600], ["key", "z", 80], ["wait", 600], ["key", "x", 80], ["wait", 700], ["key", "x", 80], ["wait", 900]]
     }
   },
   {
@@ -178,6 +197,7 @@ window.LOPDA_GALLERY = [
   },
   {
     id: "string-tuner",
+    kind: "music",
     title: { en: "A needle tuner for strings", zh: "带指针的调弦器" },
     note: {
       en: "Guitar, bass, ukulele, violin, erhu, pipa and more, in standard and open tunings. Pluck a string and the needle swings to it; the lamp lights when it is in tune.",
@@ -189,6 +209,20 @@ window.LOPDA_GALLERY = [
          that comes up to pitch, then an A; the app's sound listener is already on the real PAD, so the readings reach it */
       setup: [["wait", 1500], ["cover"], ["eval", "window.PAD=Object.assign({},PAD,{mic:{start:function(){return Promise.resolve('on')},stop:function(){}}})"], ["tap", 0.5, 0.716], ["wait", 800]],
       clip: [["hear", 79.5, 500], ["hear", 81.2, 400], ["hear", 82.41, 1100], ["still"], ["wait", 600], ["hear", 108.6, 500], ["hear", 110, 1000]]
+    }
+  },
+  {
+    id: "rain-station",
+    title: { en: "A rainy night, a late train, and Dad", zh: "雨夜，晚点的车，和爸爸" },
+    note: {
+      en: "A short visual novel: a small station in the rain, the train fifty minutes late, and a father seeing his child off to university. Ten minutes to read, with rain on the roof the whole time. In Chinese and English.",
+      zh: "一篇短短的视觉小说：雨夜的小站，车晚点五十分钟，爸爸送你去上大学。十分钟读完，雨一直下在站台的棚顶上。"
+    },
+    uses: ["lo-game", "music", "ambience", "save", "buttons"],
+    scene: {
+      /* the title (the station in the rain) is the cover; past the chapter card, the first lines of the story */
+      setup: [["wait", 1500], ["cover"], ["key", "x", 80], ["wait", 2000], ["key", "x", 80], ["wait", 600]],
+      clip: [["wait", 1800], ["key", "x", 80], ["wait", 2000], ["still"], ["key", "x", 80], ["wait", 2000], ["key", "x", 80], ["wait", 2000]]
     }
   },
   {
@@ -210,6 +244,51 @@ window.LOPDA_GALLERY = [
     }
   },
   {
+    id: "chinese-travel",
+    title: { en: "CN Trip", zh: "中文·旅游篇" },
+    note: {
+      en: "Follow a Shanghai trip: build a pinyin base, then practise phrases for getting around, staying, eating, shopping and asking for help.",
+      zh: "跟着一趟上海之旅学中文：先打拼音底子，再练交通、住宿、吃饭、购物和求助的词句。"
+    },
+    uses: ["save", "touch"],
+    scene: {
+      setup: [["wait", 1500], ["cover"], ["eval", courseTap("__ct", "learn")], ["wait", 250],
+        ["eval", courseTap("__ct", "learn")], ["wait", 800], ["eval", courseTap("__ct", "n0")], ["wait", 1100],
+        ["eval", courseTap("__ct", "next")], ["wait", 900]],
+      clip: [["eval", courseTap("__ct", "next")], ["wait", 1100], ["still"], ["eval", courseTap("__ct", "next")], ["wait", 1500]]
+    }
+  },
+  {
+    id: "clockwork",
+    title: { en: "Cogfall", zh: "发条塔" },
+    note: {
+      en: "Place gears, steam cannons, pendulums and crossbows in brass slots around a moving clock face. Hold fifteen waves and three bosses back from the clock.",
+      zh: "在会走时的钟面周围，把齿轮、蒸汽炮、钟摆和弩箭摆进黄铜槽。守住十五波和三个 Boss。"
+    },
+    uses: ["lo-game", "music", "save", "buttons"],
+    scene: {
+      setup: [["wait", 1700], ["cover"], ["key", "x", 80], ["wait", 550],
+        ["key", "x", 80], ["wait", 220], ["key", "x", 80], ["wait", 220], ["key", "x", 80], ["wait", 650],
+        ["key", "x", 80], ["wait", 250], ["key", "x", 80], ["wait", 250], ["key", "Enter", 80], ["wait", 700]],
+      clip: [["wait", 1700], ["still"], ["key", "ArrowRight", 100], ["wait", 900], ["key", "ArrowDown", 100], ["wait", 1400]]
+    }
+  },
+  {
+    id: "metronome",
+    kind: "music",
+    title: { en: "BeatGrid", zh: "节拍器" },
+    note: {
+      en: "Each beat has its own accent and one to eight on/off cells. Start with a preset, then change the pattern as it plays.",
+      zh: "每一拍都能设重音和一到八格的开关。先选一个预设，再边听边改节奏。"
+    },
+    uses: ["touch"],
+    scene: {
+      setup: [["wait", 1200], ["cover"]],
+      clip: [["tapIn", "#presets", 0.5, 0.5], ["wait", 350], ["tapIn", "#presetList [data-id=\"triplets\"]", 0.5, 0.5],
+        ["wait", 350], ["tapIn", "#go", 0.5, 0.5], ["wait", 900], ["still"], ["wait", 2200]]
+    }
+  },
+  {
     id: "daily-box",
     title: { en: "One box puzzle a day", zh: "每天一关推箱子" },
     note: {
@@ -224,17 +303,17 @@ window.LOPDA_GALLERY = [
     }
   },
   {
-    id: "rain-station",
-    title: { en: "A rainy night, a late train, and Dad", zh: "雨夜，晚点的车，和爸爸" },
+    id: "guitar-strum",
+    title: { en: "Strum", zh: "吉他扫弦课" },
     note: {
-      en: "A short visual novel: a small station in the rain, the train fifty minutes late, and a father seeing his child off to university. Ten minutes to read, with rain on the roof the whole time. In Chinese and English.",
-      zh: "一篇短短的视觉小说：雨夜的小站，车晚点五十分钟，爸爸送你去上大学。十分钟读完，雨一直下在站台的棚顶上。"
+      en: "Six chapters of strumming rhythms, from a steady beat to sixteenths and three-time. Play along on your own guitar; screen practice is optional.",
+      zh: "六章扫弦节奏，从稳拍到十六分和三拍子。拿自己的吉他跟着弹，屏幕练习可选。"
     },
-    uses: ["lo-game", "music", "ambience", "save", "buttons"],
+    uses: ["save", "touch"],
     scene: {
-      /* the title (the station in the rain) is the cover; past the chapter card, the first lines of the story */
-      setup: [["wait", 1500], ["cover"], ["key", "x", 80], ["wait", 2000], ["key", "x", 80], ["wait", 600]],
-      clip: [["wait", 1800], ["key", "x", 80], ["wait", 2000], ["still"], ["key", "x", 80], ["wait", 2000], ["key", "x", 80], ["wait", 2000]]
+      setup: [["wait", 1500], ["cover"], ["eval", "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))"],
+        ["wait", 700], ["tapIn", "#lessons .lesson", 0.5, 0.5], ["wait", 800]],
+      clip: [["tapIn", "#demo", 0.5, 0.5], ["wait", 1200], ["still"], ["wait", 1800]]
     }
   },
   {
@@ -379,80 +458,13 @@ window.LOPDA_GALLERY = [
       setup: [["wait", 1200], ["cover"], ["wait", 300]],
       clip: [["wait", 2400], ["still"], ["wait", 2400]]
     }
-  },
-  {
-    id: "clockwork",
-    title: { en: "Cogfall", zh: "发条塔" },
-    note: {
-      en: "Place gears, steam cannons, pendulums and crossbows in brass slots around a moving clock face. Hold fifteen waves and three bosses back from the clock.",
-      zh: "在会走时的钟面周围，把齿轮、蒸汽炮、钟摆和弩箭摆进黄铜槽。守住十五波和三个 Boss。"
-    },
-    uses: ["lo-game", "music", "save", "buttons"],
-    scene: {
-      setup: [["wait", 1700], ["cover"], ["key", "x", 80], ["wait", 550],
-        ["key", "x", 80], ["wait", 220], ["key", "x", 80], ["wait", 220], ["key", "x", 80], ["wait", 650],
-        ["key", "x", 80], ["wait", 250], ["key", "x", 80], ["wait", 250], ["key", "Enter", 80], ["wait", 700]],
-      clip: [["wait", 1700], ["still"], ["key", "ArrowRight", 100], ["wait", 900], ["key", "ArrowDown", 100], ["wait", 1400]]
-    }
-  },
-  {
-    id: "metronome",
-    title: { en: "BeatGrid", zh: "节拍器" },
-    note: {
-      en: "Each beat has its own accent and one to eight on/off cells. Start with a preset, then change the pattern as it plays.",
-      zh: "每一拍都能设重音和一到八格的开关。先选一个预设，再边听边改节奏。"
-    },
-    uses: ["touch"],
-    scene: {
-      setup: [["wait", 1200], ["cover"]],
-      clip: [["tapIn", "#presets", 0.5, 0.5], ["wait", 350], ["tapIn", "#presetList [data-id=\"triplets\"]", 0.5, 0.5],
-        ["wait", 350], ["tapIn", "#go", 0.5, 0.5], ["wait", 900], ["still"], ["wait", 2200]]
-    }
-  },
-  {
-    id: "guitar-strum",
-    title: { en: "Strum", zh: "吉他扫弦课" },
-    note: {
-      en: "Six chapters of strumming rhythms, from a steady beat to sixteenths and three-time. Play along on your own guitar; screen practice is optional.",
-      zh: "六章扫弦节奏，从稳拍到十六分和三拍子。拿自己的吉他跟着弹，屏幕练习可选。"
-    },
-    uses: ["save", "touch"],
-    scene: {
-      setup: [["wait", 1500], ["cover"], ["eval", "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))"],
-        ["wait", 700], ["tapIn", "#lessons .lesson", 0.5, 0.5], ["wait", 800]],
-      clip: [["tapIn", "#demo", 0.5, 0.5], ["wait", 1200], ["still"], ["wait", 1800]]
-    }
-  },
-  {
-    id: "english-travel",
-    title: { en: "EN Trip", zh: "英语·旅游篇" },
-    note: {
-      en: "Six units follow an English-language trip: play each scene, then practise its phrases.",
-      zh: "六个单元跟着一趟旅程学英语：先演一段对话，再练这一课的词句。"
-    },
-    uses: ["save", "touch"],
-    scene: {
-      setup: [["wait", 1500], ["cover"], ["eval", courseTap("__et", "learn")], ["wait", 250],
-        ["eval", courseTap("__et", "learn")], ["wait", 800], ["eval", courseTap("__et", "n0")], ["wait", 1100],
-        ["eval", courseTap("__et", "next")], ["wait", 900]],
-      clip: [["eval", courseTap("__et", "next")], ["wait", 1100], ["still"], ["eval", courseTap("__et", "next")], ["wait", 1500]]
-    }
-  },
-  {
-    id: "chinese-travel",
-    title: { en: "CN Trip", zh: "中文·旅游篇" },
-    note: {
-      en: "Follow a Shanghai trip: build a pinyin base, then practise phrases for getting around, staying, eating, shopping and asking for help.",
-      zh: "跟着一趟上海之旅学中文：先打拼音底子，再练交通、住宿、吃饭、购物和求助的词句。"
-    },
-    uses: ["save", "touch"],
-    scene: {
-      setup: [["wait", 1500], ["cover"], ["eval", courseTap("__ct", "learn")], ["wait", 250],
-        ["eval", courseTap("__ct", "learn")], ["wait", 800], ["eval", courseTap("__ct", "n0")], ["wait", 1100],
-        ["eval", courseTap("__ct", "next")], ["wait", 900]],
-      clip: [["eval", courseTap("__ct", "next")], ["wait", 1100], ["still"], ["eval", courseTap("__ct", "next")], ["wait", 1500]]
-    }
-  },
+  }
+];
+
+/* Waiting for a later batch (owner, 2026-11-26). Their text and scenes are ready: move an
+   entry up into LOPDA_GALLERY and film it. The page and the tool ignore this list.
+   The Japanese and French courses wait here while they are 0.1 trials (filmed already). */
+window.LOPDA_GALLERY_NEXT = [
   {
     id: "japanese-travel",
     title: { en: "JP Trip", zh: "日语·旅游篇" },
@@ -482,12 +494,7 @@ window.LOPDA_GALLERY = [
         ["eval", courseTap("__ft", "next")], ["wait", 900]],
       clip: [["eval", courseTap("__ft", "next")], ["wait", 1100], ["still"], ["eval", courseTap("__ft", "next")], ["wait", 1500]]
     }
-  }
-];
-
-/* Waiting for a later batch (owner, 2026-11-26). Their text and scenes are ready: move an
-   entry up into LOPDA_GALLERY and film it. The page and the tool ignore this list. */
-window.LOPDA_GALLERY_NEXT = [
+  },
   {
     id: "vector-dream",
     title: { en: "A 3D renderer written by hand", zh: "手写的三维渲染器" },

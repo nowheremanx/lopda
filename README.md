@@ -6,8 +6,6 @@ A four-tone handheld that lives on your phone. Hi-PDA's low-fidelity cousin.
 
 **Try it:** https://nowheremanx.github.io/lopda/ — open it on a phone and "Add to Home Screen".
 
-**Runtime 1.20.1** · **App spec 1.0, frozen**
-
 **Gallery:** [the best store apps, a cover and a short film each](https://nowheremanx.github.io/lopda/gallery/)
 
 ![Lo-PDA on its home screen, beside the title screens of eight store apps: LostDeck, Fake Yu, Kana, Oracle, Mole Bop, Tune Up, Pagoda and DailyBox](docs/images/readme-hero.png)
@@ -34,7 +32,7 @@ working.
 | Tape4 | 四轨机 | A four-track tape machine: drums, bass, chords and melody, 64 patterns chained into a song, swing and tape colour, a mixer, a tape library with a demo tune, WAV export. |
 | Camera | 点阵相机 | Live dithered viewfinder, rolls of film, seven stocks, every lens on the phone. |
 | Darkroom | 冲洗店 | The film box: develop, view in colour, print, export and import negatives. |
-| Cartridge | 卡带机 | Bring your own ROMs. Saves can be exported and imported. |
+| Cartridge | 卡带机 | Plays black-and-white Game Boy files you supply. Bring your own ROMs; no games are included. Saves can be exported and imported. |
 | Tuner | 收音机 | Internet radio on a dial: turn it with LEFT / RIGHT or a finger, hiss between stations. Keeps playing when you leave it or lock the phone, with lock-screen controls and a sleep timer. Find stations in the radio-browser.info directory, add a link, import and export .m3u. Six stations to start. |
 | Radio | 电波台 | Experimental. Two handhelds talk over sound, like a 1986 modem: both press Link, then send short text and 16 × 16 pictures. Slow on purpose. |
 | Terminal | 终端 | Experimental, in Developer Mode. |
@@ -131,10 +129,6 @@ pet's mood and the season), never your notes or photos, and the key is not in th
 
 Imported dictionaries and other re-importable files have their own store. Whole-device backups can include them in
 optional, chunked form; the default backup leaves them out.
-
-The runtime's ⋯ menu offers Help when an app provides it. Learning apps can use ◂ to return within the app and
-require a hold on HOME when leaving would lose progress. On older Android browsers that cannot start Lo-PDA, a
-startup notice explains the problem instead of leaving the screen stuck.
 
 ## Run it locally
 

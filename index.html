@@ -129,8 +129,6 @@ pre{margin:0;background:var(--lcd-ink);color:var(--lcd-paper);border-radius:14px
 pre .c{color:var(--lcd-mid)}
 .links{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
 #make pre{margin-top:28px}
-/* a store app, as a companion to the short SDK prompt */
-.howto{margin:0;display:grid;gap:12px;justify-self:center;width:100%;max-width:320px}
 
 /* data */
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin-top:56px}
@@ -243,6 +241,8 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
       <a class="btn ghost" href="https://github.com/nowheremanx/lopda/blob/main/sdk/PROMPT.md" data-i18n="mk.prompt">The AI prompt</a>
       <a class="btn ghost" href="events/" data-i18n="mk.events">Challenges</a>
     </div>
+  </div>
+  <!-- the code an app is made of sits where the first-app film was: the whole idea in ten lines -->
   <pre><span class="c">&lt;!-- index.html --&gt;</span>
 &lt;script&gt;
 PAD.on("press", function (b) {
@@ -252,10 +252,6 @@ PAD.save({ best: 42 });
 PAD.music.play({ bpm: 120,
   p1: "o4 c8 e8 g8 &gt;c4" });
 &lt;/script&gt;</pre>
-  </div>
-  <figure class="howto">
-    <div class="dev a i0" role="img" aria-label="A community app running on Lo-PDA"></div>
-  </figure>
 </div></section>
 
 <section class="band" id="install"><div class="wrap">
