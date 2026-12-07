@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Lo-PDA</title>
-<meta name="description" content="A four-tone handheld from 1986 that lives on your phone. Games, music tools, a diary, a film camera and a store of tiny apps. Plays with a Bluetooth controller. No accounts, works offline.">
+<meta name="description" content="A four-tone handheld from 1986 that lives on your phone. Games, learning courses, music tools, a diary, Card Box and 29 small community apps. No accounts, works offline.">
 <meta name="theme-color" content="#171815">
 <link rel="stylesheet" href="site/site.css">
 <meta property="og:title" content="Lo-PDA">
@@ -76,7 +76,6 @@ html[lang=zh] .dev.m{background-image:url(docs/images/zh/more.png)}
 .hero .fine{font-size:14px;color:var(--on-case-dim)}
 .stage{position:relative;max-width:400px;justify-self:center;width:100%}
 .stage .dev{border-radius:22px 22px 0 0;box-shadow:0 40px 120px -30px rgba(163,173,126,.35)}
-.film{display:block;width:100%;aspect-ratio:9/16;object-fit:cover;background:#1f2a14;border-radius:22px;margin-bottom:clamp(24px,5vw,48px);box-shadow:0 40px 120px -30px rgba(163,173,126,.35)}
 @media (max-width:820px){.hero .grid{grid-template-columns:1fr}.hero .copy{padding-bottom:0}.stage{max-width:320px}}
 
 /* four tones */
@@ -130,10 +129,6 @@ pre{margin:0;background:var(--lcd-ink);color:var(--lcd-paper);border-radius:14px
 pre .c{color:var(--lcd-mid)}
 .links{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
 #make pre{margin-top:28px}
-/* the first-app film: it waits for a tap, with sound */
-.howto{margin:0;display:grid;gap:12px;justify-self:center;width:100%;max-width:320px}
-.howto video{display:block;width:100%;aspect-ratio:9/16;object-fit:cover;background:#1f2a14;border-radius:18px}
-.howto figcaption{font-size:15px;color:var(--lcd-dark)}
 
 /* data */
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin-top:56px}
@@ -154,7 +149,7 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
   <div class="copy">
     <div class="eyebrow lcd">Model LP-86 &middot; 4-tone LCD &middot; 1986</div>
     <h1 data-i18n="hero.h">A handheld from 1986. It lives on your phone.</h1>
-    <p class="lede" data-i18n="hero.p">Four shades of green and a D-pad. Games, music tools and a diary, with a Bluetooth controller if you have one. No accounts, no ads. It works offline.</p>
+    <p class="lede" data-i18n="hero.p">Four shades of green and a D-pad. Games, learning courses, music tools, a diary, and Card Box for .apkg flashcard decks. No accounts, no ads. It works offline.</p>
     <div class="ctas">
       <a class="btn home" href="runtime/" data-i18n="cta.open">Open Lo-PDA</a>
       <a class="btn ghost" href="#install" data-i18n="cta.install">Add to Home Screen</a>
@@ -162,9 +157,7 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
     <p class="fine" data-i18n="hero.fine">Free and open source. Made for phones.</p>
   </div>
   <div class="stage">
-    <!-- The intro film (docs/video/intro-<lang>, 720p, with music; a voice-over in Chinese): the script sets its language. It waits for a tap. -->
-    <video class="film" id="film" controls playsinline preload="none" poster="docs/video/intro-en.jpg"
-      aria-label="A one-minute film of Lo-PDA on a phone: a photo taken with the four-tone camera comes out of the darkroom as a colour print, then the programs and apps on the handheld"></video>
+    <div class="dev s i0" role="img" aria-label="Lo-PDA's home screen"></div>
   </div>
 </div></header>
 
@@ -184,7 +177,7 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
 <section class="band" id="store"><div class="wrap">
   <div class="split">
     <div><div class="eyebrow lcd" data-i18n="st.e">The app store</div><h2 data-i18n="st.h">Small apps, made by people.</h2></div>
-    <p class="lede" data-i18n="st.p">Games, puzzles and tools from the community. Each one installs in a second and runs in a sandbox with no internet.</p>
+    <p class="lede" data-i18n="st.p">Twenty-nine community apps: games, learning courses, music tools and small utilities. Each runs in a sandbox with no internet.</p>
   </div>
   <div class="shelf">
     <figure><a href="gallery/?app=lost-deck"><div class="dev a i0" role="img" aria-label="LostDeck, a first-person shooter on a lost space station"></div></a></figure>
@@ -193,7 +186,7 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
     <figure><div class="dev a i3" role="img" aria-label="The store's list of apps"></div></figure>
   </div>
   <div class="stats">
-    <div class="stat"><div class="n">22</div><div class="u" data-i18n="st.n1">apps in the store today</div></div>
+    <div class="stat"><div class="n">29</div><div class="u" data-i18n="st.n1">apps in the store today</div></div>
     <div class="stat"><div class="n">512 KB</div><div class="u" data-i18n="st.n2">the most an app may weigh</div></div>
     <div class="stat"><div class="n">0</div><div class="u" data-i18n="st.n3">network requests an app can make</div></div>
   </div>
@@ -211,7 +204,7 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
 <section class="band paper" id="inside"><div class="wrap">
   <div class="split">
     <div><div class="eyebrow lcd" data-i18n="in.e">Built in</div><h2 data-i18n="in.h">A pocket full of programs.</h2></div>
-    <p class="lede" data-i18n="in.p">A diary that opens on today, a calendar with lunar dates, an English dictionary, and a book reader that looks words up for you.</p>
+    <p class="lede" data-i18n="in.p">A diary that opens on today, a calendar with lunar dates, an English dictionary, a book reader, and Card Box for .apkg flashcard decks.</p>
   </div>
   <div class="shelf">
     <figure><div class="dev b i0" role="img" aria-label="Notes, opening on today's diary"></div><figcaption data-i18n="in.notes"><b>Notes</b>Today's diary, tags, search.</figcaption></figure>
@@ -233,6 +226,8 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
     <div><h3 data-i18n="in.cart.h">Cartridge</h3><p data-i18n="in.cart.p">A Game Boy player. Bring your own ROMs.</p></div>
     <div><h3 data-i18n="in.scripts.h">Scripts</h3><p data-i18n="in.scripts.p">Ask an AI for a small program, paste it in, run it. Connect your own AI line in Settings (DeepSeek, Kimi, Qwen, SiliconFlow or OpenRouter) and it writes the program on the spot; Revise changes it with one more sentence, and keeps the old version. Tape4 can arrange with it too.</p></div>
     <div><h3 data-i18n="in.backup.h">Backup</h3><p data-i18n="in.backup.p">The whole handheld in one zip file. Restore it on a new phone.</p></div>
+    <div><h3 data-i18n="in.cardbox.h">Card Box</h3><p data-i18n="in.cardbox.p">Import .apkg flashcard decks and review them on a five-step schedule. A sample deck is included.</p></div>
+    <div><h3 data-i18n="in.terminal.h">Terminal</h3><p data-i18n="in.terminal.p">Experimental, in Developer Mode.</p></div>
   </div>
 </div></section>
 
@@ -246,6 +241,8 @@ footer .mark{font-family:var(--f-lcd);font-size:22px;color:var(--on-case);margin
       <a class="btn ghost" href="https://github.com/nowheremanx/lopda/blob/main/sdk/PROMPT.md" data-i18n="mk.prompt">The AI prompt</a>
       <a class="btn ghost" href="events/" data-i18n="mk.events">Challenges</a>
     </div>
+  </div>
+  <!-- the code an app is made of sits where the first-app film was: the whole idea in ten lines -->
   <pre><span class="c">&lt;!-- index.html --&gt;</span>
 &lt;script&gt;
 PAD.on("press", function (b) {
@@ -255,13 +252,6 @@ PAD.save({ best: 42 });
 PAD.music.play({ bpm: 120,
   p1: "o4 c8 e8 g8 &gt;c4" });
 &lt;/script&gt;</pre>
-  </div>
-  <!-- The first-app film (docs/video/first-app-<lang>): one line on the phone becomes a program. It never starts by itself. -->
-  <figure class="howto">
-    <video id="film2" controls playsinline preload="none" poster="docs/video/first-app-en.jpg"
-      aria-label="A one-minute film: a program written on the phone from one line, then changed with another"></video>
-    <figcaption data-i18n="mk.film">Your first app, start to finish, in about a minute.</figcaption>
-  </figure>
 </div></section>
 
 <section class="band" id="install"><div class="wrap">
@@ -291,13 +281,13 @@ PAD.music.play({ bpm: 120,
   // Chinese text, keyed like the data-i18n attributes. Values may hold <b> (the captions).
   var ZH = {
     "hero.h": "一台 1986 年的掌机，住在你的手机里。",
-    "hero.p": "四种绿色，一个十字键。游戏、音乐小工具、日记，有蓝牙手柄也能接上。不用注册，没有广告，离线也能用。",
+    "hero.p": "四种绿色，一个十字键。游戏、学习课程、音乐工具、日记，还有能导入 .apkg 闪卡卡组的卡片盒。不用注册，没有广告，离线也能用。",
     "cta.open": "打开 Lo-PDA", "cta.install": "添加到主屏幕", "hero.fine": "免费，开源，为手机而做。",
     "tones.e": "屏幕", "tones.h": "四种色调，就是全部。",
     "tones.p": "屏幕上的每个像素，都是这四种绿色之一，就像八十年代的液晶屏。应用用它们来画，照片也被抖动成它们。",
     "tone.ink": "墨", "tone.dark": "深", "tone.mid": "中", "tone.paper": "纸",
     "in.e": "内置", "in.h": "一口袋的程序。",
-    "in.p": "打开就是今天的日记，带农历的万年历，英汉词典，还有一个能帮你查词的阅读器。",
+    "in.p": "打开就是今天的日记，带农历的万年历、英汉词典、能帮你查词的阅读器，还有能导入 .apkg 闪卡卡组的卡片盒。",
     "in.notes": "<b>记事本</b>今天的日记、标签、搜索。", "in.cal": "<b>万年历</b>农历、节气、放假安排。",
     "in.dict": "<b>词典</b>英汉双解，离线可用。", "in.reader": "<b>阅读器</b>TXT 和 EPUB，墨水屏式刷新。",
     "in.pet": "<b>宠物</b>住在自己的小房间里，晚上睡觉。", "in.tape": "<b>四轨机</b>四轨磁带录音，可以导出 WAV。",
@@ -307,14 +297,15 @@ PAD.music.play({ bpm: 120,
     "in.cart.h": "卡带机", "in.cart.p": "Game Boy 模拟器，卡带自备。",
     "in.scripts.h": "脚本", "in.scripts.p": "让 AI 写个小程序，粘贴进来，就能运行。在设置里接一条自己的 AI 线路（DeepSeek、Kimi、通义千问、硅基流动或 OpenRouter），它就当场写好；「改一改」再说一句就能改，旧版本先存好。四轨机也能和它一起编曲。",
     "in.backup.h": "备份", "in.backup.p": "整台掌机打包成一个 zip，换手机也能恢复。",
+    "in.cardbox.h": "卡片盒", "in.cardbox.p": "导入 .apkg 闪卡卡组，按五格节奏复习。内置一套示例卡组。",
+    "in.terminal.h": "终端", "in.terminal.p": "实验中，仅在开发者模式下显示。",
     "st.e": "应用商店", "st.h": "小小的应用，由人来做。",
-    "st.p": "社区做的游戏、谜题和工具。每个一秒装好，在没有网络的沙盒里运行。",
+    "st.p": "商店里有 29 款社区应用：游戏、学习课程、音乐工具和小工具，都在不能联网的沙盒里运行。",
     "st.n1": "个应用已上架", "st.n2": "一个应用的体积上限", "st.n3": "个应用能发出的网络请求", "st.g.e": "精选", "st.g.h": "商店里最好的几个，先看它们动起来。",
     "st.g.p": "每个应用一张封面、一段实机画面，装之前就知道它长什么样。点一下，在手机上打开。", "st.g.b": "看看精选应用",
     "mk.e": "做个 app", "mk.h": "一个 HTML 文件，你的 AI 就能写。",
     "mk.p": "规范很短，1.0 已冻结。把提示词交给你的 AI 助手，在开发台里试，再提一个 pull request。",
     "mk.spec": "阅读规范", "mk.prompt": "AI 提示词", "mk.events": "挑战卡",
-    "mk.film": "你的第一个 app，从头到尾，一分钟左右。",
     "d.e": "你的数据", "d.h": "数据只留在你的手机上。",
     "d.p": "不用注册，也没有要登录的地方。笔记、照片和存档都存在手机自己的存储里。",
     "d.off.h": "离线可用", "d.off.p": "打开一次，之后在飞机上、山里都能用。",
@@ -335,20 +326,7 @@ PAD.music.play({ bpm: 120,
   var lang = LopdaSite.lang;
   if (lang === "zh") setLang("zh");
 
-  // The two films in the visitor's language. They carry sound (a voice-over in Chinese), so neither starts by itself: a tap plays it.
-  var film = document.getElementById("film"), film2 = document.getElementById("film2");
-  function setFilm(lang) {
-    film.poster = "docs/video/intro-" + lang + ".jpg";
-    film.src = "docs/video/intro-" + lang + ".mp4";
-    film2.poster = "docs/video/first-app-" + lang + ".jpg";
-    film2.src = "docs/video/first-app-" + lang + ".mp4";
-  }
-  setFilm(lang);
-  // Only one film talks at a time: starting one pauses the other.
-  film.addEventListener("play", function () { film2.pause(); });
-  film2.addEventListener("play", function () { film.pause(); });
-
-  LopdaSite.onLang(function (l) { lang = l; setLang(lang); setFilm(lang); });
+  LopdaSite.onLang(function (l) { lang = l; setLang(lang); });
 })();
 </script>
 </body>
