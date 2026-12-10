@@ -1372,13 +1372,14 @@
     g.sprite(ART.floor(id), 0, PY);
     g.dither(0, PY, W, PLAY_H, 0, 2);
     g.rect(0, 0, W, 26, 0);
-    g.text(mapSelectData.endless ? t("选择无尽路线", "Choose an endless route") : t("选择地图", "Choose a map"), 8, 6, { color: 3 });
+    g.text(mapSelectData.endless ? t("选择无尽路线", "Choose an endless route") : t("向上巡夜：选择楼层", "Climb upward: choose a floor"), 8, 6, { color: 3 });
     for (var i = 0; i < mapSelectData.ids.length; i++) {
       var mapId = mapSelectData.ids[i], def = cfg.maps[mapId], y = 43 + i * 44;
       var selected = i === mapSelectData.index, unlocked = mapOpen(mapId);
       g.rect(8, y, W - 16, 40, selected ? 3 : 0);
       g.frame(8, y, W - 16, 40, selected ? 0 : 1);
-      g.text(def.name[game.lang] || def.name.zh, 16, y + 4, { color: selected ? 0 : 3 });
+      g.text(t("第 {n} 层 · {map}", "{n}. {map}", { n: i + 1, map: def.name[game.lang] || def.name.zh }),
+        16, y + 4, { color: selected ? 0 : 3 });
       var detail = unlocked
         ? (api.save.best.maps[mapId] ? t("最好 第 {n} 波", "Best wave {n}", { n: api.save.best.maps[mapId] }) : t("尚未守过", "Not played yet"))
         : t("先守住上一层", "Clear the previous floor first");
@@ -1406,12 +1407,12 @@
   var storyPage = 0, storyMapId = "floor";
   function storyPages() {
     if (storyMapId === "gallery") return [
-      { title: t("齿轮回廊", "Gear Gallery"), lines: [
-        t("钟楼里面，还有一圈倒着走的齿轮。", "Inside the tower, another ring of gears turns backwards."),
-        t("旧轨道从另一侧通向钟心。", "An old track leads to the clock from the other side.")
+      { title: t("第 2 层 · 齿轮回廊", "2 · Gear Gallery"), lines: [
+        t("守钟人沿楼梯继续向上，来到齿轮回廊。", "The keeper climbs higher to the Gear Gallery."),
+        t("塔内还有一圈倒着走的齿轮。", "Inside, another ring of gears turns backwards.")
       ] },
       { title: t("巡钟将军", "The Clock Marshal"), lines: [
-        t("将军带着齿轮幼兽，沿旧轨上楼。", "The marshal and its gearlings climb the old track."),
+        t("将军带着齿轮幼兽，从另一侧沿旧轨进来。", "The marshal and its gearlings enter by the other old track."),
         t("将军会让附近的队伍越走越快。", "The marshal hurries any nearby escort.")
       ] },
       { title: t("回廊", "The Gallery"), lines: [
@@ -1420,26 +1421,26 @@
       ] }
     ];
     if (storyMapId === "escapement") return [
-      { title: t("擒纵机房", "Escapement Room"), lines: [
-        t("秒针虫从裂缝里钻出来，直奔钟心。", "A second-hand crawler slips through a crack, racing for the clock."),
-        t("这里的轨道绕着失速的主齿轮。", "The track circles a mainspring running down.")
+      { title: t("第 3 层 · 擒纵机房", "3 · Escapement Room"), lines: [
+        t("守钟人登上最高一层，发条快要耗尽。", "The keeper reaches the top floor as the spring runs low."),
+        t("这里的轨道绕着擒纵轮，直通钟心。", "The track circles the escapement and leads to the clock.")
       ] },
-      { title: t("最后的巡夜", "The Last Watch"), lines: [
-        t("巡钟将军堵在前面，给队伍加速。", "The clock marshal leads the escort, speeding it up."),
-        t("先拦住它，再守住最后一圈。", "Break the escort, then hold the final turn.")
+      { title: t("左右夹击", "Two-sided assault"), lines: [
+        t("发条兵从右门涌入，钟雀从左侧飞来。", "Ground troops enter at the right; sparrows fly in from the left."),
+        t("第七波两路同时逼近钟心，别只守一边。", "Both fronts converge in wave 7. Do not defend just one side.")
       ] },
-      { title: t("发条将尽", "The Spring Runs Low"), lines: [
+      { title: t("守住最高层", "Hold the top floor"), lines: [
         t("守钟人拉紧发条，钟面重新亮起。", "The keeper tightens the spring; the dial glows again."),
-        t("十二格，一格也不能灭。", "Twelve ticks. Not one can go dark.")
+        t("这趟巡夜从塔底向上，终于到了顶层。", "The upward watch from the tower base has reached its summit.")
       ] }
     ];
     return [
-      { title: t("钟楼", "The Clock Tower"), lines: [
+      { title: t("第 1 层 · 钟楼底层", "1 · Clock Floor"), lines: [
         t("钟楼每晚要走一次时。走完，镇上的钟才会响。", "The tower is wound once a night. Only then do the town clocks run."),
-        t("你是守钟人。今晚，塔底的门开着。", "You are the keeper. Tonight the door at the foot of the tower stands open.")
+        t("你是守钟人，从塔底开始向上巡夜。", "You are the keeper. Tonight, your watch begins at the tower's base.")
       ] },
       { title: t("上发条的客人", "The Wind-up Guests"), lines: [
-        t("上发条的锡兵沿着楼梯上来，想拆走主发条。", "Wind-up soldiers climb the stair, coming for the mainspring."),
+        t("上发条的锡兵从塔外进来，想拆走主发条。", "Wind-up soldiers enter from outside, coming for the mainspring."),
         t("把齿轮、蒸汽、钟摆和弩箭摆上黄铜槽，别让它们碰到钟面。", "Set gears, steam, swing and bolts on the brass slots. Keep them from the clock.")
       ] },
       { title: t("十二格", "Twelve Ticks"), lines: [
@@ -1504,11 +1505,11 @@
   function endingDraw(g) {
     var data = endingData || {}, id = data.mapId || "floor", lines;
     if (id === "gallery") lines = [t("回廊的齿轮，终于停在同一刻。", "The gallery gears finally stop together."),
-      t("擒纵机房的门缓缓打开。", "The door to the escapement room opens.")];
-    else if (id === "escapement") lines = [t("钟停过一瞬，塔外有钟回应。", "The clock falters once. A bell answers outside."),
-      t("守钟人收起扳手，天快亮了。", "The keeper puts away the wrench. Dawn is near.")];
+      t("通往第三层擒纵机房的楼梯打开了。", "The stairs upward to the third-floor escapement room open.")];
+    else if (id === "escapement") lines = [t("塔顶的钟重新转起来，塔外有钟回应。", "The top-floor clock turns again. A bell answers outside."),
+      t("守钟人完成了从塔底向上的巡夜。", "The keeper has finished the upward watch from the tower base.")];
     else lines = [t("钟面重新亮起，十二格都在。", "The dial lights again. All twelve ticks remain."),
-      t("齿轮回廊的门开了。", "The Gear Gallery door is open.")];
+      t("通往第二层齿轮回廊的楼梯打开了。", "The stairs upward to the second-floor Gear Gallery open.")];
     g.clear(0);
     g.dither(0, 0, W, H, 1, 1);
     ART.clock(g, { lives: 12 }, (endingT * 0.16) % 1, {});
