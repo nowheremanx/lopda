@@ -90,7 +90,9 @@ events/         the events page (index.html, linked from the landing page): two 
                 from tools/event-shots.mjs (needs Playwright)
 gallery/        the app gallery (index.html, ?app=<id> for one app): the best store apps with a cover and a short film each;
                 the list, its text and each film's scene in gallery.js, media in media/<id>/ from tools/gallery-shots.mjs (needs
-                Playwright and ffmpeg; writes media.js)
+                Playwright and ffmpeg; writes media.js); after them a 掌机自带 / Built in section (LOPDA_GALLERY_BUILTINS in
+                gallery.js), media in media/builtin/<id>/ and builtin-icons.js from tools/gallery-builtins.mjs, cut from
+                tools/launch-video.mjs's clips
 site/           the top bar every page of the website shares (site.js writes it and keeps the page language, site.css)
 index.html      the landing page at the site root (English markup, Chinese table in its script; no third-party requests); the handheld is runtime/
 SPEC.md         app spec lopda/1 (MIT)

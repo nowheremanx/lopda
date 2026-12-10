@@ -1,6 +1,6 @@
 # Lo-PDA
 
-A four-tone handheld that lives on your phone. Hi-PDA's low-fidelity cousin.
+A four-tone handheld from a 1986 that never was. It lives in your phone's browser.
 
 **[中文介绍 / 中文截图 →](README.zh.md)**
 
@@ -8,14 +8,22 @@ A four-tone handheld that lives on your phone. Hi-PDA's low-fidelity cousin.
 
 **Gallery:** [the best store apps, a cover and a short film each](https://nowheremanx.github.io/lopda/gallery/)
 
+<p align="center"><img src="docs/images/readme-tour.gif" width="300" alt="Thirteen seconds on Lo-PDA: the home screen, Fake Yu from the store, Tape4 playing a tape, a roll developed in the darkroom, and the pet in its room"></p>
+
+- **Open a link, add it to the home screen, done.** No install, no account, no ads, no tracking. It works offline and
+  keeps everything on the phone.
+- **A handheld's worth of programs.** 29 small store apps (games, language courses, music tools, a short story) and the
+  built-ins: a four-track tape machine, a diary, a calendar, a dictionary, a book reader, flashcards, a pet, internet radio,
+  a film camera and a darkroom. Pair a Bluetooth controller and its buttons become the handheld's.
+- **An app is one HTML file.** Up to 512 KB, sandboxed with no network, talking to the handheld through a small `PAD`
+  object. The spec is frozen at 1.0, the docs are written so a coding agent can follow them, and on the phone itself
+  Scripts lets your own AI write a program from one sentence.
+
 ![Lo-PDA on its home screen, beside the title screens of eight store apps: LostDeck, Fake Yu, Kana, Oracle, Mole Bop, Tune Up, Pagoda and DailyBox](docs/images/readme-hero.png)
 
 Lo-PDA is a Progressive Web App styled as a fictional 1986 handheld: a green LCD with four tones, a D-pad, A and B,
-SELECT and START, and a HOME key. It comes with 29 small community apps, a four-track tape machine, a diary, a
-calendar, a dictionary, a book reader, Card Box flashcards, a pet, internet radio, a film camera and darkroom, and a
-cartridge player. Pair a Bluetooth controller and its buttons become the handheld's. Everything runs and is saved on
-the phone. No accounts, ads or tracking; it works offline. The app spec is frozen at 1.0, so apps written to it keep
-working.
+SELECT and START, and a HOME key. Constraints are part of the charm: four tones and nothing else, rolls of film with no
+preview, chip music, saves of 256 KB. Every change to it should take a decision away from you, not add one.
 
 ## What's inside
 

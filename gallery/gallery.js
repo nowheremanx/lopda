@@ -526,3 +526,66 @@ window.LOPDA_GALLERY_NEXT = [
     }
   }
 ];
+
+/* The built-ins: what every handheld comes with, shown in a section of their own after the store's apps (owner,
+ * 2026-12-10). They are not installed, so their page opens the handheld itself. Names are the home screen's labels.
+ * Their films are cut from tools/launch-video.mjs's clips by tools/gallery-builtins.mjs (the LCD alone):
+ *   clip  the launch-video scene    from, len  the part of it, in seconds    cover  the second the cover is taken at
+ *   colors  the cover's palette (default 32, enough for the four tones)
+ * Icons come from the runtime too, into gallery/builtin-icons.js. */
+window.LOPDA_GALLERY_BUILTINS = [
+  {
+    id: "studio", name: { en: "Tape4", zh: "四轨机" }, src: "runtime/apps/studio.js",
+    title: { en: "A four-track tape machine", zh: "一台四轨录音机" },
+    note: {
+      en: "Drums, bass, chords and melody on four tracks, 64 patterns chained into a song, swing and tape colour, a mixer, real-time recording and WAV export. With your own AI key it can also edit a tape with you.",
+      zh: "鼓、贝斯、和弦、旋律四条轨，64 段串成一首歌，有摇摆和磁带音色、调音台、实时录音，能导出 WAV。填上自己的 AI key，还能和你一起改一盘磁带。"
+    },
+    clip: "studio", from: 0, len: 3, cover: 1.5
+  },
+  {
+    id: "darkroom", name: { en: "Camera and Darkroom", zh: "点阵相机和冲洗店" }, src: "runtime/apps/darkroom.js",
+    title: { en: "Film you develop once, in colour", zh: "一卷胶卷，只冲洗一次，冲出来是彩色的" },
+    note: {
+      en: "Load a roll of 8, 12 or 16 frames in one of seven stocks. The viewfinder is four tones and there is no preview. In the darkroom the roll is developed once, in colour, with grain, halation and the odd light leak, then printed as a single, a contact sheet or a film strip.",
+      zh: "装一卷 8、12 或 16 张，七种胶片任选。取景器只有四种颜色，拍完不能回看。拿到冲洗店只冲一次，冲出来是彩色的，带颗粒、光晕和偶尔的漏光，可以出单张、接触印相或胶片条。"
+    },
+    clip: "darkroom", from: 1, len: 7.5, cover: 6, colors: 256
+  },
+  {
+    id: "pet", name: { en: "Pet", zh: "宠物" }, src: "runtime/apps/pet.js",
+    title: { en: "A small creature that never dies", zh: "一只养不死的小东西" },
+    note: {
+      en: "It hatches once and gets a name for life. It eats, plays, sleeps in its bed at night and walks back to the rug in the morning, grows up, and some days comes home with a souvenir for its shelf.",
+      zh: "孵出来时起好名字，一辈子不改。吃饭、玩耍，晚上躺进小床，早上走回地毯，慢慢长大，有些日子出门带回一件纪念品放上架子。"
+    },
+    clip: "pet", from: 0, len: 4, cover: 2
+  },
+  {
+    id: "cardbox", name: { en: "Card Box", zh: "卡片盒" }, src: "runtime/apps/cardbox.js",
+    title: { en: "Flashcards in a five-compartment box", zh: "五格的卡片箱，每天背几张" },
+    note: {
+      en: "Import .apkg decks; pictures come in four tones. Two answers, Forgot and Knew it, and a card moves along the box. Hold a word on a card to look it up. An empty shelf offers a sample travel-English deck.",
+      zh: "导入 .apkg 卡组，图片变成四色点阵。只有「忘了」「记得」两个答案，卡片在五个格子里往后挪。长按卡上的字能查词典。书架空着时可以试一盒旅行英语示例卡。"
+    },
+    clip: "cardbox", from: 1.5, len: 8, cover: 2.6
+  },
+  {
+    id: "reader", name: { en: "Reader", zh: "阅读器" }, src: "runtime/apps/reader.js",
+    title: { en: "Books, a dictionary under your finger", zh: "看书，不认识的词按住就查" },
+    note: {
+      en: "TXT and EPUB books, your own fonts, an e-ink style full refresh. Hold a word to look it up in the built-in English-Chinese dictionary, or quote a passage into Notes. Two public-domain books come with it.",
+      zh: "看 TXT 和 EPUB，可以用自己的字体，有墨水屏式的全屏刷新。按住一个词就在内置英汉词典里查，也能把一段摘抄进记事本。自带两本公版书。"
+    },
+    clip: "reader", from: 0, len: 4.7, cover: 3.5
+  },
+  {
+    id: "tuner", name: { en: "Tuner", zh: "收音机" }, src: "runtime/apps/tuner.js",
+    title: { en: "Internet radio on a dial", zh: "拨着刻度盘听网络电台" },
+    note: {
+      en: "Turn the dial with a finger or the D-pad, with hiss between stations. It keeps playing when you leave it or lock the phone, with lock-screen controls and a sleep timer. Find stations in a public directory, or import a playlist.",
+      zh: "手指或十字键拨台，两台之间是沙沙声。离开程序、锁屏都接着响，锁屏上能控制，还有睡眠定时。可以在公开的电台目录里找台，也能导入播放列表。"
+    },
+    clip: "tuner", from: 0, len: 6.5, cover: 2
+  }
+];
