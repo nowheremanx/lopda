@@ -3,11 +3,11 @@
 // Needs ffmpeg on the PATH, and the clips of tools/launch-video.mjs:
 //
 //   node tools/launch-video.mjs record <work> --lang=en --only=boot,camera,pet,studio,app:fake-yu
-//   node tools/launch-video.mjs record <work> --lang=zh --only=boot,camera,pet,studio,app:zhenyao-tower
+//   node tools/launch-video.mjs record <work> --lang=zh --only=boot,camera,pet,studio,app:fake-yu
 //   node tools/readme-hero-gif.mjs <work>
 //
 // Writes docs/images/readme-hero.gif and docs/images/zh/readme-hero.gif (about 1.5 and 1.1 MB). The still PNGs stay:
-// the landing page's link preview uses them. The game differs by language because Pagoda's text is Chinese only.
+// the landing page's link preview uses them.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
@@ -20,7 +20,7 @@ if (!WORK) { console.error("usage: readme-hero-gif.mjs <launch-video work dir>")
 const PHONE = { x: 40, y: 42, w: 351, h: 760 };
 /* [clip, from, seconds]: about thirteen seconds in all */
 const TOUR = (game) => [["boot", 1.4, 1.6], [game, 0.8, 2.8], ["studio", 0.3, 2.4], ["darkroom", 3.6, 4], ["pet", 0.5, 2.2]];
-for (const [lang, game, dir] of [["en", "app-fake-yu", "docs/images"], ["zh", "app-zhenyao-tower", "docs/images/zh"]]) {
+for (const [lang, game, dir] of [["en", "app-fake-yu", "docs/images"], ["zh", "app-fake-yu", "docs/images/zh"]]) {
   const parts = TOUR(game), clips = join(WORK, "clips-" + lang);
   const missing = parts.map(([c]) => join(clips, c + ".mp4")).filter((f) => !existsSync(f));
   if (missing.length) { console.log("skip", lang + ": no", missing.join(", ")); continue; }
