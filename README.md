@@ -8,7 +8,7 @@ A four-tone handheld from a 1986 that never was. It lives in your phone's browse
 
 **Gallery:** [the best store apps, a cover and a short film each](https://nowheremanx.github.io/lopda/gallery/)
 
-<p align="center"><img src="docs/images/readme-tour.gif" width="300" alt="Thirteen seconds on Lo-PDA: the home screen, Fake Yu from the store, Tape4 playing a tape, a roll developed in the darkroom, and the pet in its room"></p>
+![Lo-PDA on its home screen, playing a short tour (the home screen, Fake Yu, Tape4, a roll developed in colour, the pet), beside the title screens of eight store apps: LostDeck, Fake Yu, Kana, Oracle, Mole Bop, Tune Up, Pagoda and DailyBox](docs/images/readme-hero.gif)
 
 - **Open a link, add it to the home screen, done.** No install, no account, no ads, no tracking. It works offline and
   keeps everything on the phone.
@@ -18,8 +18,6 @@ A four-tone handheld from a 1986 that never was. It lives in your phone's browse
 - **An app is one HTML file.** Up to 512 KB, sandboxed with no network, talking to the handheld through a small `PAD`
   object. The spec is frozen at 1.0, the docs are written so a coding agent can follow them, and on the phone itself
   Scripts lets your own AI write a program from one sentence.
-
-![Lo-PDA on its home screen, beside the title screens of eight store apps: LostDeck, Fake Yu, Kana, Oracle, Mole Bop, Tune Up, Pagoda and DailyBox](docs/images/readme-hero.png)
 
 Lo-PDA is a Progressive Web App styled as a fictional 1986 handheld: a green LCD with four tones, a D-pad, A and B,
 SELECT and START, and a HOME key. Constraints are part of the charm: four tones and nothing else, rolls of film with no

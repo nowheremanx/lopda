@@ -71,6 +71,7 @@ tools/          check-app.mjs (also prints each app's size, warns over 450 KB), 
                 a fixed local scan with red/yellow levels per area, one chat completion with no tools whose rules are docs/ai-review.md,
                 a comment headed by one badge (PASS / CHECK / BLOCK, the stricter of scan and model); OpenCode by OIDC with var OPENCODE_CLIENT_ID, or secret AI_REVIEW_KEY; vars AI_REVIEW_URL / AI_REVIEW_MODEL);
                 readme-shots.mjs (the README pictures: docs/images/ in English, --lang=zh into docs/images/zh/ for README.zh.md; needs Playwright) with readme-scene.mjs (the lake the fake camera sees);
+                readme-hero-gif.mjs (the README's moving hero: a tour on the handheld's screen in readme-hero.png, from launch-video.mjs's clips; needs ffmpeg);
                 souvenir-sheet.mjs (contact sheets of the pet's souvenir catalogue; needs Playwright);
                 kana16.mjs (DotGothic16's kana as the 16-dot bitmaps of registry/apps/kana-cards/src/kana16.js, OFL; needs Playwright;
                 --app=japanese-travel writes that app's src/ja12.js, the letters lopix12 lacks, squeezed to its 12 dots);
