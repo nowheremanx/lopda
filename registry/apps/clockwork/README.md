@@ -143,6 +143,8 @@ use the plan's fallback values inside the pack), never a different hard-coded la
 - `path` is a list of segments `[c0, r0, c1, r1]`; the painter walks each segment and fills 16×16
   cells with paper, an ink edge, a mid inner edge and a dithered floor shadow. The campaign has the
   original 45-cell road, its reversed Gear Gallery route, and the shorter Escapement Room route.
+  There, ground troops enter at the lower right while sparrows enter at the lower left, so wave 7
+  attacks from both sides at once.
 - `slots` is a list of `[col, row]` cells. Draw a brass ring at `(col*16 + 8, row*16 + 11)`; a tower's
   foot sits at `(col*16 + 8, row*16 + 16)`.
 - The plan's exact values are in `docs/design/clockwork-plan.md` section 1 and at the bottom of
@@ -150,7 +152,8 @@ use the plan's fallback values inside the pack), never a different hard-coded la
 - The floor map may also provide `air`, a shorter list of horizontal/vertical runs in the same
   tile-centre format as `path`. It is an enemy route, not a build restriction: slots may sit over it.
   Each map has its own sparrow route; the UI adds its dotted preview before the first sparrow wave.
-  Fliers use their own route distance and are drawn above walkers with a small floor shadow.
+  On Escapement Room the sparrow entrance is opposite the ground entrance. Fliers use their own
+  route distance and are drawn above walkers with a small floor shadow.
 
 Keep the floor quiet under the HUD and text, and leave the clock recess dark. Corner pillars, side
 pipes, night windows and the half-seen gear are flavour: they may be redrawn, but must not cover the

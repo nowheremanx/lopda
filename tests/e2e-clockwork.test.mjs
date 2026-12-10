@@ -95,6 +95,7 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
 
   await press(p, "a");
   await until(p, () => app(() => CW.dbg.scene() === "mapSelect"), "the map selector");
+  await p.waitForTimeout(600); /* let the selector's fade-in finish before navigating */
   assert.deepEqual(await app(() => CW.mapChoices()), [
     { id: "floor", unlocked: true },
     { id: "gallery", unlocked: false },

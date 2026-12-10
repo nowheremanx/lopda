@@ -122,6 +122,28 @@ test("campaign maps have separate valid ground and air routes", () => {
   assert.ok(new Set(airLengths).size >= 2, "the later maps change the sparrow route lengths");
 });
 
+test("the escapement's seventh wave attacks from opposite sides", () => {
+  const map = config.maps.escapement;
+  assert.equal(map.path[0][0], 12, "ground troops enter at the lower right");
+  assert.equal(map.path[0][1], 11, "ground troops enter at the lower right");
+  assert.equal(map.air[0][0], 0, "sparrows enter at the lower left");
+  assert.equal(map.air[0][1], 11, "sparrows enter at the lower left");
+  const state = TD.newRun(config, "escapement", { seed: 204 });
+  state.wave = 6;
+  state.phase = "between";
+  state.nextIn = 0;
+  TD.step(state);
+  let ground = null, bird = null;
+  for (let i = 0; i < 1200 && (!ground || !bird); i++) {
+    TD.step(state);
+    ground = state.enemies.find((enemy) => enemy.id === "tin") || ground;
+    bird = state.enemies.find((enemy) => enemy.id === "sparrow") || bird;
+  }
+  assert.ok(ground && bird, "wave 7 has both fronts active together");
+  assert.ok(ground.x > 150, "the ground force is still on the right");
+  assert.ok(bird.x < 20, "the flying force has entered from the left");
+});
+
 test("the clock marshal speeds nearby allies, not distant enemies", () => {
   const boosted = TD.newRun(config, "floor", { seed: 202 });
   const ordinary = TD.newRun(config, "floor", { seed: 203 });
