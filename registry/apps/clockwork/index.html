@@ -445,8 +445,8 @@ LoTitle.font(LO_FONT);
 <!-- the game's own sources, in load order; the same tool fills the data-src blocks -->
 <script data-src="src/00-config.js">
 var CLOCK_CONFIG={id:"clockwork",version:1,world:{w:208,h:240,playY:24,playH:192,tile:16,cols:13,rows:12},start:{gold:75,lives:12,waveGap:9},rewind:{secs:3,speed:0.35,bossSpeed:0.6},maps:{floor:{name:{zh:"钟楼底层",en:"Clock Floor"},art:"floor",path:[[0,11,11,11],[11,10,11,8],[10,8,1,8],[1,7,1,5],[2,5,11,5],[11,4,11,3],[10,3,6,3]],air:[[0,11,0,0],[1,0,6,0],[6,1,6,3]],slots:[[8,0],[10,0],[4,1],[8,2],[10,2],[12,2],[5,3],[0,4],[2,4],[7,4],[9,4],[12,4],[0,6],[2,6],[4,6],[6,6],[8,6],[10,6],[12,6],[0,8],[12,8],[2,9],[4,9],[6,9],[8,9],[10,9],[0,10],[12,10]]
-},gallery:{name:{zh:"齿轮回廊",en:"Gear Gallery"},art:"gallery",path:[[12,11,12,10],[11,10,1,10],[1,9,1,7],[2,7,10,7],[10,6,10,4],[9,4,3,4],[3,3,3,3],[4,3,6,3]],air:[[12,11,12,1],[11,1,6,1],[6,2,6,3]],slots:[[4,0],[2,0],[8,1],[4,2],[2,2],[0,2],[10,2],[7,3],[12,4],[0,4],[12,6],[9,6],[6,6],[4,6],[2,6],[0,6],[12,8],[4,8],[10,9],[8,9],[6,9],[2,9],[0,9]]
-},escapement:{name:{zh:"擒纵机房",en:"Escapement Room"},art:"escapement",path:[[12,11,1,11],[1,10,1,8],[2,8,10,8],[10,7,10,5],[9,5,1,5],[1,4,1,3],[2,3,6,3]],air:[[0,11,0,0],[1,0,6,0],[6,1,6,3]],slots:[[0,0],[2,0],[4,0],[7,0],[9,0],[11,0],[0,2],[2,2],[4,2],[6,2],[8,2],[10,2],[12,2],[0,4],[2,4],[4,4],[6,4],[8,4],[10,4],[12,4],[0,6],[2,6],[4,6],[6,6],[8,6],[11,6],[0,8],[11,8]]
+},gallery:{name:{zh:"齿轮回廊",en:"Gear Gallery"},art:"gallery",path:[[0,10,10,10],[10,9,10,5],[9,5,2,5],[2,4,2,3],[3,3,6,3]],air:[[0,9,0,1],[1,1,4,1],[4,2,4,2],[5,2,5,3],[6,3,6,3]],slots:[[3,7],[5,7],[7,7],[9,8],[4,4],[8,4],[1,7],[1,4],[3,11],[7,11],[11,11],[12,8],[12,5],[11,3],[9,2],[2,1],[0,11]]
+},escapement:{name:{zh:"擒纵机房",en:"Escapement Room"},art:"escapement",path:[[12,6,10,6],[10,7,10,10],[9,10,2,10],[2,9,2,6],[3,6,6,6],[6,5,6,3]],air:[[0,11,0,3],[1,3,4,3],[5,3,6,3]],slots:[[4,8],[6,8],[8,8],[12,8],[11,11],[10,4],[8,4],[12,3],[4,4],[1,5],[1,8],[2,1],[4,1],[6,11],[3,11],[10,2]]
 }
 },towers:{gear:{name:{zh:"齿轮",en:"Gear"},cost:20,upgrade:[16,24],unlockWave:1,art:"gear",kind:"single",levels:[{damage:7,rate:1.5,range:48},{damage:12,rate:1.7,range:52},{damage:8,shots:2,rate:1.8,range:56}
 ]
@@ -471,11 +471,7 @@ var CLOCK_CONFIG={id:"clockwork",version:1,world:{w:208,h:240,playY:24,playH:192
 };function copyWaveList(source){var out=[],i,j,key,wave,row,group,groupCopy;for(i=0;i<source.length;i++){wave=source[i];row={};for(key in wave)if(Object.prototype.hasOwnProperty.call(wave,key)&&key!=="groups")row[key]=wave[key];row.groups=[];for(j=0;j<wave.groups.length;j++){group=wave.groups[j];groupCopy={};for(key in group)if(Object.prototype.hasOwnProperty.call(group,key))groupCopy[key]=group[key];row.groups.push(groupCopy);}
 out.push(row);}
 return out;}
-var galleryWaves=copyWaveList(CLOCK_CONFIG.waves);galleryWaves[7].groups.push({enemy:"gearling",count:18,gap:0.9,delay:4});galleryWaves[11].groups.push({enemy:"marshal",count:2,gap:7,delay:1});galleryWaves[13].groups.push({enemy:"marshal",count:3,gap:6,delay:2});for(var gi=7;gi<14;gi++){if(!galleryWaves[gi].boss){galleryWaves[gi].hp*=1.35;galleryWaves[gi].speed=(galleryWaves[gi].speed||1)*1.12;galleryWaves[gi].bounty=(galleryWaves[gi].bounty||1)*0.72;}
-}
-CLOCK_CONFIG.maps.gallery.waves=galleryWaves;var escapementWaves=copyWaveList(CLOCK_CONFIG.waves);escapementWaves[12].groups.push({enemy:"secondhand",count:8,gap:0.75,delay:3});for(var ei=6;ei<14;ei++){if(!escapementWaves[ei].boss){escapementWaves[ei].hp*=1.4;escapementWaves[ei].speed=(escapementWaves[ei].speed||1)*1.12;}
-}
-CLOCK_CONFIG.maps.escapement.waves=escapementWaves;
+var galleryWaves=copyWaveList(CLOCK_CONFIG.waves);galleryWaves[7].groups.push({enemy:"gearling",count:18,gap:0.9,delay:4});galleryWaves[11].groups.push({enemy:"marshal",count:2,gap:7,delay:1});galleryWaves[13].groups.push({enemy:"marshal",count:3,gap:6,delay:2});CLOCK_CONFIG.maps.gallery.waves=galleryWaves;var escapementWaves=copyWaveList(CLOCK_CONFIG.waves);escapementWaves[12].groups.push({enemy:"secondhand",count:8,gap:0.75,delay:3});CLOCK_CONFIG.maps.escapement.waves=escapementWaves;
 </script>
 <script data-src="src/10-rules.js">
 var TD=(function(){"use strict";var VERSION="1.0.0";var STEP=1/60;function isNum(v){return typeof v==="number"&&isFinite(v);}

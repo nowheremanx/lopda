@@ -12,9 +12,14 @@ adds two campaign floors without changing the four tower roles or the fifteen-wa
   through the gear train, to the escapement and dial above. The keeper repairs one part on each
   floor, bottom to top; enemies climb the stairs to disrupt that work. The twelve lives are how much
   of tonight's repair remains intact.
-- The gallery has a distinct switchback and its own air lane. Escapement's ground troops enter from
-  the lower right and its sparrows from the lower left; wave 7 puts both fronts on the board
-  together. Slot picking, build art, route previews, timing estimates and saves all use the selected
+- Each floor plays differently. 钟楼底层 is the long switchback (45 cells, 28 slots): learn the
+  towers. 齿轮回廊 is a ring (30 cells, 17 slots): the road runs round a central island, so the
+  island slots reach two or three legs and the rim slots one; the sparrows take the empty left
+  wall. 擒纵机房 is a short anchor-shaped hook (26 cells, 16 slots): ground troops enter at the
+  right, swing round a pit and go straight up the middle; the three pit slots are the prize, and the
+  sparrows come up the left wall and cut across row 3, so wave 7 puts both fronts on the board.
+  The upper floors use the floor's wave numbers plus their own new enemies; the map itself makes
+  them harder (sim, balanced: 5 / 3 / 2 lives left; expert: 9 / 6 / 6). Slot picking, build art, route previews, timing estimates and saves all use the selected
   map.
 - Existing v1 saves continue on 钟楼底层. Their endless unlock also opens the first added floor,
   since that flag means the original campaign was already cleared; the second added floor remains

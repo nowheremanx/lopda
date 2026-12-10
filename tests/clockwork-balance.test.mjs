@@ -48,6 +48,11 @@ test("naive (gears only, no upgrades, early calls) loses on every floor", () => 
   }
 });
 
+test("an expert also finds the upper floors harder than the first", () => {
+  const lives = ["floor", "gallery", "escapement"].map((mapId) => playRun("expert", { mapId }).lives);
+  assert.ok(lives[1] < lives[0] && lives[2] < lives[0], `expert lives by floor ${lives.join(" / ")}`);
+});
+
 test("balanced clears every map in its target life band", () => {
   for (const { mapId, range, runs } of mapBands) {
     for (const run of runs) {

@@ -142,8 +142,8 @@ test("map wave lists override the default and invalid overrides are reported by 
 
 test("the escapement's seventh wave attacks from opposite sides", () => {
   const map = config.maps.escapement;
-  assert.equal(map.path[0][0], 12, "ground troops enter at the lower right");
-  assert.equal(map.path[0][1], 11, "ground troops enter at the lower right");
+  assert.equal(map.path[0][0], 12, "ground troops enter at the right door");
+  assert.equal(map.path[0][1], 6, "ground troops enter at the right door");
   assert.equal(map.air[0][0], 0, "sparrows enter at the lower left");
   assert.equal(map.air[0][1], 11, "sparrows enter at the lower left");
   const state = TD.newRun(config, "escapement", { seed: 204 });

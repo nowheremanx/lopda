@@ -31,24 +31,26 @@ var CLOCK_CONFIG = {
     gallery: {
       name: { zh: "齿轮回廊", en: "Gear Gallery" },
       art: "gallery",
-      path: [[12, 11, 12, 10], [11, 10, 1, 10], [1, 9, 1, 7], [2, 7, 10, 7],
-        [10, 6, 10, 4], [9, 4, 3, 4], [3, 3, 3, 3], [4, 3, 6, 3]],
-      air: [[12, 11, 12, 1], [11, 1, 6, 1], [6, 2, 6, 3]],
-      slots: [[4, 0], [2, 0], [8, 1], [4, 2], [2, 2], [0, 2], [10, 2], [7, 3],
-        [12, 4], [0, 4], [12, 6], [9, 6], [6, 6], [4, 6], [2, 6], [0, 6],
-        [12, 8], [4, 8], [10, 9], [8, 9], [6, 9], [2, 9], [0, 9]]
+      /* A ring: the road runs the gallery round a central island (bottom, up the right wall,
+         back along row 5) before turning up into the clock. Island slots reach two or three
+         legs at once; the rim slots outside reach one. */
+      path: [[0, 10, 10, 10], [10, 9, 10, 5], [9, 5, 2, 5], [2, 4, 2, 3], [3, 3, 6, 3]],
+      /* The sparrows take the empty left wall, the side the road never covers. */
+      air: [[0, 9, 0, 1], [1, 1, 4, 1], [4, 2, 4, 2], [5, 2, 5, 3], [6, 3, 6, 3]],
+      slots: [[3, 7], [5, 7], [7, 7], [9, 8], [4, 4], [8, 4], [1, 7], [1, 4],
+        [3, 11], [7, 11], [11, 11], [12, 8], [12, 5], [11, 3], [9, 2], [2, 1],
+        [0, 11]]
     },
     escapement: {
       name: { zh: "擒纵机房", en: "Escapement Room" },
       art: "escapement",
-      path: [[12, 11, 1, 11], [1, 10, 1, 8], [2, 8, 10, 8], [10, 7, 10, 5],
-        [9, 5, 1, 5], [1, 4, 1, 3], [2, 3, 6, 3]],
-      /* Ground troops enter at bottom-right; sparrows cross in from bottom-left. */
-      air: [[0, 11, 0, 0], [1, 0, 6, 0], [6, 1, 6, 3]],
-      slots: [[0, 0], [2, 0], [4, 0], [7, 0], [9, 0], [11, 0],
-        [0, 2], [2, 2], [4, 2], [6, 2], [8, 2], [10, 2], [12, 2],
-        [0, 4], [2, 4], [4, 4], [6, 4], [8, 4], [10, 4], [12, 4],
-        [0, 6], [2, 6], [4, 6], [6, 6], [8, 6], [11, 6], [0, 8], [11, 8]]
+      /* The anchor: a short hook from the right door, down round a pit and straight up the
+         middle into the clock. Few slots; the two in the pit reach three legs of the road. */
+      path: [[12, 6, 10, 6], [10, 7, 10, 10], [9, 10, 2, 10], [2, 9, 2, 6], [3, 6, 6, 6], [6, 5, 6, 3]],
+      /* Ground troops enter at the right; sparrows come up the left wall and cut across row 3. */
+      air: [[0, 11, 0, 3], [1, 3, 4, 3], [5, 3, 6, 3]],
+      slots: [[4, 8], [6, 8], [8, 8], [12, 8], [11, 11], [10, 4], [8, 4], [12, 3],
+        [4, 4], [1, 5], [1, 8], [2, 1], [4, 1], [6, 11], [3, 11], [10, 2]]
     }
   },
 
@@ -229,25 +231,15 @@ function copyWaveList(source) {
   return out;
 }
 
+/* The upper floors keep the floor's wave numbers: their difficulty comes from the map
+   (a shorter road, fewer slots), plus the floor's own new enemies. Measured with
+   tools/clockwork-sim.mjs: balanced ends with 5 / 3 / 2 lives, expert 9 / 6 / 6. */
 var galleryWaves = copyWaveList(CLOCK_CONFIG.waves);
 galleryWaves[7].groups.push({ enemy: "gearling", count: 18, gap: 0.9, delay: 4 });
 galleryWaves[11].groups.push({ enemy: "marshal", count: 2, gap: 7, delay: 1 });
 galleryWaves[13].groups.push({ enemy: "marshal", count: 3, gap: 6, delay: 2 });
-for (var gi = 7; gi < 14; gi++) {
-  if (!galleryWaves[gi].boss) {
-    galleryWaves[gi].hp *= 1.35;
-    galleryWaves[gi].speed = (galleryWaves[gi].speed || 1) * 1.12;
-    galleryWaves[gi].bounty = (galleryWaves[gi].bounty || 1) * 0.72;
-  }
-}
 CLOCK_CONFIG.maps.gallery.waves = galleryWaves;
 
 var escapementWaves = copyWaveList(CLOCK_CONFIG.waves);
 escapementWaves[12].groups.push({ enemy: "secondhand", count: 8, gap: 0.75, delay: 3 });
-for (var ei = 6; ei < 14; ei++) {
-  if (!escapementWaves[ei].boss) {
-    escapementWaves[ei].hp *= 1.4;
-    escapementWaves[ei].speed = (escapementWaves[ei].speed || 1) * 1.12;
-  }
-}
 CLOCK_CONFIG.maps.escapement.waves = escapementWaves;
