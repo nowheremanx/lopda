@@ -106,6 +106,38 @@ test("the config validates, and a broken one fails with useful paths", () => {
   assert.match(TD.validate(offBoardAir).errors.join("\n"), /maps\.floor\.air: leaves the 13x12 board/);
 });
 
+test("campaign maps have separate valid ground and air routes", () => {
+  const ids = Object.keys(config.maps);
+  assert.deepEqual(ids, ["floor", "gallery", "escapement"]);
+  const groundLengths = [], airLengths = [];
+  for (const id of ids) {
+    const state = TD.newRun(config, id, { seed: 201 });
+    assert.equal(state.mapId, id);
+    assert.equal(TD.validate(config).ok, true);
+    assert.equal(TD.slotInfo(state).length, config.maps[id].slots.length);
+    groundLengths.push(TD.routeLength(state));
+    airLengths.push(TD.routeLength(state, true));
+  }
+  assert.ok(new Set(groundLengths).size >= 2, "the later ground route changes the path length");
+  assert.ok(new Set(airLengths).size >= 2, "the later maps change the sparrow route lengths");
+});
+
+test("the clock marshal speeds nearby allies, not distant enemies", () => {
+  const boosted = TD.newRun(config, "floor", { seed: 202 });
+  const ordinary = TD.newRun(config, "floor", { seed: 203 });
+  makeWave(boosted);
+  makeWave(ordinary);
+  addEnemy(boosted, "marshal", { s: 100 });
+  const near = addEnemy(boosted, "soldier", { s: 120 });
+  const far = addEnemy(boosted, "soldier", { s: 260 });
+  const plainNear = addEnemy(ordinary, "soldier", { s: 120 });
+  const plainFar = addEnemy(ordinary, "soldier", { s: 260 });
+  TD.step(boosted);
+  TD.step(ordinary);
+  assert.ok(near.s - 120 > (plainNear.s - 120) * 1.25, "nearby ally gets the marshal's speed boost");
+  assert.ok(Math.abs((far.s - 260) - (plainFar.s - 260)) < 1e-9, "distant ally keeps its normal speed");
+});
+
 test("sparrows follow the shorter air route and leaks cost a life", () => {
   const birdWaves = config.waves.map((wave, i) =>
     wave.groups.some((group) => group.enemy === "sparrow") ? i + 1 : 0).filter(Boolean);

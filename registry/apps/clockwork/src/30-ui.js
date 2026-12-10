@@ -15,7 +15,6 @@
 
   var game = null, T = null, api = null;
   var cfg = window.CLOCK_CONFIG;
-  var SLOTS = (cfg && cfg.maps && cfg.maps.floor) ? cfg.maps.floor.slots : [];
 
   function t(zh, en, vars) { return T({ zh: zh, en: en }, vars); }
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -24,6 +23,11 @@
   function clockText(sec) { var s = Math.max(0, Math.floor(sec || 0)); return Math.floor(s / 60) + ":" + pad2(s % 60); }
   function towerDef(id) { return cfg.towers[id]; }
   function levelOf(def, level) { return def.levels[Math.max(0, Math.min(2, (level | 0) - 1))]; }
+  function activeMap() {
+    var id = play.state && cfg.maps[play.state.mapId] ? play.state.mapId : "floor";
+    return cfg.maps[id] || cfg.maps.floor;
+  }
+  function mapSlots() { var map = activeMap(); return map && map.slots || []; }
   /* a level that fires several shots shows them (8×2), so level 3's 8 does not read as a drop from 12 */
   function dmgText(L) { return L.shots > 1 ? L.damage + "×" + L.shots : String(L.damage); }
 
@@ -94,9 +98,9 @@
   /* ---------------- geometry: where a slot's foot is, and its ring ---------------- */
   /* the clock is a cursor target too: play.sel === CLOCK_SEL; it sits above the top-row slots */
   var CLOCK_SEL = -2, CLOCK_POS = [6.5, -0.6];
-  function selPos(i) { return i === CLOCK_SEL ? CLOCK_POS : SLOTS[i] || [0, 0]; }
+  function selPos(i) { return i === CLOCK_SEL ? CLOCK_POS : mapSlots()[i] || [0, 0]; }
   function slotPoint(i) {
-    var s = SLOTS[i] || [0, 0];
+    var s = mapSlots()[i] || [0, 0];
     return { x: s[0] * TS + TS / 2, y: PY + s[1] * TS + 11, c: s[0], r: s[1] };
   }
   function towerAt(slot) {
@@ -133,7 +137,8 @@
     var scale = game.scale || 1;
     var radius = Math.max(9, Math.min(16, 22 / scale));
     var r2 = radius * radius, best = -1, bd = 1e9;
-    for (var i = 0; i < SLOTS.length; i++) {
+    var slots = mapSlots();
+    for (var i = 0; i < slots.length; i++) {
       var p = slotPoint(i), d = (p.x - px) * (p.x - px) + (p.y - py) * (p.y - py);
       var hit = d <= r2;
       /* a built tower is a big target: its base AND the machine above it open the panel */
@@ -211,6 +216,10 @@
       t("弩箭直线穿透，克铁皮。", "The bolt pierces a line; it bites armour."),
       t("双子兵死后会分裂。", "Twins split when they die.")
     ] };
+    if (no === 8) return { title: t("第 8 波 · 齿轮幼兽", "Wave 8 · Gearlings"), lines: [
+      t("齿轮幼兽被击破后，会分成两个小齿轮兵。", "Gearlings split into two small twins when broken."),
+      t("蒸汽炮能同时拦住它们。", "Steam can catch both at once.")
+    ] };
     if (no === 9) return { title: t("第 9 波 · 上油工", "Wave 9 · Oilers"), lines: [
       t("上油工给周围的敌人回血。", "Oilers heal the enemies around them."),
       t("先打上油工，再打铁皮。", "Kill the oilers before the tin.")
@@ -218,6 +227,14 @@
     if (no === 10) return { title: t("第 10 波 · 第二座巨像", "Wave 10 · The gear colossus"), lines: [
       t("齿轮巨像砸地，塔会停火；它还会召兵。", "The Gear Colossus slams; towers stop and it calls soldiers."),
       t("把爆发留给它。", "Save your burst for it.")
+    ] };
+    if (no === 12) return { title: t("第 12 波 · 巡钟将军", "Wave 12 · Clock Marshal"), lines: [
+      t("将军会给附近的敌人加速。", "The marshal speeds up nearby enemies."),
+      t("先打散队伍，再守住转角。", "Break up the escort before it reaches the turns.")
+    ] };
+    if (no === 13) return { title: t("第 13 波 · 秒针虫", "Wave 13 · Secondhand Crawlers"), lines: [
+      t("秒针虫受伤后会加速。", "Secondhand crawlers speed up when hurt."),
+      t("钟摆能拖住它们。", "A pendulum can hold them back.")
     ] };
     if (no === 15) return { title: t("第 15 波 · 时针", "Wave 15 · The hour hand"), lines: [
       t("时针披着甲：齿轮、钟摆只能擦伤，弩箭能穿甲。", "The Hour Hand is armoured: gears and swings scratch it, bolts pierce."),
@@ -487,7 +504,8 @@
     CW.state = null;
     CW.music(null);
     CW.sfx(win ? "win" : "lose");
-    game.go("results", data, { to: game.INK });
+    if (win && !data.endless) game.go("ending", { data: data }, { to: game.INK });
+    else game.go("results", data, { to: game.INK });
   }
 
   /* ---------------- play: input, update, draw ---------------- */
@@ -544,7 +562,8 @@
   function moveSel(dir) {
     var s = selPos(play.sel);
     var best = -1e9, bestScore = 1e9;
-    for (var i = CLOCK_SEL; i < SLOTS.length; i++) {
+    var slots = mapSlots();
+    for (var i = CLOCK_SEL; i < slots.length; i++) {
       if (i === -1) continue;
       var q = selPos(i), dc = q[0] - s[0], dr = q[1] - s[1];
       var primary = dir === "left" ? -dc : dir === "right" ? dc : dir === "up" ? -dr : dr;
@@ -561,7 +580,7 @@
     var st = CW.state;
     if (!st) { api.toTitle(); return; }
     play.state = st;
-    play.sel = Math.min(DEFAULT_SLOT, Math.max(0, SLOTS.length - 1));
+    play.sel = Math.min(DEFAULT_SLOT, Math.max(0, mapSlots().length - 1));
     play.overlay = null;
     play.previewSlot = -1;
     play.resultSent = false;
@@ -650,26 +669,27 @@
     for (i = blocks.length - 1; i >= 0; i--) { blocks[i].t += dt; blocks[i].y -= 10 * dt; if (blocks[i].t >= 0.6) blocks.splice(i, 1); }
   }
 
-  var pathLenCache = null;
-  var airPathLenCache = null;
-  function pathLength() {
-    if (pathLenCache != null) return pathLenCache;
-    var segs = (cfg.maps.floor && cfg.maps.floor.path) || [], total = 0;
+  var pathLenCache = {}, airPathLenCache = {};
+  function pathLength(mapId) {
+    mapId = mapId || (play.state && play.state.mapId) || "floor";
+    if (pathLenCache[mapId] != null) return pathLenCache[mapId];
+    var map = cfg.maps[mapId] || cfg.maps.floor, segs = map.path || [], total = 0;
     for (var i = 0; i < segs.length; i++) {
       total += (Math.abs(segs[i][2] - segs[i][0]) + Math.abs(segs[i][3] - segs[i][1])) * TS;
     }
     /* each segment's delta misses the cell it starts on; the joins add them back */
-    pathLenCache = total ? total + (segs.length - 1) * TS : 704;
-    return pathLenCache;
+    pathLenCache[mapId] = total ? total + (segs.length - 1) * TS : 704;
+    return pathLenCache[mapId];
   }
-  function airPathLength() {
-    if (airPathLenCache != null) return airPathLenCache;
-    var segs = (cfg.maps.floor && cfg.maps.floor.air) || [], total = 0;
+  function airPathLength(mapId) {
+    mapId = mapId || (play.state && play.state.mapId) || "floor";
+    if (airPathLenCache[mapId] != null) return airPathLenCache[mapId];
+    var map = cfg.maps[mapId] || cfg.maps.floor, segs = map.air || [], total = 0;
     for (var i = 0; i < segs.length; i++) {
       total += (Math.abs(segs[i][2] - segs[i][0]) + Math.abs(segs[i][3] - segs[i][1])) * TS;
     }
-    airPathLenCache = total ? total + (segs.length - 1) * TS : pathLength();
-    return airPathLenCache;
+    airPathLenCache[mapId] = total ? total + (segs.length - 1) * TS : pathLength(mapId);
+    return airPathLenCache[mapId];
   }
   /* How long this wave should take: its longest spawn run plus that kind's walk down the road.
      The clock's long hand is an estimate, not a timer the simulation reads back. */
@@ -679,11 +699,11 @@
     if (!groups.length) return 30;
     var n = index < written ? 0 : index + 1 - written;
     var spdMul = n > 0 ? 1 + cfg.endless.speed * n : 1;
-    var groundLen = pathLength(), longest = 0, i;
+    var groundLen = pathLength(st.mapId), longest = 0, i;
     for (i = 0; i < groups.length; i++) {
       var g = groups[i], def = cfg.enemies[g.enemy];
       if (!def || !def.speed) continue;
-      var len = def.fly ? airPathLength() : groundLen;
+      var len = def.fly ? airPathLength(st.mapId) : groundLen;
       var t = (g.delay || 0) + Math.max(0, (g.count || 1) - 1) * (g.gap || 0) + len / (def.speed * spdMul);
       if (t > longest) longest = t;
     }
@@ -747,7 +767,7 @@
   }
 
   function drawAirRoute(g) {
-    var map = cfg.maps.floor, segs = map && map.air;
+    var map = activeMap(), segs = map && map.air;
     if (!segs || firstSparrowWave() < 0 || play.state.wave < firstSparrowWave() - 1) return;
     var cells = [], i, j;
     for (i = 0; i < segs.length; i++) {
@@ -781,6 +801,12 @@
     g.clear(g.INK);
     g.sprite(ART.floor(st.mapId), 0, PY);
     drawAirRoute(g);
+    for (i = 0; i < st.enemies.length; i++) {
+      var marshal = st.enemies[i], march = cfg.enemies[marshal.id].march;
+      if (!marshal.dead && march) {
+        drawRing(g, marshal.x, marshal.y, march.radius, Math.floor(st.time * 2 + marshal.uid) % 2 ? 1 : 2);
+      }
+    }
 
     /* the selected slot and the range it would cover, under the actors */
     for (i = 0; i < pulses.length; i++) {
@@ -1132,7 +1158,7 @@
         CW.confirm(t("重新开始这一局？", "Start this run over?"), t("重开", "Restart"), t("再想想", "Not yet"), guardText(), function () {
           CW.leave(pauseToTitle, backGuard);
         }).then(function (yes) {
-          if (yes === 0) api.startRun(play.state && play.state.endless);
+          if (yes === 0) api.startRun(play.state && play.state.endless, play.state && play.state.mapId);
         });
         return;
       }
@@ -1238,7 +1264,7 @@
     resultT += dt;
     if (resultT < 0.7) return;
     if (game.pressed("a") || game.pressed("start") || (worldTap() && game.pointer.y > 206)) { api.toTitle(); return; }
-    if (game.pressed("b")) { api.startRun(!!resultData.endless); }
+    if (game.pressed("b")) { api.startRun(!!resultData.endless, resultData.mapId); }
   }
   function resultsDraw(g) {
     var d = resultData || {};
@@ -1254,8 +1280,7 @@
     lines.push(d.win ? t("通关 {n} 波", "{n} waves cleared", { n: d.total }) : t("到第 {n} 波", "reached wave {n}", { n: d.waves }));
     lines.push(t("击杀 {k}　漏怪 {l}", "kills {k}　leaks {l}", { k: d.kills | 0, l: d.leaks | 0 }));
     lines.push(t("金币 {g}　用时 {t}", "gold {g}　time {t}", { g: d.gold | 0, t: clockText(d.time) }));
-    lines.push(d.endless ? t("无尽最好 第 {n} 波", "endless best {n}", { n: d.bestEndless | 0 })
-      : t("最好 第 {n} 波", "best wave {n}", { n: d.bestFloor | 0 }));
+    lines.push(t("{map} · 最好 第 {n} 波", "{map} · best wave {n}", { map: d.mapName || "", n: d.endless ? d.bestEndless | 0 : d.bestMap | 0 }));
     for (i = 0; i < lines.length; i++) g.text(lines[i], 104, 96 + i * 15, { align: "center", color: 3 });
     if (d.record && Math.floor(resultT * 3) % 2 === 0) {
       g.rect(54, 160, 100, 16, 3);
@@ -1301,6 +1326,69 @@
     }
   }
 
+  /* ---------------- campaign routes: the floor order and its one-at-a-time unlocks ---------------- */
+  var mapSelectData = { ids: [], index: 0, endless: false };
+  function mapOpen(id) {
+    return id === mapSelectData.ids[0] || !!(api.save.unlocked.maps && api.save.unlocked.maps[id]);
+  }
+  function mapSelectEnter(args) {
+    mapSelectData.ids = api.mapIds.slice();
+    mapSelectData.endless = !!(args && args.endless);
+    mapSelectData.index = 0;
+    for (var i = 0; i < mapSelectData.ids.length; i++) {
+      if (mapOpen(mapSelectData.ids[i])) mapSelectData.index = i;
+    }
+    CW.leave(function () { api.toTitle(); }, null);
+    CW.music("tick");
+  }
+  function mapSelectUpdate() {
+    var n = mapSelectData.ids.length;
+    if (game.pressed("b") || game.pressed("start")) { api.toTitle(); return; }
+    if (game.pressed("up") || game.pressed("left")) {
+      mapSelectData.index = (mapSelectData.index + n - 1) % n; CW.sfx("ui");
+    } else if (game.pressed("down") || game.pressed("right")) {
+      mapSelectData.index = (mapSelectData.index + 1) % n; CW.sfx("ui");
+    }
+    var hit = -1;
+    if (worldTap()) {
+      for (var i = 0; i < n; i++) {
+        var top = 43 + i * 44;
+        if (game.pointer.y >= top && game.pointer.y < top + 40) hit = i;
+      }
+      if (hit < 0) return;
+      if (hit !== mapSelectData.index) { mapSelectData.index = hit; CW.sfx("ui"); return; }
+    }
+    if (game.pressed("a") || hit >= 0) {
+      var id = mapSelectData.ids[mapSelectData.index];
+      if (!mapOpen(id)) { CW.sfx("err"); return; }
+      CW.sfx("ui");
+      api.startRun(mapSelectData.endless, id);
+    }
+  }
+  function mapSelectDraw(g) {
+    var id = mapSelectData.ids[mapSelectData.index] || "floor";
+    var map = cfg.maps[id];
+    g.clear(0);
+    g.sprite(ART.floor(id), 0, PY);
+    g.dither(0, PY, W, PLAY_H, 0, 2);
+    g.rect(0, 0, W, 26, 0);
+    g.text(mapSelectData.endless ? t("选择无尽路线", "Choose an endless route") : t("选择地图", "Choose a map"), 8, 6, { color: 3 });
+    for (var i = 0; i < mapSelectData.ids.length; i++) {
+      var mapId = mapSelectData.ids[i], def = cfg.maps[mapId], y = 43 + i * 44;
+      var selected = i === mapSelectData.index, unlocked = mapOpen(mapId);
+      g.rect(8, y, W - 16, 40, selected ? 3 : 0);
+      g.frame(8, y, W - 16, 40, selected ? 0 : 1);
+      g.text(def.name[game.lang] || def.name.zh, 16, y + 4, { color: selected ? 0 : 3 });
+      var detail = unlocked
+        ? (api.save.best.maps[mapId] ? t("最好 第 {n} 波", "Best wave {n}", { n: api.save.best.maps[mapId] }) : t("尚未守过", "Not played yet"))
+        : t("先守住上一层", "Clear the previous floor first");
+      g.text(detail, 16, y + 22, { color: selected ? 1 : 2 });
+      if (!unlocked) ART.icon(g, "lock", 183, y + 16, selected ? 0 : 2);
+    }
+    g.rect(0, 214, W, 26, 0);
+    g.text(t("方向选择  A 进入  B 返回", "Arrows choose  A enter  B back"), 104, 220, { align: "center", color: 3 });
+  }
+
   /* ---------------- the title's quiet backdrop (lo-title covers it) ---------------- */
   CW.drawTitleBackdrop = function (g) {
     g.clear(g.INK);
@@ -1315,8 +1403,36 @@
 
 
   /* ---------------- the story before a new run ---------------- */
-  var storyPage = 0;
+  var storyPage = 0, storyMapId = "floor";
   function storyPages() {
+    if (storyMapId === "gallery") return [
+      { title: t("齿轮回廊", "Gear Gallery"), lines: [
+        t("钟楼里面，还有一圈倒着走的齿轮。", "Inside the tower, another ring of gears turns backwards."),
+        t("旧轨道从另一侧通向钟心。", "An old track leads to the clock from the other side.")
+      ] },
+      { title: t("巡钟将军", "The Clock Marshal"), lines: [
+        t("将军带着齿轮幼兽，沿旧轨上楼。", "The marshal and its gearlings climb the old track."),
+        t("将军会让附近的队伍越走越快。", "The marshal hurries any nearby escort.")
+      ] },
+      { title: t("回廊", "The Gallery"), lines: [
+        t("它们要拆走擒纵轮。", "They have come for the escapement wheel."),
+        t("守住十二格，别让钟停。", "Hold all twelve ticks. Keep the clock moving.")
+      ] }
+    ];
+    if (storyMapId === "escapement") return [
+      { title: t("擒纵机房", "Escapement Room"), lines: [
+        t("秒针虫从裂缝里钻出来，直奔钟心。", "A second-hand crawler slips through a crack, racing for the clock."),
+        t("这里的轨道绕着失速的主齿轮。", "The track circles a mainspring running down.")
+      ] },
+      { title: t("最后的巡夜", "The Last Watch"), lines: [
+        t("巡钟将军堵在前面，给队伍加速。", "The clock marshal leads the escort, speeding it up."),
+        t("先拦住它，再守住最后一圈。", "Break the escort, then hold the final turn.")
+      ] },
+      { title: t("发条将尽", "The Spring Runs Low"), lines: [
+        t("守钟人拉紧发条，钟面重新亮起。", "The keeper tightens the spring; the dial glows again."),
+        t("十二格，一格也不能灭。", "Twelve ticks. Not one can go dark.")
+      ] }
+    ];
     return [
       { title: t("钟楼", "The Clock Tower"), lines: [
         t("钟楼每晚要走一次时。走完，镇上的钟才会响。", "The tower is wound once a night. Only then do the town clocks run."),
@@ -1333,8 +1449,9 @@
     ];
   }
   function storyEnd() { game.go("play"); }
-  function storyEnter() {
+  function storyEnter(args) {
     storyPage = 0;
+    storyMapId = (args && args.mapId) || "floor";
     CW.leave(api.toTitle, null);
     CW.music("tick");
   }
@@ -1349,11 +1466,11 @@
     var pages = storyPages(), pg = pages[storyPage] || pages[0];
     g.clear(0);
     if (window.ART) {
-      try { g.sprite(ART.floor("floor"), 0, PY); } catch (e) {}
+      try { g.sprite(ART.floor(storyMapId), 0, PY); } catch (e) {}
     }
     g.dither(0, PY, W, PLAY_H, 0, 2);
     if (window.ART) {
-      try { ART.clock(g, { lives: 12 }, 0.08, {}); } catch (e) {}
+      try { ART.clock(g, { lives: 12 }, 0.08 + ((game.time * 0.035) % 1), {}); } catch (e) {}
     }
     g.rect(0, 0, W, 22, 0);
     g.rect(0, 21, W, 1, 2);
@@ -1370,6 +1487,41 @@
     g.text(t("A 继续   B 跳过", "A next   B skip"), 104, 220, { align: "center", color: 3 });
   }
 
+  /* The short moving-clock interlude is the chapter's final beat before the scorecard. */
+  var endingData = null, endingT = 0;
+  function endingEnter(args) {
+    endingData = (args && args.data) || {};
+    endingT = 0;
+    CW.leave(function () { game.go("results", endingData); }, null);
+    CW.music("hour");
+  }
+  function endingUpdate(dt) {
+    endingT += dt;
+    if (endingT < 0.5) return;
+    if (game.pressed("a") || game.pressed("start") || worldTap()) { game.go("results", endingData); return; }
+    if (game.pressed("b")) { api.toTitle(); }
+  }
+  function endingDraw(g) {
+    var data = endingData || {}, id = data.mapId || "floor", lines;
+    if (id === "gallery") lines = [t("回廊的齿轮，终于停在同一刻。", "The gallery gears finally stop together."),
+      t("擒纵机房的门缓缓打开。", "The door to the escapement room opens.")];
+    else if (id === "escapement") lines = [t("钟停过一瞬，塔外有钟回应。", "The clock falters once. A bell answers outside."),
+      t("守钟人收起扳手，天快亮了。", "The keeper puts away the wrench. Dawn is near.")];
+    else lines = [t("钟面重新亮起，十二格都在。", "The dial lights again. All twelve ticks remain."),
+      t("齿轮回廊的门开了。", "The Gear Gallery door is open.")];
+    g.clear(0);
+    g.dither(0, 0, W, H, 1, 1);
+    ART.clock(g, { lives: 12 }, (endingT * 0.16) % 1, {});
+    g.rect(0, 73, W, 82, 0);
+    g.frame(12, 72, W - 24, 84, 3);
+    g.text(t("夜巡记", "NIGHT WATCH"), 104, 82, { align: "center", color: 3 });
+    for (var i = 0; i < lines.length; i++) {
+      var wrapped = g.wrap(lines[i], W - 24);
+      for (var j = 0; j < wrapped.length; j++) g.text(wrapped[j], 12, 108 + i * 20 + j * 13, { color: 3 });
+    }
+    g.text(t("A 继续", "A continue"), 104, 222, { align: "center", color: 3 });
+  }
+
   /* what the tests read without guessing at private variables */
   CW.playOverlay = function () { return play.overlay; };
   CW.playSel = function () { return play.sel; };
@@ -1383,8 +1535,16 @@
     CW.confirm = function (text, yes, no, guardText, after) {
       return game.push("confirm", { text: text, yes: yes, no: no, guard: guardText || null, after: after || null });
     };
-    CW.startStory = function () { game.go("story"); };
+    CW.chooseMap = function (endless) { game.go("mapSelect", { endless: !!endless }); };
+    CW.mapChoices = function () {
+      return mapSelectData.ids.map(function (id) { return { id: id, unlocked: mapOpen(id) }; });
+    };
+    CW.startStory = function (mapId) { game.go("story", { mapId: mapId || "floor" }); };
+    CW.scenes.mapSelect = game.scene("mapSelect", {
+      enter: mapSelectEnter, update: mapSelectUpdate, draw: mapSelectDraw
+    });
     CW.scenes.story = game.scene("story", { enter: storyEnter, update: storyUpdate, draw: storyDraw });
+    CW.scenes.ending = game.scene("ending", { enter: endingEnter, update: endingUpdate, draw: endingDraw });
     CW.scenes.play = game.scene("play", { enter: playEnter, update: playUpdate, draw: drawPlay });
     CW.scenes.pause = game.scene("pause", { enter: pauseEnter, exit: pauseExit, update: pauseUpdate, draw: pauseDraw });
     CW.scenes.help = game.scene("help", { enter: helpEnter, exit: helpExit, update: helpUpdate, draw: helpDraw });

@@ -94,6 +94,17 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
   assert.equal(px.bad, 0, "the title is four tones");
 
   await press(p, "a");
+  await until(p, () => app(() => CW.dbg.scene() === "mapSelect"), "the map selector");
+  assert.deepEqual(await app(() => CW.mapChoices()), [
+    { id: "floor", unlocked: true },
+    { id: "gallery", unlocked: false },
+    { id: "escapement", unlocked: false }
+  ], "later floors begin locked");
+  await press(p, "down");
+  await press(p, "a");
+  assert.equal(await app(() => CW.dbg.scene()), "mapSelect", "a locked map cannot start");
+  await press(p, "up");
+  await press(p, "a");
   await until(p, () => app(() => CW.dbg.scene() === "story"), "the story");
   await p.waitForTimeout(500); /* let the scene's fade finish before the first page turn */
   for (let i = 0; i < 3; i++) { await press(p, "a"); await p.waitForTimeout(160); }

@@ -527,6 +527,41 @@ var CLOCK_ART = (function () {
           "....0000...."]
       ],
       anchor: [6, 9]
+    },
+    gearling: {
+      frames: [
+        ["....00....", "...0000...", "..002200..", "...0000...", ".00000000.", "0003303000",
+          "0000000000", ".00000000.", "..0....0..", ".00....00."],
+        ["....00....", "...0000...", "..002200..", "...0000...", ".00000000.", "0003033000",
+          "0000000000", ".00000000.", "..0....0..", "..00..00.."]
+      ],
+      anchor: [5, 10]
+    },
+    marshal: {
+      frames: [
+        [".......00.......", "......0000......", ".....033330.....", "......0000......",
+          "....00000000....", "...0003300000...", "...0000000000...", "..000000000000..",
+          "..000000000000..", "..000022000000..", "...0000000000...", "....00000000....",
+          "....00000000....", "...00..00..00...", "..000..00..000..", "..00...00...00..",
+          ".000...00...000.", "................"],
+        [".......00.......", "......0000......", ".....033330.....", "......0000......",
+          "....00000000....", "...0003300000...", "...0000000000...", "..000000000000..",
+          "..000000000000..", "..000000220000..", "...0000000000...", "....00000000....",
+          "....00000000....", "...00..00..00...", "..00...00...00..", ".000...00...000.",
+          "..00...00...00..", "................"]
+      ],
+      anchor: [8, 18]
+    },
+    secondhand: {
+      frames: [
+        ["....00....", "...0330...", "..000000..", "...0000...", "...0330...", "..000000..",
+          ".00000000.", "..000000..", "...0..0...", "..00..00..", ".00....00.", "....00....",
+          "...0..0...", "..0....0.."],
+        ["....00....", "...0330...", "..000000..", "...0000...", "...0330...", "..000000..",
+          ".00000000.", "...0000...", "..0....0..", ".00....00.", "..0....0..", "...00.....",
+          "..0..0....", ".0....0..."]
+      ],
+      anchor: [5, 14]
     }
   };
 
@@ -734,7 +769,8 @@ var CLOCK_ART = (function () {
     slots.forEach(function (s) { slot[s[0] + "," + s[1]] = true; });
 
     /* Keep the field quiet so the road and towers own the contrast. */
-    px.fill(1);
+    var variant = map && map.art || "floor";
+    px.fill(variant === "gallery" ? 2 : 1);
     /* Broken mortar marks skip road and build cells, rather than forming a busy board grid. */
     for (var r = 0; r < h / 16; r++) for (var c = 0; c < w / 16; c++) {
       if (inside[c + "," + r] || slot[c + "," + r]) continue;
@@ -742,6 +778,13 @@ var CLOCK_ART = (function () {
       if ((c * 5 + r * 3) % 7 === 0) rect(b, mx + 3, my + 1, 5, 1, 0);
       if ((c * 2 + r) % 13 === 0) rect(b, mx + 10, my + 15, 3, 1, 0);
       if (hash(c, r, 3) < 0.04) put(b, mx + 4 + Math.floor(hash(c, r, 4) * 8), my + 5 + Math.floor(hash(c, r, 5) * 7), 0);
+      if (variant === "gallery" && (c * 5 + r * 7) % 17 === 0) {
+        disc(b, mx + 8, my + 8, 4, 0); disc(b, mx + 8, my + 8, 2, 1); put(b, mx + 8, my + 8, 3);
+      }
+      if (variant === "escapement" && (c * 3 + r * 5) % 13 === 0) {
+        rect(b, mx + 3, my + 7, 10, 2, 0); rect(b, mx + 5, my + 5, 2, 6, 2);
+        rect(b, mx + 10, my + 5, 2, 6, 2);
+      }
     }
     /* Occasional worn brass flecks, only in empty cells. */
     for (var r = 0; r < h / 16; r++) for (var c = 0; c < w / 16; c++) {
@@ -763,6 +806,7 @@ var CLOCK_ART = (function () {
 
     /* night windows at the top corners, away from the clock */
     [[1, 0], [11, 0]].forEach(function (wpos) {
+      if (inside[wpos[0] + "," + wpos[1]] || slot[wpos[0] + "," + wpos[1]]) return;
       var x = wpos[0] * 16, y = wpos[1] * 16;
       rect(b, x + 3, y + 1, 10, 14, 0);
       rect(b, x + 4, y + 2, 8, 12, 3);
@@ -826,6 +870,8 @@ var CLOCK_ART = (function () {
 
     /* corner pillars; the bottom-left cell is road, so no pillar there */
     [[0, 0], [w - 16, 0], [w - 16, h - 16]].forEach(function (p) {
+      var c = Math.floor(p[0] / 16), r = Math.floor(p[1] / 16);
+      if (inside[c + "," + r] || slot[c + "," + r]) return;
       var x = p[0], y = p[1];
       rect(b, x, y, 16, 16, 0);
       rect(b, x + 1, y + 1, 14, 14, 2);
@@ -1149,7 +1195,7 @@ var CLOCK_ART = (function () {
     fx: fx,
     icons: icons,
     clockFace: clockFace,
-    floor: { floor: paintFloor },
+    floor: { floor: paintFloor, gallery: paintFloor, escapement: paintFloor },
     cover: cover,
     coverCard: coverCard,
     bands: paintBands,

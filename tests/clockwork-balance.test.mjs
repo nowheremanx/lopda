@@ -31,6 +31,7 @@ const balancedSeeds = [2, 3].map((seed) => playRun("balanced", { seed }));
 const expert = playRun("expert");
 const endless = playRun("expert", { endless: true });
 const singles = Object.keys(singleKindStrategies).map((name) => playRun(name));
+const addedMaps = ["gallery", "escapement"].map((mapId) => ({ mapId, run: playRun("balanced", { mapId }) }));
 const { config } = loadEngine();
 
 test("naive (gears only, no upgrades, early calls) stops at wave 7-9", () => {
@@ -45,6 +46,14 @@ test("balanced clears with 4-7 lives on every seed and takes 8-11 minutes", () =
   }
   const minutes = balanced.time / 60;
   assert.ok(minutes >= 8 && minutes <= 11, `balanced took ${minutes.toFixed(2)} min`);
+});
+
+test("the added maps remain clearable by a balanced mixed camp", () => {
+  for (const { mapId, run } of addedMaps) {
+    assert.equal(run.won, true, `${mapId} campaign clear`);
+    assert.ok(run.lives > 0 && run.lives <= config.start.lives, `${mapId} ended with ${run.lives} lives`);
+    assert.ok(Number.isFinite(run.time) && run.time > 0, `${mapId} has a finite run time`);
+  }
 });
 
 test("the clock moves on normal waves: balanced leaks on at least two of them", () => {

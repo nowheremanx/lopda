@@ -339,6 +339,10 @@ var TD = (function () {
           if (!isNum(enemy.ability.radius) || enemy.ability.radius <= 0) bad(ep + ".ability.radius: must be positive");
           if (!isNum(enemy.ability.for) || enemy.ability.for <= 0) bad(ep + ".ability.for: must be positive");
         }
+        if (enemy.march) {
+          if (!isNum(enemy.march.radius) || enemy.march.radius <= 0) bad(ep + ".march.radius: must be positive");
+          if (!isNum(enemy.march.factor) || enemy.march.factor < 1) bad(ep + ".march.factor: must be >= 1");
+        }
         if (enemy.spawn) {
           if (!enemy.spawn.enemy || !config.enemies[enemy.spawn.enemy]) bad(ep + ".spawn.enemy: unknown enemy");
           if (!isNum(enemy.spawn.count) || enemy.spawn.count < 1) bad(ep + ".spawn.count: must be >= 1");
@@ -619,6 +623,18 @@ var TD = (function () {
     if (healed) addEvent(state, { type: "heal", enemy: source.id, uid: source.uid, x: source.x, y: source.y, amount: heal.amount });
   }
 
+  function marchMultiplier(state, e) {
+    var factor = 1;
+    for (var i = 0; i < state.enemies.length; i++) {
+      var ally = state.enemies[i];
+      if (ally === e || ally.dead) continue;
+      var march = state.config.enemies[ally.id].march;
+      if (!march || dist2(e.x, e.y, ally.x, ally.y) > march.radius * march.radius) continue;
+      factor = Math.max(factor, march.factor);
+    }
+    return factor;
+  }
+
   /* ------------------------------------------------------------------ */
   /* towers                                                             */
   /* ------------------------------------------------------------------ */
@@ -836,7 +852,7 @@ var TD = (function () {
       }
 
       if (e.stunFor <= 0) {
-        var factor = e.slowFor > 0 ? e.slow : 1;
+        var factor = (e.slowFor > 0 ? e.slow : 1) * marchMultiplier(state, e);
         if (state.rewindFor > 0) {
           factor *= def.boss ? cfg.rewind.bossSpeed : cfg.rewind.speed;
         }

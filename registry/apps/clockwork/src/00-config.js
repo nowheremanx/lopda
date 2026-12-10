@@ -1,6 +1,6 @@
 /* 发条塔 / Clockwork: the whole game's numbers, as plain data.
    The engine (10-rules.js) knows no tower, enemy or wave of its own: it reads this object.
-   Art keys are the contract with 21-art-pack.js and must stay stable.
+   Art keys are the contract with 21-art-pack.js and must stay stable. 1.3 adds the two upper floors.
    Retuned with tools/clockwork-sim.mjs; see tests/clockwork-balance.test.mjs for the bands. */
 var CLOCK_CONFIG = {
   id: "clockwork",
@@ -27,6 +27,28 @@ var CLOCK_CONFIG = {
               [2, 4], [7, 4], [9, 4], [12, 4], [0, 6], [2, 6], [4, 6], [6, 6],
               [8, 6], [10, 6], [12, 6], [0, 8], [12, 8], [2, 9], [4, 9], [6, 9],
               [8, 9], [10, 9], [0, 10], [12, 10]]
+    },
+    gallery: {
+      name: { zh: "齿轮回廊", en: "Gear Gallery" },
+      art: "gallery",
+      path: [[12, 11, 1, 11], [1, 10, 1, 8], [2, 8, 11, 8], [11, 7, 11, 5],
+        [10, 5, 1, 5], [1, 4, 1, 3], [2, 3, 6, 3]],
+      air: [[12, 11, 12, 1], [11, 1, 6, 1], [6, 2, 6, 3]],
+      slots: [[4, 0], [2, 0], [8, 1], [4, 2], [2, 2], [0, 2], [7, 3], [12, 4],
+        [10, 4], [5, 4], [3, 4], [0, 4], [12, 6], [10, 6], [8, 6], [6, 6],
+        [4, 6], [2, 6], [0, 6], [12, 8], [0, 8], [10, 9], [8, 9], [6, 9],
+        [4, 9], [2, 9], [12, 10], [0, 10]]
+    },
+    escapement: {
+      name: { zh: "擒纵机房", en: "Escapement Room" },
+      art: "escapement",
+      path: [[12, 11, 1, 11], [1, 10, 1, 8], [2, 8, 10, 8], [10, 7, 10, 5],
+        [9, 5, 1, 5], [1, 4, 1, 3], [2, 3, 6, 3]],
+      air: [[12, 11, 12, 0], [11, 0, 6, 0], [6, 1, 6, 3]],
+      slots: [[0, 0], [2, 0], [4, 0], [7, 0], [9, 0], [11, 0],
+        [0, 2], [2, 2], [4, 2], [6, 2], [8, 2], [10, 2], [12, 2],
+        [0, 4], [2, 4], [4, 4], [6, 4], [8, 4], [10, 4], [12, 4],
+        [0, 6], [2, 6], [4, 6], [6, 6], [8, 6], [11, 6], [0, 8], [11, 8]]
     }
   },
 
@@ -83,6 +105,18 @@ var CLOCK_CONFIG = {
       heal: { every: 2, radius: 24, amount: 3 }
     },
     sparrow: { name: { zh: "钟雀", en: "Cog Sparrow" }, hp: 22, speed: 24, bounty: 3, armor: 0, art: "sparrow", size: 5, fly: true },
+    gearling: {
+      name: { zh: "齿轮幼兽", en: "Gearling" }, hp: 18, speed: 20, bounty: 2, armor: 0, art: "gearling", size: 5,
+      split: { enemy: "twinling", count: 2 }
+    },
+    marshal: {
+      name: { zh: "巡钟将军", en: "Clock Marshal" }, hp: 72, speed: 9, bounty: 8, armor: 2, art: "marshal", size: 7,
+      march: { radius: 38, factor: 1.3 }
+    },
+    secondhand: {
+      name: { zh: "秒针虫", en: "Secondhand Crawler" }, hp: 19, speed: 22, bounty: 2, armor: 0, art: "secondhand", size: 5,
+      enrage: { below: 0.5, speed: 1.5 }
+    },
     /* boss1's 80 raw is plating, not a paper boss: at wave 5 (hp x1.15) it is
        92 raw, and a level-3 steam shell does (45-6)*0.1 = 3.9, so it takes ~24
        shells — the same as ~1060 unmitigated points. It holds the field for
@@ -144,7 +178,8 @@ var CLOCK_CONFIG = {
     { hp: 2.4, speed: 1.12, reward: 22, bounty: 0.85, gap: 6, groups: [
       { enemy: "soldier", count: 30, gap: 0.45, delay: 0 },
       { enemy: "tin", count: 4, gap: 1.5, delay: 2 },
-      { enemy: "sparrow", count: 3, gap: 0.6, delay: 6 }] },
+      { enemy: "sparrow", count: 3, gap: 0.6, delay: 6 },
+      { enemy: "gearling", count: 5, gap: 0.9, delay: 4 }] },
     { hp: 3.1, speed: 1.15, reward: 23, bounty: 0.85, gap: 6, groups: [
       { enemy: "oiler", count: 3, gap: 2.0, delay: 0 },
       { enemy: "tin", count: 10, gap: 1.0, delay: 2 }] },
@@ -158,16 +193,19 @@ var CLOCK_CONFIG = {
     { hp: 3.8, speed: 1.26, reward: 27, bounty: 0.85, gap: 6, groups: [
       { enemy: "tin", count: 12, gap: 0.8, delay: 0 },
       { enemy: "oiler", count: 4, gap: 2.0, delay: 2 },
-      { enemy: "sparrow", count: 12, gap: 0.4, delay: 4 }] },
+      { enemy: "sparrow", count: 12, gap: 0.4, delay: 4 },
+      { enemy: "marshal", count: 2, gap: 7, delay: 1 }] },
     { hp: 4.2, speed: 1.3, reward: 29, bounty: 0.85, gap: 6, groups: [
       { enemy: "soldier", count: 30, gap: 0.4, delay: 0 },
       { enemy: "spring", count: 10, gap: 0.45, delay: 2 },
-      { enemy: "sparrow", count: 12, gap: 0.4, delay: 5 }] },
+      { enemy: "sparrow", count: 12, gap: 0.4, delay: 5 },
+      { enemy: "secondhand", count: 8, gap: 0.75, delay: 3 }] },
     { hp: 4.6, speed: 1.34, reward: 32, bounty: 0.85, gap: 6, groups: [
       { enemy: "oiler", count: 6, gap: 2.0, delay: 0 },
       { enemy: "tin", count: 10, gap: 0.8, delay: 1 },
       { enemy: "spring", count: 10, gap: 0.4, delay: 3 },
-      { enemy: "sparrow", count: 12, gap: 0.4, delay: 4 }] },
+      { enemy: "sparrow", count: 12, gap: 0.4, delay: 4 },
+      { enemy: "marshal", count: 2, gap: 6, delay: 2 }] },
     { hp: 5.0, speed: 1.4, reward: 54, bounty: 0.85, gap: 8, boss: true, groups: [
       { enemy: "boss3", count: 1, gap: 0, delay: 0 },
       { enemy: "twin", count: 10, gap: 0.9, delay: 3 },
