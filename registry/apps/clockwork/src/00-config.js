@@ -1,6 +1,6 @@
 /* 发条塔 / Clockwork: the whole game's numbers, as plain data.
    The engine (10-rules.js) knows no tower, enemy or wave of its own: it reads this object.
-   Art keys are the contract with 21-art-pack.js and must stay stable.
+   Art keys are the contract with 21-art-pack.js and must stay stable. 1.3 adds the two upper floors.
    Retuned with tools/clockwork-sim.mjs; see tests/clockwork-balance.test.mjs for the bands. */
 var CLOCK_CONFIG = {
   id: "clockwork",
@@ -9,6 +9,8 @@ var CLOCK_CONFIG = {
   world: { w: 208, h: 240, playY: 24, playH: 192, tile: 16, cols: 13, rows: 12 },
   start: { gold: 75, lives: 12, waveGap: 9 },
   rewind: { secs: 3, speed: 0.35, bossSpeed: 0.6 },
+  /* A cleared floor earns one star, two with this many lives left, three with no leak at all. */
+  stars: { two: 8, three: 12 },
 
   maps: {
     floor: {
@@ -27,6 +29,30 @@ var CLOCK_CONFIG = {
               [2, 4], [7, 4], [9, 4], [12, 4], [0, 6], [2, 6], [4, 6], [6, 6],
               [8, 6], [10, 6], [12, 6], [0, 8], [12, 8], [2, 9], [4, 9], [6, 9],
               [8, 9], [10, 9], [0, 10], [12, 10]]
+    },
+    gallery: {
+      name: { zh: "齿轮回廊", en: "Gear Gallery" },
+      art: "gallery",
+      /* A ring: the road runs the gallery round a central island (bottom, up the right wall,
+         back along row 5) before turning up into the clock. Island slots reach two or three
+         legs at once; the rim slots outside reach one. */
+      path: [[0, 10, 10, 10], [10, 9, 10, 5], [9, 5, 2, 5], [2, 4, 2, 3], [3, 3, 6, 3]],
+      /* The sparrows take the empty left wall, the side the road never covers. */
+      air: [[0, 9, 0, 1], [1, 1, 4, 1], [4, 2, 4, 2], [5, 2, 5, 3], [6, 3, 6, 3]],
+      slots: [[3, 7], [5, 7], [7, 7], [9, 8], [4, 4], [8, 4], [1, 7], [1, 4],
+        [3, 11], [7, 11], [11, 11], [12, 8], [12, 5], [11, 3], [9, 2], [2, 1],
+        [0, 11]]
+    },
+    escapement: {
+      name: { zh: "擒纵机房", en: "Escapement Room" },
+      art: "escapement",
+      /* The anchor: a short hook from the right door, down round a pit and straight up the
+         middle into the clock. Few slots; the two in the pit reach three legs of the road. */
+      path: [[12, 6, 10, 6], [10, 7, 10, 10], [9, 10, 2, 10], [2, 9, 2, 6], [3, 6, 6, 6], [6, 5, 6, 3]],
+      /* Ground troops enter at the right; sparrows come up the left wall and cut across row 3. */
+      air: [[0, 11, 0, 3], [1, 3, 4, 3], [5, 3, 6, 3]],
+      slots: [[4, 8], [6, 8], [8, 8], [12, 8], [11, 11], [10, 4], [8, 4], [12, 3],
+        [4, 4], [1, 5], [1, 8], [2, 1], [4, 1], [6, 11], [3, 11], [10, 2]]
     }
   },
 
@@ -83,6 +109,18 @@ var CLOCK_CONFIG = {
       heal: { every: 2, radius: 24, amount: 3 }
     },
     sparrow: { name: { zh: "钟雀", en: "Cog Sparrow" }, hp: 22, speed: 24, bounty: 3, armor: 0, art: "sparrow", size: 5, fly: true },
+    gearling: {
+      name: { zh: "齿轮幼兽", en: "Gearling" }, hp: 18, speed: 20, bounty: 2, armor: 0, art: "gearling", size: 5,
+      split: { enemy: "twinling", count: 2 }
+    },
+    marshal: {
+      name: { zh: "巡钟将军", en: "Clock Marshal" }, hp: 72, speed: 9, bounty: 8, armor: 2, art: "marshal", size: 7,
+      march: { radius: 38, factor: 1.3 }
+    },
+    secondhand: {
+      name: { zh: "秒针虫", en: "Secondhand Crawler" }, hp: 19, speed: 22, bounty: 2, armor: 0, art: "secondhand", size: 5,
+      enrage: { below: 0.5, speed: 1.5 }
+    },
     /* boss1's 80 raw is plating, not a paper boss: at wave 5 (hp x1.15) it is
        92 raw, and a level-3 steam shell does (45-6)*0.1 = 3.9, so it takes ~24
        shells — the same as ~1060 unmitigated points. It holds the field for
@@ -176,3 +214,44 @@ var CLOCK_CONFIG = {
 
   endless: { hp: 8, speed: 0.3, bounty: 0.03, bossEvery: 5, sparrowEvery: 3 }
 };
+
+function copyWaveList(source) {
+  var out = [], i, j, key, wave, row, group, groupCopy;
+  for (i = 0; i < source.length; i++) {
+    wave = source[i];
+    row = {};
+    for (key in wave) if (Object.prototype.hasOwnProperty.call(wave, key) && key !== "groups") row[key] = wave[key];
+    row.groups = [];
+    for (j = 0; j < wave.groups.length; j++) {
+      group = wave.groups[j];
+      groupCopy = {};
+      for (key in group) if (Object.prototype.hasOwnProperty.call(group, key)) groupCopy[key] = group[key];
+      row.groups.push(groupCopy);
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+/* The upper floors keep the floor's wave numbers: their difficulty comes from the map
+   (a shorter road, fewer slots), plus the floor's own new enemies. A short road leaves an
+   armoured boss too little time under fire, so the boss waves there are lighter (gallery)
+   or slower (escapement): a clear with no leak must stay possible on every floor.
+   Measured with tools/clockwork-sim.mjs: balanced ends with 5 / 3 / 2 lives, and the
+   expert camp, or a searched plan on the first floor, keeps all 12 on each. */
+var galleryWaves = copyWaveList(CLOCK_CONFIG.waves);
+galleryWaves[7].groups.push({ enemy: "gearling", count: 18, gap: 0.9, delay: 4 });
+galleryWaves[11].groups.push({ enemy: "marshal", count: 2, gap: 7, delay: 1 });
+galleryWaves[13].groups.push({ enemy: "marshal", count: 3, gap: 6, delay: 2 });
+galleryWaves[9].hp *= 0.8;
+galleryWaves[14].hp *= 0.8;
+CLOCK_CONFIG.maps.gallery.waves = galleryWaves;
+
+var escapementWaves = copyWaveList(CLOCK_CONFIG.waves);
+escapementWaves[12].groups.push({ enemy: "secondhand", count: 8, gap: 0.75, delay: 3 });
+for (var ew = 5; ew < 14; ew++) if (!escapementWaves[ew].boss) escapementWaves[ew].hp *= 1.02;
+escapementWaves[9].speed *= 0.6;
+escapementWaves[9].hp *= 0.8;
+escapementWaves[14].speed *= 0.6;
+escapementWaves[14].hp *= 0.8;
+CLOCK_CONFIG.maps.escapement.waves = escapementWaves;

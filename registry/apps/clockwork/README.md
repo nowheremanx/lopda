@@ -29,9 +29,9 @@ Sprites, floor and effects use lo-game's order:
 The title cover is the other way round, because that is what lo-title reads: `0` paper, `1` mid,
 `2` dark, `3` ink. A cover `paint` may only write 0–3.
 
-Keep the brightness hierarchy: road = paper, floor = dark, structures = ink, enemies = ink body with
-paper highlights, towers = ink + mid + paper, effects = paper. Dither only large shadows, night,
-steam and range rings; never under text and never as full-screen grain.
+Keep the brightness hierarchy: road = paper, floors = dark or mid, structures = ink, enemies = ink
+body with paper highlights, towers = ink + mid + paper, effects = paper. Dither only large shadows,
+night, steam and range rings; never under text and never as full-screen grain.
 
 ## A sprite entry
 
@@ -80,6 +80,9 @@ Enemies (`enemies`), 2–3 frames each (soldier 3, twinling 2, bosses 2):
 | `twinling` | 8×10 | `[4,10]` | the split child |
 | `oiler` | 12×15 | `[6,15]` | oil can and spout |
 | `sparrow` | 12×9 | `[6,9]` | right-facing clockwork bird, paper wing beats and a wind-up key |
+| `gearling` | 10×10 | `[5,10]` | small gear beast; its split uses the existing twinling |
+| `marshal` | 16×18 | `[8,18]` | clockwork officer whose nearby escort is visibly ringed in play |
+| `secondhand` | 10×14 | `[5,14]` | narrow, hand-shaped crawler that speeds up when hurt |
 | `boss1` | 24×32 | `[12,32]` | the brass bell |
 | `boss2` | 28×32 | `[14,32]` | the gear golem |
 | `boss3` | 30×32 | `[15,32]` | the hour hand |
@@ -138,16 +141,20 @@ renderer calls `paint(px, 208, 192, map)` once and caches a `{w:208,h:192,px}` s
 use the plan's fallback values inside the pack), never a different hard-coded layout.
 
 - `path` is a list of segments `[c0, r0, c1, r1]`; the painter walks each segment and fills 16×16
-  cells with paper, an ink edge, a mid inner edge and a dithered floor shadow. The 45-cell road goes
-  from the bottom-left, up three switchbacks and into the clock at top centre.
+  cells with paper, an ink edge, a mid inner edge and a dithered floor shadow. The campaign has the
+  original 45-cell switchback road, the Gear Gallery's ring round a central island (30 cells),
+  and the Escapement Room's short anchor-shaped hook round a pit (26 cells, 16 slots).
+  There, ground troops enter at the lower right while sparrows enter at the lower left, so wave 7
+  attacks from both sides at once.
 - `slots` is a list of `[col, row]` cells. Draw a brass ring at `(col*16 + 8, row*16 + 11)`; a tower's
   foot sits at `(col*16 + 8, row*16 + 16)`.
 - The plan's exact values are in `docs/design/clockwork-plan.md` section 1 and at the bottom of
   `21-art-pack.js` as `PLAN_PATH` / `PLAN_SLOTS`.
 - The floor map may also provide `air`, a shorter list of horizontal/vertical runs in the same
   tile-centre format as `path`. It is an enemy route, not a build restriction: slots may sit over it.
-  The current route climbs from the door to the clock; the UI adds its dotted preview before the first
-  sparrow wave. Fliers use their own route distance and are drawn above walkers with a small floor shadow.
+  Each map has its own sparrow route; the UI adds its dotted preview before the first sparrow wave.
+  On Escapement Room the sparrow entrance is opposite the ground entrance. Fliers use their own
+  route distance and are drawn above walkers with a small floor shadow.
 
 Keep the floor quiet under the HUD and text, and leave the clock recess dark. Corner pillars, side
 pipes, night windows and the half-seen gear are flavour: they may be redrawn, but must not cover the

@@ -10,10 +10,20 @@
   function t(zh, en, vars) { return T({ zh: zh, en: en }, vars); }
 
   var SAVE_V = 1, KEY = "clockwork";
+  var MAP_IDS = Object.keys(CLOCK_CONFIG.maps);
+  function mapName(id) {
+    var map = CLOCK_CONFIG.maps[id] || CLOCK_CONFIG.maps.floor;
+    return map.name[game.lang] || map.name.zh;
+  }
+  function newProgress() {
+    var maps = {};
+    for (var i = 0; i < MAP_IDS.length; i++) maps[MAP_IDS[i]] = 0;
+    return maps;
+  }
   var save = {
     v: SAVE_V, run: null,
-    best: { floor: 0, endless: 0 },
-    unlocked: { endless: false },
+    best: { floor: 0, endless: 0, maps: newProgress(), stars: newProgress() },
+    unlocked: { endless: false, maps: { floor: true } },
     helpSeen: false,
     settings: { speed: 1, fx: "full", rewindUsed: false }
   };
@@ -30,10 +40,32 @@
       if (v.v !== SAVE_V) { canSave = false; saveMsg = t("存档读不出", "Save unreadable"); return; }
       if (v.run && typeof v.run === "object") save.run = v.run;
       if (v.best && typeof v.best === "object") {
-        save.best.floor = Math.max(0, Math.min(CLOCK_CONFIG.waves.length, v.best.floor | 0));
+        save.best.floor = Math.max(0, Math.min(TD.wavesFor(CLOCK_CONFIG, "floor").length, v.best.floor | 0));
         save.best.endless = Math.max(0, v.best.endless | 0);
+        if (v.best.maps && typeof v.best.maps === "object") {
+          for (var i = 0; i < MAP_IDS.length; i++) {
+            var id = MAP_IDS[i];
+            save.best.maps[id] = Math.max(0, Math.min(TD.wavesFor(CLOCK_CONFIG, id).length, v.best.maps[id] | 0));
+          }
+        } else {
+          save.best.maps.floor = save.best.floor;
+        }
+        if (v.best.stars && typeof v.best.stars === "object") {
+          for (var si = 0; si < MAP_IDS.length; si++) {
+            save.best.stars[MAP_IDS[si]] = Math.max(0, Math.min(3, v.best.stars[MAP_IDS[si]] | 0));
+          }
+        }
       }
-      if (v.unlocked && typeof v.unlocked === "object") save.unlocked.endless = !!v.unlocked.endless;
+      if (v.unlocked && typeof v.unlocked === "object") {
+        save.unlocked.endless = !!v.unlocked.endless;
+        if (v.unlocked.maps && typeof v.unlocked.maps === "object") {
+          for (var mi = 0; mi < MAP_IDS.length; mi++) {
+            var mapId = MAP_IDS[mi];
+            save.unlocked.maps[mapId] = mapId === "floor" || !!v.unlocked.maps[mapId];
+          }
+        }
+      }
+      if (save.unlocked.endless && MAP_IDS.length > 1) save.unlocked.maps[MAP_IDS[1]] = true;
       save.helpSeen = !!v.helpSeen;
       if (v.settings && typeof v.settings === "object") {
         /* ×3 is gone (owner: a wave ended before he could react); a saved 3 loads as 2 */
@@ -70,15 +102,16 @@
     save.run = null;
     writeSave();
   }
-  function startRun(endless) {
+  function startRun(endless, mapId) {
+    mapId = CLOCK_CONFIG.maps[mapId] ? mapId : "floor";
     var seed = ((Date.now() & 0x7fffffff) ^ Math.floor(Math.random() * 0x7fffffff)) | 0;
-    CW.state = TD.newRun(CLOCK_CONFIG, "floor", { endless: !!endless, seed: seed });
+    CW.state = TD.newRun(CLOCK_CONFIG, mapId, { endless: !!endless, seed: seed });
     CW.waveSnap = TD.snapshot(CW.state);
     CW.loadError = null;
     /* a new run replaces whatever was on the card at once: closing before wave 1 must not continue the old one */
     save.run = CW.waveSnap;
     writeSave();
-    if (!endless && CW.startStory) CW.startStory(); else game.go("play");
+    if (!endless && CW.startStory) CW.startStory(mapId); else game.go("play");
   }
   function continueRun() {
     var snap = save.run;
@@ -98,19 +131,33 @@
   }
   function toTitle() { game.go("title"); }
 
+  /* stars for a cleared floor: 1, 2 with CLOCK_CONFIG.stars.two lives left, 3 with .three */
+  function starsFor(lives) {
+    var s = CLOCK_CONFIG.stars;
+    return lives >= s.three ? 3 : lives >= s.two ? 2 : 1;
+  }
+
   /* the run ended: record it, open 无尽 on a clear, clear the run, and hand the numbers to the results screen */
   function endRun(kind) {
-    var st = CW.state, total = CLOCK_CONFIG.waves.length;
+    var st = CW.state;
     var reached = Math.max(1, Math.min(st ? st.wave + 1 : 0, 9999));
     var endless = !!(st && st.endless);
-    var record = false;
+    var mapId = st && CLOCK_CONFIG.maps[st.mapId] ? st.mapId : "floor";
+    var total = TD.wavesFor(CLOCK_CONFIG, mapId).length;
+    var record = false, stars = 0;
     if (kind === "won") reached = total;
     if (endless) {
       if (reached > save.best.endless) { save.best.endless = reached; record = true; }
     } else {
-      if (reached > save.best.floor) { save.best.floor = reached; record = true; }
+      if (reached > save.best.maps[mapId]) { save.best.maps[mapId] = reached; record = true; }
+      if (mapId === "floor" && reached > save.best.floor) save.best.floor = reached;
       if (kind === "won") {
-        if (save.best.floor < total) { save.best.floor = total; record = true; }
+        if (save.best.maps[mapId] < total) { save.best.maps[mapId] = total; record = true; }
+        if (mapId === "floor") save.best.floor = Math.max(save.best.floor, total);
+        stars = starsFor(st ? st.lives : 0);
+        if (stars > save.best.stars[mapId]) { save.best.stars[mapId] = stars; record = true; }
+        var index = MAP_IDS.indexOf(mapId);
+        if (index >= 0 && index + 1 < MAP_IDS.length) save.unlocked.maps[MAP_IDS[index + 1]] = true;
         save.unlocked.endless = true;
       }
     }
@@ -118,6 +165,11 @@
     return {
       win: kind === "won",
       endless: endless,
+      mapId: mapId,
+      mapName: mapName(mapId),
+      bestMap: save.best.maps[mapId],
+      stars: stars,
+      bestStars: save.best.stars[mapId],
       waves: reached,
       total: total,
       kills: st ? st.stats.kills | 0 : 0,
@@ -137,8 +189,9 @@
     var items = [], acts = [];
     if (save.run) {
       var w = Math.max(1, (save.run.wave | 0) + 1);
-      var st = t("第 {n} 波", "wave {n}", { n: w });
-      if (save.run.endless) st = t("无尽 第 {n} 波", "endless {n}", { n: w });
+      var runMap = CLOCK_CONFIG.maps[save.run.mapId] ? save.run.mapId : "floor";
+      var st = mapName(runMap) + " · " + t("第 {n} 波", "wave {n}", { n: w });
+      if (save.run.endless) st = mapName(runMap) + " · " + t("无尽 第 {n} 波", "endless {n}", { n: w });
       items.push({ label: t("继续", "Continue"), status: st });
       acts.push("continue");
     }
@@ -249,12 +302,12 @@
     var endless = act === "endless";
     if (act !== "new" && act !== "endless") return;
     /* only a run in progress is worth a question: a fresh title starts at once */
-    if (!save.run) { startRun(endless); return; }
+    if (!save.run) { CW.chooseMap(endless); return; }
     titleBusy = true;
     titleShow(false);
     CW.confirm(t("放弃这一局？", "Abandon this run?"),
       t("开始", "Start"), t("再想想", "Not yet")).then(function (yes) {
-      if (yes === 0) { startRun(endless); return; }
+      if (yes === 0) { CW.chooseMap(endless); return; }
       titleBusy = false;
       titleShow(true);
       if (titleMenu && titleMenu.redraw) titleMenu.redraw();
@@ -306,6 +359,8 @@
       saveRun: saveRun,
       startRun: startRun,
       endRun: endRun,
+      mapIds: MAP_IDS,
+      mapName: mapName,
       toTitle: toTitle,
       helpSeen: function () { save.helpSeen = true; },
       leave: function (fn, guardText) { CW.leave(fn, guardText); }
@@ -333,7 +388,9 @@
     scene: function () {
       var top = game.top();
       if (top === titleScene) return "title";
+      if (top === CW.scenes.mapSelect) return "mapSelect";
       if (top === CW.scenes.story) return "story";
+      if (top === CW.scenes.ending) return "ending";
       if (top === CW.scenes.play) return "play";
       if (top === CW.scenes.pause) return "pause";
       if (top === CW.scenes.help) return "help";
