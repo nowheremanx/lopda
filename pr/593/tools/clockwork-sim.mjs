@@ -284,13 +284,51 @@ export const singleKindStrategies = {
 
 export const strategies = Object.assign({ naive, balanced, expert }, singleKindStrategies);
 
+/* A written plan: build and upgrade steps in order, each the moment it is affordable, the
+   clock's rewind held until an enemy is `rewindAt` along its route, early calls only where
+   the plan has a ["call", wave] step.
+   tests/clockwork-plans.json keeps one such plan per floor that clears it with no leak. */
+export function scriptStrategy(plan) {
+  let next = 0;
+  return {
+    name: "script",
+    tick(state, { TD, config }) {
+      if (state.phase === "lost" || state.phase === "won") return;
+      if (state.phase === "wave" && state.rewindReady) {
+        for (const e of state.enemies) {
+          const length = TD.routeLength(state, !!e.fly);
+          if (!e.dead && length > 0 && e.s / length >= plan.rewindAt) { TD.rewind(state); break; }
+        }
+      }
+      while (next < plan.steps.length) {
+        const [what, slot, towerId] = plan.steps[next];
+        if (what === "call") {
+          /* ["call", wave]: press the clock early once that wave is the next one up */
+          if (state.phase !== "between" || state.wave !== slot) return;
+          TD.callWave(state);
+        } else if (what === "build") {
+          if (state.wave + 1 < config.towers[towerId].unlockWave || state.gold < config.towers[towerId].cost) return;
+          TD.build(state, slot, towerId);
+        } else {
+          const tower = state.towers.find((t) => t.slot === slot);
+          if (tower && tower.level < 3) {
+            if (state.gold < config.towers[tower.id].upgrade[tower.level - 1]) return;
+            TD.upgrade(state, slot);
+          }
+        }
+        next++;
+      }
+    }
+  };
+}
+
 /* ---------------------------------------------------------------- */
 /* one run                                                           */
 /* ---------------------------------------------------------------- */
 
 export function playRun(strategyName, opts = {}) {
   const { TD, config } = loadEngine(opts.root || ROOT);
-  const strategy = strategies[strategyName];
+  const strategy = opts.plan ? scriptStrategy(opts.plan) : strategies[strategyName];
   if (!strategy) throw new Error("unknown strategy: " + strategyName);
   const state = TD.newRun(config, opts.mapId || "floor", {
     endless: !!opts.endless,

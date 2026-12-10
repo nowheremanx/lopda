@@ -1289,6 +1289,7 @@
       g.rect(54, 160, 100, 16, 3);
       g.text(t("新纪录", "NEW BEST"), 104, 162, { align: "center", color: 0 });
     }
+    if (win && !d.endless) drawStars(g, d.stars | 0, 90, 184, 1);
     if (resultT > 0.7) {
       g.text(t("A 回标题", "A title") + "    " + t("B 再来一局", "B again"), 104, 222, { align: "center", color: 3 });
     }
@@ -1327,6 +1328,11 @@
       g.frame(rows[i].x, rows[i].y, rows[i].w, rows[i].h, on ? 3 : 1);
       g.text(labels[i], 104, rows[i].y + 11, { align: "center", color: on ? 0 : 3 });
     }
+  }
+
+  /* three stars in a row from x: earned ones in the icon's own ink and paper, the rest in one dim tone */
+  function drawStars(g, n, x, y, dim) {
+    for (var i = 0; i < 3; i++) ART.icon(g, "star", x + i * 10, y, i < n ? null : dim);
   }
 
   /* ---------------- campaign routes: the floor order and its one-at-a-time unlocks ---------------- */
@@ -1389,6 +1395,7 @@
           : t("先修好齿轮传动", "Fix the gear train first"));
       g.text(detail, 16, y + 22, { color: selected ? 1 : 2 });
       if (!unlocked) ART.icon(g, "lock", 183, y + 16, selected ? 0 : 2);
+      else drawStars(g, api.save.best.stars[mapId] | 0, 168, y + 5, selected ? 2 : 1);
     }
     g.rect(0, 214, W, 26, 0);
     g.text(t("方向选择  A 进入  B 返回", "Arrows choose  A enter  B back"), 104, 220, { align: "center", color: 3 });
