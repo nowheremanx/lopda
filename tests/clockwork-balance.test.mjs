@@ -8,9 +8,11 @@
 // lives on every seed, expert with 5-8, endless expert 15-20, and the expert never fills the field.
 // Then the owner's run met a wall at wave 15: the Hour Hand (armor 12) barely lost health. It became a
 // fight (armor 6, 500 raw, half a splash, speed 14); killing it gives back the three lives its leak used
-// to cost, so balanced now ends with 4-7 and expert with 8-10.
+// to cost. The three-map campaign keeps separate difficulty bands: floor 5-6, gallery 3-5, escapement
+// 1-4 for balanced, with each map's waves and route measured independently.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { loadEngine, playRun, singleKindStrategies } from "../tools/clockwork-sim.mjs";
 
 const naive = playRun("naive");
@@ -31,20 +33,42 @@ const balancedSeeds = [2, 3].map((seed) => playRun("balanced", { seed }));
 const expert = playRun("expert");
 const endless = playRun("expert", { endless: true });
 const singles = Object.keys(singleKindStrategies).map((name) => playRun(name));
+const mapBands = [
+  { mapId: "floor", range: [5, 6], runs: [balanced, ...balancedSeeds] },
+  { mapId: "gallery", range: [3, 5], runs: [1, 2, 3].map((seed) => playRun("balanced", { mapId: "gallery", seed })) },
+  { mapId: "escapement", range: [1, 4], runs: [1, 2, 3].map((seed) => playRun("balanced", { mapId: "escapement", seed })) }
+];
+const naiveMaps = ["floor", "gallery", "escapement"].map((mapId) => ({ mapId, run: playRun("naive", { mapId }) }));
 const { config } = loadEngine();
 
-test("naive (gears only, no upgrades, early calls) stops at wave 7-9", () => {
+test("naive (gears only, no upgrades, early calls) loses on every floor", () => {
   assert.equal(naive.won, false, "a gear-only camp must not clear the floor");
   assert.ok(naive.wave >= 7 && naive.wave <= 9, `naive reached wave ${naive.wave}`);
+  for (const { mapId, run } of naiveMaps) {
+    assert.equal(run.won, false, `${mapId} campaign is not clearable with gears only`);
+  }
 });
 
-test("balanced clears with 4-7 lives on every seed and takes 8-11 minutes", () => {
-  for (const run of [balanced, ...balancedSeeds]) {
-    assert.equal(run.won, true);
-    assert.ok(run.lives >= 4 && run.lives <= 7, `balanced lives ${run.lives}`);
+test("every floor has a written plan that clears it with no leak (three stars)", () => {
+  const plans = JSON.parse(readFileSync(new URL("./clockwork-plans.json", import.meta.url), "utf8"));
+  for (const mapId of ["floor", "gallery", "escapement"]) {
+    const run = playRun("script", { mapId, plan: plans[mapId] });
+    assert.equal(run.won, true, `${mapId} plan clears`);
+    assert.equal(run.lives, config.start.lives, `${mapId} plan keeps all ${config.start.lives} lives, kept ${run.lives}`);
+  }
+});
+
+test("balanced clears every map in its target life band", () => {
+  for (const { mapId, range, runs } of mapBands) {
+    for (const run of runs) {
+      assert.equal(run.won, true, `${mapId} campaign clear`);
+      assert.ok(run.lives >= range[0] && run.lives <= range[1],
+        `${mapId} balanced lives ${run.lives} outside ${range[0]}-${range[1]}`);
+      assert.ok(Number.isFinite(run.time) && run.time > 0, `${mapId} has a finite run time`);
+    }
   }
   const minutes = balanced.time / 60;
-  assert.ok(minutes >= 8 && minutes <= 11, `balanced took ${minutes.toFixed(2)} min`);
+  assert.ok(minutes >= 8 && minutes <= 11, `floor balanced took ${minutes.toFixed(2)} min`);
 });
 
 test("the clock moves on normal waves: balanced leaks on at least two of them", () => {

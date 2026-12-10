@@ -106,6 +106,78 @@ test("the config validates, and a broken one fails with useful paths", () => {
   assert.match(TD.validate(offBoardAir).errors.join("\n"), /maps\.floor\.air: leaves the 13x12 board/);
 });
 
+test("campaign maps have separate valid ground and air routes", () => {
+  const ids = Object.keys(config.maps);
+  assert.deepEqual(ids, ["floor", "gallery", "escapement"]);
+  const groundLengths = [], airLengths = [];
+  for (const id of ids) {
+    const state = TD.newRun(config, id, { seed: 201 });
+    assert.equal(state.mapId, id);
+    assert.equal(TD.validate(config).ok, true);
+    assert.equal(TD.slotInfo(state).length, config.maps[id].slots.length);
+    groundLengths.push(TD.routeLength(state));
+    airLengths.push(TD.routeLength(state, true));
+  }
+  assert.ok(new Set(groundLengths).size >= 2, "the later ground route changes the path length");
+  assert.ok(new Set(airLengths).size >= 2, "the later maps change the sparrow route lengths");
+});
+
+test("map wave lists override the default and invalid overrides are reported by map", () => {
+  assert.equal(TD.wavesFor(config, "floor"), config.waves, "the original floor uses the shared wave list");
+  assert.equal(TD.wavesFor(config, "gallery"), config.maps.gallery.waves);
+  assert.equal(TD.wavesFor(config, "escapement"), config.maps.escapement.waves);
+
+  const floor = TD.newRun(config, "floor", { seed: 205 });
+  const gallery = TD.newRun(config, "gallery", { seed: 206 });
+  assert.equal(TD.waveInfo(gallery).total, 15);
+  assert.ok(TD.waveGroups(gallery, 7).some((group) => group.enemy === "gearling"),
+    "the gearlings only arrive on the gallery's eighth wave");
+  assert.ok(!TD.waveGroups(floor, 7).some((group) => group.enemy === "gearling"),
+    "the original floor keeps its pre-expansion eighth wave");
+
+  const bad = clone(config);
+  bad.maps.gallery.waves[0].groups[0].enemy = "missing";
+  assert.match(TD.validate(bad).errors.join("\n"), /maps\.gallery\.waves\[0\].groups\[0\]\.enemy: unknown enemy missing/);
+});
+
+test("the escapement's seventh wave attacks from opposite sides", () => {
+  const map = config.maps.escapement;
+  assert.equal(map.path[0][0], 12, "ground troops enter at the right door");
+  assert.equal(map.path[0][1], 6, "ground troops enter at the right door");
+  assert.equal(map.air[0][0], 0, "sparrows enter at the lower left");
+  assert.equal(map.air[0][1], 11, "sparrows enter at the lower left");
+  const state = TD.newRun(config, "escapement", { seed: 204 });
+  state.wave = 6;
+  state.phase = "between";
+  state.nextIn = 0;
+  TD.step(state);
+  let ground = null, bird = null;
+  for (let i = 0; i < 1200 && (!ground || !bird); i++) {
+    TD.step(state);
+    ground = state.enemies.find((enemy) => enemy.id === "tin") || ground;
+    bird = state.enemies.find((enemy) => enemy.id === "sparrow") || bird;
+  }
+  assert.ok(ground && bird, "wave 7 has both fronts active together");
+  assert.ok(ground.x > 150, "the ground force is still on the right");
+  assert.ok(bird.x < 20, "the flying force has entered from the left");
+});
+
+test("the clock marshal speeds nearby allies, not distant enemies", () => {
+  const boosted = TD.newRun(config, "floor", { seed: 202 });
+  const ordinary = TD.newRun(config, "floor", { seed: 203 });
+  makeWave(boosted);
+  makeWave(ordinary);
+  addEnemy(boosted, "marshal", { s: 100 });
+  const near = addEnemy(boosted, "soldier", { s: 120 });
+  const far = addEnemy(boosted, "soldier", { s: 260 });
+  const plainNear = addEnemy(ordinary, "soldier", { s: 120 });
+  const plainFar = addEnemy(ordinary, "soldier", { s: 260 });
+  TD.step(boosted);
+  TD.step(ordinary);
+  assert.ok(near.s - 120 > (plainNear.s - 120) * 1.25, "nearby ally gets the marshal's speed boost");
+  assert.ok(Math.abs((far.s - 260) - (plainFar.s - 260)) < 1e-9, "distant ally keeps its normal speed");
+});
+
 test("sparrows follow the shorter air route and leaks cost a life", () => {
   const birdWaves = config.waves.map((wave, i) =>
     wave.groups.some((group) => group.enemy === "sparrow") ? i + 1 : 0).filter(Boolean);

@@ -239,6 +239,31 @@ test("the floor uses the map's own path and slots", () => {
     if (floor.px[(r * 16 + 8) * floor.w + c * 16 + 8] === 3) bright++;
   });
   assert.ok(bright >= Math.max(1, Math.floor(cells.length * 0.85)), "the road is drawn paper along the map path");
+
+  const ids = Object.keys(CONFIG.maps);
+  const images = ids.map((id) => sandbox.ART.floor(id).px);
+  assert.notDeepEqual(Array.from(images[0]), Array.from(images[1]), "the gallery has its own floor art");
+  assert.notDeepEqual(Array.from(images[1]), Array.from(images[2]), "the escapement room has its own floor art");
+  ids.forEach((id, mapIndex) => {
+    const configMap = CONFIG.maps[id], pixels = images[mapIndex];
+    const road = {};
+    configMap.path.forEach((seg) => {
+      const dc = seg[0] === seg[2] ? 0 : seg[2] > seg[0] ? 1 : -1;
+      const dr = seg[1] === seg[3] ? 0 : seg[3] > seg[1] ? 1 : -1;
+      let x = seg[0], y = seg[1];
+      for (;;) {
+        road[x + "," + y] = true;
+        if (x === seg[2] && y === seg[3]) break;
+        x += dc; y += dr;
+      }
+    });
+    const tiles = Object.keys(road);
+    const paper = tiles.filter((key) => {
+      const [x, y] = key.split(",").map(Number);
+      return pixels[(y * 16 + 8) * 208 + x * 16 + 8] === 3;
+    }).length;
+    assert.ok(paper >= Math.floor(tiles.length * 0.85), id + " keeps its road readable");
+  });
 });
 
 test("the three tunes parse and are original clockwork length", () => {
@@ -284,7 +309,7 @@ test("the manifest is a legal lopda/1 game card", () => {
   assert.equal(m.spec, "lopda/1");
   assert.equal(m.id, "clockwork");
   assert.equal(m.category, "game");
-  assert.equal(m.version, "1.2.0");
+  assert.equal(m.version, "1.3.0");
   assert.equal(m.license, "MIT");
   assert.deepEqual(m.permissions, []);
   assert.equal(m.buttons, true);
