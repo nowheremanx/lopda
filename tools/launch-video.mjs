@@ -15,6 +15,7 @@
 //
 // Scenes for the promo films, recorded only when named in --only (the edit for those films lives outside the repo):
 //   home-cam, notes2, calendar2   home into the camera and one shot; today's diary with 那年今日; diary corners
+//   cardbox                       Card Box: the sample deck from an empty shelf, three cards turned and answered
 //   tuner                         the tuner's dial swept by a finger and stepped back (silent stand-in streams)
 //   pet-act                       the pet's Run pack;  ai-add  the AI lines' provider list (refuses if any line is stored)
 //   scripts-gen, scripts-revise   Scripts writing (--idea) and revising (--ask) a program over a DeepSeek line; the key
@@ -80,11 +81,11 @@ if (MODE !== "record" && MODE !== "edit") { console.error("usage: launch-video.m
 const VW = 390, VH = 844, DPR = 2;
 
 const T = {
-  zh: { camera: "点阵相机", darkroom: "冲洗店", reader: "阅读器", book: "Alice", store: "应用商店", pet: "宠物", studio: "四轨机", tuner: "收音机",
+  zh: { camera: "点阵相机", darkroom: "冲洗店", reader: "阅读器", book: "Alice", store: "应用商店", pet: "宠物", studio: "四轨机", tuner: "收音机", cardbox: "卡片盒",
         library: "磁带库", file: "文件", maze: "滚珠迷宫", open: "打开", play: "播放", notes: "记事本", calendar: "万年历", dict: "词典",
         today: "去湖边拍完了一卷胶卷。山上的叶子全红了，正好八张。", earlier: "秋天第一次穿外套。",
         quote: "《论语》\n学而时习之，不亦说乎。#摘抄", todo: "买胶卷\n周六去冲洗店。#待办" },
-  en: { camera: "Camera", darkroom: "Darkroom", reader: "Reader", book: "Alice", store: "Store", pet: "Pet", studio: "Tape4", tuner: "Tuner",
+  en: { camera: "Camera", darkroom: "Darkroom", reader: "Reader", book: "Alice", store: "Store", pet: "Pet", studio: "Tape4", tuner: "Tuner", cardbox: "Card Box",
         library: "Tape library", file: /^File/, maze: "Marble", open: "Open", play: "Play", notes: "Notes", calendar: "Calendar", dict: "Dict",
         today: "Shot a whole roll by the lake. The hills have gone red, eight frames exactly.", earlier: "First cold morning. Wore a coat.",
         quote: "Alice\u2019s Adventures in Wonderland\n\u201cCuriouser and curiouser!\u201d cried Alice. #quotes", todo: "Buy film\nTake the roll to the darkroom on Saturday. #todo" },
@@ -187,6 +188,10 @@ async function record() {
       t1 -= t0 - frames[0]?.t || 0; t0 = frames[0]?.t;   /* the screencast's own clock */
     }
     if (!frames.length) throw new Error(name + ": no frames");
+    /* where the LCD was at the end of the clip (css px), for cutting a built-in's screen out of it (tools/gallery-builtins.mjs) */
+    const lcd = await p.evaluate(() => { const e = document.getElementById("screen"), r = e && e.getBoundingClientRect();
+      return r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null; }).catch(() => null);
+    if (lcd) await writeFile(join(clips, name + ".json"), JSON.stringify({ lcd, dpr: DPR }));
     /* the screencast only sends a frame when the screen changes: each frame lasts until the next one */
     let list = "ffconcat version 1.0\n";
     frames.forEach((f, i) => { const end = i + 1 < frames.length ? frames[i + 1].t : Math.max(f.t + 0.04, t1);
@@ -668,6 +673,23 @@ async function record() {
       was = await name(); await press("left"); await on(was); await q.waitForTimeout(1600);
     });
     await press("a"); await q.close();
+  }
+  /* ---- Card Box: the sample deck taken from an empty shelf, then a few cards turned and answered (recorded only when
+     named: cardbox) ---- */
+  if (ONLY.includes("cardbox")) {
+    const q = await newPage("?debug"); await ready(q);
+    await tile(q, T.cardbox);
+    await q.waitForFunction(() => window.LOPDA_DEBUG.cardbox && LOPDA_DEBUG.cardbox.B && LOPDA_DEBUG.cardbox.B.page === "shelf", null, { timeout: 15000 });
+    const press = (b) => q.evaluate((x) => { LOPDA_DEBUG.setButton(x, true); LOPDA_DEBUG.setButton(x, false); }, b);
+    await q.locator("#cb-root button", { hasText: /sample|示例/ }).first().click();   /* the sample deck */
+    await q.waitForFunction(() => { const b = LOPDA_DEBUG.cardbox.B; return !b.busy && b.page === "box"; }, null, { timeout: 30000 });
+    await q.waitForTimeout(800);
+    await film(q, "cardbox", async () => {
+      await q.waitForTimeout(900);
+      await press("a"); await q.waitForTimeout(1400);           /* start: the first card's front */
+      for (let i = 0; i < 3; i++) { await press("a"); await q.waitForTimeout(1600); await press("a"); await q.waitForTimeout(1300); }
+    });
+    await q.close();
   }
   if (want("reader")) {
     await home(p); await tile(p, T.reader); await p.waitForSelector("#rd-list li", { timeout: 10000 }); await p.waitForTimeout(500);

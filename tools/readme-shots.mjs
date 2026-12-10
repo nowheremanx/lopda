@@ -130,7 +130,9 @@ const download = async (action, name) => {
   await d.saveAs(join(RAW, name)); console.log("file", name);
 };
 const tile = (label) => p.locator("#home .app", { has: p.locator(".label", { hasText: new RegExp("^" + label + "$") }) }).click();
-const home = async () => { await p.click("#home-key"); await p.waitForTimeout(300); };
+/* HOME is held, not tapped: an app that guards its progress (PAD.guard, runtime 1.9.0) leaves only on a 0.6 s hold */
+const home = async () => { const b = await p.locator("#home-key").boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up(); await p.waitForTimeout(300); };
 const key = async (k, n = 1, gap = 120) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await p.waitForTimeout(gap); } };
 
 await p.goto(base + "/runtime/?debug", { waitUntil: "load" });
