@@ -297,6 +297,24 @@ test("gallery/gallery.js: store apps only, both languages, uses known, every fil
   }
 });
 
+test("gallery/gallery.js built-ins: real built-ins, both languages, an icon, a film and a cover each", () => {
+  const box = { window: {} };
+  vm.runInNewContext(read("gallery/gallery.js") + "\n" + read("gallery/builtin-icons.js"), box);
+  const list = box.window.LOPDA_GALLERY_BUILTINS, icons = box.window.LOPDA_GALLERY_BUILTIN_ICONS;
+  const store = new Set(JSON.parse(read("registry/index.json")).apps.map((a) => a.id));
+  assert.ok(Array.isArray(list) && list.length, "LOPDA_GALLERY_BUILTINS is a non-empty list");
+  assert.equal(new Set(list.map((e) => e.id)).size, list.length, "no built-in twice");
+  for (const e of list) {
+    /* the page finds an entry by id in both lists: a built-in's id must not be a store app's */
+    assert.ok(!store.has(e.id), e.id + " is not also a store app's id");
+    assert.ok(existsSync(join(ROOT, e.src)) && read(e.src).includes('id:"' + e.id + '"'), e.id + " is registered in " + e.src);
+    for (const k of ["name", "title", "note"]) assert.ok(e[k] && e[k].en && e[k].zh, e.id + "." + k + " in both languages");
+    assert.ok(Array.isArray(icons[e.id]) && icons[e.id].length === 16, e.id + " has its icon (node tools/gallery-builtins.mjs)");
+    for (const lang of ["en", "zh"]) for (const f of [lang + ".mp4", lang + "-1.png"])
+      assert.ok(existsSync(join(ROOT, "gallery/media/builtin", e.id, f)), e.id + " " + f + " (node tools/gallery-builtins.mjs)");
+  }
+});
+
 test("events/events.js: both languages everywhere, cards point at real issues, archived events have their pictures", () => {
   const box = { window: {} };
   vm.runInNewContext(read("events/events.js"), box);

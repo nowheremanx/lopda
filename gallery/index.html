@@ -58,6 +58,7 @@ footer{padding-block:32px;color:var(--on-case-dim);font-size:14px;border-top:1px
 
 /* the overview: a grid of screens, as an examples page */
 .head{padding-block:clamp(40px,7vw,80px) clamp(28px,4vw,44px)}
+.head.sub{padding-block:clamp(48px,7vw,88px) clamp(20px,3vw,32px)}
 .grid{display:grid;gap:clamp(14px,2vw,24px);grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
 @media (max-width:520px){.grid{grid-template-columns:1fr 1fr;gap:12px} .grid .screen{padding:6px;border-radius:10px}}
 .item{display:flex;flex-direction:column;gap:10px;text-decoration:none;min-width:0}
@@ -111,6 +112,7 @@ footer{padding-block:32px;color:var(--on-case-dim);font-size:14px;border-top:1px
 
 <script src="gallery.js"></script>
 <script src="media.js"></script>
+<script src="builtin-icons.js"></script>
 <script>
 (function () {
   // Page text. Each app's own text comes from gallery.js as {en, zh}; its name, icon and version from the registry.
@@ -121,7 +123,9 @@ footer{padding-block:32px;color:var(--on-case-dim);font-size:14px;border-top:1px
       "head.p": "The best of the store, chosen by hand. Each one is a single HTML file under 512 KB, with no network. Tap one for a closer look, or open it on your phone.",
       "back": "All apps", "play": "Watch it play", "open": "Open on your phone", "source": "Source", "uses": "What it uses",
       "cat.game": "Game", "cat.productivity": "Tool", "cat.education": "Learning", "cat.create": "Create", "cat.story": "Story", "cat.life": "Life", "cat.other": "Other", "cat.music": "Music",
-      "missing": "No such app in the gallery.", "loading": "Loading..."
+      "missing": "No such app in the gallery.", "loading": "Loading...",
+      "cat.builtin": "Built in", "bi.h": "Built in", "bi.p": "Every Lo-PDA comes with these. Nothing to install: open the handheld and they are on its home screen.",
+      "openpda": "Open the handheld"
     },
     zh: {
       "foot": "MIT · 一台虚构的掌机，做着玩的。",
@@ -129,7 +133,9 @@ footer{padding-block:32px;color:var(--on-case-dim);font-size:14px;border-top:1px
       "head.p": "从商店里挑出来的精品。每一个都只是一个不到 512 KB 的 HTML 文件，不联网。点进去看详情，或者直接在手机上打开。",
       "back": "全部应用", "play": "看看动起来", "open": "在手机上打开", "source": "源码", "uses": "用到了",
       "cat.game": "游戏", "cat.productivity": "工具", "cat.education": "学习", "cat.create": "创作", "cat.story": "故事", "cat.life": "生活", "cat.other": "其他", "cat.music": "音乐",
-      "missing": "精选里没有这个应用。", "loading": "载入中..."
+      "missing": "精选里没有这个应用。", "loading": "载入中...",
+      "cat.builtin": "内置", "bi.h": "掌机自带", "bi.p": "每台 Lo-PDA 都带着这些，不用安装：打开掌机，它们就在主屏上。",
+      "openpda": "打开掌机"
     }
   };
   var lang = LopdaSite.lang;   /* the site's language (../site/site.js); the top bar's button switches it */
@@ -137,6 +143,9 @@ footer{padding-block:32px;color:var(--on-case-dim);font-size:14px;border-top:1px
   function L(o) { return o ? (o[lang] || o.en || o.zh || "") : ""; }
 
   var LIST = window.LOPDA_GALLERY || [], USES = window.LOPDA_GALLERY_USES || {}, MEDIA = window.LOPDA_GALLERY_MEDIA || {};
+  /* the built-ins (gallery.js), their icons (builtin-icons.js): not in the registry, so they carry their own name */
+  var BI = window.LOPDA_GALLERY_BUILTINS || [], BICON = window.LOPDA_GALLERY_BUILTIN_ICONS || {};
+  function builtin(id) { for (var i = 0; i < BI.length; i++) if (BI[i].id === id) return BI[i]; return null; }
   var REG = {};                          /* id -> the registry entry (name, icon, version, category, i18n) */
   var TONES = ["#1f2a14", "#4a5a32", "#7d8a58", "#a3ad7e"];
   var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -152,10 +161,12 @@ footer{padding-block:32px;color:var(--on-case-dim);font-size:14px;border-top:1px
     rows.forEach(function (r, y) { for (var i = 0; i < n; i++) { var ch = r.charAt(i); if (ch === ".") continue; x.fillStyle = TONES[+ch] || TONES[0]; x.fillRect(i, y, 1, 1); } });
     return c;
   }
-  function name(id) { var a = REG[id]; if (!a) return id; return (lang === "en" && a.i18n && a.i18n.en && a.i18n.en.name) || a.name; }
+  function name(id) { var b = builtin(id); if (b) return L(b.name); var a = REG[id]; if (!a) return id; return (lang === "en" && a.i18n && a.i18n.en && a.i18n.en.name) || a.name; }
   function desc(id) { var a = REG[id]; if (!a) return ""; return (lang === "en" && a.i18n && a.i18n.en && a.i18n.en.description) || a.description || ""; }
   /* the films are in both languages: the app draws its own text in the player's language. Fall back to the other one. */
   function media(id) {
+    var b = builtin(id);
+    if (b) { var bb = "media/builtin/" + id + "/" + lang; return { film: bb + ".mp4", stills: [bb + "-1.png"] }; }
     var m = MEDIA[id] || {}, l = m[lang] ? lang : (m.en ? "en" : (m.zh ? "zh" : null));
     if (!l) return null;
     var base = "media/" + id + "/" + l;
@@ -197,48 +208,62 @@ footer{padding-block:32px;color:var(--on-case-dim);font-size:14px;border-top:1px
     head.appendChild(el("p", "lede", t("head.p")));
     main.appendChild(head);
     var grid = el("div", "grid");
-    LIST.forEach(function (e) {
-      if (!REG[e.id]) return;                 /* an app no longer in the store drops out of the gallery too */
+    var card = function (e, ic) {
       var a = el("a", "item"); a.href = "?app=" + encodeURIComponent(e.id);
       var s = screen(e.id, false); a.appendChild(s);
-      var n = el("div", "name"); n.appendChild(icon(REG[e.id].icon, REG[e.id].glyph)); n.appendChild(el("span", null, name(e.id))); a.appendChild(n);
+      var n = el("div", "name"); n.appendChild(ic); n.appendChild(el("span", null, name(e.id))); a.appendChild(n);
       a.appendChild(el("div", "what", L(e.title)));
       a.appendChild(el("span", "kind", kind(e)));
       /* the cover is the app's title screen; a pointer that hovers plays the film under it */
       a.addEventListener("mouseenter", function () { if (hover) s.play(); });
       a.addEventListener("mouseleave", function () { if (hover) s.stop(); });
       a.addEventListener("click", function (ev) { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); go(e.id); });
-      grid.appendChild(a);
+      return a;
+    };
+    LIST.forEach(function (e) {
+      if (!REG[e.id]) return;                 /* an app no longer in the store drops out of the gallery too */
+      grid.appendChild(card(e, icon(REG[e.id].icon, REG[e.id].glyph)));
     });
     main.appendChild(grid);
+    /* the built-ins, after the store's apps: what the handheld itself does (owner, 2026-12-10) */
+    if (BI.length) {
+      var bh = el("header", "head sub");
+      bh.appendChild(el("h2", null, t("bi.h")));
+      bh.appendChild(el("p", "lede", t("bi.p")));
+      main.appendChild(bh);
+      var bg = el("div", "grid");
+      BI.forEach(function (e) { bg.appendChild(card(e, icon(BICON[e.id], ""))); });
+      main.appendChild(bg);
+    }
     /* a finger cannot hover: on a phone the grid is a shelf of covers, like cartridge boxes (owner, 2026-11-26),
        and the film plays on the app's own page */
   }
   /* the gallery's own kind where it has one (music), else the store's category */
-  function kind(e) { return t("cat." + (e.kind || (REG[e.id] && REG[e.id].category) || "other")); }
+  function kind(e) { return t("cat." + (builtin(e.id) ? "builtin" : (e.kind || (REG[e.id] && REG[e.id].category) || "other"))); }
   var hover = window.matchMedia && matchMedia("(hover: hover)").matches;
 
   /* ---------- one app ---------- */
   function detail(id) {
-    var i = LIST.findIndex(function (e) { return e.id === id; }), e = LIST[i];
+    var bi = builtin(id);
+    var e = bi || LIST[LIST.findIndex(function (x) { return x.id === id; })];
     main.textContent = "";
     var back = el("a", "back", "← " + t("back")); back.href = "./";
     back.addEventListener("click", function (ev) { ev.preventDefault(); go(null); });
     main.appendChild(back);
-    if (!e || !REG[id]) { main.appendChild(el("p", "lede", t("missing"))); return; }
+    if (!e || (!bi && !REG[id])) { main.appendChild(el("p", "lede", t("missing"))); return; }
     document.title = name(id) + " · Lo-PDA";
-    var a = REG[id], box = el("section", "app");
+    var a = bi ? { icon: BICON[id], glyph: "" } : REG[id], box = el("section", "app");
     /* the name and the one-line title come first on a phone, so the page says what it is before the picture
        (owner, 2026-11-26); on a desktop they sit beside the screen, above the rest of the text */
     var top = el("div", "top"), txt = el("div", "txt");
     box.appendChild(top); box.appendChild(screen(id, true));
     var who = el("div", "who"); who.appendChild(icon(a.icon, a.glyph));
     var wn = el("div"); wn.appendChild(el("div", "n", name(id)));
-    wn.appendChild(el("div", "m", kind(e) + " · v" + a.version));
+    wn.appendChild(el("div", "m", bi ? kind(e) : kind(e) + " · v" + a.version));
     who.appendChild(wn); top.appendChild(who);
     top.appendChild(el("h1", null, L(e.title)));
     txt.appendChild(el("p", "note", L(e.note)));
-    txt.appendChild(el("p", "desc", desc(id)));
+    if (!bi) txt.appendChild(el("p", "desc", desc(id)));
     if (e.uses && e.uses.length) {
       var u = el("ul", "uses"); u.setAttribute("aria-label", t("uses"));
       e.uses.forEach(function (k) { if (USES[k]) u.appendChild(el("li", null, L(USES[k]))); });
@@ -246,14 +271,16 @@ footer{padding-block:32px;color:var(--on-case-dim);font-size:14px;border-top:1px
     }
     var acts = el("div", "acts");
     /* the deep link: the handheld opens this app from the store (runtime/?app=<id>, decisions.md section 66) */
-    var open = el("a", "btn home", t("open")); open.href = "../runtime/?app=" + encodeURIComponent(id); acts.appendChild(open);
-    var src = el("a", "btn ghost", t("source")); src.href = "https://github.com/nowheremanx/lopda/tree/main/registry/apps/" + encodeURIComponent(id); acts.appendChild(src);
+    /* a built-in is not installed: its button opens the handheld, where it is on the home screen */
+    var open = el("a", "btn home", t(bi ? "openpda" : "open")); open.href = bi ? "../runtime/" : "../runtime/?app=" + encodeURIComponent(id); acts.appendChild(open);
+    var src = el("a", "btn ghost", t("source"));
+    src.href = "https://github.com/nowheremanx/lopda/" + (bi ? "blob/main/" + bi.src : "tree/main/registry/apps/" + encodeURIComponent(id)); acts.appendChild(src);
     txt.appendChild(acts);
     box.appendChild(txt);
     main.appendChild(box);
     /* the neighbours, so the gallery can be walked through like a shelf: at the bottom on a phone, at the sides on a
        desktop, where the shelf also wraps round (the last app's next is the first) */
-    var shown = LIST.filter(function (x) { return REG[x.id]; }), j = shown.indexOf(e), n = shown.length;
+    var shown = bi ? BI : LIST.filter(function (x) { return REG[x.id]; }), j = shown.indexOf(e), n = shown.length;
     var pn = el("div", "pn");
     [[shown[j - 1], "pv", "\u2190 "], [shown[j + 1], "nx", ""]].forEach(function (p) {
       if (!p[0]) return;
