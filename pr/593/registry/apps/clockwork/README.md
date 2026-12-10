@@ -142,7 +142,7 @@ use the plan's fallback values inside the pack), never a different hard-coded la
 
 - `path` is a list of segments `[c0, r0, c1, r1]`; the painter walks each segment and fills 16×16
   cells with paper, an ink edge, a mid inner edge and a dithered floor shadow. The campaign has the
-  original 45-cell road, its reversed Gear Gallery route, and the shorter Escapement Room route.
+  original 45-cell road, a distinct Gear Gallery switchback, and the shorter Escapement Room route.
   There, ground troops enter at the lower right while sparrows enter at the lower left, so wave 7
   attacks from both sides at once.
 - `slots` is a list of `[col, row]` cells. Draw a brass ring at `(col*16 + 8, row*16 + 11)`; a tower's

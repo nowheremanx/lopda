@@ -203,7 +203,7 @@
   }
 
   /* the short story/hint at a wave where something new arrives; the sim holds while it is open */
-  function waveBrief(no) {
+  function waveBrief(no, mapId) {
     if (no === 3) return { title: t("第 3 波 · 新设备", "Wave 3 · New gear"), lines: [
       t("钟摆先减速。铁皮兵有甲，弩箭要到第六波。", "Swing slows first. Tin is armoured; the bolt comes at wave 6."),
       t("把钟摆放在转角。", "Put it on a corner.")
@@ -216,7 +216,7 @@
       t("弩箭直线穿透，克铁皮。", "The bolt pierces a line; it bites armour."),
       t("双子兵死后会分裂。", "Twins split when they die.")
     ] };
-    if (no === 8) return { title: t("第 8 波 · 齿轮幼兽", "Wave 8 · Gearlings"), lines: [
+    if (no === 8 && mapId === "gallery") return { title: t("第 8 波 · 齿轮幼兽", "Wave 8 · Gearlings"), lines: [
       t("齿轮幼兽被击破后，会分成两个小齿轮兵。", "Gearlings split into two small twins when broken."),
       t("蒸汽炮能同时拦住它们。", "Steam can catch both at once.")
     ] };
@@ -228,11 +228,11 @@
       t("齿轮巨像砸地，塔会停火；它还会召兵。", "The Gear Colossus slams; towers stop and it calls soldiers."),
       t("把爆发留给它。", "Save your burst for it.")
     ] };
-    if (no === 12) return { title: t("第 12 波 · 巡钟将军", "Wave 12 · Clock Marshal"), lines: [
+    if (no === 12 && mapId === "gallery") return { title: t("第 12 波 · 巡钟将军", "Wave 12 · Clock Marshal"), lines: [
       t("将军会给附近的敌人加速。", "The marshal speeds up nearby enemies."),
       t("先打散队伍，再守住转角。", "Break up the escort before it reaches the turns.")
     ] };
-    if (no === 13) return { title: t("第 13 波 · 秒针虫", "Wave 13 · Secondhand Crawlers"), lines: [
+    if (no === 13 && mapId === "escapement") return { title: t("第 13 波 · 秒针虫", "Wave 13 · Secondhand Crawlers"), lines: [
       t("秒针虫受伤后会加速。", "Secondhand crawlers speed up when hurt."),
       t("钟摆能拖住它们。", "A pendulum can hold them back.")
     ] };
@@ -389,7 +389,7 @@
         if (ev.wave === 3) play.banner.sub = t("新：钟摆", "new: Swing");
         if (ev.wave === 6) play.banner.sub = t("新：弩箭", "new: bolt");
         CW.music(ev.boss ? "hour" : "climb");
-        var br = waveBrief(ev.wave);
+        var br = waveBrief(ev.wave, play.state.mapId);
         if (br) play.brief = br;
         /* the rewind is easy to miss: the run's first wave points at the clock, until it has been used once */
         if (!play.tipShown && api && !api.settings.rewindUsed) {
@@ -694,7 +694,7 @@
   /* How long this wave should take: its longest spawn run plus that kind's walk down the road.
      The clock's long hand is an estimate, not a timer the simulation reads back. */
   function waveDuration(st) {
-    var written = cfg.waves.length, index = st.wave | 0;
+    var waves = TD.wavesFor(cfg, st.mapId), written = waves.length, index = st.wave | 0;
     var groups = TD.waveGroups(st, index);
     if (!groups.length) return 30;
     var n = index < written ? 0 : index + 1 - written;
@@ -720,7 +720,8 @@
     var st = play.state;
     if (!st) return 0;
     if (st.phase === "between") {
-      var w = cfg.waves[st.wave] || cfg.waves[cfg.waves.length - 1];
+      var waves = TD.wavesFor(cfg, st.mapId);
+      var w = waves[st.wave] || waves[waves.length - 1];
       var gap = (w && w.gap) || cfg.start.waveGap;
       /* the gap winds the hand backwards to 12 (design §3.2) */
       return Math.min(1, Math.max(0, st.nextIn / gap));
@@ -753,22 +754,24 @@
     return at ? levelOf(towerDef(at.id), at.level).range : 0;
   }
 
-  var sparrowWaveCache = null;
-  function firstSparrowWave() {
-    if (sparrowWaveCache !== null) return sparrowWaveCache;
-    sparrowWaveCache = -1;
-    for (var wi = 0; wi < cfg.waves.length; wi++) {
-      var groups = cfg.waves[wi].groups || [];
+  var sparrowWaveCache = {};
+  function firstSparrowWave(mapId) {
+    if (sparrowWaveCache[mapId] != null) return sparrowWaveCache[mapId];
+    var waves = TD.wavesFor(cfg, mapId);
+    sparrowWaveCache[mapId] = -1;
+    for (var wi = 0; wi < waves.length; wi++) {
+      var groups = waves[wi].groups || [];
       for (var gi = 0; gi < groups.length; gi++) {
-        if (groups[gi].enemy === "sparrow") { sparrowWaveCache = wi; return wi; }
+        if (groups[gi].enemy === "sparrow") { sparrowWaveCache[mapId] = wi; return wi; }
       }
     }
-    return -1;
+    return sparrowWaveCache[mapId];
   }
 
   function drawAirRoute(g) {
     var map = activeMap(), segs = map && map.air;
-    if (!segs || firstSparrowWave() < 0 || play.state.wave < firstSparrowWave() - 1) return;
+    var firstBird = firstSparrowWave(play.state.mapId);
+    if (!segs || firstBird < 0 || play.state.wave < firstBird - 1) return;
     var cells = [], i, j;
     for (i = 0; i < segs.length; i++) {
       var s = segs[i], dx = s[2] === s[0] ? 0 : (s[2] > s[0] ? 1 : -1);
@@ -1372,7 +1375,7 @@
     g.sprite(ART.floor(id), 0, PY);
     g.dither(0, PY, W, PLAY_H, 0, 2);
     g.rect(0, 0, W, 26, 0);
-    g.text(mapSelectData.endless ? t("选择无尽路线", "Choose an endless route") : t("向上巡夜：选择楼层", "Climb upward: choose a floor"), 8, 6, { color: 3 });
+    g.text(mapSelectData.endless ? t("选择无尽路线", "Choose an endless route") : t("修钟：选择楼层", "Repair: choose a floor"), 8, 6, { color: 3 });
     for (var i = 0; i < mapSelectData.ids.length; i++) {
       var mapId = mapSelectData.ids[i], def = cfg.maps[mapId], y = 43 + i * 44;
       var selected = i === mapSelectData.index, unlocked = mapOpen(mapId);
@@ -1382,7 +1385,8 @@
         16, y + 4, { color: selected ? 0 : 3 });
       var detail = unlocked
         ? (api.save.best.maps[mapId] ? t("最好 第 {n} 波", "Best wave {n}", { n: api.save.best.maps[mapId] }) : t("尚未守过", "Not played yet"))
-        : t("先守住上一层", "Clear the previous floor first");
+        : (mapId === "gallery" ? t("先修好主发条", "Fix the mainspring first")
+          : t("先修好齿轮传动", "Fix the gear train first"));
       g.text(detail, 16, y + 22, { color: selected ? 1 : 2 });
       if (!unlocked) ART.icon(g, "lock", 183, y + 16, selected ? 0 : 2);
     }
@@ -1408,44 +1412,44 @@
   function storyPages() {
     if (storyMapId === "gallery") return [
       { title: t("第 2 层 · 齿轮回廊", "2 · Gear Gallery"), lines: [
-        t("守钟人沿楼梯继续向上，来到齿轮回廊。", "The keeper climbs higher to the Gear Gallery."),
-        t("塔内还有一圈倒着走的齿轮。", "Inside, another ring of gears turns backwards.")
+        t("主发条已上紧，动力送到齿轮回廊。", "The rewound spring sends power into the gear gallery."),
+        t("让齿轮重新咬合，动力才能送往擒纵轮。", "Mesh the gears to send power on to the escapement.")
       ] },
       { title: t("巡钟将军", "The Clock Marshal"), lines: [
-        t("将军带着齿轮幼兽，从另一侧沿旧轨进来。", "The marshal and its gearlings enter by the other old track."),
-        t("将军会让附近的队伍越走越快。", "The marshal hurries any nearby escort.")
+        t("齿轮幼兽沿旧轨窜来，巡钟将军随军而至。", "Gearlings rush the old track with the Clock Marshal."),
+        t("将军会让附近的队伍越走越快。", "The Marshal speeds up nearby enemies.")
       ] },
       { title: t("回廊", "The Gallery"), lines: [
-        t("它们要拆走擒纵轮。", "They have come for the escapement wheel."),
-        t("守住十二格，别让钟停。", "Hold all twelve ticks. Keep the clock moving.")
+        t("它们要搅乱齿轮，截断送往顶层的动力。", "They aim to jam the gears and cut off the power."),
+        t("守住修理进度，让齿轮重新咬合。", "Protect the repair; realign the gear train.")
       ] }
     ];
     if (storyMapId === "escapement") return [
       { title: t("第 3 层 · 擒纵机房", "3 · Escapement Room"), lines: [
-        t("守钟人登上最高一层，发条快要耗尽。", "The keeper reaches the top floor as the spring runs low."),
-        t("这里的轨道绕着擒纵轮，直通钟心。", "The track circles the escapement and leads to the clock.")
+        t("动力已抵达顶层，擒纵轮仍然停着。", "Power has reached the top; the escapement is still."),
+        t("校好擒纵轮，才能带动表盘和镇上的钟。", "Set it ticking to move the dial and town clocks.")
       ] },
       { title: t("左右夹击", "Two-sided assault"), lines: [
-        t("发条兵从右门涌入，钟雀从左侧飞来。", "Ground troops enter at the right; sparrows fly in from the left."),
-        t("第七波两路同时逼近钟心，别只守一边。", "Both fronts converge in wave 7. Do not defend just one side.")
+        t("地面兵从右门上来，钟雀从左侧飞来。", "Ground troops enter right; sparrows fly in left."),
+        t("第七波两路同时逼近，要两边都防。", "Wave seven attacks from both sides; cover both.")
       ] },
-      { title: t("守住最高层", "Hold the top floor"), lines: [
-        t("守钟人拉紧发条，钟面重新亮起。", "The keeper tightens the spring; the dial glows again."),
-        t("这趟巡夜从塔底向上，终于到了顶层。", "The upward watch from the tower base has reached its summit.")
+      { title: t("最后的修理", "The final repair"), lines: [
+        t("敌人要打乱擒纵轮的节拍，截断最后一程。", "They aim to throw the escapement out of beat."),
+        t("守住剩余进度，校好擒纵轮。", "Protect the remaining work; set the escapement.")
       ] }
     ];
     return [
       { title: t("第 1 层 · 钟楼底层", "1 · Clock Floor"), lines: [
-        t("钟楼每晚要走一次时。走完，镇上的钟才会响。", "The tower is wound once a night. Only then do the town clocks run."),
-        t("你是守钟人，从塔底开始向上巡夜。", "You are the keeper. Tonight, your watch begins at the tower's base.")
+        t("钟停了；今夜要从塔底修到塔顶。", "The clock has stopped; tonight we repair it bottom to top."),
+        t("先修主发条，再理正齿轮，最后校好擒纵轮。", "First the mainspring, then gears, then the escapement.")
       ] },
-      { title: t("上发条的客人", "The Wind-up Guests"), lines: [
-        t("上发条的锡兵从塔外进来，想拆走主发条。", "Wind-up soldiers enter from outside, coming for the mainspring."),
-        t("把齿轮、蒸汽、钟摆和弩箭摆上黄铜槽，别让它们碰到钟面。", "Set gears, steam, swing and bolts on the brass slots. Keep them from the clock.")
+      { title: t("锡兵来袭", "Tin soldiers"), lines: [
+        t("锡兵正沿楼梯上来，要拆走主发条。", "Tin soldiers climb the stairs to take the mainspring."),
+        t("摆好四种守塔装置，别让它们碰到钟心。", "Set the four defenses; keep them from the clock.")
       ] },
       { title: t("十二格", "Twelve Ticks"), lines: [
-        t("钟面有十二格。漏一只灭一格，漏一个 Boss 灭三格。", "The clock has twelve ticks. A leak puts one out; a boss costs three."),
-        t("守住这一夜。", "Hold the night.")
+        t("钟面十二格代表今晚修理的余量。", "The twelve ticks show how much repair remains."),
+        t("漏一只敌人少一格，漏一个巨像少三格。", "Each leak costs one; a colossus costs three ticks.")
       ] }
     ];
   }
@@ -1504,12 +1508,12 @@
   }
   function endingDraw(g) {
     var data = endingData || {}, id = data.mapId || "floor", lines;
-    if (id === "gallery") lines = [t("回廊的齿轮，终于停在同一刻。", "The gallery gears finally stop together."),
-      t("通往第三层擒纵机房的楼梯打开了。", "The stairs upward to the third-floor escapement room open.")];
-    else if (id === "escapement") lines = [t("塔顶的钟重新转起来，塔外有钟回应。", "The top-floor clock turns again. A bell answers outside."),
-      t("守钟人完成了从塔底向上的巡夜。", "The keeper has finished the upward watch from the tower base.")];
-    else lines = [t("钟面重新亮起，十二格都在。", "The dial lights again. All twelve ticks remain."),
-      t("通往第二层齿轮回廊的楼梯打开了。", "The stairs upward to the second-floor Gear Gallery open.")];
+    if (id === "gallery") lines = [t("错齿的传动轮重新咬合。", "The misaligned gears mesh again."),
+      t("动力正送往顶层擒纵机房。", "Power is on its way to the top-floor escapement.")];
+    else if (id === "escapement") lines = [t("擒纵轮重新摆动，动力回到表盘。", "The escapement ticks; power reaches the dial again."),
+      t("镇上的钟声，终于一座接一座响起。", "Town clocks answer, one by one.")];
+    else lines = [t("主发条重新上紧。", "The mainspring is wound again."),
+      t("动力正送往二层齿轮传动。", "Power is on its way to the second-floor gear train.")];
     g.clear(0);
     g.dither(0, 0, W, H, 1, 1);
     ART.clock(g, { lives: 12 }, (endingT * 0.16) % 1, {});

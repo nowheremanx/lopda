@@ -31,13 +31,12 @@ var CLOCK_CONFIG = {
     gallery: {
       name: { zh: "齿轮回廊", en: "Gear Gallery" },
       art: "gallery",
-      path: [[12, 11, 1, 11], [1, 10, 1, 8], [2, 8, 11, 8], [11, 7, 11, 5],
-        [10, 5, 1, 5], [1, 4, 1, 3], [2, 3, 6, 3]],
+      path: [[12, 11, 12, 10], [11, 10, 1, 10], [1, 9, 1, 7], [2, 7, 10, 7],
+        [10, 6, 10, 4], [9, 4, 3, 4], [3, 3, 3, 3], [4, 3, 6, 3]],
       air: [[12, 11, 12, 1], [11, 1, 6, 1], [6, 2, 6, 3]],
-      slots: [[4, 0], [2, 0], [8, 1], [4, 2], [2, 2], [0, 2], [7, 3], [12, 4],
-        [10, 4], [5, 4], [3, 4], [0, 4], [12, 6], [10, 6], [8, 6], [6, 6],
-        [4, 6], [2, 6], [0, 6], [12, 8], [0, 8], [10, 9], [8, 9], [6, 9],
-        [4, 9], [2, 9], [12, 10], [0, 10]]
+      slots: [[4, 0], [2, 0], [8, 1], [4, 2], [2, 2], [0, 2], [10, 2], [7, 3],
+        [12, 4], [0, 4], [12, 6], [9, 6], [6, 6], [4, 6], [2, 6], [0, 6],
+        [12, 8], [4, 8], [10, 9], [8, 9], [6, 9], [2, 9], [0, 9]]
     },
     escapement: {
       name: { zh: "擒纵机房", en: "Escapement Room" },
@@ -179,8 +178,7 @@ var CLOCK_CONFIG = {
     { hp: 2.4, speed: 1.12, reward: 22, bounty: 0.85, gap: 6, groups: [
       { enemy: "soldier", count: 30, gap: 0.45, delay: 0 },
       { enemy: "tin", count: 4, gap: 1.5, delay: 2 },
-      { enemy: "sparrow", count: 3, gap: 0.6, delay: 6 },
-      { enemy: "gearling", count: 5, gap: 0.9, delay: 4 }] },
+      { enemy: "sparrow", count: 3, gap: 0.6, delay: 6 }] },
     { hp: 3.1, speed: 1.15, reward: 23, bounty: 0.85, gap: 6, groups: [
       { enemy: "oiler", count: 3, gap: 2.0, delay: 0 },
       { enemy: "tin", count: 10, gap: 1.0, delay: 2 }] },
@@ -194,19 +192,16 @@ var CLOCK_CONFIG = {
     { hp: 3.8, speed: 1.26, reward: 27, bounty: 0.85, gap: 6, groups: [
       { enemy: "tin", count: 12, gap: 0.8, delay: 0 },
       { enemy: "oiler", count: 4, gap: 2.0, delay: 2 },
-      { enemy: "sparrow", count: 12, gap: 0.4, delay: 4 },
-      { enemy: "marshal", count: 2, gap: 7, delay: 1 }] },
+      { enemy: "sparrow", count: 12, gap: 0.4, delay: 4 }] },
     { hp: 4.2, speed: 1.3, reward: 29, bounty: 0.85, gap: 6, groups: [
       { enemy: "soldier", count: 30, gap: 0.4, delay: 0 },
       { enemy: "spring", count: 10, gap: 0.45, delay: 2 },
-      { enemy: "sparrow", count: 12, gap: 0.4, delay: 5 },
-      { enemy: "secondhand", count: 8, gap: 0.75, delay: 3 }] },
+      { enemy: "sparrow", count: 12, gap: 0.4, delay: 5 }] },
     { hp: 4.6, speed: 1.34, reward: 32, bounty: 0.85, gap: 6, groups: [
       { enemy: "oiler", count: 6, gap: 2.0, delay: 0 },
       { enemy: "tin", count: 10, gap: 0.8, delay: 1 },
       { enemy: "spring", count: 10, gap: 0.4, delay: 3 },
-      { enemy: "sparrow", count: 12, gap: 0.4, delay: 4 },
-      { enemy: "marshal", count: 2, gap: 6, delay: 2 }] },
+      { enemy: "sparrow", count: 12, gap: 0.4, delay: 4 }] },
     { hp: 5.0, speed: 1.4, reward: 54, bounty: 0.85, gap: 8, boss: true, groups: [
       { enemy: "boss3", count: 1, gap: 0, delay: 0 },
       { enemy: "twin", count: 10, gap: 0.9, delay: 3 },
@@ -215,3 +210,44 @@ var CLOCK_CONFIG = {
 
   endless: { hp: 8, speed: 0.3, bounty: 0.03, bossEvery: 5, sparrowEvery: 3 }
 };
+
+function copyWaveList(source) {
+  var out = [], i, j, key, wave, row, group, groupCopy;
+  for (i = 0; i < source.length; i++) {
+    wave = source[i];
+    row = {};
+    for (key in wave) if (Object.prototype.hasOwnProperty.call(wave, key) && key !== "groups") row[key] = wave[key];
+    row.groups = [];
+    for (j = 0; j < wave.groups.length; j++) {
+      group = wave.groups[j];
+      groupCopy = {};
+      for (key in group) if (Object.prototype.hasOwnProperty.call(group, key)) groupCopy[key] = group[key];
+      row.groups.push(groupCopy);
+    }
+    out.push(row);
+  }
+  return out;
+}
+
+var galleryWaves = copyWaveList(CLOCK_CONFIG.waves);
+galleryWaves[7].groups.push({ enemy: "gearling", count: 18, gap: 0.9, delay: 4 });
+galleryWaves[11].groups.push({ enemy: "marshal", count: 2, gap: 7, delay: 1 });
+galleryWaves[13].groups.push({ enemy: "marshal", count: 3, gap: 6, delay: 2 });
+for (var gi = 7; gi < 14; gi++) {
+  if (!galleryWaves[gi].boss) {
+    galleryWaves[gi].hp *= 1.35;
+    galleryWaves[gi].speed = (galleryWaves[gi].speed || 1) * 1.12;
+    galleryWaves[gi].bounty = (galleryWaves[gi].bounty || 1) * 0.72;
+  }
+}
+CLOCK_CONFIG.maps.gallery.waves = galleryWaves;
+
+var escapementWaves = copyWaveList(CLOCK_CONFIG.waves);
+escapementWaves[12].groups.push({ enemy: "secondhand", count: 8, gap: 0.75, delay: 3 });
+for (var ei = 6; ei < 14; ei++) {
+  if (!escapementWaves[ei].boss) {
+    escapementWaves[ei].hp *= 1.4;
+    escapementWaves[ei].speed = (escapementWaves[ei].speed || 1) * 1.12;
+  }
+}
+CLOCK_CONFIG.maps.escapement.waves = escapementWaves;
