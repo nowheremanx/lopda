@@ -249,5 +249,19 @@ test("clockwork: title, build, wave, pause and continue at 331x359 and 348x323",
   await p.waitForTimeout(250);
   assert.ok(await app(() => CW.state.time) > briefAt, "the wave resumes after the brief");
 
+  /* a clear with no leak earns three stars, kept per floor and shown on the selector */
+  const stars = await app(() => {
+    CW.state.lives = 12;
+    const data = CW.api.endRun("won");
+    return { stars: data.stars, best: CW.dbg.save.best.stars.floor, record: data.record };
+  });
+  assert.deepEqual(stars, { stars: 3, best: 3, record: true });
+  await app(() => CW.chooseMap(false));
+  await until(p, () => app(() => CW.dbg.scene() === "mapSelect"), "the map selector after a clear");
+  await p.waitForTimeout(600);
+  px = await tones();
+  assert.equal(px.bad, 0, "the selector with stars is four tones");
+  if (process.env.CLOCKWORK_SHOT) await p.screenshot({ path: process.env.CLOCKWORK_SHOT });
+
   assert.deepEqual(errors, [], "no page errors");
 });

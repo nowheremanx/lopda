@@ -9,6 +9,8 @@ var CLOCK_CONFIG = {
   world: { w: 208, h: 240, playY: 24, playH: 192, tile: 16, cols: 13, rows: 12 },
   start: { gold: 75, lives: 12, waveGap: 9 },
   rewind: { secs: 3, speed: 0.35, bossSpeed: 0.6 },
+  /* A cleared floor earns one star, two with this many lives left, three with no leak at all. */
+  stars: { two: 8, three: 12 },
 
   maps: {
     floor: {
@@ -232,14 +234,24 @@ function copyWaveList(source) {
 }
 
 /* The upper floors keep the floor's wave numbers: their difficulty comes from the map
-   (a shorter road, fewer slots), plus the floor's own new enemies. Measured with
-   tools/clockwork-sim.mjs: balanced ends with 5 / 3 / 2 lives, expert 9 / 6 / 6. */
+   (a shorter road, fewer slots), plus the floor's own new enemies. A short road leaves an
+   armoured boss too little time under fire, so the boss waves there are lighter (gallery)
+   or slower (escapement): a clear with no leak must stay possible on every floor.
+   Measured with tools/clockwork-sim.mjs: balanced ends with 5 / 3 / 2 lives, and the
+   expert camp, or a searched plan on the first floor, keeps all 12 on each. */
 var galleryWaves = copyWaveList(CLOCK_CONFIG.waves);
 galleryWaves[7].groups.push({ enemy: "gearling", count: 18, gap: 0.9, delay: 4 });
 galleryWaves[11].groups.push({ enemy: "marshal", count: 2, gap: 7, delay: 1 });
 galleryWaves[13].groups.push({ enemy: "marshal", count: 3, gap: 6, delay: 2 });
+galleryWaves[9].hp *= 0.8;
+galleryWaves[14].hp *= 0.8;
 CLOCK_CONFIG.maps.gallery.waves = galleryWaves;
 
 var escapementWaves = copyWaveList(CLOCK_CONFIG.waves);
 escapementWaves[12].groups.push({ enemy: "secondhand", count: 8, gap: 0.75, delay: 3 });
+for (var ew = 5; ew < 14; ew++) if (!escapementWaves[ew].boss) escapementWaves[ew].hp *= 1.02;
+escapementWaves[9].speed *= 0.6;
+escapementWaves[9].hp *= 0.8;
+escapementWaves[14].speed *= 0.6;
+escapementWaves[14].hp *= 0.8;
 CLOCK_CONFIG.maps.escapement.waves = escapementWaves;

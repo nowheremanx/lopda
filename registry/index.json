@@ -308,8 +308,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/clockwork/index.html",
-      "sha256": "b0f35a0eb2ded4dbf1f233cfe80a578b1b9cc3544a7f7e9a4a303596d8d84266",
-      "bytes": 241627
+      "sha256": "40fdb1aceff8a71d33c8e63db938f6f187002d9e0ec5dfd6b25b20d73bb62ed7",
+      "bytes": 242649
     },
     {
       "spec": "lopda/1",

@@ -19,7 +19,14 @@ adds two campaign floors without changing the four tower roles or the fifteen-wa
   right, swing round a pit and go straight up the middle; the three pit slots are the prize, and the
   sparrows come up the left wall and cut across row 3, so wave 7 puts both fronts on the board.
   The upper floors use the floor's wave numbers plus their own new enemies; the map itself makes
-  them harder (sim, balanced: 5 / 3 / 2 lives left; expert: 9 / 6 / 6). Slot picking, build art, route previews, timing estimates and saves all use the selected
+  them harder (sim, balanced: 5 / 3 / 2 lives left). A short road gives an armoured boss too
+  little time under fire, so the gallery's boss waves are 20% lighter and the escapement's are
+  40% slower and 20% lighter: a perfect clear must stay possible. `tests/clockwork-plans.json`
+  keeps one written plan per floor that clears it with all 12 lives (`scriptStrategy` in
+  `tools/clockwork-sim.mjs` replays it), and the balance test checks every floor against it.
+- Stars: a cleared floor earns one star, two with 8 or more lives left, three with no leak
+  (`CLOCK_CONFIG.stars`). The best per floor is kept in the save (`best.stars`, version 1 still)
+  and shown on the floor selector; the results screen shows the run's stars. Slot picking, build art, route previews, timing estimates and saves all use the selected
   map.
 - Existing v1 saves continue on 钟楼底层. Their endless unlock also opens the first added floor,
   since that flag means the original campaign was already cleared; the second added floor remains

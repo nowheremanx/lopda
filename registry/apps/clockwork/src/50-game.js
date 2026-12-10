@@ -22,7 +22,7 @@
   }
   var save = {
     v: SAVE_V, run: null,
-    best: { floor: 0, endless: 0, maps: newProgress() },
+    best: { floor: 0, endless: 0, maps: newProgress(), stars: newProgress() },
     unlocked: { endless: false, maps: { floor: true } },
     helpSeen: false,
     settings: { speed: 1, fx: "full", rewindUsed: false }
@@ -49,6 +49,11 @@
           }
         } else {
           save.best.maps.floor = save.best.floor;
+        }
+        if (v.best.stars && typeof v.best.stars === "object") {
+          for (var si = 0; si < MAP_IDS.length; si++) {
+            save.best.stars[MAP_IDS[si]] = Math.max(0, Math.min(3, v.best.stars[MAP_IDS[si]] | 0));
+          }
         }
       }
       if (v.unlocked && typeof v.unlocked === "object") {
@@ -126,6 +131,12 @@
   }
   function toTitle() { game.go("title"); }
 
+  /* stars for a cleared floor: 1, 2 with CLOCK_CONFIG.stars.two lives left, 3 with .three */
+  function starsFor(lives) {
+    var s = CLOCK_CONFIG.stars;
+    return lives >= s.three ? 3 : lives >= s.two ? 2 : 1;
+  }
+
   /* the run ended: record it, open 无尽 on a clear, clear the run, and hand the numbers to the results screen */
   function endRun(kind) {
     var st = CW.state;
@@ -133,7 +144,7 @@
     var endless = !!(st && st.endless);
     var mapId = st && CLOCK_CONFIG.maps[st.mapId] ? st.mapId : "floor";
     var total = TD.wavesFor(CLOCK_CONFIG, mapId).length;
-    var record = false;
+    var record = false, stars = 0;
     if (kind === "won") reached = total;
     if (endless) {
       if (reached > save.best.endless) { save.best.endless = reached; record = true; }
@@ -143,6 +154,8 @@
       if (kind === "won") {
         if (save.best.maps[mapId] < total) { save.best.maps[mapId] = total; record = true; }
         if (mapId === "floor") save.best.floor = Math.max(save.best.floor, total);
+        stars = starsFor(st ? st.lives : 0);
+        if (stars > save.best.stars[mapId]) { save.best.stars[mapId] = stars; record = true; }
         var index = MAP_IDS.indexOf(mapId);
         if (index >= 0 && index + 1 < MAP_IDS.length) save.unlocked.maps[MAP_IDS[index + 1]] = true;
         save.unlocked.endless = true;
@@ -155,6 +168,8 @@
       mapId: mapId,
       mapName: mapName(mapId),
       bestMap: save.best.maps[mapId],
+      stars: stars,
+      bestStars: save.best.stars[mapId],
       waves: reached,
       total: total,
       kills: st ? st.stats.kills | 0 : 0,

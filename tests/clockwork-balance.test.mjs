@@ -12,6 +12,7 @@
 // 1-4 for balanced, with each map's waves and route measured independently.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { loadEngine, playRun, singleKindStrategies } from "../tools/clockwork-sim.mjs";
 
 const naive = playRun("naive");
@@ -48,9 +49,13 @@ test("naive (gears only, no upgrades, early calls) loses on every floor", () => 
   }
 });
 
-test("an expert also finds the upper floors harder than the first", () => {
-  const lives = ["floor", "gallery", "escapement"].map((mapId) => playRun("expert", { mapId }).lives);
-  assert.ok(lives[1] < lives[0] && lives[2] < lives[0], `expert lives by floor ${lives.join(" / ")}`);
+test("every floor has a written plan that clears it with no leak (three stars)", () => {
+  const plans = JSON.parse(readFileSync(new URL("./clockwork-plans.json", import.meta.url), "utf8"));
+  for (const mapId of ["floor", "gallery", "escapement"]) {
+    const run = playRun("script", { mapId, plan: plans[mapId] });
+    assert.equal(run.won, true, `${mapId} plan clears`);
+    assert.equal(run.lives, config.start.lives, `${mapId} plan keeps all ${config.start.lives} lives, kept ${run.lives}`);
+  }
 });
 
 test("balanced clears every map in its target life band", () => {
