@@ -122,6 +122,24 @@ test("campaign maps have separate valid ground and air routes", () => {
   assert.ok(new Set(airLengths).size >= 2, "the later maps change the sparrow route lengths");
 });
 
+test("map wave lists override the default and invalid overrides are reported by map", () => {
+  assert.equal(TD.wavesFor(config, "floor"), config.waves, "the original floor uses the shared wave list");
+  assert.equal(TD.wavesFor(config, "gallery"), config.maps.gallery.waves);
+  assert.equal(TD.wavesFor(config, "escapement"), config.maps.escapement.waves);
+
+  const floor = TD.newRun(config, "floor", { seed: 205 });
+  const gallery = TD.newRun(config, "gallery", { seed: 206 });
+  assert.equal(TD.waveInfo(gallery).total, 15);
+  assert.ok(TD.waveGroups(gallery, 7).some((group) => group.enemy === "gearling"),
+    "the gearlings only arrive on the gallery's eighth wave");
+  assert.ok(!TD.waveGroups(floor, 7).some((group) => group.enemy === "gearling"),
+    "the original floor keeps its pre-expansion eighth wave");
+
+  const bad = clone(config);
+  bad.maps.gallery.waves[0].groups[0].enemy = "missing";
+  assert.match(TD.validate(bad).errors.join("\n"), /maps\.gallery\.waves\[0\].groups\[0\]\.enemy: unknown enemy missing/);
+});
+
 test("the escapement's seventh wave attacks from opposite sides", () => {
   const map = config.maps.escapement;
   assert.equal(map.path[0][0], 12, "ground troops enter at the lower right");

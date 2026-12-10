@@ -14,6 +14,10 @@ var TD = (function () {
   function isNum(v) { return typeof v === "number" && isFinite(v); }
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
   function dist2(ax, ay, bx, by) { var dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; }
+  function wavesFor(config, mapId) {
+    var map = config.maps && config.maps[mapId];
+    return map && map.waves != null ? map.waves : config.waves;
+  }
 
   function cloneObj(o) {
     var out = {}, k;
@@ -356,11 +360,13 @@ var TD = (function () {
     }
 
     /* waves */
-    if (!config.waves || !config.waves.length) {
-      bad("waves: at least one wave is needed");
-    } else {
-      for (var wi = 0; wi < config.waves.length; wi++) {
-        var wave = config.waves[wi], wp = "waves[" + wi + "]";
+    function validateWaveList(waves, prefix) {
+      if (!Array.isArray(waves) || !waves.length) {
+        bad(prefix + ": at least one wave is needed");
+        return;
+      }
+      for (var wi = 0; wi < waves.length; wi++) {
+        var wave = waves[wi], wp = prefix + "[" + wi + "]";
         if (!wave || typeof wave !== "object") { bad(wp + ": not an object"); continue; }
         if (!isNum(wave.reward) || wave.reward < 0) bad(wp + ".reward: must be >= 0");
         if (!isNum(wave.gap) || wave.gap < 0) bad(wp + ".gap: must be >= 0");
@@ -379,6 +385,16 @@ var TD = (function () {
           if (group.armor != null && (!isNum(group.armor) || group.armor < 0)) bad(gp + ".armor: must be >= 0");
           if (group.splashResist != null && (!isNum(group.splashResist) || group.splashResist < 0 || group.splashResist > 1)) bad(gp + ".splashResist: must be between 0 and 1");
           if (group.slowResist != null && (!isNum(group.slowResist) || group.slowResist < 0 || group.slowResist > 1)) bad(gp + ".slowResist: must be between 0 and 1");
+        }
+      }
+    }
+    validateWaveList(wavesFor(config), "waves");
+    if (config.maps && typeof config.maps === "object") {
+      var waveMapIds = Object.keys(config.maps);
+      for (var wmi = 0; wmi < waveMapIds.length; wmi++) {
+        var waveMapId = waveMapIds[wmi], waveMap = config.maps[waveMapId];
+        if (waveMap && waveMap.waves != null) {
+          validateWaveList(wavesFor(config, waveMapId), "maps." + waveMapId + ".waves");
         }
       }
     }
@@ -442,13 +458,14 @@ var TD = (function () {
 
   function wavePlan(state, index) {
     var cfg = state.config;
-    var written = cfg.waves.length;
+    var waves = wavesFor(cfg, state.mapId);
+    var written = waves.length;
     var base, n = 0;
     if (index < written) {
-      base = cfg.waves[index];
+      base = waves[index];
     } else {
       if (!state.endless) return null;
-      base = cfg.waves[index % written];
+      base = waves[index % written];
       n = index + 1 - written;
     }
     var hpMul = isNum(base.hp) ? base.hp : 1;
@@ -910,7 +927,7 @@ var TD = (function () {
 
   function startWave(state) {
     var cfg = state.config;
-    if (!state.endless && state.wave >= cfg.waves.length) {
+    if (!state.endless && state.wave >= wavesFor(cfg, state.mapId).length) {
       finish(state, true);
       return;
     }
@@ -956,6 +973,7 @@ var TD = (function () {
 
   function completeWave(state) {
     var cfg = state.config;
+    var waves = wavesFor(cfg, state.mapId);
     var clearIndex = state.wave;
     state.rewindFor = 0;
     var def = wavePlan(state, clearIndex);
@@ -963,7 +981,7 @@ var TD = (function () {
     state.gold += reward;
     state.stats.goldEarned += reward;
     addEvent(state, { type: "waveClear", wave: clearIndex + 1, index: clearIndex, reward: reward });
-    if (!state.endless && clearIndex >= cfg.waves.length - 1) {
+    if (!state.endless && clearIndex >= waves.length - 1) {
       finish(state, true);
       return;
     }
@@ -1092,6 +1110,7 @@ var TD = (function () {
 
   function waveInfo(state) {
     var cfg = state.config;
+    var waves = wavesFor(cfg, state.mapId);
     var index = state.wave;
     var plan = wavePlan(state, index);
     var pending = 0, i;
@@ -1100,7 +1119,7 @@ var TD = (function () {
       phase: state.phase,
       wave: index,
       no: index + 1,
-      total: state.endless ? null : cfg.waves.length,
+      total: state.endless ? null : waves.length,
       nextIn: state.nextIn,
       boss: !!(plan && plan.boss),
       endless: !!state.endless,
@@ -1294,6 +1313,7 @@ var TD = (function () {
     VERSION: VERSION,
     STEP: STEP,
     validate: validate,
+    wavesFor: wavesFor,
     newRun: newRun,
     step: step,
     callWave: callWave,

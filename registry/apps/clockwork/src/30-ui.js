@@ -203,7 +203,7 @@
   }
 
   /* the short story/hint at a wave where something new arrives; the sim holds while it is open */
-  function waveBrief(no) {
+  function waveBrief(no, mapId) {
     if (no === 3) return { title: t("第 3 波 · 新设备", "Wave 3 · New gear"), lines: [
       t("钟摆先减速。铁皮兵有甲，弩箭要到第六波。", "Swing slows first. Tin is armoured; the bolt comes at wave 6."),
       t("把钟摆放在转角。", "Put it on a corner.")
@@ -216,7 +216,7 @@
       t("弩箭直线穿透，克铁皮。", "The bolt pierces a line; it bites armour."),
       t("双子兵死后会分裂。", "Twins split when they die.")
     ] };
-    if (no === 8) return { title: t("第 8 波 · 齿轮幼兽", "Wave 8 · Gearlings"), lines: [
+    if (no === 8 && mapId === "gallery") return { title: t("第 8 波 · 齿轮幼兽", "Wave 8 · Gearlings"), lines: [
       t("齿轮幼兽被击破后，会分成两个小齿轮兵。", "Gearlings split into two small twins when broken."),
       t("蒸汽炮能同时拦住它们。", "Steam can catch both at once.")
     ] };
@@ -228,11 +228,11 @@
       t("齿轮巨像砸地，塔会停火；它还会召兵。", "The Gear Colossus slams; towers stop and it calls soldiers."),
       t("把爆发留给它。", "Save your burst for it.")
     ] };
-    if (no === 12) return { title: t("第 12 波 · 巡钟将军", "Wave 12 · Clock Marshal"), lines: [
+    if (no === 12 && mapId === "gallery") return { title: t("第 12 波 · 巡钟将军", "Wave 12 · Clock Marshal"), lines: [
       t("将军会给附近的敌人加速。", "The marshal speeds up nearby enemies."),
       t("先打散队伍，再守住转角。", "Break up the escort before it reaches the turns.")
     ] };
-    if (no === 13) return { title: t("第 13 波 · 秒针虫", "Wave 13 · Secondhand Crawlers"), lines: [
+    if (no === 13 && mapId === "escapement") return { title: t("第 13 波 · 秒针虫", "Wave 13 · Secondhand Crawlers"), lines: [
       t("秒针虫受伤后会加速。", "Secondhand crawlers speed up when hurt."),
       t("钟摆能拖住它们。", "A pendulum can hold them back.")
     ] };
@@ -389,7 +389,7 @@
         if (ev.wave === 3) play.banner.sub = t("新：钟摆", "new: Swing");
         if (ev.wave === 6) play.banner.sub = t("新：弩箭", "new: bolt");
         CW.music(ev.boss ? "hour" : "climb");
-        var br = waveBrief(ev.wave);
+        var br = waveBrief(ev.wave, play.state.mapId);
         if (br) play.brief = br;
         /* the rewind is easy to miss: the run's first wave points at the clock, until it has been used once */
         if (!play.tipShown && api && !api.settings.rewindUsed) {
@@ -694,7 +694,7 @@
   /* How long this wave should take: its longest spawn run plus that kind's walk down the road.
      The clock's long hand is an estimate, not a timer the simulation reads back. */
   function waveDuration(st) {
-    var written = cfg.waves.length, index = st.wave | 0;
+    var waves = TD.wavesFor(cfg, st.mapId), written = waves.length, index = st.wave | 0;
     var groups = TD.waveGroups(st, index);
     if (!groups.length) return 30;
     var n = index < written ? 0 : index + 1 - written;
@@ -720,7 +720,8 @@
     var st = play.state;
     if (!st) return 0;
     if (st.phase === "between") {
-      var w = cfg.waves[st.wave] || cfg.waves[cfg.waves.length - 1];
+      var waves = TD.wavesFor(cfg, st.mapId);
+      var w = waves[st.wave] || waves[waves.length - 1];
       var gap = (w && w.gap) || cfg.start.waveGap;
       /* the gap winds the hand backwards to 12 (design §3.2) */
       return Math.min(1, Math.max(0, st.nextIn / gap));
@@ -753,22 +754,24 @@
     return at ? levelOf(towerDef(at.id), at.level).range : 0;
   }
 
-  var sparrowWaveCache = null;
-  function firstSparrowWave() {
-    if (sparrowWaveCache !== null) return sparrowWaveCache;
-    sparrowWaveCache = -1;
-    for (var wi = 0; wi < cfg.waves.length; wi++) {
-      var groups = cfg.waves[wi].groups || [];
+  var sparrowWaveCache = {};
+  function firstSparrowWave(mapId) {
+    if (sparrowWaveCache[mapId] != null) return sparrowWaveCache[mapId];
+    var waves = TD.wavesFor(cfg, mapId);
+    sparrowWaveCache[mapId] = -1;
+    for (var wi = 0; wi < waves.length; wi++) {
+      var groups = waves[wi].groups || [];
       for (var gi = 0; gi < groups.length; gi++) {
-        if (groups[gi].enemy === "sparrow") { sparrowWaveCache = wi; return wi; }
+        if (groups[gi].enemy === "sparrow") { sparrowWaveCache[mapId] = wi; return wi; }
       }
     }
-    return -1;
+    return sparrowWaveCache[mapId];
   }
 
   function drawAirRoute(g) {
     var map = activeMap(), segs = map && map.air;
-    if (!segs || firstSparrowWave() < 0 || play.state.wave < firstSparrowWave() - 1) return;
+    var firstBird = firstSparrowWave(play.state.mapId);
+    if (!segs || firstBird < 0 || play.state.wave < firstBird - 1) return;
     var cells = [], i, j;
     for (i = 0; i < segs.length; i++) {
       var s = segs[i], dx = s[2] === s[0] ? 0 : (s[2] > s[0] ? 1 : -1);

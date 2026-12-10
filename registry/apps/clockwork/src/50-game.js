@@ -40,12 +40,12 @@
       if (v.v !== SAVE_V) { canSave = false; saveMsg = t("存档读不出", "Save unreadable"); return; }
       if (v.run && typeof v.run === "object") save.run = v.run;
       if (v.best && typeof v.best === "object") {
-        save.best.floor = Math.max(0, Math.min(CLOCK_CONFIG.waves.length, v.best.floor | 0));
+        save.best.floor = Math.max(0, Math.min(TD.wavesFor(CLOCK_CONFIG, "floor").length, v.best.floor | 0));
         save.best.endless = Math.max(0, v.best.endless | 0);
         if (v.best.maps && typeof v.best.maps === "object") {
           for (var i = 0; i < MAP_IDS.length; i++) {
             var id = MAP_IDS[i];
-            save.best.maps[id] = Math.max(0, Math.min(CLOCK_CONFIG.waves.length, v.best.maps[id] | 0));
+            save.best.maps[id] = Math.max(0, Math.min(TD.wavesFor(CLOCK_CONFIG, id).length, v.best.maps[id] | 0));
           }
         } else {
           save.best.maps.floor = save.best.floor;
@@ -128,10 +128,11 @@
 
   /* the run ended: record it, open 无尽 on a clear, clear the run, and hand the numbers to the results screen */
   function endRun(kind) {
-    var st = CW.state, total = CLOCK_CONFIG.waves.length;
+    var st = CW.state;
     var reached = Math.max(1, Math.min(st ? st.wave + 1 : 0, 9999));
     var endless = !!(st && st.endless);
     var mapId = st && CLOCK_CONFIG.maps[st.mapId] ? st.mapId : "floor";
+    var total = TD.wavesFor(CLOCK_CONFIG, mapId).length;
     var record = false;
     if (kind === "won") reached = total;
     if (endless) {
