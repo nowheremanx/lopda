@@ -1,34 +1,27 @@
 /* The pictures: a frame of src/algos.js drawn on the lo-learn screen (bars or boxes), the slide from one frame to
    the next, the big-O race, and the few still pictures the lesson cards use. Everything is drawn in the four tones
    into the screen's LCD buffer through the surface sdk/lo-learn.js gives (s.rect, s.frame, s.dither, s.text ...).
-   Numbers use lopix12 (the app's font block); indices and pointer names a tiny 3 x 5 font of their own, since a
-   second lopix12 line would not fit under a row of eight boxes on the smallest screen. */
+   Numbers use lopix12 (the app's font block); indices, pointer names and chart labels the phone's font, small and
+   typed at the device's resolution, since a second lopix12 line would not fit under a row of eight boxes on the
+   smallest screen. */
 var Viz = (function () {
   "use strict";
   var INK = 0, DARK = 1, MID = 2, PAPER = 3;
 
-  /* ---- the tiny font: 3 x 5, one string of 15 bits a character, row by row ---- */
-  var TINY = {
-    "0": "111101101101111", "1": "010110010010111", "2": "111001111100111", "3": "111001111001111",
-    "4": "101101111001001", "5": "111100111001111", "6": "111100111101111", "7": "111001001010010",
-    "8": "111101111101111", "9": "111101111001111", "a": "000011101101011", "d": "001001111101111",
-    "e": "000111111100111", "g": "000111101111001", "h": "100100111101101", "i": "010000010010010", "j": "001000001101010",
-    "k": "100101110101101", "l": "010010010010010", "m": "000111111101101", "n": "000110101101101",
-    "o": "000111101101111", "p": "000111101111100", "x": "000101010101101", "y": "000101111001110",
-    "v": "000101101101010", "[": "110100100100110", "]": "011001001001011", "-": "000000111000000",
-    "b": "100100111101111", "c": "000111100100111", "f": "011010111010010", "r": "000111100100100",
-    "s": "000011110011110", "t": "010111010010011", "u": "000101101101111", "w": "000101101111111",
-    "q": "000011101011001", "z": "000111011110111", "(": "010100100100010", ")": "010001001001010",
-    "=": "000111000111000", "?": "111001011000010", "+": "000010111010000"
-  };
-  function tinyW(str) { return String(str).length * 4 - 1; }
-  function tiny(s, str, x, y, t) {
-    var cx = Math.round(x), i, j;
-    String(str).split("").forEach(function (ch) {
-      var g = TINY[ch];
-      if (g) for (j = 0; j < 5; j++) for (i = 0; i < 3; i++) if (g.charAt(j * 3 + i) === "1") s.dot(cx + i, y + j, t);
-      cx += 4;
-    });
+  /* ---- small labels: pointer names, indexes, a chart's names and numbers ----
+     Typed in the phone's own font at the device's resolution (lo-learn's fineText), size LCD rows tall, so "max",
+     "lo" or "n log n" read as smooth letters, not as blocks of a 3 x 5 bitmap blown up two or three times (owner,
+     2026-12-11). y is where a 5-row line used to start: the 7-row box starts a row above it. */
+  var SMALL = 7;
+  function smallW(s, str, size) { return Math.ceil(s.fineMeasure(String(str), size || SMALL)); }
+  function small(s, str, x, y, t, size) {
+    var n = size || SMALL;
+    s.fineText(String(str), Math.round(x), Math.round(y) - Math.round((n - 5) / 2), t, n);
+  }
+  /* the biggest size, from max down to 5, at which str is no wider than w */
+  function smallFit(s, str, w, max) {
+    for (var n = max || SMALL; n > 5; n--) if (smallW(s, str, n) <= w) return n;
+    return 5;
   }
 
   /* ---- where each box of a frame sits ---- */
@@ -85,7 +78,7 @@ var Viz = (function () {
     s.frame(x, y, w, h, L[1], tag === "min" || tag === "best" ? 2 : 1);
     var str = String(val), k = scale || 1, tw = s.measure(str, k);
     if (tw <= w - 2) s.text(str, x + Math.floor((w - tw) / 2) + (w - tw) % 2, y + Math.floor((h - 13 * k) / 2) + 1, L[2], k);
-    else tiny(s, str, x + Math.floor((w - tinyW(str)) / 2), y + Math.floor((h - 5) / 2), L[2]);
+    else { var n = smallFit(s, str, w - 1, Math.min(SMALL, h - 2)); small(s, str, x + Math.floor((w - smallW(s, str, n)) / 2), y + Math.floor((h - 5) / 2), L[2], n); }
     if (tag === "found") s.corners({ x: x, y: y, w: w, h: h });
   }
   function bar(s, g, x, y0, val, tag) {
@@ -103,7 +96,7 @@ var Viz = (function () {
     /* the number under the bar (it stays put while the bar hops) */
     var str = String(val), tw = s.measure(str, 1), ny = g.base + 1 + lift;
     if (tw <= w + g.gap) s.text(str, x + Math.floor((w - tw) / 2), ny, tag === "out" ? MID : INK, 1);
-    else tiny(s, str, x + Math.floor((w - tinyW(str)) / 2), ny + 4, tag === "out" ? MID : INK);
+    else { var n2 = smallFit(s, str, w + g.gap); small(s, str, x + Math.floor((w - smallW(s, str, n2)) / 2), ny + 4, tag === "out" ? MID : INK, n2); }
   }
 
   /* ---- a frame, or the slide between two frames (t from 0 to 1) ---- */
@@ -158,7 +151,7 @@ var Viz = (function () {
       if (p.i < 0 || p.i >= g.n) return;
       var cx = cellX(g, p.i) + Math.floor(g.cw / 2), y = under + (f.rng || f.rng2 ? 2 : 0);
       s.dot(cx, y, INK); s.rect(cx - 1, y + 1, 3, 1, INK);
-      tiny(s, p.t, cx - Math.floor(tinyW(p.t) / 2), y + 3, INK);
+      small(s, p.t, cx - Math.floor(smallW(s, p.t) / 2), y + 4, INK);
     });
     return g;
   }
@@ -174,34 +167,50 @@ var Viz = (function () {
   }
 
   /* ---- the race: five ways to grow, one bar each, for one n ---- */
-  var RACE_NAMES = ["O(1)", "O(log n)", "O(n)", "O(n log n)", "O(n^2)"];
+  var RACE_NAMES = ["O(1)", "O(log n)", "O(n)", "O(n log n)", "O(n\u00b2)"];
+  var RACE_TONES = [MID, DARK, DARK, INK, INK];
   function race(s, r, f, prev, t) {
-    var rows = 5, gap = 3, lab = 0, i;
-    RACE_NAMES.forEach(function (nm) { lab = Math.max(lab, tinyW(nm.replace(/[()^ ]/g, "")) + 2); });
-    var nameW = Math.min(64, Math.max(48, s.measure("O(n log n)", 1) + 4));
-    var rh = Math.max(9, Math.min(16, Math.floor((r.h - 12 - gap * (rows - 1)) / rows)));
-    var top = r.y + Math.max(0, Math.floor((r.h - 12 - rows * rh - gap * (rows - 1)) / 2));
-    var x0 = r.x + nameW, room = r.w - nameW - 2, full = 64;
+    var rows = 5, i, sz = r.h >= 150 ? 10 : 8;
+    /* the names in one column, as wide as the widest; the bars share one scale: 64 steps reach the edge, more
+       run off it with a torn end and the count written on the bar */
+    var nameW = 0;
+    RACE_NAMES.forEach(function (nm) { nameW = Math.max(nameW, smallW(s, nm, sz)); });
+    nameW += 4;
+    var axisH = sz + 3, gap = 3, rh = Math.max(8, Math.min(sz >= 10 ? 22 : 14, Math.floor((r.h - axisH - gap * (rows - 1)) / rows)));
+    var top = r.y + Math.max(0, Math.floor((r.h - axisH - rows * rh - gap * (rows - 1)) / 2));
+    var x0 = r.x + nameW, room = r.w - nameW - 1, full = 64;
     var e = prev && t < 1 ? ease(t) : 1;
+    /* faint lines every quarter of the scale, so a bar's length can be read */
+    for (var q = 1; q <= 4; q++) {
+      var gx = x0 + Math.round(room * q / 4) - (q === 4 ? 1 : 0);
+      for (var gy = top; gy < top + rows * (rh + gap) - gap; gy += 2) s.dot(gx, gy, MID);
+    }
+    s.rect(x0, top, 1, rows * (rh + gap) - gap, INK);
     for (i = 0; i < rows; i++) {
-      var y = top + i * (rh + gap), nm = RACE_NAMES[i];
-      if (s.measure(nm, 1) <= nameW - 2 && rh >= 13) s.text(nm, r.x, y + Math.floor((rh - 13) / 2) + 1, INK, 1);
-      else tiny(s, nm.replace(/ /g, ""), r.x, y + Math.floor((rh - 5) / 2), INK);
+      var y = top + i * (rh + gap), nm = RACE_NAMES[i], ty = y + Math.floor((rh - sz) / 2);
+      s.fineText(nm, r.x + nameW - 4 - smallW(s, nm, sz), ty, INK, sz);
       var now = Algos.steps(i, f.n), was = prev ? Algos.steps(i, prev.n) : now;
       var val = was + (now - was) * e, w = Math.max(1, Math.round(Math.min(1, val / full) * room));
-      s.rect(x0, y, w, rh, i === 4 ? INK : i === 3 ? DARK : i === 2 ? DARK : MID);
+      var bh = rh - 2, by = y + 1;
+      s.rect(x0 + 1, by, w, bh, RACE_TONES[i]);
+      if (i === 3) s.dither(x0 + 2, by + 1, w - 2, bh - 2, DARK);
       if (val > full) {
         /* past the edge: the bar runs off the screen, with a torn end */
-        for (var k = 0; k < rh; k += 2) s.rect(x0 + room - 2 + (k % 4 ? 1 : 0), y + k, 3, 1, PAPER);
+        for (var k = 0; k < bh; k += 2) s.rect(x0 + room - 3 + (k % 4 ? 1 : 0), by + k, 4, 1, PAPER);
       }
-      var str = String(Math.round(val)), tw = tinyW(str);
-      if (w + tw + 3 <= room) tiny(s, str, x0 + w + 2, y + Math.floor((rh - 5) / 2), INK);
-      else tiny(s, str, x0 + room - tw - 4, y + Math.floor((rh - 5) / 2), PAPER);
+      var str = String(Math.round(val)), tw = smallW(s, str, sz);
+      if (w + tw + 4 <= room) s.fineText(str, x0 + w + 4, ty, INK, sz);
+      else {
+        /* the count on the bar itself, on a paper patch so it reads on every tone */
+        var px = x0 + room - tw - 8;
+        s.rect(px - 2, by + 1, tw + 4, bh - 2, PAPER);
+        s.fineText(str, px, ty, INK, sz);
+      }
     }
-    /* the axis label: n now */
-    var ny = top + rows * (rh + gap) + 1;
+    /* the axis under the bars: n now */
+    var ny = top + rows * (rh + gap) - gap + 2, lab = "n = " + f.n;
     s.rect(x0, ny, room, 1, DARK);
-    tiny(s, "n" + f.n, x0 + room - tinyW("n" + f.n), ny + 3, INK);
+    s.fineText(lab, x0 + room - smallW(s, lab, sz), ny + 2, INK, sz);
     return null;
   }
 
@@ -222,7 +231,7 @@ var Viz = (function () {
     for (var i = 0; i < rows; i++) {
       var ly = y + 6 + i * 15;
       s.rect(x + 5, ly, 9, 9, INK);
-      tiny(s, String(i + 1), x + 8, ly + 2, PAPER);
+      small(s, String(i + 1), x + 7, ly + 2, PAPER);
       s.rect(x + 18, ly + 2, w - 26 - (i % 2) * 14, 2, DARK);
       s.rect(x + 18, ly + 6, w - 40 + (i % 3) * 6, 1, MID);
     }
@@ -233,28 +242,48 @@ var Viz = (function () {
     s.rect(px - 2, py - 3, 34, 3, INK);
     for (var k = 0; k < 3; k++) for (var j = 0; j < 8; j += 2) s.dot(px + 8 + k * 7 + (j % 4 ? 1 : 0), py - 6 - j, MID);
   }
-  /* steps against n: five curves, the steep one in ink */
+  /* steps against n: the five growths as true curves for n from 1 to 10, cut at the top; each named at its end */
   function growth(s, r) {
-    var w = Math.min(r.w - 8, 140), h = Math.min(r.h - 6, 84), x = r.x + Math.floor((r.w - w) / 2), y = r.y + Math.floor((r.h - h) / 2);
+    var names = ["1", "log n", "n", "n log n", "n\u00b2"], tones = [MID, MID, DARK, DARK, INK], sz = r.h >= 150 ? 9 : 7;
+    var labW = smallW(s, "n log n", sz) + 3;
+    var w = Math.min(r.w - 4 - labW, 120), h = Math.min(r.h - 6 - sz, Math.max(86, Math.round(w * 0.9)));
+    var x = r.x + Math.floor((r.w - w - labW) / 2), y = r.y + Math.floor((r.h - h - sz) / 2);
+    var N = 10, TOP = 30;
+    function lg(n) { return Math.log(n) / Math.LN2; }
+    var fns = [function () { return 1; }, function (n) { return lg(n); }, function (n) { return n; },
+      function (n) { return n * lg(n); }, function (n) { return n * n; }];
     s.rect(x, y, 1, h, INK); s.rect(x, y + h - 1, w, 1, INK);
-    tiny(s, "n", x + w - 3, y + h - 7, DARK);
-    var fns = [function () { return 0.06; }, function (u) { return 0.12 * Math.log(1 + 15 * u) / Math.log(16) * 1.6; },
-      function (u) { return u * 0.55; }, function (u) { return u * Math.log(1 + 7 * u) / Math.log(8) * 0.95; }, function (u) { return u * u * 1.0; }];
-    var tones = [MID, MID, DARK, DARK, INK];
+    function at(v) { return Math.round(y + h - 2 - Math.min(1, v / TOP) * (h - 3)); }
+    var ends = [];
     fns.forEach(function (fn, k) {
-      var last = null;
-      for (var i = 0; i < w - 2; i++) {
-        var u = i / (w - 2), vy = Math.round(y + h - 2 - Math.min(1, fn(u)) * (h - 4));
-        if (fn(u) > 1) break;
+      var last = null, endY = null, endX = null;
+      for (var i = 0; i < w - 1; i++) {
+        var n = 1 + (N - 1) * i / (w - 2), v = fn(n), vy = at(v);
         if (last !== null) { var a = Math.min(last, vy), b = Math.max(last, vy); for (var q = a; q <= b; q++) s.dot(x + 1 + i, q, tones[k]); }
         else s.dot(x + 1 + i, vy, tones[k]);
-        if (k === 4) s.dot(x + 1 + i, vy + 1, tones[k]);
-        last = vy;
+        if (k >= 3) s.dot(x + 1 + i, vy - 1, tones[k]);
+        endX = x + 1 + i; endY = vy; last = vy;
+        if (v >= TOP) break;
       }
+      ends.push({ k: k, x: endX, y: endY });
     });
-    tiny(s, "n2", x + Math.round(w * 0.62), y + 2, INK);
-    tiny(s, "n", x + w - 12, y + Math.round(h * 0.38), DARK);
-    tiny(s, "1", x + w - 8, y + h - 10, MID);
+    /* the names: by the end of each curve, moved up past any name already there */
+    ends.sort(function (p, q) { return q.y - p.y; });
+    var put = [];
+    ends.forEach(function (p) {
+      var nw = smallW(s, names[p.k], sz), lx = p.x + 3;
+      if (lx + nw > r.x + r.w) lx = p.x - nw - 2;
+      var ly = Math.min(p.y - Math.floor(sz / 2), y + h - sz - 2), moved = true;
+      while (moved) {
+        moved = false;
+        put.forEach(function (o) { if (lx < o.x + o.w && lx + nw > o.x && ly < o.y + sz + 1 && ly + sz + 1 > o.y) { ly = o.y - sz - 1; moved = true; } });
+      }
+      ly = Math.max(r.y, ly);
+      put.push({ x: lx, y: ly, w: nw });
+      s.fineText(names[p.k], lx, ly, p.k === 4 ? INK : DARK, sz);
+    });
+    /* the axis's name, under its far end when the panel has the room */
+    if (y + h + 1 + sz <= r.y + r.h) s.fineText("n \u2192", x + w - smallW(s, "n \u2192", sz), y + h + 1, DARK, sz);
   }
   /* an open dictionary, a finger in the middle */
   function book(s, r) {
@@ -302,11 +331,11 @@ var Viz = (function () {
         var i = p * size + k, bx = x + i * bw + p * gapBetween;
         s.rect(bx, y, bw - 1, lh - 6, lv === levels - 1 ? MID : PAPER);
         s.frame(bx, y, bw - 1, lh - 6, INK);
-        tiny(s, String(vals[i]), bx + Math.floor((bw - 1 - 3) / 2), y + Math.floor((lh - 6 - 5) / 2), INK);
+        small(s, String(vals[i]), bx + Math.floor((bw - 1 - smallW(s, String(vals[i]))) / 2), y + Math.floor((lh - 6 - 5) / 2), INK);
       }
     }
   }
 
-  return { draw: draw, geom: geom, cellRect: cellRect, cellX: cellX, pic: pic, tiny: tiny, tinyW: tinyW, box: box, ease: ease,
+  return { draw: draw, geom: geom, cellRect: cellRect, cellX: cellX, pic: pic, small: small, smallW: smallW, smallFit: smallFit, box: box, ease: ease,
     dashed: dashed, LOOK: LOOK };
 })();

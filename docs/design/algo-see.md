@@ -90,6 +90,25 @@ brackets, FIFO order, buckets, the three walks, search-tree order, the heap prop
 against an all-pairs check, the dressing order, n!, greedy change, the stairs and the queens).
 `tests/e2e-algo-see.test.mjs` plays one lesson of each new kind by taps.
 
+## The look (owner's review, 2026-12-11)
+
+The first build typed small labels (min, max, a node's count, the race's names) in a 3 x 5 dot font that was hard to
+read, the Replay word ran past its key, and the home icon read badly. What changed:
+
+- Every small label is typed in the phone's font at a fixed small size (`Viz.small`, 7 rows, shrinking to 5 only
+  where the space is narrow). The dot font is gone.
+- The play keys are New, then three keys with drawn marks (one step, play / pause / replay as a ring with an arrow),
+  then Next. Marks never overflow and need no translation; the key ids stay `one` and `toggle`.
+- The Big O race draws each class as a bar with its name in a column on the left, its step count at the bar's end and
+  dotted quarter lines. The growth chart draws real curves for 1, log n, n, n log n and n squared, names at their ends.
+- Graphs show each place's number (distance, waits-for count) as a small ink badge on the node's corner; an unknown
+  distance shows as infinity, not a dash.
+- The clothes for topological order sit two to a column with bigger pictures. Shirt and coat looked alike, so the coat
+  has long sleeves and buttons, and the shirt-before-coat arrow is gone (still four arrows, one order to find).
+- The queens board grows to 22 dots a square and draws a bigger queen there.
+- A long card on the smallest screen types its words one or two rows smaller instead of running under the Next key.
+- The home icon is four bars of rising height, the middle two hollow.
+
 ## What must not change
 
 - No runtime or SDK change (lo-learn, lo-title, lo-course stay as released).

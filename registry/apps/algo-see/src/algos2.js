@@ -611,7 +611,7 @@
   function dijkstra(n, edges) {
     var R = G(n, edges), dist = [], done = {}, from = {}, i;
     for (i = 0; i < n; i++) dist.push(i === 0 ? 0 : Infinity);
-    function labels() { var d = {}; for (var k = 0; k < n; k++) d[k] = dist[k] === Infinity ? "-" : String(dist[k]); return d; }
+    function labels() { var d = {}; for (var k = 0; k < n; k++) d[k] = dist[k] === Infinity ? "\u221e" : String(dist[k]); return d; }
     function tags(cur, look) {
       var o = {};
       for (var k in done) o[k] = "done";
@@ -650,8 +650,10 @@
 
   /* getting dressed in a right order (Kahn's topological sort): a thing can go on once everything it needs is on */
   var CLOTHES = ["@shirt", "@socks", "@hat", "@pants", "@coat", "@shoes"];
-  var CLOTHES_AT = [[0.06, 0.12], [0.06, 0.9], [0.06, 0.5], [0.48, 0.5], [0.92, 0.12], [0.92, 0.9]];
-  var NEEDS = [[0, 3], [0, 4], [3, 4], [3, 5], [1, 5]];          /* [before, after] */
+  /* two to a column at most, so each thing can be big enough to read: the hat, which waits for nothing, over the
+     pants; the shirt reaches the coat through the pants, so it needs no arrow of its own (it would cross the hat) */
+  var CLOTHES_AT = [[0, 0], [0, 1], [0.48, 0], [0.48, 0.62], [1, 0], [1, 1]];
+  var NEEDS = [[0, 3], [3, 4], [3, 5], [1, 5]];          /* [before, after] */
   function topo(R0, pickQ) {
     var R = new Run(), n = CLOTHES.length, nodes = CLOTHES.map(function (v) { return R.item(v); }), done = {}, order = [], i;
     R.nodes = nodes;
