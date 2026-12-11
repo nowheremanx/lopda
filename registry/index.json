@@ -1221,8 +1221,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/ember-cave/index.html",
-      "sha256": "12e3030057ef27abe7c1ea084cba38533a781d457ae7fad003261bb620995485",
-      "bytes": 275946
+      "sha256": "b5b4aebba7cabbe1776898b8abc2cab2ca40ab3f801558575c62c60cf127f42a",
+      "bytes": 276050
     },
     {
       "spec": "lopda/1",
