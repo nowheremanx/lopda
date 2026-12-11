@@ -15,7 +15,11 @@ var Viz = (function () {
     "e": "000111111100111", "g": "000111101111001", "h": "100100111101101", "i": "010000010010010", "j": "001000001101010",
     "k": "100101110101101", "l": "010010010010010", "m": "000111111101101", "n": "000110101101101",
     "o": "000111101101111", "p": "000111101111100", "x": "000101010101101", "y": "000101111001110",
-    "v": "000101101101010", "[": "110100100100110", "]": "011001001001011", "-": "000000111000000"
+    "v": "000101101101010", "[": "110100100100110", "]": "011001001001011", "-": "000000111000000",
+    "b": "100100111101111", "c": "000111100100111", "f": "011010111010010", "r": "000111100100100",
+    "s": "000011110011110", "t": "010111010010011", "u": "000101101101111", "w": "000101101111111",
+    "q": "000011101011001", "z": "000111011110111", "(": "010100100100010", ")": "010001001001010",
+    "=": "000111000111000", "?": "111001011000010", "+": "000010111010000"
   };
   function tinyW(str) { return String(str).length * 4 - 1; }
   function tiny(s, str, x, y, t) {
@@ -119,8 +123,10 @@ var Viz = (function () {
       var py = g.base - Math.max(4, Math.round(f.a[i].v * g.unit));
       for (var px = g.x0 - 2; px < g.x0 + g.n * (g.cw + g.gap); px += 2) s.dot(px, py, INK);
     }
+    /* an item made as a copy of another (it.src) starts where that one was */
+    function was(it) { return old ? old[it.id] || (it.src !== undefined ? old[it.src] : null) : null; }
     function at(it) {
-      var p = pos[it.id], q = old && old[it.id];
+      var p = pos[it.id], q = was(it);
       if (!q) return { x: p.x, y: old ? p.y - Math.round((1 - e) * 8) : p.y };
       var dx = p.x - q.x, x = Math.round(q.x + dx * e), y = Math.round(q.y + (p.y - q.y) * e);
       /* two boxes changing places hop over each other: the one going right hops up, the other ducks */
@@ -132,7 +138,7 @@ var Viz = (function () {
     function collect(list, row, tags) {
       list.forEach(function (it, k) {
         if (!it) return;
-        var q = old && old[it.id], p = pos[it.id];
+        var q = was(it), p = pos[it.id];
         var job = { it: it, tag: tags[k] || "", row: row };
         if (q && (q.x !== p.x || q.y !== p.y)) moving.push(job); else still.push(job);
       });
@@ -301,5 +307,6 @@ var Viz = (function () {
     }
   }
 
-  return { draw: draw, geom: geom, cellRect: cellRect, pic: pic, tiny: tiny, tinyW: tinyW };
+  return { draw: draw, geom: geom, cellRect: cellRect, cellX: cellX, pic: pic, tiny: tiny, tinyW: tinyW, box: box, ease: ease,
+    dashed: dashed, LOOK: LOOK };
 })();

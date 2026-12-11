@@ -15,7 +15,7 @@ and origin lines;
 `metronome.md`, the Beat Grid metronome app (built as `registry/apps/metronome`);
 `chord-book.md`, the guitar chord dictionary (version 1 built as `registry/apps/chord-book`; later versions: progressions with Tape4 export, naming an arpeggio by ear, tab phrases);
 `english-travel.md`, the English travel course app and the shared learning kit `sdk/lo-learn.js`;
-`algo-see.md`, 算法看得见 / Seeing Algorithms, the algorithms course (0.1.0 has units 0-2; the brief for units 3-7);
+`algo-see.md`, 算法看得见 / Seeing Algorithms, the algorithms course (0.1.0 has units 0-7, 27 lessons; units 3-7 built from the brief kept in the doc);
 `guitar-strum.md`, the guitar strumming course (0.1.0 is a judging prototype: three lessons, calibration, scored practice);
 `tape4-import.md`, MIDI import into Tape4, after 1.0;
 `tape4-music.md`, Tape4 songs in apps through `PAD.music.play(tape)`, album files and a built-in player, after 1.0).

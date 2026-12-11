@@ -1,11 +1,12 @@
 # 算法看得见 / Seeing Algorithms (registry/apps/algo-see)
 
 A store course on common algorithms and data structures, light and picture-first, in Chinese and English.
-Version 0.1.0 has units 0-2 (10 lessons). This page is the design and the brief for the units still to come.
+Version 0.1.0 has all eight units, 0-7 (27 lessons). Units 0-2 were written first; units 3-7 followed the brief kept
+below, with the changes noted under it.
 
 ## What a lesson is
 
-A lesson is a list of steps in `src/lessons.js`, one screen each:
+A lesson is a list of steps in `src/lessons.js` (units 0-2) or `src/lessons2.js` (units 3-7), one screen each:
 
 | step | what the learner sees |
 |---|---|
@@ -20,14 +21,18 @@ The order of steps is card, card, play, try, card, quiz, code, sum, give or take
 
 ## How a moving step works
 
-`src/algos.js` runs the real algorithm and records a frame at each step a learner should see (see the comment at
+`src/algos.js` (units 0-2) and `src/algos2.js` (units 3-7, registered in `Algos.EXTRA`) run the real algorithm and records a frame at each step a learner should see (see the comment at
 the top of that file for the frame's fields). Items carry an id, so `src/viz.js` slides a number from its place in
 one frame to its place in the next; a number may move between the main row `a` and the buffer row `b`. A question
 lives on the frame before the step it asks about (`ask`). `tests/algo-see.test.mjs` proves on hundreds of random
 inputs that each run does what its name says and that every answer is what the next frame shows.
 
-Two drawing modes exist: `boxes` (squares with the number inside; searches, arrays, merge sort) and `bars`
-(heights; the in-place sorts). A box's tag says how it looks: `cmp` (ink, being compared), `key` (the one being
+Units 0-2 use two drawing modes: `boxes` (squares with the number inside; searches, arrays, merge sort) and `bars`
+(heights; the in-place sorts). `src/viz2.js` adds the modes of units 3-7: `list` (nodes and arrows), `stack` (a tube
+beside the brackets), `hash` (ten bucket columns), `tree` (by depth, with a row below for what is written down or taken
+out), `graph` (seven fixed spots, weights, distances, a strip for the queue or the order), `calls` (the call stack) and
+`board` (queens). An item copied into a row (`src`) slides out of the item it came from. `boxes` also takes `idx`
+(the box numbers, for the stairs table) and `ring` (the queue's boxes in a circle of indices). A box's tag says how it looks: `cmp` (ink, being compared), `key` (the one being
 moved), `min` / `best` (held), `piv` (pivot, striped, with a dotted line across the bars), `done` (settled),
 `out` (no longer considered), `found`.
 
@@ -42,7 +47,7 @@ moved), `min` / `best` (held), `piv` (pivot, striped, with a dotted line across 
 - `tests/e2e-algo-see.test.mjs` walks every step at 331 x 359 and 346 x 650 in both languages; run it after any
   lesson change and look at the screenshots (`SHOTS=<dir>`).
 
-## Units still to come (after the opencode quota resets, about 12-20)
+## Units 3-7: the brief, as written before they were built
 
 Each unit is one part: new builders in `src/algos.js` (and their tests), new drawing in `src/viz.js` where the
 two modes do not fit, words in `src/words.js`, lessons in `src/lessons.js`.
@@ -60,6 +65,30 @@ bucket (hash), left or right (BST insert), which child swaps (heap), which dista
 the next table cell (DP), is this square safe (queens).
 
 The size budget: 0.1.0 is about 200 KB of the 512 KB limit; the remaining units should keep the app under 450 KB.
+
+## Units 3-7 as built, and where they differ from the brief
+
+All five units are in 0.1.0 (288 KB). The version stays 0.1.0: it was never in a store release on its own, so the
+first release carries all eight units. Where the build differs from the brief:
+
+- Hash tables put two-digit numbers into 10 buckets by their last digit, not names into 8 buckets by a simple hash.
+  The learner can work out the bucket in their head, so the `try` question (which bucket?) is a real question.
+- Divide and conquer has no `try`: it is the recap the brief asks for, merge sort played again with binary search and
+  quick sort named beside it. Its questions are quizzes.
+- Topological order shows the clothes as small four-tone pictures (shirt, socks, hat, trousers, coat, shoes) and asks
+  "can this go on now?", with the number each one still waits for beside it.
+- Greedy change also shows a coin set where greedy loses (1, 3, 4 for 6) on a card, so the lesson says when greedy is
+  safe.
+- Recursion asks for the value each call returns (two numbers to choose from); the stairs table asks for the next
+  cell the same way.
+- Queues ask which box a newcomer goes into and who is served next; the `try` hides the in and out pointers.
+- Questions in units 3-7 of the tap kind may hit a bucket, a node, a place or any box of the queue, so
+  `Viz.hits(g, f)` gives each mode's own targets, each at least 20 dots high and inside the picture.
+
+`tests/algo-see.test.mjs` checks every new builder against a plain reference on hundreds of random runs (list arrows,
+brackets, FIFO order, buckets, the three walks, search-tree order, the heap property, BFS and DFS order, Dijkstra
+against an all-pairs check, the dressing order, n!, greedy change, the stairs and the queens).
+`tests/e2e-algo-see.test.mjs` plays one lesson of each new kind by taps.
 
 ## What must not change
 

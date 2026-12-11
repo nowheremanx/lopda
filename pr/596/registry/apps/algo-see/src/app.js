@@ -257,6 +257,7 @@
   }
   function answerText(f) {
     var a = f.ask;
+    if (a.ansSay) return WORDS.say(a.ansSay[0], a.ansSay[1], LANG);
     if (a.kind === "yn") return WORDS.opt(a.opts[a.ans], LANG);
     var v = f.a[a.ans[0]];
     return LANG === "en" ? "box " + a.ans[0] + (v ? " (" + v.v + ")" : "") : "第 " + a.ans[0] + " 格" + (v ? "（" + v.v + "）" : "");
@@ -377,7 +378,7 @@
   function counters(sp, f) {
     var bits = [];
     (sp.c || []).forEach(function (c) {
-      var n = c === "cmp" || c === "looks" ? f.c.cmp : f.c.mv;
+      var n = f.c[c] !== undefined ? f.c[c] : c === "cmp" || c === "looks" ? f.c.cmp : f.c.mv;
       bits.push(TXT[c] + " " + n);
     });
     return bits.join("  ");
@@ -467,15 +468,14 @@
       });
     } else if (ask && ask.kind === "tap") {
       s.fitBox({ x: col.x, y: ky + 5, w: col.w, h: 13 });
-      s.center(TXT.tapHint, col.x, col.w, ky + 5, DARK, 1);
-      if (g) for (var k = 0; k < f.a.length; k++) {
-        if (!f.a[k]) continue;
-        var cr = Viz.cellRect(g, k);
+      s.center(TXT[ask.hint] || TXT.tapHint, col.x, col.w, ky + 5, DARK, 1);
+      Viz.hits(g, f).forEach(function (h) {
+        var k = h.k, cr = h.r;
         if (st.phase === "fb" && ask.ans.indexOf(k) >= 0) s.corners(cr);
         if (st.phase === "fb" && k === st.pick && ask.ans.indexOf(k) < 0) { s.rect(cr.x + 1, cr.y + Math.floor(cr.h / 2), cr.w - 2, 1, INK); }
         if (focused("c" + k)) s.corners(cr, DARK);
         out.push({ id: "c" + k, r: cr });
-      }
+      });
     }
     if (st.phase === "fb") return bar(false, TXT.wrong, fmt(TXT.answerIs, { a: answerText(f) }));
     return out;
