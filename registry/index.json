@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-10",
+  "generated": "2026-12-11",
   "apps": [
     {
       "spec": "lopda/1",
@@ -297,7 +297,7 @@
       ],
       "version": "1.3.0",
       "released": "2026-12-05",
-      "updated": "2026-12-09",
+      "updated": "2026-12-10",
       "description": "三层塔防修复停摆的时钟：主发条、齿轮传动、擒纵轮。守住十二格，让动力一路送到表盘。",
       "i18n": {
         "en": {
@@ -1023,6 +1023,49 @@
       "path": "apps/japanese-travel/index.html",
       "sha256": "f34cae4e8b8976f024e8a7774dee4637dd1b72dccbc6e270f3f842cd1515f0a3",
       "bytes": 449003
+    },
+    {
+      "spec": "lopda/1",
+      "id": "algo-see",
+      "name": "算法看得见",
+      "glyph": "算",
+      "category": "education",
+      "icon": [
+        "................",
+        "................",
+        "..............0.",
+        ".............00.",
+        "............000.",
+        "..........0.000.",
+        "..........0.000.",
+        "........0.0.000.",
+        "........0.0.000.",
+        "......0.0.0.000.",
+        "....0.0.0.0.000.",
+        "..0.0.0.0.0.000.",
+        "..0.0.0.0.0.000.",
+        "................",
+        "0000000000000000",
+        "................"
+      ],
+      "version": "0.1.0",
+      "released": "2026-12-11",
+      "description": "常见算法和数据结构，一课一课学：看算法在屏幕上真的跑一遍，再由你来预测它的下一步。",
+      "i18n": {
+        "zh": {
+          "name": "算法看得见",
+          "description": "常见算法和数据结构，一课一课学：看算法在屏幕上真的跑一遍，再由你来预测它的下一步。"
+        },
+        "en": {
+          "name": "Algo See",
+          "description": "Algorithms and data structures: watch each run, then predict its next move."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "path": "apps/algo-see/index.html",
+      "sha256": "855d99bbdaa2a26d94e9f2d7888f00017037e2a96229474a0a05e37de054be62",
+      "bytes": 203702
     },
     {
       "spec": "lopda/1",
