@@ -9,7 +9,7 @@
 (function () {
   "use strict";
   var INK = 0, DARK = 1, MID = 2, PAPER = 3;
-  var tiny = Viz.tiny, tinyW = Viz.tinyW;
+  var small = Viz.small, smallW = Viz.smallW, smallFit = Viz.smallFit;
 
   /* ---- small drawing helpers ---- */
   function line(s, x0, y0, x1, y1, t, dot) {
@@ -41,17 +41,18 @@
   }
   /* a short label on a paper patch, so it reads over a line */
   function tag(s, str, x, y, t) {
-    var w = tinyW(str);
+    var w = smallW(s, str);
     s.rect(x - 1, y - 1, w + 2, 7, PAPER);
-    tiny(s, str, x, y, t === undefined ? INK : t);
+    small(s, str, x, y, t === undefined ? INK : t);
   }
 
-  /* 12 x 12 pictures for the getting-dressed lesson, and a 7 x 7 queen */
+  /* 12 x 12 pictures for the getting-dressed lesson, and the queen: 7 x 7 for small squares, 11 x 11 for big ones */
   var ICONS = {
-    shirt: ["............", "..##....##..", ".####..####.", "############", "############", "#.########.#",
+    shirt: ["............", "...##..##...", ".####..####.", "#####..#####", "############", "##.######.##",
       "..########..", "..########..", "..########..", "..########..", "..########..", "............"],
-    coat: ["...##..##...", "..###..###..", ".####..####.", "#####..#####", "#####..#####", "#.###..###.#",
-      "#.###..###.#", "..###..###..", "..###..###..", "..###..###..", "..###..###..", "..###..###.."],
+    /* long sleeves, two buttons: not the shirt (owner, 2026-12-11: the two read alike) */
+    coat: ["..##....##..", ".####..####.", "#####..#####", "############", "##.######.##", "##.##..##.##",
+      "##.######.##", "##.######.##", "##.##..##.##", "##.######.##", "..########..", "..########.."],
     pants: ["............", "..########..", "..########..", "..########..", "..###..###..", "..###..###..",
       "..###..###..", "..###..###..", "..###..###..", "..###..###..", "..###..###..", "............"],
     socks: ["...###......", "...###......", "...###......", "...###......", "...###......", "...###......",
@@ -60,7 +61,9 @@
       "...######...", ".##########.", "############", "............", "............", "............"],
     shoes: ["............", "............", "............", "............", "..###.......", "..###.......",
       "..######....", "..#########.", ".##########.", ".##########.", "............", "............"],
-    queen: ["#..#..#", "##.#.##", "#######", "#######", ".#####.", ".......", "#######"]
+    queen: ["#..#..#", "##.#.##", "#######", "#######", ".#####.", ".......", "#######"],
+    queen2: ["#....#....#", "##..###..##", "###.###.###", "###########", "###########", ".#########.", ".#########.",
+      "..#######..", "...........", ".#########.", "###########"]
   };
   function icon(s, name, x, y, t) {
     var g = ICONS[name];
@@ -75,11 +78,11 @@
       var L = Viz.LOOK[p.tag] || Viz.LOOK[""];
       Viz.box(s, x, y, p.w, p.h, "", p.tag);
       icon(s, str.slice(1), x + Math.floor((p.w - 12) / 2), y + Math.floor((p.h - 12) / 2), L[2]);
-    } else if (p.h < 14 && /^[0-9a-z()=?+ -]*$/.test(str)) {
-      /* too short for lopix12's 13 rows: the tiny font */
-      var L2 = Viz.LOOK[p.tag] || Viz.LOOK[""];
+    } else if (p.h < 14) {
+      /* too short for lopix12's 13 rows: the phone's font, as big as the box allows */
+      var L2 = Viz.LOOK[p.tag] || Viz.LOOK[""], n = smallFit(s, str, p.w - 2, Math.max(5, p.h - 3));
       Viz.box(s, x, y, p.w, p.h, "", p.tag);
-      tiny(s, str, x + Math.floor((p.w - tinyW(str)) / 2), y + Math.floor((p.h - 5) / 2), L2[2]);
+      s.fineText(str, x + Math.floor((p.w - smallW(s, str, n)) / 2), y + Math.floor((p.h - n) / 2), L2[2], n);
     } else Viz.box(s, x, y, p.w, p.h, str, p.tag);
     if (p.round) {
       /* cut the corners: a node, not a box */
@@ -190,8 +193,9 @@
     under: function (s, L, P, f) {
       for (var k = 0; k < 10; k++) {
         var x = L.bx + k * (L.cw + 2), str = String(k), lit = f.hb === k;
-        if (lit) { s.rect(x - 1, L.labY - 2, L.cw + 2, 7, INK); tiny(s, str, x + Math.floor((L.cw - 3) / 2), L.labY - 1, PAPER); }
-        else tiny(s, str, x + Math.floor((L.cw - 3) / 2), L.labY - 1, DARK);
+        var lx = x + Math.floor((L.cw - smallW(s, str)) / 2);
+        if (lit) { s.rect(x - 1, L.labY - 2, L.cw + 2, 8, INK); small(s, str, lx, L.labY - 1, PAPER); }
+        else small(s, str, lx, L.labY - 1, DARK);
         /* the bucket: a dotted floor under its chain */
         for (var i = 0; i < L.cw; i += 2) s.dot(x + i, L.bottom - 1, lit ? INK : MID);
         s.dot(x, L.bottom - 2, lit ? INK : MID); s.dot(x + L.cw - 1, L.bottom - 2, lit ? INK : MID);
@@ -245,7 +249,9 @@
   /* ================= a small map: places and roads ================= */
   var GRAPH = {
     layout: function (s, r, f) {
+      /* a map of letters keeps its places small; a map of pictures (f.spots: two to a column) lets them grow */
       var sh = f.q ? 14 : 0, gh = r.h - (f.q ? sh + 3 : 0), ns = Math.max(12, Math.min(16, Math.floor(gh / 4)));
+      if (f.spots) ns = Math.max(14, Math.min(20, Math.floor(gh / 3)));
       var spots = f.spots || Algos.more.SPOTS, items = [], hits = [];
       f.a.forEach(function (it, k) {
         var sp = spots[k], b = { it: it, x: r.x + Math.round(sp[0] * (r.w - ns)), y: r.y + Math.round(sp[1] * (gh - ns)), w: ns, h: ns, tag: tagOf(f, it), round: true };
@@ -265,9 +271,12 @@
     over: function (s, L, P, f) {
       var r = L.r;
       if (f.d) for (var k in f.d) {
-        var p = P[f.a[k].id], str = f.d[k], w = tinyW(str);
-        var y = p.y - 7 >= r.y ? p.y - 7 : p.y + p.h + 2, x = Math.max(r.x, Math.min(r.x + r.w - w, p.x + Math.floor((p.w - w) / 2)));
-        tag(s, str, x, y, INK);
+        var p = P[f.a[k].id], str = f.d[k], w = smallW(s, str);
+        /* a place's count (what a thing still waits for, a distance so far) is a badge on its top right corner, so
+           it can only belong to that place */
+        var bw = w + 4, bx = Math.min(r.x + r.w - bw, p.x + p.w - 5), by = Math.max(r.y, p.y - 4);
+        s.rect(bx, by, bw, 9, INK);
+        small(s, str, bx + 2, by + 2, PAPER);
       }
       if (!f.q) return;
       /* the strip under the map: the queue, the path, the order so far, or one place's neighbours */
@@ -276,7 +285,7 @@
         var t = f.q.t === "list" && i === 0 ? "key" : f.q.t === "stack" && i === items.length - 1 ? "key" : f.q.t === "queue" && i === 0 ? "cmp" : "";
         item(s, { it: { v: v }, w: w, h: L.sh, tag: t }, x, y0);
         x += w + 2;
-        if (f.q.t === "list" && i === 0) { tiny(s, "-", x, y0 + 4, INK); x += 6; }
+        if (f.q.t === "list" && i === 0) { s.rect(x, y0 + Math.floor(L.sh / 2), 3, 1, INK); x += 6; }
         if (f.q.t === "order" && i < items.length - 1) { s.dot(x - 1, y0 + Math.floor(L.sh / 2), DARK); }
       });
       if (!items.length) Viz.dashed(s, x, y0, w, L.sh);
@@ -298,7 +307,7 @@
         if (v === undefined || p.moving) return;
         var str = "= " + v, tw = s.measure(str, 1), x = p.x + p.w + 6;
         if (p.h >= 13) s.text(str, x, p.y + Math.floor((p.h - 13) / 2) + 1, v === "?" ? MID : INK, 1);
-        else tiny(s, str, x, p.y + Math.floor((p.h - 5) / 2), v === "?" ? MID : INK);
+        else small(s, str, x, p.y + Math.floor((p.h - 5) / 2), v === "?" ? MID : INK);
       });
     }
   };
@@ -306,7 +315,7 @@
   /* ================= a chess board ================= */
   var BOARD = {
     layout: function (s, r, f) {
-      var n = f.board, cs = Math.max(6, Math.min(16, Math.floor((r.h - 2) / n), Math.floor((r.w - 2) / n)));
+      var n = f.board, cs = Math.max(6, Math.min(22, Math.floor((r.h - 2) / n), Math.floor((r.w - 2) / n)));
       var x0 = r.x + Math.floor((r.w - n * cs) / 2), y0 = r.y + Math.floor((r.h - n * cs) / 2);
       return { items: [], hits: [], n: n, cs: cs, x0: x0, y0: y0 };
     },
@@ -318,7 +327,9 @@
         if (t === "out") s.dither(bx + 1, by + 1, cs - 2, cs - 2, DARK);
         if (t === "cmp") { s.rect(bx, by, cs, cs, INK); s.dither(bx + 2, by + 2, cs - 4, cs - 4, DARK); }
         if (t === "no") { s.rect(bx, by, cs, cs, PAPER); line(s, bx + 2, by + 2, bx + cs - 3, by + cs - 3, INK); line(s, bx + cs - 3, by + 2, bx + 2, by + cs - 3, INK); }
-        if (f.a[k]) icon(s, "queen", bx + Math.floor((cs - 7) / 2), by + Math.floor((cs - 7) / 2), t === "found" ? INK : INK);
+        /* the big crown once a square has room for it and a margin */
+        var qn = cs >= 15 ? "queen2" : "queen", qw = ICONS[qn][0].length;
+        if (f.a[k]) icon(s, qn, bx + Math.floor((cs - qw) / 2), by + Math.floor((cs - ICONS[qn].length) / 2), INK);
         if (t === "found") s.corners({ x: bx, y: by, w: cs, h: cs });
       }
       s.frame(L.x0 - 1, L.y0 - 1, n * cs + 2, n * cs + 2, INK);
@@ -331,8 +342,8 @@
   function extras(s, g, f) {
     var i, x;
     if (f.idx) for (i = 0; i < g.n; i++) {
-      x = Viz.cellX(g, i) + Math.floor((g.cw - tinyW(String(i))) / 2);
-      tiny(s, String(i), x, g.rowY - 7, DARK);
+      x = Viz.cellX(g, i) + Math.floor((g.cw - smallW(s, String(i))) / 2);
+      small(s, String(i), x, g.rowY - 7, DARK);
     }
     if (f.ring && g.n > 1) {
       /* the last box leads back to the first */

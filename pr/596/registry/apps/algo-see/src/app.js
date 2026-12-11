@@ -362,15 +362,17 @@
   }
   function drawCard(sp) {
     var top = topPips(), col = s.column(), foot = 24 + s.bottomGap() + 6;
-    var text = tx(sp), th = paraH(text, col.w - 4);
+    var text = tx(sp), size = BODY, th = paraH(text, col.w - 4, size);
     var room = s.H - top - foot - 6;
+    /* a long card on the smallest screen types its words a row or two smaller rather than run under the key */
+    while (room - th - 8 < 52 && size > BODY - 2) { size--; th = paraH(text, col.w - 4, size); }
     /* the picture takes what the words leave, up to a square on a tall phone */
-    var ph = Math.max(48, Math.min(s.H >= 280 ? Math.min(180, col.w) : 110, room - th - 8));
+    var ph = Math.max(40, Math.min(s.H >= 280 ? Math.min(180, col.w) : 110, room - th - 8));
     var block = ph + 8 + th, y = top + Math.max(0, Math.floor((room - block) / 3));
     var inner = panel({ x: col.x, y: y, w: col.w, h: ph });
     if (typeof sp.pic === "string") Viz.pic(s, inner, sp.pic);
     else Viz.draw(s, inner, null, picFrame(sp.pic), 1, sp.pic.mode);
-    para(text, col.x + 2, y + ph + 8, col.w - 4, INK);
+    para(text, col.x + 2, y + ph + 8, col.w - 4, INK, size);
     return [footKey(TXT.next, true), { id: "anywhere", r: { x: 0, y: 0, w: s.W, h: s.H }, skip: true }];
   }
 
@@ -382,6 +384,19 @@
       bits.push(TXT[c] + " " + n);
     });
     return bits.join("  ");
+  }
+  /* a key's drawn mark, 9 rows tall, centred on the key's face (the face is r.h - 2 rows, its rule under it) */
+  function mark(name, r, t) {
+    var cx = r.x + Math.floor(r.w / 2), cy = r.y + Math.floor((r.h - 2) / 2), i;
+    if (name === "play") for (i = 0; i < 5; i++) s.rect(cx - 2 + i, cy - 4 + i, 1, 9 - 2 * i, t);
+    if (name === "pause") { s.rect(cx - 4, cy - 4, 3, 9, t); s.rect(cx + 1, cy - 4, 3, 9, t); }
+    if (name === "step") { for (i = 0; i < 5; i++) s.rect(cx - 4 + i, cy - 4 + i, 1, 9 - 2 * i, t); s.rect(cx + 2, cy - 4, 2, 9, t); }
+    if (name === "replay") {
+      /* an open ring turning clockwise, its arrowhead at the top */
+      var ring = ["..###..", ".#...#.", "#.....#", "#......", "#......", "#.....#", ".#...#.", "..###.."];
+      ring.forEach(function (row, j) { for (var q = 0; q < row.length; q++) if (row.charAt(q) === "#") s.rect(cx - 4 + q, cy - 4 + j, 1, 1, t); });
+      s.rect(cx + 1, cy - 1, 5, 1, t); s.rect(cx + 2, cy, 3, 1, t); s.rect(cx + 3, cy + 1, 1, 1, t);
+    }
   }
   function drawPlay(sp) {
     var st = les.st, top = topPips(), col = s.column(), gap = s.bottomGap();
@@ -395,13 +410,20 @@
     if (cnt) { s.fitBox({ x: col.x, y: y + capH + 1, w: col.w, h: 13 }); s.center(cnt, col.x, col.w, y + capH + 1, DARK, 1); }
     var out = [{ id: "toggle", r: { x: col.x, y: top, w: col.w, h: vizH }, skip: true }];
     var last = st.i >= st.run.frames.length - 1;
-    var labels = [TXT.newData, TXT.stepOne, last ? TXT.again : st.playing ? TXT.pause : TXT.play, TXT.next];
-    var ids = ["new", "one", "toggle", "next"], kw = Math.floor((col.w - 3 * 4) / 4);
-    if (sp.algo === "race") { labels = [TXT.stepOne, last ? TXT.again : st.playing ? TXT.pause : TXT.play, TXT.next]; ids = ["one", "toggle", "next"]; kw = Math.floor((col.w - 2 * 4) / 3); }
-    labels.forEach(function (lb, i) {
-      var r = { x: col.x + i * (kw + 4), y: keysY, w: i === labels.length - 1 ? col.w - i * (kw + 4) : kw, h: 24 };
-      s.button(r, lb, { primary: ids[i] === "next" ? last : ids[i] === "toggle" && !last, focus: focused(ids[i]) });
-      out.push({ id: ids[i], r: r });
+    /* the transport: New and Next in words, step and play / pause / replay as drawn marks, as on a tape deck;
+       a word like "Replay" ran past a quarter of the smallest screen (owner, 2026-12-11) */
+    var toggle = last ? "replay" : st.playing ? "pause" : "play", race = sp.algo === "race";
+    var keys2 = race ? [{ id: "one", ic: "step" }, { id: "toggle", ic: toggle }, { id: "next", lb: TXT.next }]
+      : [{ id: "new", lb: TXT.newData }, { id: "one", ic: "step" }, { id: "toggle", ic: toggle }, { id: "next", lb: TXT.next }];
+    var icW = race ? Math.floor((col.w - 8) / 3) : 28, nWords = race ? 1 : 2, nIcons = 2;
+    var wordW = Math.floor((col.w - 4 * (keys2.length - 1) - nIcons * icW) / nWords), x = col.x;
+    keys2.forEach(function (k, i) {
+      var w = i === keys2.length - 1 ? col.x + col.w - x : k.ic ? icW : wordW, r = { x: x, y: keysY, w: w, h: 24 };
+      var st2 = { primary: k.id === "next" ? last : k.id === "toggle" && !last, focus: focused(k.id) };
+      if (k.ic) { s.button(r, "", st2); mark(k.ic, r, st2.primary ? PAPER : INK); }
+      else s.button(r, k.lb, st2);
+      out.push({ id: k.id, r: r });
+      x += w + 4;
     });
     return out;
   }
