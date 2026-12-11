@@ -385,7 +385,10 @@
     R.barrels.forEach(function (b) { drawFx(b.fx, layer, 150); });
     R.foes.forEach(function (f) { if (!f.dead) drawFx(f.fx, layer, 60); });
   }
+  var fresh = false;   /* set by update: a 120 Hz screen draws twice per step, and the second draw reuses the picture */
   function drawScene(g) {
+    if (!fresh) { g.sprite(S.sprite, 0, 0); drawHud(g); return; }
+    fresh = false;
     var cx = Math.round(camX), p = R.p;
     paintWorld(cx);
     S.begin(cx, 0);
@@ -459,12 +462,13 @@
 
   game.scene("play", {
     enter: function () {
-      newRun(); updateCam(0, true); pausing = false;
+      newRun(); updateCam(0, true); pausing = false; fresh = true;
       playing();
       game.ambience("wind", 0.3);
       R.state = "beam"; R.stateT = 0; R.bodyFx = fxAt("spawn/respawn-beam", R.p.x, R.p.y, { seed: 12 });
     },
     update: function (dt) {
+      fresh = true;
       if (game.pressed("start")) { pause(); return; }
       step(dt);
     },
