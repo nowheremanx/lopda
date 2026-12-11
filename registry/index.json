@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-10",
+  "generated": "2026-12-11",
   "apps": [
     {
       "spec": "lopda/1",
@@ -297,7 +297,7 @@
       ],
       "version": "1.3.0",
       "released": "2026-12-05",
-      "updated": "2026-12-09",
+      "updated": "2026-12-10",
       "description": "三层塔防修复停摆的时钟：主发条、齿轮传动、擒纵轮。守住十二格，让动力一路送到表盘。",
       "i18n": {
         "en": {
@@ -1201,6 +1201,28 @@
       "path": "apps/luck-compass/index.html",
       "sha256": "64f687931f756ada47df955b1070d293bd00841ca3ef5f5147a24a544307cf29",
       "bytes": 346388
+    },
+    {
+      "spec": "lopda/1",
+      "id": "ember-cave",
+      "name": "余烬洞",
+      "glyph": "烬",
+      "category": "game",
+      "buttons": true,
+      "version": "0.1.0",
+      "released": "2026-12-11",
+      "description": "一关横版闯关：挥剑、跳坑、炸桶、躲火。所有火光、刀光和烟都是实时算出来的粒子特效（pixelfx）。",
+      "i18n": {
+        "en": {
+          "name": "Embers",
+          "description": "One cave level: swing, jump, blow a barrel. Every flame is a live effect."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "path": "apps/ember-cave/index.html",
+      "sha256": "12e3030057ef27abe7c1ea084cba38533a781d457ae7fad003261bb620995485",
+      "bytes": 275946
     },
     {
       "spec": "lopda/1",

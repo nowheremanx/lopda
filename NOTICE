@@ -18,6 +18,8 @@ Third-party parts keep their own licenses:
   runtime/vendor/fzstd/    fzstd 0.1.1, Zstandard decoder, MIT, Arjun Barrett — see its LICENSE
   registry/apps/luck-compass/src/almanac.js  lunar-javascript 宜忌 table, MIT, 6tail
                            — see src/LICENSE-lunar-javascript
+  registry/apps/ember-cave/src/pixelfx.js  pixelfx 0.3.1 (the parts the level uses), MIT, Patch and
+                           Hugo Duprez, with parts adapted from Hollow Crown (MIT) — see src/LICENSE-pixelfx
   runtime/vendor/ecdict/   English-Chinese dictionary (abridged ECDICT), MIT, Linwei (skywind3000)
                            — see its LICENSE; English senses largely from WordNet 3.0,
                            Copyright 2006 by Princeton University — see LICENSE-WordNet

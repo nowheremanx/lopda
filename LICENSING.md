@@ -80,6 +80,10 @@ See `CONTRIBUTING.md`.
   License; the 宜忌 table and lookup data are ported into
   `registry/apps/luck-compass/src/almanac.js` (see its
   `src/LICENSE-lunar-javascript`).
+- Particle effects: pixelfx 0.3.1 by Patch and Hugo Duprez, MIT License (parts adapted from Hollow Crown by
+  rehan-remade, MIT License). `registry/apps/ember-cave/src/pixelfx.js` holds the core and the 19 effects that level
+  uses, built into one ES2015 script by `src/build-pixelfx.mjs` (colour literals only re-spelled, values unchanged); licence
+  text in `registry/apps/ember-cave/src/LICENSE-pixelfx`. pixelfx's own Patch Pixel font is not MIT and is not included.
 - English-Chinese dictionary: `runtime/vendor/ecdict/` is an abridged ECDICT by
   skywind3000 (Linwei), MIT License, converted to StarDict by `tools/gen-ecdict.mjs`;
   licence files `runtime/vendor/ecdict/LICENSE` and `LICENSE-WordNet`. Review of the fields
