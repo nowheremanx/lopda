@@ -1,7 +1,7 @@
 // 算法看得见 / Seeing Algorithms (registry/apps/algo-see) in Chromium: the title, the path, whole lessons played with
 // real taps (cards, the running animation, "try it" answered right, a quiz, the finish card and the save), and every
 // step of every lesson at the smallest stage and the owner's phone in both languages with no error and every key on
-// the screen. Needs Playwright:
+// the screen; one lesson of each new kind from units 3-7 is played by taps too. Needs Playwright:
 //   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-algo-see.test.mjs
 // SHOTS=<dir> saves a screenshot of every step.
 import { test, before, after } from "node:test";
@@ -148,8 +148,26 @@ for (const lang of ["zh", "en"]) {
     assert.deepEqual(errors, []);
   });
 
+  /* units 3-7 by taps: a list (tap a node), a stack (yes / no), a hash table (tap a bucket), breadth-first search
+     (tap a place), getting dressed (yes / no over pictures) and greedy change (tap a coin) */
+  test(`algo-see (${lang}): one lesson of each new kind played by taps`, { skip, timeout: 600000 }, async (t) => {
+    const { frame, errors } = await open(t, lang, { w: 331, h: 359 });
+    const ids = await frame.evaluate(() => COURSE.LESSONS.map((l) => l.id));
+    for (const id of ["list", "stack", "hash", "bfs", "topo", "greedy"]) {
+      const n = ids.indexOf(id);
+      assert.ok(n > 0, id);
+      await frame.evaluate((n) => window.__algo.open(n, 0), n);
+      await playLesson(frame, n);
+      assert.equal(await frame.evaluate(() => window.__algo.view()), "done", id);
+      const d = await frame.evaluate(() => window.__algo.data());
+      assert.equal(d.right[id][0], d.right[id][1], `${id}: every answer was right`);
+      await tap(frame, "next");
+    }
+    assert.deepEqual(errors, []);
+  });
+
   for (const size of [{ w: 331, h: 359 }, { w: 346, h: 650 }]) {
-    test(`algo-see (${lang} ${size.w}x${size.h}): every step of every lesson draws with its keys on the screen`, { skip, timeout: 180000 }, async (t) => {
+    test(`algo-see (${lang} ${size.w}x${size.h}): every step of every lesson draws with its keys on the screen`, { skip, timeout: 600000 }, async (t) => {
       const { frame, errors } = await open(t, lang, size);
       const lessons = await frame.evaluate(() => COURSE.LESSONS.map((l) => l.steps.map((s) => s.t)));
       for (let n = 0; n < lessons.length; n++) for (let k = 0; k < lessons[n].length; k++) {

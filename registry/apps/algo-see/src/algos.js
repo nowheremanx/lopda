@@ -317,6 +317,9 @@ var Algos = (function () {
     return a;
   }
 
+  /* units 3-7 add their builders here (src/algos2.js): name -> function (spec, rand) -> {frames, vals} */
+  var EXTRA = {};
+
   /* one run for a lesson step: {frames, vals}. spec.algo names the builder; spec.vals pins the numbers (a card's
      picture, a test); otherwise rand picks them */
   function run(spec, rand) {
@@ -347,10 +350,11 @@ var Algos = (function () {
       case "quick": vals = vals || shuffled(R, n, 1, 20); return { frames: quick(vals), vals: vals };
       case "race": return { frames: race(), vals: [] };
     }
+    if (EXTRA[spec.algo]) return EXTRA[spec.algo](spec, R);
     throw new Error("no algorithm " + spec.algo);
   }
 
   return { run: run, steps: steps, RACE: RACE, findMax: findMax, index: index, insertAt: insertAt, linear: linear,
     binary: binary, bubble: bubble, selection: selection, insertion: insertion, merge: merge, quick: quick,
-    distinct: distinct, shuffled: shuffled };
+    distinct: distinct, shuffled: shuffled, EXTRA: EXTRA };
 })();
