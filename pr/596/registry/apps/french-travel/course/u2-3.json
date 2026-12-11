@@ -1,0 +1,162 @@
+{
+  "id": "u2-3",
+  "unit": 2,
+  "title": {
+    "zh": "退房、寄存行李",
+    "en": "Checking out"
+  },
+  "scene": "reception",
+  "cast": {
+    "desk": {
+      "zh": "前台",
+      "en": "Réceptionniste"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "fr": "Je pars. Voici la clé.",
+      "zh": "我要走了。这是钥匙。",
+      "en": "I'm leaving. Here's the key.",
+      "act": "key"
+    },
+    {
+      "who": "desk",
+      "fr": "Merci. Il y a la taxe de séjour à payer.",
+      "zh": "谢谢。还要交城市税。",
+      "en": "Thanks. There's the city tax to pay."
+    },
+    {
+      "who": "you",
+      "fr": "C'est combien ?",
+      "zh": "多少钱？",
+      "en": "How much is it?"
+    },
+    {
+      "who": "desk",
+      "fr": "Le montant est sur la facture.",
+      "zh": "金额在账单上。",
+      "en": "The amount is on the bill."
+    },
+    {
+      "who": "you",
+      "fr": "Je peux laisser mes bagages ?",
+      "zh": "能寄存行李吗？",
+      "en": "Can I leave my luggage?",
+      "gap": [
+        "bagages"
+      ],
+      "wrong": [
+        {
+          "fr": "Je peux laisser mes enfants ici ?",
+          "zh": "我能把孩子留在这儿吗？",
+          "en": "Can I leave my children here?",
+          "oops": {
+            "who": "desk",
+            "fr": "Vos enfants ? Ici, ce n'est pas une crèche !",
+            "zh": "您的孩子？这儿不是托儿所！",
+            "en": "Your children? This isn't a nursery!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "desk",
+      "fr": "Oui. Jusqu'à quelle heure ?",
+      "zh": "可以。存到几点？",
+      "en": "Yes. Until what time?"
+    },
+    {
+      "who": "you",
+      "fr": "Jusqu'à quinze heures.",
+      "zh": "到下午三点。",
+      "en": "Until three p.m."
+    },
+    {
+      "who": "desk",
+      "fr": "Pas de problème. Bonne journée !",
+      "zh": "没问题。祝您愉快！",
+      "en": "No problem. Have a nice day!"
+    }
+  ],
+  "phrases": [
+    {
+      "fr": "Je pars. Voici la clé.",
+      "zh": "我要走了。这是钥匙。",
+      "en": "I'm leaving. Here's the key.",
+      "line": 0
+    },
+    {
+      "fr": "Merci. Il y a la taxe de séjour à payer.",
+      "zh": "谢谢。还要交城市税。",
+      "en": "Thanks. There's the city tax to pay.",
+      "line": 1
+    },
+    {
+      "fr": "Je peux laisser mes bagages ?",
+      "zh": "能寄存行李吗？",
+      "en": "Can I leave my luggage?",
+      "line": 4
+    },
+    {
+      "fr": "Jusqu'à quinze heures.",
+      "zh": "到下午三点。",
+      "en": "Until three p.m.",
+      "line": 6
+    }
+  ],
+  "teach": [
+    {
+      "fr": "je pars",
+      "zh": "我走了",
+      "en": "I'm leaving"
+    },
+    {
+      "fr": "la facture",
+      "zh": "账单",
+      "en": "bill"
+    },
+    {
+      "fr": "laisser",
+      "zh": "留下",
+      "en": "to leave"
+    },
+    {
+      "fr": "jusqu'à",
+      "zh": "直到",
+      "en": "until"
+    },
+    {
+      "fr": "quinze heures",
+      "zh": "下午三点",
+      "en": "three p.m."
+    }
+  ],
+  "tip": {
+    "zh": "法国用 24 小时制说时间：quinze heures 就是下午三点。巴黎的酒店按人按晚收城市税（taxe de séjour），通常退房时付。",
+    "en": "France tells the time on the 24-hour clock: quinze heures is three p.m. Paris hotels charge the city tax (taxe de séjour) per person per night, usually paid at check-out.",
+    "src": "https://www.service-public.gouv.fr/particuliers/actualites/A17929?lang=fr"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 0
+    },
+    {
+      "type": "english",
+      "line": 4
+    },
+    {
+      "type": "fill",
+      "line": 4
+    },
+    {
+      "type": "order",
+      "line": 6
+    },
+    {
+      "type": "listen",
+      "word": "facture"
+    }
+  ]
+}
