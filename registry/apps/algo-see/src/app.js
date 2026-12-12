@@ -36,7 +36,7 @@
   var view = "title";             /* title | path | lesson | done | help */
   var helpFrom = "title";
   var targets = [], cur = -1, keys = false, mayTap = LoLearn.ui.guard(0);
-  var pathM = { scroll: 0, center: true, blink: true };
+  var pathM = { scroll: 0, center: true, blink: true, lockUntil: 0, lockNote: "" };
   var les = null;                 /* the open lesson: {n, step, right, asked, st: state of the current step} */
   var timer = null, flick = LoLearn.ui.fling(), drag = null;
   var helpScroll = 0, helpMax = 0;
@@ -44,13 +44,28 @@
   function today() { return LoLearn.srs.dayKey(new Date()); }
   function save() {
     if (!loaded || typeof PAD === "undefined" || !PAD.save) return;
-    PAD.save(KEY, { v: 1, prog: data.prog, at: data.at, right: data.right });
+    PAD.save(KEY, { v: 1, prog: data.prog, at: data.at, right: data.right, last: data.last || "" });
   }
   function doneIds() { return data.prog.les || []; }
   function nextLesson() {
     var d = doneIds();
     for (var i = 0; i < LESSONS.length; i++) if (d.indexOf(LESSONS[i].id) < 0) return i;
     return -1;
+  }
+  /* A lesson opens once the one before it in its unit is done; every unit's first lesson is open from the start,
+     so a learner can go straight to the part they want (owner, 2026-12-12). */
+  function reachable(n) {
+    var d = doneIds();
+    return d.indexOf(LESSONS[n].id) >= 0 || n === 0 || LESSONS[n - 1].unit !== LESSONS[n].unit || d.indexOf(LESSONS[n - 1].id) >= 0;
+  }
+  /* where to go on: the lesson last opened if it is not done, else the one after it, else the first one not done.
+     So a learner who jumps ahead carries on from there, not from where the straight run stopped. */
+  function nowLesson() {
+    var d = doneIds(), j = -1, i;
+    for (i = 0; i < LESSONS.length; i++) if (LESSONS[i].id === data.last) j = i;
+    if (j >= 0 && d.indexOf(LESSONS[j].id) < 0) return j;
+    if (j >= 0 && j + 1 < LESSONS.length && d.indexOf(LESSONS[j + 1].id) < 0) return j + 1;
+    return nextLesson();
   }
 
   /* ---- leaving: the runtime's ◂ is this app's back key everywhere but the title ---- */
@@ -96,15 +111,14 @@
     draw();
   }
   function pathModel() {
-    var d = doneIds(), nx = nextLesson(), units = UNITS.map(function (u) { return { name: tx(u), lessons: [] }; });
+    var d = doneIds(), nx = nowLesson(), units = UNITS.map(function (u) { return { name: tx(u), lessons: [] }; });
     LESSONS.forEach(function (l, n) {
-      var first = !units[l.unit].lessons.length;
-      /* every unit's first lesson is open from the start, so a learner can go straight to the part they want
-         (owner, 2026-12-12); any stone opens on a tap, a locked one only looks further on */
       units[l.unit].lessons.push({ n: n, label: String(n + 1), title: tx(l),
-        state: n === nx ? "now" : d.indexOf(l.id) >= 0 ? "done" : first ? "open" : "lock" });
+        state: n === nx ? "now" : d.indexOf(l.id) >= 0 ? "done" : reachable(n) ? "open" : "lock" });
     });
-    return { tabs: [], review: { n: 0, label: "" }, foot: fmt(TXT.pathFoot, { d: d.length, n: LESSONS.length }), units: units,
+    /* a tap on a locked stone names the lesson to finish first, in the foot, for a moment */
+    var foot = Date.now() < pathM.lockUntil ? pathM.lockNote : fmt(TXT.pathFoot, { d: d.length, n: LESSONS.length });
+    return { tabs: [], review: { n: 0, label: "" }, foot: foot, units: units,
       step: 34 + 2 * 10 + 4 };
   }
   function drawPath() {
@@ -149,6 +163,7 @@
     stopTimer();
     var l = LESSONS[n];
     var at = data.at[l.id];
+    data.last = l.id;
     les = { n: n, step: isFinite(at) && at > 0 && at < l.steps.length ? at : 0, right: 0, asked: 0 };
     view = "lesson";
     document.body.className = "learn";
@@ -162,8 +177,8 @@
     les.st = { t: sp.t };
     if (sp.t === "play") {
       les.st.run = Algos.run(sp);
-      les.st.i = 0; les.st.prev = null; les.st.t0 = 0; les.st.playing = true; les.st.next = Date.now() + STEP_MS;
-      startTicks();
+      /* it waits on its first frame and says what the run will show; play starts it (owner, 2026-12-12) */
+      les.st.i = 0; les.st.prev = null; les.st.t0 = 0; les.st.playing = false; les.st.fresh = true; les.st.next = 0;
     } else if (sp.t === "try") {
       newTry(sp);
     } else if (sp.t === "quiz") {
@@ -291,7 +306,11 @@
     targets = out || [];
     if (keys && cur < 0) cur = firstKey();
   }
-  function firstKey() { for (var i = 0; i < targets.length; i++) if (!targets[i].skip) return i; return -1; }
+  function firstKey() {
+    for (var i = 0; i < targets.length; i++) if (targets[i].prime) return i;
+    for (i = 0; i < targets.length; i++) if (!targets[i].skip) return i;
+    return -1;
+  }
   function focused(id) { return keys && cur >= 0 && targets[cur] && targets[cur].id === id; }
 
   /* a paragraph in the phone's font: lines no wider than w, typed at BODY rows */
@@ -412,13 +431,17 @@
   }
   function drawPlay(sp) {
     var st = les.st, top = topPips(), col = s.column(), gap = s.bottomGap();
-    var f = st.run.frames[st.i], cap = WORDS.say(f.say[0], f.say[1], LANG);
-    var capH = 2 * LH, cnt = counters(sp, f), cntH = cnt ? 15 : 0;
+    var f = st.run.frames[st.i], cap = st.fresh ? tx(sp) : WORDS.say(f.say[0], f.say[1], LANG);
+    /* the caption keeps two lines; what the run will show may take three, or a smaller size. The play key is the
+       filled one meanwhile, so the words need not say to press it. */
+    var capSize = BODY, capLines = Math.max(2, s.fineWrap(cap, col.w - 4, capSize).length);
+    while (capLines > 3 && capSize > BODY - 2) { capSize--; capLines = Math.max(2, s.fineWrap(cap, col.w - 4, capSize).length); }
+    var capH = capLines * (capSize + 2), cnt = counters(sp, f), cntH = cnt ? 15 : 0;
     var keysY = s.H - gap - 24, vizH = keysY - 6 - cntH - capH - 6 - top;
     var inner = panel({ x: col.x, y: top, w: col.w, h: vizH });
     Viz.draw(s, inner, st.prev, f, slideT(st), sp.mode);
     var y = top + vizH + 5;
-    para(cap, col.x + 2, y, col.w - 4, INK);
+    para(cap, col.x + 2, y, col.w - 4, INK, capSize);
     if (cnt) { s.fitBox({ x: col.x, y: y + capH + 1, w: col.w, h: 13 }); s.center(cnt, col.x, col.w, y + capH + 1, DARK, 1); }
     var out = [{ id: "toggle", r: { x: col.x, y: top, w: col.w, h: vizH }, skip: true }];
     var last = st.i >= st.run.frames.length - 1;
@@ -434,7 +457,7 @@
       var st2 = { primary: k.id === "next" ? last : k.id === "toggle" && !last, focus: focused(k.id) };
       if (k.ic) { s.button(r, "", st2); mark(k.ic, r, st2.primary ? PAPER : INK); }
       else s.button(r, k.lb, st2);
-      out.push({ id: k.id, r: r });
+      out.push({ id: k.id, r: r, prime: k.id === "toggle" });
       x += w + 4;
     });
     return out;
@@ -442,7 +465,16 @@
   function playPress(id) {
     var st = les.st, last = st.i >= st.run.frames.length - 1;
     if (id === "next") { nextStep(); return; }
-    if (id === "new") { st.run = Algos.run(stepSpec()); st.i = 0; st.prev = null; st.playing = true; st.next = Date.now() + 500; sfx("tap"); startTicks(); return; }
+    if (id === "new") { st.fresh = false; st.run = Algos.run(stepSpec()); st.i = 0; st.prev = null; st.playing = true; st.next = Date.now() + 500; sfx("tap"); startTicks(); return; }
+    if (st.fresh && id === "toggle") {
+      /* the first play shows the first frame's own words for a whole step before the run moves on */
+      st.fresh = false; st.playing = true; st.next = Date.now() + STEP_MS;
+      sfx("tap");
+      startTicks();
+      draw();
+      return;
+    }
+    st.fresh = false;
     if (id === "one") {
       st.playing = false;
       if (!last) { advance(st); sfx("move"); startTicks(); }
@@ -621,7 +653,7 @@
 
   /* ================= the finish card ================= */
   function drawDone() {
-    var l = LESSONS[les.n], nx = nextLesson(), lg = data.prog.log || [];
+    var l = LESSONS[les.n], nx = nowLesson(), lg = data.prog.log || [];
     var labels = [], t = today();
     for (var i = 6; i >= 0; i--) {
       var d = LoLearn.srs.addDays(t, -i);
@@ -639,15 +671,15 @@
   /* ================= help (the runtime's ⋯ menu) ================= */
   var HELP = {
     zh: ["怎么学", "每课几步：先看图，再看算法真的跑一遍，然后你来预测它下一步做什么，最后想一想、看伪代码和小结。",
-      "动画", "点画面或三角形的播放键开始和暂停，三角加一竖的键一次走一步，「换数」换一组新的数再跑。放完以后，播放键变成带箭头的圆圈，点它重播。",
-      "选课", "每个单元的第一课一开始就打开着，想学哪部分可以直接点进去。",
+      "动画", "每段动画先停在开头，说清楚它要演示什么。点画面或三角形的播放键开始和暂停，三角加一竖的键一次走一步，「换数」换一组新的数再跑。放完以后，播放键变成带箭头的圆圈，点它重播。",
+      "选课", "每个单元的第一课一开始就打开着，想学哪部分可以直接点进去。学完一课，下一课就打开了。",
       "你来试", "算法跑到要做决定的地方会停下来问你：点答案，或者点一格。每次的数都不一样。",
       "离开", "随时可以离开，下次从同一步接着学。",
       "内容来源", "文字为本 app 原创。课程顺序和讲法参考两本开放教材：Pat Morin《Open Data Structures》(CC BY 2.5) 和 Jeff Erickson《Algorithms》(CC BY 4.0)。",
       "许可", "MIT 许可。"],
     en: ["How it works", "Each lesson has a few steps: a picture, the algorithm running for real, then you predict its next move, a question, the pseudocode and a recap.",
-      "Watching", "Tap the picture or the triangle key to play and pause, the triangle with a bar to go one step, and New for fresh numbers. When the run ends, the play key turns into a ring with an arrow: tap it to watch again.",
-      "Choosing", "The first lesson of every unit is open from the start, so you can go straight to the part you want.",
+      "Watching", "Each animation waits at its start and says what it will show. Tap the picture or the triangle key to play and pause, the triangle with a bar to go one step, and New for fresh numbers. When the run ends, the play key turns into a ring with an arrow: tap it to watch again.",
+      "Choosing", "The first lesson of every unit is open from the start, so you can go straight to the part you want. Finishing a lesson opens the next one.",
       "Trying", "Where the algorithm has a choice to make it stops and asks you: tap an answer, or tap a box. The numbers are new every time.",
       "Leaving", "Leave whenever you like; next time you start at the same step.",
       "Sources", "The words are written for this app. The order of topics and the way they are explained follow two open textbooks: Pat Morin, Open Data Structures (CC BY 2.5), and Jeff Erickson, Algorithms (CC BY 4.0).",
@@ -687,7 +719,14 @@
     if (!id) return;
     if (view === "path") {
       if (id === "back") { back(); return; }
-      if (/^n\d+$/.test(id)) { sfx("tap"); openLesson(Number(id.slice(1))); }
+      if (/^n\d+$/.test(id)) {
+        var n = Number(id.slice(1));
+        if (reachable(n)) { sfx("tap"); openLesson(n); return; }
+        sfx("err");
+        pathM.lockNote = fmt(TXT.locked, { t: n });
+        pathM.lockUntil = Date.now() + 2500;
+        draw();
+      }
       return;
     }
     if (view === "help") { if (id === "back") back(); return; }
@@ -762,6 +801,7 @@
       data.prog = LoLearn.progress.readProgress(saved.prog);
       if (saved.at && typeof saved.at === "object") for (var k in saved.at) if (isFinite(saved.at[k])) data.at[k] = Math.floor(saved.at[k]);
       if (saved.right && typeof saved.right === "object") data.right = saved.right;
+      if (typeof saved.last === "string") data.last = saved.last;
     }
     loaded = true;
     showTitle();
@@ -773,6 +813,7 @@
   /* a read-only window for the tests */
   window.__algo = {
     view: function () { return view; },
+    path: function () { return pathModel(); },
     titleBox: function () { return titleMenu ? titleMenu.box(0) : null; },
     lesson: function () { return les ? { n: les.n, step: les.step, t: les.st && les.st.t, phase: les.st && les.st.phase, i: les.st && les.st.i } : null; },
     targets: function () { return targets.map(function (t) { return { id: t.id, r: t.r }; }); },

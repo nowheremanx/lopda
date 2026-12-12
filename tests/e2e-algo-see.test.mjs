@@ -88,9 +88,12 @@ async function playLesson(frame, n) {
     const st = await state(frame);
     assert.equal(st.step, k, `lesson ${n} is on step ${k}`);
     if (steps[k] === "play") {
+      await sleep(700);
+      assert.equal((await state(frame)).i, 0, "the animation waits on its first frame, saying what it will show");
+      await tap(frame, "toggle");
       await sleep(1300);
       const moved = await state(frame);
-      assert.ok(moved.i > 0, "the animation plays by itself");
+      assert.ok(moved.i > 0, "play starts it, and it runs by itself");
       await tap(frame, "toggle");
       const paused = (await state(frame)).i;
       await sleep(1200);
@@ -121,6 +124,9 @@ for (const lang of ["zh", "en"]) {
     const box = await frame.evaluate(() => window.__algo.titleBox());
     await frame.locator("canvas.lotitle").click({ position: { x: box.x + box.w / 2, y: box.y + box.h / 2 } });
     await frame.waitForFunction(() => window.__algo.view() === "path");
+    /* a locked stone does not open; each unit's first one does */
+    await tap(frame, "n1");
+    assert.equal(await frame.evaluate(() => window.__algo.view()), "path", "lesson 2 waits for lesson 1");
     await tap(frame, "n0");
     assert.equal(await frame.evaluate(() => window.__algo.view()), "lesson");
     await playLesson(frame, 0);
@@ -133,6 +139,9 @@ for (const lang of ["zh", "en"]) {
     await sleep(300);
     const saved = await p.evaluate(() => JSON.parse(localStorage.getItem("lopda-dev:algo-see") || "{}")["algo-see-state"]);
     assert.deepEqual(saved.prog.les, ["algo"], "the save holds the lesson");
+    const now = (path) => path.units.flatMap((u) => u.lessons).find((l) => l.state === "now").n;
+    const states = (path) => path.units.flatMap((u) => u.lessons).map((l) => l.state);
+    assert.equal(now(await frame.evaluate(() => window.__algo.path())), 1, "finishing lesson 1 opens lesson 2");
 
     /* a sort with two-way answers, and merge sort's taps on boxes */
     for (const n of [5, 8]) {
@@ -140,6 +149,12 @@ for (const lang of ["zh", "en"]) {
       await playLesson(frame, n);
       await tap(frame, "next");
     }
+    /* after jumping ahead, the path carries on from the lesson after the one just finished */
+    const path = await frame.evaluate(() => window.__algo.path());
+    assert.equal(now(path), 9, "the lesson after merge sort comes next");
+    assert.equal(states(path)[1], "open", "lesson 2 is still open");
+    assert.equal(states(path)[6], "open", "the lesson after bubble sort is open");
+    assert.equal(states(path)[7], "lock", "insertion sort still waits for selection sort");
     /* leaving a lesson midway keeps its step */
     await frame.evaluate(() => window.__algo.open(4, 0));
     await tap(frame, "next");
