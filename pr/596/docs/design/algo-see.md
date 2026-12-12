@@ -111,8 +111,16 @@ read, the Replay word ran past its key, and the home icon read badly. What chang
 - A long recap does the same: the cost line drops to 18 rows, then the words shrink, and the heading drops
   "Recap" when the lesson's name is long.
 - Every unit's first lesson is open from the start (owner, 2026-12-12), drawn with a paper face like the current
-  lesson, so a learner can go straight to the part they want. Done lessons keep the ink face. Any stone still opens on
-  a tap.
+  lesson, so a learner can go straight to the part they want. Done lessons keep the ink face.
+- Inside a unit the lessons open one by one: a lesson opens once the one before it is done (owner, 2026-12-12, who
+  could open every stone). A tap on a locked stone opens nothing; the foot says which lesson to finish first. The
+  current stone is the lesson last opened if it is not done, else the one after it, so a learner who jumps to a later
+  unit carries on from there. The save keeps that lesson's id as `last` (an added field; older saves read as before).
+- Each animation waits on its first frame and says in two or three lines what the run will show; the filled play key
+  starts it (owner, 2026-12-12: the list and hash animations ran before anyone knew what they were doing). The play step
+  carries those words as its own `zh` / `en`.
+- The Big O quiz asks which takes the fewest steps, not which is fastest, which read as "grows fastest". The graph
+  quiz asks how many times one road is written down, not how many names the lists hold.
 
 ## What must not change
 

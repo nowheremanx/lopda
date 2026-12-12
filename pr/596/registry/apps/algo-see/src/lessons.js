@@ -3,7 +3,9 @@
    A step is one screen:
      {t: "card", pic, zh, en}          a picture and a few lines. pic is a still picture by name (src/viz.js pic) or
                                        {algo, vals, mode, at} to draw one frame of a run (at: an index, or "last")
-     {t: "play", algo, mode, n, c}     the algorithm runs on fresh numbers: play, pause, step, new numbers.
+     {t: "play", zh, en, algo, mode, n, c}  the algorithm runs on fresh numbers: play, pause, step, new numbers.
+                                       zh/en say what the run will show; it waits on its first frame until play
+                                       (owner, 2026-12-12: the learner sees what an animation does before it starts)
                                        c lists the counters shown: "cmp", "swaps", "moves", "looks"
      {t: "try", algo, mode, n, ask}    the learner answers what the algorithm does next, ask questions in a run
      {t: "quiz", zh, en, opts, ans, why}  one question, opts [[zh, en]...], ans the right index, why [zh, en]
@@ -32,7 +34,7 @@ var COURSE = (function () {
       { t: "card", pic: { algo: "findMax", vals: [7, 3, 12, 5, 9, 15, 2, 8], mode: "boxes", at: 5 },
         zh: "先记住第一个；往后每看一个，比记住的大，就改记它。看完时，记住的就是最大的。",
         en: "Hold the first. For each next one, if it is bigger, hold it instead. At the end you are holding the largest." },
-      { t: "play", algo: "findMax", mode: "boxes", n: 8, c: ["cmp"] },
+      { t: "play", zh: "找出最大的数：从左往右一个个比，手里一直记着目前最大的那个。", en: "Find the biggest number: go left to right, always holding the biggest so far.", algo: "findMax", mode: "boxes", n: 8, c: ["cmp"] },
       { t: "try", algo: "findMax", mode: "boxes", n: 6, ask: 5,
         zh: "你来当电脑：每看一个新数，它比记住的大吗？", en: "You are the computer: is each new number bigger than the one you hold?" },
       { t: "quiz", zh: "8 个数找最大的，一共要比较几次？", en: "To find the largest of 8 numbers, how many comparisons?",
@@ -51,7 +53,7 @@ var COURSE = (function () {
       { t: "card", pic: "growth",
         zh: "n 是数据的个数。O(1) 不管 n 多大，步数都一样；O(n) 跟着 n 涨；O(n²) 涨得飞快。",
         en: "n is how many items there are. O(1) takes the same steps however big n is, O(n) grows with n, O(n²) grows very fast." },
-      { t: "play", algo: "race", c: [] },
+      { t: "play", zh: "n 一点点变大，看每种大O 要走多少步：有的几乎不动，有的一下子冲上去。", en: "n grows bit by bit. Watch each Big O's steps: some barely move, some shoot up.", algo: "race", c: [] },
       { t: "card", pic: "growth",
         zh: "只看大趋势，常数和小项都不算：3n + 5 也记作 O(n)。",
         en: "Only the trend counts; constants and small terms drop out. 3n + 5 is still O(n)." },
@@ -78,7 +80,7 @@ var COURSE = (function () {
       { t: "card", pic: { algo: "insertAt", vals: [4, 9, 2, 15, 7, 11, 3], p: 2, x: 25, mode: "boxes", at: 0 },
         zh: "可是在中间插一个数，后面每一个都得往右挪一格，才能空出位置。",
         en: "But to insert in the middle, every box after it has to move one place right to make room." },
-      { t: "play", algo: "insertAt", mode: "boxes", n: 8, c: ["moves"] },
+      { t: "play", zh: "把一个数插进数组中间：它后面的数都要往后挪一格。数一数挪了几次。", en: "Insert a number in the middle of an array: everything after it shifts one box along. Count the moves.", algo: "insertAt", mode: "boxes", n: 8, c: ["moves"] },
       { t: "quiz", zh: "8 个数的数组，在最前面插入一个数，要挪几个？", en: "An array holds 8 numbers. To insert at the front, how many must move?",
         opts: [["8 个", "8"], ["1 个", "1"], ["0 个", "0"], ["4 个", "4"]], ans: 0,
         why: ["全部往右挪一格。插入最坏要挪 n 个：O(n)。", "All of them move one place. At worst an insert moves n: O(n)."] },
@@ -92,7 +94,7 @@ var COURSE = (function () {
       { t: "card", pic: { algo: "linear", vals: [6, 14, 3, 9, 17, 1, 11, 5], x: 11, mode: "boxes", at: 3 },
         zh: "数没有排过序，要找一个数，就只能从头一个个看，直到找到为止。",
         en: "When the numbers are not sorted, the only way is to look from the start, one by one, until you find it." },
-      { t: "play", algo: "linear", mode: "boxes", n: 8, c: ["looks"] },
+      { t: "play", zh: "在没排好序的数里找一个数：只能从头一个个看，直到找到。", en: "Find a number in an unsorted row: look from the start, one by one, until it turns up.", algo: "linear", mode: "boxes", n: 8, c: ["looks"] },
       { t: "card", pic: { algo: "linear", vals: [6, 14, 3, 9, 17, 1, 11, 5], x: 5, mode: "boxes", at: "last" },
         zh: "运气好，第一格就是；运气不好，要看完全部。最坏看 n 次，所以是 O(n)。",
         en: "With luck it is in the first box; without, you look at every one. At worst n looks: O(n)." },
@@ -115,7 +117,7 @@ var COURSE = (function () {
       { t: "card", pic: { algo: "binary", vals: [2, 5, 8, 12, 16, 21, 25, 29], x: 21, mode: "boxes", at: 2 },
         zh: "二分查找就是这样。但有个前提：数必须已经排好序。",
         en: "Binary search does just that. But there is a catch: the numbers must already be sorted." },
-      { t: "play", algo: "binary", mode: "boxes", n: 8, c: ["looks"] },
+      { t: "play", zh: "在排好序的数里找一个数：每次看中间那个，一下去掉一半。", en: "Find a number in a sorted row: look at the middle each time and drop half.", algo: "binary", mode: "boxes", n: 8, c: ["looks"] },
       { t: "try", algo: "binary", mode: "boxes", n: 8, ask: 5,
         zh: "中间那格：(lo + hi) ÷ 2，有小数就去掉。", en: "The middle box: (lo + hi) / 2, dropping any fraction." },
       { t: "card", pic: "book",
@@ -140,7 +142,7 @@ var COURSE = (function () {
       { t: "card", pic: { algo: "bubble", vals: [9, 4, 14, 2, 11, 6, 17, 7], mode: "bars", after: "bub.pass" },
         zh: "一轮下来，最大的数像气泡一样浮到最右边。再来一轮，第二大的也到位了。",
         en: "After one pass the largest has bubbled up to the right end. One more pass, and the second largest is in place too." },
-      { t: "play", algo: "bubble", mode: "bars", n: 8, c: ["cmp", "swaps"] },
+      { t: "play", zh: "冒泡排序：相邻两个比，大的往后换。每一轮把最大的推到最后。", en: "Bubble sort: compare neighbours and swap the bigger one back. Each pass pushes the biggest to the end.", algo: "bubble", mode: "bars", n: 8, c: ["cmp", "swaps"] },
       { t: "try", algo: "bubble", mode: "bars", n: 7, ask: 6,
         zh: "左边比右边大，才交换。", en: "Swap only when the left one is bigger." },
       { t: "quiz", zh: "8 个数，冒泡排序最多要几轮？", en: "With 8 numbers, how many passes can bubble sort need?",
@@ -156,7 +158,7 @@ var COURSE = (function () {
       { t: "card", pic: { algo: "selection", vals: [9, 4, 14, 2, 11, 6, 17, 7], mode: "bars", at: 1 },
         zh: "选择排序：每轮把剩下的数看一遍，挑出最小的，换到前面。",
         en: "Selection sort: each pass looks over what is left, picks the smallest, and swaps it to the front." },
-      { t: "play", algo: "selection", mode: "bars", n: 8, c: ["cmp", "swaps"] },
+      { t: "play", zh: "选择排序：每一轮找出剩下的数里最小的，换到前面。", en: "Selection sort: each pass finds the smallest of the rest and swaps it to the front.", algo: "selection", mode: "bars", n: 8, c: ["cmp", "swaps"] },
       { t: "try", algo: "selection", mode: "bars", n: 7, ask: 5,
         zh: "只看框里的数。", en: "Only the bars in the bracket count." },
       { t: "card", pic: { algo: "selection", vals: [9, 4, 14, 2, 11, 6, 17, 7], mode: "bars", after: "sel.swap" },
@@ -175,7 +177,7 @@ var COURSE = (function () {
       { t: "card", pic: "hand",
         zh: "像打牌时理牌：手里的牌已经排好，摸到一张新牌，就插到合适的位置。",
         en: "Like sorting a hand of cards: the cards you hold are in order, and each new card slides into its place." },
-      { t: "play", algo: "insertion", mode: "bars", n: 8, c: ["cmp", "moves"] },
+      { t: "play", zh: "插入排序：像理牌，每次拿起一个数，往左插到合适的位置。", en: "Insertion sort: like sorting cards, take one number at a time and slide it left into place.", algo: "insertion", mode: "bars", n: 8, c: ["cmp", "moves"] },
       { t: "try", algo: "insertion", mode: "bars", n: 7, ask: 5,
         zh: "它会越过左边所有比它大的数。", en: "It slides past every bigger bar on its left." },
       { t: "card", pic: { algo: "insertion", vals: [2, 4, 6, 9, 7, 11, 14, 17], mode: "bars", at: 4 },
@@ -197,7 +199,7 @@ var COURSE = (function () {
       { t: "card", pic: { algo: "merge", vals: [9, 4, 14, 2, 11, 6, 17, 7], mode: "boxes", after: "ms.take", nth: 12 },
         zh: "合并两组排好的数很容易：只比两组排头，小的先放下去。",
         en: "Merging two sorted groups is easy: compare only the two fronts and put the smaller one down first." },
-      { t: "play", algo: "merge", mode: "boxes", n: 8, c: ["cmp", "moves"] },
+      { t: "play", zh: "归并排序：先把数拆成一个一个，再两段两段地合成排好序的一段。", en: "Merge sort: split the numbers into single ones, then merge them back into sorted runs.", algo: "merge", mode: "boxes", n: 8, c: ["cmp", "moves"] },
       { t: "try", algo: "merge", mode: "boxes", n: 8, ask: 6,
         zh: "两个排头里，小的先下去；一样大时左边先。", en: "The smaller front goes first; on a tie, the left one." },
       { t: "card", pic: "split",
@@ -219,7 +221,7 @@ var COURSE = (function () {
       { t: "card", pic: { algo: "quick", vals: [9, 4, 14, 2, 11, 6, 17, 10], mode: "bars", after: "qs.place" },
         zh: "分完以后，基准就站在了最终的位置。左右两边再各自这样做，直到只剩一个数。",
         en: "After the split the pivot stands in its final place. Do the same to each side until only single numbers are left." },
-      { t: "play", algo: "quick", mode: "bars", n: 8, c: ["cmp", "swaps"] },
+      { t: "play", zh: "快速排序：选一个基准，比它小的放左边，大的放右边，再分别排两边。", en: "Quick sort: pick a pivot, smaller numbers go left and bigger right, then sort each side.", algo: "quick", mode: "bars", n: 8, c: ["cmp", "swaps"] },
       { t: "try", algo: "quick", mode: "bars", n: 7, ask: 6,
         zh: "虚线就是基准的高度。", en: "The dotted line is the pivot's height." },
       { t: "card", pic: { algo: "quick", vals: [9, 4, 14, 2, 11, 6, 17, 10], mode: "bars", at: "last" },
