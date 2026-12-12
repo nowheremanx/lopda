@@ -98,8 +98,11 @@
   function pathModel() {
     var d = doneIds(), nx = nextLesson(), units = UNITS.map(function (u) { return { name: tx(u), lessons: [] }; });
     LESSONS.forEach(function (l, n) {
+      var first = !units[l.unit].lessons.length;
+      /* every unit's first lesson is open from the start, so a learner can go straight to the part they want
+         (owner, 2026-12-12); any stone opens on a tap, a locked one only looks further on */
       units[l.unit].lessons.push({ n: n, label: String(n + 1), title: tx(l),
-        state: n === nx ? "now" : d.indexOf(l.id) >= 0 ? "done" : "lock" });
+        state: n === nx ? "now" : d.indexOf(l.id) >= 0 ? "done" : first ? "open" : "lock" });
     });
     return { tabs: [], review: { n: 0, label: "" }, foot: fmt(TXT.pathFoot, { d: d.length, n: LESSONS.length }), units: units,
       step: 34 + 2 * 10 + 4 };
@@ -107,6 +110,7 @@
   function drawPath() {
     pathM.path = pathModel();
     pathM.keys = keys;
+    pathM.focus = keys && cur >= 0 && targets[cur] ? targets[cur].id : "";
     var res = LoLearn.views.path(s, pathM, TXT);
     if (pathM.center) {
       pathM.center = false;
@@ -114,6 +118,14 @@
       res = LoLearn.views.path(s, pathM, TXT);
     }
     pathM.maxScroll = Math.max(0, res.height - res.view);
+    /* lo-learn draws an open stone with an ink face, like a done one; here it gets a paper face, like the
+       current stone without its tag, so open and done never look alike. Only whole stones are targets, so
+       none of these sits under the bands. */
+    var open = {};
+    pathM.path.units.forEach(function (u) { u.lessons.forEach(function (l) { if (l.state === "open") open["n" + l.n] = l.label; }); });
+    res.targets.forEach(function (t) {
+      if (open[t.id]) s.button(t.r, open[t.id], { focus: !!pathM.keys && pathM.focus === t.id });
+    });
     return res.targets;
   }
   function startBlink() {
@@ -582,18 +594,28 @@
   function drawSum(sp) {
     var top = topPips(), col = s.column(), foot = 24 + s.bottomGap() + 6;
     var bigSize = s.fineMeasure(sp.big, 26) <= col.w - 16 ? 26 : s.fineMeasure(sp.big, 18) <= col.w - 16 ? 18 : 13;
-    var text = tx(sp), th = paraH(text, col.w - 12);
-    var boxH = bigSize + 18, block = 15 + boxH + 10 + th;
+    var text = tx(sp), size = BODY, th = paraH(text, col.w - 12, size);
+    var boxH = bigSize + 18, block = 15 + boxH + 10 + th, room = s.H - top - foot - 4;
+    /* a long recap on the smallest screen: a smaller cost line first, then the words a row or two smaller,
+       so nothing runs under the key */
+    while (block > room && (bigSize > 18 || size > BODY - 2)) {
+      if (bigSize > 18) bigSize = 18; else { size--; th = paraH(text, col.w - 12, size); }
+      boxH = bigSize + 18; block = 15 + boxH + 10 + th;
+    }
     var y = top + Math.max(2, Math.floor((s.H - top - foot - block) / 3));
+    /* the heading drops the "Recap" word, then the lesson's name, rather than run off the screen */
+    var head = TXT.sumTitle + " \u00b7 " + tx(lesson());
+    if (s.measure(head, 1) > col.w - 4) head = tx(lesson());
+    if (s.measure(head, 1) > col.w - 4) head = TXT.sumTitle;
     s.fitBox({ x: col.x, y: y, w: col.w, h: 15 });
-    s.text(TXT.sumTitle + " · " + tx(lesson()), col.x + 2, y, DARK, 1);
+    s.text(head, col.x + 2, y, DARK, 1);
     var r = { x: col.x, y: y + 16, w: col.w, h: boxH };
     s.rect(r.x + 2, r.y + 2, r.w, r.h, DARK);
     s.rect(r.x, r.y, r.w, r.h, INK);
     s.fitBox(r);
     var bw = s.fineMeasure(sp.big, bigSize);
     s.fineText(sp.big, r.x + Math.floor((r.w - bw) / 2), r.y + Math.floor((r.h - bigSize) / 2), PAPER, bigSize);
-    para(text, col.x + 6, r.y + r.h + 10, col.w - 12, INK);
+    para(text, col.x + 6, r.y + r.h + 10, col.w - 12, INK, size);
     return [footKey(les.step + 1 >= lesson().steps.length ? TXT.finish : TXT.next, true), { id: "anywhere", r: { x: 0, y: 0, w: s.W, h: s.H }, skip: true }];
   }
 
@@ -617,13 +639,15 @@
   /* ================= help (the runtime's ⋯ menu) ================= */
   var HELP = {
     zh: ["怎么学", "每课几步：先看图，再看算法真的跑一遍，然后你来预测它下一步做什么，最后想一想、看伪代码和小结。",
-      "动画", "点画面或「播放」开始和暂停，「一步」一步一步看，「换数」换一组新的数再跑。",
+      "动画", "点画面或三角形的播放键开始和暂停，三角加一竖的键一次走一步，「换数」换一组新的数再跑。放完以后，播放键变成带箭头的圆圈，点它重播。",
+      "选课", "每个单元的第一课一开始就打开着，想学哪部分可以直接点进去。",
       "你来试", "算法跑到要做决定的地方会停下来问你：点答案，或者点一格。每次的数都不一样。",
       "离开", "随时可以离开，下次从同一步接着学。",
       "内容来源", "文字为本 app 原创。课程顺序和讲法参考两本开放教材：Pat Morin《Open Data Structures》(CC BY 2.5) 和 Jeff Erickson《Algorithms》(CC BY 4.0)。",
       "许可", "MIT 许可。"],
     en: ["How it works", "Each lesson has a few steps: a picture, the algorithm running for real, then you predict its next move, a question, the pseudocode and a recap.",
-      "Watching", "Tap the picture or Play to start and pause, Step to go one step at a time, New for fresh numbers.",
+      "Watching", "Tap the picture or the triangle key to play and pause, the triangle with a bar to go one step, and New for fresh numbers. When the run ends, the play key turns into a ring with an arrow: tap it to watch again.",
+      "Choosing", "The first lesson of every unit is open from the start, so you can go straight to the part you want.",
       "Trying", "Where the algorithm has a choice to make it stops and asks you: tap an answer, or tap a box. The numbers are new every time.",
       "Leaving", "Leave whenever you like; next time you start at the same step.",
       "Sources", "The words are written for this app. The order of topics and the way they are explained follow two open textbooks: Pat Morin, Open Data Structures (CC BY 2.5), and Jeff Erickson, Algorithms (CC BY 4.0).",

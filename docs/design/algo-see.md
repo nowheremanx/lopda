@@ -108,6 +108,11 @@ read, the Replay word ran past its key, and the home icon read badly. What chang
 - The queens board grows to 22 dots a square and draws a bigger queen there.
 - A long card on the smallest screen types its words one or two rows smaller instead of running under the Next key.
 - The home icon is four bars of rising height, the middle two hollow.
+- A long recap does the same: the cost line drops to 18 rows, then the words shrink, and the heading drops
+  "Recap" when the lesson's name is long.
+- Every unit's first lesson is open from the start (owner, 2026-12-12), drawn with a paper face like the current
+  lesson, so a learner can go straight to the part they want. Done lessons keep the ink face. Any stone still opens on
+  a tap.
 
 ## What must not change
 
