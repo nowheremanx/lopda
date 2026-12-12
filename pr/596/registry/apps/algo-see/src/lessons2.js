@@ -83,7 +83,7 @@
         why: ["那就是 O(n)。所以队列让 out 往后走，人不动：O(1)。", "That is O(n). So a queue moves out instead and nobody steps: O(1)."] },
       { t: "code", lines: ["join(x):", "  a[back] = x", "  back = (back+1)%n", "serve():", "  x = a[front]", "  front = (front+1)%n", "  return x"] },
       { t: "sum", big: "FIFO",
-        zh: "先进先出。进队和出队都是 O(1)。打印任务、消息、上一单元的广度优先，都用队列。",
+        zh: "先进先出。进队和出队都是 O(1)。打印任务、消息、后面「图」单元的广度优先，都用队列。",
         en: "First in, first out. Join and serve are both O(1). Print jobs, messages and the breadth-first search ahead all use a queue." }
     ] },
 
@@ -109,15 +109,15 @@
         why: ["所以好的哈希函数要把数分散开。", "That is why a good hash function spreads the numbers out."] },
       { t: "code", lines: ["put(x):", "  b = x % 10", "  bucket[b].add(x)", "", "find(x):", "  b = x % 10", "  look in bucket[b]"] },
       { t: "sum", big: "O(1)",
-        zh: "平均 O(1)：算出桶号，直接去拿。字典、集合、缓存都是哈希表。冲突太多就会变慢。",
-        en: "O(1) on average: work out the bucket and go straight there. Dictionaries, sets and caches are hash tables. Too many collisions slow them down." }
+        zh: "平均 O(1)：算出桶号，直接去拿。字典、集合、缓存常常就是哈希表。冲突太多就会变慢。",
+        en: "O(1) on average: work out the bucket and go straight there. Dictionaries, sets and caches are often hash tables. Too many collisions slow them down." }
     ] },
 
     /* ================= unit 5 ================= */
     { id: "traverse", unit: 5, zh: "二叉树的遍历", en: "Walking a tree", steps: [
       { t: "card", pic: { algo: "traverse", vals: TREE, order: "pre", mode: "tree", at: 0 },
-        zh: "树像倒过来的家谱：最上面是根，每个节点最多两个孩子，没有孩子的叫叶子。",
-        en: "A tree is a family tree upside down: the root on top, each node with at most two children, and the ones without children are leaves." },
+        zh: "二叉树像倒过来的家谱：最上面是根，每个节点最多两个孩子，没有孩子的叫叶子。",
+        en: "A binary tree is a family tree upside down: the root on top, each node with at most two children, and the ones without children are leaves." },
       { t: "card", pic: { algo: "traverse", vals: TREE, order: "pre", mode: "tree", at: "last" },
         zh: "前序遍历：先记下自己，再走左边，再走右边。",
         en: "Pre-order: write yourself down first, then walk the left side, then the right." },
@@ -228,8 +228,8 @@
         why: ["路线在栈里，退回就是从栈顶拿走一个。", "The path is a stack: stepping back pops the top."] },
       { t: "code", lines: ["visit(x):", "  seen.add(x)", "  for y in adj[x]:", "    if y not in seen:", "      visit(y)"] },
       { t: "sum", big: "O(n + m)",
-        zh: "和广度优先一样快，只是顺序不同。走迷宫、找环、下一课的排先后都用它。",
-        en: "As fast as BFS, in a different order. Mazes, finding cycles and the ordering two lessons on all use it." }
+        zh: "和广度优先一样快，只是顺序不同。走迷宫、找环都用它；后面的拓扑排序也可以用它来做。",
+        en: "As fast as BFS, in a different order. Mazes and finding cycles use it, and it can also give the order in the topological lesson ahead." }
     ] },
 
     { id: "dijkstra", unit: 6, zh: "最短路径", en: "Shortest paths", steps: [
@@ -247,8 +247,8 @@
         why: ["路程不会是负数，从更远的地方绕过来只会更远。", "No road is negative, so a detour through a farther place is longer."] },
       { t: "code", lines: ["d[start] = 0", "while places left:", "  x = closest left", "  settle x", "  for y, w in adj[x]:", "    if d[x]+w < d[y]:", "      d[y] = d[x]+w"] },
       { t: "sum", big: "O(m log n)",
-        zh: "用上一单元的堆来挑最近的，就是 O(m log n)。导航找路靠的就是这个思路。",
-        en: "With the heap from the last unit to pick the closest, it is O(m log n). Route finding in maps works this way." }
+        zh: "用上一单元的堆来挑最近的，就是 O(m log n)。导航找路也是从这个思路出发的。",
+        en: "With the heap from the last unit to pick the closest, it is O(m log n). Route finding in maps builds on this idea." }
     ] },
 
     { id: "topo", unit: 6, zh: "拓扑排序", en: "Topological order", steps: [
@@ -373,7 +373,7 @@
       { t: "code", lines: ["place(row):", "  if row == n: done", "  for col in 0..n-1:", "    if safe(row, col):", "      put a queen", "      place(row + 1)", "      take it back"] },
       { t: "sum", big: "O(n!)",
         zh: "最坏很慢，但走不通就掉头，剪掉了大部分不可能的放法。数独、迷宫、排座位都能用回溯。",
-        en: "Slow at worst, but turning back at every dead end cuts away most of the impossible tries. Sudoku, mazes and seating plans all use it." }
+        en: "Slow at worst, but turning back at every dead end cuts away most of the impossible tries. Sudoku, mazes and seating plans can all be solved this way." }
     ] }
   );
 })();
