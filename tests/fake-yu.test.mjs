@@ -86,8 +86,8 @@ test("the Turkish March follows Mozart's score past the first phrase of each sec
     .filter((n) => n.t >= from * beatSec - 0.01 && n.t < to * beatSec - 0.01).map((n) => n.note).join(" ");
   // m. 5-8: B A G A twice, B A G F#, E (the half of the A theme that used to be missing)
   assert.equal(notesIn(16, 22), "b4 a4 g4 a4 b4 a4 g4 a4 b4 a4 g4 f+4");
-  // m. 9: G G A (G) F (E), not an invented C-major arpeggio
-  assert.equal(notesIn(24, 26), "g4 g4 a4 f4");
+  // m. 9: G G A (G) F (E), not an invented C-major arpeggio; the F is heard, not pressed: the chime on D follows
+  assert.equal(notesIn(24, 26), "g4 g4 a4");
   // m. 21-22: C B A G# | A E F D
   assert.equal(notesIn(48, 52), "c5 b4 a4 g+4 a4 e4 f4 d4");
   // m. 33: the F-sharp-minor run, each eighth in the encore
@@ -161,6 +161,48 @@ test("the three rewritten pieces have the shape the plan promised", () => {
   assert.equal(serenade.meter, 3);
   assert.ok(serenade.seconds >= 65);
   assert.ok(serenade.watch.length >= 3);
+});
+
+test("every song: presses far enough apart, and a chime a beat clear of the notes around it", () => {
+  for (const song of FAKE_SONGS) {
+    const beatSec = 60 / song.bpm;
+    for (const chart of [song.chart, song.encoreChart]) {
+      for (let i = 1; i < chart.length; i++) {
+        assert.ok(chart[i].t - chart[i - 1].t >= 0.18, `${song.id}: two presses ${Math.round((chart[i].t - chart[i - 1].t) * 1000)} ms apart`);
+      }
+      for (const c of chart.filter((n) => n.lane === "b")) {
+        for (const n of chart) {
+          if (n !== c) assert.ok(Math.abs(n.t - c.t) / beatSec >= 0.99, `${song.id}: chime at beat ${c.t / beatSec} crowded`);
+        }
+      }
+    }
+  }
+});
+
+test("the other pieces follow their scores", () => {
+  const song = (id) => FAKE_SONGS.find((s) => s.id === id);
+  // Twinkle: the high verse stays an octave up all the way
+  const twinkle = song("twinkle");
+  assert.ok(twinkle.chart.filter((n) => n.t * twinkle.bpm / 60 > 55.9).every((n) => /5$|6$/.test(n.note)), "high verse dropped an octave");
+  // Greensleeves and Fur Elise are in three
+  assert.equal(song("greensleeves").meter, 3);
+  assert.equal(song("elise").meter, 3);
+  // Mountain King: Grieg's theme, B C# D E F# D F#
+  const mountain = song("mountain");
+  assert.ok(mountain.encoreChart.map((n) => n.note).join(" ").includes("b4 c+5 d5 e5 f+5 d5 f+5"), "Grieg's theme is missing");
+  assert.equal(mountain.chart[0].note, "b3");
+  // Swan Lake: the oboe theme opens on a long F#, then B C# D E
+  const swan = song("swan");
+  assert.equal(swan.encoreChart.slice(0, 5).map((n) => n.note).join(" "), "f+5 b4 c+5 d5 e5");
+  // Hungarian Dance: Brahms's theme in A minor, a quick dance
+  const hungarian = song("hungarian");
+  assert.ok(hungarian.bpm >= 150);
+  assert.equal(hungarian.chart[0].note, "e4");
+  // Serenade: real triplets
+  const serenade = song("serenade");
+  const beatSec = 60 / serenade.bpm;
+  assert.ok(serenade.encoreChart.some((n) => Math.abs((n.t / beatSec) * 3 - Math.round((n.t / beatSec) * 3)) < 0.01 &&
+    Math.abs((n.t / beatSec) * 2 - Math.round((n.t / beatSec) * 2)) > 0.1), "no triplet in the Serenade");
 });
 
 test("resuming at any bar yields playable MML, including the 3/4 finale", () => {
