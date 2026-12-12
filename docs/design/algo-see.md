@@ -121,6 +121,11 @@ read, the Replay word ran past its key, and the home icon read badly. What chang
   carries those words as its own `zh` / `en`.
 - The Big O quiz asks which takes the fewest steps, not which is fastest, which read as "grows fastest". The graph
   quiz asks how many times one road is written down, not how many names the lists hold.
+- Every quiz question names what it asks about (owner, 2026-12-12: "do the brackets ([)] match?" did not say whether
+  it meant the top of the stack or the whole string). The bracket question says "check left to right with a stack: can
+  all four be paired?"; the others now say what is counted (numbers looked at, of the 8 that must move), which tree or
+  search, and what the "if" leads to. On the smallest screen a long question is typed smaller so its answers stay on
+  the screen.
 
 ## What must not change
 

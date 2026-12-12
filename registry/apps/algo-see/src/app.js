@@ -572,6 +572,8 @@
     measureQ();
     if (qh + 14 + 10 + keysH > room) { qs = BODY; kg = 3; measureQ(); }
     if (qh + 14 + 10 + keysH > room && opts.every(function (o) { return s.fineMeasure(o, BODY) <= (col.w - 4) / 2 - 10; })) { cols = 2; measureQ(); }
+    /* still too tall (a long question over three long answers on the smallest screen): the question shrinks */
+    while (qh + 14 + 10 + keysH > room && qs > BODY - 2) { qs--; measureQ(); }
     var cardH = qh + 14;
     /* from the top: the answer bar then covers as little of the answers as it can */
     var y = top + Math.max(4, Math.min(12, Math.floor((room - cardH - 10 - keysH) / 3)));
