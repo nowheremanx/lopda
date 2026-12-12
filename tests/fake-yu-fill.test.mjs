@@ -120,7 +120,7 @@ test("fake-yu app: a tap on the scenery is inert in play, and on the how-to page
   await h.frame(12);                                     /* boot -> title */
   h.game.go("play", { i: 0, story: false }, { fade: false });
   const note = h.app.ctx.get("P").chart[0].t;
-  for (let i = 0; i < 600 && h.app.ctx.get("P").t < note - 0.01; i++) await h.frame(1);
+  for (let i = 0; i < 600 && h.app.ctx.get("P").t + 1 / 60 < note; i++) await h.frame(1);
   const P = h.app.ctx.get("P"), st = h.game.stage;
   assert.ok(P.t >= note - 0.03 && P.t < note, `the run should sit on the first note, t=${P.t}`);
   const before = { score: P.score, noise: P.noise, judged: Object.keys(P.judged).join(","), touchA: P.touchA };

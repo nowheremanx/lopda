@@ -86,8 +86,8 @@ test("the Turkish March follows Mozart's score past the first phrase of each sec
     .filter((n) => n.t >= from * beatSec - 0.01 && n.t < to * beatSec - 0.01).map((n) => n.note).join(" ");
   // m. 5-8: B A G A twice, B A G F#, E (the half of the A theme that used to be missing)
   assert.equal(notesIn(16, 22), "b4 a4 g4 a4 b4 a4 g4 a4 b4 a4 g4 f+4");
-  // m. 9: G G A G F E, not an invented C-major arpeggio
-  assert.equal(notesIn(24, 26), "g4 g4 a4 g4 f4 e4");
+  // m. 9: G G A (G) F (E), not an invented C-major arpeggio
+  assert.equal(notesIn(24, 26), "g4 g4 a4 f4");
   // m. 21-22: C B A G# | A E F D
   assert.equal(notesIn(48, 52), "c5 b4 a4 g+4 a4 e4 f4 d4");
   // m. 33: the F-sharp-minor run, each eighth in the encore
@@ -95,6 +95,53 @@ test("the Turkish March follows Mozart's score past the first phrase of each sec
   // the piece ends in A major
   assert.equal(turkish.chart[turkish.chart.length - 1].note, "a4");
   assert.ok(turkish.chart.some((n) => n.note === "c+5"), "the A-major march is there");
+});
+
+test("the Turkish March keeps one steady pulse to press", () => {
+  const turkish = FAKE_SONGS.find((s) => s.id === "turkish");
+  const beatSec = 60 / turkish.bpm;
+  const beatOf = (n) => n.t / beatSec;
+  const gaze = (b) => turkish.watch.some(([s, e]) => b * beatSec >= s - 0.001 && b * beatSec < e - 0.001);
+  const chart = turkish.chart;
+  // every beat has a note to press, or one still sounding from the beat before
+  for (let b = Math.ceil(beatOf(chart[0])); b < beatOf(chart[chart.length - 1]); b++) {
+    if (gaze(b)) continue;
+    assert.ok(chart.some((n) => Math.abs(beatOf(n) - b) < 0.01 || (beatOf(n) < b && n.end / beatSec > b + 0.01)),
+      `nothing to press on beat ${b}`);
+  }
+  // the normal chart lands on beats and half beats only; neither chart asks for two presses closer than an eighth
+  for (const n of chart) assert.ok(Math.abs(beatOf(n) * 2 - Math.round(beatOf(n) * 2)) < 0.01, `off the eighth grid at ${beatOf(n)}`);
+  for (const c of [chart, turkish.encoreChart]) {
+    for (let i = 1; i < c.length; i++) {
+      assert.ok(beatOf(c[i]) - beatOf(c[i - 1]) >= 0.5 - 0.01, `two presses closer than an eighth at beat ${beatOf(c[i - 1])}`);
+    }
+  }
+  // a chime is a beat clear of the notes around it, so the thumb has time to move
+  const chimes = chart.filter((n) => n.lane === "b");
+  assert.ok(chimes.length >= 6, "the chimes are there");
+  for (const c of chimes) {
+    const i = chart.indexOf(c);
+    if (i > 0) assert.ok(beatOf(c) - beatOf(chart[i - 1]) >= 0.99, `chime at ${beatOf(c)} too close after a note`);
+    if (i < chart.length - 1) assert.ok(beatOf(chart[i + 1]) - beatOf(c) >= 0.99, `chime at ${beatOf(c)} too close before a note`);
+  }
+});
+
+test("a late press takes the note it was meant for, not the next eighth", () => {
+  const pad = {
+    lang: "zh", spec: "lopda/1", on() {}, off() {}, isDown: () => false,
+    load: () => Promise.resolve(null), save() {}, remove() {}, exit() {}, sfx() {},
+    music: { play() {}, stop() {} }, ambience() {}
+  };
+  const app = boot(APP, { pad, seed: 7 });
+  const nearestNote = app.ctx.get("nearestNote");
+  const a = { t: 1.0, lane: "a" }, b = { t: 1.227, lane: "a" };
+  const P = { chart: [a, b], judged: {}, encore: false };
+  assert.equal(nearestNote(P, 1.13, "a"), a, "130 ms late is still the first note");
+  assert.equal(nearestNote(P, 1.17, "a"), b, "57 ms early for the next note, after skipping the first");
+  assert.equal(nearestNote(P, 1.24, "a"), b, "past the first note's window");
+  assert.equal(nearestNote(P, 0.95, "a"), a);
+  P.judged[a.t] = "hit";
+  assert.equal(nearestNote(P, 1.13, "a"), b);
 });
 
 test("the three rewritten pieces have the shape the plan promised", () => {
@@ -338,7 +385,9 @@ test("the king's eye twitches before it opens, and scoring is unchanged", async 
   try {
     writeFileSync(tmp, oldHtml);
     const old = await playFirstSong(tmp);
-    const norm = (tl) => tl.map((f) => [f.score, f.suspicion, f.perfect, f.good, f.miss, f.noise, f.caught]);
+    /* the states in order, each once: the song's clock may start a few frames apart between versions */
+    const norm = (tl) => tl.map((f) => [f.score, f.suspicion, f.perfect, f.good, f.miss, f.noise, f.caught])
+      .filter((f, i, all) => i === 0 || f.join() !== all[i - 1].join());
     assert.deepEqual(norm(now.timeline), norm(old.timeline), "score and suspicion changed");
   } finally {
     try { unlinkSync(tmp); } catch (e) {}
