@@ -58,9 +58,9 @@ var COURSE = (function () {
       { t: "quiz", zh: "n 从 10 变成 20，O(n²) 的步数大约变成几倍？", en: "If n goes from 10 to 20, about how many times more steps does O(n²) take?",
         opts: [["4 倍", "4 times"], ["2 倍", "2 times"], ["20 倍", "20 times"], ["不变", "The same"]], ans: 0,
         why: ["(2n)² = 4n²：n 翻倍，步数变 4 倍。", "(2n)² = 4n²: double n, four times the steps."] },
-      { t: "quiz", zh: "n 很大的时候，哪个最快？", en: "When n is large, which is fastest?",
+      { t: "quiz", zh: "n 很大的时候，哪个步数最少？", en: "When n is large, which takes the fewest steps?",
         opts: [["O(log n)", "O(log n)"], ["O(n)", "O(n)"], ["O(n log n)", "O(n log n)"], ["O(n²)", "O(n²)"]], ans: 0,
-        why: ["log n 涨得最慢：n 是 100 万时，log n 才 20。", "log n grows slowest: when n is a million, log n is only 20."] },
+        why: ["log n 涨得最慢，所以步数最少、跑得最快：n 是 100 万时，log n 才 20。", "log n grows slowest, so it takes the fewest steps: when n is a million, log n is only 20."] },
       { t: "sum", big: "O(1) < O(log n) < O(n)",
         zh: "再往后是 O(n log n) 和 O(n²)。比较算法时，先看它是哪一档。",
         en: "Then come O(n log n) and O(n²). To compare algorithms, first ask which of these they are." }
