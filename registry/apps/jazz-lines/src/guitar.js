@@ -1,5 +1,6 @@
-/* 爵士乐句 / Jazz Lines: copied from registry/apps/chord-book/src/guitar.js; one addition, at() near the end, which
-   schedules one note at a set time on the AudioContext clock for the looping band.
+/* 爵士乐句 / Jazz Lines: copied from registry/apps/chord-book/src/guitar.js; two additions near the end: at(), which
+   schedules one guitar note at a set time on the AudioContext clock for the looping band, and keys(), the same for a
+   soft piano that comps the chords (owner, 2026-12-12: chords on the steel guitar sounded harsh).
    和弦大全 / Chords: a plucked guitar for strumming a voicing. Each note is a physically modelled string rendered once
    into a 2.5 s buffer and kept: a pluck sets a tuned delay loop going, the loop loses its highs faster than its lows,
    and what the string drives (an acoustic body, or a pickup and an amp) colours it. The last 75 ms fade with a raised
@@ -323,6 +324,51 @@ var Guitar = (function () {
     return true;
   }
 
+  /* Jazz Lines: a soft piano note, rendered once per pitch and kept like the strings. Eight partials, each a pair of
+     sines a hair apart (two strings per note beat slowly against each other), slightly stretched as a real string's
+     overtones are (inharmonicity B), the higher ones dying faster; a 4 ms hammer onset and a low-pass on the whole. */
+  var keyCache = {};
+  function keyBuffer(midi) {
+    if (keyCache[midi]) return keyCache[midi];
+    var sr = ctx.sampleRate, len = Math.floor(sr * 2.5), out = new Float32Array(len), f = freq(midi), B = 0.0004;
+    var base = 1.2 * Math.pow(261.6 / f, 0.35);       /* low notes ring longer */
+    for (var k = 1; k <= 8; k++) {
+      var fk = f * k * Math.sqrt(1 + B * k * k);
+      if (fk > sr / 2.2) break;
+      var amp = Math.pow(k, -1.4) * (k === 2 ? 0.8 : 1), tau = base / Math.pow(k, 0.7), d = Math.pow(2, 0.7 / 1200);
+      for (var n = 0; n < len; n++) {
+        var t = n / sr, env = Math.exp(-t / tau) * Math.min(1, t / 0.004);
+        out[n] += amp * env * 0.5 * (Math.sin(2 * Math.PI * fk * d * t) + Math.sin(2 * Math.PI * fk / d * t));
+      }
+    }
+    biquad(out, "lp", 2600, 0.7, 0, sr);
+    var peak = 0, i;
+    for (i = 0; i < len; i++) peak = Math.max(peak, Math.abs(out[i]));
+    var fade = Math.floor(sr * 0.075);
+    for (i = 0; i < len; i++) {
+      out[i] /= peak || 1;
+      if (i > len - fade) out[i] *= 0.5 + 0.5 * Math.cos(Math.PI * (i - (len - fade)) / fade);
+    }
+    var buf = ctx.createBuffer(1, len, sr);
+    buf.getChannelData(0).set(out);
+    return (keyCache[midi] = buf);
+  }
+  function keys(midi, t, dur, vol) {
+    if (!level || !ctx) return false;
+    var src = ctx.createBufferSource(), g = ctx.createGain(), v = 0.09 * (vol || 1);
+    src.buffer = keyBuffer(midi);
+    g.gain.setValueAtTime(v, t);
+    g.gain.setValueAtTime(v, t + dur);
+    g.gain.linearRampToValueAtTime(0, t + dur + 0.08);
+    src.connect(g);
+    g.connect(master);
+    src.start(t);
+    src.stop(t + dur + 0.1);
+    playing.push({ src: src, g: g });
+    if (playing.length > 40) playing.splice(0, playing.length - 40);
+    return true;
+  }
+
   function setLevel(n) {
     level = Math.max(0, Math.min(2, n | 0));
     if (master) master.gain.value = LEVELS[level];
@@ -345,5 +391,5 @@ var Guitar = (function () {
   });
 
   return { play: play, stop: stop, setLevel: setLevel, level: function () { return level; },
-    setTone: setTone, tone: function () { return toneId; }, click: click, at: at, stopClicks: stopClicks, clock: clock };
+    setTone: setTone, tone: function () { return toneId; }, click: click, at: at, keys: keys, stopClicks: stopClicks, clock: clock };
 })();

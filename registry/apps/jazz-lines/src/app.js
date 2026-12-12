@@ -17,6 +17,8 @@
   var VIEWS = ["both", "tab", "staff"], SPEEDS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25];
   var st = { view: "both", speed: 5, solo: true };
   var cur = null, band = null, drawn = null, run = null;
+  /* the line and the bass on the nylon-string voice: warmer than steel under a jazz line (owner, 2026-12-12) */
+  Guitar.setTone(1);
   var $ = function (id) { return document.getElementById(id); };
 
   function save() { try { PAD.save("prefs", { v: 1, view: st.view, speed: st.speed }); } catch (e) {} }
@@ -115,9 +117,9 @@
       var inCycle = run.next - cycle * total, bar = band.bars[Math.floor(inCycle / 4)], beat = inCycle % 4;
       if (bar) {
         var t = base + inCycle * s, chord = Chords.midiOf(bar.voicing.frets).filter(function (m) { return m != null && m > 0; });
-        /* comping: the Charleston, a hit on one and a short one on the and of two */
-        if (beat === 0) chord.forEach(function (m, k) { Guitar.at(m, t + k * 0.008, s * 1.3, 0.55); });
-        if (beat === 1.5) chord.forEach(function (m, k) { Guitar.at(m, t + k * 0.008, s * 0.4, 0.45); });
+        /* comping on the piano, the Charleston: a hit on one and a short one on the and of two */
+        if (beat === 0) chord.forEach(function (m) { Guitar.keys(m, t, s * 1.3, 0.8); });
+        if (beat === 1.5) chord.forEach(function (m) { Guitar.keys(m, t, s * 0.45, 0.6); });
         /* bass: root on one, fifth on three */
         if (beat === 0) Guitar.at(bar.bass[0], t, s * 1.9, 1.6);
         if (beat === 2) Guitar.at(bar.bass[1], t, s * 1.9, 1.6);
