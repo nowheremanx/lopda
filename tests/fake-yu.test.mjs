@@ -79,6 +79,71 @@ test("the Turkish A theme keeps its octave from start to finish", () => {
   assert.equal(at(110).note, "c6");
 });
 
+test("the Turkish March follows Mozart's score past the first phrase of each section", () => {
+  const turkish = FAKE_SONGS.find((s) => s.id === "turkish");
+  const beatSec = 60 / turkish.bpm;
+  const notesIn = (from, to) => turkish.encoreChart
+    .filter((n) => n.t >= from * beatSec - 0.01 && n.t < to * beatSec - 0.01).map((n) => n.note).join(" ");
+  // m. 5-8: B A G A twice, B A G F#, E (the half of the A theme that used to be missing)
+  assert.equal(notesIn(16, 22), "b4 a4 g4 a4 b4 a4 g4 a4 b4 a4 g4 f+4");
+  // m. 9: G G A (G) F (E), not an invented C-major arpeggio; the F is heard, not pressed: the chime on D follows
+  assert.equal(notesIn(24, 26), "g4 g4 a4");
+  // m. 21-22: C B A G# | A E F D
+  assert.equal(notesIn(48, 52), "c5 b4 a4 g+4 a4 e4 f4 d4");
+  // m. 33: the F-sharp-minor run, each eighth in the encore
+  assert.equal(notesIn(72, 74), "a4 a4 f+4 g+4");
+  // the piece ends in A major
+  assert.equal(turkish.chart[turkish.chart.length - 1].note, "a4");
+  assert.ok(turkish.chart.some((n) => n.note === "c+5"), "the A-major march is there");
+});
+
+test("the Turkish March keeps one steady pulse to press", () => {
+  const turkish = FAKE_SONGS.find((s) => s.id === "turkish");
+  const beatSec = 60 / turkish.bpm;
+  const beatOf = (n) => n.t / beatSec;
+  const gaze = (b) => turkish.watch.some(([s, e]) => b * beatSec >= s - 0.001 && b * beatSec < e - 0.001);
+  const chart = turkish.chart;
+  // every beat has a note to press, or one still sounding from the beat before
+  for (let b = Math.ceil(beatOf(chart[0])); b < beatOf(chart[chart.length - 1]); b++) {
+    if (gaze(b)) continue;
+    assert.ok(chart.some((n) => Math.abs(beatOf(n) - b) < 0.01 || (beatOf(n) < b && n.end / beatSec > b + 0.01)),
+      `nothing to press on beat ${b}`);
+  }
+  // the normal chart lands on beats and half beats only; neither chart asks for two presses closer than an eighth
+  for (const n of chart) assert.ok(Math.abs(beatOf(n) * 2 - Math.round(beatOf(n) * 2)) < 0.01, `off the eighth grid at ${beatOf(n)}`);
+  for (const c of [chart, turkish.encoreChart]) {
+    for (let i = 1; i < c.length; i++) {
+      assert.ok(beatOf(c[i]) - beatOf(c[i - 1]) >= 0.5 - 0.01, `two presses closer than an eighth at beat ${beatOf(c[i - 1])}`);
+    }
+  }
+  // a chime is a beat clear of the notes around it, so the thumb has time to move
+  const chimes = chart.filter((n) => n.lane === "b");
+  assert.ok(chimes.length >= 6, "the chimes are there");
+  for (const c of chimes) {
+    const i = chart.indexOf(c);
+    if (i > 0) assert.ok(beatOf(c) - beatOf(chart[i - 1]) >= 0.99, `chime at ${beatOf(c)} too close after a note`);
+    if (i < chart.length - 1) assert.ok(beatOf(chart[i + 1]) - beatOf(c) >= 0.99, `chime at ${beatOf(c)} too close before a note`);
+  }
+});
+
+test("a late press takes the note it was meant for, not the next eighth", () => {
+  const pad = {
+    lang: "zh", spec: "lopda/1", on() {}, off() {}, isDown: () => false,
+    load: () => Promise.resolve(null), save() {}, remove() {}, exit() {}, sfx() {},
+    music: { play() {}, stop() {} }, ambience() {}
+  };
+  const app = boot(APP, { pad, seed: 7 });
+  const nearestNote = app.ctx.get("nearestNote");
+  const a = { t: 1.0, lane: "a" }, b = { t: 1.227, lane: "a" };
+  const P = { chart: [a, b], judged: {}, encore: false };
+  assert.equal(nearestNote(P, 1.13, "a"), a, "130 ms late is still the first note");
+  assert.equal(nearestNote(P, 1.17, "a"), b, "57 ms early for the next note, after skipping the first");
+  assert.equal(nearestNote(P, 1.24, "a"), b, "past the first note's window");
+  assert.equal(nearestNote(P, 0.95, "a"), a);
+  P.judged[a.t] = "hit";
+  assert.equal(nearestNote(P, 1.13, "a"), b);
+});
+
 test("the three rewritten pieces have the shape the plan promised", () => {
   const canon = FAKE_SONGS.find((s) => s.id === "canon");
   assert.equal(canon.chordsPerBar, 2);
@@ -96,6 +161,48 @@ test("the three rewritten pieces have the shape the plan promised", () => {
   assert.equal(serenade.meter, 3);
   assert.ok(serenade.seconds >= 65);
   assert.ok(serenade.watch.length >= 3);
+});
+
+test("every song: presses far enough apart, and a chime a beat clear of the notes around it", () => {
+  for (const song of FAKE_SONGS) {
+    const beatSec = 60 / song.bpm;
+    for (const chart of [song.chart, song.encoreChart]) {
+      for (let i = 1; i < chart.length; i++) {
+        assert.ok(chart[i].t - chart[i - 1].t >= 0.18, `${song.id}: two presses ${Math.round((chart[i].t - chart[i - 1].t) * 1000)} ms apart`);
+      }
+      for (const c of chart.filter((n) => n.lane === "b")) {
+        for (const n of chart) {
+          if (n !== c) assert.ok(Math.abs(n.t - c.t) / beatSec >= 0.99, `${song.id}: chime at beat ${c.t / beatSec} crowded`);
+        }
+      }
+    }
+  }
+});
+
+test("the other pieces follow their scores", () => {
+  const song = (id) => FAKE_SONGS.find((s) => s.id === id);
+  // Twinkle: the high verse stays an octave up all the way
+  const twinkle = song("twinkle");
+  assert.ok(twinkle.chart.filter((n) => n.t * twinkle.bpm / 60 > 55.9).every((n) => /5$|6$/.test(n.note)), "high verse dropped an octave");
+  // Greensleeves and Fur Elise are in three
+  assert.equal(song("greensleeves").meter, 3);
+  assert.equal(song("elise").meter, 3);
+  // Mountain King: Grieg's theme, B C# D E F# D F#
+  const mountain = song("mountain");
+  assert.ok(mountain.encoreChart.map((n) => n.note).join(" ").includes("b4 c+5 d5 e5 f+5 d5 f+5"), "Grieg's theme is missing");
+  assert.equal(mountain.chart[0].note, "b3");
+  // Swan Lake: the oboe theme opens on a long F#, then B C# D E
+  const swan = song("swan");
+  assert.equal(swan.encoreChart.slice(0, 5).map((n) => n.note).join(" "), "f+5 b4 c+5 d5 e5");
+  // Hungarian Dance: Brahms's theme in A minor, a quick dance
+  const hungarian = song("hungarian");
+  assert.ok(hungarian.bpm >= 150);
+  assert.equal(hungarian.chart[0].note, "e4");
+  // Serenade: real triplets
+  const serenade = song("serenade");
+  const beatSec = 60 / serenade.bpm;
+  assert.ok(serenade.encoreChart.some((n) => Math.abs((n.t / beatSec) * 3 - Math.round((n.t / beatSec) * 3)) < 0.01 &&
+    Math.abs((n.t / beatSec) * 2 - Math.round((n.t / beatSec) * 2)) > 0.1), "no triplet in the Serenade");
 });
 
 test("resuming at any bar yields playable MML, including the 3/4 finale", () => {
@@ -320,7 +427,9 @@ test("the king's eye twitches before it opens, and scoring is unchanged", async 
   try {
     writeFileSync(tmp, oldHtml);
     const old = await playFirstSong(tmp);
-    const norm = (tl) => tl.map((f) => [f.score, f.suspicion, f.perfect, f.good, f.miss, f.noise, f.caught]);
+    /* the states in order, each once: the song's clock may start a few frames apart between versions */
+    const norm = (tl) => tl.map((f) => [f.score, f.suspicion, f.perfect, f.good, f.miss, f.noise, f.caught])
+      .filter((f, i, all) => i === 0 || f.join() !== all[i - 1].join());
     assert.deepEqual(norm(now.timeline), norm(old.timeline), "score and suspicion changed");
   } finally {
     try { unlinkSync(tmp); } catch (e) {}
