@@ -196,8 +196,9 @@ return{OPEN:OPEN,NAMES:NAMES,PICK_NAMES:PICK_NAMES,QUALS:QUALS,GROUPS:GROUPS,LIM
 };})();
 </script>
 <script data-src="src/guitar.js">
-/* 爵士乐句 / Jazz Lines: copied from registry/apps/chord-book/src/guitar.js; one addition, at() near the end, which
-   schedules one note at a set time on the AudioContext clock for the looping band.
+/* 爵士乐句 / Jazz Lines: copied from registry/apps/chord-book/src/guitar.js; two additions near the end: at(), which
+   schedules one guitar note at a set time on the AudioContext clock for the looping band, and keys(), the same for a
+   soft piano that comps the chords (owner, 2026-12-12: chords on the steel guitar sounded harsh).
    和弦大全 / Chords: a plucked guitar for strumming a voicing. Each note is a physically modelled string rendered once
    into a 2.5 s buffer and kept: a pluck sets a tuned delay loop going, the loop loses its highs faster than its lows,
    and what the string drives (an acoustic body, or a pickup and an amp) colours it. The last 75 ms fade with a raised
@@ -248,10 +249,15 @@ if(ctx.state==="running"){give(ctx);return;}
 var p=null;try{p=ctx.resume&&ctx.resume();}catch(e){}
 if(p&&p.then)p.then(function(){give(ctx.state==="running"?ctx:null);},function(){give(null);});setTimeout(function(){give(ctx&&ctx.state==="running"?ctx:null);},400);}
 function at(midi,t,dur,vol){if(!level||!ctx)return false;var b=bufferFor(midi),src=ctx.createBufferSource(),g=ctx.createGain(),v=0.08*b.gain*(vol||1);src.buffer=b.buf;g.gain.setValueAtTime(v,t);g.gain.setValueAtTime(v,t+dur);g.gain.linearRampToValueAtTime(0,t+dur+0.04);src.connect(g);g.connect(master);src.start(t);src.stop(t+dur+0.06);playing.push({src:src,g:g});if(playing.length>40)playing.splice(0,playing.length-40);return true;}
+var keyCache={};function keyBuffer(midi){if(keyCache[midi])return keyCache[midi];var sr=ctx.sampleRate,len=Math.floor(sr*2.5),out=new Float32Array(len),f=freq(midi),B=0.0004;var base=1.2*Math.pow(261.6/f,0.35);for(var k=1;k<=8;k++){var fk=f*k*Math.sqrt(1+B*k*k);if(fk>sr/2.2)break;var amp=Math.pow(k,-1.4)*(k===2?0.8:1),tau=base/Math.pow(k,0.7),d=Math.pow(2,0.7/1200);for(var n=0;n<len;n++){var t=n/sr,env=Math.exp(-t/tau)*Math.min(1,t/0.004);out[n]+=amp*env*0.5*(Math.sin(2*Math.PI*fk*d*t)+Math.sin(2*Math.PI*fk/d*t));}
+}
+biquad(out,"lp",2600,0.7,0,sr);var peak=0,i;for(i=0;i<len;i++)peak=Math.max(peak,Math.abs(out[i]));var fade=Math.floor(sr*0.075);for(i=0;i<len;i++){out[i]/=peak||1;if(i>len-fade)out[i]*=0.5+0.5*Math.cos(Math.PI*(i-(len-fade))/fade);}
+var buf=ctx.createBuffer(1,len,sr);buf.getChannelData(0).set(out);return(keyCache[midi]=buf);}
+function keys(midi,t,dur,vol){if(!level||!ctx)return false;var src=ctx.createBufferSource(),g=ctx.createGain(),v=0.09*(vol||1);src.buffer=keyBuffer(midi);g.gain.setValueAtTime(v,t);g.gain.setValueAtTime(v,t+dur);g.gain.linearRampToValueAtTime(0,t+dur+0.08);src.connect(g);g.connect(master);src.start(t);src.stop(t+dur+0.1);playing.push({src:src,g:g});if(playing.length>40)playing.splice(0,playing.length-40);return true;}
 function setLevel(n){level=Math.max(0,Math.min(2,n|0));if(master)master.gain.value=LEVELS[level];if(!level){stop();stopClicks();}
 }
 function setTone(n){n=Math.max(0,Math.min(2,n|0));if(n===toneId)return;toneId=n;cache={};stop();}
-if(typeof document!=="undefined")document.addEventListener("visibilitychange",function(){if(!document.hidden)return;stop();if(ctx&&ctx.suspend)ctx.suspend();});return{play:play,stop:stop,setLevel:setLevel,level:function(){return level;},setTone:setTone,tone:function(){return toneId;},click:click,at:at,stopClicks:stopClicks,clock:clock};})();
+if(typeof document!=="undefined")document.addEventListener("visibilitychange",function(){if(!document.hidden)return;stop();if(ctx&&ctx.suspend)ctx.suspend();});return{play:play,stop:stop,setLevel:setLevel,level:function(){return level;},setTone:setTone,tone:function(){return toneId;},click:click,at:at,keys:keys,stopClicks:stopClicks,clock:clock};})();
 </script>
 <script data-src="src/lessons.js">
 /* 爵士乐句 / Jazz Lines: the exercises. Original lines written for this course, the same ones as the website's
@@ -308,7 +314,7 @@ return{draw:draw};})();
    MIT License. Copyright (c) 2026 Haowei Wu. */
 (function(){"use strict";var zh=typeof PAD!=="undefined"&&PAD.lang==="zh";var T=zh?{title:"爵士乐句",back:"返回",play:"播放",stop:"停止",solo:"Solo 开",soloOff:"Solo 关",both:"谱+TAB",tab:"TAB",staff:"五线谱",speed:"速度",silent:"没有声音：手机静音或不支持，画面照常走",lesson:"课",bpm:"BPM"
 }:{title:"Jazz Lines",back:"Back",play:"Play",stop:"Stop",solo:"Solo on",soloOff:"Solo off",both:"Both",tab:"Tab",staff:"Staff",speed:"Speed",silent:"No sound here: the band runs silently",lesson:"Lesson",bpm:"BPM"
-};var VIEWS=["both","tab","staff"],SPEEDS=[0.5,0.6,0.7,0.8,0.9,1,1.1,1.25];var st={view:"both",speed:5,solo:true};var cur=null,band=null,drawn=null,run=null;var $=function(id){return document.getElementById(id);};function save(){try{PAD.save("prefs",{v:1,view:st.view,speed:st.speed});}catch(e){}}
+};var VIEWS=["both","tab","staff"],SPEEDS=[0.5,0.6,0.7,0.8,0.9,1,1.1,1.25];var st={view:"both",speed:5,solo:true};var cur=null,band=null,drawn=null,run=null;Guitar.setTone(1);var $=function(id){return document.getElementById(id);};function save(){try{PAD.save("prefs",{v:1,view:st.view,speed:st.speed});}catch(e){}}
 function load(){try{PAD.load("prefs").then(function(d){if(d&&d.v===1){if(VIEWS.indexOf(d.view)>=0)st.view=d.view;if(SPEEDS[d.speed])st.speed=d.speed;}
 if(band){render();labels();}
 },function(){});}catch(e){}
@@ -320,7 +326,7 @@ function labels(){$("play").textContent=run?T.stop:T.play;$("play").className=ru
 function spb(){return 60/(cur.ex.tempo*SPEEDS[st.speed]);}
 function play(){if(run||!band)return;run={ctx:null,start:0,next:0,timer:0,frame:0,lit:-1,spb:spb()};labels();Guitar.clock(function(ctx){if(!run)return;run.ctx=ctx;if(!ctx)$("note").textContent=T.silent;run.start=now()+0.1;run.next=0;run.timer=setInterval(schedule,40);schedule();run.frame=requestAnimationFrame(follow);});}
 function now(){return run&&run.ctx?run.ctx.currentTime:performance.now()/1000;}
-function schedule(){if(!run||!run.ctx)return;var horizon=run.ctx.currentTime+0.2,s=run.spb,total=band.beats;while(run.start+run.next*s<horizon){var cycle=Math.floor(run.next/total),base=run.start+cycle*total*s;band.notes.forEach(function(n){if(n.rest||!st.solo||cycle*total+n.beat!==run.next)return;Guitar.at(n.midi,base+n.beat*s,n.len*s*0.92,1.2);});var inCycle=run.next-cycle*total,bar=band.bars[Math.floor(inCycle/4)],beat=inCycle%4;if(bar){var t=base+inCycle*s,chord=Chords.midiOf(bar.voicing.frets).filter(function(m){return m!=null&&m>0;});if(beat===0)chord.forEach(function(m,k){Guitar.at(m,t+k*0.008,s*1.3,0.55);});if(beat===1.5)chord.forEach(function(m,k){Guitar.at(m,t+k*0.008,s*0.4,0.45);});if(beat===0)Guitar.at(bar.bass[0],t,s*1.9,1.6);if(beat===2)Guitar.at(bar.bass[1],t,s*1.9,1.6);}
+function schedule(){if(!run||!run.ctx)return;var horizon=run.ctx.currentTime+0.2,s=run.spb,total=band.beats;while(run.start+run.next*s<horizon){var cycle=Math.floor(run.next/total),base=run.start+cycle*total*s;band.notes.forEach(function(n){if(n.rest||!st.solo||cycle*total+n.beat!==run.next)return;Guitar.at(n.midi,base+n.beat*s,n.len*s*0.92,1.2);});var inCycle=run.next-cycle*total,bar=band.bars[Math.floor(inCycle/4)],beat=inCycle%4;if(bar){var t=base+inCycle*s,chord=Chords.midiOf(bar.voicing.frets).filter(function(m){return m!=null&&m>0;});if(beat===0)chord.forEach(function(m){Guitar.keys(m,t,s*1.3,0.8);});if(beat===1.5)chord.forEach(function(m){Guitar.keys(m,t,s*0.45,0.6);});if(beat===0)Guitar.at(bar.bass[0],t,s*1.9,1.6);if(beat===2)Guitar.at(bar.bass[1],t,s*1.9,1.6);}
 run.next+=0.5;}
 }
 function follow(){if(!run)return;var b=(now()-run.start)/run.spb,idx=-1;if(b>=0){b=b%band.beats;for(var i=0;i<band.notes.length;i++){var n=band.notes[i];if(b>=n.beat&&b<n.beat+n.len){idx=i;break;}

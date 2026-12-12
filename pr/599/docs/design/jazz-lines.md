@@ -9,7 +9,7 @@ same exercises and the same fingering solver.
 - Home: the lessons and their exercises (one lesson, ii-V-I, with two exercises: guide tones and an arpeggio line with a b9).
 - Practice: the line on standard notation and tab together, tab only, or staff only (one button cycles them, the choice is saved).
   Chord names over each bar. Bars wrap to the width; at 331 px one bar per row.
-- Play loops a band under the line: the solo on the guitar voice, comping in the Charleston rhythm (one, and of two), and a bass
+- Play loops a band under the line: the solo and the bass on the nylon-string guitar voice, comping on a soft electric-piano-like keys voice in the Charleston rhythm (one, and of two), and a bass
   on the root and fifth. "Solo off" mutes the line so the player improvises over the band. Speed 50%-125%.
   A plays and stops, B goes back. The note being played is lit with a mid-tone column.
 
@@ -19,7 +19,7 @@ same exercises and the same fingering solver.
 |---|---|
 | `src/line.js` | The fingering solver, the same file as `core/line.js` in jazz-guitar. One finger per fret from a position, stretches of one fret at a cost, open strings and shifts cost; a Viterbi pass fingers the whole phrase at once. |
 | `src/chords.js` | Copied unchanged from chord-book; comping voicings come from `jazzVoicings` (shell for guide tones, drop 2 for the line), picked per bar so the hand moves least, never with open strings. |
-| `src/guitar.js` | Copied from chord-book's Karplus-Strong guitar, plus `at(midi, t, dur, vol)` to schedule one note on the AudioContext clock. |
+| `src/guitar.js` | Copied from chord-book's Karplus-Strong guitar, plus `at(midi, t, dur, vol)` to schedule one note on the AudioContext clock, and `keys(midi, t, dur, vol)`: a small additive piano (inharmonic partials, detuned pairs, lowpassed) for the comping, because the steel string sounded harsh in chords (owner, 2026-12-12). |
 | `src/band.js` | An exercise to a timed band: notes in beats, a voicing and bass notes per bar. |
 | `src/sheet.js` | SVG in the four tones: staff (written an octave up, flats for black keys, ledger lines, accidentals remembered per bar), tab, chord names, a column marker per note. |
 | `src/app.js` | The two screens, the 0.2 s look-ahead scheduler, the cursor on the same clock. |
