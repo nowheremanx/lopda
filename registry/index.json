@@ -792,6 +792,7 @@
         "................"
       ],
       "version": "0.1.0",
+      "released": "2026-12-12",
       "description": "爵士吉他乐句：五线谱和六线谱可切换，指法自动排好；乐队循环伴奏，可关掉 solo 自己即兴，可调速度。",
       "i18n": {
         "zh": {
@@ -806,8 +807,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/jazz-lines/index.html",
-      "sha256": "0cf99a22eb7b1535026595871c6bf624c51aa5b4d48845e2fb3e9d78253439a9",
-      "bytes": 60520
+      "sha256": "7c14de190c8b78a1b582c46c355c1821bd99b2ff43670f76279c56ce9b7c598b",
+      "bytes": 60589
     },
     {
       "spec": "lopda/1",
