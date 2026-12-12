@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-10",
+  "generated": "2026-12-12",
   "apps": [
     {
       "spec": "lopda/1",
@@ -213,7 +213,7 @@
         "................",
         "................"
       ],
-      "version": "2.5.0",
+      "version": "2.6.0",
       "released": "2026-10-21",
       "updated": "2026-12-01",
       "description": "节奏故事：十首古典曲、三幕剧情、四种结局。A 吹竽、B 敲磬；国王睁眼时停手，闭上再起手。",
@@ -226,8 +226,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/fake-yu/index.html",
-      "sha256": "e2f3f90fc54d41bdfeba7866fa08444bc4e88e734fab3aef2ffe2b8bf56d5eab",
-      "bytes": 200494
+      "sha256": "0bf990611983420956b4bcf2caa46433463828dfb811b19f05da133664e34424",
+      "bytes": 201934
     },
     {
       "spec": "lopda/1",
@@ -297,7 +297,7 @@
       ],
       "version": "1.3.0",
       "released": "2026-12-05",
-      "updated": "2026-12-09",
+      "updated": "2026-12-10",
       "description": "三层塔防修复停摆的时钟：主发条、齿轮传动、擒纵轮。守住十二格，让动力一路送到表盘。",
       "i18n": {
         "en": {

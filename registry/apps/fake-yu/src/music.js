@@ -2,7 +2,8 @@
  *
  * Every chart is generated from the same note list that writes the melody channel, so what the
  * player hears and what the player hits cannot drift apart. A note is played with A; a note marked
- * ^ is a chime note played with B. The pitch is only a picture on the staff.
+ * ^ is a chime note played with B. A note marked ! is heard but judged only in the encore, and a
+ * note marked _ is heard and never judged. The pitch is only a picture on the staff.
  *
  * Sources (all public domain, arrangements written for this app):
  *   小星星 / Twinkle — "Ah! vous dirai-je, maman", French folk song, 1761.
@@ -96,7 +97,7 @@ var FAKE_SONGS = (function () {
     return out;
   }
 
-  var LEN = { 0.25: "16", 0.5: "8", 0.75: "8.", 1: "4", 1.5: "4.", 1.75: "4..", 2: "2", 3: "2.", 4: "1", 6: "1." };
+  var LEN = { 0.125: "32", 0.25: "16", 0.5: "8", 0.75: "8.", 1: "4", 1.5: "4.", 1.75: "4..", 2: "2", 3: "2.", 4: "1", 6: "1." };
 
   function noteParts(n) {
     var m = /^([a-g])([+-]?)(\d)$/.exec(n);
@@ -122,12 +123,12 @@ var FAKE_SONGS = (function () {
     return s;
   }
   function event(s) {
-    var m = /^([a-gr])([+-]?)(\d)?:([0-9.]+)([!~^]?)$/.exec(s);
+    var m = /^([a-gr])([+-]?)(\d)?:([0-9.]+)([!~^_]?)$/.exec(s);
     if (!m) throw new Error("bad event " + s);
     return {
       n: m[1] === "r" ? "r" : m[1] + m[2] + m[3],
       d: +m[4],
-      chart: m[5] === "!" ? 0 : 1,
+      chart: m[5] === "_" ? -1 : m[5] === "!" ? 0 : 1,
       hold: m[5] === "~",
       lane: m[5] === "^" ? "b" : "a"
     };
@@ -220,7 +221,7 @@ var FAKE_SONGS = (function () {
       var out = [];
       evs.forEach(function (e) {
         if (e.n === "r") return;
-        if (!all && !e.chart) return;
+        if (e.chart < 0 || (!all && !e.chart)) return;
         if (inWatch(e.t, e.d, watch)) return;
         out.push({ t: e.t * beatSec, end: (e.t + e.d) * beatSec, d: e.d, hold: e.hold, lane: e.lane, note: e.n, f: freq(e.n) });
       });
@@ -468,71 +469,93 @@ var FAKE_SONGS = (function () {
     ].join(" ")
   });
 
-  /* ---- 6. Turkish March, 132 bpm, 38 bars: the real A rhythm and A-minor pedal ---- */
+  /* ---- 6. Turkish March, 132 bpm, 45 bars ----
+     Mozart's 2/4 measures, two to a 4/4 bar, note for note from the right hand of K. 331/iii
+     (top line of each chord, the lower note of the march's octaves; grace notes left out, the
+     trill in m. 23 and m. 87 written out in 32nds from the main note):
+     A minor section m. 1-24 an octave down, A-major march m. 25-32, F-sharp-minor run
+     m. 33-40 an octave down, march again (m. 57-64), the A minor section m. 65-88 at its own
+     pitch, the broken-octave coda m. 89-96 and the closing chords m. 123-128. */
   var turkish = build({
     id: "turkish", act: 2, venue: "throne", bpm: 132, difficulty: 4, duty: 2, sound: 12,
     name: { zh: "土耳其进行曲", en: "Turkish March" }, short: { zh: "土耳其", en: "Turkish" },
     credit: { zh: "莫扎特 1783", en: "Mozart 1783" },
     tag: { zh: "八分音符", en: "Eighths" },
-    watch: [[24, 28], [72, 76], [104, 108]],
+    watch: [[32, 36], [96, 100], [128, 132]],
     chordsPerBar: 2,
     bars: ["Am", "Am", "Am", "Am",
-           "Am", "Am", "Am", "Am", "Am", "Am", "Am", "Am",
-           "C", "C", "G", "C", "Dm", "Dm", "G", "C", "C", "C", "Dm", "Dm", "C", "C", "C", "C",
-           "Am", "Am", "Am", "Am", "Am", "Am", "Am", "Am",
-           "A", "A", "A", "E", "A", "A", "A", "E", "F#m", "F#m", "F#m", "F#m", "D", "D", "E", "E",
-           "Am", "Am", "Am", "Am", "Am", "Am", "Am", "Am",
-           "C", "C", "G", "C", "Dm", "Dm", "G", "C",
-           "Am", "Am", "Am", "Am", "Am", "Am", "Am", "Am"],
+           /* A minor section, low: m. 1-8, 9-16, 17-24 */
+           "Am", "Am", "Am", "Am", "Em", "Em", "Em", "Em",
+           "C", "G", "C", "G", "Am", "E", "Am", "E",
+           "Am", "Am", "Am", "F", "Am", "Dm", "E", "Am",
+           /* march m. 25-32, F-sharp minor m. 33-40, march m. 57-64 */
+           "A", "A", "D", "E", "A", "A", "E", "A",
+           "F#m", "C#", "F#m", "C#", "F#m", "C#m", "G#", "C#m",
+           "A", "A", "D", "E", "A", "A", "E", "A",
+           /* A minor section at pitch: m. 65-72, 73-80, 81-88 */
+           "Am", "Am", "Am", "Am", "Em", "Em", "Em", "Em",
+           "C", "G", "C", "G", "Am", "E", "Am", "E",
+           "Am", "Am", "Am", "F", "Am", "Dm", "E", "Am",
+           /* coda m. 89-96 and the last chords */
+           "A", "A", "D", "E", "A", "A", "E", "A",
+           "A", "A", "A", "A", "A", "A"],
     style: { p2: "clock", tri: "march", noise: "fanfare", p2vol: 7, trivol: 11, loud: 5 },
     events: [
       "r:4",
-      /* the one-beat pickup, placed at the end of the intro bar */
-      "r:3 b3:0.25 a3:0.25 g+3:0.25 a3:0.25",
-      /* A: C (rest) D C B C | E (rest) F E D# E */
+      /* the one-beat pickup, at the end of the second intro bar */
+      "r:3 b3:0.25 a3:0.25! g+3:0.25! a3:0.25!",
+      /* m. 1-8: C (rest) D C B C | E (rest) F E D# E | B A G# A x2 | C A C | B A G A x2 | B A G F# | E, E F */
       "c4:0.5 r:0.5 d4:0.25! c4:0.25! b3:0.25! c4:0.25! e4:0.5 r:0.5 f4:0.25! e4:0.25! d+4:0.25! e4:0.25!",
-      /* B A G# A B A G# A | C A C */
-      "b4:0.25! a4:0.25! g+4:0.25! a4:0.25! b4:0.25 a4:0.25! g+4:0.25! a4:0.25! c5:1 a4:0.5 c5:0.5",
+      "b4:0.25 a4:0.25! g+4:0.25! a4:0.25! b4:0.25 a4:0.25! g+4:0.25! a4:0.25! c5:1 a4:0.5 c5:0.5",
+      "b4:0.5 a4:0.5! g4:0.5 a4:0.5! b4:0.5 a4:0.5! g4:0.5 a4:0.5!",
+      "b4:0.5 a4:0.5! g4:0.5 f+4:0.5! e4:1 e4:0.5 f4:0.5",
+      /* m. 9-16: G G A G F E | D, E F | G G A G F E | D, C D | E E F E D C | B, C D | E E F E D C | B */
+      "g4:0.5^ g4:0.5 a4:0.25 g4:0.25! f4:0.25! e4:0.25! d4:1 e4:0.5 f4:0.5",
+      "g4:0.5^ g4:0.5 a4:0.25 g4:0.25! f4:0.25! e4:0.25! d4:1 c4:0.5 d4:0.5",
+      "e4:0.5^ e4:0.5 f4:0.25 e4:0.25! d4:0.25! c4:0.25! b3:1 c4:0.5 d4:0.5",
+      "e4:0.5 e4:0.5 f4:0.25 e4:0.25! d4:0.25! c4:0.25! b3:1 b3:0.25 a3:0.25! g+3:0.25! a3:0.25!",
+      /* m. 17-24: the opening again, then C A B | C B A G# | A E F D | C B(tr) A | A */
       "c4:0.5 r:0.5 d4:0.25! c4:0.25! b3:0.25! c4:0.25! e4:0.5 r:0.5 f4:0.25! e4:0.25! d+4:0.25! e4:0.25!",
-      "b4:0.25! a4:0.25! g+4:0.25! a4:0.25! b4:0.25 a4:0.25! g+4:0.25! a4:0.25! c5:1 a4:0.5 c5:0.5",
-      /* B: the C-major march */
-      "c5:0.5^ g4:0.5 c5:0.5 g4:0.5 e5:0.5 c5:0.5 e5:0.5 c5:0.5",
-      "g5:0.5 e5:0.5 g5:0.5 e5:0.5 c5:1 g4:1",
-      "d5:0.5^ a4:0.5 d5:0.5 a4:0.5 f5:0.5 d5:0.5 f5:0.5 d5:0.5",
-      "a5:0.5 f5:0.5 a5:0.5 f5:0.5 d5:1 g4:1",
-      "e5:0.5^ c5:0.5 e5:0.5 c5:0.5 g5:0.5 e5:0.5 g5:0.5 e5:0.5",
-      "c6:1 g5:1 e5:1 c5:1",
-      "d5:0.5^ f5:0.5 a5:0.5 f5:0.5 d5:0.5 f5:0.5 a5:0.5 f5:0.5",
-      "c5:1 e5:1 g5:1 c5:1",
-      /* A again */
-      "c4:0.5 r:0.5 d4:0.25! c4:0.25! b3:0.25! c4:0.25! e4:0.5 r:0.5 f4:0.25! e4:0.25! d+4:0.25! e4:0.25!",
-      "b4:0.25! a4:0.25! g+4:0.25! a4:0.25! b4:0.25 a4:0.25! g+4:0.25! a4:0.25! c5:1 a4:0.5 c5:0.5",
-      "c4:0.5 r:0.5 d4:0.25! c4:0.25! b3:0.25! c4:0.25! e4:0.5 r:0.5 f4:0.25! e4:0.25! d+4:0.25! e4:0.25!",
-      "b4:0.25! a4:0.25! g+4:0.25! a4:0.25! b4:0.25 a4:0.25! g+4:0.25! a4:0.25! c5:1 a4:0.5 c5:0.5",
-      /* C: A major */
-      "a4:0.5 b4:0.5! c+5:1 a4:0.5 b4:0.5! c+5:0.5 b4:0.5!",
-      "a4:0.5 g+4:0.5! f+4:0.5 g+4:0.5! a4:0.5 b4:0.5! g+4:0.5 e4:0.5!",
-      "a4:0.5 b4:0.5! c+5:1 a4:0.5 b4:0.5! c+5:0.5 b4:0.5!",
-      "a4:0.5 g+4:0.5! f+4:0.5 b4:0.5! g+4:0.5 e4:0.5! a4:1",
-      "c+5:0.5 d5:0.5! c+5:0.5 b4:0.5! a4:0.5 b4:0.5! a4:0.5 g+4:0.5!",
-      "f+4:0.5 a4:0.5! g+4:0.5 f+4:0.5! e+4:0.5 f+4:0.5! g+4:0.5 e+4:0.5!",
-      "f+4:0.5 g+4:0.5! a4:0.5 b4:0.5! c+5:1 a4:1",
-      "b4:1 g+4:1 e4:1 a4:1",
-      /* A up an octave */
+      "b4:0.25 a4:0.25! g+4:0.25! a4:0.25! b4:0.25 a4:0.25! g+4:0.25! a4:0.25! c5:1 a4:0.5 b4:0.5",
+      "c5:0.5 b4:0.5! a4:0.5 g+4:0.5! a4:0.5 e4:0.5! f4:0.5 d4:0.5!",
+      "c4:1 b3:0.125 c4:0.125_ b3:0.125_ c4:0.125_ b3:0.125_ c4:0.125_ a3:0.125_ b3:0.125_ a3:1 a4:0.5 b4:0.5",
+      /* m. 25-32, the A-major march: C# A B | C# B A G# | F# G# A B | G# E A B | ... | F# B G# E | A */
+      "c+5:1^ a4:0.5 b4:0.5 c+5:0.5 b4:0.5! a4:0.5 g+4:0.5!",
+      "f+4:0.5 g+4:0.5! a4:0.5 b4:0.5! g+4:0.5 e4:0.5! a4:0.5 b4:0.5",
+      "c+5:1^ a4:0.5 b4:0.5 c+5:0.5 b4:0.5! a4:0.5 g+4:0.5!",
+      "f+4:0.5 b4:0.5! g+4:0.5 e4:0.5! a4:1 c+5:0.25 d5:0.25! c+5:0.25! b4:0.25!",
+      /* m. 33-40, the F-sharp-minor sixteenths, an octave down: each beat is judged, each eighth in the encore */
+      "a4:0.25 b4:0.25_ a4:0.25! g+4:0.25_ f+4:0.25 a4:0.25_ g+4:0.25! f+4:0.25_ e+4:0.25 f+4:0.25_ g+4:0.25! e+4:0.25_ c+4:0.25 d+4:0.25_ e+4:0.25! c+4:0.25_",
+      "f+4:0.25 e+4:0.25_ f+4:0.25! g+4:0.25_ a4:0.25 g+4:0.25_ a4:0.25! b4:0.25_ c+5:0.25 b+4:0.25_ c+5:0.25! b+4:0.25_ c+5:0.25 d5:0.25_ c+5:0.25! b4:0.25_",
+      "a4:0.25 b4:0.25_ a4:0.25! g+4:0.25_ f+4:0.25 a4:0.25_ g+4:0.25! f+4:0.25_ e4:0.25 f+4:0.25_ g+4:0.25! e4:0.25_ c+4:0.25 d+4:0.25_ e4:0.25! c+4:0.25_",
+      "d+4:0.25 e4:0.25_ f+4:0.25! d+4:0.25_ b+3:0.25 c+4:0.25_ d+4:0.25! b+3:0.25_ c+4:1 a4:0.5 b4:0.5",
+      /* m. 57-64, the march again */
+      "c+5:1^ a4:0.5 b4:0.5 c+5:0.5 b4:0.5! a4:0.5 g+4:0.5!",
+      "f+4:0.5 g+4:0.5! a4:0.5 b4:0.5! g+4:0.5 e4:0.5! a4:0.5 b4:0.5",
+      "c+5:1^ a4:0.5 b4:0.5 c+5:0.5 b4:0.5! a4:0.5 g+4:0.5!",
+      "f+4:0.5 b4:0.5! g+4:0.5 e4:0.5! a4:1 b4:0.25 a4:0.25! g+4:0.25! a4:0.25!",
+      /* m. 65-88, the whole A minor section at Mozart's pitch */
       "c5:0.5 r:0.5 d5:0.25! c5:0.25! b4:0.25! c5:0.25! e5:0.5 r:0.5 f5:0.25! e5:0.25! d+5:0.25! e5:0.25!",
-      "b5:0.25 a5:0.25! g+5:0.25! a5:0.25! b5:0.25! a5:0.25! g+5:0.25! a5:0.25! c6:1 a5:0.5 c6:0.5",
+      "b5:0.25 a5:0.25! g+5:0.25! a5:0.25! b5:0.25 a5:0.25! g+5:0.25! a5:0.25! c6:1 a5:0.5 c6:0.5",
+      "b5:0.5 a5:0.5! g5:0.5 a5:0.5! b5:0.5 a5:0.5! g5:0.5 a5:0.5!",
+      "b5:0.5 a5:0.5! g5:0.5 f+5:0.5! e5:1 e5:0.5 f5:0.5",
+      "g5:0.5^ g5:0.5 a5:0.25 g5:0.25! f5:0.25! e5:0.25! d5:1 e5:0.5 f5:0.5",
+      "g5:0.5^ g5:0.5 a5:0.25 g5:0.25! f5:0.25! e5:0.25! d5:1 c5:0.5 d5:0.5",
+      "e5:0.5^ e5:0.5 f5:0.25 e5:0.25! d5:0.25! c5:0.25! b4:1 c5:0.5 d5:0.5",
+      "e5:0.5 e5:0.5 f5:0.25 e5:0.25! d5:0.25! c5:0.25! b4:1 b4:0.25 a4:0.25! g+4:0.25! a4:0.25!",
       "c5:0.5 r:0.5 d5:0.25! c5:0.25! b4:0.25! c5:0.25! e5:0.5 r:0.5 f5:0.25! e5:0.25! d+5:0.25! e5:0.25!",
-      "b5:0.25! a5:0.25! g+5:0.25! a5:0.25! b5:0.25 a5:0.25! g+5:0.25! a5:0.25! c6:1 a5:0.5 c6:0.5",
-      /* B again, thinned for the chart */
-      "c5:0.5^ g4:0.5! c5:0.5 g4:0.5! e5:0.5 c5:0.5! e5:0.5 c5:0.5!",
-      "g5:0.5 e5:0.5! g5:0.5 e5:0.5! c5:1 g4:1",
-      "d5:0.5^ a4:0.5! d5:0.5 a4:0.5! f5:0.5 d5:0.5! f5:0.5 d5:0.5!",
-      "a5:0.5 f5:0.5! a5:0.5 f5:0.5! d5:1 g4:1",
-      /* coda: the A theme one last time, then the tonic */
-      "c4:0.5 r:0.5 d4:0.25! c4:0.25! b3:0.25! c4:0.25! e4:0.5 r:0.5 f4:0.25! e4:0.25! d+4:0.25! e4:0.25!",
-      "b4:0.25! a4:0.25! g+4:0.25! a4:0.25! b4:0.25 a4:0.25! g+4:0.25! a4:0.25! c5:1 a4:0.5 c5:0.5",
-      "a4:1 c5:1 e5:2",
-      "a4:4!"
+      "b5:0.25 a5:0.25! g+5:0.25! a5:0.25! b5:0.25 a5:0.25! g+5:0.25! a5:0.25! c6:1 a5:0.5 b5:0.5",
+      "c6:0.5 b5:0.5! a5:0.5 g+5:0.5! a5:0.5 e5:0.5! f5:0.5 d5:0.5!",
+      "c5:1 b4:0.125 c5:0.125_ b4:0.125_ c5:0.125_ b4:0.125_ c5:0.125_ a4:0.125_ b4:0.125_ a4:1 a4:0.25 a5:0.25_ b4:0.25! b5:0.25_",
+      /* m. 89-96, the march tune in broken octaves; the upper note of each pair is never judged */
+      "c+5:0.25 c+6:0.25_ r:0.5 a4:0.25 a5:0.25_ b4:0.25! b5:0.25_ c+5:0.25 c+6:0.25_ b4:0.25! b5:0.25_ a4:0.25 a5:0.25_ g+4:0.25! g+5:0.25_",
+      "f+4:0.25 f+5:0.25_ g+4:0.25! g+5:0.25_ a4:0.25 a5:0.25_ b4:0.25! b5:0.25_ g+4:0.25 g+5:0.25_ e4:0.25! e5:0.25_ a4:0.25 a5:0.25_ b4:0.25! b5:0.25_",
+      "c+5:0.25 c+6:0.25_ r:0.5 a4:0.25 a5:0.25_ b4:0.25! b5:0.25_ c+5:0.25 c+6:0.25_ b4:0.25! b5:0.25_ a4:0.25 a5:0.25_ g+4:0.25! g+5:0.25_",
+      "f+4:0.25 f+5:0.25_ b4:0.25! b5:0.25_ g+4:0.25 g+5:0.25_ e4:0.25! e5:0.25_ a4:2~",
+      /* m. 123-128, the closing A-major chords */
+      "a4:1.5 c+5:0.5 a4:1.5 e5:0.5",
+      "a4:1.5 c+5:0.5 a4:0.5 c+5:0.5 a4:0.5 e5:0.5",
+      "a4:1 a4:1 a4:1 r:1"
     ].join(" ")
   });
 

@@ -79,6 +79,24 @@ test("the Turkish A theme keeps its octave from start to finish", () => {
   assert.equal(at(110).note, "c6");
 });
 
+test("the Turkish March follows Mozart's score past the first phrase of each section", () => {
+  const turkish = FAKE_SONGS.find((s) => s.id === "turkish");
+  const beatSec = 60 / turkish.bpm;
+  const notesIn = (from, to) => turkish.encoreChart
+    .filter((n) => n.t >= from * beatSec - 0.01 && n.t < to * beatSec - 0.01).map((n) => n.note).join(" ");
+  // m. 5-8: B A G A twice, B A G F#, E (the half of the A theme that used to be missing)
+  assert.equal(notesIn(16, 22), "b4 a4 g4 a4 b4 a4 g4 a4 b4 a4 g4 f+4");
+  // m. 9: G G A G F E, not an invented C-major arpeggio
+  assert.equal(notesIn(24, 26), "g4 g4 a4 g4 f4 e4");
+  // m. 21-22: C B A G# | A E F D
+  assert.equal(notesIn(48, 52), "c5 b4 a4 g+4 a4 e4 f4 d4");
+  // m. 33: the F-sharp-minor run, each eighth in the encore
+  assert.equal(notesIn(72, 74), "a4 a4 f+4 g+4");
+  // the piece ends in A major
+  assert.equal(turkish.chart[turkish.chart.length - 1].note, "a4");
+  assert.ok(turkish.chart.some((n) => n.note === "c+5"), "the A-major march is there");
+});
+
 test("the three rewritten pieces have the shape the plan promised", () => {
   const canon = FAKE_SONGS.find((s) => s.id === "canon");
   assert.equal(canon.chordsPerBar, 2);
