@@ -17,6 +17,9 @@ document.documentElement.lang = game.lang === "zh" ? "zh-CN" : "en";
 var INK = 0, DARK = 1, MID = 2, PAPER = 3;
 var SAVE_KEY = "save";
 var PERFECT = 0.10, GOOD = 0.20, EARLY = 0.35;
+/* The chip starts a score this long after PAD.music.play, so the song's clock starts then too,
+   at the first start as after a pause; before 2.6.0 the first start judged every note 60 ms early. */
+var MUSIC_LEAD = 0.06;
 var SONGS = FAKE_SONGS;
 var CAST = STORY.CAST;
 
@@ -686,7 +689,7 @@ function buildPlay(i, storyMode, encore) {
   var firstB = null;
   chart.forEach(function (n) { if (n.lane === "b" && firstB === null) firstB = n.t; });
   return {
-    i: i, song: s, chart: chart, encore: !!encore, story: !!storyMode, start: game.time, t: 0, lo: lo, hi: hi,
+    i: i, song: s, chart: chart, encore: !!encore, story: !!storyMode, start: game.time + MUSIC_LEAD, t: -MUSIC_LEAD, lo: lo, hi: hi,
     combo: 0, maxCombo: 0, score: 0, perfect: 0, good: 0, miss: 0, noise: 0, caught: 0,
     suspicion: 0, total: chart.length, judged: {}, hold: null,
     puffs: [], bits: [], judge: null, judgeUntil: 0,
@@ -820,18 +823,24 @@ function resultStats(P) {
     acc: acc, rank: rank, failed: P.failed, bHits: P.bHits
   };
 }
+/* The oldest note still inside its window takes the press, so a late press on one eighth
+   can't take the next one and leave this one to miss. A later note takes it only when the
+   press is less than half as far from it (the player skipped a note and is on the next one). */
 function nearestNote(P, t, lane) {
-  var best = null, bd = 1e9, good = goodWin(P), early = P.encore ? 0.28 : EARLY;
+  var best = null, bd = 1e9, first = null, good = goodWin(P), early = P.encore ? 0.28 : EARLY;
   for (var i = 0; i < P.chart.length; i++) {
     var n = P.chart[i];
     if (P.judged[n.t] || n.lane !== lane) continue;
     var d = n.t - t;
     if (d < -good) continue;
     if (d > early) break;
+    if (!first) first = n;
     var ad = Math.abs(d);
     if (ad < bd) { bd = ad; best = n; }
   }
-  return best;
+  if (!first || first === best) return best;
+  var fd = Math.abs(first.t - t);
+  return fd > good || bd < fd / 2 ? best : first;
 }
 function pressLane(P, t, lane) {
   var note = nearestNote(P, t, lane);
@@ -931,8 +940,8 @@ function finishCountdown(P) {
   }
   if (skipped) { P.miss += skipped; P.combo = 0; }
   /* the chip starts the resumed score just after the call, as it did at the song's start */
-  P.start = game.time + 0.06 - resumeT;
-  P.t = resumeT - 0.06;
+  P.start = game.time + MUSIC_LEAD - resumeT;
+  P.t = resumeT - MUSIC_LEAD;
   P.eye = false; P.eyeWake = 0; P.inEye = {}; P.warned = {};
   P.banner = ""; P.judge = null; P.touchA = false;
   P.pause = null;
