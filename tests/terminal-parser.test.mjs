@@ -203,7 +203,7 @@ test("syntax errors carry a localization key besides code, message and position"
     [[w("a"), o(">"), w("f"), o("|"), w("b")], "redirectpipe"],
     [[w("a"), o(">>"), w("f"), o("|"), w("b")], "redirectpipe"],
     /* the only way a token that is neither a separator nor part of a call reaches the
-       "expected ; or &&" path: a malformed op. It still pins that message's key. */
+       "expected ;, && or ||" path: a malformed op. It still pins that message's key. */
     [[w("a"), { type: "op", value: "&", at: 2 }], "separator"],
   ];
   for (const [tokens, key] of cases) {
@@ -240,7 +240,7 @@ test("scripting syntax errors carry their keys", () => {
     ["x=1 echo", "assigncmd"], ["for i in a; do echo; done | cat", "compound"],
     ["for 1 in a; do echo; done", "forname"], ["for i a; do echo; done", "forin"],
     ["for i in a; echo; done", "fordo"], ["for i in a; do echo", "fordone"],
-    ["if true; echo", "ifthen"], ["if true; echo; fi", "keyword"], ["if true; then echo", "iffi"], ["then echo", "keyword"],
+    ["if true; echo", "ifthen"], ["if true; echo; fi", "keyword"], ["if true; then echo", "iffi"], ["then echo", "keyword"], ["for i in 1; do echo; done x=5", "aftercompound"], ["if true; then echo; fi echo", "aftercompound"],
   ];
   for (const [line, key] of cases) {
     const r = parseLine(line);

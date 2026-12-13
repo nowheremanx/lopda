@@ -261,8 +261,8 @@ function parse(tokens){
         sep=";";
         continue;
       }
-      if(t.type==="word" && item.type!=="pipeline") bad("expected ; or &&", t.at, "separator");
-      bad("expected ; or &&", t.at, "separator");
+      if(t.type==="word" && item.type!=="pipeline") bad("put ; after done or fi before the next command", t.at, "aftercompound");
+      bad("expected ;, && or ||", t.at, "separator");
     }
     return {type:"script", items:items};
   }
@@ -274,7 +274,7 @@ function parse(tokens){
       var t=list[i];
       var kw=keywordAt(t);
       if(kw) bad("unexpected "+kw, t.at, "keyword");
-      bad("expected ; or &&", t.at, "separator");
+      bad("expected ;, && or ||", t.at, "separator");
     }
     if(!ast.items.length) bad("empty command", 0, "empty");
     return {ok:true, ast:ast};
