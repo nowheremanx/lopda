@@ -136,7 +136,8 @@
       t("捞金鱼：按住 A 把纸网放进水，松手捞起。泡久了会破。", "Goldfish: hold A to dip the paper scoop, let go to lift. It tears if soaked."),
       t("弹珠台：按住 A 拉弹簧，松手放珠。←→ 可以拍两下台子。", "Marbles: hold A to pull the spring, let go. Left/right nudge the board twice."),
       t("票拿去最右边兑奖。有的奖品还有用处，扭蛋一套 8 个。", "Swap tickets at the counter on the far right. Some prizes help you; 8 capsule toys to collect."),
-      t("街上按 START 打开菜单：看奖品架，或回到标题页。", "On the street, START opens the menu: your prizes, or back to the title.")
+      t("街上按 START 打开菜单：看奖品架，或回到标题页。", "On the street, START opens the menu: your prizes, or back to the title."),
+      t("奖品架上选中一样，按 A 拿出来玩。", "On your shelf, pick a prize and press A to play with it.")
     ]);
   };
 
@@ -156,27 +157,39 @@
   });
 
   /* ---------------- the prize shelf: what you have won ---------------- */
-  var sel = 0, back = null;
+  var sel = 0, back = null, note = 0;
   /* back where the shelf was opened from: the title, or the same spot on the street */
   function shelfBack() { if (back) game.go("street", { x: back.x }); else game.go("title"); }
+  /* A takes the prize down to play with; one not won yet only says so */
+  function owns(i) { return i < 12 ? NM.has(NM.PRIZES[i].id) : !!NM.S.caps[NM.CAPS[i - 12].id]; }
+  function play() {
+    if (!owns(sel)) { sfx("nope"); note = 1.5; return; }
+    sfx("tap");
+    game.go("toy", { sel: sel, from: back ? "street" : null, x: back ? back.x : 0 });
+  }
   game.scene("shelf", {
     enter: function (args) {
-      sel = 0; back = args && args.from === "street" ? { x: args.x } : null;
+      sel = args && args.sel != null ? args.sel : 0; note = 0;
+      back = args && args.from === "street" ? { x: args.x } : null;
       NM.leave(shelfBack);
     },
-    update: function () {
+    update: function (dt) {
       var d = game.dir();
       if (d.x || d.y) { var nx = NM.shelfNav(sel, d.x, d.y, true); if (nx !== sel) { sel = nx; sfx("move"); } }
-      if (game.pressed("b") || game.pressed("a")) { sfx("tap"); shelfBack(); }
+      note = Math.max(0, note - dt);
+      if (game.pressed("b")) { sfx("tap"); shelfBack(); return; }
+      if (game.pressed("a")) { play(); return; }
       if (NM.worldTap()) {
         var hit = NM.shelfHit(game.pointer.x, game.pointer.y, true);
-        if (hit >= 0) { sel = hit; sfx("tap"); }
+        if (hit >= 0) { if (hit === sel) play(); else { sel = hit; sfx("move"); } }
       }
     },
     draw: function (g) {
       g.clear(INK);
       NM.drawShelf(g, sel, true);
       NM.hud(g, t("奖品架", "My prizes"));
+      if (note > 0) { g.rect(0, 129, 160, 15, DARK); g.text(t("还没换到", "Not won yet"), 4, 130, { color: PAPER }); }
+      else if (owns(sel)) g.text(t("A 玩一玩", "A: play"), 157, 117, { align: "right", color: MID });
     }
   });
 
