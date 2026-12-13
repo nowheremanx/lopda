@@ -22,7 +22,7 @@ var MAX_CHEATS=16, MAX_OPS=32, MAX_JSON=16*1024, MAX_TEXT=60, MAX_CHOICES=32;
 var OPS=["set","merge","add","union"];
 var ID_RE=/^[a-z0-9-]{1,24}$/;
 /* the same rough emoji test the checker uses for names, as ranges an ES5 engine reads */
-var EMOJI_RE=/[\uD83C-\uD83E][\uDC00-\uDFFF]|[☀-➿]/;
+var EMOJI_RE=/[\uD83C-\uD83E][\uDC00-\uDFFF]|[\u2600-\u27BF]/;
 
 function has(o, k){ return Object.prototype.hasOwnProperty.call(o, k); }
 function isObj(v){ return v!=null && typeof v==="object" && !Array.isArray(v); }
