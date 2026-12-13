@@ -1,0 +1,245 @@
+{
+  "id": "u5-1",
+  "unit": 5,
+  "title": {
+    "zh": "便利店",
+    "en": "The corner shop"
+  },
+  "scene": "store",
+  "cast": {
+    "clerk": {
+      "zh": "店员",
+      "en": "Clerk"
+    }
+  },
+  "lines": [
+    {
+      "who": "clerk",
+      "zh": "欢迎光临！",
+      "py": "Huānyíng guānglín!",
+      "en": "Welcome!"
+    },
+    {
+      "who": "you",
+      "zh": "请问，有矿泉水吗？",
+      "py": "Qǐngwèn, yǒu kuàngquánshuǐ ma?",
+      "en": "Do you have bottled water?",
+      "gap": [
+        "矿泉水"
+      ],
+      "wrong": [
+        {
+          "zh": "请问，有自来水吗？",
+          "py": "Qǐngwèn, yǒu zìláishuǐ ma?",
+          "en": "Do you have tap water?",
+          "oops": {
+            "who": "clerk",
+            "zh": "自来水？矿泉水在冰柜里！",
+            "py": "Zìláishuǐ? Kuàngquánshuǐ zài bīngguì li!",
+            "en": "Tap water? Bottled is in the fridge!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "在冰柜里，左边。",
+      "py": "Zài bīngguì li, zuǒbian.",
+      "en": "In the fridge, on the left.",
+      "act": "fridge"
+    },
+    {
+      "who": "you",
+      "zh": "我还要一个包子。",
+      "py": "Wǒ hái yào yí ge bāozi.",
+      "en": "And a steamed bun, please.",
+      "read": {
+        "还": "hái"
+      },
+      "pick": "food",
+      "value": "bun",
+      "alts": [
+        {
+          "zh": "我还要一个茶叶蛋。",
+          "py": "Wǒ hái yào yí ge cháyèdàn.",
+          "en": "And a tea egg, please.",
+          "value": "egg"
+        }
+      ],
+      "wrong": [
+        {
+          "zh": "我还要一个包。",
+          "py": "Wǒ hái yào yí ge bāo.",
+          "en": "And a handbag, please.",
+          "oops": {
+            "who": "clerk",
+            "zh": "包？……您是要包子吧？",
+            "py": "Bāo? ...Nín shì yào bāozi ba?",
+            "en": "A bag? ...You mean a bun?"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "要热一下吗？",
+      "py": "Yào rè yíxià ma?",
+      "en": "Shall I heat it up?",
+      "if": {
+        "food": "bun"
+      }
+    },
+    {
+      "who": "you",
+      "zh": "好，谢谢。",
+      "py": "Hǎo, xièxie.",
+      "en": "Yes, thanks.",
+      "if": {
+        "food": "bun"
+      }
+    },
+    {
+      "who": "clerk",
+      "zh": "要袋子吗？袋子要钱。",
+      "py": "Yào dàizi ma? Dàizi yào qián.",
+      "en": "Need a bag? Bags cost extra.",
+      "act": "counter"
+    },
+    {
+      "who": "you",
+      "zh": "不用，谢谢。",
+      "py": "Bú yòng, xièxie.",
+      "en": "No, thanks.",
+      "pick": "bag",
+      "value": "no",
+      "act": "counter",
+      "alts": [
+        {
+          "zh": "要一个。",
+          "py": "Yào yí ge.",
+          "en": "Yes, one please.",
+          "value": "yes"
+        }
+      ],
+      "wrong": [
+        {
+          "zh": "要，我要十个。",
+          "py": "Yào, wǒ yào shí ge.",
+          "en": "Yes, ten please.",
+          "oops": {
+            "who": "clerk",
+            "zh": "十个袋子？您才买两样！",
+            "py": "Shí ge dàizi? Nín cái mǎi liǎng yàng!",
+            "en": "Ten bags? You bought two things!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "一共十二块。",
+      "py": "Yígòng shí'èr kuài.",
+      "en": "That's 12 yuan.",
+      "act": "counter"
+    },
+    {
+      "who": "you",
+      "zh": "这是二十。",
+      "py": "Zhè shì èrshí.",
+      "en": "Here's twenty.",
+      "act": "counter"
+    },
+    {
+      "who": "clerk",
+      "zh": "找您八块。欢迎再来！",
+      "py": "Zhǎo nín bā kuài. Huānyíng zài lái!",
+      "en": "Eight back. Come again!",
+      "act": "bag"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "请问，有矿泉水吗？",
+      "py": "Qǐngwèn, yǒu kuàngquánshuǐ ma?",
+      "en": "Do you have bottled water?",
+      "line": 1
+    },
+    {
+      "zh": "我还要一个包子。",
+      "py": "Wǒ hái yào yí ge bāozi.",
+      "en": "And a steamed bun, please.",
+      "read": {
+        "还": "hái"
+      },
+      "line": 3
+    },
+    {
+      "zh": "要袋子吗？袋子要钱。",
+      "py": "Yào dàizi ma? Dàizi yào qián.",
+      "en": "Need a bag? Bags cost extra.",
+      "line": 6
+    },
+    {
+      "zh": "不用，谢谢。",
+      "py": "Bú yòng, xièxie.",
+      "en": "No, thanks.",
+      "line": 7
+    }
+  ],
+  "teach": [
+    {
+      "zh": "矿泉水",
+      "py": "kuàngquánshuǐ",
+      "en": "bottled water"
+    },
+    {
+      "zh": "冰柜",
+      "py": "bīngguì",
+      "en": "fridge"
+    },
+    {
+      "zh": "包子",
+      "py": "bāozi",
+      "en": "steamed bun",
+      "hook": "bao-dzuh"
+    },
+    {
+      "zh": "热",
+      "py": "rè",
+      "en": "hot, heat up"
+    },
+    {
+      "zh": "袋子",
+      "py": "dàizi",
+      "en": "bag",
+      "hook": "dye-dzuh"
+    }
+  ],
+  "tip": {
+    "zh": "从 2008 年起，中国的商店不能免费送塑料袋，要袋子得另外买。",
+    "en": "Since 2008, shops in China have had to charge for plastic bags.",
+    "src": "https://leap.unep.org/en/countries/cn/national-legislation/administrative-measures-paid-use-plastic-bags-commodity-retailing"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 8
+    },
+    {
+      "type": "english",
+      "line": 6
+    },
+    {
+      "type": "fill",
+      "line": 1
+    },
+    {
+      "type": "order",
+      "line": 2
+    },
+    {
+      "type": "listen",
+      "word": "包子"
+    }
+  ]
+}
