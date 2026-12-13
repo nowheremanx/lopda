@@ -7,7 +7,7 @@ NM.PRIZES = [
   { id: "rattle", spr: "rattle", zh: "拨浪鼓", en: "Rattle drum", price: 40, dzh: "咚咚咚", den: "Dum dum dum" },
   { id: "top", spr: "top", zh: "陀螺", en: "Spinning top", price: 50, dzh: "抽一下转半天", den: "One whip, a long spin" },
   { id: "bracelet", spr: "bracelet", zh: "塑料手镯", en: "Bangle", price: 60, dzh: "套圈每局多 1 个圈", den: "Ring toss: +1 ring", perk: 1 },
-  { id: "poi", spr: "poi", zh: "厚纸网", en: "Thick scoop", price: 70, dzh: "捞鱼的纸泡不烂", den: "Goldfish: tougher paper", perk: 1 },
+  { id: "poi", spr: "poi", zh: "厚纸网", en: "Thick scoop", price: 70, dzh: "捞鱼的纸更耐泡", den: "Goldfish: paper lasts longer", perk: 1 },
   { id: "wrist", spr: "wrist", zh: "护腕", en: "Wrist band", price: 80, dzh: "打气球手更稳", den: "Balloons: steadier aim", perk: 1 },
   { id: "bell", spr: "bell", zh: "小铃铛", en: "Little bell", price: 90, dzh: "弹珠每局多 1 颗", den: "Marbles: +1 marble", perk: 1 },
   { id: "tinfrog", spr: "tinfrog", zh: "铁皮青蛙", en: "Tin frog", price: 100, dzh: "上了弦会跳", den: "Wind it, it hops" },
@@ -96,7 +96,7 @@ NM.capPrice = function () { return NM.ev("capsale") ? 15 : 20; };
     } else if (view) {
       var Cc = NM.CAPS[sel - 12], n = S.caps[Cc.id] || 0;
       name = n ? T(Cc) : "?"; line = n ? t("扭到过 {n} 次", "Got {n} times", { n: n }) : t("扭蛋机里有", "In the capsule machine");
-    } else { name = t("扭蛋机", "Capsule machine"); line = t("一次 {p} 票，重复的退一半", "{p} a turn, doubles refund half", { p: NM.capPrice() }); }
+    } else { name = t("扭蛋机", "Capsule machine"); line = t("一次 {p} 票，重复的退一半", "{p} each, doubles: half back", { p: NM.capPrice() }); }
     g.text(name, 4, 117, { color: PAPER });
     g.text(line, 4, 130, { color: MID });
   };

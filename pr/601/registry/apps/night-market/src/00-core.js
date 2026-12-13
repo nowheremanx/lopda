@@ -186,6 +186,15 @@ NM.disc = function (g, cx, cy, rx, ry, tone) {
     g.rect(Math.round(cx - hw), Math.round(cy + y), hw * 2 + 1, 1, tone);
   }
 };
+/* a stall's first-time tip: a window as wide as the screen allows, every line wrapped inside it and centred, the last
+   line quieter. Long words or a narrow font never run past the window's edges. */
+NM.tip = function (g, lines, y) {
+  var W = 148, inner = W - 12, rows = [];
+  lines.forEach(function (l, i) { g.wrap(l, inner).forEach(function (w) { rows.push({ text: w, last: i === lines.length - 1 }); }); });
+  var lh = 13, h = rows.length * lh + 8, top = y == null ? Math.round(62 - h / 2) : y;
+  g.window(80 - W / 2, top, W, h);
+  rows.forEach(function (r, i) { g.text(r.text, 80, top + 5 + i * lh, { align: "center", color: r.last ? DARK : INK }); });
+};
 /* a gauge: a frame, a fill, and optional tick marks (fractions 0-1 from the bottom) */
 NM.gauge = function (g, x, y, w, h, frac, ticks) {
   g.rect(x - 1, y - 1, w + 2, h + 2, INK);

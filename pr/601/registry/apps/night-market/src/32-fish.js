@@ -135,8 +135,8 @@
     g.line(x + 6, y + 5, hx + 7, hy + 6, MID);
   }
   function drawSide(g) {
-    NM.gauge(g, 152, 34, 4, 60, poi.str, null);
-    g.text(t("纸", "P"), 154, 97, { align: "center", color: PAPER });
+    NM.gauge(g, 150, 34, 4, 60, poi.str, null);
+    g.text(t("纸", "P"), 152, 97, { align: "center", color: PAPER });
     for (var i = 0; i < papers; i++) { NM.disc(g, 9, 122 - i * 12, 4, 4, PAPER); NM.ellipse(g, 9, 122 - i * 12, 4, 4, INK); }
     /* the little bowl with what you caught */
     NM.disc(g, 146, 135, 12, 5, MID);
@@ -190,10 +190,7 @@
       NM.fxDraw(g);
       NM.hud(g, t("金鱼", "Goldfish") + (NM.ev("lively") ? " +1" : ""));
       if (tipT > 0) {
-        g.window(10, 40, 140, 46);
-        g.text(t("按住 A 放网，松手捞", "Hold A to dip, let go"), 80, 46, { align: "center" });
-        g.text(t("放稳别动，等鱼游上来", "Keep still for fish"), 80, 60, { align: "center" });
-        g.text(t("纸泡久了会破", "Wet paper tears"), 80, 72, { align: "center", color: DARK });
+        NM.tip(g, [t("按住 A 放网，松手捞", "Hold A to dip, let go"), t("放稳别动，等鱼游上来", "Keep still for fish"), t("纸泡久了会破", "Wet paper tears")]);
       }
     }
   });
