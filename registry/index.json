@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-12",
+  "generated": "2026-12-13",
   "apps": [
     {
       "spec": "lopda/1",
@@ -354,6 +354,50 @@
       "path": "apps/sisyphus/index.html",
       "sha256": "f93389ee3d71e4d66809aa7f8ff9e33249325b75234ff046c0572ace8048fc70",
       "bytes": 115948
+    },
+    {
+      "spec": "lopda/1",
+      "id": "night-market",
+      "name": "夜市",
+      "glyph": "市",
+      "category": "game",
+      "buttons": true,
+      "icon": [
+        "................",
+        ".0.0.0.0.0.0.0..",
+        "..3...3...3...3.",
+        "................",
+        ".00000000000000.",
+        ".03311331133110.",
+        ".00000000000000.",
+        "..0..........0..",
+        "..0..000000..0..",
+        "..0..033330..0..",
+        "..0..030030..0..",
+        "..0..000000..0..",
+        ".00000000000000.",
+        ".01111111111110.",
+        ".00000000000000.",
+        "................"
+      ],
+      "version": "0.1.0",
+      "released": "2026-12-13",
+      "description": "逛夜市：套圈、打气球、捞金鱼、弹珠台。一晚 12 个币，赢来的票换奖品、扭扭蛋。",
+      "i18n": {
+        "zh": {
+          "name": "夜市",
+          "description": "逛夜市：套圈、打气球、捞金鱼、弹珠台。一晚 12 个币，赢来的票换奖品、扭扭蛋。"
+        },
+        "en": {
+          "name": "Carnival",
+          "description": "Ring toss, balloons, goldfish, marbles. Win tickets, swap them for prizes."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "path": "apps/night-market/index.html",
+      "sha256": "bb2fcfcc9b632764a1ec1567f64dfd11add1086b4d9a16890a8ac04fde32f83d",
+      "bytes": 144256
     },
     {
       "spec": "lopda/1",
@@ -1049,7 +1093,7 @@
         "0000000000000000"
       ],
       "version": "0.1.0",
-      "released": "2026-12-11",
+      "released": "2026-12-12",
       "description": "常见算法和数据结构，一课一课学：看算法在屏幕上真的跑一遍，再由你来预测它的下一步。",
       "i18n": {
         "zh": {
