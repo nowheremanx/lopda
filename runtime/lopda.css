@@ -400,8 +400,9 @@ textarea::placeholder{color:var(--ink-2)}
 /* the keyboard's keys, outside the handheld on a wide screen with a mouse, only while the chin pad shows (section 108) */
 .kbd-hint{display:none}
 @media (hover:hover) and (pointer:fine) and (min-width:1000px) and (min-height:570px){
-  #gamepad:not([hidden]) ~ .kbd-hint{display:block;position:fixed;left:24px;bottom:24px;max-width:14em;margin:0;
-    color:var(--case-label);font-family:var(--f-pix);font-size:15px;line-height:1.6;letter-spacing:.04em;pointer-events:none}
+  /* just left of the handheld (at most 560 px wide, centred), level with the D-pad */
+  #gamepad:not([hidden]) ~ .kbd-hint{display:block;position:fixed;right:calc(50% + 300px);bottom:72px;max-width:min(15em,calc(50vw - 316px));margin:0;
+    text-align:right;color:var(--case-label);font-family:var(--f-pix);font-size:17px;line-height:1.7;letter-spacing:.04em;pointer-events:none}
   html.kb .kbd-hint{display:none!important}
 }
 #cart-cv{display:block;box-sizing:content-box;image-rendering:pixelated;image-rendering:crisp-edges;border:3px solid var(--ink);background:var(--lcd)}
