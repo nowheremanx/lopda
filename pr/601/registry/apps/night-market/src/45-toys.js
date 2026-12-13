@@ -414,10 +414,21 @@
           } else {
             draw3d(g, 80, gy, 0, 0, 0, false);
             if (st === "wind") {
-              /* the string, wound round the body, its end in the hand to the right */
-              var turns = Math.round(ch * 6);
-              for (var k = 0; k < turns; k++) g.line(70 + k, gy - 8 - k * 2, 90 - k, gy - 7 - k * 2, PAPER);
-              g.line(90, gy - 8, 136, gy - 34 - Math.round(ch * 6), PAPER);
+              /* the string, wound from near the tip upward round the cone, so each turn is wider than the one below
+                 it; only the front half of a turn shows, bowed down as the top is seen a little from above */
+              var cp = Math.cos(0.42), sp = Math.sin(0.42), rh = 0.62 * 44, turns = Math.max(1, Math.round(ch * 7));
+              var end = null;
+              for (var k = 0; k < turns; k++) {
+                var prev = null;
+                for (var j = 0; j <= 12; j++) {
+                  var th = Math.PI - j / 12 * Math.PI, hh = 5 + k * 2.6 + (j / 12) * 1.3, r = 22 * hh / rh + 0.5;
+                  var pt = [Math.round(80 + r * Math.cos(th)), Math.round(gy - hh * cp + r * Math.sin(th) * sp)];
+                  if (prev) g.line(prev[0], prev[1], pt[0], pt[1], PAPER);
+                  prev = pt;
+                }
+                end = prev;
+              }
+              g.line(end[0], end[1], 136, gy - 34 - Math.round(ch * 6), PAPER);
               NM.gauge(g, 150, 30, 4, 60, ch);
             }
           }
@@ -483,7 +494,9 @@
 
   /* 厚纸网: a tub with four goldfish; dip the thick scoop and they scatter, hold it still and they come to look */
   TOYS.poi = (function () {
-    var fish, p, ripples, still, CX = 80, CY = 70, RX = 66, RY = 46;
+    /* a thick paper net does not tear: lift it while a fish is over it and the fish is yours for a moment,
+       flapping in the net, then it drops back into the tub */
+    var fish, p, ripples, still, caught, CX = 80, CY = 70, RX = 66, RY = 46, NR = 9;
     function inTub(x, y, m) { var ex = (x - CX) / (RX - m), ey = (y - CY) / (RY - m); return ex * ex + ey * ey <= 1; }
     function drawFish(g, f) {
       var c = Math.cos(f.h), s = Math.sin(f.h) * 0.75, L = f.len, W = f.w;
@@ -494,12 +507,17 @@
       }
       if (f.tone !== INK) g.pixel(Math.round(f.x + c * (L / 2 - 1)), Math.round(f.y + s * (L / 2 - 1)), INK);
     }
+    function dropFish(f) {
+      f.held = 0; f.flee = 1; f.h = rand(0, 6.28); f.look = 0;
+      if (!inTub(f.x, f.y, 6)) { f.x = CX; f.y = CY; }
+      ripples.push({ x: f.x, y: f.y, t: 0 }); sfx("splash");
+    }
     return {
-      hint: ["十字键移网 · 按住 A 放进水", "D-pad moves the scoop · Hold A to dip it"],
+      hint: ["十字键移网 · 按住 A 放进水 · 等鱼游到网上 · 松手捞起来", "D-pad moves the scoop · Hold A to dip it · Wait for a fish · Let go to lift it"],
       init: function () {
         fish = [];
-        for (var i = 0; i < 4; i++) fish.push({ x: CX + rand(-40, 40), y: CY + rand(-20, 20), h: rand(0, 6.28), sp: rand(8, 13), wig: rand(0, 6), flee: 0, len: i === 3 ? 11 : 7, w: i === 3 ? 3.4 : 2.2, tone: i === 2 ? INK : PAPER, look: 0 });
-        p = { x: 80, y: 100, down: false }; ripples = []; still = 0;
+        for (var i = 0; i < 4; i++) fish.push({ x: CX + rand(-40, 40), y: CY + rand(-20, 20), h: rand(0, 6.28), sp: rand(8, 13), wig: rand(0, 6), flee: 0, len: i === 3 ? 11 : 7, w: i === 3 ? 3.4 : 2.2, tone: i === 2 ? INK : PAPER, look: 0, held: 0 });
+        p = { x: 80, y: 100, down: false }; ripples = []; still = 0; caught = 0;
       },
       update: function (dt, I) {
         var mx = I.lx * 50 * dt, my = I.ly * 50 * dt;
@@ -507,21 +525,38 @@
         var nx = p.x + mx, ny = p.y + my;
         if (inTub(nx, ny, 6)) { p.x = nx; p.y = ny; }
         var moving = Math.abs(mx) + Math.abs(my) > 0.05;
-        if (I.aDown !== p.down) { p.down = I.aDown; ripples.push({ x: p.x, y: p.y, t: 0 }); sfx("splash"); still = 0; }
+        if (I.aDown !== p.down) {
+          var lifting = p.down && !I.aDown;
+          p.down = I.aDown;
+          /* dipping again lets go of a fish still in the net */
+          if (p.down) fish.forEach(function (f) { if (f.held > 0) dropFish(f); });
+          /* lifting: the fish whose body is over the net comes up with it, the nearest if two are */
+          var got = null, best = NR;
+          if (lifting) fish.forEach(function (f) { var d = Math.hypot((f.x - p.x), (f.y - p.y) / 0.85); if (d < best) { best = d; got = f; } });
+          if (got) { got.h0 = Math.cos(got.h) >= 0 ? 0 : Math.PI; got.held = 1.6; caught++; sfx("catch"); NM.burst(p.x, p.y, 6, PAPER, 30); }
+          else { ripples.push({ x: p.x, y: p.y, t: 0 }); sfx("splash"); }
+          still = 0;
+        }
         if (p.down && moving && Math.random() < dt * 4) ripples.push({ x: p.x, y: p.y, t: 0 });
         still = p.down && !moving ? still + dt : 0;
         ripples.forEach(function (r) { r.t += dt; });
         ripples = ripples.filter(function (r) { return r.t < 1.2; });
         fish.forEach(function (f) {
+          if (f.held > 0) {
+            f.wig += dt * 22; f.h = (f.h0 || 0) + Math.sin(game.time * 9) * 0.35;      /* lying on its side, flapping */
+            f.x = p.x; f.y = p.y + 1; f.held -= dt;
+            if (f.held <= 0) dropFish(f);
+            return;
+          }
           f.wig += dt * (6 + f.flee * 10);
           var dxp = p.x - f.x, dyp = p.y - f.y, dp = Math.sqrt(dxp * dxp + dyp * dyp);
           ripples.forEach(function (r) { var d = Math.hypot(r.x - f.x, r.y - f.y); if (r.t < 0.4 && d < 30) { f.flee = 1; f.h = Math.atan2(f.y - r.y, f.x - r.x) + rand(-0.4, 0.4); } });
           var target = null;
-          if (still > 1 && dp < 50 && dp > 7 && f.flee < 0.2) target = Math.atan2(dyp, dxp);
-          if (target != null) { var dh = Math.atan2(Math.sin(target - f.h), Math.cos(target - f.h)); f.h += clamp(dh, -2 * dt, 2 * dt); }
+          if (still > 1 && dp < 90 && dp > 5 && f.flee < 0.2) target = Math.atan2(dyp, dxp);      /* a still net in a calm tub: any fish may come */
+          if (target != null) { var dh = Math.atan2(Math.sin(target - f.h), Math.cos(target - f.h)); f.h += clamp(dh, -3 * dt, 3 * dt); }
           else f.h += Math.sin(game.time * 0.7 + f.wig * 0.1) * dt * 0.8;
           var sp = f.sp * (1 + f.flee * 3) * (target != null ? 0.6 : 1);
-          if (still > 1 && dp <= 7) { sp = 0.5; f.look += dt; if (f.look > 0.8) { f.look = 0; sfx("plink"); ripples.push({ x: f.x, y: f.y, t: 0.6 }); } }
+          if (still > 1 && dp <= 5) { sp = 0.5; f.look += dt; if (f.look > 0.8) { f.look = 0; sfx("plink"); ripples.push({ x: f.x, y: f.y, t: 0.6 }); } }
           f.flee = Math.max(0, f.flee - dt);
           var fx = f.x + Math.cos(f.h) * sp * dt, fy = f.y + Math.sin(f.h) * sp * dt * 0.75;
           if (inTub(fx, fy, 6)) { f.x = fx; f.y = fy; } else f.h += Math.PI * 0.6;
@@ -529,16 +564,27 @@
       },
       draw: function (g) {
         g.clear(INK);
+        if (caught) g.text(t("捞起 {n} 条", "Caught {n}", { n: caught }), 3, 16, { color: MID });
         NM.disc(g, CX, CY + 4, RX + 4, RY + 5, DARK);
         NM.disc(g, CX, CY, RX, RY, MID);
         NM.ellipse(g, CX, CY, RX, RY, PAPER);
         g.dither(CX - 50, CY - 30, 100, 60, DARK, 1);
-        fish.forEach(function (f) { drawFish(g, f); });
+        fish.forEach(function (f) { if (!(f.held > 0)) drawFish(g, f); });
         ripples.forEach(function (r) { var rr = 3 + r.t * 22; NM.ellipse(g, r.x, r.y, rr, rr * 0.7, r.t < 0.6 ? PAPER : DARK); });
         var x = Math.round(p.x), y = Math.round(p.y), R = 9;
         if (p.down) { g.dither(x - R + 1, y - R + 3, R * 2 - 1, R * 2 - 5, PAPER, 1); NM.ellipse(g, x, y, R, R * 0.85, INK, null, true); }
         else { NM.disc(g, x + 2, y + 3, R, R * 0.8, INK); NM.disc(g, x, y, R - 1, R * 0.85 - 1, PAPER); NM.ellipse(g, x, y, R, R * 0.85, INK, null, true); }
         g.line(x + 6, y + 6, x + 18, y + 18, INK); g.line(x + 7, y + 6, x + 19, y + 18, MID);
+        /* a fish in the lifted net flaps on the wet paper */
+        fish.forEach(function (f) {
+          if (!(f.held > 0)) return;
+          /* dark on the wet paper, with an ink edge, hopping as it flaps */
+          var hop = Math.abs(Math.sin(game.time * 9)) * 2, tone = f.tone;
+          var o = { x: f.x, y: f.y - hop, h: f.h, len: Math.max(11, f.len + 2), w: Math.max(3, f.w + 0.6), wig: f.wig, tone: INK };
+          [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(function (d) { o.x = f.x + d[0]; o.y = f.y - hop + d[1]; drawFish(g, o); });
+          o.x = f.x; o.y = f.y - hop; o.tone = tone === INK ? INK : DARK; drawFish(g, o);
+          if (o.tone === INK) { o.len -= 2; o.w -= 1; o.tone = DARK; drawFish(g, o); }
+        });
       }
     };
   })();
