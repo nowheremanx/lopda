@@ -158,11 +158,12 @@ NM.hud = function (g, left) {
 /* a sprite scaled about its bottom middle (nearest neighbour), for the ring toss's depth */
 NM.spriteScaled = function (g, spr, cx, by, sc, opt) {
   var dw = Math.max(1, Math.round(spr.w * sc)), dh = Math.max(1, Math.round(spr.h * sc));
-  var x0 = Math.round(cx - dw / 2), y0 = Math.round(by - dh), solid = opt && opt.color != null ? opt.color : null;
+  var x0 = Math.round(cx - dw / 2), y0 = Math.round(by - dh), solid = opt && opt.color != null ? opt.color : null, flip = !!(opt && opt.flip);
   for (var y = 0; y < dh; y++) {
     var sy = Math.min(spr.h - 1, Math.floor(y * spr.h / dh));
     for (var x = 0; x < dw; x++) {
-      var v = spr.px[sy * spr.w + Math.min(spr.w - 1, Math.floor(x * spr.w / dw))];
+      var sx = Math.min(spr.w - 1, Math.floor(x * spr.w / dw));
+      var v = spr.px[sy * spr.w + (flip ? spr.w - 1 - sx : sx)];
       if (v !== 255) g.pixel(x0 + x, y0 + y, solid != null ? solid : v);
     }
   }
