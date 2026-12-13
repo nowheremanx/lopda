@@ -9,7 +9,7 @@ NM.STALLS = [
   { id: "balloon", x: 164, w: 80, name: { zh: "打气球", en: "Balloons" }, scene: "balloon",
     ask: { zh: "打气球：1 币 {n} 发", en: "Balloons: 1 coin, {n} shots" } },
   { id: "fish", x: 256, w: 80, name: { zh: "捞金鱼", en: "Goldfish" }, scene: "fish",
-    ask: { zh: "捞金鱼：1 币 1 张纸网", en: "Goldfish: 1 coin, 1 paper scoop" } },
+    ask: { zh: "捞金鱼：1 币 2 张纸网", en: "Goldfish: 1 coin, 2 paper scoops" } },
   { id: "marble", x: 348, w: 80, name: { zh: "弹珠台", en: "Marbles" }, scene: "marble",
     ask: { zh: "弹珠台：1 币 {n} 颗珠", en: "Marble board: 1 coin, {n} marbles" } },
   { id: "counter", x: 440, w: 104, name: { zh: "兑奖", en: "Prizes" }, scene: "counter" }
@@ -230,6 +230,15 @@ NM.rounds = {   /* what one coin buys at each stall, tonight's events and the pr
     NM.busy = false;
   }
 
+  /* START on the street: keep walking, look at the prize shelf, or go back to the title */
+  async function pauseMenu() {
+    NM.busy = true; sfx("tap");
+    var i = await game.choose([t("继续逛", "Keep walking"), t("奖品架", "My prizes"), t("回标题页", "Title screen")], { title: t("菜单", "Menu") });
+    NM.busy = false;
+    if (i === 1) game.go("shelf", { from: "street", x: p.x });
+    else if (i === 2) game.go("title");
+  }
+
   var STREET = {
     enter: function (args) {
       args = args || {};
@@ -237,6 +246,7 @@ NM.rounds = {   /* what one coin buys at each stall, tonight's events and the pr
       NM.leave(function () { game.go("title"); });
       var at = args.at ? NM.stall(args.at) : null;
       if (at) { p.x = stallCenter(at); p.dir = 1; }
+      else if (args.x != null) p.x = args.x;
       else if (args.start) p.x = 34;
       cam = clamp(p.x - 80, 0, NM.STREET_W - 160);
       crowd = []; for (var i = 0; i < 7; i++) spawn(true);
@@ -255,6 +265,7 @@ NM.rounds = {   /* what one coin buys at each stall, tonight's events and the pr
       }
       spawnT -= dt; if (spawnT <= 0) { spawnT = rand(0.8, 2.4); if (crowd.length < 10) spawn(false); }
       if (NM.busy) return;
+      if (game.pressed("start")) { pauseMenu(); return; }
       var dx = (game.btn("right") ? 1 : 0) - (game.btn("left") ? 1 : 0);
       var tap = NM.worldTap(true) && !here ? game.pointer.x + cam : null;
       if (!dx && NM.worldTap(true)) {

@@ -135,7 +135,8 @@
       t("打气球：十字键移准星，A 开枪。枪有点偏，看弹孔修正。", "Balloons: D-pad moves the sight, A shoots. Guns pull a little: watch the holes."),
       t("捞金鱼：按住 A 把纸网放进水，松手捞起。泡久了会破。", "Goldfish: hold A to dip the paper scoop, let go to lift. It tears if soaked."),
       t("弹珠台：按住 A 拉弹簧，松手放珠。←→ 可以拍两下台子。", "Marbles: hold A to pull the spring, let go. Left/right nudge the board twice."),
-      t("票拿去最右边兑奖。有的奖品还有用处，扭蛋一套 8 个。", "Swap tickets at the counter on the far right. Some prizes help you; 8 capsule toys to collect.")
+      t("票拿去最右边兑奖。有的奖品还有用处，扭蛋一套 8 个。", "Swap tickets at the counter on the far right. Some prizes help you; 8 capsule toys to collect."),
+      t("街上按 START 打开菜单：看奖品架，或回到标题页。", "On the street, START opens the menu: your prizes, or back to the title.")
     ]);
   };
 
@@ -155,13 +156,18 @@
   });
 
   /* ---------------- the prize shelf: what you have won ---------------- */
-  var sel = 0;
+  var sel = 0, back = null;
+  /* back where the shelf was opened from: the title, or the same spot on the street */
+  function shelfBack() { if (back) game.go("street", { x: back.x }); else game.go("title"); }
   game.scene("shelf", {
-    enter: function () { sel = 0; NM.leave(function () { game.go("title"); }); },
+    enter: function (args) {
+      sel = 0; back = args && args.from === "street" ? { x: args.x } : null;
+      NM.leave(shelfBack);
+    },
     update: function () {
       var d = game.dir();
       if (d.x || d.y) { var nx = NM.shelfNav(sel, d.x, d.y, true); if (nx !== sel) { sel = nx; sfx("move"); } }
-      if (game.pressed("b") || game.pressed("a")) { sfx("tap"); game.go("title"); }
+      if (game.pressed("b") || game.pressed("a")) { sfx("tap"); shelfBack(); }
       if (NM.worldTap()) {
         var hit = NM.shelfHit(game.pointer.x, game.pointer.y, true);
         if (hit >= 0) { sel = hit; sfx("tap"); }

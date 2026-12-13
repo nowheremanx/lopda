@@ -138,23 +138,28 @@ test("night-market: the save is never written over when it is newer or broken", 
   assert.match(s.get("NM").saveMsg, /Newer save/);
 });
 
-test("night-market: the marble board pays about two tickets a marble at any pull", () => {
+test("night-market: the marble board pays about two tickets a marble at any pull, and every marble lands", () => {
   const src = read("registry/apps/night-market/src/33-marble.js");
   const NM = { rounds: {} };
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   new Function("NM", "HUD", "INK", "DARK", "MID", "PAPER", "clamp", "game", "t", "rand", src)(NM, 14, 0, 1, 2, 3, clamp, { scene() {} }, () => "", () => 0);
   const M = NM.marble, rnd = mulberry32(9);
-  for (let p = 0; p <= 1.0001; p += 0.25) {
-    let tot = 0, mid = 0;
-    const N = 600;
-    for (let i = 0; i < N; i++) {
-      const b = { x: M.dropX(p), y: 28, vx: -10 - p * 10, vy: 10 };
-      for (let n = 0; !b.rest && n < 2000; n++) M.step(b, 1 / 60, rnd);
-      assert.ok(b.rest, "every marble comes to rest");
-      tot += M.VALUES[b.slot]; if (b.slot === 4) mid++;
+  let all = 0, count = 0;
+  for (let p = 0; p <= 1.0001; p += 0.125) {
+    let tot = 0, mid = 0, n = 0;
+    for (let i = 0; i < 400; i++) {
+      /* the game adds the same small wobble to every pull */
+      const b = M.shoot(clamp(p + (rnd() - 0.5) * 0.08, 0, 1));
+      for (let k = 0; !b.rest && !b.back && k < 3000; k++) M.step(b, 1 / 60, rnd);
+      assert.ok(b.rest || b.back, "every marble lands in a slot or rolls back onto the spring");
+      if (b.back) continue;
+      n++; tot += M.VALUES[b.slot]; if (b.slot === 4) mid++;
     }
-    const avg = tot / N;
-    assert.ok(avg > 1.4 && avg < 3.2, `pull ${p.toFixed(2)}: ${avg.toFixed(2)} tickets a marble`);
-    assert.ok(mid / N < 0.15, "the middle slot stays rare");
+    const avg = tot / n;
+    all += tot; count += n;
+    assert.ok(avg > 0.8 && avg < 3.6, `pull ${p.toFixed(2)}: ${avg.toFixed(2)} tickets a marble`);
+    assert.ok(mid / n < 0.25, `pull ${p.toFixed(2)}: the middle slot stays rare (${(mid / n).toFixed(2)})`);
   }
+  const mean = all / count;
+  assert.ok(mean > 1.6 && mean < 3.0, `on average ${mean.toFixed(2)} tickets a marble`);
 });

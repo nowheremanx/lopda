@@ -190,10 +190,7 @@
       NM.fxDraw(g);
       NM.hud(g, t("套圈", "Rings") + (NM.ev("hoop2") ? " x2" : ""));
       if (tipT > 0) {
-        g.window(10, 40, 140, 46);
-        g.text(t("←→ 瞄准", "Left/right: aim"), 80, 46, { align: "center" });
-        g.text(t("按住 A 蓄力，松手扔", "Hold A, let go to throw"), 80, 60, { align: "center" });
-        g.text(t("右边刻度对着每一排", "Gauge marks: each row"), 80, 72, { align: "center", color: DARK });
+        NM.tip(g, [t("←→ 瞄准", "Left/right: aim"), t("按住 A 蓄力，松手扔", "Hold A, let go to throw"), t("右边刻度对着每一排", "Gauge marks: each row")]);
       }
     }
   });

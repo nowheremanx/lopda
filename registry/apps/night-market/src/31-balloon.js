@@ -130,10 +130,7 @@
       NM.fxDraw(g);
       NM.hud(g, t("气球", "Balloons") + (streak >= 2 ? " " + t("连{n}", "x{n}", { n: streak }) : ""));
       if (tipT > 0) {
-        g.window(10, 40, 140, 46);
-        g.text(t("十字键瞄准，A 开枪", "D-pad aims, A fires"), 80, 46, { align: "center" });
-        g.text(t("星星气球 3 票", "Star balloons: 3"), 80, 60, { align: "center" });
-        g.text(t("枪有点偏，看弹孔", "Guns pull: watch holes"), 80, 72, { align: "center", color: DARK });
+        NM.tip(g, [t("十字键瞄准，A 开枪", "D-pad aims, A fires"), t("星星气球 3 票", "Star balloons: 3"), t("枪有点偏，看弹孔", "Guns pull: watch holes")]);
       }
     }
   });
