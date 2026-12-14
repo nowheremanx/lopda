@@ -57,11 +57,37 @@ test("people: every option draws at both sizes, facing every way, in four tones"
     look[key] = v;
     for (const size of ["full", "street"]) for (const dir of [0, 1, 2]) for (const frame of [0, 1, 2]) {
       const pic = P.render(look, { size, dir, frame });
-      assert.deepEqual([pic.w, pic.h], size === "full" ? [48, 96] : [20, 40]);
+      assert.deepEqual([pic.w, pic.h, pic.ax], size === "full" ? [64, 96, 24] : [27, 40, 10]);
       let ink = 0;
       for (const t of pic.px) { assert.ok(t <= 3 || t === 255, `${key}=${v} tone ${t}`); if (t === 0) ink++; }
       assert.ok(ink > (size === "full" ? 150 : 30), `${key}=${v} ${size} dir ${dir} has a figure`);
     }
+  }
+});
+
+test("people: every colour choice changes the picture, for every garment it colours", () => {
+  // trousers once drew in skin whatever their colour; each tone must show
+  const cases = [["bottomTone", "bottom", { top: 0 }], ["topTone", "top", {}], ["shoeTone", "shoes", {}], ["hatTone", "hat", {}], ["hairTone", "hair", {}]];
+  for (const [tone, kind, extra] of cases) for (let k = 0; k <= P.field[kind].max; k++) {
+    if ((kind === "hat" || kind === "hair") && k === 0) continue; // no hat, bald: nothing to colour
+    const seen = new Set();
+    for (let v = 0; v < 4; v++) {
+      const look = Object.assign(P.defaults(), extra, { [kind]: k, [tone]: v });
+      seen.add(Buffer.from(P.render(look, { size: "full", dir: 0 }).px).toString("base64"));
+    }
+    assert.equal(seen.size, 4, `${tone} with ${kind}=${k}`);
+  }
+});
+
+test("people: what they hold stays inside the picture, even on the tallest", () => {
+  for (let v = 1; v <= P.field.prop.max; v++) for (const height of [0, 8]) for (const build of [0, 8]) for (const dir of [0, 1, 2]) {
+    const look = Object.assign(P.defaults(), { prop: v, height, build });
+    const pic = P.render(look, { size: "full", dir });
+    for (let y = 0; y < pic.h; y++) {
+      assert.equal(pic.px[y * pic.w], 255, `prop ${v} touches the left edge`);
+      assert.equal(pic.px[y * pic.w + pic.w - 1], 255, `prop ${v} touches the right edge`);
+    }
+    for (let x = 0; x < pic.w; x++) assert.equal(pic.px[x], 255, `prop ${v} h${height} dir ${dir} touches the top`);
   }
 });
 

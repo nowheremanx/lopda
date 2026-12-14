@@ -230,6 +230,7 @@ footer a{color:inherit}
     }
     return x;
   }
+  function measure(s) { var w = 0, cs = P.chars(s); for (var c = 0; c < cs.length; c++) { var g = glyph(cs[c]); w += g ? g.w : 6; } return w; }
   function rectT(b, x0, y0, x1, y1, tone) { for (var y = y0; y < y1; y++) for (var x = x0; x < x1; x++) b.t[y * b.w + x] = tone; }
   function paint(cv, b) {
     var ctx = cv.getContext("2d"), img = ctx.createImageData(b.w, b.h);
@@ -243,19 +244,20 @@ footer a{color:inherit}
   function drawScreen() {
     var b = buf(160, 144, 3);
     rectT(b, 0, 98, 160, 144, 2);
+    // the full figure stands at the left of its picture; the room on its right is for what it holds
     blit(b, P.render(st.look, { size: "full", dir: 0 }), 4, 2);
-    // the walker: front, right, back, left; two steps a beat
+    // the walker: front, right, back, left; two steps a beat; placed by its feet, so turning round stays in place
     var turn = Math.floor(tick / 16) % 4, step = [0, 1, 0, 2][Math.floor(tick / 4) % 4];
-    var dir = [0, 2, 1, 2][turn], flip = turn === 3;
-    blit(b, P.render(st.look, { size: "street", dir: dir, frame: step }), 124, 50, flip);
-    rectT(b, 118, 90, 150, 91, 1);
-    // name
-    var name = st.id || (lang === "zh" ? "你的 ID" : "your ID");
-    text(b, name, 58, 6, st.id ? 0 : 1);
-    rectT(b, 58, 21, Math.min(156, 58 + Math.max(24, P.chars(name).length * 8)), 22, 1);
+    var dir = [0, 2, 1, 2][turn], flip = turn === 3, wk = P.render(st.look, { size: "street", dir: dir, frame: step });
+    blit(b, wk, 132 - (flip ? wk.w - 1 - wk.ax : wk.ax), 44, flip);
+    rectT(b, 116, 84, 150, 85, 1);
     // the lines: one at a time in a box, as the game shows them
     var lines = st.lines.filter(function (l) { return l; });
     rectT(b, 2, 104, 158, 142, 3); rectT(b, 2, 104, 158, 105, 0); rectT(b, 2, 141, 158, 142, 0); rectT(b, 2, 104, 3, 142, 0); rectT(b, 157, 104, 158, 142, 0);
+    // the name on a tab on the box's top edge, at the right, clear of the figure and what it holds
+    var name = st.id || (lang === "zh" ? "你的 ID" : "your ID"), nw = Math.min(84, Math.max(24, measure(name))), nx = 157 - nw - 8;
+    rectT(b, nx, 88, 158, 106, 3); rectT(b, nx, 88, 158, 89, 0); rectT(b, nx, 88, nx + 1, 105, 0); rectT(b, 157, 88, 158, 105, 0);
+    text(b, name, nx + 4, 90, st.id ? 0 : 1);
     if (lines.length) {
       var li = linePick >= 0 && st.lines[linePick] ? lines.indexOf(st.lines[linePick]) : Math.floor(tick / 40) % lines.length;
       text(b, lines[li < 0 ? 0 : li], 8, 110, 0);
@@ -275,9 +277,9 @@ footer a{color:inherit}
     if (HEADONLY[field]) {
       var top = 96 - (64 + l.height * 3) - 10;
       b = buf(48, 44, 3); blit(b, pic, 0, -Math.max(0, top));
-    } else { b = buf(48, 96, 3); blit(b, pic, 0, 0); }
+    } else { b = buf(field === "prop" ? pic.w : 48, 96, 3); blit(b, pic, 0, 0); } // only the props need the room on the right
     cv.width = b.w; cv.height = b.h; paint(cv, b);
-    cv.style.width = (HEADONLY[field] ? 48 : 40) + "px";
+    cv.style.width = (HEADONLY[field] ? 48 : Math.round(b.w * 40 / 48)) + "px";
     return cv;
   }
 
