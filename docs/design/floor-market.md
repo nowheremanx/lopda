@@ -89,4 +89,9 @@ shut this slice (shutters down, A says it is closed tonight); food comes in a la
   aisle they may turn into it, and from it into a lane. They come in from the sides or up from the gate and leave the
   map. Cats and dogs walk the lanes only. The 0.x foreground silhouettes are gone: on a map there is no in front of
   the street.
+- You are a grown-up like everyone else (owner, 2026-12-14): one seeded person (`NM.ME_SEED`) at street size, with a
+  small marker over your head so you find yourself in the crowd. The kid stays only on the title screen.
+- Everyone can be talked to (owner, 2026-12-14): a seeded passer-by has two lines from `NM.CHAT`, picked by its seed
+  and said in turn, under the name 路人 / Passer-by; forum people keep their own lines and ids. Someone is close enough
+  within 22 px across and 16 px up or down.
 - Still to come in step 3: food, the fireworks and festivals, the opening narration, more stalls.

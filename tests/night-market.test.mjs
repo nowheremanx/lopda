@@ -232,6 +232,17 @@ test("night-market: a forum person on the street talks, a cat says 喵喵, and t
   await s.tap("a", 6);
   assert.ok(cat.say > 0, "the cat answers");
   assert.equal(NM.streetState().talk, null, "with a line over the street, not a talk");
+  /* a seeded passer-by talks too, with two lines picked by its seed */
+  await s.run(60);
+  st.crowd.length = 0;
+  const by = st.cast.find((c) => !c.forum);
+  st.crowd.push({ x: 246, y: 200, vx: 0, vy: 0, sp: 0.01, who: by, ph: 0 });
+  await s.run(4);
+  await s.tap("a", 6);
+  const t2 = NM.streetState().talk;
+  assert.ok(t2 && t2.who === by, "A talks to a passer-by too");
+  assert.ok(NM.CHAT.some((c) => c[0] === t2.line), "a passer-by's line comes from the chat list");
+  await s.tap("a", 6);
   assert.equal(NM.ANIMALS.cat.says.zh, "喵喵");
   assert.equal(NM.ANIMALS.dog.says.zh, "汪汪");
   assert.equal(s.stats().bad, 0, "four tones only");

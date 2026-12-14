@@ -62,7 +62,7 @@ NM.walkable = function (x, y) {
     return null;
   }
   function camTo(x, y, snap) {
-    var tx = clamp(x - 80, 0, MW - 160), ty = clamp(y - 112, 0, MH - VIEW_H);   /* the kid low on the screen: the stalls are above */
+    var tx = clamp(x - 80, 0, MW - 160), ty = clamp(y - 112, 0, MH - VIEW_H);   /* you low on the screen: the stalls are above */
     cam.x = snap ? Math.round(tx) : Math.round(LoGame.lerp(cam.x, tx, 0.14));
     cam.y = snap ? Math.round(ty) : Math.round(LoGame.lerp(cam.y, ty, 0.14));
   }
@@ -85,7 +85,7 @@ NM.walkable = function (x, y) {
       w.y = laneY(l); w.vy = 0; w.vx = dir;
       w.x = first ? rand(20, MW - 20) : (dir > 0 ? -16 : MW + 16);
     } else {
-      w.x = Math.round(rand(MIDA.x + 6, MIDA.x + MIDA.w - 6)); w.vx = 0;
+      w.x = Math.round(rand(MIDA.x + 6, MIDA.x + MIDA.w - 6)); w.vx = 0; w.mx = w.x;
       w.vy = first ? (dir) : -1;
       w.y = first ? rand(MIDA.y + 50, MIDA.y + MIDA.h - 4) : MH + 14;
     }
@@ -101,33 +101,35 @@ NM.walkable = function (x, y) {
     w.who = who; w.sp = rand(12, 22);
     crowd.push(w);
   }
-  /* a walker reaching the middle aisle may turn into it; one walking it may turn into a lane */
-  function steer(w, ox, oy) {
+  /* a walker reaching the middle aisle may turn into it; one walking it may turn into a lane. A turn happens where
+     the walker already is, never by moving them, and not again for a while after it, so nobody jumps at a corner. */
+  function steer(w, ox, oy, dt) {
     if (w.pet) return;
-    if (w.vx && (ox - MIDX) * (w.x - MIDX) <= 0 && NM.rnd.next() < 0.3) {
-      w.x = MIDX + Math.round(rand(-16, 16)); w.vx = 0;
-      w.vy = w.y < MIDA.y + 60 ? 1 : (NM.rnd.next() < 0.5 ? -1 : 1);
+    if (w.cool > 0) { w.cool -= dt; return; }
+    if (w.mx == null) w.mx = MIDX + Math.round((w.ph - 0.5) * 32);   /* where in the middle aisle this one walks */
+    if (w.vx && (ox - w.mx) * (w.x - w.mx) <= 0 && w.y > MIDA.y) {
+      w.cool = 2;
+      if (NM.rnd.next() < 0.3) { w.vx = 0; w.vy = w.y < MIDA.y + 60 ? 1 : (NM.rnd.next() < 0.5 ? -1 : 1); }
       return;
     }
     if (w.vy) {
       for (var i = 0; i < 2; i++) {
-        var l = LANE[i], ly = l.y + l.h / 2 + (w.ph - 0.5) * 24;
+        var l = LANE[i], ly = l.y + 6 + w.ph * (l.h - 8);
         if ((oy - ly) * (w.y - ly) <= 0 && (i === 0 && w.vy < 0 || NM.rnd.next() < 0.4)) {
-          w.vy = 0; w.vx = NM.rnd.next() < 0.5 ? -1 : 1; w.x += w.vx * 30; return;
+          w.vy = 0; w.vx = NM.rnd.next() < 0.5 ? -1 : 1; w.cool = 2; return;
         }
       }
-      if (w.y < MIDA.y + 2) { w.vy = 0; w.vx = w.x < MIDX ? -1 : 1; w.x += w.vx * 30; }
     }
   }
-  /* a forum person or an animal close enough to talk to, when no stall is in front of you */
+  /* someone or an animal close enough to talk to, when no stall is in front of you */
   function nearTalker() {
     if (here) return null;
-    var best = null, bd = 18;
+    var best = null, bd = 30;
     for (var i = 0; i < crowd.length; i++) {
       var w = crowd[i];
-      if (!(w.pet || (w.who && w.who.forum))) continue;
+      if (!(w.pet || w.who)) continue;
       var dx = Math.abs(w.x - p.x), dy = Math.abs(w.y - p.y);
-      if (dy < 12 && dx + dy < bd) { bd = dx + dy; best = w; }
+      if (dy < 16 && dx < 22 && dx + dy < bd) { bd = dx + dy; best = w; }
     }
     return best;
   }
@@ -145,14 +147,15 @@ NM.walkable = function (x, y) {
       for (var wy = 40 - hh + 3; wy < 38; wy += 5) for (var wx = bx + 6; wx < bx + 34; wx += 7)
         if (((wx + wy + k * 3) & 5) === 1) g.rect(wx, wy, 2, 2, MID);
     }
-    /* the paving of every aisle; the middle aisle runs on to the gate */
+    /* the paving of every aisle, one grid of 16 x 12 slabs over the whole map so the aisles meet in line;
+       the middle aisle runs on to the gate */
     for (var i = 0; i < NM.WALK.length; i++) {
       var r = NM.WALK[i], ry = i < 2 ? r.y - 10 : r.y, rh = i < 2 ? r.h + 12 : MH - r.y;
-      var rx = i < 2 ? 0 : r.x - 4, rw = i < 2 ? MW : r.w + 8;
+      var rx = i < 2 ? 0 : r.x - 8, rw = i < 2 ? MW : r.w + 16;   /* 208 to 272: whole slabs either side of 240 */
       g.rect(rx, ry, rw, rh, DARK);
       g.dither(rx, ry, rw, rh, INK, 1);
       for (var sx = rx + ((16 - rx % 16) % 16); sx < rx + rw; sx += 16) g.rect(sx, ry, 1, rh, INK);
-      for (var sy = ry + 12; sy < ry + rh; sy += 12) g.rect(rx, sy, rw, 1, INK);
+      for (var sy = ry + ((12 - ry % 12) % 12); sy < ry + rh; sy += 12) g.rect(rx, sy, rw, 1, INK);
     }
     /* the edge of the market past the lower aisle, either side of the way out */
     var F = NM.FENCE;
@@ -301,10 +304,17 @@ NM.walkable = function (x, y) {
     var A2 = NM.ANIMALS[w.pet], spr = !w.stop && Math.floor(game.time * w.sp / 5 + w.ph * 2) % 2 ? A2.frames.b : A2.frames.a;
     g.sprite(spr, Math.round(w.x - spr.w / 2), Math.round(w.y) - spr.h, { flip: w.vx < 0 });
   }
+  /* you: a grown-up like everyone else, the same walk as theirs */
   function drawKid(g) {
-    var stepping = p.moving && Math.floor(p.step * 6) % 2;
-    var spr = p.face === "up" ? (stepping ? A.kidBack2 : A.kidBack) : p.face === "down" ? (stepping ? A.kidFront2 : A.kidFront) : (stepping ? A.kid2 : A.kid);
-    g.sprite(spr, Math.round(p.x - 5), Math.round(p.y) - 16, { flip: p.face === "left" });
+    var d = p.face === "down" ? 0 : p.face === "up" ? 1 : 2, fr = NM.walkFrames(NM.me(), d);
+    var spr = fr[p.moving ? [1, 0, 2, 0][Math.floor(p.step * 6) % 4] : 0], flip = p.face === "left";
+    var ax = flip ? spr.w - 1 - fr[0].ax : fr[0].ax;
+    g.sprite(spr, Math.round(p.x - ax), Math.round(p.y) - spr.h, { flip: flip });
+    /* a small marker over your head, so you find yourself in the crowd; the name of what A opens takes its place */
+    if (here || (near && !(near.say > 0)) || talk) return;
+    var mx = Math.round(p.x), my = Math.round(p.y) - spr.h - 7 + (Math.floor(game.time * 2) % 2);
+    g.rect(mx - 3, my - 1, 7, 1, INK); g.rect(mx - 2, my, 5, 1, PAPER); g.rect(mx - 1, my + 1, 3, 1, PAPER); g.pixel(mx, my + 2, PAPER);
+    g.pixel(mx - 3, my, INK); g.pixel(mx + 3, my, INK); g.pixel(mx - 2, my + 1, INK); g.pixel(mx + 2, my + 1, INK); g.pixel(mx - 1, my + 2, INK); g.pixel(mx + 1, my + 2, INK); g.pixel(mx, my + 3, INK);
   }
   /* everything that stands on the map, back to front by where its feet are */
   function drawStanding(g) {
@@ -345,22 +355,22 @@ NM.walkable = function (x, y) {
     NM.disc(g, 38, 76, 30, 40, DARK);
     var pic = NM.talkPicture(talk.who);
     g.sprite(pic, 38 - pic.ax, 124 - pic.h);
-    var name = talk.who.id, nw = Math.min(140, g.measure(name) + 8), nx = 150 - nw;
+    var name = NM.whoName(talk.who), nw = Math.min(140, g.measure(name) + 8), nx = 150 - nw;
     g.window(nx, 98, nw, 16, { thin: true });
     g.text(name, nx + 4, 99);
     g.window(4, 112, 152, 30);
     g.text(talk.line, 10, 120);
     if (Math.floor(game.time * 2) % 2) g.arrow(146, 134, "down");
   }
-  /* the name of what A would open, over the kid's head */
+  /* the name of what A would open, over your head */
   function drawPrompt(g) {
     if (NM.busy || talk) return;
     var text;
     if (here) text = T(here.name);
-    else if (near && !(near.say > 0)) text = near.pet ? T(NM.ANIMALS[near.pet].name) : near.who.id;
+    else if (near && !(near.say > 0)) text = near.pet ? T(NM.ANIMALS[near.pet].name) : NM.whoName(near.who);
     if (!text) return;
     var w = g.measure(text) + 16, x = clamp(Math.round(p.x - cam.x - w / 2), 2, 158 - w);
-    var y = clamp(Math.round(p.y - cam.y + HUD) - 36, HUD + 1, 126);
+    var y = clamp(Math.round(p.y - cam.y + HUD) - 60, HUD + 1, 126);
     g.window(x, y, w, 16, { thin: true });
     g.arrow(x + 4, y + 5, "down");
     g.text(text, x + 12, y + 1);
@@ -437,7 +447,7 @@ NM.walkable = function (x, y) {
     else if (i === 2) game.go("title");
   }
 
-  /* one step, each axis on its own so the kid slides along an edge */
+  /* one step, each axis on its own so you slide along an edge */
   function walk(dx, dy, dt) {
     var len = Math.sqrt(dx * dx + dy * dy) || 1, sp = 52 * dt / len;
     var nx = p.x + dx * sp, ny = p.y + dy * sp;
@@ -477,7 +487,7 @@ NM.walkable = function (x, y) {
         if (!w.stop) {
           var ox = w.x, oy = w.y;
           w.x += w.vx * w.sp * dt; w.y += w.vy * w.sp * dt;
-          steer(w, ox, oy);
+          steer(w, ox, oy, dt);
         }
         if (w.x < -30 || w.x > MW + 30 || w.y > MH + 30) crowd.splice(i, 1);
       }
@@ -507,8 +517,8 @@ NM.walkable = function (x, y) {
       if (here && here !== was) sfx("tick");
       near = nearTalker();
       var tapped = NM.worldTap() ? touchAt() : null;
-      if (near && !here && (game.pressed("a") || (tapped && Math.abs(tapped.x - near.x) <= 14 && Math.abs(tapped.y - near.y + 16) <= 24))) { meet(near); return; }
-      if (here && (game.pressed("a") || (tapped && Math.abs(tapped.x - p.x) <= 12 && Math.abs(tapped.y - p.y + 8) <= 16) ||
+      if (near && !here && (game.pressed("a") || (tapped && Math.abs(tapped.x - near.x) <= 14 && Math.abs(tapped.y - near.y + 20) <= 24))) { meet(near); return; }
+      if (here && (game.pressed("a") || (tapped && Math.abs(tapped.x - p.x) <= 12 && Math.abs(tapped.y - p.y + 20) <= 22) ||
         (tapped && tapped.y < base(here) && Math.abs(tapped.x - stallCenter(here)) < here.w / 2))) interact();
     },
     draw: function (g) {
