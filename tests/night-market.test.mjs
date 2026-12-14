@@ -592,3 +592,61 @@ test("night-market: some nights one or two carts come; snacks are counted, film 
   await s2.run(20);
   assert.deepEqual(s2.get("NM").S.carts, ["film", "seeds"]);
 });
+
+/* an even, careful driver: aims a few points ahead on the course, brakes for the tight turn */
+function autoDrive(R, kind, secs, look = 7) {
+  const car = R.newCar(), K = R.KIND[kind];
+  let laps = 0, off = 0;
+  for (let t = 0; t < secs; t += 1 / 60) {
+    const w = R.where(car.x, car.y), tgt = R.course[(w.i + look) % R.course.length];
+    let d = Math.atan2(tgt.y - car.y, tgt.x - car.x) - car.a;
+    while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+    if (R.drive(car, K, { gas: true, brake: false, steer: Math.abs(d) < 0.08 ? 0 : Math.sign(d) }, 1 / 60)) laps++;
+    if (w.d > R.HALF) off++;
+  }
+  return { laps, off };
+}
+
+test("night-market: RC cars and boats pay a lap only for going all the way round", { timeout: 30000 }, async () => {
+  const s = start({ w: 331, h: 359 });
+  await s.run(20);
+  const NM = s.get("NM"), R = NM.rc;
+  const car = autoDrive(R, "rc", R.DRIVE), boat = autoDrive(R, "boat", R.DRIVE);
+  assert.ok(car.laps >= 4 && car.laps <= 7, "a good driver laps the car 4 to 7 times: " + car.laps);
+  assert.ok(boat.laps >= 2 && boat.laps <= 4, "the boat drifts and is slower: " + boat.laps);
+  assert.ok(car.laps * R.KIND.rc.pay >= NM.GREAT.rc, "a great drive sours the keeper");
+  /* backing over the line and driving back over it pays nothing */
+  const c = R.newCar(); let laps = 0;
+  c.a = -Math.PI / 2;
+  for (let i = 0; i < 60; i++) laps += R.drive(c, R.KIND.rc, { gas: true, brake: false, steer: 0 }, 1 / 60) ? 1 : 0;
+  c.a = Math.PI / 2; c.vx = c.vy = 0;
+  for (let i = 0; i < 120; i++) laps += R.drive(c, R.KIND.rc, { gas: true, brake: false, steer: 0 }, 1 / 60) ? 1 : 0;
+  assert.equal(laps, 0, "no lap for a shortcut over the line");
+  /* the scene: a round runs out its time and the keeper's word follows */
+  const game = s.get("game");
+  await s.tap("a", 40);
+  NM.S.coins = 3; NM.S.tips.rc = 1;
+  game.go("rc", {}); await s.run(40);
+  await s.hold("a", 60);
+  await s.run(R.DRIVE * 60 + 30);
+  assert.ok(NM.ownerSaid && NM.ownerSaid.stall === "rc", "the round ends with the keeper's word");
+  await s.tap("down", 2); await s.tap("a", 40);
+  assert.equal(s.stats().bad, 0, "four tones only");
+});
+
+test("night-market: the pets stall is free; a pat gets an answer and B goes back to the street", { timeout: 30000 }, async () => {
+  const s = start({ w: 331, h: 359 }, "en");
+  await s.run(20); await s.tap("a", 40); await s.run(250);
+  const NM = s.get("NM"), game = s.get("game"), g = game.g, coins = NM.S.coins;
+  for (const p of NM.PETS) for (const l of [0, 1]) assert.ok(g.measure(p.name[l]) <= 37, p.name[l] + " fits under its pen");
+  NM.streetState().p.x = 100;
+  game.go("pets", {}); await s.run(40);
+  await s.tap("a", 10);              /* the tip */
+  await s.tap("right", 4); await s.tap("a", 4);
+  assert.ok(NM.pops.some((p) => p.text === "Peep!"), "the chicks peep");
+  await s.tap("b", 40);
+  const ps = NM.stall("pets"), p = NM.streetState().p;
+  assert.ok(Math.abs(p.x - (ps.x + ps.w / 2)) < 50, "back on the street in front of the pets: " + p.x);
+  assert.equal(NM.S.coins, coins, "looking is free");
+  assert.equal(s.stats().bad, 0, "four tones only");
+});
