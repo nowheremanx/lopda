@@ -94,4 +94,14 @@ shut this slice (shutters down, A says it is closed tonight); food comes in a la
 - Everyone can be talked to (owner, 2026-12-14): a seeded passer-by has two lines from `NM.CHAT`, picked by its seed
   and said in turn, under the name 路人 / Passer-by; forum people keep their own lines and ids. Someone is close enough
   within 22 px across and 16 px up or down.
+- My look / 我的形象 (owner, 2026-12-14), from the street's START menu: paste a look code or a reply's JSON from the
+  character page (only its `look` is read, so a reply with edited lines still works), spin through seeded people with
+  left / right, or go back to the default. A new look shows in full first; A keeps it, B leaves it. The save keeps it as
+  `me` (a look code, or null for the default); a code that does not read is dropped on load. The paste box is an HTML
+  sheet over the game in the four tones, and it keeps its keys to itself so X, Z and Enter type.
+- The stall keeper's word (owner, 2026-12-14): when a round ends, a line from the keeper sits over the round's menu.
+  Nothing won gets a kind line, an ordinary round a warm one, and a round worth `NM.GREAT[stall]` tickets or more a
+  sour one ("打得真好啊……"), all for laughs. The thresholds are guesses from what a round can pay and want tuning by
+  play. When stalls get keepers on the map (a forum person's look over a stall they named), the same mood turns the
+  keeper's eyes and mouth unhappy; there is no keeper drawn yet.
 - Still to come in step 3: food, the fireworks and festivals, the opening narration, more stalls.
