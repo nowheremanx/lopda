@@ -62,6 +62,12 @@ input.t::placeholder,textarea::placeholder{color:var(--dark)}
 .count{float:right;font:18px/1 var(--f-lcd);color:var(--on-case-dim)}
 .err{color:#e2a07f;font-size:14px;min-height:1.4em;margin-top:4px}
 .ok{color:#b9d48a}
+.check{display:flex;gap:12px;align-items:flex-start;min-height:44px;cursor:pointer;margin:6px 0 4px}
+.check input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--paper);flex:none}
+.check .dim{color:var(--on-case-dim);font-size:14px}
+.shot{margin:12px 0 0}
+.shot img{display:block;width:100%;max-width:400px;height:auto;image-rendering:pixelated;border-radius:6px}
+.shot figcaption{color:var(--on-case-dim);font-size:14px;margin-top:6px}
 .box{background:var(--case-2);border:1px solid var(--case-line);border-radius:14px;padding:16px;margin:10px 0 18px}
 .box h2{font:700 20px/1.2 var(--f-body);margin:0 0 8px}
 .box p,.box li{color:var(--on-case-dim);font-size:15px}
@@ -97,9 +103,11 @@ footer a{color:inherit}
   <section class="box" id="out">
     <h2 data-t="outH"></h2>
     <p data-t="outP"></p>
+    <label class="check"><input type="checkbox" id="npc"><span><b data-t="npcL"></b><br><span class="dim" data-t="npcP"></span></span></label>
     <div class="err" id="outErr"></div>
     <pre class="json" id="json"></pre>
-    <div class="row"><button class="btn home" type="button" id="copy" data-t="copy"></button><span id="copied" class="ok"></span></div>
+    <div class="row"><button class="btn home" type="button" id="copy" data-t="copy"></button><button class="btn" type="button" id="shot" data-t="shot"></button><span id="copied" class="ok"></span></div>
+    <figure class="shot" id="shotOut" hidden><img id="shotImg" alt=""><figcaption data-t="shotHint"></figcaption></figure>
   </section>
 
   <section class="box">
@@ -130,7 +138,10 @@ footer a{color:inherit}
       lede: "给自己捏一个形象，写最多三句话。复制最下面那段文字回帖，你就会出现在 Lo-PDA 的地板夜市里逛街。",
       random: "随机", undo: "撤销",
       outH: "回帖用的这一段", outP: "确认预览没问题，复制这一段到论坛的企划帖回帖。",
-      copy: "复制", copied: "已复制", copyFail: "没能复制，请长按选中这段手动复制",
+      copy: "复制", copied: "已复制", shot: "存成图片", shotHint: "可以把这张图和回帖一起发。手机上没弹出保存的话，长按图片保存。",
+      shotTitle: "地板夜市·捏个人",
+      npcL: "也愿意去 Lo-PDA 的其他 app 里当 NPC（可选）",
+      npcP: "勾上的话，你的形象和这几句话也可能出现在别的 Lo-PDA app 里，比如当路人或店主。不勾就只在地板夜市里。", copyFail: "没能复制，请长按选中这段手动复制",
       inH: "从回帖读回来", inP: "把一段回帖贴在这里，可以看它在游戏里的样子，也可以接着改。",
       inPh: "{\"v\":1,\"id\":...}", load: "预览这段", loaded: "读进来了，可以接着改",
       rulesH: "须知",
@@ -138,6 +149,7 @@ footer a{color:inherit}
         "只用你自己的论坛 ID。不写脏话、链接、电话号码，也不写别人的真实信息。",
         "想撤下来说一声，之后的版本会删掉；已经发布的旧版本和 git 历史里还会留着。",
         "摊位冠名先到先得，一个 ID 一个摊位，摊主会长成你捏的样子。",
+        "勾了「其他 app 当 NPC」的，也可能出现在 Lo-PDA 的其他 app 里，同样按 MIT；之后想撤回，重新回帖不勾就行。",
         "第一版里的路人是随机生成的，会慢慢换成大家捏的人。"],
       foot: "Lo-PDA 特别企划。本页的画法和游戏里是同一份代码。",
       tabs: { body: "身材", hair: "发型", face: "脸", glasses: "眼镜", hat: "帽子", top: "上衣", bottom: "下装", shoes: "鞋", prop: "道具", words: "说的话" },
@@ -157,7 +169,10 @@ footer a{color:inherit}
       lede: "Make a look for yourself and write up to three lines. Copy the text at the bottom into a reply on the forum, and you'll walk the Night Market in Lo-PDA.",
       random: "Random", undo: "Undo",
       outH: "Your reply", outP: "When the preview looks right, copy this into a reply on the project's forum thread.",
-      copy: "Copy", copied: "Copied", copyFail: "Couldn't copy: long-press the text to copy it",
+      copy: "Copy", copied: "Copied", shot: "Save as picture", shotHint: "Post this picture with your reply. If your phone didn't offer to save it, long-press the picture.",
+      shotTitle: "Night Market",
+      npcL: "I'm happy to be an NPC in other Lo-PDA apps too (optional)",
+      npcP: "Ticked, your look and lines may also turn up in other Lo-PDA apps, as a passer-by or a shopkeeper. Unticked, you stay in the Night Market.", copyFail: "Couldn't copy: long-press the text to copy it",
       inH: "Read a reply back", inP: "Paste a reply here to see how it looks in the game, or to keep editing it.",
       inPh: "{\"v\":1,\"id\":...}", load: "Preview this", loaded: "Read it in: you can keep editing",
       rulesH: "Before you post",
@@ -165,6 +180,7 @@ footer a{color:inherit}
         "Use only your own forum ID. No swearing, links, phone numbers or anyone's real details.",
         "Ask and later versions will take yours out; released versions and the git history keep the old ones.",
         "Stall names are first come, first served, one stall per ID, and the stall keeper takes your look.",
+        "If you tick \"NPC in other apps\", you may turn up in other Lo-PDA apps too, under the same MIT licence; to take it back, reply again unticked.",
         "The first version's passers-by are random people who give way to yours over time."],
       foot: "A Lo-PDA special project. This page draws with the same code as the game.",
       tabs: { body: "Body", hair: "Hair", face: "Face", glasses: "Glasses", hat: "Hat", top: "Top", bottom: "Bottom", shoes: "Shoes", prop: "Carry", words: "Words" },
@@ -192,10 +208,10 @@ footer a{color:inherit}
 
   // ---- state, kept on this device so a reload keeps the work ----
   var KEY = "lopda-floor-market-draft";
-  var st = { look: P.defaults(), id: "", lines: ["", "", ""] }, undo = [], tab = "body";
-  try { var saved = JSON.parse(localStorage.getItem(KEY) || "null"); if (saved && saved.look) { var d = P.decode(saved.look); if (d.look) st.look = d.look; st.id = String(saved.id || ""); st.lines = (saved.lines || []).concat(["", "", ""]).slice(0, 3).map(String); } } catch (e) {}
+  var st = { look: P.defaults(), id: "", lines: ["", "", ""], npc: false }, undo = [], tab = "body";
+  try { var saved = JSON.parse(localStorage.getItem(KEY) || "null"); if (saved && saved.look) { var d = P.decode(saved.look); if (d.look) st.look = d.look; st.id = String(saved.id || ""); st.lines = (saved.lines || []).concat(["", "", ""]).slice(0, 3).map(String); st.npc = saved.npc === true; } } catch (e) {}
   if (!localStorage.getItem(KEY)) st.look = P.random();
-  function keep() { try { localStorage.setItem(KEY, JSON.stringify({ look: P.encode(st.look), id: st.id, lines: st.lines })); } catch (e) {} }
+  function keep() { try { localStorage.setItem(KEY, JSON.stringify({ look: P.encode(st.look), id: st.id, lines: st.lines, npc: st.npc })); } catch (e) {} }
   function setLook(nl) { undo.push(P.encode(st.look)); if (undo.length > 60) undo.shift(); st.look = nl; changed(true); }
 
   // ---- the game's font ----
@@ -365,17 +381,17 @@ footer a{color:inherit}
   function drawOut() {
     document.getElementById("code").textContent = P.encode(st.look);
     var lines = st.lines.filter(function (l) { return l; });
-    current = null; copied.textContent = "";
+    current = null; copied.textContent = ""; shotBtn.disabled = true; document.getElementById("shotOut").hidden = true;
     if (fontState === "loading") { outErr.textContent = t("loading"); jsonEl.textContent = ""; copyBtn.disabled = true; return; }
     if (!st.id) { outErr.textContent = t("needId"); jsonEl.textContent = ""; copyBtn.disabled = true; return; }
-    var e = P.makeEntry(st.id, st.look, lines), r = P.checkEntry(e, glyphs ? has : null);
+    var e = P.makeEntry(st.id, st.look, lines, st.npc), r = P.checkEntry(e, glyphs ? has : null);
     if (r.err) {
       outErr.textContent = fmt(t("where")[r.where] || "", { n: (r.n || 0) + 1 }) + errText(r);
       jsonEl.textContent = ""; copyBtn.disabled = true; return;
     }
     outErr.textContent = fontState === "fail" ? t("fontFail") : "";
     current = JSON.stringify(e);
-    jsonEl.textContent = current; copyBtn.disabled = false;
+    jsonEl.textContent = current; copyBtn.disabled = false; shotBtn.disabled = false;
   }
   copyBtn.onclick = function () {
     if (!current) return;
@@ -383,18 +399,82 @@ footer a{color:inherit}
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(current).then(done, fail);
     else fail();
   };
+
+  // ---- the picture for the forum: the full figure, the person walking at street size, the first line ----
+  // Drawn in the four tones at the game's own pixels, then every pixel made SHOT x SHOT (putImageData only, no scaling
+  // by drawImage: Safari swaps red and blue on that path).
+  var SHOT = 4, shotBtn = document.getElementById("shot");
+  function drawCard() {
+    var W = 212, H = 180, b = buf(W, H, 3); // wide enough for the longest ID: 16 characters of 12 dots
+    rectT(b, 0, 0, W, 18, 0);
+    text(b, t("shotTitle"), 6, 2, 3);
+    text(b, "Lo-PDA", W - 6 - measure("Lo-PDA"), 2, 2);
+    rectT(b, 0, 104, W, 128, 2);
+    blit(b, P.render(st.look, { size: "full", dir: 0 }), 6, 22);
+    // the small one: front, side, back, standing on the street
+    rectT(b, 84, 104, W - 4, 105, 1);
+    [0, 2, 1].forEach(function (dir, i) {
+      var wk = P.render(st.look, { size: "street", dir: dir, frame: 0 });
+      blit(b, wk, 104 + i * 32 - wk.ax, 64);
+    });
+    // the first line in the game's box, the name on its tab
+    var line = st.lines.filter(function (l) { return l; })[0] || "……";
+    rectT(b, 4, 130, W - 4, 160, 3); rectT(b, 4, 130, W - 4, 131, 0); rectT(b, 4, 159, W - 4, 160, 0); rectT(b, 4, 130, 5, 160, 0); rectT(b, W - 5, 130, W - 4, 160, 0);
+    var nw = Math.min(W - 18, Math.max(24, measure(st.id))), nx = W - 5 - nw - 8;
+    rectT(b, nx, 114, W - 4, 132, 3); rectT(b, nx, 114, W - 4, 115, 0); rectT(b, nx, 114, nx + 1, 131, 0); rectT(b, W - 5, 114, W - 4, 131, 0);
+    text(b, st.id, nx + 4, 116, 0);
+    text(b, line, 10, 137, 0);
+    text(b, P.encode(st.look), 6, 163, 1);
+    return b;
+  }
+  function cardCanvas() {
+    var b = drawCard(), cv = document.createElement("canvas"), W = b.w * SHOT, H = b.h * SHOT;
+    cv.width = W; cv.height = H;
+    var ctx = cv.getContext("2d"), img = ctx.createImageData(W, H), d = img.data;
+    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
+      var c = RGB[b.t[((y / SHOT) | 0) * b.w + ((x / SHOT) | 0)]], o = (y * W + x) * 4;
+      d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    return cv;
+  }
+  function dataBlob(url) {
+    var bin = atob(url.slice(url.indexOf(",") + 1)), a = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    return new Blob([a], { type: "image/png" });
+  }
+  shotBtn.onclick = function () {
+    if (!current) return;
+    // made in the tap itself, so the share sheet still counts as the player's own action
+    var url = cardCanvas().toDataURL("image/png"), name = "night-market-" + P.encode(st.look) + ".png";
+    document.getElementById("shotImg").src = url;
+    document.getElementById("shotImg").alt = t("shotTitle") + " " + st.id;
+    document.getElementById("shotOut").hidden = false;
+    var file = null;
+    try { file = new File([dataBlob(url)], name, { type: "image/png" }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file] })["catch"](function () {});
+      return;
+    }
+    var a = document.createElement("a"); a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+
   document.getElementById("load").onclick = function () {
     var raw = document.getElementById("paste").value.trim(), ie = document.getElementById("inErr");
     var m = raw.match(/\{[\s\S]*\}/); // a reply may have words round it
     var r = P.checkEntry(m ? m[0] : raw, glyphs ? has : null);
     if (r.err) { ie.className = "err"; ie.textContent = fmt(t("where")[r.where] || "", { n: (r.n || 0) + 1 }) + errText(r); return; }
     undo.push(P.encode(st.look));
-    st.look = r.look; st.id = r.entry.id; st.lines = r.entry.lines.concat(["", "", ""]).slice(0, 3);
+    st.look = r.look; st.id = r.entry.id; st.lines = r.entry.lines.concat(["", "", ""]).slice(0, 3); st.npc = r.npc; npcBox.checked = st.npc;
     ie.className = "ok"; ie.textContent = t("loaded");
     changed(true);
     document.getElementById("stage").scrollIntoView({ block: "start" });
   };
 
+  var npcBox = document.getElementById("npc");
+  npcBox.checked = st.npc;
+  npcBox.onchange = function () { st.npc = npcBox.checked; changed(false); };
   document.getElementById("rand").onclick = function () { setLook(P.random()); };
   var undoBtn = document.getElementById("undo");
   undoBtn.onclick = function () { var c = undo.pop(); if (!c) return; st.look = P.decode(c).look; changed(true); };

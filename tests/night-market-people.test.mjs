@@ -124,3 +124,22 @@ test("people: an entry passes only when it keeps the rules", () => {
   bad(tampered, "key", "k");
   assert.equal(P.chars("𠀋a").length, 2, "a rare character counts once");
 });
+
+test("people: the yes to other apps is optional, kept and part of the key", () => {
+  const look = P.encode(P.seeded(9));
+  const plain = P.makeEntry("夜市路人", look, ["今晚吃什么"]);
+  assert.equal("npc" in plain, false, "no yes, no field: replies made before it existed read the same");
+  assert.equal(plain.k, P.makeEntry("夜市路人", look, ["今晚吃什么"], false).k);
+  const yes = P.makeEntry("夜市路人", look, ["今晚吃什么"], true);
+  assert.equal(yes.npc, true);
+  assert.notEqual(yes.k, plain.k, "the yes is in the key");
+  const back = P.checkEntry(JSON.stringify(yes), has);
+  assert.equal(back.npc, true);
+  assert.deepEqual(Object.keys(back.entry), ["v", "id", "look", "lines", "npc", "k"]);
+  assert.equal(P.checkEntry(plain, has).npc, false);
+  // adding or dropping the yes by hand breaks the key; a value that isn't true or false is refused
+  assert.equal(P.checkEntry(Object.assign({}, plain, { npc: true }), has).err, "key");
+  const dropped = Object.assign({}, yes); delete dropped.npc;
+  assert.equal(P.checkEntry(dropped, has).err, "key");
+  assert.equal(P.checkEntry(Object.assign({}, yes, { npc: "yes" }), has).where, "npc");
+});
