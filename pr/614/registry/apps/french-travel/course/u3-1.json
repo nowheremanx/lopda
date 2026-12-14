@@ -1,0 +1,215 @@
+{
+  "id": "u3-1",
+  "unit": 3,
+  "title": {
+    "zh": "面包店",
+    "en": "The bakery"
+  },
+  "scene": "bakery",
+  "cast": {
+    "baker": {
+      "zh": "面包店老板娘",
+      "en": "Boulangère"
+    }
+  },
+  "lines": [
+    {
+      "who": "baker",
+      "fr": "Bonjour !",
+      "zh": "你好！",
+      "en": "Hello!"
+    },
+    {
+      "who": "you",
+      "fr": "Bonjour, madame !",
+      "zh": "您好，女士！",
+      "en": "Hello, madam!"
+    },
+    {
+      "who": "baker",
+      "fr": "Vous désirez ?",
+      "zh": "您要点什么？",
+      "en": "What would you like?"
+    },
+    {
+      "who": "you",
+      "fr": "Une baguette, s'il vous plaît.",
+      "zh": "请给我一根法棍。",
+      "en": "A baguette, please.",
+      "gap": [
+        "baguette"
+      ],
+      "wrong": [
+        {
+          "fr": "Une bagnole, s'il vous plaît.",
+          "zh": "请给我一辆车。",
+          "en": "A car, please.",
+          "oops": {
+            "who": "baker",
+            "fr": "Une bagnole ? Ici, on vend du pain !",
+            "zh": "一辆车？这儿卖面包！",
+            "en": "A car? We sell bread here!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "baker",
+      "fr": "Une tradition ?",
+      "zh": "要传统法棍吗？",
+      "en": "A \"tradition\"?"
+    },
+    {
+      "who": "you",
+      "fr": "Oui, une tradition. Et deux croissants.",
+      "zh": "好，传统的。再要两个可颂。",
+      "en": "Yes, a tradition. And two croissants.",
+      "gap": [
+        "deux"
+      ]
+    },
+    {
+      "who": "baker",
+      "fr": "Et avec ceci ?",
+      "zh": "还要别的吗？",
+      "en": "Anything else?"
+    },
+    {
+      "who": "you",
+      "fr": "C'est tout.",
+      "zh": "就这些。",
+      "en": "That's all.",
+      "wrong": [
+        {
+          "fr": "Avec ceci.",
+          "zh": "还要这个。",
+          "en": "Anything else.",
+          "oops": {
+            "who": "baker",
+            "fr": "Avec ceci… quoi ?",
+            "zh": "还要……什么？",
+            "en": "Anything else… what?"
+          }
+        }
+      ]
+    },
+    {
+      "who": "baker",
+      "fr": "Trois euros quarante.",
+      "zh": "三欧四十。",
+      "en": "Three euros forty."
+    },
+    {
+      "who": "you",
+      "fr": "Je peux payer par carte ?",
+      "zh": "可以刷卡吗？",
+      "en": "Can I pay by card?"
+    },
+    {
+      "who": "baker",
+      "fr": "Bien sûr !",
+      "zh": "当然！",
+      "en": "Of course!",
+      "act": "card"
+    },
+    {
+      "who": "you",
+      "fr": "Merci, bonne journée !",
+      "zh": "谢谢，祝您今天愉快！",
+      "en": "Thanks, have a nice day!"
+    }
+  ],
+  "phrases": [
+    {
+      "fr": "Une baguette, s'il vous plaît.",
+      "zh": "请给我一根法棍。",
+      "en": "A baguette, please.",
+      "line": 3
+    },
+    {
+      "fr": "Oui, une tradition. Et deux croissants.",
+      "zh": "好，传统的。再要两个可颂。",
+      "en": "Yes, a tradition. And two croissants.",
+      "line": 5
+    },
+    {
+      "fr": "C'est tout.",
+      "zh": "就这些。",
+      "en": "That's all.",
+      "line": 7
+    },
+    {
+      "fr": "Je peux payer par carte ?",
+      "zh": "可以刷卡吗？",
+      "en": "Can I pay by card?",
+      "line": 9
+    }
+  ],
+  "teach": [
+    {
+      "fr": "une baguette",
+      "zh": "法棍",
+      "en": "a baguette"
+    },
+    {
+      "fr": "croissants",
+      "zh": "可颂",
+      "en": "croissants",
+      "hook": {
+        "zh": "库瓦颂",
+        "en": "kwah-SOHN"
+      }
+    },
+    {
+      "fr": "une tradition",
+      "zh": "传统法棍",
+      "en": "a tradition"
+    },
+    {
+      "fr": "avec ceci",
+      "zh": "还要别的",
+      "en": "anything else?",
+      "hook": {
+        "zh": "阿韦克色西",
+        "en": "ah-vek suh-SEE"
+      }
+    },
+    {
+      "fr": "c'est tout",
+      "zh": "就这些",
+      "en": "that's all"
+    },
+    {
+      "fr": "par carte",
+      "zh": "刷卡",
+      "en": "by card"
+    }
+  ],
+  "tip": {
+    "zh": "法棍做法 2022 年列入联合国教科文组织非物质文化遗产；“传统法棍”（baguette de tradition française）按 1993 年的法令只能用面粉、水、盐和酵母。",
+    "en": "The art of the baguette joined UNESCO's intangible cultural heritage list in 2022; a \"baguette de tradition française\" may use only flour, water, salt and yeast under a 1993 decree.",
+    "src": "https://ich.unesco.org/en/RL/artisanal-know-how-and-culture-of-baguette-bread-01883"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 3
+    },
+    {
+      "type": "english",
+      "line": 5
+    },
+    {
+      "type": "fill",
+      "line": 5
+    },
+    {
+      "type": "order",
+      "line": 7
+    },
+    {
+      "type": "listen",
+      "word": "baguette"
+    }
+  ]
+}
