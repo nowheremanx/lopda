@@ -1,0 +1,597 @@
+{
+  "id": "u2-3",
+  "unit": 2,
+  "title": {
+    "zh": "新干线去京都",
+    "en": "Shinkansen to Kyoto"
+  },
+  "scene": "shinkansen",
+  "cast": {
+    "clerk": {
+      "zh": "站务员",
+      "en": "Clerk"
+    }
+  },
+  "lines": [
+    {
+      "who": "clerk",
+      "ja": "次の方、どうぞ。",
+      "ro": "Tsugi no kata, dōzo.",
+      "zh": "下一位，请。",
+      "en": "Next, please.",
+      "seg": [
+        [
+          "次",
+          "tsugi"
+        ],
+        [
+          "の",
+          "no"
+        ],
+        [
+          "方",
+          "kata"
+        ],
+        [
+          "どうぞ",
+          "dōzo"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "京都まで、お願いします。",
+      "ro": "Kyōto made, onegai shimasu.",
+      "zh": "到京都。",
+      "en": "To Kyoto, please.",
+      "seg": [
+        [
+          "京都",
+          "kyōto"
+        ],
+        [
+          "まで",
+          "made"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "大人一枚です。",
+      "ro": "Otona ichimai desu.",
+      "zh": "一张成人票。",
+      "en": "One adult.",
+      "seg": [
+        [
+          "大人",
+          "otona"
+        ],
+        [
+          "一枚",
+          "ichimai"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "gap": [
+        "一枚"
+      ],
+      "wrong": [
+        {
+          "ja": "子供一枚です。",
+          "ro": "Kodomo ichimai desu.",
+          "zh": "一张儿童票。",
+          "en": "One child.",
+          "seg": [
+            [
+              "子供",
+              "kodomo"
+            ],
+            [
+              "一枚",
+              "ichimai"
+            ],
+            [
+              "です",
+              "desu"
+            ]
+          ],
+          "oops": {
+            "who": "clerk",
+            "ja": "子供……ですか？",
+            "ro": "Kodomo... desu ka?",
+            "zh": "儿童……票？",
+            "en": "A child... ticket?",
+            "seg": [
+              [
+                "子供",
+                "kodomo"
+              ],
+              [
+                "です",
+                "desu"
+              ],
+              [
+                "か",
+                "ka"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "指定席ですか、自由席ですか？",
+      "ro": "Shiteiseki desu ka, jiyūseki desu ka?",
+      "zh": "对号座还是自由座？",
+      "en": "Reserved or non-reserved?",
+      "seg": [
+        [
+          "指定席",
+          "shiteiseki"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ],
+        [
+          "自由席",
+          "jiyūseki"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "指定席でお願いします。",
+      "ro": "Shiteiseki de onegai shimasu.",
+      "zh": "要对号座。",
+      "en": "Reserved, please.",
+      "seg": [
+        [
+          "指定席",
+          "shiteiseki"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "pick": "seat",
+      "value": "reserved",
+      "alts": [
+        {
+          "ja": "自由席でお願いします。",
+          "ro": "Jiyūseki de onegai shimasu.",
+          "zh": "要自由座。",
+          "en": "Non-reserved, please.",
+          "seg": [
+            [
+              "自由席",
+              "jiyūseki"
+            ],
+            [
+              "で",
+              "de"
+            ],
+            [
+              "お願い",
+              "onegai"
+            ],
+            [
+              "します",
+              "shimasu"
+            ]
+          ],
+          "value": "non-reserved"
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "窓側と通路側、どちらがいいですか？",
+      "ro": "Madogawa to tsūrogawa, dochira ga ii desu ka?",
+      "zh": "靠窗还是靠过道？",
+      "en": "Window or aisle?",
+      "seg": [
+        [
+          "窓側",
+          "madogawa"
+        ],
+        [
+          "と",
+          "to"
+        ],
+        [
+          "通路側",
+          "tsūrogawa"
+        ],
+        [
+          "どちら",
+          "dochira"
+        ],
+        [
+          "が",
+          "ga"
+        ],
+        [
+          "いい",
+          "ii"
+        ],
+        [
+          "です",
+          "desu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "窓側をお願いします。",
+      "ro": "Madogawa o onegai shimasu.",
+      "zh": "要靠窗的。",
+      "en": "Window, please.",
+      "seg": [
+        [
+          "窓側",
+          "madogawa"
+        ],
+        [
+          "を",
+          "o"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "pick": "side",
+      "value": "window",
+      "alts": [
+        {
+          "ja": "通路側をお願いします。",
+          "ro": "Tsūrogawa o onegai shimasu.",
+          "zh": "要靠过道的。",
+          "en": "Aisle, please.",
+          "seg": [
+            [
+              "通路側",
+              "tsūrogawa"
+            ],
+            [
+              "を",
+              "o"
+            ],
+            [
+              "お願い",
+              "onegai"
+            ],
+            [
+              "します",
+              "shimasu"
+            ]
+          ],
+          "value": "aisle"
+        }
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "富士山は見えますか？",
+      "ro": "Fujisan wa miemasu ka?",
+      "zh": "能看到富士山吗？",
+      "en": "Can I see Mt Fuji?",
+      "seg": [
+        [
+          "富士山",
+          "fujisan"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "見えます",
+          "miemasu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "gap": [
+        "見えます"
+      ]
+    },
+    {
+      "who": "clerk",
+      "ja": "晴れたら、右側に見えますよ。",
+      "ro": "Haretara, migigawa ni miemasu yo.",
+      "zh": "天晴的话，在右边能看到。",
+      "en": "If it's clear, on the right.",
+      "act": "ticket",
+      "seg": [
+        [
+          "晴れたら",
+          "haretara"
+        ],
+        [
+          "右側",
+          "migigawa"
+        ],
+        [
+          "に",
+          "ni"
+        ],
+        [
+          "見えます",
+          "miemasu"
+        ],
+        [
+          "よ",
+          "yo"
+        ]
+      ]
+    },
+    {
+      "who": "you",
+      "ja": "やった！ありがとうございます！",
+      "ro": "Yatta! Arigatō gozaimasu!",
+      "zh": "太好了！谢谢！",
+      "en": "Yay! Thank you!",
+      "seg": [
+        [
+          "やった",
+          "yatta"
+        ],
+        [
+          "ありがとう",
+          "arigatō"
+        ],
+        [
+          "ございます",
+          "gozaimasu"
+        ]
+      ]
+    }
+  ],
+  "phrases": [
+    {
+      "ja": "京都まで、お願いします。",
+      "ro": "Kyōto made, onegai shimasu.",
+      "zh": "到京都。",
+      "en": "To Kyoto, please.",
+      "seg": [
+        [
+          "京都",
+          "kyōto"
+        ],
+        [
+          "まで",
+          "made"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "line": 1
+    },
+    {
+      "ja": "大人一枚です。",
+      "ro": "Otona ichimai desu.",
+      "zh": "一张成人票。",
+      "en": "One adult.",
+      "seg": [
+        [
+          "大人",
+          "otona"
+        ],
+        [
+          "一枚",
+          "ichimai"
+        ],
+        [
+          "です",
+          "desu"
+        ]
+      ],
+      "line": 2
+    },
+    {
+      "ja": "指定席でお願いします。",
+      "ro": "Shiteiseki de onegai shimasu.",
+      "zh": "要对号座。",
+      "en": "Reserved, please.",
+      "seg": [
+        [
+          "指定席",
+          "shiteiseki"
+        ],
+        [
+          "で",
+          "de"
+        ],
+        [
+          "お願い",
+          "onegai"
+        ],
+        [
+          "します",
+          "shimasu"
+        ]
+      ],
+      "line": 4
+    },
+    {
+      "ja": "富士山は見えますか？",
+      "ro": "Fujisan wa miemasu ka?",
+      "zh": "能看到富士山吗？",
+      "en": "Can I see Mt Fuji?",
+      "seg": [
+        [
+          "富士山",
+          "fujisan"
+        ],
+        [
+          "は",
+          "wa"
+        ],
+        [
+          "見えます",
+          "miemasu"
+        ],
+        [
+          "か",
+          "ka"
+        ]
+      ],
+      "line": 7
+    }
+  ],
+  "teach": [
+    {
+      "ja": "指定席",
+      "ro": "Shiteiseki",
+      "zh": "对号座",
+      "en": "reserved seat",
+      "seg": [
+        [
+          "指定席",
+          "shiteiseki"
+        ]
+      ],
+      "hook": {
+        "zh": "西忒一塞key"
+      }
+    },
+    {
+      "ja": "自由席",
+      "ro": "Jiyūseki",
+      "zh": "自由座",
+      "en": "non-reserved seat",
+      "seg": [
+        [
+          "自由席",
+          "jiyūseki"
+        ]
+      ]
+    },
+    {
+      "ja": "窓側",
+      "ro": "Madogawa",
+      "zh": "靠窗",
+      "en": "window side",
+      "seg": [
+        [
+          "窓側",
+          "madogawa"
+        ]
+      ]
+    },
+    {
+      "ja": "通路側",
+      "ro": "Tsūrogawa",
+      "zh": "靠过道",
+      "en": "aisle side",
+      "seg": [
+        [
+          "通路側",
+          "tsūrogawa"
+        ]
+      ]
+    },
+    {
+      "ja": "大人",
+      "ro": "Otona",
+      "zh": "成人",
+      "en": "adult",
+      "seg": [
+        [
+          "大人",
+          "otona"
+        ]
+      ]
+    },
+    {
+      "ja": "一枚",
+      "ro": "Ichimai",
+      "zh": "一张",
+      "en": "one (ticket)",
+      "seg": [
+        [
+          "一枚",
+          "ichimai"
+        ]
+      ]
+    }
+  ],
+  "tip": {
+    "zh": "车票、纸张这种薄的东西用“枚”数：一枚、二枚。",
+    "en": "Flat things like tickets and paper are counted with -mai: ichimai, nimai.",
+    "src": "https://en.wiktionary.org/wiki/枚"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 0
+    },
+    {
+      "type": "english",
+      "line": 7
+    },
+    {
+      "type": "fill",
+      "line": 2
+    },
+    {
+      "type": "order",
+      "line": 1
+    },
+    {
+      "type": "listen",
+      "word": "指定席"
+    }
+  ]
+}
