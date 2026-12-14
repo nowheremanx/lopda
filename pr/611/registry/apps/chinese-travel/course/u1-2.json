@@ -1,0 +1,226 @@
+{
+  "id": "u1-2",
+  "unit": 1,
+  "title": {
+    "zh": "买电话卡",
+    "en": "A SIM card"
+  },
+  "scene": "simcard",
+  "cast": {
+    "clerk": {
+      "zh": "店员",
+      "en": "Clerk"
+    }
+  },
+  "lines": [
+    {
+      "who": "clerk",
+      "zh": "你好，要办电话卡吗？",
+      "py": "Nǐ hǎo, yào bàn diànhuàkǎ ma?",
+      "en": "Hi, need a SIM card?"
+    },
+    {
+      "who": "you",
+      "zh": "对，我要一张电话卡。",
+      "py": "Duì, wǒ yào yì zhāng diànhuàkǎ.",
+      "en": "Yes, one SIM card, please.",
+      "gap": [
+        "电话卡"
+      ],
+      "wrong": [
+        {
+          "zh": "对，我要一张银行卡。",
+          "py": "Duì, wǒ yào yì zhāng yínhángkǎ.",
+          "en": "Yes, one bank card, please.",
+          "oops": {
+            "who": "clerk",
+            "zh": "银行卡？这儿不是银行！",
+            "py": "Yínhángkǎ? Zhèr bú shì yínháng!",
+            "en": "A bank card? This isn't a bank!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "请给我看一下护照。",
+      "py": "Qǐng gěi wǒ kàn yíxià hùzhào.",
+      "en": "May I see your passport?",
+      "act": "passport"
+    },
+    {
+      "who": "you",
+      "zh": "好，给您。",
+      "py": "Hǎo, gěi nín.",
+      "en": "Sure, here."
+    },
+    {
+      "who": "clerk",
+      "zh": "要七天的还是三十天的？",
+      "py": "Yào qī tiān de háishi sānshí tiān de?",
+      "en": "Seven days or thirty days?"
+    },
+    {
+      "who": "you",
+      "zh": "七天的。",
+      "py": "Qī tiān de.",
+      "en": "Seven days.",
+      "pick": "plan",
+      "value": "7",
+      "alts": [
+        {
+          "zh": "三十天的。",
+          "py": "Sānshí tiān de.",
+          "en": "Thirty days.",
+          "value": "30"
+        }
+      ],
+      "wrong": [
+        {
+          "zh": "七块的。",
+          "py": "Qī kuài de.",
+          "en": "The seven-yuan one.",
+          "oops": {
+            "who": "clerk",
+            "zh": "七块？没有七块的！",
+            "py": "Qī kuài? Méiyǒu qī kuài de!",
+            "en": "Seven yuan? There's no such card!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "一共八十五块。",
+      "py": "Yígòng bāshíwǔ kuài.",
+      "en": "That's 85 yuan.",
+      "if": {
+        "plan": "7"
+      }
+    },
+    {
+      "who": "clerk",
+      "zh": "一共一百九十五块。",
+      "py": "Yígòng yìbǎi jiǔshíwǔ kuài.",
+      "en": "That's 195 yuan.",
+      "if": {
+        "plan": "30"
+      }
+    },
+    {
+      "who": "you",
+      "zh": "可以刷卡吗？",
+      "py": "Kěyǐ shuā kǎ ma?",
+      "en": "Can I pay by card?",
+      "wrong": [
+        {
+          "zh": "可以刷牙吗？",
+          "py": "Kěyǐ shuā yá ma?",
+          "en": "Can I brush my teeth?",
+          "oops": {
+            "who": "clerk",
+            "zh": "刷牙？……刷卡可以！",
+            "py": "Shuā yá? ...Shuā kǎ kěyǐ!",
+            "en": "Brush your teeth? ...A card is fine!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "可以。好了，手机能上网了。",
+      "py": "Kěyǐ. Hǎo le, shǒujī néng shàngwǎng le.",
+      "en": "Sure. Done, your phone is online.",
+      "act": "sim"
+    },
+    {
+      "who": "you",
+      "zh": "太好了，谢谢！",
+      "py": "Tài hǎo le, xièxie!",
+      "en": "Great, thanks!"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "对，我要一张电话卡。",
+      "py": "Duì, wǒ yào yì zhāng diànhuàkǎ.",
+      "en": "Yes, one SIM card, please.",
+      "line": 1
+    },
+    {
+      "zh": "要七天的还是三十天的？",
+      "py": "Yào qī tiān de háishi sānshí tiān de?",
+      "en": "Seven days or thirty days?",
+      "line": 4
+    },
+    {
+      "zh": "七天的。",
+      "py": "Qī tiān de.",
+      "en": "Seven days.",
+      "line": 5
+    },
+    {
+      "zh": "可以刷卡吗？",
+      "py": "Kěyǐ shuā kǎ ma?",
+      "en": "Can I pay by card?",
+      "line": 8
+    }
+  ],
+  "teach": [
+    {
+      "zh": "电话卡",
+      "py": "diànhuàkǎ",
+      "en": "SIM card",
+      "hook": "dyen-hwa kah"
+    },
+    {
+      "zh": "办",
+      "py": "bàn",
+      "en": "to get (a card)"
+    },
+    {
+      "zh": "手机",
+      "py": "shǒujī",
+      "en": "mobile phone",
+      "hook": "show jee"
+    },
+    {
+      "zh": "上网",
+      "py": "shàngwǎng",
+      "en": "go online"
+    },
+    {
+      "zh": "刷卡",
+      "py": "shuā kǎ",
+      "en": "pay by card",
+      "hook": "shwah kah"
+    }
+  ],
+  "tip": {
+    "zh": "上海有专门卖给外国游客的短期电话卡：7 天、15 天和 30 天三种。",
+    "en": "Shanghai sells short-term SIM cards for foreign visitors: 7, 15 or 30 days.",
+    "src": "https://english.shanghai.gov.cn/en-Latest-WhatsNew/20240315/91afe032075741a192f2a84a90924e0b.html"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 2
+    },
+    {
+      "type": "english",
+      "line": 4
+    },
+    {
+      "type": "fill",
+      "line": 1
+    },
+    {
+      "type": "order",
+      "line": 8
+    },
+    {
+      "type": "listen",
+      "word": "手机"
+    }
+  ]
+}
