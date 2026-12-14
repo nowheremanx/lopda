@@ -6,7 +6,8 @@
  * is 48 / 20 wide and stands at the left; the rest is room for what they hold, so an umbrella or a kite fits.
  * render() also returns ax, the column under the person's middle, to place them by their feet.
  * Pixels are tone indices 0 ink, 1 dark, 2 mid, 3 paper and 255 for clear.
- * Entries are what a forum reply carries: {v, id, look, lines, k}; checkEntry() says whether the game may use one.
+ * Entries are what a forum reply carries: {v, id, look, lines, npc?, k}; checkEntry() says whether the game may use one.
+ * npc: true is the person's yes to walking in other Lo-PDA apps too; without it they stay in the Night Market.
  * Plain ES5, no DOM. MIT License, see LICENSE. */
 var NMPeople = (function () {
   "use strict";
@@ -306,6 +307,16 @@ var NMPeople = (function () {
         p.part(sk, and(rect(x0 + (wide > 0 ? 1 : 0.5), hip, x1 - (wide > 0 ? 1 : 0.5), f), cut(hem, f)), [x0, hem, x1, f]);
       }
       if (b === 4 && g.full && hem > hip + 4) p.part(bt >= 2 ? bt - 1 : bt + 1, rect((x0 + x1) / 2 - 0.4, hip + 3, (x0 + x1) / 2 + 0.4, hem - 1), [x0, hip, x1, hem], true);
+      if (b === 4 && hem >= f) { // jeans: torn at the knees (one higher than the other), threads across, rolled cuffs
+        var jc = bt >= 2 ? bt - 1 : bt + 1, kn = hip + (f - hip) * (k === 0 ? 0.46 : 0.6), rh = g.full ? 1.4 : 2.6;
+        if (g.full || k === 0) p.part(sk, rect(x0 + 1.2, kn - rh, x1 - 1.2, kn + rh), [x0, kn - rh, x1, kn + rh]);
+        if (g.full) {
+          p.part(jc, rect(x0 + 1.2, kn - rh - 0.8, x1 - 1.2, kn - rh), [x0, kn - 3, x1, kn], true);
+          p.part(jc, rect(x0 + 1.6, kn - 0.3, x1 - 1.6, kn + 0.3), [x0, kn - 1, x1, kn + 1], true);
+          p.part(jc, rect(x0 + 1.2, kn + rh, x1 - 1.2, kn + rh + 0.8), [x0, kn, x1, kn + 3], true);
+          p.part(jc, rect(x0, f - 2.6, x1, f - 1), [x0, f - 3, x1, f], true);
+        }
+      }
       if (b === 5 && g.full) p.part(bt >= 2 ? bt - 1 : bt + 1, rrect(x0 + 0.5, hip + (f - hip) * 0.35, x1 - 0.5, hip + (f - hip) * 0.55, 1), [x0, hip, x1, f]);
       shoe(g, k, (x0 + x1) / 2, f);
     }
@@ -827,14 +838,16 @@ var NMPeople = (function () {
     return null;
   }
   function fnv(str) { var h = 0x811c9dc5; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h; }
-  function entryKey(e) { return ("0000" + (fnv(e.id + "|" + e.look + "|" + e.lines.join("|")) & 0xffff).toString(16)).slice(-4); }
-  function makeEntry(id, look, lines) {
+  // the yes to other apps is in the key only when given, so replies made before it existed keep their keys
+  function entryKey(e) { return ("0000" + (fnv(e.id + "|" + e.look + "|" + e.lines.join("|") + (e.npc === true ? "|npc" : "")) & 0xffff).toString(16)).slice(-4); }
+  function makeEntry(id, look, lines, npc) {
     var e = { v: 1, id: String(id), look: typeof look === "string" ? look : encode(look), lines: (lines || []).filter(function (l) { return String(l).length; }).map(String) };
+    if (npc) e.npc = true;
     e.k = entryKey(e);
     return e;
   }
   /* An entry from JSON text or an object. -> {entry, look} or {err, where?, detail?}.
-   * where: "json" | "v" | "id" | "look" | "lines" | "line" (with n) | "k" */
+   * where: "json" | "v" | "id" | "look" | "lines" | "line" (with n) | "npc" | "k" */
   function checkEntry(x, has) {
     var e = x;
     if (typeof x === "string") { try { e = JSON.parse(x); } catch (er) { return { err: "json", where: "json" }; } }
@@ -850,8 +863,12 @@ var NMPeople = (function () {
       bad = checkText(e.lines[i], LINE_MAX, has);
       if (bad) return { err: bad.err, ch: bad.ch, where: "line", n: i };
     }
+    if (e.npc !== undefined && typeof e.npc !== "boolean") return { err: "json", where: "npc" };
     if (e.k !== entryKey(e)) return { err: "key", where: "k" };
-    return { entry: { v: 1, id: e.id, look: e.look, lines: e.lines.slice(), k: e.k }, look: d.look };
+    var out = { v: 1, id: e.id, look: e.look, lines: e.lines.slice() };
+    if (e.npc === true) out.npc = true;
+    out.k = e.k;
+    return { entry: out, look: d.look, npc: e.npc === true };
   }
 
   return {

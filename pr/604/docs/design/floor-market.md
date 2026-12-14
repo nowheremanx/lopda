@@ -45,3 +45,12 @@ right for left); frames 0 standing, 1 and 2 steps.
 
 An entry is `{"v":1, "id", "look", "lines", "k"}`; `k` is a short hash so a hand edit shows. `checkEntry` takes a
 function that says whether the game's font (lopix12) has a character, so the page and the game agree on what can show.
+
+`"npc": true`, optional and off by default, is the person's yes to walking in other Lo-PDA apps too, as a passer-by or a
+shopkeeper (owner, 2026-12-14); without it a person stays in the Night Market. It is in the key only when given, so
+replies made before it existed keep their keys, and adding or dropping it by hand shows. Other apps take only entries
+that carry it.
+
+The page also saves a picture for the forum post (owner, 2026-12-14): the full figure, the person at street size from the
+front, side and back, the first line in the game's box with the ID on its tab, and the look code; 212 x 180 in the four
+tones, each pixel 4 x 4, made in the tap so the phone's share sheet can open, and shown on the page to long-press.
