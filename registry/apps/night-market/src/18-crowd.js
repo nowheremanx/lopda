@@ -32,10 +32,12 @@ NM.CAST = 24;      /* how many of them walk tonight */
     for (var k = 0; cast.length < NM.CAST && k < seeds.length; k++) cast.push({ seed: seeds[k], look: P.seeded(seeds[k]) });
     return cast;
   };
-  /* a walker's three side frames at street size, drawn once */
-  NM.walkFrames = function (who) {
-    if (!who.frames) who.frames = [0, 1, 2].map(function (f) { return P.render(who.look, { size: "street", dir: 2, frame: f }); });
-    return who.frames;
+  /* a walker's three frames at street size facing one way (0 front, 1 back, 2 right), each drawn once */
+  NM.walkFrames = function (who, dir) {
+    dir = dir == null ? 2 : dir;
+    if (!who.frames) who.frames = [];
+    if (!who.frames[dir]) who.frames[dir] = [0, 1, 2].map(function (f) { return P.render(who.look, { size: "street", dir: dir, frame: f }); });
+    return who.frames[dir];
   };
   NM.talkPicture = function (who) {
     if (!who.full) who.full = P.render(who.look, { size: "full", dir: 0, frame: 0 });

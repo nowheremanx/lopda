@@ -69,8 +69,11 @@ test("night-market: each stall takes a coin and pays into the save", { timeout: 
   const s = start({ w: 331, h: 359 });
   await s.run(20); await s.tap("a", 40); await s.run(250);
   const NM = s.get("NM"), game = s.get("game");
-  /* walk to the ring toss and pay */
-  await s.hold("right", 80);
+  /* walk up the middle aisle to the top lane, then left to the balloons and the ring toss */
+  await s.hold("up", 260);
+  assert.ok(NM.streetState().p.y < 150, "the middle aisle leads up to the top lane");
+  await s.hold("left", 200);
+  await s.run(10);
   await s.tap("a", 20);                          /* the stall asks */
   await s.tap("a", 40);                          /* 玩（1 币） */
   assert.equal(NM.current, "hoop");
@@ -125,7 +128,8 @@ test("night-market: a spent night ends, the booth starts the next", { timeout: 3
   s.get("game").go("street", { at: "hoop", from: "hoop" }); await s.run(80);
   assert.equal(NM.S.endShown, 1, "the night's summary was shown");
   for (let i = 0; i < 12 && NM.busy; i++) await s.tap("a", 15);
-  await s.hold("left", 160);
+  const p = NM.streetState().p;
+  p.x = 162; p.y = 292; await s.run(6);                   /* at the coin booth on the lower lane */
   await s.tap("a", 20); await s.tap("a", 40);             /* 开始第 2 晚 */
   assert.equal(NM.S.night, 2);
   assert.equal(NM.S.coins, 12);
@@ -206,9 +210,10 @@ test("night-market: a forum person on the street talks, a cat says 喵喵, and t
   await s.tap("a", 40);
   await s.run(260);
   const NM = s.get("NM"), st = NM.streetState();
-  st.p.x = 65; await s.run(20);                 /* between the coin booth and the ring toss: no stall in front */
+  st.p.x = 240; st.p.y = 200; await s.run(20);  /* in the middle aisle between the lanes: no stall in front */
+  st.crowd.length = 0;
   const me = st.cast.find((c) => c.forum);
-  st.crowd.push({ x: 70, dir: -1, sp: 0.01, who: me, ph: 0 });
+  st.crowd.push({ x: 246, y: 200, vx: 0, vy: 0, sp: 0.01, who: me, ph: 0 });
   await s.run(4);
   await s.tap("a", 6);
   const talk = NM.streetState().talk;
@@ -221,7 +226,7 @@ test("night-market: a forum person on the street talks, a cat says 喵喵, and t
   assert.notEqual(NM.streetState().talk.line, first, "the next time it is the next line");
   await s.tap("b", 6);
   st.crowd.splice(st.crowd.findIndex((w) => w.who === me), 1);
-  const cat = { x: 60, dir: 1, sp: 0.01, pet: "cat", ph: 0, say: 0 };
+  const cat = { x: 236, y: 201, vx: 1, vy: 0, sp: 0.01, pet: "cat", ph: 0, say: 0 };
   st.crowd.push(cat);
   await s.run(4);
   await s.tap("a", 6);

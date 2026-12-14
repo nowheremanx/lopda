@@ -67,3 +67,26 @@ and one of their lines in turn in the box with their name on its tab. Seeded pas
 more than one at a time, 40 to 80 s apart) a cat or a dog crosses; A says 喵喵 / 汪汪 over its head. A reply pasted
 with curly quotes (a phone or a forum turns " into “ ”) loads too: `checkEntry` tries again with them straightened,
 only when the text fails as it is.
+
+## Step 3, slice 1: the map (owner, 2026-12-14)
+
+The side street becomes a map seen from 45 degrees above (`src/20-street.js`), 480 x 372, the camera following the
+kid with the kid low on the screen, since the stalls stand above the aisles they face. Two lanes cross the map, each
+a row of stalls facing the aisle below it, and a middle aisle runs from the top lane down to the gate at the bottom,
+where a new night starts. Top lane: ring toss, balloons, the prize counter with the capsule machine at the top of the
+middle aisle, goldfish, marbles. Bottom lane: a food stall, the coin booth, two more food stalls. The food stalls are
+shut this slice (shutters down, A says it is closed tonight); food comes in a later slice.
+
+- Walking: the D-pad in eight directions at 52 px/s, each axis on its own so the kid slides along an edge; holding a
+  touch walks toward it. Feet stay inside `NM.WALK`, the three aisles. The kid faces up, down or sideways, each with a
+  step frame.
+- A stall is in front of you when your feet are in its aisle within 26 px of its counter and in front of its middle;
+  its name shows over the kid and A, a tap on the kid or a tap on the stall goes in. A forum person or an animal close
+  by, with no stall in front, is met the same way as in step 2.
+- Depth: stalls, people, animals, the kid and the gate are drawn back to front by where their feet are. Each lane has a
+  string of bulbs in front of its awnings.
+- People walk the lanes sideways and the middle aisle up and down with the step 2 frames for each way; at the middle
+  aisle they may turn into it, and from it into a lane. They come in from the sides or up from the gate and leave the
+  map. Cats and dogs walk the lanes only. The 0.x foreground silhouettes are gone: on a map there is no in front of
+  the street.
+- Still to come in step 3: food, the fireworks and festivals, the opening narration, more stalls.
