@@ -1,8 +1,10 @@
 /* 地板夜市 / Night Market people: a person's look as a short code, drawn from code in the four tones.
  * Shared by the game and the character page (special/floor-market/), so a look always draws the same in both.
  * A look is a set of small numbers (FIELDS); encode() packs them into a 14-character code "N1-..." with a check;
- * decode() gives them back or says what is wrong. render() draws one person: "full" 48 x 96 (talking) or
- * "street" 20 x 40 (walking), facing front, back or right (the game mirrors it for left), frames 0-2.
+ * decode() gives them back or says what is wrong. render() draws one person: "full" 64 x 96 (talking) or
+ * "street" 27 x 40 (walking), facing front, back or right (the game mirrors it for left), frames 0-2. The person
+ * is 48 / 20 wide and stands at the left; the rest is room for what they hold, so an umbrella or a kite fits.
+ * render() also returns ax, the column under the person's middle, to place them by their feet.
  * Pixels are tone indices 0 ink, 1 dark, 2 mid, 3 paper and 255 for clear.
  * Entries are what a forum reply carries: {v, id, look, lines, k}; checkEntry() says whether the game may use one.
  * Plain ES5, no DOM. MIT License, see LICENSE. */
@@ -206,7 +208,18 @@ var NMPeople = (function () {
   function not(p) { return function (x, y) { return !p(x, y); }; }
   function below(v) { return function (x, y) { return y < v; }; }
   function above(v) { return function (x, y) { return y >= v; }; }
-  var ALL = [0, 0, 48, 96];
+  var ALL = [0, 0, 64, 96];
+  function rot(pred, cx, cy, deg) { // the shape turned by deg about (cx, cy), clockwise on screen
+    var a = deg * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+    return function (x, y) { var dx = x - cx, dy = y - cy; return pred(cx + dx * c + dy * sn, cy - dx * sn + dy * c); };
+  }
+  function seg(ax, ay, bx, by, r) { // a stick from a to b, r thick each side
+    var vx = bx - ax, vy = by - ay, ll = vx * vx + vy * vy || 1;
+    return function (x, y) {
+      var t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / ll)), dx = x - ax - vx * t, dy = y - ay - vy * t;
+      return dx * dx + dy * dy <= r * r;
+    };
+  }
 
   // a tone with a pattern on it: stripes, dots or checks in the next tone
   function patTone(base, pat) {
@@ -226,7 +239,8 @@ var NMPeople = (function () {
    * -> {w, h, px: Uint8Array of tones, 255 clear}. */
   function render(look, opts) {
     opts = opts || {};
-    var full = opts.size !== "street", W = full ? 48 : 20, Hh = full ? 96 : 40, s = W / 48;
+    // the person stands at x 24 of a 64-wide picture: the right 16 are room for what they hold
+    var full = opts.size !== "street", s = full ? 1 : 20 / 48, W = full ? 64 : 27, Hh = full ? 96 : 40;
     var p = new Pic(W, Hh, s), L = look, dir = opts.dir | 0, fr = opts.frame | 0;
     var front = dir === 0, back = dir === 1, side = dir === 2;
     var skin = L.skin ? 2 : 3, hairT = L.hairTone, woman = L.sex === 1;
@@ -269,7 +283,7 @@ var NMPeople = (function () {
     prop(g);
     p.lines(!full);
     if (!full) features(g, true); else features(g, false);
-    return { w: W, h: Hh, px: p.t };
+    return { w: W, h: Hh, px: p.t, ax: Math.round(24 * s) }; // ax: the column under the person's middle
   }
 
   function legs(g) {
@@ -284,9 +298,13 @@ var NMPeople = (function () {
       var lift = g.side ? 0 : (k === 0 ? Math.max(0, g.step) : Math.max(0, -g.step)) * 2.5;
       var x0 = legX[k][0], x1 = legX[k][1], f = foot - lift;
       var leg = rect(x0, hip, x1, f);
-      if (hem < f) p.part(bt === 3 && b === 7 ? 2 : bt, and(leg, cut(hip, hem)), [x0, hip, x1, hem]);
-      if (hem < f) p.part(sk, and(rect(x0 + (wide > 0 ? 1 : 0.5), hip, x1 - (wide > 0 ? 1 : 0.5), f), cut(hem, f)), [x0, hem, x1, f]);
-      else p.part(sk, leg, [x0, hip, x1, f]);
+      var cloth = bt;
+      if (hem >= f) p.part(cloth, leg, [x0, hip, x1, f]); // full-length trousers cover the whole leg
+      if (hem >= f && b === 7 && bt === 3 && g.full) p.part(1, rect(x1 - 1.2, hip + 2, x1 - 0.4, f - 1), [x0, hip, x1, f], true); // pale leggings: a seam, so they are not bare legs
+      else {
+        if (hem > hip) p.part(cloth, and(leg, cut(hip, hem)), [x0, hip, x1, hem]);
+        p.part(sk, and(rect(x0 + (wide > 0 ? 1 : 0.5), hip, x1 - (wide > 0 ? 1 : 0.5), f), cut(hem, f)), [x0, hem, x1, f]);
+      }
       if (b === 4 && g.full && hem > hip + 4) p.part(bt >= 2 ? bt - 1 : bt + 1, rect((x0 + x1) / 2 - 0.4, hip + 3, (x0 + x1) / 2 + 0.4, hem - 1), [x0, hip, x1, hem], true);
       if (b === 5 && g.full) p.part(bt >= 2 ? bt - 1 : bt + 1, rrect(x0 + 0.5, hip + (f - hip) * 0.35, x1 - 0.5, hip + (f - hip) * 0.55, 1), [x0, hip, x1, f]);
       shoe(g, k, (x0 + x1) / 2, f);
@@ -397,7 +415,7 @@ var NMPeople = (function () {
     else { x0 = g.bx1 - 1; x1 = g.bx1 + aw - 1; }
     var end = g.hipY + 3 - (g.side ? Math.abs(swing) : (sideSign * swing > 0 ? 2.5 : 0));
     // the prop hand is raised for some props
-    var holdUp = !g.side && sideSign === (g.back ? -1 : 1) && (L.prop === 1 || L.prop === 2 || L.prop === 6 || L.prop === 8 || L.prop === 9 || L.prop === 13 || L.prop === 18 || L.prop === 19 || L.prop === 3 || L.prop === 7 || L.prop === 12 || L.prop === 15);
+    var holdUp = !g.side && sideSign === 1 && (L.prop === 1 || L.prop === 2 || L.prop === 6 || L.prop === 8 || L.prop === 9 || L.prop === 13 || L.prop === 18 || L.prop === 19 || L.prop === 3 || L.prop === 7 || L.prop === 12 || L.prop === 15);
     if (holdUp) end = g.hipY - 4;
     var sleeve = ty === 6 ? sh : (ty === 0 || ty === 10 || ty === 9 || ty === 13 || ty === 7) ? sh + (end - sh) * 0.38 : end - 2.5;
     if (ty === 11) sleeve = sh + (end - sh) * 0.38; // the vest's shirt has short sleeves
@@ -407,7 +425,7 @@ var NMPeople = (function () {
     if (sleeve > sh) p.part(st, and(a, below(sleeve)), [x0, sh, x1, sleeve]);
     p.part(g.skin, and(rrect(x0 + 0.5, sh, x1 - 0.5, end, g.full ? 2 : 1), above(sleeve)), [x0, sleeve, x1, end]);
     if (ty === 12 && g.full) p.part(t, rect(x0 - 0.5, end - 5, x1 + 0.5, end - 2.5), [x0 - 1, end - 5, x1 + 1, end - 2]);
-    if (!g.side && sideSign === (g.back ? -1 : 1)) g.hand = { x: (x0 + x1) / 2, y: end - 1 };
+    if (!g.side && sideSign === 1) g.hand = { x: (x0 + x1) / 2, y: end - 1 };
     if (g.side) g.hand = { x: (x0 + x1) / 2 + 1, y: end - 1 };
   }
 
@@ -430,9 +448,10 @@ var NMPeople = (function () {
     var x0 = g.hx0, y0 = g.hy0, w = g.hw, h = g.hh;
     return { X: function (u) { return x0 + u * w; }, Y: function (v) { return y0 + v * h; }, w: w, h: h };
   }
-  function capPred(g, fr) { // the head's top, grown a little, above v = fr
-    var k = H(g);
-    return and(ell(k.X(0.5), k.Y(0.5), g.hw / 2 + 1.3, g.hh / 2 + 1.6), below(k.Y(fr)));
+  function capPred(g, fr, dip, grow) { // the head's top, grown a little, above a hairline at v = fr that dips by dip at the temples
+    var k = H(g), gr = grow == null ? 1.3 : grow, d = dip || 0, cx = k.X(0.5), r = g.hw / 2;
+    return and(ell(cx, k.Y(0.5), r + gr, g.hh / 2 + gr * 1.2),
+      d ? function (x, y) { var u = (x - cx) / r; return y < k.Y(fr + d * Math.min(1, u * u)); } : below(k.Y(fr)));
   }
   function hairBack(g) {
     var L = g.L, p = g.p, k = H(g), hs = L.hair, t = L.hairTone, sh = g.shY;
@@ -470,24 +489,36 @@ var NMPeople = (function () {
       return;
     }
     var side = g.side;
-    var cap = function (fr) { return side ? or(capPred(g, fr), and(capPred(g, nape), function (x) { return x < k.X(0.42); })) : capPred(g, fr); };
+    // short hair hugs the head and its hairline curves down to the temples, so it never reads as a cap
+    var cap = function (fr, dip, grow) {
+      if (!side) return capPred(g, fr, dip, grow);
+      // in profile the hairline slopes from the forehead back down to the nape, and the ear shows
+      var xf = k.X(0.78), xb = k.X(0.25), ear = ell(g.hcx - 2, g.hy0 + g.hh * 0.52, 2.4, 3.2);
+      return and(capPred(g, nape, 0, grow), function (x, y) {
+        var a = Math.max(0, Math.min(1, (xf - x) / (xf - xb)));
+        return y < k.Y(fr + (nape - fr) * a * a * (3 - 2 * a)) && (nape > 0.9 || !ear(x, y));
+      });
+    };
     var sides = function (v, wu) { return side ? function () { return false; } : or(rect(k.X(-0.05), k.Y(0.2), k.X(wu), k.Y(v)), rect(k.X(1 - wu), k.Y(0.2), k.X(1.05), k.Y(v))); };
     var shape;
-    if (hs === 1) shape = or(cap(0.18), sides(0.42, 0.06));
-    else if (hs === 2) shape = or(cap(0.22), and(capPred(g, 0.4), function (x) { return x < k.X(side ? 1.1 : 0.4); }), sides(0.5, 0.08));
-    else if (hs === 3) { spikes(g); shape = or(cap(0.2), sides(0.4, 0.06)); }
+    if (hs === 1) shape = cap(0.14, 0.32, 0.5);
+    else if (hs === 2) shape = or(cap(0.2, 0.3, 0.8), and(capPred(g, 0.36, 0, 0.8), function (x, y) { return side || y < k.Y(0.2 + 0.4 * Math.max(0, (k.X(0.45) - x) / g.hw)) + (k.X(0.45) - x) * 0.4; }));
+    else if (hs === 3) { spikes(g); shape = cap(0.16, 0.3, 0.7); }
     else if (hs === 4) shape = or(cap(0.36), sides(0.6, 0.12));
-    else if (hs === 5) shape = or(and(capPred(g, 0.42), function (x, y) { return y < k.Y(0.2 + 0.6 * Math.abs((x - k.X(0.5)) / g.hw)) || side; }), sides(0.8, 0.1));
+    else if (hs === 5) shape = side ? cap(0.22, 0, 0.9) : or(and(capPred(g, 0.5, 0, 0.9), function (x, y) { return y < k.Y(0.12 + 0.75 * Math.abs((x - k.X(0.5)) / g.hw)); }), sides(0.7, 0.06));
     else if (hs === 6 || hs === 13) shape = or(cap(0.3), sides(0.95, 0.1));
-    else if (hs === 7 || hs === 8) shape = or(cap(0.3), sides(0.5, 0.08));
-    else if (hs === 9) { shape = or(cap(0.26), sides(0.45, 0.07)); p.part(t, ell(k.X(side ? 0.3 : 0.5), k.Y(-0.08), 4.5, 4), box); }
+    else if (hs === 7 || hs === 8) shape = or(cap(0.24, 0.3, 0.9), sides(0.5, 0.05));
+    else if (hs === 9) { shape = or(cap(0.22, 0.3, 0.9), sides(0.45, 0.05)); p.part(t, ell(k.X(side ? 0.3 : 0.5), k.Y(-0.08), 4.5, 4), box); }
     else if (hs === 10) shape = or(cap(0.34), sides(0.9, 0.12));
     else if (hs === 11) { curls(g, 0.32); shape = cap(0.3); }
     else if (hs === 12) shape = rect(k.X(side ? 0.2 : 0.38), k.Y(-0.25), k.X(side ? 0.55 : 0.62), k.Y(0.22));
-    else if (hs === 14) shape = or(cap(0.28), sides(0.5, 0.08));
-    else if (hs === 15) shape = or(and(ell(k.X(0.5), k.Y(0.42), g.hw / 2 + 1.5, g.hh / 2 + 2.5), below(k.Y(0.16))), sides(0.4, 0.05));
+    else if (hs === 14) shape = or(cap(0.24, 0.3, 0.9), sides(0.5, 0.05));
+    else if (hs === 15) shape = cap(0.1, 0.28, 1);
     if (shape) p.part(t, shape, box);
-    if (hs === 15 && g.full) p.part(t === 3 ? 2 : 3, rect(k.X(0.3), k.Y(-0.02), k.X(0.55), k.Y(0.03)), box, true);
+    if (hs === 15 && g.full && !side) { // combed lines running back, not a shine that reads as a cap's badge
+      var cl = t === 3 ? 2 : t === 0 ? 1 : t - 1;
+      p.part(cl, or(rect(k.X(0.34), k.Y(-0.02), k.X(0.38), k.Y(0.08)), rect(k.X(0.62), k.Y(-0.02), k.X(0.66), k.Y(0.08))), box, true);
+    }
   }
   function spikes(g) {
     var k = H(g), list = [];
@@ -543,7 +574,7 @@ var NMPeople = (function () {
     }
     if (ht === 7) { // chef's hat
       p.part(3, or(rect(k.X(0.12), k.Y(-0.05), k.X(0.88), k.Y(0.22)), ell(k.X(0.3), k.Y(-0.22), 6, 6), ell(k.X(0.7), k.Y(-0.22), 6, 6), ell(cx, k.Y(-0.32), 6, 6)), box);
-      p.part(3, rect(k.X(0.1), k.Y(0.08), k.X(0.9), k.Y(0.24)), box);
+      p.part(t, rect(k.X(0.1), k.Y(0.08), k.X(0.9), k.Y(0.24)), box); // a chef's hat stays white; its colour is the band
       return;
     }
     if (ht === 8) { // bow
@@ -664,11 +695,17 @@ var NMPeople = (function () {
     if (g.back) p.part(t, rrect(24 - g.bw * 0.4, y0, 24 + g.bw * 0.4, y1, 3), ALL);
     else if (g.side) p.part(t, rrect(g.bx0 - 6, y0, g.bx0 + 2, y1, 3), ALL);
   }
-  function drawGuitar(g, behind) {
-    var p = g.p, cx = g.front ? 24 - g.bw * 0.12 : 24 + g.bw * 0.15, cy = g.hipY - 2;
-    p.part(1, or(ell(cx, cy, 7, 6), ell(cx - 3, cy - 7, 5, 4.5)), ALL);
-    p.part(0, and(function (x, y) { return Math.abs((x - cx) + (y - cy) * 0.75) < 1.3; }, function (x, y) { return y < cy - 6 && y > g.shY - 14; }), ALL);
-    if (!g.back) p.part(0, ell(cx - 1, cy - 1, 1.8, 1.8), ALL, true);
+  function drawGuitar(g, behind) { // an electric guitar: a double-horned body at the hip, the neck up to the left
+    var p = g.p, cx = g.front ? 24 + g.bw * 0.1 : g.back ? 24 : 24 + g.bw * 0.15, cy = g.hipY, ang = g.back ? 40 : -40;
+    var body = and(or(ell(cx, cy + 3, 8, 5.6), tri(cx - 8, cy + 3, cx - 2, cy, cx - 7, cy - 9), tri(cx + 8, cy + 3, cx + 2, cy, cx + 6, cy - 7)),
+      not(ell(cx, cy - 4, 3.2, 3.6)));
+    p.part(0, rot(seg(cx, cy - 2, cx, cy - 22, 1), cx, cy, ang), ALL); // neck
+    p.part(0, rot(tri(cx - 2, cy - 21, cx + 2.6, cy - 21, cx + 0.3, cy - 27), cx, cy, ang), ALL); // pointed headstock
+    p.part(1, rot(body, cx, cy, ang), ALL);
+    if (!g.back) {
+      p.part(3, rot(or(rect(cx - 3, cy - 0.6, cx + 3, cy + 0.6), rect(cx - 3, cy + 2.4, cx + 3, cy + 3.6)), cx, cy, ang), ALL, true);
+      p.part(3, rot(ell(cx + 4, cy + 5, 1, 1), cx, cy, ang), ALL, true);
+    }
   }
 
   function prop(g) {
@@ -681,30 +718,39 @@ var NMPeople = (function () {
     if (g.back && (pr === 3 || pr === 10 || pr === 15)) return; // held in front, hidden from behind
     var hi = 0;
     if (pr === 1) { // balloon on a string
-      var bx = Math.min(x + 5, 42), by = g.top + 4, x00 = x;
+      var bx = Math.min(x + 6, 58), by = g.top + 4, x00 = x;
       p.part(0, function (X, Y) { return Y < y && Y > by + 6 && Math.abs(X - (x00 + (bx - x00) * (y - Y) / (y - by - 6))) < 0.5; }, ALL, true);
       p.part(3, or(ell(bx, by, 5, 6), tri(bx - 1.5, by + 7.5, bx + 1.5, by + 7.5, bx, by + 5)), ALL);
       hi = 1;
     } else if (pr === 2) { // candied haws
       p.part(2, rect(x - 0.5, y - 20, x + 0.5, y + 2), ALL);
       p.part(1, or(ell(x, y - 7, 2.6, 2.4), ell(x, y - 11.5, 2.6, 2.4), ell(x, y - 16, 2.6, 2.4), ell(x, y - 20.5, 2.6, 2.4)), ALL);
-    } else if (pr === 3) { // phone
-      p.part(0, rrect(x - 2, y - 7, x + 2, y, 1), ALL);
-      p.part(2, rect(x - 1, y - 6, x + 1, y - 2), ALL, true);
+    } else if (pr === 3) { // phone, tilted toward the face, a bright screen
+      var pcx = x + 4, pcy = y - 7;
+      p.part(0, rot(rrect(pcx - 3.4, pcy - 6, pcx + 3.4, pcy + 6, 1.2), pcx, pcy, -18), ALL);
+      p.part(function (X, Y) { return (X - pcx) - (Y - pcy) * 0.6 > 0.6 && (X - pcx) - (Y - pcy) * 0.6 < 2.4 ? 3 : 2; },
+        rot(rect(pcx - 2.2, pcy - 4.4, pcx + 2.2, pcy + 4), pcx, pcy, -18), ALL, true);
     } else if (pr === 4) { // handbag
       p.part(1, and(ell(x, y + 1, 3.5, 4), not(ell(x, y + 1, 2.2, 2.8)), below(y + 1)), ALL);
       p.part(1, rrect(x - 4, y + 1, x + 4, y + 8, 2), ALL);
-    } else if (pr === 6) { // umbrella, open, over the head
-      p.part(0, rect(x - 0.4, g.top - 6, x + 0.4, y + 1), ALL);
-      p.part(1, and(ell(x, g.top - 4, 15, 9), below(g.top - 4)), ALL);
-      p.part(0, rect(x - 0.5, g.top - 15, x + 0.5, g.top - 12), ALL);
-    } else if (pr === 7) { // folding fan
-      p.part(3, and(ell(x, y, 8, 8), tri(x, y, x - 9, y - 9, x + 6, y - 10)), ALL);
-      p.part(1, function (X, Y) { var a = Math.atan2(Y - y, X - x); return ell(x, y, 8, 8)(X, Y) && tri(x, y, x - 9, y - 9, x + 6, y - 10)(X, Y) && Math.abs(Math.sin(a * 9)) < 0.18; }, ALL, true);
-    } else if (pr === 8) { // bubble tea
-      p.part(3, or(tri(x - 3, y - 8, x + 3, y - 8, x + 2, y + 1), tri(x - 3, y - 8, x - 2, y + 1, x + 2, y + 1)), ALL);
-      p.part(0, rect(x + 0.5, y - 12, x + 1.5, y - 8), ALL);
-      p.part(1, rect(x - 2, y - 3, x + 2, y), ALL, true);
+    } else if (pr === 6) { // umbrella, open over the head, kept inside the picture
+      var ur = 15, ury = 8, ucx = Math.max(ur + 0.5, Math.min(63.5 - ur, x + 4)), uyb = Math.max(g.top - 1, ury + 5); // the tip and its outline stay below the top row
+      p.part(0, or(seg(ucx, uyb, x, y + 1, 0.55), and(ell(x - 1.5, y + 1, 2, 2), not(ell(x - 1.5, y + 0.2, 1.1, 1.2)), above(y + 0.5))), ALL);
+      var canopy = and(ell(ucx, uyb, ur, ury), below(uyb), not(or(ell(ucx - ur * 0.66, uyb + 0.3, ur * 0.2, 1.4), ell(ucx, uyb + 0.3, ur * 0.2, 1.4), ell(ucx + ur * 0.66, uyb + 0.3, ur * 0.2, 1.4))));
+      p.part(function (X, Y) { var a = Math.atan2(uyb - Y, X - ucx); return Math.floor(a / Math.PI * 6) & 1 ? 2 : 1; }, canopy, ALL);
+      p.part(0, rect(ucx - 0.5, uyb - ury - 2.5, ucx + 0.5, uyb - ury + 0.5), ALL);
+    } else if (pr === 7) { // folding fan, open, its panels in two tones so the folds show
+      var fx = x + 2, fy = y - 1, fa0 = -2.6, fa1 = -0.55, fr = 11;
+      var fan = function (X, Y) { var dx = X - fx, dy = Y - fy, d = dx * dx + dy * dy, a = Math.atan2(dy, dx); return d <= fr * fr && d >= 6 && a >= fa0 && a <= fa1; };
+      p.part(function (X, Y) { var a = Math.atan2(Y - fy, X - fx); return Math.floor((a - fa0) / (fa1 - fa0) * 9) & 1 ? 2 : 3; }, fan, ALL);
+      p.part(0, seg(fx, fy, fx + 1.5, fy + 3, 0.7), ALL);
+    } else if (pr === 8) { // bubble tea: a tall cup, the pearls at the bottom, a fat straw
+      var bcx = x + 4, bcy = y - 6, cup = or(tri(bcx - 3.6, bcy - 5, bcx + 3.6, bcy - 5, bcx + 2.6, bcy + 5), tri(bcx - 3.6, bcy - 5, bcx - 2.6, bcy + 5, bcx + 2.6, bcy + 5));
+      p.part(0, rot(seg(bcx + 0.5, bcy - 5, bcx + 2.5, bcy - 11, 0.8), bcx, bcy, 10), ALL);
+      p.part(3, rot(cup, bcx, bcy, 10), ALL);
+      p.part(2, rot(and(ell(bcx, bcy - 5, 4, 1.6), below(bcy - 4.6)), bcx, bcy, 10), ALL);
+      var pearls = function (X, Y) { var u = X - bcx, v = Y - (bcy + 1.5); return v > 0 && v < 3.2 && Math.abs(u) < 2.6 && ((Math.floor(u + 9) + Math.floor(v)) & 1) === 0; };
+      p.part(0, rot(and(cup, pearls), bcx, bcy, 10), ALL, true);
     } else if (pr === 9) { // ice cream cone
       p.part(2, tri(x - 3, y - 6, x + 3, y - 6, x, y + 2), ALL);
       p.part(3, ell(x, y - 8, 3.6, 3.2), ALL);
@@ -723,14 +769,17 @@ var NMPeople = (function () {
     } else if (pr === 14) { // flowers
       p.part(2, tri(x - 3, y - 6, x + 3, y - 6, x, y + 3), ALL);
       p.part(3, or(ell(x - 2, y - 8, 2.2, 2.2), ell(x + 2, y - 8, 2.2, 2.2), ell(x, y - 10.5, 2.2, 2.2)), ALL);
-    } else if (pr === 15) { // a book held up
-      p.part(1, rrect(x - 4, y - 7, x + 3, y + 1, 0.5), ALL);
-      p.part(3, rect(x - 3.4, y - 6.4, x - 2.6, y + 0.4), ALL, true);
+    } else if (pr === 15) { // an open book held up, tilted, its two pages with lines of text
+      var kcx = x + 5, kcy = y - 5, kang = -14;
+      p.part(1, rot(rect(kcx - 7, kcy - 4.5, kcx + 7, kcy + 4.8), kcx, kcy, kang), ALL);
+      p.part(3, rot(or(rect(kcx - 6.4, kcy - 4, kcx - 0.5, kcy + 3.8), rect(kcx + 0.5, kcy - 4, kcx + 6.4, kcy + 3.8)), kcx, kcy, kang), ALL);
+      p.part(0, rot(rect(kcx - 0.5, kcy - 4.2, kcx + 0.5, kcy + 4.6), kcx, kcy, kang), ALL, true);
+      p.part(2, rot(function (X, Y) { var r = Y - (kcy - 2.5); return r >= 0 && r < 5.5 && (Math.floor(r) % 2 === 0) && ((X > kcx - 5.4 && X < kcx - 1.5) || (X > kcx + 1.5 && X < kcx + 5.4)); }, kcx, kcy, kang), ALL, true);
     } else if (pr === 16) { // skateboard under the arm
       p.part(1, rrect(x - 2, y - 14, x + 2, y + 6, 2), ALL);
       p.part(0, or(ell(x - 2.5, y - 10, 1.2, 1.2), ell(x - 2.5, y + 2, 1.2, 1.2)), ALL);
     } else if (pr === 17) { // kite on a string, high up
-      var kx = Math.min(x + 6, 42), ky = g.top + 4, x01 = x;
+      var kx = Math.min(x + 9, 57), ky = g.top + 4, x01 = x;
       p.part(0, function (X, Y) { return Y < y && Y > ky + 5 && Math.abs(X - (x01 + (kx - x01) * (y - Y) / (y - ky - 5))) < 0.45; }, ALL, true);
       p.part(3, or(tri(kx - 4, ky, kx + 4, ky, kx, ky - 6), tri(kx - 4, ky, kx + 4, ky, kx, ky + 6)), ALL);
     } else if (pr === 18) { // cotton candy
@@ -741,7 +790,7 @@ var NMPeople = (function () {
       var c2x = x, c2y = y - 15;
       p.part(3, or(tri(c2x, c2y, c2x, c2y - 5, c2x + 4, c2y - 4), tri(c2x, c2y, c2x + 5, c2y, c2x + 4, c2y + 4), tri(c2x, c2y, c2x, c2y + 5, c2x - 4, c2y + 4), tri(c2x, c2y, c2x - 5, c2y, c2x - 4, c2y - 4)), ALL);
     } else if (pr === 20) { // a puppy at the feet
-      var dx = Math.max(7, g.bx0 - g.aw - 3), dy = 95;
+      var dx = Math.min(58, g.bx1 + g.aw + 6), dy = 95; // in the room on the right
       p.part(2, or(ell(dx, dy - 4, 4.5, 3), ell(dx + (g.back ? 0 : 3.5), dy - 8, 3, 2.8), rect(dx - 4, dy - 3, dx - 2.8, dy), rect(dx + 2, dy - 3, dx + 3.2, dy)), ALL);
       p.part(1, ell(dx + (g.back ? 0 : 4.5), dy - 9.5, 1.4, 2), ALL);
     }

@@ -36,7 +36,9 @@ numbers (fields in `NMPeople.FIELDS`, 64 bits). The code is `N1-` and 14 letters
 13 letters hold the 64 bits and the 14th, with the spare bit, a 6-bit check, so one wrong letter is almost always
 caught. Fields are only ever appended; a new format gets a new prefix.
 
-Drawing is from code, not sprite sheets: each part is a filled shape in 48 x 96 design units, drawn back to front;
+The picture is 64 x 96 (27 x 40 on the street): the person stands in the left 48 and the right 16 are room for what they hold,
+so an umbrella or a kite is drawn whole (owner, 2026-12-14); `render()` returns `ax`, the column under the person, to place them by
+their feet. Drawing is from code, not sprite sheets: each part is a filled shape in 48 x 96 design units, drawn back to front;
 a line goes where a part meets the part behind it (only between equal tones at street size) and round the outside.
 Faces, glasses and patterns are pixel stamps placed after the lines. Directions: front, back, right (the game mirrors
 right for left); frames 0 standing, 1 and 2 steps.
