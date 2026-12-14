@@ -438,13 +438,14 @@ NM.walkable = function (x, y) {
     NM.busy = false;
   }
 
-  /* START: keep walking, look at the prize shelf, or go back to the title */
+  /* START: keep walking, look at the prize shelf, change how you look, or go back to the title */
   async function pauseMenu() {
     NM.busy = true; sfx("tap");
-    var i = await game.choose([t("继续逛", "Keep walking"), t("奖品架", "My prizes"), t("回标题页", "Title screen")], { title: t("菜单", "Menu") });
+    var i = await game.choose([t("继续逛", "Keep walking"), t("奖品架", "My prizes"), t("我的形象", "My look"), t("回标题页", "Title screen")], { title: t("菜单", "Menu") });
     NM.busy = false;
     if (i === 1) game.go("shelf", { from: "street", x: p.x });
-    else if (i === 2) game.go("title");
+    else if (i === 2) game.go("me", {});
+    else if (i === 3) game.go("title");
   }
 
   /* one step, each axis on its own so you slide along an edge */

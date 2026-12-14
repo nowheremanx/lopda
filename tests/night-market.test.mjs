@@ -82,6 +82,8 @@ test("night-market: each stall takes a coin and pays into the save", { timeout: 
   for (let i = 0; i < 5; i++) { await s.hold("a", 30 + i * 9); await s.run(80); }
   await s.run(60);
   assert.ok(NM.busy, "the round is over and asks again or back");
+  assert.equal(NM.ownerSaid.stall, "hoop", "the keeper says a word on the round");
+  assert.ok(NM.OWNER[NM.ownerSaid.mood].includes(NM.ownerSaid.line));
   await s.tap("b", 40);                          /* cancel: back to the street */
   await s.run(40);
   assert.equal(NM.S.coins, 11, "walking out costs nothing more");
@@ -246,4 +248,60 @@ test("night-market: a forum person on the street talks, a cat says 喵喵, and t
   assert.equal(NM.ANIMALS.cat.says.zh, "喵喵");
   assert.equal(NM.ANIMALS.dog.says.zh, "汪汪");
   assert.equal(s.stats().bad, 0, "four tones only");
+});
+
+test("night-market: My look takes a pasted code or a reply's JSON, spins one, keeps it in the save, and goes back to the default", { timeout: 30000 }, async () => {
+  const store = {};
+  const s = start({ w: 331, h: 359 }, "zh", store);
+  await s.run(20); await s.tap("a", 40); await s.run(260);
+  const NM = s.get("NM"), P = s.get("NMPeople");
+  const def = NM.me().look;
+  /* pasted text: a code, a reply's JSON (its look only, edited lines and all), and what does not read */
+  const code = "N1-2N4852B5PG2180";
+  assert.equal(NM.parseLook(code).code, code);
+  assert.equal(NM.parseLook(" n1 2n48 52b5 pg21 80 ").code, code, "case and spaces do not matter");
+  assert.equal(NM.parseLook(JSON.stringify({ v: 1, id: "x", look: code, lines: ["edited"], k: "0000" })).code, code);
+  assert.equal(NM.parseLook("{“look”: “" + code + "”}").code, code, "curly quotes from a phone");
+  for (const bad of ["", "hello", "N1-2N4852B5PG2181", "N1-2N48", "{\"id\": 1}"]) assert.ok(NM.parseLook(bad).err, bad);
+  /* START -> 我的形象 -> 摇一个 -> right -> A keeps it */
+  await s.tap("start", 6);
+  await s.tap("down", 2); await s.tap("down", 2); await s.tap("a", 50);
+  await s.tap("down", 4); await s.tap("a", 6);
+  await s.tap("right", 4);
+  await s.tap("a", 6);
+  assert.ok(NM.S.me && P.decode(NM.S.me).look, "the spun look is kept as a code");
+  assert.equal(store.save.me, NM.S.me, "and saved");
+  assert.equal(NM.me().code, NM.S.me, "the street draws the new look");
+  assert.notDeepEqual(NM.me().look, def);
+  /* 换回默认 */
+  await s.tap("down", 4); await s.tap("a", 6);
+  assert.equal(NM.S.me, null);
+  assert.deepEqual(NM.me().look, def, "back to the default look");
+  await s.tap("b", 50);
+  assert.ok(NM.streetState().p, "B goes back to the street");
+  assert.equal(s.stats().bad, 0, "four tones only");
+});
+
+test("night-market: a kept look comes back on the next start; one that does not read is dropped", async () => {
+  for (const [me, want] of [["N1-2N4852B5PG2180", "N1-2N4852B5PG2180"], ["N1-NOTACODE", null], [7, null]]) {
+    const store = { save: { v: 1, night: 1, coins: 3, me } };
+    const s = start({ w: 331, h: 359 }, "en", store);
+    await s.run(20);
+    assert.equal(s.get("NM").S.me, want);
+  }
+});
+
+test("night-market: the keeper is kind after nothing, warm after a round, sour after a big one, in one line", async () => {
+  const s = start({ w: 331, h: 359 });
+  await s.run(20);
+  const NM = s.get("NM"), g = s.get("game").g;
+  for (const st of ["hoop", "balloon", "fish", "marble"]) {
+    assert.equal(NM.ownerMood(st, 0), "none");
+    assert.equal(NM.ownerMood(st, 3), "ok");
+    assert.equal(NM.ownerMood(st, NM.GREAT[st]), "great");
+  }
+  for (const mood of Object.keys(NM.OWNER)) for (const [zh, en] of NM.OWNER[mood]) {
+    assert.ok(g.measure("老板：" + zh) <= 140, zh);
+    assert.ok(g.measure(en) <= 140, en);   /* in English the line reads as the keeper's without a label */
+  }
 });

@@ -67,8 +67,14 @@ NM.CAST = 24;      /* how many of them walk tonight */
   };
   /* the name on the talk box: a forum person's id, or 路人 for a seeded passer-by */
   NM.whoName = function (who) { return who.forum ? who.id : t("路人", "Passer-by"); };
+  /* you: the look kept in the save (My look, src/25-me.js), or the default seeded one. A new look is a new
+     object, so its cached walking frames are drawn again. */
   NM.me = function () {
-    if (!NM._me) NM._me = { look: P.seeded(NM.ME_SEED) };
+    var code = (NM.S && NM.S.me) || null;
+    if (!NM._me || NM._me.code !== code) {
+      var d = code ? P.decode(code) : null;
+      NM._me = { code: code, look: d && d.look ? d.look : P.seeded(NM.ME_SEED) };
+    }
     return NM._me;
   };
 })();
