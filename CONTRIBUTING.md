@@ -83,4 +83,5 @@ Chromium). When tests grow past that, split the job; do not let one job grow.
 - The other jobs follow the same rule: `tests/e2e.test.mjs` runs in four shards (`E2E_SHARD`), and the plain
   `node --test` job in three (`test (k/3)`, `--test-shard`, every third file; a summary job named `test` is the check
   main requires). When a shard passes 10 minutes, add a shard, or make its slowest tests cheaper (a tool that starts
-  a process per app is the usual cause).
+  a process per app is the usual cause: the checker tests call `tools/check-app.mjs` in their own process through
+  `checker()` in tests/helpers.mjs, which took one file from 12 minutes to under one).
