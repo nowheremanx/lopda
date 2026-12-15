@@ -292,7 +292,7 @@ NM.OWNER = {
   ok: [["不错嘛！", "Not bad at all!"], ["有两下子！", "You've got a knack!"], ["手气正旺啊！", "You're on a roll!"]],
   great: [["打得真好啊……", "Nicely played..."], ["我的票啊……", "My poor tickets..."], ["来砸场子的吧……", "Here to ruin me?"]]
 };
-NM.GREAT = { hoop: 20, balloon: 14, fish: 15, marble: 20, pusher: 14, rc: 10, boat: 9, claw: 2 };
+NM.GREAT = { hoop: 20, balloon: 14, fish: 15, marble: 20, pusher: 14, rc: 10, boat: 9, claw: 2, candy: 15 };
 NM.GOOSE_LINE = ["我的鹅啊……", "My goose..."];   /* what the ring toss's keeper says when the goose runs off with a ring */
 NM.ownerMood = function (stall, earned) {
   return !(earned > 0) ? "none" : earned >= (NM.GREAT[stall] || 99) ? "great" : "ok";
