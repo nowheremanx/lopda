@@ -326,3 +326,10 @@ Later (owner, 2026-12-14): the RC cars and the RC boats feel a little alike; eac
 - No bare black ground (owner, 2026-12-15): everywhere nobody walks, from the backyard's edge down (round the stalls,
   past the fence, round the goldfish tubs), is light sand with pebbles and tufts of grass; the aisles stay tiled and
   the yard stays trodden earth.
+- Kids never fall over (owner, 2026-12-15): rolling fast into a kid in the backyard knocks nobody down. The yo-yo kid
+  takes your skates or board ("拿来吧你！"), and the rental counts you as not having rented tonight, so another coin
+  rents again; the kite kid and the ground-spinner kid cry, say they want their mum and walk off home, gone until the
+  next night (save.home). Grown-ups still fall as before.
+- People stroll in the backyard (owner, 2026-12-15): about a third of those walking up the middle aisle, and some who
+  turn off the top lane, go on up the path; in the yard they walk to free spots (across, then up or down), stop and
+  look round, and after a while walk back down the path. A few start the night there already.

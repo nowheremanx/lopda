@@ -38,6 +38,18 @@ NM.bump = function (p, crowd) {
   }
   return null;
 };
+/* a kid in the backyard you run into this frame: kids never fall. One (the yo-yo kid) takes your wheels off you, the
+   others cry and go home to their mums for the night (owner, 2026-12-15); 20-street.js does what follows */
+NM.bumpKid = function (p, things) {
+  if (NM.speed(p.v) <= NM.FALL_SPEED) return null;
+  for (var i = 0; i < things.length; i++) {
+    var o = things[i];
+    if (!o.kid || o.leaving) continue;
+    var dx = o.x - p.x, dy = o.y - p.y;
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 5 && dx * p.v.x + dy * p.v.y >= 0) return o;
+  }
+  return null;
+};
 /* a person lying down: their side picture turned a quarter, head towards where they fell. Kept per picture. */
 NM.lying = function (spr) {
   if (spr.lying) return spr.lying;
