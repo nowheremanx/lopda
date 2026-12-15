@@ -620,8 +620,8 @@
         }
       ],
       "path": "apps/night-market/index.html",
-      "sha256": "9758a24c33db58de7a6782e13257321f04d14696b4a28da824f22819e7b64a0d",
-      "bytes": 364917
+      "sha256": "cb2e8909d48530db5ac4af98a6a81376bd8cb03484fb1a097f54837c169821c4",
+      "bytes": 365355
     },
     {
       "spec": "lopda/1",

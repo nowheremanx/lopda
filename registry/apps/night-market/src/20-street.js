@@ -218,6 +218,19 @@ NM.walkable = function (x, y) {
     /* the backyard's trodden earth, on behind the top lane's stalls */
     g.rect(X0, Yd.y - 12, X1 - X0, 120, DARK);
     for (var ey = Yd.y - 10; ey < Yd.y + 104; ey += 5) for (var ex = X0 + ((ey * 7) & 15); ex < X1; ex += 19) g.pixel(ex, ey, (ex + ey) % 3 ? INK : MID);
+    /* sand everywhere nobody walks: around the stalls, past the fence, round the goldfish tubs (owner, 2026-12-15: no
+       bare black ground); light, with pebbles and tufts of grass, so it reads as off the path */
+    var sy0 = Math.max(y0, Yd.y + Yd.h + 2), sy1 = y0 + VIEW_H;
+    if (sy1 > sy0) {
+      g.rect(x0, sy0, 160, sy1 - sy0, MID);
+      for (var gy = sy0 - (((sy0 % 4) + 4) % 4); gy < sy1; gy += 4)
+        for (var gx = x0 - (((x0 % 4) + 4) % 4); gx < x0 + 160; gx += 4) {
+          var hsh = ((gx * 73856093) ^ (gy * 19349663)) >>> 0, v = hsh % 23;
+          if (v === 0) g.pixel(gx + (hsh >> 5) % 3, gy + (hsh >> 7) % 3, PAPER);
+          else if (v === 1) g.pixel(gx + (hsh >> 5) % 3, gy + (hsh >> 7) % 3, DARK);
+          else if (v === 2 && hsh % 5 === 0) { g.pixel(gx, gy, DARK); g.pixel(gx + 2, gy, DARK); g.pixel(gx + 1, gy - 1, DARK); }
+        }
+    }
     /* the aisles, the middle one on up into the yard and down past the gate, and the strip by the goldfish */
     pave(g, -6, NM.WALK[0].y - 10, MW + 12, NM.WALK[0].h + 12);
     pave(g, -6, NM.WALK[1].y - 10, MW + 12, NM.WALK[1].h + 12);
