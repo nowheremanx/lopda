@@ -159,7 +159,7 @@ NM.walkable = function (x, y) {
   function steer(w, ox, oy, dt) {
     if (w.pet) return;
     /* up the path from the top lane: into the backyard for a stroll (owner, 2026-12-15) */
-    if (w.up && w.y <= NM.YARD.y + NM.YARD.h - 4) { w.up = false; w.yard = rand(15, 35); w.tx = null; }
+    if (w.up && w.y <= NM.YARD.y + NM.YARD.h - 4) { w.up = false; w.yard = rand(10, 25); w.tx = null; }
     if (w.yard != null) { yardWalk(w, dt); return; }
     if (w.cool > 0) { w.cool -= dt; return; }
     if (w.mx == null) w.mx = MIDX + Math.round((w.ph - 0.5) * 32);   /* where in the middle aisle this one walks */
@@ -187,7 +187,7 @@ NM.walkable = function (x, y) {
   function yardSpot(w) {
     var Yd = NM.YARD;
     for (var k = 0; k < 8; k++) {
-      var x = clamp(Math.round(w.x + rand(-110, 110)), Yd.x + 14, Yd.x + Yd.w - 14), y = Math.round(rand(Yd.y + 10, Yd.y + Yd.h - 4)), ok = true;
+      var x = clamp(Math.round(w.x + rand(-80, 80)), Yd.x + 14, Yd.x + Yd.w - 14), y = Math.round(rand(Yd.y + 10, Yd.y + Yd.h - 4)), ok = true;
       for (var i = 0; i < yard.length; i++) if (Math.abs(yard[i].x - x) < 24 && Math.abs(yard[i].y - y) < 16) ok = false;
       if (ok || k === 7) { w.tx = x; w.ty = y; return; }
     }

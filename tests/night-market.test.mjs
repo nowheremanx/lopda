@@ -1008,7 +1008,7 @@ test("night-market: a backyard behind the upper lane, up a path by the prize cou
   assert.ok(p.y < 0 && NM.walkable(p.x, p.y), "the middle aisle and the path lead up into the backyard: " + p.y);
   /* people stroll up the path into the yard, wander there a while and walk back down */
   let inYard = 0, walkedUp = 0, cameDown = 0; const seen = new Set();
-  for (let f = 0; f < 60 * 90; f++) {
+  for (let f = 0; f < 60 * 150; f++) {
     await s.run(1);
     for (const w of NM.streetState().crowd) {
       if (!w.who) continue;
@@ -1043,6 +1043,13 @@ test("night-market: kids never fall over: the yo-yo kid takes your wheels, the o
   st.crowd.length = 0;
   const yoyo = st.yard.find((o) => o.id === "yoyo"), kite = st.yard.find((o) => o.id === "kite");
   assert.ok(yoyo && kite, "a yo-yo and a kite tonight");
+  const kidAt = (x, y) => ({ kid: { does: "cry" }, x, y });
+  assert.ok(NM.bumpKid({ x: 0, y: 0, v: { x: 50, y: 0 } }, [kidAt(9, 6)]), "a kid is hit by a gentler roll and in a wider box than a grown-up");
+  assert.equal(NM.bumpKid({ x: 0, y: 0, v: { x: 30, y: 0 } }, [kidAt(9, 0)]), null, "but not at a crawl");
+  let m = 1; while (!(NM.S.night = m, NM.yardTonight()).spark || !NM.yardTonight().acro) m++;
+  const ids = NM.yardThings().filter((o) => o.kid).map((o) => o.id).sort().join(",");
+  assert.equal(ids, "kite,spark,sparkler,watchkid,yoyo".split(",").filter((k) => k !== "kite" || NM.yardTonight().kite).sort().join(","), "every kid in the yard can be run into");
+  NM.S.night = n;
   /* fast into the yo-yo kid on a board: nobody falls, the board is gone, the rental counts you as not rented */
   NM.S.wheels = "board"; NM.S.wheelsOn = true;
   p.x = yoyo.x - 12; p.y = yoyo.y; p.v = { x: 110, y: 0 }; p.fall = 0; p.safe = 0;
@@ -1067,8 +1074,8 @@ test("night-market: kids never fall over: the yo-yo kid takes your wheels, the o
   await s.run(300);
   assert.ok(!st.yard.includes(kite) && !NM.yardThings().some((o) => o.id === "kite"), "gone home for the night");
   assert.equal(s.stats().bad, 0, "four tones only");
-  const s2 = start({ w: 331, h: 359 }, "en", { save: { v: 1, night: n, home: { kite: 1, yoyo: 1, x: 2 } } });
-  await s2.run(20); assert.deepEqual(s2.get("NM").S.home, { kite: 1 }, "the save keeps who went home");
+  const s2 = start({ w: 331, h: 359 }, "en", { save: { v: 1, night: n, home: { kite: 1, watchkid: 1, yoyo: 1, x: 2 } } });
+  await s2.run(20); assert.deepEqual(s2.get("NM").S.home, { kite: 1, watchkid: 1 }, "the save keeps who went home");
   NM.startNight();
   assert.deepEqual(NM.S.home, {}, "a new night, everyone back");
 });

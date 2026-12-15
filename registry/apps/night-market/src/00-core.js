@@ -87,7 +87,7 @@ NM.load = function () {
     if (S.night > 0 && !(S.carts && S.carts.length)) S.carts = NM.rollCarts(S.night);   /* never a night with no cart */
     if (typeof v.fest === "string" && NM.FESTS[v.fest]) S.fest = v.fest;
     if (typeof v.wheels === "string" && NM.WHEELS[v.wheels]) { S.wheels = v.wheels; S.wheelsOn = v.wheelsOn === true; }
-    if (v.home && typeof v.home === "object") ["spark", "kite"].forEach(function (k) { if (v.home[k] === 1) S.home[k] = 1; });
+    if (v.home && typeof v.home === "object") ["spark", "sparkler", "kite", "watchkid"].forEach(function (k) { if (v.home[k] === 1) S.home[k] = 1; });
     if (v.fortune && typeof v.fortune.night === "number" && NM.FORTUNES[v.fortune.i]) S.fortune = { night: v.fortune.night, i: v.fortune.i };
     if (typeof v.me === "string" && NMPeople.decode(v.me).look) S.me = v.me;
     NM.S = S; NM.saveOk = true;
