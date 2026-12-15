@@ -317,3 +317,9 @@ Later (owner, 2026-12-14): the RC cars and the RC boats feel a little alike; eac
   sugar, line by line, and puts a stick in. Slices and tickets: 龙 10° 15, 凤凰 50° 6, 鱼 50° 4, 蝴蝶, 公鸡,
   兔子 50° 3 each, 花篮, 宝剑 50° 2 each; about three tickets a coin on average. `NM.GREAT.candy` is 15, so only
   the dragon sours the painter ("龙都被你转走了……"). A forum person may claim it (`candy`).
+- Fixes the owner asked for after the preview (2026-12-15): the station's sign stands on a low post, below the lower
+  lane's counters (it hid the coin booth); the goldfish pole stands clear of the gate's lantern post; while you ride,
+  the hint (B 下车 and the rest) goes to the bottom of the screen when your car is in the top half, so it never covers
+  you. Passers-by ride too: a few seconds before the train leaves, one to three people get on, first those standing
+  near the station, then others from tonight's cast; they sit two in the middle car and one in the last (your seat
+  when you ride) and get off at the station and walk on.

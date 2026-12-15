@@ -2,7 +2,7 @@
    2026-12-15): from its station at the gate's left post along the bottom, inside the fence, up the left side, along the
    top behind the backyard, down the right side and back along the bottom to the station. Its keeper stands at the
    left post and asks you in; the train waits there between laps (longer while you stand with the keeper). Riding is
-   free: you sit in the last car and the view follows the train; B gets off on the bottom stretch (onto the lower
+   free: you sit in the last car and the view follows the train; passers-by ride too, up to three a lap (20-street.js); B gets off on the bottom stretch (onto the lower
    aisle) or the top one (into the backyard). It stops for anyone standing on the track ahead.
    The motion is pure (NM.trainStep, tested); 20-street.js draws it among the people and keeps the ride. MIT License. */
 (function () {
@@ -91,13 +91,17 @@
     if (NM.trainRunning(tr)) smoke(g, ch + 1, R - 23, f, 0);
     wheels(g, x, 3, 24, -tr.wheel / 3 * f, R);
   }
-  /* an open car with a bench, the rider sitting in it from the waist up */
-  function car(g, x, rider, tr, f, R) {
-    if (rider) {
-      var fr = NM.walkFrames(NM.me(), 2), spr = fr[0], ax = f < 0 ? spr.w - 1 - fr[0].ax : fr[0].ax;
-      rider(R - 10);
-      g.sprite(spr, Math.round(x + 10 - ax), R + 6 - spr.h, { flip: f < 0 });
-      rider(null);
+  /* an open car with a bench, its riders (one or two, who to draw) sitting in it from the waist up; clip(y) hides what
+     is below the car's side, clip(null) undoes it */
+  function car(g, x, ppl, clip, tr, f, R) {
+    if (ppl && ppl.length && clip) {
+      clip(R - 10);
+      for (var i = 0; i < ppl.length; i++) {
+        var fr = NM.walkFrames(ppl[i], 2), spr = fr[0], ax = f < 0 ? spr.w - 1 - fr[0].ax : fr[0].ax;
+        var sx = ppl.length > 1 ? x + 5 + i * 10 : x + 10;
+        g.sprite(spr, Math.round(sx - ax), R + 6 - spr.h, { flip: f < 0 });
+      }
+      clip(null);
     }
     g.rect(x, R - 12, 20, 7, MID); g.rect(x, R - 12, 20, 1, PAPER);
     g.rect(x + 2, R - 10, 16, 3, DARK);
@@ -112,23 +116,25 @@
     g.rect(x - 1, nose - (dy < 0 ? 0 : 1), 3, 2, PAPER);       /* the lamp */
     if (NM.trainRunning(tr)) smoke(g, x, nose - dy * 5, 0, dy);
   }
-  function carTop(g, x, y, rider, dy) {
+  function carTop(g, x, y, ppl, clip, dy) {
     g.rect(x - 5, y - 10, 11, 20, MID); g.rect(x - 3, y - 8, 7, 16, DARK); g.rect(x - 3, y, 7, 2, MID);
-    if (rider) {
-      var spr = NM.walkFrames(NM.me(), dy < 0 ? 1 : 0)[0];
-      rider(y + 4);
-      g.sprite(spr, Math.round(x - spr.ax), y + 18 - spr.h);
-      rider(null);
+    if (!ppl || !ppl.length || !clip) return;
+    var seats = ppl.length > 1 ? [y - 3, y + 5] : [y + 4];
+    for (var i = 0; i < ppl.length; i++) {
+      var spr = NM.walkFrames(ppl[i], dy < 0 ? 1 : 0)[0], sy = seats[i];
+      clip(sy);
+      g.sprite(spr, Math.round(x - spr.ax), sy + 14 - spr.h);
+      clip(null);
     }
   }
-  /* one piece where it stands; rider (a function that clips the drawing above a line, null to undo): you are in the
-     last car */
-  NM.drawTrainPiece = function (g, tr, pc, rider) {
-    var a = pc.at, f = a.dx, r = pc.last ? rider : null;
+  /* one piece where it stands; ppl: who sits in it (a car only), clip: a function that clips the drawing above a line,
+     null to undo */
+  NM.drawTrainPiece = function (g, tr, pc, clip, ppl) {
+    var a = pc.at, f = a.dx;
     if (a.dy === 0) {
       var x = Math.round(a.x) - pc.half;
-      if (pc.car) car(g, x, r, tr, f, a.y); else engine(g, x, f, tr, a.y);
-    } else if (pc.car) carTop(g, a.x, Math.round(a.y), r, a.dy);
+      if (pc.car) car(g, x, ppl, clip, tr, f, a.y); else engine(g, x, f, tr, a.y);
+    } else if (pc.car) carTop(g, a.x, Math.round(a.y), ppl, clip, a.dy);
     else engineTop(g, a.x, Math.round(a.y), a.dy, tr);
   };
   /* the loop of track: two rails and the sleepers under them, drawn where the view is */

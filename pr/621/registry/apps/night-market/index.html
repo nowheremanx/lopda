@@ -791,13 +791,13 @@ NM.MAP_W=1016;NM.MAP_X0=-24;NM.MAP_X1=1040;NM.MAP_Y0=-110;NM.MAP_H=424;NM.ROWS=[
 ];NM.YARD={x:20,y:-54,w:976,h:78};NM.WALK=[{x:6,y:134,w:1004,h:42},{x:6,y:290,w:1004,h:42},{x:216,y:134,w:48,h:286},{x:216,y:18,w:48,h:120},NM.YARD,{x:216,y:396,w:152,h:24}
 ];NM.GATE={x:240,y:404};NM.FENCE=352;NM.stall=function(id){for(var i=0;i<NM.STALLS.length;i++)if(NM.STALLS[i].id===id)return NM.STALLS[i];return null;};NM.rounds={hoop:function(){return 5+(NM.has("bracelet")?1:0);},balloon:function(){return 8+(NM.ev("shots")?2:0);},marble:function(){return 5+(NM.has("bell")?1:0);},pusher:function(){return 10;},rc:function(){return NM.rc.DRIVE;},boat:function(){return NM.rc.DRIVE;},claw:function(){return 2;},candy:function(){return 1;}
 };NM.walkable=function(x,y){for(var i=0;i<NM.WALK.length;i++){var r=NM.WALK[i];if(x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)return true;}
-return false;};(function(){var A=NM.ART;var VIEW_H=144-HUD,OLD_GROUND=114;var MW=NM.MAP_W,MH=NM.MAP_H,X0=NM.MAP_X0,X1=NM.MAP_X1,Y0=NM.MAP_Y0;var MIDX=240,LANE=[NM.WALK[0],NM.WALK[1]],MIDA=NM.WALK[2];var p={x:NM.GATE.x,y:NM.GATE.y,face:"up",step:0,moving:false,v:{x:0,y:0},fall:0,safe:0,ouch:0};var cam={x:0,y:0},crowd=[],spawnT=0,banner=0,here=null;var cast=null,near=null,talk=null,petCool=0;var train=null,ride=false;var yard=[],yardNear=null,KEEP={x:196,y:330};function base(s){return s.base!=null?s.base:NM.ROWS[s.row];}
+return false;};(function(){var A=NM.ART;var VIEW_H=144-HUD,OLD_GROUND=114;var MW=NM.MAP_W,MH=NM.MAP_H,X0=NM.MAP_X0,X1=NM.MAP_X1,Y0=NM.MAP_Y0;var MIDX=240,LANE=[NM.WALK[0],NM.WALK[1]],MIDA=NM.WALK[2];var p={x:NM.GATE.x,y:NM.GATE.y,face:"up",step:0,moving:false,v:{x:0,y:0},fall:0,safe:0,ouch:0};var cam={x:0,y:0},crowd=[],spawnT=0,banner=0,here=null;var cast=null,near=null,talk=null,petCool=0;var train=null,ride=false;var riders=[],boarded=-1,lastTrips=0;var yard=[],yardNear=null,KEEP={x:196,y:330};function base(s){return s.base!=null?s.base:NM.ROWS[s.row];}
 function stallCenter(s){return s.x+s.w/2;}
 function nearStall(){for(var i=0;i<NM.STALLS.length;i++){var s=NM.STALLS[i],b=base(s);if(s.station){if(Math.abs(p.x-KEEP.x)<18&&p.y>KEEP.y-18&&p.y<KEEP.y+22)return s;continue;}
 if(p.y>=b&&p.y<b+26&&Math.abs(p.x-stallCenter(s))<s.w/2-6)return s;}
 return null;}
 function camTo(x,y,snap){var tx=clamp(x-80,X0,X1-160),ty=clamp(y-112,Y0,MH-VIEW_H);cam.x=snap?Math.round(tx):Math.round(LoGame.lerp(cam.x,tx,0.14));cam.y=snap?Math.round(ty):Math.round(LoGame.lerp(cam.y,ty,0.14));}
-function freeWalker(){var on=[],i;for(i=0;i<crowd.length;i++)if(crowd[i].who)on.push(crowd[i].who);var free=cast.filter(function(w){return on.indexOf(w)<0;});return free.length?free[Math.floor(NM.rnd.next()*free.length)]:null;}
+function freeWalker(){var on=[],i;for(i=0;i<crowd.length;i++)if(crowd[i].who)on.push(crowd[i].who);on=on.concat(riders);var free=cast.filter(function(w){return on.indexOf(w)<0;});return free.length?free[Math.floor(NM.rnd.next()*free.length)]:null;}
 function laneY(l){return Math.round(rand(l.y+6,l.y+l.h-2));}
 function spawn(first){var w={ph:rand(0,1),turned:0};var r=NM.rnd.next(),dir=NM.rnd.next()<0.5?-1:1;if(r<0.8){var l=LANE[NM.rnd.next()<0.5?0:1];w.y=laneY(l);w.vy=0;w.vx=dir;w.x=first?rand(20,MW-20):(dir>0?X0-14:X1+14);}else{w.x=Math.round(rand(MIDA.x+6,MIDA.x+MIDA.w-6));w.vx=0;w.mx=w.x;w.vy=first?(dir):-1;w.y=first?rand(MIDA.y+50,MIDA.y+MIDA.h-4):MH+14;}
 var pets=crowd.some(function(c){return c.pet;});if(!first&&!pets&&petCool<=0&&w.vx&&NM.rnd.next()<0.12){petCool=rand(40,80);w.pet=NM.rnd.next()<0.5?"cat":"dog";w.sp=rand(20,30);w.say=0;crowd.push(w);return;}
@@ -856,8 +856,8 @@ roof(g,sx,s.w,32);g.rect(sx+2,52,s.w-4,OLD_GROUND-52,INK);g.rect(sx,40,2,OLD_GRO
 }
 world(g);}
 var figs={};function keeperFigure(g,s,x,y){var k=NM.keeperOf(s);if(!k)return;var key=k.seed+(NM.sour[s.id]?"s":"");if(!figs[key])figs[key]=NMPeople.render(k.look,{size:"street",dir:0,frame:0,mood:NM.sour[s.id]?"sour":""});var f=figs[key];g.sprite(f,Math.round(x-f.ax),Math.round(y)-f.h);}
-function drawStation(g,s){var x=KEEP.x,y=KEEP.y;g.rect(x-26,y-40,2,40,MID);g.rect(x-27,y-1,4,1,PAPER);sign(g,x-25,y-54,NM.stallName(s));keeperFigure(g,s,x,y);}
-function drawTubs(g,s){var by=base(s),cx=s.x+s.w/2,tt=game.time;g.rect(s.x+2,by-54,2,50,MID);glow(g,s.x+3,by-56);sign(g,s.x+3,by-72,NM.stallName(s));keeperFigure(g,s,cx+20,by-26);for(var i=0;i<3;i++){var tx=s.x+18+i*24,ty=by-12+(i%2)*2;NM.disc(g,tx,ty,11,5,MID);NM.disc(g,tx,ty,9,4,DARK);NM.ellipse(g,tx,ty,11,5,PAPER,"back");for(var f=0;f<3;f++){var fx=tx+Math.round(Math.sin(tt*0.9+f*2.1+i)*6),fy=ty-1+f;g.rect(fx,fy,2,1,(f+i)%3?PAPER:MID);}
+function drawStation(g,s){var x=KEEP.x,y=KEEP.y;g.rect(x-33,y-24,2,24,MID);g.rect(x-34,y-1,4,1,PAPER);sign(g,x-32,y-38,NM.stallName(s));keeperFigure(g,s,x,y);}
+function drawTubs(g,s){var by=base(s),cx=s.x+s.w/2,tt=game.time;g.rect(s.x+20,by-54,2,38,MID);glow(g,s.x+21,by-56);sign(g,s.x+21,by-72,NM.stallName(s));keeperFigure(g,s,cx+20,by-26);for(var i=0;i<3;i++){var tx=s.x+18+i*24,ty=by-12+(i%2)*2;NM.disc(g,tx,ty,11,5,MID);NM.disc(g,tx,ty,9,4,DARK);NM.ellipse(g,tx,ty,11,5,PAPER,"back");for(var f=0;f<3;f++){var fx=tx+Math.round(Math.sin(tt*0.9+f*2.1+i)*6),fy=ty-1+f;g.rect(fx,fy,2,1,(f+i)%3?PAPER:MID);}
 }
 g.rect(s.x+4,by-10,6,7,DARK);g.frame(s.x+4,by-10,6,7,MID);for(var k=0;k<3;k++)g.pixel(s.x+5+k*2,by-12-(k%2),PAPER);}
 function drawLights(g,row){var y0=NM.ROWS[row]-OLD_GROUND+41,span=48,lamps=NM.lamps();for(var x=Math.max(0,cam.x-2);x<Math.min(MW,cam.x+162);x++){var ph=(x%span)/span,sag=Math.round(Math.sin(ph*Math.PI)*5);g.pixel(x,y0+sag,DARK);if(x%12===6){var on=(Math.floor(game.time*3)+Math.floor(x/12))%4!==0;if(lamps)NM.lantern(g,x,y0+sag+1,on);else g.rect(x-1,y0+sag+1,3,3,on?PAPER:DARK);}
@@ -870,15 +870,17 @@ function drawPet(g,w){var A2=NM.ANIMALS[w.pet],spr=!w.stop&&Math.floor(game.time
 function lie(g,who,x,y,right){var spr=NM.lying(NM.walkFrames(who,2)[0]);g.sprite(spr,Math.round(x-spr.w/2),Math.round(y)-spr.h+1,{flip:!right});}
 function drawKid(g){if(ride)return;if(p.fall>0){lie(g,NM.me(),p.x,p.y,p.fellRight);return;}
 var wh=NM.onWheels(),d=p.face==="down"?0:p.face==="up"?1:2,fr=NM.walkFrames(NM.me(),d);var spr=fr[p.moving&&!wh?[1,0,2,0][Math.floor(p.step*6)%4]:0],flip=p.face==="left";var ax=flip?spr.w-1-fr[0].ax:fr[0].ax,lift=wh?2:0;g.sprite(spr,Math.round(p.x-ax),Math.round(p.y)-spr.h-lift,{flip:flip});if(wh)NM.drawWheels(g,wh,Math.round(p.x),Math.round(p.y),p.face,game.time);if(here||(near&&!(near.say>0))||talk)return;var mx=Math.round(p.x),my=Math.round(p.y)-spr.h-lift-7+(Math.floor(game.time*2)%2);g.rect(mx-3,my-1,7,1,INK);g.rect(mx-2,my,5,1,PAPER);g.rect(mx-1,my+1,3,1,PAPER);g.pixel(mx,my+2,PAPER);g.pixel(mx-3,my,INK);g.pixel(mx+3,my,INK);g.pixel(mx-2,my+1,INK);g.pixel(mx+2,my+1,INK);g.pixel(mx-1,my+2,INK);g.pixel(mx+1,my+2,INK);g.pixel(mx,my+3,INK);}
-function drawStanding(g){var list=[];for(var i=0;i<NM.STALLS.length;i++)list.push({y:base(NM.STALLS[i]),s:NM.STALLS[i]});for(var j=0;j<crowd.length;j++)list.push({y:crowd[j].y,w:crowd[j]});list.push({y:p.y+0.5,kid:true});list.push({y:NM.FENCE,gate:true});if(train)NM.trainPieces(train).forEach(function(pc){list.push({y:pc.at.dy?pc.at.y+pc.half:pc.at.y,pc:pc});});for(var yi=0;yi<yard.length;yi++)if(yard[yi].x>cam.x-80&&yard[yi].x<cam.x+240)list.push({y:yard[yi].y,yd:yard[yi]});list.sort(function(a,b){return a.y-b.y;});var lit=[false,false];for(var k=0;k<list.length;k++){var o=list[k];for(var r=0;r<2;r++)if(!lit[r]&&o.y>NM.ROWS[r]){drawLights(g,r);lit[r]=true;}
+function seated(pc){if(!pc.last)return riders.slice(0,2);return ride?[NM.me()]:riders.slice(2,3);}
+var gNow=null;function seatClip(y){if(y==null)world(gNow);else gNow.clip(cam.x,cam.y,160,Math.max(0,y-cam.y));}
+function drawStanding(g){var list=[];gNow=g;for(var i=0;i<NM.STALLS.length;i++)list.push({y:base(NM.STALLS[i]),s:NM.STALLS[i]});for(var j=0;j<crowd.length;j++)list.push({y:crowd[j].y,w:crowd[j]});list.push({y:p.y+0.5,kid:true});list.push({y:NM.FENCE,gate:true});if(train)NM.trainPieces(train).forEach(function(pc){list.push({y:pc.at.dy?pc.at.y+pc.half:pc.at.y,pc:pc});});for(var yi=0;yi<yard.length;yi++)if(yard[yi].x>cam.x-80&&yard[yi].x<cam.x+240)list.push({y:yard[yi].y,yd:yard[yi]});list.sort(function(a,b){return a.y-b.y;});var lit=[false,false];for(var k=0;k<list.length;k++){var o=list[k];for(var r=0;r<2;r++)if(!lit[r]&&o.y>NM.ROWS[r]){drawLights(g,r);lit[r]=true;}
 if(o.s)drawStall(g,o.s);else if(o.w){if(o.w.pet)drawPet(g,o.w);else drawPerson(g,o.w);}
-else if(o.kid)drawKid(g);else if(o.pc)NM.drawTrainPiece(g,train,o.pc,ride?function(y){if(y==null)world(g);else g.clip(cam.x,cam.y,160,Math.max(0,y-cam.y));}:null);else if(o.yd)o.yd.draw(g,o.yd,game.time);else drawGate(g);}
+else if(o.kid)drawKid(g);else if(o.pc)NM.drawTrainPiece(g,train,o.pc,seatClip,o.pc.car?seated(o.pc):null);else if(o.yd)o.yd.draw(g,o.yd,game.time);else drawGate(g);}
 for(var r2=0;r2<2;r2++)if(!lit[r2])drawLights(g,r2);}
 function drawSays(g){for(var i=0;i<crowd.length;i++){var w=crowd[i];if(w.pet&&w.say>0)bubble(g,Math.round(w.x-cam.x),Math.round(w.y-cam.y+HUD)-10,T(NM.ANIMALS[w.pet].says));if(w.ouch>0)bubble(g,Math.round(w.x-cam.x),Math.round(w.y-cam.y+HUD)-22,t("哎哟！","Ow!"));}
 for(var j=0;j<yard.length;j++)if(yard[j].say>0)bubble(g,Math.round(yard[j].x-cam.x),Math.round(yard[j].y-cam.y+HUD)-34,t(yard[j].line[0],yard[j].line[1]));if(p.ouch>0&&!ride)bubble(g,Math.round(p.x-cam.x),Math.round(p.y-cam.y+HUD)-8,t("哎呀……","Oops..."));}
 function bubble(g,cx,by,text){var w=g.measure(text)+8,x=clamp(Math.round(cx-w/2),2,158-w),y=clamp(by-16,HUD+1,128);g.window(x,y,w,15,{thin:true});g.text(text,x+4,y+1);g.pixel(clamp(cx,x+3,x+w-4),y+15,INK);}
 function drawTalk(g){if(!talk)return;g.dither(0,HUD,160,144-HUD,INK,3);NM.disc(g,38,76,30,40,DARK);var pic=NM.talkPicture(talk.who);g.sprite(pic,38-pic.ax,124-pic.h);var name=NM.whoName(talk.who),nw=Math.min(140,g.measure(name)+8),nx=150-nw;g.window(nx,98,nw,16,{thin:true});g.text(name,nx+4,99);g.window(4,112,152,30);g.text(talk.line,10,120);if(Math.floor(game.time*2)%2)g.arrow(146,134,"down");}
-function drawPrompt(g){if(ride){var hint=train.mode==="go"&&train.s>NM.TRAIN.LAP-160?t("快到站了","Nearly back"):offAt()?t("B 下车","B: get off"):t("坐稳了","Hold on");var hw=g.measure(hint)+12;g.window(80-hw/2,HUD+3,hw,16,{thin:true});g.text(hint,80,HUD+4,{align:"center"});return;}
+function drawPrompt(g){if(ride){var hint=train.mode==="go"&&train.s>NM.TRAIN.LAP-160?t("快到站了","Nearly back"):offAt()?t("B 下车","B: get off"):t("坐稳了","Hold on");var hw=g.measure(hint)+12;var sy=NM.trainSeat(train).y-cam.y+HUD,hy=sy<80?144-20:HUD+3;g.window(80-hw/2,hy,hw,16,{thin:true});g.text(hint,80,hy+1,{align:"center"});return;}
 if(NM.busy||talk)return;var text;if(here)text=NM.promptName(g,here);else if(near&&!(near.say>0))text=near.pet?T(NM.ANIMALS[near.pet].name):NM.whoName(near.who);else if(yardNear&&!(yardNear.say>0))text=t(yardNear.name[0],yardNear.name[1]);if(!text)return;var w=g.measure(text)+16,x=clamp(Math.round(p.x-cam.x-w/2),2,158-w);var y=clamp(Math.round(p.y-cam.y+HUD)-60,HUD+1,126);g.window(x,y,w,16,{thin:true});g.arrow(x+4,y+5,"down");g.text(text,x+12,y+1);}
 NM.bannerRows=function(g){var S=NM.S,rows=S.events.map(function(e){return NM.eventText(e);}).concat(NM.bannerFood(g),NM.bannerFood(g,true)),fwt=NM.fwText();if(S.goose)rows.push(t("套圈摊来了一只鹅","Goose at the ring toss"));if(S.show)rows.push(t(NM.SHOWS[S.show].banner[0],NM.SHOWS[S.show].banner[1]));var yb=NM.yardBanner();if(yb)rows.push(yb);if(fwt)rows.push(fwt);return rows;};function drawBanner(g){if(banner<=0)return;var rows=NM.bannerRows(g),fwt=NM.fwText();var lh=rows.length>6?12:13,h=24+rows.length*lh,y=Math.round(HUD+6-Math.max(0,banner-3.6)*120);g.window(8,y,144,h);var fn=NM.festName();g.text(t("第 {n} 晚","Night {n}",{n:NM.S.night})+(fn?" · "+fn:""),80,y+5,{align:"center"});for(var i=0;i<rows.length;i++)g.text(rows[i],80,y+19+i*lh,{align:"center",color:rows[i]===fwt?INK:DARK});}
 function word(o){o.say=2.2;sfx("tap");}
@@ -892,7 +894,7 @@ if(NM.isShop(s)){await NM.eat(s);NM.busy=false;return;}
 if(s.id==="stage"){if(!NM.S.show){await game.say(t("今晚戏台没有演出，大幕拉着。","No show tonight. The curtain is drawn."));NM.busy=false;return;}
 NM.busy=false;sfx("tap");game.go("show",{});return;}
 if(s.id==="train"){if(train.mode!=="wait"){await game.say(t("小火车绕夜市跑一圈，等它回站。","The train is going round the market. Wait for it to come back."));NM.busy=false;return;}
-var r=await game.choose([t("坐一圈","Ride"),t("算了","Not now")],{title:t("小火车：绕一圈，免费","Train: once round, free")});NM.busy=false;if(r===0&&train.mode==="wait"){ride=true;ride0=train.trips;train.t=1.2;here=null;sfx("ok");}
+var r=await game.choose([t("坐一圈","Ride"),t("算了","Not now")],{title:t("小火车：绕一圈，免费","Train: once round, free")});NM.busy=false;if(r===0&&train.mode==="wait"){ride=true;ride0=train.trips;train.t=1.2;here=null;sfx("ok");if(riders.length>2)letOff(riders.splice(2));}
 return;}
 if(s.id==="fortune"){await NM.tellFortune(s);NM.busy=false;return;}
 if(s.id==="skate"){await NM.rentWheels();NM.busy=false;return;}
@@ -920,17 +922,22 @@ function riding(dt){var seat=NM.trainSeat(train);p.x=seat.x;p.y=seat.y-4;p.movin
 return;}
 var off=game.pressed("b")&&offAt();if(off){ride=false;p.x=off.x;p.y=off.y;p.face="down";sfx("tap");}
 }
-var ride0=0;function touchAt(){return{x:game.pointer.x+cam.x,y:game.pointer.y-HUD+cam.y};}
+var ride0=0;function letOff(list){list.forEach(function(who,i){crowd.push({ph:rand(0,1),turned:0,who:who,sp:rand(12,22),x:KEEP.x-12-i*10,y:KEEP.y-6-i*3,vx:NM.rnd.next()<0.5?-1:1,vy:0,stop:0.5+i*0.5});});}
+function trainPeople(){if(train.trips!==lastTrips){lastTrips=train.trips;letOff(riders);riders=[];}
+if(train.mode!=="wait"||train.t>2.5||boarded===train.trips)return;boarded=train.trips;var seats=(ride?2:3)-riders.length,want=Math.min(seats,1+Math.floor(NM.rnd.next()*3));for(var i=crowd.length-1;i>=0&&want>0;i--){var w=crowd[i];if(!w.who||w.pet||w.stop||w.down>0||(talk&&talk.w===w))continue;if(Math.abs(w.x-KEEP.x)>80||Math.abs(w.y-KEEP.y)>40)continue;crowd.splice(i,1);riders.push(w.who);want--;}
+while(want-- >0){var who=freeWalker();if(!who)break;riders.push(who);}
+}
+function touchAt(){return{x:game.pointer.x+cam.x,y:game.pointer.y-HUD+cam.y};}
 var STREET={enter:function(args){args=args||{};NM.bands=null;NM.fxClear();NM.fwStop();NM.leave(function(){game.go("title");});var at=args.at?NM.stall(args.at):null;if(at){p.x=stallCenter(at);p.y=base(at)+12;p.face="down";}
 else if(args.start){p.x=NM.GATE.x;p.y=NM.GATE.y;p.face="up";}
-camTo(p.x,p.y,true);if(!cast)cast=NM.pickCast();if(!train)train=NM.newTrain();if(ride){ride=false;train.s=0;train.mode="wait";train.t=4;}
-yard=NM.yardThings();talk=null;near=null;p.v={x:0,y:0};p.fall=0;p.ouch=0;crowd=[];for(var i=0;i<10;i++)spawn(true);here=nearStall();banner=0;game.ambience(null);if(NM.S.night===0){newNight();return;}
+camTo(p.x,p.y,true);if(!cast)cast=NM.pickCast();if(!train)train=NM.newTrain();if(ride){ride=false;train.s=0;train.mode="wait";train.t=4;riders=[];boarded=-1;}
+lastTrips=train.trips;yard=NM.yardThings();talk=null;near=null;p.v={x:0,y:0};p.fall=0;p.ouch=0;crowd=[];for(var i=0;i<10;i++)spawn(true);here=nearStall();banner=0;game.ambience(null);if(NM.S.night===0){newNight();return;}
 game.music(NM.song("street"));if(args.from&&NM.S.coins<=0&&NM.S.endShown!==NM.S.night)game.after(0.5,nightOver);},update:function(dt){NM.fxUpdate(dt);NM.fwUpdate(dt);if(banner>0){banner-=dt;if(banner>0.4&&banner<3.6&&(game.pressed("a")||game.pressed("b")))banner=0.4;}
 for(var i=crowd.length-1;i>=0;i--){var w=crowd[i];if(w.say>0)w.say-=dt;if(w.ouch>0)w.ouch-=dt;if(w.down>0){w.down-=dt;continue;}
 if(typeof w.stop==="number"){w.stop-=dt;if(w.stop<=0){w.stop=false;w.look=false;}}
 if(!w.stop&&!(NM.fw.on&&!w.pet)){var ox=w.x,oy=w.y;w.x+=w.vx*w.sp*dt;w.y+=w.vy*w.sp*dt;steer(w,ox,oy,dt);watch(w);}
 if(w.x<X0-30||w.x>X1+30||w.y>MH+30||w.y<MIDA.y-30)crowd.splice(i,1);}
-NM.trainStep(train,dt,{hold:!ride&&here&&here.id==="train",block:blocked});for(var yi=0;yi<yard.length;yi++)if(yard[yi].say>0)yard[yi].say-=dt;if(ride){riding(dt);return;}
+NM.trainStep(train,dt,{hold:!ride&&here&&here.id==="train",block:blocked});trainPeople();for(var yi=0;yi<yard.length;yi++)if(yard[yi].say>0)yard[yi].say-=dt;if(ride){riding(dt);return;}
 petCool-=dt;spawnT-=dt;if(spawnT<=0){spawnT=rand(1.2,3);if(crowd.length<12)spawn(false);}
 if(talk){if(game.pressed("a")||game.pressed("b")||NM.worldTap())endTalk();return;}
 if(NM.fwDue()&&!NM.busy)NM.fwStart();if(p.ouch>0)p.ouch-=dt;if(p.fall>0){p.fall-=dt;p.moving=false;camTo(p.x,p.y,false);if(p.fall<=0)p.safe=0.8;return;}
@@ -943,7 +950,7 @@ var wh=NM.onWheels();if(wh){roll(dx,dy,dt,wh);if(p.moving){var b0=Math.floor(p.s
 camTo(p.x,p.y,false);var was=here;here=nearStall();if(here&&here!==was)sfx("tick");near=nearTalker();yardNear=nearYard();var tapped=NM.worldTap()?touchAt():null;if(yardNear&&game.pressed("a")){word(yardNear);return;}
 if(near&&!here&&(game.pressed("a")||(tapped&&Math.abs(tapped.x-near.x)<=14&&Math.abs(tapped.y-near.y+20)<=24))){meet(near);return;}
 if(here&&(game.pressed("a")||(tapped&&Math.abs(tapped.x-p.x)<=12&&Math.abs(tapped.y-p.y+20)<=22)||(tapped&&tapped.y<base(here)&&Math.abs(tapped.x-stallCenter(here))<here.w/2)))interact();},draw:function(g){world(g);drawGround(g);drawStanding(g);screen(g);NM.fwDraw(g);NM.fxDraw(g);drawSays(g);drawPrompt(g);drawTalk(g);NM.hud(g,t("第{n}晚","Night {n}",{n:NM.S.night}));drawBanner(g);}
-};NM.streetState=function(){return{crowd:crowd,p:p,talk:talk,cast:cast,cam:cam,train:train,ride:ride};};game.scene("street",STREET);})();
+};NM.streetState=function(){return{crowd:crowd,p:p,talk:talk,cast:cast,cam:cam,train:train,ride:ride,riders:riders};};game.scene("street",STREET);})();
 </script>
 <script data-src="src/21-wheels.js">
 /* 地板夜市 / Night Market: roller skates and skateboards (owner, 2026-12-15). The lower lane's empty spot is now a
@@ -1404,7 +1411,7 @@ if(NM.worldTap(false)){var px=game.pointer.x;for(var k=0;k<4;k++)if(px>=penX(k)&
    2026-12-15): from its station at the gate's left post along the bottom, inside the fence, up the left side, along the
    top behind the backyard, down the right side and back along the bottom to the station. Its keeper stands at the
    left post and asks you in; the train waits there between laps (longer while you stand with the keeper). Riding is
-   free: you sit in the last car and the view follows the train; B gets off on the bottom stretch (onto the lower
+   free: you sit in the last car and the view follows the train; passers-by ride too, up to three a lap (20-street.js); B gets off on the bottom stretch (onto the lower
    aisle) or the top one (into the backyard). It stops for anyone standing on the track ahead.
    The motion is pure (NM.trainStep, tested); 20-street.js draws it among the people and keeps the ride. MIT License. */
 (function(){var XL=-12,XR=1028,RT=-72,RB=340,STOP=140;var LEN=68,SPEED=46,WAIT=12;var SEGS=[],LAP=0;function seg(x,y,dx,dy,len){SEGS.push({x:x,y:y,dx:dx,dy:dy,len:len,s:LAP});LAP+=len;}
@@ -1420,12 +1427,13 @@ var av=(y-f.y)*f.dy;return Math.abs(x-f.x)<8&&av>=-2&&av<=18;};function wheels(g
 function smoke(g,x,y,dx,dy){for(var p=0;p<3;p++){var ph=(game.time*1.5+p/3)%1,px=x-dx*ph*10,py=y-ph*12-dy*ph*4;NM.disc(g,Math.round(px),Math.round(py),1+ph*3,1+ph*2,ph<0.5?MID:DARK);}
 }
 function engine(g,x,f,tr,R){var nose=f<0?x:x+24,cab=f<0?x+15:x;g.rect(x,R-14,24,9,DARK);g.rect(x,R-14,24,1,MID);for(var b=0;b<3;b++)g.rect(x+5+b*5+(f<0?0:-2),R-13,1,8,INK);g.rect(cab,R-22,9,17,MID);g.rect(cab+2,R-20,5,5,INK);g.rect(cab-1,R-23,11,2,PAPER);var ch=f<0?x+3:x+18;g.rect(ch,R-20,3,6,INK);g.rect(ch-1,R-21,5,2,MID);g.rect(nose-1,R-12,2,3,PAPER);g.rect(f<0?nose-3:nose+1,R-7,3,2,MID);if(NM.trainRunning(tr))smoke(g,ch+1,R-23,f,0);wheels(g,x,3,24,-tr.wheel/3*f,R);}
-function car(g,x,rider,tr,f,R){if(rider){var fr=NM.walkFrames(NM.me(),2),spr=fr[0],ax=f<0?spr.w-1-fr[0].ax:fr[0].ax;rider(R-10);g.sprite(spr,Math.round(x+10-ax),R+6-spr.h,{flip:f<0});rider(null);}
+function car(g,x,ppl,clip,tr,f,R){if(ppl&&ppl.length&&clip){clip(R-10);for(var i=0;i<ppl.length;i++){var fr=NM.walkFrames(ppl[i],2),spr=fr[0],ax=f<0?spr.w-1-fr[0].ax:fr[0].ax;var sx=ppl.length>1?x+5+i*10:x+10;g.sprite(spr,Math.round(sx-ax),R+6-spr.h,{flip:f<0});}
+clip(null);}
 g.rect(x,R-12,20,7,MID);g.rect(x,R-12,20,1,PAPER);g.rect(x+2,R-10,16,3,DARK);wheels(g,x,2,20,-tr.wheel/3*f,R);}
 function engineTop(g,x,y,dy,tr){var nose=y+dy*12,cab=y-dy*7;g.rect(x-5,y-12,11,24,DARK);g.rect(x-5,y-12,1,24,MID);g.rect(x+5,y-12,1,24,MID);g.rect(x-5,cab-5,11,10,MID);g.rect(x-4,cab-4,9,1,PAPER);NM.disc(g,x,nose-dy*5,2,2,INK);g.rect(x-1,nose-(dy<0?0:1),3,2,PAPER);if(NM.trainRunning(tr))smoke(g,x,nose-dy*5,0,dy);}
-function carTop(g,x,y,rider,dy){g.rect(x-5,y-10,11,20,MID);g.rect(x-3,y-8,7,16,DARK);g.rect(x-3,y,7,2,MID);if(rider){var spr=NM.walkFrames(NM.me(),dy<0?1:0)[0];rider(y+4);g.sprite(spr,Math.round(x-spr.ax),y+18-spr.h);rider(null);}
+function carTop(g,x,y,ppl,clip,dy){g.rect(x-5,y-10,11,20,MID);g.rect(x-3,y-8,7,16,DARK);g.rect(x-3,y,7,2,MID);if(!ppl||!ppl.length||!clip)return;var seats=ppl.length>1?[y-3,y+5]:[y+4];for(var i=0;i<ppl.length;i++){var spr=NM.walkFrames(ppl[i],dy<0?1:0)[0],sy=seats[i];clip(sy);g.sprite(spr,Math.round(x-spr.ax),sy+14-spr.h);clip(null);}
 }
-NM.drawTrainPiece=function(g,tr,pc,rider){var a=pc.at,f=a.dx,r=pc.last?rider:null;if(a.dy===0){var x=Math.round(a.x)-pc.half;if(pc.car)car(g,x,r,tr,f,a.y);else engine(g,x,f,tr,a.y);}else if(pc.car)carTop(g,a.x,Math.round(a.y),r,a.dy);else engineTop(g,a.x,Math.round(a.y),a.dy,tr);};NM.drawTrack=function(g,x0,y0,x1,y1){var R=[RT,RB];for(var i=0;i<2;i++){var y=R[i],a=Math.max(x0,XL-5),b=Math.min(x1,XR+6);if(y+4<y0||y-8>y1||b<=a)continue;for(var x=a-(((a%8)+8)%8);x<b;x+=8)g.rect(x,y-6,3,8,DARK);g.rect(a,y-5,b-a,1,MID);g.rect(a,y,b-a,1,MID);}
+NM.drawTrainPiece=function(g,tr,pc,clip,ppl){var a=pc.at,f=a.dx;if(a.dy===0){var x=Math.round(a.x)-pc.half;if(pc.car)car(g,x,ppl,clip,tr,f,a.y);else engine(g,x,f,tr,a.y);}else if(pc.car)carTop(g,a.x,Math.round(a.y),ppl,clip,a.dy);else engineTop(g,a.x,Math.round(a.y),a.dy,tr);};NM.drawTrack=function(g,x0,y0,x1,y1){var R=[RT,RB];for(var i=0;i<2;i++){var y=R[i],a=Math.max(x0,XL-5),b=Math.min(x1,XR+6);if(y+4<y0||y-8>y1||b<=a)continue;for(var x=a-(((a%8)+8)%8);x<b;x+=8)g.rect(x,y-6,3,8,DARK);g.rect(a,y-5,b-a,1,MID);g.rect(a,y,b-a,1,MID);}
 var X=[XL,XR];for(var j=0;j<2;j++){var xx=X[j],c=Math.max(y0,RT-5),d=Math.min(y1,RB+1);if(xx+6<x0||xx-6>x1||d<=c)continue;for(var yy=c-(((c%6)+6)%6);yy<d;yy+=6)g.rect(xx-5,yy,11,2,DARK);g.rect(xx-3,c,1,d-c,MID);g.rect(xx+3,c,1,d-c,MID);}
 };})();
 </script>
