@@ -686,6 +686,25 @@ test("night-market: the little train goes round the whole market, waits at its s
   assert.ok(T.STOP - 70 < st.x + st.w && T.STOP >= st.x - 10, "the train stops in front of its station");
 });
 
+test("night-market: passers-by ride the train too, up to three a lap, and get off at the station", { timeout: 60000 }, async () => {
+  const s = start({ w: 331, h: 359 }, "en");
+  await s.run(20); await s.tap("a", 40); await s.run(250);
+  const NM = s.get("NM"), st = NM.streetState();
+  let laps = 0, rode = 0, most = 0, n = 0;
+  while (laps < 3 && n++ < 60 * 300) {
+    await s.run(1);
+    const m = NM.streetState();
+    if (m.train.mode === "go") { most = Math.max(most, m.riders.length); if (m.riders.length) rode++; }
+    if (m.train.trips > laps) {
+      laps = m.train.trips;
+      assert.equal(m.riders.length, 0, "everyone gets off when it is back");
+    }
+  }
+  assert.ok(laps === 3 && rode > 0 && most >= 1 && most <= 3, "people rode: at most " + most);
+  assert.ok(st.crowd.every((w) => !w.who || !NM.streetState().riders.includes(w.who)), "a rider is not also walking");
+  assert.equal(s.stats().bad, 0, "four tones only");
+});
+
 test("night-market: a free ride round the market; the view follows it, B gets off, the station ends it", { timeout: 60000 }, async () => {
   const s = start({ w: 331, h: 359 }, "en");
   await s.run(20); await s.tap("a", 40); await s.run(250);
