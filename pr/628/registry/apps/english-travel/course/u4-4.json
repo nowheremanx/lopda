@@ -1,0 +1,258 @@
+{
+ "id": "u4-4",
+ "unit": 4,
+ "title": {
+  "zh": "快餐店",
+  "en": "Fast food"
+ },
+ "scene": "burger",
+ "cast": {
+  "cashier": {
+   "zh": "店员",
+   "en": "Cashier"
+  }
+ },
+ "lines": [
+  {
+   "who": "cashier",
+   "en": "Hi, what can I get for you?",
+   "zh": "你好，要点什么？"
+  },
+  {
+   "who": "you",
+   "en": "Can I get a cheeseburger meal?",
+   "zh": "我要一个芝士汉堡套餐。",
+   "gap": [
+    "meal"
+   ],
+   "wrong": [
+    {
+     "en": "Can I be a cheeseburger?",
+     "oops": {
+      "who": "cashier",
+      "en": "Uh... you want to BE a burger?",
+      "zh": "呃……你想变成汉堡？"
+     }
+    }
+   ]
+  },
+  {
+   "who": "cashier",
+   "en": "What would you like to drink?",
+   "zh": "喝什么？"
+  },
+  {
+   "who": "you",
+   "en": "An iced tea, please.",
+   "zh": "冰红茶，谢谢。",
+   "wrong": [
+    {
+     "en": "Tea ice.",
+     "oops": {
+      "who": "cashier",
+      "en": "Uh... just ice?",
+      "zh": "呃……只要冰？"
+     }
+    }
+   ]
+  },
+  {
+   "who": "cashier",
+   "en": "For here or to go?",
+   "zh": "在这儿吃还是带走？"
+  },
+  {
+   "who": "you",
+   "en": "For here, please.",
+   "zh": "在这儿吃。",
+   "pick": "meal-where",
+   "value": "here",
+   "alts": [
+    {
+     "en": "To go, please.",
+     "zh": "带走。",
+     "value": "togo"
+    }
+   ],
+   "wrong": [
+    {
+     "en": "For go.",
+     "oops": {
+      "who": "cashier",
+      "en": "Sorry, for here or to go?",
+      "zh": "抱歉，在这儿吃还是带走？"
+     }
+    }
+   ]
+  },
+  {
+   "who": "cashier",
+   "en": "Is that everything?",
+   "zh": "就这些吗？"
+  },
+  {
+   "who": "you",
+   "en": "Yes, that's it.",
+   "zh": "对，就这些。",
+   "wrong": [
+    {
+     "en": "No, thanks, I'm full.",
+     "oops": {
+      "who": "cashier",
+      "en": "Full? You haven't eaten yet!",
+      "zh": "饱了？你还没吃呢！"
+     }
+    }
+   ]
+  },
+  {
+   "who": "cashier",
+   "en": "Number fifty-two!",
+   "zh": "52 号！",
+   "act": "number"
+  },
+  {
+   "who": "scene",
+   "act": "serve",
+   "show": [
+    {
+     "item": "cheeseburger",
+     "if": {
+      "meal-where": "here"
+     }
+    },
+    {
+     "item": "fries",
+     "if": {
+      "meal-where": "here"
+     }
+    },
+    {
+     "item": "iced tea",
+     "if": {
+      "meal-where": "here"
+     }
+    },
+    {
+     "item": "cheeseburger",
+     "if": {
+      "meal-where": "togo"
+     }
+    },
+    {
+     "item": "fries",
+     "if": {
+      "meal-where": "togo"
+     }
+    },
+    {
+     "item": "iced tea",
+     "if": {
+      "meal-where": "togo"
+     }
+    }
+   ]
+  },
+  {
+   "who": "you",
+   "en": "That's me. Thanks!",
+   "zh": "是我，谢谢！",
+   "act": "tray",
+   "wrong": [
+    {
+     "en": "I am fifty-two.",
+     "oops": {
+      "who": "cashier",
+      "en": "You look great for fifty-two!",
+      "zh": "52 岁？您保养得真好！"
+     }
+    }
+   ]
+  }
+ ],
+ "phrases": [
+  {
+   "en": "What would you like to drink?",
+   "zh": "喝什么？",
+   "line": 2
+  },
+  {
+   "en": "For here, please.",
+   "zh": "在这儿吃。",
+   "line": 5,
+   "keep": "u4-4.2"
+  },
+  {
+   "en": "That's it.",
+   "zh": "就这些。",
+   "line": 7
+  },
+  {
+   "en": "That's me.",
+   "zh": "是我。",
+   "line": 10
+  }
+ ],
+ "teach": [
+  {
+   "en": "cheeseburger",
+   "zh": "芝士汉堡"
+  },
+  {
+   "en": "meal",
+   "zh": "套餐"
+  },
+  {
+   "en": "iced tea",
+   "zh": "冰红茶"
+  },
+  {
+   "en": "for here",
+   "zh": "在这儿吃"
+  },
+  {
+   "en": "that's it",
+   "zh": "就这些"
+  }
+ ],
+ "tip": {
+  "zh": "美国说 fries，英国说 chips；美国的 chips 是英国的 crisps（薯片）。",
+  "en": "Fries in the US are chips in the UK; US chips are UK crisps.",
+  "src": "https://www.oxfordlearnersdictionaries.com/definition/english/chip_1"
+ },
+ "drill": [
+  {
+   "type": "meaning",
+   "line": 2
+  },
+  {
+   "type": "meaning",
+   "line": 6
+  },
+  {
+   "type": "english",
+   "line": 4
+  },
+  {
+   "type": "english",
+   "line": 8
+  },
+  {
+   "type": "fill",
+   "line": 1
+  },
+  {
+   "type": "order",
+   "line": 1
+  },
+  {
+   "type": "listen",
+   "word": "meal"
+  }
+ ],
+ "extra": [
+  "cheeseburger",
+  "iced",
+  "burger"
+ ]
+}
