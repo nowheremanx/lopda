@@ -1,9 +1,10 @@
 /* 地板夜市 / Night Market: the market. A map seen from 45 degrees above: two lanes of stalls, each lane facing the aisle
    below it, and a middle aisle down to the gate. The D-pad walks every way, A at a stall goes in. The prize counter
-   stands at the top of the middle aisle; the fortune teller (28-fortune.js), the coin booth and tonight's three food stalls
+   stands at the top of the middle aisle; the fortune teller (28-fortune.js), the coin booth and the first three food stalls
    (19-keepers.js) are on the lower lane; some nights end in fireworks (27-fireworks.js). The coin pusher (34-pusher.js)
-   stands on the upper lane; across from it an empty stall waits for a keeper ("for rent"). Past them, some nights,
-   a fourth and fifth food stall open on the lower lane and one or two carts stand on the upper lane (19-keepers.js).
+   stands on the upper lane; across from it the skate rental (21-wheels.js): on skates or a board you roll about twice
+   as fast, and rolling fast into someone knocks you both down. Past them a fourth and fifth food stall on the lower
+   lane and one or two carts on the upper lane (19-keepers.js).
    Further on: the RC cars and RC boats (35-rc.js), the small pets (36-pets.js) and a second stall for rent; at the very
    end the stage (38-stage.js) on the upper lane and the train's station on the lower one. The little train (37-train.js)
    runs on a track along the bottom of the market, inside the fence, and you can ride it.
@@ -29,7 +30,7 @@ NM.STALLS = [
   { id: "booth", row: 1, x: 144, w: 52, name: { zh: "换币", en: "Coins" } },
   { id: "food2", food: 1, row: 1, x: 284, w: 80, name: { zh: "小吃", en: "Snacks" } },
   { id: "food3", food: 2, row: 1, x: 380, w: 80, name: { zh: "小吃", en: "Snacks" } },
-  { id: "rent", row: 1, x: 468, w: 80, closed: true, name: { zh: "招租", en: "For rent" } },
+  { id: "skate", row: 1, x: 468, w: 80, name: { zh: "轮滑滑板", en: "Skates" } },
   { id: "food4", food: 3, row: 1, x: 556, w: 80, name: { zh: "小吃", en: "Snacks" } },
   { id: "food5", food: 4, row: 1, x: 644, w: 80, name: { zh: "小吃", en: "Snacks" } },
   { id: "cart1", cart: 0, row: 0, x: 572, w: 72, name: { zh: "推车", en: "Cart" } },
@@ -72,7 +73,7 @@ NM.walkable = function (x, y) {
   var A = NM.ART;
   var VIEW_H = 144 - HUD, OLD_GROUND = 114;   /* a stall is drawn as it stood on the old street, moved to its lane */
   var MW = NM.MAP_W, MH = NM.MAP_H, MIDX = 240, LANE = [NM.WALK[0], NM.WALK[1]], MIDA = NM.WALK[2];
-  var p = { x: NM.GATE.x, y: NM.GATE.y, face: "up", step: 0, moving: false };
+  var p = { x: NM.GATE.x, y: NM.GATE.y, face: "up", step: 0, moving: false, v: { x: 0, y: 0 }, fall: 0, safe: 0, ouch: 0 };
   var cam = { x: 0, y: 0 }, crowd = [], spawnT = 0, banner = 0, here = null;
   var cast = null, near = null, talk = null, petCool = 0;
   var train = null, ride = false, RAIL = 340, TLEN = 68;   /* the train lives as long as the app is open */
@@ -224,13 +225,23 @@ NM.walkable = function (x, y) {
       }
     }
   }
-  /* a cart slot with no cart tonight: a cart parked under its tarp at the back, roped shut */
-  function parked(g, sx, w) {
-    var x = sx + 10, cw = w - 20;
-    g.rect(x, 78, cw, 26, DARK); g.dither(x, 78, cw, 26, MID, 1);
-    g.rect(x - 2, 74, cw + 4, 5, MID); g.rect(x - 2, 74, cw + 4, 1, PAPER);
-    for (var k = x + 8; k < x + cw - 4; k += 14) g.rect(k, 75, 1, 29, INK);
-    for (var wh = 0; wh < 2; wh++) { var wx = x + 8 + wh * (cw - 16); NM.disc(g, wx, OLD_GROUND - 6, 5, 5, INK); NM.disc(g, wx, OLD_GROUND - 6, 3, 3, DARK); }
+  /* a cart slot with no cart tonight: two benches and a little table under a string of bulbs, a place to sit */
+  function benches(g, sx, w) {
+    var y = OLD_GROUND, cx = sx + Math.floor(w / 2);
+    for (var i = sx + 4; i < sx + w - 4; i += 6) g.pixel(i, 60 + ((i - sx) % 12 < 6 ? 0 : 1), DARK);
+    for (var b = sx + 6; b < sx + w - 6; b += 12) { g.sprite(A.bulb, b, 61); g.dither(b - 6, 66, 13, 5, DARK, 2); }
+    g.rect(sx + 3, 58, 2, y - 58, DARK); g.rect(sx + w - 5, 58, 2, y - 58, DARK);
+    /* the table: a round top seen from the side, one leg */
+    g.rect(cx - 8, y - 16, 17, 3, PAPER); g.rect(cx - 8, y - 13, 17, 1, DARK); g.rect(cx - 1, y - 13, 3, 11, MID);
+    g.rect(cx - 5, y - 2, 11, 2, DARK);
+    /* a bench either side: seat, back, legs */
+    for (var k = 0; k < 2; k++) {
+      var bx = k ? cx + 13 : sx + 8, bw = Math.min(20, cx - 12 - (sx + 8));
+      g.rect(bx, y - 20, bw, 2, MID); g.rect(bx, y - 11, bw, 3, PAPER); g.rect(bx, y - 8, bw, 1, DARK);
+      g.rect(bx + 1, y - 18, 1, 7, DARK); g.rect(bx + bw - 2, y - 18, 1, 7, DARK);
+      g.rect(bx + 1, y - 8, 2, 8, DARK); g.rect(bx + bw - 3, y - 8, 2, 8, DARK);
+    }
+    sign(g, cx, 29, t("长椅", "Benches"));
   }
   function glow(g, cx, cy) {
     g.sprite(A.bulb, cx - 1, cy);
@@ -245,7 +256,8 @@ NM.walkable = function (x, y) {
   }
   function display(g, s, sx) {
     var cx = sx + s.w / 2, t = game.time;
-    if (s.id === "hoop") {
+    if (s.id === "skate") NM.drawRental(g, sx, s.w, t);
+    else if (s.id === "hoop") {
       for (var r = 0; r < 3; r++) for (var c = 0; c < 5; c++) {
         var ix = sx + 12 + c * 12 + (r % 2) * 6, iy = 72 + r * 6;
         g.rect(ix, iy, 4, 4 - (r === 0 ? 1 : 0), r === 1 ? MID : PAPER);
@@ -350,7 +362,7 @@ NM.walkable = function (x, y) {
     var dy = base(s) - OLD_GROUND, sx = s.x;
     if (sx > cam.x + 160 || sx + s.w < cam.x || base(s) - 104 > cam.y + VIEW_H || base(s) < cam.y) return;
     g.origin(-cam.x, HUD - cam.y + dy);
-    if (s.cart != null && !NM.dishAt(s)) { parked(g, sx, s.w); world(g); return; }
+    if (NM.benches(s)) { benches(g, sx, s.w); world(g); return; }
     if (s.id === "stage") { NM.drawStage(g, sx, s.w, NM.S.show); sign(g, sx + s.w / 2, 29, NM.stallName(s)); world(g); return; }
     roof(g, sx, s.w, 32);
     g.rect(sx + 2, 52, s.w - 4, OLD_GROUND - 52, INK);
@@ -395,6 +407,7 @@ NM.walkable = function (x, y) {
   function facing(w) { return NM.fw.on || w.look ? 1 : w.vy > 0 ? 0 : w.vy < 0 ? 1 : 2; }
   /* a person of the cast by their feet; the walk is step, stand, other step, stand */
   function drawPerson(g, w) {
+    if (w.down > 0) { lie(g, w.who, w.x, w.y, w.fellRight); return; }
     var d = facing(w), fr = NM.walkFrames(w.who, d), k = w.stop ? 0 : [1, 0, 2, 0][Math.floor((game.time * w.sp) / 4 + w.ph * 4) % 4];
     var spr = fr[k], flip = d === 2 && w.vx < 0, ax = flip ? spr.w - 1 - fr[0].ax : fr[0].ax;
     g.sprite(spr, Math.round(w.x - ax), Math.round(w.y) - spr.h, { flip: flip });
@@ -403,16 +416,23 @@ NM.walkable = function (x, y) {
     var A2 = NM.ANIMALS[w.pet], spr = !w.stop && Math.floor(game.time * w.sp / 5 + w.ph * 2) % 2 ? A2.frames.b : A2.frames.a;
     g.sprite(spr, Math.round(w.x - spr.w / 2), Math.round(w.y) - spr.h, { flip: w.vx < 0 });
   }
-  /* you: a grown-up like everyone else, the same walk as theirs */
+  /* someone knocked over: lying along the lane where they stood, head the way they fell */
+  function lie(g, who, x, y, right) {
+    var spr = NM.lying(NM.walkFrames(who, 2)[0]);
+    g.sprite(spr, Math.round(x - spr.w / 2), Math.round(y) - spr.h + 1, { flip: !right });
+  }
+  /* you: a grown-up like everyone else, the same walk as theirs; on wheels you stand and roll */
   function drawKid(g) {
     if (ride) return;   /* in the train's last car */
-    var d = p.face === "down" ? 0 : p.face === "up" ? 1 : 2, fr = NM.walkFrames(NM.me(), d);
-    var spr = fr[p.moving ? [1, 0, 2, 0][Math.floor(p.step * 6) % 4] : 0], flip = p.face === "left";
-    var ax = flip ? spr.w - 1 - fr[0].ax : fr[0].ax;
-    g.sprite(spr, Math.round(p.x - ax), Math.round(p.y) - spr.h, { flip: flip });
+    if (p.fall > 0) { lie(g, NM.me(), p.x, p.y, p.fellRight); return; }
+    var wh = NM.onWheels(), d = p.face === "down" ? 0 : p.face === "up" ? 1 : 2, fr = NM.walkFrames(NM.me(), d);
+    var spr = fr[p.moving && !wh ? [1, 0, 2, 0][Math.floor(p.step * 6) % 4] : 0], flip = p.face === "left";
+    var ax = flip ? spr.w - 1 - fr[0].ax : fr[0].ax, lift = wh ? 2 : 0;
+    g.sprite(spr, Math.round(p.x - ax), Math.round(p.y) - spr.h - lift, { flip: flip });
+    if (wh) NM.drawWheels(g, wh, Math.round(p.x), Math.round(p.y), p.face, game.time);
     /* a small marker over your head, so you find yourself in the crowd; the name of what A opens takes its place */
     if (here || (near && !(near.say > 0)) || talk) return;
-    var mx = Math.round(p.x), my = Math.round(p.y) - spr.h - 7 + (Math.floor(game.time * 2) % 2);
+    var mx = Math.round(p.x), my = Math.round(p.y) - spr.h - lift - 7 + (Math.floor(game.time * 2) % 2);
     g.rect(mx - 3, my - 1, 7, 1, INK); g.rect(mx - 2, my, 5, 1, PAPER); g.rect(mx - 1, my + 1, 3, 1, PAPER); g.pixel(mx, my + 2, PAPER);
     g.pixel(mx - 3, my, INK); g.pixel(mx + 3, my, INK); g.pixel(mx - 2, my + 1, INK); g.pixel(mx + 2, my + 1, INK); g.pixel(mx - 1, my + 2, INK); g.pixel(mx + 1, my + 2, INK); g.pixel(mx, my + 3, INK);
   }
@@ -442,7 +462,9 @@ NM.walkable = function (x, y) {
     for (var i = 0; i < crowd.length; i++) {
       var w = crowd[i];
       if (w.pet && w.say > 0) bubble(g, Math.round(w.x - cam.x), Math.round(w.y - cam.y + HUD) - 10, T(NM.ANIMALS[w.pet].says));
+      if (w.ouch > 0) bubble(g, Math.round(w.x - cam.x), Math.round(w.y - cam.y + HUD) - 8, t("哎哟！", "Ow!"));
     }
+    if (p.ouch > 0 && !ride) bubble(g, Math.round(p.x - cam.x), Math.round(p.y - cam.y + HUD) - 8, t("哎呀……", "Oops..."));
   }
   function bubble(g, cx, by, text) {
     var w = g.measure(text) + 8, x = clamp(Math.round(cx - w / 2), 2, 158 - w), y = clamp(by - 16, HUD + 1, 128);
@@ -516,9 +538,10 @@ NM.walkable = function (x, y) {
   async function interact() {
     var s = here; if (!s || NM.busy) return;
     NM.busy = true;
+    if (NM.benches(s)) { await game.say(t("两条长椅一张小桌，逛累了坐一会儿。", "Two benches and a table. Sit a while.")); NM.busy = false; return; }
     if (s.closed || (NM.isShop(s) && !NM.dishAt(s))) {
       await game.say(s.closed ? t("空摊位，招租中。还没有人来开张。", "An empty stall, for rent. Nobody has opened it yet.")
-        : s.cart != null ? t("今晚这里没有推车来。", "No cart here tonight.") : t("这个摊今晚没开。", "This stall is closed tonight."));
+        : t("这个摊今晚没开。", "This stall is closed tonight."));
       NM.busy = false; return;
     }
     if (NM.isShop(s)) { await NM.eat(s); NM.busy = false; return; }
@@ -534,6 +557,7 @@ NM.walkable = function (x, y) {
       return;
     }
     if (s.id === "fortune") { await NM.tellFortune(s); NM.busy = false; return; }
+    if (s.id === "skate") { await NM.rentWheels(); NM.busy = false; return; }
     if (s.id === "pets") { NM.busy = false; sfx("tap"); game.go("pets", {}); return; }
     if (s.id === "booth") {
       if (NM.S.coins > 0) {
@@ -558,7 +582,7 @@ NM.walkable = function (x, y) {
     NM.startNight();
     banner = 4.2;
     game.music(NM.MUSIC.night, { loop: false });
-    game.after(2.6, function () { if (game.top() === STREET) game.music(NM.MUSIC.street); });
+    game.after(2.6, function () { if (game.top() === STREET) game.music(NM.song("street")); });
   }
   async function nightOver() {
     NM.busy = true;
@@ -593,6 +617,23 @@ NM.walkable = function (x, y) {
     if (free(nx, p.y)) p.x = nx;
     if (free(p.x, ny)) p.y = ny;
     p.face = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
+  }
+  /* on wheels: speed up, coast, and stop dead against an edge */
+  function roll(dx, dy, dt, kind) {
+    p.v = NM.glide(p.v, dx, dy, dt, kind);
+    var nx = p.x + p.v.x * dt, ny = p.y + p.v.y * dt;
+    if (free(nx, p.y)) p.x = nx; else p.v.x = 0;
+    if (free(p.x, ny)) p.y = ny; else p.v.y = 0;
+    if (dx || dy) p.face = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
+    p.moving = NM.speed(p.v) > 2;
+    /* too fast into someone: you both go down */
+    if (p.safe > 0) { p.safe -= dt; return; }
+    var w = NM.bump(p, crowd);
+    if (!w) return;
+    var right = p.v.x > 0 || (p.v.x === 0 && p.face !== "left");
+    w.down = NM.DOWN_TIME; w.ouch = 1.4; w.fellRight = right; w.say = 0;
+    p.fall = NM.FALL_TIME; p.ouch = 1.4; p.fellRight = right; p.v = { x: 0, y: 0 }; p.moving = false;
+    sfx("thud"); game.shake(2, 0.2);
   }
   /* someone (you, unless you ride, or a walker) on the track between x0 and x1 */
   function blocked(x0, x1) {
@@ -640,12 +681,12 @@ NM.walkable = function (x, y) {
       if (!cast) cast = NM.pickCast();   /* once each time the app opens */
       if (!train) train = NM.newTrain();
       if (ride) { ride = false; train.x = NM.TRAIN.STATION; train.mode = "wait"; train.t = 4; }
-      talk = null; near = null;
+      talk = null; near = null; p.v = { x: 0, y: 0 }; p.fall = 0; p.ouch = 0;
       crowd = []; for (var i = 0; i < 10; i++) spawn(true);
       here = nearStall(); banner = 0;
       game.ambience(null);
       if (NM.S.night === 0) { newNight(); return; }
-      game.music(NM.MUSIC.street);
+      game.music(NM.song("street"));
       if (args.from && NM.S.coins <= 0 && NM.S.endShown !== NM.S.night) game.after(0.5, nightOver);
     },
     update: function (dt) {
@@ -654,6 +695,8 @@ NM.walkable = function (x, y) {
       for (var i = crowd.length - 1; i >= 0; i--) {
         var w = crowd[i];
         if (w.say > 0) w.say -= dt;
+        if (w.ouch > 0) w.ouch -= dt;
+        if (w.down > 0) { w.down -= dt; continue; }   /* lying where they fell, then up and on their way */
         if (typeof w.stop === "number") { w.stop -= dt; if (w.stop <= 0) { w.stop = false; w.look = false; } }
         if (!w.stop && !(NM.fw.on && !w.pet)) {   /* in a fireworks show people stand and look up */
           var ox = w.x, oy = w.y;
@@ -672,7 +715,13 @@ NM.walkable = function (x, y) {
         return;
       }
       if (NM.fwDue() && !NM.busy) NM.fwStart();
-      if (NM.busy) { p.moving = false; return; }
+      if (p.ouch > 0) p.ouch -= dt;
+      if (p.fall > 0) {   /* down for a moment, then up again; no bumping straight into someone else */
+        p.fall -= dt; p.moving = false; camTo(p.x, p.y, false);
+        if (p.fall <= 0) p.safe = 0.8;
+        return;
+      }
+      if (NM.busy) { p.moving = false; p.v = { x: 0, y: 0 }; return; }
       if (game.pressed("start")) { pauseMenu(); return; }
       var dx = (game.btn("right") ? 1 : 0) - (game.btn("left") ? 1 : 0);
       var dy = (game.btn("down") ? 1 : 0) - (game.btn("up") ? 1 : 0);
@@ -682,8 +731,13 @@ NM.walkable = function (x, y) {
         if (Math.abs(to.y - p.y) > 4) dy = to.y - p.y;
         if (dx || dy) { var m = Math.max(Math.abs(dx), Math.abs(dy)); dx /= m; dy /= m; }
       }
-      p.moving = !!(dx || dy);
-      if (p.moving) {
+      var wh = NM.onWheels();
+      if (wh) {
+        roll(dx, dy, dt, wh);
+        if (p.moving) { var b0 = Math.floor(p.step * 4); p.step += dt; if (Math.floor(p.step * 4) !== b0) sfx("roll"); }
+      } else p.v = { x: 0, y: 0 };
+      if (!wh) p.moving = !!(dx || dy);
+      if (p.moving && !wh) {
         walk(dx, dy, dt);
         var before = Math.floor(p.step * 6); p.step += dt; if (Math.floor(p.step * 6) !== before && Math.floor(p.step * 6) % 2 === 0) sfx("step");
       }

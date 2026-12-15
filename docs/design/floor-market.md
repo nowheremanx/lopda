@@ -246,3 +246,28 @@ Later (owner, 2026-12-14): the RC cars and the RC boats feel a little alike; eac
   sold. Someone who keeps a game stall (always open) no longer walks the street; a dish's keeper still does.
 - The owner collects the replies into `NM.FORUM` by hand, in the order they were posted, and runs the bundler, which
   adds the new characters to the font block.
+
+## Step 4, slice 10: fewer shut stalls, and New Year music (owner, 2026-12-15)
+
+- The owner found too many shutters down. All five food stalls now open every night (`NM.dishCount` is 5; the five
+  dishes still rotate from night to night). Every night has one or two carts (half the nights each), never none. An
+  empty cart slot is no longer a parked cart under a tarp: it is two benches and a small table under a string of
+  bulbs, sign 长椅 / Benches, with one line when you walk up ("Two benches and a table. Sit a while."). This replaces
+  the shutters and tarps of slice 5.
+- What stays shut is the two 招租 / For rent spots; slices 11 and 12 fill them (a skate rental, a claw machine).
+- From 除夕 to 元宵 by the phone's date (`NM.newYearWeeks`, the lunar dates of `NM.SPRING` and the 元宵 table), the
+  title and the street play an original New Year tune instead (`NM.song`): C major pentatonic at 132 bpm over
+  off-beat chords, with gong-and-drum noise, quoting no existing New Year song. The night's opening jingle stays.
+
+## Step 4, slice 11: skates and skateboards (owner, 2026-12-15)
+
+- The lower lane's 招租 spot is now 轮滑滑板 / Skates, a rental (`src/21-wheels.js`). One coin buys skates or a board
+  for the rest of the night (`save.wheels`, `save.wheelsOn`; a new night clears it). At the counter afterwards you
+  take them off, put them back on, or swap for the other kind, free.
+- On wheels you speed up and coast instead of stepping: skates top out at 100 px/s and stop sooner, the board at
+  112 and glides longer; walking is 52. You stand a little taller, with the skates or the board drawn under your feet.
+- Rolling faster than 66 px/s into someone of the cast in front of you knocks you both down: you lie there 1.4 s,
+  they lie 2.2 s, both with a word over your heads (哎呀…… / 哎哟！), then they get up and walk on. Slower, you roll
+  past. Cats and dogs dodge. After getting up you can't knock anyone over for 0.8 s.
+- A forum person may claim the rental like any game stall (`skate`).
+- Cheat for testing: `cheat night-market wheels <skates|board> --yes`.
