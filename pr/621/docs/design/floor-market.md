@@ -323,3 +323,6 @@ Later (owner, 2026-12-14): the RC cars and the RC boats feel a little alike; eac
   you. Passers-by ride too: a few seconds before the train leaves, one to three people get on, first those standing
   near the station, then others from tonight's cast; they sit two in the middle car and one in the last (your seat
   when you ride) and get off at the station and walk on.
+- No bare black ground (owner, 2026-12-15): everywhere nobody walks, from the backyard's edge down (round the stalls,
+  past the fence, round the goldfish tubs), is light sand with pebbles and tufts of grass; the aisles stay tiled and
+  the yard stays trodden earth.

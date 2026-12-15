@@ -819,7 +819,11 @@ function screen(g){g.origin(0,0);g.clip();}
 function pave(g,rx,ry,rw,rh){g.rect(rx,ry,rw,rh,DARK);g.dither(rx,ry,rw,rh,INK,1);for(var sx=rx+((16-((rx%16)+16)%16)%16);sx<rx+rw;sx+=16)g.rect(sx,ry,1,rh,INK);for(var sy=ry+((12-((ry%12)+12)%12)%12);sy<ry+rh;sy+=12)g.rect(rx,sy,rw,1,INK);}
 function drawGround(g){var x0=cam.x,y0=cam.y,Yd=NM.YARD;g.rect(x0,y0,160,VIEW_H,INK);NM.yardMoon(g);for(var bx=X0-8;bx<X1;bx+=40){var k=Math.floor((bx+400)/40),hh=12+((k*37)&7)*2,by=Y0+32;g.rect(bx+2,by-hh,36,hh,DARK);for(var wy=by-hh+3;wy<by-2;wy+=5)for(var wx=bx+6;wx<bx+34;wx+=7)
 if(((wx+wy+k*3)&5)===1)g.rect(wx,wy,2,2,MID);}
-g.rect(X0,Yd.y-12,X1-X0,120,DARK);for(var ey=Yd.y-10;ey<Yd.y+104;ey+=5)for(var ex=X0+((ey*7)&15);ex<X1;ex+=19)g.pixel(ex,ey,(ex+ey)%3?INK:MID);pave(g,-6,NM.WALK[0].y-10,MW+12,NM.WALK[0].h+12);pave(g,-6,NM.WALK[1].y-10,MW+12,NM.WALK[1].h+12);pave(g,MIDA.x-8,NM.WALK[3].y,MIDA.w+16,MH-NM.WALK[3].y);var St=NM.WALK[5];pave(g,St.x,St.y-6,St.w+8,MH-St.y+6);var F=NM.FENCE;for(var fx=X0;fx<X1;fx+=6){if(fx>MIDA.x-8&&fx<MIDA.x+MIDA.w+4)continue;g.rect(fx,F-10,2,10,MID);g.pixel(fx,F-11,PAPER);}
+g.rect(X0,Yd.y-12,X1-X0,120,DARK);for(var ey=Yd.y-10;ey<Yd.y+104;ey+=5)for(var ex=X0+((ey*7)&15);ex<X1;ex+=19)g.pixel(ex,ey,(ex+ey)%3?INK:MID);var sy0=Math.max(y0,Yd.y+Yd.h+2),sy1=y0+VIEW_H;if(sy1>sy0){g.rect(x0,sy0,160,sy1-sy0,MID);for(var gy=sy0-(((sy0%4)+4)%4);gy<sy1;gy+=4)
+for(var gx=x0-(((x0%4)+4)%4);gx<x0+160;gx+=4){var hsh=((gx*73856093)^(gy*19349663))>>>0,v=hsh%23;if(v===0)g.pixel(gx+(hsh>>5)%3,gy+(hsh>>7)%3,PAPER);else if(v===1)g.pixel(gx+(hsh>>5)%3,gy+(hsh>>7)%3,DARK);else if(v===2&&hsh%5===0){g.pixel(gx,gy,DARK);g.pixel(gx+2,gy,DARK);g.pixel(gx+1,gy-1,DARK);}
+}
+}
+pave(g,-6,NM.WALK[0].y-10,MW+12,NM.WALK[0].h+12);pave(g,-6,NM.WALK[1].y-10,MW+12,NM.WALK[1].h+12);pave(g,MIDA.x-8,NM.WALK[3].y,MIDA.w+16,MH-NM.WALK[3].y);var St=NM.WALK[5];pave(g,St.x,St.y-6,St.w+8,MH-St.y+6);var F=NM.FENCE;for(var fx=X0;fx<X1;fx+=6){if(fx>MIDA.x-8&&fx<MIDA.x+MIDA.w+4)continue;g.rect(fx,F-10,2,10,MID);g.pixel(fx,F-11,PAPER);}
 g.rect(X0,F-8,MIDA.x-8-X0,1,MID);g.rect(MIDA.x+MIDA.w+6,F-8,X1,1,MID);NM.drawTrack(g,x0-8,y0-8,x0+168,y0+VIEW_H+8);}
 function drawGate(g){var xs=[MIDA.x-8,MIDA.x+MIDA.w+6];for(var i=0;i<2;i++){var x=xs[i];var F=NM.FENCE;g.rect(x,F-32,3,32,MID);g.rect(x-1,F-2,5,2,PAPER);var on=Math.floor(game.time*2+i)%7!==0;g.rect(x-2,F-34,7,8,on?PAPER:MID);g.frame(x-2,F-34,7,8,INK);if(on)g.dither(x-6,F-24,15,6,MID,1);}
 }
