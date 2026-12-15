@@ -130,7 +130,10 @@ NM.walkable = function (x, y) {
   function spawn(first) {
     var w = { ph: rand(0, 1), turned: 0 };
     var r = NM.rnd.next(), dir = NM.rnd.next() < 0.5 ? -1 : 1;
-    if (r < 0.8) {
+    if (first && r >= 0.8 && r < 0.9) {   /* someone already strolling in the backyard */
+      w.x = Math.round(rand(NM.YARD.x + 20, NM.YARD.x + NM.YARD.w - 20)); w.y = Math.round(rand(NM.YARD.y + 10, NM.YARD.y + NM.YARD.h - 4));
+      w.vx = dir; w.vy = 0; w.yard = rand(8, 30);
+    } else if (r < 0.8) {
       var l = LANE[NM.rnd.next() < 0.5 ? 0 : 1];
       w.y = laneY(l); w.vy = 0; w.vx = dir;
       w.x = first ? rand(20, MW - 20) : (dir > 0 ? X0 - 14 : X1 + 14);
@@ -155,21 +158,50 @@ NM.walkable = function (x, y) {
      the walker already is, never by moving them, and not again for a while after it, so nobody jumps at a corner. */
   function steer(w, ox, oy, dt) {
     if (w.pet) return;
+    /* up the path from the top lane: into the backyard for a stroll (owner, 2026-12-15) */
+    if (w.up && w.y <= NM.YARD.y + NM.YARD.h - 4) { w.up = false; w.yard = rand(15, 35); w.tx = null; }
+    if (w.yard != null) { yardWalk(w, dt); return; }
     if (w.cool > 0) { w.cool -= dt; return; }
     if (w.mx == null) w.mx = MIDX + Math.round((w.ph - 0.5) * 32);   /* where in the middle aisle this one walks */
     if (w.vx && (ox - w.mx) * (w.x - w.mx) <= 0 && w.y > MIDA.y) {
       w.cool = 2;
-      if (NM.rnd.next() < 0.3) { w.vx = 0; w.vy = w.y < MIDA.y + 60 ? 1 : (NM.rnd.next() < 0.5 ? -1 : 1); }
+      if (NM.rnd.next() < 0.3) {
+        w.vx = 0; w.vy = w.y < MIDA.y + 60 ? (NM.rnd.next() < 0.4 ? -1 : 1) : (NM.rnd.next() < 0.5 ? -1 : 1);
+        if (w.vy < 0 && w.y < MIDA.y + 60) w.up = true;
+      }
       return;
     }
     if (w.vy) {
       for (var i = 0; i < 2; i++) {
         var l = LANE[i], ly = l.y + 6 + w.ph * (l.h - 8);
-        if ((oy - ly) * (w.y - ly) <= 0 && (i === 0 && w.vy < 0 || NM.rnd.next() < 0.4)) {
+        if ((oy - ly) * (w.y - ly) > 0 || w.up) continue;
+        if (i === 0 && w.vy < 0 && NM.rnd.next() < 0.35) { w.up = true; return; }   /* on up the path to the yard */
+        if (i === 0 && w.vy < 0 || NM.rnd.next() < 0.4) {
           w.vy = 0; w.vx = NM.rnd.next() < 0.5 ? -1 : 1; w.cool = 2; return;
         }
       }
     }
+  }
+  /* a stroll in the backyard: to a free spot, across then up or down, a pause there, again until the time is up,
+     then back to the top of the path and down it */
+  function yardSpot(w) {
+    var Yd = NM.YARD;
+    for (var k = 0; k < 8; k++) {
+      var x = clamp(Math.round(w.x + rand(-110, 110)), Yd.x + 14, Yd.x + Yd.w - 14), y = Math.round(rand(Yd.y + 10, Yd.y + Yd.h - 4)), ok = true;
+      for (var i = 0; i < yard.length; i++) if (Math.abs(yard[i].x - x) < 24 && Math.abs(yard[i].y - y) < 16) ok = false;
+      if (ok || k === 7) { w.tx = x; w.ty = y; return; }
+    }
+  }
+  function yardWalk(w, dt) {
+    if (w.yard > 0) w.yard -= dt;
+    if (w.tx == null) yardSpot(w);
+    var dx = w.tx - w.x, dy = w.ty - w.y;
+    if (Math.abs(dx) > 1) { w.vx = dx > 0 ? 1 : -1; w.vy = 0; return; }
+    if (Math.abs(dy) > 1) { w.vx = 0; w.vy = dy > 0 ? 1 : -1; return; }
+    w.x = w.tx; w.y = w.ty; w.tx = null;
+    if (w.home) { w.yard = null; w.home = false; w.vx = 0; w.vy = 1; w.mx = w.x; w.cool = 3; return; }   /* down the path */
+    if (w.yard <= 0) { w.home = true; w.tx = MIDX + Math.round((w.ph - 0.5) * 24); w.ty = NM.YARD.y + NM.YARD.h - 2; return; }
+    w.vx = 0; w.vy = 0.01; w.stop = rand(1, 4);   /* a look round, facing the market */
   }
   /* someone or an animal close enough to talk to, when no stall is in front of you */
   function nearTalker() {
@@ -189,7 +221,7 @@ NM.walkable = function (x, y) {
     if (here || near) return null;
     for (var i = 0; i < yard.length; i++) {
       var o = yard[i];
-      if (o.name && Math.abs(o.x - p.x) < 26 && Math.abs(o.y - p.y) < 20) return o;
+      if (o.name && !o.leaving && Math.abs(o.x - p.x) < 26 && Math.abs(o.y - p.y) < 20) return o;
     }
     return null;
   }
@@ -576,7 +608,7 @@ NM.walkable = function (x, y) {
       if (w.pet && w.say > 0) bubble(g, Math.round(w.x - cam.x), Math.round(w.y - cam.y + HUD) - 10, T(NM.ANIMALS[w.pet].says));
       if (w.ouch > 0) bubble(g, Math.round(w.x - cam.x), Math.round(w.y - cam.y + HUD) - 22, t("哎哟！", "Ow!"));
     }
-    for (var j = 0; j < yard.length; j++) if (yard[j].say > 0) bubble(g, Math.round(yard[j].x - cam.x), Math.round(yard[j].y - cam.y + HUD) - 34, t(yard[j].line[0], yard[j].line[1]));
+    for (var j = 0; j < yard.length; j++) if (yard[j].say > 0) bubble(g, Math.round(yard[j].x - cam.x), Math.round(yard[j].y - cam.y + HUD) - 34, t((yard[j].sayLine || yard[j].line)[0], (yard[j].sayLine || yard[j].line)[1]));
     if (p.ouch > 0 && !ride) bubble(g, Math.round(p.x - cam.x), Math.round(p.y - cam.y + HUD) - 8, t("哎呀……", "Oops..."));
   }
   function bubble(g, cx, by, text) {
@@ -752,12 +784,28 @@ NM.walkable = function (x, y) {
     p.moving = NM.speed(p.v) > 2;
     /* too fast into someone: you both go down */
     if (p.safe > 0) { p.safe -= dt; return; }
+    var kd = NM.bumpKid(p, yard);
+    if (kd) { kidBump(kd); return; }
     var w = NM.bump(p, crowd);
     if (!w) return;
     var right = p.v.x > 0 || (p.v.x === 0 && p.face !== "left");
     w.down = NM.DOWN_TIME; w.ouch = 1.4; w.fellRight = right; w.say = 0;
     p.fall = NM.FALL_TIME; p.ouch = 1.4; p.fellRight = right; p.v = { x: 0, y: 0 }; p.moving = false;
     sfx("thud"); game.shake(2, 0.2);
+  }
+  /* a kid in the yard you ran into: kids never fall. The yo-yo kid takes your wheels ("拿来吧你！"), so the rental
+     counts you as not having rented tonight; the others cry and go home to mum, not back tonight (owner, 2026-12-15) */
+  function kidBump(o) {
+    p.v = { x: 0, y: 0 }; p.moving = false; p.safe = 1.2;
+    if (o.kid.does === "grab") {
+      NM.S.wheels = ""; NM.S.wheelsOn = false; NM.save();
+      o.say = 2.6; o.sayLine = ["拿来吧你！", "Mine now!"]; o.line = ["这是我的了！", "They're mine now!"];
+      sfx("nope");
+    } else {
+      o.leaving = 4; o.say = 2.6; o.sayLine = ["呜……我要找妈妈！", "Waaah! I want my mum!"]; o.draw = NM.yardHome;
+      NM.S.home[o.id] = 1; NM.save();
+      sfx("thud");
+    }
   }
   /* someone (you, unless you ride, or a walker) on the track just ahead of the engine */
   function blocked(tr) {
@@ -860,11 +908,15 @@ NM.walkable = function (x, y) {
           steer(w, ox, oy, dt);
           watch(w);
         }
-        if (w.x < X0 - 30 || w.x > X1 + 30 || w.y > MH + 30 || w.y < MIDA.y - 30) crowd.splice(i, 1);
+        if (w.x < X0 - 30 || w.x > X1 + 30 || w.y > MH + 30 || w.y < NM.YARD.y - 30) crowd.splice(i, 1);
       }
       NM.trainStep(train, dt, { hold: !ride && here && here.id === "train", block: blocked });
       trainPeople();
-      for (var yi = 0; yi < yard.length; yi++) if (yard[yi].say > 0) yard[yi].say -= dt;
+      for (var yi = yard.length - 1; yi >= 0; yi--) {
+        var yo = yard[yi];
+        if (yo.say > 0) { yo.say -= dt; if (yo.say <= 0) yo.sayLine = null; }
+        if (yo.leaving > 0) { yo.x -= 26 * dt; yo.leaving -= dt; if (yo.leaving <= 0) yard.splice(yi, 1); }   /* off home to mum */
+      }
       if (ride) { riding(dt); return; }
       petCool -= dt;
       spawnT -= dt; if (spawnT <= 0) { spawnT = rand(1.2, 3); if (crowd.length < 12) spawn(false); }
@@ -925,6 +977,6 @@ NM.walkable = function (x, y) {
     }
   };
   /* for the tests: who is walking, where you stand, whom you are talking to */
-  NM.streetState = function () { return { crowd: crowd, p: p, talk: talk, cast: cast, cam: cam, train: train, ride: ride, riders: riders }; };
+  NM.streetState = function () { return { crowd: crowd, p: p, talk: talk, cast: cast, cam: cam, train: train, ride: ride, riders: riders, yard: yard }; };
   game.scene("street", STREET);
 })();

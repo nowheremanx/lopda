@@ -1006,6 +1006,18 @@ test("night-market: a backyard behind the upper lane, up a path by the prize cou
   await s.hold("up", 600);
   const p = NM.streetState().p;
   assert.ok(p.y < 0 && NM.walkable(p.x, p.y), "the middle aisle and the path lead up into the backyard: " + p.y);
+  /* people stroll up the path into the yard, wander there a while and walk back down */
+  let inYard = 0, walkedUp = 0, cameDown = 0; const seen = new Set();
+  for (let f = 0; f < 60 * 90; f++) {
+    await s.run(1);
+    for (const w of NM.streetState().crowd) {
+      if (!w.who) continue;
+      if (w.up) walkedUp++;
+      if (w.yard != null) { inYard++; seen.add(w); assert.ok(NM.walkable(w.x, w.y), "strolling on the yard's earth: " + w.x + "," + w.y); }
+      else if (seen.has(w) && w.y > NM.WALK[0].y) { cameDown++; seen.delete(w); }
+    }
+  }
+  assert.ok(inYard > 0 && walkedUp > 0 && cameDown > 0, "into the yard and out again: " + inYard + " " + walkedUp + " " + cameDown);
   const things = NM.yardThings();
   assert.ok(things.some((o) => o.id === "yoyo"), "a kid with a yo-yo every night");
   for (const o of things) assert.ok(o.y > NM.TRAIN.RT && o.y < NM.ROWS[0] - 40 && o.x > 0 && o.x < NM.MAP_W, o.id + " stands in the yard");
@@ -1018,6 +1030,47 @@ test("night-market: a backyard behind the upper lane, up a path by the prize cou
   assert.ok(NM.yardThings().some((o) => o.id === "moon") && NM.yardBanner() === "后院赏月", "moon viewing at 中秋");
   await s.run(120);
   assert.equal(s.stats().bad, 0, "four tones only");
+});
+
+test("night-market: kids never fall over: the yo-yo kid takes your wheels, the others cry and go home to mum", { timeout: 60000 }, async () => {
+  const s = start({ w: 331, h: 359 }, "zh");
+  await s.run(20); await s.tap("a", 40); await s.run(250);
+  const NM = s.get("NM"), game = s.get("game"), g = game.g;
+  let n = 1; while (!(NM.S.night = n, NM.yardTonight()).kite) n++;
+  NM.S.home = {};
+  game.go("street", {}); await s.run(40);
+  const st = NM.streetState(), p = st.p;
+  st.crowd.length = 0;
+  const yoyo = st.yard.find((o) => o.id === "yoyo"), kite = st.yard.find((o) => o.id === "kite");
+  assert.ok(yoyo && kite, "a yo-yo and a kite tonight");
+  /* fast into the yo-yo kid on a board: nobody falls, the board is gone, the rental counts you as not rented */
+  NM.S.wheels = "board"; NM.S.wheelsOn = true;
+  p.x = yoyo.x - 12; p.y = yoyo.y; p.v = { x: 110, y: 0 }; p.fall = 0; p.safe = 0;
+  await s.hold("right", 4);
+  assert.ok(!(p.fall > 0), "you stay up");
+  assert.equal(NM.S.wheels, ""); assert.equal(NM.onWheels(), null);
+  assert.ok(yoyo.say > 0 && yoyo.sayLine[0] === "拿来吧你！", "拿来吧你！");
+  assert.ok(st.yard.includes(yoyo), "the yo-yo kid stays");
+  NM.S.coins = 3; let done = NM.rentWheels();
+  await s.tap("a", 10); await s.tap("a", 10); await s.tap("a", 10);
+  await done;
+  assert.equal(NM.S.coins, 2, "and you can rent again for a coin");
+  /* fast into the kite kid: tears, off home, not back tonight */
+  NM.S.wheels = "skates"; NM.S.wheelsOn = true;
+  await s.run(80);
+  p.x = kite.x - 12; p.y = kite.y; p.v = { x: 110, y: 0 }; p.fall = 0; p.safe = 0;
+  await s.hold("right", 4);
+  assert.ok(!(p.fall > 0) && NM.onWheels() === "skates", "you stay up, wheels on");
+  assert.ok(kite.leaving > 0 && kite.sayLine[0] === "呜……我要找妈妈！");
+  assert.equal(NM.S.home.kite, 1);
+  for (const l of ["拿来吧你！", "Mine now!", "呜……我要找妈妈！", "Waaah! I want my mum!"]) assert.ok(g.measure(l) < 150, l);
+  await s.run(300);
+  assert.ok(!st.yard.includes(kite) && !NM.yardThings().some((o) => o.id === "kite"), "gone home for the night");
+  assert.equal(s.stats().bad, 0, "four tones only");
+  const s2 = start({ w: 331, h: 359 }, "en", { save: { v: 1, night: n, home: { kite: 1, yoyo: 1, x: 2 } } });
+  await s2.run(20); assert.deepEqual(s2.get("NM").S.home, { kite: 1 }, "the save keeps who went home");
+  NM.startNight();
+  assert.deepEqual(NM.S.home, {}, "a new night, everyone back");
 });
 
 test("night-market: the sugar painter's wheel: a coin a spin, the dragon's slice is thin and pays the most", { timeout: 60000 }, async () => {

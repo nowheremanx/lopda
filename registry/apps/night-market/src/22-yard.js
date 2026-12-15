@@ -146,15 +146,23 @@ NM.YARD_MOON = { x: 856, y: -100 };
     g.dither(m.x - 5, m.y - 3, 5, 4, MID, 2); g.dither(m.x + 2, m.y + 2, 4, 3, MID, 2);
   };
 
+  /* a kid on the way home to mum: crying, walking off to the left, nothing in hand */
+  function goHome(g, o, tt) {
+    var x = Math.round(o.x), y = Math.round(o.y) - (Math.floor(tt * 6) % 2);
+    kid(g, o.kid.seed, 2, x, y, true);
+    if (Math.floor(tt * 3) % 2) { g.pixel(x - 3, y - 20, PAPER); g.pixel(x - 2, y - 18, PAPER); }
+  }
+  NM.yardHome = goHome;
+
   /* the things in the yard tonight, each with its feet (for drawing order), a name and a word */
   NM.yardThings = function () {
     var y = NM.yardTonight(), out = [
       { id: "tree1", x: 60, y: -30, still: true, draw: function (g) { tree(g, 60, -30); } },
       { id: "tree2", x: 964, y: -34, still: true, draw: function (g) { tree(g, 964, -34); } },
-      { id: "yoyo", x: 300, y: -24, name: ["溜溜球", "Yo-yo"], line: ["看我的溜溜球！", "Watch my yo-yo!"], draw: yoyo }
-    ];
-    if (y.spark) out.push({ id: "spark", x: 128, y: -10, name: ["地老鼠", "Ground spinner"], line: ["离远点，它会转！", "Stand back, it spins!"], draw: spark });
-    if (y.kite) out.push({ id: "kite", x: 382, y: 6, name: ["放风筝", "Kite"], line: ["风筝飞得好高！", "My kite is so high!"], draw: kite });
+      { id: "yoyo", x: 300, y: -24, name: ["溜溜球", "Yo-yo"], line: ["看我的溜溜球！", "Watch my yo-yo!"], draw: yoyo, kid: { seed: 5301, does: "grab" } }
+    ], home = (NM.S && NM.S.home) || {};
+    if (y.spark && !home.spark) out.push({ id: "spark", x: 128, y: -10, name: ["地老鼠", "Ground spinner"], line: ["离远点，它会转！", "Stand back, it spins!"], draw: spark, kid: { seed: 5303, does: "cry" } });
+    if (y.kite && !home.kite) out.push({ id: "kite", x: 382, y: 6, name: ["放风筝", "Kite"], line: ["风筝飞得好高！", "My kite is so high!"], draw: kite, kid: { seed: 5302, does: "cry" } });
     if (y.acro) {
       out.push({ id: "acro", x: 540, y: -32, name: ["杂技", "Juggler"], line: ["三根瓶子，看好了！", "Three clubs. Watch!"], draw: acro });
       out.push({ id: "watch", x: 540, y: -2, still: true, draw: function (g) { watchers(g, { x: 540, y: -32 }); } });
