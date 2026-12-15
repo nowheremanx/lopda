@@ -329,7 +329,9 @@ Later (owner, 2026-12-14): the RC cars and the RC boats feel a little alike; eac
 - Kids never fall over (owner, 2026-12-15): rolling fast into a kid in the backyard knocks nobody down. The yo-yo kid
   takes your skates or board ("拿来吧你！"), and the rental counts you as not having rented tonight, so another coin
   rents again; the kite kid and the ground-spinner kid cry, say they want their mum and walk off home, gone until the
-  next night (save.home). Grown-ups still fall as before.
+  next night (save.home), and so do the kid with the sparkler and the kid watching the juggler, each a thing of
+  their own now. A kid is hit by a gentler roll than a grown-up (over 40, not 66) and in a wider box, after the
+  first preview: rolling into one showed nothing. Grown-ups still fall as before.
 - People stroll in the backyard (owner, 2026-12-15): about a third of those walking up the middle aisle, and some who
   turn off the top lane, go on up the path; in the yard they walk to free spots (across, then up or down), stop and
   look round, and after a while walk back down the path. A few start the night there already.

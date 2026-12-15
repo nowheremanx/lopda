@@ -69,9 +69,12 @@ NM.YARD_MOON = { x: 856, y: -100 };
       for (var u = 0; u < 3; u++) { var ph = (tt * 2 + u / 3) % 1; g.pixel(sx + (u - 1) * 3, Math.round(sy - 2 - ph * 9), ph < 0.5 ? PAPER : MID); }
       g.rect(sx - 1, sy - 1, 2, 2, PAPER);
     } else { g.rect(sx - 1, sy - 1, 2, 1, DARK); g.pixel(sx + Math.round((c - 4.5) * 2), sy - 3 - Math.round((c - 4.5) * 3), DARK); }
-    kid(g, 5304, 0, o.x + 50, o.y - 8);
-    var tx = o.x + 56, ty = o.y - 30;
-    g.line(o.x + 54, o.y - 20, tx, ty, MID);
+  }
+  /* the kid with a sparkler, a step behind the spinner: a kid of their own, who can go home on their own */
+  function sparkler(g, o, tt) {
+    kid(g, 5304, 0, o.x, o.y);
+    var tx = o.x + 6, ty = o.y - 22;
+    g.line(o.x + 4, o.y - 12, tx, ty, MID);
     for (var k = 0; k < 6; k++) {
       var b = tt * 17 + k * 2.1, l = 2 + ((k * 3 + Math.floor(tt * 12)) % 4);
       g.pixel(Math.round(tx + Math.cos(b) * l), Math.round(ty + Math.sin(b) * l), k % 2 ? PAPER : MID);
@@ -91,7 +94,7 @@ NM.YARD_MOON = { x: 856, y: -100 };
     }
   }
   function watchers(g, o) {
-    person(g, 5311, 1, o.x - 22, o.y + 26); kid(g, 5312, 1, o.x, o.y + 30); person(g, 5313, 1, o.x + 24, o.y + 24);
+    person(g, 5311, 1, o.x - 22, o.y + 26); person(g, 5313, 1, o.x + 24, o.y + 24);
   }
   /* the lion: a big head that snaps and rears, a striped cloth back with a fringe, the two dancers' legs under it */
   function lion(g, o, tt) {
@@ -161,11 +164,14 @@ NM.YARD_MOON = { x: 856, y: -100 };
       { id: "tree2", x: 964, y: -34, still: true, draw: function (g) { tree(g, 964, -34); } },
       { id: "yoyo", x: 300, y: -24, name: ["溜溜球", "Yo-yo"], line: ["看我的溜溜球！", "Watch my yo-yo!"], draw: yoyo, kid: { seed: 5301, does: "grab" } }
     ], home = (NM.S && NM.S.home) || {};
+    /* every kid here can be run into (kid: who they are and what they do then, 20-street.js) */
     if (y.spark && !home.spark) out.push({ id: "spark", x: 128, y: -10, name: ["地老鼠", "Ground spinner"], line: ["离远点，它会转！", "Stand back, it spins!"], draw: spark, kid: { seed: 5303, does: "cry" } });
+    if (y.spark && !home.sparkler) out.push({ id: "sparkler", x: 178, y: -18, name: ["仙女棒", "Sparkler"], line: ["你看，仙女棒！", "Look, a sparkler!"], draw: sparkler, kid: { seed: 5304, does: "cry" } });
     if (y.kite && !home.kite) out.push({ id: "kite", x: 382, y: 6, name: ["放风筝", "Kite"], line: ["风筝飞得好高！", "My kite is so high!"], draw: kite, kid: { seed: 5302, does: "cry" } });
     if (y.acro) {
       out.push({ id: "acro", x: 540, y: -32, name: ["杂技", "Juggler"], line: ["三根瓶子，看好了！", "Three clubs. Watch!"], draw: acro });
-      out.push({ id: "watch", x: 540, y: -2, still: true, draw: function (g) { watchers(g, { x: 540, y: -32 }); } });
+      out.push({ id: "watch", x: 540, y: -6, still: true, draw: function (g) { watchers(g, { x: 540, y: -32 }); } });
+      if (!home.watchkid) out.push({ id: "watchkid", x: 540, y: -2, name: ["看杂技", "Watching"], line: ["好厉害啊！", "Wow!"], kid: { seed: 5312, does: "cry" }, draw: function (g, o) { kid(g, 5312, 1, o.x, o.y); } });
     }
     if (y.lion) out.push({ id: "lion", x: 700, y: -8, name: ["舞狮", "Lion dance"], line: ["咚咚锵！咚咚锵！", "Dong dong qiang!"], draw: lion });
     if (y.moon) out.push({ id: "moon", x: 856, y: -16, name: ["赏月", "Moon"], line: ["今晚的月亮真圆。", "What a round moon."], draw: function (g) { moon(g, { x: 856, y: -16 }); } });
