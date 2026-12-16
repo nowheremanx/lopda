@@ -33,6 +33,8 @@ function start(stage, lang = "zh", store = {}) {
       for (let i = 0; i < d.length; i += 4 * 7) if (!TONES.has(d[i] + "," + d[i + 1] + "," + d[i + 2])) bad++;
     }
   });
+  /* the app seeds its dice from the clock; a fixed seed keeps the bots' runs the same every time */
+  const ML0 = app.ctx.get("ML"); if (ML0) ML0.rnd = app.ctx.get("LoGame").rng(3);
   const run = async (n) => { for (let i = 0; i < n; i++) { app.frame(); await settle(); } };
   const tap = async (b, after = 4) => { on.press.forEach((f) => f(b)); await run(2); on.release.forEach((f) => f(b)); await run(after); };
   const scene = () => (app.ctx.get("game").top() || {}).name;
@@ -148,7 +150,7 @@ test("midlife: a played-out day opens on its night; bad fields are dropped", { t
   await s.run(20); await s.tap("a"); await s.until("night");
   const ML = s.get("ML");
   assert.deepEqual(ML.S.today, [{ h: "fish", x: 2 }]);
-  assert.equal(ML.S.tier, 2, "the tier is clamped to one past the last this version can play");
+  assert.equal(ML.S.tier, 3, "the tier is clamped to one past the last this version can play");
   assert.equal(ML.S.gloss, 100, "patina tops out at 100");
   assert.equal(ML.S.xp.wat, undefined, "unknown hobbies are dropped");
   assert.equal(ML.stars("fish"), 3);
@@ -356,5 +358,95 @@ test("midlife: bird photos and the road trip each fill a slot and pay", { timeou
   await s.until("result");
   assert.equal(ML.S.today[1].h, "drive");
   assert.ok(ML.S.today[1].x >= 2, "made the service area");
+  assert.equal(s.stats().bad, 0);
+});
+
+/* 熟练: lures, the tea pet and off-road; seminars and hindsight; the shelf is a bookcase from here */
+test("midlife: lures, the tea pet and off-road each fill a slot and pay", { timeout: 120000 }, async () => {
+  const s = start({ w: 331, h: 359 }, "zh", day(2, { tier: 2 }));
+  await s.run(20); await s.tap("a"); await s.until("home");
+  const ML = s.get("ML");
+  assert.equal(ML.view(), 2);
+  const press = (b) => s.on.press.forEach((f) => f(b)), release = (b) => s.on.release.forEach((f) => f(b));
+  let down = false;
+  const hold = (on) => { if (on && !down) press("a"); if (!on && down) release("a"); down = on; };
+
+  /* 路亚: cast onto the swirl, reel between runs, let go while the fish runs */
+  await pick(s, "lure"); await s.tap("a"); await s.until("lure"); await s.tap("a", 10);
+  for (let i = 0; i < 2000 && s.scene() === "lure"; i++) {
+    const R = ML._R;
+    if (R.st === "power") { hold(false); if (Math.abs(R.pw - (R.sx - 36) / 114) < 0.02) { await s.tap("a", 1); continue; } }
+    else if (R.st === "back") hold(true);
+    else if (R.st === "fight") hold(R.run <= 0 && R.ten < 0.6);
+    else hold(false);
+    await s.run(1);
+  }
+  hold(false);
+  await s.until("result");
+  assert.equal(ML.S.today[0].h, "lure");
+  assert.ok(ML.S.best.lure >= 1, "a fish brought to the bank");
+
+  /* 茶宠: over each pale spot in turn, pour till it darkens */
+  await s.tap("a"); await s.until("home");
+  await pick(s, "teapet"); await s.tap("a"); await s.until("teapet"); await s.tap("a", 10);
+  const SPOTS = [62, 71, 80, 89, 98];
+  for (let i = 0; i < 1400 && s.scene() === "teapet"; i++) {
+    const R = ML._R, k = R.wet.findIndex((w) => w < 1), want = SPOTS[k < 0 ? 0 : k] + 10;
+    if (Math.abs(R.x - want) > 1.5) { hold(false); press(R.x < want ? "right" : "left"); await s.run(1); release("right"); release("left"); continue; }
+    hold(true); await s.run(1);
+  }
+  hold(false);
+  await s.until("result");
+  assert.equal(ML.S.today[1].h, "teapet");
+  assert.ok(ML.S.best.tpet >= 2, "the patina is kept");
+
+  /* 改装越野: big tires; ease off before rocks, keep the speed through mud */
+  await s.tap("a"); await s.until("home");
+  await pick(s, "offroad"); await s.tap("a"); await s.until("offroad"); await s.tap("a", 10);
+  await s.tap("a", 4);
+  for (let i = 0; i < 2400 && s.scene() === "offroad"; i++) {
+    const R = ML._R, rock = R.patches.find((p) => p.kind === "rock" && p.x + p.w > R.x - 10 && p.x - R.x < 40);
+    hold(!(rock && R.v > 48));
+    await s.run(1);
+  }
+  hold(false);
+  await s.until("result");
+  assert.equal(ML.S.today[2].h, "offroad");
+  assert.ok(ML.S.today[2].x >= 2, "made the top");
+  assert.equal(s.stats().bad, 0);
+});
+
+test("midlife: seminars and hindsight pay; the shelf is a bookcase", { timeout: 120000 }, async () => {
+  const s = start({ w: 331, h: 359 }, "en", day(2, { tier: 2, shelf: ["fish", "tea"] }));
+  await s.run(20); await s.tap("a"); await s.until("home");
+  const ML = s.get("ML");
+
+  /* 讲座: turn every nod into agreement */
+  await pick(s, "lecture"); await s.tap("a"); await s.until("lecture"); await s.tap("a", 10);
+  for (let i = 0; i < 1400 && s.scene() === "lecture"; i++) {
+    const R = ML._R;
+    if (R.st === "nod" && R.nod > 0.2) await s.tap("a", 1); else await s.run(1);
+  }
+  await s.until("result");
+  assert.equal(ML.S.today[0].h, "lecture");
+  assert.ok(ML.S.best.lecture >= 4);
+  assert.equal(ML.S.today[0].x, ML.lucky(2) === "lecture" ? 6 : 3, "every nod caught, none slept");
+
+  /* 复盘: buy at the low before the best rise, sell at its top */
+  await s.tap("a"); await s.until("home");
+  await pick(s, "review"); await s.tap("a"); await s.until("review"); await s.tap("a", 10);
+  for (let i = 0; i < 1600 && s.scene() === "review"; i++) {
+    const R = ML._R, c = R.ch.c;
+    let a = 0, b = 1;
+    for (let x = 0; x < c.length; x++) for (let y = x + 1; y < c.length; y++) if (c[y] - c[x] > c[b] - c[a]) { a = x; b = y; }
+    const at = Math.floor(R.cur);
+    if (R.show <= 0 && ((R.buy < 0 && at === a) || (R.buy >= 0 && R.sell < 0 && at === b))) await s.tap("a", 1); else await s.run(1);
+  }
+  await s.until("result");
+  assert.equal(ML.S.today[1].h, "review");
+  assert.ok(ML.S.best.review >= 3, "always right, looking back");
+
+  await s.tap("a"); await s.until("home");
+  await s.tap("start", 20); await s.tap("down"); await s.tap("a"); await s.until("shelf");
   assert.equal(s.stats().bad, 0);
 });

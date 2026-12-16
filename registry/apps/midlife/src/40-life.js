@@ -156,19 +156,26 @@
     update: function () { if (game.pressed("b") || game.ok()) { sfx("tap"); game.go(shelfFrom); } },
     draw: function (g) {
       var S = ML.S;
+      var books = S.tier >= 2;   /* from 熟练 on the shelf has grown into a bookcase, the gaps filled with books bought and not read */
       g.clear(MID);
       g.dither(0, HUD, 160, 130, DARK, 1);
-      ML.hud(g, t("藏品架", "The shelf"), t("{n} 件", "{n} things", { n: S.shelf.length }));
+      if (books) { g.rect(2, HUD + 4, 156, 92, INK); g.rect(4, HUD + 6, 152, 88, DARK); g.dither(4, HUD + 6, 152, 88, INK, 1); }
+      ML.hud(g, books ? t("书柜", "The bookcase") : t("藏品架", "The shelf"), t("{n} 件", "{n} things", { n: S.shelf.length }));
       for (var row = 0; row < 3; row++) {
         var py = 40 + row * 30;
         g.rect(4, py, 152, 3, DARK); g.rect(4, py + 3, 152, 1, INK);
-        g.rect(6, py + 4, 2, 4, INK); g.rect(152, py + 4, 2, 4, INK);
+        if (!books) { g.rect(6, py + 4, 2, 4, INK); g.rect(152, py + 4, 2, 4, INK); }
         for (var i = 0; i < 9; i++) {
           var id = S.shelf[row * 9 + i];
           if (id) g.sprite(ML.ICON[id], 5 + i * 17, py - 16);
+          else if (books) for (var b = 0; b < 4; b++) {
+            var bh = 11 + ((row * 9 + i) * 7 + b * 3) % 5, tone = [PAPER, MID, PAPER, DARK][((row * 9 + i) + b) % 4];
+            g.rect(6 + i * 17 + b * 4, py - bh, 3, bh, tone); g.rect(6 + i * 17 + b * 4, py - bh + 3, 3, 1, INK);
+          }
         }
       }
-      var note = S.shelf.length ? t("每样都是一个爱好练满三星留下的。", "Each one is a hobby played to three stars.")
+      var note = books && S.shelf.length ? t("空的地方摆满了书，都是买来还没看的。", "Books fill the gaps: bought, not yet read.")
+        : S.shelf.length ? t("每样都是一个爱好练满三星留下的。", "Each one is a hobby played to three stars.")
         : t("还空着。哪个爱好练满三星，就摆一件上来。", "Empty. A hobby at three stars puts something here.");
       ML.tip(g, [note], 112);
     }

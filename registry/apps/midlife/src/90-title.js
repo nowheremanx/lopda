@@ -139,7 +139,7 @@
       t("手机在茶几上：家庭群，回个“收到”就行；红包一秒内要抢。", "The phone on the side table is the family group: a reply will do; grab red envelopes within a second."),
       t("爱好练满三星，藏品架上就多一件东西。", "A hobby at three stars puts one thing on the shelf."),
       t("在家里按 START 打开菜单，SELECT 翻到以前的级别。", "At home START opens the menu; SELECT turns to a tier you have passed."),
-      t("这是草稿版：入门六个、进阶五个爱好都能玩了。", "This is a draft: the six Novice and five Adept hobbies are playable.")
+      t("这是草稿版：入门、进阶、熟练三级的爱好都能玩了。", "This is a draft: the Novice, Adept and Seasoned hobbies are playable.")
     ]);
   };
 
