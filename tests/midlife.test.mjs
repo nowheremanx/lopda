@@ -148,7 +148,7 @@ test("midlife: a played-out day opens on its night; bad fields are dropped", { t
   await s.run(20); await s.tap("a"); await s.until("night");
   const ML = s.get("ML");
   assert.deepEqual(ML.S.today, [{ h: "fish", x: 2 }]);
-  assert.equal(ML.S.tier, 1, "the tier is clamped to one past the last this version can play");
+  assert.equal(ML.S.tier, 2, "the tier is clamped to one past the last this version can play");
   assert.equal(ML.S.gloss, 100, "patina tops out at 100");
   assert.equal(ML.S.xp.wat, undefined, "unknown hobbies are dropped");
   assert.equal(ML.stars("fish"), 3);
@@ -274,5 +274,87 @@ test("midlife: a star on every hobby of the tier: the night moves you up", { tim
   await s.tap("select", 10);
   assert.equal(ML.view(), 0, "SELECT turns back to the tier below");
   assert.equal(s.store.save.tier, 1);
+  assert.equal(s.stats().bad, 0);
+});
+
+/* 进阶: the five tier-1 hobbies, each played by a small bot that reads the round */
+test("midlife: baijiu, the watch and golf each fill a slot and pay", { timeout: 120000 }, async () => {
+  const s = start({ w: 331, h: 359 }, "zh", day(2, { tier: 1 }));
+  await s.run(20); await s.tap("a"); await s.until("home");
+  const ML = s.get("ML");
+  assert.equal(ML.view(), 1);
+  const press = (b) => s.on.press.forEach((f) => f(b)), release = (b) => s.on.release.forEach((f) => f(b));
+
+  /* 白酒: shake a little over half a second, let go, press while the bead hangs */
+  await pick(s, "baijiu"); await s.tap("a"); await s.until("baijiu"); await s.tap("a", 10);
+  for (let c = 0; c < 20 && s.scene() === "baijiu"; c++) {
+    press("a"); await s.run(40); release("a");
+    for (let k = 0; k < 80 && s.scene() === "baijiu" && !(ML._R.state === "rise" && ML._R.since > 0.6); k++) await s.run(1);
+    if (s.scene() !== "baijiu") break;
+    await s.tap("a", 40);
+  }
+  await s.until("result", 1400);
+  assert.equal(ML.S.today[0].h, "baijiu");
+  assert.ok(ML.S.best.baijiu >= 3, "pressed while the bead hung, again and again");
+
+  /* 腕表: press just before the hand reaches twelve */
+  await s.tap("a"); await s.until("home");
+  await pick(s, "watch"); await s.tap("a"); await s.until("watch"); await s.tap("a", 10);
+  for (let i = 0; i < 1400 && s.scene() === "watch"; i++) {
+    const R = ML._R;
+    if (R.stop <= 0 && R.a > 1 - R.speed / 60 * 1.5) await s.tap("a", 1); else await s.run(1);
+  }
+  await s.until("result");
+  assert.equal(ML.S.today[1].h, "watch");
+  assert.ok(ML.S.today[1].x >= 3, "three or more right on twelve");
+  assert.ok(ML.S.best.watch <= 1);
+
+  /* 高尔夫: aim at the cup, hit it just hard enough to arrive slowly */
+  await s.tap("a"); await s.until("home");
+  await pick(s, "golf"); await s.tap("a"); await s.until("golf"); await s.tap("a", 10);
+  for (let i = 0; i < 3000 && s.scene() === "golf"; i++) {
+    const R = ML._R;
+    if (R.step === "aim" && Math.abs(Math.sin(R.sw)) < 0.04) { await s.tap("a", 1); continue; }
+    if (R.step === "power") {
+      const d = Math.hypot(R.hx - R.bx, R.hy - R.by), want = (Math.sqrt(2 * 115 * d + 30 * 30) - 35) / 170;
+      if (Math.abs(R.pw - want) < 0.02 && R.pd > 0) { await s.tap("a", 1); continue; }
+    }
+    await s.run(1);
+  }
+  await s.until("result");
+  assert.equal(ML.S.today[2].h, "golf");
+  assert.ok(ML.S.best.golf <= 3, "holed by par");
+  assert.equal(s.stats().bad, 0);
+});
+
+test("midlife: bird photos and the road trip each fill a slot and pay", { timeout: 120000 }, async () => {
+  const s = start({ w: 331, h: 359 }, "en", day(2, { tier: 1 }));
+  await s.run(20); await s.tap("a"); await s.until("home");
+  const ML = s.get("ML");
+
+  /* 摄影: the shutter once the bird sits */
+  await pick(s, "photo"); await s.tap("a"); await s.until("photo"); await s.tap("a", 10);
+  for (let i = 0; i < 1400 && s.scene() === "photo"; i++) {
+    const R = ML._R;
+    if (R.b.st === "sit" && R.b.t > 0.05 && R.b.t < R.b.sit - 0.1 && R.busy <= 0) await s.tap("a", 1); else await s.run(1);
+  }
+  await s.until("result");
+  assert.equal(ML.S.today[0].h, "photo");
+  assert.ok(ML.S.best.photo >= 3);
+
+  /* 自驾游: change lanes away from whatever is closing in */
+  await s.tap("a"); await s.until("home");
+  await pick(s, "drive"); await s.tap("a"); await s.until("drive"); await s.tap("a", 10);
+  for (let i = 0; i < 3000 && s.scene() === "drive"; i++) {
+    const R = ML._R, near = (l) => R.cars.some((c) => c.lane === l && c.y > 20 && c.y < 126);
+    if (R.done <= 0 && near(R.lane)) {
+      const to = [R.lane - 1, R.lane + 1].filter((l) => l >= 0 && l <= 2 && !near(l));
+      if (to.length) { await s.tap(to[0] < R.lane ? "left" : "right", 1); continue; }
+    }
+    await s.run(1);
+  }
+  await s.until("result");
+  assert.equal(ML.S.today[1].h, "drive");
+  assert.ok(ML.S.today[1].x >= 2, "made the service area");
   assert.equal(s.stats().bad, 0);
 });

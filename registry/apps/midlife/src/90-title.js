@@ -1,34 +1,63 @@
 /* 中年修炼手册 / MidLife: the title (sdk/lo-title.js), the help pages and the start. The cover is drawn at
-   start-up with lo-game's own drawing calls and read back as tone indices: a river at dusk, a man on a stool from
-   behind, a thermos beside him; the float bobs through lo-title's paint hook. MIT License. */
+   start-up with lo-game's own drawing calls and read back as tone indices: a river at dusk, a man sitting on a
+   folding stool seen from behind, his rod out over the water, a thermos beside him; the float bobs through lo-title's paint hook. MIT License. */
 (function () {
-  var titleCanvas = null, titleMenu = null, titleActs = [], busy = false, COVER = null, FLOAT = { x: 112, y: 88 };
+  var titleCanvas = null, titleMenu = null, titleActs = [], busy = false, COVER = null, FLOAT = { x: 136, y: 90 };
 
+  /* the man from behind, sitting: the engine draws him standing, so only his top half is drawn, hips on the
+     stool and legs out in front of him where we cannot see them. The rod comes out at his right hip, where his
+     hands are, and goes away from us up over the water, thinner as it goes; the line hangs from its tip. */
   function drawCover(g) {
+    var x, y, k;
     g.clear(PAPER);
-    /* the low sun and its bands of evening */
-    for (var b = 0; b < 5; b++) g.dither(0, 40 + b * 6, 160, 6, MID, b < 2 ? 1 : 2);
-    g.circle(52, 58, 10, MID, true); g.circle(52, 58, 8, PAPER, true);
-    /* the far bank */
-    for (var x = 0; x < 160; x++) {
-      var h = 6 + Math.round(4 * Math.sin(x * 0.07) + 2 * Math.sin(x * 0.31 + 2));
-      g.rect(x, 70 - h, 1, h, DARK);
+    /* dusk: bands of evening above a low sun half behind the far hills */
+    for (var b = 0; b < 6; b++) g.dither(0, b * 10, 160, 10, MID, b < 2 ? 3 : b < 4 ? 2 : 1);   /* darker overhead, light by the sun */
+    g.circle(46, 60, 9, MID, true); g.circle(46, 60, 7, PAPER, true);
+    for (x = 0; x < 160; x++) {
+      var h = 5 + Math.round(3 * Math.sin(x * 0.05 + 1) + 2 * Math.sin(x * 0.17));
+      g.rect(x, 66 - h, 1, h, DARK);
     }
-    /* the water, the sun's path on it */
-    g.rect(0, 70, 160, 50, MID);
-    for (var w = 0; w < 10; w++) for (var wx = (w * 17) % 30 - 30; wx < 160; wx += 30) g.rect(wx, 74 + w * 5, 12, 1, DARK);
-    for (var s = 0; s < 8; s++) g.rect(46 - s % 3, 74 + s * 5, 12 + (s % 2) * 4, 1, PAPER);
-    /* the near bank */
+    for (k = 0; k < 6; k++) { x = 96 + k * 11; g.rect(x, 54 - (k % 3) * 2, 3, 8, DARK); ML.disc(g, x + 1, 53 - (k % 3) * 2, 3, 4, DARK); }
+    /* the water: ripples close together and short far off, longer and further apart near us */
+    g.rect(0, 66, 160, 56, MID);
+    for (k = 0; k < 14; k++) {
+      y = Math.round(67 + k * 1.2 + k * k * 0.18); if (y > 118) break;
+      var len = 3 + Math.round(k * 0.9), gap = 14 + k * 3;
+      for (x = (k * 23) % gap - gap; x < 160; x += gap) g.rect(x, y, len, 1, k % 2 ? DARK : MID);
+      /* the sun's path on the water, wider as it comes towards us */
+      var half = 3 + Math.round(k * 1.4);
+      for (x = 46 - half; x < 46 + half; x += 3 + (k % 2)) g.rect(x, y, 2, 1, PAPER);
+    }
+    /* the near bank, grass at its edge */
     g.rect(0, 118, 160, 26, DARK);
-    g.dither(0, 121, 160, 23, INK, 2);
-    for (var gx = 1; gx < 160; gx += 4) g.rect(gx, 116 + (gx % 3), 1, 3, DARK);
-    /* the stool, the man from behind, the rod, the thermos */
-    g.rect(22, 126, 26, 3, INK); g.rect(24, 129, 2, 12, INK); g.rect(44, 129, 2, 12, INK);
-    ML.stand(g, ML.me("full", 1, 0, "calm"), 35, 142);
-    g.line(44, 104, 104, 54, INK); g.line(45, 104, 104, 54, INK);
-    g.line(104, 54, FLOAT.x, FLOAT.y - 4, DARK);
-    g.rect(52, 128, 7, 14, MID); g.frame(52, 128, 7, 14, INK); g.rect(52, 127, 7, 3, INK);
+    g.dither(0, 124, 160, 20, INK, 2);
+    for (x = 1; x < 160; x += 3) g.rect(x, 115 + (x * 7) % 4, 1, 4, DARK);
+    /* the stool: a folding stool from behind, its legs crossed */
+    var sx = 44, seat = 124;
+    g.rect(sx - 11, seat, 22, 2, INK);
+    g.line(sx - 10, seat + 2, sx + 9, 140, INK); g.line(sx + 10, seat + 2, sx - 9, 140, INK);
+    /* the man: back view, only down to his hips */
+    var f = ML.me("full", 1, 0, "calm"), hipY = 60, top = seat + 1 - hipY;
+    g.clip(0, 0, 160, seat + 1);
+    g.sprite(f, sx - f.ax, top);
+    g.clip();
+    /* the rod: from his right hip up and away to the tip, two pixels thick near him, one far off, bending a little */
+    var bx = sx + 13, by = seat - 6, tx = 132, ty = 40;
+    for (var i = 0; i <= 60; i++) {
+      var u = i / 60, px = bx + (tx - bx) * u, py = by + (ty - by) * u + Math.sin(u * Math.PI) * 6 * u;
+      g.pixel(px, py, INK); if (u < 0.45) g.pixel(px + 1, py, INK);
+    }
+    g.rect(bx - 1, by - 1, 3, 3, INK);
+    /* the line: hangs from the tip in a slack curve to the float on the water */
+    for (var j = 0; j <= 30; j++) {
+      var v = j / 30;
+      g.pixel(Math.round(tx + (FLOAT.x - tx) * v + Math.sin(v * Math.PI) * 3), Math.round(ty + (FLOAT.y - 4 - ty) * v), DARK);
+    }
+    ML.ellipse(g, FLOAT.x, FLOAT.y + 1, 4, 1, PAPER);
+    /* the thermos on the grass beside him */
+    g.rect(14, 127, 7, 13, MID); g.frame(14, 127, 7, 13, INK); g.rect(14, 125, 7, 3, INK); g.rect(16, 130, 1, 7, PAPER);
   }
+  ML.coverArt = function () { return buildCover(); };   /* the tests and the smoke pictures read it */
   function buildCover() {
     var g = game.g;
     if (!g) return null;
@@ -110,7 +139,7 @@
       t("手机在茶几上：家庭群，回个“收到”就行；红包一秒内要抢。", "The phone on the side table is the family group: a reply will do; grab red envelopes within a second."),
       t("爱好练满三星，藏品架上就多一件东西。", "A hobby at three stars puts one thing on the shelf."),
       t("在家里按 START 打开菜单，SELECT 翻到以前的级别。", "At home START opens the menu; SELECT turns to a tier you have passed."),
-      t("这是草稿版：入门级六个爱好都能玩了。", "This is a draft: all six Novice hobbies are playable.")
+      t("这是草稿版：入门六个、进阶五个爱好都能玩了。", "This is a draft: the six Novice and five Adept hobbies are playable.")
     ]);
   };
 

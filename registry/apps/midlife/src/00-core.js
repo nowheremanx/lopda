@@ -406,7 +406,7 @@ ML.round = function (id, def) {
   ML.BUILT[id] = 1;
   game.scene(id, { name: id,
     enter: function () {
-      R = { phase: "tip", time: def.time || 0, t: 0, over: false };
+      R = ML._R = { phase: "tip", time: def.time || 0, t: 0, over: false };   /* ML._R: the tests read the round */
       if (def.start) def.start(R);
       ML.fxClear(); ML.bands = null; ML.floor = def.floor == null ? DARK : def.floor;
       ML.leave(ML.quitRound); game.ambience(null);

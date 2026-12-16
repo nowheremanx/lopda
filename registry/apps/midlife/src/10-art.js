@@ -149,12 +149,16 @@ ML.MOODS = {
   proud: { eyes: 5, mouth: 5 }
 };
 var meCache = {};
+/* what you wear changes as you go up: 墨镜 from 进阶 (indoors too), a dark jacket at 熟练, a sports jersey and
+   trainers at 高手, and at 神级 a plain light shirt, no glasses, slippers */
+ML.OUTFIT = [{}, { glasses: 3 }, { glasses: 3, top: 4, topTone: 1 }, { glasses: 2, top: 10, topTone: 3, shoes: 0 }, { glasses: 0, top: 2, topTone: 3 }];
 /* size "street" (27 x 40) or "full" (64 x 96), dir 0 front 1 back 2 right, frame 0-2, mood a key of ML.MOODS */
 ML.me = function (size, dir, frame, mood) {
-  var key = size + dir + "." + (frame | 0) + "." + (mood || "calm");
+  var tier = ML.S ? ML.S.tier : 0, key = size + dir + "." + (frame | 0) + "." + (mood || "calm") + "." + tier;
   if (!meCache[key]) {
-    var l = {}, m = ML.MOODS[mood || "calm"] || {}, k;
+    var l = {}, m = ML.MOODS[mood || "calm"] || {}, o = ML.OUTFIT[tier] || {}, k;
     for (k in ML.ME) l[k] = ML.ME[k];
+    for (k in o) l[k] = o[k];
     for (k in m) l[k] = m[k];
     meCache[key] = NMPeople.render(l, { size: size, dir: dir | 0, frame: frame | 0 });
   }
