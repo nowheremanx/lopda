@@ -150,7 +150,7 @@ test("midlife: a played-out day opens on its night; bad fields are dropped", { t
   await s.run(20); await s.tap("a"); await s.until("night");
   const ML = s.get("ML");
   assert.deepEqual(ML.S.today, [{ h: "fish", x: 2 }]);
-  assert.equal(ML.S.tier, 3, "the tier is clamped to one past the last this version can play");
+  assert.equal(ML.S.tier, 4, "the tier is clamped to one past the last this version can play");
   assert.equal(ML.S.gloss, 100, "patina tops out at 100");
   assert.equal(ML.S.xp.wat, undefined, "unknown hobbies are dropped");
   assert.equal(ML.stars("fish"), 3);
@@ -448,5 +448,90 @@ test("midlife: seminars and hindsight pay; the shelf is a bookcase", { timeout: 
 
   await s.tap("a"); await s.until("home");
   await s.tap("start", 20); await s.tap("down"); await s.tap("a"); await s.until("shelf");
+  assert.equal(s.stats().bad, 0);
+});
+
+/* 高手: the gym, the marathon and the club ride; MBA bingo; decluttering takes things off the shelf for good */
+test("midlife: the gym, a marathon and a club ride each fill a slot and pay", { timeout: 120000 }, async () => {
+  const s = start({ w: 331, h: 359 }, "zh", day(2, { tier: 3 }));
+  await s.run(20); await s.tap("a"); await s.until("home");
+  const ML = s.get("ML");
+  assert.equal(ML.view(), 3);
+  const press = (b) => s.on.press.forEach((f) => f(b)), release = (b) => s.on.release.forEach((f) => f(b));
+  let down = false;
+  const hold = (on) => { if (on && !down) press("a"); if (!on && down) release("a"); down = on; };
+
+  /* 健身: press at the top of every curl */
+  await pick(s, "gym"); await s.tap("a"); await s.until("gym"); await s.tap("a", 10);
+  for (let i = 0; i < 1400 && s.scene() === "gym"; i++) {
+    const R = ML._R;
+    if (R.pose <= 0 && !R.done && Math.abs(R.ph - 0.5) < 0.04) await s.tap("a", 1); else await s.run(1);
+  }
+  await s.until("result");
+  assert.equal(ML.S.today[0].h, "gym");
+  assert.ok(ML.S.best.gym >= 10, "clean reps");
+
+  /* 马拉松: run at pace, jog past every water station, never hit the wall */
+  await s.tap("a"); await s.until("home");
+  await pick(s, "marathon"); await s.tap("a"); await s.until("marathon"); await s.tap("a", 10);
+  for (let i = 0; i < 2600 && s.scene() === "marathon"; i++) {
+    const R = ML._R, w = [14, 28, 37][R.next];
+    hold(!(w !== undefined && w - R.d < 1.2) && R.leg > 0.12);
+    await s.run(1);
+  }
+  hold(false);
+  await s.until("result");
+  assert.equal(ML.S.today[1].h, "marathon");
+  assert.ok(ML.S.best.marathon > 0 && ML.S.best.marathon < 240, "under four hours");
+
+  /* 骑行: pedal only when the gap opens */
+  await s.tap("a"); await s.until("home");
+  await pick(s, "cycle"); await s.tap("a"); await s.until("cycle"); await s.tap("a", 10);
+  for (let i = 0; i < 1600 && s.scene() === "cycle"; i++) { hold(ML._R.gap > 9); await s.run(1); }
+  hold(false);
+  await s.until("result");
+  assert.equal(ML.S.today[2].h, "cycle");
+  assert.ok(ML.S.best.cycle >= 5, "time in the wheel");
+  assert.equal(s.stats().bad, 0);
+});
+
+test("midlife: MBA bingo pays; decluttering throws shelf things out for good and opens the way up", { timeout: 120000 }, async () => {
+  const xp = {};
+  ["gym", "marathon", "cycle", "mba", "declutter"].forEach((id) => { xp[id] = 3; });
+  const s = start({ w: 331, h: 359 }, "en", day(2, { tier: 3, xp, shelf: ["fish", "tea", "baijiu", "golf", "lure", "quit"] }));
+  await s.run(20); await s.tap("a"); await s.until("home");
+  const ML = s.get("ML");
+  assert.equal(ML.canRise(), false, "six things on the shelf: too many to move up");
+
+  /* 商学院: mark each word the lecturer says that is on the card */
+  await pick(s, "mba"); await s.tap("a"); await s.until("mba"); await s.tap("a", 10);
+  for (let i = 0; i < 1600 && s.scene() === "mba"; i++) {
+    const R = ML._R, k = R.card.findIndex((w, j) => w === R.w && !R.mark[j]);
+    if (k >= 0 && R.since > 0.2) {
+      while (R.cur !== k) { if (R.cur % 3 !== k % 3) await s.tap("right", 0); else await s.tap("down", 0); }
+      await s.tap("a", 1);
+    } else await s.run(1);
+  }
+  await s.until("result");
+  assert.equal(ML.S.today[0].h, "mba");
+  assert.ok(ML.S.best.mba >= 1, "a line made");
+
+  /* 断舍离: throw out what is unused and everything off the shelf */
+  await s.tap("a"); await s.until("home");
+  await pick(s, "declutter"); await s.tap("a"); await s.until("declutter"); await s.tap("a", 10);
+  for (let i = 0; i < 1600 && s.scene() === "declutter"; i++) {
+    const R = ML._R;
+    if (R.fly <= 0 && R.left < 1.2) await s.tap(R.it.shelf || !R.it.used ? "right" : "left", 1); else await s.run(1);
+  }
+  await s.until("result");
+  assert.equal(ML.S.today[1].h, "declutter");
+  assert.ok(ML.S.best.declutter >= 5);
+  assert.equal(ML.S.shelf.length, 2, "four things off the shelf");
+  assert.equal(ML.S.thrown.length, 4);
+  assert.ok(ML.S.thrown.every((id) => ML.S.shelf.indexOf(id) < 0));
+  assert.equal(ML.canRise(), true, "the shelf is down to three: the way up is open");
+  const thrown = ML.S.thrown[0];
+  ML.S.xp[thrown] = 30; ML.shelve(thrown);
+  assert.equal(ML.S.shelf.indexOf(thrown), -1, "a thrown thing does not come back");
   assert.equal(s.stats().bad, 0);
 });
