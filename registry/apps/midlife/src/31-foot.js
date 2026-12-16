@@ -17,6 +17,7 @@
     ML.fxClear();
     ML.finish("foot", sec >= 11 ? 3 : sec >= 6 ? 2 : 1, lines);
   }
+  ML.BUILT.foot = 1;
   game.scene("foot", { name: "foot",
     enter: function () { newRound(); ML.fxClear(); ML.bands = null; ML.floor = DARK; ML.leave(ML.quitRound); game.ambience(null); },
     update: function (dt) {

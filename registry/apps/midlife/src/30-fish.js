@@ -82,6 +82,7 @@
     S0.phase = "ready"; S0.ripples.length = 0;
   }
 
+  ML.BUILT.fish = 1;
   game.scene("fish", { name: "fish",
     enter: function () {
       newRound(); ML.fxClear(); ML.bands = null; ML.floor = DARK;

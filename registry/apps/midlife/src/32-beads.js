@@ -55,6 +55,7 @@
     g.rect(x + dx - 5, y + 14, 10, 16, PAPER); g.frame(x + dx - 6, y + 14, 12, 16, INK);   /* the wrist and sleeve */
     g.rect(x + dx - 7, y + 24, 14, 8, MID); g.frame(x + dx - 7, y + 24, 14, 8, INK);
   }
+  ML.BUILT.beads = 1;
   game.scene("beads", { name: "beads",
     enter: function () { newRound(); ML.fxClear(); ML.bands = null; ML.floor = INK; ML.leave(ML.quitRound); game.ambience(null); },
     update: function (dt) {

@@ -1,6 +1,8 @@
 // 中年修炼手册 / MidLife (draft): the app in Node (tests/app-vm.mjs). It boots on every phone stage, every pixel it
 // shows is one of the four tones, a whole day plays (fishing, a foot soak and prayer beads, each paying 心得 into the
-// save), the night sums it up and the next morning's almanac starts day 2, and a save it cannot read is never written over.
+// save), the night sums it up and the next morning's almanac starts day 2, tea, the thermos and quitting pay too,
+// the family group takes replies and red envelopes, an event takes a slot, a full tier moves up after the night,
+// and a save it cannot read is never written over.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -146,7 +148,7 @@ test("midlife: a played-out day opens on its night; bad fields are dropped", { t
   await s.run(20); await s.tap("a"); await s.until("night");
   const ML = s.get("ML");
   assert.deepEqual(ML.S.today, [{ h: "fish", x: 2 }]);
-  assert.equal(ML.S.tier, 0, "the tier is clamped to the ones this version has");
+  assert.equal(ML.S.tier, 1, "the tier is clamped to one past the last this version can play");
   assert.equal(ML.S.gloss, 100, "patina tops out at 100");
   assert.equal(ML.S.xp.wat, undefined, "unknown hobbies are dropped");
   assert.equal(ML.stars("fish"), 3);
@@ -158,4 +160,119 @@ test("midlife: a newer save is not written over", { timeout: 60000 }, async () =
   const s = start({ w: 331, h: 359 }, "zh", store);
   await s.run(20); await s.tap("a"); await s.run(200); await s.tap("a"); await s.run(200);
   assert.deepEqual(store.save, newer, "the newer save is left as it was");
+});
+
+/* the home grid: up from the top row is the phone, then down and across to a hobby of the tier on view */
+async function pick(s, id) {
+  const ML = s.get("ML");
+  const k = ML.inTier(ML.view()).findIndex((h) => h.id === id);
+  assert.ok(k >= 0, id + " is on the page");
+  for (let i = 0; i < 3; i++) await s.tap("up");
+  await s.tap("down");
+  for (let i = 0; i < k % 3; i++) await s.tap("right");
+  if (k >= 3) await s.tap("down");
+}
+const day = (n, more = {}) => ({ save: Object.assign({ v: 1, day: n, slot: 0, today: [], morning: n, tier: 0, xp: {}, plays: 5 }, more) });
+
+test("midlife: tea, the thermos and quitting each fill a slot and pay", { timeout: 120000 }, async () => {
+  const s = start({ w: 331, h: 359 }, "zh", day(2));
+  await s.run(20); await s.tap("a"); await s.until("home");
+  const ML = s.get("ML");
+  assert.equal(ML.event(2), null, "day 2 has no event");
+
+  /* 喝茶: hold till about seven tenths, let go, wait for the glass to be judged; again and again */
+  await pick(s, "tea"); await s.tap("a"); await s.until("tea"); await s.tap("a", 10);
+  for (let c = 0; c < 8 && s.scene() === "tea"; c++) {
+    s.on.press.forEach((f) => f("a")); for (let k = 0; k < 76 && s.scene() === "tea"; k++) await s.run(1);
+    s.on.release.forEach((f) => f("a")); for (let k = 0; k < 75 && s.scene() === "tea"; k++) await s.run(1);
+  }
+  await s.until("result", 1200);
+  assert.equal(ML.S.today[0].h, "tea");
+  assert.ok(ML.S.best.tea >= 3, "a steady pour fills cup after cup to seven tenths");
+
+  /* 保温杯: nobody moves it, so it catches what falls in its middle */
+  await s.tap("a"); await s.until("home");
+  await pick(s, "cup"); await s.tap("a"); await s.until("cup"); await s.tap("a", 10);
+  await s.until("result", 1400);
+  assert.equal(ML.S.today[1].h, "cup");
+  assert.ok(ML.S.today[1].x >= 1);
+
+  /* 戒烟: wave off every offer from its own side */
+  await s.tap("a"); await s.until("home");
+  await pick(s, "quit"); await s.tap("a"); await s.until("quit"); await s.tap("a", 10);
+  for (let i = 0; i < 1400 && s.scene() === "quit"; i++) {
+    const o = ML._quit && ML._quit();
+    if (o && !o.gone && o.t > 0.2) await s.tap(o.d, 1); else await s.run(1);
+  }
+  await s.until("result");
+  assert.equal(ML.S.today[2].h, "quit");
+  assert.equal(ML.S.today[2].x, ML.lucky(2) === "quit" ? 6 : 3, "turning every one down earns the most");
+  assert.equal(ML.S.best.quitn, 1, "still the first quit");
+  assert.equal(s.stats().bad, 0);
+});
+
+test("midlife: the family group: a red envelope in time, one too late, a reply", { timeout: 60000 }, async () => {
+  const s = start({ w: 331, h: 359 }, "zh", day(2));
+  await s.run(20);
+  const ML = s.get("ML");
+  /* the first two envelopes in the message order */
+  const envs = []; for (let n = 0; envs.length < 2; n++) if (ML.msg(n).kind === "env") envs.push(n);
+  ML.S.group.n = envs[0] + 1; ML.S.group.read = envs[0];
+  await s.tap("a"); await s.until("home");
+  for (let i = 0; i < 3; i++) await s.tap("up");
+  await s.tap("a"); await s.until("group", 400);
+  await s.run(10); await s.tap("a", 10);
+  assert.ok(ML.S.group.env[envs[0]] > 0, "grabbed within the second");
+  assert.equal(ML.unread(), 0);
+  await s.run(100);
+  await s.tap("a", 10);
+  assert.equal(ML.S.group.mine.length, 1, "a reply went in");
+  await s.tap("a", 10);
+  assert.equal(ML.S.group.mine.length, 1, "one reply is enough");
+  await s.tap("b"); await s.until("home");
+  ML.S.group.n = envs[1] + 1;
+  for (let i = 0; i < 3; i++) await s.tap("up");
+  await s.tap("a"); await s.until("group", 400);
+  await s.run(120);
+  assert.equal(ML.S.group.env[envs[1]], -1, "too slow: all gone");
+  assert.equal(s.store.save.group.env[envs[1]], -1, "and saved");
+});
+
+test("midlife: an event takes its slot", { timeout: 60000 }, async () => {
+  let d = 3; const probe = start({ w: 331, h: 359 }, "zh", day(1));
+  await probe.run(20);
+  const P = probe.get("ML");
+  while (!P.event(d) || P.event(d).slot !== 0) d++;
+  const ev = P.event(d);
+  const s = start({ w: 331, h: 359 }, "zh", day(d));
+  await s.run(20); await s.tap("a"); await s.until("event");
+  await s.run(30); await s.tap("a"); await s.until("home");
+  const ML = s.get("ML");
+  assert.deepEqual(ML.S.today, [{ h: ev.id, x: 0 }]);
+  assert.equal(ML.S.slot, 1);
+  assert.equal(s.store.save.today[0].h, ev.id, "the event's entry survives a reload");
+});
+
+test("midlife: a star on every hobby of the tier: the night moves you up", { timeout: 60000 }, async () => {
+  const xp = { fish: 18, tea: 3, foot: 3, beads: 3, cup: 3, quit: 2 };
+  const s = start({ w: 331, h: 359 }, "en", day(2, { slot: 2, today: [{ h: "fish", x: 1 }, { h: "tea", x: 1 }], xp, shelf: ["fish", "nope", "fish"] }));
+  await s.run(20); await s.tap("a"); await s.until("home");
+  const ML = s.get("ML");
+  assert.deepEqual(ML.S.shelf, ["fish"], "unknown and repeated things are dropped from the shelf");
+  assert.equal(ML.missing(), 1);
+  await pick(s, "quit"); await s.tap("a"); await s.until("quit"); await s.tap("a", 10);
+  await s.until("result", 1400);
+  assert.ok(ML.S.xp.quit >= 3);
+  await s.tap("a"); await s.until("night");
+  assert.ok(ML.canRise());
+  await s.run(30); await s.tap("a"); await s.until("rise");
+  assert.equal(ML.S.tier, 1);
+  assert.equal(ML.S.day, 3);
+  await s.run(30); await s.tap("a", 40); await s.run(30); await s.tap("a"); await s.until("morning");
+  await s.tap("a"); await s.until("home");
+  assert.equal(ML.view(), 1, "home opens on the new tier");
+  await s.tap("select", 10);
+  assert.equal(ML.view(), 0, "SELECT turns back to the tier below");
+  assert.equal(s.store.save.tier, 1);
+  assert.equal(s.stats().bad, 0);
 });
