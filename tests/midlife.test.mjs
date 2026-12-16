@@ -256,6 +256,23 @@ test("midlife: an event takes its slot", { timeout: 60000 }, async () => {
   assert.equal(s.store.save.today[0].h, ev.id, "the event's entry survives a reload");
 });
 
+test("midlife: an event that takes the evening ends the day without an error", { timeout: 60000 }, async () => {
+  /* the evening's event moves the slot to 3 before the scene changes; its last frames must still draw (it threw
+     "Cannot read properties of undefined" on 2026-12-16, day 6 with 加班 in the evening) */
+  let d = 3; const probe = start({ w: 331, h: 359 }, "zh", day(1));
+  await probe.run(20);
+  const P = probe.get("ML");
+  while (!P.event(d) || P.event(d).slot !== 2) d++;
+  const s = start({ w: 331, h: 359 }, "zh", day(d, { slot: 2, today: [{ h: "fish", x: 1 }, { h: "tea", x: 3 }] }));
+  await s.run(20); await s.tap("a"); await s.until("event");
+  await s.run(30); await s.tap("a"); await s.until("night");
+  const ML = s.get("ML");
+  assert.equal(ML.S.slot, 3);
+  assert.equal(ML.S.today[2].h, P.event(d).id);
+  await s.run(60); await s.tap("a"); await s.until("morning");
+  assert.equal(ML.S.day, d + 1);
+});
+
 test("midlife: a star on every hobby of the tier: the night moves you up", { timeout: 60000 }, async () => {
   const xp = { fish: 18, tea: 3, foot: 3, beads: 3, cup: 3, quit: 2 };
   const s = start({ w: 331, h: 359 }, "en", day(2, { slot: 2, today: [{ h: "fish", x: 1 }, { h: "tea", x: 1 }], xp, shelf: ["fish", "nope", "fish"] }));

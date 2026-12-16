@@ -207,13 +207,14 @@
   /* ---------------- a slot that went to something else ---------------- */
   var EV = null, et = 0;
   game.scene("event", { name: "event",
-    enter: function (a) { EV = a; et = 0; ML.bands = null; ML.floor = DARK; ML.leave(function () { done(); }); sfx("page"); },
+    enter: function (a) { EV = a; EV.at = ML.S.slot; et = 0; ML.bands = null; ML.floor = DARK; ML.leave(function () { done(); }); sfx("page"); },
     update: function (dt) { et += dt; if (et > 0.5 && (game.ok() || game.pressed("b"))) { sfx("tap"); done(); } },
     draw: function (g) {
       var S = ML.S, e = ML.EVENTS[EV.id];
       g.clear(DARK);
-      ML.drawRoom(g, S.slot, ML.weather(S.day), S.slot);
-      ML.hud(g, t("第{d}天 · {s}", "Day {d} · {s}", { d: S.day, s: ML.slotName(S.slot) }), "");
+      /* the slot it took, not S.slot: done() fills it (the evening's makes it 3) a frame or two before the night comes */
+      ML.drawRoom(g, EV.at, ML.weather(S.day), EV.at);
+      ML.hud(g, t("第{d}天 · {s}", "Day {d} · {s}", { d: S.day, s: ML.slotName(EV.at) }), "");
       ML.tip(g, [t(e.zh, e.en)].concat(e.lines.map(function (l) { return t(l[0], l[1]); })).concat([t("这个空档没了。", "That slot is gone.")]), 26);
       if (et > 0.6 && Math.floor(et * 2) % 2 === 0) g.text(t("A 继续", "A: next"), 80, 128, { align: "center", color: PAPER, shadow: INK });
     }
