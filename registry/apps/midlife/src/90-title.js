@@ -127,7 +127,7 @@
   async function pick(i) {
     if (busy || !ML.S) return;
     var act = titleActs[i];
-    if (act === "go") { game.go(ML.S.slot >= 3 ? "night" : ML.S.morning !== ML.S.day ? "morning" : "home"); return; }
+    if (act === "go") { ML.tune = ""; game.musicStop(); game.go(ML.S.slot >= 3 ? "night" : ML.S.morning !== ML.S.day ? "morning" : "home"); return; }
     if (act === "book") { game.go("book", { from: "title" }); return; }
     if (act === "help") {
       busy = true; show(false);
@@ -153,6 +153,7 @@
     enter: function () {
       ML.leave(null); ML.bands = null; ML.floor = DARK; busy = false;
       game.ambience(null);
+      if (ML.tune !== "title") { ML.tune = "title"; game.music(ML.MUSIC.title); }
       unmount(); mount(); refresh();
     },
     update: function () {
