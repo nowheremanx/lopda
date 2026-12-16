@@ -7,7 +7,7 @@
   /* the man from behind, sitting: the engine draws him standing, so only his top half is drawn, hips on the
      stool and legs out in front of him where we cannot see them. The rod comes out at his right hip, where his
      hands are, and goes away from us up over the water, thinner as it goes; the line hangs from its tip. */
-  function drawCover(g) {
+  function drawCover(g, bare) {
     var x, y, k;
     g.clear(PAPER);
     /* dusk: bands of evening above a low sun half behind the far hills */
@@ -41,6 +41,10 @@
     g.clip(0, 0, 160, seat + 1);
     g.sprite(f, sx - f.ax, top);
     g.clip();
+    if (bare) {   /* the ending: the rod leans on the stool, its line hanging short; nothing on the water */
+      g.line(sx - 12, 141, sx - 30, 74, INK); g.line(sx - 11, 141, sx - 29, 74, INK);
+      for (var q = 0; q < 10; q++) g.pixel(sx - 30 + Math.round(Math.sin(q / 3) * 1), 75 + q, DARK);
+    } else {
     /* the rod: from his right hip up and away to the tip, two pixels thick near him, one far off, bending a little */
     var bx = sx + 13, by = seat - 6, tx = 132, ty = 40;
     for (var i = 0; i <= 60; i++) {
@@ -54,10 +58,12 @@
       g.pixel(Math.round(tx + (FLOAT.x - tx) * v + Math.sin(v * Math.PI) * 3), Math.round(ty + (FLOAT.y - 4 - ty) * v), DARK);
     }
     ML.ellipse(g, FLOAT.x, FLOAT.y + 1, 4, 1, PAPER);
+    }
     /* the thermos on the grass beside him */
     g.rect(14, 127, 7, 13, MID); g.frame(14, 127, 7, 13, INK); g.rect(14, 125, 7, 3, INK); g.rect(16, 130, 1, 7, PAPER);
   }
   ML.coverArt = function () { return buildCover(); };   /* the tests and the smoke pictures read it */
+  ML.drawRiver = function (g, bare) { drawCover(g, bare); };   /* the ending draws the same bank */
   function buildCover() {
     var g = game.g;
     if (!g) return null;
@@ -139,7 +145,7 @@
       t("手机在茶几上：家庭群，回个“收到”就行；红包一秒内要抢。", "The phone on the side table is the family group: a reply will do; grab red envelopes within a second."),
       t("爱好练满三星，藏品架上就多一件东西。", "A hobby at three stars puts one thing on the shelf."),
       t("在家里按 START 打开菜单，SELECT 翻到以前的级别。", "At home START opens the menu; SELECT turns to a tier you have passed."),
-      t("这是草稿版：入门到高手四级的爱好都能玩了。", "This is a draft: the hobbies from Novice to Expert are playable.")
+      t("这是草稿版：五级的爱好都能玩了，结局也在。", "This is a draft: every tier is playable, and the ending is in.")
     ]);
   };
 
