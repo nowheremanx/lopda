@@ -1,0 +1,171 @@
+{
+  "id": "u0-4",
+  "unit": 0,
+  "title": {
+    "zh": "救命六句",
+    "en": "Six lifesavers"
+  },
+  "scene": "corner",
+  "cast": {
+    "passerby": {
+      "zh": "路人",
+      "en": "Passante"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "fr": "Excusez-moi, madame !",
+      "zh": "打扰一下，女士！",
+      "en": "Excuse me, madam!"
+    },
+    {
+      "who": "passerby",
+      "fr": "Oui ?",
+      "zh": "嗯？",
+      "en": "Yes?"
+    },
+    {
+      "who": "you",
+      "fr": "Vous parlez anglais ?",
+      "zh": "您说英语吗？",
+      "en": "Do you speak English?"
+    },
+    {
+      "who": "passerby",
+      "fr": "Un petit peu…",
+      "zh": "会一点点……",
+      "en": "A little bit…"
+    },
+    {
+      "who": "you",
+      "fr": "Où sont les toilettes ?",
+      "zh": "厕所在哪儿？",
+      "en": "Where are the toilets?",
+      "gap": [
+        "toilettes"
+      ],
+      "wrong": [
+        {
+          "fr": "Où sont les croissants ?",
+          "zh": "可颂在哪儿？",
+          "en": "Where are the croissants?",
+          "oops": {
+            "who": "passerby",
+            "fr": "Les croissants ? À la boulangerie !",
+            "zh": "可颂？去面包店呀！",
+            "en": "Croissants? At the bakery!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "passerby",
+      "fr": "Au café, là-bas. Demandez au serveur.",
+      "zh": "在那边的咖啡馆。问服务员。",
+      "en": "At the café over there. Ask the waiter."
+    },
+    {
+      "who": "you",
+      "fr": "Pardon, je ne comprends pas.",
+      "zh": "对不起，我没听懂。",
+      "en": "Sorry, I don't understand."
+    },
+    {
+      "who": "passerby",
+      "fr": "Là-bas ! Le café !",
+      "zh": "那边！咖啡馆！",
+      "en": "Over there! The café!",
+      "act": "point"
+    },
+    {
+      "who": "you",
+      "fr": "Ah ! Merci beaucoup !",
+      "zh": "啊！太谢谢了！",
+      "en": "Ah! Thank you so much!"
+    }
+  ],
+  "phrases": [
+    {
+      "fr": "Excusez-moi, madame !",
+      "zh": "打扰一下，女士！",
+      "en": "Excuse me, madam!",
+      "line": 0
+    },
+    {
+      "fr": "Vous parlez anglais ?",
+      "zh": "您说英语吗？",
+      "en": "Do you speak English?",
+      "line": 2
+    },
+    {
+      "fr": "Où sont les toilettes ?",
+      "zh": "厕所在哪儿？",
+      "en": "Where are the toilets?",
+      "line": 4
+    },
+    {
+      "fr": "Pardon, je ne comprends pas.",
+      "zh": "对不起，我没听懂。",
+      "en": "Sorry, I don't understand.",
+      "line": 6
+    }
+  ],
+  "teach": [
+    {
+      "fr": "excusez-moi",
+      "zh": "打扰一下",
+      "en": "excuse me",
+      "hook": {
+        "zh": "埃克斯丘泽姆哇",
+        "en": "ex-kew-zay MWAH"
+      }
+    },
+    {
+      "fr": "pardon",
+      "zh": "对不起",
+      "en": "sorry",
+      "hook": {
+        "zh": "巴洞",
+        "en": "par-DOHN"
+      }
+    },
+    {
+      "fr": "les toilettes",
+      "zh": "厕所",
+      "en": "the toilets"
+    },
+    {
+      "fr": "merci beaucoup",
+      "zh": "非常感谢",
+      "en": "thanks a lot"
+    }
+  ],
+  "tip": {
+    "zh": "急救打 112（欧洲通用，免费）或 15（急救车）；巴黎街上的自动公厕（sanisette）2006 年起免费。",
+    "en": "For an emergency call 112 (Europe-wide, free) or 15 (ambulance); Paris's street toilets (sanisettes) have been free since 2006.",
+    "src": "https://service-public.fr/particuliers/vosdroits/F33954?lang=en"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 4
+    },
+    {
+      "type": "english",
+      "line": 2
+    },
+    {
+      "type": "fill",
+      "line": 4
+    },
+    {
+      "type": "order",
+      "line": 3
+    },
+    {
+      "type": "listen",
+      "word": "toilettes"
+    }
+  ]
+}
