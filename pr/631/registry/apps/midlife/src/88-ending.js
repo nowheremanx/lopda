@@ -15,8 +15,20 @@
     ["沉默 下棋 观星", "Silence, go, the stars"], ["种菜 喝茶 不解释", "A garden, tea, no reason"], ["", ""],
     ["人物来自地板夜市", "Faces from Night Market"], ["Lo-PDA 商店游戏 · MIT", "A Lo-PDA store game · MIT"], ["", ""],
     ["修炼到这里，就算修完了。", "That is the training done."], ["明天还有三个空档。", "Three free slots tomorrow."]];
+  /* the credits, with the forum people who walk in this game two to a line under the Night Market's */
+  function credits() {
+    var out = [], ids = ML.folk().map(function (p) { return p.id; });
+    CREDITS.forEach(function (c) {
+      out.push(c);
+      if (c[0] === "人物来自地板夜市" && ids.length) {
+        out.push(["论坛来客", "From the forum"]);
+        for (var i = 0; i < ids.length; i += 2) { var s = ids.slice(i, i + 2).join("  "); out.push([s, s]); }
+      }
+    });
+    return out;
+  }
   game.scene("ending", { name: "ending",
-    enter: function () { E = { page: 0, t: 0, pick: 0, chosen: "" }; ML.bands = null; ML.floor = INK; ML.leave(finish); game.ambience("stream", 0.4); sfx("sigh"); },
+    enter: function () { E = { page: 0, t: 0, pick: 0, chosen: "", cr: credits() }; game.music(ML.MUSIC.ending, { loop: false }); ML.bands = null; ML.floor = INK; ML.leave(finish); game.ambience("stream", 0.4); sfx("sigh"); },
     update: function (dt) {
       E.t += dt;
       if (E.page === 0) { if (E.t > 2.8 && game.ok()) { E.page = 1; E.t = 0; game.ambience(null); sfx("page"); } return; }
@@ -28,7 +40,7 @@
         if ((game.pressed("a") || tap >= 0) && E.t > 0.5) { E.chosen = E.pick ? "morning" : "mute"; E.t = 0; sfx(E.pick ? "ok" : "tick"); }
         return;
       }
-      if (E.t > 3 && game.ok() || E.t > CREDITS.length * 1.4 + 9) finish();
+      if (E.t > 3 && game.ok() || E.t > E.cr.length * 1.4 + 9) finish();
     },
     draw: function (g) {
       if (E.page === 0) {
@@ -40,10 +52,11 @@
       if (E.page === 1) { drawGroup(g); return; }
       /* the credits go up over the dark */
       g.clear(INK);
-      for (var i = 0; i < CREDITS.length; i++) {
+      var CR = E.cr;
+      for (var i = 0; i < CR.length; i++) {
         var y = Math.round(150 + i * 14 - E.t * 14);
         if (y < -10 || y > 150) continue;
-        g.text(t(CREDITS[i][0], CREDITS[i][1]), 80, y, { align: "center", color: i === 0 || i >= CREDITS.length - 2 ? PAPER : MID });
+        g.text(t(CR[i][0], CR[i][1]), 80, y, { align: "center", color: i === 0 || i >= CR.length - 2 ? PAPER : MID });
       }
     }
   });
@@ -71,7 +84,7 @@
   function finish() {
     var S = ML.S;
     S.ended = 1; if (E && E.chosen) S.gend = E.chosen;
-    ML.save(); game.ambience(null); sfx("tap");
+    ML.save(); game.ambience(null); game.musicStop(); sfx("tap");
     game.go("morning");
   }
 })();
