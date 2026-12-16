@@ -111,7 +111,7 @@
   }
   async function menu() {
     busy = true;
-    var i = await game.choose([t("修炼册", "My book"), t("藏品架", "The shelf"), t("家庭群", "Family group"), t("怎么玩", "How to play"), t("回到标题", "Title screen")],
+    var i = await game.choose([t("修炼册", "My book"), ML.S.tier >= 2 ? t("书柜", "The bookcase") : t("藏品架", "The shelf"), t("家庭群", "Family group"), t("怎么玩", "How to play"), t("回到标题", "Title screen")],
       { title: t("菜单", "Menu"), cancel: true });
     busy = false;
     if (i === 0) game.go("book", { from: "home", tier: ML.view() });
