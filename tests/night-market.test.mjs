@@ -69,6 +69,7 @@ test("night-market: each stall takes a coin and pays into the save", { timeout: 
   const s = start({ w: 331, h: 359 });
   await s.run(20); await s.tap("a", 40); await s.run(250);
   const NM = s.get("NM"), game = s.get("game");
+  NM.greet = async () => false;                  /* a forum keeper's greeting has its own test */
   /* walk up the middle aisle to the top lane, then left to the balloons and the ring toss */
   await s.hold("up", 300);
   assert.ok(NM.streetState().p.y < 150, "the middle aisle leads up to the top lane");
@@ -715,6 +716,7 @@ test("night-market: a free ride round the market; the view follows it, B gets of
   const s = start({ w: 331, h: 359 }, "en");
   await s.run(20); await s.tap("a", 40); await s.run(250);
   const NM = s.get("NM"), T = NM.TRAIN, coins = NM.S.coins, st = NM.streetState();
+  NM.greet = async () => false;                  /* a forum keeper's greeting has its own test */
   st.p.x = 196; st.p.y = 326; await s.run(10);
   for (let i = 0; i < 9000 && st.train.mode !== "wait"; i++) await s.run(1);
   await s.tap("a", 10); await s.tap("a", 10);        /* the keeper, then Ride */
@@ -869,6 +871,41 @@ test("night-market: a forum reply may ask for a stall; first come, first served,
   const page = read("special/floor-market/index.html"), block = page.slice(page.indexOf("var STALLS = ["), page.indexOf("window.LOPDA_FM_STALLS"));
   const ids = [...block.matchAll(/\["([a-z0-9]+)", "/g)].map((m) => m[1]);
   assert.deepEqual(ids.slice().sort(), NM.claimable().slice().sort());
+});
+
+test("night-market: a forum owner calls out their own line as you come up, and greets you with one the first time each night", { timeout: 60000 }, async () => {
+  const s = start({ w: 331, h: 359 }, "zh");
+  await s.run(20);
+  await s.tap("a", 40); await s.run(140);              /* 逛夜市, past the night's opening word */
+  const NM = s.get("NM"), P = s.get("NMPeople");
+  const lines = ["来来来", "打中有奖", "再来一枪"];
+  NM.FORUM = [NM.FORUM[0], Object.assign(P.makeEntry("甲", P.seeded(31), lines), { stall: "balloon" }), Object.assign(P.makeEntry("乙", P.seeded(32), []), { stall: "marble" })];
+  const said = [], kb = NM.keeperBox;
+  NM.keeperBox = function (st, text) { said.push(text); return kb(st, text); };
+  const bal = NM.stall("balloon"), base = bal.base != null ? bal.base : NM.ROWS[bal.row], p = NM.streetState().p;
+  p.x = 30; p.y = 220; await s.run(10);               /* away from every stall */
+  p.x = bal.x + bal.w / 2; p.y = base + 8; await s.run(4);
+  const call = NM.streetState().call;
+  assert.ok(call && call.s === bal && lines.includes(call.text), "甲 calls out one of their lines");
+  await s.run(200);
+  assert.equal(NM.streetState().call, null, "the call fades after a few seconds");
+  p.x = 30; p.y = 220; await s.run(10); p.x = bal.x + bal.w / 2; p.y = base + 8; await s.run(4);
+  assert.equal(NM.streetState().call, null, "walking straight back is quiet for a while");
+  /* opening the stall: 甲's own word first, then the stall's question */
+  await s.tap("a", 10);
+  assert.equal(said.length, 1); assert.ok(lines.includes(said[0]), "the greeting is one of 甲's lines");
+  await s.tap("a", 10);
+  await s.tap("b", 10);                               /* 算了 */
+  assert.ok(!NM.busy, "back on the street");
+  await s.tap("a", 10);
+  assert.equal(said.length, 1, "no second greeting the same night");
+  await s.tap("b", 10);
+  /* an owner who wrote no lines neither calls nor greets */
+  const mar = NM.stall("marble"), mb = mar.base != null ? mar.base : NM.ROWS[mar.row];
+  p.x = 30; p.y = 220; await s.run(10); p.x = mar.x + mar.w / 2; p.y = mb + 8; await s.run(4);
+  assert.equal(NM.streetState().call, null);
+  await s.tap("a", 10); assert.equal(said.length, 1); await s.tap("b", 10);
+  NM.keeperBox = kb;
 });
 
 test("night-market: New Year music from 除夕 to 元宵, every tune parses", async () => {

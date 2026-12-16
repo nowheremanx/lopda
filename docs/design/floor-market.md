@@ -232,7 +232,7 @@ Later (owner, 2026-12-14): the RC cars and the RC boats feel a little alike; eac
 ## Step 3, slice 9: stalls named for forum people (owner's plan, 2026-12-13; built 2026-12-14)
 
 - The character page gains an optional choice under the reply: which stall to ask for (games, food, carts, festival
-  dishes; 28 in all, the same list as the game's `NM.claimable`, checked by a test). The reply then carries
+  dishes; 28 in all, 33 since 0.16.6, the same list as the game's `NM.claimable`, checked by a test). The reply then carries
   `"stall": "<id>"` after the key; it is outside the key, so a reply made before keeps its key and the owner can edit the
   stall by hand.
 - `NM.FORUM` keeps the field as it came. `NM.claims()` (`src/18-crowd.js`) gives each stall to the first reply in
@@ -242,6 +242,10 @@ Later (owner, 2026-12-14): the RC cars and the RC boats feel a little alike; eac
   阿明的套圈 / 阿明's Rings (just the ID when both don't fit), and a food or cart keeper's word opens with the ID
   (阿明：要辣吗？; the question alone when a long ID would push it past three lines). The sign over the stall keeps the
   stall's own name.
+- Owners say their own lines at the stall (owner, 2026-12-16): walking up to a stall whose keeper wrote lines, the
+  keeper calls one of them out in a bubble over their head for about 2.6 s, and not again from that stall for 15 s.
+  Opening the stall the first time each night, the keeper's box shows one of their lines first; the stall's own
+  question follows. A keeper with no lines stays quiet as before (`NM.stallTalker`, `NM.greet`).
 - Food and carts go by the dish or the item: the person stands behind whichever stall sells it, on the nights it is
   sold. Someone who keeps a stall that is out tonight stays behind it and doesn't walk the street: a game stall is
   out every night, a dish, cart or festival food only on its nights (`NM.atStallTonight`). On the other nights the
@@ -257,6 +261,9 @@ Later (owner, 2026-12-14): the RC cars and the RC boats feel a little alike; eac
   empty cart slot is no longer a parked cart under a tarp: it is two benches and a small table under a string of
   bulbs, sign 长椅 / Benches, with one line when you walk up ("Two benches and a table. Sit a while."). This replaces
   the shutters and tarps of slice 5.
+- Two more dishes asked for on the forum (floor 45, 2026-12-16): 肉夹馍 / roujiamo (肥瘦 or 纯瘦) and 茶叶蛋 / tea eggs
+  (one or two). The five food stalls now pick from ten everyday dishes, so a dish is out about half the nights; both
+  can be claimed like any dish (the character page lists them; 33 stalls in all).
 - What stays shut is the two 招租 / For rent spots; slices 11 and 12 fill them (a skate rental, a claw machine).
 - From 除夕 to 元宵 by the phone's date (`NM.newYearWeeks`, the lunar dates of `NM.SPRING` and the 元宵 table), the
   title and the street play an original New Year tune instead (`NM.song`): C major pentatonic at 132 bpm over
