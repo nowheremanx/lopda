@@ -15,7 +15,14 @@ NM.FORUM = [
   /* 7, floor 18 */ { "v": 1, "id": "wang3756", "look": "N1-SKHR2G03KHEM3B", "lines": ["想起了小学门口的糖稀摊", "故乡八十年代的牛肉拉面", "妈妈做的红焖羊肉太香了"], "npc": true, "k": "c808" },
   /* 8, floor 20 */ { "v": 1, "id": "admin01", "look": "N1-32CJ80000GB46Z", "lines": ["来自地板带着爱"], "npc": true, "k": "da74", "stall": "claw" },
   /* 9, floor 22 */ { "v": 1, "id": "Michaelzss", "look": "N1-A2GG0E422S5C51", "lines": ["哈哈哈哈哈", "玩去吧~", "吃了吗"], "k": "831e" },
-  /* 10, floor 23 */ { "v": 1, "id": "zerofire", "look": "N1-41ES5G971HW79V", "lines": ["我还是想你和你和你", "天啦噜", "笑不活了"], "npc": true, "k": "8f44" }
+  /* 10, floor 23 */ { "v": 1, "id": "zerofire", "look": "N1-41ES5G971HW79V", "lines": ["我还是想你和你和你", "天啦噜", "笑不活了"], "npc": true, "k": "8f44" },
+  /* 11, floor 26 */ { "v": 1, "id": "bo0o", "look": "N1-2050GG62G62YSG", "lines": ["无尘贴膜", "自助体验，包贴包会", "bo0o"], "npc": true, "k": "36b9", "stall": "film" },
+  /* 12, floor 28 */ { "v": 1, "id": "huojianyjy", "look": "N1-A106A0CS69FE41", "lines": ["糖葫芦先生", "恭喜发财", "吉祥如意"], "npc": true, "k": "2fa7", "stall": "haws" },
+  /* 13, floor 29, which replaces the same person's floor 27 (that one asked for the prize counter, already kept) */
+  { "v": 1, "id": "foreverkeo", "look": "N1-9QAE166AP872YN", "lines": ["这位小伙，您面有凶相", "过来我和你聊聊", "保你逢凶化吉"], "npc": true, "k": "4268", "stall": "fortune" },
+  /* 14, floor 30 */ { "v": 1, "id": "Ark", "look": "N1-M024RRB8FMJ176", "lines": ["好了好了", "坏了坏了", "这下好了"], "npc": true, "k": "90c9", "stall": "balloon" },
+  /* 15, floor 33 */ { "v": 1, "id": "zhukerberg", "look": "N1-234894T4N50GE3", "lines": ["天地玄黄，宇宙洪荒", "弹得个天雷滚滚", "弹得个琴声朗朗"], "npc": true, "k": "bc72", "stall": "marble" },
+  /* 16, floor 34 */ { "v": 1, "id": "弱水", "look": "N1-8800N8AAT9FF85", "lines": ["俗。。。"], "k": "8ac5", "stall": "boat" }
 ];
 NM.PEOPLE = 200;   /* forum people and seeded passers-by together */
 /* what a seeded passer-by says: two of these each, picked by the seed, said in turn like a forum person's lines */
