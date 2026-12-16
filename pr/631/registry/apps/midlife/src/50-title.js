@@ -71,7 +71,7 @@
     titleMenu = LoTitle.mount(titleCanvas, {
       layout: "full", theme: "dark", base: "plate", menu: "drum",
       art: COVER, focus: 100,
-      title: { text: t("中年修炼手册", "MIDLIFE"), sub: t("钓鱼 泡脚 盘串，一级一级来", "fishing, foot soaks, beads: one tier at a time"), y: 14 },
+      title: { text: t("中年修炼手册", "MIDLIFE"), sub: t("钓鱼 喝茶 泡脚，一级一级来", "fishing, tea, foot soaks: one tier at a time"), y: 14 },
       items: e.items, index: 0, note: e.note, hint: t("选 · A 确定", "A picks"),
       onMove: function () { sfx("move"); },
       onPick: function (i) { sfx("tap"); pick(i); }
@@ -106,8 +106,11 @@
       t("每个空档挑一个爱好玩一局，得到心得。心得够了就升星，三星为止。", "Each slot is one round of a hobby, which pays experience. Enough of it earns a star, up to three."),
       t("早上翻黄历：今天宜什么，那个爱好的心得翻倍。", "Each morning the almanac names a hobby: today it pays double."),
       t("一级里每个爱好都有一星，就能突破到下一级。入门、进阶、熟练、高手、神级。", "A star on every hobby of a tier moves you up: Novice, Adept, Seasoned, Expert, Sage."),
-      t("在家里按 START 打开菜单：修炼册、怎么玩、回到标题。", "At home START opens the menu: your book, help, the title screen."),
-      t("这是草稿版：入门级先能玩钓鱼、泡脚、盘串。", "This is a draft: fishing, foot soaks and beads are playable so far.")
+      t("有时候空档会被别的事占掉：加班、家长会、逛家居店。", "Sometimes a slot goes to something else: overtime, a school meeting, a furniture shop."),
+      t("手机在茶几上：家庭群，回个“收到”就行；红包一秒内要抢。", "The phone on the side table is the family group: a reply will do; grab red envelopes within a second."),
+      t("爱好练满三星，藏品架上就多一件东西。", "A hobby at three stars puts one thing on the shelf."),
+      t("在家里按 START 打开菜单，SELECT 翻到以前的级别。", "At home START opens the menu; SELECT turns to a tier you have passed."),
+      t("这是草稿版：入门级六个爱好都能玩了。", "This is a draft: all six Novice hobbies are playable.")
     ]);
   };
 
