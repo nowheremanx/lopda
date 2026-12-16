@@ -535,3 +535,90 @@ test("midlife: MBA bingo pays; decluttering throws shelf things out for good and
   assert.equal(ML.S.shelf.indexOf(thrown), -1, "a thrown thing does not come back");
   assert.equal(s.stats().bad, 0);
 });
+
+/* 神级: winning by not doing; the vegetable patch keeps real days; the ending, once */
+test("midlife: silence, a game of go against yourself and the stars all pay for doing little", { timeout: 120000 }, async () => {
+  const s = start({ w: 331, h: 359 }, "zh", day(2, { tier: 4 }));
+  await s.run(20); await s.tap("a"); await s.until("home");
+  const ML = s.get("ML");
+  assert.equal(ML.view(), 4);
+
+  /* 沉默: press nothing at all */
+  await pick(s, "silence"); await s.tap("a"); await s.until("silence"); await s.tap("a", 10);
+  await s.until("result", 3000);
+  assert.equal(ML.S.today[0].h, "silence");
+  assert.equal(ML.S.best.silence, 30);
+  assert.ok(ML.S.today[0].x >= 3, "not a word: full marks");
+
+  /* 下棋: look a long while before every stone */
+  await s.tap("a"); await s.until("home");
+  await pick(s, "chess"); await s.tap("a"); await s.until("chess"); await s.tap("a", 10);
+  for (let i = 0; i < 2000 && s.scene() === "chess"; i++) {
+    const R = ML._R;
+    if (R.since > 2.6) { await s.tap("right", 0); if (R.cx === 8) await s.tap("down", 0); await s.tap("a", 1); } else await s.run(1);
+  }
+  await s.until("result");
+  assert.equal(ML.S.today[1].h, "chess");
+  assert.ok(ML.S.best.chess >= 4, "good moves");
+
+  /* 观星: keep still until a star falls */
+  await s.tap("a"); await s.until("home");
+  await pick(s, "stargaze"); await s.tap("a"); await s.until("stargaze"); await s.tap("a", 10);
+  await s.until("result", 3000);
+  assert.equal(ML.S.today[2].h, "stargaze");
+  assert.ok(ML.S.best.stars >= 40, "the sky filled in");
+  assert.equal(s.stats().bad, 0);
+});
+
+test("midlife: the garden grows once a real day; tea is always right; no reason needed; the ending comes once", { timeout: 120000 }, async () => {
+  const xp = {};
+  ["silence", "chess", "stargaze", "garden", "tea2", "shrug"].forEach((id) => { xp[id] = 3; });
+  const s = start({ w: 331, h: 359 }, "zh", day(2, { tier: 4, xp, group: { n: 6, read: 0, mine: [], env: {} } }));
+  await s.run(20); await s.tap("a"); await s.until("home");
+  const ML = s.get("ML");
+
+  /* 种菜: water once; the same calendar day it does not take a slot again */
+  await pick(s, "garden"); await s.tap("a"); await s.until("garden"); await s.tap("a", 10);
+  await s.tap("a", 4);
+  await s.until("result", 3000);
+  assert.equal(ML.S.today[0].h, "garden");
+  assert.equal(ML.S.best.garden, 1);
+  assert.equal(ML.S.garden.seen, ML.realDay());
+  await s.tap("a"); await s.until("home");
+  await pick(s, "garden"); await s.tap("a"); await s.until("garden"); await s.tap("a", 10);
+  await s.until("home");
+  assert.equal(ML.S.slot, 1, "came twice today: the slot is still free");
+  assert.equal(ML.S.best.garden, 1);
+
+  /* 喝茶: pour and let go, any amount */
+  await pick(s, "tea2"); await s.tap("a"); await s.until("tea2"); await s.tap("a", 10);
+  s.on.press.forEach((f) => f("a")); await s.run(20); s.on.release.forEach((f) => f("a"));
+  await s.until("result");
+  assert.equal(ML.S.today[1].h, "tea2");
+  assert.ok(ML.S.best.tea2 >= 1);
+
+  /* 不解释: answer "……" every time */
+  await s.tap("a"); await s.until("home");
+  await pick(s, "shrug"); await s.tap("a"); await s.until("shrug"); await s.tap("a", 10);
+  for (let i = 0; i < 1400 && s.scene() === "shrug"; i++) { if (ML._R.st === "ask") await s.tap("a", 1); else await s.run(1); }
+  await s.until("result");
+  assert.equal(ML.S.today[2].h, "shrug");
+  assert.ok(ML.S.best.shrug >= 4);
+
+  /* every Sage hobby has a star: the night leads to the river, the group, the credits */
+  await s.tap("a"); await s.until("night");
+  assert.equal(ML.missing(), 0);
+  await s.run(30); await s.tap("a"); await s.until("ending");
+  await s.run(200); await s.tap("a");
+  await s.run(60); await s.tap("a");
+  await s.run(80); await s.tap("a");
+  await s.run(220); await s.tap("a"); await s.until("morning");
+  assert.equal(ML.S.ended, 1);
+  assert.equal(ML.S.gend, "mute");
+  assert.equal(ML.unread(), 0, "a muted group has nothing unread");
+  assert.equal(s.store.save.ended, 1, "saved");
+  ML.S.slot = 3; s.get("game").go("night"); await s.until("night");
+  await s.run(30); await s.tap("a"); await s.until("morning");
+  assert.notEqual(s.scene(), "ending", "the ending comes once");
+  assert.equal(s.stats().bad, 0);
+});

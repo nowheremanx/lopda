@@ -161,7 +161,7 @@ ML.useSlot = function (id, xp) {
 /* ---------------- the family group: a phone that keeps getting messages ----------------
    Message n is fixed by n alone, so the group needs only a counter in the save. */
 ML.chat = function (k) { var g = ML.S.group; g.n = Math.min(99999, g.n + k); };
-ML.unread = function () { return ML.S.group.n - ML.S.group.read; };
+ML.unread = function () { return ML.S.gend === "mute" ? 0 : ML.S.group.n - ML.S.group.read; };   /* muted in the ending: still there, just quiet */
 ML.KIN = [["妈", "Mum"], ["爸", "Dad"], ["二姨", "Auntie Er"], ["大姑", "Auntie Da"], ["表弟", "Cousin"], ["老婆", "Wife"]];
 var CHAT = {
   text: [[0, "降温了，秋裤穿上。", "Cold snap. Long johns on."], [0, "周末回来吃饭吗？", "Home for dinner at the weekend?"],

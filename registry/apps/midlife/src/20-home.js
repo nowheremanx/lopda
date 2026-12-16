@@ -263,10 +263,10 @@
       nt += dt;
       if (nt > 0.5 && game.ok()) {
         sfx("tap");
-        var rise = ML.canRise(), from = ML.S.tier;
+        var rise = ML.canRise(), from = ML.S.tier, end = !rise && ML.S.tier === 4 && ML.missing() === 0 && !ML.S.ended;
         if (rise) ML.S.tier += 1;
         ML.nextDay();
-        if (rise) game.go("rise", { from: from }); else game.go("morning");
+        if (rise) game.go("rise", { from: from }); else if (end) game.go("ending"); else game.go("morning");
       }
     },
     draw: function (g) {
