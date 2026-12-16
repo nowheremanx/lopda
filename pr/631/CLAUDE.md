@@ -20,7 +20,7 @@ and origin lines;
 `tape4-import.md`, MIDI import into Tape4, after 1.0;
 `tape4-music.md`, Tape4 songs in apps through `PAD.music.play(tape)`, album files and a built-in player, after 1.0;
 `floor-market.md`, 地板夜市 / Night Market: the bigger market, its forum people and the shared people engine `registry/apps/night-market/src/60-people.js`;
-`midlife.md`, 中年修炼手册 / MidLife, a draft store game of middle-aged hobbies in five tiers, built in seven slices, decisions.md section 110).
+`midlife.md`, 中年修炼手册 / MidLife, a draft store game of middle-aged hobbies in five tiers, built in seven slices, decisions.md section 111).
 
 ## Layout
 
