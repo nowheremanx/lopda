@@ -380,7 +380,7 @@
         ".00000000000000.",
         "................"
       ],
-      "version": "0.16.5",
+      "version": "0.16.6",
       "released": "2026-12-13",
       "updated": "2026-12-16",
       "description": "逛夜市：套圈、打气球、捞金鱼、弹珠台、推币机、抓娃娃、转糖画、遥控车船，小吃、宠物、算命，绕圈小火车、戏台、后院合影。一晚 20 币，周末放烟花，票换奖品。",
@@ -623,8 +623,8 @@
         }
       ],
       "path": "apps/night-market/index.html",
-      "sha256": "3527c5d1c4a8661ca37848ad9245af26544616d854c85bde12ed387e62b0be31",
-      "bytes": 389610
+      "sha256": "926b8e4c8f8fdccef94aeeb3d455c6b9df3df1365c0a7f0fee09f68652ad2e63",
+      "bytes": 391436
     },
     {
       "spec": "lopda/1",
@@ -1566,7 +1566,7 @@
       "glyph": "茶",
       "category": "game",
       "buttons": true,
-      "version": "0.7.0",
+      "version": "0.7.1",
       "released": "2026-12-16",
       "updated": "2026-12-16",
       "description": "人到中年，一天三个空档：钓鱼喝茶盘串，白酒高尔夫，马拉松断舍离，最后修到什么都不做。还有家庭群。草稿版。",
@@ -1759,8 +1759,8 @@
         }
       ],
       "path": "apps/midlife/index.html",
-      "sha256": "9271a5a1cf361ad6c7a38362624ed2422f13da3d9dac122e0260e95614b1b5a2",
-      "bytes": 308443
+      "sha256": "72dc37bcd502bb447b335c6171dfec9ec5b82e118aa4233a40972392be160ac7",
+      "bytes": 308496
     }
   ]
 }

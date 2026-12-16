@@ -123,7 +123,7 @@ ML.missing = function () { return ML.inTier(ML.S.tier).filter(function (h) { ret
 
 /* ---------------- the day: three slots, the almanac, the weather ---------------- */
 ML.SLOTS = [["上午", "AM"], ["下午", "PM"], ["晚上", "Eve"]];
-ML.slotName = function (k) { return t(ML.SLOTS[k][0], ML.SLOTS[k][1]); };
+ML.slotName = function (k) { var s = ML.SLOTS[Math.max(0, Math.min(ML.SLOTS.length - 1, k | 0))]; return t(s[0], s[1]); };
 /* 黄历: each day one hobby you can play is 宜 (its 心得 doubles today) and one small thing is 忌, just for the line */
 ML.AVOID = [["熬夜", "staying up"], ["抬杠", "arguing"], ["吃宵夜", "late snacks"], ["看手机到半夜", "phone till 2 am"],
   ["空腹喝茶", "tea on an empty stomach"], ["久坐", "sitting all day"], ["生闷气", "sulking"], ["吹空调睡觉", "sleeping in the AC"]];
