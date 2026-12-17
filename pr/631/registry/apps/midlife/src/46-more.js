@@ -98,26 +98,8 @@
     out: [[["切得大小不一，下锅还挺香。", "Uneven cuts, still smells good."]], [["切得整整齐齐。", "Neat cuts."]],
       [["刀工出来了。老婆说今晚你做饭。", "Knife skills. Your wife says you're cooking tonight."]]] });
 
-  ML.light("dishes", { kind: "catch", time: 18, goal: [6, 10, 14], floor: DARK, every: 1.1,
-    tip: ["碗架上的碗在往下滑。", "The bowls on the rack are sliding off."], what: ["碗", "the bowls"],
-    art: function (g) { room(g, MID, 130); g.rect(0, HUD + 2, 160, 6, INK); for (var x = 4; x < 160; x += 8) g.rect(x, HUD + 8, 1, 6, INK); },
-    item: function (g, it) { if (it.k === 2) { g.rect(it.x - 4, it.y - 4, 8, 8, PAPER); g.frame(it.x - 4, it.y - 4, 8, 8, INK); } else ML.disc(g, it.x, it.y, 6, it.k ? 4 : 2, PAPER), ML.ellipse(g, it.x, it.y, 6, it.k ? 4 : 2, INK); },
-    me: function (g, R) { g.rect(R.x - 12, 116, 24, 6, MID); g.frame(R.x - 12, 116, 24, 6, INK); g.rect(R.x - 15, 114, 4, 10, PAPER); g.rect(R.x + 11, 114, 4, 10, PAPER); },
-    out: [[["摔了两个碗。碎碎平安。", "Two bowls broke. Bits and pieces, peace be."]], [["接住了大半，地上湿了。", "Most caught. The floor is wet."]],
-      [["一个没摔。老婆夸了一句。", "None broken. A word of praise from your wife."]]] });
 
   /* ---------------- 进阶 ---------------- */
-  ML.light("moto", { kind: "catch", dodge: true, lanes: true, time: 20, fall: 70, every: 0.85, move: 130, floor: INK,
-    tip: ["周末骑摩托出去转一圈。", "A weekend ride."],
-    how: ["左右换道，躲开车和坑。", "Left and right: dodge cars and potholes."],
-    art: function (g, R) {
-      g.clear(DARK); g.rect(8, HUD, 144, 130, MID);
-      for (var y = HUD + (Math.floor(R.t * 80) % 20); y < 144; y += 20) { g.rect(55, y, 2, 10, PAPER); g.rect(103, y, 2, 10, PAPER); }
-    },
-    item: function (g, it) { if (it.k) { g.rect(it.x - 8, it.y - 12, 16, 22, INK); g.rect(it.x - 6, it.y - 8, 12, 5, DARK); } else ML.disc(g, it.x, it.y, 8, 4, INK); },
-    me: function (g, R) { g.rect(R.x - 2, 104, 4, 20, INK); g.rect(R.x - 5, 108, 10, 8, DARK); g.circle(R.x, 104, 4, INK, true); },
-    out: [[["蹭了一下。回家没敢说。", "A scrape. You don't mention it at home."]], [["骑了一圈，风很大。", "A loop. Windy."]],
-      [["骑到郊外，又骑回来。在车库擦了半天车。", "Out of town and back. Polishing it in the garage."]]] });
 
   ML.light("camp", { kind: "bar", n: 4, zone: 0.18, floor: DARK,
     tip: ["露营。先钉地钉。", "Camping: pegs first."],
@@ -161,50 +143,7 @@
     out: [[["有点苦，加了两包糖。", "Bitter. Two sugars."]], [["还行，有点果酸。", "Not bad. A little fruity."]],
       [["拉出一个心。拍了照，没舍得喝。", "A heart on top. Photographed, not drunk."]]] });
 
-  ML.light("cocktail", { kind: "fill", n: 3, band: [0.22, 0.34], move: true, rate: 0.5, floor: INK,
-    tip: ["调一杯三层的，不能混。", "A three-layer drink. No mixing."],
-    good: [["分开了", "Clean layer"]], bad: [["混了", "Mixed"]],
-    art: function (g, R) {
-      g.clear(INK); g.rect(0, 100, 160, 44, DARK);
-      g.rect(50, 40, 40, 60, DARK); g.frame(49, 39, 42, 62, MID);
-      var y = 100;
-      (R.marks || []).forEach(function (m, i) { g.rect(50, y - 18, 40, 18, m ? [PAPER, MID, PAPER][i] : MID); if (!m) g.dither(50, y - 18, 40, 18, DARK, 2); y -= 18; });
-      if (R.wait <= 0) g.rect(50, Math.round(y - R.v * 18), 40, Math.round(R.v * 18), MID);
-    },
-    out: [[["混成一杯浑的。照样喝。", "All mixed: murky. You drink it anyway."]], [["两层分开了，第三层混了。", "Two layers held, the third mixed."]],
-      [["三层分明。可惜没人看。", "Three clean layers. Nobody saw."]]] });
 
-  ML.light("earbuds", { kind: "pick", floor: DARK,
-    tip: ["网上看到 9.9 包邮的耳机。", "Earbuds online: 9.90, free post."],
-    qs: [
-      [["三副耳机，哪个音质好？", "Three pairs. Which sounds best?"], [["9.9 包邮", "9.90, free post"], ["19.9 Pro", "19.90 Pro"], ["99 旗舰", "99 flagship"]], -1, ["拆开一看，三副是一样的。", "Unboxed: all three are the same."]],
-      [["评论说：低音很足。", "A review: deep bass."], [["信", "Believe it"], ["不信", "Don't"], ["再买一副", "Buy another"]], 2, ["又买了一副。抽屉里第六副。", "Another pair. The sixth in the drawer."]],
-      [["左耳没声了。", "The left one went quiet."], [["修", "Fix it"], ["扔了", "Bin it"], ["只用右耳", "Right ear only"]], 2, ["右耳也挺好。", "The right ear is fine."]],
-      [["戴上听什么？", "What to listen to?"], [["老歌", "Old songs"], ["相声", "Comedy"], ["什么都不放", "Nothing"]], -1, ["戴着就清净了，放什么都行。", "On, it's quiet. Anything will do."]],
-      [["家里人问：多少钱买的？", "Family: how much were they?"], [["九块九", "Nine-ninety"], ["几百", "A few hundred"], ["别问", "Don't ask"]], 0, ["九块九。大家都要了链接。", "Nine-ninety. Everyone wants the link."]]],
-    art: function (g) {
-      room(g, MID, 100);
-      g.rect(46, 50, 68, 36, PAPER); g.frame(46, 50, 68, 36, INK);
-      [62, 80, 98].forEach(function (x) { g.circle(x, 64, 5, INK, true); g.circle(x, 64, 2, MID, true); g.rect(x - 1, 68, 2, 10, INK); });
-    },
-    out: [[["音质一般，毕竟九块九。", "So-so. They were cheap."]], [["听着还行。抽屉又多一副。", "Fine. One more in the drawer."]],
-      [["九块九的，听出了九百九的感觉。", "Cheap ones that sound dear. To you."]]] });
 
-  ML.light("charger", { kind: "pick", floor: DARK,
-    tip: ["抽屉里一堆充电头和线。", "A drawer of chargers and cables."],
-    qs: [
-      [["笔记本该插哪个？", "Which one for the laptop?"], [["5W 小方块", "5 W cube"], ["20W", "20 W"], ["65W", "65 W"]], 2, ["65W，充上了。", "65 W. Charging."]],
-      [["手表该插哪个？", "Which one for the watch?"], [["65W", "65 W"], ["它自己那根", "Its own puck"], ["随便哪个", "Any"]], 1, ["手表只认自己那根线。", "The watch takes only its own puck."]],
-      [["抽屉里有几个充电头？", "How many chargers in the drawer?"], [["三个", "Three"], ["七个", "Seven"], ["数不清", "Too many"]], 2, ["数不清。有一个不知道是谁的。", "Too many. One is nobody's you know."]],
-      [["这根线是哪个口？", "Which plug is this cable?"], [["Type-C", "USB-C"], ["Micro", "Micro-USB"], ["不知道，插插看", "Dunno, try"]], 2, ["插了三次才插对。", "Third try, it goes in."]],
-      [["新手机不送充电头了。", "The new phone has no charger."], [["买个新的", "Buy one"], ["用抽屉里的", "Use one from the drawer"], ["问表弟借", "Borrow your cousin's"]], 1, ["抽屉里有，还有富余。", "The drawer has plenty."]],
-      [["出门带哪个？", "Which for a trip?"], [["每样一个", "One of each"], ["一个氮化镓", "One GaN brick"], ["不带", "None"]], 1, ["一个氮化镓，全都能充。", "One GaN brick charges the lot."]]],
-    art: function (g) {
-      room(g, MID, 100);
-      g.rect(20, 56, 120, 34, DARK); g.frame(20, 56, 120, 34, INK);
-      for (var i = 0; i < 7; i++) { var x = 28 + i * 15; g.rect(x, 64 + (i % 2) * 8, 10, 10, i % 3 ? PAPER : MID); g.frame(x, 64 + (i % 2) * 8, 10, 10, INK); g.line(x + 5, 74 + (i % 2) * 8, x + 8, 86, INK); }
-    },
-    out: [[["插错了一个，手机一晚上没充上。", "Wrong plug: the phone never charged overnight."]], [["大多插对了。", "Mostly right."]],
-      [["每样都配上了，抽屉也理了。", "All matched, and the drawer tidied."]]] });
 
 })();

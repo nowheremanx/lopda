@@ -50,18 +50,6 @@
     out: [[["你先动了。它赢了。", "You moved first. It won."]], [["它没动，你也没动。", "It didn't move. Nor did you."]],
       [["它眨了一下眼。你们算认识了。", "It blinked once. You've met."]]] });
 
-  ML.light("bugs", { kind: "catch", time: 18, goal: [5, 9, 13], every: 1, bad: 0.3, fall: 32, floor: DARK,
-    tip: ["带个网兜去河边抓蝴蝶。", "To the river with a net, for butterflies."], what: ["蝴蝶，躲开蜜蜂", "butterflies, not bees"],
-    bad2: [["被叮了", "Stung"]],
-    art: function (g) { sky(g, 124); for (var i = 0; i < 8; i++) g.rect(6 + i * 20, 118 - (i % 3) * 4, 2, 10, INK); },
-    item: function (g, it, R) {
-      var x = Math.round(it.x + Math.sin(R.t * 3 + it.k) * 5), y = Math.round(it.y), f = Math.floor(R.t * 6) % 2;
-      if (it.bad) { g.rect(x - 3, y - 2, 6, 4, MID); g.rect(x - 1, y - 2, 1, 4, INK); g.rect(x + 1, y - 2, 1, 4, INK); g.rect(x - 2, y - 5, 4, 2, PAPER); }
-      else { g.rect(x - 4, y - (f ? 3 : 1), 3, f ? 4 : 2, PAPER); g.rect(x + 1, y - (f ? 3 : 1), 3, f ? 4 : 2, PAPER); g.rect(x, y - 2, 1, 4, INK); }
-    },
-    me: function (g, R) { var x = Math.round(R.x); g.circle(x, 112, 8, PAPER); g.line(x, 120, x + 10, 140, INK); },
-    out: [[["抓到一只，看了看，放了。", "One caught, looked at, let go."]], [["抓了一盒，回家做了标本。", "A box of them. Pinned at home."]],
-      [["抓了一大兜，都放生了。", "A netful. All let go."]]] });
 
   ML.light("sun", { kind: "still", time: 16, floor: DARK,
     tip: ["冬天下午，在墙根晒太阳。", "A winter afternoon, sunning by the wall."],
@@ -118,17 +106,4 @@
     out: [[["一看，它就定了。", "You looked; it settled."]], [["既在这里，又不在这里。", "Here and not here."]],
       [["你没观测，它也就一直在。看懂了吗？没有。", "You never looked, so it stayed. Understood? No."]]] });
 
-  ML.light("oldphone", { kind: "still", hold: true, time: 14, floor: INK,
-    tip: ["抽屉里翻出一台旧手机。", "An old phone from the drawer."],
-    how: ["按住 A 摸着它，别松手。", "Hold A to hold it. Don't let go."],
-    art: function (g, R) {
-      g.clear(INK); g.rect(0, 100, 160, 44, DARK);
-      g.rect(62, 34, 36, 64, DARK); g.frame(61, 33, 38, 66, MID); g.rect(66, 40, 28, 40, R.t > 2 ? MID : INK);
-      if (R.t > 2) { g.text(t("相册", "Photos"), 80, 50, { align: "center", color: INK }); g.rect(70, 64, 9, 9, PAPER); g.rect(81, 64, 9, 9, DARK); }
-      for (var i = 0; i < 9; i++) g.rect(68 + (i % 3) * 9, 84 + Math.floor(i / 3) * 4, 6, 2, MID);
-      if (R.t > 1) { g.rect(98, 50, 2, 30, MID); }
-      stillBar(g, R);
-    },
-    out: [[["放回抽屉了。", "Back in the drawer."]], [["还能开机。翻了翻以前的照片。", "It still turns on. Old photos."]],
-      [["电池鼓了，还是舍不得扔。", "The battery's swollen. You still can't throw it away."]]] });
 })();

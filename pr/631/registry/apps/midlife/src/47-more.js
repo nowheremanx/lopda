@@ -21,42 +21,7 @@
     out: [[["听了一晚上，好像都一样。", "All evening, and it all sounds the same."]], [["听出了一点点不同，也可能是心理作用。", "A slight difference. Or in your head."]],
       [["你说听得出来，就听得出来。", "If you say you can hear it, you can."]]] });
 
-  var FILES = [["电影", "Films"], ["剧", "Shows"], ["照片", "Photos"], ["教程", "Tutorials"]];
-  ML.light("nas", { kind: "catch", time: 18, goal: [6, 10, 14], floor: INK, every: 0.9, bad: 0.2,
-    tip: ["NAS 在下载，硬盘快满了。", "The NAS is downloading. The disk is nearly full."], what: ["文件", "the files"],
-    bad2: [["重复的", "A duplicate"]],
-    art: function (g, R) {
-      g.clear(INK); g.rect(0, 128, 160, 16, DARK);
-      var full = Math.min(1, R.score / 14);
-      g.rect(150, 30, 6, 90, DARK); g.rect(150, Math.round(120 - full * 90), 6, Math.round(full * 90), full > 0.85 ? PAPER : MID);
-    },
-    item: function (g, it) {
-      g.rect(it.x - 6, it.y - 7, 12, 14, it.bad ? DARK : PAPER); g.frame(it.x - 6, it.y - 7, 12, 14, it.bad ? MID : INK);
-      g.rect(it.x - 3, it.y - 3, 6, 1, it.bad ? MID : DARK); g.rect(it.x - 3, it.y, 6, 1, it.bad ? MID : DARK);
-    },
-    me: function (g, R) { g.rect(R.x - 12, 112, 24, 16, DARK); g.frame(R.x - 12, 112, 24, 16, MID); for (var i = 0; i < 4; i++) g.rect(R.x - 9 + i * 5, 116, 3, 8, INK); g.pixel(R.x + 9, 125, PAPER); },
-    lines: function (R, r) {
-      return [t("存了 {n} 个{w}。", "{n} {w} saved.", { n: R.score, w: L(ML.one(FILES)) }),
-        L([["存了不少，一个没看。", "Plenty saved, none watched."], ["8T 满了，再买一块硬盘。", "8 TB full. Another disk."], ["整整齐齐，从来没看过。", "All in order, never once watched."]][r - 1])];
-    } });
 
-  ML.light("router", { kind: "pick", floor: INK,
-    tip: ["给家里装个软路由。", "A soft router for home."],
-    qs: [
-      [["插件装几个？", "How many plugins?"], [["全装上", "All of them"], ["装两个", "Two"], ["一个不装", "None"]], 1, ["两个。网还通着。", "Two. The internet still works."]],
-      [["老婆说：网又断了。", "Your wife: the internet's down again."], [["重启", "Reboot"], ["换回原来的", "Put the old one back"], ["研究一晚上", "Study it all night"]], 0, ["重启。好了。别问为什么。", "Reboot. Fixed. Don't ask why."]],
-      [["固件更新了。", "New firmware is out."], [["马上刷", "Flash it now"], ["周末再说", "Weekend"], ["不动", "Leave it"]], 2, ["能用就不动。", "It works: leave it."]],
-      [["机器放哪？", "Where does the box go?"], [["电视柜里", "In the TV cabinet"], ["书桌上", "On the desk"], ["老婆看不见的地方", "Out of your wife's sight"]], 2, ["放在看不见的地方，指示灯也贴住了。", "Out of sight, its lights taped over."]],
-      [["表弟问：这个有啥用？", "Your cousin: what's it for?"], [["网快一点", "Faster internet"], ["说不清", "Hard to say"], ["好玩", "For fun"]], 2, ["说实话，好玩。", "Honestly: for fun."]],
-      [["测个速。", "A speed test."], [["比以前快", "Faster than before"], ["一样", "Same"], ["不测了", "Skip it"]], 1, ["一样。但是你知道它为什么一样了。", "Same. But now you know why."]]],
-    art: function (g) {
-      room(g, DARK, 108);
-      g.rect(46, 78, 68, 20, INK); g.frame(46, 78, 68, 20, MID);
-      for (var i = 0; i < 6; i++) g.rect(52 + i * 9, 84, 5, 4, i % 2 ? PAPER : MID);
-      g.line(60, 98, 50, 108, MID); g.line(80, 98, 82, 108, MID); g.line(100, 98, 112, 108, MID);
-    },
-    out: [[["网断了一晚上。老婆用手机流量追完了剧。", "Down all evening. Your wife used her phone data."]], [["网还通着，多了几个用不上的插件。", "Still online, with a few plugins you won't use."]],
-      [["稳稳的，家里没人知道它在。", "Rock steady. Nobody at home knows it's there."]]] });
 
   ML.light("wire", { kind: "bar", n: 4, zone: 0.16, floor: DARK,
     tip: ["自己换个插座。先拉闸。", "Changing a socket yourself. Breaker first."],
