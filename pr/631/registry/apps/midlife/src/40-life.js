@@ -22,12 +22,17 @@
   /* each item's rows, measured once per draw */
   function rows(g, m) {
     if (m.mine) return { h: 15, lines: [t(ML.REPLIES[m.k][0], ML.REPLIES[m.k][1])] };
+    var r = body(g, m); r.h += NAME; return r;
+  }
+  /* as in any group chat, the sender's full name sits over the bubble: "大" alone could be anyone */
+  var NAME = 11;
+  function body(g, m) {
     var who = ML.KIN[m.who];
     if (m.kind === "pic") return { h: 34, lines: [t(m.zh, m.en)] };
     if (m.kind === "voice") return { h: 15, lines: [t("[语音] {s} 秒", "[voice] {s} s", { s: m.sec })] };
     if (m.kind === "env") return { h: 26, lines: [t(m.zh, m.en)] };
     var text = m.kind === "buy" ? t("[接龙] ", "[sign-up] ") + t(m.zh, m.en) : t(m.zh, m.en);
-    var ls = g.wrap(text, WRAP - (m.kind === "article" ? 0 : 0));
+    var ls = g.wrap(text, WRAP);
     if (m.kind === "article") ls.push(t("[文章] 来自{w}", "[article] from {w}", { w: t(who[0], who[1]) }));
     return { h: ls.length * 12 + 4, lines: ls };
   }
@@ -40,16 +45,18 @@
       g.text(r.lines[0], 142 - w / 2, y + 1, { align: "center", color: INK });
       return;
     }
-    var who = ML.KIN[m.who], name = t(who[0], who[1]);
-    avatar(g, 2, y, name.charAt(0));
+    var who = ML.KIN[m.who];
+    avatar(g, 2, y, t(who[2], who[3]));
+    g.text(t(who[0], who[1]), 18, y - 1, { color: INK });
+    y += NAME;
     var x = 18;
     if (m.kind === "pic") {
       /* a morning picture: a big flower and its words */
-      g.rect(x, y, 56, 32, PAPER); g.frame(x, y, 56, 32, INK);
+      g.rect(x, y, 66, 32, PAPER); g.frame(x, y, 66, 32, INK);
       for (var p = 0; p < 6; p++) { var a = p / 6 * Math.PI * 2; ML.disc(g, x + 14 + Math.cos(a) * 6, y + 13 + Math.sin(a) * 6, 4, 4, MID); }
       g.circle(x + 14, y + 13, 3, DARK, true);
       g.rect(x + 13, y + 20, 1, 10, DARK);
-      g.text(r.lines[0], x + 40, y + 10, { align: "center", color: INK });
+      g.text(r.lines[0], x + 45, y + 10, { align: "center", color: INK });
       return;
     }
     if (m.kind === "env") {
@@ -63,7 +70,7 @@
     var bw = 0;
     r.lines.forEach(function (l) { bw = Math.max(bw, g.measure(l)); });
     bw += 8;
-    g.rect(x, y, bw, r.h - 2, PAPER); g.frame(x, y, bw, r.h - 2, INK);
+    g.rect(x, y, bw, r.h - 2 - NAME, PAPER); g.frame(x, y, bw, r.h - 2 - NAME, INK);
     r.lines.forEach(function (l, i) {
       var last = m.kind === "article" && i === r.lines.length - 1;
       g.text(l, x + 4, y + 1 + i * 12, { color: last ? DARK : INK });
@@ -216,12 +223,12 @@
         if (r.rows) { g.rect(26, y + 1, 108, 1, MID); y += 6; }
         g.wrap(t(r.say[0], r.say[1]), 104).forEach(function (l) { g.text(l, 80, y, { align: "center", color: INK }); y += 13; });
       } else {
-        var names = ML.inTier(to).map(ML.name).join(t("、", ", "));
+        var all = ML.inTier(to), names = all.slice(0, 4).map(ML.name).join(t("、", ", "));
         g.text(t("你升到了", "You are now"), 80, 22, { align: "center", color: MID });
         g.text(t(ML.TIERS[to][0], ML.TIERS[to][1]), 80, 38, { align: "center", color: PAPER });
         ML.drawStars(g, 71, 56, 3, true);
         var yy = 70;
-        g.wrap(t("新的爱好：{l}", "New hobbies: {l}", { l: names }), 132).forEach(function (l) { g.text(l, 80, yy, { align: "center", color: PAPER }); yy += 13; });
+        g.wrap(t("{n} 个新爱好：{l}……挑 {k} 个修出一颗星，就能再往上。", "{n} new hobbies: {l}... Star any {k} of them to rise again.", { n: all.length, l: names, k: ML.NEED }), 132).forEach(function (l) { g.text(l, 80, yy, { align: "center", color: PAPER }); yy += 13; });
         ML.fxDraw(g);
       }
       if (RS.t > 0.6 && Math.floor(RS.t * 2) % 2 === 0) g.text(t("A 继续", "A: next"), 80, 130, { align: "center", color: MID });

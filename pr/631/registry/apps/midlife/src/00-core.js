@@ -53,6 +53,18 @@ ML.HOBBIES = [
     titles: [["养生入门", "Health newbie"], ["杯不离手", "Never without it"], ["枸杞宗师", "Goji master"]] },
   { id: "quit", tier: 0, zh: "戒烟", en: "Quitting", scene: "quit",
     titles: [["戒烟第一次", "First quit"], ["戒烟专业户", "Serial quitter"], ["真戒了", "Really quit"]] },
+  { id: "video", tier: 0, zh: "短视频", en: "Short videos", scene: "video",
+    titles: [["刷了一会儿", "Just a few"], ["停不下来", "Can't stop"], ["凌晨两点", "2 a.m."]] },
+  { id: "gacha", tier: 0, zh: "手游", en: "Mobile game", scene: "gacha",
+    titles: [["每日签到", "Daily login"], ["十连抽", "Ten-pull"], ["保底了", "Pity pull"]] },
+  { id: "novel", tier: 0, zh: "小说", en: "Web novels", scene: "novel",
+    titles: [["看了一章", "One chapter"], ["追更中", "Keeping up"], ["全订阅", "Every chapter"]] },
+  { id: "veg", tier: 0, zh: "买菜", en: "Groceries", scene: "veg",
+    titles: [["会挑菜", "Picks well"], ["菜市场熟客", "Market regular"], ["抹零专家", "Rounds it down"]] },
+  { id: "cook", tier: 0, zh: "做饭", en: "Cooking", scene: "cook",
+    titles: [["会炒蛋", "Scrambles eggs"], ["家常菜", "Home cook"], ["掌勺", "Head chef"]] },
+  { id: "dishes", tier: 0, zh: "洗碗", en: "Dishes", scene: "dishes",
+    titles: [["洗了一次", "Washed once"], ["主动洗碗", "Volunteers"], ["洗碗机都不用", "No machine needed"]] },
   /* 进阶 */
   { id: "baijiu", tier: 1, zh: "白酒", en: "Baijiu", scene: "baijiu",
     titles: [["能喝两口", "A sip or two"], ["酒桌常客", "Table regular"], ["品酒师", "Taster"]] },
@@ -64,6 +76,20 @@ ML.HOBBIES = [
     titles: [["拍鸟的", "Birder"], ["长枪短炮", "Big lens"], ["摄影大爷", "Photo uncle"]] },
   { id: "drive", tier: 1, zh: "自驾游", en: "Road trip", scene: "drive",
     titles: [["上高速了", "On the highway"], ["老司机", "Old driver"], ["说走就走", "Just go"]] },
+  { id: "moto", tier: 1, zh: "摩托", en: "Motorbike", scene: "moto",
+    titles: [["买了头盔", "Got a helmet"], ["周末骑士", "Weekend rider"], ["家里还不知道", "Family doesn't know"]] },
+  { id: "camp", tier: 1, zh: "露营", en: "Camping", scene: "camp",
+    titles: [["停车场露营", "Car-park camper"], ["精致露营", "Glamper"], ["天幕大师", "Tarp master"]] },
+  { id: "stock", tier: 1, zh: "投资", en: "Investing", scene: "stock",
+    titles: [["开户了", "Opened an account"], ["价值投资", "Value investor"], ["长期持有", "Holding long"]] },
+  { id: "coffee", tier: 1, zh: "咖啡", en: "Coffee", scene: "coffee",
+    titles: [["速溶", "Instant"], ["手冲", "Pour-over"], ["咖啡豆鄙视链", "Bean snob"]] },
+  { id: "cocktail", tier: 1, zh: "调酒", en: "Cocktails", scene: "cocktail",
+    titles: [["会兑雪碧", "Adds lemonade"], ["家庭酒吧", "Home bar"], ["三层不混", "Three clean layers"]] },
+  { id: "earbuds", tier: 1, zh: "9.9 包邮耳机", en: "Bargain earbuds", scene: "earbuds",
+    titles: [["下单了", "Ordered"], ["抽屉里五副", "Five in a drawer"], ["音质还行", "Sounds fine"]] },
+  { id: "charger", tier: 1, zh: "充电头", en: "Chargers", scene: "charger",
+    titles: [["有个快充", "One fast charger"], ["一抽屉", "A drawerful"], ["氮化镓", "GaN brick"]] },
   /* 熟练 */
   { id: "lure", tier: 2, zh: "路亚", en: "Lure", scene: "lure",
     titles: [["装备党", "Gear first"], ["路亚佬", "Lure man"], ["爆护王", "Full bucket"]] },
@@ -75,6 +101,22 @@ ML.HOBBIES = [
     titles: [["听过一节", "Heard one"], ["认知升级", "Mind upgraded"], ["醍醐灌顶", "Enlightened"]] },
   { id: "review", tier: 2, zh: "复盘", en: "Hindsight", scene: "review",
     titles: [["会看 K 线", "Reads charts"], ["复盘达人", "Hindsight pro"], ["事后诸葛", "Always right later"]] },
+  { id: "hifi", tier: 2, zh: "音响", en: "Hi-fi", scene: "hifi",
+    titles: [["听得出", "Can hear it"], ["换了线", "New cables"], ["金耳朵", "Golden ears"]] },
+  { id: "nas", tier: 2, zh: "NAS", en: "NAS", scene: "nas",
+    titles: [["买了硬盘", "Bought disks"], ["8T 满了", "8 TB full"], ["从来没看", "Never watched"]] },
+  { id: "router", tier: 2, zh: "软路由", en: "Soft router", scene: "router",
+    titles: [["刷了固件", "Flashed it"], ["插件全装", "Every plugin"], ["网又断了", "Down again"]] },
+  { id: "wire", tier: 2, zh: "电工", en: "Wiring", scene: "wire",
+    titles: [["会换灯泡", "Changes bulbs"], ["自己换插座", "Does sockets"], ["持证电工", "Licensed"]] },
+  { id: "wood", tier: 2, zh: "木工", en: "Woodwork", scene: "wood",
+    titles: [["做了小板凳", "Made a stool"], ["榫卯", "Joinery"], ["一屋子锯末", "Sawdust everywhere"]] },
+  { id: "fix", tier: 2, zh: "维修", en: "Repairs", scene: "fix",
+    titles: [["拧了颗螺丝", "Turned a screw"], ["家电医生", "Appliance doctor"], ["多出两颗螺丝", "Two screws spare"]] },
+  { id: "reno", tier: 2, zh: "装修", en: "Renovation", scene: "reno",
+    titles: [["看了样板间", "Saw the show flat"], ["自己监工", "Site boss"], ["听老婆的", "Wife decides"]] },
+  { id: "plane", tier: 2, zh: "航模", en: "Model planes", scene: "plane",
+    titles: [["飞起来了", "It flew"], ["遥控高手", "Ace pilot"], ["炸机三次", "Three crashes"]] },
   /* 高手 */
   { id: "gym", tier: 3, zh: "健身", en: "Gym", scene: "gym",
     titles: [["办了卡", "Got a card"], ["练过的", "Been training"], ["腱子肉", "Built"]] },
@@ -86,6 +128,22 @@ ML.HOBBIES = [
     titles: [["插班生", "New student"], ["同学会长", "Class rep"], ["闭环了", "Closed the loop"]] },
   { id: "declutter", tier: 3, zh: "断舍离", en: "Declutter", scene: "declutter",
     titles: [["扔了一件", "Threw one out"], ["轻装", "Travelling light"], ["空了", "Empty"]] },
+  { id: "forum", tier: 3, zh: "军事", en: "Military forum", scene: "forum",
+    titles: [["评论区", "Comment section"], ["云指挥", "Armchair general"], ["战略大师", "Grand strategist"]] },
+  { id: "code", tier: 3, zh: "学编程", en: "Coding", scene: "code",
+    titles: [["Hello world", "Hello world"], ["能跑就行", "If it runs"], ["别动它", "Don't touch it"]] },
+  { id: "lang", tier: 3, zh: "学外语", en: "Languages", scene: "lang",
+    titles: [["打卡第一天", "Day one"], ["打卡百天", "Day 100"], ["会说你好", "Can say hello"]] },
+  { id: "instr", tier: 3, zh: "学乐器", en: "Instrument", scene: "instr",
+    titles: [["买了琴", "Bought one"], ["会小星星", "Twinkle twinkle"], ["弹给自己听", "Plays for himself"]] },
+  { id: "brush", tier: 3, zh: "练书法", en: "Calligraphy", scene: "brush",
+    titles: [["横平竖直", "Level and straight"], ["写个福", "Writes a 'fu'"], ["自成一体", "His own style"]] },
+  { id: "draw", tier: 3, zh: "学绘画", en: "Drawing", scene: "draw",
+    titles: [["画鸡蛋", "Draws eggs"], ["速写本", "Sketchbook"], ["画得像", "Looks like it"]] },
+  { id: "dance", tier: 3, zh: "广场舞", en: "Square dance", scene: "dance",
+    titles: [["站后排", "Back row"], ["领舞", "Leads"], ["音响最大", "Loudest speaker"]] },
+  { id: "taichi", tier: 3, zh: "打太极", en: "Tai chi", scene: "taichi",
+    titles: [["起势", "Opening move"], ["云手", "Cloud hands"], ["收势", "Closing move"]] },
   /* 神级: winning by not doing */
   { id: "silence", tier: 4, zh: "沉默", en: "Silence", scene: "silence",
     titles: [["没说话", "Said nothing"], ["不吭声", "Quiet one"], ["大音希声", "Great sound, no sound"]] },
@@ -98,7 +156,25 @@ ML.HOBBIES = [
   { id: "tea2", tier: 4, zh: "喝茶", en: "Tea", scene: "tea2",
     titles: [["还是茶", "Still tea"], ["看山是山", "A hill is a hill"], ["一杯就好", "One cup will do"]] },
   { id: "shrug", tier: 4, zh: "不解释", en: "No reason", scene: "shrug",
-    titles: [["……", "..."], ["……！", "...!"], ["……。", "...."]] }
+    titles: [["……", "..."], ["……！", "...!"], ["……。", "...."]] },
+  { id: "aquarium", tier: 4, zh: "养鱼", en: "Fish tank", scene: "aquarium",
+    titles: [["一缸水", "A tank of water"], ["鱼还活着", "Fish alive"], ["水比鱼贵", "Water costs more"]] },
+  { id: "bird", tier: 4, zh: "养鸟", en: "Songbird", scene: "bird",
+    titles: [["早上遛鸟", "Morning walk"], ["叫得好", "Sings well"], ["鸟比人懂事", "Wiser than people"]] },
+  { id: "gecko", tier: 4, zh: "爬宠", en: "Reptile", scene: "gecko",
+    titles: [["它没动", "It didn't move"], ["它眨眼了", "It blinked"], ["一起不动", "Still together"]] },
+  { id: "bugs", tier: 4, zh: "昆虫", en: "Insects", scene: "bugs",
+    titles: [["抓到一只", "Caught one"], ["标本盒", "Specimen box"], ["放生了", "Let them go"]] },
+  { id: "sun", tier: 4, zh: "晒太阳", en: "Sunbathing", scene: "sun",
+    titles: [["晒了一会", "A little sun"], ["背也晒了", "Back too"], ["跟着太阳挪", "Follows the sun"]] },
+  { id: "philo", tier: 4, zh: "哲学", en: "Philosophy", scene: "philo",
+    titles: [["想了想", "Thought a bit"], ["为什么", "Why"], ["想通了", "Got it"]] },
+  { id: "zen", tier: 4, zh: "冥想", en: "Meditation", scene: "zen",
+    titles: [["坐住了", "Sat still"], ["一呼一吸", "In, out"], ["空", "Empty"]] },
+  { id: "quantum", tier: 4, zh: "量子纠缠", en: "Quantum", scene: "quantum",
+    titles: [["没看懂", "Lost"], ["既在又不在", "Here and not"], ["不观测", "Don't look"]] },
+  { id: "oldphone", tier: 4, zh: "抚摸旧手机", en: "Old phone", scene: "oldphone",
+    titles: [["还能开机", "Still turns on"], ["电池鼓了", "Swollen battery"], ["舍不得扔", "Can't throw it out"]] }
 ];
 /* the hobbies whose small game exists in this version */
 ML.BUILT = {};
@@ -118,8 +194,11 @@ ML.stars = function (id) {
   return n;
 };
 ML.title = function (id) { var n = ML.stars(id), h = ML.hobby(id); return n ? t(h.titles[n - 1][0], h.titles[n - 1][1]) : ""; };
-/* the tier's breakthrough: how many of its hobbies still have no star */
-ML.missing = function () { return ML.inTier(ML.S.tier).filter(function (h) { return ML.stars(h.id) < 1; }).length; };
+/* the tier's breakthrough: ML.NEED of its hobbies with a star. A tier holds more hobbies than that, so you pick the
+   ones you like and leave the rest; missing() is how many stars are still to find */
+ML.NEED = 6;
+ML.starred = function (k) { return ML.inTier(k).filter(function (h) { return ML.stars(h.id) >= 1; }).length; };
+ML.missing = function () { return Math.max(0, Math.min(ML.NEED, ML.inTier(ML.S.tier).length) - ML.starred(ML.S.tier)); };
 
 /* ---------------- the day: three slots, the almanac, the weather ---------------- */
 ML.SLOTS = [["上午", "AM"], ["下午", "PM"], ["晚上", "Eve"]];
@@ -162,7 +241,8 @@ ML.useSlot = function (id, xp) {
    Message n is fixed by n alone, so the group needs only a counter in the save. */
 ML.chat = function (k) { var g = ML.S.group; g.n = Math.min(99999, g.n + k); };
 ML.unread = function () { return ML.S.gend === "mute" ? 0 : ML.S.group.n - ML.S.group.read; };   /* muted in the ending: still there, just quiet */
-ML.KIN = [["妈", "Mum"], ["爸", "Dad"], ["二姨", "Auntie Er"], ["大姑", "Auntie Da"], ["表弟", "Cousin"], ["老婆", "Wife"]];
+/* name, and the one mark on the avatar: each different, so nobody is mistaken for anyone at a glance */
+ML.KIN = [["妈", "Mum", "妈", "M"], ["爸", "Dad", "爸", "D"], ["二姨", "Auntie Er", "姨", "Er"], ["大姑", "Auntie Da", "姑", "Da"], ["表弟", "Cousin", "弟", "C"], ["老婆", "Wife", "妻", "W"]];
 var CHAT = {
   text: [[0, "降温了，秋裤穿上。", "Cold snap. Long johns on."], [0, "周末回来吃饭吗？", "Home for dinner at the weekend?"],
     [1, "收到。", "Noted."], [2, "家里的橘子熟了，谁要？", "The oranges are ripe. Who wants some?"],
