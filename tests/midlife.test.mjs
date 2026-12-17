@@ -651,7 +651,7 @@ test("midlife: the garden grows once a real day; tea is always right; no reason 
   assert.equal(s.stats().bad, 0);
 });
 
-test("midlife: the music is original MML that parses; forum people come by only with the night market's npc tick", { timeout: 120000 }, async () => {
+test("midlife: the music is original MML that parses; forum people come by only with the roster's npc tick", { timeout: 120000 }, async () => {
   const xp = {};
   ["silence", "chess", "stargaze", "garden", "tea2", "shrug"].forEach((id) => { xp[id] = 3; });
   const s = start({ w: 331, h: 359 }, "zh", day(2, { tier: 4, xp }));
@@ -663,14 +663,12 @@ test("midlife: the music is original MML that parses; forum people come by only 
     const r = global.window.LopdaChip.parse(song);
     assert.ok(r && !r.error, k + ": " + (r && r.error));
   }
-  /* every forum person here is in the night market's list, unchanged, with npc: true */
-  const nm = read("registry/apps/night-market/src/18-crowd.js");
-  const body = nm.slice(nm.indexOf("NM.FORUM = ["), nm.indexOf("];", nm.indexOf("NM.FORUM = [")));
-  const there = body.split("\n").filter((l) => l.includes('"v": 1')).map((l) => JSON.parse(l.slice(l.indexOf("{"), l.lastIndexOf("}") + 1)));
+  /* every forum person here is in the Lo-PDA roster (registry/roster.json), unchanged, with npc: true */
+  const there = JSON.parse(read("registry/roster.json")).people;
   assert.ok(ML.FORUM.length > 0);
   for (const e of ML.FORUM) {
     const n = there.find((x) => x.id === e.id);
-    assert.ok(n, e.id + " is in the night market");
+    assert.ok(n, e.id + " is in the roster");
     assert.equal(n.npc, true, e.id + " said yes to other apps");
     assert.deepEqual([e.look, e.lines.join("|"), e.k, e.npc], [n.look, n.lines.join("|"), n.k, true], e.id);
   }
