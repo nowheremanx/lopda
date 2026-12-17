@@ -27,7 +27,7 @@
         var c = CLIPS[k % CLIPS.length], y = 24 + off - (j ? 0 : 98);
         g.rect(52, y, 56, 98, k % 2 ? MID : PAPER);
         g.circle(80, y + 30, 11, DARK, true); g.rect(70, y + 42, 20, 16, DARK);
-        g.wrap(L(c), 52).forEach(function (l, i) { g.text(l, 80, y + 62 + i * 11, { align: "center", color: INK }); });
+        g.wrap(L(c), 52).forEach(function (l, i) { g.text(l, 80, y + 60 + i * 13, { align: "center", color: INK }); });
       });
       g.clip();
     },
@@ -70,7 +70,7 @@
   ML.light("veg", { kind: "pick", floor: DARK,
     tip: ["周末早上去菜市场。", "The market on a weekend morning."],
     qs: [
-      [["哪个西瓜熟？", "Which watermelon is ripe?"], [["拍着咚咚响的", "The one that thumps"], ["最大的", "The biggest"], ["老板说保甜的", "The 'guaranteed sweet' one"]], 0, ["回家一切，挺甜。", "Cut at home: sweet."]],
+      [["哪个西瓜熟？", "Which watermelon is ripe?"], [["拍着咚咚响的", "The one that thumps"], ["最大的", "The biggest"], ["老板说保甜的", "'Sweet, promise'"]], 0, ["回家一切，挺甜。", "Cut at home: sweet."]],
       [["老板说：十二块八。", "Stallholder: twelve-eighty."], [["给十二", "Give twelve"], ["给十三", "Give thirteen"], ["扫码付", "Pay by phone"]], 0, ["抹了零，老板还送了根葱。", "Rounded down, and a spring onion thrown in."]],
       [["老婆说买点青菜。", "Your wife said: some greens."], [["随便拿", "Grab any"], ["买菠菜", "Spinach"], ["问一下是哪种", "Ask which"]], 2, ["问了，是小油菜。差点买错。", "You ask: bok choy. Nearly got it wrong."]],
       [["土豆挑哪种？", "Which potatoes?"], [["发芽的", "Sprouting"], ["最大的", "The biggest"], ["带泥的", "Muddy"]], 2, ["带泥的放得住。妈教的。", "Muddy ones keep. Mum taught you."]],

@@ -70,7 +70,7 @@
     qs: [
       [["人为什么要上班？", "Why do we work?"], [["为了钱", "For money"], ["为了不在家", "To be out of the house"], ["不知道", "Don't know"]], -1, ["想了半天，还是要上班。", "A long think. Still work tomorrow."]],
       [["我是谁？", "Who am I?"], [["一个中年人", "A middle-aged man"], ["一个儿子", "Someone's son"], ["都是", "All of these"]], -1, ["都是。也都不全是。", "All of these, and none quite."]],
-      [["钱是什么？", "What is money?"], [["纸", "Paper"], ["数字", "Numbers"], ["老婆管着的东西", "What your wife looks after"]], -1, ["想通了。睡吧。", "Got it. Sleep."]],
+      [["钱是什么？", "What is money?"], [["纸", "Paper"], ["数字", "Numbers"], ["老婆管着的东西", "Your wife's department"]], -1, ["想通了。睡吧。", "Got it. Sleep."]],
       [["时间去哪了？", "Where did the time go?"], [["上班了", "To work"], ["刷手机了", "To the phone"], ["孩子长大了", "Into the children"]], -1, ["时间就是这么去的。", "That's where it went."]],
       [["幸福是什么？", "What is happiness?"], [["有钱", "Money"], ["没病", "Health"], ["周末睡到自然醒", "A weekend lie-in"]], -1, ["周末睡到自然醒。", "A weekend lie-in."]],
       [["人生有意义吗？", "Does life mean anything?"], [["有", "Yes"], ["没有", "No"], ["先睡觉", "Sleep first"]], -1, ["先睡觉。明天再想。", "Sleep first. Think tomorrow."]]],

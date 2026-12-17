@@ -63,7 +63,7 @@
         else if (R.last.how === "blur") g.dither(x0 + 8, y0 + 4, 26, 6, MID, 2);
       }
       if (R.busy > 0) g.text(t("咔", "Click"), 20, HUD + 8, { color: INK });
-      if (R.wordT > 0) g.text(R.word, 60, HUD + 8, { align: "center", color: INK, shadow: PAPER });
+      if (R.wordT > 0) ML.word(g, R.word, 60, HUD + 8, true);
     },
     end: function (R) {
       var S = ML.S, lines = [t("拍了 {m} 张，清楚 {n} 张", "{n} sharp of {m}", { n: R.sharp, m: R.shots })];

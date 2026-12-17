@@ -52,7 +52,7 @@
       if (R.st === "down") { g.text("z", 96, 98, { color: PAPER }); g.text("z", 102, 92, { color: PAPER }); }
       /* a notebook with nothing written in it */
       g.rect(98, 118, 14, 6, PAPER); g.frame(98, 118, 14, 6, INK);
-      if (R.wordT > 0) g.text(R.word, 120, 72, { align: "center", color: PAPER, shadow: INK });
+      if (R.wordT > 0) ML.word(g, R.word, 120, 72);
     },
     end: function (R) {
       var S = ML.S, lines = [t("点头称是 {n} 次", "{n} nods of agreement", { n: R.good })];

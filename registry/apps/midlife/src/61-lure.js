@@ -74,7 +74,7 @@
         g.text(t("张力", "Line"), 150, 76, { align: "center", color: INK });
       }
       if (R.st === "power") { g.rect(40, 30, 80, 6, INK); g.rect(41, 31, Math.round(78 * R.pw), 4, PAPER); }
-      if (R.wordT > 0) g.text(R.word, 80, 42, { align: "center", color: INK, shadow: PAPER });
+      if (R.wordT > 0) ML.word(g, R.word, 80, 42, true);
     },
     end: function (R) {
       var S = ML.S, lines = [t("上岸 {n} 条", "{n} landed", { n: R.landed })];

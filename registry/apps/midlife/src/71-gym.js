@@ -42,7 +42,7 @@
       /* the gauge: where the top is */
       g.rect(44, HUD + 8, 6, 52, INK); g.rect(45, HUD + 9, 4, 9, PAPER);
       g.rect(42, Math.round(HUD + 58 - up * 48), 10, 2, R.pose > 0 ? DARK : PAPER);
-      if (R.wordT > 0) g.text(R.word, MX, 34, { align: "center", color: PAPER, shadow: INK });
+      if (R.wordT > 0) ML.word(g, R.word, MX, 34);
     },
     end: function (R) {
       var S = ML.S, lines = [t("标准动作 {n} 个", "{n} clean reps", { n: R.good })];

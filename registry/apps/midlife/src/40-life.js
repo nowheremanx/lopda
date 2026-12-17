@@ -243,7 +243,12 @@
         if (on) g.frame(x - 1, 117, 50, 20, PAPER);
         g.text(t(ML.REPLIES[k][0], ML.REPLIES[k][1]), x + 24, 121, { align: "center", color: shut ? MID : INK });
       }
-      if (G.back) g.text(t("↓ 还有新消息", "newer below"), 80, BOTTOM - 12, { align: "center", color: PAPER, shadow: INK });
+      if (G.back) {
+        /* a dark tab over the last bubble, so the hint and the message under it don't mix */
+        var hb = t("↓ 还有新消息", "newer below"), hw = g.measure(hb) + 8;
+        g.rect(80 - hw / 2, BOTTOM - 14, hw, 14, INK);
+        g.text(hb, 80, BOTTOM - 13, { align: "center", color: PAPER });
+      }
       if (G.grab != null) {
         var on2 = G.gt > 0.5;
         g.window(40, 34, 80, 70);

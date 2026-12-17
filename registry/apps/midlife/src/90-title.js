@@ -142,7 +142,7 @@
       t("早上翻黄历：今天宜什么，那个爱好的心得翻倍。", "Each morning the almanac names a hobby: today it pays double."),
       t("一级里挑 6 个爱好修出一星，就能突破到下一级。入门、进阶、熟练、高手、神级。", "Star any six hobbies of a tier to move up: Novice, Adept, Seasoned, Expert, Sage."),
       t("有时候空档会被别的事占掉：加班、家长会、逛家居店。", "Sometimes a slot goes to something else: overtime, a school meeting, a furniture shop."),
-      t("家里四个图标：爱好、聊天、藏品、黄历。左右键挑，A 打开；START 打开菜单。", "Home has four tiles: hobbies, chats, shelf, almanac. Left and right pick, A opens; START opens the menu."),
+      t("家里四个图标：爱好、聊天、藏品、黄历。左右键挑，A 打开；START 打开菜单。", "Home has four tiles: Hobby, Chats, Shelf and Today, the almanac. Left and right pick, A opens; START opens the menu."),
       t("爱好是一张长单子，五级都在，后面的也看得到。上下键或手指滑，左右键跳一级，A 开玩。", "The hobbies are one long list, every tier, the ones ahead too. Up and down or a finger scroll it; left and right jump a tier; A plays."),
       t("单子会停在你上次挑的那一项。SELECT 回到你这一级。", "The list keeps the hobby you picked last. SELECT goes back to your tier."),
       t("聊天里几个群一直有人发东西：家庭群回个“收到”就行，红包一秒内要抢。", "In the chats the groups never stop: a reply will do for the family; grab red envelopes within a second."),

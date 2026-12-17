@@ -45,7 +45,7 @@
       if (R.gap > ZONE || R.wait > 0) for (var w = 0; w < 4; w++) { var wx = Math.round(160 - ((game.time * 90 + w * 40) % 170)); g.rect(wx, Y - 20 + w * 6, 8, 1, PAPER); }
       bike(g, LX, Y, R.d, DARK);
       bike(g, you, Y + (R.wob > 0 ? Math.round(Math.sin(game.time * 30)) : 0), R.d * 1.02, INK);
-      if (R.wordT > 0) g.text(R.word, 80, 26, { align: "center", color: PAPER, shadow: INK });
+      if (R.wordT > 0) ML.word(g, R.word, 80, 26);
     },
     end: function (R) {
       var S = ML.S, s = Math.floor(R.draft), lines = [t("跟车 {n} 秒", "{n} s in the wheel", { n: s })];

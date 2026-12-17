@@ -31,7 +31,7 @@
       var k = Math.min(R.c, CUPS.length - 1), px = CUPS[k] + 16, pouring = ML.holding() && R.c < CUPS.length;
       ML.disc(g, px, 80, 10, 8, INK); ML.disc(g, px, 80, 9, 7, DARK); g.line(px - 9, 78, px - 15, 84 + (pouring ? 4 : 0), INK); g.rect(px + 8, 74, 3, 9, INK);
       if (pouring) for (var y = 88; y < 102; y++) g.pixel(px - 15 + (y % 2), y, PAPER);
-      if (R.wordT > 0) g.text(R.word, 80, 34, { align: "center", color: PAPER, shadow: INK });
+      if (R.wordT > 0) ML.word(g, R.word, 80, 34);
     },
     end: function (R) {
       var S = ML.S;

@@ -10,7 +10,7 @@
       [["A 线和 B 线，哪个声音好？", "Cable A or cable B: which sounds better?"], [["A", "A"], ["B", "B"], ["一样", "The same"]], 2, ["老婆偷偷换回来了，你没听出来。", "Your wife swapped them back. You never noticed."]],
       [["这根线多少钱？", "What did this cable cost?"], [["二十", "Twenty"], ["两千", "Two thousand"], ["别告诉老婆", "Don't tell your wife"]], 2, ["对，别告诉老婆。", "Right. Don't tell your wife."]],
       [["音箱下面垫什么？", "What goes under the speakers?"], [["脚钉", "Spikes"], ["书", "Books"], ["随便", "Anything"]], 1, ["垫了两本书，声音好像正了一点。", "Two books. It seems a touch better."]],
-      [["听什么试音？", "What to test with?"], [["老歌", "Old songs"], ["鼓", "Drums"], ["一首听了一千遍的", "One you've heard a thousand times"]], 2, ["那首老歌。每个字都会。", "That old one. You know every word."]],
+      [["听什么试音？", "What to test with?"], [["老歌", "Old songs"], ["鼓", "Drums"], ["一首听了一千遍的", "An old favourite"]], 2, ["那首老歌。每个字都会。", "That old one. You know every word."]],
       [["邻居敲门。", "The neighbour knocks."], [["开大点", "Turn it up"], ["关小点", "Turn it down"], ["戴耳机", "Headphones"]], 1, ["关小点。低音还在心里。", "Down. The bass is still in you."]],
       [["电源要不要换？", "A new power cable?"], [["换", "Yes"], ["不换", "No"], ["听不出来", "Can't hear it"]], 2, ["说实话，听不出来。", "Honestly: you can't hear it."]]],
     art: function (g) {
@@ -46,7 +46,7 @@
       [["墙刷什么颜色？", "What colour for the walls?"], [["白色", "White"], ["灰色", "Grey"], ["听老婆的", "Whatever your wife says"]], 2, ["听老婆的。", "Whatever your wife says."]],
       [["工人说：还要加钱。", "The builder: it'll cost more."], [["加", "Pay"], ["不加", "Refuse"], ["问为什么", "Ask why"]], 2, ["问了为什么。他说了半小时。", "You ask why. Half an hour of reasons."]],
       [["沙发要哪个？", "Which sofa?"], [["真皮的", "Leather"], ["布的", "Fabric"], ["听老婆的", "Whatever your wife says"]], 2, ["听老婆的。", "Whatever your wife says."]],
-      [["你的书房呢？", "Your study?"], [["要一间", "Want one"], ["改成衣帽间", "It's a walk-in wardrobe now"], ["阳台一角", "A corner of the balcony"]], 2, ["阳台一角，挺好。", "A corner of the balcony. Nice."]],
+      [["你的书房呢？", "Your study?"], [["要一间", "Want one"], ["改成衣帽间", "A wardrobe now"], ["阳台一角", "A corner of the balcony"]], 2, ["阳台一角，挺好。", "A corner of the balcony. Nice."]],
       [["工期说两个月。", "Two months, they say."], [["两个月", "Two months"], ["半年", "Six months"], ["别问", "Don't ask"]], 1, ["半年。", "Six months."]],
       [["插座留几个？", "How many sockets?"], [["够用就行", "Enough"], ["每面墙都留", "On every wall"], ["多留几个", "A few spare"]], 2, ["多留几个。以后的你会感谢现在的你。", "A few spare. Future you says thanks."]]],
     art: function (g) {
@@ -95,9 +95,9 @@
       var lines = Math.floor(R.score / 4), show = Math.max(0, lines - 6);
       for (var i = show; i <= lines; i++) {
         var w = i < lines ? CODE[i % CODE.length] + " " + "xxxxxxx".slice(0, i % 5 + 2) : (CODE[i % CODE.length] + " " + "xxxxxxx".slice(0, i % 5 + 2)).slice(0, R.score % 4 * 3);
-        g.text(w, 18 + (i % 3) * 8, HUD + 10 + (i - show) * 11, { color: i % 4 === 3 ? PAPER : MID });
+        g.text(w, 18 + (i % 3) * 8, HUD + 10 + (i - show) * 12, { color: i % 4 === 3 ? PAPER : MID });
       }
-      if (R.t % 1 < 0.5) g.rect(18, HUD + 10 + (lines - show) * 11 + 9, 6, 1, PAPER);
+      if (R.t % 1 < 0.5) g.rect(18, HUD + 10 + (lines - show) * 12 + 10, 6, 1, PAPER);
     },
     lines: function (R, r) {
       return [t("敲了 {n} 下。", "{n} keystrokes.", { n: R.score }),

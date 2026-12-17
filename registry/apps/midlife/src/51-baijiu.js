@@ -72,7 +72,7 @@
         }
       }
       if (R.state === "shake") { g.rect(118, 40, 6, 60, INK); g.rect(119, 41 + Math.round(58 * (1 - Math.min(1, R.meter))), 4, Math.round(58 * Math.min(1, R.meter)), R.meter > 1 ? PAPER : MID); }
-      if (R.wordT > 0) g.text(R.word, 80, 22, { align: "center", color: PAPER, shadow: INK });
+      if (R.wordT > 0) ML.word(g, R.word, 80, 22);
     },
     end: function (R) {
       ML.S.best.baijiu = Math.max(ML.S.best.baijiu || 0, R.good);

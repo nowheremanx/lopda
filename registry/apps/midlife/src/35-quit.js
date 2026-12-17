@@ -3,7 +3,7 @@
    round counts the ones you turned down; a quit that slips adds one to how many times you have quit. MIT License. */
 (function () {
   var DIRS = ["left", "right", "up"];
-  var WHO = [["老同学", "Old classmate"], ["同事", "Colleague"], ["表弟", "Cousin"], ["客户", "Client"], ["邻居", "Neighbour"]];
+  var WHO = [["老同学", "Classmate"], ["同事", "Colleague"], ["表弟", "Cousin"], ["客户", "Client"], ["邻居", "Neighbour"]];
   var ASK = [["来一根？", "Have one?"], ["就一根。", "Just one."], ["给个面子。", "Come on."], ["好烟。", "Good stuff."]];
   function hand(o) {   /* where the offered hand ends up */
     return o.d === "left" ? { x: 22 + o.reach * 26, y: 74 } : o.d === "right" ? { x: 138 - o.reach * 26, y: 74 } : { x: 80, y: HUD + 4 + o.reach * 26 };
