@@ -101,19 +101,6 @@
 
   /* ---------------- 进阶 ---------------- */
 
-  ML.light("camp", { kind: "bar", n: 4, zone: 0.18, floor: DARK,
-    tip: ["露营。先钉地钉。", "Camping: pegs first."],
-    labels: [["第一根", "Peg one"], ["第二根", "Peg two"], ["第三根", "Peg three"], ["第四根", "Peg four"]],
-    art: function (g, R) {
-      sky(g, 90);
-      g.rect(0, 52, 26, 38, INK); g.rect(4, 60, 18, 8, MID);   /* the car park's edge */
-      var up = R.score;
-      if (up) { var h = 8 + up * 7; g.rect(80 - 4 - up * 6, 90 - h, 8 + up * 12, h, PAPER); g.frame(80 - 4 - up * 6, 90 - h, 8 + up * 12, h, INK); g.rect(78, 90 - h + 4, 4, h - 4, INK); }
-      for (var i = 0; i < 4; i++) g.rect(48 + i * 20, 88, 2, i < R.n ? 3 : 6, R.marks && R.marks[i] ? INK : DARK);
-    },
-    out: [[["帐篷塌了一角，凑合睡。", "One corner sags. It'll do."]], [["帐篷搭起来了，旁边就是停车场。", "Tent up, next to the car park."]],
-      [["天幕、灯串、折叠椅，一样不少。", "Tarp, fairy lights, folding chairs: the lot."], ["拍了照，发到家庭群。", "Photo, to the family group."]]] });
-
   ML.light("stock", { kind: "pick", floor: INK,
     tip: ["打开炒股软件，看一眼。", "Open the trading app. Just a look."],
     qs: [
@@ -130,18 +117,6 @@
     out: [[["又亏了一点。交学费。", "A bit more lost. Call it tuition."]], [["没赚没亏，心态好了。", "Even. Calmer."]],
       [["不追不割，跑赢了定期。", "No chasing, no panic: you beat the deposit."]]] });
 
-  ML.light("coffee", { kind: "bar", n: 4, zone: 0.15, speed: 0.7, floor: DARK,
-    tip: ["在家做一杯咖啡，讲究一点。", "A coffee at home, done properly."],
-    labels: [["研磨", "Grind"], ["水温 92 度", "Water at 92"], ["萃取 25 秒", "A 25 s pull"], ["拉花", "Latte art"]],
-    art: function (g, R) {
-      room(g, MID, 96);
-      g.rect(56, 34, 48, 50, INK); g.rect(60, 38, 40, 12, DARK); g.circle(80, 44, 4, MID, true);
-      g.line(80, 44, Math.round(80 + Math.cos(Math.PI + R.p * Math.PI) * 4), Math.round(44 + Math.sin(Math.PI + R.p * Math.PI) * 4), PAPER);
-      g.rect(72, 72, 16, 12, PAPER); g.frame(72, 72, 16, 12, INK);
-      if (R.score >= 4) { g.circle(78, 76, 2, DARK, true); g.circle(82, 76, 2, DARK, true); g.pixel(80, 79, DARK); }
-    },
-    out: [[["有点苦，加了两包糖。", "Bitter. Two sugars."]], [["还行，有点果酸。", "Not bad. A little fruity."]],
-      [["拉出一个心。拍了照，没舍得喝。", "A heart on top. Photographed, not drunk."]]] });
 
 
 

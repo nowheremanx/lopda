@@ -59,7 +59,7 @@ the last pick.
 
 - **Home** is the living room with four tiles under it: 爱好 / Hobbies, 聊天 / Chats, 藏品 / Shelf (书柜 once books
   are in), 黄历 / Almanac. LEFT and RIGHT pick, A opens; a tap on the phone opens the chats.
-- **Hobbies** is one list of all 65, a header for each tier, tiers ahead dark with a lock. UP and DOWN step, LEFT and
+- **Hobbies** is one list of all of them (66 since 0.10.0), a header for each tier, tiers ahead dark with a lock. UP and DOWN step, LEFT and
   RIGHT jump a tier, SELECT goes to your tier, a finger drags and flings it with a rubber band at the ends; a tap
   picks, a tap on the picked row plays. The pick is saved (`save.pick`) and the list opens on it every time.
 - **Chats**: the family group, old classmates, the fishing friends and the building's owners. Each keeps its
@@ -70,10 +70,15 @@ the last pick.
   recipe, it ends on baijiu), motorbike (lean into the bends), NAS (fill the disks, buy another), bugs (a net),
   soft router (hold to flash, answer the family before they pull the plug), earbuds (untie the knots), chargers
   (match the plug to the phone), old phone (stroke it till an old message lights up).
+- **0.10.0**: after the owner played 0.9.0. The cocktail recipe is a numbered list; the motorbike's road never goes
+  above the horizon; the arrows point the way to press. Camping packs the gear into the boot (left and right, up
+  turns, A drops; the landing spot is outlined) and coffee dials in a new bag (grind and dose, the taste says which
+  way). The plug belt became a new hobby, 充电线 / Cables (66 now); chargers are their own game: each device wants a
+  port, watts and a protocol, a wrong port won't go in, no handshake gives 5 W, and the small chargers get hot.
 
 ## Size
 
-About 398 KB bundled (0.9.0). Most of it is the hobby scenes; the people engine is about 60 KB.
+About 409 KB bundled (0.10.0). Most of it is the hobby scenes; the people engine is about 60 KB.
 
 ## Later
 
