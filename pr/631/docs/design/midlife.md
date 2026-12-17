@@ -75,10 +75,15 @@ the last pick.
   turns, A drops; the landing spot is outlined) and coffee dials in a new bag (grind and dose, the taste says which
   way). The plug belt became a new hobby, 充电线 / Cables (66 now); chargers are their own game: each device wants a
   port, watts and a protocol, a wrong port won't go in, no handshake gives 5 W, and the small chargers get hot.
+- **0.11.0**: wiring (B pulls a breaker, the tester must stay dark, then neutral left, live right, earth on top),
+  woodwork (mark each stool leg against the plan, saw in alternating strokes; uneven legs wobble), the instrument is
+  a saxophone playing Twinkle (hold through notes, breath only comes back while not blowing), square dance (copy
+  the leader; facing you her left is your right), meditation (count ten breaths in your head past thoughts full of
+  numbers). Shared kits left: pick 9, still 4, beat, mash, bar and fill 2 each, fly 1.
 
 ## Size
 
-About 409 KB bundled (0.10.0). Most of it is the hobby scenes; the people engine is about 60 KB.
+About 420 KB bundled (0.11.0). Most of it is the hobby scenes; the people engine is about 60 KB.
 
 ## Later
 
