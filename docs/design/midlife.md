@@ -51,9 +51,29 @@ with a held last note. No transcriptions.
 For testing only, never hinted in the game (as in the night market): `fresh-day`, `day N`, `stars`, `gloss N`,
 `tier N`, `group N`, `teapet N`, `garden N`. `stars` covers all 65 hobbies.
 
+## A home of tiles, one swipe list, the chats, own games (0.9.0, 2026-12-17)
+
+The owner wanted swiping instead of pages, a chat app where people keep posting, icons you can read, games of their
+own for the hobbies that only borrowed a kit game (dishes played like goji berries), and a menu that comes back to
+the last pick.
+
+- **Home** is the living room with four tiles under it: 爱好 / Hobbies, 聊天 / Chats, 藏品 / Shelf (书柜 once books
+  are in), 黄历 / Almanac. LEFT and RIGHT pick, A opens; a tap on the phone opens the chats.
+- **Hobbies** is one list of all 65, a header for each tier, tiers ahead dark with a lock. UP and DOWN step, LEFT and
+  RIGHT jump a tier, SELECT goes to your tier, a finger drags and flings it with a rubber band at the ends; a tap
+  picks, a tap on the picked row plays. The pick is saved (`save.pick`) and the list opens on it every time.
+- **Chats**: the family group, old classmates, the fishing friends and the building's owners. Each keeps its
+  messages; while the app is open people post every few seconds (its own dice, so rounds stay the same), unread
+  counts on the rows and the home tile.
+- **Icons**: 71 icons redrawn at 20 x 20 (65 hobbies, the lock, five tiles), run-length packed in `src/49-icons.js`.
+- **Own games** (`src/50-own.js`): dishes (sort into the rack, the pot soaks till tomorrow), cocktails (mix from the
+  recipe, it ends on baijiu), motorbike (lean into the bends), NAS (fill the disks, buy another), bugs (a net),
+  soft router (hold to flash, answer the family before they pull the plug), earbuds (untie the knots), chargers
+  (match the plug to the phone), old phone (stroke it till an old message lights up).
+
 ## Size
 
-About 386 KB bundled (0.8.0). Most of it is the hobby scenes; the people engine is about 60 KB.
+About 398 KB bundled (0.9.0). Most of it is the hobby scenes; the people engine is about 60 KB.
 
 ## Later
 

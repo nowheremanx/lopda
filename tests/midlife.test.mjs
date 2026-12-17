@@ -85,7 +85,7 @@ test("midlife: a whole day, three hobbies, the night, then day 2", { timeout: 12
   const paid = (id, x) => (lucky === id ? x * 2 : x);
 
   /* 钓鱼: cast whenever ready, strike when the float goes right under */
-  await s.tap("a"); await s.until("fish");
+  await pick(s, "fish"); await s.tap("a"); await s.until("fish");
   await s.tap("a", 30);
   let caught = 0;
   for (let i = 0; i < 2600 && s.scene() === "fish"; i++) {
@@ -105,8 +105,7 @@ test("midlife: a whole day, three hobbies, the night, then day 2", { timeout: 12
 
   /* 泡脚: pour, then let it cool */
   await s.tap("a"); await s.until("home");
-  await s.tap("right"); await s.tap("right");
-  await s.tap("a"); await s.until("foot");
+  await pick(s, "foot"); await s.tap("a"); await s.until("foot");
   await s.tap("a", 20);
   s.on.press.forEach((f) => f("a")); await s.run(90); s.on.release.forEach((f) => f("a"));
   await s.until("result", 1600);
@@ -115,8 +114,7 @@ test("midlife: a whole day, three hobbies, the night, then day 2", { timeout: 12
 
   /* 盘串: right, left, right, left in an even rhythm */
   await s.tap("a"); await s.until("home");
-  await s.tap("down"); await s.tap("left"); await s.tap("left");
-  await s.tap("a"); await s.until("beads");
+  await pick(s, "beads"); await s.tap("a"); await s.until("beads");
   await s.tap("a", 20);
   for (let i = 0; i < 40 && s.scene() === "beads"; i++) await s.tap(i % 2 ? "b" : "a", 20);
   await s.until("result", 1200);
@@ -139,8 +137,7 @@ test("midlife: a whole day, three hobbies, the night, then day 2", { timeout: 12
 test("midlife: English runs the same day without a crash", { timeout: 60000 }, async () => {
   const s = start({ w: 348, h: 323 }, "en");
   await s.run(20); await s.tap("a"); await s.until("morning"); await s.tap("a"); await s.until("home");
-  await s.tap("start", 20);
-  await s.tap("a"); await s.until("book");
+  await s.tap("a"); await s.until("hobbies");
   assert.equal(s.stats().bad, 0);
 });
 
@@ -165,16 +162,19 @@ test("midlife: a newer save is not written over", { timeout: 60000 }, async () =
   assert.deepEqual(store.save, newer, "the newer save is left as it was");
 });
 
-/* the home grid: up from the top row is the phone, then down and across to a hobby of the tier on view */
+/* home: the first tile opens the hobbies, one list for every tier; walk it up or down to the hobby */
+async function tileTo(s, k) {
+  const ML = s.get("ML");
+  for (let i = 0; i < 4 && ML.tile() !== k; i++) await s.tap("left");
+  assert.equal(ML.tile(), k);
+}
 async function pick(s, id) {
   const ML = s.get("ML");
-  const k = ML.inTier(ML.view()).findIndex((h) => h.id === id);
-  assert.ok(k >= 0, id + " is on the page");
-  for (let i = 0; i < 3; i++) await s.tap("up");
-  await s.tap("down");
-  for (let i = 0; i < k % 3; i++) await s.tap("right");
-  for (let i = 0; i < Math.floor(k / 3); i++) await s.tap("down");
-  assert.equal(ML.sel(), k, id + " is picked");
+  if (s.scene() !== "hobbies") { await tileTo(s, 0); await s.tap("a"); await s.until("hobbies"); }
+  const k = ML.listIdx(id);
+  assert.ok(k >= 0, id + " is in the list");
+  for (let i = 0; i < 90 && ML.listSel() !== id; i++) await s.tap(ML.listIdx(ML.listSel()) < k ? "down" : "up", 1);
+  assert.equal(ML.listSel(), id, id + " is picked");
 }
 const day = (n, more = {}) => ({ save: Object.assign({ v: 1, day: n, slot: 0, today: [], morning: n, tier: 0, xp: {}, plays: 5 }, more) });
 
@@ -222,8 +222,9 @@ test("midlife: the family group: a red envelope in time, one too late, a reply",
   /* the first two envelopes in the message order */
   const envs = []; for (let n = 0; envs.length < 2; n++) if (ML.msg(n).kind === "env") envs.push(n);
   ML.S.group.n = envs[0] + 1; ML.S.group.read = envs[0];
+  ML.quiet = true;
   await s.tap("a"); await s.until("home");
-  for (let i = 0; i < 3; i++) await s.tap("up");
+  await tileTo(s, 1); await s.tap("a"); await s.until("chats");
   await s.tap("a"); await s.until("group", 400);
   await s.run(10); await s.tap("a", 10);
   assert.ok(ML.S.group.env[envs[0]] > 0, "grabbed within the second");
@@ -233,9 +234,8 @@ test("midlife: the family group: a red envelope in time, one too late, a reply",
   assert.equal(ML.S.group.mine.length, 1, "a reply went in");
   await s.tap("a", 10);
   assert.equal(ML.S.group.mine.length, 1, "one reply is enough");
-  await s.tap("b"); await s.until("home");
+  await s.tap("b"); await s.until("chats");
   ML.S.group.n = envs[1] + 1;
-  for (let i = 0; i < 3; i++) await s.tap("up");
   await s.tap("a"); await s.until("group", 400);
   await s.run(120);
   assert.equal(ML.S.group.env[envs[1]], -1, "too slow: all gone");
@@ -291,14 +291,18 @@ test("midlife: a star on every hobby of the tier: the night moves you up", { tim
   assert.equal(ML.S.day, 3);
   await s.run(30); await s.tap("a", 40); await s.run(30); await s.tap("a"); await s.until("morning");
   await s.tap("a"); await s.until("home");
-  assert.equal(ML.view(), 1, "home opens on the new tier");
-  await pick(s, "baijiu");
-  await s.tap("select", 10); await s.until("book");
+  await tileTo(s, 0); await s.tap("a"); await s.until("hobbies");
+  assert.equal(ML.listSel(), "quit", "the list opens on the hobby played last");
+  await s.tap("select", 4);
+  assert.equal(ML.listSel(), ML.inTier(1)[0].id, "SELECT goes to the first hobby of the tier you are in");
   await s.tap("left", 4);
-  assert.equal(s.get("game").top().name, "book");
-  await s.tap("a", 10); await s.until("home");
-  assert.equal(ML.view(), 0, "left from the first hobby turns to the tier below; A takes its last hobby home");
-  assert.equal(ML.sel(), ML.inTier(0).length - 1);
+  assert.equal(ML.listSel(), ML.inTier(0)[0].id, "left jumps a tier");
+  await s.tap("down", 4); const kept = ML.listSel();
+  await s.tap("b", 10); await s.until("home");
+  assert.equal(s.store.save.pick, kept, "the pick is in the save");
+  await s.tap("a"); await s.until("hobbies");
+  assert.equal(ML.listSel(), kept, "and the list comes back to it");
+  await s.tap("b", 10); await s.until("home");
   assert.equal(s.store.save.tier, 1);
   assert.equal(s.stats().bad, 0);
 });
@@ -308,7 +312,7 @@ test("midlife: baijiu, the watch and golf each fill a slot and pay", { timeout: 
   const s = start({ w: 331, h: 359 }, "zh", day(2, { tier: 1 }));
   await s.run(20); await s.tap("a"); await s.until("home");
   const ML = s.get("ML");
-  assert.equal(ML.view(), 1);
+  assert.equal(ML.S.tier, 1);
   const press = (b) => s.on.press.forEach((f) => f(b)), release = (b) => s.on.release.forEach((f) => f(b));
 
   /* 白酒: shake a little over half a second, let go, press while the bead hangs */
@@ -390,7 +394,7 @@ test("midlife: lures, the tea pet and off-road each fill a slot and pay", { time
   const s = start({ w: 331, h: 359 }, "zh", day(2, { tier: 2 }));
   await s.run(20); await s.tap("a"); await s.until("home");
   const ML = s.get("ML");
-  assert.equal(ML.view(), 2);
+  assert.equal(ML.S.tier, 2);
   const press = (b) => s.on.press.forEach((f) => f(b)), release = (b) => s.on.release.forEach((f) => f(b));
   let down = false;
   const hold = (on) => { if (on && !down) press("a"); if (!on && down) release("a"); down = on; };
@@ -471,7 +475,7 @@ test("midlife: seminars and hindsight pay; the shelf is a bookcase", { timeout: 
   assert.ok(ML.S.best.review >= 3, "always right, looking back");
 
   await s.tap("a"); await s.until("home");
-  await s.tap("start", 20); await s.tap("down"); await s.tap("a"); await s.until("shelf");
+  await tileTo(s, 2); await s.tap("a"); await s.until("shelf");
   assert.equal(s.stats().bad, 0);
 });
 
@@ -480,7 +484,7 @@ test("midlife: the gym, a marathon and a club ride each fill a slot and pay", { 
   const s = start({ w: 331, h: 359 }, "zh", day(2, { tier: 3 }));
   await s.run(20); await s.tap("a"); await s.until("home");
   const ML = s.get("ML");
-  assert.equal(ML.view(), 3);
+  assert.equal(ML.S.tier, 3);
   const press = (b) => s.on.press.forEach((f) => f(b)), release = (b) => s.on.release.forEach((f) => f(b));
   let down = false;
   const hold = (on) => { if (on && !down) press("a"); if (!on && down) release("a"); down = on; };
@@ -565,7 +569,7 @@ test("midlife: silence, a game of go against yourself and the stars all pay for 
   const s = start({ w: 331, h: 359 }, "zh", day(2, { tier: 4 }));
   await s.run(20); await s.tap("a"); await s.until("home");
   const ML = s.get("ML");
-  assert.equal(ML.view(), 4);
+  assert.equal(ML.S.tier, 4);
 
   /* 沉默: press nothing at all */
   await pick(s, "silence"); await s.tap("a"); await s.until("silence"); await s.tap("a", 10);
@@ -727,7 +731,7 @@ const ADDED = (tiers) => {
 for (const tiers of [[0, 1], [2, 3], [4]]) {
   test("midlife: the added hobbies of tiers " + tiers.join(", ") + " each play through and pay", { timeout: 300000 }, async () => {
     const ids = ADDED(tiers);
-    assert.ok(ids.length >= 9, "the added hobbies are found");
+    assert.ok(ids.length >= 4, "the added hobbies are found");
     const s = start({ w: 331, h: 359 }, tiers[0] % 2 ? "en" : "zh", day(2, { tier: 4 }));
     await s.run(20); await s.tap("a"); await s.until("home");
     const ML = s.get("ML");
@@ -751,12 +755,72 @@ test("midlife: a tier needs six starred hobbies; the family group names everyone
   assert.equal(ML.missing(), 0, "any six will do");
   const marks = ML.KIN.map((k) => k[2]);
   assert.equal(new Set(marks).size, marks.length, "every relative has a different mark");
-  await s.tap("select", 10); await s.until("book");
-  for (let i = 0; i < 40; i++) await s.tap("right", 1);
-  assert.equal(s.get("game").top().name, "book");
+  await tileTo(s, 0); await s.tap("a"); await s.until("hobbies");
+  for (let i = 0; i < 6; i++) await s.tap("right", 1);
+  assert.equal(ML.listSel(), ML.inTier(4)[0].id, "the tiers ahead are in the list");
   await s.tap("a", 10); await s.run(60);
-  assert.equal(s.scene(), "book", "a tier ahead cannot be played yet");
+  assert.equal(s.scene(), "hobbies", "a tier ahead cannot be played yet");
   await s.tap("b", 10); await s.until("home");
-  assert.equal(ML.view(), 0);
+  assert.equal(s.stats().bad, 0);
+});
+
+/* the nine hobbies with a game of their own (src/50-own.js); each says which key it wants next in ML._R.want */
+async function playOwn(s, id) {
+  const ML = s.get("ML"), game = s.get("game");
+  const press = (b) => s.on.press.forEach((f) => f(b)), release = (b) => s.on.release.forEach((f) => f(b));
+  ML.S.slot = 0; ML.S.today = [];
+  game.go(id); await s.until(id); await s.tap("a", 4);
+  let held = false;
+  for (let i = 0; i < 4000 && s.scene() === id; i++) {
+    const w = ML._R.want;
+    if (w === "hold") { if (!held) { press("a"); held = true; } await s.run(1); }
+    else if (w === "let") { if (held) { release("a"); held = false; } await s.run(1); }
+    else if (w && i % 3 === 0) {
+      if (held) { release("a"); held = false; }
+      if (id === "moto") { press(w); await s.run(2); release(w); } else await s.tap(w, 1);
+    } else await s.run(1);
+  }
+  if (held) release("a");
+  await s.until("result");
+  assert.equal(ML.S.today[0].h, id, id + " filled the slot");
+  assert.ok(ML.S.today[0].x >= 1, id + " paid");
+  assert.ok(ML.S.best[id] > 0, id + " kept its best");
+}
+test("midlife: dishes, cocktails, the motorbike and six more have games of their own that play through and pay", { timeout: 300000 }, async () => {
+  const s = start({ w: 331, h: 359 }, "zh", day(2, { tier: 4 }));
+  await s.run(20); await s.tap("a"); await s.until("home");
+  const ML = s.get("ML");
+  ML.quiet = true;
+  const src = read("registry/apps/midlife/src/46-more.js") + read("registry/apps/midlife/src/47-more.js") + read("registry/apps/midlife/src/48-more.js");
+  for (const id of ["dishes", "cocktail", "moto", "nas", "bugs", "router", "earbuds", "charger", "oldphone"]) {
+    assert.ok(!new RegExp('ML\\.light\\("' + id + '"').test(src), id + " no longer borrows a shared game");
+    await playOwn(s, id);
+  }
+  assert.equal(s.stats().bad, 0);
+});
+
+test("midlife: every hobby has its own icon; the home tiles open the hobbies, the chats, the shelf and the almanac", { timeout: 60000 }, async () => {
+  const s = start({ w: 331, h: 359 }, "en", day(2));
+  await s.run(20); await s.tap("a"); await s.until("home");
+  const ML = s.get("ML");
+  ML.quiet = true;
+  const ids = ML.HOBBIES.map((h) => h.id);
+  for (const id of ids) assert.ok(ML.ICON[id], id + " has an icon");
+  const seen = new Set(ids.map((id) => ML.ICON[id].join ? ML.ICON[id].join("/") : JSON.stringify(ML.ICON[id])));
+  assert.equal(seen.size, ids.length, "no two hobbies share an icon");
+  for (const k of ["hobbies", "chats", "shelf", "almanac"]) assert.ok(ML.UI[k], k + " has a tile icon");
+  await tileTo(s, 1); await s.tap("a"); await s.until("chats");
+  const before = ML.unreadAll();
+  ML.quiet = false;
+  await s.run(400);
+  assert.ok(ML.unreadAll() > before, "people keep posting while the chats are open");
+  for (let k = 0; k < ML.CHATS.length; k++) {
+    await s.tap("a"); await s.until("group", 400);
+    await s.tap("b"); await s.until("chats");
+    await s.tap("down");
+  }
+  await s.tap("b"); await s.until("home");
+  await tileTo(s, 2); await s.tap("a"); await s.until("shelf");
+  await s.tap("b"); await s.until("home");
   assert.equal(s.stats().bad, 0);
 });

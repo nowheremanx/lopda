@@ -128,7 +128,7 @@
     if (busy || !ML.S) return;
     var act = titleActs[i];
     if (act === "go") { ML.tune = ""; game.musicStop(); game.go(ML.S.slot >= 3 ? "night" : ML.S.morning !== ML.S.day ? "morning" : "home"); return; }
-    if (act === "book") { game.go("book", { from: "title" }); return; }
+    if (act === "book") { game.go("hobbies", { from: "title" }); return; }
     if (act === "help") {
       busy = true; show(false);
       await ML.help();
@@ -142,10 +142,11 @@
       t("早上翻黄历：今天宜什么，那个爱好的心得翻倍。", "Each morning the almanac names a hobby: today it pays double."),
       t("一级里挑 6 个爱好修出一星，就能突破到下一级。入门、进阶、熟练、高手、神级。", "Star any six hobbies of a tier to move up: Novice, Adept, Seasoned, Expert, Sage."),
       t("有时候空档会被别的事占掉：加班、家长会、逛家居店。", "Sometimes a slot goes to something else: overtime, a school meeting, a furniture shop."),
-      t("手机在茶几上：家庭群，回个“收到”就行；红包一秒内要抢。", "The phone on the side table is the family group: a reply will do; grab red envelopes within a second."),
+      t("家里四个图标：爱好、聊天、藏品、黄历。左右键挑，A 打开；START 打开菜单。", "Home has four tiles: hobbies, chats, shelf, almanac. Left and right pick, A opens; START opens the menu."),
+      t("爱好是一张长单子，五级都在，后面的也看得到。上下键或手指滑，左右键跳一级，A 开玩。", "The hobbies are one long list, every tier, the ones ahead too. Up and down or a finger scroll it; left and right jump a tier; A plays."),
+      t("单子会停在你上次挑的那一项。SELECT 回到你这一级。", "The list keeps the hobby you picked last. SELECT goes back to your tier."),
+      t("聊天里几个群一直有人发东西：家庭群回个“收到”就行，红包一秒内要抢。", "In the chats the groups never stop: a reply will do for the family; grab red envelopes within a second."),
       t("爱好练满三星，藏品架上就多一件东西。", "A hobby at three stars puts one thing on the shelf."),
-      t("在家里左右键翻爱好，一页六个；START 打开菜单。", "At home left and right walk the hobbies, six to a page; START opens the menu."),
-      t("SELECT 打开修炼册：五级的爱好都在，后面的也看得到。挑一个以前的按 A 就拿去玩。", "SELECT opens your book: every tier, the ones ahead too. A on an earlier hobby takes it to play."),
       t("这是草稿版：五级的爱好都能玩了，结局也在。", "This is a draft: every tier is playable, and the ending is in.")
     ]);
   };

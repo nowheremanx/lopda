@@ -55,8 +55,8 @@
       if (R.fly > 0) { var f = 1 - R.fly / 0.35; x = 80 + R.dir * 56 * f; y = Y + (R.dir > 0 ? 20 : 4) * f - Math.sin(f * Math.PI) * 14; }
       x = Math.round(x); y = Math.round(y);
       g.rect(x - 12, y - 12, 24, 24, INK); g.rect(x - 11, y - 11, 22, 22, PAPER);
-      if (it.shelf) g.sprite(ML.ICON[it.shelf], x - 8, y - 8);
-      else g.sprite(ML.ICON.declutter, x - 8, y - 8, { color: DARK });
+      if (it.shelf) g.sprite(ML.ICON[it.shelf], x - 10, y - 10);
+      else g.sprite(ML.ICON.declutter, x - 10, y - 10, { color: DARK });
       if (R.fly <= 0) {
         g.window(6, HUD + 3, 148, 30);
         g.text(it.name, 80, HUD + 6, { align: "center", color: INK });

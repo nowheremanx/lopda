@@ -235,6 +235,7 @@ ML.useSlot = function (id, xp) {
   S.today.push({ h: id, x: xp });
   S.slot = Math.min(3, S.slot + 1);
   ML.chat(1 + Math.floor(ML.seed(S.day * 7 + S.slot).next() * 2));
+  ["mates", "fish", "block"].forEach(function (k, i) { S.chats[k].n = Math.min(99999, S.chats[k].n + Math.floor(ML.seed(S.day * 11 + S.slot * 3 + i).next() * 3)); });
 };
 
 /* ---------------- the family group: a phone that keeps getting messages ----------------
@@ -283,6 +284,7 @@ ML.canRise = function () {
     fish: {n: fish caught, kong: rounds with none, big: big ones that got away}, foot: {best: seconds}, beads: {best: rubs},
     best: {game: number} the other games' bests and counters, shelf: [hobby ids] on the shelf, thrown: [ids] thrown out,
     group: {n: messages so far, read, mine: [{at, k}] your replies, env: {n: yuan, -1 missed}} the family group,
+    chats: {mates, fish, block: {n, read, mine}} the other groups, pick: the hobby picked last in the list,
     garden: {at, seen}, ended: 1 after the ending, gend: "mute" | "morning" how the group ended}
    A save that cannot be read, or one from a newer version, is never written over (SPEC.md 8). */
 var SAVE_V = 1;
@@ -290,7 +292,8 @@ ML.S = null; ML.saveOk = false; ML.saveMsg = null;
 function freshSave() {
   return { v: SAVE_V, day: 1, slot: 0, today: [], morning: 0, tier: 0, xp: {}, gloss: 0, plays: 0,
     fish: { n: 0, kong: 0, big: 0 }, foot: { best: 0 }, beads: { best: 0 },
-    best: {}, shelf: [], thrown: [], group: { n: 0, read: 0, mine: [], env: {} }, garden: { at: 0, seen: 0 }, ended: 0, gend: "" };
+    best: {}, shelf: [], thrown: [], group: { n: 0, read: 0, mine: [], env: {} }, garden: { at: 0, seen: 0 }, ended: 0, gend: "",
+    chats: { mates: { n: 3, read: 0, mine: [] }, fish: { n: 2, read: 0, mine: [] }, block: { n: 2, read: 0, mine: [] } }, pick: "" };
 }
 function ids(a, ok) {   /* a list of known ids, each once */
   var out = [];
@@ -329,6 +332,16 @@ ML.load = function () {
         if (/^[0-9]{1,6}$/.test(k) && typeof gp.env[k] === "number" && isFinite(gp.env[k])) S.group.env[k] = gp.env[k];
       });
     }
+    var mine = function (a) { return Array.isArray(a) ? a.filter(function (m) { return m && num(m.at) != null && num(m.k) != null && m.k < 4; })
+      .slice(-30).map(function (m) { return { at: Math.floor(m.at), k: Math.floor(m.k) }; }) : []; };
+    if (v.chats && typeof v.chats === "object") Object.keys(S.chats).forEach(function (k) {
+      var c = v.chats[k];
+      if (!c || typeof c !== "object") return;
+      if (num(c.n) != null) S.chats[k].n = Math.min(99999, Math.floor(c.n));
+      if (num(c.read) != null) S.chats[k].read = Math.min(S.chats[k].n, Math.floor(c.read));
+      S.chats[k].mine = mine(c.mine);
+    });
+    if (typeof v.pick === "string" && ML.hobby(v.pick)) S.pick = v.pick;
     if (v.garden && typeof v.garden === "object") ["at", "seen"].forEach(function (k) { if (num(v.garden[k]) != null) S.garden[k] = Math.floor(v.garden[k]); });
     S.ended = v.ended ? 1 : 0;
     if (v.gend === "mute" || v.gend === "morning") S.gend = v.gend;

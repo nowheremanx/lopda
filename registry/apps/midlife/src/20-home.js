@@ -63,7 +63,7 @@
   var mt = 0;
   game.scene("morning", { name: "morning",
     enter: function () {
-      ML.bands = null; ML.floor = INK; mt = 0; view = -1;   /* a new day opens on your own tier */
+      ML.bands = null; ML.floor = INK; mt = 0;
       ML.leave(function () { game.go("title"); });
       game.ambience(null); sfx("page");
     },
@@ -96,118 +96,227 @@
     }
   });
 
-  /* ---------------- home: the room and the hobbies ----------------
-     sel an index into the tier on view (six cells to a page, the page follows sel), -1 the phone on the side table.
-     The tier on view starts at yours; SELECT (or a tap on the strip's right end) opens the overview of every tier,
-     where a hobby of a tier you have passed can be picked to play again. */
-  var sel = 0, busy = false, view = -1, PAGE = 6;
-  ML.view = function () { if (view < 0 || view > ML.S.tier) view = ML.S.tier; return view; };
-  ML.sel = function () { return sel; };
-  /* the overview hands a hobby back to the room */
-  ML.pickHobby = function (k, i) { view = clamp(k, 0, ML.S.tier); sel = i; };
-  function list() { return ML.inTier(ML.view()); }
-  function page() { return sel < 0 ? 0 : Math.floor(sel / PAGE); }
-  function pages() { return Math.ceil(list().length / PAGE); }
-  function cell(i) { return { x: 1 + (i % 3) * 53, y: 99 + Math.floor(i / 3) * 22, w: 52, h: 21 }; }
+  /* ---------------- home: the room, and four things to open under it ----------------
+     爱好 (the hobbies, one long list), 聊天 (the chats on the phone), the shelf (later the bookcase) and today's
+     almanac page. The phone on the side table opens the chats too. The tile you used last stays picked. */
+  var tile = 0, busy = false, TILES = 4;
+  ML.tile = function () { return tile; };
+  function tileBox(i) { return { x: 1 + i * 40, y: 99, w: 38, h: 44 }; }
   var PHONE = { x: 16, y: 48, w: 16, h: 14 };
-  function tierTab() {
-    var k = ML.view(), n = pages();
-    return t(ML.TIERS[k][0], ML.TIERS[k][1]) + (n > 1 ? " " + (page() + 1) + "/" + n : "") + " ▸";
-  }
-  function overview() { sfx("page"); game.go("book", { from: "home", tier: ML.view(), sel: Math.max(0, sel) }); }
+  function slotsLeft() { return Math.max(0, 3 - ML.S.slot); }
   async function menu() {
     busy = true;
-    var i = await game.choose([t("修炼册", "My book"), ML.S.tier >= 2 ? t("书柜", "The bookcase") : t("藏品架", "The shelf"), t("家庭群", "Family group"), t("怎么玩", "How to play"), t("回到标题", "Title screen")],
-      { title: t("菜单", "Menu"), cancel: true });
+    var i = await game.choose([t("怎么玩", "How to play"), t("回到标题", "Title screen")], { title: t("菜单", "Menu"), cancel: true });
     busy = false;
-    if (i === 0) overview();
-    else if (i === 1) game.go("shelf", { from: "home" });
-    else if (i === 2) game.go("group");
-    else if (i === 3) { busy = true; await ML.help(); busy = false; }
-    else if (i === 4) game.go("title");
+    if (i === 0) { busy = true; await ML.help(); busy = false; }
+    else if (i === 1) game.go("title");
   }
-  async function play(i) {
-    if (i < 0) { sfx("ok"); game.go("group"); return; }
-    var h = list()[i];
-    if (!h) return;
-    if (!ML.BUILT[h.id]) {
-      busy = true; sfx("err");
-      await game.say(t("{h}还在做，下一版就有。", "{h} is still being made: next version.", { h: ML.name(h) }));
-      busy = false; return;
-    }
+  function open(i) {
     sfx("ok");
-    game.go(h.scene);
+    if (i === 0) game.go("hobbies", { from: "home" });
+    else if (i === 1) game.go("chats");
+    else if (i === 2) game.go("shelf", { from: "home" });
+    else game.go("morning", { again: true });
   }
   function inBox(p, c) { return p.x >= c.x && p.x < c.x + c.w && p.y >= c.y && p.y < c.y + c.h; }
+  ML.inBox = inBox;
   game.scene("home", { name: "home",
     enter: function () {
       var S = ML.S;
       ML.bands = null; ML.floor = DARK; busy = false;
       if (S.slot >= 3) { game.go("night", null, { fade: false }); return; }
-      if (S.morning !== S.day) { view = S.tier; game.go("morning", null, { fade: false }); return; }
+      if (S.morning !== S.day) { game.go("morning", null, { fade: false }); return; }
       var ev = ML.event(S.day);
       if (ev && ev.slot === S.slot && S.today.length === S.slot) { game.go("event", ev, { fade: false }); return; }
-      if (sel >= list().length) sel = 0;
       ML.leave(function () { if (!busy) game.go("title"); });
       game.ambience(null);
     },
-    update: function () {
+    update: function (dt) {
       if (busy) return;
-      var n = list().length, d = game.dir(), base = page() * PAGE;
-      if (sel < 0) {
-        if (d.y > 0 || d.x) { sel = 0; sfx("move"); }
-      } else {
-        /* left and right walk the whole tier, a page at a time; up from the top row goes to the phone */
-        if (d.x) { sel = (sel + d.x + n) % n; sfx("move"); }
-        else if (d.y < 0) { sel = sel - 3 >= 0 ? sel - 3 : -1; sfx("move"); }
-        else if (d.y > 0) { var ns = sel + 3; if (ns < n) { sel = ns; sfx("move"); } else if (Math.floor((n - 1) / 3) > Math.floor(sel / 3)) { sel = n - 1; sfx("move"); } }
-      }
+      ML.live(dt);
+      var d = game.dir();
+      if (d.x) { tile = (tile + d.x + TILES) % TILES; sfx("move"); }
       if (game.pressed("start")) { sfx("tap"); menu(); return; }
-      if (game.pressed("select")) { overview(); return; }
-      if (game.pressed("a")) { play(sel); return; }
+      if (game.pressed("a")) { open(tile); return; }
       if (ML.worldTap()) {
         var p = game.pointer;
-        for (var i = 0; i < PAGE && base + i < n; i++) if (inBox(p, cell(i))) { if (base + i === sel) play(sel); else { sel = base + i; sfx("move"); } return; }
-        if (inBox(p, PHONE)) { if (sel === -1) play(-1); else { sel = -1; sfx("move"); } return; }
-        if (p.y < HUD) { if (p.x >= 100) overview(); else { sfx("tap"); menu(); } }
+        for (var i = 0; i < TILES; i++) if (inBox(p, tileBox(i))) { tile = i; open(i); return; }
+        if (inBox(p, PHONE)) { tile = 1; open(1); return; }
+        if (p.y < HUD) { sfx("tap"); menu(); }
       }
     },
     draw: function (g) {
-      var S = ML.S, hs = list(), h = hs[sel], lucky = ML.lucky(S.day), unread = ML.unread();
+      var S = ML.S, lucky = ML.lucky(S.day), unread = ML.unreadAll(), books = S.tier >= 2;
       g.clear(DARK);
       ML.drawRoom(g, S.slot, ML.weather(S.day), S.slot);
-      drawPhone(g, unread, sel < 0);
+      drawPhone(g, unread, tile === 1);
       drawMe(g, 112);
-      ML.hud(g, t("第{d}天 · {s}", "Day {d} · {s}", { d: S.day, s: ML.slotName(S.slot) }), tierTab());
-      /* the line about the picked hobby, or the phone */
+      ML.hud(g, t("第{d}天 · {s}", "Day {d} · {s}", { d: S.day, s: ML.slotName(S.slot) }), t(ML.TIERS[S.tier][0], ML.TIERS[S.tier][1]));
+      /* the strip: what the picked tile holds */
       g.rect(0, 84, 160, 14, INK);
-      if (sel < 0) {
-        g.text(t("家庭群", "Family group"), 4, 85, { color: PAPER });
-        g.text(unread ? t("{n} 条未读", "{n} unread", { n: unread > 99 ? "99+" : unread }) : t("没有新消息", "Nothing new"), 157, 85, { color: unread ? PAPER : MID, align: "right" });
-      } else if (ML.BUILT[h.id]) {
-        g.text(ML.name(h), 4, 85, { color: PAPER });
-        ML.drawStars(g, 4 + g.measure(ML.name(h)) + 4, 88, ML.stars(h.id), true);
-        var right = h.id === lucky ? t("今日宜 · 翻倍", "Today: x2") : ML.title(h.id);
-        if (right) g.text(right, 157, 85, { color: h.id === lucky ? PAPER : MID, align: "right" });
-      } else {
-        g.text(ML.name(h), 4, 85, { color: MID });
-        g.text(t("下一版开放", "Next version"), 157, 85, { color: DARK, align: "right" });
-      }
-      /* the grid: the page sel is on */
-      var base = page() * PAGE;
-      for (var i = 0; i < PAGE && base + i < hs.length; i++) {
-        var c = cell(i), hh = hs[base + i], on = base + i === sel, open = !!ML.BUILT[hh.id];
+      var left = "", right = "";
+      if (tile === 0) { left = t("还有 {n} 个空档", "{n} slots left", { n: slotsLeft() }); right = lucky ? t("今日宜{h}", "Lucky: {h}", { h: ML.name(ML.hobby(lucky)) }) : ""; }
+      else if (tile === 1) { left = t("聊天", "Chats"); right = unread ? t("{n} 条未读", "{n} unread", { n: unread > 99 ? "99+" : unread }) : t("没有新消息", "Nothing new"); }
+      else if (tile === 2) { left = books ? t("书柜", "The bookcase") : t("藏品架", "The shelf"); right = t("{n} 件", "{n} things", { n: S.shelf.length }); }
+      else { left = t("黄历", "Almanac"); right = t("宜忌、天气", "Do, skip, weather"); }
+      g.text(left, 4, 85, { color: PAPER });
+      if (right) g.text(right, 157, 85, { color: MID, align: "right" });
+      var names = [t("爱好", "Hobbies"), t("聊天", "Chats"), books ? t("书柜", "Books") : t("藏品", "Shelf"), t("黄历", "Almanac")];
+      var icons = ["hobbies", "chats", books ? "books" : "shelf", "almanac"];
+      for (var i = 0; i < TILES; i++) {
+        var c = tileBox(i), on = i === tile;
         g.rect(c.x, c.y, c.w, c.h, on ? PAPER : MID);
         if (on) { g.frame(c.x, c.y, c.w, c.h, INK); g.frame(c.x + 1, c.y + 1, c.w - 2, c.h - 2, INK); }
-        g.sprite(ML.ICON[hh.id], c.x + 4, c.y + 3, open ? null : { color: DARK });
-        if (open) ML.drawStars(g, c.x + 24, c.y + 8, ML.stars(hh.id));
-        else g.sprite(ML.ICON.lock, c.x + 28, c.y + 3, { color: DARK });
-        if (hh.id === lucky && open) { g.rect(c.x + c.w - 6, c.y + 2, 4, 4, INK); g.pixel(c.x + c.w - 5, c.y + 3, PAPER); }
+        g.sprite(ML.UI[icons[i]], c.x + 9, c.y + 4);
+        g.text(names[i], c.x + c.w / 2, c.y + 28, { align: "center", color: INK });
+        if (i === 1 && unread) badge(g, c.x + c.w - 3, c.y + 2, unread);
+        if (i === 0) for (var k = 0; k < 3; k++) g.rect(c.x + 4, c.y + 5 + k * 5, 3, 3, k < slotsLeft() ? INK : on ? MID : DARK);
       }
-      /* more pages: a notch on the grid's right edge for each */
-      if (pages() > 1) for (var k = 0; k < pages(); k++) g.rect(158, 101 + k * 6, 2, 4, k === page() ? PAPER : INK);
     }
   });
+  /* a red-dot count, right-aligned at x */
+  function badge(g, x, y, n) {
+    var s = n > 99 ? "99+" : String(n), w = Math.max(9, g.measure(s) + 4);
+    g.rect(x - w, y, w, 11, INK); g.text(s, x - w / 2, y - 1, { align: "center", color: PAPER });
+  }
+  ML.badge = badge;
+
+  /* ---------------- the hobbies: every tier in one list you swipe ----------------
+     A header row for each tier (how far you are, or the tier it opens at), then its hobbies: the icon, the name and
+     stars, the title. Tiers ahead are in the list too, dark and closed. ↑ ↓ walk, ← → jump a tier, A plays; a finger
+     drags the list and flings it, a tap picks, a tap on the picked row plays. The pick is kept in the save. */
+  var HROW = 16, ROW = 24, LT = HUD, LB = 144;
+  var L = { rows: null, sel: 0, y: 0, vy: 0, drag: null, from: "home" };
+  function build() {
+    var rows = [], y = 0;
+    ML.TIERS.forEach(function (tn, k) {
+      rows.push({ head: true, k: k, y: y, h: HROW }); y += HROW;
+      ML.inTier(k).forEach(function (h) { rows.push({ h: h, k: k, y: y, h2: ROW }); y += ROW; });
+    });
+    rows.total = y;
+    return rows;
+  }
+  function rowH(r) { return r.head ? HROW : ROW; }
+  function maxY() { return Math.max(0, L.rows.total - (LB - LT)); }
+  function firstOf(k) { for (var i = 0; i < L.rows.length; i++) if (!L.rows[i].head && L.rows[i].k === k) return i; return 1; }
+  function show(i, mid) {
+    var r = L.rows[i], top = r.y, bot = r.y + ROW, view = LB - LT;
+    if (mid) L.y = clamp(top - view / 2 + ROW / 2, 0, maxY());
+    else {
+      if (i > 0 && L.rows[i - 1].head) top -= HROW;   /* keep the tier's header with its first hobby */
+      if (top < L.y) L.y = top; else if (bot > L.y + view) L.y = bot - view;
+      L.y = clamp(L.y, 0, maxY());
+    }
+  }
+  function pickIdx(id) { for (var i = 0; i < L.rows.length; i++) if (!L.rows[i].head && L.rows[i].h.id === id) return i; return -1; }
+  function step(d) {
+    var i = L.sel + d;
+    while (i >= 0 && i < L.rows.length && L.rows[i].head) i += d;
+    if (i < 0 || i >= L.rows.length) { sfx("tick"); return; }
+    L.sel = i; sfx("move"); show(i);
+  }
+  function jump(d) {
+    var k = clamp(L.rows[L.sel].k + d, 0, ML.TIERS.length - 1);
+    if (k === L.rows[L.sel].k) { sfx("tick"); return; }
+    L.sel = firstOf(k); sfx("page"); show(L.sel);
+  }
+  /* for the tests: the hobby picked in the list and a hobby's place in it */
+  ML.listSel = function () { var r = L.rows && L.rows[L.sel]; return r && !r.head ? r.h.id : null; };
+  ML.listIdx = function (id) { return L.rows ? pickIdx(id) : -1; };
+  function keep() { var r = L.rows[L.sel]; if (r && !r.head && ML.S.pick !== r.h.id) { ML.S.pick = r.h.id; ML.save(); } }
+  function playRow(i) {
+    var r = L.rows[i];
+    if (!r || r.head) return;
+    if (r.k > ML.S.tier) { sfx("err"); ML.pop(t("到{t}开放", "Opens at {t}", { t: t(ML.TIERS[r.k][0], ML.TIERS[r.k][1]) }), 80, Math.round(LT + r.y - L.y + 4)); return; }
+    keep();
+    if (L.from !== "home") { sfx("tick"); ML.pop(t("回家再玩", "Play it at home"), 80, Math.round(LT + r.y - L.y + 4)); return; }
+    sfx("ok"); game.go(r.h.scene);
+  }
+  function rowAt(py) {
+    var y = py - LT + L.y;
+    for (var i = 0; i < L.rows.length; i++) if (y >= L.rows[i].y && y < L.rows[i].y + rowH(L.rows[i])) return i;
+    return -1;
+  }
+  game.scene("hobbies", { name: "hobbies",
+    enter: function (a) {
+      L.from = (a && a.from) || "home";
+      L.rows = build(); L.vy = 0; L.drag = null;
+      var i = ML.S.pick ? pickIdx(ML.S.pick) : -1;
+      L.sel = i >= 0 ? i : firstOf(ML.S.tier);
+      show(L.sel, true);
+      ML.bands = null; ML.floor = DARK; ML.fxClear();
+      ML.leave(function () { game.go(L.from); });
+    },
+    update: function (dt) {
+      ML.fxUpdate(dt); ML.live(dt);
+      var p = game.pointer;
+      /* a finger on the list: drag it, fling it, or tap a row */
+      if (ML.worldTap() && p.y >= LT) L.drag = { y0: p.y, at: L.y, last: p.y, moved: false, v: 0 };
+      if (L.drag) {
+        if (p.down) {
+          var dy = p.y - L.drag.last;
+          if (Math.abs(p.y - L.drag.y0) > 4) L.drag.moved = true;
+          if (L.drag.moved) { L.y = clamp(L.drag.at - (p.y - L.drag.y0), -24, maxY() + 24); L.drag.v = dt > 0 ? -dy / dt : 0; }
+          L.drag.last = p.y;
+        } else {
+          var dr = L.drag; L.drag = null;
+          if (dr.moved) L.vy = clamp(dr.v, -900, 900);
+          else { var i = rowAt(dr.y0); if (i >= 0 && !L.rows[i].head) { if (i === L.sel) playRow(i); else { L.sel = i; sfx("move"); keep(); } } }
+        }
+        return;
+      }
+      if (L.vy) { L.y += L.vy * dt; L.vy *= Math.pow(0.04, dt); if (Math.abs(L.vy) < 8) L.vy = 0; }
+      if (L.y < 0) { L.y += (0 - L.y) * Math.min(1, dt * 12); if (L.y > -0.5) L.y = 0; if (L.vy < 0) L.vy = 0; }
+      var mx = maxY();
+      if (L.y > mx) { L.y += (mx - L.y) * Math.min(1, dt * 12); if (L.y < mx + 0.5) L.y = mx; if (L.vy > 0) L.vy = 0; }
+      if (game.repeat("up")) { L.vy = 0; step(-1); }
+      else if (game.repeat("down")) { L.vy = 0; step(1); }
+      else if (game.pressed("left")) { L.vy = 0; jump(-1); }
+      else if (game.pressed("right")) { L.vy = 0; jump(1); }
+      if (game.pressed("select")) { L.sel = firstOf(ML.S.tier); sfx("page"); show(L.sel, true); }
+      if (game.pressed("a")) { playRow(L.sel); return; }
+      if (game.pressed("b") || game.pressed("start")) { keep(); sfx("tap"); game.go(L.from); }
+    },
+    draw: function (g) {
+      var S = ML.S, lucky = ML.lucky(S.day), oy = Math.round(L.y);
+      g.clear(DARK);
+      g.clip(0, LT, 160, LB - LT);
+      for (var i = 0; i < L.rows.length; i++) {
+        var r = L.rows[i], y = LT + r.y - oy;
+        if (y + rowH(r) < LT || y >= LB) continue;
+        if (r.head) { drawHead(g, r.k, y); continue; }
+        var ahead = r.k > S.tier, on = i === L.sel, h = r.h;
+        g.rect(0, y, 160, ROW - 1, on ? PAPER : ahead ? DARK : MID);
+        g.rect(0, y + ROW - 1, 160, 1, ahead ? INK : DARK);
+        if (on) { g.frame(0, y, 160, ROW - 1, INK); g.frame(1, y + 1, 158, ROW - 3, INK); }
+        g.sprite(ML.ICON[h.id], 3, y + 2, ahead ? { color: on ? MID : INK } : null);
+        g.text(ML.name(h), 26, y, { color: ahead ? (on ? DARK : MID) : INK });
+        if (ahead) { g.sprite(ML.ICON.lock, 134, y + 2, { color: on ? DARK : MID }); continue; }
+        ML.drawStars(g, 26, y + 14, ML.stars(h.id));
+        var title = ML.title(h.id);
+        if (h.id === lucky) {
+          var lw = g.measure(t("宜 ×2", "x2")) + 6;
+          g.rect(156 - lw, y + 4, lw, 14, INK); g.text(t("宜 ×2", "x2"), 156 - lw / 2, y + 4, { align: "center", color: PAPER });
+        } else if (title) g.text(title, 156, y + 5, { align: "right", color: DARK });
+      }
+      g.clip();
+      /* where in the list: a thin bar on the right edge */
+      var view = LB - LT, tot = L.rows.total, bh = Math.max(8, Math.round(view * view / tot)), by = LT + Math.round((view - bh) * clamp(L.y / Math.max(1, maxY()), 0, 1));
+      g.rect(158, by, 2, bh, INK);
+      ML.hud(g, t("爱好 · {s}", "Hobbies · {s}", { s: ML.slotName(Math.min(2, S.slot)) }), t("还有 {n} 个空档", "{n} slots left", { n: slotsLeft() }));
+      ML.fxDraw(g);
+    }
+  });
+  /* a tier's header: its name, and where you stand with it */
+  function drawHead(g, k, y) {
+    var S = ML.S, ahead = k > S.tier, passed = k < S.tier;
+    g.rect(0, y, 160, HROW, ahead ? INK : k === S.tier ? INK : DARK);
+    g.text(t(ML.TIERS[k][0], ML.TIERS[k][1]), 4, y + 2, { color: ahead ? MID : PAPER });
+    var miss = ML.missing(), s = ahead ? t("还没到", "Ahead") : passed ? t("已突破", "Passed")
+      : k >= ML.topTier() ? t("{n} 个有星", "{n} starred", { n: ML.starred(k) })
+      : miss ? t("再 {n} 颗星突破", "{n} more stars", { n: miss }) : ML.canRise() ? t("今晚突破", "Rising tonight") : t("藏品太多", "Shelf too full");
+    g.text(s, 156, y + 2, { align: "right", color: ahead ? DARK : passed ? MID : PAPER });
+  }
   /* the phone lying on the side table; its screen lights and a dot blinks over it while there is something unread */
   function drawPhone(g, unread, on) {
     g.rect(21, 57, 8, 3, INK); g.rect(22, 57, 6, 1, unread ? PAPER : DARK);
@@ -301,86 +410,6 @@
     }
   });
 
-  /* ---------------- the overview (修炼册): every tier, the ones ahead too ----------------
-     One page a tier, its hobbies as a grid of five, stars under each. ← → walk the grid and turn the page at its
-     edges, so the tiers read as one long row; the dots on top are the five tiers. A on a hobby of a tier you have
-     reached takes it back to the room picked; the tiers ahead show their hobbies dark, with the tier they open at. */
-  var BK = { from: "home", tier: 0, sel: 0 }, COLS = 5;
-  function bkCell(i) { return { x: 3 + (i % COLS) * 31, y: 34 + Math.floor(i / COLS) * 26, w: 30, h: 25 }; }
-  function bkTurn(d, toEnd) {
-    var k = BK.tier + d;
-    if (k < 0 || k >= ML.TIERS.length) { sfx("tick"); return false; }
-    BK.tier = k; BK.sel = toEnd ? ML.inTier(k).length - 1 : 0; sfx("page"); return true;
-  }
-  function bkGo() {
-    var hs = ML.inTier(BK.tier), h = hs[BK.sel];
-    if (!h) return;
-    if (BK.tier > ML.S.tier) { sfx("err"); ML.pop(t("到{t}开放", "Opens at {t}", { t: t(ML.TIERS[BK.tier][0], ML.TIERS[BK.tier][1]) }), 80, 118); return; }
-    if (BK.from !== "home") { sfx("tap"); game.go(BK.from); return; }
-    sfx("ok"); ML.pickHobby(BK.tier, BK.sel); game.go("home");
-  }
-  game.scene("book", { name: "book",
-    enter: function (a) {
-      BK.from = (a && a.from) || "home";
-      BK.tier = clamp(a && a.tier != null ? a.tier : ML.S.tier, 0, ML.TIERS.length - 1);
-      BK.sel = clamp((a && a.sel) || 0, 0, ML.inTier(BK.tier).length - 1);
-      ML.bands = null; ML.floor = DARK; ML.fxClear();
-      ML.leave(function () { game.go(BK.from); });
-    },
-    update: function (dt) {
-      ML.fxUpdate(dt);
-      var n = ML.inTier(BK.tier).length, d = game.dir(), c = BK.sel % COLS;
-      if (d.x < 0) { if (BK.sel > 0) { BK.sel--; sfx("move"); } else bkTurn(-1, true); }
-      else if (d.x > 0) { if (BK.sel < n - 1) { BK.sel++; sfx("move"); } else bkTurn(1, false); }
-      else if (d.y < 0 && BK.sel >= COLS) { BK.sel -= COLS; sfx("move"); }
-      else if (d.y > 0 && BK.sel + COLS < n) { BK.sel += COLS; sfx("move"); }
-      else if (d.y > 0 && Math.floor((n - 1) / COLS) > Math.floor(BK.sel / COLS)) { BK.sel = n - 1; sfx("move"); }
-      if (ML.worldTap()) {
-        var p = game.pointer;
-        if (p.y < 32) { bkTurn(p.x < 80 ? -1 : 1, false); return; }
-        for (var i = 0; i < n; i++) if (inBox(p, bkCell(i))) { if (i === BK.sel) bkGo(); else { BK.sel = i; sfx("move"); } return; }
-        return;
-      }
-      if (game.pressed("a")) { bkGo(); return; }
-      if (game.pressed("b") || game.pressed("select") || game.pressed("start")) { sfx("tap"); game.go(BK.from); }
-    },
-    draw: function (g) {
-      var S = ML.S, k = BK.tier, hs = ML.inTier(k), ahead = k > S.tier, h = hs[BK.sel];
-      g.clear(PAPER);
-      ML.hud(g, t("修炼册", "My book"), t("第{d}天", "Day {d}", { d: S.day }));
-      /* the tier line: arrows, the name, the five tiers as dots */
-      g.rect(0, HUD, 160, 18, MID);
-      if (k > 0) for (var q = 0; q < 4; q++) g.rect(6 - q, HUD + 5 + q, 1, 7 - 2 * q, INK);
-      if (k < ML.TIERS.length - 1) g.arrow(153, HUD + 5, "right", INK);
-      g.text(t(ML.TIERS[k][0], ML.TIERS[k][1]), 12, HUD + 3, { color: ahead ? DARK : INK });
-      var got = ML.starred(k), need = Math.min(ML.NEED, hs.length);
-      g.text(ahead ? t("还没到", "Ahead") : k < S.tier ? t("已突破", "Passed") : t("{a}/{b} 有星", "{a}/{b} starred", { a: got, b: need }), 108, HUD + 3, { align: "right", color: ahead ? DARK : INK });
-      for (var j = 0; j < ML.TIERS.length; j++) {
-        var x = 116 + j * 7, y = HUD + 6;
-        if (j < S.tier) g.rect(x, y, 5, 5, INK); else if (j === S.tier) { g.rect(x, y, 5, 5, PAPER); g.frame(x, y, 5, 5, INK); } else g.frame(x, y, 5, 5, DARK);
-        if (j === k) g.rect(x, y + 7, 5, 1, INK);
-      }
-      /* the grid */
-      for (var i = 0; i < hs.length; i++) {
-        var c = bkCell(i), on = i === BK.sel, hb = hs[i];
-        if (on) { g.rect(c.x, c.y, c.w, c.h, ahead ? MID : PAPER); g.frame(c.x, c.y, c.w, c.h, INK); }
-        else g.rect(c.x, c.y, c.w, c.h, ahead ? DARK : MID);
-        g.sprite(ML.ICON[hb.id], c.x + 7, c.y + 2, ahead ? { color: on ? DARK : MID } : null);
-        if (!ahead) ML.drawStars(g, c.x + 6, c.y + 19, ML.stars(hb.id));
-      }
-      /* the picked hobby: its name and title, or when it opens */
-      var by = 113;
-      g.rect(0, by, 160, 31, DARK);
-      if (h) {
-        g.text(ML.name(h), 4, by + 3, { color: PAPER });
-        var right = ahead ? t("到{t}开放", "Opens at {t}", { t: t(ML.TIERS[k][0], ML.TIERS[k][1]) }) : ML.title(h.id) || t("还没有星", "No star yet");
-        g.text(right, 157, by + 3, { align: "right", color: ahead ? MID : ML.stars(h.id) ? PAPER : MID });
-      }
-      var foot = ahead ? t("到了这一级才能玩", "Playable once you get here") : BK.from === "home" ? t("A 拿去玩 · B 回去", "A: play it · B: back") : t("B 回去", "B: back");
-      g.text(foot, 2, by + 17, { align: "center", color: MID, width: 156 });
-      ML.fxDraw(g);
-    }
-  });
   /* what stands between you and the next tier, in one line */
   ML.riseLine = function () {
     var S = ML.S, miss = ML.missing();
