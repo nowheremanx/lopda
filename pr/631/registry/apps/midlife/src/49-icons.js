@@ -39,6 +39,7 @@
   cocktail: "yyj(q6m(e(Z(m(c:(o(YP8Y8q(YO:r(YMY(k(r(YKY(l(s(YIY(y(Y(yk(8(yj(8(yj(8(yj(8(yj(8(w+8*t(@(s(@(t/o",
   earbuds: "yq*o*p([(m([(n(YI[(k(YI[(m(^(k(^(m(^(k(^(n(JY(m(JY(o(J(n(J(p(J(n(J(p(J(n(J(q)p)t(o(v(m(w(m(x(k-t:j(Y(Y(t:j,u(yl(yw",
   charger: "yr)l)v)l)v)l)s4p(d(p(_8](p(^8^(p(]:](p(d(p(S(p(S(p4t(:(x(:(y*q(r(q(s)n)v)k(yj)o",
+  cable: "x)yj+y(Z(y(Z(r,k(Z(p)n*Z(o)jI=)Z(o(jI8lJ8+n(jI8nJ8(p(j8pI(8p(j8pI(8p(j8p(j8p(j8(nJj8q(8(IlJj(8n-Mj(8o(L(8m(8p(L)=q(L(w-x+w",
   lure: "yj8yk8(8yk(yl(kH;7+r)yk)yj,w(M(u(O(s(J,J(r(J([(J(r(J([(J(r(J([(J(r(J,I)s(O*s(M(l(8r,m:yk8j",
   teapet: "yyyyyn*n*q(:(l(:(o(9Y9*9Y9(n(8Y(Y=Y(Y8(n(9Y?Y9(n(E(m(=IA(l(G(k(;(?(;(k(;.;(l(G(m(8IAI8(o(=I=(q):I:)nXKsIr",
   offroad: "yyq/j+s(](](r(](^(p(^(^(p(^(^(p(^(_(n7)k(X)j(]P:I)j(]P:*j(J*O*I)j7*k):)l):)l)8Y8)l)8Y8)l):)l):)m,n,o*p*yp",

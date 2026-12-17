@@ -1,7 +1,8 @@
-/* 中年修炼手册 / MidLife: nine hobbies that had borrowed a shared mechanic now play their own way: sorting the
+/* 中年修炼手册 / MidLife: the hobbies that had borrowed a shared mechanic now play their own way: sorting the
    washed dishes into the rack, a cocktail from memory, leaning a motorbike through bends, filling the NAS's disks,
    a net for butterflies, flashing the router while the family needs the internet, untangling 9.9-yuan earbuds,
-   the right charger off the drawer's belt and stroking the old phone until it lights. Each round sets R.want, the
+   the right cable off the drawer's belt, chargers by port, watts, protocol and heat, packing the camping gear into the
+   boot, dialling in the coffee grinder and stroking the old phone until it lights. Each round sets R.want, the
    key a player would press now ("hold" and "let" for A held and let go), which the tests' bot follows.
    MIT License. Copyright (c) 2026 Haowei Wu. */
 (function () {
@@ -16,12 +17,13 @@
     }
     return null;
   }
-  function arrow(g, x, y, d, tone) {   /* a small arrow pointing d, centred on x, y */
-    var k, v = d === "up" || d === "down", s = d === "left" || d === "up" ? -1 : 1;
-    for (k = 0; k < 5; k++) {
-      if (v) g.rect(x - k, y - s * (2 - k), k * 2 + 1, 1, tone); else g.rect(x - s * (2 - k), y - k, 1, k * 2 + 1, tone);
+  function arrow(g, x, y, d, tone) {   /* a small arrow pointing d (its tip that way), centred on x, y */
+    var ux = d === "left" ? -1 : d === "right" ? 1 : 0, uy = d === "up" ? -1 : d === "down" ? 1 : 0, k, a;
+    for (k = 0; k < 4; k++) {
+      a = 3 - k;
+      if (ux) g.rect(x + ux * a, y - k, 1, k * 2 + 1, tone); else g.rect(x - k, y + uy * a, k * 2 + 1, 1, tone);
     }
-    if (v) g.rect(x - 1, y + s * 2 - (s < 0 ? 0 : 3) + (s < 0 ? 1 : 0), 3, 4, tone); else g.rect(x + s * 2 - (s < 0 ? 0 : 3) + (s < 0 ? 1 : 0), y - 1, 4, 3, tone);
+    for (a = -4; a < 0; a++) { if (ux) g.rect(x + ux * a, y - 1, 1, 3, tone); else g.rect(x - 1, y + uy * a, 3, 1, tone); }
   }
   ML.arrow = arrow;
   function rate(n, goal) { return n >= goal[2] ? 3 : n >= goal[1] ? 2 : 1; }
@@ -143,10 +145,12 @@
       g.rect(79, HUD + 30, 2, 12, PAPER); g.rect(72, HUD + 42, 16, 2, PAPER);
       for (i = 0; i < R.got; i++) { var yy = HUD + 26 - i * 5, hw = Math.round((HUD + 30 - yy) * 0.7); g.rect(80 - hw, yy, hw * 2, 4, i % 2 ? MID : PAPER); }
       if (R.show > 0) {
-        g.window(20, 18, 120, 44);
-        g.text(R.drink, 80, 20, { align: "center", color: INK });
-        g.text(R.rec.map(function (k) { return L(BOT[k]); }).join(" → "), 80, 36, { align: "center", color: DARK });
-        g.rect(40, 54, Math.round(80 * R.show / (1.4 + R.rec.length * 0.5)), 2, INK);
+        /* the recipe, one bottle a line, so a long name never runs out of the card */
+        var wh = 20 + R.rec.length * 12;
+        g.window(30, HUD + 2, 100, wh);
+        g.text(R.drink, 80, HUD + 3, { align: "center", color: INK });
+        for (i = 0; i < R.rec.length; i++) g.text((i + 1) + "  " + L(BOT[R.rec[i]]), 54, HUD + 16 + i * 12, { color: DARK });
+        g.rect(40, HUD + wh - 2, Math.round(80 * R.show / (1.4 + R.rec.length * 0.5)), 2, INK);
       } else { g.text(R.drink, 3, HUD + 4, { color: PAPER }); g.text(t("第 {n} 步", "Step {n}", { n: R.got + 1 }), 157, HUD + 4, { align: "right", color: MID }); }
     },
     end: function (R) {
@@ -180,17 +184,19 @@
       if (R.off > 0) R.off -= dt;
     },
     draw: function (g, R) {
-      var tilt = R.lean * 0.35, i, y;
-      /* the hills and the horizon tilt with you */
+      var tilt = R.lean * 0.16, i, y;
+      function hz(x) { return Math.round(56 + (x - 80) * tilt); }
+      /* the hills and the horizon tilt a little with you; the sky stays up and the ground down */
       g.clear(MID);
       for (var x = 0; x < 160; x += 2) {
-        var hy = Math.round(56 + (x - 80) * tilt);
-        g.rect(x, HUD, 2, Math.max(0, hy - HUD), PAPER);
-        g.rect(x, hy, 2, 4 + Math.round(3 * Math.sin(x / 13 + R.z * 0.3)), DARK);
+        var hy = hz(x);
+        g.rect(x, HUD, 2, hy - HUD, PAPER);
+        g.rect(x, hy - 3 - Math.round(3 * Math.abs(Math.sin(x / 13 + R.z * 0.3))), 2, 4 + Math.round(3 * Math.abs(Math.sin(x / 13 + R.z * 0.3))), DARK);
       }
-      /* the road runs to the bend's side */
-      for (y = 60; y < 144; y += 2) {
-        var f = (y - 56) / 88, cx = Math.round(80 + R.road * 70 * (1 - f) * (1 - f) + (y - 100) * tilt * 0.4), hw = Math.round(6 + f * 60);
+      /* the road comes up from the horizon and runs to the bend's side; no row is drawn above the horizon */
+      for (y = 46; y < 144; y += 2) {
+        var f = Math.max(0, (y - 56) / 88), cx = Math.round(80 + R.road * 60 * (1 - f) * (1 - f)), hw = Math.round(4 + f * 62);
+        if (y < hz(cx) + 1) continue;
         g.rect(cx - hw, y, hw * 2, 2, DARK);
         if ((Math.floor(y / 6 + R.z * 12) % 3) === 0) g.rect(cx - 1, y, 2, 2, PAPER);
         g.rect(cx - hw, y, 1, 2, INK); g.rect(cx + hw - 1, y, 1, 2, INK);
@@ -424,7 +430,7 @@
     }
   });
 
-  /* ---------------- 充电头: the phone needs one plug; the drawer's plugs go by on a belt; A takes the one in the frame ---------------- */
+  /* ---------------- 充电线: the phone needs one end; the drawer's cables go by on a belt; A takes the one in the frame ---------------- */
   var PLUG = [["C 口", "USB-C"], ["老安卓口", "Micro USB"], ["圆口", "Barrel"], ["扁口", "Flat"]];
   function plugNext(R) { R.need = Math.floor(ML.rnd.next() * 4); }
   function drawPlug(g, k, x, y, tone) {
@@ -435,10 +441,10 @@
     else if (k === 2) g.circle(x, y - 11, 3, INK, true);
     else g.rect(x - 4, y - 11, 8, 3, INK);
   }
-  ML.round("charger", {
+  ML.round("cable", {
     time: 22, floor: DARK,
     tip: function () {
-      return [t("手机要没电了。抽屉里一大堆充电头。", "The phone is dying. The drawer is full of chargers."),
+      return [t("手机要没电了。抽屉里一大团充电线。", "The phone is dying. The drawer is a tangle of cables."),
         t("要哪种看手机。对的那个经过框里时按 A。A 开始", "The phone shows which. A when the right one is in the frame. A to start")];
     },
     start: function (R) { R.belt = []; R.off = 0; R.got = 0; R.bad = 0; R.drawer = 23; plugNext(R); for (var i = 0; i < 8; i++) R.belt.push(Math.floor(ML.rnd.next() * 4)); },
@@ -467,14 +473,14 @@
         if (R.belt[i] >= 0 && x > -10 && x < 170) drawPlug(g, R.belt[i], x, 114, PAPER);
       }
       g.frame(70, 96, 20, 30, PAPER); g.frame(69, 95, 22, 32, INK);
-      g.text(t("抽屉里还有 {n} 个", "{n} still in the drawer", { n: R.drawer }), 80, 130, { align: "center", color: DARK });
+      g.text(t("抽屉里还有 {n} 根", "{n} still in the drawer", { n: R.drawer }), 80, 130, { align: "center", color: DARK });
     },
     end: function (R) {
       var n = R.got * 2 - R.bad;
-      return out("charger", R, Math.max(0, n), [6, 11, 16], [t("配上 {n} 个", "{n} matched", { n: R.got }),
+      return out("cable", R, Math.max(0, n), [6, 11, 16], [t("配上 {n} 根", "{n} matched", { n: R.got }),
         [t("找了半天，用了老婆的。", "In the end you used your wife's.")],
-        [t("充上了。抽屉里还有 23 个充电头，一个都舍不得扔。", "Charging. 23 chargers in the drawer, not one thrown out.")],
-        [t("一插就对。抽屉里 23 个充电头，你知道每个是哪来的。", "Right first time. 23 in the drawer, and you know where each came from.")]]);
+        [t("充上了。抽屉里还有 23 根线，一根都舍不得扔。", "Charging. 23 cables in the drawer, not one thrown out.")],
+        [t("一插就对。抽屉里 23 根线，你知道每根是哪来的。", "Right first time. 23 in the drawer, and you know where each came from.")]]);
     }
   });
 
@@ -522,6 +528,232 @@
         [t("没亮。放回抽屉了。", "It didn't light. Back in the drawer.")],
         [t("屏幕闪了一下，又暗了。", "The screen flickered, then went dark.")],
         [t("亮了。一条旧短信。你看了很久，没有回。", "It lit: an old text. You looked a long while. No reply.")]]);
+    }
+  });
+  /* ---------------- 充电头: each device wants a port, some watts and a protocol; four chargers on the desk, and the small ones get hot ---------------- */
+  var CHG = [   /* name, watts, ports, protocols, how fast it heats */
+    [["原装 5W 小白块", "The old 5W cube"], 5, "A", [], 0.3],
+    [["20W 小方块", "20W cube"], 20, "C", ["PD"], 1],
+    [["65W 氮化镓", "65W GaN"], 65, "CA", ["PD", "QC"], 1.4],
+    [["100W 大砖头", "100W brick"], 100, "C", ["PD"], 0.35]];
+  var DEV = [   /* name, its cable's port, the watts it takes, its protocol ("" takes anything) */
+    [["手机", "Phone"], "C", 20, "PD"], [["笔记本", "Laptop"], "C", 65, "PD"], [["平板", "Tablet"], "C", 30, "PD"],
+    [["安卓旗舰", "Android flagship"], "C", 33, "QC"], [["耳机盒", "Earbud case"], "C", 5, ""], [["老安卓", "Old Android"], "A", 10, "QC"],
+    [["手表", "Watch"], "A", 5, ""], [["充电宝", "Power bank"], "C", 18, "PD"]];
+  function chgTry(c, d) {   /* what charger c does for device d: watts and points, or -1 when the cable doesn't go in */
+    var C = CHG[c], D = DEV[d];
+    if (C[2].indexOf(D[1]) < 0) return { w: 0, p: -1 };
+    var w = (!D[3] || C[3].indexOf(D[3]) >= 0) ? Math.min(C[1], D[2]) : Math.min(5, D[2]);
+    return { w: w, p: w >= D[2] ? 2 : w * 2 >= D[2] ? 1 : 0 };
+  }
+  function chgBest(R) {
+    var best = -1, bv = -9;
+    for (var c = 0; c < 4; c++) {
+      if (R.heat[c] >= 1) continue;
+      var r = chgTry(c, R.d), v = r.p * 10 - (r.w / 30) * CHG[c][4];
+      if (v > bv) { bv = v; best = c; }
+    }
+    return best;
+  }
+  ML.round("charger", {
+    time: 26, floor: INK,
+    tip: function () {
+      return [t("桌上四个充电头。家里的东西排着队要充电。", "Four chargers on the desk, and the house's things queue up."),
+        t("口要对，瓦数够，协议对上才快充。小的会烫。A 开始", "Right port, enough watts, the right protocol for speed. Small ones get hot. A to start")];
+    },
+    start: function (R) { R.heat = [0, 0, 0, 0]; R.c = 2; R.pts = 0; R.full = 0; R.miss = 0; R.gap = 0; R.d = Math.floor(ML.rnd.next() * DEV.length); R.left = 4; R.say = ""; },
+    hud: function (R) { return t("充电头 · {n} 分", "Chargers · {n} pts", { n: R.pts }); },
+    update: function (R, dt) {
+      for (var i = 0; i < 4; i++) R.heat[i] = Math.max(0, R.heat[i] - dt * 0.35);
+      if (R.gap > 0) { R.gap -= dt; R.want = null; if (R.gap <= 0) { var n = Math.floor(ML.rnd.next() * (DEV.length - 1)); R.d = n >= R.d ? n + 1 : n; R.left = 4; } return; }
+      R.left -= dt;
+      if (R.left <= 0) { R.miss += 1; sfx("miss"); ML.pop(t("没等到，关机了", "It gave up and died"), 80, 44); R.gap = 0.5; return; }
+      var b = chgBest(R);
+      R.want = b < 0 ? null : R.c === b ? "a" : b > R.c ? "right" : "left";
+      if (game.pressed("left")) { R.c = (R.c + 3) % 4; sfx("move"); }
+      if (game.pressed("right")) { R.c = (R.c + 1) % 4; sfx("move"); }
+      var pick = game.pressed("a") ? R.c : -1;
+      if (ML.worldTap()) { var p = game.pointer; if (p.y > 60 && p.y < 126) { R.c = Math.max(0, Math.min(3, Math.floor(p.x / 40))); pick = R.c; } }
+      if (pick < 0) return;
+      if (R.heat[pick] >= 1) { R.miss += 1; sfx("err"); ML.pop(t("烫手，换一个", "Too hot. Another one."), 80, 44); return; }
+      var r = chgTry(pick, R.d);
+      if (r.p < 0) { R.miss += 1; sfx("err"); ML.pop(t("插不进去", "Doesn't go in"), 80, 44); return; }
+      R.pts += r.p; if (r.p === 2) R.full += 1;
+      R.heat[pick] = Math.min(1.6, R.heat[pick] + r.w / 30 * CHG[pick][4]);
+      sfx(r.p === 2 ? "ok" : r.p ? "tap" : "miss");
+      ML.pop(r.p === 2 ? t("满速快充", "Full speed") : r.p ? t("能充，慢", "Charging, slowly") : t("协议不对，只有 5W", "No handshake: 5 W"), 80, 44);
+      R.gap = 0.5;
+    },
+    draw: function (g, R) {
+      g.clear(DARK);
+      /* the device that waits, and what it wants */
+      var D = DEV[R.d];
+      g.rect(0, HUD, 160, 44, INK);
+      if (R.gap <= 0) {
+        g.rect(6, HUD + 6, 16, 26, MID); g.frame(6, HUD + 6, 16, 26, PAPER); g.rect(9, HUD + 9, 10, 17, DARK);
+        g.rect(9, HUD + 9, Math.round(10 * Math.max(0, R.left) / 4), 2, PAPER);
+        g.text(L(D[0]), 28, HUD + 4, { color: PAPER });
+        g.text(t("{p} 口 · {w}W · {pr}", "{p} port · {w} W · {pr}", { p: D[1], w: D[2], pr: D[3] || t("都行", "any") }), 28, HUD + 18, { color: MID });
+      }
+      /* the four chargers */
+      for (var i = 0; i < 4; i++) {
+        var x = i * 40 + 2, C = CHG[i], hot = R.heat[i] >= 1, sz = [8, 10, 12, 18][i];
+        g.rect(x, 62, 36, 62, i === R.c ? MID : INK);
+        g.rect(x + 18 - sz / 2, 78 - sz, sz, sz, hot ? INK : PAPER); g.frame(x + 18 - sz / 2, 78 - sz, sz, sz, hot ? PAPER : DARK);
+        g.text(C[1] + "W", x + 18, 80, { align: "center", color: PAPER });
+        g.text(C[2].split("").join(" "), x + 18, 92, { align: "center", color: i === R.c ? INK : MID });
+        g.text(C[3].join(" ") || "-", x + 18, 104, { align: "center", color: i === R.c ? INK : MID });
+        g.rect(x + 4, 119, 28, 3, DARK); g.rect(x + 4, 119, Math.round(28 * Math.min(1, R.heat[i])), 3, hot ? PAPER : INK);
+        if (i === R.c) g.frame(x - 1, 61, 38, 64, PAPER);
+      }
+      g.text(L(CHG[R.c][0]) + (R.heat[R.c] >= 1 ? t(" · 烫", " · hot") : ""), 80, 128, { align: "center", color: PAPER });
+    },
+    end: function (R) {
+      return out("charger", R, R.pts, [12, 20, 28], [t("{n} 分，满速 {f} 次", "{n} points, {f} at full speed", { n: R.pts, f: R.full }),
+        [t("充了半天，手机还是 1%。", "After all that the phone says 1%.")],
+        [t("都充上了。桌上又多了一个充电头。", "All charging. One more charger on the desk.")],
+        [t("口、瓦数、协议全对上。你开始给同事讲 PD 和 QC。", "Port, watts, protocol, all right. You start explaining PD and QC to colleagues.")]]);
+    }
+  });
+
+  /* ---------------- 露营: the gear goes into the boot; each piece drops into the columns it covers ---------------- */
+  var GEAR = [[["帐篷", "Tent"], 3, 2, "篷"], [["天幕", "Tarp"], 4, 1, "幕"], [["折叠桌", "Table"], 2, 2, "桌"], [["椅子", "Chair"], 1, 2, "椅"], [["冰箱", "Cooler"], 2, 2, "冰"],
+    [["炉子", "Stove"], 2, 1, "炉"], [["灯串", "Lights"], 1, 1, "灯"], [["咖啡壶", "Coffee kit"], 1, 1, "壶"], [["睡袋", "Sleeping bag"], 3, 1, "袋"], [["小推车", "Wagon"], 3, 2, "车"]];
+  var BC = 8, BR = 5, BX = 32, BY = 62, CELL = 12;
+  function gearNext(R) {
+    var k = Math.floor(ML.rnd.next() * GEAR.length);
+    R.k = k; R.w = GEAR[k][1]; R.h = GEAR[k][2]; R.col = Math.min(R.col || 0, BC - R.w); R.plan = null;
+  }
+  function gearRest(R, c, w) { var r = 0; for (var i = c; i < c + w; i++) r = Math.max(r, R.hgt[i]); return r; }
+  function gearPlan(R) {   /* where a tidy packer would put it: the lowest top, then the fewest holes */
+    var best = null;
+    for (var rot = 0; rot < 2; rot++) {
+      var w = rot ? R.h : R.w, h = rot ? R.w : R.h;
+      if (w > BC) continue;
+      for (var c = 0; c + w <= BC; c++) {
+        var r = gearRest(R, c, w), holes = 0;
+        if (r + h > BR) continue;
+        for (var i = c; i < c + w; i++) holes += r - R.hgt[i];
+        var v = (r + h) * 10 + holes * 4;
+        if (!best || v < best.v) best = { v: v, c: c, rot: rot };
+      }
+    }
+    return best;
+  }
+  ML.round("camp", {
+    time: 30, floor: INK,
+    tip: function () {
+      return [t("露营。装备比车大。", "Camping. The gear is bigger than the car."),
+        t("左右挪，上键转一下，A 放进后备箱。装得越满越好。A 开始", "Left and right move, up turns it, A drops it in the boot. Fill it. A to start")];
+    },
+    start: function (R) { R.hgt = []; for (var i = 0; i < BC; i++) R.hgt.push(0); R.pieces = []; R.cells = 0; R.miss = 0; R.col = 3; gearNext(R); },
+    hud: function (R) { return t("露营 · 装了 {n} 格", "Camping · {n} cells", { n: R.cells }); },
+    update: function (R, dt) {
+      if (R.miss >= 3) { R.over = true; return; }
+      if (!R.plan) R.plan = gearPlan(R) || { c: R.col, rot: 0, none: true };
+      var P = R.plan, wantRot = R.w !== R.h && (R.w !== GEAR[R.k][1] ? 1 : 0) !== P.rot;
+      R.want = P.none ? "a" : wantRot ? "up" : R.col < P.c ? "right" : R.col > P.c ? "left" : "a";
+      if (game.pressed("left")) { R.col = Math.max(0, R.col - 1); sfx("move"); }
+      if (game.pressed("right")) { R.col = Math.min(BC - R.w, R.col + 1); sfx("move"); }
+      if (game.pressed("up")) { var w = R.w; R.w = R.h; R.h = w; R.col = Math.min(R.col, BC - R.w); sfx("tick"); }
+      var drop = game.pressed("a") || game.pressed("down");
+      if (ML.worldTap()) { var p = game.pointer; R.col = Math.max(0, Math.min(BC - R.w, Math.floor((p.x - BX) / CELL - R.w / 2 + 0.5))); drop = true; }
+      if (!drop) return;
+      var r = gearRest(R, R.col, R.w);
+      if (r + R.h > BR) { R.miss += 1; sfx("err"); ML.pop(t("放不下，抱在腿上", "No room: on your lap"), 80, 40); gearNext(R); return; }
+      R.pieces.push({ c: R.col, r: r, w: R.w, h: R.h, k: R.k });
+      for (var i = R.col; i < R.col + R.w; i++) R.hgt[i] = r + R.h;
+      R.cells += R.w * R.h; sfx("tap");
+      gearNext(R);
+    },
+    draw: function (g, R) {
+      g.clear(INK);
+      for (var s = 0; s < 14; s++) g.pixel((s * 37) % 160, HUD + 3 + (s * 23) % 30, MID);
+      /* the car from behind, its boot open */
+      g.rect(BX - 10, BY - 8, BC * CELL + 20, 4, MID);   /* the lid */
+      g.rect(BX - 6, BY - 2, BC * CELL + 12, BR * CELL + 4, DARK);
+      g.rect(BX, BY, BC * CELL, BR * CELL, INK);
+      g.rect(BX - 14, BY + BR * CELL + 2, BC * CELL + 28, 10, MID); g.rect(BX - 14, BY + BR * CELL + 12, 10, 4, DARK); g.rect(BX + BC * CELL + 4, BY + BR * CELL + 12, 10, 4, DARK);
+      for (var i = 0; i < R.pieces.length; i++) {
+        var q = R.pieces[i], x = BX + q.c * CELL, y = BY + (BR - q.r - q.h) * CELL;
+        g.rect(x, y, q.w * CELL, q.h * CELL, i % 2 ? MID : PAPER); g.frame(x, y, q.w * CELL, q.h * CELL, INK);
+        if (game.lang === "zh") g.text(GEAR[q.k][3], x + q.w * CELL / 2, y + q.h * CELL / 2 - 6, { align: "center", color: INK });
+        else g.dither(x + 2, y + 2, q.w * CELL - 4, q.h * CELL - 4, i % 2 ? DARK : MID, 1);
+      }
+      /* the piece in your hands over the columns it would drop into (seen from above, so half as tall), and where it would land */
+      var px = BX + R.col * CELL, ph = R.h * 6, py = BY - 10 - ph, land = gearRest(R, R.col, R.w);
+      g.rect(px, py, R.w * CELL, ph, PAPER); g.frame(px, py, R.w * CELL, ph, DARK);
+      if (land + R.h <= BR) g.frame(px, BY + (BR - land - R.h) * CELL, R.w * CELL, R.h * CELL, PAPER);
+      else g.rect(px, BY - 1, R.w * CELL, 1, PAPER);
+      g.text(L(GEAR[R.k][0]), 4, HUD + 2, { color: PAPER });
+      for (i = 0; i < 3; i++) g.rect(150 - i * 7, HUD + 5, 5, 5, i < R.miss ? PAPER : DARK);
+    },
+    end: function (R) {
+      return out("camp", R, R.cells, [18, 26, 32], [t("后备箱装了 {n} 格", "{n} of 40 cells packed", { n: R.cells }),
+        [t("一半留在家。到了营地发现锅没带。", "Half of it stayed home. At the site: no pot.")],
+        [t("塞满一后备箱。露营两小时，装车一小时。", "A full boot. Two hours camping, one hour packing.")],
+        [t("严丝合缝，后视镜里还看得见路。", "Not a gap, and the mirror still shows the road.")]]);
+    }
+  });
+
+  /* ---------------- 咖啡: dial in the shot; the taste says which way: bitter is too fine, sour too coarse, strong too much ---------------- */
+  function beanNext(R) { R.tg = 1 + Math.floor(ML.rnd.next() * 9); R.td = 14 + Math.floor(ML.rnd.next() * 9); R.shots = 0; R.lo = [1, 14]; R.hi = [9, 22]; R.log = []; }
+  ML.round("coffee", {
+    time: 0, floor: INK,
+    tip: function () {
+      return [t("新买了一包豆子，要重新调磨。", "A new bag of beans: dial the grinder in again."),
+        t("左右调研磨，上下调粉量，A 萃取尝一口。三包豆子。A 开始", "Left/right: grind. Up/down: dose. A pulls a shot to taste. Three bags. A to start")];
+    },
+    start: function (R) { R.g = 5; R.d = 18; R.n = 0; R.N = 3; R.pts = 0; R.ok = 0; R.pull = 0; R.wait = 0; beanNext(R); },
+    hud: function (R) { return t("咖啡 · 第 {n} 包", "Coffee · bag {n}", { n: Math.min(R.N, R.n + 1) }); },
+    update: function (R, dt) {
+      if (R.wait > 0) { R.wait -= dt; R.want = null; if (R.wait <= 0) { R.n += 1; if (R.n >= R.N) R.over = true; else beanNext(R); } return; }
+      if (R.pull > 0) {
+        R.pull -= dt; R.want = null;
+        if (R.pull <= 0) {
+          var tg = R.g < R.tg ? t("苦", "bitter") : R.g > R.tg ? t("酸", "sour") : "", td = R.d > R.td ? t("浓", "strong") : R.d < R.td ? t("淡", "thin") : "";
+          if (R.g < R.tg) R.lo[0] = R.g + 1; else if (R.g > R.tg) R.hi[0] = R.g - 1; else R.lo[0] = R.hi[0] = R.g;
+          if (R.d < R.td) R.lo[1] = R.d + 1; else if (R.d > R.td) R.hi[1] = R.d - 1; else R.lo[1] = R.hi[1] = R.d;
+          var good = !tg && !td;
+          R.log.push(good ? t("好喝", "good") : [tg, td].filter(Boolean).join(t("、", ", ")));
+          if (R.log.length > 4) R.log.shift();
+          if (good) { R.ok += 1; R.pts += Math.max(1, 6 - R.shots); sfx("ok"); ML.pop(t("就是这个味", "That's the one"), 80, 46); R.wait = 1.2; }
+          else if (R.shots >= 6) { sfx("miss"); ML.pop(t("豆子用完了", "Out of beans"), 80, 46); R.wait = 1.2; }
+          else sfx("tick");
+        }
+        return;
+      }
+      var gt = Math.floor((R.lo[0] + R.hi[0]) / 2), dg = Math.floor((R.lo[1] + R.hi[1]) / 2);
+      R.want = R.g < gt ? "right" : R.g > gt ? "left" : R.d < dg ? "up" : R.d > dg ? "down" : "a";
+      if (game.pressed("left")) { R.g = Math.max(1, R.g - 1); sfx("move"); }
+      if (game.pressed("right")) { R.g = Math.min(9, R.g + 1); sfx("move"); }
+      if (game.pressed("up")) { R.d = Math.min(22, R.d + 1); sfx("move"); }
+      if (game.pressed("down")) { R.d = Math.max(14, R.d - 1); sfx("move"); }
+      if (ML.hit()) { R.shots += 1; R.pull = 1; sfx("tap"); }
+    },
+    draw: function (g, R) {
+      g.clear(MID);
+      g.rect(0, 112, 160, 32, DARK);
+      /* the machine, the cup and the drip while it pulls */
+      g.rect(8, HUD + 8, 50, 70, INK); g.rect(12, HUD + 12, 42, 14, DARK); g.rect(20, HUD + 30, 26, 6, MID); g.rect(30, HUD + 36, 6, 4, DARK);
+      if (R.pull > 0) g.rect(32, HUD + 40, 2, Math.round(20 * (1 - R.pull)) + 2, DARK);
+      g.rect(26, HUD + 62, 14, 12, PAPER); g.frame(26, HUD + 62, 14, 12, INK); g.frame(40, HUD + 65, 3, 5, INK);
+      g.rect(4, HUD + 78, 58, 3, INK);
+      /* the two settings */
+      g.text(t("研磨", "Grind"), 70, HUD + 6, { color: INK });
+      for (var i = 1; i <= 9; i++) g.rect(70 + (i - 1) * 9, HUD + 22, 7, 5, i === R.g ? INK : DARK);
+      g.text(t("细", "fine"), 70, HUD + 28, { color: DARK }); g.text(t("粗", "coarse"), 150, HUD + 28, { align: "right", color: DARK });
+      g.text(t("粉量 {d}g", "Dose {d} g", { d: R.d }), 70, HUD + 44, { color: INK });
+      g.rect(70, HUD + 60, 80, 4, DARK); g.rect(70 + Math.round((R.d - 14) * 10) - 1, HUD + 57, 3, 10, INK);
+      /* what the last shots tasted like */
+      g.text(t("这一包：", "This bag:"), 4, 116, { color: PAPER });
+      for (i = 0; i < R.log.length; i++) g.text(R.log[i], 4 + (i % 2) * 78, 128, { color: i === R.log.length - 1 ? PAPER : MID });
+    },
+    end: function (R) {
+      return out("coffee", R, R.pts, [3, 6, 9], [t("调准 {n} 包豆子", "{n} bags dialled in", { n: R.ok }),
+        [t("喝了十几口，还是酸的。手有点抖。", "A dozen sips, still sour. Your hands shake a little.")],
+        [t("调出一杯好喝的，剩下的都倒了。豆子一百八一包。", "One good cup; the rest went down the sink. The beans were 180 a bag.")],
+        [t("三包都调准了。你开始跟人讲风味。", "All three dialled in. You start talking about flavour notes.")]]);
     }
   });
 })();
