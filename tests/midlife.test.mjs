@@ -173,7 +173,8 @@ async function pick(s, id) {
   for (let i = 0; i < 3; i++) await s.tap("up");
   await s.tap("down");
   for (let i = 0; i < k % 3; i++) await s.tap("right");
-  if (k >= 3) await s.tap("down");
+  for (let i = 0; i < Math.floor(k / 3); i++) await s.tap("down");
+  assert.equal(ML.sel(), k, id + " is picked");
 }
 const day = (n, more = {}) => ({ save: Object.assign({ v: 1, day: n, slot: 0, today: [], morning: n, tier: 0, xp: {}, plays: 5 }, more) });
 
@@ -291,8 +292,13 @@ test("midlife: a star on every hobby of the tier: the night moves you up", { tim
   await s.run(30); await s.tap("a", 40); await s.run(30); await s.tap("a"); await s.until("morning");
   await s.tap("a"); await s.until("home");
   assert.equal(ML.view(), 1, "home opens on the new tier");
-  await s.tap("select", 10);
-  assert.equal(ML.view(), 0, "SELECT turns back to the tier below");
+  await pick(s, "baijiu");
+  await s.tap("select", 10); await s.until("book");
+  await s.tap("left", 4);
+  assert.equal(s.get("game").top().name, "book");
+  await s.tap("a", 10); await s.until("home");
+  assert.equal(ML.view(), 0, "left from the first hobby turns to the tier below; A takes its last hobby home");
+  assert.equal(ML.sel(), ML.inTier(0).length - 1);
   assert.equal(s.store.save.tier, 1);
   assert.equal(s.stats().bad, 0);
 });
@@ -515,7 +521,7 @@ test("midlife: the gym, a marathon and a club ride each fill a slot and pay", { 
 
 test("midlife: MBA bingo pays; decluttering throws shelf things out for good and opens the way up", { timeout: 120000 }, async () => {
   const xp = {};
-  ["gym", "marathon", "cycle", "mba", "declutter"].forEach((id) => { xp[id] = 3; });
+  ["gym", "marathon", "cycle", "mba", "declutter", "code"].forEach((id) => { xp[id] = 3; });
   const s = start({ w: 331, h: 359 }, "en", day(2, { tier: 3, xp, shelf: ["fish", "tea", "baijiu", "golf", "lure", "quit"] }));
   await s.run(20); await s.tap("a"); await s.until("home");
   const ML = s.get("ML");
@@ -674,5 +680,83 @@ test("midlife: the music is original MML that parses; forum people come by only 
   for (let i = 0; i < 1400 && s.scene() === "shrug"; i++) { if (ML._R.st === "ask") await s.tap("a", 1); else await s.run(1); }
   await s.until("result");
   assert.ok(ML.S.best.shrug >= 4);
+  assert.equal(s.stats().bad, 0);
+});
+
+/* the added hobbies (src/45-kit.js): each light game played by a bot that reads its mechanic, from the tip to the
+   result card; every one fills the slot, pays, and draws in the four tones */
+async function playLight(s, id) {
+  const ML = s.get("ML"), game = s.get("game");
+  const press = (b) => s.on.press.forEach((f) => f(b)), release = (b) => s.on.release.forEach((f) => f(b));
+  ML.S.slot = 0; ML.S.today = [];
+  game.go(id); await s.until(id); await s.tap("a", 4);
+  let held = false;
+  for (let i = 0; i < 3000 && s.scene() === id; i++) {
+    const R = ML._R, k = R.s.kind;
+    if (k === "bar" && R.wait <= 0 && Math.abs(R.p - R.c) < R.w / 4) await s.tap("a", 1);
+    else if (k === "pick" && R.wait <= 0 && R.n < R.N) {
+      const q = R.qs[R.n], want = q[2] < 0 ? 0 : q[2];
+      if (R.c !== want) await s.tap("down", 0); else await s.tap("a", 1);
+    } else if (k === "fill" && R.wait <= 0) {
+      if (!held && R.v === 0) { press("a"); held = true; }
+      if (held && R.v >= (R.lo + R.hi) / 2) { release("a"); held = false; }
+      await s.run(1);
+    } else if (k === "beat") {
+      const n = R.notes.find((x) => x.hit == null);
+      if (n && Math.abs(n.t - R.clock) < 0.04) await s.tap("a", 0); else await s.run(1);
+    } else if (k === "mash") await s.tap("a", 0);
+    else if (k === "still" && R.s.hold && !held) { press("a"); held = true; await s.run(1); }
+    else if (k === "fly") { if (R.y > 70) press("a"); else release("a"); await s.run(1); }
+    else if (k === "catch") {
+      const it = R.items.filter((x) => !x.bad).sort((a, b) => b.y - a.y)[0];
+      const go = R.s.dodge ? (R.items.some((x) => Math.abs(x.x - R.x) < 20 && x.y > 60) ? (R.x < 80 ? "right" : "left") : null) : it ? (it.x < R.x - 4 ? "left" : it.x > R.x + 4 ? "right" : null) : null;
+      if (go) { press(go); await s.run(1); release(go); } else await s.run(1);
+    } else await s.run(1);
+  }
+  release("a");
+  await s.until("result");
+  assert.equal(ML.S.today[0].h, id, id + " filled the slot");
+  assert.ok(ML.S.today[0].x >= 1, id + " paid");
+  assert.ok(ML.S.best[id] >= 0, id + " kept its best");
+}
+const ADDED = (tiers) => {
+  const src = read("registry/apps/midlife/src/00-core.js");
+  return [...src.matchAll(/\{ id: "(\w+)", tier: (\d)/g)].filter((m) => tiers.includes(+m[2])).map((m) => m[1])
+    .filter((id) => /ML\.light\("/.test("") || new RegExp('ML\\.light\\("' + id + '"').test(read("registry/apps/midlife/src/46-more.js") + read("registry/apps/midlife/src/47-more.js") + read("registry/apps/midlife/src/48-more.js")));
+};
+for (const tiers of [[0, 1], [2, 3], [4]]) {
+  test("midlife: the added hobbies of tiers " + tiers.join(", ") + " each play through and pay", { timeout: 300000 }, async () => {
+    const ids = ADDED(tiers);
+    assert.ok(ids.length >= 9, "the added hobbies are found");
+    const s = start({ w: 331, h: 359 }, tiers[0] % 2 ? "en" : "zh", day(2, { tier: 4 }));
+    await s.run(20); await s.tap("a"); await s.until("home");
+    const ML = s.get("ML");
+    for (const id of ids) {
+      assert.ok(ML.ICON[id], id + " has an icon");
+      assert.ok(ML.BUILT[id], id + " is built");
+      await playLight(s, id);
+    }
+    assert.equal(s.stats().bad, 0);
+  });
+}
+
+test("midlife: a tier needs six starred hobbies; the family group names everyone; the overview shows tiers ahead", { timeout: 60000 }, async () => {
+  const xp = { fish: 3, tea: 3, foot: 3, beads: 3, cup: 3 };
+  const s = start({ w: 331, h: 359 }, "zh", day(2, { xp }));
+  await s.run(20); await s.tap("a"); await s.until("home");
+  const ML = s.get("ML");
+  assert.ok(ML.inTier(0).length > ML.NEED, "more hobbies than the tier needs");
+  assert.equal(ML.missing(), 1);
+  ML.S.xp.video = 3;
+  assert.equal(ML.missing(), 0, "any six will do");
+  const marks = ML.KIN.map((k) => k[2]);
+  assert.equal(new Set(marks).size, marks.length, "every relative has a different mark");
+  await s.tap("select", 10); await s.until("book");
+  for (let i = 0; i < 40; i++) await s.tap("right", 1);
+  assert.equal(s.get("game").top().name, "book");
+  await s.tap("a", 10); await s.run(60);
+  assert.equal(s.scene(), "book", "a tier ahead cannot be played yet");
+  await s.tap("b", 10); await s.until("home");
+  assert.equal(ML.view(), 0);
   assert.equal(s.stats().bad, 0);
 });
