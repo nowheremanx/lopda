@@ -78,18 +78,6 @@
     out: [[["想了想，睡着了。", "You thought, then slept."]], [["问了几个为什么。", "A few whys."]],
       [["想通了。早上就忘了。", "It all made sense. Gone by morning."]]] });
 
-  ML.light("zen", { kind: "beat", bpm: 20, n: 5, rest: 0, px: 18, floor: DARK, note: "tick",
-    tip: ["坐下来，冥想。一呼一吸。", "Sit. Meditate. Breathe in, breathe out."],
-    how: ["很慢。圆点到圈里再按 A。", "Very slowly. A when each dot reaches the ring."],
-    art: function (g, R) {
-      g.clear(DARK); g.dither(0, HUD, 160, 100, MID, 1); g.rect(0, 100, 160, 44, INK);
-      var b = 1 + Math.sin(R.clock * Math.PI / 3) * 0.08;
-      g.circle(80, 58, Math.round(6 * b), PAPER, true); g.rect(72, 64, 17, Math.round(22 * b), PAPER); g.rect(62, 86, 37, 8, PAPER);
-      g.circle(80, 70, Math.round(34 + Math.sin(R.clock * Math.PI / 3) * 4), MID);
-    },
-    out: [[["坐了一会，想起了明天的会。", "A while. Then tomorrow's meeting."]], [["一呼一吸，坐住了。", "In, out. You stayed."]],
-      [["空。腿麻了也没发现。", "Empty. You didn't notice your legs go numb."]]] });
-
   ML.light("quantum", { kind: "still", time: 14, floor: INK,
     tip: ["看量子纠缠的科普视频。", "A science video on quantum entanglement."],
     how: ["别看它。什么都别按。", "Don't look. Press nothing."],

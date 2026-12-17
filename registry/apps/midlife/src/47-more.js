@@ -23,31 +23,6 @@
 
 
 
-  ML.light("wire", { kind: "bar", n: 4, zone: 0.16, floor: DARK,
-    tip: ["自己换个插座。先拉闸。", "Changing a socket yourself. Breaker first."],
-    labels: [["拉闸", "Breaker off"], ["火线", "Live"], ["零线", "Neutral"], ["地线", "Earth"]],
-    art: function (g, R) {
-      room(g, MID, 112);
-      g.rect(60, 46, 40, 40, PAPER); g.frame(60, 46, 40, 40, INK);
-      [[70, 0], [80, 1], [90, 2]].forEach(function (w, i) { g.rect(w[0] - 1, 86, 3, 26, [INK, DARK, MID][i]); if (i < R.score - 1) g.rect(w[0] - 2, 82, 5, 4, INK); });
-      g.rect(14, 40, 20, 30, DARK); g.rect(20, R.score ? 54 : 46, 8, 10, PAPER);
-    },
-    out: [[["插座装歪了，好在能用。", "Crooked, but it works."]], [["换好了，灯亮了。", "Done. The light comes on."]],
-      [["一次装好。合闸，什么都没跳。", "First time. Breaker on, nothing trips."]]] });
-
-  ML.light("wood", { kind: "bar", n: 5, zone: 0.14, speed: 0.9, floor: DARK,
-    tip: ["阳台上做个小板凳。", "A little stool on the balcony."],
-    labels: [["锯", "Saw"], ["锯", "Saw"], ["凿", "Chisel"], ["装", "Fit"], ["磨", "Sand"]],
-    art: function (g, R) {
-      room(g, MID, 104);
-      for (var i = 0; i < 30; i++) { var r = ML.seed(i).next(); g.pixel(Math.round(10 + r * 140), 104 + (i % 4) * 2 + Math.min(R.score, 5) - 2, PAPER); }
-      g.rect(46, 62, 68, 8, PAPER); g.frame(46, 62, 68, 8, INK);
-      if (R.score >= 2) { g.rect(52, 70, 6, 30, PAPER); g.rect(102, 70, 6, 30, PAPER); g.frame(52, 70, 6, 30, INK); g.frame(102, 70, 6, 30, INK); }
-      if (R.score >= 4) g.rect(58, 88, 44, 4, MID);
-    },
-    out: [[["板凳有点晃，垫了张纸。", "It wobbles. A folded paper under one leg."]], [["板凳能坐，一屋子锯末。", "You can sit on it. Sawdust everywhere."]],
-      [["榫卯，一颗钉子都没用。", "Joints, not one nail."]]] });
-
   ML.light("fix", { kind: "pick", floor: DARK,
     tip: ["家里的东西坏了，你来修。", "Something broke. You'll fix it."],
     qs: [
@@ -145,17 +120,6 @@
     out: [[["打卡断了。从头再来。", "The streak broke. Day one again."]], [["打卡一百天，会说你好。", "A hundred days. You can say hello."]],
       [["会说你好和谢谢，打卡没断。", "Hello and thank you, and the streak holds."]]] });
 
-  ML.light("instr", { kind: "beat", bpm: 84, n: 12, floor: DARK, note: "click",
-    tip: ["中年开始学乐器，先弹首小星星。", "An instrument at your age. Twinkle twinkle first."],
-    art: function (g, R) {
-      room(g, MID, 108);
-      g.rect(44, 52, 72, 40, INK); g.rect(48, 56, 64, 30, DARK);
-      for (var i = 0; i < 8; i++) g.rect(48 + i * 8, 76, 7, 10, (R.clock - (R.beat || -9) < 0.15 && i === R.score % 8) ? MID : PAPER);
-      for (i = 0; i < 7; i++) if (i !== 2 && i !== 6) g.rect(54 + i * 8, 76, 4, 6, INK);
-    },
-    out: [[["弹得磕磕绊绊，自己听着挺好。", "Halting, but it sounds fine to you."]], [["小星星弹完一整首。", "Twinkle twinkle, all the way through."]],
-      [["弹给自己听，也弹给空房间听。", "You play for yourself, and the empty room."]]] });
-
   ML.light("brush", { kind: "bar", n: 4, zone: 0.16, speed: 0.6, floor: DARK,
     tip: ["写毛笔字，一笔一画。", "Brush writing, one stroke at a time."],
     labels: [["横", "Across"], ["竖", "Down"], ["撇", "Sweep left"], ["捺", "Sweep right"]],
@@ -183,17 +147,6 @@
     },
     out: [[["鸡蛋画成了土豆。", "The eggs came out as potatoes."]], [["画了一页鸡蛋，有两个像。", "A page of eggs. Two look right."]],
       [["鸡蛋画得像鸡蛋了。", "Your eggs look like eggs."]]] });
-
-  ML.light("dance", { kind: "beat", bpm: 112, n: 14, floor: DARK, note: "tick",
-    tip: ["晚饭后，小区广场跳舞。", "After dinner, dancing in the square."], amb: ["wind", 0.2],
-    art: function (g, R) {
-      sky(g, 100);
-      g.rect(130, 70, 18, 30, INK); g.circle(139, 80, 5, MID); g.circle(139, 92, 4, MID);
-      var up = R.clock - (R.beat || -9) < 0.2;
-      for (var i = 0; i < 5; i++) { var x = 18 + i * 22, y = 98 - (up && i === 2 ? 3 : (i + Math.floor(R.clock * 2)) % 2); g.circle(x, y - 22, 4, i === 2 ? PAPER : MID, true); g.rect(x - 3, y - 18, 7, 12, i === 2 ? PAPER : DARK); g.rect(x - 3, y - 6, 2, 6, INK); g.rect(x + 2, y - 6, 2, 6, INK); }
-    },
-    out: [[["站在后排，跟不上。阿姨们没嫌弃。", "In the back row, behind the beat. Nobody minds."]], [["跟上了节奏，往前挪了一排。", "On the beat. One row forward."]],
-      [["站到了第一排。音响归你管了。", "Front row. You're in charge of the speaker now."]]] });
 
   ML.light("taichi", { kind: "beat", bpm: 40, n: 8, rest: 0, floor: DARK, px: 30,
     tip: ["清早公园，打一套太极。", "Early morning, tai chi in the park."], amb: ["wind", 0.25],

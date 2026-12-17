@@ -2,7 +2,9 @@
    washed dishes into the rack, a cocktail from memory, leaning a motorbike through bends, filling the NAS's disks,
    a net for butterflies, flashing the router while the family needs the internet, untangling 9.9-yuan earbuds,
    the right cable off the drawer's belt, chargers by port, watts, protocol and heat, packing the camping gear into the
-   boot, dialling in the coffee grinder and stroking the old phone until it lights. Each round sets R.want, the
+   boot, dialling in the coffee grinder, a socket wired breaker first, stool legs sawn to the plan, Twinkle on a
+   saxophone with the breath to spare, copying the square-dance leader in the mirror, counting ten breaths past the
+   thoughts, and stroking the old phone until it lights. Each round sets R.want, the
    key a player would press now ("hold" and "let" for A held and let go), which the tests' bot follows.
    MIT License. Copyright (c) 2026 Haowei Wu. */
 (function () {
@@ -754,6 +756,295 @@
         [t("喝了十几口，还是酸的。手有点抖。", "A dozen sips, still sour. Your hands shake a little.")],
         [t("调出一杯好喝的，剩下的都倒了。豆子一百八一包。", "One good cup; the rest went down the sink. The beans were 180 a bag.")],
         [t("三包都调准了。你开始跟人讲风味。", "All three dialled in. You start talking about flavour notes.")]]);
+    }
+  });
+  /* ---------------- 电工: breaker off first, check with the tester, then 左零右火上接地 ---------------- */
+  var WIRE = [["零", "N", "left"], ["火", "L", "right"], ["地", "E", "up"]];
+  function wireJob(R) { R.live = true; R.wrong = ML.rnd.next() < 0.45; R.left = [0, 1, 2].sort(function () { return ML.rnd.next() - 0.5; }); R.on = []; R.lit = 0; }
+  ML.round("wire", {
+    time: 26, floor: INK,
+    tip: function () {
+      return [t("自己换插座。左零右火上接地。", "A new socket. Neutral left, live right, earth on top."),
+        t("先按 B 拉闸，电笔不亮再接。方向键接线。A 开始", "B pulls a breaker; wire only when the tester stays dark. Arrows wire. A to start")];
+    },
+    start: function (R) { R.jobs = 0; R.ok = 0; R.zap = 0; R.bad = 0; R.flash = 0; wireJob(R); },
+    hud: function (R) { return t("电工 · 装好 {n} 个", "Wiring · {n} done", { n: R.jobs }); },
+    update: function (R, dt) {
+      R.flash = Math.max(0, R.flash - dt);
+      if (R.lit > 0) { R.lit -= dt; R.want = null; if (R.lit <= 0) wireJob(R); return; }
+      var w = WIRE[R.left[0]];
+      R.want = R.live ? "b" : w[2];
+      if (game.pressed("b") || (ML.worldTap() && game.pointer.x < 40 && game.pointer.y < 60)) {
+        if (!R.live) return;
+        sfx("tick");
+        if (R.wrong) { R.wrong = false; ML.pop(t("关错了，冰箱停了", "Wrong one: the fridge went off"), 80, 40); }
+        else { R.live = false; ML.pop(t("电笔不亮了", "Tester stays dark"), 80, 40); }
+        return;
+      }
+      var d = dirHit(100, 82);
+      if (!d || d === "down") return;
+      if (R.live) { R.zap += 1; R.flash = 0.4; sfx("hot"); ML.pop(t("麻了一下", "Zap"), 100, 60); return; }
+      if (d !== w[2]) { R.bad += 1; sfx("err"); ML.pop(t("接反了，拆下来", "Wrong one. Undo."), 100, 60); return; }
+      R.on.push(R.left.shift()); R.ok += 1; sfx("tap");
+      if (!R.left.length) { R.jobs += 1; R.lit = 0.8; sfx("ok"); ML.pop(t("合闸，亮了", "Breaker on: it works"), 100, 40); }
+    },
+    draw: function (g, R) {
+      g.clear(R.flash > 0 ? PAPER : DARK);
+      g.dither(0, HUD, 160, 130, MID, 1);
+      /* the breaker box and the tester */
+      g.rect(4, HUD + 4, 30, 40, INK); g.rect(6, HUD + 6, 26, 36, MID);
+      for (var i = 0; i < 3; i++) g.rect(9 + i * 8, HUD + (R.live ? 10 : 22), 4, 12, R.live || i ? PAPER : INK);
+      g.text("B", 19, HUD + 30, { align: "center", color: INK });
+      g.text(t("电笔", "tester"), 4, 76, { color: INK });
+      g.rect(10, 92, 4, 30, MID); g.frame(10, 92, 4, 30, INK); g.rect(10, 92, 4, 6, R.live && R.lit <= 0 ? PAPER : INK);
+      /* the socket's back: three screws */
+      g.rect(64, 44, 72, 76, INK); g.rect(66, 46, 68, 72, PAPER);
+      var T = [[78, 92], [122, 92], [100, 58]];
+      for (i = 0; i < 3; i++) {
+        var done = R.on.indexOf(i) >= 0;
+        g.circle(T[i][0], T[i][1], 7, done ? DARK : MID, true); g.circle(T[i][0], T[i][1], 7, INK, false);
+        g.text(t(WIRE[i][0], WIRE[i][1]), T[i][0], T[i][1] + 9, { align: "center", color: DARK });
+        if (done) g.line(T[i][0], T[i][1], 100, 128, INK);
+      }
+      /* the wire in your hand */
+      if (R.left.length && R.lit <= 0) {
+        var w = WIRE[R.left[0]];
+        g.rect(96, 118, 8, 20, MID); g.frame(96, 118, 8, 20, INK);
+        g.text(t(w[0], w[1]), 112, 124, { color: PAPER, shadow: INK });
+      }
+    },
+    end: function (R) {
+      return out("wire", R, R.jobs * 3 - R.zap - R.bad, [6, 12, 18], [t("装好 {n} 个插座，麻了 {z} 次", "{n} sockets, {z} zaps", { n: R.jobs, z: R.zap }),
+        [t("屋里黑了一半。明天还是叫电工。", "Half the flat is dark. The electrician tomorrow.")],
+        [t("插座能用了。手还有点麻。", "The sockets work. Your hand still tingles.")],
+        [t("一次都没麻。左零右火，记牢了。", "Not one zap. Neutral left, live right.")]]);
+    }
+  });
+
+  /* ---------------- 木工: four stool legs, each marked against the plan and sawn in even strokes ---------------- */
+  var RX = 8, CM = 3;   /* the ruler starts at x 8, three pixels a centimetre, 0 to 48 */
+  function woodLeg(R) { R.p = 4 + Math.floor(ML.rnd.next() * 40); R.stroke = 0; R.last = null; R.off = 0; R.cut = false; }
+  ML.round("wood", {
+    time: 30, floor: INK,
+    tip: function () {
+      return [t("阳台上做个小板凳，四条腿一样长。", "A stool on the balcony. Four legs, one length."),
+        t("左右移铅笔对准图纸，A 画线，然后左右交替拉锯。A 开始", "Left/right puts the pencil on the plan's mark, A marks, then saw left-right-left. A to start")];
+    },
+    start: function (R) { R.goal = 28 + Math.floor(ML.rnd.next() * 14); R.legs = []; R.pts = 0; R.stools = 0; R.show = 0; woodLeg(R); },
+    hud: function (R) { return t("木工 · 第 {n} 条腿", "Woodwork · leg {n}", { n: R.legs.length + 1 }); },
+    update: function (R, dt) {
+      if (R.show > 0) { R.show -= dt; R.want = null; if (R.show <= 0) { R.legs = []; R.goal = 28 + Math.floor(ML.rnd.next() * 14); woodLeg(R); } return; }
+      if (!R.cut) {
+        R.want = R.p < R.goal ? "right" : R.p > R.goal ? "left" : "a";
+        if (game.pressed("left")) { R.p = Math.max(1, R.p - 1); sfx("tick"); }
+        if (game.pressed("right")) { R.p = Math.min(47, R.p + 1); sfx("tick"); }
+        if (ML.worldTap()) R.p = Math.max(1, Math.min(47, Math.round((game.pointer.x - RX) / CM)));
+        if (game.pressed("a")) { R.cut = true; sfx("tap"); }
+        return;
+      }
+      R.want = R.last === "left" ? "right" : "left";
+      var d = game.pressed("left") ? "left" : game.pressed("right") ? "right" : ML.worldTap() ? (game.pointer.x < 80 ? "left" : "right") : null;
+      if (!d) return;
+      if (d === R.last) { R.off += ML.rnd.next() < 0.5 ? -1 : 1; sfx("err"); ML.pop(t("锯歪了", "It wanders"), 80, 54); }
+      else sfx("move");
+      R.last = d; R.stroke += 1;
+      if (R.stroke < 6) return;
+      var len = R.p + R.off, err = Math.abs(len - R.goal);
+      R.legs.push(len); R.pts += Math.max(0, 3 - err); sfx(err ? "tap" : "ok");
+      ML.pop(err ? t("差 {n} 厘米", "{n} cm out", { n: err }) : t("正好", "Spot on"), 80, 54);
+      if (R.legs.length === 4) { R.stools += 1; R.show = 1.4; } else woodLeg(R);
+    },
+    draw: function (g, R) {
+      g.clear(MID); g.rect(0, 112, 160, 32, DARK);
+      /* the plan: a leg drawn to size */
+      g.text(t("图纸：{n} 厘米", "Plan: {n} cm", { n: R.goal }), 80, HUD + 2, { align: "center", color: INK });
+      g.rect(RX, HUD + 18, R.goal * CM, 4, PAPER); g.rect(RX + R.goal * CM, HUD + 14, 1, 12, INK);
+      /* the board and the ruler under it */
+      g.rect(RX - 2, 52, 48 * CM + 4, 16, PAPER); g.frame(RX - 2, 52, 48 * CM + 4, 16, INK);
+      for (var c = 0; c <= 48; c++) g.rect(RX + c * CM, 68, 1, c % 10 ? (c % 5 ? 2 : 4) : 6, INK);
+      for (c = 0; c <= 40; c += 10) g.text(String(c), RX + c * CM, 74, { align: "center", color: DARK });
+      var x = RX + R.p * CM;
+      if (R.show <= 0) {
+        g.rect(x, 48, 1, 22, R.cut ? INK : DARK);
+        if (R.cut) { var sx = x + R.off * CM + (R.stroke % 2 ? 3 : -3); g.rect(sx - 10, 34, 20, 12, INK); g.rect(sx - 2, 44, 4, 12, DARK); }
+        else { g.rect(x - 1, 36, 3, 10, INK); g.pixel(x, 46, INK); }
+      }
+      /* the legs cut so far, and the stool once there are four */
+      for (var i = 0; i < R.legs.length; i++) g.rect(12 + i * 8, 140 - R.legs[i] / 2, 4, R.legs[i] / 2, PAPER);
+      if (R.show > 0) {
+        var a = R.legs, tilt = Math.max.apply(null, a) - Math.min.apply(null, a), sw = tilt ? Math.round(Math.sin(R.show * 20) * Math.min(3, tilt)) : 0;
+        g.rect(96, 112 + sw, 44, 5, PAPER); g.frame(96, 112 + sw, 44, 5, INK);
+        g.rect(100, 117, 4, 18, PAPER); g.rect(132, 117, 4, 18, PAPER);
+        g.text(tilt ? t("晃", "wobbles") : t("稳", "steady"), 118, 96, { align: "center", color: INK });
+      }
+    },
+    end: function (R) {
+      return out("wood", R, R.pts, [8, 14, 20], [t("锯了 {n} 条腿", "{n} legs sawn", { n: R.stools * 4 + R.legs.length }),
+        [t("板凳四条腿四个长度，垫了张纸。", "Four legs, four lengths. A folded paper under one.")],
+        [t("坐上去吱一声，能坐。", "It creaks, but it holds.")],
+        [t("四条腿一样长。阳台全是锯末。", "Four legs, one length. Sawdust all over the balcony.")]]);
+    }
+  });
+
+  /* ---------------- 学乐器: a saxophone and 小星星 (the folk tune, public domain). Hold A through each note, let go in
+     the gaps; the breath only comes back while you are not blowing, so breathe at the rests ---------------- */
+  var TUNE = [[1,1,5,5,6,6,5], [4,4,3,3,2,2,1], [5,5,4,4,3,3,2], [5,5,4,4,3,3,2]];   /* four phrases of 简谱, the last note held two beats */
+  var HZ = [0, 262, 294, 330, 349, 392, 440];
+  function saxNotes() {   /* [start beat, length, degree]; a beat's rest after each phrase */
+    var n = [], b = 0;
+    TUNE.forEach(function (ph) { ph.forEach(function (d, i) { var two = i === ph.length - 1; n.push([b, two ? 1.82 : 0.82, d]); b += two ? 2 : 1; }); b += 1; });
+    return n;
+  }
+  var BPS = 1.6;   /* beats a second */
+  ML.round("instr", {
+    time: 0, floor: INK,
+    tip: function () {
+      return [t("中年学萨克斯，先吹小星星。", "A saxophone at your age. Twinkle twinkle first."),
+        t("音符到线上按住 A，空的地方松开。休止处换气。A 开始", "Hold A while a note crosses the line, let go between. Breathe at the rests. A to start")];
+    },
+    start: function (R) { R.notes = saxNotes(); R.b = -3; R.good = 0; R.all = 0; R.air = 1; R.cut = 0; R.next = 0; R.honk = 0; },
+    hud: function (R) { return t("萨克斯 · {n}%", "Saxophone · {n}%", { n: R.all ? Math.round(R.good * 100 / R.all) : 0 }); },
+    update: function (R, dt) {
+      R.b += dt * BPS;
+      var end = R.notes[R.notes.length - 1], on = null, soon = null, i;
+      if (R.b > end[0] + end[1] + 1) { R.over = true; return; }
+      for (i = 0; i < R.notes.length; i++) { var n = R.notes[i]; if (R.b >= n[0] && R.b < n[0] + n[1]) on = n; if (R.b + 0.06 >= n[0] && R.b + 0.06 < n[0] + n[1]) soon = n; }
+      R.want = soon ? "hold" : "let";
+      var blow = ML.holding() && R.air > 0;
+      if (ML.holding()) R.air = Math.max(0, R.air - dt * 0.25); else R.air = Math.min(1, R.air + dt * 0.7);
+      if (ML.holding() && !R.air && !R.honk) { R.honk = 1; sfx({ wave: "noise", from: 400, to: 160, ms: 260, vol: 0.25 }); ML.pop(t("没气了", "Out of breath"), 80, 40); }
+      if (!ML.holding()) R.honk = 0;
+      if (R.b >= 0) { R.all += 1; if (on ? blow : !ML.holding()) R.good += 1; }
+      R.next -= dt;
+      if (blow && R.next <= 0) { R.next = 0.15; var f = on ? HZ[on[2]] : 180; sfx({ wave: "square", duty: 1, from: f, to: f, ms: 170, attack: 12, vol: on ? 0.16 : 0.1 }); }
+    },
+    draw: function (g, R) {
+      g.clear(DARK); g.rect(0, 112, 160, 32, INK);
+      /* the staff of 简谱 numbers scrolling to the line */
+      g.rect(0, 30, 160, 60, MID);
+      var LX = 36, PX = 26;
+      for (var i = 0; i < R.notes.length; i++) {
+        var n = R.notes[i], x = LX + (n[0] - R.b) * PX, w = n[1] * PX, y = 86 - n[2] * 6;
+        if (x > 160 || x + w < 0) continue;
+        g.rect(Math.round(x), y, Math.round(w), 5, R.b >= n[0] && R.b < n[0] + n[1] ? PAPER : INK);
+        g.text(String(n[2]), Math.round(x) + 1, 32, { color: INK });
+      }
+      g.rect(LX, 30, 1, 60, PAPER);
+      /* the player and the breath */
+      g.circle(122, 96, 7, PAPER, true); g.rect(116, 103, 13, 9, PAPER);
+      g.line(114, 98, 108, 112, MID); g.line(108, 112, 112, 116, MID); g.circle(112, 115, 3, MID, true);
+      g.text(t("气", "air"), 6, 120, { color: MID });
+      g.rect(28, 123, 60, 5, DARK); g.rect(28, 123, Math.round(60 * R.air), 5, R.air < 0.25 ? MID : PAPER);
+    },
+    end: function (R) {
+      var p = R.all ? Math.round(R.good * 100 / R.all) : 0;
+      return out("instr", R, p, [55, 75, 88], [t("吹准了 {n}%", "{n}% in time", { n: p }),
+        [t("邻居敲墙了。", "The neighbour knocked on the wall.")],
+        [t("吹完一首，能听出是小星星。", "A whole tune. It is recognisably Twinkle.")],
+        [t("吹给自己听，挺好听。", "You play it for yourself. It sounds good.")]]);
+    }
+  });
+
+  /* ---------------- 广场舞: copy the leader. Facing you, her left is your right; when she turns her back it is not ---------------- */
+  var MOVE = ["left", "right", "up", "down"];
+  function danceNext(R) { R.m = MOVE[Math.floor(ML.rnd.next() * 4)]; R.win = Math.max(0.7, 1.4 - R.n * 0.04); R.w = R.win; R.n += 1;
+    if (R.n > 3 && ML.rnd.next() < 0.25) { R.back = !R.back; R.turn = 0.5; } }
+  function danceKey(R) { return R.back || R.m === "up" || R.m === "down" ? R.m : R.m === "left" ? "right" : "left"; }
+  ML.round("dance", {
+    time: 26, floor: INK, ambience: function () { return ["wind", 0.2]; },
+    tip: function () {
+      return [t("晚饭后，小区广场。跟着领舞跳。", "After dinner in the square. Follow the leader."),
+        t("她面对你时，她的左手是你的右边；她转过去就一样了。A 开始", "Facing you, her left is your right. Back to you, it's the same. A to start")];
+    },
+    start: function (R) { R.n = 0; R.back = false; R.turn = 0; R.ok = 0; R.bump = 0; R.gap = 0.6; R.m = null; R.you = null; },
+    hud: function (R) { return t("广场舞 · 跟上 {n} 拍", "Dance · {n} moves", { n: R.ok }); },
+    update: function (R, dt) {
+      if (R.turn > 0) { R.turn -= dt; R.want = null; return; }
+      if (R.gap > 0) { R.gap -= dt; R.want = null; if (R.gap <= 0) { danceNext(R); R.you = null; } return; }
+      R.w -= dt;
+      R.want = danceKey(R);
+      var d = dirHit(80, 100);
+      if (d) {
+        R.you = d;
+        if (d === danceKey(R)) { R.ok += 1; sfx("tick"); }
+        else { R.bump += 1; sfx("err"); ML.pop(t("撞到张姐了", "Bumped into Auntie Zhang"), 80, 90); }
+        R.gap = 0.35; return;
+      }
+      if (R.w <= 0) { R.bump += 1; sfx("miss"); ML.pop(t("慢了半拍", "Half a beat late"), 80, 90); R.gap = 0.35; R.you = null; }
+    },
+    draw: function (g, R) {
+      ML.sky(g, 70);
+      g.rect(50, 58, 60, 8, MID); g.frame(50, 58, 60, 8, INK);   /* the little stage */
+      /* the leader: arm out on her own left or right, both up, or a squat */
+      var x = 80, y = 26, back = R.back && R.turn <= 0, her = R.gap <= 0 && R.turn <= 0 ? R.m : null, sq = her === "down" ? 6 : 0;
+      g.circle(x, y + sq, 5, back ? INK : PAPER, true); g.circle(x, y + sq, 5, INK, false);
+      if (!back) { g.pixel(x - 2, y + sq - 1, INK); g.pixel(x + 2, y + sq - 1, INK); }
+      g.rect(x - 5, y + 6 + sq, 11, 12, DARK); g.rect(x - 7, y + 18 + sq, 15, 6 - sq / 2, DARK); g.rect(x - 3, y + 24, 2, 6, INK); g.rect(x + 2, y + 24, 2, 6, INK);
+      var sideOfScreen = her === "left" ? (back ? -1 : 1) : her === "right" ? (back ? 1 : -1) : 0;
+      if (sideOfScreen) g.rect(sideOfScreen > 0 ? x + 6 : x - 18, y + 8, 13, 2, INK);
+      else if (her === "up") { g.rect(x - 7, y - 8, 2, 14, INK); g.rect(x + 6, y - 8, 2, 14, INK); }
+      else if (her === "down") { g.rect(x - 9, y + 14, 4, 2, INK); g.rect(x + 6, y + 14, 4, 2, INK); }
+      if (R.turn > 0) g.text(t("转身", "turns"), x, y + 42, { align: "center", color: INK });
+      /* the row: two aunties and you in the middle */
+      for (var i = -1; i <= 1; i++) {
+        var px = 80 + i * 40, py = 96, me = i === 0, d = me ? R.you : null;
+        px += d === "left" ? -5 : d === "right" ? 5 : 0;
+        g.circle(px, py, 5, me ? PAPER : MID, true); g.circle(px, py, 5, INK, false);
+        g.rect(px - 5, py + 6, 11, 14, me ? PAPER : MID); g.frame(px - 5, py + 6, 11, 14, INK);
+      }
+      g.text(t("你", "you"), 80, 124, { align: "center", color: PAPER });
+      if (R.gap <= 0 && R.turn <= 0) g.rect(40, 136, Math.round(80 * Math.max(0, R.w) / R.win), 3, PAPER);
+    },
+    end: function (R) {
+      return out("dance", R, R.ok - R.bump, [8, 15, 21], [t("跟上 {n} 拍，撞人 {b} 次", "{n} moves, {b} bumps", { n: R.ok, b: R.bump }),
+        [t("站在最后一排，没人发现。", "Back row. Nobody noticed.")],
+        [t("跳完一曲，张姐夸你有进步。", "One song through. Auntie Zhang says you're improving.")],
+        [t("明天你领舞，音响也归你管。", "Tomorrow you lead, and the speaker is yours.")]]);
+    }
+  });
+
+  /* ---------------- 冥想: count your breaths to ten in your head and press A on the tenth out-breath. The thoughts
+     that drift past have numbers in them ---------------- */
+  var BREATH = 2.4;
+  var THINK = [["房贷还有 17 年", "17 years of mortgage left"], ["下午 3 点开会", "Meeting at 3"], ["群里 99 条未读", "99 unread in the group"],
+    ["体检还有 6 项没做", "6 checkups to book"], ["孩子 8 点放学", "School's out at 8"], ["今天走了 4 千步", "4,000 steps today"],
+    ["车险 12 号到期", "Car insurance due on the 12th"], ["还剩 5 天发工资", "5 days to payday"]];
+  ML.round("zen", {
+    time: 56, floor: INK,
+    tip: function () {
+      return [t("坐下来，冥想。数呼吸，一到十。", "Sit. Meditate. Count your breaths, one to ten."),
+        t("圈缩小是呼气。第十次呼气时按 A。别跟着念头数。A 开始", "The ring shrinks on each out-breath. A on the tenth. Don't count the thoughts. A to start")];
+    },
+    start: function (R) { R.c = 0; R.sets = 0; R.pts = 0; R.th = []; R.nt = 3; R.rest = 0; },
+    hud: function (R) { return t("冥想 · 数到十 {n} 次", "Meditation · {n}", { n: R.sets }); },
+    update: function (R, dt) {
+      if (R.rest > 0) { R.rest -= dt; R.want = null; if (R.rest <= 0) R.c = 0; return; }
+      var was = Math.floor(R.c / BREATH); R.c += dt;
+      var k = Math.floor(R.c / BREATH), outb = R.c % BREATH >= BREATH / 2;   /* breath k+1, its second half breathes out */
+      if (k > was && k >= 12) { sfx("sigh"); ML.pop(t("数丢了，从一开始", "Lost count. Start again at one."), 80, 40); R.rest = 1; return; }
+      R.want = k === 9 && outb ? "a" : null;
+      R.nt -= dt;
+      if (R.nt <= 0) { R.nt = 3 + ML.rnd.next() * 3; R.th.push({ k: Math.floor(ML.rnd.next() * THINK.length), x: 170, y: HUD + 6 + Math.floor(ML.rnd.next() * 3) * 14 }); }
+      R.th.forEach(function (o) { o.x -= dt * 22; }); R.th = R.th.filter(function (o) { return o.x > -120; });
+      if (!ML.hit()) return;
+      var off = Math.abs(k - 9) + (outb ? 0 : 0.5);
+      if (off === 0) { R.sets += 1; R.pts += 3; sfx("ok"); ML.pop(t("十", "Ten"), 80, 40); }
+      else if (off <= 1) { R.pts += 1; sfx("tap"); ML.pop(t("差一口气", "One breath off"), 80, 40); }
+      else { sfx("err"); ML.pop(k < 9 ? t("才数到 {n}", "Only at {n}", { n: k + 1 }) : t("早过十了", "Long past ten"), 80, 40); }
+      R.rest = 1.2;
+    },
+    draw: function (g, R) {
+      g.clear(DARK); g.dither(0, HUD, 160, 90, MID, 1); g.rect(0, 104, 160, 40, INK);
+      for (var i = 0; i < R.th.length; i++) { var o = R.th[i]; g.text(L(THINK[o.k]), Math.round(o.x), o.y, { color: INK }); }
+      var ph = (R.c % BREATH) / BREATH, r = R.rest > 0 ? 22 : Math.round(16 + 10 * Math.sin(ph * Math.PI));
+      g.circle(80, 82, r, PAPER, false);
+      g.circle(80, 74, 5, PAPER, true); g.rect(74, 80, 13, 14, PAPER); g.rect(66, 94, 29, 6, PAPER);
+    },
+    end: function (R) {
+      return out("zen", R, R.pts, [2, 4, 6], [t("数到十 {n} 次", "Ten breaths {n} times", { n: R.sets }),
+        [t("数着数着，想起了明天的会。", "Counting, then tomorrow's meeting.")],
+        [t("一呼一吸，坐住了。", "In, out. You stayed.")],
+        [t("空。腿麻了也没发现。", "Empty. You didn't notice your legs go numb.")]]);
     }
   });
 })();

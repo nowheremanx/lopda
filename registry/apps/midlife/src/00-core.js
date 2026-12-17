@@ -137,7 +137,7 @@ ML.HOBBIES = [
   { id: "lang", tier: 3, zh: "学外语", en: "Languages", scene: "lang",
     titles: [["打卡第一天", "Day one"], ["打卡百天", "Day 100"], ["会说你好", "Can say hello"]] },
   { id: "instr", tier: 3, zh: "学乐器", en: "Instrument", scene: "instr",
-    titles: [["买了琴", "Bought one"], ["会小星星", "Twinkle twinkle"], ["弹给自己听", "Plays for himself"]] },
+    titles: [["买了萨克斯", "Bought a sax"], ["会小星星", "Twinkle twinkle"], ["吹给自己听", "Plays for himself"]] },
   { id: "brush", tier: 3, zh: "练书法", en: "Calligraphy", scene: "brush",
     titles: [["横平竖直", "Level and straight"], ["写个福", "Writes a 'fu'"], ["自成一体", "His own style"]] },
   { id: "draw", tier: 3, zh: "学绘画", en: "Drawing", scene: "draw",
