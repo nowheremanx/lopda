@@ -85,7 +85,7 @@
       if (R.step === "power") {
         g.rect(146, 48, 8, 70, INK); g.rect(147, 49 + Math.round(68 * (1 - R.pw)), 6, Math.round(68 * R.pw), PAPER);
       }
-      if (R.wordT > 0) g.text(R.word, 80, 22, { align: "center", color: PAPER, shadow: INK });
+      if (R.wordT > 0) ML.word(g, R.word, 80, 22);
     },
     end: function (R) {
       var n = R.strokes, S = ML.S, lines;

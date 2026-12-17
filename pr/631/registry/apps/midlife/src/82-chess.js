@@ -46,7 +46,7 @@
       /* whose turn, and how long you have looked */
       ML.disc(g, 20, 70, 6, 6, INK); if (R.n % 2) ML.disc(g, 20, 70, 5, 5, PAPER);
       g.rect(12, 84, 16, 40, INK); g.rect(13, 85 + Math.round(38 * (1 - Math.min(1, R.since / THINK))), 14, Math.round(38 * Math.min(1, R.since / THINK)), R.since >= THINK ? PAPER : MID);
-      if (R.wordT > 0) g.text(R.word, 80, BY + 36, { align: "center", color: PAPER, shadow: INK });
+      if (R.wordT > 0) ML.word(g, R.word, 80, BY + 36);
     },
     end: function (R) {
       var S = ML.S;

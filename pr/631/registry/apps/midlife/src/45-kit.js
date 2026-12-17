@@ -96,7 +96,7 @@
     },
     draw: function (g, R) {
       var q = R.qs[Math.min(R.n - (R.wait > 0 ? 1 : 0), R.N - 1)], k = q[1].length, top = 144 - k * 15;
-      var text = R.wait > 0 && q[3] ? L(q[3]) : L(q[0]), ls = g.wrap(text, 140), h = ls.length * 12 + 8;
+      var text = R.wait > 0 && q[3] ? L(q[3]) : L(q[0]), ls = g.wrap(text, 134), h = ls.length * 12 + 8;
       g.window(4, HUD + 3, 152, h);
       ls.forEach(function (l, i) { g.text(l, 10, HUD + 7 + i * 12, { color: R.wait > 0 && q[3] ? DARK : INK }); });
       for (var i = 0; i < k; i++) {

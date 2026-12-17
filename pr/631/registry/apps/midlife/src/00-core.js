@@ -207,7 +207,7 @@ ML.SLOTS = [["上午", "AM"], ["下午", "PM"], ["晚上", "Eve"]];
 ML.slotName = function (k) { var s = ML.SLOTS[Math.max(0, Math.min(ML.SLOTS.length - 1, k | 0))]; return t(s[0], s[1]); };
 /* 黄历: each day one hobby you can play is 宜 (its 心得 doubles today) and one small thing is 忌, just for the line */
 ML.AVOID = [["熬夜", "staying up"], ["抬杠", "arguing"], ["吃宵夜", "late snacks"], ["看手机到半夜", "phone till 2 am"],
-  ["空腹喝茶", "tea on an empty stomach"], ["久坐", "sitting all day"], ["生闷气", "sulking"], ["吹空调睡觉", "sleeping in the AC"]];
+  ["空腹喝茶", "tea before food"], ["久坐", "sitting all day"], ["生闷气", "sulking"], ["吹空调睡觉", "AC all night"]];
 ML.lucky = function (day) {
   var open = ML.inTier(ML.S.tier).filter(function (h) { return ML.BUILT[h.id]; });
   if (!open.length) return null;
@@ -265,7 +265,7 @@ ML.msg = function (n) {
   var pool = CHAT[kind], e = pool[Math.floor(r.next() * pool.length)];
   return { n: n, kind: kind, who: e[0], zh: e[1], en: e[2], sec: 20 + Math.floor(r.next() * 41) };
 };
-ML.REPLIES = [["收到", "Noted"], ["[强]", "[thumbs up]"], ["好的", "OK"]];
+ML.REPLIES = [["收到", "Noted"], ["[强]", "[like]"], ["好的", "OK"]];
 
 /* the shelf: a hobby at three stars puts one thing on it (its icon); 断舍离 later takes things off */
 ML.shelve = function (id) {
@@ -383,7 +383,11 @@ ML.burst = function (x, y, n, tone, speed, grav) {
     ML.parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.3, life: rand(0.3, 0.6), tone: tone, g: grav == null ? 160 : grav });
   }
 };
-ML.pop = function (text, x, y) { ML.pops.push({ text: text, x: x, y: y, t: 0 }); };
+/* a newer word at about the same spot replaces the older one, so two never print over each other */
+ML.pop = function (text, x, y) {
+  for (var i = ML.pops.length - 1; i >= 0; i--) if (Math.abs(ML.pops[i].y - y) < 14 && Math.abs(ML.pops[i].x - x) < 60) ML.pops.splice(i, 1);
+  ML.pops.push({ text: text, x: x, y: y, t: 0 });
+};
 ML.fxUpdate = function (dt) {
   for (var i = ML.parts.length - 1; i >= 0; i--) {
     var p = ML.parts[i];
@@ -396,8 +400,17 @@ ML.fxDraw = function (g) {
   for (var i = 0; i < ML.parts.length; i++) { var p = ML.parts[i]; g.pixel(p.x, p.y, p.tone); }
   for (var j = 0; j < ML.pops.length; j++) {
     var q = ML.pops[j], yy = q.y - Math.min(1, q.t * 2) * 10;
-    if (q.t < 0.9 || Math.floor(q.t * 20) % 2) g.text(q.text, q.x, yy, { align: "center", color: PAPER, shadow: INK });
+    if (q.t < 0.9 || Math.floor(q.t * 20) % 2) {
+      /* on a dark plate inside the screen, so it reads over whatever is under it */
+      ML.word(g, q.text, q.x, yy);
+    }
   }
+};
+/* a word a round says (Nice, Too soon...): centred on x, kept inside the screen, on a plate so it reads over the picture */
+ML.word = function (g, text, x, y, light) {
+  var w = g.measure(text), x0 = Math.round(Math.max(3, Math.min(157 - w, x - w / 2)));
+  g.rect(x0 - 2, Math.round(y), w + 4, 13, light ? PAPER : INK);
+  g.text(text, x0, y, { color: light ? INK : PAPER });
 };
 ML.fxClear = function () { ML.parts.length = 0; ML.pops.length = 0; };
 

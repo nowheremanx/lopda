@@ -61,7 +61,7 @@
       }
       /* steam over the glass */
       for (var j = 0; j < 3; j++) { var st = (game.time * 0.8 + j / 3) % 1; if (R.fill > 0.2) g.pixel(Math.round(x0 + 8 + j * 6 + Math.sin(st * 6 + j) * 2), Math.round(CTOP - 4 - st * 14), st < 0.5 ? PAPER : MID); }
-      if (R.wordT > 0) g.text(R.word, 120, 88, { align: "center", color: PAPER, shadow: INK });
+      if (R.wordT > 0) ML.word(g, R.word, 120, 88);
       g.text(t("{n} 杯", "Cup {n}", { n: R.cups + 1 }), 120, 128, { align: "center", color: MID });
     },
     end: function (R) {

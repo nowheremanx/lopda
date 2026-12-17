@@ -71,7 +71,7 @@
       }
       var cx = CX + (R.cur % 3) * CW, cy = CY + Math.floor(R.cur / 3) * CH;
       g.frame(cx - 1, cy - 1, CW + 2, CH + 2, INK); g.frame(cx, cy, CW, CH, INK);
-      if (R.wordT > 0) g.text(R.word, 80, CY - 12, { align: "center", color: PAPER, shadow: INK });
+      if (R.wordT > 0) ML.word(g, R.word, 80, CY - 12);
     },
     end: function (R) {
       var S = ML.S, lines = [t("连了 {n} 行", "{n} lines", { n: R.lines })];

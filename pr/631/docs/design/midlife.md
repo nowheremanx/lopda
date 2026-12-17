@@ -80,10 +80,15 @@ the last pick.
   a saxophone playing Twinkle (hold through notes, breath only comes back while not blowing), square dance (copy
   the leader; facing you her left is your right), meditation (count ten breaths in your head past thoughts full of
   numbers). Shared kits left: pick 9, still 4, beat, mash, bar and fill 2 each, fly 1.
+- **0.11.1**: text no longer collides. The almanac page is wider and its do / skip lines wrap by measured width;
+  the home strip tries a long and a short wording for each side. A sweep script ran every screen and every hobby
+  in Node and reported text off screen, overlapping or past its window; fixes: wrapped result rows, pops on a
+  plate that stay on screen, two coffee log lines, zen thoughts that wait for room, a tab for the chat hint,
+  shorter English labels and options, and wider line spacing on the clip card and the code screen.
 
 ## Size
 
-About 420 KB bundled (0.11.0). Most of it is the hobby scenes; the people engine is about 60 KB.
+About 420 KB bundled (0.11.1). Most of it is the hobby scenes; the people engine is about 60 KB.
 
 ## Later
 

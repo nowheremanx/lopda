@@ -92,7 +92,7 @@
       if (R.pick === 1) { g.rect(cx + 16, cy - 2, 3, 4, INK); g.pixel(cx + 19, cy, PAPER); }
       if (R.stuck > 0) for (var m = 0; m < 4; m++) g.pixel(cx - 16 + m * 4, wl + 4 - (Math.floor(game.time * 12 + m) % 3), MID);
       if (R.v > 30) for (var d = 0; d < 3; d++) g.pixel(cx - 22 - d * 4, cy + 4 - d, MID);
-      if (R.wordT > 0) g.text(R.word, 80, 30, { align: "center", color: INK, shadow: PAPER });
+      if (R.wordT > 0) ML.word(g, R.word, 80, 30, true);
     },
     end: function (R) {
       var S = ML.S, lines;

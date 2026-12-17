@@ -60,7 +60,7 @@
         ML.burst(sx, bot, 1, PAPER, 20, 60);
         for (var st = 0; st < 3; st++) g.pixel(sx - 4 + st * 4, bot - 6 - Math.round((game.time * 30 + st * 5) % 10), PAPER);
       }
-      if (R.wordT > 0) g.text(R.word, 80, 24, { align: "center", color: PAPER, shadow: INK });
+      if (R.wordT > 0) ML.word(g, R.word, 80, 24);
     },
     end: function (R) {
       var lines = [t("浇匀了 {n} 遍", "Evened out {n} times", { n: R.rounds })];

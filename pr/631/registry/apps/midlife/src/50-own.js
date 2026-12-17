@@ -223,7 +223,7 @@
   });
 
   /* ---------------- NAS: files come in; each to the left or right disk, and keep both from running out ---------------- */
-  var FILES = [["电影", "Films", 5], ["照片", "Photos", 3], ["学习资料", "Study files", 4], ["备份的备份", "Backup of the backup", 6], ["孩子视频", "Kid videos", 4], ["游戏", "Games", 5], ["文档", "Documents", 1], ["音乐", "Music", 2]];
+  var FILES = [["电影", "Films", 5], ["照片", "Photos", 3], ["学习资料", "Study files", 4], ["备份的备份", "Backup of the backup", 6], ["孩子视频", "Kids", 4], ["游戏", "Games", 5], ["文档", "Documents", 1], ["音乐", "Music", 2]];
   function nasNext(R) { R.f = FILES[Math.floor(ML.rnd.next() * FILES.length)]; R.fall = 0; }
   ML.round("nas", {
     time: 24, floor: INK,
@@ -749,7 +749,8 @@
       g.rect(70, HUD + 60, 80, 4, DARK); g.rect(70 + Math.round((R.d - 14) * 10) - 1, HUD + 57, 3, 10, INK);
       /* what the last shots tasted like */
       g.text(t("这一包：", "This bag:"), 4, 116, { color: PAPER });
-      for (i = 0; i < R.log.length; i++) g.text(R.log[i], 4 + (i % 2) * 78, 128, { color: i === R.log.length - 1 ? PAPER : MID });
+      var lg = R.log.slice(-2);   /* the last two, the newest on the right */
+      for (i = 0; i < lg.length; i++) g.text(lg[i], 4 + (lg.length === 1 ? 0 : i) * 78, 128, { color: i === lg.length - 1 ? PAPER : MID });
     },
     end: function (R) {
       return out("coffee", R, R.pts, [3, 6, 9], [t("调准 {n} 包豆子", "{n} bags dialled in", { n: R.ok }),
@@ -777,7 +778,7 @@
       if (game.pressed("b") || (ML.worldTap() && game.pointer.x < 40 && game.pointer.y < 60)) {
         if (!R.live) return;
         sfx("tick");
-        if (R.wrong) { R.wrong = false; ML.pop(t("关错了，冰箱停了", "Wrong one: the fridge went off"), 80, 40); }
+        if (R.wrong) { R.wrong = false; ML.pop(t("关错了，冰箱停了", "Wrong one: fridge off"), 80, 40); }
         else { R.live = false; ML.pop(t("电笔不亮了", "Tester stays dark"), 80, 40); }
         return;
       }
@@ -1006,6 +1007,7 @@
   /* ---------------- 冥想: count your breaths to ten in your head and press A on the tenth out-breath. The thoughts
      that drift past have numbers in them ---------------- */
   var BREATH = 2.4;
+  function thinkW(k) { var s = L(THINK[k]); return s.replace(/[\x20-\x7e]/g, "").length * 12 + s.replace(/[^\x20-\x7e]/g, "").length * 6; }
   var THINK = [["房贷还有 17 年", "17 years of mortgage left"], ["下午 3 点开会", "Meeting at 3"], ["群里 99 条未读", "99 unread in the group"],
     ["体检还有 6 项没做", "6 checkups to book"], ["孩子 8 点放学", "School's out at 8"], ["今天走了 4 千步", "4,000 steps today"],
     ["车险 12 号到期", "Car insurance due on the 12th"], ["还剩 5 天发工资", "5 days to payday"]];
@@ -1024,7 +1026,15 @@
       if (k > was && k >= 12) { sfx("sigh"); ML.pop(t("数丢了，从一开始", "Lost count. Start again at one."), 80, 40); R.rest = 1; return; }
       R.want = k === 9 && outb ? "a" : null;
       R.nt -= dt;
-      if (R.nt <= 0) { R.nt = 3 + ML.rnd.next() * 3; R.th.push({ k: Math.floor(ML.rnd.next() * THINK.length), x: 170, y: HUD + 6 + Math.floor(ML.rnd.next() * 3) * 14 }); }
+      if (R.nt <= 0) {
+        /* a thought drifts in on a row the last one has left, so two never run into each other */
+        var k2 = Math.floor(ML.rnd.next() * THINK.length), row0 = Math.floor(ML.rnd.next() * 3);
+        for (var j = 0; j < 3; j++) {
+          var row = (row0 + j) % 3, y = HUD + 6 + row * 14;
+          if (R.th.every(function (o) { return o.y !== y || o.x + thinkW(o.k) + 10 < 170; })) { R.th.push({ k: k2, x: 170, y: y }); break; }
+        }
+        R.nt = 3 + ML.rnd.next() * 3;
+      }
       R.th.forEach(function (o) { o.x -= dt * 22; }); R.th = R.th.filter(function (o) { return o.x > -120; });
       if (!ML.hit()) return;
       var off = Math.abs(k - 9) + (outb ? 0 : 0.5);

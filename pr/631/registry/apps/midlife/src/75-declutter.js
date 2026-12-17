@@ -63,7 +63,7 @@
         g.text(it.note, 80, HUD + 19, { align: "center", color: DARK });
         g.rect(50, Y + 16, Math.round(60 * clamp(R.left / PER, 0, 1)), 2, PAPER);
       }
-      if (R.wordT > 0) g.text(R.word, 80, Y + 22, { align: "center", color: PAPER, shadow: INK });
+      if (R.wordT > 0) ML.word(g, R.word, 80, Y + 22);
     },
     end: function (R) {
       var S = ML.S, lines = [t("分对了 {n} 件", "{n} sorted right", { n: R.good })];

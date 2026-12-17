@@ -77,22 +77,25 @@
       var S = ML.S, lucky = ML.lucky(S.day), drop = Math.round(Math.max(0, 1 - mt * 4) * -30);
       g.clear(INK);
       g.origin(0, drop);
-      g.rect(28, 8, 104, 128, PAPER); g.frame(27, 7, 106, 130, DARK);
-      g.rect(28, 8, 104, 14, INK);
+      g.rect(14, 8, 132, 128, PAPER); g.frame(13, 7, 134, 130, DARK);
+      g.rect(14, 8, 132, 14, INK);
       g.text(t("黄历", "ALMANAC"), 80, 9, { align: "center", color: PAPER });
-      g.circle(40, 15, 2, DARK, true); g.circle(120, 15, 2, DARK, true);
-      bigNumber(g, S.day, 80, 28, S.day > 99 ? 4 : 6, INK);
-      g.text(t("第 {n} 天", "Day {n}", { n: S.day }), 80, 62, { align: "center", color: DARK });
-      g.rect(36, 77, 88, 1, MID);
-      g.text(t("宜", "Do"), 40, 81, { color: INK });
-      g.text(lucky ? ML.name(ML.hobby(lucky)) : t("发呆", "nothing"), 58, 81, { color: INK });
-      g.text(t("忌", "Skip"), 40, 96, { color: DARK });
-      g.text(ML.avoid(S.day), 58, 96, { color: DARK, width: 70 });
-      g.rect(36, 111, 88, 1, MID);
+      g.circle(26, 15, 2, DARK, true); g.circle(134, 15, 2, DARK, true);
+      bigNumber(g, S.day, 80, 25, S.day > 99 ? 4 : 5, INK);
+      g.text(t("第 {n} 天", "Day {n}", { n: S.day }), 80, 52, { align: "center", color: DARK });
+      /* 宜 and 忌 as two rows: the label in a column of its own, the words wrapped beside it, so a long line
+         pushes the rows under it down instead of running into them */
+      var lx = 22, vx = lx + Math.max(g.measure(t("宜", "Do")), g.measure(t("忌", "Skip"))) + 6, vw = 138 - vx, y = 67;
+      g.rect(22, y, 116, 1, MID); y += 3;
+      g.text(t("宜", "Do"), lx, y, { color: INK });
+      y += g.text(lucky ? ML.name(ML.hobby(lucky)) : t("发呆", "nothing"), vx, y, { color: INK, width: vw }) + 3;
+      g.text(t("忌", "Skip"), lx, y, { color: DARK });
+      y += g.text(ML.avoid(S.day), vx, y, { color: DARK, width: vw }) + 3;
+      g.rect(22, y, 116, 1, MID); y += 3;
       var w = ML.WEATHER[ML.weather(S.day)];
-      g.text(t("天气 {w}", "Weather: {w}", { w: t(w[0], w[1]) }), 80, 115, { align: "center", color: DARK });
+      g.text(t("天气 {w}", "Weather: {w}", { w: t(w[0], w[1]) }), 80, y, { align: "center", color: DARK });
       g.origin(0, 0);
-      if (mt > 0.6 && Math.floor(mt * 2) % 2 === 0) g.text(t("A 开始这一天", "A: start the day"), 80, 138 - 12, { align: "center", color: MID });
+      if (mt > 0.6 && Math.floor(mt * 2) % 2 === 0) g.text(t("A 开始这一天", "A: start the day"), 80, Math.max(123, y + 16), { align: "center", color: MID });
     }
   });
 
@@ -155,13 +158,21 @@
       /* the strip: what the picked tile holds */
       g.rect(0, 84, 160, 14, INK);
       var left = "", right = "";
-      if (tile === 0) { left = t("还有 {n} 个空档", "{n} slots left", { n: slotsLeft() }); right = lucky ? t("今日宜{h}", "Lucky: {h}", { h: ML.name(ML.hobby(lucky)) }) : ""; }
+      if (tile === 0) {
+        /* the long words when they fit side by side, shorter ones when today's hobby has a long name */
+        var n = slotsLeft(), hn = lucky ? ML.name(ML.hobby(lucky)) : "";
+        var ls = [t("还有 {n} 个空档", n === 1 ? "1 slot left" : "{n} slots left", { n: n }), t("空档 {n}", "{n} left", { n: n })];
+        var rs = lucky ? [t("今日宜{h}", "Lucky: {h}", { h: hn }), t("宜{h}", "Do: {h}", { h: hn }), hn] : [""];
+        left = ls[0]; right = rs[0];
+        for (var a = 0, fit = false; a < rs.length && !fit; a++) for (var b = 0; b < ls.length && !fit; b++)
+          if (g.measure(ls[b]) + g.measure(rs[a]) + 8 <= 153) { left = ls[b]; right = rs[a]; fit = true; }
+      }
       else if (tile === 1) { left = t("聊天", "Chats"); right = unread ? t("{n} 条未读", "{n} unread", { n: unread > 99 ? "99+" : unread }) : t("没有新消息", "Nothing new"); }
       else if (tile === 2) { left = books ? t("书柜", "The bookcase") : t("藏品架", "The shelf"); right = t("{n} 件", "{n} things", { n: S.shelf.length }); }
       else { left = t("黄历", "Almanac"); right = t("宜忌、天气", "Do, skip, weather"); }
       g.text(left, 4, 85, { color: PAPER });
       if (right) g.text(right, 157, 85, { color: MID, align: "right" });
-      var names = [t("爱好", "Hobbies"), t("聊天", "Chats"), books ? t("书柜", "Books") : t("藏品", "Shelf"), t("黄历", "Almanac")];
+      var names = [t("爱好", "Hobby"), t("聊天", "Chats"), books ? t("书柜", "Books") : t("藏品", "Shelf"), t("黄历", "Today")];
       var icons = ["hobbies", "chats", books ? "books" : "shelf", "almanac"];
       for (var i = 0; i < TILES; i++) {
         var c = tileBox(i), on = i === tile;
@@ -303,7 +314,7 @@
       /* where in the list: a thin bar on the right edge */
       var view = LB - LT, tot = L.rows.total, bh = Math.max(8, Math.round(view * view / tot)), by = LT + Math.round((view - bh) * clamp(L.y / Math.max(1, maxY()), 0, 1));
       g.rect(158, by, 2, bh, INK);
-      ML.hud(g, t("爱好 · {s}", "Hobbies · {s}", { s: ML.slotName(Math.min(2, S.slot)) }), t("还有 {n} 个空档", "{n} slots left", { n: slotsLeft() }));
+      ML.hud(g, t("爱好 · {s}", "Hobbies · {s}", { s: ML.slotName(Math.min(2, S.slot)) }), t("还有 {n} 个空档", slotsLeft() === 1 ? "1 slot left" : "{n} slots left", { n: slotsLeft() }));
       ML.fxDraw(g);
     }
   });
@@ -362,11 +373,13 @@
       drawMe(g, 112);
       ML.hud(g, t("第{d}天", "Day {d}", { d: S.day }), "");
       var rows = [];
-      rows.push({ text: t("{h} · 心得 +{x}", "{h} · +{x} XP", { h: ML.name(R.h), x: R.xp }), tone: INK });
-      if (R.lucky) rows.push({ text: t("今天宜{h}，翻倍", "Lucky day: doubled", { h: ML.name(R.h) }), tone: DARK });
-      R.lines.forEach(function (l) { g.wrap(l, 124).forEach(function (w) { rows.push({ text: w, tone: DARK }); }); });
-      if (R.after > R.before) rows.push({ text: t("新称号：{n}", "New title: {n}", { n: ML.title(R.h.id) }), tone: INK, star: true });
-      if (R.shelved) rows.push({ text: t("藏品架上多了一件", "One more thing on the shelf"), tone: DARK });
+      /* every row wraps to the window, so a long name or title takes two lines instead of running past the edge */
+      function add(text, tone) { g.wrap(text, 126).forEach(function (w) { rows.push({ text: w, tone: tone }); }); }
+      add(t("{h} · 心得 +{x}", "{h} · +{x} XP", { h: ML.name(R.h), x: R.xp }), INK);
+      if (R.lucky) add(t("今天宜{h}，翻倍", "Lucky day: doubled", { h: ML.name(R.h) }), DARK);
+      R.lines.forEach(function (l) { add(l, DARK); });
+      if (R.after > R.before) add(t("新称号：{n}", "New title: {n}", { n: ML.title(R.h.id) }), INK);
+      if (R.shelved) add(t("藏品架上多了一件", "One more thing on the shelf"), DARK);
       var h = rows.length * 13 + 22, top = Math.max(HUD + 4, Math.round(60 - h / 2));
       g.window(10, top, 140, h);
       rows.forEach(function (r, i) { g.text(r.text, 80, top + 5 + i * 13, { align: "center", color: r.tone }); });

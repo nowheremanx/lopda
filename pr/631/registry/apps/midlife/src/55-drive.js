@@ -62,7 +62,7 @@
       /* the bladder meter: a small cup at the left */
       g.rect(6, 46, 12, 52, INK); g.rect(7, 47 + Math.round(50 * (1 - Math.min(1, R.blad))), 10, Math.round(50 * Math.min(1, R.blad)), R.blad > 0.8 && Math.floor(game.time * 6) % 2 ? PAPER : MID);
       g.text(t("憋", "Tea"), 12, 100, { align: "center", color: PAPER });
-      if (R.wordT > 0) g.text(R.word, 80, 34, { align: "center", color: PAPER, shadow: INK });
+      if (R.wordT > 0) ML.word(g, R.word, 80, 34);
     },
     end: function (R) {
       var S = ML.S, lines;

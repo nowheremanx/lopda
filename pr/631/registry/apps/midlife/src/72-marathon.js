@@ -10,7 +10,7 @@
         t("慢跑经过补给站能喝上水。四小时内跑完是破四。A 开始", "Jog past a water station to drink. Under four hours is the goal. A to start")];
     },
     start: function (R) { R.d = 0; R.T = 0; R.leg = 1; R.wall = 0; R.walls = 0; R.drank = 0; R.missed = 0; R.next = 0; R.fast = false; R.word = ""; R.wordT = 0; R.step = 0; },
-    hud: function (R) { return t("马拉松 · {k} 公里 · {c}", "Marathon · {k} km · {c}", { k: Math.min(42.2, R.d).toFixed(1), c: clock(R.T) }); },
+    hud: function (R) { return t("马拉松 · {k}km · {c}", "Run · {k} km · {c}", { k: Math.min(42.2, R.d).toFixed(1), c: clock(R.T) }); },
     update: function (R, dt) {
       R.wordT -= dt;
       R.T += dt;
@@ -65,7 +65,7 @@
       g.text(t("腿", "Legs"), 6, 130, { color: PAPER });
       g.rect(34, 132, 56, 6, INK); g.rect(35, 133, Math.round(54 * R.leg), 4, R.leg < 0.25 ? MID : PAPER);
       g.text(Math.min(42.2, R.d).toFixed(1) + " / 42.2", 152, 130, { align: "right", color: PAPER });
-      if (R.wordT > 0) g.text(R.word, 80, 30, { align: "center", color: PAPER, shadow: INK });
+      if (R.wordT > 0) ML.word(g, R.word, 80, 30);
     },
     end: function (R) {
       var S = ML.S, mins = Math.round(R.T * MIN_PER_S), lines;
