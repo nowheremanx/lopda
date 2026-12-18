@@ -146,7 +146,7 @@ window.LOPDA_GALLERY = [
     uses: ["lo-game", "music", "save", "buttons", "touch"],
     scene: {
       /* the films are drawn in Node by the app's own frames (tests/app-vm.mjs, where no browser ran): home, a fish on the
-         river (the long wait cut), the cloud drive filling up, the app coded until the credits run out, the chargers with a
+         river (the long wait cut), the cloud drive filling up, the app coded until the credits run out (a message about every second, slow enough to read), the chargers with a
          wrong first try on each device, then the balcony panels and their result card; the cover is the full cloud drive
          ("full, pay for more space", seen 0) with the title in the bands. These steps film the title and the first morning
          in Chromium. */
