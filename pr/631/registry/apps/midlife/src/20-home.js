@@ -236,7 +236,8 @@
   function jump(d) {
     var k = clamp(L.rows[L.sel].k + d, 0, ML.TIERS.length - 1);
     if (k === L.rows[L.sel].k) { sfx("tick"); return; }
-    L.sel = firstOf(k); sfx("page"); show(L.sel);
+    L.sel = firstOf(k); sfx("page");
+    L.y = clamp(L.rows[L.sel - 1].y, 0, maxY());   /* the tier's header at the top, so the page is that tier */
   }
   /* for the tests: the hobby picked in the list and a hobby's place in it */
   ML.listSel = function () { var r = L.rows && L.rows[L.sel]; return r && !r.head ? r.h.id : null; };
