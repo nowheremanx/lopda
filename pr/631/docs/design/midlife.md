@@ -1,8 +1,8 @@
 # 中年修炼手册 / MidLife
 
-A store game (`registry/apps/midlife`, category game) about middle-aged hobbies, built as a draft on one branch in
+A store game (`registry/apps/midlife`, category simulator) about middle-aged hobbies, built as a draft on one branch in
 seven slices (2026-12-15 to 2026-12-16). The owner asked for it after a joke picture about "middle-aged hobbies";
-only the idea is used, never the picture. It stays a draft until the owner says to release it.
+only the idea is used, never the picture. It stayed a draft until the owner said to release it (0.13.1, 2026-12-18).
 
 ## What the owner decided (2026-12-16, "都按照你推荐的来")
 
@@ -109,6 +109,9 @@ the last pick.
   the sun as it crosses, a cloud cuts the power, and the payback comes out at about a hundred years. The gym's ending
   gets one more line when fewer than six reps were clean: the rack at home now holds laundry. The forum's name for the
   second-hand market is a brand, so the hobby is called 出二手.
+- **0.13.1**: the forum people come from the shared roster the runtime hands every app (`PAD.roster`,
+  registry/roster.json), as in the Night Market, not from a copy of our own; the store files the game under a new
+  category, 模拟器 / Simulators (`simulator`, runtime 1.21.4). Released.
 ## Size
 
 About 452 KB bundled (0.13.0), just over the 450 KB warning line (the hard limit is 512 KB). Most of it is the hobby scenes; the people engine is about 60 KB.

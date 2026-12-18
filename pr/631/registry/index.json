@@ -373,7 +373,7 @@
         ".00000000000000.",
         "................"
       ],
-      "version": "0.16.10",
+      "version": "0.16.11",
       "released": "2026-12-13",
       "updated": "2026-12-17",
       "description": "逛夜市：套圈、打气球、捞金鱼、弹珠台、推币机、抓娃娃、转糖画、遥控车船，小吃、宠物、算命，绕圈小火车、戏台、后院合影。一晚 20 币，周末放烟花，票换奖品。",
@@ -616,8 +616,8 @@
         }
       ],
       "path": "apps/night-market/index.html",
-      "sha256": "5c41cd203617f5554b49480892c736af9c96b496412dd3edfcfa6d7303ada991",
-      "bytes": 391586
+      "sha256": "fdc1e09096812e3843542c291dfeaf58fa2b13254c0131f0ed1729cb11f35059",
+      "bytes": 391815
     },
     {
       "spec": "lopda/1",
@@ -1541,20 +1541,20 @@
       "id": "midlife",
       "name": "中年修炼手册",
       "glyph": "茶",
-      "category": "game",
+      "category": "simulator",
       "buttons": true,
-      "version": "0.13.0",
+      "version": "0.13.1",
       "released": "2026-12-16",
       "updated": "2026-12-17",
-      "description": "人到中年，一天三个空档：钓鱼喝茶盘串，白酒高尔夫，软路由抚摸旧手机，最后修到什么都不做。七十个爱好，几个群一直在聊。草稿版。",
+      "description": "人到中年，一天三个空档：钓鱼喝茶盘串，白酒高尔夫，软路由抚摸旧手机，最后修到什么都不做。七十个爱好，几个群一直在聊。",
       "i18n": {
         "zh": {
           "name": "中年修炼手册",
-          "description": "人到中年，一天三个空档：钓鱼喝茶盘串，白酒高尔夫，软路由抚摸旧手机，最后修到什么都不做。七十个爱好，几个群一直在聊。草稿版。"
+          "description": "人到中年，一天三个空档：钓鱼喝茶盘串，白酒高尔夫，软路由抚摸旧手机，最后修到什么都不做。七十个爱好，几个群一直在聊。"
         },
         "en": {
           "name": "MidLife",
-          "description": "Three free slots a day: fishing, golf, soft routers, 70 hobbies. Draft."
+          "description": "Three free slots a day: fishing, golf, soft routers, 70 hobbies."
         }
       },
       "author": "Haowei Wu",
@@ -1779,8 +1779,8 @@
         }
       ],
       "path": "apps/midlife/index.html",
-      "sha256": "38ef4d1d61d7c37bc4206ae09e5b359e97ed2ec64204ad7e6fb028be837ef6d8",
-      "bytes": 462556
+      "sha256": "6b9b8d72d423b9941150e2c7d4b6f47deb4d6496a566d47db5c442088784647f",
+      "bytes": 461840
     }
   ]
 }
