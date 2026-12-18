@@ -27,13 +27,14 @@
     }
     for (a = -4; a < 0; a++) { if (ux) g.rect(x + ux * a, y - 1, 1, 3, tone); else g.rect(x - 1, y + uy * a, 3, 1, tone); }
   }
-  ML.arrow = arrow;
+  ML.arrow = arrow; ML.dirHit = dirHit;
   function rate(n, goal) { return n >= goal[2] ? 3 : n >= goal[1] ? 2 : 1; }
   function out(id, R, n, goal, lines) {
     var b = ML.S.best; b[id] = Math.max(b[id] || 0, n);
     var r = rate(n, goal);
     return { xp: r, lines: [lines[0]].concat(lines[r]) };
   }
+  ML.ownOut = out;
 
   /* ---------------- 洗碗: the washed things go to their place in the rack; the pot soaks till tomorrow ---------------- */
   var DISH = [["盘子", "Plate", "left"], ["碗", "Bowl", "up"], ["杯子", "Cup", "right"], ["锅", "The pot", "down"]];

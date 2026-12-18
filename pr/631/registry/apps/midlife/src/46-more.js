@@ -12,29 +12,6 @@
   ML.meAt = me;
 
   /* ---------------- 入门 ---------------- */
-  var CLIPS = [["一只猫在弹琴", "A cat at a piano"], ["三分钟看完一部电影", "A whole film in 3 min"], ["震惊！", "Shocking!"], ["教你做红烧肉", "Braised pork, fast"],
-    ["中年人必看", "Must-see after 40"], ["猜猜后面发生了什么", "Guess what happens"], ["空军合集", "Fishing fails"], ["老歌新唱", "An old song, sung new"]];
-  ML.light("video", { kind: "mash", time: 15, goal: [20, 40, 60], floor: INK,
-    tip: ["睡前刷一会儿短视频，就一会儿。", "A few short videos before bed. Just a few."],
-    how: ["一直按 A，往下划。", "Keep pressing A to swipe."],
-    art: function (g, R) {
-      g.clear(INK); g.dither(0, 100, 160, 44, DARK, 1);
-      var off = Math.round(Math.max(0, 0.15 - (R.t - (R.beat == null ? -9 : R.beat))) / 0.15 * 98);
-      g.rect(50, 20, 60, 110, DARK); g.frame(49, 19, 62, 112, MID);
-      g.clip(52, 24, 56, 98);
-      [R.score - 1, R.score].forEach(function (k, j) {
-        if (k < 0) return;
-        var c = CLIPS[k % CLIPS.length], y = 24 + off - (j ? 0 : 98);
-        g.rect(52, y, 56, 98, k % 2 ? MID : PAPER);
-        g.circle(80, y + 30, 11, DARK, true); g.rect(70, y + 42, 20, 16, DARK);
-        g.wrap(L(c), 52).forEach(function (l, i) { g.text(l, 80, y + 60 + i * 13, { align: "center", color: INK }); });
-      });
-      g.clip();
-    },
-    lines: function (R, r) {
-      return [t("刷了 {n} 条。", "{n} clips.", { n: R.score }),
-        L([["一条都想不起来。", "Not one comes back to you."], ["抬头，天黑了。", "You look up: it's dark."], ["眼睛有点干，一条都想不起来。", "Dry eyes. Not one comes back."]][r - 1])];
-    } });
 
   ML.light("gacha", { kind: "bar", n: 10, zone: 0.07, speed: 1.2, floor: INK,
     tip: ["每天上线签到，顺手十连抽。", "Daily login, and a ten-pull while you're here."],
@@ -67,38 +44,6 @@
     out: [[["看到一半睡着了，手机砸脸上。", "Asleep halfway. Phone on the face."]], [["追了几章，套路都猜对了。", "A few chapters. You saw every twist coming."]],
       [["猜什么都对。你也可以去写了。", "Every twist right. You could write one."]]] });
 
-  ML.light("veg", { kind: "pick", floor: DARK,
-    tip: ["周末早上去菜市场。", "The market on a weekend morning."],
-    qs: [
-      [["哪个西瓜熟？", "Which watermelon is ripe?"], [["拍着咚咚响的", "The one that thumps"], ["最大的", "The biggest"], ["老板说保甜的", "'Sweet, promise'"]], 0, ["回家一切，挺甜。", "Cut at home: sweet."]],
-      [["老板说：十二块八。", "Stallholder: twelve-eighty."], [["给十二", "Give twelve"], ["给十三", "Give thirteen"], ["扫码付", "Pay by phone"]], 0, ["抹了零，老板还送了根葱。", "Rounded down, and a spring onion thrown in."]],
-      [["老婆说买点青菜。", "Your wife said: some greens."], [["随便拿", "Grab any"], ["买菠菜", "Spinach"], ["问一下是哪种", "Ask which"]], 2, ["问了，是小油菜。差点买错。", "You ask: bok choy. Nearly got it wrong."]],
-      [["土豆挑哪种？", "Which potatoes?"], [["发芽的", "Sprouting"], ["最大的", "The biggest"], ["带泥的", "Muddy"]], 2, ["带泥的放得住。妈教的。", "Muddy ones keep. Mum taught you."]],
-      [["鱼要哪条？", "Which fish?"], [["游得欢的", "The lively one"], ["最便宜的", "The cheapest"], ["翻白肚的", "The belly-up one"]], 0, ["游得欢的，老板帮你收拾好了。", "The lively one, cleaned for you."]],
-      [["回家前，再买点？", "Anything else?"], [["够了", "That's it"], ["再买个西瓜", "Another melon"], ["看什么都想买", "Everything"]], 0, ["够了。手里已经提了五袋。", "That's it. Five bags in hand."]]],
-    art: function (g) {
-      sky(g, 78);
-      g.rect(10, 56, 140, 24, MID); g.frame(10, 56, 140, 24, INK); g.rect(6, 50, 148, 6, INK); g.dither(6, 50, 148, 6, DARK, 2);
-      for (var i = 0; i < 9; i++) g.circle(20 + i * 15, 66 + (i % 2) * 4, 6, [PAPER, DARK, MID][i % 3], true);
-    },
-    out: [[["买错了两样。老婆说下次给你列个单。", "Two things wrong. Next time there'll be a list."]], [["买得差不多，老板记住你了。", "Mostly right. The stallholder knows you now."]],
-      [["样样都对，还抹了零。", "All right, and rounded down."]]] });
-
-  ML.light("cook", { kind: "beat", bpm: 120, n: 14, floor: DARK,
-    tip: ["切菜，跟着节奏。", "Chopping, to the beat."],
-    how: ["刀落在节奏上：圆点到圈里按 A。", "Chop on the beat: A as each dot reaches the ring."],
-    art: function (g, R) {
-      room(g, MID, 92);
-      g.rect(30, 70, 100, 18, PAPER); g.frame(30, 70, 100, 18, INK);
-      var down = R.clock - (R.beat || -9) < 0.1;
-      for (var i = 0; i < Math.min(14, R.score); i++) g.rect(36 + i * 4, 74, 3, 8, DARK);
-      g.rect(92, 72, 30, 10, DARK);
-      g.rect(88, down ? 66 : 50, 22, 6, MID); g.frame(88, down ? 66 : 50, 22, 6, INK); g.rect(110, down ? 67 : 51, 12, 4, INK);
-    },
-    out: [[["切得大小不一，下锅还挺香。", "Uneven cuts, still smells good."]], [["切得整整齐齐。", "Neat cuts."]],
-      [["刀工出来了。老婆说今晚你做饭。", "Knife skills. Your wife says you're cooking tonight."]]] });
-
-
   /* ---------------- 进阶 ---------------- */
 
   ML.light("stock", { kind: "pick", floor: INK,
@@ -116,9 +61,5 @@
     },
     out: [[["又亏了一点。交学费。", "A bit more lost. Call it tuition."]], [["没赚没亏，心态好了。", "Even. Calmer."]],
       [["不追不割，跑赢了定期。", "No chasing, no panic: you beat the deposit."]]] });
-
-
-
-
 
 })();
