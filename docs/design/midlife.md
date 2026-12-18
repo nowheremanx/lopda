@@ -97,9 +97,11 @@ the last pick.
   mash, beat, fill and still 1 each.
 - **0.12.1**: in the hobby list the picked row's frame no longer cuts through the name (the name and stars sit two
   pixels lower), and the list always comes to rest on a row's top edge, so no half-cut row sits under the top strip.
+- **0.12.2**: left and right in the hobby list put the tier's header at the top, so the page shows that tier (right
+  used to scroll only far enough to show its first two hobbies at the bottom).
 ## Size
 
-About 438 KB bundled (0.12.1), under the 450 KB warning line. Most of it is the hobby scenes; the people engine is about 60 KB.
+About 438 KB bundled (0.12.2), under the 450 KB warning line. Most of it is the hobby scenes; the people engine is about 60 KB.
 
 ## Later
 

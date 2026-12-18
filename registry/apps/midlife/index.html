@@ -722,7 +722,7 @@ function pickIdx(id){for(var i=0;i<L.rows.length;i++)if(!L.rows[i].head&&L.rows[
 function step(d){var i=L.sel+d;while(i>=0&&i<L.rows.length&&L.rows[i].head)i+=d;if(i<0||i>=L.rows.length){sfx("tick");return;}
 L.sel=i;sfx("move");show(i);}
 function jump(d){var k=clamp(L.rows[L.sel].k+d,0,ML.TIERS.length-1);if(k===L.rows[L.sel].k){sfx("tick");return;}
-L.sel=firstOf(k);sfx("page");show(L.sel);}
+L.sel=firstOf(k);sfx("page");L.y=clamp(L.rows[L.sel-1].y,0,maxY());}
 ML.listSel=function(){var r=L.rows&&L.rows[L.sel];return r&&!r.head?r.h.id:null;};ML.listIdx=function(id){return L.rows?pickIdx(id):-1;};function keep(){var r=L.rows[L.sel];if(r&&!r.head&&ML.S.pick!==r.h.id){ML.S.pick=r.h.id;ML.save();}}
 function playRow(i){var r=L.rows[i];if(!r||r.head)return;if(r.k>ML.S.tier){sfx("err");ML.pop(t("到{t}开放","Opens at {t}",{t:t(ML.TIERS[r.k][0],ML.TIERS[r.k][1])}),80,Math.round(LT+r.y-L.y+4));return;}
 keep();if(L.from!=="home"){sfx("tick");ML.pop(t("回家再玩","Play it at home"),80,Math.round(LT+r.y-L.y+4));return;}
