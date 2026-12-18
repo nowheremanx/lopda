@@ -208,14 +208,21 @@
     return rows;
   }
   function rowH(r) { return r.head ? HROW : ROW; }
-  function maxY() { return Math.max(0, L.rows.total - (LB - LT)); }
+  /* the list always comes to rest on a row's top edge, so no half-cut row sits right under the top strip's words */
+  function edge(y) {
+    var best = 0, d = 1e9;
+    for (var i = 0; i < L.rows.length; i++) { var e = Math.abs(L.rows[i].y - y); if (e < d) { d = e; best = L.rows[i].y; } }
+    return best;
+  }
+  function edgeUp(y) { for (var i = 0; i < L.rows.length; i++) if (L.rows[i].y >= y) return L.rows[i].y; return y; }
+  function maxY() { return edgeUp(Math.max(0, L.rows.total - (LB - LT))); }
   function firstOf(k) { for (var i = 0; i < L.rows.length; i++) if (!L.rows[i].head && L.rows[i].k === k) return i; return 1; }
   function show(i, mid) {
     var r = L.rows[i], top = r.y, bot = r.y + ROW, view = LB - LT;
-    if (mid) L.y = clamp(top - view / 2 + ROW / 2, 0, maxY());
+    if (mid) L.y = clamp(edge(top - view / 2 + ROW / 2), 0, maxY());
     else {
       if (i > 0 && L.rows[i - 1].head) top -= HROW;   /* keep the tier's header with its first hobby */
-      if (top < L.y) L.y = top; else if (bot > L.y + view) L.y = bot - view;
+      if (top < L.y) L.y = top; else if (bot > L.y + view) L.y = edgeUp(bot - view);
       L.y = clamp(L.y, 0, maxY());
     }
   }
@@ -276,7 +283,8 @@
         }
         return;
       }
-      if (L.vy) { L.y += L.vy * dt; L.vy *= Math.pow(0.04, dt); if (Math.abs(L.vy) < 8) L.vy = 0; }
+      if (L.vy) { L.y += L.vy * dt; L.vy *= Math.pow(0.04, dt); if (Math.abs(L.vy) < 40) L.vy = 0; }
+      else if (L.y >= 0 && L.y <= maxY()) { var e = edge(L.y); L.y += (e - L.y) * Math.min(1, dt * 12); if (Math.abs(L.y - e) < 0.5) L.y = e; }
       if (L.y < 0) { L.y += (0 - L.y) * Math.min(1, dt * 12); if (L.y > -0.5) L.y = 0; if (L.vy < 0) L.vy = 0; }
       var mx = maxY();
       if (L.y > mx) { L.y += (mx - L.y) * Math.min(1, dt * 12); if (L.y < mx + 0.5) L.y = mx; if (L.vy > 0) L.vy = 0; }
@@ -301,14 +309,14 @@
         g.rect(0, y + ROW - 1, 160, 1, ahead ? INK : DARK);
         if (on) { g.frame(0, y, 160, ROW - 1, INK); g.frame(1, y + 1, 158, ROW - 3, INK); }
         g.sprite(ML.ICON[h.id], 3, y + 2, ahead ? { color: on ? MID : INK } : null);
-        g.text(ML.name(h), 26, y, { color: ahead ? (on ? DARK : MID) : INK });
+        g.text(ML.name(h), 26, y + 2, { color: ahead ? (on ? DARK : MID) : INK });
         if (ahead) { g.sprite(ML.ICON.lock, 134, y + 2, { color: on ? DARK : MID }); continue; }
-        ML.drawStars(g, 26, y + 14, ML.stars(h.id));
+        ML.drawStars(g, 26, y + 15, ML.stars(h.id));
         var title = ML.title(h.id);
         if (h.id === lucky) {
           var lw = g.measure(t("宜 ×2", "x2")) + 6;
-          g.rect(156 - lw, y + 4, lw, 14, INK); g.text(t("宜 ×2", "x2"), 156 - lw / 2, y + 4, { align: "center", color: PAPER });
-        } else if (title) g.text(title, 156, y + 5, { align: "right", color: DARK });
+          g.rect(156 - lw, y + 5, lw, 14, INK); g.text(t("宜 ×2", "x2"), 156 - lw / 2, y + 5, { align: "center", color: PAPER });
+        } else if (title) g.text(title, 156, y + 6, { align: "right", color: DARK });
       }
       g.clip();
       /* where in the list: a thin bar on the right edge */
