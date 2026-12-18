@@ -95,9 +95,11 @@ the last pick.
   (copy a six by six picture), songbird (swing the cage, too hard and it falls off the perch), reptiles (hold the
   tweezers still at the gecko's head) and sunbathing (follow the patch of sun). Shared kits left: pick 4, bar, fly,
   mash, beat, fill and still 1 each.
+- **0.12.1**: in the hobby list the picked row's frame no longer cuts through the name (the name and stars sit two
+  pixels lower), and the list always comes to rest on a row's top edge, so no half-cut row sits under the top strip.
 ## Size
 
-About 438 KB bundled (0.12.0), under the 450 KB warning line. Most of it is the hobby scenes; the people engine is about 60 KB.
+About 438 KB bundled (0.12.1), under the 450 KB warning line. Most of it is the hobby scenes; the people engine is about 60 KB.
 
 ## Later
 
