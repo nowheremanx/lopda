@@ -59,7 +59,7 @@ the last pick.
 
 - **Home** is the living room with four tiles under it: 爱好 / Hobbies, 聊天 / Chats, 藏品 / Shelf (书柜 once books
   are in), 黄历 / Almanac. LEFT and RIGHT pick, A opens; a tap on the phone opens the chats.
-- **Hobbies** is one list of all of them (66 since 0.10.0), a header for each tier, tiers ahead dark with a lock. UP and DOWN step, LEFT and
+- **Hobbies** is one list of all of them (70 since 0.13.0), a header for each tier, tiers ahead dark with a lock. UP and DOWN step, LEFT and
   RIGHT jump a tier, SELECT goes to your tier, a finger drags and flings it with a rubber band at the ends; a tap
   picks, a tap on the picked row plays. The pick is saved (`save.pick`) and the list opens on it every time.
 - **Chats**: the family group, old classmates, the fishing friends and the building's owners. Each keeps its
@@ -99,9 +99,19 @@ the last pick.
   pixels lower), and the list always comes to rest on a row's top edge, so no half-cut row sits under the top strip.
 - **0.12.2**: left and right in the hobby list put the tier's header at the top, so the page shows that tier (right
   used to scroll only far enough to show its first two hobbies at the bottom).
+- **0.13.0**: four hobbies from the forum, each with its own game (`src/57-own3.js`). 网盘囤片 / Cloud hoard (Novice):
+  films fall into a 6 x 8 drive like blocks; when the next one does not fit, you pay for more space and the drive
+  starts again; "Seen 0" stays on the screen. 出二手 / Selling used (Adept): three old things, each with a listed and a
+  lowest price; buyers say "Still there?", offer a price, or ask for free post (30 off what you get); A sells, B says no,
+  a buyer left waiting goes elsewhere. 手搓 App / Vibe coding (Seasoned): every ask costs 10 of 100 credits; "more"
+  builds and, as the chat grows long, adds bugs; "fix" takes two away; "new chat" clears the context but loses a
+  little; "post" ends it as the second best client in the East. 阳台光伏 / Balcony solar (Expert): turn the panel after
+  the sun as it crosses, a cloud cuts the power, and the payback comes out at about a hundred years. The gym's ending
+  gets one more line when fewer than six reps were clean: the rack at home now holds laundry. The forum's name for the
+  second-hand market is a brand, so the hobby is called 出二手.
 ## Size
 
-About 438 KB bundled (0.12.2), under the 450 KB warning line. Most of it is the hobby scenes; the people engine is about 60 KB.
+About 452 KB bundled (0.13.0), just over the 450 KB warning line (the hard limit is 512 KB). Most of it is the hobby scenes; the people engine is about 60 KB.
 
 ## Later
 
