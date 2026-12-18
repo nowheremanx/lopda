@@ -65,6 +65,8 @@ ML.HOBBIES = [
     titles: [["会炒蛋", "Scrambles eggs"], ["家常菜", "Home cook"], ["掌勺", "Head chef"]] },
   { id: "dishes", tier: 0, zh: "洗碗", en: "Dishes", scene: "dishes",
     titles: [["洗了一次", "Washed once"], ["主动洗碗", "Volunteers"], ["洗碗机都不用", "No machine needed"]] },
+  { id: "cloud", tier: 0, zh: "网盘囤片", en: "Cloud hoard", scene: "cloud",
+    titles: [["转存了", "Saved a link"], ["网盘满了", "Drive full"], ["下次一定看", "Will watch it"]] },
   /* 进阶 */
   { id: "baijiu", tier: 1, zh: "白酒", en: "Baijiu", scene: "baijiu",
     titles: [["能喝两口", "A sip or two"], ["酒桌常客", "Table regular"], ["品酒师", "Taster"]] },
@@ -92,6 +94,8 @@ ML.HOBBIES = [
     titles: [["有个快充", "One fast charger"], ["一抽屉", "A drawerful"], ["氮化镓", "GaN brick"]] },
   { id: "cable", tier: 1, zh: "充电线", en: "Cables", scene: "cable",
     titles: [["一根线", "One cable"], ["一抽屉线", "A drawer of cables"], ["线都理好了", "Cables tidied"]] },
+  { id: "flea", tier: 1, zh: "出二手", en: "Selling used", scene: "flea",
+    titles: [["挂上去了", "Listed it"], ["在吗", "Still there?"], ["不包邮", "No free post"]] },
   /* 熟练 */
   { id: "lure", tier: 2, zh: "路亚", en: "Lure", scene: "lure",
     titles: [["装备党", "Gear first"], ["路亚佬", "Lure man"], ["爆护王", "Full bucket"]] },
@@ -119,6 +123,8 @@ ML.HOBBIES = [
     titles: [["看了样板间", "Saw the show flat"], ["自己监工", "Site boss"], ["听老婆的", "Wife decides"]] },
   { id: "plane", tier: 2, zh: "航模", en: "Model planes", scene: "plane",
     titles: [["飞起来了", "It flew"], ["遥控高手", "Ace pilot"], ["炸机三次", "Three crashes"]] },
+  { id: "vibe", tier: 2, zh: "手搓 App", en: "Vibe coding", scene: "vibe",
+    titles: [["许了个愿", "Made a wish"], ["额度用完", "Out of credits"], ["东半球第二好", "Second best in the East"]] },
   /* 高手 */
   { id: "gym", tier: 3, zh: "健身", en: "Gym", scene: "gym",
     titles: [["办了卡", "Got a card"], ["练过的", "Been training"], ["腱子肉", "Built"]] },
@@ -146,6 +152,8 @@ ML.HOBBIES = [
     titles: [["站后排", "Back row"], ["领舞", "Leads"], ["音响最大", "Loudest speaker"]] },
   { id: "taichi", tier: 3, zh: "打太极", en: "Tai chi", scene: "taichi",
     titles: [["起势", "Opening move"], ["云手", "Cloud hands"], ["收势", "Closing move"]] },
+  { id: "solar", tier: 3, zh: "阳台光伏", en: "Balcony solar", scene: "solar",
+    titles: [["装了一块板", "One panel"], ["追着太阳转", "Chases the sun"], ["一百年回本", "Pays back in 100 years"]] },
   /* 神级: winning by not doing */
   { id: "silence", tier: 4, zh: "沉默", en: "Silence", scene: "silence",
     titles: [["没说话", "Said nothing"], ["不吭声", "Quiet one"], ["大音希声", "Great sound, no sound"]] },

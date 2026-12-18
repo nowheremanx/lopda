@@ -48,6 +48,7 @@
       var S = ML.S, lines = [t("标准动作 {n} 个", "{n} clean reps", { n: R.good })];
       S.best.gym = Math.max(S.best.gym || 0, R.good);
       lines.push(R.swing >= 3 ? t("借了不少力。教练过来，问要不要买私教课。", "Lots of swinging. A trainer comes over about personal sessions.")
+        : R.good < 6 ? t("家里那个健身架，现在挂满了衣服。", "The rack at home is full of laundry now.")
         : t("走前对镜子拍了一张。", "One more mirror photo on the way out."));
       return { xp: R.good >= 10 ? 3 : R.good >= 6 ? 2 : 1, lines: lines };
     }

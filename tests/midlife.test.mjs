@@ -785,14 +785,14 @@ async function playOwn(s, id) {
   assert.ok(ML.S.best[id] > 0, id + " kept its best");
   if (process.env.ML_DEBUG) console.log("OWN", id, ML.S.today[0].x, ML.S.best[id]);
 }
-test("midlife: dishes, cocktails, the motorbike and twenty-six more have games of their own that play through and pay", { timeout: 300000 }, async () => {
+test("midlife: dishes, cocktails, the motorbike and thirty more have games of their own that play through and pay", { timeout: 300000 }, async () => {
   const s = start({ w: 331, h: 359 }, "zh", day(2, { tier: 4 }));
   await s.run(20); await s.tap("a"); await s.until("home");
   const ML = s.get("ML");
   ML.quiet = true;
   const src = read("registry/apps/midlife/src/46-more.js") + read("registry/apps/midlife/src/47-more.js") + read("registry/apps/midlife/src/48-more.js");
   for (const id of ["dishes", "cocktail", "moto", "nas", "bugs", "router", "earbuds", "cable", "charger", "camp", "coffee", "wire", "wood", "instr", "dance", "zen", "oldphone",
-    "video", "veg", "cook", "hifi", "fix", "reno", "lang", "brush", "draw", "bird", "gecko", "sun"]) {
+    "video", "veg", "cook", "hifi", "fix", "reno", "lang", "brush", "draw", "bird", "gecko", "sun", "vibe", "flea", "cloud", "solar"]) {
     assert.ok(!new RegExp('ML\\.light\\("' + id + '"').test(src), id + " no longer borrows a shared game");
     await playOwn(s, id);
   }

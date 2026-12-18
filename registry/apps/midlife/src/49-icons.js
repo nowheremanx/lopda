@@ -81,7 +81,11 @@
   zen: "yv*y([(w(^(v(^(v(^(w([(w-v(N(t(O(t(P(s(P(r(Q(q)R(j(n):+;)m(G(k(H8(k(G(m)C)p2m",
   quantum: "yyv:n:r=j=r9j=j9r8m8m8r8l8j8l8r2o+8j,j8+k*k9([(9k-l9([(9k*j*k9([(9k*k+8j,j8+o2r8l8j8l8r8m8m8r9j=j9r=j=r:n:yq",
   oldphone: "n1s1s)_)j:o)LZ)8l8n)_)8l8n)_)8l8n1j:o(@(s1s1s(P(s(ZIZIZ(s(ZIZIZ(s(P(s(ZIZIZ(s(ZIZIZ(s(P(s(ZIZIZ(s(ZIZIZ(s1n",
-  lock: "yyyyo(yj)j)w(n(u(p(t(p(t(p(r3q(B(q(B(q(;);(q(;);(q(;);(q(B(q(B(q3yyu"
+  lock: "yyyyo(yj)j)w(n(u(p(t(p(t(p(r3q(B(q(B(q(;);(q(;);(q(;);(q(B(q(B(q3yyu",
+  cloud: "u(y*Y*u(Y(^(s(Z(_(p)[(_(o(^(_(n(_(`(m(](Y(Y(^(l(_*`(l(_(a(l(h(l(g(n*Y-[(r-j*s(Y9Y(w(;(w(Y9Y(w(;(w-yt",
+  flea: "yn8o(u9m(Y(s8k8k([(r8l8(^(u(8Y*Z(s([(Y([(q(]*](p(e(p(`8](p(^8Y8](p(^8Y8[(q(ZIZ8Y8Y(s(ZIZ8Y(u(ZIZ(w([(y(Y(yk(yyy",
+  vibe: "y(m5I(m(e,k(f)Il(Z9Y9Y9[)m(f(n(f(n(ZO](n(f(n(f(n*[0p(Z(y(Y(yk(r(x(j,j(v(8(8(v)9(9)v(8(8(v(j,j(x(n",
+  solar: "u(j(8(j(u(8,8(u)[)u)^)s(8(^(8s*^)q)I(j([)p)L(j+8(m)J(L(m(l)Q(p(J(L+I(n(P(M(n(K+I)J(p(J(N)r)I)J*s(L*v(I,w(l)yk)w1n"
   });
   ML.UI = all({
   hobbies: "yyx.u(O(s(KZL(q(LZM(p(K[M(p(IaJ(p(J_K(p(K]L(p(J_K(p(JYLYK(q(Q(r(8M9(r(;):(r(;);(q(;);(p(=);(p(8*8)8*8(p(l(k(l(m",
