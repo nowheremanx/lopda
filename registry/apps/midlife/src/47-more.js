@@ -4,59 +4,6 @@
   var L = ML.L, room = ML.room, sky = ML.sky;
 
   /* ---------------- 熟练 ---------------- */
-  ML.light("hifi", { kind: "pick", floor: INK,
-    tip: ["换了一根新线，听听有什么不同。", "A new cable. Listen for the difference."],
-    qs: [
-      [["A 线和 B 线，哪个声音好？", "Cable A or cable B: which sounds better?"], [["A", "A"], ["B", "B"], ["一样", "The same"]], 2, ["老婆偷偷换回来了，你没听出来。", "Your wife swapped them back. You never noticed."]],
-      [["这根线多少钱？", "What did this cable cost?"], [["二十", "Twenty"], ["两千", "Two thousand"], ["别告诉老婆", "Don't tell your wife"]], 2, ["对，别告诉老婆。", "Right. Don't tell your wife."]],
-      [["音箱下面垫什么？", "What goes under the speakers?"], [["脚钉", "Spikes"], ["书", "Books"], ["随便", "Anything"]], 1, ["垫了两本书，声音好像正了一点。", "Two books. It seems a touch better."]],
-      [["听什么试音？", "What to test with?"], [["老歌", "Old songs"], ["鼓", "Drums"], ["一首听了一千遍的", "An old favourite"]], 2, ["那首老歌。每个字都会。", "That old one. You know every word."]],
-      [["邻居敲门。", "The neighbour knocks."], [["开大点", "Turn it up"], ["关小点", "Turn it down"], ["戴耳机", "Headphones"]], 1, ["关小点。低音还在心里。", "Down. The bass is still in you."]],
-      [["电源要不要换？", "A new power cable?"], [["换", "Yes"], ["不换", "No"], ["听不出来", "Can't hear it"]], 2, ["说实话，听不出来。", "Honestly: you can't hear it."]]],
-    art: function (g) {
-      room(g, DARK, 104);
-      [[18, 40], [120, 40]].forEach(function (p) { g.rect(p[0], p[1], 22, 58, INK); g.circle(p[0] + 11, p[1] + 16, 7, MID); g.circle(p[0] + 11, p[1] + 16, 2, PAPER, true); g.circle(p[0] + 11, p[1] + 40, 9, MID); g.circle(p[0] + 11, p[1] + 40, 3, PAPER, true); });
-      g.rect(56, 76, 48, 22, INK); g.rect(60, 80, 20, 6, MID); g.circle(94, 86, 4, PAPER);
-    },
-    out: [[["听了一晚上，好像都一样。", "All evening, and it all sounds the same."]], [["听出了一点点不同，也可能是心理作用。", "A slight difference. Or in your head."]],
-      [["你说听得出来，就听得出来。", "If you say you can hear it, you can."]]] });
-
-
-
-  ML.light("fix", { kind: "pick", floor: DARK,
-    tip: ["家里的东西坏了，你来修。", "Something broke. You'll fix it."],
-    qs: [
-      [["洗衣机不转了。先？", "The washer won't spin. First?"], [["拆开", "Open it up"], ["看插头", "Check the plug"], ["买新的", "Buy a new one"]], 1, ["插头松了。插好就转了。", "The plug was loose."]],
-      [["修完多出两颗螺丝。", "Two screws left over."], [["拆了重装", "Take it apart again"], ["收起来", "Keep them"], ["能用就行", "If it works"]], 2, ["能用就行。螺丝进了抽屉。", "It works. The screws go in a drawer."]],
-      [["遥控器不灵了。", "The remote's dead."], [["换电池", "New batteries"], ["使劲按", "Press harder"], ["拍两下", "Smack it"]], 0, ["换了电池，好了。", "New batteries. Fixed."]],
-      [["水龙头滴水。", "A dripping tap."], [["换胶圈", "New washer"], ["拧紧点", "Tighter"], ["放个碗", "A bowl under it"]], 0, ["换了个胶圈，一块钱。", "A new washer. Pennies."]],
-      [["电脑开不了机。", "The computer won't start."], [["重装系统", "Reinstall"], ["拔了电再插", "Unplug and replug"], ["找表弟", "Call your cousin"]], 1, ["拔了再插，开了。", "Unplug, replug: on."]],
-      [["门吱呀响。", "A squeaky door."], [["上点油", "Oil it"], ["换门", "A new door"], ["习惯就好", "Get used to it"]], 0, ["上了点油，安静了。", "A drop of oil. Quiet."]]],
-    art: function (g) {
-      room(g, MID, 104);
-      g.rect(40, 50, 80, 52, PAPER); g.frame(40, 50, 80, 52, INK); g.circle(80, 78, 16, DARK); g.circle(80, 78, 10, MID, true);
-      g.line(124, 96, 140, 80, INK); g.rect(138, 76, 6, 6, DARK);
-    },
-    out: [[["修坏了一样，又修好一样。", "One fixed, one broken."]], [["大多修好了。", "Most of it fixed."]],
-      [["家里的东西都听你的。", "Everything at home does as you say."]]] });
-
-  ML.light("reno", { kind: "pick", floor: DARK,
-    tip: ["家里要重新装修，你来拿主意。", "The flat's being redone. Your call."],
-    qs: [
-      [["墙刷什么颜色？", "What colour for the walls?"], [["白色", "White"], ["灰色", "Grey"], ["听老婆的", "Whatever your wife says"]], 2, ["听老婆的。", "Whatever your wife says."]],
-      [["工人说：还要加钱。", "The builder: it'll cost more."], [["加", "Pay"], ["不加", "Refuse"], ["问为什么", "Ask why"]], 2, ["问了为什么。他说了半小时。", "You ask why. Half an hour of reasons."]],
-      [["沙发要哪个？", "Which sofa?"], [["真皮的", "Leather"], ["布的", "Fabric"], ["听老婆的", "Whatever your wife says"]], 2, ["听老婆的。", "Whatever your wife says."]],
-      [["你的书房呢？", "Your study?"], [["要一间", "Want one"], ["改成衣帽间", "A wardrobe now"], ["阳台一角", "A corner of the balcony"]], 2, ["阳台一角，挺好。", "A corner of the balcony. Nice."]],
-      [["工期说两个月。", "Two months, they say."], [["两个月", "Two months"], ["半年", "Six months"], ["别问", "Don't ask"]], 1, ["半年。", "Six months."]],
-      [["插座留几个？", "How many sockets?"], [["够用就行", "Enough"], ["每面墙都留", "On every wall"], ["多留几个", "A few spare"]], 2, ["多留几个。以后的你会感谢现在的你。", "A few spare. Future you says thanks."]]],
-    art: function (g) {
-      room(g, PAPER, 106);
-      g.rect(20, 30, 40, 76, MID); g.dither(20, 30, 40, 76, PAPER, 1);
-      g.rect(100, 40, 4, 66, DARK); g.line(104, 40, 130, 106, DARK); g.rect(108, 60, 18, 2, DARK);
-      g.rect(70, 92, 20, 14, DARK);
-    },
-    out: [[["吵了几架，墙还是刷了。", "A few rows. The walls got painted."]], [["装完了，比想的晚。", "Done, later than planned."]],
-      [["听老婆的，一次都没吵。", "Your wife decided. Not one row."]]] });
 
   ML.light("plane", { kind: "fly", time: 20, floor: DARK,
     tip: ["周末去空地飞航模。", "Model planes in the field on a weekend."],
@@ -103,50 +50,6 @@
       return [t("敲了 {n} 下。", "{n} keystrokes.", { n: R.score }),
         L([["报错了，复制到网上一查，好了。", "An error. Searched it, pasted the fix."], ["能跑了。不知道为什么能跑。", "It runs. No idea why."], ["能跑，谁也别动它。", "It runs. Nobody touch it."]][r - 1])];
     } });
-
-  ML.light("lang", { kind: "pick", floor: INK,
-    tip: ["每天学一点外语，打卡。", "A little language every day. Check in."],
-    qs: [
-      [["“你好”怎么说？", "How do you say hello?"], [["Hello", "Hello"], ["Bonjour", "Bonjour"], ["都对", "Both"]], 2, ["都对。你会两种你好了。", "Both. Two hellos."]],
-      [["今天打卡了吗？", "Checked in today?"], [["打了", "Yes"], ["忘了", "Forgot"], ["明天补", "Tomorrow"]], 0, ["打了。连续第一百天。", "Yes. Day 100 in a row."]],
-      [["外国人问路。", "A tourist asks the way."], [["说外语", "Answer in it"], ["指一指", "Point"], ["笑一笑", "Smile"]], 1, ["指了指。他听懂了。", "You point. He understands."]],
-      [["“谢谢”怎么说？", "How do you say thank you?"], [["Thank you", "Thank you"], ["Merci", "Merci"], ["都对", "Both"]], 2, ["都对。学到这儿了。", "Both. That far, so far."]],
-      [["学了一百天，能说什么？", "A hundred days. What can you say?"], [["你好", "Hello"], ["谢谢", "Thank you"], ["你好和谢谢", "Hello and thank you"]], 2, ["你好和谢谢。够用了。", "Hello and thank you. Enough."]]],
-    art: function (g) {
-      g.clear(MID); g.dither(0, HUD, 160, 130, PAPER, 1);
-      g.rect(56, 64, 48, 70, INK); g.rect(60, 70, 40, 54, DARK);
-      for (var i = 0; i < 5; i++) g.rect(64 + (i % 3) * 12, 76 + Math.floor(i / 3) * 12, 8, 8, i < 4 ? PAPER : MID);
-    },
-    out: [[["打卡断了。从头再来。", "The streak broke. Day one again."]], [["打卡一百天，会说你好。", "A hundred days. You can say hello."]],
-      [["会说你好和谢谢，打卡没断。", "Hello and thank you, and the streak holds."]]] });
-
-  ML.light("brush", { kind: "bar", n: 4, zone: 0.16, speed: 0.6, floor: DARK,
-    tip: ["写毛笔字，一笔一画。", "Brush writing, one stroke at a time."],
-    labels: [["横", "Across"], ["竖", "Down"], ["撇", "Sweep left"], ["捺", "Sweep right"]],
-    art: function (g, R) {
-      g.clear(DARK); g.rect(40, HUD + 8, 80, 90, PAPER); g.frame(40, HUD + 8, 80, 90, INK);
-      (R.marks || []).forEach(function (ok, i) {
-        var c = ok ? INK : MID;
-        if (i === 0) g.rect(54, 46, 52, 4, c);
-        if (i === 1) g.rect(78, 32, 4, 50, c);
-        if (i === 2) for (var k = 0; k < 24; k++) g.rect(78 - k, 58 + k, 3, 3, c);
-        if (i === 3) for (k = 0; k < 24; k++) g.rect(81 + k, 58 + k, 3, 3, c);
-      });
-    },
-    out: [[["写了个字，像个木头人。", "A character. It looks like a stick figure."]], [["横平竖直，写了个福。", "Level and straight. A 'fortune' for the door."]],
-      [["自成一体，别人看不懂。", "Your own style. Nobody else can read it."]]] });
-
-  ML.light("draw", { kind: "fill", n: 3, band: [0.62, 0.78], rate: 0.45, floor: DARK,
-    tip: ["学画画，先画鸡蛋。", "Drawing lessons: eggs first."],
-    how: ["按住 A 画圈，到两条线中间松开。", "Hold A to draw; let go between the lines."],
-    good: [["圆了", "Round"]], bad: [["扁了", "Flat"], ["歪了", "Lopsided"]],
-    art: function (g, R) {
-      g.clear(MID); g.rect(14, HUD + 6, 116, 108, PAPER); g.frame(14, HUD + 6, 116, 108, INK);
-      (R.marks || []).forEach(function (ok, i) { var cx = 40 + i * 32; ML.ellipse(g, cx, 60, ok ? 9 : 12, ok ? 12 : 6, INK); });
-      if (R.wait <= 0) { var a = R.v * Math.PI * 2 / 0.7, cx = 40 + (R.n % 3) * 32; for (var k = 0; k < a; k += 0.08) g.pixel(Math.round(cx + Math.sin(k) * 9), Math.round(100 - Math.cos(k) * 12), INK); }
-    },
-    out: [[["鸡蛋画成了土豆。", "The eggs came out as potatoes."]], [["画了一页鸡蛋，有两个像。", "A page of eggs. Two look right."]],
-      [["鸡蛋画得像鸡蛋了。", "Your eggs look like eggs."]]] });
 
   ML.light("taichi", { kind: "beat", bpm: 40, n: 8, rest: 0, floor: DARK, px: 30,
     tip: ["清早公园，打一套太极。", "Early morning, tai chi in the park."], amb: ["wind", 0.25],

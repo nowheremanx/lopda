@@ -729,7 +729,7 @@ const ADDED = (tiers) => {
 for (const tiers of [[0, 1], [2, 3], [4]]) {
   test("midlife: the added hobbies of tiers " + tiers.join(", ") + " each play through and pay", { timeout: 300000 }, async () => {
     const ids = ADDED(tiers);
-    assert.ok(ids.length >= 4, "the added hobbies are found");
+    assert.ok(ids.length >= 3, "the added hobbies are found");
     const s = start({ w: 331, h: 359 }, tiers[0] % 2 ? "en" : "zh", day(2, { tier: 4 }));
     await s.run(20); await s.tap("a"); await s.until("home");
     const ML = s.get("ML");
@@ -783,14 +783,16 @@ async function playOwn(s, id) {
   assert.equal(ML.S.today[0].h, id, id + " filled the slot");
   assert.ok(ML.S.today[0].x >= 1, id + " paid");
   assert.ok(ML.S.best[id] > 0, id + " kept its best");
+  if (process.env.ML_DEBUG) console.log("OWN", id, ML.S.today[0].x, ML.S.best[id]);
 }
-test("midlife: dishes, cocktails, the motorbike and fourteen more have games of their own that play through and pay", { timeout: 300000 }, async () => {
+test("midlife: dishes, cocktails, the motorbike and twenty-six more have games of their own that play through and pay", { timeout: 300000 }, async () => {
   const s = start({ w: 331, h: 359 }, "zh", day(2, { tier: 4 }));
   await s.run(20); await s.tap("a"); await s.until("home");
   const ML = s.get("ML");
   ML.quiet = true;
   const src = read("registry/apps/midlife/src/46-more.js") + read("registry/apps/midlife/src/47-more.js") + read("registry/apps/midlife/src/48-more.js");
-  for (const id of ["dishes", "cocktail", "moto", "nas", "bugs", "router", "earbuds", "cable", "charger", "camp", "coffee", "wire", "wood", "instr", "dance", "zen", "oldphone"]) {
+  for (const id of ["dishes", "cocktail", "moto", "nas", "bugs", "router", "earbuds", "cable", "charger", "camp", "coffee", "wire", "wood", "instr", "dance", "zen", "oldphone",
+    "video", "veg", "cook", "hifi", "fix", "reno", "lang", "brush", "draw", "bird", "gecko", "sun"]) {
     assert.ok(!new RegExp('ML\\.light\\("' + id + '"').test(src), id + " no longer borrows a shared game");
     await playOwn(s, id);
   }

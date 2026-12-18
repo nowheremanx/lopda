@@ -86,9 +86,18 @@ the last pick.
   plate that stay on screen, two coffee log lines, zen thoughts that wait for room, a tab for the chat hint,
   shorter English labels and options, and wider line spacing on the clip card and the code screen.
 
+- **0.12.0**: twelve more hobbies leave the shared kits for games of their own (`src/56-own2.js`). Short video (the
+  thumb scrolls by itself; stop on a dull clip to put the phone down, every other stop costs ten minutes before 2 am),
+  groceries (bargain each item down, below the stallholder's limit she won't sell; stay friendly for a free spring
+  onion), cooking (toss the wok and catch the pieces), hi-fi (turn it up for joy until the neighbour knocks),
+  repairs (the right bit for each screw, a wrong one strips it), renovation (paint the wall round the window, dip the
+  roller), languages (memory pairs of words), calligraphy (stroke order for simple characters, ink runs out), drawing
+  (copy a six by six picture), songbird (swing the cage, too hard and it falls off the perch), reptiles (hold the
+  tweezers still at the gecko's head) and sunbathing (follow the patch of sun). Shared kits left: pick 4, bar, fly,
+  mash, beat, fill and still 1 each.
 ## Size
 
-About 420 KB bundled (0.11.1). Most of it is the hobby scenes; the people engine is about 60 KB.
+About 438 KB bundled (0.12.0), under the 450 KB warning line. Most of it is the hobby scenes; the people engine is about 60 KB.
 
 ## Later
 

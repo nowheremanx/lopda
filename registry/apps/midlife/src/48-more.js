@@ -18,53 +18,6 @@
     out: [[["鱼吃撑了，换了一缸水。", "Overfed. A whole tank of new water."]], [["鱼还活着。", "The fish are alive."]],
       [["鱼都好好的。水比鱼贵。", "All fine. The water cost more than the fish."]]] });
 
-  ML.light("bird", { kind: "still", time: 14, moments: 2, floor: DARK,
-    tip: ["早上提着鸟笼去公园。", "To the park with the birdcage, early."], amb: ["wind", 0.2],
-    how: ["别动。它叫的时候按 A 跟一声。", "Keep still. When it sings, press A to whistle back."],
-    good: [["叫得好", "Lovely"]],
-    art: function (g, R) {
-      sky(g, 120);
-      g.line(10, 40, 150, 34, INK);
-      g.rect(70, 36, 1, 6, INK); g.circle(70, 60, 16, MID); g.rect(54, 60, 33, 18, MID); g.frame(54, 44, 33, 34, INK);
-      for (var x = 58; x < 86; x += 5) g.rect(x, 46, 1, 31, INK);
-      var sing = R.mom >= 0;
-      g.circle(70, 66, 4, PAPER, true); g.rect(74, sing ? 63 : 65, 3, 2, INK);
-      if (sing) { g.text("♪", 84, 50, { color: PAPER }); }
-      stillBar(g, R);
-    },
-    out: [[["你一动，鸟就不叫了。", "You moved; the bird went quiet."]], [["鸟叫了几声，你听着。", "It sang a little. You listened."]],
-      [["你和鸟对了几句。鸟比人懂事。", "A few lines back and forth. The bird understands."]]] });
-
-  ML.light("gecko", { kind: "still", time: 15, moments: 1, floor: INK,
-    tip: ["看你的爬宠。它不动。", "Watching your reptile. It doesn't move."],
-    how: ["别动。它眨眼的时候按 A。", "Keep still. Press A when it blinks."],
-    good: [["它眨眼了", "It blinked"]],
-    art: function (g, R) {
-      g.clear(INK); g.rect(16, 40, 128, 74, DARK); g.frame(15, 39, 130, 76, MID);
-      g.rect(16, 100, 128, 14, MID); g.rect(90, 92, 30, 8, INK);
-      g.rect(46, 88, 40, 8, PAPER); g.rect(86, 86, 12, 9, PAPER); g.rect(30, 92, 16, 3, PAPER);
-      g.rect(48, 96, 3, 4, PAPER); g.rect(80, 96, 3, 4, PAPER);
-      g.rect(92, 88, 2, R.mom >= 0 ? 1 : 2, INK);
-      stillBar(g, R);
-    },
-    out: [[["你先动了。它赢了。", "You moved first. It won."]], [["它没动，你也没动。", "It didn't move. Nor did you."]],
-      [["它眨了一下眼。你们算认识了。", "It blinked once. You've met."]]] });
-
-
-  ML.light("sun", { kind: "still", time: 16, floor: DARK,
-    tip: ["冬天下午，在墙根晒太阳。", "A winter afternoon, sunning by the wall."],
-    art: function (g, R) {
-      g.clear(MID); g.rect(0, HUD, 104, 100, DARK);
-      for (var y = HUD + 4; y < 114; y += 10) g.rect(0, y, 104, 1, INK);
-      g.rect(104, HUD, 56, 100, PAPER); g.dither(104, HUD, 56, 100, MID, 2);
-      g.circle(146, 30, 8, PAPER, true); g.circle(146, 30, 8, INK);
-      g.rect(0, 114, 160, 30, DARK);
-      var x = 112 + Math.min(20, Math.round(R.t)); ML.meAt(g, x, 114, "calm");
-      stillBar(g, R);
-    },
-    out: [[["没坐住，起来看手机。", "Couldn't sit. Phone out."]], [["晒了一会，背也晒了。", "Front and back, warm."]],
-      [["太阳挪，你也跟着挪。一下午就过去了。", "The sun moved and you moved with it. The afternoon went."]]] });
-
   ML.light("philo", { kind: "pick", floor: INK,
     tip: ["睡不着，想点大问题。", "Can't sleep. Big questions."],
     qs: [
