@@ -57,7 +57,7 @@ Thirty-two apps today, all open source and made for Lo-PDA. Names below match th
 | Kind | Apps |
 |---|---|
 | Tools | Calc (business calculator), Paint (four-tone pixel canvas), Tune Up (instrument tuner), Oracle (almanac, fortune slip and compass), VecDream (hand-made 3D renderer) |
-| Games | NightMkt (a night market: stalls, a train, a backyard, fireworks), MidLife (middle-age hobbies, draft), GOLD DIG (hook-and-haul mine), LostDeck (first-person maze shooter), Mole Bop, Pagoda (3D prologue), Foothill (mountain diner), Fake Yu (rhythm story), Paper (tower climb), Cogfall (clocktower tower defense), Sisyphus, DailyBox, Klotski, SnapTile (photo puzzle), Gomoku, Crossing (word crossword), Marble (tilt maze) |
+| Games | NightMkt (a night market: stalls, a train, a backyard, fireworks), MidLife (a middle-age hobby simulator), GOLD DIG (hook-and-haul mine), LostDeck (first-person maze shooter), Mole Bop, Pagoda (3D prologue), Foothill (mountain diner), Fake Yu (rhythm story), Paper (tower climb), Cogfall (clocktower tower defense), Sisyphus, DailyBox, Klotski, SnapTile (photo puzzle), Gomoku, Crossing (word crossword), Marble (tilt maze) |
 | Learning | Kana (hiragana and katakana), EN Trip (English), CN Trip (Chinese), JP Trip (Japanese, trial 0.1.0), FR Trip (French, trial 0.1.0), Strum (guitar lessons), Algo See (algorithms and data structures) |
 | Music | Chords (guitar chord dictionary), BeatGrid (metronome) |
 | Reading | Rain Stn (short visual novel) |

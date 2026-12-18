@@ -9,6 +9,9 @@ import { join } from "node:path";
 import { ROOT, read, PHONE_STAGES } from "./helpers.mjs";
 import { boot } from "./app-vm.mjs";
 import { createRequire } from "node:module";
+const LopdaRoster = createRequire(import.meta.url)(join(ROOT, "runtime/roster.js"));
+// What the runtime hands midlife as PAD.roster (sdk/pad-shim.js), from the shared roster in the registry.
+const ROSTER = LopdaRoster.forApp(JSON.parse(read("registry/roster.json")), "midlife");
 
 const APP = join(ROOT, "registry/apps/midlife/index.html");
 const TONES = new Set(["31,42,20", "74,90,50", "125,138,88", "163,173,126"]);
@@ -17,7 +20,7 @@ const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((r) =
 function start(stage, lang = "zh", store = {}) {
   const on = { press: [], release: [] };
   const pad = {
-    lang, spec: "lopda/1",
+    lang, spec: "lopda/1", roster: ROSTER,
     on(type, f) { (on[type] = on[type] || []).push(f); },
     off(type, f) { const a = on[type] || []; const i = a.indexOf(f); if (i >= 0) a.splice(i, 1); },
     isDown() { return false; }, sfx() {}, exit() {}, guard() {}, setSchema() {}, ambience() {},
@@ -663,14 +666,13 @@ test("midlife: the music is original MML that parses; forum people come by only 
     const r = global.window.LopdaChip.parse(song);
     assert.ok(r && !r.error, k + ": " + (r && r.error));
   }
-  /* every forum person here is in the Lo-PDA roster (registry/roster.json), unchanged, with npc: true */
+  /* the forum people are the roster's, as the runtime hands them to this app: those who said yes to other apps */
   const there = JSON.parse(read("registry/roster.json")).people;
   assert.ok(ML.FORUM.length > 0);
+  assert.deepEqual(ML.FORUM.map((e) => e.id), ROSTER.map((e) => e.id), "everyone the roster gives, in join order");
   for (const e of ML.FORUM) {
     const n = there.find((x) => x.id === e.id);
-    assert.ok(n, e.id + " is in the roster");
-    assert.equal(n.npc, true, e.id + " said yes to other apps");
-    assert.deepEqual([e.look, e.lines.join("|"), e.k, e.npc], [n.look, n.lines.join("|"), n.k, true], e.id);
+    assert.ok(n && (n.npc === true || n.home === "midlife"), e.id + " said yes to other apps");
   }
   assert.equal(ML.folk().length, ML.FORUM.length, "all pass the engine's check");
   assert.equal(ML.visitor(0, 3).forum, true);

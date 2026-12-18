@@ -147,7 +147,7 @@
       t("单子会停在你上次挑的那一项。SELECT 回到你这一级。", "The list keeps the hobby you picked last. SELECT goes back to your tier."),
       t("聊天里几个群一直有人发东西：家庭群回个“收到”就行，红包一秒内要抢。", "In the chats the groups never stop: a reply will do for the family; grab red envelopes within a second."),
       t("爱好练满三星，藏品架上就多一件东西。", "A hobby at three stars puts one thing on the shelf."),
-      t("这是草稿版：五级的爱好都能玩了，结局也在。", "This is a draft: every tier is playable, and the ending is in.")
+      t("五级七十个爱好都能玩，修到最后有结局。", "Seventy hobbies in five tiers, all playable, and an ending at the top.")
     ]);
   };
 
