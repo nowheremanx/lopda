@@ -399,6 +399,23 @@ window.LOPDA_GALLERY = [
     }
   },
   {
+    id: "ear-drills",
+    kind: "music",
+    title: { en: "Ear training: name the chord you hear", zh: "练耳：听出是什么和弦" },
+    note: {
+      en: "Five drills of ten questions: name a chord or an interval by ear, find the one that matches a name, and hear scale degrees after a cadence sets the key. Levels go from major and minor triads to jazz extensions, and a round of only the ones you miss most is a tap away.",
+      zh: "五种练法，每轮十题：听和弦、听音程说出名字，看名字找声音，定调后听级数。从大小三和弦一路练到爵士延伸，常错的几个可以单独练一轮。"
+    },
+    uses: ["save", "touch"],
+    scene: {
+      /* the menu of drills is the cover until the app has a title picture; then a chord-by-ear round at All sevenths, answered right
+         through the app's own hooks (window.__ear), so the film shows the answer marked and the next chord coming */
+      setup: [["wait", 1500], ["cover"], ["eval", "__ear.open('chordHear')"], ["wait", 400], ["eval", "__ear.level(3)"], ["wait", 600], ["eval", "__ear.start()"], ["wait", 1200]],
+      clip: [["wait", 600], ["eval", "__ear.tap(__ear.round().q.answer)"], ["wait", 1300], ["still"], ["eval", "__ear.go()"], ["wait", 1300],
+        ["eval", "__ear.tap(__ear.round().q.answer)"], ["wait", 1500]]
+    }
+  },
+  {
     id: "lao-zhang",
     title: { en: "Sixty seconds a level, one hook", zh: "六十秒一关，一只钩子" },
     note: {
