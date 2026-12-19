@@ -254,7 +254,7 @@ var SCORE = (function () {
     }
     return group(0).out;
   }
-  /* the song's chart: moves [{kind:"q"|"h", b, len}] and rests [{b, len}], in beats from the first beat of the song */
+  /* the song's chart: moves [{kind:"q"|"h", b, len}] and rests [{b, len, breath?}], in beats from the first beat of the song */
   function chart(song) {
     var moves = [], rests = [], at = 0;
     song.sections.forEach(function (sec, si) {
@@ -264,6 +264,9 @@ var SCORE = (function () {
         if (k === "q") { moves.push({ kind: "q", b: b, len: 1 }); b += 1; }
         else if (k === "h") { if (!(n >= 2)) throw new Error("hold: " + t); moves.push({ kind: "h", b: b, len: n }); b += n; }
         else if (k === "r") { rests.push({ b: b, len: n }); b += n; }
+        /* "bN": the warm-up before the tune comes in, one slow breath over N beats, in for half and out for half
+           (the owner, 2026-12-19: "前面的动次打次…作为身心准备，深呼吸之类的，旋律进来了再开始"); a rest to the practice */
+        else if (k === "b") { if (!(n >= 4)) throw new Error("breath: " + t); rests.push({ b: b, len: n, breath: true }); b += n; }
         else if (t === "-") b += 1;
         else throw new Error("chart: " + t);
       });
@@ -318,8 +321,18 @@ var SCORE = (function () {
     });
     return out;
   }
+  /* the warm-up breath under way at `beat`: {inn, f} (breathing in or out, and how far through that half), or null */
+  function breathAt(rests, beat) {
+    for (var i = 0; i < rests.length; i++) {
+      var r = rests[i];
+      if (!r.breath || beat < r.b || beat >= r.b + r.len) continue;
+      var h = r.len / 2, d = beat - r.b;
+      return d < h ? { inn: true, f: d / h } : { inn: false, f: (d - h) / h };
+    }
+    return null;
+  }
   var CREW_MAX = 5;
 
   return { chord: chord, voice: voice, compile: compile, chart: chart, tokens: tokens, seconds: seconds,
-    squeezeAt: squeezeAt, moveAt: moveAt, cues: cues, ramp: ramp, CREW_MAX: CREW_MAX, SCALES: SCALES };
+    squeezeAt: squeezeAt, moveAt: moveAt, breathAt: breathAt, cues: cues, ramp: ramp, CREW_MAX: CREW_MAX, SCALES: SCALES };
 })();

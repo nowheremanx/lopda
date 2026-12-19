@@ -20,9 +20,9 @@ var SONGS = [
     key: 45, scale: "minor", leadIns: ["epl*1.6", "lead2*0.45"], bassIns: "bass2", voices: [48, 64],
     echo: { beats: 0.75, fb: 0.3, wet: 0.2 }, room: 0.3,
     sections: [
-      { bars: 2, chords: ["Am", "F"], drums: "build",
+      { bars: 4, chords: ["Am", "F"], drums: "build",
         comp: { ins: "piano", hits: ["..x...x...x...x."], vel: 0.8 },
-        chart: "r4 | q - q -" },
+        chart: "b16" },
       { bars: 8, chords: ["Am", "F", "C", "G"], drums: "dance", bass: "bounce",
         comp: { ins: "piano", hits: ["..x...x...x...x."], vel: 0.75 }, leadVel: 1.2,
         lead: ["3--5--a-a-------", "a--6--5-6-------", "5--7--c-c-------", "d--c--b-b-------",
@@ -49,16 +49,16 @@ var SONGS = [
        The verse climbs G-Bb-D, then the same shape a fourth up, and falls F#-Eb-D; it steps up D-F#-G-A into the drop,
        which starts on the high Bb, reaches the high D in its third bar and lands back on A. */
     id: "cubicle", zh: "工位迪斯科", en: "Cubicle Disco", bpm: 124,
-    key: 55, scale: "harmonic", leadIns: ["splk*1.3", "lead2*0.45"], bassIns: "bass2", bassVel: 0.75, voices: [52, 70],
+    key: 55, scale: "harmonic", leadIns: ["lead2*0.9", "epl*1.2"], bassIns: "bass2", bassVel: 0.75, voices: [52, 70],
     echo: { beats: 0.75, fb: 0.32, wet: 0.22 }, room: 0.35,
     sections: [
-      { bars: 2, chords: ["Gm", "Eb"], drums: "build", keys: "pump",
-        chart: "r4 | q - q -" },
+      { bars: 4, chords: ["Gm", "Eb"], drums: "build", keys: "pump",
+        chart: "b16" },
       { bars: 8, chords: ["Gm", "Eb", "Cm", "D"], chart: "[q - q -]4 | [h4 | r4]2",
         parts: [
-          { bars: 4, drums: "dance", bass: "house", keys: "pump",
+          { bars: 4, drums: "dance", bass: "house", bassVel: 0.5, keys: "pump",
             lead: ["1--1-3-5--------", "6--5-3-5--------", "4--4-6-a--------", "a---7---6---5---"] },
-          { bars: 4, drums: "dance", bass: "house", keys: "pump", leadIns: ["splk*1.3", "saw7*0.4", "lead2*0.45"],
+          { bars: 4, drums: "dance", bass: "house", bassVel: 0.5, keys: "pump", leadIns: ["lead2*0.9", "epl*1.2", "saw7*0.3"],
             lead: ["1--1-3-5--------", "6--5-3-5--------", "4--4-6-a--------", "5---7---a---b---"] }
         ] },
       { bars: 8, chords: ["Gm", "Eb", "Cm", "D"], drums: "drive", bass: "house", keys: "pump", fill: true,
@@ -70,7 +70,7 @@ var SONGS = [
         parts: [
           { bars: 4, drums: "breakd", pad: "strings", padVel: 1.2, leadIns: ["saw7", "lead2*0.4"],
             lead: ["c-------b---a---", "c-------d-------", "e-------d---c---", "b---------------"] },
-          { bars: 4, drums: "build", bass: "house", keys: "pump", fill: true,
+          { bars: 4, drums: "build", bass: "house", bassVel: 0.5, keys: "pump", fill: true,
             lead: ["1--1-3-5--------", "6--5-3-5--------", "4--4-6-a--------", "5---7---a---b---"] }
         ] },
       { bars: 8, chords: ["Gm", "Eb", "Cm", "D"], drums: "drive", bass: "house", keys: "pump",
@@ -95,7 +95,7 @@ var SONGS = [
     key: 50, scale: "minor", bassIns: "bass2", bassVel: 0.6, room: 0.55, voices: [50, 69],
     sections: [
       { bars: 4, chords: ["Dm", "Bb", "F", "C"], drums: "build", keys: "arp",
-        chart: "r4 [q -]2 [q q - -]2" },
+        chart: "b16" },
       { bars: 8, chords: ["Dm", "Bb", "F", "C"], drums: "dance", bass: "rolling", keys: "arp",
         lead: ["5-------3-4-5---", "6-------5-6-a---", "7-------5-7-a---", "b---a---7-------",
           "5-------3-4-5---", "6-------5-6-a---", "7-------5-7-b---", "c---------------"],
@@ -134,7 +134,7 @@ var SONGS = [
     sections: [
       { bars: 4, chords: ["C#m", "A", "E", "B"], drums: "build", bass: "gallop",
         comp: { ins: "stac", hits: ["x.x.x.x.x.x.x.x."], vel: 0.8 },
-        chart: "[q -]4 [q q q -]2" },
+        chart: "b16" },
       { bars: 8, chords: ["C#m", "A", "E", "B"], drums: "drive", bass: "gallop",
         comp: { ins: "stac", hits: ["x.x.x.x.x.x.x.x."] }, leadIns: ["piano*1.8", "epl*1.1", "lead2*0.3"],
         lead: ["3-----3-4---3---", "1-----1-2---3---", "3-----3-4---5---", "5-----4-3---2---",
@@ -174,7 +174,7 @@ var SONGS = [
     key: 46, scale: "major",
     sections: [
       { bars: 4, chords: ["Bb", "Gm", "Eb", "F"], drums: "build", bass: "off",
-        chart: "[q -]4 [q q - -]2" },
+        chart: "b16" },
       { bars: 8, chords: ["Bb", "Gm", "Eb", "F"], drums: "dance", bass: "off", keys: "stab",
         lead: ["1-1-3-5---3-5-6-", "6-5-3-5---3-2-1-", "4-4-6-a---6-a-b-", "b---a---6---5---"],
         chart: "[q q q -]4 h4 r4 h4 r4" },

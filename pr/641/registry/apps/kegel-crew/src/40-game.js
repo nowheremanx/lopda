@@ -22,7 +22,7 @@ var TIPS = [
 ];
 /* Coach Lift's calls, picked by the move's number so they change as the class goes */
 var CALL = {
-  count: [{ zh: "准备好了吗！", en: "Ready?" }, { zh: "跟着鼓点，咚就是收！", en: "Squeeze on the kick drum!" }],
+  count: [{ zh: "准备好了吗！", en: "Ready?" }, { zh: "先跟我深呼吸", en: "First, a deep breath" }],
   quick: [{ zh: "收一下，马上松！", en: "Squeeze, let go!" }, { zh: "咚！收！", en: "On the kick!" }, { zh: "短短一下！", en: "Short and sharp!" },
     { zh: "就这个节奏！", en: "That's the rhythm!" }, { zh: "漂亮，跟上了！", en: "Nice, keep going!" }],
   lift: [{ zh: "慢慢往上提——", en: "Slowly lift..." }, { zh: "像坐电梯往上走", en: "Like a lift going up" }, { zh: "一点一点收紧", en: "Tighter, bit by bit" }],
@@ -328,6 +328,11 @@ function cueFor(s) {
     return { big: String(n), line: n >= 3 ? P.floor.intro : callOf(CALL.count, n), pose: "idle", key: "c" + n };
   }
   if (s > P.end) return { big: L("下课", "DONE"), line: "", pose: "relax", key: "end" };
+  /* the warm-up: one slow breath while only the drums play; the squeezes start with the tune */
+  var br = SCORE.breathAt(P.rests, beat);
+  if (br) return br.inn
+    ? { big: L("吸气", "IN"), line: L("用鼻子慢慢吸，肚子鼓起来", "Slowly in through the nose"), pose: "idle", key: "bi" }
+    : { big: L("呼气", "OUT"), line: L("慢慢呼出来，全身放松，音乐来了就开始", "Slowly out, all loose; we start with the tune"), pose: "relax", key: "bo" };
   var at = SCORE.moveAt(P.moves, beat), last = s > P.end * 0.86;
   if (at && at.now) {
     var m = at.m, d = beat - m.b, k = at.i;
@@ -354,9 +359,14 @@ function drawLane(g, beat) {
   var y0 = LANE_Y + 6;
   P.rests.forEach(function (r) {
     if (r.len < 3) return;
-    var xa = HX + (r.b - beat) * PXB, xb = xa + r.len * PXB, label = L("放松", "relax"), w = g.measure(label);
+    var xa = HX + (r.b - beat) * PXB, xb = xa + r.len * PXB, label = r.breath ? L("深呼吸", "breathe") : L("放松", "relax"), w = g.measure(label);
+    /* a breath is a slow hill: up while breathing in, down while breathing out */
+    if (r.breath) for (var bx = Math.max(Math.round(xa), HX); bx < Math.min(Math.round(xb), W); bx++) {
+      var by = Math.round(LANE_Y + 24 - 4 * Math.sin(Math.PI * (bx - xa) / (xb - xa)));
+      g.rect(bx, by, 1, 1, 1);
+    }
     if (xb < HX + w + 8 || xa > W) return;
-    var cx = Math.max(HX + 4 + w / 2, Math.min(xb - w / 2 - 2, (Math.max(xa, HX) + xb) / 2));
+    var cx = Math.max(HX + 4 + w / 2, Math.min(xb - w / 2 - 2, W - w / 2 - 4, (Math.max(xa, HX) + xb) / 2));
     g.text(label, Math.round(cx), y0 + 1, { align: "center", color: 0 });
   });
   for (var k = 0; k < P.moves.length; k++) {
