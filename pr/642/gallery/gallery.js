@@ -266,11 +266,11 @@ window.LOPDA_GALLERY = [
     },
     uses: ["lo-game", "music", "save"],
     scene: {
-      /* the class under way with four of R&D in, then a jump to the fifth joining: 劲肛团 成团！ over the office and the
-         coach's "研发部全员到齐！" (the cover, the clip's first still), then the class's end card. Not the title screen: its
-         picture is 240 rows but is painted through the 216-row world, so rows 216-239 come back as an ink bar */
+      /* the title (the cover: Coach Lift and the whole crew; clean since 0.1.1, which paints its 240-row picture in full),
+         a track, the class under way with four of R&D in, then a jump to the fifth joining: 劲肛团 成团！ over the office
+         and the coach's "研发部全员到齐！", then the class's end card */
       kv: KC_KV,
-      setup: [["wait", 2400], ["tap", 0.27, 0.773], ["wait", 900], ["eval", "SEL.i=1;newPlay(1);game.go('play')"], ["wait", 900],
+      setup: [["wait", 2400], ["cover"], ["tap", 0.27, 0.773], ["wait", 900], ["eval", "SEL.i=1;newPlay(1);game.go('play')"], ["wait", 900],
         ["tap", 0.5, 0.5], ["wait", 1500], ["eval", KC_SKIP(0.3, 0)], ["wait", 300]],
       clip: [["wait", 2200], ["eval", KC_SKIP(0.5, -1.2)], ["wait", 2000], ["still"], ["wait", 1600], ["eval", KC_SKIP(1, -0.3)], ["wait", 3000]]
     }
