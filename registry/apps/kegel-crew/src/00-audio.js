@@ -416,10 +416,10 @@ var AU = (function () {
     boom: function (t, m, len, v, out) {
       var g = ctx.createGain(), s = ctx.createOscillator();
       s.type = "sine"; s.frequency.setValueAtTime(120, t); s.frequency.exponentialRampToValueAtTime(52, t + 0.22);
-      env(g, t, 0.55 * v, 0.004, 0.75);
-      s.connect(g); route(g, out, { rev: 0.5 }); s.start(t); s.stop(t + 0.85);
+      env(g, t, 0.34 * v, 0.004, 0.5);
+      s.connect(g); route(g, out, { rev: 0.5 }); s.start(t); s.stop(t + 0.6);
       s.onended = done([s, g]);
-      noiseHit(t, "lowpass", 380, 0.7, 0.18 * v, 0.09, out);
+      noiseHit(t, "lowpass", 380, 0.7, 0.12 * v, 0.07, out);
     },
     /* the cues for practising without looking: two soft notes up where a squeeze starts, down where a hold lets go */
     cueup: function (t, m, len, v, out) {
