@@ -408,11 +408,12 @@ window.LOPDA_GALLERY = [
     },
     uses: ["save", "touch"],
     scene: {
-      /* the menu of drills is the cover until the app has a title picture; then a chord-by-ear round at All sevenths, answered right
-         through the app's own hooks (window.__ear), so the film shows the answer marked and the next chord coming */
-      setup: [["wait", 1500], ["cover"], ["eval", "__ear.open('chordHear')"], ["wait", 400], ["eval", "__ear.level(3)"], ["wait", 600], ["eval", "__ear.start()"], ["wait", 1200]],
-      clip: [["wait", 600], ["eval", "__ear.tap(__ear.round().q.answer)"], ["wait", 1300], ["still"], ["eval", "__ear.go()"], ["wait", 1300],
-        ["eval", "__ear.tap(__ear.round().q.answer)"], ["wait", 1500]]
+      /* the title (the cover: the owner's ear listening to a chord), Start sliding it up off the menu, Hear a chord at
+         All sevenths, and a chord named right through the app's own hooks (window.__ear), the answer marked */
+      setup: [["wait", 1500], ["cover"]],
+      clip: [["wait", 500], ["eval", "__ear.enter()"], ["wait", 800], ["tapIn", "[data-drill=chordHear]", 0.5, 0.5], ["wait", 600],
+        ["eval", "__ear.level(3)"], ["wait", 400], ["eval", "__ear.start()"], ["wait", 1000],
+        ["eval", "__ear.tap(__ear.round().q.answer)"], ["wait", 1300], ["still"], ["wait", 500]]
     }
   },
   {

@@ -16,7 +16,7 @@
       degree: ["Hear the degree", "A cadence sets the key, then one note"]
     },
     lastBest: "{lv} {b}/10",
-    help: "Help", sound: "Sound", vol: ["Low", "Mid", "High"], back: "Back", start: "Start",
+    help: "Help", sound: "Sound", vol: ["Low", "Mid", "High"], back: "Back", start: "Start", titleNote: "Chords · intervals · degrees",
     level: "Level", dir: "Played", dirs: { up: "Up", down: "Down", together: "Together", mix: "Mixed" },
     best: "best {b}/10",
     again: "Again", spread: "Spread", whole: "Again", noteOnly: "Note only",
@@ -45,7 +45,7 @@
       degree: ["听级数", "先听和弦定调，再猜一个音"]
     },
     lastBest: "{lv} {b}/10",
-    help: "说明", sound: "声音", vol: ["小", "中", "大"], back: "返回", start: "开始",
+    help: "说明", sound: "声音", vol: ["小", "中", "大"], back: "返回", start: "开始", titleNote: "和弦 · 音程 · 级数",
     level: "难度", dir: "怎么弹", dirs: { up: "上行", down: "下行", together: "同时", mix: "混合" },
     best: "最好 {b}/10",
     again: "再听", spread: "分解", whole: "再听", noteOnly: "只听音",
@@ -174,7 +174,7 @@
   var backOn = false, guarded = false;
   function syncKeys() {
     if (typeof PAD.guard !== "function") return;
-    var want = screen !== "menu";
+    var want = !titleUp;
     if (want !== backOn) { backOn = want; if (want) PAD.on("back", onBack); else PAD.off("back", onBack); }
     var g = screen === "quiz" && R && !R.done;
     if (g !== guarded) { guarded = g; PAD.guard(g ? t("guard") : null); }
@@ -183,7 +183,65 @@
     if (helpOpen) { closeHelp(); return; }
     if (pauseOpen) { closePause(); return; }
     if (screen === "quiz") { openPause(); return; }
+    if (screen === "menu") { toTitle(); return; }
     toMenu();
+  }
+
+  /* ---------------- the title (0.2.0) ----------------
+     The owner's cover framed on paper, the name in its sky and one Start under it (lo-title's "card" + "buttons", the
+     card the store's courses open on). It lies over the menu, which is drawn under it first, so Start only has to
+     move the cover away: it slides up off the screen, and ◂ on the menu slides it back down. The slide moves in whole
+     device pixels (a sub-pixel offset would blend the cover's tones into colours the LCD does not have), eased out
+     so it starts quick and settles. The menu is made each time the title shows and destroyed once it is gone, so a
+     hidden canvas keeps no resize listener or frame loop. */
+  var titleUp = true, titleMenu = null, slideId = 0;
+  var titleEl = $("title");
+  function mountTitle() {
+    if (titleMenu || typeof LoTitle === "undefined" || typeof EAR_COVER === "undefined") return;
+    titleMenu = LoTitle.mount($("tcv"), {
+      layout: "card", menu: "buttons",
+      art: { w: EAR_COVER.W, h: EAR_COVER.H, px: EAR_COVER.pixels() },
+      title: { text: T.app, y: 9, scale: 2 },
+      items: [{ label: T.start }],
+      note: T.titleNote,
+      onPick: function () { sfx("tap"); enter(); }
+    });
+  }
+  function slide(from, to, done) {
+    var id = ++slideId, t0 = 0, ms = 280, dpr = window.devicePixelRatio || 1, h = window.innerHeight;
+    function at(y) { titleEl.style.transform = y ? "translateY(" + Math.round(y * h * dpr) / dpr + "px)" : ""; }
+    at(from);
+    function step(now) {
+      if (id !== slideId) return;
+      if (!t0) t0 = now;
+      var k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+      at(from + (to - from) * e);
+      if (k < 1) requestAnimationFrame(step); else if (done) done();
+    }
+    requestAnimationFrame(step);
+  }
+  /* Start: the menu is already under the cover; the cover goes */
+  function enter() {
+    if (!titleUp) return;
+    titleUp = false;
+    toMenu();
+    slide(0, -1, function () { titleEl.classList.add("gone"); titleEl.style.transform = ""; dropTitleMenu(); });
+  }
+  function dropTitleMenu() { if (titleMenu && titleMenu.destroy) titleMenu.destroy(); titleMenu = null; }
+  /* a screen opened some other way (the test hooks) while the cover is up: it simply goes */
+  function hideTitle() {
+    if (!titleUp) return;
+    titleUp = false; slideId++;
+    titleEl.classList.add("gone"); titleEl.style.transform = ""; dropTitleMenu();
+  }
+  function toTitle() {
+    Voice.stop();
+    titleUp = true;
+    titleEl.style.transform = "translateY(-100%)";
+    titleEl.classList.remove("gone");
+    mountTitle();
+    slide(-1, 0);
+    syncKeys();
   }
 
   /* ---------------- screens ---------------- */
@@ -230,6 +288,7 @@
   }
 
   function toSetup(d) {
+    hideTitle();
     Voice.stop();
     drill = d; screen = "setup"; R = null;
     clear();
@@ -338,6 +397,7 @@
   /* ---------------- a round ---------------- */
   /* weak: stats keys to ask instead of the whole level (a weak-spots round); its score is not a best */
   function startRound(weak) {
+    hideTitle();
     save.last = drill; store();
     R = { i: 0, ok: 0, streak: 0, longest: 0, misses: {}, q: null, answered: false, sel: null, done: false,
       lv: lvOf(drill), dir: save.dir, prev: null, weak: weak && weak.length ? weak.slice() : null };
@@ -540,11 +600,12 @@
     if (typeof PAD.guard === "function" && !backOn) { backOn = true; PAD.on("back", onBack); }
   }
   function closeHelp() { helpOpen = false; $("help").classList.remove("open"); syncKeys(); }
-  PAD.on("help", function () { if (!helpOpen && !pauseOpen) openHelp(); });
+  PAD.on("help", function () { if (!helpOpen && !pauseOpen && !titleUp) openHelp(); });
 
   /* keys from a keyboard or a controller: A plays again or goes on, B goes back */
   PAD.on("press", function (k) {
-    if (k === "b") { if (screen === "menu" && !helpOpen) return; onBack(); return; }
+    if (titleUp) { if (titleMenu && k !== "b") titleMenu.press(k); return; }
+    if (k === "b") { onBack(); return; }
     if (k !== "a" || helpOpen || pauseOpen) return;
     if (screen === "setup" || screen === "stats") { if (screen === "setup") startRound(); return; }
     if (screen === "result") { startRound(); return; }
@@ -561,7 +622,8 @@
     start: function () { startRound(); }, tap: function (id) { tapAnswer(id); }, go: function () { onGo(); }, back: onBack,
     pauseOpen: function () { return pauseOpen; }, quit: function () { var f = pendingRisky; closePause(); if (f) f(); },
     stats: function () { toStats(); }, weak: function () { var k = Theory.weakest(Theory.statKeys(drill, lvOf(drill), save.dir), statsOf(drill)); if (k.length) startRound(k); return k; },
-    askReset: function () { askReset(); }, note: function () { return noteEl && noteEl.textContent; } };
+    askReset: function () { askReset(); }, title: function () { return titleUp; }, enter: function () { enter(); }, note: function () { return noteEl && noteEl.textContent; } };
+  mountTitle();
   function begin(s) { adopt(s); Voice.setLevel(save.vol); toMenu(); }
   PAD.load("ear").then(begin, function () { begin(null); });
 })();
