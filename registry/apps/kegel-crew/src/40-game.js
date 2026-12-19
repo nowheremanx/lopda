@@ -359,14 +359,26 @@ function drawLane(g, beat) {
   var y0 = LANE_Y + 6;
   P.rests.forEach(function (r) {
     if (r.len < 3) return;
-    var xa = HX + (r.b - beat) * PXB, xb = xa + r.len * PXB, label = r.breath ? L("深呼吸", "breathe") : L("放松", "relax"), w = g.measure(label);
-    /* a breath is a slow hill: up while breathing in, down while breathing out */
-    if (r.breath) for (var bx = Math.max(Math.round(xa), HX); bx < Math.min(Math.round(xb), W); bx++) {
-      var by = Math.round(LANE_Y + 24 - 4 * Math.sin(Math.PI * (bx - xa) / (xb - xa)));
-      g.rect(bx, by, 1, 1, 1);
+    var xa = HX + (r.b - beat) * PXB, xb = xa + r.len * PXB;
+    if (xb < HX || xa > W) return;
+    /* the warm-up breath: a soft hill in the middle tone, rising while breathing in and falling while breathing out,
+       each half with its own word sliding in like any other */
+    if (r.breath) {
+      for (var bx = Math.max(Math.round(xa), HX); bx < Math.min(Math.round(xb), W); bx++) {
+        var bh = Math.round(3 + 13 * Math.sin(Math.PI * (bx - xa) / (xb - xa)));
+        g.rect(bx, y0 + 16 - bh, 1, bh, 2);
+      }
+      [[xa, (xa + xb) / 2, L("吸气", "in")], [(xa + xb) / 2, xb, L("呼气", "out")]].forEach(function (h) {
+        var hw = g.measure(h[2]);
+        if (h[1] < HX + hw + 8 || h[0] > W) return;
+        var hx = Math.max(HX + 4 + hw / 2, Math.min(h[1] - hw / 2 - 2, (Math.max(h[0], HX) + h[1]) / 2));
+        g.text(h[2], Math.round(hx), y0 + 1, { align: "center", color: 0 });
+      });
+      return;
     }
-    if (xb < HX + w + 8 || xa > W) return;
-    var cx = Math.max(HX + 4 + w / 2, Math.min(xb - w / 2 - 2, W - w / 2 - 4, (Math.max(xa, HX) + xb) / 2));
+    var label = L("放松", "relax"), w = g.measure(label);
+    if (xb < HX + w + 8) return;
+    var cx = Math.max(HX + 4 + w / 2, Math.min(xb - w / 2 - 2, (Math.max(xa, HX) + xb) / 2));
     g.text(label, Math.round(cx), y0 + 1, { align: "center", color: 0 });
   });
   for (var k = 0; k < P.moves.length; k++) {
