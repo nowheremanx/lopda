@@ -87,6 +87,20 @@ test("a melody can be layered: each voice of \"name@shift*gain\" plays every not
   assert.deepEqual(JSON.parse(JSON.stringify(ev.map((e) => [e.i, e.m, e.v]))), [["lead2", 60, 1], ["strings", 48, 0.5]]);
 });
 
+test("every song opens with one slow breath and the first squeeze comes with the tune, not before", () => {
+  const LEADS = ["lead", "lead2", "epl", "saw7", "splk", "brass", "piano", "ep"];
+  for (const s of SONGS) {
+    const ch = SCORE.chart(s), c = SCORE.compile(s);
+    const first = Math.min(...c.events.filter((e) => LEADS.includes(e.i) && e.m >= 55).map((e) => e.b));
+    assert.ok(ch.rests[0].breath && ch.rests[0].b === 0 && ch.rests[0].len >= 16, `${s.id}: no warm-up breath`);
+    assert.ok(ch.moves[0].b >= first, `${s.id}: the first squeeze at beat ${ch.moves[0].b} comes before the tune at ${first}`);
+    assert.ok(ch.rests[0].len * 60 / s.bpm >= 7, `${s.id}: the breath is too quick`);
+    assert.equal(SCORE.breathAt(ch.rests, 1).inn, true);
+    assert.equal(SCORE.breathAt(ch.rests, ch.rests[0].len - 1).inn, false);
+    assert.equal(SCORE.breathAt(ch.rests, ch.rests[0].len + 0.5), null);
+  }
+});
+
 test("voice-led chords move little and stay inside their range", () => {
   const s = SONGS.find((x) => x.id === "cubicle"), c = SCORE.compile(s);
   const strokes = new Map();
