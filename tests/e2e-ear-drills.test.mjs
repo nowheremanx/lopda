@@ -60,8 +60,8 @@ const measure = (frame) => frame.evaluate(() => {
     .map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent, h: r.height, spill: b.scrollWidth > b.clientWidth + 1 }; });
   return { scroll: m.scrollHeight - m.clientHeight, pageW: document.documentElement.scrollWidth - innerWidth, buttons };
 });
-function fits(m, what) {
-  assert.ok(m.scroll <= 1, `${what}: main scrolls by ${m.scroll} px`);
+function fits(m, what, scrolls) {
+  if (!scrolls) assert.ok(m.scroll <= 1, `${what}: main scrolls by ${m.scroll} px`);
   assert.ok(m.pageW <= 1, `${what}: the page scrolls sideways`);
   for (const b of m.buttons) {
     assert.ok(b.h >= 43.5, `${what}: "${b.t}" is ${b.h.toFixed(1)} px tall`);
@@ -78,6 +78,13 @@ for (const lang of ["zh", "en"]) {
       await frame.click(`[data-drill=${d}]`);
       await frame.click(`[data-lv="${lv}"]`);
       fits(await measure(frame), `${d} page`);
+      /* the stats page lists the whole level (24 rows for twelve intervals played both ways): it may scroll, but
+         nothing spills and every row is a target that plays its item */
+      if (d === "ivHear") await frame.click(".seg button:nth-child(4)");
+      await frame.click("#stats");
+      assert.equal(await frame.evaluate(() => window.__ear.screen()), "stats");
+      fits(await measure(frame), `${d} stats`, true);
+      await frame.evaluate((x) => window.__ear.open(x), d);
       await frame.click("#go");
       await frame.waitForFunction(() => window.__ear.screen() === "quiz");
       fits(await measure(frame), `${d} question`);
@@ -111,5 +118,25 @@ test("ear-drills: a round of Hear a chord played by taps ends on its result with
   const share = await frame.textContent("#share");
   assert.match(share, /^金耳朵 · 听和弦 · 三和弦：7\/10，连对 7$/);
   assert.equal(await frame.textContent(".score"), "7 / 10");
+
+  /* the stats show this level's four triads with what was played, and Weak spots drills the worst of them */
+  await frame.click("footer button:not(#go)");
+  await frame.click("[data-drill=chordHear]");
+  await frame.click("#stats");
+  fits(await measure(frame), "stats");
+  const rows = await frame.$$eval(".srow", (r) => r.map((x) => x.textContent));
+  assert.equal(rows.length, 4);
+  assert.ok(rows.some((r) => /\d+\/\d+ · \d+%/.test(r)), rows.join(" | "));
+  await frame.click("#weak");
+  assert.equal(await frame.evaluate(() => window.__ear.screen()), "quiz");
+  assert.ok(await frame.evaluate(() => window.__ear.round().weak.length >= 2));
+  await frame.evaluate(() => window.__ear.back());
+  await frame.click("#quit");
+  await frame.click("[data-drill=chordHear]");
+  await frame.click("#stats");
+  await frame.click("#reset");
+  await frame.click("#quit");
+  assert.equal(await frame.$$eval(".srow i", (r) => r.filter((x) => x.textContent === "还没出过").length), 4, "reset clears every row");
+  assert.ok(await frame.evaluate(() => document.getElementById("weak").classList.contains("off")));
   assert.deepEqual(errors, [], "no page errors");
 });

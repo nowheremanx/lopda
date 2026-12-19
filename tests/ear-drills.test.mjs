@@ -186,3 +186,86 @@ test("ear-drills: an old or broken save opens at the defaults; level, direction 
   await settle();
   assert.equal(none.E().screen(), "menu");
 });
+
+test("ear-drills: the weakest keys are the asked ones under 90%, worst first, at most four, and need two asked", () => {
+  const st = { m7: [10, 9, {}], "7": [10, 4, { m7: 6 }], maj7: [3, 1, {}], dim7: [8, 6, {}], m7b5: [5, 2, {}], mmaj7: [1, 0, {}] };
+  const keys = Th.statKeys("chordHear", 3, "up");
+  assert.deepEqual(Th.weakest(keys, st), ["mmaj7", "maj7", "7", "m7b5"], "smoothed: 0/1 counts as 33%, 4/10 as 42%");
+  assert.deepEqual(Th.weakest(["m7", "7"], { m7: [10, 10, {}], "7": [10, 10, {}] }), ["7", "m7"], "all good: the two lowest");
+  assert.deepEqual(Th.weakest(keys, { m7: [4, 1, {}] }), [], "one asked is not enough");
+  assert.deepEqual(Th.statKeys("ivHear", 0, "mix"), ["m3|up", "M3|up", "P4|up", "P5|up", "P8|up", "m3|down", "M3|down", "P4|down", "P5|down", "P8|down"]);
+  assert.deepEqual(Th.statKeys("degree", 2, "up"), ["1|min", "2|min", "b3|min", "4|min", "5|min", "b6|min", "b7|min"]);
+  const rnd = Th.rng(5);
+  for (let i = 0; i < 50; i++) {
+    const q = Th.question("ivSee", 2, rnd, null, "up", ["TT|down", "m6|together"]);
+    assert.ok(["TT|down", "m6|together"].includes(q.key), q.key);
+    assert.equal(q.key, q.answer + "|" + q.dir, "the key sets the direction");
+    assert.ok(q.choices.includes(q.answer) && q.choices.length === 4);
+  }
+});
+
+test("ear-drills: every answer counts in the stats; a weak-spots round asks only those and sets no best; reset clears one drill", async () => {
+  const a = boot("zh");
+  await settle();
+  const play = (wrongEvery) => {
+    for (let i = 0; i < 10; i++) {
+      const R = a.E().round();
+      a.E().tap(i % wrongEvery === 0 ? R.q.choices.find((c) => c !== R.q.answer) : R.q.answer);
+      if (!R.answered) a.E().go();
+      a.E().go();
+    }
+  };
+  a.E().open("chordHear");
+  a.E().level(2);
+  a.E().start();
+  play(3);
+  a.t.advance(500);
+  const st = a.data.ear.stats.chordHear;
+  const asked = Object.values(st).reduce((s, r) => s + r[0], 0), right = Object.values(st).reduce((s, r) => s + r[1], 0);
+  assert.equal(asked, 10);
+  assert.equal(right, 6);
+  const wrongs = Object.values(st).reduce((s, r) => s + Object.values(r[2]).reduce((x, y) => x + y, 0), 0);
+  assert.equal(wrongs, 4, "each wrong answer is kept under the chord it was");
+  assert.equal(a.data.ear.best["chordHear:2"], 6);
+  a.E().back();
+  a.E().open("chordHear");
+  a.E().stats();
+  assert.equal(a.E().screen(), "stats");
+  const weak = a.E().weak();
+  assert.ok(weak.length >= 2 && weak.length <= 4, JSON.stringify(weak));
+  for (let i = 0; i < 10; i++) {
+    const R = a.E().round();
+    assert.ok(weak.includes(R.q.key), `${R.q.key} is one of ${weak}`);
+    a.E().tap(R.q.answer);
+    a.E().go();
+  }
+  a.t.advance(500);
+  assert.equal(a.data.ear.best["chordHear:2"], 6, "a perfect weak-spots round is not a best");
+  assert.equal(Object.values(a.data.ear.stats.chordHear).reduce((s, r) => s + r[0], 0), 20);
+  /* another drill keeps its stats when this one is reset */
+  a.E().back();
+  a.E().open("ivHear");
+  a.E().start();
+  play(5);
+  a.E().back();
+  a.E().open("chordHear");
+  a.E().stats();
+  a.E().askReset();
+  assert.ok(a.E().pauseOpen(), "reset asks first");
+  a.E().back();
+  assert.equal(a.data.ear.stats.chordHear !== undefined, true, "◂ on the question keeps everything");
+  a.E().askReset();
+  a.E().quit();
+  a.t.advance(500);
+  assert.equal(a.data.ear.stats.chordHear, undefined);
+  assert.equal(a.data.ear.best["chordHear:2"], undefined);
+  assert.ok(a.data.ear.stats.ivHear && a.data.ear.best["ivHear:0:up"] !== undefined, "the interval drill is untouched");
+  assert.equal(a.E().screen(), "stats");
+  assert.deepEqual(a.E().weak(), [], "nothing to drill after a reset");
+});
+
+test("ear-drills: broken stats rows are dropped when a save loads", async () => {
+  const a = boot("en", { ear: { v: 1, stats: { chordHear: { m7: [4, 3, { "7": 1, x: "no" }], bad: [2, 5, {}], zero: [0, 0, {}], s: "x" }, nope: { a: [1, 1, {}] } } } });
+  await settle();
+  assert.deepEqual(a.E().save().stats, { chordHear: { m7: [4, 3, { "7": 1 }] } });
+});

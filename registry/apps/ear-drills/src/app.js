@@ -28,7 +28,13 @@
     share: "{app} · {drill} · {lv}: {s}/{n}, streak {k}", again2: "Again", menu: "Menu",
     quitQ: "End this round?", keep: "Keep going", quit: "End it", guard: "This round isn't finished",
     noSound: "No sound here: this phone has no Web Audio.",
-    helpTitle: "Help"
+    helpTitle: "Help",
+    stats: "Stats", statsOf: "Stats · {lv}", weak: "Weak spots", weakLv: "Weak spots of {lv}", reset: "Reset",
+    statLine: "{ok}/{n} · {p}%", notYet: "not asked yet", heardMost: "heard as {b} x{c}",
+    statsNote: "Weakest first. Tap one to hear it. Weak spots drills the worst few of this level.",
+    needMore: "Play a round or two of this level first, then Weak spots knows what to drill.",
+    resetQ: "Clear the stats and best scores of {drill}, every level?", cancel: "Cancel", clear: "Clear",
+    cleared: "Stats cleared."
   } : {
     app: "金耳朵", sub: "Ear training · 和弦、音程、级数",
     drills: {
@@ -51,7 +57,13 @@
     share: "{app} · {drill} · {lv}：{s}/{n}，连对 {k}", again2: "再来一轮", menu: "回菜单",
     quitQ: "结束这一轮？", keep: "继续", quit: "结束", guard: "这一轮还没做完",
     noSound: "这台手机没有 Web Audio，放不出声音。",
-    helpTitle: "说明"
+    helpTitle: "说明",
+    stats: "统计", statsOf: "统计 · {lv}", weak: "练最弱的", weakLv: "{lv} · 最弱的", reset: "重置",
+    statLine: "{ok}/{n} · {p}%", notYet: "还没出过", heardMost: "常听成 {b} x{c}",
+    statsNote: "最弱的排在前面，点一行听它。「练最弱的」只考这一级里最弱的几个。",
+    needMore: "先在这一级练一两轮，「练最弱的」才知道该练什么。",
+    resetQ: "清空「{drill}」所有难度的统计和最好成绩？", cancel: "取消", clear: "清空",
+    cleared: "统计已清空。"
   };
   var HELP = EN ? [
     ["The drills", "Hear a chord: one chord, name its quality. Find the chord: a name, four sounds on the same root. Hear an interval and Find the interval do the same with two notes. Hear the degree: I IV V7 I sets a key, then one note; name its degree. Each answer button shows the note's name in that key too."],
@@ -59,6 +71,7 @@
     ["Chords", "Triads and sixths and sevenths are played close, from the root. Jazz chords are played as a pianist does: the root low, the rest an octave and more above. Spread plays the notes one by one."],
     ["Intervals", "Up plays the low note first, Down the high note first, Together both at once. Mixed picks up or down each time. The tritone is one sound, whether it is written A4 or d5."],
     ["Degrees", "1 is the key's tonic. b3, b6 and b7 are the minor key's notes; in the twelve-note level, b2 and #4 are in it too. Note only plays the note again without the chords."],
+    ["Stats", "On a drill's page, Stats lists every chord, interval or degree of that level, weakest first: how often you got it right and what you most often heard it as. Weak spots plays a round of only the worst few (their score is not a best). Reset clears that drill's stats and best scores."],
     ["Listening", "Sing the notes back before you answer. A chord: is it bright or dark (the third), is it tense (a seventh, a tritone)? A degree: which way does the note want to go?"],
     ["Sound", "The app plays its own piano, which does not follow the handheld's volume: use Sound on the menu and the phone's buttons."]
   ] : [
@@ -67,6 +80,7 @@
     ["和弦", "三和弦、六和弦和七和弦从根音密集排列。爵士和弦按钢琴手的弹法：根音在低音，其他音在高一个八度以上。分解：一个一个音弹出来。"],
     ["音程", "上行先弹低音，下行先弹高音，同时两个音一起弹。混合每题随机上行或下行。三全音写作增四度（A4）或减五度（d5）都是同一个声音。"],
     ["级数", "1 是调的主音。b3、b6、b7 是小调里的音；十二个半音那一级还有 b2、#4。只听音：不弹和弦，只把那个音再弹一遍。"],
+    ["统计", "在一种练法的页面上点「统计」：这一级的每个和弦、音程或级数，最弱的排在前面，写着答对几次、最常听成什么。「练最弱的」一轮只考最弱的几个（这一轮不算最好成绩）。「重置」清空这种练法的统计和最好成绩。"],
     ["怎么听", "答之前先把音唱出来。和弦：亮还是暗（三音），紧不紧（七音、三全音）？级数：这个音想往哪边走？"],
     ["声音", "这个 app 用自己的钢琴音色，不跟随掌机的音量：用菜单上的「声音」和手机的音量键调。"]
   ];
@@ -84,7 +98,7 @@
   var rnd = Math.random;
 
   /* ---------------- the save ---------------- */
-  var save = { v: 1, lv: {}, dir: "up", vol: 1, best: {}, last: null };
+  var save = { v: 1, lv: {}, dir: "up", vol: 1, best: {}, last: null, stats: {} };
   var saveTimer = 0;
   function store() { clearTimeout(saveTimer); saveTimer = setTimeout(function () { PAD.save("ear", save); }, 200); }
   function adopt(s) {
@@ -100,7 +114,22 @@
       if (typeof b === "number" && b >= 0 && b <= ROUND) save.best[k] = Math.floor(b);
     }
     if (DRILLS.indexOf(s.last) >= 0) save.last = s.last;
+    /* stats (0.2.0): per drill, per item key, [asked, right, {the wrong answer: how often}]; anything else is dropped */
+    if (s.stats && typeof s.stats === "object") DRILLS.forEach(function (d) {
+      var src = s.stats[d];
+      if (!src || typeof src !== "object") return;
+      var out = {};
+      for (var k in src) {
+        var r = src[k];
+        if (!Array.isArray(r) || typeof r[0] !== "number" || typeof r[1] !== "number" || r[0] < 1 || r[1] < 0 || r[1] > r[0]) continue;
+        var as = {};
+        if (r[2] && typeof r[2] === "object") for (var w in r[2]) if (typeof r[2][w] === "number" && r[2][w] > 0) as[w] = Math.floor(r[2][w]);
+        out[k] = [Math.floor(r[0]), Math.floor(r[1]), as];
+      }
+      save.stats[d] = out;
+    });
   }
+  function statsOf(d) { return save.stats[d] || {}; }
   function lvOf(d) { return save.lv[d] || 0; }
   function isIv(d) { return d === "ivHear" || d === "ivSee"; }
   function bestKey(d, lv, dir) { return d + ":" + lv + (isIv(d) ? ":" + dir : ""); }
@@ -228,9 +257,77 @@
       });
       main.appendChild(seg);
     }
+    var sb = button(T.stats, "", function () { sfx("tap"); toStats(); });
+    sb.id = "stats";
+    ft.appendChild(sb);
     var go = button(T.start, "primary", function () { startRound(); });
     go.id = "go";
     ft.appendChild(go);
+    syncKeys();
+  }
+
+  /* ---------------- stats (0.2.0) ---------------- */
+  /* a stats key as [big, small] for a row: the item's own label, with the direction or the mode after it */
+  function keyLabel(d, k) {
+    var p = k.split("|"), id = p[0];
+    if (d === "chordHear" || d === "chordSee") { var c = Theory.qual(id); return [c.btn, EN ? c.en : c.zh]; }
+    if (d === "degree") return [id, ""];
+    var v = Theory.iv(id);
+    return [id + " " + (p[1] === "down" ? "\u2193" : p[1] === "together" ? "=" : "\u2191"), EN ? v.en : v.zh];
+  }
+  function wrongLabel(d, id) { return d === "chordHear" || d === "chordSee" ? Theory.qual(id).btn : id; }
+  /* one item's sound, on a fresh root, for a tap on its stats row */
+  function sample(d, k) {
+    var q = Theory.question(d, lvOf(d), rnd, null, save.dir, [k]);
+    sound(q, q.answer, d === "degree" ? "first" : "block");
+  }
+  /* reset: this drill's stats and best scores at every level and direction; the other drills keep theirs */
+  function askReset() {
+    confirmPanel(fill(T.resetQ, { drill: T.drills[drill][0] }), T.cancel, T.clear, function () {
+      delete save.stats[drill];
+      for (var k in save.best) if (k.split(":")[0] === drill) delete save.best[k];
+      store(); toStats(); note(T.cleared);
+    });
+  }
+  function toStats() {
+    Voice.stop();
+    screen = "stats"; R = null;
+    clear();
+    var lv = lvOf(drill), st = statsOf(drill), keys = Theory.statKeys(drill, lv, save.dir);
+    hd.appendChild(el("b", "ttl1", T.drills[drill][0] + " · " + fill(T.statsOf, { lv: lvName(drill, lv) })));
+    var sc = function (k) { var r = st[k]; return r ? (r[1] + 1) / (r[0] + 2) : 2; };
+    keys.sort(function (a, b) { return sc(a) - sc(b) || keys.indexOf(a) - keys.indexOf(b); });
+    noteEl = el("p", "snote", T.statsNote);
+    main.appendChild(noteEl);
+    keys.forEach(function (k) {
+      var r = st[k], l = keyLabel(drill, k);
+      var b = button("", "srow", function () { sample(drill, k); });
+      b.setAttribute("data-key", k);
+      var top = el("span", "stop");
+      top.appendChild(el("b", "", l[0]));
+      if (l[1]) top.appendChild(el("span", "sname", l[1]));
+      top.appendChild(el("i", "", r ? fill(T.statLine, { ok: r[1], n: r[0], p: Math.round(100 * r[1] / r[0]) }) : T.notYet));
+      b.appendChild(top);
+      var bar = el("span", "bar"), fillEl = el("span", "fill");
+      fillEl.style.width = (r ? Math.round(100 * r[1] / r[0]) : 0) + "%";
+      bar.appendChild(fillEl);
+      b.appendChild(bar);
+      var worst = null;
+      if (r) for (var w in r[2]) if (!worst || r[2][w] > r[2][worst]) worst = w;
+      if (worst) b.appendChild(el("span", "smiss", fill(T.heardMost, { b: wrongLabel(drill, worst), c: r[2][worst] })));
+      main.appendChild(b);
+    });
+    var rs = button(T.reset, "", function () { sfx("tap"); askReset(); });
+    rs.id = "reset";
+    ft.appendChild(rs);
+    var weak = Theory.weakest(keys, st);
+    var wb = button(T.weak, "primary", function () {
+      if (!weak.length) { sfx("err"); note(T.needMore); return; }
+      startRound(weak);
+    });
+    wb.id = "weak";
+    if (!weak.length) wb.classList.add("off");
+    ft.appendChild(wb);
     syncKeys();
   }
   function preview(d, L) {
@@ -239,28 +336,30 @@
   }
 
   /* ---------------- a round ---------------- */
-  function startRound() {
+  /* weak: stats keys to ask instead of the whole level (a weak-spots round); its score is not a best */
+  function startRound(weak) {
     save.last = drill; store();
     R = { i: 0, ok: 0, streak: 0, longest: 0, misses: {}, q: null, answered: false, sel: null, done: false,
-      lv: lvOf(drill), dir: save.dir, prev: null };
+      lv: lvOf(drill), dir: save.dir, prev: null, weak: weak && weak.length ? weak.slice() : null };
     nextQ();
   }
   function nextQ() {
-    R.q = Theory.question(drill, R.lv, rnd, R.prev, R.dir);
-    R.prev = R.q.answer;
+    R.q = Theory.question(drill, R.lv, rnd, R.prev, R.dir, R.weak);
+    R.prev = R.weak ? R.q.key : R.q.answer;
     R.answered = false; R.sel = null;
     screen = "quiz";
     drawQuiz();
     if (drill === "chordHear" || drill === "ivHear" || drill === "degree") sound(R.q, R.q.answer, "first");
     syncKeys();
   }
+  function roundName() { return R.weak ? fill(T.weakLv, { lv: lvName(drill, R.lv) }) : lvName(drill, R.lv); }
   function seeMode() { return drill === "chordSee" || drill === "ivSee"; }
 
   function drawQuiz() {
     var q = R.q;
     clear();
     var h = el("div", "qh");
-    h.appendChild(el("b", "", T.drills[drill][0] + " · " + lvName(drill, R.lv)));
+    h.appendChild(el("b", "", T.drills[drill][0] + " · " + roundName()));
     cntEl = el("span", "cnt", t("count", { i: R.i + 1, n: ROUND }) + "  " + t("streak", { s: R.streak }));
     h.appendChild(cntEl);
     hd.appendChild(h);
@@ -347,6 +446,9 @@
   function answer(id) {
     var q = R.q, ok = id === q.answer;
     R.answered = true; R.picked = id;
+    var st = save.stats[drill] || (save.stats[drill] = {}), row = st[q.key] || (st[q.key] = [0, 0, {}]);
+    row[0]++;
+    if (ok) row[1]++; else row[2][id] = (row[2][id] || 0) + 1;
     if (ok) { R.ok++; R.streak++; if (R.streak > R.longest) R.longest = R.streak; }
     else {
       R.streak = 0;
@@ -364,12 +466,12 @@
 
   function finish() {
     R.done = true;
-    var k = bestKey(drill, R.lv, R.dir), was = save.best[k], fresh = was === undefined || R.ok > was;
+    var k = bestKey(drill, R.lv, R.dir), was = save.best[k], fresh = !R.weak && (was === undefined || R.ok > was);
     if (fresh) save.best[k] = R.ok;
     store();
     screen = "result";
     clear();
-    hd.appendChild(el("b", "ttl1", T.drills[drill][0] + " · " + lvName(drill, R.lv)));
+    hd.appendChild(el("b", "ttl1", T.drills[drill][0] + " · " + roundName()));
     var box = el("div", "result");
     box.appendChild(el("div", "score", t("score", { s: R.ok, n: ROUND })));
     box.appendChild(el("div", "", t("longest", { s: R.longest }) + (fresh && R.ok > 0 ? " · " + T.newBest : "")));
@@ -382,14 +484,15 @@
         box.appendChild(el("div", "miss", t("heardAs", { a: A, b: B }) + (R.misses[m] > 1 ? " x" + R.misses[m] : "")));
       });
     }
-    var line = fill(T.share, { app: T.app, drill: T.drills[drill][0], lv: lvName(drill, R.lv) + (isIv(drill) ? " " + T.dirs[R.dir] : ""),
+    var line = fill(T.share, { app: T.app, drill: T.drills[drill][0], lv: roundName() + (isIv(drill) && !R.weak ? " " + T.dirs[R.dir] : ""),
       s: R.ok, n: ROUND, k: R.longest });
     var sh = el("div", "share", line);
     sh.id = "share";
     box.appendChild(sh);
     main.appendChild(box);
     ft.appendChild(button(T.menu, "", function () { sfx("tap"); toMenu(); }));
-    var ag = button(T.again2, "primary", function () { startRound(); });
+    var again = R.weak ? Theory.weakest(Theory.statKeys(drill, R.lv, R.dir), statsOf(drill)) : null;
+    var ag = button(T.again2, "primary", function () { startRound(again); });
     ag.id = "go";
     ft.appendChild(ag);
     sfx(R.ok >= 8 ? "win" : "coin");
@@ -397,24 +500,28 @@
   }
 
   /* ---------------- the pause panel and help ---------------- */
-  function openPause() {
+  /* a small panel with two choices, the safe one first and selected (UI.md 8): ending a round, clearing the stats */
+  function confirmPanel(text, safe, risky, onRisky) {
     pauseOpen = true;
     Voice.stop();
     var p = $("pause");
     p.innerHTML = "";
     var card = el("div", "card");
-    card.appendChild(el("p", "", T.quitQ));
+    card.appendChild(el("p", "", text));
     var row = el("div", "row");
-    var keep = button(T.keep, "primary", function () { sfx("tap"); closePause(); });
+    var keep = button(safe, "primary", function () { sfx("tap"); closePause(); });
     keep.id = "keep";
     row.appendChild(keep);
-    var q = button(T.quit, "", function () { sfx("tap"); closePause(); toMenu(); });
+    var q = button(risky, "", function () { sfx("tap"); closePause(); onRisky(); });
     q.id = "quit";
     row.appendChild(q);
     card.appendChild(row);
     p.appendChild(card);
     p.classList.add("open");
+    pendingRisky = onRisky;
   }
+  var pendingRisky = null;
+  function openPause() { confirmPanel(T.quitQ, T.keep, T.quit, toMenu); }
   function closePause() { pauseOpen = false; $("pause").classList.remove("open"); }
   function openHelp() {
     helpOpen = true;
@@ -439,7 +546,7 @@
   PAD.on("press", function (k) {
     if (k === "b") { if (screen === "menu" && !helpOpen) return; onBack(); return; }
     if (k !== "a" || helpOpen || pauseOpen) return;
-    if (screen === "setup") { startRound(); return; }
+    if (screen === "setup" || screen === "stats") { if (screen === "setup") startRound(); return; }
     if (screen === "result") { startRound(); return; }
     if (screen !== "quiz") return;
     if (R.answered || (seeMode() && R.sel)) { onGo(); return; }
@@ -452,7 +559,9 @@
   window.__ear = { round: function () { return R; }, screen: function () { return screen; }, save: function () { return save; },
     open: function (d) { toSetup(d); }, level: function (i) { save.lv[drill] = i; toSetup(drill); }, dir: function (k) { save.dir = k; toSetup(drill); },
     start: function () { startRound(); }, tap: function (id) { tapAnswer(id); }, go: function () { onGo(); }, back: onBack,
-    pauseOpen: function () { return pauseOpen; }, quit: function () { closePause(); toMenu(); }, note: function () { return noteEl && noteEl.textContent; } };
+    pauseOpen: function () { return pauseOpen; }, quit: function () { var f = pendingRisky; closePause(); if (f) f(); },
+    stats: function () { toStats(); }, weak: function () { var k = Theory.weakest(Theory.statKeys(drill, lvOf(drill), save.dir), statsOf(drill)); if (k.length) startRound(k); return k; },
+    askReset: function () { askReset(); }, note: function () { return noteEl && noteEl.textContent; } };
   function begin(s) { adopt(s); Voice.setLevel(save.vol); toMenu(); }
   PAD.load("ear").then(begin, function () { begin(null); });
 })();
