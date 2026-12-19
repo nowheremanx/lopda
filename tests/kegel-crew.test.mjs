@@ -196,6 +196,14 @@ test("three classes win a floor, the crew and the day count are saved, and the n
     assert.equal(s.days.today, 3);
     assert.equal(s.days.total, 3);
     assert.equal(s.runs.standup, 3);
+    /* "下一节" makes the next class while this screen still fades out: it keeps showing the class just finished, never
+       the new one's empty line ("null", the owner saw it flash) */
+    const texts = [], text = game.g.text;
+    game.g.text = function (t, ...rest) { texts.push(String(t)); return text.call(this, t, ...rest); };
+    app.ctx.get("newPlay")(0);
+    await run(3);
+    game.g.text = text;
+    assert.ok(texts.length > 0 && !texts.some((t) => /null|undefined/.test(t)), texts.join(" | "));
   } finally {
     app.ctx.get("titleUnmount")();
   }
