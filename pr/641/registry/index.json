@@ -1612,8 +1612,8 @@
         }
       ],
       "path": "apps/kegel-crew/index.html",
-      "sha256": "daacecc78256a421ecd66a6df57fa65b921c1a3d1a3c1205e3c0020d653e4056",
-      "bytes": 147793
+      "sha256": "85ed05b1f2f9d2edcc7bf218d6d97ab0e86a496869f6ebf877e985f897497695",
+      "bytes": 147878
     },
     {
       "spec": "lopda/1",

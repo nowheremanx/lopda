@@ -543,8 +543,14 @@ game.scene("pause", {
 });
 
 /* ---------------- done ---------------- */
+/* the finished class, kept apart from P: "下一节" starts a new P while this screen is still fading out, and drawing that
+   one here flashed its empty line as "null" (the owner, 2026-12-19) */
+var R = null;
 game.scene("results", {
-  enter: function () { leave(toSelect); },
+  enter: function () {
+    leave(toSelect);
+    R = { i: P.i, line: P.line, won: P.won, tower: P.tower, where: P.floor.where, n: P.floor.n, to: P.to };
+  },
   update: function () {
     var again = game.pressed("a") || game.pressed("start"), back = game.pressed("b");
     if (worldTap()) {
@@ -552,20 +558,20 @@ game.scene("results", {
       if (inBox(p, 12, 172, 66, 20)) again = true;
       else if (inBox(p, 82, 172, 66, 20)) back = true;
     }
-    if (again) { game.sfx("tap"); newPlay(P.i); game.go("play"); return; }
+    if (again) { game.sfx("tap"); newPlay(R.i); game.go("play"); return; }
     if (back) { game.sfx("tap"); toSelect(); }
   },
   draw: function (g) {
     var d = SAVE.days, sq = 0.5 + 0.5 * Math.sin(game.time * 3), next = here();
     g.clear(3);
-    ticker(g, P.floor.where, null, L("团员 ", "crew ") + SAVE.members);
-    ART.office(g, OFF_Y, { t: game.time, sq: sq, crew: P.to, crewSq: sq, pops: [0, 0, 0, 0, 0], clock: 1, seed: P.floor.n });
+    ticker(g, R.where, null, L("团员 ", "crew ") + SAVE.members);
+    ART.office(g, OFF_Y, { t: game.time, sq: sq, crew: R.to, crewSq: sq, pops: [0, 0, 0, 0, 0], clock: 1, seed: R.n });
     g.window(6, 24, W - 12, 176);
-    bigText(g, P.won ? L("入团！", "JOINED!") : L("下课", "CLASS OVER"), W / 2, 30, P.won || game.lang === "zh" ? 3 : 2, 0);
-    g.text(P.line, 14, 72, { align: "center", color: 0, width: W - 28 });
+    bigText(g, R.won ? L("入团！", "JOINED!") : L("下课", "CLASS OVER"), W / 2, 30, R.won || game.lang === "zh" ? 3 : 2, 0);
+    g.text(R.line, 14, 72, { align: "center", color: 0, width: W - 28 });
     g.text(L("今天第 " + d.today + " 节 · 连续 " + d.streak + " 天", "Today " + d.today + " · " + d.streak + "-day streak"),
       W / 2, 116, { align: "center", color: 0 });
-    g.text(P.tower ? L("整栋楼都入团了！下一栋。", "The whole tower is in! Next tower.") : L("下一节：", "Next: ") + next.label,
+    g.text(R.tower ? L("整栋楼都入团了！下一栋。", "The whole tower is in! Next tower.") : L("下一节：", "Next: ") + next.label,
       14, 132, { align: "center", color: 1, width: W - 28 });
     button(g, 12, 172, 66, L("下一节", "Next"), true);
     button(g, 82, 172, 66, L("换一首", "Tracks"), false);
