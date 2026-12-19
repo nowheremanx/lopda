@@ -13,18 +13,18 @@
    rest at least as long as each hold. */
 var SONGS = [
   {
-    /* A minor, i-VI-III-VII: feel-good morning house. Piano chords on the off-beats, the hook on an electric piano, a
-       round bass that bounces 3-3-2. The verse climbs (C-E-A, falls back, then the same shape a third up to C), steps
+    /* A minor, i-VI-III-VII: feel-good morning house. Piano chords on the off-beats, the hook on an electric piano in the
+       middle with a quiet square over it (the owner: "旋律怎么那么小声"), a round bass that bounces 3-3-2. The verse climbs (C-E-A, falls back, then the same shape a third up to C), steps
        up into the chorus, and the chorus sits high: E-D-E, landing on C, then on G at the top, and walks home. */
     id: "standup", zh: "早会前", en: "Before Standup", bpm: 120,
-    key: 45, scale: "minor", leadIns: "ep", bassIns: "bass2", voices: [48, 64],
+    key: 45, scale: "minor", leadIns: ["epl*1.6", "lead2*0.45"], bassIns: "bass2", voices: [48, 64],
     echo: { beats: 0.75, fb: 0.3, wet: 0.2 }, room: 0.3,
     sections: [
       { bars: 2, chords: ["Am", "F"], drums: "build",
         comp: { ins: "piano", hits: ["..x...x...x...x."], vel: 0.8 },
         chart: "r4 | q - q -" },
       { bars: 8, chords: ["Am", "F", "C", "G"], drums: "dance", bass: "bounce",
-        comp: { ins: "piano", hits: ["..x...x...x...x."] }, leadVel: 1.2,
+        comp: { ins: "piano", hits: ["..x...x...x...x."], vel: 0.75 }, leadVel: 1.2,
         lead: ["3--5--a-a-------", "a--6--5-6-------", "5--7--c-c-------", "d--c--b-b-------",
           "3--5--a-a---c-b-", "a--6--5-6-------", "5--7--c-c---e-d-", "b---c---d-------"],
         chart: "[q - q - | q - q -]2 | [h4 | r4]2" },
@@ -43,75 +43,56 @@ var SONGS = [
     ]
   },
   {
-    /* The reference track (the owner, 2026-12-19: make Track 2 genuinely good first). Disco in G major at 124: an octave
-       bass that walks into every chord, an electric piano on a 3-3-2 stroke, a muted guitar chop on the off-beats,
-       strings for the chorus, a clean lead. The verse climbs (A-A-B-D, back down, the same shape a third up) and
-       steps up to G before the chorus, with a bell answering in the gaps; the chorus hook is a little turn, E-D-E, that leaps up to G and falls back, sung four times on four chords and
-       resolved on the last. The middle section strips down to strings and the hook on the piano, then the groove
-       comes back and the last chorus gets a counter-line. */
+    /* Modern dance music, future house (the owner, 2026-12-19, of the disco draft: "悠闲小调…五声音阶的感觉？我要的是
+       现代电音舞曲"). G harmonic minor, so the melody leans on the half steps the pentatonic scale leaves out: D-Eb-D,
+       A-Bb, F#-G. A bass that bounces between root and octave, a sidechained pad, a supersaw pluck for the drop.
+       The verse climbs G-Bb-D, then the same shape a fourth up, and falls F#-Eb-D; it steps up D-F#-G-A into the drop,
+       which starts on the high Bb, reaches the high D in its third bar and lands back on A. */
     id: "cubicle", zh: "工位迪斯科", en: "Cubicle Disco", bpm: 124,
-    key: 55, scale: "major", leadIns: "lead2", bassIns: "bass2", voices: [50, 69],
-    echo: { beats: 0.5, fb: 0.2, wet: 0.16 }, room: 0.35, risers: false,
+    key: 55, scale: "harmonic", leadIns: "splk", voices: [52, 70],
+    echo: { beats: 0.75, fb: 0.32, wet: 0.22 }, room: 0.35,
     sections: [
-      { bars: 2, chords: ["Am7", "D7"], drums: "discoIntro",
-        bassLine: ["2-b-2-b-2-b-2-b4", "E-5-E-5-E-5-E-5G"],
-        comp: { ins: "chop", hits: ["................", "..x...x...x...x."] },
+      { bars: 2, chords: ["Gm", "Eb"], drums: "build", keys: "pump",
         chart: "r4 | q - q -" },
-      { bars: 8, chords: ["Am7", "D7", "Gmaj7", "Em7"], chart: "[q - q -]4 | [h4 | r4]2",
+      { bars: 8, chords: ["Gm", "Eb", "Cm", "D"], chart: "[q - q -]4 | [h4 | r4]2",
         parts: [
-          { bars: 4, drums: "disco",
-            bassLine: ["2-b-2-b-2-b-2-b4", "E-5-E-5-E-5-E-5G", "1-a-1-a-1-a-1-aG", "F-6-F-6-F-6-1-7-"],
-            comp: { ins: "ep", hits: ["x-----x-----x---"] },
-            lead: ["..2.2.3.5---3---", "4---3-2---------", "..3.3.5.7---5---", "6---5-3---------"] },
-          { bars: 4, drums: "disco",
-            bassLine: ["2-b-2-b-2-b-2-b4", "E-5-E-5-E-5-E-5G", "1-a-1-a-1-a-1-aG", "F-6-F-6-F-6-1-7-"],
-            comp: { ins: "ep", hits: ["x-----x-----x---"] },
-            lead: ["..2.2.3.5---3---", "4---3-2---------", "..3.3.5.7---a---", "6---7-a-----a-7-"],
-            answer: ["................", "..........c-b-a-", "................", "................"] }
+          { bars: 4, drums: "dance", bass: "house", keys: "pump",
+            lead: ["1--1-3-5--------", "6--5-3-5--------", "4--4-6-a--------", "a---7---6---5---"] },
+          { bars: 4, drums: "dance", bass: "house", keys: "pump", leadIns: ["splk", "saw7*0.3"],
+            lead: ["1--1-3-5--------", "6--5-3-5--------", "4--4-6-a--------", "5---7---a---b---"] }
         ] },
-      { bars: 8, chords: ["Cmaj7", "D7", "Bm7", "Em7", "Am7", "D7", "G", "G"], chart: "h6 r6 h6 r6 [q -]4",
+      { bars: 8, chords: ["Gm", "Eb", "Cm", "D"], drums: "drive", bass: "house", keys: "pump", fill: true,
+        comp: { ins: "splk", hits: ["..x...x...x...x."], vel: 0.55 }, leadIns: ["splk*1.2", "saw7*0.7"],
+        lead: ["c--c--b---a-b---", "c--c--d---c-a---", "e--e--d---c-d---", "b-------e---d---",
+          "c--c--b---a-b---", "c--c--d---c-a---", "e--e--d---c-d---", "b-----a-b-------"],
+        chart: "h6 r6 h6 r6 [q -]4" },
+      { bars: 8, chords: ["Gm", "Eb", "Cm", "D"], chart: "[q q - -]4 | h4 r4 h4 r4",
         parts: [
-          { bars: 8, drums: "disco", fill: true, pad: "strings",
-            comp: { ins: "chop", hits: ["..x...x...x...x."] },
-            bassLine: ["D-4-D-4-D-4-D-4-", "E-5-E-5-E-5-E-5-", "3-c-3-c-3-c-3-c-", "F-6-F-6-F-6-1-7-",
-              "2-b-2-b-2-b-2-b-", "E-5-E-5-E-5-4-3-", "1-a-1-a-1-a-1-a-", "1-a-1-a-7-6-5-4-"],
-            lead: ["6.5.6---a-6-5-3-", "5-----4-5-6-----", "6.5.6---b-a-6-5-", "3-----5-6-------",
-              "6.5.6---a-6-5-3-", "4---3-4-5-6-7---", "a-------7-a-b-a-", "a-------........"] }
+          { bars: 4, drums: "breakd", bass: "half", pad: "strings", padVel: 1.2, leadIns: "saw7*0.8",
+            lead: ["c-------b---a---", "c-------d-------", "e-------d---c---", "b---------------"] },
+          { bars: 4, drums: "build", bass: "house", keys: "pump", fill: true,
+            lead: ["1--1-3-5--------", "6--5-3-5--------", "4--4-6-a--------", "5---7---a---b---"] }
         ] },
-      { bars: 8, chords: ["Cmaj7", "D7", "Bm7", "Em7"], chart: "[q q - -]4 | h4 r4 h4 r4",
-        parts: [
-          { bars: 4, drums: "discoLite", pad: "strings", padVel: 1.2,
-            bassLine: ["D---------------", "E---------------", "3---------------", "F---------------"],
-            leadIns: "ep", leadVel: 1.3,
-            lead: ["6.5.6---a-6-5-3-", "5-----4-5-6-----", "6.5.6---b-a-6-5-", "3-----5-6-------"] },
-          { bars: 4, chords: ["Am7", "D7", "Gmaj7", "Em7"], drums: "discoIntro", fill: true,
-            bassLine: ["2-b-2-b-2-b-2-b4", "E-5-E-5-E-5-E-5G", "1-a-1-a-1-a-1-aG", "F-6-F-6-F-6-1-7-"],
-            comp: { ins: "ep", hits: ["x-----x-----x---"] },
-            lead: ["..2.2.3.5---3---", "4---3-2---------", "..3.3.5.7---a---", "6---7-a-----a-7-"] }
-        ] },
-      { bars: 8, chords: ["Cmaj7", "D7", "Bm7", "Em7", "Am7", "D7", "G", "G"], chart: "h6 r6 h6 r6 [q -]4",
-        parts: [
-          { bars: 8, drums: "disco", pad: "strings",
-            comp: { ins: "chop", hits: ["..x...x...x...x."] },
-            bassLine: ["D-4-D-4-D-4-D-4-", "E-5-E-5-E-5-E-5-", "3-c-3-c-3-c-3-c-", "F-6-F-6-F-6-1-7-",
-              "2-b-2-b-2-b-2-b-", "E-5-E-5-E-5-4-3-", "1-a-1-a-1-a-1-a-", "1-a-1-a-7-6-5-4-"],
-            lead: ["6.5.6---a-6-5-3-", "5-----4-5-6-----", "6.5.6---b-a-6-5-", "3-----5-6-------",
-              "6.5.6---a-6-5-3-", "4---3-4-5-6-7---", "a-------7-a-b-a-", "a-------........"],
-            answer: ["................", "............d-c-", "................", "..........b-c-d-",
-              "................", "................", "................", "........b-a-7-6-"] }
-        ] },
-      { bars: 2, chords: ["Cmaj7", "Gmaj7"], drums: "discoIntro", pad: "strings",
-        bassLine: ["D-4-D-4-D-4-D-4-", "1---------------"],
-        lead: ["6.5.6---a-------", "................"],
+      { bars: 8, chords: ["Gm", "Eb", "Cm", "D"], drums: "drive", bass: "house", keys: "pump",
+        comp: { ins: "splk", hits: ["..x...x...x...x."], vel: 0.55 }, leadIns: ["splk*1.2", "saw7*0.7"],
+        lead: ["c--c--b---a-b---", "c--c--d---c-a---", "e--e--d---c-d---", "b-------e---d---",
+          "c--c--b---a-b---", "c--c--d---c-a---", "e--e--d---c-d---", "b-----a-b-------"],
+        answer: ["................", "................", "................", "................",
+          "................", "................", "................", "........e-d-c-b-"],
+        chart: "h6 r6 h6 r6 [q -]4" },
+      { bars: 2, chords: ["Eb", "Gm"], drums: "build", pad: "strings",
+        lead: ["c-------b---a---", "a---------------"], leadIns: "saw7*0.7",
         chart: "r8" }
     ]
   },
   {
     /* D minor, i-VI-III-VII: progressive house. Plucked sixteenths underneath, a bass that rolls between the kicks, and
        a lead of long notes, each answered by three short ones that climb. The build-up takes the same shape higher and
-       walks up D-E-F-G into the chorus, which starts on the top A, reaches the high C and comes back down. */
+       walks up D-E-F-G into the chorus, which starts on the top A, reaches the high C and comes back down. The chorus is the big hall (the owner: "音色可以更加
+       磅礴一点"): brass carries the tune with the strings an octave under it, brass chords on the half bars, a timpani
+       on every one. */
     id: "report", zh: "周报", en: "Weekly Report", bpm: 126,
-    key: 50, scale: "minor", bassIns: "bass2", room: 0.4,
+    key: 50, scale: "minor", bassIns: "bass2", room: 0.55, voices: [50, 69],
     sections: [
       { bars: 4, chords: ["Dm", "Bb", "F", "C"], drums: "build", keys: "arp",
         chart: "r4 [q -]2 [q q - -]2" },
@@ -123,7 +104,8 @@ var SONGS = [
         lead: ["a-------7-a-b---", "c-------b-c-d---", "c-------a-c-e---", "e-------d-c-b---",
           "a-------7-a-b---", "c-------b-c-d---", "d-------c-d-e---", "a---b---c---d---"],
         chart: "h6 r6 h6 r6 [q q - -]2" },
-      { bars: 8, chords: ["Dm", "Bb", "F", "C"], drums: "drive", bass: "rolling", keys: "pump", pad: "strings",
+      { bars: 8, chords: ["Dm", "Bb", "F", "C"], drums: "epic", bass: "rolling", pad: "strings", padVel: 1.4,
+        comp: { ins: "brass", hits: ["x-------x-------"], vel: 0.8 }, leadIns: ["brass*1.3", "lead*0.5", "strings@-12*1.6"],
         lead: ["e-------d---c---", "d-------c---a---", "c-------d---e---", "g-----e-d-------",
           "e-------d---c---", "d-------c---a---", "c-------d---e---", "e-----d-b-------"],
         chart: "[q q q -]4 | h4 r4 h4 r4" },
@@ -133,7 +115,8 @@ var SONGS = [
         lead: ["5-------3-4-5---", "6-------5-6-a---", "7-------5-7-a---", "b---a---7-------",
           "5-------3-4-5---", "6-------5-6-a---", "7-------5-7-b---", "a---b---c---d---"],
         chart: "h6 r6 h6 r6 [q - q q]2" },
-      { bars: 8, chords: ["Dm", "Bb", "F", "C"], drums: "drive", bass: "rolling", keys: "pump", pad: "strings",
+      { bars: 8, chords: ["Dm", "Bb", "F", "C"], drums: "epic", bass: "rolling", pad: "strings", padVel: 1.4,
+        comp: { ins: "brass", hits: ["x-------x-------"], vel: 0.8 }, leadIns: ["brass*1.3", "lead*0.5", "strings@-12*1.6"],
         lead: ["e-------d---c---", "d-------c---a---", "c-------d---e---", "g-----e-d-------",
           "e-------d---c---", "d-------c---a---", "c-------d---e---", "e-----d-a-------"],
         chart: "[q q - -]2 [q -]4 h4 r4 h4 r4" },
@@ -142,37 +125,46 @@ var SONGS = [
     ]
   },
   {
-    /* E minor: eurodance, the hardest push of the day. Saw stabs, a bass that gallops on the off-beats and a clean
-       lead with short phrases and room between them. The verse hook (B-B-D-E) climbs one step a bar for three bars;
-       the chorus moves to C-D-G-Em, rings out on G and B, peaks on the high D and comes down to E. */
+    /* E major, an anthem for the rush hour (the owner, 2026-12-19, wanted bigger sounds and a bigger tune): strings
+       sawing short chords on every eighth, a bass that gallops, a timpani on the one, a supersaw that carries the chorus
+       with a bell above it. The verse is a chant that climbs one step at a time from G# to B; the chorus starts on the
+       high G#, steps down, climbs back and peaks on the high C#. Original; no tune or riff of any song is borrowed. */
     id: "commute", zh: "通勤地铁", en: "Rush Hour", bpm: 128,
-    key: 52, scale: "minor", leadIns: "lead2", room: 0.25, echo: { beats: 0.75, fb: 0.35, wet: 0.24 },
+    key: 52, scale: "major", leadIns: "piano", voices: [56, 71], room: 0.45, echo: { beats: 0.75, fb: 0.3, wet: 0.2 },
     sections: [
-      { bars: 4, chords: ["Em", "G", "D", "C"], drums: "build", bass: "gallop",
+      { bars: 4, chords: ["C#m", "A", "E", "B"], drums: "build", bass: "gallop",
+        comp: { ins: "stac", hits: ["x.x.x.x.x.x.x.x."], vel: 0.8 },
         chart: "[q -]4 [q q q -]2" },
-      { bars: 8, chords: ["Em", "G", "D", "C"], drums: "drive", bass: "gallop", keys: "stab",
-        lead: ["5-5-7-a---7-----", "7-7-a-b---a-----", "a-a-b-c---b-----", "c---b---a-------",
-          "5-5-7-a---7-----", "7-7-a-b---a-----", "a-a-b-c---b-----", "c---b---c---d---"],
+      { bars: 8, chords: ["C#m", "A", "E", "B"], drums: "drive", bass: "gallop",
+        comp: { ins: "stac", hits: ["x.x.x.x.x.x.x.x."] }, leadIns: ["piano*1.4", "epl*0.8"],
+        lead: ["3-----3-4---3---", "1-----1-2---3---", "3-----3-4---5---", "5-----4-3---2---",
+          "3-----3-4---3---", "1-----1-2---3---", "5-----5-6---7---", "a---7---6---7---"],
         chart: "[q q q -]4 | h4 r4 h4 r4" },
-      { bars: 8, chords: ["C", "D", "G", "Em"], drums: "drive", bass: "gallop", keys: "pump", fill: true,
-        lead: ["c---c---e---d---", "d-------c-b-a---", "c---c---e---d---", "d---c---b---a---",
-          "c---c---e---d---", "d-------c-b-a---", "c---c---e---g---", "e---d---b---a---"],
+      { bars: 8, chords: ["E", "B", "C#m", "A"], drums: "epic", bass: "gallop", pad: "strings", fill: true,
+        comp: { ins: "stac", hits: ["x.x.x.x.x.x.x.x."] }, leadIns: ["saw7", "bell*0.5"],
+        lead: ["c-------b---a---", "b-------a---7---", "a-------7---6---", "6---7---a---b---",
+          "c-------b---a---", "b-------a---b---", "c-------d---e---", "f-------e-------"],
         chart: "h6 r6 h6 r6 [q q q q]2" },
-      { bars: 8, chords: ["Em", "G", "D", "C"], drums: "drive", bass: "gallop", keys: "stab",
-        lead: ["5-5-7-a---7-----", "7-7-a-b---a-----", "a-a-b-c---b-----", "c---b---a-------",
-          "5-5-7-a---7-----", "7-7-a-b---a-----", "a-a-b-c---b-----", "c---b---c---d---"],
+      { bars: 8, chords: ["C#m", "A", "E", "B"], drums: "drive", bass: "gallop",
+        comp: { ins: "stac", hits: ["x.x.x.x.x.x.x.x."] }, leadIns: ["piano*1.4", "epl*0.8"],
+        lead: ["3-----3-4---3---", "1-----1-2---3---", "3-----3-4---5---", "5-----4-3---2---",
+          "3-----3-4---3---", "1-----1-2---3---", "5-----5-6---7---", "a---7---6---7---"],
         chart: "[q - q q]4 h4 r4 h4 r4" },
-      { bars: 8, chords: ["C", "D", "G", "Em"], drums: "drive", bass: "gallop", keys: "pump",
-        lead: ["c---c---e---d---", "d-------c-b-a---", "c---c---e---d---", "d---c---b---a---",
-          "c---c---e---d---", "d-------c-b-a---", "c---c---e---g---", "e---d---b---a---"],
+      { bars: 8, chords: ["E", "B", "C#m", "A"], drums: "epic", bass: "gallop", pad: "strings",
+        comp: { ins: "stac", hits: ["x.x.x.x.x.x.x.x."] }, leadIns: ["saw7", "bell*0.5"],
+        lead: ["c-------b---a---", "b-------a---7---", "a-------7---6---", "6---7---a---b---",
+          "c-------b---a---", "b-------a---b---", "c-------d---e---", "f-------e-------"],
         chart: "h8 r8 [q q q -]4" },
-      { bars: 8, chords: ["C", "D", "Bm", "Em"], drums: "breakd", bass: "half", keys: "arp", fill: true,
+      { bars: 8, chords: ["A", "B", "C#m", "C#m"], drums: "epicHalf", bass: "half", pad: "strings", padVel: 1.3, fill: true,
+        comp: { ins: "stac", hits: ["x...x...x...x..."], vel: 0.7 },
         chart: "h8 r8 h8 r8" },
-      { bars: 8, chords: ["C", "D", "G", "Em"], drums: "drive", bass: "gallop", keys: "pump",
-        lead: ["c---c---e---d---", "d-------c-b-a---", "c---c---e---d---", "d---c---b---a---",
-          "c---c---e---d---", "d-------c-b-a---", "c---c---e---g---", "e---d---b---a---"],
+      { bars: 8, chords: ["E", "B", "C#m", "A"], drums: "epic", bass: "gallop", pad: "strings",
+        comp: { ins: "stac", hits: ["x.x.x.x.x.x.x.x."] }, leadIns: ["saw7", "bell*0.5", "strings@-12*1.2"],
+        lead: ["c-------b---a---", "b-------a---7---", "a-------7---6---", "6---7---a---b---",
+          "c-------b---a---", "b-------a---b---", "c-------d---e---", "f-------e-------"],
         chart: "[q q q q]2 [q -]4 h6 r10" },
-      { bars: 6, chords: ["C", "D", "Em", "Em"], drums: "build", bass: "half", keys: "pad",
+      { bars: 6, chords: ["A", "B", "E", "E"], drums: "build", bass: "half", pad: "strings",
+        comp: { ins: "stac", hits: ["x...x...x...x..."], vel: 0.6 },
         chart: "[q -]4 r8 r8" }
     ]
   },
