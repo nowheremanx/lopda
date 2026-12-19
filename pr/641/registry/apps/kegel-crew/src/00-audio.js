@@ -7,7 +7,7 @@
    Every instrument is synthesized here: sine, triangle and a filtered pulse, noise for the drums. No samples. */
 var AU = (function () {
   "use strict";
-  var ctx = null, master = null, bus = null, noiseBuf = null;
+  var ctx = null, master = null, bus = null, noiseBuf = null, echo = null, echoIn = null;
   var timer = null, events = [], cursor = 0, start = 0, spb = 0.5, swing8 = 0, swing16 = 0, endBeat = 0;
   var LOOK = 0.16;   /* seconds of music scheduled ahead of the clock */
 
@@ -102,12 +102,13 @@ var AU = (function () {
     kick: function (t, m, len, v, out) {
       var g = ctx.createGain(), o = ctx.createOscillator();
       o.type = "sine";
-      o.frequency.setValueAtTime(150, t);
-      o.frequency.exponentialRampToValueAtTime(44, t + 0.11);
-      env(g, t, 0.95 * v, 0.002, 0.26);
-      o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.3);
+      o.frequency.setValueAtTime(170, t);
+      o.frequency.exponentialRampToValueAtTime(52, t + 0.07);
+      o.frequency.exponentialRampToValueAtTime(44, t + 0.3);
+      env(g, t, 1.0 * v, 0.002, 0.32);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.36);
       o.onended = done([o, g]);
-      noiseHit(t, "lowpass", 2400, 0.7, 0.12 * v, 0.012, out);
+      noiseHit(t, "lowpass", 3000, 0.7, 0.14 * v, 0.01, out);
     },
     snare: function (t, m, len, v, out) {
       noiseHit(t, "bandpass", 1900, 0.8, 0.42 * v, 0.15, out);
@@ -124,66 +125,94 @@ var AU = (function () {
     hat: function (t, m, len, v, out) { noiseHit(t, "highpass", 7200, 0.7, 0.16 * v, 0.032, out); },
     open: function (t, m, len, v, out) { noiseHit(t, "highpass", 6800, 0.7, 0.13 * v, 0.14, out); },
     shaker: function (t, m, len, v, out) { noiseHit(t, "bandpass", 5200, 1.1, 0.1 * v, 0.05, out); },
-    /* the bass: a triangle with a quiet, lowpassed pulse on it, so a phone speaker still hears the line */
+    /* the bass: a sawtooth behind a lowpass with a sine under it, short and punchy on the off-beats */
     bass: function (t, m, len, v, out) {
       var g = ctx.createGain(), fl = ctx.createBiquadFilter(), f = hz(m), end = t + len;
-      fl.type = "lowpass"; fl.frequency.value = 700; fl.Q.value = 0.8;
+      fl.type = "lowpass"; fl.Q.value = 4;
+      fl.frequency.setValueAtTime(1500, t); fl.frequency.exponentialRampToValueAtTime(380, t + Math.max(0.06, len * 0.8));
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.5 * v, t + 0.006);
-      g.gain.setValueAtTime(0.42 * v, Math.max(t + 0.01, end - 0.05));
+      g.gain.exponentialRampToValueAtTime(0.32 * v, t + 0.005);
+      g.gain.setValueAtTime(0.28 * v, Math.max(t + 0.01, end - 0.03));
       g.gain.exponentialRampToValueAtTime(0.0001, end + 0.02);
       fl.connect(g); g.connect(out);
-      var a = osc("triangle", f, t, end + 0.05, fl);
-      var pg = ctx.createGain(); pg.gain.value = 0.22; pg.connect(fl);
-      var b = osc("square", f, t, end + 0.05, pg);
-      b.onended = done([a, b, pg, fl, g]);
+      var a = osc("sawtooth", f, t, end + 0.05, fl);
+      var sg = ctx.createGain(); sg.gain.value = 1.2; sg.connect(g);
+      var b = osc("sine", f, t, end + 0.05, sg);
+      a.onended = done([a, b, sg, fl, g]);
     },
-    /* an electric piano: a sine, its octave, and a fast bell partial for the strike */
-    ep: function (t, m, len, v, out) {
-      var g = ctx.createGain(), f = hz(m), d = Math.min(2.2, Math.max(0.25, len));
-      env(g, t, 0.11 * v, 0.004, d);
-      g.connect(out);
-      var a = osc("sine", f, t, t + d + 0.05, g);
-      var g2 = ctx.createGain(); env(g2, t, 0.25, 0.003, d * 0.5); g2.connect(g);
-      var b = osc("sine", f * 2, t, t + d + 0.05, g2);
-      var g3 = ctx.createGain(); env(g3, t, 0.18, 0.001, 0.12); g3.connect(g);
-      var c = osc("sine", f * 7.01, t, t + 0.15, g3);
-      a.onended = done([a, b, c, g, g2, g3]);
-    },
-    /* a slow pad: two triangles a few cents apart behind a lowpass */
-    pad: function (t, m, len, v, out) {
-      var g = ctx.createGain(), fl = ctx.createBiquadFilter(), f = hz(m), end = t + len;
-      fl.type = "lowpass"; fl.frequency.value = 1400;
+    /* the pumping chord: three detuned saws that duck on every kick and swell back, as on a dance floor */
+    pump: function (t, m, len, v, out) {
+      var g = ctx.createGain(), fl = ctx.createBiquadFilter(), f = hz(m), end = t + len, peak = 0.035 * v;
+      fl.type = "lowpass"; fl.frequency.value = 2400;
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.05 * v, t + 0.25);
-      g.gain.setValueAtTime(0.05 * v, Math.max(t + 0.26, end - 0.1));
-      g.gain.exponentialRampToValueAtTime(0.0001, end + 0.35);
+      for (var k = 0; t + k * spb < end - 0.02; k++) {
+        var tb = t + k * spb;
+        g.gain.setValueAtTime(peak * 0.12, tb);
+        g.gain.linearRampToValueAtTime(peak, tb + spb * 0.55);
+      }
+      g.gain.setValueAtTime(peak, end - 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, end + 0.08);
       fl.connect(g); g.connect(out);
-      var a = osc("triangle", f * 1.0035, t, end + 0.4, fl), b = osc("triangle", f * 0.9965, t, end + 0.4, fl);
+      var os = [0.994, 1, 1.006].map(function (d) { return osc("sawtooth", f * d, t, end + 0.1, fl); });
+      os[0].onended = done(os.concat([fl, g]));
+    },
+    /* an off-beat chord stab, bright and short */
+    stab: function (t, m, len, v, out) {
+      var g = ctx.createGain(), fl = ctx.createBiquadFilter(), f = hz(m), d = Math.min(0.22, len);
+      fl.type = "lowpass"; fl.frequency.setValueAtTime(3200, t); fl.frequency.exponentialRampToValueAtTime(900, t + d);
+      env(g, t, 0.05 * v, 0.003, d);
+      fl.connect(g); g.connect(out);
+      var a = osc("sawtooth", f * 0.997, t, t + d + 0.05, fl), b = osc("square", f * 1.003, t, t + d + 0.05, fl);
       a.onended = done([a, b, fl, g]);
     },
-    pluck: function (t, m, len, v, out) {
-      var g = ctx.createGain(), f = hz(m);
-      env(g, t, 0.12 * v, 0.002, 0.22);
-      g.connect(out);
-      var a = osc("triangle", f, t, t + 0.26, g);
-      a.onended = done([a, g]);
+    /* a soft pad for the breaks and the cool-down */
+    pad: function (t, m, len, v, out) {
+      var g = ctx.createGain(), fl = ctx.createBiquadFilter(), f = hz(m), end = t + len;
+      fl.type = "lowpass"; fl.frequency.value = 1600;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.045 * v, t + 0.3);
+      g.gain.setValueAtTime(0.045 * v, Math.max(t + 0.31, end - 0.1));
+      g.gain.exponentialRampToValueAtTime(0.0001, end + 0.4);
+      fl.connect(g); g.connect(out);
+      var a = osc("sawtooth", f * 1.004, t, end + 0.45, fl), b = osc("triangle", f * 0.996, t, end + 0.45, fl);
+      a.onended = done([a, b, fl, g]);
     },
-    /* the lead: a soft pulse behind a lowpass, with a slow vibrato on held notes */
+    crash: function (t, m, len, v, out) { noiseHit(t, "highpass", 4500, 0.5, 0.16 * v, 1.3, out); },
+    riser: function (t, m, len, v, out) {
+      var s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(), d = Math.min(len, 4);
+      s.buffer = noise(); s.loop = true;
+      fl.type = "bandpass"; fl.Q.value = 2; fl.frequency.setValueAtTime(500, t); fl.frequency.exponentialRampToValueAtTime(6000, t + d);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12 * v, t + d); g.gain.linearRampToValueAtTime(0, t + d + 0.02);
+      s.connect(fl); fl.connect(g); g.connect(out); s.start(t); s.stop(t + d + 0.05);
+      s.onended = done([s, fl, g]);
+    },
+    pluck: function (t, m, len, v, out) {
+      var g = ctx.createGain(), fl = ctx.createBiquadFilter(), f = hz(m);
+      fl.type = "lowpass"; fl.frequency.setValueAtTime(4000, t); fl.frequency.exponentialRampToValueAtTime(800, t + 0.15);
+      env(g, t, 0.07 * v, 0.002, 0.18);
+      fl.connect(g); g.connect(out);
+      if (echoIn) g.connect(echoIn);
+      var a = osc("square", f, t, t + 0.22, fl);
+      a.onended = done([a, fl, g]);
+    },
+    /* the lead: three detuned saws and a square an octave down, a little vibrato on long notes, and a send to the echo */
     lead: function (t, m, len, v, out) {
       var g = ctx.createGain(), fl = ctx.createBiquadFilter(), f = hz(m), end = t + len;
-      fl.type = "lowpass"; fl.frequency.value = 2300; fl.Q.value = 0.5;
+      fl.type = "lowpass"; fl.frequency.value = 3800; fl.Q.value = 1;
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.085 * v, t + 0.012);
-      g.gain.setValueAtTime(0.07 * v, Math.max(t + 0.02, end - 0.04));
+      g.gain.exponentialRampToValueAtTime(0.05 * v, t + 0.008);
+      g.gain.setValueAtTime(0.042 * v, Math.max(t + 0.02, end - 0.03));
       g.gain.exponentialRampToValueAtTime(0.0001, end + 0.06);
       fl.connect(g); g.connect(out);
-      var a = osc("square", f, t, end + 0.1, fl);
-      var lfo = ctx.createOscillator(), lg = ctx.createGain();
-      lfo.frequency.value = 5.5; lg.gain.setValueAtTime(0, t);
-      if (len > 0.3) lg.gain.linearRampToValueAtTime(9, t + 0.3);
-      lfo.connect(lg); lg.connect(a.detune); lfo.start(t); lfo.stop(end + 0.1);
-      a.onended = done([a, lfo, lg, fl, g]);
+      if (echoIn) g.connect(echoIn);
+      var os = [0.993, 1, 1.007].map(function (d) { return osc("sawtooth", f * d, t, end + 0.1, fl); });
+      var lg = ctx.createGain(); lg.gain.value = 0.5; lg.connect(fl);
+      os.push(osc("square", f / 2, t, end + 0.1, lg));
+      var lfo = ctx.createOscillator(), dg = ctx.createGain();
+      lfo.frequency.value = 5.8; dg.gain.setValueAtTime(0, t);
+      if (len > 0.3) dg.gain.linearRampToValueAtTime(f * 0.006, t + 0.3);
+      lfo.connect(dg); os.forEach(function (o) { dg.connect(o.frequency); }); lfo.start(t); lfo.stop(end + 0.1);
+      os[0].onended = done(os.concat([lfo, dg, lg, fl, g]));
     },
     /* the cues for practising without looking: two soft notes up where a squeeze starts, down where a hold lets go */
     cueup: function (t, m, len, v, out) {
@@ -241,6 +270,14 @@ var AU = (function () {
     spb = 60 / song.bpm; swing8 = song.swing8 || 0; swing16 = song.swing16 || 0;
     events = song.events; endBeat = song.beats;
     bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master);
+    /* a dotted-eighth echo for the lead, the dance-floor sound */
+    try {
+      echoIn = ctx.createGain(); echoIn.gain.value = 0.28;
+      echo = ctx.createDelay(1.5); echo.delayTime.value = Math.min(1.4, spb * 0.75);
+      var fb = ctx.createGain(); fb.gain.value = 0.32;
+      var tone = ctx.createBiquadFilter(); tone.type = "lowpass"; tone.frequency.value = 2600;
+      echoIn.connect(echo); echo.connect(tone); tone.connect(fb); fb.connect(echo); tone.connect(bus);
+    } catch (e) { echoIn = null; }
     start = ctx.currentTime + 0.25 + countIn * spb - from * spb;
     for (var i = 0; i < countIn; i++) {
       var b = from - countIn + i;
