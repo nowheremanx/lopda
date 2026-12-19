@@ -408,10 +408,11 @@ window.LOPDA_GALLERY = [
     },
     uses: ["save", "touch"],
     scene: {
-      /* the title (the cover: the owner's ear listening to a chord), Start sliding it up off the menu, Hear a chord at
-         All sevenths, and a chord named right through the app's own hooks (window.__ear), the answer marked */
-      setup: [["wait", 1500], ["cover"]],
-      clip: [["wait", 500], ["eval", "__ear.enter()"], ["wait", 800], ["tapIn", "[data-drill=chordHear]", 0.5, 0.5], ["wait", 600],
+      /* the title is the cover (the owner's ear listening to a chord); the film starts on the menu: the cover's slide
+         lasts 0.28 s, a few of the capture's frames, and came out as a jump. Then Hear a chord at All sevenths and a
+         chord named right through the app's own hooks (window.__ear), the answer marked */
+      setup: [["wait", 1500], ["cover"], ["eval", "__ear.enter()"], ["wait", 800]],
+      clip: [["wait", 600], ["tapIn", "[data-drill=chordHear]", 0.5, 0.5], ["wait", 600],
         ["eval", "__ear.level(3)"], ["wait", 400], ["eval", "__ear.start()"], ["wait", 1000],
         ["eval", "__ear.tap(__ear.round().q.answer)"], ["wait", 1300], ["still"], ["wait", 500]]
     }
