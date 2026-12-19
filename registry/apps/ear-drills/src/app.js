@@ -201,7 +201,7 @@
     titleMenu = LoTitle.mount($("tcv"), {
       layout: "card", menu: "buttons",
       art: { w: EAR_COVER.W, h: EAR_COVER.H, px: EAR_COVER.pixels() },
-      title: { text: T.app, y: 9, scale: 2 },
+      title: { text: T.app, y: 3, scale: 3 },
       items: [{ label: T.start }],
       note: T.titleNote,
       onPick: function () { sfx("tap"); enter(); }
