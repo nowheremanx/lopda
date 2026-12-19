@@ -160,11 +160,18 @@ var Theory = (function () {
 
   /* one question of a drill at a level: {answer, choices, play} where play says what to sound. drill: "chordHear",
      "chordSee", "ivHear", "ivSee", "degree"; last is the previous answer; dir the interval direction */
-  function question(drill, lv, rnd, last, dir) {
-    var L, a, q;
+  function question(drill, lv, rnd, last, dir, only) {
+    var L, a, q, k = null;
+    /* only: a round of weak spots asks just these items, as stats keys ("m7", "P5|down", "3|maj"); the choices stay the
+       level's, so the question is as hard as ever. The interval's key also fixes which way it is played. */
+    if (only && only.length) {
+      k = nextAnswer(only, last, rnd);
+      var parts = k.split("|");
+      if (drill === "ivHear" || drill === "ivSee") dir = parts[1] || dir;
+    }
     if (drill === "chordHear" || drill === "chordSee") {
       L = CHORD_LEVELS[lv];
-      a = nextAnswer(L.pool, last, rnd);
+      a = k ? k.split("|")[0] : nextAnswer(L.pool, last, rnd);
       var probe = a, root = chordRoot(probe, rnd);
       /* chordSee: four voicings on the same root, so only the quality tells them apart */
       var opts = drill === "chordHear" ? L.pool.slice() : choices(L.pool, a, 4, rnd);
@@ -174,25 +181,58 @@ var Theory = (function () {
         /* a jazz chord and a close one never share a pool, so one root suits every option */
         q.notes[id] = voicing(id, root);
       });
+      q.key = statKey(q, a);
       return q;
     }
     if (drill === "ivHear" || drill === "ivSee") {
       L = IV_LEVELS[lv];
-      a = nextAnswer(L.pool, last, rnd);
+      a = k ? k.split("|")[0] : nextAnswer(L.pool, last, rnd);
       var d = dir === "mix" ? (rnd() < 0.5 ? "up" : "down") : dir || "up";
       var base = ivBase(rnd);
       var o = drill === "ivHear" ? L.pool.slice() : choices(L.pool, a, 4, rnd);
       q = { drill: drill, answer: a, choices: o, base: base, dir: d, notes: {} };
       o.forEach(function (id) { q.notes[id] = ivNotes(id, base, d); });
+      q.key = statKey(q, a);
       return q;
     }
     L = DEG_LEVELS[lv];
-    var t = tonic(rnd), k = key(t, L.minor), labels = L.degs.map(function (x) { return x[0]; });
-    a = nextAnswer(labels, last, rnd);
-    q = { drill: "degree", answer: a, choices: labels, tonic: t, key: k, minor: L.minor, cadence: cadence(t, L.minor),
+    var t = tonic(rnd), key0 = key(t, L.minor), labels = L.degs.map(function (x) { return x[0]; });
+    a = k ? k.split("|")[0] : nextAnswer(labels, last, rnd);
+    q = { drill: "degree", answer: a, choices: labels, tonic: t, key: key0, minor: L.minor, cadence: cadence(t, L.minor),
       notes: {}, names: {} };
-    L.degs.forEach(function (x) { q.notes[x[0]] = [t + x[1]]; q.names[x[0]] = k.spell(x); });
+    L.degs.forEach(function (x) { q.notes[x[0]] = [t + x[1]]; q.names[x[0]] = key0.spell(x); });
+    q.key = statKey(q, a);
     return q;
+  }
+
+  /* what the stats count an answer under: a chord by its quality; an interval by its size and the way it was played
+     (descending is another skill); a degree by its label and whether the key was major or minor */
+  function statKey(q, id) {
+    if (q.drill === "ivHear" || q.drill === "ivSee") return id + "|" + q.dir;
+    if (q.drill === "degree") return id + "|" + (q.minor ? "min" : "maj");
+    return id;
+  }
+  /* the stats keys a level and direction can ask: what its stats page lists and a weak round picks from */
+  function statKeys(drill, lv, dir) {
+    var L = levels(drill)[lv];
+    if (drill === "degree") return L.degs.map(function (x) { return x[0] + "|" + (L.minor ? "min" : "maj"); });
+    if (drill === "ivHear" || drill === "ivSee") {
+      var dirs = dir === "mix" ? ["up", "down"] : [dir || "up"], out = [];
+      dirs.forEach(function (d) { L.pool.forEach(function (id) { out.push(id + "|" + d); }); });
+      return out;
+    }
+    return L.pool.slice();
+  }
+  /* the weakest of these keys: a smoothed accuracy (ok + 1) / (n + 2), so one lucky answer is not "100%". Every key
+     under 90% that has been asked, the worst first, at most four; when fewer than two are under 90%, the two lowest
+     that have been asked. Fewer than two asked: none, and the page says to play a few rounds first. */
+  function weakest(keys, stats) {
+    var asked = keys.filter(function (k) { return stats[k] && stats[k][0] > 0; });
+    if (asked.length < 2) return [];
+    var sc = function (k) { return (stats[k][1] + 1) / (stats[k][0] + 2); };
+    asked.sort(function (a, b) { return sc(a) - sc(b) || stats[b][0] - stats[a][0] || (a < b ? -1 : 1); });
+    var weak = asked.filter(function (k) { return stats[k][1] / stats[k][0] < 0.9; }).slice(0, 4);
+    return weak.length >= 2 ? weak : asked.slice(0, 2);
   }
 
   function levels(drill) {
@@ -208,5 +248,5 @@ var Theory = (function () {
   return { QUALS: QUALS, qual: function (id) { return QBY[id] || null; }, IVS: IVS, iv: function (id) { return IBY[id] || null; },
     CHORD_LEVELS: CHORD_LEVELS, IV_LEVELS: IV_LEVELS, DEG_LEVELS: DEG_LEVELS, levels: levels,
     key: key, rootName: rootName, chordName: chordName, voicing: voicing, cadence: cadence, ivNotes: ivNotes,
-    question: question, choices: choices, rng: rng };
+    question: question, choices: choices, rng: rng, statKey: statKey, statKeys: statKeys, weakest: weakest };
 })();
