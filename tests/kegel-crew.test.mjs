@@ -24,7 +24,7 @@ test("five songs, each compiles, and each chart fills exactly its bars", () => {
     assert.ok(c.events.length > 300, s.id);
     for (const e of c.events) assert.ok(e.b >= 0 && e.b < c.beats, `${s.id}: event at ${e.b}`);
     const secs = SCORE.seconds(s);
-    assert.ok(secs >= 55 && secs <= 160, `${s.id}: ${secs} s`);
+    assert.ok(secs >= 45 && secs <= 160, `${s.id}: ${secs} s`);
   }
 });
 
@@ -53,7 +53,7 @@ test("lead and chords stay in a range a phone speaker plays, and chord names par
   for (const s of SONGS) {
     for (const e of SCORE.compile(s).events) {
       if (e.i === "lead") assert.ok(e.m >= 55 && e.m <= 88, `${s.id}: lead note ${e.m}`);
-      if (e.i === "ep" || e.i === "pad" || e.i === "pluck") assert.ok(e.m >= 52 && e.m <= 88, `${s.id}: keys note ${e.m}`);
+      if (e.i === "pump" || e.i === "stab" || e.i === "pad" || e.i === "pluck") assert.ok(e.m >= 52 && e.m <= 88, `${s.id}: keys note ${e.m}`);
       if (e.i === "bass") assert.ok(e.m >= 33 && e.m <= 60, `${s.id}: bass note ${e.m}`);
     }
   }

@@ -126,7 +126,10 @@ function begin(from) {
   P.phase = "play"; P.stuckT = 0; P.lastNow = AU.now();
   leave(pausePlay, GUARD);
 }
-function songNow() { return AU.heard(performance.now()) - P.start; }
+/* the song's time on screen. The picture runs a little ahead of what is heard (the owner, 2026-12-19: "图例可以稍微快一点点"):
+   a cue is read before it is done, and a phone's speaker latency is often more than it reports. */
+var VIS_LEAD = 0.12;
+function songNow() { return AU.heard(performance.now()) - P.start + VIS_LEAD; }
 var GUARD = L("这节课会从头开始", "This class would start over");
 function pausePlay() {
   if (!P || P.phase !== "play") return;
@@ -467,7 +470,7 @@ function tick(dt) {
   var c = AU.now();
   P.stuckT = !P.silent && c === P.lastNow ? P.stuckT + dt : 0;
   P.lastNow = c;
-  if (s > P.end + 0.8) finish();
+  if (s > P.end + 0.8 + VIS_LEAD) finish();
 }
 var playScene = game.scene("play", {
   enter: function () { leave(toSelect); },

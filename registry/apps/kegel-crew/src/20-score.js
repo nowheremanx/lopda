@@ -33,34 +33,30 @@ var SCORE = (function () {
 
   /* drums: 16 steps a bar, one string per voice ("x" a hit, "o" a softer one) */
   /* Every pattern keeps the kick on every beat, "dong-ci-da-ci" (the owner, 2026-12-19: "动次打次那种就很好，不容易乱"):
-     the squeezes land on the kick, so the beat is never in doubt. */
+     the squeezes land on the kick, so the beat is never in doubt. The sound is a spin class, a disco, a square dance
+     ("动感单车、dj舞厅、广场舞那种音乐"): claps on two and four, open hats on the off-beats, sixteenths on top. */
   var FOUR = "x...x...x...x...";
   var DRUMS = {
     none: { kick: "o...o...o...o..." },
-    intro: { kick: FOUR, hat: "..x...x...x...x." },
-    kick: { kick: FOUR, hat: "..o...o...o...o." },
-    lofi: { kick: FOUR, snare: "....x.......x...", hat: "..x...x...x...x.", shaker: "x.o.x.o.x.o.x.o." },
-    funk: { kick: FOUR, snare: "....x..o.o..x...", hat: "xoxoxoxoxoxoxoxo", open: "..............x." },
-    halftime: { kick: FOUR, snare: "........x.......", hat: "..x...x...x...x." },
-    drive: { kick: FOUR, snare: "....x.......x...", hat: "xoxoxoxoxoxoxoxo" },
-    disco: { kick: FOUR, clap: "....x.......x...", open: "..x...x...x...x.", shaker: "xoxoxoxoxoxoxoxo" }
+    build: { kick: FOUR, open: "..x...x...x...x.", hat: "o.o.o.o.o.o.o.o." },
+    dance: { kick: FOUR, clap: "....x.......x...", open: "..x...x...x...x.", hat: "xoxoxoxoxoxoxoxo" },
+    drive: { kick: FOUR, clap: "....x.......x...", snare: "....x.......x...", open: "..x...x...x...x.", hat: "xoxoxoxoxoxoxoxo" },
+    breakd: { kick: "o...o...o...o...", shaker: "xoxoxoxoxoxoxoxo" }
   };
-  var FILL = { kick: FOUR, snare: "........xoxoxxxx", hat: "x.x.x.x........." };
-  var DRUM_VEL = { kick: 1, snare: 0.9, clap: 0.9, hat: 0.7, open: 0.5, shaker: 0.6 };
+  var FILL = { kick: FOUR, snare: "....x...xoxoxxxx", clap: "....x...........", hat: "x.x.x.x........." };
+  var DRUM_VEL = { kick: 1, snare: 0.8, clap: 0.9, hat: 0.6, open: 0.55, shaker: 0.6 };
 
   /* bass and keys styles: [beat in bar, what, length in beats]. what: r root, o octave, 5 fifth, t third, a the
      semitone under the next chord's root, c the whole chord (keys) */
   var BASS = {
-    lofi: [[0, "r", 1.4], [1.5, "r", 0.4], [2.5, "5", 0.5], [3, "o", 0.7]],
-    half: [[0, "r", 1.8], [2, "5", 1.8]],
-    funk: [[0, "r", 0.4], [0.75, "r", 0.2], [1.5, "o", 0.2], [2, "5", 0.4], [2.75, "r", 0.2], [3.5, "a", 0.4]],
-    drive: [[0, "r", 0.4], [0.5, "r", 0.4], [1, "r", 0.4], [1.5, "o", 0.4], [2, "r", 0.4], [2.5, "r", 0.4], [3, "5", 0.4], [3.5, "o", 0.4]],
-    octave: [[0, "r", 0.3], [0.5, "o", 0.3], [1, "r", 0.3], [1.5, "o", 0.3], [2, "r", 0.3], [2.5, "o", 0.3], [3, "r", 0.3], [3.5, "o", 0.3]]
+    off: [[0.5, "r", 0.4], [1.5, "r", 0.4], [2.5, "r", 0.4], [3.5, "r", 0.4]],
+    roll: [[0.5, "r", 0.35], [1, "o", 0.3], [1.5, "r", 0.35], [2.5, "r", 0.35], [3, "o", 0.3], [3.5, "5", 0.35]],
+    drive: [[0, "r", 0.4], [0.5, "r", 0.4], [1, "o", 0.4], [1.5, "r", 0.4], [2, "r", 0.4], [2.5, "r", 0.4], [3, "o", 0.4], [3.5, "5", 0.4]],
+    half: [[0, "r", 1.8], [2, "5", 1.8]]
   };
   var KEYS = {
-    lofi: [[0, "c", 3.2, "ep"], [3.5, "c", 0.5, "ep"]],
-    ep: [[0, "c", 1.4, "ep"], [1.5, "c", 0.4, "ep"], [2.5, "c", 1.2, "ep"]],
-    stab: [[0.5, "c", 0.25, "ep"], [1.5, "c", 0.25, "ep"], [2.5, "c", 0.25, "ep"], [3.5, "c", 0.25, "ep"]],
+    pump: [[0, "c", 4, "pump"]],
+    stab: [[0.5, "c", 0.3, "stab"], [1.5, "c", 0.3, "stab"], [2.5, "c", 0.3, "stab"], [3.5, "c", 0.3, "stab"]],
     pad: [[0, "c", 4, "pad"]],
     arp: "arp"
   };
@@ -111,6 +107,8 @@ var SCORE = (function () {
           }
         });
       }
+      if (si > 0) ev.push({ b: at, i: "crash", m: 0, d: 2, v: 1 });
+      if (sec.fill) ev.push({ b: at + last * 4, i: "riser", m: 0, d: 4, v: 1 });
       chs.forEach(function (x, ci) {
         var next = chs[ci + 1] || x;
         if (sec.bass) {
