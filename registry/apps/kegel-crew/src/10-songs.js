@@ -33,25 +33,66 @@ var SONGS = [
     ]
   },
   {
-    /* F major, ii-V-I-vi: a disco, octave bass and short off-beat notes, then a sung chorus */
+    /* The reference track (the owner, 2026-12-19: make Track 2 genuinely good first). Disco in G major at 124: an octave
+       bass that walks into every chord, an electric piano on a 3-3-2 stroke, a muted guitar chop on the off-beats,
+       strings for the chorus, a clean lead. The verse is a call (the lead) and an answer (a bell in the gaps); the
+       chorus hook is a little turn, E-D-E, that leaps up to G and falls back, sung four times on four chords and
+       resolved on the last. The middle section strips down to strings and the hook on the piano, then the groove
+       comes back and the last chorus gets a counter-line. */
     id: "cubicle", zh: "工位迪斯科", en: "Cubicle Disco", bpm: 124,
-    key: 53, scale: "major",
+    key: 55, scale: "major", leadIns: "lead2", bassIns: "bass2", voices: [50, 69],
+    echo: { beats: 0.5, fb: 0.2, wet: 0.16 }, room: 0.35, risers: false,
     sections: [
-      { bars: 2, chords: ["Gm7", "C7"], drums: "build", bass: "octave",
+      { bars: 2, chords: ["Am7", "D7"], drums: "discoIntro",
+        bassLine: ["2-b-2-b-2-b-2-b4", "E-5-E-5-E-5-E-5G"],
+        comp: { ins: "chop", hits: ["................", "..x...x...x...x."] },
         chart: "r4 | q - q -" },
-      { bars: 8, chords: ["Gm7", "C7", "Fmaj7", "Dm7"], drums: "dance", bass: "octave", keys: "stab",
-        lead: ["..4.4.2.4...5.4.", "..7.7.5.7...4.5.", "..3.3.5.a...7.5.", "..6.6.5.6...a.6."],
-        chart: "[q - q -]4 | [h4 | r4]2" },
-      { bars: 8, chords: ["Gm7", "C7", "Fmaj7", "Dm7"], drums: "drive", bass: "octave", keys: "pump",
-        lead: ["b---a-b-4-------", "7---6-7-5-------", "5---6-5-3-------", "a---6-5-6---4---"],
-        chart: "h6 r6 h6 r6 [q -]4" },
-      { bars: 8, chords: ["Gm7", "C7", "Fmaj7", "Dm7"], drums: "dance", bass: "octave", keys: "stab", fill: true,
-        lead: ["..4.4.2.4...5.4.", "..7.7.5.7...4.5.", "..3.3.5.a...7.5.", "..6.6.5.6...a.6."],
-        chart: "[q q - -]4 | h4 r4 h4 r4" },
-      { bars: 8, chords: ["Gm7", "C7", "Fmaj7", "Dm7"], drums: "drive", bass: "octave", keys: "pump",
-        lead: ["b---a-b-4-------", "7---6-7-5-------", "5---6-5-3-------", "a---6-5-6---4---"],
-        chart: "h6 r6 h6 r6 [q -]4" },
-      { bars: 2, chords: ["Gm7", "Fmaj7"], drums: "none", keys: "pad",
+      { bars: 8, chords: ["Am7", "D7", "Gmaj7", "Em7"], chart: "[q - q -]4 | [h4 | r4]2",
+        parts: [
+          { bars: 4, drums: "disco",
+            bassLine: ["2-b-2-b-2-b-2-b4", "E-5-E-5-E-5-E-5G", "1-a-1-a-1-a-1-aG", "F-6-F-6-F-6-1-7-"],
+            comp: { ins: "ep", hits: ["x-----x-----x---"] },
+            lead: ["..a.a.6.a---6-5-", "7---6-5---------", "..a.a.6.a---b-c-", "c-----b-a-------"] },
+          { bars: 4, drums: "disco",
+            bassLine: ["2-b-2-b-2-b-2-b4", "E-5-E-5-E-5-E-5G", "1-a-1-a-1-a-1-aG", "F-6-F-6-F-6-1-7-"],
+            comp: { ins: "ep", hits: ["x-----x-----x---"] },
+            lead: ["..a.a.6.a---6-5-", "7---6-5---------", "..a.a.6.a---7-6-", "5-------........"],
+            answer: ["................", "..........c-b-a-", "................", "........6-7-a-b-"] }
+        ] },
+      { bars: 8, chords: ["Cmaj7", "D7", "Bm7", "Em7", "Am7", "D7", "G", "G"], chart: "h6 r6 h6 r6 [q -]4",
+        parts: [
+          { bars: 8, drums: "disco", fill: true, pad: "strings",
+            comp: { ins: "chop", hits: ["..x...x...x...x."] },
+            bassLine: ["D-4-D-4-D-4-D-4-", "E-5-E-5-E-5-E-5-", "3-c-3-c-3-c-3-c-", "F-6-F-6-F-6-1-7-",
+              "2-b-2-b-2-b-2-b-", "E-5-E-5-E-5-4-3-", "1-a-1-a-1-a-1-a-", "1-a-1-a-7-6-5-4-"],
+            lead: ["6.5.6---a-6-5-3-", "5-----4-5-6-----", "6.5.6---b-a-6-5-", "3-----5-6-------",
+              "6.5.6---a-6-5-3-", "4---3-4-5-6-7---", "a-------7-a-b-a-", "a-------........"] }
+        ] },
+      { bars: 8, chords: ["Cmaj7", "D7", "Bm7", "Em7"], chart: "[q q - -]4 | h4 r4 h4 r4",
+        parts: [
+          { bars: 4, drums: "discoLite", pad: "strings", padVel: 1.2,
+            bassLine: ["D---------------", "E---------------", "3---------------", "F---------------"],
+            leadIns: "ep", leadVel: 1.3,
+            lead: ["6.5.6---a-6-5-3-", "5-----4-5-6-----", "6.5.6---b-a-6-5-", "3-----5-6-------"] },
+          { bars: 4, chords: ["Am7", "D7", "Gmaj7", "Em7"], drums: "discoIntro", fill: true,
+            bassLine: ["2-b-2-b-2-b-2-b4", "E-5-E-5-E-5-E-5G", "1-a-1-a-1-a-1-aG", "F-6-F-6-F-6-1-7-"],
+            comp: { ins: "ep", hits: ["x-----x-----x---"] },
+            lead: ["..a.a.6.a---6-5-", "7---6-5---------", "..a.a.6.a---7-6-", "5-------........"] }
+        ] },
+      { bars: 8, chords: ["Cmaj7", "D7", "Bm7", "Em7", "Am7", "D7", "G", "G"], chart: "h6 r6 h6 r6 [q -]4",
+        parts: [
+          { bars: 8, drums: "disco", pad: "strings",
+            comp: { ins: "chop", hits: ["..x...x...x...x."] },
+            bassLine: ["D-4-D-4-D-4-D-4-", "E-5-E-5-E-5-E-5-", "3-c-3-c-3-c-3-c-", "F-6-F-6-F-6-1-7-",
+              "2-b-2-b-2-b-2-b-", "E-5-E-5-E-5-4-3-", "1-a-1-a-1-a-1-a-", "1-a-1-a-7-6-5-4-"],
+            lead: ["6.5.6---a-6-5-3-", "5-----4-5-6-----", "6.5.6---b-a-6-5-", "3-----5-6-------",
+              "6.5.6---a-6-5-3-", "4---3-4-5-6-7---", "a-------7-a-b-a-", "a-------........"],
+            answer: ["................", "............d-c-", "................", "..........b-c-d-",
+              "................", "................", "................", "........b-a-7-6-"] }
+        ] },
+      { bars: 2, chords: ["Cmaj7", "Gmaj7"], drums: "discoIntro", pad: "strings",
+        bassLine: ["D-4-D-4-D-4-D-4-", "1---------------"],
+        lead: ["6.5.6---a-------", "................"],
         chart: "r8" }
     ]
   },

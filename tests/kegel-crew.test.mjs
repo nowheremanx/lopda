@@ -52,14 +52,35 @@ test("the practice keeps its shape: holds of 1.5 to 5 s, each followed by a rest
 test("lead and chords stay in a range a phone speaker plays, and chord names parse", () => {
   for (const s of SONGS) {
     for (const e of SCORE.compile(s).events) {
-      if (e.i === "lead") assert.ok(e.m >= 55 && e.m <= 88, `${s.id}: lead note ${e.m}`);
-      if (e.i === "pump" || e.i === "stab" || e.i === "pad" || e.i === "pluck") assert.ok(e.m >= 52 && e.m <= 88, `${s.id}: keys note ${e.m}`);
-      if (e.i === "bass") assert.ok(e.m >= 33 && e.m <= 60, `${s.id}: bass note ${e.m}`);
+      if (e.i === "lead" || e.i === "lead2") assert.ok(e.m >= 55 && e.m <= 88, `${s.id}: lead note ${e.m}`);
+      if (["pump", "stab", "pad", "pluck", "strings", "chop"].includes(e.i)) assert.ok(e.m >= 48 && e.m <= 88, `${s.id}: keys note ${e.m}`);
+      if (e.i === "bass" || e.i === "bass2") assert.ok(e.m >= 33 && e.m <= 60, `${s.id}: bass note ${e.m}`);
     }
   }
   assert.deepEqual([...SCORE.chord("F#m7").iv], [0, 3, 7, 10]);
   assert.equal(SCORE.chord("C/E").bass, 4);
   assert.throws(() => SCORE.chord("Hm"));
+});
+
+test("every note names an instrument the sound engine has, and every section's parts add up to its bars", () => {
+  const AU = runScript(SRC + "00-audio.js").AU;
+  for (const s of SONGS) {
+    for (const e of SCORE.compile(s).events) assert.ok(typeof AU.INS[e.i] === "function", `${s.id}: no instrument ${e.i}`);
+    for (const sec of s.sections) if (sec.parts) assert.equal(sec.parts.reduce((n, p) => n + p.bars, 0), sec.bars, s.id);
+  }
+});
+
+test("voice-led chords move little and stay inside their range", () => {
+  const s = SONGS.find((x) => x.id === "cubicle"), c = SCORE.compile(s);
+  const strokes = new Map();
+  for (const e of c.events) if (e.i === "strings") (strokes.get(e.b) || strokes.set(e.b, []).get(e.b)).push(e.m);
+  let last = null;
+  for (const [, notes] of [...strokes].sort((a, b) => a[0] - b[0])) {
+    for (const m of notes) assert.ok(m >= s.voices[0] && m <= s.voices[1]);
+    const mid = notes.reduce((a, b) => a + b, 0) / notes.length;
+    if (last !== null) assert.ok(Math.abs(mid - last) <= 7, `the strings jump ${mid - last} semitones`);
+    last = mid;
+  }
 });
 
 test("follow-along helpers: the figure squeezes on a move and lets go after it", () => {
