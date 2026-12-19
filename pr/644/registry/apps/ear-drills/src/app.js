@@ -190,11 +190,10 @@
   /* ---------------- the title (0.2.0) ----------------
      The owner's cover framed on paper, the name in its sky and one Start under it (lo-title's "card" + "buttons", the
      card the store's courses open on). It lies over the menu, which is drawn under it first, so Start only has to
-     move the cover away: it slides up off the screen, and ◂ on the menu slides it back down. The slide moves in whole
-     device pixels (a sub-pixel offset would blend the cover's tones into colours the LCD does not have), eased out
-     so it starts quick and settles. The menu is made each time the title shows and destroyed once it is gone, so a
-     hidden canvas keeps no resize listener or frame loop. */
-  var titleUp = true, titleMenu = null, slideId = 0;
+     take the cover away, in one cut, and ◂ on the menu puts it back. No slide: moving the whole screen dragged the
+     title's bottom bar up across the menu (owner, 2026-12-19). The menu is made each time the title shows and
+     destroyed once it is gone, so a hidden canvas keeps no resize listener or frame loop. */
+  var titleUp = true, titleMenu = null, cutId = 0;
   var titleEl = $("title");
   function mountTitle() {
     if (titleMenu || typeof LoTitle === "undefined" || typeof EAR_COVER === "undefined") return;
@@ -207,45 +206,29 @@
       onPick: function () { sfx("tap"); enter(170); }
     });
   }
-  function slide(from, to, done) {
-    var id = ++slideId, t0 = 0, ms = 280, dpr = window.devicePixelRatio || 1, h = window.innerHeight;
-    function at(y) { titleEl.style.transform = y ? "translateY(" + Math.round(y * h * dpr) / dpr + "px)" : ""; }
-    at(from);
-    function step(now) {
-      if (id !== slideId) return;
-      if (!t0) t0 = now;
-      var k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
-      at(from + (to - from) * e);
-      if (k < 1) requestAnimationFrame(step); else if (done) done();
-    }
-    requestAnimationFrame(step);
-  }
+  function dropTitleMenu() { if (titleMenu && titleMenu.destroy) titleMenu.destroy(); titleMenu = null; }
+  function cut() { cutId++; titleEl.classList.add("gone"); dropTitleMenu(); }
   /* Start: the menu is already under the cover; the cover goes. A pick on the title flashes its button for 160 ms
-     (lo-title's FLASH_MS); the cover waits for that, or the button would blink while it moves (seen on the iPhone) */
+     (lo-title's FLASH_MS); the cut waits for that, so the press is seen */
   function enter(wait) {
     if (!titleUp) return;
     titleUp = false;
     toMenu();
-    var id = ++slideId;
-    setTimeout(function () {
-      if (id !== slideId) return;
-      slide(0, -1, function () { titleEl.classList.add("gone"); titleEl.style.transform = ""; dropTitleMenu(); });
-    }, wait || 0);
+    var id = ++cutId;
+    setTimeout(function () { if (id === cutId) cut(); }, wait || 0);
   }
-  function dropTitleMenu() { if (titleMenu && titleMenu.destroy) titleMenu.destroy(); titleMenu = null; }
   /* a screen opened some other way (the test hooks) while the cover is up: it simply goes */
   function hideTitle() {
     if (!titleUp) return;
-    titleUp = false; slideId++;
-    titleEl.classList.add("gone"); titleEl.style.transform = ""; dropTitleMenu();
+    titleUp = false;
+    cut();
   }
   function toTitle() {
     Voice.stop();
+    cutId++;
     titleUp = true;
-    titleEl.style.transform = "translateY(-100%)";
     titleEl.classList.remove("gone");
     mountTitle();
-    slide(-1, 0);
     syncKeys();
   }
 
