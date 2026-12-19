@@ -204,7 +204,7 @@
       title: { text: T.app, y: 3, scale: 3 },
       items: [{ label: T.start }],
       note: T.titleNote,
-      onPick: function () { sfx("tap"); enter(); }
+      onPick: function () { sfx("tap"); enter(170); }
     });
   }
   function slide(from, to, done) {
@@ -220,12 +220,17 @@
     }
     requestAnimationFrame(step);
   }
-  /* Start: the menu is already under the cover; the cover goes */
-  function enter() {
+  /* Start: the menu is already under the cover; the cover goes. A pick on the title flashes its button for 160 ms
+     (lo-title's FLASH_MS); the cover waits for that, or the button would blink while it moves (seen on the iPhone) */
+  function enter(wait) {
     if (!titleUp) return;
     titleUp = false;
     toMenu();
-    slide(0, -1, function () { titleEl.classList.add("gone"); titleEl.style.transform = ""; dropTitleMenu(); });
+    var id = ++slideId;
+    setTimeout(function () {
+      if (id !== slideId) return;
+      slide(0, -1, function () { titleEl.classList.add("gone"); titleEl.style.transform = ""; dropTitleMenu(); });
+    }, wait || 0);
   }
   function dropTitleMenu() { if (titleMenu && titleMenu.destroy) titleMenu.destroy(); titleMenu = null; }
   /* a screen opened some other way (the test hooks) while the cover is up: it simply goes */
