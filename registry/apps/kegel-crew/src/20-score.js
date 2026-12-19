@@ -57,7 +57,17 @@ var SCORE = (function () {
     roll: [[0.5, "r", 0.35], [1, "o", 0.3], [1.5, "r", 0.35], [2.5, "r", 0.35], [3, "o", 0.3], [3.5, "5", 0.35]],
     drive: [[0, "r", 0.4], [0.5, "r", 0.4], [1, "o", 0.4], [1.5, "r", 0.4], [2, "r", 0.4], [2.5, "r", 0.4], [3, "o", 0.4], [3.5, "5", 0.4]],
     half: [[0, "r", 1.8], [2, "5", 1.8]],
-    octave: [[0, "r", 0.3], [0.5, "o", 0.3], [1, "r", 0.3], [1.5, "o", 0.3], [2, "r", 0.3], [2.5, "o", 0.3], [3, "r", 0.3], [3.5, "o", 0.3]]
+    octave: [[0, "r", 0.3], [0.5, "o", 0.3], [1, "r", 0.3], [1.5, "o", 0.3], [2, "r", 0.3], [2.5, "o", 0.3], [3, "r", 0.3], [3.5, "o", 0.3]],
+    /* each song its own groove, as simple as the party's (the owner, 2026-12-19: Track 5's bass "simple, addictive,
+       groove-oriented"): a 3-3-2 bounce for the morning house, sixteenths that roll between the kicks for the
+       progressive house, a gallop on the off-beats for the eurodance */
+    bounce: [[0, "r", 0.3], [0.75, "r", 0.25], [1.5, "o", 0.3], [2, "r", 0.3], [2.75, "r", 0.25], [3.5, "5", 0.3]],
+    rolling: [0, 1, 2, 3].reduce(function (a, b) {
+      return a.concat([[b + 0.25, "r", 0.18], [b + 0.5, "r", 0.18], [b + 0.75, b === 3 ? "5" : "r", 0.18]]);
+    }, []),
+    gallop: [0, 1, 2, 3].reduce(function (a, b) {
+      return a.concat([[b + 0.5, "r", 0.2], [b + 0.75, b % 2 ? "o" : "r", 0.2]]);
+    }, [])
   };
   var KEYS = {
     pump: [[0, "c", 4, "pump"]],
