@@ -39,10 +39,9 @@ async function open(t, lang, [w, h] = [331, 473]) {
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   t.after(() => p.close());
-  await p.goto(`${base}/sdk/dev.html?app=registry/apps/ear-drills`, { waitUntil: "load" });
+  await p.goto(`${base}/sdk/dev.html?app=registry/apps/ear-drills&lang=${lang}`, { waitUntil: "load" });
   await p.waitForFunction(() => /loaded registry\/apps\/ear-drills/.test(document.getElementById("log").textContent));
   await p.evaluate(([w, h]) => { const f = document.getElementById("app"); f.style.width = w + "px"; f.style.height = h + "px"; }, [w, h]);
-  if (lang === "en") await p.selectOption("#lang", "en");
   let frame = null;
   for (let i = 0; i < 60 && !frame; i++) {
     const f = p.frames().find((x) => x !== p.mainFrame());
