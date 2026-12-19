@@ -1079,8 +1079,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/ear-drills/index.html",
-      "sha256": "e50c9ef68ab0b11f64ac0767ed7a33c9f0cad6e4ebe05e439122d8f47631d9ec",
-      "bytes": 102737
+      "sha256": "829dbe148591e1b7b224d597a26e7ea13f7a2e641143c880bab0e1f7159a3e8e",
+      "bytes": 102213
     },
     {
       "spec": "lopda/1",
