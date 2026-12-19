@@ -1,0 +1,245 @@
+/* 劲肛团 / Kegel Crew: turning a song in src/10-songs.js into notes for the sequencer, and its chart into moves to follow.
+   Pure functions, no DOM and no audio, so the tests read them directly. */
+var SCORE = (function () {
+  "use strict";
+  var SCALES = {
+    major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10],
+    dorian: [0, 2, 3, 5, 7, 9, 10], mixo: [0, 2, 4, 5, 7, 9, 10]
+  };
+  var ROOTS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  var QUAL = {
+    "": [0, 4, 7], m: [0, 3, 7], "7": [0, 4, 7, 10], m7: [0, 3, 7, 10], maj7: [0, 4, 7, 11],
+    m9: [0, 3, 7, 10, 14], "9": [0, 4, 7, 10, 14], maj9: [0, 4, 7, 11, 14], sus2: [0, 2, 7], sus4: [0, 5, 7],
+    "7sus4": [0, 5, 7, 10], "6": [0, 4, 7, 9], m6: [0, 3, 7, 9], add9: [0, 4, 7, 14], m7b5: [0, 3, 6, 10], dim: [0, 3, 6]
+  };
+  /* "F#m7" -> {root: 6, iv: [...], bass: 6}; "C/E" puts E in the bass */
+  function chord(name) {
+    var m = /^([A-G])([#b]?)([^/]*)(?:\/([A-G])([#b]?))?$/.exec(name);
+    if (!m || !QUAL.hasOwnProperty(m[3])) throw new Error("chord: " + name);
+    var r = (ROOTS[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0) + 12) % 12;
+    var b = m[4] ? (ROOTS[m[4]] + (m[5] === "#" ? 1 : m[5] === "b" ? -1 : 0) + 12) % 12 : r;
+    return { root: r, iv: QUAL[m[3]], bass: b };
+  }
+  /* close voicing between E3 and E5 */
+  function voice(c) {
+    return c.iv.map(function (i) {
+      var n = 48 + c.root + i;
+      while (n < 52) n += 12;
+      while (n > 74) n -= 12;
+      return n;
+    }).sort(function (a, b) { return a - b; });
+  }
+  function bassNote(c) { return 36 + c.bass; }
+
+  /* drums: 16 steps a bar, one string per voice ("x" a hit, "o" a softer one) */
+  /* Every pattern keeps the kick on every beat, "dong-ci-da-ci" (the owner, 2026-12-19: "动次打次那种就很好，不容易乱"):
+     the squeezes land on the kick, so the beat is never in doubt. */
+  var FOUR = "x...x...x...x...";
+  var DRUMS = {
+    none: { kick: "o...o...o...o..." },
+    intro: { kick: FOUR, hat: "..x...x...x...x." },
+    kick: { kick: FOUR, hat: "..o...o...o...o." },
+    lofi: { kick: FOUR, snare: "....x.......x...", hat: "..x...x...x...x.", shaker: "x.o.x.o.x.o.x.o." },
+    funk: { kick: FOUR, snare: "....x..o.o..x...", hat: "xoxoxoxoxoxoxoxo", open: "..............x." },
+    halftime: { kick: FOUR, snare: "........x.......", hat: "..x...x...x...x." },
+    drive: { kick: FOUR, snare: "....x.......x...", hat: "xoxoxoxoxoxoxoxo" },
+    disco: { kick: FOUR, clap: "....x.......x...", open: "..x...x...x...x.", shaker: "xoxoxoxoxoxoxoxo" }
+  };
+  var FILL = { kick: FOUR, snare: "........xoxoxxxx", hat: "x.x.x.x........." };
+  var DRUM_VEL = { kick: 1, snare: 0.9, clap: 0.9, hat: 0.7, open: 0.5, shaker: 0.6 };
+
+  /* bass and keys styles: [beat in bar, what, length in beats]. what: r root, o octave, 5 fifth, t third, a the
+     semitone under the next chord's root, c the whole chord (keys) */
+  var BASS = {
+    lofi: [[0, "r", 1.4], [1.5, "r", 0.4], [2.5, "5", 0.5], [3, "o", 0.7]],
+    half: [[0, "r", 1.8], [2, "5", 1.8]],
+    funk: [[0, "r", 0.4], [0.75, "r", 0.2], [1.5, "o", 0.2], [2, "5", 0.4], [2.75, "r", 0.2], [3.5, "a", 0.4]],
+    drive: [[0, "r", 0.4], [0.5, "r", 0.4], [1, "r", 0.4], [1.5, "o", 0.4], [2, "r", 0.4], [2.5, "r", 0.4], [3, "5", 0.4], [3.5, "o", 0.4]],
+    octave: [[0, "r", 0.3], [0.5, "o", 0.3], [1, "r", 0.3], [1.5, "o", 0.3], [2, "r", 0.3], [2.5, "o", 0.3], [3, "r", 0.3], [3.5, "o", 0.3]]
+  };
+  var KEYS = {
+    lofi: [[0, "c", 3.2, "ep"], [3.5, "c", 0.5, "ep"]],
+    ep: [[0, "c", 1.4, "ep"], [1.5, "c", 0.4, "ep"], [2.5, "c", 1.2, "ep"]],
+    stab: [[0.5, "c", 0.25, "ep"], [1.5, "c", 0.25, "ep"], [2.5, "c", 0.25, "ep"], [3.5, "c", 0.25, "ep"]],
+    pad: [[0, "c", 4, "pad"]],
+    arp: "arp"
+  };
+
+  function interval(what, c, next) {
+    var r = bassNote(c);
+    if (what === "o") return r + 12;
+    if (what === "5") return r + 7;
+    if (what === "t") return r + c.iv[1];
+    if (what === "a") return 36 + next.bass - 1 + (next.bass - 1 < c.bass - 6 ? 12 : 0);
+    return r;
+  }
+  /* the chords of a section, one per half or whole bar: [{b, len, c}] */
+  function chordsOf(sec, at) {
+    var out = [];
+    for (var bar = 0; bar < sec.bars; bar++) {
+      var parts = sec.chords[bar % sec.chords.length].split(",");
+      parts.forEach(function (p, i) {
+        out.push({ b: at + bar * 4 + i * 4 / parts.length, len: 4 / parts.length, c: chord(p) });
+      });
+    }
+    return out;
+  }
+  function degree(song, ch) {
+    var sc = SCALES[song.scale], oct = 0, d;
+    if (ch >= "1" && ch <= "7") d = ch.charCodeAt(0) - 49;
+    else if (ch >= "a" && ch <= "g") { d = ch.charCodeAt(0) - 97; oct = 12; }
+    else if (ch >= "A" && ch <= "G") { d = ch.charCodeAt(0) - 65; oct = -12; }
+    else throw new Error("lead: " + ch);
+    return song.key + 12 + sc[d] + oct;
+  }
+
+  /* the whole song as sequencer events {b, i, m, d, v}, sorted by beat */
+  function compile(song) {
+    var ev = [], at = 0;
+    song.sections.forEach(function (sec, si) {
+      var chs = chordsOf(sec, at), last = sec.bars - 1;
+      for (var bar = 0; bar < sec.bars; bar++) {
+        var pat = DRUMS[sec.drums || "none"];
+        if (sec.fill && bar === last) pat = FILL;
+        if (!pat) throw new Error("drums: " + sec.drums);
+        Object.keys(pat).forEach(function (inst) {
+          var s = pat[inst];
+          for (var k = 0; k < 16; k++) {
+            if (s[k] === "x" || s[k] === "o") {
+              ev.push({ b: at + bar * 4 + k / 4, i: inst, m: 0, d: 0.2, v: DRUM_VEL[inst] * (s[k] === "o" ? 0.55 : 1) });
+            }
+          }
+        });
+      }
+      chs.forEach(function (x, ci) {
+        var next = chs[ci + 1] || x;
+        if (sec.bass) {
+          var bs = BASS[sec.bass];
+          if (!bs) throw new Error("bass: " + sec.bass);
+          bs.forEach(function (n) {
+            if (n[0] >= x.len) return;
+            ev.push({ b: x.b + n[0], i: "bass", m: interval(n[1], x.c, next.c), d: Math.min(n[2], x.len - n[0]), v: n[0] === 0 ? 1 : 0.8 });
+          });
+        }
+        if (sec.keys) {
+          var ks = KEYS[sec.keys], notes = voice(x.c);
+          if (!ks) throw new Error("keys: " + sec.keys);
+          if (ks === "arp") {
+            var up = notes.concat(notes.map(function (n) { return n + 12; }));
+            for (var k = 0; k < x.len * 4; k++) {
+              var j = k % (up.length * 2 - 2), idx = j < up.length ? j : up.length * 2 - 2 - j;
+              ev.push({ b: x.b + k / 4, i: "pluck", m: up[idx], d: 0.25, v: k % 4 === 0 ? 1 : 0.7 });
+            }
+          } else {
+            ks.forEach(function (n) {
+              if (n[0] >= x.len) return;
+              notes.forEach(function (m) {
+                ev.push({ b: x.b + n[0], i: n[3], m: m, d: Math.min(n[2], x.len - n[0]), v: 1 });
+              });
+            });
+          }
+        }
+      });
+      if (sec.lead) {
+        for (var bar2 = 0; bar2 < sec.bars; bar2++) {
+          var line = sec.lead[bar2 % sec.lead.length].replace(/[ |]/g, "");
+          if (line.length !== 16) throw new Error("lead bar must be 16 steps: " + line);
+          for (var k2 = 0; k2 < 16; k2++) {
+            var ch = line[k2];
+            if (ch === "-" || ch === ".") continue;
+            var len = 1;
+            while (k2 + len < 16 && line[k2 + len] === "-") len++;
+            ev.push({ b: at + bar2 * 4 + k2 / 4, i: "lead", m: degree(song, ch), d: len / 4 * 0.95, v: 1 });
+          }
+        }
+      }
+      at += sec.bars * 4;
+    });
+    ev.sort(function (a, b) { return a.b - b.b; });
+    return { bpm: song.bpm, swing8: song.swing8 || 0, swing16: song.swing16 || 0, events: ev, beats: at };
+  }
+
+  /* a chart string -> tokens, with [ ... ]N expanded */
+  function tokens(s) {
+    var raw = s.replace(/\|/g, " ").replace(/\[/g, " [ ").replace(/\](\d*)/g, " ]$1 ").split(/\s+/).filter(Boolean);
+    function group(i) {
+      var out = [];
+      while (i < raw.length) {
+        var t = raw[i];
+        if (t === "[") { var g = group(i + 1); i = g.i; for (var n = 0; n < g.times; n++) out = out.concat(g.out); continue; }
+        if (t.charAt(0) === "]") return { out: out, i: i + 1, times: t.length > 1 ? +t.slice(1) : 2 };
+        out.push(t); i++;
+      }
+      return { out: out, i: i, times: 1 };
+    }
+    return group(0).out;
+  }
+  /* the song's chart: moves [{kind:"q"|"h", b, len}] and rests [{b, len}], in beats from the first beat of the song */
+  function chart(song) {
+    var moves = [], rests = [], at = 0;
+    song.sections.forEach(function (sec, si) {
+      var b = at;
+      tokens(sec.chart).forEach(function (t) {
+        var k = t.charAt(0), n = t.length > 1 ? +t.slice(1) : 1;
+        if (k === "q") { moves.push({ kind: "q", b: b, len: 1 }); b += 1; }
+        else if (k === "h") { if (!(n >= 2)) throw new Error("hold: " + t); moves.push({ kind: "h", b: b, len: n }); b += n; }
+        else if (k === "r") { rests.push({ b: b, len: n }); b += n; }
+        else if (t === "-") b += 1;
+        else throw new Error("chart: " + t);
+      });
+      if (b - at !== sec.bars * 4) throw new Error(song.id + " section " + si + ": chart has " + (b - at) + " beats, bars need " + sec.bars * 4);
+      at = b;
+    });
+    return { moves: moves, rests: rests, beats: at };
+  }
+  /* the seconds a song lasts */
+  function seconds(song) {
+    var bars = 0;
+    song.sections.forEach(function (s) { bars += s.bars; });
+    return bars * 4 * 60 / song.bpm;
+  }
+
+  /* ---- following along ----
+     Nothing is judged: the player just does what the screen says. These say how far the figure on screen is squeezing
+     at a beat (0 relaxed, 1 fully up), and which squeeze is coming. */
+  function ramp(m) { return Math.min(2, m.len / 2); }
+  function squeezeAt(moves, beat) {
+    for (var i = 0; i < moves.length; i++) {
+      var m = moves[i], d = beat - m.b;
+      if (d < 0) break;
+      if (m.kind === "q") {
+        if (d < 0.15) return d / 0.15;
+        if (d < 0.5) return 1;
+        if (d < 0.75) return 1 - (d - 0.5) / 0.25;
+      } else if (d < m.len + 0.3) {
+        var r = ramp(m);
+        if (d < r) return 0.25 + 0.75 * d / r;
+        if (d < m.len) return 1;
+        return 1 - (d - m.len) / 0.3;
+      }
+    }
+    return 0;
+  }
+  /* the move under way at `beat`, or else the next one: {m, now, i} */
+  function moveAt(moves, beat) {
+    for (var i = 0; i < moves.length; i++) {
+      var m = moves[i];
+      if (beat < m.b) return { m: m, now: false, i: i };
+      if (beat < m.b + (m.kind === "q" ? 0.75 : m.len)) return { m: m, now: true, i: i };
+    }
+    return null;
+  }
+  /* the sound cues: a rising pair where a squeeze starts, a falling pair where a hold lets go */
+  function cues(moves) {
+    var out = [];
+    moves.forEach(function (m) {
+      out.push({ b: m.b, i: "cueup", m: 0, d: 0.2, v: m.kind === "q" ? 0.7 : 1 });
+      if (m.kind === "h") out.push({ b: m.b + m.len, i: "cuedown", m: 0, d: 0.2, v: 1 });
+    });
+    return out;
+  }
+  var CREW_MAX = 5;
+
+  return { chord: chord, voice: voice, compile: compile, chart: chart, tokens: tokens, seconds: seconds,
+    squeezeAt: squeezeAt, moveAt: moveAt, cues: cues, ramp: ramp, CREW_MAX: CREW_MAX, SCALES: SCALES };
+})();
