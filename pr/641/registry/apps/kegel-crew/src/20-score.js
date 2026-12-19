@@ -168,7 +168,7 @@ var SCORE = (function () {
 
   /* The whole song as sequencer events {b, i, m, d, v}, sorted by beat. A section may split its bars into `parts`, each
      with its own arrangement, under the one chart; a part (or a section without parts) may give:
-     drums, fill; bass (a style) or bassLine (16-step bars of degrees, an octave under the key); keys (a style);
+     drums, fill; bass (a style) or bassLine, bassVel (16-step bars of degrees, an octave under the key); keys (a style);
      comp {ins, hits} (chords on the 16-step rhythm `hits`, "x" a stroke and "-" held) and pad (an instrument that holds
      each chord), both voice-led; lead and answer (16-step bars), with leadIns / answerIns; crash. */
   function compile(song) {
@@ -178,6 +178,8 @@ var SCORE = (function () {
       parts.forEach(function (pt, pi) {
         var bars = sec.parts ? pt.bars : sec.bars, chords = pt.chords || sec.chords;
         var chs = chordsOf({ bars: bars, chords: chords }, at), last = bars - 1;
+        /* how loud the bass sits under the tune (the owner, 2026-12-19: "声音太大了，或者听感太靠前了") */
+        var bv = pt.bassVel || song.bassVel || 1;
         sum += bars;
         for (var bar = 0; bar < bars; bar++) drums(ev, pt.drums, at, bar, pt.fill && bar === last);
         if ((pi === 0 && si > 0 && song.crash !== false) || pt.crash) ev.push({ b: at, i: "crash", m: 0, d: 2, v: 1 });
@@ -190,7 +192,7 @@ var SCORE = (function () {
             if (!bs) throw new Error("bass: " + pt.bass);
             bs.forEach(function (n) {
               if (n[0] >= x.len) return;
-              ev.push({ b: x.b + n[0], i: song.bassIns || "bass", m: interval(n[1], x.c, next.c), d: Math.min(n[2], x.len - n[0]), v: n[0] === 0 ? 1 : 0.8 });
+              ev.push({ b: x.b + n[0], i: song.bassIns || "bass", m: interval(n[1], x.c, next.c), d: Math.min(n[2], x.len - n[0]), v: (n[0] === 0 ? 1 : 0.8) * bv });
             });
           }
           if (pt.keys) {
@@ -225,7 +227,7 @@ var SCORE = (function () {
             }
           }
         }
-        if (pt.bassLine) melody(ev, song, pt.bassLine, at, bars, song.bassIns || "bass2", -12, 1, 0.85);
+        if (pt.bassLine) melody(ev, song, pt.bassLine, at, bars, song.bassIns || "bass2", -12, bv, 0.85);
         if (pt.lead) melody(ev, song, pt.lead, at, bars, pt.leadIns || song.leadIns || "lead", 12, pt.leadVel || 1, 0.95);
         if (pt.answer) melody(ev, song, pt.answer, at, bars, pt.answerIns || "bell", 12, 1, 0.9);
         at += bars * 4;
