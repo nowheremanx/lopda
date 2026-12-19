@@ -52,8 +52,9 @@ test("the practice keeps its shape: holds of 1.5 to 5 s, each followed by a rest
 test("lead and chords stay in a range a phone speaker plays, and chord names parse", () => {
   for (const s of SONGS) {
     for (const e of SCORE.compile(s).events) {
-      if (e.i === "lead" || e.i === "lead2") assert.ok(e.m >= 55 && e.m <= 88, `${s.id}: lead note ${e.m}`);
-      if (["pump", "stab", "pad", "pluck", "strings", "chop"].includes(e.i)) assert.ok(e.m >= 48 && e.m <= 88, `${s.id}: keys note ${e.m}`);
+      if (["lead", "lead2", "epl", "saw7", "brass"].includes(e.i)) assert.ok(e.m >= 55 && e.m <= 88, `${s.id}: lead note ${e.m}`);
+      if (e.i === "bell") assert.ok(e.m >= 60 && e.m <= 96, `${s.id}: bell note ${e.m}`);
+      if (["pump", "stab", "pad", "pluck", "strings", "chop", "stac", "splk"].includes(e.i)) assert.ok(e.m >= 48 && e.m <= 88, `${s.id}: keys note ${e.m}`);
       if (e.i === "bass" || e.i === "bass2") assert.ok(e.m >= 33 && e.m <= 60, `${s.id}: bass note ${e.m}`);
     }
   }
@@ -68,6 +69,22 @@ test("every note names an instrument the sound engine has, and every section's p
     for (const e of SCORE.compile(s).events) assert.ok(typeof AU.INS[e.i] === "function", `${s.id}: no instrument ${e.i}`);
     for (const sec of s.sections) if (sec.parts) assert.equal(sec.parts.reduce((n, p) => n + p.bars, 0), sec.bars, s.id);
   }
+});
+
+test("no tune is pentatonic: every melody uses at least six notes of its scale (the owner: \"有点中国风了，不喜欢\")", () => {
+  const LEADS = ["lead", "lead2", "epl", "saw7", "splk", "brass", "piano"];
+  for (const s of SONGS) {
+    const c = SCORE.compile(s), pcs = new Set();
+    for (const e of c.events) if (LEADS.includes(e.i) && e.m >= 60) pcs.add(e.m % 12);
+    assert.ok(pcs.size >= 6, `${s.id}: the melody uses only ${pcs.size} pitch classes`);
+  }
+});
+
+test("a melody can be layered: each voice of \"name@shift*gain\" plays every note, shifted and scaled", () => {
+  const song = { id: "t", bpm: 120, key: 48, scale: "major", sections: [{ bars: 1, chords: ["C"], drums: "none", chart: "r4",
+    leadIns: ["lead2", "strings@-12*0.5"], lead: ["1---------------"] }] };
+  const ev = SCORE.compile(song).events.filter((e) => e.i === "lead2" || e.i === "strings");
+  assert.deepEqual(JSON.parse(JSON.stringify(ev.map((e) => [e.i, e.m, e.v]))), [["lead2", 60, 1], ["strings", 48, 0.5]]);
 });
 
 test("voice-led chords move little and stay inside their range", () => {

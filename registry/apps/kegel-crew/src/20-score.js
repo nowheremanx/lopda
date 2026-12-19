@@ -4,7 +4,8 @@ var SCORE = (function () {
   "use strict";
   var SCALES = {
     major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10],
-    dorian: [0, 2, 3, 5, 7, 9, 10], mixo: [0, 2, 4, 5, 7, 9, 10]
+    dorian: [0, 2, 3, 5, 7, 9, 10], mixo: [0, 2, 4, 5, 7, 9, 10],
+    harmonic: [0, 2, 3, 5, 7, 8, 11]
   };
   var ROOTS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   var QUAL = {
@@ -45,10 +46,13 @@ var SCORE = (function () {
     /* disco: the backbeat is a snare and a clap together, a tambourine on it, the open hat between, light closed hats */
     disco: { kick: FOUR, snare: "....x.......x...", clap: "....x.......x...", tamb: "....x.......x...", open: "..x...x...x...x.", hat: "o...o...o...o..." },
     discoIntro: { kick: FOUR, hat: "..x...x...x...x.", tamb: "....o.......o..." },
-    discoLite: { kick: "o...o...o...o...", shaker: "..x...x...x...x." }
+    discoLite: { kick: "o...o...o...o...", shaker: "..x...x...x...x." },
+    /* the anthem: the dance floor with a timpani on the one */
+    epic: { kick: FOUR, clap: "....x.......x...", snare: "....x.......x...", open: "..x...x...x...x.", hat: "xoxoxoxoxoxoxoxo", boom: "x..............." },
+    epicHalf: { kick: FOUR, boom: "x.......x.......", shaker: "xoxoxoxoxoxoxoxo" }
   };
   var FILL = { kick: FOUR, snare: "....x...xoxoxxxx", clap: "....x...........", hat: "x.x.x.x........." };
-  var DRUM_VEL = { kick: 1, snare: 0.8, clap: 0.9, hat: 0.6, open: 0.55, shaker: 0.6, tamb: 0.8 };
+  var DRUM_VEL = { kick: 1, snare: 0.8, clap: 0.9, hat: 0.6, open: 0.55, shaker: 0.6, tamb: 0.8, boom: 1 };
 
   /* bass and keys styles: [beat in bar, what, length in beats]. what: r root, o octave, 5 fifth, t third, a the
      semitone under the next chord's root, c the whole chord (keys) */
@@ -65,6 +69,7 @@ var SCORE = (function () {
     rolling: [0, 1, 2, 3].reduce(function (a, b) {
       return a.concat([[b + 0.25, "r", 0.18], [b + 0.5, "r", 0.18], [b + 0.75, b === 3 ? "5" : "r", 0.18]]);
     }, []),
+    house: [[0, "r", 0.2], [0.5, "o", 0.2], [1.5, "o", 0.2], [2.5, "o", 0.2], [2.75, "r", 0.15], [3.5, "o", 0.2]],
     gallop: [0, 1, 2, 3].reduce(function (a, b) {
       return a.concat([[b + 0.5, "r", 0.2], [b + 0.75, b % 2 ? "o" : "r", 0.2]]);
     }, [])
@@ -111,7 +116,17 @@ var SCORE = (function () {
     return s;
   }
   /* one line of notes, bar strings cycled over `bars` */
+  /* ins: an instrument, or a list of them played together, each "name", "name*gain" or "name@shift*gain" (shift in
+     semitones), so a melody can be doubled an octave down on strings or lifted by a quieter second voice */
+  function layersOf(ins) {
+    return [].concat(ins).map(function (x) {
+      var m = /^([a-z0-9]+)(?:@(-?\d+))?(?:\*([\d.]+))?$/.exec(x);
+      if (!m) throw new Error("instrument: " + x);
+      return { i: m[1], shift: m[2] ? +m[2] : 0, gain: m[3] ? +m[3] : 1 };
+    });
+  }
   function melody(ev, song, lines, at, bars, ins, off, vel, legato) {
+    var layers = layersOf(ins);
     for (var bar = 0; bar < bars; bar++) {
       var line = bar16(lines[bar % lines.length]);
       for (var k = 0; k < 16; k++) {
@@ -119,7 +134,9 @@ var SCORE = (function () {
         if (ch === "-" || ch === ".") continue;
         var len = 1;
         while (k + len < 16 && line[k + len] === "-") len++;
-        ev.push({ b: at + bar * 4 + k / 4, i: ins, m: degree(song, ch, off), d: len / 4 * legato, v: vel });
+        layers.forEach(function (l) {
+          ev.push({ b: at + bar * 4 + k / 4, i: l.i, m: degree(song, ch, off) + l.shift, d: len / 4 * legato, v: vel * l.gain });
+        });
       }
     }
   }

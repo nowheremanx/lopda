@@ -122,6 +122,22 @@ var AU = (function () {
     s.onended = done([s, fl, g]);
   }
 
+  /* the electric piano behind "ep" (chords, a little left) and "epl" (a melody, in the middle) */
+  function epAt(t, m, len, v, out, pan) {
+    var g = ctx.createGain(), f = hz(m), d = Math.max(0.25, Math.min(1.8, len));
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.075 * v, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.03 * v, t + d * 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.08);
+    route(g, out, { pan: pan, rev: 0.35 });
+    var a = osc("sine", f, t, t + d + 0.1, g);
+    var g2 = ctx.createGain(); env(g2, t, 0.35, 0.003, d * 0.35); g2.connect(g);
+    var b = osc("sine", f * 2, t, t + d + 0.1, g2);
+    var g3 = ctx.createGain(); env(g3, t, 0.22, 0.001, 0.05); g3.connect(g);
+    var c = osc("sine", f * 5.02, t, t + 0.08, g3);
+    a.onended = done([a, b, c, g, g2, g3]);
+  }
+
   /* ---- the instruments: (t seconds, midi, length seconds, velocity 0-1, out) ---- */
   var INS = {
     kick: function (t, m, len, v, out) {
@@ -241,20 +257,9 @@ var AU = (function () {
     },
     /* ---- the second palette: rounder, cleaner, made for songs rather than for a sound check ---- */
     /* an electric piano: a sine with its octave fading faster, a short bell on the strike, a slow wobble in the room */
-    ep: function (t, m, len, v, out) {
-      var g = ctx.createGain(), f = hz(m), d = Math.max(0.25, Math.min(1.8, len));
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.075 * v, t + 0.004);
-      g.gain.exponentialRampToValueAtTime(0.03 * v, t + d * 0.6);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.08);
-      route(g, out, { pan: -0.25, rev: 0.35 });
-      var a = osc("sine", f, t, t + d + 0.1, g);
-      var g2 = ctx.createGain(); env(g2, t, 0.35, 0.003, d * 0.35); g2.connect(g);
-      var b = osc("sine", f * 2, t, t + d + 0.1, g2);
-      var g3 = ctx.createGain(); env(g3, t, 0.22, 0.001, 0.05); g3.connect(g);
-      var c = osc("sine", f * 5.02, t, t + 0.08, g3);
-      a.onended = done([a, b, c, g, g2, g3]);
-    },
+    ep: function (t, m, len, v, out) { epAt(t, m, len, v, out, -0.25); },
+    /* the same electric piano in the middle, for a melody */
+    epl: function (t, m, len, v, out) { epAt(t, m, len, v, out, 0); },
     /* a house piano: five partials, each higher one quieter and shorter, slightly bright on the strike */
     piano: function (t, m, len, v, out) {
       var g = ctx.createGain(), f = hz(m), d = Math.max(0.2, Math.min(1.4, len)), nodes = [g];
@@ -341,6 +346,80 @@ var AU = (function () {
       s.connect(fl); fl.connect(g); route(g, out, { pan: -0.4 });
       s.start(t, Math.random() * 0.3); s.stop(t + 0.12);
       s.onended = done([s, fl, g]);
+    },
+    /* ---- the third palette: bigger, for the drop and the anthem (the owner, 2026-12-19: "最差的是音色") ---- */
+    /* a supersaw: seven saws spread a little apart in pitch and across the stereo field, behind a soft lowpass */
+    saw7: function (t, m, len, v, out) {
+      var g = ctx.createGain(), fl = ctx.createBiquadFilter(), f = hz(m), end = t + len, nodes = [g, fl];
+      fl.type = "lowpass"; fl.Q.value = 0.5;
+      fl.frequency.setValueAtTime(7500, t); fl.frequency.exponentialRampToValueAtTime(4200, t + 0.3);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.03 * v, t + 0.012);
+      g.gain.setValueAtTime(0.026 * v, Math.max(t + 0.03, end - 0.04));
+      g.gain.exponentialRampToValueAtTime(0.0001, end + 0.14);
+      fl.connect(g); route(g, out, { rev: 0.3, echo: 0.35 });
+      var lfo = ctx.createOscillator(), dg = ctx.createGain();
+      lfo.frequency.value = 5.4; dg.gain.setValueAtTime(0, t);
+      if (len > 0.4) { dg.gain.setValueAtTime(0, t + 0.25); dg.gain.linearRampToValueAtTime(f * 0.005, t + 0.5); }
+      lfo.connect(dg); lfo.start(t); lfo.stop(end + 0.2); nodes.push(lfo, dg);
+      [-0.021, -0.013, -0.006, 0, 0.006, 0.013, 0.021].forEach(function (d, k) {
+        var dest = fl;
+        if (d && ctx.createStereoPanner) { var p = ctx.createStereoPanner(); p.pan.value = (k < 3 ? -1 : 1) * (0.3 + Math.abs(d) * 25); p.connect(fl); dest = p; nodes.push(p); }
+        var o = osc("sawtooth", f * (1 + d), t, end + 0.2, dest); dg.connect(o.frequency); nodes.push(o);
+      });
+      nodes[nodes.length - 1].onended = done(nodes);
+    },
+    /* the drop's pluck: five spread saws through a lowpass that shuts within a quarter of a second */
+    splk: function (t, m, len, v, out) {
+      var g = ctx.createGain(), fl = ctx.createBiquadFilter(), f = hz(m), d = Math.max(0.2, Math.min(0.45, len)), nodes = [g, fl];
+      fl.type = "lowpass"; fl.Q.value = 2;
+      fl.frequency.setValueAtTime(6500, t); fl.frequency.exponentialRampToValueAtTime(450, t + 0.26);
+      env(g, t, 0.06 * v, 0.003, d);
+      fl.connect(g); route(g, out, { rev: 0.35, echo: 0.45 });
+      [-0.012, -0.005, 0, 0.005, 0.012].forEach(function (dt, k) {
+        var dest = fl;
+        if (dt && ctx.createStereoPanner) { var p = ctx.createStereoPanner(); p.pan.value = k < 2 ? -0.5 : 0.5; p.connect(fl); dest = p; nodes.push(p); }
+        nodes.push(osc("sawtooth", f * (1 + dt), t, t + d + 0.05, dest));
+      });
+      nodes[nodes.length - 1].onended = done(nodes);
+    },
+    /* brass: saws whose filter opens as the note speaks, a small scoop up into the pitch, a square an octave down */
+    brass: function (t, m, len, v, out) {
+      var g = ctx.createGain(), fl = ctx.createBiquadFilter(), f = hz(m), end = t + Math.max(0.15, len), nodes = [g, fl];
+      fl.type = "lowpass"; fl.Q.value = 1.4;
+      fl.frequency.setValueAtTime(300, t); fl.frequency.exponentialRampToValueAtTime(2600, t + 0.07);
+      fl.frequency.exponentialRampToValueAtTime(1500, t + 0.35);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.05 * v, t + 0.045);
+      g.gain.setValueAtTime(0.042 * v, Math.max(t + 0.06, end - 0.05));
+      g.gain.exponentialRampToValueAtTime(0.0001, end + 0.16);
+      fl.connect(g); route(g, out, { rev: 0.5 });
+      [0.996, 1, 1.004].forEach(function (d) {
+        var o = osc("sawtooth", f * d * 0.985, t, end + 0.2, fl);
+        o.frequency.exponentialRampToValueAtTime(f * d, t + 0.06); nodes.push(o);
+      });
+      var sg = ctx.createGain(); sg.gain.value = 0.35; sg.connect(fl);
+      nodes.push(sg, osc("square", f / 2, t, end + 0.2, sg));
+      nodes[2].onended = done(nodes);
+    },
+    /* a string section playing short, bowed hard on every stroke */
+    stac: function (t, m, len, v, out) {
+      var g = ctx.createGain(), fl = ctx.createBiquadFilter(), f = hz(m), d = Math.min(0.17, Math.max(0.08, len));
+      fl.type = "lowpass"; fl.frequency.value = 3200; fl.Q.value = 0.6;
+      env(g, t, 0.04 * v, 0.006, d);
+      fl.connect(g); route(g, out, { pan: m % 2 ? 0.3 : -0.3, rev: 0.45 });
+      var a = osc("sawtooth", f * 1.003, t, t + d + 0.05, fl), b = osc("sawtooth", f * 0.997, t, t + d + 0.05, fl);
+      var c = osc("triangle", f, t, t + d + 0.05, fl);
+      a.onended = done([a, b, c, fl, g]);
+    },
+    /* a big low drum, a timpani in the hall: a sine falling into its note and a thump of noise */
+    boom: function (t, m, len, v, out) {
+      var g = ctx.createGain(), s = ctx.createOscillator();
+      s.type = "sine"; s.frequency.setValueAtTime(120, t); s.frequency.exponentialRampToValueAtTime(52, t + 0.22);
+      env(g, t, 0.55 * v, 0.004, 0.75);
+      s.connect(g); route(g, out, { rev: 0.5 }); s.start(t); s.stop(t + 0.85);
+      s.onended = done([s, g]);
+      noiseHit(t, "lowpass", 380, 0.7, 0.18 * v, 0.09, out);
     },
     /* the cues for practising without looking: two soft notes up where a squeeze starts, down where a hold lets go */
     cueup: function (t, m, len, v, out) {
