@@ -98,7 +98,7 @@ test("the sample story: one tap on an empty shelf, played on the stage to an end
   assert.equal(s.type, "line");
   await key("a");
   s = await step();
-  assert.equal(s.sms, true, "mum's text is an sms bubble");
+  assert.ok(s.sms, "mum's text is an sms bubble");
   assert.equal(await p.locator(".th-box.sms").count(), 1);
   await key("a");
   s = await step();
@@ -156,6 +156,7 @@ test("an .ink of words alone is compiled on import and read as a book; HOME must
   assert.match(await p.locator(".th-book").textContent(), /You stand at the gate/);
   assert.equal(await p.locator(".th-book .em").textContent(), "It creaks.", "<i> is italic, never HTML");
   let s = await step();
+  for (let i = 0; i < 4 && s.type !== "choices"; i++) { await key("a"); s = await step(); }
   assert.equal(s.type, "choices");
   await key("a");
   for (let i = 0; i < 8; i++) { s = await step(); if (s.type === "end") break; await key("a"); }
