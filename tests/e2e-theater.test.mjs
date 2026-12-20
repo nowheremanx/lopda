@@ -239,7 +239,7 @@ test("a compiled story, found by its content: an unknown tag and a missing pictu
   assert.match(await p.locator(".th-sec.on").textContent(), /About/);
   await key("a");
   await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "about");
-  assert.match(await p.locator(".th-facts").textContent(), /FileOdd|odd\.txt/);
+  assert.match(await p.locator(".th-facts").textContent(), /Fileodd\.(txt|json)/);
   assert.equal(await p.locator(".th-report").count(), 0);
   await key("a");
   const rep = await p.locator(".th-report").textContent();
