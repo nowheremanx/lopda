@@ -175,6 +175,12 @@ function caption(it){
   d.appendChild(el("p",null,a ? tr("theater.cap.last",{label:LP.noEmoji(a.label||"")}) : a===null ? tr("theater.cap.new") : ""));
   return d;
 }
+/* the pointer starts on the story read last, wherever its shelf: the case a key is most likely for */
+function lastPick(){
+  var l=ids(), items=shelfItems(), i=-1;
+  if(l.length) items.forEach(function(it,k){ if(it.id===l[0]) i=k; });
+  return Math.max(0,i);
+}
 function shelfA(){
   var it=shelfItems()[B.pick]; if(!it) return;
   if(it.k==="story") openStory(it.id); else if(it.k==="sample") sample(it.s); else pickFile();
@@ -1215,7 +1221,7 @@ LP.builtin({id:"theater", label:"app.theater", icon:function(){ return ICON; }, 
     B.live=true; B.stopped=false;
     root=$("th-root"); keys=$("th-keys");
     if(!B.touchHooked){ B.touchHooked=true; $("v-theater").addEventListener("pointerdown",function(){ B.keyNav=false; },true); }
-    if(!B.busy){ if(B.run){ stopAll(); B.run=null; } B.page="shelf"; B.cur=null; B.pick=0; }
+    if(!B.busy){ if(B.run){ stopAll(); B.run=null; } B.page="shelf"; B.cur=null; B.pick=lastPick(); }
     LP.show("theater");
     render();
     if(B.refs) load();
