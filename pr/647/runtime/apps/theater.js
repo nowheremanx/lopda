@@ -4,7 +4,7 @@
  *
  * Pages, one view: shelf (the stories), story (continue, start over, a save, the import report, delete), play, log
  * (what was said), menu (START while playing), slots (save or load), import (progress), del (asked once).
- * A story with backgrounds or figures plays on a 160 x 90 four-tone stage over a text box; one without is a page of words
+ * A story with backgrounds or figures plays on a 320 x 180 four-tone stage over a text box; one without is a page of words
  * that scrolls, as in a web ink player (runtime/theater-play.js layout()).
  *
  * Kept (decisions.md section 100: what a re-import gives back goes to imports, the player's own progress is always backed up):
@@ -23,7 +23,7 @@
 var LP=window.LP, $=LP.$, tr=LP.tr, P=window.LopdaPlatform;
 var T=window.LopdaInkTags, SP=window.LopdaStoryPack, PLAY=window.LopdaTheaterPlay, Z=window.LopdaZip, F=window.LopdaFinder;
 var toast=LP.toast, sfx=LP.sfx, own=LP.own, put=LP.put, uid=LP.uid;
-var W=160, H=90, FIG_W=100, FIG_H=86, SLOTS=["s1","s2","s3"];
+var W=320, H=180, FIG_W=200, FIG_H=172, SLOTS=["s1","s2","s3"];   /* the stage: decisions.md section 115.1 */
 var TONES=[[0x1f,0x2a,0x14],[0x4a,0x5a,0x32],[0x7d,0x8a,0x58],[0xa3,0xad,0x7e]];
 var SAMPLE="samples/theater-demo.lostory";
 
@@ -205,9 +205,18 @@ function preload(r){
   return Promise.all(list.map(function(path){
     return P.imports.get("theater/"+id+"/p/"+r.pics[path]+"/"+path).then(function(b){
       if(!b) return;
-      return b.arrayBuffer().then(function(ab){ var u=new Uint8Array(ab); B.run.pics[path]={w:u[0]|(u[1]<<8), h:u[2]|(u[3]<<8), px:u.subarray(4)}; });
+      return b.arrayBuffer().then(function(ab){
+        var u=new Uint8Array(ab), pic={w:u[0]|(u[1]<<8), h:u[2]|(u[3]<<8), px:u.subarray(4)};
+        /* imported on the first preview's 160 x 90 stage: doubled, so it still fills the stage until imported again */
+        B.run.pics[path]=r.res===W ? pic : twice(pic);
+      });
     },function(){});
   }));
+}
+function twice(p){
+  var w=p.w*2, h=p.h*2, px=new Uint8Array(w*h);
+  for(var y=0;y<h;y++) for(var x=0;x<w;x++) px[y*w+x]=p.px[(y>>1)*p.w+(x>>1)];
+  return {w:w, h:h, px:px};
 }
 function show(step){
   var R=B.run; R.step=step; R.pick=0;
@@ -323,8 +332,8 @@ function choose(){
   step();
 }
 
-/* ---------- the stage: 160 x 90, four tones, putImageData only (Safari swaps red and blue through drawImage) ---------- */
-var POS={left:34, center:80, right:126};
+/* ---------- the stage: 320 x 180, four tones, putImageData only (Safari swaps red and blue through drawImage) ---------- */
+var POS={left:68, center:160, right:252};
 function drawStage(){
   var R=B.run; if(!R || !R.canvas) return;
   var st=R.runner.stage, buf=new Uint8Array(W*H), now=Date.now(), moving=false;
@@ -374,10 +383,10 @@ function blit(buf,pic,x0,y0,dim){
 }
 /* rain (or snow) over the picture: short slanting streaks, ink on light places and paper on dark ones */
 function rain(buf,level,now,kind){
-  var n=level*14, snow=kind==="snow";
+  var n=level*40, snow=kind==="snow";
   for(var i=0;i<n;i++){
-    var sp=snow ? 0.012 : 0.09+(i%5)*0.01, x=(i*53+Math.floor(now*(snow?0.004:0.03)))%(W+20)-10, y=Math.floor((now*sp+i*37)%(H+10))-5;
-    for(var k=0;k<(snow?1:3);k++){
+    var sp=snow ? 0.024 : 0.18+(i%5)*0.02, x=(i*53+Math.floor(now*(snow?0.008:0.06)))%(W+20)-10, y=Math.floor((now*sp+i*37)%(H+10))-5;
+    for(var k=0;k<(snow?2:5);k++){
       var xx=x-k, yy=y+k*2; if(xx<0||xx>=W||yy<0||yy>=H) continue;
       var under=buf[yy*W+xx]; buf[yy*W+xx]=under>=2 ? 1 : 3;
     }
@@ -659,7 +668,7 @@ function keep(f,name,pack,comp,src,byPath){
     return P.imports.putMany(writes);
   }).then(function(){
     var rec={v:1, title:meta.title || name.replace(/\.[^.]+$/,""), author:meta.author||"", file:name, added:Date.now(), langs:langs,
-      layout:PLAY.layout(rep), report:rep, pics:pics, sounds:Object.keys(sounds), cast:cast, bytes:bytes};
+      layout:PLAY.layout(rep), report:rep, res:W, pics:pics, sounds:Object.keys(sounds), cast:cast, bytes:bytes};
     return B.refs.stories.doc(id).set(rec).then(function(){ B.stories[id]=rec; return id; });
   });
 }
@@ -681,10 +690,8 @@ function dither(blob,kind){
   return decode(blob).then(function(im){
     var sw=im.width, sh=im.height, cv=document.createElement("canvas"), ctx;
     if(kind==="bg"){
-      var c=F.crop(sw,sh,W,H); cv.width=W; cv.height=H; ctx=cv.getContext("2d",{willReadFrequently:true});
-      ctx.drawImage(im,c[0],c[1],c[2],c[3],0,0,W,H);
-      var d=ctx.getImageData(0,0,W,H).data, tones=F.ditherLuma(F.luma(d,W*H),W,H,0,0);
-      return pack(W,H,tones,null);
+      var c=F.crop(sw,sh,W,H), d=shrink(im,c[0],c[1],c[2],c[3],W,H);
+      return pack(W,H,diffuse(F.luma(d,W*H),W,H,null),null);
     }
     /* the figure: find its opaque box on a small copy first */
     var k=Math.min(1,480/Math.max(sw,sh)), tw=Math.max(1,Math.round(sw*k)), th=Math.max(1,Math.round(sh*k));
@@ -693,15 +700,45 @@ function dither(blob,kind){
     for(var y=0;y<th;y++) for(var x=0;x<tw;x++) if(a[(y*tw+x)*4+3]>=128){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
     if(x1<0) return null;
     var bw=(x1-x0+1)/k, bh=(y1-y0+1)/k, s=Math.min(FIG_W/bw,FIG_H/bh), ow=Math.max(1,Math.round(bw*s)), oh=Math.max(1,Math.round(bh*s));
-    var cv2=document.createElement("canvas"); cv2.width=ow; cv2.height=oh;
-    var c2=cv2.getContext("2d",{willReadFrequently:true}); c2.drawImage(im,x0/k,y0/k,bw,bh,0,0,ow,oh);
-    var dd=c2.getImageData(0,0,ow,oh).data, lum=F.luma(dd,ow*oh), sum=0, n=0, i;
-    /* the clear pixels take the figure's mean, so they do not stretch its levels */
-    for(i=0;i<ow*oh;i++) if(dd[i*4+3]>=128){ sum+=lum[i]; n++; }
-    for(i=0;i<ow*oh;i++) if(dd[i*4+3]<128) lum[i]=n ? sum/n : 0.5;
-    var tn=F.ditherLuma(lum,ow,oh,0,0);
-    return pack(ow,oh,tn,dd);
+    var dd=shrink(im,x0/k,y0/k,bw,bh,ow,oh), mask=new Uint8Array(ow*oh), i;
+    for(i=0;i<ow*oh;i++) mask[i]=dd[i*4+3]>=128 ? 1 : 0;
+    return pack(ow,oh,diffuse(F.luma(dd,ow*oh),ow,oh,mask),dd);
   }).then(null,function(){ return null; });
+}
+/* a part of a picture scaled down to w x h as RGBA: halved a step at a time, so a big picture keeps its fine lines
+   instead of the few pixels one bilinear pass would sample */
+function shrink(im,sx,sy,sw,sh,w,h){
+  var src=im, cw=sw, ch=sh, x=sx, y=sy;
+  while(cw>w*2.2 || ch>h*2.2){
+    var nw=Math.max(w,Math.round(cw/2)), nh=Math.max(h,Math.round(ch/2)), c=document.createElement("canvas");
+    c.width=nw; c.height=nh;
+    var g=c.getContext("2d"); g.imageSmoothingEnabled=true; if("imageSmoothingQuality" in g) g.imageSmoothingQuality="high";
+    g.drawImage(src,x,y,cw,ch,0,0,nw,nh);
+    src=c; x=0; y=0; cw=nw; ch=nh;
+  }
+  var out=document.createElement("canvas"); out.width=w; out.height=h;
+  var o=out.getContext("2d",{willReadFrequently:true}); o.imageSmoothingEnabled=true; if("imageSmoothingQuality" in o) o.imageSmoothingQuality="high";
+  o.drawImage(src,x,y,cw,ch,0,0,w,h);
+  return o.getImageData(0,0,w,h).data;
+}
+/* luma to the four tones by error diffusion (Atkinson's kernel: it passes on three quarters of the error, so dark and
+   light areas stay clean and detail stays sharp), after stretching the levels between the 2nd and 98th percentile of the
+   pixels that count (a figure's clear pixels do not) */
+function diffuse(lum,w,h,mask){
+  var n=w*h, hist=new Uint32Array(256), N=0, i;
+  for(i=0;i<n;i++) if(!mask || mask[i]){ hist[Math.min(255,Math.max(0,(lum[i]*255)|0))]++; N++; }
+  var pct=function(f){ var want=N*f, acc=0; for(var b=0;b<256;b++){ acc+=hist[b]; if(acc>want) return b/255; } return 1; };
+  var lo=pct(0.02), hi=pct(0.98), span=Math.max(0.05,hi-lo), a=new Float32Array(n), out=new Uint8Array(n);
+  for(i=0;i<n;i++) a[i]=Math.max(0,Math.min(1,(lum[i]-lo)/span))*3;
+  var DX=[1,2,-1,0,1,0], DY=[0,0,1,1,1,2];
+  for(var y=0;y<h;y++) for(var x=0;x<w;x++){
+    i=y*w+x;
+    if(mask && !mask[i]) continue;
+    var q=Math.max(0,Math.min(3,Math.round(a[i]))), e=(a[i]-q)/8;
+    out[i]=q;
+    for(var k=0;k<6;k++){ var xx=x+DX[k], yy=y+DY[k]; if(xx>=0 && xx<w && yy<h){ var j=yy*w+xx; if(!mask || mask[j]) a[j]+=e; } }
+  }
+  return out;
 }
 function pack(w,h,tones,rgba){
   var out=new Uint8Array(4+w*h); out[0]=w&255; out[1]=w>>8; out[2]=h&255; out[3]=h>>8;

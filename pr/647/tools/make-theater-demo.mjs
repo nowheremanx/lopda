@@ -120,9 +120,16 @@ function driver() {
   return c;
 }
 
+/* drawn small, stored at twice the size: the stage's figures stand up to 200 x 172 */
+function twice(c) {
+  const o = canvas(c.w * 2, c.h * 2, null);
+  for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) { const i = ((y >> 1) * c.w + (x >> 1)) * 2; set(o, x, y, c.px[i], c.px[i + 1]); }
+  return o;
+}
+
 export function build() {
   const zh = readFileSync(join(SRC, "story.zh.ink"), "utf8"), en = readFileSync(join(SRC, "story.en.ink"), "utf8");
-  const fig = png(driver());
+  const fig = png(twice(driver()));
   const t = new Date(2026, 11, 20, 12, 0, 0).getTime();
   const files = [
     ["story.zh.json", compile(zh, "story.zh.ink")], ["story.en.json", compile(en, "story.en.ink")],
