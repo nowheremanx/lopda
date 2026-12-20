@@ -117,10 +117,10 @@ test("sound on silent: on by default (playback), the switch sets ambient, saved 
   await p.locator("#home .app", { hasText: "设置" }).click();
   await p.waitForSelector("#v-settings:not([hidden])");
   assert.equal((await p.textContent("#set-loud")).trim(), "开");
-  assert.match(await p.textContent("#set-loud-note"), /静音时喇叭也出声/);
+  assert.match(await p.textContent("#set-loud-note"), /静音时喇叭也响/);
   await p.click("#set-loud");
   assert.equal((await p.textContent("#set-loud")).trim(), "关");
-  assert.match(await p.textContent("#set-loud-note"), /跟随手机静音键/);
+  assert.match(await p.textContent("#set-loud-note"), /跟随静音键/);
   assert.equal(await p.evaluate(() => navigator.audioSession.type), "ambient");
   /* the radio still holds playback while it plays, and lets go to the player's choice */
   assert.equal(await p.evaluate(() => { LP.holdPlayback(true); const t = navigator.audioSession.type; LP.holdPlayback(false); return t + " " + navigator.audioSession.type; }), "playback ambient");
@@ -3368,7 +3368,7 @@ test("sound: one volume with five steps; an old 'sound off' setting becomes volu
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
-test("settings: twelve 44 px rows fit 331x359 down to AI 线路; the share QR and about page open and go back", { skip, timeout: 60000 }, async (t) => {
+test("settings: thirteen 44 px rows fit 331x359 down to 传感器与权限; the share QR and about page open and go back", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await page(t, { locale: "zh-CN", viewport: { width: 331, height: 359 } });
   await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
   await p.waitForFunction(() => window.LP && window.LP.S.db);
@@ -3383,13 +3383,13 @@ test("settings: twelve 44 px rows fit 331x359 down to AI 线路; the share QR an
     return { rows: rows.map((r) => { const b = r.getBoundingClientRect(); return { top: b.top - box.top, bottom: b.bottom - box.top, h: b.height }; }),
       scroll: v.scrollWidth, client: v.clientWidth };
   });
-  assert.equal(menu.rows.length, 12);
+  assert.equal(menu.rows.length, 13);
   assert.ok(menu.rows.every((r) => r.h >= 44), JSON.stringify(menu.rows));
   assert.ok(menu.scroll <= menu.client + 1, "no sideways scroll at 331");
-  /* 系统声音 is the tenth (decisions.md section 41): the first screen still fits down to AI 线路, and 备份与恢复
-     shows its top edge, one short scroll away on the smallest screen */
-  assert.ok(menu.rows[5].bottom <= 359 + 1, "the menu fits down to AI 线路; only the rows after it scroll: " + JSON.stringify(menu.rows));
-  assert.ok(menu.rows[6].top < 359, "备份与恢复 starts on the first screen: " + JSON.stringify(menu.rows));
+  /* 静音时外放 is the third (decisions.md section 114; 系统声音 before it, section 41): the first screen fits down to
+     传感器与权限, and AI 线路 shows its top edge, one short scroll away on the smallest screen */
+  assert.ok(menu.rows[5].bottom <= 359 + 1, "the menu fits down to 传感器与权限; only the rows after it scroll: " + JSON.stringify(menu.rows));
+  assert.ok(menu.rows[6].top < 359, "AI 线路 starts on the first screen: " + JSON.stringify(menu.rows));
   await p.evaluate(() => { document.getElementById("v-settings").scrollTop = 9999; });
   assert.ok(await p.evaluate(() => {
     const v = document.getElementById("v-settings"), last = document.querySelector("#set-about-open").getBoundingClientRect(), b = v.getBoundingClientRect();
