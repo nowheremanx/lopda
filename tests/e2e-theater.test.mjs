@@ -80,9 +80,15 @@ async function sampleTones(name) {
 
 test("the sample story: a case on the empty shelf, played on the stage to the end, the place kept as you go", { skip }, async (t) => {
   const { p, errors, B, launch, page, key, step, stories } = await open(t);
-  /* the two samples stand on the shelf as empty cases, then the import case */
-  assert.deepEqual(await p.locator(".th-case").allTextContents(), ["雨站示例", "截获示例", "+导入故事"]);
+  /* two shelves: the player's own (only the import case yet), then the two samples as empty cases */
+  assert.deepEqual(await p.locator(".th-shelfname").allTextContents(), ["我的故事", "示例"]);
+  assert.deepEqual(await p.locator(".th-case").allTextContents(), ["+导入故事", "雨站示例", "截获示例"]);
   assert.equal(await p.locator(".th-case.th-ghost").count(), 3);
+  /* no pointer until a key moves it: a finger opens the case it taps; the first key only shows the pointer */
+  assert.equal(await p.locator(".th-case.on").count(), 0);
+  await key("a");
+  assert.match(await p.locator(".th-case.on").textContent(), /导入/);
+  await key("down");
   assert.match(await p.locator(".th-case.on").textContent(), /雨站/);
   /* the sample shows its cover before it is taken down, read from its own zip */
   await p.waitForFunction(() => document.querySelector(".th-case.th-ghost.on canvas.th-cover"));
@@ -301,13 +307,20 @@ test("a pack's own songs: one at a time, the first never doubled, all quiet afte
 });
 
 test("the second sample, words alone in two languages: its licence and content note under About, read as a page", { skip }, async (t) => {
-  const { p, errors, key, stories, page } = await open(t, "en-US");
-  await key("right");
+  const { p, errors, B, key, stories, page } = await open(t, "en-US");
+  /* a record from the first previews, taken down as .lostory, is the sample: no empty case beside it, the sample's own name */
+  await B(() => { window.LOPDA_DEBUG.theater.B.stories.legacy = { v: 1, title: "雨站", file: "theater-demo.lostory", langs: ["zh"], pics: {}, added: 1 }; });
+  await key("down");   /* shows the pointer, on the import case */
+  assert.deepEqual(await p.locator(".th-case").allTextContents(), ["+Import", "Rain Station", "The InterceptSample"]);
+  await key("down", "right");
   assert.match(await p.locator(".th-case.on").textContent(), /The Intercept/);
   assert.match(await p.locator(".th-caption").textContent(), /sample/);
-  await key("a");
+  /* two taps while the zip comes take it down once */
+  await p.evaluate(() => { const c = document.querySelector(".th-case.on"); c.click(); c.click(); });
   await p.waitForFunction(() => { const b = window.LOPDA_DEBUG.theater.B; return !b.busy && b.page === "story"; }, null, { timeout: 60000 });
-  const [st] = await stories();
+  const all = await stories();
+  assert.equal(all.length, 1, "taken down once");
+  const [st] = all;
   assert.equal(st.layout, "book");
   assert.deepEqual(st.langs, ["en", "zh"]);
   assert.equal(st.meta.zh.title, "截获");

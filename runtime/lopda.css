@@ -1435,6 +1435,8 @@ html.kb .radio-write-actions{margin-top:0}
 .th-page.thp-menu{overflow:hidden;padding-top:4px;position:relative}
 /* the shelf: cases on planks, three to a plank (decisions.md section 115.3) */
 .th-shelf{display:flex;flex-direction:column;gap:10px;flex:none}
+.th-shelfname{margin:4px 2px -4px;font-size:14px;color:var(--ink-2);letter-spacing:2px}
+.th-shelfname~.th-shelfname{margin-top:10px}
 .th-plank{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-items:end;padding:0 4px 6px;border-bottom:6px solid var(--ink-2);box-shadow:0 2px 0 var(--ink)}
 .th-case{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;min-width:0;aspect-ratio:3/4;padding:3px;border:2px solid var(--ink);border-left-width:5px;background:var(--lcd);color:var(--ink);font:inherit;cursor:pointer;overflow:hidden}
 .th-case.on{outline:3px solid var(--ink);outline-offset:2px;box-shadow:4px 4px 0 var(--ink-2)}
@@ -1457,9 +1459,9 @@ html.kb .radio-write-actions{margin-top:0}
 .th-head b{flex:none;max-width:60%;font-weight:normal;font-size:24px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .th-head small{flex:1;min-width:0;font-size:13px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .th-line{margin:0;padding:0 2px;font-size:13px;line-height:1.45;color:var(--ink-2)}
-.th-primary{flex:none;display:flex;align-items:center;justify-content:center;gap:12px;min-height:52px;border:2px solid var(--ink);background:var(--lcd);color:var(--ink);font:inherit;font-size:20px;cursor:pointer;box-shadow:3px 3px 0 var(--ink)}
+.th-primary{flex:none;display:flex;align-items:center;justify-content:center;gap:12px;min-height:52px;border:2px solid var(--ink);background:var(--ink);color:var(--lcd);font:inherit;font-size:20px;cursor:pointer;box-shadow:3px 3px 0 var(--ink-2)}
 .th-primary i{font-style:normal;font-size:18px}
-.th-primary.on{background:var(--ink);color:var(--lcd)}
+.th-primary.on{outline:3px solid var(--ink);outline-offset:3px}
 .th-secs{flex:none;display:flex;gap:6px}
 .th-sec{flex:1;min-width:0;min-height:44px;padding:0 4px;border:2px solid var(--ink);background:var(--lcd);color:var(--ink);font:inherit;font-size:14px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .th-sec.on{background:var(--ink);color:var(--lcd)}
@@ -1483,6 +1485,7 @@ html.kb .radio-write-actions{margin-top:0}
 .th-pauselist button::before{content:"\25b6";font-size:12px;visibility:hidden}
 .th-pauselist li.on{background:var(--ink);color:var(--lcd)}
 .th-pauselist li.on button::before{visibility:visible}
+.th-pausenote{margin:0;padding:2px 10px 8px;font-size:12px;color:var(--ink-2);text-align:center}
 .th-progress{height:14px;border:2px solid var(--ink);background:var(--lcd)}
 .th-progress i{display:block;height:100%;background:var(--ink)}
 .th-stagewrap{position:relative;flex:none;border:2px solid var(--ink);line-height:0}
