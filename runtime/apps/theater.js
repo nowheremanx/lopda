@@ -195,7 +195,7 @@ function play(saved){
       var story=new a[0].Story(json);
       story.onError=function(){};
       var run=PLAY.runner(story);
-      B.run={story:story, runner:run, step:null, pick:0, pics:{}, lang:l, page:[], hide:false, anim:null, slide:{}};
+      B.run={story:story, runner:run, step:null, pick:0, pics:{}, lang:l, page:[], anim:null, slide:{}};
       var first;
       if(saved){ try{ first=run.load(saved); }catch(e){ first=null; } }
       if(!first){ run.restart(); first=run.next(); }
@@ -250,7 +250,6 @@ function renderPlay(){
   var step=R.step;
   if(stageLayout()) renderStage(step); else renderBook(step);
   var k={b:{label:tr("theater.sk.log"), fn:function(){ setPage("log"); }}, start:{label:tr("theater.sk.menu"), fn:function(){ B.mpick=0; setPage("menu"); }}};
-  if(stageLayout()) k.select={label:tr(R.hide ? "theater.sk.text" : "theater.sk.look"), fn:function(){ R.hide=!R.hide; render(); }};
   k.a={label:tr(step.type==="choices" ? "theater.sk.pick" : step.type==="end" ? "theater.sk.done" : "theater.sk.next"), fn:advance};
   softkeys(k);
 }
@@ -258,12 +257,11 @@ function renderStage(step){
   var R=B.run, wrap=el("div","th-stagewrap"), cv=el("canvas","th-stage");
   cv.width=W; cv.height=H; wrap.appendChild(cv); root.appendChild(wrap);
   R.canvas=cv; drawStage();
-  cv.onclick=function(){ if(R.hide){ R.hide=false; render(); } else advance(); };
+  cv.onclick=advance;
   if(R.card){
     var card=el("div","th-card"); card.appendChild(el("b",null,R.card.title)); if(R.card.sub) card.appendChild(el("small",null,R.card.sub));
     card.onclick=advance; wrap.appendChild(card);
   }
-  if(R.hide) return;
   var box=el("div","th-box"+(step.type==="line" && step.sms ? " sms" : ""));
   if(step.type==="line"){
     if(step.who) box.appendChild(el("b","th-who",LP.noEmoji(step.who)));
@@ -930,7 +928,6 @@ function key(b){
     }
     else if(b==="a") advance(); else if(b==="b") setPage("log");
     else if(b==="start"){ B.mpick=0; setPage("menu"); }
-    else if(b==="select" && stageLayout()){ R.hide=!R.hide; render(); }
   }else if(p==="menu"){
     var m=menuItems();
     if(b==="up"||b==="down"){ B.mpick=move(b==="up"?-1:1,m.length,B.mpick); sfx("move"); render(); }
