@@ -2,7 +2,9 @@
 // a story in what was imported (docs/design/theater.md).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runScript } from "./helpers.mjs";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { runScript, ROOT } from "./helpers.mjs";
 
 const T = runScript("runtime/inktags.js").LopdaInkTags;
 const P = runScript("runtime/storypack.js").LopdaStoryPack;
@@ -160,4 +162,71 @@ test("inkjs is the published file, unchanged", async () => {
   const buf = readFileSync(join(ROOT, "runtime/vendor/inkjs/ink-full.js"));
   /* npm inkjs 2.4.0, dist/ink-full.js */
   assert.equal(createHash("sha256").update(buf).digest("hex"), "23d707b76e9b759a25803c193da8e32e04f727dd13a54ed1df8a6a59dd909b9e");
+});
+
+/* ---------- with the engine itself ---------- */
+const INK = () => runScript("runtime/vendor/inkjs/ink-full.js", {}).inkjs;
+function compile(ink, src) {
+  const c = new ink.Compiler(src);
+  try { return c.Compile().ToJson(); } catch (e) { throw new Error(c.errors.join("\n") || String(e)); }
+}
+
+test("inkjs compiles and plays; tags come through as plain strings; the scan sees what the engine shows", () => {
+  const ink = INK();
+  const json = compile(ink, [
+    "VAR trust = 0",
+    "# title: Test",
+    "# bg: pics/room.png",
+    "薛星文：方别，你回来了。 # show: 薛星文 center",
+    "* [老师，不是我！ # UNCLICKABLE]",
+    "  ~ trust = trust + 1",
+    "  好。",
+    "* [……]",
+    "- {trust >= 1: 你先坐下。|走。} # end: 回家",
+    "-> END"
+  ].join("\n"));
+  assert.equal(P.versionOk(P.inkVersion(json)), "ok");
+  const s = new ink.Story(json);
+  /* every tag ahead of the first text counts as the story's own (ink's rule), and rides on the first line as well:
+     the player reads meta (title, author) from globalTags and acts only on each line's currentTags */
+  assert.deepEqual([...s.globalTags], ["title: Test", "bg: pics/room.png"]);
+  const line = s.Continue();
+  assert.deepEqual(plainJSON(T.speaker(line.trim())), { who: "薛星文", text: "方别，你回来了。" });
+  /* the story's own tags at the top ride on its first line too; a tag on a line of its own goes with the next line */
+  assert.deepEqual([...s.currentTags].map((t) => T.parse(t).kind), ["meta", "bg", "show"]);
+  assert.deepEqual(plainJSON(s.currentChoices.map((c) => c.text)), ["老师，不是我！", "……"]);
+  assert.deepEqual([...s.currentChoices[0].tags].map((t) => T.parse(t).kind), ["unclickable"]);
+  s.ChooseChoiceIndex(0);
+  assert.equal(s.ContinueMaximally().trim(), "好。\n你先坐下。");
+  assert.equal(s.variablesState.$("trust"), 1);
+  /* a save is the engine's own state; loading it into a fresh story lands in the same place */
+  const saved = s.state.toJson(), again = new ink.Story(json);
+  again.state.LoadJson(saved);
+  assert.equal(again.variablesState.$("trust"), 1);
+  const sc = P.scan(json);
+  assert.deepEqual([...sc.tags].sort(), ["UNCLICKABLE", "bg: pics/room.png", "end: 回家", "show: 薛星文 center", "title: Test"]);
+  for (const ch of "薛星文方别回来老师你先坐下走") assert.ok(sc.chars[ch], ch + " is in the scan");
+});
+
+test("a published story: The Intercept (inkle, MIT) compiles from its source and plays to a choice", () => {
+  const ink = INK();
+  const src = readFileSync(join(ROOT, "tests/fixtures/ink/TheIntercept.ink"), "utf8").replace(/^\uFEFF/, "");
+  const json = compile(ink, src);
+  const sc = P.scan(json);
+  assert.ok(sc.lines > 1000, "about 1,400 lines of text");
+  assert.ok(sc.longest > 400, "long paragraphs, as web stories have: the book page layout is for these");
+  assert.deepEqual([...sc.externals], []);
+  const rep = P.report(sc, { parse: T.parse, hasGlyph: () => true, assets: [], from: "TheIntercept.ink" });
+  assert.deepEqual([...rep.warnings], ["long-lines"]);
+  const s = new ink.Story(json);
+  let shown = 0;
+  for (let round = 0; round < 5; round++) {
+    while (s.canContinue) { const t = s.Continue(); if (t.trim()) shown++; }
+    if (!s.currentChoices.length) break;
+    s.ChooseChoiceIndex(0);
+  }
+  assert.ok(shown > 10);
+  /* the copy shipped in its repo is ink format 11, too old for this engine; the pack check says so */
+  assert.equal(P.versionOk(11), "old");
+  assert.throws(() => new ink.Story('{"inkVersion":11,"root":[]}'), /too old/);
 });
