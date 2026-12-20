@@ -74,6 +74,7 @@ function title(text,small){
   root.appendChild(h);
 }
 function row(list,text,meta,on,fn,off){
+  on=on && B.keyNav;   /* the pointer shows only while keys move it; a finger takes the row it taps */
   var li=el("li",(on?"on":"")+(off?" off":"")), b=el("button");
   b.type="button"; b.appendChild(el("span",null,text)); if(meta) b.appendChild(el("small",null,meta));
   b.onclick=fn; li.appendChild(b); list.appendChild(li);
@@ -90,32 +91,61 @@ function render(){
 
 /* ---------- the shelf: the stories as cases on planks, three to a plank, the cover their first picture ---------- */
 /* the two samples stand on the shelf as empty cases until they are taken down (imported); one taken down and deleted comes back */
-var SAMPLES=[{file:"samples/theater-demo.zip", title:"theater.sample.rain", cover:{zh:"pics/outside.zh.png", en:"pics/outside.en.png"}},
-  {file:"samples/the-intercept.zip", title:"theater.sample.intercept"}];
+var SAMPLES=[{id:"rain", file:"samples/theater-demo.zip", title:"theater.sample.rain", cover:{zh:"pics/outside.zh.png", en:"pics/outside.en.png"}},
+  {id:"intercept", file:"samples/the-intercept.zip", title:"theater.sample.intercept"}];
 var PER=3;
-function nm(r,k){ var m=r.meta && r.meta[lang()]; return LP.noEmoji((m && m[k]) || r[k] || ""); }
 function fileOf(s){ return s.file.split("/").pop(); }
+function stem(name){ return String(name||"").replace(/\.[^.]*$/,"").toLowerCase(); }
+/* the sample a story is, by the name it was imported under with any extension: the first previews took 雨站 down as
+   theater-demo.lostory, and an old record must not stand beside its own empty case (owner, 2026-12-20) */
+function sampleOf(r){
+  var st=stem(r.file);
+  for(var i=0;i<SAMPLES.length;i++) if(stem(fileOf(SAMPLES[i]))===st) return SAMPLES[i];
+  return null;
+}
+function nm(r,k){
+  var m=r.meta && r.meta[lang()], v=m && m[k];
+  /* an old sample record keeps one title: the sample's own name in the language shown */
+  if(!v && k==="title" && !r.meta && sampleOf(r)) v=tr(sampleOf(r).title);
+  return LP.noEmoji(v || r[k] || "");
+}
+/* two shelves: the player's own stories with the import case at the end, then the samples, taken down or not */
 function shelfItems(){
-  var out=ids().map(function(id){ return {k:"story", id:id}; }), have={};
-  Object.keys(B.stories).forEach(function(id){ have[B.stories[id].file]=true; });
-  SAMPLES.forEach(function(s){ if(!have[fileOf(s)]) out.push({k:"sample", s:s}); });
-  out.push({k:"import"});
-  return out;
+  var mine=[], taken={};
+  ids().forEach(function(id){ var sm=sampleOf(B.stories[id]); if(sm && !taken[sm.id]) taken[sm.id]=id; else mine.push({k:"story", id:id, sec:"mine"}); });
+  mine.push({k:"import", sec:"mine"});
+  SAMPLES.forEach(function(s){ mine.push(taken[s.id] ? {k:"story", id:taken[s.id], sec:"samples"} : {k:"sample", s:s, sec:"samples"}); });
+  return mine;
+}
+/* the cases in rows as drawn: a row never runs across from one shelf to the other */
+function shelfRowsOf(items){
+  var rows=[], row=null, sec=null;
+  items.forEach(function(it,i){ if(it.sec!==sec || row.length===PER){ row=[]; rows.push(row); sec=it.sec; } row.push(i); });
+  return rows;
 }
 function renderShelf(){
   title(tr("theater.title"));
   if(!B.loaded){ root.appendChild(el("p","th-note",tr("theater.loading"))); softkeys({}); return; }
   var items=shelfItems(); B.pick=Math.max(0,Math.min(items.length-1,B.pick));
-  var shelf=el("div","th-shelf"), plank=null;
-  items.forEach(function(it,i){
-    if(i%PER===0){ plank=el("div","th-plank"); shelf.appendChild(plank); }
-    var c=caseOf(it,i===B.pick); c.onclick=function(){ B.pick=i; byKey=false; shelfA(); };
-    plank.appendChild(c);
-    if(i===B.pick && byKey) setTimeout(function(){ if(c.scrollIntoView) c.scrollIntoView({block:"nearest"}); },0);
+  var shelf=el("div","th-shelf"), sec=null;
+  shelfRowsOf(items).forEach(function(r){
+    var first=items[r[0]];
+    if(first.sec!==sec){ sec=first.sec; shelf.appendChild(el("div","th-shelfname",tr(sec==="mine" ? "theater.mine" : "theater.samples"))); }
+    var plank=el("div","th-plank");
+    r.forEach(function(i){
+      var on=B.keyNav && i===B.pick, c=caseOf(items[i],on);
+      c.onclick=function(){ B.pick=i; B.keyNav=false; shelfA(); };
+      plank.appendChild(c);
+      if(on && byKey) setTimeout(function(){ if(c.scrollIntoView) c.scrollIntoView({block:"nearest"}); },0);
+    });
+    shelf.appendChild(plank);
   });
   root.appendChild(shelf);
-  root.appendChild(caption(items[B.pick]));
-  softkeys({start:{label:tr("theater.sk.import"), fn:pickFile}, a:{label:tr("theater.sk.open"), fn:shelfA}});
+  /* the case pointed at and where it stands: only while keys move the pointer, a finger opens the case it taps */
+  if(B.keyNav) root.appendChild(caption(items[B.pick]));
+  var k={start:{label:tr("theater.sk.import"), fn:pickFile}};
+  if(B.keyNav) k.a={label:tr("theater.sk.open"), fn:shelfA};
+  softkeys(k);
 }
 /* one case: a story with pictures shows its first background under a title band; words alone, the title large on the case */
 function caseOf(it,on){
@@ -228,13 +258,13 @@ function renderStory(){
   root.appendChild(h);
   if(c.auto) root.appendChild(el("p","th-line",tr("theater.lastseen",{label:LP.noEmoji(c.auto.label||""), when:when(c.auto.at)})));
   var items=storyItems(); B.spick=Math.max(0,Math.min(items.length-1,B.spick));
-  var main=el("button","th-primary"+(B.spick===0?" on":"")); main.type="button";
+  var main=el("button","th-primary"+(B.keyNav && B.spick===0?" on":"")); main.type="button";
   main.appendChild(el("i",null,"\u25b6")); main.appendChild(el("span",null,items[0].label));
   main.onclick=function(){ B.spick=0; storyGo(items[0].k); };
   root.appendChild(main);
   var row2=el("div","th-secs");
   items.slice(1).forEach(function(it,j){
-    var b=el("button","th-sec"+(B.spick===j+1?" on":""),it.label); b.type="button";
+    var b=el("button","th-sec"+(B.keyNav && B.spick===j+1?" on":""),it.label); b.type="button";
     b.onclick=function(){ B.spick=j+1; storyGo(it.k); };
     row2.appendChild(b);
   });
@@ -288,14 +318,14 @@ function renderAbout(){
   root.appendChild(dl);
   if(nm(r,"note")) root.appendChild(el("p","th-warn",nm(r,"note")));
   B.apick=Math.max(0,Math.min(1,B.apick||0));
-  var n=issues(r), fold=el("button","th-fold"+(B.apick===0?" on":"")); fold.type="button";
+  var n=issues(r), fold=el("button","th-fold"+(B.keyNav && B.apick===0?" on":"")); fold.type="button";
   fold.appendChild(el("i",null,c.fold ? "\u25b6" : "\u25bc"));
   fold.appendChild(el("span",null,n ? tr("theater.compat.n",{n:n}) : tr("theater.compat.ok")));
   fold.onclick=function(){ B.apick=0; aboutGo(); };
   root.appendChild(fold);
   if(!c.fold){ var d=el("div","th-report"); compat(r).forEach(function(t){ d.appendChild(el("p",null,t)); }); root.appendChild(d); }
   else if(!n) root.appendChild(el("p","th-line",tr("theater.compat.okhint")));
-  var del=el("button","th-delbtn"+(B.apick===1?" on":""),tr("theater.delete")+"…"); del.type="button";
+  var del=el("button","th-delbtn"+(B.keyNav && B.apick===1?" on":""),tr("theater.delete")+"…"); del.type="button";
   del.onclick=function(){ B.apick=1; aboutGo(); };
   root.appendChild(del);
   if(byKey) setTimeout(function(){ var on=root.querySelector(".th-fold.on,.th-delbtn.on"); if(on && on.scrollIntoView) on.scrollIntoView({block:"nearest"}); },0);
@@ -678,10 +708,10 @@ function renderMenu(){
   var items=menuItems(), ul=el("ul","th-pauselist");
   B.mpick=Math.max(0,Math.min(items.length-1,B.mpick));
   items.forEach(function(it,i){
-    var li=el("li",i===B.mpick ? "on" : ""), b=el("button",null,it.label); b.type="button";
+    var li=el("li",B.keyNav && i===B.mpick ? "on" : ""), b=el("button",null,it.label); b.type="button";
     b.onclick=function(){ B.mpick=i; it.fn(); }; li.appendChild(b); ul.appendChild(li);
   });
-  card.appendChild(ul); dim.appendChild(card);
+  card.appendChild(ul); card.appendChild(el("p","th-pausenote",tr("theater.guard"))); dim.appendChild(card);
   dim.onclick=function(e){ if(e.target===dim) setPage("play"); };
   root.appendChild(dim);
   softkeys({start:{label:tr("theater.sk.resume"), fn:function(){ setPage("play"); }}, b:{label:tr("theater.sk.resume"), fn:back},
@@ -694,7 +724,8 @@ function menuItems(){
     {label:tr("theater.load"), fn:function(){ B.slotMode="load"; B.mpick=0; setPage("slots"); }},
     {label:tr("theater.log"), fn:function(){ setPage("log"); }},
     {label:tr("theater.settings"), fn:function(){ B.tpick=0; setPage("text"); }},
-    {label:tr("theater.toshelf"), fn:function(){ saveAuto(false); stopAll(); B.run=null; openStory(B.cur.id); }}
+    /* straight back to the shelf: the place is already kept, so leaving needs no stop on the story's page (owner, 2026-12-20) */
+    {label:tr("theater.toshelf"), fn:function(){ saveAuto(false); stopAll(); B.run=null; B.cur=null; setPage("shelf"); }}
   ];
 }
 function renderSlots(){
@@ -813,12 +844,16 @@ function pickFile(){
 }
 function sample(sm){
   if(B.busy) return;
+  var have=null; ids().forEach(function(id){ if(!have && sampleOf(B.stories[id])===sm) have=id; });
+  if(have){ openStory(have); return; }
   sfx("tap");
+  /* busy from the tap on: a second tap while the zip comes would take it down twice */
+  B.busy={file:fileOf(sm), done:0, total:0, stage:"theater.reading"};
   fetch(sm.file).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.blob(); }).then(function(b){
     var name=fileOf(sm), f;
     try{ f=new File([b],name,{type:"application/zip"}); }catch(e){ f=b; f.name=name; }
-    importFile(f);
-  },function(e){ toast(tr("theater.importfail",{msg:String((e&&e.message)||e).slice(0,80)})); sfx("err"); });
+    B.busy=null; importFile(f);
+  },function(e){ B.busy=null; toast(tr("theater.importfail",{msg:String((e&&e.message)||e).slice(0,80)})); sfx("err"); });
 }
 function renderImport(){
   var b=B.busy; title(tr("theater.importing"),b.file);
@@ -856,10 +891,12 @@ function sniff(f){
 }
 function importFile(f){
   if(B.busy) return;
+  B.busy={file:f.name||"", done:0, total:0, stage:"theater.reading"};
   sniff(f).then(function(k){
+    B.busy=null;
     if(!k){ toast(tr("theater.notstory")); sfx("err"); return; }
     importAs(f,k);
-  },function(){ toast(tr("theater.notstory")); sfx("err"); });
+  },function(){ B.busy=null; toast(tr("theater.notstory")); sfx("err"); });
 }
 function importAs(f,k){
   var name=k.name, zip=k.zip;
@@ -1110,15 +1147,17 @@ function sweep(){
 function move(d,n,cur){ return Math.max(0,Math.min(n-1,cur+d)); }
 function key(b){
   var p=B.page; byKey=true;
+  if(p!=="shelf") B.keyNav=true;
   if(p==="shelf"){
-    var n=shelfItems().length, d0=b==="left" ? -1 : b==="right" ? 1 : b==="up" ? -PER : b==="down" ? PER : 0;
-    if(d0){
-      var to=B.pick+d0;
-      /* down from a plank onto a shorter one lands on its last case */
-      if(b==="down" && to>=n && Math.floor(B.pick/PER)<Math.floor((n-1)/PER)) to=n-1;
-      if(to<0 || to>=n){ sfx("err"); return; }
-      B.pick=to; sfx("move"); render();
-    }
+    var items=shelfItems(), rows=shelfRowsOf(items), r0=0, c0=0;
+    if(!B.keyNav && /^(up|down|left|right|a)$/.test(b)){ B.keyNav=true; sfx("move"); render(); return; }   /* the first key only shows the pointer */
+    rows.forEach(function(r,ri){ var ci=r.indexOf(B.pick); if(ci>=0){ r0=ri; c0=ci; } });
+    var to=-1;
+    if(b==="left") to=c0>0 ? rows[r0][c0-1] : r0>0 ? rows[r0-1][rows[r0-1].length-1] : -1;
+    else if(b==="right") to=c0<rows[r0].length-1 ? rows[r0][c0+1] : r0<rows.length-1 ? rows[r0+1][0] : -1;
+    else if(b==="up") to=r0>0 ? rows[r0-1][Math.min(c0,rows[r0-1].length-1)] : -1;
+    else if(b==="down") to=r0<rows.length-1 ? rows[r0+1][Math.min(c0,rows[r0+1].length-1)] : -1;
+    if(b==="left"||b==="right"||b==="up"||b==="down"){ if(to<0){ sfx("err"); return; } B.pick=to; sfx("move"); render(); }
     else if(b==="a") shelfA(); else if(b==="start") pickFile();
   }else if(p==="story"){
     var it=storyItems(), sp=B.spick;
@@ -1175,6 +1214,7 @@ LP.builtin({id:"theater", label:"app.theater", icon:function(){ return ICON; }, 
   open:function(){
     B.live=true; B.stopped=false;
     root=$("th-root"); keys=$("th-keys");
+    if(!B.touchHooked){ B.touchHooked=true; $("v-theater").addEventListener("pointerdown",function(){ B.keyNav=false; },true); }
     if(!B.busy){ if(B.run){ stopAll(); B.run=null; } B.page="shelf"; B.cur=null; B.pick=0; }
     LP.show("theater");
     render();
