@@ -211,13 +211,13 @@ test("an .ink of words alone (saved as .txt) is compiled on import and read as a
   assert.deepEqual(errors, []);
 });
 
-test("a compiled story: an unknown tag and a missing picture in the report; deleting it takes its parts", { skip }, async (t) => {
+test("a compiled story, found by its content: an unknown tag and a missing picture in the report; deleting it takes its parts", { skip }, async (t) => {
   const { p, errors, B, key, stories, imported, page } = await open(t, "en-US");
   const json = await B(() => window.LOPDA_DEBUG.theater.ink().then((ink) => {
     const c = new ink.Compiler(["# title: Odd", "# bg: pics/none.png", "# CLASS: fancy", "# mood: grim", "Hello.", "# mood: grim", "Bye.", "-> END"].join("\n"));
     return c.Compile().ToJson();
   }));
-  const file = join(tmp, "odd.json");
+  const file = join(tmp, "odd.txt");   /* compiled JSON under another name: known by what is in it */
   await writeFile(file, json);
   await imported(file, "Odd");
   const rep = await p.locator(".th-report").textContent();
