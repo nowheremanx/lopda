@@ -1,5 +1,5 @@
-// 剧场 / Theater (runtime/apps/theater.js, docs/design/theater.md, decisions.md section 115): the sample story on an
-// empty shelf, playing it on the four-tone stage to an ending, the autosave and a save slot, an .ink file of words alone
+// 剧场 / Theater (runtime/apps/theater.js, docs/design/theater.md, decisions.md section 115): the sample story (雨站) on an
+// empty shelf, its pictures kept pixel for pixel, playing it on the four-tone stage to the end with its chip songs, the autosave and a save slot, an .ink file of words alone
 // read as a book, a compiled story with an unknown tag and a missing picture in the report, and deleting a story.
 // Needs Playwright, which the repo does not depend on, so it skips without it:
 //   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-theater.test.mjs
@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import { readFile, writeFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, extname, normalize } from "node:path";
-import { ROOT, launchChromium } from "./helpers.mjs";
+import { ROOT, launchChromium, runScript } from "./helpers.mjs";
 
 let pw = null;
 try { pw = await import("playwright"); } catch {}
@@ -33,6 +33,7 @@ before(async () => {
   tmp = await mkdtemp(join(tmpdir(), "lopda-theater-"));
 });
 after(async () => { await browser?.close(); server?.close(); });
+before(async () => { if (!skip) sampleTones.cache = await sampleTones("pics/waiting-4.png"); });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TONES = ["31,42,20", "74,90,50", "125,138,88", "163,173,126"];
@@ -64,27 +65,46 @@ async function open(t, locale = "zh-CN") {
   return { p, errors, B, launch, page, key, step, stories, imported };
 }
 
-test("the sample story: one tap on an empty shelf, played on the stage to an ending, the place kept as you go", { skip }, async (t) => {
+/* a picture in the sample, as the theater should keep it: the 160 x 90 palette PNG at twice the size, tone for tone */
+async function sampleTones(name) {
+  const { inflateSync } = await import("node:zlib");
+  const Z = runScript("runtime/zip.js", { TextDecoder, TextEncoder }).LopdaZip, crc32 = runScript("runtime/negative.js").LopdaNegative.crc32;
+  const zip = new Uint8Array(await readFile(join(ROOT, "runtime/samples/theater-demo.lostory")));
+  const png = Buffer.from(await Z.read(zip, Z.list(zip).find((e) => e.name === name), null, crc32));
+  const w = png.readUInt32BE(16), h = png.readUInt32BE(20), idat = [];
+  for (let o = 8; o < png.length;) { const n = png.readUInt32BE(o), type = png.toString("latin1", o + 4, o + 8); if (type === "IDAT") idat.push(png.subarray(o + 8, o + 8 + n)); if (type === "IEND") break; o += 12 + n; }
+  const raw = inflateSync(Buffer.concat(idat)), stride = Math.ceil(w / 4), out = [];
+  for (let y = 0; y < h * 2; y++) for (let x = 0; x < w * 2; x++) { const sx = x >> 1, sy = y >> 1; out.push((raw[sy * (stride + 1) + 1 + (sx >> 2)] >> (6 - 2 * (sx & 3))) & 3); }
+  return out;
+}
+
+test("the sample story: one tap on an empty shelf, played on the stage to the end, the place kept as you go", { skip }, async (t) => {
   const { p, errors, B, launch, page, key, step, stories } = await open(t);
   assert.match(await p.locator("#th-root").textContent(), /试试示例故事/);
   await key("down", "a");
   await p.waitForFunction(() => { const b = window.LOPDA_DEBUG.theater.B; return !b.busy && b.page === "story"; }, null, { timeout: 30000 });
   const [st] = await stories();
-  assert.equal(st.title, "末班车");
+  assert.equal(st.title, "雨站");
   assert.deepEqual(st.langs, ["en", "zh"]);
   assert.equal(st.layout, "stage");
-  assert.deepEqual(Object.keys(st.pics).sort(), ["cast:Driver", "cast:司机", "pics/bus.png", "pics/stop.png"]);
+  assert.equal(Object.keys(st.pics).length, 28);
+  assert.ok(st.pics["pics/outside.zh.png"] && st.pics["pics/outside.en.png"]);
+  assert.deepEqual(st.sounds.sort(), ["music/pillar.mml", "sounds/brake.mml", "sounds/buzz.mml", "sounds/horn.mml"]);
   /* the import report opens with it */
   assert.match(await p.locator(".th-report").textContent(), /舞台/);
   const keys = await B((id) => window.LopdaPlatform.imports.keys(`theater/${id}/`), st.id);
   assert.equal(keys.filter((k) => k.includes("/s/")).length, 2, "both languages kept");
+  /* drawn in the four tones already, so kept pixel for pixel at twice the size: no dither */
+  const kept = await B((id) => window.LopdaPlatform.imports.get(`theater/${id}/p/bg/pics/waiting-4.png`).then((b) => b.arrayBuffer()).then((a) => Array.from(new Uint8Array(a))), st.id);
+  assert.deepEqual(kept.slice(0, 4), [64, 1, 180, 0]);
+  assert.ok(kept.slice(4).every((v, i) => v === sampleTones.cache[i]), "the waiting room, tone for tone");
   /* start: the chapter card first, then the first line on the stage */
   await key("a");
   await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "play");
-  assert.match(await p.locator(".th-card").textContent(), /末班车/);
+  assert.match(await p.locator(".th-card").textContent(), /序章/);
   await key("a");
   assert.equal(await p.locator(".th-card").count(), 0);
-  assert.match(await p.locator(".th-box").textContent(), /雨下了一整晚/);
+  assert.match(await p.locator(".th-box").textContent(), /八月底/);
   /* the stage is drawn in the four tones only */
   const tones = await p.evaluate(() => {
     const c = document.querySelector("canvas.th-stage"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, s = new Set();
@@ -92,22 +112,24 @@ test("the sample story: one tap on an empty shelf, played on the stage to an end
     return [...s];
   });
   assert.ok(tones.length >= 3 && tones.every((x) => TONES.includes(x)), tones.join(" "));
-  assert.equal(await B(() => window.LOPDA_DEBUG.theater.AU.mood), "night", "the chip's night song under it");
-  await key("a");
-  let s = await step();
-  assert.equal(s.type, "line");
-  await key("a");
-  s = await step();
-  assert.ok(s.sms, "mum's text is an sms bubble");
-  assert.equal(await p.locator(".th-box.sms").count(), 1);
-  await key("a");
-  s = await step();
+  assert.equal(await B(() => window.LOPDA_DEBUG.theater.AU.amb), "rain 0.7", "the rain heard outside the station");
+  let s;
+  for (let i = 0; i < 30; i++) { s = await step(); if (s.type === "choices") break; await key("a"); }
   assert.equal(s.type, "choices");
+  assert.equal(await B(() => window.LOPDA_DEBUG.theater.B.run.runner.stage.bg), "pics/waiting-1.png");
+  /* none picked at first: going on with A, or a tap on the picture, only points at the first choice and never takes it */
+  assert.equal(await B(() => window.LOPDA_DEBUG.theater.B.run.pick), -1);
+  assert.equal(await p.locator(".th-opt.on").count(), 0);
+  await p.locator("canvas.th-stage").click();
+  await sleep(60);
+  s = await step();
+  assert.equal(s.type, "choices", "still choosing");
+  assert.equal(await B(() => window.LOPDA_DEBUG.theater.B.run.pick), 0);
+  assert.equal(await p.locator(".th-opt.on").count(), 1);
+  await key("down");
+  assert.equal(await B(() => window.LOPDA_DEBUG.theater.B.run.pick), 1);
+  await key("up");
   /* the choice is autosaved; leaving and coming back offers to go on */
-  await key("a");
-  for (let i = 0; i < 8; i++) { s = await step(); if (s.type === "choices") break; await key("a"); }
-  assert.equal(s.type, "choices");
-  assert.ok(await B(() => window.LOPDA_DEBUG.theater.B.run.runner.stage.figs.some((f) => f.who === "司机")), "the driver is on stage");
   await B(() => window.LP.show("home")); await sleep(200);
   const auto = await B((id) => window.LP.S.db.doc(`data/users/local/theater/stories/${id}/saves/auto`).get().then((d) => d.exists && d.data()), st.id);
   assert.ok(auto && auto.state, "autosaved");
@@ -128,16 +150,27 @@ test("the sample story: one tap on an empty shelf, played on the stage to an end
   await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "play");
   const slot = await B((id) => window.LP.S.db.doc(`data/users/local/theater/stories/${id}/saves/s1`).get().then((d) => d.exists), st.id);
   assert.ok(slot);
-  /* get on the bus: to the ending */
+  /* headphones on: the rain goes quiet; then on to the end, through Mum's texts, to the end song from the pack */
   await key("a");
-  for (let i = 0; i < 12; i++) { s = await step(); if (s.type === "end") break; await key("a"); }
+  await key("a");
+  assert.equal(await B(() => window.LOPDA_DEBUG.theater.AU.amb), "rain 0.1", "the rain through headphones");
+  let sms = 0;
+  for (let i = 0; i < 300; i++) {
+    s = await step();
+    if (s.type === "end") break;
+    if (s.type === "choices") { await key("a"); continue; }
+    if (s.sms && !sms++) assert.equal(await p.locator(".th-box.sms").count(), 1);
+    await key("a");
+  }
   assert.equal(s.type, "end");
-  assert.match(await p.locator(".th-end").textContent(), /完/);
+  assert.equal(sms, 6, "six texts");
+  await p.waitForFunction(() => window.LOPDA_DEBUG.theater.AU.mood === "@music/pillar.mml", null, { timeout: 5000 });   /* the end song, on the chip */
   const meta = await B((id) => window.LP.S.db.doc(`data/users/local/theater/stories/${id}/saves/meta`).get().then((d) => d.data()), st.id);
-  assert.deepEqual(Object.keys(meta.endings), ["回家"]);
+  assert.deepEqual(Object.keys(meta.endings), ["三号柱子"]);
   await key("a");
   await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "story");
-  assert.match(await p.locator("#th-root").textContent(), /看过的结局：回家/);
+  assert.equal(await B(() => window.LOPDA_DEBUG.theater.AU.mood), null, "and stops when the story is closed");
+  assert.match(await p.locator("#th-root").textContent(), /看过的结局：三号柱子/);
   assert.deepEqual(errors, []);
 });
 
