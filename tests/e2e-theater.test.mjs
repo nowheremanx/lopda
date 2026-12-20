@@ -69,7 +69,7 @@ async function open(t, locale = "zh-CN") {
 async function sampleTones(name) {
   const { inflateSync } = await import("node:zlib");
   const Z = runScript("runtime/zip.js", { TextDecoder, TextEncoder }).LopdaZip, crc32 = runScript("runtime/negative.js").LopdaNegative.crc32;
-  const zip = new Uint8Array(await readFile(join(ROOT, "runtime/samples/theater-demo.lostory")));
+  const zip = new Uint8Array(await readFile(join(ROOT, "runtime/samples/theater-demo.zip")));
   const png = Buffer.from(await Z.read(zip, Z.list(zip).find((e) => e.name === name), null, crc32));
   const w = png.readUInt32BE(16), h = png.readUInt32BE(20), idat = [];
   for (let o = 8; o < png.length;) { const n = png.readUInt32BE(o), type = png.toString("latin1", o + 4, o + 8); if (type === "IDAT") idat.push(png.subarray(o + 8, o + 8 + n)); if (type === "IEND") break; o += 12 + n; }

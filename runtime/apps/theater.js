@@ -25,7 +25,7 @@ var T=window.LopdaInkTags, SP=window.LopdaStoryPack, PLAY=window.LopdaTheaterPla
 var toast=LP.toast, sfx=LP.sfx, own=LP.own, put=LP.put, uid=LP.uid;
 var W=320, H=180, FIG_W=200, FIG_H=172, SLOTS=["s1","s2","s3","s4","s5","s6","s7","s8","s9"];   /* the stage: decisions.md section 115.1 */
 var TONES=[[0x1f,0x2a,0x14],[0x4a,0x5a,0x32],[0x7d,0x8a,0x58],[0xa3,0xad,0x7e]];
-var SAMPLE="samples/theater-demo.lostory";
+var SAMPLE="samples/theater-demo.zip";
 
 var B={refs:null, loaded:false, loading:null, stories:{}, page:"shelf", pick:0, spick:0, mpick:0, cur:null, live:false,
   busy:null, stopped:false};
@@ -643,7 +643,7 @@ var fileInput=null;
 function pickFile(){
   if(B.busy) return;
   if(!fileInput){
-    fileInput=el("input"); fileInput.type="file"; fileInput.accept=".lostory,.zip,.json,.ink,.js"; fileInput.hidden=true;
+    fileInput=el("input"); fileInput.type="file"; fileInput.hidden=true;   /* no accept: iOS greys out every extension it does not know (.ink, .lostory), decisions.md section 15 */
     fileInput.addEventListener("change",function(){ var f=this.files && this.files[0]; this.value=""; if(f) importFile(f); });
     $("v-theater").appendChild(fileInput);
   }

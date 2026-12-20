@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the Theater's sample story, runtime/samples/theater-demo.lostory (docs/design/theater.md, decisions.md section 115):
+// Builds the Theater's sample story, runtime/samples/theater-demo.zip (docs/design/theater.md, decisions.md section 115):
 // 雨站 / Rain Station, the store app registry/apps/rain-station told again as Ink. The two Ink sources in tools/theater-demo/
 // are compiled with the runtime's own inkjs; the pictures are drawn by the app's own src/scenes.js (run in Node through
 // tests/app-vm.mjs), 160 x 90 in the four tones, which the theater shows pixel for pixel at twice the size; its sounds and
@@ -14,7 +14,7 @@ import { deflateSync } from "node:zlib";
 import { boot } from "../tests/app-vm.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
-const OUT = join(ROOT, "runtime/samples/theater-demo.lostory");
+const OUT = join(ROOT, "runtime/samples/theater-demo.zip");
 const SRC = join(ROOT, "tools/theater-demo");
 const APP = join(ROOT, "registry/apps/rain-station/index.html");
 
@@ -132,7 +132,7 @@ if (process.argv[1] && import.meta.filename === process.argv[1]) {
   const out = build();
   if (process.argv.includes("--check")) {
     const now = readFileSync(OUT);
-    if (Buffer.compare(Buffer.from(out), now)) { console.error("runtime/samples/theater-demo.lostory is not a fresh build"); process.exit(1); }
+    if (Buffer.compare(Buffer.from(out), now)) { console.error("runtime/samples/theater-demo.zip is not a fresh build"); process.exit(1); }
     console.log("ok");
   } else { writeFileSync(OUT, out); console.log("wrote", OUT, out.length, "bytes"); }
 }

@@ -1,4 +1,4 @@
-// The Theater's sample story, runtime/samples/theater-demo.lostory (tools/make-theater-demo.mjs): a fresh build is the
+// The Theater's sample story, runtime/samples/theater-demo.zip (tools/make-theater-demo.mjs): a fresh build is the
 // file in the repo, the pack is found and checked as an import would, every tag is one the theater knows, every
 // picture is in the pack, and both languages play to each ending.
 import { test } from "node:test";
@@ -14,7 +14,7 @@ const Play = runScript("runtime/theater-play.js", { LopdaInkTags: tags }).LopdaT
 const ink = runScript("runtime/vendor/inkjs/ink-full.js", {}).inkjs;
 const Z = runScript("runtime/zip.js", { TextDecoder, TextEncoder }).LopdaZip;
 const crc32 = runScript("runtime/negative.js").LopdaNegative.crc32;
-const FILE = join(ROOT, "runtime/samples/theater-demo.lostory");
+const FILE = join(ROOT, "runtime/samples/theater-demo.zip");
 
 test("the sample in the repo is a fresh build of tools/theater-demo", () => {
   assert.equal(Buffer.compare(Buffer.from(build()), readFileSync(FILE)), 0, "run node tools/make-theater-demo.mjs");
