@@ -1414,7 +1414,7 @@ html.kb .radio-write-actions{margin-top:0}
 .cb-decks .cb-fold{flex:none;width:36px;min-height:44px;background:none;border:0;font:inherit;font-size:20px;color:inherit;padding:0;cursor:pointer}
 .cb-decks .cb-fold:disabled{cursor:default}
 
-/* ---------- theater (apps/theater.js): Ink stories. The stage is a 160 x 90 canvas drawn in the four tones,
+/* ---------- theater (apps/theater.js): Ink stories. The stage is a 320 x 180 canvas drawn in the four tones,
    scaled by whole steps where the screen allows; the text box and choices are HTML under it ---------- */
 .th-view{display:flex;flex-direction:column;overflow:hidden;padding:0 6px 4px;gap:4px}
 .th-page{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:6px 2px 8px;scrollbar-width:none}
