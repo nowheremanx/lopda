@@ -10,7 +10,7 @@
  * Kept (decisions.md section 100: what a re-import gives back goes to imports, the player's own progress is always backed up):
  *   doc     data/users/local/theater/stories/<id>   {v:1, title, author, file, added, langs, layout, report, pics, sounds, bytes}
  *           written LAST: a story exists only once its parts are all written
- *   doc     .../stories/<id>/saves/auto|s1|s2|s3    {v:1, lang, at, label, state, stage, cur, log, ended}   (theater-play.js save())
+ *   doc     .../stories/<id>/saves/auto|s1..s9      {v:1, lang, at, label, state, stage, cur, log, ended}   (theater-play.js save())
  *   doc     .../stories/<id>/saves/meta             {endings: {title: at}}
  *   imports theater/<id>/s/<lang>                    the compiled story (JSON text)
  *   imports theater/<id>/p/<bg|fig>/<path>           a picture dithered to four tones: 4 header bytes (w, h), then one byte a pixel
@@ -23,7 +23,7 @@
 var LP=window.LP, $=LP.$, tr=LP.tr, P=window.LopdaPlatform;
 var T=window.LopdaInkTags, SP=window.LopdaStoryPack, PLAY=window.LopdaTheaterPlay, Z=window.LopdaZip, F=window.LopdaFinder;
 var toast=LP.toast, sfx=LP.sfx, own=LP.own, put=LP.put, uid=LP.uid;
-var W=320, H=180, FIG_W=200, FIG_H=172, SLOTS=["s1","s2","s3"];   /* the stage: decisions.md section 115.1 */
+var W=320, H=180, FIG_W=200, FIG_H=172, SLOTS=["s1","s2","s3","s4","s5","s6","s7","s8","s9"];   /* the stage: decisions.md section 115.1 */
 var TONES=[[0x1f,0x2a,0x14],[0x4a,0x5a,0x32],[0x7d,0x8a,0x58],[0xa3,0xad,0x7e]];
 var SAMPLE="samples/theater-demo.lostory";
 
@@ -223,11 +223,9 @@ function twice(p){
   return {w:w, h:h, px:px};
 }
 function show(step){
-  var R=B.run; R.step=step; R.pick=0;
-  if(step.type==="choices"){
-    /* the first choice one can take */
-    for(var i=0;i<step.list.length;i++) if(!step.list[i].off){ R.pick=i; break; }
-  }
+  /* choices come up with none picked: A pressed (or the stage tapped) to go on through the lines only points at the first,
+     a second A takes it, so going on fast never makes a choice by itself (owner, 2026-12-20). A tap on a choice takes it */
+  var R=B.run; R.step=step; R.pick=-1;
   if(step.type==="line"){
     if(step.clear) R.page=[];
     if(step.sfx) step.sfx.forEach(playSfx);
@@ -271,7 +269,7 @@ function renderStage(step){
     if(step.who) box.appendChild(el("b","th-who",LP.noEmoji(step.who)));
     box.appendChild(words(step.runs,"th-say"));
     box.onclick=advance;
-  }else if(step.type==="choices") box.appendChild(choiceList(step));
+  }else if(step.type==="choices"){ box.className="th-box th-picking"; box.appendChild(choiceList(step)); }
   else box.appendChild(endCard(step));
   root.appendChild(box);
 }
@@ -300,10 +298,17 @@ function words(runs,cls){
   });
   return p;
 }
+/* the choices as numbered cards apart from the words: the one pointed at turns over (ink ground) with an arrow */
 function choiceList(step){
-  var R=B.run, ul=el("ul","lcd-menu th-list th-choices");
-  step.list.forEach(function(c,i){ row(ul,LP.noEmoji(c.text),"",i===R.pick,function(){ if(c.off){ sfx("err"); return; } R.pick=i; choose(); },c.off); });
-  return ul;
+  var R=B.run, ol=el("ol","th-choices");
+  step.list.forEach(function(c,i){
+    var li=el("li"), on=i===R.pick, b=el("button","th-opt"+(on?" on":"")+(c.off?" off":""));
+    b.type="button"; b.appendChild(el("i",null,on ? "\u25b8" : String(i+1))); b.appendChild(el("span",null,LP.noEmoji(c.text)));
+    b.onclick=function(){ if(c.off){ sfx("err"); return; } R.pick=i; choose(); };
+    li.appendChild(b); ol.appendChild(li);
+    if(on && byKey) setTimeout(function(){ if(li.scrollIntoView) li.scrollIntoView({block:"nearest"}); },0);
+  });
+  return ol;
 }
 function endCard(step){
   var d=el("div","th-end"); d.appendChild(el("b",null,tr("theater.theend")));
@@ -314,7 +319,10 @@ function advance(){
   var R=B.run; if(!R) return;
   if(R.card){ R.card=null; sfx("tap"); render(); return; }
   var s=R.step;
-  if(s.type==="choices"){ choose(); return; }
+  if(s.type==="choices"){
+    if(R.pick<0){ R.pick=firstOpen(s.list,0,1); sfx("move"); render(); return; }
+    choose(); return;
+  }
   if(s.type==="end"){ stopAll(); B.run=null; openStory(B.cur.id); return; }
   /* a long line scrolls first, then goes on */
   var say=root.querySelector(".th-box");
@@ -326,6 +334,12 @@ function step(){
   var R=B.run;
   try{ show(R.runner.next()); }catch(e){ toast(tr("theater.playfail",{msg:String((e&&e.message)||e).slice(0,60)})); sfx("err"); return; }
   render();
+}
+/* the next choice one can take from i, going by d (1 or -1), round the list */
+function firstOpen(list,i,d){
+  var n=list.length;
+  for(var g=0;g<n;g++){ var k=((i+d*g)%n+n)%n; if(!list[k].off) return k; }
+  return -1;
 }
 function choose(){
   var R=B.run, c=R.step.list[R.pick];
@@ -403,7 +417,7 @@ function paintPic(cv,pic){
 }
 
 /* ---------- sound: the pack's own mp3s through <audio>, named sounds and ambience through the runtime's chip ---------- */
-var AU={music:null, src:null, urls:{}, mood:null, gen:0};
+var AU={music:null, src:null, urls:{}, chips:{}, mood:null, gen:0, cgen:0};
 /* the chip's mood songs, for "# music: calm" and the rest: original, four bars each, looped under the story */
 var MOODS={
   calm:{bpm:72, p1:"v6 @2 o5 l4 e g a g e2 d2 c e d c d1", tri:"o3 l1 c a f g"},
@@ -413,12 +427,29 @@ var MOODS={
   spy:{bpm:112, p1:"v5 @1 o4 l8 [e r e g r e a g]2 [e r e b- r a g f+]2", tri:"o2 l8 [e e e e e e d d]4", noise:"v3 l8 [r x r x]8"},
   warm:{bpm:96, p1:"v6 @2 o5 l4 c f a g f2 e2 d f e c f1", p2:"v4 @2 o4 l2 a > c < g b- a > c < a g", tri:"o3 l1 f b- d c"}
 };
-function chipMusic(mood){
+/* mood: a mood's name, or "@" and the path of a chip file whose song is `song` */
+function chipMusic(mood,song){
   if(mood===AU.mood) return;
   AU.mood=mood;
   if(!LP.chip || typeof LP.chip.music!=="function") return;
-  if(mood && MOODS[mood]){ LP.claimAudio("theater"); LP.chip.music({action:"play", song:MOODS[mood], loop:true}); }
+  var s=mood && MOODS[mood];
+  if(song){ s={}; ["bpm","p1","p2","tri","noise"].forEach(function(k){ if(song[k]!=null) s[k]=song[k]; }); }
+  if(s){ LP.claimAudio("theater"); LP.chip.music({action:"play", song:s, loop:song ? song.loop!==false : true}); }
   else LP.chip.music({action:"stop"});
+}
+/* a chip file (.mml) in the pack: JSON, either a song as PAD.music.play takes it ({bpm, p1, p2, tri, noise}, and
+   "loop": false to play it once) or an effect as PAD.sfx takes it ({wave, from, to, ms, ...}). Read once, kept */
+function isChip(path){ return /\.mml$/i.test(path||""); }
+function chipFile(path){
+  if(AU.chips[path]!==undefined) return Promise.resolve(AU.chips[path]);
+  return P.imports.get("theater/"+B.cur.id+"/a/"+path).then(function(b){
+    if(!b) return null;
+    return new Promise(function(ok){ var r=new FileReader(); r.onload=function(){ ok(String(r.result)); }; r.onerror=function(){ ok(""); }; r.readAsText(b); });
+  }).then(function(t){
+    var o=null; try{ o=t ? JSON.parse(t) : null; }catch(e){}
+    if(!o || typeof o!=="object") o=null;
+    AU.chips[path]=o; return o;
+  });
 }
 function vol(){ var g=LP.VOL_GAIN||[], v=LP.SND ? LP.SND.vol : 1; return Math.max(0,Math.min(1,(g[v]||0)/(g[LP.VOL_MAX]||1))); }
 function urlOf(path){
@@ -429,7 +460,11 @@ function applySound(fresh){
   var R=B.run; if(!R) return;
   var st=R.runner.stage, want=st.music && st.music.src ? st.music.src : null;
   if(fresh) AU.mood=null;
-  chipMusic(st.music && st.music.mood ? st.music.mood : null);
+  if(isChip(want)){
+    /* a song for the chip from the pack: played like a mood, never through <audio> */
+    var cw=want; want=null;
+    if(AU.mood!=="@"+cw){ var cg=++AU.cgen; chipFile(cw).then(function(song){ if(cg===AU.cgen && B.run===R) chipMusic("@"+cw,song && (song.p1!=null || song.tri!=null) ? song : null); }); }
+  } else { AU.cgen++; chipMusic(st.music && st.music.mood ? st.music.mood : null); }
   /* one song at a time: every change of song gets a new number, and a song whose file arrives after a newer change
      (or after a restart asked for the same song again) is never started */
   if(want!==AU.src || fresh){
@@ -452,11 +487,12 @@ function applySound(fresh){
 }
 function playSfx(s){
   if(s.name){ if(LP.APP_SFX && LP.APP_SFX.indexOf(s.name)>=0) LP.appSfx(s.name); return; }
+  if(isChip(s.src)){ chipFile(s.src).then(function(o){ if(o && o.wave && LP.sfxCustom) LP.sfxCustom(o); }); return; }
   if(s.src) urlOf(s.src).then(function(u){ if(!u) return; var a=new Audio(u); a.volume=vol(); var p=a.play(); if(p && p.catch) p.catch(function(){}); },function(){});
 }
 function stopAll(){
   if(AU.music){ try{ AU.music.pause(); }catch(e){} AU.music=null; }
-  AU.src=null; AU.amb=""; AU.gen++; chipMusic(null);
+  AU.src=null; AU.amb=""; AU.gen++; AU.cgen++; AU.chips={}; chipMusic(null);
   if(LP.chip && typeof LP.chip.ambience==="function") LP.chip.ambience({name:null, level:0});
   Object.keys(AU.urls).forEach(function(k){ URL.revokeObjectURL(AU.urls[k]); });
   AU.urls={};
@@ -506,7 +542,7 @@ function renderSlots(){
   B.slotInfo=B.slotInfo||{};
   SLOTS.forEach(function(s,i){
     var info=B.slotInfo[c.id+"/"+s];
-    row(ul,tr("theater.slot",{n:i+1}),info ? info.label : (info===null ? tr("theater.slotempty") : "…"),i===B.mpick,function(){ B.mpick=i; slotGo(); });
+    row(ul,tr("theater.slot",{n:i+1}),info ? when(info.at)+"  "+info.label : (info===null ? tr("theater.slotempty") : "…"),i===B.mpick,function(){ B.mpick=i; slotGo(); });
   });
   root.appendChild(ul);
   SLOTS.forEach(function(s){
@@ -514,6 +550,12 @@ function renderSlots(){
     saves(c.id).doc(s).get().then(function(d){ var v=d && d.exists ? own(d.data()) : null; B.slotInfo[k]=v ? {label:v.label||"", at:v.at} : null; if(B.page==="slots") render(); },function(){});
   });
   softkeys({b:{label:tr("theater.sk.back"), fn:back}, a:{label:tr("theater.sk.ok"), fn:slotGo}});
+}
+/* when a slot was saved: 12-20 23:05 */
+function when(at){
+  if(!at) return "";
+  var d=new Date(at), z=function(n){ return (n<10?"0":"")+n; };
+  return z(d.getMonth()+1)+"-"+z(d.getDate())+" "+z(d.getHours())+":"+z(d.getMinutes());
 }
 function slotGo(){
   var c=B.cur, s=SLOTS[B.mpick], k=c.id+"/"+s;
@@ -747,7 +789,9 @@ function decode(blob){
 }
 function dither(blob,kind){
   return decode(blob).then(function(im){
-    var sw=im.width, sh=im.height, cv=document.createElement("canvas"), ctx;
+    var sw=im.width, sh=im.height, cv=document.createElement("canvas"), ctx, ex=exact(im);
+    var kept=ex && (kind==="bg" ? exactBg(ex) : exactFig(ex));
+    if(kept) return kept;
     if(kind==="bg"){
       var c=F.crop(sw,sh,W,H), d=shrink(im,c[0],c[1],c[2],c[3],W,H);
       return pack(W,H,diffuse(F.luma(d,W*H),W,H,null),null);
@@ -763,6 +807,41 @@ function dither(blob,kind){
     for(i=0;i<ow*oh;i++) mask[i]=dd[i*4+3]>=128 ? 1 : 0;
     return pack(ow,oh,diffuse(F.luma(dd,ow*oh),ow,oh,mask),dd);
   }).then(null,function(){ return null; });
+}
+/* a picture drawn in the four tones already (pixel art made for this screen) keeps every pixel: no stretch, no dither.
+   -> {w, h, t: tones, 4 for clear} or null. Only small pictures are looked at; a tone may be off by a few levels */
+function exact(im){
+  var w=im.width, h=im.height;
+  if(!w || !h || w>W || h>H) return null;
+  var cv=document.createElement("canvas"); cv.width=w; cv.height=h;
+  var ctx=cv.getContext("2d",{willReadFrequently:true}); ctx.drawImage(im,0,0);
+  var d=ctx.getImageData(0,0,w,h).data, t=new Uint8Array(w*h);
+  for(var i=0;i<w*h;i++){
+    if(d[i*4+3]<128){ t[i]=4; continue; }
+    var hit=-1;
+    for(var k=0;k<4;k++){ var c=TONES[k]; if(Math.abs(d[i*4]-c[0])<=8 && Math.abs(d[i*4+1]-c[1])<=8 && Math.abs(d[i*4+2]-c[2])<=8){ hit=k; break; } }
+    if(hit<0) return null;
+    t[i]=hit;
+  }
+  return {w:w, h:h, t:t};
+}
+/* whole pixels only: a background the stage's size or a whole fraction of it (160 x 90 shown at twice the size); any
+   other size goes through the dither like a photo */
+function exactBg(ex){
+  var k=W/ex.w;
+  if(k!==Math.floor(k) || ex.h*k!==H) return null;
+  var out=new Uint8Array(W*H);
+  for(var y=0;y<H;y++) for(var x=0;x<W;x++){ var v=ex.t[((y/k)|0)*ex.w+((x/k)|0)]; out[y*W+x]=v>3 ? 3 : v; }
+  return pack(W,H,out,null);
+}
+/* a figure: cut to its opaque box, grown by the largest whole number that still fits FIG_W x FIG_H, its own outline */
+function exactFig(ex){
+  var x0=ex.w, y0=ex.h, x1=-1, y1=-1, x, y;
+  for(y=0;y<ex.h;y++) for(x=0;x<ex.w;x++) if(ex.t[y*ex.w+x]<4){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+  if(x1<0) return null;
+  var bw=x1-x0+1, bh=y1-y0+1, k=Math.max(1,Math.floor(Math.min(FIG_W/bw,FIG_H/bh))), ow=Math.min(FIG_W,bw*k), oh=Math.min(FIG_H,bh*k), out=new Uint8Array(ow*oh);
+  for(y=0;y<oh;y++) for(x=0;x<ow;x++) out[y*ow+x]=ex.t[(y0+((y/k)|0))*ex.w+x0+((x/k)|0)];
+  return pack(ow,oh,out,null);
 }
 /* a part of a picture scaled down to w x h as RGBA: halved a step at a time, so a big picture keeps its fine lines
    instead of the few pixels one bilinear pass would sample */
@@ -845,9 +924,9 @@ function key(b){
   }else if(p==="play"){
     var R=B.run; if(!R) return;
     if(R.step.type==="choices" && (b==="up"||b==="down")){
-      var n=R.step.list.length, i=R.pick;
-      for(var g=0;g<n;g++){ i=(i+(b==="up"?-1:1)+n)%n; if(!R.step.list[i].off) break; }
-      R.pick=i; sfx("move"); render();
+      var d=b==="up"?-1:1, l=R.step.list;
+      R.pick=R.pick<0 ? firstOpen(l,d>0?0:l.length-1,d) : firstOpen(l,R.pick+d,d);
+      sfx("move"); render();
     }
     else if(b==="a") advance(); else if(b==="b") setPage("log");
     else if(b==="start"){ B.mpick=0; setPage("menu"); }
