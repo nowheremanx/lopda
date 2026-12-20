@@ -174,9 +174,9 @@ test("the sample story: one tap on an empty shelf, played on the stage to the en
   assert.deepEqual(errors, []);
 });
 
-test("an .ink of words alone is compiled on import and read as a book; HOME must be held while it plays", { skip }, async (t) => {
+test("an .ink of words alone (saved as .txt) is compiled on import and read as a book; HOME must be held while it plays", { skip }, async (t) => {
   const { p, errors, key, step, stories, imported, page } = await open(t, "en-US");
-  const file = join(tmp, "garden.ink");
+  const file = join(tmp, "garden.ink.txt");   /* how an iPhone saves a downloaded .ink: read as Ink all the same */
   await writeFile(file, ["# title: The Garden", "VAR roses = 0", "You stand at the gate. <i>It creaks.</i>", "* [Go in] -> inside",
     "* [Leave] You leave. # end: Gone", "  -> END", "=== inside ===", "~ roses = 3", "There are {roses} roses.<br>One is red.", "# end: Roses", "-> END"].join("\n"));
   await imported(file, "The Garden");

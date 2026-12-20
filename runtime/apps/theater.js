@@ -671,6 +671,8 @@ function isText(name){ return /\.(json|ink|js)$/i.test(name); }
 function importFile(f){
   if(B.busy) return;
   var name=f.name||"story", zip=/\.(lostory|zip)$/i.test(name);
+  /* an .ink a phone saved as .txt (iOS does that to a downloaded .ink, and renaming it keeps a hidden .txt): read as Ink */
+  if(!zip && /\.txt$/i.test(name)) name=name.replace(/\.txt$/i,"").replace(/(\.ink)?$/i,".ink");
   if(!zip && !isText(name)){ toast(tr("theater.notstory")); sfx("err"); return; }
   B.busy={file:name, done:0, total:0, stage:"theater.reading"}; B.back=B.page; setPage("import");
   var src=null, byPath={};
