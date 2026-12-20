@@ -390,7 +390,7 @@ function paintPic(cv,pic){
 }
 
 /* ---------- sound: the pack's own mp3s through <audio>, named sounds and ambience through the runtime's chip ---------- */
-var AU={music:null, src:null, urls:{}, mood:null};
+var AU={music:null, src:null, urls:{}, mood:null, gen:0};
 /* the chip's mood songs, for "# music: calm" and the rest: original, four bars each, looped under the story */
 var MOODS={
   calm:{bpm:72, p1:"v6 @2 o5 l4 e g a g e2 d2 c e d c d1", tri:"o3 l1 c a f g"},
@@ -417,12 +417,16 @@ function applySound(fresh){
   var st=R.runner.stage, want=st.music && st.music.src ? st.music.src : null;
   if(fresh) AU.mood=null;
   chipMusic(st.music && st.music.mood ? st.music.mood : null);
+  /* one song at a time: every change of song gets a new number, and a song whose file arrives after a newer change
+     (or after a restart asked for the same song again) is never started */
   if(want!==AU.src || fresh){
     AU.src=want;
+    var gen=++AU.gen;
     if(AU.music){ try{ AU.music.pause(); }catch(e){} AU.music=null; }
     if(want) urlOf(want).then(function(u){
-      if(!u || AU.src!==want || !B.run) return;
+      if(!u || gen!==AU.gen || !B.run) return;
       LP.claimAudio("theater");
+      if(AU.music){ try{ AU.music.pause(); }catch(e){} }
       var a=new Audio(u); a.loop=true; a.volume=vol(); AU.music=a;
       var p=a.play(); if(p && p.catch) p.catch(function(){});
     },function(){});
@@ -439,7 +443,7 @@ function playSfx(s){
 }
 function stopAll(){
   if(AU.music){ try{ AU.music.pause(); }catch(e){} AU.music=null; }
-  AU.src=null; AU.amb=""; chipMusic(null);
+  AU.src=null; AU.amb=""; AU.gen++; chipMusic(null);
   if(LP.chip && typeof LP.chip.ambience==="function") LP.chip.ambience({name:null, level:0});
   Object.keys(AU.urls).forEach(function(k){ URL.revokeObjectURL(AU.urls[k]); });
   AU.urls={};

@@ -190,3 +190,44 @@ test("a compiled story: an unknown tag and a missing picture in the report; dele
   assert.deepEqual(await B((id) => window.LopdaPlatform.imports.keys(`theater/${id}/`), st.id), []);
   assert.deepEqual(errors, []);
 });
+
+test("a pack's own songs: one at a time, the first never doubled, all quiet after HOME", { skip }, async (t) => {
+  const { p, errors, B, key, imported } = await open(t, "en-US");
+  /* count every <audio> the theater starts and which are still playing */
+  await p.evaluate(() => {
+    const Real = window.Audio; window.__audio = [];
+    window.Audio = function (src) { const a = new Real(src); window.__audio.push(a); return a; };
+  });
+  const wav = (hz) => {   /* a second of a quiet tone, 8 kHz mono 16-bit */
+    const n = 8000, b = Buffer.alloc(44 + n * 2);
+    b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+    b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40);
+    for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(800 * Math.sin(2 * Math.PI * hz * i / 8000)), 44 + i * 2);
+    return [...b];
+  };
+  const zip = await B(([a, b]) => window.LOPDA_DEBUG.theater.ink().then((ink) => {
+    const json = new ink.Compiler(["# title: Songs", "# music: one.wav", "First.", "Second.", "# music: two.wav", "Third.", "# music: off", "Fourth.", "-> END"].join("\n")).Compile().ToJson();
+    const z = window.LopdaZip.write([{ name: "story.json", data: json }, { name: "one.wav", data: new Uint8Array(a) }, { name: "two.wav", data: new Uint8Array(b) }], window.LopdaNegative.crc32);
+    return [...z];
+  }), [wav(440), wav(660)]);
+  const file = join(tmp, "songs.zip");
+  await writeFile(file, Buffer.from(zip));
+  await imported(file, "Songs");
+  const playing = () => B(() => window.__audio.filter((a) => !a.paused).map((a) => a.src));
+  await key("a");
+  await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "play");
+  await p.waitForFunction(() => window.__audio.some((a) => !a.paused));
+  await sleep(300);
+  assert.equal((await playing()).length, 1, "the first song once");
+  const first = (await playing())[0];
+  await key("a", "a");
+  await p.waitForFunction((f) => window.__audio.some((a) => !a.paused && a.src !== f), first);
+  await sleep(300);
+  assert.equal((await playing()).length, 1, "the second song in place of the first");
+  await key("a");
+  await sleep(300);
+  assert.equal((await playing()).length, 0, "music: off");
+  await B(() => window.LP.show("home")); await sleep(200);
+  assert.equal((await playing()).length, 0);
+  assert.deepEqual(errors, []);
+});
