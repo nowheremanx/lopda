@@ -218,7 +218,7 @@ function gbPlay(c){
   var romP = romOf(c);
   var saveP = S.db ? S.refs.cartsave.doc(c.id).get().then(function(sn){ return sn.exists ? own(sn.data()) : {}; }).catch(function(){ return {}; }) : Promise.resolve({});
   audio();   /* this tap unlocks sound on phones */
-  if(SND.ctx && SND.ctx.state==="suspended") SND.ctx.resume();
+  LP.stir(); LP.wake();
   Promise.all([gbModule(),romP,saveP]).then(function(r){
     if(launch!==GB.launch || $("v-cart").hidden) return;
     gbStart(c,r[1],r[2]);
