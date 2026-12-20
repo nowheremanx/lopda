@@ -1,0 +1,193 @@
+{
+  "id": "u0-2",
+  "unit": 0,
+  "title": {
+    "zh": "难发的音",
+    "en": "The hard sounds"
+  },
+  "scene": "lane",
+  "cast": {
+    "kid": {
+      "zh": "小孩",
+      "en": "Kid"
+    }
+  },
+  "lines": [
+    {
+      "who": "kid",
+      "zh": "你去哪儿？",
+      "py": "Nǐ qù nǎr?",
+      "en": "Where are you going?"
+    },
+    {
+      "who": "you",
+      "zh": "我去外滩。",
+      "py": "Wǒ qù Wàitān.",
+      "en": "I'm going to the Bund.",
+      "gap": [
+        "去"
+      ],
+      "wrong": [
+        {
+          "zh": "我吃外滩。",
+          "py": "Wǒ chī Wàitān.",
+          "en": "I eat the Bund.",
+          "oops": {
+            "who": "kid",
+            "zh": "吃外滩？外滩不能吃！",
+            "py": "Chī Wàitān? Wàitān bù néng chī!",
+            "en": "Eat the Bund? You can't eat the Bund!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "kid",
+      "zh": "外滩在那边。",
+      "py": "Wàitān zài nàbiān.",
+      "en": "The Bund is that way."
+    },
+    {
+      "who": "you",
+      "zh": "谢谢你！",
+      "py": "Xièxie nǐ!",
+      "en": "Thank you!"
+    },
+    {
+      "who": "kid",
+      "zh": "你要吃糖吗？",
+      "py": "Nǐ yào chī táng ma?",
+      "en": "Want a candy?",
+      "act": "candy"
+    },
+    {
+      "who": "you",
+      "zh": "好呀，谢谢！",
+      "py": "Hǎo ya, xièxie!",
+      "en": "Sure, thanks!",
+      "pick": "candy",
+      "value": "yes",
+      "alts": [
+        {
+          "zh": "不用了，谢谢。",
+          "py": "Bú yòng le, xièxie.",
+          "en": "No, thanks.",
+          "value": "no"
+        }
+      ],
+      "wrong": [
+        {
+          "zh": "好呀，四四！",
+          "py": "Hǎo ya, sì sì!",
+          "en": "Sure, four four!",
+          "oops": {
+            "who": "kid",
+            "zh": "四四？……哦，谢谢！哈哈。",
+            "py": "Sì sì? ...Ò, xièxie! Hāhā.",
+            "en": "Four four? ...Oh, thanks! Haha.",
+            "read": {
+              "哦": "ò"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "who": "kid",
+      "zh": "再见！",
+      "py": "Zàijiàn!",
+      "en": "Bye!"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "你去哪儿？",
+      "py": "Nǐ qù nǎr?",
+      "en": "Where are you going?",
+      "line": 0
+    },
+    {
+      "zh": "我去外滩。",
+      "py": "Wǒ qù Wàitān.",
+      "en": "I'm going to the Bund.",
+      "line": 1
+    },
+    {
+      "zh": "外滩在那边。",
+      "py": "Wàitān zài nàbiān.",
+      "en": "The Bund is that way.",
+      "line": 2
+    },
+    {
+      "zh": "谢谢你！",
+      "py": "Xièxie nǐ!",
+      "en": "Thank you!",
+      "line": 3
+    }
+  ],
+  "teach": [
+    {
+      "zh": "去",
+      "py": "qù",
+      "en": "to go",
+      "hook": "chew"
+    },
+    {
+      "zh": "谢谢",
+      "py": "xièxie",
+      "en": "thanks",
+      "hook": "shyeh-shyeh"
+    },
+    {
+      "zh": "吃",
+      "py": "chī",
+      "en": "to eat",
+      "hook": "chr"
+    },
+    {
+      "zh": "是",
+      "py": "shì",
+      "en": "to be",
+      "hook": "shr"
+    },
+    {
+      "zh": "厕所",
+      "py": "cèsuǒ",
+      "en": "restroom",
+      "hook": "tsuh-swaw"
+    },
+    {
+      "zh": "再见",
+      "py": "zàijiàn",
+      "en": "bye",
+      "hook": "dzai jyen"
+    }
+  ],
+  "tip": {
+    "zh": "拼音的 q、x、c 和英语读法完全不一样，美国人最容易念错。",
+    "en": "Pinyin's q, x and c are nothing like English, and they trip up Americans the most.",
+    "src": "https://en.wikipedia.org/wiki/Standard_Chinese_phonology"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 0
+    },
+    {
+      "type": "english",
+      "line": 1
+    },
+    {
+      "type": "fill",
+      "line": 1
+    },
+    {
+      "type": "order",
+      "line": 3
+    },
+    {
+      "type": "listen",
+      "word": "厕所"
+    }
+  ]
+}
