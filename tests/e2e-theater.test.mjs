@@ -84,6 +84,8 @@ test("the sample story: a case on the empty shelf, played on the stage to the en
   assert.deepEqual(await p.locator(".th-case").allTextContents(), ["雨站示例", "截获示例", "+导入故事"]);
   assert.equal(await p.locator(".th-case.th-ghost").count(), 3);
   assert.match(await p.locator(".th-case.on").textContent(), /雨站/);
+  /* the sample shows its cover before it is taken down, read from its own zip */
+  await p.waitForFunction(() => document.querySelector(".th-case.th-ghost.on canvas.th-cover"));
   await key("a");
   await p.waitForFunction(() => { const b = window.LOPDA_DEBUG.theater.B; return !b.busy && b.page === "story"; }, null, { timeout: 30000 });
   const [st] = await stories();

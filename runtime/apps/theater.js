@@ -90,7 +90,8 @@ function render(){
 
 /* ---------- the shelf: the stories as cases on planks, three to a plank, the cover their first picture ---------- */
 /* the two samples stand on the shelf as empty cases until they are taken down (imported); one taken down and deleted comes back */
-var SAMPLES=[{file:"samples/theater-demo.zip", title:"theater.sample.rain"}, {file:"samples/the-intercept.zip", title:"theater.sample.intercept"}];
+var SAMPLES=[{file:"samples/theater-demo.zip", title:"theater.sample.rain", cover:{zh:"pics/outside.zh.png", en:"pics/outside.en.png"}},
+  {file:"samples/the-intercept.zip", title:"theater.sample.intercept"}];
 var PER=3;
 function nm(r,k){ var m=r.meta && r.meta[lang()]; return LP.noEmoji((m && m[k]) || r[k] || ""); }
 function fileOf(s){ return s.file.split("/").pop(); }
@@ -120,7 +121,13 @@ function renderShelf(){
 function caseOf(it,on){
   var b=el("button","th-case"+(on?" on":"")); b.type="button";
   if(it.k==="import"){ b.className+=" th-ghost th-add"; b.appendChild(el("b",null,"+")); b.appendChild(el("small",null,tr("theater.importcase"))); return b; }
-  if(it.k==="sample"){ b.className+=" th-ghost"; b.appendChild(el("span","th-casetitle",tr(it.s.title))); b.appendChild(el("small",null,tr("theater.ghost"))); return b; }
+  if(it.k==="sample"){
+    var sp=sampleCover(it.s);
+    b.className+=" th-ghost";
+    if(sp){ b.appendChild(el("span","th-band",tr(it.s.title))); var sc=el("canvas","th-cover"); paintCover(sc,sp); b.appendChild(sc); }
+    else b.appendChild(el("span","th-casetitle",tr(it.s.title)));
+    b.appendChild(el("small",null,tr("theater.ghost"))); return b;
+  }
   var r=B.stories[it.id], pic=cover(it.id);
   if(pic){
     b.appendChild(el("span","th-band",nm(r,"title")));
@@ -170,6 +177,28 @@ function cover(id){
     },function(){});
   }
   return B.covers[id];
+}
+/* a sample not yet on the shelf shows its cover too: the picture read from the sample's own zip (cached offline) once */
+function sampleCover(sm){
+  if(!sm.cover) return null;
+  B.scovers=B.scovers||{};
+  var key=sm.file+"#"+lang(), name=sm.cover[lang()];
+  if(!(key in B.scovers)){
+    B.scovers[key]=null;
+    var src=null;
+    fetch(sm.file).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.blob(); }).then(function(b){
+      src=Z.source(b); return Z.listFrom(src);
+    }).then(function(list){
+      var e=list.filter(function(x){ return x.name===name; })[0];
+      if(!e) return null;
+      return Z.readFrom(src,e,inflate).then(function(u8){ return dither(new Blob([u8],{type:picType(name)}),"bg"); });
+    }).then(function(px){
+      if(!px) return;
+      B.scovers[key]={w:px[0]|(px[1]<<8), h:px[2]|(px[3]<<8), px:px.subarray(4)};
+      if(B.page==="shelf") render();
+    },function(){});
+  }
+  return B.scovers[key];
 }
 /* the middle of the picture at the case's shape (17:18), tone for tone */
 function paintCover(cv,pic){
