@@ -93,7 +93,7 @@ README 的 app 表、gallery、`tools/readme-shots.mjs` 和 `tools/launch-video.
 
 1. **引擎和约定**（runtime 1.21.6）：inkjs 原样放进 `runtime/vendor/inkjs/`；`runtime/inktags.js`（标签、说话人、行内样式）
    和 `runtime/storypack.js`（找故事、版本检查、路径、不运行故事就扫出文字和标签、兼容报告），都是纯函数，加测试。
-2. **剧场本体**：`runtime/apps/theater.js`，书架、导入、播放、图片抖动、mp3 和芯片音乐、存档、回看、结局集、兼容报告。
+2. **剧场本体**：`runtime/apps/theater.js`，书架、导入、播放、图片抖动、mp3 和芯片音乐、存档、回看、结局集、兼容报告（runtime 1.21.7，运行在 `runtime/theater-play.js`，示例故事《末班车》由 `tools/make-theater-demo.mjs` 生成）。
 3. **雨站搬进来**：双语、叠雨、滑入滑出、短信气泡、章节卡；雨站改写成 Ink、场景导成图；几首 MML 情绪曲。
 4. **私人转换**：把某个没有许可证的老游戏转成故事包，只在 owner 自己的电脑上用，不进仓库。
 5. **以后**：Twine（Twee 3）和 Yarn 的单向导入。
