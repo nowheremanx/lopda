@@ -668,12 +668,37 @@ var inflate=function(u8){ return window.LopdaInflate.raw(u8); };
 function textOf(u8){ return new TextDecoder("utf-8").decode(u8).replace(/^\uFEFF/,""); }
 function isText(name){ return /\.(json|ink|js)$/i.test(name); }
 
+/* what a picked file is, by what is in it rather than its name: phones rename files (iOS saves a downloaded .ink as .txt,
+   and a rename keeps the hidden .txt). A zip by its first bytes; compiled Ink JSON, an Inky web export's story.js, or
+   else words, read as Ink source (plain words are a story too). -> {name, zip, text} or null for something else */
+function sniff(f){
+  var name=f.name||"story";
+  if(/\.(lostory|zip)$/i.test(name)) return Promise.resolve({name:name, zip:true});
+  return f.slice(0,4).arrayBuffer().then(function(b){
+    var h=new Uint8Array(b);
+    if(h.length===4 && h[0]===0x50 && h[1]===0x4b && h[2]===3 && h[3]===4) return {name:name, zip:true};
+    if(f.size>16*1048576) return null;
+    return f.text().then(function(t){
+      t=t.replace(/^\uFEFF/,"");
+      if(t.indexOf("\u0000")>=0) return null;
+      var base=name.replace(/\.txt$/i,"");
+      if(!isText(base)){
+        var head=t.slice(0,4096);
+        base+= /^\s*\{/.test(head) && /"inkVersion"\s*:/.test(t) ? ".json" : /storyContent\s*=/.test(head) ? ".js" : ".ink";
+      }
+      return {name:base, zip:false, text:t};
+    });
+  });
+}
 function importFile(f){
   if(B.busy) return;
-  var name=f.name||"story", zip=/\.(lostory|zip)$/i.test(name);
-  /* an .ink a phone saved as .txt (iOS does that to a downloaded .ink, and renaming it keeps a hidden .txt): read as Ink */
-  if(!zip && /\.txt$/i.test(name)) name=name.replace(/\.txt$/i,"").replace(/(\.ink)?$/i,".ink");
-  if(!zip && !isText(name)){ toast(tr("theater.notstory")); sfx("err"); return; }
+  sniff(f).then(function(k){
+    if(!k){ toast(tr("theater.notstory")); sfx("err"); return; }
+    importAs(f,k);
+  },function(){ toast(tr("theater.notstory")); sfx("err"); });
+}
+function importAs(f,k){
+  var name=k.name, zip=k.zip;
   B.busy={file:name, done:0, total:0, stage:"theater.reading"}; B.back=B.page; setPage("import");
   var src=null, byPath={};
   var files=zip ? (function(){
@@ -688,7 +713,7 @@ function importFile(f){
         });
       },Promise.resolve()).then(function(){ return out; });
     });
-  })() : f.text().then(function(t){ return [{path:name, text:t.replace(/^\uFEFF/,"")}]; });
+  })() : Promise.resolve([{path:name, text:k.text}]);
   files.then(function(list){
     var pack=SP.fromFiles(list);
     if(!pack.stories.zh && !pack.stories.en && !pack.stories.any){
