@@ -71,7 +71,7 @@ inkjs **原样**放在 `runtime/vendor/inkjs/`，一行不改（测试核对哈�
 
 ## 5. 故事包和存储
 
-- **故事包**：zip，扩展名 `.lostory`（`.zip` 也认）。里面是编译好的 `story.json`，或者 `story.zh.json` + `story.en.json`
+- **故事包**：zip，扩展名就用 `.zip`（`.lostory` 也认，但 iPhone 的文件选择框只让选它认识的扩展名，所以不推荐）。里面是编译好的 `story.json`，或者 `story.zh.json` + `story.en.json`
   （按系统语言挑，没有就用另一种），或者 .ink 源文件（导入时编译，`INCLUDE` 的文件一起带上）；图片和声音放在旁边的文件夹，
   标签里写相对路径。找路径时先相对故事文件，再从包的顶层，再忽略大小写，最后按文件名（只有一个对得上时）。
 - **存储**：照卡片盒。原文件进 `LopdaPlatform.imports`（能重新导入的大文件，备份时可选，第 100 节）；抖动好的图片也进
