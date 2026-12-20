@@ -95,8 +95,8 @@ README 的 app 表、gallery、`tools/readme-shots.mjs` 和 `tools/launch-video.
 
 1. **引擎和约定**（runtime 1.21.6）：inkjs 原样放进 `runtime/vendor/inkjs/`；`runtime/inktags.js`（标签、说话人、行内样式）
    和 `runtime/storypack.js`（找故事、版本检查、路径、不运行故事就扫出文字和标签、兼容报告），都是纯函数，加测试。
-2. **剧场本体**：`runtime/apps/theater.js`，书架、导入、播放、图片抖动、mp3 和芯片音乐、存档、回看、结局集、兼容报告（runtime 1.21.7，运行在 `runtime/theater-play.js`）。
-3. **雨站搬进来**（同在 1.21.7）：雨站改写成 `tools/theater-demo/story.{zh,en}.ink`，场景由 app 自己的 scenes.js 画成
+2. **剧场本体**：`runtime/apps/theater.js`，书架、导入、播放、图片抖动、mp3 和芯片音乐、存档、回看、结局集、兼容报告（runtime 1.21.8，运行在 `runtime/theater-play.js`）。
+3. **雨站搬进来**（同在 1.21.8）：雨站改写成 `tools/theater-demo/story.{zh,en}.ink`，场景由 app 自己的 scenes.js 画成
    160 × 90 的四色图，做剧场的示例故事（`tools/make-theater-demo.mjs`，代替《末班车》）；剧场加了四色原图逐点保留和
    芯片文件 `.mml`（decisions.md 115.2）。
    之后改了外观（decisions.md 115.3）：书架是一层层 DVD 盒，故事页一个大按钮，导入报告并进「关于」，「文字」改名「设置」，

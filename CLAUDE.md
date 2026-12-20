@@ -21,7 +21,7 @@ and origin lines;
 `tape4-import.md`, MIDI import into Tape4, after 1.0;
 `tape4-music.md`, Tape4 songs in apps through `PAD.music.play(tape)`, album files and a built-in player, after 1.0;
 `floor-market.md`, 地板夜市 / Night Market: the bigger market, its forum people and the shared people engine `registry/apps/night-market/src/60-people.js`;
-`theater.md`, 剧场 / Theater, the built-in Ink story player (steps 1-2 of 5 in 1.21.6-1.21.7: inkjs, tag rules, import checks, then the built-in; decisions.md sections 115 and 115.1);
+`theater.md`, 剧场 / Theater, the built-in Ink story player (steps 1-3 of 5 in 1.21.6-1.21.8: inkjs, tag rules, import checks, then the built-in and its two samples; decisions.md sections 115-115.3);
 `midlife.md`, 中年修炼手册 / MidLife, a draft store game of middle-aged hobbies in five tiers, built in seven slices, decisions.md section 112).
 Store app without a design draft: `registry/apps/kegel-crew`, 劲肛团 / KegelUp, a follow-along pelvic floor class to five original
 four-on-the-floor songs on its own Web Audio sequencer, with Coach Lift and an endless office tower (decisions.md section 113).

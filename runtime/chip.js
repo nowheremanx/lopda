@@ -608,6 +608,8 @@ function host(o){
     setAmbience(a);
     return null;
   }
+  /* a resume or suspend whose context was replaced or closed meanwhile rejects: harmless, and never an error on the page */
+  function quiet(c,m){ try{ var p=c[m](); if(p && p.catch) p.catch(function(){}); }catch(e){} }
   function dropHeld(){ held=null; if(heldTimer){ clearTimeout(heldTimer); heldTimer=0; } }
   return {
     /* {action:"play", song, loop} or {action:"stop"} -> null, or {error} for a bad song, or {dropped} over the rate */
@@ -628,7 +630,7 @@ function host(o){
     /* a custom effect; the caller has already checked the volume and the rate */
     sfx:function(params){
       var ctx=ctxOf(true); if(!ctx) return;
-      if(ctx.state!=="running"){ try{ ctx.resume(); }catch(e){} }
+      if(ctx.state!=="running"){ quiet(ctx,"resume"); }
       chip.sfx(sfxParams(params));
     },
     /* call from a real touch or key: lets a waiting song or ambience start, or a context the phone stopped run again */
@@ -637,7 +639,7 @@ function host(o){
       var ctx=ctxOf(true); if(!ctx) return;
       paused=false;
       if(ctx.state!=="running"){
-        try{ ctx.resume(); }catch(e){}
+        quiet(ctx,"resume");
         /* iOS wakes a context reliably only when something plays inside the touch */
         try{ var b=ctx.createBufferSource(); b.buffer=ctx.createBuffer(1,1,22050); b.connect(ctx.destination); b.start(0); }catch(e){}
       }
@@ -661,8 +663,8 @@ function host(o){
       if(a) chip.ambience(a.name,a.level,0.1);
     },
     /* page hidden: freeze the clock (the song picks up where it was); shown: let it run */
-    pause:function(){ if(sounding() && running(chipCtx)){ paused=true; try{ chipCtx.suspend(); }catch(e){} } },
-    resume:function(){ if(!paused) return; paused=false; try{ chipCtx.resume(); }catch(e){} },
+    pause:function(){ if(sounding() && running(chipCtx)){ paused=true; quiet(chipCtx,"suspend"); } },
+    resume:function(){ if(!paused) return; paused=false; quiet(chipCtx,"resume"); },
     state:function(){
       var a=chip && chip.ambient();
       return {playing:!!(chip && chip.playing()), waiting:!!want, paused:paused, ambience:a ? a.name : null, level:a ? a.level : 0, ambienceWaiting:!!wantAmb};
