@@ -33,6 +33,7 @@ inkjs **原样**放在 `runtime/vendor/inkjs/`，一行不改（测试核对哈�
 | --- | --- |
 | `# bg: 路径` / `# bg: none` | 换背景 |
 | `# show: 名字 left\|center\|right [slide]` | 立绘上场，可滑入 |
+| `# show: half/anna.png left` / `# hide: left` | 立绘也可以直接写图片路径（表情多的故事每张图一个名字）；按位置撤下站在那里的人 |
 | `# hide: 名字 [slide]` / `# dim: 名字` | 下场 / 听的人变暗 |
 | `# fade: out\|in\|slow out\|slow in` | 黑场 |
 | `# music: calm\|tense\|sad\|night\|spy\|warm` / `# music: 路径.mp3` / `# music: off` | 配乐：芯片情绪曲或故事包里的 mp3 |
