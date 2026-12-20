@@ -1443,7 +1443,9 @@ html.kb .radio-write-actions{margin-top:0}
 .th-box::-webkit-scrollbar{display:none}
 .th-box.sms{margin-left:22%;border-radius:10px 10px 2px 10px;border-width:2px 2px 2px 2px;align-self:stretch}
 .th-who{display:block;font-weight:normal;font-size:13px;color:var(--ink-2);margin-bottom:2px}
-.th-say,.th-para{margin:0;font-size:16px;line-height:1.55;overflow-wrap:anywhere}
+.th-say,.th-para{margin:0;font-size:var(--th-size,16px);font-family:var(--th-font,inherit);line-height:1.55;overflow-wrap:anywhere}
+.th-choices li button{font-size:var(--th-size,16px);font-family:var(--th-font,inherit)}
+.th-demo{padding:6px 8px;border:2px solid var(--ink);background:var(--lcd)}
 .th-say .em,.th-para .em{font-style:italic}
 .th-say .strong,.th-para .strong{text-decoration:underline;text-decoration-thickness:2px}
 .th-say .u,.th-para .u{text-decoration:underline}

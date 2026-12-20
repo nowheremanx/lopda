@@ -150,7 +150,18 @@ test("an .ink of words alone is compiled on import and read as a book; HOME must
   const [st] = await stories();
   assert.equal(st.layout, "book");
   assert.deepEqual(st.langs, ["en", "zh"], "a lone story shows in both languages");
-  await key("a");
+  /* Text: one size for every story, kept */
+  await key("down", "down", "a");
+  await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "text");
+  await key("right");
+  assert.equal(await p.evaluate(() => document.getElementById("th-root").style.getPropertyValue("--th-size")), "19px");
+  await sleep(200);
+  assert.equal(await p.evaluate(() => window.LP.S.db.doc("data/users/local/theater").get().then((d) => d.data().size)), 2);
+  await key("down", "down", "a");   /* the phone's system font */
+  assert.match(await p.evaluate(() => document.getElementById("th-root").style.getPropertyValue("--th-font")), /system-ui/);
+  await key("b");
+  await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "story");
+  await key("up", "up", "a");
   await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "play");
   assert.equal(await p.locator("canvas.th-stage").count(), 0, "no stage for words alone");
   assert.match(await p.locator(".th-book").textContent(), /You stand at the gate/);
