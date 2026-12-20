@@ -118,3 +118,16 @@ test("layout: a story with backgrounds or figures plays on the stage, the rest a
   assert.equal(Play.layout({ tags: { image: 3, music: 1 } }), "book");
   assert.equal(Play.layout(null), "book");
 });
+
+test("a figure by its picture's path, and taken off by its place", () => {
+  const run = Play.runner(story([
+    "# show: half/anna_smile.png left", "# show: 老周 right", "Hi.",
+    "# hide: left", "Bye.",
+    "# hide: center", "Still here.", "-> END"]));
+  run.next();
+  assert.deepEqual(J(run.stage.figs.map((f) => [f.who, f.at])), [["half/anna_smile.png", "left"], ["老周", "right"]]);
+  run.next();
+  assert.deepEqual(J(run.stage.figs.map((f) => f.who)), ["老周"], "hide: left takes whoever stands at the left");
+  run.next();
+  assert.deepEqual(J(run.stage.figs.map((f) => f.who)), ["老周"], "nobody at the centre: nothing happens");
+});

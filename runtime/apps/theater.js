@@ -630,7 +630,9 @@ function keep(f,name,pack,comp,src,byPath){
     if((t.kind==="bg"||t.kind==="image") && t.src){ var p=SP.resolve(from,t.src,pack.assets); if(p && !pics[t.src]){ pics[t.src]="bg"; need.push({key:t.src, path:p, kind:"bg"}); } }
     if((t.kind==="music"||t.kind==="sfx") && t.src){ var a=SP.resolve(from,t.src,pack.assets); if(a && !sounds[t.src]){ sounds[t.src]=a; need.push({key:t.src, path:a, kind:"sound"}); } }
     if(t.kind==="show" && !cast[t.who]){
-      var fp=findCast(t.who,pack.assets); if(fp){ cast[t.who]="cast:"+t.who; pics["cast:"+t.who]="fig"; need.push({key:"cast:"+t.who, path:fp, kind:"fig"}); }
+      /* a figure by name (cast/司机.png) or by its picture's path (show: half/anna_smile.png left) */
+      var fp=/\.(png|gif|webp|jpe?g)$/i.test(t.who) ? SP.resolve(from,t.who,pack.assets) : findCast(t.who,pack.assets);
+      if(fp){ cast[t.who]="cast:"+t.who; pics["cast:"+t.who]="fig"; need.push({key:"cast:"+t.who, path:fp, kind:"fig"}); }
     }
   });
   B.busy.stage="theater.media"; B.busy.total=need.length; B.busy.done=0; busyShow();

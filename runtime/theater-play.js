@@ -43,7 +43,12 @@
       }
       case "hide":
         if (t.who == null) st.figs = [];
-        else { var h = figAt(st, t.who); if (h >= 0) { if (t.slide) (step.gone = step.gone || []).push(st.figs[h]); st.figs.splice(h, 1); } }
+        else {
+          var h = figAt(st, t.who);
+          /* "hide: left" with nobody called left: whoever stands there */
+          if (h < 0 && /^(left|center|right)$/.test(t.who)) for (var q = 0; q < st.figs.length; q++) if (st.figs[q].at === t.who) h = q;
+          if (h >= 0) { if (t.slide) (step.gone = step.gone || []).push(st.figs[h]); st.figs.splice(h, 1); }
+        }
         break;
       case "dim": { var d = figAt(st, t.who); if (d >= 0) st.figs[d].dim = true; break; }
       case "fade": st.fade = /out$/.test(t.mode) ? "out" : "in"; step.fade = t.mode; break;
