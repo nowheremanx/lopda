@@ -104,6 +104,45 @@ test("system sounds switch off on their own: clicks go, apps and the volume step
   assert.deepEqual(errors, []);
 });
 
+test("sound on silent: on by default (playback), the switch sets ambient, saved and read back on boot", { skip, timeout: 30000 }, async (t) => {
+  const { p, errors } = await page(t, { locale: "zh-CN" });
+  /* a stand-in for Safari's navigator.audioSession (Chromium has none) */
+  await p.addInitScript(() => { Object.defineProperty(navigator, "audioSession", { value: { type: "auto" }, configurable: true }); });
+  await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.LP && document.querySelectorAll("#home .app.builtin").length > 0);
+  /* the first touch makes the context; the session it gets is playback */
+  await p.mouse.click(5, 5);
+  await p.waitForFunction(() => !!LP.SND.ctx);
+  assert.equal(await p.evaluate(() => navigator.audioSession.type), "playback");
+  await p.locator("#home .app", { hasText: "设置" }).click();
+  await p.waitForSelector("#v-settings:not([hidden])");
+  assert.equal((await p.textContent("#set-loud")).trim(), "开");
+  assert.match(await p.textContent("#set-loud-note"), /静音时喇叭也出声/);
+  await p.click("#set-loud");
+  assert.equal((await p.textContent("#set-loud")).trim(), "关");
+  assert.match(await p.textContent("#set-loud-note"), /跟随手机静音键/);
+  assert.equal(await p.evaluate(() => navigator.audioSession.type), "ambient");
+  /* the radio still holds playback while it plays, and lets go to the player's choice */
+  assert.equal(await p.evaluate(() => { LP.holdPlayback(true); const t = navigator.audioSession.type; LP.holdPlayback(false); return t + " " + navigator.audioSession.type; }), "playback ambient");
+  await p.waitForFunction(() => new Promise((resolve, reject) => {
+    const req = indexedDB.open("lopda");
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result, get = db.transaction("docs").objectStore("docs").get("data/users/local/settings");
+      get.onsuccess = () => { const data = get.result && get.result.data; db.close(); resolve(!!(data && data.loud === false)); };
+      get.onerror = () => { db.close(); reject(get.error); };
+    };
+  }));
+  await p.reload({ waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.LP && LP.SND.loud === false && navigator.audioSession.type === "ambient");
+  await p.locator("#home .app", { hasText: "设置" }).click();
+  await p.waitForSelector("#v-settings:not([hidden])");
+  assert.equal((await p.textContent("#set-loud")).trim(), "关");
+  await p.click("#set-loud");
+  assert.equal(await p.evaluate(() => navigator.audioSession.type), "playback");
+  assert.deepEqual(errors, []);
+});
+
 test("the add-to-home card is iOS Safari only, remembers dismissal, and boot asks for no permissions", { skip, timeout: 30000 }, async (t) => {
   const ios = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
   const { p, errors } = await page(t, { locale: "en-US", userAgent: ios });
@@ -8755,10 +8794,10 @@ test("sensor mic: B says denied; allowed, the sound reaches the app, the session
   assert.equal(await p.evaluate(() => navigator.audioSession.type), "play-and-record");
   assert.equal(await p.isVisible("#mic-mark"), true);
   await until(p, async () => (await R(f)).sound.some((s) => s.pitch && Math.abs(s.pitch - 440) < 9 && s.level > 0), "a 440 Hz reading");
-  /* HOME: the stream's tracks end, the session is ambient again, the mark goes */
+  /* HOME: the stream's tracks end, the session is back at rest ("playback": 静音时外放 is on by default), the mark goes */
   await p.click("#home-key");
   assert.equal(await p.evaluate(() => window.__stream.getTracks().every((x) => x.readyState === "ended")), true);
-  assert.equal(await p.evaluate(() => navigator.audioSession.type), "ambient");
+  assert.equal(await p.evaluate(() => navigator.audioSession.type), "playback");
   assert.equal(await p.isVisible("#mic-mark"), false);
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
@@ -8780,7 +8819,7 @@ test("sensor: HOME stops the tilt feed; removing a mic app ends its stream too",
   await until(p, async () => (await R(f)).results.includes("mic:on"), "mic on");
   await p.click("#run-more"); await p.click("#run-del"); await p.click("#run-del-wrap .btn:not(.ghost)");
   assert.equal(await p.evaluate(() => window.__stream.getTracks().every((x) => x.readyState === "ended")), true);
-  assert.equal(await p.evaluate(() => navigator.audioSession.type), "ambient");
+  assert.equal(await p.evaluate(() => navigator.audioSession.type), "playback", "back at rest");
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
@@ -9920,7 +9959,7 @@ test("blow-candles: a round opens the mic, a loud sound puts candles out, the mi
   await until(p, () => f.evaluate(() => R.c.some((c) => !c.lit)), "a candle out");
   await until(p, () => f.evaluate(() => R.phase === "done"), "the round over");
   assert.equal(await micOn(p), false, "the mic is off between rounds");
-  assert.equal(await p.evaluate(() => navigator.audioSession.type), "ambient");
+  assert.equal(await p.evaluate(() => navigator.audioSession.type), "playback", "back at rest");
   assert.ok(await f.evaluate(() => score > 0));
   /* the next round opens it again, without the dialog; START closes it */
   await p.waitForTimeout(700);
