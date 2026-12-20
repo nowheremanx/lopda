@@ -411,7 +411,8 @@ setInterval(function(){
    microphone: the radio steps aside, like a real handheld with one speaker */
 function claimAudio(who){ LP.each("claim",who); }
 /* ask a context that is not running to run, whatever stopped it ("suspended", or Safari's "interrupted") */
-function wake(){ var ac=SND.ctx; if(ac && ac.state!=="running" && ac.state!=="closed") try{ ac.resume(); }catch(e){} }
+/* the promise is caught: a context replaced (rebuild) or closed while its resume is pending rejects it, harmlessly */
+function wake(){ var ac=SND.ctx; if(ac && ac.state!=="running" && ac.state!=="closed") try{ var p=ac.resume(); if(p && p.catch) p.catch(function(){}); }catch(e){} }
 var APP_SFX=["tap","tick","move","ok","err","hit","miss","coin","win","lose"];
 function playNamed(name,bus){
   if(window.LOPDA_DEBUG) window.LOPDA_DEBUG.sfxLog.push(name);
