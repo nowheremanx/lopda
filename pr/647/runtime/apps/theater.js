@@ -80,7 +80,8 @@ function row(list,text,meta,on,fn,off){
 function render(){
   if(!root || !B.live) return;
   root.textContent=""; root.className="th-page thp-"+B.page;
-  ({shelf:renderShelf, story:renderStory, play:renderPlay, log:renderLog, menu:renderMenu, slots:renderSlots,
+  applyText();
+  ({shelf:renderShelf, story:renderStory, play:renderPlay, log:renderLog, menu:renderMenu, slots:renderSlots, text:renderText,
     import:renderImport, del:renderDel})[B.page]();
   LP.keepAwake(B.page==="play" || B.page==="import");
 }
@@ -111,6 +112,7 @@ function storyItems(){
   items.push({k:"new", label:tr(c.auto ? "theater.restart" : "theater.start")});
   if(c.slots.length) items.push({k:"load", label:tr("theater.load")});
   items.push({k:"report", label:tr("theater.report")});
+  items.push({k:"text", label:tr("theater.text")});
   items.push({k:"del", label:tr("theater.delete")});
   return items;
 }
@@ -131,6 +133,7 @@ function storyGo(k){
   else if(k==="new") play(null);
   else if(k==="load"){ B.slotMode="load"; B.mpick=0; setPage("slots"); }
   else if(k==="report"){ B.cur.showReport=!B.cur.showReport; render(); }
+  else if(k==="text"){ B.tpick=0; setPage("text"); }
   else if(k==="del"){ setPage("del"); }
 }
 /* what the import found: the reader learns up front what the handheld shows and what it leaves out */
@@ -161,6 +164,7 @@ function back(){
   if(p==="story"){ B.cur=null; setPage("shelf"); }
   else if(p==="del" || (p==="slots" && !B.run)) setPage("story");
   else if(p==="slots") setPage("menu");
+  else if(p==="text") setPage(B.run ? "menu" : "story");
   else if(p==="log" || p==="menu") setPage("play");
   else setPage("shelf");
 }
@@ -491,6 +495,7 @@ function menuItems(){
     {label:tr("theater.save"), fn:function(){ B.slotMode="save"; B.mpick=0; setPage("slots"); }},
     {label:tr("theater.load"), fn:function(){ B.slotMode="load"; B.mpick=0; setPage("slots"); }},
     {label:tr("theater.log"), fn:function(){ setPage("log"); }},
+    {label:tr("theater.text"), fn:function(){ B.tpick=0; setPage("text"); }},
     {label:tr("theater.toshelf"), fn:function(){ saveAuto(false); stopAll(); B.run=null; openStory(B.cur.id); }}
   ];
 }
@@ -535,6 +540,60 @@ function renderLog(){
   root.appendChild(d);
   setTimeout(function(){ d.scrollTop=d.scrollHeight; },0);
   softkeys({b:{label:tr("theater.sk.back"), fn:back}});
+}
+
+/* ---------- text: one size and one font for every story (the reader's imported fonts are the same library) ---------- */
+var SIZES=[14,16,19,22], TX={size:1, font:"", family:null, loading:null};
+function applyText(){
+  if(!root) return;
+  root.style.setProperty("--th-size",SIZES[TX.size]+"px");
+  var f=TX.font==="sys" ? "system-ui, -apple-system, \"PingFang SC\", \"Hiragino Sans GB\", sans-serif"
+    : TX.font && TX.family ? "\""+TX.family+"\", var(--f-lcd)" : "";
+  if(f) root.style.setProperty("--th-font",f); else root.style.removeProperty("--th-font");
+  /* an imported font is loaded once, then the page is drawn again with it */
+  if(TX.font && TX.font!=="sys" && !TX.family && !TX.loading && LP.fonts){
+    if(!LP.fonts.has(TX.font)){ TX.font=""; return; }
+    var want=TX.font;
+    TX.loading=LP.fonts.family(want).then(function(fam){ TX.loading=null; if(TX.font===want){ TX.family=fam; render(); } },
+      function(){ TX.loading=null; if(TX.font===want){ TX.font=""; saveText(); toast(tr("theater.fontfail")); render(); } });
+  }
+}
+function saveText(){ if(B.refs) put(B.refs.set,{v:1, size:TX.size, font:TX.font}); }
+function setSize(n){ n=Math.max(0,Math.min(SIZES.length-1,n)); if(n===TX.size){ sfx("err"); return; } TX.size=n; saveText(); sfx("move"); render(); }
+function setFont(id){ if(id===TX.font){ sfx("tap"); return; } TX.font=id; TX.family=null; saveText(); sfx("ok"); render(); }
+function textRows(){
+  var rows=[{label:tr("theater.size"), meta:"◀ "+tr("theater.size"+TX.size)+" ▶", fn:function(){ setSize(TX.size+1>=SIZES.length ? 0 : TX.size+1); }},
+    {label:tr("theater.fontlcd"), on:!TX.font, fn:function(){ setFont(""); }},
+    {label:tr("theater.fontsys"), on:TX.font==="sys", fn:function(){ setFont("sys"); }}];
+  (LP.fonts ? LP.fonts.list() : []).forEach(function(f){ rows.push({label:LP.noEmoji(f.name), on:TX.font===f.id, fn:function(){ setFont(f.id); }}); });
+  rows.push({label:tr(B.fontBusy ? "theater.fontadding" : "theater.fontadd"), fn:pickFont});
+  return rows;
+}
+function renderText(){
+  title(tr("theater.text"));
+  var demo=el("p","th-para th-demo",tr("theater.textdemo"));
+  root.appendChild(demo);
+  var rows=textRows(), ul=el("ul","lcd-menu th-list");
+  B.tpick=Math.max(0,Math.min(rows.length-1,B.tpick||0));
+  rows.forEach(function(r,i){ row(ul,r.label,r.meta || (r.on ? tr("theater.inuse") : ""),i===B.tpick,function(){ B.tpick=i; r.fn(); }); });
+  root.appendChild(ul);
+  root.appendChild(el("p","hint th-note",tr("theater.texthint")));
+  softkeys({b:{label:tr("theater.sk.back"), fn:back}, a:{label:tr("theater.sk.ok"), fn:function(){ textRows()[B.tpick].fn(); }}});
+}
+var fontInput=null;
+function pickFont(){
+  if(B.fontBusy || !LP.fonts) return;
+  if(!fontInput){
+    fontInput=el("input"); fontInput.type="file"; fontInput.accept=".ttf,.otf,.woff,.woff2"; fontInput.hidden=true;
+    fontInput.addEventListener("change",function(){
+      var f=this.files && this.files[0]; this.value=""; if(!f) return;
+      B.fontBusy=true; render();
+      LP.fonts.add(f).then(function(id){ B.fontBusy=false; toast(tr("theater.fontadded",{name:LP.fonts.name(f)})); setFont(id); },
+        function(e){ B.fontBusy=false; toast(String((e&&e.message)||e)); sfx("err"); render(); });
+    });
+    $("v-theater").appendChild(fontInput);
+  }
+  fontInput.click();
 }
 
 /* ---------- import ---------- */
@@ -804,6 +863,12 @@ function key(b){
     var lg=root.querySelector(".th-log");
     if(b==="up"&&lg) lg.scrollTop-=40; else if(b==="down"&&lg) lg.scrollTop+=40; else if(b==="a"||b==="b") back();
   }else if(p==="del"){ if(b==="a") delStory(); else if(b==="b") setPage("story"); }
+  else if(p==="text"){
+    var rows=textRows();
+    if(b==="up"||b==="down"){ B.tpick=move(b==="up"?-1:1,rows.length,B.tpick); sfx("move"); render(); }
+    else if(b==="left"||b==="right"){ if(B.tpick===0) setSize(TX.size+(b==="left"?-1:1)); }
+    else if(b==="a") rows[B.tpick].fn(); else if(b==="b") back();
+  }
 }
 /* on the release, as elsewhere: iOS lets a file picker or a sound start only from the press's end */
 LP.padRoute("theater",function(b,down){
@@ -839,7 +904,11 @@ LP.builtin({id:"theater", label:"app.theater", icon:function(){ return ICON; }, 
   restore:function(){ B.stopped=true; stopAll(); },
   ready:function(){
     var base=LP.S.db.doc("data/users/local/theater");
-    B.refs={stories:base.collection("stories")};
+    B.refs={stories:base.collection("stories"), set:base};
+    base.get().then(function(d){
+      var v=d && d.exists ? own(d.data()) : null;
+      if(v && v.v===1){ TX.size=v.size>=0 && v.size<SIZES.length ? v.size|0 : 1; TX.font=typeof v.font==="string" ? v.font : ""; }
+    },function(){});
     load().then(sweep);
   }});
 })();
