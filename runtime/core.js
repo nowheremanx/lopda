@@ -311,7 +311,7 @@ document.addEventListener("visibilitychange",function(){
 });
 
 /* ---------- sound: tiny chip sounds through Web Audio (the named sounds themselves are in chip.js) ---------- */
-var RUNTIME_VERSION="1.21.6";   /* keep in step with VERSION in sw.js */
+var RUNTIME_VERSION="1.21.7";   /* keep in step with VERSION in sw.js */
 /* One volume, five steps, 0 is off (decisions.md section 10). It sets the master gain and nothing else does.
    Under the master: `ui` for the runtime's own clicks and the built-ins' prompts, held at a fraction so they stay as
    quiet as they always were (step 2 gives them 0.11, their level before 0.12.0), and `app` for apps, music and the
@@ -319,7 +319,7 @@ var RUNTIME_VERSION="1.21.6";   /* keep in step with VERSION in sw.js */
    while games and apps keep their sound; it changes nothing else (decisions.md section 41). */
 /* `loud` (Settings → 静音时外放, on unless the player turns it off): the speaker plays with the phone's silent switch on,
    at the cost of stopping a podcast or music another app is playing (decisions.md section 114) */
-var SND={ctx:null, vol:2, uiOn:true, gain:null, ui:null, app:null, stale:false, session:"ambient", hold:false, loud:true};
+var SND={ctx:null, vol:2, uiOn:true, gain:null, ui:null, app:null, tap:null, stale:false, session:"ambient", hold:false, loud:true, idle:false};
 var VOL_GAIN=[0,0.12,0.25,0.42,0.6], VOL_MAX=4, UI_LEVEL=0.44;
 function applyLevel(){
   if(SND.ui) SND.ui.gain.value=SND.uiOn?UI_LEVEL:0;
@@ -333,7 +333,11 @@ function audio(){
      speaker follows the ring/silent switch and mixes with a podcast instead of stopping it) */
   setSession(SND.session);
   var ac=SND.ctx=new AC();
-  SND.gain=ac.createGain(); SND.gain.connect(ac.destination);
+  SND.gain=ac.createGain();
+  /* everything the runtime plays passes this tap on its way out, so the rest check below can hear whether anything is
+     sounding (Tape4, the cartridge, a built-in's own nodes) without each program reporting it */
+  SND.tap=ac.createAnalyser(); SND.tap.fftSize=512;
+  SND.gain.connect(SND.tap); SND.tap.connect(ac.destination);
   SND.ui=ac.createGain(); SND.ui.gain.value=UI_LEVEL; SND.ui.connect(SND.gain);
   SND.app=ac.createGain(); SND.app.connect(SND.gain);
   SND.stale=false; applyLevel();
@@ -357,11 +361,52 @@ function setSession(type){
    "ambient" is always "playback": Web Audio in Safari is otherwise muted by the silent switch, and players took a
    silent app for a broken one (decisions.md section 114) */
 function applySession(){
-  var t=SND.session==="ambient" && (SND.hold || SND.loud) ? "playback" : SND.session;
+  var t=SND.session==="ambient" && (SND.hold || (SND.loud && !SND.idle)) ? "playback" : SND.session;
   try{ if(navigator.audioSession) navigator.audioSession.type=t; }catch(e){}
 }
 function holdPlayback(on){ SND.hold=!!on; applySession(); }
 function setLoud(on){ SND.loud=!!on; applySession(); }
+/* Letting go of the phone's audio (decisions.md section 116). With "playback" iOS counts Lo-PDA as the app that owns the
+   sound for as long as its context runs, even silent and even after the player has left: a podcast cannot come back and
+   the phone shows the channel as taken until another app (Music) takes it. So the runtime rests: the page hidden, or
+   nothing heard for SND.idleMs (15 s) with no app running, no song or ambience, no cartridge and no microphone, and the context is
+   suspended and the session goes back to "ambient". Anything that may sound wakes it first (a touch or a key, a named or
+   custom sound, a song starting), so the first note is played under "playback" again. The radio holds its own session
+   and is never rested. */
+SND.idleMs=15000;   /* how long nothing is heard before the runtime rests (tests shorten it) */
+var quietSince=Date.now();
+function busy(){
+  if(SND.hold || S.running || SND.session!=="ambient") return true;
+  if(cartOpen()) return true;   /* the emulator streams its own frames into the context */
+  var st=chip.state();
+  if(st.playing || st.waiting || st.ambience || st.ambienceWaiting) return true;
+  return audible();
+}
+function cartOpen(){ var v=document.getElementById("v-cart"); return !!(v && !v.hidden); }
+function audible(){
+  var an=SND.tap; if(!an || !SND.ctx || SND.ctx.state!=="running") return false;
+  var buf=new Float32Array(an.fftSize);
+  try{ an.getFloatTimeDomainData(buf); }catch(e){ return true; }
+  for(var i=0;i<buf.length;i++) if(buf[i]>1e-4 || buf[i]<-1e-4) return true;
+  return false;
+}
+function rest(){
+  if(SND.idle) return;
+  SND.idle=true; applySession();
+  var ac=SND.ctx;
+  if(ac && ac.state==="running") try{ var p=ac.suspend(); if(p && p.catch) p.catch(function(){}); }catch(e){}
+}
+/* something may sound now: back to "playback" (when 静音时外放 is on) and the context running, before the sound starts */
+function stir(){
+  quietSince=Date.now();
+  if(!SND.idle) return;
+  SND.idle=false; applySession(); wake();
+}
+setInterval(function(){
+  if(document.hidden || !SND.ctx || SND.idle) return;
+  if(busy()) quietSince=Date.now();
+  else if(Date.now()-quietSince>SND.idleMs) rest();
+},2000);
 /* another program is about to make music (Tape4's transport, an app's PAD.music or ambience, the cartridge) or open the
    microphone: the radio steps aside, like a real handheld with one speaker */
 function claimAudio(who){ LP.each("claim",who); }
@@ -373,7 +418,7 @@ function playNamed(name,bus){
   if(!SND.vol || (bus==="ui" && !SND.uiOn)) return;
   if(!window.LopdaChip.hasNamed(name)) return;
   var ac=audio(); if(!ac) return;
-  wake();
+  stir(); wake();
   try{ window.LopdaChip.named(ac,SND[bus],name); }catch(e){}
 }
 /* the runtime's own sounds */
@@ -384,7 +429,7 @@ function appSfx(name){ playNamed(name,"app"); }
    Into the `app` bus, under the same master. At volume 0 the song and the ambience keep going, silent, and are heard again
    from wherever they have got to, like turning a real handheld's volume down. */
 var chip=window.LopdaChip.host({
-  context:function(make){ return SND.ctx || (make ? audio() : null); },
+  context:function(make){ if(make) stir(); return SND.ctx || (make ? audio() : null); },
   output:function(){ return SND.app; },
   level:applyLevel
   /* no claim here: built-ins use LP.chip too (the pet's weather bed, its hatch jingle), and a quiet room must not
@@ -392,7 +437,7 @@ var chip=window.LopdaChip.host({
 });
 function sfxCustom(params){
   if(!SND.vol || !audio()) return;
-  wake();
+  stir(); wake();
   try{ chip.sfx(params); }catch(e){}
 }
 /* Keeping sound alive. iOS stops the context behind the page's back: a call, Siri, another app taking or handing back
@@ -431,7 +476,7 @@ function micRoute(on){
   },200);
 }
 function checkLater(){
-  var ac=SND.ctx; if(!ac || document.hidden) return;
+  var ac=SND.ctx; if(!ac || document.hidden || SND.idle) return;   /* a rested context is suspended on purpose */
   var t=ac.currentTime;
   setTimeout(function(){
     if(ac!==SND.ctx || document.hidden) return;
@@ -440,6 +485,7 @@ function checkLater(){
 }
 function onGesture(){
   var ac=SND.ctx;
+  stir();
   if(ac){
     if(SND.stale || ac.state==="interrupted") rebuild();
     else wake();
@@ -456,9 +502,15 @@ function onGesture(){
 }
 ["pointerdown","touchend","keydown"].forEach(function(t){ document.addEventListener(t,onGesture,true); });
 document.addEventListener("visibilitychange",function(){
-  if(document.hidden){ chip.pause(); return; }
+  if(document.hidden){ chip.pause(); if(!busyHidden()) rest(); return; }
+  /* back on screen: a song that was paused goes on, and an open app may sound on its own; anything else waits rested
+     for the next touch, so a glance at the handheld does not stop the player's podcast */
+  var st=chip.state();
+  if(st.paused || S.running || cartOpen()) stir();
   chip.resume(); setTimeout(checkLater,300);
 });
+/* hidden: only the radio and the microphone keep the session; songs are paused, the cartridge and Tape4 stop drawing */
+function busyHidden(){ return SND.hold || SND.session!=="ambient"; }
 /* ---------- speech: the phone's own voices (runtime/speech.js) for the dictionary's 发音 and PAD.say. As loud as the handheld's
    volume step, relative to the loudest (0.2, 0.42, 0.7, 1); step 0 is silence. An app's speech stops when the page is hidden
    (the dictionary stops its own) ---------- */
@@ -711,6 +763,8 @@ function setButton(b,down,src){
   if(!(b in PADB)) return;
   src=src||"touch";
   var mine=padSource(src);
+  /* a controller's key is no touch the page sees: it may start a sound all the same (Tape4's play) */
+  if(down && !mine[b]) stir();
   if(down){ if(mine[b]) return; mine[b]=true; }
   else { if(!mine[b]) return; mine[b]=false; }
   var on=false;
@@ -785,7 +839,7 @@ var share={
   /* {want, calls}: what was asked last and how many asks so far, so an overlay that borrows the lock (the snap
      viewfinder over a built-in) can hand back what it found, unless the view under it asked meanwhile */
   awakeState:function(){ return {want:AWAKE.want, calls:AWAKE.calls}; },
-  RUNTIME_VERSION:RUNTIME_VERSION, SND:SND, VOL_MAX:VOL_MAX, VOL_GAIN:VOL_GAIN, audio:audio, wake:wake, setSession:setSession, holdPlayback:holdPlayback, setLoud:setLoud, claimAudio:claimAudio, micRoute:micRoute, sfx:sfx, appSfx:appSfx, APP_SFX:APP_SFX, chip:chip, sfxCustom:sfxCustom, applyLevel:applyLevel, speech:speech,
+  RUNTIME_VERSION:RUNTIME_VERSION, SND:SND, VOL_MAX:VOL_MAX, VOL_GAIN:VOL_GAIN, audio:audio, wake:wake, setSession:setSession, holdPlayback:holdPlayback, setLoud:setLoud, stir:stir, rest:rest, claimAudio:claimAudio, micRoute:micRoute, sfx:sfx, appSfx:appSfx, APP_SFX:APP_SFX, chip:chip, sfxCustom:sfxCustom, applyLevel:applyLevel, speech:speech,
   setLang:setLang, UPD:UPD, renderUpdate:renderUpdate,
   validIcon:validIcon, iconCanvas:iconCanvas, fillTile:fillTile, appName:appName, appDesc:appDesc, renderHome:renderHome,
   resetConfirm:resetConfirm, padRoute:padRoute, setButton:setButton, releaseButtons:releaseButtons, showPad:showPad

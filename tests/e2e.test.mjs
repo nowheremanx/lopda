@@ -143,6 +143,45 @@ test("sound on silent: on by default (playback), the switch sets ambient, saved 
   assert.deepEqual(errors, []);
 });
 
+test("sound on silent lets go: quiet for a while or hidden, the context rests and the session is ambient; a touch wakes it", { skip, timeout: 30000 }, async (t) => {
+  const { p, errors } = await page(t, { locale: "zh-CN" });
+  await p.addInitScript(() => { Object.defineProperty(navigator, "audioSession", { value: { type: "auto" }, configurable: true }); });
+  await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.LP && document.querySelectorAll("#home .app.builtin").length > 0);
+  await p.evaluate(() => { LP.SND.idleMs = 1500; });
+  await p.mouse.click(5, 5);
+  await p.waitForFunction(() => LP.SND.ctx && LP.SND.ctx.state === "running");
+  assert.equal(await p.evaluate(() => navigator.audioSession.type), "playback");
+  /* nothing sounds on the home screen: the runtime rests within a few seconds */
+  await p.waitForFunction(() => LP.SND.idle === true, null, { timeout: 8000 });
+  await p.waitForFunction(() => LP.SND.ctx.state === "suspended");
+  assert.equal(await p.evaluate(() => navigator.audioSession.type), "ambient");
+  /* a touch: playback again and the context running, before any sound */
+  await p.mouse.click(5, 5);
+  assert.equal(await p.evaluate(() => [LP.SND.idle, navigator.audioSession.type].join(" ")), "false playback");
+  await p.waitForFunction(() => LP.SND.ctx.state === "running");
+  /* a song keeps it awake */
+  await p.evaluate(() => { LP.chip.music({ action: "play", song: { bpm: 120, p1: "o5 l4 c e g > c", tri: "o3 l2 c g" }, loop: true }); });
+  await p.waitForTimeout(3500);
+  assert.equal(await p.evaluate(() => LP.SND.idle), false, "a song playing is not idle");
+  await p.evaluate(() => { LP.chip.music({ action: "stop" }); });
+  /* the page hidden: rests at once, and coming back with nothing paused stays rested until the next touch */
+  await p.evaluate(() => {
+    Object.defineProperty(document, "hidden", { get: () => window.__hide === true, configurable: true });
+    window.__hide = true; document.dispatchEvent(new Event("visibilitychange"));
+  });
+  assert.equal(await p.evaluate(() => [LP.SND.idle, navigator.audioSession.type].join(" ")), "true ambient");
+  await p.evaluate(() => { window.__hide = false; document.dispatchEvent(new Event("visibilitychange")); });
+  assert.equal(await p.evaluate(() => LP.SND.idle), true, "a glance back does not take the speaker");
+  /* the radio holds playback even while resting */
+  assert.equal(await p.evaluate(() => { LP.holdPlayback(true); const t = navigator.audioSession.type; LP.holdPlayback(false); return t; }), "playback");
+  /* with the switch off, rest or not, the session is ambient */
+  await p.evaluate(() => LP.setLoud(false));
+  await p.mouse.click(5, 5);
+  assert.equal(await p.evaluate(() => navigator.audioSession.type), "ambient");
+  assert.deepEqual(errors, []);
+});
+
 test("the add-to-home card is iOS Safari only, remembers dismissal, and boot asks for no permissions", { skip, timeout: 30000 }, async (t) => {
   const ios = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
   const { p, errors } = await page(t, { locale: "en-US", userAgent: ios });
