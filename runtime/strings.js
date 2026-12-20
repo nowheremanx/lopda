@@ -1374,7 +1374,6 @@
 
       "set.title": "Settings", "set.on": "On", "set.off": "Off", "set.volume": "Volume",
       "set.voldown": "Volume down", "set.volup": "Volume up",
-      
       "set.ui": "System sounds", "set.uinote": "Keys and prompts; games and apps keep theirs.",
       "set.loud": "Sound on silent", "set.loudnote.on": "Plays with the silent switch on; stops other apps' music.",
       "set.loudnote.off": "Follows the silent switch; other apps' music keeps playing.",
