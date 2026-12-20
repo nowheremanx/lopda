@@ -2,13 +2,16 @@
  * Lo-PDA built-in: 剧场 / Theater. Plays Ink stories (inkle's scripting language; the engine is inkjs, MIT, loaded from
  * runtime/vendor/inkjs only when the theater opens). Design: docs/design/theater.md, decisions.md section 115.
  *
- * Pages, one view: shelf (the stories), story (continue, start over, a save, the import report, delete), play, log
- * (what was said), menu (START while playing), slots (save or load), import (progress), del (asked once).
+ * Pages, one view: shelf (the stories as cases on planks, the samples as empty cases until taken down), story (the cover, one
+ * big button to go on, then start over, a save, settings, about), about (the story's facts, what the handheld makes of it,
+ * delete), play, log (what was said), menu (START while playing: a pause card over the stage), slots (save or load),
+ * text (settings: size and font), import (progress), del (asked once). decisions.md section 115.3.
  * A story with backgrounds or figures plays on a 320 x 180 four-tone stage over a text box; one without is a page of words
  * that scrolls, as in a web ink player (runtime/theater-play.js layout()).
  *
  * Kept (decisions.md section 100: what a re-import gives back goes to imports, the player's own progress is always backed up):
- *   doc     data/users/local/theater/stories/<id>   {v:1, title, author, file, added, langs, layout, report, pics, sounds, bytes}
+ *   doc     data/users/local/theater/stories/<id>   {v:1, title, author, file, added, langs, layout, report, pics, sounds, bytes,
+ *                                                     meta: {zh|en: {title, author, license, note}}, cover (the first bg)}
  *           written LAST: a story exists only once its parts are all written
  *   doc     .../stories/<id>/saves/auto|s1..s9      {v:1, lang, at, label, state, stage, cur, log, ended}   (theater-play.js save())
  *   doc     .../stories/<id>/saves/meta             {endings: {title: at}}
@@ -25,7 +28,6 @@ var T=window.LopdaInkTags, SP=window.LopdaStoryPack, PLAY=window.LopdaTheaterPla
 var toast=LP.toast, sfx=LP.sfx, own=LP.own, put=LP.put, uid=LP.uid;
 var W=320, H=180, FIG_W=200, FIG_H=172, SLOTS=["s1","s2","s3","s4","s5","s6","s7","s8","s9"];   /* the stage: decisions.md section 115.1 */
 var TONES=[[0x1f,0x2a,0x14],[0x4a,0x5a,0x32],[0x7d,0x8a,0x58],[0xa3,0xad,0x7e]];
-var SAMPLE="samples/theater-demo.zip";
 
 var B={refs:null, loaded:false, loading:null, stories:{}, page:"shelf", pick:0, spick:0, mpick:0, cur:null, live:false,
   busy:null, stopped:false};
@@ -82,94 +84,215 @@ function render(){
   root.textContent=""; root.className="th-page thp-"+B.page;
   applyText();
   ({shelf:renderShelf, story:renderStory, play:renderPlay, log:renderLog, menu:renderMenu, slots:renderSlots, text:renderText,
-    import:renderImport, del:renderDel})[B.page]();
-  LP.keepAwake(B.page==="play" || B.page==="import");
+    import:renderImport, del:renderDel, about:renderAbout})[B.page]();
+  LP.keepAwake(B.page==="play" || B.page==="menu" || B.page==="import");
 }
 
+/* ---------- the shelf: the stories as cases on planks, three to a plank, the cover their first picture ---------- */
+/* the two samples stand on the shelf as empty cases until they are taken down (imported); one taken down and deleted comes back */
+var SAMPLES=[{file:"samples/theater-demo.zip", title:"theater.sample.rain"}, {file:"samples/the-intercept.zip", title:"theater.sample.intercept"}];
+var PER=3;
+function nm(r,k){ var m=r.meta && r.meta[lang()]; return LP.noEmoji((m && m[k]) || r[k] || ""); }
+function fileOf(s){ return s.file.split("/").pop(); }
+function shelfItems(){
+  var out=ids().map(function(id){ return {k:"story", id:id}; }), have={};
+  Object.keys(B.stories).forEach(function(id){ have[B.stories[id].file]=true; });
+  SAMPLES.forEach(function(s){ if(!have[fileOf(s)]) out.push({k:"sample", s:s}); });
+  out.push({k:"import"});
+  return out;
+}
 function renderShelf(){
-  var list=ids();
   title(tr("theater.title"));
   if(!B.loaded){ root.appendChild(el("p","th-note",tr("theater.loading"))); softkeys({}); return; }
-  var ul=el("ul","lcd-menu th-list");
-  var n=shelfRows(); B.pick=Math.max(0,Math.min(n-1,B.pick));
-  list.forEach(function(id,i){
-    var r=B.stories[id], e=r.endings||0;
-    row(ul,LP.noEmoji(r.title),e ? tr("theater.endingsn",{n:e}) : "",i===B.pick,function(){ B.pick=i; openStory(id); });
+  var items=shelfItems(); B.pick=Math.max(0,Math.min(items.length-1,B.pick));
+  var shelf=el("div","th-shelf"), plank=null;
+  items.forEach(function(it,i){
+    if(i%PER===0){ plank=el("div","th-plank"); shelf.appendChild(plank); }
+    var c=caseOf(it,i===B.pick); c.onclick=function(){ B.pick=i; byKey=false; shelfA(); };
+    plank.appendChild(c);
+    if(i===B.pick && byKey) setTimeout(function(){ if(c.scrollIntoView) c.scrollIntoView({block:"nearest"}); },0);
   });
-  row(ul,tr("theater.import"),".lostory .ink .json",B.pick===list.length,function(){ B.pick=list.length; pickFile(); });
-  if(!list.length) row(ul,tr("theater.sample"),tr("theater.samplemeta"),B.pick===1,function(){ B.pick=1; sample(); });
-  root.appendChild(ul);
-  root.appendChild(el("p","hint th-note",tr(list.length ? "theater.shelfhint" : "theater.emptyhint")));
+  root.appendChild(shelf);
+  root.appendChild(caption(items[B.pick]));
   softkeys({start:{label:tr("theater.sk.import"), fn:pickFile}, a:{label:tr("theater.sk.open"), fn:shelfA}});
 }
-function shelfRows(){ var n=ids().length; return n ? n+1 : 2; }
-function shelfA(){ var l=ids(); if(B.pick<l.length) openStory(l[B.pick]); else if(!l.length && B.pick===1) sample(); else pickFile(); }
+/* one case: a story with pictures shows its first background under a title band; words alone, the title large on the case */
+function caseOf(it,on){
+  var b=el("button","th-case"+(on?" on":"")); b.type="button";
+  if(it.k==="import"){ b.className+=" th-ghost th-add"; b.appendChild(el("b",null,"+")); b.appendChild(el("small",null,tr("theater.importcase"))); return b; }
+  if(it.k==="sample"){ b.className+=" th-ghost"; b.appendChild(el("span","th-casetitle",tr(it.s.title))); b.appendChild(el("small",null,tr("theater.ghost"))); return b; }
+  var r=B.stories[it.id], pic=cover(it.id);
+  if(pic){
+    b.appendChild(el("span","th-band",nm(r,"title")));
+    var cv=el("canvas","th-cover"); paintCover(cv,pic); b.appendChild(cv);
+  }else b.appendChild(el("span","th-casetitle",nm(r,"title")));
+  return b;
+}
+function caption(it){
+  var d=el("div","th-caption");
+  if(!it) return d;
+  if(it.k==="import"){ d.appendChild(el("b",null,tr("theater.import"))); d.appendChild(el("p",null,tr("theater.importhint"))); return d; }
+  if(it.k==="sample"){ d.appendChild(el("b",null,tr(it.s.title))); d.appendChild(el("p",null,tr("theater.samplehint"))); return d; }
+  var r=B.stories[it.id], a=lastOf(it.id);
+  d.appendChild(el("b",null,nm(r,"title")));
+  d.appendChild(el("p",null,a ? tr("theater.cap.last",{label:LP.noEmoji(a.label||"")}) : a===null ? tr("theater.cap.new") : ""));
+  return d;
+}
+function shelfA(){
+  var it=shelfItems()[B.pick]; if(!it) return;
+  if(it.k==="story") openStory(it.id); else if(it.k==="sample") sample(it.s); else pickFile();
+}
+/* where the autosave stands, read once a story is pointed at: {label, at} | null (not started) | undefined (reading) */
+function lastOf(id){
+  B.last=B.last||{};
+  if(!(id in B.last)){
+    B.last[id]=undefined;
+    saves(id).doc("auto").get().then(function(d){ var v=d && d.exists ? own(d.data()) : null; B.last[id]=v ? {label:v.label||"", at:v.at} : null; if(B.page==="shelf") render(); },function(){ B.last[id]=null; });
+  }
+  return B.last[id];
+}
+/* the cover: the story's first background (decisions.md section 115.3), read from imports once */
+function coverKey(r){
+  if(r.cover && r.pics && r.pics[r.cover]==="bg") return r.cover;
+  var k=Object.keys(r.pics||{}).filter(function(p){ return r.pics[p]==="bg"; });
+  return k.length ? k[0] : null;
+}
+function cover(id){
+  B.covers=B.covers||{};
+  var r=B.stories[id], key=coverKey(r);
+  if(!key) return null;
+  if(!(id in B.covers)){
+    B.covers[id]=null;
+    P.imports.get("theater/"+id+"/p/bg/"+key).then(function(b){ return b ? b.arrayBuffer() : null; }).then(function(ab){
+      if(!ab) return;
+      var u=new Uint8Array(ab); B.covers[id]={w:u[0]|(u[1]<<8), h:u[2]|(u[3]<<8), px:u.subarray(4)};
+      if(B.page==="shelf" || B.page==="story") render();
+    },function(){});
+  }
+  return B.covers[id];
+}
+/* the middle of the picture at the case's shape (17:18), tone for tone */
+function paintCover(cv,pic){
+  var h=pic.h, w=Math.min(pic.w,Math.round(h*17/18)), x0=(pic.w-w)>>1;
+  cv.width=w; cv.height=h;
+  var ctx=cv.getContext("2d"), img=ctx.createImageData(w,h), d=img.data;
+  for(var y=0;y<h;y++) for(var x=0;x<w;x++){ var v=pic.px[y*pic.w+x0+x], t=TONES[v>3?3:v], i=(y*w+x)*4; d[i]=t[0]; d[i+1]=t[1]; d[i+2]=t[2]; d[i+3]=255; }
+  ctx.putImageData(img,0,0);
+}
 
-/* the story's own page: go on from the last autosave, start over, a save, what the import found, delete */
+/* ---------- the story's page: the cover, one big button to go on, the rest smaller under it ---------- */
 function storyItems(){
-  var c=B.cur, items=[];
-  if(c.auto) items.push({k:"go", label:tr("theater.continue"), meta:c.auto.label||""});
-  items.push({k:"new", label:tr(c.auto ? "theater.restart" : "theater.start")});
+  var c=B.cur, items=[{k:c.auto ? "go" : "new", label:tr(c.auto ? "theater.continue" : "theater.start"), main:true}];
+  if(c.auto) items.push({k:"new", label:tr("theater.restart")});
   if(c.slots.length) items.push({k:"load", label:tr("theater.load")});
-  items.push({k:"report", label:tr("theater.report")});
-  items.push({k:"text", label:tr("theater.text")});
-  items.push({k:"del", label:tr("theater.delete")});
+  items.push({k:"settings", label:tr("theater.settings")});
+  items.push({k:"about", label:tr("theater.about")});
   return items;
 }
 function renderStory(){
-  var c=B.cur, r=c.rec;
-  title(LP.noEmoji(r.title),r.author ? LP.noEmoji(r.author) : null);
-  var items=storyItems(), ul=el("ul","lcd-menu th-list");
-  B.spick=Math.max(0,Math.min(items.length-1,B.spick));
-  items.forEach(function(it,i){ row(ul,it.label,it.meta,i===B.spick,function(){ B.spick=i; storyGo(it.k); }); });
-  root.appendChild(ul);
+  var c=B.cur, r=c.rec, pic=cover(c.id);
+  title(tr("theater.title")+" · "+nm(r,"title"));
+  if(pic){ var cv=el("canvas","th-hero"); cv.width=pic.w; cv.height=pic.h; paintPic(cv,pic); root.appendChild(cv); }
+  else { var hb=el("div","th-hero th-herotext"); hb.appendChild(el("b",null,nm(r,"title"))); root.appendChild(hb); }
+  var h=el("div","th-head"); h.appendChild(el("b",null,nm(r,"title")));
+  if(nm(r,"author")) h.appendChild(el("small",null,nm(r,"author")));
+  root.appendChild(h);
+  if(c.auto) root.appendChild(el("p","th-line",tr("theater.lastseen",{label:LP.noEmoji(c.auto.label||""), when:when(c.auto.at)})));
+  var items=storyItems(); B.spick=Math.max(0,Math.min(items.length-1,B.spick));
+  var main=el("button","th-primary"+(B.spick===0?" on":"")); main.type="button";
+  main.appendChild(el("i",null,"\u25b6")); main.appendChild(el("span",null,items[0].label));
+  main.onclick=function(){ B.spick=0; storyGo(items[0].k); };
+  root.appendChild(main);
+  var row2=el("div","th-secs");
+  items.slice(1).forEach(function(it,j){
+    var b=el("button","th-sec"+(B.spick===j+1?" on":""),it.label); b.type="button";
+    b.onclick=function(){ B.spick=j+1; storyGo(it.k); };
+    row2.appendChild(b);
+  });
+  root.appendChild(row2);
   var e=Object.keys(c.endings||{});
-  if(e.length) root.appendChild(el("p","th-note",tr("theater.endings",{list:e.join("、")})));
-  if(c.showReport) report(r);
-  softkeys({b:{label:tr("theater.sk.back"), fn:back}, a:{label:tr("theater.sk.ok"), fn:function(){ storyGo(storyItems()[B.spick].k); }}});
+  if(e.length) root.appendChild(el("p","th-line",tr("theater.endings",{n:e.length, list:e.join(lang()==="en" ? ", " : "、")})));
+  if(issues(r)) root.appendChild(el("p","th-line",tr("theater.compat.see",{n:issues(r)})));
+  softkeys({start:{label:tr("theater.sk.settings"), fn:function(){ storyGo("settings"); }}, b:{label:tr("theater.sk.shelf"), fn:back},
+    a:{label:items[B.spick].label, fn:function(){ storyGo(storyItems()[B.spick].k); }}});
 }
 function storyGo(k){
   if(k==="go") play(B.cur.auto);
   else if(k==="new") play(null);
   else if(k==="load"){ B.slotMode="load"; B.mpick=0; setPage("slots"); }
-  else if(k==="report"){ B.cur.showReport=!B.cur.showReport; render(); }
-  else if(k==="text"){ B.tpick=0; setPage("text"); }
-  else if(k==="del"){ setPage("del"); }
+  else if(k==="settings"){ B.tpick=0; setPage("text"); }
+  else if(k==="about"){ B.cur.fold=true; B.apick=0; setPage("about"); }
 }
-/* what the import found: the reader learns up front what the handheld shows and what it leaves out */
-function report(r){
-  var rep=r.report||{}, d=el("div","th-report"), lines=[];
-  var tg=rep.tags||{};
+
+/* ---------- about: what the story is, where it came from, what the handheld makes of it; delete at the bottom ---------- */
+function compat(r){
+  var rep=r.report||{}, tg=rep.tags||{}, lines=[];
   lines.push(tr("theater.rep.layout."+(r.layout||"book")));
-  if(r.langs && r.langs.length) lines.push(tr("theater.rep.langs",{list:r.langs.join(" / ")}));
-  var pics=Object.keys(r.pics||{}).length, snd=(r.sounds||[]).length;
-  if(pics) lines.push(tr("theater.rep.pics",{n:pics}));
-  if(snd) lines.push(tr("theater.rep.sounds",{n:snd}));
   var unk=Object.keys(rep.unknown||{});
   if(unk.length) lines.push(tr("theater.rep.unknown",{list:unk.slice(0,8).map(function(k){ return k+"×"+rep.unknown[k]; }).join("，")}));
   if(rep.missing && rep.missing.length) lines.push(tr("theater.rep.missing",{list:rep.missing.slice(0,6).join("，")}));
   if(rep.externals && rep.externals.length) lines.push(tr("theater.rep.externals",{list:rep.externals.join("，")}));
   (rep.warnings||[]).forEach(function(w){ if(w==="ogg") lines.push(tr("theater.rep.ogg")); });
-  if(tg.class || tg.meta) lines.push(tr("theater.rep.styles"));
-  lines.forEach(function(t){ d.appendChild(el("p",null,t)); });
-  root.appendChild(d);
+  if(tg.class) lines.push(tr("theater.rep.styles"));
+  return lines;
+}
+function issues(r){ return compat(r).length-1; }
+function aboutRows(r,c){
+  var rows=[], pics=Object.keys(r.pics||{}).length, snd=(r.sounds||[]).length, e=Object.keys(c.endings||{}).length;
+  rows.push([tr("theater.ab.title"),nm(r,"title")]);
+  if(nm(r,"author")) rows.push([tr("theater.ab.author"),nm(r,"author")]);
+  rows.push([tr("theater.ab.file"),LP.noEmoji(r.file||"")]);
+  if(r.added) rows.push([tr("theater.ab.added"),day(r.added)]);
+  if(r.bytes) rows.push([tr("theater.ab.size"),mb(r.bytes)]);
+  if(r.langs && r.langs.length) rows.push([tr("theater.ab.langs"),r.langs.map(function(l){ return tr("theater.lang."+l); }).join(" / ")]);
+  rows.push([tr("theater.ab.content"),pics || snd ? tr("theater.ab.media",{p:pics, s:snd}) : tr("theater.ab.words")]);
+  rows.push([tr("theater.ab.endings"),e ? tr("theater.ab.seen",{n:e}) : tr("theater.ab.none")]);
+  if(nm(r,"license")) rows.push([tr("theater.ab.license"),nm(r,"license")]);
+  return rows;
+}
+function day(at){ var d=new Date(at), z=function(n){ return (n<10?"0":"")+n; }; return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate()); }
+function renderAbout(){
+  var c=B.cur, r=c.rec;
+  title(tr("theater.about")+" · "+nm(r,"title"));
+  var dl=el("dl","th-facts");
+  aboutRows(r,c).forEach(function(kv){ dl.appendChild(el("dt",null,kv[0])); dl.appendChild(el("dd",null,kv[1])); });
+  root.appendChild(dl);
+  if(nm(r,"note")) root.appendChild(el("p","th-warn",nm(r,"note")));
+  B.apick=Math.max(0,Math.min(1,B.apick||0));
+  var n=issues(r), fold=el("button","th-fold"+(B.apick===0?" on":"")); fold.type="button";
+  fold.appendChild(el("i",null,c.fold ? "\u25b6" : "\u25bc"));
+  fold.appendChild(el("span",null,n ? tr("theater.compat.n",{n:n}) : tr("theater.compat.ok")));
+  fold.onclick=function(){ B.apick=0; aboutGo(); };
+  root.appendChild(fold);
+  if(!c.fold){ var d=el("div","th-report"); compat(r).forEach(function(t){ d.appendChild(el("p",null,t)); }); root.appendChild(d); }
+  else if(!n) root.appendChild(el("p","th-line",tr("theater.compat.okhint")));
+  var del=el("button","th-delbtn"+(B.apick===1?" on":""),tr("theater.delete")+"…"); del.type="button";
+  del.onclick=function(){ B.apick=1; aboutGo(); };
+  root.appendChild(del);
+  if(byKey) setTimeout(function(){ var on=root.querySelector(".th-fold.on,.th-delbtn.on"); if(on && on.scrollIntoView) on.scrollIntoView({block:"nearest"}); },0);
+  softkeys({b:{label:tr("theater.sk.back"), fn:back}, a:{label:tr(B.apick===1 ? "theater.sk.delete" : c.fold ? "theater.sk.unfold" : "theater.sk.fold"), fn:aboutGo}});
+}
+function aboutGo(){
+  if(B.apick===1){ setPage("del"); return; }
+  B.cur.fold=!B.cur.fold; sfx("tap"); render();
 }
 function renderDel(){
   title(tr("theater.delete"));
-  root.appendChild(el("p","th-ask",tr("theater.delask",{name:LP.noEmoji(B.cur.rec.title)})));
-  softkeys({b:{label:tr("theater.sk.cancel"), fn:function(){ setPage("story"); }}, a:{label:tr("theater.sk.delete"), fn:delStory}});
+  root.appendChild(el("p","th-ask",tr("theater.delask",{name:nm(B.cur.rec,"title")})));
+  softkeys({b:{label:tr("theater.sk.cancel"), fn:function(){ setPage("about"); }}, a:{label:tr("theater.sk.delete"), fn:delStory}});
 }
 function back(){
   var p=B.page;
   if(p==="story"){ B.cur=null; setPage("shelf"); }
-  else if(p==="del" || (p==="slots" && !B.run)) setPage("story");
+  else if(p==="about" || (p==="slots" && !B.run)) setPage("story");
+  else if(p==="del") setPage("about");
   else if(p==="slots") setPage("menu");
   else if(p==="text") setPage(B.run ? "menu" : "story");
   else if(p==="log" || p==="menu") setPage("play");
   else setPage("shelf");
 }
 
-function openStory(id,showReport){
+function openStory(id){
   if(B.busy) return;
   sfx("tap");
   var rec=B.stories[id];
@@ -179,10 +302,11 @@ function openStory(id,showReport){
       var v=own(d.data()); if(!v) return;
       if(d.id==="auto") c.auto=v; else if(d.id==="meta") c.endings=v.endings||{}; else if(SLOTS.indexOf(d.id)>=0) c.slots.push(d.id);
     });
-    c.showReport=!!showReport; B.cur=c; B.spick=0; B.pick=Math.max(0,ids().indexOf(id)); setPage("story");
+    B.cur=c; B.spick=0; B.last=B.last||{}; B.last[id]=c.auto ? {label:c.auto.label||"", at:c.auto.at} : null;
+    var i=-1; shelfItems().forEach(function(it,k){ if(it.id===id) i=k; }); if(i>=0) B.pick=i;
+    setPage("story");
   },function(){ toast(tr("theater.openfail")); sfx("err"); });
 }
-
 /* ---------- playing ---------- */
 /* B.run: {story, runner, step (what is on screen), pick (choice), pics: {path: {w,h,px}}, urls: {path: url}, lang} */
 function play(saved){
@@ -506,9 +630,9 @@ function snapshot(){ var s=B.run.runner.save(); s.lang=B.run.lang; s.at=Date.now
 function saveAuto(done){
   if(!B.run || !B.cur) return;
   var ref=saves(B.cur.id).doc("auto");
-  if(done){ ref.delete().then(null,function(){}); B.cur.auto=null; return; }
+  if(done){ ref.delete().then(null,function(){}); B.cur.auto=null; if(B.last) B.last[B.cur.id]=null; return; }
   var s=snapshot(); B.cur.auto=s; put(ref,s);
-  var rec=B.stories[B.cur.id]; if(rec){ rec.played=s.at; }
+  var rec=B.stories[B.cur.id]; if(rec){ rec.played=s.at; } B.last=B.last||{}; B.last[B.cur.id]={label:s.label, at:s.at};
 }
 function endingSeen(name){
   var c=B.cur; if(!c || !name || c.endings[name]) return;
@@ -516,20 +640,31 @@ function endingSeen(name){
   put(saves(c.id).doc("meta"),{v:1, endings:c.endings});
   var rec=B.stories[c.id]; if(rec){ rec.endings=Object.keys(c.endings).length; put(B.refs.stories.doc(c.id),rec); }
 }
+/* START while playing: a pause card over the stage, which stays where it was, dimmed */
 function renderMenu(){
-  title(LP.noEmoji(B.cur.rec.title));
-  var items=menuItems(), ul=el("ul","lcd-menu th-list");
+  var R=B.run; if(!R) return setPage("shelf");
+  if(stageLayout()) renderStage(R.step); else renderBook(R.step);
+  var dim=el("div","th-dim"), card=el("div","th-pause");
+  card.appendChild(el("b",null,tr("theater.pause")));
+  var items=menuItems(), ul=el("ul","th-pauselist");
   B.mpick=Math.max(0,Math.min(items.length-1,B.mpick));
-  items.forEach(function(it,i){ row(ul,it.label,"",i===B.mpick,function(){ B.mpick=i; it.fn(); }); });
-  root.appendChild(ul);
-  softkeys({b:{label:tr("theater.sk.back"), fn:back}, a:{label:tr("theater.sk.ok"), fn:function(){ menuItems()[B.mpick].fn(); }}});
+  items.forEach(function(it,i){
+    var li=el("li",i===B.mpick ? "on" : ""), b=el("button",null,it.label); b.type="button";
+    b.onclick=function(){ B.mpick=i; it.fn(); }; li.appendChild(b); ul.appendChild(li);
+  });
+  card.appendChild(ul); dim.appendChild(card);
+  dim.onclick=function(e){ if(e.target===dim) setPage("play"); };
+  root.appendChild(dim);
+  softkeys({start:{label:tr("theater.sk.resume"), fn:function(){ setPage("play"); }}, b:{label:tr("theater.sk.resume"), fn:back},
+    a:{label:tr("theater.sk.pick"), fn:function(){ menuItems()[B.mpick].fn(); }}});
 }
 function menuItems(){
   return [
+    {label:tr("theater.resume"), fn:function(){ setPage("play"); }},
     {label:tr("theater.save"), fn:function(){ B.slotMode="save"; B.mpick=0; setPage("slots"); }},
     {label:tr("theater.load"), fn:function(){ B.slotMode="load"; B.mpick=0; setPage("slots"); }},
     {label:tr("theater.log"), fn:function(){ setPage("log"); }},
-    {label:tr("theater.text"), fn:function(){ B.tpick=0; setPage("text"); }},
+    {label:tr("theater.settings"), fn:function(){ B.tpick=0; setPage("text"); }},
     {label:tr("theater.toshelf"), fn:function(){ saveAuto(false); stopAll(); B.run=null; openStory(B.cur.id); }}
   ];
 }
@@ -610,7 +745,7 @@ function textRows(){
   return rows;
 }
 function renderText(){
-  title(tr("theater.text"));
+  title(tr("theater.settings"));
   var demo=el("p","th-para th-demo",tr("theater.textdemo"));
   root.appendChild(demo);
   var rows=textRows(), ul=el("ul","lcd-menu th-list");
@@ -647,11 +782,11 @@ function pickFile(){
   }
   fileInput.click();
 }
-function sample(){
+function sample(sm){
   if(B.busy) return;
   sfx("tap");
-  fetch(SAMPLE).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.blob(); }).then(function(b){
-    var name=SAMPLE.split("/").pop(), f;
+  fetch(sm.file).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.blob(); }).then(function(b){
+    var name=fileOf(sm), f;
     try{ f=new File([b],name,{type:"application/zip"}); }catch(e){ f=b; f.name=name; }
     importFile(f);
   },function(e){ toast(tr("theater.importfail",{msg:String((e&&e.message)||e).slice(0,80)})); sfx("err"); });
@@ -724,7 +859,7 @@ function importAs(f,k){
     return ink().then(function(inkjs){ return compileAll(inkjs,pack); }).then(function(comp){ return keep(f,name,pack,comp,src,byPath); });
   }).then(function(id){
     B.busy=null; sfx("win");
-    openStory(id,true);
+    openStory(id);
   },function(e){
     B.busy=null; setPage("shelf");
     toast(tr("theater.importfail",{msg:String((e&&e.message)||e).slice(0,90)}),6000); sfx("err");
@@ -760,8 +895,13 @@ function compileAll(inkjs,pack){
 function keep(f,name,pack,comp,src,byPath){
   var id=uid(), langs=Object.keys(comp).sort(), main=comp[lang()]||comp[langs[0]];
   var sc=SP.scan(main.json), rep=SP.report(sc,{parse:T.parse, assets:pack.assets, from:main.path});
-  var meta={title:"", author:""};
-  main.globals.forEach(function(g){ var t=T.parse(g); if(t.kind==="meta" && (t.name==="title"||t.name==="author") && !meta[t.name]) meta[t.name]=t.value; });
+  /* title, author, licence and a content note from each language's global tags (# title: 截获) */
+  var metas={}, META={title:"title", author:"author", license:"license", licence:"license", note:"note"};
+  langs.forEach(function(l){
+    var m={}; comp[l].globals.forEach(function(g){ var t=T.parse(g), k=t.kind==="meta" && META[t.name]; if(k && !m[k] && t.value) m[k]=String(t.value).slice(0,200); });
+    metas[l]=m;
+  });
+  var meta=metas[comp[lang()] ? lang() : langs[0]];
   var pics={}, sounds={}, cast={}, need=[], allTags=[];
   langs.forEach(function(l){ allTags=allTags.concat(SP.scan(comp[l].json).tags); });
   allTags.forEach(function(raw){
@@ -793,8 +933,10 @@ function keep(f,name,pack,comp,src,byPath){
   },Promise.resolve()).then(function(){
     return P.imports.putMany(writes);
   }).then(function(){
+    /* the cover: the first background the story names that came through */
+    var cov=null; sc.tags.some(function(raw){ var t=T.parse(raw); if((t.kind==="bg"||t.kind==="image") && t.src && pics[t.src]==="bg"){ cov=t.src; return true; } return false; });
     var rec={v:1, title:meta.title || name.replace(/\.[^.]+$/,""), author:meta.author||"", file:name, added:Date.now(), langs:langs,
-      layout:PLAY.layout(rep), report:rep, res:W, pics:pics, sounds:Object.keys(sounds), cast:cast, bytes:bytes};
+      layout:PLAY.layout(rep), report:rep, res:W, pics:pics, sounds:Object.keys(sounds), cast:cast, bytes:bytes, meta:metas, cover:cov};
     return B.refs.stories.doc(id).set(rec).then(function(){ B.stories[id]=rec; return id; });
   });
 }
@@ -940,12 +1082,24 @@ function move(d,n,cur){ return Math.max(0,Math.min(n-1,cur+d)); }
 function key(b){
   var p=B.page; byKey=true;
   if(p==="shelf"){
-    if(b==="up"||b==="down"){ B.pick=move(b==="up"?-1:1,shelfRows(),B.pick); sfx("move"); render(); }
+    var n=shelfItems().length, d0=b==="left" ? -1 : b==="right" ? 1 : b==="up" ? -PER : b==="down" ? PER : 0;
+    if(d0){
+      var to=B.pick+d0;
+      /* down from a plank onto a shorter one lands on its last case */
+      if(b==="down" && to>=n && Math.floor(B.pick/PER)<Math.floor((n-1)/PER)) to=n-1;
+      if(to<0 || to>=n){ sfx("err"); return; }
+      B.pick=to; sfx("move"); render();
+    }
     else if(b==="a") shelfA(); else if(b==="start") pickFile();
   }else if(p==="story"){
-    var it=storyItems();
-    if(b==="up"||b==="down"){ B.spick=move(b==="up"?-1:1,it.length,B.spick); sfx("move"); render(); }
-    else if(b==="a") storyGo(it[B.spick].k); else if(b==="b") back();
+    var it=storyItems(), sp=B.spick;
+    if(b==="up") sp=0; else if(b==="down") sp=sp===0 ? Math.min(1,it.length-1) : sp;
+    else if(b==="left") sp=sp>1 ? sp-1 : sp; else if(b==="right") sp=sp>=1 ? Math.min(it.length-1,sp+1) : sp;
+    if(b==="up"||b==="down"||b==="left"||b==="right"){ if(sp===B.spick){ sfx("err"); return; } B.spick=sp; sfx("move"); render(); }
+    else if(b==="a") storyGo(it[B.spick].k); else if(b==="b") back(); else if(b==="start") storyGo("settings");
+  }else if(p==="about"){
+    if(b==="up"||b==="down"){ B.apick=b==="up" ? 0 : 1; sfx("move"); render(); }
+    else if(b==="a") aboutGo(); else if(b==="b") back();
   }else if(p==="play"){
     var R=B.run; if(!R) return;
     if(R.step.type==="choices" && (b==="up"||b==="down")){
@@ -958,14 +1112,14 @@ function key(b){
   }else if(p==="menu"){
     var m=menuItems();
     if(b==="up"||b==="down"){ B.mpick=move(b==="up"?-1:1,m.length,B.mpick); sfx("move"); render(); }
-    else if(b==="a") m[B.mpick].fn(); else if(b==="b") setPage("play");
+    else if(b==="a") m[B.mpick].fn(); else if(b==="b"||b==="start") setPage("play");
   }else if(p==="slots"){
     if(b==="up"||b==="down"){ B.mpick=move(b==="up"?-1:1,SLOTS.length,B.mpick); sfx("move"); render(); }
     else if(b==="a") slotGo(); else if(b==="b") back();
   }else if(p==="log"){
     var lg=root.querySelector(".th-log");
     if(b==="up"&&lg) lg.scrollTop-=40; else if(b==="down"&&lg) lg.scrollTop+=40; else if(b==="a"||b==="b") back();
-  }else if(p==="del"){ if(b==="a") delStory(); else if(b==="b") setPage("story"); }
+  }else if(p==="del"){ if(b==="a") delStory(); else if(b==="b") setPage("about"); }
   else if(p==="text"){
     var rows=textRows();
     if(b==="up"||b==="down"){ B.tpick=move(b==="up"?-1:1,rows.length,B.tpick); sfx("move"); render(); }

@@ -78,10 +78,13 @@ async function sampleTones(name) {
   return out;
 }
 
-test("the sample story: one tap on an empty shelf, played on the stage to the end, the place kept as you go", { skip }, async (t) => {
+test("the sample story: a case on the empty shelf, played on the stage to the end, the place kept as you go", { skip }, async (t) => {
   const { p, errors, B, launch, page, key, step, stories } = await open(t);
-  assert.match(await p.locator("#th-root").textContent(), /试试示例故事/);
-  await key("down", "a");
+  /* the two samples stand on the shelf as empty cases, then the import case */
+  assert.deepEqual(await p.locator(".th-case").allTextContents(), ["雨站示例", "截获示例", "+导入故事"]);
+  assert.equal(await p.locator(".th-case.th-ghost").count(), 3);
+  assert.match(await p.locator(".th-case.on").textContent(), /雨站/);
+  await key("a");
   await p.waitForFunction(() => { const b = window.LOPDA_DEBUG.theater.B; return !b.busy && b.page === "story"; }, null, { timeout: 30000 });
   const [st] = await stories();
   assert.equal(st.title, "雨站");
@@ -90,8 +93,11 @@ test("the sample story: one tap on an empty shelf, played on the stage to the en
   assert.equal(Object.keys(st.pics).length, 28);
   assert.ok(st.pics["pics/outside.zh.png"] && st.pics["pics/outside.en.png"]);
   assert.deepEqual(st.sounds.sort(), ["music/pillar.mml", "sounds/brake.mml", "sounds/buzz.mml", "sounds/horn.mml"]);
-  /* the import report opens with it */
-  assert.match(await p.locator(".th-report").textContent(), /舞台/);
+  assert.equal(st.meta.zh.title, "雨站"); assert.equal(st.meta.en.title, "Rain Station");
+  /* the story's page: its first picture as the cover, one big button to start */
+  assert.ok(st.cover && st.pics[st.cover] === "bg", "a cover");
+  await p.waitForFunction(() => document.querySelector("canvas.th-hero"));
+  assert.match(await p.locator(".th-primary.on").textContent(), /开始/);
   const keys = await B((id) => window.LopdaPlatform.imports.keys(`theater/${id}/`), st.id);
   assert.equal(keys.filter((k) => k.includes("/s/")).length, 2, "both languages kept");
   /* drawn in the four tones already, so kept pixel for pixel at twice the size: no dither */
@@ -134,6 +140,10 @@ test("the sample story: one tap on an empty shelf, played on the stage to the en
   const auto = await B((id) => window.LP.S.db.doc(`data/users/local/theater/stories/${id}/saves/auto`).get().then((d) => d.exists && d.data()), st.id);
   assert.ok(auto && auto.state, "autosaved");
   await launch();
+  /* on the shelf now: its case with the cover, where it stands under the shelf, the other sample still empty */
+  await p.waitForFunction(() => document.querySelector(".th-case.on canvas.th-cover"));
+  assert.equal(await p.locator(".th-case.th-ghost").count(), 2);
+  await p.waitForFunction(() => /接着看/.test(document.querySelector(".th-caption").textContent));
   await key("a");
   await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "story");
   assert.match(await p.locator("#th-root").textContent(), /接着看/);
@@ -141,10 +151,12 @@ test("the sample story: one tap on an empty shelf, played on the stage to the en
   await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "play");
   s = await step();
   assert.equal(s.type, "choices", "back at the same choice");
-  /* save in slot 1 through START */
+  /* save in slot 1 through START: the pause card over the stage, Resume first */
   await key("start");
   assert.equal(await page(), "menu");
-  await key("a");
+  assert.equal(await p.locator("canvas.th-stage").count(), 1, "the stage stays under the card");
+  assert.match(await p.locator(".th-pauselist li.on").textContent(), /继续/);
+  await key("down", "a");
   assert.equal(await page(), "slots");
   await key("a");
   await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "play");
@@ -170,7 +182,7 @@ test("the sample story: one tap on an empty shelf, played on the stage to the en
   await key("a");
   await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "story");
   assert.equal(await B(() => window.LOPDA_DEBUG.theater.AU.mood), null, "and stops when the story is closed");
-  assert.match(await p.locator("#th-root").textContent(), /看过的结局：三号柱子/);
+  assert.match(await p.locator("#th-root").textContent(), /看过的结局 1 个：三号柱子/);
   assert.deepEqual(errors, []);
 });
 
@@ -183,8 +195,8 @@ test("an .ink of words alone (saved as .txt) is compiled on import and read as a
   const [st] = await stories();
   assert.equal(st.layout, "book");
   assert.deepEqual(st.langs, ["en", "zh"], "a lone story shows in both languages");
-  /* Text: one size for every story, kept */
-  await key("down", "down", "a");
+  /* Settings (START on the story's page): one size for every story, kept */
+  await key("start");
   await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "text");
   await key("right");
   assert.equal(await p.evaluate(() => document.getElementById("th-root").style.getPropertyValue("--th-size")), "19px");
@@ -194,7 +206,8 @@ test("an .ink of words alone (saved as .txt) is compiled on import and read as a
   assert.match(await p.evaluate(() => document.getElementById("th-root").style.getPropertyValue("--th-font")), /system-ui/);
   await key("b");
   await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "story");
-  await key("up", "up", "a");
+  assert.equal(await p.locator(".th-herotext").count(), 1, "words alone: the title on the case");
+  await key("a");
   await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "play");
   assert.equal(await p.locator("canvas.th-stage").count(), 0, "no stage for words alone");
   assert.match(await p.locator(".th-book").textContent(), /You stand at the gate/);
@@ -211,7 +224,7 @@ test("an .ink of words alone (saved as .txt) is compiled on import and read as a
   assert.deepEqual(errors, []);
 });
 
-test("a compiled story, found by its content: an unknown tag and a missing picture in the report; deleting it takes its parts", { skip }, async (t) => {
+test("a compiled story, found by its content: an unknown tag and a missing picture under About; deleting it takes its parts", { skip }, async (t) => {
   const { p, errors, B, key, stories, imported, page } = await open(t, "en-US");
   const json = await B(() => window.LOPDA_DEBUG.theater.ink().then((ink) => {
     const c = new ink.Compiler(["# title: Odd", "# bg: pics/none.png", "# CLASS: fancy", "# mood: grim", "Hello.", "# mood: grim", "Bye.", "-> END"].join("\n"));
@@ -220,12 +233,21 @@ test("a compiled story, found by its content: an unknown tag and a missing pictu
   const file = join(tmp, "odd.txt");   /* compiled JSON under another name: known by what is in it */
   await writeFile(file, json);
   await imported(file, "Odd");
+  assert.match(await p.locator("#th-root").textContent(), /compatibility notes; see About/);
+  /* About: the story's facts, the compatibility folded until opened, delete at the bottom */
+  await key("down", "right");
+  assert.match(await p.locator(".th-sec.on").textContent(), /About/);
+  await key("a");
+  await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "about");
+  assert.match(await p.locator(".th-facts").textContent(), /FileOdd|odd\.txt/);
+  assert.equal(await p.locator(".th-report").count(), 0);
+  await key("a");
   const rep = await p.locator(".th-report").textContent();
   assert.match(rep, /mood×2/);
   assert.match(rep, /pics\/none\.png/);
   const [st] = await stories();
-  await key("down", "down", "down");
-  assert.match(await p.locator(".th-list li.on").textContent(), /Delete/);
+  await key("down");
+  assert.match(await p.locator(".th-delbtn.on").textContent(), /Delete/);
   await key("a");
   await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "del");
   await key("a");
@@ -273,5 +295,32 @@ test("a pack's own songs: one at a time, the first never doubled, all quiet afte
   assert.equal((await playing()).length, 0, "music: off");
   await B(() => window.LP.show("home")); await sleep(200);
   assert.equal((await playing()).length, 0);
+  assert.deepEqual(errors, []);
+});
+
+test("the second sample, words alone in two languages: its licence and content note under About, read as a page", { skip }, async (t) => {
+  const { p, errors, key, stories, page } = await open(t, "en-US");
+  await key("right");
+  assert.match(await p.locator(".th-case.on").textContent(), /The Intercept/);
+  assert.match(await p.locator(".th-caption").textContent(), /sample/);
+  await key("a");
+  await p.waitForFunction(() => { const b = window.LOPDA_DEBUG.theater.B; return !b.busy && b.page === "story"; }, null, { timeout: 60000 });
+  const [st] = await stories();
+  assert.equal(st.layout, "book");
+  assert.deepEqual(st.langs, ["en", "zh"]);
+  assert.equal(st.meta.zh.title, "截获");
+  assert.equal(st.title, "The Intercept");
+  assert.equal(st.cover, null);
+  await key("down", "right", "a");
+  await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "about");
+  assert.match(await p.locator(".th-facts").textContent(), /inkle/);
+  assert.match(await p.locator(".th-warn").textContent(), /1940s/);
+  assert.match(await p.locator(".th-fold").textContent(), /all understood/);
+  await key("b");
+  await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "story");
+  await key("up", "a");
+  await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "play");
+  assert.match(await p.locator(".th-book").textContent(), /They are keeping me waiting/);
+  assert.equal(await page(), "play");
   assert.deepEqual(errors, []);
 });

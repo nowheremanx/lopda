@@ -81,6 +81,10 @@ See `CONTRIBUTING.md`.
   with its license file. It is loaded only when the theater opens (docs/design/theater.md). Stories that players
   import are theirs; Lo-PDA ships only its own. The test story `tests/fixtures/ink/TheIntercept.ink` is
   "The Intercept" by inkle Ltd, MIT License, copied unchanged with its notice in `tests/fixtures/ink/LICENSE`.
+  The theater's second sample, `runtime/samples/the-intercept.zip` (built by `tools/make-theater-intercept.mjs` from
+  `tools/theater-intercept/`), is the same story with four global tags added at the top (title, author, licence, a
+  content note) and a Chinese translation made for Lo-PDA (MIT, Copyright (c) 2026 Haowei Wu); inkle's MIT notice
+  travels inside the zip as `LICENSE.txt`, and the theater shows the licence on the story's About page.
 - Almanac auspicious/inauspicious-day table: lunar-javascript by 6tail, MIT
   License; the 宜忌 table and lookup data are ported into
   `registry/apps/luck-compass/src/almanac.js` (see its

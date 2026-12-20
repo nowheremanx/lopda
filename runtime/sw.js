@@ -11,7 +11,7 @@ var SHELL = ["./", "index.html", "bootguard.js", "lopda.css", "strings.js", "pla
   "apps/terminal.js", "apps/notes.js", "apps/calendar.js", "apps/dict.js", "apps/reader.js", "apps/camera.js", "apps/darkroom.js", "apps/studio.js", "apps/cart.js", "apps/radio.js", "apps/tuner.js", "apps/cardbox.js", "apps/theater.js", "apps/pet.js", "apps/snap.js", "apps/store.js", "apps/scripts-templates.js", "apps/scripts.js", "apps/settings.js", "gamepad.js", "boot.js", "../sdk/pad-shim.js",
   "fonts/fonts.css", "vendor/holiday-cn/2026.json",
   "vendor/ecdict/ecdict.ifo", "vendor/ecdict/ecdict.idx", "vendor/ecdict/ecdict.dict.dz", "vendor/ecdict/ecdict.lemma.gz", "vendor/ecdict/ecdict.words.gz",
-  "books/lunyu.txt", "books/alice.txt", "samples/cardbox-sample.apkg", "samples/theater-demo.zip",
+  "books/lunyu.txt", "books/alice.txt", "samples/cardbox-sample.apkg", "samples/theater-demo.zip", "samples/the-intercept.zip",
   "../registry/index.json", "../registry/roster.json", "../registry/apps/calculator/index.html", "../registry/apps/paint/index.html",
   "manifest.webmanifest", "vendor/binjgb/binjgb.js", "vendor/binjgb/binjgb.wasm", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
