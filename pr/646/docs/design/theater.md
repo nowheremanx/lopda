@@ -1,6 +1,6 @@
 # 剧场 / Theater：内置的 Ink 故事播放器
 
-状态：**设计定稿，分五步做；第 1 步（引擎、标签约定、导入检查）在 runtime 1.21.5，decisions.md 第 114 节**。
+状态：**设计定稿，分五步做；第 1 步（引擎、标签约定、导入检查）在 runtime 1.21.6，decisions.md 第 115 节**。
 名字「剧场 / Theater」先占位，owner 没有另定之前就用它。
 
 ## 1. 要什么（owner 2026-12-20 定的）
@@ -91,7 +91,7 @@ README 的 app 表、gallery、`tools/readme-shots.mjs` 和 `tools/launch-video.
 
 ## 7. 分五步
 
-1. **引擎和约定**（runtime 1.21.5）：inkjs 原样放进 `runtime/vendor/inkjs/`；`runtime/inktags.js`（标签、说话人、行内样式）
+1. **引擎和约定**（runtime 1.21.6）：inkjs 原样放进 `runtime/vendor/inkjs/`；`runtime/inktags.js`（标签、说话人、行内样式）
    和 `runtime/storypack.js`（找故事、版本检查、路径、不运行故事就扫出文字和标签、兼容报告），都是纯函数，加测试。
 2. **剧场本体**：`runtime/apps/theater.js`，书架、导入、播放、图片抖动、mp3 和芯片音乐、存档、回看、结局集、兼容报告。
 3. **雨站搬进来**：双语、叠雨、滑入滑出、短信气泡、章节卡；雨站改写成 Ink、场景导成图；几首 MML 情绪曲。
