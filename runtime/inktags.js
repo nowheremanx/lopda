@@ -32,7 +32,7 @@
     if (!isFinite(n)) return dflt;
     return Math.max(lo, Math.min(hi, n));
   }
-  function isOff(v) { return /^(off|none|stop|null|-)$/i.test(trim(v)); }
+  function isOff(v) { return /^(off|none|stop|null|false|-)$/i.test(trim(v)); }
 
   /* the first path-like token of a value: Inky template's IMAGE takes "path left 40% "alt" caption"; a quoted path keeps its spaces */
   function firstPath(v) {

@@ -175,7 +175,7 @@ function openStory(id,showReport){
       var v=own(d.data()); if(!v) return;
       if(d.id==="auto") c.auto=v; else if(d.id==="meta") c.endings=v.endings||{}; else if(SLOTS.indexOf(d.id)>=0) c.slots.push(d.id);
     });
-    c.showReport=!!showReport; B.cur=c; B.spick=0; setPage("story");
+    c.showReport=!!showReport; B.cur=c; B.spick=0; B.pick=Math.max(0,ids().indexOf(id)); setPage("story");
   },function(){ toast(tr("theater.openfail")); sfx("err"); });
 }
 
@@ -781,7 +781,7 @@ LP.builtin({id:"theater", label:"app.theater", icon:function(){ return ICON; }, 
   open:function(){
     B.live=true; B.stopped=false;
     root=$("th-root"); keys=$("th-keys");
-    if(!B.busy){ if(B.run){ stopAll(); B.run=null; } B.page="shelf"; B.cur=null; }
+    if(!B.busy){ if(B.run){ stopAll(); B.run=null; } B.page="shelf"; B.cur=null; B.pick=0; }
     LP.show("theater");
     render();
     if(B.refs) load();
