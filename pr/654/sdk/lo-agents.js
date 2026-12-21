@@ -28,7 +28,7 @@ var LoAgents = (function () {
   }
   function err(code) { var e = new Error(code); e.code = code; return e; }
 
-  /* o: {messages, game, who, line, max, temperature, validate(json) -> {value} | {error: "why"}, fallback(why) -> value,
+  /* o: {messages, game, who, line, quick (true unless false), max, temperature, validate(json) -> {value} | {error: "why"}, fallback(why) -> value,
          retries (1), timeout (ms, 25000), chat, onText(piece, all)}
      line: one of the player's lines from PAD.ai.lines() for this agent (each seat on its own model); left out, the
      runtime's own pick. A line that went off answers "noline", and the fallback plays.
@@ -52,6 +52,8 @@ var LoAgents = (function () {
         if (o.game) req.game = o.game;
         if (o.who) req.who = o.who;
         if (o.line) req.line = o.line;
+        /* a game turn wants a quick answer: the runtime keeps the model's thinking short (false to let it think) */
+        if (o.quick !== false) req.quick = true;
         if (typeof o.temperature === "number") req.temperature = o.temperature;
         if (o.onText) req.onText = o.onText;
         var timedOut = false;

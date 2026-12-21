@@ -20,32 +20,41 @@ var URL_CHAT="https://openrouter.ai/api/v1/chat/completions",
    models: the provider's own model list, the same OpenAI-compatible shape (the line page's 从列表选 fetches it);
    only OpenRouter's is public, the rest need that line's key. idle: optional, an override of IDLE in milliseconds.
    usageOpt: the provider documents stream_options {include_usage: true}, so the stream ends with the call's token counts
-   (decisions.md section 118). Kimi is not sent it; a usage it sends anyway is still read. */
+   (decisions.md section 118). Kimi is not sent it; a usage it sends anyway is still read.
+   quick: what the request adds for a short turn that needs no long thinking (ask({quick:true}), a store app's game turn),
+   from each provider's own docs: OpenRouter reasoning.effort "low" (some models refuse "none"), DeepSeek
+   thinking.type "disabled", Kimi reasoning_effort "low" (its thinking cannot be turned off and counts against max_tokens,
+   so thinkRoom is added to max_tokens), Qwen and SiliconFlow enable_thinking false. A provider or model that refuses the
+   field with HTTP 400 is asked once more without it. */
 var PROVIDERS=[
   /* https://openrouter.ai/docs */
   {id:"openrouter", name:{zh:"OpenRouter", en:"OpenRouter"}, url:URL_CHAT, models:"https://openrouter.ai/api/v1/models",
-    model:MODEL, vision:true, visionModel:"", site:"openrouter.ai", keyHint:"sk-or-", usageOpt:true},
+    model:MODEL, vision:true, visionModel:"", site:"openrouter.ai", keyHint:"sk-or-", usageOpt:true,
+    quick:{reasoning:{effort:"low"}}},
   /* https://api-docs.deepseek.com/zh-cn/quick_start/pricing (2026-11-21: deepseek-flash is DeepSeek-V4.1-Flash and reads images) */
   {id:"deepseek", name:{zh:"DeepSeek", en:"DeepSeek"}, url:"https://api.deepseek.com/chat/completions",
     models:"https://api.deepseek.com/models",
-    model:"deepseek-flash", vision:true, visionModel:"deepseek-flash", site:"platform.deepseek.com", keyHint:"sk-", usageOpt:true},
+    model:"deepseek-flash", vision:true, visionModel:"deepseek-flash", site:"platform.deepseek.com", keyHint:"sk-", usageOpt:true,
+    quick:{thinking:{type:"disabled"}}},
   /* https://platform.kimi.com/docs/api/chat */
   /* kimi-k3.1-pro: cheaper than kimi-k3 and sees natively (https://platform.kimi.com/docs/pricing/chat, 2026-11-21) */
   {id:"kimi", name:{zh:"Kimi", en:"Kimi"}, url:"https://api.moonshot.cn/v1/chat/completions",
     models:"https://api.moonshot.cn/v1/models",
-    model:"kimi-k3.1-pro", vision:true, visionModel:"kimi-k3.1-pro", site:"platform.kimi.com", keyHint:"sk-"},
+    model:"kimi-k3.1-pro", vision:true, visionModel:"kimi-k3.1-pro", site:"platform.kimi.com", keyHint:"sk-",
+    quick:{reasoning_effort:"low"}, thinkRoom:4000},
   /* https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope */
   /* qwen3.7-plus: Bailian's balanced model, sees, streams reasoning_content (its model page, 2026-11-21). The docs' newer
      host carries a workspace id; this older shared host still answers. */
   {id:"qwen", name:{zh:"通义千问", en:"Qwen"}, url:"https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
     models:"https://dashscope.aliyuncs.com/compatible-mode/v1/models",
-    model:"qwen3.7-plus", vision:true, visionModel:"qwen3.7-plus", site:"bailian.console.aliyun.com", keyHint:"sk-", usageOpt:true},
+    model:"qwen3.7-plus", vision:true, visionModel:"qwen3.7-plus", site:"bailian.console.aliyun.com", keyHint:"sk-", usageOpt:true,
+    quick:{enable_thinking:false}},
   /* https://docs.siliconflow.cn/cn/api-reference/chat-completions/chat-completions */
   /* vision model from https://docs.siliconflow.cn/cn/userguide/capabilities/vision (2026-11-21) */
   {id:"siliconflow", name:{zh:"硅基流动", en:"SiliconFlow"}, url:"https://api.siliconflow.cn/v1/chat/completions",
     models:"https://api.siliconflow.cn/v1/models?type=text",
     model:"deepseek-ai/DeepSeek-V4-Flash", vision:true, visionModel:"Pro/moonshotai/Kimi-K2.6",
-    site:"cloud.siliconflow.cn", keyHint:"sk-", usageOpt:true}
+    site:"cloud.siliconflow.cn", keyHint:"sk-", usageOpt:true, quick:{enable_thinking:false}}
 ];
 
 /* one entry by id, or null: the screens look a provider up before showing it, ask() refuses an unknown one */
@@ -105,7 +114,7 @@ function failed(res,pid){
 }
 
 /* env: {fetch, setTimeout, clearTimeout}
-   ask({provider, key, model, fallbackModel, messages, max, temperature, onText(piece, all), onModel(name), onSignal(s),
+   ask({provider, key, model, fallbackModel, messages, max, temperature, quick, onText(piece, all), onModel(name), onSignal(s),
    onUsage({in, out, cached})}) -> Promise of
    the whole answer; .stop() ends it ("stopped"). provider is an id from PROVIDERS, missing means "openrouter"; model wins
    over fallbackModel, which wins over the provider's own default. s = {phase: "open" (the line is up, nothing written yet)
@@ -115,69 +124,86 @@ function failed(res,pid){
 function host(env){
   var later=env.setTimeout||setTimeout, unlater=env.clearTimeout||clearTimeout;
   function ask(o){
-    var ctl=typeof AbortController==="function" ? new AbortController() : null, why=null, timer=0, all="", model="", think=0, sse=lines();
-    var prov=provider(o.provider || "openrouter");
-    var body={model:o.model || o.fallbackModel || (prov ? prov.model : MODEL), messages:o.messages, stream:true};
-    if(o.max) body.max_tokens=o.max;
-    if(typeof o.temperature==="number") body.temperature=o.temperature;
-    if(prov && prov.usageOpt) body.stream_options={include_usage:true};
-    function idle(){ unlater(timer); timer=later(function(){ why="timeout"; if(ctl) ctl.abort(); }, prov ? prov.idle || IDLE : IDLE); }
-    function signal(){ if(o.onSignal) o.onSignal({phase:all ? "write" : think ? "think" : "open", think:think, text:all.length}); }
-    var p=Promise.resolve().then(function(){
-      if(!prov) throw fail("http","unknown provider");
-      if(!o.key) throw fail("nokey");
-      idle();
-      return env.fetch(prov.url,{method:"POST", signal:ctl ? ctl.signal : undefined, credentials:"omit", referrerPolicy:"no-referrer", cache:"no-store",
-        headers:{"Content-Type":"application/json", "Authorization":"Bearer "+o.key}, body:JSON.stringify(body)});
-    }).then(function(res){
-      if(!res.ok) return failed(res, prov.id);
-      signal();
-      if(!res.body || !res.body.getReader) return res.text().then(function(t){ take(t+"\n"); return all; });
-      var rd=res.body.getReader(), dec=new TextDecoder();
-      function pump(){
-        return rd.read().then(function(r){
-          if(r.done){ take(dec.decode()+"\n"); return all; }
-          idle();
-          var done=take(dec.decode(r.value,{stream:true}));
-          signal();
-          if(done){ try{ rd.cancel(); }catch(e){} return all; }
-          return pump();
-        });
+    var prov=provider(o.provider || "openrouter"), stopped=false, ctl=null;
+    var quick=!!(o.quick && prov && prov.quick);
+    function body(withQuick){
+      var b={model:o.model || o.fallbackModel || (prov ? prov.model : MODEL), messages:o.messages, stream:true}, k;
+      if(o.max) b.max_tokens=o.max;
+      if(typeof o.temperature==="number") b.temperature=o.temperature;
+      if(prov && prov.usageOpt) b.stream_options={include_usage:true};
+      if(withQuick){
+        for(k in prov.quick) if(Object.prototype.hasOwnProperty.call(prov.quick,k)) b[k]=prov.quick[k];
+        if(prov.thinkRoom && b.max_tokens) b.max_tokens+=prov.thinkRoom;
       }
-      return pump();
-    }).then(function(text){
-      unlater(timer);
-      if(!text) throw fail("empty");
-      return text;
-    },function(e){
-      unlater(timer);
-      /* ours carry a word; a DOMException's code is a number (an abort is 20) */
-      if(e && typeof e.code==="string") throw e;
-      throw fail(why || "offline", e && e.message);
-    });
-    /* one decoded piece: true once the stream said [DONE] */
-    function take(text){
-      var done=false;
-      sse.push(text).forEach(function(d){
-        if(d==="[DONE]"){ done=true; return; }
-        var j; try{ j=JSON.parse(d); }catch(e){ return; }
-        /* a provider reports a failure after the headers as an event with an error in it */
-        if(j && j.error) throw fail(bodyCode(prov.id,+j.error.code||0,j) || httpCode(+j.error.code||0),j.error.message);
-        if(j && j.model && !model){ model=j.model; if(o.onModel) o.onModel(model); }
-        var c=j && j.choices && j.choices[0];
-        /* the token counts: OpenAI-style at the top of the last event, some providers inside the choice */
-        var u=(j && j.usage) || (c && c.usage);
-        if(u && typeof u==="object" && o.onUsage) o.onUsage(usageOf(u));
-        var delta=c && c.delta, piece=delta && delta.content,
-          r1=delta && delta.reasoning, r2=delta && delta.reasoning_content;
-        /* both names for the same thinking are counted, and neither is ever shown */
-        if(typeof r1==="string") think+=r1.length;
-        if(typeof r2==="string") think+=r2.length;
-        if(typeof piece==="string" && piece){ all+=piece; if(o.onText) o.onText(piece,all); }
-      });
-      return done;
+      return b;
     }
-    p.stop=function(){ why="stopped"; if(ctl) ctl.abort(); };
+    /* one request; a short turn whose extra fields the provider refused (HTTP 400) goes once more without them */
+    var p=run(quick).then(null,function(e){
+      if(quick && !stopped && e && e.message==="HTTP 400") return run(false);
+      throw e;
+    });
+    function run(withQuick){
+      ctl=typeof AbortController==="function" ? new AbortController() : null;
+      var my=ctl, why=null, timer=0, all="", model="", think=0, sse=lines();
+      function idle(){ unlater(timer); timer=later(function(){ why="timeout"; if(my) my.abort(); }, prov ? prov.idle || IDLE : IDLE); }
+      function signal(){ if(o.onSignal) o.onSignal({phase:all ? "write" : think ? "think" : "open", think:think, text:all.length}); }
+      /* one decoded piece: true once the stream said [DONE] */
+      function take(text){
+        var done=false;
+        sse.push(text).forEach(function(d){
+          if(d==="[DONE]"){ done=true; return; }
+          var j; try{ j=JSON.parse(d); }catch(e){ return; }
+          /* a provider reports a failure after the headers as an event with an error in it */
+          if(j && j.error) throw fail(bodyCode(prov.id,+j.error.code||0,j) || httpCode(+j.error.code||0),j.error.message);
+          if(j && j.model && !model){ model=j.model; if(o.onModel) o.onModel(model); }
+          var c=j && j.choices && j.choices[0];
+          /* the token counts: OpenAI-style at the top of the last event, some providers inside the choice */
+          var u=(j && j.usage) || (c && c.usage);
+          if(u && typeof u==="object" && o.onUsage) o.onUsage(usageOf(u));
+          var delta=c && c.delta, piece=delta && delta.content,
+            r1=delta && delta.reasoning, r2=delta && delta.reasoning_content;
+          /* both names for the same thinking are counted, and neither is ever shown */
+          if(typeof r1==="string") think+=r1.length;
+          if(typeof r2==="string") think+=r2.length;
+          if(typeof piece==="string" && piece){ all+=piece; if(o.onText) o.onText(piece,all); }
+        });
+        return done;
+      }
+      return Promise.resolve().then(function(){
+        if(!prov) throw fail("http","unknown provider");
+        if(!o.key) throw fail("nokey");
+        if(stopped) throw fail("stopped");
+        idle();
+        return env.fetch(prov.url,{method:"POST", signal:my ? my.signal : undefined, credentials:"omit", referrerPolicy:"no-referrer", cache:"no-store",
+          headers:{"Content-Type":"application/json", "Authorization":"Bearer "+o.key}, body:JSON.stringify(body(withQuick))});
+      }).then(function(res){
+        if(!res.ok) return failed(res, prov.id);
+        signal();
+        if(!res.body || !res.body.getReader) return res.text().then(function(t){ take(t+"\n"); return all; });
+        var rd=res.body.getReader(), dec=new TextDecoder();
+        function pump(){
+          return rd.read().then(function(r){
+            if(r.done){ take(dec.decode()+"\n"); return all; }
+            idle();
+            var done=take(dec.decode(r.value,{stream:true}));
+            signal();
+            if(done){ try{ rd.cancel(); }catch(e){} return all; }
+            return pump();
+          });
+        }
+        return pump();
+      }).then(function(text){
+        unlater(timer);
+        if(!text) throw fail("empty");
+        return text;
+      },function(e){
+        unlater(timer);
+        /* ours carry a word; a DOMException's code is a number (an abort is 20) */
+        if(e && typeof e.code==="string") throw e;
+        throw fail(stopped ? "stopped" : why || "offline", e && e.message);
+      });
+    }
+    p.stop=function(){ stopped=true; if(ctl) ctl.abort(); };
     return p;
   }
   /* models({provider, key}) -> Promise of the provider's model list, parsed from its own address. The key rides along
