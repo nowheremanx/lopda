@@ -416,6 +416,7 @@ function show(step){
      a second A takes it, so going on fast never makes a choice by itself (owner, 2026-12-20). A tap on a choice takes it */
   var R=B.run; R.step=step; R.pick=-1;
   if(step.type==="line"){
+    if(step.fade) R.fade={out:/out$/.test(step.fade), t0:Date.now(), ms:/^slow/.test(step.fade) ? FADE_SLOW_MS : FADE_MS};
     if(step.clear) R.page=[];
     if(step.sfx) step.sfx.forEach(playSfx);
     if(step.gone) step.gone.forEach(function(f){ R.slide["-"+f.who]={f:f, t0:Date.now()}; });
@@ -543,7 +544,10 @@ function drawStage(){
   var R=B.run; if(!R || !R.canvas) return;
   var st=R.runner.stage, buf=new Uint8Array(W*H), now=Date.now(), moving=false;
   var base=st.image && R.pics[st.image] ? R.pics[st.image] : (st.bg && R.pics[st.bg] ? R.pics[st.bg] : null);
-  if(st.fade==="out"){ buf.fill(0); }
+  /* a fade under way: the picture is drawn and darkened, k of the way to black */
+  var fa=R.fade, fk=1;
+  if(fa){ fk=Math.min(1,(now-fa.t0)/fa.ms); if(fk>=1) R.fade=fa=null; else moving=true; }
+  if(st.fade==="out" && !(fa && fa.out)){ buf.fill(0); }
   else {
     if(base) blit(buf,base,0,0,false); else buf.fill(3);
     if(!st.image){
@@ -562,6 +566,7 @@ function drawStage(){
       });
     }
     if(st.weather){ rain(buf,st.weather.level,now,st.weather.name); moving=true; }
+    if(fa) darken(buf,fa.out ? fk : 1-fk);
   }
   var ctx=R.canvas.getContext("2d"), img=ctx.createImageData(W,H), d=img.data;
   for(var i=0;i<W*H;i++){ var t=TONES[buf[i]]; d[i*4]=t[0]; d[i*4+1]=t[1]; d[i*4+2]=t[2]; d[i*4+3]=255; }
@@ -569,6 +574,17 @@ function drawStage(){
   if(moving && !R.anim) R.anim=setTimeout(function(){ R.anim=null; if(B.run===R && B.page==="play") drawStage(); },60);
 }
 function ease(k){ return 1-Math.pow(1-k,3); }
+/* every pixel k of the way down to ink (0 none, 1 all black), through the tones in an ordered dither, so a fade stays four-tone */
+var BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+function darken(buf,k){
+  var s=k*3;
+  for(var y=0;y<H;y++) for(var x=0;x<W;x++){
+    var i=y*W+x, d=Math.floor(s+BAYER[((y&3)<<2)|(x&3)]/16);
+    if(d>0) buf[i]=buf[i]>d ? buf[i]-d : 0;
+  }
+}
+/* "# fade: out" / "in" take about half a second; the slow ones about a second and a half */
+var FADE_MS=450, FADE_SLOW_MS=1400;
 /* a figure's picture: a picture named after them anywhere in the pack (cast/爸.png), else none (the name still shows) */
 function figPic(who){
   var R=B.run, r=B.cur.rec, path=r.cast && r.cast[who];
