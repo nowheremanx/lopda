@@ -131,3 +131,32 @@ test("a figure by its picture's path, and taken off by its place", () => {
   run.next();
   assert.deepEqual(J(run.stage.figs.map((f) => f.who)), ["老周"], "nobody at the centre: nothing happens");
 });
+
+test("a text's sender: the name on # sms, unless the line names its own speaker or is marked narration", () => {
+  const run = Play.runner(story([
+    "到了没 # sms: 妈", "爸：到了 # sms: 妈", "到了 # sms", "旁白 # sms: 妈 # speaker:", "-> END"]));
+  const pick = (s) => [s.who, s.text, s.sms];
+  assert.deepEqual(pick(run.next()), ["妈", "到了没", "妈"]);
+  assert.deepEqual(pick(run.next()), ["爸", "到了", "妈"]);
+  assert.deepEqual(pick(run.next()), [null, "到了", true]);
+  assert.deepEqual(pick(run.next()), [null, "旁白", "妈"]);
+});
+
+test("an EXTERNAL with an Ink function of the same name runs it; one without stops the story at once", () => {
+  const ok = Play.runner(story(["EXTERNAL beep(x)", "Hello {beep(3)}.", "-> END", "=== function beep(x)", "~ return x + 1"]));
+  assert.equal(ok.next().text, "Hello 4.");
+  assert.equal(ok.next().type, "end");
+  const bad = Play.runner(story(["EXTERNAL beep(x)", "First.", "Hello {beep(3)}.", "-> END"]));
+  assert.throws(() => bad.next(), /beep/);
+});
+
+test("a fade's mode rides on the line it comes with, slow or not", () => {
+  const run = Play.runner(story(["# bg: a.png", "One.", "Two. # fade: slow out", "# fade: in", "Three.", "-> END"]));
+  assert.equal(run.next().fade, null);
+  const two = run.next();
+  assert.equal(two.fade, "slow-out");
+  assert.equal(run.stage.fade, "out");
+  const three = run.next();
+  assert.equal(three.fade, "in");
+  assert.equal(run.stage.fade, "in");
+});

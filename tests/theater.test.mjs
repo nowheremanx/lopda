@@ -155,6 +155,13 @@ test("story pack: scan and report a compiled story without running it", () => {
   assert.deepEqual([...rep.warnings], ["ogg", "externals"]);
 });
 
+test("story pack: an EXTERNAL with an Ink function of the same name is not listed, one without is", () => {
+  const ink = INK();
+  const sc = (src) => [...P.scan(compile(ink, src)).externals];
+  assert.deepEqual(sc("EXTERNAL beep(x)\nHello {beep(3)}.\n-> END\n=== function beep(x)\n~ return x\n"), []);
+  assert.deepEqual(sc("EXTERNAL beep(x)\nHello {beep(3)}.\n-> END\n"), ["beep"]);
+});
+
 test("inkjs is the published file, unchanged", async () => {
   const { createHash } = await import("node:crypto");
   const { readFileSync } = await import("node:fs");

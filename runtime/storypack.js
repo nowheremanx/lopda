@@ -17,6 +17,7 @@
  *   LopdaStoryPack.versionOk(v) -> "ok" | "old" | "new"      inkjs 2.4 reads format 18 to 21
  *   LopdaStoryPack.resolve(fromPath, ref, assets) -> path | null   a tag's path, relative to the story file
  *   LopdaStoryPack.scan(jsonText) -> {chars, longest, lines, externals, tags}   what a compiled story says and calls
+ *     (externals: EXTERNAL functions it calls that have no Ink function of the same name to fall back on)
  *   LopdaStoryPack.report(scan, opts) -> {tags: {kind: n}, unknown: {name: n}, missing: [paths], noGlyph: [ch], warnings: [code]}
  *
  * Copyright (c) 2026 Haowei Wu. MIT License, see LICENSE.
@@ -161,7 +162,11 @@
     }
     walk(data.root);
     if (data.listDefs) walk(data.listDefs);
-    return { chars: chars, longest: longest, lines: lines, externals: Object.keys(externals), tags: tags };
+    /* an external with an Ink function of the same name (a top-level knot in the root's last container) runs that
+       instead, so only the ones without are listed */
+    var r = data.root, named = r && r.length && r[r.length - 1] && typeof r[r.length - 1] === "object" ? r[r.length - 1] : {};
+    var calls = Object.keys(externals).filter(function (n) { return !Object.prototype.hasOwnProperty.call(named, n); });
+    return { chars: chars, longest: longest, lines: lines, externals: calls, tags: tags };
   }
 
   /* The import report: what the theater will show, what it skips, what is missing.
