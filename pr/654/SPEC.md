@@ -877,7 +877,9 @@ const call = PAD.ai.chat({
   who: "seat3",       // optional: which of your characters asked, same rule; for your own bookkeeping
   line: "l2",         // optional: one of the player's lines, an id from PAD.ai.lines(); left out, the runtime's pick
   quick: true,        // optional: a short turn (a game move): the runtime asks the provider to keep its thinking short
-  onText: (piece, all) => {}   // optional: the answer as it streams in
+  onText: (piece, all) => {},  // optional: the answer as it streams in
+  onRetry: ({n, of, why}) => {} // optional: the runtime is sending the call again (try n of `of`, the last one failed
+                                //   with why); the streamed text starts over. Show "trying again" if you like.
 });
 call.stop();
 const r = await call;  // {text, json?, usage: {in, out, cached, est}}
@@ -894,6 +896,11 @@ PAD.ai.endGame("g7");       // the game is over: its total is closed on the play
   `credit` (the player's balance), `http`, `server`, `offline`, `timeout`, `stopped`, `empty`, `badjson` (asked for JSON,
   none found; `err.text` holds the answer, `err.usage` what it cost), `noline` (the line named in `line` is off or gone). Plan a way on for each: a rule-based move, a
   retry later, or a line to the player.
+- **The runtime retries.** A call that failed on the way (`timeout`: nothing arrived for a minute; `offline`, `server`,
+  `empty`, or the provider's own `busy`) is sent again by the runtime, up to three tries in all, a few seconds apart,
+  each metered and checked against the budgets; `onRetry` hears of each try. The promise rejects only when the last try
+  failed too, with `err.tries`. Don't add a retry of your own for these, and don't put a short timer of your own on a
+  call: a reasoning model can take a minute. What is yours to retry is an answer that breaks your rules.
 - **Limits.** Messages are `{role: "system" | "user" | "assistant", content: string}`, at most 64 of them and 64 KB of
   text together; no pictures, no tools, nothing else crosses. At most 3 calls of one app run at once (4 for all apps
   together); the rest wait in turn. Every call of the app stops (`stopped`) when it closes or the page is hidden.

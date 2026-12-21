@@ -30,7 +30,8 @@ const turn = LoAgents.ask({
     question: "Describe your word in one sentence.",
     answer: '{"say": "..."}'
   }),
-  game: "g7", who: "seat3", max: 150, timeout: 20000,
+  game: "g7", who: "seat3", max: 150,
+  onRetry: (t) => showThinking("trying again " + t.n + "/" + t.of),
   validate: (j) => j && typeof j.say === "string" ? { value: j.say } : { error: "say must be a sentence." },
   fallback: (why) => "…"                             // your own move: always legal
 });
@@ -67,7 +68,23 @@ fallback played is told again in the next user message. registry/apps/odd-word d
 
 `ask()` sends `quick: true` unless you pass `quick: false`: the runtime then asks the provider to keep its thinking short
 (each provider's own switch; one that refuses it is asked again without). A reasoning model left to think can spend a
-thousand tokens and half a minute on a one-line game move, and a turn that runs past `timeout` is played by your fallback.
+thousand tokens and half a minute on a one-line game move.
+
+## Who retries what
+
+Two kinds of failure, two places:
+
+- The call failed on the way (the line timed out with nothing arriving for a minute, the connection dropped, the
+  provider was overloaded or answered nothing). The runtime sends it again by itself, up to three tries, a few seconds
+  apart, each one metered and checked against the budgets. `onRetry({n, of, why})` tells your screen that try `n` is
+  starting, so it can say so; the text streamed so far starts over. Only when the last try failed too does `ask()`
+  play your fallback, with `why` set to the code and `sent` to the number of tries.
+- The answer came but breaks your rules (a wrong seat, the secret word, too long). Only your `validate()` knows that,
+  so `ask()` sends it back to the agent with the reason (`retries`, 1), then plays your fallback.
+
+`timeout` is your own limit on one turn, on top of the runtime's; leave it out unless the game has a clock.
+While a turn is out, show that the character is thinking (odd-word draws a typing bubble), so a slow model does not
+look like a stuck game.
 
 ## Parallel and in order
 

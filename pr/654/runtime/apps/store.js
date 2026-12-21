@@ -1533,7 +1533,8 @@ function aiReply(app,win,msg){
 }
 function aiChat(app,win,d){
   var api=LP.ai.apps, i=d.i;
-  var call=api.chat(app.id,d.req,function(piece){ aiReply(app,win,{op:"aitext", i:i, piece:piece}); });
+  var call=api.chat(app.id,d.req,function(piece){ aiReply(app,win,{op:"aitext", i:i, piece:piece}); },
+    function(t){ aiReply(app,win,{op:"airetry", i:i, n:t.n, of:t.of, why:t.why}); });
   aiLive[i]=call;
   call.then(function(r){
     delete aiLive[i];
@@ -1542,6 +1543,7 @@ function aiChat(app,win,d){
   },function(e){
     delete aiLive[i];
     var m={op:"aied", i:i, error:e && e.code || "offline"};
+    if(e && e.tries) m.tries=e.tries;
     if(e && e.code==="badjson"){ m.text=e.text; m.usage=e.usage; }
     aiReply(app,win,m);
   });
