@@ -103,6 +103,8 @@ node tools/build-index.mjs
   还有给 AI 编程助手的起手 prompt。
 - 做游戏：[`sdk/lo-game.js`](sdk/LO-GAME.md) 带像素字体、对话框、菜单和地图；从 `sdk/template-game/` 开始，
   视觉小说用 `sdk/template-vn/`。3D 用 [`sdk/lo-3d.js`](sdk/LO-3D.md)。
+- 给内置「剧场」写故事：[`sdk/LO-STORY.md`](sdk/LO-STORY.md) 是故事包格式（Ink 加图片和声音标签），
+  人可以照着写，也可以交给 AI 编程助手把别的引擎的故事转换过来。
 - 做学习 app：[`sdk/lo-learn.js`](sdk/LO-LEARN.md) 和 [`sdk/lo-course.js`](sdk/LO-COURSE.md) 提供共用的学习界面与场景课程播放器。
 - 线上开发台不用装任何东西，带按键和日志，能直接加载任何商店 app：
   `https://nowheremanx.github.io/lopda/sdk/dev.html?app=registry/apps/<id>`。

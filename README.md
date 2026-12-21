@@ -110,6 +110,8 @@ node tools/build-index.mjs
   one-line idea to try on the phone in ten minutes and a starter prompt for a coding agent.
 - Games: [`sdk/lo-game.js`](sdk/LO-GAME.md) has a pixel font, dialogue boxes, menus and tile maps; start from
   `sdk/template-game/`, or `sdk/template-vn/` for a visual novel. 3D: [`sdk/lo-3d.js`](sdk/LO-3D.md).
+- Stories for the built-in Theater (剧场): [`sdk/LO-STORY.md`](sdk/LO-STORY.md) is the story pack format, Ink with
+  tags for pictures and sound, written for people and for coding agents that convert stories from other engines.
 - The online harness loads any registry app with buttons and a log, nothing to install:
   `https://nowheremanx.github.io/lopda/sdk/dev.html?app=registry/apps/<id>`.
 - Working examples to copy, one part of `PAD` each: [`sdk/examples/`](sdk/examples/README.md) has
