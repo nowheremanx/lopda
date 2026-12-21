@@ -597,10 +597,26 @@ textarea::placeholder{color:var(--ink-2)}
 .rd-shelf{flex:1;min-height:0;display:flex;flex-direction:column}
 .rd-shelf .bar h2{flex:1}
 .rd-shelf .bar .btn{padding:6px 10px;font-size:14px}
-.rd-list{flex:1;min-height:0;overflow:auto;padding:2px 0}
-.rd-list li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rd-list li.label{cursor:default;font-size:14px;line-height:1.6;color:var(--ink-2)}
-.rd-list li.label::before{display:none}
+/* the shelf: books as cases on planks, three to a plank (decisions.md section 117) */
+.rd-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:4px 6px 10px}
+.rd-shelfname{margin:4px 2px -4px;font-size:14px;color:var(--ink-2);letter-spacing:2px}
+.rd-shelfname~.rd-shelfname{margin-top:8px}
+.rd-plank{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-items:end;padding:0 4px 6px;border-bottom:6px solid var(--ink-2);box-shadow:0 2px 0 var(--ink)}
+.rd-case{position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;aspect-ratio:3/4;padding:5px 4px 4px;border:2px solid var(--ink);border-left-width:6px;background:var(--lcd);color:var(--ink);font:inherit;cursor:pointer;overflow:hidden}
+.rd-case.rd-tint1{background:var(--lcd-3)}
+.rd-case.on{outline:3px solid var(--ink);outline-offset:2px;box-shadow:4px 4px 0 var(--ink-2)}
+.rd-casetitle{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:2px;font-size:16px;line-height:1.25;text-align:center;overflow-wrap:anywhere;overflow:hidden}
+.rd-case small{flex:none;font-size:11px;line-height:1.3;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rd-case .rd-author{color:var(--ink-2)}
+.rd-prog{flex:none;display:block;height:5px;margin:4px 2px 2px;border:1px solid var(--ink);background:var(--lcd)}
+.rd-prog i{display:block;height:100%;background:var(--ink)}
+.rd-ghost{border-style:dashed;border-left-width:2px;background:none;color:var(--ink-2)}
+.rd-add{align-items:center;justify-content:center;gap:2px}
+.rd-add b{font-weight:normal;font-size:28px;line-height:1}
+.rd-facts{display:grid;grid-template-columns:auto 1fr;margin:0 0 6px;padding:0 10px;flex:none}
+.rd-facts dt,.rd-facts dd{margin:0;padding:5px 0;border-bottom:1px solid var(--ink-2);font-size:14px;line-height:1.4}
+.rd-facts dt{padding-right:14px;color:var(--ink-2)}
+.rd-facts dd{min-width:0;overflow-wrap:anywhere}
 .rd-note{flex:none;padding:4px 8px 6px;border-top:2px solid var(--ink);text-align:center}
 .rd-note:empty{display:none}
 .rd-book{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -620,6 +636,19 @@ textarea::placeholder{color:var(--ink-2)}
 .rd-keyrow{display:flex;align-items:center;gap:4px;flex:none}
 .rd-keyrow>div{flex:1;min-width:0}
 .rd-sheet .lcd-menu li small{font-family:var(--f-lcd);font-size:14px}
+/* the book's menu in groups: three tiles, two labelled lists, the way back on its own (decisions.md section 117) */
+.rd-mbody{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:2px 0 4px;scrollbar-width:none}
+.rd-mbody::-webkit-scrollbar{display:none}
+.rd-mgroup{margin:6px 4px 0;font-size:13px;color:var(--ink-2);letter-spacing:2px;flex:none}
+.lcd-menu.rd-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:2px;flex:none}
+.lcd-menu.rd-tiles li{flex-direction:column;justify-content:center;gap:2px;min-height:52px;padding:6px 4px;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink-2);text-align:center}
+.lcd-menu.rd-tiles li::before{display:none}
+.lcd-menu.rd-tiles li small{margin:0}
+.lcd-menu.rd-mrows{flex:none;border-top:1px solid var(--ink-2)}
+.lcd-menu.rd-mrows li{min-height:40px;border-bottom:1px solid var(--ink-2)}
+.lcd-menu.rd-exit{flex:none;margin-top:8px}
+.lcd-menu.rd-exit li{justify-content:center;min-height:44px;border:2px solid var(--ink)}
+.lcd-menu.rd-exit li small{margin-left:8px}
 .rd-toc li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rd-more{flex:none;margin:0;display:flex;justify-content:center;gap:14px;font-size:11px;line-height:12px;height:12px}
 .rd-more span{visibility:hidden}
@@ -665,7 +694,7 @@ html.kb .rd-def>.hint{flex:none;white-space:nowrap;overflow:hidden;text-overflow
 /* e-ink: no motion, and only the two tones furthest apart (ink on paper) */
 .screen.rd-eink{box-shadow:none}
 .screen.rd-eink::after{display:none}
-.rd.eink .hint,.rd.eink .rd-foot,.rd.eink .ck i,.rd.eink li:not(.on) small,.rd.eink .sheet-title small,.rd.eink .rd-list li.label{color:var(--ink)}
+.rd.eink .hint,.rd.eink .rd-foot,.rd.eink .ck i,.rd.eink li:not(.on) small,.rd.eink .sheet-title small,.rd.eink .rd-shelfname,.rd.eink .rd-case small{color:var(--ink)}
 .rd.eink .btn{box-shadow:none}
 .rd.eink .btn:disabled{background:transparent;color:var(--ink);border:2px dashed var(--ink)}
 .rd.eink *{transition:none!important;animation:none!important}
