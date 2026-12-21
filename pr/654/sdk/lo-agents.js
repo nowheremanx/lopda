@@ -28,8 +28,10 @@ var LoAgents = (function () {
   }
   function err(code) { var e = new Error(code); e.code = code; return e; }
 
-  /* o: {messages, game, who, max, temperature, validate(json) -> {value} | {error: "why"}, fallback(why) -> value,
+  /* o: {messages, game, who, line, max, temperature, validate(json) -> {value} | {error: "why"}, fallback(why) -> value,
          retries (1), timeout (ms, 25000), chat, onText(piece, all)}
+     line: one of the player's lines from PAD.ai.lines() for this agent (each seat on its own model); left out, the
+     runtime's own pick. A line that went off answers "noline", and the fallback plays.
      The promise resolves with the value to play, and rejects only with code "stopped" (the app closed or the page went
      away: save, and ask this turn again later). */
   function ask(o) {
@@ -49,6 +51,7 @@ var LoAgents = (function () {
         var req = { messages: msgs, max: o.max || 300, json: true };
         if (o.game) req.game = o.game;
         if (o.who) req.who = o.who;
+        if (o.line) req.line = o.line;
         if (typeof o.temperature === "number") req.temperature = o.temperature;
         if (o.onText) req.onText = o.onText;
         var timedOut = false;

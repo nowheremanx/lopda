@@ -904,8 +904,8 @@ function askLine(l,o,model){
 /* ---------- the AI meter and the store apps' gateway (runtime/aigate.js, SPEC.md 6.12, decisions.md section 118) ----------
    Every call down a line is counted in one ledger, the built-in programs' calls too, so the usage page can say where the
    tokens went. Store apps reach AI only through LP.ai.apps (PAD.ai in store.js): the gate checks the request, the app's
-   budgets and the rate, picks the "apps" line and meters the answer. Nothing an app sends can name a line, a model or an
-   address. The ledger and the budgets are read before anything is written; calls metered before the read finish wait. */
+   budgets and the rate, picks the "apps" line (or the player's line the app named, if it is still usable) and meters the
+   answer. Nothing an app sends can name a model, a key or an address. The ledger and the budgets are read before anything is written; calls metered before the read finish wait. */
 var AG=window.LopdaAiGate, AUP="data/users/local/ai-usage", ABP="data/users/local/ai-apps";
 var MET={led:AG.emptyLedger(), budget:AG.loadBudget(null), loaded:false, failed:false, timer:0, pending:[]};
 function readMeter(){
@@ -959,11 +959,24 @@ var GATE=AG.gate({
   budget:function(){ return MET.budget; },
   changed:meterChanged,
   ask:function(q){
-    var l=AL.pick(AI.st,"apps",PROV);
+    /* an app may name one of the player's lines (PAD.ai.lines); it has to be usable now, or the call fails as "noline" */
+    var l=q.line ? AL.find(AI.st,q.line) : AL.pick(AI.st,"apps",PROV);
+    if(q.line && !AL.usable(l,PROV,false)) return gateFail("noline");
     if(!l) return AIH.ask({key:"", messages:[]});
-    return askLine(l,q,AL.modelFor(AI.st,"apps",l,PROV,""));
+    return askLine(l,q,q.line ? l.model : AL.modelFor(AI.st,"apps",l,PROV,""));
   }
 });
+/* the lines an app may pick from: names and models only, never a key; the one the "apps" use would take comes first */
+function appLines(){
+  var d=AL.pick(AI.st,"apps",PROV), out=[];
+  AI.st.lines.forEach(function(l){
+    if(!AL.usable(l,PROV,false)) return;
+    var p=window.LopdaAI.provider(l.provider);
+    var e={id:l.id, name:AL.name(l,PROV,I18N.lang), model:l.model || (p && p.model) || "", def:!!(d && d.id===l.id)};
+    if(e.def) out.unshift(e); else out.push(e);
+  });
+  return out;
+}
 function gateFail(code){ var e=new Error(code); e.code=code; var p=Promise.reject(e); p.stop=function(){}; return p; }
 
 LP.ai={
@@ -993,6 +1006,7 @@ LP.ai={
       return GATE.chat(id,req,onText);
     },
     stop:function(id){ GATE.stopApp(id); },
+    lines:function(){ return appLines(); },
     /* one game's total, or the app's today */
     usage:function(id,game){
       var e;

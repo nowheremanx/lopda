@@ -32,7 +32,8 @@
  *                           {pad:1, op:"link", i, action:"send", data}    (data: a string or a Uint8Array)
  *                           {pad:1, op:"link", action:"close"}
  *                           {pad:1, op:"ai", i, kind:"status"}  or  {pad:1, op:"ai", i, kind:"usage", game}   (needs "ai")
- *                           {pad:1, op:"ai", i, kind:"chat", req:{messages, max, json, temperature, game, who}}
+ *                           {pad:1, op:"ai", i, kind:"lines"}
+ *                           {pad:1, op:"ai", i, kind:"chat", req:{messages, max, json, temperature, game, who, line}}
  *                           {pad:1, op:"ai", kind:"stop", target}  or  {pad:1, op:"ai", kind:"end", game}
  *                           {pad:1, op:"help", has}   (has: true while the app listens to PAD.on("help"))
  *                           {pad:1, op:"back", has}   (has: true while the app listens to PAD.on("back"), runtime 1.9.0+)
@@ -348,10 +349,11 @@ function lopdaPadShim(opts) {
   }
 
   /* AI ("permissions": ["ai"], runtime 1.22.0, SPEC.md 6.12, experimental): text in, text out. The runtime picks the
-     line, the model and the key; nothing here can name them. Only the fields the runtime knows cross over. */
+     line, the model and the key; an app may only name one of the player's own lines by the id lines() gave it, never a
+     model, a key or an address. Only the fields the runtime knows cross over. */
   var aiCalls = {};
   var AI_CODES = ["off", "nokey", "denied", "over", "busy", "big", "bad", "key", "credit", "http", "server", "offline",
-    "timeout", "stopped", "empty", "badjson"];
+    "timeout", "stopped", "empty", "badjson", "noline"];
   var aiError = function (what, d) {
     var code = AI_CODES.indexOf(d.error) >= 0 ? d.error : "offline";
     var e = new Error("PAD.ai." + what + ": " + code); e.code = code;
@@ -367,7 +369,16 @@ function lopdaPadShim(opts) {
   var ai = !AI ? undefined : Object.freeze({
     /* -> Promise<{state: "ready"|"off"|"nokey"|"over"|"busy", left: {day, month}}> */
     status: function () { return aiAsk("status", {}); },
-    /* o: {messages: [{role, content}], max, json, temperature, game, who, onText(piece, all)}
+    /* -> Promise<[{id, name, model, def}]>: the player's lines that are on (names and models, never a key), the one
+       PAD.ai uses by itself first (def: true). Pass an id as chat({line}) to send a call down that line. */
+    lines: function () {
+      return aiAsk("lines", {}).then(function (v) {
+        return (Array.isArray(v) ? v : []).filter(function (e) {
+          return e && typeof e.id === "string" && typeof e.name === "string" && typeof e.model === "string";
+        }).map(function (e) { return Object.freeze({ id: e.id, name: e.name, model: e.model, def: e.def === true }); });
+      });
+    },
+    /* o: {messages: [{role, content}], max, json, temperature, game, who, line, onText(piece, all)}
        -> a Promise of {text, json?, usage: {in, out, cached, est}} with .stop() */
     chat: function (o) {
       o = o || {};
@@ -380,6 +391,7 @@ function lopdaPadShim(opts) {
       if (typeof o.temperature === "number") req.temperature = o.temperature;
       if (typeof o.game === "string") req.game = o.game;
       if (typeof o.who === "string") req.who = o.who;
+      if (typeof o.line === "string") req.line = o.line;
       var id = 0;
       var p = new Promise(function (resolve, reject) {
         id = ++seq; aiCalls[id] = { resolve: resolve, reject: reject, kind: "chat", onText: typeof o.onText === "function" ? o.onText : null, all: "" };

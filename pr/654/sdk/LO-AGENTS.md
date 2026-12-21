@@ -49,6 +49,12 @@ turn.stop();            // rejects with code "stopped": save, and ask the turn a
   shipped with the app and shown to players with no AI line, for free.
 - `fake(fn)` turns a plain function into a chat, for tests and demos.
 
+## One model per character
+
+`ask({line})` sends that agent's calls down one of the player's own lines, an id from `PAD.ai.lines()`. Give each seat
+its own line and different models play at one table (registry/apps/odd-word's setup and model record do this). A line
+that was turned off since answers `noline`, and the fallback plays that turn.
+
 ## Parallel and in order
 
 Ask the agents that act at the same time together (`Promise.all` over `ask()`): the runtime runs 3 calls of an

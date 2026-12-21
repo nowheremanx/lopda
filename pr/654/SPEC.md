@@ -860,7 +860,9 @@ check that `PAD.roster` exists, and treat `undefined` as nobody.
 An app can send text to the player's own AI line and get text back: AI players in a game, a character who answers,
 a word game judged by a model. Added in runtime 1.22.0, **experimental**: check that `PAD.ai` exists, declare
 `"permissions": ["ai"]`, and keep the app playable (or at least explainable) without it. The player brings the key
-(Settings → AI 线路) and pays the provider; the runtime never shows the app the key, the provider, the address or the model.
+(Settings → AI 线路) and pays the provider; the runtime never shows the app the key or the address. An app may list the
+player's lines (their names and models) and send a call down one of them, so the player can seat different models at
+one table; without that, the runtime picks the line.
 
 ```js
 await PAD.ai.status()
@@ -873,11 +875,15 @@ const call = PAD.ai.chat({
   temperature: 0.8,   // optional, 0 to 1.5
   game: "g7",         // optional: the game this call belongs to (a per-game budget and total), 1-24 of A-Z a-z 0-9 _ . -
   who: "seat3",       // optional: which of your characters asked, same rule; for your own bookkeeping
+  line: "l2",         // optional: one of the player's lines, an id from PAD.ai.lines(); left out, the runtime's pick
   onText: (piece, all) => {}   // optional: the answer as it streams in
 });
 call.stop();
 const r = await call;  // {text, json?, usage: {in, out, cached, est}}
 await PAD.ai.usage("g7");   // -> {calls, in, out} of one game, or of today without an argument
+await PAD.ai.lines();       // -> [{id, name, model, def}]: the player's lines that are on, the runtime's own pick first
+                            //    (def: true). Names and models only, never a key. Let the player choose; don't store an
+                            //    id for long: a line can be turned off or deleted (then the call fails as `noline`).
 PAD.ai.endGame("g7");       // the game is over: its total is closed on the player's usage page
 ```
 
@@ -885,7 +891,7 @@ PAD.ai.endGame("g7");       // the game is over: its total is closed on the play
   `denied` (no permission, or the player said no), `over` (a budget is spent), `busy` (too many calls: more than 30 a
   minute, or 16 waiting; or a runtime dialog is open), `big` (over the limits below), `bad` (not a request), `key`,
   `credit` (the player's balance), `http`, `server`, `offline`, `timeout`, `stopped`, `empty`, `badjson` (asked for JSON,
-  none found; `err.text` holds the answer, `err.usage` what it cost). Plan a way on for each: a rule-based move, a
+  none found; `err.text` holds the answer, `err.usage` what it cost), `noline` (the line named in `line` is off or gone). Plan a way on for each: a rule-based move, a
   retry later, or a line to the player.
 - **Limits.** Messages are `{role: "system" | "user" | "assistant", content: string}`, at most 64 of them and 64 KB of
   text together; no pictures, no tools, nothing else crosses. At most 3 calls of one app run at once (4 for all apps

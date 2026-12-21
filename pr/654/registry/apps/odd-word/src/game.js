@@ -13,6 +13,7 @@
   "use strict";
   var LANG = PAD.lang === "en" ? "en" : "zh", T = OW_TEXT[LANG], N = 6, MAX_CLUE = 30, MAX_JAB = 20, MAX_LAST = 24;
   var S = null, running = false, live = null, aiState = "none", saved = null;
+  var lines = [], setup = null, setMode = "watch", bench = OW_BENCH.empty();
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (s, v) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return v[k] != null ? v[k] : ""; }); };
   var rnd = function (n) { return Math.floor(Math.random() * n); };
@@ -20,18 +21,32 @@
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   /* ---------- the game state ---------- */
-  function newGame(mode, fixed) {
+  /* setup.ai: one {card, line} per AI seat in seat order ("" = random card / the runtime's own line) */
+  function newGame(mode, fixed, set) {
     if (fixed) return JSON.parse(JSON.stringify(fixed));
     var pairs = OW_WORDS[LANG], p = pairs[rnd(pairs.length)], flip = rnd(2);
     /* no name that holds either word: a clue naming that seat would be refused, and the name would give a word away */
     var names = shuffle(OW_NAMES[LANG].filter(function (n) {
       return n.toLowerCase().indexOf(p[0].toLowerCase()) < 0 && n.toLowerCase().indexOf(p[1].toLowerCase()) < 0;
     })), cards = shuffle(OW_CARDS.map(function (c, i) { return i; }));
-    var human = mode === "play" ? rnd(N) : -1, seats = [];
-    for (var i = 0; i < N; i++) seats.push({ name: names[i], card: cards[i], av: rnd(1e9), human: i === human, alive: true });
+    var human = mode === "play" ? rnd(N) : -1, seats = [], ai = (set && set.ai) || [], k = 0;
+    /* chosen cards stay; random seats draw from the cards nobody chose */
+    var chosen = ai.map(function (a) { return a && typeof a.card === "number" ? a.card : -1; });
+    cards = cards.filter(function (c) { return chosen.indexOf(c) < 0; });
+    var def = lines.filter(function (l) { return l.def; })[0] || lines[0] || null;
+    for (var i = 0; i < N; i++) {
+      var seat = { name: names[i], card: 0, av: rnd(1e9), human: i === human, alive: true, tok: 0 };
+      if (i !== human) {
+        var a = ai[k++] || {}, line = lineById(a.line) || def;
+        seat.card = typeof a.card === "number" && OW_CARDS[a.card] ? a.card : cards.length ? cards.shift() : rnd(OW_CARDS.length);
+        if (line) { seat.line = line.id; seat.lineName = line.name; seat.model = line.model; }
+      }
+      seats.push(seat);
+    }
     return { v: 1, lang: LANG, game: "w" + Date.now().toString(36), mode: mode, pair: [p[flip], p[1 - flip]], spy: rnd(N),
       seats: seats, round: 1, phase: "desc", start: rnd(N), turn: 0, log: [], votes: {}, winner: null };
   }
+  function lineById(id) { for (var i = 0; i < lines.length; i++) if (lines[i].id === id) return lines[i]; return null; }
   function wordOf(i) { return i === S.spy ? S.pair[1] : S.pair[0]; }
   function alive() { var a = []; S.seats.forEach(function (s, i) { if (s.alive) a.push(i); }); return a; }
   function order() {
@@ -46,6 +61,7 @@
     if (extra) for (var k in extra) e[k] = extra[k];
     S.log.push(e); drawLog(); return e;
   }
+  function spend(i, r) { var u = r && r.usage; if (u) S.seats[i].tok = (S.seats[i].tok || 0) + (u["in"] || 0) + (u.out || 0); }
   function store() { try { PAD.save("game", S); } catch (e) {} }
 
   /* ---------- the prompts: the rules and the card stay the same all game, the log grows ---------- */
@@ -82,7 +98,7 @@
 
   function askClue(i) {
     return LoAgents.ask({
-      chat: chatFor(), game: S.game, who: "s" + (i + 1) + ".d" + S.round, max: 150, timeout: 25000,
+      chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".d" + S.round, max: 150, timeout: 25000,
       messages: LoAgents.prompt({ rules: rules(), persona: persona(i), log: logLines(), secret: "Your word: " + wordOf(i) + ".",
         question: "Round " + S.round + ". Give your clue: one sentence, at most " + MAX_CLUE + " characters.",
         answer: '{"say": "..."}' }),
@@ -98,7 +114,7 @@
   function askVote(i) {
     var can = others(i);
     return LoAgents.ask({
-      chat: chatFor(), game: S.game, who: "s" + (i + 1) + ".v" + S.round, max: 120, timeout: 25000,
+      chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".v" + S.round, max: 120, timeout: 25000,
       messages: LoAgents.prompt({ rules: rules(), persona: persona(i), log: logLines(), secret: "Your word: " + wordOf(i) + ".",
         question: "Round " + S.round + ". Vote for the seat you think holds the odd word. You may vote for seats " +
           can.map(function (j) { return j + 1; }).join(", ") + ". Add one short jab at that player, at most " + MAX_JAB + " characters.",
@@ -114,7 +130,7 @@
   }
   function askLast(i) {
     return LoAgents.ask({
-      chat: chatFor(), game: S.game, who: "s" + (i + 1) + ".l" + S.round, max: 100, timeout: 20000,
+      chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".l" + S.round, max: 100, timeout: 20000,
       messages: LoAgents.prompt({ rules: rules(), persona: persona(i), log: logLines(), secret: "Your word: " + wordOf(i) + ".",
         question: "You were just voted out, and you had the common word. Say one last line to the table, at most " + MAX_LAST +
           " characters, without saying your word.", answer: '{"say": "..."}' }),
@@ -158,7 +174,7 @@
     live = askClue(i);
     live.then(function (r) {
       live = null; if (!running) return;
-      say("desc", i, r.value, r.via === "ai" ? null : { bot: 1 });
+      spend(i, r); say("desc", i, r.value, r.via === "ai" ? null : { bot: 1 });
       S.turn++;
       return wait(paceMs()).then(step);
     }, stopped);
@@ -178,7 +194,7 @@
     live = { stop: function () { asks.forEach(function (a) { a.stop(); }); } };
     all.then(function (rs) {
       live = null; if (!running) return;
-      rs.forEach(function (r, k) { S.votes[voters[k]] = { v: r.value.vote, t: r.value.jab, bot: r.via !== "ai" }; });
+      rs.forEach(function (r, k) { spend(voters[k], r); S.votes[voters[k]] = { v: r.value.vote, t: r.value.jab, bot: r.via !== "ai" }; });
       store();
       maybeTally();
     }, stopped);
@@ -206,7 +222,7 @@
     if (S.seats[top].human) return next();
     showAction("think", top);
     live = askLast(top);
-    live.then(function (r) { live = null; if (!running) return; say("last", top, r.value, r.via === "ai" ? null : { bot: 1 }); return next(); }, stopped);
+    live.then(function (r) { live = null; if (!running) return; spend(top, r); say("last", top, r.value, r.via === "ai" ? null : { bot: 1 }); return next(); }, stopped);
   }
   function next() {
     if (S.seats[S.spy].alive && alive().length <= 3) { S.winner = "spy"; S.phase = "over"; }
@@ -215,7 +231,9 @@
     return wait(paceMs()).then(step);
   }
   function endGame() {
-    running = false; store();
+    running = false;
+    if (OW_BENCH.record(bench, S)) { try { PAD.save("bench", bench); } catch (e) {} }
+    store();
     var spy = shown(S.spy);
     $("result").textContent = S.winner === "civ" ? fmt(T.civWin, { name: spy }) : fmt(T.spyWin, { name: spy });
     $("words").textContent = fmt(T.words, { c: S.pair[0], s: S.pair[1] });
@@ -250,7 +268,9 @@
   }
   function drawSeats(reveal) {
     var box = $("seats"); box.textContent = "";
-    var god = S.mode !== "play" || reveal;
+    var god = S.mode !== "play" || reveal, seen = {};
+    S.seats.forEach(function (s) { if (s.line) seen[s.line] = 1; });
+    var mixed = Object.keys(seen).length > 1;
     S.seats.forEach(function (s, i) {
       var d = document.createElement("div"); d.className = "seat" + (s.alive ? "" : " out") + (s.human ? " me" : "");
       d.id = "seat" + i;
@@ -264,6 +284,7 @@
       var m = document.createElement("small");
       var tags = [];
       if (!s.human) tags.push(OW_CARDS[s.card].label[LANG]);
+      if (!s.human && mixed && s.lineName) tags.push(s.lineName);
       if (god && i === S.spy) tags.push(T.spyMark);
       if (!s.alive) tags.push(T.outMark);
       var hv = S.votes && S.votes[human()];
@@ -321,17 +342,66 @@
     }
     if (kind === "vote") { $("hint").textContent = T.voteNow; return; }
     if (kind === "paused") { $("hint").textContent = T.paused; btn(T.cont, function () { running = true; step(); }, true); btn(T.menu, toMenu); return; }
-    if (kind === "end") { btn(T.again, function () { start(S.mode === "demo" ? "demo" : S.mode); }, true); btn(T.menu, toMenu); }
+    if (kind === "end") { btn(T.again, function () { begin(S.mode); }, true); btn(T.menu, toMenu); }
   }
   function highlight(i) {
     for (var k = 0; k < N; k++) { var d = $("seat" + k); if (d) d.classList.toggle("talk", k === i); }
   }
 
   /* ---------- the screens ---------- */
-  function screen(id) { ["menu", "table"].forEach(function (s) { $(s).hidden = s !== id; }); }
+  function screen(id) { ["menu", "setup", "table", "stats"].forEach(function (s) { $(s).hidden = s !== id; }); }
+  /* play and watch open the setup first: each AI seat's card and line, remembered for next time */
   function start(mode) {
     if (mode !== "demo" && aiState !== "ready") { PAD.sfx("err"); return; }
-    S = newGame(mode, mode === "demo" ? OW_DEMO_STATE[LANG] : null);
+    if (mode === "demo") { begin("demo"); return; }
+    setMode = mode;
+    (PAD.ai.lines ? PAD.ai.lines() : Promise.resolve([])).then(function (ls) { lines = ls; showSetup(); }, function () { lines = []; showSetup(); });
+  }
+  function aiSeats() { return setMode === "play" ? N - 1 : N; }
+  function select(opts, value, onChange) {
+    var w = document.createElement("label"); w.className = "pick";
+    var sel = document.createElement("select");
+    opts.forEach(function (o) {
+      var op = document.createElement("option"); op.value = o[0]; op.textContent = o[1];
+      if (o[0] === value) op.selected = true;
+      sel.appendChild(op);
+    });
+    sel.value = value;
+    sel.addEventListener("change", function () { onChange(sel.value); });
+    w.appendChild(sel); w.appendChild(span("▾"));
+    return w;
+  }
+  function showSetup() {
+    if (!setup) setup = { v: 1, ai: [] };
+    for (var k = 0; k < N; k++) if (!setup.ai[k]) setup.ai[k] = { card: "", line: "" };
+    /* a line that is gone (deleted, turned off) goes back to the default */
+    setup.ai.forEach(function (a) { if (a.line && !lineById(a.line)) a.line = ""; });
+    var def = lines.filter(function (l) { return l.def; })[0] || lines[0];
+    var cardOpts = [["", T.randomCard]].concat(OW_CARDS.map(function (c, i) { return [String(i), c.label[LANG]]; }));
+    var lineOpts = [["", fmt(T.defLine, { name: def ? def.name : "" })]].concat(lines.map(function (l) { return [l.id, l.name + " · " + l.model]; }));
+    var box = $("setRows"); box.textContent = "";
+    for (k = 0; k < aiSeats(); k++) (function (k) {
+      var a = setup.ai[k], row = document.createElement("div"); row.className = "setrow";
+      var h = document.createElement("b"); h.textContent = fmt(T.aiN, { n: k + 1 }); row.appendChild(h);
+      row.appendChild(select(cardOpts, a.card === "" ? "" : String(a.card), function (v) { a.card = v === "" ? "" : +v; keepSetup(); }));
+      if (lines.length > 1) row.appendChild(select(lineOpts, a.line, function (v) { a.line = v; keepSetup(); }));
+      box.appendChild(row);
+    })(k);
+    $("setTitle").textContent = setMode === "play" ? T.setPlay : T.setWatch;
+    $("setNote").textContent = lines.length > 1 ? (setMode === "watch" ? T.setBench : T.setLines) : T.oneLine;
+    $("spread").hidden = lines.length < 2;
+    screen("setup");
+  }
+  function keepSetup() { try { PAD.save("setup", setup); } catch (e) {} }
+  /* every line in turn round the table: a quick match of models */
+  function spread() {
+    for (var k = 0; k < N; k++) setup.ai[k].line = lines.length ? lines[k % lines.length].id : "";
+    keepSetup(); showSetup(); PAD.sfx("tap");
+  }
+  function randomCards() { setup.ai.forEach(function (a) { a.card = ""; }); keepSetup(); showSetup(); PAD.sfx("tap"); }
+  function begin(mode) {
+    if (mode !== "demo" && aiState !== "ready") { PAD.sfx("err"); return; }
+    S = newGame(mode, mode === "demo" ? OW_DEMO_STATE[LANG] : null, setup);
     if (mode === "demo") S.game = "demo";
     $("result").textContent = ""; $("words").textContent = ""; $("cost").textContent = "";
     running = true; screen("table"); drawLog(); PAD.sfx("ok"); step();
@@ -347,6 +417,23 @@
     if (S && S.phase !== "over") { saved = S; store(); } else { PAD.remove("game"); saved = null; }
     screen("menu"); refresh();
   }
+  function showStats() {
+    var box = $("benchList"); box.textContent = "";
+    var rows = OW_BENCH.rows(bench);
+    $("benchNote").textContent = fmt(T.benchNote, { n: OW_BENCH.ENOUGH });
+    if (!rows.length) { var e = document.createElement("p"); e.className = "line"; e.textContent = T.benchNone; box.appendChild(e); }
+    rows.forEach(function (r) {
+      var d = document.createElement("div"); d.className = "bench";
+      var h = document.createElement("b"); h.textContent = r.name + " · " + r.model; d.appendChild(h);
+      var p = function (t) { var x = document.createElement("p"); x.className = "line"; x.textContent = t; d.appendChild(x); };
+      p(fmt(T.benchGames, { n: r.games }) + (r.enough ? "" : " " + T.benchFew));
+      p(fmt(T.benchRoles, { sn: r.spy.n, sw: r.spy.won, cn: r.civ.n, cw: r.civ.won }));
+      p(fmt(T.benchHit, { hit: r.hit == null ? "-" : r.hit + "%", bot: r.bot == null ? "-" : r.bot + "%", tok: r.tok }));
+      box.appendChild(d);
+    });
+    $("benchClear").hidden = !rows.length;
+    screen("stats");
+  }
   function refresh() {
     LoAgents.status().then(function (s) {
       aiState = s.state;
@@ -359,13 +446,31 @@
 
   $("title").textContent = T.title; $("sub").textContent = T.sub; $("note").textContent = T.aiNote;
   $("play").textContent = T.play; $("watch").textContent = T.watch; $("demo").textContent = T.demo; $("resume").textContent = T.resume;
+  $("go").textContent = T.go; $("setBack").textContent = T.back; $("spread").textContent = T.spread; $("randCards").textContent = T.randCards;
+  $("benchBtn").textContent = T.bench; $("benchTitle").textContent = T.bench; $("benchBack").textContent = T.back; $("benchClear").textContent = T.benchClear;
   $("rulesH").textContent = T.rules; $("rulesP").textContent = T.rulesText; $("stop").textContent = T.stop;
   $("play").addEventListener("click", function () { start("play"); });
   $("watch").addEventListener("click", function () { start("watch"); });
   $("demo").addEventListener("click", function () { start("demo"); });
   $("resume").addEventListener("click", resume);
+  $("go").addEventListener("click", function () { begin(setMode); });
+  $("setBack").addEventListener("click", function () { screen("menu"); refresh(); });
+  $("spread").addEventListener("click", spread);
+  $("randCards").addEventListener("click", randomCards);
+  $("benchBtn").addEventListener("click", showStats);
+  $("benchBack").addEventListener("click", function () { screen("menu"); });
+  $("benchClear").addEventListener("click", function () {
+    if ($("benchClear").getAttribute("data-sure") !== "1") { $("benchClear").setAttribute("data-sure", "1"); $("benchClear").textContent = T.benchSure; return; }
+    bench = OW_BENCH.empty(); PAD.remove("bench"); $("benchClear").setAttribute("data-sure", "0"); $("benchClear").textContent = T.benchClear; showStats();
+  });
   $("stop").addEventListener("click", toMenu);
-  PAD.on("back", function () { if (!$("table").hidden) toMenu(); else PAD.exit(); });
+  PAD.on("back", function () {
+    if (!$("table").hidden) toMenu();
+    else if (!$("setup").hidden || !$("stats").hidden) { screen("menu"); refresh(); }
+    else PAD.exit();
+  });
+  PAD.load("setup").then(function (x) { if (x && x.v === 1 && Array.isArray(x.ai)) setup = x; }, function () {});
+  PAD.load("bench").then(function (x) { bench = OW_BENCH.load(x); }, function () {});
   PAD.load("game").then(function (g) {
     if (g && g.v === 1 && g.phase !== "over" && g.lang === LANG && Array.isArray(g.seats) && g.seats.length === N) saved = g;
     refresh();
