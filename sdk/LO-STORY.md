@@ -119,12 +119,12 @@ with spaces in double or single quotes. An "off" value is any of `off` `none` `s
 | `show` | `Name [left\|center\|right] [slide]` | A figure steps on. The place defaults to center; `l` `c` `r` `centre` `middle` work too, other words are ignored. One figure to a place: whoever stood there steps off. Showing someone already on stage moves them and undims them. `slide` slides them in from the nearer side. Quote a name with spaces. The name may be a picture's path instead (section 5.3). |
 | `hide` | `Name [slide]`, a place, or nothing | The figure steps off (`slide`: slides out). A place (`left` `center` `right`) takes off whoever stands there. `# hide:` with nothing after the colon clears every figure. |
 | `dim` | `Name` | The figure is drawn on every other pixel, to show who is listening. It stays dim until shown again. |
-| `fade` | `out`, `in`, `slow out`, `slow in` | `out` darkens the whole stage to black, figures too, in about half a second; `in` brings it back the same way. The slow ones take about a second and a half (1.21.9; before that every fade was instant). Anything else counts as `out`. |
+| `fade` | `out`, `in`, `slow out`, `slow in` | `out` darkens the whole stage to black, figures too, in about half a second; `in` brings it back the same way. The slow ones take about a second and a half (1.21.10; before that every fade was instant). Anything else counts as `out`. |
 | `music` `bgm` `audioloop` | a mood, a path, or off | The music: one of the built-in moods (section 6.2, only with `music`), a sound file looped, or a chip song (`.mml`). Off stops it. A new song replaces the old one. |
 | `sfx` `sound` `se` `audio` | a named sound, a path | A sound once. A word with no file extension is one of the named sounds (section 6.2); with `audio` it is always a path. A `.mml` path plays a chip effect. |
 | `ambience` `ambient` | `preset [level]`, or off | A background sound under the music: a preset from section 6.2, level 0-1 (default 0.5). An unknown preset is an unknown tag. |
 | `weather` | `rain\|snow [1-3]`, or off | Rain or snow drawn over the stage, heavier with the number (default 2). Anything but rain or snow is an unknown tag. |
-| `sms` `text_message` | nothing, or a name | This line is drawn as a text-message bubble. A name is drawn above it as the sender (1.21.9), unless the line names its own speaker. |
+| `sms` `text_message` | nothing, or a name | This line is drawn as a text-message bubble. A name is drawn above it as the sender (1.21.10), unless the line names its own speaker. |
 | `chapter` | `Title / Subtitle` | A chapter card: on the stage, over the picture until the player presses A; in a book, a heading. The subtitle is optional; `\|` and `｜` also split it. |
 | `end` `ending` | an ending's name | Records this ending in the story's list of endings seen. It does not stop the story: Ink's `-> END` does. A story that ends without one records "The End". |
 | `speaker` `who` `name` | a name, or nothing | Sets who speaks this line (section 3). |
@@ -256,14 +256,14 @@ visit counts, glue, random. Choice text keeps the inline styles of section 3. Th
 choices only points at the first one, so a player tapping through lines never makes a choice by accident.
 
 - **`EXTERNAL` functions:** nothing outside the story is ever bound to them. An `EXTERNAL` with an Ink function of the
-  same name (Ink's fallback) runs that function (1.21.9; in 1.21.8 such a story stopped when it started). One with no
+  same name (Ink's fallback) runs that function (1.21.10; before that such a story stopped when it started). One with no
   fallback stops the story as soon as it starts, and About lists its name. Converters: give every external a fallback.
 - **Dynamic tags** (`# bg: {x}.png`) run, but their files are not imported (section 7).
 - **Text input, timers and real-time events** do not exist in Ink, and the Theater adds none.
 
 ## 9. What is not the author's job
 
-The Theater keeps saves: one automatic save at every choice and nine slots the player fills from the pause card, with
+The Theater keeps saves: one automatic save at every choice and nine slots the player fills from the menu card (START while playing), with
 the stage (background, figures, music, ambience, weather) in each. It keeps the last lines for the backlog, the endings
 seen, and the player's text size and font. A story never writes saves, menus, a title screen or settings, and should
 not tell the player which keys to press. Importing a pack again makes a new entry on the shelf; the old entry keeps its
