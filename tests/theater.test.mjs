@@ -123,7 +123,7 @@ test("story pack: two languages, source and compiled, old ink", () => {
   assert.equal(P.versionOk(21), "ok");
   assert.equal(P.versionOk(22), "new");
   assert.equal(P.langOf("en/story.json"), "en");
-  assert.equal(P.langOf("chitu_zh.ink"), "zh");
+  assert.equal(P.langOf("tale_zh.ink"), "zh");
   assert.equal(P.langOf("story.json"), "any");
 });
 

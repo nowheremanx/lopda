@@ -55,7 +55,7 @@
   }
   function versionOk(v) { return v == null ? "old" : v < INK_MIN ? "old" : v > INK_MAX ? "new" : "ok"; }
 
-  /* which language a story file is for: story.zh.json, chitu_en.ink, en/story.json */
+  /* which language a story file is for: story.zh.json, tale_en.ink, en/story.json */
   function langOf(path) {
     var n = norm(path).toLowerCase(), b = base(n);
     var m = /[._-](zh|en)(?:[._-][a-z]+)?\.(json|ink|js)$/.exec(b);
