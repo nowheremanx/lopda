@@ -103,14 +103,22 @@ function fail(code,detail){ var e=new Error(detail||code); e.code=code; return e
 
 /* a failed response as a rejection: the body can name a cause the status does not (an old fake has no text()) */
 function failed(res,pid){
-  var status=res.status, got="";
+  var status=res.status, got="", wait=retryAfter(res);
   try{ got=res.text ? res.text() : ""; }catch(e){ got=""; }
+  function err(code){ var e=fail(code,"HTTP "+status); if(wait) e.wait=wait; return e; }
   return Promise.resolve(got).then(function(text){
     var j; try{ j=JSON.parse(text); }catch(e){ j=null; }
-    throw fail(bodyCode(pid,status,j) || httpCode(status), "HTTP "+status);
+    throw err(bodyCode(pid,status,j) || httpCode(status));
   },function(){
-    throw fail(httpCode(status), "HTTP "+status);
+    throw err(httpCode(status));
   });
+}
+/* how long a provider that said "too many requests" asks us to wait, in ms (its Retry-After header in seconds), or 0 */
+function retryAfter(res){
+  var h=null;
+  try{ h=res.headers && res.headers.get ? res.headers.get("retry-after") : null; }catch(e){ h=null; }
+  var n=h==null ? NaN : parseFloat(h);
+  return isFinite(n) && n>0 ? Math.min(60000,Math.round(n*1000)) : 0;
 }
 
 /* env: {fetch, setTimeout, clearTimeout}

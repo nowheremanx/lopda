@@ -19,10 +19,15 @@
 (function(){
 "use strict";
 var LIMITS={inChars:65536, maxOut:1500, defOut:400, messages:64, perAppLive:3, allLive:4, perMinute:60, idLen:24, queue:16, tries:3};
-/* a call that failed on the way (the line timed out or dropped, the provider was overloaded or sent nothing) is sent
+/* a call that failed on the way (the line timed out or dropped, the provider was overloaded, limited the rate or sent nothing) is sent
    again by the gate, up to LIMITS.tries in all, after these waits: the app hears of each try (onRetry) and gets the
    error only when the last one failed too. Its own rules (a wrong answer) stay the app's to retry. */
-var RETRY=["timeout","offline","server","busy","empty"], RETRY_WAIT=[2000,5000];
+var RETRY=["timeout","offline","server","rate","empty"], RETRY_WAIT=[2000,5000];
+/* "rate": the provider said too many requests (HTTP 429; the line answers "busy", which the gate keeps for its own full
+   queue). Its tries wait longer, or as long as the provider's Retry-After asks (60 s at most), and that line then takes one
+   call at a time for RATE_COOL ms, RATE_GAP ms apart, so a game whose six seats ask at once on a small account (a few
+   calls a minute) slows down instead of failing. Another limit within the cool-down starts it again. */
+var RATE_WAIT=[10000,30000], RATE_COOL=60000, RATE_GAP=5000;
 var DEFAULTS={game:500000, day:1000000, month:10000000, all:20000000};
 var KEEP_DAYS=400, KEEP_GAMES=50, BUILTIN=["scripts","studio","score","pet"];
 
@@ -257,8 +262,11 @@ function limiter(){
    e.code and e.tries (how many times it went out). onRetry({n, of, why}) is called before try n of `of` goes out, after
    try n-1 failed with why: the text streamed so far is void, the next try starts it again. */
 function gate(env){
-  var live=[], queue=[], waits=[], held={app:{}, game:{}, all:0}, rate=limiter();
+  var live=[], queue=[], waits=[], cool={}, lastGo={}, held={app:{}, game:{}, all:0}, rate=limiter();
   function liveOf(app){ var n=0; live.forEach(function(c){ if(c.app===app) n++; }); return n; }
+  /* the line a call goes down ("" for the runtime's own pick), for the provider's rate limit */
+  function lane(c){ return c.r.line || ""; }
+  function laneLive(l){ var n=0; live.forEach(function(c){ if(lane(c)===l) n++; }); return n; }
   function hold(c,sign){
     held.app[c.app]=(held.app[c.app] || 0)+sign*c.need;
     if(c.r.game) held.game[c.app+"/"+c.r.game]=(held.game[c.app+"/"+c.r.game] || 0)+sign*c.need;
@@ -277,15 +285,22 @@ function gate(env){
     for(var i=0;i<queue.length && live.length<LIMITS.allLive;i++){
       var c=queue[i];
       if(liveOf(c.app)>=LIMITS.perAppLive) continue;
+      var cl=cool[lane(c)];
+      if(cl && cl>env.now()){
+        if(laneLive(lane(c))>=1) continue;
+        var gap=(lastGo[lane(c)] || 0)+RATE_GAP-env.now();
+        if(gap>0){ wake(gap); continue; }
+      }
       var w=rate.wait(c.app,env.now());
       if(w>0){ wake(w); continue; }
       rate(c.app,env.now());
+      lastGo[lane(c)]=env.now();
       queue.splice(i,1); i--;
       start(c);
     }
   }
   /* the try failed on the way: wait, then back to the head of the queue (the rate and the budget are checked again) */
-  function again(c,why){
+  function again(c,why,asked){
     var n=c.tries+1;
     if(c.onRetry) try{ c.onRetry({n:n, of:LIMITS.tries, why:why}); }catch(e){}
     c.waiting=true; waits.push(c);
@@ -295,7 +310,7 @@ function gate(env){
       if(!c.waiting) return;
       c.waiting=false;
       queue.unshift(c); pump();
-    },RETRY_WAIT[Math.min(c.tries,RETRY_WAIT.length)-1]);
+    },why==="rate" ? Math.max(asked || 0,RATE_WAIT[Math.min(c.tries,RATE_WAIT.length)-1]) : RETRY_WAIT[Math.min(c.tries,RETRY_WAIT.length)-1]);
   }
   function start(c){
     /* the budget is checked when the call really goes out: calls queued together cannot overspend it */
@@ -319,7 +334,9 @@ function gate(env){
       var u=usage ? {"in":num(usage["in"]), out:num(usage.out), cached:num(usage.cached), est:false}
         : (got || text) ? {"in":c.inEst, out:estimate(got || text), cached:0, est:true} : null;
       if(u){ record(env.ledger(),"app:"+c.app,u,env.now(),c.app,c.r.game || ""); if(env.changed) env.changed(); }
-      if(err && !c.stopped && RETRY.indexOf(err.code)>=0 && c.tries<LIMITS.tries){ again(c,err.code); pump(); return; }
+      if(err && err.code==="busy"){ var e2=fail("rate"); if(err.wait) e2.wait=err.wait; err=e2; }
+      if(err && err.code==="rate") cool[lane(c)]=env.now()+RATE_COOL;
+      if(err && !c.stopped && RETRY.indexOf(err.code)>=0 && c.tries<LIMITS.tries){ again(c,err.code,err.wait); pump(); return; }
       pump();
       if(err){ err.tries=c.tries; c.reject(err); }
       else {
@@ -370,5 +387,5 @@ window.LopdaAiGate={LIMITS:LIMITS, DEFAULTS:DEFAULTS, BUILTIN:BUILTIN, KEEP_DAYS
   dayKey:dayKey, monthKey:monthKey, estimate:estimate, messagesText:messagesText, clean:clean, extractJson:extractJson,
   emptyLedger:emptyLedger, loadLedger:loadLedger, toDoc:toDoc, record:record, endGame:endGame, spentBy:spentBy,
   appsMonth:appsMonth, gameSpent:gameSpent, rows:rows, loadBudget:loadBudget, budgetDoc:budgetDoc, limitsFor:limitsFor,
-  left:left, allow:allow, limiter:limiter, gate:gate, RETRY:RETRY, RETRY_WAIT:RETRY_WAIT};
+  left:left, allow:allow, limiter:limiter, gate:gate, RETRY:RETRY, RETRY_WAIT:RETRY_WAIT, RATE_WAIT:RATE_WAIT, RATE_COOL:RATE_COOL, RATE_GAP:RATE_GAP};
 })();

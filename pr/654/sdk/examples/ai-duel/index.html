@@ -54,7 +54,7 @@ button:disabled{color:#4a5a32;background:#a3ad7e}
  * A "chat" is a function with PAD.ai.chat's shape: chat({messages, max, json, game, who, onText}) -> a Promise of
  * {text, json?, usage} with .stop(), rejecting with err.code. ask() uses PAD.ai.chat unless o.chat is given.
  */
-var LoAgents=(function(){"use strict";var VERSION="0.1.0";var GIVE_UP=["off","nokey","denied","over","big","bad","key","credit","http","server","offline","timeout","empty","busy"];function padChat(){return typeof PAD!=="undefined"&&PAD&&PAD.ai?PAD.ai.chat:null;}
+var LoAgents=(function(){"use strict";var VERSION="0.1.0";var GIVE_UP=["off","nokey","denied","over","big","bad","key","credit","http","server","offline","timeout","empty","busy","rate"];function padChat(){return typeof PAD!=="undefined"&&PAD&&PAD.ai?PAD.ai.chat:null;}
 function err(code){var e=new Error(code);e.code=code;return e;}
 function ask(o){var chat=o.chat||padChat(),msgs=o.messages.slice(),tries=0,retries=o.retries==null?1:o.retries;var timeout=o.timeout||0,current=null,timer=null;var spent={"in":0,out:0};function add(u){if(u){spent["in"]+=u["in"]||0;spent.out+=u.out||0;}}
 function fall(why,text){var v;try{v=o.fallback(why);}catch(e){return Promise.reject(e);}

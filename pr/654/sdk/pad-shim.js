@@ -353,7 +353,7 @@ function lopdaPadShim(opts) {
      model, a key or an address. Only the fields the runtime knows cross over. */
   var aiCalls = {};
   var AI_CODES = ["off", "nokey", "denied", "over", "busy", "big", "bad", "key", "credit", "http", "server", "offline",
-    "timeout", "stopped", "empty", "badjson", "noline"];
+    "timeout", "stopped", "empty", "badjson", "noline", "rate"];
   var aiError = function (what, d) {
     var code = AI_CODES.indexOf(d.error) >= 0 ? d.error : "offline";
     var e = new Error("PAD.ai." + what + ": " + code); e.code = code;
@@ -381,7 +381,7 @@ function lopdaPadShim(opts) {
     },
     /* o: {messages: [{role, content}], max, json, temperature, game, who, line, quick, onText(piece, all), onRetry({n, of, why})}
        -> a Promise of {text, json?, usage: {in, out, cached, est}} with .stop(). The runtime sends a call that failed on the
-       way (timeout, offline, server, busy, empty) again by itself, up to three tries: onRetry hears of each new try (the
+       way (timeout, offline, server, rate, empty) again by itself, up to three tries: onRetry hears of each new try (the
        text streamed so far starts over), and the error, with e.tries, comes only when the last try failed too. */
     chat: function (o) {
       o = o || {};

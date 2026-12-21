@@ -894,10 +894,11 @@ PAD.ai.endGame("g7");       // the game is over: its total is closed on the play
   `denied` (no permission, or the player said no), `over` (a budget is spent), `busy` (too many calls: 16 already
   waiting, or a runtime dialog is open; past 60 starts a minute an app's calls wait their turn instead), `big` (over the limits below), `bad` (not a request), `key`,
   `credit` (the player's balance), `http`, `server`, `offline`, `timeout`, `stopped`, `empty`, `badjson` (asked for JSON,
-  none found; `err.text` holds the answer, `err.usage` what it cost), `noline` (the line named in `line` is off or gone). Plan a way on for each: a rule-based move, a
+  none found; `err.text` holds the answer, `err.usage` what it cost), `noline` (the line named in `line` is off or gone), `rate` (the provider said too many requests, HTTP 429, even after the runtime's tries). Plan a way on for each: a rule-based move, a
   retry later, or a line to the player.
 - **The runtime retries.** A call that failed on the way (`timeout`: nothing arrived for a minute; `offline`, `server`,
-  `empty`, or the provider's own `busy`) is sent again by the runtime, up to three tries in all, a few seconds apart,
+  `empty`, or `rate`, the provider's own "too many requests", whose tries wait longer and after which that line takes one
+  call at a time, five seconds apart, for a minute) is sent again by the runtime, up to three tries in all, a few seconds apart,
   each metered and checked against the budgets; `onRetry` hears of each try. The promise rejects only when the last try
   failed too, with `err.tries`. Don't add a retry of your own for these, and don't put a short timer of your own on a
   call: a reasoning model can take a minute. What is yours to retry is an answer that breaks your rules.
