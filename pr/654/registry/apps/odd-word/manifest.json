@@ -22,12 +22,12 @@
     "................",
     "................"
   ],
-  "version": "0.2.0",
-  "description": "你和 5 个 AI 玩谁是卧底：一人一句描述，投票找出词不一样的人。也能全 AI 观战。",
+  "version": "0.3.0",
+  "description": "你和 AI 玩谁是卧底：5 到 8 人，1 到 2 个卧底，一人一句描述，投票找出词不一样的人。也能全 AI 观战。",
   "i18n": {
     "en": {
       "name": "Odd Word",
-      "description": "Find the one with the odd word, with five AI players. Or watch six AI play."
+      "description": "Find the odd ones with AI players, 5 to 8 at a table. Or watch the AI play."
     }
   },
   "author": "Haowei Wu",

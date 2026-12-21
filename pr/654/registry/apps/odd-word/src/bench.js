@@ -20,6 +20,7 @@ var OW_BENCH = (function () {
   /* one finished game -> the record, changed in place; a game with a person at the table or no winner adds nothing */
   function record(stats, S) {
     if (!S || S.mode !== "watch" || S.phase !== "over" || !S.winner || S.counted) return false;
+    var odd = Array.isArray(S.odd) ? S.odd : [S.spy];
     S.seats.forEach(function (seat, i) {
       var k = keyOf(seat), m = stats.models[k];
       if (!m) {
@@ -27,12 +28,12 @@ var OW_BENCH = (function () {
         m = stats.models[k] = blank(seat);
       }
       m.games++;
-      if (i === S.spy) { m.spy.n++; if (S.winner === "spy") m.spy.won++; }
+      if (odd.indexOf(i) >= 0) { m.spy.n++; if (S.winner === "spy") m.spy.won++; }
       else { m.civ.n++; if (S.winner === "civ") m.civ.won++; }
       S.log.forEach(function (e) {
         if (e.s !== i) return;
         if (e.k === "desc" || e.k === "vote" || e.k === "last") { m.turns++; if (e.bot) m.bot++; }
-        if (e.k === "vote" && i !== S.spy && !e.bot) { m.votes.n++; if (e.v === S.spy) m.votes.hit++; }
+        if (e.k === "vote" && odd.indexOf(i) < 0 && !e.bot) { m.votes.n++; if (odd.indexOf(e.v) >= 0) m.votes.hit++; }
       });
       m.tok += seat.tok || 0;
     });
