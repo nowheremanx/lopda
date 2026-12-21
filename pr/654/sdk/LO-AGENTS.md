@@ -55,6 +55,14 @@ turn.stop();            // rejects with code "stopped": save, and ask the turn a
 its own line and different models play at one table (registry/apps/odd-word's setup and model record do this). A line
 that was turned off since answers `noline`, and the fallback plays that turn.
 
+## One conversation per agent
+
+For a character that plays a whole game, keep one message list per agent and only ever add to it: a system message that
+never changes (the rules, its card, its secret), then for each turn one user message (what happened since its last turn,
+where things stand, the question) and its own answer. It then sees every turn and everything it thought, and the
+provider's prefix cache reuses the whole list from the turn before. Add a turn only when the AI answered it; a turn your
+fallback played is told again in the next user message. registry/apps/odd-word does this (`turn()` in its src/game.js).
+
 ## Quick turns
 
 `ask()` sends `quick: true` unless you pass `quick: false`: the runtime then asks the provider to keep its thinking short
