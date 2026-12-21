@@ -55,6 +55,12 @@ turn.stop();            // rejects with code "stopped": save, and ask the turn a
 its own line and different models play at one table (registry/apps/odd-word's setup and model record do this). A line
 that was turned off since answers `noline`, and the fallback plays that turn.
 
+## Quick turns
+
+`ask()` sends `quick: true` unless you pass `quick: false`: the runtime then asks the provider to keep its thinking short
+(each provider's own switch; one that refuses it is asked again without). A reasoning model left to think can spend a
+thousand tokens and half a minute on a one-line game move, and a turn that runs past `timeout` is played by your fallback.
+
 ## Parallel and in order
 
 Ask the agents that act at the same time together (`Promise.all` over `ask()`): the runtime runs 3 calls of an

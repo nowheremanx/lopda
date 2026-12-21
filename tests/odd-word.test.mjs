@@ -185,6 +185,13 @@ test("a tied vote puts nobody out and the next round's prompts still build", asy
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.ok(g.log.some((e) => e.k === "tie"));
+  /* a first tie goes to a runoff between the tied, voted by the others; only a second tie leaves nobody out */
+  const pk = g.log.find((e) => e.k === "pk");
+  assert.ok(pk && pk.c.length >= 2);
+  const runoff = g.log.filter((e) => e.k === "vote" && e.pk && e.r === pk.r);
+  const everyone = pk.c.length === g.log.filter((e) => e.k === "vote" && !e.pk && e.r === pk.r).length;
+  assert.ok(runoff.length > 0 && runoff.every((e) => pk.c.includes(e.v) && e.v !== e.s && (everyone || !pk.c.includes(e.s))));
+  assert.ok(p.calls.some((r) => /A runoff: seats/.test(r.messages[1].content)));
   assert.ok(g.log.some((e) => e.k === "desc" && e.r === 2), "round 2 was played");
   assert.ok(p.calls.some((r) => /^s\d\.d2$/.test(r.who) && r.messages.some((m) => /a tie, nobody out/.test(m.content))));
 });
@@ -286,6 +293,8 @@ test("thoughts: kept with each move, fed back to the same seat, shown while watc
   assert.ok(g.log.some((e) => e.k === "desc" && e.w === "先说得稳一点"));
   assert.ok(g.log.some((e) => e.k === "vote" && e.w === "他的描述最含糊"));
   const later = p.calls.find((r) => /\.d2$/.test(r.who));
-  assert.match(later.messages[1].content, /YOUR OWN NOTES:\nRound 1: 「先说得稳一点」/);
+  assert.match(later.messages[1].content, /YOUR OWN NOTES:\nRound 1, giving a clue: 「先说得稳一点」\nRound 1, voting: 「他的描述最含糊」/);
+  /* the table's state is spelled out each turn */
+  assert.match(later.messages[1].content, /Round 2 of 8\. Still in: seats [\d, ]+\./);
   assert.ok(app.els.log.children.some((pEl) => pEl.children.some((c) => c.className === "why")));
 });

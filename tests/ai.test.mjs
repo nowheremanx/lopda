@@ -267,3 +267,33 @@ test("a documented balance answer is named credit, other failures keep their wor
     await assert.rejects(h.ask({ provider, key: "k", messages: [] }), { code }, provider + " " + status);
   }
 });
+
+test("ask({quick}) turns long thinking down the way each provider documents, and asks once more without it on HTTP 400", async () => {
+  const want = {
+    openrouter: { reasoning: { effort: "low" } },
+    deepseek: { thinking: { type: "disabled" } },
+    kimi: { reasoning_effort: "low" },
+    qwen: { enable_thinking: false },
+    siliconflow: { enable_thinking: false },
+  };
+  for (const id of Object.keys(want)) {
+    const { h, calls } = host((u, o) => stream([piece("ok"), "data: [DONE]\n\n"], o.signal));
+    await h.ask({ provider: id, key: "k", max: 300, quick: true, messages: [{ role: "user", content: "hi" }] });
+    const b = JSON.parse(calls[0].opts.body);
+    for (const [k, v] of Object.entries(want[id])) assert.deepEqual(b[k], v, id + " " + k);
+    /* Kimi's thinking counts against max_tokens and cannot be switched off: room is added */
+    assert.equal(b.max_tokens, id === "kimi" ? 4300 : 300, id);
+  }
+  /* without quick nothing is added */
+  const plainCall = host((u, o) => stream([piece("ok"), "data: [DONE]\n\n"], o.signal));
+  await plainCall.h.ask({ provider: "deepseek", key: "k", max: 300, messages: [{ role: "user", content: "hi" }] });
+  assert.equal(JSON.parse(plainCall.calls[0].opts.body).thinking, undefined);
+  /* a model that refuses the field: the same request again, plain */
+  let n = 0;
+  const { h, calls } = host((u, o) => (++n === 1 ? { ok: false, status: 400, text: () => Promise.resolve('{"error":{"message":"unknown field"}}') }
+    : stream([piece("fine"), "data: [DONE]\n\n"], o.signal)));
+  const all = await h.ask({ provider: "siliconflow", key: "k", max: 300, quick: true, messages: [{ role: "user", content: "hi" }] });
+  assert.equal(all, "fine");
+  assert.equal(calls.length, 2);
+  assert.equal(JSON.parse(calls[1].opts.body).enable_thinking, undefined);
+});

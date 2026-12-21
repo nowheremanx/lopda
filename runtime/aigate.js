@@ -79,6 +79,8 @@ function clean(req){
   }
   if(req.game!=null){ if(!idOk(req.game)) return {ok:false, code:"bad"}; r.game=req.game; }
   if(req.who!=null){ if(!idOk(req.who)) return {ok:false, code:"bad"}; r.who=req.who; }
+  /* quick: a short turn (a game move): the runtime asks the provider to keep its thinking short (ai.js quick) */
+  if(req.quick===true) r.quick=true;
   if(req.line!=null){ if(typeof req.line!=="string" || !/^l\d{1,6}$/.test(req.line)) return {ok:false, code:"bad"}; r.line=req.line; }
   return {ok:true, r:r};
 }
@@ -245,7 +247,7 @@ function limiter(){
    A call over the per-minute rate waits in the queue for its turn (later, else setTimeout) rather than failing: a game
    that asks in bursts slows down instead of losing its turns to the fallback.
    ledger() and budget() return the live objects (changed() is called after the ledger changes, so the caller can save);
-   ask(q) sends q = {messages, max, temperature, line?, onText, onUsage} down the store apps' line (or the player's line
+   ask(q) sends q = {messages, max, temperature, line?, quick?, onText, onUsage} down the store apps' line (or the player's line
    q.line, which ask checks) and is the only way out.
    chat(app, req, onText) -> Promise of {text, json?, usage:{in, out, cached, est}} with .stop(); rejects with e.code. */
 function gate(env){
@@ -286,6 +288,7 @@ function gate(env){
       onText:function(piece,all){ text=all; if(c.onText) try{ c.onText(piece,all); }catch(e){} }};
     if(c.r.temperature!=null) q.temperature=c.r.temperature;
     if(c.r.line) q.line=c.r.line;
+    if(c.r.quick) q.quick=true;
     var p=env.ask(q);
     c.call=p;
     if(c.stopped && p.stop) p.stop();

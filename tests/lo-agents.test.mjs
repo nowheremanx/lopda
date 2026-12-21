@@ -25,7 +25,11 @@ test("a good answer is played as the AI's", async () => {
   assert.equal(r.value, "guard");
   assert.equal(r.via, "ai");
   assert.equal(r.tries, 1);
-  assert.deepEqual(seen[0], { messages: MSG, max: 60, json: true, game: "g1", who: "red" });
+  assert.deepEqual(seen[0], { messages: MSG, max: 60, json: true, game: "g1", who: "red", quick: true });
+  /* quick: false lets the model think as long as it likes */
+  const slow = [];
+  await A.ask({ messages: MSG, chat: A.fake((req) => { slow.push(plain(req)); return '{"move":"guard"}'; }), validate, fallback: () => "strike", quick: false });
+  assert.equal(slow[0].quick, undefined);
 });
 
 test("a wrong answer is sent back once with the reason; a second wrong one falls back", async () => {

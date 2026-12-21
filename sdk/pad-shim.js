@@ -33,7 +33,7 @@
  *                           {pad:1, op:"link", action:"close"}
  *                           {pad:1, op:"ai", i, kind:"status"}  or  {pad:1, op:"ai", i, kind:"usage", game}   (needs "ai")
  *                           {pad:1, op:"ai", i, kind:"lines"}
- *                           {pad:1, op:"ai", i, kind:"chat", req:{messages, max, json, temperature, game, who, line}}
+ *                           {pad:1, op:"ai", i, kind:"chat", req:{messages, max, json, temperature, game, who, line, quick}}
  *                           {pad:1, op:"ai", kind:"stop", target}  or  {pad:1, op:"ai", kind:"end", game}
  *                           {pad:1, op:"help", has}   (has: true while the app listens to PAD.on("help"))
  *                           {pad:1, op:"back", has}   (has: true while the app listens to PAD.on("back"), runtime 1.9.0+)
@@ -378,7 +378,7 @@ function lopdaPadShim(opts) {
         }).map(function (e) { return Object.freeze({ id: e.id, name: e.name, model: e.model, def: e.def === true }); });
       });
     },
-    /* o: {messages: [{role, content}], max, json, temperature, game, who, line, onText(piece, all)}
+    /* o: {messages: [{role, content}], max, json, temperature, game, who, line, quick, onText(piece, all)}
        -> a Promise of {text, json?, usage: {in, out, cached, est}} with .stop() */
     chat: function (o) {
       o = o || {};
@@ -392,6 +392,7 @@ function lopdaPadShim(opts) {
       if (typeof o.game === "string") req.game = o.game;
       if (typeof o.who === "string") req.who = o.who;
       if (typeof o.line === "string") req.line = o.line;
+      if (o.quick === true) req.quick = true;
       var id = 0;
       var p = new Promise(function (resolve, reject) {
         id = ++seq; aiCalls[id] = { resolve: resolve, reject: reject, kind: "chat", onText: typeof o.onText === "function" ? o.onText : null, all: "" };

@@ -866,10 +866,10 @@ test("PAD.ai: only with the runtime's ai option; chat sends only known fields, s
   assert.ok(Object.isFrozen(a.PAD.ai));
   const pieces = [];
   const p = a.PAD.ai.chat({ messages: [{ role: "user", content: "hi", extra: 1 }], max: 50, json: true, temperature: 0.5,
-    game: "g1", who: "s2", line: "l2", model: "x", url: "https://evil", onText: (piece, all) => pieces.push([piece, all]) });
+    game: "g1", who: "s2", line: "l2", quick: true, model: "x", url: "https://evil", onText: (piece, all) => pieces.push([piece, all]) });
   const sent = a.posted().pop();
   assert.deepEqual(sent, { op: "ai", i: sent.i, kind: "chat", pad: 1,
-    req: { messages: [{ role: "user", content: "hi" }], max: 50, json: true, temperature: 0.5, game: "g1", who: "s2", line: "l2" } });
+    req: { messages: [{ role: "user", content: "hi" }], max: 50, json: true, temperature: 0.5, game: "g1", who: "s2", line: "l2", quick: true } });
   a.fromRuntime({ pad: 1, op: "aitext", i: sent.i, piece: "{\"a\"" });
   a.fromRuntime({ pad: 1, op: "aitext", i: sent.i, piece: ":1}" });
   a.fromRuntime({ pad: 1, op: "aied", i: sent.i, v: { text: "{\"a\":1}", json: { a: 1 }, usage: { in: 3, out: 2, cached: 0, est: false } } });
