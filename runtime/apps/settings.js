@@ -644,6 +644,7 @@ function whoName(who){
     for(i=0;i<S.apps.length;i++) if(S.apps[i].id===id) a=S.apps[i];
     return a ? LP.appName(a) : id;
   }
+  if(who==="test") return tr("ai.usage.test");
   return AL.USES.indexOf(who)>=0 ? tr("ai.use."+who) : tr("ai.usage.other");
 }
 /* the store apps the page lists: every installed app that asks for "ai", and any app that spent this month */
@@ -831,14 +832,17 @@ function runAiTest(){
     if(AILINE===id){ AILINEMSG=parts.join("\n"); renderAi(); }
     sfx(ok ? "ok" : "err"); b.disabled=false;
   }
-  askLine(l,{messages:[{role:"user", content:"What is 1+1? Reply with the number only."}], max:2048, onModel:function(m){ used=m; }},l.model).then(function(t){
+  /* the line test is metered too, as "test": it can cost up to 2 x 2048 tokens on a model that thinks */
+  meterBuiltin("test",{messages:[{role:"user", content:"What is 1+1? Reply with the number only."}], max:2048, onModel:function(m){ used=m; }},
+    function(q){ return askLine(l,q,l.model); }).then(function(t){
     var textOk=AL.checkAnswer("math",t,2),
       textPart=textOk ? tr("ai.t.text.ok",{model:model()}) : tr("ai.t.text.bad",{text:t.trim().slice(0,40)});
     if(!prov || !prov.vision){ done([tr(textOk ? "ai.t.ok" : "ai.t.some"), textPart], textOk); return; }
     var pic=aiTestPicture();
-    askLine(l,{messages:[{role:"user", content:[{type:"image_url", image_url:{url:pic.url}},
+    var vmodel=AL.modelFor(AI.st,"score",l,PROV,SCORE_PAGES.DEFAULT_MODEL);
+    meterBuiltin("test",{messages:[{role:"user", content:[{type:"image_url", image_url:{url:pic.url}},
         {type:"text", text:"Which capital letter is in this picture? Reply with the letter only."}]}], max:2048,
-      onModel:function(m){ used=m; }}, AL.modelFor(AI.st,"score",l,PROV,SCORE_PAGES.DEFAULT_MODEL)).then(function(v){
+      onModel:function(m){ used=m; }}, function(q){ return askLine(l,q,vmodel); }).then(function(v){
       var visOk=AL.checkAnswer("letter",v,pic.letter);
       done([tr(textOk && visOk ? "ai.t.ok" : "ai.t.some"), textPart,
         visOk ? tr("ai.t.vis.ok",{letter:pic.letter, model:model()})

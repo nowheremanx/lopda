@@ -1,0 +1,63 @@
+# lo-agents.js
+
+The harness kit for Lo-PDA apps whose characters are played by AI (`PAD.ai`, SPEC.md 6.12). MIT. It draws
+nothing and stores nothing: the app keeps its own engine, screens and save.
+
+The rule it is built around: **the model proposes, your engine decides.** Each turn one agent is asked one
+question with the legal answers spelled out. Its JSON goes through your `validate()`. A wrong answer is sent
+back once with the reason; when that fails too, or the line is down, or a budget is spent, your own rule-based
+move is played. A game never stalls and never breaks its rules.
+
+## Use
+
+Keep an empty block in `index.html` and run `node tools/bundle-app.mjs <dir>`, which fills it with the released
+copy (the checker accepts only released copies, `sdk/lo-agents.versions.json`):
+
+```html
+<script data-lo-agents="0.1.0"></script>
+```
+
+Declare `"permissions": ["ai"]` in the manifest.
+
+```js
+const turn = LoAgents.ask({
+  messages: LoAgents.prompt({
+    rules: "the game's rules, the same all game",
+    persona: "Your name is Pip. You are careful and dry.",
+    log: ["Round 1: Pip guarded, Moss struck."],     // what everyone saw, append-only
+    secret: "Your word: tea.",                        // what only this agent knows
+    memo: "",                                         // its own notes, if you keep them
+    question: "Describe your word in one sentence.",
+    answer: '{"say": "..."}'
+  }),
+  game: "g7", who: "seat3", max: 150, timeout: 20000,
+  validate: (j) => j && typeof j.say === "string" ? { value: j.say } : { error: "say must be a sentence." },
+  fallback: (why) => "…"                             // your own move: always legal
+});
+const r = await turn;   // {value, via: "ai" | "fallback", why?, text, usage, tries}
+turn.stop();            // rejects with code "stopped": save, and ask the turn again later
+```
+
+- `prompt()` puts the rules and persona in the system message (the same every turn, so providers that cache
+  prompts can reuse them) and the log, the secrets, the notes and the question after it, in that order.
+- `quote(text, n)` puts words you did not write (a player's sentence, a name) into a prompt as one short quoted
+  line, so a model reads them as something said, not as an order.
+- `checkLine(text, {max, banned})` checks a line a character will say: one line, no emoji, not too long, none of
+  the banned words (a secret word, a rude word). Use it inside `validate()` so a bad line is sent back.
+- `status()` is `PAD.ai.status()`, or `{state: "none"}` on a runtime without PAD.ai.
+- `recorder(chat)` keeps every answer a game got; `replay(tape)` plays them back in order. A recorded game can be
+  shipped with the app and shown to players with no AI line, for free.
+- `fake(fn)` turns a plain function into a chat, for tests and demos.
+
+## Parallel and in order
+
+Ask the agents that act at the same time together (`Promise.all` over `ask()`): the runtime runs 3 calls of an
+app at once and queues the rest. Ask in order where later speakers hear earlier ones. Start the next question as
+soon as a turn is judged, while you still show its result: most of the wait then hides behind the show
+(`sdk/examples/ai-duel`).
+
+## Costs
+
+Each call is counted in the player's usage page under your app, and under `game` if you pass it; call
+`PAD.ai.endGame(game)` when a game ends. Keep the rules short and stable, keep `max` small, and cap the log you
+send: a game of a few dozen calls of 1–3 thousand tokens each costs the player well under one yuan on a cheap model.
