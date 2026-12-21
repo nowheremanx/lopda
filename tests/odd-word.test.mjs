@@ -20,6 +20,7 @@ function pad(opts = {}) {
     sfx() {}, on() {}, off() {}, exit() {},
   };
   if (opts.ai) p.ai = {
+    lines: () => Promise.resolve(opts.lines || [{ id: "l1", name: "Line A", model: "model-a", def: true }]),
     status: () => Promise.resolve({ state: "ready", left: { day: 1000000, month: 10000000 } }),
     chat(req) {
       calls.push(req);
@@ -70,7 +71,7 @@ test("six AI play to a winner; each seat is told only its own word, never whethe
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 7 });
   await run(app, () => false, 5);
-  click(app.els.watch);
+  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.ok(g.winner === "civ" || g.winner === "spy");
@@ -93,7 +94,7 @@ test("with you at the table: a clue with your word is refused, your clue and vot
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 3 });
   await run(app, () => false, 5);
-  click(app.els.play);
+  click(app.els.play); await run(app, () => false, 3); click(app.els.go);
   let refused = false, voted = 0;
   for (let i = 0; i < 4000 && !over(p); i++) {
     app.advance(100); await flush();
@@ -134,7 +135,7 @@ test("a clue with the word is sent back with the reason; said again, the rule bo
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 5 });
   await run(app, () => false, 5);
-  click(app.els.watch);
+  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const retries = p.calls.filter((r) => r.messages.length > 2);
   assert.ok(retries.length > 0);
@@ -169,7 +170,7 @@ test("a tied vote puts nobody out and the next round's prompts still build", asy
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 11 });
   await run(app, () => false, 5);
-  click(app.els.watch);
+  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.ok(g.log.some((e) => e.k === "tie"));
@@ -191,4 +192,51 @@ test("faces: 16 x 16 in the four tones, an outlined head, and different seeds gi
     seen.add(g.join(","));
   }
   assert.ok(seen.size > 150, "faces vary: " + seen.size);
+});
+
+test("seats on different lines: the calls go down each seat's line, and a watch game adds to the model record", async () => {
+  const lines = [{ id: "l1", name: "Line A", model: "model-a", def: true }, { id: "l2", name: "Line B", model: "model-b", def: false }];
+  const p = pad({ ai: smartAi, lines });
+  const app = bootDom(FILE, { pad: p, seed: 9 });
+  await run(app, () => false, 5);
+  click(app.els.watch);
+  await run(app, () => false, 3);
+  assert.equal(app.els.setup.hidden, false, "the setup comes first");
+  click(app.els.spread);
+  click(app.els.go);
+  await run(app, () => over(p));
+  const g = p.saves.game;
+  g.seats.forEach((s, i) => assert.equal(s.line, lines[i % 2].id));
+  for (const req of p.calls) assert.equal(req.line, g.seats[+req.who[1] - 1].line, req.who);
+  const b = p.saves.bench;
+  assert.equal(Object.keys(b.models).length, 2);
+  const A = b.models["Line A / model-a"], B = b.models["Line B / model-b"];
+  assert.equal(A.games + B.games, 6);
+  assert.equal(A.spy.n + B.spy.n, 1);
+  assert.ok(A.tok > 0 && B.tok > 0);
+  assert.deepEqual(p.saves.setup.ai.slice(0, 6).map((a) => a.line), ["l1", "l2", "l1", "l2", "l1", "l2"]);
+  click(app.els.benchBtn);
+  assert.equal(app.els.stats.hidden, false);
+  assert.match(app.els.benchNote.textContent, /20 局/);
+});
+
+test("the model record counts only finished watch games, once", () => {
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync("registry/apps/odd-word/src/bench.js", "utf8"), ctx);
+  const B = ctx.OW_BENCH, st = B.empty();
+  const seats = Array.from({ length: 6 }, (_, i) => ({ lineName: i % 2 ? "B" : "A", model: "m", tok: 100, alive: true }));
+  const log = [{ k: "vote", s: 1, v: 0, r: 1 }, { k: "vote", s: 2, v: 3, r: 1 }, { k: "desc", s: 2, t: "x", bot: 1, r: 1 }];
+  const game = { mode: "watch", phase: "over", winner: "civ", spy: 0, seats, log };
+  assert.equal(B.record(st, { ...game, mode: "play" }), false, "a person at the table: not counted");
+  assert.equal(B.record(st, { ...game, phase: "vote" }), false);
+  assert.equal(B.record(st, game), true);
+  assert.equal(B.record(st, game), false, "counted once");
+  const a = st.models["A / m"], b = st.models["B / m"];
+  assert.deepEqual([a.games, a.spy.n, a.spy.won, a.civ.n, a.civ.won], [3, 1, 0, 2, 2]);
+  assert.deepEqual([b.votes.n, b.votes.hit], [1, 1]);
+  assert.deepEqual([a.votes.n, a.votes.hit, a.turns, a.bot], [1, 0, 2, 1]);
+  const rows = B.rows(st);
+  assert.equal(rows[0].enough, false);
+  assert.equal(rows.find((r) => r.name === "B").hit, 100);
 });

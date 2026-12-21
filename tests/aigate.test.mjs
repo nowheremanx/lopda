@@ -22,6 +22,9 @@ test("clean() keeps only what the gateway knows and refuses the rest", () => {
     { ...msg("x"), temperature: 3 }, { ...msg("x"), game: "a/b" }, { ...msg("x"), who: "" }]) {
     assert.equal(G.clean(bad).code, "bad", JSON.stringify(bad));
   }
+  /* a line is named only by its id: never a model, a key or an address */
+  assert.equal(G.clean({ ...msg("x"), line: "l3" }).r.line, "l3");
+  for (const line of ["", "openrouter", "l", "l3x", "https://evil", 3]) assert.equal(G.clean({ ...msg("x"), line }).code, "bad", String(line));
   assert.equal(G.clean({ ...msg("x"), max: G.LIMITS.maxOut + 1 }).code, "big");
   assert.equal(G.clean(msg("x".repeat(G.LIMITS.inChars + 1))).code, "big");
   assert.equal(G.clean({ messages: Array(G.LIMITS.messages + 1).fill({ role: "user", content: "x" }) }).code, "big");
@@ -137,6 +140,9 @@ test("the gate sends the cleaned request, streams the text and meters the provid
   const q = s.asks[0].q;
   assert.deepEqual(plain({ messages: q.messages, max: q.max, temperature: q.temperature }), { ...msg("hello"), max: 80, temperature: 0.2 });
   assert.equal(q.model, undefined);
+  assert.equal(q.line, undefined);
+  s.gate.chat("wolf", { ...msg("again"), line: "l2" });
+  assert.equal(s.asks[1].q.line, "l2", "the player's line the app named goes to ask(), which checks it");
   s.asks[0].answer("hi there", { in: 900, out: 12, cached: 300 });
   const r = await p;
   assert.deepEqual(plain(r), { text: "hi there", usage: { in: 900, out: 12, cached: 300, est: false } });

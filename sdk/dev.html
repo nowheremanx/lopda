@@ -330,12 +330,15 @@
     if ((manifest.permissions || []).indexOf("ai") < 0) { log('ERROR PAD.ai needs "permissions": ["ai"] in manifest.json'); fail("denied"); return; }
     if (d.kind === "status") { post({ op: "aied", i: d.i, v: { state: "ready", left: { day: G.DEFAULTS.day, month: G.DEFAULTS.month } } }); return; }
     if (d.kind === "usage") { post({ op: "aied", i: d.i, v: { calls: aiUse.calls, in: aiUse.in, out: aiUse.out } }); return; }
+    /* two fake lines, so an app's line picker has something to pick */
+    if (d.kind === "lines") { post({ op: "aied", i: d.i, v: [{ id: "l1", name: "Fake A", model: "fake-a", def: true }, { id: "l2", name: "Fake B", model: "fake-b", def: false }] }); return; }
     if (d.kind !== "chat") return;
     var c = G.clean(d.req);
     if (!c.ok) { log("ERROR PAD.ai.chat: " + c.code); fail(c.code); return; }
     var r = c.r, last = r.messages[r.messages.length - 1].content.replace(/\s+/g, " ").slice(0, 80);
     var text = r.json ? JSON.stringify({ say: "(fake AI) " + last.slice(0, 40), pick: 0 }) : "(fake AI) " + last;
-    log("ai.chat" + (r.game ? " " + r.game : "") + (r.who ? "/" + r.who : "") + ": " + last);
+    if (r.line && r.line !== "l1" && r.line !== "l2") { log("ai.chat: no line " + r.line); fail("noline"); return; }
+    log("ai.chat" + (r.line ? " [" + r.line + "]" : "") + (r.game ? " " + r.game : "") + (r.who ? "/" + r.who : "") + ": " + last);
     var pos = 0, i = d.i;
     var timer = setInterval(function () {
       if (pos >= text.length) {

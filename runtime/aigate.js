@@ -1,6 +1,7 @@
 /*
  * Lo-PDA runtime: the AI gateway for store apps (PAD.ai, SPEC.md 6.12, decisions.md section 118). An app sends text and
- * gets text back; the runtime picks the line, the model and the key, so none of them ever reaches the app. Every call is
+ * gets text back; the runtime picks the line and the key (an app may name one of the player's lines by its id, from
+ * PAD.ai.lines()), so no key or address ever reaches the app. Every call is
  * metered in one ledger (the built-in programs' calls too) and checked against the player's budgets before it goes out.
  * Pure functions plus gate(env), which holds the queue and the calls in flight; the line, the request and the storage
  * come from env, so Node tests run it with fakes (tests/aigate.test.mjs). No DOM, no LP, no addresses.
@@ -53,7 +54,8 @@ function messagesText(msgs){
 
 function idOk(s){ return typeof s==="string" && s.length>=1 && s.length<=LIMITS.idLen && /^[A-Za-z0-9_.-]+$/.test(s); }
 /* An app's request, checked and copied: only what the gateway knows survives. -> {ok:true, r} | {ok:false, code}
-   code "bad": not a request; "big": too long. Nothing an app sends can name a model, an address, tools or pictures. */
+   code "bad": not a request; "big": too long. Nothing an app sends can name a model, an address, tools or pictures.
+   line: one of the player's own lines by its id ("l3"), as PAD.ai.lines() listed it; the runtime checks it is still on. */
 function clean(req){
   if(!req || typeof req!=="object") return {ok:false, code:"bad"};
   var msgs=req.messages, out=[], chars=0, i, m;
@@ -77,6 +79,7 @@ function clean(req){
   }
   if(req.game!=null){ if(!idOk(req.game)) return {ok:false, code:"bad"}; r.game=req.game; }
   if(req.who!=null){ if(!idOk(req.who)) return {ok:false, code:"bad"}; r.who=req.who; }
+  if(req.line!=null){ if(typeof req.line!=="string" || !/^l\d{1,6}$/.test(req.line)) return {ok:false, code:"bad"}; r.line=req.line; }
   return {ok:true, r:r};
 }
 
@@ -233,7 +236,8 @@ function limiter(){
 
 /* The gate: one per runtime. env = {now(), ledger(), budget(), changed(), ask(q) -> Promise with .stop()}
    ledger() and budget() return the live objects (changed() is called after the ledger changes, so the caller can save);
-   ask(q) sends q = {messages, max, temperature, onText, onUsage} down the store apps' line and is the only way out.
+   ask(q) sends q = {messages, max, temperature, line?, onText, onUsage} down the store apps' line (or the player's line
+   q.line, which ask checks) and is the only way out.
    chat(app, req, onText) -> Promise of {text, json?, usage:{in, out, cached, est}} with .stop(); rejects with e.code. */
 function gate(env){
   var live=[], queue=[], held={app:{}, game:{}, all:0}, rate=limiter();
@@ -261,6 +265,7 @@ function gate(env){
     var q={messages:c.r.messages, max:c.r.max, onUsage:function(u){ usage=u; },
       onText:function(piece,all){ text=all; if(c.onText) try{ c.onText(piece,all); }catch(e){} }};
     if(c.r.temperature!=null) q.temperature=c.r.temperature;
+    if(c.r.line) q.line=c.r.line;
     var p=env.ask(q);
     c.call=p;
     if(c.stopped && p.stop) p.stop();

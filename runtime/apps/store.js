@@ -1521,7 +1521,8 @@ function dictRequest(app,win,d){
 }
 
 /* ---------- AI for store apps: PAD.ai (SPEC.md 6.12, decisions.md section 118). The app sends text, the gateway in
-   settings.js (LP.ai.apps over runtime/aigate.js) picks the line, the model and the key, checks the budgets and meters the
+   settings.js (LP.ai.apps over runtime/aigate.js) picks the line (or checks the one the app named from lines()) and the
+   key, checks the budgets and meters the
    call. The app is named by the runtime (the one running), never by its own message. "ai" in the manifest; the install
    dialog grants it, and an app that has the permission but no grant (installed before, or the update added it) asks once
    on its first chat, like the word book. Every call of the app stops when it closes or the page goes away. */
@@ -1553,6 +1554,7 @@ function aiRequest(app,win,d){
   if(!api){ fail("off"); return; }
   if(!allowed(app,"ai")){ fail("denied"); return; }
   if(d.kind==="status"){ aiReply(app,win,{op:"aied", i:d.i, v:api.status(app.id)}); return; }
+  if(d.kind==="lines"){ aiReply(app,win,{op:"aied", i:d.i, v:api.lines ? api.lines() : []}); return; }
   if(d.kind==="usage"){ aiReply(app,win,{op:"aied", i:d.i, v:api.usage(app.id,typeof d.game==="string" ? d.game : "")}); return; }
   if(d.kind!=="chat") return;
   if(granted(app.id,"ai")){ aiChat(app,win,d); return; }

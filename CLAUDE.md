@@ -243,8 +243,9 @@ node --test                                  # the test suite; must pass
   (core.js holdToLeave). `LoLearn.leave` (lo-learn 0.4.0) wires both for learning apps.
 - `"cheats"` (runtime 1.21.0+, SPEC.md 2.1, optional): named changes to the app's own save (`set` / `merge` / `add` / `union` ops, an optional int or choice arg) that the Terminal's `cheat <app> <name> [value] --yes` applies; data, never code; checked by runtime/cheats.js.
 - `"ai"` (runtime 1.22.0+, SPEC.md 6.12, experimental: check `PAD.ai` exists): `PAD.ai.status()`, `PAD.ai.chat({messages, max, json,
-  temperature, game, who, onText})` -> {text, json?, usage} with `.stop()`, `PAD.ai.usage(game?)`, `PAD.ai.endGame(game)`; text only, the
-  runtime picks the line and model (the "apps" use), meters every call and enforces the player's budgets (Settings -> AI 线路 -> 用量与预算);
+  temperature, game, who, line, onText})` -> {text, json?, usage} with `.stop()`, `PAD.ai.usage(game?)`, `PAD.ai.endGame(game)`,
+  `PAD.ai.lines()` -> [{id, name, model, def}] (the player's lines, never a key; `line` sends a call down one); text only, the
+  runtime picks the line otherwise (the "apps" use), meters every call and enforces the player's budgets (Settings -> AI 线路 -> 用量与预算);
   sdk/dev.html has a fake AI; sdk/examples/ai-echo is the example. decisions.md section 118.
 - `PAD.roster` (runtime 1.21.3+, SPEC.md 6.11, experimental, no permission): a frozen array of forum residents' replies
   `{v, id, look, lines, npc?, k}` in join order, from `registry/roster.json`: everyone who signed up in this app and anyone who said

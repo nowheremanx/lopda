@@ -16,7 +16,16 @@ var OW_TEXT = {
     stop: "停下", cont: "继续", paused: "断开了，按「继续」接着来。", mustNot: "不能说出你的词。", tooLong: "太长了，30 字以内。",
     empty: "说点什么吧。", words: "平民 {c} · 卧底 {s}", spyMark: "卧底", outMark: "出局",
     botClues: ["这个挺常见的。", "我家里就有。", "很多人都喜欢。", "说多了就暴露了。", "大家应该都懂。", "它和日常生活关系很大。"],
-    botLast: "我真的是好人啊！"
+    botLast: "我真的是好人啊！",
+    go: "开始", back: "返回", setPlay: "开一局：五个 AI 的性格和线路", setWatch: "全 AI 观战：六个 AI 的性格和线路", aiN: "AI {n}",
+    randomCard: "随机性格", defLine: "默认线路（{name}）", spread: "线路轮流分配（模型对打）", randCards: "性格全部随机",
+    setBench: "给座位配不同的线路，就是让不同模型同桌比。观战局的结果会记进「模型战绩」。",
+    setLines: "可以给座位配不同的线路。有你在桌上的局不计入模型战绩，观战局才算。",
+    oneLine: "现在只有一条 AI 线路。去 设置 → AI 线路 再接一条（或同一家换个模型），就能让不同模型同桌对打。",
+    bench: "模型战绩", benchNone: "还没有记录。开一局「全 AI 观战」，给座位配不同的线路，打完就有。",
+    benchNote: "只算全 AI 观战局。单局运气成分很大（谁抽到卧底、和谁同桌），一个模型至少打 {n} 局再比较才有意思。",
+    benchGames: "{n} 局", benchFew: "（局数少，仅供参考）", benchRoles: "当卧底 {sn} 次赢 {sw} · 当平民 {cn} 次赢 {cw}",
+    benchHit: "平民投中卧底 {hit} · 规则 bot 代打 {bot} · 每局约 {tok} token", benchClear: "清空战绩", benchSure: "再按一次清空"
   },
   en: {
     title: "Odd Word", sub: "One of six got a different word. Give a clue each round, vote the odd one out.",
@@ -34,6 +43,15 @@ var OW_TEXT = {
     stop: "Stop", cont: "Continue", paused: "The line dropped. Tap Continue to go on.", mustNot: "Don't say your word.", tooLong: "Too long: 30 characters at most.",
     empty: "Say something.", words: "Common {c} · odd {s}", spyMark: "odd", outMark: "out",
     botClues: ["It's pretty common.", "I have one at home.", "Lots of people like it.", "Saying more would give it away.", "You all know it.", "It's part of daily life."],
-    botLast: "I really had the common word!"
+    botLast: "I really had the common word!",
+    go: "Start", back: "Back", setPlay: "Play: the five AI seats", setWatch: "Watch: the six AI seats", aiN: "AI {n}",
+    randomCard: "Random personality", defLine: "Default line ({name})", spread: "Lines in turn (models face off)", randCards: "All personalities random",
+    setBench: "Give seats different lines and different models share the table. Watch games go into the model record.",
+    setLines: "Seats can use different lines. Games with you at the table stay out of the model record; watch games count.",
+    oneLine: "There is one AI line. Add another in Settings → AI lines (or the same provider with another model) to seat models against each other.",
+    bench: "Model record", benchNone: "No games yet. Watch a game of six AI with different lines on the seats.",
+    benchNote: "Watch games only. One game is mostly luck (who drew the odd word, who sat where): compare a model after {n} games or more.",
+    benchGames: "{n} games", benchFew: "(few games, a rough guide)", benchRoles: "Odd one {sn}, won {sw} · table {cn}, won {cw}",
+    benchHit: "Table votes on the odd one {hit} · rule bot {bot} · about {tok} tokens a game", benchClear: "Clear the record", benchSure: "Tap again to clear"
   }
 };
