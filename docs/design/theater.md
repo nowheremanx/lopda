@@ -103,7 +103,7 @@ README 的 app 表、gallery、`tools/readme-shots.mjs` 和 `tools/launch-video.
    160 × 90 的四色图，做剧场的示例故事（`tools/make-theater-demo.mjs`，代替《末班车》）；剧场加了四色原图逐点保留和
    芯片文件 `.mml`（decisions.md 115.2）。
    之后改了外观（decisions.md 115.3）：书架是一层层 DVD 盒，故事页一个大按钮，导入报告并进「关于」，「文字」改名「设置」，
-   START 是盖在画面上的暂停卡；加了第二个示例《截获》（inkle 的 The Intercept，MIT，带中文翻译）。
+   START 是盖在画面上的菜单卡（起初叫暂停，decisions.md 117 改名）；加了第二个示例《截获》（inkle 的 The Intercept，MIT，带中文翻译）。
 4. **私人转换**：把某个没有许可证的老游戏转成故事包，只在 owner 自己的电脑上用，不进仓库。
 5. **以后**：Twine（Twee 3）和 Yarn 的单向导入。
 

@@ -692,8 +692,8 @@ async function record() {
     await q.close();
   }
   if (want("reader")) {
-    await home(p); await tile(p, T.reader); await p.waitForSelector("#rd-list li", { timeout: 10000 }); await p.waitForTimeout(500);
-    await p.locator("#rd-list li", { hasText: T.book }).first().click();
+    await home(p); await tile(p, T.reader); await p.waitForSelector("#rd-list .rd-case[data-id]", { timeout: 10000 }); await p.waitForTimeout(500);
+    await p.locator("#rd-list .rd-case[data-id]", { hasText: T.book }).first().click();
     await p.waitForSelector("#rd-book:not([hidden])", { timeout: 15000 }); await p.waitForTimeout(800);
     await key(p, "ArrowRight", 2, 900);
     await film(p, "reader", async () => {
