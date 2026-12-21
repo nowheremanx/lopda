@@ -32,7 +32,7 @@
     if (!isFinite(n)) return dflt;
     return Math.max(lo, Math.min(hi, n));
   }
-  function isOff(v) { return /^(off|none|stop|null|-)$/i.test(trim(v)); }
+  function isOff(v) { return /^(off|none|stop|null|false|-)$/i.test(trim(v)); }
 
   /* the first path-like token of a value: Inky template's IMAGE takes "path left 40% "alt" caption"; a quoted path keeps its spaces */
   function firstPath(v) {
@@ -127,7 +127,7 @@
         return { kind: "speaker", who: val || null };
       case "sms": case "text_message":
         return { kind: "sms", who: val || null };
-      case "class": case "theme": case "author": case "title": case "lang": case "language":
+      case "class": case "theme": case "author": case "title": case "lang": case "language": case "license": case "licence": case "note":
         return { kind: "meta", name: prop, value: val };
       default:
         return { kind: "unknown", name: prop };

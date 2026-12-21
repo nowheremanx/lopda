@@ -43,6 +43,7 @@ test("tags: Inky's web template and community aliases", () => {
   assert.equal(T.parse("PICTURE: x.gif").kind, "image");
   assert.deepEqual(plainJSON(T.parse("BACKGROUND: assets/castle.jpg")), { kind: "bg", src: "assets/castle.jpg" });
   assert.deepEqual(plainJSON(T.parse("BACKGROUND_IMAGE: none")), { kind: "bg", src: null });
+  assert.deepEqual(plainJSON(T.parse("BACKGROUND: false")), { kind: "bg", src: null }, "Atrament clears a background with false");
   assert.deepEqual(plainJSON(T.parse("AUDIO: knock.mp3")), { kind: "sfx", name: null, src: "knock.mp3" });
   assert.deepEqual(plainJSON(T.parse("AUDIOLOOP: theme.ogg")), { kind: "music", src: "theme.ogg", mood: null });
   assert.equal(T.parse("CLEAR").kind, "clear");
@@ -122,7 +123,7 @@ test("story pack: two languages, source and compiled, old ink", () => {
   assert.equal(P.versionOk(21), "ok");
   assert.equal(P.versionOk(22), "new");
   assert.equal(P.langOf("en/story.json"), "en");
-  assert.equal(P.langOf("chitu_zh.ink"), "zh");
+  assert.equal(P.langOf("tale_zh.ink"), "zh");
   assert.equal(P.langOf("story.json"), "any");
 });
 

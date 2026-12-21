@@ -33,10 +33,12 @@ inkjs **原样**放在 `runtime/vendor/inkjs/`，一行不改（测试核对哈�
 | --- | --- |
 | `# bg: 路径` / `# bg: none` | 换背景 |
 | `# show: 名字 left\|center\|right [slide]` | 立绘上场，可滑入 |
+| `# show: half/anna.png left` / `# hide: left` | 立绘也可以直接写图片路径（表情多的故事每张图一个名字）；按位置撤下站在那里的人 |
 | `# hide: 名字 [slide]` / `# dim: 名字` | 下场 / 听的人变暗 |
 | `# fade: out\|in\|slow out\|slow in` | 黑场 |
 | `# music: calm\|tense\|sad\|night\|spy\|warm` / `# music: 路径.mp3` / `# music: off` | 配乐：芯片情绪曲或故事包里的 mp3 |
 | `# sfx: hit` / `# sfx: 路径.mp3` | 音效：具名音效或故事包里的声音 |
+| `# music: 路径.mml` / `# sfx: 路径.mml` | 故事包里的芯片文件：JSON，一首芯片曲（`{bpm, p1, p2, tri, noise}`，`"loop": false` 只放一遍）或一个芯片音效（`{wave, from, to, ms, …}`） |
 | `# ambience: rain 0.7` / `# ambience: off` | 环境声，和 `PAD.ambience` 同一组预设 |
 | `# weather: rain 1-3` / `# weather: none` | 叠在画面上的雨或雪 |
 | `# sms` / `# sms: 妈` | 这一句画成短信气泡 |
@@ -60,16 +62,16 @@ inkjs **原样**放在 `runtime/vendor/inkjs/`，一行不改（测试核对哈�
 | 富文本 | Inky 模板把文字当 HTML，常见 `<i>` `<b>` `<br>` | 只认换行和 i/em/b/strong/u，画成下划线或深色；其余标签去掉只留文字；从不当 HTML 用 |
 | 样式 | `# CLASS:`、`# theme:` | 忽略 |
 | 屏幕控制 | `# CLEAR`、`# RESTART`、选项上的 `# UNCLICKABLE` | 都认 |
-| 自定的标签 | 很多 | 忽略，导入报告列出名字和次数 |
+| 自定的标签 | 很多 | 忽略，「关于」页的兼容情况列出名字和次数 |
 | 汉字和外文 | lopix12 有 6618 个汉字 | 缺的字用手机字体在 12 像素下光栅化补上（lo-game 已这样做） |
 | 长段落 | 网页故事段落长，《The Intercept》最长一行 528 字符 | 有图的故事用「舞台 + 对白框」，纯文字的用「书页」（整屏文字往下滚），自动选 |
-| 外部函数 | 为 Unity 写的故事会调用 `EXTERNAL` 函数 | 有 ink 内的后备写法就用后备，没有就在导入报告里写出函数名 |
+| 外部函数 | 为 Unity 写的故事会调用 `EXTERNAL` 函数 | 有 ink 内的后备写法就用后备，没有就在「关于」页的兼容情况里写出函数名 |
 
 导入时给一页兼容报告：几张图、几段声音、哪些标签没认出、补了几个字形、缺了哪些文件。
 
 ## 5. 故事包和存储
 
-- **故事包**：zip，扩展名 `.lostory`（`.zip` 也认）。里面是编译好的 `story.json`，或者 `story.zh.json` + `story.en.json`
+- **故事包**：zip，扩展名就用 `.zip`（`.lostory` 也认，但 iPhone 的文件选择框只让选它认识的扩展名，所以不推荐）。里面是编译好的 `story.json`，或者 `story.zh.json` + `story.en.json`
   （按系统语言挑，没有就用另一种），或者 .ink 源文件（导入时编译，`INCLUDE` 的文件一起带上）；图片和声音放在旁边的文件夹，
   标签里写相对路径。找路径时先相对故事文件，再从包的顶层，再忽略大小写，最后按文件名（只有一个对得上时）。
 - **存储**：照卡片盒。原文件进 `LopdaPlatform.imports`（能重新导入的大文件，备份时可选，第 100 节）；抖动好的图片也进
@@ -93,12 +95,16 @@ README 的 app 表、gallery、`tools/readme-shots.mjs` 和 `tools/launch-video.
 
 1. **引擎和约定**（runtime 1.21.6）：inkjs 原样放进 `runtime/vendor/inkjs/`；`runtime/inktags.js`（标签、说话人、行内样式）
    和 `runtime/storypack.js`（找故事、版本检查、路径、不运行故事就扫出文字和标签、兼容报告），都是纯函数，加测试。
-2. **剧场本体**：`runtime/apps/theater.js`，书架、导入、播放、图片抖动、mp3 和芯片音乐、存档、回看、结局集、兼容报告。
-3. **雨站搬进来**：双语、叠雨、滑入滑出、短信气泡、章节卡；雨站改写成 Ink、场景导成图；几首 MML 情绪曲。
+2. **剧场本体**：`runtime/apps/theater.js`，书架、导入、播放、图片抖动、mp3 和芯片音乐、存档、回看、结局集、兼容报告（runtime 1.21.8，运行在 `runtime/theater-play.js`）。
+3. **雨站搬进来**（同在 1.21.8）：雨站改写成 `tools/theater-demo/story.{zh,en}.ink`，场景由 app 自己的 scenes.js 画成
+   160 × 90 的四色图，做剧场的示例故事（`tools/make-theater-demo.mjs`，代替《末班车》）；剧场加了四色原图逐点保留和
+   芯片文件 `.mml`（decisions.md 115.2）。
+   之后改了外观（decisions.md 115.3）：书架是一层层 DVD 盒，故事页一个大按钮，导入报告并进「关于」，「文字」改名「设置」，
+   START 是盖在画面上的暂停卡；加了第二个示例《截获》（inkle 的 The Intercept，MIT，带中文翻译）。
 4. **私人转换**：把某个没有许可证的老游戏转成故事包，只在 owner 自己的电脑上用，不进仓库。
 5. **以后**：Twine（Twee 3）和 Yarn 的单向导入。
 
 ## 8. 版权边界
 
 仓库和商店只带自己的故事和音乐。剧场允许故事包自带 mp3，导入什么是玩家自己的事；Lo-PDA 不分发任何不能分享的故事、
-图片或音乐。测试用的公开故事只用许可证允许的（如 inkle 以 MIT 发布的《The Intercept》）。
+图片或音乐。测试用的公开故事只用许可证允许的（如 inkle 以 MIT 发布的《The Intercept》，也做了第二个示例，带 inkle 的版权声明）。
