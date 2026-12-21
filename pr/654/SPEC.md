@@ -888,8 +888,8 @@ PAD.ai.endGame("g7");       // the game is over: its total is closed on the play
 ```
 
 - **Failures** reject with `err.code`: `off` (the player turned AI off for this app), `nokey` (no AI line),
-  `denied` (no permission, or the player said no), `over` (a budget is spent), `busy` (too many calls: more than 30 a
-  minute, or 16 waiting; or a runtime dialog is open), `big` (over the limits below), `bad` (not a request), `key`,
+  `denied` (no permission, or the player said no), `over` (a budget is spent), `busy` (too many calls: 16 already
+  waiting, or a runtime dialog is open; past 60 starts a minute an app's calls wait their turn instead), `big` (over the limits below), `bad` (not a request), `key`,
   `credit` (the player's balance), `http`, `server`, `offline`, `timeout`, `stopped`, `empty`, `badjson` (asked for JSON,
   none found; `err.text` holds the answer, `err.usage` what it cost), `noline` (the line named in `line` is off or gone). Plan a way on for each: a rule-based move, a
   retry later, or a line to the player.

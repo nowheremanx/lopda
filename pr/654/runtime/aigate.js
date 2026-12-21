@@ -18,7 +18,7 @@
  */
 (function(){
 "use strict";
-var LIMITS={inChars:65536, maxOut:1500, defOut:400, messages:64, perAppLive:3, allLive:4, perMinute:30, idLen:24, queue:16};
+var LIMITS={inChars:65536, maxOut:1500, defOut:400, messages:64, perAppLive:3, allLive:4, perMinute:60, idLen:24, queue:16};
 var DEFAULTS={game:500000, day:1000000, month:10000000, all:20000000};
 var KEEP_DAYS=400, KEEP_GAMES=50, BUILTIN=["scripts","studio","score","pet"];
 
@@ -224,17 +224,26 @@ function allow(led,b,app,game,need,held,now){
   return null;
 }
 
-/* at most LIMITS.perMinute starts a minute per app */
+/* at most LIMITS.perMinute starts a minute per app. take(app, now) -> true and counts it, or false;
+   take.wait(app, now) -> ms until the next start may go (0: now), counting nothing */
 function limiter(){
   var seen={};
-  return function(app,now){
-    var list=(seen[app] || []).filter(function(t){ return now-t<60000; });
-    if(list.length>=LIMITS.perMinute){ seen[app]=list; return false; }
-    list.push(now); seen[app]=list; return true;
+  function recent(app,now){ var list=(seen[app] || []).filter(function(t){ return now-t<60000; }); seen[app]=list; return list; }
+  function take(app,now){
+    var list=recent(app,now);
+    if(list.length>=LIMITS.perMinute) return false;
+    list.push(now); return true;
+  }
+  take.wait=function(app,now){
+    var list=recent(app,now);
+    return list.length<LIMITS.perMinute ? 0 : Math.max(1, list[list.length-LIMITS.perMinute]+60000-now);
   };
+  return take;
 }
 
-/* The gate: one per runtime. env = {now(), ledger(), budget(), changed(), ask(q) -> Promise with .stop()}
+/* The gate: one per runtime. env = {now(), ledger(), budget(), changed(), ask(q) -> Promise with .stop(), later?(fn, ms)}
+   A call over the per-minute rate waits in the queue for its turn (later, else setTimeout) rather than failing: a game
+   that asks in bursts slows down instead of losing its turns to the fallback.
    ledger() and budget() return the live objects (changed() is called after the ledger changes, so the caller can save);
    ask(q) sends q = {messages, max, temperature, line?, onText, onUsage} down the store apps' line (or the player's line
    q.line, which ask checks) and is the only way out.
@@ -248,10 +257,21 @@ function gate(env){
     held.all+=sign*c.need;
   }
   function fail(code){ var e=new Error(code); e.code=code; return e; }
+  var timer=null, timerAt=0;
+  function wake(ms){
+    var at=env.now()+ms;
+    if(timer && timerAt<=at) return;
+    timerAt=at;
+    var later=env.later || function(fn,d){ return setTimeout(fn,d); };
+    timer=later(function(){ timer=null; pump(); },ms);
+  }
   function pump(){
     for(var i=0;i<queue.length && live.length<LIMITS.allLive;i++){
       var c=queue[i];
       if(liveOf(c.app)>=LIMITS.perAppLive) continue;
+      var w=rate.wait(c.app,env.now());
+      if(w>0){ wake(w); continue; }
+      rate(c.app,env.now());
       queue.splice(i,1); i--;
       start(c);
     }
@@ -305,7 +325,7 @@ function gate(env){
     c.need=c.inEst+c.r.max;
     var why=allow(env.ledger(),env.budget(),app,c.r.game,c.need,held,env.now());
     if(why){ c.reject(fail(why)); return pr; }
-    if(queue.length>=LIMITS.queue || !rate(app,env.now())){ c.reject(fail("busy")); return pr; }
+    if(queue.length>=LIMITS.queue){ c.reject(fail("busy")); return pr; }
     queue.push(c); pump();
     return pr;
   }
