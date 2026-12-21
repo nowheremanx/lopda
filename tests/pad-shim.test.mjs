@@ -859,6 +859,9 @@ test("link: incoming messages and close reach PAD.on('link'); close sets state",
 
 test("PAD.ai: only with the runtime's ai option; chat sends only known fields, streams, resolves and fails with codes", async () => {
   assert.equal(app().PAD.ai, undefined);
+  /* the wrapper the runtime uses must pass the option on, or no app ever gets PAD.ai */
+  const { lopdaWrapApp: wrap } = runScript("sdk/pad-shim.js", {});
+  assert.match(wrap("<p>x</p>", { ai: true, link: true }), /\(\{"link":true,"ai":true\}\);/);
   const a = app({ ai: true });
   assert.ok(Object.isFrozen(a.PAD.ai));
   const pieces = [];

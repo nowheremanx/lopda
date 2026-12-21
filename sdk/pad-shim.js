@@ -643,7 +643,7 @@ var LOPDA_APP_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src '
 /* Wrap an app's HTML: CSP meta first, then the bridge, then the app.
    opts.lang ("zh" | "en") becomes PAD.lang inside the app; opts.music (true) gives it PAD.music, opts.ambience (true) PAD.ambience,
    opts.sensors (true) PAD.motion and PAD.mic, opts.notes (true) PAD.notes, opts.say (true) PAD.say,
-   opts.camera (true) PAD.camera, opts.dict (true) PAD.dict, opts.link (true) PAD.link, opts.roster (an array) PAD.roster. */
+   opts.camera (true) PAD.camera, opts.dict (true) PAD.dict, opts.link (true) PAD.link, opts.ai (true) PAD.ai, opts.roster (an array) PAD.roster. */
 function lopdaWrapApp(html, opts) {
   var o = {};
   if (opts && (opts.lang === "zh" || opts.lang === "en")) o.lang = opts.lang;
@@ -655,6 +655,7 @@ function lopdaWrapApp(html, opts) {
   if (opts && opts.camera === true) o.camera = true;
   if (opts && opts.dict === true) o.dict = true;
   if (opts && opts.link === true) o.link = true;
+  if (opts && opts.ai === true) o.ai = true;
   if (opts && Array.isArray(opts.roster)) o.roster = opts.roster;
   /* "<" written as \u003c, so a "</script>" in a line cannot end the script; U+2028 and U+2029 for engines older than ES2019 */
   var json = Object.keys(o).length ? JSON.stringify(o).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029") : "";
