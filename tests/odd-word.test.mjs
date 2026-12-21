@@ -95,7 +95,7 @@ test("with you at the table: a clue with your word is refused, your clue and vot
   const app = bootDom(FILE, { pad: p, seed: 3 });
   await run(app, () => false, 5);
   click(app.els.play); await run(app, () => false, 3); click(app.els.go);
-  let refused = false, voted = 0;
+  let refused = false, voted = 0, lastWords = 0;
   for (let i = 0; i < 4000 && !over(p); i++) {
     app.advance(100); await flush();
     /* the fake DOM keeps old children when textContent is cleared: the newest controls are at the end */
@@ -114,13 +114,24 @@ test("with you at the table: a clue with your word is refused, your clue and vot
     } else if (/投票：/.test(app.els.hint.textContent)) {
       /* a vote is a tap on a face: the six newest seats, the pickable ones marked */
       const seats = app.els.seats.children.slice(-6), pick = seats.find((d) => d.classList.contains("pick"));
-      if (pick) { assert.ok(!seats.some((d, i) => d.classList.contains("pick") && p.saves.game.seats[i].human)); click(pick); voted++; }
+      if (pick) { assert.ok(!seats.some((d, i) => d.classList.contains("pick") && p.saves.game.seats[i].human)); click(pick); }
+    } else if (/^投给 .+？/.test(app.els.hint.textContent) && act.length) {
+      /* the second step: a jab (too long first, refused), then the vote button */
+      const input = act[act.length - 2].children[0], cast = act[act.length - 1];
+      input.value = "这句嘴炮写得实在是太长太长太长了根本放不下啊"; click(cast);
+      assert.match(app.els.hint.textContent, /20 字以内/);
+      input.value = "就是你"; click(cast); voted++;
+    } else if (/你出局了/.test(app.els.hint.textContent) && act.length) {
+      const input = act[act.length - 3].children[0];
+      input.value = "冤枉啊"; click(act[act.length - 2]); lastWords++;
     }
   }
   const g = p.saves.game;
   assert.equal(g.phase, "over");
   assert.ok(refused);
   assert.ok(voted > 0, "voted by tapping a face");
+  assert.ok(g.log.some((e) => e.k === "vote" && e.s === g.seats.findIndex((s) => s.human) && e.t === "就是你"), "your jab is in the log");
+  if (lastWords) assert.ok(g.log.some((e) => e.k === "last" && e.t === "冤枉啊"));
   const me = g.seats.findIndex((s) => s.human);
   assert.ok(g.log.some((e) => e.k === "desc" && e.s === me && e.t === "我每天都会碰到。"));
 });
@@ -241,28 +252,28 @@ test("the model record counts only finished watch games, once", () => {
   assert.equal(rows.find((r) => r.name === "B").hit, 100);
 });
 
-test("eight players and two odd ones: both get the odd word, the prompt says so, and the table must find both", async () => {
+test("two odd ones: both get the odd word, the prompt says so; the table must find both, the odd side wins at parity", async () => {
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 21 });
   await run(app, () => false, 5);
   click(app.els.watch);
   await run(app, () => false, 3);
-  /* the first row of the setup holds the two size pickers: 8 players, 2 odd ones */
-  const pickers = app.els.setRows.children.slice(-9)[0].children;
-  const sel = (w, v) => { const s = w.children[0]; s.value = v; (s.listeners.change || []).forEach((f) => f({})); };
-  sel(pickers[0], "8");
-  sel(app.els.setRows.children.slice(-9)[0].children[1], "2");
+  /* the first row of the setup holds the odd-one picker */
+  const sel = app.els.setRows.children.slice(-7)[0].children[0].children[0];
+  sel.value = "2"; (sel.listeners.change || []).forEach((f) => f({}));
   click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
-  assert.equal(g.seats.length, 8);
+  assert.equal(g.seats.length, 6);
   assert.equal(g.odd.length, 2);
   const first = p.calls[0].messages[0].content;
-  assert.match(first, /8 players sit at a table/);
+  assert.match(first, /6 players sit at a table/);
   assert.match(first, /Two players, the odd ones/);
+  assert.match(first, /as many odd ones as others/);
   assert.match(first, /cover for them/);
-  if (g.winner === "civ") assert.ok(g.odd.every((i) => !g.seats[i].alive), "the table wins only when both are out");
-  else assert.ok(g.odd.some((i) => g.seats[i].alive));
+  const odd = g.odd.filter((i) => g.seats[i].alive).length, rest = g.seats.filter((s) => s.alive).length - odd;
+  if (g.winner === "civ") assert.equal(odd, 0, "the table wins only when both are out");
+  else assert.ok(odd >= rest || g.round >= 6, "odd " + odd + " rest " + rest);
 });
 
 test("thoughts: kept with each move, fed back to the same seat, shown while watching and only after the game when you play", async () => {

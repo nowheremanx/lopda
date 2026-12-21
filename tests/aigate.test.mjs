@@ -103,9 +103,12 @@ test("budgets: defaults, an app's own caps, the all-apps month and the off switc
   assert.deepEqual(plain(G.budgetDoc(G.loadBudget({ v: 1, all: 10, apps: {} }))), { v: 1, apps: {}, all: 10 });
 });
 
-test("limiter() lets 30 calls a minute through per app", () => {
+test("limiter() lets 60 calls a minute through per app, and says how long the next one waits", () => {
   const ok = G.limiter();
+  assert.equal(G.LIMITS.perMinute, 60);
   for (let i = 0; i < G.LIMITS.perMinute; i++) assert.equal(ok("a", NOW + i), true);
+  assert.equal(ok.wait("a", NOW + 100), 60000 - 100);
+  assert.equal(ok.wait("b", NOW + 100), 0);
   assert.equal(ok("a", NOW + 100), false);
   assert.equal(ok("b", NOW + 100), true);
   assert.equal(ok("a", NOW + 61000), true);
@@ -113,10 +116,11 @@ test("limiter() lets 30 calls a minute through per app", () => {
 
 /* a gate over a fake line: each ask() waits until the test answers it */
 function setup(budget) {
-  const led = G.emptyLedger(), b = G.loadBudget(budget || null), asks = [];
+  const led = G.emptyLedger(), b = G.loadBudget(budget || null), asks = [], timers = [];
   let changed = 0, t = NOW;
   const gate = G.gate({
     now: () => t, ledger: () => led, budget: () => b, changed: () => changed++,
+    later(fn, ms) { timers.push({ fn, at: t + ms }); return timers.length; },
     ask(q) {
       let res, rej;
       const p = new Promise((a, r) => { res = a; rej = r; });
@@ -128,7 +132,8 @@ function setup(budget) {
       return p;
     },
   });
-  return { gate, led, b, asks, changes: () => changed, tick: (ms) => { t += ms; } };
+  return { gate, led, b, asks, changes: () => changed,
+    tick: (ms) => { t += ms; timers.splice(0).forEach((x) => { if (x.at <= t) x.fn(); else timers.push(x); }); } };
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -205,18 +210,20 @@ test("stop() takes a queued call out, and stopApp() ends every call of one app",
   assert.deepEqual(plain(s.gate.held()), { app: { a: 0, b: 0 }, game: {}, all: 0 });
 });
 
-test("more than 30 calls a minute from one app are refused as busy", async () => {
+test("over 60 calls a minute, a call waits its turn instead of failing", async () => {
   const s = setup();
   for (let i = 0; i < G.LIMITS.perMinute; i++) {
     const p = s.gate.chat("a", msg("x"));
-    p.catch(() => {});
     await flush();
-    if (s.asks[i]) s.asks[i].answer("ok");
+    s.asks[i].answer("ok");
     await p;
   }
-  await assert.rejects(s.gate.chat("a", msg("x")), { code: "busy" });
+  const late = s.gate.chat("a", msg("x"));
+  await flush();
+  assert.equal(s.asks.length, G.LIMITS.perMinute, "held back");
+  assert.equal(s.gate.busy(), 1, "queued, not refused");
   s.tick(61000);
-  const p = s.gate.chat("a", msg("x"));
+  assert.equal(s.asks.length, G.LIMITS.perMinute + 1, "it went out when the minute passed");
   s.asks[s.asks.length - 1].answer("again");
-  assert.equal((await p).text, "again");
+  assert.equal((await late).text, "again");
 });
