@@ -383,7 +383,7 @@ test("the word pairs: no word twice, neither word holds the other, English pairs
   }
 });
 
-test("your own name: typed on the setup page (three characters at most), shown with a mark, and the AI are told who sits where", async () => {
+test("your own name: typed on the setup page (three characters at most), your face crowned, and the AI are told who sits where", async () => {
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 3 });
   await run(app, () => false, 5);
@@ -405,7 +405,13 @@ test("your own name: typed on the setup page (three characters at most), shown w
   const g = p.saves.game, me = g.seats.findIndex((s) => s.human);
   assert.equal(g.seats[me].name, "阿梁好");
   assert.equal(g.seats.filter((s) => s.name === "阿梁好").length, 1);
-  assert.match(app.els.tag.textContent, new RegExp("你：阿梁好（" + (me + 1) + " 号）"));
+  /* the bar keeps its room for your word; your own face wears a crown instead */
+  assert.match(app.els.tag.textContent, /你的词：/);
+  assert.ok(!/阿梁好/.test(app.els.tag.textContent));
+  const faces = app.els.seats.children.slice(-6).map((d) => d.children[0]);
+  assert.equal(faces[me].className, "facewrap");
+  assert.equal(faces[me].children[1].className, "crown");
+  assert.ok(faces.every((f, k) => k === me || f.className === "face"));
   const sys = p.calls[0].messages[0].content;
   assert.match(sys, new RegExp("THE TABLE: .*seat " + (me + 1) + " 「阿梁好」"));
   assert.match(sys, /call them by their name/);
