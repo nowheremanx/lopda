@@ -1137,6 +1137,15 @@ function petOpenBook(id){
   return true;
 }
 LP.reader={current:petCurrent, open:petOpenBook};
+/* the imported fonts are one library on the handheld: the theater lists, loads and adds to the same fonts (decisions.md
+   section 115.1); only the reader deletes them */
+LP.fonts={
+  list:function(){ return Object.keys(R.fonts).sort(function(a,b){ return (R.fonts[a].added||0)-(R.fonts[b].added||0); }).map(function(id){ return {id:id, name:R.fonts[id].name}; }); },
+  has:function(id){ return !!R.fonts[id]; },
+  family:function(id){ return loadFace(id).then(function(){ return "lprd-"+id; }); },
+  add:function(file){ if(!S.db || !R.refs) return Promise.reject(new Error(tr("reader.nodb"))); return importFont(file).then(null,function(e){ throw new Error(fontFail(e)); }); },
+  name:fontName
+};
 
 LP.builtin({id:"reader", label:"app.reader", icon:function(){ return ICON; }, view:"reader", keepPad:true,
   open:function(){ openReader(); },
