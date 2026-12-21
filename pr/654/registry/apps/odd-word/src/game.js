@@ -66,7 +66,8 @@
   }
   function logLines() {
     return S.log.filter(function (e) { return e.k !== "sys"; }).map(function (e) {
-      var who = "seat " + (e.s + 1) + " (" + S.seats[e.s].name + ")";
+      /* a tie has no seat (-1) */
+      var who = e.s >= 0 ? "seat " + (e.s + 1) + " (" + S.seats[e.s].name + ")" : "";
       if (e.k === "desc") return "Round " + e.r + ", " + who + " clue: " + LoAgents.quote(e.t, 60);
       if (e.k === "vote") return "Round " + e.r + ", " + who + " voted seat " + (e.v + 1) + (e.t ? ": " + LoAgents.quote(e.t, 40) : "");
       if (e.k === "out") return "Round " + e.r + ": " + who + " was voted out and had the common word.";
@@ -185,7 +186,7 @@
   function humanVote(j) {
     var h = human();
     if (S.votes[h] != null || j === h || !S.seats[j].alive) return;
-    S.votes[h] = { v: j, t: "" }; PAD.sfx("tap"); store();
+    S.votes[h] = { v: j, t: "" }; PAD.sfx("tap"); store(); drawSeats();
     showAction(alive().every(function (i) { return S.votes[i] != null; }) ? "" : "voting");
     maybeTally();
   }
@@ -229,27 +230,23 @@
 
   /* ---------- drawing ---------- */
   var TONES = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
-  /* a face of 10 x 10 pixels from a seed: a random half, mirrored, two eyes always there */
+  /* a face of 16 x 16 pixels from the seat's seed (src/faces.js); a seat that is out fades to the middle tone */
   function avatar(seed, out) {
-    var c = document.createElement("canvas"); c.width = c.height = 10;
-    var x = c.getContext("2d"), im = x.createImageData(10, 10), s = seed >>> 0 || 1;
-    function r() { s = (s * 1103515245 + 12345) >>> 0; return s / 4294967296; }
-    var ink = r() < 0.5 ? 0 : 1, fill = r() < 0.5 ? 2 : 1;
-    for (var yy = 0; yy < 10; yy++) for (var xx = 0; xx < 5; xx++) {
-      var t = 3;
-      var inside = yy > 0 && yy < 9 && xx > 0;
-      if (inside && r() < 0.55) t = fill;
-      if ((yy === 0 || yy === 9 || xx === 0) && r() < 0.5) t = ink;
-      if (yy === 3 && xx === 3) t = ink;
-      if (yy === 6 && (xx === 3 || xx === 4) && r() < 0.8) t = ink;
-      [xx, 9 - xx].forEach(function (px) {
-        var o = (yy * 10 + px) * 4; im.data[o] = TONES[t][0]; im.data[o + 1] = TONES[t][1]; im.data[o + 2] = TONES[t][2]; im.data[o + 3] = 255;
-      });
+    var c = document.createElement("canvas"); c.width = c.height = 16;
+    var x = c.getContext("2d"), im = x.createImageData(16, 16), g = OW_FACE(seed);
+    for (var k = 0; k < g.length; k++) {
+      var t = g[k]; if (t < 0) continue;
+      if (out && t < 2) t = 2;
+      var o = k * 4; im.data[o] = TONES[t][0]; im.data[o + 1] = TONES[t][1]; im.data[o + 2] = TONES[t][2]; im.data[o + 3] = 255;
     }
-    if (out) for (var k = 0; k < im.data.length; k += 4) { var g = TONES[2]; if (im.data[k] === TONES[0][0] && im.data[k + 1] === TONES[0][1]) { im.data[k] = g[0]; im.data[k + 1] = g[1]; im.data[k + 2] = g[2]; } }
     x.putImageData(im, 0, 0);
     c.className = "face";
     return c;
+  }
+  /* the seats the player may vote for now: tap a face to vote */
+  function canPick(j) {
+    var h = human();
+    return S.phase === "vote" && running && h >= 0 && S.seats[h].alive && S.votes[h] == null && j !== h && S.seats[j].alive;
   }
   function drawSeats(reveal) {
     var box = $("seats"); box.textContent = "";
@@ -257,6 +254,11 @@
     S.seats.forEach(function (s, i) {
       var d = document.createElement("div"); d.className = "seat" + (s.alive ? "" : " out") + (s.human ? " me" : "");
       d.id = "seat" + i;
+      if (canPick(i)) {
+        d.className += " pick"; d.setAttribute("role", "button"); d.setAttribute("tabindex", "0");
+        d.addEventListener("click", function () { humanVote(i); });
+        d.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); humanVote(i); } });
+      }
       d.appendChild(avatar(s.av, !s.alive));
       var n = document.createElement("b"); n.textContent = (i + 1) + " " + shown(i); d.appendChild(n);
       var m = document.createElement("small");
@@ -264,6 +266,8 @@
       if (!s.human) tags.push(OW_CARDS[s.card].label[LANG]);
       if (god && i === S.spy) tags.push(T.spyMark);
       if (!s.alive) tags.push(T.outMark);
+      var hv = S.votes && S.votes[human()];
+      if (S.phase === "vote" && hv && hv.v === i) tags.unshift(T.myVote);
       m.textContent = tags.join(" · "); d.appendChild(m);
       box.appendChild(d);
     });
@@ -315,15 +319,7 @@
       btn(T.say, function () { humanClue(inp.value); }, true);
       return;
     }
-    if (kind === "vote") {
-      $("hint").textContent = T.voteNow;
-      var g = document.createElement("div"); g.className = "votes";
-      others(human()).forEach(function (j) {
-        var b = document.createElement("button"); b.type = "button"; b.textContent = (j + 1) + " " + shown(j);
-        b.addEventListener("click", function () { humanVote(j); }); g.appendChild(b);
-      });
-      a.appendChild(g); return;
-    }
+    if (kind === "vote") { $("hint").textContent = T.voteNow; return; }
     if (kind === "paused") { $("hint").textContent = T.paused; btn(T.cont, function () { running = true; step(); }, true); btn(T.menu, toMenu); return; }
     if (kind === "end") { btn(T.again, function () { start(S.mode === "demo" ? "demo" : S.mode); }, true); btn(T.menu, toMenu); }
   }
