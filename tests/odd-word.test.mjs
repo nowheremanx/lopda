@@ -4,6 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bootDom } from "./dom-vm.mjs";
+import fs from "node:fs";
+import vm from "node:vm";
 
 const FILE = "registry/apps/odd-word/index.html";
 const flush = () => new Promise((r) => setImmediate(r));
@@ -92,7 +94,7 @@ test("with you at the table: a clue with your word is refused, your clue and vot
   const app = bootDom(FILE, { pad: p, seed: 3 });
   await run(app, () => false, 5);
   click(app.els.play);
-  let refused = false;
+  let refused = false, voted = 0;
   for (let i = 0; i < 4000 && !over(p); i++) {
     app.advance(100); await flush();
     /* the fake DOM keeps old children when textContent is cleared: the newest controls are at the end */
@@ -108,13 +110,16 @@ test("with you at the table: a clue with your word is refused, your clue and vot
       }
       input.value = "我每天都会碰到。";
       click(say);
-    } else if (/投票：/.test(app.els.hint.textContent) && act.length && act[act.length - 1].children.length) {
-      click(act[act.length - 1].children[0]);
+    } else if (/投票：/.test(app.els.hint.textContent)) {
+      /* a vote is a tap on a face: the six newest seats, the pickable ones marked */
+      const seats = app.els.seats.children.slice(-6), pick = seats.find((d) => d.classList.contains("pick"));
+      if (pick) { assert.ok(!seats.some((d, i) => d.classList.contains("pick") && p.saves.game.seats[i].human)); click(pick); voted++; }
     }
   }
   const g = p.saves.game;
   assert.equal(g.phase, "over");
   assert.ok(refused);
+  assert.ok(voted > 0, "voted by tapping a face");
   const me = g.seats.findIndex((s) => s.human);
   assert.ok(g.log.some((e) => e.k === "desc" && e.s === me && e.t === "我每天都会碰到。"));
 });
@@ -151,4 +156,39 @@ test("a saved half game is offered again on the menu", async () => {
   assert.equal(p.saves.game.game, "wx");
   /* the first two clues of round 1 were given before the save: it went on from seat 3 */
   assert.equal(p.calls[0].who, "s3.d1");
+});
+
+test("a tied vote puts nobody out and the next round's prompts still build", async () => {
+  /* everyone votes for the next seat along: six different votes, a tie every round */
+  const ai = (req) => {
+    const q = req.messages[1].content, may = /You may vote for seats ([\d, ]+)\./.exec(q);
+    if (!may) return JSON.stringify({ say: "很常见的东西。" });
+    const seat = +req.who[1], can = may[1].split(",").map(Number);
+    return JSON.stringify({ vote: can.find((n) => n > seat) || can[0], jab: "" });
+  };
+  const p = pad({ ai });
+  const app = bootDom(FILE, { pad: p, seed: 11 });
+  await run(app, () => false, 5);
+  click(app.els.watch);
+  await run(app, () => over(p));
+  const g = p.saves.game;
+  assert.ok(g.log.some((e) => e.k === "tie"));
+  assert.ok(g.log.some((e) => e.k === "desc" && e.r === 2), "round 2 was played");
+  assert.ok(p.calls.some((r) => /^s\d\.d2$/.test(r.who) && r.messages.some((m) => /a tie, nobody out/.test(m.content))));
+});
+
+test("faces: 16 x 16 in the four tones, an outlined head, and different seeds give different faces", () => {
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync("registry/apps/odd-word/src/faces.js", "utf8"), ctx);
+  const seen = new Set();
+  for (let k = 0; k < 200; k++) {
+    const g = ctx.OW_FACE(k * 7919 + 1);
+    assert.equal(g.length, 256);
+    assert.ok(g.every((t) => t >= -1 && t <= 3 && Number.isInteger(t)));
+    assert.equal(g[8 * 16 + 0], -1, "the corners stay clear");
+    assert.ok(g.filter((t) => t === 0).length > 20, "an ink outline");
+    seen.add(g.join(","));
+  }
+  assert.ok(seen.size > 150, "faces vary: " + seen.size);
 });
