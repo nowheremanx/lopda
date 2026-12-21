@@ -370,3 +370,31 @@ test("the word pairs: no word twice, neither word holds the other, English pairs
     }
   }
 });
+
+test("your own name: typed on the setup page (three characters at most), shown with a mark, and the AI are told who sits where", async () => {
+  const p = pad({ ai: smartAi });
+  const app = bootDom(FILE, { pad: p, seed: 3 });
+  await run(app, () => false, 5);
+  click(app.els.play); await run(app, () => false, 3);
+  const row = app.els.setRows.children.find((r) => r.children[1] && r.children[1].id === "myName");
+  assert.ok(row, "the setup has a name box when you play");
+  row.children[1].value = "阿梁好人<b>";
+  (row.children[1].listeners.change || []).forEach((f) => f({}));
+  assert.equal(row.children[1].value, "阿梁好");
+  assert.equal(p.saves.setup.me, "阿梁好");
+  click(app.els.go);
+  for (let i = 0; i < 300 && !p.calls.length; i++) {
+    app.advance(100); await flush();
+    const act = app.els.act.children;
+    if (/轮到你了/.test(app.els.hint.textContent) && act.length) {
+      const r = act[act.length - 1]; r.children[0].value = "我每天都会碰到。"; click(r.children[1]);
+    }
+  }
+  const g = p.saves.game, me = g.seats.findIndex((s) => s.human);
+  assert.equal(g.seats[me].name, "阿梁好");
+  assert.equal(g.seats.filter((s) => s.name === "阿梁好").length, 1);
+  assert.match(app.els.tag.textContent, new RegExp("你：阿梁好（" + (me + 1) + " 号）"));
+  const sys = p.calls[0].messages[0].content;
+  assert.match(sys, new RegExp("THE TABLE: .*seat " + (me + 1) + " 「阿梁好」"));
+  assert.match(sys, /call them by their name/);
+});

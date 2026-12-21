@@ -25,13 +25,25 @@
   /* setup.ai: one {card, line} per AI seat in seat order ("" = random card / the runtime's own line) */
   /* six players, set.k odd ones (1 or 2), the odd ones sharing the odd word */
   function sizes(set) { return { n: N_SEATS, k: set && set.k === 2 ? 2 : 1 }; }
+  /* the name you typed, made safe: one line, no quotes or brackets, no emoji; three characters, or ten when it is all
+     Latin letters and digits. Empty means a random name. */
+  function myName(v) {
+    var t = String(v || "").replace(/[\u0000-\u001f\u007f"'`<>\\{}\[\]「」“”]+/g, "").replace(/\s+/g, " ").trim();
+    for (var k = 0; k < t.length; k++) { var c = t.charCodeAt(k); if (c >= 0xd800 && c <= 0xdfff) return ""; }
+    return t.slice(0, /^[A-Za-z0-9 .-]*$/.test(t) ? 10 : 3).trim();
+  }
+  function clash(name, word) { var a = name.toLowerCase(), b = word.toLowerCase(); return a.indexOf(b) >= 0 || b.indexOf(a) >= 0; }
   function newGame(mode, fixed, set) {
     if (fixed) return upgrade(JSON.parse(JSON.stringify(fixed)));
     var size = sizes(set), N = size.n;
-    var pairs = OW_WORDS[LANG], p = pairs[rnd(pairs.length)], flip = rnd(2);
+    /* your own name, when you gave one: never one that holds a word or sits inside one (it would give the word away) */
+    var me = mode === "play" ? myName(set && set.me) : "";
+    var pairs = OW_WORDS[LANG].filter(function (q) { return !me || !clash(me, q[0]) && !clash(me, q[1]); });
+    if (!pairs.length) pairs = OW_WORDS[LANG];
+    var p = pairs[rnd(pairs.length)], flip = rnd(2);
     /* no name that holds either word: a clue naming that seat would be refused, and the name would give a word away */
     var names = shuffle(OW_NAMES[LANG].filter(function (n) {
-      return n.toLowerCase().indexOf(p[0].toLowerCase()) < 0 && n.toLowerCase().indexOf(p[1].toLowerCase()) < 0;
+      return n.toLowerCase().indexOf(p[0].toLowerCase()) < 0 && n.toLowerCase().indexOf(p[1].toLowerCase()) < 0 && n !== me;
     })), cards = shuffle(OW_CARDS.map(function (c, i) { return i; }));
     var human = mode === "play" ? rnd(N) : -1, seats = [], ai = (set && set.ai) || [], k = 0;
     /* chosen cards stay; random seats draw from the cards nobody chose */
@@ -39,7 +51,7 @@
     cards = cards.filter(function (c) { return chosen.indexOf(c) < 0; });
     var def = lines.filter(function (l) { return l.def; })[0] || lines[0] || null;
     for (var i = 0; i < N; i++) {
-      var seat = { name: names[i], card: 0, av: rnd(1e9), human: i === human, alive: true, tok: 0 };
+      var seat = { name: i === human && me ? me : names[i], card: 0, av: rnd(1e9), human: i === human, alive: true, tok: 0 };
       if (i !== human) {
         var a = ai[k++] || {}, line = lineById(a.line) || def;
         seat.card = typeof a.card === "number" && OW_CARDS[a.card] ? a.card : cards.length ? cards.shift() : rnd(OW_CARDS.length);
@@ -74,7 +86,8 @@
     return a;
   }
   function human() { for (var i = 0; i < count(); i++) if (S.seats[i].human) return i; return -1; }
-  function shown(i) { return S.seats[i].human ? T.you : S.seats[i].name; }
+  /* a seat's name as the screen shows it: yours too, with a mark, so the name the AI calls you by is one you know */
+  function shown(i) { return S.seats[i].name + (S.seats[i].human ? T.youMark : ""); }
   function say(kind, seat, text, extra) {
     var e = { r: S.round, k: kind, s: seat, t: text };
     if (extra) for (var k in extra) e[k] = extra[k];
@@ -109,6 +122,8 @@
       "and steer the votes onto someone else.\n" +
       (K === 2 ? "- If you think you are odd, the other player whose clues fit your word is likely your partner: cover for " +
         "them quietly, never vote for them, and don't make it obvious.\n" : "") +
+      "- When you suspect, accuse, defend or jab at someone, call them by their name (you may add the seat number), so " +
+      "everyone at the table, the person too, knows who you mean.\n" +
       "- Every clue must add something new: never repeat a clue, yours or anyone's, or a reason you gave before.\n" +
       "- When something new happens (someone is out and their word is told, someone changes their vote, someone calls for a " +
       "vote), say in your thought whether you change your mind or keep it, and why.\n\n" +
@@ -121,7 +136,11 @@
     return "You are seat " + (i + 1) + ", named " + S.seats[i].name + ". " + c.description + " " + c.personality +
       " A line in your manner: " + c.mes_example;
   }
-  function system(i) { return rules() + "\n\n" + persona(i) + "\n\nYOUR WORD: " + wordOf(i) + "."; }
+  /* who sits where: the same all game, so it stays in the part of the prompt that never changes */
+  function table() {
+    return "THE TABLE: " + S.seats.map(function (s, j) { return "seat " + (j + 1) + " " + LoAgents.quote(s.name, 12); }).join(", ") + ".";
+  }
+  function system(i) { return rules() + "\n\n" + table() + "\n\n" + persona(i) + "\n\nYOUR WORD: " + wordOf(i) + "."; }
   /* where the table stands, said plainly each turn: who is in, who is out and what they held, last round's votes */
   function situation() {
     var inn = alive().map(function (j) { return j + 1; }).join(", ");
@@ -451,12 +470,12 @@
       }
       if (S.phase === "vote" && ((hv && hv.v === i) || (!hv && pick === i))) d.className += " talk";
       d.appendChild(avatar(s.av, !s.alive));
-      var n = document.createElement("b"); n.textContent = (i + 1) + " " + shown(i); d.appendChild(n);
+      var n = document.createElement("b"); n.textContent = (i + 1) + " " + s.name; d.appendChild(n);
       if (god && isOdd(i)) { var m = document.createElement("small"); m.className = "mark"; m.textContent = T.spyMark; d.appendChild(m); }
       if (thinkers[i]) { d.className += " think"; d.appendChild(dots()); }
       box.appendChild(d);
     });
-    var h = human(), word = S.mode === "play" && !reveal ? fmt(T.yourWord, { w: wordOf(h) }) : fmt(T.godView, { c: S.pair[0], s: S.pair[1] });
+    var h = human(), word = S.mode === "play" && !reveal ? fmt(T.yourWord, { name: S.seats[h].name, n: h + 1, w: wordOf(h) }) : fmt(T.godView, { c: S.pair[0], s: S.pair[1] });
     $("tag").textContent = (S.mode === "demo" ? T.demoTag : fmt(T.roundOf, { n: S.round, m: MAX_ROUNDS })) + " · " + word;
   }
   function drawLog() {
@@ -636,6 +655,15 @@
     var size = sizes(setup), top = document.createElement("div"); top.className = "setrow";
     top.appendChild(select([["1", T.oneOdd], ["2", T.twoOdd]], String(size.k), function (v) { setup.k = +v; keepSetup(); }));
     box.appendChild(top);
+    nameBox = null;
+    if (setMode === "play") {
+      var mine = document.createElement("div"); mine.className = "setrow";
+      var mh = document.createElement("b"); mh.textContent = T.myName; mine.appendChild(mh);
+      var inp = nameBox = document.createElement("input"); inp.type = "text"; inp.id = "myName"; inp.maxLength = 10;
+      inp.placeholder = T.myNamePh; inp.value = setup.me || "";
+      inp.addEventListener("change", function () { setup.me = myName(inp.value); inp.value = setup.me; keepSetup(); });
+      mine.appendChild(inp); box.appendChild(mine);
+    }
     for (k = 0; k < aiSeats(); k++) (function (k) {
       var a = setup.ai[k], row = document.createElement("div"); row.className = "setrow";
       var h = document.createElement("b"); h.textContent = fmt(T.aiN, { n: k + 1 }); row.appendChild(h);
@@ -648,6 +676,7 @@
     $("spread").hidden = lines.length < 2;
     screen("setup");
   }
+  var nameBox = null;
   function keepSetup() { try { PAD.save("setup", setup); } catch (e) {} }
   /* every line in turn round the table: a quick match of models */
   function spread() {
@@ -657,6 +686,7 @@
   function randomCards() { setup.ai.forEach(function (a) { a.card = ""; }); keepSetup(); showSetup(); PAD.sfx("tap"); }
   function begin(mode) {
     if (mode !== "demo" && aiState !== "ready") { PAD.sfx("err"); return; }
+    if (mode === "play" && nameBox && setup) { setup.me = myName(nameBox.value); keepSetup(); }
     S = newGame(mode, mode === "demo" ? OW_DEMO_STATE[LANG] : null, setup); pick = -1; lastDone = null;
     if (mode === "demo") S.game = "demo";
     $("result").textContent = ""; $("words").textContent = ""; $("cost").textContent = "";
