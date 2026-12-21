@@ -9,9 +9,11 @@ export function scripts(html) {
   return [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 }
 
-/* boot(file, {seed, pad, extra}): runs the app's scripts, then the files in `extra`, in one scope.
+/* boot(file, {seed, pad, extra, now}): runs the app's scripts, then the files in `extra`, in one scope.
    Returns {ctx, frame(ms), hashes}: frame() runs one screen refresh (1/60 s, or ms when given: a slow phone's frame), hashes gets one sha256 per
-   putImageData. Math.random is seeded, so a run is the same every time. */
+   putImageData. Math.random is seeded, so a run is the same every time. With `now` (ms since 1970), the app's clock is fixed too:
+   Date.now() and new Date() start there and move only with the frames, so an app that seeds from the time or picks
+   tonight's cast from the date does the same thing on every run, on any day. */
 export function boot(file, opt = {}) {
   const raf = [], listeners = {}, hashes = [];
   const ctx2d = {
@@ -63,6 +65,13 @@ export function boot(file, opt = {}) {
     __frame: (ms) => { const q = raf.splice(0); ts += (ms || 1000 / 60) + 1e-4; q.forEach((f) => f(ts)); },
     Math: Object.create(Math, { random: { value: mulberry32(opt.seed || 1) } })
   };
+  if (opt.now != null) {
+    const at = () => opt.now + Math.round(ts);
+    g.Date = class extends Date {
+      constructor(...a) { if (a.length) super(...a); else super(at()); }
+      static now() { return at(); }
+    };
+  }
   if (opt.pad) g.PAD = opt.pad;
   /* a little over 1/60 s per refresh, so float rounding never runs a game step twice or not at all */
   let ts = 0;

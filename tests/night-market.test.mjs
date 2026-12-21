@@ -17,6 +17,7 @@ const LopdaRoster = requireCjs(join(ROOT, "runtime/roster.js"));
 const ROSTER = LopdaRoster.forApp(JSON.parse(read("registry/roster.json")), "night-market");
 const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
 
+const NOW = new Date(2026, 4, 9, 20, 30).getTime();   /* a Saturday evening in May, local time: no festival */
 function start(stage, lang = "zh", store = {}) {
   const on = { press: [], release: [] };
   const pad = {
@@ -30,7 +31,9 @@ function start(stage, lang = "zh", store = {}) {
   };
   let bad = 0, puts = 0;
   const app = boot(APP, {
-    pad, seed: 5, stage,
+    /* a fixed evening: the app seeds its own dice from the clock and picks tonight's stalls and walkers from the date,
+       so on the real clock a test saw a different market every run (the backyard stroll test failed now and then) */
+    pad, seed: 5, stage, now: NOW,
     onPut(img) {
       puts++;
       const d = img.data;
