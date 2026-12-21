@@ -98,6 +98,7 @@ test("the speakers: lines with a name before the colon are spoken, the rest is n
     if (s.who) who.add(s.who);
     if (s.runs && s.runs.map((r) => r.t).join("") === "你回：吃了。") { sawReply = true; assert.equal(s.who, null); }
   }
-  assert.deepEqual([...who].sort(), ["你", "列车员", "爸", "老周"].sort());
+  /* 妈 only ever texts: her name comes from "# sms: 妈" (runtime 1.21.9) */
+  assert.deepEqual([...who].sort(), ["你", "列车员", "妈", "爸", "老周"].sort());
   assert.ok(sawReply, "the narration line with a colon stays narration");
 });

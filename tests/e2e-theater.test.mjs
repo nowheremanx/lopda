@@ -339,3 +339,39 @@ test("the second sample, words alone in two languages: its licence and content n
   assert.equal(await page(), "play");
   assert.deepEqual(errors, []);
 });
+
+test("a text names its sender, and a fade darkens the stage a step at a time, slow or quick, in the four tones", { skip }, async (t) => {
+  const { p, errors, key, step, imported } = await open(t);
+  const file = join(tmp, "fades.ink");
+  await writeFile(file, ["# title: 淡出", "# show: 安娜 left", "安娜：你好。", "到了没 # sms: 妈", "天黑了。 # fade: slow out",
+    "一片黑。", "# fade: in", "又亮了。", "-> END"].join("\n"));
+  await imported(file, "淡出");
+  await key("a");
+  await p.waitForFunction(() => window.LOPDA_DEBUG.theater.B.page === "play");
+  /* how many pixels of the stage are in each tone, ink first; nothing else may be there */
+  const tones = () => p.evaluate((T) => {
+    const c = document.querySelector("canvas.th-stage"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, n = [0, 0, 0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) { const k = T.indexOf(d[i] + "," + d[i + 1] + "," + d[i + 2]); n[k < 0 ? 4 : k]++; }
+    return n;
+  }, TONES);
+  const ALL = 320 * 180;
+  assert.equal((await step()).who, "安娜");
+  await key("a");
+  assert.equal((await step()).who, "妈");
+  assert.equal(await p.locator(".th-box.sms .th-who").textContent(), "妈", "the sender above the bubble");
+  assert.deepEqual(await tones(), [0, 0, 0, ALL, 0], "an empty stage is paper");
+  await key("a");
+  await sleep(350);
+  const mid = await tones();
+  assert.equal(mid[4], 0, "four tones only, halfway too");
+  assert.ok(mid[3] < ALL && mid[0] < ALL, "halfway through a slow fade: neither paper nor black (" + mid + ")");
+  await sleep(1500);
+  assert.deepEqual(await tones(), [ALL, 0, 0, 0, 0], "black at the end");
+  await key("a");
+  assert.deepEqual(await tones(), [ALL, 0, 0, 0, 0], "and black on the next line");
+  await key("a");
+  assert.equal((await step()).text, "又亮了。");
+  await sleep(700);
+  assert.deepEqual(await tones(), [0, 0, 0, ALL, 0], "back to paper");
+  assert.deepEqual(errors, []);
+});

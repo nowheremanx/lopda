@@ -75,6 +75,8 @@
 
   function runner(story) {
     var T = root.LopdaInkTags;
+    /* an EXTERNAL with an Ink function of the same name runs that function: nothing outside the story is ever bound */
+    story.allowExternalFunctionFallbacks = true;
     var self = { stage: blank(), log: [], cur: null, ended: null };
 
     function tagsOf(list) { var out = []; for (var i = 0; i < (list || []).length; i++) out.push(T.parse(list[i])); return out; }
@@ -107,6 +109,8 @@
           }
           step = merge(self.pending, step); self.pending = null;
           var sp = T.speaker(body), who = step.who !== undefined ? step.who : sp.who, words = step.who !== undefined ? body : sp.text;
+          /* "# sms: 妈": a text from 妈, unless the line names its own speaker */
+          if (!who && step.who === undefined && typeof step.sms === "string") who = step.sms;
           var line = { type: "line", who: who || null, text: T.plain(words), runs: T.runs(words), sms: step.sms || null,
             image: self.stage.image, chapter: step.chapter || null, fade: step.fade || null, sfx: step.sfx || null,
             clear: !!step.clear, gone: step.gone || null, end: step.end || null };
