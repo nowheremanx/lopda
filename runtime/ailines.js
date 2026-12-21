@@ -6,7 +6,7 @@
  *
  * The document, v:2:
  *   {v:2, next, lines:[{id, provider, n, key, model, visionModel, on, added, last?}], def,
- *    use:{scripts|studio|score|pet: {line, model}}, key, model, scoreModel}
+ *    use:{scripts|studio|score|pet|apps: {line, model}}, key, model, scoreModel}
  * - model is what the line writes with, visionModel what it reads pictures with (Tape4's score reading); "" means the
  *   provider's default (on OpenRouter the score-model default, Sol).
  * - use entries only pick a line. use.score.model is kept only while no OpenRouter line exists to take an old score model.
@@ -20,7 +20,7 @@
  */
 (function(){
 "use strict";
-var USES=["scripts","studio","score","pet"];
+var USES=["scripts","studio","score","pet","apps"];   /* apps: every store app that uses PAD.ai (decisions.md section 118) */
 
 function str(x){ return typeof x==="string" ? x : ""; }
 function copy(o){ var r={}, k; for(k in o) if(Object.prototype.hasOwnProperty.call(o,k)) r[k]=o[k]; return r; }

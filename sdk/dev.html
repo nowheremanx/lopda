@@ -126,6 +126,7 @@
 <script src="../runtime/sensors.js"></script>
 <!-- the runtime's rules for notes from apps (limits, the dialog's preview) and its speech (voices, limits) -->
 <script src="../runtime/notetext.js"></script>
+<script src="../runtime/aigate.js"></script>
 <script src="../runtime/speech.js"></script>
 <!-- the runtime's viewfinder look (luma, the Bayer dither, exposure and contrast), so a snap here gives the handheld's tones -->
 <script src="../runtime/finder.js"></script>
@@ -234,11 +235,11 @@
     document.getElementById("guard").textContent = "guard: off";
     if (chip) chip.stop();
     if (chip) document.getElementById("amb").value = "";
-    senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); linkReset();
+    senseStop("motion"); senseStop("mic"); speech.stop(); snapEnd(null); linkReset(); aiReset();
     /* a word book answer still pending belongs to the frame that is going away: drop it rather than post into the next one */
     if (wbAsk) { wbAsk = null; document.getElementById("wordbookbox").hidden = true; }
     dictLimit = WL.limiter();
-    var l = document.getElementById("lang").value, o = { music: !!chip, ambience: !!chip, sensors: true, notes: true, say: true, camera: true, dict: true, link: true };
+    var l = document.getElementById("lang").value, o = { music: !!chip, ambience: !!chip, sensors: true, notes: true, say: true, camera: true, dict: true, link: true, ai: true };
     if (l) o.lang = l;
     o.roster = window.LopdaRoster ? LopdaRoster.forApp(rosterDoc, appId) : [];
     if (rosterAt !== runToken) { rosterAt = runToken; log("PAD.roster: " + o.roster.length + " people"); }
@@ -269,6 +270,7 @@
     else if (d.op === "snap") snapOp(d);
     else if (d.op === "link") linkOp(d);
     else if (d.op === "dict") dictOp(d);
+    else if (d.op === "ai") aiOp(d);
     else if (d.op === "sfx" && typeof d.name === "string") {
       log("sfx " + d.name);
       /* the ten named sounds, from the same chip.js table the handheld plays */
@@ -311,6 +313,45 @@
   /* PAD.notes.append. The handheld shows the player its own dialog (the app's name, the title, the first lines of the text)
      and writes on A; here the dialog's words go to the log and the call answers as the select on the right says. Nothing is
      stored. The limits and the permission are the runtime's (runtime/notetext.js). */
+  /* PAD.ai (SPEC.md 6.12): a fake AI, so an app can be built without a key. It checks the request as the runtime does
+     (runtime/aigate.js), then streams back the last message ("(fake AI) ...") or, for json, a small object that echoes it.
+     A harness can tell it is the fake by that prefix. Calls are logged; nothing leaves this page. */
+  var aiUse = { calls: 0, in: 0, out: 0 }, aiTimers = {};
+  function aiReset() { Object.keys(aiTimers).forEach(function (k) { clearInterval(aiTimers[k].timer); }); aiTimers = {}; }
+  function aiOp(d) {
+    var G = window.LopdaAiGate, post = function (m) { m.pad = 1; frame.contentWindow.postMessage(m, "*"); };
+    var fail = function (code) { post({ op: "aied", i: d.i, error: code }); };
+    if (d.kind === "end") { log("ai.endGame " + d.game); return; }
+    if (d.kind === "stop") {
+      var t = aiTimers[d.target];
+      if (t) { clearInterval(t.timer); delete aiTimers[d.target]; post({ op: "aied", i: d.target, error: "stopped" }); log("ai.stop"); }
+      return;
+    }
+    if ((manifest.permissions || []).indexOf("ai") < 0) { log('ERROR PAD.ai needs "permissions": ["ai"] in manifest.json'); fail("denied"); return; }
+    if (d.kind === "status") { post({ op: "aied", i: d.i, v: { state: "ready", left: { day: G.DEFAULTS.day, month: G.DEFAULTS.month } } }); return; }
+    if (d.kind === "usage") { post({ op: "aied", i: d.i, v: { calls: aiUse.calls, in: aiUse.in, out: aiUse.out } }); return; }
+    if (d.kind !== "chat") return;
+    var c = G.clean(d.req);
+    if (!c.ok) { log("ERROR PAD.ai.chat: " + c.code); fail(c.code); return; }
+    var r = c.r, last = r.messages[r.messages.length - 1].content.replace(/\s+/g, " ").slice(0, 80);
+    var text = r.json ? JSON.stringify({ say: "(fake AI) " + last.slice(0, 40), pick: 0 }) : "(fake AI) " + last;
+    log("ai.chat" + (r.game ? " " + r.game : "") + (r.who ? "/" + r.who : "") + ": " + last);
+    var pos = 0, i = d.i;
+    var timer = setInterval(function () {
+      if (pos >= text.length) {
+        clearInterval(timer); delete aiTimers[i];
+        var use = { in: G.estimate(G.messagesText(r.messages)), out: G.estimate(text), cached: 0, est: true };
+        aiUse.calls++; aiUse.in += use.in; aiUse.out += use.out;
+        var v = { text: text, usage: use };
+        if (r.json) v.json = JSON.parse(text);
+        post({ op: "aied", i: i, v: v });
+        return;
+      }
+      var piece = text.slice(pos, pos + 12); pos += 12;
+      post({ op: "aitext", i: i, piece: piece });
+    }, 40);
+    aiTimers[i] = { timer: timer };
+  }
   function notesOp(d) {
     var NT = window.LopdaNoteText, reply = function (v) { frame.contentWindow.postMessage({ pad: 1, op: "noted", i: d.i, v: v }, "*"); };
     if ((manifest.permissions || []).indexOf("notes") < 0) { log('ERROR PAD.notes.append needs "permissions": ["notes"] in manifest.json'); reply("denied"); return; }

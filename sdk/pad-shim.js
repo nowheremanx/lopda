@@ -5,12 +5,12 @@
  * injects it as the first script of every app, so it must stay self-contained:
  * no closures over outer variables, no imports.
  *
- * The runtime calls it with options: lopdaPadShim({lang:"zh"|"en", music:true, ambience:true, sensors:true, notes:true, say:true, camera:true, dict:true, link:true, roster:[...]}).
+ * The runtime calls it with options: lopdaPadShim({lang:"zh"|"en", music:true, ambience:true, sensors:true, notes:true, say:true, camera:true, dict:true, link:true, ai:true, roster:[...]}).
  * Older runtimes pass none, so PAD.lang is undefined there and apps fall back to their own default; PAD.music is likewise undefined
  * unless the runtime can play it (runtime 0.11.0 and later, and sdk/dev.html), PAD.ambience (0.13.0 and later),
  * PAD.motion and PAD.mic (0.24.0 and later), PAD.notes and PAD.say (0.26.0 and later; Japanese say in 0.29.0, French in 1.11.0),
  * PAD.camera (0.28.0 and later), PAD.dict (0.36.0 and later), PAD.saveInfo / PAD.setSchema (0.46.0 and later)
- * PAD.link (0.58.0 and later) and PAD.roster (1.21.3 and later).
+ * PAD.link (0.58.0 and later), PAD.roster (1.21.3 and later) and PAD.ai (1.22.0 and later).
  *
  * Messages app -> runtime:  {pad:1, op:"save"|"load"|"remove"|"error"|"exit", ...}
  *                           {pad:1, op:"sfx", name}  or  {pad:1, op:"sfx", params:{wave, duty, from, to, ms, attack, decay, vol, vibrato:{depth, rate}}}
@@ -31,6 +31,9 @@
  *                           {pad:1, op:"link", i, action:"open", proto}   (needs "link")
  *                           {pad:1, op:"link", i, action:"send", data}    (data: a string or a Uint8Array)
  *                           {pad:1, op:"link", action:"close"}
+ *                           {pad:1, op:"ai", i, kind:"status"}  or  {pad:1, op:"ai", i, kind:"usage", game}   (needs "ai")
+ *                           {pad:1, op:"ai", i, kind:"chat", req:{messages, max, json, temperature, game, who}}
+ *                           {pad:1, op:"ai", kind:"stop", target}  or  {pad:1, op:"ai", kind:"end", game}
  *                           {pad:1, op:"help", has}   (has: true while the app listens to PAD.on("help"))
  *                           {pad:1, op:"back", has}   (has: true while the app listens to PAD.on("back"), runtime 1.9.0+)
  *                           {pad:1, op:"guard", text}   (text: a string while the app guards its progress, else null)
@@ -44,6 +47,8 @@
  *                           {pad:1, op:"dicted", i, v}  or  {pad:1, op:"dicted", i, error}
  *                                                        v: a words page, an entry, booleans, "saved"|"denied"|"full" or null
  *                           {pad:1, op:"linked", i, v}  v: an open or send result; "open" also carries initiator
+ *                           {pad:1, op:"aied", i, v}  or  {pad:1, op:"aied", i, error, text?, usage?}
+ *                           {pad:1, op:"aitext", i, piece}   (a chat's answer as it streams in)
  *                           {pad:1, op:"link", event:"message", data}
  *                           {pad:1, op:"link", event:"close", reason}
  *                           {pad:1, op:"tilt", x, y, heading, flat:{x, y}}  {pad:1, op:"shake"}  {pad:1, op:"sound", level, pitch, hz?}
@@ -96,7 +101,7 @@ function lopdaPadShim(opts) {
   var LANG = opts && (opts.lang === "zh" || opts.lang === "en") ? opts.lang : undefined;
   var MUSIC = !!(opts && opts.music === true), AMBIENCE = !!(opts && opts.ambience === true), SENSORS = !!(opts && opts.sensors === true);
   var NOTES = !!(opts && opts.notes === true), SAY = !!(opts && opts.say === true), CAMERA = !!(opts && opts.camera === true);
-  var DICT = !!(opts && opts.dict === true), LINK = !!(opts && opts.link === true);
+  var DICT = !!(opts && opts.dict === true), LINK = !!(opts && opts.link === true), AI = !!(opts && opts.ai === true);
 
   /* Buttons (lopda/1): the runtime forwards the chin keys; the keyboard works too. */
   var BUTTONS = ["up", "down", "left", "right", "a", "b", "start", "select"];
@@ -342,6 +347,53 @@ function lopdaPadShim(opts) {
     Object.freeze(link);
   }
 
+  /* AI ("permissions": ["ai"], runtime 1.22.0, SPEC.md 6.12, experimental): text in, text out. The runtime picks the
+     line, the model and the key; nothing here can name them. Only the fields the runtime knows cross over. */
+  var aiCalls = {};
+  var AI_CODES = ["off", "nokey", "denied", "over", "busy", "big", "bad", "key", "credit", "http", "server", "offline",
+    "timeout", "stopped", "empty", "badjson"];
+  var aiError = function (what, d) {
+    var code = AI_CODES.indexOf(d.error) >= 0 ? d.error : "offline";
+    var e = new Error("PAD.ai." + what + ": " + code); e.code = code;
+    if (code === "badjson" && typeof d.text === "string") { e.text = d.text; e.usage = d.usage; }
+    return e;
+  };
+  var aiAsk = function (kind, msg, extra) {
+    return new Promise(function (resolve, reject) {
+      var i = ++seq; aiCalls[i] = { resolve: resolve, reject: reject, kind: kind, onText: extra, all: "" };
+      msg.op = "ai"; msg.i = i; msg.kind = kind; post(msg);
+    });
+  };
+  var ai = !AI ? undefined : Object.freeze({
+    /* -> Promise<{state: "ready"|"off"|"nokey"|"over"|"busy", left: {day, month}}> */
+    status: function () { return aiAsk("status", {}); },
+    /* o: {messages: [{role, content}], max, json, temperature, game, who, onText(piece, all)}
+       -> a Promise of {text, json?, usage: {in, out, cached, est}} with .stop() */
+    chat: function (o) {
+      o = o || {};
+      var req = {};
+      if (Array.isArray(o.messages)) req.messages = o.messages.map(function (m) {
+        return { role: m && typeof m.role === "string" ? m.role : "", content: m && typeof m.content === "string" ? m.content : null };
+      });
+      if (typeof o.max === "number") req.max = o.max;
+      if (o.json === true) req.json = true;
+      if (typeof o.temperature === "number") req.temperature = o.temperature;
+      if (typeof o.game === "string") req.game = o.game;
+      if (typeof o.who === "string") req.who = o.who;
+      var id = 0;
+      var p = new Promise(function (resolve, reject) {
+        id = ++seq; aiCalls[id] = { resolve: resolve, reject: reject, kind: "chat", onText: typeof o.onText === "function" ? o.onText : null, all: "" };
+        post({ op: "ai", i: id, kind: "chat", req: req });
+      });
+      p.stop = function () { post({ op: "ai", kind: "stop", target: id }); };
+      return p;
+    },
+    /* -> Promise<{calls, in, out}>: one game's total, or today's without a game */
+    usage: function (game) { return aiAsk("usage", { game: typeof game === "string" ? game : "" }); },
+    /* the game is over: its total is closed in the player's usage page */
+    endGame: function (game) { if (typeof game === "string") post({ op: "ai", kind: "end", game: game }); }
+  });
+
   /* The forum residents' roster (runtime 1.21.3, SPEC.md 6.11): the people this app may show, in the order they joined,
      handed over when the app starts, so it is there from the first line. Read-only copies of the replies. */
   var roster = !(opts && Array.isArray(opts.roster)) ? undefined : Object.freeze(opts.roster.filter(function (e) {
@@ -402,6 +454,7 @@ function lopdaPadShim(opts) {
     camera: camera,
     dict: dict,
     link: link,
+    ai: ai,
     roster: roster,
     /* "help" (runtime 1.8.0+, SPEC.md 6.9): the runtime offers 说明 / Help in its ⋯ menu only while the app listens,
        so the shim tells it when the first listener comes and the last one goes. "back" (runtime 1.9.0+, SPEC.md 6.10)
@@ -468,6 +521,15 @@ function lopdaPadShim(opts) {
       else if (g.kind === "inBook") g.resolve(boolsOnly(d.v, g.n));
       else if (g.kind === "add" || g.kind === "remove") g.resolve(savedWord(d.v));
       else g.resolve(g.kind === "words" ? wordPage(d.v) : wordEntry(d.v));
+    }
+    else if (d.op === "aitext" && AI && aiCalls[d.i] && typeof d.piece === "string") {
+      var at = aiCalls[d.i]; at.all += d.piece;
+      if (at.onText) { try { at.onText(d.piece, at.all); } catch (err) { setTimeout(function () { throw err; }); } }
+    }
+    else if (d.op === "aied" && AI && aiCalls[d.i]) {
+      var ac = aiCalls[d.i]; delete aiCalls[d.i];
+      if (d.error != null) ac.reject(aiError(ac.kind, d));
+      else ac.resolve(d.v);
     }
     else if (d.op === "linked" && LINK && linkOpens[d.i]) {
       var lo = linkOpens[d.i]; delete linkOpens[d.i];

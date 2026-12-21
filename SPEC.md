@@ -23,7 +23,7 @@ the save's metadata and schema (`PAD.saveInfo`, `PAD.setSchema`), see sections 6
 progress would be lost (`PAD.on("back")`, `PAD.guard`, runtime 1.9.0), see section 6.10. One more is **experimental**:
 a message link to another handheld (`"permissions": ["link"]`, `PAD.link`), see section 6.8. It is part of `lopda/1`
 but not frozen with it, and may still change. So is the forum residents' roster (`PAD.roster`, runtime 1.21.3), see
-section 6.11.
+section 6.11, and AI through the player's own AI line (`"permissions": ["ai"]`, `PAD.ai`, runtime 1.22.0), see section 6.12.
 
 A Lo-PDA app is one self-contained HTML file plus a small manifest. The runtime
 installs it from the registry, pins it to an exact version, and runs it inside
@@ -73,7 +73,7 @@ No other files are loaded. Images, sounds and fonts must be embedded in
 | `i18n` | Optional. Store text in other languages: `{"en": {"name", "description"}, "zh": {...}}`. Only `zh` and `en`, only those two fields, same rules as above. The store and home screen show the entry for the player's language and fall back to `name` / `description`. |
 | `author` | Name or handle. |
 | `license` | One of: `MIT`, `0BSD`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Apache-2.0`, `CC0-1.0`, `Unlicense`. |
-| `permissions` | Array. Usually empty. Seven capabilities (`lopda/1`): `"files"`, the app may export and import files, each time confirmed by the player (section 6.2); `"motion"`, tilt, shake and heading; `"mic"`, the microphone's loudness and pitch (both section 6.4); `"notes"`, the app may add text to a note of its own in the player's notes, each time confirmed by the player (section 6.5); `"camera"`, the app may ask for a photo, which the player takes in the runtime's viewfinder and the app gets as a small four-tone picture (section 6.6); `"wordbook"`, the app may read and change the player's word book (section 6.7); `"link"`, the app may open a message link to the same app on one other handheld, over sound (section 6.8, runtime 0.58.0+). The store shows them as icons on the app's entry and asks the player before installing (runtime 0.44.0+); an app allowed then does not ask on first use, while files and notes still confirm every call. Anything else fails the checker. |
+| `permissions` | Array. Usually empty. Eight capabilities (`lopda/1`): `"files"`, the app may export and import files, each time confirmed by the player (section 6.2); `"motion"`, tilt, shake and heading; `"mic"`, the microphone's loudness and pitch (both section 6.4); `"notes"`, the app may add text to a note of its own in the player's notes, each time confirmed by the player (section 6.5); `"camera"`, the app may ask for a photo, which the player takes in the runtime's viewfinder and the app gets as a small four-tone picture (section 6.6); `"wordbook"`, the app may read and change the player's word book (section 6.7); `"link"`, the app may open a message link to the same app on one other handheld, over sound (section 6.8, runtime 0.58.0+); `"ai"`, the app may send text to the player's own AI line and get text back, within the player's budgets (section 6.12, runtime 1.22.0+, experimental). The store shows them as icons on the app's entry and asks the player before installing (runtime 0.44.0+); an app allowed then does not ask on first use, while files and notes still confirm every call. Anything else fails the checker. |
 | `buttons` | Optional, `lopda/1` only. `true` shows the chin buttons while the app runs (section 4). Leave it out for touch-only apps. |
 | `cheats` | Optional, `lopda/1` only (runtime 1.21.0+). Cheats for players and testers, applied by the Terminal's `cheat` command to the app's save (section 2.1). Older runtimes ignore the field. |
 
@@ -854,6 +854,56 @@ check that `PAD.roster` exists, and treat `undefined` as nobody.
   one behind it, so a new person shows up once the handheld has fetched them, usually from its next start. The first
   time, an app may wait up to 2.5 s for the file, and starts with an empty roster when there is none.
 - `sdk/dev.html` reads the same file and logs how many people the app was given.
+
+### 6.12 AI
+
+An app can send text to the player's own AI line and get text back: AI players in a game, a character who answers,
+a word game judged by a model. Added in runtime 1.22.0, **experimental**: check that `PAD.ai` exists, declare
+`"permissions": ["ai"]`, and keep the app playable (or at least explainable) without it. The player brings the key
+(Settings → AI 线路) and pays the provider; the runtime never shows the app the key, the provider, the address or the model.
+
+```js
+await PAD.ai.status()
+// -> {state: "ready" | "off" | "nokey" | "over" | "busy", left: {day, month}}   left: tokens
+
+const call = PAD.ai.chat({
+  messages: [{role: "system", content: "..."}, {role: "user", content: "..."}],
+  max: 400,           // output tokens, 1 to 1500 (400 when left out)
+  json: true,         // the runtime finds the first JSON object in the answer: r.json
+  temperature: 0.8,   // optional, 0 to 1.5
+  game: "g7",         // optional: the game this call belongs to (a per-game budget and total), 1-24 of A-Z a-z 0-9 _ . -
+  who: "seat3",       // optional: which of your characters asked, same rule; for your own bookkeeping
+  onText: (piece, all) => {}   // optional: the answer as it streams in
+});
+call.stop();
+const r = await call;  // {text, json?, usage: {in, out, cached, est}}
+await PAD.ai.usage("g7");   // -> {calls, in, out} of one game, or of today without an argument
+PAD.ai.endGame("g7");       // the game is over: its total is closed on the player's usage page
+```
+
+- **Failures** reject with `err.code`: `off` (the player turned AI off for this app), `nokey` (no AI line),
+  `denied` (no permission, or the player said no), `over` (a budget is spent), `busy` (too many calls: more than 30 a
+  minute, or 16 waiting; or a runtime dialog is open), `big` (over the limits below), `bad` (not a request), `key`,
+  `credit` (the player's balance), `http`, `server`, `offline`, `timeout`, `stopped`, `empty`, `badjson` (asked for JSON,
+  none found; `err.text` holds the answer, `err.usage` what it cost). Plan a way on for each: a rule-based move, a
+  retry later, or a line to the player.
+- **Limits.** Messages are `{role: "system" | "user" | "assistant", content: string}`, at most 64 of them and 64 KB of
+  text together; no pictures, no tools, nothing else crosses. At most 3 calls of one app run at once (4 for all apps
+  together); the rest wait in turn. Every call of the app stops (`stopped`) when it closes or the page is hidden.
+- **Budgets.** The player sees every app's tokens on Settings → AI 线路 → 用量与预算 and sets its caps there. The
+  defaults: 500,000 tokens a game, 1,000,000 a day and 10,000,000 a month per app, 20,000,000 a month for all store apps
+  together; input and output count alike. A call that could pass a cap is refused before it goes out (`over`).
+  `status().left` says what is left; show it, and end a game cleanly when it runs low.
+- **Permission.** The install dialog shows the AI icon and grants it. An app that has the permission but no grant
+  (installed before it asked, or an update added it) gets the runtime's own dialog on its first `chat`, once.
+- **What to send.** Only what the game needs. The text goes to the player's AI provider; never send the player's notes,
+  photos or word book, and say in the app what is sent. The store review checks the prompts in your source.
+- **Your engine decides.** Treat an answer as a proposal: check it against the legal moves, retry once with the reason,
+  then fall back to a rule of your own. A model's answer must never be able to break your rules.
+- **Text on screen.** A model can write any character, and a `data-lo-font` block holds only the ones your app uses, so
+  show answers on an HTML screen in the system font (`sdk/UI.md`), not drawn in lopix12.
+- `sdk/dev.html` answers with a fake AI (it echoes the last message, or a small JSON object), so an app can be built
+  without a key. `sdk/examples/ai-echo` is a working example.
 
 ## 7. Size and quality
 

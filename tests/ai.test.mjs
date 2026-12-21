@@ -23,6 +23,8 @@ function stream(pieces, signal) {
     }) },
   };
 }
+/* objects made inside the script's realm, as plain ones */
+function plain(x) { return JSON.parse(JSON.stringify(x)); }
 function event(o) { return "data: " + JSON.stringify(o) + "\n\n"; }
 function piece(text, model) { return event({ model, choices: [{ delta: { content: text } }] }); }
 /* a host whose fetch answers with `answer(url, opts)`; timers are manual unless real is asked for */
@@ -56,13 +58,32 @@ test("ask() sends one streaming request to OpenRouter with the key, and streams 
   assert.equal(o.method, "POST");
   assert.equal(o.credentials, "omit");
   assert.equal(o.headers.Authorization, "Bearer sk-or-test");
-  assert.deepEqual(JSON.parse(o.body), { model: "openrouter/auto", messages: [{ role: "user", content: "hi" }], stream: true });
+  assert.deepEqual(JSON.parse(o.body), { model: "openrouter/auto", messages: [{ role: "user", content: "hi" }], stream: true,
+    stream_options: { include_usage: true } });
 });
 
 test("ask() uses the model and the token limit it is given", async () => {
   const { h, calls } = host((u, o) => stream([piece("OK")], o.signal));
   assert.equal(await h.ask({ key: "k", model: "a/b", max: 16, messages: [] }), "OK");
-  assert.deepEqual(JSON.parse(calls[0].opts.body), { model: "a/b", messages: [], stream: true, max_tokens: 16 });
+  assert.deepEqual(JSON.parse(calls[0].opts.body), { model: "a/b", messages: [], stream: true, max_tokens: 16,
+    stream_options: { include_usage: true } });
+});
+
+test("ask() reports the provider's token counts, and Kimi is not sent stream_options", async () => {
+  const usage = { prompt_tokens: 120, completion_tokens: 30, prompt_tokens_details: { cached_tokens: 64 } };
+  const { h, calls } = host((u, o) => stream([piece("hi"), event({ choices: [], usage }), "data: [DONE]\n\n"], o.signal));
+  const got = [];
+  assert.equal(await h.ask({ key: "k", temperature: 0.7, messages: [], onUsage: (x) => got.push(x) }), "hi");
+  assert.deepEqual(plain(got), [{ in: 120, out: 30, cached: 64 }]);
+  assert.equal(JSON.parse(calls[0].opts.body).temperature, 0.7);
+  /* DeepSeek's own name for the cache hits */
+  assert.deepEqual(plain(AI.usageOf({ prompt_tokens: 10, completion_tokens: 2, prompt_cache_hit_tokens: 8 })), { in: 10, out: 2, cached: 8 });
+  /* Kimi: no stream_options sent, a usage inside the choice still read */
+  const k = host((u, o) => stream([event({ choices: [{ delta: { content: "ok" }, usage: { prompt_tokens: 5, completion_tokens: 1 } }] })], o.signal));
+  const kg = [];
+  await k.h.ask({ provider: "kimi", key: "k", messages: [], onUsage: (x) => kg.push(x) });
+  assert.equal(JSON.parse(k.calls[0].opts.body).stream_options, undefined);
+  assert.deepEqual(plain(kg), [{ in: 5, out: 1, cached: 0 }]);
 });
 
 test("ask() without a key fails at once and sends nothing", async () => {

@@ -856,3 +856,35 @@ test("link: incoming messages and close reach PAD.on('link'); close sets state",
   a.fromRuntime({ pad: 1, op: "link", event: "message", data: "after off" });
   assert.equal(log.length, 3, "PAD.off stops the listener");
 });
+
+test("PAD.ai: only with the runtime's ai option; chat sends only known fields, streams, resolves and fails with codes", async () => {
+  assert.equal(app().PAD.ai, undefined);
+  const a = app({ ai: true });
+  assert.ok(Object.isFrozen(a.PAD.ai));
+  const pieces = [];
+  const p = a.PAD.ai.chat({ messages: [{ role: "user", content: "hi", extra: 1 }], max: 50, json: true, temperature: 0.5,
+    game: "g1", who: "s2", model: "x", url: "https://evil", onText: (piece, all) => pieces.push([piece, all]) });
+  const sent = a.posted().pop();
+  assert.deepEqual(sent, { op: "ai", i: sent.i, kind: "chat", pad: 1,
+    req: { messages: [{ role: "user", content: "hi" }], max: 50, json: true, temperature: 0.5, game: "g1", who: "s2" } });
+  a.fromRuntime({ pad: 1, op: "aitext", i: sent.i, piece: "{\"a\"" });
+  a.fromRuntime({ pad: 1, op: "aitext", i: sent.i, piece: ":1}" });
+  a.fromRuntime({ pad: 1, op: "aied", i: sent.i, v: { text: "{\"a\":1}", json: { a: 1 }, usage: { in: 3, out: 2, cached: 0, est: false } } });
+  const r = await p;
+  assert.equal(r.json.a, 1);
+  assert.deepEqual(pieces, [["{\"a\"", "{\"a\""], [":1}", "{\"a\":1}"]]);
+  /* stop posts the call's id; a failure carries its code, badjson its text */
+  const q = a.PAD.ai.chat({ messages: [{ role: "user", content: "x" }] });
+  const qi = a.posted().pop().i;
+  q.stop();
+  assert.deepEqual(a.posted().pop(), { op: "ai", kind: "stop", target: qi, pad: 1 });
+  a.fromRuntime({ pad: 1, op: "aied", i: qi, error: "badjson", text: "nope", usage: { in: 1, out: 1 } });
+  await assert.rejects(q, (e) => e.code === "badjson" && e.text === "nope");
+  const s = a.PAD.ai.status();
+  const si = a.posted().pop();
+  assert.equal(si.kind, "status");
+  a.fromRuntime({ pad: 1, op: "aied", i: si.i, error: "weird" });
+  await assert.rejects(s, { code: "offline" });
+  a.PAD.ai.endGame("g1");
+  assert.deepEqual(a.posted().pop(), { op: "ai", kind: "end", game: "g1", pad: 1 });
+});

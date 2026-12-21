@@ -36,6 +36,7 @@ runtime/        the PWA: index.html, bootguard.js (loaded first, ES3: if boot.js
                 speech.js (the phone's voices for the dictionary's 发音 and PAD.say; shared with sdk/dev.html),
                 ai.js (the AI lines: a fixed table of five providers' chat completions (OpenRouter, DeepSeek, Kimi, Qwen, SiliconFlow), streamed with the user's own key, each key sent only to its own provider; decisions.md sections 34 and 61),
                 ailines.js (the AI lines' document v:2: several keys like SIM cards, on/off, a default and one line per use, the upgrade from the single key; pure functions),
+                aigate.js (the store apps' AI gateway behind PAD.ai: request checks, the usage ledger `data/users/local/ai-usage` (built-ins too), the budgets `data/users/local/ai-apps`, the queue and rate limit; pure functions plus gate(env); decisions.md section 118),
                 sensors.js (tilt, shake, heading and the microphone's level and pitch for apps, the audio session; shared with sdk/dev.html),
                 gamepad.js (Bluetooth controllers, remotes and keyboards as the chin pad's keys through LP.setButton; polled while the chin pad
                 shows or its Settings page is open, keys only while the pad shows; default keys per kind, press-to-bind on Settings -> 手柄, `data/users/local/gamepad` {v:1, maps, keys, labels}; decisions.md section 78),
@@ -240,6 +241,10 @@ node --test                                  # the test suite; must pass
   app's back key while it listens; while guarded, HOME (and a ◂ the app does not take) leaves only when held 0.6 s
   (core.js holdToLeave). `LoLearn.leave` (lo-learn 0.4.0) wires both for learning apps.
 - `"cheats"` (runtime 1.21.0+, SPEC.md 2.1, optional): named changes to the app's own save (`set` / `merge` / `add` / `union` ops, an optional int or choice arg) that the Terminal's `cheat <app> <name> [value] --yes` applies; data, never code; checked by runtime/cheats.js.
+- `"ai"` (runtime 1.22.0+, SPEC.md 6.12, experimental: check `PAD.ai` exists): `PAD.ai.status()`, `PAD.ai.chat({messages, max, json,
+  temperature, game, who, onText})` -> {text, json?, usage} with `.stop()`, `PAD.ai.usage(game?)`, `PAD.ai.endGame(game)`; text only, the
+  runtime picks the line and model (the "apps" use), meters every call and enforces the player's budgets (Settings -> AI 线路 -> 用量与预算);
+  sdk/dev.html has a fake AI; sdk/examples/ai-echo is the example. decisions.md section 118.
 - `PAD.roster` (runtime 1.21.3+, SPEC.md 6.11, experimental, no permission): a frozen array of forum residents' replies
   `{v, id, look, lines, npc?, k}` in join order, from `registry/roster.json`: everyone who signed up in this app and anyone who said
   yes to other apps (`npc: true`, inside the key); undefined on older runtimes. App-only data about a person stays in the app by id

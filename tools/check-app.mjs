@@ -31,7 +31,7 @@ const SOUNDS = ["tap", "tick", "move", "ok", "err", "hit", "miss", "coin", "win"
 const AMBIENCES = ["rain", "waves", "waterfall", "wind", "fire", "stream"];
 const MAX_BYTES = 512 * 1024;
 const WARN_BYTES = 450 * 1024;      /* room left for a fix or a translation before the limit */
-const PERMISSIONS = ["files", "motion", "mic", "notes", "camera", "wordbook", "link"];
+const PERMISSIONS = ["files", "motion", "mic", "notes", "camera", "wordbook", "link", "ai"];
 const CATEGORIES = ["game", "simulator", "productivity", "education", "create", "story", "life"];
 const LICENSES = ["MIT", "0BSD", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Apache-2.0", "CC0-1.0", "Unlicense"];
 const PALETTE = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
@@ -268,6 +268,10 @@ export function checkApp(dir) {
   const usesLink = /PAD\.link\b/.test(code);
   if (usesLink && !perms.includes("link")) errors.push('PAD.link needs "permissions": ["link"] in manifest.json');
   if (!usesLink && perms.includes("link")) warnings.push('"link" is declared but PAD.link is never used: drop it');
+  /* AI for store apps (SPEC.md 6.12): PAD.ai needs "ai" */
+  const usesAi = /PAD\.ai\b/.test(code);
+  if (usesAi && !perms.includes("ai")) errors.push('PAD.ai needs "permissions": ["ai"] in manifest.json');
+  if (!usesAi && perms.includes("ai")) warnings.push('"ai" is declared but PAD.ai is never used: drop it');
   if (usesButtons && m.buttons !== true) warnings.push('uses PAD.on but "buttons" is not true, so the chin buttons stay hidden (keyboard still works)');
   return { id, errors, warnings, info };
 }

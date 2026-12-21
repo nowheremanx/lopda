@@ -19,7 +19,7 @@ var own=LP.own, toast=LP.toast, put=LP.put, sfx=LP.sfx, show=LP.show, showPad=LP
 /* community apps that come installed, in this order on the home screen after the built-ins (docs/design/pad-files.md) */
 var PREINSTALL=["calculator","paint"];
 /* capabilities a manifest may ask for (SPEC.md section 2) */
-var PERMISSIONS=["files","motion","mic","notes","camera","wordbook","link"];
+var PERMISSIONS=["files","motion","mic","notes","camera","wordbook","link","ai"];
 /* a permission as one glance: 16 x 16 pixel icons, the same format as ICONS in core.js. The store's entry shows
    them instead of a line of text; the install dialog shows them with a one-word label (decisions.md section 42). */
 var PERM_ICONS={
@@ -29,7 +29,9 @@ var PERM_ICONS={
   notes:["................","................","...........00...","..........0330..",".........0330...","........0330....",".......0330.....","......0330......",".....0330.......","....0330........","....000.........","...00...........","..00............","................","................","................"],
   camera:["................","................","....0000........","..000000000000..",".03333333333330.",".03300000333330.",".03011111033000.",".00112222103330.",".00122332103330.",".00122332103330.",".00112222103330.",".03011111033330.",".03300000333330.",".00000000000000.","................","................"],
   wordbook:["................","................","..000000000000..","..033330033330..","..031130031130..","..033330033330..","..031130031130..","..033330033330..","..031130031130..","..033330033330..","..033330033330..","..000000000000..",".......0220.....",".......0220.....","........00......","................"],
-  link:["................",".......00.......","......0330......","......0330......","..0...0330...0..",".0....0330....0.","0.....0330.....0",".0....0330....0.","..0...0330...0..","......0330......","......0330......",".....033330.....","....03333330....","....00000000....","................","................"]
+  link:["................",".......00.......","......0330......","......0330......","..0...0330...0..",".0....0330....0.","0.....0330.....0",".0....0330....0.","..0...0330...0..","......0330......","......0330......",".....033330.....","....03333330....","....00000000....","................","................"],
+  /* a speech bubble with AI in it (decisions.md section 118) */
+  ai:["................",".00000000000000.","0333333333333330","0333003330000330","0330330333003330","0330330333003330","0330000333003330","0330330333003330","0330330330000330","0333333333333330",".00000000000000.","....000.........","....00..........","....0...........","................","................"]
 };
 function permIcon(p,cls){
   var s=document.createElement("span"); s.className=cls||"perm"; s.title=tr("store.perm."+p); s.setAttribute("aria-label",tr("store.perm."+p));
@@ -328,7 +330,7 @@ function stopUpdates(){
    capabilities is confirmed before it is downloaded, and the capabilities it can be granted are remembered then;
    files and notes still ask on every use (decisions.md section 42). An older install, an update that adds a
    permission, or "update all" has no such grant, so the first use asks as before. */
-var GRANTABLE=["motion","mic","camera","wordbook","link"];
+var GRANTABLE=["motion","mic","camera","wordbook","link","ai"];
 function install(r,btn,then){
   if(updating) return;
   var a=installedOf(r.id), perms=validPerms(r.permissions);
@@ -600,6 +602,7 @@ function runApp(a){
   LP.snap.cancel();   /* the old app's viewfinder closes with its frame */
   LP.speech.stop();   /* and its speech */
   closeLink(S.running);   /* and its link, if the link belongs to it */
+  aiStopAll(S.running);   /* and its AI calls: an answer would come back to a frame that is gone, and cost all the same */
   sensors.stopAll();   /* the old app's tilt and microphone end with its frame */
   LP.chip.stop();   /* the old app's song and ambience end with its frame */
   S.running=a;
@@ -620,7 +623,7 @@ function runApp(a){
   var start=function(h){ withRoster(function(){
     if(S.running!==a) return;
     var people=window.LopdaRoster ? window.LopdaRoster.forApp(rosterDoc,a.id) : [];
-    freshRunFrame(lopdaWrapApp(h,{lang:I18N.lang, music:true, ambience:true, sensors:true, notes:true, say:true, camera:true, dict:true, link:true, roster:people}));
+    freshRunFrame(lopdaWrapApp(h,{lang:I18N.lang, music:true, ambience:true, sensors:true, notes:true, say:true, camera:true, dict:true, link:true, ai:true, roster:people}));
   }); };
   if(a.html){ start(a.html); return; }
   freshRunFrame('<body style="margin:0;height:100%;display:flex;align-items:center;justify-content:center;background:#a3ad7e;color:#1f2a14;font:16px monospace">'+tr("run.loading")+'</body>');
@@ -962,6 +965,8 @@ window.addEventListener("message",function(e){
     snapRequest(S.running,f.contentWindow,d);
   } else if(d.op==="link"){
     linkRequest(S.running,f.contentWindow,d);
+  } else if(d.op==="ai"){
+    aiRequest(S.running,f.contentWindow,d);
   } else if(d.op==="sfx"){
     var named=APP_SFX.indexOf(d.name)>=0, custom=!named && d.params && typeof d.params==="object";
     if(!named && !custom) return;
@@ -1208,7 +1213,7 @@ LP.sensorGrants={
     return Object.keys(grants).map(function(id){
       var a=installedOf(id), sid=id.indexOf("local:")===0 ? id.slice(6) : null;
       var name=a ? appName(a) : sid ? tr("set.sense.script",{name:(LP.scripts && LP.scripts.nameOf && LP.scripts.nameOf(sid)) || tr("set.sense.noname")}) : id;
-      return {id:id, name:name, kinds:["motion","mic","camera","wordbook","link"].filter(function(k){ return granted(id,k); })};
+      return {id:id, name:name, kinds:["motion","mic","camera","wordbook","link","ai"].filter(function(k){ return granted(id,k); })};
     }).filter(function(g){ return g.kinds.length; });
   },
   revoke:revokeSense
@@ -1515,6 +1520,56 @@ function dictRequest(app,win,d){
   },function(){ reply(null); });
 }
 
+/* ---------- AI for store apps: PAD.ai (SPEC.md 6.12, decisions.md section 118). The app sends text, the gateway in
+   settings.js (LP.ai.apps over runtime/aigate.js) picks the line, the model and the key, checks the budgets and meters the
+   call. The app is named by the runtime (the one running), never by its own message. "ai" in the manifest; the install
+   dialog grants it, and an app that has the permission but no grant (installed before, or the update added it) asks once
+   on its first chat, like the word book. Every call of the app stops when it closes or the page goes away. */
+var aiLive={};
+function aiReply(app,win,msg){
+  if(S.running!==app || $("run-frame").contentWindow!==win) return false;
+  msg.pad=1; win.postMessage(msg,"*"); return true;
+}
+function aiChat(app,win,d){
+  var api=LP.ai.apps, i=d.i;
+  var call=api.chat(app.id,d.req,function(piece){ aiReply(app,win,{op:"aitext", i:i, piece:piece}); });
+  aiLive[i]=call;
+  call.then(function(r){
+    delete aiLive[i];
+    var v={text:r.text, usage:r.usage}; if(r.json) v.json=r.json;
+    aiReply(app,win,{op:"aied", i:i, v:v});
+  },function(e){
+    delete aiLive[i];
+    var m={op:"aied", i:i, error:e && e.code || "offline"};
+    if(e && e.code==="badjson"){ m.text=e.text; m.usage=e.usage; }
+    aiReply(app,win,m);
+  });
+}
+function aiRequest(app,win,d){
+  var api=LP.ai && LP.ai.apps;
+  var fail=function(code){ aiReply(app,win,{op:"aied", i:d.i, error:code}); };
+  if(d.kind==="end"){ if(api && typeof d.game==="string") api.endGame(app.id,d.game); return; }
+  if(d.kind==="stop"){ var c=aiLive[d.target]; if(c && c.stop) c.stop(); return; }
+  if(!api){ fail("off"); return; }
+  if(!allowed(app,"ai")){ fail("denied"); return; }
+  if(d.kind==="status"){ aiReply(app,win,{op:"aied", i:d.i, v:api.status(app.id)}); return; }
+  if(d.kind==="usage"){ aiReply(app,win,{op:"aied", i:d.i, v:api.usage(app.id,typeof d.game==="string" ? d.game : "")}); return; }
+  if(d.kind!=="chat") return;
+  if(granted(app.id,"ai")){ aiChat(app,win,d); return; }
+  /* the first chat without a grant: one dialog, never over another dialog or the viewfinder */
+  if(LP.snap.isOpen() || ask){ fail("busy"); return; }
+  var req={app:app, win:win, i:d.i, aiAsk:true};
+  req.text=tr("ai.ask",{name:appName(app)});
+  req.okLabel=tr("sense.allow"); req.noLabel=tr("sense.deny");
+  req.ok=function(){ closeAsk(false); grant(app.id,"ai"); aiChat(app,win,d); };
+  req.cancel=function(){ fail("denied"); };
+  openAsk(req);
+}
+function aiStopAll(app){
+  if(app && LP.ai && LP.ai.apps) LP.ai.apps.stop(app.id);
+  aiLive={};
+}
+
 /* the AudioContext was made again: the microphone goes into the new one */
 LP.builtin({id:"sensors", audio:function(){ sensors.rewire(); },
   ready:function(){
@@ -1563,12 +1618,16 @@ LP.builtin({id:"store", label:"app.store", icon:"store", view:"store",
 LP.builtin({id:"run", view:"run", keepPad:true,
   leave:function(){
     if(S.running) flushKv(S.running.id);
-    closeRunMenu(); closeAsk(false); LP.snap.cancel(); LP.speech.stop(); closeLink(S.running); sensors.stopAll(); LP.chip.stop(); LP.keepAwake(false); freshRunFrame(); S.running=null;
+    closeRunMenu(); closeAsk(false); LP.snap.cancel(); LP.speech.stop(); closeLink(S.running); aiStopAll(S.running); sensors.stopAll(); LP.chip.stop(); LP.keepAwake(false); freshRunFrame(); S.running=null;
     S.runBack=false; S.runGuard=null;
   },
   /* the page going to the background may be its last moment: iOS freezes the 500 ms timer and may then end the page,
      so a save still waiting is written now (issue #440). Nothing waiting, nothing written. */
-  pause:function(){ if(S.running && kvTimers[S.running.id]) flushKv(S.running.id); },
+  pause:function(){
+    if(S.running && kvTimers[S.running.id]) flushKv(S.running.id);
+    /* a hidden page loses its requests anyway (iOS ends them): the app hears "stopped" and can go on from its save */
+    if(S.running) aiStopAll(S.running);
+  },
   lang:function(){
     /* apps read PAD.lang once at start: a running app is started again in the new language */
     if(S.running && !$("v-run").hidden) runApp(S.running);
