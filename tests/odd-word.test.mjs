@@ -104,7 +104,7 @@ test("with you at the table: a clue with your word is refused, your clue and vot
   const app = bootDom(FILE, { pad: p, seed: 3 });
   await run(app, () => false, 5);
   click(app.els.play); await run(app, () => false, 3); click(app.els.go);
-  let refused = false, voted = 0, lastWords = 0;
+  let refused = false, voted = 0, lastWords = 0, talked = 0;
   for (let i = 0; i < 4000 && !over(p); i++) {
     app.advance(100); await flush();
     /* the fake DOM keeps old children when textContent is cleared: the newest controls are at the end */
@@ -130,6 +130,11 @@ test("with you at the table: a clue with your word is refused, your clue and vot
       input.value = "这句嘴炮写得实在是太长太长太长了根本放不下啊"; click(cast);
       assert.match(app.els.hint.textContent, /20 字以内/);
       input.value = "就是你"; click(cast); voted++;
+    } else if (/说说你的看法|你平票了/.test(app.els.hint.textContent) && act.length) {
+      /* the discussion: say a view the first time, skip after; a tie: a line for yourself */
+      const row = act[act.length - 1];
+      if (!talked || /你平票了/.test(app.els.hint.textContent)) { row.children[0].value = "我觉得有人说得太含糊了"; click(row.children[1]); talked++; }
+      else click(row.children[2]);
     } else if (/你出局了/.test(app.els.hint.textContent) && act.length) {
       const row = act[act.length - 1], input = row.children[0];
       input.value = "冤枉啊"; click(row.children[1]); lastWords++;
@@ -139,6 +144,8 @@ test("with you at the table: a clue with your word is refused, your clue and vot
   assert.equal(g.phase, "over");
   assert.ok(refused);
   assert.ok(voted > 0, "voted by tapping a face");
+  assert.ok(talked > 0 && g.log.some((e) => e.k === "talk" && g.seats[e.s].human), "your view is in the discussion");
+  assert.ok(g.log.some((e) => e.k === "talk" && !g.seats[e.s].human), "the AI talk too");
   assert.ok(g.log.some((e) => e.k === "vote" && e.s === g.seats.findIndex((s) => s.human) && e.t === "就是你"), "your jab is in the log");
   if (lastWords) assert.ok(g.log.some((e) => e.k === "last" && e.t === "冤枉啊"));
   const me = g.seats.findIndex((s) => s.human);
@@ -193,12 +200,17 @@ test("a tied vote puts nobody out and the next round's prompts still build", asy
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.ok(g.log.some((e) => e.k === "tie"));
-  /* a first tie goes to a runoff between the tied, voted by the others; only a second tie leaves nobody out */
+  /* a first tie: the tied each say one line, then everyone still in votes again between them; a second tie leaves nobody out */
   const pk = g.log.find((e) => e.k === "pk");
   assert.ok(pk && pk.c.length >= 2);
+  const at = g.log.indexOf(pk);
   const runoff = g.log.filter((e) => e.k === "vote" && e.pk && e.r === pk.r);
-  const everyone = pk.c.length === g.log.filter((e) => e.k === "vote" && !e.pk && e.r === pk.r).length;
-  assert.ok(runoff.length > 0 && runoff.every((e) => pk.c.includes(e.v) && e.v !== e.s && (everyone || !pk.c.includes(e.s))));
+  assert.equal(runoff.length, g.log.filter((e) => e.k === "vote" && !e.pk && e.r === pk.r).length, "everyone still in votes in the runoff");
+  assert.ok(runoff.every((e) => pk.c.includes(e.v) && e.v !== e.s));
+  const defs = g.log.slice(at).filter((e) => e.k === "def");
+  assert.deepEqual(defs.slice(0, pk.c.length).map((e) => e.s).sort(), pk.c.slice().sort(), "each tied player says a line first");
+  assert.ok(g.log.indexOf(defs[pk.c.length - 1]) < g.log.indexOf(runoff[0]));
+  assert.ok(p.calls.some((r) => /^s\d\.p\d$/.test(r.who) && /You are tied with/.test(lastMsg(r))));
   assert.ok(p.calls.some((r) => /A runoff: seats/.test(lastMsg(r))));
   assert.ok(g.log.some((e) => e.k === "desc" && e.r === 2), "round 2 was played");
   assert.ok(p.calls.some((r) => /^s\d\.d2$/.test(r.who) && r.messages.some((m) => /A tie again: nobody is out/.test(m.content))));
@@ -397,4 +409,71 @@ test("your own name: typed on the setup page (three characters at most), shown w
   const sys = p.calls[0].messages[0].content;
   assert.match(sys, new RegExp("THE TABLE: .*seat " + (me + 1) + " 「阿梁好」"));
   assert.match(sys, /call them by their name/);
+});
+
+test("the discussion and the suspicion scores: one view each before the vote, scores kept per seat and shown when watching", async () => {
+  const ai = (req) => {
+    const q = lastMsg(req), may = /You may vote for seats ([\d, ]+)\./.exec(q), seat = +req.who[1];
+    const sus = {}; for (let k = 1; k <= 6; k++) if (k !== seat) sus[k] = k === 3 ? 90 : 10;
+    if (may) return JSON.stringify({ think: "看三号", sus, vote: +may[1].split(",")[0], jab: "" });
+    if (/The discussion:/.test(q)) return JSON.stringify({ think: "说说", sus, say: "三号那句有点怪" + req.who });
+    return JSON.stringify({ think: "稳", sus: { ...sus, 9: 50, 2: "abc" }, say: "常见的东西呀" + req.who });
+  };
+  const p = pad({ ai });
+  const app = bootDom(FILE, { pad: p, seed: 7 });
+  await run(app, () => false, 5);
+  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => over(p));
+  const g = p.saves.game;
+  const r1 = g.log.filter((e) => e.r === 1);
+  const lastDesc = r1.map((e) => e.k).lastIndexOf("desc"), firstTalk = r1.findIndex((e) => e.k === "talk"), firstVote = r1.findIndex((e) => e.k === "vote");
+  assert.ok(lastDesc < firstTalk && firstTalk < firstVote, "clues, then the discussion, then the vote");
+  assert.equal(r1.filter((e) => e.k === "talk").length, 6);
+  /* scores are by seat index, only for other seats in play, numbers only */
+  const d = r1.find((e) => e.k === "desc" && e.s !== 2);
+  assert.equal(d.sus[2], 90);
+  assert.ok(!(d.s in d.sus) && !(8 in d.sus) && Object.values(d.sus).every((v) => typeof v === "number"));
+  assert.ok(p.calls.every((r) => /"sus": \{"\d": 0-100/.test(lastMsg(r)) || /voted out, and you had the common word/.test(lastMsg(r))));
+  /* the seat sees its own scores again in its conversation */
+  const later = p.calls.find((r) => r.who === "s1.t1");
+  assert.ok(later.messages.some((m) => m.role === "assistant" && /"sus"/.test(m.content)));
+  /* while watching, the review line lists the scores, the most suspected first */
+  const line = app.els.log.children.map((c) => JSON.stringify(c, (k, v) => (k === "parentNode" ? undefined : v))).find((t) => /怀疑度：/.test(t));
+  assert.ok(line, "the suspicion line is shown");
+});
+
+test("a clue too short is sent back; your going out says so, opens the words and is noted in the result", async () => {
+  let p;
+  const ai = (req) => {
+    const q = lastMsg(req), may = /You may vote for seats ([\d, ]+)\./.exec(q);
+    if (may) {
+      /* everyone votes for you while you are in */
+      const can = may[1].split(",").map(Number), me = p.saves.game.seats.findIndex((x) => x.human) + 1;
+      return JSON.stringify({ vote: can.includes(me) ? me : can[0], jab: "" });
+    }
+    if (/Your clue/.test(q) && !isRetry(req)) return JSON.stringify({ say: "嗯" });
+    return JSON.stringify({ say: "日常会用到的" + req.who });
+  };
+  p = pad({ ai });
+  const app = bootDom(FILE, { pad: p, seed: 3 });
+  await run(app, () => false, 5);
+  click(app.els.play); await run(app, () => false, 3); click(app.els.go);
+  for (let i = 0; i < 4000 && !over(p); i++) {
+    app.advance(100); await flush();
+    const act = app.els.act.children, h = app.els.hint.textContent;
+    if (/轮到你了/.test(h) && act.length) { const r = act[act.length - 1]; r.children[0].value = "好"; click(r.children[1]); assert.match(app.els.hint.textContent, /太短了/); r.children[0].value = "我每天都会碰到。"; click(r.children[1]); }
+    else if (/说说你的看法/.test(h) && act.length) click(act[act.length - 1].children[2]);
+    else if (/你平票了/.test(h) && act.length) { const r = act[act.length - 1]; r.children[0].value = "我是好人"; click(r.children[1]); }
+    else if (/投票：/.test(h)) { const pick = app.els.seats.children.slice(-6).find((d) => d.classList.contains("pick")); if (pick) click(pick); }
+    else if (/^投给 .+？/.test(h) && act.length) click(act[act.length - 1].children[1]);
+    else if (/你出局了，说句遗言/.test(h) && act.length) click(act[act.length - 1].children[2]);
+  }
+  const g = p.saves.game;
+  const retry = p.calls.find((r) => isRetry(r) && /Your clue/.test(r.messages[r.messages.length - 3].content));
+  assert.ok(retry && /too short: at least 5 characters/.test(lastMsg(retry)));
+  const me = g.seats.findIndex((s) => s.human);
+  assert.equal(g.seats[me].alive, false, "the table voted you out");
+  assert.equal(g.seats[me].outAt, 1);
+  assert.ok(g.log.some((e) => e.k === "sys" && /你出局了。接下来看 AI 打完/.test(e.t)));
+  assert.match(app.els.result.textContent, /你在第 1 轮出局/);
 });
