@@ -36,7 +36,7 @@ var R={
   fonts:{}, fpick:0, farmed:null, fbusy:null,   // imported fonts {id: {name, bytes, added}}; the font list's row; a font armed for deletion
   drawn:0, flashing:false,          // pages drawn since the last full refresh; a full refresh is on screen
   meta:{}, refs:null, loaded:false, seeding:null,
-  pick:0, armed:null, busy:null,
+  pick:0, keyNav:false, aarmed:false, busy:null,
   id:null, book:null, cum:{}, urls:{},   // the open book; per chapter, where each paragraph starts; picture URLs
   ch:0, page:0, pages:1, stride:1, colW:1, colH:1, pos:null, back:null,
   sheet:"",          // over the page: "menu" | "toc" | "notes" | "jump" | "help"; lower half: "def" | "mark" | "note" | "thought"
@@ -138,7 +138,7 @@ function importFile(f){
   return f.arrayBuffer().then(function(buf){ return parseFile(f.name,new Uint8Array(buf)); }).then(function(book){
     if(!book.title) book.title=f.name.replace(/^.*[\\/]/,"").replace(/\.[^.]*$/,"");
     return addBook(book);
-  }).then(function(id){ R.pick=0; toast(tr("reader.imported",{name:R.meta[id].title})); sfx("ok"); });
+  }).then(function(id){ R.pick=0; R.keyNav=false; toast(tr("reader.imported",{name:R.meta[id].title})); sfx("ok"); });
 }
 $("rd-file").addEventListener("change",function(){
   var files=Array.prototype.slice.call(this.files||[]); if(!files.length) return;
@@ -161,54 +161,113 @@ function seed(){
     .then(function(){ R.seeding=null; if(visible() && !R.id) renderShelf(); });
 }
 
-/* ---------- shelf: one column, the book read last on top ---------- */
+/* ---------- shelf: the books as cases on planks, three to a plank; the player's own above, the handheld's below ----------
+   decisions.md section 117: the same shelf as the theater's (section 115.3) */
+var PER=3;
+function at(m){ return m.opened||m.added||0; }
+function recent(a,b){ return at(R.meta[b])-at(R.meta[a]); }
+/* a sample is known by its title as it was put on the shelf */
+function sampleOf(m){ for(var i=0;i<SAMPLES.length;i++) if(SAMPLES[i].title===m.title) return SAMPLES[i]; return null; }
 function shelfIds(){
-  var at=function(m){ return m.opened||m.added||0; };
-  return Object.keys(R.meta).sort(function(a,b){ return at(R.meta[b])-at(R.meta[a]); });
+  var all=Object.keys(R.meta);
+  return all.filter(function(id){ return !sampleOf(R.meta[id]); }).sort(recent)
+    .concat(all.filter(function(id){ return !!sampleOf(R.meta[id]); }).sort(recent));
+}
+/* the cases in order: own books, the import case, then the samples, one taken off the shelf as an empty case */
+function shelfItems(){
+  var out=[], have={};
+  shelfIds().forEach(function(id){ var s=sampleOf(R.meta[id]); if(s) have[s.file]=true; out.push({k:"book", id:id, sec:s ? "samples" : "mine"}); });
+  var cut=0; out.forEach(function(it,i){ if(it.sec==="mine") cut=i+1; });
+  out.splice(cut,0,{k:"import", sec:"mine"});
+  SAMPLES.forEach(function(s){ if(!have[s.file]) out.push({k:"sample", s:s, sec:"samples"}); });
+  return out;
+}
+function shelfRowsOf(items){
+  var rows=[], row=null, sec=null;
+  items.forEach(function(it,i){ if(it.sec!==sec || row.length===PER){ row=[]; rows.push(row); sec=it.sec; } row.push(i); });
+  return rows;
 }
 function standalone(){ return navigator.standalone===true || !!(window.matchMedia && matchMedia("(display-mode: standalone)").matches); }
-function renderShelf(){
-  var ids=shelfIds(), ul=$("rd-list"); ul.textContent="";
-  R.pick=clamp(R.pick,0,Math.max(0,ids.length-1));
-  if(!ids.length) ul.appendChild(el("li","label",tr(!R.loaded || R.seeding ? "reader.loading" : "reader.empty")));
-  ids.forEach(function(id,i){
-    var m=R.meta[id], li=el("li",i===R.pick?"on":"");
-    li.appendChild(el("span","",m.title));
-    li.appendChild(el("small","",Math.floor(m.pct||0)+"%"));
-    /* a tap opens the book; while 删除 is armed it picks this book to delete instead (a touch has no other way to move
-       the pick, and opening a book would put it on top of the shelf) */
-    li.onclick=function(){
-      if(R.armed){ R.pick=i; R.armed=id; sfx("move"); renderShelf(); return; }
-      R.pick=i; openBook(id);
-    };
-    ul.appendChild(li);
-  });
-  var cur=ids[R.pick], del=$("rd-del"), armed=cur && R.armed===cur;
-  del.textContent=armed ? tr("common.confirm",{what:tr("common.delete")}) : tr("common.delete");
-  del.className=armed ? "btn" : "btn ghost";
-  del.disabled=!cur || !!R.busy;
-  $("rd-import").disabled=!!R.busy;
-  $("rd-note").textContent=R.busy || (armed ? tr("reader.armed",{name:R.meta[cur].title}) : standalone() ? "" : tr("common.pwa"));
-  var on=ul.querySelector("li.on"); if(on && on.scrollIntoView) on.scrollIntoView({block:"nearest"});
+/* a book's cover: a tone from its title, so the shelf is not one colour; title, author and how far it is read */
+function tint(s){ var h=0; for(var i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))|0; return (h>>>0)%2; }
+function bookCase(it,on){
+  var b=el("button","rd-case"+(on?" on":"")); b.type="button";
+  if(it.k==="import"){ b.className+=" rd-ghost rd-add"; b.appendChild(el("b","","+")); b.appendChild(el("small","",tr("reader.importcase"))); return b; }
+  if(it.k==="sample"){ b.className+=" rd-ghost"; b.appendChild(el("span","rd-casetitle",it.s.title)); b.appendChild(el("small","",tr("reader.ghost"))); return b; }
+  var m=R.meta[it.id], pct=Math.floor(m.pct||0);
+  b.className+=" rd-tint"+tint(m.title); b.setAttribute("data-id",it.id);
+  b.appendChild(el("span","rd-casetitle",m.title));
+  if(m.author) b.appendChild(el("small","rd-author",m.author));
+  var bar=el("span","rd-prog"), fill=el("i"); fill.style.width=pct+"%"; bar.appendChild(fill);
+  b.appendChild(bar); b.appendChild(el("small","rd-pct",pct+"%"));
+  return b;
 }
-$("rd-import").onclick=function(){
+function renderShelf(){
+  var list=$("rd-list"); list.textContent="";
+  var items=shelfItems(); R.pick=clamp(R.pick,0,items.length-1);
+  if(!R.loaded || R.seeding) list.appendChild(el("p","hint",tr("reader.loading")));
+  else {
+    var sec=null;
+    shelfRowsOf(items).forEach(function(r){
+      var first=items[r[0]];
+      if(first.sec!==sec){ sec=first.sec; list.appendChild(el("div","rd-shelfname",tr(sec==="mine" ? "reader.mine" : "reader.samples"))); }
+      var plank=el("div","rd-plank");
+      r.forEach(function(i){
+        var on=R.keyNav && i===R.pick, c=bookCase(items[i],on);
+        c.onclick=function(){ R.pick=i; R.keyNav=false; shelfA(); };
+        plank.appendChild(c);
+      });
+      list.appendChild(plank);
+    });
+  }
+  $("rd-note").textContent=R.busy || (standalone() ? "" : tr("common.pwa"));
+  var on=list.querySelector(".rd-case.on"); if(on && on.scrollIntoView) on.scrollIntoView({block:"nearest"});
+}
+function shelfA(){
+  var it=shelfItems()[R.pick]; if(!it) return;
+  if(it.k==="book") openBook(it.id);
+  else if(it.k==="import") pickImport();
+  else takeSample(it.s);
+}
+function pickImport(){
+  if(R.busy) return;
   if(!S.db || !R.refs){ toast(tr("reader.nodb")); sfx("err"); return; }
-  R.armed=null; $("rd-file").value=""; $("rd-file").click();
-};
-$("rd-del").onclick=function(){
-  var id=shelfIds()[R.pick]; if(!id) return;
-  if(R.armed!==id){ R.armed=id; renderShelf(); return; }
-  R.armed=null;
-  var title=R.meta[id].title, imgs=R.meta[id].imgs;
-  delete R.meta[id]; renderShelf();
+  $("rd-file").value=""; $("rd-file").click();
+}
+/* a sample taken off the shelf goes back on it as it came, from the handheld's own copy */
+function takeSample(s){
+  if(R.busy || !R.refs) return;
+  R.busy=tr("reader.importing",{name:s.title}); renderShelf(); sfx("tap");
+  fetch(s.file).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.arrayBuffer(); }).then(function(buf){
+    var book=BK.parseTxt(BK.decodeText(new Uint8Array(buf)).text,s.file);
+    book.title=s.title; book.author=s.author;
+    return addBook(book);
+  }).then(function(){ sfx("ok"); },function(e){ toast(tr("reader.importfail",{msg:errMsg(e)})); sfx("err"); })
+    .then(function(){ R.busy=null; renderShelf(); });
+}
+/* deleting is asked for on the book's own 关于 page, twice (decisions.md section 117) */
+function deleteBook(id){
+  var m=R.meta[id]; if(!m) return;
+  var title=m.title, imgs=m.imgs;
+  delete R.meta[id];
   Promise.resolve(writing[id]).then(function(){ delete writing[id]; return Promise.all([R.refs.books.doc(id).delete(), dropFiles(id,imgs)]); })
     .then(function(){ toast(tr("reader.deleted",{name:title})); },function(){ toast(tr("reader.delfail")); });
-};
+}
+/* the chin pad on the shelf: the pointer shows only once a key moves it (the first key only shows it); a finger opens the
+   case it taps. ◀▶ along a plank, ▲▼ to the plank above or below, A opens, START imports */
 function shelfButton(b){
-  var n=shelfIds().length;
-  if(b==="up"||b==="down"){ if(n){ R.pick=clamp(R.pick+(b==="up"?-1:1),0,n-1); R.armed=null; sfx("move"); renderShelf(); } }
-  else if(b==="a"){ var id=shelfIds()[R.pick]; if(id){ R.armed=null; openBook(id); } }
-  else if(b==="b" && R.armed){ R.armed=null; renderShelf(); }
+  var items=shelfItems(), rows=shelfRowsOf(items), r0=0, c0=0, to=-1;
+  if(b==="start"){ pickImport(); return; }
+  if(!/^(up|down|left|right|a)$/.test(b)) return;
+  if(!R.keyNav){ R.keyNav=true; sfx("move"); renderShelf(); return; }
+  if(b==="a"){ shelfA(); return; }
+  rows.forEach(function(r,ri){ var ci=r.indexOf(R.pick); if(ci>=0){ r0=ri; c0=ci; } });
+  if(b==="left") to=c0>0 ? rows[r0][c0-1] : r0>0 ? rows[r0-1][rows[r0-1].length-1] : -1;
+  else if(b==="right") to=c0<rows[r0].length-1 ? rows[r0][c0+1] : r0<rows.length-1 ? rows[r0+1][0] : -1;
+  else if(b==="up") to=r0>0 ? rows[r0-1][Math.min(c0,rows[r0-1].length-1)] : -1;
+  else to=r0<rows.length-1 ? rows[r0+1][Math.min(c0,rows[r0+1].length-1)] : -1;
+  if(to<0){ sfx("err"); return; }
+  R.pick=to; sfx("move"); renderShelf();
 }
 
 /* ---------- a book: one chapter in the DOM, cut into pages by CSS columns ---------- */
@@ -239,7 +298,7 @@ function openBook(id){
 function freeUrls(){ for(var k in R.urls) URL.revokeObjectURL(R.urls[k]); R.urls={}; }
 function closeBook(){
   flushMeta(); unmark(); freeUrls();
-  R.id=null; R.book=null; R.sheet=""; SEL.s=null; R.low=null; R.back=null; R.pick=0;
+  R.id=null; R.book=null; R.sheet=""; SEL.s=null; R.low=null; R.back=null; R.pick=0; R.aarmed=false;
   mode(false); renderSheet(); renderLow(); $("rd-help").hidden=true; renderShelf();
 }
 function chapterTitle(ch){
@@ -761,6 +820,7 @@ function menuItems(){
     /* only with e-ink on: on a screen that does not ghost it would only blink */
     eink() ? {k:"flash", label:tr("reader.flash"), val:tr("reader.flashes").split("|")[R.set.flash?1:0]} : null,
     {k:"help", label:tr("reader.help")},
+    {k:"about", label:tr("reader.about")},
     {k:"shelf", label:tr("reader.shelfback"), val:"B"}
   ].filter(Boolean);
 }
@@ -770,10 +830,10 @@ function marksSorted(){
   return R.meta[R.id].marks.slice().sort(function(x,y){ return (x.ch-y.ch)||(x.p-y.p)||(x.a-y.a); });
 }
 function renderSheet(){
-  var sh=$("rd-sheet"), on=R.sheet==="menu"||R.sheet==="toc"||R.sheet==="jump"||R.sheet==="notes"||R.sheet==="font";
+  var sh=$("rd-sheet"), on=R.sheet==="menu"||R.sheet==="toc"||R.sheet==="jump"||R.sheet==="notes"||R.sheet==="font"||R.sheet==="about";
   sh.hidden=!on; sh.textContent=""; if(!on) return;
   var m=R.meta[R.id], title=el("p","sheet-title");
-  title.appendChild(el("span","",R.sheet==="toc" ? tr("reader.toc") : R.sheet==="jump" ? tr("reader.jump") : R.sheet==="notes" ? tr("reader.notes") : R.sheet==="font" ? tr("reader.font") : m.title));
+  title.appendChild(el("span","",R.sheet==="toc" ? tr("reader.toc") : R.sheet==="jump" ? tr("reader.jump") : R.sheet==="notes" ? tr("reader.notes") : R.sheet==="font" ? tr("reader.font") : R.sheet==="about" ? tr("reader.about") : m.title));
   title.appendChild(el("small","",Math.floor(m.pct||0)+"%"));
   sh.appendChild(title);
   var keys=el("div"), keyset=null;
@@ -809,6 +869,24 @@ function renderSheet(){
       nu.appendChild(li);
     });
     sh.appendChild(nu);
+  } else if(R.sheet==="about"){
+    /* what the book is and where it came from; deleting it at the bottom, asked twice */
+    var dl=el("dl","rd-facts"), add=function(k,v){ if(v==null || v==="") return; dl.appendChild(el("dt","",k)); dl.appendChild(el("dd","",String(v))); };
+    add(tr("reader.ab.title"),m.title);
+    add(tr("reader.ab.author"),m.author);
+    add(tr("reader.ab.chars"),tr("reader.ab.charsn",{n:m.chars}));
+    add(tr("reader.ab.chapters"),R.book.chapters.length);
+    if(m.imgs) add(tr("reader.ab.pics"),m.imgs);
+    if(m.added) add(tr("reader.ab.added"),new Date(m.added).toISOString().slice(0,10));
+    add(tr("reader.ab.read"),Math.floor(m.pct||0)+"%");
+    add(tr("reader.ab.marks"),m.marks.length);
+    if(sampleOf(m)) add(tr("reader.ab.from"),tr("reader.ab.sample"));
+    sh.appendChild(dl);
+    var du=el("ul","lcd-menu rd-delrow"), dli=el("li","on"); dli.appendChild(el("span","",tr(R.aarmed ? "reader.delarmed" : "reader.delbook")));
+    dli.onclick=function(){ sheetA(); }; du.appendChild(dli); sh.appendChild(du);
+    sh.appendChild(el("p","hint",tr(R.aarmed ? "reader.delhint" : "reader.abouthint")));
+    keyset={select:null, start:null, b:softkey("b","sk.back"),
+      a:{label:tr(R.aarmed ? "sk.confirm" : "sk.delete"),fn:function(){ readerButton("a",true); readerButton("a",false); }}};
   } else if(R.sheet==="font"){
     var rows=fontRows(), fu=el("ul","lcd-menu rd-fonts rd-fit");
     R.fpick=clamp(R.fpick,0,rows.length-1);
@@ -901,6 +979,7 @@ function menuPick(k){
   else if(k==="select"){ enterSel(); }
   else if(k==="eink"){ R.set.eink=!eink(); R.drawn=1; saveSet(); applyEink(); renderSheet(); sfx("tap"); }
   else if(k==="help"){ closeSheet(); openHelp(); }
+  else if(k==="about"){ R.aarmed=false; R.sheet="about"; renderSheet(); sfx("tap"); }
   else if(k==="shelf"){ closeBook(); sfx("tap"); }
 }
 /* the book's own contents, or one row per chapter when it has none */
@@ -918,12 +997,17 @@ function sheetA(){
   else if(R.sheet==="notes"){ var n=marksSorted(); if(n[R.npick]) noteGo(n[R.npick]); }
   else if(R.sheet==="jump"){ var v=R.jump; closeSheet(); whole(function(){ goPct(v); }); sfx("ok"); }
   else if(R.sheet==="font") fontA();
+  else if(R.sheet==="about"){
+    if(!R.aarmed){ R.aarmed=true; renderSheet(); sfx("tap"); return; }
+    var id=R.id; R.aarmed=false; closeBook(); deleteBook(id); renderShelf(); sfx("ok");
+  }
 }
-function sheetBack(){ if(R.sheet==="menu") closeSheet(); else { R.sheet="menu"; renderSheet(); } sfx("tap"); }
+function sheetBack(){ R.aarmed=false; if(R.sheet==="menu") closeSheet(); else { R.sheet="menu"; renderSheet(); } sfx("tap"); }
 function sheetButton(b){
   if(b==="b"||b==="select"){ sheetBack(); return; }
   if(R.sheet==="font" && b==="start"){ fontDelete(); return; }
   if(b==="a"||b==="start"){ sheetA(); return; }
+  if(R.sheet==="about") return;
   if(R.sheet==="jump"){
     if(b==="left"||b==="right") jumpBy(b==="left"?-1:1);
     else if(b==="up"||b==="down") jumpBy(b==="up"?10:-10);
@@ -1100,6 +1184,7 @@ function readerButton(b,down){
   else if(b==="select") enterSel();
   else if(b==="b"){ if(R.back) goBack(); else { closeBook(); sfx("tap"); } }
 }
+$("rd-shelf").addEventListener("pointerdown",function(){ R.keyNav=false; },true);
 LP.padRoute("reader",function(b,down){ if(!visible()) return false; readerButton(b,down); return true; });
 window.addEventListener("resize",function(){ clearTimeout(R.rz); R.rz=setTimeout(relayout,150); });
 
@@ -1107,7 +1192,7 @@ window.addEventListener("resize",function(){ clearTimeout(R.rz); R.rz=setTimeout
 var ICON=["................","................",".00000000000000.","0333333003333330","0311113003111130","0333333003333330","0311133003111130","0333333003333330","0311113003111130","0333333003333330","0311333003113330","0333333003333330","0000000000000000",".02222222222220.","..000000000000..","................"];
 
 function openReader(){
-  R.sheet=""; SEL.s=null; R.low=null; R.armed=null;
+  R.sheet=""; SEL.s=null; R.low=null;
   if(R.id) closeBook(); else { mode(false); renderSheet(); renderLow(); }
   show("reader"); showPad(true); applyEink(); renderShelf();
   /* the browser may clear a site's data after a while unless it is persistent (a Home Screen app always is) */
@@ -1152,7 +1237,7 @@ LP.builtin({id:"reader", label:"app.reader", icon:function(){ return ICON; }, vi
   leave:function(){
     if(R.sheet==="thought") saveThought();
     flushMeta(); unmark(); LP.keepAwake(false);
-    R.sheet=""; SEL.s=null; R.low=null; R.armed=null;
+    R.sheet=""; SEL.s=null; R.low=null; R.aarmed=false;
     $("rd-sheet").hidden=true; $("rd-def").hidden=true; $("rd-help").hidden=true; $("rd-selmenu").hidden=true;
     $("screen").classList.remove("rd-eink");
     var f=$("rd-flash"); if(f) f.hidden=true; $("screen").classList.remove("rd-neg"); R.flashing=false;

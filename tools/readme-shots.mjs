@@ -215,8 +215,8 @@ if (want("dict")) {
 
 /* ---- reader: a sample book (the Analects in Chinese, Alice in English), a few pages in ---- */
 if (want("reader")) {
-  await home(); await tile(T.reader); await p.waitForSelector("#rd-list li", { timeout: 10000 }); await p.waitForTimeout(500);
-  await p.locator("#rd-list li", { hasText: T.book }).first().click();
+  await home(); await tile(T.reader); await p.waitForSelector("#rd-list .rd-case[data-id]", { timeout: 10000 }); await p.waitForTimeout(500);
+  await p.locator("#rd-list .rd-case[data-id]", { hasText: T.book }).first().click();
   await p.waitForSelector("#rd-book:not([hidden])", { timeout: 15000 }); await p.waitForTimeout(800);
   await key("ArrowRight", 3, 400);
   await shot("reader", 800);

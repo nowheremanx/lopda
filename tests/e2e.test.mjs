@@ -2392,10 +2392,10 @@ const readerPage = async (t, { query = "", init, ...opts } = {}) => {
   await p.locator("#home .app", { hasText: "阅读器" }).click();
   await p.waitForSelector("#v-reader:not([hidden])");
   /* the two sample books go on the shelf the first time */
-  await p.waitForFunction(() => document.querySelectorAll("#rd-list li:not(.label)").length === 2, null, { timeout: 10000 });
+  await p.waitForFunction(() => document.querySelectorAll("#rd-list .rd-case[data-id]").length === 2, null, { timeout: 10000 });
   return { p, errors };
 };
-const shelf = (p) => p.$$eval("#rd-list li:not(.label) span", (l) => l.map((x) => x.textContent));
+const shelf = (p) => p.$$eval("#rd-list .rd-case[data-id] .rd-casetitle", (l) => l.map((x) => x.textContent));
 const pos = (p) => p.getAttribute("#v-reader", "data-pos");
 const foot = (p) => p.textContent("#rd-foot b");
 /* is the character the position names on the visible page? */
@@ -2410,14 +2410,14 @@ const posShown = async (p) => { await p.waitForTimeout(300); return p.evaluate((
 }); };
 /* open the nth book on the shelf; the key card shows over the first book ever opened: put it away */
 const openRow = async (p, n) => {
-  await p.click(`#rd-list li:nth-child(${n})`);
+  await p.click(`#rd-list .rd-case[data-id] >> nth=${n - 1}`);
   await p.waitForFunction(() => document.getElementById("rd-flow").children.length > 0, null, { timeout: 10000 });
   if (await p.isVisible("#rd-help")) { await p.click("#rd-help"); await p.waitForSelector("#rd-help", { state: "hidden" }); }
 };
 const importBook = async (p, file) => {
   const n = (await shelf(p)).length;
   await p.setInputFiles("#rd-file", file);
-  await p.waitForFunction((n) => document.querySelectorAll("#rd-list li:not(.label)").length === n + 1, n, { timeout: 10000 });
+  await p.waitForFunction((n) => document.querySelectorAll("#rd-list .rd-case[data-id]").length === n + 1, n, { timeout: 10000 });
 };
 
 test("reader: imports TXT in GBK and UTF-8 and an EPUB, splits chapters, keeps the newest on top, deletes with a second tap", { skip, timeout: 60000 }, async (t) => {
@@ -2456,28 +2456,25 @@ test("reader: imports TXT in GBK and UTF-8 and an EPUB, splits chapters, keeps t
   assert.equal(await p.textContent("#rd-foot span"), "Ending");
   await p.keyboard.press("z");
 
-  /* delete: the first tap only arms it */
+  /* delete: on the book's own About page in its menu, asked twice; the shelf has no delete button */
   assert.equal((await shelf(p))[0], "Tiny Epub");
-  await p.click("#rd-del");
-  assert.equal((await shelf(p)).length, 5);
-  assert.match(await p.textContent("#rd-note"), /Tiny Epub/);
-  /* while armed, a tap on another book picks it instead of opening it (issue #402); a tap back picks Tiny Epub again */
-  const second = (await shelf(p))[1];
-  await p.click("#rd-list li:not(.label) >> nth=1");
-  assert.ok(await p.isHidden("#rd-book"), "the armed tap opens no book");
-  assert.ok(await p.isVisible("#rd-list li.on:nth-child(2)"), "the second row is picked");
-  assert.ok((await p.textContent("#rd-note")).includes(second), "the note names the book now picked");
-  assert.deepEqual((await shelf(p)).slice(0, 2), ["Tiny Epub", second], "the shelf order is unchanged");
-  await p.click("#rd-list li:not(.label) >> nth=0");
-  assert.match(await p.textContent("#rd-note"), /Tiny Epub/);
-  await p.click("#rd-del");
-  await p.waitForFunction(() => document.querySelectorAll("#rd-list li:not(.label)").length === 4);
+  assert.equal(await p.locator("#rd-del").count(), 0);
+  await openRow(p, 1);
+  await p.keyboard.press("Enter");                              /* START: the menu */
+  await p.click("#rd-sheet .lcd-menu li:has-text('关于这本书')");
+  assert.match(await p.textContent("#rd-sheet .rd-facts"), /书名Tiny Epub[\s\S]*作者Me/);
+  await p.click("#rd-sheet .rd-delrow li");
+  assert.ok(await p.isVisible("#rd-book"), "the first tap only arms it");
+  assert.match(await p.textContent("#rd-sheet .rd-delrow"), /再按一次/);
+  await p.click("#rd-sheet .rd-delrow li");
+  await p.waitForSelector("#rd-shelf:not([hidden])");
+  await p.waitForFunction(() => document.querySelectorAll("#rd-list .rd-case[data-id]").length === 4);
   assert.ok(!(await shelf(p)).includes("Tiny Epub"));
   await p.waitForFunction(() => /已删除《Tiny Epub》/.test(document.getElementById("toast").textContent));
   /* a reload finds the rest, and the samples do not come back twice */
   await p.reload({ waitUntil: "networkidle" });
   await p.locator("#home .app", { hasText: "阅读器" }).click();
-  await p.waitForFunction(() => document.querySelectorAll("#rd-list li:not(.label)").length === 4, null, { timeout: 10000 });
+  await p.waitForFunction(() => document.querySelectorAll("#rd-list .rd-case[data-id]").length === 4, null, { timeout: 10000 });
   await p.waitForTimeout(500);
   assert.equal((await shelf(p)).length, 4);
   assert.deepEqual(errors, []);
@@ -2555,11 +2552,11 @@ test("reader: whole pages turn by keys, taps and swipes; a new text size keeps t
   /* progress shows on the shelf and survives a reload */
   const at = await pos(p);
   await p.keyboard.press("z");
-  assert.match(await p.textContent("#rd-list li:nth-child(1)"), /Alice[\s\S]*\d+%/);
+  assert.match(await p.textContent("#rd-list .rd-case[data-id] >> nth=0"), /Alice[\s\S]*\d+%/);
   await p.waitForTimeout(700);
   await p.reload({ waitUntil: "networkidle" });
   await p.locator("#home .app", { hasText: "阅读器" }).click();
-  await p.waitForFunction(() => document.querySelectorAll("#rd-list li:not(.label)").length === 2, null, { timeout: 10000 });
+  await p.waitForFunction(() => document.querySelectorAll("#rd-list .rd-case[data-id]").length === 2, null, { timeout: 10000 });
   await openRow(p, 1);
   await p.waitForFunction(() => document.getElementById("v-reader").hasAttribute("data-pos") && /Rabbit/.test(document.getElementById("rd-foot").textContent));
   assert.equal(await pos(p), at);
@@ -2737,14 +2734,14 @@ test("reader: START quotes into Notes and underlines it; thoughts; the notes lis
 
 test("reader: the key card shows over the first book only, and from the menu; the progress bar jumps", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await readerPage(t);
-  await p.click("#rd-list li:nth-child(2)");
+  await p.click("#rd-list .rd-case[data-id] >> nth=1");
   await p.waitForSelector("#rd-help:not([hidden])");
   assert.match(await p.textContent("#rd-help"), /上一页[\s\S]*菜单[\s\S]*下一页[\s\S]*长按/);
   await p.keyboard.press("ArrowRight");                         /* any key puts it away, and does nothing else */
   await p.waitForSelector("#rd-help", { state: "hidden" });
   assert.equal((await pos(p)).split(":")[0], "0");
   await p.keyboard.press("z");
-  await p.click("#rd-list li:nth-child(2)");                   /* 論語: no card the second time */
+  await p.click("#rd-list .rd-case[data-id] >> nth=1");                   /* 論語: no card the second time */
   await p.waitForFunction(() => document.getElementById("rd-flow").children.length > 0);
   await p.waitForTimeout(300);
   assert.ok(await p.isHidden("#rd-help"));
@@ -2836,9 +2833,10 @@ test("reader: EPUB pictures in the four tones, a cover kept, a link that jumps a
   await p.keyboard.press("z");
   await p.waitForSelector("#rd-def", { state: "hidden" });
   assert.equal(await pos(p), before);
-  /* deleting the book takes its pictures too */
-  await p.keyboard.press("z");
-  await p.click("#rd-del"); await p.click("#rd-del");
+  /* deleting the book (About, in its menu, twice) takes its pictures too */
+  await p.keyboard.press("Enter");
+  await p.click("#rd-sheet .lcd-menu li:has-text('关于这本书')");
+  await p.click("#rd-sheet .rd-delrow li"); await p.click("#rd-sheet .rd-delrow li");
   await p.waitForFunction(() => /已删除/.test(document.getElementById("toast").textContent));
   const left = await p.evaluate(() => new Promise((res) => { const r = indexedDB.open("lopda-files"); r.onsuccess = () => { const q = r.result.transaction("files").objectStore("files").getAllKeys(); q.onsuccess = () => res(q.result.filter((k) => /\/img\//.test(k))); }; }));
   assert.deepEqual(left, []);
@@ -2855,13 +2853,13 @@ test("reader: in a short screen the menu scrolls to keep the highlighted row in 
     return { fits: b.top >= a.top - 1 && b.bottom <= a.bottom + 1, scrolls: ul.scrollHeight > ul.clientHeight, text: li.textContent };
   });
   assert.ok((await inView()).scrolls, "the menu is taller than its box at this height");
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 10; i++) {
     await p.keyboard.press("ArrowDown");
     const v = await inView();
     assert.ok(v.fits, "row " + (i + 2) + " (" + v.text + ") is in view");
   }
-  assert.match((await inView()).text, /回书架/);
-  for (let i = 0; i < 9; i++) await p.keyboard.press("ArrowUp");
+  assert.match((await inView()).text, /回到书架/);
+  for (let i = 0; i < 10; i++) await p.keyboard.press("ArrowUp");
   assert.ok((await inView()).fits);
   assert.deepEqual(errors, []);
 });
@@ -2987,7 +2985,7 @@ test("reader: an imported font is for the text only; switching keeps the place; 
   await p.waitForTimeout(900);
   await p.reload({ waitUntil: "networkidle" });
   await p.locator("#home .app", { hasText: "阅读器" }).click();
-  await p.waitForFunction(() => document.querySelectorAll("#rd-list li:not(.label)").length === 2, null, { timeout: 10000 });
+  await p.waitForFunction(() => document.querySelectorAll("#rd-list .rd-case[data-id]").length === 2, null, { timeout: 10000 });
   await openRow(p, 1);
   await p.waitForFunction(() => /lprd-/.test(document.getElementById("rd-flow").style.fontFamily), null, { timeout: 10000 });
   assert.ok(await p.evaluate(() => [...document.fonts].some((f) => /lprd-/.test(f.family) && f.status === "loaded")));
@@ -8288,7 +8286,7 @@ test("notes: a quote from the reader lands in 摘抄; appending to a note in the
   assert.ok((await docs())[0].deleted);
   await p.click("#home-key");
   await p.locator("#home .app", { hasText: "阅读器" }).click();
-  await p.click("#rd-list li:has-text('Alice')");
+  await p.click("#rd-list .rd-case[data-id]:has-text('Alice')");
   await p.waitForFunction(() => /Alice/.test(document.getElementById("rd-flow").textContent));
   await p.keyboard.press("Shift");
   await p.keyboard.press("Enter"); await p.keyboard.press("x");
@@ -8685,7 +8683,7 @@ test("wake lock: held on a book page, a game, a running app; let go on HOME; ask
   assert.deepEqual(await wl(p), [], "notes, calendar and settings leave the screen alone");
   /* the reader: the shelf no, a book page yes */
   await tile(p, "阅读器");
-  await p.waitForFunction(() => document.querySelectorAll("#rd-list li:not(.label)").length === 2, null, { timeout: 10000 });
+  await p.waitForFunction(() => document.querySelectorAll("#rd-list .rd-case[data-id]").length === 2, null, { timeout: 10000 });
   assert.deepEqual(await wl(p), []);
   await openRow(p, 1);
   assert.deepEqual(await wl(p), ["request:screen"]);
