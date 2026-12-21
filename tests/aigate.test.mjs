@@ -281,3 +281,58 @@ test("the gate does not retry what another try cannot fix, and a stop ends a cal
   await done3;
   assert.equal(s.gate.busy(), 0);
 });
+
+test("the provider's too-many-requests: code rate, a longer wait or its Retry-After, then one call at a time on that line", async () => {
+  const s = setup();
+  const seen = [];
+  const a = s.gate.chat("wolf", { ...msg("a"), line: "l1" }, null, (t) => seen.push(t));
+  const b = s.gate.chat("wolf", { ...msg("b"), line: "l1" });
+  const c = s.gate.chat("wolf", { ...msg("c"), line: "l2" });
+  assert.equal(s.asks.length, 3);
+  /* the line answers busy (HTTP 429) */
+  s.asks[0].fail("busy");
+  await flush();
+  assert.deepEqual(seen.map((t) => t.why), ["rate"]);
+  s.tick(G.RATE_WAIT[0] - 1);
+  assert.equal(s.asks.length, 3, "a rate try waits longer than a dropped line");
+  s.tick(1);
+  assert.equal(s.asks.length, 3, "l1 still has a call out: the retry waits for it");
+  s.asks[1].answer("b done");
+  await b; await flush();
+  assert.equal(s.asks.length, 4);
+  assert.equal(s.asks[3].q.messages[0].content, "a");
+  /* the other line is not held back */
+  s.gate.chat("wolf", { ...msg("d"), line: "l2" });
+  assert.equal(s.asks.length, 5);
+  s.asks[3].answer("a done"); s.asks[2].answer("c done");
+  assert.equal((await a).text, "a done");
+  await c;
+  /* while l1 cools down, its calls also keep a gap between starts */
+  s.gate.chat("wolf", { ...msg("e"), line: "l1" });
+  await flush();
+  assert.equal(s.asks.length, 5, "e waits for the gap after a's start");
+  s.tick(G.RATE_GAP);
+  assert.equal(s.asks.length, 6);
+  assert.equal(s.asks[5].q.messages[0].content, "e");
+});
+
+test("a Retry-After longer than the usual wait is kept, and the last failure says rate", async () => {
+  const led = G.emptyLedger(), b = G.loadBudget(null), asks = [], timers = [];
+  let t = NOW;
+  const gate = G.gate({
+    now: () => t, ledger: () => led, budget: () => b, changed: () => {},
+    later(fn, ms) { timers.push({ fn, at: t + ms }); return timers.length; },
+    ask(q) { const e = new Error("busy"); e.code = "busy"; e.wait = 20000; const p = Promise.reject(e); p.stop = () => {}; asks.push(q); return p; },
+  });
+  const tick = (ms) => { t += ms; timers.splice(0).forEach((x) => { if (x.at <= t) x.fn(); else timers.push(x); }); };
+  const p = gate.chat("wolf", msg("x"));
+  const done = assert.rejects(p, (e) => e.code === "rate" && e.tries === 3);
+  await flush();
+  tick(G.RATE_WAIT[0]);
+  assert.equal(asks.length, 1, "waits as long as the provider asked");
+  tick(20000 - G.RATE_WAIT[0]);
+  await flush();
+  assert.equal(asks.length, 2);
+  tick(G.RATE_WAIT[1]); await flush();
+  await done;
+});

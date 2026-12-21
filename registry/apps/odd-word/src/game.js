@@ -89,7 +89,7 @@
     return a;
   }
   function human() { for (var i = 0; i < count(); i++) if (S.seats[i].human) return i; return -1; }
-  /* a seat's name as the screen shows it: yours too (your face wears a crown), so the name the AI calls you by is one you know */
+  /* a seat's name as the screen shows it: yours too (your seat has a crown in its corner), so the name the AI calls you by is one you know */
   function shown(i) { return S.seats[i].name; }
   function say(kind, seat, text, extra) {
     var e = { r: S.round, k: kind, s: seat, t: text };
@@ -523,7 +523,7 @@
   /* ---------- drawing ---------- */
   var TONES = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
   /* a face of 16 x 16 pixels from the seat's seed (src/faces.js); a seat that is out fades to the middle tone */
-  function avatar(seed, out, crown) {
+  function avatar(seed, out) {
     var c = document.createElement("canvas"); c.width = c.height = 16;
     var x = c.getContext("2d"), im = x.createImageData(16, 16), g = OW_FACE(seed);
     for (var k = 0; k < g.length; k++) {
@@ -533,20 +533,18 @@
     }
     x.putImageData(im, 0, 0);
     c.className = "face";
-    return crown ? crowned(c) : c;
+    return c;
   }
-  /* your face wears a small crown, so you find yourself at a glance without a word of text taking room */
+  /* a small crown in the top right corner of your seat, so you find yourself at a glance without a word of text */
   var CROWN = ["1001001", "1101011", "1111111", "1111111"];
-  function crowned(face) {
-    var w = document.createElement("span"); w.className = "facewrap";
+  function crown() {
     var c = document.createElement("canvas"); c.width = 7; c.height = 4; c.className = "crown";
     var x = c.getContext("2d"), im = x.createImageData(7, 4);
     for (var y = 0; y < 4; y++) for (var k = 0; k < 7; k++) if (CROWN[y][k] === "1") {
       var o = (y * 7 + k) * 4; im.data[o] = TONES[0][0]; im.data[o + 1] = TONES[0][1]; im.data[o + 2] = TONES[0][2]; im.data[o + 3] = 255;
     }
     x.putImageData(im, 0, 0);
-    w.appendChild(face); w.appendChild(c);
-    return w;
+    return c;
   }
   /* the seats the player may vote for now: tap a face to vote */
   function canPick(j) {
@@ -567,7 +565,8 @@
         d.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); humanVote(i); } });
       }
       if (S.phase === "vote" && ((hv && hv.v === i) || (!hv && pick === i))) d.className += " talk";
-      d.appendChild(avatar(s.av, !s.alive, s.human));
+      d.appendChild(avatar(s.av, !s.alive));
+      if (s.human) d.appendChild(crown());
       var n = document.createElement("b"); n.textContent = (i + 1) + " " + s.name; d.appendChild(n);
       if (god && isOdd(i)) { var m = document.createElement("small"); m.className = "mark"; m.textContent = T.spyMark; d.appendChild(m); }
       if (thinkers[i]) { d.className += " think"; d.appendChild(dots()); }
@@ -590,7 +589,7 @@
     }
     var seat = S.seats[e.s], row = document.createElement("div");
     row.className = "msg" + (seat.human ? " me" : "");
-    row.appendChild(avatar(seat.av, !seat.alive, seat.human));
+    row.appendChild(avatar(seat.av, !seat.alive));
     var b = document.createElement("div"); b.className = "bub";
     b.appendChild(small("hd", head(e.s, e.k)));
     if (e.k === "vote") {
@@ -632,7 +631,7 @@
     dropTyping();
     var seat = S.seats[i], box = $("log"), row = document.createElement("div");
     row.id = "typing"; row.className = "msg" + (seat.human ? " me" : "");
-    row.appendChild(avatar(seat.av, false, seat.human));
+    row.appendChild(avatar(seat.av, false));
     var b = document.createElement("div"); b.className = "bub";
     b.appendChild(small("hd", head(i, S.phase === "last" ? "last" : S.phase === "talk" ? "talk" : S.phase === "pktalk" ? "def" : "")));
     var t = span(""); t.id = "typingText"; b.appendChild(t);

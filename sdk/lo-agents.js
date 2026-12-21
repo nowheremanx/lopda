@@ -21,7 +21,7 @@ var LoAgents = (function () {
   "use strict";
   var VERSION = "0.1.0";
   /* the codes after which asking again cannot help this turn: the app's own move is used at once */
-  var GIVE_UP = ["off", "nokey", "denied", "over", "big", "bad", "key", "credit", "http", "server", "offline", "timeout", "empty", "busy"];
+  var GIVE_UP = ["off", "nokey", "denied", "over", "big", "bad", "key", "credit", "http", "server", "offline", "timeout", "empty", "busy", "rate"];
 
   function padChat() {
     return typeof PAD !== "undefined" && PAD && PAD.ai ? PAD.ai.chat : null;

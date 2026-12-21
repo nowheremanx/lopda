@@ -297,3 +297,13 @@ test("ask({quick}) turns long thinking down the way each provider documents, and
   assert.equal(calls.length, 2);
   assert.equal(JSON.parse(calls[1].opts.body).enable_thinking, undefined);
 });
+
+test("HTTP 429 answers busy and carries the provider's Retry-After in ms, at most a minute", async () => {
+  const hdr = (v) => ({ get: (k) => (k.toLowerCase() === "retry-after" ? v : null) });
+  const one = host(() => Promise.resolve({ ok: false, status: 429, headers: hdr("7"), text: () => Promise.resolve("{}") }));
+  await assert.rejects(one.h.ask({ provider: "kimi", key: "k", messages: [{ role: "user", content: "x" }] }), (e) => e.code === "busy" && e.wait === 7000);
+  const long = host(() => Promise.resolve({ ok: false, status: 429, headers: hdr("600"), text: () => Promise.resolve("{}") }));
+  await assert.rejects(long.h.ask({ provider: "kimi", key: "k", messages: [{ role: "user", content: "x" }] }), (e) => e.wait === 60000);
+  const none = host(() => Promise.resolve({ ok: false, status: 429, text: () => Promise.resolve("{}") }));
+  await assert.rejects(none.h.ask({ provider: "kimi", key: "k", messages: [{ role: "user", content: "x" }] }), (e) => e.code === "busy" && e.wait === undefined);
+});

@@ -383,7 +383,7 @@ test("the word pairs: no word twice, neither word holds the other, English pairs
   }
 });
 
-test("your own name: typed on the setup page (three characters at most), your face crowned, and the AI are told who sits where", async () => {
+test("your own name: typed on the setup page (three characters at most), a crown in your seat's corner, and the AI are told who sits where", async () => {
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 3 });
   await run(app, () => false, 5);
@@ -408,10 +408,10 @@ test("your own name: typed on the setup page (three characters at most), your fa
   /* the bar keeps its room for your word; your own face wears a crown instead */
   assert.match(app.els.tag.textContent, /你的词：/);
   assert.ok(!/阿梁好/.test(app.els.tag.textContent));
-  const faces = app.els.seats.children.slice(-6).map((d) => d.children[0]);
-  assert.equal(faces[me].className, "facewrap");
-  assert.equal(faces[me].children[1].className, "crown");
-  assert.ok(faces.every((f, k) => k === me || f.className === "face"));
+  const seats = app.els.seats.children.slice(-6);
+  assert.ok(seats[me].children.some((c) => c.className === "crown"), "your seat has the crown in its corner");
+  assert.ok(seats.every((d, k) => k === me || !d.children.some((c) => c.className === "crown")));
+  assert.ok(seats.every((d) => d.children[0].className === "face"), "faces stay as they are");
   const sys = p.calls[0].messages[0].content;
   assert.match(sys, new RegExp("THE TABLE: .*seat " + (me + 1) + " 「阿梁好」"));
   assert.match(sys, /call them by their name/);
