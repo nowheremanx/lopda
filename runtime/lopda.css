@@ -636,6 +636,19 @@ textarea::placeholder{color:var(--ink-2)}
 .rd-keyrow{display:flex;align-items:center;gap:4px;flex:none}
 .rd-keyrow>div{flex:1;min-width:0}
 .rd-sheet .lcd-menu li small{font-family:var(--f-lcd);font-size:14px}
+/* the book's menu in groups: three tiles, two labelled lists, the way back on its own (decisions.md section 117) */
+.rd-mbody{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:2px 0 4px;scrollbar-width:none}
+.rd-mbody::-webkit-scrollbar{display:none}
+.rd-mgroup{margin:6px 4px 0;font-size:13px;color:var(--ink-2);letter-spacing:2px;flex:none}
+.lcd-menu.rd-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:2px;flex:none}
+.lcd-menu.rd-tiles li{flex-direction:column;justify-content:center;gap:2px;min-height:52px;padding:6px 4px;border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink-2);text-align:center}
+.lcd-menu.rd-tiles li::before{display:none}
+.lcd-menu.rd-tiles li small{margin:0}
+.lcd-menu.rd-mrows{flex:none;border-top:1px solid var(--ink-2)}
+.lcd-menu.rd-mrows li{min-height:40px;border-bottom:1px solid var(--ink-2)}
+.lcd-menu.rd-exit{flex:none;margin-top:8px}
+.lcd-menu.rd-exit li{justify-content:center;min-height:44px;border:2px solid var(--ink)}
+.lcd-menu.rd-exit li small{margin-left:8px}
 .rd-toc li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rd-more{flex:none;margin:0;display:flex;justify-content:center;gap:14px;font-size:11px;line-height:12px;height:12px}
 .rd-more span{visibility:hidden}

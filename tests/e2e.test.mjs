@@ -2438,7 +2438,7 @@ test("reader: imports TXT in GBK and UTF-8 and an EPUB, splits chapters, keeps t
   await p.waitForFunction(() => /老和尚/.test(document.getElementById("rd-flow").textContent));
   assert.match(await p.textContent("#rd-foot span"), /第一章 山/);
   await p.keyboard.press("Enter");                              /* START: the menu */
-  await p.click("#rd-sheet .lcd-menu li:nth-child(1)");         /* 目录 */
+  await p.click("#rd-sheet li[data-k=toc]");                    /* 目录 */
   assert.deepEqual(await p.$$eval("#rd-sheet .lcd-menu li span", (l) => l.map((x) => x.textContent)), ["第一章 山", "第二章 水"]);
   await p.click("#rd-sheet .lcd-menu li:nth-child(2)");
   await p.waitForFunction(() => /白鹭/.test(document.getElementById("rd-flow").textContent));
@@ -2532,19 +2532,19 @@ test("reader: whole pages turn by keys, taps and swipes; a new text size keeps t
   const before = await foot(p);
   await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);     /* middle: the menu */
   await p.waitForSelector("#rd-sheet:not([hidden])");
-  await p.click("#rd-sheet .lcd-menu li:nth-child(3)");         /* 字号: 中 -> 大 */
-  assert.match(await p.textContent("#rd-sheet .lcd-menu li:nth-child(3) small"), /大/);
+  await p.click("#rd-sheet li[data-k=size]");                   /* 字号: 中 -> 大 */
+  assert.match(await p.textContent("#rd-sheet li[data-k=size] small"), /大/);
   await p.keyboard.press("z"); await p.waitForSelector("#rd-sheet", { state: "hidden" });
   assert.equal(await pos(p), here);
   assert.ok(await posShown(p), "the place is still on the page");
   assert.notEqual(await foot(p), before, "pages were laid out again");
-  await p.keyboard.press("Enter"); await p.keyboard.press("ArrowDown"); await p.keyboard.press("ArrowDown"); await p.keyboard.press("x");   /* 中 -> 大 -> 小 */
+  await p.keyboard.press("Enter"); for (let i = 0; i < 3; i++) await p.keyboard.press("ArrowDown"); await p.keyboard.press("x");   /* 中 -> 大 -> 小 */
   await p.keyboard.press("z");
   assert.equal(await pos(p), here);
   assert.ok(await posShown(p));
   /* e-ink: no transition on the page */
   await p.keyboard.press("Enter");
-  for (let i = 0; i < 7; i++) await p.keyboard.press("ArrowDown");
+  for (let i = 0; i < 6; i++) await p.keyboard.press("ArrowDown");   /* the tiles, then 字号 字体 版式 e-ink */
   await p.keyboard.press("x"); await p.keyboard.press("z");
   assert.ok(await p.evaluate(() => document.getElementById("v-reader").classList.contains("eink") && document.getElementById("screen").classList.contains("rd-eink")));
   await p.keyboard.press("ArrowRight");
@@ -2685,7 +2685,7 @@ test("reader: START quotes into Notes and underlines it; thoughts; the notes lis
   /* the notes list: one quote with its thought; turn away, then jump back from the list */
   await p.keyboard.press("ArrowRight"); await p.keyboard.press("ArrowRight");
   await p.keyboard.press("Enter");
-  await p.click("#rd-sheet .lcd-menu li:nth-child(2)");         /* 笔记 */
+  await p.click("#rd-sheet li[data-k=notes]");                  /* 笔记 */
   assert.match(await p.textContent("#rd-sheet .rd-notes"), /第一句心得/);
   await p.click("#rd-sheet .rd-notes li");
   await p.waitForSelector("#rd-sheet", { state: "hidden" });
@@ -2746,7 +2746,7 @@ test("reader: the key card shows over the first book only, and from the menu; th
   await p.waitForTimeout(300);
   assert.ok(await p.isHidden("#rd-help"));
   await p.keyboard.press("Enter");
-  await p.click("#rd-sheet .lcd-menu li:nth-child(9)");         /* 按键说明 */
+  await p.click("#rd-sheet li[data-k=help]");                   /* 按键说明 */
   await p.waitForSelector("#rd-help:not([hidden])");
   await p.click("#rd-help");
   await p.waitForSelector("#rd-help", { state: "hidden" });
@@ -2846,13 +2846,15 @@ test("reader: EPUB pictures in the four tones, a cover kept, a link that jumps a
 test("reader: in a short screen the menu scrolls to keep the highlighted row in view as the D-pad moves it", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await readerPage(t, { viewport: { width: 390, height: 600 } });
   await openRow(p, 2);
-  await p.keyboard.press("Enter");                              /* START: the menu */
+  await p.keyboard.press("Enter");                              /* START: the menu, in groups (section 117) */
   await p.waitForSelector("#rd-sheet:not([hidden])");
+  assert.deepEqual(await p.$$eval("#rd-sheet .rd-mgroup", (l) => l.map((x) => x.textContent)), ["显示", "更多"]);
+  assert.deepEqual(await p.$$eval("#rd-sheet .rd-tiles li", (l) => l.map((x) => x.dataset.k)), ["toc", "notes", "jump"]);
   const inView = () => p.evaluate(() => {
-    const ul = document.querySelector("#rd-sheet .lcd-menu"), li = ul.querySelector("li.on"), a = ul.getBoundingClientRect(), b = li.getBoundingClientRect();
-    return { fits: b.top >= a.top - 1 && b.bottom <= a.bottom + 1, scrolls: ul.scrollHeight > ul.clientHeight, text: li.textContent };
+    const box = document.querySelector("#rd-sheet .rd-mbody"), li = box.querySelector("li.on"), a = box.getBoundingClientRect(), b = li.getBoundingClientRect();
+    return { fits: b.top >= a.top - 1 && b.bottom <= a.bottom + 1, text: li.textContent };
   });
-  assert.ok((await inView()).scrolls, "the menu is taller than its box at this height");
+  assert.match((await inView()).text, /目录/, "a menu opened by START points at the first tile");
   for (let i = 0; i < 10; i++) {
     await p.keyboard.press("ArrowDown");
     const v = await inView();
@@ -2864,11 +2866,12 @@ test("reader: in a short screen the menu scrolls to keep the highlighted row in 
   assert.deepEqual(errors, []);
 });
 
-test("reader: on an iPhone SE in Safari the menu shows whole rows, with ▲ ▼ when there are more; a swipe stops on a row", { skip, timeout: 60000 }, async (t) => {
+test("reader: on an iPhone SE in Safari the contents show whole rows, with ▲ ▼ when there are more; a swipe stops on a row", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await readerPage(t, { viewport: { width: 375, height: 553 } });
   await openRow(p, 2);
-  await p.keyboard.press("Enter");                              /* START: the menu */
-  await p.waitForSelector("#rd-sheet:not([hidden])");
+  await p.keyboard.press("Enter");                              /* START: the menu, then the contents: a window of rows */
+  await p.click("#rd-sheet li[data-k=toc]");
+  await p.waitForSelector("#rd-sheet .rd-toc");
   const look = () => p.evaluate(() => {
     const ul = document.querySelector("#rd-sheet .lcd-menu"), a = ul.getBoundingClientRect(), cue = document.querySelector("#rd-sheet .rd-more");
     const cut = [...ul.children].filter((li) => { const b = li.getBoundingClientRect(); return b.bottom > a.top + 1 && b.top < a.bottom - 1 && (b.top < a.top - 1 || b.bottom > a.bottom + 1); });
@@ -2879,7 +2882,7 @@ test("reader: on an iPhone SE in Safari the menu shows whole rows, with ▲ ▼ 
   assert.ok(v.scrolls, "the menu has more rows than its window here");
   assert.deepEqual(v.cut, [], "no half row (issue #400)");
   assert.deepEqual([v.up, v.down], ["hidden", "visible"]);
-  for (let i = 0; i < 12; i++) await p.keyboard.press("ArrowDown");
+  for (let i = 0; i < 30; i++) await p.keyboard.press("ArrowDown");
   await p.waitForTimeout(200);
   v = await look();
   assert.deepEqual(v.cut, []);
@@ -3000,7 +3003,7 @@ test("reader: the three layouts keep the place", { skip, timeout: 60000 }, async
   const lh = () => p.evaluate(() => parseFloat(getComputedStyle(document.getElementById("rd-flow")).lineHeight));
   const seen = [await lh()];
   await p.keyboard.press("Enter");
-  assert.match(await p.textContent("#rd-sheet .lcd-menu li:nth-child(5) small"), /适中/);
+  assert.match(await p.textContent("#rd-sheet li[data-k=layout] small"), /适中/);
   for (const want of ["宽松", "紧凑", "适中"]) {
     await menuRow(p, "版式").click();
     assert.match(await menuRow(p, "版式").locator("small").textContent(), new RegExp(want));

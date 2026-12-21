@@ -36,7 +36,7 @@ var R={
   fonts:{}, fpick:0, farmed:null, fbusy:null,   // imported fonts {id: {name, bytes, added}}; the font list's row; a font armed for deletion
   drawn:0, flashing:false,          // pages drawn since the last full refresh; a full refresh is on screen
   meta:{}, refs:null, loaded:false, seeding:null,
-  pick:0, keyNav:false, aarmed:false, busy:null,
+  pick:0, keyNav:false, aarmed:false, busy:null,   // keyNav: a key moved the pointer; a finger puts it away (section 117)
   id:null, book:null, cum:{}, urls:{},   // the open book; per chapter, where each paragraph starts; picture URLs
   ch:0, page:0, pages:1, stride:1, colW:1, colH:1, pos:null, back:null,
   sheet:"",          // over the page: "menu" | "toc" | "notes" | "jump" | "help"; lower half: "def" | "mark" | "note" | "thought"
@@ -807,21 +807,24 @@ function applyEink(){
   $("v-reader").classList.toggle("eink",on);
   $("screen").classList.toggle("rd-eink",on && visible());
 }
+/* the book's menu in groups (owner 2026-12-21: one flat list of twelve rows read as no menu at all): getting about the book
+   as three tiles, how the page looks, the rest, and the way back to the shelf on its own; decisions.md section 117 */
+var MENU_GROUPS=[{g:"read", cls:"rd-tiles"}, {g:"look", cls:"rd-mrows", label:"reader.g.look"}, {g:"more", cls:"rd-mrows", label:"reader.g.more"}, {g:"exit", cls:"rd-exit"}];
 function menuItems(){
   return [
-    {k:"toc", label:tr("reader.toc")},
-    {k:"notes", label:tr("reader.notes"), val:String(R.meta[R.id].marks.length)},
-    {k:"size", label:tr("reader.size"), val:tr("reader.sizes").split("|")[R.set.size]},
-    {k:"font", label:tr("reader.font"), val:R.set.font && R.fonts[R.set.font] ? R.fonts[R.set.font].name : ""},
-    {k:"layout", label:tr("reader.layout"), val:tr("reader.layouts").split("|")[R.set.layout]},
-    {k:"jump", label:tr("reader.jump")},
-    {k:"select", label:tr("reader.select"), val:"SELECT"},
-    {k:"eink", label:tr("reader.eink"), val:tr(eink()?"set.on":"set.off")},
+    {g:"read", k:"toc", label:tr("reader.toc")},
+    {g:"read", k:"notes", label:tr("reader.notes"), val:String(R.meta[R.id].marks.length)},
+    {g:"read", k:"jump", label:tr("reader.jump")},
+    {g:"look", k:"size", label:tr("reader.size"), val:tr("reader.sizes").split("|")[R.set.size]},
+    {g:"look", k:"font", label:tr("reader.font"), val:R.set.font && R.fonts[R.set.font] ? R.fonts[R.set.font].name : ""},
+    {g:"look", k:"layout", label:tr("reader.layout"), val:tr("reader.layouts").split("|")[R.set.layout]},
+    {g:"look", k:"eink", label:tr("reader.eink"), val:tr(eink()?"set.on":"set.off")},
     /* only with e-ink on: on a screen that does not ghost it would only blink */
-    eink() ? {k:"flash", label:tr("reader.flash"), val:tr("reader.flashes").split("|")[R.set.flash?1:0]} : null,
-    {k:"help", label:tr("reader.help")},
-    {k:"about", label:tr("reader.about")},
-    {k:"shelf", label:tr("reader.shelfback"), val:"B"}
+    eink() ? {g:"look", k:"flash", label:tr("reader.flash"), val:tr("reader.flashes").split("|")[R.set.flash?1:0]} : null,
+    {g:"more", k:"select", label:tr("reader.select"), val:"SELECT"},
+    {g:"more", k:"help", label:tr("reader.help")},
+    {g:"more", k:"about", label:tr("reader.about")},
+    {g:"exit", k:"shelf", label:tr("reader.shelfback"), val:"B"}
   ].filter(Boolean);
 }
 function openMenu(){ if(!R.book) return; R.sheet="menu"; R.mpick=0; R.drag=null; renderSheet(); sfx("tap"); }
@@ -838,14 +841,25 @@ function renderSheet(){
   sh.appendChild(title);
   var keys=el("div"), keyset=null;
   if(R.sheet==="menu"){
-    var ul=el("ul","lcd-menu rd-fit");
-    menuItems().forEach(function(it,i){
-      var li=el("li",i===R.mpick?"on":""); li.appendChild(el("span","",it.label)); if(it.val) li.appendChild(el("small","",it.val));
-      li.onclick=function(){ R.mpick=i; menuPick(it.k); };
-      ul.appendChild(li);
-    });
-    sh.appendChild(ul); sh.appendChild(moreCue());
+    /* where the book stands first, then the groups; the pointer shows only while keys move it */
     sh.appendChild(track());
+    var items=menuItems(), body=el("div","rd-mbody");
+    R.mpick=clamp(R.mpick,0,items.length-1);
+    MENU_GROUPS.forEach(function(gr){
+      var its=items.filter(function(it){ return it.g===gr.g; }); if(!its.length) return;
+      if(gr.label) body.appendChild(el("p","rd-mgroup",tr(gr.label)));
+      var ul=el("ul","lcd-menu "+gr.cls);
+      its.forEach(function(it){
+        var i=items.indexOf(it), li=el("li",R.keyNav && i===R.mpick ? "on" : "");
+        li.setAttribute("data-k",it.k);
+        li.appendChild(el("span","",it.label)); if(it.val) li.appendChild(el("small","",it.val));
+        li.onclick=function(){ R.mpick=i; menuPick(it.k); };
+        ul.appendChild(li);
+      });
+      body.appendChild(ul);
+    });
+    sh.appendChild(body);
+    if(!R.keyNav) keyset={select:null, start:null, b:softkey("b","sk.back"), a:null};
   } else if(R.sheet==="toc"){
     var tu=el("ul","lcd-menu rd-toc rd-fit");
     tocList().forEach(function(it,i){
@@ -1184,8 +1198,17 @@ function readerButton(b,down){
   else if(b==="select") enterSel();
   else if(b==="b"){ if(R.back) goBack(); else { closeBook(); sfx("tap"); } }
 }
-$("rd-shelf").addEventListener("pointerdown",function(){ R.keyNav=false; },true);
-LP.padRoute("reader",function(b,down){ if(!visible()) return false; readerButton(b,down); return true; });
+$("v-reader").addEventListener("pointerdown",function(){ R.keyNav=false; },true);
+LP.padRoute("reader",function(b,down){
+  if(!visible()) return false;
+  /* a key shows the pointer: on the shelf the first press only shows it (shelfButton), in the menu it shows on the row it moves to */
+  if(down && R.id){
+    /* a menu opened by a finger shows no pointer: the first arrow only shows it */
+    if(R.sheet==="menu" && !R.keyNav && /^(up|down|left|right|a)$/.test(b)){ R.keyNav=true; renderSheet(); sfx("move"); return true; }
+    R.keyNav=true;
+  }
+  readerButton(b,down); return true;
+});
 window.addEventListener("resize",function(){ clearTimeout(R.rz); R.rz=setTimeout(relayout,150); });
 
 /* ---------- home icon: an open book ---------- */
