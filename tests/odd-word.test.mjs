@@ -79,6 +79,11 @@ test("six AI play to a winner; each seat is told only its own word, never whethe
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.ok(g.winner === "civ" || g.winner === "spy");
+  /* the odd side wins only once it is as many as the others (one against one), or when the rounds run out */
+  const oddIn = g.odd.filter((i) => g.seats[i].alive).length, restIn = g.seats.filter((s) => s.alive).length - oddIn;
+  if (g.winner === "spy") assert.ok(oddIn >= restIn || g.round >= 8, "odd " + oddIn + " rest " + restIn + " round " + g.round);
+  else assert.equal(oddIn, 0);
+  assert.match(p.calls[0].messages[0].content, /the odd side wins as soon as the odd one is as many as the others \(one against one\)/);
   assert.ok(p.calls.length >= 12 && p.calls.length <= 80, "calls: " + p.calls.length);
   for (const req of p.calls) {
     const seat = +/^s(\d)\./.exec(req.who)[1] - 1;
@@ -279,7 +284,7 @@ test("two odd ones: both get the odd word, the prompt says so; the table must fi
   const first = p.calls[0].messages[0].content;
   assert.match(first, /6 players sit at a table/);
   assert.match(first, /Two players, the odd ones/);
-  assert.match(first, /as many odd ones as others/);
+  assert.match(first, /the odd ones still in are as many as the others \(two against two\)/);
   assert.match(first, /cover for them/);
   const odd = g.odd.filter((i) => g.seats[i].alive).length, rest = g.seats.filter((s) => s.alive).length - odd;
   if (g.winner === "civ") assert.equal(odd, 0, "the table wins only when both are out");
@@ -325,4 +330,43 @@ test("a clue someone already said is sent back", async () => {
   const clues = p.saves.game.log.filter((e) => e.k === "desc" && e.r === 1);
   assert.equal(clues.filter((e) => e.t === "大家都知道").length, 1, "only the first one said it");
   assert.ok(p.calls.some((r) => isRetry(r) && /already said/.test(lastMsg(r))));
+});
+
+test("while a seat thinks, its bubble blinks at the foot of the chat; the runtime trying again is said on screen", async () => {
+  const p = pad({ ai: smartAi });
+  const chat = p.ai.chat, held = [];
+  p.ai.chat = (req) => {
+    if (held.length) return chat(req);
+    let answer; const pr = new Promise((ok) => { answer = ok; }); pr.stop = () => {};
+    held.push({ req, answer });
+    return pr;
+  };
+  const app = bootDom(FILE, { pad: p, seed: 7 });
+  await run(app, () => false, 5);
+  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => held.length > 0, 50);
+  const row = app.els.log.children.filter((c) => c.id === "typing").pop();
+  assert.ok(row, "a typing bubble is in the chat");
+  const bub = row.children.find((c) => c.className === "bub");
+  const dots = bub.children.find((c) => c.className === "dots");
+  assert.equal(dots.children.length, 3);
+  assert.equal(typeof held[0].req.onRetry, "function", "the app hears of the runtime's tries");
+  held[0].req.onRetry({ n: 2, of: 3, why: "timeout" });
+  assert.match(app.els.hint.textContent, /超时.*重试 2\/3/);
+  held[0].answer({ text: smartAi(held[0].req), json: JSON.parse(smartAi(held[0].req)), usage: { in: 1, out: 1, cached: 0, est: false } });
+  await run(app, () => over(p));
+  assert.ok(over(p));
+});
+
+test("the word pairs: no word twice, neither word holds the other, English pairs share no word", () => {
+  const W = vm.runInNewContext(fs.readFileSync("registry/apps/odd-word/src/words.js", "utf8") + ";OW_WORDS");
+  for (const lang of ["zh", "en"]) {
+    const seen = new Set();
+    assert.ok(W[lang].length >= 60, lang + " has enough pairs");
+    for (const [a, b] of W[lang]) {
+      assert.ok(a !== b && !a.includes(b) && !b.includes(a), a + " / " + b);
+      for (const w of [a, b]) { assert.ok(!seen.has(w), "twice: " + w); seen.add(w); }
+      if (lang === "en") assert.ok(!a.split(" ").some((w) => b.split(" ").includes(w)), a + " / " + b);
+    }
+  }
 });

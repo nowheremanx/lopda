@@ -231,3 +231,53 @@ test("over 60 calls a minute, a call waits its turn instead of failing", async (
   s.asks[s.asks.length - 1].answer("again");
   assert.equal((await late).text, "again");
 });
+
+test("a call that failed on the way goes again by itself, up to three tries; the app hears each try", async () => {
+  const s = setup();
+  const seen = [], pieces = [];
+  const p = s.gate.chat("wolf", { ...msg("x"), game: "g1" }, (piece) => pieces.push(piece), (t) => seen.push(t));
+  s.asks[0].q.onText("half", "half");
+  s.asks[0].fail("timeout");
+  await flush();
+  assert.deepEqual(seen.map(plain), [{ n: 2, of: 3, why: "timeout" }]);
+  assert.equal(s.asks.length, 1, "it waits a moment before the next try");
+  assert.equal(s.gate.busy(), 1, "a call waiting to try again still counts as busy");
+  s.tick(G.RETRY_WAIT[0]);
+  assert.equal(s.asks.length, 2);
+  assert.deepEqual(plain(s.asks[1].q.messages), plain(s.asks[0].q.messages));
+  s.asks[1].answer("whole", { in: 10, out: 2 });
+  const r = await p;
+  assert.equal(r.text, "whole");
+  assert.equal(s.led.days[G.dayKey(NOW)]["app:wolf"].calls, 2, "both tries are metered: the first one's text was paid for");
+
+  const p2 = s.gate.chat("wolf", msg("y"), null, (t) => seen.push(t));
+  const done2 = assert.rejects(p2, (e) => e.code === "empty" && e.tries === 3);
+  s.asks[2].fail("server"); await flush(); s.tick(G.RETRY_WAIT[0]);
+  s.asks[3].fail("offline"); await flush(); s.tick(G.RETRY_WAIT[1]);
+  s.asks[4].fail("empty"); await flush();
+  await done2;
+  assert.deepEqual(seen.slice(1).map((t) => t.n), [2, 3]);
+  assert.equal(s.asks.length, 5, "three tries and no more");
+});
+
+test("the gate does not retry what another try cannot fix, and a stop ends a call waiting to try again", async () => {
+  const s = setup();
+  const seen = [];
+  const p = s.gate.chat("wolf", msg("x"), null, (t) => seen.push(t));
+  s.asks[0].fail("key");
+  await assert.rejects(p, (e) => e.code === "key" && e.tries === 1);
+  assert.equal(seen.length, 0);
+  const p2 = s.gate.chat("wolf", msg("y"));
+  const done2 = assert.rejects(p2, { code: "stopped" });
+  s.asks[1].fail("timeout"); await flush();
+  p2.stop();
+  await done2;
+  s.tick(G.RETRY_WAIT[0]);
+  assert.equal(s.asks.length, 2, "a stopped call does not go out again");
+  const p3 = s.gate.chat("wolf", msg("z"));
+  const done3 = assert.rejects(p3, { code: "stopped" });
+  s.asks[2].fail("busy"); await flush();
+  s.gate.stopApp("wolf");
+  await done3;
+  assert.equal(s.gate.busy(), 0);
+});

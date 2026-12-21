@@ -888,6 +888,19 @@ test("PAD.ai: only with the runtime's ai option; chat sends only known fields, s
   assert.equal(si.kind, "status");
   a.fromRuntime({ pad: 1, op: "aied", i: si.i, error: "weird" });
   await assert.rejects(s, { code: "offline" });
+  /* the runtime trying again: onRetry hears it, the streamed text starts over; the last failure carries the tries */
+  const tries = [], seenText = [];
+  const w = a.PAD.ai.chat({ messages: [{ role: "user", content: "x" }], onRetry: (t) => tries.push(t), onText: (piece, all) => seenText.push(all) });
+  const wi = a.posted().pop();
+  assert.equal(wi.req.onRetry, undefined, "the callback stays in the app");
+  a.fromRuntime({ pad: 1, op: "aitext", i: wi.i, piece: "hal" });
+  a.fromRuntime({ pad: 1, op: "airetry", i: wi.i, n: 2, of: 3, why: "timeout" });
+  a.fromRuntime({ pad: 1, op: "aitext", i: wi.i, piece: "new" });
+  assert.deepEqual(tries.map((t) => ({ ...t })), [{ n: 2, of: 3, why: "timeout" }]);
+  assert.ok(Object.isFrozen(tries[0]));
+  assert.deepEqual(seenText, ["hal", "new"]);
+  a.fromRuntime({ pad: 1, op: "aied", i: wi.i, error: "timeout", tries: 3 });
+  await assert.rejects(w, (e) => e.code === "timeout" && e.tries === 3);
   /* lines(): names and models only, malformed entries dropped, frozen */
   const ls = a.PAD.ai.lines();
   const li = a.posted().pop();

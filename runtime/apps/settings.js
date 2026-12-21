@@ -999,11 +999,11 @@ LP.ai={
       var st=lim.off ? "off" : !AL.pick(AI.st,"apps",PROV) ? "nokey" : (l.day<=0 || l.month<=0) ? "over" : "ready";
       return {state:st, left:{day:l.day, month:l.month}};
     },
-    chat:function(id,req,onText){
+    chat:function(id,req,onText,onRetry){
       if(!MET.loaded) return gateFail("busy");
       if(AG.limitsFor(MET.budget,id).off) return gateFail("off");
       if(!AL.pick(AI.st,"apps",PROV)) return gateFail("nokey");
-      return GATE.chat(id,req,onText);
+      return GATE.chat(id,req,onText,onRetry);
     },
     stop:function(id){ GATE.stopApp(id); },
     lines:function(){ return appLines(); },

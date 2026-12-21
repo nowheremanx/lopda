@@ -18,7 +18,11 @@
  */
 (function(){
 "use strict";
-var LIMITS={inChars:65536, maxOut:1500, defOut:400, messages:64, perAppLive:3, allLive:4, perMinute:60, idLen:24, queue:16};
+var LIMITS={inChars:65536, maxOut:1500, defOut:400, messages:64, perAppLive:3, allLive:4, perMinute:60, idLen:24, queue:16, tries:3};
+/* a call that failed on the way (the line timed out or dropped, the provider was overloaded or sent nothing) is sent
+   again by the gate, up to LIMITS.tries in all, after these waits: the app hears of each try (onRetry) and gets the
+   error only when the last one failed too. Its own rules (a wrong answer) stay the app's to retry. */
+var RETRY=["timeout","offline","server","busy","empty"], RETRY_WAIT=[2000,5000];
 var DEFAULTS={game:500000, day:1000000, month:10000000, all:20000000};
 var KEEP_DAYS=400, KEEP_GAMES=50, BUILTIN=["scripts","studio","score","pet"];
 
@@ -249,9 +253,11 @@ function limiter(){
    ledger() and budget() return the live objects (changed() is called after the ledger changes, so the caller can save);
    ask(q) sends q = {messages, max, temperature, line?, quick?, onText, onUsage} down the store apps' line (or the player's line
    q.line, which ask checks) and is the only way out.
-   chat(app, req, onText) -> Promise of {text, json?, usage:{in, out, cached, est}} with .stop(); rejects with e.code. */
+   chat(app, req, onText, onRetry) -> Promise of {text, json?, usage:{in, out, cached, est}} with .stop(); rejects with
+   e.code and e.tries (how many times it went out). onRetry({n, of, why}) is called before try n of `of` goes out, after
+   try n-1 failed with why: the text streamed so far is void, the next try starts it again. */
 function gate(env){
-  var live=[], queue=[], held={app:{}, game:{}, all:0}, rate=limiter();
+  var live=[], queue=[], waits=[], held={app:{}, game:{}, all:0}, rate=limiter();
   function liveOf(app){ var n=0; live.forEach(function(c){ if(c.app===app) n++; }); return n; }
   function hold(c,sign){
     held.app[c.app]=(held.app[c.app] || 0)+sign*c.need;
@@ -278,10 +284,24 @@ function gate(env){
       start(c);
     }
   }
+  /* the try failed on the way: wait, then back to the head of the queue (the rate and the budget are checked again) */
+  function again(c,why){
+    var n=c.tries+1;
+    if(c.onRetry) try{ c.onRetry({n:n, of:LIMITS.tries, why:why}); }catch(e){}
+    c.waiting=true; waits.push(c);
+    var later=env.later || function(fn,d){ return setTimeout(fn,d); };
+    later(function(){
+      var k=waits.indexOf(c); if(k>=0) waits.splice(k,1);
+      if(!c.waiting) return;
+      c.waiting=false;
+      queue.unshift(c); pump();
+    },RETRY_WAIT[Math.min(c.tries,RETRY_WAIT.length)-1]);
+  }
   function start(c){
     /* the budget is checked when the call really goes out: calls queued together cannot overspend it */
     var why=allow(env.ledger(),env.budget(),c.app,c.r.game,c.need,held,env.now());
-    if(why){ c.reject(fail(why)); return; }
+    if(why){ var e0=fail(why); e0.tries=c.tries; c.reject(e0); return; }
+    c.tries++;
     hold(c,1); live.push(c);
     var usage=null, text="";
     var q={messages:c.r.messages, max:c.r.max, onUsage:function(u){ usage=u; },
@@ -299,8 +319,9 @@ function gate(env){
       var u=usage ? {"in":num(usage["in"]), out:num(usage.out), cached:num(usage.cached), est:false}
         : (got || text) ? {"in":c.inEst, out:estimate(got || text), cached:0, est:true} : null;
       if(u){ record(env.ledger(),"app:"+c.app,u,env.now(),c.app,c.r.game || ""); if(env.changed) env.changed(); }
+      if(err && !c.stopped && RETRY.indexOf(err.code)>=0 && c.tries<LIMITS.tries){ again(c,err.code); pump(); return; }
       pump();
-      if(err) c.reject(err);
+      if(err){ err.tries=c.tries; c.reject(err); }
       else {
         var res={text:got, usage:u || {"in":0, out:0, cached:0, est:true}};
         if(c.r.json){
@@ -313,11 +334,12 @@ function gate(env){
     }
     p.then(function(got){ settle(got,null); },function(e){ settle("",e && typeof e.code==="string" ? e : fail("offline")); });
   }
-  function chat(app,req,onText){
-    var c={app:app, onText:onText, stopped:false}, ok=clean(req);
+  function chat(app,req,onText,onRetry){
+    var c={app:app, onText:onText, onRetry:typeof onRetry==="function" ? onRetry : null, stopped:false, tries:0}, ok=clean(req);
     var pr=new Promise(function(resolve,reject){ c.resolve=resolve; c.reject=reject; });
     pr.stop=function(){
       c.stopped=true;
+      if(c.waiting){ c.waiting=false; waits.splice(waits.indexOf(c),1); c.reject(fail("stopped")); return; }
       var i=queue.indexOf(c);
       if(i>=0){ queue.splice(i,1); c.reject(fail("stopped")); return; }
       if(c.call && c.call.stop) c.call.stop();
@@ -336,13 +358,17 @@ function gate(env){
   function stopApp(app){
     queue=queue.filter(function(c){ if(c.app!==app) return true; c.reject(fail("stopped")); return false; });
     live.forEach(function(c){ if(c.app===app){ c.stopped=true; if(c.call && c.call.stop) c.call.stop(); } });
+    waits=waits.filter(function(c){
+      if(c.app!==app) return true;
+      c.waiting=false; c.stopped=true; c.reject(fail("stopped")); return false;
+    });
   }
-  return {chat:chat, stopApp:stopApp, busy:function(){ return live.length+queue.length; }, held:function(){ return held; }};
+  return {chat:chat, stopApp:stopApp, busy:function(){ return live.length+queue.length+waits.length; }, held:function(){ return held; }};
 }
 
 window.LopdaAiGate={LIMITS:LIMITS, DEFAULTS:DEFAULTS, BUILTIN:BUILTIN, KEEP_DAYS:KEEP_DAYS, KEEP_GAMES:KEEP_GAMES,
   dayKey:dayKey, monthKey:monthKey, estimate:estimate, messagesText:messagesText, clean:clean, extractJson:extractJson,
   emptyLedger:emptyLedger, loadLedger:loadLedger, toDoc:toDoc, record:record, endGame:endGame, spentBy:spentBy,
   appsMonth:appsMonth, gameSpent:gameSpent, rows:rows, loadBudget:loadBudget, budgetDoc:budgetDoc, limitsFor:limitsFor,
-  left:left, allow:allow, limiter:limiter, gate:gate};
+  left:left, allow:allow, limiter:limiter, gate:gate, RETRY:RETRY, RETRY_WAIT:RETRY_WAIT};
 })();

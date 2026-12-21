@@ -70,6 +70,23 @@ test("an answer that takes too long is stopped and the app's own move is played"
   assert.deepEqual(plain({ v: r.value, via: r.via }), { v: "timeout", via: "fallback" });
 });
 
+test("the runtime's own tries: onRetry goes to the chat, the fallback says how many tries were sent, no timeout unless asked", async () => {
+  let req = null;
+  const onRetry = () => {};
+  const tired = (q) => { req = q; const p = Promise.reject(Object.assign(new Error("timeout"), { code: "timeout", tries: 3 })); p.stop = () => {}; return p; };
+  const r = await A.ask({ messages: MSG, chat: tired, validate, fallback: (why) => why, onRetry });
+  assert.equal(req.onRetry, onRetry);
+  assert.deepEqual(plain({ v: r.value, via: r.via, sent: r.sent, tries: r.tries }), { v: "timeout", via: "fallback", sent: 3, tries: 1 });
+  /* with no timeout given, a slow answer is waited for: the runtime's own idle limit is the one that counts */
+  let stopped = false, answer;
+  const slow = () => { const p = new Promise((yes) => { answer = yes; }); p.stop = () => { stopped = true; }; return p; };
+  const t = A.ask({ messages: MSG, chat: slow, validate, fallback: () => "x" });
+  await new Promise((ok) => setTimeout(ok, 60));
+  assert.equal(stopped, false);
+  answer({ text: '{"move":"guard"}', json: { move: "guard" }, usage: {} });
+  assert.equal((await t).value, "guard");
+});
+
 test("prompt() puts the steady rules first and the question last; quote() and checkLine() guard outside text", () => {
   const m = plain(A.prompt({ rules: "RULES", persona: "You are calm.", log: ["a said x", "b said y"], secret: "word: tea",
     memo: "b is odd", question: "Describe your word.", answer: '{"say": "..."}' }));

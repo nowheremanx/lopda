@@ -358,6 +358,7 @@ function lopdaPadShim(opts) {
     var code = AI_CODES.indexOf(d.error) >= 0 ? d.error : "offline";
     var e = new Error("PAD.ai." + what + ": " + code); e.code = code;
     if (code === "badjson" && typeof d.text === "string") { e.text = d.text; e.usage = d.usage; }
+    if (typeof d.tries === "number" && d.tries >= 1) e.tries = Math.floor(d.tries);
     return e;
   };
   var aiAsk = function (kind, msg, extra) {
@@ -378,8 +379,10 @@ function lopdaPadShim(opts) {
         }).map(function (e) { return Object.freeze({ id: e.id, name: e.name, model: e.model, def: e.def === true }); });
       });
     },
-    /* o: {messages: [{role, content}], max, json, temperature, game, who, line, quick, onText(piece, all)}
-       -> a Promise of {text, json?, usage: {in, out, cached, est}} with .stop() */
+    /* o: {messages: [{role, content}], max, json, temperature, game, who, line, quick, onText(piece, all), onRetry({n, of, why})}
+       -> a Promise of {text, json?, usage: {in, out, cached, est}} with .stop(). The runtime sends a call that failed on the
+       way (timeout, offline, server, busy, empty) again by itself, up to three tries: onRetry hears of each new try (the
+       text streamed so far starts over), and the error, with e.tries, comes only when the last try failed too. */
     chat: function (o) {
       o = o || {};
       var req = {};
@@ -395,7 +398,8 @@ function lopdaPadShim(opts) {
       if (o.quick === true) req.quick = true;
       var id = 0;
       var p = new Promise(function (resolve, reject) {
-        id = ++seq; aiCalls[id] = { resolve: resolve, reject: reject, kind: "chat", onText: typeof o.onText === "function" ? o.onText : null, all: "" };
+        id = ++seq; aiCalls[id] = { resolve: resolve, reject: reject, kind: "chat", onText: typeof o.onText === "function" ? o.onText : null,
+          onRetry: typeof o.onRetry === "function" ? o.onRetry : null, all: "" };
         post({ op: "ai", i: id, kind: "chat", req: req });
       });
       p.stop = function () { post({ op: "ai", kind: "stop", target: id }); };
@@ -538,6 +542,11 @@ function lopdaPadShim(opts) {
     else if (d.op === "aitext" && AI && aiCalls[d.i] && typeof d.piece === "string") {
       var at = aiCalls[d.i]; at.all += d.piece;
       if (at.onText) { try { at.onText(d.piece, at.all); } catch (err) { setTimeout(function () { throw err; }); } }
+    }
+    else if (d.op === "airetry" && AI && aiCalls[d.i]) {
+      var ar = aiCalls[d.i]; ar.all = "";
+      var info = Object.freeze({ n: +d.n || 2, of: +d.of || 3, why: AI_CODES.indexOf(d.why) >= 0 ? d.why : "offline" });
+      if (ar.onRetry) { try { ar.onRetry(info); } catch (err) { setTimeout(function () { throw err; }); } }
     }
     else if (d.op === "aied" && AI && aiCalls[d.i]) {
       var ac = aiCalls[d.i]; delete aiCalls[d.i];

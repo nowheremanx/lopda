@@ -29,14 +29,18 @@ var LoAgents = (function () {
   function err(code) { var e = new Error(code); e.code = code; return e; }
 
   /* o: {messages, game, who, line, quick (true unless false), max, temperature, validate(json) -> {value} | {error: "why"}, fallback(why) -> value,
-         retries (1), timeout (ms, 25000), chat, onText(piece, all)}
+         retries (1), timeout (ms, none), chat, onText(piece, all), onRetry({n, of, why})}
+     The runtime itself sends a call that failed on the way (timed out, dropped, provider overloaded) again, up to three
+     tries, and onRetry hears of each (show "trying again", the streamed text starts over); only when all of them failed
+     does the fallback play. retries here is the other kind: a wrong answer sent back to the agent with the reason.
+     timeout is an app's own limit on one turn, on top of the runtime's; most apps leave it out.
      line: one of the player's lines from PAD.ai.lines() for this agent (each seat on its own model); left out, the
      runtime's own pick. A line that went off answers "noline", and the fallback plays.
      The promise resolves with the value to play, and rejects only with code "stopped" (the app closed or the page went
      away: save, and ask this turn again later). */
   function ask(o) {
     var chat = o.chat || padChat(), msgs = o.messages.slice(), tries = 0, retries = o.retries == null ? 1 : o.retries;
-    var timeout = o.timeout || 25000, current = null, timer = null;
+    var timeout = o.timeout || 0, current = null, timer = null;
     var spent = { "in": 0, out: 0 };
     function add(u) { if (u) { spent["in"] += u["in"] || 0; spent.out += u.out || 0; } }
     function fall(why, text) {
@@ -56,10 +60,11 @@ var LoAgents = (function () {
         if (o.quick !== false) req.quick = true;
         if (typeof o.temperature === "number") req.temperature = o.temperature;
         if (o.onText) req.onText = o.onText;
+        if (o.onRetry) req.onRetry = o.onRetry;
         var timedOut = false;
         current = chat(req);
         clearTimeout(timer);
-        timer = setTimeout(function () { timedOut = true; if (current && current.stop) current.stop(); }, timeout);
+        if (timeout) timer = setTimeout(function () { timedOut = true; if (current && current.stop) current.stop(); }, timeout);
         current.then(function (r) {
           clearTimeout(timer);
           add(r.usage);
@@ -72,7 +77,9 @@ var LoAgents = (function () {
           if (e && e.usage) add(e.usage);
           if (code === "stopped" && !timedOut) { reject(err("stopped")); return; }
           if (code === "badjson") { again("Answer with one JSON object only.", e.text); return; }
-          resolve(fall(code));
+          var f = fall(code);
+          if (f && e && e.tries) f.sent = e.tries;
+          resolve(f);
         });
       }
       /* the answer was wrong: tell the agent why, once, then the app's own move */
