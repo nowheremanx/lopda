@@ -902,8 +902,11 @@ PAD.ai.endGame("g7");       // the game is over: its total is closed on the play
   then fall back to a rule of your own. A model's answer must never be able to break your rules.
 - **Text on screen.** A model can write any character, and a `data-lo-font` block holds only the ones your app uses, so
   show answers on an HTML screen in the system font (`sdk/UI.md`), not drawn in lopix12.
+- **A harness**: `sdk/lo-agents.js` (`sdk/LO-AGENTS.md`, filled into a `data-lo-agents` block by `tools/bundle-app.mjs`)
+  asks one agent one turn, checks its JSON with your rules, sends a wrong answer back once and then plays your own move;
+  it also records a game for a free replay.
 - `sdk/dev.html` answers with a fake AI (it echoes the last message, or a small JSON object), so an app can be built
-  without a key. `sdk/examples/ai-echo` is a working example.
+  without a key. `sdk/examples/ai-echo` is the smallest example, `sdk/examples/ai-duel` a two-fighter game on lo-agents.
 
 ## 7. Size and quality
 
