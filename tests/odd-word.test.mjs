@@ -37,12 +37,16 @@ function pad(opts = {}) {
   };
   return p;
 }
-/* a model that always answers legally: a clue, or a vote for the first seat it may vote for */
+/* the newest message of a turn: the seat's conversation ends with it */
+const lastMsg = (req) => req.messages[req.messages.length - 1].content;
+/* a turn sent back once: lo-agents adds the model's answer and the reason after the turn's own user message */
+const isRetry = (req) => !/^(SINCE YOUR LAST TURN|NOW:)/.test(lastMsg(req));
+/* a model that always answers legally: a new clue each time, or a vote for the first seat it may vote for */
 function smartAi(req) {
-  const q = req.messages[1].content;
+  const q = lastMsg(req);
   const may = /You may vote for seats ([\d, ]+)\./.exec(q);
   if (may) return JSON.stringify({ think: "他的描述最含糊", vote: +may[1].split(",")[0], jab: "就你了" });
-  return JSON.stringify({ think: "先说得稳一点", say: "很常见的东西。" });
+  return JSON.stringify({ think: "先说得稳一点", say: "常见的东西" + req.who });
 }
 async function run(app, until, steps = 3000) {
   for (let i = 0; i < steps && !until(); i++) { app.advance(100); await flush(); }
@@ -80,9 +84,9 @@ test("six AI play to a winner; each seat is told only its own word, never whethe
     const seat = +/^s(\d)\./.exec(req.who)[1] - 1;
     const odd = g.odd.includes(seat), mine = odd ? g.pair[1] : g.pair[0], theirs = odd ? g.pair[0] : g.pair[1];
     const all = req.messages.map((m) => m.content).join("\n");
-    assert.ok(all.includes("Your word: " + mine + "."), req.who);
-    assert.ok(!all.includes(theirs), req.who + " must not see the other word");
-    assert.ok(!/You are the odd one\.|seat \d+ (holds|has) the odd/i.test(all), req.who);
+    assert.ok(req.messages[0].content.endsWith("YOUR WORD: " + mine + "."), req.who);
+    assert.ok(!all.includes(theirs), req.who + " must not see the other word: " + theirs + " in " + all.slice(Math.max(0, all.indexOf(theirs) - 80), all.indexOf(theirs) + 40));
+    assert.ok(!/You are the odd one\.|[Ss]eat \d+ (holds|has) the odd/.test(all), req.who);
     assert.equal(req.game, g.game);
   }
   assert.deepEqual(p.ended, [g.game]);
@@ -102,7 +106,7 @@ test("with you at the table: a clue with your word is refused, your clue and vot
     const act = app.els.act.children;
     if (/轮到你了/.test(app.els.hint.textContent) && act.length) {
       const g = p.saves.game, me = g.seats.findIndex((s) => s.human), word = g.odd.includes(me) ? g.pair[1] : g.pair[0];
-      const input = act[act.length - 2].children[0], say = act[act.length - 1];
+      const row = act[act.length - 1], input = row.children[0], say = row.children[1];
       if (!refused) {
         input.value = "就是" + word + "嘛";
         click(say);
@@ -117,13 +121,13 @@ test("with you at the table: a clue with your word is refused, your clue and vot
       if (pick) { assert.ok(!seats.some((d, i) => d.classList.contains("pick") && p.saves.game.seats[i].human)); click(pick); }
     } else if (/^投给 .+？/.test(app.els.hint.textContent) && act.length) {
       /* the second step: a jab (too long first, refused), then the vote button */
-      const input = act[act.length - 2].children[0], cast = act[act.length - 1];
+      const row = act[act.length - 1], input = row.children[0], cast = row.children[1];
       input.value = "这句嘴炮写得实在是太长太长太长了根本放不下啊"; click(cast);
       assert.match(app.els.hint.textContent, /20 字以内/);
       input.value = "就是你"; click(cast); voted++;
     } else if (/你出局了/.test(app.els.hint.textContent) && act.length) {
-      const input = act[act.length - 3].children[0];
-      input.value = "冤枉啊"; click(act[act.length - 2]); lastWords++;
+      const row = act[act.length - 1], input = row.children[0];
+      input.value = "冤枉啊"; click(row.children[1]); lastWords++;
     }
   }
   const g = p.saves.game;
@@ -138,19 +142,18 @@ test("with you at the table: a clue with your word is refused, your clue and vot
 
 test("a clue with the word is sent back with the reason; said again, the rule bot speaks and is marked", async () => {
   const ai = (req) => {
-    const q = req.messages[1].content;
-    if (/You may vote/.test(q)) return smartAi(req);
-    const word = /Your word: (.+)\./.exec(q)[1], retry = req.messages.length > 2, seat = +req.who[1];
-    return JSON.stringify({ say: !retry || seat % 2 ? "就是" + word : "很常见的东西。" });
+    if (/You may vote/.test(lastMsg(req)) && !isRetry(req)) return smartAi(req);
+    const word = /YOUR WORD: (.+)\.$/.exec(req.messages[0].content)[1], retry = isRetry(req), seat = +req.who[1];
+    return JSON.stringify({ say: !retry || seat % 2 ? "就是" + word : "说点新的" + req.who });
   };
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 5 });
   await run(app, () => false, 5);
   click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
-  const retries = p.calls.filter((r) => r.messages.length > 2);
+  const retries = p.calls.filter(isRetry);
   assert.ok(retries.length > 0);
-  assert.match(retries[0].messages[3].content, /must not contain/);
+  assert.match(lastMsg(retries[0]), /must not contain/);
   const clues = p.saves.game.log.filter((e) => e.k === "desc");
   assert.ok(clues.some((e) => e.bot) && clues.some((e) => !e.bot));
   assert.ok(clues.every((e) => !e.t.includes(p.saves.game.pair[0]) && !e.t.includes(p.saves.game.pair[1])));
@@ -173,8 +176,8 @@ test("a saved half game is offered again on the menu", async () => {
 test("a tied vote puts nobody out and the next round's prompts still build", async () => {
   /* everyone votes for the next seat along: six different votes, a tie every round */
   const ai = (req) => {
-    const q = req.messages[1].content, may = /You may vote for seats ([\d, ]+)\./.exec(q);
-    if (!may) return JSON.stringify({ say: "很常见的东西。" });
+    const q = lastMsg(req), may = /You may vote for seats ([\d, ]+)\./.exec(q);
+    if (!may) return JSON.stringify({ say: "常见的东西" + req.who });
     const seat = +req.who[1], can = may[1].split(",").map(Number);
     return JSON.stringify({ vote: can.find((n) => n > seat) || can[0], jab: "" });
   };
@@ -191,9 +194,9 @@ test("a tied vote puts nobody out and the next round's prompts still build", asy
   const runoff = g.log.filter((e) => e.k === "vote" && e.pk && e.r === pk.r);
   const everyone = pk.c.length === g.log.filter((e) => e.k === "vote" && !e.pk && e.r === pk.r).length;
   assert.ok(runoff.length > 0 && runoff.every((e) => pk.c.includes(e.v) && e.v !== e.s && (everyone || !pk.c.includes(e.s))));
-  assert.ok(p.calls.some((r) => /A runoff: seats/.test(r.messages[1].content)));
+  assert.ok(p.calls.some((r) => /A runoff: seats/.test(lastMsg(r))));
   assert.ok(g.log.some((e) => e.k === "desc" && e.r === 2), "round 2 was played");
-  assert.ok(p.calls.some((r) => /^s\d\.d2$/.test(r.who) && r.messages.some((m) => /a tie, nobody out/.test(m.content))));
+  assert.ok(p.calls.some((r) => /^s\d\.d2$/.test(r.who) && r.messages.some((m) => /A tie again: nobody is out/.test(m.content))));
 });
 
 test("faces: 16 x 16 in the four tones, an outlined head, and different seeds give different faces", () => {
@@ -292,9 +295,34 @@ test("thoughts: kept with each move, fed back to the same seat, shown while watc
   const g = p.saves.game;
   assert.ok(g.log.some((e) => e.k === "desc" && e.w === "先说得稳一点"));
   assert.ok(g.log.some((e) => e.k === "vote" && e.w === "他的描述最含糊"));
-  const later = p.calls.find((r) => /\.d2$/.test(r.who));
-  assert.match(later.messages[1].content, /YOUR OWN NOTES:\nRound 1, giving a clue: 「先说得稳一点」\nRound 1, voting: 「他的描述最含糊」/);
+  /* one conversation per seat, only ever added to: round 2's turn starts with round 1's turns as they were sent, its own
+     answers (thoughts included) among them, and the system message never changes */
+  const seat = +p.calls[0].who[1];
+  const mine = p.calls.filter((r) => +r.who[1] === seat && !isRetry(r));
+  const d1 = mine.find((r) => r.who.endsWith(".d1")), d2 = mine.find((r) => r.who.endsWith(".d2"));
+  assert.ok(d1 && d2);
+  assert.deepEqual(d2.messages.slice(0, d1.messages.length), d1.messages, "an earlier turn is never changed");
+  assert.ok(d2.messages.some((m) => m.role === "assistant" && m.content.includes("先说得稳一点")));
+  assert.ok(d2.messages.some((m) => m.role === "assistant" && m.content.includes("他的描述最含糊")));
+  assert.match(lastMsg(d2), /^SINCE YOUR LAST TURN:/);
   /* the table's state is spelled out each turn */
-  assert.match(later.messages[1].content, /Round 2 of 8\. Still in: seats [\d, ]+\./);
-  assert.ok(app.els.log.children.some((pEl) => pEl.children.some((c) => c.className === "why")));
+  assert.match(lastMsg(d2), /Round 2 of 8\. Still in: seats [\d, ]+\./);
+  assert.match(d2.messages[0].content, /hunt the odd one/);
+  const deep = (el) => el.className === "why" || (el.children || []).some(deep);
+  assert.ok(app.els.log.children.some(deep));
+});
+
+test("a clue someone already said is sent back", async () => {
+  const ai = (req) => {
+    if (/You may vote/.test(lastMsg(req))) return smartAi(req);
+    return JSON.stringify({ say: isRetry(req) ? "换个说法" + req.who : "大家都知道" });
+  };
+  const p = pad({ ai });
+  const app = bootDom(FILE, { pad: p, seed: 8 });
+  await run(app, () => false, 5);
+  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => (p.saves.game && p.saves.game.round > 1) || over(p));
+  const clues = p.saves.game.log.filter((e) => e.k === "desc" && e.r === 1);
+  assert.equal(clues.filter((e) => e.t === "大家都知道").length, 1, "only the first one said it");
+  assert.ok(p.calls.some((r) => isRetry(r) && /already said/.test(lastMsg(r))));
 });
