@@ -40,7 +40,12 @@ NM.EXTRA = {
   "jacop": { "stall": "teaegg" },
   "ujin": { "stall": "cases" },        /* floor 71, typed x_ujin */
   /* floor 75 asked for tea eggs (floor 70 has them); floor 79, the same person, picked the egg waffles instead */
-  "styeath": { "stall": "waffle" }
+  "styeath": { "stall": "waffle" },
+  /* added after the close (owner, 2026-12-21). Floor 81, typed 孑夕: asked for the haws (floor 28 has them), gets
+     roast sweet potatoes, a dish nobody kept */
+  "宝贝记": { "stall": "yam" },
+  /* floor 83: asked for cotton candy (floor 61 has it), gets grilled sausages */
+  "偷西瓜": { "stall": "sausage" }
 };
 /* the roster's people the game may draw, in join order, each with its Night Market extras; none on a runtime before
    the roster (only seeded passers-by then). The game's code and tests read NM.FORUM; it may be swapped whole. */

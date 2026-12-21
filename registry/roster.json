@@ -34,6 +34,8 @@
     {"v":1,"id":"ujin","look":"N1-148H4R426N02YE","lines":["新到的漫画，看不看？","彩屏的GameBoy喔！","电软上的同款周边！"],"npc":true,"k":"5e9e","home":"night-market","floor":71},
     {"v":1,"id":"远山长慕","look":"N1-0J00TC686SPPFM","lines":["你知道我是谁","我知道你是谁","我不是算命先生"],"k":"523b","home":"night-market","floor":72},
     {"v":1,"id":"styeath","look":"N1-HJ8G1403FPC0RD","lines":[],"npc":true,"k":"e996","home":"night-market","floor":75},
-    {"v":1,"id":"ron21","look":"N1-11491T0J0R6184","lines":["得闲喝茶","悠着点","一切皆有因果"],"k":"e6df","home":"night-market","floor":80}
+    {"v":1,"id":"ron21","look":"N1-11491T0J0R6184","lines":["得闲喝茶","悠着点","一切皆有因果"],"k":"e6df","home":"night-market","floor":80},
+    {"v":1,"id":"宝贝记","look":"N1-J27GX00P6H6711","lines":["说啥都行","我是话唠"],"k":"2243","home":"night-market","floor":81},
+    {"v":1,"id":"偷西瓜","look":"N1-366AH604VG44Y8","lines":[],"npc":true,"k":"bdd0","home":"night-market","floor":83}
   ]
 }
