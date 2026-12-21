@@ -41,8 +41,8 @@ function pad(opts = {}) {
 function smartAi(req) {
   const q = req.messages[1].content;
   const may = /You may vote for seats ([\d, ]+)\./.exec(q);
-  if (may) return JSON.stringify({ vote: +may[1].split(",")[0], jab: "就你了" });
-  return JSON.stringify({ say: "很常见的东西。" });
+  if (may) return JSON.stringify({ think: "他的描述最含糊", vote: +may[1].split(",")[0], jab: "就你了" });
+  return JSON.stringify({ think: "先说得稳一点", say: "很常见的东西。" });
 }
 async function run(app, until, steps = 3000) {
   for (let i = 0; i < steps && !until(); i++) { app.advance(100); await flush(); }
@@ -78,7 +78,7 @@ test("six AI play to a winner; each seat is told only its own word, never whethe
   assert.ok(p.calls.length >= 12 && p.calls.length <= 80, "calls: " + p.calls.length);
   for (const req of p.calls) {
     const seat = +/^s(\d)\./.exec(req.who)[1] - 1;
-    const mine = seat === g.spy ? g.pair[1] : g.pair[0], theirs = seat === g.spy ? g.pair[0] : g.pair[1];
+    const odd = g.odd.includes(seat), mine = odd ? g.pair[1] : g.pair[0], theirs = odd ? g.pair[0] : g.pair[1];
     const all = req.messages.map((m) => m.content).join("\n");
     assert.ok(all.includes("Your word: " + mine + "."), req.who);
     assert.ok(!all.includes(theirs), req.who + " must not see the other word");
@@ -101,7 +101,7 @@ test("with you at the table: a clue with your word is refused, your clue and vot
     /* the fake DOM keeps old children when textContent is cleared: the newest controls are at the end */
     const act = app.els.act.children;
     if (/轮到你了/.test(app.els.hint.textContent) && act.length) {
-      const g = p.saves.game, me = g.seats.findIndex((s) => s.human), word = me === g.spy ? g.pair[1] : g.pair[0];
+      const g = p.saves.game, me = g.seats.findIndex((s) => s.human), word = g.odd.includes(me) ? g.pair[1] : g.pair[0];
       const input = act[act.length - 2].children[0], say = act[act.length - 1];
       if (!refused) {
         input.value = "就是" + word + "嘛";
@@ -239,4 +239,42 @@ test("the model record counts only finished watch games, once", () => {
   const rows = B.rows(st);
   assert.equal(rows[0].enough, false);
   assert.equal(rows.find((r) => r.name === "B").hit, 100);
+});
+
+test("eight players and two odd ones: both get the odd word, the prompt says so, and the table must find both", async () => {
+  const p = pad({ ai: smartAi });
+  const app = bootDom(FILE, { pad: p, seed: 21 });
+  await run(app, () => false, 5);
+  click(app.els.watch);
+  await run(app, () => false, 3);
+  /* the first row of the setup holds the two size pickers: 8 players, 2 odd ones */
+  const pickers = app.els.setRows.children.slice(-9)[0].children;
+  const sel = (w, v) => { const s = w.children[0]; s.value = v; (s.listeners.change || []).forEach((f) => f({})); };
+  sel(pickers[0], "8");
+  sel(app.els.setRows.children.slice(-9)[0].children[1], "2");
+  click(app.els.go);
+  await run(app, () => over(p));
+  const g = p.saves.game;
+  assert.equal(g.seats.length, 8);
+  assert.equal(g.odd.length, 2);
+  const first = p.calls[0].messages[0].content;
+  assert.match(first, /8 players sit at a table/);
+  assert.match(first, /Two players, the odd ones/);
+  assert.match(first, /cover for them/);
+  if (g.winner === "civ") assert.ok(g.odd.every((i) => !g.seats[i].alive), "the table wins only when both are out");
+  else assert.ok(g.odd.some((i) => g.seats[i].alive));
+});
+
+test("thoughts: kept with each move, fed back to the same seat, shown while watching and only after the game when you play", async () => {
+  const p = pad({ ai: smartAi });
+  const app = bootDom(FILE, { pad: p, seed: 4 });
+  await run(app, () => false, 5);
+  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => over(p));
+  const g = p.saves.game;
+  assert.ok(g.log.some((e) => e.k === "desc" && e.w === "先说得稳一点"));
+  assert.ok(g.log.some((e) => e.k === "vote" && e.w === "他的描述最含糊"));
+  const later = p.calls.find((r) => /\.d2$/.test(r.who));
+  assert.match(later.messages[1].content, /YOUR OWN NOTES:\nRound 1: 「先说得稳一点」/);
+  assert.ok(app.els.log.children.some((pEl) => pEl.children.some((c) => c.className === "why")));
 });

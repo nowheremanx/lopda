@@ -641,14 +641,14 @@
         "................",
         "................"
       ],
-      "version": "0.2.0",
+      "version": "0.3.0",
       "released": "2026-12-21",
       "updated": "2026-12-21",
-      "description": "你和 5 个 AI 玩谁是卧底：一人一句描述，投票找出词不一样的人。也能全 AI 观战。",
+      "description": "你和 AI 玩谁是卧底：5 到 8 人，1 到 2 个卧底，一人一句描述，投票找出词不一样的人。也能全 AI 观战。",
       "i18n": {
         "en": {
           "name": "Odd Word",
-          "description": "Find the one with the odd word, with five AI players. Or watch six AI play."
+          "description": "Find the odd ones with AI players, 5 to 8 at a table. Or watch the AI play."
         }
       },
       "author": "Haowei Wu",
@@ -657,8 +657,8 @@
         "ai"
       ],
       "path": "apps/odd-word/index.html",
-      "sha256": "a61153395d6be13e8fd105f43ca235ac0a2e69584a6a6697de3cb6bc6f7db3d6",
-      "bytes": 61403
+      "sha256": "6e268af020e13bf62815faa23689eb618dd98c540b3d48ecedea435a09f201dc",
+      "bytes": 65565
     },
     {
       "spec": "lopda/1",
