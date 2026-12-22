@@ -139,7 +139,8 @@
       "word (a violin when you hold a cello) mean you are the odd one.\n" +
       "- A clue must be true of your word but must not name the one thing only your word has (for a cello: played sitting, " +
       "held between the knees). A clue that pins your word down gives you away if you are odd, and tells the odd one your word " +
-      "if you are not. Above all in round 1, before you know your side, say something its close neighbour shares too.\n" +
+      "if you are not. Above all in round 1, before you know your side, say something its close neighbour shares too. " +
+      "Before each clue, name to yourself the word you think is next to yours and check the clue fits that word as well.\n" +
       "- In the clue part give only your clue; keep doubts and accusations for the discussion.\n" +
       (K === 2 ? "- If you think you are odd, the other player whose clues fit your word is likely your partner: cover for " +
         "them quietly, never vote for them, and don't make it obvious.\n" : "") +
@@ -219,9 +220,17 @@
   /* an answer's line and thought: the AI's {say, why}, or a rule bot's plain line */
   /* why a rule bot played the turn, and how many times the runtime sent the call first */
   function botOf(r) { var b = { bot: 1, why: r.why || "" }; if (r.sent > 1) b.sent = r.sent; return b; }
-  function spoken(r) { var v = r.value; return typeof v === "string" ? { t: v, w: "" } : { t: v.say, w: v.why || "", sus: v.sus || null }; }
+  function spoken(r) { var v = r.value; return typeof v === "string" ? { t: v, w: "" } : { t: v.say, w: v.why || "", sus: v.sus || null, near: v.near || "" }; }
   /* what a log entry keeps of an AI turn: its thought and its suspicion scores, for the review */
-  function mind(x) { var m = null; if (x.w) (m = m || {}).w = x.w; if (x.sus) (m = m || {}).sus = x.sus; return m; }
+  function mind(x) {
+    var m = null;
+    if (x.w) (m = m || {}).w = x.w;
+    if (x.sus) (m = m || {}).sus = x.sus;
+    if (x.near) (m = m || {}).near = x.near;
+    return m;
+  }
+  /* the word an agent guesses sits next to its own: private, kept for the review */
+  function nearOf(j) { return String((j && j.near) || "").replace(/[\r\n]+/g, " ").trim().slice(0, 12); }
   /* the agent's suspicion of each other player still in, 0-100; what is not a seat in play or not a number is dropped */
   function suspicion(j, i) {
     var o = j && j.sus, out = {}, n = 0;
@@ -273,7 +282,9 @@
   }
   function askClue(i) {
     var tn = turn(i, "Your clue for round " + S.round + ": one sentence, " + (LANG === "en" ? "3 to 15 words" : "5 to 25 characters") +
-      ", something nobody has said yet.", '{"think": "...", ' + susAnswer(i) + ', "say": "..."}');
+      ", something nobody has said yet. First write in \"near\" your best guess of the word next to yours (the one the " +
+      "other side holds), then give a clue that is true of BOTH your word and that guess. If it is only true of yours, it " +
+      "gives you away: pick another.", '{"think": "...", "near": "...", ' + susAnswer(i) + ', "say": "..."}');
     return agentAsk(i, {
       chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".d" + S.round, max: 300,
       onText: function (piece, all) { var m = /"say"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); if (m) liveLine(i, m[1]); },
@@ -285,7 +296,7 @@
           (len === "short" ? "the clue is too short: " + (LANG === "en" ? "at least 3 words" : "at least 5 characters") : null) ||
           (len === "long" ? "the clue is too long: " + (LANG === "en" ? "at most 15 words" : "at most 25 characters") : null) ||
           (said(t) ? "that clue was already said; give a new one" : null);
-        return bad ? { error: bad + "." } : { value: { say: t, why: thought(j), sus: suspicion(j, i) } };
+        return bad ? { error: bad + "." } : { value: { say: t, why: thought(j), sus: suspicion(j, i), near: nearOf(j) } };
       },
       fallback: function () { return T.botClues[rnd(T.botClues.length)]; }
     }, tn);
@@ -615,6 +626,7 @@
     if (e.bot) b.appendChild(small("bot", " (" + T.bot + (e.why ? T.colon + (T.botWhy[e.why] || e.why) : "") +
       (e.sent > 1 ? fmt(T.sentN, { n: e.sent }) : "") + ")"));
     if (e.w && showWhy()) b.appendChild(small("why", fmt(T.thinks, { w: e.w })));
+    if (e.near && showWhy()) b.appendChild(small("why", fmt(T.nearLine, { w: e.near })));
     if (e.sus && showWhy()) b.appendChild(small("why", susLine(e.sus)));
     row.appendChild(b);
     return row;

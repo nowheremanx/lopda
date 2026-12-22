@@ -423,7 +423,7 @@ test("the discussion and the suspicion scores: one view each before the vote, sc
     const sus = {}; for (let k = 1; k <= 6; k++) if (k !== seat) sus[k] = k === 3 ? 90 : 10;
     if (may) return JSON.stringify({ think: "看三号", sus, vote: +may[1].split(",")[0], jab: "" });
     if (/The discussion:/.test(q)) return JSON.stringify({ think: "说说", sus, say: "三号那句有点怪" + req.who });
-    return JSON.stringify({ think: "稳", sus: { ...sus, 9: 50, 2: "abc" }, say: "常见的东西呀" + req.who });
+    return JSON.stringify({ think: "稳", near: "隔壁的词", sus: { ...sus, 9: 50, 2: "abc" }, say: "常见的东西呀" + req.who });
   };
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 7 });
@@ -446,6 +446,10 @@ test("the discussion and the suspicion scores: one view each before the vote, sc
   /* while watching, the review line lists the scores, the most suspected first */
   const line = app.els.log.children.map((c) => JSON.stringify(c, (k, v) => (k === "parentNode" ? undefined : v))).find((t) => /怀疑度：/.test(t));
   assert.ok(line, "the suspicion line is shown");
+  /* the clue turn asks for the neighbouring word first; it is kept for the review */
+  assert.equal(d.near, "隔壁的词");
+  assert.ok(p.calls.filter((r) => /Your clue/.test(lastMsg(r))).every((r) => /"near": "\.\.\."/.test(lastMsg(r)) && /true of BOTH/.test(lastMsg(r))));
+  assert.ok(app.els.log.children.some((c) => JSON.stringify(c, (k, v) => (k === "parentNode" ? undefined : v)).includes("猜旁边的词：隔壁的词")));
 });
 
 test("a clue too short is sent back; your going out says so, opens the words and is noted in the result", async () => {
