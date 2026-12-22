@@ -5,7 +5,7 @@ import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { join, basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { sha, fontBlock, appIdOf, fillSrc, released, FONT_BLOCK, LIB_BLOCK, LIB3D_BLOCK, LIBT_BLOCK, LIBL_BLOCK, LIBC_BLOCK, SRC_BLOCK } from "./lo-game-lib.mjs";
+import { sha, fontBlock, appIdOf, fillSrc, released, FONT_BLOCK, LIB_BLOCK, LIB3D_BLOCK, LIBT_BLOCK, LIBL_BLOCK, LIBC_BLOCK, LIBA_BLOCK, SRC_BLOCK } from "./lo-game-lib.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 /* the runtime's own cheat rules (runtime/cheats.js), so the checker and the store never disagree */
@@ -24,6 +24,7 @@ const LO_3D = released("lo-3d");
 const LO_TITLE = released("lo-title");
 const LO_LEARN = released("lo-learn");
 const LO_COURSE = released("lo-course");
+const LO_AGENTS = released("lo-agents");
 
 const SPECS = ["lopda/0", "lopda/1"];
 const LANGS = ["zh", "en"];
@@ -31,7 +32,7 @@ const SOUNDS = ["tap", "tick", "move", "ok", "err", "hit", "miss", "coin", "win"
 const AMBIENCES = ["rain", "waves", "waterfall", "wind", "fire", "stream"];
 const MAX_BYTES = 512 * 1024;
 const WARN_BYTES = 450 * 1024;      /* room left for a fix or a translation before the limit */
-const PERMISSIONS = ["files", "motion", "mic", "notes", "camera", "wordbook", "link"];
+const PERMISSIONS = ["files", "motion", "mic", "notes", "camera", "wordbook", "link", "ai"];
 const CATEGORIES = ["game", "simulator", "productivity", "education", "create", "story", "life"];
 const LICENSES = ["MIT", "0BSD", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Apache-2.0", "CC0-1.0", "Unlicense"];
 const PALETTE = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
@@ -204,6 +205,8 @@ export function checkApp(dir) {
   if (blockC && !blockT) errors.push("the lo-course block needs a data-lo-title block for its font: add an empty one and run the bundler");
   /* LoCourse reads LoLearn while the page loads, so its block has to be the later one */
   if (blockC && blockL && html.search(LIBC_BLOCK) < html.search(LIBL_BLOCK)) errors.push("the lo-course block must come after the data-lo-learn block");
+  const blockA = html.match(LIBA_BLOCK);
+  const hitA = blockA && verifyBlock("lo-agents", blockA, LO_AGENTS, dir, errors);
   /* the font block must be exactly what the tool builds from this app's text: data, no code */
   const fb = html.match(FONT_BLOCK);
   if ((hit || hitT) && fb) {
@@ -217,12 +220,14 @@ export function checkApp(dir) {
   if (hitT) info.push(said("lo-title", hitT));
   if (hitL) info.push(said("lo-learn", hitL));
   if (hitC) info.push(said("lo-course", hitC));
+  if (hitA) info.push(said("lo-agents", hitA));
   if (hit3d) html = html.replace(block3d[0], "<script></script>");
   if ((hit || hitT) && fb) html = html.replace(fb[0], "");
   if (hit) html = html.replace(block[0], "<script></script>");
   if (hitT) html = html.replace(blockT[0], "<script></script>");
   if (hitL) html = html.replace(blockL[0], "<script></script>");
   if (hitC) html = html.replace(blockC[0], "<script></script>");
+  if (hitA) html = html.replace(blockA[0], "<script></script>");
   /* a data-src opener is not an external script */
   html = html.replace(new RegExp(SRC_BLOCK.source, "g"), (m, p, body) => "<script>\n" + body + "</script>");
   const code = stripComments(html);
@@ -268,6 +273,10 @@ export function checkApp(dir) {
   const usesLink = /PAD\.link\b/.test(code);
   if (usesLink && !perms.includes("link")) errors.push('PAD.link needs "permissions": ["link"] in manifest.json');
   if (!usesLink && perms.includes("link")) warnings.push('"link" is declared but PAD.link is never used: drop it');
+  /* AI for store apps (SPEC.md 6.12): PAD.ai needs "ai" */
+  const usesAi = /PAD\.ai\b/.test(code) || !!blockA;   /* lo-agents calls PAD.ai.chat for the app */
+  if (usesAi && !perms.includes("ai")) errors.push('PAD.ai needs "permissions": ["ai"] in manifest.json');
+  if (!usesAi && perms.includes("ai")) warnings.push('"ai" is declared but PAD.ai is never used: drop it');
   if (usesButtons && m.buttons !== true) warnings.push('uses PAD.on but "buttons" is not true, so the chin buttons stay hidden (keyboard still works)');
   return { id, errors, warnings, info };
 }

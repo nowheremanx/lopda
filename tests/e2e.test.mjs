@@ -9120,7 +9120,7 @@ test("camera snap: without the permission null and no dialog; Settings lists the
   assert.equal(await p.locator("#set-sense > span").count(), 0);
   assert.match(await p.textContent("#set-sense-list"), /(拍照测试|snap-test) · 相机/);
   await p.click('#set-sense-list [data-app="snap-test"]');
-  assert.match(await p.textContent("#set-sense-list"), /还没有程序获准使用倾斜感应、麦克风、相机、生词本或连线/);
+  assert.match(await p.textContent("#set-sense-list"), /还没有程序获准使用倾斜感应、麦克风、相机、生词本、连线或 AI/);
   f = await runSnapApp(p);
   f.evaluate(() => { snap(); });
   await p.waitForSelector("#file-ask .box");
@@ -11653,7 +11653,7 @@ test("AI line: the lines page: add DeepSeek and OpenRouter, switch one off, choo
   /* DeepSeek: choose the provider, paste the key, save; the new line is tested at once */
   await p.click("#set-ai-add-open");
   await p.waitForFunction(() => !document.getElementById("set-ai-add").hidden);
-  assert.equal(await p.locator("#set-ai-providers li").count(), 5);
+  assert.equal(await p.locator("#set-ai-providers li").count(), 6, "five chat completions providers and Anthropic");
   assert.ok(await fits(), "the provider page fits 331 px");
   await p.click('[data-provider="deepseek"]');
   await p.waitForFunction(() => !document.getElementById("set-ai-line").hidden);

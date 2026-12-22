@@ -208,6 +208,8 @@ const PASSES = [
     ...withCode('if (PAD.dict) { PAD.dict.inBook(["cat"]); PAD.dict.addWord("cat"); PAD.dict.removeWord("cat"); }') }],
   ["link: the link permission with PAD.link", { manifest: (m) => (m.permissions = ["link"]),
     ...withCode('if (PAD.link) { PAD.link.open({ proto: "gomoku1" }); PAD.on("link", function (ev) {}); }') }],
+  ["ai: the ai permission with PAD.ai", { manifest: (m) => (m.permissions = ["ai"]),
+    ...withCode('if (PAD.ai) PAD.ai.chat({ messages: [{ role: "user", content: "hi" }] }).then(function (r) {});') }],
   ["say: PAD.say needs no permission", withCode('if (PAD.say) PAD.say("hello", { lang: "en" });')],
   ["dict: PAD.dict needs no permission", withCode('if (PAD.dict) PAD.dict.words({ len: 5 }).then(function (r) {});')],
   ["lopda/0 without buttons or PAD.on", {
@@ -279,6 +281,15 @@ test("link: warns about a link permission the app never uses", (t) => {
   const r = check(counter(t, { manifest: (m) => (m.permissions = ["link"]) }));
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /"link" is declared but PAD\.link is never used/);
+});
+
+test("ai: warns about an ai permission the app never uses, fails PAD.ai without it", (t) => {
+  const r = check(counter(t, { manifest: (m) => (m.permissions = ["ai"]) }));
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /"ai" is declared but PAD\.ai is never used/);
+  const bad = check(counter(t, withCode('if (PAD.ai) PAD.ai.status();')));
+  assert.notEqual(bad.code, 0);
+  assert.match(bad.out, /PAD\.ai needs "permissions": \["ai"\]/);
 });
 
 test("info for a manifest without i18n", (t) => {

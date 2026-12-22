@@ -856,3 +856,60 @@ test("link: incoming messages and close reach PAD.on('link'); close sets state",
   a.fromRuntime({ pad: 1, op: "link", event: "message", data: "after off" });
   assert.equal(log.length, 3, "PAD.off stops the listener");
 });
+
+test("PAD.ai: only with the runtime's ai option; chat sends only known fields, streams, resolves and fails with codes", async () => {
+  assert.equal(app().PAD.ai, undefined);
+  /* the wrapper the runtime uses must pass the option on, or no app ever gets PAD.ai */
+  const { lopdaWrapApp: wrap } = runScript("sdk/pad-shim.js", {});
+  assert.match(wrap("<p>x</p>", { ai: true, link: true }), /\(\{"link":true,"ai":true\}\);/);
+  const a = app({ ai: true });
+  assert.ok(Object.isFrozen(a.PAD.ai));
+  const pieces = [];
+  const p = a.PAD.ai.chat({ messages: [{ role: "user", content: "hi", extra: 1 }], max: 50, json: true, temperature: 0.5,
+    game: "g1", who: "s2", line: "l2", quick: true, model: "x", url: "https://evil", onText: (piece, all) => pieces.push([piece, all]) });
+  const sent = a.posted().pop();
+  assert.deepEqual(sent, { op: "ai", i: sent.i, kind: "chat", pad: 1,
+    req: { messages: [{ role: "user", content: "hi" }], max: 50, json: true, temperature: 0.5, game: "g1", who: "s2", line: "l2", quick: true } });
+  a.fromRuntime({ pad: 1, op: "aitext", i: sent.i, piece: "{\"a\"" });
+  a.fromRuntime({ pad: 1, op: "aitext", i: sent.i, piece: ":1}" });
+  a.fromRuntime({ pad: 1, op: "aied", i: sent.i, v: { text: "{\"a\":1}", json: { a: 1 }, usage: { in: 3, out: 2, cached: 0, est: false } } });
+  const r = await p;
+  assert.equal(r.json.a, 1);
+  assert.deepEqual(pieces, [["{\"a\"", "{\"a\""], [":1}", "{\"a\":1}"]]);
+  /* stop posts the call's id; a failure carries its code, badjson its text */
+  const q = a.PAD.ai.chat({ messages: [{ role: "user", content: "x" }] });
+  const qi = a.posted().pop().i;
+  q.stop();
+  assert.deepEqual(a.posted().pop(), { op: "ai", kind: "stop", target: qi, pad: 1 });
+  a.fromRuntime({ pad: 1, op: "aied", i: qi, error: "badjson", text: "nope", usage: { in: 1, out: 1 } });
+  await assert.rejects(q, (e) => e.code === "badjson" && e.text === "nope");
+  const s = a.PAD.ai.status();
+  const si = a.posted().pop();
+  assert.equal(si.kind, "status");
+  a.fromRuntime({ pad: 1, op: "aied", i: si.i, error: "weird" });
+  await assert.rejects(s, { code: "offline" });
+  /* the runtime trying again: onRetry hears it, the streamed text starts over; the last failure carries the tries */
+  const tries = [], seenText = [];
+  const w = a.PAD.ai.chat({ messages: [{ role: "user", content: "x" }], onRetry: (t) => tries.push(t), onText: (piece, all) => seenText.push(all) });
+  const wi = a.posted().pop();
+  assert.equal(wi.req.onRetry, undefined, "the callback stays in the app");
+  a.fromRuntime({ pad: 1, op: "aitext", i: wi.i, piece: "hal" });
+  a.fromRuntime({ pad: 1, op: "airetry", i: wi.i, n: 2, of: 3, why: "timeout" });
+  a.fromRuntime({ pad: 1, op: "aitext", i: wi.i, piece: "new" });
+  assert.deepEqual(tries.map((t) => ({ ...t })), [{ n: 2, of: 3, why: "timeout" }]);
+  assert.ok(Object.isFrozen(tries[0]));
+  assert.deepEqual(seenText, ["hal", "new"]);
+  a.fromRuntime({ pad: 1, op: "aied", i: wi.i, error: "timeout", tries: 3 });
+  await assert.rejects(w, (e) => e.code === "timeout" && e.tries === 3);
+  /* lines(): names and models only, malformed entries dropped, frozen */
+  const ls = a.PAD.ai.lines();
+  const li = a.posted().pop();
+  assert.equal(li.kind, "lines");
+  a.fromRuntime({ pad: 1, op: "aied", i: li.i, v: [{ id: "l1", name: "DeepSeek", model: "m", def: true, key: "sk-x" }, { id: 5 }] });
+  const got = await ls;
+  assert.equal(got.length, 1);
+  assert.deepEqual({ ...got[0] }, { id: "l1", name: "DeepSeek", model: "m", def: true });
+  assert.ok(Object.isFrozen(got[0]));
+  a.PAD.ai.endGame("g1");
+  assert.deepEqual(a.posted().pop(), { op: "ai", kind: "end", game: "g1", pad: 1 });
+});

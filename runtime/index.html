@@ -276,6 +276,11 @@
             <p class="set-ai-heading" data-i18n="ai.uses">谁用哪条</p>
             <ul class="set-ai-list" id="set-ai-use-links"></ul>
           </div>
+          <!-- where the tokens went, and the store apps' budgets (decisions.md section 118) -->
+          <button class="set-ai-row" id="set-ai-usage-open" type="button">
+            <span class="set-ai-label" data-i18n="ai.usage">用量与预算</span>
+            <span class="set-ai-value" id="set-ai-usage-value"></span>
+          </button>
           <!-- the explanations go under the lines, like the small print under a phone's SIM list -->
           <p class="hint" data-i18n="ai.note">接上以后，脚本里的「生成」直接请 AI 写程序。key 只存在这台手机上，不进备份；请用设了额度上限的 key。</p>
           <p class="hint" data-i18n="ai.pet"></p>
@@ -334,6 +339,56 @@
         </div>
         <div class="settings set-ai-page">
           <ul class="set-ai-list set-ai-use-list" id="set-ai-use-list" role="radiogroup"></ul>
+        </div>
+      </div>
+      <div id="set-ai-usage" hidden>
+        <div class="bar">
+          <button class="btn ghost back" id="set-ai-usage-back" type="button" aria-label="返回">◂</button>
+          <h2 data-i18n="ai.usage">用量与预算</h2>
+        </div>
+        <div class="settings set-ai-page">
+          <p class="hint" id="set-ai-usage-sum" aria-live="polite"></p>
+          <ul class="set-ai-list" id="set-ai-usage-list"></ul>
+          <p class="set-ai-heading" data-i18n="ai.usage.apps">商店 app</p>
+          <ul class="set-ai-list" id="set-ai-usage-apps"></ul>
+          <label class="set-ai-field">
+            <span data-i18n="ai.budget.all">所有商店 app 每月合计上限（万 token）</span>
+            <input id="set-ai-budget-all" type="number" inputmode="numeric" min="0" step="1">
+          </label>
+          <div class="row">
+            <button class="btn" id="set-ai-budget-all-save" type="button" data-i18n="ai.save">保存</button>
+          </div>
+          <p class="hint" data-i18n="ai.usage.note">token 数是服务商报的；标「约」的是估的。钱数按默认模型的价格估算，以服务商的账单为准。</p>
+        </div>
+      </div>
+      <div id="set-ai-app" hidden>
+        <div class="bar">
+          <button class="btn ghost back" id="set-ai-app-back" type="button" aria-label="返回">◂</button>
+          <h2 id="set-ai-app-title"></h2>
+        </div>
+        <div class="settings set-ai-page">
+          <button class="set-ai-row" id="set-ai-app-on" type="button" role="switch">
+            <span class="set-ai-label" data-i18n="ai.app.on">让它用 AI</span>
+            <span class="set-ai-value" id="set-ai-app-on-value"></span>
+          </button>
+          <p class="hint" id="set-ai-app-used" aria-live="polite"></p>
+          <label class="set-ai-field">
+            <span data-i18n="ai.app.game">每局上限（万 token）</span>
+            <input id="set-ai-app-game" type="number" inputmode="numeric" min="0" step="1">
+          </label>
+          <label class="set-ai-field">
+            <span data-i18n="ai.app.day">每天上限（万 token）</span>
+            <input id="set-ai-app-day" type="number" inputmode="numeric" min="0" step="1">
+          </label>
+          <label class="set-ai-field">
+            <span data-i18n="ai.app.month">每月上限（万 token）</span>
+            <input id="set-ai-app-month" type="number" inputmode="numeric" min="0" step="1">
+          </label>
+          <p class="hint" id="set-ai-app-state" aria-live="polite"></p>
+          <div class="row">
+            <button class="btn" id="set-ai-app-save" type="button" data-i18n="ai.save">保存</button>
+            <button class="btn ghost" id="set-ai-app-reset" type="button" data-i18n="ai.app.reset">恢复默认</button>
+          </div>
         </div>
       </div>
       <div id="set-ai-model-page" hidden>
@@ -1115,6 +1170,7 @@
 <script src="backup.js"></script>
 <script src="ai.js"></script>
 <script src="ailines.js"></script>
+<script src="aigate.js"></script>
 <script src="score-pages.js"></script>
 <script src="studio-song.js"></script>
 <script src="studio-synth.js"></script>
