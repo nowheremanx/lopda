@@ -78,6 +78,8 @@ test("ask() reports the provider's token counts, and Kimi is not sent stream_opt
   assert.equal(JSON.parse(calls[0].opts.body).temperature, 0.7);
   /* DeepSeek's own name for the cache hits */
   assert.deepEqual(plain(AI.usageOf({ prompt_tokens: 10, completion_tokens: 2, prompt_cache_hit_tokens: 8 })), { in: 10, out: 2, cached: 8 });
+  assert.deepEqual(plain(AI.usageOf({ prompt_tokens: 10, completion_tokens: 2, cached_tokens: 6 })), { in: 10, out: 2, cached: 6 },
+    "Kimi's reference puts cached_tokens at the top of usage");
   /* Kimi: no stream_options sent, a usage inside the choice still read */
   const k = host((u, o) => stream([event({ choices: [{ delta: { content: "ok" }, usage: { prompt_tokens: 5, completion_tokens: 1 } }] })], o.signal));
   const kg = [];
