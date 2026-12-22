@@ -34,8 +34,9 @@ runtime/        the PWA: index.html, bootguard.js (loaded first, ES3: if boot.js
                 dumpAll / replaceAll of both databases for the backup, and `imports`: Blobs a re-import gives back, in `lopda-imports`, write-once (`putMany` for several in one transaction), optional in the backup, decisions.md section 100), backup.js (the whole-device backup zip: pack, check and unpack, Blobs a slice at a time, imported files only when switched on; pure functions),
                 chip.js (sound chip: MML music, custom sound effects, ambience presets; shared with sdk/dev.html),
                 speech.js (the phone's voices for the dictionary's 发音 and PAD.say; shared with sdk/dev.html),
-                ai.js (the AI lines: a fixed table of five providers' chat completions (OpenRouter, DeepSeek, Kimi, Qwen, SiliconFlow), streamed with the user's own key, each key sent only to its own provider; decisions.md sections 34 and 61),
+                ai.js (the AI lines: a fixed table of six providers, five chat completions ones (OpenRouter, DeepSeek, Kimi, Qwen, SiliconFlow) and Anthropic's own Messages API, streamed with the user's own key, each key sent only to its own provider; decisions.md sections 34 and 61),
                 ailines.js (the AI lines' document v:2: several keys like SIM cards, on/off, a default and one line per use, the upgrade from the single key; pure functions),
+                aigate.js (the store apps' AI gateway behind PAD.ai: request checks, the usage ledger `data/users/local/ai-usage` (built-ins too), the budgets `data/users/local/ai-apps`, the queue and rate limit; pure functions plus gate(env); decisions.md section 118),
                 sensors.js (tilt, shake, heading and the microphone's level and pitch for apps, the audio session; shared with sdk/dev.html),
                 gamepad.js (Bluetooth controllers, remotes and keyboards as the chin pad's keys through LP.setButton; polled while the chin pad
                 shows or its Settings page is open, keys only while the pad shows; default keys per kind, press-to-bind on Settings -> 手柄, `data/users/local/gamepad` {v:1, maps, keys, labels}; decisions.md section 78),
@@ -70,10 +71,11 @@ runtime/        the PWA: index.html, bootguard.js (loaded first, ES3: if boot.js
                 vendor/ecdict/ (abridged ECDICT in StarDict format, MIT + WordNet licence),
                 vendor/qrcode-generator/ (the share page's QR encoder, MIT), vendor/fzstd/ (zstd decoding for .apkg, MIT), vendor/inkjs/ (the Ink story engine and compiler, unchanged, MIT; loaded only by the theater)
 sdk/            MIT. pad-shim.js (PAD bridge; reports an app's real error and stack where Safari masks it as "Script error.", decisions.md section 110), lo-game.js (game framework), LO-GAME.md, lo-3d.js (3D), LO-3D.md, lo-title.js (the shared title screen: the cover picture edge to edge, the menu as words over it; theme dark | light, base fog | short | band | plate | none, menu drum | list), LO-TITLE.md, PROMPT.md, UI.md (app layout rules),
+                lo-agents.js (the AI harness kit for PAD.ai apps: one agent's turn checked by the app's rules, one retry, the app's own move as fallback, prompt order, record and replay; a data-lo-agents block, sdk/lo-agents.versions.json), LO-AGENTS.md,
                 LO-STORY.md (the theater's story pack interface: pack layout, every tag, picture and sound specs, a minimal pack, converting from other engines; tests/lo-story-doc.test.mjs holds it to runtime/inktags.js and theater.js),
                 lo-course.js (the scene-course player on lo-learn: LoCourse.app with a language profile and per-course ext hooks; english-travel runs on it; decisions.md section 92), LO-COURSE.md,
                 dev.html (app harness), template/, template-game/, template-vn/ (visual novel),
-                examples/ (save-book, sound-board, sensor-desk, blow-candles: working examples kept out of the store, `dev.html?app=sdk/examples/<id>`; decisions.md section 72), fonts/ (lopix12, OFL)
+                examples/ (save-book, sound-board, sensor-desk, blow-candles, ai-echo, ai-duel: working examples kept out of the store, `dev.html?app=sdk/examples/<id>`; decisions.md section 72), fonts/ (lopix12, OFL)
 registry/       index.json (generated; its order is the store order inside each category, from order.json, unlisted apps after by id) + apps/<id>/{manifest.json,index.html,src/ (optional sources)}
                 + roster.json (the forum residents who signed up on a character page, by hand in join order: each reply as written plus `home` (the app they
                 signed up in) and `floor`; one entry a line; an app that reads PAD.roster is bundled again after a change, the bundler adds their letters to its font)
@@ -240,6 +242,11 @@ node --test                                  # the test suite; must pass
   app's back key while it listens; while guarded, HOME (and a ◂ the app does not take) leaves only when held 0.6 s
   (core.js holdToLeave). `LoLearn.leave` (lo-learn 0.4.0) wires both for learning apps.
 - `"cheats"` (runtime 1.21.0+, SPEC.md 2.1, optional): named changes to the app's own save (`set` / `merge` / `add` / `union` ops, an optional int or choice arg) that the Terminal's `cheat <app> <name> [value] --yes` applies; data, never code; checked by runtime/cheats.js.
+- `"ai"` (runtime 1.22.0+, SPEC.md 6.12, experimental: check `PAD.ai` exists): `PAD.ai.status()`, `PAD.ai.chat({messages, max, json,
+  temperature, game, who, line, quick, onText, onRetry})` -> {text, json?, usage} with `.stop()` (the runtime itself tries a call that failed on the way up to three times, onRetry hears each, the error carries `tries`), `PAD.ai.usage(game?)`, `PAD.ai.endGame(game)`,
+  `PAD.ai.lines()` -> [{id, name, model, def}] (the player's lines, never a key; `line` sends a call down one); text only, the
+  runtime picks the line otherwise (the "apps" use), meters every call and enforces the player's budgets (Settings -> AI 线路 -> 用量与预算);
+  sdk/dev.html has a fake AI; sdk/examples/ai-echo is the example. decisions.md section 118.
 - `PAD.roster` (runtime 1.21.3+, SPEC.md 6.11, experimental, no permission): a frozen array of forum residents' replies
   `{v, id, look, lines, npc?, k}` in join order, from `registry/roster.json`: everyone who signed up in this app and anyone who said
   yes to other apps (`npc: true`, inside the key); undefined on older runtimes. App-only data about a person stays in the app by id

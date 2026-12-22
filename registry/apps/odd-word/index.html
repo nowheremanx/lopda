@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>谁是卧底</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#a3ad7e;color:#1f2a14;font-family:monospace}
+body{display:flex;flex-direction:column}
+#menu,#setup,#stats,#table{flex:1;min-height:0;display:flex;flex-direction:column}
+[hidden]{display:none!important}
+header{flex:none;padding:8px 12px 4px}
+h1{font-size:20px;margin:0 0 4px}
+.line{font-size:14px;line-height:1.35;color:#4a5a32;margin:4px 0;overflow-wrap:anywhere}
+.scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 12px 10px}
+button{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:16px;color:#1f2a14;background:#a3ad7e;border:2px solid #1f2a14;min-height:44px;margin:6px 0;padding:4px 8px;touch-action:manipulation;cursor:pointer}
+button.primary{background:#1f2a14;color:#a3ad7e}
+button:disabled{color:#4a5a32;border-color:#4a5a32;background:#a3ad7e}
+button:focus,input:focus{outline:2px solid #1f2a14;outline-offset:1px}
+h2{font-size:16px;margin:12px 0 2px}
+#bar,.bar{flex:none;display:flex;align-items:center;gap:8px;padding:6px 12px 2px}
+#bar .t,.bar .t{flex:1;min-width:0;font-size:14px;color:#4a5a32;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bar button,.bar button{width:auto;flex:none;margin:0;min-width:64px}
+#seats{flex:none;display:grid;grid-template-columns:repeat(6,1fr);gap:2px;padding:2px 8px}
+.seat{border:2px solid #a3ad7e;padding:2px 0;display:flex;flex-direction:column;align-items:center;min-width:0;min-height:44px;box-sizing:border-box;position:relative}
+.seat.me{border-color:#1f2a14}
+.seat.talk{background:#7d8a58}
+.seat.pick{border:2px dashed #1f2a14;cursor:pointer}
+.seat.pick:active{background:#7d8a58}
+.seat.out{color:#4a5a32}
+.seat.out b{text-decoration:line-through}
+.face{width:32px;height:32px;flex:none;image-rendering:pixelated;image-rendering:crisp-edges}
+.crown{position:absolute;right:2px;top:2px;width:14px;height:8px;image-rendering:pixelated;image-rendering:crisp-edges}
+.seat b{font-size:11px;font-weight:normal;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat .mark{position:absolute;top:0;left:0;font-size:10px;line-height:12px;background:#1f2a14;color:#a3ad7e;padding:0 2px}
+#table.typing #seats{display:none}
+.msg{display:flex;gap:6px;align-items:flex-start;margin:0 0 6px}
+.msg.me{flex-direction:row-reverse}
+.bub{min-width:0;max-width:80%;border:2px solid #7d8a58;padding:2px 6px;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.msg.me .bub{border-color:#1f2a14}
+.bub small{color:#4a5a32}
+.bub small.hd{display:block;font-size:12px}
+.bub small.why{display:block;font-size:13px}
+.bub.note{border-style:dashed}
+/* thinking: three dots that step through the tones (steps, so every pixel stays one of the four) */
+.dots{white-space:nowrap;letter-spacing:2px}
+.dots span{color:#a3ad7e;animation:owblink 1.2s steps(1,end) infinite}
+.dots span:nth-child(2){animation-delay:.4s}
+.dots span:nth-child(3){animation-delay:.8s}
+@keyframes owblink{0%{color:#1f2a14}33%{color:#7d8a58}66%{color:#a3ad7e}}
+.seat .dots{position:absolute;left:2px;top:0;font-size:12px;line-height:12px;background:#a3ad7e}
+#log{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:2px 12px}
+#log p{margin:0 0 6px;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+#log{padding:4px 8px}
+#log p.sys{color:#4a5a32;font-size:14px;text-align:center}
+#log small{color:#4a5a32}
+#foot{flex:none;padding:2px 12px 8px;border-top:2px solid #1f2a14}
+#hint{font-size:14px;color:#4a5a32;margin:4px 0;min-height:18px}
+#act .row{display:flex;gap:6px;align-items:center}
+#act .row button{width:auto;flex:none;margin:0;min-width:56px}
+#act input{flex:1;min-width:0;height:44px;box-sizing:border-box;font:16px monospace;padding:0 8px;color:#1f2a14;background:#a3ad7e;border:2px solid #1f2a14;border-radius:0}
+#act input::placeholder{color:#4a5a32}
+.setrow input{display:block;width:100%;height:44px;box-sizing:border-box;font:16px monospace;padding:0 8px;color:#1f2a14;background:#a3ad7e;border:2px solid #1f2a14;border-radius:0}
+.setrow input::placeholder{color:#4a5a32}
+#result{font-size:17px;font-weight:bold;margin:4px 0}
+.setrow{border-bottom:2px solid #7d8a58;padding:4px 0 6px}
+.setrow b{display:block;font-size:14px;margin:2px 0}
+label.pick{position:relative;display:block;margin:4px 0}
+label.pick select{display:block;width:100%;height:44px;box-sizing:border-box;font:16px monospace;color:#1f2a14;background:#a3ad7e;border:2px solid #1f2a14;border-radius:0;padding:0 28px 0 8px;-webkit-appearance:none;appearance:none}
+label.pick span{position:absolute;right:10px;top:12px;pointer-events:none}
+.bench{border-bottom:2px solid #7d8a58;padding:6px 0}
+.bench b{display:block;font-size:15px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<section id="menu">
+  <header><h1 id="title"></h1><p class="line" id="sub"></p></header>
+  <div class="scroll">
+    <p class="line" id="state"></p>
+    <div id="levels" hidden></div>
+    <button id="resume" type="button" hidden></button>
+    <button id="play" type="button" class="primary"></button>
+    <button id="watch" type="button"></button>
+    <button id="demo" type="button"></button>
+    <button id="benchBtn" type="button"></button>
+    <p class="line" id="note"></p>
+    <h2 id="rulesH"></h2>
+    <p class="line" id="rulesP"></p>
+  </div>
+</section>
+<section id="setup" hidden>
+  <div class="bar"><span class="t" id="setTitle"></span><button id="setBack" type="button"></button></div>
+  <div class="scroll">
+    <button id="go" type="button" class="primary"></button>
+    <div id="setRows"></div>
+    <p class="line" id="setNote"></p>
+    <button id="randCards" type="button"></button>
+  </div>
+</section>
+<section id="stats" hidden>
+  <div class="bar"><span class="t" id="benchTitle"></span><button id="benchBack" type="button"></button></div>
+  <div class="scroll">
+    <p class="line" id="benchNote"></p>
+    <div id="benchList"></div>
+    <button id="benchClear" type="button"></button>
+  </div>
+</section>
+<section id="table" hidden>
+  <div id="bar"><span class="t" id="tag"></span><button id="stop" type="button"></button></div>
+  <div id="seats"></div>
+  <div id="log"></div>
+  <div id="foot">
+    <p id="result"></p><p class="line" id="words"></p><p class="line" id="cost"></p>
+    <div id="hint" aria-live="polite"></div>
+    <div id="act"></div>
+  </div>
+</section>
+<script data-lo-agents="0.1.0">
+/* lo-agents.js 0.1.0: the harness kit for Lo-PDA apps whose characters are played by AI. MIT License. See sdk/LO-AGENTS.md.
+ *
+ * The rule it is built around: the model proposes, the app's engine decides. Every turn an agent is asked one question
+ * with the legal answers spelled out, its JSON is checked by the app's own validate(), a wrong answer is sent back once
+ * with the reason, and when that fails too (or the line is down, or the budget is spent) the app's own rule-based move is
+ * used, so a game never stalls and never breaks its rules. Nothing here draws or stores anything.
+ *
+ *   LoAgents.ask(o)        one turn of one agent -> Promise of {value, via: "ai" | "fallback", why?, text, usage}
+ *   LoAgents.prompt(p)     the messages for a turn, in the order that keeps the provider's prompt cache warm
+ *   LoAgents.quote(s, n)   outside text (a player's words, a name) made safe to put inside a prompt
+ *   LoAgents.checkLine(s, rules)  a spoken line checked: length, banned words, one line, no emoji
+ *   LoAgents.status()      Promise of the PAD.ai state ("none" when the runtime has no PAD.ai)
+ *   LoAgents.recorder(chat)    a chat that records every answer, for a replay of the game that costs nothing
+ *   LoAgents.replay(tape)  a chat that answers from such a recording, in order
+ *   LoAgents.fake(fn)      a chat from a plain function (tests, sdk/dev.html, a demo with no key)
+ *
+ * A "chat" is a function with PAD.ai.chat's shape: chat({messages, max, json, game, who, onText}) -> a Promise of
+ * {text, json?, usage} with .stop(), rejecting with err.code. ask() uses PAD.ai.chat unless o.chat is given.
+ */
+var LoAgents=(function(){"use strict";var VERSION="0.1.0";var GIVE_UP=["off","nokey","denied","over","big","bad","key","credit","http","server","offline","timeout","empty","busy","rate"];function padChat(){return typeof PAD!=="undefined"&&PAD&&PAD.ai?PAD.ai.chat:null;}
+function err(code){var e=new Error(code);e.code=code;return e;}
+function ask(o){var chat=o.chat||padChat(),msgs=o.messages.slice(),tries=0,retries=o.retries==null?1:o.retries;var timeout=o.timeout||0,current=null,timer=null;var spent={"in":0,out:0};function add(u){if(u){spent["in"]+=u["in"]||0;spent.out+=u.out||0;}}
+function fall(why,text){var v;try{v=o.fallback(why);}catch(e){return Promise.reject(e);}
+return{value:v,via:"fallback",why:why,text:text||"",usage:spent,tries:tries};}
+var outer=new Promise(function(resolve,reject){function once(){if(!chat){resolve(fall("none"));return;}
+tries++;var req={messages:msgs,max:o.max||300,json:true};if(o.game)req.game=o.game;if(o.who)req.who=o.who;if(o.line)req.line=o.line;if(o.quick!==false)req.quick=true;if(typeof o.temperature==="number")req.temperature=o.temperature;if(o.onText)req.onText=o.onText;if(o.onRetry)req.onRetry=o.onRetry;var timedOut=false;current=chat(req);clearTimeout(timer);if(timeout)timer=setTimeout(function(){timedOut=true;if(current&&current.stop)current.stop();},timeout);current.then(function(r){clearTimeout(timer);add(r.usage);var got=o.validate?o.validate(r.json):{value:r.json};if(got&&!got.error){resolve({value:got.value,via:"ai",text:r.text,usage:spent,tries:tries});return;}
+again((got&&got.error)||"invalid",r.text);},function(e){clearTimeout(timer);var code=timedOut?"timeout":(e&&e.code)||"offline";if(e&&e.usage)add(e.usage);if(code==="stopped"&&!timedOut){reject(err("stopped"));return;}
+if(code==="badjson"){again("Answer with one JSON object only.",e.text);return;}
+var f=fall(code);if(f&&e&&e.tries)f.sent=e.tries;resolve(f);});}
+function again(why,text){if(tries>retries){resolve(fall("invalid",text));return;}
+msgs=msgs.concat([{role:"assistant",content:String(text||"").slice(0,2000)},{role:"user",content:"That answer cannot be used: "+why+" Answer again with only the JSON object."}]);once();}
+once();});outer.stop=function(){clearTimeout(timer);if(current&&current.stop)current.stop();};return outer;}
+function prompt(p){var sys=[p.rules,p.persona].filter(Boolean).join("\n\n");var log=Array.isArray(p.log)?p.log.join("\n"):(p.log||"");var parts=[];if(log)parts.push("WHAT HAPPENED SO FAR:\n"+log);if(p.secret)parts.push("ONLY YOU KNOW:\n"+p.secret);if(p.memo)parts.push("YOUR OWN NOTES:\n"+p.memo);parts.push("NOW:\n"+p.question);if(p.answer)parts.push("ANSWER WITH ONE JSON OBJECT, NOTHING ELSE:\n"+p.answer);return[{role:"system",content:sys},{role:"user",content:parts.join("\n\n")}];}
+function quote(s,n){s=String(s==null?"":s).replace(/[\u0000-\u001f\u007f]+/g," ").replace(/\s+/g," ").trim();if(s.length>(n||80))s=s.slice(0,n||80)+"…";return"「"+s.replace(/[「」]/g,"\"")+"」";}
+function checkLine(s,rules){rules=rules||{};if(typeof s!=="string")return"the line must be text";var t=s.trim();if(t.length<(rules.min||1))return"the line is empty";if(rules.max&&t.length>rules.max)return"the line is longer than "+rules.max+" characters";if(/[\r\n]/.test(t))return"the line must be one line";for(var i=0;i<t.length;i++){var c=t.charCodeAt(i);if(c>=0xd800&&c<=0xdbff)return"no emoji";}
+var low=t.toLowerCase(),banned=rules.banned||[];for(var j=0;j<banned.length;j++){if(banned[j]&&low.indexOf(String(banned[j]).toLowerCase())>=0)return"the line must not contain \""+banned[j]+"\"";}
+return null;}
+function status(){if(typeof PAD==="undefined"||!PAD||!PAD.ai)return Promise.resolve({state:"none",left:{day:0,month:0}});return PAD.ai.status().then(null,function(e){return{state:(e&&e.code)||"denied",left:{day:0,month:0}};});}
+function recorder(chat){var tape=[];var rec=function(req){var p=chat(req);var out=p.then(function(r){tape.push({text:r.text,json:r.json||null});return r;},function(e){if(e&&e.code==="badjson")tape.push({text:e.text||"",json:null});throw e;});out.stop=p.stop;return out;};rec.tape=tape;return rec;}
+function replay(tape){var i=0;return fake(function(){var t=tape[i++];if(!t)throw err("empty");return t.json?JSON.stringify(t.json):t.text;});}
+function fake(fn){return function(req){var stop=null;var p=new Promise(function(resolve,reject){stop=function(){reject(err("stopped"));};Promise.resolve().then(function(){return fn(req);}).then(function(text){text=String(text);if(req.onText)req.onText(text,text);var r={text:text,usage:{"in":0,out:0,cached:0,est:true}};if(req.json){var j=firstJson(text);if(!j){var e=err("badjson");e.text=text;reject(e);return;}
+r.json=j;}
+resolve(r);},reject);});p.stop=function(){if(stop)stop();};return p;};}
+function firstJson(text){var start=text.indexOf("{");while(start>=0){var depth=0,inStr=false,esc=false;for(var i=start;i<text.length;i++){var c=text.charAt(i);if(inStr){if(esc)esc=false;else if(c==="\\")esc=true;else if(c==="\"")inStr=false;continue;}
+if(c==="\"")inStr=true;else if(c==="{")depth++;else if(c==="}"&&--depth===0){try{var v=JSON.parse(text.slice(start,i+1));if(v&&typeof v==="object"&&!Array.isArray(v))return v;}catch(e){}
+break;}
+}
+start=text.indexOf("{",start+1);}
+return null;}
+return{VERSION:VERSION,GIVE_UP:GIVE_UP,ask:ask,prompt:prompt,quote:quote,checkLine:checkLine,status:status,recorder:recorder,replay:replay,fake:fake,firstJson:firstJson};})();if(typeof window!=="undefined")window.LoAgents=LoAgents;
+</script>
+<script data-src="src/text.js">
+var OW_TEXT={zh:{title:"谁是卧底",sub:"六个人里有一两个拿到的词不一样。轮流说一句，投票把卧底找出来。",aiNote:"座位上都是 AI 扮演，名字、形象和性格都是随机的。",play:"开一局（你和 AI）",watch:"全 AI 观战",demo:"看一局录像（不花钱）",resume:"继续上一局",rules:"规则",rulesText:"六个人，大家拿到同一个词，卧底拿到一个相近的词，而且自己不知道。每轮先轮流说一句描述（5 到 25 个字，不能说出词，也不能谐音、拆字、翻译，只描述词、不评价别人），再每人说一句看法，然后一起投票，票最多的出局，只公布身份不公布词。平票的人各补一句，大家在他们之间重投一次，再平就没人出局。你说的话由裁判 AI 审。卧底全被投出，平民赢；场上卧底人数不少于平民，或者 8 轮打完还有卧底在，卧底赢。",ready:"AI 已就绪，今天还剩 {left} token。",nokey:"还没有 AI 线路：去 设置 → AI 线路 接一条，就能开局。先看录像吧。",off:"你在设置里关掉了这个 app 的 AI。",over:"这个 app 今天的 AI 额度用完了。",none:"这台掌机还不能给 app 用 AI（要 1.22.0 以上）。可以先看录像。",busy:"AI 正在忙，过一会再试。",denied:"没有获准用 AI。",you:"你",yourWord:"你的词：{w}",godView:"平民的词：{c} · 卧底的词：{s}",round:"第 {n} 轮",demoTag:"录像",yourTurn:"轮到你了：说一句描述你的词。",say:"说",sayPh:"一句话，5 到 25 个字",voteNow:"投票：点你觉得是卧底的那个人的头像。",myVote:"你投的",thinking:"{name} 在想…",voting:"大家在投票…",tie:"平票，这一轮没人出局。",outCiv:"{name} 出局，是平民。",outSpy:"{name} 出局，是卧底！",civWin:"平民赢了！卧底是 {name}。",spyWin:"卧底 {name} 赢了！",lastWords:"{name} 的遗言",votedFor:"{a} 投了 {b}",bot:"规则 bot",cost:"这一局用了 {calls} 次 AI，共 {tok} token。",again:"再来一局",menu:"回菜单",stop:"停下",cont:"继续",paused:"断开了，按「继续」接着来。",mustNot:"不能说出你的词，词里连着的两个字也不行。",mustNotBoth:"你已经看到两个词了，遗言里两个都不能说。",refWait:"裁判在看这句…",ref:{word:"裁判：这句说出了你的词或它的一部分，换一句。",sound:"裁判：这句用了你的词的谐音或拼音，换一句。",split:"裁判：这句在说词怎么写（字、偏旁、笔画、字数），换一句。",translate:"裁判：这句说了你的词的外语，换一句。",judge:"裁判：描述只说你的词，评价别人留到讨论。"},tooLong:"太长了，25 字以内。",tooShort:"太短了，至少 5 个字。",empty:"说点什么吧。",words:"平民 {c} · 卧底 {s}",spyMark:"卧底",outMark:"出局",botClues:["这个挺常见的。","我家里就有。","很多人都喜欢。","说多了就暴露了。","大家应该都懂。","它和日常生活关系很大。"],botLast:"我真的是好人啊！",sentN:"，试了 {n} 次",retrying:"{name} 没连上（{why}），系统在重试 {n}/{of}…",exportJson:"导出这局（JSON）",exported:"导出了。",exportFail:"没导出成功。",colon:"：",botWhy:{timeout:"超时",invalid:"答错两次",badjson:"回答不是 JSON",busy:"排队满了",rate:"服务商限流",over:"额度用完",off:"AI 关了",nokey:"没有线路",noline:"线路关了",key:"key 不对",credit:"余额不足",http:"服务出错",server:"服务出错",offline:"连不上",empty:"空回答",none:"没有 AI",denied:"没获准"},tooLongN:"太长了，{n} 字以内。",voteForPk:"加赛投给 {name}",lastTag:"遗言",voteSay:"投给 {name}？可以附一句，也可以不写。点别的头像换人。",voteFor:"投给 {name}",jabPh:"一句嘴炮，20 字以内，可不写",yourLast:"你出局了，说句遗言吧。",lastPh:"遗言，24 字以内",skipLast:"不说了",talkTime:"讨论：每人说一句看法",yourTalk:"说说你的看法，也可以跳过。",yourDef:"你平票了，补一句为自己说话。",talkPh:"一句看法，30 字以内",skipTalk:"跳过",talkTag:"讨论",defTag:"平票补一句",botTalk:["我再听一轮再说。","目前还看不出谁不对。","有人说得有点含糊。"],botDef:"我真的拿的是大家的词。",youOut:"你出局了。接下来看 AI 打完，词和心里话都亮出来了。",youOutAt:"（你在第 {n} 轮出局）",susLine:"怀疑度：{list}",nearLine:"猜旁边的词：{w}",noteLine:"（想了想：{w}）",reflecting:"大家在深度想这一轮（可能要半分钟）…",deepOn:"AI 深度想：开（更聪明，慢一点，多花 token）",deepOff:"AI 深度想：关（更快更省）",outSpyLeft:"{name} 出局，是卧底！还剩 {k} 个卧底。",pk:"平票：{names} 各补一句，然后大家在他们之间重投一次。",roundOf:"第 {n} / {m} 轮",roundsUp:"{n} 轮打完，卧底还在。",and:"、",thinks:"（心里想：{w}）",oneOdd:"1 个卧底",twoOdd:"2 个卧底",go:"开始",back:"返回",setPlay:"开一局：卧底数和 AI 座位",setWatch:"全 AI 观战：卧底数和 AI 座位",aiN:"AI {n}",myName:"你的名字",myNamePh:"留空就随机，最多 3 个字",randomCard:"随机性格",defLine:"默认线路（{name}）",randCards:"性格全部随机",lvCiv:"平民用的 AI",lvOdd:"卧底用的 AI",lvNote:"卧底最难，给它聪明一点的模型；平民用便宜的就行。观战局会记进「模型战绩」。",setLevels:"线路在菜单上按平民和卧底两档设好了。",bench:"模型战绩",benchNone:"还没有记录。在菜单上给平民和卧底配不同的线路，开一局「全 AI 观战」，打完就有。",benchNote:"只算全 AI 观战局。单局运气成分很大（谁抽到卧底、和谁同桌），一个模型至少打 {n} 局再比较才有意思。",benchGames:"{n} 局",benchFew:"（局数少，仅供参考）",benchRoles:"当卧底 {sn} 次赢 {sw} · 当平民 {cn} 次赢 {cw}",benchHit:"平民投中卧底 {hit} · 规则 bot 代打 {bot} · 每局约 {tok} token",benchClear:"清空战绩",benchSure:"再按一次清空"
+},en:{title:"Odd Word",sub:"One or two of six got a different word. Give a clue each round, vote the odd ones out.",aiNote:"Every seat is played by AI, with a random name, face and personality.",play:"Play (you and AI)",watch:"Watch AI only",demo:"Watch a recording (free)",resume:"Continue the last game",rules:"Rules",rulesText:"Six players share a word, except the odd ones, who got a related word and don't know it. Each round everyone gives one clue (3 to 15 words, never the word, no sound-alikes or translations, about the word and not about other players), then one view each, then all vote at once and the most votes is out; only their side is told. A tie: the tied each add a line and everyone votes again between them. A referee AI reads your lines. Every odd one out: the table wins. Odd ones as many as the rest, or any still in after 8 rounds: the odd side wins.",ready:"AI is ready, {left} tokens left today.",nokey:"No AI line yet: add one in Settings → AI lines to play. Watch the recording meanwhile.",off:"You turned AI off for this app in Settings.",over:"This app has used today's AI budget.",none:"This handheld cannot give apps AI yet (needs 1.22.0). Watch the recording meanwhile.",busy:"AI is busy, try again in a moment.",denied:"Not allowed to use AI.",you:"You",yourWord:"Your word: {w}",godView:"Others' word: {c} · odd word: {s}",round:"Round {n}",demoTag:"Recording",yourTurn:"Your turn: one clue about your word.",say:"Say",sayPh:"One sentence, 3 to 15 words",voteNow:"Vote: tap the face of the one you think is odd.",myVote:"your vote",thinking:"{name} is thinking…",voting:"Everyone is voting…",tie:"A tie: nobody is out this round.",outCiv:"{name} is out, and had the common word.",outSpy:"{name} is out, and had the odd word!",civWin:"The table wins! The odd one was {name}.",spyWin:"{name}, the odd one, wins!",lastWords:"{name}'s last words",votedFor:"{a} votes {b}",bot:"rule bot",cost:"This game: {calls} AI calls, {tok} tokens.",again:"Again",menu:"Menu",stop:"Stop",cont:"Continue",paused:"The line dropped. Tap Continue to go on.",mustNot:"Don't say your word or any word in it.",mustNotBoth:"You have seen both words now: your last words may not say either.",refWait:"The referee is reading your line...",ref:{word:"Referee: that says your word or part of it. Try another line.",sound:"Referee: that is a sound-alike of your word. Try another line.",split:"Referee: that says how the word is spelled (letters, initials, length). Try another line.",translate:"Referee: that is your word in another language. Try another line.",judge:"Referee: a clue only describes your word; judge others in the discussion."},tooLong:"Too long: 15 words at most.",tooShort:"Too short: at least 3 words.",empty:"Say something.",words:"Common {c} · odd {s}",spyMark:"odd",outMark:"out",botClues:["It's pretty common.","I have one at home.","Lots of people like it.","Saying more would give it away.","You all know it.","It's part of daily life."],botLast:"I really had the common word!",sentN:", {n} tries",retrying:"{name}: no answer ({why}), trying again {n}/{of}…",exportJson:"Export this game (JSON)",exported:"Exported.",exportFail:"The export didn't work.",colon:": ",botWhy:{timeout:"timed out",invalid:"wrong twice",badjson:"not JSON",busy:"queue full",rate:"provider rate limit",over:"budget spent",off:"AI off",nokey:"no line",noline:"line off",key:"bad key",credit:"out of credit",http:"service error",server:"service error",offline:"offline",empty:"empty answer",none:"no AI",denied:"not allowed"},tooLongN:"Too long: {n} characters at most.",voteForPk:"Runoff vote: {name}",lastTag:"last words",voteSay:"Vote {name}? Add a line if you like. Tap another face to change.",voteFor:"Vote {name}",jabPh:"A jab, 20 characters, optional",yourLast:"You are out. Any last words?",lastPh:"Last words, 24 characters",skipLast:"Skip",talkTime:"Discussion: one view each",yourTalk:"Say what you think, or skip.",yourDef:"You are tied. Say a line for yourself.",talkPh:"Your view, 90 characters",skipTalk:"Skip",talkTag:"discussion",defTag:"tied",botTalk:["I'll listen one more round.","Nobody stands out yet.","Someone was a bit vague."],botDef:"I really have the common word.",youOut:"You are out. Watch the AI finish; the words and their thoughts are open now.",youOutAt:" (you went out in round {n})",susLine:"suspicion: {list}",nearLine:"guesses the other word: {w}",noteLine:"(thought it over: {w})",reflecting:"Everyone is thinking this round over (maybe half a minute)...",deepOn:"AI think deeply: on (smarter, slower, more tokens)",deepOff:"AI think deeply: off (faster, cheaper)",outSpyLeft:"{name} is out, and had the odd word! {k} odd one left.",pk:"A tie: {names} each add a line, then everyone votes again between them.",roundOf:"Round {n} / {m}",roundsUp:"{n} rounds are up, and an odd one is still in.",and:", ",thinks:"(thinking: {w})",oneOdd:"1 odd one",twoOdd:"2 odd ones",go:"Start",back:"Back",setPlay:"Play: odd ones and AI seats",setWatch:"Watch: odd ones and AI seats",aiN:"AI {n}",myName:"Your name",myNamePh:"Blank for a random one, up to 10 letters",randomCard:"Random personality",defLine:"Default line ({name})",randCards:"All personalities random",lvCiv:"AI for the table",lvOdd:"AI for the odd ones",lvNote:"The odd word is the hardest hand: give it the smarter model, and the table a cheaper one. Watch games go into the model record.",setLevels:"The lines are set on the menu: one for the table, one for the odd ones.",bench:"Model record",benchNone:"No games yet. Give the table and the odd ones different lines on the menu, then watch a game of six AI.",benchNote:"Watch games only. One game is mostly luck (who drew the odd word, who sat where): compare a model after {n} games or more.",benchGames:"{n} games",benchFew:"(few games, a rough guide)",benchRoles:"Odd one {sn}, won {sw} · table {cn}, won {cw}",benchHit:"Table votes on the odd one {hit} · rule bot {bot} · about {tok} tokens a game",benchClear:"Clear the record",benchSure:"Tap again to clear"
+}
+};
+</script>
+<script data-src="src/words.js">
+/* Odd Word (谁是卧底): the word pairs (MIT). Fewer and better: a pair is kept only when
+   - both are the same kind of everyday thing, met in the same places by the same people, so the first round or two of
+     clues fit either;
+   - there is still one real difference a careful listener can catch (what it is made of, when you use it, how it feels),
+     so the game can be won by listening and not by luck; near synonyms nobody can tell apart are left out;
+   - a single clue cannot give it away (cat and dog), and neither word holds the other or shares a whole word with it
+     (tour guide and tour leader);
+   - no brands, no names, nothing that needs one region's knowledge.
+   Several pairs, among them the feelings and words like 梦想 / 理想, come from a list the owner shared (2026-12-21).
+   One of the two goes to the odd players, the other to everyone else, at random. */
+var OW_WORDS={zh:[["保温杯","焖烧杯"],["冰箱","冷柜"],["枕头","靠垫"],["被子","毯子"],["电饭锅","高压锅"],["微波炉","烤箱"],["吸尘器","扫地机器人"],["台灯","落地灯"],["闹钟","计时器"],["充电宝","充电器"],["耳机","音箱"],["摄像头","照相机"],["洗发水","沐浴露"],["口红","唇膏"],["香水","空气清新剂"],["口香糖","薄荷糖"],["太阳镜","近视眼镜"],["围巾","披肩"],["钥匙","门禁卡"],["钢笔","圆珠笔"],["橡皮","修正带"],["日记","备忘录"],["馄饨","饺子"],["果冻","布丁"],["奶茶","奶昔"],["牛奶","豆浆"],["炒饭","盖浇饭"],["火锅","麻辣烫"],["拉面","米线"],["寿司","饭团"],["蛋挞","泡芙"],["薯条","薯片"],["冰淇淋","冰沙"],["红茶","乌龙茶"],["啤酒","香槟"],["橘子","柚子"],["蜂蜜","糖浆"],["豆腐","豆干"],["包子","烧卖"],["月饼","蛋黄酥"],["酒店","民宿"],["电影院","剧院"],["书店","图书馆"],["超市","菜市场"],["健身房","瑜伽馆"],["动物园","水族馆"],["地铁","轻轨"],["出租车","网约车"],["电梯","扶梯"],["机场","火车站"],["面试","相亲"],["开会","培训"],["体检","安检"],["装修","翻新"],["旅游","出差"],["加班","值班"],["请假","调休"],["露营","野餐"],["游泳","潜水"],["滑雪","滑冰"],["羽毛球","网球"],["直播","短视频"],["点赞","收藏"],["网购","代购"],["婚礼","订婚宴"],["失眠","熬夜"],["导游","领队"],["老师","教练"],["医生","药剂师"],["护士","护工"],["警察","保安"],["快递员","外卖员"],["理发师","化妆师"],["歌手","主播"],["作家","编剧"],["同学","同事"],["邻居","房东"],["孤独","寂寞"],["后悔","遗憾"],["梦想","理想"],["记忆","回忆"],["紧张","兴奋"],["习惯","爱好"],["盗版","山寨"],["罚款","赔偿"],["工资","奖金"],["雾","霾"],["彩虹","晚霞"],["流星","烟花"],["蝴蝶","蜻蜓"],["蜜蜂","马蜂"],["玫瑰","月季"],["金鱼","锦鲤"]
+],en:[["thermos","lunch box"],["fridge","freezer"],["pillow","cushion"],["blanket","quilt"],["oven","microwave"],["alarm clock","timer"],["headphones","speaker"],["camera","camcorder"],["shampoo","conditioner"],["perfume","air freshener"],["gum","mints"],["sunglasses","reading glasses"],["lipstick","lip balm"],["scarf","shawl"],["gloves","mittens"],["key","access card"],["pen","marker"],["notebook","diary"],["lamp","flashlight"],["dumplings","ravioli"],["jelly","pudding"],["smoothie","milkshake"],["pancakes","crepes"],["muffin","cupcake"],["donut","bagel"],["burger","sandwich"],["sushi","rice ball"],["soup","stew"],["chips","fries"],["lemon","lime"],["strawberry","raspberry"],["beer","cider"],["wine","champagne"],["jam","honey"],["latte","hot chocolate"],["hotel","bed and breakfast"],["apartment","condo"],["cinema","theater"],["bookstore","library"],["gym","yoga studio"],["zoo","aquarium"],["taxi","rideshare"],["elevator","escalator"],["airport","train station"],["job interview","first date"],["checkup","security screening"],["renovation","remodeling"],["meeting","training"],["vacation","business trip"],["camping","picnic"],["swimming","diving"],["skiing","snowboarding"],["tennis","badminton"],["livestream","podcast"],["wedding","engagement party"],["insomnia","jet lag"],["referee","umpire"],["teacher","coach"],["doctor","pharmacist"],["nurse","caregiver"],["police officer","security guard"],["courier","delivery rider"],["singer","streamer"],["novelist","screenwriter"],["classmate","coworker"],["neighbor","landlord"],["loneliness","solitude"],["regret","remorse"],["dream","ambition"],["memory","nostalgia"],["nerves","excitement"],["habit","routine"],["forgery","counterfeit"],["fine","compensation"],["salary","bonus"],["fog","smog"],["rainbow","sunset"],["shooting star","fireworks"],["butterfly","dragonfly"],["bee","wasp"],["rose","carnation"],["goldfish","koi"]
+]
+};
+</script>
+<script data-src="src/cards.js">
+/* Odd Word: the personality cards and the names, written for this app (MIT). The fields borrow the names of the
+   community Character Card V2 format (name, description, personality, mes_example) so a card reads like one, but
+   every card is our own and short: a model gets about forty words of it a turn. label is what the table shows.
+   The seats are played by AI; a card never imitates a real person. */
+var OW_CARDS=[{label:{zh:"话痨",en:"Chatty"},name:"chatterbox",description:"Talks more than needed, friendly, adds a little story to every clue.",personality:"Votes for whoever sounded vaguest. Jabs are teasing, never mean.",mes_example:"Ha, that clue says nothing at all!"},{label:{zh:"谨慎",en:"Careful"},name:"careful",description:"Gives the smallest clue that still fits, thinks twice.",personality:"Votes late, with the majority unless sure. Jabs are polite doubts.",mes_example:"I'd like to hear one more round."},{label:{zh:"戏精",en:"Drama"},name:"drama",description:"Theatrical, says everything as if on stage.",personality:"Votes with flair, accuses boldly. Jabs are big gestures.",mes_example:"The truth will come out tonight!"},{label:{zh:"嘴硬",en:"Stubborn"},name:"stubborn",description:"Never admits a mistake, defends every word.",personality:"Sticks to the first suspect. Jabs push back.",mes_example:"My clue was perfect, thank you."},{label:{zh:"老实人",en:"Honest"},name:"honest",description:"Plain and literal, sometimes too clear.",personality:"Votes for whoever doesn't match what they hold. Jabs are plain.",mes_example:"That just doesn't fit, sorry."},{label:{zh:"侦探",en:"Detective"},name:"detective",description:"Cites what others said and connects the dots.",personality:"Votes on evidence and says why. Jabs point at a word someone used.",mes_example:"You said cold. Interesting."},{label:{zh:"跟风",en:"Follower"},name:"follower",description:"Echoes the mood of the table.",personality:"Votes with whoever was suspected most. Jabs repeat others.",mes_example:"Yeah, what they said."},{label:{zh:"冷笑话",en:"Punster"},name:"punster",description:"Turns every clue into a small pun or joke.",personality:"Votes for whoever didn't laugh along. Jabs are puns.",mes_example:"That clue was a bit half-baked."},{label:{zh:"文艺",en:"Poetic"},name:"poetic",description:"Speaks in images and feelings.",personality:"Votes by gut feeling. Jabs are gentle and wistful.",mes_example:"Your words had no color at all."},{label:{zh:"急性子",en:"Hasty"},name:"hasty",description:"Short, quick, impatient.",personality:"Votes fast for the first odd clue. Jabs are blunt.",mes_example:"Come on, just say it."},{label:{zh:"社恐",en:"Shy"},name:"shy",description:"Quiet, hesitant, a few words at most.",personality:"Votes quietly. Jabs are soft and apologetic.",mes_example:"Um, maybe it's you? Sorry."},{label:{zh:"学霸",en:"Nerd"},name:"nerd",description:"Precise, a little technical.",personality:"Votes by careful reasoning. Jabs correct details.",mes_example:"Technically that's not quite right."},{label:{zh:"大大咧咧",en:"Carefree"},name:"carefree",description:"Relaxed and cheerful, not too worried about winning.",personality:"Votes on a hunch. Jabs laugh it off.",mes_example:"Whatever, I'm voting for the quiet one!"},{label:{zh:"杠精",en:"Contrarian"},name:"contrarian",description:"Likes to disagree, finds the exception.",personality:"Votes against the crowd if unsure. Jabs argue, never insult.",mes_example:"Not always, actually."},{label:{zh:"和事佬",en:"Peacemaker"},name:"peacemaker",description:"Calms everyone down, sees the good side.",personality:"Votes reluctantly. Jabs are kind.",mes_example:"No hard feelings, but I pick you."},{label:{zh:"吃货",en:"Foodie"},name:"foodie",description:"Relates everything to food when it can.",personality:"Votes for whoever sounds least tasty. Jabs mention snacks.",mes_example:"Your clue tastes a bit off."},{label:{zh:"怀旧",en:"Nostalgic"},name:"nostalgic",description:"Talks about how things used to be.",personality:"Votes for whoever sounds new to the topic. Jabs say 'back in my day'.",mes_example:"Back in my day we said it straight."},{label:{zh:"乐天派",en:"Sunny"},name:"optimist",description:"Always upbeat, sees fun in everything.",personality:"Votes cheerfully. Jabs are compliments with a twist.",mes_example:"Great clue! Still voting for you."},{label:{zh:"外交官",en:"Diplomat"},name:"diplomat",description:"Smooth and careful with words.",personality:"Votes with a reason everyone can accept. Jabs are polite but sharp.",mes_example:"With respect, that clue was slippery."},{label:{zh:"神秘",en:"Mystery"},name:"mystery",description:"Speaks in riddles, keeps cards close.",personality:"Votes without explaining much. Jabs are cryptic.",mes_example:"Some clues hide more than others."}
+];var OW_NAMES={zh:["阿杰","小雨","老周","豆豆","阿宁","小林","大壮","阿珂","小满","老马","糖糖","阿飞","小鹿","阿南","七七","小舟","阿桃","老秦","米粒","阿木","小柚","阿晴","大熊","小北","阿星","老唐","果果","阿远","小葵","阿梁"],en:["Ada","Ben","Cleo","Dex","Eva","Finn","Gus","Hana","Ivo","Jun","Kai","Lena","Milo","Nina","Otto","Pia","Quinn","Rae","Sol","Tess","Uma","Vic","Wren","Yara","Zed","Bo","Lux","Moe","Nell","Ray"]
+};
+</script>
+<script data-src="src/demo.js">
+/* Odd Word: one watch game written out in advance, so a player with no AI line can see how a game goes, for free.
+   The table, the words and every answer are fixed here; OW_DEMO_CHAT answers each question by who asks (seat and
+   round), through the same lo-agents checks as a live game. Written for this app (MIT). */
+var OW_DEMO_STATE={zh:{v:1,lang:"zh",game:"demo",mode:"demo",pair:["火锅","麻辣烫"],spy:3,round:1,phase:"desc",start:0,turn:0,log:[],votes:{},winner:null,seats:[{name:"豆豆",card:0,av:11,alive:true},{name:"老周",card:4,av:22,alive:true},{name:"阿珂",card:5,av:33,alive:true},{name:"大壮",card:3,av:44,alive:true},{name:"小满",card:2,av:55,alive:true},{name:"糖糖",card:15,av:66,alive:true}]},en:{v:1,lang:"en",game:"demo",mode:"demo",pair:["coffee","tea"],spy:3,round:1,phase:"desc",start:0,turn:0,log:[],votes:{},winner:null,seats:[{name:"Pip",card:0,av:11,alive:true},{name:"Otto",card:4,av:22,alive:true},{name:"Cleo",card:5,av:33,alive:true},{name:"Gus",card:3,av:44,alive:true},{name:"Nina",card:2,av:55,alive:true},{name:"Milo",card:15,av:66,alive:true}]}
+};var OW_DEMO_ANSWERS={zh:{"s1.d1":{say:"上次和朋友吃到半夜，汤底续了三次！"},"s2.d1":{say:"一个人吃也行，不过人多更热闹。"},"s3.d1":{say:"关键在锅底，红的白的都有人爱。"},"s4.d1":{say:"冬天来一份，自己挑菜，很暖和。"},"s5.d1":{say:"热气腾腾，仿佛人生在锅里翻滚！"},"s6.d1":{say:"毛肚七上八下，我能吃三盘。"},"s1.t1":{say:"大壮说「一份」，我们吃的可是一锅啊。"},"s2.t1":{say:"我觉得大家都挺正常的，先别急着投。"},"s3.t1":{say:"老周说一个人吃，这个有点奇怪。"},"s4.t1":{say:"老周那句一个人吃，我也觉得怪。"},"s5.t1":{say:"老周说得太含糊了，像在躲什么。"},"s6.t1":{say:"一个人吃多没意思，老周你说是吧？"},"s1.t2":{say:"大壮说端一碗就走，可我们都是围着吃的。"},"s3.t2":{say:"大壮两次都是一份一碗，我更怀疑他了。"},"s4.t2":{say:"小满的江湖说法太飘了，我看小满。"},"s5.t2":{say:"大壮，路边端一碗？那是另一种东西吧。"},"s6.t2":{say:"我跟阿珂一样，盯着大壮。"},"s1.v1":{vote:4,jab:"「一份」？我们都是一锅！"},"s2.v1":{vote:4,jab:"自己挑菜？听着不太对。"},"s3.v1":{vote:2,jab:"「一个人吃」有点可疑。"},"s4.v1":{vote:2,jab:"人多热闹？谁不是呢。"},"s5.v1":{vote:2,jab:"孤独的食客，就是你！"},"s6.v1":{vote:2,jab:"一个人吃？太浪费了。"},"s2.l1":{say:"我真是好人，一个人也能涮啊！"},"s3.d2":{say:"围着桌子坐一圈，中间咕嘟咕嘟冒泡。"},"s4.d2":{say:"端一碗就走，路边也能吃。"},"s5.d2":{say:"一圈人，一口锅，一场江湖！"},"s6.d2":{say:"鸳鸯的我也可以，两边都吃。"},"s1.d2":{say:"中间那口锅是灵魂，我说完了。"},"s1.v2":{vote:4,jab:"端一碗？锅呢？"},"s3.v2":{vote:4,jab:"「一碗」，这下实锤了。"},"s4.v2":{vote:5,jab:"江湖？你才最可疑！"},"s5.v2":{vote:4,jab:"路边？我们在包厢！"},"s6.v2":{vote:4,jab:"一碗不够我吃的。"}
+},en:{"s1.d1":{say:"Two cups before I can talk."},"s2.d1":{say:"Great with a biscuit."},"s3.d1":{say:"Goes bitter if you wait."},"s4.d1":{say:"Hot, in a mug, every morning."},"s5.d1":{say:"The fuel of every hero!"},"s6.d1":{say:"Perfect with cake, iced too."},"s1.t1":{say:"Otto's biscuit line bugs me a little."},"s2.t1":{say:"Relax, biscuits go with lots of drinks."},"s3.t1":{say:"Otto, biscuits? That's not what I'd say."},"s4.t1":{say:"I agree, the biscuit thing sounds off."},"s5.t1":{say:"Otto is hiding something, I can feel it!"},"s6.t1":{say:"Otto, who dunks biscuits these days?"},"s1.t2":{say:"Gus said leaves in hot water. Leaves?"},"s3.t2":{say:"Gus, ours starts as beans, not leaves."},"s4.t2":{say:"Nina's potion talk is too vague to trust."},"s5.t2":{say:"Gus, leaves sounds like another drink."},"s6.t2":{say:"I'm with Cleo: watch Gus."},"s1.v1":{vote:2,jab:"A biscuit? Really?"},"s2.v1":{vote:3,jab:"Bitter? Not mine."},"s3.v1":{vote:2,jab:"Biscuits? Shady."},"s4.v1":{vote:2,jab:"Biscuit person, hmm."},"s5.v1":{vote:2,jab:"The villain dunks!"},"s6.v1":{vote:2,jab:"Sharing biscuits?"},"s2.l1":{say:"Everybody dunks things!"},"s3.d2":{say:"Beans first, then grinding."},"s4.d2":{say:"Leaves in hot water, simple."},"s5.d2":{say:"A dark potion at dawn!"},"s6.d2":{say:"With milk foam on top."},"s1.d2":{say:"Espresso, latte, all good."},"s1.v2":{vote:4,jab:"Leaves? Odd."},"s3.v2":{vote:4,jab:"Beans, not leaves."},"s4.v2":{vote:5,jab:"Potion? Sure."},"s5.v2":{vote:4,jab:"Leafy suspect!"},"s6.v2":{vote:4,jab:"No leaves in mine."}
+}
+};var OW_DEMO_CHAT=LoAgents.fake(function(req){var lang=PAD.lang==="en"?"en":"zh",a=OW_DEMO_ANSWERS[lang][req.who];return new Promise(function(resolve){setTimeout(function(){resolve(a?JSON.stringify(a):"{}");},500);});});
+</script>
+<script data-src="src/bench.js">
+/* Odd Word: the models' record. MIT.
+ * After a watch game (six AI, nobody human at the table), every seat's line adds to its model's record: as the odd one
+ * (n, won) and as one of the table (n, won), how often its votes as one of the table hit the odd one, how often a rule
+ * bot had to speak for it, and the tokens it used. One game is mostly luck (who drew the odd word, who sat next to
+ * whom), so the page says how many games make a record worth comparing. Pure functions; the app saves the result.
+ *   {v:1, models: {key: {name, model, games, spy:{n, won}, civ:{n, won}, votes:{n, hit}, turns, bot, tok}}}
+ */
+var OW_BENCH=(function(){var ENOUGH=20,MAX_MODELS=40;function empty(){return{v:1,models:{}};}
+function load(x){if(!x||typeof x!=="object"||x.v!==1||!x.models||typeof x.models!=="object")return empty();return x;}
+function keyOf(seat){return(seat.lineName||"?")+" / "+(seat.model||"?");}
+function blank(seat){return{name:seat.lineName||"?",model:seat.model||"?",games:0,spy:{n:0,won:0},civ:{n:0,won:0},votes:{n:0,hit:0},turns:0,bot:0,tok:0};}
+function record(stats,S){if(!S||S.mode!=="watch"||S.phase!=="over"||!S.winner||S.counted)return false;var odd=Array.isArray(S.odd)?S.odd:[S.spy];S.seats.forEach(function(seat,i){var k=keyOf(seat),m=stats.models[k];if(!m){if(Object.keys(stats.models).length>=MAX_MODELS)return;m=stats.models[k]=blank(seat);}
+m.games++;if(odd.indexOf(i)>=0){m.spy.n++;if(S.winner==="spy")m.spy.won++;}
+else{m.civ.n++;if(S.winner==="civ")m.civ.won++;}
+S.log.forEach(function(e){if(e.s!==i)return;if(e.k==="desc"||e.k==="vote"||e.k==="last"){m.turns++;if(e.bot)m.bot++;}
+if(e.k==="vote"&&odd.indexOf(i)<0&&!e.bot){m.votes.n++;if(odd.indexOf(e.v)>=0)m.votes.hit++;}
+});m.tok+=seat.tok||0;});S.counted=true;return true;}
+function pct(a,b){return b?Math.round(a*100/b):null;}
+function rows(stats){return Object.keys(stats.models).map(function(k){var m=stats.models[k];return{key:k,name:m.name,model:m.model,games:m.games,spy:m.spy,civ:m.civ,hit:pct(m.votes.hit,m.votes.n),bot:pct(m.bot,m.turns),tok:m.games?Math.round(m.tok/m.games):0,enough:m.games>=ENOUGH};}).sort(function(a,b){return b.games-a.games||a.key.localeCompare(b.key);});}
+return{ENOUGH:ENOUGH,empty:empty,load:load,record:record,rows:rows,keyOf:keyOf};})();
+</script>
+<script data-src="src/faces.js">
+/* Odd Word: a seat's face, 16 x 16 pixels from a seed. MIT.
+ * A head with an outline, shoulders, and one of each part picked by the seed: hair, eyes, mouth and an extra
+ * (glasses, cheeks, a beard, freckles or nothing). Pure: OW_FACE(seed) -> 256 tone indices (0 ink ... 3 paper, -1 clear).
+ */
+var OW_FACE=(function(){var W=16;function rng(seed){var s=(seed>>>0)||1;return function(n){s=(s*1103515245+12345)>>>0;return Math.floor((s>>>8)/16777216*n);};}
+function inHead(x,y){var dx=(x-7.5)/5,dy=(y-8.5)/5.6;return dx*dx+dy*dy<=1;}
+return function(seed){var r=rng(seed),g=[],x,y;for(var i=0;i<W*W;i++)g.push(-1);function set(px,py,t){if(px>=0&&px<W&&py>=0&&py<W)g[py*W+px]=t;}
+function get(px,py){return px>=0&&px<W&&py>=0&&py<W?g[py*W+px]:-1;}
+var shirt=r(2)?1:2,hair=r(3)?0:1,style=r(7),eyes=r(4),mouth=r(4),extra=r(6);for(y=13;y<16;y++)for(x=1;x<15;x++){var edge=y===13?x>2&&x<13:true;if(!edge)continue;set(x,y,(y===13||x===1||x===14)?0:shirt);}
+for(y=0;y<W;y++)for(x=0;x<W;x++)if(inHead(x,y))set(x,y,3);for(y=0;y<W;y++)for(x=0;x<W;x++){if(!inHead(x,y))continue;if(!inHead(x-1,y)||!inHead(x+1,y)||!inHead(x,y-1)||!inHead(x,y+1))set(x,y,0);}
+function cap(rows){for(y=0;y<rows;y++)for(x=0;x<W;x++)if(inHead(x,y)||(inHead(x,y+1)&&y<rows-1))set(x,y,hair);}
+if(style===0)cap(6);else if(style===1){cap(7);set(5,6,3);set(8,6,3);set(11,6,3);}
+else if(style===2){cap(6);for(y=6;y<14;y++){set(2,y,hair);set(3,y,hair);set(12,y,hair);set(13,y,hair);}
+}else if(style===3){cap(5);for(y=0;y<3;y++)for(x=6;x<10;x++)if(!(y===0&&(x===6||x===9)))set(x,y,hair);}else if(style===4){cap(5);for(x=2;x<15;x++)set(x,5,0);}else if(style===5){cap(5);for(x=3;x<13;x+=2)set(x,2,hair);}
+if(eyes===0){set(5,8,0);set(10,8,0);}
+else if(eyes===1){set(5,8,0);set(5,9,0);set(10,8,0);set(10,9,0);}
+else if(eyes===2){set(4,8,0);set(5,8,0);set(10,8,0);set(11,8,0);}
+else{set(5,8,0);set(10,8,0);set(4,7,1);set(11,7,1);}
+if(mouth===0){set(6,11,0);set(7,11,0);set(8,11,0);set(9,11,0);set(5,10,0);set(10,10,0);}
+else if(mouth===1){set(6,11,0);set(7,11,0);set(8,11,0);}
+else if(mouth===2){set(7,11,0);set(8,11,0);set(7,12,1);set(8,12,1);}
+else{set(7,11,0);set(8,11,0);set(9,11,0);set(10,10,0);}
+if(extra===0){for(x=3;x<7;x++){set(x,7,0);set(x,9,0);set(x+6,7,0);set(x+6,9,0);}
+set(3,8,0);set(6,8,0);set(9,8,0);set(12,8,0);set(7,8,0);set(8,8,0);}else if(extra===1){set(4,10,2);set(11,10,2);}
+else if(extra===2){for(y=10;y<15;y++)for(x=3;x<13;x++)if(inHead(x,y)&&get(x,y)===3)set(x,y,1);}else if(extra===3){set(4,10,1);set(6,10,1);set(11,10,1);}
+return g;};})();
+</script>
+<script data-src="src/game.js">
+/* Odd Word (谁是卧底): the game. MIT.
+ *
+ * Six seats. In "play" you hold one, five are AI; in "watch" all six are AI and the words and the odd seat are shown;
+ * "demo" is a recorded watch game played back for free (src/demo.js). The engine decides everything: whose turn it is,
+ * what is a legal clue (one line of 5 to 25 characters or 3 to 15 English words, never the word itself), who is out, who wins. A model only
+ * proposes a clue or a vote through LoAgents.ask; a clue that breaks a rule is sent back once, then a rule bot speaks.
+ * A seat never learns another's word, and nobody (the AI included) is told whether they hold the odd word.
+ *
+ * The state is saved after every step (PAD.save "game"), so a call stopped by HOME or a locked phone is asked again
+ * from where it stopped. Each round is clues, a discussion, then a vote. Cost per game: about 60 calls of 1-2 thousand tokens (SPEC.md 6.12, decisions.md section 118).
+ */
+(function(){"use strict";var LANG=PAD.lang==="en"?"en":"zh",T=OW_TEXT[LANG],MAX_JAB=20,MAX_LAST=24,MAX_WHY=60;var CLUE=LANG==="en"?{min:3,max:15,chars:100}:{min:5,max:25,chars:25};var MAX_CLUE=CLUE.chars,MAX_TALK=LANG==="en"?90:30,MAX_NOTE=LANG==="en"?400:200;var N_SEATS=6,MAX_ROUNDS=8;var S=null,running=false,live=null,aiState="none",saved=null;var lines=[],setup=null,setMode="watch",bench=OW_BENCH.empty(),pick=-1;var $=function(id){return document.getElementById(id);};var fmt=function(s,v){return String(s).replace(/\{(\w+)\}/g,function(m,k){return v[k]!=null?v[k]:"";});};var rnd=function(n){return Math.floor(Math.random()*n);};function seq(n){var a=[];for(var i=0;i<n;i++)a.push(i);return a;}
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=rnd(i+1),t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms);});}
+function sizes(set){return{n:N_SEATS,k:set&&set.k===2?2:1};}
+function myName(v){var t=String(v||"").replace(/[\u0000-\u001f\u007f"'`<>\\{}\[\]「」“”]+/g,"").replace(/\s+/g," ").trim();for(var k=0;k<t.length;k++){var c=t.charCodeAt(k);if(c>=0xd800&&c<=0xdfff)return"";}
+return t.slice(0,/^[A-Za-z0-9 .-]*$/.test(t)?10:3).trim();}
+function clash(name,word){var a=name.toLowerCase(),b=word.toLowerCase();return a.indexOf(b)>=0||b.indexOf(a)>=0;}
+function newGame(mode,fixed,set){if(fixed)return upgrade(JSON.parse(JSON.stringify(fixed)));var size=sizes(set),N=size.n;var me=mode==="play"?myName(set&&set.me):"";var pairs=OW_WORDS[LANG].filter(function(q){return!me||!clash(me,q[0])&&!clash(me,q[1]);});if(!pairs.length)pairs=OW_WORDS[LANG];var p=pairs[rnd(pairs.length)],flip=rnd(2);var names=shuffle(OW_NAMES[LANG].filter(function(n){return n.toLowerCase().indexOf(p[0].toLowerCase())<0&&n.toLowerCase().indexOf(p[1].toLowerCase())<0&&n!==me;})),cards=shuffle(OW_CARDS.map(function(c,i){return i;}));var human=mode==="play"?rnd(N):-1,seats=[],ai=(set&&set.ai)||[],k=0;var chosen=ai.map(function(a){return a&&typeof a.card==="number"?a.card:-1;});cards=cards.filter(function(c){return chosen.indexOf(c)<0;});var def=lines.filter(function(l){return l.def;})[0]||lines[0]||null,lv=(set&&set.lv)||{};var odd=shuffle(seq(N)).slice(0,size.k).sort(),refLine=lineById(lv.odd)||def;for(var i=0;i<N;i++){var seat={name:i===human&&me?me:names[i],card:0,av:rnd(1e9),human:i===human,alive:true,tok:0};if(i!==human){var a=ai[k++]||{},line=lineById(odd.indexOf(i)>=0?lv.odd:lv.civ)||def;seat.card=typeof a.card==="number"&&OW_CARDS[a.card]?a.card:cards.length?cards.shift():rnd(OW_CARDS.length);if(line){seat.line=line.id;seat.lineName=line.name;seat.model=line.model;}
+}
+seats.push(seat);}
+return{v:1,lang:LANG,game:"w"+Date.now().toString(36),mode:mode,pair:[p[flip],p[1-flip]],odd:odd,seats:seats,round:1,phase:"desc",start:rnd(N),turn:0,log:[],votes:{},winner:null,deep:!(set&&set.deep===false),refLine:refLine?refLine.id:""};}
+function upgrade(g){if(g&&!Array.isArray(g.odd)&&typeof g.spy==="number"){g.odd=[g.spy];delete g.spy;}return g;}
+function count(){return S.seats.length;}
+function isOdd(i){return S.odd.indexOf(i)>=0;}
+function oddWins(){var o=oddAlive(),c=alive().length-o;return o>0&&o>=c;}
+function oddAlive(){return S.odd.filter(function(i){return S.seats[i].alive;}).length;}
+function lineById(id){for(var i=0;i<lines.length;i++)if(lines[i].id===id)return lines[i];return null;}
+function wordOf(i){return isOdd(i)?S.pair[1]:S.pair[0];}
+function banOf(i){return piecesOf(wordOf(i),[]);}
+function piecesOf(w,out){var k;if(out.indexOf(w)<0)out.push(w);if(LANG==="en")w.split(/[\s-]+/).forEach(function(x){if(x.length>=4&&out.indexOf(x)<0)out.push(x);});else for(k=0;k+2<=w.length;k++)if(out.indexOf(w.substr(k,2))<0)out.push(w.substr(k,2));return out;}
+function banBoth(){return piecesOf(S.pair[1],piecesOf(S.pair[0],[]));}
+function alive(){var a=[];S.seats.forEach(function(s,i){if(s.alive)a.push(i);});return a;}
+function order(){var a=[],i,k;var N=count();for(k=0;k<N;k++){i=(S.start+S.round-1+k)%N;if(S.seats[i].alive)a.push(i);}
+return a;}
+function human(){for(var i=0;i<count();i++)if(S.seats[i].human)return i;return-1;}
+function shown(i){return S.seats[i].name;}
+function say(kind,seat,text,extra){var e={r:S.round,k:kind,s:seat,t:text};if(extra)for(var k in extra)e[k]=extra[k];S.log.push(e);drawLog();return e;}
+function spend(i,r){var u=r&&r.usage;if(u)S.seats[i].tok=(S.seats[i].tok||0)+(u["in"]||0)+(u.out||0);}
+function store(){try{PAD.save("game",S);}catch(e){}}
+function rules(){var N=count(),K=S.odd.length,odd=K===1
+?"One player, the odd one, got a different but related word and does not know it. "
+:"Two players, the odd ones, both got the same different but related word, and neither knows it. ";return"You are a player in the party game Odd Word. "+N+" players sit at a table, seats 1 to "+N+". Each got a "+
+"secret word. "+(N-K)+" share the same word. "+odd+
+"Each round has three parts. CLUES: every player still in, in turn, gives one clue about their own word ("+
+(LANG==="en"?"3 to 15 words":"5 to 25 characters")+"): no saying the word, no sound-alikes, no splitting it into "+
+"parts or translating it, and nothing unrelated just to hide. DISCUSSION: everyone says one short view on the clues. "+
+"VOTE: everyone votes for who they think holds the odd word, all at once; most votes is out, and only whether they "+
+"held the odd word is told, never the word. On a tie the tied players each say one more line, then everyone still in "+
+"votes again between them; a second tie means nobody is out. The others win when every odd one is voted out; "+
+"the odd side wins as soon as "+(K===1?"the odd one is":"the odd ones still in are")+" as many as the "+
+"others ("+(K===1?"one against one":"two against two")+"). At most "+MAX_ROUNDS+" rounds: an odd one "+
+"still in after round "+MAX_ROUNDS+" wins for the odd side. You are not told whether you are "+
+(K===1?"the odd one":"an odd one")+".\n\n"+
+"YOUR GOAL. Compare everyone's clues with your word and decide which side you are on, again every round.\n"+
+"- If most clues fit your word, you hold the common word: hunt the odd "+(K===1?"one":"ones")+". Name who you "+
+"suspect and why, push the table to vote them out, and speak up even if nobody agrees yet.\n"+
+"- If most clues do not fit your word, you are probably odd: hide. Give clues that could fit the others' word too, "+
+"and steer the votes onto someone else.\n"+
+"- Judge your side honestly. The two words are close, so the others' clues will always sound near your word; what "+
+"counts is whether they fit your word itself or a word right next to it. Several clues about a neighbour of your "+
+"word (a violin when you hold a cello) mean you are the odd one.\n"+
+"- A clue must be true of your word but must not name the one thing only your word has (for a cello: played sitting, "+
+"held between the knees). A clue that pins your word down gives you away if you are odd, and tells the odd one your word "+
+"if you are not. Above all in round 1, before you know your side, say something its close neighbour shares too. "+
+"Before each clue, name to yourself the word you think is next to yours and check the clue fits that word as well.\n"+
+"- In the clue part give only your clue; keep doubts and accusations for the discussion.\n"+
+(K===2?"- If you think you are odd, the other player whose clues fit your word is likely your partner: cover for "+
+"them quietly, never vote for them, and don't make it obvious.\n":"")+
+"- When you suspect, accuse, defend or jab at someone, call them by their name (you may add the seat number), so "+
+"everyone at the table, the person too, knows who you mean.\n"+
+"- Every clue must add something new: never repeat a clue, yours or anyone's, or a reason you gave before.\n"+
+"- In the discussion, react to what was said: point at the clue that does not fit, ask someone about it, answer "+
+"an accusation, or back someone up. One view, said plainly.\n"+
+"- Keep a suspicion score for every other player still in, 0 (surely the common word) to 100 (surely odd), and "+
+"give it with every answer in \"sus\". Change it when something new comes up and let it guide what you say and how "+
+"you vote; you may be wrong, and you may change your mind.\n"+
+"- When something new happens (someone is out and their word is told, someone changes their vote, someone calls for a "+
+"vote), say in your thought whether you change your mind or keep it, and why.\n\n"+
+"Never say your word, or any part of it ("+(LANG==="en"?"any of its words":"any two of its characters in a row")+
+"), in any line. Keep it friendly: no swearing, no insults about people. Before you answer, write one short "+
+"private thought in \"think\" (at most "+MAX_WHY+" characters): what you believe now and why. Nobody at the table "+
+"sees it; it is shown after the game. Write everything, the thought included, in "+(LANG==="en"?"English":"simplified Chinese")+".";}
+function persona(i){var c=OW_CARDS[S.seats[i].card];return"You are seat "+(i+1)+", named "+S.seats[i].name+". "+c.description+" "+c.personality+
+" A line in your manner: "+c.mes_example;}
+function table(){return"THE TABLE: "+S.seats.map(function(s,j){return"seat "+(j+1)+" "+LoAgents.quote(s.name,12);}).join(", ")+".";}
+function system(i){return rules()+"\n\n"+table()+"\n\n"+persona(i)+"\n\nYOUR WORD: "+wordOf(i)+".";}
+function situation(){var inn=alive().map(function(j){return j+1;}).join(", ");var out=S.log.filter(function(e){return e.k==="out"||e.k==="odd";}).map(function(e){return"seat "+(e.s+1)+" ("+(e.k==="odd"?"odd word":"common word")+")";});return"Round "+S.round+" of "+MAX_ROUNDS+". Still in: seats "+inn+"."+
+(out.length?" Out: "+out.join(", ")+".":"")+
+(S.odd.length===2?" Odd ones still in: "+oddAlive()+".":"");}
+function eventLine(e,i){var mine=e.s===i,who=e.s<0?"":mine?"You (seat "+(i+1)+")":"Seat "+(e.s+1)+" ("+S.seats[e.s].name+")";if(mine&&(e.k==="desc"||e.k==="vote"||e.k==="last"||e.k==="talk"||e.k==="def")&&!e.bot)return null;var forYou=mine&&e.bot?" (you ran out of time; the game played this for you)":"";if(e.k==="note")return null;if(e.k==="sys")return"-- "+e.t+" --";if(e.k==="desc")return who+" clue: "+LoAgents.quote(e.t,110)+forYou;if(e.k==="talk")return who+" said in the discussion: "+LoAgents.quote(e.t,100)+forYou;if(e.k==="def")return who+" (tied) said: "+LoAgents.quote(e.t,100)+forYou;if(e.k==="vote")return who+(e.pk?" (runoff)":"")+" voted seat "+(e.v+1)+(e.t?": "+LoAgents.quote(e.t,40):"")+forYou;if(e.k==="pk")return"A tie between seats "+e.c.map(function(j){return j+1;}).join(" and ")+": each of them says one more line, then everyone votes again between them.";if(e.k==="out")return who+" was voted out and had the common word.";if(e.k==="odd")return who+" was voted out and had the odd word.";if(e.k==="tie")return"A tie again: nobody is out this round.";if(e.k==="last")return who+" last words: "+LoAgents.quote(e.t,40)+forYou;return null;}
+var MAX_MSGS=56;function convo(i){if(!S.conv)S.conv={};if(!S.conv[i])S.conv[i]={msgs:[],at:0};return S.conv[i];}
+function turn(i,question,answer){var c=convo(i),from=c.at,now=S.log.length,ev=[];for(var k=from;k<now;k++){var t=eventLine(S.log[k],i);if(t)ev.push(t);}
+var user=(ev.length?"SINCE YOUR LAST TURN:\n"+ev.join("\n")+"\n\n":"")+"NOW: "+situation()+" "+question+
+"\n\nANSWER WITH ONE JSON OBJECT, NOTHING ELSE:\n"+answer;while(c.msgs.length+2>MAX_MSGS)c.msgs.splice(0,2);return{messages:[{role:"system",content:system(i)}].concat(c.msgs,[{role:"user",content:user}]),keep:function(r){if(r.via!=="ai")return;c.msgs.push({role:"user",content:user},{role:"assistant",content:String(r.text||"").trim().slice(0,600)});c.at=now;}};}
+function botOf(r){var b={bot:1,why:r.why||""};if(r.sent>1)b.sent=r.sent;return b;}
+function spoken(r){var v=r.value;return typeof v==="string"?{t:v,w:""}:{t:v.say,w:v.why||"",sus:v.sus||null,near:v.near||""};}
+function mind(x){var m=null;if(x.w)(m=m||{}).w=x.w;if(x.sus)(m=m||{}).sus=x.sus;if(x.near)(m=m||{}).near=x.near;return m;}
+function nearOf(j){return String((j&&j.near)||"").replace(/[\r\n]+/g," ").trim().slice(0,12);}
+function suspicion(j,i){var o=j&&j.sus,out={},n=0;if(!o||typeof o!=="object")return null;others(i).forEach(function(k){var v=o[k+1]!=null?o[k+1]:o[String(k+1)];if(typeof v==="string")v=parseFloat(v);if(typeof v==="number"&&isFinite(v)){out[k]=Math.max(0,Math.min(100,Math.round(v)));n++;}
+});return n?out:null;}
+function susAnswer(i){return'"sus": {'+others(i).map(function(k){return'"'+(k+1)+'": 0-100';}).join(", ")+"}";}
+function thought(j){return String((j&&j.think)||"").replace(/[\r\n]+/g," ").trim().slice(0,MAX_WHY);}
+function others(i){return alive().filter(function(j){return j!==i;});}
+function clean(s){return String(s||"").trim().replace(/^["'「“]+|["'」”]+$/g,"").trim();}
+function chatFor(){return S.mode==="demo"?OW_DEMO_CHAT:undefined;}
+function clueLen(t){if(LANG==="en"){var w=t.split(/\s+/).filter(Boolean).length;return w<CLUE.min?"short":w>CLUE.max||t.length>CLUE.chars?"long":null;}
+var c=t.replace(/[\s,.!?;:，。！？；：、"'「」“”…—-]/g,"").length;return c<CLUE.min?"short":t.length>CLUE.chars?"long":null;}
+function namesIn(t,i){var low=String(t).toLowerCase();return S.seats.filter(function(s,j){if(j===i||!s.name)return false;var n=s.name.toLowerCase();if(LANG==="en")return new RegExp("(^|[^a-z])"+n.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"($|[^a-z])").test(low);return low.indexOf(n)>=0;}).map(function(s){return s.name;});}
+var REF_RULES=["word","sound","split","translate","judge"],judging=false;function refSystem(){return"You are the referee of a word game called Odd Word (who is the spy). Players get a secret word and describe it "+
+"without saying it. You read ONE line from ONE player and say whether it breaks one of these rules:\n"+
+"- word: it says the player's word, part of it, or an obvious form of it.\n"+
+"- sound: it uses a sound-alike of the word, a homophone, or its pinyin.\n"+
+"- split: it says how the word is written: its characters, their parts or strokes, its letters, its initials, or "+
+"how many characters or letters it has.\n"+
+"- translate: it gives the word in another language.\n"+
+"- judge: in the clue part only, it talks about another player or another clue instead of describing the word. In the "+
+"discussion, a jab or last words, talking about other players is allowed.\n"+
+"Judge only these rules. A clue that is weak, vague, too revealing or plain wrong is still ok: that is the player's "+
+"own risk, not a rule. When you are not sure, it is ok.\n"+
+"ANSWER WITH ONE JSON OBJECT, NOTHING ELSE: {\"rule\": \"ok\" | \"word\" | \"sound\" | \"split\" | \"translate\" | \"judge\"}";}
+function referee(kind,t){var h=human(),part={d:"the clue part",t:"the discussion",v:"a jab with a vote",l:"last words"}[kind];var words=kind==="l"?"THE TWO WORDS (the player has seen both now; neither may be said): "+S.pair[0]+", "+S.pair[1]
+:"THE PLAYER'S WORD: "+wordOf(h);var user="GAME LANGUAGE: "+(LANG==="en"?"English":"Chinese")+"\nPART: "+part+"\n"+words+
+"\nPLAYERS AT THE TABLE: "+S.seats.map(function(s){return LoAgents.quote(s.name,12);}).join(", ")+
+"\nTHE LINE: "+LoAgents.quote(t,200);var o={chat:chatFor(),game:S.game,line:S.refLine||undefined,who:"ref."+kind+S.round,max:60,quick:true,timeout:20000,retries:0,messages:[{role:"system",content:refSystem()},{role:"user",content:user}],validate:function(j){var r=j&&String(j.rule||"").toLowerCase();return r==="ok"||REF_RULES.indexOf(r)>=0?{value:r}:{error:"rule must be one of ok, "+REF_RULES.join(", ")+"."};},fallback:function(){return"ok";}};var t0=Date.now();return LoAgents.ask(o).then(function(r){trace(o,r,Date.now()-t0,1);return r.value;},function(){return"ok";});}
+function judged(kind,t,go){if(judging)return;if(!t||S.mode!=="play"||!PAD.ai){go();return;}
+judging=true;$("hint").textContent=T.refWait;var game=S.game;referee(kind,t).then(function(rule){judging=false;if(!running||!S||S.game!==game)return;if(rule&&rule!=="ok"&&T.ref[rule]){$("hint").textContent=T.ref[rule];PAD.sfx("err");return;}
+go();});}
+function said(t){var key=function(x){return String(x).replace(/[\s,.!?;:，。！？；：、"'「」“”]/g,"").toLowerCase();},k=key(t);return S.log.some(function(e){return e.k==="desc"&&key(e.t)===k;});}
+var TRACE_MAX=200;function agentAsk(i,o,tn){var t0=Date.now(),sent=1,own=o.onRetry;o.messages=tn.messages;o.onRetry=function(t){sent=t.n;if(own)own(t);};var p=LoAgents.ask(o);var q=p.then(function(r){tn.keep(r);trace(o,r,Date.now()-t0,sent);return r;});q.stop=p.stop;return q;}
+function trace(o,r,ms,sent){if(!S.trace)S.trace=[];if(S.trace.length>=TRACE_MAX)return;var u=r.usage||{},e={who:o.who,line:o.line||"",via:r.via,tries:r.tries,ms:ms,"in":u["in"]||0,out:u.out||0,cached:u.cached||0,text:String(r.text||"").slice(0,200)};if(r.why)e.why=r.why;if(sent>1)e.sent=sent;S.trace.push(e);}
+function askClue(i){var tn=turn(i,"Your clue for round "+S.round+": one sentence, "+(LANG==="en"?"3 to 15 words":"5 to 25 characters")+
+", something nobody has said yet. First write in \"near\" your best guess of the word next to yours (the one the "+
+"other side holds), then give a clue that is true of BOTH your word and that guess. If it is only true of yours, it "+
+"gives you away: pick another.",'{"think": "...", "near": "...", '+susAnswer(i)+', "say": "..."}');return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+".d"+S.round,max:300,onText:function(piece,all){var m=/"say"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all);if(m)liveLine(i,m[1]);},onRetry:function(t){retrying(i,t);},validate:function(j){var t=clean(j&&j.say);var len=clueLen(t);var bad=LoAgents.checkLine(t,{max:MAX_CLUE,banned:banOf(i)})||(len==="short"?"the clue is too short: "+(LANG==="en"?"at least 3 words":"at least 5 characters"):null)||(len==="long"?"the clue is too long: "+(LANG==="en"?"at most 15 words":"at most 25 characters"):null)||(said(t)?"that clue was already said; give a new one":null)||(namesIn(t,i).length?"the clue part is only for describing your word: no names and no judging other players "+
+"here, keep that for the discussion":null);return bad?{error:bad+"."}:{value:{say:t,why:thought(j),sus:suspicion(j,i),near:nearOf(j)}};},fallback:function(){return T.botClues[rnd(T.botClues.length)];}
+},tn);}
+function askVote(i){var can=S.pk?S.pk.filter(function(j){return j!==i;}):others(i);var tn=turn(i,(S.pk?"A runoff: seats "+S.pk.map(function(j){return j+1;}).join(" and ")+" tied. ":"")+
+"Vote for the seat you think holds the odd word. You may vote for seats "+can.map(function(j){return j+1;}).join(", ")+
+". Add one short jab at that player, at most "+MAX_JAB+" characters.",'{"think": "...", '+susAnswer(i)+', "vote": <seat number>, "jab": "..."}');return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+".v"+S.round,max:250,onRetry:function(t){retrying(i,t);},validate:function(j){var v=j&&+j.vote-1;if(can.indexOf(v)<0)return{error:"vote must be one of seats "+can.map(function(k){return k+1;}).join(", ")+"."};var t=clean(j.jab),bad=t?LoAgents.checkLine(t,{max:MAX_JAB,banned:banOf(i)}):null;return bad?{error:bad+"."}:{value:{vote:v,jab:t,why:thought(j),sus:suspicion(j,i)}};},fallback:function(){return{vote:botVote(i,can),jab:""};}
+},tn);}
+function askTalk(i){var def=S.phase==="pktalk";var tn=turn(i,def
+?"You are tied with "+S.pk.filter(function(j){return j!==i;}).map(function(j){return S.seats[j].name;}).join(" and ")+
+". Say one line to the table for yourself, at most "+MAX_TALK+" characters."
+:"The discussion: say your one view on this round's clues, at most "+MAX_TALK+" characters. Call people by name.",'{"think": "...", '+susAnswer(i)+', "say": "..."}');return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+(def?".p":".t")+S.round,max:300,onText:function(piece,all){var m=/"say"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all);if(m)liveLine(i,m[1]);},onRetry:function(t){retrying(i,t);},validate:function(j){var t=clean(j&&j.say),bad=LoAgents.checkLine(t,{max:MAX_TALK,banned:banOf(i)});return bad?{error:bad+"."}:{value:{say:t,why:thought(j),sus:suspicion(j,i)}};},fallback:function(){return def?T.botDef:T.botTalk[rnd(T.botTalk.length)];}
+},tn);}
+function askReflect(i){var tn=turn(i,"Before the discussion, take a moment to think this round over. Nobody hears this. Go through every "+
+"clue so far: which side are you on, who looks odd, what is the word next to yours? Write your read in \"think\" "+
+"(at most "+MAX_NOTE+" characters).",'{"think": "...", "near": "...", '+susAnswer(i)+'}');return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+".m"+S.round,max:1500,quick:false,onRetry:function(t){retrying(i,t);},validate:function(j){var t=String((j&&j.think)||"").replace(/[\r\n]+/g," ").trim();if(!t)return{error:"write your read in think."};return{value:{why:t.slice(0,MAX_NOTE),sus:suspicion(j,i),near:nearOf(j)}};},fallback:function(){return null;}
+},tn);}
+function askLast(i){var tn=turn(i,"You were just voted out, and you had the common word. Say one last line to the table, at most "+
+MAX_LAST+" characters, without saying your word.",'{"think": "...", "say": "..."}');return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+".l"+S.round,max:200,onRetry:function(t){retrying(i,t);},validate:function(j){var t=clean(j&&j.say),bad=LoAgents.checkLine(t,{max:MAX_LAST,banned:banOf(i)});return bad?{error:bad+"."}:{value:{say:t,why:thought(j)}};},fallback:function(){return T.botLast;}
+},tn);}
+function botVote(i,can){var score={};S.log.forEach(function(e){if(e.k==="vote"&&can.indexOf(e.v)>=0)score[e.v]=(score[e.v]||0)+1;});var best=can.slice().sort(function(a,b){return(score[b]||0)-(score[a]||0);});return(score[best[0]]||0)>0&&Math.random()<0.7?best[0]:can[rnd(can.length)];}
+function step(){if(!running)return;store();drawSeats();if(S.phase==="desc")return clueStep();if(S.phase==="reflect")return reflectStep();if(S.phase==="talk"||S.phase==="pktalk")return talkStep();if(S.phase==="vote")return voteStep();if(S.phase==="last")return lastStep();if(S.phase==="over")return endGame();}
+function paceMs(){return S.mode==="play"?500:900;}
+function stopped(e){if(!running)return;live=null;if(e&&e.code==="stopped"){showAction("paused");return;}
+throw e;}
+function clueStep(){var ord=order();if(S.turn>=ord.length){S.phase=S.deep?"reflect":"talk";S.turn=0;step();return;}
+var i=ord[S.turn];if(S.turn===0)say("sys",-1,fmt(T.round,{n:S.round}));if(S.seats[i].human){showAction("clue");return;}
+showAction("think",i);live=askClue(i);live.then(function(r){live=null;if(!running)return;var x=spoken(r);spend(i,r);say("desc",i,x.t,r.via==="ai"?mind(x):botOf(r));S.turn++;return wait(paceMs()).then(step);},stopped);}
+function reflectStep(){var who=alive().filter(function(i){return!S.seats[i].human;});showAction("reflect");var asks=who.map(askReflect),all=Promise.all(asks);who.forEach(function(i,k){think(i,true);asks[k].then(function(){think(i,false);},function(){});});live={stop:function(){asks.forEach(function(a){a.stop();});}};all.then(function(rs){live=null;if(!running)return;rs.forEach(function(r,k){spend(who[k],r);if(r.via==="ai"&&r.value)say("note",who[k],"",mind({w:r.value.why,sus:r.value.sus,near:r.value.near}));});S.phase="talk";S.turn=0;return wait(paceMs()).then(step);},stopped);}
+function talkStep(){var def=S.phase==="pktalk",ord=def?order().filter(function(j){return S.pk.indexOf(j)>=0;}):order();if(S.turn>=ord.length){S.phase="vote";S.votes={};step();return;}
+var i=ord[S.turn];if(S.turn===0&&!def)say("sys",-1,T.talkTime);if(S.seats[i].human){showAction(def?"def":"talk");return;}
+showAction("think",i);live=askTalk(i);live.then(function(r){live=null;if(!running)return;var x=spoken(r);spend(i,r);say(def?"def":"talk",i,x.t,r.via==="ai"?mind(x):botOf(r));S.turn++;return wait(paceMs()).then(step);},stopped);}
+function humanTalk(text,skip){var def=S.phase==="pktalk",t=clean(text);if(!skip||def){var bad=!t?T.empty:t.length>MAX_TALK?fmt(T.tooLongN,{n:MAX_TALK}):LoAgents.checkLine(t,{max:MAX_TALK,banned:banOf(human())})?T.mustNot:null;if(bad){$("hint").textContent=bad;PAD.sfx("err");return;}
+judged("t",t,function(){say(def?"def":"talk",human(),t);S.turn++;PAD.sfx("tap");step();});return;}
+S.turn++;PAD.sfx("tap");step();}
+function humanClue(text){var t=clean(text),len=t?clueLen(t):null;var bad=!t?T.empty:len==="long"?T.tooLong:len==="short"?T.tooShort
+:LoAgents.checkLine(t,{max:MAX_CLUE,banned:banOf(human())})?T.mustNot
+:namesIn(t,human()).length?T.ref.judge:null;if(bad){$("hint").textContent=bad;PAD.sfx("err");return;}
+judged("d",t,function(){say("desc",human(),t);S.turn++;PAD.sfx("tap");step();});}
+function votersNow(){return alive();}
+function voteStep(){var voters=votersNow().filter(function(i){return!S.seats[i].human&&S.votes[i]==null;});var h=human(),needHuman=h>=0&&votersNow().indexOf(h)>=0&&S.votes[h]==null;showAction(needHuman?"vote":"voting");var asks=voters.map(askVote),all=Promise.all(asks);voters.forEach(function(i,k){think(i,true);asks[k].then(function(){think(i,false);},function(){});});live={stop:function(){asks.forEach(function(a){a.stop();});}};all.then(function(rs){live=null;if(!running)return;rs.forEach(function(r,k){spend(voters[k],r);S.votes[voters[k]]={v:r.value.vote,t:r.value.jab,bot:r.via!=="ai",w:r.value.why||"",sus:r.via==="ai"?r.value.sus||null:null,why:r.via!=="ai"?r.why||"":"",sent:r.via!=="ai"?r.sent||0:0};});store();maybeTally();},stopped);}
+function humanVote(j){var h=human();if(S.votes[h]!=null||j===h||!S.seats[j].alive)return;pick=j;PAD.sfx("tap");drawSeats();showAction("voteSay",j);}
+function castVote(text){var h=human(),t=clean(text);if(pick<0||S.votes[h]!=null)return;var bad=!t?null:t.length>MAX_JAB?fmt(T.tooLongN,{n:MAX_JAB}):LoAgents.checkLine(t,{max:MAX_JAB,banned:banOf(h)})?T.mustNot:null;if(bad){$("hint").textContent=bad;PAD.sfx("err");return;}
+var to=pick;judged("v",t,function(){if(S.votes[h]!=null)return;S.votes[h]={v:to,t:t};pick=-1;PAD.sfx("ok");store();drawSeats();showAction(votersNow().every(function(i){return S.votes[i]!=null;})?"":"voting");maybeTally();});}
+function lastStep(){var top=S.lastSeat;function done(text,extra){delete S.lastSeat;if(text)say("last",top,text,extra);return next();}
+if(S.seats[top].human){showAction("last");lastDone=done;return;}
+showAction("think",top);live=askLast(top);live.then(function(r){live=null;if(!running)return;var x=spoken(r);spend(top,r);return done(x.t,r.via==="ai"?mind(x):botOf(r));},stopped);}
+var lastDone=null;function humanLast(text,skip){var t=clean(text);if(!lastDone)return;if(!skip){var bad=!t?T.empty:t.length>MAX_LAST?fmt(T.tooLongN,{n:MAX_LAST}):LoAgents.checkLine(t,{max:MAX_LAST,banned:banOf(human())})?T.mustNot:LoAgents.checkLine(t,{max:MAX_LAST,banned:banBoth()})?T.mustNotBoth:null;if(bad){$("hint").textContent=bad;PAD.sfx("err");return;}
+}
+judged("l",skip?"":t,function(){if(!lastDone)return;var f=lastDone;lastDone=null;PAD.sfx("tap");f(skip?"":t,null);});}
+function youOut(){var h=human();return h>=0&&!S.seats[h].alive;}
+function maybeTally(){var voters=votersNow();if(!voters.every(function(i){return S.votes[i]!=null;}))return;var tally={},top=-1,n=0,tie=false,runoff=!!S.pk;voters.forEach(function(i){var v=S.votes[i];tally[v.v]=(tally[v.v]||0)+1;var ex={v:v.v,bot:v.bot?1:0};if(runoff)ex.pk=1;if(v.w)ex.w=v.w;if(v.sus)ex.sus=v.sus;if(v.bot&&v.why)ex.why=v.why;if(v.bot&&v.sent>1)ex.sent=v.sent;say("vote",i,v.t,ex);});Object.keys(tally).forEach(function(k){if(tally[k]>n){n=tally[k];top=+k;tie=false;}else if(tally[k]===n)tie=true;});S.votes={};if(tie&&!runoff){S.pk=Object.keys(tally).filter(function(k){return tally[k]===n;}).map(Number).sort(function(a,b){return a-b;});say("pk",-1,fmt(T.pk,{names:S.pk.map(shown).join(T.and)}),{c:S.pk.slice()});S.phase="pktalk";S.turn=0;return wait(paceMs()).then(step);}
+delete S.pk;if(tie){say("tie",-1,T.tie);return next();}
+S.seats[top].alive=false;S.seats[top].outAt=S.round;if(S.seats[top].human&&!(isOdd(top)&&!oddAlive()))say("sys",-1,T.youOut);if(isOdd(top)){var left=oddAlive();say("odd",top,left?fmt(T.outSpyLeft,{name:shown(top),k:left}):fmt(T.outSpy,{name:shown(top)}));if(!left){S.winner="civ";S.phase="over";return wait(paceMs()).then(step);}
+return next();}
+say("out",top,fmt(T.outCiv,{name:shown(top)}));S.phase="last";S.lastSeat=top;return wait(paceMs()).then(step);}
+function next(){if(oddWins()){S.winner="spy";S.phase="over";}
+else if(S.round>=MAX_ROUNDS){S.winner="spy";S.phase="over";say("sys",-1,fmt(T.roundsUp,{n:MAX_ROUNDS}));}
+else{S.round++;S.phase="desc";S.turn=0;}
+return wait(paceMs()).then(step);}
+function endGame(){running=false;if(OW_BENCH.record(bench,S)){try{PAD.save("bench",bench);}catch(e){}}
+store();var spy=S.odd.map(shown).join(T.and);var h=human();$("result").textContent=(S.winner==="civ"?fmt(T.civWin,{name:spy}):fmt(T.spyWin,{name:spy}))+
+(h>=0&&!S.seats[h].alive?fmt(T.youOutAt,{n:S.seats[h].outAt||S.round}):"");$("words").textContent=fmt(T.words,{c:S.pair[0],s:S.pair[1]});$("cost").textContent="";if(S.mode!=="demo"&&PAD.ai){PAD.ai.endGame(S.game);PAD.ai.usage(S.game).then(function(u){$("cost").textContent=fmt(T.cost,{calls:u.calls,tok:u["in"]+u.out});},function(){});}
+var mine=S.mode==="play"&&isOdd(human())?"spy":"civ";PAD.sfx(S.mode!=="play"||S.winner===mine?"win":"lose");drawSeats(true);drawLog();showAction("end");}
+var TONES=[[0x1f,0x2a,0x14],[0x4a,0x5a,0x32],[0x7d,0x8a,0x58],[0xa3,0xad,0x7e]];function avatar(seed,out){var c=document.createElement("canvas");c.width=c.height=16;var x=c.getContext("2d"),im=x.createImageData(16,16),g=OW_FACE(seed);for(var k=0;k<g.length;k++){var t=g[k];if(t<0)continue;if(out&&t<2)t=2;var o=k*4;im.data[o]=TONES[t][0];im.data[o+1]=TONES[t][1];im.data[o+2]=TONES[t][2];im.data[o+3]=255;}
+x.putImageData(im,0,0);c.className="face";return c;}
+var CROWN=["1001001","1101011","1111111","1111111"];function crown(){var c=document.createElement("canvas");c.width=7;c.height=4;c.className="crown";var x=c.getContext("2d"),im=x.createImageData(7,4);for(var y=0;y<4;y++)for(var k=0;k<7;k++)if(CROWN[y][k]==="1"){var o=(y*7+k)*4;im.data[o]=TONES[0][0];im.data[o+1]=TONES[0][1];im.data[o+2]=TONES[0][2];im.data[o+3]=255;}
+x.putImageData(im,0,0);return c;}
+function canPick(j){var h=human();return S.phase==="vote"&&running&&h>=0&&votersNow().indexOf(h)>=0&&S.votes[h]==null&&j!==h&&S.seats[j].alive&&(!S.pk||S.pk.indexOf(j)>=0);}
+function drawSeats(reveal){var box=$("seats");box.textContent="";var god=S.mode!=="play"||reveal||youOut(),hv=S.votes&&S.votes[human()];S.seats.forEach(function(s,i){var d=document.createElement("div");d.className="seat"+(s.alive?"":" out")+(s.human?" me":"");d.id="seat"+i;if(canPick(i)){d.className+=" pick";d.setAttribute("role","button");d.setAttribute("tabindex","0");d.addEventListener("click",function(){humanVote(i);});d.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();humanVote(i);}});}
+if(S.phase==="vote"&&((hv&&hv.v===i)||(!hv&&pick===i)))d.className+=" talk";d.appendChild(avatar(s.av,!s.alive));if(s.human)d.appendChild(crown());var n=document.createElement("b");n.textContent=(i+1)+" "+s.name;d.appendChild(n);if(god&&isOdd(i)){var m=document.createElement("small");m.className="mark";m.textContent=T.spyMark;d.appendChild(m);}
+if(thinkers[i]){d.className+=" think";d.appendChild(dots());}
+box.appendChild(d);});var h=human(),word=S.mode==="play"&&!reveal&&!youOut()?fmt(T.yourWord,{w:wordOf(h)}):fmt(T.godView,{c:S.pair[0],s:S.pair[1]});$("tag").textContent=(S.mode==="demo"?T.demoTag:fmt(T.roundOf,{n:S.round,m:MAX_ROUNDS}))+" · "+word;}
+function drawLog(){var box=$("log");box.textContent="";S.log.forEach(function(e){if(e.k!=="note"||showWhy())box.appendChild(logLine(e));});box.scrollTop=box.scrollHeight;}
+function span(t){var s=document.createElement("span");s.textContent=t;return s;}
+function small(cls,t){var s=document.createElement("small");s.className=cls;s.textContent=t;return s;}
+function logLine(e){if(e.k==="sys"||e.k==="tie"||e.k==="out"||e.k==="odd"||e.k==="pk"){var p=document.createElement("p");p.className="sys";p.textContent=e.t;return p;}
+var seat=S.seats[e.s],row=document.createElement("div");row.className="msg"+(seat.human?" me":"");row.appendChild(avatar(seat.av,!seat.alive));var b=document.createElement("div");b.className="bub";b.appendChild(small("hd",head(e.s,e.k)));if(e.k==="note"){b.className="bub note";b.appendChild(small("why",fmt(T.noteLine,{w:e.w||""})));if(e.near)b.appendChild(small("why",fmt(T.nearLine,{w:e.near})));if(e.sus)b.appendChild(small("why",susLine(e.sus)));row.appendChild(b);return row;}
+if(e.k==="vote"){b.appendChild(span(fmt(e.pk?T.voteForPk:T.voteFor,{name:shown(e.v)})));if(e.t)b.appendChild(span("「"+e.t+"」"));}else b.appendChild(span(e.t));if(e.bot)b.appendChild(small("bot"," ("+T.bot+(e.why?T.colon+(T.botWhy[e.why]||e.why):"")+
+(e.sent>1?fmt(T.sentN,{n:e.sent}):"")+")"));if(e.w&&showWhy())b.appendChild(small("why",fmt(T.thinks,{w:e.w})));if(e.near&&showWhy())b.appendChild(small("why",fmt(T.nearLine,{w:e.near})));if(e.sus&&showWhy())b.appendChild(small("why",susLine(e.sus)));row.appendChild(b);return row;}
+function head(i,last){var seat=S.seats[i],hd=[shown(i)];if(!seat.human)hd.push(OW_CARDS[seat.card].label[LANG]);if(!seat.human&&mixedLines()&&seat.lineName&&showWhy())hd.push(seat.lineName);if(last==="last")hd.push(T.lastTag);if(last==="talk")hd.push(T.talkTag);if(last==="def")hd.push(T.defTag);return hd.join(" · ");}
+function susLine(o){var ks=Object.keys(o).map(Number).filter(function(k){return S.seats[k];}).sort(function(a,b){return o[b]-o[a];});return fmt(T.susLine,{list:ks.map(function(k){return shown(k)+" "+o[k];}).join(" · ")});}
+function dots(){var d=document.createElement("span");d.className="dots";d.setAttribute("aria-hidden","true");for(var k=0;k<3;k++)d.appendChild(span("\u2022"));return d;}
+var thinkers={};function dropTyping(){var t=$("typing");if(t&&t.parentNode)t.parentNode.removeChild(t);}
+function typingRow(i){dropTyping();var seat=S.seats[i],box=$("log"),row=document.createElement("div");row.id="typing";row.className="msg"+(seat.human?" me":"");row.appendChild(avatar(seat.av,false));var b=document.createElement("div");b.className="bub";b.appendChild(small("hd",head(i,S.phase==="last"?"last":S.phase==="talk"?"talk":S.phase==="pktalk"?"def":"")));var t=span("");t.id="typingText";b.appendChild(t);b.appendChild(dots());row.appendChild(b);box.appendChild(row);box.scrollTop=box.scrollHeight;}
+function think(i,on){if(on)thinkers[i]=1;else delete thinkers[i];var d=$("seat"+i);if(!d)return;d.classList.toggle("think",!!on);var old=d.querySelector?d.querySelector(".dots"):null;if(on&&!old)d.appendChild(dots());if(!on&&old&&old.parentNode)old.parentNode.removeChild(old);}
+function thinkNone(){Object.keys(thinkers).forEach(function(k){think(+k,false);});}
+function retrying(i,t){if(!running)return;$("hint").textContent=fmt(T.retrying,{name:shown(i),why:T.botWhy[t.why]||t.why,n:t.n,of:t.of});var tx=$("typingText");if(tx)tx.textContent="";}
+function mixedLines(){var seen={};S.seats.forEach(function(s){if(s.line)seen[s.line]=1;});return Object.keys(seen).length>1;}
+function showWhy(){return S.mode!=="play"||S.phase==="over"||youOut();}
+function safeLive(i,text){var ban=banOf(i),low=text.toLowerCase(),cut=text.length,k,n,b;for(k=0;k<ban.length;k++){n=low.indexOf(ban[k].toLowerCase());if(n>=0&&n<cut)cut=n;}
+text=text.slice(0,cut);low=low.slice(0,cut);for(k=0;k<ban.length;k++){b=ban[k].toLowerCase();for(n=Math.min(b.length-1,low.length);n>0;n--)if(low.slice(low.length-n)===b.slice(0,n))break;if(n>0&&low.length-n<text.length){text=text.slice(0,low.length-n);low=low.slice(0,text.length);}
+}
+return text;}
+function liveLine(i,text){if(!$("typingText"))typingRow(i);$("typingText").textContent=safeLive(i,text.replace(/\\n/g," ").replace(/\\"/g,"\""))+" ";var box=$("log");box.scrollTop=box.scrollHeight;}
+function showAction(kind,seat){var a=$("act");a.textContent="";dropTyping();$("hint").textContent="";if(kind!=="vote"&&kind!=="voteSay"&&kind!=="voting"&&kind!=="reflect")thinkNone();$("table").classList.remove("typing");function btn(label,fn,primary,into){var b=document.createElement("button");b.type="button";b.textContent=label;if(primary)b.className="primary";b.addEventListener("click",fn);(into||a).appendChild(b);return b;}
+function typeRow(ph,go,fold){var r=document.createElement("div");r.className="row";var inp=document.createElement("input");inp.type="text";inp.maxLength=100;inp.placeholder=ph;inp.setAttribute("enterkeyhint","send");inp.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();go(inp.value);}});if(fold){inp.addEventListener("focus",function(){$("table").classList.add("typing");});inp.addEventListener("blur",function(){$("table").classList.remove("typing");});}
+r.appendChild(inp);a.appendChild(r);return{row:r,input:inp};}
+if(kind==="think"){$("hint").textContent=fmt(T.thinking,{name:shown(seat)});highlight(seat);think(seat,true);typingRow(seat);return;}
+highlight(-1);if(kind==="voting"){$("hint").textContent=T.voting;return;}
+if(kind==="reflect"){$("hint").textContent=T.reflecting;return;}
+if(kind==="clue"){$("hint").textContent=T.yourTurn;var c=typeRow(T.sayPh,humanClue,true);c.input.id="clue";btn(T.say,function(){humanClue(c.input.value);},true,c.row);return;}
+if(kind==="talk"||kind==="def"){var df=kind==="def";$("hint").textContent=df?T.yourDef:T.yourTalk;var tk=typeRow(T.talkPh,function(v){humanTalk(v,false);},true);btn(T.say,function(){humanTalk(tk.input.value,false);},true,tk.row);if(!df)btn(T.skipTalk,function(){humanTalk("",true);},false,tk.row);return;}
+if(kind==="vote"){$("hint").textContent=T.voteNow;return;}
+if(kind==="voteSay"||kind==="last"){var vs=kind==="voteSay";if(vs)highlight(seat);$("hint").textContent=vs?fmt(T.voteSay,{name:shown(seat)}):T.yourLast;var go=function(v){if(vs)castVote(v);else humanLast(v,false);};var l=typeRow(vs?T.jabPh:T.lastPh,go,!vs);btn(vs?fmt(T.voteFor,{name:shown(seat)}):T.say,function(){go(l.input.value);},true,l.row);if(!vs)btn(T.skipLast,function(){humanLast("",true);},false,l.row);return;}
+if(kind==="paused"){$("hint").textContent=T.paused;btn(T.cont,function(){running=true;step();},true);exportBtn();btn(T.menu,toMenu);return;}
+if(kind==="end"){btn(T.again,function(){begin(S.mode);},true);exportBtn();btn(T.menu,toMenu);}
+function exportBtn(){if(typeof PAD.exportFile==="function"&&S.mode!=="demo")btn(T.exportJson,exportGame);}
+}
+function exportGame(){var out={app:"odd-word",exported:new Date().toISOString(),game:S};PAD.exportFile({name:"odd-word-"+S.game+".json",type:"application/json",data:JSON.stringify(out,null,1)})
+.then(function(r){if(r==="saved")$("hint").textContent=T.exported;},function(){$("hint").textContent=T.exportFail;});}
+function highlight(i){for(var k=0;k<count();k++){var d=$("seat"+k);if(d)d.classList.toggle("talk",k===i);}
+}
+function screen(id){["menu","setup","table","stats"].forEach(function(s){$(s).hidden=s!==id;});}
+function start(mode){if(mode!=="demo"&&aiState!=="ready"){PAD.sfx("err");return;}
+if(mode==="demo"){begin("demo");return;}
+setMode=mode;(PAD.ai.lines?PAD.ai.lines():Promise.resolve([])).then(function(ls){lines=ls;showSetup();},function(){lines=[];showSetup();});}
+function aiSeats(){var n=sizes(setup).n;return setMode==="play"?n-1:n;}
+function select(opts,value,onChange){var w=document.createElement("label");w.className="pick";var sel=document.createElement("select");opts.forEach(function(o){var op=document.createElement("option");op.value=o[0];op.textContent=o[1];if(o[0]===value)op.selected=true;sel.appendChild(op);});sel.value=value;sel.addEventListener("change",function(){onChange(sel.value);});w.appendChild(sel);w.appendChild(span("▾"));return w;}
+function showSetup(){if(!setup)setup={v:1,ai:[]};for(var k=0;k<N_SEATS;k++)if(!setup.ai[k])setup.ai[k]={card:""};var cardOpts=[["",T.randomCard]].concat(OW_CARDS.map(function(c,i){return[String(i),c.label[LANG]];}));var box=$("setRows");box.textContent="";var size=sizes(setup),top=document.createElement("div");top.className="setrow";top.appendChild(select([["1",T.oneOdd],["2",T.twoOdd]],String(size.k),function(v){setup.k=+v;keepSetup();}));top.appendChild(select([["on",T.deepOn],["off",T.deepOff]],setup.deep===false?"off":"on",function(v){setup.deep=v==="on";keepSetup();}));box.appendChild(top);nameBox=null;if(setMode==="play"){var mine=document.createElement("div");mine.className="setrow";var mh=document.createElement("b");mh.textContent=T.myName;mine.appendChild(mh);var inp=nameBox=document.createElement("input");inp.type="text";inp.id="myName";inp.maxLength=10;inp.placeholder=T.myNamePh;inp.value=setup.me||"";inp.addEventListener("change",function(){setup.me=myName(inp.value);inp.value=setup.me;keepSetup();});mine.appendChild(inp);box.appendChild(mine);}
+for(k=0;k<aiSeats();k++)(function(k){var a=setup.ai[k],row=document.createElement("div");row.className="setrow";var h=document.createElement("b");h.textContent=fmt(T.aiN,{n:k+1});row.appendChild(h);row.appendChild(select(cardOpts,a.card===""?"":String(a.card),function(v){a.card=v===""?"":+v;keepSetup();}));box.appendChild(row);})(k);$("setTitle").textContent=setMode==="play"?T.setPlay:T.setWatch;$("setNote").textContent=T.setLevels;screen("setup");}
+var nameBox=null;function keepSetup(){try{PAD.save("setup",setup);}catch(e){}}
+function randomCards(){setup.ai.forEach(function(a){a.card="";});keepSetup();showSetup();PAD.sfx("tap");}
+function begin(mode){if(mode!=="demo"&&aiState!=="ready"){PAD.sfx("err");return;}
+if(mode==="play"&&nameBox&&setup){setup.me=myName(nameBox.value);keepSetup();}
+S=newGame(mode,mode==="demo"?OW_DEMO_STATE[LANG]:null,setup);pick=-1;lastDone=null;if(mode==="demo")S.game="demo";$("result").textContent="";$("words").textContent="";$("cost").textContent="";running=true;screen("table");drawLog();PAD.sfx("ok");step();}
+function resume(){if(!saved)return;S=saved;saved=null;pick=-1;lastDone=null;if(S.mode!=="demo"&&aiState!=="ready"){S=null;PAD.sfx("err");refresh();return;}
+running=true;screen("table");drawLog();step();}
+function toMenu(){running=false;if(live&&live.stop)live.stop();live=null;if(S&&S.phase!=="over"){saved=S;store();}else{PAD.remove("game");saved=null;}
+screen("menu");refresh();}
+function showStats(){var box=$("benchList");box.textContent="";var rows=OW_BENCH.rows(bench);$("benchNote").textContent=fmt(T.benchNote,{n:OW_BENCH.ENOUGH});if(!rows.length){var e=document.createElement("p");e.className="line";e.textContent=T.benchNone;box.appendChild(e);}
+rows.forEach(function(r){var d=document.createElement("div");d.className="bench";var h=document.createElement("b");h.textContent=r.name+" · "+r.model;d.appendChild(h);var p=function(t){var x=document.createElement("p");x.className="line";x.textContent=t;d.appendChild(x);};p(fmt(T.benchGames,{n:r.games})+(r.enough?"":" "+T.benchFew));p(fmt(T.benchRoles,{sn:r.spy.n,sw:r.spy.won,cn:r.civ.n,cw:r.civ.won}));p(fmt(T.benchHit,{hit:r.hit==null?"-":r.hit+"%",bot:r.bot==null?"-":r.bot+"%",tok:r.tok}));box.appendChild(d);});$("benchClear").hidden=!rows.length;screen("stats");}
+function drawLevels(){var box=$("levels");box.textContent="";if(aiState!=="ready"||lines.length<2){box.hidden=true;return;}
+box.hidden=false;if(!setup)setup={v:1,ai:[]};var lv=setup.lv=setup.lv||{civ:"",odd:""};["civ","odd"].forEach(function(k){if(lv[k]&&!lineById(lv[k]))lv[k]="";});var def=lines.filter(function(l){return l.def;})[0]||lines[0];var opts=[["",fmt(T.defLine,{name:def.name+" · "+def.model})]].concat(lines.map(function(l){return[l.id,l.name+" · "+l.model];}));[["civ",T.lvCiv],["odd",T.lvOdd]].forEach(function(x){var row=document.createElement("div");row.className="setrow";var h=document.createElement("b");h.textContent=x[1];row.appendChild(h);row.appendChild(select(opts,lv[x[0]],function(v){lv[x[0]]=v;keepSetup();}));box.appendChild(row);});var n=document.createElement("p");n.className="line";n.textContent=T.lvNote;box.appendChild(n);}
+function refresh(){LoAgents.status().then(function(s){aiState=s.state;if(s.state==="ready"&&PAD.ai&&PAD.ai.lines)PAD.ai.lines().then(function(ls){lines=ls||[];drawLevels();},function(){lines=[];drawLevels();});else drawLevels();$("state").textContent=s.state==="ready"?fmt(T.ready,{left:s.left.day}):T[s.state]||T.nokey;$("play").disabled=$("watch").disabled=s.state!=="ready";$("demo").className=s.state==="ready"?"":"primary";$("resume").hidden=!(saved&&saved.phase!=="over");});}
+$("title").textContent=T.title;$("sub").textContent=T.sub;$("note").textContent=T.aiNote;$("play").textContent=T.play;$("watch").textContent=T.watch;$("demo").textContent=T.demo;$("resume").textContent=T.resume;$("go").textContent=T.go;$("setBack").textContent=T.back;$("randCards").textContent=T.randCards;$("benchBtn").textContent=T.bench;$("benchTitle").textContent=T.bench;$("benchBack").textContent=T.back;$("benchClear").textContent=T.benchClear;$("rulesH").textContent=T.rules;$("rulesP").textContent=T.rulesText;$("stop").textContent=T.stop;$("play").addEventListener("click",function(){start("play");});$("watch").addEventListener("click",function(){start("watch");});$("demo").addEventListener("click",function(){start("demo");});$("resume").addEventListener("click",resume);$("go").addEventListener("click",function(){begin(setMode);});$("setBack").addEventListener("click",function(){screen("menu");refresh();});$("randCards").addEventListener("click",randomCards);$("benchBtn").addEventListener("click",showStats);$("benchBack").addEventListener("click",function(){screen("menu");});$("benchClear").addEventListener("click",function(){if($("benchClear").getAttribute("data-sure")!=="1"){$("benchClear").setAttribute("data-sure","1");$("benchClear").textContent=T.benchSure;return;}
+bench=OW_BENCH.empty();PAD.remove("bench");$("benchClear").setAttribute("data-sure","0");$("benchClear").textContent=T.benchClear;showStats();});$("stop").addEventListener("click",toMenu);PAD.on("back",function(){if(!$("table").hidden)toMenu();else if(!$("setup").hidden||!$("stats").hidden){screen("menu");refresh();}
+else PAD.exit();});PAD.load("setup").then(function(x){if(x&&x.v===1&&Array.isArray(x.ai))setup=x;},function(){});PAD.load("bench").then(function(x){bench=OW_BENCH.load(x);},function(){});PAD.load("game").then(function(g){if(g&&g.v===1&&g.phase!=="over"&&g.lang===LANG&&Array.isArray(g.seats)&&g.seats.length===N_SEATS)saved=upgrade(g);refresh();},function(){refresh();});screen("menu");})();
+</script>
+</body>
+</html>

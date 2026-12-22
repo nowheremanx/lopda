@@ -397,7 +397,8 @@ document.addEventListener("keydown",function(e){
   e.preventDefault();
 });
 /* ---------- the lines' pages: the list, a provider, one line, one use (the model list has its page above) ---------- */
-var AI_PAGE_IDS={main:"set-ai-main", add:"set-ai-add", line:"set-ai-line", use:"set-ai-use", model:"set-ai-model-page"};
+var AI_PAGE_IDS={main:"set-ai-main", add:"set-ai-add", line:"set-ai-line", use:"set-ai-use", model:"set-ai-model-page",
+  usage:"set-ai-usage", app:"set-ai-app"};
 /* exactly one sub-page of v-set-ai is visible at a time */
 function aiPage(name){
   if(name!=="line") AIDELARMED=false;
@@ -431,6 +432,7 @@ function aiBackToMain(){
 }
 function aiBack(){
   if(AIPAGE==="model"){ closeModelList(); return; }
+  if(AIPAGE==="app"){ AIAPP=""; aiPage("usage"); renderAi(); sfx("tap"); return; }
   if(AIPAGE!=="main"){ aiBackToMain(); return; }
   sfx("tap"); openSettings();
 }
@@ -517,6 +519,7 @@ function renderAiMain(){
       ulu.appendChild(li); focus.push(li);
     });
   } else $("set-ai-use-links").textContent="";
+  focus.push($("set-ai-usage-open"));
   return focus;
 }
 
@@ -627,10 +630,131 @@ function chooseUseLine(id){
   aiPage("main"); aiChanged(); sfx("ok");
 }
 
+/* ---------- the usage page and one store app's budgets (decisions.md section 118) ---------- */
+var AIAPP="", AIAPPMSG="";
+/* a token count the way the page says it: 万 in Chinese, k and M in English */
+function fmtTok(n){
+  n=Math.max(0,Math.round(n||0));
+  if(aiLang()==="zh") return n<10000 ? String(n) : (Math.round(n/1000)/10)+" 万";
+  return n<1000 ? String(n) : n<1e6 ? (Math.round(n/100)/10)+"k" : (Math.round(n/1e5)/10)+"M";
+}
+function whoName(who){
+  if(who.indexOf("app:")===0){
+    var id=who.slice(4), a=null, i;
+    for(i=0;i<S.apps.length;i++) if(S.apps[i].id===id) a=S.apps[i];
+    return a ? LP.appName(a) : id;
+  }
+  if(who==="test") return tr("ai.usage.test");
+  return AL.USES.indexOf(who)>=0 ? tr("ai.use."+who) : tr("ai.usage.other");
+}
+/* the store apps the page lists: every installed app that asks for "ai", and any app that spent this month */
+function aiAppIds(){
+  var ids=[];
+  S.apps.forEach(function(a){ if(a.permissions && a.permissions.indexOf("ai")>=0 && ids.indexOf(a.id)<0) ids.push(a.id); });
+  AG.rows(MET.led,Date.now()).forEach(function(r){ if(r.who.indexOf("app:")===0 && ids.indexOf(r.who.slice(4))<0) ids.push(r.who.slice(4)); });
+  return ids;
+}
+function aiUsageRowText(){
+  if(MET.failed) return tr("ai.usage.readfail")+" ›";
+  var t=0;
+  AG.rows(MET.led,Date.now()).forEach(function(r){ t+=r.month["in"]+r.month.out; });
+  return tr("ai.usage.month",{n:fmtTok(t)})+" ›";
+}
+function plainRow(main,second,go){
+  var li=document.createElement("li");
+  if(go){ li.setAttribute("role","button"); li.setAttribute("tabindex","0"); li.onclick=go; }
+  var top=document.createElement("div"); top.className="set-ai-top";
+  var name=document.createElement("span"); name.className="set-ai-name"; name.textContent=main;
+  top.appendChild(name); li.appendChild(top);
+  if(second){ var st=document.createElement("small"); st.className="set-ai-status"; st.textContent=second; li.appendChild(st); }
+  return li;
+}
+function renderAiUsage(){
+  var now=Date.now(), rows=AG.rows(MET.led,now), focus=[], total=0;
+  rows.forEach(function(r){ total+=r.month["in"]+r.month.out; });
+  $("set-ai-usage-sum").textContent=MET.failed ? tr("ai.usage.readfail") : !MET.loaded ? "" :
+    rows.length ? tr("ai.usage.sum",{n:fmtTok(total), m:AG.monthKey(now)}) : tr("ai.usage.none");
+  var ul=$("set-ai-usage-list"); ul.textContent="";
+  rows.forEach(function(r){
+    var month=r.month["in"]+r.month.out, today=r.today["in"]+r.today.out;
+    ul.appendChild(plainRow(whoName(r.who), tr(r.month.est ? "ai.usage.line.est" : "ai.usage.line",
+      {month:fmtTok(month), today:fmtTok(today), calls:r.month.calls})));
+  });
+  var ua=$("set-ai-usage-apps"); ua.textContent="";
+  var ids=aiAppIds();
+  if(!ids.length) ua.appendChild(plainRow(tr("ai.usage.noapps"),"",null));
+  ids.forEach(function(id){
+    var L=AG.limitsFor(MET.budget,id), l=AG.left(MET.led,MET.budget,id,"",null,now);
+    var second=L.off ? tr("ai.app.isoff") : tr("ai.app.left",{day:fmtTok(l.day), month:fmtTok(l.month)});
+    var li=plainRow(whoName("app:"+id),second,function(){ openAiApp(id); });
+    ua.appendChild(li); focus.push(li);
+  });
+  var all=$("set-ai-budget-all");
+  if(document.activeElement!==all) all.value=MET.budget.all!=null ? String(Math.round(MET.budget.all/10000)) : "";
+  all.placeholder=String(AG.DEFAULTS.all/10000);
+  focus.push(all, $("set-ai-budget-all-save"));
+  return focus;
+}
+function openAiApp(id){ AIAPP=id; AIAPPMSG=""; aiPage("app"); renderAi(); sfx("tap"); }
+var APP_FIELDS=[["game","set-ai-app-game"],["day","set-ai-app-day"],["month","set-ai-app-month"]];
+function renderAiApp(){
+  var id=AIAPP;
+  if(!id) return [];
+  var L=AG.limitsFor(MET.budget,id), mine=MET.budget.apps[id] || {}, now=Date.now();
+  var today=AG.spentBy(MET.led,"app:"+id,AG.dayKey(now)), month=AG.spentBy(MET.led,"app:"+id,AG.monthKey(now));
+  $("set-ai-app-title").textContent=whoName("app:"+id);
+  $("set-ai-app-on").setAttribute("aria-checked",L.off ? "false" : "true");
+  $("set-ai-app-on-value").textContent=tr(L.off ? "ai.app.offv" : "ai.app.onv");
+  $("set-ai-app-used").textContent=tr("ai.app.used",{today:fmtTok(today), month:fmtTok(month)});
+  APP_FIELDS.forEach(function(f){
+    var el=$(f[1]);
+    if(document.activeElement!==el) el.value=mine[f[0]]!=null ? String(Math.round(mine[f[0]]/10000)) : "";
+    el.placeholder=String(AG.DEFAULTS[f[0]]/10000);
+  });
+  $("set-ai-app-state").textContent=AIAPPMSG;
+  return [$("set-ai-app-on"),$("set-ai-app-game"),$("set-ai-app-day"),$("set-ai-app-month"),$("set-ai-app-save"),$("set-ai-app-reset")];
+}
+/* a field in 万 tokens: empty is the default (null); anything else a whole number, or false when it is not one */
+function wanField(el){
+  var v=el.value.trim();
+  if(!v) return null;
+  if(!/^\d{1,6}$/.test(v)) return false;
+  return +v*10000;
+}
+$("set-ai-usage-open").onclick=function(){ aiPage("usage"); if(MET.failed) readMeter(); renderAi(); sfx("tap"); };
+$("set-ai-usage-back").onclick=aiBackToMain;
+$("set-ai-app-back").onclick=function(){ AIAPP=""; aiPage("usage"); renderAi(); sfx("tap"); };
+$("set-ai-budget-all-save").onclick=function(){
+  var v=wanField($("set-ai-budget-all"));
+  if(v===false || !MET.loaded){ sfx("err"); return; }
+  MET.budget.all=v; saveBudget(); $("set-ai-budget-all").blur(); renderAi(); sfx("ok");
+};
+$("set-ai-app-on").onclick=function(){
+  if(!MET.loaded || !AIAPP){ sfx("err"); return; }
+  var a=MET.budget.apps[AIAPP] || (MET.budget.apps[AIAPP]={});
+  if(a.off){ delete a.off; } else { a.off=true; GATE.stopApp(AIAPP); }
+  saveBudget(); renderAi(); sfx("ok");
+};
+$("set-ai-app-save").onclick=function(){
+  if(!MET.loaded || !AIAPP){ sfx("err"); return; }
+  var a=MET.budget.apps[AIAPP] || {}, bad=false, vals={};
+  APP_FIELDS.forEach(function(f){ var v=wanField($(f[1])); if(v===false) bad=true; vals[f[0]]=v; });
+  if(bad){ AIAPPMSG=tr("ai.app.bad"); renderAi(); sfx("err"); return; }
+  APP_FIELDS.forEach(function(f){ if(vals[f[0]]==null) delete a[f[0]]; else a[f[0]]=vals[f[0]]; });
+  MET.budget.apps[AIAPP]=a; saveBudget();
+  AIAPPMSG=tr("ai.app.saved"); APP_FIELDS.forEach(function(f){ $(f[1]).blur(); }); renderAi(); sfx("ok");
+};
+$("set-ai-app-reset").onclick=function(){
+  if(!MET.loaded || !AIAPP){ sfx("err"); return; }
+  delete MET.budget.apps[AIAPP]; saveBudget();
+  AIAPPMSG=tr("ai.app.isreset"); renderAi(); sfx("ok");
+};
+
 /* redraws every sub-page from AI.st, so whichever one is open is current after any change; msg is the line page's status */
 function renderAi(msg){
   if(typeof msg==="string") AILINEMSG=msg;
-  var focus={main:renderAiMain(), add:renderAiAdd(), line:renderAiLine(), use:renderAiUse()};
+  var focus={main:renderAiMain(), add:renderAiAdd(), line:renderAiLine(), use:renderAiUse(), usage:renderAiUsage(), app:renderAiApp()};
+  $("set-ai-usage-value").textContent=aiUsageRowText();
   $("set-ai-open").textContent=aiRowText();
   if(AIPAGE!=="model") aiSetFocus(focus[AIPAGE] || []);
 }
@@ -708,14 +832,17 @@ function runAiTest(){
     if(AILINE===id){ AILINEMSG=parts.join("\n"); renderAi(); }
     sfx(ok ? "ok" : "err"); b.disabled=false;
   }
-  askLine(l,{messages:[{role:"user", content:"What is 1+1? Reply with the number only."}], max:2048, onModel:function(m){ used=m; }},l.model).then(function(t){
+  /* the line test is metered too, as "test": it can cost up to 2 x 2048 tokens on a model that thinks */
+  meterBuiltin("test",{messages:[{role:"user", content:"What is 1+1? Reply with the number only."}], max:2048, onModel:function(m){ used=m; }},
+    function(q){ return askLine(l,q,l.model); }).then(function(t){
     var textOk=AL.checkAnswer("math",t,2),
       textPart=textOk ? tr("ai.t.text.ok",{model:model()}) : tr("ai.t.text.bad",{text:t.trim().slice(0,40)});
     if(!prov || !prov.vision){ done([tr(textOk ? "ai.t.ok" : "ai.t.some"), textPart], textOk); return; }
     var pic=aiTestPicture();
-    askLine(l,{messages:[{role:"user", content:[{type:"image_url", image_url:{url:pic.url}},
+    var vmodel=AL.modelFor(AI.st,"score",l,PROV,SCORE_PAGES.DEFAULT_MODEL);
+    meterBuiltin("test",{messages:[{role:"user", content:[{type:"image_url", image_url:{url:pic.url}},
         {type:"text", text:"Which capital letter is in this picture? Reply with the letter only."}]}], max:2048,
-      onModel:function(m){ used=m; }}, AL.modelFor(AI.st,"score",l,PROV,SCORE_PAGES.DEFAULT_MODEL)).then(function(v){
+      onModel:function(m){ used=m; }}, function(q){ return askLine(l,q,vmodel); }).then(function(v){
       var visOk=AL.checkAnswer("letter",v,pic.letter);
       done([tr(textOk && visOk ? "ai.t.ok" : "ai.t.some"), textPart,
         visOk ? tr("ai.t.vis.ok",{letter:pic.letter, model:model()})
@@ -774,6 +901,84 @@ function askLine(l,o,model){
   });
   return p;
 }
+/* ---------- the AI meter and the store apps' gateway (runtime/aigate.js, SPEC.md 6.12, decisions.md section 118) ----------
+   Every call down a line is counted in one ledger, the built-in programs' calls too, so the usage page can say where the
+   tokens went. Store apps reach AI only through LP.ai.apps (PAD.ai in store.js): the gate checks the request, the app's
+   budgets and the rate, picks the "apps" line (or the player's line the app named, if it is still usable) and meters the
+   answer. Nothing an app sends can name a model, a key or an address. The ledger and the budgets are read before anything is written; calls metered before the read finish wait. */
+var AG=window.LopdaAiGate, AUP="data/users/local/ai-usage", ABP="data/users/local/ai-apps";
+var MET={led:AG.emptyLedger(), budget:AG.loadBudget(null), loaded:false, failed:false, timer:0, pending:[]};
+function readMeter(){
+  if(!S.db) return Promise.resolve();
+  return Promise.all([S.db.doc(AUP).get(), S.db.doc(ABP).get()]).then(function(r){
+    MET.led=AG.loadLedger(r[0].exists ? LP.own(r[0].data()) : null);
+    MET.budget=AG.loadBudget(r[1].exists ? LP.own(r[1].data()) : null);
+    MET.loaded=true; MET.failed=false;
+    if(MET.pending.length){
+      MET.pending.forEach(function(x){ AG.record(MET.led,x.who,x.use,x.at); });
+      MET.pending=[]; meterChanged();
+    }
+    renderAi();
+  },function(e){
+    if(window.console) console.error("Lo-PDA: the AI usage could not be read", e);
+    MET.failed=true; renderAi();
+  });
+}
+function saveMeter(){
+  clearTimeout(MET.timer); MET.timer=0;
+  if(MET.loaded && S.db) put(S.db.doc(AUP),AG.toDoc(MET.led));
+}
+/* one write a second at most while calls stream in; the page going away writes at once (pause below) */
+function meterChanged(){
+  if(!MET.timer) MET.timer=setTimeout(saveMeter,1000);
+  if(AIPAGE==="usage" || AIPAGE==="app") renderAi();
+}
+function saveBudget(){ if(MET.loaded && S.db) put(S.db.doc(ABP),AG.budgetDoc(MET.budget)); }
+function meterRecord(who,use){
+  if(!MET.loaded){ MET.pending.push({who:who, use:use, at:Date.now()}); return; }
+  AG.record(MET.led,who,use,Date.now()); meterChanged();
+}
+/* a built-in's call, metered under its use name: the provider's counts, or an estimate when it sent none */
+function meterBuiltin(use,o,go){
+  var usage=null, text="", q={}, k;
+  for(k in o) if(Object.prototype.hasOwnProperty.call(o,k)) q[k]=o[k];
+  q.onUsage=function(u){ usage=u; if(o.onUsage) o.onUsage(u); };
+  q.onText=function(piece,all){ text=all; if(o.onText) o.onText(piece,all); };
+  var p=go(q);
+  function done(got){
+    var u=usage ? {"in":usage["in"], out:usage.out, cached:usage.cached, est:false}
+      : (got || text) ? {"in":AG.estimate(AG.messagesText(o.messages)), out:AG.estimate(got || text), cached:0, est:true} : null;
+    if(u) meterRecord(use,u);
+  }
+  p.then(done,function(){ done(""); });
+  return p;
+}
+var GATE=AG.gate({
+  now:function(){ return Date.now(); },
+  ledger:function(){ return MET.led; },
+  budget:function(){ return MET.budget; },
+  changed:meterChanged,
+  ask:function(q){
+    /* an app may name one of the player's lines (PAD.ai.lines); it has to be usable now, or the call fails as "noline" */
+    var l=q.line ? AL.find(AI.st,q.line) : AL.pick(AI.st,"apps",PROV);
+    if(q.line && !AL.usable(l,PROV,false)) return gateFail("noline");
+    if(!l) return AIH.ask({key:"", messages:[]});
+    return askLine(l,q,q.line ? l.model : AL.modelFor(AI.st,"apps",l,PROV,""));
+  }
+});
+/* the lines an app may pick from: names and models only, never a key; the one the "apps" use would take comes first */
+function appLines(){
+  var d=AL.pick(AI.st,"apps",PROV), out=[];
+  AI.st.lines.forEach(function(l){
+    if(!AL.usable(l,PROV,false)) return;
+    var p=window.LopdaAI.provider(l.provider);
+    var e={id:l.id, name:AL.name(l,PROV,I18N.lang), model:l.model || (p && p.model) || "", def:!!(d && d.id===l.id)};
+    if(e.def) out.unshift(e); else out.push(e);
+  });
+  return out;
+}
+function gateFail(code){ var e=new Error(code); e.code=code; var p=Promise.reject(e); p.stop=function(){}; return p; }
+
 LP.ai={
   PATH:AIP,
   /* is there a line this program can use? ("score" needs one that can see) */
@@ -782,7 +987,38 @@ LP.ai={
   ask:function(o){
     var use=o && o.use || "", l=AL.pick(AI.st,use,PROV);
     if(!l) return AIH.ask({key:"", messages:[]});
-    return askLine(l,o,AL.modelFor(AI.st,use,l,PROV,SCORE_PAGES.DEFAULT_MODEL));
+    var model=AL.modelFor(AI.st,use,l,PROV,SCORE_PAGES.DEFAULT_MODEL);
+    return meterBuiltin(use || "other",o,function(q){ return askLine(l,q,model); });
+  },
+  /* the store apps' gateway, for store.js only: an app id is the runtime's own (the running app), never the app's word */
+  apps:{
+    /* {state: "ready" | "off" | "nokey" | "over" | "busy", left:{day, month}} */
+    status:function(id){
+      if(!MET.loaded) return {state:"busy", left:{day:0, month:0}};
+      var lim=AG.limitsFor(MET.budget,id), l=AG.left(MET.led,MET.budget,id,"",GATE.held(),Date.now());
+      var st=lim.off ? "off" : !AL.pick(AI.st,"apps",PROV) ? "nokey" : (l.day<=0 || l.month<=0) ? "over" : "ready";
+      return {state:st, left:{day:l.day, month:l.month}};
+    },
+    chat:function(id,req,onText,onRetry){
+      if(!MET.loaded) return gateFail("busy");
+      if(AG.limitsFor(MET.budget,id).off) return gateFail("off");
+      if(!AL.pick(AI.st,"apps",PROV)) return gateFail("nokey");
+      return GATE.chat(id,req,onText,onRetry);
+    },
+    stop:function(id){ GATE.stopApp(id); },
+    lines:function(){ return appLines(); },
+    /* one game's total, or the app's today */
+    usage:function(id,game){
+      var e;
+      if(game){
+        for(var i=0;i<MET.led.games.length;i++){ e=MET.led.games[i]; if(e.app===id && e.game===game) return {calls:e.calls, "in":e["in"], out:e.out}; }
+        return {calls:0, "in":0, out:0};
+      }
+      var day=MET.led.days[AG.dayKey(Date.now())];
+      e=day && day["app:"+id];
+      return e ? {calls:e.calls, "in":e["in"], out:e.out} : {calls:0, "in":0, out:0};
+    },
+    endGame:function(id,game){ if(MET.loaded && AG.endGame(MET.led,id,game,Date.now())) meterChanged(); }
   },
   /* the line a program would use, for its status line and messages: never the key */
   line:function(use){
@@ -1207,8 +1443,12 @@ LP.builtin({id:"set-about", view:"set-about",
 LP.builtin({id:"settings", label:"app.settings", icon:"settings", view:"settings",
   open:function(){ openSettings(); },
   lang:function(){ renderSettings(); renderSense(); renderAi(); renderLast(); renderSavesRow(); },
+  /* the page going away may be its last moment: the usage counted since the last write is written now */
+  pause:function(){ if(MET.timer) saveMeter(); },
+  /* a restore replaces the ledger and the budgets: nothing of ours may be written over them before the reload */
+  restore:function(){ MET.loaded=false; clearTimeout(MET.timer); MET.timer=0; },
   ready:function(){
-    readAi();
+    readAi(); readMeter();
     /* a restore the page did not live to finish: say so on every start until a restore completes (platform.js, issue #278) */
     if(P.restorePending) P.restorePending().then(function(on){ if(on) toast(tr("rs.half")); },function(){});
     S.db.doc(BMETA).get().then(function(sn){ var d=sn.exists ? LP.own(sn.data()) : null; BS.last=d && +d.last || 0; BS.imp=!!(d && d.imports===true); renderLast(); renderImp(); }).catch(function(){});
