@@ -152,8 +152,14 @@
       "if you are not. Above all in round 1, before you know your side, say something its close neighbour shares too. " +
       "Before each clue, name to yourself the word you think is next to yours and check the clue fits that word as well.\n" +
       "- In the clue part give only your clue; keep doubts and accusations for the discussion.\n" +
-      (K === 2 ? "- If you think you are an undercover, the other player whose clues fit your word is likely your partner: cover for " +
-        "them quietly, never vote for them, and don't make it obvious.\n" : "") +
+      /* the count, said as a rule of its own: with the count only in the setup line, models playing a one-undercover game
+         still accused two players of teaming up (owner, 2026-12-22) */
+      (K === 1 ? "- There is exactly ONE undercover in this game. Nobody has a partner or a team: never say two players are " +
+        "working together, teaming up or covering for each other. Several players agreeing is normal, because " + (N - 1) +
+        " of you share the common word; when two players both look suspicious, at most one of them is the undercover.\n"
+        : "- There are exactly TWO undercovers in this game, and they hold the same word. If you think you are an undercover, " +
+        "the other player whose clues fit your word is likely your partner: cover for them quietly, never vote for them, " +
+        "and don't make it obvious.\n") +
       "- When you suspect, accuse, defend or jab at someone, call them by their name (you may add the seat number), so " +
       "everyone at the table, the person too, knows who you mean.\n" +
       "- Every clue must add something new: never repeat a clue, yours or anyone's, or a reason you gave before.\n" +
@@ -187,7 +193,7 @@
     });
     return "Round " + S.round + " of " + MAX_ROUNDS + ". Still in: seats " + inn + "." +
       (out.length ? " Out: " + out.join(", ") + "." : "") +
-      (S.odd.length === 2 ? " Undercovers still in: " + oddAlive() + "." : "");
+      " Undercovers in this game: " + S.odd.length + ", still in: " + oddAlive() + ".";
   }
   /* one log entry as seat i reads it; null for its own AI turns, which are already in its conversation */
   function eventLine(e, i) {

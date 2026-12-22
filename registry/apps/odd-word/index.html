@@ -722,8 +722,12 @@ function rules(){var N=count(),K=S.odd.length,odd=K===1
 "if you are not. Above all in round 1, before you know your side, say something its close neighbour shares too. "+
 "Before each clue, name to yourself the word you think is next to yours and check the clue fits that word as well.\n"+
 "- In the clue part give only your clue; keep doubts and accusations for the discussion.\n"+
-(K===2?"- If you think you are an undercover, the other player whose clues fit your word is likely your partner: cover for "+
-"them quietly, never vote for them, and don't make it obvious.\n":"")+
+(K===1?"- There is exactly ONE undercover in this game. Nobody has a partner or a team: never say two players are "+
+"working together, teaming up or covering for each other. Several players agreeing is normal, because "+(N-1)+
+" of you share the common word; when two players both look suspicious, at most one of them is the undercover.\n"
+:"- There are exactly TWO undercovers in this game, and they hold the same word. If you think you are an undercover, "+
+"the other player whose clues fit your word is likely your partner: cover for them quietly, never vote for them, "+
+"and don't make it obvious.\n")+
 "- When you suspect, accuse, defend or jab at someone, call them by their name (you may add the seat number), so "+
 "everyone at the table, the person too, knows who you mean.\n"+
 "- Every clue must add something new: never repeat a clue, yours or anyone's, or a reason you gave before.\n"+
@@ -744,7 +748,7 @@ function table(){return"THE TABLE: "+S.seats.map(function(s,j){return"seat "+(j+
 function system(i){return rules()+"\n\n"+table()+"\n\n"+persona(i)+"\n\nYOUR WORD: "+wordOf(i)+".";}
 function situation(){var inn=alive().map(function(j){return j+1;}).join(", ");var out=S.log.filter(function(e){return e.k==="out"||e.k==="odd";}).map(function(e){return"seat "+(e.s+1)+" ("+(e.k==="odd"?"undercover word":"common word")+")";});return"Round "+S.round+" of "+MAX_ROUNDS+". Still in: seats "+inn+"."+
 (out.length?" Out: "+out.join(", ")+".":"")+
-(S.odd.length===2?" Undercovers still in: "+oddAlive()+".":"");}
+" Undercovers in this game: "+S.odd.length+", still in: "+oddAlive()+".";}
 function eventLine(e,i){var mine=e.s===i,who=e.s<0?"":mine?"You (seat "+(i+1)+")":"Seat "+(e.s+1)+" ("+S.seats[e.s].name+")";if(mine&&(e.k==="desc"||e.k==="vote"||e.k==="last"||e.k==="talk"||e.k==="def")&&!e.bot)return null;var forYou=mine&&e.bot?" (you ran out of time; the game played this for you)":"";if(e.k==="note")return null;if(e.k==="sys")return"-- "+e.t+" --";if(e.k==="desc")return who+" clue: "+LoAgents.quote(e.t,110)+forYou;if(e.k==="talk")return who+" said in the discussion: "+LoAgents.quote(e.t,100)+forYou;if(e.k==="def")return who+" (tied) said: "+LoAgents.quote(e.t,100)+forYou;if(e.k==="vote")return who+(e.pk?" (runoff)":"")+" voted seat "+(e.v+1)+(e.t?": "+LoAgents.quote(e.t,40):"")+forYou;if(e.k==="pk")return"A tie between seats "+e.c.map(function(j){return j+1;}).join(" and ")+": each of them says one more line, then everyone votes again between them.";if(e.k==="out")return who+" was voted out and had the common word.";if(e.k==="odd")return who+" was voted out and had the undercover word.";if(e.k==="tie")return"A tie again: nobody is out this round.";if(e.k==="last")return who+" last words: "+LoAgents.quote(e.t,40)+forYou;return null;}
 function convo(i){if(!S.conv)S.conv={};if(!S.conv[i])S.conv[i]={};return LoAgents.memory(S.conv[i],{system:function(){return system(i);},events:function(from,to){var ev=[];for(var k=from;k<to;k++){var t=eventLine(S.log[k],i);if(t)ev.push(t);}
 return ev;},recap:function(to){return recap(i,to);}
