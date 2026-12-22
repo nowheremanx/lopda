@@ -313,6 +313,13 @@ function rules(){var N=count(),K=S.odd.length,odd=K===1
 "suspect and why, push the table to vote them out, and speak up even if nobody agrees yet.\n"+
 "- If most clues do not fit your word, you are probably odd: hide. Give clues that could fit the others' word too, "+
 "and steer the votes onto someone else.\n"+
+"- Judge your side honestly. The two words are close, so the others' clues will always sound near your word; what "+
+"counts is whether they fit your word itself or a word right next to it. Several clues about a neighbour of your "+
+"word (a violin when you hold a cello) mean you are the odd one.\n"+
+"- A clue must be true of your word but must not name the one thing only your word has (for a cello: played sitting, "+
+"held between the knees). A clue that pins your word down gives you away if you are odd, and tells the odd one your word "+
+"if you are not. Above all in round 1, before you know your side, say something its close neighbour shares too.\n"+
+"- In the clue part give only your clue; keep doubts and accusations for the discussion.\n"+
 (K===2?"- If you think you are odd, the other player whose clues fit your word is likely your partner: cover for "+
 "them quietly, never vote for them, and don't make it obvious.\n":"")+
 "- When you suspect, accuse, defend or jab at someone, call them by their name (you may add the seat number), so "+
@@ -327,7 +334,7 @@ function rules(){var N=count(),K=S.odd.length,odd=K===1
 "vote), say in your thought whether you change your mind or keep it, and why.\n\n"+
 "Never say your word. Keep it friendly: no swearing, no insults about people. Before you answer, write one short "+
 "private thought in \"think\" (at most "+MAX_WHY+" characters): what you believe now and why. Nobody at the table "+
-"sees it; it is shown after the game. Write in "+(LANG==="en"?"English":"simplified Chinese")+".";}
+"sees it; it is shown after the game. Write everything, the thought included, in "+(LANG==="en"?"English":"simplified Chinese")+".";}
 function persona(i){var c=OW_CARDS[S.seats[i].card];return"You are seat "+(i+1)+", named "+S.seats[i].name+". "+c.description+" "+c.personality+
 " A line in your manner: "+c.mes_example;}
 function table(){return"THE TABLE: "+S.seats.map(function(s,j){return"seat "+(j+1)+" "+LoAgents.quote(s.name,12);}).join(", ")+".";}
