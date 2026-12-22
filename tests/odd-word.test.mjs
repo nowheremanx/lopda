@@ -18,7 +18,7 @@ function pad(opts = {}) {
     guard: (t) => guards.push(t),
     save: (k, v) => { saves[k] = JSON.parse(JSON.stringify(v)); },
     remove: (k) => { delete saves[k]; },
-    load: (k) => Promise.resolve(opts.saved && k === "game" ? opts.saved : null),
+    load: (k) => Promise.resolve(opts.saved && k === "game" ? opts.saved : opts.setup && k === "setup" ? opts.setup : null),
     sfx() {}, on(ev, f) { (handlers[ev] = handlers[ev] || []).push(f); }, off() {}, exit() {},
   };
   lastPad = p;
@@ -820,6 +820,23 @@ test("a call the runtime stopped (the page went away) shows 断开了 with 继�
   const n = p.calls.length;
   click(cont); await run(app, () => p.calls.length > n, 50);
   assert.ok(p.calls.length > n, "the turn is asked again");
+});
+
+test("every AI is told how many undercovers there are, as a rule and each turn; with one, nobody has a partner", async () => {
+  for (const k of [1, 2]) {
+    const p = pad({ ai: smartAi, setup: { v: 1, ai: [], k } });
+    const app = bootDom(FILE, { pad: p, seed: 5 });
+    await run(app, () => false, 5);
+    pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
+    await run(app, () => p.calls.length > 0, 50);
+    const sys = p.calls[0].messages[0].content, now = lastMsg(p.calls[0]);
+    assert.equal(p.saves.game.odd.length, k);
+    if (k === 1) {
+      assert.match(sys, /There is exactly ONE undercover in this game\. Nobody has a partner or a team/);
+      assert.ok(!/partner: cover for/.test(sys));
+    } else assert.match(sys, /There are exactly TWO undercovers in this game, and they hold the same word/);
+    assert.match(now, new RegExp("Undercovers in this game: " + k + ", still in: " + k + "\\."));
+  }
 });
 
 test("in a game you play, the export waits until you are out or the game is over: it holds both words and who is odd", async () => {
