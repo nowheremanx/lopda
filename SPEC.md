@@ -890,7 +890,14 @@ await PAD.ai.lines();       // -> [{id, name, model, def}]: the player's lines t
                             //    (def: true). Names and models only, never a key. Let the player choose; don't store an
                             //    id for long: a line can be turned off or deleted (then the call fails as `noline`).
 PAD.ai.endGame("g7");       // the game is over: its total is closed on the player's usage page
+PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; its back key starts the app again
 ```
+
+- **`openSettings()`** (runtime 1.22.1; check `typeof PAD.ai.openSettings === "function"`) takes the player straight to the
+  runtime's Settings → AI line page, where they connect a line, turn this app's AI back on or raise its budget. The app
+  closes as on HOME (its saves are written first); that page's back key starts it again, so it reads `status()` afresh.
+  Call it only from the player's own tap, for example as a "set up AI" item shown while `status()` is `nokey`, `off` or
+  `over`. The runtime ignores it over its own dialogs and more than once every two seconds.
 
 - **Failures** reject with `err.code`: `off` (the player turned AI off for this app), `nokey` (no AI line),
   `denied` (no permission, or the player said no), `over` (a budget is spent), `busy` (too many calls: 16 already

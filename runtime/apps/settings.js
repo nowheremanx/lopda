@@ -759,11 +759,22 @@ function renderAi(msg){
   if(AIPAGE!=="model") aiSetFocus(focus[AIPAGE] || []);
 }
 /* a read that failed is tried again whenever the page opens; it always opens on the list */
-$("set-ai-row").onclick=function(){
+function openAiMain(){
   sfx("tap"); AILINE=""; AIPROV=""; AIUSE=""; AILINEMSG=""; AIDELARMED=false;
   aiPage("main"); show("set-ai"); if(AI.readFailed) readAi(); renderAi();
+}
+$("set-ai-row").onclick=openAiMain;
+/* PAD.ai.openSettings() (runtime 1.22.1, SPEC.md 6.12): a store app with "ai" opens this page straight away, so a player
+   with no line finds it in one tap. The page's back key then goes back into the app, started again (it reads the new
+   state on start); HOME goes home as ever. Leaving the page any other way forgets the way back. */
+var AIRETURN=null;
+LP.openAiSettings=function(back){ openAiMain(); AIRETURN=typeof back==="function" ? back : null; };
+$("set-ai-back").onclick=function(){
+  resetModelPage(); sfx("tap");
+  var r=AIRETURN; AIRETURN=null;
+  if(r){ r(); return; }
+  openSettings();
 };
-$("set-ai-back").onclick=function(){ resetModelPage(); sfx("tap"); openSettings(); };
 $("set-ai-add-open").onclick=function(){ aiPage("add"); renderAi(); sfx("tap"); };
 $("set-ai-add-back").onclick=aiBackToMain;
 $("set-ai-line-back").onclick=aiBackToMain;
@@ -1418,7 +1429,7 @@ $("set-share-copy").onclick=function(){
 
 LP.builtin({id:"set-ai", view:"set-ai",
   enter:function(){ renderAi(); },
-  leave:function(){ resetModelPage(); },
+  leave:function(){ resetModelPage(); AIRETURN=null; },
   lang:function(){ renderAi(); }
 });
 LP.builtin({id:"set-sense", view:"set-sense",

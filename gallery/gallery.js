@@ -267,10 +267,11 @@ window.LOPDA_GALLERY = [
     },
     uses: ["ai", "files", "save"],
     scene: {
-      /* cover menu, then the recorded game (needs no AI line; the cursor is already on 看录像 when no line is ready). No chin
-         pad in this app, so the runtime passes no keys: a tap on the selected label starts it */
+      /* cover menu, then the recorded game (needs no AI line). With no line the menu opens on 接 AI 线路 with 看录像 next
+         to it (0.15.0): a tap on the right-hand label turns to it, a tap on the middle one starts it. No chin pad in this
+         app, so the runtime passes no keys. */
       setup: [["wait", 2400], ["cover"]],
-      clip: [["tap", 0.5, 0.713], ["wait", 2600], ["still"], ["wait", 4600]]
+      clip: [["tap", 0.83, 0.713], ["wait", 700], ["tap", 0.5, 0.713], ["wait", 2600], ["still"], ["wait", 4600]]
     }
   },
   {
