@@ -81,6 +81,14 @@
   function oddAlive() { return S.odd.filter(function (i) { return S.seats[i].alive; }).length; }
   function lineById(id) { for (var i = 0; i < lines.length; i++) if (lines[i].id === id) return lines[i]; return null; }
   function wordOf(i) { return isOdd(i) ? S.pair[1] : S.pair[0]; }
+  /* what a seat may not say: its word, and in Chinese every two characters in a row from it too (化妆师: 化妆, 妆师), so
+     「化妆」 is sent back like 「化妆师」; in English each word of four letters or more (alarm clock: alarm, clock) */
+  function banOf(i) {
+    var w = wordOf(i), out = [w], k;
+    if (LANG === "en") w.split(/[\s-]+/).forEach(function (x) { if (x.length >= 4 && out.indexOf(x) < 0) out.push(x); });
+    else for (k = 0; k + 2 <= w.length; k++) if (out.indexOf(w.substr(k, 2)) < 0) out.push(w.substr(k, 2));
+    return out;
+  }
   function alive() { var a = []; S.seats.forEach(function (s, i) { if (s.alive) a.push(i); }); return a; }
   function order() {
     var a = [], i, k;
@@ -145,7 +153,8 @@
       "you vote; you may be wrong, and you may change your mind.\n" +
       "- When something new happens (someone is out and their word is told, someone changes their vote, someone calls for a " +
       "vote), say in your thought whether you change your mind or keep it, and why.\n\n" +
-      "Never say your word. Keep it friendly: no swearing, no insults about people. Before you answer, write one short " +
+      "Never say your word, or any part of it (" + (LANG === "en" ? "any of its words" : "any two of its characters in a row") +
+      "), in any line. Keep it friendly: no swearing, no insults about people. Before you answer, write one short " +
       "private thought in \"think\" (at most " + MAX_WHY + " characters): what you believe now and why. Nobody at the table " +
       "sees it; it is shown after the game. Write everything, the thought included, in " + (LANG === "en" ? "English" : "simplified Chinese") + ".";
   }
@@ -272,7 +281,7 @@
       validate: function (j) {
         var t = clean(j && j.say);
         var len = clueLen(t);
-        var bad = LoAgents.checkLine(t, { max: MAX_CLUE, banned: [wordOf(i)] }) ||
+        var bad = LoAgents.checkLine(t, { max: MAX_CLUE, banned: banOf(i) }) ||
           (len === "short" ? "the clue is too short: " + (LANG === "en" ? "at least 3 words" : "at least 5 characters") : null) ||
           (len === "long" ? "the clue is too long: " + (LANG === "en" ? "at most 15 words" : "at most 25 characters") : null) ||
           (said(t) ? "that clue was already said; give a new one" : null);
@@ -292,7 +301,7 @@
       validate: function (j) {
         var v = j && +j.vote - 1;
         if (can.indexOf(v) < 0) return { error: "vote must be one of seats " + can.map(function (k) { return k + 1; }).join(", ") + "." };
-        var t = clean(j.jab), bad = t ? LoAgents.checkLine(t, { max: MAX_JAB, banned: [wordOf(i)] }) : null;
+        var t = clean(j.jab), bad = t ? LoAgents.checkLine(t, { max: MAX_JAB, banned: banOf(i) }) : null;
         return bad ? { error: bad + "." } : { value: { vote: v, jab: t, why: thought(j), sus: suspicion(j, i) } };
       },
       fallback: function () { return { vote: botVote(i, can), jab: "" }; }
@@ -311,7 +320,7 @@
       onText: function (piece, all) { var m = /"say"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); if (m) liveLine(i, m[1]); },
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
-        var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: MAX_TALK, banned: [wordOf(i)] });
+        var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: MAX_TALK, banned: banOf(i) });
         return bad ? { error: bad + "." } : { value: { say: t, why: thought(j), sus: suspicion(j, i) } };
       },
       fallback: function () { return def ? T.botDef : T.botTalk[rnd(T.botTalk.length)]; }
@@ -324,7 +333,7 @@
       chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".l" + S.round, max: 200,
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
-        var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: MAX_LAST, banned: [wordOf(i)] });
+        var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: MAX_LAST, banned: banOf(i) });
         return bad ? { error: bad + "." } : { value: { say: t, why: thought(j) } };
       },
       fallback: function () { return T.botLast; }
@@ -391,7 +400,7 @@
   function humanTalk(text, skip) {
     var def = S.phase === "pktalk", t = clean(text);
     if (!skip || def) {
-      var bad = !t ? T.empty : t.length > MAX_TALK ? fmt(T.tooLongN, { n: MAX_TALK }) : LoAgents.checkLine(t, { max: MAX_TALK, banned: [wordOf(human())] }) ? T.mustNot : null;
+      var bad = !t ? T.empty : t.length > MAX_TALK ? fmt(T.tooLongN, { n: MAX_TALK }) : LoAgents.checkLine(t, { max: MAX_TALK, banned: banOf(human()) }) ? T.mustNot : null;
       if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
       say(def ? "def" : "talk", human(), t);
     }
@@ -400,7 +409,7 @@
   function humanClue(text) {
     var t = clean(text), len = t ? clueLen(t) : null;
     var bad = !t ? T.empty : len === "long" ? T.tooLong : len === "short" ? T.tooShort
-      : LoAgents.checkLine(t, { max: MAX_CLUE, banned: [wordOf(human())] }) ? T.mustNot : null;
+      : LoAgents.checkLine(t, { max: MAX_CLUE, banned: banOf(human()) }) ? T.mustNot : null;
     if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
     say("desc", human(), t);
     S.turn++; PAD.sfx("tap"); step();
@@ -430,7 +439,7 @@
   function castVote(text) {
     var h = human(), t = clean(text);
     if (pick < 0 || S.votes[h] != null) return;
-    var bad = !t ? null : t.length > MAX_JAB ? fmt(T.tooLongN, { n: MAX_JAB }) : LoAgents.checkLine(t, { max: MAX_JAB, banned: [wordOf(h)] }) ? T.mustNot : null;
+    var bad = !t ? null : t.length > MAX_JAB ? fmt(T.tooLongN, { n: MAX_JAB }) : LoAgents.checkLine(t, { max: MAX_JAB, banned: banOf(h) }) ? T.mustNot : null;
     if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
     S.votes[h] = { v: pick, t: t }; pick = -1; PAD.sfx("ok"); store(); drawSeats();
     showAction(votersNow().every(function (i) { return S.votes[i] != null; }) ? "" : "voting");
@@ -458,7 +467,7 @@
     var t = clean(text);
     if (!lastDone) return;
     if (!skip) {
-      var bad = !t ? T.empty : t.length > MAX_LAST ? fmt(T.tooLongN, { n: MAX_LAST }) : LoAgents.checkLine(t, { max: MAX_LAST, banned: [wordOf(human())] }) ? T.mustNot : null;
+      var bad = !t ? T.empty : t.length > MAX_LAST ? fmt(T.tooLongN, { n: MAX_LAST }) : LoAgents.checkLine(t, { max: MAX_LAST, banned: banOf(human()) }) ? T.mustNot : null;
       if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
     }
     var f = lastDone; lastDone = null; PAD.sfx("tap");

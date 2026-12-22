@@ -483,3 +483,28 @@ test("a clue too short is sent back; your going out says so, opens the words and
   assert.ok(g.log.some((e) => e.k === "sys" && /你出局了。接下来看 AI 打完/.test(e.t)));
   assert.match(app.els.result.textContent, /你在第 1 轮出局/);
 });
+
+test("part of your own word is sent back too: two of its characters in a row, in a clue or in the discussion", async () => {
+  const ai = (req) => {
+    const q = lastMsg(req), may = /You may vote for seats ([\d, ]+)\./.exec(q);
+    if (may) return JSON.stringify({ vote: +may[1].split(",")[0], jab: "" });
+    const word = /YOUR WORD: (.+)\.$/.exec(req.messages[0].content)[1];
+    if (/The discussion:/.test(q) && !isRetry(req)) return JSON.stringify({ say: "我觉得和" + word.slice(0, 2) + "差得远" });
+    return JSON.stringify({ say: "日常会用到的东西" + req.who });
+  };
+  const p = pad({ ai });
+  const app = bootDom(FILE, { pad: p, seed: 4 });
+  await run(app, () => false, 5);
+  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => over(p));
+  const g = p.saves.game;
+  const back = p.calls.filter((r) => isRetry(r) && /^s\d\.t\d$/.test(r.who));
+  assert.ok(back.length > 0, "the discussion line with part of the word went back");
+  assert.match(lastMsg(back[0]), /must not contain/);
+  const ok = (t, w) => ![...Array(Math.max(0, w.length - 1)).keys()].some((k) => t.includes(w.substr(k, 2)));
+  for (const e of g.log.filter((x) => x.k === "talk" || x.k === "desc")) {
+    const w = g.odd.includes(e.s) ? g.pair[1] : g.pair[0];
+    assert.ok(w.length < 2 || ok(e.t, w), e.t + " / " + w);
+  }
+  assert.match(p.calls[0].messages[0].content, /any two of its characters in a row/);
+});
