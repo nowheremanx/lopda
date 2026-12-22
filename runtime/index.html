@@ -443,6 +443,8 @@
         <ul class="lcd-menu notes-list" id="notes-list"></ul>
         <p class="hint notes-empty" id="notes-empty" hidden></p>
       </div>
+      <!-- 问问: its own page, never the search box (decisions.md section 120) -->
+      <button class="notes-ask" id="notes-ask" type="button"><span class="ic" id="notes-ask-ic"></span><span class="tx" data-i18n="notes.askbar">问问我的笔记…</span></button>
       <div id="notes-keys"></div>
       <div class="dict-sheet notes-sheet" id="notes-sheet" hidden></div>
       <input type="file" id="notes-file" multiple hidden accept=".md,.markdown,.txt,.zip,text/plain,text/markdown,application/zip">
@@ -463,6 +465,21 @@
         <textarea id="note-body" data-i18n-ph="notes.placeholder" placeholder="写点什么。自动保存。"></textarea>
       </div>
       <div class="dict-sheet notes-sheet" id="note-sheet" hidden></div>
+    </section>
+
+    <!-- 问问: asking one's notes, a dark chat page: the questions, the steps taken, the answers and the days they rest on -->
+    <section class="view nask-view" id="v-nask" hidden>
+      <div class="nask-head">
+        <button class="nask-btn" id="nask-back" type="button" data-i18n="nask.back">◂ 笔记</button>
+        <button class="nask-btn nask-range" id="nask-range" type="button">最近 30 天 ▾</button>
+        <button class="nask-btn" id="nask-hist" type="button" data-i18n="nask.hist">记录</button>
+      </div>
+      <div class="nask-main" id="nask-main"></div>
+      <div class="nask-foot">
+        <input id="nask-q" type="text" enterkeyhint="send" autocomplete="off" autocorrect="off" maxlength="200" data-i18n-ph="nask.ph" placeholder="问点什么…">
+        <button class="nask-send" id="nask-send" type="button" data-i18n="nask.send">问</button>
+      </div>
+      <div class="dict-sheet notes-sheet" id="nask-sheet" hidden></div>
     </section>
 
     <!-- CALENDAR: one fixed screen; the day, the list of dates and the add form open over it -->
@@ -1153,6 +1170,7 @@
 <script src="geotag.js"></script>
 <script src="develop.js"></script>
 <script src="notetext.js"></script>
+<script src="notesask.js"></script>
 <script src="petsim.js"></script>
 <script src="petstate.js"></script>
 <script src="petsouv.js"></script>
@@ -1220,6 +1238,7 @@
 <script src="apps/terminal.js"></script>
 <script src="link.js"></script>
 <script src="apps/notes.js"></script>
+<script src="apps/notesask.js"></script>
 <script src="apps/calendar.js"></script>
 <script src="apps/dict.js"></script>
 <script src="apps/reader.js"></script>

@@ -8000,7 +8000,7 @@ test("notes: tags from #words, the 日记 and 摘抄 groups, filtering and B bac
   await n.saved(); await n.key("b");
   await n.p.evaluate(() => LP.notes.append("《词典》", "《词典》 green\n「pigment」"));
   await n.key("start");
-  assert.deepEqual(await n.sheet(), ["*标签…", "回收站", "全部导出", "导入", "按键说明"]);
+  assert.deepEqual(await n.sheet(), ["*标签…", "回收站", "全部导出", "导入", "按键说明", "问问"]);
   await n.key("a");
   assert.deepEqual(await n.sheet(), ["*日记1", "摘抄1", "#读书2", "#Idea1", "#散步1"]);
   await n.key("down", "down", "a");

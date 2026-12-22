@@ -22,6 +22,7 @@ and origin lines;
 `tape4-music.md`, Tape4 songs in apps through `PAD.music.play(tape)`, album files and a built-in player, after 1.0;
 `floor-market.md`, 地板夜市 / Night Market: the bigger market, its forum people and the shared people engine `registry/apps/night-market/src/60-people.js`;
 `theater.md`, 剧场 / Theater, the built-in Ink story player (steps 1-3 of 5 in 1.21.6-1.21.8: inkjs, tag rules, import checks, then the built-in and its two samples; decisions.md sections 115-115.3);
+`notes-ask.md`, 问问 / Ask, asking one's own notes with AI from the built-in notepad (step 1 of 3 built, decisions.md section 120);
 `midlife.md`, 中年修炼手册 / MidLife, a draft store game of middle-aged hobbies in five tiers, built in seven slices, decisions.md section 112).
 Store app built on PAD.ai: `registry/apps/odd-word`, 谁是卧底 / Odd Word, six seats of AI players on the player's own AI line with a referee AI, two line levels, deep thinking, words after the game and an export that loads back as a replay (decisions.md section 118; the plan is the AI gateway doc in that section).
 Store app without a design draft: `registry/apps/kegel-crew`, 劲肛团 / KegelUp, a follow-along pelvic floor class to five original
@@ -51,6 +52,7 @@ runtime/        the PWA: index.html, bootguard.js (loaded first, ES3: if boot.js
                 the whole link, muting our own bursts, the pairing overlay, `?linkfake` BroadcastChannel transport), geotag.js (a photo's place: picking a fix, the darkroom key's text, AES-GCM seal/open, merging key rings; pure functions),
                 develop.js (developing a frame: the stocks' looks, grain, halation, leaks, date stamp; pure functions on RGBA),
                 notetext.js (notes: tags, search and snippets, the diary title, the diaries by day, front matter, export names, the rules for app notes; pure functions),
+                notesask.js (问问, asking one's notes: which notes take part, fact rows and their checks, categories, the agent's JSON actions, cite and number checks, run(env, o); pure functions, decisions.md section 120),
                 appsaves.js (an app save document: legacy/new shape, size, schema, damage and newer-format checks, the app snapshot kept after removal; pure functions),
                 cheats.js (an app's declared cheats, SPEC.md 2.1: save paths, validation, args and the atomic apply; shared by the store, the Terminal's `cheat` and tools/check-app.mjs; pure functions),
                 roster.js (the forum residents' roster, registry/roster.json: what one app may see as PAD.roster, those who said yes to other apps and those who signed up in it, key checked; shared by the store, sdk/dev.html and tools/lo-game-lib.mjs; pure functions, decisions.md section 111),
@@ -133,7 +135,9 @@ README.md (English, the homepage) README.zh.md (Chinese) LICENSE NOTICE LICENSIN
   from `#words` with the 日记 and 摘抄 groups (and 来自 app once an app has written, PAD.notes.append), pins, a trash kept 30 days, 发送到… and a zip of .md files out and in through notetext.js
   and zip.js; `LP.notes.append(title, text, sep)` for other programs, which records `src`; `LP.notes.diaryDays`, `diariesOn` and
   `openDiary(day, onBack)` for the calendar, over an index of diaries by day (notetext.js `diaryIndex`, dropped when the notes change,
-  never stored); docs `notes/<id>` {body, updated, created?, pinned?, day?, src?, deleted?}; decisions.md section 20),
+  never stored); docs `notes/<id>` {body, updated, created?, pinned?, day?, src?, deleted?}; decisions.md section 20; 问问 (apps/notesask.js
+  over notesask.js, its own dark page `nask` opened from the ink bar at the foot of the list, never the search box; the "notes" AI use; fact rows,
+  categories and the last 30 chats under `data/users/local/notes-ai`; docs/design/notes-ask.md, decisions.md section 120),
   calendar (万年历; lunar.js, holiday-cn, the one built-in that may reach another site, decisions.md section 14; a folded corner
   on days with a diary and a read-only 日记 block on the day sheet, START opens or backfills that day's diary in notes, only through
   those three functions, section 21; `LP.calendar.upcoming(days)` -> bare `{in}` and `LP.calendar.open(day)` for the pet, no name

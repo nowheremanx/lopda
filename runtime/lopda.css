@@ -119,6 +119,46 @@ textarea::placeholder{color:var(--ink-2)}
 .notes-help{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.45;cursor:pointer}
 .notes-help p{margin:0;overflow-wrap:anywhere}
 .notes-help .hint{text-align:center;margin-top:auto}
+/* 问问: the bar at the foot of the notes list (ink, apart from the paper search box at the top) and its own dark page,
+   decisions.md section 120. Four tones only: ink, dark (--ink-2), mid (--lcd-3), paper (--lcd) */
+.notes-ask{flex:none;display:flex;align-items:center;gap:8px;width:100%;min-height:44px;margin:0;padding:0 12px;border:0;border-radius:0;background:var(--ink);color:var(--lcd);font-family:var(--f-lcd);font-size:16px;text-align:left;cursor:pointer}
+.notes-ask .ic{flex:none;width:16px;height:16px;display:block}
+.notes-ask .ic canvas{display:block;width:16px;height:16px;image-rendering:pixelated;image-rendering:crisp-edges}
+.notes-ask .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.notes-ask.off{background:var(--lcd-3);color:var(--ink)}
+.notes-ask.on{outline:3px dashed var(--lcd);outline-offset:-6px}
+.notes-ask.off.on{outline-color:var(--ink)}
+.nask-view{display:flex;flex-direction:column;overflow:hidden;position:relative;background:var(--ink);color:var(--lcd)}
+.nask-head{flex:none;display:flex;gap:2px;padding:0 4px;border-bottom:2px solid var(--ink-2)}
+.nask-btn{flex:none;min-height:44px;padding:0 8px;background:none;border:0;border-radius:0;color:var(--lcd);font-family:var(--f-lcd);font-size:16px;cursor:pointer}
+.nask-range{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+.nask-main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:8px 10px 12px;display:flex;flex-direction:column;gap:14px}
+.nask-intro{display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.5}
+.nask-intro p{margin:0;overflow-wrap:anywhere}
+.nask-intro .nask-title{font-family:var(--f-pix);font-size:22px;letter-spacing:.1em}
+.nask-sugg{display:flex;flex-direction:column;gap:6px}
+.nask-chip{min-height:44px;padding:6px 10px;background:none;border:2px solid var(--lcd-3);border-radius:0;color:var(--lcd);font-family:var(--f-lcd);font-size:15px;text-align:left;cursor:pointer}
+.nask-turn{display:flex;flex-direction:column;gap:6px}
+.nask-q{align-self:flex-end;max-width:85%;margin:0;padding:6px 10px;background:var(--lcd-3);color:var(--ink);font-size:15px;line-height:1.45;overflow-wrap:anywhere;white-space:pre-wrap}
+.nask-steps{display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:1.4;color:var(--lcd-3)}
+.nask-step{margin:0;overflow-wrap:anywhere}
+.nask-step.run{animation:nask-blink 1s steps(1) infinite}
+@keyframes nask-blink{50%{color:var(--ink-2)}}
+.nask-sum{align-self:flex-start;min-height:44px;margin:-12px 0;padding:0;background:none;border:0;color:var(--lcd-3);font-family:var(--f-lcd);font-size:13px;text-align:left;cursor:pointer}
+.nask-a{margin:0;padding:8px 10px;background:var(--ink-2);color:var(--lcd);font-size:15px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.nask-a.run::after{content:"\258C";animation:nask-blink 1s steps(1) infinite}
+.nask-warn{margin:0;padding:4px 8px;background:var(--lcd);color:var(--ink);font-size:14px}
+.nask-note{margin:0;font-size:13px;color:var(--lcd-3);overflow-wrap:anywhere}
+.nask-err{display:flex;flex-direction:column;gap:6px;font-size:14px}
+.nask-err p{margin:0;overflow-wrap:anywhere}
+.nask-cites{display:flex;flex-wrap:wrap;gap:6px}
+.nask-cite{min-width:44px;min-height:44px;padding:0 8px;background:var(--lcd);color:var(--ink);border:0;border-radius:0;font-family:var(--f-lcd);font-size:15px;cursor:pointer}
+.nask-foot{flex:none;display:flex;gap:6px;padding:6px 8px;border-top:2px solid var(--ink-2)}
+.nask-foot input{flex:1;min-width:0;min-height:44px;font-family:var(--f-lcd);font-size:17px;color:var(--lcd);background:var(--ink-2);border:2px solid var(--lcd-3);border-radius:0;padding:6px 8px;-webkit-appearance:none;appearance:none}
+.nask-foot input::placeholder{color:var(--lcd-3)}
+.nask-foot input:disabled{opacity:1;border-color:var(--ink-2)}
+.nask-send{flex:none;min-width:56px;min-height:44px;background:var(--lcd);color:var(--ink);border:0;border-radius:0;font-family:var(--f-lcd);font-size:17px;cursor:pointer}
+.nask-sheet .nask-consent{margin:0;font-size:15px;line-height:1.5;flex:none;overflow-wrap:anywhere}
 .note-years{flex:none;border-bottom:2px solid var(--ink);gap:0}
 .lcd-menu.note-years li{min-height:44px;padding:4px 10px;font-size:14px}
 .note-years li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
