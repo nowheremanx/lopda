@@ -914,7 +914,11 @@
   }
 
   /* ---------- the screens ---------- */
-  function screen(id) { ["menu", "setup", "table", "stats"].forEach(function (s) { $(s).hidden = s !== id; }); }
+  function screen(id) {
+    ["menu", "setup", "table", "stats", "linesPage", "rulesPage"].forEach(function (s) { $(s).hidden = s !== id; });
+    if (id !== "menu" && cover) { cover.destroy(); cover = null; }
+  }
+  function showMenu() { screen("menu"); refresh(); }
   /* play and watch open the setup first: each AI seat's card and line, remembered for next time */
   function start(mode) {
     if (mode !== "demo" && aiState !== "ready") { PAD.sfx("err"); return; }
@@ -1028,6 +1032,7 @@
   /* the two levels on the menu: the line the table plays on and the line the odd ones play on; one line means no choice */
   function drawLevels() {
     var box = $("levels"); box.textContent = "";
+    $("linesNote").textContent = aiState === "ready" && lines.length < 2 ? T.linesOne : "";
     if (aiState !== "ready" || lines.length < 2) { box.hidden = true; return; }
     box.hidden = false;
     if (!setup) setup = { v: 1, ai: [] };
@@ -1043,40 +1048,72 @@
     });
     var n = document.createElement("p"); n.className = "line"; n.textContent = T.lvNote; box.appendChild(n);
   }
+  /* the main menu: the cover framed on paper and the choices as a row of buttons under it (lo-title's card), like most
+     of the store; what needs words of its own (the AI lines' two levels, the rules) has a page of its own */
+  var cover = null, coverActs = [];
+  function lockWhy() { return T.lock[aiState] || T.lock.nokey; }
+  function drawCover() {
+    if ($("menu").hidden) return;
+    var ready = aiState === "ready", items = [], acts = [];
+    function add(label, act, more) { var it = { label: label }; for (var k in more || {}) it[k] = more[k]; items.push(it); acts.push(act); }
+    if (saved && saved.phase !== "over") add(T.mResume, "resume", { status: fmt(T.resumeAt, { n: saved.round }) });
+    add(T.mPlay, "play", ready ? null : { locked: true, reason: lockWhy() });
+    add(T.mWatch, "watch", ready ? null : { locked: true, reason: lockWhy() });
+    add(T.mDemo, "demo", { status: T.demoNote });
+    add(T.mLines, "lines");
+    add(T.mBench, "bench");
+    add(T.mRules, "rules");
+    coverActs = acts;
+    $("cover").setAttribute("data-acts", acts.join(" ")); /* what each place in the menu does, for tests and a reader */
+    var index = ready || acts[0] === "resume" ? 0 : acts.indexOf("demo");
+    var note = ready ? fmt(T.readyShort, { left: coverLeft }) : lockWhy();
+    if (cover) { cover.set({ items: items, index: Math.min(cover.index(), items.length - 1), note: note }); return; }
+    cover = LoTitle.mount($("cover"), {
+      layout: "card", menu: "buttons", art: OW_COVER,
+      title: { text: T.title, x: 5, y: 4, scale: 2 },
+      items: items, index: index, note: note, hint: T.pickHint,
+      onMove: function () { PAD.sfx("move"); },
+      onLocked: function () { PAD.sfx("err"); },
+      onPick: function (i) { pickMenu(coverActs[i]); }
+    });
+  }
+  function pickMenu(act) {
+    if (act === "resume") resume();
+    else if (act === "play" || act === "watch" || act === "demo") start(act);
+    else if (act === "lines") { screen("linesPage"); drawLevels(); PAD.sfx("tap"); }
+    else if (act === "bench") showStats();
+    else if (act === "rules") { screen("rulesPage"); PAD.sfx("tap"); }
+  }
+  var coverLeft = 0;
   function refresh() {
     LoAgents.status().then(function (s) {
-      aiState = s.state;
+      aiState = s.state; coverLeft = s.left ? s.left.day : 0;
+      $("state").textContent = s.state === "ready" ? fmt(T.ready, { left: coverLeft }) : T[s.state] || T.nokey;
       if (s.state === "ready" && PAD.ai && PAD.ai.lines) PAD.ai.lines().then(function (ls) { lines = ls || []; drawLevels(); }, function () { lines = []; drawLevels(); });
       else drawLevels();
-      $("state").textContent = s.state === "ready" ? fmt(T.ready, { left: s.left.day }) : T[s.state] || T.nokey;
-      $("play").disabled = $("watch").disabled = s.state !== "ready";
-      $("demo").className = s.state === "ready" ? "" : "primary";
-      $("resume").hidden = !(saved && saved.phase !== "over");
+      drawCover();
     });
   }
 
-  $("title").textContent = T.title; $("sub").textContent = T.sub; $("note").textContent = T.aiNote;
-  $("play").textContent = T.play; $("watch").textContent = T.watch; $("demo").textContent = T.demo; $("resume").textContent = T.resume;
+  $("note").textContent = T.aiNote; $("linesTitle").textContent = T.mLines; $("linesBack").textContent = T.back; $("rulesBack").textContent = T.back;
   $("go").textContent = T.go; $("setBack").textContent = T.back; $("randCards").textContent = T.randCards;
-  $("benchBtn").textContent = T.bench; $("benchTitle").textContent = T.bench; $("benchBack").textContent = T.back; $("benchClear").textContent = T.benchClear;
+  $("benchTitle").textContent = T.bench; $("benchBack").textContent = T.back; $("benchClear").textContent = T.benchClear;
   $("rulesH").textContent = T.rules; $("rulesP").textContent = T.rulesText; $("stop").textContent = T.stop; $("sheetTitle").textContent = T.sheetTitle;
-  $("play").addEventListener("click", function () { start("play"); });
-  $("watch").addEventListener("click", function () { start("watch"); });
-  $("demo").addEventListener("click", function () { start("demo"); });
-  $("resume").addEventListener("click", resume);
   $("go").addEventListener("click", function () { begin(setMode); });
-  $("setBack").addEventListener("click", function () { screen("menu"); refresh(); });
+  $("setBack").addEventListener("click", showMenu);
+  $("linesBack").addEventListener("click", showMenu);
+  $("rulesBack").addEventListener("click", showMenu);
   $("randCards").addEventListener("click", randomCards);
-  $("benchBtn").addEventListener("click", showStats);
-  $("benchBack").addEventListener("click", function () { screen("menu"); });
+  $("benchBack").addEventListener("click", showMenu);
   $("benchClear").addEventListener("click", function () {
     if ($("benchClear").getAttribute("data-sure") !== "1") { $("benchClear").setAttribute("data-sure", "1"); $("benchClear").textContent = T.benchSure; return; }
     bench = OW_BENCH.empty(); PAD.remove("bench"); $("benchClear").setAttribute("data-sure", "0"); $("benchClear").textContent = T.benchClear; showStats();
   });
   $("stop").addEventListener("click", function () { if (sheetOpen()) closeSheet(); else openSheet(); });
+  PAD.on("press", function (b) { if (cover && !$("menu").hidden) cover.press(b); });
   PAD.on("back", function () {
     if (!$("table").hidden) { if (sheetOpen()) closeSheet(); else openSheet(); }
-    else if (!$("setup").hidden || !$("stats").hidden) { screen("menu"); refresh(); }
+    else if ($("menu").hidden) showMenu();
     else PAD.exit();
   });
   PAD.load("setup").then(function (x) { if (x && x.v === 1 && Array.isArray(x.ai)) setup = x; }, function () {});

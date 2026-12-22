@@ -10,6 +10,7 @@ import vm from "node:vm";
 const FILE = "registry/apps/odd-word/index.html";
 const flush = () => new Promise((r) => setImmediate(r));
 
+let lastPad = null; /* the pad of the app being booted: one app at a time in these tests */
 function pad(opts = {}) {
   const saves = {}, calls = [], ended = [], guards = [], handlers = {};
   const p = {
@@ -20,6 +21,7 @@ function pad(opts = {}) {
     load: (k) => Promise.resolve(opts.saved && k === "game" ? opts.saved : null),
     sfx() {}, on(ev, f) { (handlers[ev] = handlers[ev] || []).push(f); }, off() {}, exit() {},
   };
+  lastPad = p;
   if (opts.ai) p.ai = {
     lines: () => Promise.resolve(opts.lines || [{ id: "l1", name: "Line A", model: "model-a", def: true }]),
     status: () => Promise.resolve({ state: "ready", left: { day: 1000000, month: 10000000 } }),
@@ -53,6 +55,15 @@ async function run(app, until, steps = 3000) {
   for (let i = 0; i < steps && !until(); i++) { app.advance(100); await flush(); }
 }
 const click = (el) => (el.listeners.click || []).forEach((f) => f({}));
+/* a choice on the cover menu, by what it does (the menu is a lo-title canvas, so a test picks by the act behind it) */
+const acts = (app) => (app.els.cover.getAttribute("data-acts") || "").split(" ");
+const pick = (app, act) => {
+  const i = acts(app).indexOf(act), press = (b) => (lastPad.handlers.press || []).forEach((f) => f(b));
+  assert.ok(i >= 0, act + " is on the menu");
+  for (let k = 0; k < 9; k++) press("up");
+  for (let k = 0; k < i; k++) press("down");
+  press("a");
+};
 const over = (p) => p.saves.game && p.saves.game.phase === "over";
 
 test("the recorded game plays to the end with no AI line, and the table wins", async () => {
@@ -60,8 +71,10 @@ test("the recorded game plays to the end with no AI line, and the table wins", a
   const app = bootDom(FILE, { pad: p });
   await run(app, () => false, 5);
   assert.match(app.els.state.textContent, /看录像/);
-  assert.equal(app.els.play.disabled, true);
-  click(app.els.demo);
+  assert.equal(acts(app).indexOf("demo"), 2, "no AI line: play and watch are there but locked, the recording is open");
+  pick(app, "play"); await run(app, () => false, 3);
+  assert.equal(app.els.setup.hidden, true, "a locked game does not open");
+  pick(app, "demo");
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.equal(g.winner, "civ");
@@ -76,7 +89,7 @@ test("six AI play to a winner; each seat is told only its own word, never whethe
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 7 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.ok(g.winner === "civ" || g.winner === "spy");
@@ -104,7 +117,7 @@ test("with you at the table: a clue with your word is refused, your clue and vot
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 3 });
   await run(app, () => false, 5);
-  click(app.els.play); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
   let refused = false, voted = 0, lastWords = 0, talked = 0;
   for (let i = 0; i < 4000 && !over(p); i++) {
     app.advance(100); await flush();
@@ -162,7 +175,7 @@ test("a clue with the word is sent back with the reason; said again, the rule bo
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 5 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const retries = p.calls.filter(isRetry);
   assert.ok(retries.length > 0);
@@ -178,8 +191,8 @@ test("a saved half game is offered again on the menu", async () => {
   const p = pad({ ai: smartAi, saved });
   const app = bootDom(FILE, { pad: p });
   await run(app, () => false, 5);
-  assert.equal(app.els.resume.hidden, false);
-  click(app.els.resume);
+  assert.equal(acts(app)[0], "resume", "the saved game leads the menu");
+  pick(app, "resume");
   await run(app, () => over(p));
   assert.equal(p.saves.game.game, "wx");
   /* the first two clues of round 1 were given before the save: it went on from seat 3 */
@@ -197,7 +210,7 @@ test("a tied vote puts nobody out and the next round's prompts still build", asy
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 11 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.ok(g.log.some((e) => e.k === "tie"));
@@ -250,7 +263,7 @@ test("two levels on the menu: the odd ones play on their line, the table on its 
   assert.equal(app.els.levels.hidden, false, "two lines: the menu offers the two levels");
   setLevel(app, 0, "l1"); setLevel(app, 1, "l2");
   assert.deepEqual(p.saves.setup.lv, { civ: "l1", odd: "l2" });
-  click(app.els.watch);
+  pick(app, "watch");
   await run(app, () => false, 3);
   assert.equal(app.els.setup.hidden, false, "the setup comes first");
   click(app.els.go);
@@ -262,7 +275,10 @@ test("two levels on the menu: the odd ones play on their line, the table on its 
   const A = b.models["Line A / model-a"], B = b.models["Line B / model-b"];
   assert.equal(A.games, 5); assert.equal(B.games, 1);
   assert.equal(B.spy.n, 1, "the smarter line played the odd word");
-  click(app.els.benchBtn);
+  const end = app.els.act.children[app.els.act.children.length - 1];
+  click(end.children[2]); await run(app, () => false, 3);
+  assert.equal(app.els.menu.hidden, false, "回菜单 goes back to the cover");
+  pick(app, "bench");
   assert.equal(app.els.stats.hidden, false);
   assert.match(app.els.benchNote.textContent, /20 局/);
 });
@@ -273,7 +289,7 @@ test("with you at the table the seats' lines stay hidden: the line would say who
   const app = bootDom(FILE, { pad: p, seed: 9 });
   await run(app, () => false, 5);
   setLevel(app, 1, "l2");
-  click(app.els.play); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => /轮到你了|投票/.test(app.els.hint.textContent), 2000);
   assert.ok(p.saves.game.seats.some((s) => s.line === "l2"), "the odd seat is on the other line");
   assert.ok(!/Line A|Line B/.test(textOf(app.els.log)), "no line name in the chat while you play");
@@ -304,7 +320,7 @@ test("two odd ones: both get the odd word, the prompt says so; the table must fi
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 21 });
   await run(app, () => false, 5);
-  click(app.els.watch);
+  pick(app, "watch");
   await run(app, () => false, 3);
   /* the first row of the setup holds the odd-one picker */
   const sel = app.els.setRows.children.slice(-7)[0].children[0].children[0];
@@ -328,7 +344,7 @@ test("thoughts: kept with each move, fed back to the same seat, shown while watc
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 4 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.ok(g.log.some((e) => e.k === "desc" && e.w === "先说得稳一点"));
@@ -358,7 +374,7 @@ test("a clue someone already said is sent back", async () => {
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 8 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => (p.saves.game && p.saves.game.round > 1) || over(p));
   const clues = p.saves.game.log.filter((e) => e.k === "desc" && e.r === 1);
   assert.equal(clues.filter((e) => e.t === "大家都知道").length, 1, "only the first one said it");
@@ -376,7 +392,7 @@ test("while a seat thinks, its bubble blinks at the foot of the chat; the runtim
   };
   const app = bootDom(FILE, { pad: p, seed: 7 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => held.length > 0, 50);
   const row = app.els.log.children.filter((c) => c.id === "typing").pop();
   assert.ok(row, "a typing bubble is in the chat");
@@ -408,7 +424,7 @@ test("your own name: typed on the setup page (three characters at most), a crown
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 3 });
   await run(app, () => false, 5);
-  click(app.els.play); await run(app, () => false, 3);
+  pick(app, "play"); await run(app, () => false, 3);
   const row = app.els.setRows.children.find((r) => r.children[1] && r.children[1].id === "myName");
   assert.ok(row, "the setup has a name box when you play");
   row.children[1].value = "阿梁好人<b>";
@@ -450,7 +466,7 @@ test("the discussion and the suspicion scores: one view each before the vote, sc
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 7 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
   const r1 = g.log.filter((e) => e.r === 1);
@@ -490,7 +506,7 @@ test("a clue too short is sent back; your going out says so, opens the words and
   const app = bootDom(FILE, { pad: p, seed: 3 });
   let lastTried = false;
   await run(app, () => false, 5);
-  click(app.els.play); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
   for (let i = 0; i < 4000 && !over(p); i++) {
     app.advance(100); await flush();
     const act = app.els.act.children, h = app.els.hint.textContent;
@@ -530,7 +546,7 @@ test("part of your own word is sent back too: two of its characters in a row, in
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 4 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
   const back = p.calls.filter((r) => isRetry(r) && /^s\d\.t\d$/.test(r.who));
@@ -554,7 +570,7 @@ test("deep thinking after the clues: every AI thinks once, slowly, in private; t
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 7 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.equal(g.deep, true, "on by default");
@@ -577,7 +593,7 @@ test("deep thinking after the clues: every AI thinks once, slowly, in private; t
   const p2 = pad({ ai });
   const app2 = bootDom(FILE, { pad: p2, seed: 7 });
   await run(app2, () => false, 5);
-  click(app2.els.watch); await run(app2, () => false, 3);
+  pick(app2, "watch"); await run(app2, () => false, 3);
   const sel = app2.els.setRows.children.find((r) => r.children[1] && r.children[1].children && r.children[1].children[0] &&
     r.children[1].children[0].children && r.children[1].children[0].children.some((o) => o.value === "off"));
   const s2 = sel.children[1].children[0];
@@ -599,7 +615,7 @@ test("the words streamed while a seat types stop short of any part of its word",
   };
   const app = bootDom(FILE, { pad: p, seed: 7 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => held.length > 0, 50);
   const req = held[0].req, word = /YOUR WORD: (.+)\.$/.exec(req.messages[0].content)[1];
   /* the fake page finds an element by id in its own table: the typing line is app.els.typingText */
@@ -634,7 +650,7 @@ test("an AI clue that names another player is sent back: the clue part only desc
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 5 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const back = p.calls.find((r) => r.who === "s2.d1" && isRetry(r));
   assert.ok(back && /no names and no judging other players/.test(lastMsg(back)), "sent back with the reason");
@@ -657,7 +673,7 @@ test("the referee reads your lines: a rule's own words come back, an ok or a fai
   p.ai.chat = (req) => { try { return chat(req); } catch (e) { const pr = Promise.reject(e); pr.stop = () => {}; return pr; } };
   const app = bootDom(FILE, { pad: p, seed: 3 });
   await run(app, () => false, 5);
-  click(app.els.play); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
   let done = false, other = "";
   for (let i = 0; i < 2000 && !done; i++) {
     app.advance(100); await flush();
@@ -708,7 +724,7 @@ test("a game on: HOME must be held, the menu button and the back key open a menu
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 4 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => false, 3);
   assert.equal(p.guards[p.guards.length - 1], "这局存着，回来接着打", "while the game is on, HOME is held to leave");
   assert.equal(app.els.stop.textContent, "菜单");
@@ -735,4 +751,23 @@ test("a game on: HOME must be held, the menu button and the back key open a menu
   assert.equal(row2.children[1].textContent, "结果");
   click(row2.children[1]);
   assert.ok(!app.els.table.classList.contains("review"));
+});
+
+test("the cover menu: every choice is on it in order, the lines and the rules open pages of their own, the back key comes back", async () => {
+  const p = pad({ ai: smartAi });
+  let left = 0; p.exit = () => { left++; };
+  const app = bootDom(FILE, { pad: p, seed: 2 });
+  await run(app, () => false, 5);
+  assert.deepEqual(acts(app), ["play", "watch", "demo", "lines", "bench", "rules"]);
+  pick(app, "lines");
+  assert.equal(app.els.linesPage.hidden, false); assert.equal(app.els.menu.hidden, true);
+  p.handlers.back.forEach((f) => f()); await run(app, () => false, 2);
+  assert.equal(app.els.menu.hidden, false, "back from the lines page");
+  pick(app, "rules");
+  assert.equal(app.els.rulesPage.hidden, false);
+  assert.ok(app.els.rulesP.textContent.length > 20, "the rules are written out");
+  click(app.els.rulesBack); await run(app, () => false, 2);
+  assert.equal(app.els.menu.hidden, false, "the page's own back button too");
+  p.handlers.back.forEach((f) => f());
+  assert.equal(left, 1, "back on the cover leaves the app");
 });
