@@ -83,12 +83,16 @@
   function wordOf(i) { return isOdd(i) ? S.pair[1] : S.pair[0]; }
   /* what a seat may not say: its word, and in Chinese every two characters in a row from it too (化妆师: 化妆, 妆师), so
      「化妆」 is sent back like 「化妆师」; in English each word of four letters or more (alarm clock: alarm, clock) */
-  function banOf(i) {
-    var w = wordOf(i), out = [w], k;
+  function banOf(i) { return piecesOf(wordOf(i), []); }
+  function piecesOf(w, out) {
+    var k;
+    if (out.indexOf(w) < 0) out.push(w);
     if (LANG === "en") w.split(/[\s-]+/).forEach(function (x) { if (x.length >= 4 && out.indexOf(x) < 0) out.push(x); });
     else for (k = 0; k + 2 <= w.length; k++) if (out.indexOf(w.substr(k, 2)) < 0) out.push(w.substr(k, 2));
     return out;
   }
+  /* your last words: by then the screen has shown you both words, so neither may be said (a played game showed 「赶紧投豆浆那位吧」) */
+  function banBoth() { return piecesOf(S.pair[1], piecesOf(S.pair[0], [])); }
   function alive() { var a = []; S.seats.forEach(function (s, i) { if (s.alive) a.push(i); }); return a; }
   function order() {
     var a = [], i, k;
@@ -514,7 +518,9 @@
     var t = clean(text);
     if (!lastDone) return;
     if (!skip) {
-      var bad = !t ? T.empty : t.length > MAX_LAST ? fmt(T.tooLongN, { n: MAX_LAST }) : LoAgents.checkLine(t, { max: MAX_LAST, banned: banOf(human()) }) ? T.mustNot : null;
+      var bad = !t ? T.empty : t.length > MAX_LAST ? fmt(T.tooLongN, { n: MAX_LAST }) :
+        LoAgents.checkLine(t, { max: MAX_LAST, banned: banOf(human()) }) ? T.mustNot :
+        LoAgents.checkLine(t, { max: MAX_LAST, banned: banBoth() }) ? T.mustNotBoth : null;
       if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
     }
     var f = lastDone; lastDone = null; PAD.sfx("tap");
