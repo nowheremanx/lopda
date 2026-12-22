@@ -94,11 +94,13 @@ function bodyCode(id,status,json){
   return null;
 }
 /* a provider's usage object -> {in, out, cached}: cached is the part of the input served from its prompt cache
-   (OpenAI-style prompt_tokens_details.cached_tokens, or DeepSeek's prompt_cache_hit_tokens) */
+   (OpenAI-style prompt_tokens_details.cached_tokens, DeepSeek's prompt_cache_hit_tokens, or cached_tokens at the top of
+   usage, where Kimi's reference puts it) */
 function usageOf(u){
   function n(x){ return typeof x==="number" && isFinite(x) && x>=0 ? Math.floor(x) : 0; }
   var d=u.prompt_tokens_details;
-  return {"in":n(u.prompt_tokens), out:n(u.completion_tokens), cached:n(d && d.cached_tokens) || n(u.prompt_cache_hit_tokens)};
+  return {"in":n(u.prompt_tokens), out:n(u.completion_tokens),
+    cached:n(d && d.cached_tokens) || n(u.prompt_cache_hit_tokens) || n(u.cached_tokens)};
 }
 function fail(code,detail){ var e=new Error(detail||code); e.code=code; return e; }
 
