@@ -8,7 +8,7 @@
  *
  * The state is saved after every step (PAD.save "game"), so a call stopped by HOME or a locked phone is asked again
  * from where it stopped. Each round is clues, a discussion, then a vote. Cost: about 25 calls a round with six AI; a played
- * four-round game took about 340 thousand tokens before 0.14.1 kept only short tags of the questions in the history, a long
+ * four-round game took about 340 thousand tokens before 0.15.1 kept only short tags of the questions in the history, a long
  * one with ties can pass a million (SPEC.md 6.12, decisions.md sections 118 and 119).
  */
 (function () {
@@ -1212,6 +1212,8 @@
   function drawLevels() {
     var box = $("levels"); box.textContent = "";
     $("linesNote").textContent = aiState === "ready" && lines.length < 2 ? T.linesOne : "";
+    /* the lines live in the handheld's Settings: one button there, with or without a line yet */
+    var go = $("toAiSettings"); go.hidden = !(PAD.ai && typeof PAD.ai.openSettings === "function"); go.textContent = T.toAiSettings;
     if (aiState !== "ready" || lines.length < 2) { box.hidden = true; return; }
     box.hidden = false;
     if (!setup) setup = { v: 1, ai: [] };
@@ -1236,16 +1238,21 @@
     var ready = aiState === "ready", items = [], acts = [];
     function add(label, act, more) { var it = { label: label }; for (var k in more || {}) it[k] = more[k]; items.push(it); acts.push(act); }
     if (saved && saved.phase !== "over") add(T.mResume, "resume", { status: fmt(T.resumeAt, { n: saved.round }) });
+    /* no line yet (or this app's AI off, or the budget spent): the way to fix it comes first, one tap to the handheld's
+       own Settings -> AI line page (the owner, 2026-12-22: a first start could not find where to set it up) */
+    if (canSetUp()) add(T.mSetup, "setup", { status: T.setupNote });
+    /* with no line, what can be done now comes first: setting one up, then the recording */
+    if (!ready) add(T.mDemo, "demo", { status: T.demoNote });
     add(T.mPlay, "play", ready ? null : { locked: true, reason: lockWhy() });
     add(T.mWatch, "watch", ready ? null : { locked: true, reason: lockWhy() });
-    add(T.mDemo, "demo", { status: T.demoNote });
+    if (ready) add(T.mDemo, "demo", { status: T.demoNote });
     if (typeof PAD.importFile === "function") add(T.mLoad, "load", { status: T.loadNote });
     add(T.mLines, "lines");
     add(T.mBench, "bench");
     add(T.mRules, "rules");
     coverActs = acts;
     $("cover").setAttribute("data-acts", acts.join(" ")); /* what each place in the menu does, for tests and a reader */
-    var index = ready || acts[0] === "resume" ? 0 : acts.indexOf("demo");
+    var index = 0;
     var note = coverMsg || (ready ? fmt(T.readyShort, { left: coverLeft }) : lockWhy());
     if (cover) { cover.set({ items: items, index: Math.min(cover.index(), items.length - 1), note: note }); return; }
     cover = LoTitle.mount($("cover"), {
@@ -1257,6 +1264,10 @@
       onPick: function (i) { pickMenu(coverActs[i]); }
     });
   }
+  function canSetUp() {
+    return PAD.ai && typeof PAD.ai.openSettings === "function" && (aiState === "nokey" || aiState === "off" || aiState === "over");
+  }
+  function openAiSettings() { if (PAD.ai && typeof PAD.ai.openSettings === "function") { PAD.sfx("tap"); PAD.ai.openSettings(); } }
   function pickMenu(act) {
     coverMsg = "";
     if (act === "resume") resume();
@@ -1264,6 +1275,7 @@
     else if (act === "lines") { screen("linesPage"); drawLevels(); PAD.sfx("tap"); }
     else if (act === "bench") showStats();
     else if (act === "load") loadGame();
+    else if (act === "setup") openAiSettings();
     else if (act === "rules") { screen("rulesPage"); PAD.sfx("tap"); }
   }
   var coverLeft = 0;
@@ -1285,6 +1297,7 @@
   $("setBack").addEventListener("click", showMenu);
   $("linesBack").addEventListener("click", showMenu);
   $("rulesBack").addEventListener("click", showMenu);
+  $("toAiSettings").addEventListener("click", openAiSettings);
   $("randCards").addEventListener("click", randomCards);
   $("benchBack").addEventListener("click", showMenu);
   $("benchClear").addEventListener("click", function () {

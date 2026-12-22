@@ -284,7 +284,7 @@ second per app, named and custom together.
   same id again carries on from the old save; Settings → App saves is where the player clears it.
   This is a promise to the player: your save format must keep reading what earlier versions wrote
   (section 8).
-- Budget: 1 MB of JSON per app (runtime 1.22.1+; 256 KB before). Writes past the budget are dropped.
+- Budget: 1 MB of JSON per app (runtime 1.22.2+; 256 KB before). Writes past the budget are dropped.
 - Saves are batched by the runtime; do not save on every frame.
 - `PAD.load` can reject. The code is `"corrupt"` (the bytes are not a save), `"readfail"` (storage
   could not be read) or `"newer"` (a document format this runtime does not know). Catch it, tell the
@@ -890,7 +890,14 @@ await PAD.ai.lines();       // -> [{id, name, model, def}]: the player's lines t
                             //    (def: true). Names and models only, never a key. Let the player choose; don't store an
                             //    id for long: a line can be turned off or deleted (then the call fails as `noline`).
 PAD.ai.endGame("g7");       // the game is over: its total is closed on the player's usage page
+PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; its back key starts the app again
 ```
+
+- **`openSettings()`** (runtime 1.22.1; check `typeof PAD.ai.openSettings === "function"`) takes the player straight to the
+  runtime's Settings → AI line page, where they connect a line, turn this app's AI back on or raise its budget. The app
+  closes as on HOME (its saves are written first); that page's back key starts it again, so it reads `status()` afresh.
+  Call it only from the player's own tap, for example as a "set up AI" item shown while `status()` is `nokey`, `off` or
+  `over`. The runtime ignores it over its own dialogs and more than once every two seconds.
 
 - **Failures** reject with `err.code`: `off` (the player turned AI off for this app), `nokey` (no AI line),
   `denied` (no permission, or the player said no), `over` (a budget is spent), `busy` (too many calls: 16 already
@@ -908,7 +915,7 @@ PAD.ai.endGame("g7");       // the game is over: its total is closed on the play
   text together; no pictures, no tools, nothing else crosses. At most 3 calls of one app run at once (4 for all apps
   together); the rest wait in turn. Every call of the app stops (`stopped`) when it closes or the page is hidden.
 - **Budgets.** The player sees every app's tokens on Settings → AI 线路 → 用量与预算 and sets its caps there. The
-  defaults (runtime 1.22.1+): 2,000,000 tokens a game, 3,000,000 a day and 10,000,000 a month per app, 20,000,000 a month for all store apps
+  defaults (runtime 1.22.2+): 2,000,000 tokens a game, 3,000,000 a day and 10,000,000 a month per app, 20,000,000 a month for all store apps
   together; input and output count alike. A call that could pass a cap is refused before it goes out (`over`).
   `status().left` says what is left; show it, and end a game cleanly when it runs low.
 - **Permission.** The install dialog shows the AI icon and grants it. An app that has the permission but no grant
