@@ -64,7 +64,8 @@ const pick = (app, act) => {
   for (let k = 0; k < i; k++) press("down");
   press("a");
 };
-const over = (p) => p.saves.game && p.saves.game.phase === "over";
+/* over: won, and the AI have had their word after the game (none in the recording) */
+const over = (p) => p.saves.game && p.saves.game.phase === "over" && (p.saves.game.posted || p.saves.game.mode === "demo");
 
 test("the recorded game plays to the end with no AI line, and the table wins", async () => {
   const p = pad();
@@ -97,20 +98,36 @@ test("six AI play to a winner; each seat is told only its own word, never whethe
   const oddIn = g.odd.filter((i) => g.seats[i].alive).length, restIn = g.seats.filter((s) => s.alive).length - oddIn;
   if (g.winner === "spy") assert.ok(oddIn >= restIn || g.round >= 8, "odd " + oddIn + " rest " + restIn + " round " + g.round);
   else assert.equal(oddIn, 0);
-  assert.match(p.calls[0].messages[0].content, /the odd side wins as soon as the odd one is as many as the others \(one against one\)/);
+  /* the prompt says "undercover", never "odd": a model thinking in Chinese read "odd" as 奇数 */
+  for (const req of p.calls) for (const m of req.messages) assert.ok(!/\bodd\b/i.test(String(m.content)), "no 'odd' in what " + req.who + " reads");
+  assert.match(p.calls[0].messages[0].content, /the undercover side wins as soon as the undercover is as many as the others \(one against one\)/);
   assert.ok(p.calls.length >= 12 && p.calls.length <= 80, "calls: " + p.calls.length);
-  for (const req of p.calls) {
+  for (const req of p.calls.filter((r) => !/\.end$/.test(r.who))) {
     const seat = +/^s(\d)\./.exec(req.who)[1] - 1;
     const odd = g.odd.includes(seat), mine = odd ? g.pair[1] : g.pair[0], theirs = odd ? g.pair[0] : g.pair[1];
     const all = req.messages.map((m) => m.content).join("\n");
     assert.ok(req.messages[0].content.endsWith("YOUR WORD: " + mine + "."), req.who);
     assert.ok(!all.includes(theirs), req.who + " must not see the other word: " + theirs + " in " + all.slice(Math.max(0, all.indexOf(theirs) - 80), all.indexOf(theirs) + 40));
-    assert.ok(!/You are the odd one\.|[Ss]eat \d+ (holds|has) the odd/.test(all), req.who);
+    assert.ok(!/You are (the odd one|the undercover)\.|[Ss]eat \d+ (holds|has) the (odd|undercover)/.test(all), req.who);
     assert.equal(req.game, g.game);
   }
   assert.deepEqual(p.ended, [g.game]);
   await run(app, () => /token/.test(app.els.cost.textContent), 20);
   assert.match(app.els.cost.textContent, /token/);
+  /* after the game: the result is said, then every AI thinks it over slowly and says one line, thought kept and shown */
+  const ends = p.calls.filter((r) => /\.end$/.test(r.who));
+  assert.equal(ends.length, 6, "all six, out or in");
+  assert.ok(ends.every((r) => r.max === 1500 && r.quick === undefined), "with the model's own thinking on");
+  for (const r of ends) {
+    const i = +r.who[1] - 1, odd = g.odd.includes(i), won = (g.winner === "spy") === odd;
+    assert.ok(lastMsg(r).includes(g.pair[0]) && lastMsg(r).includes(g.pair[1]), "both words are open now");
+    assert.match(lastMsg(r), new RegExp("You " + (odd ? "were the undercover" : "had the common word") + " and your side " + (won ? "won" : "lost")));
+  }
+  const res = g.log.findIndex((e) => e.k === "sys" && /(赢了|获胜|胜)/.test(e.t)), posts = g.log.filter((e) => e.k === "post");
+  assert.equal(posts.length, 6);
+  assert.ok(res >= 0 && res < g.log.indexOf(posts[0]), "the result first, then the words after the game");
+  assert.ok(posts.every((e) => e.w === "先说得稳一点" && /^常见的东西s\d\.end$/.test(e.t)));
+  assert.ok(app.els.log.children.some((row) => row.children && row.children[1] && /感言/.test(row.children[1].children[0].textContent)), "tagged 感言");
 });
 
 test("with you at the table: a clue with your word is refused, your clue and vote go in, the game ends", async () => {
@@ -332,8 +349,8 @@ test("two odd ones: both get the odd word, the prompt says so; the table must fi
   assert.equal(g.odd.length, 2);
   const first = p.calls[0].messages[0].content;
   assert.match(first, /6 players sit at a table/);
-  assert.match(first, /Two players, the odd ones/);
-  assert.match(first, /the odd ones still in are as many as the others \(two against two\)/);
+  assert.match(first, /Two players, the undercovers/);
+  assert.match(first, /the undercovers still in are as many as the others \(two against two\)/);
   assert.match(first, /cover for them/);
   const odd = g.odd.filter((i) => g.seats[i].alive).length, rest = g.seats.filter((s) => s.alive).length - odd;
   if (g.winner === "civ") assert.equal(odd, 0, "the table wins only when both are out");
@@ -361,7 +378,7 @@ test("thoughts: kept with each move, fed back to the same seat, shown while watc
   assert.match(lastMsg(d2), /^SINCE YOUR LAST TURN:/);
   /* the table's state is spelled out each turn */
   assert.match(lastMsg(d2), /Round 2 of 8\. Still in: seats [\d, ]+\./);
-  assert.match(d2.messages[0].content, /hunt the odd one/);
+  assert.match(d2.messages[0].content, /hunt the undercover/);
   const deep = (el) => el.className === "why" || (el.children || []).some(deep);
   assert.ok(app.els.log.children.some(deep));
 });
@@ -477,7 +494,7 @@ test("the discussion and the suspicion scores: one view each before the vote, sc
   const d = r1.find((e) => e.k === "desc" && e.s !== 2);
   assert.equal(d.sus[2], 90);
   assert.ok(!(d.s in d.sus) && !(8 in d.sus) && Object.values(d.sus).every((v) => typeof v === "number"));
-  assert.ok(p.calls.every((r) => /"sus": \{"\d": 0-100/.test(lastMsg(r)) || /voted out, and you had the common word/.test(lastMsg(r))));
+  assert.ok(p.calls.every((r) => /"sus": \{"\d": 0-100/.test(lastMsg(r)) || /voted out, and you had the common word|The game is over/.test(lastMsg(r))));
   /* the seat sees its own scores again in its conversation */
   const later = p.calls.find((r) => r.who === "s1.t1");
   assert.ok(later.messages.some((m) => m.role === "assistant" && /"sus"/.test(m.content)));
@@ -778,4 +795,64 @@ test("the cover menu: every choice is on it in order, the lines and the rules op
   assert.equal(app.els.menu.hidden, false, "the page's own back button too");
   p.handlers.back.forEach((f) => f());
   assert.equal(left, 1, "back on the cover leaves the app");
+});
+
+test("an exported game loads back and plays again line by line; nothing is stored, no AI is called, a bad file is refused", async () => {
+  let exported = null, next = null;
+  const p = pad({ ai: smartAi });
+  p.exportFile = (o) => { exported = o; return Promise.resolve("saved"); };
+  p.importFile = () => Promise.resolve(next);
+  const app = bootDom(FILE, { pad: p, seed: 6 });
+  await run(app, () => false, 5);
+  assert.ok(acts(app).includes("load"), "the cover offers 载入复盘 when files can be imported");
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => over(p));
+  click(app.els.stop);
+  const items = app.els.sheetBtns.children.slice(-4);
+  click(items.find((b) => b.textContent.startsWith("导出这局"))); await flush();
+  assert.ok(exported && JSON.parse(exported.data).game.log.length > 10);
+  const end = app.els.act.children[app.els.act.children.length - 1];
+  click(end.children[2]); await run(app, () => false, 3);
+  const game = JSON.parse(exported.data).game, calls = p.calls.length;
+  p.saves.game = { kept: 1 };
+  /* as base64, the way some phones hand a .json back */
+  next = { name: "x.json", type: "", data: "data:application/json;base64," + Buffer.from(exported.data, "utf8").toString("base64") };
+  pick(app, "load"); await flush(); await flush();
+  assert.equal(app.els.table.hidden, false, "the table opens");
+  assert.match(app.els.hint.textContent, new RegExp("复盘：第 1 / " + game.log.length + " 句"));
+  assert.ok(app.els.seats.children.slice(-6).every((d) => !d.classList.contains("out")), "everyone is in at the start");
+  app.advance(1000); app.advance(5000); await flush();
+  assert.match(app.els.hint.textContent, /复盘：第 [23] \//, "it moves on by itself");
+  const row = app.els.act.children[app.els.act.children.length - 1];
+  assert.deepEqual(row.children.map((b) => b.textContent), ["暂停", "下一句", "看结局"]);
+  click(row.children[0]);
+  const at = app.els.hint.textContent; app.advance(20000); await flush();
+  assert.equal(app.els.hint.textContent, at, "paused");
+  click(app.els.act.children[app.els.act.children.length - 1].children[1]);
+  assert.notEqual(app.els.hint.textContent, at, "下一句 shows one more even while paused");
+  click(app.els.act.children[app.els.act.children.length - 1].children[2]);
+  assert.match(app.els.result.textContent, /赢了/);
+  assert.match(app.els.words.textContent, new RegExp(game.pair[0]));
+  const outs = game.seats.map((s, i) => s.alive ? -1 : i).filter((i) => i >= 0);
+  outs.forEach((i) => assert.ok(app.els.seats.children.slice(-game.seats.length)[i].classList.contains("out")));
+  const endRow = app.els.act.children[app.els.act.children.length - 1];
+  assert.deepEqual(endRow.children.map((b) => b.textContent), ["从头再看", "回顾", "回菜单"]);
+  assert.equal(p.calls.length, calls, "no AI");
+  assert.deepEqual(p.saves.game, { kept: 1 }, "the saved game is left alone");
+  click(endRow.children[2]); await run(app, () => false, 3);
+  assert.deepEqual(p.saves.game, { kept: 1 }, "going back keeps it too");
+  assert.equal(app.els.menu.hidden, false);
+  /* not an export of this app, or broken: refused, the cover stays */
+  for (const bad of ['{"app":"other","game":{}}', "not json", JSON.stringify({ app: "odd-word", game: { seats: [], log: [], pair: [], odd: [] } })]) {
+    next = { name: "x.json", type: "application/json", data: bad };
+    pick(app, "load"); await flush(); await flush();
+    assert.equal(app.els.menu.hidden, false, bad);
+  }
+  /* out-of-range fields are cleaned, not trusted */
+  const g2 = JSON.parse(exported.data);
+  g2.game.seats[0].card = 999; g2.game.log.push({ r: 1, k: "desc", s: 42, t: "x" }, { r: 1, k: "evil", s: 0, t: "x" });
+  next = { name: "x.json", type: "application/json", data: JSON.stringify(g2) };
+  pick(app, "load"); await flush(); await flush();
+  assert.equal(app.els.table.hidden, false);
+  assert.match(app.els.hint.textContent, new RegExp("/ " + game.log.length + " 句"), "the two bad lines are dropped");
 });

@@ -68,7 +68,8 @@ export function bootDom(file, opt = {}) {
       const i = list.indexOf(f);
       if (i >= 0) list.splice(i, 1);
     },
-    Date: { now: () => now },
+    /* the page's clock: Date.now() and new Date() both read the manual clock */
+    Date: Object.assign(function FakeDate() { return new Date(now); }, { now: () => now }),
     Math: Object.create(Math, { random: { value: mulberry32(opt.seed || 1) } })
   };
   if (opt.pad) g.PAD = opt.pad;
