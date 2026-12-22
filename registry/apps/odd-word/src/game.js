@@ -734,9 +734,23 @@
   }
   /* the AI's private thoughts: always when watching, and after the game for the review when you played */
   function showWhy() { return S.mode !== "play" || S.phase === "over" || youOut(); }
+  /* the words a seat is typing are shown before the line is checked, so they stop short of any part of its word: up to
+     the first such piece (that answer is sent back and the next try starts over), and a last character or two that may
+     be the start of one wait for the next piece of the stream */
+  function safeLive(i, text) {
+    var ban = banOf(i), low = text.toLowerCase(), cut = text.length, k, n, b;
+    for (k = 0; k < ban.length; k++) { n = low.indexOf(ban[k].toLowerCase()); if (n >= 0 && n < cut) cut = n; }
+    text = text.slice(0, cut); low = low.slice(0, cut);
+    for (k = 0; k < ban.length; k++) {
+      b = ban[k].toLowerCase();
+      for (n = Math.min(b.length - 1, low.length); n > 0; n--) if (low.slice(low.length - n) === b.slice(0, n)) break;
+      if (n > 0 && low.length - n < text.length) { text = text.slice(0, low.length - n); low = low.slice(0, text.length); }
+    }
+    return text;
+  }
   function liveLine(i, text) {
     if (!$("typingText")) typingRow(i);
-    $("typingText").textContent = text.replace(/\\n/g, " ").replace(/\\"/g, "\"") + " ";
+    $("typingText").textContent = safeLive(i, text.replace(/\\n/g, " ").replace(/\\"/g, "\"")) + " ";
     var box = $("log"); box.scrollTop = box.scrollHeight;
   }
   function showAction(kind, seat) {

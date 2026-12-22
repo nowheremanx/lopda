@@ -457,7 +457,11 @@ function thinkNone(){Object.keys(thinkers).forEach(function(k){think(+k,false);}
 function retrying(i,t){if(!running)return;$("hint").textContent=fmt(T.retrying,{name:shown(i),why:T.botWhy[t.why]||t.why,n:t.n,of:t.of});var tx=$("typingText");if(tx)tx.textContent="";}
 function mixedLines(){var seen={};S.seats.forEach(function(s){if(s.line)seen[s.line]=1;});return Object.keys(seen).length>1;}
 function showWhy(){return S.mode!=="play"||S.phase==="over"||youOut();}
-function liveLine(i,text){if(!$("typingText"))typingRow(i);$("typingText").textContent=text.replace(/\\n/g," ").replace(/\\"/g,"\"")+" ";var box=$("log");box.scrollTop=box.scrollHeight;}
+function safeLive(i,text){var ban=banOf(i),low=text.toLowerCase(),cut=text.length,k,n,b;for(k=0;k<ban.length;k++){n=low.indexOf(ban[k].toLowerCase());if(n>=0&&n<cut)cut=n;}
+text=text.slice(0,cut);low=low.slice(0,cut);for(k=0;k<ban.length;k++){b=ban[k].toLowerCase();for(n=Math.min(b.length-1,low.length);n>0;n--)if(low.slice(low.length-n)===b.slice(0,n))break;if(n>0&&low.length-n<text.length){text=text.slice(0,low.length-n);low=low.slice(0,text.length);}
+}
+return text;}
+function liveLine(i,text){if(!$("typingText"))typingRow(i);$("typingText").textContent=safeLive(i,text.replace(/\\n/g," ").replace(/\\"/g,"\""))+" ";var box=$("log");box.scrollTop=box.scrollHeight;}
 function showAction(kind,seat){var a=$("act");a.textContent="";dropTyping();$("hint").textContent="";if(kind!=="vote"&&kind!=="voteSay"&&kind!=="voting"&&kind!=="reflect")thinkNone();$("table").classList.remove("typing");function btn(label,fn,primary,into){var b=document.createElement("button");b.type="button";b.textContent=label;if(primary)b.className="primary";b.addEventListener("click",fn);(into||a).appendChild(b);return b;}
 function typeRow(ph,go,fold){var r=document.createElement("div");r.className="row";var inp=document.createElement("input");inp.type="text";inp.maxLength=100;inp.placeholder=ph;inp.setAttribute("enterkeyhint","send");inp.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();go(inp.value);}});if(fold){inp.addEventListener("focus",function(){$("table").classList.add("typing");});inp.addEventListener("blur",function(){$("table").classList.remove("typing");});}
 r.appendChild(inp);a.appendChild(r);return{row:r,input:inp};}

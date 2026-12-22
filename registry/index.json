@@ -641,7 +641,7 @@
         "................",
         "................"
       ],
-      "version": "0.8.0",
+      "version": "0.9.0",
       "released": "2026-12-21",
       "updated": "2026-12-21",
       "description": "你和 AI 六人一桌玩谁是卧底，1 或 2 个卧底：一人一句描述，投票找出词不一样的人。也能全 AI 观战。",
@@ -658,8 +658,8 @@
         "files"
       ],
       "path": "apps/odd-word/index.html",
-      "sha256": "62d75d76bd634ef3f4bd9203e30328252fde176b453b41cd2e85643bf3e36f63",
-      "bytes": 87991
+      "sha256": "36916b6dcca3e1efde9f21b76ed9d519f991eac950adb2506c052010a6af6fdb",
+      "bytes": 88476
     },
     {
       "spec": "lopda/1",

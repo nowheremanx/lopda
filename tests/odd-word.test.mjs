@@ -556,3 +556,35 @@ test("deep thinking after the clues: every AI thinks once, slowly, in private; t
   assert.equal(p2.saves.game.deep, false);
   assert.ok(!p2.calls.some((r) => /\.m\d$/.test(r.who)));
 });
+
+test("the words streamed while a seat types stop short of any part of its word", async () => {
+  const p = pad({ ai: smartAi });
+  const chat = p.ai.chat, held = [];
+  p.ai.chat = (req) => {
+    if (held.length) return chat(req);
+    let answer; const pr = new Promise((ok) => { answer = ok; }); pr.stop = () => {};
+    held.push({ req, answer });
+    return pr;
+  };
+  const app = bootDom(FILE, { pad: p, seed: 7 });
+  await run(app, () => false, 5);
+  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => held.length > 0, 50);
+  const req = held[0].req, word = /YOUR WORD: (.+)\.$/.exec(req.messages[0].content)[1];
+  /* the fake page finds an element by id in its own table: the typing line is app.els.typingText */
+  const shown = () => app.els.typingText.textContent.trim();
+  const head = '{"think":"x","say":"';
+  req.onText("", head + "我觉得");
+  assert.equal(shown(), "我觉得");
+  req.onText("", head + "我觉得" + word[0]);
+  assert.equal(shown(), "我觉得", "a first character that may start a piece of the word waits");
+  req.onText("", head + "我觉得" + word + "很好");
+  assert.equal(shown(), "我觉得", "the word and all after it stay hidden");
+  req.onText("", head + "像" + word.slice(word.length - 2) + "吗");
+  assert.equal(shown(), "像", "two of its characters in a row stay hidden too");
+  req.onText("", head + "换个说法");
+  assert.equal(shown(), "换个说法", "the next try starts over");
+  held[0].answer({ text: smartAi(req), json: JSON.parse(smartAi(req)), usage: { in: 1, out: 1, cached: 0, est: false } });
+  await run(app, () => over(p));
+  assert.ok(over(p));
+});
