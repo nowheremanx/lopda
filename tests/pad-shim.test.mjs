@@ -912,4 +912,7 @@ test("PAD.ai: only with the runtime's ai option; chat sends only known fields, s
   assert.ok(Object.isFrozen(got[0]));
   a.PAD.ai.endGame("g1");
   assert.deepEqual(a.posted().pop(), { op: "ai", kind: "end", game: "g1", pad: 1 });
+  /* openSettings(): one message, nothing back (runtime 1.22.1) */
+  assert.equal(a.PAD.ai.openSettings(), undefined);
+  assert.deepEqual(a.posted().pop(), { op: "ai", kind: "settings", pad: 1 });
 });

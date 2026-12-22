@@ -72,7 +72,7 @@ test("the recorded game plays to the end with no AI line, and the table wins", a
   const app = bootDom(FILE, { pad: p });
   await run(app, () => false, 5);
   assert.match(app.els.state.textContent, /看录像/);
-  assert.equal(acts(app).indexOf("demo"), 2, "no AI line: play and watch are there but locked, the recording is open");
+  assert.deepEqual(acts(app).slice(0, 3), ["demo", "play", "watch"], "no AI line: the recording first, play and watch there but locked");
   pick(app, "play"); await run(app, () => false, 3);
   assert.equal(app.els.setup.hidden, true, "a locked game does not open");
   pick(app, "demo");
@@ -855,4 +855,31 @@ test("an exported game loads back and plays again line by line; nothing is store
   pick(app, "load"); await flush(); await flush();
   assert.equal(app.els.table.hidden, false);
   assert.match(app.els.hint.textContent, new RegExp("/ " + game.log.length + " 句"), "the two bad lines are dropped");
+});
+
+test("no AI line yet: 接 AI 线路 leads the cover and opens the handheld's AI page; the lines page has the same way in", async () => {
+  let opened = 0;
+  const p = pad({ ai: smartAi });
+  p.ai.status = () => Promise.resolve({ state: "nokey", left: { day: 0, month: 0 } });
+  p.ai.openSettings = () => { opened++; };
+  const app = bootDom(FILE, { pad: p, seed: 2 });
+  await run(app, () => false, 5);
+  assert.deepEqual(acts(app).slice(0, 4), ["setup", "demo", "play", "watch"], "the way to fix it first, then the recording");
+  pick(app, "setup");
+  assert.equal(opened, 1, "PAD.ai.openSettings is called");
+  pick(app, "lines");
+  assert.equal(app.els.toAiSettings.hidden, false);
+  click(app.els.toAiSettings);
+  assert.equal(opened, 2);
+  /* ready: no set-up item on the cover; an older runtime without openSettings: none either */
+  const p2 = pad({ ai: smartAi });
+  const app2 = bootDom(FILE, { pad: p2, seed: 2 });
+  await run(app2, () => false, 5);
+  assert.ok(!acts(app2).includes("setup"));
+  const p3 = pad({ ai: smartAi });
+  p3.ai.status = () => Promise.resolve({ state: "nokey", left: { day: 0, month: 0 } });
+  const app3 = bootDom(FILE, { pad: p3, seed: 2 });
+  await run(app3, () => false, 5);
+  assert.ok(!acts(app3).includes("setup"), "no openSettings, no item");
+  assert.equal(acts(app3)[0], "demo");
 });

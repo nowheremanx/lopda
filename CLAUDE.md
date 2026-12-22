@@ -245,7 +245,7 @@ node --test                                  # the test suite; must pass
 - `"cheats"` (runtime 1.21.0+, SPEC.md 2.1, optional): named changes to the app's own save (`set` / `merge` / `add` / `union` ops, an optional int or choice arg) that the Terminal's `cheat <app> <name> [value] --yes` applies; data, never code; checked by runtime/cheats.js.
 - `"ai"` (runtime 1.22.0+, SPEC.md 6.12, experimental: check `PAD.ai` exists): `PAD.ai.status()`, `PAD.ai.chat({messages, max, json,
   temperature, game, who, line, quick, onText, onRetry})` -> {text, json?, usage} with `.stop()` (the runtime itself tries a call that failed on the way up to three times, onRetry hears each, the error carries `tries`), `PAD.ai.usage(game?)`, `PAD.ai.endGame(game)`,
-  `PAD.ai.lines()` -> [{id, name, model, def}] (the player's lines, never a key; `line` sends a call down one); text only, the
+  `PAD.ai.lines()` -> [{id, name, model, def}] (the player's lines, never a key; `line` sends a call down one), `PAD.ai.openSettings()` (runtime 1.22.1: the app leaves for Settings -> AI line, whose back key starts it again); text only, the
   runtime picks the line otherwise (the "apps" use), meters every call and enforces the player's budgets (Settings -> AI 线路 -> 用量与预算);
   sdk/dev.html has a fake AI; sdk/examples/ai-echo is the example. decisions.md section 118.
 - `PAD.roster` (runtime 1.21.3+, SPEC.md 6.11, experimental, no permission): a frozen array of forum residents' replies

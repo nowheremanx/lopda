@@ -33,6 +33,7 @@
  *                           {pad:1, op:"link", action:"close"}
  *                           {pad:1, op:"ai", i, kind:"status"}  or  {pad:1, op:"ai", i, kind:"usage", game}   (needs "ai")
  *                           {pad:1, op:"ai", i, kind:"lines"}
+ *                           {pad:1, op:"ai", kind:"settings"}   (PAD.ai.openSettings, runtime 1.22.1)
  *                           {pad:1, op:"ai", i, kind:"chat", req:{messages, max, json, temperature, game, who, line, quick}}
  *                           {pad:1, op:"ai", kind:"stop", target}  or  {pad:1, op:"ai", kind:"end", game}
  *                           {pad:1, op:"help", has}   (has: true while the app listens to PAD.on("help"))
@@ -408,7 +409,10 @@ function lopdaPadShim(opts) {
     /* -> Promise<{calls, in, out}>: one game's total, or today's without a game */
     usage: function (game) { return aiAsk("usage", { game: typeof game === "string" ? game : "" }); },
     /* the game is over: its total is closed in the player's usage page */
-    endGame: function (game) { if (typeof game === "string") post({ op: "ai", kind: "end", game: game }); }
+    endGame: function (game) { if (typeof game === "string") post({ op: "ai", kind: "end", game: game }); },
+    /* runtime 1.22.1: the app leaves for the runtime's Settings -> AI line page (to connect a line, turn this app's AI
+       back on, raise its budget); that page's back key starts the app again. Call it from the player's own tap. */
+    openSettings: function () { post({ op: "ai", kind: "settings" }); }
   });
 
   /* The forum residents' roster (runtime 1.21.3, SPEC.md 6.11): the people this app may show, in the order they joined,

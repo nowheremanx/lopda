@@ -987,6 +987,41 @@ test("the ⋯ menu offers 说明 only while the app listens to PAD.on(\"help\"),
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
+test("PAD.ai.openSettings opens Settings -> AI line, whose back key starts the app again; the Settings row's back stays in Settings", { skip, timeout: 30000 }, async (t) => {
+  const { p, errors } = await page(t, { locale: "zh-CN" });
+  await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.LP && LP.S.apps.some((a) => a.id === "calculator"));
+  const html = '<!doctype html><body style="height:100%"><button id="go" style="width:100%;height:80px">AI</button><script>' +
+    'document.getElementById("go").onclick=function(){PAD.ai.openSettings();};<\/script></body>';
+  await p.evaluate((h) => LP.runApp({ id: "ai-set-probe", name: "Probe", version: "1.0.0", permissions: ["ai"], html: h }), html);
+  await p.waitForSelector("#v-run:not([hidden])");
+  await p.frameLocator("#run-frame").locator("#go").click();
+  await p.waitForFunction(() => !document.getElementById("v-set-ai").hidden);
+  assert.equal(await p.isHidden("#v-run"), true, "the app left, as on HOME");
+  await p.click("#set-ai-back");
+  await p.waitForSelector("#v-run:not([hidden])");
+  await p.frameLocator("#run-frame").locator("#go").waitFor();
+  assert.equal(await p.textContent("#run-title"), "Probe · v1.0.0", "the same app, started again");
+  /* again at once: ignored (at most once every two seconds) */
+  await p.frameLocator("#run-frame").locator("#go").click();
+  await p.waitForTimeout(400);
+  assert.equal(await p.isHidden("#v-set-ai"), true);
+  /* an app without "ai" cannot open it */
+  await p.evaluate((h) => LP.runApp({ id: "ai-set-none", name: "None", version: "1.0.0", html: h }), html);
+  await p.waitForTimeout(2200);
+  await p.frameLocator("#run-frame").locator("#go").click();
+  await p.waitForTimeout(400);
+  assert.equal(await p.isHidden("#v-set-ai"), true);
+  /* reached from Settings, the page's back goes to Settings as before */
+  await p.evaluate(() => LP.builtins.find((b) => b.id === "settings").open());
+  await p.waitForFunction(() => !document.getElementById("v-settings").hidden);
+  await p.click("#set-ai-open");
+  await p.waitForFunction(() => !document.getElementById("v-set-ai").hidden);
+  await p.click("#set-ai-back");
+  await p.waitForFunction(() => !document.getElementById("v-settings").hidden);
+  assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
+});
+
 test("◂ is the app's back key while it listens to PAD.on(\"back\"); PAD.guard makes HOME and ◂ leave only when held", { skip, timeout: 30000 }, async (t) => {
   const { p, errors } = await page(t, { locale: "zh-CN" });
   await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
