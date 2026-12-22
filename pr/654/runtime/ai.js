@@ -1,6 +1,6 @@
 /*
- * Lo-PDA runtime: the AI line (decisions.md sections 34 and 61). Five OpenAI-compatible chat completions providers from
- * a fixed table; the request goes to the chosen provider's own address, called straight from the page with the user's own
+ * Lo-PDA runtime: the AI line (decisions.md sections 34 and 61). Five OpenAI-compatible chat completions providers and
+ * Anthropic's own Messages API from a fixed table; the request goes to the chosen provider's own address, called straight from the page with the user's own
  * key, and the key is only ever sent there (never to another provider, never to a URL a caller passes). Each provider
  * answers the browser's CORS check, so no server sits in between. Streams the answer as server-sent events and hands it
  * over piece by piece. A model can think for minutes before it writes; a reasoning model streams its thinking.
@@ -55,8 +55,62 @@ var PROVIDERS=[
   {id:"siliconflow", name:{zh:"硅基流动", en:"SiliconFlow"}, url:"https://api.siliconflow.cn/v1/chat/completions",
     models:"https://api.siliconflow.cn/v1/models?type=text",
     model:"deepseek-ai/DeepSeek-V4-Flash", vision:true, visionModel:"Pro/moonshotai/Kimi-K2.6",
-    site:"cloud.siliconflow.cn", keyHint:"sk-", usageOpt:true, quick:{enable_thinking:false}}
+    site:"cloud.siliconflow.cn", keyHint:"sk-", usageOpt:true, quick:{enable_thinking:false}},
+  /* https://platform.claude.com/docs/en/api/messages: Anthropic's own Messages API, not a chat completions shape (kind
+     "anthropic": the request, the stream and the token counts are translated below). The key goes in x-api-key; the page
+     calls it straight from the browser, which Anthropic allows when anthropic-dangerous-direct-browser-access is sent
+     (its CORS check answers for that header). API version 2026-10-21 refuses temperature, so none is sent. A short turn
+     asks for effort "low": thinking stays on in the current models and counts against max_tokens, so thinkRoom is added. */
+  {id:"anthropic", kind:"anthropic", name:{zh:"Anthropic", en:"Anthropic"}, url:"https://api.anthropic.com/v1/messages",
+    models:"https://api.anthropic.com/v1/models", model:"claude-opus-5-6", vision:true, visionModel:"claude-opus-5-6",
+    site:"platform.claude.com", keyHint:"sk-ant-", quick:{output_config:{effort:"low"}}, thinkRoom:4000}
 ];
+var ANTHROPIC_VERSION="2026-10-21", ANTHROPIC_MAX=4096;  // max_tokens is required there; this when a caller gives none
+
+/* the headers a provider's key goes in: Authorization for the chat completions providers, x-api-key and the version for
+   Anthropic */
+function keyHeaders(prov,key){
+  if(prov.kind==="anthropic") return {"x-api-key":key, "anthropic-version":ANTHROPIC_VERSION,
+    "anthropic-dangerous-direct-browser-access":"true"};
+  return {"Authorization":"Bearer "+key};
+}
+/* an OpenAI-style picture part (a data: URL) as an Anthropic image block; anything else stays as text */
+function anthropicPart(c){
+  if(c && c.type==="image_url"){
+    var u=String((c.image_url && c.image_url.url) || ""), m=/^data:([^;,]+);base64,(.*)$/.exec(u);
+    if(m) return {type:"image", source:{type:"base64", media_type:m[1], data:m[2]}};
+    return {type:"image", source:{type:"url", url:u}};
+  }
+  if(c && c.type==="text") return {type:"text", text:String(c.text||"")};
+  return {type:"text", text:String(c && c.text!=null ? c.text : "")};
+}
+/* chat completions messages -> Anthropic's {system, messages}: the system lines go apart, two turns of one role in a row
+   are joined (the API wants user and assistant in turn) */
+function anthropicMessages(list){
+  var sys=[], out=[];
+  (list||[]).forEach(function(m){
+    if(!m) return;
+    if(m.role==="system"){ sys.push(typeof m.content==="string" ? m.content : (m.content||[]).map(function(c){ return c && c.text || ""; }).join("\n")); return; }
+    var role=m.role==="assistant" ? "assistant" : "user";
+    var parts=typeof m.content==="string" ? [{type:"text", text:m.content}] : (m.content||[]).map(anthropicPart);
+    var last=out[out.length-1];
+    if(last && last.role===role) last.content=last.content.concat(parts);
+    else out.push({role:role, content:parts});
+  });
+  return {system:sys.join("\n\n"), messages:out};
+}
+/* Anthropic's usage -> {in, out, cached}: its input_tokens leaves out what was read from or written to the cache, so in
+   adds them back and stays the whole prompt, as for the other providers */
+function anthropicUsage(u){
+  function n(x){ return typeof x==="number" && isFinite(x) && x>=0 ? Math.floor(x) : 0; }
+  var read=n(u.cache_read_input_tokens);
+  return {"in":n(u.input_tokens)+read+n(u.cache_creation_input_tokens), out:n(u.output_tokens), cached:read};
+}
+/* Anthropic's error types as the screens' codes */
+function anthropicCode(type){
+  return type==="authentication_error" || type==="permission_error" ? "key" : type==="rate_limit_error" ? "busy" :
+    type==="overloaded_error" || type==="api_error" ? "server" : type==="billing_error" ? "credit" : "http";
+}
 
 /* one entry by id, or null: the screens look a provider up before showing it, ask() refuses an unknown one */
 function provider(id){
@@ -86,6 +140,7 @@ function httpCode(status){
 /* a provider's documented "out of credit" answer that its HTTP status alone does not name; null when it is not one */
 function bodyCode(id,status,json){
   var e=json && json.error;
+  if(id==="anthropic" && e && e.type) return anthropicCode(e.type)==="http" ? null : anthropicCode(e.type);
   if(id==="kimi" && status===429 && e && e.type==="exceeded_current_quota_error") return "credit";
   if(id==="qwen"){
     if((status===403 || status===429) && ((json && json.code==="Arrearage") || (e && e.code==="Arrearage"))) return "credit";
@@ -137,10 +192,20 @@ function host(env){
   function ask(o){
     var prov=provider(o.provider || "openrouter"), stopped=false, ctl=null;
     var quick=!!(o.quick && prov && prov.quick);
+    var ant=!!(prov && prov.kind==="anthropic");
     function body(withQuick){
       var b={model:o.model || o.fallbackModel || (prov ? prov.model : MODEL), messages:o.messages, stream:true}, k;
-      if(o.max) b.max_tokens=o.max;
-      if(typeof o.temperature==="number") b.temperature=o.temperature;
+      if(ant){
+        var am=anthropicMessages(o.messages);
+        b.messages=am.messages;
+        if(am.system) b.system=am.system;
+        b.max_tokens=o.max || ANTHROPIC_MAX;
+        /* the prompt cache: the API puts the mark on the last block it can, so a game's growing conversation is read from
+           the cache up to the turn before */
+        b.cache_control={type:"ephemeral"};
+      }
+      else if(o.max) b.max_tokens=o.max;
+      if(!ant && typeof o.temperature==="number") b.temperature=o.temperature;
       if(prov && prov.usageOpt) b.stream_options={include_usage:true};
       if(withQuick){
         for(k in prov.quick) if(Object.prototype.hasOwnProperty.call(prov.quick,k)) b[k]=prov.quick[k];
@@ -158,7 +223,7 @@ function host(env){
     });
     function run(withQuick){
       ctl=typeof AbortController==="function" ? new AbortController() : null;
-      var my=ctl, why=null, timer=0, all="", model="", think=0, sse=lines();
+      var my=ctl, why=null, timer=0, all="", model="", think=0, sse=lines(), use=null;
       function idle(){ unlater(timer); timer=later(function(){ why="timeout"; if(my) my.abort(); }, prov ? prov.idle || IDLE : IDLE); }
       function signal(){ if(o.onSignal) o.onSignal({phase:all ? "write" : think ? "think" : "open", think:think, text:all.length}); }
       /* one decoded piece: true once the stream said [DONE] */
@@ -167,6 +232,7 @@ function host(env){
         sse.push(text).forEach(function(d){
           if(d==="[DONE]"){ done=true; return; }
           var j; try{ j=JSON.parse(d); }catch(e){ return; }
+          if(ant){ if(anthropicEvent(j)) done=true; return; }
           /* a provider reports a failure after the headers as an event with an error in it */
           if(j && j.error) throw fail(bodyCode(prov.id,+j.error.code||0,j) || httpCode(+j.error.code||0),j.error.message);
           if(j && j.model && !model){ model=j.model; if(o.onModel) o.onModel(model); }
@@ -183,13 +249,34 @@ function host(env){
         });
         return done;
       }
+      /* one event of Anthropic's stream: true at message_stop. Its counts come in two parts (the prompt at the start, the
+         answer at the end), kept together so the caller hears the whole */
+      function anthropicEvent(j){
+        if(!j || typeof j!=="object") return false;
+        if(j.type==="error"){ var t=j.error && j.error.type; throw fail(anthropicCode(t), (j.error && j.error.message) || t); }
+        if(j.type==="message_start" && j.message){
+          if(j.message.model && !model){ model=j.message.model; if(o.onModel) o.onModel(model); }
+          if(j.message.usage){ use=anthropicUsage(j.message.usage); if(o.onUsage) o.onUsage(use); }
+        }
+        if(j.type==="content_block_delta" && j.delta){
+          if(j.delta.type==="text_delta" && typeof j.delta.text==="string" && j.delta.text){ all+=j.delta.text; if(o.onText) o.onText(j.delta.text,all); }
+          if(j.delta.type==="thinking_delta" && typeof j.delta.thinking==="string") think+=j.delta.thinking.length;
+        }
+        if(j.type==="message_delta" && j.usage){
+          var u=anthropicUsage(j.usage);
+          use={"in":u["in"] || (use ? use["in"] : 0), out:u.out, cached:u.cached || (use ? use.cached : 0)};
+          if(o.onUsage) o.onUsage(use);
+        }
+        return j.type==="message_stop";
+      }
       return Promise.resolve().then(function(){
         if(!prov) throw fail("http","unknown provider");
         if(!o.key) throw fail("nokey");
         if(stopped) throw fail("stopped");
         idle();
         return env.fetch(prov.url,{method:"POST", signal:my ? my.signal : undefined, credentials:"omit", referrerPolicy:"no-referrer", cache:"no-store",
-          headers:{"Content-Type":"application/json", "Authorization":"Bearer "+o.key}, body:JSON.stringify(body(withQuick))});
+          headers:(function(){ var h=keyHeaders(prov,o.key); h["Content-Type"]="application/json"; return h; })(),
+          body:JSON.stringify(body(withQuick))});
       }).then(function(res){
         if(!res.ok) return failed(res, prov.id);
         signal();
@@ -230,8 +317,7 @@ function host(env){
     var work=Promise.resolve().then(function(){
       if(!prov) throw fail("http","unknown provider");
       if(prov.id!=="openrouter" && !key) throw fail("nokey");
-      var headers={};
-      if(prov.id!=="openrouter") headers.Authorization="Bearer "+key;
+      var headers=prov.id!=="openrouter" ? keyHeaders(prov,key) : {};
       return env.fetch(prov.models,{method:"GET", signal:ctl ? ctl.signal : undefined, credentials:"omit", referrerPolicy:"no-referrer", cache:"no-store",
         headers:headers});
     }).then(function(res){
@@ -249,6 +335,7 @@ function host(env){
   return {ask:ask, models:models};
 }
 
-window.LopdaAI={host:host, lines:lines, httpCode:httpCode, bodyCode:bodyCode, usageOf:usageOf, URL:URL_CHAT, MODEL:MODEL, IDLE:IDLE, LIST_MS:LIST_MS,
+window.LopdaAI={host:host, lines:lines, httpCode:httpCode, bodyCode:bodyCode, usageOf:usageOf, anthropicMessages:anthropicMessages,
+  anthropicUsage:anthropicUsage, URL:URL_CHAT, MODEL:MODEL, IDLE:IDLE, LIST_MS:LIST_MS,
   PROVIDERS:PROVIDERS, provider:provider};
 })();

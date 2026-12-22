@@ -3956,6 +3956,18 @@ owner 2026-12-20 看剧场改版时说「阅读器之类的也有类似问题」
     - 遗言能说出另一个词（0.9.1）：导出 wmxy0jo9h（牛奶 / 豆浆），owner 第 1 轮出局，遗言「你们太笨了吧，赶紧投豆浆那位吧」。出局那一刻
       屏幕已亮出两个词，可遗言只拦自己的词。现在你的遗言两个词（和它们连着的两个字）都拦，提示「你已经看到两个词了，遗言里两个都不能说」。
       同一局里卧底小舟第 4 轮的描述是「豆豆你老是摇一摇，这话我听着可疑」：描述里点名评价，AI 也会犯，程序还没查（等 owner 定裁判 AI）。
+    - 两档线路（0.10.0）：owner「卧底难度高，所以卧底都给高级模型，其他玩家普通模型…不要让玩家每局设置线路了，直接在主页设置两个level所用的AI线路」。
+      菜单上有两行「平民用的 AI」「卧底用的 AI」（接了两条以上线路才出现），存在 setup.lv {civ, odd}；开局先抽卧底再按档分线路。开局设置页
+      去掉每个座位的线路和「线路轮流分配」。你在桌上时，气泡头不显示线路名（不然一看就知道谁是卧底），出局或打完才显示。没做的：聪明的模型
+      往往慢，你可能从「谁想得久」猜出卧底；模型战绩照记，但现在比的是「当卧底的那条线」对「当平民的那条线」。
+  - Anthropic 线路（runtime 1.22.0 一起）：owner「帮我测一下anthropic模型是否能接入，加一个」。Anthropic 不是 chat completions 接口，ai.js
+    的表里加一行 kind "anthropic"，请求、流和用量在 ai.js 里翻译：key 放 x-api-key，带 anthropic-version 2026-10-21 和
+    anthropic-dangerous-direct-browser-access（2026-12-22 用 curl 试过：预检答 200、允许这几个头、`access-control-allow-origin: *`，
+    假 key 得到 401 authentication_error，所以浏览器能直连）。system 单独放，同角色相邻的消息合并，图片转成 base64 image 块；
+    不发 temperature（这个版本会拒）；整个请求带顶层 `cache_control: {type: "ephemeral"}`，一局越来越长的对话能命中缓存；
+    quick 发 `output_config.effort: "low"`，当前模型关不掉思考，所以和 Kimi 一样给 max_tokens 加 4000。用量里 input_tokens 不含缓存，
+    in 加回缓存读写，cached 是 cache_read_input_tokens。默认模型 claude-opus-5-6（需要 30 天数据保留；用户可从列表换别的）。
+    没加服务端拒答回退（fallbacks，要 beta 头）：拒答变成空回答，网关重试，app 再用自己的兜底。没用真 key 试过，等 owner 在预览里试。
     - 没照搬的：固定 1 个卧底（保留 1-2 个可选，owner 之前要的）、单独的 AI 能力档位（不同模型本来强弱不同，再加一档就多一个选择）。
   - 词对：中文 174 对、英文 134 对，都是自己写的日常东西，没有品牌和人名。
   - 录像：没有 AI 线路也能玩「看一局录像」，那是一局写好的全 AI 对局（中文火锅 / 麻辣烫，英文 coffee / tea），走和真对局一样的 lo-agents 检查，不花钱。
