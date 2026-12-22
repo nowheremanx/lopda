@@ -572,7 +572,7 @@ var linkWait=!!linkId;
 LP.onData("apps",function(){ if(linkWait){ linkWait=false; openLink(); } });
 
 /* ---------- runner: sandboxed iframe + PAD bridge (sdk/pad-shim.js) ---------- */
-/* 1 MB of JSON per app since 1.22.1 (256 KB before): a game that keeps its AI players' conversations went past 256 KB in a
+/* 1 MB of JSON per app since 1.22.2 (256 KB before): a game that keeps its AI players' conversations went past 256 KB in a
    long game (decisions.md section 119) */
 var KV_BUDGET=1024*1024;
 var dictLimit=null;   /* PAD.dict's 10 calls a second: a new limiter for every app start */
@@ -1555,6 +1555,15 @@ function aiRequest(app,win,d){
   var fail=function(code){ aiReply(app,win,{op:"aied", i:d.i, error:code}); };
   if(d.kind==="end"){ if(api && typeof d.game==="string") api.endGame(app.id,d.game); return; }
   if(d.kind==="stop"){ var c=aiLive[d.target]; if(c && c.stop) c.stop(); return; }
+  /* PAD.ai.openSettings(): the app leaves for Settings -> AI line and starts again from that page's back key; never
+     over a dialog or the viewfinder, and at most once every two seconds, so an app cannot bounce the player around */
+  if(d.kind==="settings"){
+    var now=Date.now();
+    if(!allowed(app,"ai") || typeof LP.openAiSettings!=="function" || ask || LP.snap.isOpen() || now-aiSetAt<2000) return;
+    aiSetAt=now;
+    LP.openAiSettings(function(){ var again=app.local ? app : installedOf(app.id) || (app.html ? app : null); if(again) runApp(again); else show("home"); });
+    return;
+  }
   if(!api){ fail("off"); return; }
   if(!allowed(app,"ai")){ fail("denied"); return; }
   if(d.kind==="status"){ aiReply(app,win,{op:"aied", i:d.i, v:api.status(app.id)}); return; }
@@ -1571,6 +1580,7 @@ function aiRequest(app,win,d){
   req.cancel=function(){ fail("denied"); };
   openAsk(req);
 }
+var aiSetAt=0;
 function aiStopAll(app){
   if(app && LP.ai && LP.ai.apps) LP.ai.apps.stop(app.id);
   aiLive={};

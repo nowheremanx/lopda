@@ -322,6 +322,7 @@
     var G = window.LopdaAiGate, post = function (m) { m.pad = 1; frame.contentWindow.postMessage(m, "*"); };
     var fail = function (code) { post({ op: "aied", i: d.i, error: code }); };
     if (d.kind === "end") { log("ai.endGame " + d.game); return; }
+    if (d.kind === "settings") { log("ai.openSettings: the handheld would open Settings -> AI line here, and start the app again from its back key"); return; }
     if (d.kind === "stop") {
       var t = aiTimers[d.target];
       if (t) { clearInterval(t.timer); delete aiTimers[d.target]; post({ op: "aied", i: d.target, error: "stopped" }); log("ai.stop"); }
