@@ -661,6 +661,7 @@
       PAD.ai.endGame(S.game);
       PAD.ai.usage(S.game).then(function (u) { $("cost").textContent = fmt(T.cost, { calls: u.calls, tok: u["in"] + u.out }); }, function () {});
     }
+    guard(false);
     var mine = S.mode === "play" && isOdd(human()) ? "spy" : "civ";
     PAD.sfx(S.mode !== "play" || S.winner === mine ? "win" : "lose");
     drawSeats(true); drawLog(); showAction("end");
@@ -891,8 +892,15 @@
       return;
     }
     if (kind === "paused") { $("hint").textContent = T.paused; btn(T.cont, function () { running = true; step(); }, true); exportBtn(); btn(T.menu, toMenu); return; }
-    if (kind === "end") { btn(T.again, function () { begin(S.mode); }, true); exportBtn(); btn(T.menu, toMenu); }
-    function exportBtn() { if (typeof PAD.exportFile === "function" && S.mode !== "demo") btn(T.exportJson, exportGame); }
+    /* the end: the three ways on in one row, so the chat above keeps its height; 回顾 folds the result and the faces away
+       and gives the whole screen to the game's words and thoughts. Export moved to the menu. */
+    if (kind === "end") {
+      var er = document.createElement("div"); er.className = "row end"; a.appendChild(er);
+      var rev = $("table").classList.contains("review");
+      btn(T.again, function () { begin(S.mode); }, true, er);
+      btn(rev ? T.result : T.review, function () { $("table").classList.toggle("review"); showAction("end"); var b = $("log"); if (!$("table").classList.contains("review")) b.scrollTop = b.scrollHeight; }, false, er);
+      btn(T.menu, toMenu, false, er);
+    }
   }
   /* the whole game as JSON, for a look at why things went as they did: the state, the log with every thought, and the
      trace of each AI turn (no key: the runtime never gives one to the app) */
@@ -965,15 +973,37 @@
     S = newGame(mode, mode === "demo" ? OW_DEMO_STATE[LANG] : null, setup); pick = -1; lastDone = null;
     if (mode === "demo") S.game = "demo";
     $("result").textContent = ""; $("words").textContent = ""; $("cost").textContent = "";
+    $("table").classList.remove("review"); closeSheet(); guard(true);
     running = true; screen("table"); drawLog(); PAD.sfx("ok"); step();
   }
   function resume() {
     if (!saved) return;
     S = saved; saved = null; pick = -1; lastDone = null;
     if (S.mode !== "demo" && aiState !== "ready") { S = null; PAD.sfx("err"); refresh(); return; }
+    $("table").classList.remove("review"); closeSheet(); guard(true);
     running = true; screen("table"); drawLog(); step();
   }
+  /* while a game is on, HOME leaves only when held (the runtime's own rule, SPEC.md 6.10): a tap does not end it by mistake */
+  function guard(on) { if (typeof PAD.guard === "function") PAD.guard(on ? T.guard : null); }
+  /* the menu over the table: resume, the rules, the export, the main menu; the game goes on underneath */
+  function openSheet() {
+    if (!S) return;
+    var box = $("sheetBtns"); box.textContent = ""; $("sheetRules").hidden = true;
+    var over = S.phase === "over";
+    function item(label, fn, primary) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = label; if (primary) b.className = "primary";
+      b.addEventListener("click", fn); box.appendChild(b); return b;
+    }
+    item(T.resumeGame, closeSheet, true);
+    item(T.rules, function () { var r = $("sheetRules"); r.textContent = T.rulesText; r.hidden = !r.hidden; });
+    if (typeof PAD.exportFile === "function" && S.mode !== "demo") item(T.exportJson, function () { closeSheet(); exportGame(); });
+    item(over ? T.homeOver : T.homeKept, function () { closeSheet(); toMenu(); });
+    $("sheet").hidden = false; PAD.sfx("tap");
+  }
+  function closeSheet() { $("sheet").hidden = true; }
+  function sheetOpen() { return !$("sheet").hidden; }
   function toMenu() {
+    guard(false); closeSheet();
     running = false; if (live && live.stop) live.stop(); live = null;
     if (S && S.phase !== "over") { saved = S; store(); } else { PAD.remove("game"); saved = null; }
     screen("menu"); refresh();
@@ -1029,7 +1059,7 @@
   $("play").textContent = T.play; $("watch").textContent = T.watch; $("demo").textContent = T.demo; $("resume").textContent = T.resume;
   $("go").textContent = T.go; $("setBack").textContent = T.back; $("randCards").textContent = T.randCards;
   $("benchBtn").textContent = T.bench; $("benchTitle").textContent = T.bench; $("benchBack").textContent = T.back; $("benchClear").textContent = T.benchClear;
-  $("rulesH").textContent = T.rules; $("rulesP").textContent = T.rulesText; $("stop").textContent = T.stop;
+  $("rulesH").textContent = T.rules; $("rulesP").textContent = T.rulesText; $("stop").textContent = T.stop; $("sheetTitle").textContent = T.sheetTitle;
   $("play").addEventListener("click", function () { start("play"); });
   $("watch").addEventListener("click", function () { start("watch"); });
   $("demo").addEventListener("click", function () { start("demo"); });
@@ -1043,9 +1073,9 @@
     if ($("benchClear").getAttribute("data-sure") !== "1") { $("benchClear").setAttribute("data-sure", "1"); $("benchClear").textContent = T.benchSure; return; }
     bench = OW_BENCH.empty(); PAD.remove("bench"); $("benchClear").setAttribute("data-sure", "0"); $("benchClear").textContent = T.benchClear; showStats();
   });
-  $("stop").addEventListener("click", toMenu);
+  $("stop").addEventListener("click", function () { if (sheetOpen()) closeSheet(); else openSheet(); });
   PAD.on("back", function () {
-    if (!$("table").hidden) toMenu();
+    if (!$("table").hidden) { if (sheetOpen()) closeSheet(); else openSheet(); }
     else if (!$("setup").hidden || !$("stats").hidden) { screen("menu"); refresh(); }
     else PAD.exit();
   });

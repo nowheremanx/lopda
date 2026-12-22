@@ -11,13 +11,14 @@ const FILE = "registry/apps/odd-word/index.html";
 const flush = () => new Promise((r) => setImmediate(r));
 
 function pad(opts = {}) {
-  const saves = {}, calls = [], ended = [];
+  const saves = {}, calls = [], ended = [], guards = [], handlers = {};
   const p = {
-    lang: opts.lang || "zh", saves, calls, ended,
+    lang: opts.lang || "zh", saves, calls, ended, guards, handlers,
+    guard: (t) => guards.push(t),
     save: (k, v) => { saves[k] = JSON.parse(JSON.stringify(v)); },
     remove: (k) => { delete saves[k]; },
     load: (k) => Promise.resolve(opts.saved && k === "game" ? opts.saved : null),
-    sfx() {}, on() {}, off() {}, exit() {},
+    sfx() {}, on(ev, f) { (handlers[ev] = handlers[ev] || []).push(f); }, off() {}, exit() {},
   };
   if (opts.ai) p.ai = {
     lines: () => Promise.resolve(opts.lines || [{ id: "l1", name: "Line A", model: "model-a", def: true }]),
@@ -701,4 +702,37 @@ test("the referee reads your lines: a rule's own words come back, an ok or a fai
   }
   assert.ok(talked, "you were asked for a view");
   assert.ok(p.saves.game.log.some((e) => e.k === "talk" && e.t === "有人说得太含糊了"), "the referee failing let your view through");
+});
+
+test("a game on: HOME must be held, the menu button and the back key open a menu over the table, and it ends with a review", async () => {
+  const p = pad({ ai: smartAi });
+  const app = bootDom(FILE, { pad: p, seed: 4 });
+  await run(app, () => false, 5);
+  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => false, 3);
+  assert.equal(p.guards[p.guards.length - 1], "这局存着，回来接着打", "while the game is on, HOME is held to leave");
+  assert.equal(app.els.stop.textContent, "菜单");
+  const labels = () => app.els.sheetBtns.children.slice(-4).map((b) => b.textContent);
+  click(app.els.stop);
+  assert.equal(app.els.sheet.hidden, false);
+  assert.deepEqual(labels().slice(-3), ["继续", "规则", "回主菜单（这局存着）"]);
+  click(app.els.sheetBtns.children[app.els.sheetBtns.children.length - 2]);
+  assert.equal(app.els.sheetRules.hidden, false, "the rules open inside the menu");
+  click(app.els.sheetBtns.children[app.els.sheetBtns.children.length - 3]);
+  assert.equal(app.els.sheet.hidden, true, "继续 closes it and the game goes on");
+  p.handlers.back.forEach((f) => f());
+  assert.equal(app.els.sheet.hidden, false, "the back key opens the menu too");
+  p.handlers.back.forEach((f) => f());
+  assert.equal(app.els.sheet.hidden, true, "and closes it");
+  await run(app, () => over(p));
+  assert.equal(p.guards[p.guards.length - 1], null, "over: HOME leaves at a tap again");
+  const row = app.els.act.children[app.els.act.children.length - 1];
+  assert.equal(row.className, "row end");
+  assert.deepEqual(row.children.map((b) => b.textContent), ["再来一局", "回顾", "回菜单"]);
+  click(row.children[1]);
+  assert.ok(app.els.table.classList.contains("review"), "回顾 folds the result and the faces away");
+  const row2 = app.els.act.children[app.els.act.children.length - 1];
+  assert.equal(row2.children[1].textContent, "结果");
+  click(row2.children[1]);
+  assert.ok(!app.els.table.classList.contains("review"));
 });
