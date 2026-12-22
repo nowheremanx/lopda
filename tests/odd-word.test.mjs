@@ -10,15 +10,18 @@ import vm from "node:vm";
 const FILE = "registry/apps/odd-word/index.html";
 const flush = () => new Promise((r) => setImmediate(r));
 
+let lastPad = null; /* the pad of the app being booted: one app at a time in these tests */
 function pad(opts = {}) {
-  const saves = {}, calls = [], ended = [];
+  const saves = {}, calls = [], ended = [], guards = [], handlers = {};
   const p = {
-    lang: opts.lang || "zh", saves, calls, ended,
+    lang: opts.lang || "zh", saves, calls, ended, guards, handlers,
+    guard: (t) => guards.push(t),
     save: (k, v) => { saves[k] = JSON.parse(JSON.stringify(v)); },
     remove: (k) => { delete saves[k]; },
     load: (k) => Promise.resolve(opts.saved && k === "game" ? opts.saved : null),
-    sfx() {}, on() {}, off() {}, exit() {},
+    sfx() {}, on(ev, f) { (handlers[ev] = handlers[ev] || []).push(f); }, off() {}, exit() {},
   };
+  lastPad = p;
   if (opts.ai) p.ai = {
     lines: () => Promise.resolve(opts.lines || [{ id: "l1", name: "Line A", model: "model-a", def: true }]),
     status: () => Promise.resolve({ state: "ready", left: { day: 1000000, month: 10000000 } }),
@@ -52,15 +55,27 @@ async function run(app, until, steps = 3000) {
   for (let i = 0; i < steps && !until(); i++) { app.advance(100); await flush(); }
 }
 const click = (el) => (el.listeners.click || []).forEach((f) => f({}));
-const over = (p) => p.saves.game && p.saves.game.phase === "over";
+/* a choice on the cover menu, by what it does (the menu is a lo-title canvas, so a test picks by the act behind it) */
+const acts = (app) => (app.els.cover.getAttribute("data-acts") || "").split(" ");
+const pick = (app, act) => {
+  const i = acts(app).indexOf(act), press = (b) => (lastPad.handlers.press || []).forEach((f) => f(b));
+  assert.ok(i >= 0, act + " is on the menu");
+  for (let k = 0; k < 9; k++) press("up");
+  for (let k = 0; k < i; k++) press("down");
+  press("a");
+};
+/* over: won, and the AI have had their word after the game (none in the recording) */
+const over = (p) => p.saves.game && p.saves.game.phase === "over" && (p.saves.game.posted || p.saves.game.mode === "demo");
 
 test("the recorded game plays to the end with no AI line, and the table wins", async () => {
   const p = pad();
   const app = bootDom(FILE, { pad: p });
   await run(app, () => false, 5);
   assert.match(app.els.state.textContent, /看录像/);
-  assert.equal(app.els.play.disabled, true);
-  click(app.els.demo);
+  assert.equal(acts(app).indexOf("demo"), 2, "no AI line: play and watch are there but locked, the recording is open");
+  pick(app, "play"); await run(app, () => false, 3);
+  assert.equal(app.els.setup.hidden, true, "a locked game does not open");
+  pick(app, "demo");
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.equal(g.winner, "civ");
@@ -75,7 +90,7 @@ test("six AI play to a winner; each seat is told only its own word, never whethe
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 7 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.ok(g.winner === "civ" || g.winner === "spy");
@@ -83,27 +98,43 @@ test("six AI play to a winner; each seat is told only its own word, never whethe
   const oddIn = g.odd.filter((i) => g.seats[i].alive).length, restIn = g.seats.filter((s) => s.alive).length - oddIn;
   if (g.winner === "spy") assert.ok(oddIn >= restIn || g.round >= 8, "odd " + oddIn + " rest " + restIn + " round " + g.round);
   else assert.equal(oddIn, 0);
-  assert.match(p.calls[0].messages[0].content, /the odd side wins as soon as the odd one is as many as the others \(one against one\)/);
+  /* the prompt says "undercover", never "odd": a model thinking in Chinese read "odd" as 奇数 */
+  for (const req of p.calls) for (const m of req.messages) assert.ok(!/\bodd\b/i.test(String(m.content)), "no 'odd' in what " + req.who + " reads");
+  assert.match(p.calls[0].messages[0].content, /the undercover side wins as soon as the undercover is as many as the others \(one against one\)/);
   assert.ok(p.calls.length >= 12 && p.calls.length <= 80, "calls: " + p.calls.length);
-  for (const req of p.calls) {
+  for (const req of p.calls.filter((r) => !/\.end$/.test(r.who))) {
     const seat = +/^s(\d)\./.exec(req.who)[1] - 1;
     const odd = g.odd.includes(seat), mine = odd ? g.pair[1] : g.pair[0], theirs = odd ? g.pair[0] : g.pair[1];
     const all = req.messages.map((m) => m.content).join("\n");
     assert.ok(req.messages[0].content.endsWith("YOUR WORD: " + mine + "."), req.who);
     assert.ok(!all.includes(theirs), req.who + " must not see the other word: " + theirs + " in " + all.slice(Math.max(0, all.indexOf(theirs) - 80), all.indexOf(theirs) + 40));
-    assert.ok(!/You are the odd one\.|[Ss]eat \d+ (holds|has) the odd/.test(all), req.who);
+    assert.ok(!/You are (the odd one|the undercover)\.|[Ss]eat \d+ (holds|has) the (odd|undercover)/.test(all), req.who);
     assert.equal(req.game, g.game);
   }
   assert.deepEqual(p.ended, [g.game]);
   await run(app, () => /token/.test(app.els.cost.textContent), 20);
   assert.match(app.els.cost.textContent, /token/);
+  /* after the game: the result is said, then every AI thinks it over slowly and says one line, thought kept and shown */
+  const ends = p.calls.filter((r) => /\.end$/.test(r.who));
+  assert.equal(ends.length, 6, "all six, out or in");
+  assert.ok(ends.every((r) => r.max === 1500 && r.quick === undefined), "with the model's own thinking on");
+  for (const r of ends) {
+    const i = +r.who[1] - 1, odd = g.odd.includes(i), won = (g.winner === "spy") === odd;
+    assert.ok(lastMsg(r).includes(g.pair[0]) && lastMsg(r).includes(g.pair[1]), "both words are open now");
+    assert.match(lastMsg(r), new RegExp("You " + (odd ? "were the undercover" : "had the common word") + " and your side " + (won ? "won" : "lost")));
+  }
+  const res = g.log.findIndex((e) => e.k === "sys" && /(赢了|获胜|胜)/.test(e.t)), posts = g.log.filter((e) => e.k === "post");
+  assert.equal(posts.length, 6);
+  assert.ok(res >= 0 && res < g.log.indexOf(posts[0]), "the result first, then the words after the game");
+  assert.ok(posts.every((e) => e.w === "先说得稳一点" && /^常见的东西s\d\.end$/.test(e.t)));
+  assert.ok(app.els.log.children.some((row) => row.children && row.children[1] && /感言/.test(row.children[1].children[0].textContent)), "tagged 感言");
 });
 
 test("with you at the table: a clue with your word is refused, your clue and vote go in, the game ends", async () => {
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 3 });
   await run(app, () => false, 5);
-  click(app.els.play); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
   let refused = false, voted = 0, lastWords = 0, talked = 0;
   for (let i = 0; i < 4000 && !over(p); i++) {
     app.advance(100); await flush();
@@ -161,7 +192,7 @@ test("a clue with the word is sent back with the reason; said again, the rule bo
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 5 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const retries = p.calls.filter(isRetry);
   assert.ok(retries.length > 0);
@@ -177,8 +208,8 @@ test("a saved half game is offered again on the menu", async () => {
   const p = pad({ ai: smartAi, saved });
   const app = bootDom(FILE, { pad: p });
   await run(app, () => false, 5);
-  assert.equal(app.els.resume.hidden, false);
-  click(app.els.resume);
+  assert.equal(acts(app)[0], "resume", "the saved game leads the menu");
+  pick(app, "resume");
   await run(app, () => over(p));
   assert.equal(p.saves.game.game, "wx");
   /* the first two clues of round 1 were given before the save: it went on from seat 3 */
@@ -196,7 +227,7 @@ test("a tied vote puts nobody out and the next round's prompts still build", asy
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 11 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.ok(g.log.some((e) => e.k === "tie"));
@@ -249,7 +280,7 @@ test("two levels on the menu: the odd ones play on their line, the table on its 
   assert.equal(app.els.levels.hidden, false, "two lines: the menu offers the two levels");
   setLevel(app, 0, "l1"); setLevel(app, 1, "l2");
   assert.deepEqual(p.saves.setup.lv, { civ: "l1", odd: "l2" });
-  click(app.els.watch);
+  pick(app, "watch");
   await run(app, () => false, 3);
   assert.equal(app.els.setup.hidden, false, "the setup comes first");
   click(app.els.go);
@@ -261,7 +292,10 @@ test("two levels on the menu: the odd ones play on their line, the table on its 
   const A = b.models["Line A / model-a"], B = b.models["Line B / model-b"];
   assert.equal(A.games, 5); assert.equal(B.games, 1);
   assert.equal(B.spy.n, 1, "the smarter line played the odd word");
-  click(app.els.benchBtn);
+  const end = app.els.act.children[app.els.act.children.length - 1];
+  click(end.children[2]); await run(app, () => false, 3);
+  assert.equal(app.els.menu.hidden, false, "回菜单 goes back to the cover");
+  pick(app, "bench");
   assert.equal(app.els.stats.hidden, false);
   assert.match(app.els.benchNote.textContent, /20 局/);
 });
@@ -272,7 +306,7 @@ test("with you at the table the seats' lines stay hidden: the line would say who
   const app = bootDom(FILE, { pad: p, seed: 9 });
   await run(app, () => false, 5);
   setLevel(app, 1, "l2");
-  click(app.els.play); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => /轮到你了|投票/.test(app.els.hint.textContent), 2000);
   assert.ok(p.saves.game.seats.some((s) => s.line === "l2"), "the odd seat is on the other line");
   assert.ok(!/Line A|Line B/.test(textOf(app.els.log)), "no line name in the chat while you play");
@@ -303,7 +337,7 @@ test("two odd ones: both get the odd word, the prompt says so; the table must fi
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 21 });
   await run(app, () => false, 5);
-  click(app.els.watch);
+  pick(app, "watch");
   await run(app, () => false, 3);
   /* the first row of the setup holds the odd-one picker */
   const sel = app.els.setRows.children.slice(-7)[0].children[0].children[0];
@@ -315,8 +349,8 @@ test("two odd ones: both get the odd word, the prompt says so; the table must fi
   assert.equal(g.odd.length, 2);
   const first = p.calls[0].messages[0].content;
   assert.match(first, /6 players sit at a table/);
-  assert.match(first, /Two players, the odd ones/);
-  assert.match(first, /the odd ones still in are as many as the others \(two against two\)/);
+  assert.match(first, /Two players, the undercovers/);
+  assert.match(first, /the undercovers still in are as many as the others \(two against two\)/);
   assert.match(first, /cover for them/);
   const odd = g.odd.filter((i) => g.seats[i].alive).length, rest = g.seats.filter((s) => s.alive).length - odd;
   if (g.winner === "civ") assert.equal(odd, 0, "the table wins only when both are out");
@@ -327,7 +361,7 @@ test("thoughts: kept with each move, fed back to the same seat, shown while watc
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 4 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.ok(g.log.some((e) => e.k === "desc" && e.w === "先说得稳一点"));
@@ -344,7 +378,7 @@ test("thoughts: kept with each move, fed back to the same seat, shown while watc
   assert.match(lastMsg(d2), /^SINCE YOUR LAST TURN:/);
   /* the table's state is spelled out each turn */
   assert.match(lastMsg(d2), /Round 2 of 8\. Still in: seats [\d, ]+\./);
-  assert.match(d2.messages[0].content, /hunt the odd one/);
+  assert.match(d2.messages[0].content, /hunt the undercover/);
   const deep = (el) => el.className === "why" || (el.children || []).some(deep);
   assert.ok(app.els.log.children.some(deep));
 });
@@ -357,7 +391,7 @@ test("a clue someone already said is sent back", async () => {
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 8 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => (p.saves.game && p.saves.game.round > 1) || over(p));
   const clues = p.saves.game.log.filter((e) => e.k === "desc" && e.r === 1);
   assert.equal(clues.filter((e) => e.t === "大家都知道").length, 1, "only the first one said it");
@@ -375,7 +409,7 @@ test("while a seat thinks, its bubble blinks at the foot of the chat; the runtim
   };
   const app = bootDom(FILE, { pad: p, seed: 7 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => held.length > 0, 50);
   const row = app.els.log.children.filter((c) => c.id === "typing").pop();
   assert.ok(row, "a typing bubble is in the chat");
@@ -407,7 +441,7 @@ test("your own name: typed on the setup page (three characters at most), a crown
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 3 });
   await run(app, () => false, 5);
-  click(app.els.play); await run(app, () => false, 3);
+  pick(app, "play"); await run(app, () => false, 3);
   const row = app.els.setRows.children.find((r) => r.children[1] && r.children[1].id === "myName");
   assert.ok(row, "the setup has a name box when you play");
   row.children[1].value = "阿梁好人<b>";
@@ -449,7 +483,7 @@ test("the discussion and the suspicion scores: one view each before the vote, sc
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 7 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
   const r1 = g.log.filter((e) => e.r === 1);
@@ -460,7 +494,7 @@ test("the discussion and the suspicion scores: one view each before the vote, sc
   const d = r1.find((e) => e.k === "desc" && e.s !== 2);
   assert.equal(d.sus[2], 90);
   assert.ok(!(d.s in d.sus) && !(8 in d.sus) && Object.values(d.sus).every((v) => typeof v === "number"));
-  assert.ok(p.calls.every((r) => /"sus": \{"\d": 0-100/.test(lastMsg(r)) || /voted out, and you had the common word/.test(lastMsg(r))));
+  assert.ok(p.calls.every((r) => /"sus": \{"\d": 0-100/.test(lastMsg(r)) || /voted out, and you had the common word|The game is over/.test(lastMsg(r))));
   /* the seat sees its own scores again in its conversation */
   const later = p.calls.find((r) => r.who === "s1.t1");
   assert.ok(later.messages.some((m) => m.role === "assistant" && /"sus"/.test(m.content)));
@@ -489,7 +523,7 @@ test("a clue too short is sent back; your going out says so, opens the words and
   const app = bootDom(FILE, { pad: p, seed: 3 });
   let lastTried = false;
   await run(app, () => false, 5);
-  click(app.els.play); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
   for (let i = 0; i < 4000 && !over(p); i++) {
     app.advance(100); await flush();
     const act = app.els.act.children, h = app.els.hint.textContent;
@@ -499,9 +533,14 @@ test("a clue too short is sent back; your going out says so, opens the words and
     else if (/投票：/.test(h)) { const pick = app.els.seats.children.slice(-6).find((d) => d.classList.contains("pick")); if (pick) click(pick); }
     else if (/^投给 .+？/.test(h) && act.length) click(act[act.length - 1].children[1]);
     else if (/你出局了，说句遗言/.test(h) && act.length) {
-      /* by now the screen has shown both words: the other one is refused too, then the last words are skipped */
+      /* nothing is open yet while you say them: only your own word, no marks, no thoughts, no "you are out" line */
       const r = act[act.length - 1], g = p.saves.game, me = g.seats.findIndex((s) => s.human);
       const other = g.odd.includes(me) ? g.pair[0] : g.pair[1];
+      assert.match(app.els.tag.textContent, /你的词：/, "your own word only");
+      assert.ok(!app.els.tag.textContent.includes(other));
+      assert.ok(!app.els.seats.children.slice(-6).some((d) => d.children.some((c) => c.className === "mark")), "no odd mark");
+      assert.ok(!g.log.some((e) => e.k === "sys" && /你出局了。/.test(e.t)), "the reveal waits for the last words");
+      /* the other word is refused too (said by chance it would spoil it for the table), then the last words are skipped */
       r.children[0].value = "快投" + other + "那位"; click(r.children[1]);
       assert.match(app.els.hint.textContent, /两个都不能说/); lastTried = true;
       click(r.children[2]);
@@ -514,7 +553,10 @@ test("a clue too short is sent back; your going out says so, opens the words and
   const me = g.seats.findIndex((s) => s.human);
   assert.equal(g.seats[me].alive, false, "the table voted you out");
   assert.equal(g.seats[me].outAt, 1);
-  assert.ok(g.log.some((e) => e.k === "sys" && /你出局了。接下来看 AI 打完/.test(e.t)));
+  const outLine = g.log.findIndex((e) => e.k === "sys" && /你出局了。接下来看 AI 打完/.test(e.t));
+  assert.ok(outLine >= 0 || g.phase === "over");
+  if (outLine >= 0) assert.ok(g.log.slice(0, outLine).some((e) => e.k === "out" && e.s === me), "said after you go out and leave your words");
+  assert.match(app.els.tag.textContent, /平民的词：/, "now the words are open");
   assert.match(app.els.result.textContent, /你在第 1 轮出局/);
 });
 
@@ -529,7 +571,7 @@ test("part of your own word is sent back too: two of its characters in a row, in
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 4 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
   const back = p.calls.filter((r) => isRetry(r) && /^s\d\.t\d$/.test(r.who));
@@ -553,7 +595,7 @@ test("deep thinking after the clues: every AI thinks once, slowly, in private; t
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 7 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
   assert.equal(g.deep, true, "on by default");
@@ -576,7 +618,7 @@ test("deep thinking after the clues: every AI thinks once, slowly, in private; t
   const p2 = pad({ ai });
   const app2 = bootDom(FILE, { pad: p2, seed: 7 });
   await run(app2, () => false, 5);
-  click(app2.els.watch); await run(app2, () => false, 3);
+  pick(app2, "watch"); await run(app2, () => false, 3);
   const sel = app2.els.setRows.children.find((r) => r.children[1] && r.children[1].children && r.children[1].children[0] &&
     r.children[1].children[0].children && r.children[1].children[0].children.some((o) => o.value === "off"));
   const s2 = sel.children[1].children[0];
@@ -598,7 +640,7 @@ test("the words streamed while a seat types stop short of any part of its word",
   };
   const app = bootDom(FILE, { pad: p, seed: 7 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => held.length > 0, 50);
   const req = held[0].req, word = /YOUR WORD: (.+)\.$/.exec(req.messages[0].content)[1];
   /* the fake page finds an element by id in its own table: the typing line is app.els.typingText */
@@ -633,7 +675,7 @@ test("an AI clue that names another player is sent back: the clue part only desc
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 5 });
   await run(app, () => false, 5);
-  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
   await run(app, () => over(p));
   const back = p.calls.find((r) => r.who === "s2.d1" && isRetry(r));
   assert.ok(back && /no names and no judging other players/.test(lastMsg(back)), "sent back with the reason");
@@ -656,7 +698,7 @@ test("the referee reads your lines: a rule's own words come back, an ok or a fai
   p.ai.chat = (req) => { try { return chat(req); } catch (e) { const pr = Promise.reject(e); pr.stop = () => {}; return pr; } };
   const app = bootDom(FILE, { pad: p, seed: 3 });
   await run(app, () => false, 5);
-  click(app.els.play); await run(app, () => false, 3); click(app.els.go);
+  pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
   let done = false, other = "";
   for (let i = 0; i < 2000 && !done; i++) {
     app.advance(100); await flush();
@@ -701,4 +743,116 @@ test("the referee reads your lines: a rule's own words come back, an ok or a fai
   }
   assert.ok(talked, "you were asked for a view");
   assert.ok(p.saves.game.log.some((e) => e.k === "talk" && e.t === "有人说得太含糊了"), "the referee failing let your view through");
+});
+
+test("a game on: HOME must be held, the menu button and the back key open a menu over the table, and it ends with a review", async () => {
+  const p = pad({ ai: smartAi });
+  const app = bootDom(FILE, { pad: p, seed: 4 });
+  await run(app, () => false, 5);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => false, 3);
+  assert.equal(p.guards[p.guards.length - 1], "这局存着，回来接着打", "while the game is on, HOME is held to leave");
+  assert.equal(app.els.stop.textContent, "菜单");
+  const labels = () => app.els.sheetBtns.children.slice(-4).map((b) => b.textContent);
+  click(app.els.stop);
+  assert.equal(app.els.sheet.hidden, false);
+  assert.deepEqual(labels().slice(-3), ["继续", "规则", "回主菜单（这局存着）"]);
+  click(app.els.sheetBtns.children[app.els.sheetBtns.children.length - 2]);
+  assert.equal(app.els.sheetRules.hidden, false, "the rules open inside the menu");
+  click(app.els.sheetBtns.children[app.els.sheetBtns.children.length - 3]);
+  assert.equal(app.els.sheet.hidden, true, "继续 closes it and the game goes on");
+  p.handlers.back.forEach((f) => f());
+  assert.equal(app.els.sheet.hidden, false, "the back key opens the menu too");
+  p.handlers.back.forEach((f) => f());
+  assert.equal(app.els.sheet.hidden, true, "and closes it");
+  await run(app, () => over(p));
+  assert.equal(p.guards[p.guards.length - 1], null, "over: HOME leaves at a tap again");
+  const row = app.els.act.children[app.els.act.children.length - 1];
+  assert.equal(row.className, "row end");
+  assert.deepEqual(row.children.map((b) => b.textContent), ["再来一局", "回顾", "回菜单"]);
+  click(row.children[1]);
+  assert.ok(app.els.table.classList.contains("review"), "回顾 folds the result and the faces away");
+  const row2 = app.els.act.children[app.els.act.children.length - 1];
+  assert.equal(row2.children[1].textContent, "结果");
+  click(row2.children[1]);
+  assert.ok(!app.els.table.classList.contains("review"));
+});
+
+test("the cover menu: every choice is on it in order, the lines and the rules open pages of their own, the back key comes back", async () => {
+  const p = pad({ ai: smartAi });
+  let left = 0; p.exit = () => { left++; };
+  const app = bootDom(FILE, { pad: p, seed: 2 });
+  await run(app, () => false, 5);
+  assert.deepEqual(acts(app), ["play", "watch", "demo", "lines", "bench", "rules"]);
+  pick(app, "lines");
+  assert.equal(app.els.linesPage.hidden, false); assert.equal(app.els.menu.hidden, true);
+  p.handlers.back.forEach((f) => f()); await run(app, () => false, 2);
+  assert.equal(app.els.menu.hidden, false, "back from the lines page");
+  pick(app, "rules");
+  assert.equal(app.els.rulesPage.hidden, false);
+  assert.ok(app.els.rulesP.textContent.length > 20, "the rules are written out");
+  click(app.els.rulesBack); await run(app, () => false, 2);
+  assert.equal(app.els.menu.hidden, false, "the page's own back button too");
+  p.handlers.back.forEach((f) => f());
+  assert.equal(left, 1, "back on the cover leaves the app");
+});
+
+test("an exported game loads back and plays again line by line; nothing is stored, no AI is called, a bad file is refused", async () => {
+  let exported = null, next = null;
+  const p = pad({ ai: smartAi });
+  p.exportFile = (o) => { exported = o; return Promise.resolve("saved"); };
+  p.importFile = () => Promise.resolve(next);
+  const app = bootDom(FILE, { pad: p, seed: 6 });
+  await run(app, () => false, 5);
+  assert.ok(acts(app).includes("load"), "the cover offers 载入复盘 when files can be imported");
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => over(p));
+  click(app.els.stop);
+  const items = app.els.sheetBtns.children.slice(-4);
+  click(items.find((b) => b.textContent.startsWith("导出这局"))); await flush();
+  assert.ok(exported && JSON.parse(exported.data).game.log.length > 10);
+  const end = app.els.act.children[app.els.act.children.length - 1];
+  click(end.children[2]); await run(app, () => false, 3);
+  const game = JSON.parse(exported.data).game, calls = p.calls.length;
+  p.saves.game = { kept: 1 };
+  /* as base64, the way some phones hand a .json back */
+  next = { name: "x.json", type: "", data: "data:application/json;base64," + Buffer.from(exported.data, "utf8").toString("base64") };
+  pick(app, "load"); await flush(); await flush();
+  assert.equal(app.els.table.hidden, false, "the table opens");
+  assert.match(app.els.hint.textContent, new RegExp("复盘：第 1 / " + game.log.length + " 句"));
+  assert.ok(app.els.seats.children.slice(-6).every((d) => !d.classList.contains("out")), "everyone is in at the start");
+  app.advance(1000); app.advance(5000); await flush();
+  assert.match(app.els.hint.textContent, /复盘：第 [23] \//, "it moves on by itself");
+  const row = app.els.act.children[app.els.act.children.length - 1];
+  assert.deepEqual(row.children.map((b) => b.textContent), ["暂停", "下一句", "看结局"]);
+  click(row.children[0]);
+  const at = app.els.hint.textContent; app.advance(20000); await flush();
+  assert.equal(app.els.hint.textContent, at, "paused");
+  click(app.els.act.children[app.els.act.children.length - 1].children[1]);
+  assert.notEqual(app.els.hint.textContent, at, "下一句 shows one more even while paused");
+  click(app.els.act.children[app.els.act.children.length - 1].children[2]);
+  assert.match(app.els.result.textContent, /赢了/);
+  assert.match(app.els.words.textContent, new RegExp(game.pair[0]));
+  const outs = game.seats.map((s, i) => s.alive ? -1 : i).filter((i) => i >= 0);
+  outs.forEach((i) => assert.ok(app.els.seats.children.slice(-game.seats.length)[i].classList.contains("out")));
+  const endRow = app.els.act.children[app.els.act.children.length - 1];
+  assert.deepEqual(endRow.children.map((b) => b.textContent), ["从头再看", "回顾", "回菜单"]);
+  assert.equal(p.calls.length, calls, "no AI");
+  assert.deepEqual(p.saves.game, { kept: 1 }, "the saved game is left alone");
+  click(endRow.children[2]); await run(app, () => false, 3);
+  assert.deepEqual(p.saves.game, { kept: 1 }, "going back keeps it too");
+  assert.equal(app.els.menu.hidden, false);
+  /* not an export of this app, or broken: refused, the cover stays */
+  for (const bad of ['{"app":"other","game":{}}', "not json", JSON.stringify({ app: "odd-word", game: { seats: [], log: [], pair: [], odd: [] } })]) {
+    next = { name: "x.json", type: "application/json", data: bad };
+    pick(app, "load"); await flush(); await flush();
+    assert.equal(app.els.menu.hidden, false, bad);
+  }
+  /* out-of-range fields are cleaned, not trusted */
+  const g2 = JSON.parse(exported.data);
+  g2.game.seats[0].card = 999; g2.game.log.push({ r: 1, k: "desc", s: 42, t: "x" }, { r: 1, k: "evil", s: 0, t: "x" });
+  next = { name: "x.json", type: "application/json", data: JSON.stringify(g2) };
+  pick(app, "load"); await flush(); await flush();
+  assert.equal(app.els.table.hidden, false);
+  assert.match(app.els.hint.textContent, new RegExp("/ " + game.log.length + " 句"), "the two bad lines are dropped");
 });

@@ -14,7 +14,7 @@
   var LANG = PAD.lang === "en" ? "en" : "zh", T = OW_TEXT[LANG], MAX_JAB = 20, MAX_LAST = 24, MAX_WHY = 60;
   /* a clue: 5 to 25 characters, or 3 to 15 words in English; a view in the discussion a little longer */
   var CLUE = LANG === "en" ? { min: 3, max: 15, chars: 100 } : { min: 5, max: 25, chars: 25 };
-  var MAX_CLUE = CLUE.chars, MAX_TALK = LANG === "en" ? 90 : 30, MAX_NOTE = LANG === "en" ? 400 : 200;
+  var MAX_CLUE = CLUE.chars, MAX_TALK = LANG === "en" ? 90 : 30, MAX_NOTE = LANG === "en" ? 400 : 200, MAX_POST = LANG === "en" ? 160 : 60;
   var N_SEATS = 6, MAX_ROUNDS = 8;
   var S = null, running = false, live = null, aiState = "none", saved = null;
   var lines = [], setup = null, setMode = "watch", bench = OW_BENCH.empty(), pick = -1;
@@ -112,7 +112,7 @@
     S.log.push(e); drawLog(); return e;
   }
   function spend(i, r) { var u = r && r.usage; if (u) S.seats[i].tok = (S.seats[i].tok || 0) + (u["in"] || 0) + (u.out || 0); }
-  function store() { try { PAD.save("game", S); } catch (e) {} }
+  function store() { if (S && S.mode === "replay") return; try { PAD.save("game", S); } catch (e) {} }
 
   /* ---------- the prompts ----------
      Each AI seat keeps one conversation for the whole game, only ever added to: the system message (the rules, its card
@@ -122,41 +122,41 @@
      come again with the next turn, the bot's line marked as played for it. */
   function rules() {
     var N = count(), K = S.odd.length, odd = K === 1
-      ? "One player, the odd one, got a different but related word and does not know it. "
-      : "Two players, the odd ones, both got the same different but related word, and neither knows it. ";
-    return "You are a player in the party game Odd Word. " + N + " players sit at a table, seats 1 to " + N + ". Each got a " +
+      ? "One player, the undercover, got a different but related word and does not know it. "
+      : "Two players, the undercovers, both got the same different but related word, and neither knows it. ";
+    return "You are a player in the party game Who Is the Undercover. " + N + " players sit at a table, seats 1 to " + N + ". Each got a " +
       "secret word. " + (N - K) + " share the same word. " + odd +
       "Each round has three parts. CLUES: every player still in, in turn, gives one clue about their own word (" +
       (LANG === "en" ? "3 to 15 words" : "5 to 25 characters") + "): no saying the word, no sound-alikes, no splitting it into " +
       "parts or translating it, and nothing unrelated just to hide. DISCUSSION: everyone says one short view on the clues. " +
-      "VOTE: everyone votes for who they think holds the odd word, all at once; most votes is out, and only whether they " +
-      "held the odd word is told, never the word. On a tie the tied players each say one more line, then everyone still in " +
-      "votes again between them; a second tie means nobody is out. The others win when every odd one is voted out; " +
-      "the odd side wins as soon as " + (K === 1 ? "the odd one is" : "the odd ones still in are") + " as many as the " +
-      "others (" + (K === 1 ? "one against one" : "two against two") + "). At most " + MAX_ROUNDS + " rounds: an odd one " +
-      "still in after round " + MAX_ROUNDS + " wins for the odd side. You are not told whether you are " +
-      (K === 1 ? "the odd one" : "an odd one") + ".\n\n" +
+      "VOTE: everyone votes for who they think holds the undercover word, all at once; most votes is out, and only whether they " +
+      "held the undercover word is told, never the word. On a tie the tied players each say one more line, then everyone still in " +
+      "votes again between them; a second tie means nobody is out. The others win when every undercover is voted out; " +
+      "the undercover side wins as soon as " + (K === 1 ? "the undercover is" : "the undercovers still in are") + " as many as the " +
+      "others (" + (K === 1 ? "one against one" : "two against two") + "). At most " + MAX_ROUNDS + " rounds: an undercover " +
+      "still in after round " + MAX_ROUNDS + " wins for the undercover side. You are not told whether you are " +
+      (K === 1 ? "the undercover" : "an undercover") + ".\n\n" +
       "YOUR GOAL. Compare everyone's clues with your word and decide which side you are on, again every round.\n" +
-      "- If most clues fit your word, you hold the common word: hunt the odd " + (K === 1 ? "one" : "ones") + ". Name who you " +
+      "- If most clues fit your word, you hold the common word: hunt the " + (K === 1 ? "undercover" : "undercovers") + ". Name who you " +
       "suspect and why, push the table to vote them out, and speak up even if nobody agrees yet.\n" +
-      "- If most clues do not fit your word, you are probably odd: hide. Give clues that could fit the others' word too, " +
+      "- If most clues do not fit your word, you are probably an undercover: hide. Give clues that could fit the others' word too, " +
       "and steer the votes onto someone else.\n" +
       "- Judge your side honestly. The two words are close, so the others' clues will always sound near your word; what " +
       "counts is whether they fit your word itself or a word right next to it. Several clues about a neighbour of your " +
-      "word (a violin when you hold a cello) mean you are the odd one.\n" +
+      "word (a violin when you hold a cello) mean you are the undercover.\n" +
       "- A clue must be true of your word but must not name the one thing only your word has (for a cello: played sitting, " +
-      "held between the knees). A clue that pins your word down gives you away if you are odd, and tells the odd one your word " +
+      "held between the knees). A clue that pins your word down gives you away if you are an undercover, and tells the undercover your word " +
       "if you are not. Above all in round 1, before you know your side, say something its close neighbour shares too. " +
       "Before each clue, name to yourself the word you think is next to yours and check the clue fits that word as well.\n" +
       "- In the clue part give only your clue; keep doubts and accusations for the discussion.\n" +
-      (K === 2 ? "- If you think you are odd, the other player whose clues fit your word is likely your partner: cover for " +
+      (K === 2 ? "- If you think you are an undercover, the other player whose clues fit your word is likely your partner: cover for " +
         "them quietly, never vote for them, and don't make it obvious.\n" : "") +
       "- When you suspect, accuse, defend or jab at someone, call them by their name (you may add the seat number), so " +
       "everyone at the table, the person too, knows who you mean.\n" +
       "- Every clue must add something new: never repeat a clue, yours or anyone's, or a reason you gave before.\n" +
       "- In the discussion, react to what was said: point at the clue that does not fit, ask someone about it, answer " +
       "an accusation, or back someone up. One view, said plainly.\n" +
-      "- Keep a suspicion score for every other player still in, 0 (surely the common word) to 100 (surely odd), and " +
+      "- Keep a suspicion score for every other player still in, 0 (surely the common word) to 100 (surely an undercover), and " +
       "give it with every answer in \"sus\". Change it when something new comes up and let it guide what you say and how " +
       "you vote; you may be wrong, and you may change your mind.\n" +
       "- When something new happens (someone is out and their word is told, someone changes their vote, someone calls for a " +
@@ -180,11 +180,11 @@
   function situation() {
     var inn = alive().map(function (j) { return j + 1; }).join(", ");
     var out = S.log.filter(function (e) { return e.k === "out" || e.k === "odd"; }).map(function (e) {
-      return "seat " + (e.s + 1) + " (" + (e.k === "odd" ? "odd word" : "common word") + ")";
+      return "seat " + (e.s + 1) + " (" + (e.k === "odd" ? "undercover word" : "common word") + ")";
     });
     return "Round " + S.round + " of " + MAX_ROUNDS + ". Still in: seats " + inn + "." +
       (out.length ? " Out: " + out.join(", ") + "." : "") +
-      (S.odd.length === 2 ? " Odd ones still in: " + oddAlive() + "." : "");
+      (S.odd.length === 2 ? " Undercovers still in: " + oddAlive() + "." : "");
   }
   /* one log entry as seat i reads it; null for its own AI turns, which are already in its conversation */
   function eventLine(e, i) {
@@ -199,7 +199,7 @@
     if (e.k === "vote") return who + (e.pk ? " (runoff)" : "") + " voted seat " + (e.v + 1) + (e.t ? ": " + LoAgents.quote(e.t, 40) : "") + forYou;
     if (e.k === "pk") return "A tie between seats " + e.c.map(function (j) { return j + 1; }).join(" and ") + ": each of them says one more line, then everyone votes again between them.";
     if (e.k === "out") return who + " was voted out and had the common word.";
-    if (e.k === "odd") return who + " was voted out and had the odd word.";
+    if (e.k === "odd") return who + " was voted out and had the undercover word.";
     if (e.k === "tie") return "A tie again: nobody is out this round.";
     if (e.k === "last") return who + " last words: " + LoAgents.quote(e.t, 40) + forYou;
     return null;
@@ -262,7 +262,7 @@
     return c < CLUE.min ? "short" : t.length > CLUE.chars ? "long" : null;
   }
   /* another player's name in a clue: the clue part is for describing your word, judging people waits for the discussion
-     (a played game had the odd one's clue 「豆豆你老是摇一摇，这话我听着可疑」). Chinese names are found anywhere in the line,
+     (a played game had the undercover's clue 「豆豆你老是摇一摇，这话我听着可疑」). Chinese names are found anywhere in the line,
      English ones as whole words */
   function namesIn(t, i) {
     var low = String(t).toLowerCase();
@@ -282,7 +282,7 @@
      but a clear ruling (an error, a timeout, an answer it cannot read) lets the line through. */
   var REF_RULES = ["word", "sound", "split", "translate", "judge"], judging = false;
   function refSystem() {
-    return "You are the referee of a word game called Odd Word (who is the spy). Players get a secret word and describe it " +
+    return "You are the referee of a word game called Who Is the Undercover. Players get a secret word and describe it " +
       "without saying it. You read ONE line from ONE player and say whether it breaks one of these rules:\n" +
       "- word: it says the player's word, part of it, or an obvious form of it.\n" +
       "- sound: it uses a sound-alike of the word, a homophone, or its pinyin.\n" +
@@ -378,7 +378,7 @@
   function askVote(i) {
     var can = S.pk ? S.pk.filter(function (j) { return j !== i; }) : others(i);
     var tn = turn(i, (S.pk ? "A runoff: seats " + S.pk.map(function (j) { return j + 1; }).join(" and ") + " tied. " : "") +
-      "Vote for the seat you think holds the odd word. You may vote for seats " + can.map(function (j) { return j + 1; }).join(", ") +
+      "Vote for the seat you think holds the undercover word. You may vote for seats " + can.map(function (j) { return j + 1; }).join(", ") +
       ". Add one short jab at that player, at most " + MAX_JAB + " characters.", '{"think": "...", ' + susAnswer(i) + ', "vote": <seat number>, "jab": "..."}');
     return agentAsk(i, {
       chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".v" + S.round, max: 250,
@@ -413,7 +413,7 @@
   }
   function askReflect(i) {
     var tn = turn(i, "Before the discussion, take a moment to think this round over. Nobody hears this. Go through every " +
-      "clue so far: which side are you on, who looks odd, what is the word next to yours? Write your read in \"think\" " +
+      "clue so far: which side are you on, who looks like an undercover, what is the word next to yours? Write your read in \"think\" " +
       "(at most " + MAX_NOTE + " characters).", '{"think": "...", "near": "...", ' + susAnswer(i) + '}');
     return agentAsk(i, {
       chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".m" + S.round, max: 1500, quick: false,
@@ -422,6 +422,24 @@
         var t = String((j && j.think) || "").replace(/[\r\n]+/g, " ").trim();
         if (!t) return { error: "write your read in think." };
         return { value: { why: t.slice(0, MAX_NOTE), sus: suspicion(j, i), near: nearOf(j) } };
+      },
+      fallback: function () { return null; }
+    }, tn);
+  }
+  /* after the game: the whole game thought over once more, slowly, and one line to the table; nothing is secret now */
+  function askPost(i) {
+    var odd = isOdd(i), won = (S.winner === "spy") === odd, seat = S.seats[i];
+    var tn = turn(i, "The game is over. The common word was \"" + S.pair[0] + "\" and the undercover word was \"" + S.pair[1] +
+      "\". The " + (S.odd.length === 1 ? "undercover was seat " : "undercovers were seats ") + S.odd.map(function (j) { return j + 1; }).join(" and ") +
+      ". You " + (odd ? "were the undercover" : "had the common word") + " and your side " + (won ? "won" : "lost") +
+      (seat.alive ? "" : "; you were voted out in round " + (seat.outAt || S.round)) + ". Think the whole game over: what you " +
+      "read right, what fooled you, which clue or vote decided it. Then say one line to the table about your game, at most " +
+      MAX_POST + " characters. Both words may be said now.", '{"think": "...", "say": "..."}');
+    return agentAsk(i, {
+      chat: chatFor(), game: S.game, line: seat.line, who: "s" + (i + 1) + ".end", max: 1500, quick: false,
+      validate: function (j) {
+        var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: MAX_POST });
+        return bad ? { error: bad + "." } : { value: { say: t, why: String((j && j.think) || "").replace(/[\r\n]+/g, " ").trim().slice(0, MAX_NOTE) } };
       },
       fallback: function () { return null; }
     }, tn);
@@ -456,7 +474,7 @@
     if (S.phase === "talk" || S.phase === "pktalk") return talkStep();
     if (S.phase === "vote") return voteStep();
     if (S.phase === "last") return lastStep();
-    if (S.phase === "over") return endGame();
+    if (S.phase === "over") return S.mode !== "demo" && !S.posted && botSeats().length ? postStep() : endGame();
   }
   function paceMs() { return S.mode === "play" ? 500 : 900; }
   function stopped(e) {
@@ -500,6 +518,27 @@
       return wait(paceMs()).then(step);
     }, stopped);
   }
+  /* the game is won: the result is said, then every AI thinks it over at once and says one line to the table (the owner,
+     2026-12-22: "我希望结束后，每个模型还可以深度思考发表感言"); the end row comes after */
+  function postStep() {
+    var who = botSeats();
+    if (!S.postSaid) { say("sys", -1, resultLine()); S.postSaid = 1; store(); }
+    showAction("post");
+    var asks = who.map(askPost), all = Promise.all(asks);
+    who.forEach(function (i, k) { think(i, true); asks[k].then(function () { think(i, false); }, function () {}); });
+    live = { stop: function () { asks.forEach(function (a) { a.stop(); }); } };
+    all.then(function (rs) {
+      live = null; if (!running) return;
+      rs.forEach(function (r, k) {
+        spend(who[k], r);
+        if (r.via === "ai" && r.value && r.value.say) say("post", who[k], r.value.say, mind({ w: r.value.why }));
+      });
+      S.posted = 1;
+      return wait(paceMs()).then(step);
+    }, stopped);
+  }
+  function botSeats() { return S.seats.map(function (s, i) { return s.human ? -1 : i; }).filter(function (i) { return i >= 0; }); }
+  function resultLine() { var spy = S.odd.map(shown).join(T.and); return fmt(S.winner === "civ" ? T.civWin : T.spyWin, { name: spy }); }
   /* the discussion, or the tied players' lines: one each, in turn; then the vote */
   function talkStep() {
     var def = S.phase === "pktalk", ord = def ? order().filter(function (j) { return S.pk.indexOf(j) >= 0; }) : order();
@@ -576,6 +615,7 @@
     function done(text, extra) {
       delete S.lastSeat;
       if (text) say("last", top, text, extra);
+      if (S.seats[top].human && !oddWins()) say("sys", -1, T.youOut);
       return next();
     }
     if (S.seats[top].human) { showAction("last"); lastDone = done; return; }
@@ -603,7 +643,9 @@
       f(skip ? "" : t, null);
     });
   }
-  function youOut() { var h = human(); return h >= 0 && !S.seats[h].alive; }
+  /* out and done: the words, the marks and the thoughts open only once your last words are said (or skipped), or they
+     would tell you what to say in them */
+  function youOut() { var h = human(); return h >= 0 && !S.seats[h].alive && !(S.phase === "last" && S.lastSeat === h); }
   function maybeTally() {
     var voters = votersNow();
     if (!voters.every(function (i) { return S.votes[i] != null; })) return;
@@ -630,7 +672,7 @@
     delete S.pk;
     if (tie) { say("tie", -1, T.tie); return next(); }
     S.seats[top].alive = false; S.seats[top].outAt = S.round;
-    if (S.seats[top].human && !(isOdd(top) && !oddAlive())) say("sys", -1, T.youOut);
+    if (S.seats[top].human && isOdd(top) && oddAlive()) say("sys", -1, T.youOut);
     if (isOdd(top)) {
       var left = oddAlive();
       say("odd", top, left ? fmt(T.outSpyLeft, { name: shown(top), k: left }) : fmt(T.outSpy, { name: shown(top) }));
@@ -651,9 +693,8 @@
     running = false;
     if (OW_BENCH.record(bench, S)) { try { PAD.save("bench", bench); } catch (e) {} }
     store();
-    var spy = S.odd.map(shown).join(T.and);
     var h = human();
-    $("result").textContent = (S.winner === "civ" ? fmt(T.civWin, { name: spy }) : fmt(T.spyWin, { name: spy })) +
+    $("result").textContent = resultLine() +
       (h >= 0 && !S.seats[h].alive ? fmt(T.youOutAt, { n: S.seats[h].outAt || S.round }) : "");
     $("words").textContent = fmt(T.words, { c: S.pair[0], s: S.pair[1] });
     $("cost").textContent = "";
@@ -661,6 +702,7 @@
       PAD.ai.endGame(S.game);
       PAD.ai.usage(S.game).then(function (u) { $("cost").textContent = fmt(T.cost, { calls: u.calls, tok: u["in"] + u.out }); }, function () {});
     }
+    guard(false);
     var mine = S.mode === "play" && isOdd(human()) ? "spy" : "civ";
     PAD.sfx(S.mode !== "play" || S.winner === mine ? "win" : "lose");
     drawSeats(true); drawLog(); showAction("end");
@@ -766,6 +808,7 @@
        everything */
     if (!seat.human && mixedLines() && seat.lineName && showWhy()) hd.push(seat.lineName);
     if (last === "last") hd.push(T.lastTag);
+    if (last === "post") hd.push(T.postTag);
     if (last === "talk") hd.push(T.talkTag);
     if (last === "def") hd.push(T.defTag);
     return hd.join(" · ");
@@ -840,7 +883,7 @@
   }
   function showAction(kind, seat) {
     var a = $("act"); a.textContent = ""; dropTyping(); $("hint").textContent = "";
-    if (kind !== "vote" && kind !== "voteSay" && kind !== "voting" && kind !== "reflect") thinkNone();
+    if (kind !== "vote" && kind !== "voteSay" && kind !== "voting" && kind !== "reflect" && kind !== "post") thinkNone();
     $("table").classList.remove("typing");
     function btn(label, fn, primary, into) {
       var b = document.createElement("button"); b.type = "button"; b.textContent = label; if (primary) b.className = "primary";
@@ -864,6 +907,15 @@
     highlight(-1);
     if (kind === "voting") { $("hint").textContent = T.voting; return; }
     if (kind === "reflect") { $("hint").textContent = T.reflecting; return; }
+    if (kind === "post") { $("hint").textContent = T.posting; return; }
+    if (kind === "replay") {
+      $("hint").textContent = fmt(T.replayAt, { n: RP.at, m: RP.log.length });
+      var rr = document.createElement("div"); rr.className = "row end"; a.appendChild(rr);
+      btn(RP.paused ? T.cont : T.pause, function () { RP.paused = !RP.paused; if (RP.paused) clearTimeout(RP.timer); else replayNext(); showAction("replay"); }, true, rr);
+      btn(T.nextLine, function () { clearTimeout(RP.timer); var was = RP.paused; RP.paused = false; replayNext(); if (S.phase === "over") return; RP.paused = was; if (was) clearTimeout(RP.timer); showAction("replay"); highlight(S.log[S.log.length - 1].s); }, false, rr);
+      btn(T.toEnd, function () { clearTimeout(RP.timer); while (RP.at < RP.log.length) replayLine(RP.log[RP.at++]); replayEnd(); }, false, rr);
+      return;
+    }
     if (kind === "clue") {
       $("hint").textContent = T.yourTurn;
       var c = typeRow(T.sayPh, humanClue, true);
@@ -891,8 +943,16 @@
       return;
     }
     if (kind === "paused") { $("hint").textContent = T.paused; btn(T.cont, function () { running = true; step(); }, true); exportBtn(); btn(T.menu, toMenu); return; }
-    if (kind === "end") { btn(T.again, function () { begin(S.mode); }, true); exportBtn(); btn(T.menu, toMenu); }
-    function exportBtn() { if (typeof PAD.exportFile === "function" && S.mode !== "demo") btn(T.exportJson, exportGame); }
+    /* the end: the three ways on in one row, so the chat above keeps its height; 回顾 folds the result and the faces away
+       and gives the whole screen to the game's words and thoughts. Export moved to the menu. */
+    if (kind === "end") {
+      var er = document.createElement("div"); er.className = "row end"; a.appendChild(er);
+      var rev = $("table").classList.contains("review");
+      if (S.mode === "replay") btn(T.replayAgain, function () { replay(RP.game); }, true, er);
+      else btn(T.again, function () { begin(S.mode); }, true, er);
+      btn(rev ? T.result : T.review, function () { $("table").classList.toggle("review"); showAction("end"); var b = $("log"); if (!$("table").classList.contains("review")) b.scrollTop = b.scrollHeight; }, false, er);
+      btn(T.menu, toMenu, false, er);
+    }
   }
   /* the whole game as JSON, for a look at why things went as they did: the state, the log with every thought, and the
      trace of each AI turn (no key: the runtime never gives one to the app) */
@@ -905,8 +965,111 @@
     for (var k = 0; k < count(); k++) { var d = $("seat" + k); if (d) d.classList.toggle("talk", k === i); }
   }
 
+  /* ---------- a game loaded back from its export, played again line by line like reading the script (the owner,
+     2026-12-22: "导出的json应该可以载入复盘，像看剧本一样"). Nothing from the file is trusted: every field is copied over
+     by type and range, text only ever goes in as text. Nothing is stored and no AI is called. ---------- */
+  var RP = null;
+  function loadGame() {
+    if (typeof PAD.importFile !== "function") return;
+    PAD.importFile({ accept: ["application/json", ".json"] }).then(function (f) {
+      if (!f) return;
+      var g = readExport(f.data);
+      if (!g) { coverMsg = T.loadBad; PAD.sfx("err"); drawCover(); return; }
+      replay(g);
+    }, function () { coverMsg = T.loadBad; PAD.sfx("err"); drawCover(); });
+  }
+  function fileText(d) {
+    var t = String(d || ""), c = t.indexOf(",");
+    if (!/^data:/.test(t) || c < 0) return t;
+    if (!/;base64/.test(t.slice(0, c))) return decodeURIComponent(t.slice(c + 1));
+    var bin = atob(t.slice(c + 1)), u = new Uint8Array(bin.length);
+    for (var k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k);
+    return new TextDecoder("utf-8").decode(u);
+  }
+  var KINDS = ["sys", "desc", "talk", "def", "vote", "pk", "tie", "out", "odd", "last", "note", "post"];
+  function readExport(data) {
+    var o; try { o = JSON.parse(fileText(data)); } catch (e) { return null; }
+    var g = o && o.game;
+    if (!o || o.app !== "odd-word" || !g || !Array.isArray(g.seats) || !Array.isArray(g.log) || !Array.isArray(g.pair) || !Array.isArray(g.odd)) return null;
+    var n = g.seats.length;
+    if (n < 3 || n > 8 || g.pair.length !== 2) return null;
+    function str(x, max) { return typeof x === "string" ? x.slice(0, max) : ""; }
+    function seat(x) { x = +x; return x === Math.floor(x) && x >= 0 && x < n ? x : -1; }
+    function nums(o) {
+      if (!o || typeof o !== "object") return null;
+      var out = {}, any = false;
+      Object.keys(o).forEach(function (k) { var i = seat(k), v = +o[k]; if (i >= 0 && isFinite(v)) { out[i] = Math.max(0, Math.min(100, Math.round(v))); any = true; } });
+      return any ? out : null;
+    }
+    var seats = g.seats.map(function (x) {
+      x = x || {};
+      var c = +x.card;
+      return { name: str(x.name, 12) || "?", card: c === Math.floor(c) && c >= 0 && c < OW_CARDS.length ? c : 0, av: isFinite(+x.av) ? +x.av : 0,
+        human: !!x.human, alive: true, line: "", lineName: str(x.lineName, 40), model: str(x.model, 80) };
+    });
+    var odd = g.odd.map(seat).filter(function (i) { return i >= 0; });
+    if (!odd.length) return null;
+    var log = [];
+    g.log.forEach(function (e) {
+      if (!e || KINDS.indexOf(e.k) < 0) return;
+      var s = e.s === -1 ? -1 : seat(e.s);
+      if (s < 0 && !(e.k === "sys" || e.k === "pk" || e.k === "tie")) return;
+      var c = { r: Math.max(1, Math.min(99, Math.floor(+e.r) || 1)), k: e.k, s: s, t: str(e.t, 400) };
+      if (e.k === "vote") { c.v = seat(e.v); if (c.v < 0) return; if (e.pk) c.pk = 1; }
+      if (e.bot) c.bot = 1;
+      if (e.why) c.why = str(e.why, 40);
+      if (e.w) c.w = str(e.w, 800);
+      if (e.near) c.near = str(e.near, 20);
+      var sus = nums(e.sus); if (sus) c.sus = sus;
+      if (e.sent > 1) c.sent = Math.min(9, Math.floor(+e.sent) || 2);
+      log.push(c);
+    });
+    if (!log.length) return null;
+    return { lang: g.lang === "en" ? "en" : "zh", pair: [str(g.pair[0], 20), str(g.pair[1], 20)], odd: odd, seats: seats, log: log,
+      winner: g.winner === "spy" ? "spy" : g.winner === "civ" ? "civ" : null };
+  }
+  function replay(g) {
+    stopReplay();
+    S = { v: 1, lang: g.lang, game: "replay", mode: "replay", pair: g.pair.slice(), odd: g.odd.slice(), round: 1, phase: "replay",
+      seats: g.seats.map(function (x) { var c = {}; for (var k in x) c[k] = x[k]; return c; }), log: [], votes: {}, winner: g.winner };
+    RP = { game: g, log: g.log, at: 0, paused: false, timer: null };
+    running = false; pick = -1; lastDone = null; coverMsg = "";
+    $("result").textContent = ""; $("words").textContent = ""; $("cost").textContent = "";
+    $("table").classList.remove("review"); closeSheet(); guard(false);
+    screen("table"); drawSeats(); drawLog(); PAD.sfx("ok");
+    replayNext();
+  }
+  function stopReplay() { if (RP) { clearTimeout(RP.timer); RP.paused = true; } }
+  /* one line of the script: who went out goes grey, the round moves on */
+  function replayLine(e) {
+    if (e.r) S.round = e.r;
+    if ((e.k === "out" || e.k === "odd") && S.seats[e.s]) { S.seats[e.s].alive = false; S.seats[e.s].outAt = e.r; }
+    S.log.push(e);
+  }
+  /* time to read a line: about six characters a second in Chinese, a little more for the thoughts under it */
+  function readMs(e) { var n = (e.t || "").length + (e.w || "").length / 2; return Math.max(900, Math.min(5000, 600 + n * (LANG === "en" ? 40 : 160))); }
+  function replayNext() {
+    if (!RP || RP.paused || S.mode !== "replay") return;
+    if (RP.at >= RP.log.length) return replayEnd();
+    var e = RP.log[RP.at++];
+    replayLine(e); drawSeats(); drawLog();
+    showAction("replay");
+    if (e.s >= 0) highlight(e.s);
+    RP.timer = setTimeout(replayNext, readMs(e));
+  }
+  function replayEnd() {
+    RP.paused = true; S.phase = "over";
+    $("result").textContent = S.winner ? resultLine() : "";
+    $("words").textContent = fmt(T.words, { c: S.pair[0], s: S.pair[1] });
+    drawSeats(true); drawLog(); showAction("end");
+  }
+
   /* ---------- the screens ---------- */
-  function screen(id) { ["menu", "setup", "table", "stats"].forEach(function (s) { $(s).hidden = s !== id; }); }
+  function screen(id) {
+    ["menu", "setup", "table", "stats", "linesPage", "rulesPage"].forEach(function (s) { $(s).hidden = s !== id; });
+    if (id !== "menu" && cover) { cover.destroy(); cover = null; }
+  }
+  function showMenu() { screen("menu"); refresh(); }
   /* play and watch open the setup first: each AI seat's card and line, remembered for next time */
   function start(mode) {
     if (mode !== "demo" && aiState !== "ready") { PAD.sfx("err"); return; }
@@ -965,16 +1128,40 @@
     S = newGame(mode, mode === "demo" ? OW_DEMO_STATE[LANG] : null, setup); pick = -1; lastDone = null;
     if (mode === "demo") S.game = "demo";
     $("result").textContent = ""; $("words").textContent = ""; $("cost").textContent = "";
+    $("table").classList.remove("review"); closeSheet(); guard(true);
     running = true; screen("table"); drawLog(); PAD.sfx("ok"); step();
   }
   function resume() {
     if (!saved) return;
     S = saved; saved = null; pick = -1; lastDone = null;
     if (S.mode !== "demo" && aiState !== "ready") { S = null; PAD.sfx("err"); refresh(); return; }
+    $("table").classList.remove("review"); closeSheet(); guard(true);
     running = true; screen("table"); drawLog(); step();
   }
+  /* while a game is on, HOME leaves only when held (the runtime's own rule, SPEC.md 6.10): a tap does not end it by mistake */
+  function guard(on) { if (typeof PAD.guard === "function") PAD.guard(on ? T.guard : null); }
+  /* the menu over the table: resume, the rules, the export, the main menu; the game goes on underneath */
+  function openSheet() {
+    if (!S) return;
+    var box = $("sheetBtns"); box.textContent = ""; $("sheetRules").hidden = true;
+    var over = S.phase === "over";
+    function item(label, fn, primary) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = label; if (primary) b.className = "primary";
+      b.addEventListener("click", fn); box.appendChild(b); return b;
+    }
+    item(T.resumeGame, closeSheet, true);
+    item(T.rules, function () { var r = $("sheetRules"); r.textContent = T.rulesText; r.hidden = !r.hidden; });
+    if (typeof PAD.exportFile === "function" && S.mode !== "demo" && S.mode !== "replay") item(T.exportJson, function () { closeSheet(); exportGame(); });
+    item(over || S.mode === "replay" ? T.homeOver : T.homeKept, function () { closeSheet(); toMenu(); });
+    $("sheet").hidden = false; PAD.sfx("tap");
+  }
+  function closeSheet() { $("sheet").hidden = true; }
+  function sheetOpen() { return !$("sheet").hidden; }
   function toMenu() {
+    guard(false); closeSheet();
     running = false; if (live && live.stop) live.stop(); live = null;
+    /* a replay keeps nothing and leaves a saved half game alone */
+    if (S && S.mode === "replay") { stopReplay(); S = null; screen("menu"); refresh(); return; }
     if (S && S.phase !== "over") { saved = S; store(); } else { PAD.remove("game"); saved = null; }
     screen("menu"); refresh();
   }
@@ -998,6 +1185,7 @@
   /* the two levels on the menu: the line the table plays on and the line the odd ones play on; one line means no choice */
   function drawLevels() {
     var box = $("levels"); box.textContent = "";
+    $("linesNote").textContent = aiState === "ready" && lines.length < 2 ? T.linesOne : "";
     if (aiState !== "ready" || lines.length < 2) { box.hidden = true; return; }
     box.hidden = false;
     if (!setup) setup = { v: 1, ai: [] };
@@ -1013,40 +1201,75 @@
     });
     var n = document.createElement("p"); n.className = "line"; n.textContent = T.lvNote; box.appendChild(n);
   }
+  /* the main menu: the cover framed on paper and the choices as a row of buttons under it (lo-title's card), like most
+     of the store; what needs words of its own (the AI lines' two levels, the rules) has a page of its own */
+  var cover = null, coverActs = [], coverMsg = "";
+  function lockWhy() { return T.lock[aiState] || T.lock.nokey; }
+  function drawCover() {
+    if ($("menu").hidden) return;
+    var ready = aiState === "ready", items = [], acts = [];
+    function add(label, act, more) { var it = { label: label }; for (var k in more || {}) it[k] = more[k]; items.push(it); acts.push(act); }
+    if (saved && saved.phase !== "over") add(T.mResume, "resume", { status: fmt(T.resumeAt, { n: saved.round }) });
+    add(T.mPlay, "play", ready ? null : { locked: true, reason: lockWhy() });
+    add(T.mWatch, "watch", ready ? null : { locked: true, reason: lockWhy() });
+    add(T.mDemo, "demo", { status: T.demoNote });
+    if (typeof PAD.importFile === "function") add(T.mLoad, "load", { status: T.loadNote });
+    add(T.mLines, "lines");
+    add(T.mBench, "bench");
+    add(T.mRules, "rules");
+    coverActs = acts;
+    $("cover").setAttribute("data-acts", acts.join(" ")); /* what each place in the menu does, for tests and a reader */
+    var index = ready || acts[0] === "resume" ? 0 : acts.indexOf("demo");
+    var note = coverMsg || (ready ? fmt(T.readyShort, { left: coverLeft }) : lockWhy());
+    if (cover) { cover.set({ items: items, index: Math.min(cover.index(), items.length - 1), note: note }); return; }
+    cover = LoTitle.mount($("cover"), {
+      layout: "card", menu: "buttons", art: OW_COVER,
+      title: { text: T.title, x: 5, y: 4, scale: 2 },
+      items: items, index: index, note: note, hint: T.pickHint,
+      onMove: function () { PAD.sfx("move"); },
+      onLocked: function () { PAD.sfx("err"); },
+      onPick: function (i) { pickMenu(coverActs[i]); }
+    });
+  }
+  function pickMenu(act) {
+    coverMsg = "";
+    if (act === "resume") resume();
+    else if (act === "play" || act === "watch" || act === "demo") start(act);
+    else if (act === "lines") { screen("linesPage"); drawLevels(); PAD.sfx("tap"); }
+    else if (act === "bench") showStats();
+    else if (act === "load") loadGame();
+    else if (act === "rules") { screen("rulesPage"); PAD.sfx("tap"); }
+  }
+  var coverLeft = 0;
   function refresh() {
     LoAgents.status().then(function (s) {
-      aiState = s.state;
+      aiState = s.state; coverLeft = s.left ? s.left.day : 0;
+      $("state").textContent = s.state === "ready" ? fmt(T.ready, { left: coverLeft }) : T[s.state] || T.nokey;
       if (s.state === "ready" && PAD.ai && PAD.ai.lines) PAD.ai.lines().then(function (ls) { lines = ls || []; drawLevels(); }, function () { lines = []; drawLevels(); });
       else drawLevels();
-      $("state").textContent = s.state === "ready" ? fmt(T.ready, { left: s.left.day }) : T[s.state] || T.nokey;
-      $("play").disabled = $("watch").disabled = s.state !== "ready";
-      $("demo").className = s.state === "ready" ? "" : "primary";
-      $("resume").hidden = !(saved && saved.phase !== "over");
+      drawCover();
     });
   }
 
-  $("title").textContent = T.title; $("sub").textContent = T.sub; $("note").textContent = T.aiNote;
-  $("play").textContent = T.play; $("watch").textContent = T.watch; $("demo").textContent = T.demo; $("resume").textContent = T.resume;
+  $("note").textContent = T.aiNote; $("linesTitle").textContent = T.mLines; $("linesBack").textContent = T.back; $("rulesBack").textContent = T.back;
   $("go").textContent = T.go; $("setBack").textContent = T.back; $("randCards").textContent = T.randCards;
-  $("benchBtn").textContent = T.bench; $("benchTitle").textContent = T.bench; $("benchBack").textContent = T.back; $("benchClear").textContent = T.benchClear;
-  $("rulesH").textContent = T.rules; $("rulesP").textContent = T.rulesText; $("stop").textContent = T.stop;
-  $("play").addEventListener("click", function () { start("play"); });
-  $("watch").addEventListener("click", function () { start("watch"); });
-  $("demo").addEventListener("click", function () { start("demo"); });
-  $("resume").addEventListener("click", resume);
+  $("benchTitle").textContent = T.bench; $("benchBack").textContent = T.back; $("benchClear").textContent = T.benchClear;
+  $("rulesH").textContent = T.rules; $("rulesP").textContent = T.rulesText; $("stop").textContent = T.stop; $("sheetTitle").textContent = T.sheetTitle;
   $("go").addEventListener("click", function () { begin(setMode); });
-  $("setBack").addEventListener("click", function () { screen("menu"); refresh(); });
+  $("setBack").addEventListener("click", showMenu);
+  $("linesBack").addEventListener("click", showMenu);
+  $("rulesBack").addEventListener("click", showMenu);
   $("randCards").addEventListener("click", randomCards);
-  $("benchBtn").addEventListener("click", showStats);
-  $("benchBack").addEventListener("click", function () { screen("menu"); });
+  $("benchBack").addEventListener("click", showMenu);
   $("benchClear").addEventListener("click", function () {
     if ($("benchClear").getAttribute("data-sure") !== "1") { $("benchClear").setAttribute("data-sure", "1"); $("benchClear").textContent = T.benchSure; return; }
     bench = OW_BENCH.empty(); PAD.remove("bench"); $("benchClear").setAttribute("data-sure", "0"); $("benchClear").textContent = T.benchClear; showStats();
   });
-  $("stop").addEventListener("click", toMenu);
+  $("stop").addEventListener("click", function () { if (sheetOpen()) closeSheet(); else openSheet(); });
+  PAD.on("press", function (b) { if (cover && !$("menu").hidden) cover.press(b); });
   PAD.on("back", function () {
-    if (!$("table").hidden) toMenu();
-    else if (!$("setup").hidden || !$("stats").hidden) { screen("menu"); refresh(); }
+    if (!$("table").hidden) { if (sheetOpen()) closeSheet(); else openSheet(); }
+    else if ($("menu").hidden) showMenu();
     else PAD.exit();
   });
   PAD.load("setup").then(function (x) { if (x && x.v === 1 && Array.isArray(x.ai)) setup = x; }, function () {});
