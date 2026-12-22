@@ -40,7 +40,8 @@ window.LOPDA_GALLERY_USES = {
   "files": { en: "Files in and out", zh: "导入导出文件" },
   "notes": { en: "Notes", zh: "记事本" },
   "touch": { en: "Touch", zh: "触摸" },
-  "buttons": { en: "The handheld's buttons", zh: "掌机按键" }
+  "buttons": { en: "The handheld's buttons", zh: "掌机按键" },
+  "ai": { en: "AI on your own AI line", zh: "走你自己的 AI 线路" }
 };
 
 /* Kana staging (runs in its frame through ["eval"]): a finger on one of the lesson canvas's targets, by the ids its
@@ -255,6 +256,21 @@ window.LOPDA_GALLERY = [
          that comes up to pitch, then an A; the app's sound listener is already on the real PAD, so the readings reach it */
       setup: [["wait", 1500], ["cover"], ["eval", "window.PAD=Object.assign({},PAD,{mic:{start:function(){return Promise.resolve('on')},stop:function(){}}})"], ["tap", 0.5, 0.716], ["wait", 800]],
       clip: [["hear", 79.5, 500], ["hear", 81.2, 400], ["hear", 82.41, 1100], ["still"], ["wait", 600], ["hear", 108.6, 500], ["hear", 110, 1000]]
+    }
+  },
+  {
+    id: "odd-word",
+    title: { en: "Who's the undercover, at a table of AI", zh: "和一桌 AI 玩谁是卧底" },
+    note: {
+      en: "Six seats, one or two undercovers with a word next to everyone else's. Each round a clue, a talk, a vote. The AI players run on your own AI line: each keeps a private note of who it suspects, thinks the round over, and after the game says what fooled it. Play a seat, or watch six AI play with every word and thought open; export a game and load it back to replay it line by line. A recorded game plays with no AI at all.",
+      zh: "六个座位，一两个卧底拿到和别人挨着的另一个词。每轮一句描述、一轮讨论、一次投票。AI 玩家走你自己的 AI 线路：各自记着怀疑谁，每轮深度想一次，打完还会说说自己被什么骗了。你可以坐一个位子，也可以看六个 AI 打，词和心里话全亮着；一局能导出，再载入一句句复盘。录像局不用 AI 也能看。"
+    },
+    uses: ["ai", "files", "save"],
+    scene: {
+      /* cover menu, then the recorded game (needs no AI line; the cursor is already on 看录像 when no line is ready). No chin
+         pad in this app, so the runtime passes no keys: a tap on the selected label starts it */
+      setup: [["wait", 2400], ["cover"]],
+      clip: [["tap", 0.5, 0.713], ["wait", 2600], ["still"], ["wait", 4600]]
     }
   },
   {

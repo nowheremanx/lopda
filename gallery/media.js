@@ -21,6 +21,7 @@ window.LOPDA_GALLERY_MEDIA = {
   "metronome": {"en":{"stills":1},"zh":{"stills":1}},
   "midlife": {"en":{"stills":1},"zh":{"stills":1}},
   "night-market": {"en":{"stills":1},"zh":{"stills":1}},
+  "odd-word": {"en":{"stills":1},"zh":{"stills":1}},
   "paper-tower": {"en":{"stills":1},"zh":{"stills":1}},
   "photo-puzzle": {"en":{"stills":1},"zh":{"stills":1}},
   "rain-station": {"en":{"stills":1},"zh":{"stills":1}},
