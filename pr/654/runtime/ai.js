@@ -13,7 +13,8 @@
 var URL_CHAT="https://openrouter.ai/api/v1/chat/completions",
   MODEL="openrouter/auto",  // OpenRouter picks a model when the user has not named one
   IDLE=60000,               // give up when nothing arrived for this long (a slow model thinks before it writes)
-  LIST_MS=20000;            // a provider's model list that has not arrived by then is given up
+  LIST_MS=20000,            // a provider's model list that has not arrived by then is given up
+  THINK_ROOM=4000;          // max_tokens added for the thinking of a turn that may think (ask({room:true}))
 
 /* The providers: five OpenAI-compatible chat completions endpoints, in the order the screens list them
    (decisions.md section 61). The address is the only place the key is sent; providers are never tried in turn.
@@ -143,6 +144,9 @@ function host(env){
         for(k in prov.quick) if(Object.prototype.hasOwnProperty.call(prov.quick,k)) b[k]=prov.quick[k];
         if(prov.thinkRoom && b.max_tokens) b.max_tokens+=prov.thinkRoom;
       }
+      /* a turn that may think (o.room, a store app's call that is not quick): many providers count the thinking against
+         max_tokens, so the room for it is added, or the answer is cut off before it starts */
+      else if(o.room && b.max_tokens) b.max_tokens+=(prov && prov.thinkRoom) || THINK_ROOM;
       return b;
     }
     /* one request; a short turn whose extra fields the provider refused (HTTP 400) goes once more without them */
