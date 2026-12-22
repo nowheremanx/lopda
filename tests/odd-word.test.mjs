@@ -232,30 +232,50 @@ test("faces: 16 x 16 in the four tones, an outlined head, and different seeds gi
   assert.ok(seen.size > 150, "faces vary: " + seen.size);
 });
 
-test("seats on different lines: the calls go down each seat's line, and a watch game adds to the model record", async () => {
+/* the menu's two levels: a select per level, changed as a person would */
+function setLevel(app, k, id) {
+  const row = app.els.levels.children.filter((c) => c.className === "setrow")[k];
+  const sel = row.children[1].children[0];
+  sel.value = id;
+  (sel.listeners.change || []).forEach((f) => f({}));
+}
+const textOf = (el) => (el.textContent || "") + (el.children || []).map(textOf).join("");
+
+test("two levels on the menu: the odd ones play on their line, the table on its own; a watch game adds to the model record", async () => {
   const lines = [{ id: "l1", name: "Line A", model: "model-a", def: true }, { id: "l2", name: "Line B", model: "model-b", def: false }];
   const p = pad({ ai: smartAi, lines });
   const app = bootDom(FILE, { pad: p, seed: 9 });
   await run(app, () => false, 5);
+  assert.equal(app.els.levels.hidden, false, "two lines: the menu offers the two levels");
+  setLevel(app, 0, "l1"); setLevel(app, 1, "l2");
+  assert.deepEqual(p.saves.setup.lv, { civ: "l1", odd: "l2" });
   click(app.els.watch);
   await run(app, () => false, 3);
   assert.equal(app.els.setup.hidden, false, "the setup comes first");
-  click(app.els.spread);
   click(app.els.go);
   await run(app, () => over(p));
   const g = p.saves.game;
-  g.seats.forEach((s, i) => assert.equal(s.line, lines[i % 2].id));
+  g.seats.forEach((s, i) => assert.equal(s.line, g.odd.includes(i) ? "l2" : "l1"));
   for (const req of p.calls) assert.equal(req.line, g.seats[+req.who[1] - 1].line, req.who);
   const b = p.saves.bench;
-  assert.equal(Object.keys(b.models).length, 2);
   const A = b.models["Line A / model-a"], B = b.models["Line B / model-b"];
-  assert.equal(A.games + B.games, 6);
-  assert.equal(A.spy.n + B.spy.n, 1);
-  assert.ok(A.tok > 0 && B.tok > 0);
-  assert.deepEqual(p.saves.setup.ai.slice(0, 6).map((a) => a.line), ["l1", "l2", "l1", "l2", "l1", "l2"]);
+  assert.equal(A.games, 5); assert.equal(B.games, 1);
+  assert.equal(B.spy.n, 1, "the smarter line played the odd word");
   click(app.els.benchBtn);
   assert.equal(app.els.stats.hidden, false);
   assert.match(app.els.benchNote.textContent, /20 局/);
+});
+
+test("with you at the table the seats' lines stay hidden: the line would say who is odd", async () => {
+  const lines = [{ id: "l1", name: "Line A", model: "model-a", def: true }, { id: "l2", name: "Line B", model: "model-b", def: false }];
+  const p = pad({ ai: smartAi, lines });
+  const app = bootDom(FILE, { pad: p, seed: 9 });
+  await run(app, () => false, 5);
+  setLevel(app, 1, "l2");
+  click(app.els.play); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => /轮到你了|投票/.test(app.els.hint.textContent), 2000);
+  assert.ok(p.saves.game.seats.some((s) => s.line === "l2"), "the odd seat is on the other line");
+  assert.ok(!/Line A|Line B/.test(textOf(app.els.log)), "no line name in the chat while you play");
 });
 
 test("the model record counts only finished watch games, once", () => {

@@ -164,7 +164,10 @@ test("models() lists every provider's models at its own address, with a key only
     assert.equal(o.referrerPolicy, "no-referrer", p.id);
     assert.equal(o.cache, "no-store", p.id);
     if (p.id === "openrouter") assert.equal(o.headers.Authorization, undefined, "OpenRouter's list is public");
-    else assert.equal(o.headers.Authorization, "Bearer k", p.id);
+    else if (p.kind === "anthropic") {
+      assert.equal(o.headers["x-api-key"], "k");
+      assert.equal(o.headers.Authorization, undefined, "Anthropic takes the key in x-api-key");
+    } else assert.equal(o.headers.Authorization, "Bearer k", p.id);
   }
 });
 
@@ -205,22 +208,23 @@ test("models() gives up a list that never arrives, aborts the request and leaves
 
 /* the provider table: five addresses, each one its own key's only destination */
 
-test("PROVIDERS lists the five providers, each with a chat completions address and a model list", () => {
-  assert.deepEqual(Array.from(AI.PROVIDERS, (p) => p.id), ["openrouter", "deepseek", "kimi", "qwen", "siliconflow"]);
+test("PROVIDERS lists the six providers, each with a chat address and a model list", () => {
+  assert.deepEqual(Array.from(AI.PROVIDERS, (p) => p.id), ["openrouter", "deepseek", "kimi", "qwen", "siliconflow", "anthropic"]);
   for (const p of AI.PROVIDERS) {
-    assert.match(p.url, /^https:\/\/.+\/chat\/completions$/, p.id);
+    if (p.kind === "anthropic") assert.equal(p.url, "https://api.anthropic.com/v1/messages");
+    else assert.match(p.url, /^https:\/\/.+\/chat\/completions$/, p.id);
     assert.match(p.models, /^https:\/\/.+\/models(\?.*)?$/, p.id);
     assert.equal(typeof p.keyHint, "string", p.id);
     assert.equal(typeof p.name.zh, "string", p.id);
     assert.equal(typeof p.name.en, "string", p.id);
     assert.equal(AI.provider(p.id), p);
   }
-  assert.ok(AI.PROVIDERS.every((p) => p.vision), "all five read images (2026-11-21)");
+  assert.ok(AI.PROVIDERS.every((p) => p.vision), "all six read images (2026-11-21)");
   assert.equal(AI.provider("nope"), null);
 });
 
 test("ask() talks to each provider's own address with that provider's default model", async () => {
-  for (const p of AI.PROVIDERS) {
+  for (const p of AI.PROVIDERS.filter((x) => x.kind !== "anthropic")) {
     const think = (t) => event({ choices: [{ delta: { reasoning_content: t } }] });
     const { h, calls } = host((u, o) => stream([think("hmm"), piece("OK"), "data: [DONE]\n\n"], o.signal));
     const seen = [];
@@ -320,4 +324,54 @@ test("a turn that may think (room) gets room for the thinking in max_tokens; a q
   await h.h.ask({ provider: "kimi", key: "k", messages: m, max: 300, room: true });
   await h.h.ask({ provider: "deepseek", key: "k", messages: m, max: 300, quick: true, room: true });
   assert.deepEqual(bodies.map((b) => b.max_tokens), [4300, 300, 4300, 300]);
+});
+
+/* Anthropic's own stream: message_start with the prompt's counts, thinking and text deltas, message_delta with the answer's */
+function aev(o) { return "event: " + o.type + "\ndata: " + JSON.stringify(o) + "\n\n"; }
+test("Anthropic: its own request (x-api-key, version, system apart, no temperature, cache mark) and its stream", async () => {
+  const { h, calls } = host((u, o) => stream([
+    aev({ type: "message_start", message: { model: "claude-opus-5-6", usage: { input_tokens: 20, cache_read_input_tokens: 1000, cache_creation_input_tokens: 5, output_tokens: 1 } } }),
+    aev({ type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "hmm" } }),
+    aev({ type: "content_block_delta", index: 1, delta: { type: "text_delta", text: "O" } }),
+    aev({ type: "content_block_delta", index: 1, delta: { type: "text_delta", text: "K" } }),
+    aev({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 42 } }),
+    aev({ type: "message_stop" }), aev({ type: "never" }),
+  ], o.signal));
+  const got = [], uses = [], models = [], seen = [];
+  const all = await h.ask({ provider: "anthropic", key: "sk-ant-x", max: 300, temperature: 0.7, quick: true,
+    messages: [{ role: "system", content: "rules" }, { role: "user", content: "a" }, { role: "assistant", content: "b" },
+      { role: "user", content: [{ type: "text", text: "c" }, { type: "image_url", image_url: { url: "data:image/png;base64,QUJD" } }] }],
+    onText: (p, a) => got.push(a), onUsage: (u) => uses.push(plain(u)), onModel: (m) => models.push(m),
+    onSignal: (s) => seen.push(s.phase) });
+  assert.equal(all, "OK");
+  assert.deepEqual(got, ["O", "OK"]);
+  assert.deepEqual(models, ["claude-opus-5-6"]);
+  assert.deepEqual(uses.pop(), { in: 1025, out: 42, cached: 1000 }, "in is the whole prompt, the cached part counted once");
+  assert.ok(seen.includes("think"));
+  const c = calls[0];
+  assert.equal(c.url, "https://api.anthropic.com/v1/messages");
+  assert.equal(c.opts.headers["x-api-key"], "sk-ant-x");
+  assert.equal(c.opts.headers["anthropic-version"], "2026-10-21");
+  assert.equal(c.opts.headers["anthropic-dangerous-direct-browser-access"], "true");
+  assert.equal(c.opts.headers.Authorization, undefined);
+  const b = JSON.parse(c.opts.body);
+  assert.equal(b.model, "claude-opus-5-6");
+  assert.equal(b.system, "rules");
+  assert.equal(b.temperature, undefined, "version 2026-10-21 refuses temperature");
+  assert.deepEqual(b.cache_control, { type: "ephemeral" });
+  assert.deepEqual(b.output_config, { effort: "low" }, "a short turn asks for low effort");
+  assert.equal(b.max_tokens, 4300, "thinking stays on, so its room is added");
+  assert.deepEqual(b.messages.map((m) => m.role), ["user", "assistant", "user"]);
+  assert.deepEqual(b.messages[2].content[1], { type: "image", source: { type: "base64", media_type: "image/png", data: "QUJD" } });
+  assert.equal(b.stream, true);
+});
+
+test("Anthropic: two turns of one role are joined; its errors have the screens' words", async () => {
+  const am = plain(AI.anthropicMessages([{ role: "user", content: "a" }, { role: "user", content: "b" }]));
+  assert.deepEqual(am, { system: "", messages: [{ role: "user", content: [{ type: "text", text: "a" }, { type: "text", text: "b" }] }] });
+  const body = (type) => ({ ok: false, status: 400, text: () => Promise.resolve(JSON.stringify({ type: "error", error: { type } })), headers: { get: () => null } });
+  await assert.rejects(host(() => Promise.resolve(body("billing_error"))).h.ask({ provider: "anthropic", key: "k", messages: [] }), { code: "credit" });
+  await assert.rejects(host(() => Promise.resolve({ ok: false, status: 529, headers: { get: () => null } })).h.ask({ provider: "anthropic", key: "k", messages: [] }), { code: "server" });
+  const mid = host((u, o) => stream([aev({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } })], o.signal));
+  await assert.rejects(mid.h.ask({ provider: "anthropic", key: "k", messages: [] }), { code: "server" });
 });

@@ -21,11 +21,13 @@
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (s, v) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return v[k] != null ? v[k] : ""; }); };
   var rnd = function (n) { return Math.floor(Math.random() * n); };
+  function seq(n) { var a = []; for (var i = 0; i < n; i++) a.push(i); return a; }
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = rnd(i + 1), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   /* ---------- the game state ---------- */
-  /* setup.ai: one {card, line} per AI seat in seat order ("" = random card / the runtime's own line) */
+  /* setup.ai: one {card} per AI seat in seat order ("" = a random card). setup.lv {civ, odd}: the two levels' lines, set on
+     the menu ("" = the runtime's own line): the odd word is the harder hand, so the odd ones get the smarter model */
   /* six players, set.k odd ones (1 or 2), the odd ones sharing the odd word */
   function sizes(set) { return { n: N_SEATS, k: set && set.k === 2 ? 2 : 1 }; }
   /* the name you typed, made safe: one line, no quotes or brackets, no emoji; three characters, or ten when it is all
@@ -52,17 +54,17 @@
     /* chosen cards stay; random seats draw from the cards nobody chose */
     var chosen = ai.map(function (a) { return a && typeof a.card === "number" ? a.card : -1; });
     cards = cards.filter(function (c) { return chosen.indexOf(c) < 0; });
-    var def = lines.filter(function (l) { return l.def; })[0] || lines[0] || null;
+    var def = lines.filter(function (l) { return l.def; })[0] || lines[0] || null, lv = (set && set.lv) || {};
+    var odd = shuffle(seq(N)).slice(0, size.k).sort();
     for (var i = 0; i < N; i++) {
       var seat = { name: i === human && me ? me : names[i], card: 0, av: rnd(1e9), human: i === human, alive: true, tok: 0 };
       if (i !== human) {
-        var a = ai[k++] || {}, line = lineById(a.line) || def;
+        var a = ai[k++] || {}, line = lineById(odd.indexOf(i) >= 0 ? lv.odd : lv.civ) || def;
         seat.card = typeof a.card === "number" && OW_CARDS[a.card] ? a.card : cards.length ? cards.shift() : rnd(OW_CARDS.length);
         if (line) { seat.line = line.id; seat.lineName = line.name; seat.model = line.model; }
       }
       seats.push(seat);
     }
-    var odd = shuffle(seats.map(function (s, i) { return i; })).slice(0, size.k).sort();
     return { v: 1, lang: LANG, game: "w" + Date.now().toString(36), mode: mode, pair: [p[flip], p[1 - flip]], odd: odd,
       seats: seats, round: 1, phase: "desc", start: rnd(N), turn: 0, log: [], votes: {}, winner: null, deep: !(set && set.deep === false) };
   }
@@ -685,7 +687,9 @@
   function head(i, last) {
     var seat = S.seats[i], hd = [shown(i)];
     if (!seat.human) hd.push(OW_CARDS[seat.card].label[LANG]);
-    if (!seat.human && mixedLines() && seat.lineName) hd.push(seat.lineName);
+    /* which line a seat is on says which side it is on (the odd ones get the smarter one): shown only when you may see
+       everything */
+    if (!seat.human && mixedLines() && seat.lineName && showWhy()) hd.push(seat.lineName);
     if (last === "last") hd.push(T.lastTag);
     if (last === "talk") hd.push(T.talkTag);
     if (last === "def") hd.push(T.defTag);
@@ -851,12 +855,8 @@
   }
   function showSetup() {
     if (!setup) setup = { v: 1, ai: [] };
-    for (var k = 0; k < N_SEATS; k++) if (!setup.ai[k]) setup.ai[k] = { card: "", line: "" };
-    /* a line that is gone (deleted, turned off) goes back to the default */
-    setup.ai.forEach(function (a) { if (a.line && !lineById(a.line)) a.line = ""; });
-    var def = lines.filter(function (l) { return l.def; })[0] || lines[0];
+    for (var k = 0; k < N_SEATS; k++) if (!setup.ai[k]) setup.ai[k] = { card: "" };
     var cardOpts = [["", T.randomCard]].concat(OW_CARDS.map(function (c, i) { return [String(i), c.label[LANG]]; }));
-    var lineOpts = [["", fmt(T.defLine, { name: def ? def.name : "" })]].concat(lines.map(function (l) { return [l.id, l.name + " · " + l.model]; }));
     var box = $("setRows"); box.textContent = "";
     var size = sizes(setup), top = document.createElement("div"); top.className = "setrow";
     top.appendChild(select([["1", T.oneOdd], ["2", T.twoOdd]], String(size.k), function (v) { setup.k = +v; keepSetup(); }));
@@ -875,21 +875,14 @@
       var a = setup.ai[k], row = document.createElement("div"); row.className = "setrow";
       var h = document.createElement("b"); h.textContent = fmt(T.aiN, { n: k + 1 }); row.appendChild(h);
       row.appendChild(select(cardOpts, a.card === "" ? "" : String(a.card), function (v) { a.card = v === "" ? "" : +v; keepSetup(); }));
-      if (lines.length > 1) row.appendChild(select(lineOpts, a.line, function (v) { a.line = v; keepSetup(); }));
       box.appendChild(row);
     })(k);
     $("setTitle").textContent = setMode === "play" ? T.setPlay : T.setWatch;
-    $("setNote").textContent = lines.length > 1 ? (setMode === "watch" ? T.setBench : T.setLines) : T.oneLine;
-    $("spread").hidden = lines.length < 2;
+    $("setNote").textContent = T.setLevels;
     screen("setup");
   }
   var nameBox = null;
   function keepSetup() { try { PAD.save("setup", setup); } catch (e) {} }
-  /* every line in turn round the table: a quick match of models */
-  function spread() {
-    for (var k = 0; k < N_SEATS; k++) setup.ai[k].line = lines.length ? lines[k % lines.length].id : "";
-    keepSetup(); showSetup(); PAD.sfx("tap");
-  }
   function randomCards() { setup.ai.forEach(function (a) { a.card = ""; }); keepSetup(); showSetup(); PAD.sfx("tap"); }
   function begin(mode) {
     if (mode !== "demo" && aiState !== "ready") { PAD.sfx("err"); return; }
@@ -927,9 +920,29 @@
     $("benchClear").hidden = !rows.length;
     screen("stats");
   }
+  /* the two levels on the menu: the line the table plays on and the line the odd ones play on; one line means no choice */
+  function drawLevels() {
+    var box = $("levels"); box.textContent = "";
+    if (aiState !== "ready" || lines.length < 2) { box.hidden = true; return; }
+    box.hidden = false;
+    if (!setup) setup = { v: 1, ai: [] };
+    var lv = setup.lv = setup.lv || { civ: "", odd: "" };
+    ["civ", "odd"].forEach(function (k) { if (lv[k] && !lineById(lv[k])) lv[k] = ""; });
+    var def = lines.filter(function (l) { return l.def; })[0] || lines[0];
+    var opts = [["", fmt(T.defLine, { name: def.name + " · " + def.model })]].concat(lines.map(function (l) { return [l.id, l.name + " · " + l.model]; }));
+    [["civ", T.lvCiv], ["odd", T.lvOdd]].forEach(function (x) {
+      var row = document.createElement("div"); row.className = "setrow";
+      var h = document.createElement("b"); h.textContent = x[1]; row.appendChild(h);
+      row.appendChild(select(opts, lv[x[0]], function (v) { lv[x[0]] = v; keepSetup(); }));
+      box.appendChild(row);
+    });
+    var n = document.createElement("p"); n.className = "line"; n.textContent = T.lvNote; box.appendChild(n);
+  }
   function refresh() {
     LoAgents.status().then(function (s) {
       aiState = s.state;
+      if (s.state === "ready" && PAD.ai && PAD.ai.lines) PAD.ai.lines().then(function (ls) { lines = ls || []; drawLevels(); }, function () { lines = []; drawLevels(); });
+      else drawLevels();
       $("state").textContent = s.state === "ready" ? fmt(T.ready, { left: s.left.day }) : T[s.state] || T.nokey;
       $("play").disabled = $("watch").disabled = s.state !== "ready";
       $("demo").className = s.state === "ready" ? "" : "primary";
@@ -939,7 +952,7 @@
 
   $("title").textContent = T.title; $("sub").textContent = T.sub; $("note").textContent = T.aiNote;
   $("play").textContent = T.play; $("watch").textContent = T.watch; $("demo").textContent = T.demo; $("resume").textContent = T.resume;
-  $("go").textContent = T.go; $("setBack").textContent = T.back; $("spread").textContent = T.spread; $("randCards").textContent = T.randCards;
+  $("go").textContent = T.go; $("setBack").textContent = T.back; $("randCards").textContent = T.randCards;
   $("benchBtn").textContent = T.bench; $("benchTitle").textContent = T.bench; $("benchBack").textContent = T.back; $("benchClear").textContent = T.benchClear;
   $("rulesH").textContent = T.rules; $("rulesP").textContent = T.rulesText; $("stop").textContent = T.stop;
   $("play").addEventListener("click", function () { start("play"); });
@@ -948,7 +961,6 @@
   $("resume").addEventListener("click", resume);
   $("go").addEventListener("click", function () { begin(setMode); });
   $("setBack").addEventListener("click", function () { screen("menu"); refresh(); });
-  $("spread").addEventListener("click", spread);
   $("randCards").addEventListener("click", randomCards);
   $("benchBtn").addEventListener("click", showStats);
   $("benchBack").addEventListener("click", function () { screen("menu"); });

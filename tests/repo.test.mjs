@@ -211,7 +211,7 @@ test("the only other sites a runtime script names are the calendar's holiday add
     const code = read(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     for (const m of code.matchAll(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g)) if (/https?:\/\//.test(m[0])) found.push(f + " " + m[0]);
   }
-  assert.deepEqual(found.sort(), ['runtime/ai.js "https://api.deepseek.com/chat/completions"', 'runtime/ai.js "https://api.deepseek.com/models"',
+  assert.deepEqual(found.sort(), ['runtime/ai.js "https://api.anthropic.com/v1/messages"', 'runtime/ai.js "https://api.anthropic.com/v1/models"', 'runtime/ai.js "https://api.deepseek.com/chat/completions"', 'runtime/ai.js "https://api.deepseek.com/models"',
     'runtime/ai.js "https://api.moonshot.cn/v1/chat/completions"', 'runtime/ai.js "https://api.moonshot.cn/v1/models"',
     'runtime/ai.js "https://api.siliconflow.cn/v1/chat/completions"', 'runtime/ai.js "https://api.siliconflow.cn/v1/models?type=text"',
     'runtime/ai.js "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"',
