@@ -123,7 +123,7 @@ function dateLine(n,row){
 function render(ensure){
   if($("v-notes").hidden) return;
   N.rows=buildRows();
-  N.cur=Math.max(0,Math.min(N.cur,N.rows.length-1));
+  N.cur=Math.max(0,Math.min(N.cur,N.rows.length));
   var top=$("notes-top"), ul=$("notes-list"), empty=$("notes-empty"), f=$("notes-filter"), head=$("notes-count");
   top.textContent=""; ul.textContent="";
   var q=N.q.trim(), notes=0;
@@ -150,12 +150,26 @@ function render(ensure){
   head.hidden=!all;
   var msg=q ? (notes ? "" : tr("notes.nofound")) : N.filter || live().length ? "" : tr(S.db?"notes.empty":"notes.emptynodb");
   empty.textContent=msg; empty.hidden=!msg;
+  renderBar();
   renderKeys();
   if(ensure){
     var on=$("notes-main").querySelector("li.on");
     if(on && on.scrollIntoView) on.scrollIntoView({block:"nearest"});
   }
 }
+/* 问问's bar at the foot of the list (decisions.md section 120): its own page, never the search box. ▼ past the last row
+   lands on it, as one more row; with no AI line it shows in the mid tone and opens the page that says how to add one */
+function onBar(){ return N.cur===N.rows.length; }
+function renderBar(){
+  var bar=$("notes-ask"), off=!(LP.notesAsk && LP.notesAsk.on());
+  bar.classList.toggle("on",onBar());
+  bar.classList.toggle("off",off);
+  if(LP.notesAsk && bar.getAttribute("data-off")!==String(off)){ LP.notesAsk.icon($("notes-ask-ic"),off); bar.setAttribute("data-off",String(off)); }
+  if(onBar() && bar.scrollIntoView) bar.scrollIntoView({block:"nearest"});
+}
+LP.notesAskBar=function(){ if(!$("v-notes").hidden) renderBar(); };
+function openAsk(){ $("notes-q").blur(); sfx("tap"); LP.notesAsk.open(); }
+$("notes-ask").onclick=function(){ N.cur=N.rows.length; openAsk(); };
 function key(name,label,disabled){
   return {label:tr(label),disabled:!!disabled,fn:function(){ listButton(name,true); listButton(name,false); }};
 }
@@ -164,16 +178,17 @@ function renderKeys(){
     select:key("select","sk.search"),
     start:key("start","sk.options"),
     b:(N.q.trim() || N.filter) ? key("b","sk.back") : null,
-    a:key("a","sk.open",!N.rows.length)
+    a:key("a","sk.open",false)
   });
 }
 function move(k){
-  if(!N.rows.length) return;
-  var i=Math.max(0,Math.min(N.rows.length-1,N.cur+k));
+  /* the rows, then the 问问 bar under them */
+  var i=Math.max(0,Math.min(N.rows.length,N.cur+k));
   if(i===N.cur){ sfx("err"); return; }
   N.cur=i; sfx("move"); render(true);
 }
 function activate(){
+  if(onBar()){ openAsk(); return; }
   var row=N.rows[N.cur]; if(!row){ sfx("err"); return; }
   $("notes-q").blur();
   if(row.k==="today") openToday();
@@ -206,7 +221,7 @@ function focusSearch(){
 }
 
 /* ---------- sheets over the list: options, tags, trash, one note in the trash, the key card ---------- */
-function menuRows(){ return [{k:"tags",l:"notes.tagsmenu"},{k:"trash",l:"notes.trash"},{k:"export",l:"notes.exportall"},{k:"import",l:"notes.import"},{k:"help",l:"notes.help"}]; }
+function menuRows(){ return [{k:"tags",l:"notes.tagsmenu"},{k:"trash",l:"notes.trash"},{k:"export",l:"notes.exportall"},{k:"import",l:"notes.import"},{k:"help",l:"notes.help"},{k:"ask",l:"notes.askmenu"}]; }
 function tagRows(){
   var count={}, name={}, list=live();
   list.forEach(function(n){ tagKeys(n).forEach(function(k,i){ count[k]=(count[k]||0)+1; if(!name[k]) name[k]=NT.tags(n.body)[i]; }); });
@@ -279,7 +294,7 @@ function renderSheet(){
   } else if(N.sheet==="help"){
     title(sh,tr("notes.help"));
     var card=el("div","notes-help");
-    ["notes.h.keys","notes.h.today","notes.h.tags","notes.h.search","notes.h.trash","notes.h.export","notes.h.apple"].forEach(function(k){ card.appendChild(el("p","",tr(k))); });
+    ["notes.h.keys","notes.h.ask","notes.h.today","notes.h.tags","notes.h.search","notes.h.trash","notes.h.export","notes.h.apple"].forEach(function(k){ card.appendChild(el("p","",tr(k))); });
     card.appendChild(el("p","hint",tr("reader.h.close")));
     sh.appendChild(card);
     sh.onclick=function(){ N.sheet="menu"; sfx("tap"); renderSheet(); };
@@ -299,7 +314,8 @@ function exportStatus(){
    file picker, and on a phone neither opens from a press (CLAUDE.md) */
 function menuAct(){
   var r=menuRows()[N.pick]; if(!r) return;
-  if(r.k==="tags"){ N.tpick=0; openSheet("tags"); }
+  if(r.k==="ask"){ N.sheet=""; renderSheet(); openAsk(); }
+  else if(r.k==="tags"){ N.tpick=0; openSheet("tags"); }
   else if(r.k==="trash"){ N.trpick=0; openSheet("trash"); }
   else if(r.k==="export") exportAll();
   else if(r.k==="import") startImport();
@@ -332,8 +348,11 @@ function clearTrash(){
   purge(list); toast(tr("notes.emptied")); sfx("ok");
   N.armed=""; renderSheet();
 }
+/* 问问's fact rows go with a note to the trash; back from it, the note is read again when next asked */
+function forgetAsk(id){ if(LP.notesAsk) LP.notesAsk.forget(id); }
 function purge(list){
   list.forEach(function(n){
+    forgetAsk(n.id);
     dropLocal("notes",n.id); delete pending.notes[n.id]; changed();
     if(S.db) S.refs.notes.doc(n.id).delete().catch(function(){ toast(tr("notes.delfail")); });
   });
@@ -594,7 +613,7 @@ function optAct(){
     N.opts=false; renderOpts();
   } else if(r.k==="delete"){
     /* a fresh note with nothing typed was never stored: it is simply gone, with no word about a trash it is not in */
-    if(n){ n=Object.assign({},n,{deleted:Date.now()}); save(n); toast(tr("notes.trashed")); }
+    if(n){ n=Object.assign({},n,{deleted:Date.now()}); save(n); forgetAsk(n.id); toast(tr("notes.trashed")); }
     S.editing=null; N.opts=false;
     sfx("ok");
     leaveEditor();
@@ -940,9 +959,20 @@ function readNote(id){
   });
 }
 
+/* 问问's cites: one note opens to read; B and ◂ go back to onBack. false when the note is gone or in the trash */
+function openId(id,onBack){
+  var n=byId(id);
+  if(!n || n.deleted) return false;
+  N.opts=false;
+  openNote(n,false);
+  N.back=typeof onBack==="function" ? onBack : null;
+  backLabel();
+  return true;
+}
+
 LP.flushNote=flushNote;
 LP.notes={append:append, appendApp:appendApp, diaryDays:diaryDays, diariesOn:diariesOn, openDiary:openDiary,
-  list:listNotes, read:readNote};
+  list:listNotes, read:readNote, openId:openId, show:function(){ N.sheet=""; show("notes"); }};
 LP.onData("notes",function(){
   changed();
   if(!$("v-notes").hidden){ render(); if(N.sheet) renderSheet(); remind(); }
