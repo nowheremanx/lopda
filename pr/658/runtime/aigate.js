@@ -1,0 +1,392 @@
+/*
+ * Lo-PDA runtime: the AI gateway for store apps (PAD.ai, SPEC.md 6.12, decisions.md section 118). An app sends text and
+ * gets text back; the runtime picks the line and the key (an app may name one of the player's lines by its id, from
+ * PAD.ai.lines()), so no key or address ever reaches the app. Every call is
+ * metered in one ledger (the built-in programs' calls too) and checked against the player's budgets before it goes out.
+ * Pure functions plus gate(env), which holds the queue and the calls in flight; the line, the request and the storage
+ * come from env, so Node tests run it with fakes (tests/aigate.test.mjs). No DOM, no LP, no addresses.
+ *
+ * The ledger, `data/users/local/ai-usage`:
+ *   {v:1, days:{"YYYY-MM-DD":{<who>:{calls, in, out, cached, est}}}, games:[{app, game, start, last, calls, in, out, end?}]}
+ *   who is "app:<id>" for a store app, or a built-in use: scripts, studio, score, pet. est counts the calls whose numbers
+ *   were estimated because the provider reported none. Days older than KEEP_DAYS and games past KEEP_GAMES are dropped.
+ *   It never holds what was said.
+ * The budgets, `data/users/local/ai-apps`:
+ *   {v:1, all:<tokens a month, all store apps together>, apps:{<id>:{off?, game?, day?, month?}}}
+ *   A missing number means the default (DEFAULTS); tokens are input and output together.
+ * Copyright (c) 2026 Haowei Wu. MIT License, see LICENSE.
+ */
+(function(){
+"use strict";
+var LIMITS={inChars:65536, maxOut:1500, defOut:400, messages:64, perAppLive:3, allLive:4, perMinute:60, idLen:24, queue:16, tries:3};
+/* a call that failed on the way (the line timed out or dropped, the provider was overloaded, limited the rate or sent nothing) is sent
+   again by the gate, up to LIMITS.tries in all, after these waits: the app hears of each try (onRetry) and gets the
+   error only when the last one failed too. Its own rules (a wrong answer) stay the app's to retry. */
+var RETRY=["timeout","offline","server","rate","empty"], RETRY_WAIT=[2000,5000];
+/* "rate": the provider said too many requests (HTTP 429; the line answers "busy", which the gate keeps for its own full
+   queue). Its tries wait longer, or as long as the provider's Retry-After asks (60 s at most), and that line then takes one
+   call at a time for RATE_COOL ms, RATE_GAP ms apart, so a game whose six seats ask at once on a small account (a few
+   calls a minute) slows down instead of failing. Another limit within the cool-down starts it again. */
+var RATE_WAIT=[10000,30000], RATE_COOL=60000, RATE_GAP=5000;
+var DEFAULTS={game:500000, day:1000000, month:10000000, all:20000000};
+var KEEP_DAYS=400, KEEP_GAMES=50, BUILTIN=["scripts","studio","score","pet"];
+
+function own(o,k){ return Object.prototype.hasOwnProperty.call(o,k); }
+function num(x){ return typeof x==="number" && isFinite(x) && x>=0 ? Math.floor(x) : 0; }
+function pad2(n){ return n<10 ? "0"+n : ""+n; }
+/* the player's own calendar day and month, as the keys of the ledger */
+function dayKey(t){ var d=new Date(t); return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
+function monthKey(t){ return dayKey(t).slice(0,7); }
+
+/* A rough token count, used only before the answer (to reserve the budget) and when a provider reports none. CJK counts
+   one token a character (on the high side: a budget should stop early, not late); everything else four characters. */
+function estimate(text){
+  if(typeof text!=="string" || !text) return 0;
+  var wide=0, other=0, i, c;
+  for(i=0;i<text.length;i++){
+    c=text.charCodeAt(i);
+    if((c>=0x2e80 && c<=0x9fff) || (c>=0xac00 && c<=0xd7af) || (c>=0xf900 && c<=0xfaff) || (c>=0xff00 && c<=0xffef)) wide++;
+    else other++;
+  }
+  return wide+Math.ceil(other/4);
+}
+/* the text of messages, also when a built-in sends a picture (only the text parts count) */
+function messagesText(msgs){
+  var out="";
+  (Array.isArray(msgs) ? msgs : []).forEach(function(m){
+    if(!m) return;
+    if(typeof m.content==="string") out+=m.content+"\n";
+    else if(Array.isArray(m.content)) m.content.forEach(function(p){ if(p && typeof p.text==="string") out+=p.text+"\n"; });
+  });
+  return out;
+}
+
+function idOk(s){ return typeof s==="string" && s.length>=1 && s.length<=LIMITS.idLen && /^[A-Za-z0-9_.-]+$/.test(s); }
+/* An app's request, checked and copied: only what the gateway knows survives. -> {ok:true, r} | {ok:false, code}
+   code "bad": not a request; "big": too long. Nothing an app sends can name a model, an address, tools or pictures.
+   line: one of the player's own lines by its id ("l3"), as PAD.ai.lines() listed it; the runtime checks it is still on. */
+function clean(req){
+  if(!req || typeof req!=="object") return {ok:false, code:"bad"};
+  var msgs=req.messages, out=[], chars=0, i, m;
+  if(!Array.isArray(msgs) || !msgs.length) return {ok:false, code:"bad"};
+  if(msgs.length>LIMITS.messages) return {ok:false, code:"big"};
+  for(i=0;i<msgs.length;i++){
+    m=msgs[i];
+    if(!m || typeof m!=="object" || typeof m.content!=="string") return {ok:false, code:"bad"};
+    if(m.role!=="system" && m.role!=="user" && m.role!=="assistant") return {ok:false, code:"bad"};
+    chars+=m.content.length;
+    out.push({role:m.role, content:m.content});
+  }
+  if(chars>LIMITS.inChars) return {ok:false, code:"big"};
+  var max=req.max==null ? LIMITS.defOut : req.max;
+  if(typeof max!=="number" || !isFinite(max) || max<1) return {ok:false, code:"bad"};
+  if(max>LIMITS.maxOut) return {ok:false, code:"big"};
+  var r={messages:out, max:Math.floor(max), json:req.json===true, game:"", who:""};
+  if(req.temperature!=null){
+    if(typeof req.temperature!=="number" || !(req.temperature>=0 && req.temperature<=1.5)) return {ok:false, code:"bad"};
+    r.temperature=req.temperature;
+  }
+  if(req.game!=null){ if(!idOk(req.game)) return {ok:false, code:"bad"}; r.game=req.game; }
+  if(req.who!=null){ if(!idOk(req.who)) return {ok:false, code:"bad"}; r.who=req.who; }
+  /* quick: a short turn (a game move): the runtime asks the provider to keep its thinking short (ai.js quick) */
+  if(req.quick===true) r.quick=true;
+  if(req.line!=null){ if(typeof req.line!=="string" || !/^l\d{1,6}$/.test(req.line)) return {ok:false, code:"bad"}; r.line=req.line; }
+  return {ok:true, r:r};
+}
+
+/* the first whole JSON object in a model's answer (models wrap it in words or a ``` fence), parsed; null when there is none */
+function extractJson(text){
+  if(typeof text!=="string") return null;
+  var start=text.indexOf("{");
+  while(start>=0){
+    var depth=0, inStr=false, esc=false, i, c;
+    for(i=start;i<text.length;i++){
+      c=text.charAt(i);
+      if(inStr){ if(esc) esc=false; else if(c==="\\") esc=true; else if(c==="\"") inStr=false; continue; }
+      if(c==="\"") inStr=true;
+      else if(c==="{") depth++;
+      else if(c==="}" && --depth===0){
+        try{ var v=JSON.parse(text.slice(start,i+1)); if(v && typeof v==="object" && !Array.isArray(v)) return v; }catch(e){}
+        break;
+      }
+    }
+    start=text.indexOf("{",start+1);
+  }
+  return null;
+}
+
+/* ---- the ledger ---- */
+function emptyLedger(){ return {v:1, days:{}, games:[]}; }
+function entry(e){ return {calls:num(e && e.calls), "in":num(e && e["in"]), out:num(e && e.out), cached:num(e && e.cached), est:num(e && e.est)}; }
+/* the document as read -> a ledger this runtime can trust (anything odd is dropped, never thrown on) */
+function loadLedger(doc){
+  var led=emptyLedger(), d, w;
+  if(!doc || typeof doc!=="object" || doc.v!==1) return led;
+  if(doc.days && typeof doc.days==="object") for(d in doc.days) if(own(doc.days,d) && /^\d{4}-\d\d-\d\d$/.test(d)){
+    var day=doc.days[d], copy={};
+    if(!day || typeof day!=="object") continue;
+    for(w in day) if(own(day,w) && typeof w==="string" && w.length<=40) copy[w]=entry(day[w]);
+    led.days[d]=copy;
+  }
+  if(Array.isArray(doc.games)) doc.games.forEach(function(g){
+    if(!g || typeof g!=="object" || typeof g.app!=="string" || !idOk(g.game)) return;
+    var c={app:g.app, game:g.game, start:num(g.start), last:num(g.last), calls:num(g.calls), "in":num(g["in"]), out:num(g.out)};
+    if(g.end) c.end=num(g.end);
+    led.games.push(c);
+  });
+  return led;
+}
+function toDoc(led){ return {v:1, days:led.days, games:led.games}; }
+/* drop days past KEEP_DAYS, games past KEEP_GAMES (the most recent kept) */
+function prune(led,now){
+  var cut=dayKey(now-KEEP_DAYS*86400000), d;
+  for(d in led.days) if(own(led.days,d) && d<cut) delete led.days[d];
+  if(led.games.length>KEEP_GAMES){
+    led.games.sort(function(a,b){ return b.last-a.last; });
+    led.games.length=KEEP_GAMES;
+  }
+}
+function findGame(led,app,game){
+  for(var i=0;i<led.games.length;i++) if(led.games[i].app===app && led.games[i].game===game) return led.games[i];
+  return null;
+}
+/* one finished call: use {in, out, cached, est} where est is true when the numbers are estimates */
+function record(led,who,use,now,app,game){
+  var d=dayKey(now), day=led.days[d] || (led.days[d]={}), e=day[who] || (day[who]=entry(null));
+  e.calls++; e["in"]+=num(use["in"]); e.out+=num(use.out); e.cached+=num(use.cached); if(use.est) e.est++;
+  if(app && game){
+    var g=findGame(led,app,game);
+    if(!g){ g={app:app, game:game, start:now, last:now, calls:0, "in":0, out:0}; led.games.push(g); }
+    g.last=now; g.calls++; g["in"]+=num(use["in"]); g.out+=num(use.out);
+  }
+  prune(led,now);
+}
+function endGame(led,app,game,now){ var g=findGame(led,app,game); if(g && !g.end){ g.end=now; return true; } return false; }
+/* tokens (in + out) one who spent on the days whose key starts with prefix ("2026-12" for a month, a whole day key for a day) */
+function spentBy(led,who,prefix){
+  var t=0, d, e;
+  for(d in led.days) if(own(led.days,d) && d.indexOf(prefix)===0){ e=led.days[d][who]; if(e) t+=e["in"]+e.out; }
+  return t;
+}
+function appsMonth(led,now){
+  var m=monthKey(now), t=0, d, w, day;
+  for(d in led.days) if(own(led.days,d) && d.indexOf(m)===0){
+    day=led.days[d];
+    for(w in day) if(own(day,w) && w.indexOf("app:")===0) t+=day[w]["in"]+day[w].out;
+  }
+  return t;
+}
+function gameSpent(led,app,game){ var g=findGame(led,app,game); return g ? g["in"]+g.out : 0; }
+/* the month's and today's totals for each who, for the usage page: [{who, today:{calls,in,out}, month:{calls,in,out,est}}] */
+function rows(led,now){
+  var today=dayKey(now), m=monthKey(now), by={}, d, w, day, e, r;
+  for(d in led.days) if(own(led.days,d) && d.indexOf(m)===0){
+    day=led.days[d];
+    for(w in day) if(own(day,w)){
+      e=day[w];
+      r=by[w] || (by[w]={who:w, today:{calls:0,"in":0,out:0}, month:{calls:0,"in":0,out:0,est:0}});
+      r.month.calls+=e.calls; r.month["in"]+=e["in"]; r.month.out+=e.out; r.month.est+=e.est;
+      if(d===today){ r.today.calls+=e.calls; r.today["in"]+=e["in"]; r.today.out+=e.out; }
+    }
+  }
+  return Object.keys(by).map(function(k){ return by[k]; }).sort(function(a,b){
+    return (b.month["in"]+b.month.out)-(a.month["in"]+a.month.out) || (a.who<b.who ? -1 : 1);
+  });
+}
+
+/* ---- the budgets ---- */
+function cap(x){ return typeof x==="number" && isFinite(x) && x>=0 ? Math.floor(x) : null; }
+function loadBudget(doc){
+  var b={v:1, all:null, apps:{}}, id, a;
+  if(!doc || typeof doc!=="object" || doc.v!==1) return b;
+  b.all=cap(doc.all);
+  if(doc.apps && typeof doc.apps==="object") for(id in doc.apps) if(own(doc.apps,id) && /^[a-z0-9-]{3,32}$/.test(id)){
+    a=doc.apps[id];
+    if(!a || typeof a!=="object") continue;
+    var c={};
+    if(a.off===true) c.off=true;
+    ["game","day","month"].forEach(function(k){ var v=cap(a[k]); if(v!=null) c[k]=v; });
+    b.apps[id]=c;
+  }
+  return b;
+}
+function budgetDoc(b){ var o={v:1, apps:b.apps}; if(b.all!=null) o.all=b.all; return o; }
+/* one app's caps with the defaults filled in */
+function limitsFor(b,app){
+  var a=b.apps[app] || {};
+  return {off:a.off===true, game:a.game!=null ? a.game : DEFAULTS.game, day:a.day!=null ? a.day : DEFAULTS.day,
+    month:a.month!=null ? a.month : DEFAULTS.month, all:b.all!=null ? b.all : DEFAULTS.all};
+}
+/* What is left for an app now, held = tokens reserved by calls in flight {app:{id:n}, game:{"id/game":n}, all:n}. */
+function left(led,b,app,game,held,now){
+  var L=limitsFor(b,app), h=held || {}, ha=(h.app && h.app[app]) || 0;
+  var day=L.day-spentBy(led,"app:"+app,dayKey(now))-ha;
+  var month=L.month-spentBy(led,"app:"+app,monthKey(now))-ha;
+  var all=L.all-appsMonth(led,now)-(h.all || 0);
+  var out={day:Math.max(0,day), month:Math.max(0,Math.min(month,all))};
+  if(game) out.game=Math.max(0,L.game-gameSpent(led,app,game)-((h.game && h.game[app+"/"+game]) || 0));
+  return out;
+}
+/* may a call that needs `need` tokens go out? null, or "off" (the player turned this app's AI off) or "over" */
+function allow(led,b,app,game,need,held,now){
+  if(limitsFor(b,app).off) return "off";
+  var l=left(led,b,app,game,held,now);
+  if(l.day<need || l.month<need || (game && l.game<need)) return "over";
+  return null;
+}
+
+/* at most LIMITS.perMinute starts a minute per app. take(app, now) -> true and counts it, or false;
+   take.wait(app, now) -> ms until the next start may go (0: now), counting nothing */
+function limiter(){
+  var seen={};
+  function recent(app,now){ var list=(seen[app] || []).filter(function(t){ return now-t<60000; }); seen[app]=list; return list; }
+  function take(app,now){
+    var list=recent(app,now);
+    if(list.length>=LIMITS.perMinute) return false;
+    list.push(now); return true;
+  }
+  take.wait=function(app,now){
+    var list=recent(app,now);
+    return list.length<LIMITS.perMinute ? 0 : Math.max(1, list[list.length-LIMITS.perMinute]+60000-now);
+  };
+  return take;
+}
+
+/* The gate: one per runtime. env = {now(), ledger(), budget(), changed(), ask(q) -> Promise with .stop(), later?(fn, ms)}
+   A call over the per-minute rate waits in the queue for its turn (later, else setTimeout) rather than failing: a game
+   that asks in bursts slows down instead of losing its turns to the fallback.
+   ledger() and budget() return the live objects (changed() is called after the ledger changes, so the caller can save);
+   ask(q) sends q = {messages, max, temperature, line?, quick?, onText, onUsage} down the store apps' line (or the player's line
+   q.line, which ask checks) and is the only way out.
+   chat(app, req, onText, onRetry) -> Promise of {text, json?, usage:{in, out, cached, est}} with .stop(); rejects with
+   e.code and e.tries (how many times it went out). onRetry({n, of, why}) is called before try n of `of` goes out, after
+   try n-1 failed with why: the text streamed so far is void, the next try starts it again. */
+function gate(env){
+  var live=[], queue=[], waits=[], cool={}, lastGo={}, held={app:{}, game:{}, all:0}, rate=limiter();
+  function liveOf(app){ var n=0; live.forEach(function(c){ if(c.app===app) n++; }); return n; }
+  /* the line a call goes down ("" for the runtime's own pick), for the provider's rate limit */
+  function lane(c){ return c.r.line || ""; }
+  function laneLive(l){ var n=0; live.forEach(function(c){ if(lane(c)===l) n++; }); return n; }
+  function hold(c,sign){
+    held.app[c.app]=(held.app[c.app] || 0)+sign*c.need;
+    if(c.r.game) held.game[c.app+"/"+c.r.game]=(held.game[c.app+"/"+c.r.game] || 0)+sign*c.need;
+    held.all+=sign*c.need;
+  }
+  function fail(code){ var e=new Error(code); e.code=code; return e; }
+  var timer=null, timerAt=0;
+  function wake(ms){
+    var at=env.now()+ms;
+    if(timer && timerAt<=at) return;
+    timerAt=at;
+    var later=env.later || function(fn,d){ return setTimeout(fn,d); };
+    timer=later(function(){ timer=null; pump(); },ms);
+  }
+  function pump(){
+    for(var i=0;i<queue.length && live.length<LIMITS.allLive;i++){
+      var c=queue[i];
+      if(liveOf(c.app)>=LIMITS.perAppLive) continue;
+      var cl=cool[lane(c)];
+      if(cl && cl>env.now()){
+        if(laneLive(lane(c))>=1) continue;
+        var gap=(lastGo[lane(c)] || 0)+RATE_GAP-env.now();
+        if(gap>0){ wake(gap); continue; }
+      }
+      var w=rate.wait(c.app,env.now());
+      if(w>0){ wake(w); continue; }
+      rate(c.app,env.now());
+      lastGo[lane(c)]=env.now();
+      queue.splice(i,1); i--;
+      start(c);
+    }
+  }
+  /* the try failed on the way: wait, then back to the head of the queue (the rate and the budget are checked again) */
+  function again(c,why,asked){
+    var n=c.tries+1;
+    if(c.onRetry) try{ c.onRetry({n:n, of:LIMITS.tries, why:why}); }catch(e){}
+    c.waiting=true; waits.push(c);
+    var later=env.later || function(fn,d){ return setTimeout(fn,d); };
+    later(function(){
+      var k=waits.indexOf(c); if(k>=0) waits.splice(k,1);
+      if(!c.waiting) return;
+      c.waiting=false;
+      queue.unshift(c); pump();
+    },why==="rate" ? Math.max(asked || 0,RATE_WAIT[Math.min(c.tries,RATE_WAIT.length)-1]) : RETRY_WAIT[Math.min(c.tries,RETRY_WAIT.length)-1]);
+  }
+  function start(c){
+    /* the budget is checked when the call really goes out: calls queued together cannot overspend it */
+    var why=allow(env.ledger(),env.budget(),c.app,c.r.game,c.need,held,env.now());
+    if(why){ var e0=fail(why); e0.tries=c.tries; c.reject(e0); return; }
+    c.tries++;
+    hold(c,1); live.push(c);
+    var usage=null, text="";
+    var q={messages:c.r.messages, max:c.r.max, onUsage:function(u){ usage=u; },
+      onText:function(piece,all){ text=all; if(c.onText) try{ c.onText(piece,all); }catch(e){} }};
+    if(c.r.temperature!=null) q.temperature=c.r.temperature;
+    if(c.r.line) q.line=c.r.line;
+    if(c.r.quick) q.quick=true;
+    else q.room=true;  /* a turn that may think gets room for its thinking in max_tokens (ai.js) */
+    var p=env.ask(q);
+    c.call=p;
+    if(c.stopped && p.stop) p.stop();
+    function settle(got,err){
+      var i=live.indexOf(c); if(i>=0) live.splice(i,1);
+      hold(c,-1);
+      /* a provider that reported nothing is estimated; a call that failed before any text cost nothing to meter */
+      var u=usage ? {"in":num(usage["in"]), out:num(usage.out), cached:num(usage.cached), est:false}
+        : (got || text) ? {"in":c.inEst, out:estimate(got || text), cached:0, est:true} : null;
+      if(u){ record(env.ledger(),"app:"+c.app,u,env.now(),c.app,c.r.game || ""); if(env.changed) env.changed(); }
+      if(err && err.code==="busy"){ var e2=fail("rate"); if(err.wait) e2.wait=err.wait; err=e2; }
+      if(err && err.code==="rate") cool[lane(c)]=env.now()+RATE_COOL;
+      if(err && !c.stopped && RETRY.indexOf(err.code)>=0 && c.tries<LIMITS.tries){ again(c,err.code,err.wait); pump(); return; }
+      pump();
+      if(err){ err.tries=c.tries; c.reject(err); }
+      else {
+        var res={text:got, usage:u || {"in":0, out:0, cached:0, est:true}};
+        if(c.r.json){
+          var j=extractJson(got);
+          if(!j){ var e=fail("badjson"); e.text=got; e.usage=res.usage; c.reject(e); return; }
+          res.json=j;
+        }
+        c.resolve(res);
+      }
+    }
+    p.then(function(got){ settle(got,null); },function(e){ settle("",e && typeof e.code==="string" ? e : fail("offline")); });
+  }
+  function chat(app,req,onText,onRetry){
+    var c={app:app, onText:onText, onRetry:typeof onRetry==="function" ? onRetry : null, stopped:false, tries:0}, ok=clean(req);
+    var pr=new Promise(function(resolve,reject){ c.resolve=resolve; c.reject=reject; });
+    pr.stop=function(){
+      c.stopped=true;
+      if(c.waiting){ c.waiting=false; waits.splice(waits.indexOf(c),1); c.reject(fail("stopped")); return; }
+      var i=queue.indexOf(c);
+      if(i>=0){ queue.splice(i,1); c.reject(fail("stopped")); return; }
+      if(c.call && c.call.stop) c.call.stop();
+    };
+    if(!ok.ok){ c.reject(fail(ok.code)); return pr; }
+    c.r=ok.r;
+    c.inEst=estimate(messagesText(c.r.messages));
+    c.need=c.inEst+c.r.max;
+    var why=allow(env.ledger(),env.budget(),app,c.r.game,c.need,held,env.now());
+    if(why){ c.reject(fail(why)); return pr; }
+    if(queue.length>=LIMITS.queue){ c.reject(fail("busy")); return pr; }
+    queue.push(c); pump();
+    return pr;
+  }
+  /* every call of one app, queued or in flight, stops (the app closed or the page went away) */
+  function stopApp(app){
+    queue=queue.filter(function(c){ if(c.app!==app) return true; c.reject(fail("stopped")); return false; });
+    live.forEach(function(c){ if(c.app===app){ c.stopped=true; if(c.call && c.call.stop) c.call.stop(); } });
+    waits=waits.filter(function(c){
+      if(c.app!==app) return true;
+      c.waiting=false; c.stopped=true; c.reject(fail("stopped")); return false;
+    });
+  }
+  return {chat:chat, stopApp:stopApp, busy:function(){ return live.length+queue.length+waits.length; }, held:function(){ return held; }};
+}
+
+window.LopdaAiGate={LIMITS:LIMITS, DEFAULTS:DEFAULTS, BUILTIN:BUILTIN, KEEP_DAYS:KEEP_DAYS, KEEP_GAMES:KEEP_GAMES,
+  dayKey:dayKey, monthKey:monthKey, estimate:estimate, messagesText:messagesText, clean:clean, extractJson:extractJson,
+  emptyLedger:emptyLedger, loadLedger:loadLedger, toDoc:toDoc, record:record, endGame:endGame, spentBy:spentBy,
+  appsMonth:appsMonth, gameSpent:gameSpent, rows:rows, loadBudget:loadBudget, budgetDoc:budgetDoc, limitsFor:limitsFor,
+  left:left, allow:allow, limiter:limiter, gate:gate, RETRY:RETRY, RETRY_WAIT:RETRY_WAIT, RATE_WAIT:RATE_WAIT, RATE_COOL:RATE_COOL, RATE_GAP:RATE_GAP};
+})();
