@@ -3991,6 +3991,11 @@ owner 2026-12-20 看剧场改版时说「阅读器之类的也有类似问题」
         封面上加「载入复盘」（有 PAD.importFile 时），选一个导出的 json，牌桌按原样一句句重放：大约每秒六个字的速度，带心里话和怀疑度，
         有人出局时头像变灰；下面一排「暂停 / 下一句 / 看结局」，放完是「从头再看 / 回顾 / 回菜单」。文件里的东西一概不信：每个字段按类型和
         范围抄一遍，名字、句子只当文字放，座位号和卡片越界的丢掉；不存档、不调 AI、不动你存着的半局。
+    - 去设置 AI 线路（runtime 1.22.1，odd-word 0.15.0）：owner「第一次用这个app，需要设置ai，但是没有好的跳转方式是没办法很快找到的」。
+      平台加 `PAD.ai.openSettings()`（SPEC.md 6.12）：app 像按 HOME 一样关掉（存档先写），掌机直接打开 设置 → AI 线路；那一页的返回键
+      把这个 app 重新打开，它开机时重新读 status()。从设置里正常进来的，返回键照旧回设置。要声明 "ai"，弹窗或取景器开着时不理，
+      两秒内只认一次，免得 app 把人来回踢。谁是卧底：还没接线路、这个 app 的 AI 被关、或额度用完时，封面第一个按钮是「接 AI 线路」，紧挨着是「看录像」，
+      光标停在它上面，下面写「看录像不用 AI」；app 里的「AI 线路」页也加了「打开 设置 → AI 线路」。旧掌机没有这个接口就不显示。
   - Anthropic 线路（runtime 1.22.0 一起）：owner「帮我测一下anthropic模型是否能接入，加一个」。Anthropic 不是 chat completions 接口，ai.js
     的表里加一行 kind "anthropic"，请求、流和用量在 ai.js 里翻译：key 放 x-api-key，带 anthropic-version 2026-10-21 和
     anthropic-dangerous-direct-browser-access（2026-12-22 用 curl 试过：预检答 200、允许这几个头、`access-control-allow-origin: *`，
