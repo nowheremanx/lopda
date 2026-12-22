@@ -22,7 +22,7 @@ var OW_CARDS = [
   { label: { zh: "文艺", en: "Poetic" }, name: "poetic", description: "Speaks in images and feelings.",
     personality: "Votes by gut feeling. Jabs are gentle and wistful.", mes_example: "Your words had no color at all." },
   { label: { zh: "急性子", en: "Hasty" }, name: "hasty", description: "Short, quick, impatient.",
-    personality: "Votes fast for the first odd clue. Jabs are blunt.", mes_example: "Come on, just say it." },
+    personality: "Votes fast for the first strange clue. Jabs are blunt.", mes_example: "Come on, just say it." },
   { label: { zh: "社恐", en: "Shy" }, name: "shy", description: "Quiet, hesitant, a few words at most.",
     personality: "Votes quietly. Jabs are soft and apologetic.", mes_example: "Um, maybe it's you? Sorry." },
   { label: { zh: "学霸", en: "Nerd" }, name: "nerd", description: "Precise, a little technical.",
