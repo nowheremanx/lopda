@@ -1,4 +1,4 @@
-/* lo-agents.js 0.1.0: the harness kit for Lo-PDA apps whose characters are played by AI. MIT License. See sdk/LO-AGENTS.md.
+/* lo-agents.js 0.2.0: the harness kit for Lo-PDA apps whose characters are played by AI. MIT License. See sdk/LO-AGENTS.md.
  *
  * The rule it is built around: the model proposes, the app's engine decides. Every turn an agent is asked one question
  * with the legal answers spelled out, its JSON is checked by the app's own validate(), a wrong answer is sent back once
@@ -7,6 +7,7 @@
  *
  *   LoAgents.ask(o)        one turn of one agent -> Promise of {value, via: "ai" | "fallback", why?, text, usage}
  *   LoAgents.prompt(p)     the messages for a turn, in the order that keeps the provider's prompt cache warm
+ *   LoAgents.memory(state, o)  one agent's conversation for a whole game: only ever added to, folded when it grows long
  *   LoAgents.quote(s, n)   outside text (a player's words, a name) made safe to put inside a prompt
  *   LoAgents.checkLine(s, rules)  a spoken line checked: length, banned words, one line, no emoji
  *   LoAgents.status()      Promise of the PAD.ai state ("none" when the runtime has no PAD.ai)
@@ -19,7 +20,7 @@
  */
 var LoAgents = (function () {
   "use strict";
-  var VERSION = "0.1.0";
+  var VERSION = "0.2.0";
   /* the codes after which asking again cannot help this turn: the app's own move is used at once */
   var GIVE_UP = ["off", "nokey", "denied", "over", "big", "bad", "key", "credit", "http", "server", "offline", "timeout", "empty", "busy", "rate"];
 
@@ -142,6 +143,65 @@ var LoAgents = (function () {
     return PAD.ai.status().then(null, function (e) { return { state: (e && e.code) || "denied", left: { day: 0, month: 0 } }; });
   }
 
+  /* ---------- memory: one agent's conversation for a whole game (0.2.0) ----------
+     A character that plays a whole game keeps one message list, only ever added to: the system message never changes, and
+     each turn adds one user message and the agent's own answer (its thinking included), so it sees every turn and all it
+     thought, and the provider's prefix cache reuses the whole list from the turn before.
+     Two things keep a long game affordable:
+     - the full question and the JSON it must answer with go only into the newest message; the history keeps the events and
+       a short tag ("NOW: round 3, your clue"), so the instructions are not sent again and again with every later turn;
+     - when the history passes foldAt characters (or maxMsgs messages), the turns from before the previous round are taken
+       out and o.recap(to) writes them up once, after the system message. The cache breaks once at a fold, then holds again.
+     state is a plain object the app keeps in its own save ({}, or what an earlier memory left there): msgs, meta, at, recapTo.
+     The app's log is the source of truth: positions in it (at, from, now) are the app's own numbers, usually its log length.
+     o: {system() -> string, events(from, to) -> [lines] (what happened between two positions, as this agent reads it; leave
+         its own answered turns out: they are in the history already), recap(to) -> string (optional: everything before
+         position to, written short), foldAt (chars, 14000), maxMsgs (56), keepChars (600)}
+     turn({now, round, question, answer, tag}) -> {messages, keep(r)}: pass messages to ask(); then keep(the ask's result)
+     adds the turn, only when the AI itself answered it (a turn a fallback played is told again in the next turn's events). */
+  function memory(state, o) {
+    var foldAt = o.foldAt || 14000, maxMsgs = o.maxMsgs || 56, keepChars = o.keepChars || 600;
+    if (!Array.isArray(state.msgs)) state.msgs = [];
+    if (typeof state.at !== "number") state.at = 0;
+    if (typeof state.recapTo !== "number") state.recapTo = 0;
+    /* a history written before 0.2.0 has no meta: its turns count as old, so the first fold takes them all */
+    if (!Array.isArray(state.meta) || state.meta.length * 2 !== state.msgs.length) {
+      state.meta = [];
+      for (var k = 0; k < state.msgs.length; k += 2) state.meta.push({ round: -1, from: state.recapTo });
+    }
+    function size() { var n = 0; for (var k = 0; k < state.msgs.length; k++) n += state.msgs[k].content.length; return n; }
+    /* take out the turns from before the previous round, and more from the front if the list is still too long */
+    function fold(round) {
+      var keep = 0;
+      while (keep < state.meta.length && state.meta[keep].round < round - 1) keep++;
+      while ((state.meta.length - keep) * 2 + 2 > maxMsgs) keep++;
+      if (!keep) return;
+      state.recapTo = keep < state.meta.length ? state.meta[keep].from : state.at;
+      state.msgs.splice(0, keep * 2);
+      state.meta.splice(0, keep);
+    }
+    function system() {
+      var s = o.system(), r = state.recapTo && o.recap ? o.recap(state.recapTo) : "";
+      return r ? s + "\n\n" + r : s;
+    }
+    function turn(t) {
+      var from = state.at, now = t.now, ev = o.events ? o.events(from, now) || [] : [];
+      var head = ev.length ? "SINCE YOUR LAST TURN:\n" + ev.join("\n") + "\n\n" : "";
+      var user = head + "NOW: " + t.question + (t.answer ? "\n\nANSWER WITH ONE JSON OBJECT, NOTHING ELSE:\n" + t.answer : "");
+      var kept = head + "NOW: " + (t.tag || t.question);
+      if (size() > foldAt || state.msgs.length + 2 > maxMsgs) fold(t.round || 0);
+      var msgs = [{ role: "system", content: system() }].concat(state.msgs.map(function (m) { return { role: m.role, content: m.content }; }),
+        [{ role: "user", content: user }]);
+      return { messages: msgs, keep: function (r) {
+        if (!r || r.via !== "ai") return;
+        state.msgs.push({ role: "user", content: kept }, { role: "assistant", content: String(r.text || "").trim().slice(0, keepChars) });
+        state.meta.push({ round: t.round || 0, from: from });
+        state.at = now;
+      } };
+    }
+    return { turn: turn, state: state, size: size };
+  }
+
   /* a chat that keeps every answer it got (text and json) in tape, in order */
   function recorder(chat) {
     var tape = [];
@@ -205,7 +265,7 @@ var LoAgents = (function () {
     return null;
   }
 
-  return { VERSION: VERSION, GIVE_UP: GIVE_UP, ask: ask, prompt: prompt, quote: quote, checkLine: checkLine, status: status,
+  return { VERSION: VERSION, GIVE_UP: GIVE_UP, ask: ask, prompt: prompt, memory: memory, quote: quote, checkLine: checkLine, status: status,
     recorder: recorder, replay: replay, fake: fake, firstJson: firstJson };
 })();
 if (typeof window !== "undefined") window.LoAgents = LoAgents;

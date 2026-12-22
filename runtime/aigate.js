@@ -28,7 +28,9 @@ var RETRY=["timeout","offline","server","rate","empty"], RETRY_WAIT=[2000,5000];
    call at a time for RATE_COOL ms, RATE_GAP ms apart, so a game whose six seats ask at once on a small account (a few
    calls a minute) slows down instead of failing. Another limit within the cool-down starts it again. */
 var RATE_WAIT=[10000,30000], RATE_COOL=60000, RATE_GAP=5000;
-var DEFAULTS={game:500000, day:1000000, month:10000000, all:20000000};
+/* a game and a day were 500,000 and 1,000,000 until 1.22.2: a measured four-round 谁是卧底 took about 340,000, and a long one
+   with ties went past 500,000 by round 3 and finished on rule bots (decisions.md section 119) */
+var DEFAULTS={game:2000000, day:3000000, month:10000000, all:20000000};
 var KEEP_DAYS=400, KEEP_GAMES=50, BUILTIN=["scripts","studio","score","pet"];
 
 function own(o,k){ return Object.prototype.hasOwnProperty.call(o,k); }

@@ -349,7 +349,7 @@ game.sfx({ wave: "noise", from: 900, to: 120, ms: 180, attack: 5, decay: 175, vo
 game.music(song)                      // loop a song (1.3.0); game.music(song, { loop: false }) plays it once
 game.musicStop()                      // fade it out
 game.ambience("rain", 0.6)            // a background of rain at level 0-1 (1.4.0); game.ambience(null) fades it out
-game.save("slot1", { hp: 30, x: 4 })  // any JSON value, up to 256 KB per app
+game.save("slot1", { hp: 30, x: 4 })  // any JSON value, up to 1 MB per app
 var v = await game.load("slot1")      // null when nothing was saved
 game.remove("slot1")
 ```

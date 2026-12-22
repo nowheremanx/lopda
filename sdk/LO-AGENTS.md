@@ -14,7 +14,7 @@ Keep an empty block in `index.html` and run `node tools/bundle-app.mjs <dir>`, w
 copy (the checker accepts only released copies, `sdk/lo-agents.versions.json`):
 
 ```html
-<script data-lo-agents="0.1.0"></script>
+<script data-lo-agents="0.2.0"></script>
 ```
 
 Declare `"permissions": ["ai"]` in the manifest.
@@ -40,7 +40,8 @@ turn.stop();            // rejects with code "stopped": save, and ask the turn a
 ```
 
 - `prompt()` puts the rules and persona in the system message (the same every turn, so providers that cache
-  prompts can reuse them) and the log, the secrets, the notes and the question after it, in that order.
+  prompts can reuse them) and the log, the secrets, the notes and the question after it, in that order: a one-off
+  turn with no memory. A character that plays a whole game uses `memory()` (below).
 - `quote(text, n)` puts words you did not write (a player's sentence, a name) into a prompt as one short quoted
   line, so a model reads them as something said, not as an order.
 - `checkLine(text, {max, banned})` checks a line a character will say: one line, no emoji, not too long, none of
@@ -56,13 +57,43 @@ turn.stop();            // rejects with code "stopped": save, and ask the turn a
 its own line and different models play at one table (registry/apps/odd-word's setup and model record do this). A line
 that was turned off since answers `noline`, and the fallback plays that turn.
 
-## One conversation per agent
+## One conversation per agent: `LoAgents.memory` (0.2.0)
 
 For a character that plays a whole game, keep one message list per agent and only ever add to it: a system message that
 never changes (the rules, its card, its secret), then for each turn one user message (what happened since its last turn,
 where things stand, the question) and its own answer. It then sees every turn and everything it thought, and the
 provider's prefix cache reuses the whole list from the turn before. Add a turn only when the AI answered it; a turn your
-fallback played is told again in the next user message. registry/apps/odd-word does this (`turn()` in its src/game.js).
+fallback played is told again in the next user message.
+
+`LoAgents.memory(state, o)` does this. `state` is a plain object you keep in your own save (start with `{}`); your game's
+log stays the source of truth, and positions in it (usually the log's length) say what each agent has heard.
+
+```js
+var mem = LoAgents.memory(save.agents[i] || (save.agents[i] = {}), {
+  system: function () { return RULES + "\n\n" + persona(i) + "\n\nYOUR SECRET: " + secret(i); },
+  events: function (from, to) { return log.slice(from, to).filter(heardBy(i)).map(lineFor(i)); },
+  recap: function (to) { return "EARLIER, IN SHORT:\n" + log.slice(0, to).filter(heardBy(i)).map(shortFor(i)).join("\n"); }
+});
+var t = mem.turn({ now: log.length, round: round, question: "Your move: strike or guard?",
+  answer: '{"think": "...", "move": "strike" | "guard"}', tag: "round " + round + ", your move" });
+LoAgents.ask({ messages: t.messages, validate: validate, fallback: botMove }).then(function (r) {
+  t.keep(r);       /* adds the turn only when r.via is "ai" */
+  play(r.value);
+});
+```
+
+- **The question goes in once.** The newest message carries the full question and the JSON to answer with; once
+  answered, the history keeps that turn's events and the short `tag` instead. The instructions are not sent again with
+  every later turn, and the prefix the cache reuses stays the same.
+- **A long game folds.** When the history passes `foldAt` characters (14000) or `maxMsgs` messages (56; the gateway
+  takes 64), the turns from before the previous `round` are taken out and `recap(to)` writes up everything before
+  position `to`, after the system message. Write the recap from your log: it is cheaper than the turns it replaces and
+  nothing is dropped. The cache breaks once at a fold and holds again after it. Leave `recap` out and the old turns are
+  simply dropped.
+- `keepChars` (600) caps each stored answer. `events(from, to)` should leave out the agent's own answered turns: they are
+  in its history already.
+
+registry/apps/odd-word (`convo()` and `recap()` in its src/game.js) is the full example.
 
 ## Quick turns
 
@@ -98,3 +129,6 @@ soon as a turn is judged, while you still show its result: most of the wait then
 Each call is counted in the player's usage page under your app, and under `game` if you pass it; call
 `PAD.ai.endGame(game)` when a game ends. Keep the rules short and stable, keep `max` small, and cap the log you
 send: a game of a few dozen calls of 1–3 thousand tokens each costs the player well under one yuan on a cheap model.
+A character with a memory costs more as the game goes on, because each turn sends the whole game so far: a played
+four-round 谁是卧底 (six AI, about 80 calls) took about 340 thousand tokens before `memory()` kept only short tags of
+the questions, roughly a fifth less after. The default budget is 2,000,000 tokens a game (SPEC.md 6.12).

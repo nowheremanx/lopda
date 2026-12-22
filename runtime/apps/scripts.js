@@ -10,7 +10,7 @@
 var LP=window.LP, $=LP.$, S=LP.S, tr=LP.tr, own=LP.own, toast=LP.toast, put=LP.put, sfx=LP.sfx, show=LP.show, uid=LP.uid;
 var PREFIX="local:";
 var CODE_MAX=512*1024;
-var DATA_MAX=256*1024;
+var DATA_MAX=1024*1024;   /* the same 1 MB as a store app (store.js KV_BUDGET) */
 /* a script sent for 改一改: past this, editing on a phone is the wrong tool (docs/design/scripts-revise.md) */
 var REVISE_MAX=64*1024;
 /* a script keeps its last 10 versions, and 1,000,000 characters of code in all */
