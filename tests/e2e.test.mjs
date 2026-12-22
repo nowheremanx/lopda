@@ -11653,7 +11653,7 @@ test("AI line: the lines page: add DeepSeek and OpenRouter, switch one off, choo
   /* DeepSeek: choose the provider, paste the key, save; the new line is tested at once */
   await p.click("#set-ai-add-open");
   await p.waitForFunction(() => !document.getElementById("set-ai-add").hidden);
-  assert.equal(await p.locator("#set-ai-providers li").count(), 5);
+  assert.equal(await p.locator("#set-ai-providers li").count(), 6, "five chat completions providers and Anthropic");
   assert.ok(await fits(), "the provider page fits 331 px");
   await p.click('[data-provider="deepseek"]');
   await p.waitForFunction(() => !document.getElementById("set-ai-line").hidden);
