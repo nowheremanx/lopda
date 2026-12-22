@@ -55,7 +55,7 @@
     var chosen = ai.map(function (a) { return a && typeof a.card === "number" ? a.card : -1; });
     cards = cards.filter(function (c) { return chosen.indexOf(c) < 0; });
     var def = lines.filter(function (l) { return l.def; })[0] || lines[0] || null, lv = (set && set.lv) || {};
-    var odd = shuffle(seq(N)).slice(0, size.k).sort();
+    var odd = shuffle(seq(N)).slice(0, size.k).sort(), refLine = lineById(lv.odd) || def;
     for (var i = 0; i < N; i++) {
       var seat = { name: i === human && me ? me : names[i], card: 0, av: rnd(1e9), human: i === human, alive: true, tok: 0 };
       if (i !== human) {
@@ -66,7 +66,8 @@
       seats.push(seat);
     }
     return { v: 1, lang: LANG, game: "w" + Date.now().toString(36), mode: mode, pair: [p[flip], p[1 - flip]], odd: odd,
-      seats: seats, round: 1, phase: "desc", start: rnd(N), turn: 0, log: [], votes: {}, winner: null, deep: !(set && set.deep === false) };
+      seats: seats, round: 1, phase: "desc", start: rnd(N), turn: 0, log: [], votes: {}, winner: null, deep: !(set && set.deep === false),
+      refLine: refLine ? refLine.id : "" };
   }
   /* a game saved by 0.2.0 or the recorded one: one odd seat in spy */
   function upgrade(g) { if (g && !Array.isArray(g.odd) && typeof g.spy === "number") { g.odd = [g.spy]; delete g.spy; } return g; }
@@ -260,6 +261,70 @@
     var c = t.replace(/[\s,.!?;:，。！？；：、"'「」“”…—-]/g, "").length;
     return c < CLUE.min ? "short" : t.length > CLUE.chars ? "long" : null;
   }
+  /* another player's name in a clue: the clue part is for describing your word, judging people waits for the discussion
+     (a played game had the odd one's clue 「豆豆你老是摇一摇，这话我听着可疑」). Chinese names are found anywhere in the line,
+     English ones as whole words */
+  function namesIn(t, i) {
+    var low = String(t).toLowerCase();
+    return S.seats.filter(function (s, j) {
+      if (j === i || !s.name) return false;
+      var n = s.name.toLowerCase();
+      if (LANG === "en") return new RegExp("(^|[^a-z])" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^a-z])").test(low);
+      return low.indexOf(n) >= 0;
+    }).map(function (s) { return s.name; });
+  }
+  /* ---------- the referee: your lines only ----------
+     A program can catch your word and its pieces; a sound-alike, a word taken apart, a translation or judging people in the
+     clue part needs a reader. The AI players' lines are checked by the program alone (one more call for each of theirs
+     would double the game). The referee is one quick call with no conversation: its system prompt is the same in every
+     game (the part a provider caches), the line and your word come after. It answers with a rule's name only, and the
+     screen shows that rule's own words: a referee writing its own reason could say something of the other word. Anything
+     but a clear ruling (an error, a timeout, an answer it cannot read) lets the line through. */
+  var REF_RULES = ["word", "sound", "split", "translate", "judge"], judging = false;
+  function refSystem() {
+    return "You are the referee of a word game called Odd Word (who is the spy). Players get a secret word and describe it " +
+      "without saying it. You read ONE line from ONE player and say whether it breaks one of these rules:\n" +
+      "- word: it says the player's word, part of it, or an obvious form of it.\n" +
+      "- sound: it uses a sound-alike of the word, a homophone, or its pinyin.\n" +
+      "- split: it says how the word is written: its characters, their parts or strokes, its letters, its initials, or " +
+      "how many characters or letters it has.\n" +
+      "- translate: it gives the word in another language.\n" +
+      "- judge: in the clue part only, it talks about another player or another clue instead of describing the word. In the " +
+      "discussion, a jab or last words, talking about other players is allowed.\n" +
+      "Judge only these rules. A clue that is weak, vague, too revealing or plain wrong is still ok: that is the player's " +
+      "own risk, not a rule. When you are not sure, it is ok.\n" +
+      "ANSWER WITH ONE JSON OBJECT, NOTHING ELSE: {\"rule\": \"ok\" | \"word\" | \"sound\" | \"split\" | \"translate\" | \"judge\"}";
+  }
+  function referee(kind, t) {
+    var h = human(), part = { d: "the clue part", t: "the discussion", v: "a jab with a vote", l: "last words" }[kind];
+    var words = kind === "l" ? "THE TWO WORDS (the player has seen both now; neither may be said): " + S.pair[0] + ", " + S.pair[1]
+      : "THE PLAYER'S WORD: " + wordOf(h);
+    var user = "GAME LANGUAGE: " + (LANG === "en" ? "English" : "Chinese") + "\nPART: " + part + "\n" + words +
+      "\nPLAYERS AT THE TABLE: " + S.seats.map(function (s) { return LoAgents.quote(s.name, 12); }).join(", ") +
+      "\nTHE LINE: " + LoAgents.quote(t, 200);
+    var o = { chat: chatFor(), game: S.game, line: S.refLine || undefined, who: "ref." + kind + S.round, max: 60, quick: true,
+      timeout: 20000, retries: 0, messages: [{ role: "system", content: refSystem() }, { role: "user", content: user }],
+      validate: function (j) {
+        var r = j && String(j.rule || "").toLowerCase();
+        return r === "ok" || REF_RULES.indexOf(r) >= 0 ? { value: r } : { error: "rule must be one of ok, " + REF_RULES.join(", ") + "." };
+      },
+      fallback: function () { return "ok"; } };
+    var t0 = Date.now();
+    return LoAgents.ask(o).then(function (r) { trace(o, r, Date.now() - t0, 1); return r.value; }, function () { return "ok"; });
+  }
+  /* a line of yours that the program let through goes to the referee first (a game you play, not a recording) */
+  function judged(kind, t, go) {
+    if (judging) return;
+    if (!t || S.mode !== "play" || !PAD.ai) { go(); return; }
+    judging = true; $("hint").textContent = T.refWait;
+    var game = S.game;
+    referee(kind, t).then(function (rule) {
+      judging = false;
+      if (!running || !S || S.game !== game) return;
+      if (rule && rule !== "ok" && T.ref[rule]) { $("hint").textContent = T.ref[rule]; PAD.sfx("err"); return; }
+      go();
+    });
+  }
   /* a clue said before, by anyone, is sent back: the same words again tell the table nothing */
   function said(t) {
     var key = function (x) { return String(x).replace(/[\s,.!?;:，。！？；：、"'「」“”]/g, "").toLowerCase(); }, k = key(t);
@@ -302,7 +367,9 @@
         var bad = LoAgents.checkLine(t, { max: MAX_CLUE, banned: banOf(i) }) ||
           (len === "short" ? "the clue is too short: " + (LANG === "en" ? "at least 3 words" : "at least 5 characters") : null) ||
           (len === "long" ? "the clue is too long: " + (LANG === "en" ? "at most 15 words" : "at most 25 characters") : null) ||
-          (said(t) ? "that clue was already said; give a new one" : null);
+          (said(t) ? "that clue was already said; give a new one" : null) ||
+          (namesIn(t, i).length ? "the clue part is only for describing your word: no names and no judging other players " +
+            "here, keep that for the discussion" : null);
         return bad ? { error: bad + "." } : { value: { say: t, why: thought(j), sus: suspicion(j, i), near: nearOf(j) } };
       },
       fallback: function () { return T.botClues[rnd(T.botClues.length)]; }
@@ -455,17 +522,18 @@
     if (!skip || def) {
       var bad = !t ? T.empty : t.length > MAX_TALK ? fmt(T.tooLongN, { n: MAX_TALK }) : LoAgents.checkLine(t, { max: MAX_TALK, banned: banOf(human()) }) ? T.mustNot : null;
       if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
-      say(def ? "def" : "talk", human(), t);
+      judged("t", t, function () { say(def ? "def" : "talk", human(), t); S.turn++; PAD.sfx("tap"); step(); });
+      return;
     }
     S.turn++; PAD.sfx("tap"); step();
   }
   function humanClue(text) {
     var t = clean(text), len = t ? clueLen(t) : null;
     var bad = !t ? T.empty : len === "long" ? T.tooLong : len === "short" ? T.tooShort
-      : LoAgents.checkLine(t, { max: MAX_CLUE, banned: banOf(human()) }) ? T.mustNot : null;
+      : LoAgents.checkLine(t, { max: MAX_CLUE, banned: banOf(human()) }) ? T.mustNot
+      : namesIn(t, human()).length ? T.ref.judge : null;
     if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
-    say("desc", human(), t);
-    S.turn++; PAD.sfx("tap"); step();
+    judged("d", t, function () { say("desc", human(), t); S.turn++; PAD.sfx("tap"); step(); });
   }
   /* who votes now: everyone still in, in a runoff too (the tied vote between the others who tied) */
   function votersNow() { return alive(); }
@@ -494,9 +562,13 @@
     if (pick < 0 || S.votes[h] != null) return;
     var bad = !t ? null : t.length > MAX_JAB ? fmt(T.tooLongN, { n: MAX_JAB }) : LoAgents.checkLine(t, { max: MAX_JAB, banned: banOf(h) }) ? T.mustNot : null;
     if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
-    S.votes[h] = { v: pick, t: t }; pick = -1; PAD.sfx("ok"); store(); drawSeats();
-    showAction(votersNow().every(function (i) { return S.votes[i] != null; }) ? "" : "voting");
-    maybeTally();
+    var to = pick;
+    judged("v", t, function () {
+      if (S.votes[h] != null) return;
+      S.votes[h] = { v: to, t: t }; pick = -1; PAD.sfx("ok"); store(); drawSeats();
+      showAction(votersNow().every(function (i) { return S.votes[i] != null; }) ? "" : "voting");
+      maybeTally();
+    });
   }
   /* last words of a seat voted out with the common word: the AI's, or yours, typed or skipped */
   function lastStep() {
@@ -525,8 +597,11 @@
         LoAgents.checkLine(t, { max: MAX_LAST, banned: banBoth() }) ? T.mustNotBoth : null;
       if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
     }
-    var f = lastDone; lastDone = null; PAD.sfx("tap");
-    f(skip ? "" : t, null);
+    judged("l", skip ? "" : t, function () {
+      if (!lastDone) return;
+      var f = lastDone; lastDone = null; PAD.sfx("tap");
+      f(skip ? "" : t, null);
+    });
   }
   function youOut() { var h = human(); return h >= 0 && !S.seats[h].alive; }
   function maybeTally() {

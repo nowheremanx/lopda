@@ -40,7 +40,7 @@ function pad(opts = {}) {
 /* the newest message of a turn: the seat's conversation ends with it */
 const lastMsg = (req) => req.messages[req.messages.length - 1].content;
 /* a turn sent back once: lo-agents adds the model's answer and the reason after the turn's own user message */
-const isRetry = (req) => !/^(SINCE YOUR LAST TURN|NOW:)/.test(lastMsg(req));
+const isRetry = (req) => !/^ref\./.test(req.who) && !/^(SINCE YOUR LAST TURN|NOW:)/.test(lastMsg(req));
 /* a model that always answers legally: a new clue each time, or a vote for the first seat it may vote for */
 function smartAi(req) {
   const q = lastMsg(req);
@@ -415,7 +415,8 @@ test("your own name: typed on the setup page (three characters at most), a crown
   assert.equal(row.children[1].value, "阿梁好");
   assert.equal(p.saves.setup.me, "阿梁好");
   click(app.els.go);
-  for (let i = 0; i < 300 && !p.calls.length; i++) {
+  const seatCalls = () => p.calls.filter((r) => !/^ref\./.test(r.who));
+  for (let i = 0; i < 300 && !seatCalls().length; i++) {
     app.advance(100); await flush();
     const act = app.els.act.children;
     if (/轮到你了/.test(app.els.hint.textContent) && act.length) {
@@ -432,7 +433,7 @@ test("your own name: typed on the setup page (three characters at most), a crown
   assert.ok(seats[me].children.some((c) => c.className === "crown"), "your seat has the crown in its corner");
   assert.ok(seats.every((d, k) => k === me || !d.children.some((c) => c.className === "crown")));
   assert.ok(seats.every((d) => d.children[0].className === "face"), "faces stay as they are");
-  const sys = p.calls[0].messages[0].content;
+  const sys = seatCalls()[0].messages[0].content;
   assert.match(sys, new RegExp("THE TABLE: .*seat " + (me + 1) + " 「阿梁好」"));
   assert.match(sys, /call them by their name/);
 });
@@ -616,4 +617,88 @@ test("the words streamed while a seat types stop short of any part of its word",
   held[0].answer({ text: smartAi(req), json: JSON.parse(smartAi(req)), usage: { in: 1, out: 1, cached: 0, est: false } });
   await run(app, () => over(p));
   assert.ok(over(p));
+});
+
+test("an AI clue that names another player is sent back: the clue part only describes the word", async () => {
+  const ai = (req) => {
+    const q = lastMsg(req), may = /You may vote for seats ([\d, ]+)\./.exec(q);
+    if (may) return JSON.stringify({ vote: +may[1].split(",")[0], jab: "" });
+    if (/Your clue/.test(q)) {
+      const other = /THE TABLE: seat 1 「([^」]+)」/.exec(req.messages[0].content)[1];
+      return JSON.stringify({ say: req.who[1] === "2" ? other + "你这话我听着可疑" : "日常常见的东西" + req.who });
+    }
+    if (isRetry(req)) return JSON.stringify({ say: "日常常见的东西" + req.who + "又一句" });
+    return JSON.stringify({ say: "说点别的" + req.who });
+  };
+  const p = pad({ ai });
+  const app = bootDom(FILE, { pad: p, seed: 5 });
+  await run(app, () => false, 5);
+  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => over(p));
+  const back = p.calls.find((r) => r.who === "s2.d1" && isRetry(r));
+  assert.ok(back && /no names and no judging other players/.test(lastMsg(back)), "sent back with the reason");
+  assert.ok(!p.saves.game.log.some((e) => e.k === "desc" && /可疑/.test(e.t)));
+});
+
+test("the referee reads your lines: a rule's own words come back, an ok or a failure lets the line through", async () => {
+  const refs = [];
+  let refFails = false;
+  const ai = (req) => {
+    if (/^ref\./.test(req.who)) {
+      refs.push(req);
+      if (refFails) throw Object.assign(new Error("down"), { code: "server" });
+      return JSON.stringify({ rule: /谐音梗/.test(lastMsg(req)) ? "sound" : /别管我/.test(lastMsg(req)) ? "judge" : "ok" });
+    }
+    return smartAi(req);
+  };
+  const p = pad({ ai });
+  const chat = p.ai.chat;
+  p.ai.chat = (req) => { try { return chat(req); } catch (e) { const pr = Promise.reject(e); pr.stop = () => {}; return pr; } };
+  const app = bootDom(FILE, { pad: p, seed: 3 });
+  await run(app, () => false, 5);
+  click(app.els.play); await run(app, () => false, 3); click(app.els.go);
+  let done = false, other = "";
+  for (let i = 0; i < 2000 && !done; i++) {
+    app.advance(100); await flush();
+    const act = app.els.act.children;
+    if (/轮到你了/.test(app.els.hint.textContent) && act.length) {
+      const g = p.saves.game, me = g.seats.findIndex((s) => s.human), r = act[act.length - 1];
+      other = g.seats.find((s, j) => j !== me).name;
+      /* a name: the program sends it back before any referee */
+      r.children[0].value = other + "说得不对吧我觉得"; click(r.children[1]);
+      assert.match(app.els.hint.textContent, /描述只说你的词/);
+      assert.equal(refs.length, 0, "no referee for what the program already caught");
+      /* the referee's ruling, in the rule's own words */
+      r.children[0].value = "这是一个谐音梗的东西"; click(r.children[1]);
+      assert.match(app.els.hint.textContent, /裁判在看/);
+      await run(app, () => !/裁判在看/.test(app.els.hint.textContent), 50);
+      assert.match(app.els.hint.textContent, /裁判：这句用了你的词的谐音或拼音/);
+      assert.equal(refs.length, 1);
+      const sys = refs[0].messages[0].content, user = lastMsg(refs[0]);
+      assert.equal(refs[0].messages.length, 2, "no conversation: the same system prompt every time");
+      assert.ok(!/谐音梗/.test(sys) && !g.pair.some((w) => sys.includes(w)), "the system prompt holds no game's words");
+      const mine = g.odd.includes(me) ? g.pair[1] : g.pair[0], theirs = g.odd.includes(me) ? g.pair[0] : g.pair[1];
+      assert.ok(user.includes(mine) && !user.includes(theirs), "the referee knows your word, never the other one");
+      assert.equal(refs[0].quick, true);
+      /* an ok lets it through */
+      r.children[0].value = "我每天都会碰到。"; click(r.children[1]);
+      await run(app, () => p.saves.game.log.some((e) => e.k === "desc" && e.s === me), 50);
+      done = true;
+    }
+  }
+  assert.ok(done, "you gave a clue");
+  /* a referee that fails lets your line through */
+  refFails = true;
+  let talked = false;
+  for (let i = 0; i < 2000 && !talked; i++) {
+    app.advance(100); await flush();
+    const act = app.els.act.children;
+    if (/说说你的看法/.test(app.els.hint.textContent) && act.length) {
+      const r = act[act.length - 1]; r.children[0].value = "有人说得太含糊了"; click(r.children[1]);
+      await run(app, () => p.saves.game.log.some((e) => e.k === "talk" && p.saves.game.seats[e.s].human), 100);
+      talked = true;
+    }
+  }
+  assert.ok(talked, "you were asked for a view");
+  assert.ok(p.saves.game.log.some((e) => e.k === "talk" && e.t === "有人说得太含糊了"), "the referee failing let your view through");
 });
