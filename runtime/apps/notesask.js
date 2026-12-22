@@ -138,7 +138,7 @@ function stop(){ if(Q.job){ Q.job.stop(); return true; } return false; }
 
 /* ---------- the page ---------- */
 function rangeName(k){ return tr("nask.range."+(RANGES.indexOf(k)>=0 ? k : "30")); }
-function shortDay(d){ var t=NT.parseDay(d); return t ? (t.getMonth()+1)+"/"+t.getDate() : d; }
+function shortDay(d){ var t=NT.parseDay(d); return t ? t.m+"/"+t.d : d; }
 function stepText(s){
   if(s.k==="extract") return tr("nask.step.extract",{n:s.n})+(s.done ? "" : " "+s.got+"/"+s.n);
   if(s.k==="cats") return s.done ? (s.n ? tr("nask.step.catsn",{n:s.n}) : tr("nask.step.catsnone")) : tr("nask.step.cats");
