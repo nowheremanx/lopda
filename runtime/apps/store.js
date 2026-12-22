@@ -572,7 +572,9 @@ var linkWait=!!linkId;
 LP.onData("apps",function(){ if(linkWait){ linkWait=false; openLink(); } });
 
 /* ---------- runner: sandboxed iframe + PAD bridge (sdk/pad-shim.js) ---------- */
-var KV_BUDGET=256*1024;
+/* 1 MB of JSON per app since 1.22.1 (256 KB before): a game that keeps its AI players' conversations went past 256 KB in a
+   long game (decisions.md section 119) */
+var KV_BUDGET=1024*1024;
 var dictLimit=null;   /* PAD.dict's 10 calls a second: a new limiter for every app start */
 /* A new iframe for every page it shows: the app, the 载入中… card before it, nothing after HOME. Desktop Chrome can
    leave a reused sandboxed frame unpainted or half painted (scripts run, the screen shows the page before, or buttons

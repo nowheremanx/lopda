@@ -1193,7 +1193,7 @@ test("terminal M5: LP.appSaves.write refuses unsafe writes without changing byte
     /* too big and not a plain object */
     const bigDoc = { v: 1, kv: {}, updated: 100, bytes: 2 };
     await put(big, bigDoc);
-    r = await write(big, { blob: "x".repeat(262500) });
+    r = await write(big, { blob: "x".repeat(1048600) });
     assert.equal(r.code, "too_big");
     assert.deepEqual(await getRaw(big), bigDoc, "an oversize value changes nothing");
 

@@ -366,13 +366,18 @@ test("thoughts: kept with each move, fed back to the same seat, shown while watc
   const g = p.saves.game;
   assert.ok(g.log.some((e) => e.k === "desc" && e.w === "先说得稳一点"));
   assert.ok(g.log.some((e) => e.k === "vote" && e.w === "他的描述最含糊"));
-  /* one conversation per seat, only ever added to: round 2's turn starts with round 1's turns as they were sent, its own
-     answers (thoughts included) among them, and the system message never changes */
+  /* one conversation per seat, only ever added to (LoAgents.memory): round 2's turn starts with round 1's turns as they
+     were sent, its own answers (thoughts included) among them, and the system message never changes. Only the newest
+     message carries the full question and the JSON to answer with: in the history it becomes its events and a short tag */
   const seat = +p.calls[0].who[1];
   const mine = p.calls.filter((r) => +r.who[1] === seat && !isRetry(r));
   const d1 = mine.find((r) => r.who.endsWith(".d1")), d2 = mine.find((r) => r.who.endsWith(".d2"));
   assert.ok(d1 && d2);
-  assert.deepEqual(d2.messages.slice(0, d1.messages.length), d1.messages, "an earlier turn is never changed");
+  const n = d1.messages.length;
+  assert.deepEqual(d2.messages.slice(0, n - 1), d1.messages.slice(0, n - 1), "an earlier turn is never changed");
+  const was = lastMsg(d1), now = d2.messages[n - 1].content;
+  assert.equal(now, was.slice(0, was.indexOf("NOW: ")) + "NOW: Round 1, your clue.", "the history keeps the events and a short tag");
+  assert.ok(!d2.messages.slice(1, -1).some((m) => /ANSWER WITH ONE JSON OBJECT/.test(m.content)), "the JSON format only in the newest message");
   assert.ok(d2.messages.some((m) => m.role === "assistant" && m.content.includes("先说得稳一点")));
   assert.ok(d2.messages.some((m) => m.role === "assistant" && m.content.includes("他的描述最含糊")));
   assert.match(lastMsg(d2), /^SINCE YOUR LAST TURN:/);
@@ -795,6 +800,39 @@ test("the cover menu: every choice is on it in order, the lines and the rules op
   assert.equal(app.els.menu.hidden, false, "the page's own back button too");
   p.handlers.back.forEach((f) => f());
   assert.equal(left, 1, "back on the cover leaves the app");
+});
+
+test("a call the runtime stopped (the page went away) shows 断开了 with 继续, and 继续 asks that turn again", async () => {
+  let stopOnce = true;
+  const p = pad({ ai: smartAi });
+  const chat = p.ai.chat;
+  p.ai.chat = (req) => {
+    if (stopOnce) { stopOnce = false; const e = new Error("stopped"); e.code = "stopped"; const pr = Promise.reject(e); pr.stop = () => {}; return pr; }
+    return chat(req);
+  };
+  const app = bootDom(FILE, { pad: p, seed: 7 });
+  await run(app, () => false, 5);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => /断开了/.test(app.els.hint.textContent), 50);
+  assert.match(app.els.hint.textContent, /断开了/);
+  const act = app.els.act.children, cont = act.find((b) => b.textContent === "继续");
+  assert.ok(cont, "a 继续 button");
+  const n = p.calls.length;
+  click(cont); await run(app, () => p.calls.length > n, 50);
+  assert.ok(p.calls.length > n, "the turn is asked again");
+});
+
+test("in a game you play, the export waits until you are out or the game is over: it holds both words and who is odd", async () => {
+  const p = pad({ ai: smartAi });
+  p.exportFile = () => Promise.resolve("saved");
+  const app = bootDom(FILE, { pad: p, seed: 3 });
+  await run(app, () => false, 5);
+  pick(app, "play"); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => /轮到你了/.test(app.els.hint.textContent));
+  click(app.els.stop);
+  const labels = () => app.els.sheetBtns.children.slice(-4).map((b) => b.textContent);
+  assert.ok(labels().length > 0, "the menu is open");
+  assert.ok(!labels().some((t) => t.startsWith("导出这局")), "no export while you still play: " + labels().join(" / "));
 });
 
 test("an exported game loads back and plays again line by line; nothing is stored, no AI is called, a bad file is refused", async () => {

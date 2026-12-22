@@ -7,7 +7,9 @@
  * A seat never learns another's word, and nobody (the AI included) is told whether they hold the odd word.
  *
  * The state is saved after every step (PAD.save "game"), so a call stopped by HOME or a locked phone is asked again
- * from where it stopped. Each round is clues, a discussion, then a vote. Cost per game: about 60 calls of 1-2 thousand tokens (SPEC.md 6.12, decisions.md section 118).
+ * from where it stopped. Each round is clues, a discussion, then a vote. Cost: about 25 calls a round with six AI; a played
+ * four-round game took about 340 thousand tokens before 0.14.1 kept only short tags of the questions in the history, a long
+ * one with ties can pass a million (SPEC.md 6.12, decisions.md sections 118 and 119).
  */
 (function () {
   "use strict";
@@ -115,11 +117,12 @@
   function store() { if (S && S.mode === "replay") return; try { PAD.save("game", S); } catch (e) {} }
 
   /* ---------- the prompts ----------
-     Each AI seat keeps one conversation for the whole game, only ever added to: the system message (the rules, its card
-     and its word) never changes, every turn adds one user message (what happened since its last turn, where the table
-     stands, the question) and its own answer, thought included. So it sees every round and everything it thought, and a
-     provider's prefix cache can reuse all of it from the turn before. A turn a rule bot played is not added: those events
-     come again with the next turn, the bot's line marked as played for it. */
+     Each AI seat keeps one conversation for the whole game, only ever added to (LoAgents.memory): the system message (the
+     rules, its card and its word) never changes, every turn adds one user message (what happened since its last turn,
+     where the table stands, the question) and its own answer, thought included. So it sees every round and everything it
+     thought, and a provider's prefix cache can reuse all of it from the turn before. Only the newest message carries the
+     full question and the JSON to answer with; the history keeps a short tag instead. A turn a rule bot played is not
+     added: those events come again with the next turn, the bot's line marked as played for it. */
   function rules() {
     var N = count(), K = S.odd.length, odd = K === 1
       ? "One player, the undercover, got a different but related word and does not know it. "
@@ -204,26 +207,44 @@
     if (e.k === "last") return who + " last words: " + LoAgents.quote(e.t, 40) + forYou;
     return null;
   }
-  var MAX_MSGS = 56;
+  /* one seat's memory (LoAgents.memory, lo-agents 0.2.0): the history keeps the events and a short tag for each answered
+     turn, the full question only goes into the newest message, and a long game folds its older rounds into a short record
+     after the system message (recap below) instead of dropping them */
   function convo(i) {
     if (!S.conv) S.conv = {};
-    if (!S.conv[i]) S.conv[i] = { msgs: [], at: 0 };
-    return S.conv[i];
+    if (!S.conv[i]) S.conv[i] = {};
+    return LoAgents.memory(S.conv[i], {
+      system: function () { return system(i); },
+      events: function (from, to) {
+        var ev = [];
+        for (var k = from; k < to; k++) { var t = eventLine(S.log[k], i); if (t) ev.push(t); }
+        return ev;
+      },
+      recap: function (to) { return recap(i, to); }
+    });
   }
-  /* the messages for seat i's turn: its conversation so far plus one new user message; keep() adds both once answered */
-  function turn(i, question, answer) {
-    var c = convo(i), from = c.at, now = S.log.length, ev = [];
-    for (var k = from; k < now; k++) { var t = eventLine(S.log[k], i); if (t) ev.push(t); }
-    var user = (ev.length ? "SINCE YOUR LAST TURN:\n" + ev.join("\n") + "\n\n" : "") + "NOW: " + situation() + " " + question +
-      "\n\nANSWER WITH ONE JSON OBJECT, NOTHING ELSE:\n" + answer;
-    /* a very long game drops its oldest turns rather than go past the gateway's limit */
-    while (c.msgs.length + 2 > MAX_MSGS) c.msgs.splice(0, 2);
-    return { messages: [{ role: "system", content: system(i) }].concat(c.msgs, [{ role: "user", content: user }]),
-      keep: function (r) {
-        if (r.via !== "ai") return;
-        c.msgs.push({ role: "user", content: user }, { role: "assistant", content: String(r.text || "").trim().slice(0, 600) });
-        c.at = now;
-      } };
+  /* the rounds a seat's memory folded away, written short from the log: every clue, view and vote, who went out, and this
+     seat's own lines with what it thought then (its thought as the log kept it) */
+  function recap(i, to) {
+    var out = [];
+    for (var k = 0; k < to && k < S.log.length; k++) {
+      var e = S.log[k], t = null, w = e.w ? " (you thought: " + LoAgents.quote(e.w, MAX_NOTE) + ")" : "";
+      if (e.s === i && !e.bot && (e.k === "desc" || e.k === "talk" || e.k === "def" || e.k === "vote" || e.k === "last")) {
+        t = (e.k === "desc" ? "You clue: " + LoAgents.quote(e.t, 110)
+          : e.k === "vote" ? "You voted seat " + (e.v + 1) + (e.t ? ": " + LoAgents.quote(e.t, 40) : "")
+          : e.k === "last" ? "Your last words: " + LoAgents.quote(e.t, 40)
+          : "You said: " + LoAgents.quote(e.t, 100)) + w;
+      } else if (e.k === "note") t = e.s === i && e.w ? "Your private read: " + LoAgents.quote(e.w, MAX_NOTE) : null;
+      else t = eventLine(e, i);
+      if (t) out.push(t);
+    }
+    return out.length ? "EARLIER ROUNDS, IN SHORT (your own answers from then are summed up here):\n" + out.join("\n") : "";
+  }
+  /* the messages for seat i's turn; keep() adds the turn to its memory once the AI itself answered it. tag is what the
+     history keeps in place of the question ("Round 2, your clue.") */
+  function turn(i, question, answer, tag) {
+    return convo(i).turn({ now: S.log.length, round: S.round, question: situation() + " " + question, answer: answer,
+      tag: "Round " + S.round + ", " + tag + "." });
   }
   /* an answer's line and thought: the AI's {say, why}, or a rule bot's plain line */
   /* why a rule bot played the turn, and how many times the runtime sent the call first */
@@ -356,7 +377,7 @@
     var tn = turn(i, "Your clue for round " + S.round + ": one sentence, " + (LANG === "en" ? "3 to 15 words" : "5 to 25 characters") +
       ", something nobody has said yet. First write in \"near\" your best guess of the word next to yours (the one the " +
       "other side holds), then give a clue that is true of BOTH your word and that guess. If it is only true of yours, it " +
-      "gives you away: pick another.", '{"think": "...", "near": "...", ' + susAnswer(i) + ', "say": "..."}');
+      "gives you away: pick another.", '{"think": "...", "near": "...", ' + susAnswer(i) + ', "say": "..."}', "your clue");
     return agentAsk(i, {
       chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".d" + S.round, max: 300,
       onText: function (piece, all) { var m = /"say"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); if (m) liveLine(i, m[1]); },
@@ -379,7 +400,8 @@
     var can = S.pk ? S.pk.filter(function (j) { return j !== i; }) : others(i);
     var tn = turn(i, (S.pk ? "A runoff: seats " + S.pk.map(function (j) { return j + 1; }).join(" and ") + " tied. " : "") +
       "Vote for the seat you think holds the undercover word. You may vote for seats " + can.map(function (j) { return j + 1; }).join(", ") +
-      ". Add one short jab at that player, at most " + MAX_JAB + " characters.", '{"think": "...", ' + susAnswer(i) + ', "vote": <seat number>, "jab": "..."}');
+      ". Add one short jab at that player, at most " + MAX_JAB + " characters.", '{"think": "...", ' + susAnswer(i) + ', "vote": <seat number>, "jab": "..."}',
+      S.pk ? "your runoff vote" : "your vote");
     return agentAsk(i, {
       chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".v" + S.round, max: 250,
       onRetry: function (t) { retrying(i, t); },
@@ -399,7 +421,7 @@
       ? "You are tied with " + S.pk.filter(function (j) { return j !== i; }).map(function (j) { return S.seats[j].name; }).join(" and ") +
         ". Say one line to the table for yourself, at most " + MAX_TALK + " characters."
       : "The discussion: say your one view on this round's clues, at most " + MAX_TALK + " characters. Call people by name.",
-      '{"think": "...", ' + susAnswer(i) + ', "say": "..."}');
+      '{"think": "...", ' + susAnswer(i) + ', "say": "..."}', def ? "your line as one of the tied" : "your view in the discussion");
     return agentAsk(i, {
       chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + (def ? ".p" : ".t") + S.round, max: 300,
       onText: function (piece, all) { var m = /"say"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); if (m) liveLine(i, m[1]); },
@@ -414,7 +436,7 @@
   function askReflect(i) {
     var tn = turn(i, "Before the discussion, take a moment to think this round over. Nobody hears this. Go through every " +
       "clue so far: which side are you on, who looks like an undercover, what is the word next to yours? Write your read in \"think\" " +
-      "(at most " + MAX_NOTE + " characters).", '{"think": "...", "near": "...", ' + susAnswer(i) + '}');
+      "(at most " + MAX_NOTE + " characters).", '{"think": "...", "near": "...", ' + susAnswer(i) + '}', "your private read of the round");
     return agentAsk(i, {
       chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".m" + S.round, max: 1500, quick: false,
       onRetry: function (t) { retrying(i, t); },
@@ -434,7 +456,7 @@
       ". You " + (odd ? "were the undercover" : "had the common word") + " and your side " + (won ? "won" : "lost") +
       (seat.alive ? "" : "; you were voted out in round " + (seat.outAt || S.round)) + ". Think the whole game over: what you " +
       "read right, what fooled you, which clue or vote decided it. Then say one line to the table about your game, at most " +
-      MAX_POST + " characters. Both words may be said now.", '{"think": "...", "say": "..."}');
+      MAX_POST + " characters. Both words may be said now.", '{"think": "...", "say": "..."}', "the game is over, your thoughts on it");
     return agentAsk(i, {
       chat: chatFor(), game: S.game, line: seat.line, who: "s" + (i + 1) + ".end", max: 1500, quick: false,
       validate: function (j) {
@@ -446,7 +468,7 @@
   }
   function askLast(i) {
     var tn = turn(i, "You were just voted out, and you had the common word. Say one last line to the table, at most " +
-      MAX_LAST + " characters, without saying your word.", '{"think": "...", "say": "..."}');
+      MAX_LAST + " characters, without saying your word.", '{"think": "...", "say": "..."}', "you were voted out, your last words");
     return agentAsk(i, {
       chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".l" + S.round, max: 200,
       onRetry: function (t) { retrying(i, t); },
@@ -942,7 +964,7 @@
       if (!vs) btn(T.skipLast, function () { humanLast("", true); }, false, l.row);
       return;
     }
-    if (kind === "paused") { $("hint").textContent = T.paused; btn(T.cont, function () { running = true; step(); }, true); exportBtn(); btn(T.menu, toMenu); return; }
+    if (kind === "paused") { $("hint").textContent = T.paused; btn(T.cont, function () { running = true; step(); }, true); btn(T.menu, toMenu); return; }
     /* the end: the three ways on in one row, so the chat above keeps its height; 回顾 folds the result and the faces away
        and gives the whole screen to the game's words and thoughts. Export moved to the menu. */
     if (kind === "end") {
@@ -956,7 +978,11 @@
   }
   /* the whole game as JSON, for a look at why things went as they did: the state, the log with every thought, and the
      trace of each AI turn (no key: the runtime never gives one to the app) */
+  /* the export holds the whole game: both words, the odd seats and every seat's conversation. In a game you play it waits
+     until you are out or the game is over, like the marks and the thoughts on the screen (showWhy) */
+  function canExport() { return typeof PAD.exportFile === "function" && S.mode !== "demo" && S.mode !== "replay" && showWhy(); }
   function exportGame() {
+    if (!canExport()) return;
     var out = { app: "odd-word", exported: new Date().toISOString(), game: S };
     PAD.exportFile({ name: "odd-word-" + S.game + ".json", type: "application/json", data: JSON.stringify(out, null, 1) })
       .then(function (r) { if (r === "saved") $("hint").textContent = T.exported; }, function () { $("hint").textContent = T.exportFail; });
@@ -1151,7 +1177,7 @@
     }
     item(T.resumeGame, closeSheet, true);
     item(T.rules, function () { var r = $("sheetRules"); r.textContent = T.rulesText; r.hidden = !r.hidden; });
-    if (typeof PAD.exportFile === "function" && S.mode !== "demo" && S.mode !== "replay") item(T.exportJson, function () { closeSheet(); exportGame(); });
+    if (canExport()) item(T.exportJson, function () { closeSheet(); exportGame(); });
     item(over || S.mode === "replay" ? T.homeOver : T.homeKept, function () { closeSheet(); toMenu(); });
     $("sheet").hidden = false; PAD.sfx("tap");
   }

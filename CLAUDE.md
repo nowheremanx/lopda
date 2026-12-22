@@ -72,7 +72,7 @@ runtime/        the PWA: index.html, bootguard.js (loaded first, ES3: if boot.js
                 vendor/ecdict/ (abridged ECDICT in StarDict format, MIT + WordNet licence),
                 vendor/qrcode-generator/ (the share page's QR encoder, MIT), vendor/fzstd/ (zstd decoding for .apkg, MIT), vendor/inkjs/ (the Ink story engine and compiler, unchanged, MIT; loaded only by the theater)
 sdk/            MIT. pad-shim.js (PAD bridge; reports an app's real error and stack where Safari masks it as "Script error.", decisions.md section 110), lo-game.js (game framework), LO-GAME.md, lo-3d.js (3D), LO-3D.md, lo-title.js (the shared title screen: the cover picture edge to edge, the menu as words over it; theme dark | light, base fog | short | band | plate | none, menu drum | list), LO-TITLE.md, PROMPT.md, UI.md (app layout rules),
-                lo-agents.js (the AI harness kit for PAD.ai apps: one agent's turn checked by the app's rules, one retry, the app's own move as fallback, prompt order, record and replay; a data-lo-agents block, sdk/lo-agents.versions.json), LO-AGENTS.md,
+                lo-agents.js (the AI harness kit for PAD.ai apps: one agent's turn checked by the app's rules, one retry, the app's own move as fallback, prompt order, record and replay; 0.2.0 adds memory, one agent's conversation for a whole game that folds its older rounds into a recap; a data-lo-agents block, sdk/lo-agents.versions.json), LO-AGENTS.md,
                 LO-STORY.md (the theater's story pack interface: pack layout, every tag, picture and sound specs, a minimal pack, converting from other engines; tests/lo-story-doc.test.mjs holds it to runtime/inktags.js and theater.js),
                 lo-course.js (the scene-course player on lo-learn: LoCourse.app with a language profile and per-course ext hooks; english-travel runs on it; decisions.md section 92), LO-COURSE.md,
                 dev.html (app harness), template/, template-game/, template-vn/ (visual novel),
@@ -262,7 +262,7 @@ node --test                                  # the test suite; must pass
   and `PAD.dict.addWord` / `removeWord(word)` -> "saved" | "denied" | "full" | null use the player's word book (headwords
   only, 2000 at most, shared with the dictionary and the reader; the runtime's dialog on the first add or remove, one grant
   per app, reading needs it too; Settings revokes it).
-- PAD API: `PAD.load/save/remove` (256 KB per app), `PAD.exit`, `PAD.TONES`, `PAD.spec`,
+- PAD API: `PAD.load/save/remove` (1 MB per app since runtime 1.22.1), `PAD.exit`, `PAD.TONES`, `PAD.spec`,
   `PAD.on("press"|"release", fn)`, `PAD.off`, `PAD.isDown`, `PAD.sfx(name)`,
   `PAD.lang` ("zh" | "en", undefined on runtimes before 0.4.0). Manifest may add `i18n.{zh,en}.{name,description}`.
 - Buttons: `up down left right a b start select`. Keyboard: arrows, X=A, Z=B, Enter=START, Shift=SELECT.
