@@ -307,3 +307,15 @@ test("HTTP 429 answers busy and carries the provider's Retry-After in ms, at mos
   const none = host(() => Promise.resolve({ ok: false, status: 429, text: () => Promise.resolve("{}") }));
   await assert.rejects(none.h.ask({ provider: "kimi", key: "k", messages: [{ role: "user", content: "x" }] }), (e) => e.code === "busy" && e.wait === undefined);
 });
+
+test("a turn that may think (room) gets room for the thinking in max_tokens; a quick one does not", async () => {
+  const bodies = [];
+  const ok = () => Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve('data: {"choices":[{"delta":{"content":"hi"}}]}\n\ndata: [DONE]\n') });
+  const h = host((u, o) => { bodies.push(JSON.parse(o.body)); return ok(); });
+  const m = [{ role: "user", content: "x" }];
+  await h.h.ask({ provider: "deepseek", key: "k", messages: m, max: 300, room: true });
+  await h.h.ask({ provider: "deepseek", key: "k", messages: m, max: 300 });
+  await h.h.ask({ provider: "kimi", key: "k", messages: m, max: 300, room: true });
+  await h.h.ask({ provider: "deepseek", key: "k", messages: m, max: 300, quick: true, room: true });
+  assert.deepEqual(bodies.map((b) => b.max_tokens), [4300, 300, 4300, 300]);
+});

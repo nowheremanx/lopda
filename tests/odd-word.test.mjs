@@ -512,3 +512,47 @@ test("part of your own word is sent back too: two of its characters in a row, in
   }
   assert.match(p.calls[0].messages[0].content, /any two of its characters in a row/);
 });
+
+test("deep thinking after the clues: every AI thinks once, slowly, in private; the setup can turn it off", async () => {
+  const ai = (req) => {
+    const q = lastMsg(req), may = /You may vote for seats ([\d, ]+)\./.exec(q);
+    if (may) return JSON.stringify({ vote: +may[1].split(",")[0], jab: "" });
+    if (/take a moment to think this round over/.test(q)) return JSON.stringify({ think: "秘密笔记" + req.who, near: "邻词", sus: { 1: 10 } });
+    return JSON.stringify({ say: "日常会用到的东西" + req.who });
+  };
+  const p = pad({ ai });
+  const app = bootDom(FILE, { pad: p, seed: 7 });
+  await run(app, () => false, 5);
+  click(app.els.watch); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => over(p));
+  const g = p.saves.game;
+  assert.equal(g.deep, true, "on by default");
+  const m1 = p.calls.filter((r) => /^s\d\.m1$/.test(r.who));
+  assert.equal(m1.length, 6, "every AI seat thinks once in round 1");
+  assert.ok(m1.every((r) => r.quick === undefined && r.max === 1500), "with the model's own thinking on");
+  const r1 = g.log.filter((e) => e.r === 1);
+  const lastDesc = r1.map((e) => e.k).lastIndexOf("desc"), firstNote = r1.findIndex((e) => e.k === "note"), firstTalk = r1.findIndex((e) => e.k === "talk");
+  assert.ok(lastDesc < firstNote && firstNote < firstTalk, "after the clues, before the discussion");
+  /* a note is private: no other seat's prompt ever holds it, its own conversation does */
+  for (const r of p.calls) {
+    const seat = r.who[1];
+    const notes = r.messages.map((x) => x.content).join("\n").match(/秘密笔记s(\d)/g) || [];
+    assert.ok(notes.every((n) => n === "秘密笔记s" + seat), r.who + " saw another seat's note");
+  }
+  const note = r1.find((e) => e.k === "note");
+  assert.match(note.w, /^秘密笔记s\d\.m1$/);
+  assert.equal(note.near, "邻词");
+  /* turned off in the setup: no thinking turn at all */
+  const p2 = pad({ ai });
+  const app2 = bootDom(FILE, { pad: p2, seed: 7 });
+  await run(app2, () => false, 5);
+  click(app2.els.watch); await run(app2, () => false, 3);
+  const sel = app2.els.setRows.children.find((r) => r.children[1] && r.children[1].children && r.children[1].children[0] &&
+    r.children[1].children[0].children && r.children[1].children[0].children.some((o) => o.value === "off"));
+  const s2 = sel.children[1].children[0];
+  s2.value = "off"; (s2.listeners.change || []).forEach((f) => f({}));
+  click(app2.els.go);
+  await run(app2, () => over(p2));
+  assert.equal(p2.saves.game.deep, false);
+  assert.ok(!p2.calls.some((r) => /\.m\d$/.test(r.who)));
+});

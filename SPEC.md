@@ -876,7 +876,9 @@ const call = PAD.ai.chat({
   game: "g7",         // optional: the game this call belongs to (a per-game budget and total), 1-24 of A-Z a-z 0-9 _ . -
   who: "seat3",       // optional: which of your characters asked, same rule; for your own bookkeeping
   line: "l2",         // optional: one of the player's lines, an id from PAD.ai.lines(); left out, the runtime's pick
-  quick: true,        // optional: a short turn (a game move): the runtime asks the provider to keep its thinking short
+  quick: true,        // optional: a short turn (a game move): the runtime asks the provider to keep its thinking short;
+                      //   left out, the model may think as it likes and the runtime gives the thinking its own room
+                      //   in max_tokens (so max counts the answer only)
   onText: (piece, all) => {},  // optional: the answer as it streams in
   onRetry: ({n, of, why}) => {} // optional: the runtime is sending the call again (try n of `of`, the last one failed
                                 //   with why); the streamed text starts over. Show "trying again" if you like.

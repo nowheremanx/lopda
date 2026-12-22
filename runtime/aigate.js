@@ -324,6 +324,7 @@ function gate(env){
     if(c.r.temperature!=null) q.temperature=c.r.temperature;
     if(c.r.line) q.line=c.r.line;
     if(c.r.quick) q.quick=true;
+    else q.room=true;  /* a turn that may think gets room for its thinking in max_tokens (ai.js) */
     var p=env.ask(q);
     c.call=p;
     if(c.stopped && p.stop) p.stop();
