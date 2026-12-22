@@ -516,9 +516,14 @@ test("a clue too short is sent back; your going out says so, opens the words and
     else if (/投票：/.test(h)) { const pick = app.els.seats.children.slice(-6).find((d) => d.classList.contains("pick")); if (pick) click(pick); }
     else if (/^投给 .+？/.test(h) && act.length) click(act[act.length - 1].children[1]);
     else if (/你出局了，说句遗言/.test(h) && act.length) {
-      /* by now the screen has shown both words: the other one is refused too, then the last words are skipped */
+      /* nothing is open yet while you say them: only your own word, no marks, no thoughts, no "you are out" line */
       const r = act[act.length - 1], g = p.saves.game, me = g.seats.findIndex((s) => s.human);
       const other = g.odd.includes(me) ? g.pair[0] : g.pair[1];
+      assert.match(app.els.tag.textContent, /你的词：/, "your own word only");
+      assert.ok(!app.els.tag.textContent.includes(other));
+      assert.ok(!app.els.seats.children.slice(-6).some((d) => d.children.some((c) => c.className === "mark")), "no odd mark");
+      assert.ok(!g.log.some((e) => e.k === "sys" && /你出局了。/.test(e.t)), "the reveal waits for the last words");
+      /* the other word is refused too (said by chance it would spoil it for the table), then the last words are skipped */
       r.children[0].value = "快投" + other + "那位"; click(r.children[1]);
       assert.match(app.els.hint.textContent, /两个都不能说/); lastTried = true;
       click(r.children[2]);
@@ -531,7 +536,10 @@ test("a clue too short is sent back; your going out says so, opens the words and
   const me = g.seats.findIndex((s) => s.human);
   assert.equal(g.seats[me].alive, false, "the table voted you out");
   assert.equal(g.seats[me].outAt, 1);
-  assert.ok(g.log.some((e) => e.k === "sys" && /你出局了。接下来看 AI 打完/.test(e.t)));
+  const outLine = g.log.findIndex((e) => e.k === "sys" && /你出局了。接下来看 AI 打完/.test(e.t));
+  assert.ok(outLine >= 0 || g.phase === "over");
+  if (outLine >= 0) assert.ok(g.log.slice(0, outLine).some((e) => e.k === "out" && e.s === me), "said after you go out and leave your words");
+  assert.match(app.els.tag.textContent, /平民的词：/, "now the words are open");
   assert.match(app.els.result.textContent, /你在第 1 轮出局/);
 });
 

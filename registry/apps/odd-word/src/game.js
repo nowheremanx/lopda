@@ -576,6 +576,7 @@
     function done(text, extra) {
       delete S.lastSeat;
       if (text) say("last", top, text, extra);
+      if (S.seats[top].human && !oddWins()) say("sys", -1, T.youOut);
       return next();
     }
     if (S.seats[top].human) { showAction("last"); lastDone = done; return; }
@@ -603,7 +604,9 @@
       f(skip ? "" : t, null);
     });
   }
-  function youOut() { var h = human(); return h >= 0 && !S.seats[h].alive; }
+  /* out and done: the words, the marks and the thoughts open only once your last words are said (or skipped), or they
+     would tell you what to say in them */
+  function youOut() { var h = human(); return h >= 0 && !S.seats[h].alive && !(S.phase === "last" && S.lastSeat === h); }
   function maybeTally() {
     var voters = votersNow();
     if (!voters.every(function (i) { return S.votes[i] != null; })) return;
@@ -630,7 +633,7 @@
     delete S.pk;
     if (tie) { say("tie", -1, T.tie); return next(); }
     S.seats[top].alive = false; S.seats[top].outAt = S.round;
-    if (S.seats[top].human && !(isOdd(top) && !oddAlive())) say("sys", -1, T.youOut);
+    if (S.seats[top].human && isOdd(top) && oddAlive()) say("sys", -1, T.youOut);
     if (isOdd(top)) {
       var left = oddAlive();
       say("odd", top, left ? fmt(T.outSpyLeft, { name: shown(top), k: left }) : fmt(T.outSpy, { name: shown(top) }));

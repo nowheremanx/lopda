@@ -823,16 +823,16 @@ function voteStep(){var voters=votersNow().filter(function(i){return!S.seats[i].
 function humanVote(j){var h=human();if(S.votes[h]!=null||j===h||!S.seats[j].alive)return;pick=j;PAD.sfx("tap");drawSeats();showAction("voteSay",j);}
 function castVote(text){var h=human(),t=clean(text);if(pick<0||S.votes[h]!=null)return;var bad=!t?null:t.length>MAX_JAB?fmt(T.tooLongN,{n:MAX_JAB}):LoAgents.checkLine(t,{max:MAX_JAB,banned:banOf(h)})?T.mustNot:null;if(bad){$("hint").textContent=bad;PAD.sfx("err");return;}
 var to=pick;judged("v",t,function(){if(S.votes[h]!=null)return;S.votes[h]={v:to,t:t};pick=-1;PAD.sfx("ok");store();drawSeats();showAction(votersNow().every(function(i){return S.votes[i]!=null;})?"":"voting");maybeTally();});}
-function lastStep(){var top=S.lastSeat;function done(text,extra){delete S.lastSeat;if(text)say("last",top,text,extra);return next();}
+function lastStep(){var top=S.lastSeat;function done(text,extra){delete S.lastSeat;if(text)say("last",top,text,extra);if(S.seats[top].human&&!oddWins())say("sys",-1,T.youOut);return next();}
 if(S.seats[top].human){showAction("last");lastDone=done;return;}
 showAction("think",top);live=askLast(top);live.then(function(r){live=null;if(!running)return;var x=spoken(r);spend(top,r);return done(x.t,r.via==="ai"?mind(x):botOf(r));},stopped);}
 var lastDone=null;function humanLast(text,skip){var t=clean(text);if(!lastDone)return;if(!skip){var bad=!t?T.empty:t.length>MAX_LAST?fmt(T.tooLongN,{n:MAX_LAST}):LoAgents.checkLine(t,{max:MAX_LAST,banned:banOf(human())})?T.mustNot:LoAgents.checkLine(t,{max:MAX_LAST,banned:banBoth()})?T.mustNotBoth:null;if(bad){$("hint").textContent=bad;PAD.sfx("err");return;}
 }
 judged("l",skip?"":t,function(){if(!lastDone)return;var f=lastDone;lastDone=null;PAD.sfx("tap");f(skip?"":t,null);});}
-function youOut(){var h=human();return h>=0&&!S.seats[h].alive;}
+function youOut(){var h=human();return h>=0&&!S.seats[h].alive&&!(S.phase==="last"&&S.lastSeat===h);}
 function maybeTally(){var voters=votersNow();if(!voters.every(function(i){return S.votes[i]!=null;}))return;var tally={},top=-1,n=0,tie=false,runoff=!!S.pk;voters.forEach(function(i){var v=S.votes[i];tally[v.v]=(tally[v.v]||0)+1;var ex={v:v.v,bot:v.bot?1:0};if(runoff)ex.pk=1;if(v.w)ex.w=v.w;if(v.sus)ex.sus=v.sus;if(v.bot&&v.why)ex.why=v.why;if(v.bot&&v.sent>1)ex.sent=v.sent;say("vote",i,v.t,ex);});Object.keys(tally).forEach(function(k){if(tally[k]>n){n=tally[k];top=+k;tie=false;}else if(tally[k]===n)tie=true;});S.votes={};if(tie&&!runoff){S.pk=Object.keys(tally).filter(function(k){return tally[k]===n;}).map(Number).sort(function(a,b){return a-b;});say("pk",-1,fmt(T.pk,{names:S.pk.map(shown).join(T.and)}),{c:S.pk.slice()});S.phase="pktalk";S.turn=0;return wait(paceMs()).then(step);}
 delete S.pk;if(tie){say("tie",-1,T.tie);return next();}
-S.seats[top].alive=false;S.seats[top].outAt=S.round;if(S.seats[top].human&&!(isOdd(top)&&!oddAlive()))say("sys",-1,T.youOut);if(isOdd(top)){var left=oddAlive();say("odd",top,left?fmt(T.outSpyLeft,{name:shown(top),k:left}):fmt(T.outSpy,{name:shown(top)}));if(!left){S.winner="civ";S.phase="over";return wait(paceMs()).then(step);}
+S.seats[top].alive=false;S.seats[top].outAt=S.round;if(S.seats[top].human&&isOdd(top)&&oddAlive())say("sys",-1,T.youOut);if(isOdd(top)){var left=oddAlive();say("odd",top,left?fmt(T.outSpyLeft,{name:shown(top),k:left}):fmt(T.outSpy,{name:shown(top)}));if(!left){S.winner="civ";S.phase="over";return wait(paceMs()).then(step);}
 return next();}
 say("out",top,fmt(T.outCiv,{name:shown(top)}));S.phase="last";S.lastSeat=top;return wait(paceMs()).then(step);}
 function next(){if(oddWins()){S.winner="spy";S.phase="over";}
