@@ -129,3 +129,64 @@ test("the current lo-agents.js is a released version", () => {
   assert.equal(versions[LIBA_VERSION], sha(LIBA), "bump VERSION and add the new hash to sdk/lo-agents.versions.json");
   assert.equal(versions[LIBA_VERSION + " min"], sha(LIBA_MIN), "add the stripped copy's hash too (node tools/bundle-app.mjs --hash)");
 });
+
+test("memory: one conversation per agent, only added to; the full question only in the newest message", () => {
+  const log = [];
+  const mem = A.memory({}, {
+    system: () => "RULES",
+    events: (from, to) => log.slice(from, to).filter((e) => e.who !== "me").map((e) => e.who + ": " + e.t)
+  });
+  log.push({ who: "ann", t: "hello" });
+  const t1 = mem.turn({ now: log.length, round: 1, question: "Your move.", answer: '{"move": "..."}', tag: "round 1, your move" });
+  assert.deepEqual(plain(t1.messages), [{ role: "system", content: "RULES" },
+    { role: "user", content: 'SINCE YOUR LAST TURN:\nann: hello\n\nNOW: Your move.\n\nANSWER WITH ONE JSON OBJECT, NOTHING ELSE:\n{"move": "..."}' }]);
+  t1.keep({ via: "ai", text: '{"move":"guard"}' });
+  log.push({ who: "me", t: "guard" }, { who: "bob", t: "strike" });
+  const t2 = mem.turn({ now: log.length, round: 1, question: "Again.", answer: "{}", tag: "round 1, again" });
+  assert.deepEqual(plain(t2.messages.slice(1, 3)), [{ role: "user", content: "SINCE YOUR LAST TURN:\nann: hello\n\nNOW: round 1, your move" },
+    { role: "assistant", content: '{"move":"guard"}' }]);
+  assert.match(t2.messages[3].content, /^SINCE YOUR LAST TURN:\nbob: strike\n\nNOW: Again\./);
+  /* a turn the fallback played is not added: its events come again next time */
+  t2.keep({ via: "fallback", value: "strike" });
+  const t3 = mem.turn({ now: log.length, round: 2, question: "Next.", answer: "{}" });
+  assert.equal(t3.messages.length, 4);
+  assert.match(t3.messages[3].content, /bob: strike/);
+});
+
+test("memory: a long history folds the rounds before the previous one into a recap after the system message", () => {
+  const log = [], state = {};
+  const mem = A.memory(state, {
+    system: () => "RULES", foldAt: 400,
+    events: (from, to) => log.slice(from, to).map((e) => e.t),
+    recap: (to) => "EARLIER: " + log.slice(0, to).map((e) => e.t).join(" | ")
+  });
+  for (let r = 1; r <= 5; r++) {
+    for (let k = 0; k < 3; k++) {
+      log.push({ t: "r" + r + "e" + k + " " + "x".repeat(40) });
+      const t = mem.turn({ now: log.length, round: r, question: "Q" + r, answer: "{}", tag: "r" + r });
+      t.keep({ via: "ai", text: "answer " + "y".repeat(60) });
+    }
+  }
+  const t = mem.turn({ now: log.length, round: 5, question: "Last", answer: "{}" });
+  const sys = t.messages[0].content;
+  assert.match(sys, /^RULES\n\nEARLIER: r1e0/, "the recap follows the system message");
+  assert.ok(state.recapTo > 0);
+  assert.ok(state.meta.every((m) => m.round >= 4), "the previous round and this one stay as they were");
+  assert.equal(state.meta.length * 2, state.msgs.length);
+  /* the recap covers exactly what the kept turns do not */
+  assert.match(state.msgs[0].content, new RegExp("^SINCE YOUR LAST TURN:\\n" + log[state.recapTo].t));
+  assert.ok(!sys.includes(log[state.recapTo].t), "nothing is told twice");
+  /* the same turn asked again (after a stop) sends the same messages: the fold is stable */
+  const again = mem.turn({ now: log.length, round: 5, question: "Last", answer: "{}" });
+  assert.deepEqual(plain(again.messages), plain(t.messages));
+});
+
+test("memory: a history saved before 0.2.0 (no meta) is read and folded, never more than maxMsgs messages", () => {
+  const state = { msgs: [], at: 6 };
+  for (let k = 0; k < 6; k++) state.msgs.push({ role: "user", content: "old q" + k }, { role: "assistant", content: "old a" + k });
+  const mem = A.memory(state, { system: () => "S", maxMsgs: 8, events: () => [], recap: (to) => "UP TO " + to });
+  const t = mem.turn({ now: 7, round: 3, question: "Q", answer: "{}" });
+  assert.ok(t.messages.length <= 8, "messages: " + t.messages.length);
+  assert.equal(t.messages[0].content, "S\n\nUP TO 6");
+  assert.equal(state.meta.length * 2, state.msgs.length);
+});

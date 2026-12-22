@@ -34,8 +34,8 @@ button:disabled{color:#4a5a32;background:#a3ad7e}
 </div>
 <main><div id="log"></div></main>
 <footer><button id="go" class="primary" type="button"></button><button id="stop" type="button" disabled></button></footer>
-<script data-lo-agents="0.1.0">
-/* lo-agents.js 0.1.0: the harness kit for Lo-PDA apps whose characters are played by AI. MIT License. See sdk/LO-AGENTS.md.
+<script data-lo-agents="0.2.0">
+/* lo-agents.js 0.2.0: the harness kit for Lo-PDA apps whose characters are played by AI. MIT License. See sdk/LO-AGENTS.md.
  *
  * The rule it is built around: the model proposes, the app's engine decides. Every turn an agent is asked one question
  * with the legal answers spelled out, its JSON is checked by the app's own validate(), a wrong answer is sent back once
@@ -44,6 +44,7 @@ button:disabled{color:#4a5a32;background:#a3ad7e}
  *
  *   LoAgents.ask(o)        one turn of one agent -> Promise of {value, via: "ai" | "fallback", why?, text, usage}
  *   LoAgents.prompt(p)     the messages for a turn, in the order that keeps the provider's prompt cache warm
+ *   LoAgents.memory(state, o)  one agent's conversation for a whole game: only ever added to, folded when it grows long
  *   LoAgents.quote(s, n)   outside text (a player's words, a name) made safe to put inside a prompt
  *   LoAgents.checkLine(s, rules)  a spoken line checked: length, banned words, one line, no emoji
  *   LoAgents.status()      Promise of the PAD.ai state ("none" when the runtime has no PAD.ai)
@@ -54,7 +55,7 @@ button:disabled{color:#4a5a32;background:#a3ad7e}
  * A "chat" is a function with PAD.ai.chat's shape: chat({messages, max, json, game, who, onText}) -> a Promise of
  * {text, json?, usage} with .stop(), rejecting with err.code. ask() uses PAD.ai.chat unless o.chat is given.
  */
-var LoAgents=(function(){"use strict";var VERSION="0.1.0";var GIVE_UP=["off","nokey","denied","over","big","bad","key","credit","http","server","offline","timeout","empty","busy","rate"];function padChat(){return typeof PAD!=="undefined"&&PAD&&PAD.ai?PAD.ai.chat:null;}
+var LoAgents=(function(){"use strict";var VERSION="0.2.0";var GIVE_UP=["off","nokey","denied","over","big","bad","key","credit","http","server","offline","timeout","empty","busy","rate"];function padChat(){return typeof PAD!=="undefined"&&PAD&&PAD.ai?PAD.ai.chat:null;}
 function err(code){var e=new Error(code);e.code=code;return e;}
 function ask(o){var chat=o.chat||padChat(),msgs=o.messages.slice(),tries=0,retries=o.retries==null?1:o.retries;var timeout=o.timeout||0,current=null,timer=null;var spent={"in":0,out:0};function add(u){if(u){spent["in"]+=u["in"]||0;spent.out+=u.out||0;}}
 function fall(why,text){var v;try{v=o.fallback(why);}catch(e){return Promise.reject(e);}
@@ -73,6 +74,12 @@ function checkLine(s,rules){rules=rules||{};if(typeof s!=="string")return"the li
 var low=t.toLowerCase(),banned=rules.banned||[];for(var j=0;j<banned.length;j++){if(banned[j]&&low.indexOf(String(banned[j]).toLowerCase())>=0)return"the line must not contain \""+banned[j]+"\"";}
 return null;}
 function status(){if(typeof PAD==="undefined"||!PAD||!PAD.ai)return Promise.resolve({state:"none",left:{day:0,month:0}});return PAD.ai.status().then(null,function(e){return{state:(e&&e.code)||"denied",left:{day:0,month:0}};});}
+function memory(state,o){var foldAt=o.foldAt||14000,maxMsgs=o.maxMsgs||56,keepChars=o.keepChars||600;if(!Array.isArray(state.msgs))state.msgs=[];if(typeof state.at!=="number")state.at=0;if(typeof state.recapTo!=="number")state.recapTo=0;if(!Array.isArray(state.meta)||state.meta.length*2!==state.msgs.length){state.meta=[];for(var k=0;k<state.msgs.length;k+=2)state.meta.push({round:-1,from:state.recapTo});}
+function size(){var n=0;for(var k=0;k<state.msgs.length;k++)n+=state.msgs[k].content.length;return n;}
+function fold(round){var keep=0;while(keep<state.meta.length&&state.meta[keep].round<round-1)keep++;while((state.meta.length-keep)*2+2>maxMsgs)keep++;if(!keep)return;state.recapTo=keep<state.meta.length?state.meta[keep].from:state.at;state.msgs.splice(0,keep*2);state.meta.splice(0,keep);}
+function system(){var s=o.system(),r=state.recapTo&&o.recap?o.recap(state.recapTo):"";return r?s+"\n\n"+r:s;}
+function turn(t){var from=state.at,now=t.now,ev=o.events?o.events(from,now)||[]:[];var head=ev.length?"SINCE YOUR LAST TURN:\n"+ev.join("\n")+"\n\n":"";var user=head+"NOW: "+t.question+(t.answer?"\n\nANSWER WITH ONE JSON OBJECT, NOTHING ELSE:\n"+t.answer:"");var kept=head+"NOW: "+(t.tag||t.question);if(size()>foldAt||state.msgs.length+2>maxMsgs)fold(t.round||0);var msgs=[{role:"system",content:system()}].concat(state.msgs.map(function(m){return{role:m.role,content:m.content};}),[{role:"user",content:user}]);return{messages:msgs,keep:function(r){if(!r||r.via!=="ai")return;state.msgs.push({role:"user",content:kept},{role:"assistant",content:String(r.text||"").trim().slice(0,keepChars)});state.meta.push({round:t.round||0,from:from});state.at=now;}};}
+return{turn:turn,state:state,size:size};}
 function recorder(chat){var tape=[];var rec=function(req){var p=chat(req);var out=p.then(function(r){tape.push({text:r.text,json:r.json||null});return r;},function(e){if(e&&e.code==="badjson")tape.push({text:e.text||"",json:null});throw e;});out.stop=p.stop;return out;};rec.tape=tape;return rec;}
 function replay(tape){var i=0;return fake(function(){var t=tape[i++];if(!t)throw err("empty");return t.json?JSON.stringify(t.json):t.text;});}
 function fake(fn){return function(req){var stop=null;var p=new Promise(function(resolve,reject){stop=function(){reject(err("stopped"));};Promise.resolve().then(function(){return fn(req);}).then(function(text){text=String(text);if(req.onText)req.onText(text,text);var r={text:text,usage:{"in":0,out:0,cached:0,est:true}};if(req.json){var j=firstJson(text);if(!j){var e=err("badjson");e.text=text;reject(e);return;}
@@ -84,7 +91,7 @@ break;}
 }
 start=text.indexOf("{",start+1);}
 return null;}
-return{VERSION:VERSION,GIVE_UP:GIVE_UP,ask:ask,prompt:prompt,quote:quote,checkLine:checkLine,status:status,recorder:recorder,replay:replay,fake:fake,firstJson:firstJson};})();if(typeof window!=="undefined")window.LoAgents=LoAgents;
+return{VERSION:VERSION,GIVE_UP:GIVE_UP,ask:ask,prompt:prompt,memory:memory,quote:quote,checkLine:checkLine,status:status,recorder:recorder,replay:replay,fake:fake,firstJson:firstJson};})();if(typeof window!=="undefined")window.LoAgents=LoAgents;
 </script>
 <script>
 /*

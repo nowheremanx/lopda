@@ -284,7 +284,7 @@ second per app, named and custom together.
   same id again carries on from the old save; Settings → App saves is where the player clears it.
   This is a promise to the player: your save format must keep reading what earlier versions wrote
   (section 8).
-- Budget: 256 KB of JSON per app. Writes past the budget are dropped.
+- Budget: 1 MB of JSON per app (runtime 1.22.2+; 256 KB before). Writes past the budget are dropped.
 - Saves are batched by the runtime; do not save on every frame.
 - `PAD.load` can reject. The code is `"corrupt"` (the bytes are not a save), `"readfail"` (storage
   could not be read) or `"newer"` (a document format this runtime does not know). Catch it, tell the
@@ -576,7 +576,7 @@ if (PAD.camera) {                        // undefined before runtime 0.28.0
   (the phone's physical lenses, focal length shown), up / down exposure, left / right contrast, B cancel, and on-screen
   shutter and cancel buttons. The chin pad shows while it is open; no key reaches the app. The front camera is mirrored.
 - **What the app receives.** `{w, h, px}`: exactly what the viewfinder showed when the shutter went, at 128 x 112 or 256 x 224
-  (8:7, the camera's two film formats). No date stamp. Draw it with the four tones, store it with `PAD.save` (256 KB per app:
+  (8:7, the camera's two film formats). No date stamp. Draw it with the four tones, store it with `PAD.save` (1 MB per app:
   pack it, four pixels to a byte, a small one is 3.5 KB), or turn it into whatever the app makes of it.
 - **`null`** when the player cancels (B), refuses the dialog, leaves (HOME, another program, the app closing), the page is
   hidden, the phone has no camera or refuses it (the handheld says 相机用不了), a snap of this app is already open, or the
@@ -915,7 +915,7 @@ PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; it
   text together; no pictures, no tools, nothing else crosses. At most 3 calls of one app run at once (4 for all apps
   together); the rest wait in turn. Every call of the app stops (`stopped`) when it closes or the page is hidden.
 - **Budgets.** The player sees every app's tokens on Settings → AI 线路 → 用量与预算 and sets its caps there. The
-  defaults: 500,000 tokens a game, 1,000,000 a day and 10,000,000 a month per app, 20,000,000 a month for all store apps
+  defaults (runtime 1.22.2+): 2,000,000 tokens a game, 3,000,000 a day and 10,000,000 a month per app, 20,000,000 a month for all store apps
   together; input and output count alike. A call that could pass a cap is refused before it goes out (`over`).
   `status().left` says what is left; show it, and end a game cleanly when it runs low.
 - **Permission.** The install dialog shows the AI icon and grants it. An app that has the permission but no grant

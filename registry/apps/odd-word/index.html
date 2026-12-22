@@ -121,8 +121,8 @@ label.pick span{position:absolute;right:10px;top:12px;pointer-events:none}
     <div id="act"></div>
   </div>
 </section>
-<script data-lo-agents="0.1.0">
-/* lo-agents.js 0.1.0: the harness kit for Lo-PDA apps whose characters are played by AI. MIT License. See sdk/LO-AGENTS.md.
+<script data-lo-agents="0.2.0">
+/* lo-agents.js 0.2.0: the harness kit for Lo-PDA apps whose characters are played by AI. MIT License. See sdk/LO-AGENTS.md.
  *
  * The rule it is built around: the model proposes, the app's engine decides. Every turn an agent is asked one question
  * with the legal answers spelled out, its JSON is checked by the app's own validate(), a wrong answer is sent back once
@@ -131,6 +131,7 @@ label.pick span{position:absolute;right:10px;top:12px;pointer-events:none}
  *
  *   LoAgents.ask(o)        one turn of one agent -> Promise of {value, via: "ai" | "fallback", why?, text, usage}
  *   LoAgents.prompt(p)     the messages for a turn, in the order that keeps the provider's prompt cache warm
+ *   LoAgents.memory(state, o)  one agent's conversation for a whole game: only ever added to, folded when it grows long
  *   LoAgents.quote(s, n)   outside text (a player's words, a name) made safe to put inside a prompt
  *   LoAgents.checkLine(s, rules)  a spoken line checked: length, banned words, one line, no emoji
  *   LoAgents.status()      Promise of the PAD.ai state ("none" when the runtime has no PAD.ai)
@@ -141,7 +142,7 @@ label.pick span{position:absolute;right:10px;top:12px;pointer-events:none}
  * A "chat" is a function with PAD.ai.chat's shape: chat({messages, max, json, game, who, onText}) -> a Promise of
  * {text, json?, usage} with .stop(), rejecting with err.code. ask() uses PAD.ai.chat unless o.chat is given.
  */
-var LoAgents=(function(){"use strict";var VERSION="0.1.0";var GIVE_UP=["off","nokey","denied","over","big","bad","key","credit","http","server","offline","timeout","empty","busy","rate"];function padChat(){return typeof PAD!=="undefined"&&PAD&&PAD.ai?PAD.ai.chat:null;}
+var LoAgents=(function(){"use strict";var VERSION="0.2.0";var GIVE_UP=["off","nokey","denied","over","big","bad","key","credit","http","server","offline","timeout","empty","busy","rate"];function padChat(){return typeof PAD!=="undefined"&&PAD&&PAD.ai?PAD.ai.chat:null;}
 function err(code){var e=new Error(code);e.code=code;return e;}
 function ask(o){var chat=o.chat||padChat(),msgs=o.messages.slice(),tries=0,retries=o.retries==null?1:o.retries;var timeout=o.timeout||0,current=null,timer=null;var spent={"in":0,out:0};function add(u){if(u){spent["in"]+=u["in"]||0;spent.out+=u.out||0;}}
 function fall(why,text){var v;try{v=o.fallback(why);}catch(e){return Promise.reject(e);}
@@ -160,6 +161,12 @@ function checkLine(s,rules){rules=rules||{};if(typeof s!=="string")return"the li
 var low=t.toLowerCase(),banned=rules.banned||[];for(var j=0;j<banned.length;j++){if(banned[j]&&low.indexOf(String(banned[j]).toLowerCase())>=0)return"the line must not contain \""+banned[j]+"\"";}
 return null;}
 function status(){if(typeof PAD==="undefined"||!PAD||!PAD.ai)return Promise.resolve({state:"none",left:{day:0,month:0}});return PAD.ai.status().then(null,function(e){return{state:(e&&e.code)||"denied",left:{day:0,month:0}};});}
+function memory(state,o){var foldAt=o.foldAt||14000,maxMsgs=o.maxMsgs||56,keepChars=o.keepChars||600;if(!Array.isArray(state.msgs))state.msgs=[];if(typeof state.at!=="number")state.at=0;if(typeof state.recapTo!=="number")state.recapTo=0;if(!Array.isArray(state.meta)||state.meta.length*2!==state.msgs.length){state.meta=[];for(var k=0;k<state.msgs.length;k+=2)state.meta.push({round:-1,from:state.recapTo});}
+function size(){var n=0;for(var k=0;k<state.msgs.length;k++)n+=state.msgs[k].content.length;return n;}
+function fold(round){var keep=0;while(keep<state.meta.length&&state.meta[keep].round<round-1)keep++;while((state.meta.length-keep)*2+2>maxMsgs)keep++;if(!keep)return;state.recapTo=keep<state.meta.length?state.meta[keep].from:state.at;state.msgs.splice(0,keep*2);state.meta.splice(0,keep);}
+function system(){var s=o.system(),r=state.recapTo&&o.recap?o.recap(state.recapTo):"";return r?s+"\n\n"+r:s;}
+function turn(t){var from=state.at,now=t.now,ev=o.events?o.events(from,now)||[]:[];var head=ev.length?"SINCE YOUR LAST TURN:\n"+ev.join("\n")+"\n\n":"";var user=head+"NOW: "+t.question+(t.answer?"\n\nANSWER WITH ONE JSON OBJECT, NOTHING ELSE:\n"+t.answer:"");var kept=head+"NOW: "+(t.tag||t.question);if(size()>foldAt||state.msgs.length+2>maxMsgs)fold(t.round||0);var msgs=[{role:"system",content:system()}].concat(state.msgs.map(function(m){return{role:m.role,content:m.content};}),[{role:"user",content:user}]);return{messages:msgs,keep:function(r){if(!r||r.via!=="ai")return;state.msgs.push({role:"user",content:kept},{role:"assistant",content:String(r.text||"").trim().slice(0,keepChars)});state.meta.push({round:t.round||0,from:from});state.at=now;}};}
+return{turn:turn,state:state,size:size};}
 function recorder(chat){var tape=[];var rec=function(req){var p=chat(req);var out=p.then(function(r){tape.push({text:r.text,json:r.json||null});return r;},function(e){if(e&&e.code==="badjson")tape.push({text:e.text||"",json:null});throw e;});out.stop=p.stop;return out;};rec.tape=tape;return rec;}
 function replay(tape){var i=0;return fake(function(){var t=tape[i++];if(!t)throw err("empty");return t.json?JSON.stringify(t.json):t.text;});}
 function fake(fn){return function(req){var stop=null;var p=new Promise(function(resolve,reject){stop=function(){reject(err("stopped"));};Promise.resolve().then(function(){return fn(req);}).then(function(text){text=String(text);if(req.onText)req.onText(text,text);var r={text:text,usage:{"in":0,out:0,cached:0,est:true}};if(req.json){var j=firstJson(text);if(!j){var e=err("badjson");e.text=text;reject(e);return;}
@@ -171,7 +178,7 @@ break;}
 }
 start=text.indexOf("{",start+1);}
 return null;}
-return{VERSION:VERSION,GIVE_UP:GIVE_UP,ask:ask,prompt:prompt,quote:quote,checkLine:checkLine,status:status,recorder:recorder,replay:replay,fake:fake,firstJson:firstJson};})();if(typeof window!=="undefined")window.LoAgents=LoAgents;
+return{VERSION:VERSION,GIVE_UP:GIVE_UP,ask:ask,prompt:prompt,memory:memory,quote:quote,checkLine:checkLine,status:status,recorder:recorder,replay:replay,fake:fake,firstJson:firstJson};})();if(typeof window!=="undefined")window.LoAgents=LoAgents;
 </script>
 <script data-lo-title="0.3.1">
 /* lo-title.js 0.3.1: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
@@ -655,7 +662,9 @@ return{w:156,h:156,px:px};})();
  * A seat never learns another's word, and nobody (the AI included) is told whether they hold the odd word.
  *
  * The state is saved after every step (PAD.save "game"), so a call stopped by HOME or a locked phone is asked again
- * from where it stopped. Each round is clues, a discussion, then a vote. Cost per game: about 60 calls of 1-2 thousand tokens (SPEC.md 6.12, decisions.md section 118).
+ * from where it stopped. Each round is clues, a discussion, then a vote. Cost: about 25 calls a round with six AI; a played
+ * four-round game took about 340 thousand tokens before 0.15.1 kept only short tags of the questions in the history, a long
+ * one with ties can pass a million (SPEC.md 6.12, decisions.md sections 118 and 119).
  */
 (function(){"use strict";var LANG=PAD.lang==="en"?"en":"zh",T=OW_TEXT[LANG],MAX_JAB=20,MAX_LAST=24,MAX_WHY=60;var CLUE=LANG==="en"?{min:3,max:15,chars:100}:{min:5,max:25,chars:25};var MAX_CLUE=CLUE.chars,MAX_TALK=LANG==="en"?90:30,MAX_NOTE=LANG==="en"?400:200,MAX_POST=LANG==="en"?160:60;var N_SEATS=6,MAX_ROUNDS=8;var S=null,running=false,live=null,aiState="none",saved=null;var lines=[],setup=null,setMode="watch",bench=OW_BENCH.empty(),pick=-1;var $=function(id){return document.getElementById(id);};var fmt=function(s,v){return String(s).replace(/\{(\w+)\}/g,function(m,k){return v[k]!=null?v[k]:"";});};var rnd=function(n){return Math.floor(Math.random()*n);};function seq(n){var a=[];for(var i=0;i<n;i++)a.push(i);return a;}
 function shuffle(a){for(var i=a.length-1;i>0;i--){var j=rnd(i+1),t=a[i];a[i]=a[j];a[j]=t;}return a;}
@@ -737,10 +746,15 @@ function situation(){var inn=alive().map(function(j){return j+1;}).join(", ");va
 (out.length?" Out: "+out.join(", ")+".":"")+
 (S.odd.length===2?" Undercovers still in: "+oddAlive()+".":"");}
 function eventLine(e,i){var mine=e.s===i,who=e.s<0?"":mine?"You (seat "+(i+1)+")":"Seat "+(e.s+1)+" ("+S.seats[e.s].name+")";if(mine&&(e.k==="desc"||e.k==="vote"||e.k==="last"||e.k==="talk"||e.k==="def")&&!e.bot)return null;var forYou=mine&&e.bot?" (you ran out of time; the game played this for you)":"";if(e.k==="note")return null;if(e.k==="sys")return"-- "+e.t+" --";if(e.k==="desc")return who+" clue: "+LoAgents.quote(e.t,110)+forYou;if(e.k==="talk")return who+" said in the discussion: "+LoAgents.quote(e.t,100)+forYou;if(e.k==="def")return who+" (tied) said: "+LoAgents.quote(e.t,100)+forYou;if(e.k==="vote")return who+(e.pk?" (runoff)":"")+" voted seat "+(e.v+1)+(e.t?": "+LoAgents.quote(e.t,40):"")+forYou;if(e.k==="pk")return"A tie between seats "+e.c.map(function(j){return j+1;}).join(" and ")+": each of them says one more line, then everyone votes again between them.";if(e.k==="out")return who+" was voted out and had the common word.";if(e.k==="odd")return who+" was voted out and had the undercover word.";if(e.k==="tie")return"A tie again: nobody is out this round.";if(e.k==="last")return who+" last words: "+LoAgents.quote(e.t,40)+forYou;return null;}
-var MAX_MSGS=56;function convo(i){if(!S.conv)S.conv={};if(!S.conv[i])S.conv[i]={msgs:[],at:0};return S.conv[i];}
-function turn(i,question,answer){var c=convo(i),from=c.at,now=S.log.length,ev=[];for(var k=from;k<now;k++){var t=eventLine(S.log[k],i);if(t)ev.push(t);}
-var user=(ev.length?"SINCE YOUR LAST TURN:\n"+ev.join("\n")+"\n\n":"")+"NOW: "+situation()+" "+question+
-"\n\nANSWER WITH ONE JSON OBJECT, NOTHING ELSE:\n"+answer;while(c.msgs.length+2>MAX_MSGS)c.msgs.splice(0,2);return{messages:[{role:"system",content:system(i)}].concat(c.msgs,[{role:"user",content:user}]),keep:function(r){if(r.via!=="ai")return;c.msgs.push({role:"user",content:user},{role:"assistant",content:String(r.text||"").trim().slice(0,600)});c.at=now;}};}
+function convo(i){if(!S.conv)S.conv={};if(!S.conv[i])S.conv[i]={};return LoAgents.memory(S.conv[i],{system:function(){return system(i);},events:function(from,to){var ev=[];for(var k=from;k<to;k++){var t=eventLine(S.log[k],i);if(t)ev.push(t);}
+return ev;},recap:function(to){return recap(i,to);}
+});}
+function recap(i,to){var out=[];for(var k=0;k<to&&k<S.log.length;k++){var e=S.log[k],t=null,w=e.w?" (you thought: "+LoAgents.quote(e.w,MAX_NOTE)+")":"";if(e.s===i&&!e.bot&&(e.k==="desc"||e.k==="talk"||e.k==="def"||e.k==="vote"||e.k==="last")){t=(e.k==="desc"?"You clue: "+LoAgents.quote(e.t,110)
+:e.k==="vote"?"You voted seat "+(e.v+1)+(e.t?": "+LoAgents.quote(e.t,40):"")
+:e.k==="last"?"Your last words: "+LoAgents.quote(e.t,40)
+:"You said: "+LoAgents.quote(e.t,100))+w;}else if(e.k==="note")t=e.s===i&&e.w?"Your private read: "+LoAgents.quote(e.w,MAX_NOTE):null;else t=eventLine(e,i);if(t)out.push(t);}
+return out.length?"EARLIER ROUNDS, IN SHORT (your own answers from then are summed up here):\n"+out.join("\n"):"";}
+function turn(i,question,answer,tag){return convo(i).turn({now:S.log.length,round:S.round,question:situation()+" "+question,answer:answer,tag:"Round "+S.round+", "+tag+"."});}
 function botOf(r){var b={bot:1,why:r.why||""};if(r.sent>1)b.sent=r.sent;return b;}
 function spoken(r){var v=r.value;return typeof v==="string"?{t:v,w:""}:{t:v.say,w:v.why||"",sus:v.sus||null,near:v.near||""};}
 function mind(x){var m=null;if(x.w)(m=m||{}).w=x.w;if(x.sus)(m=m||{}).sus=x.sus;if(x.near)(m=m||{}).near=x.near;return m;}
@@ -780,31 +794,31 @@ function trace(o,r,ms,sent){if(!S.trace)S.trace=[];if(S.trace.length>=TRACE_MAX)
 function askClue(i){var tn=turn(i,"Your clue for round "+S.round+": one sentence, "+(LANG==="en"?"3 to 15 words":"5 to 25 characters")+
 ", something nobody has said yet. First write in \"near\" your best guess of the word next to yours (the one the "+
 "other side holds), then give a clue that is true of BOTH your word and that guess. If it is only true of yours, it "+
-"gives you away: pick another.",'{"think": "...", "near": "...", '+susAnswer(i)+', "say": "..."}');return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+".d"+S.round,max:300,onText:function(piece,all){var m=/"say"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all);if(m)liveLine(i,m[1]);},onRetry:function(t){retrying(i,t);},validate:function(j){var t=clean(j&&j.say);var len=clueLen(t);var bad=LoAgents.checkLine(t,{max:MAX_CLUE,banned:banOf(i)})||(len==="short"?"the clue is too short: "+(LANG==="en"?"at least 3 words":"at least 5 characters"):null)||(len==="long"?"the clue is too long: "+(LANG==="en"?"at most 15 words":"at most 25 characters"):null)||(said(t)?"that clue was already said; give a new one":null)||(namesIn(t,i).length?"the clue part is only for describing your word: no names and no judging other players "+
+"gives you away: pick another.",'{"think": "...", "near": "...", '+susAnswer(i)+', "say": "..."}',"your clue");return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+".d"+S.round,max:300,onText:function(piece,all){var m=/"say"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all);if(m)liveLine(i,m[1]);},onRetry:function(t){retrying(i,t);},validate:function(j){var t=clean(j&&j.say);var len=clueLen(t);var bad=LoAgents.checkLine(t,{max:MAX_CLUE,banned:banOf(i)})||(len==="short"?"the clue is too short: "+(LANG==="en"?"at least 3 words":"at least 5 characters"):null)||(len==="long"?"the clue is too long: "+(LANG==="en"?"at most 15 words":"at most 25 characters"):null)||(said(t)?"that clue was already said; give a new one":null)||(namesIn(t,i).length?"the clue part is only for describing your word: no names and no judging other players "+
 "here, keep that for the discussion":null);return bad?{error:bad+"."}:{value:{say:t,why:thought(j),sus:suspicion(j,i),near:nearOf(j)}};},fallback:function(){return T.botClues[rnd(T.botClues.length)];}
 },tn);}
 function askVote(i){var can=S.pk?S.pk.filter(function(j){return j!==i;}):others(i);var tn=turn(i,(S.pk?"A runoff: seats "+S.pk.map(function(j){return j+1;}).join(" and ")+" tied. ":"")+
 "Vote for the seat you think holds the undercover word. You may vote for seats "+can.map(function(j){return j+1;}).join(", ")+
-". Add one short jab at that player, at most "+MAX_JAB+" characters.",'{"think": "...", '+susAnswer(i)+', "vote": <seat number>, "jab": "..."}');return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+".v"+S.round,max:250,onRetry:function(t){retrying(i,t);},validate:function(j){var v=j&&+j.vote-1;if(can.indexOf(v)<0)return{error:"vote must be one of seats "+can.map(function(k){return k+1;}).join(", ")+"."};var t=clean(j.jab),bad=t?LoAgents.checkLine(t,{max:MAX_JAB,banned:banOf(i)}):null;return bad?{error:bad+"."}:{value:{vote:v,jab:t,why:thought(j),sus:suspicion(j,i)}};},fallback:function(){return{vote:botVote(i,can),jab:""};}
+". Add one short jab at that player, at most "+MAX_JAB+" characters.",'{"think": "...", '+susAnswer(i)+', "vote": <seat number>, "jab": "..."}',S.pk?"your runoff vote":"your vote");return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+".v"+S.round,max:250,onRetry:function(t){retrying(i,t);},validate:function(j){var v=j&&+j.vote-1;if(can.indexOf(v)<0)return{error:"vote must be one of seats "+can.map(function(k){return k+1;}).join(", ")+"."};var t=clean(j.jab),bad=t?LoAgents.checkLine(t,{max:MAX_JAB,banned:banOf(i)}):null;return bad?{error:bad+"."}:{value:{vote:v,jab:t,why:thought(j),sus:suspicion(j,i)}};},fallback:function(){return{vote:botVote(i,can),jab:""};}
 },tn);}
 function askTalk(i){var def=S.phase==="pktalk";var tn=turn(i,def
 ?"You are tied with "+S.pk.filter(function(j){return j!==i;}).map(function(j){return S.seats[j].name;}).join(" and ")+
 ". Say one line to the table for yourself, at most "+MAX_TALK+" characters."
-:"The discussion: say your one view on this round's clues, at most "+MAX_TALK+" characters. Call people by name.",'{"think": "...", '+susAnswer(i)+', "say": "..."}');return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+(def?".p":".t")+S.round,max:300,onText:function(piece,all){var m=/"say"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all);if(m)liveLine(i,m[1]);},onRetry:function(t){retrying(i,t);},validate:function(j){var t=clean(j&&j.say),bad=LoAgents.checkLine(t,{max:MAX_TALK,banned:banOf(i)});return bad?{error:bad+"."}:{value:{say:t,why:thought(j),sus:suspicion(j,i)}};},fallback:function(){return def?T.botDef:T.botTalk[rnd(T.botTalk.length)];}
+:"The discussion: say your one view on this round's clues, at most "+MAX_TALK+" characters. Call people by name.",'{"think": "...", '+susAnswer(i)+', "say": "..."}',def?"your line as one of the tied":"your view in the discussion");return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+(def?".p":".t")+S.round,max:300,onText:function(piece,all){var m=/"say"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all);if(m)liveLine(i,m[1]);},onRetry:function(t){retrying(i,t);},validate:function(j){var t=clean(j&&j.say),bad=LoAgents.checkLine(t,{max:MAX_TALK,banned:banOf(i)});return bad?{error:bad+"."}:{value:{say:t,why:thought(j),sus:suspicion(j,i)}};},fallback:function(){return def?T.botDef:T.botTalk[rnd(T.botTalk.length)];}
 },tn);}
 function askReflect(i){var tn=turn(i,"Before the discussion, take a moment to think this round over. Nobody hears this. Go through every "+
 "clue so far: which side are you on, who looks like an undercover, what is the word next to yours? Write your read in \"think\" "+
-"(at most "+MAX_NOTE+" characters).",'{"think": "...", "near": "...", '+susAnswer(i)+'}');return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+".m"+S.round,max:1500,quick:false,onRetry:function(t){retrying(i,t);},validate:function(j){var t=String((j&&j.think)||"").replace(/[\r\n]+/g," ").trim();if(!t)return{error:"write your read in think."};return{value:{why:t.slice(0,MAX_NOTE),sus:suspicion(j,i),near:nearOf(j)}};},fallback:function(){return null;}
+"(at most "+MAX_NOTE+" characters).",'{"think": "...", "near": "...", '+susAnswer(i)+'}',"your private read of the round");return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+".m"+S.round,max:1500,quick:false,onRetry:function(t){retrying(i,t);},validate:function(j){var t=String((j&&j.think)||"").replace(/[\r\n]+/g," ").trim();if(!t)return{error:"write your read in think."};return{value:{why:t.slice(0,MAX_NOTE),sus:suspicion(j,i),near:nearOf(j)}};},fallback:function(){return null;}
 },tn);}
 function askPost(i){var odd=isOdd(i),won=(S.winner==="spy")===odd,seat=S.seats[i];var tn=turn(i,"The game is over. The common word was \""+S.pair[0]+"\" and the undercover word was \""+S.pair[1]+
 "\". The "+(S.odd.length===1?"undercover was seat ":"undercovers were seats ")+S.odd.map(function(j){return j+1;}).join(" and ")+
 ". You "+(odd?"were the undercover":"had the common word")+" and your side "+(won?"won":"lost")+
 (seat.alive?"":"; you were voted out in round "+(seat.outAt||S.round))+". Think the whole game over: what you "+
 "read right, what fooled you, which clue or vote decided it. Then say one line to the table about your game, at most "+
-MAX_POST+" characters. Both words may be said now.",'{"think": "...", "say": "..."}');return agentAsk(i,{chat:chatFor(),game:S.game,line:seat.line,who:"s"+(i+1)+".end",max:1500,quick:false,validate:function(j){var t=clean(j&&j.say),bad=LoAgents.checkLine(t,{max:MAX_POST});return bad?{error:bad+"."}:{value:{say:t,why:String((j&&j.think)||"").replace(/[\r\n]+/g," ").trim().slice(0,MAX_NOTE)}};},fallback:function(){return null;}
+MAX_POST+" characters. Both words may be said now.",'{"think": "...", "say": "..."}',"the game is over, your thoughts on it");return agentAsk(i,{chat:chatFor(),game:S.game,line:seat.line,who:"s"+(i+1)+".end",max:1500,quick:false,validate:function(j){var t=clean(j&&j.say),bad=LoAgents.checkLine(t,{max:MAX_POST});return bad?{error:bad+"."}:{value:{say:t,why:String((j&&j.think)||"").replace(/[\r\n]+/g," ").trim().slice(0,MAX_NOTE)}};},fallback:function(){return null;}
 },tn);}
 function askLast(i){var tn=turn(i,"You were just voted out, and you had the common word. Say one last line to the table, at most "+
-MAX_LAST+" characters, without saying your word.",'{"think": "...", "say": "..."}');return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+".l"+S.round,max:200,onRetry:function(t){retrying(i,t);},validate:function(j){var t=clean(j&&j.say),bad=LoAgents.checkLine(t,{max:MAX_LAST,banned:banOf(i)});return bad?{error:bad+"."}:{value:{say:t,why:thought(j)}};},fallback:function(){return T.botLast;}
+MAX_LAST+" characters, without saying your word.",'{"think": "...", "say": "..."}',"you were voted out, your last words");return agentAsk(i,{chat:chatFor(),game:S.game,line:S.seats[i].line,who:"s"+(i+1)+".l"+S.round,max:200,onRetry:function(t){retrying(i,t);},validate:function(j){var t=clean(j&&j.say),bad=LoAgents.checkLine(t,{max:MAX_LAST,banned:banOf(i)});return bad?{error:bad+"."}:{value:{say:t,why:thought(j)}};},fallback:function(){return T.botLast;}
 },tn);}
 function botVote(i,can){var score={};S.log.forEach(function(e){if(e.k==="vote"&&can.indexOf(e.v)>=0)score[e.v]=(score[e.v]||0)+1;});var best=can.slice().sort(function(a,b){return(score[b]||0)-(score[a]||0);});return(score[best[0]]||0)>0&&Math.random()<0.7?best[0]:can[rnd(can.length)];}
 function step(){if(!running)return;store();drawSeats();if(S.phase==="desc")return clueStep();if(S.phase==="reflect")return reflectStep();if(S.phase==="talk"||S.phase==="pktalk")return talkStep();if(S.phase==="vote")return voteStep();if(S.phase==="last")return lastStep();if(S.phase==="over")return S.mode!=="demo"&&!S.posted&&botSeats().length?postStep():endGame();}
@@ -897,10 +911,11 @@ if(kind==="clue"){$("hint").textContent=T.yourTurn;var c=typeRow(T.sayPh,humanCl
 if(kind==="talk"||kind==="def"){var df=kind==="def";$("hint").textContent=df?T.yourDef:T.yourTalk;var tk=typeRow(T.talkPh,function(v){humanTalk(v,false);},true);btn(T.say,function(){humanTalk(tk.input.value,false);},true,tk.row);if(!df)btn(T.skipTalk,function(){humanTalk("",true);},false,tk.row);return;}
 if(kind==="vote"){$("hint").textContent=T.voteNow;return;}
 if(kind==="voteSay"||kind==="last"){var vs=kind==="voteSay";if(vs)highlight(seat);$("hint").textContent=vs?fmt(T.voteSay,{name:shown(seat)}):T.yourLast;var go=function(v){if(vs)castVote(v);else humanLast(v,false);};var l=typeRow(vs?T.jabPh:T.lastPh,go,!vs);btn(vs?fmt(T.voteFor,{name:shown(seat)}):T.say,function(){go(l.input.value);},true,l.row);if(!vs)btn(T.skipLast,function(){humanLast("",true);},false,l.row);return;}
-if(kind==="paused"){$("hint").textContent=T.paused;btn(T.cont,function(){running=true;step();},true);exportBtn();btn(T.menu,toMenu);return;}
+if(kind==="paused"){$("hint").textContent=T.paused;btn(T.cont,function(){running=true;step();},true);btn(T.menu,toMenu);return;}
 if(kind==="end"){var er=document.createElement("div");er.className="row end";a.appendChild(er);var rev=$("table").classList.contains("review");if(S.mode==="replay")btn(T.replayAgain,function(){replay(RP.game);},true,er);else btn(T.again,function(){begin(S.mode);},true,er);btn(rev?T.result:T.review,function(){$("table").classList.toggle("review");showAction("end");var b=$("log");if(!$("table").classList.contains("review"))b.scrollTop=b.scrollHeight;},false,er);btn(T.menu,toMenu,false,er);}
 }
-function exportGame(){var out={app:"odd-word",exported:new Date().toISOString(),game:S};PAD.exportFile({name:"odd-word-"+S.game+".json",type:"application/json",data:JSON.stringify(out,null,1)})
+function canExport(){return typeof PAD.exportFile==="function"&&S.mode!=="demo"&&S.mode!=="replay"&&showWhy();}
+function exportGame(){if(!canExport())return;var out={app:"odd-word",exported:new Date().toISOString(),game:S};PAD.exportFile({name:"odd-word-"+S.game+".json",type:"application/json",data:JSON.stringify(out,null,1)})
 .then(function(r){if(r==="saved")$("hint").textContent=T.exported;},function(){$("hint").textContent=T.exportFail;});}
 function highlight(i){for(var k=0;k<count();k++){var d=$("seat"+k);if(d)d.classList.toggle("talk",k===i);}
 }
@@ -939,7 +954,7 @@ function resume(){if(!saved)return;S=saved;saved=null;pick=-1;lastDone=null;if(S
 $("table").classList.remove("review");closeSheet();guard(true);running=true;screen("table");drawLog();step();}
 function guard(on){if(typeof PAD.guard==="function")PAD.guard(on?T.guard:null);}
 function openSheet(){if(!S)return;var box=$("sheetBtns");box.textContent="";$("sheetRules").hidden=true;var over=S.phase==="over";function item(label,fn,primary){var b=document.createElement("button");b.type="button";b.textContent=label;if(primary)b.className="primary";b.addEventListener("click",fn);box.appendChild(b);return b;}
-item(T.resumeGame,closeSheet,true);item(T.rules,function(){var r=$("sheetRules");r.textContent=T.rulesText;r.hidden=!r.hidden;});if(typeof PAD.exportFile==="function"&&S.mode!=="demo"&&S.mode!=="replay")item(T.exportJson,function(){closeSheet();exportGame();});item(over||S.mode==="replay"?T.homeOver:T.homeKept,function(){closeSheet();toMenu();});$("sheet").hidden=false;PAD.sfx("tap");}
+item(T.resumeGame,closeSheet,true);item(T.rules,function(){var r=$("sheetRules");r.textContent=T.rulesText;r.hidden=!r.hidden;});if(canExport())item(T.exportJson,function(){closeSheet();exportGame();});item(over||S.mode==="replay"?T.homeOver:T.homeKept,function(){closeSheet();toMenu();});$("sheet").hidden=false;PAD.sfx("tap");}
 function closeSheet(){$("sheet").hidden=true;}
 function sheetOpen(){return!$("sheet").hidden;}
 function toMenu(){guard(false);closeSheet();running=false;if(live&&live.stop)live.stop();live=null;if(S&&S.mode==="replay"){stopReplay();S=null;screen("menu");refresh();return;}

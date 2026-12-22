@@ -21,7 +21,7 @@ A four-tone handheld from a 1986 that never was. It lives in your phone's browse
 
 Lo-PDA is a Progressive Web App styled as a fictional 1986 handheld: a green LCD with four tones, a D-pad, A and B,
 SELECT and START, and a HOME key. Constraints are part of the charm: four tones and nothing else, rolls of film with no
-preview, chip music, saves of 256 KB. Every change to it should take a decision away from you, not add one.
+preview, chip music, saves of 1 MB. Every change to it should take a decision away from you, not add one.
 
 ## What's inside
 
@@ -90,7 +90,7 @@ and no storage of its own, and talks to the handheld through a small `PAD` objec
 
 | | What an app can use |
 |---|---|
-| Always | The buttons, 256 KB of saved data, named sounds, chip music in MML, custom sound effects, ambience (rain, waves, fire…), the language, `PAD.say` to speak a line, `PAD.dict` (words and meanings from the built-in English dictionary) |
+| Always | The buttons, 1 MB of saved data, named sounds, chip music in MML, custom sound effects, ambience (rain, waves, fire…), the language, `PAD.say` to speak a line, `PAD.dict` (words and meanings from the built-in English dictionary) |
 | With a permission | `files` (export and import one file), `motion` (tilt and shake), `mic` (loudness and pitch, never the recording), `notes` (write into Notes), `camera` (one four-tone photo through the handheld's own viewfinder), `wordbook` (the player's own word book), and the experimental `link` (messages to the same app on another handheld, over sound; Gomoku's match is the example) |
 
 Every permission is asked by the handheld itself, not by the app, and the player can say no; apps must still work
