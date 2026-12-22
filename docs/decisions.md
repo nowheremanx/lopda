@@ -4042,6 +4042,11 @@ owner 2026-12-20 看剧场改版时说「阅读器之类的也有类似问题」
 - **谁是卧底 0.15.1**：用 `LoAgents.memory`；自己玩的局要等你出局或这局结束，菜单里才有「导出这局」（和画面上的标记、心声同一个条件
   `showWhy()`），`exportGame()` 自己也查；「断开了」那一屏不再调用 `exportBtn()`。`tests/odd-word.test.mjs` 加了两条（断开后继续、
   对局中不能导出），在 0.15.0 上都失败；`tests/lo-agents.test.mjs` 加了三条 memory 的测试。
+- **谁是卧底 0.15.2：卧底人数写成一条规则**（owner：「所有AI玩家应该知道卧底的数量吧。明明只有一个卧底还在那里质疑抱团」）。
+  之前人数只在 system 开头的设定句里（「One player, the undercover, got…」），每回合的局面只在两个卧底时报人数，模型照样说两个人抱团。
+  现在 system 的目标里单独一条：一个卧底时「There is exactly ONE undercover…Nobody has a partner or a team」，不许说谁和谁一伙，
+  几个人意见一致是正常的（五个人同一个词），两个人都可疑时最多一个是卧底；两个卧底时说清是两个、同一个词，原来「找搭档」那条并进去。
+  每回合的局面也都写「Undercovers in this game: K, still in: n」。提示词里仍然不出现 odd 这个词（模型会读成「奇数」）。
 
 ## 120. 记事本「问问」：用 AI 问自己的笔记，第 1 步（1.22.3）
 
