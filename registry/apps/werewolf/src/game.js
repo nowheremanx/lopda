@@ -18,7 +18,11 @@
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (s, v) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return v[k] != null ? v[k] : ""; }); };
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-  function screen(id) { ["menu", "rulesPage", "table"].forEach(function (k) { $(k).hidden = k !== id; }); }
+  function screen(id) {
+    ["menu", "rulesPage", "linesPage", "table"].forEach(function (k) { $(k).hidden = k !== id; });
+    if (id !== "menu" && cover) { cover.destroy(); cover = null; }
+    if (id === "menu") drawCover();
+  }
   function store() { if (G) { try { PAD.save("game", G); } catch (e) {} } }
 
   function newGame(mode) {
@@ -296,15 +300,49 @@
     log.scrollTop = log.scrollHeight;
   }
 
-  /* ---------- menu ---------- */
+  /* ---------- menu ----------
+     The cover framed on paper with the choices as a row of buttons under it (lo-title's card), as in 谁是卧底; the title
+     sits in the night sky at the left, clear of the moon. With no AI line the games still start: rule bots play. */
+  var cover = null, coverActs = [];
+  function drawCover() {
+    if ($("menu").hidden) return;
+    var items = [], acts = [], ready = aiState === "ready";
+    function add(label, act, more) { var it = { label: label }; for (var k in more || {}) it[k] = more[k]; items.push(it); acts.push(act); }
+    if (saved) add(T.resume, "resume", { status: fmt(saved.w.phase === "night" ? T.night : T.day, { d: saved.w.day }) });
+    if (!ready && PAD.ai && typeof PAD.ai.openSettings === "function" && aiState !== "none") add(T.toSettings, "setup", { status: fmt(T.notReady, { why: T.why[aiState] || aiState }) });
+    add(T.playBtn, "play");
+    add(T.watch, "watch");
+    add(T.linesBtn, "lines");
+    add(T.rules, "rules");
+    coverActs = acts;
+    $("cover").setAttribute("data-acts", acts.join(" ")); /* what each place in the menu does, for tests and a reader */
+    var note = aiState === "none" ? T.noAi : ready ? T.coverNote : fmt(T.notReady, { why: T.why[aiState] || aiState });
+    if (cover) { cover.set({ items: items, index: Math.min(cover.index(), items.length - 1), note: note }); return; }
+    cover = LoTitle.mount($("cover"), {
+      layout: "card", menu: "buttons", art: WW_COVER,
+      title: { text: T.title, x: 6, y: 5, scale: 3 },
+      items: items, index: 0, note: note, hint: T.pickHint,
+      onMove: function () { PAD.sfx("move"); },
+      onLocked: function () { PAD.sfx("err"); },
+      onPick: function (i) { pickMenu(coverActs[i]); }
+    });
+  }
+  function pickMenu(act) {
+    PAD.sfx("tap");
+    if (act === "resume") { if (saved) start(saved); }
+    else if (act === "play") start(newGame("play"));
+    else if (act === "watch") start(newGame("watch"));
+    else if (act === "setup") { if (PAD.ai && PAD.ai.openSettings) PAD.ai.openSettings(); }
+    else if (act === "lines") screen("linesPage");
+    else if (act === "rules") screen("rulesPage");
+  }
   function refresh() {
-    $("resume").hidden = !saved;
     LoAgents.status().then(function (s) {
       aiState = s.state;
       $("aiNote").textContent = s.state === "none" ? T.noAi : s.state === "ready" ? T.cost : fmt(T.notReady, { why: T.why[s.state] || s.state });
-      $("toSettings").hidden = !(PAD.ai && typeof PAD.ai.openSettings === "function" && s.state !== "ready" && s.state !== "none");
-      if (s.state === "ready" && PAD.ai && PAD.ai.lines) PAD.ai.lines().then(function (ls) { lines = ls || []; drawLines(); }, function () { lines = []; drawLines(); });
-      else { lines = []; drawLines(); }
+      $("toSettings").hidden = !(PAD.ai && typeof PAD.ai.openSettings === "function" && s.state !== "none");
+      if (s.state === "ready" && PAD.ai && PAD.ai.lines) PAD.ai.lines().then(function (ls) { lines = ls || []; drawLines(); drawCover(); }, function () { lines = []; drawLines(); drawCover(); });
+      else { lines = []; drawLines(); drawCover(); }
     });
   }
   function drawLines() {
@@ -318,18 +356,14 @@
   }
   function openTable() { screen("table"); drawSeats(); drawLog(); drawBar(); clearAct(); }
   function start(g) { G = g; if (!G.pend) G.pend = {}; if (G.mode == null) { G.mode = "watch"; G.me = -1; } saved = null; thinking = {}; openTable(); store(); run(); }
-  function toMenu() { pause(); if (G && !G.w.winner) saved = G; screen("menu"); refresh(); }
+  function toMenu() { pause(); saved = G && !G.w.winner ? G : saved; screen("menu"); refresh(); }
 
   /* ---------- wiring ---------- */
-  $("titleH").textContent = T.title; $("sub").textContent = T.sub; $("play").textContent = T.playBtn; $("watch").textContent = T.watch;
-  $("resume").textContent = T.resume;
-  $("rulesBtn").textContent = T.rules; $("rulesH").textContent = T.rules; $("rulesP").textContent = T.rulesText; $("rulesBack").textContent = T.back;
+  $("rulesH").textContent = T.rules; $("rulesP").textContent = T.sub + " " + T.rulesText; $("rulesBack").textContent = T.back;
+  $("linesH").textContent = T.linesBtn; $("linesBack").textContent = T.back;
   $("lineLabel").textContent = T.line; $("toSettings").textContent = T.toSettings; $("menuBtn").textContent = T.menu;
-  $("play").addEventListener("click", function () { PAD.sfx("tap"); start(newGame("play")); });
-  $("watch").addEventListener("click", function () { PAD.sfx("tap"); start(newGame("watch")); });
-  $("resume").addEventListener("click", function () { PAD.sfx("tap"); if (saved) start(saved); });
-  $("rulesBtn").addEventListener("click", function () { screen("rulesPage"); });
   $("rulesBack").addEventListener("click", function () { screen("menu"); });
+  $("linesBack").addEventListener("click", function () { screen("menu"); });
   $("toSettings").addEventListener("click", function () { if (PAD.ai && PAD.ai.openSettings) PAD.ai.openSettings(); });
   $("lineSel").addEventListener("change", function () { pick = $("lineSel").value; });
   $("run").addEventListener("click", function () {
@@ -340,9 +374,10 @@
   $("thinkBtn").addEventListener("click", function () { showThink = !showThink; drawBar(); drawLog(); });
   $("menuBtn").addEventListener("click", toMenu);
   document.addEventListener("visibilitychange", function () { if (document.hidden && running) pause(); });
+  PAD.on("press", function (b) { if (cover && !$("menu").hidden) cover.press(b); });
   PAD.on("back", function () {
     if (!$("table").hidden) toMenu();
-    else if (!$("rulesPage").hidden) screen("menu");
+    else if (!$("rulesPage").hidden || !$("linesPage").hidden) screen("menu");
     else PAD.exit();
   });
   PAD.load("game").then(function (g) {

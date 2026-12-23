@@ -9,6 +9,16 @@ import { loadAI, playAI, fakeChat } from "../tools/werewolf-ai.mjs";
 const FILE = "registry/apps/werewolf/index.html";
 const flush = () => new Promise((r) => setImmediate(r));
 const click = (el) => (el.listeners.click || []).forEach((f) => f({}));
+/* a choice on the cover menu, by what it does (the menu is a lo-title canvas, so a test picks by the act behind it) */
+let lastPad = null;
+const acts = (app) => (app.els.cover.getAttribute("data-acts") || "").split(" ");
+function pick(app, act) {
+  const i = acts(app).indexOf(act), press = (b) => (lastPad.handlers.press || []).forEach((f) => f(b));
+  assert.ok(i >= 0, act + " is on the menu: " + acts(app).join(" "));
+  for (let k = 0; k < 9; k++) press("left");
+  for (let k = 0; k < i; k++) press("right");
+  press("a");
+}
 /* the fake DOM keeps children but no joined text: gather it */
 const text = (el) => (el.textContent || "") + (el.children || []).map(text).join(" ");
 async function run(app, until, steps = 4000) { for (let i = 0; i < steps && !until(); i++) { app.advance(100); await flush(); } }
@@ -39,6 +49,7 @@ function pad(opts = {}) {
       endGame: (g) => ended.push(g),
     },
   };
+  lastPad = p;
   return p;
 }
 const lastMsg = (req) => req.messages[req.messages.length - 1].content;
@@ -54,7 +65,7 @@ test("a watch game of six AI runs to a winner, every seat hearing only what it m
   const p = pad();
   const app = bootDom(FILE, { pad: p });
   await run(app, () => false, 5);
-  click(app.els.watch);
+  pick(app, "watch");
   await run(app, () => p.saves.game && p.saves.game.w.winner);
   await run(app, () => p.ended.length > 0, 50);
   const g = p.saves.game;
@@ -83,7 +94,7 @@ test("an answer that breaks a rule goes back once, then a rule bot plays it and 
   const p = pad({ ai: (req) => (/kill/.test(lastMsg(req)) ? JSON.stringify({ think: "x", kill: 9 }) : legal(req)) });
   const app = bootDom(FILE, { pad: p });
   await run(app, () => false, 5);
-  click(app.els.watch);
+  pick(app, "watch");
   await run(app, () => p.saves.game && p.saves.game.w.day >= 2);
   const g = p.saves.game;
   assert.ok(g.minds.some((m) => m.k === "kill" && m.via === "fallback" && m.why === "invalid"));
@@ -95,7 +106,7 @@ test("a game stopped half way is saved and offered again", async () => {
   const p = pad();
   const app = bootDom(FILE, { pad: p });
   await run(app, () => false, 5);
-  click(app.els.watch);
+  pick(app, "watch");
   await run(app, () => p.saves.game && p.saves.game.w.events.some((e) => e.k === "dawn"));
   click(app.els.menuBtn);
   await run(app, () => false, 10);
@@ -104,8 +115,8 @@ test("a game stopped half way is saved and offered again", async () => {
   const p2 = pad({ saved });
   const app2 = bootDom(FILE, { pad: p2 });
   await run(app2, () => false, 5);
-  assert.equal(app2.els.resume.hidden, false);
-  click(app2.els.resume);
+  assert.ok(acts(app2).includes("resume"), "the menu offers the game again");
+  pick(app2, "resume");
   await run(app2, () => p2.saves.game && p2.saves.game.w.winner);
   assert.ok(p2.saves.game.w.winner);
 });
@@ -175,7 +186,7 @@ test("no two names at a table share a letter", async () => {
     const p = pad();
     const app = bootDom(FILE, { pad: p });
     await run(app, () => false, 3);
-    click(app.els.watch);
+    pick(app, "watch");
     await run(app, () => p.saves.game, 20);
     const names = p.saves.game.names;
     assert.equal(names.length, 6);
@@ -200,7 +211,7 @@ async function seated(role, opts = {}) {
     const app = bootDom(FILE, { pad: p, seed });
     if (opts.delay) p.timer = app.get("setTimeout");
     await run(app, () => false, 3);
-    click(app.els.play);
+    pick(app, "play");
     await run(app, () => p.saves.game, 5);
     const g = p.saves.game;
     if (g && g.mode === "play" && g.w.roles[g.me] === role) return { p, app };
@@ -293,7 +304,7 @@ test("a game paused on your turn comes back to the same question, and the models
   const p2 = pad({ saved: p.saves.game });
   const app2 = bootDom(FILE, { pad: p2 });
   await run(app2, () => false, 5);
-  click(app2.els.resume);
+  pick(app2, "resume");
   for (let i = 0; i < 200 && !actButtons(app2).length; i++) { app2.advance(100); await flush(); }
   assert.match(actText(app2), /查验/);
   assert.equal(p2.calls.length, 0, "the wolves and the witch answered before the pause and are not asked again");
