@@ -11,8 +11,8 @@
  */
 var WWR = (function () {
   "use strict";
-  var N = 6, ROLES = { wolf: 1, seer: 1, witch: 1, villager: 1 };
-  var KINDS = ["role", "mates", "knife", "victim", "witch", "check", "dawn", "speak", "pk", "last", "votes", "tie", "out", "nobody", "end"];
+  var N = 6, ROLES = { wolf: 1, seer: 1, witch: 1, hunter: 1, villager: 1 }; /* N: the table read last, six or nine */
+  var KINDS = ["role", "mates", "knife", "victim", "witch", "check", "dawn", "speak", "pk", "last", "votes", "tie", "out", "nobody", "shot", "end"];
   var MAX_EVENTS = 1500, MAX_TEXT = 600, MAX_THINK = 900;
 
   /* models: each seat's model name as the player's line names it (never the line itself or its key), for the share
@@ -76,6 +76,7 @@ var WWR = (function () {
         if (!c.voters) return null;
         if (e.pk) c.pk = true;
         break;
+      case "shot": s = seat(e.s); if (s < 0) return null; c.s = s; c.t = seatOrNull(e.t); if (c.t === undefined) return null; break;
       case "tie": c.seats = seatList(e.seats); if (!c.seats) return null; break;
       case "end": if (e.winner !== "good" && e.winner !== "wolf") return null; c.winner = e.winner; break;
     }
@@ -87,7 +88,9 @@ var WWR = (function () {
     if (typeof data === "string") { try { o = JSON.parse(fileText(data)); } catch (e) { return null; } }
     var g = o && o.game;
     if (!o || o.app !== "werewolf" || !g || typeof g !== "object") return null;
-    if (!Array.isArray(g.names) || g.names.length !== N || !Array.isArray(g.roles) || g.roles.length !== N || !Array.isArray(g.events)) return null;
+    if (!Array.isArray(g.names) || (g.names.length !== 6 && g.names.length !== 9)) return null;
+    N = g.names.length;
+    if ( !Array.isArray(g.roles) || g.roles.length !== N || !Array.isArray(g.events)) return null;
     var roles = g.roles.slice(0, N);
     if (!roles.every(function (r) { return ROLES[r]; })) return null;
     var events = [];
@@ -121,16 +124,17 @@ var WWR = (function () {
 
   /* the table after the first n events */
   function at(r, n) {
-    var alive = [true, true, true, true, true, true], phase = "night", day = 1, winner = null;
+    var alive = r.roles.map(function () { return true; }), phase = "night", day = 1, winner = null;
     for (var k = 0; k < n && k < r.events.length; k++) {
       var e = r.events[k];
       day = e.d; phase = e.ph;
       if (e.k === "dawn") e.dead.forEach(function (x) { alive[x] = false; });
       if (e.k === "out") alive[e.s] = false;
+      if (e.k === "shot" && e.t !== null) alive[e.t] = false;
       if (e.k === "end") winner = e.winner;
     }
     return { roles: r.roles.slice(), events: r.events.slice(0, n), alive: alive, phase: phase, day: day, winner: winner,
-      step: winner ? "end" : "", queue: [], potions: {} };
+      step: winner ? "end" : "", queue: [], potions: {}, n: r.roles.length };
   }
   /* the events the log draws a line for; the rest go by without a pause */
   function shown(e) { return e.k !== "role" && e.k !== "mates" && e.k !== "victim"; }
