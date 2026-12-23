@@ -18,12 +18,12 @@ main .note{font-size:14px;color:#4a5a32}
 main .wait::after{content:"";animation:dots 1.2s steps(1) infinite}
 @keyframes dots{0%{content:"."}33%{content:".."}66%{content:"..."}}
 footer{flex:none;padding:6px 12px 10px;border-top:2px solid #1f2a14}
-form,.row{display:flex;gap:8px;margin:0}
+#talk,.row{display:flex;gap:8px;margin:0}
 [hidden]{display:none!important}
 input{flex:1;min-width:0;box-sizing:border-box;height:44px;font:16px monospace;padding:0 8px;color:#1f2a14;background:#a3ad7e;border:2px solid #1f2a14;border-radius:0}
 input::placeholder{color:#4a5a32}
 button{flex:1;font:16px monospace;color:#1f2a14;background:#a3ad7e;border:2px solid #1f2a14;border-radius:0;min-height:44px;padding:0 10px;touch-action:manipulation;cursor:pointer}
-form button{flex:none}
+#talk button{flex:none}
 button.main{background:#1f2a14;color:#a3ad7e}
 button:disabled,input:disabled{color:#4a5a32;border-style:dashed;background:#a3ad7e}
 input:focus,button:focus{outline:2px solid #4a5a32;outline-offset:1px}
@@ -34,7 +34,7 @@ input:focus,button:focus{outline:2px solid #4a5a32;outline-offset:1px}
 <div id="bar"><span id="trust"></span><span id="left"></span></div>
 <main id="log" aria-live="polite"></main>
 <footer>
-  <form id="talk" hidden><input id="words" type="text" autocomplete="off"><button id="send" class="main" type="submit"></button></form>
+  <div id="talk" hidden><input id="words" type="text" autocomplete="off"><button id="send" class="main" type="button"></button></div>
   <div id="menu" class="row"><button id="go" class="main" type="button"></button><button id="setup" type="button" hidden></button></div>
 </footer>
 
@@ -344,7 +344,9 @@ function drawScene(open, mood) {
 
 /* ================ start ================ */
 $('words').placeholder = T.ph; $('words').maxLength = GAME.maxWords; $('send').textContent = T.send; $('setup').textContent = T.setup;
-$('talk').addEventListener('submit', function (e) { e.preventDefault(); say(); });
+/* no <form>: the sandbox never sends one. An Enter that picks a word in a Chinese keyboard is not a send. */
+$('send').addEventListener('click', say);
+$('words').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); say(); } });
 $('go').addEventListener('click', start);
 $('setup').addEventListener('click', function () { PAD.ai.openSettings(); });
 PAD.load().then(function (d) { best = d && d.best > 0 ? d.best : 0; first(); }, first);

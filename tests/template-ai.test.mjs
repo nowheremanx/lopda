@@ -31,7 +31,7 @@ async function game({ chat, lang = "en", secret = 0 } = {}) {
   for (const s of SCRIPTS) vm.runInContext(s, ctx);
   await tick(); await tick();
   const g = { $, asked, saved, back, log: () => $("log").kids.map((k) => k.text), trust: () => ctx.S.trust, state: () => ctx.S, ctx,
-    say: async (w) => { $("words").value = w; $("talk").on.submit({ preventDefault() {} }); for (let i = 0; i < 12; i++) await tick(); } };
+    say: async (w) => { $("words").value = w; $("words").on.keydown({ key: "Enter", isComposing: true, preventDefault() {} }); $("words").on.keydown({ key: "Enter", preventDefault() {} }); for (let i = 0; i < 12; i++) await tick(); } };
   return g;
 }
 const json = (o) => ({ text: JSON.stringify(o), json: o, usage: { in: 100, out: 20 } });

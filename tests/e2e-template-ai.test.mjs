@@ -38,9 +38,10 @@ async function open(t, query) {
   await f.locator("#go").waitFor();
   return { p, f, errors };
 }
-async function say(f, words) {
+async function say(f, words, key) {
   await f.locator("#words").fill(words);
-  await f.locator("#send").click();
+  if (key) await f.locator("#words").press(key); else await f.locator("#send").click();
+  await f.locator("#log .me", { hasText: words.trim() }).last().waitFor();
   await f.locator(".wait").waitFor({ state: "detached" });
 }
 
@@ -49,7 +50,7 @@ test("a whole game on the fake AI: its answers have the shape the game asks for"
   assert.equal(await p.locator("#aibox").isVisible(), true, "the AI box shows for an app that asks for AI");
   await f.getByText("Zhou is played by your own AI").waitFor();
   await f.locator("#go").click();
-  for (let i = 0; i < 6 && await f.locator("#talk").isVisible(); i++) await say(f, "sentence " + i);
+  for (let i = 0; i < 6 && await f.locator("#talk").isVisible(); i++) await say(f, "sentence " + i, i % 2 ? "Enter" : "");
   await f.getByText(/This game: \d+ AI calls, \d+ tokens/).waitFor();
   const log = await f.locator("#log").innerText();
   assert.match(log, /Zhou: \(fake AI\)/);
