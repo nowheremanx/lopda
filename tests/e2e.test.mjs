@@ -11933,6 +11933,7 @@ test("AI line: a model on this computer: no key, plain http, its list opens by i
   await p.fill("#set-ai-url", open.host);
   assert.match(await p.locator("#set-ai-url-hint").innerText(), /不用 key/);
   assert.equal(await p.getAttribute("#set-ai-key", "placeholder"), "可以空着");
+  assert.match(await p.locator("#set-ai-model-hint").innerText(), /按保存以后，从它的列表里选/);
   assert.ok(await fits(), "the page fits 331 px");
   await p.click("#set-ai-save");
   /* no model typed: the list opens at once, without the ones that cannot chat */

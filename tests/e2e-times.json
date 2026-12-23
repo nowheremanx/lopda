@@ -22,6 +22,7 @@
   "e2e-sensor-desk.test.mjs": 1,
   "e2e-sound-board.test.mjs": 1,
   "e2e-string-tuner.test.mjs": 13,
+  "e2e-template-ai.test.mjs": 10,
   "e2e-terminal.test.mjs": 27,
   "e2e-tuner.test.mjs": 19,
   "e2e-whack-a-mole.test.mjs": 9,

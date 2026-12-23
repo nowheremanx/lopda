@@ -78,7 +78,7 @@ sdk/            MIT. pad-shim.js (PAD bridge; reports an app's real error and st
                 lo-agents.js (the AI harness kit for PAD.ai apps: one agent's turn checked by the app's rules, one retry, the app's own move as fallback, prompt order, record and replay; 0.2.0 adds memory, one agent's conversation for a whole game that folds its older rounds into a recap; a data-lo-agents block, sdk/lo-agents.versions.json), LO-AGENTS.md,
                 LO-STORY.md (the theater's story pack interface: pack layout, every tag, picture and sound specs, a minimal pack, converting from other engines; tests/lo-story-doc.test.mjs holds it to runtime/inktags.js and theater.js),
                 lo-course.js (the scene-course player on lo-learn: LoCourse.app with a language profile and per-course ext hooks; english-travel runs on it; decisions.md section 92), LO-COURSE.md,
-                dev.html (app harness), template/, template-game/, template-vn/ (visual novel),
+                dev.html (app harness), template/, template-game/, template-vn/ (visual novel), template-ai/ (门卫 / The Gate, a whole AI mini-game to copy; guide AI-GAME.md and AI-GAME.zh.md, decisions.md section 125),
                 examples/ (save-book, sound-board, sensor-desk, blow-candles, ai-echo, ai-duel: working examples kept out of the store, `dev.html?app=sdk/examples/<id>`; decisions.md section 72), fonts/ (lopix12, OFL)
 registry/       index.json (generated; its order is the store order inside each category, from order.json, unlisted apps after by id) + apps/<id>/{manifest.json,index.html,src/ (optional sources)}
                 + roster.json (the forum residents who signed up on a character page, by hand in join order: each reply as written plus `home` (the app they
@@ -252,7 +252,7 @@ node --test                                  # the test suite; must pass
   temperature, game, who, line, quick, onText, onRetry})` -> {text, json?, usage} with `.stop()` (the runtime itself tries a call that failed on the way up to three times, onRetry hears each, the error carries `tries`), `PAD.ai.usage(game?)`, `PAD.ai.endGame(game)`,
   `PAD.ai.lines()` -> [{id, name, model, def}] (the player's lines, never a key; `line` sends a call down one), `PAD.ai.openSettings()` (runtime 1.22.1: the app leaves for Settings -> AI line, whose back key starts it again); text only, the
   runtime picks the line otherwise (the "apps" use), meters every call and enforces the player's budgets (Settings -> AI 线路 -> 用量与预算);
-  sdk/dev.html has a fake AI; sdk/examples/ai-echo is the example. decisions.md section 118.
+  sdk/dev.html has a fake AI and can use a model on this computer (`&ai=localhost:11434&model=`); sdk/examples/ai-echo is the example. decisions.md section 118.
 - `PAD.roster` (runtime 1.21.3+, SPEC.md 6.11, experimental, no permission): a frozen array of forum residents' replies
   `{v, id, look, lines, npc?, k}` in join order, from `registry/roster.json`: everyone who signed up in this app and anyone who said
   yes to other apps (`npc: true`, inside the key); undefined on older runtimes. App-only data about a person stays in the app by id

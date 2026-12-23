@@ -8,6 +8,8 @@ question with the legal answers spelled out. Its JSON goes through your `validat
 back once with the reason; when that fails too, or the line is down, or a budget is spent, your own rule-based
 move is played. A game never stalls and never breaks its rules.
 
+To start from a whole small game, copy `sdk/template-ai/` ([AI-GAME.md](AI-GAME.md)).
+
 ## Use
 
 Keep an empty block in `index.html` and run `node tools/bundle-app.mjs <dir>`, which fills it with the released
