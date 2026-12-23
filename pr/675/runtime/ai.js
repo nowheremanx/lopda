@@ -164,7 +164,7 @@ function cleanBase(text){
   if(!/^[a-z][a-z0-9+.\-]*:\/\//i.test(s)){
     /* no scheme typed: http for a near one, https for the rest */
     try{ u=new URL("http://"+s); }catch(e){ return {err:"bad"}; }
-    s=(near(u.hostname) || u.hostname==="0.0.0.0" ? "http://" : "https://")+s;
+    s=(near(u.hostname) || u.hostname==="0.0.0.0" ? "http" : "https")+"://"+s;
   }
   try{ u=new URL(s); }catch(e){ return {err:"bad"}; }
   /* 0.0.0.0 is where a server listens ("everywhere"), not where to find it */
