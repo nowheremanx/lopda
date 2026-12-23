@@ -557,7 +557,7 @@ test("a near line needs no key and sends none; a far one still does", async () =
   const b = JSON.parse(calls[0].opts.body);
   assert.equal(b.reasoning_effort, "none", "a model that cannot think refuses low");
   assert.equal(b.response_format.type, "json_schema");
-  assert.equal(b.max_tokens, 4100, "gpt-oss thinks whatever it is told");
+  assert.equal(b.max_tokens, 1600, "gpt-oss thinks whatever it is told");
   assert.equal(timers[0].ms, 300000, "the first word waits for the model to load");
   /* a key it does have goes along (LM Studio can ask for one) */
   await h.ask({ ...near, key: "lm-1" });
@@ -577,7 +577,7 @@ test("a near line that refuses an extra field (HTTP 400) is asked once more with
   let n = 0;
   const x = host((u, o) => (++n === 1 ? Promise.resolve(answer(400, { error: "'response_format.type' must be ..." })) : stream([piece("fine"), "data: [DONE]\n\n"], o.signal)));
   assert.equal(await x.h.ask({ provider: "custom", base: "localhost:1234", key: "", model: "m", max: 100, quick: true, json: true, temperature: 1, messages: HI }), "fine");
-  assert.deepEqual(JSON.parse(x.calls[1].opts.body), { model: "m", messages: HI, stream: true, max_tokens: 4100 });
+  assert.deepEqual(JSON.parse(x.calls[1].opts.body), { model: "m", messages: HI, stream: true, max_tokens: 1600 });
 });
 
 test("a near line nobody answers on: not running, closed to web pages, the browser says no, Safari, or allowed just now", async () => {
@@ -606,4 +606,15 @@ test("a near line nobody answers on: not running, closed to web pages, the brows
   /* the list says it too: it is the first thing a new line is asked */
   const h = AI.host({ fetch: BLOCKED, setTimeout, clearTimeout, page: safari });
   await assert.rejects(h.models({ provider: "custom", base: "localhost:11434", key: "" }), { code: "mixed" });
+});
+
+test("a near line whose wait ran out while the browser's question stood unanswered says so", async () => {
+  const mk = (state, https = true) => AI.host({ fetch: (u, o) => new Promise((_, no) => o.signal.addEventListener("abort", () => no(new Error("aborted")))),
+    setTimeout: (f) => setTimeout(f, 5), clearTimeout, page: { https }, permission: () => Promise.resolve(state) });
+  const line = { provider: "custom", base: "localhost:11434", key: "", model: "m", messages: HI };
+  await assert.rejects(mk("prompt").ask(line), { code: "lna" });
+  await assert.rejects(mk("prompt").models(line), { code: "lna" });
+  await assert.rejects(mk("granted").ask(line), { code: "timeout" }, "a slow model is a slow model");
+  await assert.rejects(mk("granted").models(line), { code: "listtimeout" });
+  await assert.rejects(mk("prompt", false).ask(line), { code: "timeout" }, "a page from this computer is asked nothing");
 });
