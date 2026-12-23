@@ -11890,6 +11890,89 @@ test("AI line: a custom line: https address, key, then a model from its own list
   assert.deepEqual(errors, []);
 });
 
+/* a real server on this computer, minding origins as Ollama does: its own list is let in, everyone else gets a bare 403 */
+async function localModel(t, { closed = false, models = ["qwen3", "gemma4", "nomic-embed-text"] } = {}) {
+  const seen = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => { body += d; });
+    req.on("end", () => {
+      seen.push({ method: req.method, url: req.url, auth: req.headers.authorization || "", body: body && JSON.parse(body) });
+      if (closed) { res.writeHead(403); return res.end(); }
+      const cors = { "access-control-allow-origin": req.headers.origin || "*", "access-control-allow-headers": "Authorization,Content-Type", "access-control-allow-methods": "GET,POST", vary: "Origin" };
+      if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
+      if (req.method === "GET") { res.writeHead(200, { ...cors, "content-type": "application/json" }); return res.end(JSON.stringify({ object: "list", data: models.map((id) => ({ id })) })); }
+      const c = JSON.parse(body).messages.pop().content;
+      res.writeHead(200, { ...cors, "content-type": "text/event-stream" });
+      res.end("data: " + JSON.stringify({ choices: [{ delta: { content: Array.isArray(c) ? "A" : "2" } }] }) + "\n\ndata: [DONE]\n\n");
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  return { host: "localhost:" + server.address().port, seen };
+}
+test("AI line: a model on this computer: no key, plain http, its list opens by itself, and each way to fail says what to do", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await page(t, { locale: "zh-CN", viewport: { width: 331, height: 359 }, hasTouch: true });
+  await p.addInitScript(() => { Math.random = () => 0; });
+  const open = await localModel(t), shut = await localModel(t, { closed: true }), bare = await localModel(t, { models: [] });
+  await p.goto(base + "/runtime/", { waitUntil: "load" });
+  await p.waitForFunction(() => window.LP && LP.ai && LP.ai._test.state().loaded);
+  const state = () => p.locator("#set-ai-line-state").innerText();
+  const says = (re) => p.waitForFunction((s) => new RegExp(s).test(document.getElementById("set-ai-line-state").textContent), re.source);
+  const fits = () => p.evaluate(() => document.documentElement.scrollWidth <= 331);
+  await p.evaluate(() => LP.builtins.filter((b) => b.id === "settings")[0].open());
+  await p.click("#set-ai-open");
+  await p.click("#set-ai-add-open");
+  await p.click('[data-provider="custom"]');
+  /* the page follows the address as it is typed */
+  await p.fill("#set-ai-url", "http://nas.example:11434");
+  await p.click("#set-ai-save");
+  assert.match(await state(), /只有这台机器和家里网络的地址可以用 http/);
+  await p.fill("#set-ai-url", "192.168.1.5:1234");
+  assert.match(await p.locator("#set-ai-url-hint").innerText(), /没有加密/);
+  await p.fill("#set-ai-url", open.host);
+  assert.match(await p.locator("#set-ai-url-hint").innerText(), /不用 key/);
+  assert.equal(await p.getAttribute("#set-ai-key", "placeholder"), "可以空着");
+  assert.ok(await fits(), "the page fits 331 px");
+  await p.click("#set-ai-save");
+  /* no model typed: the list opens at once, without the ones that cannot chat */
+  await p.locator("#set-ai-model-list li", { hasText: "qwen3" }).waitFor();
+  assert.deepEqual(await p.$$eval("#set-ai-model-list li span", (l) => l.map((x) => x.textContent)), ["gemma4", "qwen3"]);
+  await p.locator("#set-ai-model-list li", { hasText: "qwen3" }).click();
+  await p.click("#set-ai-save");
+  await says(/线路正常/);
+  const doc = await aiDoc(p);
+  assert.deepEqual([doc.lines[0].url, doc.lines[0].key, doc.lines[0].model], ["http://" + open.host + "/v1", "", "qwen3"]);
+  assert.ok(open.seen.every((r) => !r.auth), "no key, no header");
+  assert.equal(await p.evaluate(() => LP.ai.on("scripts")), true);
+  /* a store app's JSON turn is held to JSON and to no thinking */
+  await p.evaluate(() => LP.ai.apps.chat("x", { messages: [{ role: "user", content: "hi" }], json: true, quick: true }).catch(() => {}));
+  const asked = open.seen.filter((r) => r.method === "POST").pop().body;
+  assert.deepEqual([asked.reasoning_effort, asked.response_format.type], ["none", "json_schema"]);
+  /* running, but this page is not on its list; then nothing listens there; then no models yet */
+  await p.fill("#set-ai-url", shut.host);
+  await p.click("#set-ai-save");
+  await p.click("#set-ai-test");
+  await says(/开着，但还不让这个网页调用.*OLLAMA_ORIGINS/);
+  assert.ok((await state()).includes(base), "it names the origin to allow");
+  assert.ok(await fits(), "the long line wraps");
+  await p.fill("#set-ai-url", "localhost:9");
+  await p.click("#set-ai-save");
+  await p.click("#set-ai-test");
+  await says(/没有回应。先看模型程序开着没有/);
+  await p.fill("#set-ai-url", bare.host);
+  await p.fill("#set-ai-model", "");
+  await p.click("#set-ai-save");
+  await p.waitForFunction(() => /还没有模型/.test(document.getElementById("set-ai-model-status").textContent));
+  await p.click("#set-ai-model-back");
+  /* a relay far away wants a key again */
+  await p.fill("#set-ai-url", "https://relay.example/v1");
+  await p.click("#set-ai-save");
+  assert.match(await state(), /先粘贴一个 key/);
+  /* the browser itself logs each refused request */
+  assert.deepEqual(errors.filter((e) => !/CORS policy|Failed to load resource/.test(e)), []);
+});
+
 test("AI line: when the browser hides the answer the test says which it is: a wrong OpenAI key, a relay closed to web pages, no such host", { skip, timeout: 60000 }, async (t) => {
   const { p } = await page(t, { locale: "zh-CN" });
   /* an allowed origin that is not ours: the browser keeps the answer from the page, as it does OpenAI's own 401 (2026-12-23) */

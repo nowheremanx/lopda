@@ -99,6 +99,9 @@ function clean(req){
 /* the first whole JSON object in a model's answer (models wrap it in words or a ``` fence), parsed; null when there is none */
 function extractJson(text){
   if(typeof text!=="string") return null;
+  /* a local model may write its thinking into the answer: only what follows it counts */
+  var past=text.toLowerCase().lastIndexOf("</think>");
+  if(past>=0) text=text.slice(past+8);
   var start=text.indexOf("{");
   while(start>=0){
     var depth=0, inStr=false, esc=false, i, c;
@@ -325,6 +328,7 @@ function gate(env){
       onText:function(piece,all){ text=all; if(c.onText) try{ c.onText(piece,all); }catch(e){} }};
     if(c.r.temperature!=null) q.temperature=c.r.temperature;
     if(c.r.line) q.line=c.r.line;
+    if(c.r.json) q.json=true;  /* only a model near the player is told so (ai.js) */
     if(c.r.quick) q.quick=true;
     else q.room=true;  /* a turn that may think gets room for its thinking in max_tokens (ai.js) */
     var p=env.ask(q);
