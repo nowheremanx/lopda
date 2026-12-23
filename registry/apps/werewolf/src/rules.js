@@ -115,7 +115,7 @@
       if (d.victim !== null) ev(s, { k: "victim", s: d.victim }, [d.seat]);
       if (a.save) { s.potions.save = false; s.night.saved = true; }
       if (poison !== null) { s.potions.poison = false; s.night.poison = poison; }
-      ev(s, { k: "witch", save: !!a.save, poison: poison }, [d.seat]);
+      ev(s, { k: "witch", save: !!a.save, saved: a.save ? d.victim : null, poison: poison }, [d.seat]);
       return go(s, "seer");
     }
     if (d.kind === "seer") {

@@ -74,9 +74,12 @@ var WWAI = (function () {
   function eventLine(G, e, i, all) {
     if (e.to && e.to.indexOf(i) < 0) return null;
     var w = G.w, d = e.d;
-    if (e.k === "role" || e.k === "mates" || e.k === "end" || e.k === "victim") return null;
+    if (e.k === "role" || e.k === "mates" || e.k === "end") return null;
+    /* the witch's victim and whom she saved are events of their own: the question that named the victim is replaced by a
+       short tag in her memory once she answered, so without these she forgot whom she saved (owner's first game, 0.1.0) */
+    if (e.k === "victim") return "Night " + d + ": the werewolves attacked " + who(G, e.s) + ".";
     if (e.k === "knife") return "Night " + d + ": the werewolves chose to kill " + who(G, e.s) + ".";
-    if (e.k === "witch") return "Night " + d + ": you " + (e.save ? "used your save" : e.poison != null ? "poisoned " + who(G, e.poison) : "used no potion") + ".";
+    if (e.k === "witch") return "Night " + d + ": you " + (e.save ? "used your save on " + (e.saved != null ? who(G, e.saved) : "the victim") : e.poison != null ? "poisoned " + who(G, e.poison) : "used no potion") + ".";
     if (e.k === "check") return "Night " + d + ": your check: " + who(G, e.s) + " is " + (e.wolf ? "a WEREWOLF" : "good") + ".";
     if (e.k === "dawn") return "Day " + d + " dawn: " + (e.dead.length ? "died in the night: " + e.dead.map(function (x) { return who(G, x); }).join(", ") : "nobody died in the night") + ".";
     if ((e.k === "speak" || e.k === "pk" || e.k === "last") && e.s === i && e.ai && !all) return null;
@@ -116,8 +119,26 @@ var WWAI = (function () {
     var w = G.w, live = WW.alive(w), out = [];
     for (var k = 0; k < WW.N; k++) if (!w.alive[k]) out.push(k + 1);
     var s = (w.phase === "night" ? "Night " : "Day ") + w.day + ". Still in: seats " + seats(live) + "." + (out.length ? " Out: seats " + out.join(", ") + "." : "");
-    if (w.roles[i] === "witch") s += " Your save: " + (w.potions.save ? "unused" : "used") + ". Your poison: " + (w.potions.poison ? "unused" : "used") + ".";
-    return s;
+    return s + " " + secrets(G, i);
+  }
+
+  /* what only seat i knows, said again plainly every turn: the question that brought it is kept only as a short tag */
+  function secrets(G, i) {
+    var w = G.w, r = w.roles[i], out = [];
+    if (r === "wolf") {
+      out.push("Your teammate: " + mates(G, i).map(function (k) { return who(G, k) + (w.alive[k] ? "" : " (out)"); }).join(", ") + ".");
+      var kills = w.events.filter(function (e) { return e.k === "knife"; }).map(function (e) { return "night " + e.d + " " + who(G, e.s); });
+      if (kills.length) out.push("Your kills so far: " + kills.join("; ") + ".");
+    } else if (r === "seer") {
+      var ch = w.events.filter(function (e) { return e.k === "check"; }).map(function (e) { return who(G, e.s) + (e.wolf ? " WEREWOLF" : " good") + " (night " + e.d + ")"; });
+      out.push(ch.length ? "Your checks so far: " + ch.join("; ") + "." : "You have no checks yet.");
+    } else if (r === "witch") {
+      var wi = w.events.filter(function (e) { return e.k === "witch"; }), saved = null, pz = null;
+      wi.forEach(function (e) { if (e.save) saved = e; if (e.poison != null) pz = e; });
+      out.push("Your save: " + (saved ? "used on night " + saved.d + " on " + who(G, saved.saved) : w.potions.save ? "unused" : "used") + ". " +
+        "Your poison: " + (pz ? "used on night " + pz.d + " on " + who(G, pz.poison) : w.potions.poison ? "unused" : "used") + ".");
+    }
+    return out.join(" ");
   }
 
   function seatOf(v, ok) {
