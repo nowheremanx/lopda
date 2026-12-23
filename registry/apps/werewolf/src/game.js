@@ -9,7 +9,7 @@
   "use strict";
   var LANG = PAD.lang === "en" ? "en" : "zh", T = WW_TEXT[LANG];
   var TONES = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
-  var NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头", "阿树", "小雪", "老马", "七七", "大鹏", "豆豆"],
+  var NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头", "阿树", "小雪", "老马", "七七", "大鹏", "豆豆", "春生", "木兰", "铁柱", "冬瓜"],
     en: ["Ash", "Bo", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ivo", "Jun", "Kit", "Lux"] };
   var G = null, saved = null, running = false, live = null, lines = [], pick = "", showThink = true, thinking = {}, aiState = "none";
   var $ = function (id) { return document.getElementById(id); };
@@ -20,7 +20,11 @@
 
   function newGame() {
     var seed = (Math.random() * 2147483647) | 0, pool = NAMES[LANG].slice(), names = [];
-    for (var i = 0; i < 6; i++) names.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    /* no two names at a table share a letter: 大鹏 and 大川 side by side are easy to mix up, for a model as for a person */
+    while (names.length < 6 && pool.length) {
+      var n = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+      if (LANG === "en" || !names.some(function (m) { return m.split("").some(function (c) { return n.indexOf(c) >= 0; }); })) names.push(n);
+    }
     var ids = lines.map(function (l) { return l.id; });
     return { v: 1, lang: LANG, game: "ww" + Date.now().toString(36), w: WW.newGame({ seed: seed }), names: names,
       faces: names.map(function () { return (Math.random() * 1e9) | 0; }), mem: {}, minds: [], tok: [0, 0, 0, 0, 0, 0],
@@ -152,7 +156,7 @@
       if (e.k !== "role" && e.k !== "mates" && e.k !== "victim" && head !== lastHead) { log.appendChild(el("h3", "", head)); lastHead = head; }
       if (e.k === "role" || e.k === "mates" || e.k === "victim") { carry = ms; return; }
       if (e.k === "knife") node = sysLine(fmt(T.knife, { who: who(e.s) }), "night");
-      else if (e.k === "witch") node = sysLine(e.save ? fmt(T.saved, { who: who(G.w.events.filter(function (x) { return x.k === "knife" && x.d === e.d; })[0].s) })
+      else if (e.k === "witch") node = sysLine(e.save ? fmt(T.saved, { who: who(e.saved != null ? e.saved : G.w.events.filter(function (x) { return x.k === "knife" && x.d === e.d; })[0].s) })
         : e.poison != null ? fmt(T.poison, { who: who(e.poison) }) : T.noPotion, "night");
       else if (e.k === "check") node = sysLine(fmt(T.check, { who: who(e.s), res: e.wolf ? T.isWolf : T.isGood }), "night");
       else if (e.k === "dawn") node = sysLine(e.dead.length ? fmt(T.dawnDead, { who: e.dead.map(who).join("、") }) : T.dawnNone);

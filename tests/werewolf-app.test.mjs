@@ -117,3 +117,68 @@ test("tools/werewolf-ai.mjs plays the app's engine with a stand-in model and mea
     assert.ok(r.read.votes > 0);
   }
 });
+
+/* every call of a game, by seat, from tools/werewolf-ai.mjs with a recording stand-in model */
+async function recorded(seed) {
+  const ctx = loadAI(), base = fakeChat(), reqs = [];
+  const chat = (req) => { reqs.push(req); return base(req); };
+  const r = await playAI(ctx, { seed, chat });
+  return { G: r.G, reqs };
+}
+const seatOfReq = (req) => +/seat(\d)/.exec(req.who)[1] - 1;
+const allText = (req) => req.messages.map((m) => m.content).join("\n");
+const nameOf = (G, x) => "seat " + (x + 1) + " 「" + G.names[x] + "」";
+
+test("the private facts of every night reach their own role in every later turn, and nobody else", async () => {
+  let saves = 0, checks = 0, kills = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const { G, reqs } = await recorded(seed);
+    const w = G.w, ev = w.events;
+    /* the event index each request was made at: the requests come in order, so a fact counts from the next request on */
+    let at = 0;
+    const atOf = reqs.map((req) => {
+      const sit = /(?:Night|Day) (\d+)\./.exec(req.messages[req.messages.length - 1].content);
+      return sit ? +sit[1] : 0;
+    });
+    reqs.forEach((req, n) => {
+      const i = seatOfReq(req), role = w.roles[i], text = allText(req), day = atOf[n];
+      for (const e of ev) {
+        if (e.d >= day) continue; /* a night before this day or night (night d comes before day d, so strictly earlier) */
+        if (e.k === "witch" && e.save) {
+          const line = "used your save on " + nameOf(G, e.saved);
+          assert.equal(text.includes(line), role === "witch", `seed ${seed} seat ${i + 1} (${role}) night ${e.d} save`);
+          if (role === "witch") { assert.ok(text.includes("Your save: used on night " + e.d + " on " + nameOf(G, e.saved))); saves++; }
+        }
+        if (e.k === "check") {
+          const line = "your check: " + nameOf(G, e.s) + " is " + (e.wolf ? "a WEREWOLF" : "good");
+          assert.equal(text.includes(line), role === "seer", `seed ${seed} seat ${i + 1} (${role}) check`);
+          if (role === "seer") { assert.ok(text.includes(nameOf(G, e.s) + (e.wolf ? " WEREWOLF" : " good") + " (night " + e.d + ")")); checks++; }
+        }
+        if (e.k === "knife") {
+          const line = "the werewolves chose to kill " + nameOf(G, e.s);
+          assert.equal(text.includes(line), role === "wolf", `seed ${seed} seat ${i + 1} (${role}) kill`);
+          if (role === "wolf") kills++;
+        }
+        if (e.k === "victim") assert.equal(text.includes("the werewolves attacked " + nameOf(G, e.s)), role === "witch");
+      }
+      if (role === "wolf") for (let k = 0; k < 6; k++) if (k !== i && w.roles[k] === "wolf") assert.ok(text.includes("Your teammate: " + nameOf(G, k)));
+      if (role !== "wolf") assert.ok(!/YOUR TEAMMATE|Your teammate/.test(text));
+    });
+  }
+  assert.ok(saves > 5 && checks > 5 && kills > 5, `saves ${saves} checks ${checks} kills ${kills}`);
+});
+
+test("no two names at a table share a letter", async () => {
+  for (let k = 0; k < 40; k++) {
+    const p = pad();
+    const app = bootDom(FILE, { pad: p });
+    await run(app, () => false, 3);
+    click(app.els.watch);
+    await run(app, () => p.saves.game, 20);
+    const names = p.saves.game.names;
+    assert.equal(names.length, 6);
+    for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) {
+      assert.ok(![...names[a]].some((c) => names[b].includes(c)), names.join(" "));
+    }
+  }
+});
