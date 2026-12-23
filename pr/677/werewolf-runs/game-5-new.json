@@ -1,0 +1,651 @@
+{
+ "seed": 5,
+ "lang": "zh",
+ "prompts": "new",
+ "roles": [
+  "seer",
+  "villager",
+  "wolf",
+  "wolf",
+  "witch",
+  "villager"
+ ],
+ "names": [
+  "阿青",
+  "老周",
+  "小满",
+  "大川",
+  "米粒",
+  "石头"
+ ],
+ "events": [
+  {
+   "k": "role",
+   "s": 0,
+   "role": "seer",
+   "d": 0,
+   "ph": "night",
+   "to": [
+    0
+   ]
+  },
+  {
+   "k": "role",
+   "s": 1,
+   "role": "villager",
+   "d": 0,
+   "ph": "night",
+   "to": [
+    1
+   ]
+  },
+  {
+   "k": "role",
+   "s": 2,
+   "role": "wolf",
+   "d": 0,
+   "ph": "night",
+   "to": [
+    2
+   ]
+  },
+  {
+   "k": "role",
+   "s": 3,
+   "role": "wolf",
+   "d": 0,
+   "ph": "night",
+   "to": [
+    3
+   ]
+  },
+  {
+   "k": "role",
+   "s": 4,
+   "role": "witch",
+   "d": 0,
+   "ph": "night",
+   "to": [
+    4
+   ]
+  },
+  {
+   "k": "role",
+   "s": 5,
+   "role": "villager",
+   "d": 0,
+   "ph": "night",
+   "to": [
+    5
+   ]
+  },
+  {
+   "k": "mates",
+   "seats": [
+    2,
+    3
+   ],
+   "d": 0,
+   "ph": "night",
+   "to": [
+    2,
+    3
+   ]
+  },
+  {
+   "k": "knife",
+   "s": 0,
+   "d": 1,
+   "ph": "night",
+   "to": [
+    2,
+    3
+   ]
+  },
+  {
+   "k": "victim",
+   "s": 0,
+   "d": 1,
+   "ph": "night",
+   "to": [
+    4
+   ]
+  },
+  {
+   "k": "witch",
+   "save": true,
+   "saved": 0,
+   "poison": null,
+   "d": 1,
+   "ph": "night",
+   "to": [
+    4
+   ]
+  },
+  {
+   "k": "check",
+   "s": 4,
+   "wolf": false,
+   "d": 1,
+   "ph": "night",
+   "to": [
+    0
+   ]
+  },
+  {
+   "k": "dawn",
+   "dead": [],
+   "d": 1,
+   "ph": "day"
+  },
+  {
+   "k": "speak",
+   "s": 0,
+   "text": "我先听听大家的。",
+   "ai": 1,
+   "d": 1,
+   "ph": "day"
+  },
+  {
+   "k": "speak",
+   "s": 1,
+   "text": "我先听听大家的。",
+   "ai": 1,
+   "d": 1,
+   "ph": "day"
+  },
+  {
+   "k": "speak",
+   "s": 2,
+   "text": "我先听听大家的。",
+   "ai": 1,
+   "d": 1,
+   "ph": "day"
+  },
+  {
+   "k": "speak",
+   "s": 3,
+   "text": "我先听听大家的。",
+   "ai": 1,
+   "d": 1,
+   "ph": "day"
+  },
+  {
+   "k": "speak",
+   "s": 4,
+   "text": "我先听听大家的。",
+   "ai": 1,
+   "d": 1,
+   "ph": "day"
+  },
+  {
+   "k": "speak",
+   "s": 5,
+   "text": "我先听听大家的。",
+   "ai": 1,
+   "d": 1,
+   "ph": "day"
+  },
+  {
+   "k": "votes",
+   "pk": false,
+   "votes": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "voters": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "d": 1,
+   "ph": "day"
+  },
+  {
+   "k": "out",
+   "s": 0,
+   "d": 1,
+   "ph": "day"
+  },
+  {
+   "k": "last",
+   "s": 0,
+   "text": "再见。",
+   "ai": 1,
+   "d": 1,
+   "ph": "day"
+  },
+  {
+   "k": "knife",
+   "s": 1,
+   "d": 2,
+   "ph": "night",
+   "to": [
+    2,
+    3
+   ]
+  },
+  {
+   "k": "witch",
+   "save": false,
+   "saved": null,
+   "poison": null,
+   "d": 2,
+   "ph": "night",
+   "to": [
+    4
+   ]
+  },
+  {
+   "k": "dawn",
+   "dead": [
+    1
+   ],
+   "d": 2,
+   "ph": "day"
+  },
+  {
+   "k": "speak",
+   "s": 2,
+   "text": "我先听听大家的。",
+   "ai": 1,
+   "d": 2,
+   "ph": "day"
+  },
+  {
+   "k": "speak",
+   "s": 3,
+   "text": "我先听听大家的。",
+   "ai": 1,
+   "d": 2,
+   "ph": "day"
+  },
+  {
+   "k": "speak",
+   "s": 4,
+   "text": "我先听听大家的。",
+   "ai": 1,
+   "d": 2,
+   "ph": "day"
+  },
+  {
+   "k": "speak",
+   "s": 5,
+   "text": "我先听听大家的。",
+   "ai": 1,
+   "d": 2,
+   "ph": "day"
+  },
+  {
+   "k": "votes",
+   "pk": false,
+   "votes": [
+    null,
+    null,
+    5,
+    2,
+    2,
+    2
+   ],
+   "voters": [
+    2,
+    3,
+    4,
+    5
+   ],
+   "d": 2,
+   "ph": "day"
+  },
+  {
+   "k": "out",
+   "s": 2,
+   "d": 2,
+   "ph": "day"
+  },
+  {
+   "k": "last",
+   "s": 2,
+   "text": "再见。",
+   "ai": 1,
+   "d": 2,
+   "ph": "day"
+  },
+  {
+   "k": "knife",
+   "s": 4,
+   "d": 3,
+   "ph": "night",
+   "to": [
+    2,
+    3
+   ]
+  },
+  {
+   "k": "witch",
+   "save": false,
+   "saved": null,
+   "poison": null,
+   "d": 3,
+   "ph": "night",
+   "to": [
+    4
+   ]
+  },
+  {
+   "k": "dawn",
+   "dead": [
+    4
+   ],
+   "d": 3,
+   "ph": "day"
+  },
+  {
+   "k": "end",
+   "winner": "wolf",
+   "roles": [
+    "seer",
+    "villager",
+    "wolf",
+    "wolf",
+    "witch",
+    "villager"
+   ],
+   "d": 3,
+   "ph": "day"
+  }
+ ],
+ "minds": [
+  {
+   "at": 7,
+   "d": 1,
+   "ph": "night",
+   "s": 2,
+   "k": "kill",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 7,
+   "d": 1,
+   "ph": "night",
+   "s": 3,
+   "k": "kill",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 8,
+   "d": 1,
+   "ph": "night",
+   "s": 4,
+   "k": "potions",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 10,
+   "d": 1,
+   "ph": "night",
+   "s": 0,
+   "k": "check",
+   "via": "fallback",
+   "why": "invalid"
+  },
+  {
+   "at": 12,
+   "d": 1,
+   "ph": "day",
+   "s": 0,
+   "k": "speech",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 13,
+   "d": 1,
+   "ph": "day",
+   "s": 1,
+   "k": "speech",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 14,
+   "d": 1,
+   "ph": "day",
+   "s": 2,
+   "k": "speech",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 15,
+   "d": 1,
+   "ph": "day",
+   "s": 3,
+   "k": "speech",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 16,
+   "d": 1,
+   "ph": "day",
+   "s": 4,
+   "k": "speech",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 17,
+   "d": 1,
+   "ph": "day",
+   "s": 5,
+   "k": "speech",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 18,
+   "d": 1,
+   "ph": "day",
+   "s": 1,
+   "k": "vote",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 18,
+   "d": 1,
+   "ph": "day",
+   "s": 2,
+   "k": "vote",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 18,
+   "d": 1,
+   "ph": "day",
+   "s": 3,
+   "k": "vote",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 18,
+   "d": 1,
+   "ph": "day",
+   "s": 4,
+   "k": "vote",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 18,
+   "d": 1,
+   "ph": "day",
+   "s": 5,
+   "k": "vote",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 18,
+   "d": 1,
+   "ph": "day",
+   "s": 0,
+   "k": "vote",
+   "via": "fallback",
+   "why": "invalid"
+  },
+  {
+   "at": 20,
+   "d": 1,
+   "ph": "day",
+   "s": 0,
+   "k": "last words",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 21,
+   "d": 2,
+   "ph": "night",
+   "s": 2,
+   "k": "kill",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 21,
+   "d": 2,
+   "ph": "night",
+   "s": 3,
+   "k": "kill",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 22,
+   "d": 2,
+   "ph": "night",
+   "s": 4,
+   "k": "potions",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 24,
+   "d": 2,
+   "ph": "day",
+   "s": 2,
+   "k": "speech",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 25,
+   "d": 2,
+   "ph": "day",
+   "s": 3,
+   "k": "speech",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 26,
+   "d": 2,
+   "ph": "day",
+   "s": 4,
+   "k": "speech",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 27,
+   "d": 2,
+   "ph": "day",
+   "s": 5,
+   "k": "speech",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 28,
+   "d": 2,
+   "ph": "day",
+   "s": 3,
+   "k": "vote",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 28,
+   "d": 2,
+   "ph": "day",
+   "s": 4,
+   "k": "vote",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 28,
+   "d": 2,
+   "ph": "day",
+   "s": 5,
+   "k": "vote",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 28,
+   "d": 2,
+   "ph": "day",
+   "s": 2,
+   "k": "vote",
+   "via": "fallback",
+   "why": "invalid"
+  },
+  {
+   "at": 30,
+   "d": 2,
+   "ph": "day",
+   "s": 2,
+   "k": "last words",
+   "via": "ai",
+   "think": "stand-in"
+  },
+  {
+   "at": 31,
+   "d": 3,
+   "ph": "night",
+   "s": 3,
+   "k": "kill",
+   "via": "fallback",
+   "why": "invalid"
+  },
+  {
+   "at": 32,
+   "d": 3,
+   "ph": "night",
+   "s": 4,
+   "k": "potions",
+   "via": "ai",
+   "think": "stand-in"
+  }
+ ],
+ "tok": {
+  "in": 49964,
+  "out": 2100,
+  "cached": 0,
+  "calls": 31
+ }
+}
