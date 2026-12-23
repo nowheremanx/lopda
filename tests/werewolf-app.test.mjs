@@ -756,7 +756,12 @@ test("the share picture picks a werewolf's counter-claim with its thought, by ru
       createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), putImageData(img) { el.img = img; } };
   }
   const T = { title: "狼人杀", seat: "{n} 号{name}", day: "第 {d} 天", roleName: { wolf: "狼人" }, shareSaid: "嘴上说", shareThought: "心里想",
-    shareQuote: "「」", win: { wolf: "狼人赢了。" } };
+    shareQuote: "「」", shareAi: { wolf: "这匹狼是 AI", other: "这位{role}是 AI" }, shareModel: "模型：{m}", win: { wolf: "狼人赢了。" } };
+  const texts = [];
+  const doc2 = { createElement: () => { const el = { width: 0, height: 0, getContext: () => ({ ...fake(el), fillText: (t) => texts.push(t) }) }; return el; } };
+  c.WWP.draw(G, { ...pick, model: "deepseek-flash" }, T, doc2);
+  assert.ok(texts.includes("这匹狼是 AI · 模型：deepseek-flash"), "the picture says the line was an AI's, and which model");
+  assert.ok(texts.some((t) => /nowheremanx\.github\.io\/lopda/.test(t)));
   const out = c.WWP.draw(G, pick, T, doc);
   assert.equal(out.width, 1080); assert.equal(out.height, 1920);
   const tones = new Set(out.lopdaTones);
@@ -764,7 +769,7 @@ test("the share picture picks a werewolf's counter-claim with its thought, by ru
   const d = out.img.data, palette = new Set(["163,173,126", "125,138,88", "74,90,50", "31,42,20"]);
   for (let i = 0; i < d.length; i += 4 * 997) assert.ok(palette.has(d[i] + "," + d[i + 1] + "," + d[i + 2]), "four tones only");
   const W = 270, cx = (W - 156) >> 1;
-  for (let y = 0; y < 156; y += 13) for (let x = 0; x < 156; x += 13) assert.equal(out.lopdaTones[(10 + y) * W + cx + x], c.WW_COVER.px[y * 156 + x]);
+  for (let y = 0; y < 130; y += 13) for (let x = 0; x < 156; x += 13) assert.equal(out.lopdaTones[(10 + y) * W + cx + x], c.WW_COVER.px[y * 156 + x]);
   /* long words are cut, never run off the box */
   const lines = c.WWP.wrap({ measureText: (t) => ({ width: Array.from(t).length * 10 }) }, "长".repeat(200), 100, 3);
   assert.equal(lines.length, 3); assert.match(lines[2], /…$/);
@@ -782,4 +787,9 @@ test("the share button comes after the game and saves a PNG through the runtime'
   assert.equal(f.type, "image/png");
   assert.match(f.name, /^werewolf-ww.+\.png$/);
   assert.match(f.data, /^data:image\/png;base64,/);
+  /* the export carries each seat's model name (the line's model, never its name or key) for a replay's picture */
+  click(app.els.exportBtn); await flush();
+  const o = JSON.parse(p.exports[p.exports.length - 1].data);
+  assert.deepEqual(o.game.models, ["m", "m", "m", "m", "m", "m"]);
+  assert.doesNotMatch(JSON.stringify(o), /Line A/);
 });

@@ -9,3 +9,6 @@ node_modules/
 
 # temporary file transfers from Claude
 _to_delete/
+
+# tools/werewolf-ai.mjs writes its games here
+werewolf-runs/

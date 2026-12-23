@@ -120,7 +120,8 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
   token line starts empty.
 - 0.6.0: the share picture: after a game (or at the end of a replay), 分享图 saves one portrait picture through the
   runtime's file dialog: the line a werewolf said and what it thought while saying it, the seat, role, day and result,
-  the cover on top and the Lo-PDA address at the foot; 1080 x 1920 in the four tones (`src/share.js`). The line is
+  a badge that says the player was an AI and which model (the line's model name, also kept in the export as `models`,
+  never the line's name or key), the cover on top (its bare bottom strip cropped) and the Lo-PDA address at the foot; 1080 x 1920 in the four tones (`src/share.js`). The line is
   picked by rules, no AI call: a werewolf's fake seer claim first, then one that vouches for someone or calls itself
   good, then the longest thought; a good player's line only when no werewolf spoke with a thought. Quoted as said,
   cut with an ellipsis where it does not fit. Only after every card is shown, so it never gives a role away.

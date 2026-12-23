@@ -11,7 +11,7 @@
  */
 var WWP = (function () {
   "use strict";
-  var W = 270, H = 480, K = 4, URL = "nowheremanx.github.io/lopda";
+  var W = 270, H = 480, K = 4, COVER_H = 130, URL = "nowheremanx.github.io/lopda";
   var TONES = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];
   var LIE = /好人|金水|平民|村民|民|信|预言家|good|villager|trust|seer/i;
 
@@ -64,19 +64,28 @@ var WWP = (function () {
       var d = g.getImageData(0, 0, W, H).data;
       for (var i = 0; i < W * H; i++) if (d[i * 4 + 3] > 110) px[i] = tone;
     }
-    /* the cover, framed in ink, the title in its sky */
-    var cv = typeof WW_COVER !== "undefined" ? WW_COVER : null, cx = (W - 156) >> 1, cy = 10;
+    /* the cover, framed in ink, the title in its sky; its rows below the scene are bare ink, so they stay out and the
+       words get the room (the owner's call, 2026-12-23) */
+    var cv = typeof WW_COVER !== "undefined" ? WW_COVER : null, cx = (W - 156) >> 1, cy = 10, ch = COVER_H;
     if (cv) {
-      rect(cx - 2, cy - 2, 160, 160, 3);
-      for (y = 0; y < 156; y++) for (x = 0; x < 156; x++) px[(cy + y) * W + cx + x] = cv.px[y * cv.w + x];
+      rect(cx - 2, cy - 2, 160, ch + 4, 3);
+      for (y = 0; y < ch; y++) for (x = 0; x < 156; x++) px[(cy + y) * W + cx + x] = cv.px[y * cv.w + x];
     }
     text(T.title, cx + 8, cy + 8, 22, 0, true);
     /* who, what they said (paper in an ink frame), what they thought (ink), in the middle of the space left */
     var q = T.shareQuote || "\u300c\u300d", say = wrap(use(14), q.charAt(0) + pick.text + q.charAt(1), W - 40, 6),
       think = wrap(use(13), pick.think, W - 40, 8), sayH = say.length * 18 + 14, thH = think.length * 17 + 14,
-      total = 24 + 17 + sayH + 12 + 17 + thH, top = cy + 160 + Math.max(10, (H - 52 - (cy + 160) - total) >> 1);
+      total = 24 + 20 + 17 + sayH + 12 + 17 + thH, top = cy + ch + 4 + Math.max(10, (H - 56 - (cy + ch + 4) - total) >> 1);
     text(fmt(T.seat, { n: pick.s + 1, name: G.names[pick.s] }) + " \u00b7 " + T.roleName[pick.role] + " \u00b7 " + fmt(T.day, { d: pick.d || 1 }), 12, top, 14, 3, true);
-    top += 24;
+    top += 22;
+    /* every line the picture can pick was a model's (choose() takes AI thoughts only), so it says so, with the model
+       where the game knows it: the point of the picture for someone who has never seen the app */
+    var ai = pick.role === "wolf" ? T.shareAi.wolf : fmt(T.shareAi.other, { role: T.roleName[pick.role] });
+    if (pick.model) ai += " \u00b7 " + fmt(T.shareModel, { m: pick.model });
+    var aiW = Math.min(W - 24, use(12, true).measureText(ai).width + 12);
+    rect(12, top, aiW, 16, 3);
+    text(ai, 18, top + 2, 12, 0, true);
+    top += 22;
     text(T.shareSaid, 12, top, 12, 3, true); top += 17;
     rect(10, top, W - 20, sayH, 3); rect(12, top + 2, W - 24, sayH - 4, 0);
     say.forEach(function (l, k) { text(l, 20, top + 8 + k * 18, 14, 3); });
@@ -85,9 +94,10 @@ var WWP = (function () {
     rect(10, top, W - 20, thH, 3);
     think.forEach(function (l, k) { text(l, 20, top + 8 + k * 17, 13, 0); });
     /* the result and where it comes from */
-    rect(0, H - 52, W, 52, 3);
-    text(G.w.winner ? T.win[G.w.winner] : "", 12, H - 46, 14, 0, true);
-    text("Lo-PDA \u00b7 " + T.title + "  " + URL, 12, H - 24, 11, 1);
+    rect(0, H - 56, W, 56, 3);
+    text(G.w.winner ? T.win[G.w.winner] : "", 12, H - 50, 14, 0, true);
+    text("Lo-PDA \u00b7 " + T.title, 12, H - 30, 12, 1, true);
+    text(URL, 12, H - 16, 12, 0, true);
     /* four device pixels to one */
     var big = doc.createElement("canvas"); big.width = W * K; big.height = H * K;
     var bg = big.getContext("2d"), img = bg.createImageData(W * K, H * K), o = img.data;
