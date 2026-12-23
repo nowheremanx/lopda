@@ -4,8 +4,9 @@ There are two ways to contribute, and they have different rules.
 
 ## 做一个 app / Make an app in 10 minutes
 
-1. Copy `sdk/template/` (or `sdk/template-game/` or `sdk/template-vn/`) to
-   `registry/apps/<id>/`. [把模板复制到 app 文件夹。]
+1. Copy `sdk/template/` (or `sdk/template-game/`, `sdk/template-vn/`, or
+   `sdk/template-ai/` for a game with an AI character, [`sdk/AI-GAME.md`](sdk/AI-GAME.md)) to
+   `registry/apps/<id>/`. [把模板复制到 app 文件夹。带 AI 角色的看 [`sdk/AI-GAME.zh.md`](sdk/AI-GAME.zh.md)。]
 2. Or give [`sdk/PROMPT.md`](sdk/PROMPT.md) to an AI assistant and ask it to
    make an app. [也可以把提示词交给 AI 助手，让它写一个 app。]
 3. Try it locally: run `python3 -m http.server 8086` from the repo root, then

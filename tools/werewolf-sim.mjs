@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// 狼人杀 / Werewolf balance lab for the six-player board (docs/design/werewolf.md). Usage:
-//   node tools/werewolf-sim.mjs [--games 5000] [--seed 1] [--json]
+// 狼人杀 / Werewolf balance lab for the six- and nine-seat boards (docs/design/werewolf.md). Usage:
+//   node tools/werewolf-sim.mjs [--seats 6|9] [--games 5000] [--seed 1] [--json]
 // Loads registry/apps/werewolf/src/rules.js and bots.js in a vm and plays whole games with rule bots under a few
 // assumptions about how the players behave. No AI, no dependencies; the tests import playGame from here.
 import vm from "node:vm";
@@ -30,10 +30,10 @@ function mulberry(seed) {
 
 /* one whole game; calls counts what would each be one model call with six AI seats (two for the wolves' kill:
    one proposes, the other agrees or changes it) */
-export function playGame(eng, seed, params) {
+export function playGame(eng, seed, params, seats = 6) {
   const { WW, WWBots } = eng;
   const p = { ...WWBots.DEFAULTS, ...params };
-  const s = WW.newGame({ seed });
+  const s = WW.newGame({ seed, seats });
   const rng = mulberry(seed * 7919 + 13), mem = {};
   const calls = { night: 0, speak: 0, last: 0, vote: 0 };
   let guard = 0;
@@ -43,7 +43,7 @@ export function playGame(eng, seed, params) {
     const err = WW.act(s, a);
     if (err) throw new Error(`bot made an illegal ${d.kind} (${err}), seed ${seed}`);
     if (d.kind === "wolf") calls.night += Math.min(2, d.seats.length);
-    else if (d.kind === "witch" || d.kind === "seer") calls.night++;
+    else if (d.kind === "witch" || d.kind === "seer" || d.kind === "shot") calls.night++;
     else if (d.kind === "speak") calls.speak++;
     else if (d.kind === "last") calls.last++;
     else if (d.kind === "vote") calls.vote += d.seats.length;
@@ -69,10 +69,10 @@ export function scenario(mode, sense) {
   return { id: mode.id + "@" + (sense == null ? "random" : sense), zh: mode.zh, p };
 }
 
-export function runScenario(eng, sc, games, seed0 = 1) {
+export function runScenario(eng, sc, games, seed0 = 1, seats = 6) {
   const r = { id: sc.id, zh: sc.zh, games, wolf: 0, good: 0, draw: 0, days: 0, calls: 0, maxCalls: 0, dayHist: {} };
   for (let g = 0; g < games; g++) {
-    const o = playGame(eng, seed0 + g, sc.p);
+    const o = playGame(eng, seed0 + g, sc.p, seats);
     r[o.winner]++;
     r.days += o.days;
     r.calls += o.total;
@@ -87,12 +87,12 @@ export function runScenario(eng, sc, games, seed0 = 1) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? +process.argv[i + 1] : d; };
-  const games = arg("--games", 5000), seed = arg("--seed", 1);
+  const games = arg("--games", 5000), seed = arg("--seed", 1), seats = arg("--seats", 6);
   const eng = loadEngine();
   const rows = [];
-  for (const m of MODES) for (const x of SENSE) rows.push({ mode: m, sense: x, r: runScenario(eng, scenario(m, x), games, seed) });
+  for (const m of MODES) for (const x of SENSE) rows.push({ mode: m, sense: x, r: runScenario(eng, scenario(m, x), games, seed, seats) });
   if (process.argv.includes("--json")) { console.log(JSON.stringify(rows.map((o) => o.r), null, 2)); process.exit(0); }
-  console.log(`wolf win rate, ${games} games a cell; columns: how often the talk lands on a wolf (random = votes at random)`);
+  console.log(`${seats} seats: wolf win rate, ${games} games a cell; columns: how often the talk lands on a wolf (random = votes at random)`);
   console.log("mode".padEnd(13) + SENSE.map((x) => (x == null ? "random" : String(x)).padStart(8)).join("") + "   days  calls(max)");
   for (const m of MODES) {
     const mine = rows.filter((o) => o.mode === m);

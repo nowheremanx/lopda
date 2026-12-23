@@ -213,7 +213,7 @@ test("the only other sites a runtime script names are the calendar's holiday add
   }
   assert.deepEqual(found.sort(), [
     /* a custom AI line's address is the user's own (decisions.md section 122): the script only names the scheme it adds */
-    'runtime/ai.js "https://"',
+    'runtime/ai.js "http://"',
     'runtime/ai.js "https://api.openai.com/v1/chat/completions"', 'runtime/ai.js "https://api.openai.com/v1/models"',
     'runtime/ai.js "https://api.anthropic.com/v1/messages"', 'runtime/ai.js "https://api.anthropic.com/v1/models"', 'runtime/ai.js "https://api.deepseek.com/chat/completions"', 'runtime/ai.js "https://api.deepseek.com/models"',
     'runtime/ai.js "https://api.moonshot.cn/v1/chat/completions"', 'runtime/ai.js "https://api.moonshot.cn/v1/models"',
@@ -223,6 +223,8 @@ test("the only other sites a runtime script names are the calendar's holiday add
     'runtime/ai.js "https://openrouter.ai/api/v1/chat/completions"', 'runtime/ai.js "https://openrouter.ai/api/v1/models"',
     'runtime/apps/calendar.js "https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/"',
     'runtime/apps/settings.js "https://nowheremanx.github.io/lopda/"',
+    /* only shown: where the handheld is when the repository is run from this computer (decisions.md section 124) */
+    'runtime/apps/settings.js "http://localhost:8086/runtime/"',
     /* the tuner (decisions.md section 69): the radio-browser.info directory and the six stations put on the dial once */
     'runtime/apps/tuner.js "https://all.api.radio-browser.info"', 'runtime/apps/tuner.js "https://de1.api.radio-browser.info"',
     'runtime/apps/tuner.js "https://de2.api.radio-browser.info"', 'runtime/apps/tuner.js "https://icecast.radiofrance.fr/fip-midfi.mp3"',

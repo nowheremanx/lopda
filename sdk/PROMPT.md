@@ -37,7 +37,8 @@ Hard rules for index.html:
   tricks that create new colors, no gradients between other colors.
 - Font: monospace only. No emoji anywhere.
 - Touch input with pointer events. Keyboard optional. Never use alert, confirm
-  or prompt; build any confirmation into the page.
+  or prompt; build any confirmation into the page. No <form>: its submit event
+  never fires here; use a button click and the Enter key (not while isComposing).
 - Opens with one short line of instructions and a start button.
 - Text short, in two languages: Chinese and English. The runtime sets PAD.lang
   to "zh" or "en"; older runtimes leave it undefined, so fall back to Chinese.

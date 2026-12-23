@@ -123,10 +123,51 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
 - 0.2.1: the cover (the owner's picture, reduced to 156 x 156 in the four tones, `src/cover.js`) on lo-title's card with a
   row of buttons, the title in the night sky at the left, clear of the moon; the AI line choice moved to its own page.
 
+## Nine seats, step 1: the rules and the balance runs (engine only, no AI yet)
+
+The owner chose nine seats as the next board (2026-12-23), after the prompt work, with six kept as the quick game.
+
+- **The board:** the standard 预女猎: 3 werewolves, 3 villagers, the seer, the witch, the hunter. No sheriff. 屠边: the wolves win
+  when all three gods or all three villagers are out, the good side when all wolves are out; both at once, the good side
+  (as at six).
+- **The hunter (checked against the rules pages below):** when the werewolves kill him, or he is voted out, he may shoot one
+  player; poisoned by the witch, he has no shot. The one he shoots dies when he does. My choices where the sources leave
+  room: he shoots right after his death is told (at dawn, or at the vote), before any last words, and may keep the shot.
+  In the day the shot player has last words; at night only on night 1, like everyone else. The shot is public (it shows
+  he was the hunter). A shot that takes the last wolf, or the last god or villager, ends the game at once.
+- **Last words and the witch** as at six: the first night's dead and the voted out speak; later night deaths do not; the
+  witch saves herself only on night 1.
+- **Built:** `WW.newGame({seats: 9})` (six by default; `WW.BOARDS`), the `shot` decision and event, `WW.count(s)` in place
+  of the fixed six; a game saved before the boards plays on. The rule bots shoot the player they most suspect (the day's
+  talk when they have nothing better). `node tools/werewolf-sim.mjs --seats 9`.
+- **The runs (3000 games a cell, wolf win rate; columns as at six: how often the talk lands on a wolf):**
+
+  | mode | random | 0.33 | 0.5 | 0.67 | 0.8 | days | calls (max) |
+  |---|---|---|---|---|---|---|---|
+  | nobody claims the seer | 99% | 89% | 73% | 51% | 31% | 3.3 | 55 (80) |
+  | the seer claims day 1 | 96% | 85% | 67% | 45% | 27% | 3.4 | 56 (79) |
+  | the seer claims, a wolf counter-claims | 94% | 95% | 81% | 55% | 30% | 3.1 | 52 (78) |
+  | a wolf claims day 1, the seer day 2 | 97% | 98% | 93% | 82% | 67% | 3.0 | 50 (79) |
+  | a counter-claim, no save on night 1 | 97% | 97% | 88% | 71% | 49% | 2.7 | 42 (81) |
+
+  At six the same rows read 56% / 75% at 0.5; at nine 67% / 81%. Nine leans a little further to the wolves with these
+  bots (three wolves vote as one bloc against six scattered good votes), and an even game needs the good side to read the
+  table at about 0.67 rather than 0.6. The good side's tools grow with more days (more talk and votes), which the bots do
+  not use, so real players may sit closer to even. If real games come out lopsided, the usual levers, in the order I would
+  try them: the witch may save herself every night; the hunter is told at night whether he can shoot (a softer change);
+  four villagers and two wolves plus a god (a different board, the owner's call).
+- **Cost, roughly:** 52 to 56 model calls a game against 30 at six (about 1.8 times), each turn's conversation longer with
+  nine seats, so tokens about twice; the wait before your own speech grows by up to eight speeches.
+
+Sources: https://www.sohu.com/a/401868306_120099897 (a nine-seat 预女猎 game's rules: no sheriff, the hunter shoots when
+killed or voted out, not when poisoned, night-1 and day deaths have last words), https://www.cnblogs.com/qiansizhezhiluan/p/13369879.html
+(the shot dies at the hunter's time; the nine-seat board), https://www.bilibili.com/opus/818045172306673672.
+
 ## Next
 
 3. Measure real models with tools/werewolf-ai.mjs and in the app; adjust the playbook where they play badly.
-4. Showcase games shipped with the app, a share picture, the nine-seat board.
+4. Showcase games shipped with the app, a share picture.
+5. Nine seats, step 2: the AI at the nine-seat table and its screen (after the owner's compare runs), the seat count chosen at the start.
 
 Sources: https://hi8.com/g/langrensha/guize, https://www.langrensha.net/strategy/2021092802.html,
 https://werewolv.es/small-setups/playing-werewolf-mafia-with-six-players (wolves about 62% at six in their setup),

@@ -1,9 +1,10 @@
 /*
- * Lo-PDA runtime: the AI line (decisions.md sections 34, 61 and 122). Six OpenAI-style chat completions providers and
+ * Lo-PDA runtime: the AI line (decisions.md sections 34, 61, 122 and 124). Six OpenAI-style chat completions providers and
  * Anthropic's own Messages API from a fixed table; the request goes to the chosen provider's own address, called straight from the page with the user's own
  * key, and the key is only ever sent there (never to another provider, never to a URL a caller passes). One more entry,
  * "custom", is an OpenAI-compatible service the user typed the address of: that address is stored with its key in one line and
- * is read for that entry only, so a table provider's key can never follow it. Each table provider
+ * is read for that entry only, so a table provider's key can never follow it. The address may also be a model on the player's
+ * own computer or home network (Ollama, LM Studio), over plain http and with no key. Each table provider
  * answers the browser's CORS check, so no server sits in between. Streams the answer as server-sent events and hands it
  * over piece by piece. A model can think for minutes before it writes; a reasoning model streams its thinking.
  * Every byte that arrives is reported (onSignal), so a screen can show the line is alive and not stuck.
@@ -17,6 +18,8 @@ var URL_CHAT="https://openrouter.ai/api/v1/chat/completions",
   IDLE=60000,               // give up when nothing arrived for this long (a slow model thinks before it writes)
   LIST_MS=20000,            // a provider's model list that has not arrived by then is given up
   THINK_ROOM=4000,          // max_tokens added for the thinking of a turn that may think (ask({room:true}))
+  NEAR_IDLE=300000,         // a model on this computer is loaded from the disk and then reads the whole prompt before its first word
+  NEAR_MS=60000,            // its model list: the browser may be asking the player whether this page may reach the computer
   PROBE_MS=8000;            // the questions asked after a call that failed without a word: a host that has not answered by then is out of reach
 
 /* The providers, in the order the screens list them (decisions.md sections 61 and 122). The address is the only place the key is sent; providers are never tried in turn.
@@ -84,9 +87,13 @@ var PROVIDERS=[
     listKeep:/^(gpt-|chat-|o\d|ft:)/, listDrop:/image|audio|realtime|live|transcribe|tts|instruct|search|codex|-pro\b|cyber|daybreak|rosalind|-oss-/},
   /* The user's own address (decisions.md section 122): any OpenAI-compatible service over https, often a relay. No address,
      model or site here: they are the line's. What it runs is unknown, so the request follows OpenAI's names for the models
-     that need them (thinks() below), and one HTTP 400 is answered with the plainest request there is. */
+     that need them (thinks() below), and one HTTP 400 is answered with the plainest request there is.
+     quickNear: what a short turn adds for a model near by (cleanBase()). Ollama refuses "low" for a model that cannot think
+     and takes "none" for every model (0.40.25, 2026-12-23). roomNear: the room for thinking then: gpt-oss thinks whatever it is
+     told, and a tiny model that runs on until the limit should not take minutes. keyless: may this address go without a key? */
   {id:"custom", custom:true, name:{zh:"自定义", en:"Custom"}, url:"", models:"", model:"", vision:true, visionModel:"",
-    site:"", keyHint:"", usageOpt:true, quick:{reasoning_effort:"low"}, thinkRoom:4000, idle:180000, blind:true}
+    site:"", keyHint:"", usageOpt:true, quick:{reasoning_effort:"low"}, quickNear:{reasoning_effort:"none"}, roomNear:1500, thinkRoom:4000, idle:180000, blind:true,
+    listDrop:/embed|rerank/i, keyless:function(url){ return !!cleanBase(url).near; }}
 ];
 var ANTHROPIC_VERSION="2026-10-21", ANTHROPIC_MAX=4096;  // max_tokens is required there; this when a caller gives none
 
@@ -95,7 +102,7 @@ var ANTHROPIC_VERSION="2026-10-21", ANTHROPIC_MAX=4096;  // max_tokens is requir
 function keyHeaders(prov,key){
   if(prov.kind==="anthropic") return {"x-api-key":key, "anthropic-version":ANTHROPIC_VERSION,
     "anthropic-dangerous-direct-browser-access":"true"};
-  return {"Authorization":"Bearer "+key};
+  return key ? {"Authorization":"Bearer "+key} : {};
 }
 /* an OpenAI-style picture part (a data: URL) as an Anthropic image block; anything else stays as text */
 function anthropicPart(c){
@@ -135,19 +142,48 @@ function anthropicCode(type){
     type==="overloaded_error" || type==="api_error" ? "server" : type==="billing_error" ? "credit" : "http";
 }
 
-/* The address of a custom line as typed -> {base, host} or {err: "none" | "http" | "bad"}. https only: from an https page the
-   browser blocks http, and the key would travel in the clear. No user:password, query or fragment. A whole endpoint
-   (…/chat/completions) is cut back to its base; a bare host gets /v1, where these services listen. */
+/* Is this host near the player? "loopback": the same machine; "local": the home network, a private IPv4 address or a
+   .local name, which no public site can hold; "": anywhere else. Only what the name itself proves: a bare "nas" may be anybody. */
+function near(hostname){
+  var h=String(hostname||"").toLowerCase().replace(/\.$/,""), m;
+  if(h==="localhost" || /\.localhost$/.test(h) || h==="[::1]") return "loopback";
+  m=/^(\d+)\.(\d+)\.\d+\.\d+$/.exec(h);
+  if(m){
+    if(m[1]==="127") return "loopback";
+    if(m[1]==="10" || (m[1]==="192" && m[2]==="168") || (m[1]==="169" && m[2]==="254") || (m[1]==="172" && +m[2]>=16 && +m[2]<=31)) return "local";
+    return "";
+  }
+  return /[^.]\.local$/.test(h) ? "local" : "";
+}
+/* The address of a custom line as typed -> {base, host, near?} or {err: "none" | "http" | "bad"}. https, except near the
+   player (near() above): there the words and the key never cross the internet, and these servers speak http only. No
+   user:password, query or fragment. A whole endpoint (…/chat/completions) is cut back to its base; a bare host gets /v1,
+   where these services listen. */
 function cleanBase(text){
-  var s=String(text==null ? "" : text).replace(/^\s+|\s+$/g,""), u, path;
+  var s=String(text==null ? "" : text).replace(/^\s+|\s+$/g,""), u, path, by, out;
   if(!s) return {err:"none"};
-  if(/^http:/i.test(s)) return {err:"http"};
-  if(!/^[a-z][a-z0-9+.\-]*:\/\//i.test(s)) s="https://"+s;
+  if(!/^[a-z][a-z0-9+.\-]*:\/\//i.test(s)){
+    /* no scheme typed: http for a near one, https for the rest */
+    try{ u=new URL("http://"+s); }catch(e){ return {err:"bad"}; }
+    s=(near(u.hostname) || u.hostname==="0.0.0.0" ? "http" : "https")+"://"+s;
+  }
   try{ u=new URL(s); }catch(e){ return {err:"bad"}; }
-  if(u.protocol!=="https:" || !u.hostname || u.username || u.password || u.search || u.hash) return {err:"bad"};
-  if(!/[.:]/.test(u.hostname) && u.hostname!=="localhost") return {err:"bad"};
+  /* 0.0.0.0 is where a server listens ("everywhere"), not where to find it */
+  if(u.hostname==="0.0.0.0") u.hostname="127.0.0.1";
+  by=near(u.hostname);
+  if(u.protocol==="http:" && !by) return {err:"http"};
+  if(!/^https?:$/.test(u.protocol) || !u.hostname || u.username || u.password || u.search || u.hash) return {err:"bad"};
+  if(!/[.:]/.test(u.hostname) && !by) return {err:"bad"};
   path=u.pathname.replace(/\/+$/,"").replace(/\/(chat\/completions|completions|models)$/,"").replace(/\/+$/,"");
-  return {base:u.origin+(path || "/v1"), host:u.host};
+  /* Ollama's own API is at /api on the same port; the OpenAI-compatible one is what is spoken here */
+  if(by) path=path.replace(/^\/api(\/(chat|generate|tags))?$/,"");
+  out={base:u.origin+(path || "/v1"), host:u.host};
+  if(by) out.near=by;
+  return out;
+}
+/* how long a line may stay silent: a provider's own idle, longer for a model near the player */
+function patience(prov,base){
+  return prov && prov.custom && cleanBase(base).near ? NEAR_IDLE : prov && prov.idle || IDLE;
 }
 /* where one request goes: the table's own addresses, or for "custom" (and only there) the line's */
 function target(prov,base){
@@ -160,7 +196,8 @@ function target(prov,base){
 function thinks(model){ model=String(model||""); return /(^|\/)(gpt-([5-9]|\d\d)|o\d)/i.test(model) && !/chat/i.test(model); }
 /* may this id of the provider's list be offered as a chat model? */
 function listed(prov,id){
-  return !(prov && prov.listKeep) || (prov.listKeep.test(id) && !prov.listDrop.test(id));
+  if(prov && prov.listDrop && prov.listDrop.test(id)) return false;
+  return !(prov && prov.listKeep) || prov.listKeep.test(id);
 }
 
 /* one entry by id, or null: the screens look a provider up before showing it, ask() refuses an unknown one */
@@ -239,6 +276,7 @@ function failed(res,pid){
   }
   return Promise.resolve(got).then(function(text){
     var j; try{ j=JSON.parse(text); }catch(e){ j=null; }
+    if(j && typeof j.error==="string") j={error:{message:j.error}};  /* LM Studio says some of them this way */
     throw more(err(bodyCode(pid,status,j) || httpCode(status)),text,j);
   },function(){
     throw err(httpCode(status));
@@ -252,13 +290,15 @@ function retryAfter(res){
   return isFinite(n) && n>0 ? Math.min(60000,Math.round(n*1000)) : 0;
 }
 
-/* env: {fetch, setTimeout, clearTimeout}
+/* env: {fetch, setTimeout, clearTimeout, page?: {https, webkit}, permission?(name) -> Promise of "granted" | "prompt" |
+   "denied" | ""}: page and permission say why a near address did not answer (reason() below).
    ask({provider, base, key, model, fallbackModel, messages, max, temperature, quick, onText(piece, all), onModel(name), onSignal(s),
    onUsage({in, out, cached})}) -> Promise of
    the whole answer; .stop() ends it ("stopped"). provider is an id from PROVIDERS, missing means "openrouter"; model wins
    over fallbackModel, which wins over the provider's own default. s = {phase: "open" (the line is up, nothing written yet)
    | "think" | "write", think, text}: called once the response arrives and again for every piece, keep-alive comments
    included; think and text count characters.
+   json: the answer should be a JSON object; only a model near the player is held to it.
    base: the address of a "custom" line (cleanBase()), ignored for every other provider.
    models({provider, base, key}) -> Promise of the provider's parsed model list (see models() below).
    probe({base}) -> Promise of whether a custom line's host answers at all (see probe() below). */
@@ -270,6 +310,7 @@ function host(env){
     /* OpenAI's older models refuse the field with a 400 a web page cannot read, so it goes only to those that think */
     if(prov && prov.id==="openai" && !thinks(o.model || o.fallbackModel || prov.model)) quick=false;
     var ant=!!(prov && prov.kind==="anthropic"), own=!!(prov && prov.custom), otherMax=false, halt=null;
+    var by=own ? cleanBase(o.base).near : "", extra=(by && prov.quickNear) || (prov && prov.quick);
     /* plain (a custom line's second try after HTTP 400): the model, the messages and the limit, nothing optional */
     function body(withQuick,plain){
       var openai=own && thinks(o.model), maxField=(prov && prov.maxField) || (openai ? "max_completion_tokens" : "max_tokens");
@@ -287,25 +328,32 @@ function host(env){
       else if(o.max) b[maxField]=o.max;
       if(!ant && !plain && !openai && !(prov && prov.noTemp) && typeof o.temperature==="number") b.temperature=o.temperature;
       if(prov && prov.usageOpt && !plain) b.stream_options={include_usage:true};
+      /* a small local model often forgets to answer in JSON; Ollama and LM Studio can hold it to that. (json_object, the
+         older way to say it, is refused by LM Studio.) The services far away differ too much, and are not asked. */
+      if(by && o.json && !plain) b.response_format={type:"json_schema", json_schema:{name:"answer", schema:{type:"object"}}};
       if(withQuick){
-        for(k in prov.quick) if(Object.prototype.hasOwnProperty.call(prov.quick,k)) b[k]=prov.quick[k];
-        if(prov.thinkRoom && b[maxField]) b[maxField]+=prov.thinkRoom;
+        for(k in extra) if(Object.prototype.hasOwnProperty.call(extra,k)) b[k]=extra[k];
+        if(prov.thinkRoom && b[maxField]) b[maxField]+=(by && prov.roomNear) || prov.thinkRoom;
       }
       /* a turn that may think (o.room, a store app's call that is not quick): many providers count the thinking against
          max_tokens, so the room for it is added, or the answer is cut off before it starts */
-      else if((o.room || (plain && quick)) && b[maxField]) b[maxField]+=(prov && prov.thinkRoom) || THINK_ROOM;
+      else if((o.room || (plain && quick)) && b[maxField]) b[maxField]+=(by && quick && prov.roomNear) || (prov && prov.thinkRoom) || THINK_ROOM;
       return b;
     }
     /* one request; a short turn whose extra fields the provider refused (HTTP 400) goes once more without them, and a
        custom line's request goes once more as plain as it can be */
     var p=run(quick).then(null,function(e){
+      /* the player has just allowed this page to reach the computer: the same request once more */
+      if(e && e.code==="again" && !stopped) return run(quick);
+      throw e;
+    }).then(null,function(e){
       if((quick || own) && !stopped && e && e.message==="HTTP 400"){ otherMax=own && !!e.otherMax; return run(false,own); }
       throw e;
     });
     function run(withQuick,plain){
       ctl=typeof AbortController==="function" ? new AbortController() : null;
       var my=ctl, why=null, timer=0, all="", model="", think=0, sse=lines(), use=null, answered=false, status=0, asked="";
-      function idle(){ unlater(timer); timer=later(function(){ why="timeout"; if(my) my.abort(); }, prov ? prov.idle || IDLE : IDLE); }
+      function idle(){ unlater(timer); timer=later(function(){ why="timeout"; if(my) my.abort(); }, patience(prov,o.base)); }
       function signal(){ if(o.onSignal) o.onSignal({phase:all ? "write" : think ? "think" : "open", think:think, text:all.length}); }
       /* one decoded piece: true once the stream said [DONE] */
       function take(text){
@@ -365,7 +413,7 @@ function host(env){
       function mark(x){ if(status) x.status=status; x.model=asked; return x; }
       return Promise.resolve().then(function(){
         if(!prov) throw fail("http","unknown provider");
-        if(!o.key) throw fail("nokey");
+        if(!o.key && !(own && prov.keyless(o.base))) throw fail("nokey");
         var to=target(prov,o.base);
         if(!to || (own && !o.model)) throw fail("http","no address or model");
         if(stopped) throw fail("stopped");
@@ -406,6 +454,7 @@ function host(env){
         unlater(timer);
         /* ours carry a word; a DOMException's code is a number (an abort is 20) */
         if(e && typeof e.code==="string") throw mark(e);
+        if(why==="timeout" && by && !stopped && !answered) return unasked(o).then(function(yes){ throw mark(fail(stopped ? "stopped" : yes ? "lna" : why)); });
         if(stopped || why || answered || !prov.blind) throw mark(fail(stopped ? "stopped" : why || "offline", e && e.message));
         /* 停止 does not wait for the reason */
         return Promise.race([reason(prov,o),new Promise(function(done){ halt=function(){ done("stopped"); }; })]).then(function(code){ throw mark(fail(stopped ? "stopped" : code, e && e.message)); });
@@ -416,14 +465,27 @@ function host(env){
   }
   /* models({provider, key}) -> Promise of the provider's model list, parsed from its own address. The key rides along
      only to the provider it belongs to; OpenRouter's list is public, so no key is sent there at all. */
+  /* A custom line's list is often the first thing asked of it, so when nobody answers the reason is looked for here too. */
+  function models(o){
+    var prov=provider(o && o.provider);
+    return list(o).then(null,function(e){
+      if(prov && prov.custom && e && e.code==="listtimeout") return unasked(o).then(function(yes){ throw yes ? fail("lna") : e; });
+      if(!(prov && prov.custom && e && e.code==="offline")) throw e;
+      return silent(o).then(function(code){
+        if(code==="again") return list(o);
+        throw fail(code, e.message);
+      });
+    });
+  }
   /* A list that has not arrived after LIST_MS is given up as "listtimeout" (issue #416): the picker then falls back to the
      list it keeps, and says why, instead of waiting on a request that may never answer. o.wait overrides it (tests). */
-  function models(o){
-    var prov=provider(o && o.provider), key=(o && o.key) || "", wait=(o && o.wait) || LIST_MS;
+  function list(o){
+    var prov=provider(o && o.provider), key=(o && o.key) || "", free=!!(prov && prov.keyless && prov.keyless(o.base));
+    var wait=(o && o.wait) || (free ? NEAR_MS : LIST_MS);
     var ctl=typeof AbortController==="function" ? new AbortController() : null, timer=0, gaveUp=false;
     var work=Promise.resolve().then(function(){
       if(!prov) throw fail("http","unknown provider");
-      if(prov.id!=="openrouter" && !key) throw fail("nokey");
+      if(prov.id!=="openrouter" && !key && !free) throw fail("nokey");
       var to=target(prov,o.base);
       if(!to) throw fail("http","no address");
       var headers=prov.id!=="openrouter" ? keyHeaders(prov,key) : {};
@@ -444,13 +506,44 @@ function host(env){
   /* A chat request that failed before any answer could be read. The browser says no more than "failed", so the model list,
      which costs nothing, is asked with the same key: what it answers is the reason. -> "key", "credit", "region", "busy",
      "server": it said so; "hidden": the list is fine, so the chat address refused in words a web page may not read (no
-     credit, or not this model, most of the time); "cors": a custom line's host is there but lets no web page call it;
-     "offline": nobody answered. */
+     credit, or not this model, most of the time); for a custom line nobody answered on, what silent() finds; "offline":
+     nobody answered. */
   function reason(prov,o){
-    return models({provider:prov.id, base:o.base, key:o.key, wait:PROBE_MS}).then(function(){ return "hidden"; },function(e){
+    return list({provider:prov.id, base:o.base, key:o.key, wait:prov.custom && cleanBase(o.base).near==="loopback" ? NEAR_MS : PROBE_MS}).then(function(){ return "hidden"; },function(e){
       var c=e && e.code;
-      if(c==="offline" || c==="listtimeout") return prov.custom ? probe(o).then(function(there){ return there ? "cors" : "offline"; }) : "offline";
+      if(c==="offline" || c==="listtimeout") return prov.custom ? silent(o) : "offline";
       return typeof c==="string" && c!=="http" && c!=="model" ? c : prov.custom ? "http" : "hidden";
+    });
+  }
+  /* the browser's own permission for a near address: "granted", "prompt", "denied", or "" where there is none */
+  function may(o){
+    var by=cleanBase(o && o.base).near;
+    if(!by || !env.permission) return Promise.resolve("");
+    return Promise.resolve().then(function(){ return env.permission(by==="loopback" ? "loopback-network" : "local-network"); }).then(function(s){ return s || ""; },function(){ return ""; });
+  }
+  /* A request to a near address waits for as long as the browser's question stands there unanswered (Chrome 159; with nothing
+     listening it fails at once instead, whatever the permission): a wait that ran out then means nobody said yes. A page
+     served over http asks nothing. */
+  function unasked(o){
+    return env.page && env.page.https ? may(o).then(function(s){ return s==="prompt" || s==="denied"; }) : Promise.resolve(false);
+  }
+  /* Why a custom line's host said nothing at all. -> "cors": it is there but lets no web page call it; "offline": out of
+     reach. Near the player (cleanBase()) there is more to tell: "mixed": this browser (WebKit) keeps an https page from
+     every http address, this computer's too; "lna": the player, or a setting, told the browser to keep this page off the
+     computer or the home network (Local Network Access: Chrome since 142, Firefox since 153); "down": nobody listens
+     there; "again": the player said yes to that question only just now. */
+  function silent(o){
+    var at=cleanBase(o && o.base), by=at.near, page=env.page || {};
+    if(by && page.https && page.webkit && /^http:/.test(at.base)) return Promise.resolve("mixed");
+    return may(o).then(function(before){
+      if(before==="denied") return "lna";
+      return probe(o).then(function(there){
+        return may(o).then(function(after){
+          if(after==="denied") return "lna";
+          if(there) return before==="prompt" && after==="granted" ? "again" : "cors";
+          return by ? "down" : "offline";
+        });
+      });
     });
   }
   /* A browser says the same nothing for "no such host" and "that host does not let web pages call it" (CORS). So
@@ -464,7 +557,7 @@ function host(env){
       Promise.resolve().then(function(){
         return env.fetch(to.models,{method:"GET", mode:"no-cors", signal:ctl ? ctl.signal : undefined, credentials:"omit", referrerPolicy:"no-referrer", cache:"no-store"});
       }).then(function(){ return true; },function(){ return false; }),
-      new Promise(function(done){ timer=later(function(){ if(ctl) try{ ctl.abort(); }catch(e){} done(false); },PROBE_MS); })
+      new Promise(function(done){ timer=later(function(){ if(ctl) try{ ctl.abort(); }catch(e){} done(false); },cleanBase(o && o.base).near==="loopback" ? NEAR_MS : PROBE_MS); })
     ]).then(function(v){ unlater(timer); return v; });
   }
   return {ask:ask, models:models, probe:probe};
@@ -472,5 +565,5 @@ function host(env){
 
 window.LopdaAI={host:host, lines:lines, httpCode:httpCode, bodyCode:bodyCode, usageOf:usageOf, anthropicMessages:anthropicMessages,
   anthropicUsage:anthropicUsage, URL:URL_CHAT, MODEL:MODEL, IDLE:IDLE, LIST_MS:LIST_MS,
-  PROVIDERS:PROVIDERS, provider:provider, cleanBase:cleanBase, listed:listed};
+  PROVIDERS:PROVIDERS, provider:provider, cleanBase:cleanBase, listed:listed, patience:patience};
 })();
