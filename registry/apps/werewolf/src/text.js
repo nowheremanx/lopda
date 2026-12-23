@@ -2,7 +2,9 @@
 var WW_TEXT = {
   zh: {
     title: "狼人杀", sub: "试玩版：6 人局，2 狼、预言家、女巫、2 平民。你和五个 AI 一桌，身份随机发；也能看六个 AI 打。",
-    playBtn: "和 AI 一起玩", youMark: "（你）", youOut: "你出局了。现在亮出所有身份、夜里的事和每人的想法，接着看完这局。",
+    linesBtn: "AI 线路", pickHint: "选 · A 确定", coverNote: "2 狼、预言家、女巫、2 民",
+    mResume: "继续", mSetup: "接线路", mPlay: "开一局", mWatch: "观战", mLines: "线路", linesNote: "选座位用哪条 AI 线路", setupNote: "没有 AI 线路，机器人代打", playNote: "你和五个 AI 一桌，身份随机", watchNote: "看六个 AI 打，身份全亮", resumeNote: "上一局打到{at}",
+    youMark: "（你）", youOut: "你出局了。现在亮出所有身份、夜里的事和每人的想法，接着看完这局。",
     yourRole: "你的身份：{role}。", yourMate: "你的狼队友：{n} 号。", youWere: "你是{role}。", yourTurn: "轮到你了。", nightFalls: "天黑了……",
     victimMine: "今晚狼人刀的是 {who}。",
     askKill: "今晚刀谁？", askKillProp: "队友 {who} 提议刀 {t}。你来定：", askVictim: "今晚被刀的是 {who}。", askNoVictim: "解药用掉了，你不知道今晚刀的是谁。",
@@ -10,7 +12,7 @@ var WW_TEXT = {
     askVote: "投票：把谁投出去？", askRunoff: "平票重投：", saveBtn: "救", noneBtn: "不用药", sayBtn: "说", passBtn: "过", pass: "过。",
     sayHint: "说点什么（最多 100 字）", abstainBtn: "弃票",
 
-    watch: "观战：六个 AI", resume: "继续上局", rules: "规则", back: "返回", line: "所有座位用", lineDef: "默认线路", lineMix: "轮流用我的各条线路",
+    rules: "规则", back: "返回", line: "所有座位用", lineDef: "默认线路", lineMix: "轮流用我的各条线路",
     cost: "一局大约 25 到 60 次 AI 调用，每次都带上这一局到目前为止的经过，走你自己的 AI 线路和预算。",
     noAi: "这台掌机还不支持商店 app 用 AI，请更新掌机。", notReady: "还没有可用的 AI 线路：{why}。没有线路时由规则机器人代打。", toSettings: "去设置 AI 线路",
     rulesText: "6 人：2 狼人、预言家、女巫、2 平民，预言家和女巫是神。夜里狼人一起刀一个人；女巫一瓶解药一瓶毒药，一晚最多用一瓶，只有第一晚能救自己，解药用掉后不再知道刀口；预言家查验一人是不是狼。天亮只说谁死了不说死因；第一晚死的和被投出的有遗言。白天按座位轮流发言，然后一起投票，可以弃票；平票的人再说一次、其余人在他们之间重投，再平没人出局。狼人全部出局好人赢；两个神或两个平民都出局狼人赢（同时发生算好人赢）。",
@@ -30,7 +32,9 @@ var WW_TEXT = {
   },
   en: {
     title: "Werewolf", sub: "Trial: six seats, 2 werewolves, the seer, the witch, 2 villagers. Play one seat with five AI, dealt at random, or watch six AI.",
-    playBtn: "Play with AI", youMark: " (you)", youOut: "You are out. Every card, night move and thought is shown now; watch the rest.",
+    linesBtn: "AI lines", pickHint: "pick · A", coverNote: "6 seats, 2 of them wolves",
+    mResume: "Resume", mSetup: "Setup", mPlay: "Play", mWatch: "Watch", mLines: "Lines", linesNote: "Which AI line the seats use", setupNote: "No AI line: rule bots play", playNote: "You and five AI", watchNote: "Six AI, every card shown", resumeNote: "Last game: {at}",
+    youMark: " (you)", youOut: "You are out. Every card, night move and thought is shown now; watch the rest.",
     yourRole: "Your role: {role}.", yourMate: "Your fellow werewolf: seat {n}.", youWere: "You were the {role}.", yourTurn: "Your turn.", nightFalls: "Night falls...",
     victimMine: "Tonight the werewolves attacked {who}.",
     askKill: "Whom do you kill tonight?", askKillProp: "Your teammate {who} proposes {t}. Your call:", askVictim: "Tonight's victim: {who}.", askNoVictim: "Your save is used: you are not told tonight's victim.",
@@ -38,7 +42,7 @@ var WW_TEXT = {
     askVote: "Vote: whom do you put out?", askRunoff: "Runoff:", saveBtn: "Save", noneBtn: "No potion", sayBtn: "Say", passBtn: "Pass", pass: "Pass.",
     sayHint: "Say something (up to 400 characters)", abstainBtn: "Abstain",
 
-    watch: "Watch six AI", resume: "Resume", rules: "Rules", back: "Back", line: "Every seat uses", lineDef: "Default line", lineMix: "My lines in turn",
+    rules: "Rules", back: "Back", line: "Every seat uses", lineDef: "Default line", lineMix: "My lines in turn",
     cost: "A game is about 25 to 60 AI calls, each with the game so far, on your own AI line and budget.",
     noAi: "This handheld cannot give apps AI yet: please update it.", notReady: "No AI line ready ({why}). Rule bots play without one.", toSettings: "AI line settings",
     rulesText: "Six: 2 werewolves, the seer, the witch, 2 villagers; the seer and the witch are the gods. At night the werewolves kill one player; the witch has one save and one poison, at most one a night, saves herself on the first night only, and is not told the victim once the save is gone; the seer checks one player. At dawn the dead are named, not how. The first night's dead and the voted out say last words. By day everyone speaks in seat order, then all vote at once (abstaining allowed); on a tie the tied speak again and the others vote between them, a second tie sends nobody out. The good side wins when both werewolves are out; the werewolves win when both gods or both villagers are out (both at once: good wins).",

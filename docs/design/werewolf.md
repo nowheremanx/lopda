@@ -109,12 +109,14 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
 - When the player is out, and when the game ends, everything shows: every card, the nights, every thought. The game
   goes on to its end with the player watching (my choice; the alternative, skipping ahead, would need rule bots and
   change the result).
-- Not yet: a structured seer claim from the player (models read it from the words), export and replay, the lo-title cover.
+- Not yet: a structured seer claim from the player (models read it from the words), export and replay.
+- 0.2.1: the cover (the owner's picture, reduced to 156 x 156 in the four tones, `src/cover.js`) on lo-title's card with a
+  row of buttons, the title in the night sky at the left, clear of the moon; the AI line choice moved to its own page.
 
 ## Next
 
 3. Measure real models with tools/werewolf-ai.mjs and in the app; adjust the playbook where they play badly.
-4. The lo-title cover the store's games use; export and replay.
+4. Export and replay.
 
 Sources: https://hi8.com/g/langrensha/guize, https://www.langrensha.net/strategy/2021092802.html,
 https://werewolv.es/small-setups/playing-werewolf-mafia-with-six-players (wolves about 62% at six in their setup),
