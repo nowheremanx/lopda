@@ -62,7 +62,7 @@ const lastMsg = (req) => req.messages[req.messages.length - 1].content;
 function legal(req) {
   const q = lastMsg(req), now = q.slice(q.lastIndexOf("NOW:"));
   const m = /(?:pick|check|seats) ([\d, ]+)/.exec(now), seat = m ? parseInt(m[1], 10) : 0;
-  return JSON.stringify({ think: "想一想", kill: seat, check: seat, vote: seat, save: /You may save them/.test(now), poison: "none",
+  return JSON.stringify({ think: "想一想", kill: seat, check: seat, vote: seat, shoot: seat, save: /You may save them/.test(now), poison: "none",
     say: /last words/.test(now) ? "我是好人。" : "我先听听。", claim: null });
 }
 
@@ -216,6 +216,7 @@ async function seated(role, opts = {}) {
     const app = bootDom(FILE, { pad: p, seed });
     if (opts.delay) p.timer = app.get("setTimeout");
     await run(app, () => false, 3);
+    if (opts.nine) pick(app, "seats");
     pick(app, "play");
     await run(app, () => p.saves.game, 5);
     const g = p.saves.game;
@@ -792,4 +793,85 @@ test("the share button comes after the game and saves a PNG through the runtime'
   const o = JSON.parse(p.exports[p.exports.length - 1].data);
   assert.deepEqual(o.game.models, ["m", "m", "m", "m", "m", "m"]);
   assert.doesNotMatch(JSON.stringify(o), /Line A/);
+});
+
+/* ---------- nine seats (docs/design/werewolf.md): the board picked on the menu, the AI at the table, the hunter ---------- */
+test("nine seats: the menu turns the board, keeps the choice, and a watched game of nine AI plays to the end in two kill calls a night", async () => {
+  const p = pad();
+  const app = bootDom(FILE, { pad: p, seed: 3 });
+  await run(app, () => false, 5);
+  assert.ok(acts(app).includes("seats"));
+  pick(app, "seats");
+  assert.deepEqual(p.saves.seats, { n: 9 });
+  assert.match(app.els.cover.getAttribute("data-note"), /3 狼/);
+  pick(app, "watch");
+  await run(app, () => p.saves.game && p.saves.game.w.winner, 8000);
+  const g = p.saves.game;
+  assert.equal(g.names.length, 9); assert.equal(g.w.n, 9); assert.equal(g.tok.length, 9);
+  assert.equal(new Set(g.names).size, 9);
+  assert.equal(app.els.seats.className, "nine", "nine seats sit in rows of five");
+  assert.ok(g.w.winner);
+  /* every model hears the nine-seat rules and the hunter; the wolves' kill is two calls a night, not three */
+  const sys = p.calls.map((c) => c.messages[0].content);
+  assert.ok(sys.every((t) => /table of nine/.test(t) && /THE HUNTER/.test(t)));
+  assert.ok(sys.some((t) => /YOUR TEAMMATES:/.test(t)));
+  const nights = {};
+  for (const c of p.calls) {
+    const q = lastMsg(c);
+    if (!/tonight's kill|proposes killing/.test(q)) continue;
+    const d = /Night (\d+)/.exec(q); const k = d ? d[1] : "?"; nights[k] = (nights[k] || 0) + 1;
+  }
+  for (const k in nights) assert.ok(nights[k] <= 2, "night " + k + ": " + nights[k] + " kill calls");
+  /* a game of six afterwards is still six */
+  const q = pad({ saved: null });
+  const app2 = bootDom(FILE, { pad: q, seed: 4 });
+  await run(app2, () => false, 5);
+  pick(app2, "watch");
+  await run(app2, () => q.saves.game, 5);
+  assert.equal(q.saves.game.names.length, 6);
+});
+test("nine seats: an export of nine plays back, the hunter's shot included", async () => {
+  let shotGame = null;
+  for (let seed = 1; seed < 40 && !shotGame; seed++) {
+    const p = pad();
+    const app = bootDom(FILE, { pad: p, seed });
+    await run(app, () => false, 5);
+    pick(app, "seats"); pick(app, "watch");
+    await run(app, () => p.saves.game && p.saves.game.w.winner, 8000);
+    if (p.saves.game.w.events.some((e) => e.k === "shot")) { click(app.els.exportBtn); await flush(); shotGame = p.exports[0].data; }
+  }
+  assert.ok(shotGame, "some game has a shot");
+  const half = pad({ file: () => shotGame });
+  const app = bootDom(FILE, { pad: half, seed: 9 });
+  await run(app, () => false, 5);
+  pick(app, "load");
+  await run(app, () => app.els.act && /从头再看/.test(text(app.els.act)), 6000);
+  assert.match(text(app.els.log), /是猎人/);
+  assert.equal(half.calls.length, 0);
+});
+test("nine seats: as the hunter you shoot before anything is shown to you, and the table hears it", async () => {
+  const kill = (req) => { const q = lastMsg(req); if (/tonight's kill|proposes killing/.test(q)) { const m = /seats ([\d, ]+)/.exec(q.slice(q.lastIndexOf("NOW:"))); return JSON.stringify({ think: "刀猎人", kill: HUNTER + 1, say: "" }); } return legal(req); };
+  let HUNTER = -1;
+  const { p, app } = await seated("hunter", { nine: true, ai: (req) => kill(req) });
+  HUNTER = p.saves.game.me;
+  let asked = false;
+  for (let i = 0; i < 4000 && !(p.saves.game && p.saves.game.w.winner); i++) {
+    app.advance(100); await flush();
+    const g = p.saves.game;
+    const bs = actButtons(app);
+    if (g.w.step === "shot" && g.w.shot && g.w.shot.by === g.me && bs.length) {
+      assert.equal(app.els.thinkBtn.hidden, true, "nothing shown before the shot");
+      asked = true;
+      click(bs.find((b) => /^\d$/.test(b.getAttribute("data-v"))));
+      continue;
+    }
+    if (!bs.length) continue;
+    const say = walk(actPanel(app)).find((e) => e.id === "say");
+    if (say) { say.value = "我先听听。"; click(bs.find((b) => b.getAttribute("data-v") === "say")); }
+    else click(bs.find((b) => b.getAttribute("data-v") === "none") || bs.find((b) => /^\d$/.test(b.getAttribute("data-v"))));
+  }
+  assert.ok(asked, "the hunter was asked to shoot");
+  assert.match(text(app.els.log), /是猎人，开枪带走了/);
+  const heard = p.calls.filter((c) => c.messages.some((m) => /was the hunter and shot/.test(m.content)));
+  assert.ok(heard.length > 0, "the AI seats hear the shot");
 });

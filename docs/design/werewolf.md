@@ -118,6 +118,14 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
 - 0.3.1: out with last words to say, you see nothing new until they are said (said, empty or skipped); after the game
   each AI seat says one line (one short call each, in parallel); "abstain" and "none" in place of 0; a new game's
   token line starts empty.
+- 0.7.0: nine seats at the table. The menu's 6 人局 / 9 人局 place turns the board (kept with `PAD.save("seats")`); six
+  stays the quick game and the default. One set of prompts for both boards: the rules, the win count and the playbooks
+  are written from the board, plus the hunter's own playbook and a `shot` question (seats, or "none"). The werewolves'
+  kill stays two calls a night with three wolves: the first proposes, the last decides, the third is told the kill
+  (you, as a wolf, always decide). As the hunter you shoot before any card is shown to you. Nine seats sit in rows of
+  five with smaller faces; the seat buttons go five to a row. Exports of nine play back (`shot` events, `N` read from
+  the file). With the stand-in model of tools/werewolf-ai.mjs (`--seats 9`): about 55 calls and 106k tokens a game,
+  against 26 calls and 42k at six; the longest wait before your own speech is eight speeches.
 - 0.6.0: the share picture: after a game (or at the end of a replay), 分享图 saves one portrait picture through the
   runtime's file dialog: the line a werewolf said and what it thought while saying it, the seat, role, day and result,
   a badge that says the player was an AI and which model (the line's model name, also kept in the export as `models`,
@@ -174,7 +182,7 @@ killed or voted out, not when poisoned, night-1 and day deaths have last words),
 
 3. Measure real models with tools/werewolf-ai.mjs and in the app; adjust the playbook where they play badly.
 4. Showcase games shipped with the app.
-5. Nine seats, step 2: the AI at the nine-seat table and its screen (after the owner's compare runs), the seat count chosen at the start.
+5. Nine seats: watch real models at nine, and tune the playbooks with the compare runs (one set of prompts serves both boards).
 
 Sources: https://hi8.com/g/langrensha/guize, https://www.langrensha.net/strategy/2021092802.html,
 https://werewolv.es/small-setups/playing-werewolf-mafia-with-six-players (wolves about 62% at six in their setup),
