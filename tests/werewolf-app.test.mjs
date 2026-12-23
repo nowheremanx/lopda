@@ -326,3 +326,66 @@ test("the cover menu's words are short enough for lo-title's box and its sides",
     }
   }
 });
+
+/* the night's music and the effects (src/sound.js): what the sound says must be what the whole table sees */
+function soundRules(trace, where) {
+  const ok = new Set(["music", "quiet", "night", "dawn", "death", "vote", "reveal"]);
+  for (const t of trace) assert.ok(ok.has(t), where + ": unknown sound " + t);
+  /* nothing in the dark: from the moment the music starts until it stops, no effect plays */
+  for (let i = 0; i < trace.length; i++) if (trace[i] === "music" && i + 1 < trace.length) assert.equal(trace[i + 1], "quiet", where + ": a sound in the night: " + trace.slice(i, i + 3));
+}
+test("the night's music runs from dusk to dawn, the effects follow only public events, and pausing or the menu stops it", async () => {
+  const p = pad();
+  const app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5);
+  pick(app, "watch");
+  const trace = app.get("WWS").trace;
+  await run(app, () => trace.includes("music"), 50);
+  assert.deepEqual(trace.slice(0, 2), ["night", "music"], "a new game opens on night falling and its music");
+  await run(app, () => p.saves.game && p.saves.game.w.winner);
+  soundRules(trace, "watch");
+  for (const t of ["dawn", "vote", "reveal"]) assert.ok(trace.includes(t), t + " played: " + trace.join(" "));
+  assert.equal(trace.filter((t) => t === "night").length, p.saves.game.w.day, "one nightfall a night");
+  assert.equal(trace.filter((t) => t === "music" || t === "quiet").pop(), "quiet", "the music off once it is over");
+  assert.equal(trace[trace.length - 1], "reveal", "the cards turned over last");
+  /* a game paused in the night, and one left for the menu, go quiet */
+  const p2 = pad(), app2 = bootDom(FILE, { pad: p2, seed: 3 });
+  await run(app2, () => false, 5);
+  pick(app2, "watch");
+  const tr2 = app2.get("WWS").trace;
+  await run(app2, () => tr2.includes("music"), 50);
+  click(app2.els.run);
+  assert.equal(tr2[tr2.length - 1], "quiet", "pause");
+  click(app2.els.run);
+  await run(app2, () => tr2[tr2.length - 1] === "music", 20);
+  click(app2.els.menuBtn);
+  assert.equal(tr2[tr2.length - 1], "quiet", "menu");
+  pick(app2, "resume");
+  await run(app2, () => tr2[tr2.length - 1] === "music", 20);
+  app2.hide(true);
+  assert.equal(tr2[tr2.length - 1], "quiet", "a hidden page");
+});
+test("from every seat the sound is the same kind of sound: nothing in the night, whichever role you hold", async () => {
+  for (const role of ["wolf", "witch", "seer", "villager"]) {
+    const { p, app } = await seated(role);
+    await playThrough(p, app);
+    soundRules(app.get("WWS").trace, role);
+  }
+});
+test("the night loop and the effects render the same every time, seamless and within range", () => {
+  const ctx = { Math, Float32Array, window: {} };
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync("registry/apps/werewolf/src/sound.js", "utf8") + "\nthis.WWS = WWS;", ctx);
+  const W = ctx.WWS, loop = W.render("loop"), again = W.render("loop");
+  assert.ok(Math.abs(loop.length / W.SR - 16 * 8 * 60 / 132 / 2) < 0.001, "sixteen bars at 132");
+  assert.ok(Buffer.compare(Buffer.from(loop.buffer), Buffer.from(again.buffer)) === 0, "the same samples every time");
+  let peak = 0;
+  for (const v of loop) { assert.ok(Number.isFinite(v)); peak = Math.max(peak, Math.abs(v)); }
+  assert.ok(peak > 0.2 && peak < 1, "peak " + peak);
+  for (const n of ["night", "dawn", "death", "vote", "reveal"]) {
+    const x = W.render(n);
+    let pk = 0;
+    for (const v of x) pk = Math.max(pk, Math.abs(v));
+    assert.ok(pk > 0.2 && pk < 1.2 && x.length < W.SR * 5, n + " peak " + pk);
+  }
+});
