@@ -5,6 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bootDom } from "./dom-vm.mjs";
 import { loadAI, playAI, fakeChat } from "../tools/werewolf-ai.mjs";
+import vm from "node:vm";
+import { readFileSync } from "node:fs";
 
 const FILE = "registry/apps/werewolf/index.html";
 const flush = () => new Promise((r) => setImmediate(r));
@@ -309,4 +311,18 @@ test("a game paused on your turn comes back to the same question, and the models
   assert.match(actText(app2), /查验/);
   assert.equal(p2.calls.length, 0, "the wolves and the witch answered before the pause and are not asked again");
   assert.ok(before > 0);
+});
+
+/* lo-title (0.3.1) draws nothing in its menu box when the word is wider than the box, and the box is at most 46% of the
+   screen; beside it, a neighbour too wide for its side shows only an arrow. On a 300 px screen that is about three CJK
+   letters or six latin ones (the owner saw an empty first box on 2026-12-23 with "和 AI 一起玩"). */
+test("the cover menu's words are short enough for lo-title's box and its sides", () => {
+  const T = vm.runInNewContext(readFileSync("registry/apps/werewolf/src/text.js", "utf8") + "\nWW_TEXT");
+  for (const lang of ["zh", "en"]) {
+    const t = T[lang];
+    for (const k of ["mResume", "mSetup", "mPlay", "mWatch", "mLines", "rules"]) {
+      const s = t[k], cjk = [...s].filter((c) => c.charCodeAt(0) > 0x2e80).length, latin = [...s].length - cjk;
+      assert.ok(cjk <= 3 && latin <= 6 && !(cjk && latin), lang + " " + k + " is too long for the menu: " + s);
+    }
+  }
 });
