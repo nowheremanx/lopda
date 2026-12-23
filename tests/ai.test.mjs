@@ -440,7 +440,7 @@ test("OpenAI: of its mixed model list only the ones that chat are offered; other
   assert.ok(AI.listed(AI.provider("custom"), "whatever-image"));
 });
 
-test("cleanBase(): https only, a whole endpoint cut back, a bare host gets /v1, anything odd refused", () => {
+test("cleanBase(): https only away from home, a whole endpoint cut back, a bare host gets /v1, anything odd refused", () => {
   const base = (s) => AI.cleanBase(s).base || AI.cleanBase(s).err;
   assert.equal(base("api.example.com"), "https://api.example.com/v1");
   assert.equal(base("  https://API.example.com/  "), "https://api.example.com/v1");
@@ -526,4 +526,95 @@ test("custom: no answer is told apart: no web pages allowed, nobody there, or a 
   await assert.rejects(run(BLOCKED, BLOCKED), { code: "offline" });
   await assert.rejects(run(() => Promise.resolve(answer(200, { data: [] })), BLOCKED), { code: "hidden" });
   await assert.rejects(run(() => Promise.resolve(answer(401, {})), BLOCKED), { code: "key" });
+});
+
+/* ---- a model near the player: this computer or the home network (decisions.md section 124) ---- */
+test("cleanBase(): http is taken for this computer and the home network only, whatever the address pretends to be", () => {
+  const at = (s) => { const r = AI.cleanBase(s); return r.err || [r.base, r.near || ""]; };
+  const ok = [["localhost:11434", "http://localhost:11434/v1", "loopback"], ["http://localhost:1234/v1", "http://localhost:1234/v1", "loopback"],
+    ["http://LOCALHOST:11434/", "http://localhost:11434/v1", "loopback"], ["127.0.0.1:8080", "http://127.0.0.1:8080/v1", "loopback"],
+    ["http://127.1:8080", "http://127.0.0.1:8080/v1", "loopback"], ["http://[::1]:11434", "http://[::1]:11434/v1", "loopback"],
+    ["https://localhost:8443/v1", "https://localhost:8443/v1", "loopback"], ["llm.localhost:9000", "http://llm.localhost:9000/v1", "loopback"],
+    ["0.0.0.0:11434", "http://127.0.0.1:11434/v1", "loopback"], ["http://localhost:11434/api/chat", "http://localhost:11434/v1", "loopback"],
+    ["localhost:1234/v1/chat/completions", "http://localhost:1234/v1", "loopback"],
+    ["192.168.1.5:1234", "http://192.168.1.5:1234/v1", "local"], ["http://10.0.0.7:11434", "http://10.0.0.7:11434/v1", "local"],
+    ["http://172.16.0.1", "http://172.16.0.1/v1", "local"], ["http://172.31.255.1", "http://172.31.255.1/v1", "local"],
+    ["http://169.254.3.4:1", "http://169.254.3.4:1/v1", "local"], ["my-mac.local:11434", "http://my-mac.local:11434/v1", "local"],
+    ["https://api.example.com/v1", "https://api.example.com/v1", ""]];
+  for (const [typed, base, by] of ok) assert.deepEqual(plain(at(typed)), [base, by], typed);
+  /* a public host stays refused over http, and a name that only looks near is not near */
+  for (const s of ["http://api.example.com", "http://8.8.8.8:11434", "http://172.15.0.1", "http://172.32.0.1", "http://192.169.1.1", "http://11.0.0.1", "http://127.0.0.1.example.com",
+    "http://localhost.example.com", "http://192.168.1.5.example.com", "http://evil-local", "http://nas:11434", "http://mylocalhost", "http://a.locals", "http://[2001:db8::1]"])
+    assert.equal(at(s), "http", s);
+  for (const s of ["http://user:pw@localhost:11434", "http://localhost:11434/v1?x=1", "http://localhost:99999", "http://.local"]) assert.ok(["bad", "http"].includes(at(s)), s);
+});
+
+test("a near line needs no key and sends none; a far one still does", async () => {
+  const { h, calls, timers } = host((u, o) => stream([piece("ok"), "data: [DONE]\n\n"], o.signal));
+  const near = { provider: "custom", base: "http://localhost:11434/v1", key: "", model: "qwen3", messages: HI };
+  assert.equal(await h.ask({ ...near, quick: true, json: true, max: 100 }), "ok");
+  assert.deepEqual(plain(calls[0].opts.headers), { "Content-Type": "application/json" });
+  const b = JSON.parse(calls[0].opts.body);
+  assert.equal(b.reasoning_effort, "none", "a model that cannot think refuses low");
+  assert.equal(b.response_format.type, "json_schema");
+  assert.equal(b.max_tokens, 1600, "gpt-oss thinks whatever it is told");
+  assert.equal(timers[0].ms, 300000, "the first word waits for the model to load");
+  /* a key it does have goes along (LM Studio can ask for one) */
+  await h.ask({ ...near, key: "lm-1" });
+  assert.equal(calls[1].opts.headers.Authorization, "Bearer lm-1");
+  assert.equal(JSON.parse(calls[1].opts.body).response_format, undefined);
+  /* far away: no key, no call, and none of the local fields */
+  await assert.rejects(h.ask({ ...near, base: "https://relay.example/v1" }), { code: "nokey" });
+  await assert.rejects(h.models({ provider: "custom", base: "https://relay.example/v1", key: "" }), { code: "nokey" });
+  await assert.rejects(h.ask({ provider: "deepseek", base: "http://localhost:11434/v1", key: "", messages: HI }), { code: "nokey" });
+  assert.equal(calls.length, 2);
+  await h.ask({ ...near, base: "https://relay.example/v1", key: "k", quick: true, json: true });
+  const far = JSON.parse(calls[2].opts.body);
+  assert.deepEqual([far.reasoning_effort, far.response_format], ["low", undefined]);
+});
+
+test("a near line that refuses an extra field (HTTP 400) is asked once more without any", async () => {
+  let n = 0;
+  const x = host((u, o) => (++n === 1 ? Promise.resolve(answer(400, { error: "'response_format.type' must be ..." })) : stream([piece("fine"), "data: [DONE]\n\n"], o.signal)));
+  assert.equal(await x.h.ask({ provider: "custom", base: "localhost:1234", key: "", model: "m", max: 100, quick: true, json: true, temperature: 1, messages: HI }), "fine");
+  assert.deepEqual(JSON.parse(x.calls[1].opts.body), { model: "m", messages: HI, stream: true, max_tokens: 1600 });
+});
+
+test("a near line nobody answers on: not running, closed to web pages, the browser says no, Safari, or allowed just now", async () => {
+  /* what each page sees: there = something listens; may = the browser's permission, read before and after the last look */
+  const run = async (o) => {
+    let i = 0, posts = 0;
+    const env = { fetch: (u, q) => {
+      if (q.method === "POST") { posts++; return o.second && posts === 2 ? stream([piece("ok"), "data: [DONE]\n\n"]) : BLOCKED(); }
+      return q.mode === "no-cors" && o.there ? Promise.resolve({ type: "opaque" }) : BLOCKED();
+    }, setTimeout, clearTimeout, page: o.page, permission: (name) => { names.push(name); return Promise.resolve(o.may ? o.may[Math.min(i++, o.may.length - 1)] : ""); } };
+    const names = [];
+    const h = AI.host(env), line = { provider: "custom", base: o.base || "http://localhost:11434/v1", key: "", model: "m", messages: HI };
+    const code = (p) => p.then((v) => v, (e) => e.code);
+    return [await code(h.ask(line)), names[0]];
+  };
+  const chrome = { https: true, webkit: false }, safari = { https: true, webkit: true };
+  assert.deepEqual(await run({ page: chrome, may: ["granted"] }), ["down", "loopback-network"]);
+  assert.deepEqual(await run({ page: chrome, may: ["granted"], there: true }), ["cors", "loopback-network"]);
+  assert.deepEqual(await run({ page: chrome, may: ["denied"] }), ["lna", "loopback-network"]);
+  assert.deepEqual(await run({ page: chrome, may: ["prompt", "denied"] }), ["lna", "loopback-network"]);
+  assert.deepEqual(await run({ page: chrome, may: ["prompt", "granted"], there: true, second: true }), ["ok", "loopback-network"], "the player just said yes: the same request again");
+  assert.equal((await run({ page: chrome, may: ["denied"], base: "http://192.168.1.5:1234" }))[1], "local-network");
+  assert.equal((await run({ page: safari }))[0], "mixed");
+  assert.equal((await run({ page: safari, there: true, base: "https://localhost:8443" }))[0], "cors", "https on this computer is no mixed content");
+  assert.equal((await run({ page: { https: false, webkit: true } }))[0], "down", "a page served from this computer may");
+  /* the list says it too: it is the first thing a new line is asked */
+  const h = AI.host({ fetch: BLOCKED, setTimeout, clearTimeout, page: safari });
+  await assert.rejects(h.models({ provider: "custom", base: "localhost:11434", key: "" }), { code: "mixed" });
+});
+
+test("a near line whose wait ran out while the browser's question stood unanswered says so", async () => {
+  const mk = (state, https = true) => AI.host({ fetch: (u, o) => new Promise((_, no) => o.signal.addEventListener("abort", () => no(new Error("aborted")))),
+    setTimeout: (f) => setTimeout(f, 5), clearTimeout, page: { https }, permission: () => Promise.resolve(state) });
+  const line = { provider: "custom", base: "localhost:11434", key: "", model: "m", messages: HI };
+  await assert.rejects(mk("prompt").ask(line), { code: "lna" });
+  await assert.rejects(mk("prompt").models(line), { code: "lna" });
+  await assert.rejects(mk("granted").ask(line), { code: "timeout" }, "a slow model is a slow model");
+  await assert.rejects(mk("granted").models(line), { code: "listtimeout" });
+  await assert.rejects(mk("prompt", false).ask(line), { code: "timeout" }, "a page from this computer is asked nothing");
 });

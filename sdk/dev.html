@@ -26,7 +26,7 @@
   #tiltpad::before, #tiltpad::after { content:""; position:absolute; background:#4a4f45; }
   #tiltpad::before { left:50%; top:0; bottom:0; width:1px; } #tiltpad::after { top:50%; left:0; right:0; height:1px; }
   #snapbox { display:flex; flex-direction:column; gap:8px; border:1px solid #4a4f45; padding:8px; }
-  #linkbox { display:flex; flex-direction:column; gap:8px; border:1px solid #4a4f45; padding:8px; }
+  #linkbox, #aibox:not([hidden]) { display:flex; flex-direction:column; gap:8px; border:1px solid #4a4f45; padding:8px; }
   #snapcv { width:256px; max-width:100%; aspect-ratio:128/112; image-rendering:pixelated; background:#1b1d1a; display:block; }
   #tiltdot { position:absolute; width:16px; height:16px; margin:-8px 0 0 -8px; left:50%; top:50%; background:var(--paper); }
 </style>
@@ -98,6 +98,16 @@
         <span>two tabs of this page on the same app pair by themselves</span>
       </div>
     </div>
+    <div id="aibox" hidden>
+      <div>AI (PAD.ai): <span id="aistate">fake</span></div>
+      <div class="row">
+        <input type="text" id="aiurl" placeholder="localhost:11434" style="width:12em" aria-label="address of a model on this computer">
+        <button id="aiconnect" type="button">Use a local model</button>
+        <select id="aimodel" style="width:auto" hidden aria-label="model"></select>
+        <button id="aifake" type="button" hidden>Back to the fake</button>
+      </div>
+      <div id="aihelp">Ollama is localhost:11434, LM Studio localhost:1234 (turn on CORS there). No key, nothing leaves your computer.</div>
+    </div>
     <div class="row">
       <label for="notesans">PAD.notes.append answers</label>
       <select id="notesans" style="width:auto"><option value="saved">saved (the player pressed A)</option><option value="denied">denied (the player pressed B)</option></select>
@@ -127,6 +137,8 @@
 <!-- the runtime's rules for notes from apps (limits, the dialog's preview) and its speech (voices, limits) -->
 <script src="../runtime/notetext.js"></script>
 <script src="../runtime/aigate.js"></script>
+<!-- a real model on this computer in place of the fake AI, when asked for -->
+<script src="../runtime/ai.js"></script>
 <script src="../runtime/speech.js"></script>
 <!-- the runtime's viewfinder look (luma, the Bayer dither, exposure and contrast), so a snap here gives the handheld's tones -->
 <script src="../runtime/finder.js"></script>
@@ -203,6 +215,7 @@
       })
       .then(function (res) {
         var m = res[0]; html = res[1]; manifest = m;
+        document.getElementById("aibox").hidden = (m.permissions || []).indexOf("ai") < 0;
         if (res[2].length) log("filled in: " + res[2].join(", "));
         document.getElementById("pad").hidden = m.buttons !== true;
         document.getElementById("manifest").textContent = JSON.stringify(m, null, 2);
@@ -314,10 +327,80 @@
      and writes on A; here the dialog's words go to the log and the call answers as the select on the right says. Nothing is
      stored. The limits and the permission are the runtime's (runtime/notetext.js). */
   /* PAD.ai (SPEC.md 6.12): a fake AI, so an app can be built without a key. It checks the request as the runtime does
-     (runtime/aigate.js), then streams back the last message ("(fake AI) ...") or, for json, a small object that echoes it.
-     A harness can tell it is the fake by that prefix. Calls are logged; nothing leaves this page. */
+     (runtime/aigate.js), then streams back the last message ("(fake AI) ...") or, for json, an object in the shape the
+     question asks for (fakeJson below). A harness can tell it is the fake by that prefix. Calls are logged; nothing leaves this page.
+     Or a real model on this computer (runtime/ai.js, decisions.md section 124): only an address near by, never a key. */
+  var AI = window.LopdaAI, LOCAL = { base: "", model: "" }, el = function (id) { return document.getElementById(id); };
+  var UA = navigator.userAgent, aiHost = AI.host({ fetch: function (u, o) { return fetch(u, o); },
+    page: { https: location.protocol === "https:", webkit: /AppleWebKit\//.test(UA) && !/(Chrome|Chromium)\/|Android/.test(UA) },
+    permission: function (name) { return navigator.permissions.query({ name: name }).then(function (s) { return s.state; }); } });
+  var AIWHY = {
+    down: "nothing answers there: is the program running, is the port right? If the browser asks about access to this device, allow it",
+    cors: "it is running but does not let this page call it. Ollama: OLLAMA_ORIGINS=" + location.origin + ", then restart it. LM Studio: turn on CORS",
+    lna: "the browser does not let this page reach this computer: allow it in the site's settings, left of the address",
+    mixed: "Safari keeps an https page from http addresses: use Chrome or Firefox, or serve the repo from this computer",
+    model: "no such model there", timeout: "no answer for five minutes", page: "that address is a web page, not an API"
+  };
+  function aiSay(state, help) { el("aistate").textContent = state; if (help) el("aihelp").textContent = help; }
+  function aiConnect(want) {
+    var at = AI.cleanBase(el("aiurl").value || el("aiurl").placeholder);
+    if (!at.near) { aiSay(LOCAL.base ? LOCAL.model : "fake", "Only a model on this computer or your home network, like localhost:11434. This page takes no keys."); return; }
+    aiSay("connecting to " + at.host + "...");
+    aiHost.models({ provider: "custom", base: at.base, key: "" }).then(function (list) {
+      var ids = ((list && list.data) || []).map(function (m) { return String(m.id); }).filter(function (id) { return AI.listed(AI.provider("custom"), id); });
+      if (!ids.length) { aiSay("fake", at.host + " answers but has no models yet: ollama pull qwen3, for example."); return; }
+      var sel = el("aimodel");
+      sel.textContent = "";
+      ids.forEach(function (id) { var o = document.createElement("option"); o.value = o.textContent = id; sel.appendChild(o); });
+      if (want && ids.indexOf(want) >= 0) sel.value = want;
+      LOCAL = { base: at.base, model: sel.value };
+      sel.hidden = el("aifake").hidden = false;
+      aiSay(at.host + " (real answers)", "The app now talks to this model. Reload the app to start over.");
+      log("ai: using " + sel.value + " at " + at.host);
+    }, function (e) { aiSay("fake", at.host + ": " + (AIWHY[e.code] || e.code) + "."); });
+  }
+  el("aiconnect").onclick = function () { aiConnect(); };
+  el("aimodel").onchange = function () { LOCAL.model = this.value; log("ai: using " + this.value); };
+  el("aifake").onclick = function () { LOCAL = { base: "", model: "" }; el("aimodel").hidden = this.hidden = true; aiSay("fake"); };
+  /* one real call: the gate's own reading of the answer, no budgets */
+  function aiReal(r, i, post) {
+    var G = window.LopdaAiGate, use = null;
+    var p = aiHost.ask({ provider: "custom", base: LOCAL.base, key: "", model: LOCAL.model, messages: r.messages, max: r.max, temperature: r.temperature,
+      json: r.json, quick: r.quick, room: !r.quick, onUsage: function (u) { use = u; }, onText: function (piece) { post({ op: "aitext", i: i, piece: piece }); } });
+    aiTimers[i] = { stop: p.stop, timer: 0 };
+    p.then(function (text) {
+      var u = use ? { in: use.in, out: use.out, cached: use.cached, est: false } : { in: G.estimate(G.messagesText(r.messages)), out: G.estimate(text), cached: 0, est: true };
+      if (!aiTimers[i]) return;
+      delete aiTimers[i];
+      aiUse.calls++; aiUse.in += u.in; aiUse.out += u.out;
+      log("ai -> " + text.replace(/\s+/g, " ").slice(0, 300) + "  [" + u.in + " in, " + u.out + " out]");
+      var v = { text: text, usage: u };
+      if (r.json) {
+        v.json = G.extractJson(text);
+        if (!v.json) { post({ op: "aied", i: i, error: "badjson", text: text, usage: u }); return; }
+      }
+      post({ op: "aied", i: i, v: v });
+    }, function (e) {
+      if (!aiTimers[i]) return;
+      delete aiTimers[i];
+      log("ERROR ai: " + (AIWHY[e.code] || e.code) + (e.said ? " (" + e.said + ")" : ""));
+      post({ op: "aied", i: i, error: { down: "offline", hidden: "offline", cors: "http", lna: "http", mixed: "http", page: "http", model: "http" }[e.code] || e.code });
+    });
+  }
+  /* the shape lo-agents' prompt() asks for, filled with something legal: {"say": "...", "n": -1 | 0 | 1, "ok": true | false} */
+  function fakeJson(text) {
+    var out = { say: "(fake AI) " + text.replace(/\s+/g, " ").slice(-40), pick: 0 }, at = text.lastIndexOf("{"), m;
+    if (at < 0) return out;
+    var re = /"(\w+)"\s*:\s*("[^"]*"|-?\d+(?:\.\d+)?|true|false)((?:\s*\|\s*(?:"[^"]*"|-?\d+(?:\.\d+)?|true|false|null))*)/g, shape = text.slice(at);
+    while ((m = re.exec(shape))) {
+      var all = (m[2] + m[3]).split("|").map(function (x) { return JSON.parse(x.trim()); });
+      var v = all[Math.floor(Math.random() * all.length)];
+      out[m[1]] = all.length === 1 && typeof v === "string" ? "(fake AI) " + m[1] : v;
+    }
+    return out;
+  }
   var aiUse = { calls: 0, in: 0, out: 0 }, aiTimers = {};
-  function aiReset() { Object.keys(aiTimers).forEach(function (k) { clearInterval(aiTimers[k].timer); }); aiTimers = {}; }
+  function aiReset() { Object.keys(aiTimers).forEach(function (k) { clearInterval(aiTimers[k].timer); if (aiTimers[k].stop) aiTimers[k].stop(); }); aiTimers = {}; }
   function aiOp(d) {
     var G = window.LopdaAiGate, post = function (m) { m.pad = 1; frame.contentWindow.postMessage(m, "*"); };
     var fail = function (code) { post({ op: "aied", i: d.i, error: code }); };
@@ -325,21 +408,23 @@
     if (d.kind === "settings") { log("ai.openSettings: the handheld would open Settings -> AI line here, and start the app again from its back key"); return; }
     if (d.kind === "stop") {
       var t = aiTimers[d.target];
-      if (t) { clearInterval(t.timer); delete aiTimers[d.target]; post({ op: "aied", i: d.target, error: "stopped" }); log("ai.stop"); }
+      if (t) { clearInterval(t.timer); delete aiTimers[d.target]; if (t.stop) t.stop(); post({ op: "aied", i: d.target, error: "stopped" }); log("ai.stop"); }
       return;
     }
     if ((manifest.permissions || []).indexOf("ai") < 0) { log('ERROR PAD.ai needs "permissions": ["ai"] in manifest.json'); fail("denied"); return; }
     if (d.kind === "status") { post({ op: "aied", i: d.i, v: { state: "ready", left: { day: G.DEFAULTS.day, month: G.DEFAULTS.month } } }); return; }
     if (d.kind === "usage") { post({ op: "aied", i: d.i, v: { calls: aiUse.calls, in: aiUse.in, out: aiUse.out } }); return; }
     /* two fake lines, so an app's line picker has something to pick */
+    if (d.kind === "lines" && LOCAL.base) { post({ op: "aied", i: d.i, v: [{ id: "l1", name: "Local", model: LOCAL.model, def: true }] }); return; }
     if (d.kind === "lines") { post({ op: "aied", i: d.i, v: [{ id: "l1", name: "Fake A", model: "fake-a", def: true }, { id: "l2", name: "Fake B", model: "fake-b", def: false }] }); return; }
     if (d.kind !== "chat") return;
     var c = G.clean(d.req);
     if (!c.ok) { log("ERROR PAD.ai.chat: " + c.code); fail(c.code); return; }
     var r = c.r, last = r.messages[r.messages.length - 1].content.replace(/\s+/g, " ").slice(0, 80);
-    var text = r.json ? JSON.stringify({ say: "(fake AI) " + last.slice(0, 40), pick: 0 }) : "(fake AI) " + last;
+    var text = r.json ? JSON.stringify(fakeJson(r.messages[r.messages.length - 1].content)) : "(fake AI) " + last;
     if (r.line && r.line !== "l1" && r.line !== "l2") { log("ai.chat: no line " + r.line); fail("noline"); return; }
     log("ai.chat" + (r.line ? " [" + r.line + "]" : "") + (r.game ? " " + r.game : "") + (r.who ? "/" + r.who : "") + ": " + last);
+    if (LOCAL.base) { aiReal(r, d.i, post); return; }
     var pos = 0, i = d.i;
     var timer = setInterval(function () {
       if (pos >= text.length) {
@@ -829,6 +914,9 @@
   var q = new URLSearchParams(location.search).get("app"); if (q) document.getElementById("path").value = q;
   var ql = new URLSearchParams(location.search).get("lang");
   document.getElementById("lang").value = ql != null ? ql : (/^zh/i.test(navigator.language) ? "zh" : "en");
+  /* &ai=localhost:11434&model=qwen3: start on a local model */
+  var qa = new URLSearchParams(location.search);
+  if (qa.get("ai")) { el("aiurl").value = qa.get("ai"); aiConnect(qa.get("model")); }
   load();
 </script>
 </body>

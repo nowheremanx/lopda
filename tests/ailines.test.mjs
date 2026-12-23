@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runScript } from "./helpers.mjs";
 
-const AI = runScript("runtime/ai.js", { TextDecoder, AbortController }).LopdaAI;
+const AI = runScript("runtime/ai.js", { TextDecoder, AbortController, URL }).LopdaAI;
 const L = runScript("runtime/ailines.js", {}).LopdaAiLines;
 const P = AI.PROVIDERS;
 const plain = (x) => JSON.parse(JSON.stringify(x));
@@ -244,4 +244,20 @@ test("custom: a runtime from before it keeps the line, address and key and sends
   const line = back.lines.find((l) => l.provider === "custom");
   assert.deepEqual([line.url, line.key, line.model], ["https://r.example/v1", "sk-r", "m"]);
   assert.equal(L.pick(back, "scripts", PC).id, c.id, "the newer runtime finds its choice again");
+});
+
+test("custom: a model near the player works with no key, a far one does not, and an old key can be dropped", () => {
+  const st = L.load(null);
+  const a = L.add(st, "custom", "", "qwen3", 1, undefined, "http://localhost:11434/v1");
+  assert.ok(L.usable(a, PC, false));
+  assert.equal(L.pick(st, "apps", PC), a);
+  assert.equal(L.usable({ ...a, url: "https://relay.example/v1" }, PC, false), false);
+  assert.equal(L.usable({ ...a, provider: "deepseek" }, PC, false), false, "an address means nothing to a table provider");
+  /* the same document read again */
+  assert.ok(L.usable(L.load(L.toDoc(st)).lines[0], PC, false));
+  const b = L.add(st, "custom", "sk-b", "m", 2, undefined, "https://b.example/v1");
+  L.edit(st, b.id, null, "m", undefined, "http://localhost:1234/v1");
+  assert.equal(b.key, "", "a key never follows a line to another host");
+  L.edit(st, b.id, "", "m2", undefined, "");
+  assert.equal(b.url, "http://localhost:1234/v1");
 });
