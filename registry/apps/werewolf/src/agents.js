@@ -53,7 +53,10 @@ var WWAI = (function () {
     if (r === "witch") return "HOW TO PLAY THE WITCH: save the first night's victim; a player lost on night 1 costs the " +
       "good side most. Keep the poison for a player you are sure is a werewolf (one the real seer found, or one who fakes " +
       "the seer). You may keep your role hidden; reveal it when it settles who the real seer is (you saved a claimed seer, " +
-      "or the night's victim proves someone lied).";
+      "or the night's victim proves someone lied). A player the werewolves attacked is never a werewolf, and only you and " +
+      "the werewolves know who that was. So when someone claims the seer and calls that player good, it proves nothing: " +
+      "a werewolf faking the seer knows it too. Judge the claim by its other checks, by a rival claim and by the votes. " +
+      "If someone claims the seer and calls that player a werewolf, they are lying, and they are very likely a werewolf.";
     if (r === "villager") return "HOW TO PLAY A VILLAGER: you learn nothing at night; judge by what people say and how they " +
       "vote. If one player claims the seer, weigh their checks. If two claim it, one is a werewolf: compare their checks, " +
       "who the wolves killed and who backs whom. The werewolves always vote together, so a split good vote hands them the " +
@@ -138,6 +141,13 @@ var WWAI = (function () {
       wi.forEach(function (e) { if (e.save) saved = e; if (e.poison != null) pz = e; });
       out.push("Your save: " + (saved ? "used on night " + saved.d + " on " + who(G, saved.saved) : w.potions.save ? "unused" : "used") + ". " +
         "Your poison: " + (pz ? "used on night " + pz.d + " on " + who(G, pz.poison) : w.potions.poison ? "unused" : "used") + ".");
+      /* the rules let the werewolves attack only a non-werewolf (src/rules.js next(): options leave the wolves out), so
+         every victim she was told of is certainly good: a fact only she and the wolves have (the owner's game, 2026-12-23:
+         she trusted a seer's "good" call on the player she had saved) */
+      var vs = w.events.filter(function (e) { return e.k === "victim" && e.to && e.to.indexOf(i) >= 0; });
+      if (vs.length) out.push("Certain, from the rules (the werewolves cannot attack a werewolf): " + vs.map(function (e) {
+        return who(G, e.s) + " (attacked night " + e.d + ")";
+      }).join(", ") + (vs.length > 1 ? " are" : " is") + " not a werewolf. Only you and the werewolves know this.");
     }
     return out.join(" ");
   }
@@ -147,7 +157,19 @@ var WWAI = (function () {
     if (typeof n !== "number" || n !== n) return null;
     return ok.indexOf(n - 1) >= 0 ? n - 1 : null;
   }
-  function thought(j, env) { return String((j && j.think) || "").replace(/[\r\n]+/g, " ").trim().slice(0, lim(env).think); }
+  /* "no one" as a word, never as a seat number: the questions offer "abstain" and "none", and a model that still writes 0
+     (the old format, or habit) is read the same way (the owner saw "选 0" in a thought, 2026-12-23) */
+  function nobody(v) {
+    if (v === null || v === 0 || v === false) return true;
+    return typeof v === "string" && /^\s*(0|none|no|nobody|no one|abstain|abstained|pass|null|弃票|弃权|不投|不用|不毒|无|没有)\s*$/i.test(v);
+  }
+  /* and the thought itself: "投 0" / "选0号" / "vote 0" read as abstaining; other numbers stay as they are */
+  function noZero(t) {
+    return t.replace(/(投给?|选|票投给?)\s*0\s*号?(?![0-9.票])/g, "弃票")
+      .replace(/\b(vote|voting|choose|pick)\s+(for\s+)?(seat\s+)?0\b(?!\.\d)/gi, function (m, v) { return /^vot/i.test(v) ? "abstain" : v + " no one"; })
+      .replace(/\bpoison\s*(=|:)?\s*0\b(?!\.\d)/gi, "no poison");
+  }
+  function thought(j, env) { return noZero(String((j && j.think) || "").replace(/[\r\n]+/g, " ").trim()).slice(0, lim(env).think); }
 
   function botAct(G, d) {
     if (!G.botmem) G.botmem = {};
@@ -184,7 +206,7 @@ var WWAI = (function () {
       tag: (w.phase === "night" ? "Night " : "Day ") + w.day + ", " + kind });
     if (env.think) env.think(i, true);
     var p = LoAgents.ask({ messages: tn.messages, chat: env.chat, line: env.line ? env.line(i) : undefined,
-      game: env.game, who: "seat" + (i + 1), max: kind === "speech" || kind === "last words" ? 500 : 300,
+      game: env.game, who: "seat" + (i + 1), max: kind === "speech" || kind === "last words" || kind === "after" ? 500 : 300,
       onRetry: function (t) { if (env.retry) env.retry(i, t); }, validate: validate, fallback: fallback });
     var q = p.then(function (r) {
       tn.keep(r);
@@ -230,11 +252,11 @@ var WWAI = (function () {
       var q = (d.victim !== null ? "Tonight the werewolves attacked " + who(G, d.victim) + "." : "You no longer have your save, so you are not told who was attacked.") +
         (d.canSave ? " You may save them." : d.victim !== null ? " You may not save them (you can save yourself only on the first night)." : "") +
         (d.canPoison ? " You may poison one of seats " + popts + "." : " Your poison is used.") + " At most one potion tonight.";
-      out = track(call(G, d.seat, env, "potions", q, '{"think": "...", "save": true or false, "poison": seat number or 0 for none}', function (j) {
+      out = track(call(G, d.seat, env, "potions", q, '{"think": "...", "save": true or false, "poison": seat number or "none"}', function (j) {
         if (!j) return { error: "answer with the JSON." };
-        var save = j.save === true, pz = j.poison == null || j.poison === 0 || j.poison === "0" ? null : seatOf(j.poison, d.options);
+        var none = j.poison === undefined || nobody(j.poison), save = j.save === true, pz = none ? null : seatOf(j.poison, d.options);
         if (save && !d.canSave) return { error: "you cannot save tonight: save must be false." };
-        if (j.poison != null && j.poison !== 0 && j.poison !== "0" && pz === null) return { error: d.canPoison ? "poison must be one of seats " + popts + ", or 0." : "your poison is used: poison must be 0." };
+        if (!none && pz === null) return { error: d.canPoison ? "poison must be one of seats " + popts + ", or \"none\"." : "your poison is used: poison must be \"none\"." };
         if (save && pz !== null) return { error: "at most one potion a night." };
         return { value: { save: save, poison: pz, think: thought(j, env) } };
       }, function () { var a = botAct(G, d); return { save: !!a.save, poison: a.poison == null ? null : a.poison }; },
@@ -281,12 +303,12 @@ var WWAI = (function () {
       var ps = d.seats.map(function (x) {
         var o = vopts(x), list = o.map(function (k) { return k + 1; }).join(", ");
         if (!o.length) return Promise.resolve(null);
-        return track(call(G, x, env, d.pk ? "runoff vote" : "vote", (d.pk ? "Runoff: vote between seats " : "Vote to put one player out: seats ") + list + ", or 0 to abstain.",
-          '{"think": "...", "vote": seat number or 0}', function (j) {
+        return track(call(G, x, env, d.pk ? "runoff vote" : "vote", (d.pk ? "Runoff: vote between seats " : "Vote to put one player out: seats ") + list + ", or \"abstain\".",
+          '{"think": "...", "vote": seat number or "abstain"}', function (j) {
             if (!j) return { error: "answer with the JSON." };
-            if (j.vote === 0 || j.vote === "0" || j.vote === null) return { value: { t: null, think: thought(j, env) } };
+            if (nobody(j.vote)) return { value: { t: null, think: thought(j, env) } };
             var t = seatOf(j.vote, o);
-            return t === null ? { error: "vote must be one of seats " + list + ", or 0." } : { value: { t: t, think: thought(j, env) } };
+            return t === null ? { error: "vote must be one of seats " + list + ", or \"abstain\"." } : { value: { t: t, think: thought(j, env) } };
           }, function () { var b = botAct(G, d).votes[x]; return { t: b == null ? null : b }; }, { options: o, pk: !!d.pk })).then(function (r) { return r.value.t; });
       });
       out = Promise.all(ps).then(function (vs) {
@@ -315,5 +337,32 @@ var WWAI = (function () {
     return { hit: hit, votes: all, rate: all ? hit / all : null };
   }
 
-  return { system: system, eventLine: eventLine, decide: decide, readRate: readRate, LIM: LIM, BOT: BOT };
+  /* after the game: every AI seat, out or not, says one line to the table, all at once, one short call each through its own
+     conversation (so it remembers its game); the cards are open now. A seat whose call fails says nothing (the owner,
+     2026-12-23: "游戏结束后应该要有AI的感言"). Resolves to [{s, text, think}] in seat order. */
+  function after(G, env, seats) {
+    var w = G.w, L = lim(env), roles = w.roles.map(function (r, k) { return (k + 1) + " " + r; }).join(", "), stops = [];
+    var asks = seats.map(function (i) {
+      var mine = w.roles[i], good = mine !== "wolf", won = (w.winner === "good") === good;
+      var outAt = null;
+      w.events.forEach(function (e) { if ((e.k === "out" && e.s === i) || (e.k === "dawn" && e.dead.indexOf(i) >= 0)) outAt = e; });
+      var q = "The game is over: the " + (w.winner === "good" ? "good side" : "werewolves") + " won. Every card is open now: seat " +
+        roles + ". You were the " + mine + " and your side " + (won ? "won" : "lost") +
+        (outAt ? "; you were " + (outAt.k === "out" ? "voted out on day " + outAt.d : "killed in night " + (outAt.d - 1 || 1)) : "; you lived to the end") +
+        ". Think the game over: what you read right, who fooled you, which vote or night decided it. Then say one line to the " +
+        "table, in your own voice, at most " + L.say + " characters, about this game only: say nothing that did not happen.";
+      var p = call(G, i, env, "after", q, '{"think": "...", "say": "..."}', function (j) {
+        if (!j) return { error: "answer with the JSON." };
+        var bad = LoAgents.checkLine(j.say, { max: L.say });
+        return bad ? { error: bad + "." } : { value: { text: String(j.say).trim(), think: thought(j, env) } };
+      }, function () { return null; }, {});
+      stops.push(p);
+      return p.then(function (r) { return r.via === "ai" && r.value ? { s: i, text: r.value.text, think: r.value.think } : null; },
+        function () { return null; });
+    });
+    var all = Promise.all(asks).then(function (rs) { return rs.filter(Boolean); });
+    all.stop = function () { stops.forEach(function (p) { if (p.stop) p.stop(); }); };
+    return all;
+  }
+  return { system: system, eventLine: eventLine, decide: decide, after: after, readRate: readRate, LIM: LIM, BOT: BOT, nobody: nobody, noZero: noZero };
 })();
