@@ -112,7 +112,7 @@ test("no network is offline; an answer with no text is empty", async () => {
   const a = host(() => Promise.reject(new TypeError("Failed to fetch")));
   await assert.rejects(a.h.ask({ key: "k", messages: [] }), { code: "offline" });
   const b = host((u, o) => stream([": PROCESSING\n\n", "data: [DONE]\n\n"], o.signal));
-  await assert.rejects(b.h.ask({ key: "k", messages: [] }), { code: "empty" });
+  await assert.rejects(b.h.ask({ key: "k", messages: [] }), { code: "empty", status: 200 });
 });
 
 test("stop() ends the answer as stopped, keeping what came in", async () => {
