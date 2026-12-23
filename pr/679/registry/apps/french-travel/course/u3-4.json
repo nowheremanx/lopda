@@ -1,0 +1,186 @@
+{
+  "id": "u3-4",
+  "unit": 3,
+  "title": {
+    "zh": "买单",
+    "en": "Paying the bill"
+  },
+  "scene": "bill",
+  "cast": {
+    "waiter": {
+      "zh": "服务员",
+      "en": "Serveur"
+    }
+  },
+  "lines": [
+    {
+      "who": "you",
+      "fr": "Excusez-moi !",
+      "zh": "打扰一下！",
+      "en": "Excuse me!"
+    },
+    {
+      "who": "waiter",
+      "fr": "Oui ?",
+      "zh": "您说？",
+      "en": "Yes?"
+    },
+    {
+      "who": "you",
+      "fr": "L'addition, s'il vous plaît.",
+      "zh": "请买单。",
+      "en": "The check, please.",
+      "gap": [
+        "l'addition"
+      ],
+      "wrong": [
+        {
+          "fr": "Un dessert, s'il vous plaît.",
+          "zh": "请给我一份甜点。",
+          "en": "A dessert, please.",
+          "oops": {
+            "who": "waiter",
+            "fr": "Encore un dessert ? Vous êtes gourmand !",
+            "zh": "还要甜点？您可真馋！",
+            "en": "Another dessert? What a sweet tooth!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "waiter",
+      "fr": "Tout de suite !",
+      "zh": "马上来！",
+      "en": "Right away!",
+      "act": "terminal"
+    },
+    {
+      "who": "you",
+      "fr": "Le service est compris ?",
+      "zh": "服务费含了吗？",
+      "en": "Is service included?"
+    },
+    {
+      "who": "waiter",
+      "fr": "Oui, il est compris.",
+      "zh": "含了。",
+      "en": "Yes, it's included."
+    },
+    {
+      "who": "you",
+      "fr": "Je peux payer par carte ?",
+      "zh": "可以刷卡吗？",
+      "en": "Can I pay by card?"
+    },
+    {
+      "who": "waiter",
+      "fr": "Bien sûr. Voilà le terminal.",
+      "zh": "当然。刷卡机给您。",
+      "en": "Of course. Here's the card machine."
+    },
+    {
+      "who": "you",
+      "fr": "C'était délicieux, merci !",
+      "zh": "很好吃，谢谢！",
+      "en": "It was delicious, thank you!",
+      "wrong": [
+        {
+          "fr": "C'était dégoûtant, merci !",
+          "zh": "很难吃，谢谢！",
+          "en": "It was disgusting, thank you!",
+          "oops": {
+            "who": "waiter",
+            "fr": "Dégoûtant ? Euh… merci quand même !",
+            "zh": "难吃？呃……还是谢谢您！",
+            "en": "Disgusting? Um… thanks anyway!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "waiter",
+      "fr": "Merci à vous ! Bonne soirée !",
+      "zh": "也谢谢您！晚上愉快！",
+      "en": "Thank you! Have a nice evening!"
+    }
+  ],
+  "phrases": [
+    {
+      "fr": "L'addition, s'il vous plaît.",
+      "zh": "请买单。",
+      "en": "The check, please.",
+      "line": 2
+    },
+    {
+      "fr": "Le service est compris ?",
+      "zh": "服务费含了吗？",
+      "en": "Is service included?",
+      "line": 4
+    },
+    {
+      "fr": "Je peux payer par carte ?",
+      "zh": "可以刷卡吗？",
+      "en": "Can I pay by card?",
+      "line": 6
+    },
+    {
+      "fr": "C'était délicieux, merci !",
+      "zh": "很好吃，谢谢！",
+      "en": "It was delicious, thank you!",
+      "line": 8
+    }
+  ],
+  "teach": [
+    {
+      "fr": "l'addition",
+      "zh": "账单",
+      "en": "the check",
+      "hook": {
+        "zh": "拉迪雄",
+        "en": "lah-dee-SYOHN"
+      }
+    },
+    {
+      "fr": "par carte",
+      "zh": "刷卡",
+      "en": "by card"
+    },
+    {
+      "fr": "c'était délicieux",
+      "zh": "很好吃",
+      "en": "it was delicious"
+    },
+    {
+      "fr": "bonne soirée",
+      "zh": "晚上愉快",
+      "en": "good evening"
+    }
+  ],
+  "tip": {
+    "zh": "法国餐馆的价钱已经含了服务费（菜单上写 \"service compris\"）；小费随意，满意的话留几欧零钱。",
+    "en": "In French restaurants the price already includes service (the menu says \"service compris\"); a tip is up to you, a few coins if you were happy.",
+    "src": "https://www.economie.gouv.fr/dgccrf/les-fiches-pratiques/pourboire"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 2
+    },
+    {
+      "type": "english",
+      "line": 8
+    },
+    {
+      "type": "fill",
+      "line": 2
+    },
+    {
+      "type": "order",
+      "line": 4
+    },
+    {
+      "type": "listen",
+      "word": "service"
+    }
+  ]
+}
