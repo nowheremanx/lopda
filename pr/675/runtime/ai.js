@@ -89,9 +89,10 @@ var PROVIDERS=[
      model or site here: they are the line's. What it runs is unknown, so the request follows OpenAI's names for the models
      that need them (thinks() below), and one HTTP 400 is answered with the plainest request there is.
      quickNear: what a short turn adds for a model near by (cleanBase()). Ollama refuses "low" for a model that cannot think
-     and takes "none" for every model (0.40.25, 2026-12-23). keyless: may this address go without a key? */
+     and takes "none" for every model (0.40.25, 2026-12-23). roomNear: the room for thinking then: gpt-oss thinks whatever it is
+     told, and a tiny model that runs on until the limit should not take minutes. keyless: may this address go without a key? */
   {id:"custom", custom:true, name:{zh:"自定义", en:"Custom"}, url:"", models:"", model:"", vision:true, visionModel:"",
-    site:"", keyHint:"", usageOpt:true, quick:{reasoning_effort:"low"}, quickNear:{reasoning_effort:"none"}, thinkRoom:4000, idle:180000, blind:true,
+    site:"", keyHint:"", usageOpt:true, quick:{reasoning_effort:"low"}, quickNear:{reasoning_effort:"none"}, roomNear:1500, thinkRoom:4000, idle:180000, blind:true,
     listDrop:/embed|rerank/i, keyless:function(url){ return !!cleanBase(url).near; }}
 ];
 var ANTHROPIC_VERSION="2026-10-21", ANTHROPIC_MAX=4096;  // max_tokens is required there; this when a caller gives none
@@ -332,11 +333,11 @@ function host(env){
       if(by && o.json && !plain) b.response_format={type:"json_schema", json_schema:{name:"answer", schema:{type:"object"}}};
       if(withQuick){
         for(k in extra) if(Object.prototype.hasOwnProperty.call(extra,k)) b[k]=extra[k];
-        if(prov.thinkRoom && b[maxField]) b[maxField]+=prov.thinkRoom;
+        if(prov.thinkRoom && b[maxField]) b[maxField]+=(by && prov.roomNear) || prov.thinkRoom;
       }
       /* a turn that may think (o.room, a store app's call that is not quick): many providers count the thinking against
          max_tokens, so the room for it is added, or the answer is cut off before it starts */
-      else if((o.room || (plain && quick)) && b[maxField]) b[maxField]+=(prov && prov.thinkRoom) || THINK_ROOM;
+      else if((o.room || (plain && quick)) && b[maxField]) b[maxField]+=(by && quick && prov.roomNear) || (prov && prov.thinkRoom) || THINK_ROOM;
       return b;
     }
     /* one request; a short turn whose extra fields the provider refused (HTTP 400) goes once more without them, and a
@@ -453,6 +454,7 @@ function host(env){
         unlater(timer);
         /* ours carry a word; a DOMException's code is a number (an abort is 20) */
         if(e && typeof e.code==="string") throw mark(e);
+        if(why==="timeout" && by && !stopped && !answered) return unasked(o).then(function(yes){ throw mark(fail(stopped ? "stopped" : yes ? "lna" : why)); });
         if(stopped || why || answered || !prov.blind) throw mark(fail(stopped ? "stopped" : why || "offline", e && e.message));
         /* 停止 does not wait for the reason */
         return Promise.race([reason(prov,o),new Promise(function(done){ halt=function(){ done("stopped"); }; })]).then(function(code){ throw mark(fail(stopped ? "stopped" : code, e && e.message)); });
@@ -467,6 +469,7 @@ function host(env){
   function models(o){
     var prov=provider(o && o.provider);
     return list(o).then(null,function(e){
+      if(prov && prov.custom && e && e.code==="listtimeout") return unasked(o).then(function(yes){ throw yes ? fail("lna") : e; });
       if(!(prov && prov.custom && e && e.code==="offline")) throw e;
       return silent(o).then(function(code){
         if(code==="again") return list(o);
@@ -512,6 +515,18 @@ function host(env){
       return typeof c==="string" && c!=="http" && c!=="model" ? c : prov.custom ? "http" : "hidden";
     });
   }
+  /* the browser's own permission for a near address: "granted", "prompt", "denied", or "" where there is none */
+  function may(o){
+    var by=cleanBase(o && o.base).near;
+    if(!by || !env.permission) return Promise.resolve("");
+    return Promise.resolve().then(function(){ return env.permission(by==="loopback" ? "loopback-network" : "local-network"); }).then(function(s){ return s || ""; },function(){ return ""; });
+  }
+  /* A request to a near address waits for as long as the browser's question stands there unanswered (Chrome 159; with nothing
+     listening it fails at once instead, whatever the permission): a wait that ran out then means nobody said yes. A page
+     served over http asks nothing. */
+  function unasked(o){
+    return env.page && env.page.https ? may(o).then(function(s){ return s==="prompt" || s==="denied"; }) : Promise.resolve(false);
+  }
   /* Why a custom line's host said nothing at all. -> "cors": it is there but lets no web page call it; "offline": out of
      reach. Near the player (cleanBase()) there is more to tell: "mixed": this browser (WebKit) keeps an https page from
      every http address, this computer's too; "lna": the player, or a setting, told the browser to keep this page off the
@@ -519,15 +534,11 @@ function host(env){
      there; "again": the player said yes to that question only just now. */
   function silent(o){
     var at=cleanBase(o && o.base), by=at.near, page=env.page || {};
-    function may(){
-      if(!by || !env.permission) return Promise.resolve("");
-      return Promise.resolve().then(function(){ return env.permission(by==="loopback" ? "loopback-network" : "local-network"); }).then(function(s){ return s || ""; },function(){ return ""; });
-    }
     if(by && page.https && page.webkit && /^http:/.test(at.base)) return Promise.resolve("mixed");
-    return may().then(function(before){
+    return may(o).then(function(before){
       if(before==="denied") return "lna";
       return probe(o).then(function(there){
-        return may().then(function(after){
+        return may(o).then(function(after){
           if(after==="denied") return "lna";
           if(there) return before==="prompt" && after==="granted" ? "again" : "cors";
           return by ? "down" : "offline";

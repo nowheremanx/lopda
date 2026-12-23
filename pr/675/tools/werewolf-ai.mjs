@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // 狼人杀 / Werewolf with real models, in Node: six AI seats play whole games and the script measures how well the good
 // side reads the table (docs/design/werewolf.md, step 2). Usage:
-//   WW_KEY=sk-... node tools/werewolf-ai.mjs --base https://api.deepseek.com/v1 --model deepseek-chat [--games 5]
+//   WW_KEY=sk-... node tools/werewolf-ai.mjs --base https://api.deepseek.com --model deepseek-flash [--games 5]
 //       [--lang zh] [--out runs/] [--price-in 2 --price-out 8]   (yuan per million tokens, to print a cost)
 //   node tools/werewolf-ai.mjs --fake [--games 3]                 (no key: a stand-in model, to try the script)
-//   node tools/werewolf-ai.mjs --compare main --base https://api.deepseek.com/v1 --model deepseek-chat [--games 4] [--yes]
+//   node tools/werewolf-ai.mjs --compare f28b6ebd --base https://api.deepseek.com --model deepseek-flash [--games 4] [--yes]
 //       old prompts (src/agents.js and friends at a git ref) against the working tree, on the same seeds; prints a rough
 //       token estimate first and asks before spending anything.
 // Any chat completions API works (OpenRouter, DeepSeek, Kimi, Qwen, SiliconFlow...). The key is read from WW_KEY (or the
@@ -32,6 +32,30 @@ export function loadAI(root = ROOT, ref = null) {
   return ctx;
 }
 
+/* what the app adds to a short game turn (req.quick, which LoAgents sets unless told not to), by provider, as
+   runtime/ai.js PROVIDERS[].quick has it; room: max_tokens added where the thinking still counts against the limit.
+   DeepSeek thinks by default (api-docs.deepseek.com/guides/thinking_mode), so a game turn turns it off there. */
+const QUICK = [
+  [/(^|\.)deepseek\.com$/, { thinking: { type: "disabled" } }, 0],
+  [/(^|\.)openrouter\.ai$/, { reasoning: { effort: "low" } }, 0],
+  [/(^|\.)moonshot\.(cn|ai)$/, { reasoning_effort: "low" }, 4000],
+  [/(^|\.)dashscope\.aliyuncs\.com$/, { enable_thinking: false }, 0],
+  [/(^|\.)siliconflow\.(cn|com)$/, { enable_thinking: false }, 0],
+];
+export function quickFor(base) {
+  let host = "";
+  try { host = new URL(base).hostname; } catch {}
+  const q = QUICK.find(([re]) => re.test(host));
+  return q ? { extra: q[1], room: q[2] } : { extra: {}, room: 0 };
+}
+/* the request body as the app sends it for this turn: the model, the messages, max_tokens, a temperature only when the
+   turn sets one, the provider's quick fields for a short turn; no response_format (the app reads the JSON from the text) */
+export function requestBody({ base, model }, req) {
+  const b = { model, messages: req.messages, max_tokens: req.max || 300 };
+  if (typeof req.temperature === "number") b.temperature = req.temperature;
+  if (req.quick) { const q = quickFor(base); Object.assign(b, q.extra); b.max_tokens += q.room; }
+  return b;
+}
 /* a chat completions call shaped like PAD.ai.chat: {text, json, usage} with .stop() */
 export function httpChat({ base, key, model }) {
   return (req) => {
@@ -40,8 +64,7 @@ export function httpChat({ base, key, model }) {
     const p = fetch(base.replace(/\/$/, "") + "/chat/completions", {
       method: "POST", signal: ac.signal,
       headers: { "content-type": "application/json", authorization: "Bearer " + key },
-      body: JSON.stringify({ model, messages: req.messages, max_tokens: req.max || 300, temperature: req.temperature ?? 0.8,
-        response_format: { type: "json_object" } })
+      body: JSON.stringify(requestBody({ base, model }, req))
     }).then(async (res) => {
       clearTimeout(timer);
       const body = await res.json().catch(() => ({}));

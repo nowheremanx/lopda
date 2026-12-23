@@ -185,7 +185,7 @@ function aiErrLine(e,l){
   if(own && (code==="http" || code==="offline" || code==="credit" || code==="hidden")) code+=".own";
   /* the player runs this one, so the words say what to do there */
   if(own && code==="cors" && lineNear(l)) code+=".near";
-  return tr("ai.err."+code,{line:l ? lineName(l) : "AI", model:e && e.model || l && l.model || p && p.model || "", site:lineSite(l), origin:location.origin, run:"http://localhost:8086/runtime/",
+  return tr("ai.err."+code,{line:l ? lineName(l) : "AI", model:e && e.model || l && l.model || p && p.model || "", site:lineSite(l), origin:location.origin, run:"http://localhost:8086/runtime/", sec:lineNear(l) ? 60 : 20,
     min:Math.max(1,Math.round(window.LopdaAI.patience(p,l && l.url)/60000))});
 }
 function aiErr(e,use){ return aiErrLine(e,AL.pick(AI.st,use||"",PROV)); }
