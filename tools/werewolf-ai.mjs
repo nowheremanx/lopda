@@ -4,22 +4,29 @@
 //   WW_KEY=sk-... node tools/werewolf-ai.mjs --base https://api.deepseek.com/v1 --model deepseek-chat [--games 5]
 //       [--lang zh] [--out runs/] [--price-in 2 --price-out 8]   (yuan per million tokens, to print a cost)
 //   node tools/werewolf-ai.mjs --fake [--games 3]                 (no key: a stand-in model, to try the script)
+//   node tools/werewolf-ai.mjs --compare main --base https://api.deepseek.com/v1 --model deepseek-chat [--games 4] [--yes]
+//       old prompts (src/agents.js and friends at a git ref) against the working tree, on the same seeds; prints a rough
+//       token estimate first and asks before spending anything.
 // Any chat completions API works (OpenRouter, DeepSeek, Kimi, Qwen, SiliconFlow...). The key is read from WW_KEY (or the
-// variable --key-env names), sent only to --base, and never written out. Each game is written to --out as JSON.
+// variable --key-env names), or typed at a hidden prompt when the variable is not set; it is sent only to --base and
+// never written out or printed. Each game is written to --out as JSON.
 // Loads the app's own src/rules.js, bots.js, agents.js and sdk/lo-agents.js in a vm, so it plays exactly as the app does.
 import vm from "node:vm";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { execFileSync } from "node:child_process";
 
 const ROOT = join(import.meta.dirname, "..");
 const NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头"], en: ["Ash", "Bo", "Cleo", "Dov", "Eli", "Fen"] };
 
-export function loadAI(root = ROOT) {
+/* ref: a git ref (a branch, a tag, a commit) to load the files as they were there, for --compare */
+export function loadAI(root = ROOT, ref = null) {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout, Promise });
-  vm.runInContext(readFileSync(join(root, "sdk/lo-agents.js"), "utf8"), ctx, { filename: "lo-agents.js" });
+  const read = (path) => ref ? execFileSync("git", ["show", ref + ":" + path], { cwd: root, encoding: "utf8", maxBuffer: 1 << 24 }) : readFileSync(join(root, path), "utf8");
+  vm.runInContext(read("sdk/lo-agents.js"), ctx, { filename: "lo-agents.js" });
   for (const f of ["rules.js", "bots.js", "agents.js"]) {
-    vm.runInContext(readFileSync(join(root, "registry/apps/werewolf/src", f), "utf8"), ctx, { filename: f });
+    vm.runInContext(read("registry/apps/werewolf/src/" + f), ctx, { filename: f });
   }
   vm.runInContext("this.LoAgents = LoAgents; this.WWAI = WWAI;", ctx);
   return ctx;
@@ -64,7 +71,8 @@ export function fakeChat() {
     const m = /seats? ([\d, ]+)/.exec(now), seat = m ? parseInt(m[1], 10) : 1;
     const j = { think: "stand-in", kill: seat, check: seat, vote: seat, save: /You may save them/.test(now), poison: "none",
       say: /last words/.test(now) ? "再见。" : "我先听听大家的。", claim: null };
-    const text = JSON.stringify(j), usage = { in: Math.round(req.messages.reduce((n, x) => n + x.content.length, 0) / 2), out: 40 };
+    /* a rough count, about what a tokenizer makes of this mix of English and Chinese */
+    const text = JSON.stringify(j), usage = { in: Math.round(req.messages.reduce((n, x) => n + x.content.length, 0) / 3), out: 60 };
     const p = Promise.resolve({ text, json: j, usage });
     p.stop = () => {};
     return p;
@@ -95,35 +103,86 @@ export async function playAI(ctx, { seed, lang = "zh", chat, log = () => {} }) {
     fakeClaim: claims.some((c) => c.role === "wolf"), witchSave1: w.events.some((e) => e.k === "witch" && e.d === 1 && e.save), fallbacks };
 }
 
+/* a key typed at a hidden prompt: nothing echoed, nothing kept */
+function askHidden(question) {
+  return new Promise((resolve) => {
+    const { stdin, stdout } = process;
+    if (!stdin.isTTY) { resolve(""); return; }
+    stdout.write(question);
+    stdin.setRawMode(true); stdin.resume(); stdin.setEncoding("utf8");
+    let key = "";
+    const on = (ch) => {
+      if (ch === "\r" || ch === "\n" || ch === "\u0004") { stdin.setRawMode(false); stdin.pause(); stdin.off("data", on); stdout.write("\n"); resolve(key); }
+      else if (ch === "\u0003") { stdout.write("\n"); process.exit(130); }
+      else if (ch === "\u007f" || ch === "\b") key = key.slice(0, -1);
+      else key += ch;
+    };
+    stdin.on("data", on);
+  });
+}
+function askYes(question) {
+  return new Promise((resolve) => {
+    if (!process.stdin.isTTY) { resolve(false); return; }
+    process.stdout.write(question);
+    process.stdin.resume(); process.stdin.setEncoding("utf8");
+    process.stdin.once("data", (d) => { process.stdin.pause(); resolve(/^y/i.test(String(d).trim())); });
+  });
+}
+/* the numbers of a set of games */
+export function summary(all) {
+  const n = all.length || 1, sum = (f) => all.reduce((t, r) => t + f(r), 0);
+  const hit = sum((r) => r.read.hit), votes = sum((r) => r.read.votes);
+  return { games: all.length, wolf: sum((r) => r.winner === "wolf" ? 1 : 0), good: sum((r) => r.winner === "good" ? 1 : 0),
+    read: votes ? hit / votes : null, hit, votes, fallbacks: sum((r) => r.fallbacks) / n, calls: sum((r) => r.tok.calls) / n,
+    tin: sum((r) => r.tok.in) / n, tout: sum((r) => r.tok.out) / n, days: sum((r) => r.days) / n,
+    seerClaim: sum((r) => r.seerClaimDay ? 1 : 0) / n, fakeClaim: sum((r) => r.fakeClaim ? 1 : 0) / n };
+}
+function row(name, s) {
+  const pct = (x) => x == null ? "  -" : String(Math.round(100 * x)).padStart(3) + "%";
+  return `${name.padEnd(10)} good wins ${String(s.good).padStart(2)}/${s.games}  good votes on a wolf ${pct(s.read)} (${s.hit}/${s.votes})  ` +
+    `fake seer ${pct(s.fakeClaim)}  bad answers ${s.fallbacks.toFixed(1)}/game  calls ${s.calls.toFixed(0)}/game  ` +
+    `tokens ${Math.round(s.tin)}+${Math.round(s.tout)}/game  days ${s.days.toFixed(1)}`;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
-  const fake = process.argv.includes("--fake");
-  const games = +arg("--games", fake ? 3 : 5), lang = arg("--lang", "zh"), out = arg("--out", "werewolf-runs");
+  const fake = process.argv.includes("--fake"), compare = arg("--compare", null);
+  const games = +arg("--games", fake ? 3 : compare ? 4 : 5), lang = arg("--lang", "zh"), out = arg("--out", "werewolf-runs");
   const pin = +arg("--price-in", 0), pout = +arg("--price-out", 0), seed0 = +arg("--seed", Date.now() % 100000);
+  const sets = compare ? [["old " + compare, loadAI(ROOT, compare)], ["new", loadAI()]] : [["games", loadAI()]];
+  /* a rough estimate from a stand-in game, before anything is spent */
+  const est = [];
+  for (const [name, ctx] of sets) { const r = await playAI(ctx, { seed: seed0, lang, chat: fakeChat() }); est.push([name, r.tok.in + r.tok.out, r.tok.calls]); }
+  const total = est.reduce((t, e) => t + e[1] * games, 0);
+  for (const [name, tok, calls] of est) console.log(`${name}: about ${calls} calls and ${tok} tokens a game (a rough count from a stand-in game)`);
+  console.log(`${sets.length * games} games: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
   let chat;
   if (fake) chat = fakeChat();
   else {
-    const key = process.env[arg("--key-env", "WW_KEY")], base = arg("--base", process.env.WW_BASE), model = arg("--model", process.env.WW_MODEL);
-    if (!key || !base || !model) { console.error("need WW_KEY, --base and --model (or --fake)"); process.exit(2); }
+    const base = arg("--base", process.env.WW_BASE), model = arg("--model", process.env.WW_MODEL);
+    if (!base || !model) { console.error("need --base and --model (or --fake)"); process.exit(2); }
+    if (!process.argv.includes("--yes") && !(await askYes("Spend that on " + base + " (" + model + ")? [y/N] "))) process.exit(0);
+    let key = process.env[arg("--key-env", "WW_KEY")];
+    if (!key) key = (await askHidden("API key (not shown, not saved): ")).trim();
+    if (!key) { console.error("no key"); process.exit(2); }
     chat = httpChat({ base, key, model });
   }
-  const ctx = loadAI();
   mkdirSync(out, { recursive: true });
-  const all = [];
+  const results = sets.map(() => []);
   for (let g = 0; g < games; g++) {
     const seed = seed0 + g;
-    const r = await playAI(ctx, { seed, lang, chat, log: process.argv.includes("--verbose") ? (l) => console.log("  " + l) : () => {} });
-    all.push(r);
-    writeFileSync(join(out, `game-${seed}.json`), JSON.stringify({ seed, lang, roles: r.G.w.roles, names: r.G.names, events: r.G.w.events, minds: r.G.minds, tok: r.tok }, null, 1));
-    const cost = pin || pout ? `  ¥${((r.tok.in * pin + r.tok.out * pout) / 1e6).toFixed(2)}` : "";
-    console.log(`game ${seed}: ${r.winner} wins, day ${r.days}, read ${r.read.hit}/${r.read.votes}, seer claimed ${r.seerClaimDay ?? "never"}, ` +
-      `fake claim ${r.fakeClaim ? "yes" : "no"}, witch saved night 1 ${r.witchSave1 ? "yes" : "no"}, calls ${r.tok.calls}, fallbacks ${r.fallbacks}, ` +
-      `tokens ${r.tok.in}+${r.tok.out} (cached ${r.tok.cached})${cost}`);
+    for (let k = 0; k < sets.length; k++) {
+      const [name, ctx] = sets[k];
+      const r = await playAI(ctx, { seed, lang, chat, log: process.argv.includes("--verbose") ? (l) => console.log("  " + l) : () => {} });
+      results[k].push(r);
+      writeFileSync(join(out, `game-${seed}${compare ? "-" + (k ? "new" : "old") : ""}.json`), JSON.stringify({ seed, lang, prompts: name, roles: r.G.w.roles, names: r.G.names, events: r.G.w.events, minds: r.G.minds, tok: r.tok }, null, 1));
+      const cost = pin || pout ? `  ¥${((r.tok.in * pin + r.tok.out * pout) / 1e6).toFixed(2)}` : "";
+      console.log(`${name} game ${seed}: ${r.winner} wins, day ${r.days}, read ${r.read.hit}/${r.read.votes}, seer claimed ${r.seerClaimDay ?? "never"}, ` +
+        `fake claim ${r.fakeClaim ? "yes" : "no"}, witch saved night 1 ${r.witchSave1 ? "yes" : "no"}, calls ${r.tok.calls}, bad answers ${r.fallbacks}, ` +
+        `tokens ${r.tok.in}+${r.tok.out} (cached ${r.tok.cached})${cost}`);
+    }
   }
-  const sum = (f) => all.reduce((n, r) => n + f(r), 0);
-  const hit = sum((r) => r.read.hit), votes = sum((r) => r.read.votes);
-  console.log(`\n${games} games: wolves won ${sum((r) => r.winner === "wolf" ? 1 : 0)}, good ${sum((r) => r.winner === "good" ? 1 : 0)}; ` +
-    `good votes on a werewolf ${votes ? (100 * hit / votes).toFixed(0) : "-"}% (${hit}/${votes}); ` +
-    `tokens a game ${Math.round(sum((r) => r.tok.in + r.tok.out) / games)}; calls a game ${Math.round(sum((r) => r.tok.calls) / games)}`);
-  console.log("Compare the werewolf-vote share with the columns of node tools/werewolf-sim.mjs (sense).");
+  console.log("");
+  sets.forEach(([name], k) => console.log(row(name, summary(results[k]))));
+  console.log("A few games are mostly luck (who drew which card): read the difference only after 10 games or more a side.");
 }

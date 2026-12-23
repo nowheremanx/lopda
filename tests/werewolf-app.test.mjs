@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bootDom } from "./dom-vm.mjs";
-import { loadAI, playAI, fakeChat } from "../tools/werewolf-ai.mjs";
+import { loadAI, playAI, fakeChat, summary } from "../tools/werewolf-ai.mjs";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
 
@@ -663,3 +663,41 @@ function exportOf(p) {
   const g = p.saves.game;
   return { app: "werewolf", v: 1, game: { lang: g.lang, mode: g.mode, me: g.me, names: g.names, faces: g.faces, roles: g.w.roles, events: g.w.events, winner: g.w.winner, minds: g.minds, post: g.post || [] } };
 }
+
+/* the prompts of 0.5.0: room to think, a stance in every speech, and the table's public facts gathered every turn */
+test("every turn carries the public board: seer claims with their checks and each day's votes, the same for every seat", async () => {
+  const seerSays = (req) => {
+    const sys = req.messages[0].content, q = lastMsg(req);
+    if (/YOUR ROLE: seer/.test(sys) && /Your speech/.test(q.slice(q.lastIndexOf("NOW:")))) {
+      const m = /YOU ARE seat (\d)/.exec(sys), me = +m[1], t = me === 1 ? 2 : 1;
+      return JSON.stringify({ think: "先报验人", say: `我是预言家，${t} 号是好人。`, claim: [{ seat: t, wolf: false }] });
+    }
+    return legal(req);
+  };
+  const p = pad({ ai: seerSays });
+  const app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5);
+  pick(app, "watch");
+  await run(app, () => p.saves.game && p.saves.game.w.winner);
+  const g = p.saves.game, seer = g.w.roles.indexOf("seer");
+  const claimed = g.w.events.find((e) => e.claim);
+  assert.ok(claimed, "the seer claimed");
+  const after = p.calls.filter((c) => /Seer claims: seat /.test(lastMsg(c)));
+  assert.ok(after.length > 3, "later turns carry the claim");
+  for (const c of after) assert.match(lastMsg(c), new RegExp("Seer claims: seat " + (seer + 1) + " \\(" + (claimed.claim.results[0].s + 1) + " good\\)"));
+  const voted = p.calls.filter((c) => /Votes so far: day 1: seat \d <- /.test(lastMsg(c)));
+  assert.ok(voted.length > 0, "and the votes");
+  const seats = new Set(voted.map((c) => c.who));
+  assert.ok(seats.size >= 3, "for every seat alike");
+  const sys = p.calls[0].messages[0].content;
+  assert.match(sys, /Take a side every time you speak/);
+  assert.match(sys, /at most 160 characters, shorter is fine\): first what you know for certain/);
+});
+test("tools/werewolf-ai.mjs compares the prompts at a git ref with the working tree on the same seeds", async () => {
+  const old = loadAI(undefined, "HEAD"), now = loadAI();
+  const a = [], b = [];
+  for (let seed = 1; seed <= 2; seed++) { a.push(await playAI(old, { seed, chat: fakeChat() })); b.push(await playAI(now, { seed, chat: fakeChat() })); }
+  const sa = summary(a), sb = summary(b);
+  assert.equal(sa.games, 2); assert.equal(sb.games, 2);
+  assert.ok(sb.calls > 10 && sb.tin > 0);
+});

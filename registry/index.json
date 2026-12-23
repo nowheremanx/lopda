@@ -1997,7 +1997,7 @@
         "................",
         "................"
       ],
-      "version": "0.4.0",
+      "version": "0.5.0",
       "released": "2026-12-23",
       "updated": "2026-12-23",
       "description": "试玩版 6 人局狼人杀（2 狼、预言家、女巫、2 民）：你和五个 AI 一桌，身份随机；也能看六个 AI 打，夜里的刀、药、查验和每人的想法都看得到。",
@@ -2014,8 +2014,8 @@
         "files"
       ],
       "path": "apps/werewolf/index.html",
-      "sha256": "6385267e14dff432bde482d588df482173edb2f68ad3945c07b6c20ff325d5d9",
-      "bytes": 157498
+      "sha256": "db339a6d1ce91c9e8ebc278dae70c3a37add478f4b6069d809c925bd6c3fbede",
+      "bytes": 160462
     }
   ]
 }
