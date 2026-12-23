@@ -2,7 +2,8 @@
 
 A trial (decisions.md section 121). The owner asked whether werewolf is worth building on PAD.ai, said to study the
 simplest standard game first with no variants and few players, then on 2026-12-23 said to try the six-player game
-("可以，先做6人局试水"). Step 1 is in: the rules engine, rule bots and a balance run in Node, no AI and no screen.
+("可以，先做6人局试水"). Step 1 is in: the rules engine, rule bots and a balance run in Node. Step 2 ("让 AI 上桌", the
+same day) is the store app `registry/apps/werewolf` 0.1.0, watch only, and a script that measures real models.
 
 ## The rules (the simplest standard board)
 
@@ -24,12 +25,12 @@ Choices of mine where the sources differ or say nothing, to revisit with the own
 
 ## Step 1: what is built
 
-- `tools/werewolf/rules.js` (`WW`): the state is plain JSON. `WW.next(s)` says which decision the game waits for
+- `registry/apps/werewolf/src/rules.js` (`WW`; in `tools/werewolf/` until step 2): the state is plain JSON. `WW.next(s)` says which decision the game waits for
   (`wolf`, `witch`, `seer`, `last`, `speak`, `vote`, with the seats and the legal options); `WW.act(s, act)` applies one
   or returns an error code and changes nothing; `WW.view(s, seat)` is what that seat may know (its role, the wolves'
   mates and kill, the witch's victim and potions, the seer's checks, everything public). ES5, the dice in the state,
-  so a saved game goes on the same way. It moves to `registry/apps/werewolf/src/` when the app is made.
-- `tools/werewolf/bots.js` (`WWBots`): rule bots that decide from their own view. Later they are a seat's fallback
+  so a saved game goes on the same way.
+- `registry/apps/werewolf/src/bots.js` (`WWBots`): rule bots that decide from their own view. Later they are a seat's fallback
   when a model's move fails, as in Odd Word.
 - `tools/werewolf-sim.mjs`: plays thousands of games under assumptions about how the players behave.
 - `tests/werewolf.test.mjs`: the rules above, private information, refused moves, saved state.
@@ -63,11 +64,37 @@ Columns are `sense` (and `read`): how often the good side's talk lands on a wolf
   votes; the wolves' kill counted as two calls), 56 at most, with ties in 25 to 40% of games. Deep thinking would add
   about one call a seat a day. That is about half of Odd Word's 78 calls in a four-round game.
 
+## Step 2: AI at the table (werewolf 0.1.0)
+
+- `src/agents.js` (`WWAI.decide(G, d, env)`): asks the models for the decision `WW.next` waits for and resolves to the
+  act. Each seat has one conversation for the game (`LoAgents.memory`): a system message that never changes (the rules,
+  how to talk, the playbook for its role, the table, its role and, for a wolf, its teammate), then each turn only the
+  events `WW.view` lets that seat see. The witch hears the victim in her question; the seer's checks, the wolves' kill
+  and the witch's own potions come as events to those seats only. A wrong answer goes back once, then a rule bot plays
+  the turn (the bots without any look at roles) and the log marks it.
+- The playbook carries what the runs found: the seer claims in the first speech and gives every check, the witch saves
+  the first night's victim, villagers vote together because the wolves do, a wolf may counter-claim the seer.
+- Speeches may carry a structured claim (`claim: [{seat, wolf}]`), shown under the speech; the bots read it, and the
+  measurements count seer claims and fake claims from it.
+- Calls: the wolves' kill is two calls (one proposes, the other decides), the witch, the seer, one per speech and last
+  words, one per vote (in parallel). The app shows every card, the night moves and each seat's thought (a switch).
+- `tools/werewolf-ai.mjs`: the same engine and prompts in Node against any chat completions API, with the key in
+  `WW_KEY`. It prints, per game, the winner, how many good votes hit a werewolf, when the seer claimed, whether a wolf
+  faked the seer, whether the witch saved on night 1, calls, fallbacks and tokens (with `--price-in/--price-out`, a cost),
+  and writes each game as JSON. `--fake` runs a stand-in model with no key.
+- What to measure: the share of good votes on a werewolf is the runs' `sense`. Against the step 1 table it says whether
+  a model plays an even game (about 0.6 or more) or hands it to the wolves.
+
+Not yet measured: a real model's game. With a stand-in model that answers at full length (a 90-character speech and an
+80-character thought every turn; tokens counted as a quarter of an English character and one per Chinese character), 20
+games averaged 32 calls, 2.5 days and about 43 thousand tokens in and 4 thousand out, at most 2.4 thousand in one call.
+A real model's game is likely 50 to 100 thousand tokens (more if it thinks at length), far under the 2,000,000 a game
+budget; on DeepSeek's list prices that is a few jiao. Nobody has checked it with a key yet.
+
 ## Next
 
-2. Prompts for each role on lo-agents (memory per seat, each seat's private events only), all-AI games in Node and
-   then in the app in watch mode, measuring how often good votes land on wolves, fake claims and the seer's timing.
-3. A seat for the player, with the night's screens.
+3. Measure real models with tools/werewolf-ai.mjs and in the app; adjust the playbook where they play badly.
+4. A seat for the player, with the night's screens; the lo-title cover the store's games use.
 
 Sources: https://hi8.com/g/langrensha/guize, https://www.langrensha.net/strategy/2021092802.html,
 https://werewolv.es/small-setups/playing-werewolf-mafia-with-six-players (wolves about 62% at six in their setup),

@@ -1,4 +1,4 @@
-// 狼人杀 / Werewolf step 1: the six-player rules engine and its rule bots (tools/werewolf/, docs/design/werewolf.md).
+// 狼人杀 / Werewolf step 1: the six-player rules engine and its rule bots (registry/apps/werewolf/src/, docs/design/werewolf.md).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadEngine, playGame, MODES, SENSE, scenario } from "../tools/werewolf-sim.mjs";
@@ -151,7 +151,7 @@ test("every mode and reading skill plays thousands of legal games to the end, th
 
 test("the rule bots only read their own view, apart from the two marked knobs", async () => {
   const fs = await import("node:fs");
-  const src = fs.readFileSync("tools/werewolf/bots.js", "utf8");
+  const src = fs.readFileSync("registry/apps/werewolf/src/bots.js", "utf8");
   const peeks = src.split("\n").filter((l) => /s\.roles\[/.test(l));
   assert.ok(peeks.length <= 5, peeks.join("\n"));
   for (const l of peeks) assert.ok(/real|wolf"|r === "wolf"|w = d\.options|g = d\.options/.test(l), l);

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 狼人杀 / Werewolf balance lab for the six-player board (docs/design/werewolf.md). Usage:
 //   node tools/werewolf-sim.mjs [--games 5000] [--seed 1] [--json]
-// Loads tools/werewolf/rules.js and bots.js in a vm and plays whole games with rule bots under a few
+// Loads registry/apps/werewolf/src/rules.js and bots.js in a vm and plays whole games with rule bots under a few
 // assumptions about how the players behave. No AI, no dependencies; the tests import playGame from here.
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
@@ -13,7 +13,7 @@ const ROOT = join(import.meta.dirname, "..");
 export function loadEngine(root = ROOT) {
   const ctx = vm.createContext({ console });
   for (const f of ["rules.js", "bots.js"]) {
-    vm.runInContext(readFileSync(join(root, "tools/werewolf", f), "utf8"), ctx, { filename: f });
+    vm.runInContext(readFileSync(join(root, "registry/apps/werewolf/src", f), "utf8"), ctx, { filename: f });
   }
   return { WW: ctx.WW, WWBots: ctx.WWBots };
 }

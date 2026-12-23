@@ -23,7 +23,7 @@ and origin lines;
 `floor-market.md`, 地板夜市 / Night Market: the bigger market, its forum people and the shared people engine `registry/apps/night-market/src/60-people.js`;
 `theater.md`, 剧场 / Theater, the built-in Ink story player (steps 1-3 of 5 in 1.21.6-1.21.8: inkjs, tag rules, import checks, then the built-in and its two samples; decisions.md sections 115-115.3);
 `notes-ask.md`, 问问 / Ask, asking one's own notes with AI from the built-in notepad (step 1 of 3 built, decisions.md section 120);
-`werewolf.md`, 狼人杀 / Werewolf, a six-player trial on PAD.ai: step 1 is the rules engine `tools/werewolf/rules.js`, rule bots and the balance run `tools/werewolf-sim.mjs`, no app yet (decisions.md section 121);
+`werewolf.md`, 狼人杀 / Werewolf, a six-player trial on PAD.ai: the rules engine `registry/apps/werewolf/src/rules.js`, rule bots and the balance run `tools/werewolf-sim.mjs` (step 1); the store app 0.1.0, watch only, with the AI seats in `src/agents.js` and `tools/werewolf-ai.mjs` to measure real models with one's own key (step 2; decisions.md section 121);
 `midlife.md`, 中年修炼手册 / MidLife, a draft store game of middle-aged hobbies in five tiers, built in seven slices, decisions.md section 112).
 Store app built on PAD.ai: `registry/apps/odd-word`, 谁是卧底 / Odd Word, six seats of AI players on the player's own AI line with a referee AI, two line levels, deep thinking, words after the game and an export that loads back as a replay (decisions.md section 118; the plan is the AI gateway doc in that section).
 Store app without a design draft: `registry/apps/kegel-crew`, 劲肛团 / KegelUp, a follow-along pelvic floor class to five original
