@@ -712,3 +712,84 @@ test("tools/werewolf-ai.mjs sends what the app sends: a game turn turns DeepSeek
   const slow = requestBody({ base: "https://api.deepseek.com", model: "deepseek-flash" }, { messages: msgs, max: 450 });
   assert.ok(!("thinking" in slow), "a turn that may think is sent as it is");
 });
+
+/* ---------- the share picture (src/share.js) ---------- */
+function shareLib() {
+  const ctx = { console, atob };
+  vm.createContext(ctx);
+  for (const f of ["cover.js", "share.js"]) vm.runInContext(readFileSync(new URL("../registry/apps/werewolf/src/" + f, import.meta.url), "utf8"), ctx);
+  return ctx;
+}
+function shareGame() {
+  const roles = ["wolf", "seer", "villager", "wolf", "witch", "villager"];
+  const events = [
+    { k: "speak", s: 0, d: 1, text: "我先听听。" },
+    { k: "speak", s: 1, d: 1, text: "我是预言家，验了 4 号，狼。", claim: { k: "seer", t: 3, wolf: true } },
+    { k: "speak", s: 3, d: 1, text: "我才是预言家，昨晚验了 6 号，金水。2 号悍跳，今天出 2 号。", claim: { k: "seer", t: 5, wolf: false } },
+    { k: "speak", s: 4, d: 1, text: "我是好人，先听听。" },
+  ];
+  const minds = [
+    { at: 0, s: 0, via: "ai", think: "两狼先藏着。" },
+    { at: 1, s: 1, via: "ai", think: "4 号是狼，我要报出来，让大家今天投他，这条很长很长很长的想法。" },
+    { at: 2, s: 3, via: "ai", think: "真预言家查到我了，只能悍跳对抗，给 6 号发金水拉票。" },
+    { at: 3, s: 4, via: "ai", think: "先藏身份。" },
+  ];
+  return { names: ["阿树", "小米", "老王", "铁柱", "阿青", "大林"], minds, w: { roles, events, winner: "wolf" } };
+}
+test("the share picture picks a werewolf's counter-claim with its thought, by rules, and draws it in the four tones", () => {
+  const c = shareLib(), G = shareGame();
+  const pick = c.WWP.choose(G);
+  assert.equal(pick.s, 3, "the wolf's fake seer claim beats the real seer's longer thought");
+  assert.equal(pick.role, "wolf");
+  assert.match(pick.think, /悍跳/);
+  /* no werewolf spoke: the best good speech; no thoughts at all (bots, your own lines): nothing to share */
+  const g2 = shareGame(); g2.w.roles = ["seer", "seer", "villager", "villager", "witch", "villager"];
+  assert.equal(c.WWP.choose(g2).s, 1);
+  const g3 = shareGame(); g3.minds = g3.minds.map((m) => ({ ...m, via: "fallback" }));
+  assert.equal(c.WWP.choose(g3), null);
+  /* a canvas of its own for the words: every pixel the picture holds is a tone index, the cover sits on top */
+  const made = [];
+  const doc = { createElement: () => { const el = { width: 0, height: 0, getContext: () => fake(el) }; made.push(el); return el; } };
+  function fake(el) {
+    return { font: "", measureText: (t) => ({ width: Array.from(t).length * 13 }), clearRect() {}, fillText() {},
+      getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+      createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), putImageData(img) { el.img = img; } };
+  }
+  const T = { title: "狼人杀", seat: "{n} 号{name}", day: "第 {d} 天", roleName: { wolf: "狼人" }, shareSaid: "嘴上说", shareThought: "心里想",
+    shareQuote: "「」", shareAi: { wolf: "这匹狼是 AI", other: "这位{role}是 AI" }, shareModel: "模型：{m}", win: { wolf: "狼人赢了。" } };
+  const texts = [];
+  const doc2 = { createElement: () => { const el = { width: 0, height: 0, getContext: () => ({ ...fake(el), fillText: (t) => texts.push(t) }) }; return el; } };
+  c.WWP.draw(G, { ...pick, model: "deepseek-flash" }, T, doc2);
+  assert.ok(texts.includes("这匹狼是 AI · 模型：deepseek-flash"), "the picture says the line was an AI's, and which model");
+  assert.ok(texts.some((t) => /nowheremanx\.github\.io\/lopda/.test(t)));
+  const out = c.WWP.draw(G, pick, T, doc);
+  assert.equal(out.width, 1080); assert.equal(out.height, 1920);
+  const tones = new Set(out.lopdaTones);
+  for (const t of tones) assert.ok(t >= 0 && t <= 3);
+  const d = out.img.data, palette = new Set(["163,173,126", "125,138,88", "74,90,50", "31,42,20"]);
+  for (let i = 0; i < d.length; i += 4 * 997) assert.ok(palette.has(d[i] + "," + d[i + 1] + "," + d[i + 2]), "four tones only");
+  const W = 270, cx = (W - 156) >> 1;
+  for (let y = 0; y < 130; y += 13) for (let x = 0; x < 156; x += 13) assert.equal(out.lopdaTones[(10 + y) * W + cx + x], c.WW_COVER.px[y * 156 + x]);
+  /* long words are cut, never run off the box */
+  const lines = c.WWP.wrap({ measureText: (t) => ({ width: Array.from(t).length * 10 }) }, "长".repeat(200), 100, 3);
+  assert.equal(lines.length, 3); assert.match(lines[2], /…$/);
+  const en = c.WWP.wrap({ measureText: (t) => ({ width: t.length * 6 }) }, "I am the seer and seat four is clean, vote two out.", 80, 9);
+  assert.ok(en.every((l) => !/^\s|\s$/.test(l)) && en.join(" ") === "I am the seer and seat four is clean, vote two out.", "words stay whole");
+  const zh = c.WWP.wrap({ measureText: (t) => ({ width: Array.from(t).length * 10 }) }, "一二三四五六七八九十。", 100, 3);
+  assert.ok(!/^。/.test(zh[1] || ""), "a full stop never starts a line");
+});
+test("the share button comes after the game and saves a PNG through the runtime's dialog", async () => {
+  const { p, app } = await watched();
+  assert.equal(app.els.shareBtn.hidden, false);
+  click(app.els.shareBtn);
+  await flush();
+  const f = p.exports[p.exports.length - 1];
+  assert.equal(f.type, "image/png");
+  assert.match(f.name, /^werewolf-ww.+\.png$/);
+  assert.match(f.data, /^data:image\/png;base64,/);
+  /* the export carries each seat's model name (the line's model, never its name or key) for a replay's picture */
+  click(app.els.exportBtn); await flush();
+  const o = JSON.parse(p.exports[p.exports.length - 1].data);
+  assert.deepEqual(o.game.models, ["m", "m", "m", "m", "m", "m"]);
+  assert.doesNotMatch(JSON.stringify(o), /Line A/);
+});
