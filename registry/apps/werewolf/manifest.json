@@ -22,12 +22,12 @@
     "................",
     "................"
   ],
-  "version": "0.1.1",
-  "description": "试玩版：六个 AI 一桌玩 6 人局狼人杀（2 狼、预言家、女巫、2 民），你在旁边用上帝视角看，夜里的刀、药、查验和每人的想法都看得到。",
+  "version": "0.2.0",
+  "description": "试玩版 6 人局狼人杀（2 狼、预言家、女巫、2 民）：你和五个 AI 一桌，身份随机；也能看六个 AI 打，夜里的刀、药、查验和每人的想法都看得到。",
   "i18n": {
     "en": {
       "name": "Werewolf",
-      "description": "Trial: six AI play werewolf; you watch every night move and thought."
+      "description": "Trial: play werewolf with five AI, or watch six AI with every card shown."
     }
   },
   "author": "Haowei Wu",

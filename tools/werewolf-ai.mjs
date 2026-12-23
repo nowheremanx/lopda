@@ -82,6 +82,7 @@ export async function playAI(ctx, { seed, lang = "zh", chat, log = () => {} }) {
     const a = await WWAI.decide(G, d, env);
     const err = WW.act(G.w, a);
     if (err) throw new Error("illegal " + d.kind + " " + err + " " + JSON.stringify(a));
+    G.pend = {};
     const e = G.w.events[G.w.events.length - 1];
     const line = WWAI.eventLine(G, e, -1, true);
     if (line) log(line);
