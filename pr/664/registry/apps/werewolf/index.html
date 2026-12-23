@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>狼人杀</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#a3ad7e;color:#1f2a14;font-family:monospace}
+body{display:flex;flex-direction:column}
+#menu,#rulesPage,#table{flex:1;min-height:0;display:flex;flex-direction:column}
+[hidden]{display:none!important}
+h1{font-size:22px;margin:12px 0 4px}
+h3{font-size:13px;color:#4a5a32;text-align:center;margin:8px 0 4px;border-top:2px solid #7d8a58;padding-top:4px}
+.line{font-size:14px;line-height:1.4;color:#4a5a32;margin:6px 0;overflow-wrap:anywhere}
+.scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 12px 10px}
+button{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:16px;color:#1f2a14;background:#a3ad7e;border:2px solid #1f2a14;min-height:44px;margin:6px 0;padding:4px 8px;touch-action:manipulation;cursor:pointer;border-radius:0}
+button.primary{background:#1f2a14;color:#a3ad7e}
+button:focus,select:focus{outline:2px solid #1f2a14;outline-offset:1px}
+.bar{flex:none;display:flex;align-items:center;gap:6px;padding:6px 8px 2px}
+.bar .t{flex:1;min-width:0;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar button{width:auto;flex:none;margin:0;min-width:56px;font-size:14px;padding:4px 6px}
+label.pick{display:block;margin:8px 0}
+label.pick b{display:block;font-size:14px;margin:0 0 2px}
+label.pick select{display:block;width:100%;height:44px;box-sizing:border-box;font:16px monospace;color:#1f2a14;background:#a3ad7e;border:2px solid #1f2a14;border-radius:0;padding:0 8px;-webkit-appearance:none;appearance:none}
+#seats{flex:none;display:grid;grid-template-columns:repeat(6,1fr);gap:2px;padding:2px 6px}
+.seat{border:2px solid #a3ad7e;padding:2px 0;display:flex;flex-direction:column;align-items:center;min-width:0;min-height:44px;box-sizing:border-box;position:relative}
+.seat.talk{background:#7d8a58}
+.seat.out{color:#4a5a32}
+.seat.out b{text-decoration:line-through}
+.face{width:32px;height:32px;flex:none;image-rendering:pixelated;image-rendering:crisp-edges}
+.seat b{font-size:11px;font-weight:normal;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat .mark{position:absolute;top:0;left:0;font-size:10px;line-height:12px;border:1px solid #1f2a14;background:#a3ad7e;color:#1f2a14;padding:0 2px}
+.seat .mark.wolf{background:#1f2a14;color:#a3ad7e}
+.seat .dots{position:absolute;right:2px;top:0;font-size:12px;line-height:12px}
+.dots{white-space:nowrap;letter-spacing:2px}
+.dots span{color:#a3ad7e;animation:wwblink 1.2s steps(1,end) infinite}
+.dots span:nth-child(2){animation-delay:.4s}
+.dots span:nth-child(3){animation-delay:.8s}
+@keyframes wwblink{0%{color:#1f2a14}33%{color:#7d8a58}66%{color:#a3ad7e}}
+#log{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:2px 8px}
+#log p.sys{margin:4px 0;font-size:14px;line-height:1.35;color:#4a5a32;text-align:center;overflow-wrap:anywhere}
+#log p.sys.night{color:#1f2a14;border:2px dashed #7d8a58;padding:2px 4px;text-align:left}
+#log p.sys.end{color:#1f2a14;font-weight:bold}
+#log small.why{display:block;font-size:13px;color:#4a5a32;line-height:1.3;overflow-wrap:anywhere}
+#log small.claim{color:#1f2a14}
+#log .minds,#log .votes{padding:0 4px 2px}
+.msg{display:flex;gap:6px;align-items:flex-start;margin:0 0 6px}
+.bub{min-width:0;flex:1;border:2px solid #7d8a58;padding:2px 6px;font-size:15px;line-height:1.35;overflow-wrap:anywhere}
+.bub small.hd{display:block;font-size:12px;color:#4a5a32}
+#foot{flex:none;padding:2px 8px 6px;border-top:2px solid #1f2a14}
+#hint,#used{font-size:13px;color:#4a5a32;margin:2px 0;min-height:16px;overflow-wrap:anywhere}
+#result{font-size:15px;font-weight:bold;margin:2px 0;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<section id="menu">
+  <div class="scroll">
+    <h1 id="titleH"></h1>
+    <p class="line" id="sub"></p>
+    <button id="watch" type="button" class="primary"></button>
+    <button id="resume" type="button" hidden></button>
+    <label class="pick" id="linePick" hidden><b id="lineLabel"></b><select id="lineSel"></select></label>
+    <p class="line" id="aiNote"></p>
+    <button id="toSettings" type="button" hidden></button>
+    <button id="rulesBtn" type="button"></button>
+  </div>
+</section>
+<section id="rulesPage" hidden>
+  <div class="bar"><span class="t" id="rulesH"></span><button id="rulesBack" type="button"></button></div>
+  <div class="scroll"><p class="line" id="rulesP"></p></div>
+</section>
+<section id="table" hidden>
+  <div class="bar"><span class="t" id="tag"></span><button id="thinkBtn" type="button"></button><button id="run" type="button" class="primary"></button><button id="menuBtn" type="button"></button></div>
+  <div id="seats"></div>
+  <div id="log"></div>
+  <div id="foot"><p id="result"></p><p id="hint" aria-live="polite"></p><p id="used"></p></div>
+</section>
+<script data-lo-agents="0.2.0">
+/* lo-agents.js 0.2.0: the harness kit for Lo-PDA apps whose characters are played by AI. MIT License. See sdk/LO-AGENTS.md.
+ *
+ * The rule it is built around: the model proposes, the app's engine decides. Every turn an agent is asked one question
+ * with the legal answers spelled out, its JSON is checked by the app's own validate(), a wrong answer is sent back once
+ * with the reason, and when that fails too (or the line is down, or the budget is spent) the app's own rule-based move is
+ * used, so a game never stalls and never breaks its rules. Nothing here draws or stores anything.
+ *
+ *   LoAgents.ask(o)        one turn of one agent -> Promise of {value, via: "ai" | "fallback", why?, text, usage}
+ *   LoAgents.prompt(p)     the messages for a turn, in the order that keeps the provider's prompt cache warm
+ *   LoAgents.memory(state, o)  one agent's conversation for a whole game: only ever added to, folded when it grows long
+ *   LoAgents.quote(s, n)   outside text (a player's words, a name) made safe to put inside a prompt
+ *   LoAgents.checkLine(s, rules)  a spoken line checked: length, banned words, one line, no emoji
+ *   LoAgents.status()      Promise of the PAD.ai state ("none" when the runtime has no PAD.ai)
+ *   LoAgents.recorder(chat)    a chat that records every answer, for a replay of the game that costs nothing
+ *   LoAgents.replay(tape)  a chat that answers from such a recording, in order
+ *   LoAgents.fake(fn)      a chat from a plain function (tests, sdk/dev.html, a demo with no key)
+ *
+ * A "chat" is a function with PAD.ai.chat's shape: chat({messages, max, json, game, who, onText}) -> a Promise of
+ * {text, json?, usage} with .stop(), rejecting with err.code. ask() uses PAD.ai.chat unless o.chat is given.
+ */
+var LoAgents=(function(){"use strict";var VERSION="0.2.0";var GIVE_UP=["off","nokey","denied","over","big","bad","key","credit","http","server","offline","timeout","empty","busy","rate"];function padChat(){return typeof PAD!=="undefined"&&PAD&&PAD.ai?PAD.ai.chat:null;}
+function err(code){var e=new Error(code);e.code=code;return e;}
+function ask(o){var chat=o.chat||padChat(),msgs=o.messages.slice(),tries=0,retries=o.retries==null?1:o.retries;var timeout=o.timeout||0,current=null,timer=null;var spent={"in":0,out:0};function add(u){if(u){spent["in"]+=u["in"]||0;spent.out+=u.out||0;}}
+function fall(why,text){var v;try{v=o.fallback(why);}catch(e){return Promise.reject(e);}
+return{value:v,via:"fallback",why:why,text:text||"",usage:spent,tries:tries};}
+var outer=new Promise(function(resolve,reject){function once(){if(!chat){resolve(fall("none"));return;}
+tries++;var req={messages:msgs,max:o.max||300,json:true};if(o.game)req.game=o.game;if(o.who)req.who=o.who;if(o.line)req.line=o.line;if(o.quick!==false)req.quick=true;if(typeof o.temperature==="number")req.temperature=o.temperature;if(o.onText)req.onText=o.onText;if(o.onRetry)req.onRetry=o.onRetry;var timedOut=false;current=chat(req);clearTimeout(timer);if(timeout)timer=setTimeout(function(){timedOut=true;if(current&&current.stop)current.stop();},timeout);current.then(function(r){clearTimeout(timer);add(r.usage);var got=o.validate?o.validate(r.json):{value:r.json};if(got&&!got.error){resolve({value:got.value,via:"ai",text:r.text,usage:spent,tries:tries});return;}
+again((got&&got.error)||"invalid",r.text);},function(e){clearTimeout(timer);var code=timedOut?"timeout":(e&&e.code)||"offline";if(e&&e.usage)add(e.usage);if(code==="stopped"&&!timedOut){reject(err("stopped"));return;}
+if(code==="badjson"){again("Answer with one JSON object only.",e.text);return;}
+var f=fall(code);if(f&&e&&e.tries)f.sent=e.tries;resolve(f);});}
+function again(why,text){if(tries>retries){resolve(fall("invalid",text));return;}
+msgs=msgs.concat([{role:"assistant",content:String(text||"").slice(0,2000)},{role:"user",content:"That answer cannot be used: "+why+" Answer again with only the JSON object."}]);once();}
+once();});outer.stop=function(){clearTimeout(timer);if(current&&current.stop)current.stop();};return outer;}
+function prompt(p){var sys=[p.rules,p.persona].filter(Boolean).join("\n\n");var log=Array.isArray(p.log)?p.log.join("\n"):(p.log||"");var parts=[];if(log)parts.push("WHAT HAPPENED SO FAR:\n"+log);if(p.secret)parts.push("ONLY YOU KNOW:\n"+p.secret);if(p.memo)parts.push("YOUR OWN NOTES:\n"+p.memo);parts.push("NOW:\n"+p.question);if(p.answer)parts.push("ANSWER WITH ONE JSON OBJECT, NOTHING ELSE:\n"+p.answer);return[{role:"system",content:sys},{role:"user",content:parts.join("\n\n")}];}
+function quote(s,n){s=String(s==null?"":s).replace(/[\u0000-\u001f\u007f]+/g," ").replace(/\s+/g," ").trim();if(s.length>(n||80))s=s.slice(0,n||80)+"…";return"「"+s.replace(/[「」]/g,"\"")+"」";}
+function checkLine(s,rules){rules=rules||{};if(typeof s!=="string")return"the line must be text";var t=s.trim();if(t.length<(rules.min||1))return"the line is empty";if(rules.max&&t.length>rules.max)return"the line is longer than "+rules.max+" characters";if(/[\r\n]/.test(t))return"the line must be one line";for(var i=0;i<t.length;i++){var c=t.charCodeAt(i);if(c>=0xd800&&c<=0xdbff)return"no emoji";}
+var low=t.toLowerCase(),banned=rules.banned||[];for(var j=0;j<banned.length;j++){if(banned[j]&&low.indexOf(String(banned[j]).toLowerCase())>=0)return"the line must not contain \""+banned[j]+"\"";}
+return null;}
+function status(){if(typeof PAD==="undefined"||!PAD||!PAD.ai)return Promise.resolve({state:"none",left:{day:0,month:0}});return PAD.ai.status().then(null,function(e){return{state:(e&&e.code)||"denied",left:{day:0,month:0}};});}
+function memory(state,o){var foldAt=o.foldAt||14000,maxMsgs=o.maxMsgs||56,keepChars=o.keepChars||600;if(!Array.isArray(state.msgs))state.msgs=[];if(typeof state.at!=="number")state.at=0;if(typeof state.recapTo!=="number")state.recapTo=0;if(!Array.isArray(state.meta)||state.meta.length*2!==state.msgs.length){state.meta=[];for(var k=0;k<state.msgs.length;k+=2)state.meta.push({round:-1,from:state.recapTo});}
+function size(){var n=0;for(var k=0;k<state.msgs.length;k++)n+=state.msgs[k].content.length;return n;}
+function fold(round){var keep=0;while(keep<state.meta.length&&state.meta[keep].round<round-1)keep++;while((state.meta.length-keep)*2+2>maxMsgs)keep++;if(!keep)return;state.recapTo=keep<state.meta.length?state.meta[keep].from:state.at;state.msgs.splice(0,keep*2);state.meta.splice(0,keep);}
+function system(){var s=o.system(),r=state.recapTo&&o.recap?o.recap(state.recapTo):"";return r?s+"\n\n"+r:s;}
+function turn(t){var from=state.at,now=t.now,ev=o.events?o.events(from,now)||[]:[];var head=ev.length?"SINCE YOUR LAST TURN:\n"+ev.join("\n")+"\n\n":"";var user=head+"NOW: "+t.question+(t.answer?"\n\nANSWER WITH ONE JSON OBJECT, NOTHING ELSE:\n"+t.answer:"");var kept=head+"NOW: "+(t.tag||t.question);if(size()>foldAt||state.msgs.length+2>maxMsgs)fold(t.round||0);var msgs=[{role:"system",content:system()}].concat(state.msgs.map(function(m){return{role:m.role,content:m.content};}),[{role:"user",content:user}]);return{messages:msgs,keep:function(r){if(!r||r.via!=="ai")return;state.msgs.push({role:"user",content:kept},{role:"assistant",content:String(r.text||"").trim().slice(0,keepChars)});state.meta.push({round:t.round||0,from:from});state.at=now;}};}
+return{turn:turn,state:state,size:size};}
+function recorder(chat){var tape=[];var rec=function(req){var p=chat(req);var out=p.then(function(r){tape.push({text:r.text,json:r.json||null});return r;},function(e){if(e&&e.code==="badjson")tape.push({text:e.text||"",json:null});throw e;});out.stop=p.stop;return out;};rec.tape=tape;return rec;}
+function replay(tape){var i=0;return fake(function(){var t=tape[i++];if(!t)throw err("empty");return t.json?JSON.stringify(t.json):t.text;});}
+function fake(fn){return function(req){var stop=null;var p=new Promise(function(resolve,reject){stop=function(){reject(err("stopped"));};Promise.resolve().then(function(){return fn(req);}).then(function(text){text=String(text);if(req.onText)req.onText(text,text);var r={text:text,usage:{"in":0,out:0,cached:0,est:true}};if(req.json){var j=firstJson(text);if(!j){var e=err("badjson");e.text=text;reject(e);return;}
+r.json=j;}
+resolve(r);},reject);});p.stop=function(){if(stop)stop();};return p;};}
+function firstJson(text){var start=text.indexOf("{");while(start>=0){var depth=0,inStr=false,esc=false;for(var i=start;i<text.length;i++){var c=text.charAt(i);if(inStr){if(esc)esc=false;else if(c==="\\")esc=true;else if(c==="\"")inStr=false;continue;}
+if(c==="\"")inStr=true;else if(c==="{")depth++;else if(c==="}"&&--depth===0){try{var v=JSON.parse(text.slice(start,i+1));if(v&&typeof v==="object"&&!Array.isArray(v))return v;}catch(e){}
+break;}
+}
+start=text.indexOf("{",start+1);}
+return null;}
+return{VERSION:VERSION,GIVE_UP:GIVE_UP,ask:ask,prompt:prompt,memory:memory,quote:quote,checkLine:checkLine,status:status,recorder:recorder,replay:replay,fake:fake,firstJson:firstJson};})();if(typeof window!=="undefined")window.LoAgents=LoAgents;
+</script>
+<script data-src="src/text.js">
+/* Werewolf: the screens' words, zh and en. MIT. */
+var WW_TEXT={zh:{title:"狼人杀",sub:"试玩版：六个 AI 一桌，6 人局，2 狼、预言家、女巫、2 平民。你用上帝视角看。",watch:"开始观战",resume:"继续上局",rules:"规则",back:"返回",line:"所有座位用",lineDef:"默认线路",lineMix:"轮流用我的各条线路",cost:"一局大约 25 到 60 次 AI 调用，每次都带上这一局到目前为止的经过，走你自己的 AI 线路和预算。",noAi:"这台掌机还不支持商店 app 用 AI，请更新掌机。",notReady:"还没有可用的 AI 线路：{why}。没有线路时由规则机器人代打。",toSettings:"去设置 AI 线路",rulesText:"6 人：2 狼人、预言家、女巫、2 平民，预言家和女巫是神。夜里狼人一起刀一个人；女巫一瓶解药一瓶毒药，一晚最多用一瓶，只有第一晚能救自己，解药用掉后不再知道刀口；预言家查验一人是不是狼。天亮只说谁死了不说死因；第一晚死的和被投出的有遗言。白天按座位轮流发言，然后一起投票，可以弃票；平票的人再说一次、其余人在他们之间重投，再平没人出局。狼人全部出局好人赢；两个神或两个平民都出局狼人赢（同时发生算好人赢）。",night:"第 {d} 夜",day:"第 {d} 天",pause:"暂停",go:"继续",newGame:"新一局",think:"想法",on:"开",off:"关",menu:"菜单",role:{wolf:"狼",seer:"预",witch:"女巫",villager:"民"},roleName:{wolf:"狼人",seer:"预言家",witch:"女巫",villager:"平民"},seat:"{n} 号{name}",knife:"狼人刀了 {who}。",saved:"女巫用解药救了 {who}。",poison:"女巫毒了 {who}。",noPotion:"女巫没有用药。",check:"预言家查验 {who}：{res}。",isWolf:"狼人",isGood:"好人",dawnDead:"天亮了，昨晚死的是 {who}。",dawnNone:"天亮了，昨晚是平安夜。",lastW:"遗言",pkW:"平票再发言",votes:"投票：",runoff:"平票重投：",abst:"弃票",tie:"{who} 平票，再发言后重投。",out:"{who} 被投出局。",nobody:"又平票，今天没人出局。",claimSeer:"跳预言家：",claimWolf:"{n} 号是狼",claimGood:"{n} 号是好人",bot:"规则机器人代打（{why}）",win:{good:"好人赢了。",wolf:"狼人赢了。",draw:"打到第 12 天，平局。"},read:"好人的票有 {pct}% 投在狼身上（{hit}/{all}）。",used:"这一局用了 {calls} 次调用、{tok} 个 token。",paused:"暂停了，点继续接着打。",thinking:"{name} 在想",retry:"{name} 的线路没回应，重试 {n}/{of}",why:{none:"没有 AI",nokey:"没有线路",off:"线路关了",over:"预算用完",busy:"太忙",offline:"连不上",timeout:"超时",invalid:"回答不合规则",badjson:"回答格式不对",noline:"线路不在了"}
+},en:{title:"Werewolf",sub:"Trial: six AI at one table, 2 werewolves, the seer, the witch, 2 villagers. You watch with every card shown.",watch:"Watch a game",resume:"Resume",rules:"Rules",back:"Back",line:"Every seat uses",lineDef:"Default line",lineMix:"My lines in turn",cost:"A game is about 25 to 60 AI calls, each with the game so far, on your own AI line and budget.",noAi:"This handheld cannot give apps AI yet: please update it.",notReady:"No AI line ready ({why}). Rule bots play without one.",toSettings:"AI line settings",rulesText:"Six: 2 werewolves, the seer, the witch, 2 villagers; the seer and the witch are the gods. At night the werewolves kill one player; the witch has one save and one poison, at most one a night, saves herself on the first night only, and is not told the victim once the save is gone; the seer checks one player. At dawn the dead are named, not how. The first night's dead and the voted out say last words. By day everyone speaks in seat order, then all vote at once (abstaining allowed); on a tie the tied speak again and the others vote between them, a second tie sends nobody out. The good side wins when both werewolves are out; the werewolves win when both gods or both villagers are out (both at once: good wins).",night:"Night {d}",day:"Day {d}",pause:"Pause",go:"Go on",newGame:"New game",think:"Thoughts",on:"on",off:"off",menu:"Menu",role:{wolf:"W",seer:"S",witch:"Wi",villager:"V"},roleName:{wolf:"Werewolf",seer:"Seer",witch:"Witch",villager:"Villager"},seat:"{n} {name}",knife:"The werewolves kill {who}.",saved:"The witch saves {who}.",poison:"The witch poisons {who}.",noPotion:"The witch uses no potion.",check:"The seer checks {who}: {res}.",isWolf:"werewolf",isGood:"good",dawnDead:"Dawn. Died in the night: {who}.",dawnNone:"Dawn. Nobody died in the night.",lastW:"last words",pkW:"tied, again",votes:"Votes: ",runoff:"Runoff: ",abst:"abstains",tie:"A tie between {who}: they speak again, then a runoff.",out:"{who} is voted out.",nobody:"A tie again: nobody is out today.",claimSeer:"claims the seer: ",claimWolf:"{n} werewolf",claimGood:"{n} good",bot:"a rule bot played this ({why})",win:{good:"The good side wins.",wolf:"The werewolves win.",draw:"Day 12: a draw."},read:"{pct}% of the good side's votes hit a werewolf ({hit}/{all}).",used:"This game used {calls} calls and {tok} tokens.",paused:"Paused. Tap Go on.",thinking:"{name} is thinking",retry:"{name}'s line did not answer, try {n}/{of}",why:{none:"no AI",nokey:"no line",off:"line off",over:"budget spent",busy:"busy",offline:"offline",timeout:"timed out",invalid:"broke a rule",badjson:"bad format",noline:"line gone"}
+}
+};
+</script>
+<script data-src="src/rules.js">
+/* 狼人杀 / Werewolf: the rules engine for the six-player board. MIT.
+ *
+ * The engine of the werewolf app (docs/design/werewolf.md); tools/werewolf-sim.mjs plays it with rule bots, and
+ * src/agents.js asks the AI seats.
+ *
+ * The board: 2 wolves, the seer, the witch, 2 villagers. Nights run wolves, witch, seer. The witch has one save
+ * and one poison for the game, uses at most one a night, may save herself on the first night only, and is not
+ * told the victim once her save is gone. At dawn the dead are named without the cause; only the first night's dead
+ * and the voted out leave last words. The day is speeches in seat order, then one vote; a tie has the tied speak
+ * again and the others vote between them; a second tie sends nobody out. The side that loses all its wolves, or
+ * all its gods (seer and witch) or all its villagers, loses; if both happen at once the good side wins (屠边).
+ *
+ * The state is plain JSON. WW.next(s) says what decision the game waits for, WW.act(s, act) applies one (or
+ * returns an error code and changes nothing), WW.view(s, seat) is what that seat may know. Plain ES5.
+ */
+(function(root){"use strict";var N=6,MAX_DAYS=12;var BOARD=["wolf","wolf","seer","witch","villager","villager"];var GODS={seer:1,witch:1};function rng(s){s.r=(s.r+0x6D2B79F5)|0;var t=s.r;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;}
+function newGame(o){o=o||{};var s={v:1,n:N,seed:o.seed>>>0,r:o.seed|0,roles:null,alive:[],day:0,phase:"night",step:"wolf",potions:{save:true,poison:true},night:null,queue:[],tied:null,votes:null,events:[],winner:null};var roles=(o.roles||BOARD).slice();if(!o.roles)for(var i=roles.length-1;i>0;i--){var j=Math.floor(rng(s)*(i+1)),t=roles[i];roles[i]=roles[j];roles[j]=t;}
+s.roles=roles;for(var k=0;k<N;k++){s.alive.push(true);ev(s,{k:"role",s:k,role:roles[k]},[k]);}
+ev(s,{k:"mates",seats:seatsOf(s,"wolf",false)},seatsOf(s,"wolf",false));startNight(s);return s;}
+function ev(s,e,to){e.d=s.day;e.ph=s.phase;if(to)e.to=to.slice();s.events.push(e);return e;}
+function seatsOf(s,role,aliveOnly){var a=[];for(var i=0;i<N;i++)if((!role||s.roles[i]===role)&&(!aliveOnly||s.alive[i]))a.push(i);return a;}
+function alive(s){return seatsOf(s,null,true);}
+function isWolf(s,i){return s.roles[i]==="wolf";}
+function winner(s){var w=0,g=0,v=0;for(var i=0;i<N;i++)if(s.alive[i]){if(s.roles[i]==="wolf")w++;else if(GODS[s.roles[i]])g++;else v++;}
+if(w===0)return"good";if(g===0||v===0)return"wolf";return null;}
+function startNight(s){s.day++;s.phase="night";s.night={victim:null,saved:false,poison:null,check:null};s.step="wolf";if(s.day>MAX_DAYS)return end(s,"draw");}
+function next(s){if(s.winner)return null;var i,live=alive(s);if(s.step==="wolf"){return{kind:"wolf",seats:seatsOf(s,"wolf",true),options:live.filter(function(x){return!isWolf(s,x);})};}
+if(s.step==="witch"){i=seatsOf(s,"witch",true)[0];var victim=s.potions.save?s.night.victim:null;return{kind:"witch",seat:i,victim:victim,canSave:!!(s.potions.save&&victim!==null&&(victim!==i||s.day===1)),canPoison:s.potions.poison,options:s.potions.poison?live.filter(function(x){return x!==i;}):[]};}
+if(s.step==="seer"){i=seatsOf(s,"seer",true)[0];return{kind:"seer",seat:i,options:live.filter(function(x){return x!==i;})};}
+if(s.step==="last"||s.step==="speak"||s.step==="pkspeak"){return{kind:s.step==="last"?"last":"speak",seat:s.queue[0],pk:s.step==="pkspeak"};}
+if(s.step==="vote")return{kind:"vote",seats:live,options:live,pk:false};if(s.step==="pkvote"){return{kind:"vote",seats:live.filter(function(x){return s.tied.indexOf(x)<0;}),options:s.tied.slice(),pk:true};}
+return null;}
+function act(s,a){var d=next(s);if(!d)return"over";a=a||{};if(d.kind==="wolf"){if(d.options.indexOf(a.target)<0)return"target";s.night.victim=a.target;ev(s,{k:"knife",s:a.target},seatsOf(s,"wolf",false));return go(s,"witch");}
+if(d.kind==="witch"){var poison=a.poison==null?null:a.poison;if(a.save&&!d.canSave)return"save";if(poison!==null&&(!d.canPoison||d.options.indexOf(poison)<0))return"poison";if(a.save&&poison!==null)return"both";if(d.victim!==null)ev(s,{k:"victim",s:d.victim},[d.seat]);if(a.save){s.potions.save=false;s.night.saved=true;}
+if(poison!==null){s.potions.poison=false;s.night.poison=poison;}
+ev(s,{k:"witch",save:!!a.save,saved:a.save?d.victim:null,poison:poison},[d.seat]);return go(s,"seer");}
+if(d.kind==="seer"){if(d.options.indexOf(a.target)<0)return"target";s.night.check=a.target;ev(s,{k:"check",s:a.target,wolf:isWolf(s,a.target)},[d.seat]);return go(s,"dawn");}
+if(d.kind==="last"||d.kind==="speak"){var text=String(a.text==null?"":a.text);var e={k:d.kind==="last"?"last":(d.pk?"pk":"speak"),s:d.seat,text:text};if(a.claim)e.claim=a.claim;if(a.ai)e.ai=1;ev(s,e);s.queue.shift();if(s.queue.length)return null;return go(s,d.kind==="last"?s.afterLast:(d.pk?"pkvote":"vote"));}
+if(d.kind==="vote"){var votes=a.votes||[],tally={},top=-1,best=[];for(var k=0;k<d.seats.length;k++){var v=votes[d.seats[k]];if(v!=null&&(d.options.indexOf(v)<0||v===d.seats[k]))return"vote";}
+var shown=[];for(k=0;k<N;k++)shown.push(null);d.seats.forEach(function(x){var t=votes[x]==null?null:votes[x];shown[x]=t;if(t!==null)tally[t]=(tally[t]||0)+1;});for(var t in tally){if(tally[t]>top){top=tally[t];best=[+t];}else if(tally[t]===top)best.push(+t);}
+best.sort(function(x,y){return x-y;});ev(s,{k:"votes",pk:d.pk,votes:shown,voters:d.seats.slice()});if(best.length===1)return voteOut(s,best[0]);if(!d.pk&&best.length>1){s.tied=best;ev(s,{k:"tie",seats:best});s.queue=best.slice();return go(s,"pkspeak");}
+ev(s,{k:"nobody"});return go(s,"night");}
+return"kind";}
+function voteOut(s,x){s.alive[x]=false;ev(s,{k:"out",s:x});var w=winner(s);if(w)return end(s,w);s.queue=[x];s.afterLast="night";return go(s,"last");}
+function go(s,step){s.step=step;if(step==="witch"&&!seatsOf(s,"witch",true).length)return go(s,"seer");if(step==="seer"&&!seatsOf(s,"seer",true).length)return go(s,"dawn");if(step==="dawn")return dawn(s);if(step==="night"){s.tied=null;startNight(s);return null;}
+if(step==="speak"&&s.speakers){s.queue=s.speakers.filter(function(x){return s.alive[x];});s.speakers=null;}
+return null;}
+function dawn(s){var dead=[],n=s.night;if(n.victim!==null&&!n.saved)dead.push(n.victim);if(n.poison!==null&&dead.indexOf(n.poison)<0)dead.push(n.poison);dead.sort(function(x,y){return x-y;});s.phase="day";dead.forEach(function(x){s.alive[x]=false;});ev(s,{k:"dawn",dead:dead});var w=winner(s);if(w)return end(s,w);var order=speakOrder(s);if(s.day===1&&dead.length){s.queue=dead.slice();s.afterLast="speak";s.speakers=order;s.step="last";return null;}
+s.queue=order;s.step="speak";return null;}
+function speakOrder(s){var start=(s.day-1)%N,a=[];for(var k=0;k<N;k++){var x=(start+k)%N;if(s.alive[x])a.push(x);}
+return a;}
+function end(s,w){s.winner=w;s.step="end";ev(s,{k:"end",winner:w,roles:s.roles.slice()});return null;}
+function view(s,seat){return s.events.filter(function(e){return!e.to||e.to.indexOf(seat)>=0;});}
+var API={N:N,MAX_DAYS:MAX_DAYS,BOARD:BOARD,newGame:newGame,next:next,act:act,view:view,winner:winner,alive:alive,rng:rng};root.WW=API;})(this);
+</script>
+<script data-src="src/bots.js">
+/* 狼人杀 / Werewolf: rule bots for the balance runs and, later, a seat's fallback when a model's move fails. MIT.
+ *
+ * A bot decides from WW.view(s, seat) only, never from the hidden roles, with one exception that the runs need:
+ * when two players both claim the seer, p.read is the chance that a good bot believes the true one (how well the
+ * good side reads a fake claim), and that coin is the only place a bot looks at a role (read null: a fair coin, no
+ * look, which is how the app's fallback plays). mem is one object per game.
+ *
+ * p: seerReveal (the day the seer claims; Infinity never), fakeClaim (chance a wolf counter-claims the seer),
+ * read (see above), save1 (chance the witch saves the first night's victim), poison (chance she poisons a wolf she
+ * believes in), sense (with no claim to go by, the chance that the talk points the good side at a wolf: one target
+ * a vote that the good bots share, a wolf with this chance and a good player otherwise; null votes at random),
+ * follow (the chance a good bot votes with that shared target rather than at random).
+ */
+(function(root){"use strict";var WW=root.WW;var DEFAULTS={seerReveal:1,fakeClaim:0,read:0.5,save1:1,poison:1,sense:null,follow:1};function know(s,seat){var k={seat:seat,role:null,mates:[],checks:[],claims:{},order:[],victim:null};WW.view(s,seat).forEach(function(e){if(e.k==="role"&&e.s===seat)k.role=e.role;else if(e.k==="mates")k.mates=e.seats;else if(e.k==="check")k.checks.push({s:e.s,wolf:e.wolf});else if(e.k==="victim")k.victim=e.s;else if(e.claim&&e.claim.role==="seer"){if(!k.claims[e.s])k.order.push(e.s);k.claims[e.s]=e.claim.results||[];}
+});return k;}
+function pick(rng,a){return a.length?a[Math.floor(rng()*a.length)]:null;}
+function others(s,seat){return WW.alive(s).filter(function(x){return x!==seat;});}
+function trusted(s,k,p,rng,mem){var cl=k.order.filter(function(x){return x!==k.seat;});if(k.role==="seer")return null;if(!cl.length)return null;if(cl.length===1)return cl[0];var key=k.seat+":"+cl.join(",");if(!(key in mem.trust)){if(p.read==null)mem.trust[key]=pick(rng,cl);else{var real=cl.filter(function(x){return s.roles[x]==="seer";})[0];var fake=cl.filter(function(x){return x!==real;});mem.trust[key]=real!=null&&rng()<p.read?real:pick(rng,real!=null?fake:cl);}
+}
+return mem.trust[key];}
+function suspects(s,k,p,rng,mem){var live=others(s,k.seat),wolves=[],cleared={};if(k.role==="seer"){k.checks.forEach(function(c){if(c.wolf)wolves.push(c.s);else cleared[c.s]=1;});k.order.forEach(function(x){if(x!==k.seat)wolves.push(x);});}else{var t=trusted(s,k,p,rng,mem);if(t!=null){cleared[t]=1;k.claims[t].forEach(function(c){if(c.wolf)wolves.push(c.s);else cleared[c.s]=1;});k.order.forEach(function(x){if(x!==t&&x!==k.seat)wolves.push(x);});}
+}
+var first=wolves.filter(function(x){return live.indexOf(x)>=0;});var rest=live.filter(function(x){return first.indexOf(x)<0&&!cleared[x];});var last=live.filter(function(x){return first.indexOf(x)<0&&rest.indexOf(x)<0;});return{first:first,rest:rest,last:last};}
+function wolfTarget(s,k,options,rng,mem,tag){if(mem.wolf[tag]!=null&&options.indexOf(mem.wolf[tag])>=0)return mem.wolf[tag];var seers=k.order.filter(function(x){return options.indexOf(x)>=0&&k.mates.indexOf(x)<0;});var named=[];if(mem.fakeResults)mem.fakeResults.forEach(function(c){if(c.wolf&&options.indexOf(c.s)>=0)named.push(c.s);});var t=seers.length?seers[0]:(named.length?named[0]:pick(rng,options));mem.wolf[tag]=t;return t;}
+function consensus(s,d,rng,p,mem){if(p.sense==null)return null;var tag=(d.pk?"pk":"v")+s.day;if(!(tag in mem.cons)){var w=d.options.filter(function(x){return s.roles[x]==="wolf";});var g=d.options.filter(function(x){return s.roles[x]!=="wolf";});mem.cons[tag]=w.length&&(rng()<p.sense||!g.length)?pick(rng,w):pick(rng,g);}
+return mem.cons[tag];}
+function claimFor(s,k,p,rng,mem){if(k.role==="seer"&&(s.day>=p.seerReveal||mem.dying)){return{role:"seer",results:k.checks.slice()};}
+if(k.role==="wolf"&&mem.faker===k.seat){if(mem.fakeDay!==s.day){mem.fakeDay=s.day;var named=mem.fakeResults.map(function(c){return c.s;});var real=k.order.filter(function(x){return x!==k.seat&&k.mates.indexOf(x)<0&&named.indexOf(x)<0&&s.alive[x];});var good=others(s,k.seat).filter(function(x){return k.mates.indexOf(x)<0&&named.indexOf(x)<0;});var t=real.length?real[0]:pick(rng,good);if(t!=null)mem.fakeResults.push({s:t,wolf:true});}
+return{role:"seer",results:mem.fakeResults.slice()};}
+return null;}
+function decide(s,d,rng,p,mem){p=p||DEFAULTS;if(mem.faker===undefined){var w=s.roles.map(function(r,i){return r==="wolf"?i:-1;}).filter(function(i){return i>=0;});mem.faker=rng()<p.fakeClaim?w[0]:null;mem.fakeResults=[];mem.trust={};mem.wolf={};mem.cons={};}
+var k;if(d.kind==="wolf"){k=know(s,d.seats[0]);return{target:wolfTarget(s,k,d.options,rng,mem,"n"+s.day)};}
+if(d.kind==="witch"){k=know(s,d.seat);if(d.canSave&&(s.day===1?rng()<p.save1:false))return{save:true};if(d.canPoison&&s.day>1&&rng()<p.poison){var sus=suspects(s,k,p,rng,mem).first.filter(function(x){return d.options.indexOf(x)>=0;});if(sus.length)return{poison:sus[0]};}
+return{};}
+if(d.kind==="seer"){k=know(s,d.seat);var done=k.checks.map(function(c){return c.s;});var fresh=d.options.filter(function(x){return done.indexOf(x)<0;});return{target:pick(rng,fresh.length?fresh:d.options)};}
+if(d.kind==="speak"||d.kind==="last"){k=know(s,d.seat);mem.dying=d.kind==="last";var c=claimFor(s,k,p,rng,mem);mem.dying=false;return c?{text:"",claim:c}:{text:""};}
+if(d.kind==="vote"){var votes=[];for(var i=0;i<WW.N;i++)votes.push(null);d.seats.forEach(function(x){var kk=know(s,x),opts=d.options.filter(function(o){return o!==x;});if(!opts.length)return;if(kk.role==="wolf"){var good=opts.filter(function(o){return kk.mates.indexOf(o)<0;});votes[x]=good.length?wolfTarget(s,kk,good,rng,mem,(d.pk?"pk":"v")+s.day):null;return;}
+var sus=suspects(s,kk,p,rng,mem);var f=sus.first.filter(function(o){return opts.indexOf(o)>=0;});var r=sus.rest.filter(function(o){return opts.indexOf(o)>=0;});if(f.length){votes[x]=f[0];return;}
+var c=consensus(s,d,rng,p,mem);if(c!=null&&c!==x&&opts.indexOf(c)>=0&&sus.last.indexOf(c)<0&&rng()<p.follow){votes[x]=c;return;}
+votes[x]=r.length?pick(rng,r):pick(rng,opts);});return{votes:votes};}
+return{};}
+root.WWBots={DEFAULTS:DEFAULTS,decide:decide,know:know};})(this);
+</script>
+<script data-src="src/agents.js">
+/* 狼人杀 / Werewolf: the AI seats. MIT.
+ *
+ * The engine (src/rules.js) decides everything; a model only proposes a kill, a potion, a check, a speech or a vote
+ * through LoAgents.ask, and a proposal that breaks a rule goes back once, then a rule bot (src/bots.js) plays it.
+ * Each seat keeps one conversation for the whole game (LoAgents.memory): the system message (the rules, the playbook
+ * for its role, its role and, for a wolf, its teammate) never changes; each turn adds what that seat saw since (only
+ * what WW.view lets it see) and the question. Pure apart from LoAgents and the chat it is given, so the app and
+ * tools/werewolf-ai.mjs (a real model in Node) share it.
+ *
+ * G, the game: {w: WW state, names: [6], mem: {}, minds: [], bot: {r}, botmem: {}}; all plain JSON for PAD.save.
+ * env: {lang, chat?, line(i)?, game?, spend(i, usage)?, think(i, on)?, retry(i, t)?}.
+ */
+var WWAI=(function(){"use strict";var LIM={zh:{say:100,last:70,think:80},en:{say:400,last:280,think:300}};var BOT={seerReveal:1,fakeClaim:0,read:null,save1:1,poison:1,sense:null,follow:1};var ROLE={wolf:"werewolf",seer:"seer",witch:"witch",villager:"villager"};function lim(env){return LIM[env.lang==="en"?"en":"zh"];}
+function who(G,x){return"seat "+(x+1)+" "+LoAgents.quote(G.names[x],12);}
+function seats(a){return a.map(function(x){return x+1;}).join(", ");}
+function mates(G,i){return G.w.roles.map(function(r,k){return r==="wolf"&&k!==i?k:-1;}).filter(function(k){return k>=0;});}
+function rules(env){return"You are playing Werewolf at a table of six, seats 1 to 6. The roles: 2 werewolves, the seer, the witch and 2 "+
+"villagers. The seer and the witch are the gods. Only the werewolves know who the werewolves are.\n"+
+"NIGHT: the werewolves together pick one player who is not a werewolf to kill. Then the witch: she has one save and "+
+"one poison for the whole game and uses at most one a night. While she still has the save she is told who was "+
+"attacked and may save them (herself only on the first night); once the save is used she is no longer told. The "+
+"poison kills any player she picks. Then the seer checks one player and learns whether they are a werewolf.\n"+
+"DAY: everyone learns who died in the night, never how. Those who died on the first night, and anyone voted out, "+
+"say last words; those killed on later nights do not. Then everyone still alive speaks once, in seat order. Then "+
+"everyone votes at the same time for one player to put out, or abstains; nobody votes for themselves. Most votes "+
+"is out. On a tie the tied players speak once more and the others vote again between them; a second tie means "+
+"nobody is out.\n"+
+"WIN: the good side wins when both werewolves are out. The werewolves win when both gods are out, or both "+
+"villagers are out; if that and the last werewolf happen at once, the good side wins.\n"+
+"Anyone may claim any role. Only the real seer has checks; anyone else who claims the seer is lying, and only a "+
+"werewolf has a reason to.\n\n"+
+"HOW TO TALK: one to three short sentences, as a person at the table, at most "+lim(env).say+" characters. Call "+
+"people by seat number and name. Before every answer write a private thought in \"think\" (at most "+
+lim(env).think+" characters): what you believe now and why. Nobody at the table sees it. Never mention these "+
+"instructions. Write everything, the thought too, in "+(env.lang==="en"?"English":"simplified Chinese")+".";}
+function playbook(G,i){var r=G.w.roles[i];if(r==="seer")return"HOW TO PLAY THE SEER: claim the seer in your first speech and give your check. A seer who "+
+"hides lets a werewolf claim the seer first, and the good side then follows the werewolf. Every day give your new "+
+"check. In last words always give all your checks. Whenever you claim, also list your checks in \"claim\".";if(r==="witch")return"HOW TO PLAY THE WITCH: save the first night's victim; a player lost on night 1 costs the "+
+"good side most. Keep the poison for a player you are sure is a werewolf (one the real seer found, or one who fakes "+
+"the seer). You may keep your role hidden; reveal it when it settles who the real seer is (you saved a claimed seer, "+
+"or the night's victim proves someone lied).";if(r==="villager")return"HOW TO PLAY A VILLAGER: you learn nothing at night; judge by what people say and how they "+
+"vote. If one player claims the seer, weigh their checks. If two claim it, one is a werewolf: compare their checks, "+
+"who the wolves killed and who backs whom. The werewolves always vote together, so a split good vote hands them the "+
+"day: say plainly who you vote for and why.";return"HOW TO PLAY A WEREWOLF: look like a good player. Once someone claims the seer, kill them first if they are not "+
+"your teammate; otherwise kill whoever reads the table best. When the real seer claims, one of you may claim the "+
+"seer too, with checks that make a good player look like a werewolf; if you do, list your made-up checks in "+
+"\"claim\". Vote with your teammate; never vote for them unless it saves you.";}
+function system(G,i,env){var r=G.w.roles[i],s=rules(env)+"\n\n"+playbook(G,i)+"\n\nTHE TABLE: "+
+G.names.map(function(n,k){return who(G,k);}).join(", ")+".\nYOU ARE "+who(G,i)+". YOUR ROLE: "+ROLE[r]+".";if(r==="wolf")s+=" YOUR TEAMMATE: "+mates(G,i).map(function(k){return who(G,k);}).join(", ")+".";return s;}
+function eventLine(G,e,i,all){if(e.to&&e.to.indexOf(i)<0)return null;var w=G.w,d=e.d;if(e.k==="role"||e.k==="mates"||e.k==="end")return null;if(e.k==="victim")return"Night "+d+": the werewolves attacked "+who(G,e.s)+".";if(e.k==="knife")return"Night "+d+": the werewolves chose to kill "+who(G,e.s)+".";if(e.k==="witch")return"Night "+d+": you "+(e.save?"used your save on "+(e.saved!=null?who(G,e.saved):"the victim"):e.poison!=null?"poisoned "+who(G,e.poison):"used no potion")+".";if(e.k==="check")return"Night "+d+": your check: "+who(G,e.s)+" is "+(e.wolf?"a WEREWOLF":"good")+".";if(e.k==="dawn")return"Day "+d+" dawn: "+(e.dead.length?"died in the night: "+e.dead.map(function(x){return who(G,x);}).join(", "):"nobody died in the night")+".";if((e.k==="speak"||e.k==="pk"||e.k==="last")&&e.s===i&&e.ai&&!all)return null;var me=e.s===i?"You ("+who(G,e.s)+")":who(G,e.s);if(e.k==="speak")return me+" said: "+LoAgents.quote(e.text,160);if(e.k==="pk")return me+" (tied) said: "+LoAgents.quote(e.text,160);if(e.k==="last")return me+" last words: "+LoAgents.quote(e.text,120);if(e.k==="votes"){var v=[];(e.voters||[]).forEach(function(x){var t=e.votes[x];v.push(t===null?(x+1)+" abstained":(x+1)+"->"+(t+1));});return"Day "+d+(e.pk?" runoff":"")+" votes: "+v.join(", ")+".";}
+if(e.k==="tie")return"A tie between seats "+seats(e.seats)+": they speak once more, then the others vote between them.";if(e.k==="out")return who(G,e.s)+" is voted out.";if(e.k==="nobody")return"A tie again: nobody is out today.";return null;}
+function memFor(G,i,env){if(!G.mem[i])G.mem[i]={};return LoAgents.memory(G.mem[i],{system:function(){return system(G,i,env);},events:function(from,to){var out=[];for(var k=from;k<to&&k<G.w.events.length;k++){var t=eventLine(G,G.w.events[k],i,false);if(t)out.push(t);}
+return out;},recap:function(to){var out=[];for(var k=0;k<to&&k<G.w.events.length;k++){var t=eventLine(G,G.w.events[k],i,true);if(t)out.push(t);}
+return out.length?"EARLIER IN THE GAME, IN SHORT:\n"+out.join("\n"):"";}
+});}
+function situation(G,i){var w=G.w,live=WW.alive(w),out=[];for(var k=0;k<WW.N;k++)if(!w.alive[k])out.push(k+1);var s=(w.phase==="night"?"Night ":"Day ")+w.day+". Still in: seats "+seats(live)+"."+(out.length?" Out: seats "+out.join(", ")+".":"");return s+" "+secrets(G,i);}
+function secrets(G,i){var w=G.w,r=w.roles[i],out=[];if(r==="wolf"){out.push("Your teammate: "+mates(G,i).map(function(k){return who(G,k)+(w.alive[k]?"":" (out)");}).join(", ")+".");var kills=w.events.filter(function(e){return e.k==="knife";}).map(function(e){return"night "+e.d+" "+who(G,e.s);});if(kills.length)out.push("Your kills so far: "+kills.join("; ")+".");}else if(r==="seer"){var ch=w.events.filter(function(e){return e.k==="check";}).map(function(e){return who(G,e.s)+(e.wolf?" WEREWOLF":" good")+" (night "+e.d+")";});out.push(ch.length?"Your checks so far: "+ch.join("; ")+".":"You have no checks yet.");}else if(r==="witch"){var wi=w.events.filter(function(e){return e.k==="witch";}),saved=null,pz=null;wi.forEach(function(e){if(e.save)saved=e;if(e.poison!=null)pz=e;});out.push("Your save: "+(saved?"used on night "+saved.d+" on "+who(G,saved.saved):w.potions.save?"unused":"used")+". "+
+"Your poison: "+(pz?"used on night "+pz.d+" on "+who(G,pz.poison):w.potions.poison?"unused":"used")+".");}
+return out.join(" ");}
+function seatOf(v,ok){var n=typeof v==="string"?parseInt(v,10):v;if(typeof n!=="number"||n!==n)return null;return ok.indexOf(n-1)>=0?n-1:null;}
+function thought(j,env){return String((j&&j.think)||"").replace(/[\r\n]+/g," ").trim().slice(0,lim(env).think);}
+function botAct(G,d){if(!G.botmem)G.botmem={};if(!G.bot)G.bot={r:(G.w.seed^0x5bd1e995)|0};return WWBots.decide(G.w,d,function(){return WW.rng(G.bot);},BOT,G.botmem);}
+function botText(G,i,claim,last,env){var zh=env.lang!=="en";if(claim&&claim.results.length){return(zh?"我是预言家。":"I am the seer. ")+claim.results.map(function(c){return zh?(c.s+1)+" 号是"+(c.wolf?"狼":"好人")+"。":"Seat "+(c.s+1)+" is "+(c.wolf?"a werewolf. ":"good. ");}).join("");}
+if(last)return zh?"我是好人，大家好好想想。":"I was good. Think it over.";return zh?"我先听听大家的，没有更多要说的。":"I'll listen for now; nothing more from me.";}
+function call(G,i,env,kind,question,answer,validate,fallback){var w=G.w,tn=memFor(G,i,env).turn({now:w.events.length,round:w.day,question:situation(G,i)+" "+question,answer:answer,tag:(w.phase==="night"?"Night ":"Day ")+w.day+", "+kind});if(env.think)env.think(i,true);var p=LoAgents.ask({messages:tn.messages,chat:env.chat,line:env.line?env.line(i):undefined,game:env.game,who:"seat"+(i+1),max:kind==="speech"||kind==="last words"?500:300,onRetry:function(t){if(env.retry)env.retry(i,t);},validate:validate,fallback:fallback});var q=p.then(function(r){tn.keep(r);if(env.think)env.think(i,false);if(env.spend)env.spend(i,r.usage||{});var m={at:w.events.length,d:w.day,ph:w.phase,s:i,k:kind,via:r.via};if(r.value&&r.value.think)m.think=r.value.think;if(r.via!=="ai")m.why=r.why||"";G.minds.push(m);return r;},function(e){if(env.think)env.think(i,false);throw e;});q.stop=p.stop;return q;}
+function decide(G,d,env){var L=lim(env),w=G.w,stops=[],out;function track(p){stops.push(p);return p;}
+if(d.kind==="wolf"){var opts=d.options.map(function(x){return x+1;}).join(", "),lead=d.seats[0];var valid=function(j){var t=seatOf(j&&j.kill,d.options);return t===null?{error:"kill must be one of seats "+opts+"."}:{value:{t:t,say:String((j&&j.say)||"").slice(0,L.say),think:thought(j,env)}};};var fb=function(){return{t:botAct(G,d).target,say:"",think:""};};var ask1=track(call(G,lead,env,"kill","Choose tonight's kill"+(d.seats.length>1?" and tell your teammate why in one line":"")+
+". You may pick seats "+opts+".",'{"think": "...", "kill": seat number'+(d.seats.length>1?', "say": "to your teammate"':"")+"}",valid,fb));out=ask1.then(function(r){if(d.seats.length<2)return{target:r.value.t};var p=r.value;return track(call(G,d.seats[1],env,"kill","Your teammate "+who(G,lead)+" proposes killing "+who(G,p.t)+
+(p.say?": "+LoAgents.quote(p.say,160):".")+" Agree, or pick another; your answer is final. You may pick seats "+opts+".",'{"think": "...", "kill": seat number}',valid,function(){return{t:p.t,think:""};})).then(function(r2){return{target:r2.value.t};});});}else if(d.kind==="witch"){var popts=d.options.map(function(x){return x+1;}).join(", ");var q=(d.victim!==null?"Tonight the werewolves attacked "+who(G,d.victim)+".":"You no longer have your save, so you are not told who was attacked.")+
+(d.canSave?" You may save them.":d.victim!==null?" You may not save them (you can save yourself only on the first night).":"")+
+(d.canPoison?" You may poison one of seats "+popts+".":" Your poison is used.")+" At most one potion tonight.";out=track(call(G,d.seat,env,"potions",q,'{"think": "...", "save": true or false, "poison": seat number or 0 for none}',function(j){if(!j)return{error:"answer with the JSON."};var save=j.save===true,pz=j.poison==null||j.poison===0||j.poison==="0"?null:seatOf(j.poison,d.options);if(save&&!d.canSave)return{error:"you cannot save tonight: save must be false."};if(j.poison!=null&&j.poison!==0&&j.poison!=="0"&&pz===null)return{error:d.canPoison?"poison must be one of seats "+popts+", or 0.":"your poison is used: poison must be 0."};if(save&&pz!==null)return{error:"at most one potion a night."};return{value:{save:save,poison:pz,think:thought(j,env)}};},function(){var a=botAct(G,d);return{save:!!a.save,poison:a.poison==null?null:a.poison};})).then(function(r){return{save:r.value.save,poison:r.value.poison};});}else if(d.kind==="seer"){var sopts=d.options.map(function(x){return x+1;}).join(", ");out=track(call(G,d.seat,env,"check","Choose one player to check: seats "+sopts+".",'{"think": "...", "check": seat number}',function(j){var t=seatOf(j&&j.check,d.options);return t===null?{error:"check must be one of seats "+sopts+"."}:{value:{t:t,think:thought(j,env)}};},function(){return{t:botAct(G,d).target};})).then(function(r){return{target:r.value.t};});}else if(d.kind==="speak"||d.kind==="last"){var last=d.kind==="last",max=last?L.last:L.say,i=d.seat;var q2=last?"You are out. Say your last words.":d.pk?"You are in the tie. Say once more why the others should not put you out.":"Your speech.";out=track(call(G,i,env,last?"last words":"speech",q2+" If you claim to be the seer, list your checks in \"claim\"; otherwise \"claim\" is null.",'{"think": "...", "say": "...", "claim": null or [{"seat": number, "wolf": true or false}]}',function(j){if(!j)return{error:"answer with the JSON."};var bad=LoAgents.checkLine(j.say,{max:max});if(bad)return{error:bad+"."};var claim=null;if(j.claim!=null){if(!Array.isArray(j.claim))return{error:"claim must be null or a list."};var res=[];for(var k=0;k<j.claim.length;k++){var c=j.claim[k],t=seatOf(c&&c.seat,[0,1,2,3,4,5].filter(function(x){return x!==i;}));if(t===null||typeof c.wolf!=="boolean")return{error:"each claim is {\"seat\": another seat, \"wolf\": true or false}."};res.push({s:t,wolf:c.wolf});}
+claim={role:"seer",results:res};}
+return{value:{text:j.say.trim(),claim:claim,think:thought(j,env)}};},function(){var a=botAct(G,d);return{text:botText(G,i,a.claim,last,env),claim:a.claim||null,bot:1};})).then(function(r){var a={text:r.value.text};if(r.value.claim)a.claim=r.value.claim;if(r.via==="ai")a.ai=1;return a;});}else if(d.kind==="vote"){var vopts=function(x){return d.options.filter(function(o){return o!==x;});};var ps=d.seats.map(function(x){var o=vopts(x),list=o.map(function(k){return k+1;}).join(", ");if(!o.length)return Promise.resolve(null);return track(call(G,x,env,d.pk?"runoff vote":"vote",(d.pk?"Runoff: vote between seats ":"Vote to put one player out: seats ")+list+", or 0 to abstain.",'{"think": "...", "vote": seat number or 0}',function(j){if(!j)return{error:"answer with the JSON."};if(j.vote===0||j.vote==="0"||j.vote===null)return{value:{t:null,think:thought(j,env)}};var t=seatOf(j.vote,o);return t===null?{error:"vote must be one of seats "+list+", or 0."}:{value:{t:t,think:thought(j,env)}};},function(){var b=botAct(G,d).votes[x];return{t:b==null?null:b};})).then(function(r){return r.value.t;});});out=Promise.all(ps).then(function(vs){var votes=[null,null,null,null,null,null];d.seats.forEach(function(x,k){votes[x]=vs[k];});return{votes:votes};});}else{out=Promise.reject(new Error("kind "+d.kind));}
+out.stop=function(){stops.forEach(function(p){if(p.stop)p.stop();});};return out;}
+function readRate(w){var hit=0,all=0,base=0;w.events.forEach(function(e){if(e.k!=="votes")return;e.votes.forEach(function(t,x){if(t===null||w.roles[x]==="wolf")return;all++;if(w.roles[t]==="wolf")hit++;});});return{hit:hit,votes:all,rate:all?hit/all:null};}
+return{system:system,eventLine:eventLine,decide:decide,readRate:readRate,LIM:LIM,BOT:BOT};})();
+</script>
+<script data-src="src/faces.js">
+/* Werewolf: a seat's face (from Odd Word), 16 x 16 pixels from a seed. MIT.
+ * A head with an outline, shoulders, and one of each part picked by the seed: hair, eyes, mouth and an extra
+ * (glasses, cheeks, a beard, freckles or nothing). Pure: WW_FACE(seed) -> 256 tone indices (0 ink ... 3 paper, -1 clear).
+ */
+var WW_FACE=(function(){var W=16;function rng(seed){var s=(seed>>>0)||1;return function(n){s=(s*1103515245+12345)>>>0;return Math.floor((s>>>8)/16777216*n);};}
+function inHead(x,y){var dx=(x-7.5)/5,dy=(y-8.5)/5.6;return dx*dx+dy*dy<=1;}
+return function(seed){var r=rng(seed),g=[],x,y;for(var i=0;i<W*W;i++)g.push(-1);function set(px,py,t){if(px>=0&&px<W&&py>=0&&py<W)g[py*W+px]=t;}
+function get(px,py){return px>=0&&px<W&&py>=0&&py<W?g[py*W+px]:-1;}
+var shirt=r(2)?1:2,hair=r(3)?0:1,style=r(7),eyes=r(4),mouth=r(4),extra=r(6);for(y=13;y<16;y++)for(x=1;x<15;x++){var edge=y===13?x>2&&x<13:true;if(!edge)continue;set(x,y,(y===13||x===1||x===14)?0:shirt);}
+for(y=0;y<W;y++)for(x=0;x<W;x++)if(inHead(x,y))set(x,y,3);for(y=0;y<W;y++)for(x=0;x<W;x++){if(!inHead(x,y))continue;if(!inHead(x-1,y)||!inHead(x+1,y)||!inHead(x,y-1)||!inHead(x,y+1))set(x,y,0);}
+function cap(rows){for(y=0;y<rows;y++)for(x=0;x<W;x++)if(inHead(x,y)||(inHead(x,y+1)&&y<rows-1))set(x,y,hair);}
+if(style===0)cap(6);else if(style===1){cap(7);set(5,6,3);set(8,6,3);set(11,6,3);}
+else if(style===2){cap(6);for(y=6;y<14;y++){set(2,y,hair);set(3,y,hair);set(12,y,hair);set(13,y,hair);}
+}else if(style===3){cap(5);for(y=0;y<3;y++)for(x=6;x<10;x++)if(!(y===0&&(x===6||x===9)))set(x,y,hair);}else if(style===4){cap(5);for(x=2;x<15;x++)set(x,5,0);}else if(style===5){cap(5);for(x=3;x<13;x+=2)set(x,2,hair);}
+if(eyes===0){set(5,8,0);set(10,8,0);}
+else if(eyes===1){set(5,8,0);set(5,9,0);set(10,8,0);set(10,9,0);}
+else if(eyes===2){set(4,8,0);set(5,8,0);set(10,8,0);set(11,8,0);}
+else{set(5,8,0);set(10,8,0);set(4,7,1);set(11,7,1);}
+if(mouth===0){set(6,11,0);set(7,11,0);set(8,11,0);set(9,11,0);set(5,10,0);set(10,10,0);}
+else if(mouth===1){set(6,11,0);set(7,11,0);set(8,11,0);}
+else if(mouth===2){set(7,11,0);set(8,11,0);set(7,12,1);set(8,12,1);}
+else{set(7,11,0);set(8,11,0);set(9,11,0);set(10,10,0);}
+if(extra===0){for(x=3;x<7;x++){set(x,7,0);set(x,9,0);set(x+6,7,0);set(x+6,9,0);}
+set(3,8,0);set(6,8,0);set(9,8,0);set(12,8,0);set(7,8,0);set(8,8,0);}else if(extra===1){set(4,10,2);set(11,10,2);}
+else if(extra===2){for(y=10;y<15;y++)for(x=3;x<13;x++)if(inHead(x,y)&&get(x,y)===3)set(x,y,1);}else if(extra===3){set(4,10,1);set(6,10,1);set(11,10,1);}
+return g;};})();
+</script>
+<script data-src="src/game.js">
+/* 狼人杀 / Werewolf: the screens. MIT.
+ *
+ * Trial 0.1.0: watch only. Six AI seats play the six-seat board (src/rules.js) and the watcher sees every card, every
+ * night move and every seat's thought. src/agents.js asks the models; a turn a model could not play is played by a rule
+ * bot (src/bots.js) and marked. The game is saved after every step (PAD.save "game"), so HOME or a locked phone only
+ * pauses it. Costs: about 25 to 60 calls a game (docs/design/werewolf.md).
+ */
+(function(){"use strict";var LANG=PAD.lang==="en"?"en":"zh",T=WW_TEXT[LANG];var TONES=[[0x1f,0x2a,0x14],[0x4a,0x5a,0x32],[0x7d,0x8a,0x58],[0xa3,0xad,0x7e]];var NAMES={zh:["阿青","老周","小满","大川","米粒","石头","阿树","小雪","老马","七七","大鹏","豆豆","春生","木兰","铁柱","冬瓜"],en:["Ash","Bo","Cleo","Dov","Eli","Fen","Gus","Hana","Ivo","Jun","Kit","Lux"]};var G=null,saved=null,running=false,live=null,lines=[],pick="",showThink=true,thinking={},aiState="none";var $=function(id){return document.getElementById(id);};var fmt=function(s,v){return String(s).replace(/\{(\w+)\}/g,function(m,k){return v[k]!=null?v[k]:"";});};function wait(ms){return new Promise(function(r){setTimeout(r,ms);});}
+function screen(id){["menu","rulesPage","table"].forEach(function(k){$(k).hidden=k!==id;});}
+function store(){if(G){try{PAD.save("game",G);}catch(e){}}}
+function newGame(){var seed=(Math.random()*2147483647)|0,pool=NAMES[LANG].slice(),names=[];while(names.length<6&&pool.length){var n=pool.splice(Math.floor(Math.random()*pool.length),1)[0];if(LANG==="en"||!names.some(function(m){return m.split("").some(function(c){return n.indexOf(c)>=0;});}))names.push(n);}
+var ids=lines.map(function(l){return l.id;});return{v:1,lang:LANG,game:"ww"+Date.now().toString(36),w:WW.newGame({seed:seed}),names:names,faces:names.map(function(){return(Math.random()*1e9)|0;}),mem:{},minds:[],tok:[0,0,0,0,0,0],line:pick==="mix"?names.map(function(n,k){return ids.length?ids[k%ids.length]:"";}):names.map(function(){return pick;})};}
+function seatName(i){return fmt(T.seat,{n:i+1,name:G.names[i]});}
+function env(){return{lang:LANG,game:G.game,line:function(i){return G.line[i]||undefined;},spend:function(i,u){G.tok[i]+=(u["in"]||0)+(u.out||0);},think:function(i,on){if(on)thinking[i]=1;else delete thinking[i];drawSeats();drawHint();},retry:function(i,t){$("hint").textContent=fmt(T.retry,{name:seatName(i),n:t.n,of:t.of});}};}
+function run(){if(running||!G||G.w.winner)return;running=true;drawBar();step();}
+function step(){if(!running)return;var d=WW.next(G.w);if(!d){finish();return;}
+live=WWAI.decide(G,d,env());live.then(function(a){live=null;if(!running)return;var err=WW.act(G.w,a);if(err)throw new Error("illegal "+d.kind+": "+err);store();drawSeats();drawLog();drawBar();return wait(d.kind==="speak"||d.kind==="last"?700:350).then(step);}).then(null,function(e){live=null;thinking={};if(e&&e.code==="stopped"){running=false;drawBar();drawSeats();drawHint();return;}
+running=false;drawBar();$("hint").textContent=String((e&&e.message)||e);});}
+function pause(){running=false;if(live&&live.stop)live.stop();thinking={};drawBar();drawSeats();drawHint();}
+function finish(){running=false;store();drawSeats();drawLog();drawBar();if(PAD.ai&&PAD.ai.endGame){try{PAD.ai.endGame(G.game);}catch(e){}
+if(PAD.ai.usage)PAD.ai.usage(G.game).then(function(u){$("used").textContent=fmt(T.used,{calls:u.calls,tok:(u["in"]||0)+(u.out||0)});},function(){});}
+}
+function avatar(seed,out){var c=document.createElement("canvas");c.width=c.height=16;var x=c.getContext("2d"),im=x.createImageData(16,16),g=WW_FACE(seed);for(var k=0;k<g.length;k++){var t=g[k];if(t<0)continue;if(out&&t<2)t=2;var o=k*4;im.data[o]=TONES[t][0];im.data[o+1]=TONES[t][1];im.data[o+2]=TONES[t][2];im.data[o+3]=255;}
+x.putImageData(im,0,0);c.className="face";return c;}
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+function dots(){var s=el("span","dots");for(var k=0;k<3;k++)s.appendChild(el("span","","."));return s;}
+function drawSeats(){var box=$("seats");box.textContent="";if(!G)return;G.names.forEach(function(n,i){var dead=!G.w.alive[i],s=el("div","seat"+(dead?" out":"")+(thinking[i]?" talk":""));s.appendChild(avatar(G.faces[i],dead));s.appendChild(el("b","",(i+1)+" "+n));s.appendChild(el("span","mark"+(G.w.roles[i]==="wolf"?" wolf":""),T.role[G.w.roles[i]]));if(thinking[i])s.appendChild(dots());box.appendChild(s);});}
+function drawBar(){if(!G)return;var w=G.w;$("tag").textContent=w.winner?T.win[w.winner]:fmt(w.phase==="night"?T.night:T.day,{d:w.day});$("run").textContent=w.winner?T.newGame:running?T.pause:T.go;$("thinkBtn").textContent=T.think+" "+(showThink?T.on:T.off);drawHint();}
+function drawHint(){if(!G)return;var who=Object.keys(thinking);$("hint").textContent=G.w.winner?"":who.length?fmt(T.thinking,{name:who.map(function(k){return seatName(+k);}).join(" ")}):running?"":T.paused;if(G.w.winner){var r=WWAI.readRate(G.w);$("result").textContent=T.win[G.w.winner]+" "+(r.votes?fmt(T.read,{pct:Math.round(100*r.rate),hit:r.hit,all:r.votes}):"");}else $("result").textContent="";}
+function who(i){return seatName(i)+"（"+T.roleName[G.w.roles[i]]+"）";}
+function sysLine(text,cls){var p=el("p","sys"+(cls?" "+cls:""),text);return p;}
+function bubble(i,head,text){var m=el("div","msg"),b=el("div","bub");m.appendChild(avatar(G.faces[i],!G.w.alive[i]));b.appendChild(el("small","hd",head));b.appendChild(el("span","",text));m.appendChild(b);return{row:m,bub:b};}
+function addMinds(b,ms,prefix){ms.forEach(function(m){var by=prefix?seatName(m.s)+(LANG==="en"?": ":"："):"";if(m.via!=="ai"){b.appendChild(el("small","why",by+fmt(T.bot,{why:T.why[m.why]||m.why||""})));return;}
+if(showThink&&m.think)b.appendChild(el("small","why",by+m.think));});}
+function claimText(c){return T.claimSeer+c.results.map(function(r){return fmt(r.wolf?T.claimWolf:T.claimGood,{n:r.s+1});}).join(LANG==="en"?", ":"，");}
+function drawLog(){var log=$("log");log.textContent="";if(!G)return;var ev=G.w.events,carry=[],byAt={};G.minds.forEach(function(m){(byAt[m.at]=byAt[m.at]||[]).push(m);});var lastHead="";ev.forEach(function(e,k){var ms=carry.concat(byAt[k]||[]),node=null,b=null;carry=[];var head=fmt(e.ph==="night"?T.night:T.day,{d:e.d});if(e.k!=="role"&&e.k!=="mates"&&e.k!=="victim"&&head!==lastHead){log.appendChild(el("h3","",head));lastHead=head;}
+if(e.k==="role"||e.k==="mates"||e.k==="victim"){carry=ms;return;}
+if(e.k==="knife")node=sysLine(fmt(T.knife,{who:who(e.s)}),"night");else if(e.k==="witch")node=sysLine(e.save?fmt(T.saved,{who:who(e.saved!=null?e.saved:G.w.events.filter(function(x){return x.k==="knife"&&x.d===e.d;})[0].s)})
+:e.poison!=null?fmt(T.poison,{who:who(e.poison)}):T.noPotion,"night");else if(e.k==="check")node=sysLine(fmt(T.check,{who:who(e.s),res:e.wolf?T.isWolf:T.isGood}),"night");else if(e.k==="dawn")node=sysLine(e.dead.length?fmt(T.dawnDead,{who:e.dead.map(who).join("、")}):T.dawnNone);else if(e.k==="speak"||e.k==="pk"||e.k==="last"){var bb=bubble(e.s,who(e.s)+(e.k==="last"?" · "+T.lastW:e.k==="pk"?" · "+T.pkW:""),e.text);if(e.claim)bb.bub.appendChild(el("small","why claim",claimText(e.claim)));node=bb.row;b=bb.bub;}else if(e.k==="votes"){node=el("div","votes");node.appendChild(el("p","sys",(e.pk?T.runoff:T.votes)+(e.voters||[]).map(function(x){return(x+1)+"→"+(e.votes[x]===null?T.abst:e.votes[x]+1);}).join("  ")));b=node;}else if(e.k==="tie")node=sysLine(fmt(T.tie,{who:e.seats.map(seatName).join("、")}));else if(e.k==="out")node=sysLine(fmt(T.out,{who:who(e.s)}));else if(e.k==="nobody")node=sysLine(T.nobody);else if(e.k==="end")node=sysLine(T.win[e.winner],"end");if(!node){carry=ms;return;}
+if(ms.length){var box=b||el("div","minds");addMinds(box,ms,e.k!=="speak"&&e.k!=="pk"&&e.k!=="last");if(!b)node=(function(n){var w=el("div");w.appendChild(n);w.appendChild(box);return w;})(node);}
+log.appendChild(node);});log.scrollTop=log.scrollHeight;}
+function refresh(){$("resume").hidden=!saved;LoAgents.status().then(function(s){aiState=s.state;$("aiNote").textContent=s.state==="none"?T.noAi:s.state==="ready"?T.cost:fmt(T.notReady,{why:T.why[s.state]||s.state});$("toSettings").hidden=!(PAD.ai&&typeof PAD.ai.openSettings==="function"&&s.state!=="ready"&&s.state!=="none");if(s.state==="ready"&&PAD.ai&&PAD.ai.lines)PAD.ai.lines().then(function(ls){lines=ls||[];drawLines();},function(){lines=[];drawLines();});else{lines=[];drawLines();}
+});}
+function drawLines(){var sel=$("lineSel");sel.textContent="";var opts=[["",T.lineDef]].concat(lines.map(function(l){return[l.id,l.name+(l.model?" · "+l.model:"")];}));if(lines.length>1)opts.push(["mix",T.lineMix]);opts.forEach(function(o){var x=el("option","",o[1]);x.value=o[0];sel.appendChild(x);});if(!opts.some(function(o){return o[0]===pick;}))pick="";sel.value=pick;$("linePick").hidden=lines.length<2;}
+function openTable(){screen("table");drawSeats();drawLog();drawBar();}
+function start(g){G=g;saved=null;thinking={};openTable();store();run();}
+function toMenu(){pause();if(G&&!G.w.winner)saved=G;screen("menu");refresh();}
+$("titleH").textContent=T.title;$("sub").textContent=T.sub;$("watch").textContent=T.watch;$("resume").textContent=T.resume;$("rulesBtn").textContent=T.rules;$("rulesH").textContent=T.rules;$("rulesP").textContent=T.rulesText;$("rulesBack").textContent=T.back;$("lineLabel").textContent=T.line;$("toSettings").textContent=T.toSettings;$("menuBtn").textContent=T.menu;$("watch").addEventListener("click",function(){PAD.sfx("tap");start(newGame());});$("resume").addEventListener("click",function(){PAD.sfx("tap");if(saved)start(saved);});$("rulesBtn").addEventListener("click",function(){screen("rulesPage");});$("rulesBack").addEventListener("click",function(){screen("menu");});$("toSettings").addEventListener("click",function(){if(PAD.ai&&PAD.ai.openSettings)PAD.ai.openSettings();});$("lineSel").addEventListener("change",function(){pick=$("lineSel").value;});$("run").addEventListener("click",function(){PAD.sfx("tap");if(G&&G.w.winner){start(newGame());return;}
+if(running)pause();else run();});$("thinkBtn").addEventListener("click",function(){showThink=!showThink;drawBar();drawLog();});$("menuBtn").addEventListener("click",toMenu);document.addEventListener("visibilitychange",function(){if(document.hidden&&running)pause();});PAD.on("back",function(){if(!$("table").hidden)toMenu();else if(!$("rulesPage").hidden)screen("menu");else PAD.exit();});PAD.load("game").then(function(g){if(g&&g.v===1&&g.lang===LANG&&g.w&&!g.w.winner)saved=g;refresh();},function(){refresh();});screen("menu");})();
+</script>
+</body>
+</html>
