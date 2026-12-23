@@ -308,15 +308,18 @@
     if ($("menu").hidden) return;
     var items = [], acts = [], ready = aiState === "ready";
     function add(label, act, more) { var it = { label: label }; for (var k in more || {}) it[k] = more[k]; items.push(it); acts.push(act); }
-    if (saved) add(T.resume, "resume", { status: fmt(saved.w.phase === "night" ? T.night : T.day, { d: saved.w.day }) });
-    if (!ready && PAD.ai && typeof PAD.ai.openSettings === "function" && aiState !== "none") add(T.toSettings, "setup", { status: fmt(T.notReady, { why: T.why[aiState] || aiState }) });
-    add(T.playBtn, "play");
-    add(T.watch, "watch");
-    add(T.linesBtn, "lines");
+    /* short labels, two or three letters: lo-title draws nothing in a box its word does not fit (the box is at most 46% of
+       the screen), nor beside it, so long words leave an empty box and no sign of the others; the line under the menu says
+       what each one does */
+    if (saved) add(T.mResume, "resume", { status: fmt(T.resumeNote, { at: fmt(saved.w.phase === "night" ? T.night : T.day, { d: saved.w.day }) }) });
+    if (!ready && PAD.ai && typeof PAD.ai.openSettings === "function" && aiState !== "none") add(T.mSetup, "setup", { status: T.setupNote });
+    add(T.mPlay, "play", { status: T.playNote });
+    add(T.mWatch, "watch", { status: T.watchNote });
+    add(T.mLines, "lines", { status: T.linesNote });
     add(T.rules, "rules");
     coverActs = acts;
     $("cover").setAttribute("data-acts", acts.join(" ")); /* what each place in the menu does, for tests and a reader */
-    var note = aiState === "none" ? T.noAi : ready ? T.coverNote : fmt(T.notReady, { why: T.why[aiState] || aiState });
+    var note = ready || aiState === "none" ? T.coverNote : T.setupNote;
     if (cover) { cover.set({ items: items, index: Math.min(cover.index(), items.length - 1), note: note }); return; }
     cover = LoTitle.mount($("cover"), {
       layout: "card", menu: "buttons", art: WW_COVER,
