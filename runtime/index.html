@@ -301,6 +301,12 @@
           <h2 id="set-ai-line-title"></h2>
         </div>
         <div class="settings set-ai-page">
+          <!-- a custom line only: the address its key belongs to, and who sees what goes through it (decisions.md section 122) -->
+          <label class="set-ai-field" id="set-ai-url-row" hidden>
+            <span data-i18n="ai.url">地址</span>
+            <input id="set-ai-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="300" data-i18n-ph="ai.url.ph" placeholder="api.example.com/v1">
+          </label>
+          <p class="hint" id="set-ai-url-hint" hidden data-i18n="ai.url.warn"></p>
           <label class="set-ai-field">
             <span data-i18n="ai.key">key</span>
             <input id="set-ai-key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200" data-i18n-ph="ai.key.ph" placeholder="sk-or-…">

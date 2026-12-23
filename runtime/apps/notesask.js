@@ -87,7 +87,9 @@ function saveChat(){
 function newChat(range){ return {id:S.db ? ref().collection("chats").doc().id : LP.uid(), at:Date.now(), range:range || Q.range, turns:[]}; }
 
 /* ---------- asking ---------- */
-function consented(){ var l=line(); return !!(l && Q.meta.ok[l.provider]); }
+/* the yes is to one receiver: a provider, or the host of a custom line (another address asks again) */
+function receiver(){ var l=line(); return !l ? "" : l.provider==="custom" ? "custom:"+LP.ai.site("notes") : l.provider; }
+function consented(){ return !!Q.meta.ok[receiver()]; }
 function send(text){
   var q=String(text||"").replace(/\s+/g," ").trim().slice(0,200);
   if(!q || Q.job){ sfx("err"); return; }
@@ -290,8 +292,8 @@ function renderSheet(){
   t.appendChild(el("span","",tr(Q.sheet==="menu" ? "sk.options" : Q.sheet==="range" ? "nask.rangeh" : Q.sheet==="hist" ? "nask.hist" : "nask.consenth")));
   sh.appendChild(t);
   if(Q.sheet==="consent"){
-    var l=line(), p=l && window.LopdaAI.provider(l.provider);
-    sh.appendChild(el("p","nask-consent",tr("nask.consent",{line:l ? l.name : "AI", site:p ? p.site : ""})));
+    var l=line();
+    sh.appendChild(el("p","nask-consent",tr("nask.consent",{line:l ? l.name : "AI", site:LP.ai.site("notes")})));
   }
   Q.pick=Math.max(0,Math.min(Q.pick,rows.length-1));
   var ul=el("ul","lcd-menu");
@@ -332,7 +334,7 @@ function sheetAct(){
     var q=Q.pending; Q.pending="";
     closeSheet();
     if(r.k==="yes"){
-      var l=line(); if(l){ Q.meta.ok[l.provider]=Date.now(); readMeta().then(saveMeta); }
+      var to=receiver(); if(to){ Q.meta.ok[to]=Date.now(); readMeta().then(saveMeta); }
       if(q) start(q);
     } else { $("nask-q").value=q; sfx("tap"); render(); }
   }
