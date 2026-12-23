@@ -195,3 +195,12 @@ test("every product is whole, in both languages, and none comes twice before the
   let seen = [];
   for (let i = 0; i < PD_ITEMS.length - 1; i++) { const x = PD.pickItem(seen, 0.99); assert.ok(!seen.includes(x.id)); seen.push(x.id); }
 });
+
+test("marking oneself: a long run without commas is cut, and the tip never speaks of a mark that is already full", () => {
+  const { PD } = engine(), run = "你有没有带孩子出去玩打着伞结果孩子跑到伞外面你都没看见我们这把伞是透明的孩子永远在你眼皮底下";
+  const o = PD.opening(run, "zh"); assert.equal(o.length, 33); assert.ok(run.startsWith(o.slice(0, 32)) && o.endsWith("…"));
+  assert.equal(PD.opening("踩过一脚水，汗出不去。第三句", "zh"), "踩过一脚水，汗出不去");
+  const m = (open, value, flaw, reply) => ({ open: { lv: open }, value: { lv: value }, flaw: { lv: flaw }, reply: { lv: reply } });
+  assert.equal(PD.tipFor(m(4, 4, 4, 0)), "reply"); assert.equal(PD.canRise(m(4, 4, 4, 0)), false);
+  assert.equal(PD.tipFor(m(4, 2, 4, 0)), "value"); assert.equal(PD.tipFor(m(4, 4, 4, 4)), "");
+});

@@ -29,6 +29,14 @@ var PD = (function () {
   function said(quote, text, lang) { var q = squash(quote); return q.length >= (lang === 'en' ? 5 : 3) && squash(text).indexOf(q) >= 0; }
   function clauses(s) { return tidy(s).split(/[，。！？；、,.!?;:：\s]*[，。！？；、,.!?;:：]+[\s]*/).map(function (x) { return x.trim(); }).filter(Boolean); }
 
+  /* how the pitch began: two clauses, cut short when the dictation came as one long run */
+  function opening(s, lang) {
+    var t = clauses(s).slice(0, 2).join(lang === 'en' ? ', ' : '，'), n = lang === 'en' ? 90 : 32;
+    if (t.length <= n) return t;
+    t = t.slice(0, n); if (lang === 'en') t = t.replace(/\s+\S*$/, '');
+    return t + (lang === 'en' ? '...' : '…');
+  }
+
   /* ---------- questions with no AI: they still quote ---------- */
   var ASK = {
     zh: [
@@ -198,12 +206,16 @@ var PD = (function () {
     ['flaw', 'value', 'open'].forEach(function (d) { if (v[d] && (!best || v[d].lv < v[best].lv)) best = d; });
     return best || 'open';
   }
+  /* a second go is only worth it while that mark is not full */
+  function canRise(v) { var m = v[weakest(v)]; return !m || m.lv < 4; }
+  /* with no AI: which tip to show, or '' when every mark is full */
+  function tipFor(v) { return canRise(v) ? weakest(v) : v.reply && v.reply.lv < 4 ? 'reply' : ''; }
   /* a product not seen lately; seen is newest last */
   function pickItem(seen, rnd) {
     var left = PD_ITEMS.filter(function (p) { return seen.indexOf(p.id) < 0; });
     if (!left.length) left = PD_ITEMS.filter(function (p) { return p.id !== seen[seen.length - 1]; });
     return left[Math.floor(rnd * left.length)];
   }
-  return { RUBRIC: RUBRIC, DIMS: DIMS, WHO: WHO, LEVELS: LEVELS, squash: squash, tidy: tidy, count: count, said: said, clauses: clauses, ruleAsk: ruleAsk, ruleFollow: ruleFollow,
-    money: money, rules: rules, questionCall: questionCall, verdictCall: verdictCall, againCall: againCall, total: total, rank: rank, weakest: weakest, pickItem: pickItem };
+  return { RUBRIC: RUBRIC, DIMS: DIMS, WHO: WHO, LEVELS: LEVELS, squash: squash, tidy: tidy, count: count, said: said, clauses: clauses, opening: opening, ruleAsk: ruleAsk, ruleFollow: ruleFollow,
+    money: money, rules: rules, questionCall: questionCall, verdictCall: verdictCall, againCall: againCall, total: total, rank: rank, weakest: weakest, canRise: canRise, tipFor: tipFor, pickItem: pickItem };
 })();

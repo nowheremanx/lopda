@@ -18,7 +18,7 @@ var PD_TEXT = {
     selfT: '自己打分', selfHint: '老实点，没人看见。', selfSum: '自评 {n} 分',
     selfQ: { open: '你开头说的是这句。里面有一个具体的人，或者一件具体的麻烦吗？', value: '全程有没有说清楚：谁、在什么时候、用它得了什么好？', flaw: '它的短板你提了吗？「{b}」', reply: '三个问题，你第一句就答了吗？' },
     selfA: { open: ['没有', '沾点边', '有'], value: ['没有', '说得很虚', '说清了'], flaw: ['没提', '滑过去了', '认了'], reply: ['没有', '绕了一圈', '都是'] },
-    tip: { open: '别从自己开始。第一句就说一个人碰上的一件麻烦事。', value: '挑一个人，说一个时刻，再把价钱算给他听。', flaw: '先把短板自己说出来，再说谁根本不在乎它。' },
+    tip: { open: '别从自己开始。第一句就说一个人碰上的一件麻烦事。', value: '挑一个人，说一个时刻，再把价钱算给他听。', flaw: '先把短板自己说出来，再说谁根本不在乎它。', reply: '听到问题先回一句是或不是，再解释。' },
     said: '你讲的', nothing: '（没出声）', used: '用了 {s} 秒，{n} 字', qa: '问答', demoNote: '这是写好的示范，不是 AI 判的。', more: '看看我都说了什么', less: '收起'
   },
   en: {
@@ -39,7 +39,7 @@ var PD_TEXT = {
     selfT: 'Mark yourself', selfHint: 'Be honest. Nobody is watching.', selfSum: '{n} by your own count',
     selfQ: { open: 'This is how you began. Is there one real person in it, or one real trouble?', value: 'Did you ever say who gains what from it, and when?', flaw: 'Did you mention the flaw? "{b}"', reply: 'Three questions: did your first sentence answer each?' },
     selfA: { open: ['No', 'Sort of', 'Yes'], value: ['No', 'Vaguely', 'Clearly'], flaw: ['No', 'Slid past', 'Owned it'], reply: ['No', 'After a detour', 'Every time'] },
-    tip: { open: "Don't start with yourself. Open on one person and the trouble they are in.", value: 'Pick one person, one moment, then do the sum on the price for them.', flaw: 'Say the flaw yourself first, then say who would never mind it.' },
+    tip: { open: "Don't start with yourself. Open on one person and the trouble they are in.", value: 'Pick one person, one moment, then do the sum on the price for them.', flaw: 'Say the flaw yourself first, then say who would never mind it.', reply: 'Answer yes or no first. Explain after.' },
     said: 'What you said', nothing: '(silence)', used: '{s} seconds, {n} words', qa: 'Questions', demoNote: 'A written example, not marked by an AI.', more: 'Show what I said', less: 'Hide'
   }
 };

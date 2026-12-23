@@ -169,10 +169,10 @@ function failed(why) {
 }
 /* no AI, or it failed: the player's own words next to four plain questions */
 function self() {
-  var r = R, picks = {}, body = [el('h2', '', T.selfT), el('p', 'note', T.selfHint)], first = PD.clauses(r.pitch).slice(0, 2).join(LANG === 'en' ? ', ' : '，');
+  var r = R, picks = {}, body = [el('h2', '', T.selfT), el('p', 'note', T.selfHint)], first = PD.opening(r.pitch, LANG);
   function finish() {
-    var v = { by: 'self' }; PD.DIMS.forEach(function (d) { v[d] = { lv: picks[d], q: d === 'open' ? first.slice(0, 80) : '', say: '' }; });
-    r.v = v; var w = PD.weakest(v); v.fix = { q: '', to: T.tip[w] }; result(true);
+    var v = { by: 'self' }; PD.DIMS.forEach(function (d) { v[d] = { lv: picks[d], q: d === 'open' ? first : '', say: '' }; });
+    r.v = v; var w = PD.tipFor(v); v.fix = w ? { q: '', to: T.tip[w], d: w } : null; result(true);
   }
   PD.DIMS.forEach(function (d) {
     body.push(el('h3', '', T.dim[d]));
@@ -203,13 +203,13 @@ function said(r) {
   return box;
 }
 function result(fresh) {
-  var r = R, v = r.v, t = PD.total(v), k = PD.rank(t), mark = {}, mood = {}, w = PD.weakest(v), miss = false, body = [], rows = [], fx = null;
+  var r = R, v = r.v, t = PD.total(v), k = PD.rank(t), mark = {}, mood = {}, miss = false, body = [], rows = [], fx = null;
   PD.DIMS.forEach(function (d) { var j = PD.WHO[d]; if (j !== 'all' && v[d]) { mark[j] = v[d].lv; mood[j] = v[d].lv >= 3 ? 1 : v[d].lv <= 1 ? -1 : 0; } if (!v[d]) miss = true; });
   var top = el('div', 'total'); top.appendChild(el('b', '', fmt(v.by === 'self' ? T.selfSum : T.score, { n: t }))); body.push(top);
   body.push(el('p', '', T.rank[k]));
   if (r.demo) body.push(el('p', 'note', T.demoNote));
   if (v.fix) {
-    fx = el('div', 'fix'); fx.appendChild(el('h3', '', v.fix.q ? T.fixT : T.dim[w]));
+    fx = el('div', 'fix'); fx.appendChild(el('h3', '', v.fix.q ? T.fixT : T.dim[v.fix.d || PD.weakest(v)]));
     if (v.fix.q) fx.appendChild(el('p', 'q', T.from + v.fix.q));
     fx.appendChild(el('p', '', (v.fix.q ? T.to : '') + v.fix.to)); body.push(fx);
   }
@@ -226,7 +226,7 @@ function result(fresh) {
   body.push(said(r));
   if (!r.demo) body.push(el('p', 'note', r.usage.calls ? fmt(T.cost, { c: r.usage.calls, t: r.usage.tok }) : T.costNo));
   page('result', { art: PD_ART.panel({ mark: mark, mood: mood }), body: body, buttons: r.demo ? [{ text: T.go, main: true, act: draw }, { text: T.home, act: home }]
-    : [r.second ? null : { text: T.again, main: true, act: again }, { text: T.next, main: !!r.second, act: draw }] });
+    : [r.second || !PD.canRise(v) ? null : { text: T.again, main: true, act: again }, { text: T.next, main: !!r.second || !PD.canRise(v), act: draw }] });
   leave(false);
   if (fresh) {
     /* the marks land one by one */
