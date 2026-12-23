@@ -14,12 +14,13 @@
   var NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头", "阿树", "小雪", "老马", "七七", "大鹏", "豆豆", "春生", "木兰", "铁柱", "冬瓜"],
     en: ["Ash", "Bo", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ivo", "Jun", "Kit", "Lux"] };
   var G = null, saved = null, running = false, live = null, lines = [], pick = "", showThink = true, thinking = {}, aiState = "none";
-  var asking = null; /* the player's open question: {i, kind, ctx, resolve, reject} */
+  var asking = null, lastKind = ""; /* the player's open question: {i, kind, ctx, resolve, reject} */
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (s, v) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return v[k] != null ? v[k] : ""; }); };
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   function screen(id) {
     ["menu", "rulesPage", "linesPage", "table"].forEach(function (k) { $(k).hidden = k !== id; });
+    sound();
     if (id !== "menu" && cover) { cover.destroy(); cover = null; }
     if (id === "menu") drawCover();
   }
@@ -57,6 +58,20 @@
       ask: humanAsk };
   }
   function nightHidden() { return !reveal() && G.w.phase === "night"; }
+  /* the night's music: on from dusk to dawn while the game runs on the table, the same whatever happens in the dark */
+  function sound() { WWS.night(!!(G && running && !G.w.winner && G.w.phase === "night" && !$("table").hidden)); }
+  /* the effects, only on what the whole table sees in the events one step added */
+  function effects(from, wasNight) {
+    var evs = G.w.events, i, e;
+    if (!wasNight && G.w.phase === "night" && !G.w.winner) WWS.play("night");
+    for (i = from; i < evs.length; i++) {
+      e = evs[i];
+      if (e.to) continue;
+      if (e.k === "dawn") { WWS.play("dawn"); if (e.dead.length) WWS.play("death", 1.0); }
+      else if (e.k === "out") WWS.play("death");
+      else if (e.k === "end") WWS.play("reveal", 0.6);
+    }
+  }
 
   /* ---------- the loop: ask, act, save, draw ---------- */
   function run() {
@@ -76,7 +91,9 @@
     if (!running) return;
     var d = WW.next(G.w);
     if (!d) { finish(); return; }
-    var wasNight = G.w.phase === "night", skip = skippedGods(d), wasAlive = playing() && G.w.alive[G.me];
+    var wasNight = G.w.phase === "night", skip = skippedGods(d), wasAlive = playing() && G.w.alive[G.me], from = G.w.events.length;
+    if (d.kind === "vote" && lastKind !== "vote") WWS.play("vote");
+    lastKind = d.kind;
     live = WWAI.decide(G, d, env());
     live.then(function (a) {
       live = null;
@@ -84,6 +101,8 @@
       var err = WW.act(G.w, a);
       if (err) throw new Error("illegal " + d.kind + ": " + err);
       G.pend = {};
+      if (wasNight) sound(); /* day breaks: the music stops before the dawn is heard */
+      effects(from, wasNight);
       store(); drawSeats(); drawLog(); drawBar();
       if (wasAlive && !G.w.alive[G.me] && !G.w.winner) $("hint").textContent = T.youOut;
       var pause = d.kind === "speak" || d.kind === "last" ? 700 : 350;
@@ -214,6 +233,8 @@
     $("run").textContent = w.winner ? T.newGame : running ? T.pause : T.go;
     $("thinkBtn").textContent = T.think + " " + (showThink ? T.on : T.off);
     $("thinkBtn").hidden = !reveal();
+    $("soundBtn").textContent = T.sound + " " + (WWS.on() ? T.on : T.off);
+    sound();
     drawHint();
   }
   function drawHint() {
@@ -357,7 +378,12 @@
     $("linePick").hidden = lines.length < 2;
   }
   function openTable() { screen("table"); drawSeats(); drawLog(); drawBar(); clearAct(); }
-  function start(g) { G = g; if (!G.pend) G.pend = {}; if (G.mode == null) { G.mode = "watch"; G.me = -1; } saved = null; thinking = {}; openTable(); store(); run(); }
+  function start(g) {
+    G = g; if (!G.pend) G.pend = {}; if (G.mode == null) { G.mode = "watch"; G.me = -1; } saved = null; thinking = {}; lastKind = "";
+    openTable(); store();
+    if (G.w.events.every(function (e) { return e.k === "role" || e.k === "mates"; })) WWS.play("night");
+    run();
+  }
   function toMenu() { pause(); saved = G && !G.w.winner ? G : saved; screen("menu"); refresh(); }
 
   /* ---------- wiring ---------- */
@@ -374,6 +400,8 @@
     if (running) pause(); else run();
   });
   $("thinkBtn").addEventListener("click", function () { showThink = !showThink; drawBar(); drawLog(); });
+  $("soundBtn").addEventListener("click", function () { WWS.set(!WWS.on()); try { PAD.save("sound", { on: WWS.on() }); } catch (e) {} drawBar(); });
+  PAD.load("sound").then(function (v) { if (v && v.on === false) { WWS.set(false); drawBar(); } }, function () {});
   $("menuBtn").addEventListener("click", toMenu);
   document.addEventListener("visibilitychange", function () { if (document.hidden && running) pause(); });
   PAD.on("press", function (b) { if (cover && !$("menu").hidden) cover.press(b); });

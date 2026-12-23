@@ -110,6 +110,8 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
   goes on to its end with the player watching (my choice; the alternative, skipping ahead, would need rule bots and
   change the result).
 - Not yet: a structured seer claim from the player (models read it from the words), export and replay.
+- 0.3.0: the night's music (the owner picked "夜巡 / Prowl", staccato piano in E minor) and five effects, the app's own Web
+  Audio in `src/sound.js`, a sound switch on the table; nothing heard depends on anything hidden (decisions.md section 121).
 - 0.2.1: the cover (the owner's picture, reduced to 156 x 156 in the four tones, `src/cover.js`) on lo-title's card with a
   row of buttons, the title in the night sky at the left, clear of the moon; the AI line choice moved to its own page.
 
