@@ -361,6 +361,8 @@ function host(env){
         }
         return j.type==="message_stop";
       }
+      /* for the line test's words: the HTTP status that was read (0: none), and the model that was asked for */
+      function mark(x){ if(status) x.status=status; x.model=asked; return x; }
       return Promise.resolve().then(function(){
         if(!prov) throw fail("http","unknown provider");
         if(!o.key) throw fail("nokey");
@@ -398,12 +400,10 @@ function host(env){
         return pump();
       }).then(function(text){
         unlater(timer);
-        if(!text) throw fail("empty");
+        if(!text) throw mark(fail("empty"));
         return text;
       },function(e){
         unlater(timer);
-        /* for the line test's words: the HTTP status that was read (0: none), and the model that was asked for */
-        function mark(x){ if(status) x.status=status; x.model=asked; return x; }
         /* ours carry a word; a DOMException's code is a number (an abort is 20) */
         if(e && typeof e.code==="string") throw mark(e);
         if(stopped || why || answered || !prov.blind) throw mark(fail(stopped ? "stopped" : why || "offline", e && e.message));
