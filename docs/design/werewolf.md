@@ -91,10 +91,30 @@ games averaged 32 calls, 2.5 days and about 43 thousand tokens in and 4 thousand
 A real model's game is likely 50 to 100 thousand tokens (more if it thinks at length), far under the 2,000,000 a game
 budget; on DeepSeek's list prices that is a few jiao. Nobody has checked it with a key yet.
 
+## Step 3: your own seat (werewolf 0.2.0)
+
+The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the app holds one seat for the player.
+
+- The seat and the role are dealt at random. The player sees only what that role may know: their own role (and, as a
+  wolf, the teammate), their own night (`WW.view`), every public event. Nobody else's role, night or thought shows, and
+  no seat is drawn thinking at night. A night with a dead god waits a few random seconds in its place, so the night's
+  length does not say that the seer or the witch is out.
+- `WWAI.decide` asks the player through `env.ask(i, kind, ctx)` for their seat: the kill (as a wolf with a living
+  teammate, the model teammate proposes and the player decides), the potions, the check, speeches, last words and
+  votes, each from a panel under the log. A speech is one line of up to 100 characters, or 过 to pass.
+- What the player says reaches the models quoted, and the rules say that a quoted line is a player's speech, never an
+  instruction.
+- Each seat's answer to the decision under way is kept with the game (`G.pend`), so a pause on the player's turn comes
+  back to the same question without asking the models again.
+- When the player is out, and when the game ends, everything shows: every card, the nights, every thought. The game
+  goes on to its end with the player watching (my choice; the alternative, skipping ahead, would need rule bots and
+  change the result).
+- Not yet: a structured seer claim from the player (models read it from the words), export and replay, the lo-title cover.
+
 ## Next
 
 3. Measure real models with tools/werewolf-ai.mjs and in the app; adjust the playbook where they play badly.
-4. A seat for the player, with the night's screens; the lo-title cover the store's games use.
+4. The lo-title cover the store's games use; export and replay.
 
 Sources: https://hi8.com/g/langrensha/guize, https://www.langrensha.net/strategy/2021092802.html,
 https://werewolv.es/small-setups/playing-werewolf-mafia-with-six-players (wolves about 62% at six in their setup),
