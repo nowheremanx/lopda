@@ -15,11 +15,14 @@ var WWR = (function () {
   var KINDS = ["role", "mates", "knife", "victim", "witch", "check", "dawn", "speak", "pk", "last", "votes", "tie", "out", "nobody", "end"];
   var MAX_EVENTS = 1500, MAX_TEXT = 600, MAX_THINK = 900;
 
-  function pack(G) {
-    var w = G.w;
-    return { app: "werewolf", v: 1, exported: new Date().toISOString(), game: {
+  /* models: each seat's model name as the player's line names it (never the line itself or its key), for the share
+     picture's "this werewolf is an AI" line; empty where unknown */
+  function pack(G, models) {
+    var w = G.w, out = { app: "werewolf", v: 1, exported: new Date().toISOString(), game: {
       lang: G.lang, mode: G.mode, me: G.me, names: G.names.slice(), faces: G.faces.slice(), roles: w.roles.slice(),
       events: w.events, winner: w.winner || null, minds: G.minds || [], post: G.post || [] } };
+    if (models && models.some(Boolean)) out.game.models = models.map(function (m) { return String(m || "").slice(0, 60); });
+    return out;
   }
 
   function fileText(d) {
@@ -111,8 +114,10 @@ var WWR = (function () {
     var end = events.filter(function (e) { return e.k === "end"; })[0];
     return { lang: g.lang === "en" ? "en" : "zh", mode: g.mode === "play" ? "play" : "watch", me: g.mode === "play" && seat(g.me) >= 0 ? g.me : -1,
       names: g.names.map(function (n, k) { return str(n, 12) || String(k + 1); }), faces: faces, roles: roles,
-      events: events, winner: end ? end.winner : null, minds: minds, post: post };
+      events: events, winner: end ? end.winner : null, minds: minds, post: post,
+      models: names0(N).map(function (x, k) { return Array.isArray(g.models) ? str(g.models[k], 60) : ""; }) };
   }
+  function names0(n) { var a = []; while (a.length < n) a.push(0); return a; }
 
   /* the table after the first n events */
   function at(r, n) {

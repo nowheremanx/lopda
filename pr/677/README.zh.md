@@ -86,10 +86,10 @@ Lo-PDA 是一个渐进式网页应用（PWA），样子是一台虚构的 1986 �
 | | app 能用什么 |
 |---|---|
 | 随时能用 | 按键、1 MB 存档、内置音效、MML 芯片音乐、自定义音效、环境音（雨、海浪、火……）、当前语言、`PAD.say` 朗读一句话、`PAD.dict`（内置英汉词典的单词和释义） |
-| 要声明权限 | `files`（导出、导入一个文件）、`motion`（倾斜和摇晃）、`mic`（音量和音高，不录音）、`notes`（写进记事本）、`camera`（通过掌机自己的取景器拍一张四色照片）、`wordbook`（玩家自己的生词本），还有试验中的 `link`（用声音和另一台掌机上的同一个 app 互发消息，五子棋的对战是示范） |
+| 要声明权限 | `files`（导出、导入一个文件）、`motion`（倾斜和摇晃）、`mic`（音量和音高，不录音）、`notes`（写进记事本）、`camera`（通过掌机自己的取景器拍一张四色照片）、`wordbook`（玩家自己的生词本），还有试验中的 `link`（用声音和另一台掌机上的同一个 app 互发消息，五子棋的对战是示范）和 `ai`（把文字发给玩家自己的 AI 线路再收回来，花多少由玩家定，app 看不到 key） |
 
 每个权限都由掌机自己来问，不是 app 问；玩家可以拒绝，拒绝后 app 也必须能用按键玩。
-完整规则见 [`SPEC.md`](SPEC.md)（规范 `lopda/1`，已冻结为 1.0：除了 `link`，里面的东西不会再以破坏 app 的方式改动），屏幕布局规则见 [`sdk/UI.md`](sdk/UI.md)。
+完整规则见 [`SPEC.md`](SPEC.md)（规范 `lopda/1`，已冻结为 1.0：除了 `link` 和 `ai`，里面的东西不会再以破坏 app 的方式改动），屏幕布局规则见 [`sdk/UI.md`](sdk/UI.md)。
 
 ```sh
 cp -r sdk/template registry/apps/my-app       # 然后把 manifest.json 里的 "id" 改成 "my-app"
@@ -99,11 +99,14 @@ node tools/check-app.mjs registry/apps/my-app
 node tools/build-index.mjs
 ```
 
+- **做一个自己的 AI 小游戏：** [`sdk/AI-GAME.zh.md`](sdk/AI-GAME.zh.md) 从一个完整的小游戏开始，里面有一个 AI 演的角色
+  （[在开发台里先玩一局](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/template-ai&lang=zh)）。没有 key 就用假 AI 跑，也能接自己电脑上的 Ollama 或 LM Studio；
+  改掉一个文件的第一部分，就是你的游戏。
 - 用 AI 写：[`sdk/PROMPT.md`](sdk/PROMPT.md) 是现成的提示词。
 - 不知道做什么？[活动页](https://nowheremanx.github.io/lopda/events/)有挑战卡，每张一句话的点子可以在手机上十分钟试出来，
   还有给 AI 编程助手的起手 prompt。
 - 做游戏：[`sdk/lo-game.js`](sdk/LO-GAME.md) 带像素字体、对话框、菜单和地图；从 `sdk/template-game/` 开始，
-  视觉小说用 `sdk/template-vn/`。3D 用 [`sdk/lo-3d.js`](sdk/LO-3D.md)。
+  视觉小说用 `sdk/template-vn/`，带 AI 角色的用 `sdk/template-ai/`。3D 用 [`sdk/lo-3d.js`](sdk/LO-3D.md)。
 - 给内置「剧场」写故事：[`sdk/LO-STORY.md`](sdk/LO-STORY.md) 是故事包格式（Ink 加图片和声音标签），
   人可以照着写，也可以交给 AI 编程助手把别的引擎的故事转换过来。
 - 做学习 app：[`sdk/lo-learn.js`](sdk/LO-LEARN.md) 和 [`sdk/lo-course.js`](sdk/LO-COURSE.md) 提供共用的学习界面与场景课程播放器。

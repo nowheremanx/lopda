@@ -168,6 +168,8 @@ save the app can load; when a save has a version field, keep the shape the curre
   (`PAD.motion.zero()`) and never asks the player to lay the phone flat, unless the app is meant to be used lying flat
   (a compass, a level): it may say so and guide the player with `flat` (`sdk/UI.md`).
 - `alert`, `confirm` and `prompt` are unavailable. Build confirmations into the UI.
+- A `<form>` never submits: the sandbox drops it before any `submit` handler runs. Use a button's click and the input's Enter key,
+  and leave an Enter that picks a word in a Chinese keyboard alone (`isComposing`).
 - Prefer `PAD.sfx` for sound effects, `PAD.music` for music and `PAD.ambience` for background sound (section 6.3): the runtime plays
   them, so they follow the user's volume (volume 0 is off) and the user's choice about the phone's silent switch, stop
   when the app closes and pause when the phone locks. Your own Web Audio is allowed but ignores
@@ -929,8 +931,9 @@ PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; it
 - **A harness**: `sdk/lo-agents.js` (`sdk/LO-AGENTS.md`, filled into a `data-lo-agents` block by `tools/bundle-app.mjs`)
   asks one agent one turn, checks its JSON with your rules, sends a wrong answer back once and then plays your own move;
   it also records a game for a free replay.
-- `sdk/dev.html` answers with a fake AI (it echoes the last message, or a small JSON object), so an app can be built
-  without a key. `sdk/examples/ai-echo` is the smallest example, `sdk/examples/ai-duel` a two-fighter game on lo-agents.
+- `sdk/dev.html` answers with a fake AI (it echoes the last message, or fills in the JSON shape the question asks for), so an app
+  can be built without a key; it can also ask a model on the same computer (Ollama, LM Studio). `sdk/template-ai/` is a whole small
+  game to copy (`sdk/AI-GAME.md`). `sdk/examples/ai-echo` is the smallest example, `sdk/examples/ai-duel` a two-fighter game on lo-agents.
 
 ## 7. Size and quality
 

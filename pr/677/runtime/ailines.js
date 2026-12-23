@@ -10,7 +10,7 @@
  * - model is what the line writes with, visionModel what it reads pictures with (Tape4's score reading); "" means the
  *   provider's default (on OpenRouter the score-model default, Sol).
  * - url is there on a "custom" line only (decisions.md section 122): the address its key belongs to, as ai.js cleanBase() made
- *   it. An older runtime does not know the provider "custom": it keeps the line with its url and key, and cannot use it.
+ *   it. An address near the player (this computer, the home network) may have key "" (section 124). An older runtime does not know the provider "custom": it keeps the line with its url and key, and cannot use it.
  * - use entries only pick a line. use.score.model is kept only while no OpenRouter line exists to take an old score model.
  * - id is "l" + next, never reused after a delete, so a use entry cannot end up on a new line by accident.
  * - n numbers the lines of one provider ("DeepSeek", "DeepSeek 2"), fixed when the line is added.
@@ -88,11 +88,13 @@ function toDoc(st){
     scoreModel:mirror ? mirror.visionModel || "" : ""};
 }
 
+/* does this line have what it needs to call: a key, or an address near the player that asks for none (ai.js keyless) */
+function ready(l,p){ return !!(l && (l.key || (p && p.keyless && p.keyless(l.url)))); }
 /* a line can carry requests: on, with a key, for a provider in the table (and one that can see, when asked); a custom
    line also needs its address and a model, since there is no default for either */
 function usable(l,providers,vision){
   var p=l && prov(providers,l.provider);
-  return !!(p && l.on && l.key && (!vision || p.vision) && (!p.custom || (str(l.url) && l.model)));
+  return !!(p && l.on && ready(l,p) && (!vision || p.vision) && (!p.custom || (str(l.url) && l.model)));
 }
 /* the default is a line that is on; when it is turned off or deleted, the first line that is on takes over */
 function fixDef(st){
@@ -139,10 +141,10 @@ function add(st,provider,key,model,now,visionModel,url){
   fixDef(st);
   return l;
 }
-/* an empty key keeps the old one; visionModel undefined leaves it as it is, and so does an empty url */
+/* an empty key keeps the old one, null drops it (a line that moves to a model near by); visionModel undefined leaves it as it is, and so does an empty url */
 function edit(st,id,key,model,visionModel,url){
   var l=find(st,id); if(!l) return null;
-  if(key) l.key=key;
+  if(key) l.key=key; else if(key===null) l.key="";
   l.model=str(model);
   if(visionModel!==undefined) l.visionModel=str(visionModel);
   if(url) l.url=str(url);
@@ -198,7 +200,7 @@ function checkAnswer(kind,text,expect){
   return false;
 }
 
-window.LopdaAiLines={USES:USES, load:load, toDoc:toDoc, pick:pick, modelFor:modelFor, name:name, usable:usable, find:find,
+window.LopdaAiLines={USES:USES, load:load, toDoc:toDoc, pick:pick, modelFor:modelFor, name:name, usable:usable, ready:ready, find:find,
   add:add, edit:edit, setOn:setOn, remove:remove, setDef:setDef, choose:choose, setLast:setLast, onLines:onLines,
   checkAnswer:checkAnswer};
 })();
