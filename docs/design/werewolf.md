@@ -110,6 +110,9 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
   goes on to its end with the player watching (my choice; the alternative, skipping ahead, would need rule bots and
   change the result).
 - Not yet: a structured seer claim from the player (models read it from the words).
+- 0.5.0: the prompts: a thought of up to 160 letters (certain facts, suspects and reasons, the decision), a stance in
+  every speech, the public board every turn (seer claims with checks, each day's votes), each role's craft for both
+  sides; `tools/werewolf-ai.mjs --compare <ref>` measures old against new on the same seeds with one's own key.
 - 0.4.0: export a game as JSON (once the cards are yours to see) and load one back as a replay, line by line, every card
   and thought shown (`src/replay.js`, every field checked); the "files" permission.
 - 0.3.1: out with last words to say, you see nothing new until they are said (said, empty or skipped); after the game
