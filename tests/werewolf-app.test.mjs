@@ -313,9 +313,9 @@ test("a game paused on your turn comes back to the same question, and the models
   assert.ok(before > 0);
 });
 
-/* lo-title (0.3.1) draws nothing in its menu box when the word is wider than the box, and the box is at most 46% of the
-   screen; beside it, a neighbour too wide for its side shows only an arrow. On a 300 px screen that is about three CJK
-   letters or six latin ones (the owner saw an empty first box on 2026-12-23 with "和 AI 一起玩"). */
+/* short words on the cover menu: whole in the box and whole beside it on a 300 px screen, about three CJK letters or six
+   latin ones (lo-title 0.3.1 left an empty first box with "和 AI 一起玩" on 2026-12-23; 0.3.2 widens the box and cuts
+   a neighbour short instead, but a short word still reads best). */
 test("the cover menu's words are short enough for lo-title's box and its sides", () => {
   const T = vm.runInNewContext(readFileSync("registry/apps/werewolf/src/text.js", "utf8") + "\nWW_TEXT");
   for (const lang of ["zh", "en"]) {

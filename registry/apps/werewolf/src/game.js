@@ -308,9 +308,8 @@
     if ($("menu").hidden) return;
     var items = [], acts = [], ready = aiState === "ready";
     function add(label, act, more) { var it = { label: label }; for (var k in more || {}) it[k] = more[k]; items.push(it); acts.push(act); }
-    /* short labels, two or three letters: lo-title draws nothing in a box its word does not fit (the box is at most 46% of
-       the screen), nor beside it, so long words leave an empty box and no sign of the others; the line under the menu says
-       what each one does */
+    /* short labels, two or three letters, so the chosen one and its neighbours read whole on a small phone (decisions.md
+       section 123); the line under the menu says what each one does */
     if (saved) add(T.mResume, "resume", { status: fmt(T.resumeNote, { at: fmt(saved.w.phase === "night" ? T.night : T.day, { d: saved.w.day }) }) });
     if (!ready && PAD.ai && typeof PAD.ai.openSettings === "function" && aiState !== "none") add(T.mSetup, "setup", { status: T.setupNote });
     add(T.mPlay, "play", { status: T.playNote });
