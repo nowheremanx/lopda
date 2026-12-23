@@ -62,7 +62,7 @@ export function fakeChat() {
     const q = req.messages[req.messages.length - 1].content;
     const now = q.slice(q.lastIndexOf("NOW:"));
     const m = /seats? ([\d, ]+)/.exec(now), seat = m ? parseInt(m[1], 10) : 1;
-    const j = { think: "stand-in", kill: seat, check: seat, vote: seat, save: /You may save them/.test(now), poison: 0,
+    const j = { think: "stand-in", kill: seat, check: seat, vote: seat, save: /You may save them/.test(now), poison: "none",
       say: /last words/.test(now) ? "再见。" : "我先听听大家的。", claim: null };
     const text = JSON.stringify(j), usage = { in: Math.round(req.messages.reduce((n, x) => n + x.content.length, 0) / 2), out: 40 };
     const p = Promise.resolve({ text, json: j, usage });
