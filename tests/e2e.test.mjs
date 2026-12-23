@@ -11321,7 +11321,7 @@ test("AI line: a key in Settings turns 复制 into 生成, the code streams into
   await p.click('[data-provider="openrouter"]');
   await p.waitForFunction(() => !document.getElementById("set-ai-line").hidden);
   /* each field has its label */
-  assert.deepEqual(await p.locator("#set-ai-line .set-ai-field > span").allInnerTexts(), ["key", "模型", "看图模型"]);
+  assert.deepEqual(await p.locator("#set-ai-line .set-ai-field:not([hidden]) > span").allInnerTexts(), ["key", "模型", "看图模型"]);
   await p.fill("#set-ai-key", "sk-or-secret-1234");
   await p.click("#set-ai-save");
   await p.waitForFunction(() => /线路正常/.test(document.getElementById("set-ai-line-state").textContent));
