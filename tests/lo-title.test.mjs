@@ -519,3 +519,67 @@ test("card with two items: two buttons side by side", () => {
   assert.equal(b0.y, b1.y); assert.equal(b0.w, b1.w); assert.ok(b1.x > b0.x + b0.w - 1);
   menu.destroy();
 });
+
+/* the ink inside a box of the last frame: how many pixels of a tone, and whether any touches the box's edge columns */
+function inkIn(f, b, dpr, tone) {
+  let n = 0, edge = 0;
+  const x0 = Math.round(b.x * dpr), x1 = Math.round((b.x + b.w) * dpr), y0 = Math.round(b.y * dpr), y1 = Math.round((b.y + b.h) * dpr);
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (f.tone(x, y) === tone) { n++; if (x === x0 || x === x1 - 1) edge++; }
+  return { n, edge };
+}
+const LONG = { photo: ["Continue", "Take a photo", "Built-in pictures", "Normal", "How to play"], crossing: ["CONTINUE", "ROUNDS", "RANDOM", "HOW TO PLAY"],
+  word: ["继续上一局", "全 AI 观战", "看录像", "AI 线路", "模型战绩", "规则"], tower: ["继续", "新的一页", "读取存档", "怎么玩"] };
+
+for (const [width, dpr] of [[276, 2.75], [316, 3], [331, 2], [349, 3], [386, 3]]) {
+  test(`a turning row never shows an empty box: ${width} wide at dpr ${dpr}`, () => {
+    for (const labels of Object.values(LONG)) {
+      const f = fake({ width, height: 200, dpr });
+      const m = f.LoTitle.mount(f.canvas, { art: { w: 20, h: 20, px: new Uint8Array(400).fill(3) }, layout: "card", menu: "buttons", items: labels.map((label) => ({ label })), hint: "A" });
+      for (let i = 0; i < labels.length; i++) {
+        f.settle();
+        assert.equal(m.index(), i);
+        const chosen = inkIn(f, m.box(i), dpr, 0);
+        assert.ok(chosen.n > 100, `${labels[i]} is drawn in its box`);
+        assert.equal(chosen.edge, 0, `${labels[i]} stays inside its box`);
+        /* the neighbours: something of the word (tone mid; the arrow is a tone darker), unless a very
+           long chosen word leaves them no room on the narrowest screens */
+        for (const j of [i - 1, i + 1]) {
+          if (j < 0 || j >= labels.length) continue;
+          const side = m.box(j);
+          if (side.w < 50) continue;
+          assert.ok(inkIn(f, side, dpr, 1).n > 20, `${labels[j]} shows beside ${labels[i]}`);
+        }
+        m.press("right");
+      }
+      m.destroy();
+    }
+  });
+}
+
+test("words that fit keep the one box size; a longer one gets a wider box, and a finger can turn to it", () => {
+  const f = fake({ width: 331, dpr: 2 });
+  const m = f.LoTitle.mount(f.canvas, { art: ART, layout: "card", menu: "buttons", items: LONG.photo.map((label) => ({ label })), hint: "A" });
+  const w = LONG.photo.map((_, i) => { m.set({ index: i }); f.settle(); return m.box(i).w; });
+  assert.equal(w[0], w[1]); assert.equal(w[0], w[3]); assert.equal(w[0], w[4]);
+  assert.ok(w[2] > w[0], "Built-in pictures has the wide box");
+  m.set({ index: 1 }); f.settle();
+  f.listeners.pointerdown({ pointerId: 1, clientX: 200, clientY: 300 });
+  for (let x = 190; x >= 80; x -= 10) { f.listeners.pointermove({ pointerId: 1, clientX: x, clientY: 300 }); f.step(); }
+  f.listeners.pointerup({ pointerId: 1, clientX: 80, clientY: 300 });
+  f.settle();
+  assert.equal(m.index(), 2);
+  m.destroy();
+});
+
+test("two buttons: a long word takes room from the short one instead of running over its box", () => {
+  for (const [width, dpr] of [[276, 3], [316, 3], [331, 2], [386, 3]]) {
+    const f = fake({ width, dpr });
+    const m = f.LoTitle.mount(f.canvas, { art: ART, layout: "card", menu: "buttons", items: [{ label: "START" }, { label: "Match (radio)" }], index: 1, hint: "A" });
+    f.settle();
+    const a = m.box(0), b = m.box(1);
+    assert.ok(b.w > a.w); assert.ok(a.x >= 0 && b.x + b.w <= width); assert.ok(b.x > a.x + a.w);
+    const ink = inkIn(f, b, dpr, 0);
+    assert.ok(ink.n > 100); assert.equal(ink.edge, 0, "inside its box");
+    m.destroy();
+  }
+});
