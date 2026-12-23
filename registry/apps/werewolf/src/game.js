@@ -14,7 +14,7 @@
   var NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头", "阿树", "小雪", "老马", "七七", "大鹏", "豆豆", "春生", "木兰", "铁柱", "冬瓜"],
     en: ["Ash", "Bo", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ivo", "Jun", "Kit", "Lux"] };
   var G = null, saved = null, running = false, live = null, lines = [], pick = "", showThink = true, thinking = {}, aiState = "none";
-  var asking = null, lastKind = ""; /* the player's open question: {i, kind, ctx, resolve, reject} */
+  var asking = null, lastKind = "", posting = null; /* the player's open question: {i, kind, ctx, resolve, reject} */
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (s, v) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return v[k] != null ? v[k] : ""; }); };
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -41,7 +41,10 @@
   }
   function playing() { return G && G.mode === "play"; }
   /* everything shown: watching, the game over, or your seat out */
-  function reveal() { return !playing() || !!G.w.winner || !G.w.alive[G.me]; }
+  function reveal() { return !playing() || !!G.w.winner || (!G.w.alive[G.me] && !lastWordsDue()); }
+  /* out, with last words still to say (the first night's dead and the voted out have them; a later night's dead do not):
+     nothing is shown until they are said, so your last words come from what you knew alive (the owner, 2026-12-23) */
+  function lastWordsDue() { return G.w.step === "last" && G.w.queue.indexOf(G.me) >= 0; }
   function seen(i) { /* may you see seat i's role */
     if (reveal() || i === G.me) return true;
     return G.w.roles[G.me] === "wolf" && G.w.roles[i] === "wolf";
@@ -91,7 +94,7 @@
     if (!running) return;
     var d = WW.next(G.w);
     if (!d) { finish(); return; }
-    var wasNight = G.w.phase === "night", skip = skippedGods(d), wasAlive = playing() && G.w.alive[G.me], from = G.w.events.length;
+    var wasNight = G.w.phase === "night", skip = skippedGods(d), wasHidden = playing() && !reveal(), from = G.w.events.length;
     if (d.kind === "vote" && lastKind !== "vote") WWS.play("vote");
     lastKind = d.kind;
     live = WWAI.decide(G, d, env());
@@ -104,7 +107,7 @@
       if (wasNight) sound(); /* day breaks: the music stops before the dawn is heard */
       effects(from, wasNight);
       store(); drawSeats(); drawLog(); drawBar();
-      if (wasAlive && !G.w.alive[G.me] && !G.w.winner) $("hint").textContent = T.youOut;
+      if (wasHidden && reveal() && !G.w.winner) $("hint").textContent = T.youOut;
       var pause = d.kind === "speak" || d.kind === "last" ? 700 : 350;
       if (wasNight && skip) for (var k = 0; k < skip; k++) pause += 2500 + Math.floor(Math.random() * 3500);
       return wait(pause).then(step);
@@ -121,12 +124,32 @@
   }
   function finish() {
     running = false; store(); drawSeats(); drawLog(); drawBar();
-    if (PAD.ai && PAD.ai.endGame) {
-      try { PAD.ai.endGame(G.game); } catch (e) {}
-      if (PAD.ai.usage) PAD.ai.usage(G.game).then(function (u) {
-        $("used").textContent = fmt(T.used, { calls: u.calls, tok: (u["in"] || 0) + (u.out || 0) });
-      }, function () {});
-    }
+    afterWords();
+    usedLine();
+  }
+
+  /* after the game: each AI seat's one line to the table (src/agents.js after()); the result is already on the screen, so
+     a slow or failed call only means fewer lines, and the whole wait is cut at a minute and a half */
+  function afterWords() {
+    if (!G || G.post) return;
+    if (!PAD.ai || aiState === "none") { endAi(G); return; }
+    var g = G, seats = [0, 1, 2, 3, 4, 5].filter(function (i) { return !(g.mode === "play" && i === g.me); });
+    var job = WWAI.after(g, env(), seats), timer = setTimeout(function () { if (job.stop) job.stop(); }, 90000);
+    posting = job; drawHint();
+    job.then(function (lines) {
+      clearTimeout(timer); posting = null; endAi(g);
+      if (G !== g) return;
+      g.post = lines; store(); drawLog(); drawHint(); usedLine();
+    });
+  }
+  function endAi(g) { if (PAD.ai && PAD.ai.endGame) { try { PAD.ai.endGame(g.game); } catch (e) {} } }
+  function stopPosting() { if (posting) { var p = posting; posting = null; if (p.stop) p.stop(); } }
+  function usedLine() {
+    if (!G || !PAD.ai || !PAD.ai.usage) return;
+    var g = G;
+    PAD.ai.usage(g.game).then(function (u) {
+      if (G === g && g.w.winner) $("used").textContent = fmt(T.used, { calls: u.calls, tok: (u["in"] || 0) + (u.out || 0) });
+    }, function () {});
   }
 
   /* ---------- your turns ---------- */
@@ -240,7 +263,7 @@
   function drawHint() {
     if (!G) return;
     var who = Object.keys(thinking), h = "";
-    if (G.w.winner) h = "";
+    if (G.w.winner) h = posting ? T.posting : "";
     else if (asking) h = T.yourTurn;
     else if (nightHidden()) h = running ? T.nightFalls : T.paused;
     else if (who.length) h = fmt(T.thinking, { name: who.map(function (k) { return seatName(+k); }).join(" ") });
@@ -318,6 +341,12 @@
       }
       log.appendChild(node);
     });
+    /* after the game, each AI's line to the table */
+    if (G.w.winner && G.post) G.post.forEach(function (p) {
+      var bb = bubble(p.s, who(p.s) + " · " + T.postW, p.text);
+      if (showThink && p.think) bb.bub.appendChild(el("small", "why", p.think));
+      log.appendChild(bb.row);
+    });
     log.scrollTop = log.scrollHeight;
   }
 
@@ -379,7 +408,9 @@
   }
   function openTable() { screen("table"); drawSeats(); drawLog(); drawBar(); clearAct(); }
   function start(g) {
+    stopPosting();
     G = g; if (!G.pend) G.pend = {}; if (G.mode == null) { G.mode = "watch"; G.me = -1; } saved = null; thinking = {}; lastKind = "";
+    $("used").textContent = ""; /* the last game's tokens are not this one's (the owner saw them under a new game, 2026-12-23) */
     openTable(); store();
     if (G.w.events.every(function (e) { return e.k === "role" || e.k === "mates"; })) WWS.play("night");
     run();
