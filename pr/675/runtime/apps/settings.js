@@ -572,6 +572,7 @@ function paintAiNear(own){
   var by=own ? window.LopdaAI.cleanBase($("set-ai-url").value).near || "" : "", l=curLine();
   $("set-ai-url-hint").textContent=tr(by ? "ai.url."+by : "ai.url.warn");
   if(by && !(l && l.key)) $("set-ai-key").placeholder=tr("ai.key.near");
+  if(own) $("set-ai-model-hint").textContent=tr(by ? "ai.model.near" : "ai.model.own");
 }
 function renderAiLine(){
   var l=curLine(), prov=l ? lineProvider(l) : (AIPROV ? window.LopdaAI.provider(AIPROV) : null);
@@ -581,13 +582,13 @@ function renderAiLine(){
   $("set-ai-url-row").hidden=$("set-ai-url-hint").hidden=!own;
   if(AIUIN!==AILINE){ AIUIN=AILINE; AIU=l && l.url || ""; }
   if(document.activeElement!==$("set-ai-url")) $("set-ai-url").value=own ? AIU : "";
-  paintAiNear(own);
   if(AIKIN!==aiDraftOwner()) AIK=AIKIN=null;
   if(document.activeElement!==$("set-ai-key")) $("set-ai-key").value=AIK ? AIK : (l && l.key) ? KEPT : "";
   if(AIMIN!==AILINE){ AIMIN=AILINE; AIM=l ? l.model : ""; }
   if(document.activeElement!==$("set-ai-model")) $("set-ai-model").value=AIM;
   $("set-ai-model").placeholder=prov ? prov.model : "";
   $("set-ai-model-hint").textContent=!prov ? "" : own ? tr("ai.model.own") : (prov.id==="openrouter" ? tr("ai.model.hint") : tr("ai.model.def",{model:prov.model}));
+  paintAiNear(own);
   /* a line that cannot see has no pictures to read: no field, no list. Every provider with a model list gets a 从列表选
      row under each field; the ones that want a key stay greyed until this line has one saved. */
   /* a custom line has one model for both: address, key and model are all it asks for */

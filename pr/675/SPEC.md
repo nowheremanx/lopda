@@ -929,8 +929,9 @@ PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; it
 - **A harness**: `sdk/lo-agents.js` (`sdk/LO-AGENTS.md`, filled into a `data-lo-agents` block by `tools/bundle-app.mjs`)
   asks one agent one turn, checks its JSON with your rules, sends a wrong answer back once and then plays your own move;
   it also records a game for a free replay.
-- `sdk/dev.html` answers with a fake AI (it echoes the last message, or a small JSON object), so an app can be built
-  without a key. `sdk/examples/ai-echo` is the smallest example, `sdk/examples/ai-duel` a two-fighter game on lo-agents.
+- `sdk/dev.html` answers with a fake AI (it echoes the last message, or fills in the JSON shape the question asks for), so an app
+  can be built without a key; it can also ask a model on the same computer (Ollama, LM Studio). `sdk/template-ai/` is a whole small
+  game to copy (`sdk/AI-GAME.md`). `sdk/examples/ai-echo` is the smallest example, `sdk/examples/ai-duel` a two-fighter game on lo-agents.
 
 ## 7. Size and quality
 

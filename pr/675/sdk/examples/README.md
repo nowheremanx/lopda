@@ -19,7 +19,7 @@ Locally: `python3 -m http.server 8086` from the repository root, then
 
 To start an app of your own from one: `cp -r sdk/examples/save-book registry/apps/my-app`, then change `"id"` in its
 `manifest.json` to `my-app`, and its name and description. For a blank start use `sdk/template/` (or
-`sdk/template-game/`, `sdk/template-vn/`).
+`sdk/template-game/`, `sdk/template-vn/`, `sdk/template-ai/`).
 
 Players who installed one of these from the store before it moved here keep it: it stays on their home screen and
 runs as before, with its saves; it just gets no more updates (docs/decisions.md sections 72 and 75).

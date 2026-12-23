@@ -91,10 +91,10 @@ and no storage of its own, and talks to the handheld through a small `PAD` objec
 | | What an app can use |
 |---|---|
 | Always | The buttons, 1 MB of saved data, named sounds, chip music in MML, custom sound effects, ambience (rain, waves, fire…), the language, `PAD.say` to speak a line, `PAD.dict` (words and meanings from the built-in English dictionary) |
-| With a permission | `files` (export and import one file), `motion` (tilt and shake), `mic` (loudness and pitch, never the recording), `notes` (write into Notes), `camera` (one four-tone photo through the handheld's own viewfinder), `wordbook` (the player's own word book), and the experimental `link` (messages to the same app on another handheld, over sound; Gomoku's match is the example) |
+| With a permission | `files` (export and import one file), `motion` (tilt and shake), `mic` (loudness and pitch, never the recording), `notes` (write into Notes), `camera` (one four-tone photo through the handheld's own viewfinder), `wordbook` (the player's own word book), and the experimental `link` (messages to the same app on another handheld, over sound; Gomoku's match is the example) and `ai` (text to the player's own AI line and back, within the player's budget; the app never sees the key) |
 
 Every permission is asked by the handheld itself, not by the app, and the player can say no; apps must still work
-with the keys. The full rules are in [`SPEC.md`](SPEC.md) (spec `lopda/1`, frozen as 1.0: everything in it except `link` will
+with the keys. The full rules are in [`SPEC.md`](SPEC.md) (spec `lopda/1`, frozen as 1.0: everything in it except `link` and `ai` will
 not change in a way that breaks an app); the screen layout rules are in
 [`sdk/UI.md`](sdk/UI.md).
 
@@ -106,11 +106,14 @@ node tools/check-app.mjs registry/apps/my-app
 node tools/build-index.mjs
 ```
 
+- **An AI mini-game of your own:** [`sdk/AI-GAME.md`](sdk/AI-GAME.md) starts from a small whole game with one AI character
+  ([play it in the harness](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/template-ai&lang=en)). It runs with no key on a fake AI, or on Ollama
+  or LM Studio on your own computer; change the first part of one file and it is your game.
 - Writing with an AI assistant: [`sdk/PROMPT.md`](sdk/PROMPT.md) is a ready-made prompt.
 - Not sure what to make? The [events page](https://nowheremanx.github.io/lopda/events/) has challenge cards, each with a
   one-line idea to try on the phone in ten minutes and a starter prompt for a coding agent.
 - Games: [`sdk/lo-game.js`](sdk/LO-GAME.md) has a pixel font, dialogue boxes, menus and tile maps; start from
-  `sdk/template-game/`, or `sdk/template-vn/` for a visual novel. 3D: [`sdk/lo-3d.js`](sdk/LO-3D.md).
+  `sdk/template-game/`, `sdk/template-vn/` for a visual novel, or `sdk/template-ai/` for a game with an AI character. 3D: [`sdk/lo-3d.js`](sdk/LO-3D.md).
 - Stories for the built-in Theater (剧场): [`sdk/LO-STORY.md`](sdk/LO-STORY.md) is the story pack format, Ink with
   tags for pictures and sound, written for people and for coding agents that convert stories from other engines.
 - The online harness loads any registry app with buttons and a log, nothing to install:
