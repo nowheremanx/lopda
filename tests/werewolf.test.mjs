@@ -1,0 +1,158 @@
+// 狼人杀 / Werewolf step 1: the six-player rules engine and its rule bots (tools/werewolf/, docs/design/werewolf.md).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { loadEngine, playGame, MODES, SENSE, scenario } from "../tools/werewolf-sim.mjs";
+
+const eng = loadEngine();
+/* the engine runs in a vm, so its arrays come from another realm: compare them as JSON */
+const eq = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), m);
+const { WW } = eng;
+const FIXED = ["wolf", "wolf", "seer", "witch", "villager", "villager"];
+const none = () => [null, null, null, null, null, null];
+const votes = (o) => { const v = none(); for (const k in o) v[+k] = o[k]; return { votes: v }; };
+function ok(s, a) { const e = WW.act(s, a); assert.equal(e, null, "act " + JSON.stringify(a) + " -> " + e); }
+function talk(s) { for (let d = WW.next(s); d && (d.kind === "speak" || d.kind === "last"); d = WW.next(s)) ok(s, { text: "" }); }
+
+test("the deal is the board, shuffled by the seed, and only wolves learn their mates", () => {
+  const a = WW.newGame({ seed: 7 }), b = WW.newGame({ seed: 7 }), c = WW.newGame({ seed: 8 });
+  eq([...a.roles].sort(), [...FIXED].sort());
+  eq(a.roles, b.roles);
+  let differs = false;
+  for (let i = 9; i < 40 && !differs; i++) differs = JSON.stringify(WW.newGame({ seed: i }).roles) !== JSON.stringify(c.roles);
+  assert.ok(differs);
+  for (let seat = 0; seat < 6; seat++) {
+    const v = WW.view(a, seat);
+    eq(v.filter((e) => e.k === "role").map((e) => e.s), [seat]);
+    assert.equal(v.some((e) => e.k === "mates"), a.roles[seat] === "wolf");
+  }
+});
+
+test("a seat never sees another's night: knives to wolves, the victim to the witch, checks to the seer", () => {
+  for (const m of MODES) {
+    for (let g = 0; g < 40; g++) {
+      const s = playGame(eng, 100 + g, scenario(m, 0.5).p).state;
+      for (let seat = 0; seat < 6; seat++) {
+        const role = s.roles[seat];
+        for (const e of WW.view(s, seat)) {
+          if (e.k === "end") continue;
+          if (e.k === "role") assert.equal(e.s, seat);
+          if (e.k === "knife" || e.k === "mates") assert.equal(role, "wolf");
+          if (e.k === "victim" || e.k === "witch") assert.equal(role, "witch");
+          if (e.k === "check") assert.equal(role, "seer");
+        }
+      }
+    }
+  }
+});
+
+test("the first night's dead speak last words; the speeches go round from a seat that moves each day", () => {
+  const s = WW.newGame({ roles: FIXED });
+  ok(s, { target: 5 });
+  ok(s, {});
+  ok(s, { target: 0 });
+  eq(s.events.filter((e) => e.k === "dawn")[0].dead, [5]);
+  eq(WW.next(s), { kind: "last", seat: 5, pk: false });
+  ok(s, { text: "bye" });
+  const order = [];
+  for (let d = WW.next(s); d.kind === "speak"; d = WW.next(s)) { order.push(d.seat); ok(s, { text: "" }); }
+  eq(order, [0, 1, 2, 3, 4]);
+  ok(s, votes({ 0: 2, 1: 2, 2: 1, 3: 1, 4: 1 }));
+  eq(WW.next(s), { kind: "last", seat: 1, pk: false });
+  ok(s, { text: "" });
+  ok(s, { target: 3 }); /* night 2: the save is unused, but the victim is the witch herself */
+  const w = WW.next(s);
+  assert.equal(w.victim, 3);
+  assert.equal(w.canSave, false, "she may save herself on the first night only");
+  ok(s, {});
+  ok(s, { target: 4 });
+  eq(s.events.filter((e) => e.k === "dawn")[1].dead, [3]);
+  assert.equal(WW.next(s).kind, "speak", "no last words after the second night");
+  assert.equal(WW.next(s).seat, 2, "day 2 starts at seat 1, out, so the next alive seat");
+});
+
+test("the witch: one potion a night, no victim once the save is gone, the poison kills at dawn", () => {
+  const s = WW.newGame({ roles: FIXED });
+  ok(s, { target: 3 });
+  const before = JSON.stringify(s);
+  assert.equal(WW.act(s, { save: true, poison: 0 }), "both");
+  assert.equal(WW.act(s, { poison: 3 }), "poison", "not herself");
+  assert.equal(JSON.stringify(s), before, "a refused act changes nothing");
+  assert.equal(WW.next(s).canSave, true, "the first night she may save herself");
+  ok(s, { save: true });
+  ok(s, { target: 4 });
+  eq(s.events.filter((e) => e.k === "dawn")[0].dead, []);
+  talk(s);
+  ok(s, votes({ 0: 5, 1: 5, 2: 0, 3: 0, 4: 0, 5: 0 }));
+  talk(s);
+  ok(s, { target: 4 });
+  const w = WW.next(s);
+  assert.equal(w.victim, null);
+  assert.equal(w.canSave, false);
+  assert.equal(WW.act(s, { save: true }), "save");
+  ok(s, { poison: 1 });
+  assert.equal(WW.view(s, 3).filter((e) => e.k === "victim").length, 1, "told the victim only on the night she held the save");
+  ok(s, { target: 1 });
+  eq(s.events.filter((e) => e.k === "dawn")[1].dead, [1, 4]);
+  assert.equal(s.winner, "good", "the last wolf and the second villager die together: the good side wins");
+});
+
+test("losing both gods loses at once, with no last words", () => {
+  const s = WW.newGame({ roles: FIXED });
+  ok(s, { target: 2 });
+  ok(s, {});
+  ok(s, { target: 0 });
+  talk(s);
+  ok(s, votes({ 0: 3, 1: 3, 3: 0, 4: 3, 5: 3 }));
+  assert.equal(s.winner, "wolf");
+  assert.equal(WW.next(s), null);
+  assert.equal(WW.act(s, {}), "over");
+  eq(s.events.at(-1).roles, FIXED);
+});
+
+test("a tie: the tied speak again, the others vote between them, a second tie sends nobody out", () => {
+  const s = WW.newGame({ roles: FIXED });
+  ok(s, { target: 4 });
+  ok(s, { save: true });
+  ok(s, { target: 0 });
+  talk(s);
+  assert.equal(WW.act(s, votes({ 0: 0 })), "vote", "nobody votes for themselves");
+  ok(s, votes({ 0: 4, 1: 4, 2: 0, 3: 0 }));
+  eq(s.tied, [0, 4]);
+  const pk = [];
+  for (let d = WW.next(s); d.kind === "speak"; d = WW.next(s)) { assert.equal(d.pk, true); pk.push(d.seat); ok(s, { text: "" }); }
+  eq(pk, [0, 4]);
+  const v = WW.next(s);
+  eq(v.seats, [1, 2, 3, 5]);
+  eq(v.options, [0, 4]);
+  assert.equal(WW.act(s, votes({ 1: 2 })), "vote", "only the tied can be voted for");
+  ok(s, votes({ 1: 4, 2: 0 }));
+  assert.ok(s.events.some((e) => e.k === "nobody"));
+  assert.equal(s.day, 2);
+  assert.equal(WW.next(s).kind, "wolf");
+});
+
+test("every mode and reading skill plays thousands of legal games to the end, the same way from a saved state", () => {
+  for (const m of MODES) {
+    for (const x of SENSE) {
+      const p = scenario(m, x).p;
+      for (let g = 0; g < 60; g++) {
+        const o = playGame(eng, 1000 + g, p);
+        assert.ok(o.winner === "wolf" || o.winner === "good", o.winner);
+        assert.ok(o.days <= 6, "days " + o.days);
+      }
+    }
+  }
+  const s = WW.newGame({ seed: 5 });
+  const copy = JSON.parse(JSON.stringify(s));
+  ok(s, { target: WW.next(s).options[0] });
+  ok(copy, { target: WW.next(copy).options[0] });
+  eq(copy, s);
+});
+
+test("the rule bots only read their own view, apart from the two marked knobs", async () => {
+  const fs = await import("node:fs");
+  const src = fs.readFileSync("tools/werewolf/bots.js", "utf8");
+  const peeks = src.split("\n").filter((l) => /s\.roles\[/.test(l));
+  assert.ok(peeks.length <= 5, peeks.join("\n"));
+  for (const l of peeks) assert.ok(/real|wolf"|r === "wolf"|w = d\.options|g = d\.options/.test(l), l);
+});
