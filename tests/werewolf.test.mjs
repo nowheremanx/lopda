@@ -156,3 +156,70 @@ test("the rule bots only read their own view, apart from the two marked knobs", 
   assert.ok(peeks.length <= 5, peeks.join("\n"));
   for (const l of peeks) assert.ok(/real|wolf"|r === "wolf"|w = d\.options|g = d\.options/.test(l), l);
 });
+
+/* ---------- nine seats: 3 wolves, seer, witch, hunter, 3 villagers (docs/design/werewolf.md) ---------- */
+const NINE = ["wolf", "wolf", "wolf", "seer", "witch", "hunter", "villager", "villager", "villager"];
+const none9 = () => Array(9).fill(null);
+const votes9 = (o) => { const v = none9(); for (const k in o) v[+k] = o[k]; return { votes: v }; };
+const fixed9 = (roles = NINE) => WW.newGame({ seed: 1, roles });
+/* to the first decision of the given kind, the rest passed with nothing done */
+function nightOf(s, wolfTarget, witch = {}, check = 8) {
+  ok(s, { target: wolfTarget }); ok(s, witch); if (WW.next(s) && WW.next(s).kind === "seer") ok(s, { target: check });
+}
+test("nine seats: the board is dealt by the seed, the hunter is a god, a six-seat game is untouched", () => {
+  const a = WW.newGame({ seed: 3, seats: 9 });
+  eq([...a.roles].sort(), [...NINE].sort());
+  assert.equal(a.n, 9);
+  assert.equal(WW.newGame({ seed: 3 }).n, 6, "six seats by default");
+  eq(WW.newGame({ seed: 3 }).roles, WW.newGame({ seed: 3, seats: 6 }).roles);
+  /* a game saved before the boards (n: 6, no board) plays on */
+  const old = WW.newGame({ seed: 4 }); delete old.board;
+  assert.ok(WW.next(old));
+});
+test("nine seats: the hunter killed in the night shoots at dawn before last words, and on night 1 the shot gets last words too", () => {
+  const s = fixed9();
+  nightOf(s, 5); /* wolves kill the hunter, seat 6; the witch does nothing */
+  let d = WW.next(s);
+  assert.equal(d.kind, "shot"); assert.equal(d.seat, 5);
+  assert.ok(!d.options.includes(5));
+  ok(s, { target: 0 }); /* takes seat 1, a wolf */
+  const shotE = s.events.filter((e) => e.k === "shot")[0];
+  eq({ s: shotE.s, t: shotE.t }, { s: 5, t: 0 });
+  assert.equal(s.alive[0], false);
+  d = WW.next(s); assert.equal(d.kind, "last"); assert.equal(d.seat, 5);
+  ok(s, { text: "" });
+  d = WW.next(s); assert.equal(d.kind, "last"); assert.equal(d.seat, 0, "the shot player died on night 1: last words");
+});
+test("nine seats: a poisoned hunter has no shot; a voted-out hunter shoots, then both say last words", () => {
+  const s = fixed9();
+  nightOf(s, 6, { poison: 5 }); /* wolves kill seat 7, the witch poisons the hunter */
+  assert.notEqual(WW.next(s).kind, "shot");
+  assert.ok(!s.events.some((e) => e.k === "shot"));
+  const t = fixed9();
+  nightOf(t, 6, { save: true }); talk(t);
+  ok(t, votes9({ 0: 5, 1: 5, 2: 5, 3: 5, 4: 5, 6: 5, 7: 5, 8: 5 }));
+  assert.equal(WW.next(t).kind, "shot");
+  ok(t, { target: 1 });
+  assert.equal(WW.next(t).seat, 5); ok(t, { text: "" });
+  assert.equal(WW.next(t).seat, 1); ok(t, { text: "" });
+  assert.equal(t.phase, "night");
+  /* he may also keep his shot */
+  const u = fixed9();
+  nightOf(u, 5); ok(u, { target: null });
+  assert.equal(u.events.filter((e) => e.k === "shot")[0].t, null);
+  assert.equal(u.alive.filter((x) => !x).length, 1);
+});
+test("nine seats: a shot that takes the last wolf ends the game for the good side; the bots play whole games legally", () => {
+  const s = fixed9(["wolf", "seer", "witch", "hunter", "villager", "villager", "villager", "villager", "villager"]);
+  nightOf(s, 3, {}, 0); /* one wolf only here: the hunter shoots it */
+  ok(s, { target: 0 });
+  assert.equal(s.winner, "good");
+  for (const m of MODES) for (let g = 0; g < 60; g++) {
+    const r = playGame(eng, 500 + g, scenario(m, 0.5).p, 9);
+    assert.ok(r.winner === "wolf" || r.winner === "good" || r.winner === "draw");
+    for (let seat = 0; seat < 9; seat++) for (const e of WW.view(r.state, seat)) {
+      if (e.k === "knife" || e.k === "mates") assert.equal(r.state.roles[seat], "wolf");
+      if (e.k === "victim" || e.k === "witch") assert.equal(r.state.roles[seat], "witch");
+    }
+  }
+});

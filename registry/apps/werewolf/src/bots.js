@@ -149,9 +149,18 @@
       mem.dying = false;
       return c ? { text: "", claim: c } : { text: "" };
     }
+    if (d.kind === "shot") {
+      /* the hunter takes the player he most wants out; with nobody to go by, the day's talk (p.sense) or nobody */
+      k = know(s, d.seat);
+      var su = suspects(s, k, p, rng, mem), f = su.first.filter(function (x) { return d.options.indexOf(x) >= 0; });
+      if (f.length) return { target: f[0] };
+      var cs = consensus(s, { pk: false, options: d.options }, rng, p, mem);
+      if (cs != null && d.options.indexOf(cs) >= 0 && rng() < p.follow) return { target: cs };
+      return { target: rng() < 0.5 ? pick(rng, su.rest.filter(function (x) { return d.options.indexOf(x) >= 0; })) : null };
+    }
     if (d.kind === "vote") {
       var votes = [];
-      for (var i = 0; i < WW.N; i++) votes.push(null);
+      for (var i = 0; i < WW.count(s); i++) votes.push(null);
       d.seats.forEach(function (x) {
         var kk = know(s, x), opts = d.options.filter(function (o) { return o !== x; });
         if (!opts.length) return;
