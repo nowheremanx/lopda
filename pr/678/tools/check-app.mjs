@@ -147,7 +147,7 @@ export function checkApp(dir) {
       for (const f of ["name", "description"]) if (EMOJI.test(String(v[f] || ""))) errors.push(`i18n.${lang}.${f} contains emoji`);
     }
   } else info.push("no i18n in the manifest: zh + en names are recommended (SPEC.md)");
-  if (typeof m.version !== "string" || !/^\d+\.\d+\.\d+$/.test(m.version)) errors.push("version must be MAJOR.MINOR.PATCH");
+  if (typeof m.version !== "string" || !/^\d+\.\d+\.\d+(-beta(\.\d+)?)?$/.test(m.version)) errors.push("version must be MAJOR.MINOR.PATCH, with -beta or -beta.N after it for a trial");
   if (!m.description || chars(m.description).length > 80) errors.push("description must be 1-80 characters");
   if (!m.author) errors.push("author is required");
   if (!LICENSES.includes(m.license)) errors.push(`license must be one of ${LICENSES.join(", ")}`);
