@@ -37,7 +37,7 @@ function fakeElement(id) {
     querySelector: () => fakeElement(), querySelectorAll: () => [], focus() {}, blur() {}, scrollIntoView() {},
     setPointerCapture() {}, releasePointerCapture() {},
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 300, height: 300, right: 300, bottom: 300 }),
-    getContext: () => fakeCtx()
+    toDataURL: () => "data:image/png;base64,iVBORw0KGgo=", getContext: () => fakeCtx()
   };
   return el;
 }

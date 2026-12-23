@@ -3,7 +3,7 @@
 // side reads the table (docs/design/werewolf.md, step 2). Usage:
 //   WW_KEY=sk-... node tools/werewolf-ai.mjs --base https://api.deepseek.com --model deepseek-flash [--games 5]
 //       [--lang zh] [--out runs/] [--price-in 2 --price-out 8]   (yuan per million tokens, to print a cost)
-//   node tools/werewolf-ai.mjs --fake [--games 3]                 (no key: a stand-in model, to try the script)
+//   node tools/werewolf-ai.mjs --fake [--games 3] [--seats 9]     (no key: a stand-in model, to try the script; --seats 9 for nine)
 //   node tools/werewolf-ai.mjs --compare f28b6ebd --base https://api.deepseek.com --model deepseek-flash [--games 4] [--yes]
 //       old prompts (src/agents.js and friends at a git ref) against the working tree, on the same seeds; prints a rough
 //       token estimate first and asks before spending anything.
@@ -18,7 +18,7 @@ import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 
 const ROOT = join(import.meta.dirname, "..");
-const NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头"], en: ["Ash", "Bo", "Cleo", "Dov", "Eli", "Fen"] };
+const NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头", "七七", "春生", "木兰"], en: ["Ash", "Bo", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ivo"] };
 
 /* ref: a git ref (a branch, a tag, a commit) to load the files as they were there, for --compare */
 export function loadAI(root = ROOT, ref = null) {
@@ -92,7 +92,7 @@ export function fakeChat() {
     const q = req.messages[req.messages.length - 1].content;
     const now = q.slice(q.lastIndexOf("NOW:"));
     const m = /seats? ([\d, ]+)/.exec(now), seat = m ? parseInt(m[1], 10) : 1;
-    const j = { think: "stand-in", kill: seat, check: seat, vote: seat, save: /You may save them/.test(now), poison: "none",
+    const j = { think: "stand-in", kill: seat, check: seat, vote: seat, shoot: seat, save: /You may save them/.test(now), poison: "none",
       say: /last words/.test(now) ? "再见。" : "我先听听大家的。", claim: null };
     /* a rough count, about what a tokenizer makes of this mix of English and Chinese */
     const text = JSON.stringify(j), usage = { in: Math.round(req.messages.reduce((n, x) => n + x.content.length, 0) / 3), out: 60 };
@@ -103,9 +103,11 @@ export function fakeChat() {
 }
 
 /* one whole game; resolves to the game and its numbers */
-export async function playAI(ctx, { seed, lang = "zh", chat, log = () => {} }) {
+export async function playAI(ctx, { seed, lang = "zh", chat, log = () => {}, seats = 6 }) {
   const { WW, WWAI } = ctx;
-  const G = { w: WW.newGame({ seed }), names: NAMES[lang === "en" ? "en" : "zh"].slice(), mem: {}, minds: [], v: 1 };
+  /* an older ref's engine has six seats only; it ignores seats */
+  const w = WW.newGame({ seed, seats }), n = w.roles.length;
+  const G = { w, names: NAMES[lang === "en" ? "en" : "zh"].slice(0, n), mem: {}, minds: [], v: 1 };
   const tok = { in: 0, out: 0, cached: 0, calls: 0 };
   const env = { lang, chat, game: "ww" + seed, spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls++; } };
   for (let d = WW.next(G.w), n = 0; d; d = WW.next(G.w)) {
@@ -118,7 +120,7 @@ export async function playAI(ctx, { seed, lang = "zh", chat, log = () => {} }) {
     const line = WWAI.eventLine(G, e, -1, true);
     if (line) log(line);
   }
-  const w = G.w, read = WWAI.readRate(w);
+  const read = WWAI.readRate(w);
   const claims = w.events.filter((e) => e.claim).map((e) => ({ d: e.d, s: e.s, role: w.roles[e.s] }));
   const firstSeerClaim = claims.find((c) => c.role === "seer");
   const fallbacks = G.minds.filter((m) => m.via !== "ai").length;
@@ -171,11 +173,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
   const fake = process.argv.includes("--fake"), compare = arg("--compare", null);
   const games = +arg("--games", fake ? 3 : compare ? 4 : 5), lang = arg("--lang", "zh"), out = arg("--out", "werewolf-runs");
+  const seats = +arg("--seats", 6) === 9 ? 9 : 6;
   const pin = +arg("--price-in", 0), pout = +arg("--price-out", 0), seed0 = +arg("--seed", Date.now() % 100000);
   const sets = compare ? [["old " + compare, loadAI(ROOT, compare)], ["new", loadAI()]] : [["games", loadAI()]];
   /* a rough estimate from a stand-in game, before anything is spent */
   const est = [];
-  for (const [name, ctx] of sets) { const r = await playAI(ctx, { seed: seed0, lang, chat: fakeChat() }); est.push([name, r.tok.in + r.tok.out, r.tok.calls]); }
+  for (const [name, ctx] of sets) { const r = await playAI(ctx, { seed: seed0, lang, chat: fakeChat(), seats }); est.push([name, r.tok.in + r.tok.out, r.tok.calls]); }
   const total = est.reduce((t, e) => t + e[1] * games, 0);
   for (const [name, tok, calls] of est) console.log(`${name}: about ${calls} calls and ${tok} tokens a game (a rough count from a stand-in game)`);
   console.log(`${sets.length * games} games: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
@@ -196,7 +199,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const seed = seed0 + g;
     for (let k = 0; k < sets.length; k++) {
       const [name, ctx] = sets[k];
-      const r = await playAI(ctx, { seed, lang, chat, log: process.argv.includes("--verbose") ? (l) => console.log("  " + l) : () => {} });
+      const r = await playAI(ctx, { seed, lang, chat, seats, log: process.argv.includes("--verbose") ? (l) => console.log("  " + l) : () => {} });
       results[k].push(r);
       writeFileSync(join(out, `game-${seed}${compare ? "-" + (k ? "new" : "old") : ""}.json`), JSON.stringify({ seed, lang, prompts: name, roles: r.G.w.roles, names: r.G.names, events: r.G.w.events, minds: r.G.minds, tok: r.tok }, null, 1));
       const cost = pin || pout ? `  ¥${((r.tok.in * pin + r.tok.out * pout) / 1e6).toFixed(2)}` : "";

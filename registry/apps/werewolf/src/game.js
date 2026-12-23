@@ -13,7 +13,7 @@
   var TONES = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
   var NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头", "阿树", "小雪", "老马", "七七", "大鹏", "豆豆", "春生", "木兰", "铁柱", "冬瓜"],
     en: ["Ash", "Bo", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ivo", "Jun", "Kit", "Lux"] };
-  var G = null, saved = null, running = false, live = null, lines = [], pick = "", showThink = true, thinking = {}, aiState = "none";
+  var SEATS = 6, G = null, saved = null, running = false, live = null, lines = [], pick = "", showThink = true, thinking = {}, aiState = "none";
   var asking = null, lastKind = "", posting = null; /* the player's open question: {i, kind, ctx, resolve, reject} */
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (s, v) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return v[k] != null ? v[k] : ""; }); };
@@ -27,16 +27,16 @@
   function store() { if (G && G.mode !== "replay") { try { PAD.save("game", G); } catch (e) {} } }
 
   function newGame(mode) {
-    var seed = (Math.random() * 2147483647) | 0, pool = NAMES[LANG].slice(), names = [];
+    var N = SEATS === 9 ? 9 : 6, seed = (Math.random() * 2147483647) | 0, pool = NAMES[LANG].slice(), names = [];
     /* no two names at a table share a letter: 大鹏 and 大川 side by side are easy to mix up, for a model as for a person */
-    while (names.length < 6 && pool.length) {
+    while (names.length < N && pool.length) {
       var n = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
       if (LANG === "en" || !names.some(function (m) { return m.split("").some(function (c) { return n.indexOf(c) >= 0; }); })) names.push(n);
     }
     var ids = lines.map(function (l) { return l.id; });
-    return { v: 1, lang: LANG, mode: mode, me: mode === "play" ? Math.floor(Math.random() * 6) : -1,
-      game: "ww" + Date.now().toString(36), w: WW.newGame({ seed: seed }), names: names,
-      faces: names.map(function () { return (Math.random() * 1e9) | 0; }), mem: {}, minds: [], pend: {}, tok: [0, 0, 0, 0, 0, 0],
+    return { v: 1, lang: LANG, mode: mode, me: mode === "play" ? Math.floor(Math.random() * N) : -1,
+      game: "ww" + Date.now().toString(36), w: WW.newGame({ seed: seed, seats: N }), names: names,
+      faces: names.map(function () { return (Math.random() * 1e9) | 0; }), mem: {}, minds: [], pend: {}, tok: names.map(function () { return 0; }),
       line: pick === "mix" ? names.map(function (n, k) { return ids.length ? ids[k % ids.length] : ""; }) : names.map(function () { return pick; }) };
   }
   function playing() { return G && G.mode === "play"; }
@@ -45,7 +45,9 @@
   function reveal() { return !playing() || !!G.w.winner || (!G.w.alive[G.me] && !lastWordsDue()); }
   /* out, with last words still to say (the first night's dead and the voted out have them; a later night's dead do not):
      nothing is shown until they are said, so your last words come from what you knew alive (the owner, 2026-12-23) */
-  function lastWordsDue() { return G.w.step === "last" && G.w.queue.indexOf(G.me) >= 0; }
+  function lastWordsDue() {
+    return (G.w.step === "last" && G.w.queue.indexOf(G.me) >= 0) || (G.w.step === "shot" && !!G.w.shot && G.w.shot.by === G.me);
+  }
   function seen(i) { /* may you see seat i's role */
     if (reveal() || i === G.me) return true;
     return G.w.roles[G.me] === "wolf" && G.w.roles[i] === "wolf";
@@ -75,7 +77,7 @@
       e = evs[i];
       if (e.to) continue;
       if (e.k === "dawn") { WWS.play("dawn"); if (e.dead.length) WWS.play("death", 1.0); }
-      else if (e.k === "out") WWS.play("death");
+      else if (e.k === "out" || (e.k === "shot" && e.t !== null)) WWS.play("death");
       else if (e.k === "end") WWS.play("reveal", 0.6);
     }
   }
@@ -217,6 +219,9 @@
       line.appendChild(btn(T.sayBtn, "say", "primary", send));
       box.appendChild(line);
       box.appendChild(btn(T.passBtn, "pass", "", function () { a.resolve({ text: T.pass, claim: null }); }));
+    } else if (k === "shot") {
+      box.appendChild(el("p", "q", T.askShot));
+      box.appendChild(seatRow(c.options, function (x) { a.resolve({ t: x }); }, btn(T.keepShot, "none", "", function () { a.resolve({ t: null }); })));
     } else if (k === "vote" || k === "runoff vote") {
       box.appendChild(el("p", "q", k === "runoff vote" ? T.askRunoff : T.askVote));
       box.appendChild(seatRow(c.options, function (x) { a.resolve({ t: x }); }, btn(T.abstainBtn, "abstain", "", function () { a.resolve({ t: null }); })));
@@ -242,6 +247,8 @@
   function drawSeats() {
     var box = $("seats"); box.textContent = "";
     if (!G) return;
+    box.className = G.names.length > 6 ? "nine" : "";
+    $("table").className = G.names.length > 6 ? "nine" : "";
     var hide = nightHidden();
     G.names.forEach(function (n, i) {
       var dead = !G.w.alive[i], talk = thinking[i] && !hide;
@@ -260,6 +267,7 @@
     $("run").textContent = w.winner ? T.newGame : running ? T.pause : T.go;
     $("run").hidden = replaying();
     $("exportBtn").hidden = !canExport();
+    $("shareBtn").hidden = !canShare();
     $("thinkBtn").textContent = T.think + " " + (showThink ? T.on : T.off);
     $("thinkBtn").hidden = !reveal();
     $("soundBtn").textContent = T.sound + " " + (WWS.on() ? T.on : T.off);
@@ -339,6 +347,7 @@
       } else if (e.k === "tie") node = sysLine(fmt(T.tie, { who: e.seats.map(seatName).join("、") }));
       else if (e.k === "out") node = sysLine(fmt(T.out, { who: who(e.s) }));
       else if (e.k === "nobody") node = sysLine(T.nobody);
+      else if (e.k === "shot") node = sysLine(e.t === null ? fmt(T.shotKeep, { who: who(e.s) }) : fmt(T.shotHit, { who: who(e.s), t: who(e.t) }));
       else if (e.k === "end") node = sysLine(T.win[e.winner], "end");
       if (!node) { carry = ms; return; }
       if (ms.length) {
@@ -369,14 +378,17 @@
        section 123); the line under the menu says what each one does */
     if (saved) add(T.mResume, "resume", { status: fmt(T.resumeNote, { at: fmt(saved.w.phase === "night" ? T.night : T.day, { d: saved.w.day }) }) });
     if (!ready && PAD.ai && typeof PAD.ai.openSettings === "function" && aiState !== "none") add(T.mSetup, "setup", { status: T.setupNote });
-    add(T.mPlay, "play", { status: T.playNote });
-    add(T.mWatch, "watch", { status: T.watchNote });
+    /* six or nine seats: one place in the menu that says the board and turns it to the other (the owner, 2026-12-23:
+       six stays as the quick game) */
+    add(SEATS === 9 ? T.mNine : T.mSix, "seats", { status: SEATS === 9 ? T.nineNote : T.sixNote });
+    add(T.mPlay, "play", { status: fmt(T.playNote, { n: SEATS - 1 }) });
+    add(T.mWatch, "watch", { status: fmt(T.watchNote, { n: SEATS }) });
     if (typeof PAD.importFile === "function") add(T.mLoad, "load", { status: T.loadNote });
     add(T.mLines, "lines", { status: T.linesNote });
     add(T.rules, "rules");
     coverActs = acts;
     $("cover").setAttribute("data-acts", acts.join(" ")); /* what each place in the menu does, for tests and a reader */
-    var note = coverMsg || (ready || aiState === "none" ? T.coverNote : T.setupNote);
+    var note = coverMsg || (ready || aiState === "none" ? (SEATS === 9 ? T.coverNote9 : T.coverNote) : T.setupNote);
     $("cover").setAttribute("data-note", note);
     if (cover) { cover.set({ items: items, index: Math.min(cover.index(), items.length - 1), note: note }); return; }
     cover = LoTitle.mount($("cover"), {
@@ -395,7 +407,8 @@
     else if (act === "watch") start(newGame("watch"));
     else if (act === "setup") { if (PAD.ai && PAD.ai.openSettings) PAD.ai.openSettings(); }
     else if (act === "lines") screen("linesPage");
-    else if (act === "rules") screen("rulesPage");
+    else if (act === "rules") { rulesText(); screen("rulesPage"); }
+    else if (act === "seats") { SEATS = SEATS === 9 ? 6 : 9; try { PAD.save("seats", { n: SEATS }); } catch (e) {} drawCover(); }
     else if (act === "load") loadGame();
   }
   function refresh() {
@@ -438,8 +451,28 @@
   function canExport() { return typeof PAD.exportFile === "function" && !!G && !replaying() && reveal() && G.w.events.length > 2; }
   function exportGame() {
     if (!canExport()) return;
-    PAD.exportFile({ name: "werewolf-" + G.game + ".json", type: "application/json", data: JSON.stringify(WWR.pack(G), null, 1) })
+    PAD.exportFile({ name: "werewolf-" + G.game + ".json", type: "application/json", data: JSON.stringify(WWR.pack(G, G.names.map(function (n, i) { return modelOf(i); })), null, 1) })
       .then(function (r) { if (r === "saved") $("hint").textContent = T.exported; }, function () { $("hint").textContent = T.exportFail; });
+  }
+  /* the share picture (src/share.js): once the game is over and every card is shown, also at the end of a replay; one
+     line a werewolf said and what it thought, picked by rules, no AI call; saved through the runtime's own dialog */
+  function canShare() {
+    return typeof PAD.exportFile === "function" && !!G && !!G.w.winner && !!WWP.choose(G);
+  }
+  /* the model a seat played with: the player's line for it (the default line where none was picked), its model name only */
+  function modelOf(i) {
+    if (replaying()) return (G.models || [])[i] || "";
+    var id = G.line && G.line[i], l = lines.filter(function (x) { return id ? x.id === id : x.def; })[0];
+    return (l && l.model) || "";
+  }
+  function sharePicture() {
+    if (!canShare()) return;
+    var pick = WWP.choose(G);
+    pick.model = modelOf(pick.s);
+    var c = WWP.draw(G, pick, T), data = c && c.toDataURL ? c.toDataURL("image/png") : "";
+    if (!data) { $("hint").textContent = T.exportFail; return; }
+    PAD.exportFile({ name: "werewolf-" + G.game + ".png", type: "image/png", data: data })
+      .then(function (r) { if (r === "saved") $("hint").textContent = T.shared; }, function () { $("hint").textContent = T.exportFail; });
   }
   var RP = null, coverMsg = "";
   function loadGame() {
@@ -454,8 +487,8 @@
   function replay(r) {
     stopReplay(); stopPosting(); pause();
     RP = { r: r, at: 0, paused: false, timer: null, lines: 0, total: r.events.filter(WWR.shown).length };
-    G = { v: 1, lang: r.lang, mode: "replay", me: -1, game: "replay", names: r.names, faces: r.faces, minds: r.minds,
-      post: null, w: WWR.at(r, 0), mem: {}, pend: {}, tok: [0, 0, 0, 0, 0, 0], line: [] };
+    G = { v: 1, lang: r.lang, mode: "replay", me: -1, game: "replay", names: r.names, faces: r.faces, minds: r.minds, models: r.models || [],
+      post: null, w: WWR.at(r, 0), mem: {}, pend: {}, tok: r.names.map(function () { return 0; }), line: [] };
     thinking = {}; coverMsg = "";
     $("used").textContent = ""; $("result").textContent = "";
     openTable(); PAD.sfx("ok");
@@ -472,7 +505,7 @@
     if (e.ph === "night" && was !== "night" && e.k !== "role" && e.k !== "mates") WWS.play("night");
     if (e.k === "dawn") { WWS.play("dawn"); if (e.dead.length) WWS.play("death", 1.0); }
     else if (e.k === "votes" && RP.r.events[RP.at - 2] && RP.r.events[RP.at - 2].k !== "votes") WWS.play("vote");
-    else if (e.k === "out") WWS.play("death");
+    else if (e.k === "out" || (e.k === "shot" && e.t !== null)) WWS.play("death");
     else if (e.k === "end") { WWS.play("reveal", 0.6); G.post = RP.r.post; }
     return e;
   }
@@ -514,7 +547,8 @@
   }
 
   /* ---------- wiring ---------- */
-  $("rulesH").textContent = T.rules; $("rulesP").textContent = T.sub + " " + T.rulesText; $("rulesBack").textContent = T.back;
+  function rulesText() { $("rulesP").textContent = SEATS === 9 ? T.rulesText9 : T.sub + " " + T.rulesText; }
+  $("rulesH").textContent = T.rules; rulesText(); $("rulesBack").textContent = T.back;
   $("linesH").textContent = T.linesBtn; $("linesBack").textContent = T.back;
   $("lineLabel").textContent = T.line; $("toSettings").textContent = T.toSettings; $("menuBtn").textContent = T.menu;
   $("rulesBack").addEventListener("click", function () { screen("menu"); });
@@ -528,9 +562,12 @@
   });
   $("thinkBtn").addEventListener("click", function () { showThink = !showThink; drawBar(); drawLog(); });
   $("soundBtn").addEventListener("click", function () { WWS.set(!WWS.on()); try { PAD.save("sound", { on: WWS.on() }); } catch (e) {} drawBar(); });
+  PAD.load("seats").then(function (v) { if (v && v.n === 9) { SEATS = 9; drawCover(); } }, function () {});
   PAD.load("sound").then(function (v) { if (v && v.on === false) { WWS.set(false); drawBar(); } }, function () {});
   $("menuBtn").addEventListener("click", toMenu);
   $("exportBtn").textContent = T.exportBtn;
+  $("shareBtn").textContent = T.shareBtn;
+  $("shareBtn").addEventListener("click", function () { PAD.sfx("tap"); sharePicture(); });
   $("exportBtn").addEventListener("click", function () { PAD.sfx("tap"); exportGame(); });
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) return;
