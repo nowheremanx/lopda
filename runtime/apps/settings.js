@@ -150,6 +150,8 @@ var AIM="", AIMIN=null, AIVM="", AIVMIN=null;
 /* the key field as typed before 保存, for the same line (or new line) only: picking a model from the list redraws the
    line page, and a pasted key must survive that (issue #415). It lives in memory only, like the field itself. */
 var AIK=null, AIKIN=null;
+/* a custom line's address field, the same kind of draft */
+var AIU="", AIUIN=null;
 /* the model list page, which serves both fields: the provider's models, the search and the ring. OpenRouter's list is
    cached in a document of its own; the other providers' lists hold no prices and stay in memory for this session. */
 var SCORE_MODELS_CACHE=null, MODEL_MAX_ROWS=200;
@@ -162,10 +164,18 @@ var AIH=window.LopdaAI.host({fetch:function(u,o){ return fetch(u,o); }});
 function aiChanged(){ renderAi(); AI.seen.forEach(function(f){ try{ f(); }catch(e){} }); }
 function aiLang(){ return I18N.lang==="en" ? "en" : "zh"; }
 function lineName(l){ return AL.name(l,PROV,aiLang()); }
+/* the site a line's requests go to: the provider's own, or a custom line's host */
+function lineSite(l){
+  var p=l && window.LopdaAI.provider(l.provider);
+  return !p ? "" : p.custom ? window.LopdaAI.cleanBase(l.url).host || "" : p.site;
+}
 /* a failure's words for one line: the name of the line that failed leads, the site is its own, never a whole key */
 function aiErrLine(e,l){
   var p=l && window.LopdaAI.provider(l.provider);
-  return tr("ai.err."+(e && e.code || "http"),{line:l ? lineName(l) : "AI", site:p ? p.site : ""});
+  var code=e && e.code || "http", own=!!(p && p.custom);
+  /* a custom line has no site to top up at and an address that may be wrong: a few of its reasons have words of their own */
+  if(own && (code==="http" || code==="offline" || code==="credit" || code==="hidden")) code+=".own";
+  return tr("ai.err."+code,{line:l ? lineName(l) : "AI", site:lineSite(l), min:Math.round((p && p.idle || window.LopdaAI.IDLE)/60000)});
 }
 function aiErr(e,use){ return aiErrLine(e,AL.pick(AI.st,use||"",PROV)); }
 /* may the document be written now? Only after a good read of a document this runtime understands. */
@@ -208,6 +218,7 @@ function modelDefaultLabel(field,prov){
 function modelPickLabel(field,prov){
   var v=modelFieldValue(field);
   if(v) return v+" ›";
+  if(prov && prov.custom) return "›";
   return (field==="vmodel" && prov && prov.id==="openrouter" ? tr("ai.score.default") : tr("ai.model.default"))+" ›";
 }
 function cleanScoreModels(list){ return SCORE_PAGES.cleanModels(list); }
@@ -247,8 +258,8 @@ function loadLineModels(prov,l){
   if(prov.id==="openrouter") return loadScoreModels();
   if(!l || !l.key) return Promise.resolve({list:[], failed:true, error:{code:"nokey"}});
   if(OTHER_MODELS[l.id]) return Promise.resolve({list:OTHER_MODELS[l.id], failed:false});
-  return AIH.models({provider:prov.id, key:l.key}).then(function(payload){
-    var list=SCORE_PAGES.cleanModels(SCORE_PAGES.idModels(payload));
+  return AIH.models({provider:prov.id, base:l.url, key:l.key}).then(function(payload){
+    var list=SCORE_PAGES.cleanModels(SCORE_PAGES.idModels(payload)).filter(function(m){ return window.LopdaAI.listed(prov,m.id); });
     OTHER_MODELS[l.id]=list;
     return {list:list, failed:false};
   },function(e){ return {list:[], failed:true, error:e}; });
@@ -270,7 +281,8 @@ function modelRows(){
   var defId=modelDefaultId(field,prov), current=modelFieldValue(field), defModel=null, found=false, shown=0, kept=0, rows=[];
   if(field==="vmodel" && prov && prov.id==="openrouter") all=SCORE_PAGES.visionOnly(all);
   all.forEach(function(m){ if(m.id===defId) defModel=m; });
-  rows.push({id:defId, name:modelDefaultLabel(field,prov), in:defModel?defModel.in:null, out:defModel?defModel.out:null,
+  /* a custom line has no default model, so no default row */
+  if(!(prov && prov.custom)) rows.push({id:defId, name:modelDefaultLabel(field,prov), in:defModel?defModel.in:null, out:defModel?defModel.out:null,
     vision:defModel?!!defModel.vision:false, def:true});
   all.forEach(function(m){
     if(m.id===defId) return;
@@ -317,10 +329,11 @@ function renderModelList(){
   if(search) search.setAttribute("aria-label",tr("ai.list.search"));
 }
 /* a provider other than OpenRouter wants the line's key before it answers */
-function modelListReady(prov,l){ return !!(prov && prov.models && (prov.id==="openrouter" || (l && l.key))); }
+function canListModels(prov){ return !!(prov && (prov.models || prov.custom)); }
+function modelListReady(prov,l){ return !!(canListModels(prov) && (prov.id==="openrouter" || (l && l.key))); }
 function openModelList(field){
   var l=curLine(), prov=l ? lineProvider(l) : (AIPROV ? window.LopdaAI.provider(AIPROV) : null);
-  if(!prov || !prov.models) return;
+  if(!canListModels(prov)) return;
   if(!modelListReady(prov,l)){ sfx("err"); return; }
   field=field==="model" ? "model" : "vmodel";
   AISCOREFROM=AIPAGE==="model" ? AISCOREFROM : AIPAGE;
@@ -440,10 +453,11 @@ function aiBack(){
 function aiLineStatus(l){
   if(!lineProvider(l)) return tr("ai.st.unknown");
   if(!l.on) return tr("ai.st.off");
+  if(lineProvider(l).custom && !l.model) return tr("ai.st.nomodel");
   var last=l.last;
   if(last && last.ok) return tr("ai.st.ok",{at:LP.fmt(last.at)});
   if(last && last.code){
-    var known={key:1,credit:1,busy:1,server:1,http:1,offline:1,timeout:1,empty:1};
+    var known={key:1,credit:1,busy:1,server:1,http:1,offline:1,timeout:1,empty:1,region:1,hidden:1,cors:1};
     return tr("ai.st."+(known[last.code]?last.code:"http"));
   }
   return tr("ai.st.new");
@@ -464,14 +478,14 @@ function toggleAiLine(id,on){
 }
 function openAiLine(id){
   if(document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.nodeName)) document.activeElement.blur();
-  AILINE=id; AIPROV=""; AILINEMSG=""; AIDELARMED=false; AIMIN=null; AIVMIN=null; AIK=AIKIN=null;
+  AILINE=id; AIPROV=""; AILINEMSG=""; AIDELARMED=false; AIMIN=null; AIVMIN=null; AIUIN=null; AIK=AIKIN=null;
   aiPage("line"); renderAi(); sfx("tap");
 }
 /* a new line: nothing is added until 保存 */
 function openAiProvider(id){
   var p=window.LopdaAI.provider(id); if(!p) return;
   if(document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.nodeName)) document.activeElement.blur();
-  AILINE=""; AIPROV=id; AILINEMSG=""; AIDELARMED=false; AIMIN=null; AIVMIN=null; AIK=AIKIN=null;
+  AILINE=""; AIPROV=id; AILINEMSG=""; AIDELARMED=false; AIMIN=null; AIVMIN=null; AIUIN=null; AIK=AIKIN=null;
   aiPage("line"); renderAi(); sfx("tap");
 }
 function openAiUse(use){ AIUSE=use; aiPage("use"); renderAi(); sfx("tap"); }
@@ -494,7 +508,9 @@ function renderAiMain(){
     sw.disabled=!lineProvider(l);
     sw.onclick=function(ev){ if(ev && ev.stopPropagation) ev.stopPropagation(); toggleAiLine(l.id,!l.on); };
     top.appendChild(mark); top.appendChild(name); top.appendChild(key); top.appendChild(sw);
-    var st=document.createElement("small"); st.className="set-ai-status"; st.textContent=aiLineStatus(l);
+    var st=document.createElement("small"); st.className="set-ai-status";
+    /* "Custom" says little: its host goes first */
+    st.textContent=(l.provider==="custom" && lineSite(l) ? lineSite(l)+" · " : "")+aiLineStatus(l);
     li.appendChild(top); li.appendChild(st);
     li.onclick=function(){ openAiLine(l.id); };
     ul.appendChild(li); focus.push(li);
@@ -541,16 +557,21 @@ function renderAiAdd(){
 function renderAiLine(){
   var l=curLine(), prov=l ? lineProvider(l) : (AIPROV ? window.LopdaAI.provider(AIPROV) : null);
   $("set-ai-line-title").textContent=l ? lineName(l) : (prov ? (prov.name[aiLang()] || prov.name.en) : "");
-  $("set-ai-key").placeholder=(l && l.key) ? tr("ai.key.saved",{key:l.key.slice(-4)}) : tr("ai.key.ph");
+  $("set-ai-key").placeholder=(l && l.key) ? tr("ai.key.saved",{key:l.key.slice(-4)}) : prov ? (prov.keyHint || "sk-")+"…" : tr("ai.key.ph");
+  var own=!!(prov && prov.custom);
+  $("set-ai-url-row").hidden=$("set-ai-url-hint").hidden=!own;
+  if(AIUIN!==AILINE){ AIUIN=AILINE; AIU=l && l.url || ""; }
+  if(document.activeElement!==$("set-ai-url")) $("set-ai-url").value=own ? AIU : "";
   if(AIKIN!==aiDraftOwner()) AIK=AIKIN=null;
   if(document.activeElement!==$("set-ai-key")) $("set-ai-key").value=AIK ? AIK : (l && l.key) ? KEPT : "";
   if(AIMIN!==AILINE){ AIMIN=AILINE; AIM=l ? l.model : ""; }
   if(document.activeElement!==$("set-ai-model")) $("set-ai-model").value=AIM;
   $("set-ai-model").placeholder=prov ? prov.model : "";
-  $("set-ai-model-hint").textContent=!prov ? "" : (prov.id==="openrouter" ? tr("ai.model.hint") : tr("ai.model.def",{model:prov.model}));
+  $("set-ai-model-hint").textContent=!prov ? "" : own ? tr("ai.model.own") : (prov.id==="openrouter" ? tr("ai.model.hint") : tr("ai.model.def",{model:prov.model}));
   /* a line that cannot see has no pictures to read: no field, no list. Every provider with a model list gets a 从列表选
      row under each field; the ones that want a key stay greyed until this line has one saved. */
-  var seeing=!!(prov && prov.vision), canList=!!(prov && prov.models);
+  /* a custom line has one model for both: address, key and model are all it asks for */
+  var seeing=!!(prov && prov.vision && !own), canList=canListModels(prov);
   var needKey=canList && prov.id!=="openrouter" && !(l && l.key);
   $("set-ai-vmodel-row").hidden=!seeing;
   $("set-ai-vmodel-hint").hidden=!seeing;
@@ -609,7 +630,7 @@ function renderAiUse(){
   on.forEach(function(l){
     var p=lineProvider(l), dis=use==="score" && !(p && p.vision);
     /* each line is one key: its last four characters say which, as in the lines list */
-    var keyHint=l.key ? "…"+l.key.slice(-4) : "";
+    var keyHint=(l.provider==="custom" && lineSite(l) ? lineSite(l)+" · " : "")+(l.key ? "…"+l.key.slice(-4) : "");
     var li=aiUseRow(lineName(l), dis ? keyHint+(keyHint ? " · " : "")+tr("ai.novision") : keyHint, dis, valid && !dis && l.id===chosen,
       function(){ chooseUseLine(l.id); });
     ul.appendChild(li); focus.push(li);
@@ -786,21 +807,36 @@ function saveAi(){
   var v=$("set-ai-key").value.trim(), key=v===KEPT ? "" : v, model=$("set-ai-model").value.trim(), l=curLine();
   var prov=l ? lineProvider(l) : (AIPROV ? window.LopdaAI.provider(AIPROV) : null);
   /* a blind provider has no field to read: leave whatever an older line carries alone */
-  var vmodel=prov && prov.vision ? $("set-ai-vmodel").value.trim() : undefined;
+  var vmodel=prov && prov.vision && !prov.custom ? $("set-ai-vmodel").value.trim() : undefined;
+  var own=!!(prov && prov.custom), url="", fresh=false;
+  if(own){
+    var at=window.LopdaAI.cleanBase($("set-ai-url").value);
+    if(at.err){ renderAi(tr("ai.url."+at.err)); sfx("err"); return; }
+    url=at.base;
+    /* a key belongs to the host it was typed for: a line that moves to another host wants its key again */
+    if(l && l.key && !key && window.LopdaAI.cleanBase(l.url).host!==at.host){ renderAi(tr("ai.url.newkey",{host:at.host})); sfx("err"); return; }
+    /* the first model of a line saved without one: it is tried like a new line */
+    fresh=!!(l && !l.model && model);
+    if(l && (l.url!==url || key)) delete OTHER_MODELS[l.id];
+  }
   if(l){
-    AL.edit(AI.st,l.id,key,model,vmodel); saveAiDoc(); AILINEMSG="";
+    AL.edit(AI.st,l.id,key,model,vmodel,url); saveAiDoc(); AILINEMSG=own && !l.model ? tr("ai.own.nomodel") : "";
+    AIU=l.url || ""; AIUIN=l.id;
     AIM=l.model || ""; AIMIN=l.id; AIVM=l.visionModel || ""; AIVMIN=l.id; AIK=AIKIN=null;
-    $("set-ai-key").blur(); aiChanged(); sfx("ok"); return;
+    $("set-ai-key").blur(); aiChanged(); sfx("ok");
+    if(fresh) runAiTest();
+    return;
   }
   if(!prov){ renderAi(); sfx("err"); return; }
   if(!key){ renderAi(tr("ai.nokey")); sfx("err"); return; }
-  l=AL.add(AI.st,prov.id,key,model,Date.now(),vmodel || "");
-  AILINE=l.id; AIPROV=""; AILINEMSG=""; AIM=l.model || ""; AIMIN=l.id; AIVM=l.visionModel || ""; AIVMIN=l.id; AIK=AIKIN=null;
+  l=AL.add(AI.st,prov.id,key,model,Date.now(),vmodel || "",url);
+  AILINE=l.id; AIPROV=""; AILINEMSG=own && !model ? tr("ai.own.nomodel") : ""; AIU=l.url || ""; AIUIN=l.id; AIM=l.model || ""; AIMIN=l.id; AIVM=l.visionModel || ""; AIVMIN=l.id; AIK=AIKIN=null;
   $("set-ai-key").blur();
   saveAiDoc();
   aiChanged(); sfx("ok");
-  /* a new line is tried on the spot: a failure still keeps it, with the reason in its status line */
-  runAiTest();
+  /* a new line is tried on the spot: a failure still keeps it, with the reason in its status line. A custom line without
+     a model waits for one: its list can be asked now that its key is saved */
+  if(!own || model) runAiTest();
 }
 $("set-ai-save").onclick=saveAi;
 $("set-ai-key").addEventListener("focus",function(){ if(this.value===KEPT) this.value=""; });
@@ -816,6 +852,7 @@ $("set-ai-vmodel").addEventListener("input",function(){
   AIVM=this.value; AIVMIN=AILINE;
   $("set-ai-score-model-value").textContent=modelPickLabel("vmodel",pageProvider());
 });
+$("set-ai-url").addEventListener("input",function(){ AIU=this.value; AIUIN=AILINE; });
 $("set-ai-model").addEventListener("input",function(){
   AIM=this.value; AIMIN=AILINE;
   $("set-ai-model-pick-value").textContent=modelPickLabel("model",pageProvider());
@@ -833,9 +870,16 @@ function aiTestPicture(){
   cv.width=cv.height=1;
   return {letter:ch, url:url};
 }
+/* what the service itself said about the failure, for the test only: one short line, the key cut out if it is quoted back */
+function said(e,l){
+  var t=String(e && e.said || "").replace(/\s+/g," ").trim();
+  if(l.key) t=t.split(l.key).join("…");
+  return t ? [tr("ai.t.said",{text:t.length>120 ? t.slice(0,120)+"…" : t})] : [];
+}
 function runAiTest(){
   var b=$("set-ai-test"), l=curLine();
   if(!l || b.disabled) return;
+  if(l.provider==="custom" && !l.model){ renderAi(tr("ai.own.nomodel")); sfx("err"); return; }
   b.disabled=true; renderAi(tr("ai.testing")); sfx("tap");
   var used="", prov=lineProvider(l), id=l.id;
   function model(){ return used || l.model || (prov ? prov.model : window.LopdaAI.MODEL); }
@@ -859,10 +903,10 @@ function runAiTest(){
         visOk ? tr("ai.t.vis.ok",{letter:pic.letter, model:model()})
           : tr("ai.t.vis.bad",{text:v.trim().slice(0,40), letter:pic.letter})], textOk && visOk);
     },function(e){
-      done([tr("ai.t.some"), textPart, tr("ai.t.vis.err",{why:aiErrLine(e,l)})], false);
+      done([tr("ai.t.some"), textPart, tr("ai.t.vis.err",{why:aiErrLine(e,l)})].concat(said(e,l)), false);
     });
   },function(e){
-    if(AILINE===id){ AILINEMSG=aiErrLine(e,l); renderAi(); }
+    if(AILINE===id){ AILINEMSG=[aiErrLine(e,l)].concat(said(e,l)).join("\n"); renderAi(); }
     sfx("err"); b.disabled=false;
   });
 }
@@ -900,11 +944,12 @@ document.addEventListener("keydown",function(e){
     aiBack(); e.preventDefault();
   }
 });
-/* one request down one line: the key goes only to that line's own provider (ai.js looks the address up in its table) */
+/* one request down one line: the key goes only to that line's own provider (ai.js looks the address up in its table, or
+   takes a custom line's own); an address from the caller is never passed on */
 function askLine(l,o,model){
   var q={}, k;
-  for(k in o) if(k!=="use" && k!=="key" && k!=="provider" && k!=="url") q[k]=o[k];
-  q.provider=l.provider; q.key=l.key; q.model=o.model || model;
+  for(k in o) if(k!=="use" && k!=="key" && k!=="provider" && k!=="url" && k!=="base") q[k]=o[k];
+  q.provider=l.provider; q.base=l.url; q.key=l.key; q.model=o.model || model;
   var p=AIH.ask(q), id=l.id;
   p.then(function(){ noteLast(id,{ok:true, at:Date.now()}); },function(e){
     var c=e && e.code;
@@ -974,10 +1019,17 @@ var GATE=AG.gate({
     var l=q.line ? AL.find(AI.st,q.line) : AL.pick(AI.st,"apps",PROV);
     if(q.line && !AL.usable(l,PROV,false)) return gateFail("noline");
     if(!l) return AIH.ask({key:"", messages:[]});
-    return askLine(l,q,q.line ? l.model : AL.modelFor(AI.st,"apps",l,PROV,""));
+    return appWords(askLine(l,q,q.line ? l.model : AL.modelFor(AI.st,"apps",l,PROV,"")));
   }
 });
-/* the lines an app may pick from: names and models only, never a key; the one the "apps" use would take comes first */
+/* the reasons newer than SPEC.md 6.12's list, in its words: refused where trying again cannot help, offline where it may */
+var APP_CODES={region:"http", cors:"http", hidden:"offline"};
+function appWords(p){
+  var q=p.then(null,function(e){ var c=e && APP_CODES[e.code]; if(!c) throw e; var f=new Error(c); f.code=c; throw f; });
+  q.stop=p.stop;
+  return q;
+}
+/* the lines an app may pick from: names and models only, never a key or a custom line's address; the one the "apps" use would take comes first */
 function appLines(){
   var d=AL.pick(AI.st,"apps",PROV), out=[];
   AI.st.lines.forEach(function(l){
@@ -1031,6 +1083,8 @@ LP.ai={
     },
     endGame:function(id,game){ if(MET.loaded && AG.endGame(MET.led,id,game,Date.now())) meterChanged(); }
   },
+  /* the site a program's requests would go to, for a screen that asks before it sends */
+  site:function(use){ return lineSite(AL.pick(AI.st,use||"",PROV)); },
   /* the line a program would use, for its status line and messages: never the key */
   line:function(use){
     var l=AL.pick(AI.st,use||"",PROV), p=l && window.LopdaAI.provider(l.provider);

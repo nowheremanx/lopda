@@ -46,7 +46,7 @@ Files: `runtime/notesask.js` (pure functions and `run(env, o)`, no DOM, `tests/n
 Store, under `data/users/local/notes-ai`:
 
 - the document itself: `{v:1, cats:[{id, name, note}], ok:{<provider>: time}}`: the fixed categories, and the providers the
-  player agreed to send notes to (asked once per provider, on the first question, in a sheet that names the line and its site);
+  player agreed to send notes to (asked once per provider, and once per host of a custom line, as `custom:<host>`, on the first question, in a sheet that names the line and its site);
 - `facts/<noteId>`: `{v:1, hash, at, rows:[{d, t, c, w, tone, q}]}`: the day it happened, the time if written, the category
   id, what (a few words), `good | bad | mixed | unclear | neutral` (「还行」 is `unclear`), and the quote. `hash` is the note's
   text: a changed note is read again;

@@ -210,3 +210,38 @@ test("checkAnswer: a letter answer has the letter standalone, case-insensitive",
   for (const ok of ["K", "k.", "The letter is K", "字母是 K"]) assert.equal(L.checkAnswer("letter", ok, "K"), true, ok);
   for (const bad of ["OK", "A", "", "The letter is XK"]) assert.equal(L.checkAnswer("letter", bad, "K"), false, bad);
 });
+
+/* the custom line (decisions.md section 122) */
+const PC = P, BEFORE = P.filter((p) => !p.custom);
+
+test("custom: a line keeps its own address, needs address and model to work, and reads pictures with the same model", () => {
+  const st = L.load(null);
+  const a = L.add(st, "custom", "sk-r", "", 1, undefined, "https://r.example/v1");
+  assert.equal(L.usable(a, PC), false, "no model yet");
+  assert.equal(L.pick(st, "scripts", PC), null);
+  L.edit(st, a.id, "", "gpt-x", undefined, "");
+  assert.equal(a.url, "https://r.example/v1", "an empty url leaves it alone");
+  assert.equal(L.pick(st, "scripts", PC).id, a.id);
+  assert.equal(L.modelFor(st, "score", a, PC, "sol"), "gpt-x");
+  L.edit(st, a.id, "sk-2", "gpt-x", undefined, "https://other.example/v1");
+  assert.deepEqual([a.url, a.key], ["https://other.example/v1", "sk-2"]);
+  const b = L.add(st, "custom", "sk-b", "m", 2, undefined, "https://b.example/v1");
+  assert.equal(L.name(b, PC, "zh"), "自定义 2");
+  assert.equal(L.usable({ ...b, url: "" }, PC), false, "no address");
+  assert.equal(L.usable({ ...b, url: 5 }, PC), false);
+});
+
+test("custom: a runtime from before it keeps the line, address and key and sends nothing down it", () => {
+  const st = L.load(null);
+  L.add(st, "deepseek", "sk-d", "", 1);
+  const c = L.add(st, "custom", "sk-r", "m", 2, undefined, "https://r.example/v1");
+  L.choose(st, "scripts", c.id); L.setDef(st, c.id);
+  /* the older runtime: the same reader, a table without "custom" */
+  const old = L.load(plain(L.toDoc(st)));
+  assert.equal(L.pick(old, "scripts", BEFORE).provider, "deepseek");
+  L.edit(old, "l1", "sk-d2", "");
+  const back = L.load(plain(L.toDoc(old)));
+  const line = back.lines.find((l) => l.provider === "custom");
+  assert.deepEqual([line.url, line.key, line.model], ["https://r.example/v1", "sk-r", "m"]);
+  assert.equal(L.pick(back, "scripts", PC).id, c.id, "the newer runtime finds its choice again");
+});

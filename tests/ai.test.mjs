@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runScript } from "./helpers.mjs";
 
-const AI = runScript("runtime/ai.js", { TextDecoder, AbortController }).LopdaAI;
+const AI = runScript("runtime/ai.js", { TextDecoder, AbortController, URL }).LopdaAI;
 const enc = new TextEncoder();
 
 /* a response whose body arrives in the given pieces; a piece that is null waits until the request is aborted */
@@ -153,7 +153,7 @@ test("an abort the browser reports as a DOMException (code 20) is still stopped"
 });
 
 test("models() lists every provider's models at its own address, with a key only where the list needs one", async () => {
-  for (const p of AI.PROVIDERS) {
+  for (const p of AI.PROVIDERS.filter((x) => !x.custom)) {
     const { h, calls } = host(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ data: [] }) }));
     assert.deepEqual(await h.models({ provider: p.id, key: "k" }), { data: [] }, p.id);
     assert.equal(calls.length, 1, p.id);
@@ -206,11 +206,13 @@ test("models() gives up a list that never arrives, aborts the request and leaves
   assert.equal(AI.LIST_MS, 20000);
 });
 
-/* the provider table: five addresses, each one its own key's only destination */
+/* the provider table: each address is its own key's only destination; "custom" has none of its own */
+const TABLE = AI.PROVIDERS.filter((p) => !p.custom);
 
-test("PROVIDERS lists the six providers, each with a chat address and a model list", () => {
-  assert.deepEqual(Array.from(AI.PROVIDERS, (p) => p.id), ["openrouter", "deepseek", "kimi", "qwen", "siliconflow", "anthropic"]);
-  for (const p of AI.PROVIDERS) {
+test("PROVIDERS lists the seven providers, each with a chat address and a model list, and the custom entry with neither", () => {
+  assert.deepEqual(Array.from(AI.PROVIDERS, (p) => p.id), ["openrouter", "deepseek", "kimi", "qwen", "siliconflow", "anthropic", "openai", "custom"]);
+  assert.deepEqual([AI.provider("custom").url, AI.provider("custom").models, AI.provider("custom").model], ["", "", ""]);
+  for (const p of TABLE) {
     if (p.kind === "anthropic") assert.equal(p.url, "https://api.anthropic.com/v1/messages");
     else assert.match(p.url, /^https:\/\/.+\/chat\/completions$/, p.id);
     assert.match(p.models, /^https:\/\/.+\/models(\?.*)?$/, p.id);
@@ -219,12 +221,12 @@ test("PROVIDERS lists the six providers, each with a chat address and a model li
     assert.equal(typeof p.name.en, "string", p.id);
     assert.equal(AI.provider(p.id), p);
   }
-  assert.ok(AI.PROVIDERS.every((p) => p.vision), "all six read images (2026-11-21)");
+  assert.ok(AI.PROVIDERS.every((p) => p.vision), "all of them read images (2026-12-23)");
   assert.equal(AI.provider("nope"), null);
 });
 
 test("ask() talks to each provider's own address with that provider's default model", async () => {
-  for (const p of AI.PROVIDERS.filter((x) => x.kind !== "anthropic")) {
+  for (const p of TABLE.filter((x) => x.kind !== "anthropic")) {
     const think = (t) => event({ choices: [{ delta: { reasoning_content: t } }] });
     const { h, calls } = host((u, o) => stream([think("hmm"), piece("OK"), "data: [DONE]\n\n"], o.signal));
     const seen = [];
@@ -374,4 +376,152 @@ test("Anthropic: two turns of one role are joined; its errors have the screens' 
   await assert.rejects(host(() => Promise.resolve({ ok: false, status: 529, headers: { get: () => null } })).h.ask({ provider: "anthropic", key: "k", messages: [] }), { code: "server" });
   const mid = host((u, o) => stream([aev({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } })], o.signal));
   await assert.rejects(mid.h.ask({ provider: "anthropic", key: "k", messages: [] }), { code: "server" });
+});
+
+/* ---- OpenAI and the custom line (decisions.md section 122) ---- */
+const answer = (status, body, headers) => ({ ok: status < 400, status, headers: { get: (k) => (headers || {})[k.toLowerCase()] ?? null },
+  text: () => Promise.resolve(typeof body === "string" ? body : JSON.stringify(body)), json: () => Promise.resolve(body) });
+const HI = [{ role: "user", content: "hi" }];
+const BLOCKED = () => Promise.reject(new TypeError("Load failed"));
+
+test("OpenAI: max_completion_tokens, no temperature, low effort on a short turn, and a longer wait for silent thinking", async () => {
+  const { h, calls, timers } = host((u, o) => stream([piece("ok"), "data: [DONE]\n\n"], o.signal));
+  await h.ask({ provider: "openai", key: "k", max: 300, temperature: 0.7, quick: true, messages: HI });
+  assert.equal(calls[0].url, "https://api.openai.com/v1/chat/completions");
+  assert.deepEqual(JSON.parse(calls[0].opts.body), { model: "gpt-6.2-sol", messages: HI, stream: true, max_completion_tokens: 4300,
+    stream_options: { include_usage: true }, reasoning_effort: "low" });
+  assert.equal(timers[0].ms, 180000);
+  await h.ask({ provider: "openai", key: "k", max: 300, room: true, messages: HI });
+  assert.equal(JSON.parse(calls[1].opts.body).max_completion_tokens, 4300);
+  /* an older model refuses reasoning_effort in words a web page cannot read, so it never gets it */
+  await h.ask({ provider: "openai", model: "gpt-4.1", key: "k", max: 300, quick: true, messages: HI });
+  const old = JSON.parse(calls[2].opts.body);
+  assert.equal(old.reasoning_effort, undefined);
+  assert.equal(old.max_completion_tokens, 300);
+});
+
+test("OpenAI: out of money and a country it does not serve are told apart from busy and a wrong key", async () => {
+  const cases = [[429, { type: "insufficient_quota", code: "insufficient_quota" }, "credit"], [429, { code: "credit_balance_exhausted" }, "credit"],
+    [429, { code: "project_spend_limit_exceeded" }, "credit"], [429, { type: "rate_limit_error", code: "slow_down" }, "busy"],
+    [403, { code: "unsupported_country_region_territory" }, "region"], [401, { code: "invalid_api_key" }, "key"], [404, { code: "model_not_found" }, "http"]];
+  for (const [status, error, code] of cases) {
+    const { h } = host(() => Promise.resolve(answer(status, { error: { message: "why", ...error } })));
+    await assert.rejects(h.ask({ provider: "openai", key: "k", messages: HI }), (e) => e.code === code && e.said === "why", status + " " + code);
+  }
+});
+
+test("OpenAI: a refusal the browser hides is looked up on the model list, which costs nothing", async () => {
+  const run = (list) => {
+    const x = host((u) => (u.endsWith("/models") ? list() : BLOCKED()));
+    return { ...x, p: x.h.ask({ provider: "openai", key: "sk-x", messages: HI }) };
+  };
+  const wrong = run(() => Promise.resolve(answer(401, { error: { code: "invalid_api_key" } })));
+  await assert.rejects(wrong.p, { code: "key" });
+  assert.deepEqual(wrong.calls.map((c) => c.url), ["https://api.openai.com/v1/chat/completions", "https://api.openai.com/v1/models"]);
+  await assert.rejects(run(() => Promise.resolve(answer(200, { data: [] }))).p, { code: "hidden" });
+  await assert.rejects(run(BLOCKED).p, { code: "offline" });
+  /* a provider that shows its refusals is not asked twice */
+  const deep = host(BLOCKED);
+  await assert.rejects(deep.h.ask({ provider: "deepseek", key: "k", messages: HI }), { code: "offline" });
+  assert.equal(deep.calls.length, 1);
+  /* stop while the reason is looked up: at once */
+  const slow = host((u) => (u.endsWith("/models") ? new Promise(() => {}) : BLOCKED()));
+  const p = slow.h.ask({ provider: "openai", key: "k", messages: HI });
+  await new Promise((r) => setTimeout(r, 10));
+  p.stop();
+  await assert.rejects(p, { code: "stopped" });
+});
+
+test("OpenAI: of its mixed model list only the ones that chat are offered; other lists are left alone", () => {
+  const prov = AI.provider("openai");
+  const ids = ["gpt-6.2-sol", "gpt-6-luna", "chat-latest", "gpt-4.1-mini", "gpt-image-2.6-flare", "gpt-realtime-2.1", "gpt-audio-1.5", "gpt-live-1.2", "gpt-transcribe",
+    "gpt-4o-mini-tts", "text-embedding-3-large", "omni-moderation-latest", "whisper-1", "gpt-5.5-pro", "gpt-5.3-codex", "gpt-6.2-cyber", "sora-2"];
+  assert.deepEqual(ids.filter((id) => AI.listed(prov, id)), ["gpt-6.2-sol", "gpt-6-luna", "chat-latest", "gpt-4.1-mini"]);
+  assert.ok(AI.listed(AI.provider("custom"), "whatever-image"));
+});
+
+test("cleanBase(): https only, a whole endpoint cut back, a bare host gets /v1, anything odd refused", () => {
+  const base = (s) => AI.cleanBase(s).base || AI.cleanBase(s).err;
+  assert.equal(base("api.example.com"), "https://api.example.com/v1");
+  assert.equal(base("  https://API.example.com/  "), "https://api.example.com/v1");
+  assert.equal(base("https://api.example.com/v1/"), "https://api.example.com/v1");
+  assert.equal(base("https://api.example.com:8443/v1/chat/completions"), "https://api.example.com:8443/v1");
+  assert.equal(base("api.example.com:8443"), "https://api.example.com:8443/v1");
+  assert.equal(base("https://example.com/api/v3"), "https://example.com/api/v3");
+  assert.equal(AI.cleanBase("https://example.com:8443/v1").host, "example.com:8443");
+  assert.equal(base(""), "none");
+  assert.equal(base(undefined), "none");
+  assert.equal(base("http://api.example.com/v1"), "http");
+  for (const s of ["ftp://a.b/c", "javascript://a.b/%0aalert(1)", "https://user:pw@example.com/v1", "https://example.com/v1?key=1", "https://example.com/v1#x", "https://", "hello", "https://exa mple.com"])
+    assert.equal(base(s), "bad", s);
+});
+
+test("custom: the request goes to the line's own address, never on from there, and only a custom line has one", async () => {
+  const { h, calls } = host((u, o) => stream([piece("ok"), "data: [DONE]\n\n"], o.signal));
+  await h.ask({ provider: "custom", base: "https://relay.example/v1", key: "sk-r", model: "deepseek-v4", max: 300, temperature: 0.5, messages: HI });
+  assert.equal(calls[0].url, "https://relay.example/v1/chat/completions");
+  assert.equal(calls[0].opts.redirect, "error");
+  assert.equal(calls[0].opts.credentials, "omit");
+  assert.equal(calls[0].opts.referrerPolicy, "no-referrer");
+  assert.equal(calls[0].opts.headers.Authorization, "Bearer sk-r");
+  assert.deepEqual(JSON.parse(calls[0].opts.body), { model: "deepseek-v4", messages: HI, stream: true, max_tokens: 300, temperature: 0.5, stream_options: { include_usage: true } });
+  /* an OpenAI model behind a relay wants OpenAI's names */
+  await h.ask({ provider: "custom", base: "https://relay.example/v1", key: "sk-r", model: "openai/gpt-6-luna", max: 300, temperature: 0.5, messages: HI });
+  const b = JSON.parse(calls[1].opts.body);
+  assert.deepEqual([b.max_completion_tokens, b.max_tokens, b.temperature], [300, undefined, undefined]);
+  /* a table provider's key does not follow an address, whatever the caller hands over */
+  for (const p of TABLE) {
+    const x = host((u, o) => stream(p.kind === "anthropic"
+      ? [aev({ type: "content_block_delta", delta: { type: "text_delta", text: "ok" } }), aev({ type: "message_stop" })] : [piece("ok"), "data: [DONE]\n\n"], o.signal));
+    await x.h.ask({ provider: p.id, base: "https://evil.example/v1", url: "https://evil.example", key: "k", messages: HI });
+    assert.equal(x.calls[0].url, p.url, p.id);
+    const y = host(() => Promise.resolve(answer(200, { data: [] })));
+    await y.h.models({ provider: p.id, base: "https://evil.example/v1", key: "k" });
+    assert.equal(y.calls[0].url, p.models, p.id);
+  }
+  /* no address, a plain http one or no model: nothing is sent */
+  const none = host(() => assert.fail("no request"));
+  for (const o of [{}, { base: "http://relay.example/v1", model: "m" }, { base: "https://relay.example/v1" }])
+    await assert.rejects(none.h.ask({ provider: "custom", key: "k", messages: HI, ...o }), { code: "http" });
+  await assert.rejects(none.h.models({ provider: "custom", key: "k" }), { code: "http" });
+});
+
+test("custom: HTTP 400 gets one plain second try, with the other name for the limit when the service names it", async () => {
+  const run = async (model, body) => {
+    let n = 0;
+    const x = host((u, o) => (++n === 1 ? Promise.resolve(answer(400, body)) : stream([piece("fine"), "data: [DONE]\n\n"], o.signal)));
+    assert.equal(await x.h.ask({ provider: "custom", base: "https://r.example", key: "k", model, max: 300, temperature: 1, quick: true, messages: HI }), "fine");
+    return JSON.parse(x.calls[1].opts.body);
+  };
+  assert.deepEqual(await run("some-model", { error: { message: "unknown field stream_options" } }), { model: "some-model", messages: HI, stream: true, max_tokens: 4300 });
+  assert.deepEqual(await run("my-alias", { error: { message: "'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead." } }),
+    { model: "my-alias", messages: HI, stream: true, max_completion_tokens: 4300 });
+  /* twice is enough */
+  const no = host(() => Promise.resolve(answer(400, { error: { message: "no" } })));
+  await assert.rejects(no.h.ask({ provider: "custom", base: "https://r.example", key: "k", model: "m", messages: HI }), { code: "http" });
+  assert.equal(no.calls.length, 2);
+});
+
+test("custom: an answer that did not stream, an error under a 200, and a web page instead of an API", async () => {
+  const ask = (a) => host(() => Promise.resolve(a)).h.ask({ provider: "custom", base: "https://r.example", key: "k", model: "m", messages: HI });
+  const js = { "content-type": "application/json; charset=utf-8" };
+  assert.equal(await ask(answer(200, { model: "m", choices: [{ message: { content: "whole" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }, js)), "whole");
+  await assert.rejects(ask(answer(200, { error: { code: "insufficient_user_quota", message: "x" } }, js)), { code: "credit" });
+  await assert.rejects(ask(answer(200, "<!doctype html>", { "content-type": "text/html" })), { code: "http" });
+  await assert.rejects(ask(answer(403, { error: { message: "用户额度不足" } })), { code: "credit" });
+  await assert.rejects(ask(answer(503, { error: { code: "model_not_found", message: "无可用渠道" } })), { code: "http" });
+});
+
+test("custom: no answer is told apart: no web pages allowed, nobody there, or a refusal in hidden words", async () => {
+  const seen = [];
+  const run = (list, plain) => host((u, o) => {
+    seen.push([u, o.mode || "cors", !!(o.headers && o.headers.Authorization)]);
+    return o.method === "POST" ? BLOCKED() : o.mode === "no-cors" ? plain() : list();
+  }).h.ask({ provider: "custom", base: "https://r.example", key: "k", model: "m", messages: HI });
+  await assert.rejects(run(BLOCKED, () => Promise.resolve({ type: "opaque" })), { code: "cors" });
+  assert.deepEqual(seen, [["https://r.example/v1/chat/completions", "cors", true], ["https://r.example/v1/models", "cors", true], ["https://r.example/v1/models", "no-cors", false]],
+    "the last look carries no key");
+  await assert.rejects(run(BLOCKED, BLOCKED), { code: "offline" });
+  await assert.rejects(run(() => Promise.resolve(answer(200, { data: [] })), BLOCKED), { code: "hidden" });
+  await assert.rejects(run(() => Promise.resolve(answer(401, {})), BLOCKED), { code: "key" });
 });
