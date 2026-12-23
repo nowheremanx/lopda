@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bootDom } from "./dom-vm.mjs";
-import { loadAI, playAI, fakeChat, summary } from "../tools/werewolf-ai.mjs";
+import { loadAI, playAI, fakeChat, summary, requestBody } from "../tools/werewolf-ai.mjs";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
 
@@ -700,4 +700,15 @@ test("tools/werewolf-ai.mjs compares the prompts at a git ref with the working t
   const sa = summary(a), sb = summary(b);
   assert.equal(sa.games, 2); assert.equal(sb.games, 2);
   assert.ok(sb.calls > 10 && sb.tin > 0);
+});
+test("tools/werewolf-ai.mjs sends what the app sends: a game turn turns DeepSeek's thinking off, no JSON mode, no temperature it was not given", () => {
+  const msgs = [{ role: "user", content: "x" }];
+  const ds = requestBody({ base: "https://api.deepseek.com", model: "deepseek-flash" }, { messages: msgs, max: 450, quick: true });
+  assert.deepEqual(ds.thinking, { type: "disabled" });
+  assert.equal(ds.max_tokens, 450);
+  assert.ok(!("response_format" in ds) && !("temperature" in ds));
+  const kimi = requestBody({ base: "https://api.moonshot.cn/v1", model: "k" }, { messages: msgs, max: 450, quick: true, temperature: 0.7 });
+  assert.equal(kimi.reasoning_effort, "low"); assert.equal(kimi.max_tokens, 4450); assert.equal(kimi.temperature, 0.7);
+  const slow = requestBody({ base: "https://api.deepseek.com", model: "deepseek-flash" }, { messages: msgs, max: 450 });
+  assert.ok(!("thinking" in slow), "a turn that may think is sent as it is");
 });
