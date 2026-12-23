@@ -1,4 +1,4 @@
-/* lo-title.js 0.3.1: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
+/* lo-title.js 0.3.2: one title screen for every Lo-PDA app. MIT. See sdk/LO-TITLE.md.
  *
  * The fog title: the app's cover picture covers the whole canvas edge to edge, a dithered fog rises from the bottom
  * over its lower third, and the menu stands in the fog as bare words, no boxes. The chosen word is big, painted like
@@ -41,7 +41,7 @@
  */
 var LoTitle = (function () {
   "use strict";
-  var VERSION = "0.3.1";
+  var VERSION = "0.3.2";
   var CODE = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];   /* paper, mid, dark, ink */
   var ROLL_MS = 130, SHAKE_MS = 320, FLASH_MS = 160, REASON_MS = 1500;
 
@@ -643,60 +643,112 @@ var LoTitle = (function () {
       clipBot = 0;
       hits.push({ i: nearest, x0: 0, y0: slotName - 2 * F, x1: cw, y1: slotName + BIG + 2 * F });
     }
+    /* ---- words in boxes (0.3.2): a word is never left out for want of room. A box grows to hold its own word, and a
+       word at the side that is still too long is cut short with three dots ---- */
+    function inkW(mk) { return (mk.right - mk.left + 1) * N; }
+    /* the least a box may be for this item: its letters set tight, the space round them, and the padlock */
+    function tightBox(it, lockW) { return inkW(mask(it.label, 1, 0)) + 4 * N + lockW; }
+    /* a word for room device pixels: {mk, w, dots}, whole when it fits, else its first letters and three dots within
+       room + spare; null when not even one letter fits */
+    function fitWord(text, room, spare) {
+      var mk = mask(text, 1, fitGap(text, 1, hasCJK(text) ? 2 : 1, room, N));
+      if (inkW(mk) <= room + spare) return { mk: mk, w: inkW(mk), dots: false };
+      var chars = Array.from(String(text));
+      for (var n = chars.length - 1; n > 0; n--) {
+        if (chars[n - 1] === " ") continue;
+        mk = mask(chars.slice(0, n).join(""), 1, 0);
+        if (inkW(mk) + 7 * N <= room + spare) return { mk: mk, w: inkW(mk) + 7 * N, dots: true };
+      }
+      return null;
+    }
+    function drawWord(buf, text, f, cx, y0, bh, tone) {
+      /* a cut word stands on the same line as the whole one, so it does not jump as it rolls into the box */
+      var all = f.dots ? mask(text, 1, 0) : f.mk, x = Math.round(cx - f.w / 2);
+      var y = y0 + Math.round((bh - (all.bot - all.top + 1) * N) / 2) - all.top * N;
+      plotMask(buf, f.mk, x - f.mk.left * N, y, N, flat(tone));
+      if (f.dots) picture(buf, ["#.#.#"], x + inkW(f.mk) + 2 * N, y + (cellH() - 3) * N, N, tone, undefined, 1);
+    }
+    /* the widths of one or two boxes: equal, unless a word needs more than its half; then its box takes the room from
+       the other one, and the row may come closer to the screen's edges */
+    function boxWidths(g) {
+      var its = items(), need = [], over = false, i, w = [];
+      for (i = 0; i < its.length; i++) {
+        need[i] = tightBox(its[i], its[i].locked ? 9 * N : 0);
+        if (need[i] > g.bw) { over = true; need[i] += 2 * N; }
+        w[i] = g.bw;
+      }
+      if (!over) return w;
+      var gaps = (its.length - 1) * g.gap, most = cw - 6 * N - gaps, sum = its.length * g.bw, need2 = need[0] + (need[1] || 0);
+      if (its.length === 1) return [Math.min(most, need[0])];
+      sum = Math.min(most, Math.max(sum, need2));
+      var big = need[1] > need[0] ? 1 : 0;
+      /* both fit: the long one takes what it needs; else the short one keeps its word and the long one is cut */
+      w[big] = need2 <= sum ? need[big] : Math.max(Math.round(sum / 2), sum - need[1 - big]);
+      w[1 - big] = sum - w[big];
+      return w;
+    }
     /* menu "buttons": a box per item; the chosen one is ink with paper letters, the others paper boxes with an ink
        rule (on a light card; ui() turns them round on a dark one); a locked one's letters are a tone fainter, with the
        padlock. ui(0) is the words' tone and ui(3) the ground's, the same as the bar */
     function buttons(buf, shx, flash) {
       var its = items(), g = gridOf(), cur = clampIndex(st.pos), i;
       if (g.carousel) { carousel(buf, g, cur, shx, flash); return; }
+      /* one or two items, so one row */
+      var ws = boxWidths(g), left = centred(ws[0] + (ws.length > 1 ? g.gap + ws[1] : 0));
       for (i = 0; i < its.length; i++) {
-        var row = Math.floor(i / g.cols), col = i % g.cols, inRow = Math.min(g.cols, its.length - row * g.cols);
-        var rowW = inRow * g.bw + (inRow - 1) * g.gap, x0 = centred(rowW) + col * (g.bw + g.gap) + (i === cur ? shx : 0);
-        var y0 = inkPrev + row * (g.bh + g.gap), on = i === cur, y;
+        var bw = ws[i], x0 = left + (i ? ws[0] + g.gap : 0) + (i === cur ? shx : 0);
+        var y0 = inkPrev, on = i === cur, y;
         for (y = y0; y < y0 + g.bh && y < ch; y++) {
-          if (on || y < y0 + N || y >= y0 + g.bh - N) buf.fill(ui(0), y * cw + Math.max(0, x0), y * cw + Math.min(cw, x0 + g.bw));
+          if (on || y < y0 + N || y >= y0 + g.bh - N) buf.fill(ui(0), y * cw + Math.max(0, x0), y * cw + Math.min(cw, x0 + bw));
           else {
             buf.fill(ui(0), y * cw + Math.max(0, x0), y * cw + Math.max(0, x0 + N));
-            buf.fill(ui(0), y * cw + Math.min(cw, x0 + g.bw - N), y * cw + Math.min(cw, x0 + g.bw));
+            buf.fill(ui(0), y * cw + Math.min(cw, x0 + bw - N), y * cw + Math.min(cw, x0 + bw));
           }
         }
         var it = its[i], lockW = it.locked ? 9 * N : 0;
-        var mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, g.bw - 4 * N - lockW, N));
-        var tw = (mk.right - mk.left + 1) * N, tx = x0 + Math.round((g.bw - tw - lockW) / 2) - mk.left * N;
-        var ty = y0 + Math.round((g.bh - (mk.bot - mk.top + 1) * N) / 2) - mk.top * N;
         var tone = on ? (flash ? ui(2) : ui(3)) : ui(0);
         if (it.locked) tone = on ? ui(2) : ui(1);
-        plotMask(buf, mk, tx, ty, N, flat(tone));
-        if (it.locked) picture(buf, LOCK, tx + mk.right * N + 3 * N, y0 + Math.round((g.bh - 9 * N) / 2), N, on ? ui(2) : ui(1), undefined, 1);
-        hits.push({ i: i, x0: x0, y0: y0, x1: x0 + g.bw, y1: y0 + g.bh });
+        var f = fitWord(it.label, bw - 4 * N - lockW, 0);
+        if (f) drawWord(buf, it.label, f, x0 + (bw - lockW) / 2, y0, g.bh, tone);
+        if (it.locked) picture(buf, LOCK, x0 + Math.round((bw - lockW) / 2 + (f ? f.w / 2 : 0)) + 2 * N, y0 + Math.round((g.bh - 9 * N) / 2), N, on ? ui(2) : ui(1), undefined, 1);
+        hits.push({ i: i, x0: x0, y0: y0, x1: x0 + bw, y1: y0 + g.bh });
       }
     }
     /* the one-row turn of more than two buttons: the chosen one boxed in the middle, the one before it faint on the left
        with an arrow, the one after it on the right; a tap on a side turns to that side, a tap in the middle picks */
     function carousel(buf, g, cur, shx, flash) {
-      var its = items(), n = its.length, bx = centred(g.bw), y0 = inkPrev, y, i;
-      var pos = st.pos, pitch = turnPitch = Math.round(cw / 4 + g.bw / 4 - 3 * N);
-      var sideRoom = Math.round((cw - g.bw) / 2) - 14 * N;
-      for (y = y0; y < y0 + g.bh && y < ch; y++) buf.fill(ui(0), y * cw + Math.max(0, bx + shx), y * cw + Math.min(cw, bx + shx + g.bw));
-      function word(it, cx, room, tone) {
-        var mk = mask(it.label, 1, fitGap(it.label, 1, hasCJK(it.label) ? 2 : 1, room, N));
-        var tw = (mk.right - mk.left + 1) * N;
-        if (tw > room) return;   /* a neighbour too long for its side shows only its arrow */
-        plotMask(buf, mk, Math.round(cx - tw / 2) - mk.left * N, y0 + Math.round((g.bh - (mk.bot - mk.top + 1) * N) / 2) - mk.top * N, N, flat(tone));
+      var its = items(), n = its.length, y0 = inkPrev, y, i, pos = st.pos;
+      /* the box is the same for every word that fits it; a longer word has a wider one, which grows and shrinks as
+         the row turns, and always leaves the arrows their place */
+      function boxOf(it) {
+        var w = tightBox(it, 0);
+        return w <= g.bw ? g.bw : Math.min(cw - 22 * N, w + 2 * N);
+      }
+      var lo = boxOf(its[Math.floor(pos)]), hi = boxOf(its[Math.ceil(pos)]);
+      var bw = Math.round(lo + (hi - lo) * (pos - Math.floor(pos))), bx = centred(bw);
+      var pitch = Math.round(cw / 4 + bw / 4 - 3 * N), sideRoom = Math.round((cw - bw) / 2) - 14 * N;
+      turnPitch = Math.round(cw / 4 + g.bw / 4 - 3 * N);
+      for (y = y0; y < y0 + g.bh && y < ch; y++) buf.fill(ui(0), y * cw + Math.max(0, bx + shx), y * cw + Math.min(cw, bx + shx + bw));
+      function word(it, cx, room, spare, tone) {
+        var f = fitWord(it.label, room, spare);
+        if (!f) return;   /* no room for even one letter: only the arrow */
+        /* a word that uses the spare stands a little nearer the box, clear of its arrow */
+        if (f.w > room) cx += cx < cw / 2 ? N : -N;
+        drawWord(buf, it.label, f, cx, y0, g.bh, tone);
       }
       /* the words slide under a box that stays put: the one inside the box is in paper, the others faint */
       for (i = Math.max(0, Math.floor(pos) - 1); i <= Math.min(n - 1, Math.ceil(pos) + 1); i++) {
-        var off = (i - pos) * pitch, inBox = Math.abs(off) < g.bw / 2, it = its[i];
+        var off = (i - pos) * pitch, inBox = Math.abs(off) < bw / 2, it = its[i];
         if (Math.abs(off) > pitch * 1.5) continue;
-        if (inBox) word(it, cw / 2 + off + shx, g.bw - 4 * N, it.locked || flash ? ui(2) : ui(3));
-        else word(it, cw / 2 + off, sideRoom, ui(2));
+        if (inBox) word(it, cw / 2 + off + shx, boxOf(it) - 4 * N, 0, it.locked || flash ? ui(2) : ui(3));
+        else word(it, cw / 2 + off, sideRoom, 2 * N, ui(2));
       }
       var ay = y0 + Math.round((g.bh - 7 * N) / 2), side, x0, x1;
-      hits.push({ i: cur, x0: bx, y0: y0, x1: bx + g.bw, y1: y0 + g.bh });
+      hits.push({ i: cur, x0: bx, y0: y0, x1: bx + bw, y1: y0 + g.bh });
       for (side = -1; side <= 1; side += 2) {
         var j = cur + side;
         if (j < 0 || j >= n) continue;
-        x0 = side < 0 ? 2 * N : bx + g.bw + 4 * N; x1 = side < 0 ? bx - 4 * N : cw - 2 * N;
+        x0 = side < 0 ? 2 * N : bx + bw + 4 * N; x1 = side < 0 ? bx - 4 * N : cw - 2 * N;
         picture(buf, side < 0 ? CURSOR_L : CURSOR, side < 0 ? x0 : x1 - 5 * N, ay, N, ui(1), undefined, 1);
         hits.push({ i: j, x0: x0, y0: y0, x1: x1, y1: y0 + g.bh });
       }
