@@ -28,7 +28,7 @@ var PD_TEXT = {
     go: 'Clock in', demo: 'See an example', setup: 'Connect AI', best: 'Best {b} · last {l}',
     today: "Today's product", good: 'Good: ', bad: 'Bad: ', start: 'Start talking', auto: 'Starts by itself in {n}',
     tapTalk: 'Tap here, then the microphone key', tapAnswer: 'Tap here to answer', listening: 'Listening', heard: '{n} words heard', done: "I'm done", doneA: "That's my answer", keep: 'This round is not over',
-    time: 'Time', judge: { inv: 'The Investor', buy: 'The Buyer', aun: 'The Stickler', all: 'All three' }, short: { inv: 'Investor', buy: 'Buyer', aun: 'Stickler', all: 'all' },
+    time: 'Time', judge: { inv: 'The Investor', buy: 'The Buyer', aun: 'The Stickler', all: 'All three' }, short: { inv: 'Investor', buy: 'Buyer', aun: 'Stickler', all: 'All three' },
     you: 'You said "{q}". ', wait: { inv: 'The Investor goes over your words', buy: 'The Buyer taps a calculator', all: 'The three put their heads together' },
     dim: { open: 'Opening', value: 'Value', flaw: 'Flaw', reply: 'Answers' }, none: 'not judged', noquote: 'no such words',
     rank: ['Security is here. Please pack up your samples.', 'They kept your card. Nobody remembers the product.', 'One sold. Your cousin bought it.', 'All three paid. Two regret it.', 'The boss asks if you could sell air tomorrow.'],

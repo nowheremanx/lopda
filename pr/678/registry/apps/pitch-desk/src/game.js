@@ -82,7 +82,7 @@ function talk(o) {
   $('keys').textContent = ''; $('keys').hidden = !o.keys;
   (o.keys || []).forEach(function (k) { $('keys').appendChild(el('span', '', k)); });
   $('done').textContent = o.done; $('done').disabled = false;
-  $('talk').classList.toggle('q', !!o.sub);
+  $('talk').classList.toggle('asked', !!o.sub);
   PD_ART.put($('stage'), o.art);
   var f = $('words'), r = R, begun = 0, open = Date.now(), over = false;
   f.value = ''; f.disabled = false;
@@ -176,7 +176,7 @@ function self() {
   }
   PD.DIMS.forEach(function (d) {
     body.push(el('h3', '', T.dim[d]));
-    if (d === 'open') body.push(el('p', 'q', '「' + (first || T.nothing) + '」'));
+    if (d === 'open') body.push(el('p', 'q', mk(first || T.nothing)));
     body.push(el('p', '', fmt(T.selfQ[d], { b: r.item[LANG].bad })));
     var row = el('div', 'row');
     T.selfA[d].forEach(function (t, k) {
@@ -193,35 +193,36 @@ function self() {
   page('self', { body: body });
   leave(true);
 }
+function mk(s) { return LANG === 'en' ? '\u201c' + s + '\u201d' : '「' + s + '」'; }
 function bars(lv) { var s = ''; for (var i = 0; i < 4; i++) s += i < lv ? '■' : '□'; return s; }
 function said(r) {
   var box = el('div', 'said');
   box.appendChild(el('h3', '', T.said)); box.appendChild(el('p', '', r.pitch || T.nothing));
   box.appendChild(el('p', 'note', fmt(T.used, { s: r.used, n: PD.count(r.pitch, LANG) })));
-  r.qa.forEach(function (x) { box.appendChild(el('p', 'note', T.short[x.who] + '：' + x.text)); box.appendChild(el('p', '', x.a || T.nothing)); });
+  r.qa.forEach(function (x) { box.appendChild(el('p', 'note', T.short[x.who] + (LANG === 'en' ? ': ' : '：') + x.text)); box.appendChild(el('p', '', x.a || T.nothing)); });
   return box;
 }
 function result(fresh) {
-  var r = R, v = r.v, t = PD.total(v), k = PD.rank(t), mark = {}, mood = {}, w = PD.weakest(v), miss = false, body = [], rows = [];
+  var r = R, v = r.v, t = PD.total(v), k = PD.rank(t), mark = {}, mood = {}, w = PD.weakest(v), miss = false, body = [], rows = [], fx = null;
   PD.DIMS.forEach(function (d) { var j = PD.WHO[d]; if (j !== 'all' && v[d]) { mark[j] = v[d].lv; mood[j] = v[d].lv >= 3 ? 1 : v[d].lv <= 1 ? -1 : 0; } if (!v[d]) miss = true; });
   var top = el('div', 'total'); top.appendChild(el('b', '', fmt(v.by === 'self' ? T.selfSum : T.score, { n: t }))); body.push(top);
   body.push(el('p', '', T.rank[k]));
+  if (r.demo) body.push(el('p', 'note', T.demoNote));
+  if (v.fix) {
+    fx = el('div', 'fix'); fx.appendChild(el('h3', '', v.fix.q ? T.fixT : T.dim[w]));
+    if (v.fix.q) fx.appendChild(el('p', 'q', T.from + v.fix.q));
+    fx.appendChild(el('p', '', (v.fix.q ? T.to : '') + v.fix.to)); body.push(fx);
+  }
   PD.DIMS.forEach(function (d) {
     var m = v[d], row = el('div', 'dim'), h = el('p', 'h', '');
     h.appendChild(el('b', '', T.dim[d])); h.appendChild(el('span', 'bar', m ? bars(m.lv) : T.none)); h.appendChild(el('span', 'note', T.short[PD.WHO[d]]));
     row.appendChild(h);
-    if (m && m.q) row.appendChild(el('p', 'q', '「' + m.q + '」'));
+    if (m && m.q) row.appendChild(el('p', 'q', mk(m.q)));
     if (m && m.say) row.appendChild(el('p', '', m.say));
-    if (r.second && r.second.d === d) row.appendChild(el('p', 'now', bars(r.second.was) + ' → ' + bars(r.second.lv) + ' ' + (r.second.lv > r.second.was ? T.up : r.second.lv < r.second.was ? T.down : T.same) + (r.second.say ? '。' + r.second.say : '')));
+    if (r.second && r.second.d === d) row.appendChild(el('p', 'now', bars(r.second.was) + ' → ' + bars(r.second.lv) + ' ' + (r.second.lv > r.second.was ? T.up : r.second.lv < r.second.was ? T.down : T.same) + (r.second.say ? (LANG === 'en' ? '. ' : '。') + r.second.say : '')));
     rows.push(row); body.push(row);
   });
   if (miss) body.push(el('p', 'note', T.failBits));
-  if (v.fix) {
-    var fx = el('div', 'fix'); fx.appendChild(el('h3', '', v.fix.q ? T.fixT : T.dim[w]));
-    if (v.fix.q) fx.appendChild(el('p', 'q', T.from + v.fix.q));
-    fx.appendChild(el('p', '', (v.fix.q ? T.to : '') + v.fix.to)); body.push(fx);
-  }
-  if (r.demo) body.push(el('p', 'note', T.demoNote));
   body.push(said(r));
   if (!r.demo) body.push(el('p', 'note', r.usage.calls ? fmt(T.cost, { c: r.usage.calls, t: r.usage.tok }) : T.costNo));
   page('result', { art: PD_ART.panel({ mark: mark, mood: mood }), body: body, buttons: r.demo ? [{ text: T.go, main: true, act: draw }, { text: T.home, act: home }]
@@ -231,6 +232,7 @@ function result(fresh) {
     /* the marks land one by one */
     rows.forEach(function (x, i) { x.classList.add('late'); setTimeout(function () { if (R !== r) return; x.classList.remove('late'); if (view === 'result') PAD.sfx('hit'); }, 350 + i * 450); });
     setTimeout(function () { if (R === r && view === 'result') PAD.sfx(k >= 3 ? 'win' : k <= 0 ? 'lose' : 'coin'); }, 350 + rows.length * 450 + 150);
+    if (fx) { fx.classList.add('late'); setTimeout(function () { fx.classList.remove('late'); }, 350 + rows.length * 450); }
     if (!r.demo) { keepScore(r, t); if (r.usage.calls && PAD.ai) PAD.ai.endGame(r.id); }
   }
 }
@@ -251,7 +253,7 @@ function second(r, d, text) {
   if (r.v.by !== 'ai') {
     var row = el('div', 'row');
     T.selfA[d].forEach(function (t, k) { var b = el('button', '', t); b.type = 'button'; b.addEventListener('click', function () { set(k * 2); }); row.appendChild(b); });
-    page('self2', { body: [el('h2', '', T.dim[d]), el('p', 'q', '「' + (text || T.nothing) + '」'), el('p', '', fmt(T.selfQ[d], { b: r.item[LANG].bad })), row] });
+    page('self2', { body: [el('h2', '', T.dim[d]), el('p', 'q', mk(text || T.nothing)), el('p', '', fmt(T.selfQ[d], { b: r.item[LANG].bad })), row] });
     return;
   }
   waiting('all');
