@@ -50,6 +50,9 @@ function pad(opts = {}) {
       usage: () => Promise.resolve({ calls: calls.length, in: calls.length * 1000, out: calls.length * 40 }),
       endGame: (g) => ended.push(g),
     },
+    exports: [],
+    exportFile(f) { p.exports.push(f); return Promise.resolve("saved"); },
+    importFile() { return Promise.resolve(opts.file ? { name: "game.json", data: opts.file() } : null); },
   };
   lastPad = p;
   return p;
@@ -526,3 +529,137 @@ test("the witch is told, and only she, that a player the werewolves attacked can
   }
   assert.ok(told > 0, "the witch heard it in her turns after the first night");
 });
+
+/* export and replay: the game as a file, and the file played back like a game being watched */
+async function watched(seed = 1) {
+  const p = pad({ ai: (req) => /The game is over/.test(lastMsg(req)) ? JSON.stringify({ think: "复盘", say: "我这局看走眼了。" }) : legal(req) });
+  const app = bootDom(FILE, { pad: p, seed });
+  await run(app, () => false, 5);
+  pick(app, "watch");
+  await run(app, () => p.saves.game && p.saves.game.w.winner);
+  await run(app, () => p.saves.game.post, 50);
+  return { p, app };
+}
+test("the export holds every card, event, thought and after-game line, and nothing of the lines or the models' conversations", async () => {
+  const { p, app } = await watched();
+  assert.equal(app.els.exportBtn.hidden, false);
+  click(app.els.exportBtn);
+  await flush();
+  assert.equal(p.exports.length, 1);
+  const f = p.exports[0], o = JSON.parse(f.data), g = p.saves.game;
+  assert.match(f.name, /^werewolf-ww.+\.json$/);
+  assert.equal(o.app, "werewolf");
+  assert.deepEqual(o.game.roles, g.w.roles);
+  assert.equal(o.game.events.length, g.w.events.length);
+  assert.equal(o.game.post.length, 6);
+  assert.ok(o.game.minds.length > 10);
+  for (const k of ["mem", "pend", "line", "tok", "bot", "seed"]) assert.ok(!(k in o.game), k + " stays out");
+  assert.doesNotMatch(f.data, /"messages"|Line A|"r":/, "no conversation, line name or random state");
+});
+test("in your own game the export waits until the cards are shown to you", async () => {
+  const { p, app } = await seated("villager");
+  let seenHidden = false;
+  for (let i = 0; i < 4000 && !(p.saves.game && p.saves.game.w.winner); i++) {
+    app.advance(100); await flush();
+    const g = p.saves.game;
+    if (g && !g.w.winner && (g.w.alive[g.me] || lastDue(g))) { assert.equal(app.els.exportBtn.hidden, true, "no export before the cards are shown"); seenHidden = true; }
+    const bs = actButtons(app);
+    if (!bs.length) continue;
+    const say = walk(actPanel(app)).find((e) => e.id === "say");
+    if (say) { say.value = "我先听听。"; click(bs.find((b) => b.getAttribute("data-v") === "say")); }
+    else click(bs.find((b) => b.getAttribute("data-v") === "none") || bs.find((b) => /^\d$/.test(b.getAttribute("data-v"))));
+  }
+  assert.ok(seenHidden);
+  assert.equal(app.els.exportBtn.hidden, false, "after the game it is there");
+});
+test("a loaded game plays back line by line with every card shown, calls no AI, and leaves a saved half game alone", async () => {
+  const { p } = await watched(2);
+  const data = JSON.stringify(WWR_pack(p));
+  const half = pad({ file: () => data });
+  const app = bootDom(FILE, { pad: half, seed: 9 });
+  await run(app, () => false, 5);
+  pick(app, "play");
+  await run(app, () => half.saves.game, 10);
+  click(app.els.menuBtn);
+  const kept = JSON.stringify(half.saves.game), calls = half.calls.length;
+  pick(app, "load");
+  await run(app, () => /回放：第/.test(text(app.els.hint)), 20);
+  assert.equal(app.els.run.hidden, true);
+  assert.match(text(app.els.act), /暂停/);
+  /* six role marks from the first line, as when watching */
+  const marks = app.els.seats.children.slice(-6).flatMap((c) => walk(c)).filter((e) => /\bmark\b/.test(e.className || "")).length;
+  assert.equal(marks, 6);
+  await run(app, () => /回放完了/.test(text(app.els.hint)), 4000);
+  const log = text(app.els.log), g0 = p.saves.game;
+  for (const e of g0.w.events.filter((e) => e.k === "speak").slice(0, 5)) assert.ok(log.includes(e.text), "speech " + e.text);
+  assert.match(log, /感言 我这局看走眼了。/);
+  assert.match(text(app.els.act), /从头再看/);
+  assert.equal(half.calls.length, calls, "no AI call: " + half.calls.slice(calls).map((c) => c.who + " " + lastMsg(c).slice(-120)).join(" | "));
+  assert.equal(JSON.stringify(half.saves.game), kept, "the saved half game is untouched");
+  soundRules(app.get("WWS").trace, "replay");
+  click(app.els.menuBtn);
+  assert.ok(acts(app).includes("resume"), "the half game is still offered");
+});
+test("the replay's pause, next line and to-the-end do what they say", async () => {
+  const { p } = await watched(3);
+  const half = pad({ file: () => JSON.stringify(WWR_pack(p)) });
+  const app = bootDom(FILE, { pad: half });
+  await run(app, () => false, 5);
+  pick(app, "load");
+  await run(app, () => app.els.hint && /回放：第 1 \//.test(text(app.els.hint)), 20);
+  assert.ok(app.els.hint, "replay started: " + app.els.cover.getAttribute("data-note"));
+  const btnBy = (v) => walk(app.els.act.children[app.els.act.children.length - 1]).find((e) => e.getAttribute && e.getAttribute("data-v") === v);
+  const line = () => +(/第 (\d+) \//.exec(text(app.els.hint)) || [0, -1])[1];
+  click(btnBy("rp-pause"));
+  const at = line();
+  app.advance(20000); await flush();
+  assert.equal(line(), at, "paused");
+  click(btnBy("rp-next"));
+  assert.equal(line(), at + 1, "one line on");
+  app.advance(20000); await flush();
+  assert.equal(line(), at + 1, "still paused");
+  click(btnBy("rp-end"));
+  assert.match(text(app.els.hint), /回放完了/);
+});
+test("a bad file, another app's file or a broken one says so; an older export without thoughts or after-game lines still plays", async () => {
+  for (const bad of ["not json", JSON.stringify({ app: "odd-word", game: {} }), JSON.stringify({ app: "werewolf", game: { names: [1, 2], roles: [], events: [] } })]) {
+    const p = pad({ file: () => bad });
+    const app = bootDom(FILE, { pad: p });
+    await run(app, () => false, 5);
+    pick(app, "load");
+    await run(app, () => false, 5);
+    assert.equal(app.els.table.hidden, true, "no replay for " + bad.slice(0, 30));
+    assert.equal(app.els.cover.getAttribute("data-note"), "这个文件不是狼人杀导出的一局");
+  }
+  /* the reader on its own: unknown fields dropped, text kept as text and cut, seats out of range dropped */
+  const ctx = vm.createContext({ Math, JSON, String, Array, Object, isFinite, atob: (s) => Buffer.from(s, "base64").toString("binary"), TextDecoder, Uint8Array, decodeURIComponent, Date });
+  vm.runInContext(readFileSync("registry/apps/werewolf/src/replay.js", "utf8") + "\nthis.WWR = WWR;", ctx);
+  const { p } = await watched(4);
+  const o = JSON.parse(JSON.stringify(WWR_pack(p)));
+  delete o.game.minds; delete o.game.post;
+  o.game.events.forEach((e) => { if (e.k === "votes") delete e.voters; });
+  o.game.events.push({ k: "speak", s: 9, text: "x" }, { k: "hack", s: 1 }, { k: "speak", s: 1, d: 2, ph: "day", text: "<b>x</b>".repeat(200), evil: 1 });
+  o.game.names[0] = "很长很长很长很长很长很长很长很长";
+  const r = ctx.WWR.read(JSON.stringify(o));
+  assert.ok(r, "an older export reads");
+  assert.equal(r.post.length, 0);
+  assert.equal(r.minds.length, 0);
+  assert.ok(r.events.every((e) => ctx.WWR.KINDS.includes(e.k)), "unknown kinds dropped");
+  const last = r.events[r.events.length - 1];
+  assert.equal(last.text.length, 600);
+  assert.ok(!("evil" in last));
+  assert.equal(r.names[0].length, 12);
+  assert.ok(r.events.filter((e) => e.k === "votes").every((e) => Array.isArray(e.voters)), "voters filled in");
+  /* and it plays */
+  const app = bootDom(FILE, { pad: pad({ file: () => JSON.stringify(o) }) });
+  await run(app, () => false, 5);
+  pick(app, "load");
+  await run(app, () => app.els.hint && /回放完了/.test(text(app.els.hint)), 4000);
+  assert.match(text(app.els.hint), /回放完了/);
+});
+/* the file a watched game exports, as the app writes it */
+function WWR_pack(p) { return JSON.parse(p.exports.length ? p.exports[0].data : JSON.stringify(exportOf(p))); }
+function exportOf(p) {
+  const g = p.saves.game;
+  return { app: "werewolf", v: 1, game: { lang: g.lang, mode: g.mode, me: g.me, names: g.names, faces: g.faces, roles: g.w.roles, events: g.w.events, winner: g.w.winner, minds: g.minds, post: g.post || [] } };
+}
