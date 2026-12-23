@@ -1,7 +1,7 @@
 /* 狼人杀 / Werewolf: the rules engine for the six-player board. MIT.
  *
- * Step 1 of the werewolf trial (docs/design/werewolf.md): no AI and no screen yet. It moves to
- * registry/apps/werewolf/src/ when the app is made; tools/werewolf-sim.mjs plays it with rule bots.
+ * The engine of the werewolf app (docs/design/werewolf.md); tools/werewolf-sim.mjs plays it with rule bots, and
+ * src/agents.js asks the AI seats.
  *
  * The board: 2 wolves, the seer, the witch, 2 villagers. Nights run wolves, witch, seer. The witch has one save
  * and one poison for the game, uses at most one a night, may save herself on the first night only, and is not
@@ -128,6 +128,7 @@
       var text = String(a.text == null ? "" : a.text);
       var e = { k: d.kind === "last" ? "last" : (d.pk ? "pk" : "speak"), s: d.seat, text: text };
       if (a.claim) e.claim = a.claim;
+      if (a.ai) e.ai = 1; /* the seat's model said it: its own conversation holds it already */
       ev(s, e);
       s.queue.shift();
       if (s.queue.length) return null;
@@ -150,7 +151,7 @@
         if (tally[t] > top) { top = tally[t]; best = [+t]; } else if (tally[t] === top) best.push(+t);
       }
       best.sort(function (x, y) { return x - y; });
-      ev(s, { k: "votes", pk: d.pk, votes: shown });
+      ev(s, { k: "votes", pk: d.pk, votes: shown, voters: d.seats.slice() });
       if (best.length === 1) return voteOut(s, best[0]);
       if (!d.pk && best.length > 1) {
         s.tied = best;

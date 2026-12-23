@@ -2,7 +2,8 @@
  *
  * A bot decides from WW.view(s, seat) only, never from the hidden roles, with one exception that the runs need:
  * when two players both claim the seer, p.read is the chance that a good bot believes the true one (how well the
- * good side reads a fake claim), and that coin is the only place a bot looks at a role. mem is one object per game.
+ * good side reads a fake claim), and that coin is the only place a bot looks at a role (read null: a fair coin, no
+ * look, which is how the app's fallback plays). mem is one object per game.
  *
  * p: seerReveal (the day the seer claims; Infinity never), fakeClaim (chance a wolf counter-claims the seer),
  * read (see above), save1 (chance the witch saves the first night's victim), poison (chance she poisons a wolf she
@@ -40,9 +41,12 @@
     if (cl.length === 1) return cl[0];
     var key = k.seat + ":" + cl.join(",");
     if (!(key in mem.trust)) {
-      var real = cl.filter(function (x) { return s.roles[x] === "seer"; })[0];
-      var fake = cl.filter(function (x) { return x !== real; });
-      mem.trust[key] = real != null && rng() < p.read ? real : pick(rng, real != null ? fake : cl);
+      if (p.read == null) mem.trust[key] = pick(rng, cl);
+      else {
+        var real = cl.filter(function (x) { return s.roles[x] === "seer"; })[0];
+        var fake = cl.filter(function (x) { return x !== real; });
+        mem.trust[key] = real != null && rng() < p.read ? real : pick(rng, real != null ? fake : cl);
+      }
     }
     return mem.trust[key];
   }
@@ -69,7 +73,7 @@
 
   function wolfTarget(s, k, options, rng, mem, tag) {
     if (mem.wolf[tag] != null && options.indexOf(mem.wolf[tag]) >= 0) return mem.wolf[tag];
-    var seers = k.order.filter(function (x) { return options.indexOf(x) >= 0 && s.roles[x] !== "wolf"; });
+    var seers = k.order.filter(function (x) { return options.indexOf(x) >= 0 && k.mates.indexOf(x) < 0; });
     var named = [];
     if (mem.fakeResults) mem.fakeResults.forEach(function (c) { if (c.wolf && options.indexOf(c.s) >= 0) named.push(c.s); });
     var t = seers.length ? seers[0] : (named.length ? named[0] : pick(rng, options));

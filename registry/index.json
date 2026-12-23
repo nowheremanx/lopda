@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-22",
+  "generated": "2026-12-23",
   "apps": [
     {
       "spec": "lopda/1",
@@ -1947,6 +1947,48 @@
       "path": "apps/midlife/index.html",
       "sha256": "3e8b367b8f26ba246717893f88d5faf803145734be85ee05a4f1745cf000da3e",
       "bytes": 462255
+    },
+    {
+      "spec": "lopda/1",
+      "id": "werewolf",
+      "name": "狼人杀",
+      "glyph": "狼",
+      "category": "game",
+      "icon": [
+        "................",
+        "..0.......0.....",
+        "..00.....00.....",
+        "..000...000.....",
+        "..000000000.....",
+        "..001000100.....",
+        "..000000000..1..",
+        "...0000000..111.",
+        "...0002000.11111",
+        "....00000...111.",
+        ".....000.....1..",
+        "................",
+        "2222222222222222",
+        "................",
+        "................",
+        "................"
+      ],
+      "version": "0.1.0",
+      "released": "2026-12-23",
+      "description": "试玩版：六个 AI 一桌玩 6 人局狼人杀（2 狼、预言家、女巫、2 民），你在旁边用上帝视角看，夜里的刀、药、查验和每人的想法都看得到。",
+      "i18n": {
+        "en": {
+          "name": "Werewolf",
+          "description": "Trial: six AI play werewolf; you watch every night move and thought."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "permissions": [
+        "ai"
+      ],
+      "path": "apps/werewolf/index.html",
+      "sha256": "3ea25caa7fa6d7080a670e05d50f9530c715c791d261ea6fa31004d83c52c37e",
+      "bytes": 61131
     }
   ]
 }
