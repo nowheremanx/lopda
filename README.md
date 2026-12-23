@@ -132,7 +132,8 @@ them, and a reinstall of the same app carries on.
 Three things go online, and only these three. The tuner plays the stations you pick from their own servers, and
 its Find page sends the words you search for to the radio-browser.info directory; it keeps only links, never audio. The calendar fetches next year's table of China's holidays from jsDelivr
 when it is missing (the tables up to now ship with the app). And if you add your own key in Settings → AI line (off
-until you do; DeepSeek, Kimi, Qwen, SiliconFlow, OpenRouter or Anthropic, and each key goes only to its own provider), Scripts
+until you do; DeepSeek, Kimi, Qwen, SiliconFlow, OpenRouter, Anthropic, OpenAI,
+or an OpenAI-compatible address of your own; each key goes only to its own service), Scripts
 can write and revise a program for you, Tape4 can edit a tape with you, the pet can bring home a souvenir it made up, and
 store apps that ask for AI (Odd Word's table of AI players) can send text down your line. Each request carries only what it needs (the script you asked for, the tape being edited, the
 pet's mood and the season, a game's own lines), never your notes or photos, and the key is not in the backup. Apps cannot reach

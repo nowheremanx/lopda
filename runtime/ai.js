@@ -1,7 +1,9 @@
 /*
- * Lo-PDA runtime: the AI line (decisions.md sections 34 and 61). Five OpenAI-compatible chat completions providers and
+ * Lo-PDA runtime: the AI line (decisions.md sections 34, 61 and 122). Six OpenAI-style chat completions providers and
  * Anthropic's own Messages API from a fixed table; the request goes to the chosen provider's own address, called straight from the page with the user's own
- * key, and the key is only ever sent there (never to another provider, never to a URL a caller passes). Each provider
+ * key, and the key is only ever sent there (never to another provider, never to a URL a caller passes). One more entry,
+ * "custom", is an OpenAI-compatible service the user typed the address of: that address is stored with its key in one line and
+ * is read for that entry only, so a table provider's key can never follow it. Each table provider
  * answers the browser's CORS check, so no server sits in between. Streams the answer as server-sent events and hands it
  * over piece by piece. A model can think for minutes before it writes; a reasoning model streams its thinking.
  * Every byte that arrives is reported (onSignal), so a screen can show the line is alive and not stuck.
@@ -14,10 +16,10 @@ var URL_CHAT="https://openrouter.ai/api/v1/chat/completions",
   MODEL="openrouter/auto",  // OpenRouter picks a model when the user has not named one
   IDLE=60000,               // give up when nothing arrived for this long (a slow model thinks before it writes)
   LIST_MS=20000,            // a provider's model list that has not arrived by then is given up
-  THINK_ROOM=4000;          // max_tokens added for the thinking of a turn that may think (ask({room:true}))
+  THINK_ROOM=4000,          // max_tokens added for the thinking of a turn that may think (ask({room:true}))
+  PROBE_MS=8000;            // the questions asked after a call that failed without a word: a host that has not answered by then is out of reach
 
-/* The providers: five OpenAI-compatible chat completions endpoints, in the order the screens list them
-   (decisions.md section 61). The address is the only place the key is sent; providers are never tried in turn.
+/* The providers, in the order the screens list them (decisions.md sections 61 and 122). The address is the only place the key is sent; providers are never tried in turn.
    models: the provider's own model list, the same OpenAI-compatible shape (the line page's 从列表选 fetches it);
    only OpenRouter's is public, the rest need that line's key. idle: optional, an override of IDLE in milliseconds.
    usageOpt: the provider documents stream_options {include_usage: true}, so the stream ends with the call's token counts
@@ -26,7 +28,10 @@ var URL_CHAT="https://openrouter.ai/api/v1/chat/completions",
    from each provider's own docs: OpenRouter reasoning.effort "low" (some models refuse "none"), DeepSeek
    thinking.type "disabled", Kimi reasoning_effort "low" (its thinking cannot be turned off and counts against max_tokens,
    so thinkRoom is added to max_tokens), Qwen and SiliconFlow enable_thinking false. A provider or model that refuses the
-   field with HTTP 400 is asked once more without it. */
+   field with HTTP 400 is asked once more without it.
+   maxField: the name the output limit goes by when it is not max_tokens. noTemp: the provider's models refuse a temperature.
+   listKeep / listDrop: which ids of a mixed model list can chat (listed() below). blind: a refusal may come without the
+   headers that let a web page read it, so a call that failed without a word is looked into (reason() below). */
 var PROVIDERS=[
   /* https://openrouter.ai/docs */
   {id:"openrouter", name:{zh:"OpenRouter", en:"OpenRouter"}, url:URL_CHAT, models:"https://openrouter.ai/api/v1/models",
@@ -63,7 +68,25 @@ var PROVIDERS=[
      asks for effort "low": thinking stays on in the current models and counts against max_tokens, so thinkRoom is added. */
   {id:"anthropic", kind:"anthropic", name:{zh:"Anthropic", en:"Anthropic"}, url:"https://api.anthropic.com/v1/messages",
     models:"https://api.anthropic.com/v1/models", model:"claude-opus-5-6", vision:true, visionModel:"claude-opus-5-6",
-    site:"platform.claude.com", keyHint:"sk-ant-", quick:{output_config:{effort:"low"}}, thinkRoom:4000}
+    site:"platform.claude.com", keyHint:"sk-ant-", quick:{output_config:{effort:"low"}}, thinkRoom:4000},
+  /* https://developers.openai.com/api/docs/models and .../api/docs/pricing (2026-12-23): gpt-6.2-sol is the everyday model,
+     reads pictures, $2 / $10 per million tokens, on v1/chat/completions. max_tokens is refused there ("Use
+     'max_completion_tokens' instead") and so is any temperature but 1 while the model thinks. Sol refuses effort "none", so a
+     short turn asks for "low", which every current model takes; the thinking counts against the limit, so thinkRoom is
+     added; an older model that does not think is not sent it. Chat completions streams no thinking: a long think is silent, so the line waits longer (idle). /v1/models lists
+     every kind of model; the pattern keeps the ones that chat ("pro" and "codex" models answer on the Responses API only). Measured in Safari 27 and Chromium on 2026-12-23 with a wrong key: the CORS check of
+     both addresses passes, the chat address's 401 carries no Access-Control-Allow-Origin (the browser hides it), the model
+     list's 401 does: hence blind. */
+  {id:"openai", name:{zh:"OpenAI", en:"OpenAI"}, url:"https://api.openai.com/v1/chat/completions",
+    models:"https://api.openai.com/v1/models", model:"gpt-6.2-sol", vision:true, visionModel:"gpt-6.2-sol",
+    site:"platform.openai.com", keyHint:"sk-", usageOpt:true, maxField:"max_completion_tokens", noTemp:true,
+    quick:{reasoning_effort:"low"}, thinkRoom:4000, idle:180000, blind:true,
+    listKeep:/^(gpt-|chat-|o\d|ft:)/, listDrop:/image|audio|realtime|live|transcribe|tts|instruct|search|codex|-pro\b|cyber|daybreak|rosalind|-oss-/},
+  /* The user's own address (decisions.md section 122): any OpenAI-compatible service over https, often a relay. No address,
+     model or site here: they are the line's. What it runs is unknown, so the request follows OpenAI's names for the models
+     that need them (thinks() below), and one HTTP 400 is answered with the plainest request there is. */
+  {id:"custom", custom:true, name:{zh:"自定义", en:"Custom"}, url:"", models:"", model:"", vision:true, visionModel:"",
+    site:"", keyHint:"", usageOpt:true, quick:{reasoning_effort:"low"}, thinkRoom:4000, idle:180000, blind:true}
 ];
 var ANTHROPIC_VERSION="2026-10-21", ANTHROPIC_MAX=4096;  // max_tokens is required there; this when a caller gives none
 
@@ -112,6 +135,34 @@ function anthropicCode(type){
     type==="overloaded_error" || type==="api_error" ? "server" : type==="billing_error" ? "credit" : "http";
 }
 
+/* The address of a custom line as typed -> {base, host} or {err: "none" | "http" | "bad"}. https only: from an https page the
+   browser blocks http, and the key would travel in the clear. No user:password, query or fragment. A whole endpoint
+   (…/chat/completions) is cut back to its base; a bare host gets /v1, where these services listen. */
+function cleanBase(text){
+  var s=String(text==null ? "" : text).replace(/^\s+|\s+$/g,""), u, path;
+  if(!s) return {err:"none"};
+  if(/^http:/i.test(s)) return {err:"http"};
+  if(!/^[a-z][a-z0-9+.\-]*:\/\//i.test(s)) s="https://"+s;
+  try{ u=new URL(s); }catch(e){ return {err:"bad"}; }
+  if(u.protocol!=="https:" || !u.hostname || u.username || u.password || u.search || u.hash) return {err:"bad"};
+  if(!/[.:]/.test(u.hostname) && u.hostname!=="localhost") return {err:"bad"};
+  path=u.pathname.replace(/\/+$/,"").replace(/\/(chat\/completions|completions|models)$/,"").replace(/\/+$/,"");
+  return {base:u.origin+(path || "/v1"), host:u.host};
+}
+/* where one request goes: the table's own addresses, or for "custom" (and only there) the line's */
+function target(prov,base){
+  if(!prov.custom) return {url:prov.url, models:prov.models};
+  var b=cleanBase(base);
+  return b.base ? {url:b.base+"/chat/completions", models:b.base+"/models"} : null;
+}
+/* OpenAI's thinking models by name, also behind a relay ("openai/gpt-6-luna"): they want max_completion_tokens and no
+   temperature, and take reasoning_effort */
+function thinks(model){ model=String(model||""); return /(^|\/)(gpt-([5-9]|\d\d)|o\d)/i.test(model) && !/chat/i.test(model); }
+/* may this id of the provider's list be offered as a chat model? */
+function listed(prov,id){
+  return !(prov && prov.listKeep) || (prov.listKeep.test(id) && !prov.listDrop.test(id));
+}
+
 /* one entry by id, or null: the screens look a provider up before showing it, ask() refuses an unknown one */
 function provider(id){
   var found=null;
@@ -141,6 +192,19 @@ function httpCode(status){
 function bodyCode(id,status,json){
   var e=json && json.error;
   if(id==="anthropic" && e && e.type) return anthropicCode(e.type)==="http" ? null : anthropicCode(e.type);
+  /* https://developers.openai.com/api/docs/guides/error-codes (2026-12-23): out of money is a 429 like too many requests,
+     told apart by its type or code; a country it does not serve is a 403 */
+  if(id==="openai" && e){
+    if(e.type==="insufficient_quota" || /^(insufficient_quota|credit_balance_exhausted|(organization|project|api_key)_spend_limit_exceeded|organization_usage_limit_exceeded)$/.test(String(e.code||""))) return "credit";
+    if(e.code==="unsupported_country_region_territory") return "region";
+  }
+  /* the relays people run (one-api, new-api) say these with a 401, 403 or 503 and words of their own */
+  if(id==="custom" && e){
+    var w=[e.type,e.code,e.message].join(" ");
+    if(/insufficient_(user_)?quota|insufficient balance|额度不足|额度已用尽|余额不足/i.test(w)) return "credit";
+    if(e.code==="model_not_found") return "http";
+    if(e.code==="unsupported_country_region_territory") return "region";
+  }
   if(id==="kimi" && status===429 && e && e.type==="exceeded_current_quota_error") return "credit";
   if(id==="qwen"){
     if((status===403 || status===429) && ((json && json.code==="Arrearage") || (e && e.code==="Arrearage"))) return "credit";
@@ -164,9 +228,17 @@ function failed(res,pid){
   var status=res.status, got="", wait=retryAfter(res);
   try{ got=res.text ? res.text() : ""; }catch(e){ got=""; }
   function err(code){ var e=fail(code,"HTTP "+status); if(wait) e.wait=wait; return e; }
+  /* said: the service's own words, for the line test only (settings.js); an app never hears them. otherMax: it named the
+     newer field for the output limit, so the custom line's second try uses the other name */
+  function more(e,text,j){
+    var m=j && ((j.error && j.error.message) || j.message);
+    if(typeof m==="string" && m) e.said=m;
+    if(text && text.indexOf("max_completion_tokens")>=0) e.otherMax=true;
+    return e;
+  }
   return Promise.resolve(got).then(function(text){
     var j; try{ j=JSON.parse(text); }catch(e){ j=null; }
-    throw err(bodyCode(pid,status,j) || httpCode(status));
+    throw more(err(bodyCode(pid,status,j) || httpCode(status)),text,j);
   },function(){
     throw err(httpCode(status));
   });
@@ -180,20 +252,27 @@ function retryAfter(res){
 }
 
 /* env: {fetch, setTimeout, clearTimeout}
-   ask({provider, key, model, fallbackModel, messages, max, temperature, quick, onText(piece, all), onModel(name), onSignal(s),
+   ask({provider, base, key, model, fallbackModel, messages, max, temperature, quick, onText(piece, all), onModel(name), onSignal(s),
    onUsage({in, out, cached})}) -> Promise of
    the whole answer; .stop() ends it ("stopped"). provider is an id from PROVIDERS, missing means "openrouter"; model wins
    over fallbackModel, which wins over the provider's own default. s = {phase: "open" (the line is up, nothing written yet)
    | "think" | "write", think, text}: called once the response arrives and again for every piece, keep-alive comments
    included; think and text count characters.
-   models({provider, key}) -> Promise of the provider's parsed model list (see models() below). */
+   base: the address of a "custom" line (cleanBase()), ignored for every other provider.
+   models({provider, base, key}) -> Promise of the provider's parsed model list (see models() below).
+   probe({base}) -> Promise of whether a custom line's host answers at all (see probe() below). */
 function host(env){
   var later=env.setTimeout||setTimeout, unlater=env.clearTimeout||clearTimeout;
   function ask(o){
     var prov=provider(o.provider || "openrouter"), stopped=false, ctl=null;
     var quick=!!(o.quick && prov && prov.quick);
-    var ant=!!(prov && prov.kind==="anthropic");
-    function body(withQuick){
+    /* OpenAI's older models refuse the field with a 400 a web page cannot read, so it goes only to those that think */
+    if(prov && prov.id==="openai" && !thinks(o.model || o.fallbackModel || prov.model)) quick=false;
+    var ant=!!(prov && prov.kind==="anthropic"), own=!!(prov && prov.custom), otherMax=false, halt=null;
+    /* plain (a custom line's second try after HTTP 400): the model, the messages and the limit, nothing optional */
+    function body(withQuick,plain){
+      var openai=own && thinks(o.model), maxField=(prov && prov.maxField) || (openai ? "max_completion_tokens" : "max_tokens");
+      if(otherMax) maxField=maxField==="max_tokens" ? "max_completion_tokens" : "max_tokens";
       var b={model:o.model || o.fallbackModel || (prov ? prov.model : MODEL), messages:o.messages, stream:true}, k;
       if(ant){
         var am=anthropicMessages(o.messages);
@@ -204,26 +283,27 @@ function host(env){
            the cache up to the turn before */
         b.cache_control={type:"ephemeral"};
       }
-      else if(o.max) b.max_tokens=o.max;
-      if(!ant && typeof o.temperature==="number") b.temperature=o.temperature;
-      if(prov && prov.usageOpt) b.stream_options={include_usage:true};
+      else if(o.max) b[maxField]=o.max;
+      if(!ant && !plain && !openai && !(prov && prov.noTemp) && typeof o.temperature==="number") b.temperature=o.temperature;
+      if(prov && prov.usageOpt && !plain) b.stream_options={include_usage:true};
       if(withQuick){
         for(k in prov.quick) if(Object.prototype.hasOwnProperty.call(prov.quick,k)) b[k]=prov.quick[k];
-        if(prov.thinkRoom && b.max_tokens) b.max_tokens+=prov.thinkRoom;
+        if(prov.thinkRoom && b[maxField]) b[maxField]+=prov.thinkRoom;
       }
       /* a turn that may think (o.room, a store app's call that is not quick): many providers count the thinking against
          max_tokens, so the room for it is added, or the answer is cut off before it starts */
-      else if(o.room && b.max_tokens) b.max_tokens+=(prov && prov.thinkRoom) || THINK_ROOM;
+      else if((o.room || (plain && quick)) && b[maxField]) b[maxField]+=(prov && prov.thinkRoom) || THINK_ROOM;
       return b;
     }
-    /* one request; a short turn whose extra fields the provider refused (HTTP 400) goes once more without them */
+    /* one request; a short turn whose extra fields the provider refused (HTTP 400) goes once more without them, and a
+       custom line's request goes once more as plain as it can be */
     var p=run(quick).then(null,function(e){
-      if(quick && !stopped && e && e.message==="HTTP 400") return run(false);
+      if((quick || own) && !stopped && e && e.message==="HTTP 400"){ otherMax=own && !!e.otherMax; return run(false,own); }
       throw e;
     });
-    function run(withQuick){
+    function run(withQuick,plain){
       ctl=typeof AbortController==="function" ? new AbortController() : null;
-      var my=ctl, why=null, timer=0, all="", model="", think=0, sse=lines(), use=null;
+      var my=ctl, why=null, timer=0, all="", model="", think=0, sse=lines(), use=null, answered=false;
       function idle(){ unlater(timer); timer=later(function(){ why="timeout"; if(my) my.abort(); }, prov ? prov.idle || IDLE : IDLE); }
       function signal(){ if(o.onSignal) o.onSignal({phase:all ? "write" : think ? "think" : "open", think:think, text:all.length}); }
       /* one decoded piece: true once the stream said [DONE] */
@@ -249,6 +329,17 @@ function host(env){
         });
         return done;
       }
+      /* a service that did not stream: the whole answer, or an error under a 200, in one JSON body */
+      function whole(text){
+        var j, c; try{ j=JSON.parse(text); }catch(e){ j=null; }
+        if(!j || j.error) throw fail(j && bodyCode(prov.id,0,j) || "http","an error under a 200");
+        c=j.choices && j.choices[0];
+        if(j.model && o.onModel) o.onModel(j.model);
+        if(j.usage && typeof j.usage==="object" && o.onUsage) o.onUsage(usageOf(j.usage));
+        all=c && c.message && typeof c.message.content==="string" ? c.message.content : "";
+        if(all && o.onText) o.onText(all,all);
+        return all;
+      }
       /* one event of Anthropic's stream: true at message_stop. Its counts come in two parts (the prompt at the start, the
          answer at the end), kept together so the caller hears the whole */
       function anthropicEvent(j){
@@ -272,14 +363,24 @@ function host(env){
       return Promise.resolve().then(function(){
         if(!prov) throw fail("http","unknown provider");
         if(!o.key) throw fail("nokey");
+        var to=target(prov,o.base);
+        if(!to || (own && !o.model)) throw fail("http","no address or model");
         if(stopped) throw fail("stopped");
         idle();
-        return env.fetch(prov.url,{method:"POST", signal:my ? my.signal : undefined, credentials:"omit", referrerPolicy:"no-referrer", cache:"no-store",
+        /* a custom address may not hand the request on: the key and the words stay with the host the user typed */
+        return env.fetch(to.url,{method:"POST", redirect:own ? "error" : "follow", signal:my ? my.signal : undefined, credentials:"omit", referrerPolicy:"no-referrer", cache:"no-store",
           headers:(function(){ var h=keyHeaders(prov,o.key); h["Content-Type"]="application/json"; return h; })(),
-          body:JSON.stringify(body(withQuick))});
+          body:JSON.stringify(body(withQuick,plain))});
       }).then(function(res){
+        answered=true;
         if(!res.ok) return failed(res, prov.id);
         signal();
+        if(own){
+          var type=""; try{ type=String(res.headers.get("content-type")||""); }catch(e){ type=""; }
+          /* a web page is not an answer: the address leads to the service's site, not its API */
+          if(/text\/html/i.test(type)) throw fail("http","a web page");
+          if(/application\/json/i.test(type)) return res.text().then(whole);
+        }
         if(!res.body || !res.body.getReader) return res.text().then(function(t){ take(t+"\n"); return all; });
         var rd=res.body.getReader(), dec=new TextDecoder();
         function pump(){
@@ -301,10 +402,12 @@ function host(env){
         unlater(timer);
         /* ours carry a word; a DOMException's code is a number (an abort is 20) */
         if(e && typeof e.code==="string") throw e;
-        throw fail(stopped ? "stopped" : why || "offline", e && e.message);
+        if(stopped || why || answered || !prov.blind) throw fail(stopped ? "stopped" : why || "offline", e && e.message);
+        /* 停止 does not wait for the reason */
+        return Promise.race([reason(prov,o),new Promise(function(done){ halt=function(){ done("stopped"); }; })]).then(function(code){ throw fail(stopped ? "stopped" : code, e && e.message); });
       });
     }
-    p.stop=function(){ stopped=true; if(ctl) ctl.abort(); };
+    p.stop=function(){ stopped=true; if(ctl) ctl.abort(); if(halt) halt(); };
     return p;
   }
   /* models({provider, key}) -> Promise of the provider's model list, parsed from its own address. The key rides along
@@ -317,11 +420,13 @@ function host(env){
     var work=Promise.resolve().then(function(){
       if(!prov) throw fail("http","unknown provider");
       if(prov.id!=="openrouter" && !key) throw fail("nokey");
+      var to=target(prov,o.base);
+      if(!to) throw fail("http","no address");
       var headers=prov.id!=="openrouter" ? keyHeaders(prov,key) : {};
-      return env.fetch(prov.models,{method:"GET", signal:ctl ? ctl.signal : undefined, credentials:"omit", referrerPolicy:"no-referrer", cache:"no-store",
+      return env.fetch(to.models,{method:"GET", redirect:prov.custom ? "error" : "follow", signal:ctl ? ctl.signal : undefined, credentials:"omit", referrerPolicy:"no-referrer", cache:"no-store",
         headers:headers});
     }).then(function(res){
-      if(!res.ok) throw fail(httpCode(res.status), "HTTP "+res.status);
+      if(!res.ok) return failed(res, prov.id);
       return res.json();
     },function(e){
       if(e && typeof e.code==="string") throw e;
@@ -332,10 +437,36 @@ function host(env){
     });
     return Promise.race([work,limit]).then(function(v){ unlater(timer); return v; },function(e){ unlater(timer); throw e; });
   }
-  return {ask:ask, models:models};
+  /* A chat request that failed before any answer could be read. The browser says no more than "failed", so the model list,
+     which costs nothing, is asked with the same key: what it answers is the reason. -> "key", "credit", "region", "busy",
+     "server": it said so; "hidden": the list is fine, so the chat address refused in words a web page may not read (no
+     credit, or not this model, most of the time); "cors": a custom line's host is there but lets no web page call it;
+     "offline": nobody answered. */
+  function reason(prov,o){
+    return models({provider:prov.id, base:o.base, key:o.key, wait:PROBE_MS}).then(function(){ return "hidden"; },function(e){
+      var c=e && e.code;
+      if(c==="offline" || c==="listtimeout") return prov.custom ? probe(o).then(function(there){ return there ? "cors" : "offline"; }) : "offline";
+      return typeof c==="string" && c!=="http" ? c : prov.custom ? "http" : "hidden";
+    });
+  }
+  /* A browser says the same nothing for "no such host" and "that host does not let web pages call it" (CORS). So
+     a custom line's host is asked once more in no-cors mode, without the key and without a word of ours: an answer nobody
+     may read still says the host is there. -> true: it answers, so the web page is what it refuses; false: out of reach. */
+  function probe(o){
+    var to=target(provider("custom"),o && o.base), timer=0;
+    if(!to) return Promise.resolve(false);
+    var ctl=typeof AbortController==="function" ? new AbortController() : null;
+    return Promise.race([
+      Promise.resolve().then(function(){
+        return env.fetch(to.models,{method:"GET", mode:"no-cors", signal:ctl ? ctl.signal : undefined, credentials:"omit", referrerPolicy:"no-referrer", cache:"no-store"});
+      }).then(function(){ return true; },function(){ return false; }),
+      new Promise(function(done){ timer=later(function(){ if(ctl) try{ ctl.abort(); }catch(e){} done(false); },PROBE_MS); })
+    ]).then(function(v){ unlater(timer); return v; });
+  }
+  return {ask:ask, models:models, probe:probe};
 }
 
 window.LopdaAI={host:host, lines:lines, httpCode:httpCode, bodyCode:bodyCode, usageOf:usageOf, anthropicMessages:anthropicMessages,
   anthropicUsage:anthropicUsage, URL:URL_CHAT, MODEL:MODEL, IDLE:IDLE, LIST_MS:LIST_MS,
-  PROVIDERS:PROVIDERS, provider:provider};
+  PROVIDERS:PROVIDERS, provider:provider, cleanBase:cleanBase, listed:listed};
 })();

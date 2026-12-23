@@ -11688,7 +11688,7 @@ test("AI line: the lines page: add DeepSeek and OpenRouter, switch one off, choo
   /* DeepSeek: choose the provider, paste the key, save; the new line is tested at once */
   await p.click("#set-ai-add-open");
   await p.waitForFunction(() => !document.getElementById("set-ai-add").hidden);
-  assert.equal(await p.locator("#set-ai-providers li").count(), 6, "five chat completions providers and Anthropic");
+  assert.equal(await p.locator("#set-ai-providers li").count(), 8, "six chat completions providers, Anthropic and the custom line");
   assert.ok(await fits(), "the provider page fits 331 px");
   await p.click('[data-provider="deepseek"]');
   await p.waitForFunction(() => !document.getElementById("set-ai-line").hidden);
@@ -11818,6 +11818,100 @@ test("AI line: the lines page: add DeepSeek and OpenRouter, switch one off, choo
   await p.waitForFunction(() => !document.getElementById("set-ai-main").hidden);
   assert.ok(await fits(), "the list still fits 331 px");
   assert.deepEqual(errors, []);
+});
+
+test("AI line: a custom line: https address, key, then a model from its own list; the key stays with its host and no app hears the address", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await page(t, { locale: "zh-CN", viewport: { width: 331, height: 359 }, hasTouch: true });
+  await p.addInitScript(() => { Math.random = () => 0; });
+  const seen = [];
+  p.on("request", (r) => seen.push({ url: r.url(), auth: r.headers().authorization || "" }));
+  /* one-api and new-api answer the CORS check with "*" for everything */
+  const open = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+  const relay = async (r) => {
+    const q = r.request();
+    if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: { ...open, "access-control-allow-headers": "authorization, content-type" } });
+    if (q.method() === "GET") return r.fulfill({ status: 200, headers: open, contentType: "application/json", body: JSON.stringify({ data: [{ id: "gpt-6-luna" }, { id: "deepseek-v4" }] }) });
+    const last = JSON.parse(q.postData()).messages.pop().content;
+    return r.fulfill({ status: 200, headers: { ...open, "content-type": "text/event-stream" },
+      body: "data: " + JSON.stringify({ choices: [{ delta: { content: Array.isArray(last) ? "A" : "2" } }] }) + "\n\ndata: [DONE]\n\n" });
+  };
+  await p.route("https://relay.example/**", relay);
+  await p.route("https://other.example/**", relay);
+  await p.goto(base + "/runtime/", { waitUntil: "load" });
+  await p.waitForFunction(() => window.LP && LP.ai && LP.ai._test.state().loaded);
+  const fits = () => p.evaluate(() => document.documentElement.scrollWidth <= 331);
+  const state = () => p.locator("#set-ai-line-state").innerText();
+  await p.evaluate(() => LP.builtins.filter((b) => b.id === "settings")[0].open());
+  await p.click("#set-ai-open");
+  await p.click("#set-ai-add-open");
+  await p.click('[data-provider="deepseek"]');
+  assert.equal(await p.locator("#set-ai-url-row").isHidden(), true, "only a custom line has an address");
+  await p.click("#set-ai-line-back");
+  await p.click("#set-ai-add-open");
+  await p.click('[data-provider="custom"]');
+  assert.equal(await p.locator("#set-ai-line-title").innerText(), "自定义");
+  assert.match(await p.locator("#set-ai-url-hint").innerText(), /看得到这把 key 和发出去的每一句话.*冒充/);
+  assert.equal(await p.locator("#set-ai-vmodel-row").isHidden(), true, "address, key and model are all it asks");
+  assert.ok(await fits(), "the custom page fits 331 px");
+  await p.fill("#set-ai-key", "sk-relay-7777");
+  await p.fill("#set-ai-url", "http://relay.example/v1");
+  await p.click("#set-ai-save");
+  assert.match(await state(), /要用 https/);
+  assert.equal(await p.inputValue("#set-ai-url"), "http://relay.example/v1", "what was typed stays");
+  await p.fill("#set-ai-url", "relay.example/v1/chat/completions");
+  await p.click("#set-ai-save");
+  assert.match(await state(), /还差模型名/);
+  assert.equal(await p.inputValue("#set-ai-url"), "https://relay.example/v1");
+  assert.equal(await p.evaluate(() => LP.ai.on("scripts")), false, "no model, no line");
+  /* the model from the relay's own list, then the line is tried */
+  await p.click("#set-ai-model-pick");
+  await p.locator("#set-ai-model-list li", { hasText: "deepseek-v4" }).waitFor();
+  assert.deepEqual(await p.$$eval("#set-ai-model-list li span", (l) => l.map((x) => x.textContent)), ["deepseek-v4", "gpt-6-luna"], "no default row");
+  await p.locator("#set-ai-model-list li", { hasText: "deepseek-v4" }).click();
+  await p.click("#set-ai-save");
+  await p.waitForFunction(() => /线路正常/.test(document.getElementById("set-ai-line-state").textContent));
+  assert.deepEqual(await p.evaluate(() => [LP.ai.line("scripts").provider, LP.ai.site("scripts")]), ["custom", "relay.example"]);
+  const told = await p.evaluate(() => JSON.stringify(LP.ai.apps.lines()));
+  assert.match(told, /自定义/);
+  assert.doesNotMatch(told, /relay|7777/, "an app hears neither the address nor the key");
+  /* another host wants the key again; another path on the same host does not */
+  await p.fill("#set-ai-url", "https://other.example/v1");
+  await p.click("#set-ai-save");
+  assert.match(await state(), /other\.example：把它的 key 再粘贴一次/);
+  assert.equal((await aiDoc(p)).lines[0].url, "https://relay.example/v1", "nothing changed");
+  await p.fill("#set-ai-url", "https://relay.example/api/v1");
+  await p.click("#set-ai-save");
+  await p.waitForFunction((path) => LopdaPlatform.db.doc(path).get().then((s) => s.data().lines[0].url === "https://relay.example/api/v1"), AIDOC);
+  assert.equal((await aiDoc(p)).lines[0].key, "sk-relay-7777");
+  await p.click("#set-ai-line-back");
+  assert.match(await p.locator("#set-ai-lines li .set-ai-status").innerText(), /^relay\.example · 正常/);
+  assert.ok(await fits(), "the list fits 331 px");
+  assert.deepEqual(seen.filter((r) => r.auth.includes("7777") && !r.url.startsWith("https://relay.example/")), [], "the key went to its own host only");
+  assert.deepEqual(errors, []);
+});
+
+test("AI line: when the browser hides the answer the test says which it is: a wrong OpenAI key, a relay closed to web pages, no such host", { skip, timeout: 60000 }, async (t) => {
+  const { p } = await page(t, { locale: "zh-CN" });
+  /* an allowed origin that is not ours: the browser keeps the answer from the page, as it does OpenAI's own 401 (2026-12-23) */
+  const shut = { "access-control-allow-origin": "https://elsewhere.example" };
+  await p.route("https://api.openai.com/**", (r) => (r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: AI_CORS })
+    : r.request().method() === "GET" ? r.fulfill({ status: 401, headers: AI_CORS, contentType: "application/json", body: '{"error":{"code":"invalid_api_key"}}' })
+      : r.fulfill({ status: 401, headers: shut, contentType: "application/json", body: '{"error":{"code":"invalid_api_key"}}' })));
+  await p.route("https://closed.example/**", (r) => r.fulfill({ status: 200, headers: shut, body: "{}" }));
+  await p.route("https://gone.example/**", (r) => r.abort());
+  await bootWithAi(p, { v: 2, next: 4, def: "l1", use: {}, key: "", model: "", scoreModel: "",
+    lines: [{ id: "l1", provider: "openai", n: 1, key: "sk-o", model: "", on: true, added: 1 },
+      { id: "l2", provider: "custom", n: 1, key: "sk-c", model: "m", url: "https://closed.example/v1", on: true, added: 2 },
+      { id: "l3", provider: "custom", n: 2, key: "sk-g", model: "m", url: "https://gone.example/v1", on: true, added: 3 }] });
+  await p.evaluate(() => LP.builtins.filter((b) => b.id === "settings")[0].open());
+  await p.click("#set-ai-open");
+  for (const [i, words] of [[0, /OpenAI：key 不对/], [1, /自定义 连得上，但不让网页直接调用/], [2, /连不上 自定义 2：没有信号，或者地址不对/]]) {
+    await p.locator("#set-ai-lines li").nth(i).locator(".set-ai-name").click();
+    await p.click("#set-ai-test");
+    await p.waitForFunction((s) => new RegExp(s).test(document.getElementById("set-ai-line-state").textContent), words.source);
+    await p.click("#set-ai-line-back");
+  }
+  await p.waitForFunction(() => /不让网页调用/.test(document.getElementById("set-ai-lines").textContent));
 });
 
 test("AI line: picking a vision model from the OpenRouter list fills the field and saves only with 保存", { skip, timeout: 45000 }, async (t) => {

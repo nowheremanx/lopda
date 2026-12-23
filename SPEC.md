@@ -905,7 +905,7 @@ PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; it
   `credit` (the player's balance), `http`, `server`, `offline`, `timeout`, `stopped`, `empty`, `badjson` (asked for JSON,
   none found; `err.text` holds the answer, `err.usage` what it cost), `noline` (the line named in `line` is off or gone), `rate` (the provider said too many requests, HTTP 429, even after the runtime's tries). Plan a way on for each: a rule-based move, a
   retry later, or a line to the player.
-- **The runtime retries.** A call that failed on the way (`timeout`: nothing arrived for a minute; `offline`, `server`,
+- **The runtime retries.** A call that failed on the way (`timeout`: nothing arrived for a minute, or three on a line whose thinking is silent; `offline`, `server`,
   `empty`, or `rate`, the provider's own "too many requests", whose tries wait longer and after which that line takes one
   call at a time, five seconds apart, for a minute) is sent again by the runtime, up to three tries in all, a few seconds apart,
   each metered and checked against the budgets; `onRetry` hears of each try. The promise rejects only when the last try

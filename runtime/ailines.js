@@ -5,10 +5,12 @@
  * `data/users/local/ai` and hands it here; tests/ailines.test.mjs runs them in Node.
  *
  * The document, v:2:
- *   {v:2, next, lines:[{id, provider, n, key, model, visionModel, on, added, last?}], def,
+ *   {v:2, next, lines:[{id, provider, n, key, url?, model, visionModel, on, added, last?}], def,
  *    use:{scripts|studio|score|pet|notes|apps: {line, model}}, key, model, scoreModel}
  * - model is what the line writes with, visionModel what it reads pictures with (Tape4's score reading); "" means the
  *   provider's default (on OpenRouter the score-model default, Sol).
+ * - url is there on a "custom" line only (decisions.md section 122): the address its key belongs to, as ai.js cleanBase() made
+ *   it. An older runtime does not know the provider "custom": it keeps the line with its url and key, and cannot use it.
  * - use entries only pick a line. use.score.model is kept only while no OpenRouter line exists to take an old score model.
  * - id is "l" + next, never reused after a delete, so a use entry cannot end up on a new line by accident.
  * - n numbers the lines of one provider ("DeepSeek", "DeepSeek 2"), fixed when the line is added.
@@ -86,10 +88,11 @@ function toDoc(st){
     scoreModel:mirror ? mirror.visionModel || "" : ""};
 }
 
-/* a line can carry requests: on, with a key, for a provider in the table (and one that can see, when asked) */
+/* a line can carry requests: on, with a key, for a provider in the table (and one that can see, when asked); a custom
+   line also needs its address and a model, since there is no default for either */
 function usable(l,providers,vision){
   var p=l && prov(providers,l.provider);
-  return !!(p && l.on && l.key && (!vision || p.vision));
+  return !!(p && l.on && l.key && (!vision || p.vision) && (!p.custom || (str(l.url) && l.model)));
 }
 /* the default is a line that is on; when it is turned off or deleted, the first line that is on takes over */
 function fixDef(st){
@@ -126,21 +129,23 @@ function name(line,providers,lang){
 }
 
 /* ---- changes; each returns the line touched (or true) and edits st in place ---- */
-function add(st,provider,key,model,now,visionModel){
+function add(st,provider,key,model,now,visionModel,url){
   var n=0;
   st.lines.forEach(function(l){ if(l.provider===provider) n=Math.max(n,l.n); });
   var l={id:"l"+st.next, provider:provider, n:n+1, key:str(key), model:str(model), visionModel:str(visionModel), on:true, added:now||0};
+  if(url) l.url=str(url);
   st.next++; st.lines.push(l);
   adoptScoreModel(st);
   fixDef(st);
   return l;
 }
-/* an empty key keeps the old one; visionModel undefined leaves it as it is */
-function edit(st,id,key,model,visionModel){
+/* an empty key keeps the old one; visionModel undefined leaves it as it is, and so does an empty url */
+function edit(st,id,key,model,visionModel,url){
   var l=find(st,id); if(!l) return null;
   if(key) l.key=key;
   l.model=str(model);
   if(visionModel!==undefined) l.visionModel=str(visionModel);
+  if(url) l.url=str(url);
   return l;
 }
 /* turning a line off keeps its key */
