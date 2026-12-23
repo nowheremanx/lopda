@@ -224,8 +224,10 @@ var WWAI = (function () {
   }
   /* the decision WW.next(w) waits for, asked of the AI seats; resolves to the act for WW.act */
   function decide(G, d, env) {
-    var L = lim(env), w = G.w, stops = [], out;
+    var L = lim(env), w = G.w, stops = [], out, stopped = false;
+    /* a call that finishes as the game is paused must not start the next one (the second wolf's answer) */
     function track(p) { stops.push(p); return p; }
+    function halt() { if (stopped) { var e = new Error("stopped"); e.code = "stopped"; throw e; } }
     if (d.kind === "wolf") {
       var opts = d.options.map(function (x) { return x + 1; }).join(", "), ws = d.seats.slice();
       /* the player, if a wolf, has the last word: the model teammate proposes first */
@@ -241,6 +243,7 @@ var WWAI = (function () {
         { options: d.options, mates: ws.slice(1), proposal: null }));
       out = ask1.then(function (r) {
         if (d.seats.length < 2) return { target: r.value.t };
+        halt();
         var p = r.value;
         return track(call(G, ws[1], env, "kill", "Your teammate " + who(G, lead) + " proposes killing " + who(G, p.t) +
           (p.say ? ": " + LoAgents.quote(p.say, 160) : ".") + " Agree, or pick another; your answer is final. You may pick seats " + opts + ".",
@@ -319,7 +322,7 @@ var WWAI = (function () {
     } else {
       out = Promise.reject(new Error("kind " + d.kind));
     }
-    out.stop = function () { stops.forEach(function (p) { if (p.stop) p.stop(); }); };
+    out.stop = function () { stopped = true; stops.forEach(function (p) { if (p.stop) p.stop(); }); };
     return out;
   }
 

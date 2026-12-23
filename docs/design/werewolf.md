@@ -109,7 +109,9 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
 - When the player is out, and when the game ends, everything shows: every card, the nights, every thought. The game
   goes on to its end with the player watching (my choice; the alternative, skipping ahead, would need rule bots and
   change the result).
-- Not yet: a structured seer claim from the player (models read it from the words), export and replay.
+- Not yet: a structured seer claim from the player (models read it from the words).
+- 0.4.0: export a game as JSON (once the cards are yours to see) and load one back as a replay, line by line, every card
+  and thought shown (`src/replay.js`, every field checked); the "files" permission.
 - 0.3.1: out with last words to say, you see nothing new until they are said (said, empty or skipped); after the game
   each AI seat says one line (one short call each, in parallel); "abstain" and "none" in place of 0; a new game's
   token line starts empty.
@@ -121,7 +123,7 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
 ## Next
 
 3. Measure real models with tools/werewolf-ai.mjs and in the app; adjust the playbook where they play badly.
-4. Export and replay.
+4. Showcase games shipped with the app, a share picture, the nine-seat board.
 
 Sources: https://hi8.com/g/langrensha/guize, https://www.langrensha.net/strategy/2021092802.html,
 https://werewolv.es/small-setups/playing-werewolf-mafia-with-six-players (wolves about 62% at six in their setup),

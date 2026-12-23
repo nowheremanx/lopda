@@ -24,7 +24,7 @@
     if (id !== "menu" && cover) { cover.destroy(); cover = null; }
     if (id === "menu") drawCover();
   }
-  function store() { if (G) { try { PAD.save("game", G); } catch (e) {} } }
+  function store() { if (G && G.mode !== "replay") { try { PAD.save("game", G); } catch (e) {} } }
 
   function newGame(mode) {
     var seed = (Math.random() * 2147483647) | 0, pool = NAMES[LANG].slice(), names = [];
@@ -40,6 +40,7 @@
       line: pick === "mix" ? names.map(function (n, k) { return ids.length ? ids[k % ids.length] : ""; }) : names.map(function () { return pick; }) };
   }
   function playing() { return G && G.mode === "play"; }
+  function replaying() { return !!(G && G.mode === "replay"); }
   /* everything shown: watching, the game over, or your seat out */
   function reveal() { return !playing() || !!G.w.winner || (!G.w.alive[G.me] && !lastWordsDue()); }
   /* out, with last words still to say (the first night's dead and the voted out have them; a later night's dead do not):
@@ -62,7 +63,10 @@
   }
   function nightHidden() { return !reveal() && G.w.phase === "night"; }
   /* the night's music: on from dusk to dawn while the game runs on the table, the same whatever happens in the dark */
-  function sound() { WWS.night(!!(G && running && !G.w.winner && G.w.phase === "night" && !$("table").hidden)); }
+  function sound() {
+    var on = replaying() ? RP && !RP.paused : running;
+    WWS.night(!!(G && on && !G.w.winner && G.w.phase === "night" && !$("table").hidden));
+  }
   /* the effects, only on what the whole table sees in the events one step added */
   function effects(from, wasNight) {
     var evs = G.w.events, i, e;
@@ -254,6 +258,8 @@
     var w = G.w;
     $("tag").textContent = w.winner ? T.win[w.winner] : fmt(w.phase === "night" ? T.night : T.day, { d: w.day });
     $("run").textContent = w.winner ? T.newGame : running ? T.pause : T.go;
+    $("run").hidden = replaying();
+    $("exportBtn").hidden = !canExport();
     $("thinkBtn").textContent = T.think + " " + (showThink ? T.on : T.off);
     $("thinkBtn").hidden = !reveal();
     $("soundBtn").textContent = T.sound + " " + (WWS.on() ? T.on : T.off);
@@ -263,7 +269,8 @@
   function drawHint() {
     if (!G) return;
     var who = Object.keys(thinking), h = "";
-    if (G.w.winner) h = posting ? T.posting : "";
+    if (replaying() && RP) h = RP.at < RP.r.events.length ? fmt(T.replayAt, { n: RP.lines, m: RP.total }) : T.replayDone;
+    else if (G.w.winner) h = posting ? T.posting : "";
     else if (asking) h = T.yourTurn;
     else if (nightHidden()) h = running ? T.nightFalls : T.paused;
     else if (who.length) h = fmt(T.thinking, { name: who.map(function (k) { return seatName(+k); }).join(" ") });
@@ -364,11 +371,13 @@
     if (!ready && PAD.ai && typeof PAD.ai.openSettings === "function" && aiState !== "none") add(T.mSetup, "setup", { status: T.setupNote });
     add(T.mPlay, "play", { status: T.playNote });
     add(T.mWatch, "watch", { status: T.watchNote });
+    if (typeof PAD.importFile === "function") add(T.mLoad, "load", { status: T.loadNote });
     add(T.mLines, "lines", { status: T.linesNote });
     add(T.rules, "rules");
     coverActs = acts;
     $("cover").setAttribute("data-acts", acts.join(" ")); /* what each place in the menu does, for tests and a reader */
-    var note = ready || aiState === "none" ? T.coverNote : T.setupNote;
+    var note = coverMsg || (ready || aiState === "none" ? T.coverNote : T.setupNote);
+    $("cover").setAttribute("data-note", note);
     if (cover) { cover.set({ items: items, index: Math.min(cover.index(), items.length - 1), note: note }); return; }
     cover = LoTitle.mount($("cover"), {
       layout: "card", menu: "buttons", art: WW_COVER,
@@ -380,13 +389,14 @@
     });
   }
   function pickMenu(act) {
-    PAD.sfx("tap");
+    PAD.sfx("tap"); coverMsg = "";
     if (act === "resume") { if (saved) start(saved); }
     else if (act === "play") start(newGame("play"));
     else if (act === "watch") start(newGame("watch"));
     else if (act === "setup") { if (PAD.ai && PAD.ai.openSettings) PAD.ai.openSettings(); }
     else if (act === "lines") screen("linesPage");
     else if (act === "rules") screen("rulesPage");
+    else if (act === "load") loadGame();
   }
   function refresh() {
     LoAgents.status().then(function (s) {
@@ -415,7 +425,93 @@
     if (G.w.events.every(function (e) { return e.k === "role" || e.k === "mates"; })) WWS.play("night");
     run();
   }
-  function toMenu() { pause(); saved = G && !G.w.winner ? G : saved; screen("menu"); refresh(); }
+  function toMenu() {
+    /* a replay keeps nothing and leaves a saved half game alone */
+    if (replaying()) { stopReplay(); G = null; WWS.night(false); screen("menu"); refresh(); return; }
+    pause(); saved = G && !G.w.winner ? G : saved; screen("menu"); refresh();
+  }
+
+  /* ---------- export and replay (src/replay.js), as in 谁是卧底 ----------
+     The export is the whole game with every card, so in your own game it waits until the cards are shown to you
+     (reveal()); a watched game can go any time. The replay plays the events back one line at a time, every card and
+     thought shown, the night's music and the effects as in a game; it stores nothing and calls no AI. */
+  function canExport() { return typeof PAD.exportFile === "function" && !!G && !replaying() && reveal() && G.w.events.length > 2; }
+  function exportGame() {
+    if (!canExport()) return;
+    PAD.exportFile({ name: "werewolf-" + G.game + ".json", type: "application/json", data: JSON.stringify(WWR.pack(G), null, 1) })
+      .then(function (r) { if (r === "saved") $("hint").textContent = T.exported; }, function () { $("hint").textContent = T.exportFail; });
+  }
+  var RP = null, coverMsg = "";
+  function loadGame() {
+    if (typeof PAD.importFile !== "function") return;
+    PAD.importFile({ accept: ["application/json", ".json"] }).then(function (f) {
+      if (!f) return;
+      var r = WWR.read(f.data);
+      if (!r) { coverMsg = T.loadBad; PAD.sfx("err"); drawCover(); return; }
+      replay(r);
+    }, function () { coverMsg = T.loadBad; PAD.sfx("err"); drawCover(); });
+  }
+  function replay(r) {
+    stopReplay(); stopPosting(); pause();
+    RP = { r: r, at: 0, paused: false, timer: null, lines: 0, total: r.events.filter(WWR.shown).length };
+    G = { v: 1, lang: r.lang, mode: "replay", me: -1, game: "replay", names: r.names, faces: r.faces, minds: r.minds,
+      post: null, w: WWR.at(r, 0), mem: {}, pend: {}, tok: [0, 0, 0, 0, 0, 0], line: [] };
+    thinking = {}; coverMsg = "";
+    $("used").textContent = ""; $("result").textContent = "";
+    openTable(); PAD.sfx("ok");
+    replayNext();
+  }
+  function stopReplay() { if (RP) { clearTimeout(RP.timer); RP.paused = true; } }
+  /* one event onto the table, with the sound a game would make there */
+  function replayStep() {
+    var e = RP.r.events[RP.at], was = G.w.phase;
+    RP.at++;
+    G.w = WWR.at(RP.r, RP.at);
+    if (WWR.shown(e)) RP.lines++;
+    if (was === "night" && G.w.phase !== "night") sound(); /* day breaks: the music stops before the dawn is heard */
+    if (e.ph === "night" && was !== "night" && e.k !== "role" && e.k !== "mates") WWS.play("night");
+    if (e.k === "dawn") { WWS.play("dawn"); if (e.dead.length) WWS.play("death", 1.0); }
+    else if (e.k === "votes" && RP.r.events[RP.at - 2] && RP.r.events[RP.at - 2].k !== "votes") WWS.play("vote");
+    else if (e.k === "out") WWS.play("death");
+    else if (e.k === "end") { WWS.play("reveal", 0.6); G.post = RP.r.post; }
+    return e;
+  }
+  function readMs(e) {
+    var n = (e.text || "").length + (G.minds.filter(function (m) { return m.at === RP.at - 1 && m.think; }).length ? 40 : 0);
+    return Math.max(900, Math.min(6000, 700 + n * (LANG === "en" ? 45 : 140)));
+  }
+  function replayNext() {
+    if (!RP || RP.paused || !replaying()) return;
+    var e = null;
+    while (RP.at < RP.r.events.length) { e = replayStep(); if (WWR.shown(e)) break; }
+    drawSeats(); drawLog(); drawBar(); replayButtons();
+    if (RP.at >= RP.r.events.length) { replayEnd(); return; }
+    RP.timer = setTimeout(replayNext, readMs(e));
+  }
+  function replayEnd() {
+    RP.paused = true; clearTimeout(RP.timer);
+    G.post = RP.r.post;
+    drawSeats(); drawLog(); drawBar(); replayButtons();
+  }
+  function replayButtons() {
+    var a = $("act"); a.textContent = ""; a.setAttribute("data-open", "replay");
+    var row = el("div", "row"), done = RP.at >= RP.r.events.length;
+    if (!done) {
+      row.appendChild(btn(RP.paused ? T.go : T.pause, "rp-pause", "primary", function () {
+        RP.paused = !RP.paused; if (RP.paused) clearTimeout(RP.timer); drawBar(); replayButtons(); if (!RP.paused) replayNext();
+      }));
+      row.appendChild(btn(T.nextLine, "rp-next", "", function () {
+        clearTimeout(RP.timer); var was = RP.paused; RP.paused = false; replayNext(); if (RP.at < RP.r.events.length && was) { RP.paused = true; clearTimeout(RP.timer); drawBar(); replayButtons(); }
+      }));
+      row.appendChild(btn(T.toEnd, "rp-end", "", function () {
+        clearTimeout(RP.timer); while (RP.at < RP.r.events.length) replayStep(); WWS.night(false); replayEnd();
+      }));
+    } else {
+      row.appendChild(btn(T.replayAgain, "rp-again", "primary", function () { replay(RP.r); }));
+      row.appendChild(btn(T.menu, "rp-menu", "", toMenu));
+    }
+    a.appendChild(row);
+  }
 
   /* ---------- wiring ---------- */
   $("rulesH").textContent = T.rules; $("rulesP").textContent = T.sub + " " + T.rulesText; $("rulesBack").textContent = T.back;
@@ -434,7 +530,13 @@
   $("soundBtn").addEventListener("click", function () { WWS.set(!WWS.on()); try { PAD.save("sound", { on: WWS.on() }); } catch (e) {} drawBar(); });
   PAD.load("sound").then(function (v) { if (v && v.on === false) { WWS.set(false); drawBar(); } }, function () {});
   $("menuBtn").addEventListener("click", toMenu);
-  document.addEventListener("visibilitychange", function () { if (document.hidden && running) pause(); });
+  $("exportBtn").textContent = T.exportBtn;
+  $("exportBtn").addEventListener("click", function () { PAD.sfx("tap"); exportGame(); });
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) return;
+    if (running) pause();
+    if (replaying() && RP && !RP.paused) { RP.paused = true; clearTimeout(RP.timer); drawBar(); replayButtons(); }
+  });
   PAD.on("press", function (b) { if (cover && !$("menu").hidden) cover.press(b); });
   PAD.on("back", function () {
     if (!$("table").hidden) toMenu();
