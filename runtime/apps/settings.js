@@ -175,7 +175,7 @@ function aiErrLine(e,l){
   var code=e && e.code || "http", own=!!(p && p.custom);
   /* a custom line has no site to top up at and an address that may be wrong: a few of its reasons have words of their own */
   if(own && (code==="http" || code==="offline" || code==="credit" || code==="hidden")) code+=".own";
-  return tr("ai.err."+code,{line:l ? lineName(l) : "AI", site:lineSite(l), min:Math.round((p && p.idle || window.LopdaAI.IDLE)/60000)});
+  return tr("ai.err."+code,{line:l ? lineName(l) : "AI", model:e && e.model || l && l.model || p && p.model || "", site:lineSite(l), min:Math.max(1,Math.round((p && p.idle || window.LopdaAI.IDLE)/60000))});
 }
 function aiErr(e,use){ return aiErrLine(e,AL.pick(AI.st,use||"",PROV)); }
 /* may the document be written now? Only after a good read of a document this runtime understands. */
@@ -457,7 +457,7 @@ function aiLineStatus(l){
   var last=l.last;
   if(last && last.ok) return tr("ai.st.ok",{at:LP.fmt(last.at)});
   if(last && last.code){
-    var known={key:1,credit:1,busy:1,server:1,http:1,offline:1,timeout:1,empty:1,region:1,hidden:1,cors:1};
+    var known={key:1,credit:1,busy:1,server:1,http:1,offline:1,timeout:1,empty:1,region:1,hidden:1,cors:1,model:1,page:1};
     return tr("ai.st."+(known[last.code]?last.code:"http"));
   }
   return tr("ai.st.new");
@@ -870,11 +870,25 @@ function aiTestPicture(){
   cv.width=cv.height=1;
   return {letter:ch, url:url};
 }
-/* what the service itself said about the failure, for the test only: one short line, the key cut out if it is quoted back */
+/* what can be told about the failure besides our own words, for the test only, so a screenshot says enough: the HTTP
+   status, or that the browser gave none, and what the service itself said in one short line. Keys (whole or half hidden)
+   and addresses are cut out of it: people pass these screenshots on. */
 function said(e,l){
-  var t=String(e && e.said || "").replace(/\s+/g," ").trim();
+  var t=String(e && e.said || "").replace(/\s+/g," ").trim(), host=l.provider==="custom" ? lineSite(l) : "";
   if(l.key) t=t.split(l.key).join("…");
-  return t ? [tr("ai.t.said",{text:t.length>120 ? t.slice(0,120)+"…" : t})] : [];
+  t=t.replace(/\b(sk|key)-[\w*.\-]+/gi,"…").replace(/https?:\/\/[^\s"'<>)）]+/gi,"…");
+  if(host) t=t.split(host).join("…");
+  var out=[e && e.status ? tr("ai.t.status",{n:e.status}) : tr("ai.t.nostatus")];
+  if(t) out.push(tr("ai.t.said",{text:t.length>120 ? t.slice(0,120)+"…" : t}));
+  return out;
+}
+/* The words went through and the same line refused the picture: most likely a model that cannot see. Only when the picture
+   went to the same model (another name may simply be wrong) or the service speaks of pictures; no credit, busy, no answer
+   and the like keep their own reason. */
+function blindModel(e,same){
+  var c=e && e.code;
+  if(/image|vision|visual|multi-?modal|图片|图像|看图|多模态/i.test(String(e && e.said || "")) && (c==="http" || c==="server" || c==="model")) return true;
+  return same && (c==="http" || c==="hidden");
 }
 function runAiTest(){
   var b=$("set-ai-test"), l=curLine();
@@ -899,11 +913,15 @@ function runAiTest(){
         {type:"text", text:"Which capital letter is in this picture? Reply with the letter only."}]}], max:2048,
       onModel:function(m){ used=m; }}, function(q){ return askLine(l,q,vmodel); }).then(function(v){
       var visOk=AL.checkAnswer("letter",v,pic.letter);
-      done([tr(textOk && visOk ? "ai.t.ok" : "ai.t.some"), textPart,
+      done([tr(textOk && visOk ? "ai.t.ok" : textOk ? "ai.t.novis" : "ai.t.some"), textPart,
         visOk ? tr("ai.t.vis.ok",{letter:pic.letter, model:model()})
           : tr("ai.t.vis.bad",{text:v.trim().slice(0,40), letter:pic.letter})], textOk && visOk);
     },function(e){
-      done([tr("ai.t.some"), textPart, tr("ai.t.vis.err",{why:aiErrLine(e,l)})].concat(said(e,l)), false);
+      var blind=blindModel(e,(vmodel || prov.visionModel)===(l.model || prov.model));
+      /* a line that writes works: its row in the list must not read as refused because of the picture */
+      if(blind) noteLast(id,{ok:true, at:Date.now()});
+      done([tr(!textOk ? "ai.t.some" : blind ? "ai.t.blind" : "ai.t.novis"), textPart,
+        blind ? tr("ai.t.vis.blind",{model:e.model || vmodel}) : tr("ai.t.vis.err",{why:aiErrLine(e,l)})].concat(said(e,l)), false);
     });
   },function(e){
     if(AILINE===id){ AILINEMSG=[aiErrLine(e,l)].concat(said(e,l)).join("\n"); renderAi(); }
@@ -1023,7 +1041,7 @@ var GATE=AG.gate({
   }
 });
 /* the reasons newer than SPEC.md 6.12's list, in its words: refused where trying again cannot help, offline where it may */
-var APP_CODES={region:"http", cors:"http", hidden:"offline"};
+var APP_CODES={region:"http", cors:"http", model:"http", page:"http", hidden:"offline"};
 function appWords(p){
   var q=p.then(null,function(e){ var c=e && APP_CODES[e.code]; if(!c) throw e; var f=new Error(c); f.code=c; throw f; });
   q.stop=p.stop;
