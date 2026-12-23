@@ -118,6 +118,12 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
 - 0.3.1: out with last words to say, you see nothing new until they are said (said, empty or skipped); after the game
   each AI seat says one line (one short call each, in parallel); "abstain" and "none" in place of 0; a new game's
   token line starts empty.
+- 0.6.0: the share picture: after a game (or at the end of a replay), 分享图 saves one portrait picture through the
+  runtime's file dialog: the line a werewolf said and what it thought while saying it, the seat, role, day and result,
+  the cover on top and the Lo-PDA address at the foot; 1080 x 1920 in the four tones (`src/share.js`). The line is
+  picked by rules, no AI call: a werewolf's fake seer claim first, then one that vouches for someone or calls itself
+  good, then the longest thought; a good player's line only when no werewolf spoke with a thought. Quoted as said,
+  cut with an ellipsis where it does not fit. Only after every card is shown, so it never gives a role away.
 - 0.3.0: the night's music (the owner picked "夜巡 / Prowl", staccato piano in E minor) and five effects, the app's own Web
   Audio in `src/sound.js`, a sound switch on the table; nothing heard depends on anything hidden (decisions.md section 121).
 - 0.2.1: the cover (the owner's picture, reduced to 156 x 156 in the four tones, `src/cover.js`) on lo-title's card with a
@@ -166,7 +172,7 @@ killed or voted out, not when poisoned, night-1 and day deaths have last words),
 ## Next
 
 3. Measure real models with tools/werewolf-ai.mjs and in the app; adjust the playbook where they play badly.
-4. Showcase games shipped with the app, a share picture.
+4. Showcase games shipped with the app.
 5. Nine seats, step 2: the AI at the nine-seat table and its screen (after the owner's compare runs), the seat count chosen at the start.
 
 Sources: https://hi8.com/g/langrensha/guize, https://www.langrensha.net/strategy/2021092802.html,

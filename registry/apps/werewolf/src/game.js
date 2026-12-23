@@ -260,6 +260,7 @@
     $("run").textContent = w.winner ? T.newGame : running ? T.pause : T.go;
     $("run").hidden = replaying();
     $("exportBtn").hidden = !canExport();
+    $("shareBtn").hidden = !canShare();
     $("thinkBtn").textContent = T.think + " " + (showThink ? T.on : T.off);
     $("thinkBtn").hidden = !reveal();
     $("soundBtn").textContent = T.sound + " " + (WWS.on() ? T.on : T.off);
@@ -441,6 +442,18 @@
     PAD.exportFile({ name: "werewolf-" + G.game + ".json", type: "application/json", data: JSON.stringify(WWR.pack(G), null, 1) })
       .then(function (r) { if (r === "saved") $("hint").textContent = T.exported; }, function () { $("hint").textContent = T.exportFail; });
   }
+  /* the share picture (src/share.js): once the game is over and every card is shown, also at the end of a replay; one
+     line a werewolf said and what it thought, picked by rules, no AI call; saved through the runtime's own dialog */
+  function canShare() {
+    return typeof PAD.exportFile === "function" && !!G && !!G.w.winner && !!WWP.choose(G);
+  }
+  function sharePicture() {
+    if (!canShare()) return;
+    var c = WWP.draw(G, WWP.choose(G), T), data = c && c.toDataURL ? c.toDataURL("image/png") : "";
+    if (!data) { $("hint").textContent = T.exportFail; return; }
+    PAD.exportFile({ name: "werewolf-" + G.game + ".png", type: "image/png", data: data })
+      .then(function (r) { if (r === "saved") $("hint").textContent = T.shared; }, function () { $("hint").textContent = T.exportFail; });
+  }
   var RP = null, coverMsg = "";
   function loadGame() {
     if (typeof PAD.importFile !== "function") return;
@@ -531,6 +544,8 @@
   PAD.load("sound").then(function (v) { if (v && v.on === false) { WWS.set(false); drawBar(); } }, function () {});
   $("menuBtn").addEventListener("click", toMenu);
   $("exportBtn").textContent = T.exportBtn;
+  $("shareBtn").textContent = T.shareBtn;
+  $("shareBtn").addEventListener("click", function () { PAD.sfx("tap"); sharePicture(); });
   $("exportBtn").addEventListener("click", function () { PAD.sfx("tap"); exportGame(); });
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) return;
