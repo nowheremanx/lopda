@@ -68,7 +68,7 @@ No other files are loaded. Images, sounds and fonts must be embedded in
 | `glyph` | Exactly one character (a CJK character, letter or digit), used when there is no `icon` and for screen readers. No emoji. |
 | `category` | Optional. One of `game`, `simulator` (runtime 1.21.4+), `productivity`, `education`, `create`, `story`, `life`. The store files the app under it and offers that category as a filter; without it, or with one the runtime does not know yet, the app shows under Other. |
 | `icon` | Optional. A 16×16 pixel icon: an array of 16 strings, each 16 characters long. `0` ink, `1` dark, `2` mid, `3` paper, `.` transparent (the tile shows through). |
-| `version` | Semantic version `MAJOR.MINOR.PATCH`. Bump it on every change. |
+| `version` | Semantic version `MAJOR.MINOR.PATCH`. Bump it on every change. An app still on trial may add `-beta` or `-beta.N` (`0.1.0-beta`): the store shows it as written, and updates it like any other. |
 | `description` | One sentence, 80 characters at most. |
 | `i18n` | Optional. Store text in other languages: `{"en": {"name", "description"}, "zh": {...}}`. Only `zh` and `en`, only those two fields, same rules as above. The store and home screen show the entry for the player's language and fall back to `name` / `description`. |
 | `author` | Name or handle. |

@@ -116,6 +116,7 @@ const FAILS = [
   ["long i18n name", { manifest: (m) => (m.i18n.en.name = "A very long name") }, /i18n\.en\.name must be 1-8/],
   ["long i18n description", { manifest: (m) => (m.i18n.en.description = "x".repeat(81)) }, /i18n\.en\.description must be 1-80/],
   ["bad version", { manifest: (m) => (m.version = "1.0") }, /version must be MAJOR\.MINOR\.PATCH/],
+  ["a version suffix that is not beta", { manifest: (m) => (m.version = "1.0.0-rc.1") }, /with -beta or -beta\.N/],
   ["long description", { manifest: (m) => (m.description = "长".repeat(81)) }, /description must be 1-80/],
   ["no author", { manifest: (m) => delete m.author }, /author is required/],
   ["GPL licence", { manifest: (m) => (m.license = "GPL-3.0") }, /license must be one of/],
@@ -195,6 +196,8 @@ const PASSES = [
   ["a method named alert or prompt", withCode("var ui = { alert: function () {} }; ui.alert(1); game.prompt;")],
   ["palette colours in any spelling", { html: (h) => h.replace("color: #1f2a14", "color: #1F2A14; border-color: rgba(163, 173, 126, 0.5)") }],
   ["a tile-map row is not a colour", withCode('var MAP = ["#bbbbbb#", "#......#"];')],
+  ["a trial version", { manifest: (m) => (m.version = "0.1.0-beta") }],
+  ["a numbered trial version", { manifest: (m) => (m.version = "0.1.0-beta.2") }],
   ["no i18n is only advice", { manifest: (m) => delete m.i18n }],
   ["cheats that follow every rule", { manifest: (m) => (m.cheats = [
     { id: "unlock-all", zh: "解锁所有奖品", en: "Unlock every prize", ops: [{ op: "merge", path: "save.owned", value: { fan: 1 } }] },
