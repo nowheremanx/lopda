@@ -168,6 +168,8 @@ save the app can load; when a save has a version field, keep the shape the curre
   (`PAD.motion.zero()`) and never asks the player to lay the phone flat, unless the app is meant to be used lying flat
   (a compass, a level): it may say so and guide the player with `flat` (`sdk/UI.md`).
 - `alert`, `confirm` and `prompt` are unavailable. Build confirmations into the UI.
+- A `<form>` never submits: the sandbox drops it before any `submit` handler runs. Use a button's click and the input's Enter key,
+  and leave an Enter that picks a word in a Chinese keyboard alone (`isComposing`).
 - Prefer `PAD.sfx` for sound effects, `PAD.music` for music and `PAD.ambience` for background sound (section 6.3): the runtime plays
   them, so they follow the user's volume (volume 0 is off) and the user's choice about the phone's silent switch, stop
   when the app closes and pause when the phone locks. Your own Web Audio is allowed but ignores

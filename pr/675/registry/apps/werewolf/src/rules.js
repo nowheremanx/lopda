@@ -1,4 +1,4 @@
-/* 狼人杀 / Werewolf: the rules engine for the six-player board. MIT.
+/* 狼人杀 / Werewolf: the rules engine, six seats or nine. MIT.
  *
  * The engine of the werewolf app (docs/design/werewolf.md); tools/werewolf-sim.mjs plays it with rule bots, and
  * src/agents.js asks the AI seats.
@@ -9,6 +9,9 @@
  * and the voted out leave last words. The day is speeches in seat order, then one vote; a tie has the tied speak
  * again and the others vote between them; a second tie sends nobody out. The side that loses all its wolves, or
  * all its gods (seer and witch) or all its villagers, loses; if both happen at once the good side wins (屠边).
+ * Nine seats (WW.newGame({seats: 9})): 3 wolves, the seer, the witch, the hunter, 3 villagers, no sheriff; the hunter
+ * is a god, and when the wolves kill him or he is voted out (not when poisoned) he may shoot one player at once, before
+ * any last words (the "shot" decision). The six-seat board and games saved before the boards play exactly as before.
  *
  * The state is plain JSON. WW.next(s) says what decision the game waits for, WW.act(s, act) applies one (or
  * returns an error code and changes nothing), WW.view(s, seat) is what that seat may know. Plain ES5.
@@ -17,7 +20,10 @@
   "use strict";
   var N = 6, MAX_DAYS = 12;
   var BOARD = ["wolf", "wolf", "seer", "witch", "villager", "villager"];
-  var GODS = { seer: 1, witch: 1 };
+  /* the boards by seat count: six (the first board), and nine, the standard 预女猎 (3 wolves, 3 villagers, the seer,
+     the witch and the hunter; no sheriff), docs/design/werewolf.md */
+  var BOARDS = { 6: BOARD, 9: ["wolf", "wolf", "wolf", "seer", "witch", "hunter", "villager", "villager", "villager"] };
+  var GODS = { seer: 1, witch: 1, hunter: 1 };
 
   function rng(s) { /* mulberry32, its state kept in s.r so a saved game goes on the same way */
     s.r = (s.r + 0x6D2B79F5) | 0;
@@ -29,13 +35,13 @@
 
   function newGame(o) {
     o = o || {};
-    var s = { v: 1, n: N, seed: o.seed >>> 0, r: o.seed | 0, roles: null, alive: [], day: 0, phase: "night",
+    var roles = (o.roles || BOARDS[o.seats] || BOARD).slice();
+    var s = { v: 1, n: roles.length, seed: o.seed >>> 0, r: o.seed | 0, roles: null, alive: [], day: 0, phase: "night",
       step: "wolf", potions: { save: true, poison: true }, night: null, queue: [], tied: null, votes: null,
       events: [], winner: null };
-    var roles = (o.roles || BOARD).slice();
     if (!o.roles) for (var i = roles.length - 1; i > 0; i--) { var j = Math.floor(rng(s) * (i + 1)), t = roles[i]; roles[i] = roles[j]; roles[j] = t; }
     s.roles = roles;
-    for (var k = 0; k < N; k++) { s.alive.push(true); ev(s, { k: "role", s: k, role: roles[k] }, [k]); }
+    for (var k = 0; k < s.n; k++) { s.alive.push(true); ev(s, { k: "role", s: k, role: roles[k] }, [k]); }
     ev(s, { k: "mates", seats: seatsOf(s, "wolf", false) }, seatsOf(s, "wolf", false));
     startNight(s);
     return s;
@@ -44,15 +50,16 @@
   function ev(s, e, to) { e.d = s.day; e.ph = s.phase; if (to) e.to = to.slice(); s.events.push(e); return e; }
   function seatsOf(s, role, aliveOnly) {
     var a = [];
-    for (var i = 0; i < N; i++) if ((!role || s.roles[i] === role) && (!aliveOnly || s.alive[i])) a.push(i);
+    for (var i = 0; i < count(s); i++) if ((!role || s.roles[i] === role) && (!aliveOnly || s.alive[i])) a.push(i);
     return a;
   }
   function alive(s) { return seatsOf(s, null, true); }
+  function count(s) { return s.n || s.roles.length; } /* a game saved before the boards has n: 6 */
   function isWolf(s, i) { return s.roles[i] === "wolf"; }
 
   function winner(s) {
     var w = 0, g = 0, v = 0;
-    for (var i = 0; i < N; i++) if (s.alive[i]) {
+    for (var i = 0; i < count(s); i++) if (s.alive[i]) {
       if (s.roles[i] === "wolf") w++; else if (GODS[s.roles[i]]) g++; else v++;
     }
     if (w === 0) return "good";
@@ -89,6 +96,7 @@
     if (s.step === "last" || s.step === "speak" || s.step === "pkspeak") {
       return { kind: s.step === "last" ? "last" : "speak", seat: s.queue[0], pk: s.step === "pkspeak" };
     }
+    if (s.step === "shot") return { kind: "shot", seat: s.shot.by, options: live.filter(function (x) { return x !== s.shot.by; }) };
     if (s.step === "vote") return { kind: "vote", seats: live, options: live, pk: false };
     if (s.step === "pkvote") {
       return { kind: "vote", seats: live.filter(function (x) { return s.tied.indexOf(x) < 0; }), options: s.tied.slice(), pk: true };
@@ -134,6 +142,11 @@
       if (s.queue.length) return null;
       return go(s, d.kind === "last" ? s.afterLast : (d.pk ? "pkvote" : "vote"));
     }
+    if (d.kind === "shot") {
+      var t = a.target == null ? null : a.target;
+      if (t !== null && d.options.indexOf(t) < 0) return "target";
+      return shot(s, t);
+    }
     if (d.kind === "vote") {
       var votes = a.votes || [], tally = {}, top = -1, best = [];
       for (var k = 0; k < d.seats.length; k++) {
@@ -141,7 +154,7 @@
         if (v != null && (d.options.indexOf(v) < 0 || v === d.seats[k])) return "vote";
       }
       var shown = [];
-      for (k = 0; k < N; k++) shown.push(null);
+      for (k = 0; k < count(s); k++) shown.push(null);
       d.seats.forEach(function (x) {
         var t = votes[x] == null ? null : votes[x];
         shown[x] = t;
@@ -170,9 +183,29 @@
     ev(s, { k: "out", s: x });
     var w = winner(s);
     if (w) return end(s, w);
+    if (s.roles[x] === "hunter") { s.shot = { by: x, then: "out" }; s.step = "shot"; return null; }
     s.queue = [x];
     s.afterLast = "night";
     return go(s, "last");
+  }
+  /* the hunter's shot, right after his death is told (at dawn, or voted out), before any last words: he may take one
+     player with him, or not; one the witch poisoned has no shot. The one he shoots dies when he did: in the day they
+     have last words, at night only on the first night (docs/design/werewolf.md, the nine-seat rules) */
+  function shot(s, t) {
+    var sh = s.shot;
+    s.shot = null;
+    ev(s, { k: "shot", s: sh.by, t: t });
+    if (t !== null) {
+      s.alive[t] = false;
+      var w = winner(s);
+      if (w) return end(s, w);
+    }
+    if (sh.then === "out") {
+      s.queue = t !== null ? [sh.by, t] : [sh.by];
+      s.afterLast = "night";
+      return go(s, "last");
+    }
+    return dayStarts(s, sh.dead.concat(t !== null ? [t] : []));
   }
 
   function go(s, step) {
@@ -198,6 +231,15 @@
     ev(s, { k: "dawn", dead: dead });
     var w = winner(s);
     if (w) return end(s, w);
+    for (var k = 0; k < dead.length; k++) if (s.roles[dead[k]] === "hunter" && n.poison !== dead[k]) {
+      s.shot = { by: dead[k], then: "dawn", dead: dead };
+      s.step = "shot";
+      return null;
+    }
+    return dayStarts(s, dead);
+  }
+  /* last words for the first night's dead, then the speeches */
+  function dayStarts(s, dead) {
     var order = speakOrder(s);
     if (s.day === 1 && dead.length) {
       s.queue = dead.slice();
@@ -211,10 +253,10 @@
     return null;
   }
 
-  /* day d starts with the first seat alive at or after seat (d - 1) mod 6, then goes round */
+  /* day d starts with the first seat alive at or after seat (d - 1) mod n, then goes round */
   function speakOrder(s) {
-    var start = (s.day - 1) % N, a = [];
-    for (var k = 0; k < N; k++) { var x = (start + k) % N; if (s.alive[x]) a.push(x); }
+    var n = count(s), start = (s.day - 1) % n, a = [];
+    for (var k = 0; k < n; k++) { var x = (start + k) % n; if (s.alive[x]) a.push(x); }
     return a;
   }
 
@@ -230,7 +272,7 @@
     return s.events.filter(function (e) { return !e.to || e.to.indexOf(seat) >= 0; });
   }
 
-  var API = { N: N, MAX_DAYS: MAX_DAYS, BOARD: BOARD, newGame: newGame, next: next, act: act, view: view,
-    winner: winner, alive: alive, rng: rng };
+  var API = { N: N, MAX_DAYS: MAX_DAYS, BOARD: BOARD, BOARDS: BOARDS, GODS: GODS, newGame: newGame, next: next, act: act, view: view,
+    winner: winner, alive: alive, rng: rng, count: count };
   root.WW = API;
 })(this);
