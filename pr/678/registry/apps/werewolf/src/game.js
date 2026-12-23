@@ -260,6 +260,7 @@
     $("run").textContent = w.winner ? T.newGame : running ? T.pause : T.go;
     $("run").hidden = replaying();
     $("exportBtn").hidden = !canExport();
+    $("shareBtn").hidden = !canShare();
     $("thinkBtn").textContent = T.think + " " + (showThink ? T.on : T.off);
     $("thinkBtn").hidden = !reveal();
     $("soundBtn").textContent = T.sound + " " + (WWS.on() ? T.on : T.off);
@@ -438,8 +439,28 @@
   function canExport() { return typeof PAD.exportFile === "function" && !!G && !replaying() && reveal() && G.w.events.length > 2; }
   function exportGame() {
     if (!canExport()) return;
-    PAD.exportFile({ name: "werewolf-" + G.game + ".json", type: "application/json", data: JSON.stringify(WWR.pack(G), null, 1) })
+    PAD.exportFile({ name: "werewolf-" + G.game + ".json", type: "application/json", data: JSON.stringify(WWR.pack(G, G.names.map(function (n, i) { return modelOf(i); })), null, 1) })
       .then(function (r) { if (r === "saved") $("hint").textContent = T.exported; }, function () { $("hint").textContent = T.exportFail; });
+  }
+  /* the share picture (src/share.js): once the game is over and every card is shown, also at the end of a replay; one
+     line a werewolf said and what it thought, picked by rules, no AI call; saved through the runtime's own dialog */
+  function canShare() {
+    return typeof PAD.exportFile === "function" && !!G && !!G.w.winner && !!WWP.choose(G);
+  }
+  /* the model a seat played with: the player's line for it (the default line where none was picked), its model name only */
+  function modelOf(i) {
+    if (replaying()) return (G.models || [])[i] || "";
+    var id = G.line && G.line[i], l = lines.filter(function (x) { return id ? x.id === id : x.def; })[0];
+    return (l && l.model) || "";
+  }
+  function sharePicture() {
+    if (!canShare()) return;
+    var pick = WWP.choose(G);
+    pick.model = modelOf(pick.s);
+    var c = WWP.draw(G, pick, T), data = c && c.toDataURL ? c.toDataURL("image/png") : "";
+    if (!data) { $("hint").textContent = T.exportFail; return; }
+    PAD.exportFile({ name: "werewolf-" + G.game + ".png", type: "image/png", data: data })
+      .then(function (r) { if (r === "saved") $("hint").textContent = T.shared; }, function () { $("hint").textContent = T.exportFail; });
   }
   var RP = null, coverMsg = "";
   function loadGame() {
@@ -454,7 +475,7 @@
   function replay(r) {
     stopReplay(); stopPosting(); pause();
     RP = { r: r, at: 0, paused: false, timer: null, lines: 0, total: r.events.filter(WWR.shown).length };
-    G = { v: 1, lang: r.lang, mode: "replay", me: -1, game: "replay", names: r.names, faces: r.faces, minds: r.minds,
+    G = { v: 1, lang: r.lang, mode: "replay", me: -1, game: "replay", names: r.names, faces: r.faces, minds: r.minds, models: r.models || [],
       post: null, w: WWR.at(r, 0), mem: {}, pend: {}, tok: [0, 0, 0, 0, 0, 0], line: [] };
     thinking = {}; coverMsg = "";
     $("used").textContent = ""; $("result").textContent = "";
@@ -531,6 +552,8 @@
   PAD.load("sound").then(function (v) { if (v && v.on === false) { WWS.set(false); drawBar(); } }, function () {});
   $("menuBtn").addEventListener("click", toMenu);
   $("exportBtn").textContent = T.exportBtn;
+  $("shareBtn").textContent = T.shareBtn;
+  $("shareBtn").addEventListener("click", function () { PAD.sfx("tap"); sharePicture(); });
   $("exportBtn").addEventListener("click", function () { PAD.sfx("tap"); exportGame(); });
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) return;

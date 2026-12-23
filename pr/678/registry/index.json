@@ -2012,8 +2012,8 @@
         "ai"
       ],
       "path": "apps/pitch-desk/index.html",
-      "sha256": "bf10b5f40db405ee6097ab97ae627fa0c01ff232c53330e6da97676b5dba0393",
-      "bytes": 60879
+      "sha256": "d1a3c89f67f12ba2527b1adaf256fd7c6fdc11bb703769882e2f25a5affbb431",
+      "bytes": 61393
     },
     {
       "spec": "lopda/1",
@@ -2039,7 +2039,7 @@
         "................",
         "................"
       ],
-      "version": "0.5.1",
+      "version": "0.6.0",
       "released": "2026-12-23",
       "updated": "2026-12-23",
       "description": "试玩版 6 人局狼人杀（2 狼、预言家、女巫、2 民）：你和五个 AI 一桌，身份随机；也能看六个 AI 打，夜里的刀、药、查验和每人的想法都看得到。",
@@ -2056,8 +2056,8 @@
         "files"
       ],
       "path": "apps/werewolf/index.html",
-      "sha256": "8b0ef77bb0c88e90846c8562cc1d2a09a612a1eb157e61fc4db63350c9730c78",
-      "bytes": 162290
+      "sha256": "3120ac13e4cc6161c176933ed39d4be278aeffb7b6e6887e398c3aa55080eb5a",
+      "bytes": 169598
     }
   ]
 }
