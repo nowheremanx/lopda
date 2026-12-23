@@ -1,0 +1,231 @@
+{
+  "id": "u3-2",
+  "unit": 3,
+  "title": {
+    "zh": "找前台帮忙",
+    "en": "Calling the front desk"
+  },
+  "scene": "room",
+  "cast": {
+    "clerk": {
+      "zh": "前台",
+      "en": "Front desk"
+    },
+    "maid": {
+      "zh": "服务员",
+      "en": "Housekeeper"
+    }
+  },
+  "lines": [
+    {
+      "who": "clerk",
+      "zh": "您好，前台。",
+      "py": "Nín hǎo, qiántái.",
+      "en": "Front desk, hello.",
+      "act": "phone"
+    },
+    {
+      "who": "you",
+      "zh": "网络密码是多少？",
+      "py": "Wǎngluò mìmǎ shì duōshao?",
+      "en": "What's the Wi-Fi password?",
+      "gap": [
+        "密码"
+      ],
+      "act": "phone",
+      "wrong": [
+        {
+          "zh": "网络密码多少钱？",
+          "py": "Wǎngluò mìmǎ duōshao qián?",
+          "en": "How much is the Wi-Fi password?",
+          "oops": {
+            "who": "clerk",
+            "zh": "不要钱，免费的！",
+            "py": "Bú yào qián, miǎnfèi de!",
+            "en": "It's free, no charge!"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "密码是八个八。",
+      "py": "Mìmǎ shì bā ge bā.",
+      "en": "It's eight 8s.",
+      "act": "phone"
+    },
+    {
+      "who": "you",
+      "zh": "还有，房间没有热水。",
+      "py": "Hái yǒu, fángjiān méiyǒu rèshuǐ.",
+      "en": "Also, there's no hot water.",
+      "act": "phone",
+      "pick": "need",
+      "value": "hot",
+      "alts": [
+        {
+          "zh": "还有，毛巾不够。",
+          "py": "Hái yǒu, máojīn bú gòu.",
+          "en": "Also, we need more towels.",
+          "value": "towels"
+        }
+      ],
+      "wrong": [
+        {
+          "zh": "还有，房间没有热狗。",
+          "py": "Hái yǒu, fángjiān méiyǒu règǒu.",
+          "en": "Also, there are no hot dogs.",
+          "oops": {
+            "who": "clerk",
+            "zh": "热狗？……您是说热水吧？",
+            "py": "Règǒu? ...Nín shì shuō rèshuǐ ba?",
+            "en": "Hot dogs? ...You mean hot water?"
+          }
+        }
+      ]
+    },
+    {
+      "who": "clerk",
+      "zh": "桌上有热水壶，可以烧水。",
+      "py": "Zhuō shang yǒu rèshuǐhú, kěyǐ shāo shuǐ.",
+      "en": "There's a kettle on the desk.",
+      "if": {
+        "need": "hot"
+      },
+      "act": "kettle"
+    },
+    {
+      "who": "clerk",
+      "zh": "好的，马上给您送来。",
+      "py": "Hǎo de, mǎshàng gěi nín sòng lái.",
+      "en": "Sure, we'll bring some right up.",
+      "if": {
+        "need": "towels"
+      },
+      "act": "phone"
+    },
+    {
+      "who": "you",
+      "zh": "自来水能喝吗？",
+      "py": "Zìláishuǐ néng hē ma?",
+      "en": "Can I drink the tap water?",
+      "act": "phone"
+    },
+    {
+      "who": "clerk",
+      "zh": "最好烧开了再喝。",
+      "py": "Zuìhǎo shāo kāi le zài hē.",
+      "en": "Better boil it first.",
+      "act": "phone"
+    },
+    {
+      "who": "maid",
+      "zh": "您好，送两瓶水。",
+      "py": "Nín hǎo, sòng liǎng píng shuǐ.",
+      "en": "Hello, two bottles of water for you.",
+      "if": {
+        "need": "hot"
+      },
+      "act": "knock"
+    },
+    {
+      "who": "maid",
+      "zh": "您好，送毛巾。",
+      "py": "Nín hǎo, sòng máojīn.",
+      "en": "Hello, your towels.",
+      "if": {
+        "need": "towels"
+      },
+      "act": "knock"
+    },
+    {
+      "who": "you",
+      "zh": "谢谢，麻烦你了！",
+      "py": "Xièxie, máfan nǐ le!",
+      "en": "Thanks, sorry for the trouble!",
+      "act": "knock"
+    }
+  ],
+  "phrases": [
+    {
+      "zh": "网络密码是多少？",
+      "py": "Wǎngluò mìmǎ shì duōshao?",
+      "en": "What's the Wi-Fi password?",
+      "line": 1
+    },
+    {
+      "zh": "还有，房间没有热水。",
+      "py": "Hái yǒu, fángjiān méiyǒu rèshuǐ.",
+      "en": "Also, there's no hot water.",
+      "line": 3
+    },
+    {
+      "zh": "自来水能喝吗？",
+      "py": "Zìláishuǐ néng hē ma?",
+      "en": "Can I drink the tap water?",
+      "line": 6
+    },
+    {
+      "zh": "谢谢，麻烦你了！",
+      "py": "Xièxie, máfan nǐ le!",
+      "en": "Thanks, sorry for the trouble!",
+      "line": 10
+    }
+  ],
+  "teach": [
+    {
+      "zh": "密码",
+      "py": "mìmǎ",
+      "en": "password",
+      "hook": "mee mah"
+    },
+    {
+      "zh": "热水",
+      "py": "rèshuǐ",
+      "en": "hot water"
+    },
+    {
+      "zh": "毛巾",
+      "py": "máojīn",
+      "en": "towel",
+      "hook": "mao jin"
+    },
+    {
+      "zh": "烧开",
+      "py": "shāo kāi",
+      "en": "boil"
+    },
+    {
+      "zh": "麻烦你了",
+      "py": "máfan nǐ le",
+      "en": "sorry to bother"
+    }
+  ],
+  "tip": {
+    "zh": "中国大陆的自来水不能直接喝，大城市也一样。酒店一般会给瓶装水，或者放一个烧水壶。",
+    "en": "Tap water in mainland China isn't safe to drink, even in big cities. Most hotels give you bottled water or a kettle.",
+    "src": "https://www.cdc.gov/yellow-book/hcp/asia/china.html"
+  },
+  "drill": [
+    {
+      "type": "meaning",
+      "line": 7
+    },
+    {
+      "type": "english",
+      "line": 6
+    },
+    {
+      "type": "fill",
+      "line": 1
+    },
+    {
+      "type": "order",
+      "line": 6
+    },
+    {
+      "type": "listen",
+      "word": "毛巾"
+    }
+  ]
+}
