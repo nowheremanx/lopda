@@ -403,10 +403,10 @@ test("OpenAI: max_completion_tokens, no temperature, low effort on a short turn,
 test("OpenAI: out of money and a country it does not serve are told apart from busy and a wrong key", async () => {
   const cases = [[429, { type: "insufficient_quota", code: "insufficient_quota" }, "credit"], [429, { code: "credit_balance_exhausted" }, "credit"],
     [429, { code: "project_spend_limit_exceeded" }, "credit"], [429, { type: "rate_limit_error", code: "slow_down" }, "busy"],
-    [403, { code: "unsupported_country_region_territory" }, "region"], [401, { code: "invalid_api_key" }, "key"], [404, { code: "model_not_found" }, "http"]];
+    [403, { code: "unsupported_country_region_territory" }, "region"], [401, { code: "invalid_api_key" }, "key"], [404, { code: "model_not_found" }, "model"]];
   for (const [status, error, code] of cases) {
     const { h } = host(() => Promise.resolve(answer(status, { error: { message: "why", ...error } })));
-    await assert.rejects(h.ask({ provider: "openai", key: "k", messages: HI }), (e) => e.code === code && e.said === "why", status + " " + code);
+    await assert.rejects(h.ask({ provider: "openai", key: "k", messages: HI }), (e) => e.code === code && e.said === "why" && e.status === status && e.model === "gpt-6.2-sol", status + " " + code);
   }
 });
 
@@ -507,9 +507,11 @@ test("custom: an answer that did not stream, an error under a 200, and a web pag
   const js = { "content-type": "application/json; charset=utf-8" };
   assert.equal(await ask(answer(200, { model: "m", choices: [{ message: { content: "whole" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }, js)), "whole");
   await assert.rejects(ask(answer(200, { error: { code: "insufficient_user_quota", message: "x" } }, js)), { code: "credit" });
-  await assert.rejects(ask(answer(200, "<!doctype html>", { "content-type": "text/html" })), { code: "http" });
+  await assert.rejects(ask(answer(200, "<!doctype html>", { "content-type": "text/html" })), { code: "page", status: 200 });
   await assert.rejects(ask(answer(403, { error: { message: "用户额度不足" } })), { code: "credit" });
-  await assert.rejects(ask(answer(503, { error: { code: "model_not_found", message: "无可用渠道" } })), { code: "http" });
+  await assert.rejects(ask(answer(503, { error: { code: "model_not_found", message: "无可用渠道" } })), { code: "model", status: 503, model: "m" });
+  await assert.rejects(ask(answer(403, { error: { message: "该令牌无权访问模型 m" } })), { code: "model" });
+  await assert.rejects(ask(answer(400, { error: { message: "The model `m` does not exist" } })), { code: "model" });
 });
 
 test("custom: no answer is told apart: no web pages allowed, nobody there, or a refusal in hidden words", async () => {

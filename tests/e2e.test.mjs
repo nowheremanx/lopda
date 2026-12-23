@@ -11515,9 +11515,9 @@ test("AI line: 试一下 checks the text model with 1+1 and the vision model wit
   await fakeProviders(q, { letter: "Z" });
   await bootWithAi(q, lines);
   await openKimi(q);
-  await q.waitForFunction(() => /有一步不对/.test(document.getElementById("set-ai-line-state").textContent));
+  await q.waitForFunction(() => /看图那步没成/.test(document.getElementById("set-ai-line-state").textContent));
   const wrong = await q.locator("#set-ai-line-state").innerText();
-  assert.match(wrong, /有一步不对/);
+  assert.match(wrong, /看图那步没成/);
   assert.match(wrong, /答成了「Z」，应该是 A/);
   assert.deepEqual(qErrors, []);
 });
@@ -11912,6 +11912,62 @@ test("AI line: when the browser hides the answer the test says which it is: a wr
     await p.click("#set-ai-line-back");
   }
   await p.waitForFunction(() => /不让网页调用/.test(document.getElementById("set-ai-lines").textContent));
+});
+
+test("AI line: the test of a custom line has words of its own for every way it can fail, with the HTTP status and no key or address", { skip, timeout: 90000 }, async (t) => {
+  const { p } = await page(t, { locale: "zh-CN", viewport: { width: 331, height: 359 } });
+  await p.addInitScript(() => { Math.random = () => 0; });
+  const open = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "*" };
+  const shut = { "access-control-allow-origin": "https://elsewhere.example" };
+  const say = (text) => ({ status: 200, headers: { ...open, "content-type": "text/event-stream" },
+    body: (text ? "data: " + JSON.stringify({ choices: [{ delta: { content: text } }] }) + "\n\n" : "") + "data: [DONE]\n\n" });
+  const no = (status, error) => ({ status, headers: open, contentType: "application/json", body: JSON.stringify({ error }) });
+  /* text: what the words get, picture: what the picture gets (the same when missing); gone, slow: no answer at all */
+  const CASES = [
+    ["no CORS", { closed: true }, [/连得上，但不让网页直接调用（没开跨域，CORS）/, /状态码：读不到/]],
+    ["nobody there", { gone: true }, [/连不上 自定义：没有信号，或者地址不对/, /状态码：读不到/]],
+    ["wrong key", { text: no(401, { message: "Incorrect API key provided: sk-relay-7777 at https://relay.example/keys" }) }, [/key 不对，或者已经停用/, /状态码：401/, /对方说：Incorrect API key provided: … at …$/]],
+    ["no credit", { text: no(403, { code: "insufficient_user_quota", message: "用户额度不足" }) }, [/额度用完了，去对方那里充值/, /状态码：403/, /对方说：用户额度不足/]],
+    ["no such model", { text: no(503, { code: "model_not_found", message: "无可用渠道" }) }, [/没有「m-1」这个模型/, /状态码：503/]],
+    ["busy", { text: no(429, { message: "slow down" }) }, [/太忙，等一会儿再试/, /状态码：429/]],
+    ["its server broke", { text: no(500, { message: "oops" }) }, [/出了问题，等一会儿再试/, /状态码：500/]],
+    ["refused for another reason", { text: no(400, { message: "bad field" }) }, [/拒绝了这次请求（地址和模型名对吗？）/, /状态码：400/, /对方说：bad field/]],
+    ["a web page", { text: { status: 200, headers: open, contentType: "text/html", body: "<!doctype html>" } }, [/地址打开是个网页，不是接口/, /状态码：200/]],
+    ["no answer in time", { slow: true }, [/分钟没有回音，断开了/, /状态码：读不到/]],
+    ["an empty answer", { text: say("") }, [/AI 什么也没写/, /状态码：200/]],
+    ["a model that cannot see", { text: say("2"), picture: no(400, { message: "invalid content type" }) }, [/^能写，不能看图\n写东西：算对了/, /看图：被拒绝，多半是 m-1 不支持看图。写东西不受影响/, /状态码：400/]],
+    ["a model that cannot see, said with a 500", { text: say("2"), picture: no(500, { message: "image input is not supported" }) }, [/^能写，不能看图/, /多半是 m-1 不支持看图/]],
+    ["the picture came at a busy time", { text: say("2"), picture: no(429, { message: "slow down" }) }, [/^能写，看图那步没成/, /看图：自定义 太忙/, /状态码：429/]],
+    ["the credit ran out in between", { text: say("2"), picture: no(403, { code: "insufficient_user_quota", message: "用户额度不足" }) }, [/^能写，看图那步没成/, /看图：自定义：额度用完了/]],
+    ["a picture read wrong", { text: say("2"), picture: say("Z") }, [/^能写，看图那步没成/, /看图：答成了「Z」，应该是 A/]],
+  ];
+  let now = null;
+  await p.route("https://relay.example/**", async (r) => {
+    const q = r.request();
+    if (now.gone) return r.abort();
+    if (now.closed) return r.fulfill({ status: 200, headers: shut, body: "{}" });
+    if (q.method() === "OPTIONS") return r.fulfill({ status: 204, headers: open });
+    if (now.slow) return undefined;
+    if (q.method() === "GET") return r.fulfill({ status: 200, headers: open, contentType: "application/json", body: '{"data":[]}' });
+    const pic = Array.isArray(JSON.parse(q.postData()).messages[0].content);
+    return r.fulfill(pic && now.picture ? now.picture : now.text);
+  });
+  await bootWithAi(p, { v: 2, next: 2, def: "l1", use: {}, key: "", model: "", scoreModel: "",
+    lines: [{ id: "l1", provider: "custom", n: 1, key: "sk-relay-7777", model: "m-1", url: "https://relay.example/v1", on: true, added: 1 }] });
+  await p.evaluate(() => { LopdaAI.provider("custom").idle = 1500; LP.builtins.filter((b) => b.id === "settings")[0].open(); });
+  await p.click("#set-ai-open");
+  for (const [what, answers, words] of CASES) {
+    now = answers;
+    await p.locator("#set-ai-lines li .set-ai-name").click();
+    await p.click("#set-ai-test");
+    await p.waitForFunction(() => { const b = document.getElementById("set-ai-test"), s = document.getElementById("set-ai-line-state").textContent; return !b.disabled && s && !/正在连线/.test(s); });
+    const got = await p.textContent("#set-ai-line-state");
+    for (const w of words) assert.match(got, w, what);
+    assert.doesNotMatch(got, /7777|relay\.example/, what + ": no key, no address");
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 331), what + " fits 331 px");
+    if (/cannot see/.test(what)) assert.match(await p.evaluate(() => JSON.stringify(LP.ai._test.state().st.lines[0].last)), /"ok":true/, "a line that writes is not marked as refused");
+    await p.click("#set-ai-line-back");
+  }
 });
 
 test("AI line: picking a vision model from the OpenRouter list fills the field and saves only with 保存", { skip, timeout: 45000 }, async (t) => {

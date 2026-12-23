@@ -195,6 +195,7 @@ function bodyCode(id,status,json){
   /* https://developers.openai.com/api/docs/guides/error-codes (2026-12-23): out of money is a 429 like too many requests,
      told apart by its type or code; a country it does not serve is a 403 */
   if(id==="openai" && e){
+    if(e.code==="model_not_found") return "model";
     if(e.type==="insufficient_quota" || /^(insufficient_quota|credit_balance_exhausted|(organization|project|api_key)_spend_limit_exceeded|organization_usage_limit_exceeded)$/.test(String(e.code||""))) return "credit";
     if(e.code==="unsupported_country_region_territory") return "region";
   }
@@ -202,7 +203,7 @@ function bodyCode(id,status,json){
   if(id==="custom" && e){
     var w=[e.type,e.code,e.message].join(" ");
     if(/insufficient_(user_)?quota|insufficient balance|额度不足|额度已用尽|余额不足/i.test(w)) return "credit";
-    if(e.code==="model_not_found") return "http";
+    if(e.code==="model_not_found" || /无可用渠道|无权访问.{0,8}模型|模型.{0,40}不存在|model\b.{0,80}(does not exist|not found)/i.test(w)) return "model";
     if(e.code==="unsupported_country_region_territory") return "region";
   }
   if(id==="kimi" && status===429 && e && e.type==="exceeded_current_quota_error") return "credit";
@@ -303,7 +304,7 @@ function host(env){
     });
     function run(withQuick,plain){
       ctl=typeof AbortController==="function" ? new AbortController() : null;
-      var my=ctl, why=null, timer=0, all="", model="", think=0, sse=lines(), use=null, answered=false;
+      var my=ctl, why=null, timer=0, all="", model="", think=0, sse=lines(), use=null, answered=false, status=0, asked="";
       function idle(){ unlater(timer); timer=later(function(){ why="timeout"; if(my) my.abort(); }, prov ? prov.idle || IDLE : IDLE); }
       function signal(){ if(o.onSignal) o.onSignal({phase:all ? "write" : think ? "think" : "open", think:think, text:all.length}); }
       /* one decoded piece: true once the stream said [DONE] */
@@ -367,18 +368,19 @@ function host(env){
         if(!to || (own && !o.model)) throw fail("http","no address or model");
         if(stopped) throw fail("stopped");
         idle();
+        var send=body(withQuick,plain); asked=send.model;
         /* a custom address may not hand the request on: the key and the words stay with the host the user typed */
         return env.fetch(to.url,{method:"POST", redirect:own ? "error" : "follow", signal:my ? my.signal : undefined, credentials:"omit", referrerPolicy:"no-referrer", cache:"no-store",
           headers:(function(){ var h=keyHeaders(prov,o.key); h["Content-Type"]="application/json"; return h; })(),
-          body:JSON.stringify(body(withQuick,plain))});
+          body:JSON.stringify(send)});
       }).then(function(res){
-        answered=true;
+        answered=true; status=res.status;
         if(!res.ok) return failed(res, prov.id);
         signal();
         if(own){
           var type=""; try{ type=String(res.headers.get("content-type")||""); }catch(e){ type=""; }
           /* a web page is not an answer: the address leads to the service's site, not its API */
-          if(/text\/html/i.test(type)) throw fail("http","a web page");
+          if(/text\/html/i.test(type)) throw fail("page","a web page");
           if(/application\/json/i.test(type)) return res.text().then(whole);
         }
         if(!res.body || !res.body.getReader) return res.text().then(function(t){ take(t+"\n"); return all; });
@@ -400,11 +402,13 @@ function host(env){
         return text;
       },function(e){
         unlater(timer);
+        /* for the line test's words: the HTTP status that was read (0: none), and the model that was asked for */
+        function mark(x){ if(status) x.status=status; x.model=asked; return x; }
         /* ours carry a word; a DOMException's code is a number (an abort is 20) */
-        if(e && typeof e.code==="string") throw e;
-        if(stopped || why || answered || !prov.blind) throw fail(stopped ? "stopped" : why || "offline", e && e.message);
+        if(e && typeof e.code==="string") throw mark(e);
+        if(stopped || why || answered || !prov.blind) throw mark(fail(stopped ? "stopped" : why || "offline", e && e.message));
         /* 停止 does not wait for the reason */
-        return Promise.race([reason(prov,o),new Promise(function(done){ halt=function(){ done("stopped"); }; })]).then(function(code){ throw fail(stopped ? "stopped" : code, e && e.message); });
+        return Promise.race([reason(prov,o),new Promise(function(done){ halt=function(){ done("stopped"); }; })]).then(function(code){ throw mark(fail(stopped ? "stopped" : code, e && e.message)); });
       });
     }
     p.stop=function(){ stopped=true; if(ctl) ctl.abort(); if(halt) halt(); };
@@ -446,7 +450,7 @@ function host(env){
     return models({provider:prov.id, base:o.base, key:o.key, wait:PROBE_MS}).then(function(){ return "hidden"; },function(e){
       var c=e && e.code;
       if(c==="offline" || c==="listtimeout") return prov.custom ? probe(o).then(function(there){ return there ? "cors" : "offline"; }) : "offline";
-      return typeof c==="string" && c!=="http" ? c : prov.custom ? "http" : "hidden";
+      return typeof c==="string" && c!=="http" && c!=="model" ? c : prov.custom ? "http" : "hidden";
     });
   }
   /* A browser says the same nothing for "no such host" and "that host does not let web pages call it" (CORS). So
