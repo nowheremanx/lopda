@@ -15,6 +15,8 @@ var SND = {
   },
   /* the road is yours: a bright climb, under the drop that earned it */
   wave: function () { [0, 1, 2, 3].forEach(function (i) { game.after(0.09 * i, function () { game.sfx({ wave: "triangle", from: [523, 659, 784, 1047][i], to: [523, 659, 784, 1047][i], ms: i === 3 ? 420 : 110, attack: 3, decay: i === 3 ? 410 : 100, vol: 0.8 }); }); }); },
+  /* gold: two bright calls */
+  gold: function () { [0, 1, 2, 3].forEach(function (i) { game.after(0.11 * i, function () { var f = [784, 1175, 784, 1175][i]; game.sfx({ wave: "triangle", from: f, to: f, ms: 130, attack: 3, decay: 120, vol: 0.75 }); }); }); },
   bus: function () { game.sfx({ wave: "square", duty: 1, from: 196, to: 196, ms: 160, attack: 10, decay: 140, vol: 0.18 }); },
   late: function () { game.sfx({ wave: "triangle", from: 330, to: 262, ms: 220, attack: 5, decay: 200, vol: 0.6 }); },
   turn: function () { game.sfx({ wave: "noise", from: 1500, to: 900, ms: 45, attack: 3, decay: 40, vol: 0.1 }); },
