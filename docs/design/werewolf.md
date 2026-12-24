@@ -573,3 +573,6 @@ The werewolves attacked seat 3 on night 1, the witch saved them, and the werewol
 rules liked best (`WWP.choose`); now that line is only inked first, and a tap in the talk (or up and down, A, B) takes any other: a speech, the words
 after the game, or a thought behind a vote or a night's move, which the picture shows as what was done and what was thought. The player's own
 speeches can be picked too; the picture then says a person said it, and shows no thought.
+
+HOME wants a hold (`PAD.guard`) while a game is on the table, as in the other games, and after it until it has been exported: a finished
+game is not kept. The menu, its pages and a replay let go at once.

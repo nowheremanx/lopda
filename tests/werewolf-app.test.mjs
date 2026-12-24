@@ -34,7 +34,7 @@ function pad(opts = {}) {
     lang: "zh", saves, calls, ended, handlers,
     save: (k, v) => { saves[k] = JSON.parse(JSON.stringify(v)); }, remove: (k) => { delete saves[k]; },
     load: (k) => Promise.resolve(k === "game" ? opts.saved || null : null),
-    sfx() {}, on(ev, f) { (handlers[ev] = handlers[ev] || []).push(f); }, off() {}, exit() {},
+    sfx() {}, guards: [], guard(t) { this.guards.push(t); }, on(ev, f) { (handlers[ev] = handlers[ev] || []).push(f); }, off() {}, exit() {},
     ai: {
       lines: () => Promise.resolve([{ id: "l1", name: "Line A", model: "m", def: true }]),
       status: () => Promise.resolve({ state: "ready", left: { day: 1e6, month: 1e7 } }),
@@ -798,6 +798,22 @@ test("the share picture picks a werewolf's counter-claim with its thought, by ru
   assert.ok(en.every((l) => !/^\s|\s$/.test(l)) && en.join(" ") === "I am the seer and seat four is clean, vote two out.", "words stay whole");
   const zh = c.WWP.wrap({ measureText: (t) => ({ width: Array.from(t).length * 10 }) }, "一二三四五六七八九十。", 100, 3);
   assert.ok(!/^。/.test(zh[1] || ""), "a full stop never starts a line");
+});
+test("HOME wants a hold during a game and until a finished one is exported, not on the menu or in a replay", async () => {
+  /* the owner, 2026-12-24: "狼人杀的home键也顺便做成hold才退出吧" */
+  const p = pad(), app = bootDom(FILE, { pad: p }), now = () => p.guards[p.guards.length - 1] ?? null;
+  await run(app, () => false, 5); assert.equal(now(), null);
+  pick(app, "watch"); await run(app, () => p.saves.game && p.saves.game.w.events.length > 8, 200);
+  assert.equal(now(), "这局存着，回来接着玩");
+  click(app.els.menuBtn); assert.equal(now(), null);
+  pick(app, "resume"); assert.equal(now(), "这局存着，回来接着玩");
+  await run(app, () => p.saves.game.w.winner && p.saves.game.post);
+  assert.equal(now(), "这局还没导出，走了就没了");
+  click(app.els.exportBtn); await flush(); assert.equal(now(), null, "nothing left to lose");
+  assert.ok(p.guards.length <= 7, "told only when it changes: " + p.guards.length);
+  const q = pad({ file: () => p.exports[0].data }), app2 = bootDom(FILE, { pad: q });
+  await run(app2, () => false, 5); pick(app2, "load"); await run(app2, () => /回放/.test(text(app2.els.hint)), 20);
+  assert.deepEqual(q.guards.filter(Boolean), [], "a replay loses nothing");
 });
 test("after the game you pick the line for the picture: one is inked already, a tap or up and down takes another, and it is saved through the runtime's dialog", async () => {
   /* the owner, 2026-12-24: "玩家能不能指定分享某一句话和心理活动（包括游戏和感想）？" */
