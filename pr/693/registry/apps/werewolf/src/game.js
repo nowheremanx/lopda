@@ -23,6 +23,15 @@
     sound();
     if (id !== "menu" && cover) { cover.destroy(); cover = null; }
     if (id === "menu") drawCover();
+    hold();
+  }
+  /* HOME wants a hold while a game is on the table, and after it until it is exported, for a finished game is not kept
+     (the owner, 2026-12-24); the menu, its pages and a replay lose nothing */
+  var held = null;
+  function hold() {
+    if (typeof PAD.guard !== "function") return;
+    var t = $("table").hidden || !G || replaying() ? null : !G.w.winner ? T.holdGame : canExport() && !G.kept ? T.holdEnd : null;
+    if (t !== held) { held = t; PAD.guard(t); }
   }
   /* an error anywhere on the page is kept with the game it happened in, for the export (src/trace.js) */
   WWT.on(function (e) {
@@ -383,6 +392,7 @@
     });
   }
   function drawBar() {
+    hold();
     if (!G) return;
     var w = G.w;
     $("tag").textContent = w.winner ? T.win[w.winner] : fmt(w.phase === "night" ? T.night : T.day, { d: w.day });
@@ -685,7 +695,7 @@
   function exportGame() {
     if (!canExport()) return;
     PAD.exportFile({ name: "werewolf-" + G.game + ".json", type: "application/json", data: JSON.stringify(WWR.pack(G, G.names.map(function (n, i) { return modelOf(i); })), null, 1) })
-      .then(function (r) { if (r === "saved") $("hint").textContent = T.exported; }, function () { $("hint").textContent = T.exportFail; });
+      .then(function (r) { if (r !== "saved") return; if (G) G.kept = 1; hold(); $("hint").textContent = T.exported; }, function () { $("hint").textContent = T.exportFail; });
   }
   /* the share picture (src/share.js): once the game is over and every card is shown, also at the end of a replay; one
      line a werewolf said and what it thought, picked by rules, no AI call; saved through the runtime's own dialog */
