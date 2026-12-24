@@ -1489,7 +1489,7 @@ async function walkNotesTour(p, visit) {
   await waitTour(p, /8 个键|8 keys/);
   await visit(1);
   await p.locator('#studio-keys .st-key[data-deg="2"]').click();
-  await waitTour(p, /想断开就放一个「停」|place a Rest/);
+  await waitTour(p, /想让音断开就放「停」|a Rest ends a note/);
   await visit(2);
 }
 async function walkChordsTour(p, visit) {
