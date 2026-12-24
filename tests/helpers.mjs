@@ -52,6 +52,19 @@ export function copyApp(t, from, name) {
   return dir;
 }
 
+/* A speed limit in a test: the fastest of up to three runs of fn, in ms. CI runs three test files at once on a shared
+   machine, so one run's wall time swings two-fold and more (0.44 to 1.07 s for the same code); code that really got
+   slower is slow all three times. Stops at the first run under the limit. */
+export function fastestMs(limit, fn) {
+  let best = Infinity;
+  for (let i = 0; i < 3 && !(best < limit); i++) {
+    const t0 = performance.now();
+    fn();
+    best = Math.min(best, performance.now() - t0);
+  }
+  return best;
+}
+
 /* The app stages a layout must cover (CSS pixels, sdk/UI.md sections 1 and 13): iPhone SE with the chin pad,
    iPhone 14-16 and Pro Max with it, the shortest Safari tab seen (348 x 323), and Pro Max without the pad. */
 export const PHONE_STAGES = [[331, 359], [346, 518], [386, 606], [348, 323], [386, 738]];
