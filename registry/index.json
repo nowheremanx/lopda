@@ -1708,14 +1708,14 @@
         "..000000000000..",
         "................"
       ],
-      "version": "0.3.1-beta",
+      "version": "0.4.0-beta",
       "released": "2026-12-24",
       "updated": "2026-12-24",
-      "description": "三分钟午高峰，一根拇指骑电驴：抢单、拼顺路、送上门，三天三个对手，单数第一就是单王。",
+      "description": "三分钟午高峰，一根拇指骑电驴：看价挑单、拼顺路、送上门，四天三个对手，赚得最多就是单王。",
       "i18n": {
         "en": {
           "name": "Run King",
-          "description": "Three-minute lunch rush, one thumb: grab orders, chain drops, beat the others."
+          "description": "Three-minute lunch rush, one thumb: pick orders, chain drops, out-earn them all."
         }
       },
       "author": "Haowei Wu",
@@ -1728,7 +1728,7 @@
           "arg": {
             "type": "int",
             "min": 1,
-            "max": 3
+            "max": 4
           },
           "ops": [
             {
@@ -1740,8 +1740,8 @@
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "f6f1ddc0decf4f422e122bedc06139c4dc8a864f7484d49a2f43e4954b15c738",
-      "bytes": 73193
+      "sha256": "8383b9beb171eb4968b24cf052c2e3395c5a046e2daa6a109c282dec7e72135f",
+      "bytes": 81974
     },
     {
       "spec": "lopda/1",
