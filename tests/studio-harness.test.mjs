@@ -106,7 +106,7 @@ test("prompts: system prompts depend only on the step and share their opening", 
     keep(ask);
   }
   for (const [song, text] of [[S.demoSong(0), "副歌更欢快"], [S.demoSong(1000), "more swing"]]) {
-    const ask = makeAsk(() => ({ reply: "ok", calls: [], done: true }));
+    const ask = makeAsk(() => ({ reply: "ok", calls: [], done: true, none: true }));
     await H.edit({ song, text, ask, focus: { screen: "song", pattern: 0 } });
     keep(ask);
   }
@@ -319,7 +319,7 @@ test("edit: read, calls, done; the ops re-apply on the original song", async () 
   assert.deepEqual(stages.map((s) => s.id), ["read", "edit", "edit", "check"]);
   assert.equal(stages[1].vars.turn, 2);
   assert.match(ask.seen[1].messages.at(-1).content, /RESULTS\n1 read A: /);
-  assert.match(ask.seen[2].messages.at(-1).content, /RESULTS\n1 ok\n\nContinue\./);
+  assert.match(ask.seen[2].messages.at(-1).content, /RESULTS\n1 ok\nCHANGED so far: sound\n\nContinue\./);
 
   const replay = E.apply(original, out.ops);
   assert.equal(replay.error, undefined);
@@ -352,6 +352,60 @@ test("edit: after MAX_TURNS turns the successful ops are returned with no reply"
   assert.equal(out.song.tracks.find((t) => t.id === "bass").vol, 0.8);
   assert.equal(S.validate(out.song).error, undefined);
   assert.equal(out.ops.length, H.MAX_TURNS, "every successful call is kept");
+});
+
+test("edit: the scope is held on the calls, not only asked for: another track, another pattern and the tempo are refused", async () => {
+  let turn = 0;
+  const ask = makeAsk((step, messages) => {
+    turn++;
+    if (turn === 1) {
+      assert.match(messages[1].content, /SCOPE: only patterns 4, 5 \(the chorus\); only the tracks drums, bass\n/);
+      assert.match(messages[1].content, /NOTES\nE drums: .*\nF drums: /, "a small scope brings its notes, no turn to read them");
+      return { calls: [{ tool: "ghost", pattern: 0, amount: 1 }, { tool: "clear", pattern: 4, track: "melody" }, { tool: "tempo", bpm: 120 }, { tool: "ghost", pattern: 4, amount: 1 }], done: true, reply: "x" };
+    }
+    return { calls: [], done: true, reply: "ok" };
+  });
+  const song = S.demoSong(1000);
+  const out = await H.edit({ song, text: "鼓别那么死板", ask, scope: { patterns: [4, 5], tracks: ["drums", "bass"], name: "chorus" } });
+  const said = ask.seen[1].messages.at(-1).content;
+  assert.match(said, /1 error: .*pattern 0 is outside|1 error: /);
+  assert.match(said, /Fix the failed calls/);
+  const d = E.diff(song, out.song);
+  assert.ok(d.tracks.every((t) => t.id === "drums" && t.patterns.every((p) => p === 4)), JSON.stringify(d));
+  assert.equal(out.song.bpm, song.bpm);
+});
+
+test("edit: one question in the first turn comes back with its options; the answer goes in and it may not ask again", async () => {
+  const song = S.demoSong(1000);
+  let ask = makeAsk(() => ({ calls: [], done: true, ask: "哪种更满？", options: ["鼓更密", "和弦更厚"] }));
+  const q = await H.edit({ song, text: "更满", ask });
+  assert.deepEqual(plain([q.ask, q.options, q.ops]), ["哪种更满？", ["鼓更密", "和弦更厚"], []]);
+  let turn = 0;
+  ask = makeAsk((step, messages) => {
+    turn++;
+    if (turn === 1) { assert.match(messages[1].content, /You asked: 哪种更满？\nThe user answered: 鼓更密\nDo not ask again\./); return { calls: [], done: true, ask: "再问一次？", options: ["a", "b"] }; }
+    return { calls: [{ tool: "ghost", pattern: 0, amount: 1 }], done: true, reply: "ok" };
+  });
+  const out = await H.edit({ song, text: "更满", ask, answer: { ask: q.ask, text: "鼓更密" } });
+  assert.match(ask.seen[1].messages.at(-1).content, /you cannot ask now/);
+  assert.ok(out.ops.length);
+});
+
+test("edit: done over an untouched song is sent back unless the model says it meant to change nothing; earlier requests go along", async () => {
+  let turn = 0;
+  const ask = makeAsk((step, messages) => {
+    turn++;
+    if (turn === 1) {
+      assert.match(messages[1].content, /EARLIER REQUESTS[^\n]*\n- "旋律长一点" -> used: 句尾拉长了\n- "加点弦乐" -> not used\n/);
+      return { calls: [], done: true, reply: "改好了" };
+    }
+    return { calls: [], done: true, none: true, reply: "没有 3/4，改不了" };
+  });
+  const out = await H.edit({ song: S.demoSong(1000), text: "改成 3/4", ask,
+    history: [{ text: "旋律长一点", reply: "句尾拉长了", used: "yes" }, { text: "加点弦乐", used: "no" }] });
+  assert.match(ask.seen[1].messages.at(-1).content, /nothing has changed yet/);
+  assert.equal(out.reply, "没有 3/4，改不了");
+  assert.equal(out.ops.length, 0);
 });
 
 test("skeleton: the plan may take another card and another scale for a named mood", async () => {

@@ -4237,7 +4237,7 @@ test("studio: with no key nothing changes the tape; an AI reply is previewed and
   const link1 = await p.textContent("#studio-ai-link");
   assert.match(link1, /^[▮▯] /, "the link line starts with the mark");
   assert.equal(await p.isDisabled("#studio-ai-input"), true, "the input is disabled while busy");
-  assert.equal(await p.locator("#studio-sheet .st-ai-chip:disabled").count(), 3, "the chips are disabled while busy");
+  assert.equal(await p.locator('#studio-ai-edit, #studio-ai-new, #studio-sheet .st-ai-chip, #studio-sheet [data-act="ai-song"]').count(), 0, "only stop is offered while busy");
   await p.evaluate(() => window.__aiSignal({ phase: "think", think: 12, text: 0 }));
   const link2 = await p.textContent("#studio-ai-link");
   assert.notEqual(link2[0], link1[0], "a signal flips the mark");
@@ -4245,7 +4245,8 @@ test("studio: with no key nothing changes the tape; an AI reply is previewed and
   await p.evaluate(() => window.__aiResolve('{"reply":"改到 100","calls":[{"tool":"set","bpm":100}],"done":true}'));
   await p.waitForSelector("#studio-sheet .st-ai-preview");
   assert.match(await p.textContent("#studio-sheet .st-ai-reply"), /改到 100/);
-  await p.locator("#studio-sheet .st-sheet-btn", { hasText: "采用并试听" }).click();
+  assert.equal(await p.textContent("#studio-bpm"), before, "a preview is not on the tape yet");
+  await act(p, "ai-use").click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   assert.match(await p.textContent("#studio-bpm"), /100 BPM/);
   await undoFromMenu(p);
@@ -4282,8 +4283,8 @@ test("studio: a dropped AI line is dialled again, then the user decides; a long 
   assert.match(await p.textContent("#studio-sheet .st-ai-trouble"), /做好的步骤都还在/);
   await p.click("#studio-ai-again");
   await p.waitForSelector("#studio-sheet .st-ai-preview");
-  assert.match(await p.textContent("#studio-sheet"), /86 处改动/);
-  await p.locator("#studio-sheet .st-sheet-btn", { hasText: "采用并试听" }).click();
+  assert.match(await act(p, "ai-keep-drums").textContent(), /鼓.*A，\d+ 处/);
+  await act(p, "ai-use").click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   assert.doesNotMatch(await p.textContent("#toast"), /不合法/, "a preview of 86 changes applies");
   assert.deepEqual(errors, []);
@@ -4335,7 +4336,7 @@ test("studio: an AI draft becomes a new tape and leaves the current one alone", 
   assert.equal(steps[0], "plan");
   assert.equal(steps.at(-1), "listen");
   assert.ok(steps.filter((x) => x === "melody").length >= 2);
-  await p.locator("#studio-sheet .st-sheet-btn", { hasText: "采用并试听" }).click();
+  await act(p, "ai-use").click();
   await p.waitForFunction(() => /100 BPM/.test((document.querySelector("#studio-bpm") || {}).textContent || ""));
   assert.equal(await p.getAttribute("#v-studio", "data-screen"), "song", "use and listen plays the whole song on the song screen");
   await openLibrary(p);
@@ -4829,7 +4830,7 @@ test("studio: an AI edit preview belongs to its tape; after another tape is open
   assert.deepEqual(errors, []);
 });
 
-test("studio: 采用并试听 while a pattern loops stops it and plays the song from the top (#449)", { skip, timeout: 90000 }, async (t) => {
+test("studio: an AI edit used while a pattern loops stops it first, and 听改后 plays the song (#449)", { skip, timeout: 90000 }, async (t) => {
   const { p, errors } = await rtPage(t);
   await studioOpen(p);
   await skipTour(p);
@@ -4837,15 +4838,108 @@ test("studio: 采用并试听 while a pattern loops stops it and plays the song 
   await p.waitForFunction(() => document.querySelector("#v-studio").getAttribute("data-mode") === "pattern");
   await fakeAiTempo(p, 100);
   await askAiEdit(p, "改成 100");
-  await p.locator("#studio-sheet .st-sheet-btn", { hasText: "采用并试听" }).click();
+  const view = (k) => p.getAttribute("#v-studio", k);
+  assert.notEqual(await view("data-playing"), "true", "asking stops the loop");
+  const before = await p.textContent("#studio-bpm");
+  await act(p, "ai-after").click();
+  await p.waitForFunction(() => document.querySelector("#v-studio").getAttribute("data-mode") === "song"
+    && document.querySelector("#v-studio").getAttribute("data-playing") === "true");
+  await act(p, "ai-use").click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
-  await p.waitForFunction(() => {
-    const v = document.querySelector("#v-studio");
-    return v.getAttribute("data-screen") === "song" && v.getAttribute("data-playing") === "true" && v.getAttribute("data-mode") === "song"
-      && v.getAttribute("data-play-slot") === "0";
-  });
+  assert.notEqual(await view("data-playing"), "true");
+  assert.notEqual(await p.textContent("#studio-bpm"), before);
   assert.match(await p.textContent("#studio-bpm"), /100 BPM/);
-  await p.click("#studio-play");
+  assert.deepEqual(errors, []);
+});
+
+/* an AI line that keeps what it was asked and answers from a list */
+async function fakeAi(p, answers) {
+  await p.evaluate((list) => {
+    LP.ai.on = () => true;
+    LP.ai.line = () => ({ id: "l1", name: "Test", provider: "openrouter", vision: true });
+    window.__aiAsked = [];
+    LP.ai.ask = (o) => {
+      window.__aiAsked.push(o.messages.map((m) => m.content));
+      if (o.onUsage) o.onUsage({ in: 1200, out: 34 });
+      const ok = Promise.resolve(JSON.stringify(list[Math.min(window.__aiAsked.length, list.length) - 1])); ok.stop = () => {}; return ok;
+    };
+  }, answers);
+}
+const lastAsk = (p) => p.evaluate(() => window.__aiAsked.at(-1)[1]);
+
+test("studio AI: where and which tracks go with the request and are held; what comes back is ticked track by track", { skip, timeout: 90000 }, async (t) => {
+  const { p, errors } = await rtPage(t);
+  await studioOpen(p);
+  await skipTour(p);
+  const before = await p.textContent("#studio-bpm"), kicks = [0, 7, 10];
+  const two = { reply: "底鼓踩满，贝斯小了", done: true, calls: [{ tool: "ops", ops: [{ op: "setDrum", pattern: 0, drum: "kick", step: 4, on: true, vel: 0.9 }] }, { tool: "mix", track: "bass", vol: 0.5 }] };
+  await fakeAi(p, [{ reply: "", done: false, calls: [{ tool: "set", bpm: 120 }, { tool: "mix", track: "melody", vol: 0.2 }] }, two]);
+  await openTab(p, "ai");
+  await act(p, "ai-pat").click();
+  await p.fill("#studio-ai-input", "鼓满一点");
+  await act(p, "ai-track-melody").click();
+  assert.equal(await p.inputValue("#studio-ai-input"), "鼓满一点", "a tick keeps the words");
+  assert.match(await p.textContent("#studio-sheet"), /旋律锁住了，不会动/);
+  await act(p, "ai-song").click();
+  await p.click("#studio-ai-edit");
+  await p.waitForSelector("#studio-sheet .st-ai-preview");
+  assert.match(await p.evaluate(() => window.__aiAsked[0][1]), /SCOPE: only the tracks drums, bass, chords\n/);
+  assert.match(await p.evaluate(() => window.__aiAsked[1].at(-1)), /2 error: the melody track is locked/);
+  assert.match(await p.textContent("#studio-sheet"), /用了 2,468 token/);
+  assert.equal(await p.textContent("#studio-bpm"), before);
+
+  /* only the drums are kept: the tempo and the bass stay as they were */
+  for (const id of ["bass", "set"]) await act(p, "ai-keep-" + id).click();
+  await act(p, "ai-after").click();
+  await p.waitForFunction(() => document.querySelector("#v-studio").getAttribute("data-playing") === "true");
+  await act(p, "ai-before").click();
+  await p.waitForFunction(() => /停|听改前/.test(document.querySelector('[data-act="ai-before"]').textContent));
+  await act(p, "ai-use").click();
+  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  assert.equal(await p.textContent("#studio-bpm"), before);
+  await waitKicks(p, 0, [0, 4, 7, 10]);
+  await undoFromMenu(p);
+  await waitKicks(p, 0, kicks);
+
+  /* the request is remembered with what became of it, through a reload, and goes along with the next */
+  await p.reload({ waitUntil: "networkidle" });
+  await studioOpen(p);
+  await openTab(p, "ai");
+  await p.waitForSelector('#studio-sheet [data-act="ai-asked"]');
+  assert.match(await act(p, "ai-asked").first().textContent(), /鼓满一点.*用了一部分/);
+  await fakeAi(p, [{ reply: "不动", done: true, none: true, calls: [] }]);
+  await p.fill("#studio-ai-input", "再少一点");
+  await p.click("#studio-ai-edit");
+  await p.waitForSelector("#studio-sheet .st-ai-preview");
+  assert.match(await lastAsk(p), /EARLIER REQUESTS[^\n]*\n- "鼓满一点" -> partly used: 底鼓踩满，贝斯小了/);
+  assert.equal(await act(p, "ai-use").count(), 0, "nothing changed, nothing to use");
+  assert.deepEqual(errors, []);
+});
+
+test("studio AI: a question comes back with answers to tap, and 接着改 goes on from the preview", { skip, timeout: 90000 }, async (t) => {
+  const { p, errors } = await rtPage(t);
+  await studioOpen(p);
+  await skipTour(p);
+  const kick = (step) => ({ tool: "ops", ops: [{ op: "setDrum", pattern: 0, drum: "kick", step, on: true, vel: 0.9 }] });
+  await fakeAi(p, [
+    { calls: [], done: true, ask: "哪种更满？", options: ["鼓更密", "和弦更厚"] },
+    { reply: "加了一脚", calls: [kick(4)], done: true },
+    { reply: "又加一脚", calls: [kick(12)], done: true },
+  ]);
+  await askAiEdit(p, "更满");
+  assert.match(await p.textContent("#studio-sheet .st-ai-reply"), /哪种更满/);
+  await p.locator('#studio-sheet [data-act="ai-option"]', { hasText: "鼓更密" }).click();
+  await p.waitForSelector('#studio-sheet [data-act="ai-use"]');
+  assert.match(await lastAsk(p), /REQUEST: 更满\nYou asked: 哪种更满？\nThe user answered: 鼓更密/);
+  await act(p, "ai-more").click();
+  assert.match(await p.textContent("#studio-sheet"), /接着这一版改：更满/);
+  await p.fill("#studio-ai-input", "再来一脚");
+  await p.click("#studio-ai-edit");
+  await p.waitForSelector('#studio-sheet [data-act="ai-use"]');
+  assert.match(await act(p, "ai-keep-drums").textContent(), /A，2 处/, "both changes against the tape");
+  await act(p, "ai-use").click();
+  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await waitKicks(p, 0, [0, 4, 7, 10, 12]);
   assert.deepEqual(errors, []);
 });
 

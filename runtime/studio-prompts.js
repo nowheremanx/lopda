@@ -256,14 +256,26 @@ function edit(o){
 JSON_ONLY,
 'Each turn: {"calls":[...],"done":false}  and you get each call\'s result back.',
 'When finished: {"reply":"one sentence for the user","calls":[...last calls, may be empty...],"done":true}',
-"The reply is in the LANGUAGE given below, at most 120 characters. At most 5 turns.",
+"If you change nothing on purpose, add \"none\":true and let the reply say why.",
+"If the request can mean two really different things and a wrong guess would waste the work, you may ask once, in the",
+'first turn only: {"calls":[],"done":true,"ask":"the question","options":["2 or 3 short answers"]}. Otherwise choose and go.',
+"SCOPE says what may be touched; everything else is locked and a call that touches it fails.",
+"The reply says what is now different to the ear, not which tools ran, and only what CHANGED lists.",
+"It is in the LANGUAGE given below, at most 120 characters. At most 5 turns.",
 "",
 "Tools:",
 EDIT_ONLY.concat(TOOLS).join("\n")
   ].join("\n");
-  var f=o.focus;
-  var where=f ? "\nThe user is looking at pattern "+"ABCDEFGHIJKLMNOP".charAt(f.pattern||0)+" ("+(f.pattern||0)+") on the "+(f.screen||"main")+" screen." : "";
-  return msgs("edit",system,"SONG\n"+o.overview+where+"\n"+chordTable(o.song)+"\n\n"+language(o.text)+"\nREQUEST: "+(o.text||""));
+  var f=o.focus, sc=o.scope||{}, bits=[];
+  var where=f ? "\nThe user is looking at pattern "+(f.name||"ABCDEFGHIJKLMNOP".charAt(f.pattern||0))+" ("+(f.pattern||0)+") on the "+(f.screen||"main")+" screen." : "";
+  if(sc.patterns) bits.push("only patterns "+list(sc.patterns)+(sc.name?" (the "+sc.name+")":""));
+  if(sc.tracks) bits.push("only the tracks "+list(sc.tracks));
+  where+="\nSCOPE: "+(bits.length ? bits.join("; ") : "the whole song");
+  /* a small scope brings its notes along: it saves the turn that would only read them */
+  if(o.notes) where+="\nNOTES\n"+o.notes;
+  if(o.history) where+="\nEARLIER REQUESTS on this tape, oldest first (\"that\", \"again\", \"less\" point at them)\n"+o.history;
+  return msgs("edit",system,"SONG\n"+o.overview+where+"\n"+chordTable(o.song)+"\n\n"+language(o.text)+"\nREQUEST: "+(o.text||"")+
+    (o.answer ? "\nYou asked: "+o.answer.ask+"\nThe user answered: "+o.answer.text+"\nDo not ask again." : ""));
 }
 
 /* A score is transcribed, not arranged: the local score reader turns this one object into the new tape. */

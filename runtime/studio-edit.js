@@ -270,5 +270,90 @@ function diff(a,b){
   return out;
 }
 
-window.LopdaStudioEdit={diff:diff, apply:apply, applyAll:applyAll, NOTE_TRACKS:NOTE_TRACKS, ALL_TRACKS:ALL_TRACKS};
+/* What an edit may touch (12.30): {patterns:[index] | null, tracks:[id] | null}, null meaning all. The words in the prompt
+   ask for it; this holds it. Returns "" or the reason, in English for the model. Whole-song settings go with a whole
+   song: the tempo of one verse does not exist here, and a new key moves a locked track too. */
+function outside(a,b,scope){
+  var d, i, j, t, pats=scope && scope.patterns, tracks=scope && scope.tracks, whole=!pats, all=!tracks;
+  if(!pats && !tracks) return "";
+  d=diff(a,b);
+  for(i=0;i<d.tracks.length;i++){
+    t=d.tracks[i];
+    if(tracks && tracks.indexOf(t.id)<0) return "the "+t.id+" track is locked, leave it as it is";
+    if(pats) for(j=0;j<t.patterns.length;j++) if(pats.indexOf(t.patterns[j])<0)
+      return "pattern "+t.patterns[j]+" is outside what the user chose ("+pats.join(", ")+")";
+  }
+  if(!whole && (d.chain || d.set.length)) return "only the notes of the chosen patterns may change, not the "+(d.chain ? "chain" : d.set[0]==="bpm" ? "tempo" : d.set[0]);
+  if(!all){
+    if(d.set.indexOf("key")>=0) return "a new key would move the locked tracks";
+    if(a.kit!==b.kit && tracks.indexOf("drums")<0) return "the drums track is locked, leave its kit as it is";
+    for(i=0;i<ALL_TRACKS.length;i++)
+      if(tracks.indexOf(ALL_TRACKS[i])<0 && JSON.stringify(trackOf(a,ALL_TRACKS[i]))!==JSON.stringify(trackOf(b,ALL_TRACKS[i])))
+        return "the "+ALL_TRACKS[i]+" track is locked, leave its sound as it is";
+  }
+  return "";
+}
+
+/* An edit laid on the tape as it is now (12.30). base is the tape the edit was asked of, after what came out of it, now
+   may have been played on by hand since: only what the edit changed is taken, so those later notes stay unless the edit
+   rewrote the same track of the same pattern. keep = {drums, bass, chords, melody, set}, the ticks; set is the tempo,
+   key, swing, tape colour, name and order. A track brings its notes, its cuts and its own sound. */
+var SETTINGS=["bpm","key","scale","swing","tape","name"];
+function same(x,y){ return JSON.stringify(x)===JSON.stringify(y); }
+function cutsOf(pat,id){
+  var lanes=id==="drums" ? S.DRUMS : [id], out={}, i;
+  for(i=0;i<lanes.length;i++) if(pat && pat.div && pat.div[lanes[i]]) out[lanes[i]]=pat.div[lanes[i]];
+  return out;
+}
+function carry(base,after,now,keep){
+  var out=copy(now), max=after.patterns.length, p, i, j, id, lanes, pa, pb, po, r;
+  keep=keep||{};
+  for(p=0;p<max;p++){
+    pb=after.patterns[p]; po=base.patterns[p];
+    if(!pb) continue;
+    for(i=0;i<ALL_TRACKS.length;i++){
+      id=ALL_TRACKS[i];
+      if(!keep[id] || (po && same(po.notes[id]||[],pb.notes[id]||[]) && same(cutsOf(po,id),cutsOf(pb,id)))) continue;
+      if(!po && !(pb.notes[id]||[]).length) continue;
+      if(!out.patterns[p]) out=S.ensurePattern(out,p);
+      pa=out.patterns[p];
+      pa.notes[id]=copy(pb.notes[id]||[]);
+      lanes=id==="drums" ? S.DRUMS : [id];
+      for(j=0;j<lanes.length;j++){
+        if(pb.div && pb.div[lanes[j]]){ if(!pa.div) pa.div={}; pa.div[lanes[j]]=copy(pb.div[lanes[j]]); }
+        else if(pa.div) delete pa.div[lanes[j]];
+      }
+      if(pa.div && !Object.keys(pa.div).length) delete pa.div;
+    }
+  }
+  for(i=0;i<ALL_TRACKS.length;i++){
+    id=ALL_TRACKS[i];
+    if(keep[id] && !same(trackOf(base,id),trackOf(after,id)))
+      for(j=0;j<out.tracks.length;j++) if(out.tracks[j] && out.tracks[j].id===id) out.tracks[j]=copy(trackOf(after,id));
+  }
+  if(keep.drums && base.kit!==after.kit) out.kit=after.kit;
+  if(keep.set){
+    for(i=0;i<SETTINGS.length;i++) if(!same(base[SETTINGS[i]],after[SETTINGS[i]])) out[SETTINGS[i]]=copy(after[SETTINGS[i]]);
+    if(!same(base.song,after.song)) out.song=copy(after.song);
+  }
+  /* a pattern the order plays but no kept track filled still has to be there */
+  for(i=0;i<out.song.length;i++) if(!out.patterns[out.song[i]]) out=S.ensurePattern(out,out.song[i]);
+  r=S.validate(out);
+  return r.song ? {song:r.song} : {error:r.error||"validate", song:now};
+}
+/* the ticks an edit has: the tracks it touched, notes, cuts or sound, and "set" for the rest */
+function parts(base,after){
+  var d=diff(base,after), out=[], i, id, t;
+  for(i=0;i<ALL_TRACKS.length;i++){
+    id=ALL_TRACKS[i];
+    t=d.tracks.filter(function(x){ return x.id===id; })[0];
+    if(t) out.push(t);
+    else if(!same(trackOf(base,id),trackOf(after,id)) || (id==="drums" && base.kit!==after.kit) ||
+      after.patterns.some(function(pt,k){ return pt && !same(cutsOf(pt,id),cutsOf(base.patterns[k],id)); })) out.push({id:id, n:0, patterns:[]});
+  }
+  if(d.chain || SETTINGS.some(function(k){ return !same(base[k],after[k]); })) out.push({id:"set", n:0, patterns:[], chain:d.chain});
+  return out;
+}
+
+window.LopdaStudioEdit={diff:diff, outside:outside, carry:carry, parts:parts, apply:apply, applyAll:applyAll, NOTE_TRACKS:NOTE_TRACKS, ALL_TRACKS:ALL_TRACKS};
 })();

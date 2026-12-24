@@ -614,17 +614,26 @@ function skeleton(o){
 }
 
 /* ---------- an edit to the current song ---------- */
-function editCheck(obj){
+function editCheck(obj,may){
+  var opts, none=!!obj && obj.none===true;
   if(!plain(obj)) return {error:"reply with one JSON object"};
+  if(typeof obj.ask==="string" && obj.ask.trim()){
+    if(!may.ask) return {error:"you cannot ask now; choose the likelier meaning and make the calls"};
+    opts=(Array.isArray(obj.options)?obj.options:[]).filter(function(x){ return typeof x==="string" && x.trim(); });
+    if(opts.length<2) return {error:"a question needs options, 2 or 3 short answers"};
+    return {value:{calls:[],done:true,reply:"",none:true,ask:cut(obj.ask.trim(),120),options:opts.slice(0,3).map(function(x){ return cut(x.trim(),40); })}};
+  }
   if(!Array.isArray(obj.calls)) return {error:"calls must be a list"};
   if(obj.calls.length>12) return {error:"at most 12 calls per turn"};
   if(typeof obj.done!=="boolean") return {error:"done must be true or false"};
   if(obj.done && typeof obj.reply!=="string") return {error:"reply must be a string when done is true"};
-  return {value:{calls:obj.calls,done:obj.done,reply:typeof obj.reply==="string"?obj.reply.trim():""}};
+  /* "done" over a song nothing touched: the sentence would tell the user of a change that is not there */
+  if(obj.done && !none && !obj.calls.length && !may.changed) return {error:"nothing has changed yet; make the calls, or add \"none\":true and say why in the reply"};
+  return {value:{calls:obj.calls,done:obj.done,reply:typeof obj.reply==="string"?obj.reply.trim():"",none:none}};
 }
 
-function runCalls(song,calls){
-  var work=song, ops=[], lines=[], failed=false, read=false, i, call, n, r, a;
+function runCalls(song,calls,scope,base){
+  var work=song, ops=[], lines=[], failed=false, read=false, i, call, n, r, a, off;
   for(i=0;i<calls.length;i++){
     n=i+1; call=calls[i];
     if(!plain(call) || typeof call.tool!=="string"){
@@ -654,7 +663,7 @@ function runCalls(song,calls){
       failed=true;
       continue;
     }
-    var off=keyIssues(a.song,r.ops);
+    off=keyIssues(a.song,r.ops) || E.outside(base||song,a.song,scope);
     if(off){
       lines.push(n+" error: "+off);
       failed=true;
@@ -667,19 +676,37 @@ function runCalls(song,calls){
   return {song:work,ops:ops,lines:lines,failed:failed,read:read};
 }
 
+/* what the edit has done so far, counted here and not told by the model */
+function changedLine(a,b){
+  var d=E.diff(a,b), out=d.tracks.map(function(t){ return t.id+" in "+t.patterns.slice(0,8).map(function(p){ return label(b,p); }).join(", ")+" ("+t.n+" notes)"; });
+  if(d.chain) out.push("the chain");
+  return out.concat(d.set).join("; ") || "nothing";
+}
+function historyText(list){
+  return (list||[]).slice(-3).map(function(h){
+    return "- \""+cut(String(h.text||""),160)+"\" -> "+(h.used==="yes"?"used":h.used==="some"?"partly used":"not used")+(h.reply?": "+cut(String(h.reply),120):"");
+  }).join("\n");
+}
+
+/* o.scope {patterns, tracks, name}: what may change; o.history [{text, reply, used}]: the last requests on this tape;
+   o.base with o.song: go on from a preview, the scope and the counting still against the tape it came from; o.answer
+   {ask, text}: the reply to a question of ours. Resolves {reply, ops, song, draft} or {ask, options}. */
 function edit(o){
   o=o||{};
-  var text=o.text==null?"":String(o.text), song=o.song, focus=o.focus, onStage=o.onStage;
+  var text=o.text==null?"":String(o.text), song=o.song, base=o.base||o.song, onStage=o.onStage, scope=o.scope||null;
   return job(o.ask,function(c){
     c.onStage=o.onStage; c.onTrouble=o.onTrouble; c.later=o.later;
-    var work=song, allOps=[], turn=1;
-    var msgs=P.edit({text:text,overview:AI.overview(song),focus:focus,song:song});
+    var work=song, allOps=[], turn=1, pats=scope && scope.patterns;
+    var notes=pats && pats.length<=4 ? pats.map(function(p){ return AI.patternView(song,p); }).join("\n") : "";
+    var msgs=P.edit({text:text,overview:AI.overview(song),focus:o.focus,song:song,scope:scope,notes:notes,history:historyText(o.history),answer:o.answer});
     function again(){
       if(c.stopped) return Promise.reject(stoppedError());
       if(turn===1) stage(onStage,"read",1,MAX_TURNS,{});
       else stage(onStage,"edit",turn,MAX_TURNS,{turn:turn});
-      return step(c,msgs,editCheck,turn===1?"read":"edit").then(function(ans){
-        var res=runCalls(work,ans.value.calls), note;
+      var may={ask:turn===1 && !o.answer && !o.noAsk, changed:allOps.length>0};
+      return step(c,msgs,function(x){ return editCheck(x,may); },turn===1?"read":"edit").then(function(ans){
+        if(ans.value.ask) return {ask:ans.value.ask,options:ans.value.options,reply:"",ops:[],draft:false,song:song};
+        var res=runCalls(work,ans.value.calls,scope,base), note;
         work=res.song;
         allOps=allOps.concat(res.ops);
         if(!res.failed && !res.read && ans.value.done){
@@ -687,9 +714,9 @@ function edit(o){
           if(!S.validate(work).song) throw toolsError("the edited song does not validate");
           return {reply:ans.value.reply,ops:allOps,draft:false,song:work};
         }
-        /* The fifth turn is the last: return what already landed, with no sentence for the user. */
-        if(turn>=MAX_TURNS) return {reply:"",ops:allOps,draft:false,song:work};
-        note="RESULTS\n"+(res.lines.length?res.lines.join("\n"):"(no calls)")+"\n\nContinue.";
+        /* The fifth turn is the last: return what already landed. The model's sentence was about more than that. */
+        if(turn>=MAX_TURNS) return {reply:"",cut:true,ops:allOps,draft:false,song:work};
+        note="RESULTS\n"+(res.lines.length?res.lines.join("\n"):"(no calls)")+"\nCHANGED so far: "+changedLine(song,work)+"\n\nContinue.";
         if(res.failed) note+=" Fix the failed calls.";
         msgs=msgs.concat([
           {role:"assistant",content:ans.raw},
