@@ -97,7 +97,15 @@ var ART = {}, STREET;
   function rect(x, y, w, h, t) { for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) put(x + i, y + j, t); }
   function frame(x, y, w, h, t) { rect(x, y, w, 1, t); rect(x, y + h - 1, w, 1, t); rect(x, y, 1, h, t); rect(x + w - 1, y, 1, h, t); }
   function draw(s, x, y) { for (var j = 0; j < s.h; j++) for (var i = 0; i < s.w; i++) if (s.px[j * s.w + i] < 4) put(x + i, y + j, s.px[j * s.w + i]); }
-  function segments() { return M.roads.map(function (e) { var a = M.nodes[e.a], b = M.nodes[e.b]; return { a: a, b: b, half: e.ave ? 9 : e.path ? 3 : 5, path: e.path, ave: e.ave }; }); }
+  /* the roads, and the avenues on to the edge of the picture, where the bus comes from */
+  function segments() {
+    var ends = [];
+    M.avenues.forEach(function (av) {
+      var a = M.nodes[av.nodes[0]], b = M.nodes[av.nodes[av.nodes.length - 1]], flat = a[1] === b[1];
+      ends.push({ a: flat ? [0, a[1]] : [a[0], 0], b: a, half: 9 }, { a: b, b: flat ? [W, b[1]] : [b[0], H], half: 9 });
+    });
+    return M.roads.map(function (e) { var a = M.nodes[e.a], b = M.nodes[e.b]; return { a: a, b: b, half: e.ave ? 9 : e.path ? 3 : 5, path: e.path, ave: e.ave }; }).concat(ends);
+  }
   function away(s, x, y) {
     var dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], t = ((x - s.a[0]) * dx + (y - s.a[1]) * dy) / (dx * dx + dy * dy);
     t = t < 0 ? 0 : t > 1 ? 1 : t; dx = x - s.a[0] - t * dx; dy = y - s.a[1] - t * dy;
@@ -119,24 +127,27 @@ var ART = {}, STREET;
   rect(0, 0, W, H, 1);
   for (y = 0; y < H; y++) for (x = 0; x < W; x++) if ((x + y) % 4 === 0 && (x - y) % 4 === 0) put(x, y, 0);
   /* the park and the canal under their paths */
-  rect(13, 49, 26, 24, 1); for (y = 49; y < 73; y++) for (x = 13; x < 39; x++) if ((x * 5 + y * 3) % 7 === 0) put(x, y, 2);
-  rect(124, 125, 23, 25, 1); for (y = 126; y < 149; y++) for (x = 125; x < 146; x++) put(x, y, (x + ((y >> 1) % 2) * 3) % 6 < 2 && y % 2 ? 2 : 0);
+  rect(13, 65, 26, 24, 1); for (y = 65; y < 89; y++) for (x = 13; x < 39; x++) if ((x * 5 + y * 3) % 7 === 0) put(x, y, 2);
+  rect(124, 141, 23, 25, 1); for (y = 142; y < 165; y++) for (x = 125; x < 146; x++) put(x, y, (x + ((y >> 1) % 2) * 3) % 6 < 2 && y % 2 ? 2 : 0);
   S.forEach(function (s) { for (y = 0; y < H; y++) for (x = 0; x < W; x++) if (away(s, x, y) <= s.half + 1) put(x, y, 0); });
   S.forEach(function (s) { for (y = 0; y < H; y++) for (x = 0; x < W; x++) if (away(s, x, y) <= s.half) put(x, y, 2); });
+  /* the ground north of the top road: a low wall and a row of trees, kept dark, for the signs to stand against */
+  rect(0, 17, W, 1, 0); for (x = 6; x < W; x += 19) if (Math.abs(x + 3 - 82) > 14) tree(x, 4);
+  for (y = 0; y < 20; y++) for (x = 0; x < W; x++) if (S.some(function (s) { return away(s, x, y) <= s.half; })) put(x, y, 2);
   /* avenues: a dashed middle */
   S.forEach(function (s) {
     if (!s.ave) return; var h = s.a[1] === s.b[1], n;
     for (n = (h ? s.a[0] : s.a[1]) + 14; n < (h ? s.b[0] : s.b[1]) - 13; n++) if (n % 6 < 3) put(h ? n : s.a[0], h ? s.a[1] : n, 1);
   });
-  shop(15, 16, 23, 21, ART.bowl); shop(51, 16, 20, 21, ART.cup);
-  shop(93, 16, 53, 21, ART.fish); flats(51 + 42, 51, 20, 20);
-  shop(51, 51, 20, 20, ART.bun); shop(126, 51, 20, 20, ART.skewer);
-  flats(15, 93, 23, 20); shop(51, 93, 20, 20, ART.burger); flats(93, 93, 20, 20); shop(126, 93, 20, 20, ART.cup);
+  shop(15, 32, 23, 21, ART.bowl); shop(51, 32, 20, 21, ART.cup);
+  shop(93, 32, 53, 21, ART.fish); flats(51 + 42, 67, 20, 20);
+  shop(51, 67, 20, 20, ART.bun); shop(126, 67, 20, 20, ART.skewer);
+  flats(15, 109, 23, 20); shop(51, 109, 20, 20, ART.burger); flats(93, 109, 20, 20); shop(126, 109, 20, 20, ART.cup);
   /* the school behind its yard, and the noodle shop at its gate */
-  rect(15, 127, 57, 21, 2); frame(15, 127, 57, 21, 0); shop(15, 127, 23, 21, ART.bowl); flats(52, 127, 19, 15);
-  frame(40, 131, 10, 14, 1); rect(44, 131, 1, 14, 1);
-  shop(93, 127, 20, 21, ART.bun);
-  tree(29, 50); tree(31, 59); tree(14, 62); tree(22, 64);
-  tree(139, 126); tree(125, 141);
+  rect(15, 143, 57, 21, 2); frame(15, 143, 57, 21, 0); shop(15, 143, 23, 21, ART.bowl); flats(52, 143, 19, 15);
+  frame(40, 147, 10, 14, 1); rect(44, 147, 1, 14, 1);
+  shop(93, 143, 20, 21, ART.bun);
+  tree(29, 66); tree(31, 75); tree(14, 78); tree(22, 80);
+  tree(139, 142); tree(125, 157);
   STREET = { w: W, h: H, px: px };
 })();

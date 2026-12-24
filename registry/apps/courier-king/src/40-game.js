@@ -1,5 +1,5 @@
 /* 单王: one thumb, one screen. A swipe turns, a still finger brakes. Everything else happens by riding through it. */
-var W = 160, H = 204, TOP = 18, FOOT = 22;
+var W = 160, H = 220, TOP = 18, FOOT = 22;
 var game = LoGame.create({ width: W, height: H, fill: true, lang: "zh", bands: paintBands });
 var T = game.t, INK = 0, DARK = 1, MID = 2, PAPER = 3;
 var S = null;                 /* the run and everything that only the screen knows about it */
@@ -11,7 +11,7 @@ function keep() { if (newer) return; try { game.save("save", SAVE); } catch (e) 
 var WORDS = {
   title: T({ zh: "单王", en: "RUN KING" }), go: T({ zh: "滑一下，开骑", en: "Swipe to ride" }),
   you: T({ zh: "你", en: "YOU" }), day: T({ zh: "第 {n} 天", en: "DAY {n}" }), wave: T({ zh: "一路畅通", en: "OPEN ROAD" }),
-  hold: T({ zh: "按住不动是刹车", en: "Hold still to brake" }),
+  hold: T({ zh: "按住不动是刹车", en: "Hold = brake" }),
   full: T({ zh: "装满了", en: "Full!" }), late: T({ zh: "超时", en: "LATE" }),
   run: T({ zh: "连送", en: "RUN" }), ouch: T({ zh: "哎哟", en: "Ow!" }),
   awe: [T({ zh: "开挂了？", en: "Cheater?!" }), T({ zh: "等等我", en: "Wait up!" })],
@@ -182,8 +182,10 @@ game.scene("street", {
   },
   draw: function (g) { paint(g); }
 });
+/* the pause and result cards hang this far below their own coordinates, in the middle of the screen */
+var LOW = 8;
 var REST_ON = [30, 92, 100, 24], REST_AGAIN = [30, 122, 100, 24], OVER_AGAIN = [16, 150, 128, 26];
-function inside(b) { var x = game.pointer.stageX - game.stage.x, y = game.pointer.stageY - game.stage.y; return x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]; }
+function inside(b) { var x = game.pointer.stageX - game.stage.x, y = game.pointer.stageY - game.stage.y - LOW; return x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]; }
 
 /* ---- the picture ---- */
 function paint(g) {
@@ -208,7 +210,7 @@ function paint(g) {
   g.origin(0, 0); g.clip();
   hud(g); foot(g);
   if (S.phase === "ready") ready(g);
-  if (S.phase === "rest") { shade(g); g.window(20, 62, 120, 92); g.text(WORDS.rest, 80, 71, { align: "center" }); key(g, REST_ON, WORDS.on, true); key(g, REST_AGAIN, WORDS.again, false); }
+  if (S.phase === "rest") { shade(g); g.origin(0, LOW); g.window(20, 62, 120, 92); g.text(WORDS.rest, 80, 71, { align: "center" }); key(g, REST_ON, WORDS.on, true); key(g, REST_AGAIN, WORDS.again, false); }
   if (S.phase === "over") over(g);
 }
 function tag(g, x, y, s, mine) {
@@ -309,16 +311,17 @@ function ready(g) {
   g.sprite(ART.order, 45, 68 + Math.floor(game.time * 3) % 2); for (x = 0; x < 6; x++) g.rect(63 + x * 5 + Math.floor(game.time * 8) % 5, 76, 2, 2, DARK); g.sprite(ART.home, 99, 68);
   /* a thumb that shows the swipe */
   p = (game.time % 1.6) / 1.1; var e = p > 1 ? 1 : 1 - (1 - p) * (1 - p);
-  g.window(30, 158, 100, 40);
-  g.text(WORDS.go, 80, 162, { align: "center" });
-  for (x = 0; x < 5; x++) if (x / 5 < e) g.rect(54 + x * 10, 185, 5, 2, MID);
-  if (p < 1.25) g.sprite(ART.thumb, 50 + 48 * e, 180 + (p > 1 ? -2 : 0));
+  g.window(30, 174, 100, 40);
+  g.text(WORDS.go, 80, 178, { align: "center" });
+  for (x = 0; x < 5; x++) if (x / 5 < e) g.rect(54 + x * 10, 201, 5, 2, MID);
+  if (p < 1.25) g.sprite(ART.thumb, 50 + 48 * e, 196 + (p > 1 ? -2 : 0));
   tag(g, S.show[0].x + 6, S.show[0].y + TOP - 36, WORDS.you, true);
 }
 function over(g) {
   if (S.endT < 0.5) return;
   var R = S.run, a = R.me.done, top = R.best(), y = 58 + 8 * (3 - R.rivals.length), most = Math.max(1, a, top.done);
   shade(g);
+  g.origin(0, LOW);
   g.window(8, 34, 144, 148);
   g.text(S.first ? WORDS.king : S.won ? WORDS.win : a === top.done ? WORDS.tie : WORDS.lose.replace("{n}", WHO[top.who].name), 80, 42, { align: "center" });
   /* everyone who rode, most orders first */

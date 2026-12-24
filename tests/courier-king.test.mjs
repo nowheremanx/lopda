@@ -165,12 +165,30 @@ function start(w, h, lang = "zh", saved = null) {
 test("the app fills every phone, and a swipe anywhere, under the street too, sets off", () => {
   for (const [w, h] of [...PHONE_STAGES, [331, 473], [348, 443], [346, 650]]) {
     const { app, S, drag, run } = start(w, h); run(0.2);
-    const st = app.ctx.get("game").stage, want = LoGame.fillLayout(w, h, 160, 204);
+    const st = app.ctx.get("game").stage, want = LoGame.fillLayout(w, h, 160, 220);
     assert.equal(st.k, want.k); assert.ok(st.w * st.k >= w - 1e-9 && st.h * st.k >= h - 1e-9);
     assert.equal(S().phase, "ready");
     drag(w * 0.6, h - 20, 30, 2); assert.equal(S().phase, "ride", `${w}x${h}`);
     run(4); assert.equal(S().run.me.done, 1);
   }
+});
+
+test("nothing on the top or the bottom road slips under the score or the bag", () => {
+  const { app } = start(331, 473), ART = app.ctx.get("ART"), M = CK.MAP, G = CK.graph(M);
+  for (const p of G.places) {
+    const s = p.shop ? ART.order : ART.home, top = p.y - (p.shop ? 17 : 17);
+    assert.ok(top >= 1 && top + s.h <= M.h, `the sign at ${p.x}, ${p.y}`); assert.ok(p.x - 7 >= 0 && p.x + 7 <= M.w);
+  }
+  for (const n of M.nodes) { assert.ok(n[1] - 22 >= 1, `your arrow at ${n}`); assert.ok(n[1] + 8 <= M.h && n[0] - 7 >= 0 && n[0] + 8 <= M.w, `the bike at ${n}`); }
+  /* and on the screen itself: every row of a door sign on the top road is there, under the score */
+  let shot = null; const a = boot(join(ROOT, DIR, "index.html"), { seed: 5, now: 1.8e12, stage: { w: 331, h: 473 }, onPut: (img) => { shot = img; } });
+  for (let i = 0; i < 5; i++) a.frame();
+  const S = a.ctx.get("S"), R = S.run, home = R.G.places.find((p) => p.y === M.nodes[0][1] && !p.shop && p.x < 60), g = a.ctx.get("game");
+  S.phase = "ride"; R.orders.push({ id: 99, shop: home, home, on: false, by: R.me, due: 99, limit: 99, born: 0 });
+  a.frame();
+  let seen = 0; const s = a.ctx.get("ART").home, tone = (v) => ["1f", "4a", "7d", "a3"].map((x) => parseInt(x, 16)).indexOf(v);
+  for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (s.px[y * s.w + x] < 4 && tone(shot.data[((g.stage.y + 18 + home.y - 17 + y) * shot.width + g.stage.x + home.x - 6 + x) * 4]) === s.px[y * s.w + x]) seen++;
+  assert.equal(seen, s.px.filter((v) => v < 4).length, "the whole sign shows");
 });
 
 test("the street, the bus and the others hold no paper: the bright things are yours", () => {
@@ -193,7 +211,7 @@ test("three minutes end on the result, and one press rides again", () => {
   const { app, S, drag, run, heard } = start(331, 473, "en"); run(0.2); drag(200, 400, 30, 0);
   run(181.5); assert.equal(S().phase, "over");
   assert.ok(heard.sfx.includes("win") || heard.sfx.includes("lose"));
-  const st = app.ctx.get("game").stage, y = (st.y + 162) * st.k;
+  const st = app.ctx.get("game").stage, y = (st.y + 172) * st.k;
   run(1); app.pointerRaw("pointerdown", 160, y); app.frame(); app.pointerRaw("pointerup", 160, y); app.frame();
   assert.equal(S().phase, "ready"); assert.equal(S().run.t, 0);
 });
@@ -207,7 +225,7 @@ test("the day comes back, a win opens the next one, and junk in the save is day 
   const { S, app, drag, run, heard } = start(331, 473); await settle(); run(0.2); drag(200, 400, 30, 0); run(1);
   S().run.me.done = 99; run(181);
   assert.equal(S().phase, "over"); assert.equal(heard.saves.at(-1).day, 2); assert.ok(heard.saves.at(-1).best[0] >= 99);
-  const st = app.ctx.get("game").stage, y = (st.y + 162) * st.k;
+  const st = app.ctx.get("game").stage, y = (st.y + 172) * st.k;
   run(1); app.pointerRaw("pointerdown", 160, y); app.frame(); app.pointerRaw("pointerup", 160, y); app.frame();
   assert.equal(S().day, 2); assert.equal(S().phase, "ready");
 });
