@@ -69,8 +69,8 @@ test("dev harness: the fake AI gets the picked photo scaled down and says what i
 });
 
 const LINE = { id: "l1", provider: "deepseek", n: 1, key: "sk-test", model: "", visionModel: "", on: true, added: 1 };
-async function handheld(t, line, answer) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "zh-CN", hasTouch: true });
+async function handheld(t, line, answer, height = 844) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height }, locale: "zh-CN", hasTouch: true });
   const p = await ctx.newPage(), errors = [], asked = [];
   p.on("pageerror", (e) => errors.push(e.message));
   t.after(() => ctx.close());
@@ -149,11 +149,13 @@ test("handheld: asked once with the picture shown, sent smaller, without its pla
 
 test("handheld: a custom line whose model turns out blind says so, once, and the line keeps writing", { skip, timeout: 90000 }, async (t) => {
   const blind = (b) => Array.isArray(b.messages[0].content) ? { status: 400, said: "unknown variant `image_url`, expected `text`" } : { text: "ok" };
-  const { p, f, errors, asked, pick } = await handheld(t, { ...LINE, provider: "custom", url: "https://relay.example/v1", model: "small-text" }, blind);
+  const { p, f, errors, asked, pick } = await handheld(t, { ...LINE, provider: "custom", url: "https://relay.example/v1", model: "small-text" }, blind, 520);
   await f.locator("#status", { hasText: "能不能看图还不知道" }).waitFor();
   await pick();
   await f.locator("#send").click();
   await p.waitForSelector("#file-ask .ask-pics canvas");
+  /* a short Safari tab: the question, the picture and both buttons are in view without scrolling */
+  assert.equal(await p.evaluate(() => { const b = document.querySelector("#file-ask .box"); return b.scrollHeight - b.clientHeight; }), 0);
   assert.match(await p.textContent("#file-ask-q"), /自定义 · relay\.example。$/);
   await p.click("#file-ok");
   await f.locator("#status", { hasText: "这条线路看不了图" }).waitFor();

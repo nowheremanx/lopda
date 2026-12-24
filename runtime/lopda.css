@@ -271,6 +271,8 @@ textarea::placeholder{color:var(--ink-2)}
 .file-ask .ask-perm small{font-family:var(--f-lcd);font-size:12px;line-height:1.1;color:var(--ink)}
 .file-ask p.note{font-size:14px;color:var(--ink-2)}
 .file-ask p.names{word-break:keep-all;overflow-wrap:anywhere}
+/* whole English words, Chinese broken anywhere */
+.file-ask p.words{word-break:normal;overflow-wrap:anywhere}
 .file-ask p.quote{font-size:14px;line-height:1.35;white-space:pre-wrap;max-height:8.1em;overflow:hidden;border-left:3px solid var(--ink-2);padding-left:8px}
 /* "tap to turn on": one line over the bottom of the app, which stays usable around it */
 .file-ask.bar{align-items:flex-end;padding:10px;pointer-events:none}
