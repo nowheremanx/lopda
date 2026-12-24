@@ -5237,10 +5237,12 @@ test("pet: hatch, meal, wash, look, the light at night, travel and the postcard;
   await p.evaluate(() => LOPDA_DEBUG.setButton("a", true));
   await p.waitForTimeout(750);
   await p.evaluate(() => LOPDA_DEBUG.setButton("a", false));
-  let buttons = await p.$$eval("#pet-confirm .btn", (b) => b.map((x) => x.getBoundingClientRect().height));
+  /* found and measured in one call: the next frame rebuilds the panel, and $$eval would measure detached buttons (0 px) */
+  const confirmHeights = () => p.evaluate(() => [...document.querySelectorAll("#pet-confirm .btn")].map((x) => x.getBoundingClientRect().height));
+  let buttons = await confirmHeights();
   assert.ok(buttons.length >= 1 && buttons.every((h) => h >= 44), "the restart button is 44 px: " + buttons);
   await key("a");                      /* arms the runtime confirmation */
-  buttons = await p.$$eval("#pet-confirm .btn", (b) => b.map((x) => x.getBoundingClientRect().height));
+  buttons = await confirmHeights();
   assert.ok(buttons.length >= 2 && buttons.every((h) => h >= 44), "confirm / cancel are 44 px: " + buttons);
   await key("b");
   assert.ok(await p.isHidden("#pet-panel"));
