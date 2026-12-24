@@ -256,7 +256,7 @@ test("the werewolves' prompt offers their own only while the save may still be t
   assert.ok(coins > 30 && coins < 70, "about one game in four: " + coins);
   const w = WW.newGame({ seed: 6, seats: 9 }), G = { w, names: "甲乙丙丁戊己庚辛壬".split(""), mem: {}, minds: [], pend: {} }, asked = [];
   const own = WW.next(w).own, pickOwn = (r) => { asked.push(lastMsg(r)); const j = { think: "x", kill: own[1] + 1, say: "自刀" }, p = Promise.resolve({ text: JSON.stringify(j), json: j, usage: {} }); p.stop = () => {}; return p; };
-  assert.deepEqual(same(await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: pickOwn })), { target: own[1] });
+  assert.deepEqual(same(await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: pickOwn })), { target: own[1], seer: own[2] }, "and the one who claims the seer is another");
   assert.match(asked[0], /or, for the witch's save and at your own risk, one of you: seats? ?\d|one of you: \d/);
   assert.equal(WW.act(w, { target: own[1] }), null); WW.act(w, { save: true }); WW.act(w, { target: own[0] });
   while (WW.next(w).kind === "speak") WW.act(w, { text: "过" });
@@ -265,6 +265,35 @@ test("the werewolves' prompt offers their own only while the save may still be t
   assert.doesNotMatch(asked[0], /one of you:/);
   assert.ok(!own.includes(a.target), "with the save spent it would only throw a werewolf away: sent back, then the rule bot");
   void base;
+});
+test("the werewolves agree on night 1 who claims the seer: every one of them is told by day, and nobody else", async () => {
+  /* the owner's twelve-seat game, 2026-12-24: four werewolves each left the claim to another; he: "先商量好" */
+  const ctx = loadAI(), { WW, WWRef } = ctx, base = fakeChat();
+  for (const seats of [6, 9, 12]) for (const speaks of [true, false]) {
+    const w = WW.newGame({ seed: 9, seats }), G = { w, names: "甲乙丙丁戊己庚辛壬癸子丑".split("").slice(0, seats), mem: {}, minds: [], pend: {} };
+    const own = WW.next(w).own, c = own[0], v = w.roles.indexOf("villager"), asked = [];
+    const chat = (r) => { asked.push(lastMsg(r)); const j = { think: "x", kill: v + 1, seer: c + 1, say: "先刀他" }, p = Promise.resolve({ text: JSON.stringify(j), json: j, usage: {} }); p.stop = () => {}; return p; };
+    const a = await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat });
+    assert.deepEqual(same(a), { target: v, seer: c });
+    assert.match(asked[0], /Agree too who of you claims the seer tomorrow/); assert.match(asked[1], /Tomorrow .* claims? the seer\./);
+    assert.equal(WW.act(w, a), null); WW.act(w, { save: true }); WW.act(w, { target: v }); G.pend = {};
+    const k = w.events.find((e) => e.k === "knife"); assert.equal(k.seer, c); assert.equal(k.to.join(), own.join());
+    while (WW.next(w).kind === "speak") {
+      const i = WW.next(w).seat, mine = w.roles[i] === "wolf", done = w.events.some((e) => e.k === "speak" && e.s === c); let q = "";
+      await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: (r) => { q = q || lastMsg(r); return base(r); } }); G.pend = {};
+      const want = !mine ? null : i === c ? /YOU claim the seer in your speech today/ : !done ? /will claim the seer for you\. Do not claim it yourself/ : speaks ? /has claimed the seer for you\. Do not claim it yourself/ : /was to claim the seer and did not\. If the real seer stands alone/;
+      if (want) assert.match(q, want, `${seats} seats, seat ${i + 1}`); else assert.doesNotMatch(q, /TEAM'S PLAN/);
+      assert.equal(WWRef.view(w, i, "speech").wolf === null, !mine);
+      WW.act(w, i === c && speaks ? { text: "我是预言家", claim: { role: "seer", results: [{ s: v, wolf: true }] } } : { text: "过" });
+    }
+  }
+  /* said to be nobody, or forgotten: not asked again */
+  for (const [seer, want] of [["none", undefined], [undefined, "last"]]) {
+    const w = WW.newGame({ seed: 9, seats: 9 }), G = { w, names: "甲乙丙丁戊己庚辛壬".split(""), mem: {}, minds: [], pend: {} }, own = WW.next(w).own; let n = 0;
+    const chat = () => { n++; const j = { think: "x", kill: w.roles.indexOf("villager") + 1, seer, say: "" }, p = Promise.resolve({ text: JSON.stringify(j), json: j, usage: {} }); p.stop = () => {}; return p; };
+    const a = await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat });
+    assert.equal(a.seer, want && own[own.length - 1]); assert.equal(n, 2);
+  }
 });
 test("a vote says what an abstention costs, and the poison what waiting costs", async () => {
   /* the owner's twelve-seat game, 2026-12-24: eight abstained and three werewolves voted a villager out; the witch waited until night 4 */

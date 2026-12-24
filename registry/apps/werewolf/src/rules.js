@@ -122,7 +122,9 @@
       /* a.skip: every werewolf's line dropped and the player let them sit out: no kill tonight */
       if (!(a.skip && a.target === null) && d.options.indexOf(a.target) < 0) return "target";
       s.night.victim = a.target;
-      ev(s, { k: "knife", s: a.target }, seatsOf(s, "wolf", false));
+      var kn = ev(s, { k: "knife", s: a.target }, seatsOf(s, "wolf", false));
+      /* on night 1 they may also agree which of them claims the seer by day: only the wolves hear it */
+      if (s.day === 1 && typeof a.seer === "number" && d.own.indexOf(a.seer) >= 0) kn.seer = a.seer;
       return go(s, "witch");
     }
     if (d.kind === "witch") {

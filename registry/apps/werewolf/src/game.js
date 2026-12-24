@@ -258,6 +258,7 @@
     var a = asking, c = a.ctx, k = a.kind;
     if (k === "kill") {
       box.appendChild(el("p", "q", c.proposal ? fmt(T.askKillProp, { who: seatName(c.proposal.by), t: seatName(c.proposal.t) }) + (c.proposal.say ? " " + LoAgents.quote(c.proposal.say, 80) : "") : T.askKill));
+      if (c.proposal && c.proposal.seer != null) box.appendChild(el("p", "q", fmt(c.proposal.seer === G.me ? T.planMe : T.planSeer, { who: seatName(c.proposal.seer) })));
       var own = c.own || [], sure = null;
       box.appendChild(seatRow(c.options.filter(function (x) { return own.indexOf(x) < 0; }), function (x) { a.resolve({ t: x, say: "" }); }));
       /* their own on a line apart and with a second press: a slip there costs a werewolf */
@@ -282,6 +283,8 @@
       box.appendChild(seatRow(c.options, function (x) { a.resolve({ t: x }); }));
     } else if (k === "speech" || k === "last words") {
       box.appendChild(el("p", "q", k === "last words" ? T.askLast : c.pk ? T.askPk : T.askSpeak));
+      var team = k === "speech" && G.w.day === 1 && G.w.roles[G.me] === "wolf" ? WWRef.view(G.w, G.me, k).wolf.claimer : null;
+      if (team && !team.done) box.appendChild(el("p", "q", fmt(team.s === G.me ? T.planMe : T.planSeer, { who: seatName(team.s) })));
       var line = el("div", "row"), inp = el("input"), dkey = G.w.events.length + ":" + k;
       inp.id = "say"; inp.type = "text"; inp.maxLength = c.max || L.say; inp.placeholder = T.sayHint;
       /* what you were typing comes back after a pause or a trip away, in the same question only (the owner, 2026-12-24) */
@@ -475,7 +478,7 @@
       if (e.k === "role" || e.k === "mates" || (e.k === "victim" && all)) { carry = ms; return; }
       var head = fmt(e.ph === "night" ? T.night : T.day, { d: e.d });
       if (head !== lastHead) { log.appendChild(el("h3", "", head)); lastHead = head; }
-      if (e.k === "knife") node = sysLine(e.s === null ? T.knifeNone : fmt(T.knife, { who: who(e.s) }), "night");
+      if (e.k === "knife") node = sysLine(e.s === null ? T.knifeNone : fmt(T.knife, { who: who(e.s) }) + (e.seer != null ? " " + fmt(T.planSeer, { who: who(e.seer) }) : ""), "night");
       else if (e.k === "victim") node = sysLine(fmt(T.victimMine, { who: who(e.s) }), "night");
       else if (e.k === "witch") node = sysLine(e.save ? fmt(T.saved, { who: who(e.saved != null ? e.saved : ev.filter(function (x) { return x.k === "knife" && x.d === e.d; })[0].s) })
         : e.poison != null ? fmt(T.poison, { who: who(e.poison) }) : T.noPotion, "night");

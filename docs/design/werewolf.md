@@ -561,4 +561,9 @@ The werewolves attacked seat 3 on night 1, the witch saved them, and the werewol
 - **The owner's own speech was cut at 100 characters.** A person may now write 200 (600 in English), and the seats read all of it (they
   were given the first 160 before, which also cut long English speeches).
 
-No werewolf claimed the seer against the real one, though the plan says one should: each thought another would. Left for the owner to decide.
+- **No werewolf claimed the seer** against the real one, though the plan says one should: each thought another would. The owner, asked:
+  "先商量好". The werewolf who proposes the first kill now also says who claims the seer tomorrow (not the one attacked; "none" is allowed; a model that
+  forgets the field is not asked again, the last of them does it). It is part of the kill's private event, `knife.seer`, so only the werewolves
+  hear it, from `WWRef.view().wolf.claimer`: that seat is told to do it, the others to leave it, and if it does not happen one of them may
+  step in. A person who is a werewolf reads it with the kill and again when they speak, and may do as they like. Rule bots:
+  a rival claim is worth 49 to 69% at six seats, 61 to 74 at nine, 67 to 78 at twelve to the werewolves.

@@ -1267,6 +1267,7 @@ test("as a werewolf you may attack your own, on a line apart, with a second pres
   const { p, app } = await seated("wolf", { seats: 9, delay: 300 });
   await run(app, () => /今晚刀谁|提议刀/.test(actText(app)), 3000);
   assert.match(actText(app), /或者刀自己人，骗女巫的解药/);
+  assert.match(actText(app), /狼队说好由.*跳预言家/, "who claims the seer is agreed with your teammate");
   const g = p.saves.game, own = g.w.roles.map((r, k) => k).filter((k) => g.w.roles[k] === "wolf");
   const bs = actButtons(app), seatsIn = bs.map((b) => +b.getAttribute("data-v"));
   assert.deepEqual(seatsIn.slice(-3), own, "the three of you come last");
@@ -1277,6 +1278,12 @@ test("as a werewolf you may attack your own, on a line apart, with a second pres
   click(actButtons(app).pop());
   await run(app, () => p.saves.game.w.events.some((e) => e.k === "knife"), 3000);
   assert.equal(p.saves.game.w.events.find((e) => e.k === "knife").s, own[2]);
+  /* and it is said again when you speak, unless it has been done */
+  await run(app, () => walk(app.els.act).some((e) => e.id === "say") || p.saves.game.w.winner, 6000);
+  if (walk(app.els.act).some((e) => e.id === "say") && p.saves.game.w.day === 1) {
+    const k = p.saves.game.w.events.find((e) => e.k === "knife");
+    if (k.seer != null && !p.saves.game.w.events.some((e) => e.s === k.seer && e.claim)) assert.match(actText(app), /狼队说好由/);
+  }
 });
 for (const role of ["idiot", "wolf", "witch"]) {
   test(`twelve seats, yours the ${role}: you see only what is yours, and the idiot goes on talking without a vote`, async () => {
