@@ -4600,6 +4600,15 @@ function leave(){
   if(a && a.blur && $("v-studio").contains(a)) a.blur();
 }
 
+/* HOME leaves the tape machine only when held (core.js holdToLeave; owner, 2026-12-24): a brush of the key stops the
+   music, a recording or an AI at work. The line under the hint says which of them goes. */
+LP.addLeaveGuard(function(key){
+  if(key!=="home" || !visible() || !T.loaded) return null;
+  if(T.aiBusy) return tr("studio.guard.ai");
+  if(T.rec!=="off") return tr("studio.guard.rec");
+  return T.metaOk ? tr("studio.guard") : "";
+});
+
 LP.builtin({id:"studio", label:"app.studio", icon:function(){ return ICON; }, view:"studio",
   open:open,
   leave:leave,
