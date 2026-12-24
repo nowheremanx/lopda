@@ -40,6 +40,9 @@ function pad(opts = {}) {
       status: () => Promise.resolve({ state: "ready", left: { day: 1e6, month: 1e7 } }),
       chat(req) {
         calls.push(req);
+        /* opts.fail(req): a line that does not answer (the runtime's own tries already spent) */
+        const code = opts.fail && opts.fail(req);
+        if (code) { const pr = Promise.reject(Object.assign(new Error(code), { code, tries: 3 })); pr.stop = () => {}; return pr; }
         const text = (opts.ai || legal)(req);
         /* with p.timer (the app's own clock), a call takes opts.delay ms, so a test can see who is shown thinking */
         const wait = p.timer && opts.delay ? new Promise((r) => p.timer(r, opts.delay)) : Promise.resolve();
@@ -928,4 +931,88 @@ test("the fixed position replays the owner's game to day 3's vote, and the werew
     assert.match(q, /Your votes alone decide every vote now/);
     assert.doesNotMatch(q.slice(q.lastIndexOf("NOW:")), /villager|hunter/i, "no role of the others is told");
   }
+});
+
+/* ---------- a dropped line, a half-typed speech, the game that comes with the app ---------- */
+test("a seat whose line drops stops the game and says so; reconnect asks again, sit out passes its turn, and no rule bot plays it", async () => {
+  let down = true;
+  const p = pad({ fail: (req) => down && /Your speech/.test(lastMsg(req)) && /YOU ARE seat 4 /.test(req.messages[0].content) ? "offline" : null });
+  const app = bootDom(FILE, { pad: p, seed: 5 });
+  await run(app, () => false, 5);
+  pick(app, "watch");
+  await run(app, () => /线路断了/.test(actText(app)), 3000);
+  assert.match(actText(app), /4 号.+的 AI 线路断了（连不上）/, "the seat is named by day");
+  const g = p.saves.game;
+  assert.ok(g.minds.some((m) => m.via === "drop" && m.s === 3), "the drop is kept with the game");
+  assert.ok(!g.minds.some((m) => m.via === "fallback" && m.s === 3), "no rule bot played it");
+  const n = p.calls.length;
+  app.advance(5000); await flush();
+  assert.equal(p.calls.length, n, "the game waits");
+  /* reconnect: asked again, still down */
+  click(actButtons(app).find((b) => b.getAttribute("data-v") === "reconnect"));
+  await run(app, () => p.calls.length > n && /线路断了/.test(actText(app)), 200);
+  /* sit out: the turn passes with no speech, and the table hears it */
+  click(actButtons(app).find((b) => b.getAttribute("data-v") === "sitout"));
+  await run(app, () => p.saves.game.w.events.some((e) => e.drop), 400);
+  const e = p.saves.game.w.events.find((x) => x.drop);
+  assert.equal(e.s, 3); assert.equal(e.text, "");
+  assert.match(text(app.els.log), /4 号.+断线，这一轮跳过/);
+  assert.match(text(app.els.log), /（断线，没有发言）/);
+  down = false;
+  await run(app, () => p.saves.game.w.winner, 6000);
+  /* the export keeps the drop and the sit-out, and the replay reads them */
+  click(app.els.exportBtn); await flush();
+  const o = JSON.parse(p.exports[p.exports.length - 1].data);
+  assert.ok(o.game.minds.some((m) => m.via === "drop") && o.game.minds.some((m) => m.via === "skip"));
+  assert.ok(o.game.events.some((x) => x.drop));
+});
+test("at night a dropped line is said without naming the seat, and a werewolf that sits out leaves the kill to its teammate", async () => {
+  let fails = 0;
+  const { p, app } = await seated("villager", { fail: (req) => /tonight's kill/.test(lastMsg(req)) && !/teammates have no say/.test(lastMsg(req)) && fails++ < 10 ? "timeout" : null });
+  await run(app, () => /线路断了/.test(actText(app)), 3000);
+  assert.match(actText(app), /夜里有一位 AI 的线路断了（超时）/);
+  assert.doesNotMatch(actText(app), /\d 号/, "no seat named at night");
+  click(actButtons(app).find((b) => b.getAttribute("data-v") === "sitout"));
+  await run(app, () => p.saves.game.w.events.some((e) => e.k === "knife"), 400);
+  const knife = p.saves.game.w.events.find((e) => e.k === "knife");
+  assert.notEqual(knife.s, null, "the other werewolf decided the kill");
+  assert.ok(p.calls.some((c) => /teammates have no say/.test(lastMsg(c))));
+  assert.match(text(app.els.log), /夜里有一位 AI 断线，跳过了这一步/);
+  assert.doesNotMatch(text(app.els.log), /\d 号[^，。]*断线/, "the log does not name a night seat either");
+});
+test("a half-typed speech survives a pause and a reload, in the same question only, and is gone once said", async () => {
+  const { p, app } = await seated("villager");
+  await run(app, () => walk(actPanel(app) || { children: [] }).some((e) => e.id === "say"), 4000);
+  const say = () => walk(actPanel(app)).filter((e) => e.id === "say").pop();
+  say().value = "我觉得 2 号";
+  (say().listeners.input || []).forEach((f) => f({}));
+  app.advance(400); await flush();
+  assert.equal(p.saves.game.draft.text, "我觉得 2 号");
+  /* pause, then go on: the same words are there */
+  click(app.els.run); await flush();
+  click(app.els.run);
+  await run(app, () => actPanel(app) && say(), 200);
+  assert.equal(say().value, "我觉得 2 号");
+  /* a reload with the saved game: still there */
+  const saved = p.saves.game;
+  const q = pad({ saved });
+  const app2 = bootDom(FILE, { pad: q, seed: 2 });
+  await run(app2, () => false, 5);
+  pick(app2, "resume");
+  await run(app2, () => app2.els.act && walk(app2.els.act).some((e) => e.id === "say"), 400);
+  const say2 = walk(app2.els.act).filter((e) => e.id === "say").pop();
+  assert.equal(say2.value, "我觉得 2 号");
+  say2.value = "我觉得 2 号是狼。";
+  click(walk(app2.els.act).filter((e) => e.getAttribute && e.getAttribute("data-v") === "say").pop());
+  await flush();
+  assert.equal(q.saves.game.draft, null, "said: the draft is gone");
+});
+test("the game that comes with the app is on the menu and plays back with no AI line", async () => {
+  const p = pad();
+  const app = bootDom(FILE, { pad: p, seed: 1 });
+  await run(app, () => false, 5);
+  pick(app, "show");
+  await run(app, () => app.els.act && /从头再看/.test(text(app.els.act)), 6000);
+  assert.match(text(app.els.log), /狼友们，白天投5号，晚上刀9，我们就赢啦/);
+  assert.equal(p.calls.length, 0);
 });
