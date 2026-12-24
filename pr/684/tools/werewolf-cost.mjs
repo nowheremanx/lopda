@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // 狼人杀 / Werewolf: what a game costs and how long you wait, without a key (docs/design/werewolf.md). Usage:
-//   node tools/werewolf-cost.mjs [--games 60] [--seats 6,9,12] [--sec 5] [--ref <git ref>]
+//   node tools/werewolf-cost.mjs [--games 60] [--seats 6,9,12] [--sec 5] [--level 0|1|2] [--ref <git ref>]
 // Plays whole games with the app's own prompts (src/agents.js) where the rule bots pick the moves and the answers are as
 // long as real ones (his nine-seat game that comes with the app: a speech 40 letters, a thought 64, in Chinese). Tokens
 // are counted by DeepSeek's rule of thumb (0.6 a Chinese letter, 0.3 any other; api-docs.deepseek.com/quick_start/token_usage);
 // "cached" is what a prefix cache can reuse: the longest beginning shared with an earlier request of the game.
 // Waiting: one seat is yours. Calls one after another add up, votes run together and count as one; --sec is one call.
+// --level is the AI level (src/agents.js LOOKS), every look-up used: an upper estimate; a vote then waits for its slowest seat.
 // The lines after the game (WWAI.afterSeats) are counted too.
 import { loadAI } from "./werewolf-ai.mjs";
 import { pathToFileURL } from "node:url";
@@ -14,9 +15,9 @@ const NAMES = "阿青 老周 小满 大川 米粒 石头 七七 春生 木兰 �
 const SAY = "我觉得这一轮的票型不太对，先听后面的人怎么说，我现在更怀疑一直跟票的那个位置，大家别分票。", THINK = "先确认已知的事：谁报了查验、谁死了、票投给了谁。再看谁在护着谁。目前最可疑的是一直跟票的人，但还没有实据，先表态，看下一轮的反应。";
 export function tokens(t) { const han = (t.match(/[\u2e80-\uffef]/g) || []).length; return han * 0.6 + (t.length - han) * 0.3; }
 
-export async function costGame(ctx, { seed, seats }) {
+export async function costGame(ctx, { seed, seats, level = 0 }) {
   const { WW, WWAI, WWBots } = ctx, w = WW.newGame({ seed, seats }), n = w.roles.length;
-  const G = { w, names: NAMES.slice(0, n), mem: {}, minds: [], v: 1 };
+  const G = { w, names: NAMES.slice(0, n), mem: {}, minds: [], v: 1, level };
   /* half the games a werewolf counter-claims the seer; the good side reads the table at 0.6, about an even game */
   const P = { seerReveal: 1, fakeClaim: seed % 2, read: 0.6, save1: 1, poison: 1, sense: 0.6, follow: 1 };
   const st = { r: seed * 7919 + 13 }, rand = () => WW.rng(st), mem = {}, me = seed % n;
@@ -31,6 +32,11 @@ export async function costGame(ctx, { seed, seats }) {
     else if (d.kind === "vote") j.vote = a.votes[i] == null ? "abstain" : a.votes[i] + 1;
     else if (d.kind === "shot") j.shoot = a.target == null ? "none" : a.target + 1;
     else { j.say = SAY; j.claim = a.claim ? a.claim.results.map((c) => ({ seat: c.s + 1, wolf: c.wolf })) : null; }
+    const asked = req.messages[req.messages.length - 1].content, x = (i + 1 + out.calls) % n, y = (x + 1) % n;
+    if (/FIRST LOOK SOMETHING UP|You may look up/.test(asked)) {
+      for (const k in j) delete j[k];
+      Object.assign(j, { think: "我记不清他昨天投了谁。" }, out.calls % 3 === 2 ? { look: "suppose", wolves: [x + 1, y + 1] } : out.calls % 3 ? { look: "votes", seats: [x + 1, y + 1] } : { look: "player", seat: x + 1 });
+    }
     const text = JSON.stringify(j), tin = tokens(all), tout = tokens(text);
     let common = 0;
     for (const k in last) { const b = last[k]; let c = 0; const m = Math.min(b.length, all.length); while (c < m && b.charCodeAt(c) === all.charCodeAt(c)) c++; common = Math.max(common, c); }
@@ -41,12 +47,12 @@ export async function costGame(ctx, { seed, seats }) {
   };
   for (let d = WW.next(w); d; d = WW.next(w)) {
     plan = { d, a: WWBots.decide(w, d, rand, P, mem) };
-    const mine = d.seats ? d.seats.includes(me) : d.seat === me, was = out.calls;
+    const mine = d.seats ? d.seats.includes(me) : d.seat === me, was = out.calls, deep = d.kind === "vote" ? 1 + (WWAI.LOOKS && ctx.WWRef.spoken(w) >= 3 ? WWAI.LOOKS[level] : 0) : 1;
     /* a vote is asked of everyone at once, so your own is not behind the others' */
     if (mine) { out.gaps.push(d.kind === "wolf" ? wait + 1 : wait); wait = 0; }
     const a = await WWAI.decide(G, d, { lang: "zh", chat, game: "cost" });
-    if (d.kind === "vote" || mine) wait += d.kind === "vote" ? 1 : 0; else if (w.alive[me]) wait += out.calls - was;
-    out.steps += d.kind === "vote" ? 1 : out.calls - was;
+    if (d.kind === "vote" || mine) wait += d.kind === "vote" ? deep : 0; else if (w.alive[me]) wait += out.calls - was;
+    out.steps += d.kind === "vote" ? deep : out.calls - was;
     const err = WW.act(w, a);
     if (err) throw new Error(d.kind + " " + err);
     G.pend = {};
@@ -64,7 +70,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const at = (a, q) => a.slice().sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(q * a.length))];
   for (const seats of String(arg("--seats", "6,9,12")).split(",").map(Number)) {
     const rs = [];
-    for (let g = 1; g <= games; g++) rs.push(await costGame(ctx, { seed: g, seats }));
+    for (let g = 1; g <= games; g++) rs.push(await costGame(ctx, { seed: g, seats, level: +arg("--level", 0) }));
     const tot = rs.map((r) => r.tin + r.tout), gaps = rs.flatMap((r) => r.gaps), top = rs.map((r) => Math.max(0, ...r.gaps));
     const by = {}; rs.forEach((r) => { for (const x in r.by) by[x] = (by[x] || 0) + r.by[x] / games; });
     console.log(`${seats} seats: ${mean(rs.map((r) => r.calls)).toFixed(0)} calls (9 in 10 games under ${at(rs.map((r) => r.calls), 0.9)}), tokens ${k(mean(tot))} ` +

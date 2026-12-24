@@ -1758,8 +1758,8 @@
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "8831aac1448f27c8c61aae883fffafb1dc6a3acc7b71738bb14bf52fc3525738",
-      "bytes": 109987
+      "sha256": "b1257cf080bf4555c4b5cff473b8501b772827b67e1fa3bd29cd8acbc87a25e1",
+      "bytes": 110146
     },
     {
       "spec": "lopda/1",
@@ -2074,7 +2074,7 @@
         "................",
         "................"
       ],
-      "version": "0.9.1",
+      "version": "0.10.0",
       "released": "2026-12-23",
       "updated": "2026-12-24",
       "description": "狼人杀，6 人局、9 人局（加猎人）或 12 人局（再加白痴）：你和 AI 一桌，身份随机；也能看全 AI 对局，夜里的刀、药、查验和每人的想法都看得到。",
@@ -2091,8 +2091,8 @@
         "files"
       ],
       "path": "apps/werewolf/index.html",
-      "sha256": "7f1b5b5571b823ed48f1352d66611418729bf534451b7ff70a297c179894b2a1",
-      "bytes": 237299
+      "sha256": "544154b1df8dd0de1344f54f0028560a279b0105915cf2b6caae42efe0d6ca39",
+      "bytes": 286170
     }
   ]
 }
