@@ -1997,8 +1997,9 @@
         "................",
         "................"
       ],
-      "version": "0.1.0-beta",
+      "version": "0.1.1-beta",
       "released": "2026-12-23",
+      "updated": "2026-12-24",
       "description": "60 秒推销一件垃圾产品，三个评委追问、打分，再教你改一句。练口才用。用你自己的 AI 线路；没接 AI 也能练。",
       "i18n": {
         "en": {
@@ -2012,8 +2013,8 @@
         "ai"
       ],
       "path": "apps/pitch-desk/index.html",
-      "sha256": "d1a3c89f67f12ba2527b1adaf256fd7c6fdc11bb703769882e2f25a5affbb431",
-      "bytes": 61393
+      "sha256": "cb9f32d3b1b1a31cf79404e9ced9b2a64e846e9cf0c2b6372416a70f8f0ab9ce",
+      "bytes": 66546
     },
     {
       "spec": "lopda/1",
@@ -2056,8 +2057,8 @@
         "files"
       ],
       "path": "apps/werewolf/index.html",
-      "sha256": "6c6d5540da5808dd4e3cf507c455f6f2b64350a2a5f27d0748277153ac5c0b60",
-      "bytes": 214741
+      "sha256": "ce1344cdb6c869d30960b98458ebfde7a4b644e82656e999c32082834b44035d",
+      "bytes": 216262
     }
   ]
 }

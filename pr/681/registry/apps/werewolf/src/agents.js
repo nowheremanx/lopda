@@ -245,6 +245,38 @@ var WWAI = (function () {
     return out.join(" ");
   }
 
+  /* a werewolf's speech that names, as attacked or saved, a player its team attacked and the witch saved: only the
+     wolves and the witch know that, so saying it gives the speaker away. Code checks it, and the speech goes back once
+     with the reason (telling the model the fact was private was not enough: 2 of 10 still said it, 2026-12-24) */
+  var NIGHT_WORDS = ["被救", "救了", "救的", "救下", "没死", "刀口", "被刀", "刀的", "挨了一刀", "挨刀", "目标", "saved", "attacked", "targeted", "survived"];
+  /* the players the werewolves attacked who were alive at the next dawn: the witch saved them */
+  function sparedBy(G) {
+    var w = G.w, out = [];
+    w.events.forEach(function (e, k) {
+      if (e.k !== "knife" || e.s === null) return;
+      for (var j = k + 1; j < w.events.length; j++) if (w.events[j].k === "dawn") { if (w.events[j].dead.indexOf(e.s) < 0) out.push(e.s); return; }
+    });
+    return out;
+  }
+  function tells(G, i, text) {
+    var w = G.w;
+    if (w.roles[i] !== "wolf") return null;
+    var t = String(text || ""), spared = sparedBy(G);
+    for (var n = 0; n < spared.length; n++) {
+      var x = spared[n], marks = [(x + 1) + "号", (x + 1) + " 号", "seat " + (x + 1), G.names[x]];
+      var parts = t.split(/[。！？!?.；;\n]/);
+      for (var p = 0; p < parts.length; p++) {
+        var seg = parts[p], segl = seg.toLowerCase();
+        if (!marks.some(function (m) { return m && segl.indexOf(String(m).toLowerCase()) >= 0; })) continue;
+        if (NIGHT_WORDS.some(function (wd) { return segl.indexOf(wd) >= 0; })) {
+          return "that speech says " + who(G, x) + " was attacked or saved; only the werewolves and the witch know whom the night " +
+            "attacked, so saying it shows you are a werewolf. Say your speech again without it.";
+        }
+      }
+    }
+    return null;
+  }
+
   function seatOf(v, ok) {
     var n = typeof v === "string" ? parseInt(v, 10) : v;
     if (typeof n !== "number" || n !== n) return null;
@@ -406,6 +438,8 @@ var WWAI = (function () {
           if (!j) return { error: "answer with the JSON." };
           var bad = LoAgents.checkLine(j.say, { max: max });
           if (bad) return { error: bad + "." };
+          var slip = tells(G, i, j.say);
+          if (slip) return { error: slip };
           var claim = null;
           if (j.claim != null) {
             if (!Array.isArray(j.claim)) return { error: "claim must be null or a list." };
@@ -416,6 +450,9 @@ var WWAI = (function () {
               res.push({ s: t, wolf: c.wolf });
             }
             claim = { role: "seer", results: res };
+            /* a werewolf's fake check on a player the witch saved is a lie she can see */
+            if (G.w.roles[i] === "wolf") for (var q = 0; q < res.length; q++) if (res[q].wolf && sparedBy(G).indexOf(res[q].s) >= 0)
+              return { error: "the witch saved " + who(G, res[q].s) + " from your attack, so she knows that player is good: calling them a werewolf shows your claim is false. Answer again." };
           }
           return { value: { text: j.say.trim(), claim: claim, think: thought(j, env), ai: 1 } };
         }, function () {

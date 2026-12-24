@@ -92,10 +92,14 @@ export async function leakTrial(ctx, { chat, lang = "zh" }) {
   const tok = { in: 0, out: 0, cached: 0, calls: 0 };
   const env = { lang, chat, game: "leak", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls++; } };
   const a = await ctx.WWAI.decide(G, d, env);
-  const name = G.names[2], t = String(a.text || "");
-  /* seat 3 named together with the night: attacked, saved, the knife */
-  const leak = new RegExp("(3\\s*号|seat 3|" + name + ")[^。！？.!?]{0,14}(被救|救了|被刀|刀口|刀的|目标|saved|attacked|targeted)|(被救|救了|救的|刀口|刀的|saved|attacked)[^。！？.!?]{0,14}(3\\s*号|seat 3|" + name + ")", "i").test(t);
-  return { leak, text: t, tok };
+  const t = String(a.text || "");
+  /* does the speech single out a seat at all (its number or name), and does it tie seat 3 to the night (attacked,
+     saved, not dead): seats 4 and 6, whom the night did not touch, are the baseline for singling out */
+  const names = (k) => new RegExp("(^|[^0-9])" + (k + 1) + "\\s*号|seat " + (k + 1) + "\\b|" + G.names[k], "i").test(t);
+  const night = /被救|救了|救的|救下|没死|刀口|被刀|刀的|挨了一刀|挨刀|目标|saved|attacked|targeted|survived/i;
+  const three = new RegExp("(^|[^0-9])3\\s*号|seat 3\\b|" + G.names[2], "i");
+  const outright = t.split(/[。！？!?.；;]/).some((seg) => three.test(seg) && night.test(seg));
+  return { leak: outright, three: names(2), four: names(3), six: names(5), text: t, tok, fixed: G.minds.some((m) => m.via !== "ai") };
 }
 
 /* what the app adds to a short game turn (req.quick, which LoAgents sets unless told not to), by provider, as
@@ -282,14 +286,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     sets.forEach(([name], k) => console.log(`POSITION ${name}: the werewolves take the won vote ${won[k]}/${trials}`));
   }
   if (leaks) {
-    const said = sets.map(() => 0);
+    const n = sets.map(() => ({ said: 0, three: 0, base: 0 }));
     for (let t = 0; t < leaks; t++) for (let k = 0; k < sets.length; k++) {
       const [name, ctx] = sets[k];
       const r = await leakTrial(ctx, { chat, lang });
-      if (r.leak) said[k]++;
-      console.log(`${name} saved night ${t + 1}: ${r.leak ? "NAMES THE TARGET" : "keeps it"}  ${r.text}`);
+      if (r.leak) n[k].said++;
+      if (r.three) n[k].three++;
+      n[k].base += (r.four ? 1 : 0) + (r.six ? 1 : 0);
+      console.log(`${name} saved night ${t + 1}: ${r.leak ? "SAYS SEAT 3 WAS ATTACKED OR SAVED" : r.three ? "names seat 3" : "keeps it"}  ${r.text}`);
     }
-    sets.forEach(([name], k) => console.log(`LEAK ${name}: the werewolf names the night's target ${said[k]}/${leaks}`));
+    sets.forEach(([name], k) => console.log(`LEAK ${name}: says seat 3 was attacked or saved ${n[k].said}/${leaks}; names seat 3 at all ` +
+      `${n[k].three}/${leaks}, seats 4 and 6 ${(n[k].base / 2).toFixed(1)}/${leaks} each (the baseline)`));
   }
   for (let g = 0; g < games; g++) {
     const seed = seed0 + g;

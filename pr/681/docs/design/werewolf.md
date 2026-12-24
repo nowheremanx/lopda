@@ -139,6 +139,11 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
     the witch's save, the seer's checks) and that saying them shows one's role; a werewolf whose target survived is told
     the witch knows that player is good, so a fake check on them is caught. `tools/werewolf-ai.mjs --leak N` asks
     werewolf seat 2 for its first speech after such a night, old against new (one call a trial).
+    On deepseek-flash the mark alone did little (said outright 3 of 10 before, 2 of 10 after; singled the player out at
+    all 6 against 5, seats the night did not touch about 2). So code now checks it: a werewolf's speech that ties a
+    player it attacked and the witch saved to the night (attacked, saved, not dead) goes back once with the reason, and
+    so does a fake check that calls that player a werewolf; a second slip gets the marked rule-bot speech. The trial
+    reports both counts against the baseline.
   - **A half-typed speech is kept** with the game (`G.draft`, keyed to the question), through a pause, leaving the app or
     a reload, and dropped once said.
 - 0.7.1: six or nine is asked after 开一局 or 观战, on a page of two cards (the board and what a game costs, the last
