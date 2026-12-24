@@ -151,8 +151,23 @@ function lineAdvice(song,bars,specs,others,id,advice){
 
 function sounding(bar){ return bar.filter(function(n){ return n[2]>0; }); }
 
-function review(song,bars,specs,others,id){
+/* A still piece (12.31: ambient, a drone, a bed of sound) is not a tune, and a songwriter's advice would ruin it: no
+   leaps, syncopation or high point are asked for, only room. */
+function stillAdvice(bars){
+  var advice=[], i, s, busy=0, longest=0, j, b;
+  for(i=0;i<bars.length;i++){
+    b=bars[i]; s=sounding(b);
+    if(s.length>5) busy++;
+    for(j=0;j<b.length;j++) if(b[j][2]>0) longest=Math.max(longest,(j+1<b.length ? b[j+1][0] : 16)-b[j][0]);
+  }
+  if(busy) advice.push("this is a still piece and "+busy+(busy===1 ? " bar has" : " bars have")+" more than five notes; let one to four long notes hang in each bar");
+  else if(longest && longest<6) advice.push("nothing is held; let a note ring for half a bar or more");
+  return advice;
+}
+
+function review(song,bars,specs,others,id,still){
   var advice=[];
+  if(still) return stillAdvice(bars);
   lineAdvice(song,bars,specs,others||[],id,advice);
   return advice.concat(barAdvice(song,bars,specs,others));
 }

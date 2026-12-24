@@ -1736,14 +1736,44 @@ test("setTrackVoice: a clone, only a choice of that track, and a refused call is
 /* ---------- 12.20.5: chord qualities, the twelve semitones, gate and ornaments ---------- */
 const sha = (x) => createHash("sha256").update(JSON.stringify(plain(x))).digest("hex");
 
-test("12.20.5 constants: QUALITIES has the seventeen qualities, in the keyboard's order", () => {
-  assert.deepEqual(plain(S.QUALITIES), {
+test("12.20.5 constants: QUALITIES has the seventeen first qualities and the fourteen of 12.31, in the picker's order", () => {
+  const first = {
     maj: [0, 4, 7], m: [0, 3, 7], "7": [0, 4, 7, 10], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10],
     "9": [0, 4, 10, 14], m9: [0, 3, 10, 14], "6": [0, 4, 7, 9], m6: [0, 3, 7, 9], add9: [0, 4, 7, 14],
     sus2: [0, 2, 7], sus4: [0, 5, 7], dim: [0, 3, 6], dim7: [0, 3, 6, 9], aug: [0, 4, 8],
     m7b5: [0, 3, 6, 10], "5": [0, 7, 12],
-  });
-  assert.deepEqual(plain(S.QUALITY_ORDER), ["maj", "m", "7", "maj7", "m7", "9", "m9", "6", "m6", "add9", "sus2", "sus4", "dim", "dim7", "aug", "m7b5", "5"]);
+  };
+  for (const q in first) assert.deepEqual(plain(S.QUALITIES[q]), first[q], q + " sounds as it always did");
+  const later = ["6/9", "madd9", "maj9", "m11", "13", "m13", "maj7#11", "7sus4", "9sus4", "mmaj7", "7b9", "7#9", "7b5", "7#5"];
+  assert.deepEqual(Object.keys(S.QUALITIES).sort(), Object.keys(first).concat(later).sort());
+  assert.deepEqual(plain(S.QUALITY_ORDER).sort(), Object.keys(S.QUALITIES).sort(), "the picker's groups hold each kind once");
+  for (const q of later) {
+    const iv = plain(S.QUALITIES[q]);
+    assert.equal(iv.length, 4, q + ": four notes, as many as the machine's chords have ever had");
+    assert.deepEqual(iv, [...iv].sort((a, b) => a - b), q);
+  }
+});
+
+test("12.31 chords by name: as people write them, placed in the key; a request's own chords are found, a word is not one", () => {
+  const read = (n) => { const c = S.readChordName(n); return c && [c.pc, c.q]; };
+  assert.deepEqual(read("F#69"), [6, "6/9"]);
+  assert.deepEqual(read("F#6/9"), [6, "6/9"]);
+  assert.deepEqual(read("C\u266fm7\u266d5"), [1, "m7b5"]);
+  assert.deepEqual(read("Abm(maj7)"), [8, "mmaj7"]);
+  assert.deepEqual(read("D/F#"), [2, "maj"]);
+  assert.deepEqual(read("G11"), [7, "9sus4"]);
+  assert.equal(read("Hm"), null);
+  assert.equal(read("Cwhat"), null);
+  assert.equal(S.chordName({ key: 0, scale: "minor" }, 0, "mmaj7").name, "Cm(maj7)");
+  assert.deepEqual(plain(S.chordFromName({ key: 6, scale: "mixolydian" }, "E69")), { root: 6, q: "6/9" });
+  assert.deepEqual(plain(S.chordFromName({ key: 6, scale: "major" }, "E69")), { root: 5, acc: 1, q: "6/9" });
+  const inText = (s) => S.chordsIn(s).map((c) => c.name).join(" ");
+  assert.equal(inText("\u641e\u4e00\u4e2aF#69 - E69\u6765\u56de\u7684\u6c1b\u56f4\u97f3\u4e50"), "F#6/9 E6/9");
+  assert.equal(inText("C\u5927\u8c03 Am F C G"), "Am F C G");
+  assert.equal(inText("use Cmaj7 here"), "Cmaj7");
+  assert.equal(inText("Dm9 to G13 to Cmaj9"), "Dm9 G13 Cmaj9");
+  for (const s of ["a song in A minor", "\u628a A \u6bb5\u7684\u9f13\u6539\u6389", "Am I right? A bass line", "F# minor, 80 bpm", "in F#", "A-B-A \u66f2\u5f0f", "\u7b2cA1\u6bb5", ""])
+    assert.equal(inText(s), "", s);
 });
 
 test("12.20.5 chordNotes: every quality on one root, and acc moves the root", () => {

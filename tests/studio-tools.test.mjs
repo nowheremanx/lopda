@@ -275,7 +275,7 @@ test("chords: bad object roots are named, and the error lists the qualities", ()
   const error = (roots) => T.run(fresh(), { tool: "chords", pattern: 0, roots }).error || "";
   assert.match(error([{ root: 7, q: "m7" }]), /^roots:/);
   assert.match(error([{ q: "m7" }]), /^roots:/);
-  assert.match(error([{ root: 0, q: "blues" }]), /^roots:.*blues.*maj, m, 7/);
+  assert.match(error([{ root: 0, q: "blues" }]), /^roots:.*blues.*maj, m, 5.*6\/9/);
   assert.match(error([{ root: 0, q: "blues" }]), /m7b5/);
   assert.match(error([{ root: 0, acc: 0 }]), /^roots:.*acc/);
   assert.match(error([{ root: 0, acc: 2 }]), /^roots:.*acc/);

@@ -154,7 +154,7 @@ test("skeleton: card, plan, laid bars, melodies and a listen-back", async () => 
   assert.match(melodyUser, /bar 1: chord \S+, chord tones \d.*colour \d/);
   assert.match(melodyUser, /RANGE: about -2 to 5\./);
   assert.match(melodyUser, /EXERCISE: rhythm: .+ Shape: .+ Colour: /);
-  assert.match(ask.seen[0].messages[1].content, /HARMONY DICE\. Major: \[.*Minor or dorian: \[/);
+  assert.match(ask.seen[0].messages[1].content, /HARMONY DICE\. Major: \[.*Minor: \[.*Dorian: \[/);
   const exercise = (m) => /EXERCISE: rhythm: (.*?)\. Shape/.exec(m.messages[1].content)[1];
   assert.notEqual(exercise(ask.seen[1]), exercise(ask.seen[2]), "each section is dealt its own");
   assert.match(ask.seen[2].messages.find((m) => m.role === "user").content, /Sections already written[\s\S]*verse:/);
@@ -216,7 +216,7 @@ test("skeleton: the critic sends a scale run back with a teacher's note; the thi
   });
   const out = await H.skeleton({ text: "x", ask, rand: ST.seeded(1), now: 1000 });
   assert.equal(S.validate(out.song).error, undefined);
-  assert.match(ask.seen[1].messages.at(-1).content, /repeats in order must be 1 or 2/);
+  assert.match(ask.seen[1].messages.at(-1).content, /repeats in order must be 1-2;/);
   assert.equal(melodyCalls, 4, "the verse was asked three times (two notes, then it stood), the chorus once");
   const notes = ask.seen.filter((s) => s.step === "melody")[1].messages.at(-1).content;
   assert.match(notes, /a teacher's notes: .*(even notes|climbs or falls by step)/);
@@ -661,4 +661,43 @@ test("readScore: notes reach the prompt and turn on the note fields", async () =
   const none = await H.readScore({ text: "1=C", ask: makeAsk([answer]), now: 1000 });
   assert.equal(none.song.key, 0);
   assert.deepEqual(plain(none.lost), []);
+});
+
+test("12.31 skeleton: the chords the request names are handed over, asked for once, and played; a still piece is left still", async () => {
+  const plan = {
+    card: 0, style: "ambient", name: "Two lights", bpm: 60, still: true, key: 6, scale: "mixolydian", kit: "soft", voices: { chords: "strings" },
+    sections: [
+      { id: "verse", chords: ["F#6/9", "E69"], groove: "none", energy: 0, bass: "whole", melody: true },
+      { id: "bridge", chords: ["E6/9", "F#maj9"], groove: "none", energy: 0, bass: "whole", melody: false },
+    ],
+    order: [["verse", 4], ["bridge", 2], ["verse", 4]],
+  };
+  const wrong = plain(plan);
+  wrong.sections[0].chords = [0, 4]; wrong.sections[1].chords = [0];
+  const still = { bars: [[[0, 1, 0.6]], { rest: true }] };
+  const ask = makeAsk((step, messages, i) => step === "plan" ? (i ? plan : wrong) : step === "melody" ? still : { reply: "ok", calls: [] });
+  const r = await H.skeleton({ ask, text: "F#69 - E69 \u6765\u56de\u7684\u6c1b\u56f4\u97f3\u4e50", rand: ST.seeded(3), now: 1 });
+  const user = ask.seen[0].messages.find((m) => m.role === "user").content;
+  assert.match(user, /CHORDS THE REQUEST NAMES: F#6\/9, E6\/9/);
+  assert.match(user, /key 6 mixolydian/);
+  assert.match(ask.seen[1].messages.at(-1).content, /leaves out F#6\/9, E6\/9/);
+  assert.equal(ask.seen.length, 4, "plan, plan again, one melody that the critic lets stand, the listen-back");
+  assert.match(ask.seen[2].messages.at(-1).content, /STILL PIECE/);
+  const names = r.song.song.map((p) => { const n = r.song.patterns[p].notes.chords[0]; return S.chordName(r.song, n.deg, n.q, n.acc).name; });
+  assert.equal(names.slice(0, 4).join(" "), "F#6/9 E6/9 F#6/9 E6/9");
+  assert.equal(r.song.song.length, 20, "80 seconds at 60 BPM, no second ending added");
+  for (const p of r.song.patterns) assert.equal(p.notes.drums.length, 0, "no fill either");
+
+  /* words read as chords by mistake must not block a song: the second answer without them stands */
+  const ask2 = makeAsk((step, messages) => step === "plan" ? planFor() : step === "melody" ? melodyAnswer(messages) : { reply: "ok", calls: [] });
+  await H.skeleton({ ask: ask2, text: "Gm7b5 please", rand: ST.seeded(3), now: 1 });
+  assert.equal(ask2.seen.filter((x) => x.step === "plan").length, 2);
+});
+
+test("12.31 edit: a chord by name goes in, and the one the user asked for is not refused for its key", async () => {
+  const song = S.newSong(1);
+  const calls = [{ tool: "chords", pattern: 0, roots: ["C#maj9"] }];
+  const ok = await H.edit({ ask: makeAsk([{ calls, done: true, reply: "done" }]), song, text: "\u7b2c\u4e00\u8282\u6362\u6210 C#maj9" });
+  const n = ok.song.patterns[0].notes.chords[0];
+  assert.equal(S.chordName(ok.song, n.deg, n.q, n.acc).name, "C#maj9");
 });

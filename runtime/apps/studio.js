@@ -3533,16 +3533,20 @@ function renderChordType(){
   var note=selectedChord(), p, grid, cur;
   if(!note){ T.sheet=""; $("studio-sheet").hidden=true; return; }
   p=subPage(tr("studio.chord.type"));
-  grid=el("div","st-q-grid");
   cur=typeof note.q==="string" && Object.prototype.hasOwnProperty.call(SONGS.QUALITIES,note.q) ? note.q : "";
   function one(q,label){
     var b=deepButton("st-q-btn",label,cur===q,function(){ setChordQ(q); });
     b.setAttribute("data-q",q);
     grid.appendChild(b);
   }
-  one("",tr("studio.chord.auto"));
-  SONGS.QUALITY_ORDER.forEach(function(q){ one(q,q); });
-  p.appendChild(grid);
+  function row(){ grid=el("div","st-q-grid"); p.appendChild(grid); }
+  row(); one("",tr("studio.chord.auto"));
+  /* thirty-one kinds are too many for one wall of keys: each family has its own heading (12.31) */
+  SONGS.QUALITY_GROUPS.forEach(function(g){
+    p.appendChild(M.cap(tr("studio.chord.g."+g.id)));
+    row();
+    g.list.forEach(function(q){ one(q,SONGS.QUALITY_SHOW[q]||q); });
+  });
 }
 function renderKeyPage(){
   var p=subPage(tr("studio.key.title")), kg=el("div","st-key-grid"), sg=el("div","st-scale-grid");
