@@ -1708,14 +1708,14 @@
         "..000000000000..",
         "................"
       ],
-      "version": "0.4.0-beta",
+      "version": "0.5.0-beta",
       "released": "2026-12-24",
       "updated": "2026-12-24",
-      "description": "三分钟午高峰，一根拇指骑电驴：看价挑单、拼顺路、送上门，四天三个对手，赚得最多就是单王。",
+      "description": "三分钟午高峰，一根拇指骑电驴：看价挑单、送上门、抢当单王，赚的钱拿回出租房升级电驴。",
       "i18n": {
         "en": {
           "name": "Run King",
-          "description": "Three-minute lunch rush, one thumb: pick orders, chain drops, out-earn them all."
+          "description": "Three-minute lunch rush, one thumb: pick orders, beat rivals, upgrade your bike."
         }
       },
       "author": "Haowei Wu",
@@ -1728,7 +1728,7 @@
           "arg": {
             "type": "int",
             "min": 1,
-            "max": 4
+            "max": 999
           },
           "ops": [
             {
@@ -1737,11 +1737,28 @@
               "value": "$arg"
             }
           ]
+        },
+        {
+          "id": "cash",
+          "zh": "存款改成 N 元",
+          "en": "Set the savings to N",
+          "arg": {
+            "type": "int",
+            "min": 0,
+            "max": 9999
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.cash",
+              "value": "$arg"
+            }
+          ]
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "8383b9beb171eb4968b24cf052c2e3395c5a046e2daa6a109c282dec7e72135f",
-      "bytes": 81974
+      "sha256": "50f4b0c8b90cd9eb9127767e51505f56e5288546e15ef7c61600a34d128d771b",
+      "bytes": 94438
     },
     {
       "spec": "lopda/1",

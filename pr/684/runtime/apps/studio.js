@@ -47,7 +47,7 @@ var REC_HOLD_MS=700;
 /* the mixer's four instrument rows (12.14); the voice row joins them in step 2, when it can sound */
 var MIX_TRACKS=["drums","bass","chords","melody"];
 var TAPE=window.LopdaStudioTape, WAV=window.LopdaWav, MIDI=window.LopdaMidi, ZIP=window.LopdaZip;
-var EDIT=window.LopdaStudioEdit, H=window.LopdaStudioHarness;
+var M=LP.menu, EDIT=window.LopdaStudioEdit, H=window.LopdaStudioHarness;
 var SCORE_PAGES=window.LopdaScorePages, FINDER=window.LopdaFinder;
 
 var T={
@@ -56,12 +56,15 @@ var T={
   dirty:false, saveTimer:0,
   /* the editor: which screen, which pattern, the focus box and the per-track selections (memory only) */
   drum:"kick", focus:0, kb:false, screen:"drums", pat:0, slot:0,
-  noteSel:{bass:-1,melody:-1}, noteDeg:{bass:0,melody:0}, oct:{bass:0,melody:0}, chordSel:-1, chordDeg:0,
-  sheet:"", copyTo:-1, built:false, exporting:false, wavJob:null, awake:false,
+  noteSel:{bass:-1,melody:-1}, noteDeg:{bass:0,melody:0}, oct:{bass:0,melody:0}, chordSel:-1, chordDeg:0, cut:null, cellSize:null,
+  sheet:"", built:false,
+  /* 12.27: the menu. menuTab is the tab ≡ opens on; back is where a page opened from several places returns to; where is
+     编辑's "where"; aud holds the tape while another song is being listened to */
+  menuTab:"m.file", back:"", where:"", copyWhat:"", libOpen:"", movePick:"", naming:null, exp:null, expBack:"", impBack:"", aud:null, exporting:false, wavJob:null, awake:false,
   /* 12.15: undo/redo (memory), persistent versions and the project library */
   history:[], redo:[], snap:null, historySilent:false,
   versions:[], versionsOk:false, versionsLoad:null, versionsFail:false, versionPick:0, projects:null, projectsLoading:false,
-  projectFolder:"", templatePick:"", deletePick:"", importData:null, guidePage:0,
+  projectFolder:"", templatePick:"", importData:null, guidePage:0,
   /* 12.16: the assistant's one request and the preview waiting for 采用 */
   aiBusy:false, aiJob:null, aiPreview:null, tapeGen:0, aiNote:"", aiTrouble:null, scoreText:"", scoreNote:"", scorePages:[], scorePagePick:-1,
   aiCard:"", aiStage:"", aiSig:null, aiMark:false, aiT0:0, aiLast:0, aiTick:0,
@@ -136,6 +139,7 @@ function touch(){
   /* a template copy stops being a demo copy the moment it is edited; the tag keeps it in 示例副本 */
   if(T.song && T.song.template){ delete T.song.template; }
   if(!T.historySilent) pushHistory();
+  renderUndo();
   T.dirty=true;
   if(T.saveTimer) clearTimeout(T.saveTimer);
   T.saveTimer=setTimeout(flush,SAVE_MS);
@@ -157,6 +161,20 @@ function pushHistory(){
   T.redo=[];
   T.snap=cur;
 }
+/* the lane the grid shows: the drum picked on the drums screen, else the note track */
+function gridLane(){ return noteTrack() || T.drum; }
+/* the cells on screen, one bar of them: 16, or fewer and more where a beat is cut in triplets (12.26) */
+function gridCells(){
+  return SONGS.cells(T.song,T.pat,gridLane()).filter(function(c){ return c.beat<4; });
+}
+/* a selected note is its tick; when its cell is gone (a shorter pattern, a beat cut another way) nothing is selected */
+function clampNoteSel(){
+  if(!T.noteSel) return;
+  ["bass","melody"].forEach(function(id){
+    var at=T.noteSel[id];
+    if(at>=0 && !SONGS.cells(T.song,T.pat,id).some(function(c){ return c.t===at; })) T.noteSel[id]=-1;
+  });
+}
 /* a restored or undone song may be shorter than the cursors: keep screen state inside it */
 function clampCursors(){
   if(!T.song) return;
@@ -164,12 +182,8 @@ function clampCursors(){
   var n=T.song.song && T.song.song.length ? T.song.song.length : 1;
   if(!(T.slot>=0)) T.slot=0;
   if(T.slot>n-1) T.slot=n-1;
-  var pat=T.song.patterns && T.song.patterns[T.pat];
-  var last=pat && pat.len>0 ? pat.len-1 : SONGS.STEPS-1;
-  if(T.noteSel){
-    if(T.noteSel.bass>last) T.noteSel.bass=last;
-    if(T.noteSel.melody>last) T.noteSel.melody=last;
-  }
+  clampNoteSel();
+  var last=gridCells().length-1;
   if(T.chordSel>1) T.chordSel=1;
   if(T.focus<0) T.focus=0;
   if(T.focus>(T.screen==="song"?n-1:last)) T.focus=T.screen==="song"?n-1:last;
@@ -423,16 +437,16 @@ function listProjects(){
     return out;
   });
 }
+function libShown(){ return T.sheet==="m.file"||T.sheet==="lib"||T.sheet==="libmove"||T.sheet==="export"||T.sheet==="import"; }
 function loadProjects(){
-  if(!refs()){ T.projects=[]; T.projectsLoading=false; return Promise.resolve(); }
+  if(!refs()){ T.projects=[]; T.projectsLoading=false; if(libShown()) renderSheet(); return Promise.resolve(); }
   T.projectsLoading=true;
-  if(T.sheet==="projects"||T.sheet==="folder") renderSheet();
   return listProjects().then(function(list){
     T.projects=list; T.projectsLoading=false;
-    if(T.sheet==="projects"||T.sheet==="folder") renderSheet();
+    if(libShown()) renderSheet();
   },function(){
-    T.projects=[]; T.projectsLoading=false;
-    if(T.sheet==="projects"||T.sheet==="folder") renderSheet();
+    T.projects=T.projects||[]; T.projectsLoading=false;
+    if(libShown()) renderSheet();
   });
 }
 /* a tape picked from the library opens where its music is: a song (a chain of more than one slot) on the song
@@ -443,7 +457,7 @@ function landingScreen(song){
 function installSong(song,id,versions){
   stopRepeatAll();
   if(T.playing) stopPlay();
-  T.sheet="";
+  T.sheet=""; T.libOpen=""; T.projects=null;       /* the shelf is read again the next time it is looked at */
   screenTo(landingScreen(song));
   T.pat=0; T.focus=0; T.slot=0; T.kb=false;
   T.noteSel={bass:-1,melody:-1}; T.noteDeg={bass:0,melody:0}; T.oct={bass:0,melody:0}; T.chordSel=-1; T.chordDeg=0;
@@ -485,19 +499,45 @@ function openProject(id){
     toast(tr("common.readfail",{msg:String((e&&e.code)||(e&&e.message)||e).slice(0,120)}));
   });
 }
-function duplicateProject(){
-  if(!T.loaded || !T.song || !T.metaOk) return;
-  var song=JSON.parse(JSON.stringify(T.song)), id=LP.uid(), base=song.name||tr("studio.proj.unnamed");
-  song.name=clipName(base+" "+tr("studio.proj.copy.suffix"),SONGS.NAME_MAX);
-  writeProject(id,song).then(function(ok){
+/* a copy of any tape; the shelf's own copy stays closed on the shelf, 整盘's opens */
+function duplicateProject(id,open){
+  var from=id===T.id ? T.song : ((T.projects||[]).filter(function(p){ return p.id===id; })[0]||{}).song, song, nid=LP.uid();
+  if(!T.loaded || !from || !T.metaOk) return;
+  song=JSON.parse(JSON.stringify(from));
+  delete song.template;
+  song.name=clipName(tapeName(from)+" "+tr("studio.proj.copy.suffix"),SONGS.NAME_MAX);
+  if(open) flush();
+  writeProject(nid,song).then(function(ok){
     if(!ok) return;
-    installSong(song,id,[]);
     toast(tr("studio.proj.copied"));
+    if(open) installSong(song,nid,[]);
+    else { T.libOpen=""; loadProjects(); }
   });
 }
-function openFolder(folder){
-  T.projectFolder=folder||"";
-  openSheet("folder");
+function renameTape(id,name){
+  var x=(T.projects||[]).filter(function(p){ return p.id===id; })[0], song=id===T.id ? T.song : x && x.song;
+  if(!T.loaded || !song) return;
+  song.name=name; if(x) x.song.name=name;   /* the shelf says it at once, before the store answers */
+  T.libOpen="";
+  if(id===T.id) touch();
+  writeProject(id,song).then(function(ok){
+    if(ok && id===T.id) T.dirty=false;
+    loadProjects();
+  });
+  closeSheet();
+}
+function moveTape(x,folder){
+  var song=x.id===T.id ? T.song : x.song;
+  if(!song || !T.metaOk) return;
+  song.folder=folder; x.song.folder=folder;
+  if(x.id===T.id) touch();
+  T.projectFolder=folder; T.libOpen="";
+  writeProject(x.id,song).then(function(ok){
+    if(ok && x.id===T.id) T.dirty=false;
+    loadProjects();
+    if(ok) toast(tr("studio.menu.moved",{name:tapeName(song), folder:folderLabel(folder)}));
+  });
+  openSheet("lib");
 }
 function useTemplate(){
   var t=templateById(T.templatePick), song, id;
@@ -540,7 +580,7 @@ function renameFolderTo(name){
   }
   if(T.song && folderOf(T.song)===old) T.song.folder=next;
   T.projectFolder=next;
-  Promise.all(writes).then(function(){ loadProjects(); openSheet("folder"); });
+  Promise.all(writes).then(function(){ loadProjects(); openSheet("lib"); });
   return true;
 }
 function deleteFolder(){
@@ -556,7 +596,7 @@ function deleteFolder(){
   }
   if(T.song && folderOf(T.song)===old) T.song.folder="";
   T.projectFolder="";
-  Promise.all(writes).then(function(){ loadProjects(); openSheet("projects"); });
+  Promise.all(writes).then(function(){ loadProjects(); openSheet("lib"); });
 }
 function adoptQuiet(song,id){
   stopRepeatAll();
@@ -582,7 +622,7 @@ function deleteProjects(ids){
     jobs.push(r.versions.doc(ids[i]).delete());
   }
   return Promise.all(jobs).then(function(){ return listProjects(); }).then(function(list){
-    T.projects=list; T.projectsLoading=false; T.deletePick="";
+    T.projects=list; T.projectsLoading=false; T.libOpen="";
     if(currentDeleted){
       if(list.length){
         var keep=list.filter(function(p){ return !set[p.id]; })[0] || list[0];
@@ -593,7 +633,7 @@ function deleteProjects(ids){
           if(!ok) return;
           T.projects=[{id:nid,song:song}];
           adoptQuiet(song,nid);
-          T.sheet="folder";
+          T.sheet="lib";
           renderAll();
           toast(tr("studio.proj.deleted"));
         });
@@ -602,7 +642,7 @@ function deleteProjects(ids){
     }
     if(viewFolder==="copies" && demoCopies().length) T.projectFolder="copies";
     else if(T.projectFolder==="copies" && !demoCopies().length) T.projectFolder="";
-    T.sheet="folder";
+    T.sheet="lib";
     renderAll();
     toast(tr("studio.proj.deleted"));
   },function(e){
@@ -695,12 +735,8 @@ function setSong(song){
   var n=T.song.song && T.song.song.length ? T.song.song.length : 1;
   if(!(T.slot>=0)) T.slot=0;
   if(T.slot>n-1) T.slot=n-1;
-  var pat=T.song.patterns && T.song.patterns[T.pat];
-  var last=pat && pat.len>0 ? pat.len-1 : SONGS.STEPS-1;
-  if(T.noteSel){
-    if(T.noteSel.bass>last) T.noteSel.bass=last;
-    if(T.noteSel.melody>last) T.noteSel.melody=last;
-  }
+  clampNoteSel();
+  var last=gridCells().length-1;
   if(T.chordSel>1) T.chordSel=1;
   if(T.screen==="song"){ if(T.focus>n-1) T.focus=n-1; }
   else if(T.focus>last) T.focus=last;
@@ -735,6 +771,18 @@ function clearCurrentTrack(){
   T.sheet="";
   renderAll();
   toast(tr("studio.clear.done",{track:screenName(track)}));
+}
+function clearPattern(){
+  var out;
+  if(!T.loaded || !T.song) return;
+  out=EDIT.apply(T.song,[{op:"clearPattern",pattern:T.pat}]);
+  if(!out.song) return;
+  T.song=out.song;
+  T.noteSel={bass:-1,melody:-1}; T.chordSel=-1;
+  touch();
+  T.sheet="";
+  renderAll();
+  toast(tr("studio.clear.done",{track:tr("studio.pat.label",{p:patLabel(T.pat)})}));
 }
 function setTrackVol(id,vol){
   var tr=trackById(id);
@@ -1007,14 +1055,14 @@ function loop(){
   paintPlaying(false);
 }
 /* the player's two modes (12.7): pattern loops the edit pattern, song plays the live chain from the top */
-function startPlay(){
+function startPlay(mode,slot){
   if(T.playing || !T.song) return;
   var ac=LP.audio();
   if(!ac) return;
   LP.claimAudio("studio");   /* the radio stops for the tape machine */
   ensureSynth();
   if(T.tape) T.tape.start();
-  T.mode=T.screen==="song" ? "song" : "pattern";
+  T.mode=mode==="song" || T.screen==="song" ? "song" : "pattern";
   T.playPat=T.pat;
   T.chainPat=T.pat;
   T.pendingPat=-1;
@@ -1023,7 +1071,7 @@ function startPlay(){
   T.playing=true;
   T.startAt=ac.currentTime+0.02;
   T.lastTick=0; T.heard=0; T.painted=null; T.navKey="";
-  if(T.mode==="song") startSongPos(T.slot,0);
+  if(T.mode==="song") startSongPos(typeof slot==="number" ? slot : T.slot,0);
   else { T.ahead=null; T.hSlot=-1; T.hPat=-1; T.hTicks=0; T.nSlot=0; }
   T.loop=setInterval(loop,LOOP_MS);
   awake();
@@ -1051,6 +1099,7 @@ function stopPlay(){
     clearPlaying();
     renderPlay(); renderNav();
   }
+  if(T.aud) endAudition();
 }
 function togglePlay(){ if(T.playing) stopPlay(); else startPlay(); }
 /* LP.keepAwake is one switch for the whole runtime: the transport, an AI request and a WAV render each want the screen
@@ -1071,7 +1120,7 @@ function setBpm(bpm){
   reanchor(next);
   T.song.bpm=next;
   touch();
-  renderBar();
+  renderBar(); renderSoundValues();
   renderNav();
 }
 function hushTip(){
@@ -1118,14 +1167,10 @@ function auditionChord(deg,acc,q){
 }
 /* ---------- real-time recording (12.24) ----------
    REC arms a one-bar count-in; from the first bar boundary after arming every tap on the bass or melody keys (or a drum
-   tab) lands on the nearest 16th of the pattern on screen. The maths is SONGS.recStep; this file only reads the audio
+   tab) lands on the nearest cell of the pattern on screen, triplets included. The maths is SONGS.recTick; this file only reads the audio
    clock, maps the global tick onto the pattern the ears are on, and decides whether the tap is written or merely heard. */
 function recScreen(){
   return T.screen==="drums" || T.screen==="bass" || T.screen==="melody";
-}
-function recPatLen(){
-  var pat=T.song && T.song.patterns && T.song.patterns[T.pat];
-  return pat && pat.len>0 ? pat.len : SONGS.STEPS;
 }
 function tapLatency(){
   var ac=T.ctx || LP.SND.ctx;
@@ -1138,12 +1183,12 @@ function recTickAt(tapSec){
 }
 /* Writes go only to the pattern on screen, and only while the ears are on it: a queued pattern switch means the
    scheduler and the ears are on different bars, so the tap is auditioned and not written. */
-function recAt(tapSec){
+function recAt(tapSec,lane){
   if(T.rec==="off" || !T.song || !T.playing || T.mode!=="pattern") return -1;
   var tick=recTickAt(tapSec);
   if(T.rec==="count" && tick>=T.recStartTick){ T.rec="on"; renderRec(); }
   if(T.rec!=="on" || T.chainPat!==T.pat || T.playPat!==T.pat) return -1;
-  return SONGS.recStep(tapSec,T.startAt,T.song.bpm,recPatLen(),tapLatency());
+  return SONGS.recTick(tapSec,T.startAt,T.song.bpm,SONGS.cells(T.song,T.pat,lane),patternTicks(T.pat),tapLatency());
 }
 /* the first bar boundary after arming, on the one timeline that starts at T.startAt */
 function nextBarTick(){
@@ -1200,7 +1245,7 @@ function stopRecording(){
   T.metroNext=0;
   T.recBeat=-1;
   T.recLit=false;
-  if(T.historySilent){ T.historySilent=false; pushHistory(); }
+  if(T.historySilent){ T.historySilent=false; pushHistory(); renderUndo(); }
   renderRec();
 }
 /* 12.24.1: hold REC to start again. The track on screen is emptied in this pattern only, then the count-in starts over
@@ -1208,7 +1253,7 @@ function stopRecording(){
 function clearAndRerecord(){
   var track=screenTrack();
   if(!recScreen() || !T.loaded || !T.song || !track) return;
-  T.song=SONGS.clearTrack(T.song,T.pat,track);
+  T.song=SONGS.clearTrack(T.song,T.pat,track,true);   /* the beats stay cut as they are */
   if(track==="bass"||track==="melody") T.noteSel[track]=-1;
   touch();
   if(T.rec==="off") toggleRec();
@@ -1251,7 +1296,7 @@ function accLabel(acc){
 function selectedNote(track){
   var sel=T.noteSel[track], note;
   if(!track || sel<0 || !T.song) return null;
-  note=SONGS.noteAt(T.song,T.pat,track,sel*SONGS.STEP);
+  note=SONGS.noteAt(T.song,T.pat,track,sel);
   return note && !SONGS.isRest(note) ? note : null;
 }
 function selectedChord(){
@@ -1295,7 +1340,7 @@ function noteAccTap(){
   if(!note || !T.song) return;
   cur=accValue(note.acc);
   next=cur===0?1:cur===1?-1:0;
-  T.song=SONGS.setNoteExtra(T.song,T.pat,track,T.noteSel[track]*SONGS.STEP,{acc:next===0?null:next});
+  T.song=SONGS.setNoteExtra(T.song,T.pat,track,T.noteSel[track],{acc:next===0?null:next});
   touch();
   renderGrid(); renderKeys(); renderNav();
   auditionNote(track,note.deg,next,note.gate,note.orn);
@@ -1313,7 +1358,7 @@ function chordAccTap(){
 function setNoteGate(gate){
   var track=noteTrack(), note=track?selectedNote(track):null;
   if(!note || !T.song) return;
-  T.song=SONGS.setNoteExtra(T.song,T.pat,track,T.noteSel[track]*SONGS.STEP,{gate:gate===1?null:gate});
+  T.song=SONGS.setNoteExtra(T.song,T.pat,track,T.noteSel[track],{gate:gate===1?null:gate});
   touch();
   renderGrid(); renderKeys(); renderNav(); renderSheet();
   auditionNote(track,note.deg,note.acc,gate,note.orn);
@@ -1321,7 +1366,7 @@ function setNoteGate(gate){
 function setNoteOrn(orn){
   var track=noteTrack(), note=track?selectedNote(track):null;
   if(!note || !T.song) return;
-  T.song=SONGS.setNoteExtra(T.song,T.pat,track,T.noteSel[track]*SONGS.STEP,{orn:orn||null});
+  T.song=SONGS.setNoteExtra(T.song,T.pat,track,T.noteSel[track],{orn:orn||null});
   touch();
   renderGrid(); renderKeys(); renderNav(); renderSheet();
   auditionNote(track,note.deg,note.acc,note.gate,orn||null);
@@ -1394,7 +1439,7 @@ function clearPlaying(){
 /* the step / half / slot being heard, and only when the heard pattern is the one on screen (12.7) */
 function paintPlaying(force){
   if(force) T.painted=null;
-  var key="", c, node, nodes, step;
+  var key="", c, node, nodes, step, list, at;
   if(T.playing && T.song){
     c=heardAt();
     if(c){
@@ -1403,8 +1448,10 @@ function paintPlaying(force){
       } else if(T.screen==="chords" && c.p===T.pat){
         key="chord:"+Math.floor(c.t/(SONGS.CHORD_STEPS[1]*SONGS.STEP));
       } else if((T.screen==="drums"||T.screen==="bass"||T.screen==="melody") && c.p===T.pat){
-        step=Math.floor(c.t/SONGS.STEP);
-        key="grid:"+(step%SONGS.STEPS);
+        /* the last cell the ears have passed */
+        list=gridCells(); at=c.t%(SONGS.STEPS*SONGS.STEP);
+        for(step=list.length-1;step>0 && list[step].t>at;) step--;
+        key="grid:"+step;
       }
     }
   }
@@ -1420,8 +1467,7 @@ function paintPlaying(force){
     nodes=$("studio-chord-cells").children;
     node=nodes[n%2];
   } else {
-    nodes=$("studio-chain").children;
-    node=nodes[n];
+    node=$("studio-chain").querySelector('.st-chain-cell[data-slot="'+n+'"]');
   }
   if(node) node.classList.add("playing");
 }
@@ -1430,14 +1476,16 @@ function paintPlaying(force){
 function build(){
   if(T.built) return;
   T.built=true;
-  var grid=$("studio-grid"), i;
-  for(i=0;i<16;i++){
-    (function(step){
-      var b=el("button","st-cell"+(step%4===0?" beat":""));
+  var i;
+  renderGrid();
+  for(i=0;i<4;i++){
+    (function(beat){
+      var b=el("button","st-beat"), plate=el("span");
       b.type="button";
-      b.setAttribute("data-step",String(step));
-      b.onclick=function(){ cellTap(step); };
-      grid.appendChild(b);
+      plate.appendChild(el("b")); plate.appendChild(el("i"));
+      b.appendChild(plate);
+      b.onclick=function(){ cutBeat(beat); };
+      $("studio-beats").appendChild(b);
     })(i);
   }
   var tabs=$("studio-tabs");
@@ -1447,7 +1495,7 @@ function build(){
       b.type="button";
       b.setAttribute("data-drum",drum);
       b.appendChild(el("span","st-tab-name"));
-      b.appendChild(el("i","st-dot"));
+      b.appendChild(el("span","st-tab-pat"));
       b.onclick=function(){ if(T.rec!=="off") return; pickDrum(drum,true,true); };
       b.addEventListener("pointerdown",function(e){ recDrumDown(drum,e); });
       tabs.appendChild(b);
@@ -1489,17 +1537,12 @@ function build(){
       mute.onclick=function(){ toggleMute(id); };
     })(MIX_TRACKS[i]);
   }
-  $("studio-mix-key").onclick=function(){ openSheet("key"); };
-  $("studio-mix-sound").onclick=function(){ openSheet("sound"); };
+  $("studio-mix-key").onclick=function(){ T.back=""; openSheet("key"); };
+  $("studio-mix-sound").onclick=function(){ openSheet("m.song"); };
   $("studio-import-file").addEventListener("change",function(){
     var f=this.files && this.files[0];
     this.value="";
-    if(f) readWorkspace(f);
-  });
-  $("studio-import-json").addEventListener("change",function(){
-    var f=this.files && this.files[0];
-    this.value="";
-    if(f) importJson(f);
+    if(f) importFile(f);
   });
   var keys=$("studio-keys");
   for(i=0;i<8;i++){
@@ -1534,7 +1577,7 @@ function build(){
       b.type="button";
       b.setAttribute("data-half",String(half));
       b.appendChild(el("b","st-roman"));
-      b.appendChild(el("small","st-name"));
+      b.appendChild(el("small","st-chord-name"));
       b.onclick=function(){ chordTap(half); };
       cells.appendChild(b);
     })(i);
@@ -1558,8 +1601,12 @@ function build(){
   ck.appendChild(chordRest);
   $("studio-pat").onclick=function(){ openSheet("pattern"); };
   $("studio-add").onclick=function(){ addSongSlot(); };
-  bindRepeat($("studio-minus"),-SONGS.BPM_STEP);
-  bindRepeat($("studio-plus"),SONGS.BPM_STEP);
+  $("studio-top").onclick=function(){ stopPlay(); startPlay("song",0); };
+  $("studio-tempo").onclick=function(){ openSheet("m.song"); };
+  $("studio-undo").appendChild(M.icon("undo"));
+  $("studio-undo").onclick=function(){ undo(); };
+  $("studio-ai").appendChild(M.icon("ai"));
+  $("studio-ai").onclick=function(){ openSheet("ai"); };
   $("studio-play").onclick=function(){ togglePlay(); };
   /* a tap toggles REC; holding it clears this track in this pattern and starts a fresh take (12.24.1), like a looper's
      hold-to-clear. The hold fires once, and the click that follows the release is swallowed. */
@@ -1573,7 +1620,7 @@ function build(){
   ["pointerup","pointercancel","pointerleave"].forEach(function(ev){
     recBtn.addEventListener(ev,function(){ if(T.recHold){ clearTimeout(T.recHold); T.recHold=0; } });
   });
-  $("studio-menu").onclick=function(){ openSheet("menu"); };
+  $("studio-menu").onclick=openMenu;
   if(window.ResizeObserver) new ResizeObserver(function(){ layout(); }).observe($("studio-board"));
   window.addEventListener("resize",layout);
 }
@@ -1583,47 +1630,53 @@ function layout(){
   var board=$("studio-board"), grid=$("studio-grid"), view=$("v-studio");
   if(!board || !grid || board.hidden){ if(T.tour) tourPlace(); return; }
   /* below the normal 523 px there is not room for the bars, the pitch keys and four 56 px cells: tighten the
-     chrome and the grid gaps, then scale the grid only as much as it still needs (never below 40 px cells on
-     drums/notes). The 44 px rule stays for every button that is not a grid cell. */
+     chrome and the grid gaps and let the rows get lower than they are wide (never below 40 px). The 44 px rule stays for every button that is not a grid cell. */
   var short=view.clientHeight<523;
   view.classList.toggle("st-short",short);
   var cs=getComputedStyle(board);
   var w=board.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
   var h=board.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
   if(w<=0 || h<=0) return;
-  var gap=short?2:4, cell=Math.floor((Math.min(w,h)-gap*3)/4);
-  if(cell<56) cell=56;
-  var total=cell*4+gap*3;
-  /* a grid step's bubble sits above the grid: shrink the grid just enough to keep the bubble
-     clear of the bar, never below the 56 px cell floor (docs/design/studio.md 11.6) */
+  /* the beat keys take 44 px at the left; the rows share the height, and a cell is square where there is room for it */
+  var gap=short?2:4, cw=Math.floor((w-$("studio-beats").offsetWidth-2-gap*3)/4), ch=Math.min(cw,Math.floor((h-gap*3)/4));
+  /* a grid step's bubble sits above the grid: shrink the rows just enough to keep the bubble clear of the bar, never
+     below 56 px (docs/design/studio.md 11.6) */
   var step=T.tour && T.tour.steps[T.tour.i], box=T.tour && T.tour.box;
-  if(step && step.room && box && box.offsetHeight>0){
+  if(step && step.room && box && box.offsetHeight>0 && ch>56){
     var bar=view.querySelector(".st-bar");
     if(bar){
       var vr=view.getBoundingClientRect(), br=bar.getBoundingClientRect(), bd=board.getBoundingClientRect();
       var need=box.offsetHeight+14;      /* the 10 px gap above the grid and 4 px below the bar */
       var maxTotal=Math.floor(board.clientHeight-2*(br.bottom+need-bd.top));
-      var floor=56*4+gap*3;
-      if(maxTotal<total){
-        cell=Math.floor((Math.max(floor,maxTotal)-gap*3)/4);
-        if(cell<56) cell=56;
-        total=cell*4+gap*3;
-      }
+      ch=Math.max(56,Math.min(ch,Math.floor((maxTotal-gap*3)/4)));
     }
   }
-  grid.style.width=total+"px";
-  grid.style.height=total+"px";
-  grid.style.gap=gap+"px";
-  grid.style.gridTemplateColumns="repeat(4,"+cell+"px)";
-  grid.style.gridTemplateRows="repeat(4,"+cell+"px)";
-  /* the smallest phone (331x359) cannot hold four 56 px cells plus the bars and the keys; shrink the drawing
-     to fit rather than let it spill, while normal screens keep the 56 px rule above */
-  var scale=Math.min(1,w/total,h/total);
-  grid.style.transform=scale<0.999 ? "scale("+scale.toFixed(3)+")" : "";
+  T.cellSize={w:cw, h:ch, gap:gap};
+  grid.style.width=(cw*4+gap*3)+"px";
+  grid.style.height=$("studio-beats").style.height=(ch*4+gap*3)+"px";
+  $("studio-beats").style.gap=gap+"px";
+  placeCells(gridCells());
   if(T.tour) tourPlace();
+}
+/* every row is as wide as four cells, however many it is cut in */
+function placeCells(list){
+  var z=T.cellSize, cells=$("studio-grid").children, i, w, row, c;
+  if(!z) return;
+  row=z.w*4+z.gap*3;
+  for(i=0;i<cells.length && i<list.length;i++){
+    c=list[i];
+    w=(row-(c.div-1)*z.gap)/c.div;
+    cells[i].style.left=(c.i*(w+z.gap))+"px";
+    cells[i].style.top=(c.beat*(z.h+z.gap))+"px";
+    cells[i].style.width=w+"px";
+    cells[i].style.height=z.h+"px";
+  }
 }
 function renderBar(){
   var bpm=T.song ? T.song.bpm : SONGS.BPM_DEFAULT, el=$("studio-bpm");
+  $("studio-title").textContent=T.song ? tapeName(T.song) : "";
+  $("studio-tempo").setAttribute("aria-label",(T.song ? tapeName(T.song)+", " : "")+tr("studio.bpm",{n:bpm}));
+  renderUndo();
   /* the number and its unit in two spans: a narrow screen drops the unit (fitBar), the text stays "82 BPM" */
   var num=document.createElement("span"), unit=document.createElement("span");
   num.textContent=String(bpm);
@@ -1631,10 +1684,10 @@ function renderBar(){
   unit.textContent=tr("studio.bpm",{n:bpm}).replace(String(bpm),"");
   el.textContent="";
   el.appendChild(num); el.appendChild(unit);
-  el.setAttribute("aria-label",tr("studio.bpm",{n:bpm}));
   fitBar();
   renderPlay();
 }
+function renderUndo(){ var b=$("studio-undo"); if(b) b.disabled=!T.history.length; }
 /* a 320 px window leaves the top bar about 276 px: tighter gaps and the bare number, so the menu key
    (the only way to the library, the guide and the AI) stays whole on screen (#334) */
 function fitBar(){
@@ -1683,7 +1736,9 @@ function renderNav(){
     v.setAttribute("data-play-slot",T.playing&&T.mode==="song"?String(playedSlot()):"");
   }
   if(patBtn){
-    patBtn.textContent=patLabel(T.pat);
+    patBtn.textContent="";
+    patBtn.appendChild(el("span","",patLabel(T.pat)));
+    patBtn.appendChild(el("i","st-down"));
     patBtn.setAttribute("aria-label",tr("studio.pat.label",{p:patLabel(T.pat)}));
     patBtn.classList.toggle("queued",T.queued>=0);
     patBtn.style.animationDuration=(120/(T.song?T.song.bpm:SONGS.BPM_DEFAULT))+"s";
@@ -1709,46 +1764,104 @@ function renderScreens(){
   $("studio-mixer").hidden=T.screen!=="mixer";
 }
 function renderTabs(){
-  var tabs=$("studio-tabs").children, i, d, b, any, s;
+  var tabs=$("studio-tabs").children, i, d, b;
   for(i=0;i<tabs.length;i++){
     b=tabs[i]; d=b.getAttribute("data-drum");
     b.classList.toggle("on",d===T.drum);
     b.setAttribute("aria-pressed",d===T.drum?"true":"false");
     var name=b.querySelector(".st-tab-name");
     if(name) name.textContent=tr("studio.drum."+d);
-    any=false;
-    if(T.song){
-      for(s=0;s<SONGS.STEPS;s++) if(SONGS.has(T.song,T.pat,"drums",d,s)){ any=true; break; }
+    b.querySelector(".st-tab-pat").innerHTML=drumPicture(T.song,T.pat,d);
+  }
+}
+/* a drum's whole bar on its tab: a tall mark where it hits, a dot where it does not, cut the way its beats are cut */
+function drumPicture(song,p,lane){
+  var list=SONGS.cells(song,p,lane), on="", off="", hit=0, i, x;
+  for(i=0;i<list.length && list[i].beat<4;i++){
+    x=Math.round((list[i].beat*17+list[i].i*16/list[i].div)*10)/10;
+    if(song && SONGS.hasAt(song,p,"drums",lane,list[i].t)){ on+="M"+x+" 0h2v8h-2z"; hit++; }
+    else off+="M"+x+" 3h2v2h-2z";
+  }
+  return '<svg viewBox="0 0 67 8" aria-hidden="true" data-hits="'+hit+'"><path class="off" d="'+off+'"/><path d="'+on+'"/></svg>';
+}
+/* a pattern at a glance on the song screen: melody, chords, bass and drums from the top, eight columns to the bar; the
+   drums are ink, the rest mid */
+function patternPicture(song,p){
+  var pat=song && song.patterns && song.patterns[p], rows=["melody","chords","bass","drums"], out=["",""], r, c, i, list, cols, n;
+  if(!pat || !pat.notes) return "";
+  for(r=0;r<4;r++){
+    list=pat.notes[rows[r]]||[]; cols={};
+    for(i=0;i<list.length;i++){
+      n=list[i];
+      if(SONGS.isRest(n)) continue;
+      c=Math.floor(n.t/48);
+      if(c<8) cols[c]=1;
+      /* a held chord fills its half; a tune shows where its notes start */
+      if(rows[r]==="chords") for(c++;c<8 && c*48<n.t+n.len;c++) cols[c]=1;
     }
-    b.querySelector(".st-dot").classList.toggle("on",any);
+    for(c=0;c<8;c++) if(cols[c]) out[r===3 ? 1 : 0]+="M"+c*5+" "+r*7+"h4v4h-4z";
+  }
+  return '<svg viewBox="0 0 39 25" aria-hidden="true"><path class="off" d="'+out[0]+'"/><path d="'+out[1]+'"/></svg>';
+}
+/* as many cells as the bar has; a cell keeps its place in the list, so a tap names it by its number */
+function gridButtons(n){
+  var grid=$("studio-grid"), b;
+  while(grid.children.length>n) grid.removeChild(grid.lastChild);
+  while(grid.children.length<n){
+    b=el("button","st-cell");
+    b.type="button";
+    b.onclick=(function(i){ return function(){ cellTap(i); }; })(grid.children.length);
+    grid.appendChild(b);
+  }
+  return grid.children;
+}
+/* one line under the drums until the first beat has been cut; a screen without the room does not get it */
+function renderHint(){
+  var h=$("studio-hint"), was=h.hidden;
+  h.hidden=!(T.screen==="drums" && T.loaded && T.meta && !T.meta.cut && $("v-studio").clientHeight>=523);
+  h.textContent=tr("studio.beat.hint");
+  if(h.hidden!==was) layout();
+}
+function renderBeats(){
+  var keys=$("studio-beats").children, i, d;
+  for(i=0;i<keys.length;i++){
+    d=SONGS.divOf(T.song,T.pat,gridLane(),i);
+    keys[i].setAttribute("data-div",String(d));
+    keys[i].classList.toggle("on",d!==4);
+    keys[i].querySelector("b").textContent=String(d);
+    keys[i].setAttribute("aria-label",tr("studio.beat",{n:i+1,d:d}));
   }
 }
 function renderGrid(){
-  var cells=$("studio-grid").children, i, b, on, note, nm, rest, track=noteTrack();
+  var list=gridCells(), cells=gridButtons(list.length), i, b, on, note, nm, rest, track=noteTrack();
+  renderBeats(); renderHint();
   for(i=0;i<cells.length;i++){
     b=cells[i];
+    b.setAttribute("data-step",String(SONGS.tickStep(list[i].t)));
+    b.classList.toggle("beat",list[i].i===0);
     b.classList.toggle("focus",T.kb && i===T.focus);
     if(track){
-      note=T.song && SONGS.noteAt(T.song,T.pat,track,i*SONGS.STEP);
+      note=T.song && SONGS.noteAt(T.song,T.pat,track,list[i].t);
       rest=!!(note && SONGS.isRest(note));
       nm=note && !rest ? SONGS.noteName(SONGS.noteMidi(T.song,track,note.deg,note.acc)) : "";
       b.textContent=rest?"–":(nm||"");
       b.classList.toggle("on",!!note && !rest);
       b.classList.toggle("has-note",!!note && !rest);
       b.classList.toggle("rest",rest);
-      b.classList.toggle("sel",T.noteSel[track]===i);
+      b.classList.toggle("sel",T.noteSel[track]===list[i].t);
       b.setAttribute("aria-pressed",note?"true":"false");
       b.setAttribute("aria-label",rest?tr("studio.rest.cell",{n:i+1}):tr(note?"studio.note.cell":"studio.note.empty",
         {track:screenName(track),n:i+1,note:nm||""}));
     } else {
       b.textContent="";
       b.classList.remove("has-note","sel","rest");
-      on=!!(T.song && SONGS.has(T.song,T.pat,"drums",T.drum,i));
+      on=!!(T.song && SONGS.hasAt(T.song,T.pat,"drums",T.drum,list[i].t));
       b.classList.toggle("on",on);
       b.setAttribute("aria-pressed",on?"true":"false");
       b.setAttribute("aria-label",tr("studio.cell",{drum:tr("studio.drum."+T.drum),n:i+1}));
     }
   }
+  placeCells(list);
   var rk=$("studio-note-rest");
   if(rk){ rk.textContent=tr("studio.rest"); rk.setAttribute("aria-label",tr("studio.rest")); }
 }
@@ -1760,7 +1873,7 @@ function renderKeys(){
   else { removeEl("studio-note-acc"); removeEl("studio-note-play"); }
   if(keysEl) keysEl.classList.toggle("deep",deep);
   var keys=keysEl.querySelectorAll(".st-key[data-deg]"), i, b, midi, name, note, sel=T.noteSel[track];
-  note=sel>=0 ? SONGS.noteAt(T.song,T.pat,track,sel*SONGS.STEP) : null;
+  note=sel>=0 ? SONGS.noteAt(T.song,T.pat,track,sel) : null;
   if(note && SONGS.isRest(note)) note=null;
   var base=SONGS.tonic(track,T.song.key), shift=octShift(track), deg;
   for(i=0;i<keys.length;i++){
@@ -1807,7 +1920,7 @@ function renderChords(){
     rest=!!(note && SONGS.isRest(note));
     ch=note && !rest ? SONGS.chordName(T.song,note.deg,note.q,note.acc) : null;
     roman=b.querySelector(".st-roman");
-    name=b.querySelector(".st-name");
+    name=b.querySelector(".st-chord-name");
     roman.textContent=rest?"–":(ch?ch.roman:"");
     name.textContent=rest?"":(ch?ch.name:"");
     b.classList.toggle("has-chord",!!ch);
@@ -1851,7 +1964,25 @@ function renderChords(){
 }
 function renderSong(){
   var chain=$("studio-chain"), s=T.song&&T.song.song?T.song.song:[0], i, same=s[T.slot];
+  /* the parts first (12.28): with none on the tape the chain is plain rows of four */
+  var rows=SONGS.songRows(T.song,s), parts=rows.some(function(x){ return !!x.part; }), line=1, pics={};
   chain.textContent="";
+  chain.classList.toggle("parts",parts);
+  for(i=0;i<rows.length && parts;i++){
+    var n=Math.ceil(rows[i].n/4), lab=el("span","st-part"+(rows[i].part==="chorus"?" on":""),rows[i].part ? tr("studio.part."+rows[i].part) : "");
+    lab.setAttribute("data-part",rows[i].part);
+    lab.style.gridRow=line+" / span "+n;
+    rows[i].line=line; line+=n;
+    chain.appendChild(lab);
+  }
+  function place(cell,idx){
+    var k=0, at;
+    if(!parts) return;
+    while(rows[k].from+rows[k].n<=idx) k++;
+    at=idx-rows[k].from;
+    cell.style.gridRow=String(rows[k].line+Math.floor(at/4));
+    cell.style.gridColumn=String(at%4+2);
+  }
   for(i=0;i<s.length;i++){
     (function(idx){
       var cell=el("button","st-chain-cell"+(idx===T.slot?" sel":"")+(T.kb&&idx===T.focus?" focus":"")+
@@ -1859,7 +1990,10 @@ function renderSong(){
       cell.type="button";
       cell.setAttribute("data-slot",String(idx));
       var nm=patLabel(s[idx]);
-      cell.textContent=nm;
+      cell.appendChild(el("b","",nm));
+      if(pics[s[idx]]==null) pics[s[idx]]=patternPicture(T.song,s[idx]);
+      cell.insertAdjacentHTML("beforeend",pics[s[idx]]);
+      place(cell,idx);
       if(nm.length>1) cell.classList.add("two");
       cell.setAttribute("aria-label",tr("studio.song.slot",{n:idx+1,p:nm}));
       cell.onclick=function(){ selectSlot(idx); };
@@ -1867,6 +2001,7 @@ function renderSong(){
     })(i);
   }
   $("studio-add").textContent=tr("studio.song.add");
+  $("studio-top").textContent=tr("studio.song.top");
   var info=$("studio-song-info");
   if(info){
     if(T.song){
@@ -1912,17 +2047,18 @@ function renderMixer(){
   }
 }
 /* the sound sheet's swing value and tape buttons change without rebuilding the sheet, so a held − or + keeps its timer */
+/* the numbers on 歌曲 while a stepper is held: only the text changes, so the finger keeps its button */
 function renderSoundValues(){
   if(!T.song) return;
-  var v=$("studio-swing-val"), i, btns=$("studio-tape-levels") ? $("studio-tape-levels").children : [];
-  if(v) v.textContent=Math.round(T.song.swing*100)+"%";
-  for(i=0;i<btns.length;i++){
-    btns[i].classList.toggle("on",Number(btns[i].getAttribute("data-level"))===T.song.tape);
-    btns[i].setAttribute("aria-pressed",Number(btns[i].getAttribute("data-level"))===T.song.tape?"true":"false");
-  }
-  var sh=$("studio-sheet"), slow=sh && sh.querySelector(".st-swing-minus"), fast=sh && sh.querySelector(".st-swing-plus");
-  if(slow) slow.disabled=T.song.swing<=SONGS.SWING_MIN;
-  if(fast) fast.disabled=T.song.swing>=SONGS.SWING_MAX;
+  var sh=$("studio-sheet");
+  function text(id,t){ var e=$(id); if(e) e.textContent=t; }
+  function off(act,v){ var b=sh && sh.querySelector('[data-act="'+act+'"]'); if(b) b.disabled=v; }
+  text("studio-swing-val",Math.round(T.song.swing*100)+"%");
+  text("studio-tempo-val",T.song.bpm+" BPM");
+  text("studio-card-bpm",String(T.song.bpm));
+  text("studio-card-len",mmss(songSeconds(T.song)));
+  off("swing-minus",T.song.swing<=SONGS.SWING_MIN); off("swing-plus",T.song.swing>=SONGS.SWING_MAX);
+  off("tempo-minus",T.song.bpm<=SONGS.BPM_MIN); off("tempo-plus",T.song.bpm>=SONGS.BPM_MAX);
 }
 function renderAll(){
   build();
@@ -2186,10 +2322,14 @@ function tourEnd(seen){
 /* ---------- sheets: the menu, the new-tape question and the pattern sheet ---------- */
 function openSheet(name){
   if(T.sheet==="score" && name!=="score") clearScorePages();
+  if(T.aud) stopPlay();
   if(name==="guide") T.guidePage=0;
   T.sheet=name;
+  if((name==="m.file" || name==="lib" || name==="export" || name==="import") && !T.projects && !T.projectsLoading) loadProjects();
   renderSheet();
 }
+/* ≡ opens the tab it was left on; a request in the works or an answer waiting comes first */
+function openMenu(){ openSheet(T.aiBusy || T.aiPreview ? "ai" : T.menuTab); }
 function clearScorePages(){
   scorePageEpoch++;
   T.scorePages=[];
@@ -2329,18 +2469,22 @@ function shootScorePage(){
     }});
 }
 $("studio-score-import").onchange=importScorePages;
+/* back goes one level up: to the tab or page this one was opened from, and from a tab to the music */
 function closeSheet(){
-  if(T.sheet==="score"){ clearScorePages(); T.sheet="ai"; renderSheet(); return; }
-  if(T.sheet==="new"||T.sheet==="demo"||T.sheet==="pop"){ T.sheet="menu"; renderSheet(); return; }
-  if(T.sheet==="editmenu"||T.sheet==="filemenu"){ T.sheet="menu"; renderSheet(); return; }
-  if(T.sheet==="copyask"){ T.sheet="copy"; renderSheet(); return; }
-  if(T.sheet==="patname"){ T.sheet="pattern"; renderSheet(); return; }
-  if(T.sheet==="rename"||T.sheet==="projdel"||T.sheet==="templateask"||T.sheet==="renamefolder"||T.sheet==="folderdel"||T.sheet==="copiesdel"){ T.sheet="folder"; renderSheet(); return; }
-  if(T.sheet==="folder"){ T.sheet="projects"; renderSheet(); return; }
-  if(T.sheet==="newfolder"){ T.sheet="projects"; renderSheet(); return; }
-  if(T.sheet==="versionask"){ T.sheet="versions"; renderSheet(); return; }
-  if(T.sheet==="importask"){ T.importData=null; T.sheet=""; renderSheet(); return; }
-  if(T.sheet){ T.sheet=""; renderSheet(); }
+  var up={score:"import", lib:"m.file", libmove:"lib", name:T.naming ? T.naming.back : "", "export":T.expBack, "import":T.impBack, versions:"m.file", guide:"m.help",
+    key:T.back, copy:T.back, patname:T.back};
+  var to=Object.prototype.hasOwnProperty.call(up,T.sheet) ? up[T.sheet] : "";
+  if(T.sheet==="import") T.importData=null;
+  if(T.sheet==="lib") T.libOpen="";
+  if(T.sheet==="score") clearScorePages();
+  if(to && SHEETS[to]) openSheet(to); else shutSheet();
+}
+function shutSheet(){
+  if(T.aud) stopPlay();
+  T.importData=null; T.libOpen=""; T.versionPick=0;
+  if(!T.sheet) return;
+  T.sheet="";
+  renderSheet();
 }
 /* the five pages of the cross-screen guide (12.15); each page is one idea and one thing to try */
 function guidePages(){
@@ -2351,30 +2495,6 @@ function guidePages(){
     {title:"studio.guide.4.t",body:"studio.guide.4.b"},
     {title:"studio.guide.5.t",body:"studio.guide.5.b"}
   ];
-}
-function sheetRow(ul,label,small,onclick){
-  var li=el("li");
-  li.appendChild(el("span","",label));
-  if(small) li.appendChild(el("small","",small));
-  li.onclick=onclick;
-  ul.appendChild(li);
-  return li;
-}
-function sheetHead(text){
-  var head=el("p","sheet-title st-sheet-head");
-  head.appendChild(el("span","",text));
-  $("studio-sheet").appendChild(head);
-  sheetClose(head);
-  return head;
-}
-function sheetClose(head){
-  var b=el("button","st-sheet-close","");
-  b.type="button";
-  b.textContent=tr("studio.back");
-  b.setAttribute("aria-label",tr("studio.back"));
-  b.onclick=closeSheet;
-  head.appendChild(b);
-  return b;
 }
 function patternHasNotes(p){
   return !!(T.song && !SONGS.patternEmpty(T.song,p));
@@ -2474,9 +2594,8 @@ function scoreLostText(code){
   if(code==="note:arp") return tr("studio.score.note.arp");
   return "";
 }
-function renderAiSheet(sh){
-  var head=sheetHead(tr("studio.ai.title")), i;
-  head.className+=" st-sheet-head";
+function renderAiSheet(){
+  var sh=tabPage(false), i;
   if(aiPreviewStale(T.aiPreview)) T.aiPreview=null;
   if(T.aiPreview){
     var pr=el("div","st-ai-preview");
@@ -2564,12 +2683,6 @@ function renderAiSheet(sh){
     row.appendChild(stop);
   }
   sh.appendChild(row);
-  if(LP.ai && LP.ai.on("studio")){
-    var readRow=el("div","st-sheet-row"), read=el("button","st-sheet-btn","");
-    read.type="button"; read.textContent=tr("studio.score.row"); read.disabled=T.aiBusy;
-    read.onclick=function(){ openSheet("score"); };
-    readRow.appendChild(read); sh.appendChild(readRow);
-  }
   var chips=el("div","st-ai-chips");
   var chip=function(label,text,mode){
     var b=el("button","st-ai-chip",label); b.type="button";
@@ -2587,8 +2700,9 @@ function renderAiSheet(sh){
     sh.appendChild(state);
   }
 }
-function renderScoreSheet(sh){
-  sheetHead(tr("studio.score.title"));
+function renderScoreSheet(){
+  var sh=subPage(tr("studio.score.title"));
+  sh.classList.add("st-fill");
   var body=el("div","st-score-content");
   body.appendChild(scorePreview());
   renderScoreTray(body);
@@ -2791,649 +2905,541 @@ function askScore(text,note){
     renderSheet();
   });
 }
+/* ---------- the menu (12.27) ----------
+   ≡ opens a bar of five tabs over the tape; every other page is one level under a tab and goes back to it. The parts are
+   menuparts.js's (LP.menu); this file says what is on each page. */
+var MENU_TABS=["m.file","m.edit","m.song","ai","m.help"];
+function menuTab(){ return MENU_TABS.indexOf(T.sheet)>=0; }
+/* the page a sheet hands its rows to: a tab's page has the bar and the tape on it, any other a title and a back key */
+function tabPage(withTape){
+  var box=$("studio-sheet"), page=M.page();
+  box.appendChild(M.bar(MENU_TABS.map(function(id){
+    return {id:id, label:tr("studio.menu."+id), aria:id==="m.help" ? tr("studio.guide") : ""};
+  }),T.sheet,function(id){ T.menuTab=id; openSheet(id); },function(){ shutSheet(); },tr("studio.menu.close")));
+  box.appendChild(page);
+  if(withTape!==false) page.appendChild(tapeCard());
+  return page;
+}
+function subPage(title,right){
+  var box=$("studio-sheet"), page=M.page();
+  box.appendChild(M.head(title,right,function(){ closeSheet(); },tr("studio.back")));
+  box.appendChild(page);
+  return page;
+}
+function mmss(sec){ sec=Math.round(sec); return Math.floor(sec/60)+":"+LP.pad2(sec%60); }
+function songSeconds(song){ return SONGS.ticksToSec(SONGS.chainTicks(song,song.song||[0]),song.bpm); }
+function tapeName(song){ return (song && song.name) || tr("studio.proj.unnamed"); }
+function tapeFact(big,small,id){
+  var f=el("span","st-tape-fact"), b=el("b","",big);
+  if(id) b.id=id;
+  f.appendChild(b); f.appendChild(el("span","",small));
+  return f;
+}
+function tapeCard(){
+  var box=el("div","st-tape"), label=el("div","st-tape-label"), top=el("div","st-tape-top"), mid=el("div","st-tape-mid"), win=el("div","st-tape-win");
+  if(!T.song) return box;
+  top.appendChild(el("span","st-tape-name",tapeName(T.song)));
+  top.appendChild(el("span","st-tape-side",tr("studio.menu.side")));
+  win.setAttribute("aria-hidden","true");
+  win.appendChild(el("i")); win.appendChild(el("span")); win.appendChild(el("i"));
+  mid.appendChild(tapeFact(mmss(songSeconds(T.song)),tr("studio.menu.slots",{n:(T.song.song||[0]).length}),"studio-card-len"));
+  mid.appendChild(win);
+  mid.appendChild(tapeFact(String(T.song.bpm),SONGS.NAMES[T.song.key]+" "+tr("studio.scale."+T.song.scale),"studio-card-bpm"));
+  label.appendChild(top); label.appendChild(mid);
+  box.appendChild(label);
+  return box;
+}
+function tapeCount(){ return T.projects ? T.projects.length : 0; }
+
+function renderFileTab(){
+  var p=tabPage(), can=T.loaded && T.metaOk;
+  p.appendChild(M.tiles([
+    {icon:"lib", label:tr("studio.proj.library"), badge:T.projects ? String(tapeCount()) : "", act:"lib", off:!T.loaded,
+      fn:function(){ T.projectFolder=folderOf(T.song); openSheet("lib"); loadProjects(); }},
+    {icon:"new", label:tr("studio.proj.new"), act:"new", off:!can, fn:function(){ newProject(); }},
+    {icon:"ver", label:tr("studio.versions"), badge:T.versionsOk && T.versions.length ? String(T.versions.length) : "", act:"versions", off:!T.loaded,
+      fn:function(){
+        if(T.versionsFail && T.id) loadVersions(T.id);      /* a failed read is tried again, not left on 读取中 */
+        openSheet("versions");
+      }}
+  ]));
+  p.appendChild(M.cap(tr("studio.menu.inout")));
+  p.appendChild(M.item({icon:"out", title:tr("studio.menu.export"), small:tr("studio.menu.export.small"), act:"export", off:!T.loaded || !T.song,
+    fn:function(){ openExport(T.id,T.song,"m.file"); }}));
+  p.appendChild(M.item({icon:"in", title:tr("studio.menu.import"), small:tr("studio.menu.import.small"), act:"import", off:!can,
+    fn:function(){ openImport("m.file"); }}));
+}
+
+/* 编辑: where first, then what. All of it can be undone, so none of it asks. */
+function editWhere(){
+  var w=T.where;
+  if(w==="track" && !screenTrack()) w="";
+  return w || (screenTrack() ? "track" : "pattern");
+}
+function renderEditTab(){
+  var p=tabPage(), where=editWhere(), track=screenTrack();
+  p.appendChild(M.row([
+    M.btn({icon:"undo", label:tr("studio.undo"), act:"undo", off:!T.history.length, fn:function(){ undo(); }}),
+    M.btn({icon:"redo", label:tr("studio.redo"), act:"redo", off:!T.redo.length, fn:function(){ redo(); }})
+  ]));
+  p.appendChild(M.cap(tr("studio.menu.where")));
+  function pick(id){ return function(){ T.where=id; renderSheet(); }; }
+  p.appendChild(M.seg([
+    {label:tr("studio.menu.track"), small:track ? screenName(track) : tr("studio.menu.track.none"), on:where==="track", act:"where-track", off:!track, fn:pick("track")},
+    {label:tr("studio.menu.pattern"), small:patLabel(T.pat), on:where==="pattern", act:"where-pattern", fn:pick("pattern")},
+    {label:tr("studio.menu.tape"), small:tapeName(T.song), on:where==="tape", act:"where-tape", fn:pick("tape")}
+  ]));
+  p.appendChild(M.cap(tr("studio.menu.what")));
+  var off=!T.loaded || !T.song;
+  p.appendChild(M.tiles([
+    {icon:"clr", label:tr("studio.menu.clear"), act:"clear", off:off, fn:function(){
+      if(where==="track") clearCurrentTrack(); else if(where==="pattern") clearPattern(); else newTape();
+    }},
+    {icon:"copy", label:tr(where==="tape" ? "studio.menu.copy.tape" : "studio.menu.copy"), act:"copy", off:off || (where==="tape" && !T.metaOk), fn:function(){
+      if(where==="tape"){ duplicateProject(T.id,true); return; }
+      T.copyWhat=where==="track" ? track : ""; T.back="m.edit"; openSheet("copy");
+    }},
+    {icon:"name", label:tr("studio.proj.rename"), act:"rename", off:off || where==="track", fn:function(){
+      if(where==="tape") askName({kind:"tape", id:T.id, value:T.song.name||"", back:"m.edit"});
+      else { T.back="m.edit"; openSheet("patname"); }
+    }}
+  ]));
+  p.appendChild(M.hint(tr(where==="tape" ? "studio.menu.edit.tapehint" : "studio.menu.edit.hint")));
+}
+
+function renderSongTab(){
+  var p=tabPage(), i, levels=[], deep=deepOn();
+  if(!T.song) return;
+  p.appendChild(M.field(tr("studio.menu.tempo"),M.step({value:T.song.bpm+" BPM", id:"studio-tempo-val", act:"tempo", bind:bindRepeatAction,
+    minus:function(){ setBpm(T.song.bpm-1); }, plus:function(){ setBpm(T.song.bpm+1); }, minusLabel:tr("studio.slower"), plusLabel:tr("studio.faster")})));
+  var key=M.btn({label:SONGS.NAMES[T.song.key]+" "+tr("studio.scale."+T.song.scale)+" \u25b6", act:"key", fn:function(){ T.back="m.song"; openSheet("key"); }});
+  p.appendChild(M.field(tr("studio.key.title"),key));
+  p.appendChild(M.field(tr("studio.swing"),M.step({value:Math.round(T.song.swing*100)+"%", id:"studio-swing-val", act:"swing", bind:bindRepeatAction,
+    minus:function(){ setSwing(T.song.swing-0.01); }, plus:function(){ setSwing(T.song.swing+0.01); },
+    minusLabel:tr("studio.swing.slower"), plusLabel:tr("studio.swing.faster")})));
+  function level(n){ return {label:String(n), on:T.song.tape===n, act:"tape-"+n, fn:function(){ setTape(n); }}; }
+  for(i=0;i<=SONGS.TAPE_MAX;i++) levels.push(level(i));
+  p.appendChild(M.field(tr("studio.tape.label"),M.seg(levels)));
+  p.appendChild(M.field(tr("studio.menu.deep"),M.seg([
+    {label:tr("studio.menu.off"), on:!deep, act:"deep-off", fn:function(){ if(deepOn()) toggleDeep(); }},
+    {label:tr("studio.menu.on"), on:deep, act:"deep-on", fn:function(){ if(!deepOn()) toggleDeep(); }}
+  ])));
+  p.appendChild(M.hint(tr("studio.menu.deep.hint")));
+  renderSoundValues();
+}
+function renderHelpTab(){
+  var p=tabPage();
+  p.appendChild(M.item({title:tr("studio.guide"), small:tr("studio.menu.guide.small"), act:"guide", fn:function(){ openSheet("guide"); }}));
+  p.appendChild(M.item({title:tr("studio.tour.replay"), small:screenName(T.screen), act:"tour", fn:function(){ shutSheet(); startTour(); }}));
+}
+
+/* ---------- the library: folders as chips, tapes as spines ---------- */
+function renderLibrary(){
+  var p=subPage(tr("studio.proj.library"),T.projects ? tr("studio.menu.count",{n:tapeCount()}) : ""), rows=folderRows(), order, chips=el("div","st-chips"), i, mine, folder;
+  if(!T.projects){ p.appendChild(M.hint(tr("common.reading"))); return; }
+  /* one's own tapes first, then one's folders, then what the machine came with */
+  order=rows.filter(function(r){ return r.id===""; }).concat(rows.filter(function(r){ return r.id && !reservedFolder(r.id); }),
+    rows.filter(function(r){ return reservedFolder(r.id); }));
+  if(!order.some(function(r){ return r.id===T.projectFolder; })) T.projectFolder="";
+  folder=T.projectFolder;
+  order.forEach(function(r){
+    var c=el("button","st-chip"+(r.id===folder?" on":""),r.name+" "+r.count);
+    c.type="button"; c.setAttribute("data-act","folder"); c.setAttribute("data-folder",r.id);
+    c.setAttribute("aria-pressed",r.id===folder?"true":"false");
+    c.onclick=function(){ T.projectFolder=r.id; T.libOpen=""; renderSheet(); };
+    chips.appendChild(c);
+  });
+  var add=el("button","st-chip","+");
+  add.type="button"; add.setAttribute("data-act","folder-new"); add.setAttribute("aria-label",tr("studio.folder.new"));
+  add.disabled=!T.metaOk;
+  add.onclick=function(){ askName({kind:"folder", value:"", back:"lib"}); };
+  chips.appendChild(add);
+  p.appendChild(chips);
+  if(folder==="demo"){
+    templates().forEach(function(t){
+      p.appendChild(M.item({title:tr(t.label), small:tr(t.desc), right:"+", act:"template", off:!T.metaOk, fn:function(){ T.templatePick=t.id; useTemplate(); }}));
+    });
+    p.appendChild(M.hint(tr("studio.menu.demo.hint")));
+    return;
+  }
+  mine=folder==="copies" ? demoCopies() : T.projects.filter(function(x){ return folderOf(x.song)===folder && !x.song.template; });
+  if(!mine.length) p.appendChild(M.hint(tr("studio.proj.none")));
+  for(i=0;i<mine.length;i++) spine(p,mine[i]);
+  if(folder==="copies"){
+    p.appendChild(M.twice(M.btn({icon:"clr", label:tr("studio.copies.clear"), act:"copies-clear"}),tr("studio.menu.again.del",{n:mine.length}),
+      function(){ deleteProjects(demoCopies().map(function(x){ return x.id; })); }));
+    return;
+  }
+  var bNew=M.btn({label:tr("studio.menu.plus",{what:tr("studio.proj.new")}), act:"lib-new", off:!T.metaOk, fn:function(){ newProject(); }}),
+    bIn=M.btn({label:tr("studio.menu.plus",{what:tr("studio.menu.import")}), act:"lib-import", off:!T.metaOk, fn:function(){ openImport("lib"); }});
+  bNew.classList.add("st-add"); bIn.classList.add("st-add");
+  p.appendChild(M.row([bNew,bIn]));
+  if(folder){
+    p.appendChild(M.cap(tr("studio.menu.folder",{name:folder})));
+    p.appendChild(M.row([
+      M.btn({label:tr("studio.proj.rename"), act:"folder-rename", fn:function(){ askName({kind:"refolder", value:folder, back:"lib"}); }}),
+      M.twice(M.btn({label:tr("studio.folder.del.yes"), act:"folder-del"}),tr("studio.menu.again.folder"),function(){ deleteFolder(); })
+    ]));
+  }
+}
+function spine(p,x){
+  var box=el("div","st-spine"+(x.id===T.id?" on":"")), open=el("button","st-spine-open"), dots=el("button","st-dots"), on=T.libOpen===x.id;
+  box.setAttribute("data-tape",x.id);
+  open.type=dots.type="button";
+  open.appendChild(el("b","",tapeName(x.song)));
+  open.appendChild(el("small","",mmss(songSeconds(x.song))+"  "+x.song.bpm+" BPM"));
+  open.onclick=function(){ openProject(x.id); };
+  dots.setAttribute("aria-label",tr("studio.menu.more",{name:tapeName(x.song)}));
+  dots.setAttribute("aria-expanded",on?"true":"false");
+  dots.onclick=function(){ T.libOpen=on ? "" : x.id; renderSheet(); };
+  box.appendChild(open); box.appendChild(dots);
+  p.appendChild(box);
+  if(!on) return;
+  var acts=M.seg([
+    {label:tr("studio.proj.rename"), act:"tape-rename", fn:function(){ askName({kind:"tape", id:x.id, value:x.song.name||"", back:"lib"}); }},
+    {label:tr("studio.menu.dup"), act:"tape-copy", fn:function(){ duplicateProject(x.id,false); }},
+    {label:tr("studio.menu.move"), act:"tape-move", fn:function(){ T.movePick=x.id; openSheet("libmove"); }},
+    {label:tr("studio.menu.export"), act:"tape-export", fn:function(){ openExport(x.id,x.id===T.id ? T.song : x.song,"lib"); }},
+    {label:tr("studio.folder.del.yes"), act:"tape-del"}
+  ]);
+  acts.classList.add("st-acts");
+  M.twice(acts.lastChild,tr("studio.menu.again"),function(){ deleteProjects([x.id]); });
+  p.appendChild(acts);
+}
+function renderMove(){
+  var x=(T.projects||[]).filter(function(y){ return y.id===T.movePick; })[0], p=subPage(tr("studio.menu.move.title"),x ? tapeName(x.song) : "");
+  if(!x) return;
+  folderRows().forEach(function(r){
+    if(reservedFolder(r.id)) return;
+    var here=folderOf(x.song)===r.id;
+    p.appendChild(M.item({title:r.name, small:tr("studio.menu.count",{n:r.count}), right:here ? tr("studio.menu.here") : "\u25b6", on:here, act:"move-to",
+      fn:function(){ if(here) closeSheet(); else moveTape(x,r.id); }}));
+  });
+  p.appendChild(M.item({title:tr("studio.folder.new"), right:"+", act:"move-new", fn:function(){ askName({kind:"movefolder", id:x.id, value:"", back:"libmove"}); }}));
+}
+/* one page for every name: a tape's, a new folder's, a folder's new name, a new folder for the tape being moved */
+function askName(o){ T.naming=o; openSheet("name"); }
+function renderName(){
+  var o=T.naming||{}, tape=o.kind==="tape", p=subPage(tr(tape ? "studio.proj.name" : o.kind==="refolder" ? "studio.folder.rename" : "studio.folder.new"));
+  var inp=el("input","st-name");
+  inp.type="text"; inp.maxLength=SONGS.NAME_MAX; inp.value=o.value||"";
+  inp.placeholder=tr(tape ? "studio.proj.unnamed" : "studio.folder.name");
+  inp.setAttribute("aria-label",tr(tape ? "studio.proj.name" : "studio.folder.name"));
+  function save(){
+    var v=clipName(String(inp.value||"").trim(),SONGS.NAME_MAX), x;
+    if(tape){ renameTape(o.id,v); return; }
+    if(o.kind==="refolder"){ if(!renameFolderTo(v)) toast(tr("studio.folder.bad")); return; }
+    if(!addFolder(v)){ toast(tr("studio.folder.bad")); return; }
+    x=o.kind==="movefolder" ? (T.projects||[]).filter(function(y){ return y.id===o.id; })[0] : null;
+    if(x) moveTape(x,v); else openSheet("lib");
+  }
+  inp.onkeydown=function(e){ if(e.key==="Enter"){ e.preventDefault(); save(); } };
+  p.appendChild(inp);
+  p.appendChild(M.btn({label:tr("studio.confirm"), main:true, act:"name-ok", fn:save}));
+  setTimeout(function(){ try{ inp.focus(); }catch(e){} },0);
+}
+
+/* ---------- 导出 / 导入: one page each ---------- */
+var EXPORT_KINDS=[["wav","WAV"],["midi","MIDI"],["json","JSON"]];
+function openExport(id,song,back){
+  T.exp={id:id, song:song, all:false, kind:T.exp ? T.exp.kind : "wav"};
+  T.expBack=back;
+  openSheet("export");
+}
+function renderExport(){
+  var p=subPage(tr("studio.menu.export")), x=T.exp;
+  if(!x || !x.song) return;
+  p.appendChild(M.cap(tr("studio.menu.export.what")));
+  p.appendChild(M.seg([
+    {label:tr("studio.menu.export.one"), small:tapeName(x.song), on:!x.all, act:"export-one", fn:function(){ x.all=false; renderSheet(); }},
+    {label:tr("studio.menu.export.all"), small:T.projects ? tr("studio.menu.count",{n:tapeCount()}) : "", on:x.all, act:"export-all", off:!T.metaOk, fn:function(){ x.all=true; renderSheet(); }}
+  ]));
+  p.appendChild(M.cap(tr("studio.menu.export.as")));
+  if(x.all) p.appendChild(M.item({title:tr("studio.menu.zip"), small:tr("studio.menu.zip.small"), right:"ZIP", on:true}));
+  else EXPORT_KINDS.forEach(function(k){
+    var mb=songSeconds(x.song)*44100/1048576;
+    p.appendChild(M.item({title:tr("studio.menu."+k[0]), small:tr("studio.menu."+k[0]+".small",{mb:mb<1 ? mb.toFixed(1) : Math.round(mb)}), right:k[1], on:x.kind===k[0],
+      act:"export-"+k[0], fn:function(){ x.kind=k[0]; renderSheet(); }}));
+  });
+  p.appendChild(M.btn({icon:"out", label:tr("studio.menu.export"), main:true, act:"export-go", off:T.exporting, fn:function(){
+    if(x.all) exportWorkspace(); else if(x.kind==="wav") exportWav(x.song); else if(x.kind==="midi") exportMidi(x.song); else exportJson(x.song);
+  }}));
+}
+function openImport(back){ T.importData=null; T.impBack=back; openSheet("import"); }
+function renderImport(){
+  var p=subPage(tr("studio.menu.import")), plan=T.importData, kept=T.meta && T.meta.replaced;
+  p.appendChild(M.item({icon:"in", title:tr("studio.menu.pickfile"), small:tr("studio.menu.pickfile.small"), act:"import-file", fn:function(){ $("studio-import-file").click(); }}));
+  p.appendChild(M.item({icon:"cam", title:tr("studio.menu.photo"), small:tr("studio.menu.photo.small"), act:"score", fn:function(){
+    if(!LP.ai || !LP.ai.on("studio")) toast(tr("studio.ai.nokey")); else openSheet("score");
+  }}));
+  if(plan){
+    p.appendChild(M.cap(tr("studio.menu.picked")));
+    var box=el("div","mn-item st-picked"), two=el("span","mn-two");
+    two.appendChild(el("small","",plan.name||"ZIP"));
+    two.appendChild(el("b","",tr("studio.menu.inside",{n:plan.items.length, f:planFolders(plan).length})));
+    box.appendChild(two);
+    p.appendChild(box);
+    p.appendChild(M.btn({label:tr("studio.menu.merge"), main:true, act:"import-add", fn:function(){ mergeWorkspace(); }}));
+    p.appendChild(M.twice(M.btn({label:tr("studio.menu.replace",{n:tapeCount()}), act:"import-replace"}),tr("studio.menu.again.replace",{n:tapeCount()}),
+      function(){ replaceWorkspace(); }));
+    p.appendChild(M.hint(tr("studio.menu.import.hint")));
+  } else if(kept && typeof kept.at==="number"){
+    p.appendChild(M.cap(tr("studio.menu.kept")));
+    p.appendChild(M.item({icon:"undo", title:tr("studio.menu.kept.open",{n:kept.n}), small:LP.fmt(kept.at), act:"import-kept", fn:function(){ openKept(); }}));
+  }
+}
+
+/* ---------- versions: listen first, then decide ---------- */
+function diffText(d){
+  var names=d.tracks.map(function(t){ return screenName(t.id); }), out=[];
+  if(names.length===4) out.push(tr("studio.menu.diff.all"));
+  else if(names.length) out.push(names.join(tr("studio.menu.and")));
+  if(d.chain) out.push(tr("studio.menu.diff.chain"));
+  d.set.forEach(function(s){ out.push(tr("studio.menu.diff."+s)); });
+  return out.length ? tr("studio.menu.diff",{what:out.join(tr("studio.menu.and"))}) : tr("studio.menu.diff.none");
+}
+function renderVersions(){
+  var now=T.aud ? T.aud.song : T.song, p=subPage(tr("studio.versions"),tapeName(now));
+  p.appendChild(M.btn({icon:"ver", label:tr("studio.version.save"), act:"version-save", off:!T.loaded || !T.metaOk, fn:function(){
+    stopPlay();
+    saveVersion("").then(function(ok){ if(ok){ toast(tr("studio.version.saved")); renderSheet(); } });
+  }}));
+  if(!T.versionsOk){ p.appendChild(M.hint(tr("common.reading"))); return; }
+  if(!T.versions.length){ p.appendChild(M.hint(tr("studio.version.none"))); return; }
+  T.versions.forEach(function(v,n){
+    var on=T.versionPick===v.at, playing=!!(T.aud && T.aud.id==="v"+v.at);
+    p.appendChild(M.item({title:v.name||tr("studio.version.auto"), small:diffText(EDIT.diff(v.song,now)), right:LP.fmt(v.at), on:on, act:"version",
+      fn:function(){ stopPlay(); T.versionPick=on ? 0 : v.at; renderSheet(); }}));
+    if(!on) return;
+    p.appendChild(M.row([
+      M.btn({icon:playing ? "stop" : "play", label:tr(playing ? "studio.menu.stop" : "studio.menu.listen"), act:"version-listen",
+        fn:function(){ if(playing) stopPlay(); else audition(v.song,"v"+v.at); }}),
+      M.btn({label:tr("studio.version.restore"), main:true, act:"version-restore", fn:function(){ restoreVersion(n); }})
+    ]));
+  });
+  p.appendChild(M.hint(tr("studio.menu.versions.hint")));
+}
+function restoreVersion(n){
+  var ver=T.versions[n], song;
+  stopPlay();
+  if(!ver) return;
+  song=JSON.parse(JSON.stringify(ver.song));
+  saveVersion(tr("studio.version.before"));
+  T.sheet=""; T.versionPick=0;
+  restoreSong(song);
+  renderSheet();
+  toast(tr("studio.version.restored"));
+}
+/* Hear a song that is not on the tape: the player reads T.song, so the tape steps aside and stopPlay() puts it back
+   before anything else can look. Nothing is saved meanwhile: the pending save lands first. */
+function audition(song,id){
+  if(T.playing) stopPlay();
+  if(!T.loaded || !T.song || !song) return;
+  flush();
+  T.aud={song:T.song, pat:T.pat, id:id};
+  T.song=song;
+  T.pat=0;
+  startPlay("song",0);
+  if(!T.playing) endAudition();
+  else renderSheet();
+}
+function endAudition(){
+  var a=T.aud;
+  if(!a) return;
+  T.aud=null;
+  T.song=a.song;
+  T.pat=a.pat;
+  if(T.built){ renderNav(); if(T.sheet) renderSheet(); }
+}
+
+/* ---------- pages opened from the editor itself ---------- */
+function renderPatternSheet(){
+  var p=subPage(tr("studio.pat.label",{p:patLabel(T.pat)}));
+  p.appendChild(patternButtons(function(i){
+    T.sheet="";
+    if(!setPat(i)) renderSheet();       /* before the read lands this is not an edit: just close the sheet */
+  }));
+  p.appendChild(M.row([
+    M.btn({icon:"copy", label:tr("studio.pat.copy",{p:patLabel(T.pat)}), act:"pat-copy", fn:function(){ T.copyWhat=""; T.back="pattern"; openSheet("copy"); }}),
+    M.btn({icon:"name", label:tr("studio.pat.rename"), act:"pat-rename", fn:function(){ T.back="pattern"; openSheet("patname"); }})
+  ]));
+  var now=SONGS.partOf(T.song,T.pat);
+  p.appendChild(M.cap(tr("studio.part")));
+  var chips=el("div","st-chips");
+  [""].concat(SONGS.PARTS).forEach(function(id){
+    var c=el("button","st-chip"+(id===now?" on":""),tr(id ? "studio.part."+id : "studio.part.none"));
+    c.type="button"; c.setAttribute("data-act","part-"+(id||"none")); c.setAttribute("aria-pressed",id===now?"true":"false");
+    c.onclick=function(){
+      if(!T.loaded || !T.song || id===now) return;
+      T.song=SONGS.setPart(T.song,T.pat,id);
+      touch(); renderSong(); renderSheet();
+    };
+    chips.appendChild(c);
+  });
+  p.appendChild(chips);
+}
+function renderPatName(){
+  var p=subPage(tr("studio.pat.name.title")), pn=el("input","st-name");
+  pn.type="text"; pn.maxLength=2; pn.value=patLabel(T.pat);
+  pn.setAttribute("autocapitalize","characters");
+  pn.setAttribute("autocomplete","off");
+  pn.setAttribute("autocorrect","off");
+  pn.setAttribute("spellcheck","false");
+  pn.setAttribute("aria-label",tr("studio.pat.name.title"));
+  pn.placeholder=tr("studio.pat.name.ph");
+  p.appendChild(pn);
+  p.appendChild(M.hint(tr("studio.pat.name.help")));
+  function value(){ return String(pn.value||"").toUpperCase(); }
+  function ok(){
+    var name=value(), why=T.song ? SONGS.nameOk(T.song,T.pat,name) : "bad";
+    if(why==="bad"){ toast(tr("studio.pat.name.bad")); return; }
+    if(why==="taken"){ toast(tr("studio.pat.name.taken",{p:name})); return; }
+    T.song=SONGS.renamePattern(T.song,T.pat,name);
+    touch();
+    T.sheet="";
+    renderAll();
+    toast(tr("studio.pat.renamed",{p:name}));
+  }
+  pn.oninput=function(){
+    var at=pn.selectionStart;
+    pn.value=value();
+    try{ pn.setSelectionRange(at,at); }catch(e){}
+  };
+  pn.onkeydown=function(e){ if(e.key==="Enter"){ e.preventDefault(); ok(); } };
+  p.appendChild(M.btn({label:tr("studio.confirm"), main:true, act:"name-ok", fn:ok}));
+  setTimeout(function(){ try{ pn.focus(); }catch(e){} },0);
+}
+function renderCopy(){
+  var what=T.copyWhat, name=what ? patLabel(T.pat)+" "+screenName(what) : patLabel(T.pat), p=subPage(tr("studio.pat.copyask",{p:name}));
+  p.appendChild(patternButtons(function(i){ if(i!==T.pat) copyTo(i); }));
+  p.appendChild(M.hint(tr("studio.menu.copy.hint")));
+}
+function renderSlot(){
+  var chain=(T.song&&T.song.song)||[0], at=T.slot, own=chain[at]==null?0:chain[at];
+  var p=subPage(tr("studio.song.slot",{n:at+1,p:patLabel(own)})), head=$("studio-sheet").querySelector(".mn-head"), playBtn=el("button","st-slot-play");
+  /* 12.8: the title row's play button starts the chain at this slot */
+  playBtn.type="button";
+  playBtn.setAttribute("aria-label",tr("studio.song.play"));
+  playBtn.title=tr("studio.song.play");
+  playBtn.onclick=function(){ playFromSlot(at); };
+  head.appendChild(playBtn);
+  /* first the letters: one tap sets the slot and closes; then the edits that keep the slot where it is */
+  p.appendChild(patternButtons(function(i){ slotLetter(i); },own));
+  p.appendChild(M.tiles([
+    {icon:"new", label:tr("studio.song.insert"), act:"slot-insert", fn:function(){ insertSlotBefore(); }},
+    {icon:"copy", label:tr("studio.song.copy"), act:"slot-copy", fn:function(){ copySlotAfter(); }},
+    {icon:"clr", label:tr("studio.song.del"), act:"slot-del", off:chain.length<=1, fn:function(){ deleteSlotAt(); }}
+  ]));
+}
+function renderGuide(){
+  var pages=guidePages(), p, g;
+  if(T.guidePage<0) T.guidePage=0;
+  if(T.guidePage>=pages.length) T.guidePage=pages.length-1;
+  p=subPage(tr("studio.guide.page",{n:T.guidePage+1,total:pages.length}));
+  g=el("div","st-guide");
+  g.appendChild(el("h4","",tr(pages[T.guidePage].title)));
+  g.appendChild(el("p","st-guide-text",tr(pages[T.guidePage].body)));
+  p.appendChild(g);
+  p.appendChild(M.row([
+    M.btn({label:tr("studio.guide.prev"), act:"guide-prev", off:T.guidePage<=0, fn:function(){ if(T.guidePage>0){ T.guidePage--; renderSheet(); } }}),
+    M.btn({label:tr(T.guidePage>=pages.length-1?"studio.guide.done":"studio.guide.next"), main:true, act:"guide-next",
+      fn:function(){ if(T.guidePage>=pages.length-1) shutSheet(); else { T.guidePage++; renderSheet(); } }})
+  ]));
+}
+function renderNotePlay(){
+  var npTrack=noteTrack(), npNote=npTrack?selectedNote(npTrack):null, p;
+  if(!npNote){ T.sheet=""; $("studio-sheet").hidden=true; return; }
+  p=subPage(tr("studio.note.play"));
+  var npGate=npNote.gate===0.5?0.5:npNote.gate===0.25?0.25:1;
+  var npOrn=npNote.orn==="slide"?"slide":npNote.orn==="vib"?"vib":"";
+  p.appendChild(M.cap(tr("studio.gate")));
+  var grow=el("div","st-deep-row"), orow=el("div","st-deep-row"), olist;
+  [[1,"studio.gate.normal"],[0.5,"studio.gate.short"],[0.25,"studio.gate.tiny"]].forEach(function(g){
+    var gb=deepButton("st-deep-btn",tr(g[1]),npGate===g[0],function(){ setNoteGate(g[0]); });
+    gb.setAttribute("data-gate",String(g[0]));
+    grow.appendChild(gb);
+  });
+  p.appendChild(grow);
+  p.appendChild(M.cap(tr("studio.orn")));
+  /* the bass has no vibrato (12.20.5): its row shows 无 and 滑音 only */
+  olist=npTrack==="bass" ? [["","studio.orn.none"],["slide","studio.orn.slide"]]
+    : [["","studio.orn.none"],["slide","studio.orn.slide"],["vib","studio.orn.vib"]];
+  olist.forEach(function(o){
+    var ob=deepButton("st-deep-btn",tr(o[1]),npOrn===o[0],function(){ setNoteOrn(o[0]); });
+    ob.setAttribute("data-orn",o[0]);
+    orow.appendChild(ob);
+  });
+  p.appendChild(orow);
+}
+function renderChordType(){
+  var note=selectedChord(), p, grid, cur;
+  if(!note){ T.sheet=""; $("studio-sheet").hidden=true; return; }
+  p=subPage(tr("studio.chord.type"));
+  grid=el("div","st-q-grid");
+  cur=typeof note.q==="string" && Object.prototype.hasOwnProperty.call(SONGS.QUALITIES,note.q) ? note.q : "";
+  function one(q,label){
+    var b=deepButton("st-q-btn",label,cur===q,function(){ setChordQ(q); });
+    b.setAttribute("data-q",q);
+    grid.appendChild(b);
+  }
+  one("",tr("studio.chord.auto"));
+  SONGS.QUALITY_ORDER.forEach(function(q){ one(q,q); });
+  p.appendChild(grid);
+}
+function renderKeyPage(){
+  var p=subPage(tr("studio.key.title")), kg=el("div","st-key-grid"), sg=el("div","st-scale-grid");
+  /* twelve keys, four to a row; the scale below is the grid's own (12.14) */
+  function one(cls,attr,value,label,on,fn){
+    var b=el("button",cls+(on?" on":""),label);
+    b.type="button";
+    b.setAttribute(attr,String(value));
+    b.setAttribute("aria-pressed",on?"true":"false");
+    b.onclick=fn;
+    return b;
+  }
+  SONGS.NAMES.forEach(function(name,n){
+    kg.appendChild(one("st-key-btn","data-key",n,name,T.song&&n===T.song.key,function(){ setKey(n); }));
+  });
+  Object.keys(SONGS.SCALES).forEach(function(name){
+    sg.appendChild(one("st-scale-btn","data-scale",name,tr("studio.scale."+name),T.song&&name===T.song.scale,function(){ setScale(name); }));
+  });
+  p.appendChild(kg); p.appendChild(sg);
+}
+var SHEETS={"m.file":renderFileTab, "m.edit":renderEditTab, "m.song":renderSongTab, "m.help":renderHelpTab, ai:renderAiSheet,
+  lib:renderLibrary, libmove:renderMove, name:renderName, "export":renderExport, "import":renderImport, versions:renderVersions,
+  score:renderScoreSheet, pattern:renderPatternSheet, patname:renderPatName, copy:renderCopy, slot:renderSlot, guide:renderGuide,
+  noteplay:renderNotePlay, chordtype:renderChordType, key:renderKeyPage};
 function renderSheet(){
   if(!T.built) return;
   if(renderedSheet==="score" && T.sheet!=="score" && T.scorePages.length) clearScorePages();
+  var sh=$("studio-sheet"), was=sh.querySelector(".mn-page"), top=was && renderedSheet===T.sheet ? was.scrollTop : 0;
   renderedSheet=T.sheet;
-  var sh=$("studio-sheet"), i;
   sh.hidden=!T.sheet;
+  sh.setAttribute("data-sheet",T.sheet);
   /* a sheet owns the screen while it is open: the bubble and the frame step aside, then come back */
   var view=$("v-studio");
   if(view) view.classList.toggle("st-sheet-open",!!T.sheet);
   if(T.tour) layout();
   sh.textContent="";
   if(!T.sheet) return;
-  if(T.sheet==="menu"){
-    sheetHead(tr("studio.title"));
-    var ul=el("ul","lcd-menu st-menu");
-    var undoRow=sheetRow(ul,tr("studio.undo"),"",function(){ undo(); });
-    if(!T.history.length){ undoRow.className="disabled"; undoRow.setAttribute("aria-disabled","true"); undoRow.onclick=null; }
-    var redoRow=sheetRow(ul,tr("studio.redo"),"",function(){ redo(); });
-    if(!T.redo.length){ redoRow.className="disabled"; redoRow.setAttribute("aria-disabled","true"); redoRow.onclick=null; }
-    if(T.loaded) sheetRow(ul,tr("studio.proj.library"),T.song&&T.song.name?T.song.name:tr("studio.proj.unnamed"),function(){ openSheet("projects"); loadProjects(); });
-    if(T.loaded) sheetRow(ul,tr("studio.menu.edit"),"",function(){ openSheet("editmenu"); });
-    if(T.loaded) sheetRow(ul,tr("studio.menu.file"),"",function(){ openSheet("filemenu"); });
-    sheetRow(ul,tr("studio.guide"),"",function(){ openSheet("guide"); });
-    sheetRow(ul,tr("studio.tour.replay"),"",function(){ closeSheet(); startTour(); });
-    if(T.loaded) sheetRow(ul,tr("studio.ai.open"),"",function(){ openSheet("ai"); });
-    sh.appendChild(ul);
-    return;
-  }
-  if(T.sheet==="editmenu"){
-    var eh=sheetHead(tr("studio.menu.edit"));
-    eh.className+=" st-sheet-head";
-    var eul=el("ul","lcd-menu");
-    if(T.meta) sheetRow(eul,tr(T.meta.deep?"studio.deep.on":"studio.deep.off"),"",function(){ toggleDeep(); });
-    if(T.loaded) sheetRow(eul,tr("studio.versions"),String(T.versions.length),function(){
-      if(T.versionsFail && T.id) loadVersions(T.id);      /* a failed read is tried again, not left on 读取中 */
-      openSheet("versions");
-    });
-    var clearTrackNow=screenTrack();
-    if(T.song && T.loaded && clearTrackNow) sheetRow(eul,tr("studio.clear.track",{track:screenName(clearTrackNow)}),"",function(){ clearCurrentTrack(); });
-    if(T.loaded) sheetRow(eul,tr("studio.clear.tape"),"",function(){ openSheet("new"); });
-    sh.appendChild(eul);
-    return;
-  }
-  if(T.sheet==="filemenu"){
-    var fh2=sheetHead(tr("studio.menu.file"));
-    fh2.className+=" st-sheet-head";
-    var ful=el("ul","lcd-menu");
-    if(T.song && T.loaded) sheetRow(ful,tr("studio.export.json"),"JSON",function(){ exportJson(); });
-    if(T.song && T.loaded) sheetRow(ful,tr("studio.export.midi"),"MIDI",function(){ exportMidi(); });
-    if(T.song && T.loaded) sheetRow(ful,tr("studio.export"),"WAV",function(){ exportWav(); });
-    if(T.loaded && T.metaOk) sheetRow(ful,tr("studio.import.json"),"JSON",function(){ $("studio-import-json").click(); });
-    if(T.loaded) sheetRow(ful,tr("studio.workspace.export"),"ZIP",function(){ exportWorkspace(); });
-    if(T.loaded) sheetRow(ful,tr("studio.workspace.import"),"ZIP",function(){ $("studio-import-file").click(); });
-    sh.appendChild(ful);
-    return;
-  }
-  if(T.sheet==="new"){
-    sheetHead(tr("studio.title"));
-    var ask=el("div","st-ask");
-    ask.appendChild(el("p","",tr("studio.new.ask")));
-    var row=el("div","row");
-    var yes=el("button","btn","");
-    yes.type="button";
-    yes.textContent=tr("studio.confirm");
-    yes.onclick=function(){ newTape(); };
-    var no=el("button","btn ghost","");
-    no.type="button";
-    no.textContent=tr("common.cancel");
-    no.onclick=function(){ closeSheet(); };
-    row.appendChild(yes); row.appendChild(no);
-    ask.appendChild(row);
-    sh.appendChild(ask);
-    return;
-  }
-  if(T.sheet==="demo"){
-    sheetHead(tr("studio.title"));
-    var askDemo=el("div","st-ask");
-    askDemo.appendChild(el("p","",tr("studio.demo.ask")));
-    var drow=el("div","row");
-    var dyes=el("button","btn","");
-    dyes.type="button";
-    dyes.textContent=tr("studio.confirm");
-    dyes.onclick=function(){ demoTape(); };
-    var dno=el("button","btn ghost","");
-    dno.type="button";
-    dno.textContent=tr("common.cancel");
-    dno.onclick=function(){ closeSheet(); };
-    drow.appendChild(dyes); drow.appendChild(dno);
-    askDemo.appendChild(drow);
-    sh.appendChild(askDemo);
-    return;
-  }
-  if(T.sheet==="pop"){
-    sheetHead(tr("studio.pop"));
-    var askPop=el("div","st-ask");
-    askPop.appendChild(el("p","",tr("studio.pop.ask")));
-    var prow=el("div","row");
-    var pyes=el("button","btn","");
-    pyes.type="button";
-    pyes.textContent=tr("studio.confirm");
-    pyes.onclick=function(){ popTape(); };
-    var pno=el("button","btn ghost","");
-    pno.type="button";
-    pno.textContent=tr("common.cancel");
-    pno.onclick=function(){ closeSheet(); };
-    prow.appendChild(pyes); prow.appendChild(pno);
-    askPop.appendChild(prow);
-    sh.appendChild(askPop);
-    return;
-  }
-  if(T.sheet==="pattern"){
-    sheetHead(tr("studio.pat.label",{p:patLabel(T.pat)}));
-    sh.appendChild(patternButtons(function(p){
-      T.sheet="";
-      if(!setPat(p)) renderSheet();       /* before the read lands this is not an edit: just close the sheet */
-    }));
-    var copy=el("button","st-sheet-btn","");
-    copy.type="button";
-    copy.textContent=tr("studio.pat.copy",{p:patLabel(T.pat)});
-    copy.onclick=function(){ openSheet("copy"); };
-    var rename=el("button","st-sheet-btn","");
-    rename.type="button";
-    rename.textContent=tr("studio.pat.rename");
-    rename.onclick=function(){ openSheet("patname"); };
-    var brow=el("div","st-sheet-row");
-    brow.appendChild(copy);
-    brow.appendChild(rename);
-    sh.appendChild(brow);
-    var back=el("button","st-sheet-btn","");
-    back.type="button";
-    back.textContent=tr("studio.back");
-    back.onclick=function(){ closeSheet(); };
-    var brow2=el("div","st-sheet-row");
-    brow2.appendChild(back);
-    sh.appendChild(brow2);
-    return;
-  }
-  if(T.sheet==="patname"){
-    sheetHead(tr("studio.pat.name.title"));
-    var pn=el("input","st-name");
-    pn.type="text";
-    pn.maxLength=2;
-    pn.value=patLabel(T.pat);
-    pn.setAttribute("autocapitalize","characters");
-    pn.setAttribute("autocomplete","off");
-    pn.setAttribute("autocorrect","off");
-    pn.setAttribute("spellcheck","false");
-    pn.setAttribute("aria-label",tr("studio.pat.name.title"));
-    pn.placeholder=tr("studio.pat.name.ph");
-    sh.appendChild(pn);
-    sh.appendChild(el("p","st-sheet-label",tr("studio.pat.name.help")));
-    var patNameValue=function(){ return String(pn.value||"").toUpperCase(); };
-    var confirmPatName=function(){
-      var name=patNameValue(), why=T.song ? SONGS.nameOk(T.song,T.pat,name) : "bad";
-      if(why==="bad"){ toast(tr("studio.pat.name.bad")); return; }
-      if(why==="taken"){ toast(tr("studio.pat.name.taken",{p:name})); return; }
-      T.song=SONGS.renamePattern(T.song,T.pat,name);
-      touch();
-      T.sheet="";
-      renderAll();
-      toast(tr("studio.pat.renamed",{p:name}));
-    };
-    pn.oninput=function(){
-      var at=pn.selectionStart;
-      pn.value=patNameValue();
-      try{ pn.setSelectionRange(at,at); }catch(e){}
-    };
-    pn.onkeydown=function(e){
-      if(e.key==="Enter"){ e.preventDefault(); confirmPatName(); }
-    };
-    var prow=el("div","st-sheet-row");
-    var pok=el("button","st-sheet-btn",""); pok.type="button"; pok.textContent=tr("studio.confirm");
-    pok.onclick=confirmPatName;
-    var pback=el("button","st-sheet-btn",""); pback.type="button"; pback.textContent=tr("studio.back");
-    pback.onclick=function(){ openSheet("pattern"); };
-    prow.appendChild(pok); prow.appendChild(pback);
-    sh.appendChild(prow);
-    setTimeout(function(){ try{ pn.focus(); }catch(e){} },0);
-    return;
-  }
-  if(T.sheet==="copy"){
-    sheetHead(tr("studio.pat.copyask",{p:patLabel(T.pat)}));
-    sh.appendChild(patternButtons(function(p){
-      if(p===T.pat) return;
-      if(T.song && SONGS.patternEmpty(T.song,p)) copyTo(p);
-      else { T.copyTo=p; openSheet("copyask"); }
-    }));
-    var cback=el("button","st-sheet-btn","");
-    cback.type="button";
-    cback.textContent=tr("studio.back");
-    cback.onclick=function(){ openSheet("pattern"); };
-    var crow=el("div","st-sheet-row");
-    crow.appendChild(cback);
-    sh.appendChild(crow);
-    return;
-  }
-  if(T.sheet==="slot"){
-    var chain=(T.song&&T.song.song)||[0], at=T.slot, own=chain[at]==null?0:chain[at];
-    var head=sheetHead(tr("studio.song.slot",{n:at+1,p:patLabel(own)}));
-    /* 12.8: the title row's play button starts the chain at this slot */
-    head.className+=" st-slot-title";
-    var playBtn=el("button","st-slot-play");
-    playBtn.type="button";
-    playBtn.setAttribute("aria-label",tr("studio.song.play"));
-    playBtn.title=tr("studio.song.play");
-    playBtn.onclick=function(){ playFromSlot(at); };
-    head.appendChild(playBtn);
-    /* first the letters: one tap sets the slot and closes; then the edits that keep the slot where it is */
-    sh.appendChild(patternButtons(function(p){ slotLetter(p); },own));
-    var sul=el("ul","lcd-menu st-slot-actions");
-    sheetRow(sul,tr("studio.song.insert"),"",function(){ insertSlotBefore(); });
-    sheetRow(sul,tr("studio.song.copy"),"",function(){ copySlotAfter(); });
-    var delRow=sheetRow(sul,tr("studio.song.del"),"",function(){ deleteSlotAt(); });
-    if(chain.length<=1){ delRow.className="disabled"; delRow.setAttribute("aria-disabled","true"); delRow.onclick=null; }
-    sheetRow(sul,tr("studio.back"),"",function(){ closeSheet(); });
-    sh.appendChild(sul);
-    return;
-  }
-  if(T.sheet==="projects"){
-    var phead=sheetHead(tr("studio.proj.library"));
-    phead.className+=" st-sheet-head";
-    var plist=el("ul","lcd-menu st-proj-list"), i2, row, rows;
-    if(T.projectsLoading){
-      plist.appendChild(el("li","disabled",tr("common.reading")));
-    } else {
-      rows=folderRows();
-      for(i2=0;i2<rows.length;i2++){
-        (function(f){
-          row=el("li",f.id===T.projectFolder?"on":"");
-          row.appendChild(el("span","",f.name));
-          row.appendChild(el("small","",String(f.count)));
-          row.onclick=function(){ openFolder(f.id); };
-          plist.appendChild(row);
-        })(rows[i2]);
-      }
-    }
-    sh.appendChild(plist);
-    var pacts=el("ul","lcd-menu st-proj-actions");
-    sheetRow(pacts,tr("studio.folder.new"),"",function(){ openSheet("newfolder"); });
-    sh.appendChild(pacts);
-    return;
-  }
-  if(T.sheet==="folder"){
-    var fhead=sheetHead(folderLabel(T.projectFolder));
-    fhead.className+=" st-sheet-head";
-    var flist=el("ul","lcd-menu st-proj-list"), f, k;
-    if(T.projectFolder==="demo"){
-      var tpls=templates();
-      for(k=0;k<tpls.length;k++){
-        (function(t){
-          f=el("li");
-          f.appendChild(el("span","",tr(t.label)));
-          f.appendChild(el("small","",tr(t.desc)));
-          f.onclick=function(){ T.templatePick=t.id; openSheet("templateask"); };
-          flist.appendChild(f);
-        })(tpls[k]);
-      }
-    } else {
-      var mine;
-      if(T.projectFolder==="copies") mine=demoCopies();
-      else mine=(T.projects||[]).filter(function(p){ return folderOf(p.song)===T.projectFolder && !p.song.template; });
-      if(!mine.length) flist.appendChild(el("li","disabled",tr("studio.proj.none")));
-      for(k=0;k<mine.length;k++){
-        (function(item){
-          f=el("li","st-proj-row"+(item.id===T.id?" on":""));
-          f.appendChild(el("span","",item.song.name||tr("studio.proj.unnamed")));
-          f.appendChild(el("small","",item.song.template?tr("studio.proj.demo"):LP.fmt(item.song.updated)));
-          var del=el("button","st-row-del","");
-          del.type="button";
-          del.textContent=tr("studio.proj.del.short");
-          del.setAttribute("aria-label",tr("studio.proj.del.ask",{name:item.song.name||tr("studio.proj.unnamed")}));
-          del.onclick=function(e){ if(e&&e.stopPropagation) e.stopPropagation(); T.deletePick=item.id; openSheet("projdel"); };
-          f.appendChild(del);
-          f.onclick=function(){ openProject(item.id); };
-          flist.appendChild(f);
-        })(mine[k]);
-      }
-    }
-    sh.appendChild(flist);
-    var facts=el("ul","lcd-menu st-proj-actions");
-    if(T.projectFolder==="copies"){
-      if(demoCopies().length) sheetRow(facts,tr("studio.copies.clear"),String(demoCopies().length),function(){ openSheet("copiesdel"); });
-    } else if(T.projectFolder!=="demo"){
-      sheetRow(facts,tr("studio.proj.new"),"",function(){ newProject(); });
-      sheetRow(facts,tr("studio.proj.rename"),"",function(){ openSheet("rename"); });
-      sheetRow(facts,tr("studio.proj.dup"),"",function(){ duplicateProject(); });
-      sheetRow(facts,tr("studio.clear.tape"),"",function(){ openSheet("new"); });
-      if(T.projectFolder){
-        sheetRow(facts,tr("studio.folder.rename"),"",function(){ openSheet("renamefolder"); });
-        sheetRow(facts,tr("studio.folder.del"),"",function(){ openSheet("folderdel"); });
-      }
-    }
-    sh.appendChild(facts);
-    return;
-  }
-  if(T.sheet==="templateask"){
-    var tpl=templateById(T.templatePick);
-    sheetHead(tr("studio.folder.demo"));
-    var task=el("div","st-ask");
-    task.appendChild(el("p","",tr("studio.template.ask",{name:tpl?tr(tpl.label):""})));
-    var trow=el("div","row");
-    var tyes=el("button","btn",""); tyes.type="button"; tyes.textContent=tr("studio.confirm");
-    tyes.onclick=function(){ useTemplate(); };
-    var tno=el("button","btn ghost",""); tno.type="button"; tno.textContent=tr("common.cancel");
-    tno.onclick=function(){ openSheet("folder"); };
-    trow.appendChild(tyes); trow.appendChild(tno);
-    task.appendChild(trow);
-    sh.appendChild(task);
-    return;
-  }
-  if(T.sheet==="newfolder"||T.sheet==="renamefolder"){
-    var isRename=T.sheet==="renamefolder";
-    var fh=sheetHead(tr(isRename?"studio.folder.rename":"studio.folder.new"));
-    fh.className+=" st-sheet-head";
-    var fin=el("input","st-name");
-    fin.type="text";
-    fin.maxLength=SONGS.NAME_MAX;
-    fin.value=isRename?T.projectFolder:"";
-    fin.placeholder=tr("studio.folder.name");
-    sh.appendChild(fin);
-    var frow=el("div","st-sheet-row");
-    var fsave=el("button","st-sheet-btn",""); fsave.type="button"; fsave.textContent=tr("studio.confirm");
-    fsave.onclick=function(){
-      var ok=isRename?renameFolderTo(fin.value):addFolder(fin.value);
-      if(!ok){ toast(tr("studio.folder.bad")); return; }
-      if(isRename){ loadProjects(); openSheet("folder"); }
-      else { T.sheet="folder"; renderSheet(); }
-    };
-    var fback=el("button","st-sheet-btn",""); fback.type="button"; fback.textContent=tr("common.cancel");
-    fback.onclick=function(){ openSheet(isRename?"folder":"projects"); };
-    frow.appendChild(fsave); frow.appendChild(fback);
-    sh.appendChild(frow);
-    setTimeout(function(){ try{ fin.focus(); }catch(e){} },0);
-    return;
-  }
-  if(T.sheet==="folderdel"){
-    sheetHead(tr("studio.folder.del"));
-    var fdask=el("div","st-ask");
-    fdask.appendChild(el("p","",tr("studio.folder.del.ask",{name:T.projectFolder})));
-    var fdrow=el("div","row");
-    var fdyes=el("button","btn",""); fdyes.type="button"; fdyes.textContent=tr("studio.folder.del.yes");
-    fdyes.onclick=function(){ deleteFolder(); };
-    var fdno=el("button","btn ghost",""); fdno.type="button"; fdno.textContent=tr("common.cancel");
-    fdno.onclick=function(){ openSheet("folder"); };
-    fdrow.appendChild(fdyes); fdrow.appendChild(fdno);
-    fdask.appendChild(fdrow);
-    sh.appendChild(fdask);
-    return;
-  }
-  if(T.sheet==="rename"){
-    var rhead=sheetHead(tr("studio.proj.rename"));
-    rhead.className+=" st-sheet-head";
-    var inp=el("input","st-name");
-    inp.type="text";
-    inp.maxLength=SONGS.NAME_MAX;
-    inp.value=(T.song&&T.song.name)||"";
-    inp.setAttribute("aria-label",tr("studio.proj.name"));
-    inp.placeholder=tr("studio.proj.unnamed");
-    sh.appendChild(inp);
-    var rrow=el("div","st-sheet-row");
-    var saveName=el("button","st-sheet-btn",""); saveName.type="button"; saveName.textContent=tr("studio.confirm");
-    saveName.onclick=function(){
-      if(!T.loaded||!T.song) return;
-      T.song.name=clipName(String(inp.value||"").trim(),SONGS.NAME_MAX);
-      touch();
-      T.sheet="folder";
-      renderAll();
-      writeProject(T.id,T.song).then(function(ok){
-        if(ok){ T.dirty=false; loadProjects(); }
-      });
-    };
-    var cancelName=el("button","st-sheet-btn",""); cancelName.type="button"; cancelName.textContent=tr("common.cancel");
-    cancelName.onclick=function(){ openSheet("folder"); };
-    rrow.appendChild(saveName); rrow.appendChild(cancelName);
-    sh.appendChild(rrow);
-    setTimeout(function(){ try{ inp.focus(); }catch(e){} },0);
-    return;
-  }
-  if(T.sheet==="projdel"){
-    sheetHead(tr("studio.proj.del"));
-    var did=T.deletePick||T.id, ditem=(T.projects||[]).filter(function(p){ return p.id===did; })[0];
-    var dname=ditem ? (ditem.song.name||tr("studio.proj.unnamed")) : ((T.song&&T.song.name)||tr("studio.proj.unnamed"));
-    var dask=el("div","st-ask");
-    dask.appendChild(el("p","",tr("studio.proj.del.ask",{name:dname})));
-    var drow2=el("div","row");
-    var dyes=el("button","btn",""); dyes.type="button"; dyes.textContent=tr("studio.proj.del.yes");
-    dyes.onclick=function(){ deleteProjects([did]); };
-    var dno=el("button","btn ghost",""); dno.type="button"; dno.textContent=tr("common.cancel");
-    dno.onclick=function(){ T.deletePick=""; openSheet("folder"); };
-    drow2.appendChild(dyes); drow2.appendChild(dno);
-    dask.appendChild(drow2);
-    sh.appendChild(dask);
-    return;
-  }
-  if(T.sheet==="copiesdel"){
-    sheetHead(tr("studio.copies.clear"));
-    var cask=el("div","st-ask");
-    cask.appendChild(el("p","",tr("studio.copies.clear.ask",{n:demoCopies().length})));
-    var crow=el("div","row");
-    var cyes=el("button","btn",""); cyes.type="button"; cyes.textContent=tr("studio.proj.del.yes");
-    cyes.onclick=function(){ deleteProjects(demoCopies().map(function(p){ return p.id; })); };
-    var cno=el("button","btn ghost",""); cno.type="button"; cno.textContent=tr("common.cancel");
-    cno.onclick=function(){ openSheet("folder"); };
-    crow.appendChild(cyes); crow.appendChild(cno);
-    cask.appendChild(crow);
-    sh.appendChild(cask);
-    return;
-  }
-  if(T.sheet==="versions"){
-    var vhead=sheetHead(tr("studio.versions"));
-    vhead.className+=" st-sheet-head";
-    var vlist=el("ul","lcd-menu st-proj-list"), v, vr, vi;
-    vr=el("li");
-    vr.appendChild(el("span","",tr("studio.version.save")));
-    vr.onclick=function(){ saveVersion("").then(function(ok){ if(ok){ toast(tr("studio.version.saved")); renderSheet(); } }); };
-    vlist.appendChild(vr);
-    if(!T.versionsOk){
-      vlist.appendChild(el("li","disabled",tr("common.reading")));
-    } else if(T.versions.length){
-      for(vi=0;vi<T.versions.length;vi++){
-        (function(n){
-          v=el("li");
-          v.appendChild(el("span","",LP.fmt(T.versions[n].at)));
-          v.appendChild(el("small","",T.versions[n].name||tr("studio.version.auto")));
-          v.onclick=function(){ T.versionPick=n; openSheet("versionask"); };
-          vlist.appendChild(v);
-        })(vi);
-      }
-    } else {
-      vlist.appendChild(el("li","disabled",tr("studio.version.none")));
-    }
-    sh.appendChild(vlist);
-    var vacts=el("ul","lcd-menu st-proj-actions");
-    sheetRow(vacts,tr("studio.back"),"",function(){ closeSheet(); });
-    sh.appendChild(vacts);
-    return;
-  }
-  if(T.sheet==="versionask"){
-    var ver=T.versions[T.versionPick||0];
-    sheetHead(tr("studio.version.restore"));
-    var vask=el("div","st-ask");
-    vask.appendChild(el("p","",tr("studio.version.ask",{time:ver?LP.fmt(ver.at):""})));
-    var vrow=el("div","row");
-    var vyes=el("button","btn",""); vyes.type="button"; vyes.textContent=tr("studio.confirm");
-    vyes.onclick=function(){
-      if(!ver) return;
-      saveVersion(tr("studio.version.before"));
-      T.sheet="";
-      restoreSong(JSON.parse(JSON.stringify(ver.song)));
-      renderSheet();
-      toast(tr("studio.version.restored"));
-    };
-    var vno=el("button","btn ghost",""); vno.type="button"; vno.textContent=tr("common.cancel");
-    vno.onclick=function(){ openSheet("versions"); };
-    vrow.appendChild(vyes); vrow.appendChild(vno);
-    vask.appendChild(vrow);
-    sh.appendChild(vask);
-    return;
-  }
-  if(T.sheet==="importask"){
-    sheetHead(tr("studio.workspace.import"));
-    var iask=el("div","st-ask");
-    iask.appendChild(el("p","",tr("studio.workspace.ask")));
-    var irow=el("div","row");
-    var iyes=el("button","btn",""); iyes.type="button"; iyes.textContent=tr("studio.confirm");
-    iyes.onclick=function(){ applyWorkspaceImport(); };
-    var ino=el("button","btn ghost",""); ino.type="button"; ino.textContent=tr("common.cancel");
-    ino.onclick=function(){ T.importData=null; T.sheet=""; renderSheet(); };
-    irow.appendChild(iyes); irow.appendChild(ino);
-    iask.appendChild(irow);
-    sh.appendChild(iask);
-    return;
-  }
-  if(T.sheet==="guide"){
-    var pages=guidePages();
-    if(T.guidePage<0) T.guidePage=0;
-    if(T.guidePage>=pages.length) T.guidePage=pages.length-1;
-    var ghead=sheetHead(tr("studio.guide.page",{n:T.guidePage+1,total:pages.length}));
-    ghead.className+=" st-sheet-head";
-    var g=el("div","st-guide");
-    g.appendChild(el("h4","",tr(pages[T.guidePage].title)));
-    var gp=el("p","st-guide-text",tr(pages[T.guidePage].body));
-    g.appendChild(gp);
-    sh.appendChild(g);
-    var grow=el("div","st-sheet-row");
-    var prevB=el("button","st-sheet-btn",""); prevB.type="button"; prevB.textContent=tr("studio.guide.prev");
-    prevB.disabled=T.guidePage<=0;
-    prevB.onclick=function(){ if(T.guidePage>0){ T.guidePage--; renderSheet(); } };
-    var nextB=el("button","st-sheet-btn",""); nextB.type="button";
-    nextB.textContent=tr(T.guidePage>=pages.length-1?"studio.guide.done":"studio.guide.next");
-    nextB.onclick=function(){ if(T.guidePage>=pages.length-1) closeSheet(); else { T.guidePage++; renderSheet(); } };
-    grow.appendChild(prevB); grow.appendChild(nextB);
-    sh.appendChild(grow);
-    return;
-  }
-  if(T.sheet==="ai"){
-    renderAiSheet(sh);
-    return;
-  }
-  if(T.sheet==="score"){
-    renderScoreSheet(sh);
-    return;
-  }
-  if(T.sheet==="noteplay"){
-    var npTrack=noteTrack(), npNote=npTrack?selectedNote(npTrack):null;
-    if(!npNote){ T.sheet=""; sh.hidden=true; return; }
-    sheetHead(tr("studio.note.play"));
-    var npGate=npNote.gate===0.5?0.5:npNote.gate===0.25?0.25:1;
-    var npOrn=npNote.orn==="slide"?"slide":npNote.orn==="vib"?"vib":"";
-    sh.appendChild(el("p","st-sheet-label",tr("studio.gate")));
-    var grow=el("div","st-deep-row"), gi, gv, gb;
-    var gates=[[1,"studio.gate.normal"],[0.5,"studio.gate.short"],[0.25,"studio.gate.tiny"]];
-    for(gi=0;gi<gates.length;gi++){
-      (function(gv,label){
-        gb=deepButton("st-deep-btn",tr(label),npGate===gv,function(){ setNoteGate(gv); });
-        gb.setAttribute("data-gate",String(gv));
-        grow.appendChild(gb);
-      })(gates[gi][0],gates[gi][1]);
-    }
-    sh.appendChild(grow);
-    sh.appendChild(el("p","st-sheet-label",tr("studio.orn")));
-    var orow=el("div","st-deep-row"), oi, olist;
-    /* the bass has no vibrato (12.20.5): its row shows 无 and 滑音 only */
-    olist=npTrack==="bass" ? [[ "", "studio.orn.none"],["slide","studio.orn.slide"]]
-      : [["","studio.orn.none"],["slide","studio.orn.slide"],["vib","studio.orn.vib"]];
-    for(oi=0;oi<olist.length;oi++){
-      (function(orn,label){
-        var ob=deepButton("st-deep-btn",tr(label),npOrn===orn,function(){ setNoteOrn(orn); });
-        ob.setAttribute("data-orn",orn);
-        orow.appendChild(ob);
-      })(olist[oi][0],olist[oi][1]);
-    }
-    sh.appendChild(orow);
-    return;
-  }
-  if(T.sheet==="chordtype"){
-    var ctNote=selectedChord();
-    if(!ctNote){ T.sheet=""; sh.hidden=true; return; }
-    var cth=sheetHead(tr("studio.chord.type"));
-    cth.className+=" st-sheet-head";
-    var qgrid=el("div","st-q-grid"), qi, curQ;
-    curQ=typeof ctNote.q==="string" && Object.prototype.hasOwnProperty.call(SONGS.QUALITIES,ctNote.q) ? ctNote.q : "";
-    var auto=deepButton("st-q-btn",tr("studio.chord.auto"),curQ==="",function(){ setChordQ(""); });
-    auto.setAttribute("data-q","");
-    qgrid.appendChild(auto);
-    for(qi=0;qi<SONGS.QUALITY_ORDER.length;qi++){
-      (function(q){
-        var qb=deepButton("st-q-btn",q,curQ===q,function(){ setChordQ(q); });
-        qb.setAttribute("data-q",q);
-        qgrid.appendChild(qb);
-      })(SONGS.QUALITY_ORDER[qi]);
-    }
-    sh.appendChild(qgrid);
-    return;
-  }
-  if(T.sheet==="key"){
-    var kh=sheetHead(tr("studio.key.title"));
-    kh.className+=" st-sheet-head";
-    /* twelve keys, four to a row; the scale below is the grid's own (12.14) */
-    var kg=el("div","st-key-grid"), k;
-    for(k=0;k<SONGS.NAMES.length;k++){
-      (function(n){
-        var b=el("button","st-key-btn"+(T.song&&n===T.song.key?" on":""),SONGS.NAMES[n]);
-        b.type="button";
-        b.setAttribute("data-key",String(n));
-        b.setAttribute("aria-pressed",T.song&&n===T.song.key?"true":"false");
-        b.onclick=function(){ setKey(n); };
-        kg.appendChild(b);
-      })(k);
-    }
-    sh.appendChild(kg);
-    var sg=el("div","st-scale-grid"), scales=Object.keys(SONGS.SCALES), s;
-    for(k=0;k<scales.length;k++){
-      (function(name){
-        s=el("button","st-scale-btn"+(T.song&&name===T.song.scale?" on":""),tr("studio.scale."+name));
-        s.type="button";
-        s.setAttribute("data-scale",name);
-        s.setAttribute("aria-pressed",T.song&&name===T.song.scale?"true":"false");
-        s.onclick=function(){ setScale(name); };
-        sg.appendChild(s);
-      })(scales[k]);
-    }
-    sh.appendChild(sg);
-    return;
-  }
-  if(T.sheet==="sound"){
-    var shd=sheetHead(tr("studio.sound.title"));
-    shd.className+=" st-sheet-head";
-    sh.appendChild(el("p","st-sheet-label",tr("studio.tape.label")));
-    var levels=el("div","st-tape-levels");
-    levels.id="studio-tape-levels";
-    for(k=0;k<=SONGS.TAPE_MAX;k++){
-      (function(n){
-        var b=el("button","st-tape-btn"+(T.song&&n===T.song.tape?" on":""),String(n));
-        b.type="button";
-        b.setAttribute("data-level",String(n));
-        b.setAttribute("aria-pressed",T.song&&n===T.song.tape?"true":"false");
-        b.onclick=function(){ setTape(n); };
-        levels.appendChild(b);
-      })(k);
-    }
-    sh.appendChild(levels);
-    var srow=el("div","st-swing-row");
-    srow.appendChild(el("span","st-swing-name",tr("studio.swing")));
-    var slow=el("button","st-mix-btn st-swing-minus","−"); slow.type="button";
-    slow.setAttribute("aria-label",tr("studio.swing.slower"));
-    var val=el("span","st-swing-val",Math.round(T.song.swing*100)+"%");
-    val.id="studio-swing-val";
-    var fast=el("button","st-mix-btn st-swing-plus","+"); fast.type="button";
-    fast.setAttribute("aria-label",tr("studio.swing.faster"));
-    bindRepeatAction(slow,function(){ setSwing(T.song.swing-0.01); });
-    bindRepeatAction(fast,function(){ setSwing(T.song.swing+0.01); });
-    srow.appendChild(slow); srow.appendChild(val); srow.appendChild(fast);
-    sh.appendChild(srow);
-    renderSoundValues();
-    return;
-  }
-  /* copyask: the target already has notes, so the overwrite needs an answer (A / 确认, B / 取消) */
-  var ask2=el("div","st-copy-ask");
-  ask2.appendChild(el("p","",tr("studio.pat.over",{p:patLabel(T.copyTo)})));
-  var row2=el("div","row");
-  var yes2=el("button","btn","");
-  yes2.type="button";
-  yes2.textContent=tr("studio.confirm");
-  yes2.onclick=function(){ copyTo(T.copyTo); };
-  var no2=el("button","btn ghost","");
-  no2.type="button";
-  no2.textContent=tr("common.cancel");
-  no2.onclick=function(){ openSheet("copy"); };
-  row2.appendChild(yes2); row2.appendChild(no2);
-  ask2.appendChild(row2);
-  sh.appendChild(ask2);
+  if(!SHEETS[T.sheet]){ T.sheet=""; sh.hidden=true; return; }
+  SHEETS[T.sheet]();
+  /* a tap inside a long page must not throw it back to the top */
+  was=sh.querySelector(".mn-page");
+  if(was && top) was.scrollTop=top;
 }
-/* copies all four tracks and switches the edit view to the target; while a pattern plays this queues the switch */
+/* copies the pattern, or one track of it, and switches the edit view to the target; while a pattern plays this queues the
+   switch. What was there comes back with undo, so a full target is not a question (12.27). */
 function copyTo(target){
+  var what=T.copyWhat;
   if(!T.loaded || !T.song || target<0 || target>=SONGS.PATTERNS_MAX || target===T.pat) return;
-  T.song=SONGS.copyPattern(T.song,T.pat,target);
-  T.sheet="";
+  T.song=what ? SONGS.copyTrack(T.song,T.pat,target,what) : SONGS.copyPattern(T.song,T.pat,target);
+  T.sheet=""; T.copyWhat="";
   touch();                 /* the target may be a pattern this song did not have yet */
   setPat(target);
   toast(tr("studio.pat.copied",{p:patLabel(target)}));
 }
-/* a new or demo tape: same path as a tab tap, drums screen, pattern A, keeps the beat if one is playing (12.9).
+/* the tape cleared: same path as a tab tap, drums screen, pattern A, keeps the beat if one is playing (12.9).
    It is the same tape cleared, not a new one (12.15.1): it stays in its folder and keeps its versions, and what it held
    is saved first as one more version, like a restore (#445). */
 function swapTape(song){
@@ -3455,19 +3461,14 @@ function swapTape(song){
   maybeTour();
 }
 function newTape(){
+  var was=snapSong(), name=T.song && T.song.name, song;
   if(!T.loaded) return;
-  swapTape(SONGS.newSong(Date.now()));
-}
-function demoTape(){
-  if(!T.loaded) return;
-  swapTape(SONGS.demoSong(Date.now()));
-}
-function popTape(){
-  var song;
-  if(!T.loaded) return;
-  song=SONGS.popSong(Date.now());
-  song.name=tr("studio.pop.name");
+  song=SONGS.newSong(Date.now());
+  if(name) song.name=name;
   swapTape(song);
+  /* like every other thing on 编辑, one 撤销 takes it back; the version saved above outlives a reload */
+  if(was){ T.history=[was]; renderUndo(); }
+  toast(tr("studio.menu.cleared"));
 }
 /* ---------- WAV export (12.14) ----------
    One full pass of the chain, rendered offline through the same synth and tape chain as the live player, then written
@@ -3478,10 +3479,10 @@ function exportName(ext){
   return "tape4-"+d.getFullYear()+LP.pad2(d.getMonth()+1)+LP.pad2(d.getDate())+"-"+LP.pad2(d.getHours())+LP.pad2(d.getMinutes())+"."+ext;
 }
 function wavName(){ return exportName("wav"); }
-function renderWav(){
+function renderWav(from){
   var OC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
-  if(!OC || !WAV || !TAPE || !SYNTH || !T.song) return Promise.reject(new Error("unavailable"));
-  var song=JSON.parse(JSON.stringify(T.song)), chain=song.song||[0];
+  if(!OC || !WAV || !TAPE || !SYNTH || !from) return Promise.reject(new Error("unavailable"));
+  var song=JSON.parse(JSON.stringify(from)), chain=song.song||[0];
   var ticks=SONGS.chainTicks(song,chain);
   if(!(ticks>0)) return Promise.reject(new Error("empty"));
   var bpm=song.bpm, lead=0.05, tail=2.5, seconds=lead+SONGS.ticksToSec(ticks,bpm)+tail;
@@ -3507,8 +3508,8 @@ function renderWav(){
     return new Blob([WAV.encode(buffer.getChannelData(0),22050)],{type:"audio/wav"});
   });
 }
-function exportWav(){
-  if(T.exporting || !T.loaded || !T.song) return;
+function exportWav(song){
+  if(T.exporting || !T.loaded || !song) return;
   if(!(window.OfflineAudioContext||window.webkitOfflineAudioContext) || !WAV || !TAPE || !LP.S.downloads){
     toast(tr("studio.export.fail"));
     return;
@@ -3527,7 +3528,7 @@ function exportWav(){
   T.wavJob=job;
   awake();
   tick();
-  renderWav().then(function(blob){
+  renderWav(song).then(function(blob){
     if(T.wavJob!==job) return;
     clearInterval(job.timer);
     return LP.S.downloads.save({filename:wavName(),data:blob}).then(function(res){
@@ -3555,11 +3556,11 @@ function closeForExport(){
   T.sheet="";
   if(T.built) renderSheet();
 }
-function exportJson(){
-  if(T.exporting || !T.loaded || !T.song) return;
+function exportJson(song){
+  if(T.exporting || !T.loaded || !song) return;
   if(!LP.S.downloads){ toast(tr("studio.export.json.fail")); return; }
   var text;
-  try{ text=JSON.stringify(T.song,null,1); }
+  try{ text=JSON.stringify(song,null,1); }
   catch(e){ toast(tr("studio.export.json.fail")); return; }
   closeForExport();
   T.exporting=true;
@@ -3570,11 +3571,11 @@ function exportJson(){
     if(!(e && e.code==="declined")) toast(LP.saveErr ? LP.saveErr(e) : tr("studio.export.json.fail"));
   });
 }
-function exportMidi(){
-  if(T.exporting || !T.loaded || !T.song) return;
+function exportMidi(song){
+  if(T.exporting || !T.loaded || !song) return;
   if(!MIDI || !LP.S.downloads){ toast(tr("studio.export.midi.fail")); return; }
   var bytes;
-  try{ bytes=MIDI.write(T.song); }
+  try{ bytes=MIDI.write(song); }
   catch(e){ toast(tr("studio.export.midi.fail")); return; }
   closeForExport();
   T.exporting=true;
@@ -3681,6 +3682,15 @@ function importJson(file){
     toast(tr("common.readfail",{msg:String((e&&e.message)||e).slice(0,120)}));
   });
 }
+/* one picker for both kinds of file: a zip says so in its first two bytes, everything else is read as one tape */
+function importFile(file){
+  if(!file || !T.loaded || !T.metaOk) return;
+  if(!file.slice || !file.arrayBuffer){ toast(tr("studio.workspace.bad")); return; }
+  file.slice(0,2).arrayBuffer().then(function(b){
+    var u=new Uint8Array(b);
+    if(u[0]===0x50 && u[1]===0x4b) readWorkspace(file); else importJson(file);
+  },function(e){ toast(tr("common.readfail",{msg:String((e&&e.message)||e).slice(0,120)})); });
+}
 function readWorkspace(file){
   if(!ZIP || !file) return;
   if(!file.arrayBuffer){ toast(tr("studio.workspace.bad")); return; }
@@ -3729,8 +3739,10 @@ function readWorkspace(file){
     }).then(function(){
       if(!plan.items.length) throw new Error("empty");
       if(!plan.current || !plan.items.some(function(x){ return x.id===plan.current; })) plan.current=plan.items[0].id;
+      if(!T.projects && !T.projectsLoading) loadProjects();
+      plan.name=file.name||"";
       T.importData=plan;
-      openSheet("importask");
+      if(T.sheet==="import") renderSheet(); else if(visible()) openSheet("import");
     },function(){
       T.importData=null;
       toast(tr("studio.workspace.bad"));
@@ -3739,10 +3751,73 @@ function readWorkspace(file){
     toast(tr("common.readfail",{msg:String((e&&e.message)||e).slice(0,120)}));
   });
 }
+function planFolders(plan){
+  var out=[], add=function(f){ if(typeof f==="string" && f && !reservedFolder(f) && out.indexOf(f)<0) out.push(f); };
+  ((plan.meta && plan.meta.folders)||[]).forEach(add);
+  plan.items.forEach(function(x){ add(folderOf(x.song)); });
+  return out;
+}
+/* The usual way in (12.27): the zip's tapes join the shelf under new ids with their versions, the open tape stays open and
+   nothing here changes. If a write fails, what this import had written is taken out again. */
+function mergeWorkspace(){
+  var plan=T.importData, r=refs(), ids={}, done=[], jobs;
+  if(!plan || !r || !T.metaOk || T.exporting) return;
+  T.importData=null;
+  T.exporting=true;
+  plan.items.forEach(function(x){ ids[x.id]=LP.uid(); });
+  jobs=plan.items.map(function(x){ var d=r.items.doc(ids[x.id]); done.push(d); return d.set(x.song); });
+  plan.versions.forEach(function(v){
+    var d;
+    if(!ids[v.id] || !v.versions.length) return;
+    d=r.versions.doc(ids[v.id]); done.push(d);
+    jobs.push(d.set({v:1,versions:v.versions}));
+  });
+  Promise.all(jobs).then(function(){
+    T.exporting=false;
+    T.meta.folders=T.meta.folders||[];
+    planFolders(plan).forEach(function(f){ if(T.meta.folders.indexOf(f)<0) T.meta.folders.push(f); });
+    saveMeta();
+    T.projectFolder=folderOf(plan.items[0].song);
+    openSheet("lib");
+    loadProjects();
+    toast(tr("studio.menu.merged",{n:plan.items.length}));
+  },function(e){
+    T.exporting=false;
+    done.forEach(function(d){ d.delete().then(null,function(){}); });
+    toast(LP.saveFail(e));
+    renderSheet();
+  });
+}
+/* The other way: everything here goes. It is asked twice, and what was here is first put away whole, as the same zip an
+   export makes, where 导入 can open it again; if that cannot be written, nothing is replaced. */
+var KEPT="studio/replaced";
+function replaceWorkspace(){
+  var plan=T.importData, files=window.LopdaPlatform && window.LopdaPlatform.files, n=tapeCount(), kept;
+  if(!plan || !T.metaOk || T.exporting) return;
+  if(!files || !ZIP){ toast(tr("studio.export.fail")); return; }
+  T.exporting=true;
+  flush();
+  workspaceEntries().then(function(entries){
+    kept={at:Date.now(), n:n};
+    return files.put(KEPT,new Blob(ZIP.writeParts(entries),{type:"application/zip"}));
+  }).then(function(){
+    T.exporting=false;
+    T.importData=plan;
+    applyWorkspaceImport(kept);
+  },function(e){ T.exporting=false; toast(LP.saveFail(e)); });
+}
+function openKept(){
+  var files=window.LopdaPlatform && window.LopdaPlatform.files;
+  if(!files) return;
+  files.get(KEPT).then(function(b){
+    if(!b){ toast(tr("studio.workspace.bad")); return; }
+    readWorkspace(b);
+  },function(e){ toast(tr("common.readfail",{msg:String((e&&e.message)||e).slice(0,120)})); });
+}
 /* Replace, not merge (12.15.3): every tape and version here is deleted, then the zip's are written. What was here is
    read first and kept in memory; if any delete or write fails, the zip's documents are taken out again and the old ones
    written back, like a restore in Settings, so a failed import never leaves half of each (#447). */
-function applyWorkspaceImport(){
+function applyWorkspaceImport(kept){
   var plan=T.importData, r=refs(), i, jobs=[], old={items:[],versions:[]};
   if(!plan || !r || !T.metaOk) return;
   if(T.playing) stopPlay();
@@ -3797,9 +3872,10 @@ function applyWorkspaceImport(){
   }).then(function(){
     T.meta={toured:plan.meta.toured||{},hushTip:!!plan.meta.hushTip,guideTip:!!plan.meta.guideTip,deep:plan.meta.deep===true,
       folders:Array.isArray(plan.meta.folders)?plan.meta.folders.filter(function(x){return typeof x==="string";}):[],current:plan.current};
+    if(kept) T.meta.replaced=kept;
     saveMeta();
     T.loaded=false; T.loading=null; T.song=null; T.id=""; T.metaOk=false; T.versions=[]; T.versionsOk=false;
-    T.history=[]; T.redo=[]; T.snap=null;
+    T.history=[]; T.redo=[]; T.snap=null; T.projects=null;
     return loadStore();
   }).then(function(){
     T.exporting=false;
@@ -3871,31 +3947,48 @@ function queuePat(i){
   T.boundaryGlobal=b;
   renderNav();
 }
-function cellTap(step){
-  if(T.screen==="bass"||T.screen==="melody"){ noteTap(T.screen,step); return; }
+function cellTap(i){
+  if(T.screen==="bass"||T.screen==="melody"){ noteTap(T.screen,i); return; }
   if(T.screen!=="drums") return;
-  if(!T.loaded || !T.song) return;
-  T.focus=step;
-  T.song=SONGS.toggle(T.song,T.pat,"drums",T.drum,step);
+  var cell=gridCells()[i];
+  if(!T.loaded || !T.song || !cell) return;
+  T.focus=i;
+  T.song=SONGS.toggleAt(T.song,T.pat,"drums",T.drum,cell.t);
   touch();
   renderTabs(); renderGrid(); renderNav();
   auditionDrum();
   tourEvent("toggle");
 }
-function noteTap(track,step){
+/* 12.26: the key beside a row cuts that beat of this lane in 4, 3 or 6, and round again. Going round always starts from
+   the notes the key found, so a beat that comes back to 4 is exactly the beat that was there. */
+function cutBeat(beat){
   if(!T.loaded || !T.song) return;
-  var tick=step*SONGS.STEP, note=SONGS.noteAt(T.song,T.pat,track,tick), deg, rest;
-  T.focus=step;
+  var lane=gridLane(), now=SONGS.beatNotes(T.song,T.pat,lane,beat), was=SONGS.divOf(T.song,T.pat,lane,beat), c=T.cut;
+  if(!c || c.pat!==T.pat || c.lane!==lane || c.beat!==beat || c.out!==JSON.stringify(now)) c={pat:T.pat, lane:lane, beat:beat, from:now};
+  T.song=SONGS.setDiv(T.song,T.pat,lane,beat,SONGS.DIVS[(SONGS.DIVS.indexOf(was)+1)%SONGS.DIVS.length],c.from);
+  c.out=JSON.stringify(SONGS.beatNotes(T.song,T.pat,lane,beat));
+  T.cut=c;
+  if(T.meta && !T.meta.cut && T.metaOk){ T.meta.cut=true; saveMeta(); }
+  clampNoteSel();
+  T.painted=null;
+  touch();
+  renderTabs(); renderGrid(); renderKeys(); renderNav();
+}
+function noteTap(track,i){
+  var cell=gridCells()[i];
+  if(!T.loaded || !T.song || !cell) return;
+  var tick=cell.t, note=SONGS.noteAt(T.song,T.pat,track,tick), deg, rest;
+  T.focus=i;
   if(note){
     rest=SONGS.isRest(note);
-    if(T.noteSel[track]===step){
+    if(T.noteSel[track]===tick){
       T.song=SONGS.removeNote(T.song,T.pat,track,tick);
       T.noteSel[track]=-1;
       touch();
       renderGrid(); renderKeys(); renderNav();
       return;
     }
-    T.noteSel[track]=step;
+    T.noteSel[track]=tick;
     octFollow(track,note);
     renderGrid(); renderKeys();
     if(!rest) auditionNote(track,note.deg);
@@ -3903,7 +3996,7 @@ function noteTap(track,step){
   }
   deg=T.noteDeg[track]||0;
   T.song=SONGS.setNote(T.song,T.pat,track,tick,deg,SONGS.NOTE_VEL);
-  T.noteSel[track]=step;
+  T.noteSel[track]=tick;
   touch();
   renderGrid(); renderKeys(); renderNav();
   auditionNote(track,deg);
@@ -3920,7 +4013,7 @@ function restTap(){
 function restNote(track){
   var sel=T.noteSel[track];
   if(!T.loaded || !T.song || sel<0) return;
-  T.song=SONGS.setRest(T.song,T.pat,track,sel*SONGS.STEP);
+  T.song=SONGS.setRest(T.song,T.pat,track,sel);
   touch();
   renderGrid(); renderKeys(); renderNav();
 }
@@ -3966,24 +4059,24 @@ function recPitch(deg){
   if(!track || !T.song || !ac) return;
   deg+=octShift(track);
   T.noteDeg[track]=deg;
-  at=recAt(ac.currentTime);
+  at=recAt(ac.currentTime,track);
   T.recDown=null;
   if(at>=0){
-    T.song=SONGS.setNote(T.song,T.pat,track,at*SONGS.STEP,deg,SONGS.NOTE_VEL);
+    T.song=SONGS.setNote(T.song,T.pat,track,at,deg,SONGS.NOTE_VEL);
     touch();
     renderGrid(); renderNav();
-    T.recDown={track:track, pat:T.pat, step:at, sec:ac.currentTime};
+    T.recDown={track:track, pat:T.pat, t:at, sec:ac.currentTime};
   }
   auditionNote(track,deg);
 }
 /* 12.24.2: the release ends the note. The hold is measured on the audio clock (both ends carry the same touch lag),
-   rounded to 16ths, at least one; SONGS.releaseRest writes the rest only where no other note already ends it. */
+   rounded to the track's cells, at least one; SONGS.releaseRest writes the rest only where no other note already ends it. */
 function recPitchUp(){
   var d=T.recDown, ac=T.ctx || LP.SND.ctx, held;
   T.recDown=null;
   if(!d || T.rec!=="on" || !T.song || !ac || d.pat!==T.pat) return;
-  held=Math.max(1,Math.round((ac.currentTime-d.sec)/SONGS.ticksToSec(SONGS.STEP,T.song.bpm)));
-  var next=SONGS.releaseRest(T.song,d.pat,d.track,d.step,held);
+  held=Math.max(1,(ac.currentTime-d.sec)/SONGS.ticksToSec(1,T.song.bpm));
+  var next=SONGS.releaseRest(T.song,d.pat,d.track,d.t,held);
   if(next===T.song) return;
   T.song=next;
   touch();
@@ -3997,9 +4090,9 @@ function recRestDown(e){
 function recRest(){
   var track=noteTrack(), ac=T.ctx || LP.SND.ctx, at;
   if(!track || !T.song || !ac) return;
-  at=recAt(ac.currentTime);
+  at=recAt(ac.currentTime,track);
   if(at<0) return;
-  T.song=SONGS.setRest(T.song,T.pat,track,at*SONGS.STEP);
+  T.song=SONGS.setRest(T.song,T.pat,track,at);
   touch();
   renderGrid(); renderNav();
 }
@@ -4014,9 +4107,9 @@ function recDrum(drum){
   T.drum=drum;
   renderTabs(); renderGrid();
   auditionDrum();
-  at=recAt(ac.currentTime);
+  at=recAt(ac.currentTime,drum);
   if(at>=0){
-    T.song=SONGS.setDrum(T.song,T.pat,drum,at,true,1);
+    T.song=SONGS.setDrum(T.song,T.pat,drum,SONGS.tickStep(at),true,1);
     touch();
     renderTabs(); renderGrid(); renderNav();
   }
@@ -4029,9 +4122,9 @@ function keyTap(deg){
   T.noteDeg[track]=deg;
   sel=T.noteSel[track];
   if(sel>=0){
-    note=SONGS.noteAt(T.song,T.pat,track,sel*SONGS.STEP);
+    note=SONGS.noteAt(T.song,T.pat,track,sel);
     if(note){
-      T.song=SONGS.setNote(T.song,T.pat,track,sel*SONGS.STEP,deg,SONGS.NOTE_VEL);
+      T.song=SONGS.setNote(T.song,T.pat,track,sel,deg,SONGS.NOTE_VEL);
       touch();
       renderGrid(); renderNav();
       tourEvent("pitch");          /* only a key that actually changed a selected note moves the tour on */
@@ -4103,7 +4196,7 @@ function playFromSlot(i){
 }
 /* "+" selects the new last slot; the chain is the only scroller, so nudge just its scrollTop */
 function scrollSlotIntoView(){
-  var chain=$("studio-chain"), cell=chain && chain.children[T.slot];
+  var chain=$("studio-chain"), cell=chain && chain.querySelector('.st-chain-cell[data-slot="'+T.slot+'"]');
   if(!chain || !cell) return;
   var cr=chain.getBoundingClientRect(), r=cell.getBoundingClientRect();
   if(r.top<cr.top) chain.scrollTop-=cr.top-r.top;
@@ -4195,8 +4288,13 @@ function bindRepeatAction(btn,act){
   ["pointerup","pointercancel","lostpointercapture"].forEach(function(t){ btn.addEventListener(t,end); });
   T.repeats.push(end);
 }
-function bindRepeat(btn,delta){
-  bindRepeatAction(btn,function(){ if(T.song) setBpm(T.song.bpm+delta); });
+/* the slot above or below, in the same column where that row is long enough: rows start anew at each part */
+function slotAcross(s,i,dir){
+  var rows=SONGS.songRows(T.song,s), lines=[], at=0, k, j;
+  for(k=0;k<rows.length;k++) for(j=0;j<rows[k].n;j+=4) lines.push([rows[k].from+j,Math.min(4,rows[k].n-j)]);
+  while(at<lines.length-1 && lines[at+1][0]<=i) at++;
+  k=lines[at+dir];
+  return k ? k[0]+Math.min(i-lines[at][0],k[1]-1) : i;
 }
 function moveFocus(key){
   var i=T.focus, s, tr;
@@ -4221,14 +4319,15 @@ function moveFocus(key){
     s=(T.song&&T.song.song)||[0];
     if(key==="ArrowLeft") i=Math.max(0,i-1);
     else if(key==="ArrowRight") i=Math.min(s.length-1,i+1);
-    else if(key==="ArrowUp") i=Math.max(0,i-4);
-    else i=Math.min(s.length-1,i+4);
+    else i=slotAcross(s,i,key==="ArrowUp" ? -1 : 1);
     if(i>=s.length) i=s.length-1;
   } else {
-    if(key==="ArrowLeft") i=i%4===0 ? i+3 : i-1;
-    else if(key==="ArrowRight") i=i%4===3 ? i-3 : i+1;
-    else if(key==="ArrowUp") i=i<4 ? i+12 : i-4;
-    else i=i>=12 ? i-4 : i+4;
+    /* left and right go round the beat; up and down keep the place in the beat, whatever each beat is cut in */
+    var list=gridCells(), at=list[i]||list[0], beat=at.beat, place=at.i;
+    if(key==="ArrowLeft") place=(place+at.div-1)%at.div;
+    else if(key==="ArrowRight") place=(place+1)%at.div;
+    else beat=(beat+(key==="ArrowUp" ? 3 : 1))%4;
+    for(i=0,s=0;s<list.length;s++) if(list[s].beat===beat && list[s].i/list[s].div<=place/at.div+1e-6) i=s;
   }
   T.focus=i;
   T.kb=true;
@@ -4243,15 +4342,10 @@ function tapFocus(){
   else if(T.screen==="song") selectSlot(T.focus);
   else if(T.screen==="mixer") toggleMute(MIX_TRACKS[Math.max(0,Math.min(MIX_TRACKS.length-1,T.focus))]);
 }
-/* a question sheet (delete, restore, import, use a template...) is an .st-ask with its yes button first in the row:
-   A is that button, as on every other dialog (issue #452) */
-function askOpen(){ var sh=$("studio-sheet"); return !!(T.sheet && sh && sh.querySelector(".st-ask")); }
-function askYes(){
-  var sh=$("studio-sheet"), yes=sh && sh.querySelector(".st-ask .row .btn:not(.ghost)");
-  if(yes && !yes.disabled) yes.click();
-}
-function confirmCopy(){
-  if(T.copyTo>=0 && T.copyTo<SONGS.PATTERNS_MAX) copyTo(T.copyTo);
+/* A over a menu presses the button the keyboard is on, and nothing when it is on none */
+function pressFocused(){
+  var a=document.activeElement, sh=$("studio-sheet");
+  if(a && a.tagName==="BUTTON" && sh && sh.contains(a) && !a.disabled) a.click();
 }
 document.addEventListener("keydown",function(e){
   if(!visible()) return;
@@ -4259,15 +4353,19 @@ document.addEventListener("keydown",function(e){
   if(e.defaultPrevented || (LP.snap && LP.snap.isOpen())) return;
   if(/INPUT|TEXTAREA|SELECT/.test(e.target.nodeName)) return;
   var key=e.key, done=true;
-  if(key==="ArrowUp"||key==="ArrowDown"||key==="ArrowLeft"||key==="ArrowRight"){ if(!T.sheet) moveFocus(key); }
+  if(key==="ArrowUp"||key==="ArrowDown"||key==="ArrowLeft"||key==="ArrowRight"){
+    if(!T.sheet) moveFocus(key);
+    else if(menuTab() && (key==="ArrowLeft"||key==="ArrowRight")){
+      var ti=MENU_TABS.indexOf(T.sheet)+(key==="ArrowRight" ? 1 : MENU_TABS.length-1);
+      T.menuTab=MENU_TABS[ti%MENU_TABS.length];
+      openSheet(T.menuTab);
+    }
+  }
   else if(key==="x"||key==="X"){
     if(e.repeat) return;
-    if(T.sheet==="new") newTape();
-    else if(T.sheet==="demo") demoTape();
-    else if(T.sheet==="copyask") confirmCopy();
-    else if(T.sheet==="slot") insertSlotBefore();   /* A is the sheet's first row, like the other questions' 确认 */
+    if(T.sheet==="slot") insertSlotBefore();        /* A is the sheet's first action */
     else if(T.sheet==="patname"){
-      var pnb=$("studio-sheet").querySelector(".st-sheet-btn");
+      var pnb=$("studio-sheet").querySelector('[data-act="name-ok"]');
       if(pnb) pnb.click();
     }
     else if(T.sheet==="score"){
@@ -4276,11 +4374,15 @@ document.addEventListener("keydown",function(e){
       else if(sr && !sr.disabled) sr.click();
     }
     else if(T.sheet==="noteplay"||T.sheet==="chordtype") sheetConfirm();
-    else if(T.sheet) askYes();
+    else if(T.sheet) pressFocused();
     else tapFocus();
   }
-  /* START plays and stops (design 12.2), but not under a question: the answer comes first (issue #452) */
-  else if(key==="Enter"){ if(e.repeat) return; if(!askOpen()) togglePlay(); }
+  /* START plays and stops (design 12.2); over a menu it is the browser's own Enter on the button with the focus */
+  else if(key==="Enter"){
+    if(e.repeat) return;
+    if(T.sheet && document.activeElement && document.activeElement.tagName==="BUTTON" && $("studio-sheet").contains(document.activeElement)) return;
+    togglePlay();
+  }
   else if(key==="Shift"){ if(e.repeat) return; if(!T.sheet && T.screen==="drums") nextDrum(); }
   else if((e.metaKey||e.ctrlKey) && (key==="z"||key==="Z")){ if(e.repeat) return; if(e.shiftKey) redo(); else undo(); }
   else if((e.metaKey||e.ctrlKey) && (key==="y"||key==="Y")){ if(e.repeat) return; redo(); }
