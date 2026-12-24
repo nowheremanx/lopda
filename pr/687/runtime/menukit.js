@@ -1,32 +1,12 @@
 /*
- * Lo-PDA runtime: the shared parts of a program's menu (docs/decisions.md section 129): a bar of flat tabs on top, one page
- * under it, sub-pages one level deep with a back key, and a few kinds of rows. The tape machine is the first to use it.
- *
- *   LP.menu.bar(tabs, on, pick, close, closeLabel)   tabs [{id, label}]; the chosen one is ink; the cross closes
- *   LP.menu.head(title, right, back, backLabel)      a sub-page's title row
- *   LP.menu.page()                                   the scrolling part under either
- *   LP.menu.cap(text)                                a small caption with a rule
- *   LP.menu.row(children)                            things side by side, equal widths
- *   LP.menu.btn({label, icon, main, fn, act, id, off})
- *   LP.menu.tiles([{icon, label, badge, fn, act, off}])      three to a row
- *   LP.menu.item({icon, title, small, right, on, fn, act})   a full-width row; without `right` it carries an arrow
- *   LP.menu.seg([{label, small, on, fn, act, aria, off}])    one choice out of a few
- *   LP.menu.field(label, control)                    a setting: its name at the left, its control at the right
- *   LP.menu.step({value, id, minus, plus, minusLabel, plusLabel, bind})
- *   LP.menu.twice(button, label, fn)                 what cannot be undone: the first press only asks again, on the button
- *   LP.menu.hint(text)
- *   LP.menu.icon(name)                               a 16 x 16 pixel drawing in the text's colour
- *
- * The rules that go with it: a thing that can be undone is done at once and says how to undo it; a thing that cannot be
- * is pressed twice; a page is never more than one level below its tab; the bar and the tape stay where they are.
- * `act` becomes data-act, the name tests and other code find a control by, whatever it says in either language.
- *
+ * Lo-PDA runtime: the pieces of a program's menu, shared by the built-ins (Scripts first, then Tape4), so every menu walks and
+ * looks the same (decisions.md section 130): a bar of tabs that stays, with an X at its end; pages one level deep; tiles for the
+ * places to go, two-line rows for what goes in and out, a key that wants a second press for what cannot be taken back.
+ * Look: the .mk- block of lopda.css. No state of its own and no strings: the program brings its words.
  * Copyright (c) 2026 Haowei Wu. MIT License, see LICENSE.
  */
 (function(){
 "use strict";
-var LP=window.LP;
-
 /* one bit a dot, 16 x 16 for the pictures and smaller for the signs; they take the colour of the words beside them */
 var ICONS={
   lib:["................",".##############.",".#............#.",".#.##########.#.",".#.#........#.#.",".#.##########.#.",".#............#.",".#..##....##..#.",".#.#..#..#..#.#.",".#.#..#..#..#.#.",".#..##....##..#.",".#............#.",".#...######...#.",".##############.","................","................"],
@@ -56,125 +36,68 @@ function svg(name){
     from=x; while(rows[y].charAt(x+1)==="#") x++;
     d+="M"+from+" "+y+"h"+(x-from+1)+"v1h-"+(x-from+1)+"z";
   }
-  return '<svg class="mn-i mn-i-'+name+'" viewBox="0 0 '+rows[0].length+' '+rows.length+'" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="'+d+'"/></svg>';
+  return '<svg viewBox="0 0 '+rows[0].length+' '+rows.length+'" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="'+d+'"/></svg>';
 }
-function el(tag,cls,text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
-function icon(name){
-  var box=el("span");
-  box.innerHTML=svg(name);
-  return box.firstChild || box;
+function make(tag, cls, text){
+  var el=document.createElement(tag);
+  if(cls) el.className=cls;
+  if(tag==="button") el.type="button";
+  if(text!=null) el.textContent=text;
+  return el;
 }
-function button(cls,o){
-  var b=el("button",cls);
-  b.type="button";
-  if(o.act) b.setAttribute("data-act",o.act);
-  if(o.id) b.id=o.id;
-  if(o.aria) b.setAttribute("aria-label",o.aria);
-  if(o.off) b.disabled=true;
-  if(o.fn) b.onclick=o.fn;
+function icon(name){ var el=make("span","mk-icon mk-i-"+name); el.innerHTML=svg(name); return el; }
+/* the bar: o = {tabs:[[key, label, name?]], on, pick(key), close(), closeLabel}. name: said aloud where the label is only a sign */
+function bar(el, o){
+  el.textContent=""; el.className="mk-bar";
+  o.tabs.forEach(function(t){
+    var b=make("button","mk-tab"+(t[0]===o.on ? " on" : ""),t[1]);
+    b.setAttribute("data-tab",t[0]); b.setAttribute("aria-pressed",t[0]===o.on ? "true" : "false");
+    if(t[2]) b.setAttribute("aria-label",t[2]);
+    b.onclick=function(){ o.pick(t[0]); };
+    el.appendChild(b);
+  });
+  var x=make("button","mk-x"); x.setAttribute("aria-label",o.closeLabel||""); x.appendChild(icon("x")); x.onclick=function(){ o.close(); };
+  el.appendChild(x);
+}
+/* a small line over a group, with a rule behind it */
+function cap(text){ return make("div","mk-cap",text); }
+/* a place to go: picture, word, and how many are there. o = {icon, label, n?, off?, act} */
+function tile(o){
+  var b=make("button","mk-tile"); b.appendChild(icon(o.icon)); b.appendChild(make("span","mk-l",o.label));
+  if(o.n) b.appendChild(make("i","mk-n",String(o.n)));
+  b.disabled=!!o.off; if(o.act) b.onclick=function(){ o.act(b); };
   return b;
 }
-function bar(tabs,on,pick,close,closeLabel){
-  var box=el("div","mn-bar"), i;
-  function tab(t){
-    var b=button("mn-tab"+(t.id===on?" on":""),{act:"tab-"+t.id, aria:t.aria, fn:function(){ pick(t.id); }});
-    b.textContent=t.label;
-    b.setAttribute("aria-pressed",t.id===on?"true":"false");
-    box.appendChild(b);
-  }
-  for(i=0;i<tabs.length;i++) tab(tabs[i]);
-  var x=button("mn-x",{act:"close", aria:closeLabel, fn:close});
-  x.appendChild(icon("x"));
-  box.appendChild(x);
-  return box;
-}
-function head(title,right,back,backLabel){
-  var box=el("div","mn-head"), b=button("mn-back",{act:"back", aria:backLabel, fn:back});
-  b.textContent="\u25c0";
-  box.appendChild(b);
-  box.appendChild(el("h2","mn-title",title));
-  if(right) box.appendChild(el("span","mn-right",right));
-  return box;
-}
-function page(){ return el("div","mn-page"); }
-function cap(text){ return el("p","mn-cap",text); }
-function hint(text){ return el("p","mn-hint",text); }
-function row(children){
-  var box=el("div","mn-row"), i;
-  for(i=0;i<children.length;i++) if(children[i]) box.appendChild(children[i]);
-  return box;
-}
-function btn(o){
-  var b=button("mn-btn"+(o.main?" main":""),o);
+function tiles(list){ var el=make("div","mk-tiles"); list.forEach(function(o){ el.appendChild(o.nodeType ? o : tile(o)); }); return el; }
+/* a row of two lines, a picture before them, an arrow when it leads to a page. o = {icon, t, s, page?, off?, act} */
+function row(o){
+  var b=make("button","mk-row"), w=make("span","mk-two");
   if(o.icon) b.appendChild(icon(o.icon));
-  b.appendChild(el("span","mn-label",o.label));
+  w.appendChild(make("b","",o.t)); if(o.s) w.appendChild(make("small","",o.s));
+  b.appendChild(w); if(o.page) b.appendChild(make("i","mk-go"));
+  b.disabled=!!o.off; if(o.act) b.onclick=function(){ o.act(b); };
   return b;
 }
-function tiles(list){
-  var box=el("div","mn-tiles"), i, b, t;
-  for(i=0;i<list.length;i++){
-    t=list[i];
-    b=button("mn-tile",t);
-    b.appendChild(icon(t.icon));
-    b.appendChild(el("span","mn-label",t.label));
-    if(t.badge) b.appendChild(el("i","mn-badge",t.badge));
-    box.appendChild(b);
-  }
-  return box;
-}
-function item(o){
-  var b=button("mn-item"+(o.on?" on":""),o), t=el("span","mn-two");
+/* a plain key, picture first. o = {icon?, label, dark?, off?, act} */
+function key(o){
+  var b=make("button","btn mk-key"+(o.dark ? "" : " ghost"));
   if(o.icon) b.appendChild(icon(o.icon));
-  t.appendChild(el("b","",o.title));
-  if(o.small) t.appendChild(el("small","",o.small));
-  b.appendChild(t);
-  b.appendChild(el("span","mn-end",o.right!=null ? o.right : "\u25b6"));
-  if(o.on!=null) b.setAttribute("aria-pressed",o.on?"true":"false");
+  b.appendChild(make("span","mk-l",o.label));
+  b.disabled=!!o.off; if(o.act) b.onclick=function(){ o.act(b); };
   return b;
 }
-function seg(list){
-  var box=el("div","mn-seg"), i, b, s;
-  for(i=0;i<list.length;i++){
-    s=list[i];
-    b=button("mn-opt"+(s.on?" on":""),s);
-    b.appendChild(el("span","mn-label",s.label));
-    if(s.small) b.appendChild(el("small","",s.small));
-    b.setAttribute("aria-pressed",s.on?"true":"false");
-    box.appendChild(b);
-  }
-  return box;
-}
-function field(label,control){
-  var box=el("div","mn-field");
-  box.appendChild(el("span","mn-name",label));
-  box.appendChild(control);
-  return box;
-}
-function step(o){
-  var box=el("div","mn-step"), a=button("mn-pm",{act:o.act && o.act+"-minus", aria:o.minusLabel}),
-    b=button("mn-pm",{act:o.act && o.act+"-plus", aria:o.plusLabel}), v=el("span","mn-val",o.value);
-  a.textContent="\u2212"; b.textContent="+";
-  if(o.id) v.id=o.id;
-  /* bind(button, fn): the program's own press-and-hold repeat */
-  if(o.bind){ o.bind(a,o.minus); o.bind(b,o.plus); }
-  else { a.onclick=o.minus; b.onclick=o.plus; }
-  box.appendChild(a); box.appendChild(v); box.appendChild(b);
-  return box;
-}
-/* What cannot be taken back wants the same key twice: the first press turns it dark with the words of what is about to go,
-   and three seconds without a second one turn it back. */
-function twice(b,label,fn){
-  var t=b.querySelector(".mn-label")||b, was="", timer=0;
-  function calm(){ clearTimeout(timer); timer=0; t.textContent=was; b.classList.remove("armed"); }
-  b.onclick=function(e){
-    if(e && e.stopPropagation) e.stopPropagation();
-    if(timer){ calm(); fn(); return; }
-    was=t.textContent; t.textContent=label; b.classList.add("armed");
+function pair(list){ var el=make("div","mk-pair"); list.forEach(function(b){ el.appendChild(b); }); return el; }
+/* What cannot be taken back wants the same key twice: the first press turns it dark with the words of what is about to go, and
+   three seconds without a second one turn it back. No question over the page, nothing else to find. */
+function twice(b, sure, act){
+  var l=b.querySelector(".mk-l")||b, was=l.textContent, timer=0;
+  function calm(){ clearTimeout(timer); timer=0; l.textContent=was; b.classList.remove("sure"); }
+  b.onclick=function(){
+    if(timer){ calm(); act(b); return; }
+    was=l.textContent; l.textContent=typeof sure==="function" ? sure() : sure; b.classList.add("sure");
     timer=setTimeout(calm,3000);
   };
   return b;
 }
-
-LP.menu={icon:icon, svg:svg, bar:bar, head:head, page:page, cap:cap, hint:hint, row:row, btn:btn, tiles:tiles, item:item, seg:seg,
-  field:field, step:step, twice:twice, ICONS:ICONS};
+window.LopdaMenu={ICONS:ICONS, svg:svg, icon:icon, bar:bar, cap:cap, tile:tile, tiles:tiles, row:row, key:key, pair:pair, twice:twice};
 })();

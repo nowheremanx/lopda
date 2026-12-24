@@ -2907,7 +2907,7 @@ function askScore(text,note){
 }
 /* ---------- the menu (12.27) ----------
    ≡ opens a bar of five tabs over the tape; every other page is one level under a tab and goes back to it. The parts are
-   menukit.js's (LP.menu); this file says what is on each page. */
+   menuparts.js's (LP.menu); this file says what is on each page. */
 var MENU_TABS=["m.file","m.edit","m.song","ai","m.help"];
 function menuTab(){ return MENU_TABS.indexOf(T.sheet)>=0; }
 /* the page a sheet hands its rows to: a tab's page has the bar and the tape on it, any other a title and a back key */

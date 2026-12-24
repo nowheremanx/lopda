@@ -154,7 +154,8 @@ async function record() {
     await p.waitForLoadState("networkidle"); await p.waitForTimeout(600);
   };
   const tile = (p, label) => p.locator("#home .app", { has: p.locator(".label", { hasText: new RegExp("^" + label + "$") }) }).click();
-  const home = async (p) => { await p.click("#home-key"); await p.waitForTimeout(400); };
+  const home = async (p) => { const b = await p.locator("#home-key").boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);   /* held: some programs want it */
+    await p.mouse.down(); await p.waitForTimeout(750); await p.mouse.up(); await p.waitForTimeout(400); };
   const key = async (p, k, n = 1, gap = 160) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await p.waitForTimeout(gap); } };
 
   /* a clip: the screencast's frames with their timestamps, then one mp4 at 30 fps that keeps the timing */
@@ -397,7 +398,7 @@ async function record() {
     await q.reload({ waitUntil: "load" }); await ready(q);
     const openTimer = async () => {
       await tile(q, LANG === "zh" ? "脚本" : "Scripts"); await q.waitForSelector("#v-scripts:not([hidden])"); await q.waitForTimeout(500);
-      await q.locator("#scripts-list li", { hasText: NAME }).first().click(); await q.waitForSelector("#v-script-edit:not([hidden])"); await q.waitForTimeout(500);
+      await q.locator("#scripts-list .lib-open", { hasText: NAME }).first().click(); await q.waitForSelector("#v-script-edit:not([hidden])"); await q.waitForTimeout(500);
     };
     const play = async () => {
       const box = await q.locator("#run-frame").boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height * 0.45, r = box.width * 0.25;
@@ -426,7 +427,7 @@ async function record() {
     await film(q, "scripts-revise", async () => {
       await q.waitForTimeout(600);
       await q.click("#script-paste");                               /* 改一改 */
-      await q.waitForSelector("#v-script-revise:not([hidden])"); await q.waitForTimeout(500);
+      await q.waitForSelector("#v-script-menu:not([hidden])"); await q.waitForTimeout(500);
       await q.click("#revise-ask");
       for (const ch of ASK) { await q.keyboard.type(ch); await q.waitForTimeout(220); }
       await q.waitForTimeout(600);

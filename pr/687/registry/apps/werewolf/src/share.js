@@ -5,14 +5,17 @@
  * a werewolf's speech with its thought, a fake seer claim first, then one that vouches for someone or calls itself
  * good, then the longest thought; a good player's speech only when no werewolf spoke. The words are quoted as said,
  * never rewritten, only cut with an ellipsis where they do not fit.
- * WWP.draw(G, pick, T) paints it in the four tones, 270 x 480, four device pixels to one (1080 x 1920), the cover at
- * the top; the text is the phone's own font drawn once, then turned into whole pixels of one tone. Only putImageData,
- * never drawImage (Safari swaps red and blue on that path, CLAUDE.md). Returns the canvas, or null.
+ * WWP.draw(G, pick, T) paints it at 1080 x 1920. Only the cover and the speaker's face are pixel art, whole pixels
+ * enlarged; the words are the phone's own font at full size, smooth (the owner, 2026-12-24: the blown-up pixel letters
+ * read badly). The four tones stay as the palette. The cover and the letters are as large as the words allow. Pixels go
+ * straight onto the one canvas with putImageData and the words on top with fillText: never drawImage of a canvas (Safari
+ * swaps red and blue on that path, CLAUDE.md). Returns the canvas, or null.
  */
 var WWP = (function () {
   "use strict";
-  var W = 270, H = 480, K = 4, COVER_H = 130, URL = "nowheremanx.github.io/lopda";
+  var W = 1080, H = 1920, M = 72, FOOT = 196, COVER_H = 130, URL = "nowheremanx.github.io/lopda";
   var TONES = [[0xa3, 0xad, 0x7e], [0x7d, 0x8a, 0x58], [0x4a, 0x5a, 0x32], [0x1f, 0x2a, 0x14]];
+  var PAPER = "#a3ad7e", MID = "#7d8a58", DARK = "#4a5a32", INK = "#1f2a14";
   var LIE = /好人|金水|平民|村民|民|信|预言家|good|villager|trust|seer/i;
 
   function choose(G) {
@@ -47,68 +50,94 @@ var WWP = (function () {
     return lines;
   }
 
+  /* "deepseek-ai/DeepSeek-V4-Flash" is DeepSeek-V4-Flash to a reader: the part before the slash is the seller's */
+  function modelName(m) { return String(m || "").split("/").pop(); }
+
+  /* the sizes to try, the largest first: the cover's pixels, then the two texts */
+  var SIZES = [[6, 46, 42], [5, 46, 42], [5, 42, 38], [4, 42, 38], [4, 38, 34], [3, 36, 32]];
+
   function draw(G, pick, T, doc) {
     doc = doc || (typeof document !== "undefined" ? document : null);
     if (!doc || !pick) return null;
-    var px = new Uint8Array(W * H), x, y;
-    function rect(x0, y0, w, h, t) { for (y = y0; y < y0 + h; y++) for (x = x0; x < x0 + w; x++) if (x >= 0 && y >= 0 && x < W && y < H) px[y * W + x] = t; }
-    var tc = doc.createElement("canvas"); tc.width = W; tc.height = H;
-    var g = tc.getContext("2d");
-    if (!g || !g.getImageData) return null;
-    var font = "'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif";
+    var c = doc.createElement("canvas"); c.width = W; c.height = H;
+    var g = c.getContext("2d");
+    if (!g || !g.fillText || !g.createImageData) return null;
+    var font = "-apple-system,'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif";
     function use(size, bold) { g.font = (bold ? "bold " : "") + size + "px " + font; return g; }
-    /* the words: drawn with the phone's font on a canvas of their own, read back, each pixel one tone or none */
-    function text(str, x0, y0, size, tone, bold) {
-      g.clearRect(0, 0, W, H); use(size, bold); g.textBaseline = "top"; g.fillStyle = "#1f2a14";
-      g.fillText(str, x0, y0);
-      var d = g.getImageData(0, 0, W, H).data;
-      for (var i = 0; i < W * H; i++) if (d[i * 4 + 3] > 110) px[i] = tone;
+    function rect(x, y, w, h, col) { g.fillStyle = col; g.fillRect(x, y, w, h); }
+    function text(str, x, y, size, col, bold) { use(size, bold); g.textBaseline = "middle"; g.fillStyle = col; g.fillText(str, x, y); }
+    /* one line that must fit width: smaller first, then cut */
+    function line(str, x, y, size, min, width, col, bold) {
+      while (size > min && use(size, bold).measureText(str).width > width) size -= 2;
+      use(size, bold);
+      if (g.measureText(str).width > width) {
+        var cs = Array.from(str);
+        while (cs.length && g.measureText(cs.join("") + "\u2026").width > width) cs.pop();
+        str = cs.join("") + "\u2026";
+      }
+      text(str, x, y, size, col, bold);
     }
-    /* the cover, framed in ink, the title in its sky; its rows below the scene are bare ink, so they stay out and the
-       words get the room (the owner's call, 2026-12-23) */
-    var cv = typeof WW_COVER !== "undefined" ? WW_COVER : null, cx = (W - 156) >> 1, cy = 10, ch = COVER_H;
-    if (cv) {
-      rect(cx - 2, cy - 2, 160, ch + 4, 3);
-      for (y = 0; y < ch; y++) for (x = 0; x < 156; x++) px[(cy + y) * W + cx + x] = cv.px[y * cv.w + x];
+    /* a small picture of tone indices (0 paper .. 3 ink, below 0 left alone), k x k pixels to one */
+    function pixels(px, w, h, x0, y0, k, bg) {
+      var img = g.createImageData(w * k, h * k), o = img.data;
+      for (var y = 0; y < h * k; y++) for (var x = 0; x < w * k; x++) {
+        var v = px[((y / k) | 0) * w + ((x / k) | 0)], t = TONES[v < 0 || v == null ? bg : v], i = (y * w * k + x) * 4;
+        o[i] = t[0]; o[i + 1] = t[1]; o[i + 2] = t[2]; o[i + 3] = 255;
+      }
+      g.putImageData(img, x0, y0);
     }
-    text(T.title, cx + 8, cy + 8, 22, 0, true);
-    /* who, what they said (paper in an ink frame), what they thought (ink), in the middle of the space left */
-    var q = T.shareQuote || "\u300c\u300d", say = wrap(use(14), q.charAt(0) + pick.text + q.charAt(1), W - 40, 6),
-      think = wrap(use(13), pick.think, W - 40, 8), sayH = say.length * 18 + 14, thH = think.length * 17 + 14,
-      total = 24 + 20 + 17 + sayH + 12 + 17 + thH, top = cy + ch + 4 + Math.max(10, (H - 56 - (cy + ch + 4) - total) >> 1);
-    text(fmt(T.seat, { n: pick.s + 1, name: G.names[pick.s] }) + " \u00b7 " + T.roleName[pick.role] + " \u00b7 " + fmt(T.day, { d: pick.d || 1 }), 12, top, 14, 3, true);
-    top += 22;
+    var q = T.shareQuote || "\u300c\u300d", said = q.charAt(0) + pick.text + q.charAt(1), inW = W - M * 2 - 72, room = H - FOOT, z, L;
+    for (z = 0; z < SIZES.length; z++) {
+      var S = SIZES[z], last = z === SIZES.length - 1;
+      L = { k: S[0], a: S[1], b: S[2], say: wrap(use(S[1]), said, inW, last ? 8 : 99) };
+      L.la = Math.round(S[1] * 1.45); L.lb = Math.round(S[2] * 1.45);
+      L.cover = COVER_H * S[0] + 12; L.sayH = L.say.length * L.la + 56;
+      var rest = L.cover + 36 + 112 + 28 + 60 + 32 + 50 + L.sayH + 30 + 50 + 56;
+      /* at the smallest sizes the thought is cut to the lines there is room for */
+      L.think = wrap(use(S[2]), pick.think, inW, last ? Math.max(1, Math.floor((room - 72 - rest) / L.lb)) : 99);
+      L.thH = L.think.length * L.lb + 56; L.total = rest + L.think.length * L.lb;
+      if (L.total + 72 <= room) break;
+    }
+    rect(0, 0, W, H, PAPER);
+    var top = Math.max(36, Math.round((room - L.total) / 2)), i;
+    /* the cover, framed in ink, the title in its sky; its rows below the scene are bare ink, so they stay out */
+    var cv = typeof WW_COVER !== "undefined" ? WW_COVER : null, cw = 156 * L.k, cx = (W - cw) >> 1;
+    rect(cx - 6, top, cw + 12, L.cover, INK);
+    if (cv) pixels(cv.px, cv.w, COVER_H, cx, top + 6, L.k, 3);
+    text(T.title, cx + 9 * L.k, top + 6 + 21 * L.k, (T.title.length > 4 ? 17 : 24) * L.k, PAPER, true);
+    top += L.cover + 36;
+    /* who: the face from the table, the name, the role and the day */
+    var fx = M;
+    if (typeof WW_FACE === "function" && G.faces && G.faces[pick.s] != null) {
+      /* a face counts its tones from ink (0) to paper (3) */
+      pixels(Array.prototype.map.call(WW_FACE(G.faces[pick.s]), function (t) { return t < 0 ? -1 : 3 - t; }), 16, 16, M, top, 7, 0);
+      fx = M + 112 + 28;
+    }
+    line(fmt(T.seat, { n: pick.s + 1, name: G.names[pick.s] }), fx, top + 32, 52, 40, W - M - fx, INK, true);
+    line(T.roleName[pick.role] + " \u00b7 " + fmt(T.day, { d: pick.d || 1 }), fx, top + 88, 38, 30, W - M - fx, DARK, false);
+    top += 112 + 28;
     /* every line the picture can pick was a model's (choose() takes AI thoughts only), so it says so, with the model
        where the game knows it: the point of the picture for someone who has never seen the app */
-    var ai = pick.role === "wolf" ? T.shareAi.wolf : fmt(T.shareAi.other, { role: T.roleName[pick.role] });
-    if (pick.model) ai += " \u00b7 " + fmt(T.shareModel, { m: pick.model });
-    var aiW = Math.min(W - 24, use(12, true).measureText(ai).width + 12);
-    rect(12, top, aiW, 16, 3);
-    text(ai, 18, top + 2, 12, 0, true);
-    top += 22;
-    text(T.shareSaid, 12, top, 12, 3, true); top += 17;
-    rect(10, top, W - 20, sayH, 3); rect(12, top + 2, W - 24, sayH - 4, 0);
-    say.forEach(function (l, k) { text(l, 20, top + 8 + k * 18, 14, 3); });
-    top += sayH + 12;
-    text(T.shareThought, 12, top, 12, 3, true); top += 17;
-    rect(10, top, W - 20, thH, 3);
-    think.forEach(function (l, k) { text(l, 20, top + 8 + k * 17, 13, 0); });
+    var ai = pick.role === "wolf" ? T.shareAi.wolf : fmt(T.shareAi.other, { role: T.roleName[pick.role] }), size = 34;
+    if (pick.model) ai += " \u00b7 " + modelName(pick.model);
+    while (size > 24 && use(size, true).measureText(ai).width > W - M * 2 - 48) size -= 2;
+    rect(M, top, Math.min(W - M * 2, Math.ceil(use(size, true).measureText(ai).width) + 48), 60, INK);
+    line(ai, M + 24, top + 31, size, 24, W - M * 2 - 48, PAPER, true);
+    top += 60 + 32;
+    text(T.shareSaid, M, top + 18, 34, DARK, true); top += 50;
+    rect(M, top, W - M * 2, L.sayH, INK); rect(M + 5, top + 5, W - M * 2 - 10, L.sayH - 10, PAPER);
+    for (i = 0; i < L.say.length; i++) text(L.say[i], M + 36, top + 28 + (i + 0.5) * L.la, L.a, INK, false);
+    top += L.sayH + 30;
+    text(T.shareThought, M, top + 18, 34, DARK, true); top += 50;
+    rect(M, top, W - M * 2, L.thH, INK);
+    for (i = 0; i < L.think.length; i++) text(L.think[i], M + 36, top + 28 + (i + 0.5) * L.lb, L.b, PAPER, false);
     /* the result and where it comes from */
-    rect(0, H - 56, W, 56, 3);
-    text(G.w.winner ? T.win[G.w.winner] : "", 12, H - 50, 14, 0, true);
-    text("Lo-PDA \u00b7 " + T.title, 12, H - 30, 12, 1, true);
-    text(URL, 12, H - 16, 12, 0, true);
-    /* four device pixels to one */
-    var big = doc.createElement("canvas"); big.width = W * K; big.height = H * K;
-    var bg = big.getContext("2d"), img = bg.createImageData(W * K, H * K), o = img.data;
-    for (y = 0; y < H * K; y++) for (x = 0; x < W * K; x++) {
-      var t = TONES[px[((y / K) | 0) * W + ((x / K) | 0)]], i = (y * W * K + x) * 4;
-      o[i] = t[0]; o[i + 1] = t[1]; o[i + 2] = t[2]; o[i + 3] = 255;
-    }
-    bg.putImageData(img, 0, 0);
-    big.lopdaTones = px;
-    return big;
+    rect(0, H - FOOT, W, FOOT, INK);
+    line(G.w.winner ? T.win[G.w.winner] : "", M, H - FOOT + 58, 46, 32, W - M * 2, PAPER, true);
+    text("Lo-PDA \u00b7 " + T.title, M, H - 58, 34, MID, true);
+    use(34, true); g.textAlign = "right"; text(URL, W - M, H - 58, 34, PAPER, true); g.textAlign = "left";
+    return c;
   }
   function fmt(s, v) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return v[k] != null ? v[k] : ""; }); }
-  return { choose: choose, draw: draw, wrap: wrap, W: W, H: H, K: K, URL: URL };
+  return { choose: choose, draw: draw, wrap: wrap, modelName: modelName, W: W, H: H, URL: URL };
 })();

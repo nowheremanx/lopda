@@ -3255,6 +3255,10 @@ function clockHome(){
   homeMaybeRender();
 }
 
+/* a round under way is lost with its joy: HOME wants a hold until it is over (decisions.md section 131) */
+if(LP.addLeaveGuard) LP.addLeaveGuard(function(key){
+  return key==="home" && P.inView && P.game && P.game.started && !P.game.applied ? tr("pet.guard") : null;
+});
 LP.builtin({
   id:"pet", label:"app.pet", icon:icon, view:"pet",
   open:openPet, enter:enter, leave:leave, tag:tag, lang:lang,
