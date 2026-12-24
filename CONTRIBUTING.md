@@ -86,3 +86,6 @@ Chromium). When tests grow past that, split the job; do not let one job grow.
   main requires). When a shard passes 10 minutes, add a shard, or make its slowest tests cheaper (a tool that starts
   a process per app is the usual cause: the checker tests call `tools/check-app.mjs` in their own process through
   `checker()` in tests/helpers.mjs, which took one file from 12 minutes to under one).
+- A test must not depend on how busy the runner is or on luck. A speed limit goes through `fastestMs()` in
+  tests/helpers.mjs, and a shuffled board gets a fixed `Math.random`. A run that passes on a rerun is a bug in the
+  test: fix it, do not only rerun it.
