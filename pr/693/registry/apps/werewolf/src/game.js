@@ -263,7 +263,7 @@
         sent = true;
         clearTimeout(draftTimer);
         inp.readOnly = true; if (inp.blur) inp.blur();
-        setTimeout(function () { if (asking !== a) return; G.draft = null; a.resolve({ text: t, claim: null }); }, 60);
+        setTimeout(function () { if (asking !== a) return; G.draft = null; a.resolve({ text: t, claim: WWRef.heard(G.w, G.me, t, G.names) }); }, 60);
       };
       var send = function () {
         var t = String(inp.value || "").replace(/[\r\n]+/g, " ").trim().slice(0, c.max || L.say);
@@ -409,7 +409,7 @@
     return out.join(" · ");
   }
   function claimText(c) {
-    return T.claimSeer + c.results.map(function (r) { return fmt(r.wolf ? T.claimWolf : T.claimGood, { n: r.s + 1 }); }).join(LANG === "en" ? ", " : "，");
+    return T.claimSeer + (c.results.map(function (r) { return fmt(r.wolf ? T.claimWolf : T.claimGood, { n: r.s + 1 }); }).join(LANG === "en" ? ", " : "，") || T.claimNone);
   }
   function drawLog() {
     var log = $("log"); log.textContent = "";
