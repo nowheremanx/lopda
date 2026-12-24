@@ -15,7 +15,7 @@ const PITCH = "你有没有踩过一脚水然后开一上午会，这双袜子�
 function pad(o = {}) {
   const p = {
     lang: o.lang || "zh", calls: [], ended: [], saved: null, sounds: [], handlers: {}, guards: [],
-    save(v) { p.saved = JSON.parse(JSON.stringify(v)); }, load: () => Promise.resolve(o.saved || null),
+    save(v) { p.saved = JSON.parse(JSON.stringify(v)); }, load: () => Promise.resolve(o.saved || { v: 1, mic: true }),
     sfx(n) { p.sounds.push(n); }, on(e, f) { (p.handlers[e] = p.handlers[e] || new Set()).add(f); }, off(e, f) { p.handlers[e]?.delete(f); },
     guard(t) { p.guards.push(t); }
   };
@@ -203,4 +203,58 @@ test("marking oneself: a long run without commas is cut, and the tip never speak
   const m = (open, value, flaw, reply) => ({ open: { lv: open }, value: { lv: value }, flaw: { lv: flaw }, reply: { lv: reply } });
   assert.equal(PD.tipFor(m(4, 4, 4, 0)), "reply"); assert.equal(PD.canRise(m(4, 4, 4, 0)), false);
   assert.equal(PD.tipFor(m(4, 2, 4, 0)), "value"); assert.equal(PD.tipFor(m(4, 4, 4, 4)), "");
+});
+
+const deep = (el, t) => (el.children || []).reduce((hit, c) => hit || (c.textContent === t ? c : deep(c, t)), null);
+const tap = (app, t) => { const b = deep(app.els.main, t); assert.ok(b, t + " in " + text(app.els.main)); click(b); };
+
+test("the first round starts at the microphone test, which says how much the phone got", async () => {
+  const p = pad({ saved: { v: 1 } }), app = bootDom(FILE, { pad: p }); clearing(app); await wait(app, 100);
+  press(app, "开工"); await wait(app, 100);
+  const box = app.els.main.children.find((c) => (c.listeners.input || []).length);
+  const read = async (s) => { box.value = s; box.listeners.input.forEach((f) => f({})); await wait(app, 1500); return text(app.els.main); };
+  assert.match(await read("我们公司的东西件件都值这个价"), /听对了/);
+  assert.match(await read("我们公司东西见见都是这个家"), /听歪了/);
+  assert.match(await read("今天天气不错"), /基本没听对/);
+  tap(app, "开工"); await wait(app, 100);
+  assert.match(text(app.els.main), /今天卖这个/); assert.equal(p.saved.mic, true);
+  /* and never again by itself */
+  const q = pad({ saved: p.saved }), b = bootDom(FILE, { pad: q }); clearing(b); await wait(b, 100);
+  press(b, "开工"); await wait(b, 100); assert.match(text(b.els.main), /今天卖这个/);
+});
+
+test("a question that quotes what was never said is swapped, and no judge may use that piece", async () => {
+  let asked = "";
+  const p = pad({ ai: (req) => { if (/Mark the round/.test(last(req))) asked = req.messages.map((m) => m.content).join("\n"); return model(req); } }), app = bootDom(FILE, { pad: p }); clearing(app); await wait(app, 100);
+  press(app, "开工"); await wait(app, 200); press(app, "开讲"); await speak(app, PITCH, 3); click(app.els.done); await wait(app, 900);
+  assert.equal(app.els.mis.hidden, true, "the first question quotes nothing");
+  await speak(app, "可以多带一只换着穿", 2); click(app.els.done); await wait(app, 1200);
+  assert.equal(app.els.mis.hidden, false); await wait(app, 7000); assert.ok(+app.els.left.textContent < 20);
+  click(app.els.mis); await wait(app, 100);
+  assert.ok(!/你说/.test(app.els.ask.textContent) && app.els.ask.textContent.length > 5); assert.equal(+app.els.left.textContent, 20, "a fresh clock");
+  assert.equal(app.els.mis.hidden, true); assert.equal(p.calls.length, 2, "no extra call");
+  await speak(app, "蹚河别穿袜子", 2); click(app.els.done); await wait(app, 1200);
+  await speak(app, "三百九十八", 2); click(app.els.done); await wait(app, 4000);
+  assert.match(asked, /misheard these.*外面的水绝对进不来/);
+  /* the whole round can leave the record */
+  assert.equal(p.saved.games.length, 1); tap(app, "话筒听错太多，这局不算");
+  assert.equal(p.saved.games.length, 0); assert.equal(p.saved.best, 0);
+});
+
+test("a minute of talking with a few words heard is asked about before any judge sees it", async () => {
+  const p = pad({ ai: model }), app = bootDom(FILE, { pad: p }); clearing(app); await wait(app, 100);
+  press(app, "开工"); await wait(app, 200); press(app, "开讲"); await speak(app, "嗯那个", 20); click(app.els.done); await wait(app, 1000);
+  assert.match(text(app.els.main), /只听到 3 字/); assert.equal(p.calls.length, 0);
+  press(app, "重讲一遍"); await speak(app, PITCH, 3); click(app.els.done); await wait(app, 1000);
+  assert.equal(app.els.page.hidden, true); assert.equal(p.calls.length, 1);
+  const { PD } = engine();
+  assert.equal(PD.thin("", 60, "zh"), true); assert.equal(PD.thin("嗯", 3, "zh"), false); assert.equal(PD.thin(PITCH, 60, "zh"), false);
+});
+
+test("a mark that leans on a misheard piece is sent back", () => {
+  const E = engine(), r = round(E, { bad: ["踩过一脚水"] }), c = E.PD.verdictCall(r);
+  assert.match(c.validate(GOOD).error, /open_q/); assert.equal(c.validate(GOOD).value.open, null);
+  assert.equal(E.PD.match("Everything is fine", "everything was fine", "en"), 2 / 3);
+  const q = round(E, { qa: [] }), first = q.item.zh.q[1]; assert.equal(E.PD.spare(q), first);
+  q.qa.push({ ask: first }); assert.notEqual(E.PD.spare(q), first);
 });

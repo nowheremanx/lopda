@@ -5,12 +5,13 @@
  * `data/users/local/ai` and hands it here; tests/ailines.test.mjs runs them in Node.
  *
  * The document, v:2:
- *   {v:2, next, lines:[{id, provider, n, key, url?, model, visionModel, on, added, last?}], def,
+ *   {v:2, next, lines:[{id, provider, n, key, url?, model, visionModel, on, added, last?, eyes?}], def,
  *    use:{scripts|studio|score|pet|notes|apps: {line, model}}, key, model, scoreModel}
- * - model is what the line writes with, visionModel what it reads pictures with (Tape4's score reading); "" means the
+ * - model is what the line writes with, visionModel what it reads pictures with (Tape4's score reading, a store app's pictures); "" means the
  *   provider's default (on OpenRouter the score-model default, Sol).
  * - url is there on a "custom" line only (decisions.md section 122): the address its key belongs to, as ai.js cleanBase() made
  *   it. An address near the player (this computer, the home network) may have key "" (section 124). An older runtime does not know the provider "custom": it keeps the line with its url and key, and cannot use it.
+ * - eyes {model, ok} is what the line test found out about pictures: that model read the letter, or it did not (section 127).
  * - use entries only pick a line. use.score.model is kept only while no OpenRouter line exists to take an old score model.
  * - id is "l" + next, never reused after a delete, so a use entry cannot end up on a new line by accident.
  * - n numbers the lines of one provider ("DeepSeek", "DeepSeek 2"), fixed when the line is added.
@@ -124,6 +125,16 @@ function modelFor(st,use,line,providers,scoreDefault){
   }
   return line.model;
 }
+/* Can this line's vision model (as modelFor("score") names it) read a picture? "yes": the line test saw it read one, or it
+   is the provider's own pick from the table; "no": the test saw it fail, or the provider has none; "maybe": nobody has
+   tried a model the player typed. */
+function eyes(line,model,providers){
+  var p=line && prov(providers,line.provider), e=line && line.eyes;
+  if(!p || !p.vision) return "no";
+  if(e && typeof e==="object" && e.model===model && typeof e.ok==="boolean") return e.ok ? "yes" : "no";
+  return !p.custom && (!line.visionModel || line.visionModel===p.visionModel) ? "yes" : "maybe";
+}
+function setEyes(st,id,model,ok){ var l=find(st,id); if(!l) return null; l.eyes={model:str(model), ok:!!ok}; return l; }
 /* what a line is called: the provider's name, then 2, 3... for the second and third key of the same provider */
 function name(line,providers,lang){
   var p=prov(providers,line.provider), base=p ? (p.name[lang] || p.name.en) : line.provider;
@@ -147,7 +158,7 @@ function edit(st,id,key,model,visionModel,url){
   if(key) l.key=key; else if(key===null) l.key="";
   l.model=str(model);
   if(visionModel!==undefined) l.visionModel=str(visionModel);
-  if(url) l.url=str(url);
+  if(url){ if(l.url!==url) delete l.eyes; l.url=str(url); }   /* the same model name at another service is another model */
   return l;
 }
 /* turning a line off keeps its key */
@@ -202,5 +213,5 @@ function checkAnswer(kind,text,expect){
 
 window.LopdaAiLines={USES:USES, load:load, toDoc:toDoc, pick:pick, modelFor:modelFor, name:name, usable:usable, ready:ready, find:find,
   add:add, edit:edit, setOn:setOn, remove:remove, setDef:setDef, choose:choose, setLast:setLast, onLines:onLines,
-  checkAnswer:checkAnswer};
+  checkAnswer:checkAnswer, eyes:eyes, setEyes:setEyes};
 })();

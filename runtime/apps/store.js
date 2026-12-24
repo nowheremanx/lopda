@@ -517,14 +517,17 @@ function shareLink(r){
   if(!p){ toast(url); return; }
   p.then(function(){ toast(tr("store.share.copied")); sfx("ok"); },function(){ toast(url); });
 }
+var linkExample=false;   /* the link is ?example=<id> (openExample below) */
 var linkId=(function(){
-  var id=null;
+  var id=null, key;
   try{
     var u=new URL(location.href);
-    if(!u.searchParams.has("app")) return null;
-    id=String(u.searchParams.get("app")||"").trim().toLowerCase();
+    key=u.searchParams.has("app") ? "app" : u.searchParams.has("example") ? "example" : "";
+    if(!key) return null;
+    linkExample=key==="example";
+    id=String(u.searchParams.get(key)||"").trim().toLowerCase();
     /* ?debug, ?linkfake and the rest stay as they were written */
-    var rest=location.search.slice(1).split("&").filter(function(x){ return x && !/^app(=|$)/.test(x); }).join("&");
+    var rest=location.search.slice(1).split("&").filter(function(x){ return x && !/^(app|example)(=|$)/.test(x); }).join("&");
     history.replaceState(history.state,"",location.pathname+(rest?"?"+rest:"")+location.hash);
   }catch(e){ return null; }
   return id;
@@ -553,6 +556,7 @@ function openLink(){
   var id=linkId; linkId=null;
   if(id===null) return;
   if(!/^[a-z0-9-]{3,32}$/.test(id)){ toast(tr("link.unknown")); return; }
+  if(linkExample){ openExample(id); return; }
   var bi=null; LP.builtins.forEach(function(b){ if(b.id===id && b.icon && b.open) bi=b; });
   if(bi){ bi.open(); return; }
   var a=installedOf(id);
@@ -566,6 +570,22 @@ function openLink(){
       install(r,null,startLinked);
     } else startLinked(installedOf(id));
   });
+}
+/* runtime/?example=<id>: one of this repository's own developer examples (sdk/examples/<id>), run from there and not
+   installed. The dev harness only stands in for the viewfinder, the dialogs and the player's AI line; here an example meets
+   the real ones on a phone. It runs in the same sandbox and asks on first use like any app. "fresh" passes by the cache. */
+function openExample(id){
+  function get(file){
+    return fetch("../sdk/examples/"+id+"/"+file+"?fresh=1",{cache:"no-store"}).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.text(); });
+  }
+  toast(tr("link.fetching"));
+  Promise.all([get("manifest.json").then(JSON.parse),get("index.html")]).then(function(r){
+    var m=r[0];
+    if($("v-home").hidden) return;
+    if(!m || m.id!==id) throw new Error("bad manifest");
+    runApp({id:id, name:String(m.name||id), i18n:validI18n(m.i18n), version:String(m.version||""), spec:m.spec, buttons:m.buttons===true,
+      permissions:validPerms(m.permissions), html:r[1], example:true});
+  }).catch(function(){ toast(tr("link.unknown")); sfx("err"); });
 }
 /* the link waits for the installed apps to be read, so an installed copy is found and never fetched again */
 var linkWait=!!linkId;
@@ -613,9 +633,8 @@ function runApp(a){
   closeRunMenu();
   S.runHelp=false; $("run-help").hidden=true;   /* 说明 waits for the new app's PAD.on("help") */
   S.runBack=false; S.runGuard=null;   /* ◂ closes and HOME leaves at once until the new app asks otherwise */
-  /* local scripts are removed in the scripts app and have no link: no 分享 or 卸载, and no ⋯ unless they offer 说明 */
-  $("run-share").hidden=!!a.local; $("run-del-wrap").hidden=!!a.local;
-  $("run-more").hidden=!!a.local;
+  /* local scripts are removed in the scripts app and have no link, an example (openExample) is not installed: no 分享 or 卸载, and no ⋯ unless they offer 说明 */
+  $("run-share").hidden=$("run-del-wrap").hidden=$("run-more").hidden=!!(a.local || a.example);
   if(!a.local) LP.resetConfirm("run-del-wrap","run-del",tr("run.remove"),removeRunning,tr("run.remove.confirm",{name:appName(a)}));
   $("run-err").hidden=true; S.runErrShown=false;
   show("run");
@@ -667,7 +686,7 @@ $("run-more").onclick=function(){
    the runtime draws nothing itself, it asks the app to open its own help screen, in the app's own look. */
 function setRunHelp(has){
   S.runHelp=!!has; $("run-help").hidden=!S.runHelp;
-  if(S.running && S.running.local) $("run-more").hidden=!S.runHelp;
+  if(S.running && (S.running.local || S.running.example)) $("run-more").hidden=!S.runHelp;
   if(!S.runHelp) closeRunMenu();
 }
 $("run-help").onclick=function(){
@@ -1051,11 +1070,13 @@ function openAsk(req){
   box.setAttribute("aria-modal","true"); box.setAttribute("aria-labelledby","file-ask-q"); box.tabIndex=-1;
   var p=document.createElement("p"); p.id="file-ask-q"; p.textContent=req.text;
   /* the notes dialog's line names an app and a note: keep each name whole on its line */
-  if(req.quote) p.className="names";
+  if(req.quote) p.className="names"; else if(req.pics) p.className="words";
   box.appendChild(p);
+  /* the pictures an app wants to send, in the four tones like everything on this screen */
+  if(req.pics){ var pw=document.createElement("div"); pw.className="ask-pics"; req.pics.forEach(function(c){ pw.appendChild(c); }); box.appendChild(pw); }
   /* the words an app wants to write, as they will read (PAD.notes.append) */
   if(req.quote){ var q=document.createElement("p"); q.className="quote"; q.id="file-quote"; q.textContent=req.quote; box.appendChild(q); }
-  if(req.note){ var n=document.createElement("p"); n.className="note"; n.textContent=req.note; box.appendChild(n); }
+  if(req.note){ var n=document.createElement("p"); n.className=req.pics ? "note words" : "note"; n.textContent=req.note; box.appendChild(n); }
   /* what an app asks for, as icons with one-word labels (the store's install dialog) */
   if(req.perms && req.perms.length){
     var pr=document.createElement("div"); pr.className="ask-perms"; pr.id="ask-perms";
@@ -1139,35 +1160,13 @@ function readPicked(f,accept){
   if(!accepts(accept,f)) return Promise.reject(new Error("badtype"));
   var big=f.size>FILE_MAX;
   /* a phone photo is often over 2 MB: pictures are scaled down to fit instead of refused */
-  if(big && /^image\/(png|jpeg|webp|gif|heic|heif)$/.test(f.type)) return shrinkImage(f);
+  if(big && /^image\/(png|jpeg|webp|gif|heic|heif)$/.test(f.type)) return window.LopdaPictures.shrink(f);
   if(big) return Promise.reject(new Error("toobig"));
   return new Promise(function(resolve,reject){
     var text=/^text\/|^application\/json$/.test(f.type), r=new FileReader();
     r.onload=function(){ resolve({name:f.name, type:f.type, data:r.result}); };
     r.onerror=function(){ reject(new Error("read")); };
     if(text) r.readAsText(f); else r.readAsDataURL(f);
-  });
-}
-function shrinkImage(f){
-  return new Promise(function(resolve,reject){
-    var url=URL.createObjectURL(f), img=new Image();
-    img.onerror=function(){ URL.revokeObjectURL(url); reject(new Error("read")); };
-    img.onload=function(){
-      URL.revokeObjectURL(url);
-      var type=f.type==="image/png"?"image/png":"image/jpeg", side=2048;
-      var attempt=function(){
-        var k=Math.min(1,side/Math.max(img.naturalWidth,img.naturalHeight));
-        var c=document.createElement("canvas"); c.width=Math.max(1,Math.round(img.naturalWidth*k)); c.height=Math.max(1,Math.round(img.naturalHeight*k));
-        /* an <img> onto a canvas, never a canvas onto a canvas (Safari swaps red and blue on that path) */
-        c.getContext("2d").drawImage(img,0,0,c.width,c.height);
-        var url2=c.toDataURL(type,0.9), bytes=Math.floor((url2.length-url2.indexOf(",")-1)*3/4);
-        if(bytes<=FILE_MAX) resolve({name:f.name.replace(/\.(heic|heif)$/i,".jpg"), type:type, data:url2});
-        else if(side>256){ side=side/2; attempt(); }
-        else reject(new Error("toobig"));
-      };
-      attempt();
-    };
-    img.src=url;
   });
 }
 /* ---------- tilt and the microphone: PAD.motion / PAD.mic (runtime/sensors.js, decisions.md section 23) ----------
@@ -1199,7 +1198,8 @@ var sensors=window.LopdaSensors.host({
   x.putImageData(im,0,0); micMark.appendChild(c);
 })();
 /* allowed apps: {apps: {id: {motion: true, mic: true, camera: true, wordbook: true, link: true}}} (the camera's grant:
-   PAD.camera.snap below; the word book's: dictRequest; the link's: linkRequest) */
+   PAD.camera.snap below; the word book's: dictRequest; the link's: linkRequest; ai and pictures, sending pictures down the
+   AI line: aiRequest) */
 var grants={}, grantsRef=null;
 function granted(id,kind){ return !!(grants[id] && grants[id][kind]); }
 function saveGrants(){ if(grantsRef) put(grantsRef,{apps:grants}); }
@@ -1215,7 +1215,7 @@ LP.sensorGrants={
     return Object.keys(grants).map(function(id){
       var a=installedOf(id), sid=id.indexOf("local:")===0 ? id.slice(6) : null;
       var name=a ? appName(a) : sid ? tr("set.sense.script",{name:(LP.scripts && LP.scripts.nameOf && LP.scripts.nameOf(sid)) || tr("set.sense.noname")}) : id;
-      return {id:id, name:name, kinds:["motion","mic","camera","wordbook","link","ai"].filter(function(k){ return granted(id,k); })};
+      return {id:id, name:name, kinds:["motion","mic","camera","wordbook","link","ai","pictures"].filter(function(k){ return granted(id,k); })};
     }).filter(function(g){ return g.kinds.length; });
   },
   revoke:revokeSense
@@ -1527,7 +1527,8 @@ function dictRequest(app,win,d){
    key, checks the budgets and meters the
    call. The app is named by the runtime (the one running), never by its own message. "ai" in the manifest; the install
    dialog grants it, and an app that has the permission but no grant (installed before, or the update added it) asks once
-   on its first chat, like the word book. Every call of the app stops when it closes or the page goes away. */
+   on its first chat, like the word book. The first time an app sends a picture the player is asked with the picture shown
+   (decisions.md section 127), whatever the install dialog granted. Every call of the app stops when it closes or the page goes away. */
 var aiLive={};
 function aiReply(app,win,msg){
   if(S.running!==app || $("run-frame").contentWindow!==win) return false;
@@ -1536,7 +1537,8 @@ function aiReply(app,win,msg){
 function aiChat(app,win,d){
   var api=LP.ai.apps, i=d.i;
   var call=api.chat(app.id,d.req,function(piece){ aiReply(app,win,{op:"aitext", i:i, piece:piece}); },
-    function(t){ aiReply(app,win,{op:"airetry", i:i, n:t.n, of:t.of, why:t.why}); });
+    function(t){ aiReply(app,win,{op:"airetry", i:i, n:t.n, of:t.of, why:t.why}); },
+    function(pics,to){ return aiPictureAsk(app,win,i,pics,to); });
   aiLive[i]=call;
   call.then(function(r){
     delete aiLive[i];
@@ -1544,10 +1546,33 @@ function aiChat(app,win,d){
     aiReply(app,win,{op:"aied", i:i, v:v});
   },function(e){
     delete aiLive[i];
+    /* the app stopped the call while its question was still up */
+    if(ask && ask.aiPics===i && ask.win===win) closeAsk(false);
     var m={op:"aied", i:i, error:e && e.code || "offline"};
     if(e && e.tries) m.tries=e.tries;
     if(e && e.code==="badjson"){ m.text=e.text; m.usage=e.usage; }
     aiReply(app,win,m);
+  });
+}
+/* May this app send pictures? Asked once per app, with the pictures as they would go out; remembered, listed and revoked in
+   Settings with the sensors. A no is not remembered. -> Promise<boolean>, or a rejection "busy" when a dialog is up */
+function aiPictureAsk(app,win,i,pics,to){
+  if(granted(app.id,"ai") && granted(app.id,"pictures")) return Promise.resolve(true);
+  /* on a short screen the picture gives way, so that the question and both buttons stay in view */
+  var n=pics.length, tall=Math.min(120,Math.round($("screen").clientHeight*0.2));
+  return Promise.all(pics.map(function(p){ return window.LopdaPictures.thumb(p.url,n>1 ? 120 : 200,n>1 ? Math.round(tall*0.6) : tall); })).then(function(shown){
+    if(S.running!==app || $("run-frame").contentWindow!==win || !aiLive[i]) return false;
+    /* another call of this app may have been allowed meanwhile */
+    if(granted(app.id,"ai") && granted(app.id,"pictures")) return true;
+    if(LP.snap.isOpen() || ask){ var e=new Error("busy"); e.code="busy"; throw e; }
+    return new Promise(function(resolve){
+      var req={app:app, win:win, i:i, aiPics:i, pics:shown};
+      req.text=tr(n>1 ? "ai.pic.askn" : "ai.pic.ask",{name:appName(app), n:n, line:to}); req.note=tr("ai.pic.note");
+      req.okLabel=tr("sense.allow"); req.noLabel=tr("sense.deny");
+      req.ok=function(){ closeAsk(false); grant(app.id,"ai"); grant(app.id,"pictures"); resolve(true); };
+      req.cancel=function(){ resolve(false); };
+      openAsk(req);
+    });
   });
 }
 function aiRequest(app,win,d){
@@ -1561,7 +1586,7 @@ function aiRequest(app,win,d){
     var now=Date.now();
     if(!allowed(app,"ai") || typeof LP.openAiSettings!=="function" || ask || LP.snap.isOpen() || now-aiSetAt<2000) return;
     aiSetAt=now;
-    LP.openAiSettings(function(){ var again=app.local ? app : installedOf(app.id) || (app.html ? app : null); if(again) runApp(again); else show("home"); });
+    LP.openAiSettings(function(){ var again=app.local || app.example ? app : installedOf(app.id) || (app.html ? app : null); if(again) runApp(again); else show("home"); });
     return;
   }
   if(!api){ fail("off"); return; }
@@ -1570,7 +1595,8 @@ function aiRequest(app,win,d){
   if(d.kind==="lines"){ aiReply(app,win,{op:"aied", i:d.i, v:api.lines ? api.lines() : []}); return; }
   if(d.kind==="usage"){ aiReply(app,win,{op:"aied", i:d.i, v:api.usage(app.id,typeof d.game==="string" ? d.game : "")}); return; }
   if(d.kind!=="chat") return;
-  if(granted(app.id,"ai")){ aiChat(app,win,d); return; }
+  /* a call with pictures asks its own question, which covers this one: the gate sends nothing before the answer */
+  if(granted(app.id,"ai") || window.LopdaAiGate.hasPictures(d.req)){ aiChat(app,win,d); return; }
   /* the first chat without a grant: one dialog, never over another dialog or the viewfinder */
   if(LP.snap.isOpen() || ask){ fail("busy"); return; }
   var req={app:app, win:win, i:d.i, aiAsk:true};

@@ -103,12 +103,43 @@ character who remembers the whole game, are in that document too.
 - **The first answer is slow**: the model is loaded from the disk. The handheld waits up to five minutes for it.
 - On an address near you the handheld itself asks for JSON and for no long thinking; your app has nothing to do.
 
-## 5. What it costs a player with a paid key
+## 5. Show the AI a picture
+
+Since runtime 1.22.7 a picture can go out with the words: a drawing the player made, a photo, the board on your canvas.
+
+```js
+if (PAD.ai && PAD.ai.pictures) {                       // an older handheld lacks this and would drop the picture without a word
+  const s = await PAD.ai.status();                     // s.pictures: "yes", "no", or "maybe" (nobody has tried)
+  if (s.state === "ready" && s.pictures !== "no") {
+    const photo = await PAD.camera.snap({size: "large"});   // needs "camera" in the manifest
+    const r = await PAD.ai.chat({messages: [
+      {role: "user", content: "Guess what I drew, in one word.", pictures: [photo]}], max: 60});
+  }
+}
+```
+
+- `pictures` holds `data:` URLs (`canvas.toDataURL()`, the `data` of `PAD.importFile`) or the four-tone picture of `PAD.camera.snap`.
+  Never an address. At most 4 in one call.
+- The handheld scales each one to 1024 pixels on its long edge and writes it again, so a photo's place and time stay behind.
+- The *vision model* of the player's line reads it. A line that cannot see fails with `err.code === "blind"`: say so and go on by
+  your own rules.
+- The first time your app sends a picture the handheld shows it to the player and asks, once. So say in the app, too, where
+  a picture goes.
+- A picture costs up to about 1,400 tokens. Don't send old ones again in a long talk: the model's words about them are enough.
+- With `LoAgents.ask` it is the same: put `pictures` on the message in `messages`.
+
+[`sdk/examples/ai-picture`](examples/ai-picture/index.html) is the smallest example to copy.
+[Open it in the dev harness](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/examples/ai-picture&lang=en): the fake AI says how many pictures came, how
+large, and where the first is darkest, and its second line is blind on purpose, to try `blind`. To have your own line look at a
+real one, open [`runtime/?example=ai-picture`](https://nowheremanx.github.io/lopda/runtime/?example=ai-picture) on a phone. A local model has to be one that sees,
+for example `ollama pull qwen3-vl`.
+
+## 6. What it costs a player with a paid key
 
 At most six calls a game, 3,000 to 4,000 tokens in all, shown on the last screen. Please keep that line: people decide by it
 whether to play again. Everything an app spends is also in Settings → AI line → Usage and budgets.
 
-## 6. Send it to the store
+## 7. Send it to the store
 
 ```sh
 node tools/bundle-app.mjs registry/apps/my-ai-game    # only when you want a newer lo-agents

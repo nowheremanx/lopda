@@ -16,7 +16,7 @@ function app(opts) {
   ctx.lopdaPadShim(opts);
   const fire = (type, e) => (listeners[type] || []).forEach((fn) => fn(e));
   return {
-    PAD: ctx.PAD, ctx, posted: () => posted.map((p) => JSON.parse(JSON.stringify(p.msg))), origins: () => posted.map((p) => p.origin),
+    PAD: ctx.PAD, ctx, posted: () => posted.map((p) => JSON.parse(JSON.stringify(p.msg))), origins: () => posted.map((p) => p.origin), raw: () => posted.map((p) => p.msg),
     fire,
     fromRuntime: (data, source = parent) => fire("message", { data, source }),
     key: (type, key, extra) => { const e = Object.assign({ key, repeat: false, target: {}, preventDefault() { e.prevented = true; } }, extra); fire(type, e); return e; },
@@ -905,14 +905,34 @@ test("PAD.ai: only with the runtime's ai option; chat sends only known fields, s
   const ls = a.PAD.ai.lines();
   const li = a.posted().pop();
   assert.equal(li.kind, "lines");
-  a.fromRuntime({ pad: 1, op: "aied", i: li.i, v: [{ id: "l1", name: "DeepSeek", model: "m", def: true, key: "sk-x" }, { id: 5 }] });
+  a.fromRuntime({ pad: 1, op: "aied", i: li.i, v: [{ id: "l1", name: "DeepSeek", model: "m", def: true, pictures: "yes", key: "sk-x" }, { id: 5 }, { id: "l2", name: "Old", model: "m" }] });
   const got = await ls;
-  assert.equal(got.length, 1);
-  assert.deepEqual({ ...got[0] }, { id: "l1", name: "DeepSeek", model: "m", def: true });
+  assert.equal(got.length, 2);
+  assert.deepEqual({ ...got[0] }, { id: "l1", name: "DeepSeek", model: "m", def: true, pictures: "yes" });
+  assert.equal(got[1].pictures, "maybe", "a line nobody has tried");
   assert.ok(Object.isFrozen(got[0]));
   a.PAD.ai.endGame("g1");
   assert.deepEqual(a.posted().pop(), { op: "ai", kind: "end", game: "g1", pad: 1 });
   /* openSettings(): one message, nothing back (runtime 1.22.1) */
   assert.equal(a.PAD.ai.openSettings(), undefined);
   assert.deepEqual(a.posted().pop(), { op: "ai", kind: "settings", pad: 1 });
+});
+
+test("PAD.ai pictures: the limits to check for, data URLs and four-tone pictures go across, anything else as null", async () => {
+  const a = app({ ai: true });
+  assert.deepEqual({ ...a.PAD.ai.pictures }, { max: 4, side: 1024 });
+  assert.ok(Object.isFrozen(a.PAD.ai.pictures));
+  const px = [0, 1, 2, 3];
+  const p = a.PAD.ai.chat({ messages: [{ role: "user", content: "what?", pictures: ["data:image/png;base64,AA==", { w: 2, h: 2, px, extra: 1 }, 5, { w: 2 }] }] });
+  /* the message itself, not its JSON: px crosses as bytes */
+  const raw = a.raw().pop(), pics = raw.req.messages[0].pictures;
+  assert.equal(pics[0], "data:image/png;base64,AA==");
+  assert.deepEqual(Object.keys(pics[1]), ["w", "h", "px"]);
+  assert.deepEqual(Array.from(pics[1].px), px);
+  assert.equal(pics[2], null);
+  assert.equal(pics[3], null);
+  a.fromRuntime({ pad: 1, op: "aied", i: raw.i, error: "blind" });
+  await assert.rejects(p, { code: "blind" });
+  a.PAD.ai.chat({ messages: [{ role: "user", content: "x", pictures: "data:image/png;base64,AA==" }] });
+  assert.equal(a.raw().pop().req.messages[0].pictures, false, "not a list: the runtime refuses it instead of sending the words alone");
 });

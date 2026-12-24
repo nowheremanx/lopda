@@ -35,6 +35,7 @@
  *                           {pad:1, op:"ai", i, kind:"lines"}
  *                           {pad:1, op:"ai", kind:"settings"}   (PAD.ai.openSettings, runtime 1.22.1)
  *                           {pad:1, op:"ai", i, kind:"chat", req:{messages, max, json, temperature, game, who, line, quick}}
+ *                             a message is {role, content, pictures?: [a data: URL | {w, h, px}]}
  *                           {pad:1, op:"ai", kind:"stop", target}  or  {pad:1, op:"ai", kind:"end", game}
  *                           {pad:1, op:"help", has}   (has: true while the app listens to PAD.on("help"))
  *                           {pad:1, op:"back", has}   (has: true while the app listens to PAD.on("back"), runtime 1.9.0+)
@@ -349,12 +350,20 @@ function lopdaPadShim(opts) {
     Object.freeze(link);
   }
 
-  /* AI ("permissions": ["ai"], runtime 1.22.0, SPEC.md 6.12, experimental): text in, text out. The runtime picks the
+  /* AI ("permissions": ["ai"], runtime 1.22.0, SPEC.md 6.12, experimental): text, and pictures since 1.22.7, in; text out. The runtime picks the
      line, the model and the key; an app may only name one of the player's own lines by the id lines() gave it, never a
      model, a key or an address. Only the fields the runtime knows cross over. */
   var aiCalls = {};
   var AI_CODES = ["off", "nokey", "denied", "over", "busy", "big", "bad", "key", "credit", "http", "server", "offline",
-    "timeout", "stopped", "empty", "badjson", "noline", "rate"];
+    "timeout", "stopped", "empty", "badjson", "noline", "rate", "blind"];
+  /* a picture on its way out: a data: URL as it is, a four-tone picture copied; anything else is null, which the runtime
+     refuses as "bad" */
+  var aiPicture = function (p) {
+    if (typeof p === "string") return p;
+    if (!p || typeof p !== "object" || !p.px || typeof p.px.length !== "number") return null;
+    return { w: p.w, h: p.h, px: Uint8Array.from(p.px) };
+  };
+  var aiSees = function (v) { return v === "yes" || v === "no" ? v : "maybe"; };
   var aiError = function (what, d) {
     var code = AI_CODES.indexOf(d.error) >= 0 ? d.error : "offline";
     var e = new Error("PAD.ai." + what + ": " + code); e.code = code;
@@ -369,18 +378,22 @@ function lopdaPadShim(opts) {
     });
   };
   var ai = !AI ? undefined : Object.freeze({
-    /* -> Promise<{state: "ready"|"off"|"nokey"|"over"|"busy", left: {day, month}}> */
+    /* runtime 1.22.7: chat() takes pictures. How many in one call, and the long edge they are scaled down to; undefined on
+       older runtimes, which would drop the pictures and send the words alone */
+    pictures: Object.freeze({ max: 4, side: 1024 }),
+    /* -> Promise<{state: "ready"|"off"|"nokey"|"over"|"busy", left: {day, month}, pictures: "yes"|"no"|"maybe"}>: pictures,
+       can the line the runtime picks read them? */
     status: function () { return aiAsk("status", {}); },
-    /* -> Promise<[{id, name, model, def}]>: the player's lines that are on (names and models, never a key), the one
+    /* -> Promise<[{id, name, model, def, pictures}]>: the player's lines that are on (names and models, never a key), the one
        PAD.ai uses by itself first (def: true). Pass an id as chat({line}) to send a call down that line. */
     lines: function () {
       return aiAsk("lines", {}).then(function (v) {
         return (Array.isArray(v) ? v : []).filter(function (e) {
           return e && typeof e.id === "string" && typeof e.name === "string" && typeof e.model === "string";
-        }).map(function (e) { return Object.freeze({ id: e.id, name: e.name, model: e.model, def: e.def === true }); });
+        }).map(function (e) { return Object.freeze({ id: e.id, name: e.name, model: e.model, def: e.def === true, pictures: aiSees(e.pictures) }); });
       });
     },
-    /* o: {messages: [{role, content}], max, json, temperature, game, who, line, quick, onText(piece, all), onRetry({n, of, why})}
+    /* o: {messages: [{role, content, pictures?}], max, json, temperature, game, who, line, quick, onText(piece, all), onRetry({n, of, why})}
        -> a Promise of {text, json?, usage: {in, out, cached, est}} with .stop(). The runtime sends a call that failed on the
        way (timeout, offline, server, rate, empty) again by itself, up to three tries: onRetry hears of each new try (the
        text streamed so far starts over), and the error, with e.tries, comes only when the last try failed too. */
@@ -388,7 +401,9 @@ function lopdaPadShim(opts) {
       o = o || {};
       var req = {};
       if (Array.isArray(o.messages)) req.messages = o.messages.map(function (m) {
-        return { role: m && typeof m.role === "string" ? m.role : "", content: m && typeof m.content === "string" ? m.content : null };
+        var x = { role: m && typeof m.role === "string" ? m.role : "", content: m && typeof m.content === "string" ? m.content : null };
+        if (m && m.pictures != null) x.pictures = Array.isArray(m.pictures) ? m.pictures.map(aiPicture) : false;
+        return x;
       });
       if (typeof o.max === "number") req.max = o.max;
       if (o.json === true) req.json = true;
