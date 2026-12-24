@@ -256,7 +256,9 @@ textarea::placeholder{color:var(--ink-2)}
 /* the runtime's file dialog over a running app: the scrim (no colour of its own) keeps taps off the app */
 .file-ask{position:absolute;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;padding:16px}
 .file-ask .box:focus{outline:none}
-.file-ask .box{width:100%;max-width:300px;background:var(--lcd-2);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:14px;display:flex;flex-direction:column;gap:12px}
+.file-ask .box{width:100%;max-width:300px;max-height:100%;overflow-y:auto;background:var(--lcd-2);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:14px;display:flex;flex-direction:column;gap:12px}
+.file-ask .ask-pics{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+.file-ask .ask-pics canvas{display:block;border:2px solid var(--ink);max-width:100%}
 .file-ask p{margin:0;font-size:16px;line-height:1.4;word-break:break-all}
 .file-ask .row{display:flex;gap:10px}
 .file-ask .btn{flex:1}
@@ -269,6 +271,8 @@ textarea::placeholder{color:var(--ink-2)}
 .file-ask .ask-perm small{font-family:var(--f-lcd);font-size:12px;line-height:1.1;color:var(--ink)}
 .file-ask p.note{font-size:14px;color:var(--ink-2)}
 .file-ask p.names{word-break:keep-all;overflow-wrap:anywhere}
+/* whole English words, Chinese broken anywhere */
+.file-ask p.words{word-break:normal;overflow-wrap:anywhere}
 .file-ask p.quote{font-size:14px;line-height:1.35;white-space:pre-wrap;max-height:8.1em;overflow:hidden;border-left:3px solid var(--ink-2);padding-left:8px}
 /* "tap to turn on": one line over the bottom of the app, which stays usable around it */
 .file-ask.bar{align-items:flex-end;padding:10px;pointer-events:none}

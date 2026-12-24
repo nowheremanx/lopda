@@ -99,12 +99,39 @@ cp -r sdk/template-ai registry/apps/my-ai-game      # 文件夹名就是 manifes
 - **第一句会慢**：模型要先从硬盘载入。掌机最多等五分钟。
 - 地址在本机或家里网络时，掌机会自己要求对方回 JSON、别想太久，app 里什么都不用写。
 
-## 5. 用付费 key 的玩家要花多少
+## 5. 给 AI 看图
+
+掌机 1.22.7 起，图片可以和文字一起发：玩家画的画、拍的照片、你画布上的棋盘，都行。
+
+```js
+if (PAD.ai && PAD.ai.pictures) {                       // 旧掌机没有这一项，图会被悄悄丢掉，所以一定要查
+  const s = await PAD.ai.status();                     // s.pictures："yes" 能看，"no" 看不了，"maybe" 没人试过
+  if (s.state === "ready" && s.pictures !== "no") {
+    const photo = await PAD.camera.snap({size: "large"});   // 要在 manifest 里声明 "camera"
+    const r = await PAD.ai.chat({messages: [
+      {role: "user", content: "猜猜我画的是什么，只说一个词。", pictures: [photo]}], max: 60});
+  }
+}
+```
+
+- `pictures` 里放 `data:` 开头的图（`canvas.toDataURL()`、`PAD.importFile` 给的 `data`），或者 `PAD.camera.snap` 给的四色图。不收网址。一次最多 4 张。
+- 掌机会把图缩到长边 1024 像素，重新存一遍，照片里的拍摄地点和时间不会跟着出去。
+- 看图的是玩家那条线路的「看图模型」。对方看不了图，会得到 `err.code === "blind"`：告诉玩家，再走你自己的规则。
+- app 第一次发图时，掌机把图亮出来问玩家一次，以后不再问。所以图会发给谁，app 自己也要写清楚。
+- 一张图最多约 1,400 token。聊下去的时候别把旧图再发一遍，留下模型说过的话就够了。
+- 用 `LoAgents.ask` 也一样：`pictures` 写在 `messages` 的那条消息里。
+
+[`sdk/examples/ai-picture`](examples/ai-picture/index.html) 是能直接抄的最小例子。
+[在开发台里打开](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/examples/ai-picture&lang=zh)，假 AI 会报出收到几张、多大、哪里最暗；它的第二条线路故意看不了图，用来试
+`blind`。想用自己的线路真看一张：在手机上打开 [`runtime/?example=ai-picture`](https://nowheremanx.github.io/lopda/runtime/?example=ai-picture)。
+本地模型要选能看图的，比如 `ollama pull qwen3-vl`。
+
+## 6. 用付费 key 的玩家要花多少
 
 一局最多六次调用，一共 3,000 到 4,000 token，结束时写在屏幕上。请留着这一行：玩家靠它决定要不要再来一局。
 每个 app 花了多少，设置 → AI 线路 → 用量与预算里也看得到。
 
-## 6. 投到商店
+## 7. 投到商店
 
 ```sh
 node tools/bundle-app.mjs registry/apps/my-ai-game    # 想换新版 lo-agents 时才用

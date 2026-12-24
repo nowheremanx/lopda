@@ -1,6 +1,6 @@
 /*
- * Lo-PDA runtime: the AI gateway for store apps (PAD.ai, SPEC.md 6.12, decisions.md section 118). An app sends text and
- * gets text back; the runtime picks the line and the key (an app may name one of the player's lines by its id, from
+ * Lo-PDA runtime: the AI gateway for store apps (PAD.ai, SPEC.md 6.12, decisions.md section 118). An app sends text, and
+ * since 1.22.7 pictures (section 127), and gets text back; the runtime picks the line and the key (an app may name one of the player's lines by its id, from
  * PAD.ai.lines()), so no key or address ever reaches the app. Every call is
  * metered in one ledger (the built-in programs' calls too) and checked against the player's budgets before it goes out.
  * Pure functions plus gate(env), which holds the queue and the calls in flight; the line, the request and the storage
@@ -31,6 +31,10 @@ var RATE_WAIT=[10000,30000], RATE_COOL=60000, RATE_GAP=5000;
 /* a game and a day were 500,000 and 1,000,000 until 1.22.2: a measured four-round 谁是卧底 took about 340,000, and a long one
    with ties went past 500,000 by round 3 and finished on rule bots (decisions.md section 119) */
 var DEFAULTS={game:2000000, day:3000000, month:10000000, all:20000000};
+/* An app's pictures (decisions.md section 127): at most max in one call, each scaled down to side px on its long edge before
+   it leaves; a four-tone picture is enlarged to about up px; an edge under thin px is no picture a model can read (Qwen
+   refuses 10); chars is a 2 MB file (what PAD.importFile gives at most) as a data: URL. */
+var PICTURES={max:4, side:1024, up:512, thin:16, chars:Math.ceil(2*1024*1024*4/3)+64};
 var KEEP_DAYS=400, KEEP_GAMES=50, BUILTIN=["scripts","studio","score","pet"];
 
 function own(o,k){ return Object.prototype.hasOwnProperty.call(o,k); }
@@ -63,13 +67,67 @@ function messagesText(msgs){
   return out;
 }
 
+/* What one picture costs, on the high side: one token a 28 x 28 patch, Anthropic's rule. OpenAI and Qwen count 32 x 32
+   patches (OpenAI times 1.2), which comes to less (their docs, 2026-12-23). A picture whose size is unknown counts as a
+   whole side x side one. */
+function pictureTokens(w,h){
+  if(!(w>0 && h>0)) w=h=PICTURES.side;
+  return Math.ceil(w/28)*Math.ceil(h/28);
+}
+/* text and pictures together, for a call whose provider reported no counts */
+function estimateMessages(msgs){
+  var n=estimate(messagesText(msgs));
+  (Array.isArray(msgs) ? msgs : []).forEach(function(m){
+    if(m && Array.isArray(m.content)) m.content.forEach(function(p){ if(p && p.type==="image_url") n+=pictureTokens(0,0); });
+  });
+  return n;
+}
+/* the size a picture is sent at, never larger than it is; null for a sliver */
+function fit(w,h){
+  var k=Math.min(1,PICTURES.side/Math.max(w,h)), s={w:Math.round(w*k), h:Math.round(h*k)};
+  return s.w>=PICTURES.thin && s.h>=PICTURES.thin ? s : null;
+}
+/* how many times a four-tone picture (the camera's 128 x 112, an app's own screen) is enlarged */
+function enlarge(w,h){ return Math.max(1,Math.ceil(PICTURES.up/Math.max(w,h))); }
+/* One picture as an app hands it over: a data: URL of a picture (PAD.importFile, canvas.toDataURL) or a four-tone picture
+   {w, h, px} (PAD.camera.snap). An address is refused, so the runtime never fetches for an app. -> null or "bad" | "big" */
+function pictureWhy(p){
+  var i, n;
+  if(typeof p==="string"){
+    if(!/^data:image\/(jpeg|jpg|png|webp|gif|heic|heif);base64,/i.test(p.slice(0,40))) return "bad";
+    return p.length>PICTURES.chars ? "big" : null;
+  }
+  if(!p || typeof p!=="object" || typeof p.w!=="number" || typeof p.h!=="number" || Math.floor(p.w)!==p.w || Math.floor(p.h)!==p.h) return "bad";
+  if(p.w>PICTURES.side || p.h>PICTURES.side) return "big";
+  n=p.w*p.h;
+  if(p.w<PICTURES.thin || p.h<PICTURES.thin || !p.px || typeof p.px!=="object" || p.px.length!==n) return "bad";
+  for(i=0;i<n;i++) if(p.px[i]!==0 && p.px[i]!==1 && p.px[i]!==2 && p.px[i]!==3) return "bad";
+  return null;
+}
+/* does this request, unchecked, carry pictures? (store.js: which question to ask the player) */
+function hasPictures(req){
+  return !!(req && Array.isArray(req.messages) && req.messages.some(function(m){ return m && Array.isArray(m.pictures) && m.pictures.length; }));
+}
+/* checked messages plus the pictures made ready ([{url}], in order) -> the messages for the line, pictures before the
+   words, as the providers advise */
+function withPictures(msgs,ready){
+  var at=0;
+  return msgs.map(function(m){
+    if(!m.pictures) return m;
+    var parts=m.pictures.map(function(){ return {type:"image_url", image_url:{url:ready[at++].url}}; });
+    if(m.content) parts.push({type:"text", text:m.content});
+    return {role:m.role, content:parts};
+  });
+}
+
 function idOk(s){ return typeof s==="string" && s.length>=1 && s.length<=LIMITS.idLen && /^[A-Za-z0-9_.-]+$/.test(s); }
 /* An app's request, checked and copied: only what the gateway knows survives. -> {ok:true, r} | {ok:false, code}
-   code "bad": not a request; "big": too long. Nothing an app sends can name a model, an address, tools or pictures.
+   code "bad": not a request; "big": too long. Nothing an app sends can name a model, an address or tools. Pictures go on a
+   user message as pictures:[...] (pictureWhy above); r.pictures counts them and is there only when there are some.
    line: one of the player's own lines by its id ("l3"), as PAD.ai.lines() listed it; the runtime checks it is still on. */
 function clean(req){
   if(!req || typeof req!=="object") return {ok:false, code:"bad"};
-  var msgs=req.messages, out=[], chars=0, i, m;
+  var msgs=req.messages, out=[], chars=0, pics=0, i, j, m, c, why;
   if(!Array.isArray(msgs) || !msgs.length) return {ok:false, code:"bad"};
   if(msgs.length>LIMITS.messages) return {ok:false, code:"big"};
   for(i=0;i<msgs.length;i++){
@@ -77,13 +135,25 @@ function clean(req){
     if(!m || typeof m!=="object" || typeof m.content!=="string") return {ok:false, code:"bad"};
     if(m.role!=="system" && m.role!=="user" && m.role!=="assistant") return {ok:false, code:"bad"};
     chars+=m.content.length;
-    out.push({role:m.role, content:m.content});
+    c={role:m.role, content:m.content};
+    if(m.pictures!=null){
+      if(!Array.isArray(m.pictures)) return {ok:false, code:"bad"};
+      if(m.pictures.length){
+        if(m.role!=="user") return {ok:false, code:"bad"};
+        pics+=m.pictures.length;
+        if(pics>PICTURES.max) return {ok:false, code:"big"};
+        for(j=0;j<m.pictures.length;j++) if((why=pictureWhy(m.pictures[j]))) return {ok:false, code:why};
+        c.pictures=m.pictures.slice();
+      }
+    }
+    out.push(c);
   }
   if(chars>LIMITS.inChars) return {ok:false, code:"big"};
   var max=req.max==null ? LIMITS.defOut : req.max;
   if(typeof max!=="number" || !isFinite(max) || max<1) return {ok:false, code:"bad"};
   if(max>LIMITS.maxOut) return {ok:false, code:"big"};
   var r={messages:out, max:Math.floor(max), json:req.json===true, game:"", who:""};
+  if(pics) r.pictures=pics;
   if(req.temperature!=null){
     if(typeof req.temperature!=="number" || !(req.temperature>=0 && req.temperature<=1.5)) return {ok:false, code:"bad"};
     r.temperature=req.temperature;
@@ -261,13 +331,17 @@ function limiter(){
    A call over the per-minute rate waits in the queue for its turn (later, else setTimeout) rather than failing: a game
    that asks in bursts slows down instead of losing its turns to the fallback.
    ledger() and budget() return the live objects (changed() is called after the ledger changes, so the caller can save);
-   ask(q) sends q = {messages, max, temperature, line?, quick?, onText, onUsage} down the store apps' line (or the player's line
+   ask(q) sends q = {messages, max, temperature, line?, quick?, pictures?, onText, onUsage} down the store apps' line (or the player's line
    q.line, which ask checks) and is the only way out.
-   chat(app, req, onText, onRetry) -> Promise of {text, json?, usage:{in, out, cached, est}} with .stop(); rejects with
+   For a call with pictures, env also has sees(r) -> null or the code that refuses it before anything is opened ("blind":
+   the line cannot read pictures) and pictures(list) -> Promise<[{url, w, h}]> (pictures.js ready). consent(ready) ->
+   Promise<boolean> is the caller's question to the player, asked with the very pictures that would go out; without one the
+   answer is no. Such a call is in no queue until then and costs nothing; a call without pictures never comes near this.
+   chat(app, req, onText, onRetry, consent) -> Promise of {text, json?, usage:{in, out, cached, est}} with .stop(); rejects with
    e.code and e.tries (how many times it went out). onRetry({n, of, why}) is called before try n of `of` goes out, after
    try n-1 failed with why: the text streamed so far is void, the next try starts it again. */
 function gate(env){
-  var live=[], queue=[], waits=[], cool={}, lastGo={}, held={app:{}, game:{}, all:0}, rate=limiter();
+  var live=[], queue=[], waits=[], prep=[], opening=Promise.resolve(), cool={}, lastGo={}, held={app:{}, game:{}, all:0}, rate=limiter();
   function liveOf(app){ var n=0; live.forEach(function(c){ if(c.app===app) n++; }); return n; }
   /* the line a call goes down ("" for the runtime's own pick), for the provider's rate limit */
   function lane(c){ return c.r.line || ""; }
@@ -329,6 +403,7 @@ function gate(env){
     if(c.r.temperature!=null) q.temperature=c.r.temperature;
     if(c.r.line) q.line=c.r.line;
     if(c.r.json) q.json=true;  /* only a model near the player is told so (ai.js) */
+    if(c.r.pictures) q.pictures=true;  /* the line's vision model reads it */
     if(c.r.quick) q.quick=true;
     else q.room=true;  /* a turn that may think gets room for its thinking in max_tokens (ai.js) */
     var p=env.ask(q);
@@ -358,7 +433,30 @@ function gate(env){
     }
     p.then(function(got){ settle(got,null); },function(e){ settle("",e && typeof e.code==="string" ? e : fail("offline")); });
   }
-  function chat(app,req,onText,onRetry){
+  /* open the pictures (one call at a time), ask the player, then into the queue like any other call */
+  function prepare(c,consent){
+    var list=[];
+    function out(){ var i=prep.indexOf(c); if(i<0) return false; prep.splice(i,1); return true; }
+    c.r.messages.forEach(function(m){ if(m.pictures) list=list.concat(m.pictures); });
+    prep.push(c);
+    var open=opening.then(function(){ return prep.indexOf(c)<0 ? null : env.pictures(list); });
+    opening=open.then(function(){},function(){});
+    open.then(function(ready){
+      if(!ready || prep.indexOf(c)<0) return false;
+      c.r.messages=withPictures(c.r.messages,ready);
+      ready.forEach(function(p){ c.inEst+=pictureTokens(p.w,p.h); });
+      c.need=c.inEst+c.r.max;
+      /* asked last: the player is not bothered about a call that the budget refuses anyway */
+      var why=allow(env.ledger(),env.budget(),c.app,c.r.game,c.need,held,env.now());
+      if(why) throw fail(why);
+      return consent ? consent(ready) : false;
+    }).then(function(yes){
+      if(!out()) return;
+      if(yes!==true){ c.reject(fail("denied")); return; }
+      queue.push(c); pump();
+    },function(e){ if(out()) c.reject(e && typeof e.code==="string" ? e : fail("bad")); });
+  }
+  function chat(app,req,onText,onRetry,consent){
     var c={app:app, onText:onText, onRetry:typeof onRetry==="function" ? onRetry : null, stopped:false, tries:0}, ok=clean(req);
     var pr=new Promise(function(resolve,reject){ c.resolve=resolve; c.reject=reject; });
     pr.stop=function(){
@@ -366,6 +464,8 @@ function gate(env){
       if(c.waiting){ c.waiting=false; waits.splice(waits.indexOf(c),1); c.reject(fail("stopped")); return; }
       var i=queue.indexOf(c);
       if(i>=0){ queue.splice(i,1); c.reject(fail("stopped")); return; }
+      i=prep.indexOf(c);
+      if(i>=0){ prep.splice(i,1); c.reject(fail("stopped")); return; }
       if(c.call && c.call.stop) c.call.stop();
     };
     if(!ok.ok){ c.reject(fail(ok.code)); return pr; }
@@ -374,23 +474,31 @@ function gate(env){
     c.need=c.inEst+c.r.max;
     var why=allow(env.ledger(),env.budget(),app,c.r.game,c.need,held,env.now());
     if(why){ c.reject(fail(why)); return pr; }
-    if(queue.length>=LIMITS.queue){ c.reject(fail("busy")); return pr; }
+    if(queue.length+prep.length>=LIMITS.queue){ c.reject(fail("busy")); return pr; }
+    if(c.r.pictures){
+      why=env.sees ? env.sees(c.r) : null;
+      if(why){ c.reject(fail(why)); return pr; }
+      prepare(c,consent);
+      return pr;
+    }
     queue.push(c); pump();
     return pr;
   }
   /* every call of one app, queued or in flight, stops (the app closed or the page went away) */
   function stopApp(app){
     queue=queue.filter(function(c){ if(c.app!==app) return true; c.reject(fail("stopped")); return false; });
+    prep=prep.filter(function(c){ if(c.app!==app) return true; c.stopped=true; c.reject(fail("stopped")); return false; });
     live.forEach(function(c){ if(c.app===app){ c.stopped=true; if(c.call && c.call.stop) c.call.stop(); } });
     waits=waits.filter(function(c){
       if(c.app!==app) return true;
       c.waiting=false; c.stopped=true; c.reject(fail("stopped")); return false;
     });
   }
-  return {chat:chat, stopApp:stopApp, busy:function(){ return live.length+queue.length+waits.length; }, held:function(){ return held; }};
+  return {chat:chat, stopApp:stopApp, busy:function(){ return live.length+queue.length+waits.length+prep.length; }, held:function(){ return held; }};
 }
 
 window.LopdaAiGate={LIMITS:LIMITS, DEFAULTS:DEFAULTS, BUILTIN:BUILTIN, KEEP_DAYS:KEEP_DAYS, KEEP_GAMES:KEEP_GAMES,
+  PICTURES:PICTURES, pictureTokens:pictureTokens, estimateMessages:estimateMessages, fit:fit, enlarge:enlarge, hasPictures:hasPictures, withPictures:withPictures,
   dayKey:dayKey, monthKey:monthKey, estimate:estimate, messagesText:messagesText, clean:clean, extractJson:extractJson,
   emptyLedger:emptyLedger, loadLedger:loadLedger, toDoc:toDoc, record:record, endGame:endGame, spentBy:spentBy,
   appsMonth:appsMonth, gameSpent:gameSpent, rows:rows, loadBudget:loadBudget, budgetDoc:budgetDoc, limitsFor:limitsFor,

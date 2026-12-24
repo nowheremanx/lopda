@@ -73,7 +73,7 @@ No other files are loaded. Images, sounds and fonts must be embedded in
 | `i18n` | Optional. Store text in other languages: `{"en": {"name", "description"}, "zh": {...}}`. Only `zh` and `en`, only those two fields, same rules as above. The store and home screen show the entry for the player's language and fall back to `name` / `description`. |
 | `author` | Name or handle. |
 | `license` | One of: `MIT`, `0BSD`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Apache-2.0`, `CC0-1.0`, `Unlicense`. |
-| `permissions` | Array. Usually empty. Eight capabilities (`lopda/1`): `"files"`, the app may export and import files, each time confirmed by the player (section 6.2); `"motion"`, tilt, shake and heading; `"mic"`, the microphone's loudness and pitch (both section 6.4); `"notes"`, the app may add text to a note of its own in the player's notes, each time confirmed by the player (section 6.5); `"camera"`, the app may ask for a photo, which the player takes in the runtime's viewfinder and the app gets as a small four-tone picture (section 6.6); `"wordbook"`, the app may read and change the player's word book (section 6.7); `"link"`, the app may open a message link to the same app on one other handheld, over sound (section 6.8, runtime 0.58.0+); `"ai"`, the app may send text to the player's own AI line and get text back, within the player's budgets (section 6.12, runtime 1.22.0+, experimental). The store shows them as icons on the app's entry and asks the player before installing (runtime 0.44.0+); an app allowed then does not ask on first use, while files and notes still confirm every call. Anything else fails the checker. |
+| `permissions` | Array. Usually empty. Eight capabilities (`lopda/1`): `"files"`, the app may export and import files, each time confirmed by the player (section 6.2); `"motion"`, tilt, shake and heading; `"mic"`, the microphone's loudness and pitch (both section 6.4); `"notes"`, the app may add text to a note of its own in the player's notes, each time confirmed by the player (section 6.5); `"camera"`, the app may ask for a photo, which the player takes in the runtime's viewfinder and the app gets as a small four-tone picture (section 6.6); `"wordbook"`, the app may read and change the player's word book (section 6.7); `"link"`, the app may open a message link to the same app on one other handheld, over sound (section 6.8, runtime 0.58.0+); `"ai"`, the app may send text to the player's own AI line and get text back, within the player's budgets (section 6.12, runtime 1.22.0+, experimental); pictures too (runtime 1.22.7+), after one more question to the player. The store shows them as icons on the app's entry and asks the player before installing (runtime 0.44.0+); an app allowed then does not ask on first use, while files and notes still confirm every call. Anything else fails the checker. |
 | `buttons` | Optional, `lopda/1` only. `true` shows the chin buttons while the app runs (section 4). Leave it out for touch-only apps. |
 | `cheats` | Optional, `lopda/1` only (runtime 1.21.0+). Cheats for players and testers, applied by the Terminal's `cheat` command to the app's save (section 2.1). Older runtimes ignore the field. |
 
@@ -859,8 +859,8 @@ check that `PAD.roster` exists, and treat `undefined` as nobody.
 
 ### 6.12 AI
 
-An app can send text to the player's own AI line and get text back: AI players in a game, a character who answers,
-a word game judged by a model. Added in runtime 1.22.0, **experimental**: check that `PAD.ai` exists, declare
+An app can send text, and pictures since runtime 1.22.7, to the player's own AI line and get text back: AI players in a
+game, a character who answers, a word game judged by a model, a drawing that gets marked. Added in runtime 1.22.0, **experimental**: check that `PAD.ai` exists, declare
 `"permissions": ["ai"]`, and keep the app playable (or at least explainable) without it. The player brings the key
 (Settings → AI 线路) and pays the provider; the runtime never shows the app the key or the address. An app may list the
 player's lines (their names and models) and send a call down one of them, so the player can seat different models at
@@ -868,7 +868,8 @@ one table; without that, the runtime picks the line.
 
 ```js
 await PAD.ai.status()
-// -> {state: "ready" | "off" | "nokey" | "over" | "busy", left: {day, month}}   left: tokens
+// -> {state: "ready" | "off" | "nokey" | "over" | "busy", left: {day, month}, pictures: "yes" | "no" | "maybe"}
+//    left: tokens; pictures (runtime 1.22.7): can the line the runtime picks read pictures? See "Pictures" below
 
 const call = PAD.ai.chat({
   messages: [{role: "system", content: "..."}, {role: "user", content: "..."}],
@@ -888,7 +889,7 @@ const call = PAD.ai.chat({
 call.stop();
 const r = await call;  // {text, json?, usage: {in, out, cached, est}}
 await PAD.ai.usage("g7");   // -> {calls, in, out} of one game, or of today without an argument
-await PAD.ai.lines();       // -> [{id, name, model, def}]: the player's lines that are on, the runtime's own pick first
+await PAD.ai.lines();       // -> [{id, name, model, def, pictures}]: the player's lines that are on, the runtime's own pick first
                             //    (def: true). Names and models only, never a key. Let the player choose; don't store an
                             //    id for long: a line can be turned off or deleted (then the call fails as `noline`).
 PAD.ai.endGame("g7");       // the game is over: its total is closed on the player's usage page
@@ -901,11 +902,44 @@ PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; it
   Call it only from the player's own tap, for example as a "set up AI" item shown while `status()` is `nokey`, `off` or
   `over`. The runtime ignores it over its own dialogs and more than once every two seconds.
 
+- **Pictures** (runtime 1.22.7; check `PAD.ai.pictures`, which is `{max: 4, side: 1024}` there and undefined before. An older
+  runtime does not know the field and would send the words without the picture, so do check).
+
+  ```js
+  const photo = await PAD.camera.snap({size: "large"});            // {w, h, px}, four tones
+  const file = await PAD.importFile({accept: ["image/*"]});        // {name, type, data}: data is a data: URL
+  const r = await PAD.ai.chat({messages: [
+    {role: "user", content: "Which of these is the cat?", pictures: [photo, file.data, canvas.toDataURL("image/png")]}]});
+  ```
+
+  - `pictures` goes on a `user` message, next to `content` (which may be `""`). Each one is a base64 `data:` URL of a JPEG, PNG,
+    WebP or GIF (its first frame; HEIC where the browser opens it), as large as a 2 MB file, or a four-tone picture `{w, h, px}`
+    as `PAD.camera.snap` gives it. **Never an address**: anything else fails as `bad`, and the runtime fetches nothing for an app.
+  - At most **4 in one call**, over all its messages (`big`). The runtime scales each one down to 1024 pixels on its long edge and
+    writes it again as a JPEG, so the place and time a phone stored in a photo stay behind. A four-tone picture is enlarged in
+    whole steps instead, to 512 or a little more. A picture under 16 pixels on a side after that is `bad`.
+  - **Who reads it**: the same line the call would take anyway, with that line's *vision model* (Settings → AI line), which may
+    be another model than the one that writes. Calls without pictures are what they always were.
+  - **Can the line read pictures?** `status().pictures` says so for the runtime's pick and `lines()[i].pictures` for each line:
+    `"yes"` (the player's line test saw it read one, or it is the provider's own vision model), `"no"` (known to be blind, or the
+    provider refused a picture since the page opened) or `"maybe"` (a model the player typed and nobody has tried). Offer the
+    picture on `"yes"` and `"maybe"`; on `"no"` say so, and let the player pick another line or open Settings.
+  - A line that cannot fails as **`blind`**: before anything is sent when that is known, or when the provider's refusal says so. It is
+    not retried, and the picture is never moved to another line by itself. A model that quietly ignores a picture and guesses
+    cannot be told from one that saw it: if that matters, ask something only a picture answers.
+  - **The player is asked** the first time an app sends pictures, with those very pictures shown and the line named; after a
+    yes this app is not asked about again, until the player takes it back in Settings → Sensors and permissions. A no is `denied`,
+    and text calls go on. The install dialog does not cover this. So tell the player *in the app* that the picture goes to
+    their AI provider, every time that is not obvious, and send only what they just gave you for it.
+  - **Cost**: about one token per 28 x 28 pixels, so up to about 1,400 a picture, on top of the text; that is what the runtime
+    counts against the budget and in the ledger when the provider reports nothing. A conversation that sends its history again
+    sends its pictures again: keep the model's words about a picture and drop the picture from older messages.
+
 - **Failures** reject with `err.code`: `off` (the player turned AI off for this app), `nokey` (no AI line),
   `denied` (no permission, or the player said no), `over` (a budget is spent), `busy` (too many calls: 16 already
   waiting, or a runtime dialog is open; past 60 starts a minute an app's calls wait their turn instead), `big` (over the limits below), `bad` (not a request), `key`,
   `credit` (the player's balance), `http`, `server`, `offline`, `timeout`, `stopped`, `empty`, `badjson` (asked for JSON,
-  none found; `err.text` holds the answer, `err.usage` what it cost), `noline` (the line named in `line` is off or gone), `rate` (the provider said too many requests, HTTP 429, even after the runtime's tries). Plan a way on for each: a rule-based move, a
+  none found; `err.text` holds the answer, `err.usage` what it cost), `noline` (the line named in `line` is off or gone), `rate` (the provider said too many requests, HTTP 429, even after the runtime's tries), `blind` (pictures, and this line cannot read them; runtime 1.22.7). Plan a way on for each: a rule-based move, a
   retry later, or a line to the player.
 - **The runtime retries.** A call that failed on the way (`timeout`: nothing arrived for a minute, or three on a line whose thinking is silent; `offline`, `server`,
   `empty`, or `rate`, the provider's own "too many requests", whose tries wait longer and after which that line takes one
@@ -914,7 +948,7 @@ PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; it
   failed too, with `err.tries`. Don't add a retry of your own for these, and don't put a short timer of your own on a
   call: a reasoning model can take a minute. What is yours to retry is an answer that breaks your rules.
 - **Limits.** Messages are `{role: "system" | "user" | "assistant", content: string}`, at most 64 of them and 64 KB of
-  text together; no pictures, no tools, nothing else crosses. At most 3 calls of one app run at once (4 for all apps
+  text together, plus the pictures above; no tools, nothing else crosses. At most 3 calls of one app run at once (4 for all apps
   together); the rest wait in turn. Every call of the app stops (`stopped`) when it closes or the page is hidden.
 - **Budgets.** The player sees every app's tokens on Settings → AI 线路 → 用量与预算 and sets its caps there. The
   defaults (runtime 1.22.2+): 2,000,000 tokens a game, 3,000,000 a day and 10,000,000 a month per app, 20,000,000 a month for all store apps
@@ -922,8 +956,8 @@ PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; it
   `status().left` says what is left; show it, and end a game cleanly when it runs low.
 - **Permission.** The install dialog shows the AI icon and grants it. An app that has the permission but no grant
   (installed before it asked, or an update added it) gets the runtime's own dialog on its first `chat`, once.
-- **What to send.** Only what the game needs. The text goes to the player's AI provider; never send the player's notes,
-  photos or word book, and say in the app what is sent. The store review checks the prompts in your source.
+- **What to send.** Only what the game needs. It all goes to the player's AI provider; never send the player's notes or word
+  book, or a picture they did not just take, pick or draw for this, and say in the app what is sent. The store review checks the prompts in your source.
 - **Your engine decides.** Treat an answer as a proposal: check it against the legal moves, retry once with the reason,
   then fall back to a rule of your own. A model's answer must never be able to break your rules.
 - **Text on screen.** A model can write any character, and a `data-lo-font` block holds only the ones your app uses, so
@@ -933,7 +967,9 @@ PAD.ai.openSettings();      // runtime 1.22.1: leave for Settings -> AI line; it
   it also records a game for a free replay.
 - `sdk/dev.html` answers with a fake AI (it echoes the last message, or fills in the JSON shape the question asks for), so an app
   can be built without a key; it can also ask a model on the same computer (Ollama, LM Studio). `sdk/template-ai/` is a whole small
-  game to copy (`sdk/AI-GAME.md`). `sdk/examples/ai-echo` is the smallest example, `sdk/examples/ai-duel` a two-fighter game on lo-agents.
+  game to copy (`sdk/AI-GAME.md`). `sdk/examples/ai-echo` is the smallest example, `sdk/examples/ai-picture` the smallest with a picture, `sdk/examples/ai-duel` a two-fighter
+  game on lo-agents. The fake AI says how many pictures came, how large, and where the first is dark; its second line cannot
+  see. On a phone, `runtime/?example=ai-picture` runs an example in the handheld itself, with the player's own line.
 
 ## 7. Size and quality
 
