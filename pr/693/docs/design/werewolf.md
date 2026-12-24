@@ -432,9 +432,9 @@ Tokens a game with every look-up used (`tools/werewolf-cost.mjs --level`, an upp
 
 | Seats | Basic | Medium | Advanced |
 |---|---|---|---|
-| 6 | 80k | 141k | 265k |
-| 9 | 162k | 294k | 565k |
-| 12 | 313k | 606k | 1,207k |
+| 6 | 84k | 147k | 276k |
+| 9 | 164k | 298k | 572k |
+| 12 | 319k | 618k | 1,229k |
 
 Most of it is the same text sent again, which the providers that cache charge less for. The runtime allows 60 calls a minute
 and 2,000,000 tokens a game and 3,000,000 a day per app: about two advanced games of twelve a day.
@@ -498,9 +498,47 @@ villagers filled in. And its advice to check "someone who claimed a role" had se
 **Whose check is lost.** The seer is told each night whom a check would say nothing new about: checked already, claiming the
 seer against them, proven good. The choice stays theirs.
 
-**A quiet night.** "第一页大概率是平安夜，但是AI总是说……狼可能压刀": our werewolves must attack every night and never one of their own, so nobody dead means the
-save, always. The rules say it, and it stands under PROVEN TO ALL, with "it is no sign of who anybody is". The one other way,
+**A quiet night.** "第一页大概率是平安夜，但是AI总是说……狼可能压刀": our werewolves must attack every night, so nobody dead means the
+save, always (not that the player saved is good, see the next section). The rules say it, and it stands under PROVEN TO ALL, with "it is no sign of who anybody is". The one other way,
 a werewolf seat that sat the night out after its line dropped, is left unclaimed. The question on day 1 asks for something
 better than a guess about the night: a question to a named player, or what is believable in a claim.
 
 About a tenth more tokens a game. Not measured with a real model.
+
+## The werewolves may attack one of their own (自刀, 0.10.0)
+
+The owner asked whether "no empty kill" and "no self-kill" were reasonable and which is more fun. The rules on langrensha.net (口袋狼人杀) allow both
+(https://www.langrensha.net/strategy/2021050801.html), and NetEase's guide treats the self-kill as an everyday ruse
+(https://langrensha.163.com/hantiao/jiaoxue/2018/07/05/26897_719013.html). The owner, 2026-12-24: "统统开放自刀……游戏规则统一，玩家玩起来也更顺畅": every board
+has it. An empty kill stays out: it seldom pays, and without it a quiet night still proves the save.
+
+**What it does to certainty.** The referee used to call a player the werewolves had attacked good. Now:
+
+- `proven().good` holds only the hunter who shot and the idiot with an open card. Deaths that must have been attacks are
+  `proven().kills`, said to be "nearly surely good".
+- The witch hears that whoever was attacked is most likely good, unless they attacked their own to win her save. If that
+  player claims the seer: the real one, or a werewolf made to look like it.
+- The count of werewolves leaves out an own attack nobody saved. The most there can be stays certain; the least can be one too high
+  after such a blunder. The test plays 750 games with own attacks and holds the count to that.
+- The werewolves' team is told when the save bought trust for one of them, in every turn, and that the witch should be the one
+  to say it. A dead teammate reads "your own attack, which the witch did not save" instead of the poison.
+- A fake seer may now call the player the witch saved a werewolf; it is told that this sets her against it.
+
+**What it is worth**, wolf win rate with guesses landing on a wolf 55% of the time, when the table leaves whoever the witch saved alone:
+
+| The witch saves on night 1 | 6 | 9 | 12 |
+|---|---|---|---|
+| always: an ordinary kill / a quiet werewolf / the fake seer | 61 / 87 / 72 | 69 / 88 / 76 | 74 / 90 / 80 |
+| 3 in 4 | 68 / 74 / 64 | 73 / 78 / 70 | 77 / 81 / 74 |
+| 1 in 2 | 73 / 61 / 55 | 76 / 66 / 64 | 81 / 72 / 68 |
+
+So it is strong on every board, six seats included, as long as the witch nearly always saves and the saved player is trusted
+blindly. That is why no prompt calls that player good any more. The werewolves are told to use a quiet teammate, never the
+one who claims the seer, and never once the save is spent (the app does not take it from an AI seat then; a person may).
+
+**A coin.** Asked cold, a model does the same thing every game, and a ruse played always or never fools nobody. In one game in
+four, by the deal's seed, the team is told on night 1 that a coin says to attack its own, "unless you have a better reason not to".
+
+**The screen.** A player who is a werewolf finds their own team on a line apart, under "或者刀自己人，骗女巫的解药", and has to press twice.
+
+Not measured with a real model.

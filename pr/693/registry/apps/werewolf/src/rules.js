@@ -3,7 +3,8 @@
  * The engine of the werewolf app (docs/design/werewolf.md); tools/werewolf-sim.mjs plays it with rule bots, and
  * src/agents.js asks the AI seats.
  *
- * The board: 2 wolves, the seer, the witch, 2 villagers. Nights run wolves, witch, seer. The witch has one save
+ * The board: 2 wolves, the seer, the witch, 2 villagers. Nights run wolves, witch, seer. The wolves must attack every
+ * night, and may attack one of their own (自刀, since 0.10.0, on every board; no empty kill). The witch has one save
  * and one poison for the game, uses at most one a night, may save herself on the first night only, and is not
  * told the victim once her save is gone. At dawn the dead are named without the cause; only the first night's dead
  * and the voted out leave last words. The day is speeches in seat order, then one vote; a tie has the tied speak
@@ -88,7 +89,7 @@
     if (s.winner) return null;
     var i, live = alive(s);
     if (s.step === "wolf") {
-      return { kind: "wolf", seats: seatsOf(s, "wolf", true), options: live.filter(function (x) { return !isWolf(s, x); }) };
+      return { kind: "wolf", seats: seatsOf(s, "wolf", true), options: live, own: seatsOf(s, "wolf", true) };
     }
     if (s.step === "witch") {
       i = seatsOf(s, "witch", true)[0];
