@@ -66,7 +66,7 @@ var T={
   versions:[], versionsOk:false, versionsLoad:null, versionsFail:false, versionPick:0, projects:null, projectsLoading:false,
   projectFolder:"", templatePick:"", importData:null, guidePage:0,
   /* 12.16: the assistant's one request and the preview waiting for 采用 */
-  aiBusy:false, aiJob:null, aiPreview:null, tapeGen:0, aiNote:"", aiTrouble:null, scoreText:"", scoreNote:"", scorePages:[], scorePagePick:-1,
+  aiBusy:false, aiJob:null, aiPreview:null, asks:[], aiWhere:"song", aiLock:{}, aiFrom:null, aiTok:0, tapeGen:0, aiNote:"", aiTrouble:null, scoreText:"", scoreNote:"", scorePages:[], scorePagePick:-1,
   aiCard:"", aiStage:"", aiSig:null, aiMark:false, aiT0:0, aiLast:0, aiTick:0,
   /* the player: one chain clock, chainPat is what is scheduled, playPat is what the ears hear */
   playing:false, mode:"", playPat:0, chainPat:0, pendingPat:-1, queued:-1, boundaryGlobal:0,
@@ -321,7 +321,7 @@ function loadStore(){
    A version is a full song in data/users/local/studio/versions/<project id>, newest first, ten at most. The undo stack
    in memory is for the last few taps; versions survive a reload and are what an AI edit stores before it lands. */
 function loadVersions(id){
-  T.versions=[]; T.versionsOk=false; T.versionsFail=false;
+  T.versions=[]; T.versionsOk=false; T.versionsFail=false; T.asks=[];
   var r=refs();
   if(!r || !id){ T.versionsOk=true; T.versionsLoad=null; return Promise.resolve(); }
   return (T.versionsLoad=r.versions.doc(id).get().then(function(sn){
@@ -333,18 +333,31 @@ function loadVersions(id){
       got=SONGS.validate(v.song);
       if(got.song) T.versions.push({at:v.at,name:typeof v.name==="string"?v.name.slice(0,40):"",song:got.song});
     }
+    T.asks=askList(data && data.asks);
     T.versionsOk=true;
-    if(T.sheet==="versions") renderSheet();
+    if(T.sheet==="versions" || (T.sheet==="ai" && !T.aiBusy && T.asks.length)) renderSheet();
   },function(){
     if(T.id!==id) return;
     T.versions=[]; T.versionsOk=false; T.versionsFail=true;
     if(T.sheet==="versions") renderSheet();
   }));
 }
+/* The last requests an AI edit of this tape was asked, with what became of each (12.30): the AI is told the newest
+   three, so "less of that" has something to point at. Beside the versions, because they share the tape's life. */
+function askList(list){
+  return (Array.isArray(list)?list:[]).filter(function(x){ return x && typeof x.text==="string" && x.text; }).slice(-6).map(function(x){
+    return {text:x.text.slice(0,200), reply:typeof x.reply==="string"?x.reply.slice(0,160):"", used:x.used==="yes"||x.used==="some"?x.used:"no"};
+  });
+}
+function noteAsk(pv,used){
+  if(!pv || !pv.ask) return;
+  T.asks=askList(T.asks.concat([{text:pv.ask, reply:pv.reply, used:used}]));
+  if(T.versionsOk) writeVersions();
+}
 function writeVersions(){
   var r=refs();
   if(!r || !T.id || !T.metaOk) return Promise.resolve(false);
-  return r.versions.doc(T.id).set({v:1,versions:T.versions}).then(function(){ return true; },function(e){
+  return r.versions.doc(T.id).set(T.asks.length ? {v:1,versions:T.versions,asks:T.asks} : {v:1,versions:T.versions}).then(function(){ return true; },function(e){
     toast(LP.saveFail(e));
     return false;
   });
@@ -728,6 +741,7 @@ function setSong(song){
   if(!song) return;
   if(T.playing && T.ctx) reanchor(song.bpm);
   T.song=song;
+  T.aiFrom=null; T.aiLock={}; T.aiWhere="song";
   T.tapeGen=(T.tapeGen||0)+1;   /* a loaded, opened or cleared tape: an AI edit asked of the one before it no longer fits */
   if(T.tape) T.tape.set(song.tape);
   if(!T.song.patterns || !T.song.patterns[T.pat]) T.pat=0;
@@ -2594,43 +2608,168 @@ function scoreLostText(code){
   if(code==="note:arp") return tr("studio.score.note.arp");
   return "";
 }
-function renderAiSheet(){
-  var sh=tabPage(false), i;
-  if(aiPreviewStale(T.aiPreview)) T.aiPreview=null;
-  if(T.aiPreview){
-    var pr=el("div","st-ai-preview");
-    pr.appendChild(el("p","st-ai-reply",T.aiPreview.reply||tr("studio.ai.done")));
-    if(T.aiPreview.card) pr.appendChild(el("p","st-ai-card",T.aiPreview.card));
-    if(Array.isArray(T.aiPreview.lost)){
-      var lost=T.aiPreview.lost, shown=0, li;
-      for(i=0;i<lost.length&&shown<3;i++){
-        li=scoreLostText(lost[i]);
-        if(li){ pr.appendChild(el("p","st-ai-card",li)); shown++; }
-      }
-      if(lost.length>shown) pr.appendChild(el("p","st-ai-card",tr("studio.score.lost.more",{n:lost.length-shown})));
-    }
-    pr.appendChild(el("p","st-sheet-label",isAiDraft(T.aiPreview)?tr("studio.ai.newtape"):tr("studio.ai.ops",{n:(T.aiPreview.ops||[]).length})));
-    sh.appendChild(pr);
-    var arow=el("div","st-sheet-row");
-    if((T.aiPreview.ops&&T.aiPreview.ops.length) || isAiDraft(T.aiPreview)){
-      var apply=el("button","st-sheet-btn",""); apply.type="button"; apply.textContent=tr("studio.ai.apply");
-      apply.onclick=function(){ applyAiPreview(true); };
-      arow.appendChild(apply);
-    }
-    var drop=el("button","st-sheet-btn",""); drop.type="button"; drop.textContent=tr("studio.ai.drop");
-    drop.onclick=function(){ T.aiPreview=null; renderSheet(); };
-    arow.appendChild(drop);
-    sh.appendChild(arow);
-    var brow=el("div","st-sheet-row");
-    var back=el("button","st-sheet-btn",""); back.type="button"; back.textContent=tr("studio.ai.retry");
-    back.onclick=function(){ T.aiPreview=null; renderSheet(); };
-    brow.appendChild(back);
-    sh.appendChild(brow);
+/* ---------- the AI tab (12.30) ----------
+   Where, which tracks, what: the first two are held by the harness (studio-edit.js outside()), not only asked for. */
+function aiPart(){ return SONGS.partOf(T.song,T.pat); }
+function aiScope(){
+  var where=T.aiWhere, part=aiPart(), pats=null, name="", i, tracks;
+  if(where==="part" && !part) where="song";
+  if(where==="pat"){ pats=[T.pat]; name="pattern "+patLabel(T.pat); }
+  if(where==="part"){
+    pats=[]; name=part;
+    for(i=0;i<T.song.patterns.length;i++) if(SONGS.partOf(T.song,i)===part) pats.push(i);
+  }
+  tracks=EDIT.ALL_TRACKS.filter(function(id){ return !T.aiLock[id]; });
+  return {patterns:pats, tracks:tracks.length<EDIT.ALL_TRACKS.length ? tracks : null, name:name, where:where};
+}
+function aiNames(ids){ return ids.map(screenName).join(tr("studio.menu.and")); }
+function renderAiScope(p){
+  var part=aiPart(), now=aiScope().where, opts, locked;
+  function opt(id,label){ return {label:label, on:now===id, act:"ai-"+id, fn:function(){ T.aiWhere=id; keepNote(); renderSheet(); }}; }
+  opts=[opt("song",tr("studio.ai.where.song"))];
+  if(part) opts.push(opt("part",tr("studio.part."+part)));
+  opts.push(opt("pat",tr("studio.pat.label",{p:patLabel(T.pat)})));
+  p.appendChild(M.cap(tr("studio.menu.where")));
+  p.appendChild(M.seg(opts));
+  var box=M.seg(EDIT.ALL_TRACKS.map(function(id){
+    return {label:screenName(id), on:!T.aiLock[id], act:"ai-track-"+id, fn:function(){
+      if(!T.aiLock[id] && EDIT.ALL_TRACKS.filter(function(x){ return !T.aiLock[x]; }).length<2) return;   /* one has to stay open */
+      T.aiLock[id]=!T.aiLock[id]; keepNote(); renderSheet();
+    }};
+  }));
+  box.classList.add("st-ticks");
+  p.appendChild(box);
+  locked=EDIT.ALL_TRACKS.filter(function(id){ return T.aiLock[id]; });
+  if(locked.length) p.appendChild(M.hint(tr("studio.ai.locked",{what:aiNames(locked)})));
+}
+/* a re-render keeps the words being written */
+function keepNote(){ var i=$("studio-ai-input"); if(i) T.aiNote=i.value; }
+function firstSlot(list){
+  var chain=T.song.song||[], i;
+  for(i=0;i<chain.length;i++) if(list.indexOf(chain[i])>=0) return i;
+  return 0;
+}
+function aiKept(pv){ return EDIT.carry(pv.base,pv.after,T.aud?T.aud.song:T.song,pv.keep); }
+/* four lanes over the patterns that changed, what the edit wrote in ink, what was there before in the middle tone */
+function changePicture(pv){
+  var pats=[], i, box=el("div","st-change");
+  pv.parts.forEach(function(t){ t.patterns.forEach(function(p){ if(pats.indexOf(p)<0) pats.push(p); }); });
+  if(!pats.length) return null;
+  pats.sort(function(a,b){ return a-b; });
+  pats=pats.slice(0,8);
+  EDIT.ALL_TRACKS.forEach(function(id){
+    var row=el("div","st-change-row"), d=["",""], w=Math.max(1,pats.length), lo=99, hi=-99;
+    function notes(song,p){ var pt=song.patterns[p]; return pt && pt.notes && pt.notes[id] || []; }
+    function key(n){ return [n.t,n.key||"",n.deg,n.acc||0,n.q||"",n.len].join("|"); }
+    if(id!=="drums") pats.forEach(function(p){ notes(pv.after,p).forEach(function(n){ if(!SONGS.isRest(n)){ lo=Math.min(lo,n.deg); hi=Math.max(hi,n.deg); } }); });
+    pats.forEach(function(p,at){
+      var was={}, same=true, old=notes(pv.base,p), cur=notes(pv.after,p);
+      old.forEach(function(n){ was[key(n)]=1; });
+      same=JSON.stringify(old)===JSON.stringify(cur);
+      cur.forEach(function(n){
+        if(SONGS.isRest(n)) return;
+        var x=at*192+n.t/2, y, l;
+        if(id==="drums"){ y=SONGS.DRUMS.indexOf(n.key); y=y===0?10:y===1?6:2; l=6; }
+        else { y=12-(hi>lo ? Math.round((n.deg-lo)/(hi-lo)*10) : 5); l=Math.max(6,n.len/2-4); }
+        d[same || was[key(n)] ? 0 : 1]+="M"+x+" "+y+"h"+l+"v3h-"+l+"z";
+      });
+    });
+    row.appendChild(el("span","",screenName(id)));
+    var pic=el("span","st-change-pic");
+    pic.innerHTML='<svg viewBox="0 0 '+w*192+' 17" preserveAspectRatio="none" aria-hidden="true"><path class="off" d="'+d[0]+'"/><path d="'+d[1]+'"/></svg>';
+    row.appendChild(pic);
+    box.appendChild(row);
+  });
+  return box;
+}
+function partText(t){
+  if(t.id==="set") return t.chain ? tr("studio.menu.diff.chain") : tr("studio.ai.part.set");
+  if(!t.patterns.length) return tr("studio.menu.diff.sound");
+  return tr("studio.ai.part",{p:t.patterns.slice(0,5).map(patLabel).join(" ")+(t.patterns.length>5?"…":""), n:t.n});
+}
+function dropPreview(used){
+  var pv=T.aiPreview;
+  stopPlay();
+  T.aiPreview=null; T.aiFrom=null;
+  if(pv && pv.after) noteAsk(pv,used||"no");
+}
+/* an edit, before it is on the tape: hear it, untick what should stay as it was, use it or go on from it */
+function renderAiEdit(sh,pv){
+  var box=el("div","st-ai-preview"), pic, first=[], any, on=T.aud && T.aud.id;
+  sh.appendChild(box);
+  box.appendChild(el("p","st-ai-reply",pv.reply));
+  if(pv.question){
+    pv.options.forEach(function(o){
+      box.appendChild(M.btn({label:o, act:"ai-option", fn:function(){ askAi(pv.ask,"edit",{ask:pv.question, text:o}); }}));
+    });
+    box.appendChild(M.btn({label:tr("studio.ai.retry"), act:"ai-again", fn:function(){ T.aiNote=pv.ask; T.aiPreview=null; renderSheet(); }}));
     return;
   }
+  if(!pv.parts.length){
+    box.appendChild(M.hint(tr("studio.ai.ops",{n:0})));
+    box.appendChild(M.row([M.btn({label:tr("studio.ai.retry"), main:true, act:"ai-again", fn:function(){ T.aiNote=pv.ask; T.aiPreview=null; renderSheet(); }})]));
+    aiTokens(box,pv);
+    return;
+  }
+  pic=changePicture(pv);
+  if(pic){ box.appendChild(pic); box.appendChild(M.hint(tr("studio.ai.dark"))); }
+  pv.parts.forEach(function(t){ first=first.concat(t.patterns); });
+  any=pv.parts.some(function(t){ return pv.keep[t.id]; });
+  function hear(id,song){ return function(){ if(on===id){ stopPlay(); return; } audition(song(),id,firstSlot(first)); }; }
+  box.appendChild(M.row([
+    M.btn({icon:on==="before"?"stop":"play", label:tr("studio.ai.hear.before"), act:"ai-before", fn:hear("before",function(){ return pv.base; })}),
+    M.btn({icon:on==="after"?"stop":"play", label:tr("studio.ai.hear.after"), main:true, act:"ai-after", off:!any, fn:hear("after",function(){ return aiKept(pv).song; })})
+  ]));
+  box.appendChild(M.cap(tr("studio.ai.keep")));
+  pv.parts.forEach(function(t){
+    var b=M.item({title:t.id==="set" ? tr("studio.ai.set") : screenName(t.id), right:partText(t), on:!!pv.keep[t.id], act:"ai-keep-"+t.id, fn:function(){
+      stopPlay();
+      pv.keep[t.id]=!pv.keep[t.id];
+      renderSheet();
+    }});
+    b.classList.add("st-tick");
+    box.appendChild(b);
+  });
+  box.appendChild(M.row([
+    M.btn({label:tr("studio.ai.use"), main:true, act:"ai-use", off:!any, fn:function(){ applyAiPreview(false); }}),
+    M.btn({label:tr("studio.ai.more"), act:"ai-more", off:!any, fn:function(){ stopPlay(); T.aiFrom=pv; T.aiPreview=null; T.aiNote=""; renderSheet(); }}),
+    M.btn({label:tr("studio.ai.no"), act:"ai-drop", fn:function(){ dropPreview(); T.aiNote=pv.ask; renderSheet(); }})
+  ]));
+  aiTokens(box,pv);
+}
+function aiTokens(box,pv){ if(pv.tokens) box.appendChild(M.hint(tr("studio.ai.tokens",{n:String(pv.tokens).replace(/\B(?=(\d{3})+$)/g,",")}))); }
+/* a whole new tape: from the dice, or read from a score */
+function renderAiDraft(sh,pv){
+  var box=el("div","st-ai-preview"), lost=pv.lost, shown=0, i, li;
+  sh.appendChild(box);
+  box.appendChild(el("p","st-ai-reply",pv.reply||tr("studio.ai.done")));
+  if(pv.card) box.appendChild(el("p","st-ai-card",pv.card));
+  if(Array.isArray(lost)){
+    for(i=0;i<lost.length&&shown<3;i++){
+      li=scoreLostText(lost[i]);
+      if(li){ box.appendChild(el("p","st-ai-card",li)); shown++; }
+    }
+    if(lost.length>shown) box.appendChild(el("p","st-ai-card",tr("studio.score.lost.more",{n:lost.length-shown})));
+  }
+  box.appendChild(el("p","st-sheet-label",tr("studio.ai.newtape")));
+  box.appendChild(M.row([
+    M.btn({icon:"play", label:tr("studio.ai.apply"), main:true, act:"ai-use", fn:function(){ applyAiPreview(true); }}),
+    M.btn({label:tr("studio.ai.no"), act:"ai-drop", fn:function(){ T.aiPreview=null; renderSheet(); }})
+  ]));
+  aiTokens(box,pv);
+}
+function renderAiSheet(){
+  var sh=tabPage(false), from;
+  if(aiPreviewStale(T.aiPreview)) T.aiPreview=null;
+  if(T.aiPreview){
+    if(isAiDraft(T.aiPreview)) renderAiDraft(sh,T.aiPreview); else renderAiEdit(sh,T.aiPreview);
+    return;
+  }
+  from=T.aiFrom;
   /* the user says which way a request goes by the button they press: edit this tape, or write a new one (decisions.md
      section 57) */
-  if(!T.aiBusy) sh.appendChild(el("p","st-sheet-label",tr("studio.ai.hint")));
+  if(!T.aiBusy && T.song) renderAiScope(sh);
+  if(from && !T.aiBusy) sh.appendChild(M.hint(tr("studio.ai.from",{what:from.ask})));
   /* a few lines that scroll inside: a request can be a paragraph (owner, 2026-10-31). Return makes a new line; the
      send button sends, and Ctrl/Cmd+Return too on a keyboard. */
   var input=el("textarea","st-name st-ai-input");
@@ -2640,6 +2779,7 @@ function renderAiSheet(){
   input.placeholder=tr("studio.ai.placeholder");
   input.value=T.aiNote||"";
   input.disabled=T.aiBusy;
+  input.oninput=function(){ T.aiNote=input.value; };
   /* Ctrl/Cmd+Return does what the first button does: edit this tape */
   input.onkeydown=function(e){ if(e.key==="Enter" && (e.ctrlKey || e.metaKey)){ e.preventDefault(); askAi(input.value,"edit"); } };
   sh.appendChild(input);
@@ -2656,49 +2796,39 @@ function renderAiSheet(){
     if(T.aiTrouble){
       var tb=el("div","st-ai-trouble");
       tb.appendChild(el("p","st-sheet-label",tr("studio.ai.trouble",{why:T.aiTrouble.why})));
-      var trow=el("div","st-sheet-row");
-      var again=el("button","st-sheet-btn",""); again.type="button"; again.id="studio-ai-again"; again.textContent=tr("studio.ai.trouble.again");
-      again.onclick=function(){ aiTroubleAnswer(true); };
-      var quit=el("button","st-sheet-btn",""); quit.type="button"; quit.id="studio-ai-quit"; quit.textContent=tr("studio.ai.trouble.stop");
-      quit.onclick=function(){ aiTroubleAnswer(false); };
-      trow.appendChild(again); trow.appendChild(quit);
-      tb.appendChild(trow);
+      tb.appendChild(M.row([
+        M.btn({id:"studio-ai-again", label:tr("studio.ai.trouble.again"), main:true, fn:function(){ aiTroubleAnswer(true); }}),
+        M.btn({id:"studio-ai-quit", label:tr("studio.ai.trouble.stop"), fn:function(){ aiTroubleAnswer(false); }})
+      ]));
       sh.appendChild(tb);
     }
+    sh.appendChild(M.row([M.btn({icon:"stop", label:tr("studio.ai.stop"), act:"ai-stop", fn:aiStopJob})]));
+    return;
   }
-  var row=el("div","st-sheet-row");
-  var sendBtn=function(id,label,mode){
-    var b=el("button","st-sheet-btn",""); b.type="button"; b.id=id; b.textContent=tr(label);
-    b.onclick=function(){ askAi(input.value,mode); };
-    row.appendChild(b);
-  };
-  /* while the AI works only 停 stays in the row: three buttons would not fit 331 px in English */
-  if(!T.aiBusy){
-    sendBtn("studio-ai-edit","studio.ai.send.edit","edit");
-    sendBtn("studio-ai-new","studio.ai.send.new","new");
+  sh.appendChild(M.row([
+    M.btn({icon:"ai", id:"studio-ai-edit", label:tr(from ? "studio.ai.more" : "studio.ai.send.edit"), main:true, fn:function(){ askAi(input.value,"edit"); }}),
+    from ? M.btn({label:tr("studio.ai.back"), act:"ai-back", fn:function(){ T.aiPreview=from; T.aiFrom=null; renderSheet(); }})
+      : M.btn({id:"studio-ai-new", label:tr("studio.ai.send.new"), fn:function(){ askAi(input.value,"new"); }})
+  ]));
+  if(T.asks.length && !from){
+    sh.appendChild(M.cap(tr("studio.ai.asked")));
+    T.asks.slice().reverse().forEach(function(a){
+      var b=M.item({title:a.text, right:tr("studio.ai.used."+a.used), act:"ai-asked", fn:function(){ T.aiNote=a.text; renderSheet(); }});
+      b.classList.add("st-asked");
+      sh.appendChild(b);
+    });
+  } else if(!from){
+    var chips=el("div","st-ai-chips");
+    [["faster","edit"],["swing","edit"],["skeleton","new"]].forEach(function(c){
+      var text=tr("studio.ai.chip."+c[0]), b=el("button","st-ai-chip",text); b.type="button";
+      b.onclick=function(){ askAi(text,c[1]); };
+      chips.appendChild(b);
+    });
+    sh.appendChild(chips);
   }
-  if(T.aiBusy){
-    var stop=el("button","st-sheet-btn",""); stop.type="button"; stop.textContent=tr("studio.ai.stop");
-    stop.onclick=aiStopJob;
-    row.appendChild(stop);
-  }
-  sh.appendChild(row);
-  var chips=el("div","st-ai-chips");
-  var chip=function(label,text,mode){
-    var b=el("button","st-ai-chip",label); b.type="button";
-    b.disabled=T.aiBusy;
-    b.onclick=function(){ askAi(text,mode); };
-    chips.appendChild(b);
-  };
-  chip(tr("studio.ai.chip.faster"),tr("studio.ai.chip.faster"),"edit");
-  chip(tr("studio.ai.chip.swing"),tr("studio.ai.chip.swing"),"edit");
-  chip(tr("studio.ai.chip.skeleton"),tr("studio.ai.chip.skeleton"),"new");
-  sh.appendChild(chips);
-  if(!T.aiBusy){
-    var state=el("p","st-sheet-label st-ai-state",aiState());
-    state.id="studio-ai-state";
-    sh.appendChild(state);
-  }
+  var state=el("p","st-sheet-label st-ai-state",aiState());
+  state.id="studio-ai-state";
+  sh.appendChild(state);
 }
 function renderScoreSheet(){
   var sh=subPage(tr("studio.score.title"));
@@ -2750,11 +2880,11 @@ function aiPreviewStale(pv){
   return !!(pv && !isAiDraft(pv) && pv.gen!==T.tapeGen);
 }
 function applyAiPreview(play){
-  var pv=T.aiPreview;
+  var pv=T.aiPreview, out, used;
+  stopPlay();              /* the ear may still be on the preview; the tape has to be back under T.song first */
   if(!pv || !T.loaded || !T.song) return;
   if(aiPreviewStale(pv)){ T.aiPreview=null; toast(tr("studio.ai.stale")); renderSheet(); return; }
-  if(!(pv.ops&&pv.ops.length) && !isAiDraft(pv)){ toast(pv.reply||tr("studio.ai.done")); return; }
-  var out=pv.song ? {song:pv.song} : EDIT.applyAll(T.song,pv.ops||[]);
+  out=pv.song ? {song:pv.song} : pv.after ? aiKept(pv) : EDIT.applyAll(T.song,pv.ops||[]);
   if(out.error){ toast(tr("studio.ai.bad")); return; }
   if(isAiDraft(pv)){
     var song=out.song, id=LP.uid();
@@ -2768,8 +2898,10 @@ function applyAiPreview(play){
     });
     return;
   }
+  used=pv.parts.every(function(t){ return pv.keep[t.id]; }) ? "yes" : "some";
   saveVersion(tr("studio.ai.before"));
-  T.aiPreview=null;
+  noteAsk(pv,used);
+  T.aiPreview=null; T.aiFrom=null;
   T.aiNote="";
   /* the whole song changes, as with undo or a restored version: the transport stops first, so a new tempo or tape
      colour is never played against the old timeline and 采用并试听 starts from the top (#449) */
@@ -2794,7 +2926,8 @@ function listenFromTop(){
 }
 /* mode: "edit" changes the open tape (undoable, a version before it), "new" writes a new tape as a draft; the button
    the user pressed decides, never the words (decisions.md section 57) */
-function askAi(text,mode){
+function askAi(text,mode,answer){
+  var from=mode==="edit" ? T.aiFrom : null, scope=null, start=null, opt={};
   text=String(text==null?"":text).trim();
   if(mode!=="edit") mode="new";
   if(!text || T.aiBusy) return;
@@ -2807,8 +2940,16 @@ function askAi(text,mode){
     renderSheet();
     return;
   }
+  stopPlay();
+  /* going on from a preview: the AI starts from what is ticked there, the comparison stays with the tape */
+  if(mode==="edit"){
+    scope=aiScope();
+    start=from ? aiKept(from).song : T.song;
+    opt={base:JSON.parse(JSON.stringify(T.song)), ask:from ? from.ask+" / "+text : text, tokens:from ? from.tokens : 0};
+  }
   T.aiBusy=true;
   T.aiPreview=null;
+  T.aiTok=0;
   T.aiCard=""; T.aiStage=""; T.aiSig=null; T.aiMark=false;
   T.aiT0=T.aiLast=Date.now();
   var gen=T.tapeGen;
@@ -2817,7 +2958,13 @@ function askAi(text,mode){
     T.aiSig=s; T.aiLast=Date.now(); T.aiMark=!T.aiMark;
     paintAiProgress();
   }
-  function ask(messages){ return LP.ai.ask({messages:messages,onSignal:onSignal,use:"studio"}); }
+  function ask(messages){
+    var got=0;      /* a stream may report its count more than once, each time the whole */
+    return LP.ai.ask({messages:messages,onSignal:onSignal,use:"studio",onUsage:function(u){
+      var n=u ? (u.in||0)+(u.out||0) : 0;
+      T.aiTok+=n-got; got=n;
+    }});
+  }
   function onStage(st){ aiStage(st); }
   function onTrouble(e){
     return new Promise(function(resolve){
@@ -2829,7 +2976,9 @@ function askAi(text,mode){
   }
   var job=mode==="new"
     ? H.skeleton({text:text,ask:ask,onStage:onStage,onTrouble:onTrouble})
-    : H.edit({song:T.song,focus:{screen:T.screen,pattern:T.pat,slot:T.slot},text:text,ask:ask,onStage:onStage,onTrouble:onTrouble});
+    : H.edit({song:start,base:T.song,scope:scope,answer:answer,
+        history:from ? T.asks.concat([{text:from.ask, reply:from.reply, used:"yes"}]) : T.asks,
+        focus:{screen:T.screen,pattern:T.pat,name:patLabel(T.pat),slot:T.slot},text:text,ask:ask,onStage:onStage,onTrouble:onTrouble});
   T.aiJob=job;
   if(T.aiTick) clearInterval(T.aiTick);
   T.aiTick=setInterval(paintAiProgress,1000);
@@ -2842,7 +2991,16 @@ function askAi(text,mode){
   }
   job.then(function(res){
     end();
-    T.aiPreview={reply:res.reply||tr("studio.ai.done"),ops:res.ops||[],draft:!!res.draft,card:T.aiCard,gen:gen};
+    if(mode==="new") T.aiPreview={reply:res.reply||tr("studio.ai.done"),ops:res.ops||[],draft:!!res.draft,card:T.aiCard,gen:gen,tokens:T.aiTok};
+    else {
+      T.aiPreview={reply:res.ask || res.reply || tr(res.cut ? "studio.ai.cut" : "studio.ai.done"), question:res.ask||"", options:res.options||[], ops:[],
+        base:opt.base, after:res.song, ask:res.ask ? text : opt.ask, gen:gen, tokens:(opt.tokens||0)+T.aiTok, keep:{}, parts:[]};
+      if(!res.ask){
+        T.aiPreview.parts=EDIT.parts(opt.base,res.song);
+        T.aiPreview.parts.forEach(function(t){ T.aiPreview.keep[t.id]=true; });
+        T.aiFrom=null;
+      }
+    }
     T.aiNote=text;
     /* another tape was opened while the AI worked: its edit is for the tape that is gone */
     if(aiPreviewStale(T.aiPreview)){ T.aiPreview=null; toast(tr("studio.ai.stale")); renderSheet(); return; }
@@ -3232,14 +3390,14 @@ function restoreVersion(n){
 }
 /* Hear a song that is not on the tape: the player reads T.song, so the tape steps aside and stopPlay() puts it back
    before anything else can look. Nothing is saved meanwhile: the pending save lands first. */
-function audition(song,id){
+function audition(song,id,slot){
   if(T.playing) stopPlay();
   if(!T.loaded || !T.song || !song) return;
   flush();
   T.aud={song:T.song, pat:T.pat, id:id};
   T.song=song;
   T.pat=0;
-  startPlay("song",0);
+  startPlay("song",slot||0);
   if(!T.playing) endAudition();
   else renderSheet();
 }
@@ -4441,6 +4599,15 @@ function leave(){
   var a=document.activeElement;
   if(a && a.blur && $("v-studio").contains(a)) a.blur();
 }
+
+/* HOME leaves the tape machine only when held (core.js holdToLeave; owner, 2026-12-24): a brush of the key stops the
+   music, a recording or an AI at work. The line under the hint says which of them goes. */
+LP.addLeaveGuard(function(key){
+  if(key!=="home" || !visible() || !T.loaded) return null;
+  if(T.aiBusy) return tr("studio.guard.ai");
+  if(T.rec!=="off") return tr("studio.guard.rec");
+  return T.metaOk ? tr("studio.guard") : "";
+});
 
 LP.builtin({id:"studio", label:"app.studio", icon:function(){ return ICON; }, view:"studio",
   open:open,

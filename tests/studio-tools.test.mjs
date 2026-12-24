@@ -149,7 +149,7 @@ test("errors: each bad argument is named, and short value lists are printed", ()
   assert.match(error({ tool: "groove", pattern: 0, style: "jazzz" }), /^groove:.*jazzz.*lofi-a/);
   assert.match(error({ tool: "groove", pattern: 0, style: "lofi-a", energy: 3 }), /^energy:/);
   assert.match(error({ tool: "chords", pattern: 0, roots: [] }), /^roots:/);
-  assert.match(error({ tool: "chords", pattern: 0, roots: [6] }), /^roots:/);
+  assert.match(error({ tool: "chords", pattern: 0, roots: [7] }), /^roots:/);
   assert.match(error({ tool: "bass", pattern: 0, rhythm: "bounce" }), /^bass:.*bounce.*whole/);
   assert.match(error({ tool: "ghost", pattern: 0, amount: 0 }), /^amount:/);
   assert.match(error({ tool: "fill", pattern: -1 }), /^pattern:/);
@@ -273,7 +273,7 @@ test("chords: object roots carry q and acc; a bare number is still the automatic
 
 test("chords: bad object roots are named, and the error lists the qualities", () => {
   const error = (roots) => T.run(fresh(), { tool: "chords", pattern: 0, roots }).error || "";
-  assert.match(error([{ root: 6, q: "m7" }]), /^roots:/);
+  assert.match(error([{ root: 7, q: "m7" }]), /^roots:/);
   assert.match(error([{ q: "m7" }]), /^roots:/);
   assert.match(error([{ root: 0, q: "blues" }]), /^roots:.*blues.*maj, m, 7/);
   assert.match(error([{ root: 0, q: "blues" }]), /m7b5/);

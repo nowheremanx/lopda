@@ -5,7 +5,7 @@ import vm from "node:vm";
 import { runScript, read } from "./helpers.mjs";
 
 const ctx = runScript("runtime/studio-song.js");
-vm.runInContext(read("runtime/studio-styles.js"), ctx, { filename: "runtime/studio-styles.js" });
+for (const f of ["studio-styles.js", "studio-tools.js", "studio-theory.js"]) vm.runInContext(read("runtime/" + f), ctx, { filename: "runtime/" + f });
 const S = ctx.LopdaSong, ST = ctx.LopdaStudioStyles;
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const SCALES = ["major", "minor", "dorian"];
@@ -133,4 +133,23 @@ test("seeded: the same n gives the same stream and values stay in [0,1)", () => 
     assert.equal(x, y);
     assert.ok(x >= 0 && x < 1);
   }
+});
+
+test("harmony and briefs: every chord idea is allowed in its scales; sections are dealt different exercises (12.29)", () => {
+  const T = ctx.LopdaStudioTools, TH = ctx.LopdaStudioTheory;
+  const minors = ["minor", "dorian"];
+  for (const [mode, list] of Object.entries(plain(ST.HARMONY))) {
+    for (const idea of list) {
+      assert.ok(idea.length >= 1 && idea.length <= 4, JSON.stringify(idea));
+      for (const scale of mode === "major" ? ["major"] : minors) for (const c of idea.flat()) {
+        const song = Object.assign(plain(S.newSong(0)), { key: 0, scale });
+        assert.equal(T.run(song, { tool: "chords", pattern: 0, roots: [c] }).error, undefined);
+        if (typeof c === "object") assert.equal(TH.chordIssue(song, c.root, c.q, c.acc), "", scale + " " + JSON.stringify(c));
+      }
+    }
+  }
+  const three = plain(ST.briefs(ST.seeded(3), 3, false));
+  for (const k of ["rhythm", "line", "colour"]) assert.equal(new Set(three.map((b) => b[k])).size, 3, k);
+  assert.match(plain(ST.briefs(ST.seeded(3), 2, true))[1].rhythm, /triplets/);
+  assert.equal(ST.briefs(ST.seeded(3), 14, false).length, 14, "more sections than ideas deals again");
 });

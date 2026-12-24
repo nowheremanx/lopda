@@ -84,8 +84,8 @@ test("apply: notes, rests and removals re-tie the track", () => {
   assert.equal(r.song.patterns[0].notes.bass.some((n) => n.t === 4 * S.STEP), false);
 });
 
-test("apply: chords only take degrees 0-5; clearTrack and clearPattern empty the asked tracks", () => {
-  let r = apply(fresh(), [{ op: "setNote", pattern: 0, track: "chords", step: 8, deg: 6 }]);
+test("apply: chords only take degrees 0-6; clearTrack and clearPattern empty the asked tracks", () => {
+  let r = apply(fresh(), [{ op: "setNote", pattern: 0, track: "chords", step: 8, deg: 7 }]);
   assert.equal(r.error, "value");
   r = apply(fresh(), [{ op: "clearTrack", pattern: 0, track: "drums" }]);
   assert.deepEqual(plain(r.song.patterns[0].notes.drums), []);
@@ -334,4 +334,31 @@ test("diff: says which tracks, patterns and settings differ, and nothing for the
   c.patterns[0].notes.bass = [{ t: 0, len: 384, deg: 0, vel: 1 }];
   e.patterns[0].notes.bass = [{ t: 0, len: 384, deg: 3, vel: 1 }];
   assert.equal(plain(E.diff(c, e)).tracks[0].n, 1);
+});
+
+test("outside / carry: what a scope refuses, and a tape that takes only some of an edit's tracks", () => {
+  const a = S.demoSong(0);
+  const b = E.applyAll(a, [{ op: "clearTrack", pattern: 0, track: "drums" }, { op: "clearTrack", pattern: 1, track: "melody" },
+    { op: "setTrackVolume", track: "bass", value: 0.5 }, { op: "setBpm", value: 99 }]).song;
+  assert.equal(E.outside(a, b, null), "");
+  assert.match(E.outside(a, b, { patterns: [0] }), /pattern 1 is outside/);
+  assert.match(E.outside(a, b, { tracks: ["drums", "bass"] }), /melody track is locked/);
+  assert.match(E.outside(a, b, { tracks: ["drums", "melody"] }), /bass track is locked, leave its sound/);
+  assert.match(E.outside(a, b, { patterns: [0, 1] }), /not the tempo/);
+  assert.equal(E.outside(a, b, { tracks: ["drums", "bass", "melody"] }), "", "the tempo moves no note");
+  const drums = E.carry(a, b, a, { drums: true }).song;
+  assert.equal(JSON.stringify(drums.patterns[0].notes.drums), "[]");
+  assert.equal(JSON.stringify(drums.patterns[1]), JSON.stringify(a.patterns[1]));
+  assert.equal(drums.bpm, a.bpm);
+  const all = E.carry(a, b, a, { drums: true, bass: true, chords: true, melody: true, set: true }).song;
+  const d = E.diff(all, b);
+  assert.deepEqual([d.tracks.length, d.set.length, d.chain], [0, 0, false], "every tick is the whole edit");
+  assert.deepEqual(JSON.parse(JSON.stringify(E.parts(a, b).map((x) => x.id))), ["drums", "bass", "melody", "set"]);
+  /* played on by hand since the edit was asked: only what the edit changed is laid over it */
+  const now = E.applyAll(a, [{ op: "clearTrack", pattern: 2, track: "drums" }, { op: "setSwing", value: 0.5 }]).song;
+  const on = E.carry(a, b, now, { drums: true, set: true }).song;
+  assert.equal(JSON.stringify([on.patterns[0].notes.drums, on.patterns[2].notes.drums]), "[[],[]]");
+  assert.deepEqual([on.bpm, on.swing], [99, 0.5]);
+  const set = E.carry(a, b, a, { set: true }).song;
+  assert.deepEqual([set.bpm, E.diff(a, set).tracks.length], [99, 0]);
 });

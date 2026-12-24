@@ -12,3 +12,6 @@ _to_delete/
 
 # tools/werewolf-ai.mjs writes its games here
 werewolf-runs/
+
+# tools/studio-compare.mjs writes its songs here
+tape4-compare/
