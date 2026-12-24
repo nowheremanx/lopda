@@ -612,3 +612,10 @@ What the table lacked was said by nobody, though all of it follows from the publ
 The gods get the rule the villagers had (believe one claim nobody objects to), and the advice to show their card once the next wrong vote gives the werewolves half the votes. The rules say there is no guard and no sheriff,
 villagers and the idiot are told every turn that they learned nothing at night, and a speech that asks for a vote on somebody out goes back once. Not measured with a model. A lone claim is not proof: with bots whose
 seer hides on day 1 it was the real one 55 / 66 / 76% of the time at 6 / 9 / 12.
+
+## The page before a game (0.10.0)
+
+"我上一次都完全没注意到第一行AI水平的选择" (the owner, 2026-12-24): the boards were three large cards that started the game at a tap, and the level a row above them,
+which the eye passed over. Now the page is two rows alike in weight, how many play and how strong the AI is, each choice with a word on what it means, and one key that starts and says what it
+starts: "12 人，AI 中级，约 67 万 token". A tap on a choice starts nothing. The last choices are kept, so one tap still starts the usual game. Arrows: up and down change the row, left and right
+the choice, A starts. It fits 331 x 359 without scrolling. The level then stands at the foot of the table all game long, and beside the tokens once it is over.
