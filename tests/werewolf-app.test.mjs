@@ -826,8 +826,8 @@ test("nine seats: 开一局 and 观战 ask six or nine on a page of their own, k
   press("a");
   assert.equal(app.els.seatsPage.hidden, false, "the board's page");
   const now = () => app.els.boards.children.slice(-3);
-  assert.match(text(now()[0]), /6 人局.*2 狼.*6 万 token/);
-  assert.match(text(now()[1]), /9 人局.*猎人.*13 万 token/);
+  assert.match(text(now()[0]), /6 人局.*2 狼.*7 万 token/);
+  assert.match(text(now()[1]), /9 人局.*猎人.*14 万 token/);
   assert.match(now()[0].className, /primary/, "six is chosen first");
   press("down");
   assert.match(now()[1].className, /primary/);
@@ -849,7 +849,7 @@ test("nine seats: 开一局 and 观战 ask six or nine on a page of their own, k
   const nights = {};
   for (const c of p.calls) {
     const q = lastMsg(c);
-    if (!/tonight's kill|proposes killing/.test(q)) continue;
+    if (!/Choose tonight's kill|proposes killing/.test(q)) continue;
     const d = /Night (\d+)/.exec(q); const k = d ? d[1] : "?"; nights[k] = (nights[k] || 0) + 1;
   }
   for (const k in nights) assert.ok(nights[k] <= 2, "night " + k + ": " + nights[k] + " kill calls");
@@ -1216,7 +1216,7 @@ test("twelve seats: the prompts carry the idiot's rule, his open card, and a wer
   const asked = [], base = fakeChat();
   await ctx.WWAI.decide(G, ctx.WW.next(w), { lang: "zh", chat: (req) => { asked.push(lastMsg(req)); return base(req); } });
   assert.equal(asked.filter((q) => /Vote to put/.test(q)).length, 8, "the idiot is not asked to vote");
-  assert.match(asked[0], /Seat 8 is the idiot, card open: good for certain/);
+  assert.match(asked[0], /PROVEN TO ALL: Seat 8 「辛」 is the idiot, card open: good; speaks, has no vote\./);
   assert.match(asked[0], /THE COUNT: 9 players are in: 4 werewolves \(you and your teammates\) and 5 others, one of whom \(the idiot\) has no vote\. Your votes equal the others'/);
   const c = await costGame(ctx, { seed: 3, seats: 12 });
   assert.ok(c.calls > 40 && c.tin > 50000 && c.cached < c.tin);
@@ -1232,7 +1232,7 @@ test("twelve seats: the third card, two rows of six, a whole watched game, lines
     await run(app, () => false, 5);
     pick(app, "watch", 12);
     const card = app.els.boards.children.slice(-3)[2];
-    assert.match(text(card), /12 人局.*4 狼.*26 万 token/);
+    assert.match(text(card), /12 人局.*4 狼.*28 万 token/);
     await run(app, () => p.saves.game && p.saves.game.post, 9000);
     const g = p.saves.game;
     assert.equal(g.names.length, 12); assert.equal(new Set(g.names.join("").replace(/七七|豆豆/g, "七豆")).size >= 20, true);
@@ -1275,3 +1275,118 @@ for (const role of ["idiot", "wolf", "witch"]) {
     assert.ok(later.filter((e) => e.k === "votes").every((e) => !e.voters.includes(me)), "no vote asked of you");
   });
 }
+
+/* ---------- what the public events prove, worked out by code (the owner's twelve-seat game, 2026-12-24) ---------- */
+/* rule-bot games of every board, with a skipped kill now and then; look(G) is called at every decision */
+function eachTurn(ctx, seats, seeds, look) {
+  const { WW, WWBots } = ctx;
+  for (let seed = 1; seed <= seeds; seed++) {
+    const w = WW.newGame({ seed, seats }), G = { w, names: "甲乙丙丁戊己庚辛壬癸子丑".slice(0, seats).split(""), mem: {}, minds: [] };
+    const st = { r: seed * 7919 }, rand = () => WW.rng(st), mem = {};
+    const P = { seerReveal: 1 + seed % 2, fakeClaim: seed % 3 ? 0 : 1, read: 0.5, save1: seed % 2, poison: 1, sense: 0.4, follow: 1 };
+    for (let d = WW.next(w); d; d = WW.next(w)) {
+      look(G, d);
+      const a = d.kind === "wolf" && seed % 5 === 0 && w.day === 2 ? { target: null, skip: true } : WWBots.decide(w, d, rand, P, mem);
+      assert.equal(WW.act(w, a), null);
+    }
+  }
+}
+test("what the prompt calls proven, and its count of werewolves, always holds: six, nine and twelve seats, the table's view and every seat's own", () => {
+  const ctx = loadAI(), { WW, WWAI } = ctx, seen = {};
+  for (const seats of [6, 9, 12]) eachTurn(ctx, seats, 250, (G) => {
+    const w = G.w, isWolf = (x) => w.roles[x] === "wolf", live = WW.alive(w), inNow = live.filter(isWolf).length, p = WWAI.proven(G);
+    for (const x in p.good) assert.ok(!isWolf(x), "a player called good is good");
+    const nightWolves = p.nights.filter(isWolf).length;
+    assert.ok(nightWolves <= 1, "at most one werewolf died in the night");
+    if (p.pair) { assert.ok(p.pair.some((x) => !isWolf(x))); seen.pair = 1; }
+    if (p.shots.length) seen.shot = 1;
+    if (nightWolves) seen.poisoned = 1;
+    const table = WWAI.bounds(G, null);
+    for (const i of [null, ...w.roles.keys()].filter((x) => x === null || !isWolf(x))) {
+      const b = WWAI.bounds(G, i);
+      assert.ok(b.lo <= inNow && inNow <= b.hi, `seat ${i} counts ${b.lo} to ${b.hi}, in truth ${inNow}`);
+      assert.ok(b.lo >= table.lo && b.hi <= table.hi, "a seat never knows less than the table");
+      assert.ok(live.filter(isWolf).every((x) => b.open.includes(x)), "a werewolf is never among the players one can be sure of");
+      const left = (f) => live.filter((x) => f(w.roles[x])).length;
+      if (left((r) => r === "villager") === 1) assert.ok(b.lastV, "the last villager is never missed");
+      if (left((r) => WW.GODS[r]) === 1 && !(w.flip || []).some((x) => w.alive[x])) assert.ok(b.lastG, "nor the last god");
+      if (b.lo === b.hi) seen["exact" + seats] = 1; else seen["open" + seats] = 1;
+    }
+  });
+  assert.deepEqual(Object.keys(seen).sort(), ["exact12", "exact6", "exact9", "open12", "open6", "open9", "pair", "poisoned", "shot"], "the games reached every case");
+});
+test("after the hunter's shot every seat is told the hunter was good and by whose votes they went, no seat gets a werewolf count but its own, and nothing contradicts it", async () => {
+  const { shotTrial } = await import("../tools/werewolf-ai.mjs");
+  const ctx = loadAI(), asked = [], base = fakeChat();
+  const r = await shotTrial(ctx, { chat: (req) => { asked.push(req.messages); return base(req); } });
+  assert.equal(r.tok.calls, 4);
+  assert.deepEqual(r.said.map((x) => [x.day, x.seat + 1].join()), ["2,2", "2,3", "3,3", "3,4"]);
+  for (const m of asked) {
+    const now = m[m.length - 1].content.split("NOW:").pop();
+    assert.match(m[0].content, /only the hunter has one: whoever shot, or was told to have kept the shot, was the hunter and good/);
+    assert.match(m[0].content, /no werewolf can shoot or take a player along when it goes out/);
+    assert.match(now, /Seat 6 「花卷」 was the hunter: good, never a werewolf, put out by the votes of seats 1, 2, 3, 4, 11, 12; whom they shot, seat 7 「老马」, was a guess and proves nothing\./);
+    assert.doesNotMatch(now, /never shown/);
+  }
+  const at = (k) => asked[k][asked[k].length - 1].content;
+  assert.match(at(0), /THE COUNT: 9 players are in, 2 to 4 of them werewolves\. Reckon with 4: nothing proves that any went out\. If it is 4, one wrong vote today and tonight's kill leave them 4 of 7 votes/);
+  assert.match(at(2), /Seats 8, 9 died in the night: all good but one at most/);
+  assert.match(at(2), /THE COUNT: 7 players are in, 1 to 4 of them werewolves\..*they hold 4 of today's 7 votes: then no vote can put one of them out while they vote together/);
+});
+test("the public part of a turn is the same from every seat, and the werewolves keep their own count", async () => {
+  const ctx = loadAI(), base = fakeChat(), games = [];
+  eachTurn(ctx, 12, 12, (G, d) => { if (d.kind === "vote" && G.w.day > 1) games.push([JSON.parse(JSON.stringify(G)), d]); });
+  assert.ok(games.length > 5);
+  for (const [G, d] of games) {
+    const pub = new Set();
+    await ctx.WWAI.decide(G, d, { lang: "zh", chat: (req) => {
+      if (!lastMsg(req).includes("NOW:")) return base(req); /* an answer sent back */
+      const now = lastMsg(req).split("NOW:").pop(), i = +/\d+/.exec(req.who)[0] - 1;
+      pub.add((/PROVEN TO ALL: .*?\.(?= THE COUNT| Your)/.exec(now) || [""])[0]);
+      assert.equal(now.split("THE COUNT").length, 2, "one count a turn");
+      assert.equal(/you and your teammates\)/.test(now), G.w.roles[i] === "wolf");
+      return base(req);
+    } });
+    assert.equal(pub.size, 1);
+  }
+});
+test("the witch is told what the count means for her poison, and the hunter's shot reads as ready when it is asked", async () => {
+  const ctx = loadAI(), { WW } = ctx, base = fakeChat(), asked = [];
+  const w = WW.newGame({ seed: 1, roles: ["wolf", "villager", "villager", "villager", "witch", "hunter", "villager", "seer", "idiot", "wolf", "wolf", "wolf"] });
+  const G = { w, names: "甲乙丙丁戊己庚辛壬癸子丑".split(""), mem: {}, minds: [] }, act = (a) => { assert.equal(WW.act(w, a), null); G.pend = {}; };
+  const ask = async () => { asked.length = 0; await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: (req) => { asked.push(lastMsg(req)); return base(req); } }); return asked[0]; };
+  act({ target: 6 });
+  assert.match(await ask(), /Of the 10 players in you cannot be sure of, exactly 4 are werewolves/, "tonight's victim, whom she is told, is not among them");
+  act({ save: true }); act({ target: 3 });
+  while (WW.next(w).kind === "speak") act({ text: "过" });
+  act({ votes: [5, 5, 5, 5, 5, null, 5, 5, 5, 5, 5, 5] });
+  assert.match(await ask(), /Your shot: ready, now or never/);
+  act({ target: 6 }); act({ text: "过" }); act({ text: "过" });
+  act({ target: 7 });
+  const q = await ask();
+  assert.match(q, /10 players are in, exactly 4 of them werewolves \(by what only you know; the table: 3 to 4\)/);
+  assert.match(q, /Tonight's kill, one wrong vote and the next kill leave them 4 of 7 votes: .* but your poison still can\. It is lost if you go out first/);
+});
+test("choosing a kill after the saved player has gone out, the werewolves are not told that player can die tonight", async () => {
+  const ctx = loadAI(), { WW } = ctx, base = fakeChat(), asked = [];
+  const w = WW.newGame({ seed: 1, roles: ["seer", "wolf", "witch", "wolf", "villager", "villager", "villager", "hunter", "wolf"] });
+  const G = { w, names: "甲乙丙丁戊己庚辛壬".split(""), mem: {}, minds: [] }, act = (a) => { assert.equal(WW.act(w, a), null); G.pend = {}; };
+  act({ target: 0 }); act({ save: true }); act({ target: 4 });
+  act({ text: "我是预言家。", claim: { role: "seer", results: [{ s: 4, wolf: false }] } });
+  while (WW.next(w).kind === "speak") act({ text: "过" });
+  act({ votes: [null, 0, 0, 0, 0, null, null, null, 0] }); act({ text: "过" });
+  await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: (req) => { asked.push(lastMsg(req)); return base(req); } });
+  for (const q of asked.filter((x) => x.includes("NOW:"))) {
+    assert.match(q, /night 1 seat 1 「甲」 \(survived: the witch saved them; out since\)/);
+    assert.match(q, /THE SAVE IS SPENT: .* alive that night, and she has no other\. Whoever you choose tonight dies\./);
+    assert.doesNotMatch(q, /THE SEER:/, "a claimed seer who is out is not a target");
+  }
+});
+test("--shot reads who is called a werewolf, how many are counted and who only watches, as people write it", async () => {
+  const { callsWolf, wolfCounts, shotRead } = await import("../tools/werewolf-ai.mjs");
+  for (const t of ["花卷射老马像狼临死带人", "花卷像狼临死带人。", "可能花卷是狼人临死带人", "6号可能是狼", "花卷带走老马像狼临死乱咬"]) assert.ok(callsWolf("花卷", 6, t), t);
+  for (const t of ["花卷是猎人，肯定不是狼", "投花卷的人里有狼", "花卷猎人射老马，可能被狼骗", "花卷射老马太反常，可能老马才是狼", "花卷不像狼", "16号像狼", "花卷被当成狼投了"]) assert.ok(!callsWolf("花卷", 6, t), t);
+  for (const [t, n] of [["狼4好5", "4"], ["狼可能还有3（初始4）", "3"], ["则剩3狼；若平民，则4狼", "3,4"], ["狼应剩约2-3。", "2,3"], ["1到4匹狼", "1,4"], ["还有三匹狼", "3"], ["2号像狼", ""], ["狼队是10、11、12", ""], ["先怀疑狼是3号", ""]]) assert.equal(wolfCounts(t).sort().join(), n, t);
+  assert.ok(shotRead("今天先听大家说。", "").waits);
+  assert.ok(!shotRead("今天出铁柱，他两天都带头投错人。", "").waits);
+});
