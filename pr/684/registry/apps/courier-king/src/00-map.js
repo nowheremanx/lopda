@@ -36,14 +36,17 @@ var CK = {};
 
   /* 老城区 / the old town: lanes that fork and lean, a river across the middle, and three ways over it. The wide bridge has
      the bus on it; the two footbridges do not, and are out of the way. */
+  /* rows of points named a0, a1, ... b0, ... and lists of roads between them */
+  function plan(rows) {
+    var P = { nodes: [], id: {}, roads: [] };
+    rows.forEach(function (r, j) { r.slice(1).forEach(function (x, i) { P.id["abcdef"[j] + i] = P.nodes.length; P.nodes.push([x, r[0]]); }); });
+    P.pair = function (p) { p = p.split("-"); return [P.id[p[0]], P.id[p[1]]]; };
+    P.road = function (list, extra) { list.split(" ").forEach(function (p) { p = P.pair(p); var e = { a: p[0], b: p[1] }; for (var k in extra) e[k] = extra[k]; P.roads.push(e); }); };
+    return P;
+  }
   CK.OLD = (function () {
-    var rows = [[25, 8, 44, 80, 114, 152], [54, 8, 28, 56, 80, 104, 134, 152], [82, 8, 26, 52, 80, 108, 134, 152],
-      [114, 8, 26, 50, 80, 110, 134, 152], [142, 8, 38, 60, 80, 104, 126, 152], [171, 8, 30, 80, 122, 152]];
-    var N = [], id = {}, R = [];
-    rows.forEach(function (r, j) { r.slice(1).forEach(function (x, i) { id["abcdef"[j] + i] = N.length; N.push([x, r[0]]); }); });
-    function road(list, extra) {
-      list.split(" ").forEach(function (p) { p = p.split("-"); var e = { a: id[p[0]], b: id[p[1]] }; for (var k in extra) e[k] = extra[k]; R.push(e); });
-    }
+    var P = plan([[25, 8, 44, 80, 114, 152], [54, 8, 28, 56, 80, 104, 134, 152], [82, 8, 26, 52, 80, 108, 134, 152],
+      [114, 8, 26, 50, 80, 110, 134, 152], [142, 8, 38, 60, 80, 104, 126, 152], [171, 8, 30, 80, 122, 152]]), id = P.id, road = P.road, pair = P.pair, N = P.nodes, R = P.roads;
     /* along */
     road("a0-a1 a1-a2 a2-a3 a3-a4 b0-b1 b1-b2 b3-b4 b4-b5 b5-b6 c0-c1 c1-c2 c2-c3 c3-c4 c5-c6 d0-d1 d1-d2 d2-d3 d3-d4 d4-d5 e0-e1 e2-e3 e3-e4 e5-e6 f0-f1 f1-f2 f2-f3 f3-f4");
     /* up and down */
@@ -51,7 +54,6 @@ var CK = {};
     /* the footbridges, and the street with the bus */
     road("c1-d1 c5-d5", { path: true });
     road("a2-b3 b3-c3 c3-d3 d3-e3 e3-f2", { ave: true });
-    function pair(p) { p = p.split("-"); return [id[p[0]], id[p[1]]]; }
     return {
       name: "old", w: 160, h: 180, nodes: N, roads: R, water: [0, 90, 160, 17],
       shops: ["b1-b2", "a3-a4", "c0-c1", "b4-b5", "c3-c4", "e0-e1", "e3-e4", "e5-e6", "f1-f2", "f2-f3"].map(pair),
@@ -61,23 +63,40 @@ var CK = {};
     };
   })();
 
-  /* what the rules need to know about a map */
+  /* 大学城 / the campus: fast roads all round, and a yard in the middle where you get off and walk. Through it is short and
+     slow, round it is long and quick. A bus runs on each side. */
+  CK.CAMPUS = (function () {
+    var P = plan([[25, 8, 44, 116, 152], [58, 8, 44, 80, 116, 152], [98, 8, 44, 80, 116, 152], [138, 8, 44, 80, 116, 152], [171, 8, 58, 104, 152]]), id = P.id, pair = P.pair;
+    P.road("a0-a1 a1-a2 a2-a3 e0-e1 e1-e2 e2-e3 a0-b0 a1-b1 a2-b3 a3-b4 d0-e0 d1-e1 d3-e2 d4-e3 b0-c0 c0-d0 b4-c4 c4-d4");
+    P.road("b0-b1 b1-b2 b2-b3 b3-b4 d0-d1 d1-d2 d2-d3 d3-d4", { ave: true });
+    P.road("c0-c1 c1-c2 c2-c3 c3-c4 b2-c2 c2-d2 b1-c1 c3-d3 c1-d2 b2-c3", { path: true, walk: true });
+    return {
+      name: "campus", w: 160, h: 180, nodes: P.nodes, roads: P.roads, yard: [13, 68, 134, 60],
+      shops: ["a0-a1", "a1-a2", "b0-b1", "b3-b4", "e0-e1", "e1-e2", "e2-e3", "d0-d1", "d3-d4"].map(pair),
+      avenues: [{ nodes: [id.b0, id.b1, id.b2, id.b3, id.b4] }, { nodes: [id.d0, id.d1, id.d2, id.d3, id.d4] }],
+      start: { from: id.d0, to: id.d1, at: 4, shop: pair("d0-d1"), home: pair("d1-d2") },
+      rival: { from: id.a3, to: id.a2 }, rival2: { from: id.e3, to: id.e2 }, rival3: { from: id.a0, to: id.a1 }
+    };
+  })();
+
+  /* what the rules need to know about a map. `cost` is a road's length as a rider feels it: walking takes two and a half times as long */
   CK.graph = function (map) {
     var n = map.nodes.length, D = [], out = [], i, j, k;
     for (i = 0; i < n; i++) { out.push([]); D.push([]); for (j = 0; j < n; j++) D[i].push(i === j ? 0 : 1e9); }
     map.roads.forEach(function (e, id) {
       var p = map.nodes[e.a], q = map.nodes[e.b], len = Math.sqrt((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1]));
       var ux = (q[0] - p[0]) / len, uy = (q[1] - p[1]) / len;
-      out[e.a].push({ to: e.b, len: len, x: ux, y: uy, ave: !!e.ave, road: id });
-      out[e.b].push({ to: e.a, len: len, x: -ux, y: -uy, ave: !!e.ave, road: id });
-      D[e.a][e.b] = D[e.b][e.a] = len;
+      var cost = e.walk ? len * 2.5 : len;
+      out[e.a].push({ to: e.b, len: len, cost: cost, x: ux, y: uy, ave: !!e.ave, walk: !!e.walk, road: id });
+      out[e.b].push({ to: e.a, len: len, cost: cost, x: -ux, y: -uy, ave: !!e.ave, walk: !!e.walk, road: id });
+      D[e.a][e.b] = D[e.b][e.a] = cost;
     });
     for (k = 0; k < n; k++) for (i = 0; i < n; i++) for (j = 0; j < n; j++) if (D[i][k] + D[k][j] < D[i][j]) D[i][j] = D[i][k] + D[k][j];
     function exit(a, b) { for (var q = 0; q < out[a].length; q++) if (out[a][q].to === b) return out[a][q]; return null; }
     /* every road's middle is a place: a shop, or a door to deliver to */
     var places = map.roads.map(function (e, id) {
       var x = exit(e.a, e.b), p = map.nodes[e.a];
-      return { id: id, a: e.a, b: e.b, at: x.len / 2, len: x.len, x: p[0] + x.x * x.len / 2, y: p[1] + x.y * x.len / 2, shop: false };
+      return { id: id, a: e.a, b: e.b, at: x.len / 2, len: x.len, x: p[0] + x.x * x.len / 2, y: p[1] + x.y * x.len / 2, shop: false, walk: !!e.walk };
     });
     function place(pair) { return places.filter(function (p) { return (p.a === pair[0] && p.b === pair[1]) || (p.a === pair[1] && p.b === pair[0]); })[0]; }
     map.shops.forEach(function (s) { place(s).shop = true; });

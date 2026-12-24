@@ -18,6 +18,7 @@
     bill: 20,                               /* a crash, from day two */
     wave: 6, waveAt: 5,                     /* five drops in a run clear the avenues, for this long */
     crash: 0.9, safe: 1.6, reach: 5,
+    walk: 25, legs: 4,                      /* on foot, px/s; and what an order to a door on foot pays on top */
     bus: 105, busLen: 26, busWarn: 1.3, busFirst: 9     /* a bus: its lane goes dark this long before it comes in sight */
   };
   /* the others. Each has one habit a player can learn to use:
@@ -29,8 +30,8 @@
     zhou: { slow: 27, fast: 35, bag: 4, stop: 0.5, at: 4, waits: true, start: "rival2" },
     xue: { slow: 32, fast: 42, bag: 2, stop: 0.9, at: 6, waits: true, start: "rival3" }
   };
-  /* The days. The first five bring one new thing each: orders that pay by their price; junk that fills the rating, and gold;
-     催命鬼 / nags, who pay well, wait for nobody and fine you; the old town. After that they go on for ever: the two parts of
+  /* The days. The first six bring one new thing each: orders that pay by their price; junk that fills the rating, and gold;
+     催命鬼 / nags, who pay well, wait for nobody and fine you; the old town; the campus, where you walk. After that they go on for ever: the parts of
      town take turns and each day has a mood of its own (`kind`). What makes them harder is `heat`: up one with every day
      you win, down one with every day you lose, so it stays a race whatever your bike can do by then. */
   CK.HEAT = [-6, 18];
@@ -38,13 +39,17 @@
     n = Math.max(1, Math.floor(n) || 1); heat = Math.max(CK.HEAT[0], Math.min(CK.HEAT[1], heat || 0));
     if (n === 1) return { n: 1, who: ["fei"], pace: 0.97, mercy: 1, bus: [3, 5.5], map: "MAP" };
     var d = { n: n, who: n === 2 ? ["fei", "zhou"] : ["fei", "zhou", "xue"], pace: (n === 2 ? 1.11 : n === 3 ? 1.15 : 1.08) + 0.03 * heat, mercy: 2 + Math.max(0, heat) / 3, bus: n === 2 ? [2.5, 4.5] : [2, 4],
-      map: n === 5 || (n > 5 && n % 2) ? "OLD" : "MAP", price: 1, junk: n >= 3 ? CK.TUNE.junk : 0, nag: n >= 4 ? CK.TUNE.nag : 0, more: 0 };
-    if (n > 5) {
-      d.kind = ["sale", "nags", "", "jam"][(n - 6) % 4];
+      map: n === 5 ? "OLD" : n === 6 ? "CAMPUS" : n < 5 ? "MAP" : ["OLD", "MAP", "CAMPUS"][n % 3], price: 1, junk: n >= 3 ? CK.TUNE.junk : 0, nag: n >= 4 ? CK.TUNE.nag : 0, more: 0 };
+    if (n > 6) {
+      /* the odd days bring a new bus until all are known, the even ones a mood */
+      var odd = n % 2, step = (n - 7) >> 1; d.kind = odd && step < CK.BUSES.length ? CK.BUSES[step] : odd ? "" : ["nags", "sale", "jam"][((n - 8) >> 1) % 3];
       if (d.kind === "sale") { d.more = 2; d.price = 0.8; } else if (d.kind === "nags") d.nag = 0.36; else if (d.kind === "jam") { d.bus = [1.2, 2.4]; d.price = 1.25; }
+      d.buses = CK.BUSES.slice(0, step + odd); d.fresh = CK.BUSES.indexOf(d.kind) >= 0 ? d.kind : "";
     }
     return d;
   };
+  /* the other buses: one long as a house, one that does not slow for the stop, and two nose to tail with a gap a brave rider can use */
+  CK.BUSES = ["long", "fast", "pair"];
   /* what the room costs: nothing on the first evening, and more each time the landlord hears you were king. What being king pays. */
   CK.rent = function (n, wins) { return n < 2 ? 0 : Math.min(120, 20 + 3 * (wins || 0)); };
   CK.PRIZE = 50;
@@ -76,7 +81,7 @@
         wish: null, down: 0, safe: 0, bag: [], done: 0, earn: 0, late: 0, chain: 0, best: 0, lastDrop: -99, crashes: 0 };
     }
     function put(m) { var p = G.nodes[m.from]; m.x = p[0] + m.hx * m.d; m.y = p[1] + m.hy * m.d; }
-    function take(m, x, d) { m.to = x.to; m.len = x.len; m.hx = x.x; m.hy = x.y; m.d = d; }
+    function take(m, x, d) { m.walk = x.walk; m.to = x.to; m.len = x.len; m.hx = x.x; m.hy = x.y; m.d = d; }
     function turnBack(m) { var f = m.from; m.from = m.to; m.to = f; m.d = m.len - m.d; m.hx = -m.hx; m.hy = -m.hy; }
     /* the exit of a point that lies nearest a direction, if one is near enough; a park path must be meant, not brushed */
     function toward(node, wx, wy, limit, not) {
@@ -137,7 +142,7 @@
       var ways = G.out[node].filter(function (w) { return w.to !== back; }), best = ways[0], least = 1e9;
       if (ways.length > 1) ways.forEach(function (w) {
         var near = 1e8;
-        goals(m).forEach(function (p) { near = Math.min(near, w.len + Math.min(G.D[w.to][p.a], G.D[w.to][p.b])); });
+        goals(m).forEach(function (p) { near = Math.min(near, w.cost + Math.min(G.D[w.to][p.a], G.D[w.to][p.b])); });
         if (near < least) { least = near; best = w; }
       });
       return best;
@@ -197,7 +202,7 @@
       if (!p) return toward(node, m.hx, m.hy, 0.8, back) || ways.filter(function (w) { return w.to !== back; })[0];
       ways.forEach(function (w) {
         var c = (node === p.a && w.to === p.b) ? p.at : (node === p.b && w.to === p.a) ? p.len - p.at
-          : w.len + Math.min(G.D[w.to][p.a] + p.at, G.D[w.to][p.b] + p.len - p.at) + (w.to === back ? 14 : 0);
+          : w.cost + Math.min(G.D[w.to][p.a] + p.at, G.D[w.to][p.b] + p.len - p.at) + (w.to === back ? 14 : 0);
         if (c < least) { least = c; best = w; }
       });
       return best;
@@ -206,13 +211,13 @@
     /* ---- orders ---- */
     function limit(o) {
       var i = Math.min(2, Math.floor(R.t / 60)), d = between(o.shop, o.home) / 60;
-      return !day.price ? T.limits[i] : o.nag ? T.nagBase + T.nagPer * d : (T.base + T.per * d) * T.tight[i];
+      return !day.price ? T.limits[i] : o.nag ? T.nagBase + T.nagPer * d + (o.home.walk ? 1 : 0) : (T.base + T.per * d) * T.tight[i];
     }
     /* money goes, but never below nothing */
     function lose(m, n) { n = Math.min(n, m.earn); m.earn -= n; return n; }
     function busy(p) { return R.orders.some(function (o) { return (o.on && o.shop === p) || (!o.on && o.home === p) || (o.on && o.home === p); }); }
     function add(shop, home, kind) {
-      var d = between(shop, home), pay = !day.price ? T.pay : kind === "gold" ? T.gold : kind === "junk" ? 1 : Math.max(kind === "nag" ? 8 : 3, Math.round(d / 22 * (0.7 + rnd() * 0.8) * day.price * (kind === "nag" ? T.nagPay : 1)));
+      var d = between(shop, home), pay = !day.price ? T.pay : kind === "gold" ? T.gold : kind === "junk" ? 1 : Math.max(kind === "nag" ? 8 : 3, Math.round(d / 22 * (0.7 + rnd() * 0.8) * day.price * (kind === "nag" ? T.nagPay : 1))) + (home.walk ? T.legs : 0);
       var o = { pay: pay, junk: kind === "junk", gold: kind === "gold", nag: kind === "nag", id: R.nextId++, shop: shop, home: home, on: true, born: R.t, by: null, due: 0, limit: 0 };
       R.orders.push(o); say(o.gold ? "gold" : "order", { o: o }); return o;
     }
@@ -280,29 +285,31 @@
     function traffic(dt) {
       var c = R.bus;
       if (c) {
-        c.p += T.bus * c.s * dt; busAt(c);
-        if ((c.s > 0 ? c.p - c.way.end : -c.p) > T.busLen) { R.bus = null; R.busIn = day.bus[0] + rnd() * (day.bus[1] - day.bus[0]); }
+        c.p += c.v * c.s * dt; busAt(c);
+        if ((c.s > 0 ? c.p - c.way.end : -c.p) > c.len + c.gap) { R.bus = null; R.busIn = day.bus[0] + rnd() * (day.bus[1] - day.bus[0]); }
         return;
       }
       if (R.wave > 0) return;
       R.busIn -= dt;
       if (R.busIn > 0) return;
-      var w = pick(ways), s = rnd() < 0.5 ? 1 : -1;
-      c = R.bus = { way: w, s: s, p: (s > 0 ? 0 : w.end) - s * (T.busLen / 2 + T.bus * T.busWarn), hx: w.h ? s : 0, hy: w.h ? 0 : s };
+      /* a day that brings a new bus shows it every other time; after that any of those known may come */
+      var kind = "", some = day.buses || []; if (some.length && rnd() < 0.5) kind = day.fresh || pick(some);
+      var w = pick(ways), s = rnd() < 0.5 ? 1 : -1, len = kind === "long" ? 52 : T.busLen, v = kind === "fast" ? 160 : T.bus;
+      c = R.bus = { way: w, s: s, kind: kind, len: len, v: v, gap: kind === "pair" ? 74 : 0, p: (s > 0 ? 0 : w.end) - s * (len / 2 + v * T.busWarn), hx: w.h ? s : 0, hy: w.h ? 0 : s };
       busAt(c); say("bus", { bus: c });
     }
     /* is it safe to cross at this point, for someone heading this way? */
     R.clear = function (node, hx) {
       var c = R.bus; if (!c || R.wave > 0 || c.way.nodes.indexOf(node) < 0 || c.way.h === (Math.abs(hx) > 0.7)) return true;
       var ahead = ((c.way.h ? G.nodes[node][0] : G.nodes[node][1]) - c.p) * c.s;
-      return ahead < -T.busLen || ahead > T.bus * 1.2;
+      return ahead < -c.len - c.gap || ahead > c.v * 1.2;
     };
     function hit(m) {
       var c = R.bus;
       if (!c || m.safe > 0 || m.down > 0 || m.free || (m === me && R.wave > 0)) return;   /* free: just turned off the avenue, with the bus and not across it */
       if (Math.abs(dot(c.hx, c.hy, m.hx, m.hy)) > 0.8) return;
-      var along = Math.abs((m.x - c.x) * c.hx + (m.y - c.y) * c.hy), across = Math.abs((m.x - c.x) * c.hy + (m.y - c.y) * c.hx);
-      if (along > T.busLen / 2 || across > 4) return;
+      var along = (m.x - c.x) * c.hx + (m.y - c.y) * c.hy, across = Math.abs((m.x - c.x) * c.hy + (m.y - c.y) * c.hx);
+      if ((Math.abs(along) > c.len / 2 && !(c.gap && Math.abs(along + c.gap) <= c.len / 2)) || across > 4) return;
       if (m === me && R.guard > 0) { R.guard--; m.safe = T.safe; m.v *= 0.5; m.flow = 0; say("guard", { x: m.x, y: m.y }); return; }
       var bill = day.price ? lose(m, m === me && gear.helmet ? T.bill / 2 : T.bill) : 0; if (m === me) R.bills += bill;
       m.down = T.crash; m.v = 0; m.flow = 0; m.boost = 0; m.chain = 0; m.lastDrop = -99; m.crashes++;
@@ -313,9 +320,11 @@
       if (m.down > 0) { m.down -= dt; m.v = 0; if (m.down <= 0) m.safe = T.safe; return; }
       if (m.safe > 0) m.safe -= dt;
       if (m.boost > 0) m.boost -= dt;
+      /* on foot: no speed to build up and none to lose, for anyone */
+      if (m.walk) { m.flow = 0; low = high = T.walk; }
       m.flow = m.braking ? 0 : Math.min(high - low, m.flow + T.gain * dt);
-      var want = m.braking ? 0 : low + m.flow + (m.boost > 0 ? T.boost : 0);
-      m.v += Math.max(-(m.braking ? T.brake : 90) * dt, Math.min(T.accel * dt, want - m.v));
+      var want = m.braking ? 0 : low + m.flow + (m.boost > 0 && !m.walk ? T.boost : 0);
+      m.v += Math.max(-(m.braking ? T.brake : m.walk ? 240 : 90) * dt, Math.min(T.accel * dt, want - m.v));
     }
 
     /* who leads: you first on a tie of the others only */

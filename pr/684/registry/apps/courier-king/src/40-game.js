@@ -26,7 +26,8 @@ var WORDS = {
   cash: T({ zh: "￥", en: "$" }), gold: T({ zh: "平台：金单来了，抢！", en: "APP: GOLD order. Go!" }), off: T({ zh: "平台：太久没送，单没了", en: "APP: too late, it's off" }),
   mine: T({ zh: "金单归我", en: "Gold's mine!" }),
   /* each new day says its one new thing, over the score, while you already ride */
-  news: { 2: T({ zh: "骑过去是接，拐开是不接", en: "Ride by = take it" }), 3: T({ zh: "平台：3 个垃圾单换金单", en: "APP: 3 junk = 1 gold" }), 4: T({ zh: "黑气泡是催命鬼，超时倒扣", en: "Black = in a hurry. Fines!" }), 5: T({ zh: "老城区：小桥没有公交", en: "Small bridges: no bus" }),
+  news: { 2: T({ zh: "骑过去是接，拐开是不接", en: "Ride by = take it" }), 3: T({ zh: "平台：3 个垃圾单换金单", en: "APP: 3 junk = 1 gold" }), 4: T({ zh: "黑气泡是催命鬼，超时倒扣", en: "Black = in a hurry. Fines!" }), 5: T({ zh: "老城区：小桥没有公交", en: "Small bridges: no bus" }), 6: T({ zh: "大学城：里面只能走路送", en: "Campus: you go in on foot" }),
+    long: T({ zh: "公交换车：加长版", en: "New bus: a long one" }), fast: T({ zh: "公交换车：快线，不等人", en: "New bus: the express" }), pair: T({ zh: "公交：后面还跟着一辆", en: "New bus: they come in twos" }),
     sale: T({ zh: "平台：大促，单多价低", en: "APP: sale! Many, cheap" }), nags: T({ zh: "平台：今天催命鬼多", en: "APP: hurry day" }), jam: T({ zh: "晚高峰：公交多，单价高", en: "Jam: more buses, more pay" }) },
   /* the shelf at home: a name, what it does, what is said when you buy it */
   shop: {
@@ -153,8 +154,8 @@ function follow(f, m, dt) {
   if (Math.abs(m.hx) > 0.5) f.dir = m.hx > 0 ? "right" : "left"; else f.dir = m.hy > 0 ? "down" : "up";
   if (m !== S.run.me) return;
   /* the line behind you */
-  if (game.frame % 2 === 0 && m.v > 10) f.trail.push([f.x, f.y]);
-  while (f.trail.length > (m.boost > 0 ? 34 : 22) || (f.trail.length && m.v <= 10)) f.trail.shift();
+  if (game.frame % 2 === 0 && m.v > 10 && !m.walk) f.trail.push([f.x, f.y]);
+  while (f.trail.length > (m.boost > 0 ? 34 : 22) || (f.trail.length && (m.v <= 10 || m.walk))) f.trail.shift();
   if (f.down && m.down <= 0) ping();
   f.down = m.down > 0;
 }
@@ -276,15 +277,24 @@ function tag(g, x, y, s, mine) {
 /* a bus owns its lane before you see it: the lane goes dark from its nose to the end of the road, arrows running ahead */
 function bus(g, c) {
   if (!c) return;
-  var nose = c.p + c.s * CK.TUNE.busLen / 2, end = c.way.end, from = c.s > 0 ? Math.max(0, nose) : 0, to = c.s > 0 ? end : Math.min(end, nose), i, n, k;
-  if (to > from) {
-    if (c.way.h) g.rect(from, c.y - 4, to - from, 9, INK); else g.rect(c.x - 4, from, 9, to - from, INK);
-    for (i = (Math.floor(game.time * 60) % 14) - 14; i < end + 14; i += 14) {
-      n = c.s > 0 ? i : end - i; if (n < from + 2 || n > to - 2) continue;
-      for (k = -2; k < 3; k++) { var a = n - c.s * Math.abs(k); if (c.way.h) g.rect(a, c.y + k, 2, 1, MID); else g.rect(c.x + k, a, 1, 2, MID); }
-    }
+  if (c.gap) lane(g, c, c.p - c.s * (c.gap - c.len / 2), c.p - c.s * c.len / 2);
+  lane(g, c, c.p + c.s * c.len / 2, c.s > 0 ? c.way.end : 0);
+  coach(g, c, c.p); if (c.gap) coach(g, c, c.p - c.s * c.gap);
+}
+/* dark road from one point of the lane to another, with the arrows; the express has its arrows closer and faster */
+function lane(g, c, nose, till) {
+  var end = c.way.end, from = Math.max(0, Math.min(nose, till)), to = Math.min(end, Math.max(nose, till)), quick = c.kind === "fast", gap = quick ? 8 : 14, i, n, k;
+  if (to <= from) return;
+  if (c.way.h) g.rect(from, c.y - 4, to - from, 9, INK); else g.rect(c.x - 4, from, 9, to - from, INK);
+  for (i = (Math.floor(game.time * (quick ? 110 : 60)) % gap) - gap; i < end + gap; i += gap) {
+    n = c.s > 0 ? i : end - i; if (n < from + 2 || n > to - 2) continue;
+    for (k = -2; k < 3; k++) { var a = n - c.s * Math.abs(k); if (c.way.h) g.rect(a, c.y + k, 2, 1, MID); else g.rect(c.x + k, a, 1, 2, MID); }
   }
-  if (c.way.h) g.sprite(ART.bus, c.x - 13, c.y - 4, { flip: c.s < 0 }); else g.sprite(ART.busUp, c.x - 4, c.y - 13, { flipY: c.s < 0 });
+}
+function coach(g, c, p) {
+  var parts = c.len > 40 ? [p + c.s * 13, p - c.s * 13] : [p], tone = c.kind === "fast" ? { map: [0, 2, 1, 3] } : {};
+  if (parts.length > 1) { if (c.way.h) g.rect(p - 3, c.y - 3, 6, 7, INK); else g.rect(c.x - 3, p - 3, 7, 6, INK); }
+  parts.forEach(function (q) { if (c.way.h) g.sprite(ART.bus, q - 13, c.y - 4, { flip: c.s < 0, map: tone.map }); else g.sprite(ART.busUp, c.x - 4, q - 13, { flipY: c.s < 0, map: tone.map }); });
 }
 function rider(g, r) {
   var m = r.m, f = r.f, tail = r.n ? WHO[m.who].art : "", x = Math.round(f.x), y = Math.round(f.y);
@@ -293,6 +303,7 @@ function rider(g, r) {
     if (!r.n) { var k = game.time * 9; g.sprite(ART.star, x - 2 + Math.cos(k) * 8, y - 12 + Math.sin(k) * 2); g.sprite(ART.star, x - 2 - Math.cos(k) * 8, y - 12 - Math.sin(k) * 2); }
     return;
   }
+  if (m.walk) { var foot = m.v > 5 && Math.floor(game.time * 5) % 2, w = ART[(r.n ? ["walk2", "walk3"] : ["walk", "walk1"])[foot ? 1 : 0]]; if (r.n || !(m.safe > 0 && game.frame % 8 < 3)) g.sprite(w, x - (w.w >> 1), y + 5 - w.h); return; }
   if (r.n) { body(g, x, y, f.dir, tail); return; }
   f.trail.forEach(function (q, i) { var n = f.trail.length - i, w = m.boost > 0 ? (n < 16 ? 3 : 2) : n < 8 ? 2 : 1; g.rect(q[0] - (w >> 1), q[1] + 2 - (w >> 1), w, w, PAPER); });
   if (S.ring > 0) { var q = 1 - S.ring / 0.35; g.circle(x, y, 7 + q * 12, PAPER); g.circle(x, y, 6 + q * 12, INK); }

@@ -67,6 +67,8 @@ var ART = {}, STREETS = {};
     side4: aerial(dark(side), 9), back4: aerial(dark(back), 4), front4: aerial(dark(front), 4),
     king: ["0..0..0", "00.0.00", "0333330", "0000000"],
     side2: horns(dark(side), 7, 11), back2: horns(dark(back), 2, 6), front2: horns(dark(front).map(function (r, y) { return y === 4 ? "..03330.." : r; }), 2, 6),
+    /* on foot, the box on your back; two steps */
+    walk: edge(["...000...", "..03330..", "..03330..", "000000000", "033333330", "033333330", "033333330", "000000000", "..01110..", "..010.0..", "..00.00.."]), walk1: edge(["...000...", "..03330..", "..03330..", "000000000", "033333330", "033333330", "033333330", "000000000", "..01110..", "...0010..", "...0.00.."]), walk2: dark(["...000...", "..03330..", "..03330..", "000000000", "033333330", "033333330", "033333330", "000000000", "..01110..", "..010.0..", "..00.00.."]), walk3: dark(["...000...", "..03330..", "..03330..", "000000000", "033333330", "033333330", "033333330", "000000000", "..01110..", "...0010..", "...0.00.."]),
     down: edge(["...........00", "..00......020", ".0220.00.0220", ".02200330000.", "0.00033301110", "0333003011110", "0333301111000", ".0000000000.."]), down2: dark(["...........00", "..00......020", ".0220.00.0220", ".02200330000.", "0.00033301110", "0333003011110", "0333301111000", ".0000000000.."]),
     /* the bus, seen from above */
     bus: [".000000000000000000000000.", "02222222222222222222222210", "02000020000200002000022110", "02222222222222222222222010", "02211122222211122222222010", "02222222222222222222222010", "02000020000200002000022110", "02222222222222222222222210", ".000000000000000000000000."],
@@ -122,7 +124,7 @@ var ART = {}, STREETS = {};
       var a = M.nodes[av.nodes[0]], b = M.nodes[av.nodes[av.nodes.length - 1]], flat = a[1] === b[1];
       ends.push({ a: flat ? [0, a[1]] : [a[0], 0], b: a, half: 9 }, { a: b, b: flat ? [W, b[1]] : [b[0], H], half: 9 });
     });
-    return M.roads.map(function (e) { var a = M.nodes[e.a], b = M.nodes[e.b]; return { a: a, b: b, half: e.ave ? 9 : e.path ? 3 : 5, path: e.path, ave: e.ave, lean: a[0] !== b[0] && a[1] !== b[1] }; }).concat(ends);
+    return M.roads.map(function (e) { var a = M.nodes[e.a], b = M.nodes[e.b]; return { a: a, b: b, half: e.ave ? 9 : e.path ? 3 : 5, path: e.path, walk: e.walk, ave: e.ave, lean: a[0] !== b[0] && a[1] !== b[1] }; }).concat(ends);
   }
   function away(s, x, y) {
     var dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], t = ((x - s.a[0]) * dx + (y - s.a[1]) * dy) / (dx * dx + dy * dy);
@@ -151,6 +153,8 @@ var ART = {}, STREETS = {};
   S.forEach(function (s) { for (y = 0; y < H; y++) for (x = 0; x < W; x++) if (away(s, x, y) <= s.half) put(x, y, 2); });
   build.north(tools);
   for (y = 0; y < 20; y++) for (x = 0; x < W; x++) if (S.some(function (s) { return away(s, x, y) <= s.half; })) put(x, y, 2);
+  /* a way on foot is paved with slabs */
+  S.forEach(function (s) { if (s.walk) for (y = 0; y < H; y++) for (x = 0; x < W; x++) if (away(s, x, y) <= 3 && px[y * W + x] === 2 && !S.some(function (q) { return !q.walk && away(q, x, y) <= q.half; }) && ((x + y * 2) % 6 === 0 || (x * 2 + y) % 6 === 3)) put(x, y, 1); });
   /* avenues: a dashed middle */
   S.forEach(function (s) {
     if (!s.ave) return; var h = s.a[1] === s.b[1], n;
@@ -190,25 +194,46 @@ var ART = {}, STREETS = {};
 
   /* the old town: whatever is not a lane is roof. Every block is tiled and cut into narrow houses; the shops are the ones
      with a sign. All of it follows from the map, so another map would need no drawing. */
+  function tiles(t) { for (var y = 0; y < t.H; y++) for (var x = 0; x < t.W; x++) t.put(x, y, y % 5 === 0 ? ((x + (y / 5 % 2) * 2) % 4 ? 1 : 0) : y % 5 === 4 ? ((x + ((y - 4) / 5 % 2) * 2) % 4 === 2 ? 0 : 1) : 1); }
+  function trees(t) { t.rect(0, 17, t.W, 1, 0); for (var x = 3; x < t.W; x += 17) if (!t.S.some(function (s) { return t.away(s, x + 3, 6) <= s.half + 5; })) t.tree(x, 4); }
+  /* walls between the houses, but not where `open` says there are none; then the shops with their signs */
+  function houses(t, open) {
+    var M = t.M, road = new Uint8Array(t.W * t.H), x, y, signs = [ART.bowl, ART.bun, ART.cup, ART.skewer, ART.fish, ART.burger];
+    for (y = 0; y < t.H; y++) for (x = 0; x < t.W; x++) if (t.S.some(function (s) { return t.away(s, x, y) <= s.half + 1; })) road[y * t.W + x] = 1;
+    for (x = 5; x < t.W; x += 13) for (y = 20; y < t.H; y++) if (!open(x, y) && !road[y * t.W + x]) t.put(x, y, 0);
+    CK.graph(M).places.filter(function (p) { return p.shop; }).forEach(function (p, i) {
+      var x = Math.round(p.x) - 8, y = Math.round(p.y) - (M.roads[p.id].ave ? 26 : 22), w = 17, h = 16;
+      for (var j = 0; j < h; j++) for (var k = 0; k < w; k++) if (y + j >= 0 && !road[(y + j) * t.W + x + k]) t.put(x + k, y + j, j === 0 || k === 0 || k === w - 1 || j === h - 1 ? 0 : 1);
+      t.sign(signs[i % signs.length], x + 5, y + 4);
+      for (k = 2; k < w - 2; k += 4) t.rect(x + k, y + h - 4, 2, 2, 0);
+    });
+    return road;
+  }
   STREETS.old = street(CK.OLD, {
     under: function (t) {
       var M = t.M, q = M.water, x, y;
-      for (y = 0; y < t.H; y++) for (x = 0; x < t.W; x++) t.put(x, y, y % 5 === 0 ? ((x + (y / 5 % 2) * 2) % 4 ? 1 : 0) : y % 5 === 4 ? ((x + ((y - 4) / 5 % 2) * 2) % 4 === 2 ? 0 : 1) : 1);
+      tiles(t);
       /* the river, and its two banks */
       t.rect(q[0], q[1] - 2, q[2], q[3] + 4, 1); t.rect(q[0], q[1], q[2], q[3], 0);
       for (y = q[1] + 2; y < q[1] + q[3] - 1; y += 3) for (x = 0; x < t.W; x++) if ((x + y * 5) % 17 < 5) t.put(x, y, (x + y * 5) % 17 === 2 ? 2 : 1);
     },
-    north: function (t) { t.rect(0, 17, t.W, 1, 0); for (var x = 3; x < t.W; x += 17) if (Math.abs(x + 3 - 80) > 14) t.tree(x, 4); },
+    north: trees,
+    over: function (t) { var q = t.M.water; houses(t, function (x, y) { return y >= q[1] - 2 && y <= q[1] + q[3] + 1; }); }
+  });
+
+  /* the campus: lawns and trees inside the wall, the same houses outside it */
+  STREETS.campus = street(CK.CAMPUS, {
+    under: function (t) {
+      var q = t.M.yard, x, y;
+      tiles(t); t.rect(q[0], q[1], q[2], q[3], 1);
+      for (y = q[1]; y < q[1] + q[3]; y++) for (x = q[0]; x < q[0] + q[2]; x++) if ((x * 7 + y * 5) % 23 === 0 || (x * 5 + y * 11) % 31 === 0) t.put(x, y, 0);
+    },
+    north: trees,
     over: function (t) {
-      var M = t.M, road = new Uint8Array(t.W * t.H), x, y, i, q = M.water, G = CK.graph(M), signs = [ART.bowl, ART.bun, ART.cup, ART.skewer, ART.fish, ART.burger];
-      for (y = 0; y < t.H; y++) for (x = 0; x < t.W; x++) if (t.S.some(function (s) { return t.away(s, x, y) <= s.half + 1; })) road[y * t.W + x] = 1;
-      /* the walls between two houses */
-      for (x = 5; x < t.W; x += 13) for (y = 20; y < t.H; y++) if ((y < q[1] - 2 || y > q[1] + q[3] + 1) && !road[y * t.W + x]) t.put(x, y, 0);
-      G.places.filter(function (p) { return p.shop; }).forEach(function (p, i) {
-        var x = Math.round(p.x) - 8, y = Math.round(p.y) - 22, w = 17, h = 16;
-        for (var j = 0; j < h; j++) for (var k = 0; k < w; k++) if (y + j >= 0 && !road[(y + j) * t.W + x + k]) t.put(x + k, y + j, j === 0 || k === 0 || k === w - 1 || j === h - 1 ? 0 : 1);
-        t.sign(signs[i % signs.length], x + 5, y + 4);
-        for (k = 2; k < w - 2; k += 4) t.rect(x + k, y + h - 4, 2, 2, 0);
+      var q = t.M.yard, road = houses(t, function (x, y) { return y >= q[1] - 2 && y <= q[1] + q[3] + 1; });
+      [[20, 74], [30, 80], [18, 110], [28, 118], [55, 74], [92, 72], [130, 78], [138, 112], [126, 118], [96, 112], [58, 100], [100, 78], [66, 78], [134, 72]].forEach(function (p) {
+        for (var y = p[1] - 1; y < p[1] + 10; y++) for (var x = p[0] - 1; x < p[0] + 8; x++) if (road[y * t.W + x]) return;
+        t.tree(p[0], p[1]);
       });
     }
   });
