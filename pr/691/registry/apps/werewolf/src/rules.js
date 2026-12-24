@@ -210,7 +210,9 @@
   function shot(s, t) {
     var sh = s.shot;
     s.shot = null;
-    ev(s, { k: "shot", s: sh.by, t: t });
+    /* a shot kept is told to nobody: only a shot fired shows who the hunter was (the owner's game, 2026-12-24: the table
+       was told, and every seat then knew the hunter killed in the night) */
+    ev(s, { k: "shot", s: sh.by, t: t }, t === null ? [sh.by] : null);
     if (t !== null) {
       s.alive[t] = false;
       var w = winner(s);

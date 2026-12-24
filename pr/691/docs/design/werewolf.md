@@ -341,6 +341,19 @@ So every turn now has, worked out in `src/agents.js`:
 - Fixed on the way: the werewolves choosing a kill were told that the saved player "too" could die after that player was out
   (one planned to kill him again); the hunter asked for the shot was told it was "spent or lost".
 
+From his next game, the first on 0.9.1 (twelve seats, 2026-12-24; the good side won on day 3): "为什么他们集体觉得死的是猎人？猎人只有白天被票了之后带走人才能被逻辑确认吧？"
+
+- **A shot kept is told to nobody.** The hunter was killed on night 3 and kept the shot, and the engine told the whole table
+  "was the hunter and kept the shot": a rule of ours that was wrong, not a leak in the prompts. Now the event is the hunter's
+  alone, and only a shot fired, at dawn or after a vote, proves who the hunter was. The table gives it away nowhere else: while
+  an AI hunter decides, the seat that would speak next is the one shown thinking; a dropped line then names nobody; and when
+  you speak first after a night with a death, the same short wait comes whether or not a hunter was deciding.
+- **Two dead in one night.** "One by the kill, so good, the other by the poison" was read by three seats as "both good" (the
+  poisoned one was a werewolf). It now says that only one is good for certain and the other may well have been a werewolf.
+- A werewolf took its poisoned teammate for the team's own kill: teammates dead at dawn are now marked as poisoned.
+- Seen and left: in their last words two werewolves cast doubt on their own teammates while their thoughts meant to protect
+  them, and the table followed one of them to the last werewolf.
+
 A test plays 250 bot games a board and checks at every decision that no player called good is a werewolf and that every
 seat's range holds the true number. **Cost** (tools/werewolf-cost.mjs, with the lines after the game): 62k to 66k tokens at
 six, 135k to 144k at nine, 263k to 278k at twelve, 5 to 7% more.

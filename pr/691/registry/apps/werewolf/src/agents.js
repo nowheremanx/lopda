@@ -51,7 +51,7 @@ var WWAI = (function () {
       "nobody is out.\n" +
       (H ? "THE HUNTER: when the werewolves kill the hunter, or the hunter is voted out, the hunter may at once shoot one " +
         "player, who is out too (before any last words), or keep the shot; a hunter poisoned by the witch cannot shoot. " +
-        "The shot is public, and only the hunter has one: whoever shot, or was told to have kept the shot, was the hunter and good.\n" : "") +
+        "Only the hunter has a shot, and a shot fired is public: whoever shot was the hunter and good. A shot kept is told to nobody.\n" : "") +
       (I ? "THE IDIOT: when the idiot is voted out, the idiot turns their card over and stays in: they go on speaking, but never vote " +
         "again and cannot be voted out again. The werewolves' kill, the poison and the hunter's shot take the idiot like anyone. " +
         "The idiot counts as a god still in until they are really out.\n" : "") +
@@ -164,7 +164,7 @@ var WWAI = (function () {
     if (e.k === "out") return who(G, e.s) + " is voted out.";
     if (e.k === "flip") return who(G, e.s) + " is voted out, but turns over the idiot's card and stays in, with no vote from now on.";
     if (e.k === "nobody") return "A tie again: nobody is out today.";
-    if (e.k === "shot") return who(G, e.s) + " was the hunter and " + (e.t === null ? "kept the shot." : "shot " + who(G, e.t) + ", who is out.");
+    if (e.k === "shot") return e.to ? (all && e.to.indexOf(i) < 0 ? who(G, e.s) : "You") + " kept the hunter's shot; nobody was told." : who(G, e.s) + " was the hunter and " + (e.t === null ? "kept the shot." : "shot " + who(G, e.t) + ", who is out.");
     return null;
   }
 
@@ -202,7 +202,7 @@ var WWAI = (function () {
     w.events.forEach(function (e) {
       if (e.k === "votes") last = e;
       if (e.k === "out" || e.k === "flip") p.by[e.s] = last.voters.filter(function (x) { return last.votes[x] === e.s; });
-      if (e.k === "shot") { p.good[e.s] = 1; p.shots.push(e); }
+      if (e.k === "shot" && !e.to) { p.good[e.s] = 1; p.shots.push(e); } /* a shot kept is private to the hunter */
       if (e.k === "flip") p.good[e.s] = 1;
       if (e.k === "dawn") { p.nights = p.nights.concat(e.dead); if (e.dead.length > 1) p.pair = e.dead; }
     });
@@ -224,7 +224,9 @@ var WWAI = (function () {
     var open = p.nights.filter(function (x) { return !p.good[x]; });
     if (p.pair) {
       if (kill.length) out.push((kill.length > 1 ? "seats " : "seat ") + seats(kill) + " died by the werewolves' kill: good");
-      out.push("seats " + seats(p.pair) + " died in one night: one by the werewolves' kill, so good, the other by the witch's only poison");
+      var hit = p.pair.filter(function (x) { return p.shots.some(function (e) { return e.s === x; }); })[0];
+      if (hit != null) out.push("seat " + seats(p.pair.filter(function (x) { return x !== hit; })) + " died the same night as the hunter: the werewolves killed the hunter, so this was the witch's one poison, and may well have been a werewolf");
+      else out.push("seats " + seats(p.pair) + " died in one night: only one of them was the werewolves' kill, so good; the other went by the witch's one poison and may well have been a werewolf. Nobody was told which");
     } else if (open.length === 1) out.push("seat " + seats(open) + " died in the night: good, unless it was the witch's poison (werewolves never kill their own)");
     else if (open.length) out.push("seats " + seats(open) + " died in the night: all good but one at most (werewolves never kill their own, and the witch has one poison)");
     return out.length ? "PROVEN TO ALL: " + out.map(cap).join(". ") + "." : "";
@@ -321,7 +323,9 @@ var WWAI = (function () {
   function secrets(G, i, kind) {
     var w = G.w, r = w.roles[i], out = [];
     if (r === "wolf") {
-      out.push((wolves(G) > 2 ? "Your teammates: " : "Your teammate: ") + mates(G, i).map(function (k) { return who(G, k) + (w.alive[k] ? "" : " (out)"); }).join(", ") + ".");
+      /* a teammate dead at dawn went by the poison, whatever else: one took the poisoned teammate for the team's own kill */
+      var poisoned = function (k) { return w.events.some(function (e) { return e.k === "dawn" && e.dead.indexOf(k) >= 0; }); };
+      out.push((wolves(G) > 2 ? "Your teammates: " : "Your teammate: ") + mates(G, i).map(function (k) { return who(G, k) + (w.alive[k] ? "" : poisoned(k) ? " (out: the witch's poison)" : " (out)"); }).join(", ") + ".");
       /* the count, worked out by code from what every werewolf knows (who is in, who is a werewolf): a model that has to
          count for itself can miss that the vote is already theirs (the owner's game, 2026-12-24: three werewolves of five
          voted out their own teammate, who had named the winning vote) */
@@ -644,7 +648,7 @@ var WWAI = (function () {
     } else if (d.kind === "shot") {
       var hopts = d.options.map(function (x) { return x + 1; }).join(", ");
       out = track(call(G, d.seat, env, "shot", "You are the hunter and you are out. Shoot one player, who goes out with you: seats " + hopts +
-        ", or \"none\" to keep the shot. Your shot is public.", '{"think": "...", "shoot": seat number or "none"}', function (j) {
+        ", or \"none\" to keep the shot. A shot is public and shows you were the hunter; a shot kept is told to nobody.", '{"think": "...", "shoot": seat number or "none"}', function (j) {
           if (!j) return { error: "answer with the JSON." };
           if (j.shoot === undefined || nobody(j.shoot)) return { value: { t: null, think: thought(j, env) } };
           var t = seatOf(j.shoot, d.options);
