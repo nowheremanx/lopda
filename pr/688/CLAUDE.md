@@ -169,7 +169,8 @@ README.md (English, the homepage) README.zh.md (Chinese) LICENSE NOTICE LICENSIN
   Paint and the calculator are community apps (`registry/apps/paint`, `calculator`), installed on first start
   (`PREINSTALL` in store.js; their files are in sw.js SHELL). The LCD fonts ship in runtime/fonts/ (OFL). Each registers with
   `LP.builtin({id, label, icon, view, open, ...hooks})`; the home screen draws them in the stored order of
-  homeorder.js (a default once, later ones at the end; decisions.md section 71). Hooks are listed at the top of core.js. `LP.keepAwake(on)` holds the screen wake lock
+  homeorder.js (a default once, later ones at the end; decisions.md section 71). Hooks are listed at the top of core.js. `LP.addLeaveGuard(fn)`: HOME wants a hold while fn("home") returns a line
+  (something open or running that leaving ends: Scripts, a cartridge's game, a radio link, a pet's round, the theater, a card, the terminal; decisions.md section 131). `LP.keepAwake(on)` holds the screen wake lock
   (the reader's book page, a game, the viewfinder, a running app; decisions.md section 3).
 
 ## Run and test
