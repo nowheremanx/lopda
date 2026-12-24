@@ -133,18 +133,18 @@ test("生成: a program that throws is repaired once by itself, and the calls an
   assert.match(await p.locator("#script-sub").innerText(), /试跑没问题/);
   await p.click("#script-menu");
   assert.match(await p.locator(".script-disk .foot").innerText(), /改过 1 次 · 试跑没问题/);
-  await p.locator("#script-page .mk-tile", { hasText: "版本" }).click();
+  await p.locator("#script-page .mn-tile", { hasText: "版本" }).click();
   await p.waitForFunction(() => document.querySelectorAll("#versions-list li").length === 2);
   assert.equal(await p.locator("#versions-list .t").first().innerText(), "修好问题");
   assert.match(await p.locator("#versions-list .d").first().innerText(), /现在用的 · AI 自己修的/);
   /* 撤销 in the editor takes the repair back, 重做 in the menu brings it again */
   await p.click("#versions-back");
-  await p.click("#script-bar .mk-x");
+  await p.click("#script-bar .mn-x");
   await p.click("#script-undo");
   await p.waitForFunction(() => /startGame/.test(document.getElementById("script-code").value));
   await p.click("#script-menu");
-  await p.click('#script-bar [data-tab="edit"]');
-  await p.locator("#script-page .mk-key", { hasText: "重做" }).click();
+  await p.click('#script-bar [data-act="tab-edit"]');
+  await p.locator("#script-page .mn-btn", { hasText: "重做" }).click();
   await p.waitForFunction(() => !/startGame/.test(document.getElementById("script-code").value));
   assert.deepEqual(errors, []);
 });

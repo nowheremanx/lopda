@@ -1385,6 +1385,8 @@ test("studio tour: a sheet hides the tour, is fully tappable, and the bubble com
   assert.match(await tourText(p), /调快慢/, "step 5 is showing");
   await p.click("#studio-menu");
   await p.waitForSelector("#studio-sheet:not([hidden])");
+  /* 文件 is drawn again once the library has been read (the count on its tile): measured before that, a key can be gone mid-look */
+  await p.waitForSelector('#studio-sheet [data-act="lib"] .mn-badge');
   if (await p.isVisible("#toast")) await p.waitForSelector("#toast", { state: "hidden" });
 
   const open = await p.evaluate(() => {
