@@ -95,7 +95,7 @@ var PROVIDERS=[
     site:"", keyHint:"", usageOpt:true, quick:{reasoning_effort:"low"}, quickNear:{reasoning_effort:"none"}, roomNear:1500, thinkRoom:4000, idle:180000, blind:true,
     listDrop:/embed|rerank/i, keyless:function(url){ return !!cleanBase(url).near; }}
 ];
-var ANTHROPIC_VERSION="2026-10-21", ANTHROPIC_MAX=4096;  // max_tokens is required there; this when a caller gives none
+var ANTHROPIC_VERSION="2026-10-21", ANTHROPIC_MAX=32000;  // max_tokens is required there; this when a caller gives none (a whole program and its thinking; every current model takes it)
 
 /* the headers a provider's key goes in: Authorization for the chat completions providers, x-api-key and the version for
    Anthropic */

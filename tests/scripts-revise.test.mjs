@@ -18,7 +18,7 @@ function el() {
     value: "", textContent: "", hidden: false, readOnly: false, disabled: false, files: null,
     style: {}, scrollTop: 0, scrollHeight: 0,
     classList: { add() {}, remove() {}, toggle() {} },
-    addEventListener() {}, removeEventListener() {}, setAttribute() {}, removeAttribute() {},
+    addEventListener() {}, removeEventListener() {}, setAttribute() {}, removeAttribute() {}, querySelector() { return null; },
     appendChild() {}, removeChild() {}, focus() {}, select() {}, click() {},
     setSelectionRange() {}, getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0 }; },
   };
@@ -74,7 +74,8 @@ function makeLP(ctx, db, $) {
     toast() {}, sfx() {}, show() {}, keepAwake() {},
     /* the built-ins it registers, so a test can call their hooks */
     builtins: [], builtin(o) { this.builtins.push(o); },
-    fmt() { return ""; }, pad2(n) { return String(n); },
+    leaveGuards: [], addLeaveGuard(fn) { this.leaveGuards.push(fn); },
+    fmt() { return ""; }, pad2(n) { return String(n).padStart(2, "0"); },
     noEmoji: (s) => String(s || ""),
     uid: () => "test",
     /* core.js put(): one write, resolved true when it landed, false when refused */
@@ -91,6 +92,9 @@ function boot(lang, db) {
   /* one element per id, like the real page: a test can set a textarea and read it back */
   const page = new Map(), $ = (id) => { if (!page.has(id)) page.set(id, el()); return page.get(id); };
   ctx.LP = makeLP(ctx, db || makeDB(), $);
+  /* the trial's pure helpers; the trial itself needs a real page (el() has no clientWidth, so none is started) */
+  vm.runInContext(read("runtime/scripttrial.js"), ctx, { filename: "runtime/scripttrial.js" });
+  vm.runInContext(read("runtime/menukit.js"), ctx, { filename: "runtime/menukit.js" });
   vm.runInContext(read("runtime/apps/scripts.js"), ctx, { filename: "runtime/apps/scripts.js" });
   return ctx;
 }
@@ -501,9 +505,9 @@ test("deleteScript while it is being written: the job stops and its answer is no
   assert.equal(db2.docs.has(P_ITEMS(s2.id)), false, "the finished answer does not bring it back");
 });
 
-test("the 改一改 page's leave saves its draft once, never for a script deleted since (#408)", async () => {
+test("the menu's leave saves its draft once, never for a script deleted since (#408)", async () => {
   const db = makeDB(), ctx = boot("en-US", db), T = ctx.LP.scripts._test, $ = ctx.LP.$;
-  const revise = ctx.LP.builtins.find((b) => b.id === "script-revise");
+  const revise = ctx.LP.builtins.find((b) => b.id === "script-menu");
   db.docs.set(P_ITEMS("s7"), { v: 1, id: "s7", name: "P", body: "x", created: 1, updated: 1 });
   T.state.askFor = "s7"; $("revise-ask").value = "加一个暂停键";
   revise.leave();
@@ -572,4 +576,272 @@ test("a new script left with no code and its default name is not stored; one wit
   assert.equal(s2.fresh, false);
   $("script-code").value = "";
   assert.equal(T.blankNew(s2), false, "a stored script emptied by hand is the player's to delete");
+});
+
+/* ---------- decisions.md section 128: the half that goes on, the script's past, one question ---------- */
+
+/* an AI that answers from a list, and keeps what it was sent; a string is the answer, an object a failure after `text` */
+function listAI(ctx, answers) {
+  const ai = { on: () => true, err: () => "x", watch() {}, sent: [] };
+  ai.ask = (o) => {
+    ai.sent.push(o);
+    const a = answers.shift();
+    const job = Promise.resolve().then(() => {
+      const text = typeof a === "string" ? a : a.text;
+      if (text) o.onText && o.onText(text, text);
+      if (o.onUsage) o.onUsage({ in: 1000, out: 200, cached: 0 });
+      if (typeof a !== "string") throw { code: a.code };
+      return text;
+    });
+    job.stop = () => {};
+    return job;
+  };
+  ctx.LP.ai = ai;
+  return ai;
+}
+const HALF = FULL.slice(0, FULL.indexOf("var n") + 4);
+
+test("generate: an answer cut off halfway is asked for its rest once, joined and stored; the idea and the 原版 are kept", async () => {
+  const db = makeDB(), ctx = boot("zh-CN", db), T = ctx.LP.scripts._test, $ = ctx.LP.$;
+  const ai = listAI(ctx, [HALF, FULL.slice(HALF.length)]);
+  T.state.idea = "一个番茄钟，大字显示剩余时间";
+  T.generate();
+  const s = T.state.current;
+  await settle(); await settle();
+  assert.equal(ai.sent.length, 2);
+  const m = plain(ai.sent[1].messages);
+  assert.deepEqual(m.map((x) => x.role), ["user", "assistant", "user"]);
+  assert.equal(m[1].content, HALF);
+  assert.equal(db.docs.get(P_ITEMS(s.id)).body, FULL);
+  const v = plain(db.docs.get(P_VERSIONS(s.id)));
+  assert.equal(v.idea, "一个番茄钟，大字显示剩余时间");
+  assert.deepEqual(v.list.map((x) => [x.body, x.why]), [[FULL, "orig"]]);
+  assert.match($("script-hint").textContent, /写好了/);
+  assert.match($("script-hint").textContent, /问了 AI 2 次，用了 2,400 token/);
+});
+
+test("generate: still cut after the second call, the half is kept and 接着写 goes on from it", async () => {
+  const db = makeDB(), ctx = boot("zh-CN", db), T = ctx.LP.scripts._test, $ = ctx.LP.$;
+  const ai = listAI(ctx, [HALF.slice(0, 40), HALF.slice(40), FULL.slice(HALF.length)]);
+  T.state.idea = "一个钟";
+  T.generate();
+  const s = T.state.current;
+  await settle(); await settle();
+  assert.equal(ai.sent.length, 2, "no third call by itself");
+  assert.equal(db.docs.get(P_ITEMS(s.id)).body, HALF);
+  assert.match($("script-hint").textContent, /没写完/);
+  assert.equal($("script-trouble").hidden, false);
+  assert.equal($("script-trouble-go").textContent, "接着写");
+  T.state.idea = "别的东西";
+  T.goTrouble();
+  await settle(); await settle();
+  assert.equal(ai.sent.length, 3);
+  assert.match(ai.sent[2].messages[0].content, /我想做的是：一个钟/, "with the idea it was made from, not the one on the page now");
+  assert.equal(ai.sent[2].messages[1].content, HALF);
+  assert.equal(db.docs.get(P_ITEMS(s.id)).body, FULL);
+  assert.equal($("script-trouble").hidden, true);
+});
+
+test("改一改 tells the AI the first idea, the asks behind this very code, and a run's error", async () => {
+  const db = makeDB(), ctx = boot("zh-CN", db), T = ctx.LP.scripts._test, $ = ctx.LP.$;
+  ctx.lopdaWrapApp = (h) => h;
+  const v2 = FULL.replace("var n=0", "var n=1"), v3 = FULL.replace("var n=0", "var n=2"), v4 = FULL.replace("var n=0", "var n=3");
+  const ai = listAI(ctx, [FULL, v2, v3, v4]);
+  T.state.idea = "一个会响的钟，点一下暂停，再点一下继续走";
+  T.generate();
+  const s = T.state.current;
+  await settle(); await settle();
+  const revise = async (ask) => { $("revise-ask").value = ask; T.reviseJob(); await settle(); await settle(); await settle(); };
+  await revise("字大一点");
+  assert.equal(s.body, v2);
+  await revise("加一个暂停键");
+  assert.equal(s.body, v3);
+  const p = ai.sent[2].messages[0].content;
+  assert.match(p, /最初的需求：\n一个会响的钟/);
+  assert.match(p, /1\. 字大一点/);
+  assert.ok(!p.includes("运行时还有这些问题"));
+  /* back to the 原版: what was asked on the way is not part of it any more */
+  assert.equal(await T.replaceBody(s, FULL, ""), true);
+  $("script-code").value = FULL;
+  T.runError(s.id, { msg: "Uncaught TypeError: beep is not a function @9:9" });
+  await revise("换个铃声");
+  const q = ai.sent[3].messages[0].content;
+  assert.ok(!q.includes("字大一点") && !q.includes("加一个暂停键"));
+  assert.match(q, /运行时还有这些问题[^]*TypeError: beep is not a function\n/);
+  assert.deepEqual(plain(db.docs.get(P_VERSIONS(s.id))).list[0].past, ["换个铃声"]);
+});
+
+test("a run's error: one key repairs it, the version says 修好问题, and the ask draft is left alone", async () => {
+  const db = makeDB(), ctx = boot("zh-CN", db), T = ctx.LP.scripts._test, $ = ctx.LP.$;
+  ctx.lopdaWrapApp = (h) => h;
+  const fixed = FULL.replace("var n=0", "var n=5"), ai = listAI(ctx, [fixed]);
+  const s = { v: 1, id: "fx", name: "Clock", body: FULL, created: 1, updated: 1 };
+  T.state.current = s; $("script-code").value = FULL; $("script-name").value = "Clock";
+  await T.saveAskNow("fx", "以后加个铃声");
+  assert.equal(ctx.LP.scripts.canFix("fx"), false, "nothing went wrong yet");
+  T.runError("other", { msg: "x" });
+  T.runError("fx", { msg: "TypeError: x" });
+  assert.equal(ctx.LP.scripts.canFix("fx"), true);
+  ctx.LP.scripts.fix("fx");
+  await settle(); await settle(); await settle();
+  assert.match(ai.sent[0].messages[0].content, /看到这些问题：\n- 出错了：TypeError: x/);
+  assert.equal(db.docs.get(P_ITEMS("fx")).body, fixed);
+  assert.equal(plain(db.docs.get(P_VERSIONS("fx"))).list[0].why, "fix");
+  assert.equal(db.docs.get(P_ASKS("fx")).text, "以后加个铃声");
+  assert.equal(ctx.LP.scripts.canFix("fx"), false, "the new code has no known problem");
+});
+
+test("a short idea gets one question; no answer in form means the program is written as before", async () => {
+  const db = makeDB(), ctx = boot("zh-CN", db), T = ctx.LP.scripts._test, $ = ctx.LP.$;
+  const ai = listAI(ctx, ["{\"q\":\"\",\"a\":[]}", FULL]);
+  T.state.idea = "一个番茄钟";
+  T.startIdea();
+  await settle(); await settle(); await settle();
+  assert.equal(ai.sent.length, 2);
+  assert.equal(ai.sent[0].quick, true);
+  assert.ok(ai.sent[0].messages[0].content.length < 500, "the question is a small call");
+  assert.match(ai.sent[1].messages[0].content, /我想做的是：一个番茄钟/);
+  /* a written idea goes straight out */
+  const ctx2 = boot("zh-CN", makeDB()), T2 = ctx2.LP.scripts._test, ai2 = listAI(ctx2, [FULL]);
+  T2.state.idea = "接雨水的小游戏，手指左右拖水桶，漏掉三滴就结束";
+  T2.startIdea();
+  await settle(); await settle();
+  assert.equal(ai2.sent.length, 1);
+  assert.equal(T2.examples().length, 5);
+  assert.ok(T2.examples().every((e) => !ctx2.LopdaTrial.vague(e)), "every example is written well enough to need no question");
+});
+
+/* ---------- decisions.md section 130: 撤销 / 重做, one door in, a second copy, a version only tried ---------- */
+
+test("versions written in one millisecond, or after the clock went back, still have times of their own", async () => {
+  const db = makeDB(), ctx = boot("zh-CN", db), T = ctx.LP.scripts._test, late = Date.now() + 1e9;
+  db.docs.set(P_VERSIONS("t1"), { v: 1, list: [{ at: late, name: "", body: "A", why: "orig" }] });
+  for (const [a, b] of [["A", "B"], ["B2", "C"], ["C", "D"]]) assert.equal(await T.keepVersions("t1", a, "", b, "", "x"), true);
+  const at = plain(db.docs.get(P_VERSIONS("t1"))).list.map((v) => v.at);
+  assert.equal(new Set(at).size, 5); assert.deepEqual(at, [...at].sort((x, y) => y - x), "newest first");
+});
+
+test("undoTarget: back the way the code came; typed code goes back to what it was typed over", () => {
+  const T = boot("zh-CN").LP.scripts._test, at = (n, body, from) => ({ at: n, body, name: "", why: "", from });
+  const list = [at(4, "D", 2), at(3, "C", 2), at(2, "B", 1), at(1, "A")];
+  assert.equal(T.undoTarget(list, "D").body, "B", "D was made from B; C was given up before");
+  assert.equal(T.undoTarget(list, "C").body, "B");
+  assert.equal(T.undoTarget(list, "B").body, "A");
+  assert.equal(T.undoTarget(list, "A"), null, "nothing before the 原版");
+  assert.equal(T.undoTarget(list, "typed", "B").body, "B");
+  assert.equal(T.undoTarget(list, "typed").body, "D", "not known what it was typed over: the newest");
+  assert.equal(T.undoTarget([], "typed"), null);
+  /* a list from before the field: the one below it; a version whose origin was trimmed away too */
+  assert.equal(T.undoTarget([at(2, "B"), at(1, "A")], "B").body, "A");
+  assert.equal(T.undoTarget([at(9, "B", 5), at(1, "A")], "B").body, "A");
+});
+
+test("撤销 and 重做 walk the versions, keep what was typed, a name of the player's own, and the save", async () => {
+  const db = makeDB(), ctx = boot("zh-CN", db), T = ctx.LP.scripts._test, $ = ctx.LP.$;
+  const s = { v: 1, id: "u1", name: "钟", body: "ONE", created: 1, updated: 1 };
+  db.docs.set(P_DATA("u1"), { v: 1, kv: { n: 7 } });
+  T.state.current = s; $("script-name").value = "钟"; $("script-code").value = "ONE";
+  assert.equal(await T.undo(), false, "no version yet");
+  assert.equal(await T.replaceBody(s, "TWO", "大一点", "大钟"), true); $("script-name").value = "大钟"; await settle();
+  assert.equal($("script-undo").disabled, false);
+  $("script-code").value = "TWO typed"; s.body = "TWO typed";
+  assert.equal(await T.undo(), true);
+  assert.equal(s.body, "TWO", "first what was typed since goes");
+  assert.equal(db.docs.get(P_ITEMS("u1")).body, "TWO");
+  await settle();
+  assert.equal(await T.undo(), true);
+  assert.equal(s.body, "ONE"); assert.equal(s.name, "钟", "the name that came with the version goes with it");
+  await settle();
+  assert.equal(await T.undo(), false, "the 原版 is the end");
+  assert.equal(await T.redo(), true); assert.equal(s.body, "TWO"); assert.equal(s.name, "大钟"); await settle();
+  assert.equal(await T.redo(), true); assert.equal(s.body, "TWO typed", "typed code was kept as a version on the way out"); await settle();
+  assert.equal(await T.redo(), false);
+  assert.deepEqual(plain(db.docs.get(P_VERSIONS("u1"))).list.map((v) => v.why), ["edit", "大一点", "orig"], "walking adds no rows");
+  assert.deepEqual(plain(db.docs.get(P_DATA("u1"))).kv, { n: 7 });
+  /* a name given by hand stays */
+  $("script-name").value = "我的钟";
+  assert.equal(await T.undo(), true); assert.equal(s.body, "TWO"); assert.equal(s.name, "我的钟"); await settle();
+  /* a change after 撤销 ends 重做, and its own 撤销 leads back to where it started */
+  assert.equal(await T.replaceBody(s, "THREE", "加铃声"), true); await settle();
+  assert.equal(await T.redo(), false);
+  assert.equal(await T.undo(), true); assert.equal(s.body, "TWO");
+});
+
+test("import: a new script by default; 换掉 only from an open script, and its old code is a version first", async () => {
+  const db = makeDB(), ctx = boot("zh-CN", db), T = ctx.LP.scripts._test, $ = ctx.LP.$;
+  const items = () => [...db.docs.keys()].filter((k) => k.startsWith(BASE + "/items/")).length;
+  /* from the library there is nothing to choose */
+  T.openImport("scripts"); T.got("看这个：\n```html\n" + FULL + "\n```", "clock.html"); await settle(); await settle();
+  assert.equal(items(), 1);
+  assert.equal(T.state.current.name, "Clock"); assert.equal(T.state.current.body, FULL);
+  /* from the menu of a script with code: both keys, nothing written yet */
+  const s = T.state.current, NEW = FULL.replace("Clock", "Snake");
+  T.openImport("script-menu"); T.got(NEW, "snake.html"); await settle();
+  assert.equal(T.state.got.name, "Snake"); assert.equal(s.body, FULL); assert.equal(items(), 1);
+  T.importOver(); await settle(); await settle();
+  assert.equal(s.body, NEW); assert.equal(s.name, "Clock", "the script keeps its name");
+  assert.deepEqual(plain(db.docs.get(P_VERSIONS(s.id))).list.map((v) => [v.body, v.why]), [[NEW, "paste"], [FULL, "orig"]]);
+  /* a file with nothing in it is refused */
+  T.openImport("scripts"); T.got("   ", "x.html"); await settle();
+  assert.equal(items(), 1);
+});
+
+test("opening the menu and going back changes nothing: the time in the library stays; new code moves it", async () => {
+  const db = makeDB(), ctx = boot("zh-CN", db), T = ctx.LP.scripts._test, $ = ctx.LP.$;
+  const doc = { v: 1, id: "t1", name: "钟", body: FULL, created: 5, updated: 5 };
+  db.docs.set(P_ITEMS("t1"), doc);
+  T.state.list = [plain(doc)];
+  T.state.current = plain(doc); $("script-name").value = "钟"; $("script-code").value = FULL;
+  $("script-back").onclick(); await settle();
+  assert.equal(db.docs.get(P_ITEMS("t1")).updated, 5);
+  T.state.current = plain(doc); $("script-name").value = "钟"; $("script-code").value = FULL + " ";
+  $("script-back").onclick(); await settle();
+  assert.ok(db.docs.get(P_ITEMS("t1")).updated > 5);
+});
+
+test("HOME is held while a script is open, not in the library or on an empty import page; ◂ never", () => {
+  const ctx = boot("zh-CN"), T = ctx.LP.scripts._test, $ = ctx.LP.$, tr = ctx.LP.tr, guard = ctx.LP.leaveGuards[0];
+  const VIEWS = ["scripts", "script-idea", "script-edit", "script-menu", "script-versions", "script-import"];
+  const on = (v) => { VIEWS.forEach((x) => { $("v-" + x).hidden = x !== v; }); return guard("home"); };
+  assert.equal(ctx.LP.leaveGuards.length, 1);
+  for (const v of ["scripts", "script-idea", "script-import"]) assert.equal(on(v), null, v);
+  for (const v of ["script-edit", "script-menu", "script-versions"]) { assert.equal(on(v), tr("scripts.guard"), v); assert.equal(guard("back"), null, v); }
+  T.state.got = { code: FULL }; assert.equal(on("script-import"), tr("scripts.guard.paste"), "code waiting to go in");
+});
+
+test("a copy has the code and nothing else", async () => {
+  const db = makeDB(), ctx = boot("zh-CN", db), T = ctx.LP.scripts._test;
+  ctx.LP.uid = () => "copy";
+  db.docs.set(P_DATA("c1"), { v: 1, kv: { n: 1 } });
+  const c = await T.duplicate({ id: "c1", name: "钟", body: FULL });
+  assert.notEqual(c.id, "c1"); assert.equal(c.name, "钟 副本");
+  assert.equal(db.docs.get(P_ITEMS(c.id)).body, FULL);
+  assert.equal(db.docs.has(P_DATA(c.id)), false); assert.equal(db.docs.has(P_VERSIONS(c.id)), false);
+});
+
+test("a version run only to try it: a copy of the save goes in and nothing comes out", async () => {
+  const db = makeDB(), ctx = boot("zh-CN", db), T = ctx.LP.scripts._test, P = ctx.LP.scripts;
+  T.state.tryKv = { n: 7 };
+  assert.deepEqual(plain(await P.loadData("~try")), { n: 7 });
+  assert.equal(await P.saveData("~try", { n: 9 }), true);
+  assert.equal(await P.setSchema("~try", 3), true);
+  assert.equal(await P.info("~try"), null);
+  assert.equal(P.exists("~try"), false, "what it was allowed is dropped by Settings");
+  assert.equal(db.docs.size, 0);
+});
+
+test("a run's error says the script's own line", () => {
+  const ctx = boot("zh-CN"), T = ctx.LP.scripts._test;
+  ctx.lopdaWrapApp = (h) => "a\nb\nc\n" + h;
+  T.state.current = { v: 1, id: "ln", name: "x", body: FULL };
+  assert.equal(ctx.LP.scripts.runError("ln", { msg: "TypeError: x", line: 8, stack: "" }), 5);
+  assert.equal(ctx.LP.scripts.runError("ln", { msg: "TypeError: x", line: 2, stack: "" }), 0, "a line of the wrapper is not the script's");
+  assert.equal(ctx.LP.scripts.runError("other", { msg: "TypeError: x", line: 8 }), 0);
+});
+
+test("when: today and yesterday in words", () => {
+  const T = boot("zh-CN").LP.scripts._test, n = new Date();
+  assert.equal(T.when(new Date(n.getFullYear(), n.getMonth(), n.getDate(), 2, 5).getTime()), "今天 02:05");
+  assert.equal(T.when(new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1, 23, 59).getTime()), "昨天 23:59");
+  assert.equal(T.when(new Date(n.getFullYear(), n.getMonth(), n.getDate() - 2, 12, 0).getTime()), "");
 });

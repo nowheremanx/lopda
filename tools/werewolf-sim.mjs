@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// 狼人杀 / Werewolf balance lab for the six- and nine-seat boards (docs/design/werewolf.md). Usage:
-//   node tools/werewolf-sim.mjs [--seats 6|9] [--games 5000] [--seed 1] [--json]
+// 狼人杀 / Werewolf balance lab for the six-, nine- and twelve-seat boards (docs/design/werewolf.md). Usage:
+//   node tools/werewolf-sim.mjs [--seats 6|9|12] [--games 5000] [--seed 1] [--json]
 // Loads registry/apps/werewolf/src/rules.js and bots.js in a vm and plays whole games with rule bots under a few
 // assumptions about how the players behave. No AI, no dependencies; the tests import playGame from here.
 import vm from "node:vm";

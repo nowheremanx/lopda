@@ -91,5 +91,5 @@ export function bootDom(file, opt = {}) {
   };
   /* hide(true | false): the page goes to the background (another app, the lock button) or comes back */
   const hide = (on) => { document.hidden = !!on; (docListeners.visibilitychange || []).forEach((f) => f({ type: "visibilitychange" })); };
-  return { ctx, els, advance, hide, get: ctx.get };
+  return { ctx, els, advance, hide, get: ctx.get, win: winListeners, doc: docListeners };
 }
