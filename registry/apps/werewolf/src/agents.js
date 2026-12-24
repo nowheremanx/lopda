@@ -50,7 +50,8 @@ var WWAI = (function () {
       "is out. On a tie the tied players speak once more and the others vote again between them; a second tie means " +
       "nobody is out.\n" +
       (H ? "THE HUNTER: when the werewolves kill the hunter, or the hunter is voted out, the hunter may at once shoot one " +
-        "player, who is out too (before any last words), or keep the shot; a hunter poisoned by the witch cannot shoot. " +
+        "player, who is out too and says no last words, or keep the shot; a hunter killed in the night shoots at dawn, openly, once the " +
+        "deaths are told. A hunter poisoned by the witch cannot shoot. " +
         "Only the hunter has a shot, and a shot fired is public: whoever shot was the hunter and good. A shot kept is told to nobody.\n" : "") +
       (I ? "THE IDIOT: when the idiot is voted out, the idiot turns their card over and stays in: they go on speaking, but never vote " +
         "again and cannot be voted out again. The werewolves' kill, the poison and the hunter's shot take the idiot like anyone. " +

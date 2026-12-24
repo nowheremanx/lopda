@@ -229,7 +229,7 @@ The owner chose nine seats as the next board (2026-12-23), after the prompt work
 - **The hunter (checked against the rules pages below):** when the werewolves kill him, or he is voted out, he may shoot one
   player; poisoned by the witch, he has no shot. The one he shoots dies when he does. My choices where the sources leave
   room: he shoots right after his death is told (at dawn, or at the vote), before any last words, and may keep the shot.
-  In the day the shot player has last words; at night only on night 1, like everyone else. The shot is public (it shows
+  Whoever he shoots has no last words (until 0.9.1 they did when shot by day, or on night 1). The shot is public (it shows
   he was the hunter). A shot that takes the last wolf, or the last god or villager, ends the game at once.
 - **Last words and the witch** as at six: the first night's dead and the voted out speak; later night deaths do not; the
   witch saves herself only on night 1.
@@ -348,6 +348,10 @@ From his next game, the first on 0.9.1 (twelve seats, 2026-12-24; the good side 
   alone, and only a shot fired, at dawn or after a vote, proves who the hunter was. The table gives it away nowhere else: while
   an AI hunter decides, the seat that would speak next is the one shown thinking; a dropped line then names nobody; and when
   you speak first after a night with a death, the same short wait comes whether or not a hunter was deciding.
+- **Standard play, looked up at his asking.** A hunter killed in the night shoots at dawn, openly, once the deaths are told, so
+  the shot is never taken for the poison (https://www.langrensha.net/strategy/2022052002.html, 2022082502.html there). Ours
+  did that already. Whoever the hunter shoots has no last words (https://www.langrensha.net/strategy/2021110201.html,
+  http://yifengzhang.blogspot.com/2018/09/blog-post_20.html; house rules differ): ours let them speak, and he chose "改成没有遗言".
 - **Two dead in one night.** "One by the kill, so good, the other by the poison" was read by three seats as "both good" (the
   poisoned one was a werewolf). It now says that only one is good for certain and the other may well have been a werewolf.
 - A werewolf took its poisoned teammate for the team's own kill: teammates dead at dawn are now marked as poisoned.

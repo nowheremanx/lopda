@@ -1361,7 +1361,7 @@ test("the witch is told what the count means for her poison, and the hunter's sh
   while (WW.next(w).kind === "speak") act({ text: "过" });
   act({ votes: [5, 5, 5, 5, 5, null, 5, 5, 5, 5, 5, 5] });
   assert.match(await ask(), /Your shot: ready, now or never/);
-  act({ target: 6 }); act({ text: "过" }); act({ text: "过" });
+  act({ target: 6 }); act({ text: "过" });
   act({ target: 7 });
   const q = await ask();
   assert.match(q, /10 players are in, exactly 4 of them werewolves \(by what only you know; the table: 3 to 4\)/);

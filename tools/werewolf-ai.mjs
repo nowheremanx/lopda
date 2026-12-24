@@ -53,7 +53,9 @@ export function position(ctx, game, at) {
   const evs = game.events;
   let k = evs[0].k === "role" ? w.events.length : 0; /* a list may leave the deal out */
   const nextOf = (kinds) => { while (k < evs.length && kinds.indexOf(evs[k].k) < 0) k++; return evs[k++]; };
-  while (w.events.length < at) {
+  /* at: how many events, or a test of the state: the rules of two versions may differ by an event (0.9.1 took the last words
+     of a player the hunter shot), so a place in a game is better told by what it is */
+  while (typeof at === "function" ? !at(w) : w.events.length < at) {
     const d = WW.next(w);
     if (!d) throw new Error("the game ended before the position");
     let a;
@@ -205,8 +207,8 @@ const TWELVE = {"names": ["铁柱", "团子", "大鹏", "小满", "冬瓜", "花
 export async function shotTrial(ctx, { chat, lang = "zh" }) {
   const tok = { in: 0, out: 0, cached: 0, calls: 0 }, said = [];
   const env = { lang, chat, game: "shot", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls++; } };
-  for (const at of [39, 54]) {
-    const G = position(ctx, TWELVE, at);
+  for (const day of [2, 3]) {
+    const G = position(ctx, TWELVE, (w) => w.day === day && w.step === "speak");
     for (let k = 0; k < 2; k++) {
       const d = ctx.WW.next(G.w), a = await ctx.WWAI.decide(G, d, env), m = G.minds[G.minds.length - 1];
       said.push({ day: G.w.day, seat: d.seat, say: a.text, think: m.think || "", via: m.via, ...shotRead(a.text, m.think || "") });
