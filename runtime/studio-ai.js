@@ -165,7 +165,8 @@ function patternLine(song,p){
   var chords=names.length ? "chords "+names.join(" ")+" (steps "+steps.join(", ")+")" : "chords -";
   var range=degreeRange(m);
   var melody=m.length ? "melody "+m.length+" note"+(m.length===1?"":"s")+(range?" degrees "+range:"") : "melody -";
-  return label(song,p)+": "+drums+", "+bass+", "+chords+", "+melody;
+  var part=S.partOf ? S.partOf(song,p) : "";
+  return label(song,p)+(part?" ["+part+"]":"")+": "+drums+", "+bass+", "+chords+", "+melody;
 }
 
 function overview(song){

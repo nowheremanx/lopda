@@ -345,7 +345,7 @@ export async function playAI(ctx, { seed, lang = "zh", chat, log = () => {}, sea
 }
 
 /* a key typed at a hidden prompt: nothing echoed, nothing kept */
-function askHidden(question) {
+export function askHidden(question) {
   return new Promise((resolve) => {
     const { stdin, stdout } = process;
     if (!stdin.isTTY) { resolve(""); return; }
@@ -361,7 +361,7 @@ function askHidden(question) {
     stdin.on("data", on);
   });
 }
-function askYes(question) {
+export function askYes(question) {
   return new Promise((resolve) => {
     if (!process.stdin.isTTY) { resolve(false); return; }
     process.stdout.write(question);

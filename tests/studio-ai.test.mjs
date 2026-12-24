@@ -43,8 +43,8 @@ test("overview: settings, the mix, a compressed chain and one line per pattern",
   assert.match(text, /78 BPM \| A dorian \| swing 0\.62 \| tape 2 \| kit soft/);
   assert.match(text, /Mix: bass vol 0\.7, melody muted/);
   assert.match(text, /Chain \(8\): A x2, B x2, \(C D\) x2/);
-  assert.match(text, /^A: drums \d+ hits \(2 ghost\), bass \d+ notes, chords Am9 \(steps 0\), melody \d+ notes degrees \d+\.\.\d+$/m);
-  assert.match(text, /^C: .*chords Cmaj9 Bm7 \(steps 0, 8\)/m);
+  assert.match(text, /^A \[verse\]: drums \d+ hits \(2 ghost\), bass \d+ notes, chords Am9 \(steps 0\), melody \d+ notes degrees \d+\.\.\d+$/m);
+  assert.match(text, /^C \[verse\]: .*chords Cmaj9 Bm7 \(steps 0, 8\)/m);
 });
 
 test("overview: a 16-pattern song stays under about 2.5 KB", () => {
