@@ -432,9 +432,9 @@ Tokens a game with every look-up used (`tools/werewolf-cost.mjs --level`, an upp
 
 | Seats | Basic | Medium | Advanced |
 |---|---|---|---|
-| 6 | 84k | 147k | 276k |
-| 9 | 164k | 298k | 572k |
-| 12 | 319k | 618k | 1,229k |
+| 6 | 87k | 146k | 271k |
+| 9 | 171k | 303k | 579k |
+| 12 | 330k | 647k | 1,286k |
 
 Most of it is the same text sent again, which the providers that cache charge less for. The runtime allows 60 calls a minute
 and 2,000,000 tokens a game and 3,000,000 a day per app: about two advanced games of twelve a day.
@@ -476,7 +476,7 @@ villagers filled in. And its advice to check "someone who claimed a role" had se
 | the hunter never shoots |  | 93% / 77% / 50% | 94% / 79% / 50% |
 | the hunter always shoots |  | 91% / 74% / 49% | 93% / 78% / 48% |
 
-- The same on every board: the seer claims on day 1, one werewolf claims against them, the witch saves on night 1 and uses
+- The same on every board: a rival claim is never left unanswered (more on claiming below), one werewolf claims against them, the witch saves on night 1 and uses
   her poison early.
 - I had written that at nine and twelve the villagers are the shorter way, because the hunter shoots back. The runs say the
   opposite: with the seer out one god is gone already, and killing the witch also takes her poison. The prompts say gods.
@@ -576,3 +576,19 @@ speeches can be picked too; the picture then says a person said it, and shows no
 
 HOME wants a hold (`PAD.guard`) while a game is on the table, as in the other games, and after it until it has been exported: a finished
 game is not kept. The menu, its pages and a replay let go at once.
+
+## Must the seer claim on day 1? (0.10.0)
+
+"按照理论，预言家第一天一定要跳吗？其实高端局预言家和好人打配合也挺常见的" (the owner, 2026-12-24). The guides that say yes argue from the sheriff's badge and from the check that
+is lost with a dead seer (https://www.langrensha.net/strategy/2020122301.html); we have no sheriff, and one author argues for day 2
+(https://www.9game.cn/lrs/1614964.html). Rule bots, where the werewolf only answers a claim (`answer-only`) and the seer without a werewolf to show
+waits until day 2 (`seer-hides`), wolf win rate with guesses 40 / 55 / 70% right:
+
+| | 6 | 9 | 12 |
+|---|---|---|---|
+| claims on day 1 | 78 / 63 / 45 | 88 / 72 / 48 | 93 / 79 / 51 |
+| hides until day 2 | 79 / 63 / 45 | 86 / 70 / 45 | 91 / 76 / 50 |
+
+So a little better at nine and twelve, the same at six; but when a werewolf has claimed first, waiting costs up to 8 points. The seer now judges:
+at once with a werewolf found, a rival, or the vote turning on them; else they may hide a day and steer without saying what they know. The good side plays along:
+nobody calls for the seer or guesses aloud who it is, and when somebody dies they look back at whom that player stood by. Not measured with a model.

@@ -85,16 +85,17 @@ var WWAI = (function () {
       : "the good side can afford one wrong vote, not two: after the second and its night the werewolves hold more than half the votes";
     var here = "\nAT THIS TABLE OF " + NUM[N].toUpperCase() + ": ", hide = "Do not say \"I am a villager\" or hint at a power unasked: the werewolves win by finishing " +
       gods + " or " + vil + ", and it tells them which side you count for. Say only that you are good, and name your role when you are about to be voted out. ";
-    if (r === "seer") return "HOW TO PLAY THE SEER: claim the seer in your first speech and give your check, a good one too; a seer who hides lets a " +
-      "werewolf claim first, and the table then follows the werewolf. List all your checks in \"claim\" every time. You will probably be killed the " +
-      "next night, and whoever dies after night 1 has no last words: so in every speech leave the table a plan, whom to vote for today and whom to look at " +
-      "tomorrow if you are gone, and why. WHOM TO CHECK: someone whose side you cannot tell and whose card would change a vote (a loud accuser, a quiet one " +
+    if (r === "seer") return "HOW TO PLAY THE SEER: when to claim is yours to judge. CLAIM AT ONCE if your check is a werewolf still in, if somebody else claims the seer (nobody else can " +
+      "answer them), or if the vote is turning on you. Otherwise you may stay hidden on day 1: the werewolves then do not know whom to kill, and you live to make another check. Staying hidden, say nothing of checks or of knowing " +
+      "anything, but steer: stand by the player you know is good and press the one you suspect, plainly enough that the table can read it back if you are gone. Claim by day 2 as a rule: " +
+      "whoever dies after night 1 has no last words, and checks nobody has heard are lost. ONCE YOU CLAIM, list all your checks in \"claim\" every time; you will probably be killed the next night, so in every speech leave the table a plan, " +
+      "whom to vote for today and whom to look at tomorrow if you are gone, and why. WHOM TO CHECK: someone whose side you cannot tell and whose card would change a vote (a loud accuser, a quiet one " +
       "nobody talks about, someone the table is split on). IF SOMEONE CLAIMS THE SEER AGAINST YOU: they lie, so to you they are a werewolf already; never " +
       "spend a check on them, bring a new one on somebody else, and ask for the vote on them. Make the table hold the two stories against the facts: whose " +
       "checks fit the deaths and the votes, who called a player a werewolf who is now proven good, whom each of you protected. In last words give all your checks and whom to vote for." +
-      here + pace + ". " + (six ? "You have one check, two at most, before you die: your first speech has to win the vote. If your check is a werewolf, ask everyone to vote there now; if it is good and " +
+      here + pace + ". " + (six ? "There is little time to hide in: you and the witch are the only gods. If your check is a werewolf, claim and ask everyone to vote there now; if you claim with a good check and " +
         "somebody claims against you, that claim is half of the werewolves, so ask for the vote on them."
-      : "One of the " + NUM[k] + " werewolves will very likely claim against you. Do not spend all your words on that quarrel: name who defended the false claim and who avoided taking a side; the other " + NUM[k - 1] + " are more often there.");
+      : "With no werewolf found, hiding on day 1 is usually worth it here. Once you claim, one of the " + NUM[k] + " werewolves will very likely claim against you. Do not spend all your words on that quarrel: name who defended the false claim and who avoided taking a side; the other " + NUM[k - 1] + " are more often there.");
     if (r === "witch") return "HOW TO PLAY THE WITCH: save the first night's victim, whoever it is; a player lost on night 1 costs the good side most. Only you and the " +
       "werewolves know who that was, and they are most likely good. But in about one game in four the werewolves attack one of their own on night 1, to win your save and your trust. So the save clears nobody: hold that player's words and votes " +
       "against the facts like anyone's, and once they do not fit (they helped put a good player out, or defended a werewolf), take them for a werewolf. When someone claims the seer and calls that player good, it proves nothing: a werewolf faking the seer knows whom the night attacked. " +
@@ -106,7 +107,8 @@ var WWAI = (function () {
       : twelve ? "Use the poison on night 2 if two claim the seer or a check stands, and on night 3 at the latest. Do not poison a player who says they are the hunter or the idiot unless another says the same: a poisoned hunter cannot even shoot."
       : "Use the poison on night 2 if you have a target with a reason, on night 3 at the latest: you are one kill from never using it. Do not poison a player who says they are the hunter unless another says the same: a poisoned hunter cannot even shoot.");
     if (r === "villager") return "HOW TO PLAY A VILLAGER: you learn nothing at night, so your vote and your reasons are all you have, and the werewolves cannot fake a good reason for long. " +
-      hide + "What is proven, how many werewolves can still be in and what a wrong vote costs is worked out for you every turn: start from it. CLAIMS: one player " +
+      hide + "What is proven, how many werewolves can still be in and what a wrong vote costs is worked out for you every turn: start from it. CLAIMS: nobody " +
+      "claims the seer on day 1? The real one may be hiding, and that is good play: do not ask them to come out and do not say aloud who you think it is; vote on what people say. When such a player dies, look back at whom they stood by and whom they pressed. One player " +
       "claims the seer and nobody objects: believe them and vote with their check. Two claim it: at least one lies; compare their checks with who is proven good, how each " +
       "votes, and who hurried to support them, then say which one you believe and why. VOTES: the werewolves vote together, so a good side that splits hands them the day: join the best case made rather than " +
       "make your own. Do not abstain: the werewolves will not all do so, and an empty vote lets them choose who goes. With nobody you are sure of, vote for the player whose words fit worst. Watch who protects whom, who changes story, who voted against somebody now proven good. " +
@@ -117,7 +119,7 @@ var WWAI = (function () {
       "left alive until the end. " + hide + "THE SHOT: when you go out by the werewolves' kill or the vote, shoot the player you are most sure is a werewolf: one the real seer checked, a false " +
       "seer claim, or whoever led the vote against you with a bad reason. Not somebody only for being quiet. With no reason you could say aloud, keep the shot: a wrong one costs the good side a second player. So know " +
       "every day whom you would shoot. IF THE VOTE TURNS ON YOU, say you are the hunter and whom you would take: a werewolf seldom dares to claim it, and the table can vote elsewhere. " +
-      here + pace + ". You are one of " + (twelve ? "four gods" : "three gods") + ": once the seer is gone the werewolves look for the other gods, and they fear your shot, so the longer nobody knows who you are, the harder their choice every night.";
+      "If nobody claims the seer, do not call for them: the werewolves are listening. " + here + pace + ". You are one of " + (twelve ? "four gods" : "three gods") + ": once the seer is gone the werewolves look for the other gods, and they fear your shot, so the longer nobody knows who you are, the harder their choice every night.";
     if (r === "idiot") return "HOW TO PLAY THE IDIOT: you learn nothing at night; speak like a careful good player and judge by what people say and how they vote. " +
       "You are the one player a wrong vote does not remove, so you can speak plainly, press a suspect and take the anger for it. But the day is lost with that vote, and once your card is open you never " +
       "vote again, so do not try to be voted out. IF THE VOTE TURNS ON YOU, say you are the idiot: the table can then use its vote on someone else. With your card open everyone knows you are good: " +
@@ -663,9 +665,9 @@ var WWAI = (function () {
         (w.day > 1 ? " Name the one player you would put out today and what they said or did, or say what stops you."
           /* first speeches spent on guesses about the night, or on waiting ("狼可能压刀……先听大家发言", the owner's game) */
           : " It is day 1 and little is known: do not guess about the night. " + (WWRef.claims(w).length ? "Say which seer claim you believe and why, or what in it does not fit." :
-            "If you are not going to claim the seer, put a question to one player by name, or say what would make you believe a seer claim.")) +
+            "If you are not going to claim the seer, put a question to one player by name, or say who has sounded least like a good player so far and why.")) +
         /* the real seer, a good check in hand, asked the table to "listen carefully" and named nobody; it then abstained */
-        (w.roles[i] === "seer" ? " Name the one player the table should vote for today, on a guess if you have no werewolf: with no name from you the good side scatters and the werewolves choose." : "");
+        (w.roles[i] === "seer" ? " Claiming or hidden, name the one player you want voted out today, on a guess if you have no werewolf: with nobody leading, the good side scatters and the werewolves choose." : "");
       out = track(call(G, i, env, last ? "last words" : "speech", q2 + " If you claim to be the seer, list your checks in \"claim\"; otherwise \"claim\" is null.",
         '{"think": "...", "say": "...", "claim": null or [{"seat": number, "wolf": true or false}]}', function (j) {
           if (!j) return { error: "answer with the JSON." };
