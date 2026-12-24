@@ -3741,6 +3741,11 @@ test("studio: every screen fits at 375x667 with 44 px buttons and 56 px grid cel
   assert.equal(await q.getAttribute("#studio-sheet", "data-sheet"), "pattern", "back is one level, to the pattern sheet");
   await sheetOut(q);
   assert.equal(await q.isHidden("#studio-sheet"), true);
+  /* A goes to B, so the slot sheet below has two patterns to offer */
+  await q.click("#studio-pat");
+  await act(q, "pat-copy").click();
+  await q.locator('#studio-sheet .st-pat-btn[data-pat="1"]').click();
+  assert.equal(await q.getAttribute("#v-studio", "data-pat"), "1");
 
   for (const id of ["m.file", "m.edit", "m.song", "ai", "m.help"]) {
     await openTab(q, id);
