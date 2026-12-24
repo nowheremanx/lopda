@@ -13,7 +13,8 @@
 var WWAI = (function () {
   "use strict";
   /* think is the model's only room to reason before it answers: 80 letters was too tight (0.4.x), 160 a ceiling, not a target */
-  var LIM = { zh: { say: 100, last: 80, think: 160 }, en: { say: 400, last: 320, think: 560 } };
+  /* mine: the player's own words, typed or dictated, run longer (the owner's speech was cut in mid-sentence at 100, 2026-12-24) */
+  var LIM = { zh: { say: 100, last: 80, think: 160, mine: 200 }, en: { say: 400, last: 320, think: 560, mine: 600 } };
   var BOT = { seerReveal: 1, fakeClaim: 0, read: null, save1: 1, poison: 1, sense: null, follow: 1 };
   var ROLE = { wolf: "werewolf", seer: "seer", witch: "witch", hunter: "hunter", idiot: "idiot", villager: "villager" };
 
@@ -46,7 +47,7 @@ var WWAI = (function () {
       "say last words; those killed on later nights do not. Then everyone still alive speaks once, in seat order: whoever " +
       "has spoken cannot answer what is said after them that day, so their silence about it means nothing. Then " +
       "everyone votes at the same time for one player to put out, or abstains; nobody votes for themselves. Most votes " +
-      "is out. On a tie the tied players speak once more and the others vote again between them; a second tie means " +
+      "is out, however few that is: an abstention keeps nobody in. On a tie the tied players speak once more and the others vote again between them; a second tie means " +
       "nobody is out.\n" +
       (H ? "THE HUNTER: when the werewolves kill the hunter, or the hunter is voted out, the hunter may at once shoot one " +
         "player, who is out too and says no last words, or keep the shot; a hunter killed in the night shoots at dawn, openly, once the " +
@@ -95,12 +96,12 @@ var WWAI = (function () {
         "somebody claims against you, that claim is half of the werewolves, so ask for the vote on them."
       : "One of the " + NUM[k] + " werewolves will very likely claim against you. Do not spend all your words on that quarrel: name who defended the false claim and who avoided taking a side; the other " + NUM[k - 1] + " are more often there.");
     if (r === "witch") return "HOW TO PLAY THE WITCH: save the first night's victim, whoever it is; a player lost on night 1 costs the good side most. Only you and the " +
-      "werewolves know who that was, and they are most likely good. But the werewolves may have attacked one of their own to win your save and your trust, so hold that player's words and votes " +
-      "against the facts like anyone's before you vouch for them. When someone claims the seer and calls that player good, it proves nothing: a werewolf faking the seer knows whom the night attacked. " +
+      "werewolves know who that was, and they are most likely good. But in about one game in four the werewolves attack one of their own on night 1, to win your save and your trust. So the save clears nobody: hold that player's words and votes " +
+      "against the facts like anyone's, and once they do not fit (they helped put a good player out, or defended a werewolf), take them for a werewolf. When someone claims the seer and calls that player good, it proves nothing: a werewolf faking the seer knows whom the night attacked. " +
       "THE POISON kills without a vote, so it is worth more than any vote, and it is worth nothing once you are dead. In this order: a werewolf the real seer checked who " +
       "is still in, a false seer claim, then your strongest suspect with a reason you can say. Never somebody only for being quiet. If today's vote already took your target, pick the next. " +
       "REVEALING: stay hidden and speak as any good player, because the werewolves kill a known witch the same night. Reveal yourself when it saves the real " +
-      "seer or the player you saved from the vote, or when you are about to be voted out; then say whom you saved. " +
+      "seer from the vote, or when you are about to be voted out; then say whom you saved. Never say aloud that somebody was saved without saying that you are the witch: the werewolves then know you, and the table does not. " +
       here + pace + ". " + (six ? "The game is usually over by day 3: use the poison on night 2. You and the seer are the only gods, so if the seer dies the werewolves need only you."
       : twelve ? "Use the poison on night 2 if two claim the seer or a check stands, and on night 3 at the latest. Do not poison a player who says they are the hunter or the idiot unless another says the same: a poisoned hunter cannot even shoot."
       : "Use the poison on night 2 if you have a target with a reason, on night 3 at the latest: you are one kill from never using it. Do not poison a player who says they are the hunter unless another says the same: a poisoned hunter cannot even shoot.");
@@ -108,7 +109,7 @@ var WWAI = (function () {
       hide + "What is proven, how many werewolves can still be in and what a wrong vote costs is worked out for you every turn: start from it. CLAIMS: one player " +
       "claims the seer and nobody objects: believe them and vote with their check. Two claim it: at least one lies; compare their checks with who is proven good, how each " +
       "votes, and who hurried to support them, then say which one you believe and why. VOTES: the werewolves vote together, so a good side that splits hands them the day: join the best case made rather than " +
-      "make your own, and do not abstain while there is a claim to follow. Watch who protects whom, who changes story, who voted against somebody now proven good. " +
+      "make your own. Do not abstain: the werewolves will not all do so, and an empty vote lets them choose who goes. With nobody you are sure of, vote for the player whose words fit worst. Watch who protects whom, who changes story, who voted against somebody now proven good. " +
       here + pace + ". " + (six ? "You are one of only two villagers. Two seer claims on day 1 mean one of the two is half of the werewolves: vote for the one you believe less, nobody else."
       : "You are one of " + NUM[villagers(G)] + " villagers. " + (twelve ? "Twelve speeches are a lot: hold on to the two or three players whose words and votes do not fit, and say again who they are each day. " : "") +
         "Behind a false seer claim there is usually a second werewolf who supports it softly and " + (twelve ? "one or two who say" : "one who says") + " little or even side" + (twelve ? "" : "s") + " with the real seer: do not stop looking once one is out.");
@@ -168,9 +169,9 @@ var WWAI = (function () {
     if ((e.k === "speak" || e.k === "pk" || e.k === "last") && e.s === i && e.ai && !all) return null;
     var me = e.s === i ? "You (" + who(G, e.s) + ")" : who(G, e.s);
     if (e.drop) return me + " lost the connection and said nothing.";
-    if (e.k === "speak") return me + " said: " + LoAgents.quote(e.text, 160);
-    if (e.k === "pk") return me + " (tied) said: " + LoAgents.quote(e.text, 160);
-    if (e.k === "last") return e.drop ? me + " lost the connection and said no last words." : me + " last words: " + LoAgents.quote(e.text, 120);
+    if (e.k === "speak") return me + " said: " + LoAgents.quote(e.text, 600);
+    if (e.k === "pk") return me + " (tied) said: " + LoAgents.quote(e.text, 600);
+    if (e.k === "last") return e.drop ? me + " lost the connection and said no last words." : me + " last words: " + LoAgents.quote(e.text, 600);
     if (e.k === "votes") {
       var v = [];
       (e.voters || []).forEach(function (x) { var t = e.votes[x]; v.push(t === null ? (x + 1) + " abstained" : (x + 1) + "->" + (t + 1)); });
@@ -276,6 +277,8 @@ var WWAI = (function () {
     if (kind === "speech" || kind === "vote" || kind === "runoff vote") {
       if (2 * h >= V) out.push(cap(If + "they hold " + h + " of today's " + V + " votes" + stuck + "."));
       else if (2 * h >= V - 2) out.push(cap(If + "one wrong vote today and tonight's kill leave them " + h + " of " + (V - 2) + " votes" + stuck + "."));
+      /* eight abstained on day 1 of the owner's game "to be careful", and three werewolves put a villager out with three votes */
+      if (kind !== "speech") out.push("If the good side abstains, their " + h + (h > 1 ? " votes decide" : " vote decides") + " who goes: abstaining is not the careful choice, and even a guess is better.");
       if (b.lastV || b.lastG) out.push("A wrong vote may also take the last " + (b.lastV && b.lastG ? "villager or the last god" : b.lastV ? "villager" : "god") + ", which loses at once.");
     }
     var poison = kind === "potions" && v.witch && v.witch.canPoison;
@@ -346,7 +349,7 @@ var WWAI = (function () {
         "Your poison: " + (x.poison ? "used on night " + x.poison.d + " on " + who(G, x.poison.s) : x.canPoison ? "unused" : "used") + ".");
       if (x.victims.length) out.push("The werewolves attacked " + x.victims.map(function (e) {
         return who(G, e.s) + " (night " + e.d + ")";
-      }).join(", ") + ": most likely good, unless they attacked one of their own to win your save. PRIVATE: only you and the werewolves know whom " +
+      }).join(", ") + ": most likely good on that night alone, but in about one game in four they attack one of their own to win your save, so what that player has said and voted since counts for more. PRIVATE: only you and the werewolves know whom " +
         "they attacked and whom you saved; saying it shows you are the witch (or a werewolf).");
       /* a saved player who claims the seer: the real one the werewolves went for, or their fake with her trust behind it */
       if (x.seers.length) out.push(x.seers.map(name).join(" and ") + (x.seers.length > 1 ? " claim" : " claims") + " the seer: the real one, or a werewolf attacked by their own to look like it. " +
@@ -437,6 +440,12 @@ var WWAI = (function () {
   function tells(G, i, text) {
     var w = G.w;
     if (w.roles[i] !== "wolf") return null;
+    /* "3狼3好" as a plain fact: a werewolf knows it, the table does not (the owner's game, 2026-12-24) */
+    var b = WWRef.bounds(w, null), m = /([1-4一二两三四])\s*[个只匹]?狼人?\s*(?:[,，、对和]|vs)?\s*([1-9一二两三四五六七八九])\s*[个位]?好/i.exec(String(text || "")) || /\b([1-4]) (?:were)?wol(?:f|ves)\W+(?:and|vs|to|against)?\W*([1-9]) good/i.exec(String(text || ""));
+    if (m && b.lo !== b.hi) {
+      var num = function (c) { return +c || { "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9 }[c]; };
+      if (num(m[1]) + num(m[2]) === WW.alive(w).length) return "that speech states how many werewolves are still in as a fact, and nobody at the table can know it: only a werewolf does. Leave the number out, or say it is your guess.";
+    }
     var slip = WWRef.spared(w).some(function (x) {
       return tied(G, x, text) && !w.events.some(function (e) { return (e.k === "speak" || e.k === "pk" || e.k === "last") && w.roles[e.s] !== "wolf" && tied(G, x, e.text); });
     });
@@ -606,7 +615,9 @@ var WWAI = (function () {
       var popts = d.options.map(function (x) { return x + 1; }).join(", ");
       var q = (d.victim !== null ? "Tonight the werewolves attacked " + who(G, d.victim) + "." : w.potions.save ? "Nobody was attacked tonight." : "You no longer have your save, so you are not told who was attacked.") +
         (d.canSave ? " You may save them." : d.victim !== null ? " You may not save them (you can save yourself only on the first night)." : "") +
-        (d.canPoison ? " You may poison one of seats " + popts + "." : " Your poison is used.") + " At most one potion tonight.";
+        (d.canPoison ? " You may poison one of seats " + popts + "." : " Your poison is used.") + " At most one potion tonight." +
+        /* she waited two nights with four suspects on the table, and poisoned a villager on her last (the owner's game, 2026-12-24) */
+        (d.canPoison && w.day > 1 ? " Waiting is not free: if you are killed tonight the poison is gone. Whom do the votes speak against most: who put a good player out, who stood by somebody now out?" : "");
       out = track(call(G, d.seat, env, "potions", q, '{"think": "...", "save": true or false, "poison": seat number or "none"}', function (j) {
         if (!j) return { error: "answer with the JSON." };
         var none = j.poison === undefined || nobody(j.poison), save = j.save === true, pz = none ? null : seatOf(j.poison, d.options);
@@ -633,7 +644,9 @@ var WWAI = (function () {
         (w.day > 1 ? " Name the one player you would put out today and what they said or did, or say what stops you."
           /* first speeches spent on guesses about the night, or on waiting ("狼可能压刀……先听大家发言", the owner's game) */
           : " It is day 1 and little is known: do not guess about the night. " + (WWRef.claims(w).length ? "Say which seer claim you believe and why, or what in it does not fit." :
-            "If you are not going to claim the seer, put a question to one player by name, or say what would make you believe a seer claim."));
+            "If you are not going to claim the seer, put a question to one player by name, or say what would make you believe a seer claim.")) +
+        /* the real seer, a good check in hand, asked the table to "listen carefully" and named nobody; it then abstained */
+        (w.roles[i] === "seer" ? " Name the one player the table should vote for today, on a guess if you have no werewolf: with no name from you the good side scatters and the werewolves choose." : "");
       out = track(call(G, i, env, last ? "last words" : "speech", q2 + " If you claim to be the seer, list your checks in \"claim\"; otherwise \"claim\" is null.",
         '{"think": "...", "say": "...", "claim": null or [{"seat": number, "wolf": true or false}]}', function (j) {
           if (!j) return { error: "answer with the JSON." };
@@ -656,7 +669,7 @@ var WWAI = (function () {
         }, function () {
           var a = botAct(G, d);
           return { text: botText(G, i, a.claim, last, env), claim: a.claim || null, bot: 1 };
-        }, { last: last, pk: !!d.pk, max: max }, { text: "", drop: 1, skip: 1 })).then(function (r) {
+        }, { last: last, pk: !!d.pk, max: L.mine }, { text: "", drop: 1, skip: 1 })).then(function (r) {
           var a = { text: r.value.text };
           if (r.value.drop) a.drop = 1;
           if (r.value.claim) a.claim = r.value.claim;

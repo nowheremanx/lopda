@@ -10,7 +10,7 @@ var WW_TEXT = {
     askKill: "今晚刀谁？", askOwn: "或者刀自己人，骗女巫的解药：", askOwnSure: "女巫不救，{who} 就出局。再按一次确定。", askKillProp: "队友 {who} 提议刀 {t}。你来定：", askVictim: "今晚被刀的是 {who}。", askNoVictim: "解药用掉了，你不知道今晚刀的是谁。",
     askPoison: "或者毒一个人：", askCheck: "今晚查验谁？", askSpeak: "轮到你发言。", askPk: "你平票了，再说一次。", askLast: "你出局了，说遗言。说完以后亮出所有身份和每人的想法。",
     askVote: "投票：把谁投出去？", askRunoff: "平票重投：", saveBtn: "救", noneBtn: "不用药", sayBtn: "说", passBtn: "过", pass: "过。",
-    sayHint: "说点什么（最多 100 字）", abstainBtn: "弃票",
+    sayHint: "说点什么（最多 200 字）", abstainBtn: "弃票",
 
     levelH: "AI 水平", levels: ["初级", "中级", "高级"], levelNotes: ["AI 凭记忆答，最快。", "AI 开口、投票前查一次记录。", "AI 开口、投票前最多查三次，会推演谁是狼。"],
     costs: [{ 6: 8, 9: 16, 12: 32 }, { 6: 15, 9: 30, 12: 62 }, { 6: 28, 9: 57, 12: 123 }], tapNext: "点一下对话，看下一句", readDown: "往下刷到底，游戏再继续",
@@ -43,7 +43,7 @@ var WW_TEXT = {
     askKill: "Who do you kill tonight?", askOwn: "Or one of your own, for the witch's save:", askOwnSure: "If she does not save {who}, they are out. Press again to do it.", askKillProp: "{who} wants to kill {t}. Your call:", askVictim: "{who} was attacked tonight.", askNoVictim: "Your save is used, so you don't learn who was attacked.",
     askPoison: "Or poison someone:", askCheck: "Who do you check tonight?", askSpeak: "Your turn to speak.", askPk: "You are tied: speak once more.", askLast: "You are out. Any last words? All roles and thoughts are revealed afterwards.",
     askVote: "Who do you vote out?", askRunoff: "Runoff:", saveBtn: "Save", noneBtn: "No potion", sayBtn: "Send", passBtn: "Pass", pass: "Pass.",
-    sayHint: "Say something (up to 400 characters)", abstainBtn: "Abstain",
+    sayHint: "Say something (up to 600 characters)", abstainBtn: "Abstain",
 
     levelH: "AI level", levels: ["Basic", "Medium", "Advanced"], levelNotes: ["Plays from memory. Fastest.", "Checks the record once before speaking or voting.", "Checks up to three times and tests who could be a werewolf."],
     costs: [{ 6: 80, 9: 160, 12: 320 }, { 6: 150, 9: 300, 12: 620 }, { 6: 280, 9: 570, 12: 1230 }], tapNext: "Tap the talk for the next line", readDown: "Scroll to the end to go on",

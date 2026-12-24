@@ -106,6 +106,8 @@ export const PLANS = [
   { id: "no-poison", zh: "女巫一直不用毒", p: { poison: 0 } },
   { id: "poison-night-2", zh: "女巫第二夜起有怀疑就毒", fn: poisonFrom((s) => s.day >= 2) },
   { id: "poison-night-3", zh: "女巫第三夜起有怀疑就毒", fn: poisonFrom((s) => s.day >= 3) },
+  { id: "abstain-day-1", zh: "没人悍跳，好人第一天全弃票", p: { fakeClaim: 0 }, fn: (eng, s, d, a) =>
+    d.kind === "vote" && s.day === 1 ? { votes: a.votes.map((v, i) => (isWolf(s, i) ? v : null)) } : undefined },
   { id: "spare-seer", zh: "狼夜里不刀跳出来的预言家", fn: ({ WWBots }, s, d, a, p, rng) => {
     if (d.kind !== "wolf") return;
     const k = WWBots.know(s, d.seats[0]), o = d.options.filter((x) => !isWolf(s, x) && !k.order.includes(x) && !k.open.includes(x));

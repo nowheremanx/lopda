@@ -542,3 +542,23 @@ four, by the deal's seed, the team is told on night 1 that a coin says to attack
 **The screen.** A player who is a werewolf finds their own team on a line apart, under "或者刀自己人，骗女巫的解药", and has to press twice.
 
 Not measured with a real model.
+
+### The first game with it (2026-12-24, twelve seats, the owner a villager, DeepSeek V4 Flash, basic level)
+
+The werewolves attacked seat 3 on night 1, the witch saved them, and the werewolves won on day 5. What went wrong on the good side:
+
+- **Eight empty votes on day 1.** The seer had claimed with a good check and named nobody, so the good side abstained "to be careful"; three
+  votes, all werewolves', put a villager out. Rule bots say an empty vote is worse than any guess (`abstain-day-1`, wolf win rate with
+  guesses only 25% right, worse than blind: from 80 to 94% at six seats, 91 to 96 at nine, 96 to 98 at twelve). The rules, the count at a vote and the
+  villager's plan now say so, and the seer is asked to name one player on day 1.
+- **"Most likely good" was read as "good".** The witch thought "他是狼人不可能" for three days while seat 3 had voted the villager out and
+  defended a werewolf. She now hears how often the ruse is played (about one game in four) and that words and votes since then count for more.
+- **She named the saved player aloud without claiming to be the witch**, which hid nothing from the werewolves and helped nobody. Our own
+  plan had told her to protect the saved player from the vote; it no longer does.
+- **The poison waited** until night 4 and took the villager who had read the werewolves right. The question now says that waiting is not free, and
+  what to look at.
+- **"3狼3好" as a fact**, from a werewolf; a villager then reckoned with it. Such a speech is sent back while the table cannot know.
+- **The owner's own speech was cut at 100 characters.** A person may now write 200 (600 in English), and the seats read all of it (they
+  were given the first 160 before, which also cut long English speeches).
+
+No werewolf claimed the seer against the real one, though the plan says one should: each thought another would. Left for the owner to decide.
