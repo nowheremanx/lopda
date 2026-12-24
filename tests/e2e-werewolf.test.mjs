@@ -62,6 +62,7 @@ const place = (log) => log.evaluate((l) => ({ top: Math.round(l.scrollTop), left
 test("werewolf: the talk waits for a reader who has scrolled up", { skip, timeout: 90000 }, async (t) => {
   const { app, errors } = await open(t), log = app.locator("#log"), more = app.locator("#more"), hint = app.locator("#hint");
   await pick(app, "show");
+  await app.locator('[data-v="show0"]').click();
   await app.locator('[data-v="rp-next"]').waitFor({ timeout: 10000 });
   for (let k = 0; k < 14; k++) await app.locator('[data-v="rp-next"]').click();
   /* to the end, a page at a time */
@@ -100,9 +101,22 @@ test("werewolf: the page before a game fits the smallest screen without scrollin
   assert.deepEqual(errors, []);
 });
 
+test("werewolf: the page of the games that come with the app fits the smallest screen", { skip, timeout: 60000 }, async (t) => {
+  const { app, errors } = await open(t);
+  await pick(app, "show");
+  for (const v of ["show1", "show0"]) assert.ok((await app.locator(`#boards [data-v="${v}"]`).boundingBox()).height >= 44, "44 px tall");
+  const over = await app.locator("#boards").evaluate((el) => [el.scrollHeight - el.clientHeight, ...[...el.querySelectorAll("button")].map((x) => x.scrollWidth - x.clientWidth - 1)]);
+  assert.ok(over.every((n) => n <= 0), "nothing cut or below the fold: " + over);
+  await app.locator('[data-v="show1"]').click();
+  await app.locator('[data-v="rp-next"]').waitFor({ timeout: 10000 });
+  assert.equal(await app.locator("#seats .seat").count(), 12);
+  assert.deepEqual(errors, []);
+});
+
 test("werewolf: after a game export and share are one row, and a tap in the talk picks the line for the picture", { skip, timeout: 60000 }, async (t) => {
   const { app, errors } = await open(t), log = app.locator("#log");
   await pick(app, "show");
+  await app.locator('[data-v="show0"]').click();
   await app.locator('[data-v="rp-end"]').waitFor({ timeout: 10000 });
   await app.locator('[data-v="rp-end"]').click();
   await app.locator("#shareBtn").waitFor({ state: "visible", timeout: 10000 });

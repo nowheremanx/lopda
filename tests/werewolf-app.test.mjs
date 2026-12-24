@@ -1063,14 +1063,38 @@ test("a half-typed speech survives a pause and a reload, in the same question on
   await flush(); app2.advance(100); await flush();
   assert.equal(q.saves.game.draft, null, "said: the draft is gone");
 });
-test("the game that comes with the app is on the menu and plays back with no AI line", async () => {
-  const p = pad();
-  const app = bootDom(FILE, { pad: p, seed: 1 });
+/* the page of the games that come with the app: its buttons, the newest first */
+const showBtns = (app) => walk(app.els.boards).filter((e) => e.getAttribute && /^show\d/.test(e.getAttribute("data-v") || "")).slice(-2); /* the last drawn: see setup() */
+test("the games that come with the app are offered on a page of their own and play back with no AI line", async () => {
+  for (const [v, line] of [["show0", /狼友们，白天投5号，晚上刀9，我们就赢啦/], ["show1", /这局为什么没有预言家？能不能出来带带大家/]]) {
+    const p = pad(), app = bootDom(FILE, { pad: p, seed: 1 });
+    await run(app, () => false, 5);
+    pick(app, "show");
+    assert.deepEqual(showBtns(app).map((e) => e.getAttribute("data-v")), ["show1", "show0"]);
+    click(showBtns(app).find((e) => e.getAttribute("data-v") === v));
+    await run(app, () => app.els.act && /从头再看/.test(text(app.els.act)), 9000);
+    assert.match(text(app.els.log), line);
+    assert.equal(p.calls.length, 0);
+  }
+});
+test("the page of games works from the keys: down and up walk, A plays, B goes back; every game has its words in both languages", async () => {
+  const p = pad(), app = bootDom(FILE, { pad: p }), press = (b) => p.handlers.press.forEach((f) => f(b));
   await run(app, () => false, 5);
   pick(app, "show");
-  await run(app, () => app.els.act && /从头再看/.test(text(app.els.act)), 6000);
-  assert.match(text(app.els.log), /狼友们，白天投5号，晚上刀9，我们就赢啦/);
-  assert.equal(p.calls.length, 0);
+  const on = () => showBtns(app).find((e) => /primary/.test(e.className)).getAttribute("data-v");
+  assert.equal(on(), "show1");
+  press("down"); assert.equal(on(), "show0");
+  press("down"); assert.equal(on(), "show1", "round it goes");
+  press("b"); assert.equal(app.els.menu.hidden, false);
+  pick(app, "show"); press("up"); press("a");
+  assert.equal(app.els.table.hidden, false);
+  assert.match(text(app.els.seats), /麦子/, "the nine-seat game");
+  /* the page before a game is itself again afterwards */
+  app.els.menuBtn && click(app.els.menuBtn);
+  pick(app, "watch"); assert.ok(walk(app.els.boards).some((e) => e.getAttribute && e.getAttribute("data-v") === "n12"));
+  const games = vm.runInNewContext(readFileSync("registry/apps/werewolf/src/showcase.js", "utf8") + ";WW_SHOWCASE");
+  const words = app.get("WW_TEXT");
+  for (const l of ["zh", "en"]) assert.equal(words[l].shows.length, games.length, l);
 });
 test("the saved night: by day a werewolf's prompt is the same whoever the night attacked, so its speech cannot tell", async () => {
   const { leakPosition, LEAK_SEATS } = await import("../tools/werewolf-ai.mjs");
@@ -1690,7 +1714,7 @@ test("your own answer takes you to the end, wherever you were reading", async ()
 test("a replay waits for the reader too, and its next line goes on at once", async () => {
   const p = pad(), app = bootDom(FILE, { pad: p });
   await run(app, () => false, 5);
-  pick(app, "show");
+  pick(app, "show"); click(showBtns(app)[1]);
   const at = () => /\d+/.exec(text(app.els.hint))?.[0];
   await run(app, () => false, 60);
   const scroll = tall(app);

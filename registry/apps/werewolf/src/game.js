@@ -608,7 +608,7 @@
     else if (act === "lines") screen("linesPage");
     else if (act === "rules") { rulesText(); screen("rulesPage"); }
     else if (act === "load") loadGame();
-    else if (act === "show") { var r = WWR.read(WW_SHOWCASE[0]); if (r) replay(r); }
+    else if (act === "show") shows();
   }
   /* the page between the menu and the table: how many play, how strong the AI is, and one key that starts and says both, with
      what it costs. Until 0.10.0's last preview the boards were cards that started the game at a tap, and the level a thin row
@@ -647,7 +647,27 @@
     try { PAD.save("seats", { n: SEATS, level: LEVEL }); } catch (e) {}
     start(newGame(boardMode));
   }
+  /* the games that come with the app, the newest first: a tap or A plays one back */
+  var showSel = 0;
+  function shows() { boardMode = "show"; showSel = 0; $("seatsH").textContent = T.showsH; drawShows(); screen("seatsPage"); }
+  function drawShows() {
+    var box = $("boards"); box.textContent = "";
+    box.appendChild(el("p", "line", T.showsLine));
+    for (var k = WW_SHOWCASE.length - 1; k >= 0; k--) (function (k) {
+      var on = WW_SHOWCASE.length - 1 - k === showSel, b = btn("", "show" + k, on ? "primary go" : "go", function () { playShow(k); });
+      b.appendChild(el("b", "", T.shows[k][0])); b.appendChild(el("span", "", T.shows[k][1]));
+      box.appendChild(b);
+    })(k);
+  }
+  function playShow(k) { var r = WWR.read(WW_SHOWCASE[k]); if (r) replay(r); }
+  function showKey(b) {
+    var n = WW_SHOWCASE.length;
+    if (b === "up" || b === "down") { PAD.sfx("move"); showSel = (showSel + (b === "up" ? n - 1 : 1)) % n; drawShows(); }
+    else if (b === "a" || b === "start") { PAD.sfx("tap"); playShow(n - 1 - showSel); }
+    else if (b === "b") screen("menu");
+  }
   function boardKey(b) {
+    if (boardMode === "show") { showKey(b); return; }
     var by = b === "left" ? 2 : 1;
     if (b === "up" || b === "down") { PAD.sfx("move"); boardRow = 1 - boardRow; drawBoards(); }
     else if (b === "left" || b === "right") {
