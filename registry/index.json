@@ -1686,6 +1686,45 @@
     },
     {
       "spec": "lopda/1",
+      "id": "courier-king",
+      "name": "单王",
+      "glyph": "单",
+      "category": "simulator",
+      "icon": [
+        "................",
+        "..0....00....0..",
+        "..00..0330..00..",
+        "..030.0330.030..",
+        "..033003300330..",
+        "..033333333330..",
+        "..000000000000..",
+        "................",
+        "..000000000000..",
+        "..033333333330..",
+        "..033300003330..",
+        "..033033330330..",
+        "..033333333330..",
+        "..033333333330..",
+        "..000000000000..",
+        "................"
+      ],
+      "version": "0.1.0-beta",
+      "released": "2026-12-24",
+      "description": "三分钟午高峰，一根拇指骑电驴：抢单、拼顺路、送上门，单数比过小飞就是单王。",
+      "i18n": {
+        "en": {
+          "name": "Run King",
+          "description": "Three minutes of lunch rush, one thumb: grab orders, chain drops, beat Fei."
+        }
+      },
+      "author": "Haowei Wu",
+      "license": "MIT",
+      "path": "apps/courier-king/index.html",
+      "sha256": "19427d80586342e63a8a6ea2a2129e08b3d8750c33880976feb46f010845effa",
+      "bytes": 68375
+    },
+    {
+      "spec": "lopda/1",
       "id": "french-travel",
       "name": "法语·旅游篇",
       "glyph": "法",

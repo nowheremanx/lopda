@@ -1,0 +1,157 @@
+// 单王 / Run King: the riding rules, the first minute, the red lights, the balance against 小飞, and the real app
+// played with a thumb on phone-sized stages. The rules files have no DOM and run in a vm context.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { ROOT, runScript, PHONE_STAGES } from "./helpers.mjs";
+import { boot, mulberry32 } from "./app-vm.mjs";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const DIR = "registry/apps/courier-king/";
+const box = { Math }; vm.createContext(box);
+for (const f of ["src/00-map.js", "src/10-rules.js"]) vm.runInContext(readFileSync(join(ROOT, DIR, f), "utf8"), box);
+const CK = box.CK, DT = 1 / 60;
+const go = (R, sec) => { const log = []; for (let i = 0; i < sec * 60 && !R.over; i++) { R.step(DT); log.push(...R.events.splice(0)); } return log; };
+const heading = (m) => [Math.round(m.hx) + 0, Math.round(m.hy) + 0];
+
+test("the map is one connected street plan with shops and doors", () => {
+  const G = CK.graph(CK.MAP);
+  for (const row of G.D) for (const d of row) assert.ok(d < 1000, "a point nobody can ride to");
+  G.out.forEach((x, i) => assert.ok(x.length >= 2, `point ${i} is a dead end`));
+  assert.equal(G.places.filter((p) => p.shop).length, CK.MAP.shops.length);
+  assert.ok(G.places.filter((p) => !p.shop).length > 15);
+});
+
+test("the first order is won without a single turn", () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const R = CK.run({ seed }); R.begin();
+    const log = go(R, 4);
+    assert.ok(!log.some((e) => e.type === "crash"), `seed ${seed}: knocked down in the first seconds`);
+    assert.ok(log.some((e) => e.type === "drop" && e.who === "me"), `seed ${seed}: no drop in four seconds`);
+    assert.equal(R.him.done, 0);
+  }
+});
+
+test("a swipe waits for the next corner, turns round at once, and still counts just after a corner", () => {
+  let R = CK.run({ seed: 2 }); R.begin();
+  R.steer(0.1, -1); assert.deepEqual(heading(R.me), [1, 0], "no turn in the middle of a road");
+  go(R, 1.2); assert.deepEqual(heading(R.me), [0, -1], "it turned up at the corner");
+  R.steer(0, 1); assert.deepEqual(heading(R.me), [0, 1], "the other way is a U-turn, here and now");
+  R = CK.run({ seed: 2 }); R.begin();
+  const first = R.me.to; let n = 0;
+  while (R.me.from !== first && n++ < 300) R.step(DT);
+  go(R, 0.05); R.steer(0, -1);
+  assert.deepEqual(heading(R.me), [0, -1], "a moment late is not a miss");
+});
+
+test("a still finger stops the bike, short of the cars", () => {
+  const R = CK.run({ seed: 3 }); R.begin(); go(R, 2);
+  R.me.braking = true; go(R, 0.4); assert.equal(R.me.v, 0);
+  const x = R.me.x; go(R, 0.5); assert.equal(R.me.x, x);
+  R.me.braking = false; go(R, 0.5); assert.ok(R.me.v > 30);
+});
+
+test("cars only meet riders at a red light", () => {
+  let red = 0, green = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const R = CK.run({ seed }); R.begin();
+    while (!R.over) {
+      R.step(DT);
+      for (const e of R.events.splice(0)) {
+        if (e.type !== "crash") continue;
+        const m = e.who === "me" ? R.me : R.him, L = R.lights.find((l) => l.node === (m.d < m.len / 2 ? m.from : m.to));
+        assert.ok(L, "a crash away from every light"); if (R.go(L, m.hx)) green++; else red++;
+      }
+    }
+  }
+  assert.ok(red > 40, `only ${red} crashes: a red light means nothing`);
+  assert.ok(green <= red * 0.1, `${green} crashes on green, ${red} on red`);
+});
+
+/* a scripted rider who looks at the street every `think` seconds and sleeps through `err` of the corners */
+function play(seed, { err, think }) {
+  const R = CK.run({ seed }), G = R.G, me = R.me, rnd = mulberry32(seed * 31); R.begin();
+  let next = 0, seen = -1, asleep = false;
+  while (!R.over) {
+    if (R.t >= next && me.down <= 0) {
+      next = R.t + think;
+      let goal = null, least = 1e9;
+      for (const o of R.orders) {
+        if (o.on ? me.bag.length >= CK.TUNE.bag : o.by !== me) continue;
+        const p = o.on ? o.shop : o.home, d = R.far(me, p); if (d < least) { least = d; goal = p; }
+      }
+      const road = me.from * 100 + me.to; if (road !== seen) { seen = road; asleep = rnd() < err; }
+      if (goal && !asleep) {
+        const via = (n) => Math.min(G.D[n][goal.a] + goal.at, G.D[n][goal.b] + goal.len - goal.at);
+        const here = me.from === goal.a && me.to === goal.b ? goal.at - me.d : me.from === goal.b && me.to === goal.a ? goal.len - goal.at - me.d : null;
+        if (here !== null) { if (here < 0) R.steer(-me.hx, -me.hy); }
+        else if (via(me.from) + me.d + 14 < via(me.to) + me.len - me.d) R.steer(-me.hx, -me.hy);
+        else {
+          let way = null, best = 1e9;
+          for (const w of G.out[me.to]) {
+            if (w.to === me.from) continue;
+            const c = me.to === goal.a && w.to === goal.b ? goal.at : me.to === goal.b && w.to === goal.a ? goal.len - goal.at : w.len + via(w.to);
+            if (c < best) { best = c; way = w; }
+          }
+          if (me.d > 8) R.steer(way.x, way.y);
+        }
+      }
+    }
+    R.step(DT); R.events.length = 0;
+  }
+  return R;
+}
+test("小飞 beats a sleepy rider, loses to an awake one, and nobody runs dry", () => {
+  const wins = (o) => { let n = 0; for (let s = 1; s <= 8; s++) { const R = play(s, o); if (R.me.done > R.him.done) n++; assert.ok(R.me.done >= 15 && R.him.done >= 15, `${R.me.done} : ${R.him.done}`); } return n; };
+  assert.ok(wins({ err: 0.45, think: 0.7 }) <= 5);
+  assert.ok(wins({ err: 0.03, think: 0.25 }) >= 7);
+});
+
+/* ---- the app itself ---- */
+const LoGame = runScript("sdk/lo-game.js").LoGame;
+function start(w, h, lang = "zh") {
+  const heard = { sfx: [], songs: [] };
+  const pad = { lang, on() {}, off() {}, isDown: () => false, guard() {}, sfx: (s) => heard.sfx.push(s), music: { play: (s) => heard.songs.push(s), stop() {} }, save() {}, load: () => Promise.resolve(null) };
+  const app = boot(join(ROOT, DIR, "index.html"), { pad, seed: 5, now: 1.8e12, stage: { w, h } });
+  const S = () => app.ctx.get("S");
+  const drag = (x, y, dx, dy) => { app.pointerRaw("pointerdown", x, y); app.frame(); for (let i = 1; i < 4; i++) { app.pointerRaw("pointermove", x + dx * i / 3, y + dy * i / 3); app.frame(); } app.pointerRaw("pointerup", x + dx, y + dy); app.frame(); };
+  return { app, S, drag, heard, run: (sec) => { for (let i = 0; i < sec * 60; i++) app.frame(); } };
+}
+
+test("the app fills every phone, and a swipe anywhere, under the street too, sets off", () => {
+  for (const [w, h] of [...PHONE_STAGES, [331, 473], [348, 443], [346, 650]]) {
+    const { app, S, drag, run } = start(w, h); run(0.2);
+    const st = app.ctx.get("game").stage, want = LoGame.fillLayout(w, h, 160, 204);
+    assert.equal(st.k, want.k); assert.ok(st.w * st.k >= w - 1e-9 && st.h * st.k >= h - 1e-9);
+    assert.equal(S().phase, "ready");
+    drag(w * 0.6, h - 20, 30, 2); assert.equal(S().phase, "ride", `${w}x${h}`);
+    run(4); assert.equal(S().run.me.done, 1);
+  }
+});
+
+test("the pause key stops everything; a swipe rides on", () => {
+  const { app, S, drag, run } = start(331, 473); run(0.2); drag(200, 400, 30, 0); run(1);
+  const st = app.ctx.get("game").stage;
+  app.pointerRaw("pointerdown", 325, (st.y + 9) * st.k); app.frame(); app.pointerRaw("pointerup", 325, (st.y + 9) * st.k); run(0.1);
+  assert.equal(S().phase, "rest"); const t = S().run.t; run(2); assert.equal(S().run.t, t);
+  drag(200, 400, 0, -30); assert.equal(S().phase, "ride"); run(0.5); assert.ok(S().run.t > t);
+});
+
+test("three minutes end on the result, and one press rides again", () => {
+  const { app, S, drag, run, heard } = start(331, 473, "en"); run(0.2); drag(200, 400, 30, 0);
+  run(181.5); assert.equal(S().phase, "over");
+  assert.ok(heard.sfx.includes("win") || heard.sfx.includes("lose"));
+  const st = app.ctx.get("game").stage, y = (st.y + 162) * st.k;
+  run(1); app.pointerRaw("pointerdown", 160, y); app.frame(); app.pointerRaw("pointerup", 160, y); app.frame();
+  assert.equal(S().phase, "ready"); assert.equal(S().run.t, 0);
+});
+
+test("the song parses, and its channels are eight bars each", () => {
+  const { app } = start(331, 473), chip = runScript("runtime/chip.js", {}).LopdaChip, song = app.ctx.get("SND").song;
+  const whole = chip.parse(song); assert.equal(whole.error, undefined, whole.error);
+  for (const ch of ["p1", "p2", "tri", "noise"]) {
+    const r = chip.parse({ bpm: 120, [ch]: song[ch] });
+    assert.ok(Math.abs(r.song.beats - 32) < 1e-6, `${ch}: ${r.song.beats / 4} bars`);
+  }
+});
