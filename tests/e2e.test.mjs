@@ -11560,12 +11560,12 @@ test("AI line: Tape4 shows the line's name and reading a score with photos needs
 
   await p.click("#studio-menu");
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "让 AI 改" }).click();
+  await p.click('#studio-sheet [data-act="tab-ai"]');
   await p.waitForSelector("#studio-ai-input");
   assert.equal(await p.textContent("#studio-ai-state"), "AI：DeepSeek");
 
-  /* a photo page on the 读谱 sheet: the blind line gives up before any request */
-  await p.locator("#studio-sheet .st-sheet-row button", { hasText: "读谱" }).click();
+  /* a photo page, from 文件 -> 导入 -> 拍谱子: the blind line gives up before any request */
+  for (const act of ["tab-m.file", "import", "score"]) await p.click(`#studio-sheet [data-act="${act}"]`);
   await p.waitForSelector("#studio-score-read");
   await p.setInputFiles("#studio-score-import", [
     { name: "page.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="white"/><rect width="50" height="50" fill="black"/></svg>') },

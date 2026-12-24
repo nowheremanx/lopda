@@ -1083,6 +1083,25 @@ function copyPattern(song,from,to){
   return out;
 }
 
+/* one track of a pattern onto another pattern: its notes, its triplet cuts, nothing else (12.27) */
+function copyTrack(song,from,to,track){
+  var out=copyPattern(song,from,to), keep=song && song.patterns && song.patterns[to], src=out.patterns && out.patterns[to], i, lanes, dst, div={}, any=false;
+  if(from===to || !plain(src) || !plain(src.notes) || ["drums","bass","chords","melody"].indexOf(track)<0) return out;
+  /* the target's own bar, or an empty one, with this track laid over it */
+  dst=plain(keep) && plain(keep.notes) ? clone(keep) : {len:src.len, notes:{drums:[], bass:[], chords:[], melody:[]}};
+  if(plain(keep) && dst.len!==src.len) return clone(song);
+  if(src.name!=null && dst.name==null) dst.name=src.name;
+  dst.notes[track]=clone(src.notes[track]||[]);
+  lanes=track==="drums" ? DRUMS : [track];
+  for(i=0;i<LANES.length;i++){
+    var use=lanes.indexOf(LANES[i])>=0 ? src.div : dst.div;
+    if(plain(use) && use[LANES[i]]){ div[LANES[i]]=clone(use[LANES[i]]); any=true; }
+  }
+  if(any) dst.div=div; else delete dst.div;
+  out.patterns[to]=dst;
+  return out;
+}
+
 /* ---------- notes on the grid (12.4, 12.5) ----------
    A note's tick is its position; its len is only a consequence ("sounds until the next note"), so every edit re-ties the
    track. Drum hits stay on the step grid and keep their own length rule, so setNote/removeNote ignore that track. */
@@ -1579,7 +1598,7 @@ window.LopdaSong={
   chordNotes:chordNotes, chordName:chordName,
   emptyPattern:emptyPattern, ensurePattern:ensurePattern, hasNotes:hasNotes, patternEmpty:patternEmpty,
   defaultPatName:defaultPatName, newPatName:newPatName, patName:patName, nameOk:nameOk, renamePattern:renamePattern,
-  copyPattern:copyPattern, noteAt:noteAt, isRest:isRest, setNote:setNote, setNoteExtra:setNoteExtra, setRest:setRest, removeNote:removeNote,
+  copyPattern:copyPattern, copyTrack:copyTrack, noteAt:noteAt, isRest:isRest, setNote:setNote, setNoteExtra:setNoteExtra, setRest:setRest, removeNote:removeNote,
   setSlot:setSlot, addSlot:addSlot, dropSlot:dropSlot, insertSlot:insertSlot, removeSlot:removeSlot,
   chainEvents:chainEvents, chainTicks:chainTicks, chainAt:chainAt
 };

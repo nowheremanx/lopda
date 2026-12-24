@@ -702,6 +702,28 @@ test("hasNotes and patternEmpty: missing patterns and tracks read as empty", () 
   assert.equal(S.patternEmpty(empty, 0), true);
 });
 
+test("copyTrack: one track and its cuts land on the target, the target's other tracks stay", () => {
+  const song = plain(S.newSong(1));
+  song.patterns[0].notes.bass = [{ t: 0, len: 384, deg: 4, vel: 1 }];
+  song.patterns[0].notes.melody = [{ t: 0, len: 384, deg: 2, vel: 1 }];
+  song.patterns[0].div = { kick: [3, 4, 4, 4], melody: [4, 3, 4, 4] };
+  song.patterns[1] = { len: 16, notes: { drums: [{ key: "snare", t: 96, vel: 1 }], bass: [{ t: 0, len: 384, deg: 1, vel: 1 }], chords: [], melody: [] },
+    div: { bass: [6, 4, 4, 4], melody: [4, 4, 4, 6] } };
+  const out = plain(S.copyTrack(song, 0, 1, "melody"));
+  assert.deepEqual(out.patterns[1].notes.melody, song.patterns[0].notes.melody);
+  assert.deepEqual(out.patterns[1].notes.bass, song.patterns[1].notes.bass);
+  assert.deepEqual(out.patterns[1].notes.drums, song.patterns[1].notes.drums);
+  assert.deepEqual(out.patterns[1].div, { bass: [6, 4, 4, 4], melody: [4, 3, 4, 4] });
+  assert.deepEqual(out.patterns[0], song.patterns[0], "the source is untouched");
+  /* onto a pattern the tape does not have yet: only the copied track is in it */
+  const next = plain(S.copyTrack(song, 0, 2, "drums"));
+  assert.equal(next.patterns.length, 3);
+  assert.deepEqual(next.patterns[2].notes.drums, song.patterns[0].notes.drums);
+  assert.deepEqual([next.patterns[2].notes.bass, next.patterns[2].notes.melody], [[], []]);
+  assert.deepEqual(next.patterns[2].div, { kick: [3, 4, 4, 4] });
+  assert.ok(S.validate(next));
+});
+
 test("copyPattern: copies len and a deep clone of the notes, or leaves the song unchanged", () => {
   const song = fresh();
   song.patterns[0].len = 8;

@@ -930,6 +930,91 @@ html.kb .rd-def>.hint{flex:none;white-space:nowrap;overflow:hidden;text-overflow
 .pet-gscore{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 .pet-gcomment{margin:0;font-family:var(--f-lcd);font-size:15px;line-height:1.2}
 .pet-ganykey{margin:2px 0 0;font-size:11px;line-height:1.2;color:var(--ink-2)}
+/* ---------- the menu kit (menukit.js, decisions.md section 129): a bar of flat tabs, one page, sub-pages one level deep ---------- */
+.mn-bar{flex:none;display:flex;align-items:stretch;height:44px;border-bottom:2px solid var(--ink)}
+.mn-tab{flex:1 1 auto;min-width:44px;padding:0 6px;background:transparent;color:var(--ink);border:0;font-family:var(--f-lcd);font-size:16px;line-height:1;white-space:nowrap;cursor:pointer}
+.mn-tab.on{background:var(--ink);color:var(--lcd)}
+.mn-x{flex:none;width:48px;display:flex;align-items:center;justify-content:center;padding:0;background:transparent;color:var(--ink);border:0;border-left:1px solid var(--lcd-3);cursor:pointer}
+.mn-x .mn-i{width:20px;height:16px}
+.mn-i{flex:none;display:block;width:24px;height:24px;fill:currentColor;shape-rendering:crispEdges}
+.mn-head{flex:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:0 10px 0 6px;box-sizing:border-box;border-bottom:2px solid var(--ink)}
+.mn-back{flex:none;width:44px;height:44px;padding:0;background:transparent;color:var(--ink);border:2px solid var(--ink);font-size:14px;line-height:1;cursor:pointer}
+.mn-title{flex:1;min-width:0;margin:0;font-family:var(--f-lcd);font-weight:400;font-size:19px;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mn-right{flex:none;max-width:45%;font-size:14px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mn-page{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-y;display:flex;flex-direction:column;gap:8px;padding:8px 10px 10px}
+.mn-page>*{flex:none}
+.mn-cap{display:flex;align-items:center;gap:8px;margin:2px 0 -2px;font-size:13px;line-height:1.2;color:var(--ink-2)}
+.mn-cap::after{content:"";flex:1;height:1px;background:var(--ink-2)}
+.mn-hint{margin:0;font-size:13px;line-height:1.45;color:var(--ink-2)}
+.mn-row{display:flex;gap:8px}
+.mn-row>*{flex:1 1 0;min-width:0}
+.mn-btn{min-height:44px;display:flex;align-items:center;justify-content:center;gap:8px;padding:4px 8px;background:transparent;color:var(--ink);border:2px solid var(--ink);font-family:var(--f-lcd);font-size:16px;line-height:1.15;cursor:pointer}
+.mn-btn.main,.mn-btn.armed{background:var(--ink);color:var(--lcd)}
+.mn-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mn-btn:disabled,.mn-tile:disabled,.mn-opt:disabled,.mn-item:disabled{opacity:1;color:var(--ink-2);-webkit-text-fill-color:var(--ink-2);border-color:var(--ink-2);cursor:default}
+.mn-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0 3px 3px 0}
+.mn-tile{position:relative;min-height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px 2px 5px;background:var(--lcd);color:var(--ink);border:2px solid var(--ink);box-shadow:3px 3px 0 var(--ink-2);font-family:var(--f-lcd);font-size:14px;line-height:1.1;cursor:pointer}
+.mn-tile .mn-label{max-width:100%;white-space:nowrap}
+.mn-tile.armed{background:var(--ink);color:var(--lcd)}
+.mn-tile:disabled{box-shadow:none}
+.mn-badge{position:absolute;top:2px;right:2px;padding:0 3px;background:var(--ink);color:var(--lcd);font-family:var(--f-pix);font-style:normal;font-size:13px;line-height:13px}
+.mn-item{width:100%;min-height:52px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:5px 10px;background:transparent;color:var(--ink);border:2px solid var(--ink);font-family:var(--f-lcd);text-align:left;cursor:pointer}
+.mn-two{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.mn-two b{font-weight:400;font-size:16px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mn-two small{font-size:13px;line-height:1.2;color:var(--ink-2)}
+.mn-end{flex:none;font-family:var(--f-pix);font-size:16px;line-height:1}
+.mn-item.on,.mn-item.on .mn-two small{background:var(--ink);color:var(--lcd)}
+.mn-seg{display:flex}
+.mn-opt{flex:1 1 0;min-width:0;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:3px 4px;margin-left:-2px;background:transparent;color:var(--ink);border:2px solid var(--ink);font-family:var(--f-lcd);font-size:15px;line-height:1.1;cursor:pointer}
+.mn-opt:first-child{margin-left:0}
+.mn-opt .mn-label,.mn-opt small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mn-opt small{font-size:13px}
+.mn-opt.on{background:var(--ink);color:var(--lcd)}
+.mn-field{display:flex;align-items:center;gap:10px;min-height:44px}
+.mn-name{flex:1;min-width:0;font-size:16px;line-height:1.2}
+.mn-field .mn-seg .mn-opt{flex:none;min-width:44px}
+.mn-step{display:flex;align-items:center}
+.mn-pm{width:44px;height:44px;padding:0;background:transparent;color:var(--ink);border:2px solid var(--ink);font-family:var(--f-pix);font-size:22px;line-height:1;cursor:pointer}
+.mn-val{min-width:62px;text-align:center;font-family:var(--f-pix);font-size:18px;line-height:1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mn-tab:focus-visible,.mn-x:focus-visible,.mn-back:focus-visible,.mn-btn:focus-visible,.mn-tile:focus-visible,.mn-item:focus-visible,.mn-opt:focus-visible,.mn-pm:focus-visible{outline:2px dashed var(--ink);outline-offset:-5px}
+/* the tape on top of the tape machine's menu pages: the shell in ink, a paper label, the window with its two reels */
+.st-tape{position:relative;background:var(--ink);padding:7px 7px 24px;clip-path:polygon(4px 0,calc(100% - 4px) 0,calc(100% - 4px) 4px,100% 4px,100% calc(100% - 4px),calc(100% - 4px) calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,4px calc(100% - 4px),0 calc(100% - 4px),0 4px,4px 4px)}
+.st-tape::after{content:"";position:absolute;left:22%;right:22%;bottom:7px;height:10px;background:linear-gradient(90deg,transparent 8%,var(--lcd) 8% 10.5%,transparent 10.5% 22%,var(--lcd) 22% 24.5%,transparent 24.5% 75.5%,var(--lcd) 75.5% 78%,transparent 78% 89.5%,var(--lcd) 89.5% 92%,transparent 92%) center/100% 4px no-repeat var(--ink-2)}
+.st-tape-label{background:var(--lcd);padding:5px 8px 6px}
+.st-tape-top{display:flex;align-items:baseline;gap:8px;padding-bottom:4px;border-bottom:1px solid var(--lcd-3)}
+.st-tape-name{flex:1;min-width:0;font-size:19px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-tape-side{flex:none;font-size:13px;line-height:1.2}
+.st-tape-mid{display:flex;align-items:center;gap:6px;margin-top:5px}
+.st-tape-fact{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:12px;line-height:1.1;white-space:nowrap}
+.st-tape-fact b{font-family:var(--f-pix);font-weight:400;font-size:18px;line-height:1}
+.st-tape-fact:last-child{text-align:right}
+.st-tape-win{flex:none;width:52%;height:34px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 8px;background:var(--ink)}
+.st-tape-win i{flex:none;width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:4px solid var(--lcd);background:radial-gradient(circle,var(--lcd) 0 3px,var(--ink) 3.5px)}
+.st-tape-win span{flex:1;height:20px;background:linear-gradient(90deg,var(--ink-2) 40%,var(--lcd) 40%)}
+/* the short screen keeps the tape's name and facts and gives the window up */
+.studio.st-short .st-tape{padding-bottom:7px}
+.studio.st-short .st-tape::after,.studio.st-short .st-tape-win{display:none}
+/* a page fills the sheet edge to edge; the kit pads what is inside it */
+.dict-sheet.st-sheet{padding:0;gap:0}
+.st-chips{display:flex;flex-wrap:wrap;gap:6px}
+.st-chip{min-height:44px;min-width:44px;max-width:100%;padding:4px 10px;background:transparent;color:var(--ink);border:2px solid var(--ink);font-family:var(--f-lcd);font-size:14px;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.st-chip.on{background:var(--ink);color:var(--lcd)}
+/* a tape on the shelf, spine first; the open one is ink; the three dots open its own row of actions */
+.st-spine{display:flex;gap:3px;padding:3px;background:var(--ink)}
+.st-spine-open{flex:1;min-width:0;min-height:44px;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:4px 8px;background:var(--lcd);color:var(--ink);border:0;border-left:11px double var(--lcd);font-family:var(--f-lcd);text-align:left;cursor:pointer}
+.st-spine-open b{font-weight:400;font-size:16px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-spine-open small{font-family:var(--f-pix);font-size:15px;line-height:1}
+.st-spine.on .st-spine-open{background:var(--ink);color:var(--lcd)}
+.st-dots{flex:none;width:44px;min-height:44px;padding:0;background:var(--lcd);color:var(--ink);border:0;cursor:pointer}
+.st-dots::before{content:"";display:block;width:20px;height:4px;margin:0 auto;background:linear-gradient(90deg,currentColor 0 4px,transparent 4px 8px,currentColor 8px 12px,transparent 12px 16px,currentColor 16px 20px)}
+.st-acts{margin-top:-6px}
+.st-acts .mn-opt{font-size:14px;padding:3px 1px}
+.st-add{border-style:dashed;border-color:var(--ink-2)}
+.st-picked{cursor:default}
+.st-picked small{overflow-wrap:anywhere}
+/* the score page does not scroll as a whole: the picture takes what the rows leave */
+.mn-page.st-fill{overflow:hidden}
+.mn-page.st-fill>.st-score-content{flex:1 1 0}
 /* ---------- studio: the four-track tape machine's rhythm screen (apps/studio.js) ---------- */
 .studio{display:flex;flex-direction:column;overflow:hidden;background:var(--lcd)}
 .st-bar{flex:none;display:flex;align-items:center;gap:4px;padding:4px 6px;border-bottom:2px solid var(--ink)}
@@ -982,13 +1067,6 @@ html.kb .rd-def>.hint{flex:none;white-space:nowrap;overflow:hidden;text-overflow
 .st-cell.on.playing{background:var(--ink-2)}
 .st-cell.focus,.st-cell:focus-visible{outline:2px dashed var(--ink);outline-offset:1px}
 .st-sheet{z-index:3}
-.st-sheet .lcd-menu{flex:none}
-.st-sheet .lcd-menu li{min-height:44px;box-sizing:border-box}
-.st-sheet .lcd-menu li.disabled{color:var(--ink-2);cursor:default}
-.st-ask{display:flex;flex-direction:column;gap:10px;font-size:15px;line-height:1.4}
-.st-ask p{margin:0}
-.st-ask .row{gap:10px}
-.st-ask .btn{flex:1;min-height:44px}
 /* the tour: an ink frame on the target and a speech bubble above or below it; nothing is covered, so
    the whole screen keeps working (docs/design/studio.md 11.6) */
 .st-tour-hi{position:relative;z-index:44;outline:3px solid var(--ink);outline-offset:3px}
@@ -1127,23 +1205,14 @@ html.kb .rd-def>.hint{flex:none;white-space:nowrap;overflow:hidden;text-overflow
 .st-mix-vol{flex:none;min-width:28px;text-align:center;font-family:var(--f-pix);font-size:16px;line-height:1;font-variant-numeric:tabular-nums}
 .st-mix-mute{font-family:var(--f-lcd);font-size:13px}
 .st-mix-mute.on{background:var(--ink);color:var(--lcd)}
-/* the key, sound and slot sheets' title buttons (12.8, 12.14) keep the title row at 44 px */
-.dict-sheet .st-sheet-head{align-items:center;padding-bottom:0;gap:6px}
-.st-sheet-close{flex:none;min-width:44px;height:44px;box-sizing:border-box;padding:0 6px;background:transparent;color:var(--ink);border:2px solid var(--ink);font-family:var(--f-lcd);font-size:14px;line-height:1;cursor:pointer}
 .st-key-grid{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:44px;gap:4px}
 .st-scale-grid{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:44px;gap:4px}
 .st-key-btn,.st-scale-btn{min-width:0;min-height:44px;padding:2px 4px;background:transparent;color:var(--ink);border:2px solid var(--ink);font-family:var(--f-lcd);font-size:14px;line-height:1.1;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .st-key-btn.on,.st-scale-btn.on{background:var(--ink);color:var(--lcd)}
 .st-sheet-label{margin:0;font-size:14px;line-height:1.2;color:var(--ink)}
-.st-tape-levels{flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
-.st-tape-btn{min-width:0;min-height:44px;padding:0;background:transparent;color:var(--ink);border:2px solid var(--ink);font-family:var(--f-pix);font-size:20px;line-height:1;cursor:pointer}
-.st-tape-btn.on{background:var(--ink);color:var(--lcd)}
-.st-swing-row{flex:none;display:flex;align-items:center;gap:4px;min-height:44px}
-.st-swing-name{flex:1;min-width:0;font-family:var(--f-lcd);font-size:14px}
-.st-swing-val{flex:none;min-width:52px;text-align:center;font-family:var(--f-pix);font-size:18px;line-height:1;font-variant-numeric:tabular-nums}
 /* the pattern sheet: 64 names in six columns (A-P, then A1-P3), the current one inverted, a dot when that pattern has
    notes; the grid scrolls inside the sheet so the buttons under it stay on a 331x359 screen */
-.st-pat-grid{flex:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:44px;gap:4px;max-height:calc(100% - 168px);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;align-content:start}
+.st-pat-grid{flex:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:44px;gap:4px;align-content:start}
 .st-pat-btn{position:relative;min-height:44px;min-width:0;display:flex;align-items:center;justify-content:center;padding:0 0 6px;background:transparent;color:var(--ink);border:2px solid var(--ink);font-family:var(--f-pix);font-size:18px;line-height:1;letter-spacing:-.5px;cursor:pointer}
 .st-pat-btn.on{background:var(--ink);color:var(--lcd)}
 .st-pat-btn .st-dot{position:absolute;left:50%;bottom:4px;margin-left:-2.5px}
@@ -1152,17 +1221,9 @@ html.kb .rd-def>.hint{flex:none;white-space:nowrap;overflow:hidden;text-overflow
 .st-sheet-row{flex:none;display:flex;gap:4px}
 .st-sheet-row .st-sheet-btn{flex:1;min-width:0}
 /* the slot sheet's four edits sit two by two under the letters, so the whole sheet fits 331x359 */
-.st-slot-actions{flex:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
-.st-slot-actions li{min-height:44px;box-sizing:border-box;justify-content:center;padding:4px 6px;border:2px solid var(--ink);font-size:14px;line-height:1.15}
-.st-slot-actions li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
 /* the slot sheet's title keeps a 44 px play button (12.8), so the sheet still fits the 331x359 screen */
-.dict-sheet .st-slot-title{align-items:center;padding-bottom:0;gap:6px}
 .st-slot-play{flex:none;width:44px;height:44px;display:flex;align-items:center;justify-content:center;padding:0;background:var(--ink);color:var(--lcd);border:2px solid var(--ink);cursor:pointer}
 .st-slot-play::before{content:"";display:block;width:0;height:0;margin-left:3px;border-left:12px solid currentColor;border-top:8px solid transparent;border-bottom:8px solid transparent}
-.st-copy-ask{display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.4}
-.st-copy-ask p{margin:0}
-.st-copy-ask .row{gap:10px}
-.st-copy-ask .btn{flex:1;min-height:44px}
 
 /* RADIO (apps/radio.js): the acoustic link, guide and meter. Four tones; only the log and the meter scroll. */
 .radio-view{display:flex;flex-direction:column;overflow:hidden}
@@ -1293,9 +1354,6 @@ html.kb .radio-write-actions{margin-top:0}
 /* iOS paints a disabled field and button grey and half transparent: keep them in the four tones while the AI works */
 .st-name:disabled{opacity:1;color:var(--ink-2);-webkit-text-fill-color:var(--ink-2);border-color:var(--ink-2)}
 .st-ai-chip:disabled,.st-sheet .st-sheet-btn:disabled{opacity:1;color:var(--ink-2);-webkit-text-fill-color:var(--ink-2);border-color:var(--ink-2);cursor:default}
-.dict-sheet .st-menu{flex:1;min-height:0;overflow:auto}
-.dict-sheet .st-proj-list{flex:1;min-height:0;overflow:auto}
-.dict-sheet .st-proj-actions{flex:none;min-height:0;overflow:visible}
 .st-guide{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px}
 .st-guide h4{margin:0;font-family:var(--f-pix);font-weight:400;font-size:18px;line-height:1.2}
 .st-guide-text{margin:0;font-size:15px;line-height:1.45;white-space:pre-line}
@@ -1311,8 +1369,6 @@ html.kb .radio-write-actions{margin-top:0}
 .st-ai-link{font-family:inherit}
 .st-ai-trouble{flex:none;display:flex;flex-direction:column;gap:4px;padding:4px;border:2px solid var(--ink)}
 /* a tape row in the library: the name, its date or demo tag, and a 44 px delete button */
-.st-proj-list .st-proj-row{padding:0 2px 0 8px;gap:4px}
-.st-row-del{flex:none;width:44px;height:44px;box-sizing:border-box;padding:0;background:transparent;color:var(--ink);border:2px solid var(--ink);font-family:var(--f-lcd);font-size:12px;line-height:1;cursor:pointer}
 
 /* Exceptions to the 44 px rule (decisions.md 59): the calendar is a fixed screen whose header is one dense bar and
    whose sheets must leave the month its height; the cartridge is a hardware view that fits one screen and never
