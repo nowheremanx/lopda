@@ -166,8 +166,13 @@ function saveScript(s){
   if(!s || !s.id || M.gone[s.id]) return Promise.resolve(false);
   var now=Date.now();
   if(!s.created) s.created=now;
-  if(s.keepTime && s.updated) delete s.keepTime; else s.updated=now;   /* a new name is not a new program: it keeps its place */
   if(!s.name) s.name=tr("scripts.untitled",{n:M.list.length+1});
+  /* a new name is not a new program, and a look or a run changes nothing: both keep the time and the place in the library */
+  var was=null;
+  M.list.forEach(function(x){ if(x.id===s.id && x!==s) was=x; });
+  var same=s.updated && was && was.name===s.name && was.body===(s.body||"");
+  if(!(same || (s.keepTime && s.updated))) s.updated=now;
+  delete s.keepTime;
   var rec={v:1, id:s.id, name:s.name, body:s.body||"", created:s.created, updated:s.updated};
   if(!refs()) return Promise.resolve(false);
   return put(M.items.doc(s.id), rec).then(function(ok){

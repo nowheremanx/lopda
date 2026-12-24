@@ -785,6 +785,19 @@ test("import: a new script by default; 换掉 only from an open script, and its 
   assert.equal(items(), 1);
 });
 
+test("opening the menu and going back changes nothing: the time in the library stays; new code moves it", async () => {
+  const db = makeDB(), ctx = boot("zh-CN", db), T = ctx.LP.scripts._test, $ = ctx.LP.$;
+  const doc = { v: 1, id: "t1", name: "钟", body: FULL, created: 5, updated: 5 };
+  db.docs.set(P_ITEMS("t1"), doc);
+  T.state.list = [plain(doc)];
+  T.state.current = plain(doc); $("script-name").value = "钟"; $("script-code").value = FULL;
+  $("script-back").onclick(); await settle();
+  assert.equal(db.docs.get(P_ITEMS("t1")).updated, 5);
+  T.state.current = plain(doc); $("script-name").value = "钟"; $("script-code").value = FULL + " ";
+  $("script-back").onclick(); await settle();
+  assert.ok(db.docs.get(P_ITEMS("t1")).updated > 5);
+});
+
 test("a copy has the code and nothing else", async () => {
   const db = makeDB(), ctx = boot("zh-CN", db), T = ctx.LP.scripts._test;
   ctx.LP.uid = () => "copy";
