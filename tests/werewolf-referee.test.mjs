@@ -119,6 +119,22 @@ test("the AI level is the number of look-ups a turn: none, one, up to three; the
   await ctx.WWAI.decide(H, ctx.WW.next(w), { lang: "zh", chat: (req) => { asked.push(lastMsg(req)); return base(req); } });
   assert.doesNotMatch(asked.join(), /LOOK/);
 });
+test("a werewolf's speech that counts the werewolves still in as a fact goes back: the table cannot know", async () => {
+  /* the owner's twelve-seat game, 2026-12-24: "现在剩6人，3狼3好" from a werewolf, and a villager took the number over */
+  const ctx = loadAI(), ask = async (say) => {
+    const { G, act } = dayTwo(ctx); let k = 0, seen = "";
+    while (G.w.roles[ctx.WW.next(G.w).seat] !== "wolf") act({ text: "过" });
+    const n = ctx.WW.alive(G.w).length;
+    const chat = (req) => { seen = lastMsg(req); const j = { think: "x", say: k++ ? "我先听着，怀疑6号。" : say(n), claim: null }, p = Promise.resolve({ text: JSON.stringify(j), json: j, usage: {} }); p.stop = () => {}; return p; };
+    await ctx.WWAI.decide(G, ctx.WW.next(G.w), { lang: "zh", chat });
+    return { k, seen };
+  };
+  for (const say of [(n) => `现在剩${n}人，2狼${n - 2}好。`, (n) => `两只狼对${n - 2}个好人，都小心。`, (n) => `It is 2 wolves and ${n - 2} good now.`]) {
+    const r = await ask(say);
+    assert.equal(r.k, 2, say(9)); assert.match(r.seen, /states how many werewolves are still in as a fact/);
+  }
+  for (const say of [() => "这局一共4只狼，别放过。", () => "3号像狼，6号是好人。"]) assert.equal((await ask(say)).k, 1);
+});
 test("a stop between a look-up and the answer sends nothing more", async () => {
   const ctx = loadAI(), { G } = dayTwo(ctx);
   G.level = 2;
@@ -225,7 +241,7 @@ test("the werewolves may attack one of their own, on every board: saved, the tea
       await ctx.WWAI.decide(G, e, { lang: "zh", chat: (r) => { q = q || lastMsg(r); return base(r); } });
       G.pend = {};
       assert.equal(/THE SAVE BOUGHT TRUST/.test(q), save && w.roles[e.seat] === "wolf", w.roles[e.seat]);
-      assert.equal(/most likely good, unless they attacked one of their own/.test(q), w.roles[e.seat] === "witch");
+      assert.equal(/most likely good on that night alone/.test(q), w.roles[e.seat] === "witch");
       WW.act(w, { text: "过" });
     }
   }
@@ -249,6 +265,18 @@ test("the werewolves' prompt offers their own only while the save may still be t
   assert.doesNotMatch(asked[0], /one of you:/);
   assert.ok(!own.includes(a.target), "with the save spent it would only throw a werewolf away: sent back, then the rule bot");
   void base;
+});
+test("a vote says what an abstention costs, and the poison what waiting costs", async () => {
+  /* the owner's twelve-seat game, 2026-12-24: eight abstained and three werewolves voted a villager out; the witch waited until night 4 */
+  const ctx = loadAI(), { WW } = ctx, base = fakeChat(), w = WW.newGame({ seed: 8, seats: 12 }), G = { w, names: "甲乙丙丁戊己庚辛壬癸子丑".split(""), mem: {}, minds: [], pend: {} };
+  const ask = async () => { const out = {}; await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: (r) => { const i = +/\d+/.exec(r.who)[0] - 1; out[i] = out[i] || lastMsg(r); return base(r); } }); G.pend = {}; return out; };
+  const act = (a) => assert.equal(WW.act(w, a), null), v = w.roles.indexOf("villager"), seer = w.roles.indexOf("seer"), witch = w.roles.indexOf("witch");
+  act({ target: v }); assert.doesNotMatch((await ask())[witch], /Waiting is not free/, "night 1 is for the save"); act({ save: true }); act({ target: v });
+  while (WW.next(w).kind === "speak") { const q = await ask(), i = WW.next(w).seat; assert.equal(/Name the one player the table should vote for today/.test(q[i]), i === seer); act({ text: "过" }); }
+  const votes = await ask();
+  for (const i in votes) assert.equal(/If the good side abstains, their 4 votes decide who goes/.test(votes[i]), w.roles[i] !== "wolf", w.roles[i]);
+  act({ votes: Array(12).fill(null) }); act({ target: v });
+  assert.match((await ask())[witch], /Waiting is not free: if you are killed tonight the poison is gone/);
 });
 test("every role has a plan of its own for six, nine and twelve seats, and none names a role that is not at the table", () => {
   const ctx = loadAI(), { WW, WWAI } = ctx, plans = {};

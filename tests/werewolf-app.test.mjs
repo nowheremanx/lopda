@@ -523,13 +523,13 @@ test("the witch is told, and only she, that a player the werewolves attacked is 
     const seat = +/seat(\d)/.exec(req.who)[1] - 1, all = req.messages.map((m) => m.content).join("\n");
     if (g.w.roles[seat] === "witch") {
       assert.match(req.messages[0].content, /claims the seer and calls that player good, it proves nothing/);
-      if (/The werewolves attacked seat \d .*: most likely good, unless they attacked one of their own/.test(all)) {
+      if (/The werewolves attacked seat \d .*: most likely good on that night alone, but in about one game in four/.test(all)) {
         told++;
         const v = g.w.events.find((e) => e.k === "victim");
         assert.ok(all.includes(`seat ${v.s + 1} 「${g.names[v.s]}」 (night ${v.d})`), "names the player she was told of");
       }
     } else {
-      assert.doesNotMatch(all, /most likely good, unless they attacked|proves nothing: a werewolf faking/, "seat " + (seat + 1) + " hears the witch's facts");
+      assert.doesNotMatch(all, /most likely good on that night alone|proves nothing: a werewolf faking/, "seat " + (seat + 1) + " hears the witch's facts");
     }
   }
   assert.ok(told > 0, "the witch heard it in her turns after the first night");
@@ -1092,6 +1092,15 @@ test("a werewolf's speech that says the saved player was attacked goes back once
   await ctx.WWAI.decide(F, { ...ctx.WW.next(F.w), seats: [1] }, { lang: "zh", chat: say([2]), game: "t" }).catch(() => {});
   assert.match(seen[0], /FOR YOUR SEER CLAIM: the witch saved seat 3 「小满」 and may speak for them, so a check that calls them a werewolf sets her against you/);
 });
+test("your own speech may run to 200 characters, and every seat reads all of it", async () => {
+  const { p, app } = await seated("villager", { seats: 9, delay: 200 });
+  await run(app, () => walk(app.els.act).some((e) => e.id === "say"), 6000);
+  const say = walk(app.els.act).find((e) => e.id === "say"), long = "我把前面的话都听了一遍，".repeat(16) + "就投三号。";
+  assert.ok(long.length > 190 && long.length <= 200); assert.equal(say.maxLength, 200);
+  say.value = long; click(actButtons(app).find((b) => b.getAttribute("data-v") === "say"));
+  await run(app, () => p.calls.some((c) => c.messages.some((m) => m.content.includes(long))), 6000);
+  assert.ok(p.saves.game.w.events.some((e) => e.text === long));
+});
 test("once a good player has said it in public, a werewolf may answer to it", async () => {
   const { leakPosition } = await import("../tools/werewolf-ai.mjs");
   const ctx = loadAI(), G = await leakPosition(ctx);
@@ -1347,6 +1356,7 @@ test("after the hunter's shot every seat is told the hunter was good and by whos
   const at = (k) => asked[k][asked[k].length - 1].content;
   assert.match(at(0), /THE COUNT: 9 players are in, 2 to 4 of them werewolves\. Reckon with 4: nothing proves that any went out\. If it is 4, one wrong vote today and tonight's kill leave them 4 of 7 votes/);
   assert.match(at(2), /Seats 8, 9 died in the night: by the werewolves' attacks, but for one at most \(the witch has one poison\)\. Whoever died by the werewolves' attack was nearly surely good/);
+  assert.ok(asked.some((m) => /If the good side abstains, their 4 votes decide who goes/.test(m[m.length - 1].content)) || !asked.some((m) => /Vote to put one player out/.test(m[m.length - 1].content)));
   assert.match(at(2), /THE COUNT: 7 players are in, 1 to 4 of them werewolves\..*they hold 4 of today's 7 votes: then no vote can put one of them out while they vote together/);
 });
 test("the public part of a turn is the same from every seat, and the werewolves keep their own count", async () => {

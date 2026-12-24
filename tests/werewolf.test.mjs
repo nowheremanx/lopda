@@ -295,6 +295,7 @@ test("what the prompts advise is what wins between rule bots, on every board (to
     const wolf = (id) => planRate(e2, by[id], 0.55, 1000, 1, seats), usual = wolf("usual");
     assert.ok(wolf("seer-day-2") > usual + 0.05, seats + ": the seer claims on day 1");
     assert.ok(wolf("no-counter-claim") < usual - 0.05, seats + ": a werewolf claims against the seer");
+    assert.ok(wolf("abstain-day-1") > wolf("no-counter-claim") + 0.1, seats + ": a guess is better than an empty vote");
     assert.ok(wolf("no-save") > usual + 0.03, seats + ": the witch saves on night 1");
     assert.ok(wolf("no-poison") > usual + 0.03 && wolf("poison-night-2") < usual, seats + ": the poison is used, and early");
     assert.ok(wolf("finish-gods") > wolf("finish-villagers"), seats + ": after the seer, the gods are nearer than the villagers");
