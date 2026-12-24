@@ -176,7 +176,7 @@ test("nine seats: the board is dealt by the seed, the hunter is a god, a six-sea
   const old = WW.newGame({ seed: 4 }); delete old.board;
   assert.ok(WW.next(old));
 });
-test("nine seats: the hunter killed in the night shoots at dawn before last words, and on night 1 the shot gets last words too", () => {
+test("nine seats: the hunter killed in the night shoots at dawn before last words, and the one shot has none", () => {
   const s = fixed9();
   nightOf(s, 5); /* wolves kill the hunter, seat 6; the witch does nothing */
   let d = WW.next(s);
@@ -188,9 +188,9 @@ test("nine seats: the hunter killed in the night shoots at dawn before last word
   assert.equal(s.alive[0], false);
   d = WW.next(s); assert.equal(d.kind, "last"); assert.equal(d.seat, 5);
   ok(s, { text: "" });
-  d = WW.next(s); assert.equal(d.kind, "last"); assert.equal(d.seat, 0, "the shot player died on night 1: last words");
+  d = WW.next(s); assert.equal(d.kind, "speak", "the one shot has no last words"); assert.notEqual(d.seat, 0);
 });
-test("nine seats: a poisoned hunter has no shot; a voted-out hunter shoots, then both say last words", () => {
+test("nine seats: a poisoned hunter has no shot; a voted-out hunter shoots, then says last words, the one shot does not", () => {
   const s = fixed9();
   nightOf(s, 6, { poison: 5 }); /* wolves kill seat 7, the witch poisons the hunter */
   assert.notEqual(WW.next(s).kind, "shot");
@@ -201,12 +201,14 @@ test("nine seats: a poisoned hunter has no shot; a voted-out hunter shoots, then
   assert.equal(WW.next(t).kind, "shot");
   ok(t, { target: 1 });
   assert.equal(WW.next(t).seat, 5); ok(t, { text: "" });
-  assert.equal(WW.next(t).seat, 1); ok(t, { text: "" });
   assert.equal(t.phase, "night");
   /* he may also keep his shot */
   const u = fixed9();
   nightOf(u, 5); ok(u, { target: null });
-  assert.equal(u.events.filter((e) => e.k === "shot")[0].t, null);
+  const kept = u.events.filter((e) => e.k === "shot")[0];
+  assert.equal(kept.t, null);
+  for (let i = 0; i < 9; i++) assert.equal(WW.view(u, i).some((e) => e.k === "shot"), i === 5, "a shot kept is told to the hunter alone");
+  assert.ok(WW.view(t, 0).some((e) => e.k === "shot"), "a shot fired is told to all");
   assert.equal(u.alive.filter((x) => !x).length, 1);
 });
 test("nine seats: a shot that takes the last wolf ends the game for the good side; the bots play whole games legally", () => {
