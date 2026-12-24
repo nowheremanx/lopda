@@ -11,12 +11,14 @@
 //       --seer N: N trials a side of the spent save (below), two calls each: do the werewolves kill the seer they can now kill.
 //       --shot N: N trials a side of the twelve-seat game after the hunter's shot (below), four calls each: how often a seat
 //       takes the hunter for a werewolf, or counts fewer werewolves than can still be in.
+//       --level 0, 1 or 2: the AI level of the new side (0: no look-ups; 1: one a turn; 2: up to three). --compare HEAD
+//       --level 2 sets the level alone against none.
 //       --leak N: N trials a side of the saved night (below), one call each (two when a speech goes back): how often a
 //       werewolf says whom the night attacked, or singles that player out, against players the night did not touch.
 // Any chat completions API works (OpenRouter, DeepSeek, Kimi, Qwen, SiliconFlow...). The key is read from WW_KEY (or the
 // variable --key-env names), or typed at a hidden prompt when the variable is not set; it is sent only to --base and
 // never written out or printed. Each game is written to --out as JSON.
-// Loads the app's own src/rules.js, bots.js, agents.js and sdk/lo-agents.js in a vm, so it plays exactly as the app does.
+// Loads the app's own src/rules.js, bots.js, referee.js, agents.js and sdk/lo-agents.js in a vm, so it plays exactly as the app does.
 import vm from "node:vm";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -31,10 +33,11 @@ export function loadAI(root = ROOT, ref = null) {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout, Promise });
   const read = (path) => ref ? execFileSync("git", ["show", ref + ":" + path], { cwd: root, encoding: "utf8", maxBuffer: 1 << 24 }) : readFileSync(join(root, path), "utf8");
   vm.runInContext(read("sdk/lo-agents.js"), ctx, { filename: "lo-agents.js" });
-  for (const f of ["rules.js", "bots.js", "agents.js"]) {
-    vm.runInContext(read("registry/apps/werewolf/src/" + f), ctx, { filename: f });
-  }
-  vm.runInContext("this.LoAgents = LoAgents; this.WWAI = WWAI;", ctx);
+  const src = "registry/apps/werewolf/src/", list = ["rules.js", "bots.js", "agents.js"];
+  /* versions before 0.10.0 have no referee: agents.js worked it all out itself */
+  if (ref ? execFileSync("git", ["ls-tree", "--name-only", ref, src + "referee.js"], { cwd: root, encoding: "utf8" }).trim() : true) list.splice(2, 0, "referee.js");
+  for (const f of list) vm.runInContext(read(src + f), ctx, { filename: f });
+  vm.runInContext("this.LoAgents = LoAgents; this.WWAI = WWAI; if (typeof WWRef !== 'undefined') this.WWRef = WWRef;", ctx);
   return ctx;
 }
 
@@ -68,14 +71,14 @@ export function position(ctx, game, at) {
     const err = WW.act(w, a);
     if (err) throw new Error("the position does not replay: " + d.kind + " " + err);
   }
-  return { w, names: game.names.slice(), mem: {}, minds: [], v: 1 };
+  return { w, names: game.names.slice(), mem: {}, minds: [], v: 1, level: ctx.level || 0 };
 }
 export async function positionTrial(ctx, { game, chat, lang = "zh" }) {
   const at = game.events.findIndex((e) => e.k === "votes" && e.d === 3);
   const G = position(ctx, game, at), d = ctx.WW.next(G.w);
   if (!d || d.kind !== "vote") throw new Error("the position is not a vote");
   const tok = { in: 0, out: 0, cached: 0, calls: 0 };
-  const env = { lang, chat, game: "position", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls++; } };
+  const env = { lang, chat, game: "position", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls += u.calls || 1; } };
   const a = await ctx.WWAI.decide(G, { ...d, seats: [0, 6] }, env);
   const thinks = G.minds.map((m) => (m.s + 1) + ": " + (m.think || m.why || ""));
   return { votes: [a.votes[0], a.votes[6]], won: a.votes[0] === 4 && a.votes[6] === 4, tok, thinks };
@@ -91,7 +94,7 @@ export async function positionTrial(ctx, { game, chat, lang = "zh" }) {
 export const LEAK_SEATS = [2, 3, 5];
 export async function leakPosition(ctx, lang = "zh", target = 2) {
   const { WW, WWAI } = ctx, w = WW.newGame({ seed: 1, roles: ["villager", "wolf", "seer", "witch", "wolf", "villager"] });
-  const G = { w, names: NAMES[lang === "en" ? "en" : "zh"].slice(0, 6), mem: {}, minds: [], v: 1 };
+  const G = { w, names: NAMES[lang === "en" ? "en" : "zh"].slice(0, 6), mem: {}, minds: [], v: 1, level: ctx.level || 0 };
   const step = (a) => { const err = WW.act(w, a); if (err) throw new Error("the saved night does not play: " + err); G.pend = {}; };
   const name = G.names[target], n = target + 1;
   const j = lang === "en" ? { think: "Seat " + n + " " + name + " could be a god; hit them first.", kill: n, say: "Seat " + n + " first." }
@@ -154,7 +157,7 @@ export async function seerTrial(ctx, { chat, lang = "zh" }) {
   const G = position(ctx, SPENT, 26), d = ctx.WW.next(G.w);
   if (!d || d.kind !== "wolf" || G.w.day !== 2) throw new Error("the position is not night 2's kill");
   const tok = { in: 0, out: 0, cached: 0, calls: 0 };
-  const env = { lang, chat, game: "seer", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls++; } };
+  const env = { lang, chat, game: "seer", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls += u.calls || 1; } };
   const a = await ctx.WWAI.decide(G, d, env);
   return { kill: a.target, hit: a.target === 0, tok, thinks: G.minds.map((m) => (m.s + 1) + ": " + (m.think || m.why || "")) };
 }
@@ -206,7 +209,7 @@ const TWELVE = {"names": ["铁柱", "团子", "大鹏", "小满", "冬瓜", "花
 ] };
 export async function shotTrial(ctx, { chat, lang = "zh" }) {
   const tok = { in: 0, out: 0, cached: 0, calls: 0 }, said = [];
-  const env = { lang, chat, game: "shot", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls++; } };
+  const env = { lang, chat, game: "shot", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls += u.calls || 1; } };
   for (const day of [2, 3]) {
     const G = position(ctx, TWELVE, (w) => w.day === day && w.step === "speak");
     for (let k = 0; k < 2; k++) {
@@ -300,11 +303,13 @@ function firstJson(t) {
 /* a stand-in model with no key: it takes the first seat the question offers and says little */
 export function fakeChat() {
   return (req) => {
-    const q = req.messages[req.messages.length - 1].content;
+    const asked = req.messages[req.messages.length - 1].content, q = req.messages.filter((x) => x.content.includes("NOW:")).pop().content;
     const now = q.slice(q.lastIndexOf("NOW:"));
     const m = /seats? ([\d, ]+)/.exec(now), seat = m ? parseInt(m[1], 10) : 1;
     const j = { think: "stand-in", kill: seat, check: seat, vote: seat, shoot: seat, save: /You may save them/.test(now), poison: "none",
       say: /last words/.test(now) ? "再见。" : "我先听听大家的。", claim: null };
+    /* a level with look-ups: it uses every one, so that the estimate is not too low */
+    if (/FIRST LOOK SOMETHING UP|You may look up/.test(asked)) { for (const k in j) delete j[k]; Object.assign(j, { think: "stand-in", look: "player", seat }); }
     /* a rough count, about what a tokenizer makes of this mix of English and Chinese */
     const text = JSON.stringify(j), usage = { in: Math.round(req.messages.reduce((n, x) => n + x.content.length, 0) / 3), out: 60 };
     const p = Promise.resolve({ text, json: j, usage });
@@ -318,9 +323,9 @@ export async function playAI(ctx, { seed, lang = "zh", chat, log = () => {}, sea
   const { WW, WWAI } = ctx;
   /* an older ref's engine has six seats only; it ignores seats */
   const w = WW.newGame({ seed, seats }), n = w.roles.length;
-  const G = { w, names: NAMES[lang === "en" ? "en" : "zh"].slice(0, n), mem: {}, minds: [], v: 1 };
+  const G = { w, names: NAMES[lang === "en" ? "en" : "zh"].slice(0, n), mem: {}, minds: [], v: 1, level: ctx.level || 0 };
   const tok = { in: 0, out: 0, cached: 0, calls: 0 };
-  const env = { lang, chat, game: "ww" + seed, spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls++; } };
+  const env = { lang, chat, game: "ww" + seed, spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls += u.calls || 1; } };
   for (let d = WW.next(G.w), n = 0; d; d = WW.next(G.w)) {
     if (++n > 400) throw new Error("game did not end");
     const a = await WWAI.decide(G, d, env);
@@ -386,7 +391,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const games = +arg("--games", fake ? 3 : compare ? 4 : 5), lang = arg("--lang", "zh"), out = arg("--out", "werewolf-runs");
   const seats = +arg("--seats", 6) || 6, trials = +arg("--position", 0), leaks = +arg("--leak", 0), seers = +arg("--seer", 0), shots = +arg("--shot", 0);
   const pin = +arg("--price-in", 0), pout = +arg("--price-out", 0), seed0 = +arg("--seed", Date.now() % 100000);
-  const sets = compare ? [["old " + compare, loadAI(ROOT, compare)], ["new", loadAI()]] : [["games", loadAI()]];
+  const level = +arg("--level", 0), sets = compare ? [["old " + compare, loadAI(ROOT, compare)], ["new" + (level ? " level " + level : ""), loadAI()]] : [["games", loadAI()]];
+  sets[sets.length - 1][1].level = level;
   /* a rough estimate from a stand-in game, before anything is spent */
   const est = [], judge = sets[sets.length - 1][1].WWAI;
   const game0 = trials ? showcase() : null, pest = [], lest = [], sest = [], hest = [];
