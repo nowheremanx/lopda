@@ -102,6 +102,8 @@ tools/          check-app.mjs (also prints each app's size, warns over 450 KB), 
                 also records the promo films' scenes, the AI ones only with DEEPSEEK_KEY in the environment, with --clock, --audio, --long, --hold and the other flags in its header);
                 docs/video/ holds the landing page's two promo films as 720p copies with posters (intro-<lang> and first-app-<lang>,
                 both tap to play); the 1080p masters stay out of the repo;
+                studio-compare.mjs (Tape4's AI songs, a git ref's prompts against the working tree's on the same requests and dice, with one's own key:
+                a blind listening page that plays both; design/studio.md 12.29);
                 gen-lunar.py (one-off generator of the lunar table, needs PyEphem); gen-ecdict.mjs (one-off, ECDICT csv ->
                 vendor/ecdict/) with stardict-write.mjs (StarDict + dictzip writer, also used by tests); lao-zhang-sim.mjs
                 (矿工老张's auto-player: solo haul, target headroom and whole-run difficulty, also used by the tests);

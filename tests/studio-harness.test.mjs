@@ -56,16 +56,20 @@ function planFor(bpm = 80) {
 }
 
 /* a tune that passes the critic: a motif, its repeat with a new ending, a sequence up a step, a held close; the
-   chorus sits a third higher so it is its own */
+   chorus has its own rhythm and sits higher, so it is its own */
 function melodyAnswer(messages) {
   const user = messages.find((m) => m.role === "user").content;
-  const up = /SECTION: chorus/.test(user) ? 2 : 0;
   const count = Number((/, (\d+) bars?:/.exec(user) || [0, 4])[1]);
-  const all = [
-    [[0, 2 + up, 0.9], [3, 3 + up, 0.7], [4, 4 + up, 0.8], [8, 2 + up, 0.8], [12, 1 + up, 0.7]],
-    { repeat: 1, end: [[8, 4 + up, 0.9]] },
+  const all = /SECTION: chorus/.test(user) ? [
+    [[2, 7, 0.9], [6, 8, 0.8], [11, 6, 0.8]],
+    [[0, 5, 0.9], [10, 9, 0.8]],
+    { sequence: 1, by: -1 },
+    [[0, 6, 0.9], [6, 5, 0.8]],
+  ] : [
+    [[0, 2, 0.9], [3, 3, 0.7], [4, 4, 0.8], [8, 2, 0.8], [12, 1, 0.7]],
+    { repeat: 1, end: [[8, 4, 0.9]] },
     { sequence: 1, by: 1 },
-    [[0, 2 + up, 0.9], [6, 1 + up, 0.7], [8, 0 + up, 0.9]],
+    [[0, 2, 0.9], [6, -2, 0.7], [8, 0, 0.9]],
   ];
   return { bars: all.slice(0, count) };
 }
@@ -147,7 +151,12 @@ test("skeleton: card, plan, laid bars, melodies and a listen-back", async () => 
   assert.deepEqual(ask.seen.map((s) => s.step), ["plan", "melody", "melody", "listen"], "the critic had nothing to say");
   const melodyUser = ask.seen[1].messages.find((m) => m.role === "user").content;
   assert.match(melodyUser, /SECTION: verse, energy 1 \(0 calm, 2 full\), 4 bars:/);
-  assert.match(melodyUser, /bar 1: chord \S+, chord tones \d/);
+  assert.match(melodyUser, /bar 1: chord \S+, chord tones \d.*colour \d/);
+  assert.match(melodyUser, /RANGE: about -2 to 5\./);
+  assert.match(melodyUser, /EXERCISE: rhythm: .+ Shape: .+ Colour: /);
+  assert.match(ask.seen[0].messages[1].content, /HARMONY DICE\. Major: \[.*Minor or dorian: \[/);
+  const exercise = (m) => /EXERCISE: rhythm: (.*?)\. Shape/.exec(m.messages[1].content)[1];
+  assert.notEqual(exercise(ask.seen[1]), exercise(ask.seen[2]), "each section is dealt its own");
   assert.match(ask.seen[2].messages.find((m) => m.role === "user").content, /Sections already written[\s\S]*verse:/);
   /* the AI's own notes are in the song: bar 1 of the verse is the answer's first bar */
   assert.deepEqual(JSON.parse(JSON.stringify(out.song.patterns[1].notes.melody.filter((n) => n.vel > 0).map((n) => [n.t / S.STEP, n.deg]))),
@@ -427,6 +436,34 @@ test("skeleton: a plan chord off the key is sent back with the chords the key al
   const out = await H.skeleton({ text: "x", ask, rand: ST.seeded(2), now: 1000 });
   assert.equal(out.draft, true);
   assert.match(ask.seen[1].messages.at(-1).content, /Ab is outside D minor.*use the scale's own chords or one of/);
+});
+
+test("skeleton: a bar may hold two chords, and a minor key may use its VII (12.29)", async () => {
+  const plan = { ...planFor(), scale: "minor" };
+  plan.sections = plan.sections.map((s) => (s.id === "verse" ? { ...s, chords: [0, 6, 5, [3, 4]], strum: "stabs" } : s));
+  const { ask, out } = await skeletonOnce({ seed: 1, plan });
+  const chords = (p) => plain(out.song.patterns[p].notes.chords.filter((n) => n.vel > 0).map((n) => [n.t / S.STEP, n.deg]));
+  assert.deepEqual(chords(2), [[4, 6], [12, 6]], "VII, strummed");
+  assert.deepEqual(chords(4), [[0, 3], [8, 4]], "the pair rings, a half bar each");
+  const user = ask.seen[1].messages[1].content;
+  assert.match(user, /bar 4: chord \S+, .*; from step 8 chord \S+/);
+  const bad = { ...planFor(), sections: plan.sections.map((s) => (s.id === "verse" ? { ...s, chords: [[0, 1, 2]] } : s)) };
+  const tries = makeAsk((step, messages, i) => (i === 0 ? bad : fullAnswers(planFor())(step, messages)));
+  await H.skeleton({ text: "x", ask: tries, rand: ST.seeded(1), now: 1000 });
+  assert.match(tries.seen[1].messages.at(-1).content, /a pair \[a,b\] for two in the bar/);
+});
+
+test("skeleton: when the rewrites get worse, the best melody that could be played stands (12.29)", async () => {
+  const dull = { bars: [[[0, 0, 0.8], [4, 2, 0.8], [8, 4, 0.8]], { repeat: 1 }, { repeat: 1 }, { repeat: 1 }] };
+  let verse = 0;
+  const ask = makeAsk((step, messages) => {
+    if (step !== "melody" || !/SECTION: verse/.test(messages[1].content)) return fullAnswers(planFor())(step, messages);
+    verse++;
+    return verse === 1 ? dull : { bars: "sorry" };
+  });
+  const out = await H.skeleton({ text: "x", ask, rand: ST.seeded(1), now: 1000 });
+  assert.equal(verse, 3);
+  assert.deepEqual(plain(out.song.patterns[1].notes.melody.map((n) => n.deg)), [0, 2, 4]);
 });
 
 test("skeleton: a solo piece has no drums and no chord pad; an imitating section gives the bass the motif a bar later", async () => {

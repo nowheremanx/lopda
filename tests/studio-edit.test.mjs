@@ -84,8 +84,8 @@ test("apply: notes, rests and removals re-tie the track", () => {
   assert.equal(r.song.patterns[0].notes.bass.some((n) => n.t === 4 * S.STEP), false);
 });
 
-test("apply: chords only take degrees 0-5; clearTrack and clearPattern empty the asked tracks", () => {
-  let r = apply(fresh(), [{ op: "setNote", pattern: 0, track: "chords", step: 8, deg: 6 }]);
+test("apply: chords only take degrees 0-6; clearTrack and clearPattern empty the asked tracks", () => {
+  let r = apply(fresh(), [{ op: "setNote", pattern: 0, track: "chords", step: 8, deg: 7 }]);
   assert.equal(r.error, "value");
   r = apply(fresh(), [{ op: "clearTrack", pattern: 0, track: "drums" }]);
   assert.deepEqual(plain(r.song.patterns[0].notes.drums), []);

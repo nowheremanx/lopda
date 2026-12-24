@@ -102,7 +102,7 @@ function one(song,op,at){
     case "setNote":
       if(NOTE_TRACKS.indexOf(op.track)<0 || !int(op.pattern) || op.pattern<0 || op.pattern>=S.PATTERNS_MAX ||
          S.stepTick(op.step)===null || !int(op.deg)) return fail("value",at);
-      if(op.track==="chords" && (op.deg<0 || op.deg>5)) return fail("value",at);
+      if(op.track==="chords" && (op.deg<0 || op.deg>6)) return fail("value",at);
       if(typeof op.vel!=="undefined" && (!num(op.vel) || op.vel<0 || op.vel>1)) return fail("value",at);
       var extra={}, hasExtra=false;
       if(op.track==="chords"){

@@ -187,10 +187,10 @@ function toolChords(song,call){
   if(p===null) return patternError();
   var roots=call.roots, i, pos, specs=[], spec;
   if(!Array.isArray(roots) || roots.length<1 || roots.length>4)
-    return failArg("roots","give 1-4 chord roots, each 0-5 or {root, q, acc}");
+    return failArg("roots","give 1-4 chord roots, each 0-6 or {root, q, acc}");
   for(i=0;i<roots.length;i++){
     spec=chordRoot(roots[i]);
-    if(spec===null) return failArg("roots","each chord root must be 0-5, or {root:0-5, q:'maj', acc:-1}");
+    if(spec===null) return failArg("roots","each chord root must be 0-6, or {root:0-6, q:'maj', acc:-1}");
     if(spec.error==="q") return failArg("roots","q '"+String(roots[i].q)+"' must be one of "+(S.QUALITY_ORDER||[]).join(", "));
     if(spec.error==="acc") return failArg("roots","acc must be -1 or 1");
     specs.push(spec);
@@ -214,16 +214,16 @@ function toolChords(song,call){
   return {ops:ops};
 }
 
-/* A chord root as the tool writes it: a bare degree 0-5 keeps the old behaviour, or {root, q, acc} adds a quality and
-   a semitone shift (12.20.5). The caller turns the error marker into a sentence that lists the qualities. */
+/* A chord root as the tool writes it: a bare degree 0-6 keeps the old behaviour, or {root, q, acc} adds a quality and
+   a semitone shift (12.20.5). Degree 6 came with 12.29: a minor key without its VII chord cannot play i VII VI. The caller turns the error marker into a sentence that lists the qualities. */
 function chordRoot(entry){
   var out={root:0};
   if(int(entry)){
-    if(entry<0 || entry>5) return null;
+    if(entry<0 || entry>6) return null;
     out.root=entry;
     return out;
   }
-  if(!plain(entry) || !int(entry.root) || entry.root<0 || entry.root>5) return null;
+  if(!plain(entry) || !int(entry.root) || entry.root<0 || entry.root>6) return null;
   out.root=entry.root;
   if(entry.q!=null){
     if(typeof entry.q!=="string" || (S.QUALITY_ORDER||[]).indexOf(entry.q)<0) return {error:"q"};
@@ -630,6 +630,18 @@ function chordToneText(song,spec){
   return out;
 }
 
+/* The colour tones of a chord (12.29): the notes of the key that are not in it and do not sit a semitone above one of
+   its tones, so they can be held: its ninth, sixth, seventh, or a fourth over a minor chord. As degrees, like the tones. */
+function colourText(song,spec){
+  var notes=S.chordNotes(song,spec.root,spec.q,spec.acc)||[], n=(S.SCALES[song.scale]||[]).length||7, has={}, out=[], d, i, m;
+  for(i=0;i<notes.length;i++) has[((notes[i]%12)+12)%12]=true;
+  for(d=0;d<n;d++){
+    m=((S.noteMidi(song,"melody",d)%12)+12)%12;
+    if(!has[m] && !has[(m+11)%12]) out.push(d);
+  }
+  return out;
+}
+
 /* The chord a bare degree means in a planned song (12.20.8): "triad" and "seventh" are the scale's own chord on that
    degree (Am, F, E in harmonic minor; Am7, Fmaj7, E7), "rich" leaves it to the machine's automatic seventh-or-ninth
    voicing. A folk tune voiced as ninths sounds like a lounge, which is why a plan names its chord style. */
@@ -650,5 +662,5 @@ function diatonicQ(song,deg,style){
 }
 
 window.LopdaStudioTools={diatonicQ:diatonicQ, CHORD_RHYTHMS:CHORD_RHYTHMS, MOVES:MOVES, run:run, rootDegree:rootDegree, chordTones:chordTones,
-  chordToneText:chordToneText, pcToGrid:pcToGrid, TOOLS:TOOLS};
+  chordToneText:chordToneText, colourText:colourText, pcToGrid:pcToGrid, TOOLS:TOOLS};
 })();
