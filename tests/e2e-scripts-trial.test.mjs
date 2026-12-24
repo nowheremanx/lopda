@@ -204,3 +204,31 @@ test("a few words get one question with answers to tap; the answer joins the ide
   assert.equal(asked.length, 2);
   assert.match(asked[1], /我想做的是：小鸟游戏\n怎么控制小鸟？ 点屏幕飞/);
 });
+
+test("HOME leaves an open or a running script only when held; ◂ out of a run, and HOME in the library, stay a tap", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await open(t, () => GAME());
+  const at = (v) => p.waitForFunction((v) => !document.getElementById("v-" + v).hidden, v);
+  const hold = async () => {
+    const r = await p.locator("#home-key").boundingBox();
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up();
+  };
+  const hint = (line) => p.waitForFunction((l) => document.getElementById("toast").textContent === "按住 HOME 离开\n" + l, line);
+  const edit = async () => { await p.evaluate(() => LP.show("scripts")); await p.locator("#scripts-list .lib-open").first().click(); await at("script-edit"); };
+  await p.evaluate(() => LP.show("scripts")); await at("scripts");
+  await p.click("#home-key"); await at("home");
+  await edit();
+  await p.click("#home-key"); await hint("写到哪里都已存好");
+  assert.equal(await p.isHidden("#v-script-edit"), false, "a tap stays");
+  await p.click("#script-menu"); await at("script-menu");
+  await hold(); await at("home");
+  await edit(); await p.click("#script-run"); await at("run");
+  await p.click("#home-key"); await hint("没存下的进度会丢");
+  assert.equal(await p.isHidden("#v-run"), false);
+  await p.click("#run-back"); await at("script-edit");
+  await p.click("#script-run"); await at("run");
+  /* a script that says so itself is believed, either way */
+  await p.evaluate(() => { LP.S.runGuard = null; });
+  await p.click("#home-key"); await at("home");
+  assert.deepEqual(errors, []);
+});

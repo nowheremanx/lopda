@@ -1067,6 +1067,8 @@ if(window.LOPDA_DEBUG) window.LOPDA_DEBUG.radio=R;
 
 LP.padRoute("radio",function(b,down){ if(byId("v-radio").hidden) return false; radioButton(b,down); return true; });
 
+/* HOME hangs up, and the other side would have to pair again: while the line is up it wants a hold (decisions.md section 131) */
+if(LP.addLeaveGuard) LP.addLeaveGuard(function(key){ return key==="home" && R.live && LP.link.state!=="closed" && !$("v-radio").hidden ? tr("radio.guard") : null; });
 LP.builtin({id:"radio", label:"app.radio", icon:icon, view:"radio", keepPad:true,
   open:function(){
     R.live=true;

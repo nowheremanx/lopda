@@ -6391,6 +6391,7 @@ test("pet: games - the play list opens each pack, the canvas moves at 20 fps, B 
   await p.waitForTimeout(200);
   assert.equal(await p.evaluate(() => LOPDA_DEBUG.pet.gameState().id), "run", "the runner is the round");
   assert.equal(await p.locator("#pet-keys .sk-a span").innerText(), "跳", "A jumps while running");
+  assert.equal(await p.evaluate(() => LP.leaveGuards.map((f) => f("home")).filter(Boolean).join()), "这一局还没玩完", "HOME wants a hold during a round");
   const r0 = await sig();
   await p.keyboard.down("x");                              /* A held: a full jump */
   await p.waitForTimeout(150);
@@ -6496,6 +6497,7 @@ test("pet: games - the play list opens each pack, the canvas moves at 20 fps, B 
   assert.ok(await p.isHidden("#pet-panel"), "A returns to the room, not to the play list");
   assert.equal(await p.locator("#pet-keys .sk-b span").innerText(), "返回");
   assert.equal(await p.evaluate(() => LOPDA_DEBUG.pet.gameState()), null, "the round is gone, not restarted");
+  assert.equal(await p.evaluate(() => LP.leaveGuards.map((f) => f("home")).filter(Boolean).length), 0, "and HOME is a tap again");
   const roomed = await save();
   assert.equal(roomed.joy, after.joy, "the key back applies no second joy");
 
@@ -8757,7 +8759,14 @@ test("wake lock: held on a book page, a game, a running app; let go on HOME; ask
   assert.equal(await held(p), false, "ejecting lets go");
   await p.click("#cart-list .btn:not(.ghost)");
   await p.waitForFunction(() => !window.__lock.released);
+  /* what the game has not saved would go: a tap on HOME only says to hold it (decisions.md section 131) */
   await p.click("#home-key");
+  await p.waitForFunction(() => /按住 HOME 离开\n没存档的进度会丢/.test(document.getElementById("toast").textContent));
+  assert.ok(await held(p), "a tap keeps the game");
+  const hk = await p.locator("#home-key").boundingBox();
+  await p.mouse.move(hk.x + hk.width / 2, hk.y + hk.height / 2);
+  await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up();
+  await p.waitForSelector("#v-home:not([hidden])");
   assert.equal(await held(p), false, "HOME lets go of the game");
   /* a store app */
   await wlClear(p);

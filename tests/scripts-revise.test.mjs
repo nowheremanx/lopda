@@ -74,6 +74,7 @@ function makeLP(ctx, db, $) {
     toast() {}, sfx() {}, show() {}, keepAwake() {},
     /* the built-ins it registers, so a test can call their hooks */
     builtins: [], builtin(o) { this.builtins.push(o); },
+    leaveGuards: [], addLeaveGuard(fn) { this.leaveGuards.push(fn); },
     fmt() { return ""; }, pad2(n) { return String(n).padStart(2, "0"); },
     noEmoji: (s) => String(s || ""),
     uid: () => "test",
@@ -796,6 +797,16 @@ test("opening the menu and going back changes nothing: the time in the library s
   T.state.current = plain(doc); $("script-name").value = "钟"; $("script-code").value = FULL + " ";
   $("script-back").onclick(); await settle();
   assert.ok(db.docs.get(P_ITEMS("t1")).updated > 5);
+});
+
+test("HOME is held while a script is open, not in the library or on an empty import page; ◂ never", () => {
+  const ctx = boot("zh-CN"), T = ctx.LP.scripts._test, $ = ctx.LP.$, tr = ctx.LP.tr, guard = ctx.LP.leaveGuards[0];
+  const VIEWS = ["scripts", "script-idea", "script-edit", "script-menu", "script-versions", "script-import"];
+  const on = (v) => { VIEWS.forEach((x) => { $("v-" + x).hidden = x !== v; }); return guard("home"); };
+  assert.equal(ctx.LP.leaveGuards.length, 1);
+  for (const v of ["scripts", "script-idea", "script-import"]) assert.equal(on(v), null, v);
+  for (const v of ["script-edit", "script-menu", "script-versions"]) { assert.equal(on(v), tr("scripts.guard"), v); assert.equal(guard("back"), null, v); }
+  T.state.got = { code: FULL }; assert.equal(on("script-import"), tr("scripts.guard.paste"), "code waiting to go in");
 });
 
 test("a copy has the code and nothing else", async () => {

@@ -1771,6 +1771,14 @@ LP.builtin({id:"scripts", label:"app.scripts", icon:function(){ return ICON; }, 
   leave:function(){ setStatus(""); M.open=null; M.rename=false; },
   lang:function(){ updateIdeaButtons(); if(!$("v-scripts").hidden) renderLibrary(); }
 });
+/* a script that is open is left by holding HOME (core.js holdToLeave, decisions.md section 131): a brush of the key ended a trial, a
+   page of the menu and the 重做 stack. The library and the idea page let go at once; a running script is held by the runner (store.js) */
+if(LP.addLeaveGuard) LP.addLeaveGuard(function(key){
+  if(key!=="home") return null;
+  if(!$("v-script-import").hidden) return M.got || ($("import-box")||{}).value ? tr("scripts.guard.paste") : null;
+  if($("v-script-edit").hidden && $("v-script-menu").hidden && $("v-script-versions").hidden) return null;
+  return tr(generating() ? "scripts.guard.ai" : "scripts.guard");
+});
 LP.builtin({id:"script-idea", view:"script-idea", keepPad:false,
   enter:function(){ renderIdea(); },
   leave:function(){ closeQuestion(); if(M.ideaTouched || M.idea) saveIdeaNow(); },
