@@ -1393,7 +1393,7 @@
       "ai.app.reset": "Defaults", "ai.app.bad": "Caps are whole numbers, in 10k tokens.", "ai.app.saved": "Saved.", "ai.app.isreset": "Back to the default caps.",
       "ai.ask": "\u201c{name}\u201d wants to use your AI line: it spends your credit and sends its text to your AI provider. Change its caps in Settings \u2192 AI lines \u2192 Usage and budgets.",
       "ai.pic.ask": "\u201c{name}\u201d wants to send this picture to your AI provider: {line}.", "ai.pic.askn": "\u201c{name}\u201d wants to send these {n} pictures to your AI provider: {line}.",
-      "ai.pic.note": "A smaller copy goes out, without place or time, on your credit. Once allowed, it will not ask again; to take it back: Settings \u2192 Sensors and permissions.",
+      "ai.pic.note": "A smaller copy goes out on your credit, without place or time. It will not ask again; to undo: Settings \u2192 Sensors and permissions.",
       "ai.def": "Default line", "ai.uses": "Who uses which", "ai.use.scripts": "Scripts", "ai.use.studio": "Tape4", "ai.use.score": "Score reading", "ai.use.pet": "Pet", "ai.use.default": "Default", "ai.use.followdef": "Default (follows the default line)", "ai.novision": "This line cannot read pictures", "ai.model.def": "Empty uses {model}.",
       "ai.note": "Once connected, Generate in Scripts asks the AI to write the program. The key stays on this phone and is not in backups; use a key with a spending limit.",
       "ai.pet": "When the pet goes out each day it sends: how it looks, the season, the kinds of things you did this week and one word from your word book; never notes, date names, book titles or photos.",

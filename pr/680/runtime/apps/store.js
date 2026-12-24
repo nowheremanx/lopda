@@ -1070,13 +1070,13 @@ function openAsk(req){
   box.setAttribute("aria-modal","true"); box.setAttribute("aria-labelledby","file-ask-q"); box.tabIndex=-1;
   var p=document.createElement("p"); p.id="file-ask-q"; p.textContent=req.text;
   /* the notes dialog's line names an app and a note: keep each name whole on its line */
-  if(req.quote) p.className="names";
+  if(req.quote) p.className="names"; else if(req.pics) p.className="words";
   box.appendChild(p);
-  /* the words an app wants to write, as they will read (PAD.notes.append) */
-  if(req.quote){ var q=document.createElement("p"); q.className="quote"; q.id="file-quote"; q.textContent=req.quote; box.appendChild(q); }
-  if(req.note){ var n=document.createElement("p"); n.className="note"; n.textContent=req.note; box.appendChild(n); }
   /* the pictures an app wants to send, in the four tones like everything on this screen */
   if(req.pics){ var pw=document.createElement("div"); pw.className="ask-pics"; req.pics.forEach(function(c){ pw.appendChild(c); }); box.appendChild(pw); }
+  /* the words an app wants to write, as they will read (PAD.notes.append) */
+  if(req.quote){ var q=document.createElement("p"); q.className="quote"; q.id="file-quote"; q.textContent=req.quote; box.appendChild(q); }
+  if(req.note){ var n=document.createElement("p"); n.className=req.pics ? "note words" : "note"; n.textContent=req.note; box.appendChild(n); }
   /* what an app asks for, as icons with one-word labels (the store's install dialog) */
   if(req.perms && req.perms.length){
     var pr=document.createElement("div"); pr.className="ask-perms"; pr.id="ask-perms";
@@ -1558,8 +1558,9 @@ function aiChat(app,win,d){
    Settings with the sensors. A no is not remembered. -> Promise<boolean>, or a rejection "busy" when a dialog is up */
 function aiPictureAsk(app,win,i,pics,to){
   if(granted(app.id,"ai") && granted(app.id,"pictures")) return Promise.resolve(true);
-  var n=pics.length;
-  return Promise.all(pics.map(function(p){ return window.LopdaPictures.thumb(p.url,n>1 ? 120 : 200,n>1 ? 72 : 120); })).then(function(shown){
+  /* on a short screen the picture gives way, so that the question and both buttons stay in view */
+  var n=pics.length, tall=Math.min(120,Math.round($("screen").clientHeight*0.2));
+  return Promise.all(pics.map(function(p){ return window.LopdaPictures.thumb(p.url,n>1 ? 120 : 200,n>1 ? Math.round(tall*0.6) : tall); })).then(function(shown){
     if(S.running!==app || $("run-frame").contentWindow!==win || !aiLive[i]) return false;
     /* another call of this app may have been allowed meanwhile */
     if(granted(app.id,"ai") && granted(app.id,"pictures")) return true;
