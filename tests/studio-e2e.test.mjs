@@ -764,6 +764,14 @@ async function replayTour(p) {
   await act(p, "tour").click();
   await p.waitForSelector("#v-studio .st-tour-box");
 }
+/* the tempo, from 歌曲: each press of + is one BPM */
+async function setTempo(p, bpm) {
+  await p.click("#studio-tempo");
+  await p.waitForSelector('#studio-sheet[data-sheet="m.song"]');
+  const now = () => p.textContent("#studio-tempo-val").then((x) => parseInt(x, 10));
+  for (let at = await now(); at !== bpm; at = await now()) await act(p, at < bpm ? "tempo-plus" : "tempo-minus").click();
+  await closeSheets(p);
+}
 /* 编辑, with its "where" picked: track, pattern or tape */
 async function openEdit(p, where) {
   await openTab(p, "m.edit");
@@ -1141,7 +1149,7 @@ test("studio: a new tape while playing keeps the beat going at the new tempo", {
   await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
   await openTile(p);
   await skipTour(p);
-  for (let i = 0; i < 19; i++) await p.click("#studio-plus");   /* 82 -> 120 */
+  await setTempo(p, 120);
   assert.match(await p.textContent("#studio-bpm"), /120 BPM/);
   await p.click("#studio-play");
   await p.waitForFunction(() => document.querySelector("#v-studio").getAttribute("data-playing") === "true");
@@ -1290,7 +1298,7 @@ test("studio tour: the first open walks five steps from play to Done", { skip, t
 
   await p.locator('#studio-tabs .st-tab[data-drum="snare"]').click();
   await waitTour(p, /调快慢/);
-  assert.equal(await tourHi(p), "studio-tempo", "step 5 frames −, the BPM and + together");
+  assert.equal(await tourHi(p), "studio-tempo", "step 5 frames the tape's name and tempo");
   assert.equal(await p.textContent("#v-studio .st-tour-next"), "好了", "the last step says Done");
 
   await p.locator("#v-studio .st-tour-next").click();
@@ -1317,14 +1325,14 @@ test("studio tour: at step 3 the play button still stops the beat and the tour s
   assert.deepEqual(errors, []);
 });
 
-test("studio tour: an untargeted + works at step 2 and does not end the tour", { skip, timeout: 60000 }, async (t) => {
+test("studio tour: an untargeted key works at step 2 and does not end the tour", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await rtPage(t);
   await firstOpenTour(p);
   await p.click("#studio-play");
   await waitTour(p, /这 16 格是一小节/);
   assert.match(await p.textContent("#studio-bpm"), /82 BPM/);
-  await p.click("#studio-plus");
-  assert.match(await p.textContent("#studio-bpm"), /84 BPM/, "the + outside the target still works");
+  await p.locator('#studio-tabs .st-tab[data-drum="hat"]').click();
+  assert.equal(await p.getAttribute("#studio-tabs .st-tab.on", "data-drum"), "hat", "a tab outside the target still works");
   assert.match(await tourText(p), /这 16 格是一小节/, "the tour stays on step 2");
   assert.equal(await tourHi(p), "studio-grid");
   await p.keyboard.press("z");
@@ -3029,7 +3037,8 @@ test("studio: + appends the edit letter, a letter in the slot sheet changes the 
   assert.equal(await p.locator("#studio-drop").count(), 0, "the − button is gone");
   const add = await p.locator("#studio-add").boundingBox();
   const songBox = await p.locator("#studio-song").boundingBox();
-  assert.ok(add.width >= songBox.width - 24, `+ spans the row (${add.width} of ${songBox.width})`);
+  const top = await p.locator("#studio-top").boundingBox();
+  assert.ok(add.width + top.width >= songBox.width - 24, `+ and 从头播放 share the row (${add.width} + ${top.width} of ${songBox.width})`);
 
   await p.click("#studio-add");
   let chain = await p.$$eval(".st-chain-cell", (els) => els.map((e) => e.textContent));
@@ -3112,6 +3121,58 @@ test("studio: + appends the edit letter, a letter in the slot sheet changes the 
   assert.equal(await p.isHidden("#studio-sheet"), false, "the sheet stays for 返回");
   await sheetOut(p);
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  assert.deepEqual(errors, []);
+});
+
+test("studio: a tape that names its parts shows them beside the chain, each part on rows of its own, and 从头播放 starts at the top (12.28)", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await rtPage(t);
+  await studioOpen(p);
+  await skipTour(p);
+  await useTemplate(p, "夜色");
+  await skipScreenTour(p);
+  const parts = () => p.$$eval("#studio-chain .st-part", (els) => els.map((e) => [e.textContent, e.style.gridRow.replace(/\s/g, "")]));
+  assert.deepEqual(await parts(), [["主歌", "1/span2"], ["副歌", "3/span2"], ["主歌", "5/span1"], ["副歌", "6/span1"]]);
+  assert.equal(await p.locator("#studio-chain .st-chain-cell svg").count(), 24, "every slot shows what is in its pattern");
+
+  /* play from the top, whatever slot is selected */
+  await p.locator("#studio-chain .st-chain-cell").nth(9).click();
+  await p.click("#studio-top");
+  await p.waitForFunction(() => document.querySelector("#v-studio").getAttribute("data-play-slot") === "0");
+  await p.click("#studio-play");
+
+  /* pattern A becomes the bridge: the run splits where the part changes */
+  await p.click("#studio-pat");
+  assert.equal(await act(p, "part-verse").getAttribute("aria-pressed"), "true");
+  await act(p, "part-bridge").click();
+  await sheetOut(p);
+  const now = await parts();
+  assert.deepEqual(now.slice(0, 4).map((x) => x[0]), ["桥段", "主歌", "桥段", "主歌"]);
+  assert.equal(await p.locator('#studio-chain .st-chain-cell[data-slot="1"]').evaluate((e) => e.style.gridRow), "2", "the slot after a one-bar part starts a new row");
+  await p.click("#studio-undo");
+  assert.deepEqual((await parts())[0], ["主歌", "1/span2"], "one undo brings the part back");
+  assert.deepEqual(errors, []);
+});
+
+test("studio: the bar has undo and AI, and a drum's tab draws its bar (12.28)", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await rtPage(t);
+  await studioOpen(p);
+  await skipTour(p);
+  const hits = (d) => p.getAttribute(`#studio-tabs .st-tab[data-drum="${d}"] svg`, "data-hits");
+  assert.equal(await p.isDisabled("#studio-undo"), true, "nothing to undo yet");
+  assert.equal(await p.isHidden("#studio-hint"), false, "the line about the beat keys shows until one is used");
+  assert.equal(await hits("kick"), "3");
+  await p.locator('#studio-grid .st-cell[data-step="1"]').click();
+  assert.equal(await hits("kick"), "4");
+  await p.click("#studio-undo");
+  assert.equal(await hits("kick"), "3");
+  assert.equal(await cellOn(p, 1), false);
+  await p.locator("#studio-beats .st-beat").first().click();
+  assert.equal(await p.isHidden("#studio-hint"), true);
+  await p.click("#studio-ai");
+  assert.equal(await p.getAttribute("#studio-sheet", "data-sheet"), "ai");
+  await closeSheets(p);
+  await p.click("#studio-tempo");
+  assert.equal(await p.getAttribute("#studio-sheet", "data-sheet"), "m.song", "the name and tempo open 歌曲");
   assert.deepEqual(errors, []);
 });
 
@@ -3325,7 +3386,7 @@ test("studio: playing the song [A, B] at 140 BPM walks slot 0 -> 1 -> 0 and sche
   await p.locator('#studio-sheet .st-pat-btn[data-pat="1"]').click();
   assert.equal(await p.locator("#studio-grid .st-cell.on").count(), 0, "B starts empty");
   await p.locator('#studio-grid .st-cell[data-step="2"]').click();
-  for (let i = 0; i < 29; i++) await p.click("#studio-plus");          /* 82 -> 140 */
+  await setTempo(p, 140);
   assert.match(await p.textContent("#studio-bpm"), /140 BPM/);
 
   await p.click('#studio-screens .st-scr[data-screen="song"]');
@@ -3954,8 +4015,7 @@ test("studio: a version is heard before it is taken back, and comes back across 
   await studioOpen(p);
   await skipTour(p);
   const rows = () => p.locator('#studio-sheet [data-act="version"]');
-  await p.click("#studio-plus");
-  await p.click("#studio-plus");
+  await setTempo(p, 86);
   assert.match(await p.textContent("#studio-bpm"), /86 BPM/);
   await openVersions(p);
   assert.equal(await rows().count(), 0);
@@ -3964,8 +4024,7 @@ test("studio: a version is heard before it is taken back, and comes back across 
   assert.match(await rows().first().textContent(), /和现在一样/);
   await closeSheets(p);
 
-  await p.click("#studio-plus");
-  await p.click("#studio-plus");
+  await setTempo(p, 90);
   assert.match(await p.textContent("#studio-bpm"), /90 BPM/);
   await openVersions(p);
   assert.match(await rows().first().textContent(), /速度/, "the row says what differs from now");
@@ -4448,7 +4507,7 @@ test("studio: editing a demo copy turns it into a normal tape in My tapes", { sk
   assert.equal(await tapes(p).count(), 1, "the copy is not in My tapes yet");
   await folderChip(p, "示例副本").click();
   await openTape(p, "夜色");
-  await p.click("#studio-plus");                    /* the first real edit clears the template tag */
+  await setTempo(p, 80);                            /* the first real edit clears the template tag */
   await openLibrary(p);
   assert.deepEqual(await chipTexts(p), ["我的磁带 2", "示例 1", "+"], "the copies folder is gone");
   assert.deepEqual(errors, []);

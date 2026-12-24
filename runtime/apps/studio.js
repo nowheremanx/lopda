@@ -139,6 +139,7 @@ function touch(){
   /* a template copy stops being a demo copy the moment it is edited; the tag keeps it in 示例副本 */
   if(T.song && T.song.template){ delete T.song.template; }
   if(!T.historySilent) pushHistory();
+  renderUndo();
   T.dirty=true;
   if(T.saveTimer) clearTimeout(T.saveTimer);
   T.saveTimer=setTimeout(flush,SAVE_MS);
@@ -1244,7 +1245,7 @@ function stopRecording(){
   T.metroNext=0;
   T.recBeat=-1;
   T.recLit=false;
-  if(T.historySilent){ T.historySilent=false; pushHistory(); }
+  if(T.historySilent){ T.historySilent=false; pushHistory(); renderUndo(); }
   renderRec();
 }
 /* 12.24.1: hold REC to start again. The track on screen is emptied in this pattern only, then the count-in starts over
@@ -1466,8 +1467,7 @@ function paintPlaying(force){
     nodes=$("studio-chord-cells").children;
     node=nodes[n%2];
   } else {
-    nodes=$("studio-chain").children;
-    node=nodes[n];
+    node=$("studio-chain").querySelector('.st-chain-cell[data-slot="'+n+'"]');
   }
   if(node) node.classList.add("playing");
 }
@@ -1495,7 +1495,7 @@ function build(){
       b.type="button";
       b.setAttribute("data-drum",drum);
       b.appendChild(el("span","st-tab-name"));
-      b.appendChild(el("i","st-dot"));
+      b.appendChild(el("span","st-tab-pat"));
       b.onclick=function(){ if(T.rec!=="off") return; pickDrum(drum,true,true); };
       b.addEventListener("pointerdown",function(e){ recDrumDown(drum,e); });
       tabs.appendChild(b);
@@ -1601,8 +1601,12 @@ function build(){
   ck.appendChild(chordRest);
   $("studio-pat").onclick=function(){ openSheet("pattern"); };
   $("studio-add").onclick=function(){ addSongSlot(); };
-  bindRepeat($("studio-minus"),-SONGS.BPM_STEP);
-  bindRepeat($("studio-plus"),SONGS.BPM_STEP);
+  $("studio-top").onclick=function(){ stopPlay(); startPlay("song",0); };
+  $("studio-tempo").onclick=function(){ openSheet("m.song"); };
+  $("studio-undo").appendChild(M.icon("undo"));
+  $("studio-undo").onclick=function(){ undo(); };
+  $("studio-ai").appendChild(M.icon("ai"));
+  $("studio-ai").onclick=function(){ openSheet("ai"); };
   $("studio-play").onclick=function(){ togglePlay(); };
   /* a tap toggles REC; holding it clears this track in this pattern and starts a fresh take (12.24.1), like a looper's
      hold-to-clear. The hold fires once, and the click that follows the release is swallowed. */
@@ -1670,6 +1674,9 @@ function placeCells(list){
 }
 function renderBar(){
   var bpm=T.song ? T.song.bpm : SONGS.BPM_DEFAULT, el=$("studio-bpm");
+  $("studio-title").textContent=T.song ? tapeName(T.song) : "";
+  $("studio-tempo").setAttribute("aria-label",(T.song ? tapeName(T.song)+", " : "")+tr("studio.bpm",{n:bpm}));
+  renderUndo();
   /* the number and its unit in two spans: a narrow screen drops the unit (fitBar), the text stays "82 BPM" */
   var num=document.createElement("span"), unit=document.createElement("span");
   num.textContent=String(bpm);
@@ -1677,10 +1684,10 @@ function renderBar(){
   unit.textContent=tr("studio.bpm",{n:bpm}).replace(String(bpm),"");
   el.textContent="";
   el.appendChild(num); el.appendChild(unit);
-  el.setAttribute("aria-label",tr("studio.bpm",{n:bpm}));
   fitBar();
   renderPlay();
 }
+function renderUndo(){ var b=$("studio-undo"); if(b) b.disabled=!T.history.length; }
 /* a 320 px window leaves the top bar about 276 px: tighter gaps and the bare number, so the menu key
    (the only way to the library, the guide and the AI) stays whole on screen (#334) */
 function fitBar(){
@@ -1729,7 +1736,9 @@ function renderNav(){
     v.setAttribute("data-play-slot",T.playing&&T.mode==="song"?String(playedSlot()):"");
   }
   if(patBtn){
-    patBtn.textContent=patLabel(T.pat);
+    patBtn.textContent="";
+    patBtn.appendChild(el("span","",patLabel(T.pat)));
+    patBtn.appendChild(el("i","st-down"));
     patBtn.setAttribute("aria-label",tr("studio.pat.label",{p:patLabel(T.pat)}));
     patBtn.classList.toggle("queued",T.queued>=0);
     patBtn.style.animationDuration=(120/(T.song?T.song.bpm:SONGS.BPM_DEFAULT))+"s";
@@ -1755,19 +1764,44 @@ function renderScreens(){
   $("studio-mixer").hidden=T.screen!=="mixer";
 }
 function renderTabs(){
-  var tabs=$("studio-tabs").children, i, d, b, any, s;
+  var tabs=$("studio-tabs").children, i, d, b;
   for(i=0;i<tabs.length;i++){
     b=tabs[i]; d=b.getAttribute("data-drum");
     b.classList.toggle("on",d===T.drum);
     b.setAttribute("aria-pressed",d===T.drum?"true":"false");
     var name=b.querySelector(".st-tab-name");
     if(name) name.textContent=tr("studio.drum."+d);
-    any=false;
-    if(T.song){
-      for(s=0;s<4 && !any;s++) any=SONGS.beatNotes(T.song,T.pat,d,s).length>0;
-    }
-    b.querySelector(".st-dot").classList.toggle("on",any);
+    b.querySelector(".st-tab-pat").innerHTML=drumPicture(T.song,T.pat,d);
   }
+}
+/* a drum's whole bar on its tab: a tall mark where it hits, a dot where it does not, cut the way its beats are cut */
+function drumPicture(song,p,lane){
+  var list=SONGS.cells(song,p,lane), on="", off="", hit=0, i, x;
+  for(i=0;i<list.length && list[i].beat<4;i++){
+    x=Math.round((list[i].beat*17+list[i].i*16/list[i].div)*10)/10;
+    if(song && SONGS.hasAt(song,p,"drums",lane,list[i].t)){ on+="M"+x+" 0h2v8h-2z"; hit++; }
+    else off+="M"+x+" 3h2v2h-2z";
+  }
+  return '<svg viewBox="0 0 67 8" aria-hidden="true" data-hits="'+hit+'"><path class="off" d="'+off+'"/><path d="'+on+'"/></svg>';
+}
+/* a pattern at a glance on the song screen: melody, chords, bass and drums from the top, eight columns to the bar; the
+   drums are ink, the rest mid */
+function patternPicture(song,p){
+  var pat=song && song.patterns && song.patterns[p], rows=["melody","chords","bass","drums"], out=["",""], r, c, i, list, cols, n;
+  if(!pat || !pat.notes) return "";
+  for(r=0;r<4;r++){
+    list=pat.notes[rows[r]]||[]; cols={};
+    for(i=0;i<list.length;i++){
+      n=list[i];
+      if(SONGS.isRest(n)) continue;
+      c=Math.floor(n.t/48);
+      if(c<8) cols[c]=1;
+      /* a held chord fills its half; a tune shows where its notes start */
+      if(rows[r]==="chords") for(c++;c<8 && c*48<n.t+n.len;c++) cols[c]=1;
+    }
+    for(c=0;c<8;c++) if(cols[c]) out[r===3 ? 1 : 0]+="M"+c*5+" "+r*7+"h4v4h-4z";
+  }
+  return '<svg viewBox="0 0 39 25" aria-hidden="true"><path class="off" d="'+out[0]+'"/><path d="'+out[1]+'"/></svg>';
 }
 /* as many cells as the bar has; a cell keeps its place in the list, so a tap names it by its number */
 function gridButtons(n){
@@ -1781,6 +1815,13 @@ function gridButtons(n){
   }
   return grid.children;
 }
+/* one line under the drums until the first beat has been cut; a screen without the room does not get it */
+function renderHint(){
+  var h=$("studio-hint"), was=h.hidden;
+  h.hidden=!(T.screen==="drums" && T.loaded && T.meta && !T.meta.cut && $("v-studio").clientHeight>=523);
+  h.textContent=tr("studio.beat.hint");
+  if(h.hidden!==was) layout();
+}
 function renderBeats(){
   var keys=$("studio-beats").children, i, d;
   for(i=0;i<keys.length;i++){
@@ -1793,7 +1834,7 @@ function renderBeats(){
 }
 function renderGrid(){
   var list=gridCells(), cells=gridButtons(list.length), i, b, on, note, nm, rest, track=noteTrack();
-  renderBeats();
+  renderBeats(); renderHint();
   for(i=0;i<cells.length;i++){
     b=cells[i];
     b.setAttribute("data-step",String(SONGS.tickStep(list[i].t)));
@@ -1923,7 +1964,25 @@ function renderChords(){
 }
 function renderSong(){
   var chain=$("studio-chain"), s=T.song&&T.song.song?T.song.song:[0], i, same=s[T.slot];
+  /* the parts first (12.28): with none on the tape the chain is plain rows of four */
+  var rows=SONGS.songRows(T.song,s), parts=rows.some(function(x){ return !!x.part; }), line=1, pics={};
   chain.textContent="";
+  chain.classList.toggle("parts",parts);
+  for(i=0;i<rows.length && parts;i++){
+    var n=Math.ceil(rows[i].n/4), lab=el("span","st-part"+(rows[i].part==="chorus"?" on":""),rows[i].part ? tr("studio.part."+rows[i].part) : "");
+    lab.setAttribute("data-part",rows[i].part);
+    lab.style.gridRow=line+" / span "+n;
+    rows[i].line=line; line+=n;
+    chain.appendChild(lab);
+  }
+  function place(cell,idx){
+    var k=0, at;
+    if(!parts) return;
+    while(rows[k].from+rows[k].n<=idx) k++;
+    at=idx-rows[k].from;
+    cell.style.gridRow=String(rows[k].line+Math.floor(at/4));
+    cell.style.gridColumn=String(at%4+2);
+  }
   for(i=0;i<s.length;i++){
     (function(idx){
       var cell=el("button","st-chain-cell"+(idx===T.slot?" sel":"")+(T.kb&&idx===T.focus?" focus":"")+
@@ -1931,7 +1990,10 @@ function renderSong(){
       cell.type="button";
       cell.setAttribute("data-slot",String(idx));
       var nm=patLabel(s[idx]);
-      cell.textContent=nm;
+      cell.appendChild(el("b","",nm));
+      if(pics[s[idx]]==null) pics[s[idx]]=patternPicture(T.song,s[idx]);
+      cell.insertAdjacentHTML("beforeend",pics[s[idx]]);
+      place(cell,idx);
       if(nm.length>1) cell.classList.add("two");
       cell.setAttribute("aria-label",tr("studio.song.slot",{n:idx+1,p:nm}));
       cell.onclick=function(){ selectSlot(idx); };
@@ -1939,6 +2001,7 @@ function renderSong(){
     })(i);
   }
   $("studio-add").textContent=tr("studio.song.add");
+  $("studio-top").textContent=tr("studio.song.top");
   var info=$("studio-song-info");
   if(info){
     if(T.song){
@@ -3200,6 +3263,20 @@ function renderPatternSheet(){
     M.btn({icon:"copy", label:tr("studio.pat.copy",{p:patLabel(T.pat)}), act:"pat-copy", fn:function(){ T.copyWhat=""; T.back="pattern"; openSheet("copy"); }}),
     M.btn({icon:"name", label:tr("studio.pat.rename"), act:"pat-rename", fn:function(){ T.back="pattern"; openSheet("patname"); }})
   ]));
+  var now=SONGS.partOf(T.song,T.pat);
+  p.appendChild(M.cap(tr("studio.part")));
+  var chips=el("div","st-chips");
+  [""].concat(SONGS.PARTS).forEach(function(id){
+    var c=el("button","st-chip"+(id===now?" on":""),tr(id ? "studio.part."+id : "studio.part.none"));
+    c.type="button"; c.setAttribute("data-act","part-"+(id||"none")); c.setAttribute("aria-pressed",id===now?"true":"false");
+    c.onclick=function(){
+      if(!T.loaded || !T.song || id===now) return;
+      T.song=SONGS.setPart(T.song,T.pat,id);
+      touch(); renderSong(); renderSheet();
+    };
+    chips.appendChild(c);
+  });
+  p.appendChild(chips);
 }
 function renderPatName(){
   var p=subPage(tr("studio.pat.name.title")), pn=el("input","st-name");
@@ -3390,7 +3467,7 @@ function newTape(){
   if(name) song.name=name;
   swapTape(song);
   /* like every other thing on 编辑, one 撤销 takes it back; the version saved above outlives a reload */
-  if(was){ T.history=[was]; }
+  if(was){ T.history=[was]; renderUndo(); }
   toast(tr("studio.menu.cleared"));
 }
 /* ---------- WAV export (12.14) ----------
@@ -3891,6 +3968,7 @@ function cutBeat(beat){
   T.song=SONGS.setDiv(T.song,T.pat,lane,beat,SONGS.DIVS[(SONGS.DIVS.indexOf(was)+1)%SONGS.DIVS.length],c.from);
   c.out=JSON.stringify(SONGS.beatNotes(T.song,T.pat,lane,beat));
   T.cut=c;
+  if(T.meta && !T.meta.cut && T.metaOk){ T.meta.cut=true; saveMeta(); }
   clampNoteSel();
   T.painted=null;
   touch();
@@ -4118,7 +4196,7 @@ function playFromSlot(i){
 }
 /* "+" selects the new last slot; the chain is the only scroller, so nudge just its scrollTop */
 function scrollSlotIntoView(){
-  var chain=$("studio-chain"), cell=chain && chain.children[T.slot];
+  var chain=$("studio-chain"), cell=chain && chain.querySelector('.st-chain-cell[data-slot="'+T.slot+'"]');
   if(!chain || !cell) return;
   var cr=chain.getBoundingClientRect(), r=cell.getBoundingClientRect();
   if(r.top<cr.top) chain.scrollTop-=cr.top-r.top;
@@ -4210,8 +4288,13 @@ function bindRepeatAction(btn,act){
   ["pointerup","pointercancel","lostpointercapture"].forEach(function(t){ btn.addEventListener(t,end); });
   T.repeats.push(end);
 }
-function bindRepeat(btn,delta){
-  bindRepeatAction(btn,function(){ if(T.song) setBpm(T.song.bpm+delta); });
+/* the slot above or below, in the same column where that row is long enough: rows start anew at each part */
+function slotAcross(s,i,dir){
+  var rows=SONGS.songRows(T.song,s), lines=[], at=0, k, j;
+  for(k=0;k<rows.length;k++) for(j=0;j<rows[k].n;j+=4) lines.push([rows[k].from+j,Math.min(4,rows[k].n-j)]);
+  while(at<lines.length-1 && lines[at+1][0]<=i) at++;
+  k=lines[at+dir];
+  return k ? k[0]+Math.min(i-lines[at][0],k[1]-1) : i;
 }
 function moveFocus(key){
   var i=T.focus, s, tr;
@@ -4236,8 +4319,7 @@ function moveFocus(key){
     s=(T.song&&T.song.song)||[0];
     if(key==="ArrowLeft") i=Math.max(0,i-1);
     else if(key==="ArrowRight") i=Math.min(s.length-1,i+1);
-    else if(key==="ArrowUp") i=Math.max(0,i-4);
-    else i=Math.min(s.length-1,i+4);
+    else i=slotAcross(s,i,key==="ArrowUp" ? -1 : 1);
     if(i>=s.length) i=s.length-1;
   } else {
     /* left and right go round the beat; up and down keep the place in the beat, whatever each beat is cut in */

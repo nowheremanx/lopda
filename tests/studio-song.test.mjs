@@ -702,6 +702,26 @@ test("hasNotes and patternEmpty: missing patterns and tracks read as empty", () 
   assert.equal(S.patternEmpty(empty, 0), true);
 });
 
+test("parts: a pattern's part is kept, copied to a new variation, and cuts the chain into runs", () => {
+  const song = plain(S.demoSong(1));
+  assert.deepEqual(song.patterns.map((p) => p.part), ["verse", "verse", "verse", "verse", "chorus", "chorus", "chorus", "chorus"]);
+  assert.deepEqual(plain(S.songRows(song, [0, 1, 4, 4, 5, 2])), [
+    { part: "verse", from: 0, n: 2 }, { part: "chorus", from: 2, n: 3 }, { part: "verse", from: 5, n: 1 }]);
+  const named = plain(S.setPart(song, 0, "bridge"));
+  assert.equal(S.partOf(named, 0), "bridge");
+  assert.equal(song.patterns[0].part, "verse", "the tape passed in is untouched");
+  assert.equal("part" in plain(S.setPart(named, 0, "")).patterns[0], false);
+  assert.deepEqual(plain(S.setPart(song, 0, "nonsense")), song);
+  assert.equal(plain(S.copyPattern(song, 4, 8)).patterns[8].part, "chorus", "a new variation is the same part");
+  assert.equal(plain(S.copyPattern(song, 4, 0)).patterns[0].part, "verse", "one that has a part keeps it");
+  /* a later version's part is kept and shown as none; a wrong type is refused */
+  song.patterns[0].part = "solo";
+  assert.ok(S.validate(song).song);
+  assert.equal(S.partOf(song, 0), "");
+  song.patterns[0].part = 3;
+  assert.equal(S.validate(song).error, "patterns");
+});
+
 test("copyTrack: one track and its cuts land on the target, the target's other tracks stay", () => {
   const song = plain(S.newSong(1));
   song.patterns[0].notes.bass = [{ t: 0, len: 384, deg: 4, vel: 1 }];

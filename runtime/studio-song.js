@@ -331,7 +331,7 @@ function demoSong(now){
   for(i=0;i<DEMO_SONG.patterns.length;i++){
     d=DEMO_SONG.patterns[i];
     song.patterns.push({len:STEPS, notes:{drums:drumNotes(d.drums), bass:demoTrack(d.bass),
-      chords:demoTrack(d.chords), melody:demoTrack(d.melody)}});
+      chords:demoTrack(d.chords), melody:demoTrack(d.melody)}, part:i<4 ? "verse" : "chorus"});
   }
   song.song=DEMO_SONG.song.slice();
   return song;
@@ -489,6 +489,8 @@ function check(x){
     if(Object.prototype.hasOwnProperty.call(names,"$"+effective)) return {error:"patterns"};
     names["$"+effective]=true;
     if(typeof p.div!=="undefined" && !divShape(p.div)) return {error:"patterns"};
+    /* a part this version does not know (a later one's) is kept and shown as none */
+    if(typeof p.part!=="undefined" && (typeof p.part!=="string" || p.part.length>12)) return {error:"patterns"};
     max=p.len*STEP;
     keys=Object.keys(p.notes);
     for(j=0;j<keys.length;j++){
@@ -1080,6 +1082,32 @@ function copyPattern(song,from,to){
   /* the notes move; the target keeps its own name (12.22) */
   dst.notes=clone(src.notes);
   if(plain(src.div)) dst.div=clone(src.div); else delete dst.div;
+  /* a new pattern is a variation of the one it came from, so it is the same part; one that has a part keeps it */
+  if(!dst.part && src.part) dst.part=src.part;
+  return out;
+}
+
+/* What a pattern is in the song (12.28): an optional `part`, for the song screen's labels and for the AI. It changes no
+   sound. songRows() cuts the chain into rows of four that start anew where the part changes. */
+var PARTS=["intro","verse","pre","chorus","bridge","outro"];
+function partOf(song,i){
+  var p=song && song.patterns && song.patterns[i];
+  return p && PARTS.indexOf(p.part)>=0 ? p.part : "";
+}
+function setPart(song,i,part){
+  var out=clone(song);
+  if(!int(i) || i<0 || i>=PATTERNS_MAX || (part && PARTS.indexOf(part)<0)) return out;
+  out=ensureInto(out,i);
+  if(part) out.patterns[i].part=part; else delete out.patterns[i].part;
+  return out;
+}
+function songRows(song,chain){
+  var out=[], i, part, last=null;
+  for(i=0;i<chain.length;i++){
+    part=partOf(song,chain[i]);
+    if(!last || last.part!==part){ last={part:part, from:i, n:0}; out.push(last); }
+    last.n++;
+  }
   return out;
 }
 
@@ -1568,7 +1596,7 @@ function tuneSong(now,spec){
       mel.push([bar.melody[j][0],bar.melody[j][1]+(chorus?spec.octave:0),bar.melody[j][2]==null?NOTE_VEL:bar.melody[j][2]]);
     }
     d={drums:chorus?spec.chorusDrums:spec.verseDrums, chords:bar.chords, bass:bar.bass, melody:mel};
-    song.patterns.push({len:STEPS,notes:{drums:drumNotes(d.drums),bass:demoTrack(tuneOne(d.bass)),chords:demoTrack(tuneOne(d.chords)),melody:demoTrack(tuneOne(d.melody))}});
+    song.patterns.push({len:STEPS,notes:{drums:drumNotes(d.drums),bass:demoTrack(tuneOne(d.bass)),chords:demoTrack(tuneOne(d.chords)),melody:demoTrack(tuneOne(d.melody))}, part:chorus?"chorus":"verse"});
   }
   song.song=[];
   var order=[0,0,1,1,0,0,1,1];                                     /* verse, verse, chorus, chorus, ... */
@@ -1598,7 +1626,7 @@ window.LopdaSong={
   chordNotes:chordNotes, chordName:chordName,
   emptyPattern:emptyPattern, ensurePattern:ensurePattern, hasNotes:hasNotes, patternEmpty:patternEmpty,
   defaultPatName:defaultPatName, newPatName:newPatName, patName:patName, nameOk:nameOk, renamePattern:renamePattern,
-  copyPattern:copyPattern, copyTrack:copyTrack, noteAt:noteAt, isRest:isRest, setNote:setNote, setNoteExtra:setNoteExtra, setRest:setRest, removeNote:removeNote,
+  copyPattern:copyPattern, copyTrack:copyTrack, PARTS:PARTS, partOf:partOf, setPart:setPart, songRows:songRows, noteAt:noteAt, isRest:isRest, setNote:setNote, setNoteExtra:setNoteExtra, setRest:setRest, removeNote:removeNote,
   setSlot:setSlot, addSlot:addSlot, dropSlot:dropSlot, insertSlot:insertSlot, removeSlot:removeSlot,
   chainEvents:chainEvents, chainTicks:chainTicks, chainAt:chainAt
 };

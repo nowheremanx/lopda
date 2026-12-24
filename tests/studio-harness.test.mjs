@@ -113,6 +113,7 @@ test("prompts: system prompts depend only on the step and share their opening", 
   for (const sys of all) assert.ok(sys.startsWith(opening + "TAPE4 STEP: "), sys.slice(0, 80));
 });
 
+const plainParts = (song) => JSON.parse(JSON.stringify(song.patterns)).map((p) => p.part || "");
 test("skeleton: card, plan, laid bars, melodies and a listen-back", async () => {
   const stages = [];
   const { ask, out } = await skeletonOnce({ seed: 1, stages });
@@ -151,6 +152,9 @@ test("skeleton: card, plan, laid bars, melodies and a listen-back", async () => 
   /* the AI's own notes are in the song: bar 1 of the verse is the answer's first bar */
   assert.deepEqual(JSON.parse(JSON.stringify(out.song.patterns[1].notes.melody.filter((n) => n.vel > 0).map((n) => [n.t / S.STEP, n.deg]))),
     [[0, 2], [3, 3], [4, 4], [8, 2], [12, 1]]);
+
+  /* the sections keep their names on the tape, second endings too (12.28) */
+  assert.deepEqual(plainParts(out.song), ["intro", "verse", "verse", "verse", "verse", "chorus", "chorus", "chorus", "chorus", "outro", "verse", "chorus"]);
 
   /* the second hearing of the verse ends on its own last bar (12.20.10) */
   const chain = out.song.song;
