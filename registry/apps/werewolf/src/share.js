@@ -5,6 +5,9 @@
  * a werewolf's speech with its thought, a fake seer claim first, then one that vouches for someone or calls itself
  * good, then the longest thought; a good player's speech only when no werewolf spoke. The words are quoted as said,
  * never rewritten, only cut with an ellipsis where they do not fit.
+ * The player may pick another (src/game.js, the owner, 2026-12-24): any line of the game or after it, or a thought behind a
+ * vote or a night's move. pick then also holds label (what stands over the first box), when (the day in words), plain (what
+ * was done, not said: no quotation marks), human (the player's own line, which has no thought).
  * WWP.draw(G, pick, T) paints it at 1080 x 1920. Only the cover and the speaker's face are pixel art, whole pixels
  * enlarged; the words are the phone's own font at full size, smooth (the owner, 2026-12-24: the blown-up pixel letters
  * read badly). The four tones stay as the palette. The cover and the letters are as large as the words allow. Pixels go
@@ -86,15 +89,15 @@ var WWP = (function () {
       }
       g.putImageData(img, x0, y0);
     }
-    var q = T.shareQuote || "\u300c\u300d", said = q.charAt(0) + pick.text + q.charAt(1), inW = W - M * 2 - 72, room = H - FOOT, z, L;
+    var q = T.shareQuote || "\u300c\u300d", said = pick.plain ? pick.text : q.charAt(0) + pick.text + q.charAt(1), inW = W - M * 2 - 72, room = H - FOOT, z, L;
     for (z = 0; z < SIZES.length; z++) {
       var S = SIZES[z], last = z === SIZES.length - 1;
       L = { k: S[0], a: S[1], b: S[2], say: wrap(use(S[1]), said, inW, last ? 8 : 99) };
       L.la = Math.round(S[1] * 1.45); L.lb = Math.round(S[2] * 1.45);
       L.cover = COVER_H * S[0] + 12; L.sayH = L.say.length * L.la + 56;
-      var rest = L.cover + 36 + 112 + 28 + 60 + 32 + 50 + L.sayH + 30 + 50 + 56;
+      var rest = L.cover + 36 + 112 + 28 + 60 + 32 + 50 + L.sayH + (pick.think ? 30 + 50 + 56 : 0);
       /* at the smallest sizes the thought is cut to the lines there is room for */
-      L.think = wrap(use(S[2]), pick.think, inW, last ? Math.max(1, Math.floor((room - 72 - rest) / L.lb)) : 99);
+      L.think = pick.think ? wrap(use(S[2]), pick.think, inW, last ? Math.max(1, Math.floor((room - 72 - rest) / L.lb)) : 99) : [];
       L.thH = L.think.length * L.lb + 56; L.total = rest + L.think.length * L.lb;
       if (L.total + 72 <= room) break;
     }
@@ -114,22 +117,21 @@ var WWP = (function () {
       fx = M + 112 + 28;
     }
     line(fmt(T.seat, { n: pick.s + 1, name: G.names[pick.s] }), fx, top + 32, 52, 40, W - M - fx, INK, true);
-    line(T.roleName[pick.role] + " \u00b7 " + fmt(T.day, { d: pick.d || 1 }), fx, top + 88, 38, 30, W - M - fx, DARK, false);
+    line(T.roleName[pick.role] + " \u00b7 " + (pick.when || fmt(T.day, { d: pick.d || 1 })), fx, top + 88, 38, 30, W - M - fx, DARK, false);
     top += 112 + 28;
-    /* every line the picture can pick was a model's (choose() takes AI thoughts only), so it says so, with the model
+    /* a line that was a model's says so (a line of the player's own says that), with the model
        where the game knows it: the point of the picture for someone who has never seen the app */
-    var ai = pick.role === "wolf" ? T.shareAi.wolf : fmt(T.shareAi.other, { role: T.roleName[pick.role] }), size = 34;
-    if (pick.model) ai += " \u00b7 " + modelName(pick.model);
+    var ai = pick.human ? fmt(T.shareAi.human, { role: T.roleName[pick.role] }) : pick.role === "wolf" ? T.shareAi.wolf : fmt(T.shareAi.other, { role: T.roleName[pick.role] }), size = 34;
+    if (pick.model && !pick.human) ai += " \u00b7 " + modelName(pick.model);
     while (size > 24 && use(size, true).measureText(ai).width > W - M * 2 - 48) size -= 2;
     rect(M, top, Math.min(W - M * 2, Math.ceil(use(size, true).measureText(ai).width) + 48), 60, INK);
     line(ai, M + 24, top + 31, size, 24, W - M * 2 - 48, PAPER, true);
     top += 60 + 32;
-    text(T.shareSaid, M, top + 18, 34, DARK, true); top += 50;
+    text(pick.label || T.shareSaid, M, top + 18, 34, DARK, true); top += 50;
     rect(M, top, W - M * 2, L.sayH, INK); rect(M + 5, top + 5, W - M * 2 - 10, L.sayH - 10, PAPER);
     for (i = 0; i < L.say.length; i++) text(L.say[i], M + 36, top + 28 + (i + 0.5) * L.la, L.a, INK, false);
     top += L.sayH + 30;
-    text(T.shareThought, M, top + 18, 34, DARK, true); top += 50;
-    rect(M, top, W - M * 2, L.thH, INK);
+    if (pick.think) { text(T.shareThought, M, top + 18, 34, DARK, true); top += 50; rect(M, top, W - M * 2, L.thH, INK); }
     for (i = 0; i < L.think.length; i++) text(L.think[i], M + 36, top + 28 + (i + 0.5) * L.lb, L.b, PAPER, false);
     /* the result and where it comes from */
     rect(0, H - FOOT, W, FOOT, INK);
