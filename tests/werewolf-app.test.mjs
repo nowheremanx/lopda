@@ -826,8 +826,8 @@ test("nine seats: 开一局 and 观战 ask six or nine on a page of their own, k
   press("a");
   assert.equal(app.els.seatsPage.hidden, false, "the board's page");
   const now = () => app.els.boards.children.slice(-3);
-  assert.match(text(now()[0]), /6 人局.*2 狼.*7 万 token/);
-  assert.match(text(now()[1]), /9 人局.*猎人.*14 万 token/);
+  assert.match(text(now()[0]), /6 人局.*2 狼.*8 万 token/);
+  assert.match(text(now()[1]), /9 人局.*猎人.*16 万 token/);
   assert.match(now()[0].className, /primary/, "six is chosen first");
   press("down");
   assert.match(now()[1].className, /primary/);
@@ -1232,7 +1232,7 @@ test("twelve seats: the third card, two rows of six, a whole watched game, lines
     await run(app, () => false, 5);
     pick(app, "watch", 12);
     const card = app.els.boards.children.slice(-3)[2];
-    assert.match(text(card), /12 人局.*4 狼.*28 万 token/);
+    assert.match(text(card), /12 人局.*4 狼.*31 万 token/);
     await run(app, () => p.saves.game && p.saves.game.post, 9000);
     const g = p.saves.game;
     assert.equal(g.names.length, 12); assert.equal(new Set(g.names.join("").replace(/七七|豆豆/g, "七豆")).size >= 20, true);
