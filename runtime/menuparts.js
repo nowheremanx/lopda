@@ -1,6 +1,6 @@
 /*
  * Lo-PDA runtime: the shared parts of a program's menu (docs/decisions.md section 132): a bar of flat tabs on top, one page
- * under it, sub-pages one level deep with a back key, and a few kinds of rows. The tape machine is the first to use it.
+ * under it, sub-pages one level deep with a back key, and a few kinds of rows. The tape machine and Scripts use it.
  *
  *   LP.menu.bar(tabs, on, pick, close, closeLabel)   tabs [{id, label}]; the chosen one is ink; the cross closes
  *   LP.menu.head(title, right, back, backLabel)      a sub-page's title row
@@ -13,7 +13,8 @@
  *   LP.menu.seg([{label, small, on, fn, act, aria, off}])    one choice out of a few
  *   LP.menu.field(label, control)                    a setting: its name at the left, its control at the right
  *   LP.menu.step({value, id, minus, plus, minusLabel, plusLabel, bind})
- *   LP.menu.twice(button, label, fn)                 what cannot be undone: the first press only asks again, on the button
+ *   LP.menu.twice(button, label, fn)                 what cannot be undone: the first press only asks again, on the button;
+ *                                                    a key of the page itself (kept over a language change) gives label as a function
  *   LP.menu.hint(text)
  *   LP.menu.icon(name)                               a 16 x 16 pixel drawing in the text's colour
  *
@@ -169,7 +170,7 @@ function twice(b,label,fn){
   b.onclick=function(e){
     if(e && e.stopPropagation) e.stopPropagation();
     if(timer){ calm(); fn(); return; }
-    was=t.textContent; t.textContent=label; b.classList.add("armed");
+    was=t.textContent; t.textContent=typeof label==="function" ? label() : label; b.classList.add("armed");
     timer=setTimeout(calm,3000);
   };
   return b;
