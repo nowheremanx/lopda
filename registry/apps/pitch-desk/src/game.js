@@ -3,7 +3,7 @@
    never leaves a pause to think in. No sound plays while the player talks: the phone would hear it. */
 var LANG = PAD.lang === 'en' ? 'en' : 'zh', T = PD_TEXT[LANG];
 var SEC = { card: 10, pitch: 60, answer: 20, again: 30 }, LEAD = 6, CLOSE = 700;
-var R = null, view = '', call = null, clock = null, seen = [], games = [], best = 0, last = null;
+var R = null, view = '', call = null, clock = null, seen = [], games = [], best = 0, last = null, micOk = false;
 function $(id) { return document.getElementById(id); }
 function fmt(s, v) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return v[k]; }); }
 function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
@@ -37,8 +37,8 @@ function home() {
   R = null;
   var ai = el('p', 'note', ''), setup = { text: T.setup, act: function () { PAD.ai.openSettings(); } };
   function show(needs) {
-    page('home', { art: PD_ART.panel({}), body: [el('h1', '', T.title), el('p', '', T.intro), el('p', '', T.how), last === null ? null : el('p', 'note', fmt(T.best, { b: best, l: last })), ai],
-      buttons: [{ text: T.go, main: true, act: draw }, { text: T.demo, act: demo }, needs ? setup : null] });
+    page('home', { art: PD_ART.panel({}), body: [el('h1', '', T.title), el('p', '', T.intro), el('p', '', T.how), last === null ? null : el('p', 'note', fmt(T.best, { b: best, l: last })), ai, row([[T.mic, tryMic]])],
+      buttons: [{ text: T.go, main: true, act: function () { if (micOk) draw(); else tryMic(); } }, { text: T.demo, act: demo }, needs ? setup : null] });
     leave(false);
   }
   show(false);
@@ -48,6 +48,33 @@ function home() {
     ai.textContent = ready ? T.ai : T.noai;
     if (!ready && PAD.ai && PAD.ai.openSettings) show(true);
   });
+}
+
+/* a row of buttons inside the page: [[text, act, main]] */
+function row(list) {
+  var d = el('div', 'row');
+  list.forEach(function (b) { var x = el('button', b[2] ? 'main' : '', b[0]); x.type = 'button'; x.addEventListener('click', function () { PAD.sfx('tap'); b[1](x); }); d.appendChild(x); });
+  return d;
+}
+/* the microphone, once before the first round and any time after: the only page where the player sees what the phone heard.
+   Everything stays at the top, above the keyboard. */
+function tryMic() {
+  stopAll();
+  var f = el('textarea', 'mic'), says = el('p', '', T.micHow), timer = 0;
+  f.rows = 2; f.spellcheck = false; f.placeholder = T.tapTalk; f.setAttribute('aria-label', T.tapTalk);
+  f.addEventListener('input', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      if (view !== 'mic' || !PD.squash(f.value)) return;
+      var m = PD.match(T.micLine, f.value, LANG);
+      says.textContent = m >= 0.8 ? T.micGood : m >= 0.4 ? T.micSome : T.micBad;
+      PAD.sfx(m >= 0.8 ? 'ok' : 'miss');
+    }, 1200);
+  });
+  function go() { clearTimeout(timer); f.blur(); if (!micOk) { micOk = true; save(); } draw(); }
+  page('mic', { body: [el('p', 'q', T.micLine), f, says, row([[T.go, go, true], [T.micAgain, function () { f.value = ''; says.textContent = T.micHow; f.focus(); }]])] });
+  leave(false);
+  try { f.focus(); } catch (e) {}
 }
 
 /* ---------- the card ---------- */
@@ -62,7 +89,7 @@ function draw() {
   stopAll();
   var item = PD.pickItem(seen, Math.random());
   seen = seen.filter(function (x) { return x !== item.id; }).concat(item.id).slice(-(PD_ITEMS.length - 1));
-  R = { id: 'g' + Date.now().toString(36), lang: LANG, item: item, sec: SEC.pitch, pitch: '', used: 0, qa: [], ai: false, usage: { calls: 0, tok: 0 }, v: null };
+  R = { id: 'g' + Date.now().toString(36), lang: LANG, item: item, sec: SEC.pitch, pitch: '', used: 0, qa: [], bad: [], ai: false, usage: { calls: 0, tok: 0 }, v: null };
   save();
   var r = R, n = SEC.card, tick = el('p', 'note', fmt(T.auto, { n: n }));
   LoAgents.status().then(function (s) { r.ai = s.state === 'ready' || s.state === 'busy'; });
@@ -81,7 +108,7 @@ function talk(o) {
   $('who').textContent = o.head; $('ask').textContent = o.sub || ''; $('ask').hidden = !o.sub;
   $('keys').textContent = ''; $('keys').hidden = !o.keys;
   (o.keys || []).forEach(function (k) { $('keys').appendChild(el('span', '', k)); });
-  $('done').textContent = o.done; $('done').disabled = false;
+  $('done').textContent = o.done; $('done').disabled = false; $('mis').textContent = T.mis; $('mis').hidden = !o.mis;
   $('talk').classList.toggle('asked', !!o.sub);
   PD_ART.put($('stage'), o.art);
   var f = $('words'), r = R, begun = 0, open = Date.now(), over = false;
@@ -107,6 +134,7 @@ function talk(o) {
     if (paint() <= 0 && begun) { end(); return; }
     clock = setTimeout(step, 200);
   }
+  talk.mis = function () { if (over) return; over = true; f.blur(); f.value = ''; o.mis(); };
   talk.end = end; talk.heard = function () { if (!over) { if (!begun && f.value) begun = Date.now(); paint(); } };
   step();
   try { f.focus(); } catch (e) {}
@@ -114,8 +142,20 @@ function talk(o) {
 function pitch() {
   gong();
   talk({ sec: SEC.pitch, head: R.item[LANG].n + ' · ' + PD.money(R.item, LANG), keys: R.item[LANG].keys, done: T.done, art: PD_ART.panel({}),
-    then: function (text, used) { R.pitch = text; R.used = used; R.qa = [{ who: 'aun', q: '', ask: R.item[LANG].q[0], text: R.item[LANG].q[0], a: '' }]; fetchNext(1); question(0); } });
+    then: function (text, used) {
+      R.pitch = text; R.used = used;
+      if (PD.thin(text, used, LANG)) thin(); else face();
+    } });
 }
+/* a minute of talking and a handful of words: the panel would ask nonsense, so ask first whose fault it was */
+function thin() {
+  var r = R;
+  page('thin', { art: PD_ART.panel({}), body: [el('p', '', fmt(T.thin, { s: r.used, n: PD.count(r.pitch, LANG) })), r.pitch ? el('p', 'q', mk(r.pitch)) : null, el('p', '', T.thinHow)],
+    buttons: [{ text: T.thinAgain, main: true, act: pitch }, { text: T.thinGo, act: face }] });
+  leave(true);
+}
+/* the panel begins: the first question is on the card, the second is being worked out */
+function face() { R.qa = [{ who: 'aun', q: '', ask: R.item[LANG].q[0], text: R.item[LANG].q[0], a: '' }]; fetchNext(1); question(0); }
 
 /* ---------- the panel's questions ---------- */
 function spend(r, x) { if (x && x.usage && x.via) { r.usage.tok += (x.usage['in'] || 0) + (x.usage.out || 0); r.usage.calls += x.tries || 0; } }
@@ -132,7 +172,9 @@ function fetchNext(n) {
 function question(i) {
   var r = R, x = r.qa[i], mood = {}; mood[x.who] = -1;
   PAD.sfx('hit');
-  talk({ sec: SEC.answer, head: T.judge[x.who] + ' ' + (i + 1) + '/3', sub: x.text, done: T.doneA, art: PD_ART.panel({ on: x.who, talk: true, mood: mood }),
+  /* a quote the player never said: that piece is struck out, and another question comes with a fresh clock */
+  function mis() { r.bad.push(x.q); x.ask = x.text = PD.spare(r); x.q = ''; x.k = 'bank'; question(i); }
+  talk({ mis: x.q ? mis : null, sec: SEC.answer, head: T.judge[x.who] + ' ' + (i + 1) + '/3', sub: x.text, done: T.doneA, art: PD_ART.panel({ on: x.who, talk: true, mood: mood }),
     then: function (text) {
       x.a = text;
       if (i === 2) { judge(); return; }
@@ -224,6 +266,7 @@ function result(fresh) {
   });
   if (miss) body.push(el('p', 'note', T.failBits));
   body.push(said(r));
+  if (!r.demo) body.push(r.off ? el('p', 'note', T.offDone) : row([[T.off, function (b) { if (r.off) return; r.off = true; dropScore(r); b.disabled = true; b.textContent = T.offDone; }]]));
   if (!r.demo) body.push(el('p', 'note', r.usage.calls ? fmt(T.cost, { c: r.usage.calls, t: r.usage.tok }) : T.costNo));
   page('result', { art: PD_ART.panel({ mark: mark, mood: mood }), body: body, buttons: r.demo ? [{ text: T.go, main: true, act: draw }, { text: T.home, act: home }]
     : [r.second || !PD.canRise(v) ? null : { text: T.again, main: true, act: again }, { text: T.next, main: !!r.second || !PD.canRise(v), act: draw }] });
@@ -273,16 +316,20 @@ function demo() {
     qa: d.qa.map(function (x) { return { who: x.who, q: x.q, ask: x.ask, text: (x.q ? fmt(T.you, { q: x.q }) : '') + x.ask, a: x.a }; }) };
   result(true);
 }
+/* the phone heard it wrong: the round leaves the record as if it had not been played */
+function dropScore(r) { if (r.kept) { games = r.kept.games; best = r.kept.best; last = r.kept.last; save(); } }
 function keepScore(r, t) {
+  r.kept = { games: games.slice(), best: best, last: last };
   last = t; best = Math.max(best, t);
   games.push({ p: r.item.id, at: Date.now(), t: t, by: r.v.by, k: PD.RUBRIC, lv: PD.DIMS.map(function (d) { return r.v[d] ? r.v[d].lv : null; }) });
   games = games.slice(-20); save();
 }
-function save() { PAD.save({ v: 1, seen: seen, games: games, best: best }); }
+function save() { PAD.save({ v: 1, seen: seen, games: games, best: best, mic: micOk }); }
 
 $('words').addEventListener('input', function () { if (talk.heard) talk.heard(); });
+$('mis').addEventListener('click', function () { PAD.sfx('tap'); if (talk.mis) talk.mis(); });
 $('done').addEventListener('click', function () { PAD.sfx('tap'); talk.end(); });
 PAD.load().then(function (d) {
-  if (d && d.v === 1) { seen = d.seen || []; games = d.games || []; best = d.best || 0; last = games.length ? games[games.length - 1].t : null; }
+  if (d && d.v === 1) { seen = d.seen || []; games = d.games || []; best = d.best || 0; micOk = !!d.mic; last = games.length ? games[games.length - 1].t : null; }
   home();
 }, home);

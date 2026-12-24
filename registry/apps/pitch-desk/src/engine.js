@@ -27,6 +27,18 @@ var PD = (function () {
   function count(s, lang) { s = tidy(s); if (lang === 'en') return s ? s.split(' ').length : 0; return squash(s).length; }
   /* a quote is good when it stands in what was said, however it is spaced or punctuated, and is long enough to mean something */
   function said(quote, text, lang) { var q = squash(quote); return q.length >= (lang === 'en' ? 5 : 3) && squash(text).indexOf(q) >= 0; }
+  /* a piece the player says the phone made up: no judge may lean on it again */
+  function misheard(quote, r) { var q = squash(quote); return !!q && (r.bad || []).some(function (b) { b = squash(b); return !!b && (q.indexOf(b) >= 0 || b.indexOf(q) >= 0); }); }
+  /* how much of a known sentence the phone got, 0 to 1: the longest common run of characters (words in English), in order */
+  function match(want, got, lang) {
+    function units(s) { return lang === 'en' ? tidy(String(s).toLowerCase().replace(/[^a-z0-9' ]+/g, ' ')).split(' ').filter(Boolean) : squash(s).split(''); }
+    var a = units(want), b = units(got), row = [], i, j, prev, keep;
+    for (j = 0; j <= b.length; j++) row[j] = 0;
+    for (i = 1; i <= a.length; i++) for (prev = 0, j = 1; j <= b.length; j++) { keep = row[j]; row[j] = a[i - 1] === b[j - 1] ? prev + 1 : Math.max(row[j], row[j - 1]); prev = keep; }
+    return a.length ? row[b.length] / a.length : 0;
+  }
+  /* far too few words for the time: a bad microphone, or a player with nothing to say; the page asks which */
+  function thin(text, used, lang) { return used >= 8 && count(text, lang) < used * (lang === 'en' ? 0.35 : 0.6); }
   function clauses(s) { return tidy(s).split(/[，。！？；、,.!?;:：\s]*[，。！？；、,.!?;:：]+[\s]*/).map(function (x) { return x.trim(); }).filter(Boolean); }
 
   /* how the pitch began: two clauses, cut short when the dictation came as one long run */
@@ -76,6 +88,16 @@ var PD = (function () {
     cs.sort(function (a, b) { return b.length - a.length; });
     return { q: cut(cs[0], 0, lang), ask: PLAIN[lang], k: 'plain' };
   }
+  /* a question that quotes nothing, for a player who never said what the panel heard */
+  var SPARE = {
+    zh: ['好，那句不算。你直说，谁会买它？', '行，当我没听见。它跟不买比，好在哪？'],
+    en: ['Fine, strike that. Tell me straight: who buys this?', 'All right, I never heard it. Why is it better than buying nothing?']
+  };
+  function spare(r) {
+    var had = r.qa.map(function (x) { return x.ask; }), i, all = [r.item[r.lang].q[1]].concat(SPARE[r.lang]);
+    for (i = 0; i < all.length; i++) if (had.indexOf(all[i]) < 0) return all[i];
+    return all[all.length - 1];
+  }
   /* the panel's third question from the first answer */
   function ruleFollow(item, answer, pitch, lang, skip) {
     if (count(answer, lang) < (lang === 'en' ? 3 : 5)) return { q: '', ask: item[lang].q[1], k: 'bank' };
@@ -103,6 +125,7 @@ var PD = (function () {
     var L = r.lang, out = ['Pitch: ' + LoAgents.quote(r.pitch || (L === 'en' ? '(silence)' : '（没出声）'), 1200)];
     for (var i = 0; i < r.qa.length && i < upto; i++)
       out.push((i + 1) + '. ' + ['The stickler', 'The investor', 'The buyer'][i] + ' asked: ' + LoAgents.quote(r.qa[i].text, 200), 'Player: ' + LoAgents.quote(r.qa[i].a || '(no answer)', 400));
+    if (r.bad && r.bad.length) out.push('The phone misheard these; the player never said them, so leave them out of every mark and quote: ' + r.bad.map(function (b) { return LoAgents.quote(b, 80); }).join(' '));
     return out;
   }
   function askLimit(lang) { return lang === 'en' ? 130 : 45; }
@@ -112,9 +135,9 @@ var PD = (function () {
     return {
       messages: LoAgents.prompt({ rules: rules(r.item, L, r.sec), log: talk(r, n === 1 ? 0 : 1),
         question: (n === 1
-          ? 'You are the investor. The stickler is already asking: ' + LoAgents.quote(r.qa[0].text, 200) + ' Ask about something else. Take the boldest, vaguest or oddest thing in the pitch'
+          ? 'You are the investor. The stickler is already asking: ' + LoAgents.quote(r.qa[0].text, 200) + ' Ask about something else. Take the boldest or vaguest claim in the pitch'
           : 'You are the buyer. If the answer to the stickler dodged, or does not fit the pitch, press on that; else take a claim in it and talk money') +
-          '. q: copy ' + (L === 'en' ? '3 to 10 words' : '4 to 16 characters') + ' of it exactly. ask: one short question, at most ' + lim + ' characters, that only makes sense to someone who said that. Do not repeat q inside ask.',
+          '. q: copy ' + (L === 'en' ? '3 to 10 words' : '4 to 16 characters') + ' of it exactly, from a part that makes sense: a word that does not fit is the phone mishearing, not the player. ask: one short question, at most ' + lim + ' characters, that only makes sense to someone who said that. Do not repeat q inside ask.',
         answer: '{"q": "...", "ask": "..."}' }),
       game: r.id, who: n === 1 ? 'inv' : 'buy', max: 120, temperature: 0.7, timeout: 40000,
       validate: function (j) {
@@ -140,7 +163,7 @@ var PD = (function () {
     if (lv === null || j[d] === '' || j[d] === null || j[d] === undefined) return { error: d + ' must be 0 to 4.' };
     var bad = LoAgents.checkLine(say, { min: 2, max: L === 'en' ? 200 : 70 });
     if (bad) return { error: d + '_say: ' + bad + '.' };
-    if (!said(q, src, L)) {
+    if (!said(q, src, L) || misheard(q, r)) {
       /* nothing said is nothing to quote: only the lowest marks stand without words */
       if (lv > 1) return { error: d + '_q must be copied exactly from ' + (d === 'reply' ? 'an answer' : 'the pitch') + '; a mark of 2 or more needs it.' };
       q = '';
@@ -169,7 +192,7 @@ var PD = (function () {
         DIMS.forEach(function (d) { var k = mark(j, d, r); if (k.error) { errs.push(k.error); v[d] = null; } else { v[d] = k; ok++; } });
         var fq = tidy(j.fix_q, 160), fx = tidy(j.fix), all = r.pitch + '\n' + answers(r);
         if (LoAgents.checkLine(fx, { min: 4, max: m * 2 })) errs.push('fix must be one short line.');
-        else if (!said(fq, all, L)) errs.push('fix_q must be copied exactly from the player.');
+        else if (!said(fq, all, L) || misheard(fq, r)) errs.push('fix_q must be copied exactly from the player.');
         else if (inventsNumber(fx, r)) errs.push('fix has a number that is not on the card.');
         else v.fix = { q: fq, to: fx };
         /* the first time everything has to hold; the second time what holds is kept and the rest is shown as not judged */
@@ -216,6 +239,6 @@ var PD = (function () {
     if (!left.length) left = PD_ITEMS.filter(function (p) { return p.id !== seen[seen.length - 1]; });
     return left[Math.floor(rnd * left.length)];
   }
-  return { RUBRIC: RUBRIC, DIMS: DIMS, WHO: WHO, LEVELS: LEVELS, squash: squash, tidy: tidy, count: count, said: said, clauses: clauses, opening: opening, ruleAsk: ruleAsk, ruleFollow: ruleFollow,
+  return { RUBRIC: RUBRIC, DIMS: DIMS, WHO: WHO, LEVELS: LEVELS, squash: squash, tidy: tidy, count: count, said: said, clauses: clauses, opening: opening, misheard: misheard, match: match, thin: thin, spare: spare, ruleAsk: ruleAsk, ruleFollow: ruleFollow,
     money: money, rules: rules, questionCall: questionCall, verdictCall: verdictCall, againCall: againCall, total: total, rank: rank, weakest: weakest, canRise: canRise, tipFor: tipFor, pickItem: pickItem };
 })();

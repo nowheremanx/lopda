@@ -19,7 +19,11 @@ var PD_TEXT = {
     selfQ: { open: '你开头说的是这句。里面有一个具体的人，或者一件具体的麻烦吗？', value: '全程有没有说清楚：谁、在什么时候、用它得了什么好？', flaw: '它的短板你提了吗？「{b}」', reply: '三个问题，你第一句就答了吗？' },
     selfA: { open: ['没有', '沾点边', '有'], value: ['没有', '说得很虚', '说清了'], flaw: ['没提', '滑过去了', '认了'], reply: ['没有', '绕了一圈', '都是'] },
     tip: { open: '别从自己开始。第一句就说一个人碰上的一件麻烦事。', value: '挑一个人，说一个时刻，再把价钱算给他听。', flaw: '先把短板自己说出来，再说谁根本不在乎它。', reply: '听到问题先回一句是或不是，再解释。' },
-    said: '你讲的', nothing: '（没出声）', used: '用了 {s} 秒，{n} 字', qa: '问答', demoNote: '这是写好的示范，不是 AI 判的。', more: '看看我都说了什么', less: '收起'
+    said: '你讲的', nothing: '（没出声）', used: '用了 {s} 秒，{n} 字', qa: '问答', demoNote: '这是写好的示范，不是 AI 判的。',
+    mic: '试话筒', micLine: '我们公司的东西，件件都值这个价。', micHow: '点上面的框，再点键盘上的话筒，把这句念一遍。打字也行。', micAgain: '再念一遍',
+    micGood: '听对了，可以开工。', micSome: '听歪了一些。拿近一点，或者换个安静的地方。', micBad: '基本没听对。换个地方再念一遍，不行就打字。',
+    mis: '我没这么说', thin: '讲了 {s} 秒，只听到 {n} 字。', thinHow: '要是你一直在讲，那是话筒没听清，这一段不算。', thinAgain: '重讲一遍', thinGo: '没词了，接着问',
+    off: '话筒听错太多，这局不算', offDone: '这局没有记分'
   },
   en: {
     title: 'Sell It', intro: 'You sell whatever you draw, and the company mostly makes junk. Talk for 60 seconds, take three questions, get marked.',
@@ -40,7 +44,11 @@ var PD_TEXT = {
     selfQ: { open: 'This is how you began. Is there one real person in it, or one real trouble?', value: 'Did you ever say who gains what from it, and when?', flaw: 'Did you mention the flaw? "{b}"', reply: 'Three questions: did your first sentence answer each?' },
     selfA: { open: ['No', 'Sort of', 'Yes'], value: ['No', 'Vaguely', 'Clearly'], flaw: ['No', 'Slid past', 'Owned it'], reply: ['No', 'After a detour', 'Every time'] },
     tip: { open: "Don't start with yourself. Open on one person and the trouble they are in.", value: 'Pick one person, one moment, then do the sum on the price for them.', flaw: 'Say the flaw yourself first, then say who would never mind it.', reply: 'Answer yes or no first. Explain after.' },
-    said: 'What you said', nothing: '(silence)', used: '{s} seconds, {n} words', qa: 'Questions', demoNote: 'A written example, not marked by an AI.', more: 'Show what I said', less: 'Hide'
+    said: 'What you said', nothing: '(silence)', used: '{s} seconds, {n} words', qa: 'Questions', demoNote: 'A written example, not marked by an AI.',
+    mic: 'Test the microphone', micLine: 'Everything our company makes is worth the price.', micHow: 'Tap the box, then the microphone key, and read this line out. Typing works too.', micAgain: 'Read it again',
+    micGood: 'Heard you right. You can clock in.', micSome: 'Some of it came out wrong. Hold the phone closer, or find a quieter spot.', micBad: 'Almost nothing came through. Try another spot, or type instead.',
+    mis: 'I never said that', thin: '{s} seconds of talking, {n} words heard.', thinHow: 'If you were talking all along, the phone missed it, and this part does not count.', thinAgain: 'Say it again', thinGo: 'I ran dry. Go on',
+    off: 'The phone misheard too much. Drop this round', offDone: 'This round is not on the record'
   }
 };
 /* one round written by hand: what a middling pitch gets, and why */
