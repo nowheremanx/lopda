@@ -19,7 +19,7 @@ var WWR = (function () {
      picture's "this werewolf is an AI" line; empty where unknown */
   function pack(G, models) {
     var w = G.w, out = { app: "werewolf", v: 1, exported: new Date().toISOString(), version: WWT.VERSION, game: {
-      lang: G.lang, mode: G.mode, me: G.me, names: G.names.slice(), faces: G.faces.slice(), roles: w.roles.slice(),
+      lang: G.lang, level: G.level || 0, mode: G.mode, me: G.me, names: G.names.slice(), faces: G.faces.slice(), roles: w.roles.slice(),
       events: w.events, winner: w.winner || null, minds: G.minds || [], post: G.post || [] } };
     if (models && models.some(Boolean)) out.game.models = models.map(function (m) { return String(m || "").slice(0, 60); });
     /* what went wrong on the way, for whoever reads the file; the replay does not use it */
@@ -108,6 +108,10 @@ var WWR = (function () {
       var c = { at: at, s: m.s, k: str(m.k, 20), via: ["ai", "human", "kept", "drop", "skip"].indexOf(m.via) >= 0 ? m.via : "fallback" };
       if (m.ph === "night" || m.ph === "day") c.ph = m.ph;
       if (m.think) c.think = str(m.think, MAX_THINK);
+      if (Array.isArray(m.looks)) { /* what the seat looked up first */
+        var lk = m.looks.slice(0, 5).map(function (q) { var s = q && ["player", "votes", "suppose"].indexOf(q.k) >= 0 ? seatList(q.s) : null; return s && s.length ? { k: q.k, s: s } : null; }).filter(Boolean);
+        if (lk.length) c.looks = lk;
+      }
       if (m.why) c.why = str(m.why, 40);
       minds.push(c);
     });
@@ -120,7 +124,7 @@ var WWR = (function () {
     var faces = Array.isArray(g.faces) ? g.faces.slice(0, N).map(function (f) { f = +f; return isFinite(f) ? Math.floor(Math.abs(f)) % 1e9 : 0; }) : [];
     while (faces.length < N) faces.push(faces.length * 7919);
     var end = events.filter(function (e) { return e.k === "end"; })[0];
-    return { lang: g.lang === "en" ? "en" : "zh", mode: g.mode === "play" ? "play" : "watch", me: g.mode === "play" && seat(g.me) >= 0 ? g.me : -1,
+    return { lang: g.lang === "en" ? "en" : "zh", level: int(g.level || 0, 0, 2) || 0, mode: g.mode === "play" ? "play" : "watch", me: g.mode === "play" && seat(g.me) >= 0 ? g.me : -1,
       names: g.names.map(function (n, k) { return str(n, 12) || String(k + 1); }), faces: faces, roles: roles,
       events: events, winner: end ? end.winner : null, minds: minds, post: post,
       models: names0(N).map(function (x, k) { return Array.isArray(g.models) ? str(g.models[k], 60) : ""; }) };

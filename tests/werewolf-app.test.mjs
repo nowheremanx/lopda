@@ -835,7 +835,7 @@ test("nine seats: 开一局 and 观战 ask six or nine on a page of their own, k
   assert.equal(app.els.seatsPage.hidden, true, "B goes back to the menu");
   assert.equal(p.saves.game, undefined);
   pick(app, "watch", 9);
-  assert.deepEqual(p.saves.seats, { n: 9 });
+  assert.deepEqual(p.saves.seats, { n: 9, level: 0 });
   await run(app, () => p.saves.game && p.saves.game.w.winner, 8000);
   const g = p.saves.game;
   assert.equal(g.names.length, 9); assert.equal(g.w.n, 9); assert.equal(g.tok.length, 9);
@@ -1292,18 +1292,18 @@ function eachTurn(ctx, seats, seeds, look) {
   }
 }
 test("what the prompt calls proven, and its count of werewolves, always holds: six, nine and twelve seats, the table's view and every seat's own", () => {
-  const ctx = loadAI(), { WW, WWAI } = ctx, seen = {};
+  const ctx = loadAI(), { WW, WWRef } = ctx, seen = {};
   for (const seats of [6, 9, 12]) eachTurn(ctx, seats, 250, (G) => {
-    const w = G.w, isWolf = (x) => w.roles[x] === "wolf", live = WW.alive(w), inNow = live.filter(isWolf).length, p = WWAI.proven(G);
+    const w = G.w, isWolf = (x) => w.roles[x] === "wolf", live = WW.alive(w), inNow = live.filter(isWolf).length, p = WWRef.proven(w);
     for (const x in p.good) assert.ok(!isWolf(x), "a player called good is good");
     const nightWolves = p.nights.filter(isWolf).length;
     assert.ok(nightWolves <= 1, "at most one werewolf died in the night");
     if (p.pair) { assert.ok(p.pair.some((x) => !isWolf(x))); seen.pair = 1; }
     if (p.shots.length) seen.shot = 1;
     if (nightWolves) seen.poisoned = 1;
-    const table = WWAI.bounds(G, null);
+    const table = WWRef.bounds(w, null);
     for (const i of [null, ...w.roles.keys()].filter((x) => x === null || !isWolf(x))) {
-      const b = WWAI.bounds(G, i);
+      const b = WWRef.bounds(w, i);
       assert.ok(b.lo <= inNow && inNow <= b.hi, `seat ${i} counts ${b.lo} to ${b.hi}, in truth ${inNow}`);
       assert.ok(b.lo >= table.lo && b.hi <= table.hi, "a seat never knows less than the table");
       assert.ok(live.filter(isWolf).every((x) => b.open.includes(x)), "a werewolf is never among the players one can be sure of");
@@ -1457,4 +1457,79 @@ test("two dead in one night: the table is told that only one is good for certain
   await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: (req) => { if (/NOW:/.test(lastMsg(req))) asked[/\d+/.exec(req.who)[0]] = lastMsg(req); return base(req); } });
   assert.match(asked[3], /Seats 2, 11 died in one night: only one of them was the werewolves' kill, so good; the other went by the witch's one poison and may well have been a werewolf/);
   assert.match(asked[10], /Your teammates: seat 2 「乙」 \(out: the witch's poison\), seat 5 「戊」 \(out\), seat 8 「辛」\./);
+});
+
+test("the AI level is picked with the board, by finger or left and right, kept, and goes with the game", async () => {
+  const p = pad(), app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5);
+  const press = (b) => (p.handlers.press || []).forEach((f) => f(b)), i = acts(app).indexOf("watch");
+  for (let k = 0; k < 9; k++) press("left");
+  for (let k = 0; k < i; k++) press("right");
+  press("a");
+  const cost = () => text(board(app, 12));
+  const low = cost();
+  press("right"); press("right");
+  assert.match(text(app.els.boards), /最多查三次/);
+  assert.notEqual(cost(), low, "a level is a price, and the price is shown");
+  press("left");
+  assert.match(text(app.els.boards), /查一次记录/);
+  click(board(app, 6));
+  assert.deepEqual(p.saves.seats, { n: 6, level: 1 });
+  await run(app, () => p.saves.game && p.saves.game.w.events.length > 2);
+  assert.equal(p.saves.game.level, 1);
+});
+
+/* a model that looks something up whenever it is offered */
+const looker = (req) => (/FIRST LOOK SOMETHING UP|You may look up/.test(lastMsg(req)) ? JSON.stringify({ think: "查一下", look: "votes", seats: [1, 2] }) : legal(req));
+test("at the middle level a seat looks something up before it speaks, the watcher reads what, and the export keeps it", async () => {
+  const q = pad({ ai: looker }), app2 = bootDom(FILE, { pad: q });
+  await run(app2, () => false, 5);
+  const i = acts(app2).indexOf("watch"), press = (b) => (q.handlers.press || []).forEach((f) => f(b));
+  for (let k = 0; k < 9; k++) press("left");
+  for (let k = 0; k < i; k++) press("right");
+  press("a"); press("right"); click(board(app2, 6));
+  await run(app2, () => q.saves.game && q.saves.game.w.winner, 9000);
+  const g = q.saves.game;
+  assert.ok(g.w.winner);
+  const looked = g.minds.filter((m) => m.looks);
+  assert.ok(looked.length > 3 && looked.every((m) => m.looks.length === 1));
+  assert.match(text(app2.els.log), /查了：1 号\S*、2 号\S*的票合不合/);
+  await run(app2, () => q.ended.length > 0, 200);
+  click(app2.els.exportBtn);
+  await run(app2, () => q.exports.length > 0, 50);
+  const out = JSON.parse(q.exports[0].data);
+  assert.equal(out.game.level, 1);
+  assert.ok(out.game.minds.some((m) => m.looks && m.looks[0].k === "votes"));
+  /* and the file plays back with them, whatever else a stranger wrote there */
+  out.game.minds.find((m) => m.looks).looks.push({ k: "roles", s: [0] }, { k: "player", s: [99] }, null);
+  const r = pad({ file: () => JSON.stringify(out) }), app3 = bootDom(FILE, { pad: r });
+  await run(app3, () => false, 5);
+  pick(app3, "load");
+  await run(app3, () => /查了：/.test(text(app3.els.log)), 9000);
+  assert.match(text(app3.els.log), /查了：1 号\S*、2 号\S*的票合不合/);
+  assert.equal(r.calls.length, 0);
+});
+
+test("a line stays on the table long enough to read while the next seat thinks; a tap on the talk goes on", async () => {
+  const p = pad(), app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5);
+  pick(app, "watch");
+  const spoken = () => (p.saves.game ? p.saves.game.w.events.filter((e) => e.k === "speak").length : 0);
+  await run(app, () => spoken() === 1);
+  const calls = p.calls.length;
+  let ms = 0;
+  while (spoken() === 1 && ms < 30000) { app.advance(100); ms += 100; await flush(); if (ms === 1000) assert.ok(p.calls.length > calls, "the next seat is already asked"); }
+  assert.ok(ms >= 1400 && ms <= 9000, "read for " + ms + " ms");
+  ms = 0;
+  await run(app, () => /看下一句/.test(text(app.els.hint)), 30);
+  assert.match(text(app.els.hint), /看下一句/);
+  click(app.els.log);
+  while (spoken() === 2 && ms < 30000) { app.advance(100); ms += 100; await flush(); }
+  assert.ok(ms <= 1200, "a tap goes on: " + ms + " ms");
+});
+
+test("in your own game the pause to read tells nothing of the night", async () => {
+  const src = readFileSync("registry/apps/werewolf/src/game.js", "utf8"), f = src.slice(src.indexOf("function readTime"), src.indexOf("function startReading"));
+  assert.match(f, /if \(!eye\(\)\.hears\(e\)/, "an event your seat does not hear takes no time");
+  assert.match(f, /showThink && reveal\(\)/, "a thought you may not read takes none either");
 });

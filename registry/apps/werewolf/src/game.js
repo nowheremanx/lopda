@@ -13,7 +13,7 @@
   var TONES = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
   var NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头", "阿树", "小雪", "老马", "七七", "大鹏", "豆豆", "春生", "木兰", "铁柱", "冬瓜", "可乐", "花卷", "团子", "阿福"],
     en: ["Ash", "Bo", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ivo", "Jun", "Kit", "Lux", "Moe", "Nia", "Otto"] };
-  var SEATS = 6, G = null, saved = null, running = false, live = null, lines = [], pick = "", showThink = true, thinking = {}, aiState = "none";
+  var SEATS = 6, LEVEL = 0, G = null, saved = null, running = false, live = null, lines = [], pick = "", showThink = true, thinking = {}, aiState = "none";
   var asking = null, lastKind = "", posting = null, dropped = null, draftTimer = null; /* the player's open question: {i, kind, ctx, resolve, reject} */
   var $ = function (id) { return document.getElementById(id); };
   var fmt = function (s, v) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return v[k] != null ? v[k] : ""; }); };
@@ -41,47 +41,28 @@
       if (LANG === "en" || !names.some(function (m) { return m.split("").some(function (c) { return n.indexOf(c) >= 0; }); })) names.push(n);
     }
     var ids = lines.map(function (l) { return l.id; });
-    return { v: 1, lang: LANG, mode: mode, me: mode === "play" ? Math.floor(Math.random() * N) : -1,
+    return { v: 1, lang: LANG, level: LEVEL, mode: mode, me: mode === "play" ? Math.floor(Math.random() * N) : -1,
       game: "ww" + Date.now().toString(36), w: WW.newGame({ seed: seed, seats: N }), names: names,
       faces: names.map(function () { return (Math.random() * 1e9) | 0; }), mem: {}, minds: [], pend: {}, tok: names.map(function () { return 0; }),
       line: pick === "mix" ? names.map(function (n, k) { return ids.length ? ids[k % ids.length] : ""; }) : names.map(function () { return pick; }) };
   }
   function playing() { return G && G.mode === "play"; }
   function replaying() { return !!(G && G.mode === "replay"); }
-  /* everything shown: watching, the game over, or your seat out */
-  function reveal() { return !playing() || !!G.w.winner || (!G.w.alive[G.me] && !lastWordsDue()); }
-  /* out, with last words still to say (the first night's dead and the voted out have them; a later night's dead do not):
-     nothing is shown until they are said, so your last words come from what you knew alive (the owner, 2026-12-23) */
-  function lastWordsDue() {
-    return (G.w.step === "last" && G.w.queue.indexOf(G.me) >= 0) || (G.w.step === "shot" && !!G.w.shot && G.w.shot.by === G.me);
-  }
-  function seen(i) { /* may you see seat i's role */
-    if (reveal() || i === G.me || WW.flipped(G.w, i)) return true; /* the idiot's card, once turned, is open to all */
-    return G.w.roles[G.me] === "wolf" && G.w.roles[i] === "wolf";
-  }
+  /* what your screen may show is the referee's word (src/referee.js table()): everything when watching, when the game is over
+     or when you are out with nothing left to say (the owner, 2026-12-23) */
+  function eye() { return WWRef.table(G.w, playing() ? G.me : null); }
+  function reveal() { return eye().open; }
   function seatName(i) { return fmt(T.seat, { n: i + 1, name: G.names[i] }) + (i === G.me ? T.youMark : ""); }
   function env() {
     return { lang: LANG, game: G.game,
       line: function (i) { return G.line[i] || undefined; },
       spend: function (i, u) { G.tok[i] += (u["in"] || 0) + (u.out || 0); },
       think: function (i, on) { if (on) thinking[i] = 1; else delete thinking[i]; drawSeats(); drawHint(); },
-      retry: function (i, t) { if (!nightHidden() && !shotHidden()) $("hint").textContent = fmt(T.retry, { name: seatName(i), n: t.n, of: t.of }); },
+      retry: function (i, t) { if (eye().busy([i])[0] === i) $("hint").textContent = fmt(T.retry, { name: seatName(i), n: t.n, of: t.of }); },
       saved: store, drops: true,
       human: function (i) { return playing() && i === G.me; },
       ask: humanAsk };
   }
-  /* a hunter deciding the shot, seen from a seat that may not know: what the table would show if there were no hunter, the
-     seat that speaks next. A shot kept is told to nobody, so the asking must not show either */
-  function shotHidden() { return playing() && !reveal() && G.w.step === "shot" && !!G.w.shot && G.w.shot.by !== G.me; }
-  function busySeats() {
-    var ids = Object.keys(thinking).map(Number);
-    if (!ids.length || !shotHidden()) return ids;
-    var c = JSON.parse(JSON.stringify(G.w));
-    WW.act(c, { target: null });
-    var d = WW.next(c);
-    return d && d.seat != null && d.seat !== G.me ? [d.seat] : [];
-  }
-  function nightHidden() { return !reveal() && G.w.phase === "night"; }
   /* the night's music: on from dusk to dawn while the game runs on the table, the same whatever happens in the dark */
   function sound() {
     var on = replaying() ? RP && !RP.paused : running;
@@ -100,56 +81,78 @@
     }
   }
 
+  /* ---------- time to read ----------
+     A fast model talked faster than the owner could read (2026-12-24). What the table just heard stays the newest thing
+     on it for as long as it takes to read; the next seat thinks meanwhile, so the wait is only what is left of it. A tap
+     on the log ends it. Only what your own seat hears counts, or the pause would tell of the rest. */
+  var reading = null, turnNo = 0;
+  function readTime(e) {
+    if (!eye().hears(e) || (playing() && e.s === G.me && e.k !== "check")) return 0;
+    if (e.k === "speak" || e.k === "pk" || e.k === "last") {
+      var n = (e.text || "").length, at = G.w.events.indexOf(e);
+      if (showThink && reveal()) G.minds.forEach(function (m) { if (m.at === at && m.think) n += m.think.length * 0.6; });
+      return Math.min(14000, 900 + n * (LANG === "en" ? 45 : 150));
+    }
+    if (e.k === "votes") return 1200 + 200 * (e.voters || []).length;
+    return e.k === "dawn" || e.k === "out" || e.k === "flip" || e.k === "shot" || e.k === "check" ? 1500 : 0;
+  }
+  function startReading(from) {
+    var ms = 0, r = {};
+    for (var k = from; k < G.w.events.length; k++) ms += readTime(G.w.events[k]);
+    r.done = new Promise(function (res) { r.end = res; });
+    if (ms) setTimeout(r.end, Math.min(ms, 16000)); else r.end();
+    r.done.then(function () { r.over = true; });
+    reading = r;
+  }
+  /* the next answer, held until what is on the table has been read */
+  function whenRead(a) {
+    if (!reading || reading.over) return a;
+    var r = reading;
+    r.waiting = true; drawHint();
+    return r.done.then(function () { r.waiting = false; drawHint(); return a; });
+  }
+  function readOn() { if (reading && reading.waiting) reading.end(); }
+
   /* ---------- the loop: ask, act, save, draw ---------- */
   function run() {
     if (running || !G || G.w.winner) return;
     if (dropped) { dropped = null; clearAct(); }
-    running = true; drawBar();
+    running = true; turnNo++; drawBar();
     step();
-  }
-  /* the gods that are out still take their time at night, so the night's length does not tell you who they were */
-  function skippedGods(d) {
-    if (!playing() || (d.kind !== "wolf" && d.kind !== "witch")) return 0;
-    var n = 0, out = function (r) { return G.w.roles.some(function (x, k) { return x === r && !G.w.alive[k]; }); };
-    if (d.kind === "wolf" && out("witch")) n++;
-    if ((d.kind === "wolf" || d.kind === "witch") && out("seer")) n++;
-    return n;
   }
   function step() {
     if (!running) return;
     var d = WW.next(G.w);
     if (!d) { finish(); return; }
-    var wasNight = G.w.phase === "night", skip = skippedGods(d), wasHidden = playing() && !reveal(), from = G.w.events.length;
+    var before = eye(), wasNight = G.w.phase === "night", skip = before.ghosts(d.kind), wasHidden = playing() && !before.open, from = G.w.events.length, mine = turnNo;
     if (d.kind === "vote" && lastKind !== "vote") WWS.play("vote");
     lastKind = d.kind;
     WWT.note("step " + d.kind + (d.seat != null && !(playing() && G.w.phase === "night") ? " seat " + (d.seat + 1) : ""));
     live = WWAI.decide(G, d, env());
-    live.then(function (a) {
+    live.then(whenRead).then(function (a) {
+      if (mine !== turnNo) return; /* paused, or left, meanwhile: the answers are kept and asked for again */
       live = null;
-      if (!running) return;
       var err = WW.act(G.w, a);
       if (err) throw new Error("illegal " + d.kind + ": " + err);
       G.pend = {};
       if (wasNight) sound(); /* day breaks: the music stops before the dawn is heard */
       effects(from, wasNight);
       store(); drawSeats(); drawLog(); drawBar();
+      startReading(from);
       if (wasHidden && reveal() && !G.w.winner) $("hint").textContent = T.youOut;
       var pause = d.kind === "speak" || d.kind === "last" ? 700 : 350;
-      /* a dawn with someone dead, and you speak next: a hunter may have been deciding just now, or not; the same wait either way */
-      if (wasNight && G.w.phase === "day" && playing() && !reveal() && G.w.roles.indexOf("hunter") >= 0) {
-        var nx = WW.next(G.w), dn = G.w.events.filter(function (e) { return e.k === "dawn"; }).pop();
-        if (nx && nx.kind !== "shot" && nx.seat === G.me && dn && dn.dead.length) pause += 2500 + Math.floor(Math.random() * 3500);
-      }
+      if (wasNight && eye().dawnWait()) pause += 2500 + Math.floor(Math.random() * 3500);
       if (wasNight && skip && !G.w.winner) for (var k = 0; k < skip; k++) pause += 2500 + Math.floor(Math.random() * 3500);
-      return wait(pause).then(step);
+      return wait(pause).then(function () { if (mine === turnNo) step(); });
     }).then(null, function (e) {
+      if (mine !== turnNo) return;
       var cur = live;
       live = null; thinking = {}; closeAsk();
       if (e && e.code === "stopped") { running = false; drawBar(); drawSeats(); drawHint(); return; }
       /* a seat's line dropped: the game stops and says so; the player picks reconnect or let it sit this turn out */
       if (e && e.code === "drop") {
         if (cur && cur.stop) cur.stop();
-        running = false; dropped = { key: e.key, seat: e.seat, why: e.why, night: G.w.phase === "night", hid: shotHidden() };
+        running = false; dropped = { key: e.key, seat: e.seat, why: e.why, night: G.w.phase === "night", hid: eye().secretShot };
         store(); drawBar(); drawSeats(); drawLog(); drawHint(); drawDrop();
         return;
       }
@@ -158,7 +161,7 @@
     });
   }
   function pause() {
-    running = false;
+    running = false; turnNo++; reading = null;
     if (live && live.stop) live.stop();
     thinking = {}; closeAsk(); drawBar(); drawSeats(); drawHint();
   }
@@ -196,7 +199,7 @@
   function humanAsk(i, kind, ctx) {
     var res, rej, p = new Promise(function (a, b) { res = a; rej = b; });
     /* answered once: a second Enter or a late tap on an answered panel must not close the next question */
-    var me = { i: i, kind: kind, ctx: ctx, resolve: function (v) { if (asking !== me) return; asking = null; clearAct(); res(v); }, reject: rej };
+    var me = { i: i, kind: kind, ctx: ctx, resolve: function (v) { if (asking !== me) return; asking = null; if (reading) reading.end(); /* you have read enough to answer */ clearAct(); res(v); }, reject: rej };
     asking = me;
     drawAct(); drawHint();
     PAD.sfx("tick");
@@ -328,14 +331,14 @@
     if (!G) return;
     var N = G.names.length, size = N > 9 ? "twelve" : N > 6 ? "nine" : "";
     box.className = size; $("table").className = size;
-    var hide = nightHidden(), busy = busySeats();
+    var t = eye(), busy = t.busy(Object.keys(thinking).map(Number));
     G.names.forEach(function (n, i) {
-      var dead = !G.w.alive[i], talk = busy.indexOf(i) >= 0 && !hide;
+      var dead = !G.w.alive[i], talk = busy.indexOf(i) >= 0;
       var s = el("div", "seat" + (dead ? " out" : "") + (talk ? " talk" : "") + (i === G.me ? " me" : ""));
       s.appendChild(avatar(G.faces[i], dead));
       /* twelve sit six to a row: no space after the number, one letter for the role, or a small phone cuts them */
       s.appendChild(el("b", "", (i + 1) + (N > 9 ? "" : " ") + n));
-      if (seen(i)) s.appendChild(el("span", "mark" + (G.w.roles[i] === "wolf" ? " wolf" : ""), (N > 9 && T.role12[G.w.roles[i]]) || T.role[G.w.roles[i]]));
+      if (t.card(i)) s.appendChild(el("span", "mark" + (G.w.roles[i] === "wolf" ? " wolf" : ""), (N > 9 && T.role12[G.w.roles[i]]) || T.role[G.w.roles[i]]));
       if (talk) s.appendChild(dots());
       box.appendChild(s);
     });
@@ -356,11 +359,12 @@
   }
   function drawHint() {
     if (!G) return;
-    var who = busySeats(), h = "";
+    var t = eye(), who = t.busy(Object.keys(thinking).map(Number)), h = "";
     if (replaying() && RP) h = RP.at < RP.r.events.length ? fmt(T.replayAt, { n: RP.lines, m: RP.total }) : T.replayDone;
     else if (G.w.winner) h = posting ? T.posting : "";
     else if (asking) h = T.yourTurn;
-    else if (nightHidden()) h = running ? T.nightFalls : T.paused;
+    else if (reading && reading.waiting && !t.dark) h = T.tapNext;
+    else if (t.dark) h = running ? T.nightFalls : T.paused;
     else if (who.length) h = fmt(T.thinking, { name: who.map(function (k) { return seatName(k); }).join(" ") });
     else if (!running) h = T.paused;
     $("hint").textContent = h;
@@ -370,7 +374,7 @@
         (r.votes ? fmt(T.read, { pct: Math.round(100 * r.rate), hit: r.hit, all: r.votes }) : "");
     } else $("result").textContent = "";
   }
-  function who(i) { return seatName(i) + (seen(i) ? fmt(T.inBrackets, { x: T.roleName[G.w.roles[i]] }) : ""); }
+  function who(i) { return seatName(i) + (eye().card(i) ? fmt(T.inBrackets, { x: T.roleName[G.w.roles[i]] }) : ""); }
   function sysLine(text, cls) { return el("p", "sys" + (cls ? " " + cls : ""), text); }
   function bubble(i, head, text) {
     var m = el("div", "msg" + (i === G.me ? " mine" : "")), b = el("div", "bub");
@@ -387,8 +391,14 @@
       if (m.via === "human" || m.via === "kept" || m.via === "skip") return; /* the player's own; a sit-out has its own line */
       if (m.via === "drop") { b.appendChild(el("small", "why", by + fmt(T.dropMind, { why: T.why[m.why] || m.why || "" }))); return; }
       if (m.via !== "ai") { b.appendChild(el("small", "why", by + fmt(T.bot, { why: T.why[m.why] || m.why || "" }))); return; }
+      if (m.looks && m.looks.length) b.appendChild(el("small", "why", by + T.looked + m.looks.map(lookedAt).join(LANG === "en" ? "; " : "；")));
       if (showThink && m.think) b.appendChild(el("small", "why", by + m.think));
     });
+  }
+  /* what a seat looked up before it answered (the AI level) */
+  function lookedAt(q) {
+    var who = q.s.map(function (x) { return fmt(T.seat, { n: x + 1, name: G.names[x] }); });
+    return fmt(T["look_" + q.k], { who: who.join(LANG === "en" ? ", " : "、") });
   }
   /* twelve votes read by who got them, the most first: "3 ← 1 2 4 · 5 ← 6 · 弃票 7 8" */
   function tally(e) {
@@ -404,10 +414,10 @@
   function drawLog() {
     var log = $("log"); log.textContent = "";
     if (!G) return;
-    var ev = G.w.events, carry = [], byAt = {}, all = reveal(), me = G.me;
+    var ev = G.w.events, carry = [], byAt = {}, sees = eye(), all = sees.open, me = G.me;
     if (all) G.minds.forEach(function (m) { (byAt[m.at] = byAt[m.at] || []).push(m); });
     if (playing()) {
-      var mates = G.w.roles[me] === "wolf" ? G.w.roles.map(function (r, k) { return r === "wolf" && k !== me ? k + 1 : 0; }).filter(Boolean) : [];
+      var mates = sees.mates().map(function (k) { return k + 1; });
       log.appendChild(sysLine(fmt(T.yourRole, { role: T.roleName[G.w.roles[me]] }) + (mates.length ? " " + fmt(T.yourMate, { n: mates.join("、") }) : ""), "me"));
     }
     var lastHead = "", sat = {};
@@ -420,7 +430,7 @@
       });
       var ms = carry.concat(byAt[k] || []), node = null, b = null;
       carry = [];
-      if (!all && e.to && e.to.indexOf(me) < 0) { carry = ms; return; } /* someone else's night */
+      if (!sees.hears(e)) { carry = ms; return; } /* someone else's night */
       if (e.k === "role" || e.k === "mates" || (e.k === "victim" && all)) { carry = ms; return; }
       var head = fmt(e.ph === "night" ? T.night : T.day, { d: e.d });
       if (head !== lastHead) { log.appendChild(el("h3", "", head)); lastHead = head; }
@@ -515,27 +525,36 @@
   }
   function drawBoards() {
     var box = $("boards"); box.textContent = "";
+    /* how strong the AI is: how often a seat may ask the referee for the record before it answers (src/agents.js LOOKS) */
+    box.appendChild(el("p", "line", T.levelH));
+    var lv = el("div", "lv");
+    [0, 1, 2].forEach(function (k) {
+      lv.appendChild(btn(T.levels[k], "lv" + k, k === LEVEL ? "primary" : "", function () { LEVEL = k; drawBoards(); }));
+    });
+    box.appendChild(lv);
+    box.appendChild(el("p", "line", T.levelNotes[LEVEL]));
     BOARDS.forEach(function (n) {
       var b = el("button", "board" + (n === boardSel ? " primary" : ""));
       b.type = "button"; b.setAttribute("data-v", String(n));
       b.appendChild(el("b", "", T["board" + n]));
       b.appendChild(el("span", "", T["boardRoles" + n]));
-      b.appendChild(el("span", "", T["boardCost" + n]));
+      b.appendChild(el("span", "", fmt(T["boardCost" + n], { t: T.costs[LEVEL][n] })));
       b.addEventListener("click", function () { PAD.sfx("tap"); boardSel = n; startBoard(); });
       box.appendChild(b);
     });
   }
   function startBoard() {
     SEATS = boardSel;
-    try { PAD.save("seats", { n: SEATS }); } catch (e) {}
+    try { PAD.save("seats", { n: SEATS, level: LEVEL }); } catch (e) {}
     start(newGame(boardMode));
   }
   function boardKey(b) {
-    if (b === "up" || b === "down" || b === "left" || b === "right") {
+    if (b === "up" || b === "down") {
       PAD.sfx("move");
-      boardSel = BOARDS[(BOARDS.indexOf(boardSel) + (b === "up" || b === "left" ? BOARDS.length - 1 : 1)) % BOARDS.length];
+      boardSel = BOARDS[(BOARDS.indexOf(boardSel) + (b === "up" ? BOARDS.length - 1 : 1)) % BOARDS.length];
       drawBoards();
     }
+    else if (b === "left" || b === "right") { PAD.sfx("move"); LEVEL = (LEVEL + (b === "left" ? 2 : 1)) % 3; drawBoards(); }
     else if (b === "a" || b === "start") { PAD.sfx("tap"); startBoard(); }
     else if (b === "b") screen("menu");
   }
@@ -695,9 +714,11 @@
   });
   $("thinkBtn").addEventListener("click", function () { showThink = !showThink; drawBar(); drawLog(); });
   $("soundBtn").addEventListener("click", function () { WWS.set(!WWS.on()); try { PAD.save("sound", { on: WWS.on() }); } catch (e) {} drawBar(); });
-  PAD.load("seats").then(function (v) { if (v && BOARDS.indexOf(v.n) >= 0) SEATS = v.n; }, function () {});
+  PAD.load("seats").then(function (v) { if (v && BOARDS.indexOf(v.n) >= 0) SEATS = v.n; if (v && T.levels[v.level]) LEVEL = v.level; }, function () {});
   PAD.load("sound").then(function (v) { if (v && v.on === false) { WWS.set(false); drawBar(); } }, function () {});
   $("menuBtn").addEventListener("click", toMenu);
+  $("log").addEventListener("click", readOn);
+  $("hint").addEventListener("click", readOn);
   $("exportBtn").textContent = T.exportBtn;
   $("shareBtn").textContent = T.shareBtn;
   $("shareBtn").addEventListener("click", function () { PAD.sfx("tap"); sharePicture(); });

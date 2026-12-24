@@ -380,3 +380,57 @@ before 0.8.1 stopped the werewolves' slips. The next lever if it tips is the wer
 Sources: https://hi8.com/g/langrensha/guize, https://www.langrensha.net/strategy/2021092802.html,
 https://werewolv.es/small-setups/playing-werewolf-mafia-with-six-players (wolves about 62% at six in their setup),
 https://arxiv.org/html/2407.13943v1 (Werewolf Arena: models' seers reveal early; trust differs by model).
+
+## The referee, AI levels and time to read (0.10.0)
+
+The owner, 2026-12-24, after two games on 0.9.1: "所有的event，都让裁判发给玩家吧，这样我们这个系统就比较容易维护？每个人的视角都不一样，我们做一个代码裁判，
+给予正确的视角。然后加几个tool use，可以帮助模型思考和获取信息，而不完全靠文字记忆". Then: "AI速度太快了，来不及读，所以不在乎token的话，多用几次无所谓。tool的使用和次数，
+我们简化成AI的level，初级，中级，高级。"
+
+**The referee** (`src/referee.js`, `WWRef`) is the one place that reads the whole game and says what a seat may know. Before it,
+three places worked that out: the engine's `to` lists, the prompts, and the table on the screen, each with its own exceptions
+(the hidden hunter was added in five). Now:
+
+- `view(w, i, turn)`: seat i's own view as data: the board, the players out and how, the claims and votes, what is proven, the
+  count of werewolves, and what its card adds. `src/agents.js` only puts it into words; a test keeps it from reading a card.
+- `table(w, me)`: what the player's screen may show: whose card, which events, who may be shown thinking, when to wait so
+  that a pause gives nothing away.
+- `look(w, i, q)`: the look-ups below.
+- The move itself changed no prompt: 10,901 prompts of 60 bot games on the three boards, letter for letter (then one doubled full stop in the hunter's line was mended).
+- `tests/werewolf-referee.test.mjs` deals everything a seat cannot see another way (the other cards, other seats' private
+  events, the potions, tonight's plan) and asks that its view, its look-ups and its screen stay the same.
+
+**Look-ups.** PAD.ai has no tool calls, so one is an answer of its own: `{"look": "player", "seat": 5}`, `{"look": "votes",
+"seats": [2, 8]}` or `{"look": "suppose", "wolves": [2, 8]}`; the referee's reply goes into the same turn and the seat answers
+then. Three, for what the prompt does not already say:
+
+- **player**: that one player's words in full, seer claim, votes, and who voted for them. The conversation keeps older rounds
+  only as a recap, so the words themselves are what is lost.
+- **votes**: how two players voted, side by side.
+- **suppose**: can these all be werewolves? "No, because" only for what is certain to this seat; otherwise how many more and
+  among whom, which seer claim would then be false, and how they voted. "Nothing certain rules it out" says so and adds that
+  it does not make it so. A werewolf is told what the table could say, never what it knows.
+
+**Levels**, picked with the board and kept: 初级 / Basic none, as before; 中级 / Medium one look-up a turn; 高级 / Advanced up to
+three. For speeches, votes, the night's choices and the shot, not for last words, and not before three speeches are on record.
+A look-up that names no seat is used up; an answer given at once is taken. Only the final answer is kept in the seat's
+conversation. With the cards open the log says what was looked up, and the export keeps it. The level is part of the game, so
+a game goes on with the level it began with.
+
+Tokens a game with every look-up used (`tools/werewolf-cost.mjs --level`, an upper estimate; the board's page shows them):
+
+| Seats | Basic | Medium | Advanced |
+|---|---|---|---|
+| 6 | 67k | 119k | 223k |
+| 9 | 144k | 263k | 506k |
+| 12 | 281k | 548k | 1,096k |
+
+Most of it is the same text sent again, which the providers that cache charge less for. The runtime allows 60 calls a minute
+and 2,000,000 tokens a game and 3,000,000 a day per app: about two and a half advanced games of twelve a day.
+
+**Whether a level plays better is not measured.** `node tools/werewolf-ai.mjs --compare HEAD --level 2 --shot 10 --games 0` with one's own
+key sets level 2 against none in the owner's two positions; whole games need ten or more a side.
+
+**Time to read.** What the table just heard stays the newest line for 0.9 s and 0.15 s a Chinese character (0.045 s an English
+one), 14 s at most; votes 1.2 s and 0.2 s a voter; a dawn or a card turned 1.5 s. The next seat is asked at once and thinks
+meanwhile, so a slow model adds no wait. A tap on the talk goes on. In your own game only what your seat hears counts.
