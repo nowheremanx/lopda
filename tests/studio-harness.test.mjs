@@ -56,16 +56,20 @@ function planFor(bpm = 80) {
 }
 
 /* a tune that passes the critic: a motif, its repeat with a new ending, a sequence up a step, a held close; the
-   chorus sits a third higher so it is its own */
+   chorus has its own rhythm and sits higher, so it is its own */
 function melodyAnswer(messages) {
   const user = messages.find((m) => m.role === "user").content;
-  const up = /SECTION: chorus/.test(user) ? 2 : 0;
   const count = Number((/, (\d+) bars?:/.exec(user) || [0, 4])[1]);
-  const all = [
-    [[0, 2 + up, 0.9], [3, 3 + up, 0.7], [4, 4 + up, 0.8], [8, 2 + up, 0.8], [12, 1 + up, 0.7]],
-    { repeat: 1, end: [[8, 4 + up, 0.9]] },
+  const all = /SECTION: chorus/.test(user) ? [
+    [[2, 7, 0.9], [6, 8, 0.8], [11, 6, 0.8]],
+    [[0, 5, 0.9], [10, 9, 0.8]],
+    { sequence: 1, by: -1 },
+    [[0, 6, 0.9], [6, 5, 0.8]],
+  ] : [
+    [[0, 2, 0.9], [3, 3, 0.7], [4, 4, 0.8], [8, 2, 0.8], [12, 1, 0.7]],
+    { repeat: 1, end: [[8, 4, 0.9]] },
     { sequence: 1, by: 1 },
-    [[0, 2 + up, 0.9], [6, 1 + up, 0.7], [8, 0 + up, 0.9]],
+    [[0, 2, 0.9], [6, -2, 0.7], [8, 0, 0.9]],
   ];
   return { bars: all.slice(0, count) };
 }
@@ -102,7 +106,7 @@ test("prompts: system prompts depend only on the step and share their opening", 
     keep(ask);
   }
   for (const [song, text] of [[S.demoSong(0), "副歌更欢快"], [S.demoSong(1000), "more swing"]]) {
-    const ask = makeAsk(() => ({ reply: "ok", calls: [], done: true }));
+    const ask = makeAsk(() => ({ reply: "ok", calls: [], done: true, none: true }));
     await H.edit({ song, text, ask, focus: { screen: "song", pattern: 0 } });
     keep(ask);
   }
@@ -147,7 +151,12 @@ test("skeleton: card, plan, laid bars, melodies and a listen-back", async () => 
   assert.deepEqual(ask.seen.map((s) => s.step), ["plan", "melody", "melody", "listen"], "the critic had nothing to say");
   const melodyUser = ask.seen[1].messages.find((m) => m.role === "user").content;
   assert.match(melodyUser, /SECTION: verse, energy 1 \(0 calm, 2 full\), 4 bars:/);
-  assert.match(melodyUser, /bar 1: chord \S+, chord tones \d/);
+  assert.match(melodyUser, /bar 1: chord \S+, chord tones \d.*colour \d/);
+  assert.match(melodyUser, /RANGE: about -2 to 5\./);
+  assert.match(melodyUser, /EXERCISE: rhythm: .+ Shape: .+ Colour: /);
+  assert.match(ask.seen[0].messages[1].content, /HARMONY DICE\. Major: \[.*Minor or dorian: \[/);
+  const exercise = (m) => /EXERCISE: rhythm: (.*?)\. Shape/.exec(m.messages[1].content)[1];
+  assert.notEqual(exercise(ask.seen[1]), exercise(ask.seen[2]), "each section is dealt its own");
   assert.match(ask.seen[2].messages.find((m) => m.role === "user").content, /Sections already written[\s\S]*verse:/);
   /* the AI's own notes are in the song: bar 1 of the verse is the answer's first bar */
   assert.deepEqual(JSON.parse(JSON.stringify(out.song.patterns[1].notes.melody.filter((n) => n.vel > 0).map((n) => [n.t / S.STEP, n.deg]))),
@@ -310,7 +319,7 @@ test("edit: read, calls, done; the ops re-apply on the original song", async () 
   assert.deepEqual(stages.map((s) => s.id), ["read", "edit", "edit", "check"]);
   assert.equal(stages[1].vars.turn, 2);
   assert.match(ask.seen[1].messages.at(-1).content, /RESULTS\n1 read A: /);
-  assert.match(ask.seen[2].messages.at(-1).content, /RESULTS\n1 ok\n\nContinue\./);
+  assert.match(ask.seen[2].messages.at(-1).content, /RESULTS\n1 ok\nCHANGED so far: sound\n\nContinue\./);
 
   const replay = E.apply(original, out.ops);
   assert.equal(replay.error, undefined);
@@ -343,6 +352,60 @@ test("edit: after MAX_TURNS turns the successful ops are returned with no reply"
   assert.equal(out.song.tracks.find((t) => t.id === "bass").vol, 0.8);
   assert.equal(S.validate(out.song).error, undefined);
   assert.equal(out.ops.length, H.MAX_TURNS, "every successful call is kept");
+});
+
+test("edit: the scope is held on the calls, not only asked for: another track, another pattern and the tempo are refused", async () => {
+  let turn = 0;
+  const ask = makeAsk((step, messages) => {
+    turn++;
+    if (turn === 1) {
+      assert.match(messages[1].content, /SCOPE: only patterns 4, 5 \(the chorus\); only the tracks drums, bass\n/);
+      assert.match(messages[1].content, /NOTES\nE drums: .*\nF drums: /, "a small scope brings its notes, no turn to read them");
+      return { calls: [{ tool: "ghost", pattern: 0, amount: 1 }, { tool: "clear", pattern: 4, track: "melody" }, { tool: "tempo", bpm: 120 }, { tool: "ghost", pattern: 4, amount: 1 }], done: true, reply: "x" };
+    }
+    return { calls: [], done: true, reply: "ok" };
+  });
+  const song = S.demoSong(1000);
+  const out = await H.edit({ song, text: "鼓别那么死板", ask, scope: { patterns: [4, 5], tracks: ["drums", "bass"], name: "chorus" } });
+  const said = ask.seen[1].messages.at(-1).content;
+  assert.match(said, /1 error: .*pattern 0 is outside|1 error: /);
+  assert.match(said, /Fix the failed calls/);
+  const d = E.diff(song, out.song);
+  assert.ok(d.tracks.every((t) => t.id === "drums" && t.patterns.every((p) => p === 4)), JSON.stringify(d));
+  assert.equal(out.song.bpm, song.bpm);
+});
+
+test("edit: one question in the first turn comes back with its options; the answer goes in and it may not ask again", async () => {
+  const song = S.demoSong(1000);
+  let ask = makeAsk(() => ({ calls: [], done: true, ask: "哪种更满？", options: ["鼓更密", "和弦更厚"] }));
+  const q = await H.edit({ song, text: "更满", ask });
+  assert.deepEqual(plain([q.ask, q.options, q.ops]), ["哪种更满？", ["鼓更密", "和弦更厚"], []]);
+  let turn = 0;
+  ask = makeAsk((step, messages) => {
+    turn++;
+    if (turn === 1) { assert.match(messages[1].content, /You asked: 哪种更满？\nThe user answered: 鼓更密\nDo not ask again\./); return { calls: [], done: true, ask: "再问一次？", options: ["a", "b"] }; }
+    return { calls: [{ tool: "ghost", pattern: 0, amount: 1 }], done: true, reply: "ok" };
+  });
+  const out = await H.edit({ song, text: "更满", ask, answer: { ask: q.ask, text: "鼓更密" } });
+  assert.match(ask.seen[1].messages.at(-1).content, /you cannot ask now/);
+  assert.ok(out.ops.length);
+});
+
+test("edit: done over an untouched song is sent back unless the model says it meant to change nothing; earlier requests go along", async () => {
+  let turn = 0;
+  const ask = makeAsk((step, messages) => {
+    turn++;
+    if (turn === 1) {
+      assert.match(messages[1].content, /EARLIER REQUESTS[^\n]*\n- "旋律长一点" -> used: 句尾拉长了\n- "加点弦乐" -> not used\n/);
+      return { calls: [], done: true, reply: "改好了" };
+    }
+    return { calls: [], done: true, none: true, reply: "没有 3/4，改不了" };
+  });
+  const out = await H.edit({ song: S.demoSong(1000), text: "改成 3/4", ask,
+    history: [{ text: "旋律长一点", reply: "句尾拉长了", used: "yes" }, { text: "加点弦乐", used: "no" }] });
+  assert.match(ask.seen[1].messages.at(-1).content, /nothing has changed yet/);
+  assert.equal(out.reply, "没有 3/4，改不了");
+  assert.equal(out.ops.length, 0);
 });
 
 test("skeleton: the plan may take another card and another scale for a named mood", async () => {
@@ -427,6 +490,34 @@ test("skeleton: a plan chord off the key is sent back with the chords the key al
   const out = await H.skeleton({ text: "x", ask, rand: ST.seeded(2), now: 1000 });
   assert.equal(out.draft, true);
   assert.match(ask.seen[1].messages.at(-1).content, /Ab is outside D minor.*use the scale's own chords or one of/);
+});
+
+test("skeleton: a bar may hold two chords, and a minor key may use its VII (12.29)", async () => {
+  const plan = { ...planFor(), scale: "minor" };
+  plan.sections = plan.sections.map((s) => (s.id === "verse" ? { ...s, chords: [0, 6, 5, [3, 4]], strum: "stabs" } : s));
+  const { ask, out } = await skeletonOnce({ seed: 1, plan });
+  const chords = (p) => plain(out.song.patterns[p].notes.chords.filter((n) => n.vel > 0).map((n) => [n.t / S.STEP, n.deg]));
+  assert.deepEqual(chords(2), [[4, 6], [12, 6]], "VII, strummed");
+  assert.deepEqual(chords(4), [[0, 3], [8, 4]], "the pair rings, a half bar each");
+  const user = ask.seen[1].messages[1].content;
+  assert.match(user, /bar 4: chord \S+, .*; from step 8 chord \S+/);
+  const bad = { ...planFor(), sections: plan.sections.map((s) => (s.id === "verse" ? { ...s, chords: [[0, 1, 2]] } : s)) };
+  const tries = makeAsk((step, messages, i) => (i === 0 ? bad : fullAnswers(planFor())(step, messages)));
+  await H.skeleton({ text: "x", ask: tries, rand: ST.seeded(1), now: 1000 });
+  assert.match(tries.seen[1].messages.at(-1).content, /a pair \[a,b\] for two in the bar/);
+});
+
+test("skeleton: when the rewrites get worse, the best melody that could be played stands (12.29)", async () => {
+  const dull = { bars: [[[0, 0, 0.8], [4, 2, 0.8], [8, 4, 0.8]], { repeat: 1 }, { repeat: 1 }, { repeat: 1 }] };
+  let verse = 0;
+  const ask = makeAsk((step, messages) => {
+    if (step !== "melody" || !/SECTION: verse/.test(messages[1].content)) return fullAnswers(planFor())(step, messages);
+    verse++;
+    return verse === 1 ? dull : { bars: "sorry" };
+  });
+  const out = await H.skeleton({ text: "x", ask, rand: ST.seeded(1), now: 1000 });
+  assert.equal(verse, 3);
+  assert.deepEqual(plain(out.song.patterns[1].notes.melody.map((n) => n.deg)), [0, 2, 4]);
 });
 
 test("skeleton: a solo piece has no drums and no chord pad; an imitating section gives the bass the motif a bar later", async () => {
