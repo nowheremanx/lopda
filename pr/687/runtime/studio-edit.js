@@ -242,5 +242,33 @@ function applyAll(song, ops){
   return {song:out, ops:ops.length};
 }
 
-window.LopdaStudioEdit={apply:apply, applyAll:applyAll, NOTE_TRACKS:NOTE_TRACKS, ALL_TRACKS:ALL_TRACKS};
+/* What differs between two tapes, for a person: which tracks and in which patterns, how many notes, which settings. A
+   note counts once whether it was added, taken away or changed. */
+function diff(a,b){
+  var out={tracks:[], set:[], chain:false}, ids=["drums","bass","chords","melody"], i, p, n, max, t;
+  function key(x){ return [x.t,x.key||"",x.vel===0 ? "r" : x.deg==null ? "" : x.deg,x.acc||0,x.q||"",x.gate||1,x.orn||""].join("|"); }
+  function list(song,p,id){ var pat=song.patterns && song.patterns[p]; return pat && pat.notes && pat.notes[id] || []; }
+  function changed(la,lb){
+    var seen={}, at={}, k, c=0;
+    for(k=0;k<la.length;k++) seen[key(la[k])]=1;
+    for(k=0;k<lb.length;k++){ if(seen[key(lb[k])]) delete seen[key(lb[k])]; else at[lb[k].t+(lb[k].key||"")]=1; }
+    for(k=0;k<la.length;k++) if(seen[key(la[k])]) at[la[k].t+(la[k].key||"")]=1;
+    for(k in at) if(Object.prototype.hasOwnProperty.call(at,k)) c++;
+    return c;
+  }
+  max=Math.max((a.patterns||[]).length,(b.patterns||[]).length);
+  for(i=0;i<ids.length;i++){
+    t={id:ids[i], n:0, patterns:[]};
+    for(p=0;p<max;p++){ n=changed(list(a,p,ids[i]),list(b,p,ids[i])); if(n){ t.n+=n; t.patterns.push(p); } }
+    if(t.n) out.tracks.push(t);
+  }
+  if(a.bpm!==b.bpm) out.set.push("bpm");
+  if(a.key!==b.key || a.scale!==b.scale) out.set.push("key");
+  if(a.swing!==b.swing) out.set.push("swing");
+  if(a.tape!==b.tape || a.kit!==b.kit || JSON.stringify(a.tracks)!==JSON.stringify(b.tracks)) out.set.push("sound");
+  out.chain=JSON.stringify(a.song)!==JSON.stringify(b.song);
+  return out;
+}
+
+window.LopdaStudioEdit={diff:diff, apply:apply, applyAll:applyAll, NOTE_TRACKS:NOTE_TRACKS, ALL_TRACKS:ALL_TRACKS};
 })();

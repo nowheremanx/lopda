@@ -386,7 +386,26 @@ function laySong(roll,plan,now){
         chain.push(k===s.patterns.length-1 && s.alt>=0 && times["$"+s.id]%2===0 ? s.alt : s.patterns[k]);
     }
   }
-  return applyTool(song,{tool:"chain",song:chain});
+  song=applyTool(song,{tool:"chain",song:chain});
+  /* the sections keep their names on the tape (12.28): the song screen shows them, and the next request can say "the chorus" */
+  for(i=0;i<plan.sections.length;i++){
+    s=plan.sections[i]; r=partName(s.id);
+    if(!r) continue;
+    for(j=0;j<s.patterns.length;j++) song=S.setPart(song,s.patterns[j],r);
+    if(s.alt>=0) song=S.setPart(song,s.alt,r);
+  }
+  return song;
+}
+/* the model names its sections itself: "verse 2", "pre-chorus", "hook" */
+function partName(id){
+  var t=String(id||"").toLowerCase();
+  if(/^pre/.test(t)) return "pre";
+  if(/chorus|hook|drop|refrain/.test(t)) return "chorus";
+  if(/intro/.test(t)) return "intro";
+  if(/outro|coda|end/.test(t)) return "outro";
+  if(/bridge|break|solo/.test(t)) return "bridge";
+  if(/verse|theme|^a\d*$/.test(t)) return "verse";
+  return "";
 }
 
 /* ---------- the melody ---------- */

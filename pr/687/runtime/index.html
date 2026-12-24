@@ -626,14 +626,11 @@
     <section class="view studio" id="v-studio" hidden data-playing="false">
       <div class="st-bar">
         <button class="st-play" id="studio-play" type="button" data-playing="false" aria-label="播放"><span id="studio-play-glyph"></span></button>
-        <span class="st-tempo" id="studio-tempo">
-          <span class="st-bpm" id="studio-bpm">82 BPM</span>
-          <button class="st-step" id="studio-minus" type="button" data-i18n-label="studio.slower" aria-label="慢一点">−</button>
-          <button class="st-step" id="studio-plus" type="button" data-i18n-label="studio.faster" aria-label="快一点">+</button>
-        </span>
-        <span class="st-gap"></span>
         <button class="st-mini st-rec" id="studio-rec" type="button" data-i18n-label="studio.rec" aria-label="录音"><span class="st-rec-dot" id="studio-rec-dot"></span></button>
-        <button class="st-mini" id="studio-menu" type="button" data-i18n-label="studio.menu" aria-label="菜单">≡</button>
+        <button class="st-tempo" id="studio-tempo" type="button"><span class="st-title" id="studio-title"></span><span class="st-bpm" id="studio-bpm">82 BPM</span></button>
+        <button class="st-mini" id="studio-undo" type="button" data-i18n-label="studio.undo" aria-label="撤销"></button>
+        <button class="st-mini st-ai-open" id="studio-ai" type="button" data-i18n-label="studio.menu.ai" aria-label="AI"></button>
+        <button class="st-mini" id="studio-menu" type="button" data-i18n-label="studio.menu" aria-label="菜单"><span class="st-menu-bars"></span></button>
       </div>
       <div class="st-nav">
         <button class="st-pat" id="studio-pat" type="button" aria-label="第 A 段">A</button>
@@ -641,6 +638,7 @@
       </div>
       <div class="st-tabs" id="studio-tabs"></div>
       <div class="st-board" id="studio-board"><div class="st-beats" id="studio-beats"></div><div class="st-grid" id="studio-grid"></div></div>
+      <p class="st-hint" id="studio-hint" hidden></p>
       <div class="st-keys-wrap" id="studio-keys-wrap" hidden><div class="st-keys" id="studio-keys"></div></div>
       <div class="st-chord-board" id="studio-chord-board" hidden>
         <div class="st-chord-cells" id="studio-chord-cells"></div>
@@ -650,7 +648,8 @@
         <div class="st-song-info" id="studio-song-info"></div>
         <div class="st-chain" id="studio-chain"></div>
         <div class="st-song-btns">
-          <button class="st-song-btn" id="studio-add" type="button" data-i18n="studio.song.add">+ 加一段</button>
+          <button class="st-song-btn" id="studio-add" type="button" data-i18n="studio.song.add">+ 加一格</button>
+          <button class="st-song-btn main" id="studio-top" type="button" data-i18n="studio.song.top">从头播放</button>
         </div>
       </div>
       <div class="st-mixer" id="studio-mixer" hidden>
@@ -661,8 +660,7 @@
         <div class="st-mix-rows" id="studio-mix-rows"></div>
       </div>
       <div class="dict-sheet st-sheet" id="studio-sheet" hidden></div>
-      <input type="file" id="studio-import-file" accept=".zip,application/zip" hidden>
-      <input type="file" id="studio-import-json" accept=".json,application/json" hidden>
+      <input type="file" id="studio-import-file" accept=".json,.zip,application/json,application/zip" hidden>
       <input type="file" id="studio-score-import" accept="image/*" multiple hidden>
     </section>
 
@@ -1223,6 +1221,7 @@
 <script src="acoustic-rx.js"></script>
 <script src="acoustic-session.js"></script>
 <script src="core.js"></script>
+<script src="menukit.js"></script>
 <script src="terminal/term-registry.js"></script>
 <script src="terminal/term-lexer.js"></script>
 <script src="terminal/term-parser.js"></script>
