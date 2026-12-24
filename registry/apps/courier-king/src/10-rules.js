@@ -177,8 +177,8 @@
     });
     var lights = Object.keys(R.lights).map(function (k) { return R.lights[k]; }).filter(function (L) { return G.out[L.node].length > 2 || L.aves.length > 1; });
     R.lights = lights;
-    /* the first crossing on your way is green when you get there */
-    lights.forEach(function (L) { if (L.node === M.start.home[0] || L.node === M.start.home[1] || L.node === M.start.shop[1]) L.clock = T.aveGreen + T.clear - 1.2; });
+    /* the first crossing on your way is green when you get there, however long the first screen stood */
+    function firstLight() { lights.forEach(function (L) { if (M.start.shop.concat(M.start.home).indexOf(L.node) >= 0) L.clock = T.aveGreen + T.clear - 1.2; }); }
     var cycle = T.aveGreen + T.streetGreen + 2 * T.clear;
     /* may avenue i's cars pass this light now? */
     function green(L, i) {
@@ -224,7 +224,7 @@
       R.cars = [].concat.apply([], lanes.map(function (l) { return l.cars; }));
     }
     function hit(m) {
-      if (m.safe > 0 || m.down > 0 || m.free) return;   /* free: just turned off the avenue, with its cars and not across them */
+      if (m.safe > 0 || m.down > 0 || m.free || (m === me && R.t < 3.5)) return;   /* free: just turned off the avenue, with its cars and not across them */
       R.cars.some(function (c) {
         if (c.v < 10 || Math.abs(dot(c.hx, c.hy, m.hx, m.hy)) > 0.8) return false;
         var along = Math.abs((m.x - c.x) * c.hx + (m.y - c.y) * c.hy), across = Math.abs((m.x - c.x) * c.hy + (m.y - c.y) * c.hx);
@@ -245,6 +245,7 @@
 
     R.idle = function (dt) { traffic(dt); };       /* the street behind the first screen */
     R.begin = function () { if (!R.orders.length) add(G.place(M.start.shop), G.place(M.start.home)); };
+    R.setOff = function () { firstLight(); };
     R.step = function (dt) {
       if (R.over) return;
       R.t += dt; R.left = Math.max(0, T.time - R.t);

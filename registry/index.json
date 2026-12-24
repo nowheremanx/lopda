@@ -1720,8 +1720,8 @@
       "author": "Haowei Wu",
       "license": "MIT",
       "path": "apps/courier-king/index.html",
-      "sha256": "b640418068ce323e61fcfc0507d5fbc89926a8b1b87d36c7716f5fe9578c3f5d",
-      "bytes": 68350
+      "sha256": "64dd97ad120a4464853caddcdd2f87033ddef5494d2ea51fba6cf31a1c35b44e",
+      "bytes": 68421
     },
     {
       "spec": "lopda/1",

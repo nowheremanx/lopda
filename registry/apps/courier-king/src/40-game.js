@@ -52,7 +52,7 @@ function thumb(dt) {
   return acted;
 }
 function swipe(dx, dy) {
-  if (S.phase === "ready") { S.phase = "ride"; S.t = 0; game.sfx("ok"); game.music(SND.song); }
+  if (S.phase === "ready") { S.phase = "ride"; S.t = 0; S.run.setOff(); game.sfx("ok"); game.music(SND.song); }
   var me = S.run.me, hx = me.hx, hy = me.hy;
   S.run.steer(dx, dy);
   S.mark = { x: dx, y: dy, t: 0.35 };
@@ -183,7 +183,7 @@ function paint(g) {
   var a = { m: R.him, f: S.show[1], n: 1 }, b = { m: R.me, f: S.show[0], n: 0 };
   (a.f.y > b.f.y ? [b, a] : [a, b]).forEach(function (r) { if (r.n === 0 || R.him.out) rider(g, r); });
   marks(g, true);
-  if (S.phase === "ride" && S.t < 3) tag(g, S.show[0].x, S.show[0].y - 21, WORDS.you);
+  if (S.phase === "ride" && S.t < 1.2) tag(g, S.show[0].x, S.show[0].y - 21, WORDS.you);
   if (S.say && R.him.out) tag(g, S.show[1].x, S.show[1].y - 22, S.say.text);
   S.pops.forEach(function (p) {
     var y = p.y - 14 - 12 * Math.min(1, p.t * 3), w = g.measure(p.text), x = LoGame.clamp(p.x - w / 2, 4, W - w - 4);

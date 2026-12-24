@@ -26,7 +26,14 @@ test("the map is one connected street plan with shops and doors", () => {
 test("the first order is won without a single turn", () => {
   for (let seed = 1; seed <= 20; seed++) {
     const R = CK.run({ seed }); R.begin();
-    const log = go(R, 4);
+    for (let i = 0; i < seed * 47; i++) R.idle(DT);          /* the first screen stood for a while */
+    R.setOff();
+    const log = [];
+    for (let i = 0; i < 240; i++) {
+      R.step(DT); log.push(...R.events.splice(0));
+      const L = R.lights.find((l) => l.node === R.me.to);
+      if (L && !R.me.done && R.me.len - R.me.d < 10) assert.notEqual(R.go(L, R.me.hx), false, `seed ${seed}: the first light is red`);
+    }
     assert.ok(!log.some((e) => e.type === "crash"), `seed ${seed}: knocked down in the first seconds`);
     assert.ok(log.some((e) => e.type === "drop" && e.who === "me"), `seed ${seed}: no drop in four seconds`);
     assert.equal(R.him.done, 0);
