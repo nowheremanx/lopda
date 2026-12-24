@@ -331,9 +331,9 @@
     $("run").hidden = replaying();
     $("exportBtn").hidden = !canExport();
     $("shareBtn").hidden = !canShare();
-    $("thinkBtn").textContent = T.think + " " + (showThink ? T.on : T.off);
+    $("thinkBtn").textContent = T.think + T.gap + (showThink ? T.on : T.off);
     $("thinkBtn").hidden = !reveal();
-    $("soundBtn").textContent = T.sound + " " + (WWS.on() ? T.on : T.off);
+    $("soundBtn").textContent = T.sound + T.gap + (WWS.on() ? T.on : T.off);
     sound();
     drawHint();
   }
@@ -353,7 +353,7 @@
         (r.votes ? fmt(T.read, { pct: Math.round(100 * r.rate), hit: r.hit, all: r.votes }) : "");
     } else $("result").textContent = "";
   }
-  function who(i) { return seatName(i) + (seen(i) ? "（" + T.roleName[G.w.roles[i]] + "）" : ""); }
+  function who(i) { return seatName(i) + (seen(i) ? fmt(T.inBrackets, { x: T.roleName[G.w.roles[i]] }) : ""); }
   function sysLine(text, cls) { return el("p", "sys" + (cls ? " " + cls : ""), text); }
   function bubble(i, head, text) {
     var m = el("div", "msg" + (i === G.me ? " mine" : "")), b = el("div", "bub");
@@ -664,6 +664,7 @@
   $("rulesH").textContent = T.rules; rulesText(); $("rulesBack").textContent = T.back;
   $("linesH").textContent = T.linesBtn; $("linesBack").textContent = T.back;
   $("lineLabel").textContent = T.line; $("toSettings").textContent = T.toSettings; $("menuBtn").textContent = T.menu;
+  $("bar").className = "bar " + LANG;
   $("rulesBack").addEventListener("click", function () { screen("menu"); });
   $("seatsBack").textContent = T.back;
   $("seatsBack").addEventListener("click", function () { screen("menu"); });

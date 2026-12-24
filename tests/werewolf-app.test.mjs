@@ -826,7 +826,7 @@ test("nine seats: 开一局 and 观战 ask six or nine on a page of their own, k
   press("a");
   assert.equal(app.els.seatsPage.hidden, false, "the board's page");
   const now = () => app.els.boards.children.slice(-3);
-  assert.match(text(now()[0]), /6 人局.*2 狼.*5 万 token/);
+  assert.match(text(now()[0]), /6 人局.*2 狼.*6 万 token/);
   assert.match(text(now()[1]), /9 人局.*猎人.*13 万 token/);
   assert.match(now()[0].className, /primary/, "six is chosen first");
   press("down");
