@@ -7,8 +7,8 @@
  */
 (function(){
 "use strict";
-var K=window.LopdaMenu;
 var LP=window.LP, $=LP.$, S=LP.S, tr=LP.tr, own=LP.own, toast=LP.toast, put=LP.put, sfx=LP.sfx, show=LP.show, uid=LP.uid;
+var K=LP.menu;   /* the menu's parts (menuparts.js), the same as Tape4's */
 var PREFIX="local:";
 var CODE_MAX=512*1024;
 var DATA_MAX=1024*1024;   /* the same 1 MB as a store app (store.js KV_BUDGET) */
@@ -1554,7 +1554,7 @@ function runFromLibrary(id){
   });
 }
 
-/* ---------- the menu: 文件 / 编辑 / AI / ? (menukit.js, decisions.md section 130) ----------
+/* ---------- the menu: 文件 / 编辑 / AI / ? (menuparts.js, decisions.md section 130) ----------
    One walk for every program: the bar stays, a page is at most one level down, in and out have one door each, what 撤销 can take
    back is done at once and what it cannot wants the key twice. */
 function openMenu(tab){ M.tab=tab||"file"; show("script-menu"); sfx("tap"); }
@@ -1567,8 +1567,9 @@ function pickTab(k){
 function renderMenu(){
   var s=M.current, page=$("script-page");
   if(!s){ show("scripts"); return; }
-  K.bar($("script-bar"),{on:M.tab, pick:pickTab, close:closeMenu, closeLabel:tr("scripts.menu.close"), tabs:[
-    ["file",tr("scripts.menu.file")], ["edit",tr("scripts.menu.edit")], ["ai","AI"], ["help","?",tr("scripts.menu.help")]]});
+  var bar=$("script-bar"), names=[["file",tr("scripts.menu.file")],["edit",tr("scripts.menu.edit")],["ai","AI"],["help","?",tr("scripts.menu.help")]];
+  bar.textContent="";
+  bar.appendChild(K.bar(names.map(function(t){ return {id:t[0], label:t[1], aria:t[2]}; }),M.tab,pickTab,closeMenu,tr("scripts.menu.close")));
   $("script-ai").hidden=M.tab!=="ai"; page.hidden=M.tab==="ai";
   if(M.tab==="ai"){ renderReviseButtons(); return; }
   var top=page.scrollTop;
@@ -1588,25 +1589,27 @@ function disk(s){
 function filePage(page, s){
   var none=!String(s.body||"").trim();
   page.appendChild(K.tiles([
-    {icon:"lib", label:tr("scripts.lib"), n:M.list.length, act:goLibrary},
-    {icon:"new", label:tr("scripts.menu.new"), act:function(){ flushSource().then(function(){ newScript(false); }); }},
-    {icon:"ver", label:tr("scripts.versions.title"), n:versOf(s).length, act:openVersions}]));
+    {icon:"lib", label:tr("scripts.lib"), badge:M.list.length, fn:goLibrary},
+    {icon:"new", label:tr("scripts.menu.new"), fn:function(){ flushSource().then(function(){ newScript(false); }); }},
+    {icon:"ver", label:tr("scripts.versions.title"), badge:versOf(s).length, fn:openVersions}]));
   page.appendChild(K.cap(tr("scripts.menu.inout")));
-  page.appendChild(K.row({icon:"out", t:tr("scripts.export"), s:tr("scripts.export.sub"), off:none, act:exportCurrent}));
-  page.appendChild(K.row({icon:"in", t:tr("scripts.import"), s:tr("scripts.import.sub"), page:true, act:function(){ openImport("script-menu"); }}));
+  page.appendChild(K.item({icon:"out", title:tr("scripts.export"), small:tr("scripts.export.sub"), right:"", off:none, fn:exportCurrent}));
+  page.appendChild(K.item({icon:"in", title:tr("scripts.import"), small:tr("scripts.import.sub"), fn:function(){ openImport("script-menu"); }}));
 }
 function editPage(page, s){
   var none=!String(s.body||"").trim(), size=M.sizes[s.id]||0;
-  page.appendChild(K.pair([K.key({icon:"undo", label:tr("scripts.undo"), off:!canUndo(), act:undo}), K.key({icon:"redo", label:tr("scripts.redo"), off:!canRedo(), act:redo})]));
+  page.appendChild(K.row([K.btn({icon:"undo", label:tr("scripts.undo"), off:!canUndo(), fn:undo}), K.btn({icon:"redo", label:tr("scripts.redo"), off:!canRedo(), fn:redo})]));
   page.appendChild(K.cap(tr("scripts.menu.this")));
-  page.appendChild(K.tiles([
-    {icon:"name", label:tr("scripts.rename"), act:function(){ show("script-edit"); var n=$("script-name"); n.focus(); n.select(); }},
-    {icon:"copy", label:tr("scripts.menu.copy"), off:none, act:function(){
+  var three=K.tiles([
+    {icon:"name", label:tr("scripts.rename"), fn:function(){ show("script-edit"); var n=$("script-name"); n.focus(); n.select(); }},
+    {icon:"copy", label:tr("scripts.menu.copy"), off:none, fn:function(){
       flushSource().then(function(){ return duplicate(s); }).then(function(c){ if(c) openScript(c.id); });
     }},
-    K.twice(K.tile({icon:"clr", label:tr("scripts.clear"), off:!size}),tr("scripts.sure"),function(){ clearSave(s.id).then(renderMenu); })]));
+    {icon:"clr", label:tr("scripts.clear"), off:!size}]);
+  K.twice(three.lastChild,tr("scripts.sure"),function(){ clearSave(s.id).then(renderMenu); });
+  page.appendChild(three);
   page.appendChild(K.cap(tr("scripts.menu.rid")));
-  page.appendChild(K.twice(K.key({label:tr("scripts.menu.delete")}),tr("scripts.menu.deletesure",{name:s.name||tr("app.unnamed")}),function(){
+  page.appendChild(K.twice(K.btn({label:tr("scripts.menu.delete"), act:"delete"}),tr("scripts.menu.deletesure",{name:s.name||tr("app.unnamed")}),function(){
     removeScript(s.id).then(function(ok){ if(ok) show("scripts"); });
   }));
   page.appendChild(el("p","hint",tr("scripts.menu.undonote")));
@@ -1633,8 +1636,8 @@ function canReplace(){ return M.from==="script-menu" && !!M.current && !!String(
 function renderImport(){
   var page=$("import-page"), g=M.got;
   page.textContent="";
-  page.appendChild(K.row({icon:"in", t:tr("scripts.import.file"), s:tr("scripts.import.filesub"), act:function(){ var f=$("scripts-file"); if(f){ f.value=""; f.click(); } }}));
-  page.appendChild(K.row({icon:"copy", t:tr("scripts.paste"), s:tr("scripts.import.pastesub"), act:importPaste}));
+  page.appendChild(K.item({icon:"in", title:tr("scripts.import.file"), small:tr("scripts.import.filesub"), right:"", fn:function(){ var f=$("scripts-file"); if(f){ f.value=""; f.click(); } }}));
+  page.appendChild(K.item({icon:"copy", title:tr("scripts.paste"), small:tr("scripts.import.pastesub"), right:"", act:"paste", fn:importPaste}));
   if(M.typing){
     /* the clipboard could not be read (a refusal, or an old phone): a box to paste into by hand */
     var box=el("textarea"); box.id="import-box"; box.spellcheck=false; box.placeholder=tr("scripts.import.box");
@@ -1646,8 +1649,8 @@ function renderImport(){
   var card=el("div","import-got");
   card.appendChild(el("b","",g.name)); card.appendChild(el("small","",(g.file ? g.file+" · " : "")+sizeBytes(g.code.length)));
   page.appendChild(card);
-  page.appendChild(K.key({label:tr("scripts.import.new"), dark:true, act:importAdd}));
-  page.appendChild(K.key({label:tr("scripts.import.over",{name:M.current.name||tr("app.unnamed")}), act:importOver}));
+  page.appendChild(K.btn({label:tr("scripts.import.new"), main:true, fn:importAdd}));
+  page.appendChild(K.btn({label:tr("scripts.import.over",{name:M.current.name||tr("app.unnamed")}), fn:importOver}));
   page.appendChild(el("p","hint",tr("scripts.import.note")));
 }
 /* code has arrived. With nothing to replace it simply becomes a new script: no question */
