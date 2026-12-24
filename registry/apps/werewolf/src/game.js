@@ -227,7 +227,7 @@
     if (!G || !PAD.ai || !PAD.ai.usage) return;
     var g = G;
     PAD.ai.usage(g.game).then(function (u) {
-      if (G === g && g.w.winner) $("used").textContent = fmt(T.used, { calls: u.calls, tok: (u["in"] || 0) + (u.out || 0) });
+      if (G === g && g.w.winner) { usage = u; footLine(); }
     }, function () {});
   }
 
@@ -426,6 +426,7 @@
       $("result").textContent = T.win[G.w.winner] + " " + (playing() ? fmt(T.youWere, { role: T.roleName[G.w.roles[G.me]] }) + " " : "") +
         (r.votes ? fmt(T.read, { pct: Math.round(100 * r.rate), hit: r.hit, all: r.votes }) : "");
     } else $("result").textContent = "";
+    footLine();
     $("more").hidden = follow;
     if (follow) toEnd(); /* a line more or less at the foot moves the log's end */
   }
@@ -609,33 +610,37 @@
     else if (act === "load") loadGame();
     else if (act === "show") { var r = WWR.read(WW_SHOWCASE[0]); if (r) replay(r); }
   }
-  /* six, nine or twelve seats, asked after 开一局 or 观战 (the owner, 2026-12-23: a place in the menu that turned the board felt
-     odd): a card each with the board and what a game costs, the last choice already chosen, so A or one tap starts it */
-  var BOARDS = [6, 9, 12], boardMode = "", boardSel = 6;
+  /* the page between the menu and the table: how many play, how strong the AI is, and one key that starts and says both, with
+     what it costs. Until 0.10.0's last preview the boards were cards that started the game at a tap, and the level a thin row
+     above them: the owner played two games without ever seeing it (2026-12-24). The last choices are already chosen, so A or
+     one tap still starts it */
+  var BOARDS = [6, 9, 12], boardMode = "", boardSel = 6, boardRow = 0;
   function boards(mode) {
-    boardMode = mode; boardSel = SEATS;
-    $("seatsH").textContent = mode === "play" ? T.mPlay + " · " + T.seatsH : T.watchH + " · " + T.seatsH;
+    boardMode = mode; boardSel = SEATS; boardRow = 0;
+    $("seatsH").textContent = mode === "play" ? T.mPlay : T.watchH;
     drawBoards(); screen("seatsPage");
   }
   function drawBoards() {
     var box = $("boards"); box.textContent = "";
+    function row(k, title, list, sel, name, sub, id, note, choose) {
+      box.appendChild(el("p", "pickH" + (k === boardRow ? " on" : ""), title));
+      var r = el("div", "lv");
+      list.forEach(function (x) {
+        var b = btn("", id + x, x === sel ? "primary" : "", function () { boardRow = k; choose(x); drawBoards(); });
+        b.setAttribute("aria-pressed", x === sel ? "true" : "false");
+        b.appendChild(el("b", "", name(x))); b.appendChild(el("span", "", sub(x)));
+        r.appendChild(b);
+      });
+      box.appendChild(r);
+      box.appendChild(el("p", "line", note));
+    }
+    row(0, T.seatsH, BOARDS, boardSel, function (n) { return T["board" + n]; }, function (n) { return T["boardLen" + n]; }, "n", T["boardRoles" + boardSel], function (n) { boardSel = n; });
     /* how strong the AI is: how often a seat may ask the referee for the record before it answers (src/agents.js LOOKS) */
-    box.appendChild(el("p", "line", T.levelH));
-    var lv = el("div", "lv");
-    [0, 1, 2].forEach(function (k) {
-      lv.appendChild(btn(T.levels[k], "lv" + k, k === LEVEL ? "primary" : "", function () { LEVEL = k; drawBoards(); }));
-    });
-    box.appendChild(lv);
-    box.appendChild(el("p", "line", T.levelNotes[LEVEL]));
-    BOARDS.forEach(function (n) {
-      var b = el("button", "board" + (n === boardSel ? " primary" : ""));
-      b.type = "button"; b.setAttribute("data-v", String(n));
-      b.appendChild(el("b", "", T["board" + n]));
-      b.appendChild(el("span", "", T["boardRoles" + n]));
-      b.appendChild(el("span", "", fmt(T["boardCost" + n], { t: T.costs[LEVEL][n] })));
-      b.addEventListener("click", function () { PAD.sfx("tap"); boardSel = n; startBoard(); });
-      box.appendChild(b);
-    });
+    row(1, T.levelH, [0, 1, 2], LEVEL, function (k) { return T.levels[k]; }, function (k) { return T.levelLooks[k]; }, "lv", T.levelNotes[LEVEL], function (k) { LEVEL = k; });
+    var go = btn("", "start", "primary go", startBoard), ai = aiState === "ready";
+    go.appendChild(el("b", "", T.seatsGo));
+    go.appendChild(el("span", "", ai ? fmt(T.goWith, { n: T["board" + boardSel], l: T.levels[LEVEL], t: T.costs[LEVEL][boardSel] }) : T.setupNote));
+    box.appendChild(go);
   }
   function startBoard() {
     SEATS = boardSel;
@@ -643,14 +648,20 @@
     start(newGame(boardMode));
   }
   function boardKey(b) {
-    if (b === "up" || b === "down") {
+    var by = b === "left" ? 2 : 1;
+    if (b === "up" || b === "down") { PAD.sfx("move"); boardRow = 1 - boardRow; drawBoards(); }
+    else if (b === "left" || b === "right") {
       PAD.sfx("move");
-      boardSel = BOARDS[(BOARDS.indexOf(boardSel) + (b === "up" ? BOARDS.length - 1 : 1)) % BOARDS.length];
+      if (boardRow) LEVEL = (LEVEL + by) % 3; else boardSel = BOARDS[(BOARDS.indexOf(boardSel) + by) % 3];
       drawBoards();
     }
-    else if (b === "left" || b === "right") { PAD.sfx("move"); LEVEL = (LEVEL + (b === "left" ? 2 : 1)) % 3; drawBoards(); }
     else if (b === "a" || b === "start") { PAD.sfx("tap"); startBoard(); }
     else if (b === "b") screen("menu");
+  }
+  /* the foot of the table: the AI's level all game long, and what the game used once it is over */
+  var usage = null;
+  function footLine() {
+    $("used").textContent = !G || RP ? "" : (aiState === "ready" ? fmt(T.levelNow, { l: T.levels[G.level || 0] }) : "") + (usage && G.w.winner ? " " + fmt(T.used, { calls: usage.calls, tok: (usage["in"] || 0) + (usage.out || 0) }) : "");
   }
   function refresh() {
     LoAgents.status().then(function (s) {
@@ -674,7 +685,7 @@
   function start(g) {
     stopPosting();
     G = g; if (!G.pend) G.pend = {}; if (G.mode == null) { G.mode = "watch"; G.me = -1; } saved = null; thinking = {}; lastKind = "";
-    $("used").textContent = ""; /* the last game's tokens are not this one's (the owner saw them under a new game, 2026-12-23) */
+    usage = null; footLine(); /* the last game's tokens are not this one's (the owner saw them under a new game, 2026-12-23) */
     openTable(); store();
     if (G.w.events.every(function (e) { return e.k === "role" || e.k === "mates"; })) WWS.play("night");
     run();

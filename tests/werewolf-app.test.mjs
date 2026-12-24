@@ -20,10 +20,11 @@ function pick(app, act, seats = 6) {
   for (let k = 0; k < 9; k++) press("left");
   for (let k = 0; k < i; k++) press("right");
   press("a");
-  /* a game starts on the board's page: six or nine */
-  if (act === "play" || act === "watch") click(board(app, seats));
+  /* a game starts on the page of its own: how many seats, how strong the AI, start */
+  if (act === "play" || act === "watch") { click(setup(app, "n" + seats)); click(setup(app, "start")); }
 }
-const board = (app, n) => app.els.boards.children.filter((b) => b.getAttribute("data-v") === String(n)).pop();
+/* a key on the page before a game: "n6" to "n12", "lv0" to "lv2", "start"; the fake DOM keeps what was drawn before, so the last */
+const setup = (app, v) => { const all = (el) => [el, ...(el.children || []).flatMap(all)]; return all(app.els.boards).filter((b) => b.getAttribute && b.getAttribute("data-v") === String(v)).pop(); };
 /* the fake DOM keeps children but no joined text: gather it */
 const text = (el) => (el.textContent || "") + (el.children || []).map(text).join(" ");
 async function run(app, until, steps = 4000) { for (let i = 0; i < steps && !until(); i++) { app.advance(100); await flush(); } }
@@ -487,14 +488,14 @@ test("in your own game the AI seats speak after it, you do not, and the next gam
   const g = p.saves.game;
   assert.equal(g.post.length, 5);
   assert.ok(!g.post.some((x) => x.s === g.me));
-  await run(app, () => app.els.used.textContent, 20);
+  await run(app, () => /token/.test(app.els.used.textContent), 20);
   assert.match(app.els.used.textContent, /token/i);
   click(app.els.run); /* 新一局 */
   await run(app, () => p.saves.game && !p.saves.game.w.winner, 10);
-  assert.equal(app.els.used.textContent, "", "the new game shows no tokens of the last");
+  assert.equal(app.els.used.textContent, "AI 初级。", "the new game shows no tokens of the last");
   click(app.els.menuBtn);
   pick(app, "resume");
-  assert.equal(app.els.used.textContent, "", "nor after leaving and coming back");
+  assert.equal(app.els.used.textContent, "AI 初级。", "nor after leaving and coming back");
 });
 test("no seat number 0: the questions say \"abstain\" and \"none\", an old 0 still reads as no one, thoughts lose a stray 0", () => {
   const ctx = vm.createContext({ Math, JSON, String, Array, Object, Promise, Error, parseInt });
@@ -863,12 +864,15 @@ test("nine seats: 开一局 and 观战 ask six or nine on a page of their own, k
   for (let k = 0; k < i; k++) press("right");
   press("a");
   assert.equal(app.els.seatsPage.hidden, false, "the board's page");
-  const now = () => app.els.boards.children.slice(-3);
-  assert.match(text(now()[0]), /6 人局.*2 狼.*9 万 token/);
-  assert.match(text(now()[1]), /9 人局.*猎人.*18 万 token/);
-  assert.match(now()[0].className, /primary/, "six is chosen first");
-  press("down");
-  assert.match(now()[1].className, /primary/);
+  assert.match(setup(app, "n6").className, /primary/, "six is chosen first");
+  assert.match(text(setup(app, "start")), /开始.*6 人，AI 初级，约 9 万 token/, "the key that starts says what it starts and what it costs");
+  press("right");
+  assert.match(setup(app, "n9").className, /primary/);
+  assert.match(text(setup(app, "start")), /9 人，AI 初级，约 18 万 token/);
+  click(setup(app, "n12"));
+  assert.match(text(app.els.boards), /4 狼、预女猎白、4 平民/);
+  assert.match(text(setup(app, "start")), /12 人，AI 初级，约 34 万 token/);
+  assert.equal(p.saves.seats, undefined, "a choice starts nothing");
   press("b");
   assert.equal(app.els.seatsPage.hidden, true, "B goes back to the menu");
   assert.equal(p.saves.game, undefined);
@@ -900,8 +904,8 @@ test("nine seats: 开一局 and 观战 ask six or nine on a page of their own, k
   for (let k = 0; k < 9; k++) press2("left");
   for (let k = 0; k < j; k++) press2("right");
   press2("a");
-  assert.match(app2.els.boards.children.slice(-3)[1].className, /primary/, "nine, chosen last time");
-  press2("up"); press2("a");
+  assert.match(setup(app2, "n9").className, /primary/, "nine, chosen last time");
+  press2("left"); press2("a");
   await run(app2, () => q.saves.game, 5);
   assert.equal(q.saves.game.names.length, 6);
 });
@@ -1270,7 +1274,7 @@ test("twelve seats: the prompts carry the idiot's rule, his open card, and a wer
 });
 
 /* ---------- twelve seats at the table (2x6) ---------- */
-test("twelve seats: the third card, two rows of six, a whole watched game, lines from the werewolves, the seer and the witch, and the export plays back with the idiot's card", async () => {
+test("twelve seats: the third choice, two rows of six, a whole watched game, lines from the werewolves, the seer and the witch, and the export plays back with the idiot's card", async () => {
   let flips = 0;
   for (let seed = 1; seed < 60 && !flips; seed++) {
     /* the good side votes the idiot out on day 1 now and then: everyone votes for the last seat offered */
@@ -1278,8 +1282,8 @@ test("twelve seats: the third card, two rows of six, a whole watched game, lines
     const app = bootDom(FILE, { pad: p, seed });
     await run(app, () => false, 5);
     pick(app, "watch", 12);
-    const card = app.els.boards.children.slice(-3)[2];
-    assert.match(text(card), /12 人局.*4 狼.*34 万 token/);
+    assert.match(text(app.els.boards), /4 狼、预女猎白、4 平民/);
+    assert.match(text(setup(app, "start")), /12 人，AI 初级，约 34 万 token/);
     await run(app, () => p.saves.game && p.saves.game.post, 9000);
     const g = p.saves.game;
     assert.equal(g.names.length, 12); assert.equal(new Set(g.names.join("").replace(/七七|豆豆/g, "七豆")).size >= 20, true);
@@ -1542,17 +1546,19 @@ test("the AI level is picked with the board, by finger or left and right, kept, 
   for (let k = 0; k < 9; k++) press("left");
   for (let k = 0; k < i; k++) press("right");
   press("a");
-  const cost = () => text(board(app, 12));
+  const cost = () => text(setup(app, "start"));
   const low = cost();
-  press("right"); press("right");
+  press("down"); press("right"); press("right");
   assert.match(text(app.els.boards), /最多查三次/);
   assert.notEqual(cost(), low, "a level is a price, and the price is shown");
   press("left");
   assert.match(text(app.els.boards), /查一次记录/);
-  click(board(app, 6));
+  assert.match(cost(), /6 人，AI 中级，约 15 万 token/);
+  press("a");
   assert.deepEqual(p.saves.seats, { n: 6, level: 1 });
   await run(app, () => p.saves.game && p.saves.game.w.events.length > 2);
   assert.equal(p.saves.game.level, 1);
+  assert.equal(app.els.used.textContent, "AI 中级。", "the table says which level plays");
 });
 
 /* a model that looks something up whenever it is offered */
@@ -1563,7 +1569,7 @@ test("at the middle level a seat looks something up before it speaks, the watche
   const i = acts(app2).indexOf("watch"), press = (b) => (q.handlers.press || []).forEach((f) => f(b));
   for (let k = 0; k < 9; k++) press("left");
   for (let k = 0; k < i; k++) press("right");
-  press("a"); press("right"); click(board(app2, 6));
+  press("a"); press("down"); press("right"); click(setup(app2, "start"));
   await run(app2, () => q.saves.game && q.saves.game.w.winner, 9000);
   const g = q.saves.game;
   assert.ok(g.w.winner);

@@ -85,12 +85,16 @@ test("werewolf: the talk waits for a reader who has scrolled up", { skip, timeou
   assert.deepEqual(errors, []);
 });
 
-test("werewolf: the board's page fits the smallest screen, the three levels in one row", { skip, timeout: 60000 }, async (t) => {
+test("werewolf: the page before a game fits the smallest screen without scrolling: seats, level and the key that starts", { skip, timeout: 60000 }, async (t) => {
   const { app, errors } = await open(t);
   await pick(app, "watch");
-  const boxes = [];
-  for (const k of [0, 1, 2]) boxes.push(await app.locator(`#boards [data-v="lv${k}"]`).boundingBox());
-  assert.ok(boxes.every((b) => b.height >= 44 && Math.abs(b.y - boxes[0].y) < 1), "one row, 44 px tall");
+  for (const row of [["n6", "n9", "n12"], ["lv0", "lv1", "lv2"]]) {
+    const boxes = [];
+    for (const v of row) boxes.push(await app.locator(`#boards [data-v="${v}"]`).boundingBox());
+    assert.ok(boxes.every((b) => b.height >= 44 && Math.abs(b.y - boxes[0].y) < 1), "one row, 44 px tall");
+  }
+  const over = await app.locator("#boards").evaluate((el) => el.scrollHeight - el.clientHeight);
+  assert.ok(over <= 0, "nothing below the fold: " + over + " px");
   const wide = await app.locator("#boards").evaluate((el) => [el, ...el.querySelectorAll("button")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent));
   assert.deepEqual(wide, [], "nothing is cut at the side");
   assert.deepEqual(errors, []);
