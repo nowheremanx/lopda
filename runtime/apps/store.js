@@ -60,6 +60,23 @@ function validI18n(x){
   I18N.LANGS.forEach(function(l){ var e=x[l]; if(e && typeof e==="object"){ var o={}; if(typeof e.name==="string") o.name=e.name.slice(0,16); if(typeof e.description==="string") o.description=e.description.slice(0,160); out[l]=o; n++; } });
   return n?out:undefined;
 }
+/* icons, localized names, cheats and "keys" are metadata: refresh them on installed apps whose code is unchanged
+   (a manifest can gain cheats without its index.html changing, and then no update would ever be offered; and a runtime
+   that did not know a field yet stored the app without it). Both the store's list and the installed apps are read as the
+   handheld starts and either may come first, so this runs when each arrives (1.22.14) */
+function refreshMeta(){
+  if(!S.registry) return false;
+  var changed=false;
+  S.registry.apps.forEach(function(r){
+    var a=installedOf(r.id); if(!a || a.sha256!==r.sha256) return;
+    var icon=validIcon(r.icon)?r.icon:a.icon, i18n=validI18n(r.i18n), ch=cheatsOf(r), cheats=ch ? ch : undefined, keys=r.spec==="lopda/1" && r.keys===true;
+    if(JSON.stringify(a.icon)!==JSON.stringify(icon) || JSON.stringify(a.i18n)!==JSON.stringify(i18n) || JSON.stringify(a.cheats)!==JSON.stringify(cheats) || !!a.keys!==keys){
+      a.icon=icon; a.i18n=i18n; a.keys=keys; if(S.running===a) LP.keysOn(keys && !a.buttons); if(cheats) a.cheats=cheats; else delete a.cheats; saveApp(a); changed=true;
+    }
+  });
+  return changed;
+}
+LP.onData("apps",function(){ if(refreshMeta() && !$("v-home").hidden) renderHome(); });
 var regLoading=null;
 function loadRegistry(force){
   if(regLoading && !force) return regLoading;
@@ -71,16 +88,7 @@ function loadRegistry(force){
   }).then(function(idx){
     if(!idx || (idx.spec!=="lopda/0" && idx.spec!=="lopda/1") || !Array.isArray(idx.apps)) throw errCode("badindex",tr("store.badindex"));
     S.registry=idx; $("store-state").textContent=tr("store.count",{n:idx.apps.length});
-    /* icons, localized names, cheats and "keys" are metadata: refresh them on installed apps whose code is unchanged
-       (a manifest can gain cheats without its index.html changing, and then no update would ever be offered; and a runtime
-       that did not know a field yet stored the app without it) */
-    idx.apps.forEach(function(r){
-      var a=installedOf(r.id); if(!a || a.sha256!==r.sha256) return;
-      var icon=validIcon(r.icon)?r.icon:a.icon, i18n=validI18n(r.i18n), ch=cheatsOf(r), cheats=ch ? ch : undefined, keys=r.spec==="lopda/1" && r.keys===true;
-      if(JSON.stringify(a.icon)!==JSON.stringify(icon) || JSON.stringify(a.i18n)!==JSON.stringify(i18n) || JSON.stringify(a.cheats)!==JSON.stringify(cheats) || !!a.keys!==keys){
-        a.icon=icon; a.i18n=i18n; a.keys=keys; if(S.running===a) LP.keysOn(keys && !a.buttons); if(cheats) a.cheats=cheats; else delete a.cheats; saveApp(a);
-      }
-    });
+    refreshMeta();
     renderStore(true); if(!$("v-home").hidden) renderHome();
     checkCode();
     preinstall();
