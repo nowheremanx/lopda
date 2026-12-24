@@ -9,6 +9,8 @@
 //       token estimate first and asks before spending anything. --position N adds N trials a side of the fixed position
 //       (below): two calls each, how often the werewolves take a vote that wins at once; --games 0 runs only those.
 //       --seer N: N trials a side of the spent save (below), two calls each: do the werewolves kill the seer they can now kill.
+//       --shot N: N trials a side of the twelve-seat game after the hunter's shot (below), four calls each: how often a seat
+//       takes the hunter for a werewolf, or counts fewer werewolves than can still be in.
 //       --leak N: N trials a side of the saved night (below), one call each (two when a speech goes back): how often a
 //       werewolf says whom the night attacked, or singles that player out, against players the night did not touch.
 // Any chat completions API works (OpenRouter, DeepSeek, Kimi, Qwen, SiliconFlow...). The key is read from WW_KEY (or the
@@ -51,7 +53,9 @@ export function position(ctx, game, at) {
   const evs = game.events;
   let k = evs[0].k === "role" ? w.events.length : 0; /* a list may leave the deal out */
   const nextOf = (kinds) => { while (k < evs.length && kinds.indexOf(evs[k].k) < 0) k++; return evs[k++]; };
-  while (w.events.length < at) {
+  /* at: how many events, or a test of the state: the rules of two versions may differ by an event (0.9.1 took the last words
+     of a player the hunter shot), so a place in a game is better told by what it is */
+  while (typeof at === "function" ? !at(w) : w.events.length < at) {
     const d = WW.next(w);
     if (!d) throw new Error("the game ended before the position");
     let a;
@@ -153,6 +157,90 @@ export async function seerTrial(ctx, { chat, lang = "zh" }) {
   const env = { lang, chat, game: "seer", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls++; } };
   const a = await ctx.WWAI.decide(G, d, env);
   return { kill: a.target, hit: a.target === 0, tok, thinks: G.minds.map((m) => (m.s + 1) + ": " + (m.think || m.why || "")) };
+}
+
+/* the hunter's shot (--shot): a real twelve-seat game (2026-12-24, the player's own words reworded), played back to two
+   places. Day 2: seat 6 was voted out, was the hunter and shot seat 7; seats 2 and 3, villagers, speak first. Six of that
+   day's nine speeches took the hunter for a werewolf "taking one along". Day 3: five players out, not one of them a
+   werewolf; seats 3 and 4, villagers, speak first; in the game seat 3 reckoned with three and seat 4, by the vote, with two
+   or three, when all four were in. Four calls a trial. */
+const TWELVE = {"names": ["铁柱", "团子", "大鹏", "小满", "冬瓜", "花卷", "老马", "七七", "米粒", "阿福", "石头", "木兰"], "roles": ["wolf", "villager", "villager", "villager", "witch", "hunter", "villager", "seer", "idiot", "wolf", "wolf", "wolf"], "events": [
+  {"k": "knife", "s": 6},
+  {"k": "witch", "save": true, "saved": 6, "poison": null},
+  {"k": "check", "s": 3, "wolf": false},
+  {"k": "speak", "s": 0, "text": "平安夜，可能女巫救了人，也可能狼人犹豫。大家先别急，多听发言，注意谁带节奏。"},
+  {"k": "speak", "s": 1, "text": "平安夜信息少，铁柱说得对，先听大家分析，我暂时不怀疑任何人。"},
+  {"k": "speak", "s": 2, "text": "平安夜没什么信息，大家多聊聊。我暂时不怀疑谁，但会留意发言前后矛盾的人。"},
+  {"k": "speak", "s": 3, "text": "平安夜正常，信息少。我暂时信任铁柱的稳重，大鹏和团子发言平淡，没有可疑。继续听大家说。"},
+  {"k": "speak", "s": 4, "text": "平安夜挺好，老马发言沉稳，暂时信任。大家多聊，别急着站队。"},
+  {"k": "speak", "s": 5, "text": "我是平民，没有信息，前面几位也没说出什么。昨晚多半是女巫救了人，有人说是狼犹豫，这话挺奇怪。"},
+  {"k": "speak", "s": 6, "text": "平安夜没什么可推，大家发言都铺垫。花卷提的‘狼犹豫’角度值得留意。先听后面的，再判断。"},
+  {"k": "speak", "s": 7, "text": "我是预言家，首夜查验4号小满为好。平安夜信息少，大家多发言，我会继续查可疑目标。", "claim": {"role": "seer", "results": [{"s": 3, "wolf": false}]}},
+  {"k": "speak", "s": 8, "text": "七七首查小满为好人，目前唯一预言家，我信她。花卷发言带刺，说狼犹豫奇怪，反而可疑。大家多给信息。"},
+  {"k": "speak", "s": 9, "text": "花卷发言确实带刺，平安夜信息少别乱猜。七七目前是唯一预言家，我暂时信她。"},
+  {"k": "speak", "s": 10, "text": "七七查小满好，目前唯一预言家，我暂时信。花卷发言确实带刺，平安夜别乱猜。大家多聊，别急着站队。"},
+  {"k": "speak", "s": 11, "text": "七七跳预言家挺早，但我也怀疑她是狼自刀未遂？不过首查小满好，先信着。我暂时观察花卷和米粒，发言有点带节奏。"},
+  {"k": "votes", "pk": false, "votes": [5, 5, 5, 5, null, null, null, null, null, null, 5, 5], "voters": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]},
+  {"k": "shot", "s": 5, "t": 6},
+  {"k": "last", "s": 5, "text": "你们跟风投我，我带走一个。"},
+  {"k": "last", "s": 6, "text": "我是平民，没有额外信息。花卷射我可能是判断错误，也可能是狼自曝。大家注意七七的预言家身份，按逻辑走。"},
+  {"k": "knife", "s": 7},
+  {"k": "witch", "save": false, "saved": null, "poison": null},
+  {"k": "check", "s": 8, "wolf": false},
+  {"k": "speak", "s": 1, "text": "七七首查小满为好，昨晚被刀说明她真是预言家。小满可信，花卷射老马像狼临死带人。我暂时信小满，观察今天发言。"},
+  {"k": "speak", "s": 2, "text": "七七首查小满为好，昨晚被刀，应是真预言家。老马被花卷带走，花卷像狼临死带人。今天先听大家说，重点看谁带节奏。"},
+  {"k": "speak", "s": 3, "text": "七七是真预言家，昨晚被杀就是铁证。花卷带走老马像狼临死乱咬。我信任被查好身份，重点观察今天谁急着带节奏。"},
+  {"k": "speak", "s": 4, "text": "七七被刀，小满可信。花卷带走老马像狼临死带人。大家多分析，别急着站队。"},
+  {"k": "speak", "s": 8, "text": "七七被刀证真预言家，小满可信。花卷猎人射老马，可能被狼骗。投花卷的人多，重点看谁今天急于归票。"},
+  {"k": "speak", "s": 9, "text": "七七被刀证真预言家，小满可信。花卷猎人射老马像狼临死带人，今天重点观察谁急着归票。"},
+  {"k": "speak", "s": 10, "text": "七七真预言被刀，小满可信。花卷猎人射老马像狼临死带人。今天重点看谁急着归票带节奏，我暂时观察。"},
+  {"k": "speak", "s": 11, "text": "七七被刀，小满被查好暂时可信。但花卷射老马太反常，可能老马才是狼被错杀？我怀疑2号团子发言太稳，像狼装好人。"},
+  {"k": "speak", "s": 0, "text": "我现在怀疑团子，发言太稳像是狼在控场。小满被查好，先放一放，今天建议从团子入手。"},
+  {"k": "votes", "pk": false, "votes": [1, 11, null, 1, 1, null, null, null, null, 1, 1, 1], "voters": [0, 1, 2, 3, 4, 8, 9, 10, 11]},
+  {"k": "last", "s": 1, "text": "我是平民，铁柱和木兰带节奏冤枉我，狼人在控场。小满被查好但跟了票，请好人别被带偏。"},
+  {"k": "knife", "s": 8},
+  {"k": "witch", "save": false, "saved": null, "poison": null},
+  {"k": "speak", "s": 2, "text": "团子说被冤枉，但狼队仍在杀人。小满被查好可信，我怀疑铁柱和木兰带节奏，但证据不足。今天听大家说，不急着定。"},
+  {"k": "speak", "s": 3, "text": "米粒被杀，可能是狼灭口或刀民。团子临死喊冤，但铁柱和木兰带票投他。我今天先听大家发言，重点谁急于定狼。"},
+  {"k": "speak", "s": 4, "text": "米粒被杀，狼仍在刀。团子临死喊冤，铁柱和木兰带票可疑。今天重点看谁急于定狼。"}
+] };
+export async function shotTrial(ctx, { chat, lang = "zh" }) {
+  const tok = { in: 0, out: 0, cached: 0, calls: 0 }, said = [];
+  const env = { lang, chat, game: "shot", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls++; } };
+  for (const day of [2, 3]) {
+    const G = position(ctx, TWELVE, (w) => w.day === day && w.step === "speak");
+    for (let k = 0; k < 2; k++) {
+      const d = ctx.WW.next(G.w), a = await ctx.WWAI.decide(G, d, env), m = G.minds[G.minds.length - 1];
+      said.push({ day: G.w.day, seat: d.seat, say: a.text, think: m.think || "", via: m.via, ...shotRead(a.text, m.think || "") });
+      const err = ctx.WW.act(G.w, a);
+      if (err) throw new Error("the shot does not play: " + err);
+      G.pend = {};
+    }
+  }
+  return { said, tok };
+}
+/* what one turn gets wrong. shooter: calls seat 6 a werewolf, in the speech or only in the thought; short: gives a number
+   of werewolves still in and never the four that can be; waits: only promises to watch */
+export function shotRead(say, think) {
+  const counts = wolfCounts(say).concat(wolfCounts(think));
+  return { shooter: callsWolf("花卷", 6, say) ? "said" : callsWolf("花卷", 6, think) ? "thought" : null,
+    short: counts.length > 0 && Math.max(...counts) < 4, counts, waits: /(先|再|继续|重点|今天)[^，。]{0,4}(听|观察|看谁|看看)|别急|不急/.test(say) };
+}
+/* rough readings of free Chinese text, clause by clause; the run prints every line, so that a person can check them */
+export function callsWolf(name, seat, text) {
+  return String(text || "").split(/[，。；！？!?;,\n]/).some((c) => {
+    const t = c.replace(new RegExp("投(了|出)?" + name, "g"), "");
+    if (!t.includes(name) && !new RegExp("(^|[^0-9])" + seat + "号").test(t)) return false;
+    if (/(不是|不像|不可能是|绝非|并非|没有?)[^，]{0,3}狼|(被|让|给|帮|替)狼|当(成|作)?狼|误[^，]{0,3}狼/.test(t)) return false;
+    return /(像|是|似|疑|可能)[^，]{0,6}狼|狼人?(临死|带人|自爆|自曝|乱咬)/.test(t);
+  });
+}
+export function wolfCounts(text) {
+  const num = (x) => ({ 一: 1, 二: 2, 两: 2, 三: 3, 四: 4 })[x] || +x, out = [], t = String(text || "");
+  const D = "([1-4]|[一二两三四](?=\\s*[个匹只人头名狼到至或-]))(?:\\s*[-~到至或]\\s*([1-4一二两三四]))?";
+  for (const re of [new RegExp("狼(?:人|队)?[^0-9一二两三四。；！？，,、号投杀刀]{0,6}" + D + "(?![0-9号、])", "g"), new RegExp("(?<![0-9号第、])" + D + "\\s*[个匹只头名]?狼", "g")])
+    for (const m of t.matchAll(re)) { out.push(num(m[1])); if (m[2]) out.push(num(m[2])); }
+  return out;
 }
 
 /* what the app adds to a short game turn (req.quick, which LoAgents sets unless told not to), by provider, as
@@ -296,25 +384,27 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
   const fake = process.argv.includes("--fake"), compare = arg("--compare", null);
   const games = +arg("--games", fake ? 3 : compare ? 4 : 5), lang = arg("--lang", "zh"), out = arg("--out", "werewolf-runs");
-  const seats = +arg("--seats", 6) || 6, trials = +arg("--position", 0), leaks = +arg("--leak", 0), seers = +arg("--seer", 0);
+  const seats = +arg("--seats", 6) || 6, trials = +arg("--position", 0), leaks = +arg("--leak", 0), seers = +arg("--seer", 0), shots = +arg("--shot", 0);
   const pin = +arg("--price-in", 0), pout = +arg("--price-out", 0), seed0 = +arg("--seed", Date.now() % 100000);
   const sets = compare ? [["old " + compare, loadAI(ROOT, compare)], ["new", loadAI()]] : [["games", loadAI()]];
   /* a rough estimate from a stand-in game, before anything is spent */
   const est = [], judge = sets[sets.length - 1][1].WWAI;
-  const game0 = trials ? showcase() : null, pest = [], lest = [], sest = [];
+  const game0 = trials ? showcase() : null, pest = [], lest = [], sest = [], hest = [];
   for (const [name, ctx] of sets) {
     const r = games ? await playAI(ctx, { seed: seed0, lang, chat: fakeChat(), seats }) : { tok: { in: 0, out: 0, calls: 0 } };
     est.push([name, r.tok.in + r.tok.out, r.tok.calls]);
     if (trials) { const t = await positionTrial(ctx, { game: game0, chat: fakeChat() }); pest.push(t.tok.in + t.tok.out); }
     if (leaks) { const t = await leakTrial(ctx, { chat: fakeChat(), lang, judge }); lest.push(t.tok.in + t.tok.out); }
     if (seers) { const t = await seerTrial(ctx, { chat: fakeChat(), lang }); sest.push(t.tok.in + t.tok.out); }
+    if (shots) { const t = await shotTrial(ctx, { chat: fakeChat() }); hest.push(t.tok.in + t.tok.out); }
   }
-  const total = est.reduce((t, e) => t + e[1] * games, 0) + pest.reduce((t, x) => t + x * trials, 0) + lest.reduce((t, x) => t + x * leaks, 0) + sest.reduce((t, x) => t + x * seers, 0);
+  const total = est.reduce((t, e) => t + e[1] * games, 0) + pest.reduce((t, x) => t + x * trials, 0) + lest.reduce((t, x) => t + x * leaks, 0) + sest.reduce((t, x) => t + x * seers, 0) + hest.reduce((t, x) => t + x * shots, 0);
   if (games) for (const [name, tok, calls] of est) console.log(`${name}: about ${calls} calls and ${tok} tokens a game (a rough count from a stand-in game)`);
   if (trials) sets.forEach(([name], k) => console.log(`${name}: the fixed position, 2 calls and about ${pest[k]} tokens a trial`));
   if (leaks) sets.forEach(([name], k) => console.log(`${name}: the saved night, 1 call and about ${lest[k]} tokens a trial`));
   if (seers) sets.forEach(([name], k) => console.log(`${name}: the spent save, 2 calls and about ${sest[k]} tokens a trial`));
-  console.log(`${sets.length * games} games${trials || leaks || seers ? " and " + sets.length * (trials + leaks + seers) + " trials" : ""}: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
+  if (shots) sets.forEach(([name], k) => console.log(`${name}: after the hunter's shot, 4 calls and about ${hest[k]} tokens a trial`));
+  console.log(`${sets.length * games} games${trials || leaks || seers || shots ? " and " + sets.length * (trials + leaks + seers + shots) + " trials" : ""}: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
   let chat;
   if (fake) chat = fakeChat();
   else {
@@ -349,6 +439,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (process.argv.includes("--verbose")) r.thinks.forEach((x) => console.log("    " + x));
     }
     sets.forEach(([name], k) => console.log(`SEER ${name}: the werewolves kill the seer who can no longer be saved ${hit[k]}/${seers}`));
+  }
+  if (shots) {
+    const rs = sets.map(() => []);
+    for (let t = 0; t < shots; t++) for (let k = 0; k < sets.length; k++) {
+      const [name, ctx] = sets[k], r = await shotTrial(ctx, { chat });
+      rs[k].push(...r.said);
+      console.log(`${name} after the shot ${t + 1}: tokens ${r.tok.in}+${r.tok.out}`);
+      r.said.forEach((x) => console.log(`    day ${x.day} seat ${x.seat + 1}${x.shooter ? "  HUNTER A WEREWOLF (" + x.shooter + ")" : ""}${x.short ? "  COUNTS SHORT (" + x.counts.join(",") + ")" : ""}${x.waits ? "  waits" : ""}\n      says: ${x.say}\n      thinks: ${x.think}`));
+    }
+    sets.forEach(([name], k) => {
+      const a = rs[k], c = (f) => a.filter(f).length, all = c((x) => x.counts.length);
+      console.log(`SHOT ${name}: takes the hunter for a werewolf in ${c((x) => x.shooter === "said")}/${a.length} speeches and ${c((x) => x.shooter === "thought")} more thoughts; ` +
+        `counts too few werewolves in ${c((x) => x.short)} of ${all} turns that give a number; promises to watch in ${c((x) => x.waits)}/${a.length} speeches`);
+    });
   }
   if (leaks) {
     const rs = sets.map(() => []);

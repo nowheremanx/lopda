@@ -5237,12 +5237,13 @@ test("pet: hatch, meal, wash, look, the light at night, travel and the postcard;
   await p.evaluate(() => LOPDA_DEBUG.setButton("a", true));
   await p.waitForTimeout(750);
   await p.evaluate(() => LOPDA_DEBUG.setButton("a", false));
-  /* found and measured in one call: the next frame rebuilds the panel, and $$eval would measure detached buttons (0 px) */
-  const confirmHeights = () => p.evaluate(() => [...document.querySelectorAll("#pet-confirm .btn")].map((x) => x.getBoundingClientRect().height));
-  let buttons = await confirmHeights();
+  /* one evaluate, not $$eval: that finds the buttons in one step and measures them in the next, and the room's half-second
+     tick may rebuild the panel between the two, which leaves two detached buttons 0 px high */
+  const confirmKeys = () => p.evaluate(() => [...document.querySelectorAll("#pet-confirm .btn")].map((x) => x.getBoundingClientRect().height));
+  let buttons = await confirmKeys();
   assert.ok(buttons.length >= 1 && buttons.every((h) => h >= 44), "the restart button is 44 px: " + buttons);
   await key("a");                      /* arms the runtime confirmation */
-  buttons = await confirmHeights();
+  buttons = await confirmKeys();
   assert.ok(buttons.length >= 2 && buttons.every((h) => h >= 44), "confirm / cancel are 44 px: " + buttons);
   await key("b");
   assert.ok(await p.isHidden("#pet-panel"));
@@ -7673,7 +7674,9 @@ test("pet: rain draws visible streaks and plays rain; wind plays wind; sun is si
 
   await p.evaluate(() => LOPDA_DEBUG.pet.setWeather("rain"));
   const rain = await frame();
-  await p.clock.runFor(700);                              /* one room tick: the weather moves on */
+  /* the room ticks every 500 ms and the rain moves on every half second of the clock, but the two are not in step: the
+     first tick may still draw the same rain, the second never does */
+  await p.clock.runFor(1000);
   const rainLater = await frame();
   const rainMove = changed(rain, rainLater);
   assert.ok(rainMove.inside > 0, "rain animates in the window");
@@ -9704,6 +9707,9 @@ test("photo puzzle: an unfinished game waits on the title after a restart; 主�
 test("photo puzzle: 看它解 plays by itself and any key stops it; SELECT marks one piece; help keeps no best", { skip, timeout: 120000 }, async (t) => {
   const { p, errors } = await snapPage(t);
   let f = await runPuzzle(p); await ppToMain(p, f);
+  /* The same shuffle every run, one whose first row takes 26 moves. A random one was sometimes done with row 1 by the
+     time the test looked (under three moves in 1 shuffle of 200), and the caption had rightly gone on to 第 1 列. */
+  await f.evaluate(() => { let s = 18; Math.random = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }; });
   await ppStartBuiltin(p, f);
   /* 看它解 is the third of four buttons: down once from 继续, then A */
   await press(p, "start");
@@ -12302,7 +12308,13 @@ test("AI line: while the AI is slow the hint counts time, says what the line is 
     document.dispatchEvent(new Event("visibilitychange"));
     __line.drop();
   });
-  await p.waitForFunction(() => /没写完：离开了画面，线路断了。/.test(document.getElementById("script-hint").textContent));
+  /* This wait ran out twice in CI in December 2026 and never in hundreds of runs of this test alone. So it asks from
+     outside the page and, if it fails again, says what the screen showed instead of only "Timeout". */
+  const left = () => p.evaluate(() => ({ hint: document.getElementById("script-hint").textContent, toast: document.getElementById("toast").textContent,
+    view: [...document.querySelectorAll("#screen > .view")].filter((v) => !v.hidden).map((v) => v.id).join() }));
+  let now = await left();
+  for (const t0 = Date.now(); !/没写完：离开了画面，线路断了。/.test(now.hint) && Date.now() - t0 < 15000; now = await left()) await p.waitForTimeout(100);
+  assert.match(now.hint, /没写完：离开了画面，线路断了。/, JSON.stringify(now));
   assert.deepEqual(errors, []);
 });
 

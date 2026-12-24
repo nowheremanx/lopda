@@ -65,10 +65,21 @@
       line: function (i) { return G.line[i] || undefined; },
       spend: function (i, u) { G.tok[i] += (u["in"] || 0) + (u.out || 0); },
       think: function (i, on) { if (on) thinking[i] = 1; else delete thinking[i]; drawSeats(); drawHint(); },
-      retry: function (i, t) { if (!nightHidden()) $("hint").textContent = fmt(T.retry, { name: seatName(i), n: t.n, of: t.of }); },
+      retry: function (i, t) { if (!nightHidden() && !shotHidden()) $("hint").textContent = fmt(T.retry, { name: seatName(i), n: t.n, of: t.of }); },
       saved: store, drops: true,
       human: function (i) { return playing() && i === G.me; },
       ask: humanAsk };
+  }
+  /* a hunter deciding the shot, seen from a seat that may not know: what the table would show if there were no hunter, the
+     seat that speaks next. A shot kept is told to nobody, so the asking must not show either */
+  function shotHidden() { return playing() && !reveal() && G.w.step === "shot" && !!G.w.shot && G.w.shot.by !== G.me; }
+  function busySeats() {
+    var ids = Object.keys(thinking).map(Number);
+    if (!ids.length || !shotHidden()) return ids;
+    var c = JSON.parse(JSON.stringify(G.w));
+    WW.act(c, { target: null });
+    var d = WW.next(c);
+    return d && d.seat != null && d.seat !== G.me ? [d.seat] : [];
   }
   function nightHidden() { return !reveal() && G.w.phase === "night"; }
   /* the night's music: on from dusk to dawn while the game runs on the table, the same whatever happens in the dark */
@@ -124,6 +135,11 @@
       store(); drawSeats(); drawLog(); drawBar();
       if (wasHidden && reveal() && !G.w.winner) $("hint").textContent = T.youOut;
       var pause = d.kind === "speak" || d.kind === "last" ? 700 : 350;
+      /* a dawn with someone dead, and you speak next: a hunter may have been deciding just now, or not; the same wait either way */
+      if (wasNight && G.w.phase === "day" && playing() && !reveal() && G.w.roles.indexOf("hunter") >= 0) {
+        var nx = WW.next(G.w), dn = G.w.events.filter(function (e) { return e.k === "dawn"; }).pop();
+        if (nx && nx.kind !== "shot" && nx.seat === G.me && dn && dn.dead.length) pause += 2500 + Math.floor(Math.random() * 3500);
+      }
       if (wasNight && skip && !G.w.winner) for (var k = 0; k < skip; k++) pause += 2500 + Math.floor(Math.random() * 3500);
       return wait(pause).then(step);
     }).then(null, function (e) {
@@ -133,7 +149,7 @@
       /* a seat's line dropped: the game stops and says so; the player picks reconnect or let it sit this turn out */
       if (e && e.code === "drop") {
         if (cur && cur.stop) cur.stop();
-        running = false; dropped = { key: e.key, seat: e.seat, why: e.why, night: G.w.phase === "night" };
+        running = false; dropped = { key: e.key, seat: e.seat, why: e.why, night: G.w.phase === "night", hid: shotHidden() };
         store(); drawBar(); drawSeats(); drawLog(); drawHint(); drawDrop();
         return;
       }
@@ -272,6 +288,7 @@
   /* a dropped line: at night the seat is not named unless every card is shown, so a drop never tells a role */
   function dropLine(d) {
     var why = T.why[d.why] || d.why;
+    if (d.hid && !reveal()) return fmt(T.dropHid, { why: why });
     return d.night && !reveal() ? fmt(T.dropNight, { why: why }) : fmt(T.dropSeat, { who: seatName(d.seat), why: why });
   }
   function drawDrop() {
@@ -311,9 +328,9 @@
     if (!G) return;
     var N = G.names.length, size = N > 9 ? "twelve" : N > 6 ? "nine" : "";
     box.className = size; $("table").className = size;
-    var hide = nightHidden();
+    var hide = nightHidden(), busy = busySeats();
     G.names.forEach(function (n, i) {
-      var dead = !G.w.alive[i], talk = thinking[i] && !hide;
+      var dead = !G.w.alive[i], talk = busy.indexOf(i) >= 0 && !hide;
       var s = el("div", "seat" + (dead ? " out" : "") + (talk ? " talk" : "") + (i === G.me ? " me" : ""));
       s.appendChild(avatar(G.faces[i], dead));
       /* twelve sit six to a row: no space after the number, one letter for the role, or a small phone cuts them */
@@ -339,12 +356,12 @@
   }
   function drawHint() {
     if (!G) return;
-    var who = Object.keys(thinking), h = "";
+    var who = busySeats(), h = "";
     if (replaying() && RP) h = RP.at < RP.r.events.length ? fmt(T.replayAt, { n: RP.lines, m: RP.total }) : T.replayDone;
     else if (G.w.winner) h = posting ? T.posting : "";
     else if (asking) h = T.yourTurn;
     else if (nightHidden()) h = running ? T.nightFalls : T.paused;
-    else if (who.length) h = fmt(T.thinking, { name: who.map(function (k) { return seatName(+k); }).join(" ") });
+    else if (who.length) h = fmt(T.thinking, { name: who.map(function (k) { return seatName(k); }).join(" ") });
     else if (!running) h = T.paused;
     $("hint").textContent = h;
     if (G.w.winner) {
@@ -399,7 +416,7 @@
     G.minds.forEach(function (m) { if (m.via === "skip") (sat[m.at] = sat[m.at] || []).push(m); });
     ev.forEach(function (e, k) {
       (sat[k] || []).forEach(function (m) {
-        log.appendChild(sysLine(m.ph === "night" && !all ? T.satNight : fmt(T.sat, { who: seatName(m.s) }), m.ph === "night" ? "night" : ""));
+        log.appendChild(sysLine(m.k === "shot" && !all ? T.satHid : m.ph === "night" && !all ? T.satNight : fmt(T.sat, { who: seatName(m.s) }), m.ph === "night" ? "night" : ""));
       });
       var ms = carry.concat(byAt[k] || []), node = null, b = null;
       carry = [];
