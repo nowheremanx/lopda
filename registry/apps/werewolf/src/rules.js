@@ -1,4 +1,4 @@
-/* 狼人杀 / Werewolf: the rules engine, six seats or nine. MIT.
+/* 狼人杀 / Werewolf: the rules engine, six seats, nine or twelve. MIT.
  *
  * The engine of the werewolf app (docs/design/werewolf.md); tools/werewolf-sim.mjs plays it with rule bots, and
  * src/agents.js asks the AI seats.
@@ -11,7 +11,11 @@
  * all its gods (seer and witch) or all its villagers, loses; if both happen at once the good side wins (屠边).
  * Nine seats (WW.newGame({seats: 9})): 3 wolves, the seer, the witch, the hunter, 3 villagers, no sheriff; the hunter
  * is a god, and when the wolves kill him or he is voted out (not when poisoned) he may shoot one player at once, before
- * any last words (the "shot" decision). The six-seat board and games saved before the boards play exactly as before.
+ * any last words (the "shot" decision).
+ * Twelve seats: 4 wolves, 4 villagers, the seer, the witch, the hunter and the idiot (预女猎白), no sheriff. The idiot voted
+ * out turns his card over ("flip") and stays in: he keeps speaking, never votes again and cannot be voted out again;
+ * the night's kill, the poison and the hunter's shot take him like anyone. He is a god, and alive until he is really
+ * out, so wolves going for the gods must still kill him (https://www.langrensha.net/strategy/2022110302.html). The six-seat board and games saved before the boards play exactly as before.
  *
  * The state is plain JSON. WW.next(s) says what decision the game waits for, WW.act(s, act) applies one (or
  * returns an error code and changes nothing), WW.view(s, seat) is what that seat may know. Plain ES5.
@@ -22,8 +26,9 @@
   var BOARD = ["wolf", "wolf", "seer", "witch", "villager", "villager"];
   /* the boards by seat count: six (the first board), and nine, the standard 预女猎 (3 wolves, 3 villagers, the seer,
      the witch and the hunter; no sheriff), docs/design/werewolf.md */
-  var BOARDS = { 6: BOARD, 9: ["wolf", "wolf", "wolf", "seer", "witch", "hunter", "villager", "villager", "villager"] };
-  var GODS = { seer: 1, witch: 1, hunter: 1 };
+  var BOARDS = { 6: BOARD, 9: ["wolf", "wolf", "wolf", "seer", "witch", "hunter", "villager", "villager", "villager"],
+    12: ["wolf", "wolf", "wolf", "wolf", "seer", "witch", "hunter", "idiot", "villager", "villager", "villager", "villager"] };
+  var GODS = { seer: 1, witch: 1, hunter: 1, idiot: 1 };
 
   function rng(s) { /* mulberry32, its state kept in s.r so a saved game goes on the same way */
     s.r = (s.r + 0x6D2B79F5) | 0;
@@ -55,6 +60,9 @@
   }
   function alive(s) { return seatsOf(s, null, true); }
   function count(s) { return s.n || s.roles.length; } /* a game saved before the boards has n: 6 */
+  /* the idiot who was voted out and turned his card over: in, but with no vote, and never voted on again */
+  function flipped(s, i) { return !!(s.flip && s.flip.indexOf(i) >= 0); }
+  function voters(s) { return alive(s).filter(function (x) { return !flipped(s, x); }); }
   function isWolf(s, i) { return s.roles[i] === "wolf"; }
 
   function winner(s) {
@@ -97,9 +105,9 @@
       return { kind: s.step === "last" ? "last" : "speak", seat: s.queue[0], pk: s.step === "pkspeak" };
     }
     if (s.step === "shot") return { kind: "shot", seat: s.shot.by, options: live.filter(function (x) { return x !== s.shot.by; }) };
-    if (s.step === "vote") return { kind: "vote", seats: live, options: live, pk: false };
+    if (s.step === "vote") return { kind: "vote", seats: voters(s), options: voters(s), pk: false };
     if (s.step === "pkvote") {
-      return { kind: "vote", seats: live.filter(function (x) { return s.tied.indexOf(x) < 0; }), options: s.tied.slice(), pk: true };
+      return { kind: "vote", seats: voters(s).filter(function (x) { return s.tied.indexOf(x) < 0; }), options: s.tied.slice(), pk: true };
     }
     return null;
   }
@@ -182,6 +190,11 @@
   }
 
   function voteOut(s, x) {
+    if (s.roles[x] === "idiot" && !flipped(s, x)) { /* he stays, his card open: no last words, the night comes */
+      s.flip = (s.flip || []).concat([x]);
+      ev(s, { k: "flip", s: x });
+      return go(s, "night");
+    }
     s.alive[x] = false;
     ev(s, { k: "out", s: x });
     var w = winner(s);
@@ -276,6 +289,7 @@
   }
 
   var API = { N: N, MAX_DAYS: MAX_DAYS, BOARD: BOARD, BOARDS: BOARDS, GODS: GODS, newGame: newGame, next: next, act: act, view: view,
-    winner: winner, alive: alive, rng: rng, count: count };
+    winner: winner, alive: alive, rng: rng, count: count,
+    flipped: flipped, voters: voters };
   root.WW = API;
 })(this);

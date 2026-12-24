@@ -223,3 +223,65 @@ test("nine seats: a shot that takes the last wolf ends the game for the good sid
     }
   }
 });
+
+/* ---------- twelve seats: the idiot (docs/design/werewolf.md) ---------- */
+const B12 = ["wolf", "wolf", "wolf", "wolf", "seer", "witch", "hunter", "idiot", "villager", "villager", "villager", "villager"];
+const all12 = (s, t) => { const v = Array(12).fill(null), d = WW.next(s); d.seats.forEach((x) => { if (x !== t && d.options.includes(t)) v[x] = t; }); return { votes: v }; };
+function night12(s, target, witch = {}, check = 0) {
+  ok(s, { target });
+  if (WW.next(s) && WW.next(s).kind === "witch") ok(s, witch);
+  if (WW.next(s) && WW.next(s).kind === "seer") ok(s, { target: check });
+}
+test("twelve seats: the idiot voted out turns his card over and stays, speaks, and neither votes nor is voted on again", () => {
+  eq([...WW.newGame({ seed: 5, seats: 12 }).roles].sort(), [...B12].sort());
+  const s = WW.newGame({ seed: 1, roles: B12 });
+  night12(s, 8, { save: true }); talk(s);
+  ok(s, all12(s, 7));
+  assert.equal(s.events.filter((e) => e.k === "flip")[0].s, 7);
+  assert.ok(!s.events.some((e) => e.k === "out"));
+  assert.ok(s.alive[7]);
+  assert.equal(WW.next(s).kind, "wolf", "no last words: he is still in, and the night comes");
+  assert.ok(WW.next(s).options.includes(7), "the night can still take him");
+  night12(s, 8);
+  const spoke = [];
+  for (let d = WW.next(s); d.kind !== "vote"; d = WW.next(s)) { spoke.push(d.seat); ok(s, { text: "" }); }
+  assert.ok(spoke.includes(7));
+  const d = WW.next(s);
+  assert.ok(!d.seats.includes(7) && !d.options.includes(7));
+  const v = Array(12).fill(null); v[0] = 7;
+  assert.equal(WW.act(s, { votes: v }), "vote", "a vote on him is refused");
+  /* a tie: he does not vote in the runoff either */
+  const t = Array(12).fill(null); t[0] = 9; t[1] = 0;
+  ok(s, { votes: t }); talk(s);
+  eq(WW.next(s).options, [0, 9]);
+  assert.ok(!WW.next(s).seats.includes(7));
+});
+test("twelve seats: the idiot at night, shot or poisoned is out like anyone, and with his card open is still a god to kill", () => {
+  const s = WW.newGame({ seed: 1, roles: B12 });
+  night12(s, 7);
+  assert.ok(!s.alive[7] && !s.events.some((e) => e.k === "flip"));
+  const p = WW.newGame({ seed: 1, roles: B12 });
+  night12(p, 6, { poison: 7 }); ok(p, { target: null });
+  assert.ok(!p.alive[7]);
+  const h = WW.newGame({ seed: 1, roles: B12 });
+  night12(h, 6); ok(h, { target: 7 });
+  assert.ok(!h.alive[7] && !h.events.some((e) => e.k === "flip"));
+  /* the other three gods out, the idiot's card open: not over until he is killed */
+  const g = WW.newGame({ seed: 1, roles: B12 });
+  night12(g, 4, {}, 0); talk(g); ok(g, all12(g, 7));
+  night12(g, 5); talk(g); ok(g, all12(g, 6)); ok(g, { target: null }); talk(g);
+  assert.equal(g.winner, null);
+  ok(g, { target: 7 });
+  assert.equal(g.winner, "wolf");
+});
+test("twelve seats: the bots play whole games legally in every mode, two kill calls a night, and nobody sees another's night", () => {
+  for (const m of MODES) for (let g = 0; g < 60; g++) {
+    const r = playGame(eng, 900 + g, scenario(m, 0.5).p, 12);
+    assert.ok(["wolf", "good", "draw"].includes(r.winner));
+    for (const e of r.state.events) if (e.k === "votes") for (const f of r.state.events) if (f.k === "flip" && f.d < e.d) assert.ok(!e.voters.includes(f.s) && !e.votes.includes(f.s));
+    for (let seat = 0; seat < 12; seat++) for (const e of WW.view(r.state, seat)) {
+      if (e.k === "knife" || e.k === "mates") assert.equal(r.state.roles[seat], "wolf");
+      if (e.k === "victim" || e.k === "witch") assert.equal(r.state.roles[seat], "witch");
+    }
+  }
+});
