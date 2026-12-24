@@ -162,6 +162,11 @@ export function checkApp(dir) {
     if (m.spec !== "lopda/1") errors.push('buttons needs spec "lopda/1"');
     else if (typeof m.buttons !== "boolean") errors.push("buttons must be true or false");
   }
+  if (m.keys !== undefined) {
+    if (m.spec !== "lopda/1") errors.push('keys needs spec "lopda/1"');
+    else if (typeof m.keys !== "boolean") errors.push("keys must be true or false");
+    else if (m.keys && m.buttons === true) warnings.push('"keys" does nothing beside "buttons": true, which already brings every key: drop it');
+  }
   /* optional cheats for players and testers (SPEC.md 2.1): data the Terminal applies to the save */
   if (m.cheats !== undefined) {
     if (m.spec !== "lopda/1") errors.push('cheats need spec "lopda/1"');
@@ -277,7 +282,7 @@ export function checkApp(dir) {
   const usesAi = /PAD\.ai\b/.test(code) || !!blockA;   /* lo-agents calls PAD.ai.chat for the app */
   if (usesAi && !perms.includes("ai")) errors.push('PAD.ai needs "permissions": ["ai"] in manifest.json');
   if (!usesAi && perms.includes("ai")) warnings.push('"ai" is declared but PAD.ai is never used: drop it');
-  if (usesButtons && m.buttons !== true) warnings.push('uses PAD.on but "buttons" is not true, so the chin buttons stay hidden (keyboard still works)');
+  if (usesButtons && m.buttons !== true && m.keys !== true) warnings.push('uses PAD.on but "buttons" is not true, so the chin buttons stay hidden (keyboard still works)');
   return { id, errors, warnings, info };
 }
 
