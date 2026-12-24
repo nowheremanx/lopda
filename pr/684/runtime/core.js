@@ -311,7 +311,7 @@ document.addEventListener("visibilitychange",function(){
 });
 
 /* ---------- sound: tiny chip sounds through Web Audio (the named sounds themselves are in chip.js) ---------- */
-var RUNTIME_VERSION="1.22.11+9f09f73";   /* keep in step with VERSION in sw.js */
+var RUNTIME_VERSION="1.22.12+3c23925";   /* keep in step with VERSION in sw.js */
 /* One volume, five steps, 0 is off (decisions.md section 10). It sets the master gain and nothing else does.
    Under the master: `ui` for the runtime's own clicks and the built-ins' prompts, held at a fraction so they stay as
    quiet as they always were (step 2 gives them 0.11, their level before 0.12.0), and `app` for apps, music and the
@@ -746,7 +746,16 @@ padRoute("home",function(b,down){
   if(b!=="a" || !down || $("v-home").hidden || !$("home-add-tip")) return false;
   dismissAddHomeTip(); return true;
 });
-function padOn(){ return !$("gamepad").hidden; }
+/* A running app may take the keys of a keyboard, a controller or a remote with no chin pad on the screen (manifest "keys",
+   decisions.md section 136): the runner switches this on for it and off again when it leaves. */
+var keysOnly=false;
+function padOn(){ return keysOnly || !$("gamepad").hidden; }
+function keysOn(on){
+  if(keysOnly===!!on) return;
+  if(!on) releaseButtons();
+  keysOnly=!!on;
+  LP.each("padLayout");
+}
 /* A key can be held by more than one thing at once: a thumb on the chin pad, a keyboard key and a Bluetooth controller.
    Keep one pressed flag per source and route only the effective state, so letting go of one source does not release
    the key while another still holds it (the touch and controller A used to steal each other's release). */
@@ -843,7 +852,7 @@ var share={
   RUNTIME_VERSION:RUNTIME_VERSION, SND:SND, VOL_MAX:VOL_MAX, VOL_GAIN:VOL_GAIN, audio:audio, wake:wake, setSession:setSession, holdPlayback:holdPlayback, setLoud:setLoud, stir:stir, rest:rest, claimAudio:claimAudio, micRoute:micRoute, sfx:sfx, appSfx:appSfx, APP_SFX:APP_SFX, chip:chip, sfxCustom:sfxCustom, applyLevel:applyLevel, speech:speech,
   setLang:setLang, UPD:UPD, renderUpdate:renderUpdate,
   validIcon:validIcon, iconCanvas:iconCanvas, fillTile:fillTile, appName:appName, appDesc:appDesc, renderHome:renderHome,
-  resetConfirm:resetConfirm, padRoute:padRoute, setButton:setButton, releaseButtons:releaseButtons, showPad:showPad
+  resetConfirm:resetConfirm, padRoute:padRoute, setButton:setButton, releaseButtons:releaseButtons, showPad:showPad, padOn:padOn, keysOn:keysOn
 };
 for(var k in share) LP[k]=share[k];
 

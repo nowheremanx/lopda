@@ -75,6 +75,7 @@ No other files are loaded. Images, sounds and fonts must be embedded in
 | `license` | One of: `MIT`, `0BSD`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Apache-2.0`, `CC0-1.0`, `Unlicense`. |
 | `permissions` | Array. Usually empty. Eight capabilities (`lopda/1`): `"files"`, the app may export and import files, each time confirmed by the player (section 6.2); `"motion"`, tilt, shake and heading; `"mic"`, the microphone's loudness and pitch (both section 6.4); `"notes"`, the app may add text to a note of its own in the player's notes, each time confirmed by the player (section 6.5); `"camera"`, the app may ask for a photo, which the player takes in the runtime's viewfinder and the app gets as a small four-tone picture (section 6.6); `"wordbook"`, the app may read and change the player's word book (section 6.7); `"link"`, the app may open a message link to the same app on one other handheld, over sound (section 6.8, runtime 0.58.0+); `"ai"`, the app may send text to the player's own AI line and get text back, within the player's budgets (section 6.12, runtime 1.22.0+, experimental); pictures too (runtime 1.22.7+), after one more question to the player. The store shows them as icons on the app's entry and asks the player before installing (runtime 0.44.0+); an app allowed then does not ask on first use, while files and notes still confirm every call. Anything else fails the checker. |
 | `buttons` | Optional, `lopda/1` only. `true` shows the chin buttons while the app runs (section 4). Leave it out for touch-only apps. |
+| `keys` | Optional, `lopda/1` only (runtime 1.22.12+). `true` gives a touch app the same keys from a keyboard, a Bluetooth controller or a remote, and no chin buttons on the screen (section 4). Older runtimes ignore the field. |
 | `cheats` | Optional, `lopda/1` only (runtime 1.21.0+). Cheats for players and testers, applied by the Terminal's `cheat` command to the app's save (section 2.1). Older runtimes ignore the field. |
 
 `registry/index.json` adds `released` (`YYYY-MM-DD`) to every entry: the commit that first added the app's
@@ -155,6 +156,10 @@ save the app can load; when a save has a version field, keep the shape the curre
   when the manifest says `"buttons": true`. Read them with `PAD.on` (section 6).
   The same events come from a keyboard: arrow keys, X = A, Z = B, Enter = START,
   Shift = SELECT. Do not also handle those keys yourself, or they will fire twice.
+- A touch app can take the same keys without giving up a fifth of the screen (runtime 1.22.12+): `"keys": true` in place of
+  `"buttons"`. `PAD.on` and `PAD.isDown` then follow a keyboard, a Bluetooth controller and the keys bound in
+  Settings → Controller, and no chin buttons are drawn. Touch stays the first way to play: a phone alone has no such keys,
+  so nothing may need them. On older runtimes only a keyboard works, once the player has clicked into the app.
 - An app that sets `buttons` should still be playable by touch where it makes sense,
   and must say on its first screen which button does what.
 - Button convention (recommended, checked in review rather than by the checker): in menus,
