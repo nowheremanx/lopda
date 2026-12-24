@@ -229,7 +229,7 @@ The owner chose nine seats as the next board (2026-12-23), after the prompt work
 - **The hunter (checked against the rules pages below):** when the werewolves kill him, or he is voted out, he may shoot one
   player; poisoned by the witch, he has no shot. The one he shoots dies when he does. My choices where the sources leave
   room: he shoots right after his death is told (at dawn, or at the vote), before any last words, and may keep the shot.
-  In the day the shot player has last words; at night only on night 1, like everyone else. The shot is public (it shows
+  Whoever he shoots has no last words (until 0.9.1 they did when shot by day, or on night 1). The shot is public (it shows
   he was the hunter). A shot that takes the last wolf, or the last god or villager, ends the game at once.
 - **Last words and the witch** as at six: the first night's dead and the voted out speak; later night deaths do not; the
   witch saves herself only on night 1.
@@ -306,6 +306,70 @@ He wrote on 2026-12-24: "9个座位在小屏幕上不拥挤，所以我觉得12�
 Sources: https://www.langrensha.net/strategy/2020120901.html (the board, the idiot's flip, the hunter),
 https://www.langrensha.net/strategy/2022110302.html (he speaks, has no vote, and must still be killed at night),
 https://www.langrensha.net/strategy/2022072201.html (killed, poisoned or shot, he is out).
+
+## What the rules prove, said by code (0.9.1)
+
+From the owner's first real twelve-seat game (deepseek-flash, 0.9.0, 2026-12-24; the werewolves won on night 4 with all four in):
+"似乎大家对规则不熟悉，只有猎人才能开枪带人吧？". He was the hunter, voted out on day 1, and shot seat 7. On day 2 six of nine speeches
+took him for "a werewolf taking one along as it dies". The rules in the prompt did have the hunter. What was wrong:
+
+- **A contradiction.** The event said "was the hunter and shot ..."; every turn's situation said of the players out "their
+  roles are never shown". Now: not shown, and what is proven stands below.
+- **No word that nothing else exists.** Other tables have a wolf king who shoots, a werewolf that blows itself up, a self-kill
+  to bait the save (another seat guessed at that one). That the models bring them along is a guess. One sentence now rules
+  them out, on every board, and on the rules page.
+- **No conclusion.** THE COUNT did the werewolves' arithmetic; the good side had only its parts.
+
+So every turn now has, worked out in `src/agents.js`:
+
+- **PROVEN TO ALL** (`proven`, `proof`), the same words for every seat, from public events only: whoever had the shot was the
+  hunter and good, by whose votes they went, and that being shot proves nothing; the idiot's open card; and the night's dead:
+  werewolves never kill their own and there is one poison, so at most one of them can have been a werewolf, and after a night
+  with two dead (the kill and the poison) every other night's death was a kill, so good. Left out because it only looks
+  certain: a claimed seer killed in the night (it may have been the poison), and any claim.
+- **THE COUNT for the good side** (`bounds`, `countLine`): the fewest and the most werewolves that can still be in, over every
+  split of the players out that the rules allow while the game is still on (a werewolf, a god and a villager are in), given
+  what that seat knows for certain. The seer's checks, and the witch's victims and unused poison, narrow it; then the table's
+  range is given too, so that they do not say theirs as if everyone knew. By day, what follows if it is the most: whether the
+  werewolves can already block every vote, or will after one wrong vote and tonight's kill; and whether a wrong vote can take
+  the last villager or god. "Block" is exact: with half the votes, voting together, they force at least a tie, the tie again
+  in the runoff, and nobody is out.
+- **The witch's poison** in the same terms, only when the votes are about to be lost: she held it to night 4 in that game, and
+  all four werewolves were in. The hunter and she are told how many of the players they cannot be sure of are werewolves.
+- From day 2 the speech question asks for the one player this seat would put out, or what stops it: ten of that game's sixteen
+  speeches after day 1 promised to go on watching. Not on day 1, when there is little to go on.
+- Fixed on the way: the werewolves choosing a kill were told that the saved player "too" could die after that player was out
+  (one planned to kill him again); the hunter asked for the shot was told it was "spent or lost".
+
+From his next game, the first on 0.9.1 (twelve seats, 2026-12-24; the good side won on day 3): "为什么他们集体觉得死的是猎人？猎人只有白天被票了之后带走人才能被逻辑确认吧？"
+
+- **A shot kept is told to nobody.** The hunter was killed on night 3 and kept the shot, and the engine told the whole table
+  "was the hunter and kept the shot": a rule of ours that was wrong, not a leak in the prompts. Now the event is the hunter's
+  alone, and only a shot fired, at dawn or after a vote, proves who the hunter was. The table gives it away nowhere else: while
+  an AI hunter decides, the seat that would speak next is the one shown thinking; a dropped line then names nobody; and when
+  you speak first after a night with a death, the same short wait comes whether or not a hunter was deciding.
+- **Standard play, looked up at his asking.** A hunter killed in the night shoots at dawn, openly, once the deaths are told, so
+  the shot is never taken for the poison (https://www.langrensha.net/strategy/2022052002.html, 2022082502.html there). Ours
+  did that already. Whoever the hunter shoots has no last words (https://www.langrensha.net/strategy/2021110201.html,
+  http://yifengzhang.blogspot.com/2018/09/blog-post_20.html; house rules differ): ours let them speak, and he chose "改成没有遗言".
+- **Two dead in one night.** "One by the kill, so good, the other by the poison" was read by three seats as "both good" (the
+  poisoned one was a werewolf). It now says that only one is good for certain and the other may well have been a werewolf.
+- A werewolf took its poisoned teammate for the team's own kill: teammates dead at dawn are now marked as poisoned.
+- Seen and left: in their last words two werewolves cast doubt on their own teammates while their thoughts meant to protect
+  them, and the table followed one of them to the last werewolf.
+
+A test plays 250 bot games a board and checks at every decision that no player called good is a werewolf and that every
+seat's range holds the true number. **Cost** (tools/werewolf-cost.mjs, with the lines after the game): 62k to 66k tokens at
+six, 135k to 144k at nine, 263k to 278k at twelve, 5 to 7% more.
+
+**To measure:** `tools/werewolf-ai.mjs --compare 8596152 --games 0 --shot N`. Each trial puts seats 2 and 3 on day 2 and seats 3 and 4 on day 3
+of that game (four calls): how often a seat calls the hunter a werewolf, counts fewer werewolves than can be in, or only
+promises to watch. The reading of the answers is rough, so every line is printed. Not run on a real model yet.
+
+**Balance:** the bots do not read prompts, so tools/werewolf-sim.mjs cannot say what this does. At nine and twelve the good side
+needs its votes on a werewolf about two times in three for an even game (the tables above), and in this game three of the eight
+votes it cast did, so there is room. Six is the board to watch: with real models the good side had already won 8 of 8 there,
+before 0.8.1 stopped the werewolves' slips. The next lever if it tips is the werewolves' own play, never weaker good seats.
 
 ## Next
 
