@@ -636,7 +636,7 @@ function runApp(a){
   /* local scripts are removed in the scripts app and have no link, an example (openExample) is not installed: no 分享 or 卸载, and no ⋯ unless they offer 说明 */
   $("run-share").hidden=$("run-del-wrap").hidden=$("run-more").hidden=!!(a.local || a.example);
   if(!a.local) LP.resetConfirm("run-del-wrap","run-del",tr("run.remove"),removeRunning,tr("run.remove.confirm",{name:appName(a)}));
-  $("run-err").hidden=true; S.runErrShown=false;
+  $("run-err").hidden=true; $("run-err-fix").hidden=true; S.runErrShown=false;
   show("run");
   showPad(!!a.buttons);
   LP.keepAwake(true);   /* a running app keeps the screen on */
@@ -698,6 +698,8 @@ $("run-share").onclick=function(){ var a=S.running; closeRunMenu(); if(a && !a.l
 document.addEventListener("pointerdown",function(e){ if(!$("run-menu").hidden && !$("run-menu").contains(e.target) && e.target!==$("run-more")) closeRunMenu(); },true);
 window.addEventListener("blur",closeRunMenu);
 $("run-err-close").onclick=function(){ $("run-err").hidden=true; S.runErrShown=false; };
+/* 让 AI 修 on the error box: only for the player's own scripts, and only for an error the program threw (decisions.md section 128) */
+$("run-err-fix").onclick=function(){ var a=S.running; if(a && a.local && LP.scripts) LP.scripts.fix(a.scriptId); };
 
 /* Local scripts live in the scripts app but have their own storage document, one per script.
    The iframe never names the script: the runner decides from S.running.scriptId. */
@@ -962,6 +964,11 @@ window.addEventListener("message",function(e){
       msg+="\n"+frames.slice(0,500);
     }
     $("run-err-msg").textContent=msg;
+    if(S.running.local && LP.scripts){
+      LP.scripts.runError(S.running.scriptId,d);
+      $("run-err-fix").hidden=!LP.scripts.canFix(S.running.scriptId);
+      $("run-err-fix").textContent=LP.scripts.fixLabel();
+    }
     $("run-err").hidden=false;
   } else if(d.op==="exit"){
     show(S.running && S.running.back || "home");

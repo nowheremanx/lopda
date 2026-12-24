@@ -11378,7 +11378,8 @@ test("AI line: a key in Settings turns 复制 into 生成, the code streams into
   assert.equal(await p.inputValue("#script-name"), "番茄钟");
   assert.equal(await p.locator("#script-paste").innerText(), "改一改");
   assert.ok(await p.locator("#script-run").isEnabled());
-  const sent = asked[4].body;
+  /* asked[4] is the one question a few words get first (decisions.md section 128); this fake has none to ask */
+  const sent = asked[5].body;
   assert.equal(sent.stream, true);
   assert.equal(sent.model, "openrouter/auto");
   assert.match(sent.messages[0].content, /我想做的是：一个番茄钟/);
@@ -11535,9 +11536,11 @@ test("AI line: 生成 in scripts goes down the scripts line", { skip, timeout: 4
   /* fakeProviders answers "OK", not code: only the request matters here */
   const deadline = Date.now() + 10000;
   while (!asked.length && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
-  assert.equal(asked.length, 1);
-  assert.equal(asked[0].url, "https://openrouter.ai/api/v1/chat/completions");
-  assert.equal(asked[0].auth, "Bearer sk-or-2222");
+  assert.ok(asked.length >= 1);
+  for (const a of asked) {
+    assert.equal(a.url, "https://openrouter.ai/api/v1/chat/completions");
+    assert.equal(a.auth, "Bearer sk-or-2222");
+  }
   assert.ok(!JSON.stringify(asked).includes("sk-deep-1111"), "the DeepSeek key never left the phone");
   assert.deepEqual(errors, []);
 });
@@ -12236,7 +12239,7 @@ test("AI line: while the AI is slow the hint counts time, says what the line is 
   await p.waitForFunction(() => window.LP && LP.ai && LP.ai.on());
   await p.evaluate(() => LP.show("scripts"));
   await p.click("#scripts-write");
-  await p.fill("#scripts-idea", "一个番茄钟");
+  await p.fill("#scripts-idea", "一个番茄钟，大字显示剩下的时间，点一下开始或暂停");
   await p.click("#idea-copy");
   const hint = () => p.locator("#script-hint").innerText();
   await p.waitForFunction(() => /正在连线… 0:0\d/.test(document.getElementById("script-hint").textContent));
@@ -12270,7 +12273,7 @@ test("AI line: while the AI is slow the hint counts time, says what the line is 
     document.dispatchEvent(new Event("visibilitychange"));
     __line.drop();
   });
-  await p.waitForFunction(() => /没写完：离开了画面，线路断了，请重新生成。/.test(document.getElementById("script-hint").textContent));
+  await p.waitForFunction(() => /没写完：离开了画面，线路断了。/.test(document.getElementById("script-hint").textContent));
   assert.deepEqual(errors, []);
 });
 
