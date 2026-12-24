@@ -432,12 +432,12 @@ Tokens a game with every look-up used (`tools/werewolf-cost.mjs --level`, an upp
 
 | Seats | Basic | Medium | Advanced |
 |---|---|---|---|
-| 6 | 67k | 119k | 223k |
-| 9 | 144k | 263k | 506k |
-| 12 | 281k | 548k | 1,096k |
+| 6 | 80k | 141k | 265k |
+| 9 | 162k | 294k | 565k |
+| 12 | 313k | 606k | 1,207k |
 
 Most of it is the same text sent again, which the providers that cache charge less for. The runtime allows 60 calls a minute
-and 2,000,000 tokens a game and 3,000,000 a day per app: about two and a half advanced games of twelve a day.
+and 2,000,000 tokens a game and 3,000,000 a day per app: about two advanced games of twelve a day.
 
 **Whether a level plays better is not measured.** `node tools/werewolf-ai.mjs --compare HEAD --level 2 --shot 10 --games 0` with one's own
 key sets level 2 against none in the owner's two positions; whole games need ten or more a side.
@@ -452,3 +452,55 @@ there is more (a tap turns a page), and it goes on a second after the end is rea
 is further up; at the end, new lines taller than the window are shown from their first one, and wait to be scrolled. Your own
 answer takes you to the end. The hold depends on nothing but the scrolling, so it tells nothing of the night.
 `tests/e2e-werewolf.test.mjs` checks it in a real page.
+
+## A plan for each seat and each table (0.10.0)
+
+The owner, 2026-12-24, after the real seer checked the player who had claimed the seer against them ("预言家有点傻，狼和他对跳了，还去验它"): "我觉得你对好自己代入
+各种身份，然后写提示词和策略。我不知道这个提示词对不同人数的玩法是否有印象". It hardly made a difference: the playbook was one text with the number of gods and
+villagers filled in. And its advice to check "someone who claimed a role" had sent the seer there.
+
+**Checked first.** `node tools/werewolf-sim.mjs --plans --seats N` lets rule bots play one role differently and nothing else:
+
+| Werewolves win, when guesses land on one 40 / 55 / 70% of the time | 6 | 9 | 12 |
+|---|---|---|---|
+| as the bots usually play | 85% / 69% / 49% | 91% / 74% / 50% | 93% / 78% / 49% |
+| the seer claims on day 2 | 97% / 94% / 91% | 97% / 90% / 80% | 98% / 90% / 76% |
+| no werewolf claims against the seer | 66% / 49% / 34% | 78% / 61% / 41% | 86% / 67% / 42% |
+| the witch keeps her save on night 1 | 93% / 86% / 73% | 94% / 84% / 65% | 96% / 86% / 63% |
+| the witch never poisons | 92% / 80% / 60% | 95% / 82% / 57% | 97% / 87% / 59% |
+| she poisons on a hunch from night 2 | 80% / 61% / 39% | 88% / 69% / 42% | 92% / 74% / 43% |
+| from night 3 | 83% / 65% / 44% | 89% / 71% / 44% | 93% / 76% / 45% |
+| the werewolves spare the claimed seer at night | 80% / 65% / 46% | 88% / 71% / 47% | 93% / 77% / 48% |
+| after the seer they kill villagers (seeing the cards) | 82% / 65% / 45% | 92% / 77% / 54% | 97% / 87% / 64% |
+| after the seer they kill gods (seeing the cards) | 88% / 74% / 55% | 95% / 84% / 64% | 99% / 92% / 75% |
+| the hunter never shoots |  | 93% / 77% / 50% | 94% / 79% / 50% |
+| the hunter always shoots |  | 91% / 74% / 49% | 93% / 78% / 48% |
+
+- The same on every board: the seer claims on day 1, one werewolf claims against them, the witch saves on night 1 and uses
+  her poison early.
+- I had written that at nine and twelve the villagers are the shorter way, because the hunter shoots back. The runs say the
+  opposite: with the seer out one god is gone already, and killing the witch also takes her poison. The prompts say gods.
+- Which player a seer checks after a rival claim makes no difference to the bots (they vote the rival out anyway), so that
+  one rests on reasoning: a check tells the seer nothing they do not know.
+- Sparing the claimed seer costs the werewolves a few points at six and nine and next to nothing at twelve.
+- These are bots. They say what a plan is worth when it is carried out, not whether a model carries it out.
+
+**The playbook** (`playbook(G, r)`) has a part for the role and a part "AT THIS TABLE OF SIX / NINE / TWELVE":
+
+- Six: one wrong vote and one kill, and the werewolves hold half the votes, so the seer's first speech must win the vote, the
+  poison goes on night 2, two seer claims mean a vote between those two, and the werewolves need only the seer and the witch.
+- Nine: one wrong vote can be afforded. The three werewolves share the work: one claims, one leans to the claim, one stays out.
+- Twelve: four parts, one of them siding with the real seer; the good side is told to keep two or three names in mind over
+  twelve speeches, and that a claimed hunter or idiot is not to be poisoned unless another claims the same.
+- New for every board: the seer leaves a plan in every speech, since from night 2 on the dead say nothing; villagers and gods
+  do not announce "I am a villager"; the hunter knows every day whom they would shoot.
+
+**Whose check is lost.** The seer is told each night whom a check would say nothing new about: checked already, claiming the
+seer against them, proven good. The choice stays theirs.
+
+**A quiet night.** "第一页大概率是平安夜，但是AI总是说……狼可能压刀": our werewolves must attack every night and never one of their own, so nobody dead means the
+save, always. The rules say it, and it stands under PROVEN TO ALL, with "it is no sign of who anybody is". The one other way,
+a werewolf seat that sat the night out after its line dropped, is left unclaimed. The question on day 1 asks for something
+better than a guess about the night: a question to a named player, or what is believable in a claim.
+
+About a tenth more tokens a game. Not measured with a real model.
