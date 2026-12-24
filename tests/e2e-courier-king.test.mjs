@@ -69,6 +69,19 @@ test("a keyboard plays it with no click into the game, and HOME takes the keys a
   assert.equal(await p.evaluate(() => window.LP.padOn()), false);
 });
 
+test("an app that an older runtime stored without its keys gets them back from the store's list", { skip }, async (t) => {
+  const { p } = await open(t);
+  await p.evaluate(async () => {
+    const ref = LP.S.refs.apps.doc("courier-king"), d = (await ref.get()).data(); delete d.keys; await ref.set(d);
+    LP.S.apps.find((a) => a.id === "courier-king").keys = false; LP.show("home");
+  });
+  await p.goto(`${base}/runtime/?app=courier-king&again`);
+  await p.waitForFunction(() => window.LP && LP.padOn());
+  await p.waitForTimeout(1500); await p.keyboard.press("ArrowRight");
+  let ride = false; for (let i = 0; i < 40 && !ride; i++) { for (const x of p.frames()) ride = ride || await x.evaluate(() => typeof S !== "undefined" && S && S.phase === "ride").catch(() => false); await p.waitForTimeout(100); }
+  assert.ok(ride);
+});
+
 test("a controller plays it too", { skip }, async (t) => {
   const { p, f, phase } = await open(t);
   const tap = async (i) => { await p.evaluate((n) => window.__pad(n, true), i); await p.waitForTimeout(80); await p.evaluate((n) => window.__pad(n, false), i); await p.waitForTimeout(80); };

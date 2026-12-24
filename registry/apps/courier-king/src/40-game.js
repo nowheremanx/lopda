@@ -91,9 +91,12 @@ function who() {
   if (game.pointer.pressed) keyed = false;
   else if (["up", "down", "left", "right", "a", "b", "start", "select"].some(function (b) { return game.pressed(b); })) keyed = true;
 }
+/* where the finger landed. A quick slide has moved on before the next frame looks, and that part of the way counts too */
+var landed = null;
+if (typeof document !== "undefined") document.addEventListener("pointerdown", function () { landed = game.pointer.stageX; });
 function throttle(dt) {
   var p = game.pointer, L = S.slide, was = L.x;
-  if (p.pressed) { L.held = true; L.at = p.stageX; L.x0 = L.x; L.gain = LoGame.clamp(RUN / Math.max(1, game.stage.x + W - 10 - p.stageX), 1, 2.5); L.far = 0; game.sfx("tick"); }
+  if (p.pressed) { L.held = true; L.at = landed === null ? p.stageX : landed; landed = null; L.x0 = L.x; L.gain = LoGame.clamp(RUN / Math.max(1, game.stage.x + W - 10 - L.at), 1, 2.5); L.far = 0; game.sfx("tick"); }
   if (L.held) {
     L.x = LoGame.clamp(L.x0 + (p.stageX - L.at) * L.gain / RUN, 0, 1); L.far = Math.max(L.far, L.x);
     if (!p.down) { L.held = false; if (L.far < 0.06) { L.hop = 0.5; game.sfx("move"); } }

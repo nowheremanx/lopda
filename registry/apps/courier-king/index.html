@@ -421,7 +421,7 @@ if(!p.down)touch=null;return acted;}
 function swipe(dx,dy){var me=S.run.me,hx=me.hx,hy=me.hy;S.run.steer(dx,dy);ping();if(me.hx!==hx||me.hy!==hy)SND.turn();}
 var TRACK=[14,180,132,30],KNOB=30,RUN=TRACK[2]-KNOB-4;var keyed=false;try{keyed=matchMedia("(hover: hover) and (pointer: fine)").matches;}catch(e){}
 function who(){if(game.pointer.pressed)keyed=false;else if(["up","down","left","right","a","b","start","select"].some(function(b){return game.pressed(b);}))keyed=true;}
-function throttle(dt){var p=game.pointer,L=S.slide,was=L.x;if(p.pressed){L.held=true;L.at=p.stageX;L.x0=L.x;L.gain=LoGame.clamp(RUN/Math.max(1,game.stage.x+W-10-p.stageX),1,2.5);L.far=0;game.sfx("tick");}
+var landed=null;if(typeof document!=="undefined")document.addEventListener("pointerdown",function(){landed=game.pointer.stageX;});function throttle(dt){var p=game.pointer,L=S.slide,was=L.x;if(p.pressed){L.held=true;L.at=landed===null?p.stageX:landed;landed=null;L.x0=L.x;L.gain=LoGame.clamp(RUN/Math.max(1,game.stage.x+W-10-L.at),1,2.5);L.far=0;game.sfx("tick");}
 if(L.held){L.x=LoGame.clamp(L.x0+(p.stageX-L.at)*L.gain/RUN,0,1);L.far=Math.max(L.far,L.x);if(!p.down){L.held=false;if(L.far<0.06){L.hop=0.5;game.sfx("move");}}
 }else if(L.auto)L.x=Math.min(1,L.x+dt/0.45);else if(game.pressed("right")||game.pressed("a")||game.pressed("start")){L.auto=true;L.hop=0;}
 else L.x=Math.max(0,L.x-dt*3.5);if(L.hop>0)L.hop-=dt;var step=Math.floor(L.x*8);if(step>L.step&&L.x>was)SND.throttle(L.x);L.step=step;if(L.x>=0.985)setOff();}
