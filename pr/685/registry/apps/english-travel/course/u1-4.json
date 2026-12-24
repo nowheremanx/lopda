@@ -1,0 +1,234 @@
+{
+ "id": "u1-4",
+ "unit": 1,
+ "title": {
+  "zh": "去市区",
+  "en": "Into the city"
+ },
+ "scene": "airport",
+ "cast": {
+  "clerk": {
+   "zh": "问询员",
+   "en": "Clerk"
+  }
+ },
+ "lines": [
+  {
+   "who": "clerk",
+   "en": "Hi, can I help you?",
+   "zh": "你好，需要帮忙吗？"
+  },
+  {
+   "who": "you",
+   "en": "How do I get to Manhattan?",
+   "zh": "去曼哈顿怎么走？",
+   "wrong": [
+    {
+     "en": "How do I get to my bed?",
+     "oops": {
+      "who": "clerk",
+      "en": "Well... Manhattan first?",
+      "zh": "先到曼哈顿吧？"
+     }
+    }
+   ]
+  },
+  {
+   "who": "clerk",
+   "en": "You can take the AirTrain, or a taxi.",
+   "zh": "可以坐 AirTrain，也可以打车。"
+  },
+  {
+   "who": "you",
+   "en": "I'll take the train.",
+   "zh": "我坐列车。",
+   "pick": "way",
+   "value": "train",
+   "alts": [
+    {
+     "en": "I'll take a taxi.",
+     "zh": "我打车。",
+     "value": "taxi"
+    }
+   ],
+   "wrong": [
+    {
+     "en": "I'll walk there.",
+     "oops": {
+      "who": "clerk",
+      "en": "It's very far. Take the train.",
+      "zh": "很远的，还是坐车吧。"
+     }
+    }
+   ]
+  },
+  {
+   "who": "clerk",
+   "en": "Take the AirTrain to Jamaica.",
+   "zh": "坐 AirTrain 到 Jamaica 站。",
+   "act": "point",
+   "if": {
+    "way": "train"
+   }
+  },
+  {
+   "who": "clerk",
+   "en": "Then take the subway.",
+   "zh": "再换地铁。",
+   "if": {
+    "way": "train"
+   }
+  },
+  {
+   "who": "clerk",
+   "en": "The taxi line is outside.",
+   "zh": "出租车站在外面。",
+   "act": "point",
+   "if": {
+    "way": "taxi"
+   }
+  },
+  {
+   "who": "clerk",
+   "en": "It's on your right.",
+   "zh": "就在右手边。",
+   "if": {
+    "way": "taxi"
+   }
+  },
+  {
+   "who": "you",
+   "en": "How long does it take?",
+   "zh": "要多久？",
+   "gap": [
+    "long"
+   ],
+   "wrong": [
+    {
+     "en": "How long does it sleep?",
+     "oops": {
+      "who": "clerk",
+      "en": "Sleep? It runs all day and night!",
+      "zh": "睡觉？它日夜都在跑！"
+     }
+    }
+   ]
+  },
+  {
+   "who": "clerk",
+   "en": "About an hour.",
+   "zh": "大约一小时。",
+   "if": {
+    "way": "train"
+   }
+  },
+  {
+   "who": "clerk",
+   "en": "About an hour with traffic.",
+   "zh": "堵车的话大约一小时。",
+   "if": {
+    "way": "taxi"
+   }
+  },
+  {
+   "who": "you",
+   "en": "Thanks for your help!",
+   "zh": "谢谢你的帮助！",
+   "wrong": [
+    {
+     "en": "Can I take you too?",
+     "oops": {
+      "who": "clerk",
+      "en": "I stay at the desk, sorry!",
+      "zh": "抱歉，我得守着问询台！"
+     }
+    }
+   ]
+  },
+  {
+   "who": "clerk",
+   "en": "Enjoy the city!",
+   "zh": "在这座城市玩得开心！"
+  }
+ ],
+ "phrases": [
+  {
+   "en": "How do I get to ...?",
+   "zh": "去……怎么走？",
+   "line": 1
+  },
+  {
+   "en": "How long does it take?",
+   "zh": "要多久？",
+   "line": 8
+  },
+  {
+   "en": "Thanks for your help!",
+   "zh": "谢谢你的帮助！",
+   "line": 11
+  }
+ ],
+ "teach": [
+  {
+   "en": "subway",
+   "zh": "地铁"
+  },
+  {
+   "en": "taxi",
+   "zh": "出租车"
+  },
+  {
+   "en": "train",
+   "zh": "列车"
+  },
+  {
+   "en": "outside",
+   "zh": "外面"
+  },
+  {
+   "en": "on your right",
+   "zh": "在右手边"
+  }
+ ],
+ "tip": {
+  "zh": "AirTrain 把 JFK 的航站楼接到地铁，在 Jamaica 和 Howard Beach 换乘；离开时才付费。",
+  "en": "The AirTrain links JFK's terminals to the subway and the trains at Jamaica and Howard Beach. You pay when you leave it.",
+  "src": "https://www.jfkairport.com/to-from-airport/air-train"
+ },
+ "drill": [
+  {
+   "type": "meaning",
+   "line": 0
+  },
+  {
+   "type": "meaning",
+   "line": 2
+  },
+  {
+   "type": "english",
+   "line": 1
+  },
+  {
+   "type": "english",
+   "line": 3
+  },
+  {
+   "type": "fill",
+   "line": 8
+  },
+  {
+   "type": "order",
+   "line": 11
+  },
+  {
+   "type": "listen",
+   "word": "taxi"
+  }
+ ],
+ "extra": [
+  "manhattan",
+  "airtrain",
+  "jamaica",
+  "subway"
+ ]
+}
