@@ -103,6 +103,12 @@ registry/apps/odd-word (`convo()` and `recap()` in its src/game.js) is the full 
 (each provider's own switch; one that refuses it is asked again without). A reasoning model left to think can spend a
 thousand tokens and half a minute on a one-line game move.
 
+## Pictures
+
+A message may carry `pictures` (runtime 1.22.7, SPEC.md 6.12): `ask()` hands your `messages` on as they are, and a retry sends the
+picture again with the reason. Check `PAD.ai.pictures` first. `memory()` keeps words only: put a picture on the last message of
+`t.messages` yourself, and it is gone from the next turn, which is what you want at up to 1,400 tokens each.
+
 ## Who retries what
 
 Two kinds of failure, two places:

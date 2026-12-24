@@ -336,3 +336,122 @@ test("a Retry-After longer than the usual wait is kept, and the last failure say
   tick(G.RATE_WAIT[1]); await flush();
   await done;
 });
+
+/* ---- pictures (decisions.md section 127) ---- */
+const JPG = "data:image/jpeg;base64,AAAA";
+const tones = (w, h, v = 1) => ({ w, h, px: new Uint8Array(w * h).fill(v) });
+const pic = (...pictures) => ({ messages: [{ role: "system", content: "rules" }, { role: "user", content: "what is it?", pictures }] });
+
+test("clean() takes pictures an app holds, on a user message, and nothing with an address", () => {
+  const ok = G.clean(pic(JPG, tones(128, 112)));
+  assert.equal(ok.ok, true);
+  assert.equal(ok.r.pictures, 2);
+  assert.equal(ok.r.messages[1].pictures.length, 2);
+  for (const t of ["png", "webp", "gif", "heic"]) assert.equal(G.clean(pic(`data:image/${t};base64,AAAA`)).ok, true, t);
+  for (const p of ["https://example.com/a.jpg", "blob:x", "//x/y.png", "data:image/svg+xml;base64,AAAA", "data:text/html;base64,AAAA", "", null, 5, {},
+    { url: "https://example.com/a.jpg" }, { url: JPG, w: 10, h: 10 }, tones(8, 200), { w: 20, h: 20, px: new Uint8Array(3) }, tones(20, 20, 4)]) {
+    assert.equal(G.clean(pic(p)).code, "bad", JSON.stringify(p)?.slice(0, 60));
+  }
+  assert.equal(G.clean(pic(JPG, JPG, JPG, JPG)).ok, true);
+  assert.equal(G.clean(pic(JPG, JPG, JPG, JPG, JPG)).code, "big");
+  assert.equal(G.clean(pic("data:image/png;base64," + "A".repeat(G.PICTURES.chars))).code, "big");
+  assert.equal(G.clean(pic(tones(1100, 20))).code, "big");
+  for (const role of ["system", "assistant"]) assert.equal(G.clean({ messages: [{ role, content: "x", pictures: [JPG] }] }).code, "bad", role);
+  assert.equal(G.clean({ messages: [{ role: "user", content: "x", pictures: JPG }] }).code, "bad");
+  /* an empty list is a call without pictures, as it always was */
+  const none = G.clean(pic());
+  assert.deepEqual(plain(none.r), plain(G.clean({ messages: [{ role: "system", content: "rules" }, { role: "user", content: "what is it?" }] }).r));
+});
+
+test("hasPictures() agrees with clean(): the store never skips its AI question for a call that turns out to have none", () => {
+  for (const req of [pic(), pic(JPG), msg("x"), { messages: [{ role: "user", content: "x", pictures: null }] }, {}, null]) {
+    const c = G.clean(req);
+    assert.equal(G.hasPictures(req), !!(c.ok && c.r.pictures), JSON.stringify(req));
+  }
+});
+
+test("a picture's size and tokens: 1024 on the long edge, never larger than it is, slivers refused, the estimate not below the providers' own", () => {
+  assert.deepEqual(plain(G.fit(4032, 3024)), { w: 1024, h: 768 });
+  assert.deepEqual(plain(G.fit(300, 200)), { w: 300, h: 200 });
+  assert.equal(G.fit(4000, 40), null);
+  assert.equal(G.enlarge(128, 112), 4);
+  assert.equal(G.enlarge(256, 224), 2);
+  assert.equal(G.enlarge(1024, 20), 1);
+  assert.equal(G.pictureTokens(1024, 1024), 37 * 37);
+  for (const [w, h] of [[1024, 768], [512, 448], [1024, 1024]]) {
+    const patches = Math.ceil(w / 32) * Math.ceil(h / 32);
+    assert.ok(G.pictureTokens(w, h) >= patches * 1.2, `${w} x ${h}: OpenAI counts ${patches * 1.2}`);
+  }
+  assert.equal(G.estimateMessages([{ content: "abcd" }, { content: [{ type: "text", text: "efgh" }, { type: "image_url" }] }]), 3 + G.pictureTokens(1024, 1024));
+});
+
+function pictureGate(over) {
+  const led = G.emptyLedger(), asks = [], opened = [];
+  const env = Object.assign({
+    now: () => NOW, ledger: () => led, budget: () => G.loadBudget(null), changed: () => {},
+    sees: () => null,
+    pictures: (list) => { opened.push(list); return Promise.resolve(list.map((p, i) => ({ url: "data:image/jpeg;base64,R" + i, w: 1024, h: 768 }))); },
+    ask(q) { let done, no; const p = new Promise((a, b) => { done = a; no = b; }); p.stop = () => {}; asks.push({ q, done, no }); return p; },
+  }, over);
+  return { gate: G.gate(env), led, asks, opened };
+}
+const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+
+test("the gate opens the pictures, asks the player with them, and only then sends them, before the words, for the vision model", async () => {
+  const s = pictureGate(), shown = [];
+  let yes;
+  const p = s.gate.chat("wolf", pic(JPG, tones(128, 112)), null, null, (ready) => { shown.push(ready); return new Promise((r) => { yes = r; }); });
+  await settle();
+  assert.equal(s.asks.length, 0, "nothing goes out while the question is up");
+  assert.equal(shown[0].length, 2);
+  assert.equal(s.gate.busy(), 1);
+  yes(true);
+  await settle();
+  const q = s.asks[0].q;
+  assert.equal(q.pictures, true);
+  assert.deepEqual(plain(q.messages), [{ role: "system", content: "rules" }, { role: "user", content: [
+    { type: "image_url", image_url: { url: "data:image/jpeg;base64,R0" } }, { type: "image_url", image_url: { url: "data:image/jpeg;base64,R1" } },
+    { type: "text", text: "what is it?" }] }]);
+  assert.equal(s.gate.held().all, G.estimate("rules\nwhat is it?\n") + 2 * G.pictureTokens(1024, 768) + G.LIMITS.defOut, "the budget holds the pictures too");
+  s.asks[0].done("a cat");
+  const r = await p;
+  assert.equal(r.text, "a cat");
+  assert.equal(r.usage.in, G.estimate("rules\nwhat is it?\n") + 2 * G.pictureTokens(1024, 768), "no counts from the provider: pictures are in the estimate");
+  assert.equal(s.led.days[G.dayKey(NOW)]["app:wolf"].in, r.usage.in);
+});
+
+test("no pictures leave without a yes: refused, nobody to ask, stopped or closed while asking, a blind line, a spent budget", async () => {
+  let s = pictureGate();
+  await assert.rejects(s.gate.chat("a", pic(JPG), null, null, () => Promise.resolve(false)), { code: "denied" });
+  await assert.rejects(s.gate.chat("a", pic(JPG)), { code: "denied" });
+  await assert.rejects(s.gate.chat("a", pic(JPG), null, null, () => Promise.resolve("yes")), { code: "denied" });
+  let yes;
+  const ask = () => new Promise((r) => { yes = r; });
+  const p = s.gate.chat("a", pic(JPG), null, null, ask), stopped = assert.rejects(p, { code: "stopped" });
+  await settle(); p.stop(); yes(true); await stopped;
+  const c = s.gate.chat("a", pic(JPG), null, null, ask), closed = assert.rejects(c, { code: "stopped" });
+  await settle(); s.gate.stopApp("a"); yes(true); await closed; await settle();
+  assert.equal(s.asks.length, 0);
+  assert.equal(s.gate.busy(), 0);
+  assert.deepEqual(plain(s.led.days), {}, "nothing was metered");
+
+  s = pictureGate({ sees: () => "blind" });
+  let asked = 0;
+  await assert.rejects(s.gate.chat("a", pic(JPG), null, null, () => { asked++; return Promise.resolve(true); }), { code: "blind" });
+  assert.equal(s.opened.length, 0, "a line that cannot see: the picture is not even opened");
+  s = pictureGate({ budget: () => G.loadBudget({ v: 1, apps: { wolf: { day: 500 } } }) });
+  await assert.rejects(s.gate.chat("wolf", pic(JPG), null, null, () => { asked++; return Promise.resolve(true); }), { code: "over" });
+  assert.equal(asked, 0, "the player is not asked about a call that would be refused anyway");
+  s = pictureGate({ pictures: () => { const e = new Error("bad"); e.code = "bad"; return Promise.reject(e); } });
+  await assert.rejects(s.gate.chat("a", pic(JPG), null, null, () => Promise.resolve(true)), { code: "bad" });
+});
+
+test("a call without pictures never touches the picture path", async () => {
+  const s = pictureGate({ sees: () => { throw new Error("sees"); }, pictures: () => { throw new Error("pictures"); } });
+  const p = s.gate.chat("a", msg("hi"), null, null, () => { throw new Error("consent"); });
+  assert.equal(s.asks.length, 1, "it goes out at once");
+  assert.equal(s.asks[0].q.pictures, undefined);
+  assert.deepEqual(plain(s.asks[0].q.messages), [{ role: "user", content: "hi" }]);
+  s.asks[0].done("ok");
+  assert.equal((await p).text, "ok");
+});

@@ -137,6 +137,8 @@
 <!-- the runtime's rules for notes from apps (limits, the dialog's preview) and its speech (voices, limits) -->
 <script src="../runtime/notetext.js"></script>
 <script src="../runtime/aigate.js"></script>
+<!-- an app's pictures scaled down and stripped as on the handheld, for PAD.ai and for a large file -->
+<script src="../runtime/pictures.js"></script>
 <!-- a real model on this computer in place of the fake AI, when asked for -->
 <script src="../runtime/ai.js"></script>
 <script src="../runtime/speech.js"></script>
@@ -369,7 +371,7 @@
       json: r.json, quick: r.quick, room: !r.quick, onUsage: function (u) { use = u; }, onText: function (piece) { post({ op: "aitext", i: i, piece: piece }); } });
     aiTimers[i] = { stop: p.stop, timer: 0 };
     p.then(function (text) {
-      var u = use ? { in: use.in, out: use.out, cached: use.cached, est: false } : { in: G.estimate(G.messagesText(r.messages)), out: G.estimate(text), cached: 0, est: true };
+      var u = use ? { in: use.in, out: use.out, cached: use.cached, est: false } : { in: G.estimateMessages(r.messages), out: G.estimate(text), cached: 0, est: true };
       if (!aiTimers[i]) return;
       delete aiTimers[i];
       aiUse.calls++; aiUse.in += u.in; aiUse.out += u.out;
@@ -384,6 +386,8 @@
       if (!aiTimers[i]) return;
       delete aiTimers[i];
       log("ERROR ai: " + (AIWHY[e.code] || e.code) + (e.said ? " (" + e.said + ")" : ""));
+      /* as settings.js saysBlind(): the service itself speaks of pictures */
+      if (r.pictures && /^(http|server|model)$/.test(e.code) && /image|vision|visual|multi-?modal/i.test(e.said || "")) { post({ op: "aied", i: i, error: "blind" }); return; }
       post({ op: "aied", i: i, error: { down: "offline", hidden: "offline", cors: "http", lna: "http", mixed: "http", page: "http", model: "http" }[e.code] || e.code });
     });
   }
@@ -399,6 +403,17 @@
     }
     return out;
   }
+  /* what the fake says about pictures: how many arrived, their sizes, and where the first is dark, measured, so an app can see
+     that the right picture came through the right way up */
+  function fakeLook(ready) {
+    return window.LopdaPictures.pixels(ready[0].url, 3, 3).then(function (im) {
+      var W = ["top left", "top", "top right", "left", "middle", "right", "bottom left", "bottom", "bottom right"], lum = [], i, d = im.data;
+      for (i = 0; i < 9; i++) lum.push(0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]);
+      var lo = lum.indexOf(Math.min.apply(null, lum)), hi = lum.indexOf(Math.max.apply(null, lum));
+      return ready.length + (ready.length > 1 ? " pictures" : " picture") + ", " + ready.map(function (p) { return p.w + " x " + p.h; }).join(", ") +
+        (lum[hi] - lum[lo] < 8 ? "; the first is one even tone" : "; the first is darkest at the " + W[lo] + ", lightest at the " + W[hi]) + ". ";
+    });
+  }
   var aiUse = { calls: 0, in: 0, out: 0 }, aiTimers = {};
   function aiReset() { Object.keys(aiTimers).forEach(function (k) { clearInterval(aiTimers[k].timer); if (aiTimers[k].stop) aiTimers[k].stop(); }); aiTimers = {}; }
   function aiOp(d) {
@@ -412,24 +427,44 @@
       return;
     }
     if ((manifest.permissions || []).indexOf("ai") < 0) { log('ERROR PAD.ai needs "permissions": ["ai"] in manifest.json'); fail("denied"); return; }
-    if (d.kind === "status") { post({ op: "aied", i: d.i, v: { state: "ready", left: { day: G.DEFAULTS.day, month: G.DEFAULTS.month } } }); return; }
+    if (d.kind === "status") { post({ op: "aied", i: d.i, v: { state: "ready", left: { day: G.DEFAULTS.day, month: G.DEFAULTS.month }, pictures: LOCAL.base ? "maybe" : "yes" } }); return; }
     if (d.kind === "usage") { post({ op: "aied", i: d.i, v: { calls: aiUse.calls, in: aiUse.in, out: aiUse.out } }); return; }
-    /* two fake lines, so an app's line picker has something to pick */
-    if (d.kind === "lines" && LOCAL.base) { post({ op: "aied", i: d.i, v: [{ id: "l1", name: "Local", model: LOCAL.model, def: true }] }); return; }
-    if (d.kind === "lines") { post({ op: "aied", i: d.i, v: [{ id: "l1", name: "Fake A", model: "fake-a", def: true }, { id: "l2", name: "Fake B", model: "fake-b", def: false }] }); return; }
+    /* two fake lines, so an app's line picker has something to pick; the second cannot read pictures */
+    if (d.kind === "lines" && LOCAL.base) { post({ op: "aied", i: d.i, v: [{ id: "l1", name: "Local", model: LOCAL.model, def: true, pictures: "maybe" }] }); return; }
+    if (d.kind === "lines") { post({ op: "aied", i: d.i, v: [{ id: "l1", name: "Fake A", model: "fake-a", def: true, pictures: "yes" }, { id: "l2", name: "Fake B", model: "fake-b", def: false, pictures: "no" }] }); return; }
     if (d.kind !== "chat") return;
     var c = G.clean(d.req);
     if (!c.ok) { log("ERROR PAD.ai.chat: " + c.code); fail(c.code); return; }
     var r = c.r, last = r.messages[r.messages.length - 1].content.replace(/\s+/g, " ").slice(0, 80);
-    var text = r.json ? JSON.stringify(fakeJson(r.messages[r.messages.length - 1].content)) : "(fake AI) " + last;
+    var ask = r.messages[r.messages.length - 1].content;
     if (r.line && r.line !== "l1" && r.line !== "l2") { log("ai.chat: no line " + r.line); fail("noline"); return; }
     log("ai.chat" + (r.line ? " [" + r.line + "]" : "") + (r.game ? " " + r.game : "") + (r.who ? "/" + r.who : "") + ": " + last);
-    if (LOCAL.base) { aiReal(r, d.i, post); return; }
-    var pos = 0, i = d.i;
+    if (!r.pictures) { aiGo(r, d.i, post, ask, ""); return; }
+    if (r.line === "l2") { log("ai.chat: Fake B cannot read pictures"); fail("blind"); return; }
+    var list = [], ready;
+    r.messages.forEach(function (m) { if (m.pictures) list = list.concat(m.pictures); });
+    aiTimers[d.i] = { timer: 0 };
+    window.LopdaPictures.ready(list).then(function (got) { ready = got; return fakeLook(got); }).then(function (look) {
+      if (!aiTimers[d.i]) return;
+      log("ai.chat pictures: " + ready.map(function (p) { return p.w + " x " + p.h + ", " + Math.round(p.url.length * 3 / 4 / 1024) + " KB"; }).join("; ") + " (the handheld asks the player before an app's first picture)");
+      r.messages = G.withPictures(r.messages, ready);
+      aiGo(r, d.i, post, ask, look);
+    }, function (e) {
+      if (!aiTimers[d.i]) return;
+      delete aiTimers[d.i]; log("ERROR PAD.ai.chat: a picture is " + (e.code || "bad")); fail(e.code || "bad");
+    });
+  }
+  /* the call itself: ask is the last message's words, look what the fake saw */
+  function aiGo(r, i, post, ask, look) {
+    var G = window.LopdaAiGate, text;
+    if (LOCAL.base) { aiReal(r, i, post); return; }
+    if (r.json) { text = fakeJson(ask); if (look && typeof text.say === "string") text.say = "(fake AI) " + look.trim(); text = JSON.stringify(text); }
+    else text = "(fake AI) " + look + ask.replace(/\s+/g, " ").slice(0, 80);
+    var pos = 0;
     var timer = setInterval(function () {
       if (pos >= text.length) {
         clearInterval(timer); delete aiTimers[i];
-        var use = { in: G.estimate(G.messagesText(r.messages)), out: G.estimate(text), cached: 0, est: true };
+        var use = { in: G.estimateMessages(r.messages), out: G.estimate(text), cached: 0, est: true };
         aiUse.calls++; aiUse.in += use.in; aiUse.out += use.out;
         var v = { text: text, usage: use };
         if (r.json) v.json = JSON.parse(text);
@@ -602,6 +637,11 @@
   document.getElementById("filecancel").onclick = function () { log("importFile cancelled"); endImport(null); };
   document.getElementById("filein").onchange = function () {
     var f = this.files && this.files[0]; if (!f || !pendingImport) return;
+    if (f.size > FILE_MAX && /^image\/(png|jpeg|webp|gif|heic|heif)$/.test(f.type)) {
+      window.LopdaPictures.shrink(f).then(function (v) { log("importFile " + f.name + " (" + f.size + " bytes, scaled down to fit 2 MB)"); endImport(v); },
+        function () { log("importFile: could not read " + f.name); endImport(null); });
+      return;
+    }
     if (f.size > FILE_MAX) { log("importFile: " + f.name + " is over 2 MB"); endImport(null); return; }
     var text = /^text\/|^application\/json$/.test(f.type), r = new FileReader();
     r.onload = function () { log("importFile " + f.name + " (" + f.size + " bytes)"); endImport({ name: f.name, type: f.type, data: r.result }); };
