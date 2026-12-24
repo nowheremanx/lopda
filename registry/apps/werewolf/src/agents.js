@@ -95,15 +95,17 @@ var WWAI = (function () {
       "have no real lead, keep the shot rather than hit a good player: a wrong shot costs the good side two players. If " +
       "you are accused, you may say you are the hunter to stop a wrong vote: it is believed more often than not, and a " +
       "werewolf who fakes it risks the real hunter's word.";
-    return "HOW TO PLAY A WEREWOLF: look like a good player. THE KILLS: you win when " + gods + " or " + vil + " are out, " +
+    return "HOW TO PLAY A WEREWOLF: while the good side can still outvote you, look like a good player. Your teammates are on " +
+      "your side even when one of them speaks openly: never vote against a teammate to look good once your votes are enough to win. THE KILLS: you win when " + gods + " or " + vil + " are out, " +
       "so pick one of the two and finish it: a claimed seer first if not your teammate, then the witch once she shows " +
       "herself" + (H ? ", and never kill a player you suspect is the hunter unless you can afford the shot" : "") + "; or the villagers if the gods are hidden. A dawn with nobody dead means the witch used her save, and she " +
       "may vouch for that player. CLAIMING THE SEER: if the real seer claims, and above all if they call one of you a " +
       "werewolf, one of you should claim the seer the same day. Keep a fake seer's checks consistent: give the same " +
-      "checks every day plus one new one, call good players who are likely good (never a player the night killed a " +
-      "werewolf), and call the real seer or a strong good player a werewolf. List your made-up checks in \"claim\". " +
+      "checks every day plus one new one, call good players who are likely good (never call a werewolf a player the night killed, nor one you " +
+      "attacked who survived: the witch knows both are good), and call the real seer or a strong good player a werewolf. List your made-up checks in \"claim\". " +
       (k > 2 ? "WITH YOUR TEAMMATES" : "WITH YOUR TEAMMATE") + ": vote together, but do not defend each other loudly or say the same " +
-      "things; a little doubt between you looks real. If a teammate is caught for sure, voting them out can save you.";
+      "things; a little doubt between you looks real. Voting out a caught teammate can save the rest only while the good " +
+      "side still holds the vote; check THE COUNT first.";
   }
 
   function system(G, i, env) {
@@ -121,15 +123,16 @@ var WWAI = (function () {
     /* the witch's victim and whom she saved are events of their own: the question that named the victim is replaced by a
        short tag in her memory once she answered, so without these she forgot whom she saved (owner's first game, 0.1.0) */
     if (e.k === "victim") return "Night " + d + ": the werewolves attacked " + who(G, e.s) + ".";
-    if (e.k === "knife") return "Night " + d + ": the werewolves chose to kill " + who(G, e.s) + ".";
+    if (e.k === "knife") return "Night " + d + ": " + (e.s === null ? "the werewolves made no kill." : "the werewolves chose to kill " + who(G, e.s) + ".");
     if (e.k === "witch") return "Night " + d + ": you " + (e.save ? "used your save on " + (e.saved != null ? who(G, e.saved) : "the victim") : e.poison != null ? "poisoned " + who(G, e.poison) : "used no potion") + ".";
     if (e.k === "check") return "Night " + d + ": your check: " + who(G, e.s) + " is " + (e.wolf ? "a WEREWOLF" : "good") + ".";
     if (e.k === "dawn") return "Day " + d + " dawn: " + (e.dead.length ? "died in the night: " + e.dead.map(function (x) { return who(G, x); }).join(", ") : "nobody died in the night") + ".";
     if ((e.k === "speak" || e.k === "pk" || e.k === "last") && e.s === i && e.ai && !all) return null;
     var me = e.s === i ? "You (" + who(G, e.s) + ")" : who(G, e.s);
+    if (e.drop) return me + " lost the connection and said nothing.";
     if (e.k === "speak") return me + " said: " + LoAgents.quote(e.text, 160);
     if (e.k === "pk") return me + " (tied) said: " + LoAgents.quote(e.text, 160);
-    if (e.k === "last") return me + " last words: " + LoAgents.quote(e.text, 120);
+    if (e.k === "last") return e.drop ? me + " lost the connection and said no last words." : me + " last words: " + LoAgents.quote(e.text, 120);
     if (e.k === "votes") {
       var v = [];
       (e.voters || []).forEach(function (x) { var t = e.votes[x]; v.push(t === null ? (x + 1) + " abstained" : (x + 1) + "->" + (t + 1)); });
@@ -197,11 +200,32 @@ var WWAI = (function () {
     var w = G.w, r = w.roles[i], out = [];
     if (r === "wolf") {
       out.push((wolves(G) > 2 ? "Your teammates: " : "Your teammate: ") + mates(G, i).map(function (k) { return who(G, k) + (w.alive[k] ? "" : " (out)"); }).join(", ") + ".");
+      /* the count, worked out by code from what every werewolf knows (who is in, who is a werewolf): a model that has to
+         count for itself can miss that the vote is already theirs (the owner's game, 2026-12-24: three werewolves of five
+         voted out their own teammate, who had named the winning vote) */
+      var liveW = mates(G, i).concat([i]).filter(function (k) { return w.alive[k]; }).length, liveAll = WW.alive(w).length, others = liveAll - liveW;
+      out.push("THE COUNT: " + liveAll + " players are in: " + liveW + " werewolves (you and your teammates) and " + others + " others.");
+      if (liveW > others) out.push("Your votes alone decide every vote now: if all " + liveW + " werewolves vote for the same player, that " +
+        "player is out, whatever the others do. Hiding gains you nothing any more. Agree on one target and all vote for it; if a teammate " +
+        "has named a target, that is the plan.");
+      else if (liveW === others) out.push("Your votes equal the others': all werewolves voting together forces at least a tie.");
       var kills = w.events.filter(function (e) { return e.k === "knife"; }).map(function (e) { return "night " + e.d + " " + who(G, e.s); });
       if (kills.length) out.push("Your kills so far: " + kills.join("; ") + ".");
+      /* private knowledge, marked as such where it is read: in four of the owner's six-seat runs a werewolf named in public
+         the player they had attacked on a night nobody died, which only the wolves and the witch can know (2026-12-24) */
+      var spared = w.events.filter(function (e, k) {
+        if (e.k !== "knife" || e.s === null) return false;
+        for (var j = k + 1; j < w.events.length; j++) if (w.events[j].k === "dawn") return w.events[j].dead.indexOf(e.s) < 0;
+        return false;
+      });
+      if (kills.length) out.push("PRIVATE: whom you attacked is known only to the werewolves and the witch; the table knows only who " +
+        "died at dawn. Saying in public who was attacked or saved shows you are a werewolf." + (spared.length ? " " + spared.map(function (e) {
+          return who(G, e.s);
+        }).join(", ") + " survived your attack, so the witch knows " + (spared.length > 1 ? "they are" : "that player is") +
+        " good: a fake seer who calls " + (spared.length > 1 ? "one of them" : "that player") + " a werewolf is caught at once." : ""));
     } else if (r === "seer") {
       var ch = w.events.filter(function (e) { return e.k === "check"; }).map(function (e) { return who(G, e.s) + (e.wolf ? " WEREWOLF" : " good") + " (night " + e.d + ")"; });
-      out.push(ch.length ? "Your checks so far: " + ch.join("; ") + "." : "You have no checks yet.");
+      out.push(ch.length ? "Your checks so far: " + ch.join("; ") + ". PRIVATE: only you know them; giving them shows you are the seer." : "You have no checks yet.");
     } else if (r === "hunter") {
       out.push("Your shot: " + (w.alive[i] ? "ready; it fires only if the werewolves kill you or you are voted out, not if you are poisoned." : "spent or lost") + ".");
     } else if (r === "witch") {
@@ -215,9 +239,42 @@ var WWAI = (function () {
       var vs = w.events.filter(function (e) { return e.k === "victim" && e.to && e.to.indexOf(i) >= 0; });
       if (vs.length) out.push("Certain, from the rules (the werewolves cannot attack a werewolf): " + vs.map(function (e) {
         return who(G, e.s) + " (attacked night " + e.d + ")";
-      }).join(", ") + (vs.length > 1 ? " are" : " is") + " not a werewolf. Only you and the werewolves know this.");
+      }).join(", ") + (vs.length > 1 ? " are" : " is") + " not a werewolf. PRIVATE: only you and the werewolves know whom " +
+        "they attacked and whom you saved; saying it shows you are the witch (or a werewolf).");
     }
     return out.join(" ");
+  }
+
+  /* a werewolf's speech that names, as attacked or saved, a player its team attacked and the witch saved: only the
+     wolves and the witch know that, so saying it gives the speaker away. Code checks it, and the speech goes back once
+     with the reason (telling the model the fact was private was not enough: 2 of 10 still said it, 2026-12-24) */
+  var NIGHT_WORDS = ["被救", "救了", "救的", "救下", "没死", "刀口", "被刀", "刀的", "挨了一刀", "挨刀", "目标", "saved", "attacked", "targeted", "survived"];
+  /* the players the werewolves attacked who were alive at the next dawn: the witch saved them */
+  function sparedBy(G) {
+    var w = G.w, out = [];
+    w.events.forEach(function (e, k) {
+      if (e.k !== "knife" || e.s === null) return;
+      for (var j = k + 1; j < w.events.length; j++) if (w.events[j].k === "dawn") { if (w.events[j].dead.indexOf(e.s) < 0) out.push(e.s); return; }
+    });
+    return out;
+  }
+  function tells(G, i, text) {
+    var w = G.w;
+    if (w.roles[i] !== "wolf") return null;
+    var t = String(text || ""), spared = sparedBy(G);
+    for (var n = 0; n < spared.length; n++) {
+      var x = spared[n], marks = [(x + 1) + "号", (x + 1) + " 号", "seat " + (x + 1), G.names[x]];
+      var parts = t.split(/[。！？!?.；;\n]/);
+      for (var p = 0; p < parts.length; p++) {
+        var seg = parts[p], segl = seg.toLowerCase();
+        if (!marks.some(function (m) { return m && segl.indexOf(String(m).toLowerCase()) >= 0; })) continue;
+        if (NIGHT_WORDS.some(function (wd) { return segl.indexOf(wd) >= 0; })) {
+          return "that speech says " + who(G, x) + " was attacked or saved; only the werewolves and the witch know whom the night " +
+            "attacked, so saying it shows you are a werewolf. Say your speech again without it.";
+        }
+      }
+    }
+    return null;
   }
 
   function seatOf(v, ok) {
@@ -258,10 +315,23 @@ var WWAI = (function () {
   /* one turn for seat i: a model call, or the player's own answer where env.human(i) says the seat is theirs. A turn
      already answered for this decision (G.pend, saved with the game) is not asked again after a pause. The model's turn
      joins its memory only when the model itself answered. ctx is what the player's screen needs to ask the same. */
-  function call(G, i, env, kind, question, answer, validate, fallback, ctx) {
+  /* a line that stops answering is a drop, said at the table, never played by a rule bot behind the player's back (the
+     owner, 2026-12-24); a model that answers but breaks the rules twice is not a drop, and the rule bot's move, marked,
+     stands for it; with no AI at all (none, nokey) the whole game is a bot game and says so from the start */
+  var DROP = { offline: 1, timeout: 1, busy: 1, over: 1, off: 1, noline: 1 };
+  function call(G, i, env, kind, question, answer, validate, fallback, ctx, skipped) {
     var w = G.w, key = w.events.length + ":" + kind + ":" + i, done;
     if (!G.pend) G.pend = {};
     if (G.pend[key]) { done = Promise.resolve({ value: G.pend[key], via: "kept" }); done.stop = function () {}; return done; }
+    /* the player chose to let a dropped seat sit this one out: its turn passes, and the table is told */
+    if (G.skip && G.skip[key]) {
+      var why = G.skip[key];
+      delete G.skip[key];
+      G.minds.push({ at: w.events.length, d: w.day, ph: w.phase, s: i, k: kind, via: "skip", why: why });
+      G.pend[key] = skipped; if (env.saved) env.saved();
+      done = Promise.resolve({ value: skipped, via: "skip" }); done.stop = function () {};
+      return done;
+    }
     function hold(v) { G.pend[key] = v; if (env.saved) env.saved(); }
     if (env.human && env.human(i)) {
       var hp = env.ask(i, kind, ctx || {});
@@ -275,7 +345,14 @@ var WWAI = (function () {
     if (env.think) env.think(i, true);
     var p = LoAgents.ask({ messages: tn.messages, chat: env.chat, line: env.line ? env.line(i) : undefined,
       game: env.game, who: "seat" + (i + 1), max: kind === "speech" || kind === "last words" || kind === "after" ? 650 : 450,
-      onRetry: function (t) { if (env.retry) env.retry(i, t); }, validate: validate, fallback: fallback });
+      onRetry: function (t) { if (env.retry) env.retry(i, t); }, validate: validate, fallback: function (why) {
+        if (DROP[why] && env.drops) {
+          var e = new Error("drop"); e.code = "drop"; e.why = why; e.seat = i; e.key = key; e.kind = kind;
+          G.minds.push({ at: w.events.length, d: w.day, ph: w.phase, s: i, k: kind, via: "drop", why: why });
+          throw e;
+        }
+        return fallback(why);
+      } });
     var q = p.then(function (r) {
       tn.keep(r);
       if (env.think) env.think(i, false);
@@ -309,19 +386,29 @@ var WWAI = (function () {
       var fb = function () { return { t: botAct(G, d).target, say: "", think: "" }; };
       var ask1 = track(call(G, lead, env, "kill", "Choose tonight's kill" + (d.seats.length > 1 ? " and tell your " + (d.seats.length > 2 ? "teammates" : "teammate") + " why in one line" : "") +
         ". You may pick seats " + opts + ".", '{"think": "...", "kill": seat number' + (d.seats.length > 1 ? ', "say": "to your teammate"' : "") + "}", valid, fb,
-        { options: d.options, mates: ws.slice(1), proposal: null }));
+        { options: d.options, mates: ws.slice(1), proposal: null }, { skip: 1 }));
       out = ask1.then(function (r) {
+        /* a lead who sat out: the last wolf decides alone; the only wolf sat out: no kill tonight */
+        if (r.value.skip) {
+          if (d.seats.length < 2) return { target: null, skip: true };
+          halt();
+          return track(call(G, last2, env, "kill", "Choose tonight's kill; your teammates have no say tonight. You may pick seats " + opts + ".",
+            '{"think": "...", "kill": seat number}', valid, function () { return { t: botAct(G, d).target, think: "" }; },
+            { options: d.options, mates: ws.slice(0, -1), proposal: null }, { skip: 1 })).then(function (r3) {
+              return r3.value.skip ? { target: null, skip: true } : { target: r3.value.t };
+            });
+        }
         if (d.seats.length < 2) return { target: r.value.t };
         halt();
         var p = r.value;
         return track(call(G, last2, env, "kill", "Your teammate " + who(G, lead) + " proposes killing " + who(G, p.t) +
           (p.say ? ": " + LoAgents.quote(p.say, 160) : ".") + " Agree, or pick another; your answer is final. You may pick seats " + opts + ".",
           '{"think": "...", "kill": seat number}', valid, function () { return { t: p.t, think: "" }; },
-          { options: d.options, mates: ws.slice(0, -1), proposal: { by: lead, t: p.t, say: p.say || "" } })).then(function (r2) { return { target: r2.value.t }; });
+          { options: d.options, mates: ws.slice(0, -1), proposal: { by: lead, t: p.t, say: p.say || "" } }, { t: p.t, skip: 1 })).then(function (r2) { return { target: r2.value.t }; });
       });
     } else if (d.kind === "witch") {
       var popts = d.options.map(function (x) { return x + 1; }).join(", ");
-      var q = (d.victim !== null ? "Tonight the werewolves attacked " + who(G, d.victim) + "." : "You no longer have your save, so you are not told who was attacked.") +
+      var q = (d.victim !== null ? "Tonight the werewolves attacked " + who(G, d.victim) + "." : w.potions.save ? "Nobody was attacked tonight." : "You no longer have your save, so you are not told who was attacked.") +
         (d.canSave ? " You may save them." : d.victim !== null ? " You may not save them (you can save yourself only on the first night)." : "") +
         (d.canPoison ? " You may poison one of seats " + popts + "." : " Your poison is used.") + " At most one potion tonight.";
       out = track(call(G, d.seat, env, "potions", q, '{"think": "...", "save": true or false, "poison": seat number or "none"}', function (j) {
@@ -332,7 +419,7 @@ var WWAI = (function () {
         if (save && pz !== null) return { error: "at most one potion a night." };
         return { value: { save: save, poison: pz, think: thought(j, env) } };
       }, function () { var a = botAct(G, d); return { save: !!a.save, poison: a.poison == null ? null : a.poison }; },
-        { victim: d.victim, canSave: d.canSave, canPoison: d.canPoison, options: d.options })).then(function (r) {
+        { victim: d.victim, canSave: d.canSave, canPoison: d.canPoison, options: d.options }, { save: false, poison: null, skip: 1 })).then(function (r) {
         return { save: r.value.save, poison: r.value.poison };
       });
     } else if (d.kind === "seer") {
@@ -340,7 +427,9 @@ var WWAI = (function () {
       out = track(call(G, d.seat, env, "check", "Choose one player to check: seats " + sopts + ".", '{"think": "...", "check": seat number}', function (j) {
         var t = seatOf(j && j.check, d.options);
         return t === null ? { error: "check must be one of seats " + sopts + "." } : { value: { t: t, think: thought(j, env) } };
-      }, function () { return { t: botAct(G, d).target }; }, { options: d.options })).then(function (r) { return { target: r.value.t }; });
+      }, function () { return { t: botAct(G, d).target }; }, { options: d.options }, { t: null, skip: 1 })).then(function (r) {
+        return r.value.skip ? { target: null, skip: true } : { target: r.value.t };
+      });
     } else if (d.kind === "speak" || d.kind === "last") {
       var last = d.kind === "last", max = last ? L.last : L.say, i = d.seat;
       var q2 = last ? "You are out. Say your last words." : d.pk ? "You are in the tie. Say once more why the others should not put you out." : "Your speech.";
@@ -349,6 +438,8 @@ var WWAI = (function () {
           if (!j) return { error: "answer with the JSON." };
           var bad = LoAgents.checkLine(j.say, { max: max });
           if (bad) return { error: bad + "." };
+          var slip = tells(G, i, j.say);
+          if (slip) return { error: slip };
           var claim = null;
           if (j.claim != null) {
             if (!Array.isArray(j.claim)) return { error: "claim must be null or a list." };
@@ -359,13 +450,17 @@ var WWAI = (function () {
               res.push({ s: t, wolf: c.wolf });
             }
             claim = { role: "seer", results: res };
+            /* a werewolf's fake check on a player the witch saved is a lie she can see */
+            if (G.w.roles[i] === "wolf") for (var q = 0; q < res.length; q++) if (res[q].wolf && sparedBy(G).indexOf(res[q].s) >= 0)
+              return { error: "the witch saved " + who(G, res[q].s) + " from your attack, so she knows that player is good: calling them a werewolf shows your claim is false. Answer again." };
           }
           return { value: { text: j.say.trim(), claim: claim, think: thought(j, env), ai: 1 } };
         }, function () {
           var a = botAct(G, d);
           return { text: botText(G, i, a.claim, last, env), claim: a.claim || null, bot: 1 };
-        }, { last: last, pk: !!d.pk, max: max })).then(function (r) {
+        }, { last: last, pk: !!d.pk, max: max }, { text: "", drop: 1, skip: 1 })).then(function (r) {
           var a = { text: r.value.text };
+          if (r.value.drop) a.drop = 1;
           if (r.value.claim) a.claim = r.value.claim;
           if (r.via === "ai" || (r.via === "kept" && r.value.ai)) a.ai = 1;
           return a;
@@ -381,7 +476,7 @@ var WWAI = (function () {
             if (nobody(j.vote)) return { value: { t: null, think: thought(j, env) } };
             var t = seatOf(j.vote, o);
             return t === null ? { error: "vote must be one of seats " + list + ", or \"abstain\"." } : { value: { t: t, think: thought(j, env) } };
-          }, function () { var b = botAct(G, d).votes[x]; return { t: b == null ? null : b }; }, { options: o, pk: !!d.pk })).then(function (r) { return r.value.t; });
+          }, function () { var b = botAct(G, d).votes[x]; return { t: b == null ? null : b }; }, { options: o, pk: !!d.pk }, { t: null, skip: 1 })).then(function (r) { return r.value.t; });
       });
       out = Promise.all(ps).then(function (vs) {
         var votes = G.w.roles.map(function () { return null; });
@@ -396,7 +491,7 @@ var WWAI = (function () {
           if (j.shoot === undefined || nobody(j.shoot)) return { value: { t: null, think: thought(j, env) } };
           var t = seatOf(j.shoot, d.options);
           return t === null ? { error: "shoot must be one of seats " + hopts + ", or \"none\"." } : { value: { t: t, think: thought(j, env) } };
-        }, function () { var a = botAct(G, d); return { t: a.target == null ? null : a.target }; }, { options: d.options }))
+        }, function () { var a = botAct(G, d); return { t: a.target == null ? null : a.target }; }, { options: d.options }, { t: null, skip: 1 }))
         .then(function (r) { return { target: r.value.t }; });
     } else {
       out = Promise.reject(new Error("kind " + d.kind));

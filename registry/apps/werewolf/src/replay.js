@@ -53,7 +53,8 @@ var WWR = (function () {
     switch (e.k) {
       case "role": s = seat(e.s); if (s < 0 || !ROLES[e.role]) return null; c.s = s; c.role = e.role; break;
       case "mates": c.seats = seatList(e.seats); if (!c.seats) return null; break;
-      case "knife": case "victim": case "out": s = seat(e.s); if (s < 0) return null; c.s = s; break;
+      case "knife": if (e.s === null) { c.s = null; break; } s = seat(e.s); if (s < 0) return null; c.s = s; break;
+      case "victim": case "out": s = seat(e.s); if (s < 0) return null; c.s = s; break;
       case "check": s = seat(e.s); if (s < 0) return null; c.s = s; c.wolf = e.wolf === true; break;
       case "witch":
         c.save = e.save === true; c.saved = seatOrNull(e.saved); c.poison = seatOrNull(e.poison);
@@ -68,6 +69,7 @@ var WWR = (function () {
           if (res.length) c.claim = { role: "seer", results: res };
         }
         if (e.ai) c.ai = 1;
+        if (e.drop) c.drop = 1;
         break;
       case "votes":
         if (!Array.isArray(e.votes) || e.votes.length !== N) return null;
@@ -101,7 +103,8 @@ var WWR = (function () {
       if (!m || seat(m.s) < 0) return;
       var at = int(m.at, 0, MAX_EVENTS);
       if (at === null) return;
-      var c = { at: at, s: m.s, k: str(m.k, 20), via: m.via === "ai" || m.via === "human" || m.via === "kept" ? m.via : "fallback" };
+      var c = { at: at, s: m.s, k: str(m.k, 20), via: ["ai", "human", "kept", "drop", "skip"].indexOf(m.via) >= 0 ? m.via : "fallback" };
+      if (m.ph === "night" || m.ph === "day") c.ph = m.ph;
       if (m.think) c.think = str(m.think, MAX_THINK);
       if (m.why) c.why = str(m.why, 40);
       minds.push(c);
