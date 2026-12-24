@@ -49,7 +49,13 @@ var ART = {}, STREET;
   ];
   function dark(rows) { return rows.map(function (r, y) { return r.replace(/3/g, function () { return "1"; }); }); }
   function horns(rows, a, b) { var up = "", n = rows[0].length; for (var i = 0; i < n; i++) up += i === a || i === b ? "0" : "."; return [up].concat(rows); }
+  /* 老周's straw hat and 学霸's aerial go on the same dark rider */
+  function over(rows, at, hat) { return rows.map(function (r, y) { var h = hat[y]; if (!h) return r; return r.split("").map(function (c, x) { var q = h[x - at]; return q && q !== " " ? q : c; }).join(""); }); }
+  function aerial(rows, x) { var n = rows[0].length, dot = "", pole = ""; for (var i = 0; i < n; i++) { dot += i === x ? "3" : Math.abs(i - x) === 1 ? "0" : "."; pole += i === x ? "0" : "."; } return [pole, dot, pole].concat(rows); }
   ART = LoGame.sprites({
+    side3: over(dark(side), 5, ["  0000 ", "00333300", "00000000"]), back3: over(dark(back), 0, ["..00000..", "003333300", "000000000"]), front3: over(dark(front), 0, ["..00000..", "003333300", "000000000"]),
+    side4: aerial(dark(side), 9), back4: aerial(dark(back), 4), front4: aerial(dark(front), 4),
+    king: ["0..0..0", "00.0.00", "0333330", "0000000"],
     side: side, back: back, front: front,
     side2: horns(dark(side), 7, 11), back2: horns(dark(back), 2, 6), front2: horns(dark(front).map(function (r, y) { return y === 4 ? "..03330.." : r; }), 2, 6),
     down: ["...........00", "..00......020", ".0220.00.0220", ".02200330000.", "0.00033301110", "0333003011110", "0333301111000", ".0000000000.."],

@@ -1708,20 +1708,40 @@
         "..000000000000..",
         "................"
       ],
-      "version": "0.1.0-beta",
+      "version": "0.2.0-beta",
       "released": "2026-12-24",
-      "description": "三分钟午高峰，一根拇指骑电驴：抢单、拼顺路、送上门，单数比过小飞就是单王。",
+      "updated": "2026-12-24",
+      "description": "三分钟午高峰，一根拇指骑电驴：抢单、拼顺路、送上门，三天三个对手，单数第一就是单王。",
       "i18n": {
         "en": {
           "name": "Run King",
-          "description": "Three minutes of lunch rush, one thumb: grab orders, chain drops, beat Fei."
+          "description": "Three-minute lunch rush, one thumb: grab orders, chain drops, beat the others."
         }
       },
       "author": "Haowei Wu",
       "license": "MIT",
+      "cheats": [
+        {
+          "id": "day",
+          "zh": "跳到第 N 天",
+          "en": "Jump to day N",
+          "arg": {
+            "type": "int",
+            "min": 1,
+            "max": 3
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.day",
+              "value": "$arg"
+            }
+          ]
+        }
+      ],
       "path": "apps/courier-king/index.html",
-      "sha256": "64dd97ad120a4464853caddcdd2f87033ddef5494d2ea51fba6cf31a1c35b44e",
-      "bytes": 68421
+      "sha256": "7285116ad3fe381cd20905a0ef1497a5b0e7971b5ba5016cc3cc812d54ac2452",
+      "bytes": 74268
     },
     {
       "spec": "lopda/1",

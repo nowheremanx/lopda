@@ -77,8 +77,8 @@ test("cars only meet riders at a red light", () => {
 });
 
 /* a scripted rider who looks at the street every `think` seconds and sleeps through `err` of the corners */
-function play(seed, { err, think }) {
-  const R = CK.run({ seed }), G = R.G, me = R.me, rnd = mulberry32(seed * 31); R.begin();
+function play(seed, { err, think, day = 1 }) {
+  const R = CK.run({ seed, day }), G = R.G, me = R.me, rnd = mulberry32(seed * 31); R.begin();
   let next = 0, seen = -1, asleep = false;
   while (!R.over) {
     if (R.t >= next && me.down <= 0) {
@@ -115,11 +115,51 @@ test("小飞 beats a sleepy rider, loses to an awake one, and nobody runs dry", 
   assert.ok(wins({ err: 0.03, think: 0.25 }) >= 7);
 });
 
+test("each day is harder than the last", () => {
+  const lead = (day) => { let n = 0; for (let s = 1; s <= 8; s++) { const R = play(s, { err: 0.2, think: 0.5, day }); n += R.me.done - R.best().done; } return n / 8; };
+  const [one, two, three] = [1, 2, 3].map(lead);
+  assert.ok(one > two && two > three, `${one} ${two} ${three}`);
+  assert.ok(one > 2 && three < 3 && three > -12, `day one ${one}, day three ${three}`);
+});
+
+test("老周 stops at red lights and only takes what is on his way; 学霸 stands where the next order comes", () => {
+  let zhou = 0, fei = 0, camps = 0, right = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const R = CK.run({ seed, day: 3 }); R.begin(); let at = null;
+    while (!R.over) {
+      R.step(DT);
+      for (const e of R.events.splice(0)) {
+        if (e.type === "crash") { if (e.who === "zhou") zhou++; if (e.who === "fei") fei++; }
+        if (e.type === "camp") { camps++; at = R.next; }
+        if (e.type === "order" && at) { if (e.o.shop === at) right++; at = null; }
+      }
+    }
+    const done = (w) => R.rivals.find((m) => m.who === w).done;
+    assert.ok(done("zhou") > 3 && done("xue") > 8, `${done("zhou")} ${done("xue")}`);
+  }
+  assert.ok(zhou * 3 < fei, `老周 fell ${zhou} times, 小飞 ${fei}`);
+  assert.ok(camps > 12 && camps - right <= 6, `${right} of ${camps} waits were right`);
+});
+
+test("five drops in a run turn every light your way, and no car touches you meanwhile", () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const R = CK.run({ seed }); R.begin(); R.setOff(); R.step(DT);
+    R.me.chain = 4; R.me.lastDrop = 0;
+    let log = []; while (!R.me.done && R.t < 4) { R.step(DT); log.push(...R.events.splice(0)); }
+    assert.ok(log.some((e) => e.type === "wave")); assert.ok(R.wave > 5);
+    const crashes = R.me.crashes, until = R.t + 5.5;
+    while (R.t < until) { R.step(DT); for (const L of R.lights) for (const h of [0, 1]) assert.notEqual(R.go(L, h), false); }
+    assert.equal(R.me.crashes, crashes);
+    while (R.wave > 0) R.step(DT);
+    assert.ok(R.lights.some((L) => R.go(L, 0) === false || R.go(L, 1) === false), "the lights go on as before");
+  }
+});
+
 /* ---- the app itself ---- */
 const LoGame = runScript("sdk/lo-game.js").LoGame;
-function start(w, h, lang = "zh") {
-  const heard = { sfx: [], songs: [] };
-  const pad = { lang, on() {}, off() {}, isDown: () => false, guard() {}, sfx: (s) => heard.sfx.push(s), music: { play: (s) => heard.songs.push(s), stop() {} }, save() {}, load: () => Promise.resolve(null) };
+function start(w, h, lang = "zh", saved = null) {
+  const heard = { sfx: [], songs: [], saves: [] };
+  const pad = { lang, on() {}, off() {}, isDown: () => false, guard() {}, sfx: (s) => heard.sfx.push(s), music: { play: (s) => heard.songs.push(s), stop() {} }, save: (k, v) => heard.saves.push(JSON.parse(JSON.stringify(v))), load: () => Promise.resolve(saved) };
   const app = boot(join(ROOT, DIR, "index.html"), { pad, seed: 5, now: 1.8e12, stage: { w, h } });
   const S = () => app.ctx.get("S");
   const drag = (x, y, dx, dy) => { app.pointerRaw("pointerdown", x, y); app.frame(); for (let i = 1; i < 4; i++) { app.pointerRaw("pointermove", x + dx * i / 3, y + dy * i / 3); app.frame(); } app.pointerRaw("pointerup", x + dx, y + dy); app.frame(); };
@@ -152,6 +192,20 @@ test("three minutes end on the result, and one press rides again", () => {
   const st = app.ctx.get("game").stage, y = (st.y + 162) * st.k;
   run(1); app.pointerRaw("pointerdown", 160, y); app.frame(); app.pointerRaw("pointerup", 160, y); app.frame();
   assert.equal(S().phase, "ready"); assert.equal(S().run.t, 0);
+});
+
+test("the day comes back, a win opens the next one, and junk in the save is day one", async () => {
+  const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
+  for (const [saved, day] of [[{ v: 1, day: 3, best: [9, 9, 9] }, 3], [{ v: 1, day: 77, best: "x" }, 3], [{ v: 1, day: "?" }, 1], [null, 1], [{ v: 9, day: 2 }, 1]]) {
+    const { S } = start(331, 473, "zh", saved); await settle(); assert.equal(S().day, day); assert.equal(S().run.rivals.length, day);
+  }
+  { const { drag, run, heard } = start(331, 473, "zh", { v: 9, day: 2 }); await settle(); run(0.2); drag(200, 400, 30, 0); run(182); assert.equal(heard.saves.length, 0, "a newer version's save is left alone"); }
+  const { S, app, drag, run, heard } = start(331, 473); await settle(); run(0.2); drag(200, 400, 30, 0); run(1);
+  S().run.me.done = 99; run(181);
+  assert.equal(S().phase, "over"); assert.equal(heard.saves.at(-1).day, 2); assert.ok(heard.saves.at(-1).best[0] >= 99);
+  const st = app.ctx.get("game").stage, y = (st.y + 162) * st.k;
+  run(1); app.pointerRaw("pointerdown", 160, y); app.frame(); app.pointerRaw("pointerup", 160, y); app.frame();
+  assert.equal(S().day, 2); assert.equal(S().phase, "ready");
 });
 
 test("the song parses, and its channels are eight bars each", () => {

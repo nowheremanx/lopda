@@ -29,7 +29,7 @@ var CK = {};
     avenues: [{ nodes: [at(0, 2), at(1, 2), at(2, 2), at(3, 2), at(4, 2)] }, { nodes: [at(2, 0), at(2, 1), at(2, 2), at(2, 3), at(2, 4)] }],
     /* the run's first seconds: where you stand, which way you look, and an order straight ahead */
     start: { from: at(0, 3), to: at(1, 3), at: 6, shop: [at(1, 3), at(2, 3)], home: [at(2, 3), at(3, 3)] },
-    rival: { from: at(4, 0), to: at(3, 0) }
+    rival: { from: at(4, 0), to: at(3, 0) }, rival2: { from: at(4, 4), to: at(3, 4) }, rival3: { from: at(0, 0), to: at(1, 0) }
   };
 
   /* what the rules need to know about a map */
