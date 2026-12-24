@@ -118,8 +118,39 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
 - 0.3.1: out with last words to say, you see nothing new until they are said (said, empty or skipped); after the game
   each AI seat says one line (one short call each, in parallel); "abstain" and "none" in place of 0; a new game's
   token line starts empty.
-- 0.7.0: nine seats at the table. The menu's 6 人局 / 9 人局 place turns the board (kept with `PAD.save("seats")`); six
-  stays the quick game and the default. One set of prompts for both boards: the rules, the win count and the playbooks
+- 0.8.0, from the owner's first real nine-seat game (DeepSeek-V4-Flash, 2026-12-24):
+  - **The werewolves count.** Three werewolves of five voted out their own teammate, who had just named the vote that
+    won at once; their thoughts: sacrifice him to look good. The wolf playbook said "look like a good player" and "voting
+    out a caught teammate can save you", and only the villagers had a count. Now code gives every werewolf THE COUNT
+    (werewolves in, others in, never who the others are) and, when their votes alone decide, says hiding gains nothing
+    and a teammate's named target is the plan; the two rules hold only while the good side still holds the vote. That
+    game comes with the app (`src/showcase.js`, names changed, the owner agreed; 看一局 on the menu) and is the fixed
+    position of `tools/werewolf-ai.mjs --position N`: seats 1 and 7 asked for that vote, two calls a trial. Unproven
+    until a real model runs it.
+  - **A dropped line is said, not played by a bot.** A seat whose line stops answering (offline, timeout, busy, over
+    budget, off, gone) stops the game: the table says which seat (at night "one AI", unless every card is shown) and
+    the player picks 重连 or 这一轮跳过. Sitting out: no speech, an abstained vote, no potion, no check, no shot; a
+    werewolf that sits out leaves the kill to the last one, and with none left there is no kill that night. A model that
+    answers but breaks the rules twice is not a drop: the rule bot's move, marked, stands for it. Drops and sit-outs are
+    kept in `minds` (`via: "drop"` / `"skip"`), exported and played back.
+  - **What only some seats know is marked so.** In four of four six-seat runs with real models (2026-12-24) a werewolf
+    named in public, after a night nobody died, the player it had attacked, which only the wolves and the witch can
+    know; good won all four on day 2. Each seat's private facts now say who else knows them (the werewolves' target,
+    the witch's save, the seer's checks) and that saying them shows one's role; a werewolf whose target survived is told
+    the witch knows that player is good, so a fake check on them is caught. `tools/werewolf-ai.mjs --leak N` asks
+    werewolf seat 2 for its first speech after such a night, old against new (one call a trial).
+    On deepseek-flash the mark alone did little (said outright 3 of 10 before, 2 of 10 after; singled the player out at
+    all 6 against 5, seats the night did not touch about 2). So code now checks it: a werewolf's speech that ties a
+    player it attacked and the witch saved to the night (attacked, saved, not dead) goes back once with the reason, and
+    so does a fake check that calls that player a werewolf; a second slip gets the marked rule-bot speech. The trial
+    reports both counts against the baseline.
+  - **A half-typed speech is kept** with the game (`G.draft`, keyed to the question), through a pause, leaving the app or
+    a reload, and dropped once said.
+- 0.7.1: six or nine is asked after 开一局 or 观战, on a page of two cards (the board and what a game costs, the last
+  choice already chosen; A or a tap starts it, B goes back), not by a place in the menu that turned the board (the
+  owner found that odd). The lines under the menu are short enough for the lo-title bar at 300 css px with no room
+  between letters, in both languages; a test measures them with lopix12's widths.
+- 0.7.0: nine seats at the table. The board is kept with `PAD.save("seats")`; six stays the quick game and the default. One set of prompts for both boards: the rules, the win count and the playbooks
   are written from the board, plus the hunter's own playbook and a `shot` question (seats, or "none"). The werewolves'
   kill stays two calls a night with three wolves: the first proposes, the last decides, the third is told the kill
   (you, as a wolf, always decide). As the hunter you shoot before any card is shown to you. Nine seats sit in rows of
