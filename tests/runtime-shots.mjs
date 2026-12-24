@@ -139,7 +139,8 @@ async function capture(rootArg, outArg) {
   };
   const LABEL = { calendar: "万年历", notes: "记事本", paint: "点阵画板", camera: "点阵相机", cutter: "裁片机", darkroom: "冲洗店", cart: "卡带机", store: "应用商店", settings: "设置", studio: "四轨机" };
   const tile = (name) => p.locator("#home .app", { has: p.locator(".label", { hasText: new RegExp("^" + LABEL[name] + "$") }) }).click();
-  const home = async () => { await p.click("#home-key"); await p.waitForTimeout(200); };
+  const home = async () => { const b = await p.locator("#home-key").boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);   /* held: some programs want it */
+    await p.mouse.down(); await p.waitForTimeout(750); await p.mouse.up(); await p.waitForTimeout(200); };
 
   /* the calendar may ask jsDelivr for a year's days off; answer 404 so a capture never depends on the network */
   await p.route("https://cdn.jsdelivr.net/**", (r) => r.fulfill({ status: 404, body: "not found" }));

@@ -824,7 +824,9 @@ the app's bottom key can land on HOME. Two optional hooks fix both. Added in run
 - **One way back on the screen.** When the runtime has these hooks (`typeof PAD.guard === "function"`, both came in
   1.9.0), an app that listens to `"back"` may drop its own back or quit cross from its top-left corner; on older
   runtimes it keeps it. `sdk/lo-learn.js` 0.4.0 does both for a learning app (`LoLearn.leave`, `m.noQuit`).
-- A new run starts unguarded and not listening; the state ends with the app.
+- A new run starts unguarded and not listening; the state ends with the app. One exception, for the player's own
+  programs in Scripts (runtime 1.22.9): HOME is held from the start until the program calls `PAD.guard`, with a line or
+  with `null`; its ◂ stays a tap.
 - In `sdk/dev.html` the **◂ Back** button sends the same event while the app listens, and the guard's state is shown
   beside it.
 

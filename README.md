@@ -43,7 +43,7 @@ preview, chip music, saves of 1 MB. Every change to it should take a decision aw
 | Radio | 电波台 | Experimental. Two handhelds talk over sound, like a 1986 modem: both press Link, then send short text and 16 × 16 pictures. Slow on purpose. |
 | Terminal | 终端 | Experimental, in Developer Mode. |
 | Store | 应用商店 | Install, update and run community apps, by category, with search. |
-| Scripts | 脚本 | Your own small HTML/JS programs: one line to an AI line and it writes the program (or copy the prompt into any AI chat and paste the code back), then run it in the sandbox. Revise changes it with one more sentence; the old code is kept first, ten versions per script. |
+| Scripts | 脚本 | Your own small HTML/JS programs: one line to an AI line and it writes the program (or copy the prompt into any AI chat and paste the code back), then run it in the sandbox. Revise changes it with one more sentence; the old code is kept first, ten versions per script, and Undo takes you back. |
 | Settings | 设置 | Sound, volume, language (中文 / English), app permissions and saves, whole-device backup and restore (imported files are optional), AI lines, controller keys, updates. |
 
 **Controllers.** A Bluetooth controller (Joy-Con, Pro Controller, Xbox, PlayStation), a page turner or a keyboard paired to the phone presses the same keys as the chin buttons, in the built-ins and in store games that use the chin buttons: play with real buttons, or turn the reader's pages with a remote from across the room. Settings → Controller lets you choose which button is which.

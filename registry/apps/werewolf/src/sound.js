@@ -166,7 +166,8 @@ var WWS = (function () {
     ["pointerdown", "touchend", "keydown", "click"].forEach(function (t) { document.addEventListener(t, unlock, true); });
     document.addEventListener("visibilitychange", function () {
       if (!ctx) return;
-      try { if (document.hidden) ctx.suspend(); else if (on) ctx.resume(); } catch (e) {}
+      /* both answer with a promise, and iOS refuses a resume that no tap asked for: the next tap wakes the sound */
+      try { var p = document.hidden ? ctx.suspend() : on ? ctx.resume() : null; if (p && p.catch) p.catch(function () {}); } catch (e) {}
     });
   }
   function startLoop() {

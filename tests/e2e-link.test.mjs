@@ -132,6 +132,11 @@ test("radio link: two tabs, text both ways, a picture, then hang up", { skip, ti
   assert.match(await a.textContent("#radio-link-role"), /发起方|应答方/);
   assert.match(await b.textContent("#radio-link-role"), /发起方|应答方/);
 
+  /* leaving hangs up, so a tap on HOME only says to hold it (decisions.md section 131) */
+  await a.click("#home-key");
+  await a.waitForFunction(() => /按住 HOME 离开\n离开就断开连线/.test(document.getElementById("toast").textContent));
+  assert.ok(await a.locator("#radio-page-link").isVisible());
+
   /* A hangs up; the BYE reaches B, which returns to the menu with the log still in the document */
   await a.locator("#radio-hangup").click();
   await a.locator("#radio-page-menu").waitFor({ state: "visible", timeout: 60000 });
