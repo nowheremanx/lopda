@@ -739,58 +739,119 @@ async function growToPattern(p, idx) {
   }
   throw new Error(`could not reach pattern ${idx}`);
 }
+/* The menu (12.27). Its controls are found by data-act, the same in both languages. */
+const act = (p, name) => p.locator(`#studio-sheet [data-act="${name}"]`);
+const sheetGone = (p) => p.waitForSelector("#studio-sheet", { state: "hidden" });
 async function openMenu(p) {
   await p.click("#studio-menu");
   await p.waitForSelector("#studio-sheet:not([hidden])");
 }
-/* 12.24: the bar's ? moved into the ≡ menu; replay the screen's own tour through its row */
-async function replayTour(p) {
+/* one of the five tabs: m.file, m.edit, m.song, ai, m.help */
+async function openTab(p, id) {
   await openMenu(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "重看本屏教程" }).click();
+  await act(p, "tab-" + id).click();
+  await p.waitForSelector(`#studio-sheet[data-sheet="${id}"]`);
+}
+/* the page's way out: \u2715 on a tab, \u25c0 on a page below one */
+const sheetOut = (p) => p.locator('#studio-sheet [data-act="close"], #studio-sheet [data-act="back"]').click();
+async function closeSheets(p) {
+  for (let i = 0; i < 4 && !(await p.isHidden("#studio-sheet")); i++) await sheetOut(p);
+  await sheetGone(p);
+}
+/* the screen's own tour again, from the ? tab */
+async function replayTour(p) {
+  await openTab(p, "m.help");
+  await act(p, "tour").click();
   await p.waitForSelector("#v-studio .st-tour-box");
 }
-async function openEdit(p) {
-  await openMenu(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "编辑" }).click();
-  await p.waitForSelector("#studio-sheet .lcd-menu");
+/* the tempo, from 歌曲: each press of + is one BPM */
+async function setTempo(p, bpm) {
+  await p.click("#studio-tempo");
+  await p.waitForSelector('#studio-sheet[data-sheet="m.song"]');
+  const now = () => p.textContent("#studio-tempo-val").then((x) => parseInt(x, 10));
+  for (let at = await now(); at !== bpm; at = await now()) await act(p, at < bpm ? "tempo-plus" : "tempo-minus").click();
+  await closeSheets(p);
 }
-async function openFileMenu(p) {
-  await openMenu(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "文件" }).click();
-  await p.waitForSelector("#studio-sheet .lcd-menu");
+/* 编辑, with its "where" picked: track, pattern or tape */
+async function openEdit(p, where) {
+  await openTab(p, "m.edit");
+  if (where) await act(p, "where-" + where).click();
 }
-/* the edit menu's deep switch; B twice leaves the menu (the first B goes back to the menu sheet) */
-async function enableDeep(p) {
+async function undoFromMenu(p) {
   await openEdit(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "深度模式：关" }).click();
-  await p.waitForFunction(() => /深度模式：开/.test(document.querySelector("#studio-sheet").textContent));
-  await p.keyboard.press("z");
-  await p.waitForTimeout(60);
-  await p.keyboard.press("z");
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await act(p, "undo").click();
+  await closeSheets(p);
 }
-async function openFolders(p) {
-  await openMenu(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "磁带库" }).click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  await p.waitForFunction(() => !/读取中/.test((document.querySelector("#studio-sheet .st-proj-list") || {}).textContent || ""));
+async function clearTape(p) {
+  await openEdit(p, "tape");
+  await act(p, "clear").click();
+  await sheetGone(p);
 }
-async function openMyTapes(p) {
-  if (await p.isHidden("#studio-sheet")) await openFolders(p);
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "我的磁带" }).click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
+async function enableDeep(p) {
+  await openTab(p, "m.song");
+  await act(p, "deep-on").click();
+  assert.equal(await act(p, "deep-on").getAttribute("aria-pressed"), "true");
+  await closeSheets(p);
 }
-async function openDemo(p) {
-  if (await p.isHidden("#studio-sheet")) await openFolders(p);
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "示例" }).first().click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
+async function exportTape(p, kind) {
+  await openTab(p, "m.file");
+  await act(p, "export").click();
+  await act(p, "export-" + kind).click();
+  await act(p, "export-go").click();
+}
+async function openVersions(p) {
+  await openTab(p, "m.file");
+  await act(p, "versions").click();
+  await p.waitForFunction(() => {
+    const sh = document.querySelector('#studio-sheet[data-sheet="versions"]');
+    return sh && !/读取中/.test(sh.textContent);
+  });
+}
+async function openScore(p) {
+  await openTab(p, "m.file");
+  await act(p, "import").click();
+  await act(p, "score").click();
+  await p.waitForSelector("#studio-score-read");
+}
+/* the library, with one folder's chip picked */
+async function openLibrary(p, folder = "我的磁带") {
+  if (await p.isHidden("#studio-sheet")) {
+    await openTab(p, "m.file");
+    await act(p, "lib").click();
+  }
+  await p.waitForSelector("#studio-sheet .st-chip");
+  await folderChip(p, folder).click();
+}
+const folderChip = (p, name) => p.locator("#studio-sheet .st-chip", { hasText: name }).first();
+const chipTexts = (p) => p.locator("#studio-sheet .st-chip").allTextContents();
+const tapes = (p) => p.locator("#studio-sheet .st-spine");
+async function openTape(p, name) {
+  await p.locator("#studio-sheet .st-spine-open", { hasText: name }).first().click();
+  await sheetGone(p);
+}
+/* the "…" beside a tape: rename, copy, move, export or del */
+async function tapeAct(p, name, what) {
+  await p.locator("#studio-sheet .st-spine", { hasText: name }).first().locator(".st-dots").click();
+  await act(p, "tape-" + what).click();
+}
+async function nameIt(p, text) {
+  await p.waitForSelector("#studio-sheet .st-name");
+  await p.fill("#studio-sheet .st-name", text);
+  await act(p, "name-ok").click();
+}
+async function newFolder(p, name) {
+  await act(p, "folder-new").click();
+  await nameIt(p, name);
+  await p.waitForSelector("#studio-sheet .st-chip");
+}
+async function newTape(p) {
+  await act(p, "lib-new").click();
+  await sheetGone(p);
 }
 async function useTemplate(p, name) {
-  await openDemo(p);
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: name }).click();
-  await p.waitForSelector("#studio-sheet .st-ask");
-  await p.locator("#studio-sheet .st-ask .btn", { hasText: "确认" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await openLibrary(p, "示例");
+  await p.locator('#studio-sheet [data-act="template"]', { hasText: name }).click();
+  await sheetGone(p);
 }
 async function waitTour(p, re) {
   await p.waitForFunction((src) => {
@@ -1088,7 +1149,7 @@ test("studio: a new tape while playing keeps the beat going at the new tempo", {
   await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
   await openTile(p);
   await skipTour(p);
-  for (let i = 0; i < 19; i++) await p.click("#studio-plus");   /* 82 -> 120 */
+  await setTempo(p, 120);
   assert.match(await p.textContent("#studio-bpm"), /120 BPM/);
   await p.click("#studio-play");
   await p.waitForFunction(() => document.querySelector("#v-studio").getAttribute("data-playing") === "true");
@@ -1096,9 +1157,7 @@ test("studio: a new tape while playing keeps the beat going at the new tempo", {
   const before = await p.evaluate(() => window.__studioHits.length);
   assert.ok(before > 0, "the 120 BPM tape is scheduling hits");
 
-  await openEdit(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "清空这一盘" }).click();
-  await p.locator("#studio-sheet .st-ask .btn").first().click();       /* 确认 */
+  await clearTape(p);
   const at = Date.now();
   await p.waitForFunction((n) => window.__studioHits.length > n, before, { timeout: 1500 });
   const waited = Date.now() - at;
@@ -1239,7 +1298,7 @@ test("studio tour: the first open walks five steps from play to Done", { skip, t
 
   await p.locator('#studio-tabs .st-tab[data-drum="snare"]').click();
   await waitTour(p, /调快慢/);
-  assert.equal(await tourHi(p), "studio-tempo", "step 5 frames −, the BPM and + together");
+  assert.equal(await tourHi(p), "studio-tempo", "step 5 frames the tape's name and tempo");
   assert.equal(await p.textContent("#v-studio .st-tour-next"), "好了", "the last step says Done");
 
   await p.locator("#v-studio .st-tour-next").click();
@@ -1266,14 +1325,14 @@ test("studio tour: at step 3 the play button still stops the beat and the tour s
   assert.deepEqual(errors, []);
 });
 
-test("studio tour: an untargeted + works at step 2 and does not end the tour", { skip, timeout: 60000 }, async (t) => {
+test("studio tour: an untargeted key works at step 2 and does not end the tour", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await rtPage(t);
   await firstOpenTour(p);
   await p.click("#studio-play");
   await waitTour(p, /这 16 格是一小节/);
   assert.match(await p.textContent("#studio-bpm"), /82 BPM/);
-  await p.click("#studio-plus");
-  assert.match(await p.textContent("#studio-bpm"), /84 BPM/, "the + outside the target still works");
+  await p.locator('#studio-tabs .st-tab[data-drum="hat"]').click();
+  assert.equal(await p.getAttribute("#studio-tabs .st-tab.on", "data-drum"), "hat", "a tab outside the target still works");
   assert.match(await tourText(p), /这 16 格是一小节/, "the tour stays on step 2");
   assert.equal(await tourHi(p), "studio-grid");
   await p.keyboard.press("z");
@@ -1329,9 +1388,9 @@ test("studio tour: a sheet hides the tour, is fully tappable, and the bubble com
   const open = await p.evaluate(() => {
     const box = document.querySelector("#v-studio .st-tour-box");
     const hi = document.querySelector("#v-studio .st-tour-hi");
-    const menu = document.querySelector("#studio-sheet .lcd-menu");
+    const menu = document.querySelector("#studio-sheet .mn-page");
     const sh = menu.getBoundingClientRect();
-    const rows = [...menu.querySelectorAll("li")].filter((li) => {
+    const rows = [...menu.querySelectorAll("button:not(:disabled)")].filter((li) => {
       const r = li.getBoundingClientRect();
       return r.top >= sh.top - 1 && r.bottom <= sh.bottom + 1;
     }).map((li) => {
@@ -1347,8 +1406,8 @@ test("studio tour: a sheet hides the tour, is fully tappable, and the bubble com
   assert.ok(open.rows.length >= 3, `the menu has its rows (${JSON.stringify(open.rows)})`);
   for (const row of open.rows) assert.ok(row.hit, `the row's centre reaches it: ${row.text}`);
 
-  /* the menu's way back is the 44 px button in its title row, always visible */
-  const close = await p.locator("#studio-sheet .st-sheet-close").boundingBox();
+  /* the way back is the 44 px \u2715 in the menu's bar, always visible */
+  const close = await act(p, "close").boundingBox();
   assert.ok(close.width >= 44 && close.height >= 44, "the menu's close button is a 44 px target");
   await p.mouse.click(close.x + close.width / 2, close.y + close.height / 2);
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
@@ -1489,7 +1548,7 @@ async function walkNotesTour(p, visit) {
   await waitTour(p, /8 个键|8 keys/);
   await visit(1);
   await p.locator('#studio-keys .st-key[data-deg="2"]').click();
-  await waitTour(p, /想断开就放一个「停」|place a Rest/);
+  await waitTour(p, /想让音断开就放「停」|a Rest ends a note/);
   await visit(2);
 }
 async function walkChordsTour(p, visit) {
@@ -1725,11 +1784,7 @@ test("studio tour: a new tape from a note tour leaves the drums screen untoured 
   await p.waitForSelector("#v-studio .st-tour-box");
   await waitTour(p, NEW_TOURS[0].first);
 
-  await openEdit(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "清空这一盘" }).click();
-  await p.waitForSelector("#studio-sheet .st-ask");
-  await p.locator("#studio-sheet .st-ask .btn", { hasText: "确认" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await clearTape(p);
 
   assert.equal(await p.getAttribute("#v-studio", "data-screen"), "drums", "a new tape opens on the drums screen");
   assert.equal(await p.locator("#v-studio .st-tour-box").count(), 0, "the note tour does not stand on the drums screen");
@@ -1889,12 +1944,12 @@ test("studio tour: every colour on the new screens and their tours is one of the
   await p.click("#studio-mix-key");
   await p.waitForSelector("#studio-sheet:not([hidden])");
   await scan("key sheet");
-  await p.click("#studio-sheet .st-sheet-close");
+  await sheetOut(p);
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   await p.click("#studio-mix-sound");
   await p.waitForSelector("#studio-sheet:not([hidden])");
   await scan("sound sheet");
-  await p.click("#studio-sheet .st-sheet-close");
+  await sheetOut(p);
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
 
   assert.deepEqual(bad, [], "the new screens and tours paint only ink, dark, mid and paper");
@@ -2029,10 +2084,7 @@ test("studio: the mixer's name button cycles a track's voice, saves it, and undo
   await waitStored(p, { voice: { bass: "pick" } });
 
   /* undo is one editable step back: the default voice comes back */
-  await openMenu(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "撤销" }).click();
-  await p.click("#studio-sheet .st-sheet-close");
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await undoFromMenu(p);
   assert.equal(await bass.locator(".st-mix-voice").textContent(), "合成", "undo brings the default voice back");
   await waitStored(p, { voice: { bass: null } });
 
@@ -2174,17 +2226,17 @@ test("studio: the key sheet sets the key and scale, and the mixer shows both", {
   await skipScreenTour(p);
   await p.click("#studio-mix-key");
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  assert.equal(await p.textContent("#studio-sheet .sheet-title span"), "调式");
+  assert.equal(await p.textContent("#studio-sheet .mn-title"), "调");
   assert.equal(await p.locator("#studio-sheet .st-key-btn").count(), 12, "twelve keys");
   assert.equal(await p.locator("#studio-sheet .st-scale-btn").count(), 8, "eight scales");
-  const close = await p.locator("#studio-sheet .st-sheet-close").boundingBox();
+  const close = await act(p, "back").boundingBox();
   assert.ok(close.width >= 44 && close.height >= 44, "the sheet's back button is a 44 px target");
   await p.locator('#studio-sheet .st-key-btn[data-key="0"]').click();
   await p.locator('#studio-sheet .st-scale-btn[data-scale="major"]').click();
   assert.match(await p.textContent("#studio-mix-key"), /调式 C · 大调/);
   assert.equal(await p.isHidden("#studio-sheet"), false, "picking a key leaves the sheet open");
   await waitStored(p, { key: 0, scale: "major" });
-  await p.click("#studio-sheet .st-sheet-close");
+  await sheetOut(p);
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   assert.deepEqual(errors, []);
 });
@@ -2197,16 +2249,16 @@ test("studio: the sound sheet sets the tape colour and the swing, and the mixer 
   await skipScreenTour(p);
   await p.click("#studio-mix-sound");
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  assert.equal(await p.textContent("#studio-sheet .sheet-title span"), "声音");
-  assert.equal(await p.locator("#studio-sheet .st-tape-btn").count(), 5, "positions 0 to 4");
+  assert.equal(await p.getAttribute("#studio-sheet", "data-sheet"), "m.song", "the mixer's sound key opens 歌曲");
+  assert.equal(await p.locator('#studio-sheet [data-act^="tape-"]').count(), 5, "positions 0 to 4");
   assert.equal(await p.textContent("#studio-swing-val"), "55%");
-  await p.locator('#studio-sheet .st-tape-btn[data-level="4"]').click();
-  await p.locator("#studio-sheet .st-swing-row .st-swing-plus").click();
+  await act(p, "tape-4").click();
+  await act(p, "swing-plus").click();
   assert.equal(await p.textContent("#studio-swing-val"), "56%");
   assert.match(await p.textContent("#studio-mix-sound"), /磁带 4 · 摇摆 56%/);
-  assert.equal(await p.locator('#studio-sheet .st-tape-btn[data-level="4"]').evaluate((e) => e.classList.contains("on")), true);
+  assert.equal(await act(p, "tape-4").evaluate((e) => e.classList.contains("on")), true);
   await waitStored(p, { tape: 4, swing: 0.56 });
-  await p.click("#studio-sheet .st-sheet-close");
+  await sheetOut(p);
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   assert.deepEqual(errors, []);
 });
@@ -2229,7 +2281,7 @@ test("studio: the key and sound sheets fit the 331x359 screen with 44 px control
     });
     assert.ok(sheet.scroll <= sheet.client, `${which}: the sheet does not scroll (${sheet.scroll} <= ${sheet.client})`);
     assert.deepEqual(sheet.small, [], `${which}: every button is at least 44 px`);
-    await p.click("#studio-sheet .st-sheet-close");
+    await sheetOut(p);
     await p.waitForSelector("#studio-sheet", { state: "hidden" });
   }
   assert.deepEqual(errors, []);
@@ -2255,8 +2307,7 @@ test("studio: 导出 WAV writes a mono 16-bit 22.05 kHz WAV with sound in it", {
       return { status: "saved" };
     };
   });
-  await openFileMenu(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "导出 WAV" }).click();
+  await exportTape(p, "wav");
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   await p.waitForFunction(() => window.__wav, null, { timeout: 60000 });
   const w = await p.evaluate(() => window.__wav);
@@ -2285,8 +2336,7 @@ test("studio: export this tape as JSON downloads the stored v1 song", { skip, ti
       return { status: "saved" };
     };
   });
-  await openFileMenu(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "导出这盘（JSON）" }).click();
+  await exportTape(p, "json");
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   await p.waitForFunction(() => window.__json, null, { timeout: 15000 });
   const got = await p.evaluate(() => window.__json);
@@ -2318,8 +2368,7 @@ test("studio: export this tape as MIDI downloads a format 1 Standard MIDI File",
       return { status: "saved" };
     };
   });
-  await openFileMenu(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "导出这盘（MIDI）" }).click();
+  await exportTape(p, "midi");
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   await p.waitForFunction(() => window.__midi, null, { timeout: 15000 });
   const midi = await p.evaluate(() => window.__midi);
@@ -2384,6 +2433,52 @@ test("studio: a note is added, its pitch changed, removed, and the lengths re-ti
   assert.deepEqual(errors, []);
 });
 
+test("studio: the key beside a row cuts that beat in triplets, a hit there survives a reload, and going round gives the beat back (12.26)", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await rtPage(t);
+  await studioOpen(p);
+  await skipTour(p);
+  const cells = () => p.locator("#studio-grid .st-cell").count();
+  const key = (n) => p.locator("#studio-beats .st-beat").nth(n);
+  const kicks = async () => (await storedSong(p)).patterns[0].notes.drums.filter((n) => n.key === "kick").map((n) => n.t);
+  const waitKicks = async (want) => {
+    const end = Date.now() + 6000;
+    for (;;) {
+      let got = null;
+      try { got = await kicks(); } catch { /* not written yet */ }
+      if (JSON.stringify(got) === JSON.stringify(want)) return;
+      if (Date.now() > end) throw new Error(`stored kicks are ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
+      await p.waitForTimeout(50);
+    }
+  };
+
+  /* beat 2 holds the demo kick on step 8: 4, 3, 6 and back to the beat that was there */
+  for (const [div, n] of [["3", 15], ["6", 18], ["4", 16]]) {
+    await key(1).click();
+    assert.equal(await key(1).getAttribute("data-div"), div);
+    assert.equal(await cells(), n, `a beat cut in ${div}`);
+  }
+  assert.ok(await cellOn(p, 7), "the kick is back on step 8");
+
+  /* beat 4 is empty: cut it in 3 and put a hit in the middle */
+  await key(3).click();
+  assert.equal(await cells(), 15);
+  await p.locator('#studio-grid .st-cell[data-step="13.33"]').click();
+  await waitKicks([0, 168, 240, 320]);
+  const wide = await cellWidths(p);
+  assert.ok(wide[14].w > wide[0].w + 8, "three cells share the row that four share");
+  await p.locator('#studio-tabs .st-tab[data-drum="snare"]').click();
+  assert.equal(await cells(), 16, "only the kick's beat is cut");
+  await p.locator('#studio-tabs .st-tab[data-drum="kick"]').click();
+
+  await p.click("#home-key");
+  await p.waitForTimeout(250);
+  await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
+  await p.locator("#home .app", { hasText: "四轨机" }).click();
+  await p.waitForFunction(() => document.querySelectorAll("#studio-grid .st-cell").length === 15);
+  assert.ok(await cellOn(p, 13.33), "the triplet hit is still there after the reload");
+  assert.deepEqual(errors, []);
+});
+
 test("studio: the second chord becomes VI/Fmaj9 and removing it re-ties the first to the whole bar", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await rtPage(t);
   await studioOpen(p);
@@ -2405,15 +2500,13 @@ test("studio: the second chord becomes VI/Fmaj9 and removing it re-ties the firs
 });
 
 /* ---------------- deep mode, the sixth column and the two deep sheets (docs/design/studio.md 12.20.5) ---------------- */
-test("studio: deep mode is off by default, the edit menu switches it, and only then do the sixth-column keys appear", { skip, timeout: 60000 }, async (t) => {
+test("studio: deep mode is off by default, 歌曲 switches it, and only then do the sixth-column keys appear", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await rtPage(t);
   await studioOpen(p);
   await skipTour(p);
 
-  await openEdit(p);
-  assert.match(await p.textContent("#studio-sheet"), /深度模式：关/, "the switch starts off");
-  await p.keyboard.press("z");
-  await p.waitForTimeout(60);
+  await openTab(p, "m.song");
+  assert.equal(await act(p, "deep-off").getAttribute("aria-pressed"), "true", "the switch starts off");
   await p.keyboard.press("z");
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
 
@@ -2498,7 +2591,7 @@ test("studio: the deep play sheet stores gate 0.5 and slide, stays open, and the
   await p.locator('#studio-grid .st-cell[data-step="0"]').click();
   await p.click("#studio-note-play");
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  assert.match(await p.textContent("#studio-sheet .sheet-title"), /演奏/);
+  assert.match(await p.textContent("#studio-sheet .mn-title"), /演奏/);
 
   await p.locator('#studio-sheet .st-deep-btn[data-gate="0.5"]').click();
   assert.equal(await p.isVisible("#studio-sheet"), true, "a gate pick keeps the sheet open");
@@ -2588,10 +2681,8 @@ test("studio: the deep mode setting survives a reload", { skip, timeout: 60000 }
 
   await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
   await openTile(p);
-  await openEdit(p);
-  assert.match(await p.textContent("#studio-sheet"), /深度模式：开/, "the switch is still on after the reload");
-  await p.keyboard.press("z");
-  await p.waitForTimeout(60);
+  await openTab(p, "m.song");
+  assert.equal(await act(p, "deep-on").getAttribute("aria-pressed"), "true", "the switch is still on after the reload");
   await p.keyboard.press("z");
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   await p.click('#studio-screens .st-scr[data-screen="bass"]');
@@ -2797,20 +2888,20 @@ test("studio: the rest key makes a chord cell a silent event, and no chord sound
   assert.deepEqual(errors, []);
 });
 
-test("studio: the pattern sheet switches to C, and copying A over a full C asks before it overwrites", { skip, timeout: 60000 }, async (t) => {
+test("studio: the pattern sheet switches to C, and copying A over a full C is one undo away", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await rtPage(t);
   await studioOpen(p);
   await skipTour(p);
 
   await p.click("#studio-pat");
-  assert.equal(await p.textContent("#studio-sheet .sheet-title span"), "第 A 段");
+  assert.equal(await p.textContent("#studio-sheet .mn-title"), "第 A 段");
   assert.equal(await p.locator("#studio-sheet .st-pat-btn").count(), 2, "A and the next pattern");
   await growToPattern(p, 2);
   assert.equal(await p.getAttribute("#v-studio", "data-pat"), "2", "picked C");
   assert.equal(await p.isHidden("#studio-sheet"), true, "the sheet closes after a pick");
   assert.equal(await p.locator("#studio-grid .st-cell.on").count(), 0, "C starts empty");
 
-  /* give C one kick so copying over it has to ask */
+  /* give C one kick, for the copy to cover */
   await p.locator('#studio-grid .st-cell[data-step="2"]').click();
   await waitKicks(p, 2, [2]);
 
@@ -2818,29 +2909,16 @@ test("studio: the pattern sheet switches to C, and copying A over a full C asks 
   await p.click("#studio-pat");
   await p.locator('#studio-sheet .st-pat-btn[data-pat="0"]').click();
   await p.click("#studio-pat");
-  await p.locator("#studio-sheet .st-sheet-btn", { hasText: "复制 A 到…" }).click();
-  assert.equal(await p.textContent("#studio-sheet .sheet-title span"), "把 A 复制到哪一段？");
+  await act(p, "pat-copy").click();
+  assert.equal(await p.textContent("#studio-sheet .mn-title"), "把 A 复制到哪一段？");
   await p.locator('#studio-sheet .st-pat-btn[data-pat="2"]').click();
-  assert.ok(await p.locator("#studio-sheet .st-copy-ask").count(), "a full target asks first");
-  assert.match(await p.textContent("#studio-sheet .st-copy-ask p"), /C 段会被盖掉/);
-
-  await p.locator("#studio-sheet .st-copy-ask .btn.ghost").click();   /* cancel */
-  assert.match(await p.textContent("#studio-sheet .sheet-title"), /把 A 复制到哪一段/, "B/cancel goes back to the copy sheet");
-  /* give any debounced write the time it would need, then check both the tape and what the editor holds now */
-  await p.waitForTimeout(1200);
-  const kept = await storedSong(p);
-  assert.equal(kept.patterns[2].notes.drums.length, 1, "cancel leaves C alone on the tape");
-  assert.equal(kept.patterns[2].notes.drums[0].t, 48, "C's own kick is still at step 3");
-  assert.equal(await p.locator('#studio-sheet .st-pat-btn[data-pat="2"] .st-dot.on').count(), 1,
-    "the copy sheet still shows C as a pattern with notes");
-
-  await p.locator('#studio-sheet .st-pat-btn[data-pat="2"]').click();
-  await p.locator("#studio-sheet .st-copy-ask .btn").first().click(); /* confirm */
-  assert.equal(await p.getAttribute("#v-studio", "data-pat"), "2", "confirm switches to C");
+  assert.equal(await p.getAttribute("#v-studio", "data-pat"), "2", "the copy switches to C");
   assert.match(await p.textContent("#toast"), /已复制到 C/);
   const on = await p.$$eval("#studio-grid .st-cell.on", (els) => els.map((e) => Number(e.dataset.step)));
   assert.deepEqual(on, [0, 7, 10], "C now has A's kicks");
   await waitKicks(p, 2, [0, 7, 10]);
+  await undoFromMenu(p);
+  await waitKicks(p, 2, [2]);
   assert.deepEqual(errors, []);
 });
 
@@ -2853,7 +2931,7 @@ test("studio: the pattern panel, renaming a pattern, and undo restoring the old 
   assert.equal(await p.locator("#studio-sheet .st-pat-btn").count(), 2, "A and the next pattern");
   assert.equal(await p.textContent("#studio-pat"), "A");
 
-  await p.locator("#studio-sheet .st-sheet-btn", { hasText: "改名" }).click();
+  await act(p, "pat-rename").click();
   await p.waitForSelector("#studio-sheet .st-name");
   assert.equal(await p.inputValue("#studio-sheet .st-name"), "A", "the input starts with the current name");
   await p.fill("#studio-sheet .st-name", "c2");
@@ -2878,7 +2956,7 @@ test("studio: the pattern panel, renaming a pattern, and undo restoring the old 
   await p.click("#studio-pat");
   await p.locator('#studio-sheet .st-pat-btn[data-pat="1"]').click();
   await p.click("#studio-pat");
-  await p.locator("#studio-sheet .st-sheet-btn", { hasText: "改名" }).click();
+  await act(p, "pat-rename").click();
   await p.waitForSelector("#studio-sheet .st-name");
   await p.fill("#studio-sheet .st-name", "C2");
   await p.keyboard.press("Enter");
@@ -2959,14 +3037,15 @@ test("studio: + appends the edit letter, a letter in the slot sheet changes the 
   assert.equal(await p.locator("#studio-drop").count(), 0, "the − button is gone");
   const add = await p.locator("#studio-add").boundingBox();
   const songBox = await p.locator("#studio-song").boundingBox();
-  assert.ok(add.width >= songBox.width - 24, `+ spans the row (${add.width} of ${songBox.width})`);
+  const top = await p.locator("#studio-top").boundingBox();
+  assert.ok(add.width + top.width >= songBox.width - 24, `+ and 从头播放 share the row (${add.width} + ${top.width} of ${songBox.width})`);
 
   await p.click("#studio-add");
   let chain = await p.$$eval(".st-chain-cell", (els) => els.map((e) => e.textContent));
   assert.deepEqual(chain, ["A", "A"], "+ appends the edit pattern (A)");
 
   await openSlotSheet(p, 1);
-  assert.equal(await p.textContent("#studio-sheet .sheet-title span"), "第 2 格：A", "the slot's sheet names the slot and its letter");
+  assert.equal(await p.textContent("#studio-sheet .mn-title"), "第 2 格：A", "the slot's sheet names the slot and its letter");
   await p.locator('#studio-sheet .st-pat-btn[data-pat="1"]').click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   chain = await p.$$eval(".st-chain-cell", (els) => els.map((e) => e.textContent));
@@ -2987,13 +3066,13 @@ test("studio: + appends the edit letter, a letter in the slot sheet changes the 
   assert.equal(await p.isHidden("#studio-sheet"), true, "a tap on another slot only selects it");
   await p.locator(".st-chain-cell").nth(1).click();
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  assert.equal(await p.textContent("#studio-sheet .sheet-title span"), "第 2 格：B");
-  const rows = await p.$$eval("#studio-sheet .lcd-menu li", (els) => els.map((e) => e.textContent.trim()));
-  assert.deepEqual(rows, ["前面插一段", "后面复制一段", "删掉这一格", "返回"]);
-  assert.equal(await p.getAttribute("#studio-sheet .lcd-menu li:nth-child(3)", "aria-disabled"), null, "delete is enabled at two slots");
+  assert.equal(await p.textContent("#studio-sheet .mn-title"), "第 2 格：B");
+  const rows = await p.$$eval("#studio-sheet .mn-tile", (els) => els.map((e) => e.textContent.trim()));
+  assert.deepEqual(rows, ["前面插一段", "后面复制一段", "删掉这一格"]);
+  assert.equal(await act(p, "slot-del").isDisabled(), false, "delete is enabled at two slots");
 
   /* insert before keeps B and puts a B at the same index, selected */
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "前面插一段" }).click();
+  await act(p, "slot-insert").click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   chain = await p.$$eval(".st-chain-cell", (els) => els.map((e) => e.textContent));
   assert.deepEqual(chain, ["A", "B", "B"]);
@@ -3003,7 +3082,7 @@ test("studio: + appends the edit letter, a letter in the slot sheet changes the 
   /* copy after puts a copy at i+1 and selects it */
   await p.locator(".st-chain-cell").nth(1).click();
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "后面复制一段" }).click();
+  await act(p, "slot-copy").click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   chain = await p.$$eval(".st-chain-cell", (els) => els.map((e) => e.textContent));
   assert.deepEqual(chain, ["A", "B", "B", "B"]);
@@ -3013,7 +3092,7 @@ test("studio: + appends the edit letter, a letter in the slot sheet changes the 
   /* delete the selected slot and select min(i, length - 1) */
   await p.locator(".st-chain-cell").nth(2).click();
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "删掉这一格" }).click();
+  await act(p, "slot-del").click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   chain = await p.$$eval(".st-chain-cell", (els) => els.map((e) => e.textContent));
   assert.deepEqual(chain, ["A", "B", "B"]);
@@ -3023,26 +3102,77 @@ test("studio: + appends the edit letter, a letter in the slot sheet changes the 
   /* at one slot delete is disabled and leaves the chain alone */
   await p.locator(".st-chain-cell").nth(2).click();
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "删掉这一格" }).click();
+  await act(p, "slot-del").click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   chain = await p.$$eval(".st-chain-cell", (els) => els.map((e) => e.textContent));
   assert.deepEqual(chain, ["A", "B"], "a second delete leaves two slots");
   await p.locator(".st-chain-cell").nth(1).click();
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "删掉这一格" }).click();
+  await act(p, "slot-del").click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   chain = await p.$$eval(".st-chain-cell", (els) => els.map((e) => e.textContent));
   assert.deepEqual(chain, ["A"], "three deletes, then one slot");
   await p.locator(".st-chain-cell").first().click();
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  assert.equal(await p.locator("#studio-sheet .lcd-menu li.disabled").count(), 1, "delete is disabled at one slot");
-  assert.equal(await p.getAttribute("#studio-sheet .lcd-menu li.disabled", "aria-disabled"), "true");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "删掉这一格" }).click();
+  assert.equal(await act(p, "slot-del").isDisabled(), true, "delete is disabled at one slot");
+  await act(p, "slot-del").click({ force: true });
   chain = await p.$$eval(".st-chain-cell", (els) => els.map((e) => e.textContent));
   assert.deepEqual(chain, ["A"], "a disabled delete does nothing");
   assert.equal(await p.isHidden("#studio-sheet"), false, "the sheet stays for 返回");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "返回" }).click();
+  await sheetOut(p);
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  assert.deepEqual(errors, []);
+});
+
+test("studio: a tape that names its parts shows them beside the chain, each part on rows of its own, and 从头播放 starts at the top (12.28)", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await rtPage(t);
+  await studioOpen(p);
+  await skipTour(p);
+  await useTemplate(p, "夜色");
+  await skipScreenTour(p);
+  const parts = () => p.$$eval("#studio-chain .st-part", (els) => els.map((e) => [e.textContent, e.style.gridRow.replace(/\s/g, "")]));
+  assert.deepEqual(await parts(), [["主歌", "1/span2"], ["副歌", "3/span2"], ["主歌", "5/span1"], ["副歌", "6/span1"]]);
+  assert.equal(await p.locator("#studio-chain .st-chain-cell svg").count(), 24, "every slot shows what is in its pattern");
+
+  /* play from the top, whatever slot is selected */
+  await p.locator("#studio-chain .st-chain-cell").nth(9).click();
+  await p.click("#studio-top");
+  await p.waitForFunction(() => document.querySelector("#v-studio").getAttribute("data-play-slot") === "0");
+  await p.click("#studio-play");
+
+  /* pattern A becomes the bridge: the run splits where the part changes */
+  await p.click("#studio-pat");
+  assert.equal(await act(p, "part-verse").getAttribute("aria-pressed"), "true");
+  await act(p, "part-bridge").click();
+  await sheetOut(p);
+  const now = await parts();
+  assert.deepEqual(now.slice(0, 4).map((x) => x[0]), ["桥段", "主歌", "桥段", "主歌"]);
+  assert.equal(await p.locator('#studio-chain .st-chain-cell[data-slot="1"]').evaluate((e) => e.style.gridRow), "2", "the slot after a one-bar part starts a new row");
+  await p.click("#studio-undo");
+  assert.deepEqual((await parts())[0], ["主歌", "1/span2"], "one undo brings the part back");
+  assert.deepEqual(errors, []);
+});
+
+test("studio: the bar has undo and AI, and a drum's tab draws its bar (12.28)", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await rtPage(t);
+  await studioOpen(p);
+  await skipTour(p);
+  const hits = (d) => p.getAttribute(`#studio-tabs .st-tab[data-drum="${d}"] svg`, "data-hits");
+  assert.equal(await p.isDisabled("#studio-undo"), true, "nothing to undo yet");
+  assert.equal(await p.isHidden("#studio-hint"), false, "the line about the beat keys shows until one is used");
+  assert.equal(await hits("kick"), "3");
+  await p.locator('#studio-grid .st-cell[data-step="1"]').click();
+  assert.equal(await hits("kick"), "4");
+  await p.click("#studio-undo");
+  assert.equal(await hits("kick"), "3");
+  assert.equal(await cellOn(p, 1), false);
+  await p.locator("#studio-beats .st-beat").first().click();
+  assert.equal(await p.isHidden("#studio-hint"), true);
+  await p.click("#studio-ai");
+  assert.equal(await p.getAttribute("#studio-sheet", "data-sheet"), "ai");
+  await closeSheets(p);
+  await p.click("#studio-tempo");
+  assert.equal(await p.getAttribute("#studio-sheet", "data-sheet"), "m.song", "the name and tempo open 歌曲");
   assert.deepEqual(errors, []);
 });
 
@@ -3058,12 +3188,12 @@ test("studio: 96 slots is the limit, and the slot sheet's insert toasts rather t
   assert.equal(selected, "95", "+ selects the new last slot");
   await p.locator(".st-chain-cell").nth(95).click();
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "前面插一段" }).click();
+  await act(p, "slot-insert").click();
   await p.waitForSelector("#toast:not([hidden])");
   assert.match(await p.textContent("#toast"), /最多 96 段/);
   assert.equal(await p.locator(".st-chain-cell").count(), 96, "still 96 slots");
   assert.equal(await p.isHidden("#studio-sheet"), false, "the sheet stays open at the limit");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "后面复制一段" }).click();
+  await act(p, "slot-copy").click();
   assert.equal(await p.locator(".st-chain-cell").count(), 96, "copy after is refused too");
   assert.deepEqual(errors, []);
 });
@@ -3086,7 +3216,7 @@ test("studio: the slot sheet's edits work while the whole song plays", { skip, t
   /* the selected slot is the last one: copy it after itself without stopping */
   await p.locator(".st-chain-cell").nth(2).click();
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "后面复制一段" }).click();
+  await act(p, "slot-copy").click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   assert.equal(await p.locator(".st-chain-cell").count(), 4, "the chain grew while playing");
   assert.equal(await p.getAttribute("#v-studio", "data-playing"), "true", "the song keeps playing");
@@ -3097,7 +3227,7 @@ test("studio: the slot sheet's edits work while the whole song plays", { skip, t
 
   await p.locator(".st-chain-cell").nth(3).click();
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "删掉这一格" }).click();
+  await act(p, "slot-del").click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   assert.equal(await p.locator(".st-chain-cell").count(), 3, "the chain shrank while playing");
   assert.equal(await p.getAttribute("#v-studio", "data-playing"), "true");
@@ -3140,7 +3270,7 @@ test("studio: a chain edit while the song plays freezes the heard bar and acts f
   await play();
   await heard("1", "1");
   await openSlotSheet(p, 0);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "前面插一段" }).click();
+  await act(p, "slot-insert").click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   assert.equal(await attr("data-play-slot"), "2", "insert before the heard slot moves the playhead to index 2");
   assert.equal(await attr("data-play-pat"), "1", "the heard bar keeps its pattern");
@@ -3154,7 +3284,7 @@ test("studio: a chain edit while the song plays freezes the heard bar and acts f
   await play();
   await heard("1", "1");
   await openSlotSheet(p, 0);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "删掉这一格" }).click();
+  await act(p, "slot-del").click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   assert.equal(await attr("data-play-slot"), "0", "delete before the heard slot moves the playhead to index 0");
   assert.equal(await attr("data-play-pat"), "1", "the heard bar keeps its pattern");
@@ -3169,7 +3299,7 @@ test("studio: a chain edit while the song plays freezes the heard bar and acts f
   await play();
   await heard("1", "1");
   await openSlotSheet(p, 1);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "删掉这一格" }).click();
+  await act(p, "slot-del").click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   assert.equal(await attr("data-play-slot"), "1", "the following slot slides into the heard index");
   assert.equal(await attr("data-play-pat"), "1", "the deleted slot's bar still finishes with its own pattern");
@@ -3204,18 +3334,11 @@ test("studio: the demo tape loads 24 slots and survives a reload", { skip, timeo
   await studioOpen(p);
   await skipTour(p);
   await openMenu(p);
-  const items = await p.$$eval("#studio-sheet .lcd-menu li", (els) => els.map((e) => e.textContent.trim()));
-  assert.ok(items.some((x) => x.startsWith("磁带库")), "the tape library is in the menu");
-  assert.ok(items.includes("编辑"), "the edit submenu is in the menu");
-  assert.ok(items.includes("文件"), "the file submenu is in the menu");
-  await p.click("#studio-sheet .st-sheet-close");
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
-  await openDemo(p);
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "夜色" }).click();
-  await p.waitForSelector("#studio-sheet .st-ask");
-  assert.match(await p.textContent("#studio-sheet .st-ask p"), /复制到我的磁带/);
-  await p.locator("#studio-sheet .st-ask .btn", { hasText: "确认" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  const tabs = await p.$$eval("#studio-sheet .mn-tab", (els) => els.map((e) => e.textContent.trim()));
+  assert.deepEqual(tabs, ["文件", "编辑", "歌曲", "AI", "?"], "the menu's five tabs");
+  await sheetOut(p);
+  await sheetGone(p);
+  await useTemplate(p, "夜色");
 
   assert.equal(await p.getAttribute("#v-studio", "data-screen"), "song", "the demo opens on the song screen (decisions.md 53)");
   assert.equal(await p.getAttribute("#v-studio", "data-pat"), "0", "pattern A");
@@ -3263,7 +3386,7 @@ test("studio: playing the song [A, B] at 140 BPM walks slot 0 -> 1 -> 0 and sche
   await p.locator('#studio-sheet .st-pat-btn[data-pat="1"]').click();
   assert.equal(await p.locator("#studio-grid .st-cell.on").count(), 0, "B starts empty");
   await p.locator('#studio-grid .st-cell[data-step="2"]').click();
-  for (let i = 0; i < 29; i++) await p.click("#studio-plus");          /* 82 -> 140 */
+  await setTempo(p, 140);
   assert.match(await p.textContent("#studio-bpm"), /140 BPM/);
 
   await p.click('#studio-screens .st-scr[data-screen="song"]');
@@ -3534,10 +3657,10 @@ test("studio: every screen fits at 375x667 with 44 px buttons and 56 px grid cel
     });
     assert.deepEqual(bad.out, [], `${screen}: nothing overflows the 331x359 view: ${JSON.stringify(bad)}`);
     assert.ok(bad.scroll <= bad.client && bad.sw <= bad.cw, `${screen}: the view does not scroll at 331x359`);
-    /* the 44 px rule holds for every button that is not one of the 16 drum/note grid cells */
+    /* the 44 px rule holds for every button that is not one of the grid cells, or a beat key, as tall as its row of cells */
     const small = await q.$$eval("#v-studio button", (els) => els.filter((e) => {
       const r = e.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0 || e.classList.contains("st-cell")) return false;
+      if (r.width <= 0 || r.height <= 0 || e.classList.contains("st-cell") || e.classList.contains("st-beat")) return false;
       return r.width < 44 - 0.5 || r.height < 44 - 0.5;
     }).map((e) => ({ id: e.id || e.className, text: e.textContent.trim(), w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })));
     assert.deepEqual(small, [], `${screen}: every non-cell button is at least 44 px at 331x359: ${JSON.stringify(small)}`);
@@ -3582,7 +3705,7 @@ test("studio: every screen fits at 375x667 with 44 px buttons and 56 px grid cel
     for (const e of sh.querySelectorAll("*")) {
       const r = e.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) continue;
-      const box = e.closest(".lcd-menu,.st-pat-grid");
+      const box = e.closest(".mn-page");
       const scrolls = box && box !== e && box.scrollHeight > box.clientHeight + 1;
       /* a tall menu is a scroll box: its off-screen rows are allowed, but a row that spills sideways is not */
       if (scrolls && !(r.left < vr.left - 1 || r.right > vr.right + 1)) continue;
@@ -3593,7 +3716,7 @@ test("studio: every screen fits at 375x667 with 44 px buttons and 56 px grid cel
     return { out: out.slice(0, 8), hidden: sh.hidden, scroll: sh.scrollHeight, client: sh.clientHeight };
   });
   /* every button and row a sheet offers is a 44 px target */
-  const sheetSmall = () => q.$$eval("#studio-sheet button, #studio-sheet .lcd-menu li", (els) => els.filter((e) => {
+  const sheetSmall = () => q.$$eval("#studio-sheet button", (els) => els.filter((e) => {
     const r = e.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && (r.width < 44 - 0.5 || r.height < 44 - 0.5);
   }).map((e) => ({ text: e.textContent.trim(), w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })));
@@ -3605,37 +3728,37 @@ test("studio: every screen fits at 375x667 with 44 px buttons and 56 px grid cel
   assert.deepEqual(sheet.out, [], `the pattern sheet fits at 331x359: ${JSON.stringify(sheet)}`);
   assert.ok(sheet.scroll <= sheet.client);
   assert.deepEqual(await sheetSmall(), [], "the pattern sheet's buttons are at least 44 px");
-  await q.locator("#studio-sheet .st-sheet-btn", { hasText: "返回" }).click();
+  await sheetOut(q);
   assert.equal(await q.isHidden("#studio-sheet"), true, "the pattern sheet's back button closes it");
 
-  /* make B hold A's content first, then copy B over A to get the overwrite question */
+  /* the copy page, one level below it, goes back to it */
   await q.click("#studio-pat");
-  await q.locator("#studio-sheet .st-sheet-btn", { hasText: "复制" }).click();
-  await q.locator('#studio-sheet .st-pat-btn[data-pat="1"]').click();   /* empty: copies at once */
-  await q.click("#studio-pat");
-  await q.locator("#studio-sheet .st-sheet-btn", { hasText: "复制" }).click();
-  await q.locator('#studio-sheet .st-pat-btn[data-pat="0"]').click();   /* A is full: asks */
-  assert.equal(await q.locator("#studio-sheet .st-copy-ask").count(), 1);
+  await act(q, "pat-copy").click();
   sheet = await sheetState();
-  assert.deepEqual(sheet.out, [], `the copy question fits at 331x359: ${JSON.stringify(sheet)}`);
-  assert.ok(sheet.scroll <= sheet.client);
-  assert.deepEqual(await sheetSmall(), [], "the copy question's buttons are at least 44 px");
-  await q.locator("#studio-sheet .st-copy-ask .btn.ghost").click();     /* 取消: back to the copy sheet */
-  assert.match(await q.textContent("#studio-sheet .sheet-title"), /复制/, "cancel is a way back to the sheet");
-  await q.locator("#studio-sheet .st-sheet-btn", { hasText: "返回" }).click();
-  await q.locator("#studio-sheet .st-sheet-btn", { hasText: "返回" }).click();
+  assert.deepEqual(sheet.out, [], `the copy page fits at 331x359: ${JSON.stringify(sheet)}`);
+  assert.deepEqual(await sheetSmall(), [], "the copy page's buttons are at least 44 px");
+  await sheetOut(q);
+  assert.equal(await q.getAttribute("#studio-sheet", "data-sheet"), "pattern", "back is one level, to the pattern sheet");
+  await sheetOut(q);
   assert.equal(await q.isHidden("#studio-sheet"), true);
+  /* A goes to B, so the slot sheet below has two patterns to offer */
+  await q.click("#studio-pat");
+  await act(q, "pat-copy").click();
+  await q.locator('#studio-sheet .st-pat-btn[data-pat="1"]').click();
+  assert.equal(await q.getAttribute("#v-studio", "data-pat"), "1");
 
-  await q.click("#studio-menu");
-  sheet = await sheetState();
-  assert.equal(sheet.hidden, false);
-  assert.deepEqual(sheet.out, [], `the menu fits at 331x359: ${JSON.stringify(sheet)}`);
-  assert.ok(sheet.scroll <= sheet.client);
-  assert.deepEqual(await sheetSmall(), [], "every menu row is at least 44 px");
-  await q.locator("#studio-sheet .st-sheet-close").click();
-  assert.equal(await q.isHidden("#studio-sheet"), true, "the menu's title close button closes it");
+  for (const id of ["m.file", "m.edit", "m.song", "ai", "m.help"]) {
+    await openTab(q, id);
+    sheet = await sheetState();
+    assert.equal(sheet.hidden, false);
+    assert.deepEqual(sheet.out, [], `the ${id} tab fits at 331x359: ${JSON.stringify(sheet)}`);
+    assert.ok(sheet.scroll <= sheet.client, `the ${id} tab's sheet does not scroll as a whole`);
+    assert.deepEqual(await sheetSmall(), [], `every button on ${id} is at least 44 px`);
+    await sheetOut(q);
+    assert.equal(await q.isHidden("#studio-sheet"), true, "the bar's \u2715 closes the menu");
+  }
 
-  /* the slot sheet: the existing names plus one more, then the four edits two by two; every button is 44 px */
+  /* the slot sheet: the existing names plus one more, then the three edits in a row; every button is 44 px */
   await q.click('#studio-screens .st-scr[data-screen="song"]');
   await skipScreenTour(q);
   await q.locator(".st-chain-cell").first().click();
@@ -3647,7 +3770,7 @@ test("studio: every screen fits at 375x667 with 44 px buttons and 56 px grid cel
   assert.ok(sheet.scroll <= sheet.client);
   const shot = await q.evaluate(() => {
     const letters = [...document.querySelectorAll("#studio-sheet .st-pat-btn")];
-    const actions = [...document.querySelectorAll("#studio-sheet .st-slot-actions li")];
+    const actions = [...document.querySelectorAll("#studio-sheet .mn-tile")];
     const rect = (e) => e.getBoundingClientRect();
     const rows = (els) => {
       const out = [];
@@ -3673,8 +3796,8 @@ test("studio: every screen fits at 375x667 with 44 px buttons and 56 px grid cel
   assert.equal(shot.play, true, "the slot sheet's title has the play-from-here button");
   assert.deepEqual(shot.letterRows, [3], "the three names sit in one row");
   assert.deepEqual(shot.inverted, ["0"], "the slot's own letter is inverted");
-  assert.deepEqual(shot.actions, ["前面插一段", "后面复制一段", "删掉这一格", "返回"]);
-  assert.deepEqual(shot.actionRows, [2, 2], "the four edits sit two by two");
+  assert.deepEqual(shot.actions, ["前面插一段", "后面复制一段", "删掉这一格"]);
+  assert.deepEqual(shot.actionRows, [3], "the three edits sit in one row");
   assert.ok(shot.actionH >= 44, `each slot action is 44 px (${shot.actionH})`);
   const smallSheet = await sheetSmall();
   assert.deepEqual(smallSheet, [], `every slot sheet button is at least 44 px: ${JSON.stringify(smallSheet)}`);
@@ -3685,6 +3808,33 @@ test("studio: every screen fits at 375x667 with 44 px buttons and 56 px grid cel
 
   assert.deepEqual(errors, []);
   assert.deepEqual(errors2, []);
+});
+
+test("studio: at iPhone width only the chosen screen's tab is solid ink, and the names on the tabs keep apart, in both languages", { skip, timeout: 120000 }, async (t) => {
+  for (const locale of ["zh-CN", "en-US"]) {
+    const { p, errors } = await rtPage(t, { width: 393, height: 760 }, locale);
+    await studioOpen(p, locale);
+    await skipTour(p);
+    for (const screen of ["drums", "bass", "chords", "melody", "song", "mixer"]) {
+      await p.click(`#studio-screens .st-scr[data-screen="${screen}"]`);
+      await skipScreenTour(p);
+      const m = await p.evaluate(() => {
+        const bg = (e) => getComputedStyle(e).backgroundColor, box = (e) => e.getBoundingClientRect();
+        const names = [...document.querySelectorAll("#studio-screens .st-scr-name")].map(box);
+        const pat = document.querySelector("#studio-pat"), on = document.querySelector("#studio-screens .st-scr.on"), drum = document.querySelector("#studio-tabs .st-tab.on");
+        return { ink: bg(on), pat: bg(pat), drum: drum && box(drum).width ? bg(drum) : "", h: box(pat).height, w: box(pat).width,
+          tabs: [...document.querySelectorAll("#studio-screens .st-scr")].map((e) => box(e).width),
+          gaps: names.slice(1).map((r, i) => r.left - names[i].right) };
+      });
+      assert.equal(m.ink, "rgb(31, 42, 20)", `${locale} ${screen}: the chosen tab is ink`);
+      assert.notEqual(m.pat, m.ink, `${locale} ${screen}: the pattern key is not`);
+      assert.equal(m.drum, screen === "drums" ? "rgb(125, 138, 88)" : "", `${locale} ${screen}: the chosen drum is mid tone`);
+      assert.ok(m.h >= 44 && m.w >= 44 && Math.min(...m.tabs) >= 43.9, `${locale} ${screen}: the targets keep their size ${JSON.stringify(m)}`);
+      if (screen === "chords") assert.equal(await p.$eval(".st-chord-cell .st-chord-name", (e) => getComputedStyle(e).borderTopWidth), "0px", "a chord's name is words, not a text field");
+      assert.ok(Math.min(...m.gaps) >= 10, `${locale} ${screen}: names 10 px apart: ${JSON.stringify(m.gaps)}`);
+    }
+    assert.deepEqual(errors, []);
+  }
 });
 
 test("studio: edits made before the tape read lands are refused, and the late song is still intact", { skip, timeout: 60000 }, async (t) => {
@@ -3800,11 +3950,11 @@ test("studio: undo and redo from the menu put an edit back and take it away agai
   assert.equal(await cell.evaluate((e) => e.classList.contains("on")), true, "the demo kick starts on");
   await cell.click();
   assert.equal(await cell.evaluate((e) => e.classList.contains("on")), false);
-  await p.click("#studio-menu");
-  await p.waitForSelector("#studio-sheet:not([hidden])");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "撤销" }).first().click();
+  await openEdit(p);
+  assert.equal(await act(p, "redo").isDisabled(), true, "nothing to redo yet");
+  await act(p, "undo").click();
   assert.equal(await cell.evaluate((e) => e.classList.contains("on")), true, "undo brings the kick back");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "重做" }).first().click();
+  await act(p, "redo").click();
   assert.equal(await cell.evaluate((e) => e.classList.contains("on")), false, "redo removes it again");
   assert.deepEqual(errors, []);
 });
@@ -3813,113 +3963,123 @@ test("studio: the tape library renames, opens, copies and deletes tapes", { skip
   const { p, errors } = await rtPage(t);
   await studioOpen(p);
   await skipTour(p);
-  const openLibrary = async () => {
-    if (await p.isHidden("#studio-sheet")) await openMyTapes(p);
-  };
-  await openLibrary();
-  assert.equal(await p.locator("#studio-sheet .st-proj-list li").count(), 1, "one tape at first");
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "改名" }).click();
-  await p.waitForSelector("#studio-sheet .st-name");
-  await p.fill("#studio-sheet .st-name", "第一盘");
-  await p.locator("#studio-sheet .st-sheet-btn", { hasText: "确认" }).click();
-  await p.waitForFunction(() => /第一盘/.test((document.querySelector("#studio-sheet .st-proj-list") || {}).textContent || ""));
+  const count = (n) => p.waitForFunction((want) => document.querySelectorAll("#studio-sheet .st-spine").length === want, n);
+  await openLibrary(p);
+  assert.equal(await tapes(p).count(), 1, "one tape at first");
+  await tapeAct(p, "未命名磁带", "rename");
+  await nameIt(p, "第一盘");
+  await p.waitForSelector("#studio-sheet .st-spine");
+  assert.match(await tapes(p).first().textContent(), /第一盘/);
 
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "新磁带" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await newTape(p);
   await p.locator('#studio-grid .st-cell[data-step="3"]').click();      /* step 4, not in the demo */
   await waitKicks(p, 0, [0, 3, 7, 10]);
-  await openLibrary();
-  assert.equal(await p.locator("#studio-sheet .st-proj-list li").count(), 2, "the library holds both tapes");
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "第一盘" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await openLibrary(p);
+  assert.equal(await tapes(p).count(), 2, "the library holds both tapes");
+  await openTape(p, "第一盘");
   assert.equal(await cellOn(p, 3), false, "the first tape did not get the second tape's step 4");
-  await openLibrary();
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "未命名磁带" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await openLibrary(p);
+  await openTape(p, "未命名磁带");
   assert.equal(await cellOn(p, 3), true, "the second tape still has its step 4");
 
-  await openLibrary();
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "复制这一盘" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
-  await openLibrary();
-  assert.equal(await p.locator("#studio-sheet .st-proj-list li").count(), 3, "the copy is a third tape");
-  assert.match(await p.textContent("#studio-sheet .st-proj-list"), /未命名磁带 副本/);
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "未命名磁带 副本" }).locator(".st-row-del").click();
-  await p.waitForSelector("#studio-sheet .st-ask");
-  await p.locator("#studio-sheet .st-ask .btn", { hasText: "删掉" }).click();
-  await p.waitForFunction(() => document.querySelectorAll("#studio-sheet .st-proj-list li").length === 2);
-  assert.equal(await p.locator("#studio-sheet .st-proj-list li").count(), 2, "the copy is gone and the folder stays");
+  /* a tape that is not the open one is copied, renamed and deleted where it stands */
+  await openLibrary(p);
+  await tapeAct(p, "第一盘", "copy");
+  await count(3);
+  assert.equal(await p.isVisible("#studio-sheet"), true, "a copy stays on the shelf");
+  await tapeAct(p, "第一盘 副本", "rename");
+  await nameIt(p, "第二盘");
+  await p.waitForFunction(() => /第二盘/.test(document.querySelector("#studio-sheet").textContent));
+  await tapeAct(p, "第二盘", "del");
+  assert.equal(await tapes(p).count(), 3, "one press only arms the key");
+  await act(p, "tape-del").click();
+  await count(2);
+  assert.doesNotMatch(await p.textContent("#studio-sheet"), /第二盘/);
+
+  /* 整盘 on 编辑 copies the open tape and opens the copy */
+  await closeSheets(p);
+  await openEdit(p, "tape");
+  await act(p, "copy").click();
+  await sheetGone(p);
+  assert.equal(await cellOn(p, 3), true, "the copy holds the same bar");
+  await openLibrary(p);
+  assert.equal(await tapes(p).count(), 3);
+  assert.match(await p.textContent("#studio-sheet .st-spine.on"), /未命名磁带 副本/, "the copy is the open tape");
   assert.deepEqual(errors, []);
 });
 
-test("studio: on a question sheet the keyboard's A answers it and START does not start the music", { skip, timeout: 60000 }, async (t) => {
+test("studio: under a delete the keyboard's A presses the key it is on, twice, and START does not start the music", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await rtPage(t);
   await studioOpen(p);
   await skipTour(p);
-  await openMyTapes(p);
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "复制这一盘" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
-  await openMyTapes(p);
-  assert.equal(await p.locator("#studio-sheet .st-proj-list li").count(), 2);
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "副本" }).locator(".st-row-del").click();
-  await p.waitForSelector("#studio-sheet .st-ask");
+  await openLibrary(p);
+  await tapeAct(p, "未命名磁带", "copy");
+  await p.waitForFunction(() => document.querySelectorAll("#studio-sheet .st-spine").length === 2);
+  await tapeAct(p, "副本", "del");
+  await act(p, "tape-del").focus();
+  await p.keyboard.press("x");
+  await p.waitForFunction(() => document.querySelectorAll("#studio-sheet .st-spine").length === 1);
+  assert.doesNotMatch(await p.textContent("#studio-sheet"), /副本/, "A was the second press");
+  await p.locator("#studio-sheet .st-dots").first().focus();
   await p.keyboard.press("Enter");
   await p.waitForTimeout(150);
-  assert.equal(await p.getAttribute("#v-studio", "data-playing"), "false", "START under the question plays nothing (issue #452)");
-  assert.equal(await p.locator("#studio-sheet .st-ask").count(), 1, "the question is still there");
-  await p.keyboard.press("x");
-  await p.waitForFunction(() => document.querySelectorAll("#studio-sheet .st-proj-list li").length === 1);
-  assert.doesNotMatch(await p.textContent("#studio-sheet .st-proj-list"), /副本/, "A was the question's yes");
-  /* B steps back through the library (folder, folders) until the sheet closes */
-  for (let i = 0; i < 4 && !(await p.isHidden("#studio-sheet")); i++) { await p.keyboard.press("z"); await p.waitForTimeout(80); }
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  assert.equal(await p.getAttribute("#v-studio", "data-playing"), "false", "START on a menu's key plays nothing (issue #452)");
+  /* the arrows walk the tabs; B steps back until the menu closes */
+  await p.keyboard.press("z");
+  assert.equal(await p.getAttribute("#studio-sheet", "data-sheet"), "m.file", "back from the library is its tab");
+  await p.keyboard.press("ArrowRight");
+  assert.equal(await p.getAttribute("#studio-sheet", "data-sheet"), "m.edit");
+  await p.keyboard.press("z");
+  await sheetGone(p);
+  await openMenu(p);
+  assert.equal(await p.getAttribute("#studio-sheet", "data-sheet"), "m.edit", "the menu opens on the tab it was left on");
+  await p.keyboard.press("z");
+  await sheetGone(p);
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());
   await p.keyboard.press("Enter");
   await p.waitForFunction(() => document.querySelector("#v-studio").getAttribute("data-playing") === "true");
   await p.keyboard.press("Enter");
   assert.deepEqual(errors, []);
 });
 
-test("studio: a version saves the tape and restores it after a change, across a reload", { skip, timeout: 90000 }, async (t) => {
+test("studio: a version is heard before it is taken back, and comes back across a reload", { skip, timeout: 90000 }, async (t) => {
   const { p, errors } = await rtPage(t);
   await studioOpen(p);
   await skipTour(p);
-  await p.click("#studio-plus");
-  await p.click("#studio-plus");
+  const rows = () => p.locator('#studio-sheet [data-act="version"]');
+  await setTempo(p, 86);
   assert.match(await p.textContent("#studio-bpm"), /86 BPM/);
-  const openVersions = async () => {
-    await openEdit(p);
-    await p.locator("#studio-sheet .lcd-menu li", { hasText: "版本" }).first().click();
-    await p.waitForSelector("#studio-sheet .st-proj-list");
-    await p.waitForFunction(() => !/读取中/.test((document.querySelector("#studio-sheet .st-proj-list") || {}).textContent || ""));
-  };
-  await openVersions();
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "存一个版本" }).click();
-  await p.waitForFunction(() => document.querySelectorAll("#studio-sheet .st-proj-list li").length === 2);
-  await p.locator("#studio-sheet .st-proj-list li").last().click();       /* the saved version */
-  await p.waitForSelector("#studio-sheet .st-ask");
-  await p.locator("#studio-sheet .st-ask .btn", { hasText: "确认" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await openVersions(p);
+  assert.equal(await rows().count(), 0);
+  await act(p, "version-save").click();
+  await p.waitForFunction(() => document.querySelectorAll('#studio-sheet [data-act="version"]').length === 1);
+  assert.match(await rows().first().textContent(), /和现在一样/);
+  await closeSheets(p);
 
-  await p.click("#studio-plus");
-  await p.click("#studio-plus");
+  await setTempo(p, 90);
   assert.match(await p.textContent("#studio-bpm"), /90 BPM/);
-  await openVersions();
-  assert.equal(await p.locator("#studio-sheet .st-proj-list li").count(), 3, "saving before a restore adds a version");
-  await p.locator("#studio-sheet .st-proj-list li").nth(2).click();      /* the 86 BPM version */
-  await p.waitForSelector("#studio-sheet .st-ask");
-  await p.locator("#studio-sheet .st-ask .btn", { hasText: "确认" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await openVersions(p);
+  assert.match(await rows().first().textContent(), /速度/, "the row says what differs from now");
+  await rows().first().click();
+  await act(p, "version-listen").click();
+  await p.waitForFunction(() => document.querySelector("#v-studio").getAttribute("data-playing") === "true");
+  await p.waitForTimeout(500);
+  await act(p, "version-listen").click();
+  assert.equal(await p.getAttribute("#v-studio", "data-playing"), "false");
+  assert.match(await p.textContent("#studio-bpm"), /90 BPM/, "listening leaves the tape as it was");
+  assert.equal((await storedSong(p)).bpm, 90, "and saves nothing of the version");
+  await act(p, "version-restore").click();
+  await sheetGone(p);
   assert.match(await p.textContent("#studio-bpm"), /86 BPM/, "the version's tempo is back");
+  await waitStored(p, { bpm: 86 });
 
   await p.click("#home-key");
   await p.waitForTimeout(250);
   await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
   await openTile(p);
   assert.match(await p.textContent("#studio-bpm"), /86 BPM/, "the restored tempo survives the reload");
-  await openEdit(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "版本" }).first().click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  assert.equal(await p.locator("#studio-sheet .st-proj-list li").count(), 4, "the save row and three versions are still there after the reload");
+  await openVersions(p);
+  assert.equal(await rows().count(), 2, "going back kept the 90 BPM tape as a version too");
   assert.deepEqual(errors, []);
 });
 
@@ -3934,18 +4094,43 @@ test("studio: the workspace zip comes back with every tape and version", { skip,
       return { status: "saved" };
     };
   });
-  await openFileMenu(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "导出工作区" }).click();
+  await openTab(p, "m.file");
+  await act(p, "export").click();
+  await act(p, "export-all").click();
+  await act(p, "export-go").click();
   await p.waitForFunction(() => window.__ws, null, { timeout: 30000 });
   const ws = await p.evaluate(() => window.__ws);
   assert.match(ws.filename, /^tape4-workspace-\d{8}\.zip$/);
+  await closeSheets(p);
   await p.locator('#studio-grid .st-cell[data-step="0"]').click();       /* a change the import should undo */
   assert.equal(await cellOn(p, 0), false);
-  await p.setInputFiles("#studio-import-file", { name: "workspace.zip", mimeType: "application/zip", buffer: Buffer.from(ws.bytes) });
-  await p.waitForSelector("#studio-sheet .st-ask", { timeout: 30000 });
-  await p.locator("#studio-sheet .st-ask .btn", { hasText: "确认" }).click();
-  await p.waitForFunction(() => document.querySelector("#v-studio").getAttribute("data-loaded") === "true", null, { timeout: 30000 });
-  await p.waitForFunction(() => document.querySelector('#studio-grid .st-cell[data-step="0"]').classList.contains("on"));
+  const zip = { name: "workspace.zip", mimeType: "application/zip", buffer: Buffer.from(ws.bytes) };
+  await p.setInputFiles("#studio-import-file", zip);
+  await act(p, "import-replace").waitFor({ timeout: 30000 });
+  assert.match(await p.textContent("#studio-sheet"), /里面有 1 盘磁带/);
+  await act(p, "import-replace").click();
+  assert.equal(await cellOn(p, 0), false, "one press replaces nothing");
+  await act(p, "import-replace").click();
+  await p.waitForFunction(() => document.querySelector("#v-studio").getAttribute("data-loaded") === "true"
+    && document.querySelector('#studio-grid .st-cell[data-step="0"]').classList.contains("on"), null, { timeout: 30000 });
+
+  /* what was replaced waits on 导入 and can be put back the same way */
+  await openTab(p, "m.file");
+  await act(p, "import").click();
+  await act(p, "import-kept").click();
+  await act(p, "import-replace").waitFor({ timeout: 30000 });
+  await act(p, "import-replace").click();
+  await act(p, "import-replace").click();
+  await p.waitForFunction(() => document.querySelector("#v-studio").getAttribute("data-loaded") === "true"
+    && !document.querySelector('#studio-grid .st-cell[data-step="0"]').classList.contains("on"), null, { timeout: 30000 });
+
+  /* adding is the main key: the zip's tape joins the shelf, this one stays open and untouched */
+  await p.setInputFiles("#studio-import-file", zip);
+  await act(p, "import-add").waitFor({ timeout: 30000 });
+  await act(p, "import-add").click();
+  await p.waitForFunction(() => document.querySelectorAll("#studio-sheet .st-spine").length === 2);
+  await closeSheets(p);
+  assert.equal(await cellOn(p, 0), false, "the open tape is still the open tape");
   assert.deepEqual(errors, []);
 });
 
@@ -3960,8 +4145,7 @@ test("studio: a tape's JSON comes back as a new tape and keeps the one it came f
       return { status: "saved" };
     };
   });
-  await openFileMenu(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "导出这盘（JSON）" }).click();
+  await exportTape(p, "json");
   await p.waitForFunction(() => window.__json, null, { timeout: 30000 });
   const out = await p.evaluate(() => window.__json);
   const doc = JSON.parse(out.text);
@@ -3969,7 +4153,7 @@ test("studio: a tape's JSON comes back as a new tape and keeps the one it came f
   doc.template = "demo";                                                   /* a demo copy from another machine */
   await p.locator('#studio-grid .st-cell[data-step="0"]').click();       /* this tape changes; the import must not touch it */
   assert.equal(await cellOn(p, 0), false);
-  await p.setInputFiles("#studio-import-json", { name: "t.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(doc)) });
+  await p.setInputFiles("#studio-import-file", { name: "t.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(doc)) });
   await p.waitForFunction(() => /imported/.test(document.body.textContent) && document.querySelector('#studio-screens .st-scr[data-screen="song"]').classList.contains("on"), null, { timeout: 30000 });
   const items = await p.evaluate(async () => {
     const got = await LopdaPlatform.db.doc("data/users/local/studio").collection("items").get();
@@ -3980,13 +4164,13 @@ test("studio: a tape's JSON comes back as a new tape and keeps the one it came f
   assert.ok(imp && imp.step0 && imp.template === undefined, "the imported tape is the exported one, as the user's own");
   assert.ok(old && !old.step0, "the tape it came from keeps its edit");
 
-  await p.setInputFiles("#studio-import-json", { name: "bad.json", mimeType: "application/json", buffer: Buffer.from('{"v":99}') });
+  await p.setInputFiles("#studio-import-file", { name: "bad.json", mimeType: "application/json", buffer: Buffer.from('{"v":99}') });
   await p.waitForFunction(() => /更新的版本/.test(document.body.textContent), null, { timeout: 10000 });
   const many = JSON.parse(JSON.stringify(doc));
   while (many.patterns.length < 65) many.patterns.push(JSON.parse(JSON.stringify(doc.patterns[0])));
-  await p.setInputFiles("#studio-import-json", { name: "many.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(many)) });
+  await p.setInputFiles("#studio-import-file", { name: "many.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(many)) });
   await p.waitForFunction(() => /这盘有 65 段，四轨机最多 64 段/.test(document.body.textContent), null, { timeout: 10000 });
-  await p.setInputFiles("#studio-import-json", { name: "bad.json", mimeType: "application/json", buffer: Buffer.from("not json") });
+  await p.setInputFiles("#studio-import-file", { name: "bad.json", mimeType: "application/json", buffer: Buffer.from("not json") });
   await p.waitForFunction(() => /不是能读的磁带/.test(document.body.textContent), null, { timeout: 10000 });
   assert.deepEqual(errors, []);
 });
@@ -3995,14 +4179,14 @@ test("studio: the guide, the demo and clear-track", { skip, timeout: 90000 }, as
   const { p, errors } = await rtPage(t);
   await studioOpen(p);
   await skipTour(p);
-  await p.click("#studio-menu");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "怎么玩" }).click();
+  await openTab(p, "m.help");
+  await act(p, "guide").click();
   await p.waitForSelector("#studio-sheet .st-guide");
-  assert.match(await p.textContent("#studio-sheet .sheet-title"), /怎么玩 1\/5/);
-  for (let i = 0; i < 4; i++) await p.locator("#studio-sheet .st-sheet-btn", { hasText: "下一步" }).click();
-  assert.match(await p.textContent("#studio-sheet .sheet-title"), /怎么玩 5\/5/);
-  await p.locator("#studio-sheet .st-sheet-btn", { hasText: "开始玩" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  assert.match(await p.textContent("#studio-sheet .mn-title"), /怎么玩 1\/5/);
+  for (let i = 0; i < 4; i++) await act(p, "guide-next").click();
+  assert.match(await p.textContent("#studio-sheet .mn-title"), /怎么玩 5\/5/);
+  await act(p, "guide-next").click();
+  await sheetGone(p);
 
   await useTemplate(p, "夜色");
   assert.match(await p.textContent("#studio-bpm"), /78 BPM/);
@@ -4013,11 +4197,10 @@ test("studio: the guide, the demo and clear-track", { skip, timeout: 90000 }, as
   await p.click('#studio-screens .st-scr[data-screen="drums"]');
   await skipScreenTour(p);
   assert.ok(await p.locator("#studio-grid .st-cell.on").count() > 0);
-  await openEdit(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "清空这条轨" }).click();
+  await openEdit(p, "track");
+  await act(p, "clear").click();
   assert.equal(await p.locator("#studio-grid .st-cell.on").count(), 0, "the drum track is empty");
-  await p.click("#studio-menu");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "撤销" }).first().click();
+  await undoFromMenu(p);
   assert.ok(await p.locator("#studio-grid .st-cell.on").count() > 0, "undo brings the drums back");
   assert.deepEqual(errors, []);
 });
@@ -4028,15 +4211,13 @@ test("studio: with no key nothing changes the tape; an AI reply is previewed and
   await skipTour(p);
   /* the local phrase matcher is gone (owner, 2026-10-31): with no key a request only says so, the tempo stays */
   const before = await p.textContent("#studio-bpm");
-  await p.click("#studio-menu");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "让 AI 改" }).click();
+  await openTab(p, "ai");
   await p.waitForSelector("#studio-ai-input");
   await p.fill("#studio-ai-input", "来一首 E 大调 12 bar blues");
   await p.click("#studio-ai-new");
   assert.match(await p.textContent("#toast"), /没接上 AI/);
   assert.equal(await p.textContent("#studio-bpm"), before);
-  await p.click("#studio-sheet .st-sheet-head button").catch(() => {});
-  await p.keyboard.press("z");
+  await closeSheets(p);
 
   /* the harness' first ask is held open: the sheet shows the stage and the link line, and a signal flips the mark */
   await p.evaluate(() => {
@@ -4048,8 +4229,7 @@ test("studio: with no key nothing changes the tape; an AI reply is previewed and
       return new Promise((resolve) => { window.__aiResolve = resolve; });
     };
   });
-  await p.click("#studio-menu");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "让 AI 改" }).click();
+  await openTab(p, "ai");
   await p.waitForSelector("#studio-ai-input");
   await p.fill("#studio-ai-input", "改成 100");
   await p.click("#studio-ai-edit");
@@ -4068,8 +4248,7 @@ test("studio: with no key nothing changes the tape; an AI reply is previewed and
   await p.locator("#studio-sheet .st-sheet-btn", { hasText: "采用并试听" }).click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   assert.match(await p.textContent("#studio-bpm"), /100 BPM/);
-  await p.click("#studio-menu");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "撤销" }).first().click();
+  await undoFromMenu(p);
   assert.equal(await p.textContent("#studio-bpm"), before, "the AI edit is one undo step");
   assert.deepEqual(errors, []);
 });
@@ -4093,8 +4272,7 @@ test("studio: a dropped AI line is dialled again, then the user decides; a long 
       const ok = Promise.resolve(answer); ok.stop = () => {}; return ok;
     };
   });
-  await p.click("#studio-menu");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "让 AI 改" }).click();
+  await openTab(p, "ai");
   await p.waitForSelector("#studio-ai-input");
   await p.fill("#studio-ai-input", "把踩镲改密一点");
   await p.click("#studio-ai-edit");
@@ -4144,8 +4322,7 @@ test("studio: an AI draft becomes a new tape and leaves the current one alone", 
       return Promise.resolve(answers[step] || "{}");
     };
   });
-  await p.click("#studio-menu");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "让 AI 改" }).click();
+  await openTab(p, "ai");
   await p.waitForSelector("#studio-ai-input");
   await p.fill("#studio-ai-input", "来个雨夜骨架");
   await p.click("#studio-ai-new");
@@ -4161,9 +4338,9 @@ test("studio: an AI draft becomes a new tape and leaves the current one alone", 
   await p.locator("#studio-sheet .st-sheet-btn", { hasText: "采用并试听" }).click();
   await p.waitForFunction(() => /100 BPM/.test((document.querySelector("#studio-bpm") || {}).textContent || ""));
   assert.equal(await p.getAttribute("#v-studio", "data-screen"), "song", "use and listen plays the whole song on the song screen");
-  await openMyTapes(p);
-  await p.waitForFunction(() => /雨夜测试/.test((document.querySelector("#studio-sheet .st-proj-list") || {}).textContent || ""));
-  assert.equal(await p.locator("#studio-sheet .st-proj-list li").count(), 2, "the original tape is still there");
+  await openLibrary(p);
+  assert.match(await p.textContent("#studio-sheet"), /雨夜测试/);
+  assert.equal(await tapes(p).count(), 2, "the original tape is still there");
   assert.deepEqual(errors, []);
 });
 
@@ -4178,7 +4355,7 @@ test("studio: the guide, library, versions and AI sheets fit 331x359 with 44 px 
       for (const e of sh.querySelectorAll("*")) {
         const r = e.getBoundingClientRect();
         if (r.width <= 0 || r.height <= 0) continue;
-        const box = e.closest(".lcd-menu, .st-guide");
+        const box = e.closest(".mn-page");
         const scrolls = box && box !== e && box.scrollHeight > box.clientHeight + 1;
         if (scrolls && !(r.left < vr.left - 1 || r.right > vr.right + 1)) continue;
         if (r.left < vr.left - 1 || r.right > vr.right + 1 || r.top < vr.top - 1 || r.bottom > vr.bottom + 1) out.push({ tag: e.tagName, cls: String(e.className).slice(0, 30), id: e.id });
@@ -4197,36 +4374,39 @@ test("studio: the guide, library, versions and AI sheets fit 331x359 with 44 px 
     if (m.input) assert.ok(m.input.h >= 44 - 0.5 && m.input.w >= 44 - 0.5, `${where}: the text field is a 44 px target`);
   };
 
-  await p.click("#studio-menu");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "怎么玩" }).click();
+  await openTab(p, "m.help");
+  await act(p, "guide").click();
   await check("guide");
-  await p.click("#studio-sheet .st-sheet-close");
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await closeSheets(p);
 
-  await openFolders(p);
-  await check("folders");
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "我的磁带" }).click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
+  await openLibrary(p);
   await check("library");
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "改名" }).click();
+  await tapes(p).first().locator(".st-dots").click();
+  await check("a tape's keys");
+  await act(p, "tape-move").click();
+  await check("move");
+  await sheetOut(p);
+  await act(p, "tape-rename").click();
   await p.waitForSelector("#studio-sheet .st-name");
   await check("rename");
-  await p.click("#studio-sheet .st-sheet-btn", { hasText: "取消" });
-  await p.waitForSelector("#studio-sheet .st-proj-actions");
-  await p.click("#studio-sheet .st-sheet-close");
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  await p.click("#studio-sheet .st-sheet-close");
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await sheetOut(p);
+  await folderChip(p, "示例").click();
+  await check("the demo folder");
+  await closeSheets(p);
 
-  await openEdit(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "版本" }).first().click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
+  await openVersions(p);
+  await act(p, "version-save").click();
+  await p.locator('#studio-sheet [data-act="version"]').first().click();
   await check("versions");
-  await p.click("#studio-sheet .st-sheet-close");
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await sheetOut(p);
+  await act(p, "export").click();
+  await check("export");
+  await sheetOut(p);
+  await act(p, "import").click();
+  await check("import");
+  await closeSheets(p);
 
-  await p.click("#studio-menu");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "让 AI 改" }).click();
+  await openTab(p, "ai");
   await p.waitForSelector("#studio-ai-input");
   await check("AI");
 
@@ -4257,16 +4437,12 @@ test("studio: the Demo folder holds only 夜色 and copies it without touching t
   const { p, errors } = await rtPage(t);
   await studioOpen(p);
   await skipTour(p);
-  await openFolders(p);
-  assert.match(await p.textContent("#studio-sheet .st-proj-list"), /示例\s*1/);
-  assert.match(await p.textContent("#studio-sheet .st-proj-list"), /我的磁带/);
-  await openDemo(p);
-  const names = await p.$$eval("#studio-sheet .st-proj-list li span", (els) => els.map((e) => e.textContent));
+  await openLibrary(p);
+  assert.deepEqual(await chipTexts(p), ["我的磁带 1", "示例 1", "+"]);
+  await folderChip(p, "示例").click();
+  const names = await p.$$eval('#studio-sheet [data-act="template"] b', (els) => els.map((e) => e.textContent));
   assert.deepEqual(names, ["夜色（neo-soul）"], "decisions.md 53: the other demos wait for Tape4 2.0");
-  await p.locator("#studio-sheet .st-sheet-close").click();       /* folder -> folders */
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  await p.locator("#studio-sheet .st-sheet-close").click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await closeSheets(p);
 
   await useTemplate(p, "夜色");
   assert.match(await p.textContent("#studio-bpm"), /78 BPM/);
@@ -4290,18 +4466,14 @@ test("studio: a copy of a demo that no longer ships stays in the library", { ski
   });
   await studioOpen(p);
   if (await tourBox(p).count()) await skipTour(p);
-  await openFolders(p);
-  assert.match(await p.textContent("#studio-sheet .st-proj-list"), /示例副本\s*1/);
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "示例副本" }).click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "茉莉花" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await openLibrary(p, "示例副本");
+  assert.equal(await tapes(p).count(), 1);
+  await openTape(p, "茉莉花");
   assert.match(await p.textContent("#studio-bpm"), /84 BPM/);
   assert.equal(await p.getAttribute("#v-studio", "data-screen"), "song");
   /* a new tape is a one-pattern beat: it opens on the drums */
-  await openMyTapes(p);
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "新磁带" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await openLibrary(p);
+  await newTape(p);
   assert.equal(await p.getAttribute("#v-studio", "data-screen"), "drums");
   assert.deepEqual(errors, []);
 });
@@ -4310,32 +4482,31 @@ test("studio: folders can be made, renamed and deleted, and their tapes return t
   const { p, errors } = await rtPage(t);
   await studioOpen(p);
   await skipTour(p);
-  await openFolders(p);
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "新文件夹" }).click();
-  await p.waitForSelector("#studio-sheet .st-name");
-  await p.fill("#studio-sheet .st-name", "Ideas");
-  await p.locator("#studio-sheet .st-sheet-btn", { hasText: "确认" }).click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  assert.match(await p.textContent("#studio-sheet .sheet-title"), /Ideas/);
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "新磁带" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
-  await openFolders(p);
-  assert.match(await p.textContent("#studio-sheet .st-proj-list"), /Ideas\s*1/);
+  await openLibrary(p);
+  await newFolder(p, "Ideas");
+  assert.equal(await p.textContent("#studio-sheet .st-chip.on"), "Ideas 0", "the new folder is the open one");
+  await newTape(p);
+  await openLibrary(p, "Ideas");
+  assert.equal(await tapes(p).count(), 1);
 
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "Ideas" }).click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "改名文件夹" }).click();
-  await p.waitForSelector("#studio-sheet .st-name");
-  await p.fill("#studio-sheet .st-name", "Songs");
-  await p.locator("#studio-sheet .st-sheet-btn", { hasText: "确认" }).click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  assert.match(await p.textContent("#studio-sheet .sheet-title"), /Songs/);
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "删掉文件夹" }).click();
-  await p.waitForSelector("#studio-sheet .st-ask");
-  await p.locator("#studio-sheet .st-ask .btn", { hasText: "删掉" }).click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  assert.doesNotMatch(await p.textContent("#studio-sheet .st-proj-list"), /Songs/);
-  assert.match(await p.textContent("#studio-sheet .st-proj-list"), /我的磁带\s*2/, "the tape moved back to My tapes");
+  await act(p, "folder-rename").click();
+  await nameIt(p, "Songs");
+  await p.waitForFunction(() => /Songs 1/.test((document.querySelector("#studio-sheet .st-chip.on") || {}).textContent || ""));
+
+  /* a tape moves to another folder and back */
+  await tapeAct(p, "未命名磁带", "move");
+  await p.locator('#studio-sheet [data-act="move-to"]', { hasText: "我的磁带" }).click();
+  await p.waitForFunction(() => /我的磁带 2/.test((document.querySelector("#studio-sheet .st-chip.on") || {}).textContent || ""));
+  await tapes(p).first().locator(".st-dots").click();
+  await act(p, "tape-move").click();
+  await p.locator('#studio-sheet [data-act="move-to"]', { hasText: "Songs" }).click();
+  await p.waitForFunction(() => /Songs 1/.test((document.querySelector("#studio-sheet .st-chip.on") || {}).textContent || ""));
+
+  await act(p, "folder-del").click();
+  assert.equal(await folderChip(p, "Songs").count(), 1, "one press deletes nothing");
+  await act(p, "folder-del").click();
+  await p.waitForFunction(() => /我的磁带 2/.test((document.querySelector("#studio-sheet .st-chip.on") || {}).textContent || ""));
+  assert.equal(await folderChip(p, "Songs").count(), 0, "the folder is gone and its tape is back in My tapes");
   assert.deepEqual(errors, []);
 });
 
@@ -4345,24 +4516,17 @@ test("studio: demo copies stay out of My tapes and clear in one go", { skip, tim
   await skipTour(p);
   await useTemplate(p, "夜色");
   await useTemplate(p, "夜色");
-  await openMyTapes(p);
-  assert.equal(await p.locator("#studio-sheet .st-proj-list li").count(), 1, "the two template copies are not in My tapes");
-  assert.doesNotMatch(await p.textContent("#studio-sheet .st-proj-list"), /夜色/);
-  await p.click("#studio-sheet .st-sheet-close");       /* folder -> folders */
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  assert.match(await p.textContent("#studio-sheet .st-proj-list"), /示例副本\s*2/);
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "示例副本" }).click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  assert.equal(await p.locator("#studio-sheet .st-proj-list li").count(), 2);
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "清空示例副本" }).click();
-  await p.waitForSelector("#studio-sheet .st-ask");
-  await p.locator("#studio-sheet .st-ask .btn", { hasText: "删掉" }).click();
-  await p.waitForFunction(() => document.querySelectorAll("#studio-sheet .st-proj-list li").length === 1);
-  assert.match(await p.textContent("#studio-sheet .st-proj-list"), /未命名磁带/, "the empty copies view falls back to My tapes");
-  await p.click("#studio-sheet .st-sheet-close");       /* My tapes -> folders */
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  assert.doesNotMatch(await p.textContent("#studio-sheet .st-proj-list"), /示例副本/);
-  assert.match(await p.textContent("#studio-sheet .st-proj-list"), /我的磁带\s*1/);
+  await openLibrary(p);
+  assert.equal(await tapes(p).count(), 1, "the two template copies are not in My tapes");
+  assert.doesNotMatch(await tapes(p).first().textContent(), /夜色/);
+  assert.deepEqual(await chipTexts(p), ["我的磁带 1", "示例 1", "示例副本 2", "+"]);
+  await folderChip(p, "示例副本").click();
+  assert.equal(await tapes(p).count(), 2);
+  await act(p, "copies-clear").click();
+  await act(p, "copies-clear").click();
+  await p.waitForFunction(() => document.querySelectorAll("#studio-sheet .st-spine").length === 1);
+  assert.match(await tapes(p).first().textContent(), /未命名磁带/, "the empty copies view falls back to My tapes");
+  assert.deepEqual(await chipTexts(p), ["我的磁带 1", "示例 1", "+"]);
   assert.deepEqual(errors, []);
 });
 
@@ -4371,18 +4535,13 @@ test("studio: editing a demo copy turns it into a normal tape in My tapes", { sk
   await studioOpen(p);
   await skipTour(p);
   await useTemplate(p, "夜色");
-  await openMyTapes(p);
-  assert.equal(await p.locator("#studio-sheet .st-proj-list li").count(), 1, "the copy is not in My tapes yet");
-  await p.click("#studio-sheet .st-sheet-close");
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "示例副本" }).click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "夜色" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
-  await p.click("#studio-plus");                    /* the first real edit clears the template tag */
-  await openFolders(p);
-  assert.doesNotMatch(await p.textContent("#studio-sheet .st-proj-list"), /示例副本/, "the copies folder is gone");
-  assert.match(await p.textContent("#studio-sheet .st-proj-list"), /我的磁带\s*2/);
+  await openLibrary(p);
+  assert.equal(await tapes(p).count(), 1, "the copy is not in My tapes yet");
+  await folderChip(p, "示例副本").click();
+  await openTape(p, "夜色");
+  await setTempo(p, 80);                            /* the first real edit clears the template tag */
+  await openLibrary(p);
+  assert.deepEqual(await chipTexts(p), ["我的磁带 2", "示例 1", "+"], "the copies folder is gone");
   assert.deepEqual(errors, []);
 });
 
@@ -4486,8 +4645,7 @@ test("studio rec: REC counts one bar in, a melody key writes a note, and one und
   assert.equal(await p.getAttribute("#v-studio", "data-playing"), "true", "stopping REC keeps the loop playing");
   assert.equal(await p.locator("#v-studio .st-cell.has-note").count(), 1, "the take stays on the grid");
 
-  await openMenu(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "撤销" }).click();
+  await undoFromMenu(p);
   assert.equal(await p.locator("#v-studio .st-cell.has-note").count(), 0, "one undo removes the whole take");
   assert.deepEqual(errors, []);
 });
@@ -4498,8 +4656,8 @@ test("studio rec: a drum tab tap while recording adds a hit", { skip, timeout: 9
   await skipTour(p);
 
   /* an empty drum bar makes "some step got a hit" unambiguous */
-  await openEdit(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: /清空这条轨/ }).click();
+  await openEdit(p, "track");
+  await act(p, "clear").click();
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
   assert.equal(await p.locator("#v-studio .st-cell.on").count(), 0, "the drum track is empty");
 
@@ -4530,9 +4688,7 @@ test("studio rec: holding REC clears this pattern's track and starts a fresh cou
   assert.equal(await p.getAttribute("#v-studio", "data-playing"), "true");
   await rec.click();
   assert.equal(await p.getAttribute("#v-studio", "data-rec"), null);
-  await p.click("#studio-menu");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "撤销" }).first().click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" }).catch(() => {});
+  await undoFromMenu(p);
   assert.ok(await p.locator("#v-studio .st-cell.on").count() > 0, "undo brings the drums back");
   assert.deepEqual(errors, []);
 });
@@ -4546,9 +4702,9 @@ test("studio rec: the ≡ menu replays the current screen's tour and the bar has
 
   assert.equal(await p.locator("#studio-tour").count(), 0, "the ? button is gone from the bar");
   assert.equal(await p.locator("#studio-rec").count(), 1, "REC is the bar's second mini button");
-  await openMenu(p);
-  const row = p.locator("#studio-sheet .lcd-menu li", { hasText: "重看本屏教程" });
-  assert.equal(await row.count(), 1, "the menu has the replay row");
+  await openTab(p, "m.help");
+  const row = act(p, "tour");
+  assert.equal(await row.count(), 1, "the ? tab has the replay row");
   await row.click();
   await p.waitForSelector("#v-studio .st-tour-box");
   assert.equal(await p.locator("#studio-sheet").isHidden(), true, "the row closes the sheet");
@@ -4576,9 +4732,7 @@ test("studio: score page tray imports, reorders and sends images down the score 
       },
     };
   });
-  await p.click("#studio-menu");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "让 AI 改" }).click();
-  await p.locator("#studio-sheet .st-sheet-row button", { hasText: "读谱" }).click();
+  await openScore(p);
   await p.setInputFiles("#studio-score-import", [
     { name: "first.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="white"/><rect width="50" height="50" fill="black"/></svg>') },
     { name: "second.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="black"/><rect width="50" height="50" fill="white"/></svg>') },
@@ -4624,9 +4778,7 @@ test("studio: score notes go to the AI with the photos, and what they changed le
       },
     };
   });
-  await p.click("#studio-menu");
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "让 AI 改" }).click();
-  await p.locator("#studio-sheet .st-sheet-row button", { hasText: "读谱" }).click();
+  await openScore(p);
   await p.setInputFiles("#studio-score-import", [
     { name: "page.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="white"/></svg>') },
   ]);
@@ -4652,8 +4804,7 @@ async function fakeAiTempo(p, bpm) {
   }, bpm);
 }
 async function askAiEdit(p, text) {
-  await openMenu(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "让 AI 改" }).click();
+  await openTab(p, "ai");
   await p.waitForSelector("#studio-ai-input");
   await p.fill("#studio-ai-input", text);
   await p.click("#studio-ai-edit");
@@ -4668,12 +4819,10 @@ test("studio: an AI edit preview belongs to its tape; after another tape is open
   await askAiEdit(p, "改成 100");
   await p.keyboard.press("z");                                           /* the preview waits in the sheet */
   await p.waitForSelector("#studio-sheet", { state: "hidden" });
-  await openMyTapes(p);
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "新磁带" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await openLibrary(p);
+  await newTape(p);
   const before = await p.textContent("#studio-bpm");
-  await openMenu(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "让 AI 改" }).click();
+  await openTab(p, "ai");
   await p.waitForSelector("#studio-ai-input");
   assert.equal(await p.locator("#studio-sheet .st-ai-preview").count(), 0, "the other tape's preview is not offered here");
   assert.equal(await p.textContent("#studio-bpm"), before, "the new tape is untouched");
@@ -4704,39 +4853,24 @@ test("studio: clearing a tape keeps its folder and its versions, and saves what 
   const { p, errors } = await rtPage(t);
   await studioOpen(p);
   await skipTour(p);
-  await openFolders(p);
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "新文件夹" }).click();
-  await p.waitForSelector("#studio-sheet .st-name");
-  await p.fill("#studio-sheet .st-name", "Ideas");
-  await p.locator("#studio-sheet .st-sheet-btn", { hasText: "确认" }).click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "新磁带" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
-  const openVersions = async () => {
-    await openEdit(p);
-    await p.locator("#studio-sheet .lcd-menu li", { hasText: "版本" }).first().click();
-    await p.waitForSelector("#studio-sheet .st-proj-list");
-    await p.waitForFunction(() => !/读取中/.test((document.querySelector("#studio-sheet .st-proj-list") || {}).textContent || ""));
-  };
-  await openVersions();
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "存一个版本" }).click();
-  await p.waitForFunction(() => document.querySelectorAll("#studio-sheet .st-proj-list li").length === 2);
-  await p.keyboard.press("z");                                           /* B closes the versions sheet */
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await openLibrary(p);
+  await newFolder(p, "Ideas");
+  await newTape(p);
+  const rows = () => p.locator('#studio-sheet [data-act="version"]');
+  await openVersions(p);
+  await act(p, "version-save").click();
+  await p.waitForFunction(() => document.querySelectorAll('#studio-sheet [data-act="version"]').length === 1);
+  await closeSheets(p);
 
-  await openEdit(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "清空这一盘" }).click();
-  await p.waitForSelector("#studio-sheet .st-ask");
-  await p.locator("#studio-sheet .st-ask .btn", { hasText: "确认" }).click();
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
-  await openVersions();
-  assert.equal(await p.locator("#studio-sheet .st-proj-list li").count(), 3, "the saved version is still there, plus one from before the clear");
-  assert.match(await p.textContent("#studio-sheet .st-proj-list"), /清空之前/);
-  await p.keyboard.press("z");                                           /* B closes the versions sheet */
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  await clearTape(p);
+  assert.equal(await p.locator("#studio-grid .st-cell.on").count(), 3, "a cleared tape is the starting beat");
+  await openVersions(p);
+  assert.equal(await rows().count(), 2, "the saved version is still there, plus one from before the clear");
+  assert.match(await p.textContent("#studio-sheet"), /清空之前/);
+  await closeSheets(p);
   await p.waitForTimeout(400);                                           /* the cleared tape's save */
-  await openFolders(p);
-  assert.match(await p.textContent("#studio-sheet .st-proj-list"), /Ideas\s*1/, "the cleared tape stays in its folder");
+  await openLibrary(p, "Ideas");
+  assert.equal(await tapes(p).count(), 1, "the cleared tape stays in its folder");
   assert.deepEqual(errors, []);
 });
 
@@ -4744,16 +4878,10 @@ test("studio: copies is not a folder name, and tapes already filed under it show
   const { p, errors } = await rtPage(t);
   await studioOpen(p);
   await skipTour(p);
-  await openFolders(p);
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "新文件夹" }).click();
-  await p.waitForSelector("#studio-sheet .st-name");
-  await p.fill("#studio-sheet .st-name", "Ideas");
-  await p.locator("#studio-sheet .st-sheet-btn", { hasText: "确认" }).click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  await p.locator("#studio-sheet .st-proj-actions li", { hasText: "改名文件夹" }).click();
-  await p.waitForSelector("#studio-sheet .st-name");
-  await p.fill("#studio-sheet .st-name", "copies");
-  await p.locator("#studio-sheet .st-sheet-btn", { hasText: "确认" }).click();
+  await openLibrary(p);
+  await newFolder(p, "Ideas");
+  await act(p, "folder-rename").click();
+  await nameIt(p, "copies");
   await p.waitForFunction(() => /这个名字不能用/.test(document.querySelector("#toast").textContent));
 
   /* a tape and a folder name from before the fix, as a workspace from elsewhere would bring them */
@@ -4771,10 +4899,9 @@ test("studio: copies is not a folder name, and tapes already filed under it show
   await p.waitForTimeout(250);
   await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
   await openTile(p);
-  await openFolders(p);
-  assert.doesNotMatch(await p.textContent("#studio-sheet .st-proj-list"), /copies/, "no user folder called copies");
-  await openMyTapes(p);
-  assert.match(await p.textContent("#studio-sheet .st-proj-list"), /lost tape/, "the tape is back in My tapes");
+  await openLibrary(p);
+  assert.deepEqual(await chipTexts(p), ["我的磁带 2", "示例 1", "+"], "no user folder called copies");
+  assert.match(await p.textContent("#studio-sheet"), /lost tape/, "the tape is back in My tapes");
   assert.deepEqual(errors, []);
 });
 
@@ -4804,8 +4931,9 @@ test("studio: a workspace import that fails halfway puts every tape back (#447)"
     };
   });
   await p.setInputFiles("#studio-import-file", { name: "workspace.zip", mimeType: "application/zip", buffer: Buffer.from(zip) });
-  await p.waitForSelector("#studio-sheet .st-ask", { timeout: 30000 });
-  await p.locator("#studio-sheet .st-ask .btn", { hasText: "确认" }).click();
+  await act(p, "import-replace").waitFor({ timeout: 30000 });
+  await act(p, "import-replace").click();
+  await act(p, "import-replace").click();
   await p.waitForFunction(() => /存不了|失败/.test(document.querySelector("#toast").textContent), null, { timeout: 30000 });
   const items = await p.evaluate(async () => {
     const got = await LopdaPlatform.db.doc("data/users/local/studio").collection("items").get();
@@ -4817,7 +4945,7 @@ test("studio: a workspace import that fails halfway puts every tape back (#447)"
   assert.deepEqual(errors.filter((e) => !/full|Quota/.test(e)), []);
 });
 
-test("studio: with the version list unread, 存一个版本 saves nothing and leaves the ten stored versions alone (#448)", { skip, timeout: 90000 }, async (t) => {
+test("studio: with the version list unread, nothing can be saved over it and leaves the ten stored versions alone (#448)", { skip, timeout: 90000 }, async (t) => {
   const { p, errors } = await rtPage(t);
   await studioOpen(p);
   await skipTour(p);
@@ -4841,10 +4969,9 @@ test("studio: with the version list unread, 存一个版本 saves nothing and le
     };
   });
   await openTile(p);
-  await openEdit(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "版本" }).first().click();
-  await p.waitForSelector("#studio-sheet .st-proj-list");
-  await p.locator("#studio-sheet .st-proj-list li", { hasText: "存一个版本" }).click();
+  await openTab(p, "m.file");
+  await act(p, "versions").click();
+  await act(p, "version-save").click();
   await p.waitForFunction(() => /版本没读出来/.test(document.querySelector("#toast").textContent));
   await p.evaluate(() => { window.__letVersions = true; });
   const names = await p.evaluate(async (tid) => {
@@ -4853,10 +4980,8 @@ test("studio: with the version list unread, 存一个版本 saves nothing and le
   }, id);
   assert.deepEqual(names, ["v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9"], "the ten versions are untouched");
   /* the versions row reads again instead of staying on 读取中 */
-  await p.keyboard.press("z");                                           /* B closes the versions sheet */
-  await p.waitForSelector("#studio-sheet", { state: "hidden" });
-  await openEdit(p);
-  await p.locator("#studio-sheet .lcd-menu li", { hasText: "版本" }).first().click();
-  await p.waitForFunction(() => document.querySelectorAll("#studio-sheet .st-proj-list li").length === 11);
+  await sheetOut(p);
+  await act(p, "versions").click();
+  await p.waitForFunction(() => document.querySelectorAll('#studio-sheet [data-act="version"]').length === 10);
   assert.deepEqual(errors, []);
 });

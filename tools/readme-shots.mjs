@@ -239,12 +239,11 @@ if (want("studio")) {
   await p.waitForSelector("#v-studio:not([hidden])"); await p.waitForTimeout(800);
   const skipTour = async () => { const b = p.locator("#v-studio .st-tour-box button:visible", { hasText: /Skip|跳过/ }); if (await b.count()) { await b.first().click(); await p.waitForTimeout(300); } };
   await skipTour();
-  /* a copy of a demo tape: menu, the library, the Demo folder, the tape, confirm */
+  /* a copy of a demo tape: menu, the library, the Demo folder, the tape */
   await p.click("#studio-menu"); await p.waitForTimeout(300);
-  await p.locator("#studio-sheet li", { hasText: T.library }).first().click(); await p.waitForTimeout(500);
-  await p.locator("#studio-sheet .st-proj-list li").first().click(); await p.waitForTimeout(400);
-  await p.locator("#studio-sheet .st-proj-list li").nth(DEMO).click(); await p.waitForTimeout(300);
-  await p.locator("#studio-sheet .st-ask .btn:not(.ghost)").click(); await p.waitForTimeout(800);
+  for (const act of ["tab-m.file", "lib"]) { await p.click(`#studio-sheet [data-act="${act}"]`); await p.waitForTimeout(500); }
+  await p.click('#studio-sheet .st-chip[data-folder="demo"]'); await p.waitForTimeout(400);
+  await p.locator('#studio-sheet [data-act="template"]').nth(DEMO).click(); await p.waitForTimeout(800);
   await p.click('#studio-screens .st-scr[data-screen="melody"]'); await p.waitForTimeout(400);
   await skipTour();
   await shot("studio", 400);

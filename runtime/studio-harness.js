@@ -183,7 +183,6 @@ function applyWhy(a,ops){
 /* The harmony check over the patterns some operations touched: "" when they stay in the key (12.20.9). A key or
    scale change re-reads every pattern, since it moves every chord. */
 function keyIssues(song,ops){
-  if(!TH) return "";
   var ps=[], seen={}, i, o, all=false, why;
   for(i=0;i<ops.length;i++){
     o=ops[i];
@@ -191,6 +190,9 @@ function keyIssues(song,ops){
     if(int(o.pattern) && !seen["$"+o.pattern]){ seen["$"+o.pattern]=true; ps.push(o.pattern); }
     if(o.op==="copyPattern" && int(o.to) && !seen["$"+o.to]){ seen["$"+o.to]=true; ps.push(o.to); }
   }
+  /* and a beat the grid could not draw: 16ths and triplets at once (12.26) */
+  for(i=0;i<ps.length;i++){ why=S.mixedBeat(song,ps[i]); if(why) return "pattern "+label(song,ps[i])+": "+why; }
+  if(!TH) return "";
   why=TH.songIssues(song,all ? null : ps);
   return why.length ? why.slice(0,3).join("; ") : "";
 }
@@ -384,7 +386,26 @@ function laySong(roll,plan,now){
         chain.push(k===s.patterns.length-1 && s.alt>=0 && times["$"+s.id]%2===0 ? s.alt : s.patterns[k]);
     }
   }
-  return applyTool(song,{tool:"chain",song:chain});
+  song=applyTool(song,{tool:"chain",song:chain});
+  /* the sections keep their names on the tape (12.28): the song screen shows them, and the next request can say "the chorus" */
+  for(i=0;i<plan.sections.length;i++){
+    s=plan.sections[i]; r=partName(s.id);
+    if(!r) continue;
+    for(j=0;j<s.patterns.length;j++) song=S.setPart(song,s.patterns[j],r);
+    if(s.alt>=0) song=S.setPart(song,s.alt,r);
+  }
+  return song;
+}
+/* the model names its sections itself: "verse 2", "pre-chorus", "hook" */
+function partName(id){
+  var t=String(id||"").toLowerCase();
+  if(/^pre/.test(t)) return "pre";
+  if(/chorus|hook|drop|refrain/.test(t)) return "chorus";
+  if(/intro/.test(t)) return "intro";
+  if(/outro|coda|end/.test(t)) return "outro";
+  if(/bridge|break|solo/.test(t)) return "bridge";
+  if(/verse|theme|^a\d*$/.test(t)) return "verse";
+  return "";
 }
 
 /* ---------- the melody ---------- */
@@ -426,6 +447,8 @@ function melodyCheck(song,s,specs,others,tries){
       var ap=E.apply(tried,tr.ops);
       if(!ap.song) return {error:"bar "+(k+1)+" cannot be written: "+applyWhy(ap,tr.ops)};
       tried=ap.song;
+      var mixed=S.mixedBeat(tried,s.patterns[k]);
+      if(mixed) issues.push("bar "+(k+1)+": "+mixed);
       if(TH) issues=issues.concat(TH.patternIssues(tried,s.patterns[k]).map(function(m){ return m.replace(/pattern [A-P] /,"bar "+(k+1)+" "); }));
     }
     if(issues.length) return {error:issues.slice(0,3).join("; ")};

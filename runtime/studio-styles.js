@@ -6,7 +6,8 @@
  *   LopdaStudioStyles.roll(rand) -> {card, key, scale, bpm, swing, tape, kit, grooves, bass, form}
  *   LopdaStudioStyles.seeded(n)  -> a small deterministic rand() for tests and the trial tool
  *
- * Every groove is 0-based 16 steps with a velocity per hit; every bass rhythm is one bar of [step, velocity, move].
+ * Every groove is 0-based 16 steps with a velocity per hit (a triplet's step is a decimal, studio-song.js stepTick; tri marks a
+ * groove that runs on triplets); every bass rhythm is one bar of [step, velocity, move].
  * The material is original, so no name here is a real song, artist, game or brand. No DOM, no LP: Node tests run it.
  *
  * Copyright (c) 2026 Haowei Wu. MIT License, see LICENSE.
@@ -91,7 +92,29 @@ var GROOVES={
     snare:[[4,0.95],[10,0.2],[12,0.95],[14,0.3]],
     hat:[[0,0.5],[1,0.35],[2,0.45],[3,0.35],[4,0.5],[5,0.35],[6,0.45],[7,0.35],
          [8,0.5],[9,0.35],[10,0.45],[11,0.35],[12,0.5],[13,0.35],[14,0.45],[15,0.35]],
-    perc:[[2,0.3],[6,0.3],[10,0.3],[14,0.3]]}}
+    perc:[[2,0.3],[6,0.3],[10,0.3],[14,0.3]]}},
+  /* 12.26: livelier hands. Funk leans on ghosts and a kick that dodges the beat; the shuffle and the slow twelve run on
+     eighth-note triplets; the trap hats roll in sixteenth-note triplets before the bar turns. */
+  "funk-a":{steps:{
+    kick:[[0,0.95],[3,0.55],[6,0.8],[10,0.85],[13,0.5]],
+    snare:[[4,0.92],[7,0.2],[9,0.22],[12,0.92],[15,0.24]],
+    hat:[[0,0.45],[2,0.35],[4,0.42],[5,0.22],[6,0.35],[8,0.45],[10,0.35],[11,0.22],[12,0.42],[14,0.5]],
+    perc:[[2,0.2],[14,0.3]]}},
+  "shuffle-a":{tri:true,steps:{
+    kick:[[0,0.92],[6.67,0.6],[8,0.85]],
+    snare:[[4,0.9],[10.67,0.22],[12,0.9]],
+    hat:[[0,0.48],[2.67,0.3],[4,0.42],[6.67,0.3],[8,0.48],[10.67,0.3],[12,0.42],[14.67,0.32]],
+    perc:[[14.67,0.25]]}},
+  "slow-12":{tri:true,steps:{
+    kick:[[0,0.92],[6.67,0.5],[8,0.8]],
+    snare:[[4,0.85],[12,0.88],[14.67,0.22]],
+    hat:[[0,0.45],[1.33,0.24],[2.67,0.28],[4,0.42],[5.33,0.24],[6.67,0.28],[8,0.45],[9.33,0.24],[10.67,0.28],[12,0.42],[13.33,0.24],[14.67,0.3]],
+    perc:[]}},
+  "trap-a":{steps:{
+    kick:[[0,1],[6,0.75],[10,0.85]],
+    snare:[[8,0.95],[15,0.2]],
+    hat:[[0,0.45],[2,0.35],[4,0.45],[6,0.35],[8,0.45],[10,0.35],[12,0.3],[12.67,0.34],[13.33,0.38],[14,0.42],[14.67,0.46],[15.33,0.5]],
+    perc:[[3,0.25],[11,0.25]]}}
 };
 
 /* A bass rhythm says what each note does against the chord under it: stay on the root, move to the fifth or the octave,
@@ -109,6 +132,9 @@ var BASS={
   alberti:[[0,0.8,"root"],[2,0.55,"fifth"],[4,0.65,"third"],[6,0.55,"fifth"],[8,0.75,"root"],[10,0.55,"fifth"],[12,0.65,"third"],[14,0.55,"fifth"]],
   arpeggio:[[0,0.8,"root"],[4,0.65,"third"],[8,0.7,"fifth"],[12,0.65,"octave"]],
   "boom-walk":[[0,0.9,"root"],[4,0.65,"fifth"],[8,0.85,"root"],[12,0.65,"approach"]],
+  /* on triplets: the shuffle's long-short, and a slow twelve that rocks root, fifth, octave */
+  shuffle:[[0,0.88,"root"],[2.67,0.55,"root"],[4,0.75,"fifth"],[6.67,0.55,"root"],[8,0.85,"root"],[10.67,0.55,"root"],[12,0.75,"octave"],[14.67,0.6,"approach"]],
+  "rock-12":[[0,0.88,"root"],[5.33,0.55,"fifth"],[6.67,0.6,"octave"],[8,0.82,"root"],[13.33,0.55,"fifth"],[14.67,0.6,"approach"]],
   syncopated:[[0,0.85,"root"],[3,0.6,"root"],[6,0.7,"fifth"],[8,0.8,"root"],[11,0.6,"octave"],[14,0.65,"approach"]]
 };
 

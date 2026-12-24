@@ -29,6 +29,8 @@ function num(n){ return typeof n==="number" && isFinite(n); }
 function err(s){ return {error:s}; }
 function ids(obj){ return Object.keys(obj).join(", "); }
 function failArg(name,detail){ return err(name+": "+detail); }
+/* a bar's triplets are written as decimals (studio-song.js stepTick), so this is the one test of a step */
+function stepOk(n){ return S.stepTick(n)!==null; }
 function clamp(n,lo,hi){ return Math.max(lo,Math.min(hi,n)); }
 
 function patternArg(call){
@@ -76,6 +78,11 @@ function energyHits(groove,energy){
   out.kick=copyHits(src.kick);
   out.snare=copyHits(src.snare);
   out.perc=copyHits(src.perc);
+  /* a triplet groove gets fuller by hitting harder, not by 16ths laid across its triplets */
+  if(groove.tri){
+    for(i=0;i<src.hat.length;i++) out.hat.push([src.hat[i][0],Math.min(1,Math.round((src.hat[i][1]+0.12)*100)/100)]);
+    return out;
+  }
   for(i=0;i<S.STEPS;i++) out.hat.push([i,i%2===0?0.55:0.3]);
   var hasPerc15=false;
   for(i=0;i<out.perc.length;i++) if(out.perc[i][0]===15) hasPerc15=true;
@@ -84,13 +91,14 @@ function energyHits(groove,energy){
 }
 
 /* The last four steps become a rising snare roll: the same fill on the groove tool's request and on the fill tool. */
-function addFill(hits){
+function addFill(hits,tri){
   var out={kick:[],snare:[],hat:[],perc:[]}, keys=["kick","snare","hat","perc"], i, j, list;
   for(i=0;i<keys.length;i++){
     list=hits[keys[i]];
     for(j=0;j<list.length;j++) if(list[j][0]<12) out[keys[i]].push([list[j][0],list[j][1]]);
   }
-  out.snare.push([12,0.45],[13,0.55],[14,0.7],[15,0.85]);
+  if(tri) out.snare.push([12,0.5],[13.33,0.68],[14.67,0.85]);
+  else out.snare.push([12,0.45],[13,0.55],[14,0.7],[15,0.85]);
   return out;
 }
 
@@ -144,8 +152,8 @@ function customGroove(steps){
     if(!Array.isArray(list)) return "drums: "+keys[i]+" must be a list of [step, velocity]";
     for(j=0;j<list.length;j++){
       h=list[j];
-      if(int(h)) h=[h,0.8];
-      if(!Array.isArray(h) || !int(h[0]) || h[0]<0 || h[0]>=S.STEPS) return "drums: "+keys[i]+" steps must be 0-15";
+      if(num(h)) h=[h,0.8];
+      if(!Array.isArray(h) || !stepOk(h[0])) return "drums: "+keys[i]+" steps must be 0-15, or a triplet such as 5.33 and 6.67";
       if(h.length>1 && (!num(h[1]) || h[1]<0 || h[1]>1)) return "drums: "+keys[i]+" velocities must be 0..1";
       out[keys[i]].push([h[0],h.length>1?h[1]:0.8]);
       n++;
@@ -170,7 +178,7 @@ function toolGroove(song,call){
   var energy=typeof call.energy==="undefined" ? 1 : call.energy;
   if(!int(energy) || energy<0 || energy>2) return failArg("energy","use 0, 1 or 2");
   var hits=energyHits(g,energy);
-  if(call.fill===true) hits=addFill(hits);
+  if(call.fill===true) hits=addFill(hits,g.tri);
   return {ops:drumOps(p,hits)};
 }
 
@@ -289,7 +297,7 @@ function customBass(list){
   if(!Array.isArray(list) || !list.length || list.length>16) return "bass: give 1-16 [step, velocity, move] entries";
   for(i=0;i<list.length;i++){
     e=list[i];
-    if(!Array.isArray(e) || !int(e[0]) || e[0]<0 || e[0]>=S.STEPS) return "bass: steps must be 0-15";
+    if(!Array.isArray(e) || !stepOk(e[0])) return "bass: steps must be 0-15, or a triplet such as 5.33 and 6.67";
     if(seen["$"+e[0]]) return "bass: step "+e[0]+" is used twice";
     seen["$"+e[0]]=true;
     if(e.length>1 && (!num(e[1]) || e[1]<0.1 || e[1]>1)) return "bass: velocities must be 0.1..1";
@@ -345,8 +353,8 @@ function fillOps(song,p){
   var list=notesOf(song,p,"drums"), ops=[], i, step;
   for(i=0;i<list.length;i++){
     if(!list[i] || list[i].vel===0) continue;
-    step=Math.floor(list[i].t/S.STEP);
-    if(step>=12 && step<=15) ops.push({op:"setDrum",pattern:p,drum:list[i].key,step:step,on:false});
+    step=S.tickStep(list[i].t);
+    if(step>=12) ops.push({op:"setDrum",pattern:p,drum:list[i].key,step:step,on:false});
   }
   ops.push({op:"setDrum",pattern:p,drum:"snare",step:12,on:true,vel:0.45});
   ops.push({op:"setDrum",pattern:p,drum:"snare",step:13,on:true,vel:0.55});
@@ -365,7 +373,7 @@ function stopOps(song,p){
     for(j=0;j<list.length;j++){
       n=list[j];
       if(!n) continue;
-      st=Math.floor(n.t/S.STEP);
+      st=S.tickStep(n.t);
       if(st<=8 && n.vel>0) sounding[tracks[i]]=true;
       if(st<=8) continue;
       if(tracks[i]==="drums") ops.push({op:"setDrum",pattern:p,drum:n.key,step:st,on:false});
@@ -400,7 +408,8 @@ function toolMelody(song,call){
     n=notes[i];
     if(!Array.isArray(n) || n.length<2) return failArg("notes","note "+i+" must be [step, deg, vel]");
     step=n[0]; deg=n[1]; vel=n.length>2 ? n[2] : S.NOTE_VEL;
-    if(!int(step) || step<0 || step>=S.STEPS) return failArg("step","note "+i+" must be 0-15");
+    if(!stepOk(step)) return failArg("step","note "+i+" must be 0-15, or a triplet such as 5.33 and 6.67");
+    step=S.tickStep(S.stepTick(step));
     if(used["$"+step]) return failArg("step","step "+step+" is used twice");
     if(!int(deg) || deg<-5 || deg>12) return failArg("deg","note "+i+" must be -5..12");
     if(!num(vel) || vel<0 || vel>1) return failArg("vel","note "+i+" must be 0..1");
@@ -427,25 +436,26 @@ function sparseOps(src,to,ops){
   if(Array.isArray(drums)) for(i=0;i<drums.length;i++){
     if(!drums[i] || drums[i].key!=="hat") continue;
     if(hat%2===1){
-      step=Math.floor(drums[i].t/S.STEP);
+      step=S.tickStep(drums[i].t);
       ops.push({op:"setDrum",pattern:to,drum:"hat",step:step,on:false});
     }
     hat++;
   }
   if(Array.isArray(mel)) for(i=0;i<mel.length;i++){
     if(!mel[i]) continue;
-    step=Math.floor(mel[i].t/S.STEP);
+    step=S.tickStep(mel[i].t);
     if(step%4!==0) ops.push({op:"removeNote",pattern:to,track:"melody",step:step});
   }
 }
 
-function liftOps(src,to,song,ops){
+function liftOps(src,from,to,song,ops){
   var i, step, deg, mel=src.notes && src.notes.melody, steps=S.SCALES[song.scale] ? S.SCALES[song.scale].length : 7;
-  for(i=0;i<S.STEPS;i++) ops.push({op:"setDrum",pattern:to,drum:"hat",step:i,on:true,vel:i%2===0?0.55:0.3});
-  ops.push({op:"setDrum",pattern:to,drum:"perc",step:15,on:true,vel:0.3});
+  /* a beat whose hats are triplets keeps them: 16ths on top would be two rhythms at once */
+  for(i=0;i<S.STEPS;i++) if(S.divOf(song,from,"hat",Math.floor(i/4))===4) ops.push({op:"setDrum",pattern:to,drum:"hat",step:i,on:true,vel:i%2===0?0.55:0.3});
+  if(S.divOf(song,from,"perc",3)===4) ops.push({op:"setDrum",pattern:to,drum:"perc",step:15,on:true,vel:0.3});
   if(Array.isArray(mel)) for(i=0;i<mel.length;i++){
     if(!mel[i] || mel[i].vel===0 || !int(mel[i].deg)) continue;
-    step=Math.floor(mel[i].t/S.STEP);
+    step=S.tickStep(mel[i].t);
     deg=mel[i].deg+steps;
     if(deg>32) deg=mel[i].deg;
     ops.push({op:"setNote",pattern:to,track:"melody",step:step,deg:deg,vel:mel[i].vel});
@@ -464,7 +474,7 @@ function toolCopy(song,call){
   var ops=[{op:"copyPattern",from:from,to:to}];
   if(change==="no-melody") ops.push({op:"clearTrack",pattern:to,track:"melody"});
   else if(change==="sparse") sparseOps(src,to,ops);
-  else if(change==="lift") liftOps(src,to,song,ops);
+  else if(change==="lift") liftOps(src,from,to,song,ops);
   return {ops:ops};
 }
 

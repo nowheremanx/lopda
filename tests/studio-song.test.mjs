@@ -512,27 +512,32 @@ test("ticksToSec and clampBpm", () => {
   assert.equal(S.clampBpm(60), 60);
 });
 
-test("recStep: on the beat, early and late, the wrap, latency, other lengths and negative ticks", () => {
+test("recTick: on the beat, early and late, the wrap, latency, other lengths, negative ticks and triplet beats", () => {
   /* 120 BPM: a 16th is 24 ticks and 0.125 s, so one bar (16 steps) is 2 s */
-  const bpm = 120, start = 10, lat = 0;
-  assert.equal(S.recStep(start, start, bpm, 16, lat), 0, "on the beat");
-  assert.equal(S.recStep(start + 0.125, start, bpm, 16, lat), 1, "one step later");
-  assert.equal(S.recStep(start + 0.125 - 0.05, start, bpm, 16, lat), 1, "0.4 step early rounds forward to 1");
-  assert.equal(S.recStep(start + 0.125 + 0.05, start, bpm, 16, lat), 1, "0.4 step late rounds back to 1");
-  assert.equal(S.recStep(start + 0.125 + 0.07, start, bpm, 16, lat), 2, "past half a step rounds forward");
-  assert.equal(S.recStep(start + 2 - 0.01, start, bpm, 16, lat), 0, "a tap before the loop end wraps to step 0");
-  assert.equal(S.recStep(start + 2, start, bpm, 16, lat), 0, "the next bar starts at step 0");
+  const bpm = 120, start = 10, song = S.newSong(1), grid = S.cells(song, 0, "melody"), bar = 16 * S.STEP;
+  const step = (sec, lat = 0) => S.recTick(sec, start, bpm, grid, bar, lat) / S.STEP;
+  assert.equal(step(start), 0, "on the beat");
+  assert.equal(step(start + 0.125), 1, "one step later");
+  assert.equal(step(start + 0.125 - 0.05), 1, "0.4 step early rounds forward to 1");
+  assert.equal(step(start + 0.125 + 0.05), 1, "0.4 step late rounds back to 1");
+  assert.equal(step(start + 0.125 + 0.07), 2, "past half a step rounds forward");
+  assert.equal(step(start + 2 - 0.01), 0, "a tap before the loop end wraps to step 0");
+  assert.equal(step(start + 2), 0, "the next bar starts at step 0");
   /* latency is taken off the tap: a late tap comes back to the step the finger meant */
-  assert.equal(S.recStep(start + 0.125 + 0.05, start, bpm, 16, 0.06), 1, "latency shifts the result");
-  assert.equal(S.recStep(start + 0.125 + 0.05, start, bpm, 16, 0), 1);
-  /* a 12-step pattern still wraps and lands in 0..11 */
-  assert.equal(S.recStep(start + 5 * 0.125, start, bpm, 12, lat), 5);
-  assert.equal(S.recStep(start + 12 * 0.125, start, bpm, 12, lat), 0, "patLen 12 wraps after its last step");
-  assert.equal(S.recStep(start + 11.6 * 0.125, start, bpm, 12, lat), 0);
+  assert.equal(step(start + 0.125 + 0.05, 0.06), 1, "latency shifts the result");
+  /* a 12-step pattern still wraps */
+  const twelve = S.newSong(1); twelve.patterns[0].len = 12;
+  const g12 = S.cells(twelve, 0, "bass");
+  assert.equal(S.recTick(start + 5 * 0.125, start, bpm, g12, 12 * S.STEP, 0), 5 * S.STEP);
+  assert.equal(S.recTick(start + 12 * 0.125, start, bpm, g12, 12 * S.STEP, 0), 0, "12 steps wrap after the last one");
+  assert.equal(S.recTick(start + 11.6 * 0.125, start, bpm, g12, 12 * S.STEP, 0), 0);
   /* taps before the timeline starts stay in range */
-  assert.equal(S.recStep(start - 1, start, bpm, 16, lat), 8, "negative ticks wrap into the pattern");
-  assert.ok(S.recStep(start - 1000, start, bpm, 16, lat) >= 0);
-  assert.ok(S.recStep(start - 1000, start, bpm, 16, lat) < 16);
+  assert.equal(step(start - 1), 8, "negative ticks wrap into the pattern");
+  assert.ok(step(start - 1000) >= 0 && step(start - 1000) < 16);
+  /* beat 2 cut in three: a tap a third of the way in lands on the triplet, not on a 16th */
+  const tri = S.cells(S.setDiv(song, 0, "melody", 1, 3), 0, "melody");
+  assert.equal(S.recTick(start + 0.5 + 0.5 / 3, start, bpm, tri, bar, 0), 96 + 32);
+  assert.equal(S.recTick(start + 0.5 + 0.5 * 2 / 3 + 0.02, start, bpm, tri, bar, 0), 96 + 64);
 });
 
 test("constants: parent scales, voices, note velocity, chord cells, note names, demo pairs", () => {
@@ -695,6 +700,48 @@ test("hasNotes and patternEmpty: missing patterns and tracks read as empty", () 
   for (const track of ["bass", "chords", "melody"]) empty.patterns[0].notes[track] = [];
   empty.patterns[0].notes.drums = [];
   assert.equal(S.patternEmpty(empty, 0), true);
+});
+
+test("parts: a pattern's part is kept, copied to a new variation, and cuts the chain into runs", () => {
+  const song = plain(S.demoSong(1));
+  assert.deepEqual(song.patterns.map((p) => p.part), ["verse", "verse", "verse", "verse", "chorus", "chorus", "chorus", "chorus"]);
+  assert.deepEqual(plain(S.songRows(song, [0, 1, 4, 4, 5, 2])), [
+    { part: "verse", from: 0, n: 2 }, { part: "chorus", from: 2, n: 3 }, { part: "verse", from: 5, n: 1 }]);
+  const named = plain(S.setPart(song, 0, "bridge"));
+  assert.equal(S.partOf(named, 0), "bridge");
+  assert.equal(song.patterns[0].part, "verse", "the tape passed in is untouched");
+  assert.equal("part" in plain(S.setPart(named, 0, "")).patterns[0], false);
+  assert.deepEqual(plain(S.setPart(song, 0, "nonsense")), song);
+  assert.equal(plain(S.copyPattern(song, 4, 8)).patterns[8].part, "chorus", "a new variation is the same part");
+  assert.equal(plain(S.copyPattern(song, 4, 0)).patterns[0].part, "verse", "one that has a part keeps it");
+  /* a later version's part is kept and shown as none; a wrong type is refused */
+  song.patterns[0].part = "solo";
+  assert.ok(S.validate(song).song);
+  assert.equal(S.partOf(song, 0), "");
+  song.patterns[0].part = 3;
+  assert.equal(S.validate(song).error, "patterns");
+});
+
+test("copyTrack: one track and its cuts land on the target, the target's other tracks stay", () => {
+  const song = plain(S.newSong(1));
+  song.patterns[0].notes.bass = [{ t: 0, len: 384, deg: 4, vel: 1 }];
+  song.patterns[0].notes.melody = [{ t: 0, len: 384, deg: 2, vel: 1 }];
+  song.patterns[0].div = { kick: [3, 4, 4, 4], melody: [4, 3, 4, 4] };
+  song.patterns[1] = { len: 16, notes: { drums: [{ key: "snare", t: 96, vel: 1 }], bass: [{ t: 0, len: 384, deg: 1, vel: 1 }], chords: [], melody: [] },
+    div: { bass: [6, 4, 4, 4], melody: [4, 4, 4, 6] } };
+  const out = plain(S.copyTrack(song, 0, 1, "melody"));
+  assert.deepEqual(out.patterns[1].notes.melody, song.patterns[0].notes.melody);
+  assert.deepEqual(out.patterns[1].notes.bass, song.patterns[1].notes.bass);
+  assert.deepEqual(out.patterns[1].notes.drums, song.patterns[1].notes.drums);
+  assert.deepEqual(out.patterns[1].div, { bass: [6, 4, 4, 4], melody: [4, 3, 4, 4] });
+  assert.deepEqual(out.patterns[0], song.patterns[0], "the source is untouched");
+  /* onto a pattern the tape does not have yet: only the copied track is in it */
+  const next = plain(S.copyTrack(song, 0, 2, "drums"));
+  assert.equal(next.patterns.length, 3);
+  assert.deepEqual(next.patterns[2].notes.drums, song.patterns[0].notes.drums);
+  assert.deepEqual([next.patterns[2].notes.bass, next.patterns[2].notes.melody], [[], []]);
+  assert.deepEqual(next.patterns[2].div, { kick: [3, 4, 4, 4] });
+  assert.ok(S.validate(next));
 });
 
 test("copyPattern: copies len and a deep clone of the notes, or leaves the song unchanged", () => {
@@ -1271,7 +1318,8 @@ test("chainEvents: a dense 64-slot song gives the same events as a straightforwa
         for (const tr of song.tracks) {
           if (tr.kind === "voice" || tr.mute) continue;
           for (const note of pat.notes[tr.id] || []) {
-            const tick = base + seg.start + note.t + (Math.floor(note.t / S.STEP) % 2 ? off : 0);
+            const triplet = note.t % 16 === 0 && note.t % 48 !== 0;   /* never swung (12.26) */
+            const tick = base + seg.start + note.t + (!triplet && Math.floor(note.t / S.STEP) % 2 ? off : 0);
             if (tick < fromTick || tick >= toTick) continue;
             const e = { tick, track: tr.id };
             if (tr.kind === "drum") e.key = note.key;
@@ -1876,16 +1924,92 @@ test("harmonic minor: the fifth degree is a major chord (E in A harmonic minor) 
 test("releaseRest: a recorded note ends where the finger lifted (12.24.2)", () => {
   let song = S.newSong(1);
   song = S.setNote(song, 0, "melody", 0, 3, S.NOTE_VEL);
-  let out = S.releaseRest(song, 0, "melody", 0, 2);
+  let out = S.releaseRest(song, 0, "melody", 0, 2 * S.STEP);
   const rest = S.noteAt(out, 0, "melody", 2 * S.STEP);
   assert.ok(rest && S.isRest(rest), "a rest two steps on");
   assert.equal(S.noteAt(out, 0, "melody", 0).len, 2 * S.STEP, "the note now lasts two steps");
   song = S.setNote(song, 0, "melody", 1 * S.STEP, 5, S.NOTE_VEL);
-  assert.equal(S.releaseRest(song, 0, "melody", 0, 3), song, "a note in between already ends it");
-  assert.equal(S.releaseRest(song, 0, "melody", 0, 16), song, "a hold round the whole bar writes nothing");
+  assert.equal(S.releaseRest(song, 0, "melody", 0, 3 * S.STEP), song, "a note in between already ends it");
+  assert.equal(S.releaseRest(song, 0, "melody", 0, 16 * S.STEP), song, "a hold round the whole bar writes nothing");
   assert.equal(S.releaseRest(song, 0, "melody", 0, 0), song);
   let wrap = S.setNote(S.newSong(1), 0, "melody", 15 * S.STEP, 2, S.NOTE_VEL);
-  wrap = S.releaseRest(wrap, 0, "melody", 15, 1);
+  wrap = S.releaseRest(wrap, 0, "melody", 15 * S.STEP, 1);
   assert.ok(S.isRest(S.noteAt(wrap, 0, "melody", 0)), "the rest wraps to step 0");
   assert.equal(S.validate(wrap).error, undefined);
+});
+
+/* ---------- triplets (12.26) ---------- */
+const TRI = [0, 32, 64], SIX = [0, 16, 32, 48, 64, 80];
+test("cells: 16 steps by default; a beat cut in 3 or 6 has that many, on exact ticks", () => {
+  let song = S.newSong(1);
+  assert.deepEqual(plain(S.cells(song, 0, "kick").map((c) => c.t)), Array.from({ length: 16 }, (_, i) => i * 24));
+  song = S.setDiv(S.setDiv(song, 0, "hat", 1, 3), 0, "hat", 3, 6);
+  const hat = plain(S.cells(song, 0, "hat"));
+  assert.equal(hat.length, 4 + 3 + 4 + 6);
+  assert.deepEqual(hat.filter((c) => c.beat === 1).map((c) => c.t - 96), TRI);
+  assert.deepEqual(hat.filter((c) => c.beat === 3).map((c) => c.t - 288), SIX);
+  assert.equal(S.cells(song, 0, "kick").length, 16, "the other drums keep their 16ths");
+  assert.deepEqual(plain(song.patterns[0].div), { hat: [4, 3, 4, 6] });
+  assert.equal(S.validate(song).error, undefined);
+});
+
+test("setDiv: notes move to the nearest cell, the louder of two stays, and going round gives the beat back", () => {
+  let song = S.clearTrack(S.newSong(1), 0, "drums");
+  for (const [i, v] of [[0, 0.9], [1, 0.3], [2, 0.6], [3, 0.4]]) song = S.setDrum(song, 0, "hat", i, true, v);
+  song = S.setDrum(song, 0, "kick", 1, true, 1);
+  const from = S.beatNotes(song, 0, "hat", 0);
+  const three = S.setDiv(song, 0, "hat", 0, 3);
+  assert.deepEqual(plain(S.beatNotes(three, 0, "hat", 0).map((n) => [n.t, n.vel])), [[0, 0.9], [32, 0.3], [64, 0.6]]);
+  assert.deepEqual(plain(S.beatNotes(three, 0, "kick", 0).map((n) => n.t)), [24], "the kick is not touched");
+  const back = S.setDiv(S.setDiv(three, 0, "hat", 0, 6, from), 0, "hat", 0, 4, from);
+  assert.deepEqual(plain(back), plain(song), "4, 3, 6 and 4 again is where it started");
+  let tune = S.setNote(S.newSong(1), 0, "melody", 24, 2, 0.8);
+  tune = S.setDiv(tune, 0, "melody", 0, 3);
+  assert.equal(S.noteAt(tune, 0, "melody", 32).len, 16 * 24 - 32, "a moved note is tied again");
+});
+
+test("divOf: triplet notes show their own cut with no field; a number from a later version reads as 4", () => {
+  let song = S.clearTrack(S.newSong(1), 0, "drums");
+  song = S.setDrum(song, 0, "hat", 5.33, true, 0.5);
+  assert.equal(song.patterns[0].div, undefined);
+  assert.equal(S.divOf(song, 0, "hat", 1), 3);
+  song = S.setDrum(song, 0, "hat", 4.67, true, 0.5);
+  assert.equal(S.divOf(song, 0, "hat", 1), 6);
+  assert.equal(S.mixedBeat(song, 0), "");
+  song = S.setDrum(song, 0, "hat", 5, true, 0.5);
+  assert.match(S.mixedBeat(song, 0), /hat beat 2 mixes/);
+  const later = S.newSong(1);
+  later.patterns[0].div = { melody: [5, 3, 4, 4] };
+  assert.equal(S.validate(later).error, undefined);
+  assert.equal(S.divOf(later, 0, "melody", 0), 4);
+  assert.equal(S.divOf(later, 0, "melody", 1), 3);
+  for (const bad of [[4], { melody: 3 }, { melody: [0] }, { Melody: [3] }]) {
+    const x = S.newSong(1); x.patterns[0].div = bad;
+    assert.equal(S.validate(x).error, "patterns");
+  }
+});
+
+test("stepTick and tickStep: whole steps, the two triplets' decimals, and nothing in between", () => {
+  assert.equal(S.stepTick(7), 168);
+  assert.equal(S.stepTick(5.33), 128);
+  assert.equal(S.stepTick(6.67), 160);
+  assert.equal(S.stepTick(4.67), 112);
+  for (const bad of [5.5, -1, 16, 15.9, NaN, "4", null]) assert.equal(S.stepTick(bad), null, String(bad));
+  for (let t = 0; t < 384; t += 16) assert.equal(S.stepTick(S.tickStep(t)), t);
+  for (let t = 0; t < 384; t += 24) assert.equal(S.stepTick(S.tickStep(t)), t);
+});
+
+test("swing never pushes a triplet; a copy keeps the cuts, a cleared track drops them unless told to keep them", () => {
+  let song = S.clearTrack(S.newSong(1), 0, "drums");
+  song.swing = 0.75;
+  for (const s of [0, 1.33, 2.67, 4.67, 7.33]) song = S.setDrum(song, 0, "hat", s, true, 0.5);
+  song = S.setDrum(song, 0, "kick", 1, true, 0.5);
+  const ev = plain(S.events(song, 0, 0, 384).filter((e) => e.track === "drums").map((e) => [e.key, e.tick]));
+  assert.deepEqual(ev, [["hat", 0], ["hat", 32], ["kick", 36], ["hat", 64], ["hat", 112], ["hat", 176]]);
+  assert.deepEqual(plain(S.chainEvents(song, [0], 0, 384).filter((e) => e.track === "drums").map((e) => e.tick)), [0, 32, 36, 64, 112, 176]);
+  song = S.setDiv(song, 0, "hat", 3, 3);
+  const copy = S.copyPattern(song, 0, 1);
+  assert.deepEqual(plain(copy.patterns[1].div), plain(song.patterns[0].div));
+  assert.equal(S.clearTrack(song, 0, "drums").patterns[0].div, undefined);
+  assert.ok(S.clearTrack(song, 0, "drums", true).patterns[0].div);
 });

@@ -43,9 +43,9 @@ test("CARDS: about sixteen cards with short original names and every palette id 
   }
 });
 
-test("GROOVES: about twelve original 16-step drum patterns with ghosts and accents", () => {
+test("GROOVES: about eighteen original 16-step drum patterns with ghosts and accents", () => {
   const ids = Object.keys(ST.GROOVES);
-  assert.ok(ids.length >= 10 && ids.length <= 14, "about 12 grooves");
+  assert.ok(ids.length >= 14 && ids.length <= 20, "about 18 grooves");
   for (const id of ids) {
     const g = ST.GROOVES[id];
     assert.match(id, /^[a-z][a-z0-9-]{0,15}$/, id);
@@ -55,7 +55,8 @@ test("GROOVES: about twelve original 16-step drum patterns with ghosts and accen
       assert.ok(Array.isArray(g.steps[drum]), `${id}: ${drum} row`);
       for (const hit of g.steps[drum]) {
         assert.ok(Array.isArray(hit) && hit.length === 2, `${id}: ${drum} hit shape`);
-        assert.ok(Number.isInteger(hit[0]) && hit[0] >= 0 && hit[0] < 16, `${id}: ${drum} step`);
+        assert.ok(S.stepTick(hit[0]) !== null, `${id}: ${drum} step`);
+        if (g.tri) assert.ok(!Number.isInteger(hit[0]) || hit[0] % 4 === 0, `${id}: ${drum} stays on triplets`);
         assert.ok(typeof hit[1] === "number" && hit[1] > 0 && hit[1] <= 1, `${id}: ${drum} velocity`);
         if (hit[1] <= 0.25) ghost = true;
         if (hit[1] >= 0.8) accent = true;
@@ -73,7 +74,7 @@ test("BASS: the seven named rhythms, each a one-bar list of [step, vel, move]", 
   for (const id of Object.keys(ST.BASS)) {
     for (const note of ST.BASS[id]) {
       assert.ok(Array.isArray(note) && note.length === 3, `${id}: note shape`);
-      assert.ok(Number.isInteger(note[0]) && note[0] >= 0 && note[0] < 16, `${id}: step`);
+      assert.ok(S.stepTick(note[0]) !== null, `${id}: step`);
       assert.ok(typeof note[1] === "number" && note[1] > 0 && note[1] <= 1, `${id}: velocity`);
       assert.ok(MOVES.includes(note[2]), `${id}: move ${note[2]}`);
     }
