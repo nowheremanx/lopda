@@ -920,8 +920,27 @@ function said(e,l){
    and the like keep their own reason. */
 function blindModel(e,same){
   var c=e && e.code;
-  if(/image|vision|visual|multi-?modal|图片|图像|看图|多模态/i.test(String(e && e.said || "")) && (c==="http" || c==="server" || c==="model")) return true;
+  if(saysBlind(e)) return true;
   return same && (c==="http" || c==="hidden");
+}
+/* the service itself speaks of pictures in its refusal, and not of one being too large or damaged */
+function saysBlind(e){
+  var c=e && e.code, t=String(e && e.said || "");
+  return (c==="http" || c==="server" || c==="model") && /image|vision|visual|multi-?modal|图片|图像|看图|多模态/i.test(t) && !/too (large|big|many)|exceed|decod|corrupt|过大|超过/i.test(t);
+}
+/* What is known about a line and pictures: "yes" | "no" | "maybe" (ailines.js eyes), and what a refused picture told us
+   since this page opened. The refusal is not written down: the service may have meant something else, and the line test is
+   the way to say so. */
+var BLIND={};
+function visionModelOf(l){ return AL.modelFor(AI.st,"score",l,PROV,SCORE_PAGES.DEFAULT_MODEL) || ""; }
+function lineSees(l){
+  if(!l) return "no";
+  var m=visionModelOf(l);
+  return BLIND[l.id+" "+(l.url||"")+" "+m] ? "no" : AL.eyes(l,m,PROV);
+}
+function noteEyes(l,model,ok){
+  delete BLIND[l.id+" "+(l.url||"")+" "+model];
+  if(AL.setEyes(AI.st,l.id,model,ok)) saveAiDoc();
 }
 function runAiTest(){
   var b=$("set-ai-test"), l=curLine();
@@ -946,13 +965,14 @@ function runAiTest(){
         {type:"text", text:"Which capital letter is in this picture? Reply with the letter only."}]}], max:2048,
       onModel:function(m){ used=m; }}, function(q){ return askLine(l,q,vmodel); }).then(function(v){
       var visOk=AL.checkAnswer("letter",v,pic.letter);
+      noteEyes(l,vmodel,visOk);
       done([tr(textOk && visOk ? "ai.t.ok" : textOk ? "ai.t.novis" : "ai.t.some"), textPart,
         visOk ? tr("ai.t.vis.ok",{letter:pic.letter, model:model()})
           : tr("ai.t.vis.bad",{text:v.trim().slice(0,40), letter:pic.letter})], textOk && visOk);
     },function(e){
       var blind=blindModel(e,(vmodel || prov.visionModel)===(l.model || prov.model));
       /* a line that writes works: its row in the list must not read as refused because of the picture */
-      if(blind) noteLast(id,{ok:true, at:Date.now()});
+      if(blind){ noteEyes(l,vmodel,false); noteLast(id,{ok:true, at:Date.now()}); }
       done([tr(!textOk ? "ai.t.some" : blind ? "ai.t.blind" : "ai.t.novis"), textPart,
         blind ? tr("ai.t.vis.blind",{model:e.model || vmodel}) : tr("ai.t.vis.err",{why:aiErrLine(e,l)})].concat(said(e,l)), false);
     });
@@ -1054,7 +1074,7 @@ function meterBuiltin(use,o,go){
   var p=go(q);
   function done(got){
     var u=usage ? {"in":usage["in"], out:usage.out, cached:usage.cached, est:false}
-      : (got || text) ? {"in":AG.estimate(AG.messagesText(o.messages)), out:AG.estimate(got || text), cached:0, est:true} : null;
+      : (got || text) ? {"in":AG.estimateMessages(o.messages), out:AG.estimate(got || text), cached:0, est:true} : null;
     if(u) meterRecord(use,u);
   }
   p.then(done,function(){ done(""); });
@@ -1070,9 +1090,33 @@ var GATE=AG.gate({
     var l=q.line ? AL.find(AI.st,q.line) : AL.pick(AI.st,"apps",PROV);
     if(q.line && !AL.usable(l,PROV,false)) return gateFail("noline");
     if(!l) return AIH.ask({key:"", messages:[]});
+    if(q.pictures) return appWords(blindWords(l,visionModelOf(l),function(m){ return askLine(l,q,m); }));
     return appWords(askLine(l,q,q.line ? l.model : AL.modelFor(AI.st,"apps",l,PROV,"")));
-  }
+  },
+  /* pictures (decisions.md section 127): the line's vision model reads them, on the line the call would take anyway. A line
+     known to be blind refuses at once: the picture never goes to another line the player did not choose for it. */
+  sees:function(r){
+    var l=appLine(r.line);
+    return !l ? (r.line ? "noline" : "nokey") : lineSees(l)==="no" ? "blind" : null;
+  },
+  pictures:function(list){ return window.LopdaPictures.ready(list); }
 });
+function appLine(id){
+  var l=id ? AL.find(AI.st,id) : AL.pick(AI.st,"apps",PROV);
+  return AL.usable(l,PROV,false) ? l : null;
+}
+/* a call with pictures: a refusal that speaks of pictures is "blind", remembered until the page closes; the line itself
+   still writes, so its row in the list must not read as refused */
+function blindWords(l,model,go){
+  var p=go(model), q=p.then(null,function(e){
+    if(!saysBlind(e)) throw e;
+    BLIND[l.id+" "+(l.url||"")+" "+model]=true;
+    noteLast(l.id,{ok:true, at:Date.now()});
+    throw gateError("blind");
+  });
+  q.stop=p.stop;
+  return q;
+}
 /* the reasons newer than SPEC.md 6.12's list, in its words: refused where trying again cannot help, offline where it may */
 var APP_CODES={region:"http", cors:"http", model:"http", page:"http", hidden:"offline", mixed:"http", lna:"http", down:"offline"};
 function appWords(p){
@@ -1086,12 +1130,13 @@ function appLines(){
   AI.st.lines.forEach(function(l){
     if(!AL.usable(l,PROV,false)) return;
     var p=window.LopdaAI.provider(l.provider);
-    var e={id:l.id, name:AL.name(l,PROV,I18N.lang), model:l.model || (p && p.model) || "", def:!!(d && d.id===l.id)};
+    var e={id:l.id, name:AL.name(l,PROV,I18N.lang), model:l.model || (p && p.model) || "", def:!!(d && d.id===l.id), pictures:lineSees(l)};
     if(e.def) out.unshift(e); else out.push(e);
   });
   return out;
 }
-function gateFail(code){ var e=new Error(code); e.code=code; var p=Promise.reject(e); p.stop=function(){}; return p; }
+function gateError(code){ var e=new Error(code); e.code=code; return e; }
+function gateFail(code){ var p=Promise.reject(gateError(code)); p.stop=function(){}; return p; }
 
 LP.ai={
   PATH:AIP,
@@ -1106,18 +1151,24 @@ LP.ai={
   },
   /* the store apps' gateway, for store.js only: an app id is the runtime's own (the running app), never the app's word */
   apps:{
-    /* {state: "ready" | "off" | "nokey" | "over" | "busy", left:{day, month}} */
+    /* {state: "ready" | "off" | "nokey" | "over" | "busy", left:{day, month}, pictures: "yes" | "no" | "maybe"} */
     status:function(id){
-      if(!MET.loaded) return {state:"busy", left:{day:0, month:0}};
+      var sees=lineSees(appLine(""));
+      if(!MET.loaded) return {state:"busy", left:{day:0, month:0}, pictures:sees};
       var lim=AG.limitsFor(MET.budget,id), l=AG.left(MET.led,MET.budget,id,"",GATE.held(),Date.now());
       var st=lim.off ? "off" : !AL.pick(AI.st,"apps",PROV) ? "nokey" : (l.day<=0 || l.month<=0) ? "over" : "ready";
-      return {state:st, left:{day:l.day, month:l.month}};
+      return {state:st, left:{day:l.day, month:l.month}, pictures:sees};
     },
-    chat:function(id,req,onText,onRetry){
+    /* consent(ready, to): store.js asks the player before an app's first picture; to is the line it would go down, by the
+       name the player knows, with a custom line's host */
+    chat:function(id,req,onText,onRetry,consent){
       if(!MET.loaded) return gateFail("busy");
       if(AG.limitsFor(MET.budget,id).off) return gateFail("off");
       if(!AL.pick(AI.st,"apps",PROV)) return gateFail("nokey");
-      return GATE.chat(id,req,onText,onRetry);
+      return GATE.chat(id,req,onText,onRetry,consent ? function(ready){
+        var l=appLine(req && req.line);
+        return consent(ready,l ? lineName(l)+(l.provider==="custom" && lineSite(l) ? " · "+lineSite(l) : "") : "AI");
+      } : null);
     },
     stop:function(id){ GATE.stopApp(id); },
     lines:function(){ return appLines(); },

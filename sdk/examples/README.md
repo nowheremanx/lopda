@@ -13,6 +13,12 @@ AI 助手用得上。可以整个复制，也可以让助手照着写。
 | `sound-board/` 声音样本 | every named sound, chip music in MML, custom sound effects and ambience, with the code for each (SPEC.md 6.3) | [dev.html?app=sdk/examples/sound-board](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/examples/sound-board) |
 | `sensor-desk/` 传感器台 | `PAD.motion` and `PAD.mic`: live tilt, shake, heading and sound, and what allowed, refused and missing look like (SPEC.md 6.4) | [dev.html?app=sdk/examples/sensor-desk](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/examples/sensor-desk) |
 | `blow-candles/` 吹蜡烛 | a whole lo-game game on `PAD.mic`: blow (loudness) and sing (pitch), the mic on only while a round listens, holding A when it is refused (SPEC.md 6.4; in the store until 1.7) | [dev.html?app=sdk/examples/blow-candles](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/examples/blow-candles) |
+| `ai-echo/` AI 回声 | `PAD.ai`: the status, one question streaming in, stop, what it cost (SPEC.md 6.12) | [dev.html?app=sdk/examples/ai-echo](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/examples/ai-echo) |
+| `ai-picture/` 看图说话 | pictures in `PAD.ai`: take or pick one, check that the line can see, send it, and words for every refusal (SPEC.md 6.12, runtime 1.22.7) | [dev.html?app=sdk/examples/ai-picture](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/examples/ai-picture) |
+| `ai-duel/` 小人对打 | a two-fighter game on `sdk/lo-agents.js`, asking both sides at once | [dev.html?app=sdk/examples/ai-duel](https://nowheremanx.github.io/lopda/sdk/dev.html?app=sdk/examples/ai-duel) |
+
+**On a phone**, `runtime/?example=<id>` (runtime 1.22.7) runs one of these in the handheld itself, not installed: the real viewfinder, dialogs
+and AI line instead of the harness's stand-ins. 在手机上用 `runtime/?example=<id>` 打开，就在掌机里直接运行，不用安装。
 
 Locally: `python3 -m http.server 8086` from the repository root, then
 `http://localhost:8086/sdk/dev.html?app=sdk/examples/<id>`.

@@ -261,3 +261,27 @@ test("custom: a model near the player works with no key, a far one does not, and
   L.edit(st, b.id, "", "m2", undefined, "");
   assert.equal(b.url, "http://localhost:1234/v1");
 });
+
+test("eyes(): the provider's own vision model can, a typed one is unknown until the line test, and what it found is kept", () => {
+  const st = L.load(null);
+  const ds = L.add(st, "deepseek", "sk-1", "", 1), own = L.add(st, "custom", "", "qwen3", 1, "", "http://localhost:11434/v1");
+  const see = (l) => L.eyes(l, L.modelFor(st, "score", l, P, "dflt"), P);
+  assert.equal(see(ds), "yes");
+  ds.visionModel = "typed/model";
+  assert.equal(see(ds), "maybe");
+  assert.equal(see(own), "maybe");
+  L.setEyes(st, own.id, "qwen3", false);
+  assert.equal(see(own), "no");
+  assert.equal(see(L.find(L.load(plain(L.toDoc(st))), own.id)), "no", "written with the line");
+  /* another model is another question, and so is the same name at another address */
+  L.edit(st, own.id, "", "qwen3-vl");
+  assert.equal(see(own), "maybe");
+  L.setEyes(st, own.id, "qwen3-vl", true);
+  assert.equal(see(own), "yes");
+  L.edit(st, own.id, "", "qwen3-vl", undefined, "http://localhost:11434/v1");
+  assert.equal(see(own), "yes", "saving the page unchanged keeps it");
+  L.edit(st, own.id, "", "qwen3-vl", undefined, "http://localhost:1234/v1");
+  assert.equal(see(own), "maybe");
+  assert.equal(L.eyes({ provider: "nobody" }, "m", P), "no");
+  assert.equal(L.eyes(null, "m", P), "no");
+});
