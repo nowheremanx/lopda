@@ -118,6 +118,25 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
 - 0.3.1: out with last words to say, you see nothing new until they are said (said, empty or skipped); after the game
   each AI seat says one line (one short call each, in parallel); "abstain" and "none" in place of 0; a new game's
   token line starts empty.
+- 0.8.1: **by day a werewolf is not told whom its team attacked.** The mark and the check of 0.8.0 (below) treated the
+  slip; this takes away what slips.
+  - The kill is no longer an event in a werewolf's conversation, and its own kill answers (the thought, the line to its
+    teammates) are not kept there. All kills so far, with the saved ones marked, are told in two turns only: choosing the
+    next kill, and the line after the game. Speeches, last words and votes go without.
+  - A saved night therefore gives the same prompt, letter for letter, whoever was attacked (a test compares the three
+    targets, both languages, both werewolves, speech and vote). So a werewolf can neither name that player nor pointedly
+    shield or avoid them; if it guesses right, so could anyone.
+  - The one use by day is a fake seer claim, which the witch can catch. A check that calls the saved player a werewolf
+    goes back once with that player's name, and a werewolf that has already claimed the seer is told whom the witch can
+    vouch for.
+  - The check on speeches stays for guesses and for that fake seer. Its reason no longer confirms the guess, "nobody died
+    last night" no longer trips it, and once a good player has said it in public a werewolf may answer to it.
+  - Still open: a thought from an earlier day ("tonight we take seat 4") stays in the werewolf's conversation. It is a
+    plan, not what happened, and it matters only if that player is attacked and saved on a later night.
+  - `tools/werewolf-ai.mjs --leak N` now attacks seats 3, 4 and 6 in turn, asks the kill the way a game does (scripted, no
+    cost) and reads each speech twice: as the model first answered and as the table hears it. It counts slips (the seat
+    tied to the night) and singling out (named, unless all three are), the attacked seat against the same seats when
+    they were left alone. Seat 3 speaks next and so draws talk anyway; taking turns evens that out.
 - 0.8.0, from the owner's first real nine-seat game (DeepSeek-V4-Flash, 2026-12-24):
   - **The werewolves count.** Three werewolves of five voted out their own teammate, who had just named the vote that
     won at once; their thoughts: sacrifice him to look good. The wolf playbook said "look like a good player" and "voting

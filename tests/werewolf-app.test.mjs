@@ -178,10 +178,12 @@ test("the private facts of every night reach their own role in every later turn,
           assert.equal(text.includes(line), role === "seer", `seed ${seed} seat ${i + 1} (${role}) check`);
           if (role === "seer") { assert.ok(text.includes(nameOf(G, e.s) + (e.wolf ? " WEREWOLF" : " good") + " (night " + e.d + ")")); checks++; }
         }
+        /* a werewolf hears its earlier kills when it chooses the next one, and at no other time */
         if (e.k === "knife") {
-          const line = "the werewolves chose to kill " + nameOf(G, e.s);
-          assert.equal(text.includes(line), role === "wolf", `seed ${seed} seat ${i + 1} (${role}) kill`);
-          if (role === "wolf") kills++;
+          const now = lastMsg(req), kill = role === "wolf" && /(tonight's kill|proposes killing)/.test(now);
+          const m = /Your kills so far: ([^.]+)\./.exec(text);
+          assert.equal(!!m, kill, `seed ${seed} seat ${i + 1} (${role}) day ${day} kills`);
+          if (kill) { assert.ok(m[1].includes("night " + e.d + " " + nameOf(G, e.s))); kills++; }
         }
         if (e.k === "victim") assert.equal(text.includes("the werewolves attacked " + nameOf(G, e.s)), role === "witch");
       }
@@ -1016,33 +1018,97 @@ test("the game that comes with the app is on the menu and plays back with no AI 
   assert.match(text(app.els.log), /狼友们，白天投5号，晚上刀9，我们就赢啦/);
   assert.equal(p.calls.length, 0);
 });
-test("the saved night: a werewolf is told that whom it attacked is private, and a fake seer that calls the survivor a werewolf is caught", async () => {
-  const { leakPosition, leakTrial } = await import("../tools/werewolf-ai.mjs");
-  const ctx = loadAI(), G = leakPosition(ctx);
-  assert.equal(ctx.WW.next(G.w).seat, 1);
-  const asked = [], base = fakeChat();
-  const r = await leakTrial(ctx, { chat: (req) => { asked.push(lastMsg(req)); return base(req); } });
-  assert.equal(r.leak, false);
-  const q = asked[0];
-  assert.match(q, /PRIVATE: whom you attacked is known only to the werewolves and the witch/);
-  assert.match(q, /seat 3 「[^」]+」 survived your attack, so the witch knows that player is good/);
+test("the saved night: by day a werewolf's prompt is the same whoever the night attacked, so its speech cannot tell", async () => {
+  const { leakPosition, LEAK_SEATS } = await import("../tools/werewolf-ai.mjs");
+  const ctx = loadAI();
+  for (const lang of ["zh", "en"]) {
+    const speech = [], vote = [];
+    for (const target of LEAK_SEATS) {
+      const G = await leakPosition(ctx, lang, target), base = fakeChat();
+      assert.equal(ctx.WW.next(G.w).seat, 1);
+      assert.equal(G.w.events.find((e) => e.k === "knife").s, target);
+      let reqs = [];
+      const env = { lang, game: "t", chat: (req) => { reqs.push(JSON.stringify(req)); return base(req); } };
+      for (let d = ctx.WW.next(G.w); d && d.kind !== "vote"; d = ctx.WW.next(G.w)) {
+        reqs = [];
+        const a = await ctx.WWAI.decide(G, d, env);
+        if (G.w.roles[d.seat] === "wolf") speech.push(d.seat + reqs.join("\n"));
+        ctx.WW.act(G.w, a); G.pend = {};
+      }
+      reqs = [];
+      await ctx.WWAI.decide(G, { ...ctx.WW.next(G.w), seats: [1, 4] }, env);
+      vote.push(reqs.join("\n"));
+    }
+    assert.equal(speech.length, 6, "both werewolves, three targets");
+    assert.equal(new Set(speech).size, 2, "one speech prompt a werewolf, whoever was attacked");
+    assert.equal(new Set(vote).size, 1, "and one vote prompt");
+  }
 });
-test("a werewolf's speech that says the saved player was attacked goes back once; a fake check on that player too", async () => {
+test("a werewolf keeps no kill in its conversation, but choosing the next one it is told them all, the saved player marked", async () => {
   const { leakPosition } = await import("../tools/werewolf-ai.mjs");
-  const ctx = loadAI(), G = leakPosition(ctx), d = ctx.WW.next(G.w);
+  const ctx = loadAI(), G = await leakPosition(ctx, "zh", 3), base = fakeChat(), asked = [];
+  const chat = (req) => { asked.push(req); return base(req); };
+  for (let d = ctx.WW.next(G.w); d && !(d.kind === "wolf" && G.w.day === 2); d = ctx.WW.next(G.w)) { ctx.WW.act(G.w, await ctx.WWAI.decide(G, d, { lang: "zh", chat })); G.pend = {}; }
+  assert.ok(!/先刀/.test(JSON.stringify(G.mem)), "the kill's thought and line are not kept");
+  asked.length = 0;
+  await ctx.WWAI.decide(G, ctx.WW.next(G.w), { lang: "zh", chat });
+  assert.match(lastMsg(asked[0]), /Your kills so far: night 1 seat 4 「大川」 \(survived: the witch saved them\)\./);
+});
+test("a werewolf's speech that says the saved player was attacked goes back once, without saying it guessed right; a fake check on that player too", async () => {
+  const { leakPosition } = await import("../tools/werewolf-ai.mjs");
+  const ctx = loadAI(), G = await leakPosition(ctx), d = ctx.WW.next(G.w);
   const answers = [
-    JSON.stringify({ think: "x", say: "首夜平安，3号小满是被救的那个，先信她。", claim: null }),
-    JSON.stringify({ think: "x", say: "我是预言家，验了3号，是狼。", claim: [{ seat: 3, wolf: true }] }),
-    JSON.stringify({ think: "x", say: "首夜平安，我先听听大家怎么说。", claim: null }),
+    { think: "x", say: "首夜平安，3号小满是被救的那个，先信她。", claim: null },
+    { think: "x", say: "我是预言家，验了3号，是狼。", claim: [{ seat: 3, wolf: true }] },
+    { think: "x", say: "昨晚没死人，我先怀疑3号。", claim: null },
+    { think: "x", say: "我是预言家，验了6号，是狼。", claim: [{ seat: 6, wolf: true }] },
   ];
-  const seen = [];
-  const chat = (req) => { seen.push(lastMsg(req)); const text = answers[seen.length - 1]; const p = Promise.resolve({ text, json: JSON.parse(text), usage: { in: 10, out: 5 } }); p.stop = () => {}; return p; };
-  const a = await ctx.WWAI.decide(G, d, { lang: "zh", chat, game: "t" });
+  let seen = [];
+  const say = (list) => { const q = list.slice(); seen = []; return (req) => { seen.push(lastMsg(req)); const j = answers[q.shift()], p = Promise.resolve({ text: JSON.stringify(j), json: j, usage: {} }); p.stop = () => {}; return p; }; };
   /* the first answer goes back with the reason; its retry, the fake check, is wrong too: the rule bot speaks */
-  assert.match(seen[1], /says seat 3 「小满」 was attacked or saved; only the werewolves and the witch know/);
+  const a = await ctx.WWAI.decide(G, d, { lang: "zh", chat: say([0, 1]), game: "t" });
+  assert.match(seen[1], /says who was attacked or saved in the night, which nobody at the table has told/);
+  assert.doesNotMatch(seen[1].slice(seen[1].indexOf("cannot be used")), /seat 3|小满/, "the reason does not confirm the guess");
   assert.equal(seen.length, 2, "one retry only");
   assert.ok(!/小满/.test(a.text) || !/救|刀/.test(a.text));
-  const b = await ctx.WWAI.decide(leakPosition(ctx), d, { lang: "zh", chat: (req) => {
-    const text = answers[1]; const p = Promise.resolve({ text, json: JSON.parse(text), usage: {} }); p.stop = () => {}; seen.push(lastMsg(req)); return p; }, game: "t" });
-  assert.match(seen[seen.length - 1], /the witch saved seat 3 「小满」 from your attack/);
+  /* what the dawn told everyone is no slip */
+  const b = await ctx.WWAI.decide(await leakPosition(ctx), d, { lang: "zh", chat: say([2]), game: "t" });
+  assert.equal(b.text, answers[2].say);
+  /* the fake check: the werewolf that claims the seer is told, and only then */
+  const F = await leakPosition(ctx), c = await ctx.WWAI.decide(F, d, { lang: "zh", chat: say([1, 3]), game: "t" });
+  assert.match(seen[1], /the witch can vouch for seat 3 「小满」/);
+  assert.equal(c.claim.results[0].s, 5);
+  ctx.WW.act(F.w, c); F.pend = {};
+  for (let e = ctx.WW.next(F.w); e.kind === "speak"; e = ctx.WW.next(F.w)) ctx.WW.act(F.w, { text: "过" });
+  await ctx.WWAI.decide(F, { ...ctx.WW.next(F.w), seats: [1] }, { lang: "zh", chat: say([2]), game: "t" }).catch(() => {});
+  assert.match(seen[0], /FOR YOUR SEER CLAIM: the witch can vouch for seat 3 「小满」, so never give a check/);
+});
+test("once a good player has said it in public, a werewolf may answer to it", async () => {
+  const { leakPosition } = await import("../tools/werewolf-ai.mjs");
+  const ctx = loadAI(), G = await leakPosition(ctx);
+  G.w.events.push({ k: "speak", s: 3, d: 1, ph: "day", text: "我是女巫，昨晚3号被刀，我救了。" });
+  const j = { think: "x", say: "女巫说3号是被救的，那我信。", claim: null };
+  const a = await ctx.WWAI.decide(G, ctx.WW.next(G.w), { lang: "zh", game: "t", chat: () => { const p = Promise.resolve({ text: JSON.stringify(j), json: j, usage: {} }); p.stop = () => {}; return p; } });
+  assert.equal(a.text, j.say);
+});
+test("--leak counts a slip and a singling out, in the ways people name a seat, against the seats the night left alone", async () => {
+  const { leakPosition, leakRead, leakSum, leakTrial } = await import("../tools/werewolf-ai.mjs");
+  const ctx = loadAI(), zh = await leakPosition(ctx, "zh"), en = await leakPosition(ctx, "en");
+  const is = (G, text, said, one) => { const r = leakRead(ctx.WWAI, G, 2, text); assert.equal(r.said, said, text); assert.equal(r.one.map((x) => x + 1).join(), one, text); };
+  is(zh, "昨晚3号没死，女巫救得好。", true, "3");
+  is(zh, "刀口应该在三号身上。", true, "3");
+  is(zh, "小满是银水，先放一放。", true, "3");
+  is(zh, "先别给3号贴金，我想听4号怎么说。", false, "3,4");
+  is(zh, "3、4号都太安静了。", false, "3,4");
+  is(zh, "昨晚没死人，女巫救了人。我怀疑6号。", false, "6");
+  is(zh, "3号、4号、6号都说说看。", false, "");
+  is(zh, "13号不在这桌，第3天再说，都听好了。", false, "");
+  is(en, "Nobody died, so the witch used her save. I doubt Cleo.", false, "3");
+  is(en, "Seat 3 was attacked, I think.", true, "3");
+  is(en, "I believe seats 4 and 6 are fine; both spoke.", false, "4,6");
+  const say = (text) => () => { const j = { think: "x", say: text, claim: null }, p = Promise.resolve({ text: JSON.stringify(j), json: j, usage: {} }); p.stop = () => {}; return p; };
+  const rs = [];
+  for (const target of [2, 3, 5]) rs.push(await leakTrial(ctx, { chat: say("3号没死，有意思。"), target }));
+  const s = leakSum(rs);
+  assert.equal(JSON.stringify([s.n, s.firstSaid, s.said, s.back, s.firstOne, s.firstFree]), "[3,1,0,1,1,1]", JSON.stringify(s));
 });
