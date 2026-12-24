@@ -1708,7 +1708,7 @@
         "..000000000000..",
         "................"
       ],
-      "version": "0.3.0-beta",
+      "version": "0.3.1-beta",
       "released": "2026-12-24",
       "updated": "2026-12-24",
       "description": "三分钟午高峰，一根拇指骑电驴：抢单、拼顺路、送上门，三天三个对手，单数第一就是单王。",
@@ -1740,8 +1740,8 @@
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "48e0b3146488b9d9a1ad8fd3397367c64c9e4b1c3662395afc4bdcdebfb04fa8",
-      "bytes": 72756
+      "sha256": "f6f1ddc0decf4f422e122bedc06139c4dc8a864f7484d49a2f43e4954b15c738",
+      "bytes": 73193
     },
     {
       "spec": "lopda/1",
@@ -2056,14 +2056,14 @@
         "................",
         "................"
       ],
-      "version": "0.8.0",
+      "version": "0.9.0",
       "released": "2026-12-23",
       "updated": "2026-12-24",
-      "description": "狼人杀，6 人局或 9 人局（9 人有猎人）：你和 AI 一桌，身份随机；也能看全 AI 对局，夜里的刀、药、查验和每人的想法都看得到。",
+      "description": "狼人杀，6 人局、9 人局（加猎人）或 12 人局（再加白痴）：你和 AI 一桌，身份随机；也能看全 AI 对局，夜里的刀、药、查验和每人的想法都看得到。",
       "i18n": {
         "en": {
           "name": "Werewolf",
-          "description": "Werewolf with AI, 6 or 9 seats: play a seat, or watch with every card shown."
+          "description": "Werewolf with AI, 6, 9 or 12 seats: play a seat, or watch with every card shown."
         }
       },
       "author": "Haowei Wu",
@@ -2073,8 +2073,8 @@
         "files"
       ],
       "path": "apps/werewolf/index.html",
-      "sha256": "ce1344cdb6c869d30960b98458ebfde7a4b644e82656e999c32082834b44035d",
-      "bytes": 216262
+      "sha256": "4dd5dda2bc86fd16f87f9202f454a7f09ef8348cc311e3555b1f215dcb3cc2c3",
+      "bytes": 229613
     }
   ]
 }

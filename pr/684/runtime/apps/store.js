@@ -632,11 +632,13 @@ function runApp(a){
   $("run-title").textContent=a.local ? appName(a) : appName(a)+" · v"+(a.version||"?");
   closeRunMenu();
   S.runHelp=false; $("run-help").hidden=true;   /* 说明 waits for the new app's PAD.on("help") */
-  S.runBack=false; S.runGuard=null;   /* ◂ closes and HOME leaves at once until the new app asks otherwise */
+  /* ◂ closes and HOME leaves at once until the new app asks otherwise; a script of the player's own (undefined: it has not said) keeps
+     HOME for a hold, since few of them know PAD.guard. Its ◂ stays a tap: back to the code and in again is how one is written */
+  S.runBack=false; S.runGuard=a.local ? undefined : null;
   /* local scripts are removed in the scripts app and have no link, an example (openExample) is not installed: no 分享 or 卸载, and no ⋯ unless they offer 说明 */
   $("run-share").hidden=$("run-del-wrap").hidden=$("run-more").hidden=!!(a.local || a.example);
   if(!a.local) LP.resetConfirm("run-del-wrap","run-del",tr("run.remove"),removeRunning,tr("run.remove.confirm",{name:appName(a)}));
-  $("run-err").hidden=true; S.runErrShown=false;
+  $("run-err").hidden=true; $("run-err-fix").hidden=true; S.runErrShown=false;
   show("run");
   showPad(!!a.buttons);
   LP.keepAwake(true);   /* a running app keeps the screen on */
@@ -665,7 +667,9 @@ LP.holdToLeave($("run-back"),"back",function(){
   show(S.running && S.running.back || "home");
 });
 LP.leaveGuard=function(key){
-  if(!S.running || $("v-run").hidden || typeof S.runGuard!=="string") return null;
+  if(!S.running || $("v-run").hidden) return null;
+  if(S.runGuard===undefined && S.running.local && key==="home") return tr("scripts.guard.run");
+  if(typeof S.runGuard!=="string") return null;
   if(key==="back" && S.runBack) return null;   /* the app's own back: it asks its own question, if any */
   return S.runGuard;
 };
@@ -698,6 +702,8 @@ $("run-share").onclick=function(){ var a=S.running; closeRunMenu(); if(a && !a.l
 document.addEventListener("pointerdown",function(e){ if(!$("run-menu").hidden && !$("run-menu").contains(e.target) && e.target!==$("run-more")) closeRunMenu(); },true);
 window.addEventListener("blur",closeRunMenu);
 $("run-err-close").onclick=function(){ $("run-err").hidden=true; S.runErrShown=false; };
+/* 让 AI 修 on the error box: only for the player's own scripts, and only for an error the program threw (decisions.md section 128) */
+$("run-err-fix").onclick=function(){ var a=S.running; if(a && a.local && LP.scripts) LP.scripts.fix(a.scriptId); };
 
 /* Local scripts live in the scripts app but have their own storage document, one per script.
    The iframe never names the script: the runner decides from S.running.scriptId. */
@@ -962,6 +968,13 @@ window.addEventListener("message",function(e){
       msg+="\n"+frames.slice(0,500);
     }
     $("run-err-msg").textContent=msg;
+    if(S.running.local && LP.scripts){
+      /* the script's own line, not one of the wrapped page; the stack goes to the AI, not to the player */
+      var at=LP.scripts.runError(S.running.scriptId,d);
+      if(at) $("run-err-msg").textContent=String(d.msg||"").replace(/ @\d+:\d+$/,"").replace(/^Uncaught /,"").slice(0,300)+"\n"+tr("scripts.bad.at",{n:at});
+      $("run-err-fix").hidden=!LP.scripts.canFix(S.running.scriptId);
+      $("run-err-fix").textContent=LP.scripts.fixLabel();
+    }
     $("run-err").hidden=false;
   } else if(d.op==="exit"){
     show(S.running && S.running.back || "home");

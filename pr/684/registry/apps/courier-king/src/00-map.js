@@ -5,7 +5,9 @@
 var CK = {};
 (function () {
   "use strict";
-  var XS = [8, 44, 82, 119, 152], YS = [9, 44, 82, 120, 155];
+  /* the top road keeps 25 px of ground above it: a door sign or an order stands 18 px over its road, your arrow 23, and
+     neither may slip under the score */
+  var XS = [8, 44, 82, 119, 152], YS = [25, 60, 98, 136, 171];
   var nodes = [], roads = [], r, c;
   function at(col, row) { return row * XS.length + col; }
   for (r = 0; r < YS.length; r++) for (c = 0; c < XS.length; c++) nodes.push([XS[c], YS[r]]);
@@ -21,7 +23,7 @@ var CK = {};
   roads.push({ a: at(3, 3), b: at(4, 4), path: true });    /* and the canal path */
 
   CK.MAP = {
-    w: 160, h: 164, nodes: nodes, roads: roads,
+    w: 160, h: 180, nodes: nodes, roads: roads,
     /* shops stand on the north side of these roads (from, to) */
     shops: [[at(0, 1), at(1, 1)], [at(2, 1), at(3, 1)], [at(3, 2), at(4, 2)], [at(1, 2), at(2, 2)], [at(1, 3), at(2, 3)],
       [at(3, 3), at(4, 3)], [at(2, 4), at(3, 4)], [at(0, 4), at(1, 4)], [at(1, 1), at(2, 1)]],

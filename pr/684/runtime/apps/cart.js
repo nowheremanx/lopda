@@ -324,6 +324,8 @@ function gbSpeed(t){
 $("cart-slower").onclick=function(){ if(GB.e) gbSpeed(GB.tenths-1); };
 $("cart-faster").onclick=function(){ if(GB.e) gbSpeed(GB.tenths+1); };
 $("cart-rate").onclick=function(){ if(GB.e) gbSpeed(10); };
+/* so does HOME, which therefore wants a hold while a game runs (core.js holdToLeave, decisions.md section 131) */
+if(LP.addLeaveGuard) LP.addLeaveGuard(function(key){ return key==="home" && GB.e && !$("v-cart").hidden ? tr("cart.guard") : null; });
 /* ejecting ends the game: everything since the last save inside the game goes, so it asks first, like 读档 (issue #299) */
 function resetCartEject(){ var b=$("cart-eject"); delete b.dataset.armed; b.textContent=tr("cart.eject"); }
 $("cart-eject").onclick=function(){
