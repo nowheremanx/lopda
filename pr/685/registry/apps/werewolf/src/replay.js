@@ -18,10 +18,12 @@ var WWR = (function () {
   /* models: each seat's model name as the player's line names it (never the line itself or its key), for the share
      picture's "this werewolf is an AI" line; empty where unknown */
   function pack(G, models) {
-    var w = G.w, out = { app: "werewolf", v: 1, exported: new Date().toISOString(), game: {
+    var w = G.w, out = { app: "werewolf", v: 1, exported: new Date().toISOString(), version: WWT.VERSION, game: {
       lang: G.lang, mode: G.mode, me: G.me, names: G.names.slice(), faces: G.faces.slice(), roles: w.roles.slice(),
       events: w.events, winner: w.winner || null, minds: G.minds || [], post: G.post || [] } };
     if (models && models.some(Boolean)) out.game.models = models.map(function (m) { return String(m || "").slice(0, 60); });
+    /* what went wrong on the way, for whoever reads the file; the replay does not use it */
+    if (G.errors && G.errors.length) out.game.errors = G.errors.slice(0, 10);
     return out;
   }
 

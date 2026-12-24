@@ -24,6 +24,13 @@
     if (id !== "menu" && cover) { cover.destroy(); cover = null; }
     if (id === "menu") drawCover();
   }
+  /* an error anywhere on the page is kept with the game it happened in, for the export (src/trace.js) */
+  WWT.on(function (e) {
+    if (!G || replaying()) return;
+    e.at = G.w.events.length;
+    if (!G.errors) G.errors = [];
+    if (G.errors.length < 10) { G.errors.push(e); store(); }
+  });
   function store() { if (G && G.mode !== "replay") { try { PAD.save("game", G); } catch (e) {} } }
 
   function newGame(mode) {
@@ -104,6 +111,7 @@
     var wasNight = G.w.phase === "night", skip = skippedGods(d), wasHidden = playing() && !reveal(), from = G.w.events.length;
     if (d.kind === "vote" && lastKind !== "vote") WWS.play("vote");
     lastKind = d.kind;
+    WWT.note("step " + d.kind + (d.seat != null && !(playing() && G.w.phase === "night") ? " seat " + (d.seat + 1) : ""));
     live = WWAI.decide(G, d, env());
     live.then(function (a) {
       live = null;
@@ -129,6 +137,7 @@
         store(); drawBar(); drawSeats(); drawLog(); drawHint(); drawDrop();
         return;
       }
+      WWT.error("step", (e && e.message) || e, e && e.stack);
       running = false; drawBar(); $("hint").textContent = String((e && e.message) || e);
     });
   }
@@ -148,7 +157,7 @@
   function afterWords() {
     if (!G || G.post) return;
     if (!PAD.ai || aiState === "none") { endAi(G); return; }
-    var g = G, seats = [0, 1, 2, 3, 4, 5].filter(function (i) { return !(g.mode === "play" && i === g.me); });
+    var g = G, seats = g.names.map(function (x, i) { return i; }).filter(function (i) { return !(g.mode === "play" && i === g.me); });
     var job = WWAI.after(g, env(), seats), timer = setTimeout(function () { if (job.stop) job.stop(); }, 90000);
     posting = job; drawHint();
     job.then(function (lines) {
@@ -170,7 +179,9 @@
   /* ---------- your turns ---------- */
   function humanAsk(i, kind, ctx) {
     var res, rej, p = new Promise(function (a, b) { res = a; rej = b; });
-    asking = { i: i, kind: kind, ctx: ctx, resolve: function (v) { asking = null; clearAct(); res(v); }, reject: rej };
+    /* answered once: a second Enter or a late tap on an answered panel must not close the next question */
+    var me = { i: i, kind: kind, ctx: ctx, resolve: function (v) { if (asking !== me) return; asking = null; clearAct(); res(v); }, reject: rej };
+    asking = me;
     drawAct(); drawHint();
     PAD.sfx("tick");
     p.stop = function () { var e = new Error("stopped"); e.code = "stopped"; if (asking) { asking = null; clearAct(); } rej(e); };
@@ -224,17 +235,29 @@
         G.draft = { key: dkey, text: String(inp.value || "").slice(0, 400) };
         clearTimeout(draftTimer); draftTimer = setTimeout(store, 300);
       });
-      var send = function () {
-        G.draft = null;
-        var t = String(inp.value || "").replace(/[\r\n]+/g, " ").trim().slice(0, c.max || L.say);
-        if (LoAgents.checkLine(t, { max: c.max || L.say })) t = T.pass;
-        a.resolve({ text: t, claim: null });
+      /* the keyboard, or iOS dictation, may still hold the box: let go of it first and take it off the page a moment later
+         (the owner had dictated the speech the error came after, 2026-12-24). Until then the words stay in the draft, so
+         a pause in between loses nothing */
+      var sent = false, say = function (t) {
+        if (sent) return;
+        sent = true;
+        clearTimeout(draftTimer);
+        inp.readOnly = true; if (inp.blur) inp.blur();
+        setTimeout(function () { if (asking !== a) return; G.draft = null; a.resolve({ text: t, claim: null }); }, 60);
       };
-      inp.addEventListener("keydown", function (e) { if (e.key === "Enter") send(); });
+      var send = function () {
+        var t = String(inp.value || "").replace(/[\r\n]+/g, " ").trim().slice(0, c.max || L.say);
+        if (LoAgents.checkLine(t, { max: c.max || L.say })) t = T.pass; else { G.draft = { key: dkey, text: t }; store(); }
+        say(t);
+      };
+      inp.addEventListener("keydown", function (e) { 
+        /* Enter that picks a word in a Chinese keyboard is not "send"; Safari sends it with keyCode 229 after the word is in */
+        if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) send();
+      });
       line.appendChild(inp);
       line.appendChild(btn(T.sayBtn, "say", "primary", send));
       box.appendChild(line);
-      box.appendChild(btn(T.passBtn, "pass", "", function () { G.draft = null; a.resolve({ text: T.pass, claim: null }); }));
+      box.appendChild(btn(T.passBtn, "pass", "", function () { say(T.pass); }));
     } else if (k === "shot") {
       box.appendChild(el("p", "q", T.askShot));
       box.appendChild(seatRow(c.options, function (x) { a.resolve({ t: x }); }, btn(T.keepShot, "none", "", function () { a.resolve({ t: null }); })));

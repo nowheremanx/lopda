@@ -178,9 +178,10 @@ var WWAI = (function () {
   /* what the whole table knows, gathered every turn so a model need not dig it out of a long conversation: every seer
      claim with its checks, and how each day voted. Public only, and only facts: no verdict on who is what. */
   function board(G) {
-    var w = G.w, claims = {}, votes = [];
+    var w = G.w, claims = {}, votes = [], first = {};
     w.events.forEach(function (e) {
       if ((e.k === "speak" || e.k === "pk" || e.k === "last") && e.claim && e.claim.results) {
+        if (!first[e.s]) first[e.s] = e;
         var c = claims[e.s] = claims[e.s] || {};
         e.claim.results.forEach(function (r) { c[r.s] = r.wolf; });
       }
@@ -194,7 +195,8 @@ var WWAI = (function () {
     var ks = Object.keys(claims), parts = [];
     if (ks.length) parts.push("Seer claims: " + ks.map(function (s) {
       var c = claims[s];
-      return "seat " + (+s + 1) + " (" + Object.keys(c).map(function (t) { return (+t + 1) + (c[t] ? " werewolf" : " good"); }).join(", ") + ")";
+      return "seat " + (+s + 1) + " (" + Object.keys(c).map(function (t) { return (+t + 1) + (c[t] ? " werewolf" : " good") + (w.alive[t] ? "" : ", now out"); }).join(", ") +
+        "; first claimed on day " + first[s].d + (first[s].k === "last" ? ", in last words" : "") + (w.alive[s] ? "" : "; out") + ")";
     }).join("; ") + (ks.length > 1 ? " - rival claims: at least one is lying" : "") + ".");
     if (votes.length) parts.push("Votes so far: " + votes.join(" | ") + ".");
     return parts.join(" ");
@@ -221,6 +223,7 @@ var WWAI = (function () {
           return "night " + e.d + " " + (e.s === null ? "nobody" : who(G, e.s) + (spared.indexOf(e.s) >= 0 ? " (survived: the witch saved them)" : ""));
         });
         if (kills.length) out.push("Your kills so far: " + kills.join("; ") + ".");
+        if (kind === "kill") out.push.apply(out, killFacts(G, i, spared));
       } else if (spared.length && claimed(G, i)) {
         /* already playing the seer: the one place by day where it matters, because the witch can catch the lie */
         out.push("FOR YOUR SEER CLAIM: the witch can vouch for " + spared.map(function (x) { return who(G, x); }).join(", ") +
@@ -244,10 +247,27 @@ var WWAI = (function () {
         return who(G, e.s) + " (attacked night " + e.d + ")";
       }).join(", ") + (vs.length > 1 ? " are" : " is") + " not a werewolf. PRIVATE: only you and the werewolves know whom " +
         "they attacked and whom you saved; saying it shows you are the witch (or a werewolf).");
+      /* and what follows once such a player claims the seer: she believed half of a rival claim made in last words */
+      var sure = vs.filter(function (e) { return claimed(G, e.s); }).map(function (e) { return e.s; });
+      if (sure.length === 1) out.push(who(G, sure[0]) + " is good and claims the seer, and a good player has little reason to lie about it: " +
+        "take those checks as true, and any other seer claim as a werewolf's.");
     }
     return out.join(" ");
   }
 
+  /* what a werewolf can work out before it chooses a kill, worked out here: a model holds the parts (a quiet dawn, one save
+     a game, one seer claim) and still spared the seer "because the witch saved him" (the owner's game, 2026-12-24). Only
+     from what the werewolves know: their own attacks, the dawns, the claims */
+  function killFacts(G, i, spared) {
+    var w = G.w, out = [], m = mates(G, i).concat([i]);
+    if (spared.length) out.push("THE SAVE IS SPENT: only the witch's one save could keep " + who(G, spared[0]) + " alive, and she has no other. " +
+      "Whoever you choose tonight dies, " + who(G, spared[0]) + " too.");
+    var seers = WW.alive(w).filter(function (x) { return m.indexOf(x) < 0 && claimed(G, x); });
+    if (seers.length) out.push("THE SEER: " + seers.map(function (x) { return who(G, x); }).join(" and ") + (seers.length > 1 ? " claim" : " claims") +
+      " the seer and is not one of you, and a good player has little reason to lie about it" + (seers.length > 1 ? ", so one of them is the real one" : ", so that is almost certainly the real one") +
+      ". Every night the seer stays in, one more of you can be found.");
+    return out;
+  }
   /* has seat i claimed the seer in public, with checks */
   function claimed(G, i) {
     return G.w.events.some(function (e) { return e.s === i && e.claim && e.claim.results; });
