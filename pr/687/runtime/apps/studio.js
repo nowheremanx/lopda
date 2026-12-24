@@ -517,7 +517,7 @@ function duplicateProject(id,open){
 function renameTape(id,name){
   var x=(T.projects||[]).filter(function(p){ return p.id===id; })[0], song=id===T.id ? T.song : x && x.song;
   if(!T.loaded || !song) return;
-  song.name=name;
+  song.name=name; if(x) x.song.name=name;   /* the shelf says it at once, before the store answers */
   T.libOpen="";
   if(id===T.id) touch();
   writeProject(id,song).then(function(ok){
