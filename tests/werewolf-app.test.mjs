@@ -865,7 +865,7 @@ test("nine seats: 开一局 and 观战 ask six or nine on a page of their own, k
   assert.equal(app.els.seatsPage.hidden, false, "the board's page");
   const now = () => app.els.boards.children.slice(-3);
   assert.match(text(now()[0]), /6 人局.*2 狼.*9 万 token/);
-  assert.match(text(now()[1]), /9 人局.*猎人.*17 万 token/);
+  assert.match(text(now()[1]), /9 人局.*猎人.*18 万 token/);
   assert.match(now()[0].className, /primary/, "six is chosen first");
   press("down");
   assert.match(now()[1].className, /primary/);
@@ -1279,7 +1279,7 @@ test("twelve seats: the third card, two rows of six, a whole watched game, lines
     await run(app, () => false, 5);
     pick(app, "watch", 12);
     const card = app.els.boards.children.slice(-3)[2];
-    assert.match(text(card), /12 人局.*4 狼.*33 万 token/);
+    assert.match(text(card), /12 人局.*4 狼.*34 万 token/);
     await run(app, () => p.saves.game && p.saves.game.post, 9000);
     const g = p.saves.game;
     assert.equal(g.names.length, 12); assert.equal(new Set(g.names.join("").replace(/七七|豆豆/g, "七豆")).size >= 20, true);
@@ -1412,16 +1412,18 @@ test("the public part of a turn is the same from every seat, and the werewolves 
   eachTurn(ctx, 12, 12, (G, d) => { if (d.kind === "vote" && G.w.day > 1) games.push([JSON.parse(JSON.stringify(G)), d]); });
   assert.ok(games.length > 5);
   for (const [G, d] of games) {
-    const pub = new Set();
+    const pub = new Set(), tested = new Set();
     await ctx.WWAI.decide(G, d, { lang: "zh", chat: (req) => {
       if (!lastMsg(req).includes("NOW:")) return base(req); /* an answer sent back */
       const now = lastMsg(req).split("NOW:").pop(), i = +/\d+/.exec(req.who)[0] - 1;
-      pub.add((/PROVEN TO ALL: .*?\.(?= THE COUNT| Your)/.exec(now) || [""])[0]);
-      assert.equal(now.split("THE COUNT").length, 2, "one count a turn");
+      pub.add((/PROVEN TO ALL: .*?\.(?= THE CLAIMS| TODAY| THE COUNT| Your)/.exec(now) || [""])[0]);
+      tested.add((/THE CLAIMS TESTED: .*?\.(?= TODAY)/.exec(now) || [""])[0]);
+      assert.equal(now.split("THE COUNT:").length, 2, "one count a turn");
       assert.equal(/you and your teammates\)/.test(now), G.w.roles[i] === "wolf");
       return base(req);
     } });
     assert.equal(pub.size, 1);
+    assert.equal(tested.size, 1, "the claims are tested in the same words for everybody");
   }
 });
 test("the witch is told what the count means for her poison, and the hunter's shot reads as ready when it is asked", async () => {

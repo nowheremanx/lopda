@@ -91,6 +91,82 @@ var WWRef = (function () {
     return { role: "seer", results: all && all.length <= max ? all : some && some.length <= max ? some : [] };
   }
 
+  /* the seer claims held against each other and the record; all public. The owner's second twelve-seat game (2026-12-24): the
+     real seer, whom nobody contradicted, was voted out by a table waiting for the accused to answer, and next day the witch
+     believed a werewolf whose "check" was the dead seer's own, and who had abstained the day it should have known.
+     For each claimant: since / yet: who in the game has had a turn since the claim and who has not; wrong: players called a
+     werewolf who are proven good; copied: verdicts another claimant had given aloud before; held: werewolves they must
+     have known about on a day they did not say so (their checks taken in the order given, one a night), with their vote.
+     only: the one claimant nothing speaks against, when no other claim stands; bad, left, among, gone: what follows if they are real */
+  function stories(w) {
+    var by = {}, list = [], evs = w.events, p = proven(w), said = {}, vs = {}, K = board(w).wolves;
+    evs.forEach(function (e, k) {
+      if (e.k === "votes" && !e.pk) vs[e.d] = e;
+      if (!talk(e) || !e.claim || !e.claim.results) return;
+      var c = by[e.s];
+      if (!c) { c = by[e.s] = { s: e.s, d: e.d, at: k, checks: [], copied: [], wrong: [], held: [], since: [], yet: [] }; list.push(c); }
+      e.claim.results.forEach(function (r) {
+        if (!c.checks.some(function (o) { return o.s === r.s; })) c.checks.push({ s: r.s, wolf: r.wolf });
+        var h = said[r.s] = said[r.s] || [];
+        if (h.some(function (o) { return o.by !== e.s && o.wolf === r.wolf; }) && !h.some(function (o) { return o.by === e.s; })) c.copied.push(r.s);
+        h.push({ by: e.s, wolf: r.wolf });
+      });
+      if (c.at === k) c.first = e.claim.results.slice();
+    });
+    list.forEach(function (c) {
+      c.checks.forEach(function (r) { if (r.wolf && p.good[r.s]) c.wrong.push(r.s); });
+      /* one check a night: only a full list, given late, says what they knew before */
+      if (c.first.length === c.d) c.first.forEach(function (r, n) {
+        for (var d = n + 1; r.wolf && d < c.d; d++) {
+          var spoke = evs.some(function (e) { return e.k === "speak" && e.s === c.s && e.d === d && !e.drop; }), v = vs[d];
+          if (spoke && v && v.voters.indexOf(c.s) >= 0 && v.votes[c.s] !== r.s) c.held.push({ s: r.s, d: d, t: v.votes[c.s] });
+        }
+      });
+      for (var x = 0; x < WW.count(w); x++) if (w.alive[x] && x !== c.s) {
+        (evs.some(function (e, k) { return k > c.at && talk(e) && e.s === x && !e.drop; }) ? c.since : c.yet).push(x);
+      }
+      delete c.at; delete c.first;
+    });
+    var stand = list.filter(function (c) { return !c.wrong.length; }), only = null;
+    if (stand.length === 1) {
+      var c1 = stand[0], bad = list.filter(function (c) { return c.wrong.length; }).map(function (c) { return c.s; });
+      c1.checks.forEach(function (r) { if (r.wolf && bad.indexOf(r.s) < 0) bad.push(r.s); });
+      only = { s: c1.s, bad: bad, left: K - bad.length, firm: stand.length < list.length, among: WW.alive(w).filter(function (x) {
+        return x !== c1.s && bad.indexOf(x) < 0 && !p.good[x] && !c1.checks.some(function (r) { return r.s === x; });
+      }), by: p.by[c1.s] || [] };
+      /* gone: the players out who may be among the rest (voted out, or perhaps the poison's); with none, the rest are all in.
+         Of the two of one night, when one is a werewolf the other was the attack */
+      only.gone = []; only.inn = bad.filter(function (x) { return w.alive[x]; }).length;
+      for (var y = 0; y < WW.count(w); y++) if (!w.alive[y] && y !== c1.s && bad.indexOf(y) < 0 && !p.good[y] && p.kills.indexOf(y) < 0 &&
+        !c1.checks.some(function (r) { return r.s === y; }) && !(p.pair && p.pair.indexOf(y) >= 0 && p.pair.some(function (z) { return bad.indexOf(z) >= 0; }))) only.gone.push(y);
+      if (only.left < 0 || only.left > only.among.length + only.gone.length) only = null;
+    }
+    return { list: list, only: only };
+  }
+  /* the seat a speech asks today's vote for, if it says so plainly in its last such words: "投12号", "今天票七七", "vote seat 4" */
+  function pledge(w, text, names) {
+    var n = WW.count(w), got = null;
+    String(text || "").split(/[，,。.；;！!？?\n]/).forEach(function (c) {
+      if (/不投|不票|别投|别票|先不|暂不|如果|昨|首日|第一天|明天|\b(not|if|yesterday|tomorrow|voted|don't)\b/i.test(c)) return;
+      var m = /(?:投|票)(?:给|掉|出)?\s*(\d{1,2}|十[一二]?|[一二三四五六七八九])\s*号/.exec(c) || /\bvote (?:for |out )?(?:seat |player |no\.? ?)?#?(\d{1,2})\b/i.exec(c), x = m ? (DIGIT[m[1]] || +m[1]) - 1 : -1;
+      if (!m) (names || []).forEach(function (nm, k) { if (nm && (new RegExp("(?:投|票)(?:给|掉|出)?\\s*" + nm.replace(/[^\w\u4e00-\u9fff]/g, "\\$&")).test(c))) x = k; });
+      if (x >= 0 && x < n) got = x;
+    });
+    return got;
+  }
+  /* players still in who asked for one vote and gave another that day: [{s, d, said, t}] */
+  function turned(w, names) {
+    var out = [], ask = {};
+    w.events.forEach(function (e) {
+      if (e.k === "dawn") ask = {};
+      if (e.k === "speak" && !e.drop) ask[e.s] = pledge(w, e.text, names);
+      if (e.k === "votes" && !e.pk) e.voters.forEach(function (x) {
+        if (w.alive[x] && ask[x] != null && ask[x] !== x && e.votes[x] !== ask[x]) out.push({ s: x, d: e.d, said: ask[x], t: e.votes[x] });
+      });
+    });
+    return out;
+  }
+
   /* today's speaking order and who could not answer: everyone speaks once a day, so a player accused after their own
      speech says nothing more until the next day, a tie or last words. The seats read that silence as a weak defence (the
      owner's game, 2026-12-24: he was seat 4, called 3 a werewolf, and 8 found 3's reaction "too soft"). unheard: each
@@ -230,7 +306,7 @@ var WWRef = (function () {
   function view(w, i, turn) {
     var r = w.roles[i], over = !!w.winner, B = board(w);
     var v = { me: i, role: r, board: B, day: w.day, phase: w.phase, turn: turn, over: over, live: WW.alive(w), voters: WW.voters(w), out: dead(w),
-      flip: (w.flip || []).slice(), claims: claims(w), votes: votes(w), floor: turn === "speech" || turn === "vote" || turn === "runoff vote" ? floor(w) : null, proven: over ? null : proven(w), count: null, wolf: null, seer: null, witch: null, hunter: null };
+      flip: (w.flip || []).slice(), claims: claims(w), stories: over ? null : stories(w), votes: votes(w), floor: turn === "speech" || turn === "vote" || turn === "runoff vote" ? floor(w) : null, proven: over ? null : proven(w), count: null, wolf: null, seer: null, witch: null, hunter: null };
     if (!over && r !== "wolf") { v.count = bounds(w, i); v.count.table = bounds(w, null); }
     if (r === "wolf") v.wolf = wolfView(w, i, turn);
     if (r === "seer") v.seer = { checks: w.events.filter(function (e) { return e.k === "check"; }).map(function (e) { return { s: e.s, wolf: e.wolf, d: e.d }; }),
@@ -327,5 +403,5 @@ var WWRef = (function () {
     return t;
   }
 
-  return { view: view, claims: claims, look: look, heard: heard, floor: floor, spoken: spoken, table: table, hears: hears, board: board, proven: proven, bounds: bounds, claimed: claimed, spared: spared };
+  return { view: view, stories: stories, pledge: pledge, turned: turned, claims: claims, look: look, heard: heard, floor: floor, spoken: spoken, table: table, hears: hears, board: board, proven: proven, bounds: bounds, claimed: claimed, spared: spared };
 })();

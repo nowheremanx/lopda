@@ -157,7 +157,7 @@ test("everyone speaks once a day: a turn says who has spoken, and who was called
   act({ text: "我是预言家，3号是狼人", claim: WWRef.heard(w, 3, "我是预言家，3号是狼人", G.names) });
   let q = (await turn())[0];
   assert.match(q, /TODAY'S SPEECHES, one each: seats 1, 2, 3, 4 have spoken and cannot answer anything said after them; now seat 5; still to come: seats 6, 7, 8, 9\./);
-  assert.match(q, /Seat 3 has had NO TURN since seat 4 called them a werewolf: they have not failed to answer, they could not\./);
+  assert.match(q, /Seat 3 has had NO TURN since seat 4 called them a werewolf: they have not failed to answer, they could not, and they get no turn before today's vote\. Do not wait/);
   assert.match(q, /Seer claims: seat 4 \(3 werewolf/, "what the player said counts as a claim, as an AI seat's does");
   assert.match(ctx.WWAI.lookText(G, 4, { k: "player", s: [2] }), /Has had no turn to answer the claim of seat 4 yet\./);
   for (const k of [4, 5, 6, 7, 8]) act({ text: "过。", ...(k === 7 ? { claim: { role: "seer", results: [{ s: 3, wolf: true }] } } : {}) });
@@ -327,4 +327,56 @@ test("every role has a plan of its own for six, nine and twelve seats, and none 
   }
   assert.deepEqual(Object.keys(plans).sort(), ["hunter", "idiot", "seer", "villager", "witch", "wolf"]);
   for (const r in plans) assert.equal(new Set(Object.values(plans[r])).size, Object.keys(plans[r]).length, r);
+});
+
+/* the owner's second twelve-seat game (2026-12-24), its shape: seat 6, the seer, calls 5 a werewolf and nobody answers; the table
+   waits for 5, abstains and votes 6 out; 5 is poisoned; 7 claims the seer with 6's check and one on 11, the hunter */
+function secondGame(ctx) {
+  const { WW, WWRef } = ctx, V = "villager", W = "wolf";
+  const w = WW.newGame({ seed: 1, roles: [V, V, V, V, W, "seer", W, "witch", "idiot", W, "hunter", W] });
+  const G = { w, names: "甲乙丙丁戊己庚辛壬癸子丑".split(""), mem: {}, minds: [], pend: {} };
+  const act = (a) => { assert.equal(WW.act(w, a), null); G.pend = {}; };
+  const says = (o = {}) => { while (WW.next(w).kind === "speak") act(o[WW.next(w).seat] || { text: "过。" }); };
+  act({ target: 2 }); act({ save: true }); act({ target: 4 });
+  const steps = {
+    day1: () => says({ 5: { text: "5号是狼", claim: { role: "seer", results: [{ s: 4, wolf: true }] } } }),
+    night2: () => { act({ votes: [5, 4, null, 4, 5, 4, null, null, 5, null, null, 5] }); act({ text: "5号是狼" }); act({ target: 2 }); act({ poison: 4 }); },
+    day2: () => says({ 3: { text: "今天先投9号" }, 6: { text: "今天票子", claim: { role: "seer", results: [{ s: 4, wolf: true }, { s: 10, wolf: true }] } } }),
+    day3: () => { act({ votes: [10, 6, null, 6, null, null, 10, 10, 6, 10, 6, 10] }); act({ target: 6 }); act({ text: "过。" }); act({ target: 1 }); act({}); }
+  };
+  return { w, G, act, says, steps, WWRef };
+}
+test("a seer claim nobody answers, a check copied from it, and one proven false are tried against the record", async () => {
+  const ctx = loadAI(), { w, G, says, act, steps, WWRef } = secondGame(ctx), base = fakeChat();
+  const ask = async () => { const all = []; await ctx.WWAI.decide(G, ctx.WW.next(w), { lang: "zh", chat: (r) => { all.push(lastMsg(r)); return base(r); } }); G.pend = {}; G.mem = {}; return all.filter((m) => m.includes("NOW:"))[0]; };
+  steps.day1();
+  let q = await ask();
+  assert.match(q, /Seat 6's claim stands ALONE: were it false, the real seer would have reason to answer it; of the players in, seats 7, 8, 9, 10, 11, 12 have spoken since and none did; seats 1, 2, 3, 4, 5 have had no turn since\. A seer who finds a werewolf says so at once/);
+  assert.match(q, /Seat 5 has had NO TURN since seat 6 .* they get no turn before today's vote\. Do not wait to hear them/);
+  steps.night2(); steps.day2();
+  q = await ask();
+  assert.match(q, /Seat 7's verdict on seat 5 had already been given aloud by another seer claim: repeating it proves nothing\. If seat 7's checks are true, they knew on day 1 that seat 5 was a werewolf; that day they did not say so, and abstained/);
+  assert.doesNotMatch(q, /ALONE|PROVEN FALSE|If seat 6 was/, "two claims stand: neither is taken for real");
+  steps.day3();
+  assert.deepEqual(same(WWRef.stories(w).only), { s: 5, bad: [6, 4], left: 2, firm: true, among: [0, 3, 7, 8, 9, 11], by: [0, 4, 8, 11], gone: [], inn: 0 });
+  q = await ask();
+  assert.match(q, /Seat 7's seer claim is PROVEN FALSE: it called seat 11 a werewolf, now proven good/);
+  assert.match(q, /If seat 6 was the real seer, seats 7, 5 are werewolves and exactly 2 more are among seats 1, 4, 8, 9, 10, 12; of these, seats 1, 9, 12 voted seat 6 out/);
+  assert.match(q, /seat 4 on day 2 asked for seat 9, voted 7/);
+  assert.match(q, /By the one seer claim still standing it is 2: reckon with that/);
+  assert.doesNotMatch(q, /Reckon with 4/);
+});
+test("a speech that asks for a vote on a player who is out goes back, and a vote asked for is read only when plainly said", async () => {
+  const ctx = loadAI(), { w, G, steps } = secondGame(ctx), names = G.names, P = (t) => ctx.WWRef.pledge(w, t, names);
+  assert.equal(P("我信春生。今天票戊，别分票。"), 4);
+  assert.equal(P("先投9号，别分票了"), 8);
+  assert.equal(P("我投十二号。"), 11);
+  assert.equal(P("I trust 3. Vote seat 4 today."), 3);
+  for (const t of ["昨天投了9号", "别投9号", "9号昨天投过6号", "1号首日投己，两票都落在好人身上", "如果投9号就输了", "先听大家说", "I voted for seat 4 yesterday"]) assert.equal(P(t), null, t);
+  steps.day1(); steps.night2();
+  const base = fakeChat(), asked = [];
+  const d = await ctx.WWAI.decide(G, ctx.WW.next(w), { lang: "zh", chat: (r) => { asked.push(lastMsg(r)); return asked.length === 1 ? Object.assign(Promise.resolve({ text: "{}", json: { think: "", say: "今天票5号。", claim: null }, usage: {} }), { stop() {} }) : base(r); } });
+  assert.equal(asked.length, 2);
+  assert.match(asked[1], /asks for a vote on seat 5, who is out of the game\. Still in: seats 1, 2, 4, 7, 8, 9, 10, 11, 12/);
+  assert.ok(d.text);
 });
