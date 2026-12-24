@@ -17,12 +17,13 @@
   var DEFAULTS = { seerReveal: 1, fakeClaim: 0, read: 0.5, save1: 1, poison: 1, sense: null, follow: 1 };
 
   function know(s, seat) {
-    var k = { seat: seat, role: null, mates: [], checks: [], claims: {}, order: [], victim: null };
+    var k = { seat: seat, role: null, mates: [], checks: [], claims: {}, order: [], victim: null, open: [] };
     WW.view(s, seat).forEach(function (e) {
       if (e.k === "role" && e.s === seat) k.role = e.role;
       else if (e.k === "mates") k.mates = e.seats;
       else if (e.k === "check") k.checks.push({ s: e.s, wolf: e.wolf });
       else if (e.k === "victim") k.victim = e.s;
+      else if (e.k === "flip") k.open.push(e.s); /* the idiot, his card open: good for certain */
       else if (e.claim && e.claim.role === "seer") {
         if (!k.claims[e.s]) k.order.push(e.s);
         k.claims[e.s] = e.claim.results || [];
@@ -54,6 +55,7 @@
   /* who a good bot wants out, most wanted first */
   function suspects(s, k, p, rng, mem) {
     var live = others(s, k.seat), wolves = [], cleared = {};
+    k.open.forEach(function (x) { cleared[x] = 1; });
     if (k.role === "seer") {
       k.checks.forEach(function (c) { if (c.wolf) wolves.push(c.s); else cleared[c.s] = 1; });
       k.order.forEach(function (x) { if (x !== k.seat) wolves.push(x); }); /* anyone else claiming the seer lies */
@@ -65,7 +67,7 @@
         k.order.forEach(function (x) { if (x !== t && x !== k.seat) wolves.push(x); });
       }
     }
-    var first = wolves.filter(function (x) { return live.indexOf(x) >= 0; });
+    var first = wolves.filter(function (x) { return live.indexOf(x) >= 0 && k.open.indexOf(x) < 0; });
     var rest = live.filter(function (x) { return first.indexOf(x) < 0 && !cleared[x]; });
     var last = live.filter(function (x) { return first.indexOf(x) < 0 && rest.indexOf(x) < 0; });
     return { first: first, rest: rest, last: last };
@@ -76,7 +78,9 @@
     var seers = k.order.filter(function (x) { return options.indexOf(x) >= 0 && k.mates.indexOf(x) < 0; });
     var named = [];
     if (mem.fakeResults) mem.fakeResults.forEach(function (c) { if (c.wolf && options.indexOf(c.s) >= 0) named.push(c.s); });
-    var t = seers.length ? seers[0] : (named.length ? named[0] : pick(rng, options));
+    /* the idiot with no vote left is the last god to spend a night on */
+    var hidden = options.filter(function (x) { return k.open.indexOf(x) < 0; });
+    var t = seers.length ? seers[0] : (named.length ? named[0] : pick(rng, hidden.length ? hidden : options));
     mem.wolf[tag] = t;
     return t;
   }

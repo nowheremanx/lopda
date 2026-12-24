@@ -118,6 +118,16 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
 - 0.3.1: out with last words to say, you see nothing new until they are said (said, empty or skipped); after the game
   each AI seat says one line (one short call each, in parallel); "abstain" and "none" in place of 0; a new game's
   token line starts empty.
+- 0.9.0: twelve seats (their own section below), the share picture again and the English.
+  - **The share picture** (the owner, 2026-12-24: "社交分享图能不能高清一点，字体没必要复古……真的很差"). It was 270 x 480 pixels blown up
+    four times, letters too, and a long model name ran out of its box. Now 1080 x 1920 at full size: the words in the
+    phone's own font, smooth, 46 px for the speech and 42 for the thought where they fit; only the cover and the speaker's
+    face are pixel art. The cover, then the letters, step down for long texts, and only at the smallest size is the thought
+    cut. The model's name goes without its seller ("deepseek-ai/"). A test holds every mark inside the picture and above
+    the foot at three lengths.
+  - **The English** (he found 观战 and 看一局 odd): the shipped game is "Demo", not "Watch one"; the boards page says
+    "Spectate" and "players", not "seats"; and the table's lines read as a person would say them. The button itself stays
+    "Watch": "Spectate" is cut to "Spect..." as a neighbour in lo-title's row on a phone.
 - 0.8.1: **by day a werewolf is not told whom its team attacked.** The mark and the check of 0.8.0 (below) treated the
   slip; this takes away what slips.
   - The kill is no longer an event in a werewolf's conversation, and its own kill answers (the thought, the line to its
@@ -248,6 +258,54 @@ The owner chose nine seats as the next board (2026-12-23), after the prompt work
 Sources: https://www.sohu.com/a/401868306_120099897 (a nine-seat 预女猎 game's rules: no sheriff, the hunter shoots when
 killed or voted out, not when poisoned, night-1 and day deaths have last words), https://www.cnblogs.com/qiansizhezhiluan/p/13369879.html
 (the shot dies at the hunter's time; the nine-seat board), https://www.bilibili.com/opus/818045172306673672.
+
+## Twelve seats (0.9.0)
+
+He wrote on 2026-12-24: "9个座位在小屏幕上不拥挤，所以我觉得12个座位都没问题（2x6）". The board is the standard 预女猎白: 4 werewolves,
+4 villagers, the seer, the witch, the hunter and the idiot, no sheriff, 屠边; everything else as at nine.
+
+- **The idiot** (langrensha.net's rule pages, below): voted out by day he turns his card over and stays in; he keeps
+  speaking and never votes again; the kill, the poison and the hunter's shot take him like anyone, and then his card does
+  nothing. He is still a god in the game, so werewolves going for the gods must kill him at night. My choices: he cannot be
+  voted on again (the pages only say the werewolves need a night to be rid of him), and he has no last words when he turns
+  his card, because he is not out. `voteOut` writes a public `flip` event; `WW.voters(s)` leaves him out.
+- **Bots** (`tools/werewolf-sim.mjs --seats 12`, 3000 games a cell), wolf win rate:
+
+  | | random | 0.33 | 0.5 | 0.67 | 0.8 | days | calls (max) |
+  |---|---|---|---|---|---|---|---|
+  | seer claims on day 1 | 100% | 91% | 75% | 47% | 24% | 4.7 | 94 (135) |
+  | a werewolf counter-claims | 99% | 97% | 85% | 55% | 28% | 4.4 | 89 (149) |
+
+  At nine the same rows read 67% and 81% at 0.5, 45% and 55% at 0.67: about the same board for a table that reads well.
+- **Cost and waiting** (`tools/werewolf-cost.mjs --games 200`: the app's own prompts, bot moves, answers as long as in his real
+  game; 5 s a call, real calls took 3 to 7). At six it says 49k tokens for 30 calls where his real games were 34k to 38k,
+  mostly shorter ones, so read it as an upper estimate:
+
+  | seats | calls | tokens a game (9 in 10 under) | the cache can reuse | between your turns | longest in a game |
+  |---|---|---|---|---|---|
+  | 6 | 30 | 49k (69k) | 37k | 15 s | 29 s |
+  | 9 | 55 | 109k (132k) | 86k | 21 s | 41 s |
+  | 12 | 93 | 237k (282k) | 194k | 25 s | 52 s |
+
+  These are the game itself. With the lines after it (each a call with the whole game in it): 62k at six, 135k at nine and
+  263k at twelve, which is what the cards say, rounded. At twelve only the werewolves, the seer and the witch speak after
+  the game, six lines and not twelve; all of them would add about as much again.
+
+- **Holding the cost down.** The kill stays two calls with four werewolves; the idiot with his card open is not asked to vote;
+  kill answers are not kept; the parts that repeat come first in every prompt, so four fifths of the input is reusable.
+  Tried and left out: folding older days away (speeches cut to 30 letters, or dropped) takes 6 to 14% off the tokens but
+  breaks the reuse, so what is paid in full goes up, 38k to 46k or more. Votes are the biggest part (100k); they run together, so
+  they cost tokens and not time.
+- **The table** (the owner, 2026-12-24: "做 12 人桌面"). Two rows of six, as high as nine's two rows of five: the name's
+  number without a space ("12木兰"), one letter for the role ("巫", "白"). Seat buttons go six to a row, the number over
+  the name, so eleven seats and 弃票 take two rows. Twelve votes read by who got them: "3 ← 1 2 4 · 5 ← 6 · 弃票 7 8".
+  The idiot's card, once turned, is open to all, with the reveal sound; you as the idiot go on speaking and are not asked
+  to vote. The boards page has a third card, exports of twelve play back, and four names join the pool. When a game ends
+  at night the lines after it no longer wait for the dead gods' silent turns.
+
+Sources: https://www.langrensha.net/strategy/2020120901.html (the board, the idiot's flip, the hunter),
+https://www.langrensha.net/strategy/2022110302.html (he speaks, has no vote, and must still be killed at night),
+https://www.langrensha.net/strategy/2022072201.html (killed, poisoned or shot, he is out).
 
 ## Next
 
