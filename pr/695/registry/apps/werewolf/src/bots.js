@@ -129,7 +129,8 @@
     var k;
     if (d.kind === "wolf") {
       k = know(s, d.seats[0]);
-      return { target: wolfTarget(s, k, d.options, rng, mem, "n" + s.day) };
+      /* a bot never attacks its own (tools/werewolf-sim.mjs --plans tries what that is worth) */
+      return { target: wolfTarget(s, k, d.options.filter(function (x) { return d.own.indexOf(x) < 0; }), rng, mem, "n" + s.day) };
     }
     if (d.kind === "witch") {
       k = know(s, d.seat);

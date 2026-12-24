@@ -920,15 +920,15 @@
     <section class="view scripts-view" id="v-scripts" hidden>
       <div class="bar">
         <h2 data-i18n="scripts.title">脚本</h2>
-        <span class="mk-note" id="scripts-count"></span>
+        <span class="sc-note" id="scripts-count"></span>
       </div>
       <div class="scripts-main">
-        <button class="mk-hero" id="scripts-write" type="button"><span class="mk-two"><b data-i18n="scripts.start">让 AI 写一个</b><small id="scripts-startnote" data-i18n="scripts.startnote">说说想要什么，复制提示词交给 AI</small></span><i class="mk-go"></i></button>
+        <button class="sc-hero" id="scripts-write" type="button"><span class="mn-two"><b data-i18n="scripts.start">让 AI 写一个</b><small id="scripts-startnote" data-i18n="scripts.startnote">说说想要什么，复制提示词交给 AI</small></span><i class="sc-go"></i></button>
         <ul class="scripts-lib" id="scripts-list"></ul>
         <p class="hint scripts-empty" id="scripts-empty" hidden></p>
-        <div class="mk-pair">
-          <button class="mk-dash" id="scripts-new" type="button" data-i18n="scripts.new">+ 空白脚本</button>
-          <button class="mk-dash" id="scripts-import" type="button" data-i18n="scripts.import.add">+ 导入</button>
+        <div class="mn-row">
+          <button class="sc-dash" id="scripts-new" type="button" data-i18n="scripts.new">+ 空白脚本</button>
+          <button class="sc-dash" id="scripts-import" type="button" data-i18n="scripts.import.add">+ 导入</button>
         </div>
         <p class="hint" id="scripts-status" aria-live="polite"></p>
       </div>
@@ -972,8 +972,8 @@
         <div class="bar">
           <button class="btn ghost back" id="script-back" type="button" data-i18n-label="scripts.lib" aria-label="脚本库">◂</button>
           <label class="script-who"><input id="script-name" type="text" maxlength="40" autocomplete="off" autocorrect="off" spellcheck="false" data-i18n-ph="scripts.name" placeholder="名字"><small id="script-sub"></small></label>
-          <button class="btn ghost mk-sq" id="script-undo" type="button" data-i18n-label="scripts.undo" aria-label="撤销" disabled></button>
-          <button class="btn ghost mk-sq" id="script-menu" type="button" data-i18n-label="scripts.menu" aria-label="菜单"><i class="mk-burger"></i></button>
+          <button class="btn ghost sc-sq" id="script-undo" type="button" data-i18n-label="scripts.undo" aria-label="撤销" disabled></button>
+          <button class="btn ghost sc-sq" id="script-menu" type="button" data-i18n-label="scripts.menu" aria-label="菜单"><i class="sc-burger"></i></button>
         </div>
         <textarea id="script-code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" data-i18n-ph="scripts.code" placeholder="把 AI 写的 HTML 粘贴到这里"></textarea>
         <p class="hint" id="script-hint" aria-live="polite" hidden></p>
@@ -983,7 +983,7 @@
         </div>
         <div class="script-actions">
           <button class="btn ghost" id="script-paste" type="button" data-i18n="scripts.paste">粘贴</button>
-          <button class="btn mk-key" id="script-run" type="button"><i class="mk-go"></i><span data-i18n="scripts.run">运行</span></button>
+          <button class="btn sc-run" id="script-run" type="button"><i class="sc-go"></i><span data-i18n="scripts.run">运行</span></button>
         </div>
         <!-- 试跑: a finished program runs once over the editor before it is handed over (scripttrial.js) -->
         <div class="script-trial" id="script-trial" hidden>
@@ -996,16 +996,16 @@
       </div>
     </section>
 
-    <!-- SCRIPT MENU: 文件 / 编辑 / AI / ?, the same bar on every page of it (menukit.js); the first, second and last are drawn by
+    <!-- SCRIPT MENU: 文件 / 编辑 / AI / ?, the same bar on every page of it (menuparts.js); the first, second and last are drawn by
          apps/scripts.js, the AI page keeps its box between visits -->
     <section class="view scripts-view" id="v-script-menu" hidden>
-      <div class="mk-bar" id="script-bar"></div>
-      <div class="mk-page" id="script-page"></div>
-      <div class="mk-page" id="script-ai" hidden>
+      <div id="script-bar"></div>
+      <div class="mn-page" id="script-page"></div>
+      <div class="mn-page" id="script-ai" hidden>
         <div class="script-past" id="script-past"></div>
         <textarea id="revise-ask" maxlength="500" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" data-i18n-ph="scripts.revise.ph" placeholder="想怎么改？例如：加一个暂停键"></textarea>
         <button class="btn" id="revise-go" type="button" data-i18n="scripts.revise.button">改一改</button>
-        <div class="mk-pair">
+        <div class="mn-row">
           <button class="btn ghost" id="revise-new" type="button" data-i18n="scripts.revise.new">写个新的</button>
           <button class="btn ghost" id="revise-copy" type="button" data-i18n="scripts.copy">复制提示词</button>
           <button class="btn ghost" id="revise-paste" type="button" data-i18n="scripts.revise.paste">粘贴新版本</button>
@@ -1022,7 +1022,7 @@
         <button class="btn ghost back" id="import-back" type="button" data-i18n-label="scripts.versions.back" aria-label="返回">◂</button>
         <h2 data-i18n="scripts.import">导入</h2>
       </div>
-      <div class="mk-page" id="import-page"></div>
+      <div class="mn-page" id="import-page"></div>
       <input type="file" id="scripts-file" accept=".html,.htm,.js,.txt,text/html,text/javascript" hidden>
     </section>
 
@@ -1031,7 +1031,7 @@
       <div class="bar">
         <button class="btn ghost back" id="versions-back" type="button" data-i18n-label="scripts.versions.back" aria-label="返回">◂</button>
         <h2 data-i18n="scripts.versions.title">版本</h2>
-        <span class="mk-note" id="versions-who"></span>
+        <span class="sc-note" id="versions-who"></span>
       </div>
       <div class="scripts-main" id="versions-list-wrap">
         <ul class="scripts-vers" id="versions-list"></ul>
@@ -1180,7 +1180,6 @@
 <script src="inktags.js"></script>
 <script src="storypack.js"></script>
 <script src="scripttrial.js"></script>
-<script src="menukit.js"></script>
 <script src="theater-play.js"></script>
 <script src="backup.js"></script>
 <script src="ai.js"></script>
