@@ -14,13 +14,16 @@ const click = (el) => (el.listeners.click || []).forEach((f) => f({}));
 /* a choice on the cover menu, by what it does (the menu is a lo-title canvas, so a test picks by the act behind it) */
 let lastPad = null;
 const acts = (app) => (app.els.cover.getAttribute("data-acts") || "").split(" ");
-function pick(app, act) {
+function pick(app, act, seats = 6) {
   const i = acts(app).indexOf(act), press = (b) => (lastPad.handlers.press || []).forEach((f) => f(b));
   assert.ok(i >= 0, act + " is on the menu: " + acts(app).join(" "));
   for (let k = 0; k < 9; k++) press("left");
   for (let k = 0; k < i; k++) press("right");
   press("a");
+  /* a game starts on the board's page: six or nine */
+  if (act === "play" || act === "watch") click(board(app, seats));
 }
+const board = (app, n) => app.els.boards.children.filter((b) => b.getAttribute("data-v") === String(n)).pop();
 /* the fake DOM keeps children but no joined text: gather it */
 const text = (el) => (el.textContent || "") + (el.children || []).map(text).join(" ");
 async function run(app, until, steps = 4000) { for (let i = 0; i < steps && !until(); i++) { app.advance(100); await flush(); } }
@@ -216,8 +219,7 @@ async function seated(role, opts = {}) {
     const app = bootDom(FILE, { pad: p, seed });
     if (opts.delay) p.timer = app.get("setTimeout");
     await run(app, () => false, 3);
-    if (opts.nine) pick(app, "seats");
-    pick(app, "play");
+    pick(app, "play", opts.nine ? 9 : 6);
     await run(app, () => p.saves.game, 5);
     const g = p.saves.game;
     if (g && g.mode === "play" && g.w.roles[g.me] === role) return { p, app };
@@ -630,7 +632,7 @@ test("a bad file, another app's file or a broken one says so; an older export wi
     pick(app, "load");
     await run(app, () => false, 5);
     assert.equal(app.els.table.hidden, true, "no replay for " + bad.slice(0, 30));
-    assert.equal(app.els.cover.getAttribute("data-note"), "这个文件不是狼人杀导出的一局");
+    assert.equal(app.els.cover.getAttribute("data-note"), "这不是狼人杀导出的一局");
   }
   /* the reader on its own: unknown fields dropped, text kept as text and cut, seats out of range dropped */
   const ctx = vm.createContext({ Math, JSON, String, Array, Object, isFinite, atob: (s) => Buffer.from(s, "base64").toString("binary"), TextDecoder, Uint8Array, decodeURIComponent, Date });
@@ -796,15 +798,28 @@ test("the share button comes after the game and saves a PNG through the runtime'
 });
 
 /* ---------- nine seats (docs/design/werewolf.md): the board picked on the menu, the AI at the table, the hunter ---------- */
-test("nine seats: the menu turns the board, keeps the choice, and a watched game of nine AI plays to the end in two kill calls a night", async () => {
+test("nine seats: 开一局 and 观战 ask six or nine on a page of their own, keep the choice, and a game of nine AI plays to the end in two kill calls a night", async () => {
   const p = pad();
   const app = bootDom(FILE, { pad: p, seed: 3 });
   await run(app, () => false, 5);
-  assert.ok(acts(app).includes("seats"));
-  pick(app, "seats");
+  assert.ok(!acts(app).includes("seats"), "no place in the menu turns the board");
+  const press = (b) => (p.handlers.press || []).forEach((f) => f(b));
+  const i = acts(app).indexOf("watch");
+  for (let k = 0; k < 9; k++) press("left");
+  for (let k = 0; k < i; k++) press("right");
+  press("a");
+  assert.equal(app.els.seatsPage.hidden, false, "the board's page");
+  const now = () => app.els.boards.children.slice(-2);
+  assert.match(text(now()[0]), /6 人局.*2 狼.*4 万 token/);
+  assert.match(text(now()[1]), /9 人局.*猎人.*10 万 token/);
+  assert.match(now()[0].className, /primary/, "six is chosen first");
+  press("down");
+  assert.match(now()[1].className, /primary/);
+  press("b");
+  assert.equal(app.els.seatsPage.hidden, true, "B goes back to the menu");
+  assert.equal(p.saves.game, undefined);
+  pick(app, "watch", 9);
   assert.deepEqual(p.saves.seats, { n: 9 });
-  assert.match(app.els.cover.getAttribute("data-note"), /3 狼/);
-  pick(app, "watch");
   await run(app, () => p.saves.game && p.saves.game.w.winner, 8000);
   const g = p.saves.game;
   assert.equal(g.names.length, 9); assert.equal(g.w.n, 9); assert.equal(g.tok.length, 9);
@@ -822,13 +837,33 @@ test("nine seats: the menu turns the board, keeps the choice, and a watched game
     const d = /Night (\d+)/.exec(q); const k = d ? d[1] : "?"; nights[k] = (nights[k] || 0) + 1;
   }
   for (const k in nights) assert.ok(nights[k] <= 2, "night " + k + ": " + nights[k] + " kill calls");
-  /* a game of six afterwards is still six */
-  const q = pad({ saved: null });
+  /* the next visit starts on nine, the last choice; six is still one key away */
+  const q = pad();
+  q.load = (k) => Promise.resolve(k === "seats" ? { n: 9 } : null);
   const app2 = bootDom(FILE, { pad: q, seed: 4 });
   await run(app2, () => false, 5);
-  pick(app2, "watch");
+  const j = acts(app2).indexOf("watch"), press2 = (b) => (q.handlers.press || []).forEach((f) => f(b));
+  for (let k = 0; k < 9; k++) press2("left");
+  for (let k = 0; k < j; k++) press2("right");
+  press2("a");
+  assert.match(app2.els.boards.children.slice(-2)[1].className, /primary/, "nine, chosen last time");
+  press2("up"); press2("a");
   await run(app2, () => q.saves.game, 5);
   assert.equal(q.saves.game.names.length, 6);
+});
+/* the line under the menu is one line of the lo-title bar: at the smallest screen (300 css px) and with no room left
+   between letters, every line the menu can show must still fit (the owner saw them run off, 2026-12-23) */
+test("every line under the menu fits the smallest screen, in Chinese and in English", () => {
+  const glyphs = JSON.parse(readFileSync(new URL("../sdk/fonts/lopix12.json", import.meta.url), "utf8")).glyphs;
+  const wide = (t) => Array.from(t).reduce((n, c) => n + (glyphs[c] ? +glyphs[c].split(":")[0] : 13), 0) * 2 + 16;
+  const ctx = {}; vm.createContext(ctx);
+  vm.runInContext(readFileSync(new URL("../registry/apps/werewolf/src/text.js", import.meta.url), "utf8") + ";this.T = WW_TEXT;", ctx);
+  for (const L of ["zh", "en"]) {
+    const T = ctx.T[L];
+    const lines = [T.coverNote, T.setupNote, T.playNote, T.watchNote, T.loadNote, T.linesNote, T.loadBad, T.pickHint,
+      T.resumeNote.replace("{at}", T.night.replace("{d}", "12")), T.resumeNote.replace("{at}", T.day.replace("{d}", "12"))];
+    for (const t of lines) assert.ok(wide(t) <= 300, L + ": " + t + " is " + wide(t) + " px");
+  }
 });
 test("nine seats: an export of nine plays back, the hunter's shot included", async () => {
   let shotGame = null;
@@ -836,7 +871,7 @@ test("nine seats: an export of nine plays back, the hunter's shot included", asy
     const p = pad();
     const app = bootDom(FILE, { pad: p, seed });
     await run(app, () => false, 5);
-    pick(app, "seats"); pick(app, "watch");
+    pick(app, "watch", 9);
     await run(app, () => p.saves.game && p.saves.game.w.winner, 8000);
     if (p.saves.game.w.events.some((e) => e.k === "shot")) { click(app.els.exportBtn); await flush(); shotGame = p.exports[0].data; }
   }

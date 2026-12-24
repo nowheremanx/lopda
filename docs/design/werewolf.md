@@ -118,8 +118,11 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
 - 0.3.1: out with last words to say, you see nothing new until they are said (said, empty or skipped); after the game
   each AI seat says one line (one short call each, in parallel); "abstain" and "none" in place of 0; a new game's
   token line starts empty.
-- 0.7.0: nine seats at the table. The menu's 6 人局 / 9 人局 place turns the board (kept with `PAD.save("seats")`); six
-  stays the quick game and the default. One set of prompts for both boards: the rules, the win count and the playbooks
+- 0.7.1: six or nine is asked after 开一局 or 观战, on a page of two cards (the board and what a game costs, the last
+  choice already chosen; A or a tap starts it, B goes back), not by a place in the menu that turned the board (the
+  owner found that odd). The lines under the menu are short enough for the lo-title bar at 300 css px with no room
+  between letters, in both languages; a test measures them with lopix12's widths.
+- 0.7.0: nine seats at the table. The board is kept with `PAD.save("seats")`; six stays the quick game and the default. One set of prompts for both boards: the rules, the win count and the playbooks
   are written from the board, plus the hunter's own playbook and a `shot` question (seats, or "none"). The werewolves'
   kill stays two calls a night with three wolves: the first proposes, the last decides, the third is told the kill
   (you, as a wolf, always decide). As the hunter you shoot before any card is shown to you. Nine seats sit in rows of
