@@ -918,27 +918,22 @@
       <div class="pet-keys" id="pet-keys"></div>
     </section>
 
-    <!-- SCRIPTS: local HTML/JS programs, edited on the device or pasted from a phone/AI -->
+    <!-- SCRIPTS: local HTML/JS programs, edited on the device or pasted from a phone/AI. The library is the first screen -->
     <section class="view scripts-view" id="v-scripts" hidden>
       <div class="bar">
         <h2 data-i18n="scripts.title">脚本</h2>
-        <button class="btn ghost" id="scripts-data" type="button" data-i18n="scripts.data.button">存档</button>
-        <button class="btn ghost" id="scripts-import" type="button" data-i18n="scripts.import">导入</button>
-        <button class="btn ghost" id="scripts-new" type="button" data-i18n="scripts.new">新建</button>
+        <span class="mk-note" id="scripts-count"></span>
       </div>
       <div class="scripts-main">
-        <div class="scripts-card">
-          <b data-i18n="scripts.start">让 AI 写一个</b>
-          <p class="hint" id="scripts-startnote" data-i18n="scripts.startnote">写下想要什么，复制提示词交给 AI，再把代码粘贴回来。</p>
-          <button class="btn" id="scripts-write" type="button" data-i18n="scripts.write">写需求</button>
-          <button class="btn ghost" id="scripts-paste" type="button" data-i18n="scripts.paste">粘贴代码</button>
-          <p class="hint" id="scripts-status" aria-live="polite"></p>
-        </div>
+        <button class="mk-hero" id="scripts-write" type="button"><span class="mk-two"><b data-i18n="scripts.start">让 AI 写一个</b><small id="scripts-startnote" data-i18n="scripts.startnote">说说想要什么，复制提示词交给 AI</small></span><i class="mk-go"></i></button>
+        <ul class="scripts-lib" id="scripts-list"></ul>
         <p class="hint scripts-empty" id="scripts-empty" hidden></p>
-        <h3 class="scripts-count" id="scripts-count" hidden></h3>
-        <ul class="lcd-menu scripts-list" id="scripts-list"></ul>
+        <div class="mk-pair">
+          <button class="mk-dash" id="scripts-new" type="button" data-i18n="scripts.new">+ 空白脚本</button>
+          <button class="mk-dash" id="scripts-import" type="button" data-i18n="scripts.import.add">+ 导入</button>
+        </div>
+        <p class="hint" id="scripts-status" aria-live="polite"></p>
       </div>
-      <input type="file" id="scripts-file" accept=".html,.htm,.js,.txt,text/html,text/javascript" hidden>
     </section>
 
     <!-- SCRIPT IDEA: a full page for a long prompt to hand to an AI -->
@@ -973,39 +968,24 @@
       </div>
     </section>
 
-    <!-- SCRIPT EDITOR: one textarea, a name, and paste/run -->
+    <!-- SCRIPT EDITOR: the code, 撤销 and the menu above it, 改一改 and 运行 below -->
     <section class="view" id="v-script-edit" hidden>
       <div class="editor">
         <div class="bar">
-          <button class="btn ghost back" id="script-back" type="button" aria-label="返回">◂</button>
-          <input id="script-name" type="text" maxlength="40" autocomplete="off" autocorrect="off" spellcheck="false" data-i18n-ph="scripts.name" placeholder="名字">
-          <button class="btn ghost" id="script-menu" type="button" data-i18n="scripts.menu">选项</button>
+          <button class="btn ghost back" id="script-back" type="button" data-i18n-label="scripts.lib" aria-label="脚本库">◂</button>
+          <label class="script-who"><input id="script-name" type="text" maxlength="40" autocomplete="off" autocorrect="off" spellcheck="false" data-i18n-ph="scripts.name" placeholder="名字"><small id="script-sub"></small></label>
+          <button class="btn ghost mk-sq" id="script-undo" type="button" data-i18n-label="scripts.undo" aria-label="撤销" disabled></button>
+          <button class="btn ghost mk-sq" id="script-menu" type="button" data-i18n-label="scripts.menu" aria-label="菜单"><i class="mk-burger"></i></button>
         </div>
         <textarea id="script-code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" data-i18n-ph="scripts.code" placeholder="把 AI 写的 HTML 粘贴到这里"></textarea>
+        <p class="hint" id="script-hint" aria-live="polite" hidden></p>
         <div class="script-trouble" id="script-trouble" hidden>
           <p id="script-trouble-msg"></p>
           <button class="btn" id="script-trouble-go" type="button">让 AI 修</button>
         </div>
         <div class="script-actions">
           <button class="btn ghost" id="script-paste" type="button" data-i18n="scripts.paste">粘贴</button>
-          <button class="btn" id="script-run" type="button" data-i18n="scripts.run">保存并运行</button>
-        </div>
-        <p class="hint" id="script-hint" aria-live="polite"></p>
-        <div class="script-menu" id="script-menu-panel" hidden>
-          <button class="btn ghost" id="script-menu-paste" type="button" data-i18n="scripts.paste">粘贴代码</button>
-          <button class="btn ghost" id="script-versions-open" type="button" data-i18n="scripts.versions.title">版本</button>
-          <button class="btn ghost" id="script-copy" type="button" data-i18n="scripts.copy">复制提示词</button>
-          <button class="btn ghost" id="script-export" type="button" data-i18n="scripts.export">导出脚本</button>
-          <button class="btn ghost" id="script-clear" type="button" data-i18n="scripts.clear">清除存档</button>
-          <button class="btn ghost" id="script-delete" type="button" data-i18n="scripts.delete">删除脚本</button>
-          <button class="btn ghost" id="script-menu-close" type="button" data-i18n="common.cancel">取消</button>
-        </div>
-        <div class="script-menu" id="script-ask" hidden>
-          <p id="script-ask-msg"></p>
-          <div class="row">
-            <button class="btn" id="script-ask-yes" type="button" data-i18n="scripts.yes">确认</button>
-            <button class="btn ghost" id="script-ask-no" type="button" data-i18n="common.cancel">取消</button>
-          </div>
+          <button class="btn mk-key" id="script-run" type="button"><i class="mk-go"></i><span data-i18n="scripts.run">运行</span></button>
         </div>
         <!-- 试跑: a finished program runs once over the editor before it is handed over (scripttrial.js) -->
         <div class="script-trial" id="script-trial" hidden>
@@ -1018,60 +998,53 @@
       </div>
     </section>
 
-    <!-- SCRIPT DATA: every script's storage, and a way to clear it -->
-    <section class="view scripts-view" id="v-script-data" hidden>
-      <div class="bar">
-        <button class="btn ghost back" id="data-back" type="button" aria-label="返回">◂</button>
-        <h2 data-i18n="scripts.data.title">脚本存档</h2>
-        <button class="btn ghost" id="data-clear-all" type="button" data-i18n="scripts.data.clearall" disabled>清空</button>
-      </div>
-      <div class="scripts-main">
-        <p class="hint" id="data-summary"></p>
-        <ul class="lcd-menu scripts-list" id="data-list"></ul>
-        <p class="hint scripts-empty" id="data-empty" hidden></p>
-      </div>
-      <div class="script-menu" id="data-ask" hidden>
-        <p id="data-ask-msg"></p>
-        <div class="row">
-          <button class="btn" id="data-ask-yes" type="button" data-i18n="scripts.yes">确认</button>
-          <button class="btn ghost" id="data-ask-no" type="button" data-i18n="common.cancel">取消</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- SCRIPT REVISE: one ask about the code on screen, sent down the AI line like 生成; the old code becomes a version -->
-    <section class="view scripts-view" id="v-script-revise" hidden>
-      <div class="bar">
-        <button class="btn ghost back" id="revise-back" type="button" aria-label="返回">◂</button>
-        <h2 data-i18n="scripts.revise.title">改一改</h2>
-      </div>
-      <div class="idea-main">
-        <p class="hint" id="revise-note"></p>
+    <!-- SCRIPT MENU: 文件 / 编辑 / AI / ?, the same bar on every page of it (menukit.js); the first, second and last are drawn by
+         apps/scripts.js, the AI page keeps its box between visits -->
+    <section class="view scripts-view" id="v-script-menu" hidden>
+      <div class="mk-bar" id="script-bar"></div>
+      <div class="mk-page" id="script-page"></div>
+      <div class="mk-page" id="script-ai" hidden>
+        <div class="script-past" id="script-past"></div>
         <textarea id="revise-ask" maxlength="500" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" data-i18n-ph="scripts.revise.ph" placeholder="想怎么改？例如：加一个暂停键"></textarea>
+        <button class="btn" id="revise-go" type="button" data-i18n="scripts.revise.button">改一改</button>
+        <div class="mk-pair">
+          <button class="btn ghost" id="revise-new" type="button" data-i18n="scripts.revise.new">写个新的</button>
+          <button class="btn ghost" id="revise-copy" type="button" data-i18n="scripts.copy">复制提示词</button>
+          <button class="btn ghost" id="revise-paste" type="button" data-i18n="scripts.revise.paste">粘贴新版本</button>
+        </div>
         <p class="hint" id="revise-status" aria-live="polite"></p>
         <textarea id="revise-prompt-box" hidden readonly aria-label="AI prompt"></textarea>
-      </div>
-      <div class="idea-actions">
-        <button class="btn ghost" id="revise-paste" type="button" data-i18n="scripts.revise.paste">粘贴新版本</button>
-        <button class="btn" id="revise-go" type="button" data-i18n="scripts.revise.run">改</button>
+        <p class="hint" id="revise-note"></p>
       </div>
     </section>
 
-    <!-- SCRIPT VERSIONS: the earlier bodies of one script, read-only, with 换回这个 -->
+    <!-- SCRIPT IMPORT: the one way in, from the library and from the menu -->
+    <section class="view scripts-view" id="v-script-import" hidden>
+      <div class="bar">
+        <button class="btn ghost back" id="import-back" type="button" data-i18n-label="scripts.versions.back" aria-label="返回">◂</button>
+        <h2 data-i18n="scripts.import">导入</h2>
+      </div>
+      <div class="mk-page" id="import-page"></div>
+      <input type="file" id="scripts-file" accept=".html,.htm,.js,.txt,text/html,text/javascript" hidden>
+    </section>
+
+    <!-- SCRIPT VERSIONS: the earlier bodies of one script, read-only, to look at, to try and to go back to -->
     <section class="view scripts-view" id="v-script-versions" hidden>
       <div class="bar">
-        <button class="btn ghost back" id="versions-back" type="button" aria-label="返回">◂</button>
+        <button class="btn ghost back" id="versions-back" type="button" data-i18n-label="scripts.versions.back" aria-label="返回">◂</button>
         <h2 data-i18n="scripts.versions.title">版本</h2>
+        <span class="mk-note" id="versions-who"></span>
       </div>
       <div class="scripts-main" id="versions-list-wrap">
-        <ul class="lcd-menu scripts-list" id="versions-list"></ul>
+        <ul class="scripts-vers" id="versions-list"></ul>
         <p class="hint scripts-empty" id="versions-empty" hidden></p>
+        <p class="hint" id="versions-note" data-i18n="scripts.versions.note">点一版先看代码，或者直接运行试试，再决定换不换。</p>
       </div>
       <div class="scripts-main" id="versions-code-wrap" hidden>
         <textarea id="versions-code" readonly spellcheck="false" aria-label="程序代码"></textarea>
       </div>
       <div class="idea-actions" id="versions-actions" hidden>
-        <button class="btn ghost" id="versions-return" type="button" data-i18n="scripts.versions.back">返回</button>
+        <button class="btn ghost" id="versions-try" type="button" data-i18n="scripts.versions.try">运行试试</button>
         <button class="btn" id="versions-use" type="button" data-i18n="scripts.versions.use">换回这个</button>
       </div>
     </section>
@@ -1209,6 +1182,7 @@
 <script src="inktags.js"></script>
 <script src="storypack.js"></script>
 <script src="scripttrial.js"></script>
+<script src="menukit.js"></script>
 <script src="theater-play.js"></script>
 <script src="backup.js"></script>
 <script src="ai.js"></script>

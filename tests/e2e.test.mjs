@@ -6391,6 +6391,7 @@ test("pet: games - the play list opens each pack, the canvas moves at 20 fps, B 
   await p.waitForTimeout(200);
   assert.equal(await p.evaluate(() => LOPDA_DEBUG.pet.gameState().id), "run", "the runner is the round");
   assert.equal(await p.locator("#pet-keys .sk-a span").innerText(), "跳", "A jumps while running");
+  assert.equal(await p.evaluate(() => LP.leaveGuards.map((f) => f("home")).filter(Boolean).join()), "这一局还没玩完", "HOME wants a hold during a round");
   const r0 = await sig();
   await p.keyboard.down("x");                              /* A held: a full jump */
   await p.waitForTimeout(150);
@@ -6496,6 +6497,7 @@ test("pet: games - the play list opens each pack, the canvas moves at 20 fps, B 
   assert.ok(await p.isHidden("#pet-panel"), "A returns to the room, not to the play list");
   assert.equal(await p.locator("#pet-keys .sk-b span").innerText(), "返回");
   assert.equal(await p.evaluate(() => LOPDA_DEBUG.pet.gameState()), null, "the round is gone, not restarted");
+  assert.equal(await p.evaluate(() => LP.leaveGuards.map((f) => f("home")).filter(Boolean).length), 0, "and HOME is a tap again");
   const roomed = await save();
   assert.equal(roomed.joy, after.joy, "the key back applies no second joy");
 
@@ -8696,6 +8698,13 @@ function fakeWakeLock() {
 const wl = (p) => p.evaluate(() => window.__wl.slice());
 const wlClear = (p) => p.evaluate(() => { window.__wl.length = 0; });
 const held = (p) => p.evaluate(() => !!window.__lock && !window.__lock.released);
+/* HOME held until it leaves, where a tap only asks for the hold (core.js holdToLeave) */
+const holdHome = async (p) => {
+  const r = await p.locator("#home-key").boundingBox();
+  await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+  await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up();
+  await p.waitForSelector("#v-home:not([hidden])");
+};
 const tile = (p, label) => p.locator("#home .app", { has: p.locator(".label", { hasText: new RegExp("^" + label + "$") }) }).click();
 /* a 32 KB cartridge that only loops (JR -2 at the entry point), with a good header checksum: no game */
 function loopRom() {
@@ -8757,7 +8766,11 @@ test("wake lock: held on a book page, a game, a running app; let go on HOME; ask
   assert.equal(await held(p), false, "ejecting lets go");
   await p.click("#cart-list .btn:not(.ghost)");
   await p.waitForFunction(() => !window.__lock.released);
+  /* what the game has not saved would go: a tap on HOME only says to hold it (decisions.md section 131) */
   await p.click("#home-key");
+  await p.waitForFunction(() => /按住 HOME 离开\n没存档的进度会丢/.test(document.getElementById("toast").textContent));
+  assert.ok(await held(p), "a tap keeps the game");
+  await holdHome(p);
   assert.equal(await held(p), false, "HOME lets go of the game");
   /* a store app */
   await wlClear(p);
@@ -10358,7 +10371,7 @@ test("cart: the speed knob runs the game from 0.5x to 1.5x in tenths and starts 
   await p.waitForSelector("#cart-play:not([hidden])", { timeout: 10000 });
   assert.equal((await knob()).rate, "1.0\u00d7");
   await p.click("#cart-faster");
-  await p.click("#home-key");
+  await holdHome(p);
   await tile(p, "卡带机");
   await p.click("#cart-list .btn:not(.ghost)");
   await p.waitForSelector("#cart-play:not([hidden])", { timeout: 10000 });
@@ -11199,7 +11212,7 @@ test("scripts: copy the AI prompt, paste an HTML file, run it, and keep data per
   assert.match(prompt, /hitSegment/);
   assert.match(prompt, /Math\.PI \* 2/);
 
-  /* the draft survives leaving the page, and clear asks once before it empties the field */
+  /* the draft survives leaving the page, and clear wants its key twice before it empties the field */
   await p.click("#idea-back");
   await p.waitForFunction(() => !document.getElementById("v-scripts").hidden);
   await p.click("#scripts-write");
@@ -11216,8 +11229,9 @@ test("scripts: copy the AI prompt, paste an HTML file, run it, and keep data per
   assert.equal(await p.inputValue("#scripts-idea"), "a pomodoro");
 
   await p.click("#idea-clear");
-  await p.waitForFunction(() => !document.getElementById("idea-ask").hidden);
-  await p.click("#idea-ask-yes");
+  assert.equal(await p.inputValue("#scripts-idea"), "a pomodoro", "one press changes nothing");
+  assert.match(await p.locator("#idea-clear").innerText(), /Again|再按/);
+  await p.click("#idea-clear");
   assert.equal(await p.inputValue("#scripts-idea"), "");
 
   await p.evaluate(() => navigator.clipboard.writeText(
@@ -11236,31 +11250,42 @@ test("scripts: copy the AI prompt, paste an HTML file, run it, and keep data per
 
   await p.click("#run-back");
   await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);
-  await p.waitForFunction(() => /Data|存档/.test(document.getElementById("script-hint").textContent));
+  await p.waitForFunction(() => /Data \d|存档 \d/.test(document.getElementById("script-sub").textContent));
 
-  /* the data overview shows the size and clears it without touching the source */
+  /* the library: … turns out the row's keys; 清存档 wants two presses and leaves the source alone */
   await p.click("#script-back");
   await p.waitForFunction(() => !document.getElementById("v-scripts").hidden);
-  await p.click("#scripts-data");
-  await p.waitForFunction(() => !document.getElementById("v-script-data").hidden);
-  await p.waitForFunction(() => /data|存档/i.test(document.getElementById("data-summary").textContent));
-  assert.equal(await p.locator("#data-list .t").textContent(), "Local Test");
-  await p.click("#data-list button");
-  await p.click("#data-ask-yes");
-  /* nothing left: one line says so, with no "0 scripts, 0 B" and no 清空 */
-  await p.waitForFunction(() => !document.getElementById("data-empty").hidden && document.getElementById("data-summary").hidden && document.getElementById("data-clear-all").hidden);
-  await p.click("#data-back");
-  await p.waitForFunction(() => !document.getElementById("v-scripts").hidden);
-  await p.click("#scripts-list button");
-  await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);
-  await p.waitForFunction(() => /No data|没有存档/.test(document.getElementById("script-hint").textContent));
+  const mine = p.locator("#scripts-list li", { hasText: "Local Test" });
+  await mine.locator(".lib-more").click();
+  const clear = mine.locator(".lib-acts button").nth(3);
+  await clear.click();
+  assert.match(await mine.locator(".d").innerText(), /Data \d|存档 \d/, "one press clears nothing");
+  await clear.click();
+  await p.waitForFunction(() => [...document.querySelectorAll("#scripts-list li")].some((li) => /Local Test/.test(li.textContent) && /No data|没有存档/.test(li.textContent)));
 
+  /* ▶ runs it from the library, and ◂ comes back there */
+  await mine.locator(".lib-play").click();
+  await p.waitForFunction(() => !document.getElementById("v-run").hidden);
+  await p.waitForTimeout(700);
+  await p.click("#run-back");
+  await p.waitForFunction(() => !document.getElementById("v-scripts").hidden);
+
+  await mine.locator(".lib-open").click();
+  await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);
+  /* the menu: the same bar on every page, X back to the editor, and deleting wants two presses */
   await p.click("#script-menu");
-  await p.click("#script-delete");
-  await p.click("#script-ask-yes");
+  await p.click('#script-bar [data-tab="edit"]');
+  await p.click("#script-bar .mk-x");
+  await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);
+  await p.click("#script-menu");
+  await p.click('#script-bar [data-tab="edit"]');
+  const del = p.locator("#script-page > .mk-key");
+  await del.click();
+  assert.equal(await p.evaluate(() => document.getElementById("v-script-menu").hidden), false, "one press deletes nothing");
+  await del.click();
   await p.waitForFunction(() => !document.getElementById("v-scripts").hidden);
   /* the first-open Pomodoro example stays; only the test script is deleted */
-  assert.equal(await p.locator("#scripts-list button").count(), 1);
+  await p.waitForFunction(() => document.querySelectorAll("#scripts-list li").length === 1);
   assert.notEqual(await p.locator("#scripts-list .t").textContent(), "Local Test");
   assert.deepEqual(errors, []);
 });
@@ -11275,7 +11300,8 @@ test("scripts: a script that reads the buttons gets the chin pad", { skip, timeo
   await p.evaluate(() => navigator.clipboard.writeText(
     "<!doctype html><title>Pad Script</title><body><script>PAD.on('press',function(b){document.body.textContent=b;});<" + "/script></body>"
   ));
-  await p.click("#scripts-paste");
+  await p.click("#scripts-import");
+  await p.locator("#import-page .mk-row").nth(1).click();   /* 粘贴代码: with nothing to replace it opens as a new script at once */
   await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);
   await p.click("#script-run");
   await p.waitForFunction(() => !document.getElementById("v-run").hidden);
@@ -11367,7 +11393,7 @@ test("AI line: a key in Settings turns 复制 into 生成, the code streams into
 
   /* Scripts: 生成 sends the prompt with the idea and fills a new script with the cleaned code */
   await p.evaluate(() => LP.show("scripts"));
-  assert.match(await p.locator("#scripts-startnote").innerText(), /按「生成」/);
+  assert.match(await p.locator("#scripts-startnote").innerText(), /AI 直接写好/);
   await p.click("#scripts-write");
   assert.equal(await p.locator("#idea-copy").innerText(), "生成");
   await p.fill("#scripts-idea", "一个番茄钟");
@@ -12294,7 +12320,7 @@ const reviseDoc = (p, kind, id) => p.evaluate(([kind, id]) => LopdaPlatform.db.d
 async function reviseOpen(p, name) {
   await p.evaluate(() => LP.show("scripts"));
   await p.waitForFunction((n) => [...document.querySelectorAll("#scripts-list .t")].some((e) => e.textContent === n), name);
-  await p.locator("#scripts-list button", { hasText: name }).click();
+  await p.locator("#scripts-list .lib-open", { hasText: name }).click();
   await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);
 }
 /* a key in the AI document, read at boot like Settings would leave it */
@@ -12341,7 +12367,7 @@ test("AI line: 改一改 sends the current code and the ask, keeps the old code 
   await reviseOpen(p, "我的钟");
   assert.equal(await p.locator("#script-paste").innerText(), "改一改", "code in the editor: the row key is 改一改");
   await p.click("#script-paste");
-  await p.waitForFunction(() => !document.getElementById("v-script-revise").hidden);
+  await p.waitForFunction(() => !document.getElementById("v-script-menu").hidden);
   assert.match(await p.locator("#revise-note").innerText(), /AI 按现在的代码改/);
   await p.fill("#revise-ask", "加一个暂停键");
   await p.click("#revise-go");
@@ -12374,23 +12400,27 @@ test("AI line: 改一改 sends the current code and the ask, keeps the old code 
   assert.ok(ver.list[0].at > ver.list[1].at, "newest first");
   assert.deepEqual((await reviseDoc(p, "data", "srev")).kv, { n: 7 });
 
-  /* 选项 → 版本 lists both, highlights the one in use, and 换回这个 puts the old one back without a new row */
-  await p.click("#script-menu");
-  assert.equal(await p.locator("#script-versions-open").innerText(), "版本");
-  await p.click("#script-versions-open");
-  await p.waitForFunction(() => !document.getElementById("v-script-versions").hidden);
-  await p.waitForFunction(() => document.querySelectorAll("#versions-list li").length === 2);
+  /* 菜单 → 文件 → 版本 lists both, highlights the one in use, and 换回这个 puts the old one back without a new row */
+  const openVersions = async () => {
+    await p.click("#script-menu");
+    await p.locator("#script-page .mk-tile", { hasText: "版本" }).click();
+    await p.waitForFunction(() => !document.getElementById("v-script-versions").hidden);
+    await p.waitForFunction(() => document.querySelectorAll("#versions-list li").length === 2);
+  };
+  await openVersions();
   assert.equal(await p.locator("#v-script-versions h2").innerText(), "版本");
   const rows = await p.evaluate(() => [...document.querySelectorAll("#versions-list li")].map((li) => ({
     on: li.classList.contains("on"), now: li.getAttribute("aria-current"),
-    t: li.querySelector(".t").textContent, d: li.querySelector(".d").textContent,
+    t: li.querySelector(".t").textContent, w: li.querySelector(".w").textContent, d: li.querySelector(".d").textContent,
   })));
   assert.equal(rows.length, 2);
-  assert.match(rows[0].t, /\d{1,2}\/\d{1,2} \d\d:\d\d/);
-  assert.match(rows[0].d, /^当前 · 改：加一个暂停键 · \d/, "the new code is in use");
+  assert.equal(rows[0].t, "加一个暂停键", "a version is called by the ask that made it");
+  assert.match(rows[0].w, /^(今天|昨天) \d\d:\d\d$/);
+  assert.match(rows[0].d, /^现在用的 · \d/, "the new code is in use");
   assert.equal(rows[0].on, true);
   assert.equal(rows[0].now, "true");
-  assert.match(rows[1].d, /^原版 · \d/, "the code before the first change");
+  assert.equal(rows[1].t, "原版", "the code before the first change");
+  assert.match(rows[1].d, /^\d/);
   assert.equal(rows[1].on, false);
   assert.equal(rows[1].now, null);
 
@@ -12402,12 +12432,18 @@ test("AI line: 改一改 sends the current code and the ask, keeps the old code 
   assert.equal(await p.evaluate(() => document.getElementById("versions-use").hidden), true, "the code in use cannot be switched to");
 
   /* the 原版 can: 换回这个 restores it, and the list keeps its two rows */
-  await p.click("#versions-return");
+  await p.click("#versions-back");
   await p.waitForFunction(() => !document.getElementById("versions-list-wrap").hidden);
   await p.locator("#versions-list li").nth(1).locator("button").click();
   await p.waitForFunction(() => !document.getElementById("versions-code-wrap").hidden);
   assert.equal(await p.inputValue("#versions-code"), REVISE_OLD);
   assert.equal(await p.evaluate(() => document.getElementById("versions-use").hidden), false, "another version can be switched to");
+  /* 运行试试 runs it on a copy of the save and comes back to the same version */
+  await p.click("#versions-try");
+  await p.waitForFunction(() => !document.getElementById("v-run").hidden);
+  await p.click("#run-back");
+  await p.waitForFunction(() => !document.getElementById("v-script-versions").hidden && !document.getElementById("versions-code-wrap").hidden);
+  assert.equal(await p.inputValue("#versions-code"), REVISE_OLD);
   await p.click("#versions-use");
   await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);
   assert.equal(await p.inputValue("#script-code"), REVISE_OLD, "the old code is back");
@@ -12421,17 +12457,14 @@ test("AI line: 改一改 sends the current code and the ask, keeps the old code 
   assert.deepEqual((await reviseDoc(p, "data", "srev")).kv, { n: 7 }, "the PAD save never moves");
 
   /* the highlight moved to the restored code */
-  await p.click("#script-menu");
-  await p.click("#script-versions-open");
-  await p.waitForFunction(() => document.querySelectorAll("#versions-list li").length === 2);
+  await openVersions();
   const after = await p.evaluate(() => [...document.querySelectorAll("#versions-list li")].map((li) => ({
     on: li.classList.contains("on"), now: li.getAttribute("aria-current"), d: li.querySelector(".d").textContent,
   })));
   assert.equal(after[0].on, false);
-  assert.match(after[0].d, /^改：加一个暂停键 · \d/);
   assert.equal(after[1].on, true, "the code in use is highlighted");
   assert.equal(after[1].now, "true");
-  assert.match(after[1].d, /^当前 · 原版 · \d/);
+  assert.match(after[1].d, /^现在用的 · \d/);
   assert.deepEqual(errors, []);
 });
 
@@ -12444,7 +12477,7 @@ test("AI line: ◂ pressed mid-revise leaves the stored body alone, and the answ
   await reviseSeed(p, "sback", "返回钟", REVISE_OLD);
   await reviseOpen(p, "返回钟");
   await p.click("#script-paste");
-  await p.waitForFunction(() => !document.getElementById("v-script-revise").hidden);
+  await p.waitForFunction(() => !document.getElementById("v-script-menu").hidden);
   await p.fill("#revise-ask", "加一个暂停键");
   await p.click("#revise-go");
   await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);
@@ -12491,7 +12524,7 @@ test("AI line: a truncated revise answer is refused: the code stays, nothing is 
   await reviseSeed(p, "scut", "半截钟", REVISE_OLD);
   await reviseOpen(p, "半截钟");
   await p.click("#script-paste");
-  await p.waitForFunction(() => !document.getElementById("v-script-revise").hidden);
+  await p.waitForFunction(() => !document.getElementById("v-script-menu").hidden);
   await p.fill("#revise-ask", "加一个暂停键");
   await p.click("#revise-go");
   await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);
@@ -12510,8 +12543,9 @@ test("scripts: without a key, 改一改 copies the revise prompt and 粘贴新�
   await reviseSeed(p, "snokey", "手工钟", REVISE_OLD);
   await reviseOpen(p, "手工钟");
   await p.click("#script-paste");
-  await p.waitForFunction(() => !document.getElementById("v-script-revise").hidden);
+  await p.waitForFunction(() => !document.getElementById("v-script-menu").hidden);
   assert.equal(await p.locator("#revise-go").innerText(), "复制 AI 提示词");
+  assert.equal(await p.locator("#revise-copy").isVisible(), false, "one key copies, not two");
   assert.equal(await p.locator("#revise-paste").isVisible(), true, "粘贴新版本 without a key");
   await p.fill("#revise-ask", "改成蓝色");
   await p.click("#revise-go");
@@ -12544,7 +12578,7 @@ test("AI line: opening a script from the library while its revise streams shows 
   await reviseSeed(p, "sopen", "五号", REVISE_OLD);
   await reviseOpen(p, "五号");
   await p.click("#script-paste");
-  await p.waitForFunction(() => !document.getElementById("v-script-revise").hidden);
+  await p.waitForFunction(() => !document.getElementById("v-script-menu").hidden);
   await p.fill("#revise-ask", "加一个暂停键");
   await p.click("#revise-go");
   await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);

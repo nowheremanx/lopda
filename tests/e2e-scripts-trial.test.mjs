@@ -130,10 +130,22 @@ test("生成: a program that throws is repaired once by itself, and the calls an
   assert.equal(await p.inputValue("#script-code"), GAME());
   assert.equal(await p.locator("#script-trouble").isVisible(), false);
   assert.equal(await p.locator("#script-trial").isVisible(), false);
+  assert.match(await p.locator("#script-sub").innerText(), /试跑没问题/);
   await p.click("#script-menu");
-  await p.click("#script-versions-open");
+  assert.match(await p.locator(".script-disk .foot").innerText(), /改过 1 次 · 试跑没问题/);
+  await p.locator("#script-page .mk-tile", { hasText: "版本" }).click();
   await p.waitForFunction(() => document.querySelectorAll("#versions-list li").length === 2);
-  assert.match(await p.locator("#versions-list .d").first().innerText(), /当前 · 修好问题/);
+  assert.equal(await p.locator("#versions-list .t").first().innerText(), "修好问题");
+  assert.match(await p.locator("#versions-list .d").first().innerText(), /现在用的 · AI 自己修的/);
+  /* 撤销 in the editor takes the repair back, 重做 in the menu brings it again */
+  await p.click("#versions-back");
+  await p.click("#script-bar .mk-x");
+  await p.click("#script-undo");
+  await p.waitForFunction(() => /startGame/.test(document.getElementById("script-code").value));
+  await p.click("#script-menu");
+  await p.click('#script-bar [data-tab="edit"]');
+  await p.locator("#script-page .mk-key", { hasText: "重做" }).click();
+  await p.waitForFunction(() => !/startGame/.test(document.getElementById("script-code").value));
   assert.deepEqual(errors, []);
 });
 
@@ -163,13 +175,14 @@ test("a real run's error: 让 AI 修 on the error box goes back to the editor an
     await LopdaPlatform.db.doc("data/users/local/scripts/items/sbad").set({ v: 1, id: "sbad", name: "坏的", body, created: 1, updated: 1 });
     LP.show("scripts");
   }, BAD);
-  await p.locator("#scripts-list button", { hasText: "坏的" }).click();
+  await p.locator("#scripts-list .lib-open", { hasText: "坏的" }).click();
   await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);
   await p.click("#script-run");
   await p.waitForFunction(() => !document.getElementById("v-run").hidden);
   await p.frameLocator("#run-frame").locator("#b").click();
   await p.waitForFunction(() => !document.getElementById("run-err").hidden);
   assert.equal(await p.locator("#run-err-fix").innerText(), "让 AI 修");
+  assert.match(await p.locator("#run-err-msg").innerText(), /^ReferenceError: later is not defined\s+第 4 行$/, "the script's own line, and no stack");
   await p.click("#run-err-fix");
   await p.waitForFunction(() => /修好了/.test(document.getElementById("script-hint").textContent), null, { timeout: 30000 });
   assert.equal(asked.length, 1);
@@ -190,4 +203,32 @@ test("a few words get one question with answers to tap; the answer joins the ide
   await p.waitForFunction(() => /写好了/.test(document.getElementById("script-hint").textContent), null, { timeout: 30000 });
   assert.equal(asked.length, 2);
   assert.match(asked[1], /我想做的是：小鸟游戏\n怎么控制小鸟？ 点屏幕飞/);
+});
+
+test("HOME leaves an open or a running script only when held; ◂ out of a run, and HOME in the library, stay a tap", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await open(t, () => GAME());
+  const at = (v) => p.waitForFunction((v) => !document.getElementById("v-" + v).hidden, v);
+  const hold = async () => {
+    const r = await p.locator("#home-key").boundingBox();
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up();
+  };
+  const hint = (line) => p.waitForFunction((l) => document.getElementById("toast").textContent === "按住 HOME 离开\n" + l, line);
+  const edit = async () => { await p.evaluate(() => LP.show("scripts")); await p.locator("#scripts-list .lib-open").first().click(); await at("script-edit"); };
+  await p.evaluate(() => LP.show("scripts")); await at("scripts");
+  await p.click("#home-key"); await at("home");
+  await edit();
+  await p.click("#home-key"); await hint("写到哪里都已存好");
+  assert.equal(await p.isHidden("#v-script-edit"), false, "a tap stays");
+  await p.click("#script-menu"); await at("script-menu");
+  await hold(); await at("home");
+  await edit(); await p.click("#script-run"); await at("run");
+  await p.click("#home-key"); await hint("没存下的进度会丢");
+  assert.equal(await p.isHidden("#v-run"), false);
+  await p.click("#run-back"); await at("script-edit");
+  await p.click("#script-run"); await at("run");
+  /* a script that says so itself is believed, either way */
+  await p.evaluate(() => { LP.S.runGuard = null; });
+  await p.click("#home-key"); await at("home");
+  assert.deepEqual(errors, []);
 });
