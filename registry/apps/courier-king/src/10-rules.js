@@ -8,22 +8,22 @@
     boost: 26, accel: 150, brake: 420,
     chain: 5.5,                             /* seconds between two drops that still count as one run */
     limits: [34, 27, 21],                   /* the platform's delivery time, minute by minute */
-    wave: 6, waveAt: 5,                     /* five drops in a run turn every light your way, for this long */
+    wave: 6, waveAt: 5,                     /* five drops in a run clear the avenues, for this long */
     crash: 0.9, safe: 1.6, reach: 5,
-    car: 46, carLen: 11, carGap: [4, 8.5],
-    aveGreen: 3.2, streetGreen: 4.6, clear: 0.5
+    bus: 105, busLen: 26, busWarn: 1.3, busFirst: 9     /* a bus: its lane goes dark this long before it comes in sight */
   };
   /* the others. Each has one habit a player can learn to use:
-     fei takes the nearest job, likes the one you are after, and never stops at a red light;
-     zhou is slow and careful, and only takes what lies on his way;
+     fei takes the nearest job, likes the one you are after, and never looks out for a bus;
+     zhou is slow, lets every bus go by, and only takes what lies on his way;
      xue has worked the app out: he waits at the shop where the next order will come */
   CK.RIVALS = {
     fei: { slow: 34, fast: 46, bag: 3, stop: 0.8, at: 5, waits: false, start: "rival" },
     zhou: { slow: 27, fast: 35, bag: 4, stop: 0.5, at: 4, waits: true, start: "rival2" },
     xue: { slow: 32, fast: 42, bag: 2, stop: 0.9, at: 6, waits: true, start: "rival3" }
   };
-  /* who rides on each day, how much faster than their table above, and how long they wait before easing off when ahead */
-  CK.DAYS = [{ who: ["fei"], pace: 0.97, mercy: 1 }, { who: ["fei", "zhou"], pace: 1.18, mercy: 2 }, { who: ["fei", "zhou", "xue"], pace: 1.36, mercy: 4 }];
+  /* who rides on each day, how much faster than their table above, how far ahead they get before easing off,
+     and the seconds between one bus and the next */
+  CK.DAYS = [{ who: ["fei"], pace: 0.97, mercy: 1, bus: [3, 5.5] }, { who: ["fei", "zhou"], pace: 1.11, mercy: 2, bus: [2.5, 4.5] }, { who: ["fei", "zhou", "xue"], pace: 1.29, mercy: 4, bus: [2, 4] }];
   function rng(seed) {
     var a = seed >>> 0;
     return function () { a = (a + 0x6d2b79f5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -33,7 +33,7 @@
   CK.run = function (opt) {
     opt = opt || {};
     var G = opt.graph || CK.graph(CK.MAP), M = G.map, rnd = rng(opt.seed == null ? 1 : opt.seed);
-    var R = { G: G, t: 0, left: T.time, over: false, events: [], orders: [], cars: [], lights: {}, nextId: 1, wave: 0, next: null, spawnIn: 2.2, minute: 0 };
+    var R = { G: G, t: 0, left: T.time, over: false, events: [], orders: [], bus: null, busIn: T.busFirst, nextId: 1, wave: 0, next: null, spawnIn: 2.2, minute: 0 };
     function say(type, o) { o = o || {}; o.type = type; R.events.push(o); }
 
     /* ---- riders: always on a road, from one point toward the next ---- */
@@ -132,7 +132,7 @@
       if (sameRoad(m, best) || back + 14 < on) turnBack(m);
     }
     function via(node, p) { return Math.min(G.D[node][p.a] + p.at, G.D[node][p.b] + p.len - p.at); }
-    /* a careful rider stops for a red light, and one who waits for an order stands at the shop */
+    /* a careful rider stops short of a dark lane, and one who waits for an order stands at the shop */
     function holds(m) {
       if (m.stop > 0) return true;
       if (m.goal && m.goal === R.next && sameRoad(m, m.goal) && Math.abs(m.x - m.goal.x) + Math.abs(m.y - m.goal.y) < 3) {
@@ -142,7 +142,7 @@
       m.camp = false;
       if (!m.habit.waits) return false;
       var left = m.len - m.d;
-      return left > 9 && left < 16 && lights.some(function (L) { return L.node === m.to && R.go(L, m.hx) === false; });
+      return left > 10 && left < 18 && !R.clear(m.to, m.hx);
     }
     function hisWay(m, node, back) {
       var p = m.goal, ways = G.out[node], best = null, least = 1e9;
@@ -208,77 +208,41 @@
       }
     }
 
-    /* ---- the lights: where cars cross. "go" is for the road that crosses the cars ---- */
-    var ways = M.avenues.map(function (av, i) {
-      var a = G.nodes[av.nodes[0]], b = G.nodes[av.nodes[av.nodes.length - 1]], horizontal = a[1] === b[1];
-      return { i: i, h: horizontal, line: horizontal ? a[1] : a[0], from: -16, to: (horizontal ? M.w : M.h) + 16 };
+    /* ---- the bus: the only traffic there is, and one at a time. Its whole lane goes dark first, then it comes through
+       without slowing. Riding along the avenue is safe; crossing in front of it is not. ---- */
+    var ways = M.avenues.map(function (av) {
+      var a = G.nodes[av.nodes[0]], b = G.nodes[av.nodes[av.nodes.length - 1]], h = a[1] === b[1];
+      return { h: h, line: h ? a[1] : a[0], nodes: av.nodes, end: h ? M.w : M.h };
     });
-    M.avenues.forEach(function (av, i) {
-      av.nodes.forEach(function (n, k) {
-        var L = R.lights[n] || (R.lights[n] = { node: n, x: G.nodes[n][0], y: G.nodes[n][1], aves: [], clock: 0 });
-        L.aves.push(i); L.clock = (k * 1.7 + i) % 6;
-        L.wide = !G.out[n].some(function (x) { return !x.ave; });
-      });
-    });
-    var lights = Object.keys(R.lights).map(function (k) { return R.lights[k]; }).filter(function (L) { return G.out[L.node].length > 2 || L.aves.length > 1; });
-    R.lights = lights;
-    /* the first crossing on your way is green when you get there, however long the first screen stood */
-    function firstLight() { lights.forEach(function (L) { if (M.start.shop.concat(M.start.home).indexOf(L.node) >= 0) L.clock = T.aveGreen + T.clear - 1.2; }); }
-    var cycle = T.aveGreen + T.streetGreen + 2 * T.clear;
-    /* may avenue i's cars pass this light now? */
-    function green(L, i) {
-      if (R.wave > 0) return false;
-      var c = L.clock % cycle;
-      if (L.aves.length > 1 && i !== L.aves[0]) return c >= T.aveGreen + T.clear && c < cycle - T.clear;
-      return c < T.aveGreen;
-    }
-    /* may a rider with this heading cross without meeting cars? null where nothing crosses */
-    R.go = function (L, hx) {
-      var c = L.clock % cycle;
-      if (R.wave > 0 && (L.aves.length > 1 || ways[L.aves[0]].h !== (Math.abs(hx) > 0.7))) return true;
-      if (L.aves.length > 1) { var along = ways[L.aves[0]].h === (Math.abs(hx) > 0.7); return along ? c < T.aveGreen + 0.3 : c >= T.aveGreen + T.clear && c < cycle - T.clear + 0.3; }
-      if (ways[L.aves[0]].h === (Math.abs(hx) > 0.7)) return null;
-      return c >= T.aveGreen + T.clear && c < cycle - T.clear + 0.3;
-    };
-
-    /* ---- cars: two lanes on each avenue, they queue at a red light and never look out for riders ---- */
-    var lanes = [];
-    ways.forEach(function (w) { [1, -1].forEach(function (s) { lanes.push({ w: w, s: s, next: rnd() * 2, cars: [] }); }); });
-    function carAt(l, c) { var side = l.w.h ? 4 * l.s : -4 * l.s; c.x = l.w.h ? c.p : l.w.line + side; c.y = l.w.h ? l.w.line + side : c.p; c.hx = l.w.h ? l.s : 0; c.hy = l.w.h ? 0 : l.s; }
+    function busAt(c) { var side = c.way.h ? 5 * c.s : -5 * c.s; c.x = c.way.h ? c.p : c.way.line + side; c.y = c.way.h ? c.way.line + side : c.p; }
     function traffic(dt) {
-      if (R.wave <= 0) lights.forEach(function (L) { L.clock += dt; });
-      lanes.forEach(function (l) {
-        l.next -= dt;
-        var first = l.s > 0 ? l.w.from : l.w.to, tail = l.cars[l.cars.length - 1];
-        if (l.next <= 0 && (!tail || Math.abs(tail.p - first) > T.carLen + 8)) {
-          var c = { p: first, v: T.car, kind: rnd() < 0.25 ? 1 : 0 }; carAt(l, c); l.cars.push(c);
-          l.next = T.carGap[0] + rnd() * (T.carGap[1] - T.carGap[0]);
-        }
-        l.cars.forEach(function (c, i) {
-          var room = 1e9;
-          if (i) room = Math.abs(l.cars[i - 1].p - c.p) - T.carLen - 4;
-          lights.forEach(function (L) {
-            if (L.aves.indexOf(l.w.i) < 0 || green(L, l.w.i)) return;
-            var stop = ((l.w.h ? L.x : L.y) - c.p) * l.s - (L.aves.length > 1 ? 18 : 14);
-            if (stop > -3) room = Math.min(room, stop);
-          });
-          var want = room < 1 ? 0 : Math.min(T.car, room * 4);
-          c.v += Math.max(-260 * dt, Math.min(80 * dt, want - c.v)); if (room <= 0) c.v = 0;
-          c.p += c.v * l.s * dt; carAt(l, c);
-        });
-        while (l.cars.length && (l.cars[0].p - (l.s > 0 ? l.w.to : l.w.from)) * l.s > 0) l.cars.shift();
-      });
-      R.cars = [].concat.apply([], lanes.map(function (l) { return l.cars; }));
+      var c = R.bus;
+      if (c) {
+        c.p += T.bus * c.s * dt; busAt(c);
+        if ((c.s > 0 ? c.p - c.way.end : -c.p) > T.busLen) { R.bus = null; R.busIn = day.bus[0] + rnd() * (day.bus[1] - day.bus[0]); }
+        return;
+      }
+      if (R.wave > 0) return;
+      R.busIn -= dt;
+      if (R.busIn > 0) return;
+      var w = pick(ways), s = rnd() < 0.5 ? 1 : -1;
+      c = R.bus = { way: w, s: s, p: (s > 0 ? 0 : w.end) - s * (T.busLen / 2 + T.bus * T.busWarn), hx: w.h ? s : 0, hy: w.h ? 0 : s };
+      busAt(c); say("bus", { bus: c });
     }
+    /* is it safe to cross at this point, for someone heading this way? */
+    R.clear = function (node, hx) {
+      var c = R.bus; if (!c || R.wave > 0 || c.way.nodes.indexOf(node) < 0 || c.way.h === (Math.abs(hx) > 0.7)) return true;
+      var ahead = ((c.way.h ? G.nodes[node][0] : G.nodes[node][1]) - c.p) * c.s;
+      return ahead < -T.busLen || ahead > T.bus * 1.2;
+    };
     function hit(m) {
-      if (m.safe > 0 || m.down > 0 || m.free || (m === me && (R.t < 3.5 || R.wave > 0))) return;   /* free: just turned off the avenue, with its cars and not across them */
-      R.cars.some(function (c) {
-        if (c.v < 10 || Math.abs(dot(c.hx, c.hy, m.hx, m.hy)) > 0.8) return false;
-        var along = Math.abs((m.x - c.x) * c.hx + (m.y - c.y) * c.hy), across = Math.abs((m.x - c.x) * c.hy + (m.y - c.y) * c.hx);
-        if (along > T.carLen / 2 + 1.5 || across > 4) return false;
-        m.down = T.crash; m.v = 0; m.flow = 0; m.boost = 0; m.chain = 0; m.lastDrop = -99; m.crashes++;
-        say("crash", { who: m.who, x: m.x, y: m.y }); return true;
-      });
+      var c = R.bus;
+      if (!c || m.safe > 0 || m.down > 0 || m.free || (m === me && R.wave > 0)) return;   /* free: just turned off the avenue, with the bus and not across it */
+      if (Math.abs(dot(c.hx, c.hy, m.hx, m.hy)) > 0.8) return;
+      var along = Math.abs((m.x - c.x) * c.hx + (m.y - c.y) * c.hy), across = Math.abs((m.x - c.x) * c.hy + (m.y - c.y) * c.hx);
+      if (along > T.busLen / 2 || across > 4) return;
+      m.down = T.crash; m.v = 0; m.flow = 0; m.boost = 0; m.chain = 0; m.lastDrop = -99; m.crashes++;
+      say("crash", { who: m.who, x: m.x, y: m.y });
     }
 
     function speed(m, dt, low, high) {
@@ -293,9 +257,7 @@
     /* who leads: you first on a tie of the others only */
     R.best = function () { return rivals.reduce(function (a, m) { return m.done > a.done ? m : a; }, rivals[0]); };
     R.won = function () { return me.done > R.best().done; };
-    R.idle = function (dt) { traffic(dt); };       /* the street behind the first screen */
     R.begin = function () { if (!R.orders.length) add(G.place(M.start.shop), G.place(M.start.home)); };
-    R.setOff = function () { firstLight(); };
     R.step = function (dt) {
       if (R.over) return;
       R.t += dt; R.left = Math.max(0, T.time - R.t);

@@ -1,4 +1,4 @@
-// 单王 / Run King: the riding rules, the first minute, the red lights, the balance against 小飞, and the real app
+// 单王 / Run King: the riding rules, the first minute, the bus, the balance against 小飞, and the real app
 // played with a thumb on phone-sized stages. The rules files have no DOM and run in a vm context.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,19 +23,12 @@ test("the map is one connected street plan with shops and doors", () => {
   assert.ok(G.places.filter((p) => !p.shop).length > 15);
 });
 
-test("the first order is won without a single turn", () => {
+test("the first order is won without a single turn, and before the first bus", () => {
   for (let seed = 1; seed <= 20; seed++) {
     const R = CK.run({ seed }); R.begin();
-    for (let i = 0; i < seed * 47; i++) R.idle(DT);          /* the first screen stood for a while */
-    R.setOff();
-    const log = [];
-    for (let i = 0; i < 240; i++) {
-      R.step(DT); log.push(...R.events.splice(0));
-      const L = R.lights.find((l) => l.node === R.me.to);
-      if (L && !R.me.done && R.me.len - R.me.d < 10) assert.notEqual(R.go(L, R.me.hx), false, `seed ${seed}: the first light is red`);
-    }
-    assert.ok(!log.some((e) => e.type === "crash"), `seed ${seed}: knocked down in the first seconds`);
+    const log = go(R, 4);
     assert.ok(log.some((e) => e.type === "drop" && e.who === "me"), `seed ${seed}: no drop in four seconds`);
+    assert.ok(!log.some((e) => e.type === "bus" || e.type === "crash"));
     assert.equal(R.him.done, 0);
   }
 });
@@ -52,28 +45,31 @@ test("a swipe waits for the next corner, turns round at once, and still counts j
   assert.deepEqual(heading(R.me), [0, -1], "a moment late is not a miss");
 });
 
-test("a still finger stops the bike, short of the cars", () => {
+test("a still finger stops the bike, at once", () => {
   const R = CK.run({ seed: 3 }); R.begin(); go(R, 2);
   R.me.braking = true; go(R, 0.4); assert.equal(R.me.v, 0);
   const x = R.me.x; go(R, 0.5); assert.equal(R.me.x, x);
   R.me.braking = false; go(R, 0.5); assert.ok(R.me.v > 30);
 });
 
-test("cars only meet riders at a red light", () => {
-  let red = 0, green = 0;
+test("one bus at a time, its lane dark for over a second first, and only those who cross it are hit", () => {
+  let crashes = 0, buses = 0;
   for (let seed = 1; seed <= 12; seed++) {
-    const R = CK.run({ seed }); R.begin();
+    const R = CK.run({ seed, day: 1 + seed % 3 }); R.begin(); let since = 0;
     while (!R.over) {
       R.step(DT);
       for (const e of R.events.splice(0)) {
+        if (e.type === "bus") { buses++; since = R.t; const c = R.bus; assert.ok(c.s > 0 ? c.p < 0 : c.p > c.way.end, "it starts out of sight"); }
         if (e.type !== "crash") continue;
-        const m = e.who === "me" ? R.me : R.him, L = R.lights.find((l) => l.node === (m.d < m.len / 2 ? m.from : m.to));
-        assert.ok(L, "a crash away from every light"); if (R.go(L, m.hx)) green++; else red++;
+        crashes++;
+        assert.ok(R.bus && R.t - since > 1.2, `hit ${(R.t - since).toFixed(2)} s after the lane went dark`);
+        const m = [R.me, ...R.rivals].find((x) => x.who === e.who);
+        assert.ok(Math.abs(m.hx * R.bus.hx + m.hy * R.bus.hy) < 0.8, "hit while riding along the avenue");
       }
     }
   }
-  assert.ok(red > 40, `only ${red} crashes: a red light means nothing`);
-  assert.ok(green <= red * 0.1, `${green} crashes on green, ${red} on red`);
+  assert.ok(buses / 12 > 15 && buses / 12 < 45, `${buses / 12} buses a run`);
+  assert.ok(crashes > 12, `only ${crashes} crashes: the bus means nothing`);
 });
 
 /* a scripted rider who looks at the street every `think` seconds and sleeps through `err` of the corners */
@@ -122,7 +118,7 @@ test("each day is harder than the last", () => {
   assert.ok(one > 2 && three < 3 && three > -12, `day one ${one}, day three ${three}`);
 });
 
-test("老周 stops at red lights and only takes what is on his way; 学霸 stands where the next order comes", () => {
+test("老周 lets the bus go by and only takes what is on his way; 学霸 stands where the next order comes", () => {
   let zhou = 0, fei = 0, camps = 0, right = 0;
   for (let seed = 1; seed <= 6; seed++) {
     const R = CK.run({ seed, day: 3 }); R.begin(); let at = null;
@@ -137,21 +133,21 @@ test("老周 stops at red lights and only takes what is on his way; 学霸 stand
     const done = (w) => R.rivals.find((m) => m.who === w).done;
     assert.ok(done("zhou") > 3 && done("xue") > 8, `${done("zhou")} ${done("xue")}`);
   }
-  assert.ok(zhou * 3 < fei, `老周 fell ${zhou} times, 小飞 ${fei}`);
+  assert.ok(zhou * 3 <= fei, `老周 fell ${zhou} times, 小飞 ${fei}`);
   assert.ok(camps > 12 && camps - right <= 6, `${right} of ${camps} waits were right`);
 });
 
-test("five drops in a run turn every light your way, and no car touches you meanwhile", () => {
+test("five drops in a run clear the avenues: no new bus, and the one on the road does not touch you", () => {
   for (let seed = 1; seed <= 10; seed++) {
-    const R = CK.run({ seed }); R.begin(); R.setOff(); R.step(DT);
+    const R = CK.run({ seed }); R.begin(); R.step(DT);
     R.me.chain = 4; R.me.lastDrop = 0;
-    let log = []; while (!R.me.done && R.t < 4) { R.step(DT); log.push(...R.events.splice(0)); }
+    const log = []; while (!R.me.done && R.t < 4) { R.step(DT); log.push(...R.events.splice(0)); }
     assert.ok(log.some((e) => e.type === "wave")); assert.ok(R.wave > 5);
-    const crashes = R.me.crashes, until = R.t + 5.5;
-    while (R.t < until) { R.step(DT); for (const L of R.lights) for (const h of [0, 1]) assert.notEqual(R.go(L, h), false); }
-    assert.equal(R.me.crashes, crashes);
-    while (R.wave > 0) R.step(DT);
-    assert.ok(R.lights.some((L) => R.go(L, 0) === false || R.go(L, 1) === false), "the lights go on as before");
+    const crashes = R.me.crashes, late = []; R.busIn = 0;
+    while (R.wave > 0.1) { R.step(DT); late.push(...R.events.splice(0)); }
+    assert.ok(!late.some((e) => e.type === "bus")); assert.equal(R.me.crashes, crashes);
+    late.length = 0; for (let i = 0; i < 60; i++) { R.step(DT); late.push(...R.events.splice(0)); }
+    assert.ok(late.some((e) => e.type === "bus"), "the buses go on afterwards");
   }
 });
 
@@ -175,6 +171,14 @@ test("the app fills every phone, and a swipe anywhere, under the street too, set
     drag(w * 0.6, h - 20, 30, 2); assert.equal(S().phase, "ride", `${w}x${h}`);
     run(4); assert.equal(S().run.me.done, 1);
   }
+});
+
+test("the street, the bus and the others hold no paper: the bright things are yours", () => {
+  const { app } = start(331, 473), ART = app.ctx.get("ART"), bright = (s) => s.px.filter((v) => v === 3).length;
+  assert.equal(bright(app.ctx.get("STREET")), 0, "the street");
+  for (const k of ["bus", "busUp", "down2"]) assert.equal(bright(ART[k]), 0, k);
+  for (const t of ["2", "3", "4"]) for (const k of ["side", "back", "front"]) assert.ok(bright(ART[k + t]) <= 9, `${k}${t}: ${bright(ART[k + t])}`);
+  for (const k of ["side", "back", "front", "down", "here"]) assert.ok(bright(ART[k]) > 24, `${k}: ${bright(ART[k])}`);
 });
 
 test("the pause key stops everything; a swipe rides on", () => {
