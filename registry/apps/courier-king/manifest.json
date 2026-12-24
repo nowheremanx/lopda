@@ -4,7 +4,7 @@
   "name": "单王",
   "glyph": "单",
   "category": "simulator",
-  "version": "0.7.0-beta",
+  "version": "0.8.0-beta",
   "description": "三分钟午高峰，一根拇指骑电驴：看价挑单、送上门、抢当单王，赚的钱拿回出租房升级电驴。",
   "i18n": {
     "en": {

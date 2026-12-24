@@ -27,6 +27,7 @@ var WORDS = {
   mine: T({ zh: "金单归我", en: "Gold's mine!" }),
   /* each new day says its one new thing, over the score, while you already ride */
   news: { 2: T({ zh: "骑过去是接，拐开是不接", en: "Ride by = take it" }), 3: T({ zh: "平台：3 个垃圾单换金单", en: "APP: 3 junk = 1 gold" }), 4: T({ zh: "黑气泡是催命鬼，超时倒扣", en: "Black = in a hurry. Fines!" }), 5: T({ zh: "老城区：小桥没有公交", en: "Small bridges: no bus" }), 6: T({ zh: "大学城：里面只能走路送", en: "Campus: you go in on foot" }),
+    village: T({ zh: "城中村：里面全是斜巷子", en: "The village: no lane is true" }), hard: T({ zh: "平台：越难送，给得越多", en: "APP: hard doors pay more" }),
     long: T({ zh: "公交换车：加长版", en: "New bus: a long one" }), fast: T({ zh: "公交换车：快线，不等人", en: "New bus: the express" }), pair: T({ zh: "公交：后面还跟着一辆", en: "New bus: they come in twos" }),
     sale: T({ zh: "平台：大促，单多价低", en: "APP: sale! Many, cheap" }), nags: T({ zh: "平台：今天催命鬼多", en: "APP: hurry day" }), jam: T({ zh: "晚高峰：公交多，单价高", en: "Jam: more buses, more pay" }) },
   /* the shelf at home: a name, what it does, what is said when you buy it */
@@ -108,10 +109,12 @@ function throttle(dt) {
   var step = Math.floor(L.x * 8); if (step > L.step && L.x > was) SND.throttle(L.x); L.step = step;
   if (L.x >= 0.985) setOff();
 }
+var told = false;             /* that hard doors pay more: said once a visit */
 function setOff() {
-  var me = S.run.me, news = WORDS.news[S.run.day.kind || S.day], i;
+  var me = S.run.me, D = S.run.day, news = [D.map === "VILLAGE" ? WORDS.news.village : null, WORDS.news[D.kind || S.day], D.hard && !told ? WORDS.news.hard : null].filter(Boolean), i;
   S.phase = "ride"; S.t = 0; touch = null; S.tune = false;
-  if (news) S.toast = { text: news, t: 3.5 };
+  if (D.hard) told = true;
+  S.toast = news.length ? { text: news.shift(), t: 3.5 } : null; S.later = news;
   SND.engine(); game.shake(1, 0.35); ping();
   for (i = 0; i < 6; i++) S.puffs.push({ x: me.x - me.hx * 7, y: me.y - me.hy * 7, vx: -me.hx * (14 + i * 5) + (i % 3 - 1) * 7, vy: -me.hy * (14 + i * 5) + (i % 3 - 1) * 7, t: 0.35 + i * 0.06 });
 }
@@ -170,7 +173,7 @@ function hear(e) {
     SAVE.cash = Math.max(0, SAVE.cash + S.run.me.earn + S.prize - S.rent);
     SAVE.best = Math.max(SAVE.best, S.run.me.earn);
     if (S.won) SAVE.wins++;
-    if (S.day > 3) SAVE.heat = LoGame.clamp(SAVE.heat + (S.won ? 1 : -1), CK.HEAT[0], CK.HEAT[1]);
+    if (S.day > 3) SAVE.heat = CK.warmer(SAVE.heat, S.run.me.earn, S.run.best().earn);
     SAVE.day = S.day + 1; SAVE.gear.guard = S.run.guard; SAVE.gear.food = SAVE.gear.mood = 0;
     keep(); game.sfx(S.won ? "win" : "lose");
   }
@@ -191,7 +194,7 @@ function alive(dt) {
   S.t += dt;
   S.pops = S.pops.filter(function (p) { p.t += dt; return p.t < p.life; });
   S.puffs = S.puffs.filter(function (p) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; return p.t > 0; });
-  if (S.toast && (S.toast.t -= dt) <= 0) S.toast = null;
+  if (S.toast && (S.toast.t -= dt) <= 0) S.toast = S.later && S.later.length ? { text: S.later.shift(), t: 2.6 } : null;
   if (S.say && (S.say.t -= dt) <= 0) S.say = null;
   if (S.ring > 0) S.ring -= dt;
   if (S.rated > 0) S.rated -= dt;
@@ -473,6 +476,18 @@ function over(g) {
   g.text([S.prize ? WORDS.prize.replace("{n}", S.prize) : "", S.rent ? WORDS.rent.replace("{n}", S.rent) : S.prize ? "" : WORDS.soon].filter(Boolean).join("  "), 80, 136, { align: "center", color: DARK });
   key(g, OVER_AGAIN, WORDS.home, S.endT > 1);
 }
+/* one breath is a pixel of blanket */
+function you(g, up) {
+  var x, h, glow = Math.floor(game.time * 1.7) % 4 ? PAPER : MID, hill = [6, 8, 9, 9, 9, 9, 8, 8, 7, 7, 7, 7, 7, 8, 9, 10, 10, 9, 8, 7, 6, 6, 7, 7, 6];
+  /* the head, face up: hair on the pillow, a nose, an eye on the phone */
+  g.circle(16, 52, 5, INK, true); g.circle(16, 52, 4, PAPER, true); g.rect(12, 50, 3, 6, INK); g.rect(13, 48, 3, 2, INK); g.rect(18, 46, 2, 2, INK); g.rect(18, 47, 1, 1, PAPER); g.rect(17, 50, 2, 1, INK);
+  /* the blanket: chest, knees, feet, and its turned-down edge */
+  for (x = 0; x < hill.length; x++) { h = hill[x] + (x > 1 && x < 9 ? up : 0); g.rect(22 + x, 57 - h, 1, h, INK); if (x && x < hill.length - 1) g.rect(22 + x, 58 - h, 1, h - 2, x < 4 ? PAPER : (x + 57 - h) % 6 === 0 ? DARK : MID); }
+  /* an arm out of it, and the phone over the face */
+  for (x = 0; x < 9; x++) g.rect(25 - (x >> 1), 49 - up - x, 4, 2, INK);
+  for (x = 0; x < 9; x++) g.rect(26 - (x >> 1), 49 - up - x, 2, 1, PAPER);
+  g.rect(16, 34, 8, 11, INK); g.rect(17, 35, 6, 8, glow); g.rect(19, 43, 2, 1, MID);
+}
 /* the rented room: one bulb, a bed, a table, and the bike indoors because outside it would be gone by morning */
 function home(g) {
   var i, G = SAVE.gear, x, y;
@@ -485,13 +500,14 @@ function home(g) {
   g.rect(56, 23, 34, 24, INK); g.rect(58, 25, 30, 20, INK); for (i = 0; i < 14; i++) { x = 59 + (i * 11) % 28; y = 32 + (i * 7) % 12; g.rect(x, y, 2, 2, (i * 5 + Math.floor(game.time / 3)) % 4 ? DARK : MID); } g.rect(80, 27, 3, 3, MID); g.rect(72, 25, 1, 20, DARK); g.rect(54, 47, 38, 2, INK);
   /* the bulb, the only paper that is not yours */
   g.rect(110, 18, 1, 6, INK); g.rect(108, 24, 5, 3, INK); g.rect(108, 27, 5, 4, PAPER); g.rect(109, 31, 3, 1, PAPER);
-  /* the bed, and you on it */
+  /* the bed, and you in it, as long as the bed: a head on the pillow, the blanket over the rest, and the phone held up */
   g.rect(3, 56, 46, 6, INK); g.rect(4, 57, 44, 4, MID); g.rect(3, 62, 46, 10, INK); g.rect(4, 63, 44, 7, DARK); g.rect(5, 52, 10, 5, INK); g.rect(6, 53, 8, 3, MID); g.rect(5, 72, 3, 5, INK); g.rect(44, 72, 3, 5, INK);
-  g.sprite(ART.sit, 26, 45 + (Math.floor(game.time * 1.2) % 2));
-  /* the table: dinner, and the phone with the livestream */
+  you(g, Math.floor(game.time * 0.8) % 2);
+  /* the hearts you send the livestream; the table, with dinner and a mug */
+  if (G.mood) { y = Math.floor(game.time * 9) % 12; g.rect(27, 40 - y, 2, 2, PAPER); g.rect(31, 36 - (y + 5) % 12, 2, 2, PAPER); }
   g.rect(56, 62, 34, 3, INK); g.rect(58, 65, 3, 13, INK); g.rect(85, 65, 3, 13, INK);
   if (G.food) g.sprite(ART.food, 56, 54);
-  g.rect(75, 53, 7, 10, INK); g.rect(76, 54, 5, 7, G.mood ? PAPER : MID); if (G.mood) { y = Math.floor(game.time * 9) % 12; g.rect(77, 50 - y, 2, 2, PAPER); g.rect(80, 46 - (y + 5) % 12, 2, 2, PAPER); }
+  g.rect(76, 56, 7, 7, INK); g.rect(77, 57, 5, 5, MID); g.rect(83, 58, 2, 3, INK);
   /* the bike, twice its size, with what you put on it */
   var b = ART.bike; for (y = 0; y < b.h; y++) for (x = 0; x < b.w; x++) { i = b.px[y * b.w + x]; if (i < 4) g.rect(106 + x * 2, 45 + y * 2, 2, 2, i); }
   if (G.helmet) g.sprite(ART.helmet, 109, 40); if (G.guard) { g.rect(142, 62, 4, 16, INK); g.rect(143, 63, 2, 14, PAPER); }
