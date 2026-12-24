@@ -168,3 +168,25 @@ test("a person's seer claim is read from plain words, and only from plain words"
     ["I'm the seer. I checked 3 and he is a wolf", [-3]], ["I am the seer, seat 5 is good", [5]], ["I'm not the seer, 3 is a wolf", null],
   ]) assert.deepEqual(same(read(t, day)), want, t);
 });
+
+test("the seer is told whose check would be a night lost: a rival claim, a player checked before", async () => {
+  /* the owner's twelve-seat game, 2026-12-24: he claimed the seer as a werewolf, and the real seer checked him to "make sure" */
+  const ctx = loadAI(), { WW } = ctx, w = WW.newGame({ seed: 1, roles: ["idiot", "wolf", "villager", "wolf", "wolf", "villager", "villager", "wolf", "hunter", "seer", "witch", "villager"] });
+  const G = { w, names: "甲乙丙丁戊己庚辛壬癸子丑".split(""), mem: {}, minds: [], pend: {} }, base = fakeChat(), act = (a) => { assert.equal(WW.act(w, a), null); G.pend = {}; };
+  const ask = async () => { let q = ""; await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: (r) => { q = q || lastMsg(r); return base(r); } }); G.pend = {}; return q; };
+  act({ target: 5 }); act({ save: true });
+  assert.doesNotMatch(await ask(), /NOTHING NEW/, "night 1: everybody is unknown");
+  act({ target: 6 });
+  for (let k = 0; k < 12; k++) {
+    const d = WW.next(w);
+    act({ text: "过。", ...(d.seat === 9 ? { claim: { role: "seer", results: [{ s: 6, wolf: false }] } } : d.seat === 3 ? { claim: { role: "seer", results: [{ s: 2, wolf: true }] } } : {}) });
+  }
+  act({ votes: Array(12).fill(null).map((x, k) => (k === 2 ? 3 : 2)) }); act({ text: "冤枉。" });
+  act({ target: 11 }); act({});
+  const q = await ask();
+  assert.match(q, /seat 4 「丁」 also claims the seer\. You are the seer, so that is a lie/);
+  assert.match(q, /A CHECK WOULD TELL YOU NOTHING NEW about seat 7 \(checked already\), seat 4 \(claims the seer against you: known to lie\)\. Whose side you do not know: seats 1, 2, 5, 6, 8, 9, 11, 12\./);
+  assert.match(q, /Choose one player to check: seats 1, 2, 4, 5/, "the choice stays the seer's");
+  /* nobody else is told whose claim is the lie */
+  for (const i of [0, 1, 3, 5, 8, 10]) assert.equal(ctx.WWRef.view(w, i, "speech").seer, null);
+});

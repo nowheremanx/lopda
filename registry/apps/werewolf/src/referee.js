@@ -210,7 +210,11 @@ var WWRef = (function () {
       flip: (w.flip || []).slice(), claims: claims(w), votes: votes(w), floor: turn === "speech" || turn === "vote" || turn === "runoff vote" ? floor(w) : null, proven: over ? null : proven(w), count: null, wolf: null, seer: null, witch: null, hunter: null };
     if (!over && r !== "wolf") { v.count = bounds(w, i); v.count.table = bounds(w, null); }
     if (r === "wolf") v.wolf = wolfView(w, i, turn);
-    if (r === "seer") v.seer = { checks: w.events.filter(function (e) { return e.k === "check"; }).map(function (e) { return { s: e.s, wolf: e.wolf, d: e.d }; }) };
+    if (r === "seer") v.seer = { checks: w.events.filter(function (e) { return e.k === "check"; }).map(function (e) { return { s: e.s, wolf: e.wolf, d: e.d }; }),
+      /* whoever else claims the seer lies, and the seer alone knows it at once: a check on them is a night lost (the owner's
+         game, 2026-12-24). good: still in and proven good to all */
+      rivals: v.claims.filter(function (c) { return c.s !== i; }).map(function (c) { return c.s; }),
+      good: v.live.filter(function (x) { return v.proven && v.proven.good[x]; }) };
     if (r === "hunter") v.hunter = { shot: turn === "shot" ? "now" : w.alive[i] ? "ready" : "gone" };
     if (r === "witch") {
       var x = v.witch = { save: null, poison: null, canSave: w.potions.save, canPoison: w.potions.poison, victims: [], trueSeer: null };

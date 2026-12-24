@@ -79,8 +79,9 @@ var WWAI = (function () {
     if (r === "seer") return "HOW TO PLAY THE SEER: claim the seer in your first speech and give your check; a seer who " +
       "hides lets a werewolf claim first, and the table then follows the werewolf. Whenever you claim, list all your " +
       "checks in \"claim\". WHOM TO CHECK: a player whose side would change today's vote (a loud accuser, someone who " +
-      "claimed a role, someone the table is split on), never one whose side you can already tell (a player the night " +
-      "killed is good). IF SOMEONE CLAIMS THE SEER AGAINST YOU: one of you is a werewolf. Make the table check the two " +
+      "claimed a role other than yours, someone the table is split on), never one whose side you can already tell (a player the night " +
+      "killed is good). IF SOMEONE CLAIMS THE SEER AGAINST YOU: they lie, so to you they are a werewolf already; never " +
+      "spend a check on them, but bring a new one on somebody else. Make the table check the two " +
       "stories against the facts: whose checks fit the deaths and the votes, who called a dead good player a werewolf, " +
       "whom each of you protected. Ask the witch to say whom she saved if that settles it. Give one new check every day. " +
       "In last words always give all your checks and whom to vote for.";
@@ -269,6 +270,20 @@ var WWAI = (function () {
     return out.join(" ");
   }
 
+  /* the seer's night: whose card is known already, and who is left to learn about */
+  function whomToCheck(v) {
+    var f = v.seer, done = {}, out = [], left;
+    function add(list, why) {
+      list = list.filter(function (x) { return x !== v.me && !done[x] && v.live.indexOf(x) >= 0; });
+      list.forEach(function (x) { done[x] = 1; });
+      if (list.length) out.push((list.length > 1 ? "seats " : "seat ") + seats(list) + " (" + why + ")");
+    }
+    add(f.checks.map(function (e) { return e.s; }), "checked already");
+    add(f.rivals, "claims the seer against you: known to lie");
+    add(f.good, "proven good to all");
+    left = v.live.filter(function (x) { return x !== v.me && !done[x]; });
+    return out.length && left.length ? "A CHECK WOULD TELL YOU NOTHING NEW about " + out.join(", ") + ". Whose side you do not know: seats " + seats(left) + "." : "";
+  }
   /* what only seat i knows, said again plainly every turn: the question that brought it is kept only as a short tag */
   function secrets(G, v) {
     var out = [], isIn = function (x) { return v.live.indexOf(x) >= 0; }, name = function (x) { return who(G, x); };
@@ -299,6 +314,9 @@ var WWAI = (function () {
     }
     if (v.seer) out.push(v.seer.checks.length ? "Your checks so far: " + v.seer.checks.map(function (e) { return who(G, e.s) + (e.wolf ? " WEREWOLF" : " good") + " (night " + e.d + ")"; }).join("; ") +
       ". PRIVATE: only you know them; giving them shows you are the seer." : "You have no checks yet.");
+    if (v.seer && v.seer.rivals.length) out.push(v.seer.rivals.map(name).join(" and ") + (v.seer.rivals.length > 1 ? " also claim" : " also claims") +
+      " the seer. You are the seer, so that is a lie, and only a werewolf has a reason to tell it: count them as a werewolf without a check.");
+    if (v.seer && v.turn === "check") out.push(whomToCheck(v));
     if (v.hunter) out.push("Your shot: " + { now: "ready, now or never", ready: "ready; it fires only if the werewolves kill you or you are voted out, not if you are poisoned", gone: "spent or lost" }[v.hunter.shot] + ".");
     if (v.witch) {
       var x = v.witch;
