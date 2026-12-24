@@ -126,7 +126,7 @@ var WWAI = (function () {
     /* a werewolf */
     return "HOW TO PLAY A WEREWOLF: while the good side can still outvote you, look like a good player: give reasons a good player would give, and take a side early. Your teammates are on " +
       "your side even when one of them speaks openly: never vote against a teammate to look good once your votes are enough to win. CLAIMING THE SEER: one of you, and only one, claims the seer on day 1, " +
-      "best before or right after the real one: a real seer nobody contradicts costs you the game. Whoever claims first among you is the one; the others never claim it. Keep a fake seer's checks consistent: the same " +
+      "best before or right after the real one: a real seer nobody contradicts costs you the game. You agree on night 1 who it is; the others never claim it. Keep a fake seer's checks consistent: the same " +
       "checks every day plus one new one; call good players good (never call a werewolf a player who is proven good), and call the real seer or a strong good player a werewolf. List your made-up checks in \"claim\". " +
       "THE KILLS: you win when " + gods + " or " + vil + " are out, so count both sides and finish the one that is nearer. First the real seer, once they have claimed: that is one god down. Then the witch, before she poisons one of you: look for whoever vouches for a player " +
       "without saying how they know, or is sure about a night. Your kills are listed to you when you choose the next one, not by day: by day you have what the whole table has, and who your teammates are, so read the dawn " +
@@ -334,6 +334,14 @@ var WWAI = (function () {
         ". Every night the seer stays in, one more of you can be found.");
       if (f.bait) out.push("THE SAVE BOUGHT TRUST: on night " + f.bait.d + " your team attacked " + (f.bait.s === v.me ? "you" : name(f.bait.s)) + ", one of your own, and the witch used her save: she most likely takes " +
         (f.bait.s === v.me ? "you" : "them") + " for good and may speak for " + (f.bait.s === v.me ? "you" : "them") + ". Let her be the one to say it: nobody else was told whom the night attacked.");
+      if (f.claimer && v.turn !== "kill" && !v.over) {
+        var c = f.claimer, mine = c.s === v.me;
+        /* four werewolves each left it to another, and the real seer stood alone (the owner's game, 2026-12-24) */
+        if (c.missed) { if (!mine) out.push("YOUR TEAM'S PLAN: " + name(c.s) + " was to claim the seer and did not. If the real seer stands alone, one of you may still do it, as long as no teammate has."); }
+        else if (mine) out.push(c.done ? "YOUR TEAM'S PLAN: you are the one who claims the seer; keep to it." :
+          "YOUR TEAM'S PLAN, agreed on night 1: YOU claim the seer in your speech today, with a made-up check in \"claim\". Your teammates count on it and will not do it themselves.");
+        else out.push("YOUR TEAM'S PLAN, agreed on night 1: " + name(c.s) + (c.done ? " has claimed" : " will claim") + " the seer for you. Do not claim it yourself, and do not show that you knew.");
+      }
       if (f.ruse) out.push("A COIN TOSSED FOR YOUR TEAM says: tonight attack one of your own to win the witch's save. Follow it unless you have a better reason not to.");
       if (f.vouched) out.push("FOR YOUR SEER CLAIM: the witch saved " + f.vouched.map(name).join(", ") + " and may speak for them, so a check that calls them a werewolf sets her against you.");
     }
@@ -586,11 +594,20 @@ var WWAI = (function () {
       var valid = function (j) {
         var t = seatOf(j && j.kill, d.options);
         if (t !== null && d.own.indexOf(t) >= 0 && (wv.saveSpent !== null || wv.inTeam < 2)) t = null; /* nothing to win: a player thrown away */
-        return t === null ? { error: "kill must be one of seats " + opts + "." } : { value: { t: t, say: String((j && j.say) || "").slice(0, L.say), think: thought(j, env) } };
+        return t === null ? { error: "kill must be one of seats " + opts + "." } : { value: { t: t, seer: planned(j, t), say: String((j && j.say) || "").slice(0, L.say), think: thought(j, env) } };
       };
-      var fb = function () { return { t: botAct(G, d).target, say: "", think: "" }; };
+      /* who claims the seer tomorrow: a teammate's seat that is not attacked tonight, or nobody if they say so; a model that
+         forgets it is not asked again, the last of them does it */
+      var plan = w.day === 1 && ws.length > 1, planned = function (j, t) {
+        if (!plan) return null;
+        var free = d.own.filter(function (x) { return x !== t; }), c = j ? seatOf(j.seer, free) : null;
+        return c !== null ? c : j && j.seer !== undefined && nobody(j.seer) ? null : free[free.length - 1];
+      };
+      var act = function (t, c) { var a = { target: t }; if (c != null && c !== t) a.seer = c; return a; };
+      var fb = function () { var t = botAct(G, d).target; return { t: t, seer: planned(null, t), say: "", think: "" }; };
       var ask1 = track(call(G, lead, env, "kill", "Choose tonight's kill" + (d.seats.length > 1 ? " and tell your " + (d.seats.length > 2 ? "teammates" : "teammate") + " why in one line" : "") +
-        ". You may pick seats " + opts + ".", '{"think": "...", "kill": seat number' + (d.seats.length > 1 ? ', "say": "to your teammate"' : "") + "}", valid, fb,
+        ". You may pick seats " + opts + "." + (plan ? " Agree too who of you claims the seer tomorrow, against the real one: seats " + seats(d.own) + ", not the one you attack." : ""),
+        '{"think": "...", "kill": seat number' + (plan ? ', "seer": seat number of the one who claims the seer' : "") + (d.seats.length > 1 ? ', "say": "to your teammate"' : "") + "}", valid, fb,
         { options: d.options, own: d.own, mates: ws.slice(1), proposal: null }, { skip: 1 }));
       out = ask1.then(function (r) {
         /* a lead who sat out: the last wolf decides alone; the only wolf sat out: no kill tonight */
@@ -607,9 +624,9 @@ var WWAI = (function () {
         halt();
         var p = r.value;
         return track(call(G, last2, env, "kill", "Your teammate " + who(G, lead) + " proposes killing " + who(G, p.t) +
-          (p.say ? ": " + LoAgents.quote(p.say, 160) : ".") + " Agree, or pick another; your answer is final. You may pick seats " + opts + ".",
+          (p.say ? ": " + LoAgents.quote(p.say, 160) : ".") + (p.seer != null ? " Tomorrow " + (p.seer === last2 ? "you claim" : who(G, p.seer) + " claims") + " the seer." : "") + " Agree, or pick another; your answer is final. You may pick seats " + opts + ".",
           '{"think": "...", "kill": seat number}', valid, function () { return { t: p.t, think: "" }; },
-          { options: d.options, own: d.own, mates: ws.slice(0, -1), proposal: { by: lead, t: p.t, say: p.say || "" } }, { t: p.t, skip: 1 })).then(function (r2) { return { target: r2.value.t }; });
+          { options: d.options, own: d.own, mates: ws.slice(0, -1), proposal: { by: lead, t: p.t, say: p.say || "", seer: p.seer == null ? null : p.seer } }, { t: p.t, skip: 1 })).then(function (r2) { return act(r2.value.t, p.seer); });
       });
     } else if (d.kind === "witch") {
       var popts = d.options.map(function (x) { return x + 1; }).join(", ");

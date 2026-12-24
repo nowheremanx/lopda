@@ -55,7 +55,7 @@ var WWR = (function () {
     switch (e.k) {
       case "role": s = seat(e.s); if (s < 0 || !ROLES[e.role]) return null; c.s = s; c.role = e.role; break;
       case "mates": c.seats = seatList(e.seats); if (!c.seats) return null; break;
-      case "knife": if (e.s === null) { c.s = null; break; } s = seat(e.s); if (s < 0) return null; c.s = s; break;
+      case "knife": if (e.s === null) { c.s = null; break; } s = seat(e.s); if (s < 0) return null; c.s = s; if (e.seer != null && seat(e.seer) >= 0) c.seer = seat(e.seer); break;
       case "victim": case "out": case "flip": s = seat(e.s); if (s < 0) return null; c.s = s; break;
       case "check": s = seat(e.s); if (s < 0) return null; c.s = s; c.wolf = e.wolf === true; break;
       case "witch":

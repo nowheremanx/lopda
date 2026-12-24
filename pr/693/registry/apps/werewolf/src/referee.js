@@ -199,8 +199,14 @@ var WWRef = (function () {
       /* a teammate dead at dawn went by the poison, or by the team's own attack that the witch did not save */
       mates: team.filter(function (x) { return x !== i; }).map(function (x) { return { s: x, alive: w.alive[x], own: nights.indexOf(x) >= 0 && hit(x), poisoned: nights.indexOf(x) >= 0 && !hit(x) }; }),
       inTeam: inW, others: live.length - inW, mute: live.length - WW.voters(w).length,
-      kills: null, saveSpent: null, seers: null, vouched: null, bait: null, ruse: false
+      kills: null, saveSpent: null, seers: null, vouched: null, bait: null, ruse: false, claimer: null
     };
+    /* who claims the seer for them, agreed on night 1. done: they have; missed: they are out, or had a turn and did not */
+    w.events.forEach(function (e) {
+      if (e.k !== "knife" || e.seer == null) return;
+      var c = e.seer, done = claimed(w, c);
+      v.claimer = { s: c, done: done, missed: !done && (!w.alive[c] || w.events.some(function (t) { return (t.k === "speak" || t.k === "last") && t.s === c; })) };
+    });
     /* one of their own, attacked and saved: the whole team knows whose trust the witch's save bought */
     w.events.forEach(function (e) { if (e.k === "knife" && e.s !== null && isWolf(w, e.s) && saved.indexOf(e.s) >= 0) v.bait = { s: e.s, d: e.d }; });
     /* its own kills only where it needs them, choosing the next one and after the game: told by day, it named, or pointedly
