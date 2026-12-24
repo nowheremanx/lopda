@@ -4,7 +4,7 @@
   "name": "单王",
   "glyph": "单",
   "category": "simulator",
-  "version": "0.2.0-beta",
+  "version": "0.3.0-beta",
   "description": "三分钟午高峰，一根拇指骑电驴：抢单、拼顺路、送上门，三天三个对手，单数第一就是单王。",
   "i18n": {
     "en": {
