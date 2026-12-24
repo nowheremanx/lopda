@@ -24,7 +24,7 @@ function label(song,i){
   var name=S.patName(song,i);
   return i<16 && name===S.defaultPatName(i) ? name : name+" ("+i+")";
 }
-function stepOf(note){ return Math.round(note.t/S.STEP); }
+function stepOf(note){ return S.tickStep(note.t); }
 function velOf(v){ return String(Math.round(v*100)/100); }
 
 /* A short answer can still be unreadable, and a long one can carry a sentence first: walk every brace and keep the first

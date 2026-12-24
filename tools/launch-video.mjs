@@ -561,8 +561,8 @@ async function record() {
     const skipTour = async () => { const b = q.locator("#v-studio .st-tour-box button:visible", { hasText: /Skip|跳过/ }); if (await b.count()) { await b.first().click(); await q.waitForTimeout(300); } };
     await skipTour();
     await q.click("#studio-menu"); await q.waitForTimeout(300);
-    await q.locator("#studio-sheet li", { hasText: T.file }).first().click(); await q.waitForTimeout(300);
-    const [d] = await Promise.all([q.waitForEvent("download", { timeout: 180000 }), q.locator("#studio-sheet li", { hasText: /WAV/ }).first().click()]);
+    for (const act of ["tab-m.file", "export", "export-wav"]) { await q.click(`#studio-sheet [data-act="${act}"]`); await q.waitForTimeout(300); }
+    const [d] = await Promise.all([q.waitForEvent("download", { timeout: 180000 }), q.click('#studio-sheet [data-act="export-go"]')]);
     const wav = resolve(file).replace(/\.json$/, "") + ".wav"; await d.saveAs(wav); console.log("studio-tape:", wav);
     await q.waitForFunction(() => document.getElementById("toast").hidden, null, { timeout: 15000 }).catch(() => {}); await q.waitForTimeout(500);
     /* --slot=<n>: start the chain at bar n (1-based): the song screen's play key starts from the selected slot, so the picture can match the
@@ -633,16 +633,15 @@ async function record() {
     const skipTour = async () => { const b = p.locator("#v-studio .st-tour-box button:visible", { hasText: /Skip|跳过/ }); if (await b.count()) { await b.first().click(); await p.waitForTimeout(300); } };
     await skipTour();
     await p.click("#studio-menu"); await p.waitForTimeout(300);
-    await p.locator("#studio-sheet li", { hasText: T.library }).first().click(); await p.waitForTimeout(500);
-    await p.locator("#studio-sheet .st-proj-list li").first().click(); await p.waitForTimeout(400);
-    await p.locator("#studio-sheet .st-proj-list li").nth(0).click(); await p.waitForTimeout(300);   /* neo-soul */
-    await p.locator("#studio-sheet .st-ask .btn:not(.ghost)").click(); await p.waitForTimeout(800);
+    for (const act of ["tab-m.file", "lib"]) { await p.click(`#studio-sheet [data-act="${act}"]`); await p.waitForTimeout(500); }
+    await p.click('#studio-sheet .st-chip[data-folder="demo"]'); await p.waitForTimeout(400);
+    await p.locator('#studio-sheet [data-act="template"]').first().click(); await p.waitForTimeout(800);   /* neo-soul */
     await skipTour();
     /* the music: the same tape through the WAV export */
     await p.click("#studio-menu"); await p.waitForTimeout(300);
-    await p.locator("#studio-sheet li", { hasText: T.file }).first().click(); await p.waitForTimeout(300);
+    for (const act of ["tab-m.file", "export", "export-wav"]) { await p.click(`#studio-sheet [data-act="${act}"]`); await p.waitForTimeout(300); }
     const [d] = await Promise.all([p.waitForEvent("download", { timeout: 120000 }),
-      p.locator("#studio-sheet li", { hasText: /WAV/ }).first().click()]);
+      p.click('#studio-sheet [data-act="export-go"]')]);
     await d.saveAs(join(OUT, "music.wav")); console.log("music.wav");
     await p.waitForTimeout(1500);
     await p.click('#studio-screens .st-scr[data-screen="drums"]'); await p.waitForTimeout(400); await skipTour();

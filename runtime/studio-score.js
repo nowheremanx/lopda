@@ -51,7 +51,11 @@ function parseBeat(str){
     out.push({deg:Number(m[2]),oct:n,acc:m[1]==="#"?1:(m[1]==="b"?-1:0),len16:0,tie:!!m[5],hold:false,dotted:!!m[4]});
     pos=re.lastIndex;
   }
-  if(out.length===3) return {error:"triplet"};
+  /* three tokens are an eighth-note triplet (12.26): a third of the beat each, and a dot has no neighbour to share with */
+  if(out.length===3){
+    for(i=0;i<3;i++){ if(out[i].dotted) return {error:"length"}; delete out[i].dotted; out[i].len16=4/3; }
+    return out;
+  }
   if(out.length!==1 && out.length!==2 && out.length!==4) return {error:"tokens"};
   base=4/out.length;
   for(i=0;i<out.length;i++) out[i].len16=base;
@@ -311,7 +315,7 @@ function toSong(input,now,opts){
         token=tokens[k];
         if(token.hold){cursor+=4;continue;}
         if(token.deg===0){
-          notes.melody.push({t:cursor*LopdaSong.STEP,len:1,deg:0,vel:LopdaSong.REST_VEL});
+          notes.melody.push({t:Math.round(cursor*LopdaSong.STEP),len:1,deg:0,vel:LopdaSong.REST_VEL});
           active=null; cursor+=token.len16; continue;
         }
         midi=LopdaSong.tonic("melody",pc)+SCALE[mode][token.deg-1]+12*token.oct+token.acc;
@@ -321,7 +325,7 @@ function toSong(input,now,opts){
           midi=nearestMidi(LopdaSong.tonic("melody",pc)+SCALE[mode][token.deg-1]+token.acc,previousMidi);
         }
         if(!(active && active.tie && active.midi===midi)){
-          notes.melody.push({t:cursor*LopdaSong.STEP,len:1,deg:0,vel:LopdaSong.NOTE_VEL});
+          notes.melody.push({t:Math.round(cursor*LopdaSong.STEP),len:1,deg:0,vel:LopdaSong.NOTE_VEL});
           active={midi:midi,tie:token.tie};
           barPitches.push(midi);
         } else active.tie=token.tie;
