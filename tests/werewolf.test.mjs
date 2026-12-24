@@ -298,5 +298,9 @@ test("what the prompts advise is what wins between rule bots, on every board (to
     assert.ok(wolf("no-save") > usual + 0.03, seats + ": the witch saves on night 1");
     assert.ok(wolf("no-poison") > usual + 0.03 && wolf("poison-night-2") < usual, seats + ": the poison is used, and early");
     assert.ok(wolf("finish-gods") > wolf("finish-villagers"), seats + ": after the seer, the gods are nearer than the villagers");
+    /* 自刀, once the table trusts whom the witch saved: worth it while she nearly always saves, not when she saves half the time */
+    const self = (id, save) => planRate(e2, by[id], 0.55, 1000, 1, seats, save), plain = self("saved-trusted", 1);
+    assert.ok(self("self-kill", 1) > plain + 0.05 && self("self-kill", 1) > self("self-kill-claim", 1), seats + ": a quiet werewolf, not the one who claims the seer");
+    assert.ok(self("self-kill", 0.5) < self("saved-trusted", 0.5), seats + ": a witch who saves half the time makes it a loss");
   }
 });

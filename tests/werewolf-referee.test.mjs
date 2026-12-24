@@ -82,10 +82,9 @@ test("the look-ups say what the record says, and nothing that is only likely", (
   assert.match(say(2, "votes", [1, 9]), /day 1, seat 2 voted for seat 11, seat 10 voted for seat 11\. The same player in 1 of 1 vote\./);
   assert.match(say(3, "suppose", [1, 9]), /^Nothing certain rules out seats 2, 10 as werewolves \(that does not make it so\)\. 2 more werewolves are then among seats 1, 3, 5, 6, 7, 8, 9, 11, 12, in or out\./);
   assert.match(say(3, "suppose", [2, 9]), /The seer claim of seat 11 would be false/);
-  assert.match(say(3, "suppose", [1, 10]), /^No, .*seats 2, 11 died in the night, and at most one/);
+  assert.match(say(3, "suppose", [1, 10]), /^Nothing certain rules out seats 2, 11 .*Seats 2, 11 died in the night, so that needs the werewolves to have attacked one of their own with nobody saving them: very unlikely/);
   assert.match(say(3, "suppose", [3, 9]), /^No, .*seat 4 is certainly good/, "a player knows their own card");
-  assert.match(say(6, "suppose", [5]), /^No, .*seat 6 is certainly good/, "the witch knows whom she saved");
-  assert.doesNotMatch(say(3, "suppose", [5]), /certainly good/, "and nobody else does");
+  assert.doesNotMatch(say(6, "suppose", [5]), /certainly good/, "whom the witch saved may have been attacked by their own");
   assert.match(say(3, "suppose", [4, 5, 7, 8, 9]), /only 4 werewolves/);
   assert.doesNotMatch(say(4, "suppose", [6]), /certainly good/, "a werewolf is told what the table could say, not what it knows");
 });
@@ -201,10 +200,55 @@ test("a night with nobody dead is the save, and every seat is told so: the werew
   let q = "", sys = "";
   await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: (r) => { q = lastMsg(r); sys = r.messages[0].content; return base(r); } });
   assert.match(sys, /they must, every night/);
-  assert.match(q, /PROVEN TO ALL: Nobody died on night 1, so the witch spent her one save that night \(the werewolves must attack every night\): from now on every attack kills\. It is no sign of who anybody is\./);
+  assert.match(q, /PROVEN TO ALL: Nobody died on night 1, so the witch spent her one save that night \(the werewolves must attack every night\): from now on every attack kills\. It is no sign of who anybody is, and the player she saved is not proven good\./);
   assert.match(q, /It is day 1 and little is known: do not guess about the night\./);
   /* a werewolf seat whose line dropped and sat out is the one other way, and then it is not claimed */
   assert.equal(WWRef.proven(start(false)).quiet, null);
+});
+test("the werewolves may attack one of their own, on every board: saved, the team knows whose trust it bought and nobody else hears of it", async () => {
+  /* the owner, 2026-12-24: "统统开放自刀" */
+  const ctx = loadAI(), { WW, WWRef } = ctx, base = fakeChat();
+  for (const seats of [6, 9, 12]) for (const save of [true, false]) {
+    const w = WW.newGame({ seed: 6, seats }), d = WW.next(w), own = d.own[0], G = { w, names: "甲乙丙丁戊己庚辛壬癸子丑".split("").slice(0, seats), mem: {}, minds: [], pend: {} };
+    assert.equal(d.own.join(), w.roles.map((r, k) => k).filter((k) => w.roles[k] === "wolf").join());
+    assert.equal(WW.act(w, { target: own }), null); assert.equal(WW.act(w, { save }), null);
+    assert.equal(WW.act(w, { target: w.roles.findIndex((r) => r !== "seer" && r !== "wolf") }), null);
+    assert.equal(w.alive[own], save);
+    w.roles.forEach((r, i) => {
+      const v = WWRef.view(w, i, "speech");
+      if (r !== "wolf") { assert.equal(v.wolf, null); assert.ok(!v.proven.good[own]); return; }
+      assert.deepEqual(same(v.wolf.bait), save ? { s: own, d: 1 } : null);
+      if (i !== own) assert.deepEqual(same(v.wolf.mates.find((m) => m.s === own)), { s: own, alive: save, own: !save, poisoned: false });
+    });
+    while (WW.next(w).kind === "last" || WW.next(w).kind === "speak") {
+      const e = WW.next(w); let q = "";
+      await ctx.WWAI.decide(G, e, { lang: "zh", chat: (r) => { q = q || lastMsg(r); return base(r); } });
+      G.pend = {};
+      assert.equal(/THE SAVE BOUGHT TRUST/.test(q), save && w.roles[e.seat] === "wolf", w.roles[e.seat]);
+      assert.equal(/most likely good, unless they attacked one of their own/.test(q), w.roles[e.seat] === "witch");
+      WW.act(w, { text: "过" });
+    }
+  }
+});
+test("the werewolves' prompt offers their own only while the save may still be there, and a coin of the deal says when to try it", async () => {
+  const ctx = loadAI(), { WW } = ctx, base = fakeChat();
+  let coins = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const w = WW.newGame({ seed, seats: 9 });
+    if (ctx.WWRef.view(w, WW.next(w).seats[0], "kill").wolf.ruse) coins++;
+  }
+  assert.ok(coins > 30 && coins < 70, "about one game in four: " + coins);
+  const w = WW.newGame({ seed: 6, seats: 9 }), G = { w, names: "甲乙丙丁戊己庚辛壬".split(""), mem: {}, minds: [], pend: {} }, asked = [];
+  const own = WW.next(w).own, pickOwn = (r) => { asked.push(lastMsg(r)); const j = { think: "x", kill: own[1] + 1, say: "自刀" }, p = Promise.resolve({ text: JSON.stringify(j), json: j, usage: {} }); p.stop = () => {}; return p; };
+  assert.deepEqual(same(await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: pickOwn })), { target: own[1] });
+  assert.match(asked[0], /or, for the witch's save and at your own risk, one of you: seats? ?\d|one of you: \d/);
+  assert.equal(WW.act(w, { target: own[1] }), null); WW.act(w, { save: true }); WW.act(w, { target: own[0] });
+  while (WW.next(w).kind === "speak") WW.act(w, { text: "过" });
+  WW.act(w, { votes: Array(9).fill(null) }); G.pend = {}; asked.length = 0;
+  const a = await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: pickOwn });
+  assert.doesNotMatch(asked[0], /one of you:/);
+  assert.ok(!own.includes(a.target), "with the save spent it would only throw a werewolf away: sent back, then the rule bot");
+  void base;
 });
 test("every role has a plan of its own for six, nine and twelve seats, and none names a role that is not at the table", () => {
   const ctx = loadAI(), { WW, WWAI } = ctx, plans = {};

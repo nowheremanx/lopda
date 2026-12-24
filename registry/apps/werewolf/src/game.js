@@ -258,7 +258,15 @@
     var a = asking, c = a.ctx, k = a.kind;
     if (k === "kill") {
       box.appendChild(el("p", "q", c.proposal ? fmt(T.askKillProp, { who: seatName(c.proposal.by), t: seatName(c.proposal.t) }) + (c.proposal.say ? " " + LoAgents.quote(c.proposal.say, 80) : "") : T.askKill));
-      box.appendChild(seatRow(c.options, function (x) { a.resolve({ t: x, say: "" }); }));
+      var own = c.own || [], sure = null;
+      box.appendChild(seatRow(c.options.filter(function (x) { return own.indexOf(x) < 0; }), function (x) { a.resolve({ t: x, say: "" }); }));
+      /* their own on a line apart and with a second press: a slip there costs a werewolf */
+      var ownQ = el("p", "q", T.askOwn);
+      box.appendChild(ownQ);
+      box.appendChild(seatRow(c.options.filter(function (x) { return own.indexOf(x) >= 0; }), function (x) {
+        if (sure === x) { a.resolve({ t: x, say: "" }); return; }
+        sure = x; ownQ.textContent = fmt(T.askOwnSure, { who: seatName(x) });
+      }));
     } else if (k === "potions") {
       box.appendChild(el("p", "q", c.victim !== null ? fmt(T.askVictim, { who: seatName(c.victim) }) : T.askNoVictim));
       var row = el("div", "row");

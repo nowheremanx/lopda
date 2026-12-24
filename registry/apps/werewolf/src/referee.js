@@ -112,22 +112,23 @@ var WWRef = (function () {
   }
 
   /* what the public events prove, by the rules alone. nights: who died in the night; pair: the two of one night, which
-     takes the werewolves' kill and the witch's one poison, so every other night's death was a kill, and the werewolves
-     cannot kill one of their own. shots: fired in the open; a shot kept is private to the hunter */
+     takes the werewolves' kill and the witch's one poison, so every other night's death was a kill (kills). A kill is nearly
+     always a good player's, but not proven: the werewolves may attack one of their own, and lose them when nobody saves.
+     shots: fired in the open; a shot kept is private to the hunter */
   function proven(w) {
-    var p = { good: {}, nights: [], pair: null, shots: [], by: {}, quiet: null }, last = null, hit = true;
+    var p = { good: {}, nights: [], kills: [], pair: null, shots: [], by: {}, quiet: null }, last = null, hit = true;
     w.events.forEach(function (e) {
       if (e.k === "votes") last = e;
       if (e.k === "out" || e.k === "flip") p.by[e.s] = last.voters.filter(function (x) { return last.votes[x] === e.s; });
       if (e.k === "shot" && !e.to) { p.good[e.s] = 1; p.shots.push({ s: e.s, t: e.t }); }
       if (e.k === "flip") p.good[e.s] = 1;
-      /* nobody dead: the werewolves have to attack every night, and never one of their own, so it was the witch's one save.
+      /* nobody dead: the werewolves have to attack every night, so it was the witch's one save.
          Only a werewolf seat whose line dropped and sat the night out leaves no attack; the table was told of that */
       if (e.k === "knife") hit = e.s !== null;
       if (e.k === "dawn" && !e.dead.length && hit) p.quiet = e.d;
       if (e.k === "dawn") { p.nights = p.nights.concat(e.dead); if (e.dead.length > 1) p.pair = e.dead.slice(); }
     });
-    if (p.pair) p.nights.forEach(function (x) { if (p.pair.indexOf(x) < 0) p.good[x] = 1; });
+    if (p.pair) p.kills = p.nights.filter(function (x) { return p.pair.indexOf(x) < 0; });
     return p;
   }
 
@@ -137,21 +138,25 @@ var WWRef = (function () {
     for (x in p.good) c.good[x] = 1;
     if (i !== null) c.good[i] = 1;
     if (r === "seer") w.events.forEach(function (e) { if (e.k === "check") (e.wolf ? c.bad : c.good)[e.s] = 1; });
-    if (r === "witch") {
-      var pz = null;
-      w.events.forEach(function (e) { if (e.k === "victim") c.good[e.s] = 1; if (e.k === "witch" && e.poison != null) pz = e.poison; });
-      if (w.step === "witch" && w.potions.save && w.night.victim !== null) c.good[w.night.victim] = 1; /* tonight's, as her question says */
-      p.nights.forEach(function (y) { if (y !== pz) c.good[y] = 1; }); /* not her poison: the werewolves' kill */
-    }
     return c;
+  }
+  /* the dead seat i takes for good when it counts: killed by the werewolves' attack, as far as i can tell. Not certain: an
+     attack on one of their own that nobody saved. That would only make the werewolves fewer, so the most there can be holds */
+  function killed(w, i) {
+    var p = proven(w), pz = null;
+    if (i === null || w.roles[i] !== "witch") return p.kills;
+    w.events.forEach(function (e) { if (e.k === "witch" && e.poison != null) pz = e.poison; });
+    return p.nights.filter(function (y) { return y !== pz; });
   }
   /* how few and how many werewolves can still be in, for what seat i knows for certain (i null: what the whole table can
      say): every way the players out can split into werewolves, gods and villagers that the rules allow, given that the
      game is still on (a werewolf, a god and a villager at least are in). lastV, lastG: could a wrong vote now take the
-     last villager, the last god; open: the players in that seat i cannot be sure are good */
-  function bounds(w, i) {
+     last villager, the last god; open: the players in that seat i cannot be sure are good. An attack of the werewolves on
+     their own that nobody saved is left out (killed()): hi is certain, lo is not quite */
+  function bounds(w, i, strict) {
     var B = board(w), K = B.wolves, v = B.villagers, g = B.gods, p = proven(w), c = certain(w, i), good = c.good, bad = c.bad, x, r = i === null ? "" : w.roles[i];
     var flip = w.flip || [];
+    if (!strict) killed(w, i).forEach(function (y) { if (!bad[y]) good[y] = 1; });
     function god(y) { return flip.indexOf(y) >= 0 || p.shots.some(function (e) { return e.s === y; }) || y === i && !!WW.GODS[r]; }
     var outs = 0, sure = 0, maybe = 0, night = 0, poisoned = 0, godsOut = 0, godsIn = 0, open = [];
     for (x = 0; x < B.n; x++) {
@@ -161,7 +166,7 @@ var WWRef = (function () {
       if (good[x]) { if (god(x)) godsOut++; } else if (bad[x]) { sure++; if (n0) poisoned = 1; } else if (n0) night++; else maybe++;
     }
     var b = { lo: K, hi: 0, lastV: false, lastG: false, open: open };
-    for (var wo = sure; wo <= Math.min(K - 1, sure + maybe + Math.min(night, 1 - poisoned)); wo++) {
+    for (var wo = sure; wo <= Math.min(K - 1, sure + maybe + (strict ? night : Math.min(night, 1 - poisoned))); wo++) {
       for (var vo = 0; vo <= Math.min(v - 1, outs - wo - godsOut); vo++) {
         var go = outs - wo - vo;
         if (go > g - Math.max(1, godsIn)) continue;
@@ -170,7 +175,8 @@ var WWRef = (function () {
         if (go === g - 1 && !flip.some(function (y) { return w.alive[y]; })) b.lastG = true;
       }
     }
-    return b;
+    /* more good players dead than the game allows: one of the kills was their own after all */
+    return b.hi || strict ? b : bounds(w, i, true);
   }
 
   /* ---------- the werewolves' night ---------- */
@@ -187,13 +193,16 @@ var WWRef = (function () {
   function wolfView(w, i, turn) {
     var live = WW.alive(w), team = [], v;
     for (var k = 0; k < WW.count(w); k++) if (isWolf(w, k)) team.push(k);
+    function hit(x) { return w.events.some(function (e) { return e.k === "knife" && e.s === x; }); }
     var nights = proven(w).nights, inW = team.filter(function (x) { return w.alive[x]; }).length, saved = spared(w);
     v = {
-      /* a teammate dead at dawn went by the poison, whatever else: the werewolves cannot attack their own */
-      mates: team.filter(function (x) { return x !== i; }).map(function (x) { return { s: x, alive: w.alive[x], poisoned: nights.indexOf(x) >= 0 }; }),
+      /* a teammate dead at dawn went by the poison, or by the team's own attack that the witch did not save */
+      mates: team.filter(function (x) { return x !== i; }).map(function (x) { return { s: x, alive: w.alive[x], own: nights.indexOf(x) >= 0 && hit(x), poisoned: nights.indexOf(x) >= 0 && !hit(x) }; }),
       inTeam: inW, others: live.length - inW, mute: live.length - WW.voters(w).length,
-      kills: null, saveSpent: null, seers: null, vouched: null
+      kills: null, saveSpent: null, seers: null, vouched: null, bait: null, ruse: false
     };
+    /* one of their own, attacked and saved: the whole team knows whose trust the witch's save bought */
+    w.events.forEach(function (e) { if (e.k === "knife" && e.s !== null && isWolf(w, e.s) && saved.indexOf(e.s) >= 0) v.bait = { s: e.s, d: e.d }; });
     /* its own kills only where it needs them, choosing the next one and after the game: told by day, it named, or pointedly
        shielded, the player it had attacked, which only the werewolves and the witch can know (0.8.1) */
     if (turn === "kill" || turn === "after") v.kills = w.events.filter(function (e) { return e.k === "knife"; }).map(function (e) {
@@ -201,8 +210,11 @@ var WWRef = (function () {
     });
     if (turn === "kill") {
       if (saved.length) v.saveSpent = saved[0];
+      /* one game in four, a coin of the deal tells the team to think of attacking its own on night 1: asked cold, a model
+         does the same thing every game, and a ruse that is always or never played fools nobody */
+      v.ruse = w.day === 1 && inW > 1 && (Math.imul(w.seed ^ 0x2c1b3c6d, 0x297a2d39) >>> 24) % 4 === 0;
       v.seers = live.filter(function (x) { return !isWolf(w, x) && claimed(w, x); });
-    } else if (turn !== "after" && saved.length && claimed(w, i)) v.vouched = saved; /* playing the seer already: the witch can catch that lie */
+    } else if (turn !== "after" && saved.length && claimed(w, i)) v.vouched = saved; /* playing the seer already: the witch will doubt that check */
     return v;
   }
 
@@ -221,15 +233,14 @@ var WWRef = (function () {
       good: v.live.filter(function (x) { return v.proven && v.proven.good[x]; }) };
     if (r === "hunter") v.hunter = { shot: turn === "shot" ? "now" : w.alive[i] ? "ready" : "gone" };
     if (r === "witch") {
-      var x = v.witch = { save: null, poison: null, canSave: w.potions.save, canPoison: w.potions.poison, victims: [], trueSeer: null };
+      var x = v.witch = { save: null, poison: null, canSave: w.potions.save, canPoison: w.potions.poison, victims: [], seers: [] };
       w.events.forEach(function (e) {
         if (e.k === "witch" && e.save) x.save = { s: e.saved, d: e.d };
         if (e.k === "witch" && e.poison != null) x.poison = { s: e.poison, d: e.d };
-        /* the werewolves can attack only a player who is not one of them (rules.js next()), so each of these is good */
+        /* most likely good, not certainly: the werewolves may attack one of their own to win her save */
         if (e.k === "victim" && hears(e, i)) x.victims.push({ s: e.s, d: e.d });
       });
-      var sure = x.victims.filter(function (e) { return claimed(w, e.s); });
-      if (sure.length === 1) x.trueSeer = sure[0].s;
+      x.seers = x.victims.filter(function (e) { return claimed(w, e.s); }).map(function (e) { return e.s; });
     }
     return v;
   }
@@ -253,11 +264,11 @@ var WWRef = (function () {
       votes: vs.map(function (v) { return { d: v.d, pk: v.pk, a: target(v, x), b: target(v, y) }; }).filter(function (v) { return v.a !== undefined && v.b !== undefined; }) };
     var K = board(w).wolves, me = isWolf(w, i) ? null : i, c = certain(w, me), p = proven(w), inn = function (a) { return q.s.indexOf(a) >= 0; };
     var out = { k: q.k, s: q.s.slice(), of: K, rest: K - q.s.length, good: q.s.filter(function (a) { return c.good[a]; }), missed: [], nights: [], over: false, from: [], lies: [], votes: [] };
-    /* werewolves cannot be killed by their own, and there is one poison: two of the night's dead cannot both be */
+    /* there is one poison: two of the night's dead are both werewolves only if one was attacked by their own and not saved */
     out.nights = q.s.filter(function (a) { return p.nights.indexOf(a) >= 0; });
     for (var k = 0; k < WW.count(w); k++) if (!inn(k) && !c.good[k]) { out.from.push(k); if (c.bad[k]) out.missed.push(k); }
     out.over = out.rest === 0 && !q.s.some(function (a) { return w.alive[a]; });
-    out.can = !out.good.length && out.rest >= 0 && out.nights.length < 2 && !out.over && out.from.length >= out.rest && out.missed.length <= out.rest;
+    out.can = !out.good.length && out.rest >= 0 && !out.over && out.from.length >= out.rest && out.missed.length <= out.rest;
     /* the seer claims that would then be false: a listed player called good; with all of them listed, any other called a werewolf */
     claims(w).forEach(function (c2) {
       if (!inn(c2.s) && c2.checks.some(function (t) { return t.wolf ? out.rest === 0 && !inn(t.s) : inn(t.s); })) out.lies.push(c2.s);

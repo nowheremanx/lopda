@@ -81,9 +81,23 @@ const finish = (villagers) => ({ WWBots }, s, d, a, p, rng) => {
   if (d.kind !== "wolf") return;
   const k = WWBots.know(s, d.seats[0]);
   if (k.order.some((x) => d.options.includes(x))) return; /* the claimed seer first, either way */
-  const o = d.options.filter((x) => (s.roles[x] === "villager") === villagers);
+  const o = d.options.filter((x) => !isWolf(s, x) && (s.roles[x] === "villager") === villagers);
   return o.length ? { target: oneOf(rng, o) } : undefined;
 };
+function trustSaved(whom) {
+  return (eng, s, d, a, p, rng) => {
+    if (d.kind === "wolf" && s.day === 1 && whom) return { target: whom === "claimer" ? d.own[0] : d.own[d.own.length - 1] };
+    if (d.kind !== "vote") return;
+    const e = s.events.find((x) => x.k === "witch" && x.save);
+    if (!e) return;
+    const x = e.saved, votes = a.votes.slice(), real = s.roles.indexOf("seer");
+    /* one other target for all of the good side who would have voted for the saved player, unless the real seer checked them */
+    if (s.events.some((c) => c.k === "check" && c.s === x && c.wolf) || !s.alive[x]) return;
+    const o = d.options.filter((y) => y !== x), t = o.length ? hunch(s, o, p, rng) : null;
+    votes.forEach((v, i) => { if (v === x && !isWolf(s, i) && i !== real) votes[i] = t === i ? null : t; });
+    return { votes };
+  };
+}
 export const PLANS = [
   { id: "usual", zh: "预言家第一天跳，一狼悍跳，女巫首夜救人、只毒认定的狼" },
   { id: "seer-day-2", zh: "预言家第二天才跳", p: { seerReveal: 2 } },
@@ -94,17 +108,23 @@ export const PLANS = [
   { id: "poison-night-3", zh: "女巫第三夜起有怀疑就毒", fn: poisonFrom((s) => s.day >= 3) },
   { id: "spare-seer", zh: "狼夜里不刀跳出来的预言家", fn: ({ WWBots }, s, d, a, p, rng) => {
     if (d.kind !== "wolf") return;
-    const k = WWBots.know(s, d.seats[0]), o = d.options.filter((x) => !k.order.includes(x) && !k.open.includes(x));
+    const k = WWBots.know(s, d.seats[0]), o = d.options.filter((x) => !isWolf(s, x) && !k.order.includes(x) && !k.open.includes(x));
     return o.length ? { target: oneOf(rng, o) } : undefined;
   } },
   { id: "finish-villagers", zh: "刀完预言家专刀平民（看牌）", fn: finish(true) },
   { id: "finish-gods", zh: "刀完预言家专刀神（看牌）", fn: finish(false) },
+  /* 自刀: with vouch, the good side leaves whoever the witch saved alone unless a claim it believes says otherwise, as a
+     table does once the witch speaks up. "saved" is the same trust with an ordinary first kill, to compare with */
+  { id: "saved-trusted", zh: "被女巫救的人大家都信，狼照常刀好人", p: { save1: "chance" }, fn: trustSaved(null) },
+  { id: "self-kill", zh: "同上，但狼第一夜刀不跳预言家的自己人", p: { save1: "chance" }, fn: trustSaved("quiet") },
+  { id: "self-kill-claim", zh: "同上，但狼第一夜刀要悍跳的那匹", p: { save1: "chance" }, fn: trustSaved("claimer") },
   { id: "hunter-keeps", zh: "猎人从不开枪", min: 9, fn: (eng, s, d) => d.kind === "shot" ? { target: null } : undefined },
   { id: "hunter-guesses", zh: "猎人没把握也开枪", min: 9, fn: (eng, s, d, a, p, rng) => d.kind === "shot" && a.target == null ? { target: hunch(s, d.options, p, rng) } : undefined },
 ];
 export const PLAN_SENSE = [0.4, 0.55, 0.7];
-export function planRate(eng, plan, sense, games, seed0 = 1, seats = 6) {
+export function planRate(eng, plan, sense, games, seed0 = 1, seats = 6, save = 1) {
   const p = { seerReveal: 1, fakeClaim: 1, sense, read: sense, ...(plan.p || {}) };
+  if (p.save1 === "chance") p.save1 = save; /* how often the witch saves on night 1 */
   let wolf = 0;
   for (let g = 0; g < games; g++) if (playGame(eng, seed0 + g, p, seats, plan.fn).winner === "wolf") wolf++;
   return wolf / games;
