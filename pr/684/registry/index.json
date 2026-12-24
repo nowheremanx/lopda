@@ -2036,14 +2036,14 @@
         "................",
         "................"
       ],
-      "version": "0.7.0",
+      "version": "0.8.0",
       "released": "2026-12-23",
-      "updated": "2026-12-23",
-      "description": "试玩版 6 人局狼人杀（2 狼、预言家、女巫、2 民）：你和五个 AI 一桌，身份随机；也能看六个 AI 打，夜里的刀、药、查验和每人的想法都看得到。",
+      "updated": "2026-12-24",
+      "description": "狼人杀，6 人局或 9 人局（9 人有猎人）：你和 AI 一桌，身份随机；也能看全 AI 对局，夜里的刀、药、查验和每人的想法都看得到。",
       "i18n": {
         "en": {
           "name": "Werewolf",
-          "description": "Trial: play werewolf with five AI, or watch six AI with every card shown."
+          "description": "Werewolf with AI, 6 or 9 seats: play a seat, or watch with every card shown."
         }
       },
       "author": "Haowei Wu",
@@ -2053,8 +2053,8 @@
         "files"
       ],
       "path": "apps/werewolf/index.html",
-      "sha256": "54467aacbeef35c5043453698a8b559aa65300058189676e117497fafde4b782",
-      "bytes": 177120
+      "sha256": "ce1344cdb6c869d30960b98458ebfde7a4b644e82656e999c32082834b44035d",
+      "bytes": 216262
     }
   ]
 }

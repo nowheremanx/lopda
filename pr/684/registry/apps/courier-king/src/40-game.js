@@ -88,7 +88,7 @@ function hear(e) {
     if (mine) { SND.crash(); game.shake(2, 0.25); S.chainT = 0; } else speak(WORDS.ouch, 1);
     for (var i = 0; i < 6; i++) S.puffs.push({ x: e.x, y: e.y, vx: Math.cos(i) * 26, vy: Math.sin(i * 1.7) * 22, t: 0.5 });
   } else if (e.type === "enter") speak(WORDS.enter, 2.2);
-  else if (e.type === "rush") { S.toast = { text: WORDS.rush[Math.min(1, e.minute - 1)], t: 2.6 }; SND.rush(); if (e.minute === 2) game.music(faster()); }
+  else if (e.type === "rush") { S.toast = { text: WORDS.rush[Math.min(1, e.minute - 1)], t: 2.2 }; SND.rush(); if (e.minute === 2) game.music(faster()); }
   else if (e.type === "full") pop(S.run.me.x, S.run.me.y - 14, WORDS.full);
   else if (e.type === "over") {
     S.phase = "over"; S.endT = 0; game.musicStop(); record = Math.max(record, S.run.me.done);
@@ -189,7 +189,6 @@ function paint(g) {
     var y = p.y - 14 - 12 * Math.min(1, p.t * 3), w = g.measure(p.text), x = LoGame.clamp(p.x - w / 2, 4, W - w - 4);
     g.rect(x - 3, y - (p.big ? 2 : 0), w + 6, p.big ? 17 : 13, INK); g.text(p.text, x, y, { color: PAPER });
   });
-  if (S.toast) { g.rect(0, 0, W, 17, INK); g.rect(0, 17, W, 1, PAPER); g.text(S.toast.text, 80, 2, { color: PAPER, align: "center" }); }
   g.origin(0, 0); g.clip();
   hud(g); foot(g);
   if (S.phase === "ready") ready(g);
@@ -235,6 +234,8 @@ function marks(g, doors) {
 function clock(sec) { var s = Math.ceil(sec); return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + s % 60; }
 function hud(g) {
   var R = S.run;
+  /* the platform talks over the score for a moment, never over the street */
+  if (S.toast) { g.rect(0, 0, W, TOP, PAPER); g.text(S.toast.text, 80, 2, { align: "center" }); return; }
   g.rect(0, 0, W, TOP, INK);
   g.text(WORDS.you + " " + R.me.done, 4, 2 - (S.bump[0] > 0.2 ? 1 : 0), { color: PAPER });
   g.text(WORDS.him + " " + R.him.done, 138, 2 - (S.bump[1] > 0.2 ? 1 : 0), { color: PAPER, align: "right" });
