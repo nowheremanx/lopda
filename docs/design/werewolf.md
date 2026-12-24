@@ -137,6 +137,27 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
     cost) and reads each speech twice: as the model first answered and as the table hears it. It counts slips (the seat
     tied to the night) and singling out (named, unless all three are), the attacked seat against the same seats when
     they were left alone. Seat 3 speaks next and so draws talk anyway; taking turns evens that out.
+  From his next nine-seat game (0.8.0, 2026-12-24; the good side won on day 4), in the same version:
+  - **The save is spent, said by code.** Night 1 the werewolves attacked the seer and the witch saved him; he claimed on
+    day 1 unopposed; on night 2 both werewolves spared him "because the witch saved him" and killed a villager, and he found
+    one of them that night. The prompt held every part (a quiet dawn, one save a game, kill a claimed seer first) and left
+    the joining to the model. Now the kill question states it: after a quiet dawn that followed a kill, the save is spent
+    and whoever is chosen dies; and which living player, not a werewolf, claims the seer. Only from what werewolves know.
+    `--seer N` replays that night (two calls a trial). Not run on a real model yet.
+  - The witch is told that a player she knows is good and who claims the seer is the real one (she half believed a fake
+    claim made in last words). The public board says when each seer claim was first made, in last words or not, and which
+    of the named players are out.
+  - Seats 7 to 9 get their line after the game (only the first six were asked): three more calls at nine.
+  - **"Script error." after his first speech** (iPhone, home-screen app, dictated and typed). The cause is not proven.
+    Every timer, listener and frame callback of the page is wrapped by the runtime's shim and would have shown its real
+    words; a rejected promise shows "Promise: ..."; the page has no ResizeObserver, no `on*` handler and no
+    decodeAudioData, and its only observer is the shim's own. So it most likely came from a script iOS runs in the page
+    for the keyboard, autofill or dictation; the game went on. The speech box was taken off the page in the same moment
+    as the send, with the keyboard still on it: now it lets go first (blur, read-only) and goes 60 ms later, the words
+    kept as the draft until then. `src/trace.js` keeps every page error with the game (time, version, masked or not, the
+    last eight events by kind and element, never the text), and the export carries them and the version.
+  - Found on the way: Enter that only picks a word in a Chinese keyboard sent the speech; a second answer to an answered
+    panel could close the next question; the sound's suspend and resume promises had no catch.
 - 0.8.0, from the owner's first real nine-seat game (DeepSeek-V4-Flash, 2026-12-24):
   - **The werewolves count.** Three werewolves of five voted out their own teammate, who had just named the vote that
     won at once; their thoughts: sacrifice him to look good. The wolf playbook said "look like a good player" and "voting

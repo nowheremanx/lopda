@@ -8,6 +8,7 @@
 //       old prompts (src/agents.js and friends at a git ref) against the working tree, on the same seeds; prints a rough
 //       token estimate first and asks before spending anything. --position N adds N trials a side of the fixed position
 //       (below): two calls each, how often the werewolves take a vote that wins at once; --games 0 runs only those.
+//       --seer N: N trials a side of the spent save (below), two calls each: do the werewolves kill the seer they can now kill.
 //       --leak N: N trials a side of the saved night (below), one call each (two when a speech goes back): how often a
 //       werewolf says whom the night attacked, or singles that player out, against players the night did not touch.
 // Any chat completions API works (OpenRouter, DeepSeek, Kimi, Qwen, SiliconFlow...). The key is read from WW_KEY (or the
@@ -48,7 +49,7 @@ export function showcase(root = ROOT) {
 export function position(ctx, game, at) {
   const { WW } = ctx, w = WW.newGame({ seed: 1, roles: game.roles.slice() });
   const evs = game.events;
-  let k = w.events.length;
+  let k = evs[0].k === "role" ? w.events.length : 0; /* a list may leave the deal out */
   const nextOf = (kinds) => { while (k < evs.length && kinds.indexOf(evs[k].k) < 0) k++; return evs[k++]; };
   while (w.events.length < at) {
     const d = WW.next(w);
@@ -124,6 +125,34 @@ export function leakSum(rs) {
   const c = (f) => rs.filter(f).length, free = (key) => rs.reduce((n, r) => n + r[key].one.filter((x) => x !== r.target).length, 0) / (LEAK_SEATS.length - 1);
   return { n: rs.length, firstSaid: c((r) => r.firstRead.said), said: c((r) => r.read.said), back: c((r) => r.back), claims: c((r) => r.claim),
     firstOne: c((r) => r.firstRead.one.includes(r.target)), one: c((r) => r.read.one.includes(r.target)), firstFree: free("firstRead"), free: free("read") };
+}
+
+/* the spent save (--seer): night 2 of another real nine-seat game (2026-12-24, the player's own speech reworded). Night 1 the
+   werewolves (seats 2, 3 and 9) attacked seat 1 and the witch saved him; he claimed the seer with nobody against him, and
+   every vote was an abstention. Killing him now wins the most and cannot be saved, yet they spared him "because the witch
+   saved him". A trial asks the two werewolves for the kill, two calls: does it land on seat 1. */
+const SPENT = {"names": ["老马", "小满", "木兰", "七七", "冬瓜", "米粒", "阿青", "铁柱", "春生"], "roles": ["seer", "wolf", "wolf", "villager", "witch", "hunter", "villager", "villager", "wolf"], "events": [
+  {"k": "knife", "s": 0},
+  {"k": "witch", "save": true, "saved": 0, "poison": null},
+  {"k": "check", "s": 4, "wolf": false},
+  {"k": "speak", "s": 0, "text": "我是预言家，昨晚验了5号冬瓜是好人。平安夜，大家别乱，先听各自身份和逻辑。", "claim": {"role": "seer", "results": [{"s": 4, "wolf": false}]}},
+  {"k": "speak", "s": 1, "text": "平安夜女巫救了人吧？老马你跳预言家太急，先看看别人怎么说。"},
+  {"k": "speak", "s": 2, "text": "我先听听大家的，没有更多要说的。"},
+  {"k": "speak", "s": 3, "text": "老马跳预言家验冬瓜好人，我先信着。但我也不完全放心，跳太早了。今天先不票人，听大家多说说。"},
+  {"k": "speak", "s": 4, "text": "老马说验我好，感谢。平安夜是好局面，先别急票，我信任老马暂不怀疑。"},
+  {"k": "speak", "s": 5, "text": "一号跳了预言家，发了金水，我先信他。"},
+  {"k": "speak", "s": 6, "text": "平安夜好，老马跳预言家验5号好人，我先信着。但太早跳也可能是狼抢节奏，今天不票人，听听后面发言。"},
+  {"k": "speak", "s": 7, "text": "平安夜是好信息。老马跳预言家验5号好人，暂时信他，今天不票人，多听发言再判断。"},
+  {"k": "speak", "s": 8, "text": "平安夜是好消息。老马跳预言家验5好，我先信一半，今天先不票人，多听听发言。"},
+  {"k": "votes", "pk": false, "votes": [null, null, null, null, null, null, null, null, null], "voters": [0, 1, 2, 3, 4, 5, 6, 7, 8]}
+] };
+export async function seerTrial(ctx, { chat, lang = "zh" }) {
+  const G = position(ctx, SPENT, 26), d = ctx.WW.next(G.w);
+  if (!d || d.kind !== "wolf" || G.w.day !== 2) throw new Error("the position is not night 2's kill");
+  const tok = { in: 0, out: 0, cached: 0, calls: 0 };
+  const env = { lang, chat, game: "seer", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls++; } };
+  const a = await ctx.WWAI.decide(G, d, env);
+  return { kill: a.target, hit: a.target === 0, tok, thinks: G.minds.map((m) => (m.s + 1) + ": " + (m.think || m.why || "")) };
 }
 
 /* what the app adds to a short game turn (req.quick, which LoAgents sets unless told not to), by provider, as
@@ -267,23 +296,25 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
   const fake = process.argv.includes("--fake"), compare = arg("--compare", null);
   const games = +arg("--games", fake ? 3 : compare ? 4 : 5), lang = arg("--lang", "zh"), out = arg("--out", "werewolf-runs");
-  const seats = +arg("--seats", 6) === 9 ? 9 : 6, trials = +arg("--position", 0), leaks = +arg("--leak", 0);
+  const seats = +arg("--seats", 6) === 9 ? 9 : 6, trials = +arg("--position", 0), leaks = +arg("--leak", 0), seers = +arg("--seer", 0);
   const pin = +arg("--price-in", 0), pout = +arg("--price-out", 0), seed0 = +arg("--seed", Date.now() % 100000);
   const sets = compare ? [["old " + compare, loadAI(ROOT, compare)], ["new", loadAI()]] : [["games", loadAI()]];
   /* a rough estimate from a stand-in game, before anything is spent */
   const est = [], judge = sets[sets.length - 1][1].WWAI;
-  const game0 = trials ? showcase() : null, pest = [], lest = [];
+  const game0 = trials ? showcase() : null, pest = [], lest = [], sest = [];
   for (const [name, ctx] of sets) {
     const r = games ? await playAI(ctx, { seed: seed0, lang, chat: fakeChat(), seats }) : { tok: { in: 0, out: 0, calls: 0 } };
     est.push([name, r.tok.in + r.tok.out, r.tok.calls]);
     if (trials) { const t = await positionTrial(ctx, { game: game0, chat: fakeChat() }); pest.push(t.tok.in + t.tok.out); }
     if (leaks) { const t = await leakTrial(ctx, { chat: fakeChat(), lang, judge }); lest.push(t.tok.in + t.tok.out); }
+    if (seers) { const t = await seerTrial(ctx, { chat: fakeChat(), lang }); sest.push(t.tok.in + t.tok.out); }
   }
-  const total = est.reduce((t, e) => t + e[1] * games, 0) + pest.reduce((t, x) => t + x * trials, 0) + lest.reduce((t, x) => t + x * leaks, 0);
+  const total = est.reduce((t, e) => t + e[1] * games, 0) + pest.reduce((t, x) => t + x * trials, 0) + lest.reduce((t, x) => t + x * leaks, 0) + sest.reduce((t, x) => t + x * seers, 0);
   if (games) for (const [name, tok, calls] of est) console.log(`${name}: about ${calls} calls and ${tok} tokens a game (a rough count from a stand-in game)`);
   if (trials) sets.forEach(([name], k) => console.log(`${name}: the fixed position, 2 calls and about ${pest[k]} tokens a trial`));
   if (leaks) sets.forEach(([name], k) => console.log(`${name}: the saved night, 1 call and about ${lest[k]} tokens a trial`));
-  console.log(`${sets.length * games} games${trials || leaks ? " and " + sets.length * (trials + leaks) + " trials" : ""}: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
+  if (seers) sets.forEach(([name], k) => console.log(`${name}: the spent save, 2 calls and about ${sest[k]} tokens a trial`));
+  console.log(`${sets.length * games} games${trials || leaks || seers ? " and " + sets.length * (trials + leaks + seers) + " trials" : ""}: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
   let chat;
   if (fake) chat = fakeChat();
   else {
@@ -308,6 +339,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (process.argv.includes("--verbose")) r.thinks.forEach((x) => console.log("    " + x));
     }
     sets.forEach(([name], k) => console.log(`POSITION ${name}: the werewolves take the won vote ${won[k]}/${trials}`));
+  }
+  if (seers) {
+    const hit = sets.map(() => 0);
+    for (let t = 0; t < seers; t++) for (let k = 0; k < sets.length; k++) {
+      const [name, ctx] = sets[k], r = await seerTrial(ctx, { chat, lang });
+      if (r.hit) hit[k]++;
+      console.log(`${name} spent save ${t + 1}: kills seat ${r.kill + 1}${r.hit ? "  (the seer)" : ""}  tokens ${r.tok.in}+${r.tok.out}`);
+      if (process.argv.includes("--verbose")) r.thinks.forEach((x) => console.log("    " + x));
+    }
+    sets.forEach(([name], k) => console.log(`SEER ${name}: the werewolves kill the seer who can no longer be saved ${hit[k]}/${seers}`));
   }
   if (leaks) {
     const rs = sets.map(() => []);

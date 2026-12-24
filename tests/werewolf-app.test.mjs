@@ -692,7 +692,7 @@ test("every turn carries the public board: seer claims with their checks and eac
   assert.ok(claimed, "the seer claimed");
   const after = p.calls.filter((c) => /Seer claims: seat /.test(lastMsg(c)));
   assert.ok(after.length > 3, "later turns carry the claim");
-  for (const c of after) assert.match(lastMsg(c), new RegExp("Seer claims: seat " + (seer + 1) + " \\(" + (claimed.claim.results[0].s + 1) + " good\\)"));
+  for (const c of after) assert.match(lastMsg(c), new RegExp("Seer claims: seat " + (seer + 1) + " \\(" + (claimed.claim.results[0].s + 1) + " good(, now out)?; first claimed on day 1"));
   const voted = p.calls.filter((c) => /Votes so far: day 1: seat \d <- /.test(lastMsg(c)));
   assert.ok(voted.length > 0, "and the votes");
   const seats = new Set(voted.map((c) => c.who));
@@ -1006,7 +1006,8 @@ test("a half-typed speech survives a pause and a reload, in the same question on
   assert.equal(say2.value, "我觉得 2 号");
   say2.value = "我觉得 2 号是狼。";
   click(walk(app2.els.act).filter((e) => e.getAttribute && e.getAttribute("data-v") === "say").pop());
-  await flush();
+  assert.equal(q.saves.game.draft.text, "我觉得 2 号是狼。", "the box is let go of first; the words stay until they are said");
+  await flush(); app2.advance(100); await flush();
   assert.equal(q.saves.game.draft, null, "said: the draft is gone");
 });
 test("the game that comes with the app is on the menu and plays back with no AI line", async () => {
@@ -1111,4 +1112,81 @@ test("--leak counts a slip and a singling out, in the ways people name a seat, a
   for (const target of [2, 3, 5]) rs.push(await leakTrial(ctx, { chat: say("3号没死，有意思。"), target }));
   const s = leakSum(rs);
   assert.equal(JSON.stringify([s.n, s.firstSaid, s.said, s.back, s.firstOne, s.firstFree]), "[3,1,0,1,1,1]", JSON.stringify(s));
+});
+
+test("night 2 with the save spent: the werewolves are told so, and who the seer is, only when they choose the kill", async () => {
+  const { seerTrial } = await import("../tools/werewolf-ai.mjs");
+  const ctx = loadAI(), asked = [], base = fakeChat();
+  const r = await seerTrial(ctx, { chat: (req) => { asked.push(lastMsg(req)); return base(req); } });
+  assert.equal(r.tok.calls, 2);
+  assert.ok(r.hit, "the stand-in takes the first seat offered");
+  for (const q of asked) {
+    assert.match(q, /THE SAVE IS SPENT: only the witch's one save could keep seat 1 「老马」 alive, and she has no other\. Whoever you choose tonight dies/);
+    assert.match(q, /THE SEER: seat 1 「老马」 claims the seer and is not one of you/);
+  }
+  /* a night with nobody saved yet, and no claim: neither is said */
+  const w = ctx.WW.newGame({ seed: 4, seats: 9 }), G = { w, names: "甲乙丙丁戊己庚辛壬".split(""), mem: {}, minds: [] };
+  asked.length = 0;
+  await ctx.WWAI.decide(G, ctx.WW.next(w), { lang: "zh", chat: (req) => { asked.push(lastMsg(req)); return base(req); } });
+  assert.doesNotMatch(asked.join(), /THE SAVE IS SPENT|THE SEER:/);
+});
+test("the witch is told what a claim by the player she knows is good proves, and the board says when a claim was first made and who is out", async () => {
+  const ctx = loadAI(), w = ctx.WW.newGame({ seed: 1, roles: ["seer", "wolf", "witch", "wolf", "villager", "villager"] });
+  const G = { w, names: "甲乙丙丁戊己".split(""), mem: {}, minds: [] }, act = (a) => assert.equal(ctx.WW.act(w, a), null);
+  act({ target: 0 }); act({ save: true }); act({ target: 4 });
+  act({ text: "我是预言家。", claim: { role: "seer", results: [{ s: 4, wolf: false }] } }); act({ text: "过" });
+  const asked = [], base = fakeChat();
+  await ctx.WWAI.decide(G, ctx.WW.next(w), { lang: "zh", chat: (req) => { asked.push(lastMsg(req)); return base(req); } });
+  assert.match(asked[0], /seat 1 「甲」 is good and claims the seer.*take those checks as true, and any other seer claim as a werewolf's/);
+  for (let k = 0; k < 4; k++) act({ text: "过" });
+  act({ votes: [1, 0, 1, 0, 1, 1] });
+  act({ text: "我才是预言家。", claim: { role: "seer", results: [{ s: 4, wolf: true }] } });
+  act({ target: 4 }); act({}); act({ target: 3 });
+  asked.length = 0;
+  await ctx.WWAI.decide(G, ctx.WW.next(w), { lang: "zh", chat: (req) => { asked.push(lastMsg(req)); return base(req); } });
+  assert.match(asked[0], /seat 2 \(5 werewolf, now out; first claimed on day 1, in last words; out\)/);
+});
+test("after a nine-seat game every AI seat has its line, seats 7 to 9 too", async () => {
+  const p = pad(), app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5);
+  pick(app, "watch", 9);
+  await run(app, () => p.saves.game && p.saves.game.post, 20000);
+  assert.equal(p.saves.game.post.map((x) => x.s).join(), "0,1,2,3,4,5,6,7,8");
+});
+test("an error on the page is kept with the game and goes out in the export: when, which version, masked or not, and what came before, never the words typed", async () => {
+  const p = pad(), app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5);
+  pick(app, "watch");
+  await run(app, () => p.saves.game && p.saves.game.w.events.some((e) => e.k === "speak"));
+  const fire = (type, e) => app.win[type].forEach((f) => f(e)), doc = (type, e) => app.doc[type].forEach((f) => f(e));
+  doc("input", { target: { nodeName: "INPUT", id: "say", value: "秘密" } });
+  doc("input", { target: { nodeName: "INPUT", id: "say", value: "秘密" } });
+  doc("focusout", { target: { nodeName: "INPUT", id: "say" } });
+  fire("error", { message: "Script error.", lineno: 0, colno: 0 });
+  fire("unhandledrejection", { reason: new Error("Failed to start the audio device") });
+  await run(app, () => p.saves.game.w.winner && app.els.exportBtn.hidden === false, 20000);
+  click(app.els.exportBtn);
+  const f = JSON.parse(p.exports[0].data), [a, b] = f.game.errors;
+  const m = JSON.parse(readFileSync("registry/apps/werewolf/manifest.json", "utf8"));
+  assert.equal(f.version, m.version, "the version in src/trace.js is the manifest's");
+  assert.equal(a.masked, true); assert.equal(a.v, m.version);
+  assert.ok(a.at > 6 && /T.*Z$/.test(a.t));
+  assert.match(a.before.join("|"), /step \w+.*\|input #say x2 -\d+ms\|focusout #say -\d+ms$/);
+  assert.equal(b.masked, false); assert.equal(b.kind, "promise"); assert.match(b.msg, /audio device/);
+  assert.ok(!/秘密/.test(JSON.stringify(f.game.errors)));
+  assert.equal(f.game.errors.length, 2);
+});
+test("Enter that picks a word in a Chinese keyboard does not send the speech, and an answered panel cannot close the next question", async () => {
+  const { p, app } = await seated("villager");
+  const box = () => walk(actPanel(app) || { children: [] }).filter((e) => e.id === "say").pop();
+  await run(app, () => box(), 4000);
+  const inp = box(), key = (e) => (inp.listeners.keydown || []).forEach((f) => f({ key: "Enter", ...e }));
+  const mine = () => p.saves.game.w.events.filter((e) => e.k === "speak" && e.s === p.saves.game.me).length;
+  inp.value = "先听听";
+  key({ isComposing: true }); key({ keyCode: 229 });
+  await run(app, () => false, 5);
+  assert.equal(mine(), 0);
+  key({ keyCode: 13 }); key({ keyCode: 13 });
+  await run(app, () => mine() > 0, 200);
+  assert.equal(mine(), 1);
 });
