@@ -12260,6 +12260,7 @@ test("AI line: while the AI is slow the hint counts time, says what the line is 
 
   /* the page hidden during a generation (iOS drops the request): the failure says why */
   await p.click("#script-back");
+  await p.evaluate(() => { window.__line = null; });   /* the line of the first generation would be dropped instead */
   await p.click("#scripts-write");
   await p.click("#idea-copy");
   await p.waitForFunction(() => window.__line && /正在连线/.test(document.getElementById("script-hint").textContent));
