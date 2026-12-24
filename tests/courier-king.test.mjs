@@ -275,23 +275,45 @@ test("five drops in a run clear the avenues: no new bus, and the one on the road
 /* ---- the app itself ---- */
 const LoGame = runScript("sdk/lo-game.js").LoGame;
 function start(w, h, lang = "zh", saved = null) {
-  const heard = { sfx: [], songs: [], saves: [] };
-  const pad = { lang, on() {}, off() {}, isDown: () => false, guard() {}, sfx: (s) => heard.sfx.push(s), music: { play: (s) => heard.songs.push(s), stop() {} }, save: (k, v) => heard.saves.push(JSON.parse(JSON.stringify(v))), load: () => Promise.resolve(saved) };
+  const heard = { sfx: [], songs: [], saves: [] }, hands = {};
+  const pad = { lang, on(t, f) { hands[t] = f; }, off() {}, isDown: () => false, guard() {}, sfx: (s) => heard.sfx.push(s), music: { play: (s) => heard.songs.push(s), stop() {} }, save: (k, v) => heard.saves.push(JSON.parse(JSON.stringify(v))), load: () => Promise.resolve(saved) };
   const app = boot(join(ROOT, DIR, "index.html"), { pad, seed: 5, now: 1.8e12, stage: { w, h } });
   const S = () => app.ctx.get("S");
   const drag = (x, y, dx, dy) => { app.pointerRaw("pointerdown", x, y); app.frame(); for (let i = 1; i < 4; i++) { app.pointerRaw("pointermove", x + dx * i / 3, y + dy * i / 3); app.frame(); } app.pointerRaw("pointerup", x + dx, y + dy); app.frame(); };
-  return { app, S, drag, heard, run: (sec) => { for (let i = 0; i < sec * 60; i++) app.frame(); } };
+  /* the slider under the street, from the bike on its left to the end */
+  const slide = (part = 1) => { const st = app.ctx.get("game").stage; drag((st.x + 30) * st.k, (st.y + 195) * st.k, 100 * part * st.k, 0); };
+  /* a key as the runtime sends it, from a keyboard, a controller or a remote */
+  const key = (b, frames = 2) => { hands.press(b); for (let i = 0; i < frames; i++) app.frame(); hands.release(b); app.frame(); };
+  return { app, hands, S, drag, slide, key, heard, run: (sec) => { for (let i = 0; i < sec * 60; i++) app.frame(); } };
 }
 
-test("the app fills every phone, and a swipe anywhere, under the street too, sets off", () => {
+test("the app fills every phone, and the slider sets off, only when it is slid to the end", () => {
   for (const [w, h] of [...PHONE_STAGES, [331, 473], [348, 443], [346, 650]]) {
-    const { app, S, drag, run } = start(w, h); run(0.2);
+    const { app, S, drag, slide, run } = start(w, h); run(0.2);
     const st = app.ctx.get("game").stage, want = LoGame.fillLayout(w, h, 160, 220);
     assert.equal(st.k, want.k); assert.ok(st.w * st.k >= w - 1e-9 && st.h * st.k >= h - 1e-9);
     assert.equal(S().phase, "ready");
-    drag(w * 0.6, h - 20, 30, 2); assert.equal(S().phase, "ride", `${w}x${h}`);
+    const tap = (x, y) => drag((st.x + x) * st.k, (st.y + y) * st.k, 0, 0);
+    tap(30, 195); tap(130, 195); tap(80, 90); assert.equal(S().phase, "ready", "a tap does not start");
+    slide(0.6); assert.ok(S().slide.x > 0.4); assert.equal(S().phase, "ready", "half way does not start"); run(0.6); assert.equal(S().slide.x, 0, "it falls shut");
+    drag(w * 0.6, h - 20, 2, -60); assert.equal(S().phase, "ready");
+    slide(); assert.equal(S().phase, "ride", `${w}x${h}`); assert.equal(S().run.me.braking, false);
     run(4); assert.equal(S().run.me.done, 1);
   }
+});
+
+test("a whole day by keys alone: a keyboard, a controller or a remote", () => {
+  const { app, S, key, hands, run, heard } = start(331, 473); run(0.2);
+  assert.equal(JSON.parse(readFileSync(join(ROOT, DIR, "manifest.json"), "utf8")).keys, true);
+  key("a"); run(0.6); assert.equal(S().phase, "ride"); assert.equal(heard.songs.length, 0, "the engine first"); run(1); assert.equal(heard.songs.length, 1);
+  const me = S().run.me; hands.press("b"); run(0.5); assert.ok(me.v < 5, "B or A brakes"); hands.release("b"); run(0.5); assert.ok(me.v > 20);
+  const from = [me.hx, me.hy]; for (const b of ["up", "down", "left", "right", "up"]) { key(b); run(1); } assert.notDeepEqual([me.hx, me.hy], from);
+  key("start"); assert.equal(S().phase, "rest"); key("a"); assert.equal(S().phase, "ride");
+  key("start"); key("down"); key("a"); assert.equal(S().phase, "ready", "the lower key starts over");
+  key("right"); run(182); assert.equal(S().phase, "over"); assert.equal(heard.songs.length, 3, "a faster song for the last minute"); run(1);
+  key("a"); assert.equal(S().phase, "room"); assert.equal(S().sel, 6, "the way out is picked, not the shelf");
+  app.ctx.get("SAVE").cash = 100; key("up"); key("up"); key("up"); assert.equal(S().sel, 0); key("a"); assert.equal(app.ctx.get("SAVE").gear.guard, 1);
+  key("down"); key("down"); key("down"); key("a"); assert.equal(S().phase, "ready");
 });
 
 test("nothing on the top or the bottom road slips under the score or the bag", () => {
@@ -322,7 +344,7 @@ test("the street, the bus and the others hold no paper: the bright things are yo
 });
 
 test("the pause key stops everything; a swipe rides on", () => {
-  const { app, S, drag, run } = start(331, 473); run(0.2); drag(200, 400, 30, 0); run(1);
+  const { app, S, drag, slide, run } = start(331, 473); run(0.2); slide(); run(1);
   const st = app.ctx.get("game").stage;
   app.pointerRaw("pointerdown", 325, (st.y + 9) * st.k); app.frame(); app.pointerRaw("pointerup", 325, (st.y + 9) * st.k); run(0.1);
   assert.equal(S().phase, "rest"); const t = S().run.t; run(2); assert.equal(S().run.t, t);
@@ -330,7 +352,7 @@ test("the pause key stops everything; a swipe rides on", () => {
 });
 
 test("three minutes end on the result, then the room, then the next day", () => {
-  const { app, S, drag, run, heard } = start(331, 473, "en"); run(0.2); drag(200, 400, 30, 0);
+  const { app, S, slide, run, heard } = start(331, 473, "en"); run(0.2); slide();
   run(181.5); assert.equal(S().phase, "over");
   assert.ok(heard.sfx.includes("win") || heard.sfx.includes("lose"));
   const st = app.ctx.get("game").stage, y = (st.y + 172) * st.k;
@@ -349,24 +371,27 @@ test("saves: the days and records of the first two shapes become a day and savin
     assert.equal(S().day, day); assert.equal(k.cash, cash, JSON.stringify(saved)); assert.equal(S().phase, day > 1 ? "room" : "ready");
     if (day === 12) { assert.equal(k.heat, CK.HEAT[1]); assert.equal(k.gear.guard, 3); assert.equal(S().run.guard, 3); }
   }
-  const { drag, run, heard } = start(331, 473, "zh", { v: 9, day: 2 }); await settle(); run(0.2); drag(200, 400, 30, 0); run(182); assert.equal(heard.saves.length, 0);
+  const { slide, run, heard } = start(331, 473, "zh", { v: 9, day: 2 }); await settle(); run(0.2); slide(); run(182); assert.equal(heard.saves.length, 0);
 });
 
 test("the room: a press buys once, what you cannot pay stays on the shelf, and the day's money comes home less the rent", async () => {
-  const { S, app, drag, run, heard } = start(331, 473, "zh", { v: 3, day: 3, cash: 150, wins: 2, gear: {} }); await settle(); run(0.2);
+  const { S, app, slide, run, heard } = start(331, 473, "zh", { v: 3, day: 3, cash: 150, wins: 2, gear: {} }); await settle(); run(0.2);
   const st = app.ctx.get("game").stage, k = app.ctx.get("SAVE"), tap = (x, y) => { app.pointerRaw("pointerdown", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); app.pointerRaw("pointerup", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); };
   tap(40, 100); assert.equal(k.gear.guard, 1); assert.equal(k.cash, 125); tap(120, 100); assert.equal(k.gear.helmet, 1); assert.equal(k.cash, 5);
   tap(40, 135); assert.equal(k.gear.motor, 0); assert.equal(k.cash, 5); assert.equal(heard.saves.length, 2); assert.equal(heard.saves.at(-1).cash, 5);
-  tap(80, 204); assert.equal(S().phase, "ready"); assert.equal(S().run.guard, 1); run(0.2); drag(200, 400, 30, 0); run(1);
+  tap(80, 204); assert.equal(S().phase, "ready"); assert.equal(S().run.guard, 1); run(0.2); slide(); run(1);
   S().run.me.earn = 999; run(181); assert.equal(S().phase, "over");
   const s = heard.saves.at(-1); assert.equal(s.day, 4); assert.equal(s.wins, 3); assert.equal(s.cash, 5 + S().run.me.earn + CK.PRIZE - CK.rent(3, 2)); assert.equal(s.gear.guard, S().run.guard);
 });
 
-test("the song parses, and its channels are eight bars each", () => {
-  const { app } = start(331, 473), chip = runScript("runtime/chip.js", {}).LopdaChip, song = app.ctx.get("SND").song;
-  const whole = chip.parse(song); assert.equal(whole.error, undefined, whole.error);
-  for (const ch of ["p1", "p2", "tri", "noise"]) {
-    const r = chip.parse({ bpm: 120, [ch]: song[ch] });
-    assert.ok(Math.abs(r.song.beats - 32) < 1e-6, `${ch}: ${r.song.beats / 4} bars`);
+test("both songs parse, every channel of one is as long as the others, and they loop after 32 and 24 bars", () => {
+  const { app } = start(331, 473), chip = runScript("runtime/chip.js", {}).LopdaChip;
+  for (const [name, bars] of [["song", 32], ["last", 24]]) {
+    const song = app.ctx.get("SND")[name], whole = chip.parse(song); assert.equal(whole.error, undefined, whole.error);
+    assert.ok(song.p1.length + song.p2.length + song.tri.length + song.noise.length <= 8192);
+    for (const ch of ["p1", "p2", "tri", "noise"]) {
+      const r = chip.parse({ bpm: 120, [ch]: song[ch] });
+      assert.ok(Math.abs(r.song.beats - bars * 4) < 1e-6, `${name} ${ch}: ${r.song.beats / 4} bars`);
+    }
   }
 });

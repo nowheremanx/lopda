@@ -226,7 +226,8 @@ node --test                                  # the test suite; must pass
 ## App spec (summary; SPEC.md is the source of truth)
 
 - An app is one self-contained `index.html` (≤ 512 KB) plus `manifest.json`. Spec `lopda/1`, frozen as 1.0 with runtime 1.0.0
-  (decisions.md section 51; `lopda/0` still accepted). Optional `"buttons": true` shows the chin pad.
+  (decisions.md section 51; `lopda/0` still accepted). Optional `"buttons": true` shows the chin pad. Optional `"keys": true` (runtime 1.22.12+) brings a keyboard's,
+  a controller's and a remote's keys to a touch app with no chin pad (decisions.md section 136; registry/apps/courier-king is the example).
 - Runs in `<iframe sandbox="allow-scripts">` with CSP `default-src 'none'; script-src 'unsafe-inline';
   style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'`.
   No network, no eval, no storage APIs, no alert/confirm/prompt, no emoji.

@@ -408,7 +408,7 @@ function fetchApp(r,extra){
     if((removals[r.id]||0)!==gone) throw errCode("removed",tr("store.removedmid",{name:appName(r)}));
     var prev=installedOf(r.id);
     var app={id:r.id, name:r.name, glyph:r.glyph, icon: validIcon(r.icon) ? r.icon : undefined, i18n: validI18n(r.i18n), version:r.version, author:r.author, license:r.license,
-      spec:r.spec||"lopda/0", buttons: r.spec==="lopda/1" && r.buttons===true, permissions: r.spec==="lopda/1" ? validPerms(r.permissions) : [],
+      spec:r.spec||"lopda/0", buttons: r.spec==="lopda/1" && r.buttons===true, keys: r.spec==="lopda/1" && r.keys===true, permissions: r.spec==="lopda/1" ? validPerms(r.permissions) : [],
       sha256:r.sha256, installed: prev ? prev.installed : Date.now(), updated: Date.now(), html:html};
     /* the app's declared cheats (SPEC.md 2.1): data for the Terminal's `cheat`, kept only when every rule holds */
     var ch=cheatsOf(r);
@@ -583,7 +583,7 @@ function openExample(id){
     var m=r[0];
     if($("v-home").hidden) return;
     if(!m || m.id!==id) throw new Error("bad manifest");
-    runApp({id:id, name:String(m.name||id), i18n:validI18n(m.i18n), version:String(m.version||""), spec:m.spec, buttons:m.buttons===true,
+    runApp({id:id, name:String(m.name||id), i18n:validI18n(m.i18n), version:String(m.version||""), spec:m.spec, buttons:m.buttons===true, keys:m.keys===true,
       permissions:validPerms(m.permissions), html:r[1], example:true});
   }).catch(function(){ toast(tr("link.unknown")); sfx("err"); });
 }
@@ -641,6 +641,7 @@ function runApp(a){
   $("run-err").hidden=true; $("run-err-fix").hidden=true; S.runErrShown=false;
   show("run");
   showPad(!!a.buttons);
+  LP.keysOn(!!a.keys && !a.buttons);
   LP.keepAwake(true);   /* a running app keeps the screen on */
   /* PAD.roster: the forum people this app may show, everyone who said yes to other apps and those who signed up in it */
   var start=function(h){ withRoster(function(){
@@ -1638,7 +1639,8 @@ $("store-q-clear").onclick=function(){ setQuery("",false); $("store-q").focus();
 
 LP.runApp=runApp;
 LP.onData("apps",function(){ if(!$("v-store").hidden) renderStore(true); });
-/* the chin pad reaches a running app only when its manifest asks for buttons */
+/* the chin pad reaches a running app only when its manifest asks for buttons; with "keys" a keyboard, a controller or a
+   remote does, and no pad is drawn */
 /* while the file dialog is open it has the pad: a fresh A press confirms on release, B cancels */
 var askA=false;
 function askPick(i){
@@ -1659,7 +1661,7 @@ LP.padRoute("file",function(b,down){
 });
 LP.padRoute("run",function(b,down){
   var f=$("run-frame");
-  if(S.running && S.running.buttons && f.contentWindow) f.contentWindow.postMessage({pad:1,op:"button",b:b,down:down},"*");
+  if(S.running && (S.running.buttons || S.running.keys) && f.contentWindow) f.contentWindow.postMessage({pad:1,op:"button",b:b,down:down},"*");
   return true;
 });
 LP.builtin({id:"store", label:"app.store", icon:"store", view:"store",
@@ -1673,6 +1675,7 @@ LP.builtin({id:"store", label:"app.store", icon:"store", view:"store",
 LP.builtin({id:"run", view:"run", keepPad:true,
   leave:function(){
     if(S.running) flushKv(S.running.id);
+    LP.keysOn(false);
     closeRunMenu(); closeAsk(false); LP.snap.cancel(); LP.speech.stop(); closeLink(S.running); aiStopAll(S.running); sensors.stopAll(); LP.chip.stop(); LP.keepAwake(false); freshRunFrame(); S.running=null;
     S.runBack=false; S.runGuard=null;
   },

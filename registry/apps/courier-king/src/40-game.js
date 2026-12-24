@@ -9,9 +9,9 @@ var newer = false;            /* a save from a later version of the game is neve
 function keep() { if (newer) return; try { game.save("save", SAVE); } catch (e) { /* a full or closed store costs the record, not the ride */ } }
 
 var WORDS = {
-  title: T({ zh: "单王", en: "RUN KING" }), go: T({ zh: "滑一下，开骑", en: "Swipe to ride" }),
+  title: T({ zh: "单王", en: "RUN KING" }), go: T({ zh: "滑到底，开骑", en: "Slide to ride" }), keys: T({ zh: "方向键转弯，X / A 刹车", en: "Arrows turn, X / A: brake" }),
   you: T({ zh: "你", en: "YOU" }), day: T({ zh: "第 {n} 天", en: "DAY {n}" }), wave: T({ zh: "一路畅通", en: "OPEN ROAD" }),
-  hold: T({ zh: "按住不动是刹车", en: "Hold = brake" }),
+  hold: T({ zh: "按住不动是刹车", en: "Hold = brake" }), holdKey: T({ zh: "X / A 是刹车", en: "X / A = brake" }),
   full: T({ zh: "装满了", en: "Full!" }), late: T({ zh: "超时", en: "LATE" }),
   run: T({ zh: "连送", en: "RUN" }), ouch: T({ zh: "哎哟", en: "Ow!" }),
   awe: [T({ zh: "开挂了？", en: "Cheater?!" }), T({ zh: "等等我", en: "Wait up!" })],
@@ -51,10 +51,11 @@ var WHO = {
 function fresh() {
   var run = CK.run({ day: SAVE.day, heat: SAVE.heat, gear: SAVE.gear, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0 });
   run.begin();
-  S = { run: run, phase: "ready", t: 0, pops: [], puffs: [], toast: null, say: null, show: [run.me].concat(run.rivals).map(face), bump: [0, 0], day: SAVE.day, street: STREETS[run.G.map.name], lead: false, chainT: 0, hint: 0, endT: 0 };
+  S = { run: run, phase: "ready", t: 0, pops: [], puffs: [], toast: null, say: null, show: [run.me].concat(run.rivals).map(face), bump: [0, 0], day: SAVE.day, street: STREETS[run.G.map.name], lead: false, chainT: 0, hint: 0, endT: 0,
+    slide: { x: 0, held: false, auto: false, hop: 0, step: 0 }, pick: 0 };
 }
 /* every evening ends in the rented room: the money is counted, and tomorrow's bike is what you make it */
-function goHome(text) { fresh(); S.phase = "room"; S.sel = -1; S.toast = { text: text || WORDS.welcome, t: 3 }; }
+function goHome(text) { fresh(); S.phase = "room"; S.sel = keyed ? 6 : -1; S.toast = { text: text || WORDS.welcome, t: 3 }; }
 function face(m) { return { x: m.x, y: m.y, dir: "right", trail: [] }; }
 
 /* ---- the thumb ---- */
@@ -72,19 +73,44 @@ function thumb(dt) {
     if (turned) { swipe(dx, dy); acted = true; var l = Math.sqrt(dx * dx + dy * dy); touch.dx = dx / l; touch.dy = dy / l; }
     touch.x = p.stageX; touch.y = p.stageY; touch.steered = true;
   }
-  if (!p.down) {
-    /* on the first screen a plain tap sets off too, straight ahead */
-    if (S.phase === "ready" && !touch.steered) { swipe(S.run.me.hx, S.run.me.hy); acted = true; }
-    touch = null;
-  }
+  if (!p.down) touch = null;
   return acted;
 }
 function swipe(dx, dy) {
-  if (S.phase === "ready") { S.phase = "ride"; S.t = 0; var news = WORDS.news[S.run.day.kind || S.day]; if (news) S.toast = { text: news, t: 3.5 }; game.sfx("ok"); game.music(SND.song); }
   var me = S.run.me, hx = me.hx, hy = me.hy;
   S.run.steer(dx, dy);
   ping();
   if (me.hx !== hx || me.hy !== hy) SND.turn();
+}
+/* ---- the slider that starts the day: the throttle. It opens as far as the thumb goes, and falls shut when let go ---- */
+var TRACK = [14, 180, 132, 30], KNOB = 30, RUN = TRACK[2] - KNOB - 4;
+/* no thumb but keys: a keyboard, a controller, a remote. The words and the cursors follow whichever was used last */
+var keyed = false;
+try { keyed = matchMedia("(hover: hover) and (pointer: fine)").matches; } catch (e) { /* no such query: a phone */ }
+function who() {
+  if (game.pointer.pressed) keyed = false;
+  else if (["up", "down", "left", "right", "a", "b", "start", "select"].some(function (b) { return game.pressed(b); })) keyed = true;
+}
+function throttle(dt) {
+  var p = game.pointer, L = S.slide, was = L.x;
+  if (p.pressed) { L.held = true; L.at = p.stageX; L.x0 = L.x; L.gain = LoGame.clamp(RUN / Math.max(1, game.stage.x + W - 10 - p.stageX), 1, 2.5); L.far = 0; game.sfx("tick"); }
+  if (L.held) {
+    L.x = LoGame.clamp(L.x0 + (p.stageX - L.at) * L.gain / RUN, 0, 1); L.far = Math.max(L.far, L.x);
+    if (!p.down) { L.held = false; if (L.far < 0.06) { L.hop = 0.5; game.sfx("move"); } }
+  } else if (L.auto) L.x = Math.min(1, L.x + dt / 0.45);
+  else if (game.pressed("right") || game.pressed("a") || game.pressed("start")) { L.auto = true; L.hop = 0; }
+  else L.x = Math.max(0, L.x - dt * 3.5);
+  if (L.hop > 0) L.hop -= dt;
+  /* the engine answers the hand, one note higher for every eighth of the way */
+  var step = Math.floor(L.x * 8); if (step > L.step && L.x > was) SND.throttle(L.x); L.step = step;
+  if (L.x >= 0.985) setOff();
+}
+function setOff() {
+  var me = S.run.me, news = WORDS.news[S.run.day.kind || S.day], i;
+  S.phase = "ride"; S.t = 0; touch = null; S.tune = false;
+  if (news) S.toast = { text: news, t: 3.5 };
+  SND.engine(); game.shake(1, 0.35); ping();
+  for (i = 0; i < 6; i++) S.puffs.push({ x: me.x - me.hx * 7, y: me.y - me.hy * 7, vx: -me.hx * (14 + i * 5) + (i % 3 - 1) * 7, vy: -me.hy * (14 + i * 5) + (i % 3 - 1) * 7, t: 0.35 + i * 0.06 });
 }
 /* every swipe rings where you are: the eye goes to what the thumb just moved */
 function ping() { S.ring = 0.35; }
@@ -132,7 +158,7 @@ function hear(e) {
   else if (e.type === "rated") S.rated = 1.2;
   else if (e.type === "bus") SND.bus();
   else if (e.type === "enter") speak(e.who, WHO[e.who].enter, 2.2);
-  else if (e.type === "rush") { S.toast = { text: WORDS.rush[Math.min(1, e.minute - 1)], t: 2.2 }; SND.rush(); if (e.minute === 2) game.music(faster()); }
+  else if (e.type === "rush") { S.toast = { text: WORDS.rush[Math.min(1, e.minute - 1)], t: 2.2 }; SND.rush(); if (e.minute === 2) game.music(SND.last); }
   else if (e.type === "full") pop(S.run.me.x, S.run.me.y - 14, WORDS.full);
   else if (e.type === "over") {
     S.phase = "over"; S.endT = 0; game.musicStop(); S.toast = null;
@@ -146,7 +172,6 @@ function hear(e) {
     keep(); game.sfx(S.won ? "win" : "lose");
   }
 }
-function faster() { var s = {}; for (var k in SND.song) s[k] = SND.song[k]; s.bpm = 146; return s; }
 
 /* ---- between the rules and the picture ---- */
 function follow(f, m, dt) {
@@ -179,18 +204,21 @@ function back(fn) {
   if (!fn !== !backFn) { if (fn) PAD.on("back", onBack); else PAD.off("back", onBack); }
   backFn = fn;
 }
-function rest() { if (S.phase === "ride") { S.phase = "rest"; S.run.me.braking = false; touch = null; game.sfx("tick"); } }
+function rest() { if (S.phase === "ride") { S.phase = "rest"; S.pick = 0; S.run.me.braking = false; touch = null; game.sfx("tick"); } }
 if (typeof document !== "undefined") document.addEventListener("visibilitychange", function () { if (document.hidden && S) rest(); });
 
 game.scene("street", {
   enter: function () { fresh(); },
   update: function (dt) {
     var R = S.run, me = R.me;
+    who();
     if (S.phase === "room") { back(null); alive(dt); room(); return; }
-    if (S.phase === "ready") { back(null); alive(dt); if (!thumb(dt)) keys(); return; }
+    if (S.phase === "ready") { back(null); alive(dt); throttle(dt); return; }
     if (S.phase === "ride") {
       back(rest);
       if (onPauseKey() || game.pressed("start")) { rest(); return; }
+      /* the engine first, then the band */
+      if (!S.tune && S.t > 0.95) { S.tune = true; game.music(SND.song); }
       thumb(dt); keys();
       var hold = !!(touch && !touch.steered && touch.t > 0.16) || game.btn("b") || game.btn("a");
       if (hold && !me.braking && me.v > 30) SND.brake();
@@ -204,7 +232,9 @@ game.scene("street", {
       back(function () { fresh(); });
       /* a swipe or a tap goes on; the lower key starts over */
       if (thumb(dt)) { S.phase = "ride"; return; }
-      if (keys() || game.pressed("start") || game.pressed("a")) { S.phase = "ride"; return; }
+      if (game.pressed("up") || game.pressed("down")) { S.pick = 1 - S.pick; game.sfx("move"); }
+      if (game.pressed("a") && S.pick) { game.sfx("tap"); fresh(); return; }
+      if (game.pressed("start") || game.pressed("a") || game.pressed("b") || game.pressed("left") || game.pressed("right")) { keys(); S.phase = "ride"; return; }
       if (game.pointer.released && !touch) { if (inside(REST_AGAIN)) { game.sfx("tap"); fresh(); } else if (inside(REST_ON)) { game.sfx("tap"); S.phase = "ride"; } }
       return;
     }
@@ -237,7 +267,7 @@ function room() {
   if (game.pressed("start")) { leave(); return; }
   var s = S.sel; if (game.pressed("right") || game.pressed("left")) s = s < 0 ? 0 : s < 6 ? s ^ 1 : s; if (game.pressed("down")) s = s < 0 ? 0 : Math.min(6, s + 2); if (game.pressed("up")) s = s < 0 ? 0 : s === 6 ? 4 : Math.max(s % 2, s - 2);
   if (s !== S.sel) { S.sel = s; game.sfx("move"); }
-  if (game.pressed("a") && S.sel >= 0) { if (S.sel === 6) leave(); else buy(THINGS[S.sel]); }
+  if (game.pressed("a")) { if (S.sel < 0) S.sel = 6; else if (S.sel === 6) leave(); else buy(THINGS[S.sel]); }
 }
 function leave() { game.sfx("ok"); fresh(); touch = null; }
 function inside(b) { var x = game.pointer.stageX - game.stage.x, y = game.pointer.stageY - game.stage.y - LOW; return x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]; }
@@ -266,7 +296,7 @@ function paint(g) {
   g.origin(0, 0); g.clip();
   hud(g); foot(g);
   if (S.phase === "ready") ready(g);
-  if (S.phase === "rest") { shade(g); g.origin(0, LOW); g.window(20, 62, 120, 92); g.text(WORDS.rest, 80, 71, { align: "center" }); key(g, REST_ON, WORDS.on, true); key(g, REST_AGAIN, WORDS.again, false); }
+  if (S.phase === "rest") { shade(g); g.origin(0, LOW); g.window(20, 62, 120, 92); g.text(WORDS.rest, 80, 71, { align: "center" }); key(g, REST_ON, WORDS.on, !S.pick); key(g, REST_AGAIN, WORDS.again, !!S.pick); }
   if (S.phase === "over") over(g);
 }
 function tag(g, x, y, s, mine) {
@@ -372,7 +402,7 @@ function foot(g) {
   } else if (me.chain > 1 && S.chainT > 0) {
     g.text(WORDS.run + " " + me.chain, 155, y + 2, { color: PAPER, align: "right" });
     g.rect(115, y + 17, 40, 2, DARK); g.rect(115, y + 17, Math.round(40 * S.chainT / S.run.chain), 2, PAPER);
-  } else if (S.phase === "ride" && S.t > 6 && S.t < 60 && !S.braked && !R.day.junk) g.text(WORDS.hold, 155, y + 4, { color: MID, align: "right" });
+  } else if (S.phase === "ride" && S.t > 6 && S.t < 60 && !S.braked && !R.day.junk) g.text(keyed ? WORDS.holdKey : WORDS.hold, 155, y + 4, { color: MID, align: "right" });
 }
 function shade(g) { g.dither(0, TOP, W, CK.MAP.h, INK, 2); }
 function key(g, b, s, on) { g.rect(b[0], b[1], b[2], b[3], on ? INK : PAPER); g.frame(b[0], b[1], b[2], b[3], INK); g.text(s, b[0] + b[2] / 2, b[1] + (b[3] - 13) / 2, { align: "center", color: on ? PAPER : INK }); }
@@ -387,7 +417,7 @@ function big(g, s, y, tone) {
   return function () { c.on.forEach(function (p) { g.rect(80 - c.w + p[0] * 2, y + p[1] * 2, 2, 2, tone); }); };
 }
 function ready(g) {
-  var ink = big(g, WORDS.title, 33, INK), p, x, R = S.run;
+  var ink = big(g, WORDS.title, 33, INK), x, R = S.run;
   hud(g);
   g.window(16, 26, 128, 82); ink();
   /* today, and who else rides */
@@ -397,13 +427,28 @@ function ready(g) {
   var bob = Math.floor(game.time * 3) % 2;
   if (!R.day.price) g.sprite(ART.order, 45, 68 + bob); else if (!R.day.junk) bubble(g, { pay: 8 }, 51, 68 + bob); else { bubble(g, { pay: 1, junk: true }, 34, 68 + bob); if (R.day.nag && Math.floor(game.time) % 2) bubble(g, { pay: 12, nag: true }, 54, 68 + bob); else bubble(g, { pay: 20, gold: true }, 54, 68 + bob); }
   for (x = 0; x < 6; x++) g.rect(63 + x * 5 + Math.floor(game.time * 8) % 5, 76, 2, 2, DARK); g.sprite(ART.home, 99, 68);
-  /* a thumb that shows the swipe */
-  p = (game.time % 1.6) / 1.1; var e = p > 1 ? 1 : 1 - (1 - p) * (1 - p);
-  g.window(30, 174, 100, 40);
-  g.text(WORDS.go, 80, 178, { align: "center" });
-  for (x = 0; x < 5; x++) if (x / 5 < e) g.rect(54 + x * 10, 201, 5, 2, MID);
-  if (p < 1.25) g.sprite(ART.thumb, 50 + 48 * e, 196 + (p > 1 ? -2 : 0));
+  slider(g);
+  if (keyed) { g.rect(0, 0, W, TOP, PAPER); g.text(WORDS.keys, 80, 2, { align: "center" }); }
   tag(g, S.show[0].x + 6, S.show[0].y + TOP - 36, WORDS.you, true);
+}
+function slider(g) {
+  var L = S.slide, t = TRACK, shut = !L.held && !L.auto && L.x === 0, i, x;
+  /* left alone, the bike tugs at the lead now and then; a tap gets the same answer, stronger */
+  var hop = L.hop > 0 ? Math.abs(Math.sin(L.hop * Math.PI * 4)) * 14 * L.hop * 2 : shut && game.time % 2.4 < 0.4 ? Math.sin(game.time % 2.4 / 0.4 * Math.PI) * 5 : 0;
+  var kx = t[0] + 2 + Math.round(L.x * RUN + hop), end = t[0] + t[2] - 2;
+  g.window(t[0] - 4, t[1] - 4, t[2] + 8, t[3] + 8);
+  g.rect(t[0], t[1], t[2], t[3], INK); g.rect(t[0] + 1, t[1] + 1, t[2] - 2, t[3] - 2, DARK);
+  /* the road ahead of the bike runs to the end; behind it the throttle is open */
+  g.clip(kx + KNOB, t[1] + 1, Math.max(0, end - kx - KNOB), t[3] - 2);
+  g.text(WORDS.go, (t[0] + KNOB + end - 10) / 2, t[1] + 9, { align: "center", color: PAPER });
+  for (i = 0; i < 3; i++) for (x = 0; x < 5; x++) g.rect(end - 17 + i * 5 + (x < 3 ? x : 4 - x), t[1] + 11 + x * 2, 2, 2, Math.floor(game.time * 6) % 4 === i ? PAPER : MID);
+  g.clip(t[0] + 1, t[1] + 1, Math.max(0, kx - t[0] - 1), t[3] - 2);
+  g.rect(t[0] + 1, t[1] + 1, t[2], t[3], MID);
+  for (x = t[0] - 8 - Math.floor(game.time * 60) % 8; x < kx; x += 8) g.rect(x + 8, t[1] + 9 + (x & 8 ? 0 : 9), 5, 2, DARK);
+  g.clip();
+  var shiver = L.x > 0.05 ? Math.floor(game.time * 24) % 2 : 0, b = ART.bike;
+  g.rect(kx, t[1] + 2, KNOB, t[3] - 4, PAPER); g.frame(kx, t[1] + 2, KNOB, t[3] - 4, INK);
+  g.sprite(b, kx + (KNOB - b.w >> 1), t[1] + 2 + (t[3] - 4 - b.h >> 1) - shiver);
 }
 function over(g) {
   if (S.endT < 0.5) return;
