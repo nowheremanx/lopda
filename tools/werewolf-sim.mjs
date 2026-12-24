@@ -98,9 +98,21 @@ function trustSaved(whom) {
     return { votes };
   };
 }
+/* the werewolf who may claim the seer only answers a claim; the real seer claims at once, or hides until there is a reason: a
+   werewolf found, a rival claim, or day 2 */
+const claimers = (s) => s.events.filter((e) => e.claim).map((e) => e.s);
+const answered = (hides) => (eng, s, d, a) => {
+  if (d.kind !== "speak" || !a.claim) return;
+  const before = claimers(s), seer = s.roles[d.seat] === "seer";
+  if (!seer) return before.some((x) => s.roles[x] === "seer") ? undefined : { text: "" };
+  if (!hides || s.day >= 2 || before.length || a.claim.results.some((c) => c.wolf && s.alive[c.s])) return;
+  return { text: "" };
+};
 export const PLANS = [
   { id: "usual", zh: "预言家第一天跳，一狼悍跳，女巫首夜救人、只毒认定的狼" },
   { id: "seer-day-2", zh: "预言家第二天才跳", p: { seerReveal: 2 } },
+  { id: "answer-only", zh: "狼只在预言家跳了以后才对跳", fn: answered(false) },
+  { id: "seer-hides", zh: "同上，预言家没验到狼就先藏一天", fn: answered(true) },
   { id: "no-counter-claim", zh: "狼不悍跳", p: { fakeClaim: 0 } },
   { id: "no-save", zh: "女巫首夜不救", p: { save1: 0 } },
   { id: "no-poison", zh: "女巫一直不用毒", p: { poison: 0 } },

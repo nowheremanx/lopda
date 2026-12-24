@@ -307,7 +307,7 @@ test("a vote says what an abstention costs, and the poison what waiting costs", 
   const ask = async () => { const out = {}; await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: (r) => { const i = +/\d+/.exec(r.who)[0] - 1; out[i] = out[i] || lastMsg(r); return base(r); } }); G.pend = {}; return out; };
   const act = (a) => assert.equal(WW.act(w, a), null), v = w.roles.indexOf("villager"), seer = w.roles.indexOf("seer"), witch = w.roles.indexOf("witch");
   act({ target: v }); assert.doesNotMatch((await ask())[witch], /Waiting is not free/, "night 1 is for the save"); act({ save: true }); act({ target: v });
-  while (WW.next(w).kind === "speak") { const q = await ask(), i = WW.next(w).seat; assert.equal(/Name the one player the table should vote for today/.test(q[i]), i === seer); act({ text: "过" }); }
+  while (WW.next(w).kind === "speak") { const q = await ask(), i = WW.next(w).seat; assert.equal(/name the one player you want voted out today/.test(q[i]), i === seer); act({ text: "过" }); }
   const votes = await ask();
   for (const i in votes) assert.equal(/If the good side abstains, their 4 votes decide who goes/.test(votes[i]), w.roles[i] !== "wolf", w.roles[i]);
   act({ votes: Array(12).fill(null) }); act({ target: v });
