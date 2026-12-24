@@ -951,6 +951,7 @@
       <div class="idea-main">
         <p class="hint" data-i18n="scripts.idea.hint">写清楚玩法、操作、画面和规则；可以写很长，越具体越好。</p>
         <textarea id="scripts-idea" maxlength="8000" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" data-i18n-ph="scripts.idea.ph" placeholder="例如：一个切水果游戏。手指滑动切开水果，切到炸弹就结束；有分数和最高分。"></textarea>
+        <button class="btn ghost" id="idea-example" type="button" data-i18n="scripts.idea.example">给我一个例子</button>
         <p class="hint" id="idea-status" aria-live="polite"></p>
         <textarea id="scripts-prompt-box" hidden readonly aria-label="AI prompt"></textarea>
       </div>
@@ -965,6 +966,11 @@
           <button class="btn ghost" id="idea-ask-no" type="button" data-i18n="common.cancel">取消</button>
         </div>
       </div>
+      <div class="script-menu" id="idea-q" hidden>
+        <p id="idea-q-msg"></p>
+        <div id="idea-q-list"></div>
+        <button class="btn" id="idea-q-skip" type="button" data-i18n="scripts.q.skip">你来定</button>
+      </div>
     </section>
 
     <!-- SCRIPT EDITOR: one textarea, a name, and paste/run -->
@@ -976,6 +982,10 @@
           <button class="btn ghost" id="script-menu" type="button" data-i18n="scripts.menu">选项</button>
         </div>
         <textarea id="script-code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" data-i18n-ph="scripts.code" placeholder="把 AI 写的 HTML 粘贴到这里"></textarea>
+        <div class="script-trouble" id="script-trouble" hidden>
+          <p id="script-trouble-msg"></p>
+          <button class="btn" id="script-trouble-go" type="button">让 AI 修</button>
+        </div>
         <div class="script-actions">
           <button class="btn ghost" id="script-paste" type="button" data-i18n="scripts.paste">粘贴</button>
           <button class="btn" id="script-run" type="button" data-i18n="scripts.run">保存并运行</button>
@@ -996,6 +1006,14 @@
             <button class="btn" id="script-ask-yes" type="button" data-i18n="scripts.yes">确认</button>
             <button class="btn ghost" id="script-ask-no" type="button" data-i18n="common.cancel">取消</button>
           </div>
+        </div>
+        <!-- 试跑: a finished program runs once over the editor before it is handed over (scripttrial.js) -->
+        <div class="script-trial" id="script-trial" hidden>
+          <div class="bar">
+            <h2 data-i18n="scripts.try.title">试跑中…</h2>
+            <button class="btn ghost" id="script-trial-skip" type="button" data-i18n="scripts.try.skip">跳过</button>
+          </div>
+          <div class="script-trial-box" id="script-trial-box"></div>
         </div>
       </div>
     </section>
@@ -1092,7 +1110,7 @@
         <div class="err" id="run-err" hidden>
           <span data-i18n="run.error">程序出错了：</span>
           <code id="run-err-msg"></code>
-          <div class="row"><button class="btn ghost" id="run-err-close" type="button" data-i18n="run.hide">收起</button></div>
+          <div class="row"><button class="btn" id="run-err-fix" type="button" data-i18n="scripts.fix.go" hidden>让 AI 修</button><button class="btn ghost" id="run-err-close" type="button" data-i18n="run.hide">收起</button></div>
         </div>
       </div>
       <!-- PAD.camera.snap: the runtime's own viewfinder over a running app (apps/snap.js); one screen, no scrolling -->
@@ -1190,6 +1208,7 @@
 <script src="cardbox.js"></script>
 <script src="inktags.js"></script>
 <script src="storypack.js"></script>
+<script src="scripttrial.js"></script>
 <script src="theater-play.js"></script>
 <script src="backup.js"></script>
 <script src="ai.js"></script>

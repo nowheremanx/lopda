@@ -841,6 +841,19 @@ html.kb .rd-def>.hint{flex:none;white-space:nowrap;overflow:hidden;text-overflow
 #script-hint{flex:none;padding:0 10px 6px;min-height:18px;line-height:1.3;white-space:pre-line}
 .script-menu{position:absolute;left:8px;right:8px;bottom:58px;z-index:2;background:var(--lcd-2);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink-2);padding:8px;display:flex;flex-direction:column;gap:6px}
 .script-menu .btn{min-height:44px}
+/* the strip over the keys: what is wrong with the code on screen, and the one key that sees to it */
+.script-trouble{flex:none;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 10px;border-top:2px solid var(--ink);background:var(--lcd-2)}
+.script-trouble p{flex:1;min-width:0;margin:0;font-size:14px;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.script-trouble .btn{flex:none;min-height:44px}
+.script-trouble[hidden],.script-trial[hidden]{display:none}
+/* a trial covers the editor, bar and all, so the program gets the room a real run gives it; nobody taps it */
+.script-trial{position:absolute;left:0;right:0;top:0;bottom:0;z-index:3;display:flex;flex-direction:column;background:var(--lcd)}
+.script-trial-box{flex:1;min-height:0;overflow:hidden;background:var(--lcd-2)}
+.script-trial-box iframe{display:block;width:100%;border:0;background:var(--lcd);pointer-events:none}
+#idea-example{flex:none;min-height:44px}
+#idea-q p{margin:0 0 2px;font-size:16px;line-height:1.35}
+#idea-q-list{display:flex;flex-direction:column;gap:6px}
+#idea-q .btn{width:100%;min-height:44px;white-space:normal}
 #script-ask p{margin:0 0 2px;font-size:15px;line-height:1.35}
 #scripts-prompt-box,#revise-prompt-box{width:100%;height:120px;font-family:var(--f-lcd);font-size:13px;line-height:1.35;color:var(--ink);background:var(--lcd);border:2px solid var(--ink);padding:6px;resize:none}
 #versions-code{flex:1;min-height:0;width:100%;font-family:var(--f-lcd);font-size:13px;line-height:1.45;color:var(--ink);background:transparent;border:0;border-radius:0;padding:10px;resize:none}
