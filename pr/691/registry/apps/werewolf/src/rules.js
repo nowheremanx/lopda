@@ -219,11 +219,11 @@
       if (w) return end(s, w);
     }
     if (sh.then === "out") {
-      s.queue = t !== null ? [sh.by, t] : [sh.by];
+      s.queue = [sh.by];
       s.afterLast = "night";
       return go(s, "last");
     }
-    return dayStarts(s, sh.dead.concat(t !== null ? [t] : []));
+    return dayStarts(s, sh.dead);
   }
 
   function go(s, step) {
