@@ -1577,7 +1577,7 @@ function build(){
       b.type="button";
       b.setAttribute("data-half",String(half));
       b.appendChild(el("b","st-roman"));
-      b.appendChild(el("small","st-name"));
+      b.appendChild(el("small","st-chord-name"));
       b.onclick=function(){ chordTap(half); };
       cells.appendChild(b);
     })(i);
@@ -1920,7 +1920,7 @@ function renderChords(){
     rest=!!(note && SONGS.isRest(note));
     ch=note && !rest ? SONGS.chordName(T.song,note.deg,note.q,note.acc) : null;
     roman=b.querySelector(".st-roman");
-    name=b.querySelector(".st-name");
+    name=b.querySelector(".st-chord-name");
     roman.textContent=rest?"–":(ch?ch.roman:"");
     name.textContent=rest?"":(ch?ch.name:"");
     b.classList.toggle("has-chord",!!ch);

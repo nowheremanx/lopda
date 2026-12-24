@@ -3830,6 +3830,7 @@ test("studio: at iPhone width only the chosen screen's tab is solid ink, and the
       assert.notEqual(m.pat, m.ink, `${locale} ${screen}: the pattern key is not`);
       assert.equal(m.drum, screen === "drums" ? "rgb(125, 138, 88)" : "", `${locale} ${screen}: the chosen drum is mid tone`);
       assert.ok(m.h >= 44 && m.w >= 44 && Math.min(...m.tabs) >= 43.9, `${locale} ${screen}: the targets keep their size ${JSON.stringify(m)}`);
+      if (screen === "chords") assert.equal(await p.$eval(".st-chord-cell .st-chord-name", (e) => getComputedStyle(e).borderTopWidth), "0px", "a chord's name is words, not a text field");
       assert.ok(Math.min(...m.gaps) >= 10, `${locale} ${screen}: names 10 px apart: ${JSON.stringify(m.gaps)}`);
     }
     assert.deepEqual(errors, []);
