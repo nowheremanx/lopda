@@ -1690,6 +1690,7 @@
       "name": "单王",
       "glyph": "单",
       "category": "simulator",
+      "keys": true,
       "icon": [
         "0000000.........",
         "0333330..0000...",
@@ -1708,7 +1709,7 @@
         "03330.....03330.",
         ".000.......000.."
       ],
-      "version": "0.6.2-beta",
+      "version": "0.7.0-beta",
       "released": "2026-12-24",
       "updated": "2026-12-24",
       "description": "三分钟午高峰，一根拇指骑电驴：看价挑单、送上门、抢当单王，赚的钱拿回出租房升级电驴。",
@@ -1757,8 +1758,8 @@
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "5823e429e965b5cf374648d34f5cb84cce314b76ef077947d866a066d1e336ca",
-      "bytes": 99161
+      "sha256": "8831aac1448f27c8c61aae883fffafb1dc6a3acc7b71738bb14bf52fc3525738",
+      "bytes": 109987
     },
     {
       "spec": "lopda/1",
