@@ -188,3 +188,11 @@ test("write: programs, CC7 and an end-of-track on every track", () => {
     assert.deepEqual([...tr.data.slice(-3)], [0xFF, 0x2F, 0x00], "end of track");
   }
 });
+
+test("write: a triplet keeps its thirds of a beat (12.26)", () => {
+  let song = S.newSong(0);
+  for (const t of [0, 32, 64]) song = S.setNote(song, 0, "melody", t, 0, 0.8);
+  const midi = parse(M.write(song));
+  const ticks = midi.tracks.flatMap((tr) => onNotes(tr, 2).concat(onNotes(tr, 3))).map((n) => n.tick);
+  assert.deepEqual([0, 32, 64].filter((t) => ticks.includes(t)), [0, 32, 64]);
+});

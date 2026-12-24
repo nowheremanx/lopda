@@ -316,3 +316,22 @@ test("applyAll: more than 64 operations land in pieces, still all or nothing", (
   assert.equal(b.error, "value");
   assert.equal(b.at, 86);
 });
+
+test("diff: says which tracks, patterns and settings differ, and nothing for the same tape", () => {
+  const a = fresh(), b = fresh();
+  assert.deepEqual(plain(E.diff(a, b)), { tracks: [], set: [], chain: false });
+  b.bpm = a.bpm + 4;
+  b.key = (a.key + 1) % 12;
+  b.song = [0, 0];
+  b.patterns[0].notes.drums = b.patterns[0].notes.drums.filter((n) => n.key !== "kick");
+  b.patterns[1] = { len: 16, notes: { drums: [], bass: [{ t: 0, len: 384, deg: 0, vel: 1 }], chords: [], melody: [] } };
+  const d = plain(E.diff(a, b)), kicks = a.patterns[0].notes.drums.filter((n) => n.key === "kick").length;
+  assert.deepEqual(d.set, ["bpm", "key"]);
+  assert.equal(d.chain, true);
+  assert.deepEqual(d.tracks, [{ id: "drums", n: kicks, patterns: [0] }, { id: "bass", n: 1, patterns: [1] }]);
+  /* a changed note counts once, not as one gone and one new */
+  const c = fresh(), e = fresh();
+  c.patterns[0].notes.bass = [{ t: 0, len: 384, deg: 0, vel: 1 }];
+  e.patterns[0].notes.bass = [{ t: 0, len: 384, deg: 3, vel: 1 }];
+  assert.equal(plain(E.diff(c, e)).tracks[0].n, 1);
+});

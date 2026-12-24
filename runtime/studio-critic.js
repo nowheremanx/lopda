@@ -28,7 +28,7 @@ function plain(x){ return !!x && typeof x==="object" && !Array.isArray(x); }
 function pc(n){ return ((n%12)+12)%12; }
 function copyBar(b){ return b.map(function(n){ return n.slice(); }); }
 
-/* one written bar: rising steps 0-15, degrees -3..12, velocity 0 (a rest) or 0.3-1, then optional acc and ornament */
+/* one written bar: rising steps 0-15 (or a triplet's decimal), degrees -3..12, velocity 0 (a rest) or 0.3-1, then optional acc and ornament */
 /* [step, deg, vel, "vib"]: a small model often puts the ornament where acc goes; that is read as meant, not refused */
 function lenient(n){
   if(Array.isArray(n) && n.length===4 && (n[3]==="slide" || n[3]==="vib")) return [n[0],n[1],n[2],0,n[3]];
@@ -41,7 +41,7 @@ function checkNotes(bar,where){
   for(i=0;i<bar.length;i++){
     n=lenient(bar[i]);
     if(!Array.isArray(n) || n.length<2) return where+" note "+(i+1)+" must be [step, degree, velocity]";
-    if(!int(n[0]) || n[0]<0 || n[0]>15 || n[0]<=prev) return where+": steps must be 0-15, rising, none twice";
+    if(S.stepTick(n[0])===null || n[0]<=prev) return where+": steps must be 0-15 (or a triplet such as 5.33 and 6.67), rising, none twice";
     if(!int(n[1]) || n[1]<-3 || n[1]>12) return where+": degrees must be integers -3..12";
     vel=n.length>2 && n[2]!=null ? n[2] : 0.8;
     if(!num(vel) || (vel!==0 && (vel<0.3 || vel>1))) return where+": velocity 0.3-1, or 0 for a rest";
@@ -54,7 +54,7 @@ function checkNotes(bar,where){
 
 function norm(n){
   n=lenient(n);
-  var out=[n[0],n[1],n.length>2 && n[2]!=null ? Math.round(n[2]*100)/100 : 0.8];
+  var out=[S.tickStep(S.stepTick(n[0])),n[1],n.length>2 && n[2]!=null ? Math.round(n[2]*100)/100 : 0.8];
   if(n.length>3 && n[3]) out.push(n[3]);
   if(n.length>4 && n[4]){ if(out.length<4) out.push(0); out.push(n[4]); }
   return out;
@@ -129,7 +129,7 @@ function review(song,bars,specs,others){
     /* five or more notes the same distance apart is a metronome */
     if(s.length>=5){
       var gap=-1, even=true;
-      for(j=1;j<b.length;j++){ var g=b[j][0]-b[j-1][0]; if(gap<0) gap=g; else if(g!==gap) even=false; }
+      for(j=1;j<b.length;j++){ var g=b[j][0]-b[j-1][0]; if(gap<0) gap=g; else if(Math.abs(g-gap)>0.05) even=false; }
       if(even) advice.push("bar "+(i+1)+" is all even notes; mix long and short (a dotted note, a held note, a syncopation)");
     }
     for(j=0;j<s.length;j++){ all.push(s[j]); if(s[j][1]<lo) lo=s[j][1]; if(s[j][1]>hi) hi=s[j][1]; }

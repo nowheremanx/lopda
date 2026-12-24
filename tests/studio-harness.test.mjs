@@ -113,6 +113,7 @@ test("prompts: system prompts depend only on the step and share their opening", 
   for (const sys of all) assert.ok(sys.startsWith(opening + "TAPE4 STEP: "), sys.slice(0, 80));
 });
 
+const plainParts = (song) => JSON.parse(JSON.stringify(song.patterns)).map((p) => p.part || "");
 test("skeleton: card, plan, laid bars, melodies and a listen-back", async () => {
   const stages = [];
   const { ask, out } = await skeletonOnce({ seed: 1, stages });
@@ -151,6 +152,9 @@ test("skeleton: card, plan, laid bars, melodies and a listen-back", async () => 
   /* the AI's own notes are in the song: bar 1 of the verse is the answer's first bar */
   assert.deepEqual(JSON.parse(JSON.stringify(out.song.patterns[1].notes.melody.filter((n) => n.vel > 0).map((n) => [n.t / S.STEP, n.deg]))),
     [[0, 2], [3, 3], [4, 4], [8, 2], [12, 1]]);
+
+  /* the sections keep their names on the tape, second endings too (12.28) */
+  assert.deepEqual(plainParts(out.song), ["intro", "verse", "verse", "verse", "verse", "chorus", "chorus", "chorus", "chorus", "outro", "verse", "chorus"]);
 
   /* the second hearing of the verse ends on its own last bar (12.20.10) */
   const chain = out.song.song;
@@ -473,7 +477,7 @@ test("readScore: a good score becomes a song", async () => {
 });
 
 test("readScore: strict error asks once more with a 1-based bar and beat", async () => {
-  const bad = tinyScore(["1234", "123", "1", "0"]), stages = [];
+  const bad = tinyScore(["1234", "12345", "1", "0"]), stages = [];
   const ask = makeAsk([bad, tinyScore()]);
   const out = await H.readScore({ text: "1=C", ask, now: 1000, onStage: (s) => stages.push(s) });
   assert.equal(S.validate(out.song).error, undefined);
@@ -483,7 +487,7 @@ test("readScore: strict error asks once more with a 1-based bar and beat", async
 });
 
 test("readScore: two invalid objects fall back to lenient beats and retain lost codes", async () => {
-  const bad = tinyScore(["1234", "123", "1", "0"]);
+  const bad = tinyScore(["1234", "12345", "1", "0"]);
   const out = await H.readScore({ text: "own exercise", ask: makeAsk([bad, bad]), now: 1000 });
   assert.equal(S.validate(out.song).error, undefined);
   assert.ok(plain(out.lost).includes("beat:1.2"));
@@ -507,7 +511,7 @@ test("readScore: stop stops an ask that never resolves", async () => {
 });
 
 test("readScore: a garbage retry falls back to the first usable score object", async () => {
-  const bad = tinyScore(["1234", "123", "1", "0"]);
+  const bad = tinyScore(["1234", "12345", "1", "0"]);
   const out = await H.readScore({ text: "score", ask: makeAsk([bad, "not JSON"]), now: 1000 });
   assert.equal(S.validate(out.song).error, undefined);
   assert.ok(plain(out.lost).includes("beat:1.2"));
