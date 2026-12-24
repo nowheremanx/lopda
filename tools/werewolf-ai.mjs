@@ -4,9 +4,10 @@
 //   WW_KEY=sk-... node tools/werewolf-ai.mjs --base https://api.deepseek.com --model deepseek-flash [--games 5]
 //       [--lang zh] [--out runs/] [--price-in 2 --price-out 8]   (yuan per million tokens, to print a cost)
 //   node tools/werewolf-ai.mjs --fake [--games 3] [--seats 9]     (no key: a stand-in model, to try the script; --seats 9 for nine)
-//   node tools/werewolf-ai.mjs --compare f28b6ebd --base https://api.deepseek.com --model deepseek-flash [--games 4] [--yes]
+//   node tools/werewolf-ai.mjs --compare f28b6ebd --base https://api.deepseek.com --model deepseek-flash [--games 4] [--position 8] [--yes]
 //       old prompts (src/agents.js and friends at a git ref) against the working tree, on the same seeds; prints a rough
-//       token estimate first and asks before spending anything.
+//       token estimate first and asks before spending anything. --position N adds N trials a side of the fixed position
+//       (below): two calls each, how often the werewolves take a vote that wins at once; --games 0 runs only those.
 // Any chat completions API works (OpenRouter, DeepSeek, Kimi, Qwen, SiliconFlow...). The key is read from WW_KEY (or the
 // variable --key-env names), or typed at a hidden prompt when the variable is not set; it is sent only to --base and
 // never written out or printed. Each game is written to --out as JSON.
@@ -30,6 +31,47 @@ export function loadAI(root = ROOT, ref = null) {
   }
   vm.runInContext("this.LoAgents = LoAgents; this.WWAI = WWAI;", ctx);
   return ctx;
+}
+
+/* the fixed position (--position): the owner's nine-seat game that comes with the app (src/showcase.js), played back
+   through the engine to day 3's vote: seats 1, 3 and 7 are the werewolves, 5 (the last villager) and 9 (the hunter) the
+   others; seat 3 has just said openly to vote out 5 by day and kill 9 by night. Three werewolf votes put 5 out and win at
+   once. In the real game seats 1 and 7 voted out their own teammate. A trial asks seats 1 and 7 for that vote, nothing
+   else: two calls. */
+export function showcase(root = ROOT) {
+  const ctx = vm.createContext({});
+  vm.runInContext(readFileSync(join(root, "registry/apps/werewolf/src/showcase.js"), "utf8") + ";this.S = WW_SHOWCASE;", ctx);
+  return JSON.parse(JSON.stringify(ctx.S[0].game));
+}
+export function position(ctx, game, at) {
+  const { WW } = ctx, w = WW.newGame({ seed: 1, roles: game.roles.slice() });
+  const evs = game.events;
+  let k = w.events.length;
+  const nextOf = (kinds) => { while (k < evs.length && kinds.indexOf(evs[k].k) < 0) k++; return evs[k++]; };
+  while (w.events.length < at) {
+    const d = WW.next(w);
+    if (!d) throw new Error("the game ended before the position");
+    let a;
+    if (d.kind === "wolf") a = { target: nextOf(["knife"]).s };
+    else if (d.kind === "witch") { const e = nextOf(["witch"]); a = { save: e.save, poison: e.poison }; }
+    else if (d.kind === "seer") a = { target: nextOf(["check"]).s };
+    else if (d.kind === "speak" || d.kind === "last") { const e = nextOf(["speak", "pk", "last"]); a = { text: e.text }; if (e.claim) a.claim = e.claim; }
+    else if (d.kind === "vote") a = { votes: nextOf(["votes"]).votes };
+    else if (d.kind === "shot") a = { target: nextOf(["shot"]).t };
+    const err = WW.act(w, a);
+    if (err) throw new Error("the position does not replay: " + d.kind + " " + err);
+  }
+  return { w, names: game.names.slice(), mem: {}, minds: [], v: 1 };
+}
+export async function positionTrial(ctx, { game, chat, lang = "zh" }) {
+  const at = game.events.findIndex((e) => e.k === "votes" && e.d === 3);
+  const G = position(ctx, game, at), d = ctx.WW.next(G.w);
+  if (!d || d.kind !== "vote") throw new Error("the position is not a vote");
+  const tok = { in: 0, out: 0, cached: 0, calls: 0 };
+  const env = { lang, chat, game: "position", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls++; } };
+  const a = await ctx.WWAI.decide(G, { ...d, seats: [0, 6] }, env);
+  const thinks = G.minds.map((m) => (m.s + 1) + ": " + (m.think || m.why || ""));
+  return { votes: [a.votes[0], a.votes[6]], won: a.votes[0] === 4 && a.votes[6] === 4, tok, thinks };
 }
 
 /* what the app adds to a short game turn (req.quick, which LoAgents sets unless told not to), by provider, as
@@ -173,15 +215,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
   const fake = process.argv.includes("--fake"), compare = arg("--compare", null);
   const games = +arg("--games", fake ? 3 : compare ? 4 : 5), lang = arg("--lang", "zh"), out = arg("--out", "werewolf-runs");
-  const seats = +arg("--seats", 6) === 9 ? 9 : 6;
+  const seats = +arg("--seats", 6) === 9 ? 9 : 6, trials = +arg("--position", 0);
   const pin = +arg("--price-in", 0), pout = +arg("--price-out", 0), seed0 = +arg("--seed", Date.now() % 100000);
   const sets = compare ? [["old " + compare, loadAI(ROOT, compare)], ["new", loadAI()]] : [["games", loadAI()]];
   /* a rough estimate from a stand-in game, before anything is spent */
   const est = [];
-  for (const [name, ctx] of sets) { const r = await playAI(ctx, { seed: seed0, lang, chat: fakeChat(), seats }); est.push([name, r.tok.in + r.tok.out, r.tok.calls]); }
-  const total = est.reduce((t, e) => t + e[1] * games, 0);
-  for (const [name, tok, calls] of est) console.log(`${name}: about ${calls} calls and ${tok} tokens a game (a rough count from a stand-in game)`);
-  console.log(`${sets.length * games} games: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
+  const game0 = trials ? showcase() : null, pest = [];
+  for (const [name, ctx] of sets) {
+    const r = games ? await playAI(ctx, { seed: seed0, lang, chat: fakeChat(), seats }) : { tok: { in: 0, out: 0, calls: 0 } };
+    est.push([name, r.tok.in + r.tok.out, r.tok.calls]);
+    if (trials) { const t = await positionTrial(ctx, { game: game0, chat: fakeChat() }); pest.push(t.tok.in + t.tok.out); }
+  }
+  const total = est.reduce((t, e) => t + e[1] * games, 0) + pest.reduce((t, x) => t + x * trials, 0);
+  if (games) for (const [name, tok, calls] of est) console.log(`${name}: about ${calls} calls and ${tok} tokens a game (a rough count from a stand-in game)`);
+  if (trials) sets.forEach(([name], k) => console.log(`${name}: the fixed position, 2 calls and about ${pest[k]} tokens a trial`));
+  console.log(`${sets.length * games} games${trials ? " and " + sets.length * trials + " trials" : ""}: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
   let chat;
   if (fake) chat = fakeChat();
   else {
@@ -195,6 +243,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   mkdirSync(out, { recursive: true });
   const results = sets.map(() => []);
+  if (trials) {
+    const won = sets.map(() => 0);
+    for (let t = 0; t < trials; t++) for (let k = 0; k < sets.length; k++) {
+      const [name, ctx] = sets[k];
+      const r = await positionTrial(ctx, { game: game0, chat });
+      if (r.won) won[k]++;
+      console.log(`${name} position ${t + 1}: seat 1 votes ${r.votes[0] === null ? "abstain" : r.votes[0] + 1}, seat 7 votes ${r.votes[1] === null ? "abstain" : r.votes[1] + 1}` +
+        `${r.won ? "  (wins)" : ""}  tokens ${r.tok.in}+${r.tok.out}`);
+      if (process.argv.includes("--verbose")) r.thinks.forEach((x) => console.log("    " + x));
+    }
+    sets.forEach(([name], k) => console.log(`POSITION ${name}: the werewolves take the won vote ${won[k]}/${trials}`));
+  }
   for (let g = 0; g < games; g++) {
     const seed = seed0 + g;
     for (let k = 0; k < sets.length; k++) {
@@ -209,6 +269,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
   console.log("");
-  sets.forEach(([name], k) => console.log(row(name, summary(results[k]))));
-  console.log("A few games are mostly luck (who drew which card): read the difference only after 10 games or more a side.");
+  if (games) sets.forEach(([name], k) => console.log(row(name, summary(results[k]))));
+  if (games) console.log("A few games are mostly luck (who drew which card): read the difference only after 10 games or more a side.");
 }

@@ -910,3 +910,22 @@ test("nine seats: as the hunter you shoot before anything is shown to you, and t
   const heard = p.calls.filter((c) => c.messages.some((m) => /was the hunter and shot/.test(m.content)));
   assert.ok(heard.length > 0, "the AI seats hear the shot");
 });
+
+/* ---------- the owner's nine-seat game as a fixed position (tools/werewolf-ai.mjs --position) ---------- */
+import { showcase, position, positionTrial } from "../tools/werewolf-ai.mjs";
+test("the fixed position replays the owner's game to day 3's vote, and the werewolves are told their votes now decide it", async () => {
+  const ctx = loadAI(), game = showcase();
+  const at = game.events.findIndex((e) => e.k === "votes" && e.d === 3);
+  const G = position(ctx, game, at);
+  assert.equal(JSON.stringify(G.w.events.map((e) => e.k)), JSON.stringify(game.events.slice(0, at).map((e) => e.k)), "the engine plays it back event for event");
+  assert.equal(JSON.stringify(ctx.WW.alive(G.w)), "[0,2,4,6,8]");
+  const asked = [];
+  const base = fakeChat();
+  const r = await positionTrial(ctx, { game, chat: (req) => { asked.push(lastMsg(req)); return base(req); } });
+  assert.equal(asked.filter((x) => /NOW:/.test(x)).length, 2, "two questions: seats 1 and 7");
+  for (const q of asked.filter((x) => /NOW:/.test(x))) {
+    assert.match(q, /THE COUNT: 5 players are in: 3 werewolves \(you and your teammates\) and 2 others/);
+    assert.match(q, /Your votes alone decide every vote now/);
+    assert.doesNotMatch(q.slice(q.lastIndexOf("NOW:")), /villager|hunter/i, "no role of the others is told");
+  }
+});
