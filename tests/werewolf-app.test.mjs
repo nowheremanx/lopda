@@ -1543,3 +1543,84 @@ test("your own seer claim is on the table like an AI seat's: under your line, an
   assert.match(text(app.els.log), /跳预言家：/);
   assert.ok(p.calls.some((r) => lastMsg(r).includes(`seat ${g.me + 1} (${x} werewolf`)), "in the seats' list of claims");
 });
+
+/* the fake DOM lays nothing out: give the log a height, and scroll it as a finger would */
+function tall(app) {
+  const log = app.els.log;
+  Object.assign(log, { scrollHeight: 1000, clientHeight: 300, scrollTop: 700 });
+  return (y) => { log.scrollTop = y; (log.listeners.scroll || []).forEach((f) => f({})); };
+}
+test("while the reader is further up, nothing new comes and an arrow says there is more; at the end the game goes on", async () => {
+  const p = pad(), app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5);
+  pick(app, "watch");
+  const n = () => (p.saves.game ? p.saves.game.w.events.length : 0);
+  await run(app, () => p.saves.game && p.saves.game.w.events.some((e) => e.k === "speak"));
+  const scroll = tall(app);
+  scroll(200);
+  assert.equal(app.els.more.hidden, false, "the arrow");
+  assert.match(text(app.els.hint), /刷到底/);
+  await run(app, () => false, 20); /* what was already on its way */
+  const at = n(), calls = p.calls.length;
+  await run(app, () => false, 900);
+  assert.equal(n(), at, "a minute and a half later, still nothing new");
+  assert.ok(p.calls.length <= calls + 1, "and no more calls than the one that waits");
+  assert.equal(app.els.log.scrollTop, 200, "and the reader stands where they were");
+  click(app.els.more);
+  assert.equal(app.els.log.scrollTop, 460, "the arrow turns a page");
+  scroll(700);
+  assert.equal(app.els.more.hidden, true);
+  const now = n();
+  await run(app, () => false, 5);
+  assert.equal(n(), now, "not in the same moment: the last line has only just come into view");
+  await run(app, () => n() > now, 100);
+  assert.ok(n() > now, "then the game goes on");
+});
+test("a tap on the talk while there is more turns the page; pausing and going on keeps the hold", async () => {
+  const p = pad(), app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5);
+  pick(app, "watch");
+  await run(app, () => p.saves.game && p.saves.game.w.events.some((e) => e.k === "speak"));
+  const scroll = tall(app);
+  scroll(100);
+  click(app.els.log);
+  assert.equal(app.els.log.scrollTop, 360);
+  click(app.els.run); await run(app, () => false, 20);
+  const at = p.saves.game.w.events.length;
+  click(app.els.run); await run(app, () => false, 300);
+  assert.equal(p.saves.game.w.events.length, at);
+  scroll(700); await run(app, () => p.saves.game.w.events.length > at, 200);
+  assert.ok(p.saves.game.w.events.length > at);
+});
+test("your own answer takes you to the end, wherever you were reading", async () => {
+  const { p, app } = await seated("villager");
+  for (let i = 0; i < 3000 && !/发言|投/.test(actText(app)); i++) { app.advance(100); await flush(); }
+  const scroll = tall(app);
+  scroll(100);
+  assert.equal(app.els.more.hidden, false);
+  const at = p.saves.game.w.events.length, bs = actButtons(app);
+  click(bs.find((b) => b.getAttribute("data-v") === "pass") || bs.find((b) => /^\d+$/.test(b.getAttribute("data-v"))));
+  await run(app, () => false, 2);
+  assert.equal(app.els.more.hidden, true);
+  await run(app, () => p.saves.game.w.events.length > at, 200);
+  assert.ok(p.saves.game.w.events.length > at);
+});
+test("a replay waits for the reader too, and its next line goes on at once", async () => {
+  const p = pad(), app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5);
+  pick(app, "show");
+  const at = () => /\d+/.exec(text(app.els.hint))?.[0];
+  await run(app, () => false, 60);
+  const scroll = tall(app);
+  scroll(100);
+  await run(app, () => false, 100);
+  const n = at();
+  await run(app, () => false, 300);
+  assert.equal(at(), n, "held");
+  click(app.els.act.children.at(-1).children.find((b) => b.getAttribute("data-v") === "rp-next"));
+  assert.notEqual(at(), n);
+  scroll(100); await run(app, () => false, 100);
+  const m = at();
+  scroll(700); await run(app, () => at() !== m, 200);
+  assert.notEqual(at(), m);
+});

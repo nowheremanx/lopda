@@ -445,3 +445,10 @@ key sets level 2 against none in the owner's two positions; whole games need ten
 **Time to read.** What the table just heard stays the newest line for 0.9 s and 0.15 s a Chinese character (0.045 s an English
 one), 14 s at most; votes 1.2 s and 0.2 s a voter; a dawn or a card turned 1.5 s. The next seat is asked at once and thinks
 meanwhile, so a slow model adds no wait. A tap on the talk goes on. In your own game only what your seat hears counts.
+
+Then, after playing it: "用户看完时间后，才会继续游戏，不然AI持续输出，让玩家的聊天记录一直往下刷，体验很差。如果玩家还在看，就停止输出，出现一个小箭头提醒玩家一直往下看，刷到底的时候，event才继续". So the
+reader's scrolling holds the game too, and a replay: while the log is not at its end nothing new is put on it, an arrow shows
+there is more (a tap turns a page), and it goes on a second after the end is reached. The log never moves under a reader who
+is further up; at the end, new lines taller than the window are shown from their first one, and wait to be scrolled. Your own
+answer takes you to the end. The hold depends on nothing but the scrolling, so it tells nothing of the night.
+`tests/e2e-werewolf.test.mjs` checks it in a real page.

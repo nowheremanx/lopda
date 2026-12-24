@@ -97,21 +97,48 @@
     return e.k === "dawn" || e.k === "out" || e.k === "flip" || e.k === "shot" || e.k === "check" ? 1500 : 0;
   }
   function startReading(from) {
-    var ms = 0, r = {};
+    var ms = 0, r = { over: false };
     for (var k = from; k < G.w.events.length; k++) ms += readTime(G.w.events[k]);
-    r.done = new Promise(function (res) { r.end = res; });
-    if (ms) setTimeout(r.end, Math.min(ms, 16000)); else r.end();
-    r.done.then(function () { r.over = true; });
+    r.end = function () { if (r.over) return; r.over = true; if (reading === r) readCheck(); };
     reading = r;
+    if (ms) setTimeout(r.end, Math.min(ms, 16000)); else r.end();
   }
+  /* The talk also waits for the reader's own scrolling (the owner, 2026-12-24: "如果玩家还在看，就停止输出，出现一个小箭头……刷到底的时候，event才继续"):
+     while the log is not at its end nothing new is put on it, by a game or a replay, and an arrow shows there is more.
+     follow: the log is at its end; settle: it has only just got there, a moment for the line that came into view */
+  var follow = true, settle = 0, gate = null, logOf = null, logN = 0, logOpen = false;
+  function atEnd() { var l = $("log"); return !(l.scrollHeight - l.scrollTop - l.clientHeight > 16); }
+  function toEnd() { var l = $("log"); l.scrollTop = l.scrollHeight; }
+  function ready() { return follow && !settle && (!reading || reading.over); }
   /* the next answer, held until what is on the table has been read */
   function whenRead(a) {
-    if (!reading || reading.over) return a;
-    var r = reading;
-    r.waiting = true; drawHint();
-    return r.done.then(function () { r.waiting = false; drawHint(); return a; });
+    if (ready()) return a;
+    return new Promise(function (res) { gate = function () { res(a); }; drawHint(); });
   }
-  function readOn() { if (reading && reading.waiting) reading.end(); }
+  function readCheck() {
+    if (!ready()) return;
+    if (gate) { var g = gate; gate = null; drawHint(); g(); }
+    else if (RP && RP.held && !RP.paused && replaying()) replayNext();
+  }
+  function scrolled() {
+    var now = atEnd();
+    if (now === follow) return;
+    follow = now;
+    clearTimeout(settle); settle = 0;
+    if (now) settle = setTimeout(function () { settle = 0; readCheck(); }, 1000);
+    drawHint();
+  }
+  /* a tap on the talk, or A: down a page while there is more, then on to the next line */
+  function readOn() {
+    if (!G) return;
+    if (!follow) { pageBy(1); return; }
+    clearTimeout(settle); settle = 0;
+    if (reading) reading.end();
+    readCheck();
+  }
+  function pageBy(n) { var l = $("log"); l.scrollTop += n * Math.max(60, l.clientHeight - 40); scrolled(); }
+  /* your own act: you are done reading, and see what comes of it */
+  function caughtUp() { follow = true; clearTimeout(settle); settle = 0; if (reading) reading.end(); toEnd(); $("more").hidden = true; }
 
   /* ---------- the loop: ask, act, save, draw ---------- */
   function run() {
@@ -161,7 +188,7 @@
     });
   }
   function pause() {
-    running = false; turnNo++; reading = null;
+    running = false; turnNo++; reading = null; gate = null;
     if (live && live.stop) live.stop();
     thinking = {}; closeAsk(); drawBar(); drawSeats(); drawHint();
   }
@@ -199,7 +226,7 @@
   function humanAsk(i, kind, ctx) {
     var res, rej, p = new Promise(function (a, b) { res = a; rej = b; });
     /* answered once: a second Enter or a late tap on an answered panel must not close the next question */
-    var me = { i: i, kind: kind, ctx: ctx, resolve: function (v) { if (asking !== me) return; asking = null; if (reading) reading.end(); /* you have read enough to answer */ clearAct(); res(v); }, reject: rej };
+    var me = { i: i, kind: kind, ctx: ctx, resolve: function (v) { if (asking !== me) return; asking = null; clearAct(); caughtUp(); res(v); }, reject: rej };
     asking = me;
     drawAct(); drawHint();
     PAD.sfx("tick");
@@ -285,7 +312,7 @@
       box.appendChild(el("p", "q", k === "runoff vote" ? T.askRunoff : T.askVote));
       box.appendChild(seatRow(c.options, function (x) { a.resolve({ t: x }); }, btn(T.abstainBtn, "abstain", "", function () { a.resolve({ t: null }); })));
     }
-    var log = $("log"); log.scrollTop = log.scrollHeight;
+    if (follow) toEnd(); /* the panel took its height from the talk */
   }
 
   /* a dropped line: at night the seat is not named unless every card is shown, so a drop never tells a role */
@@ -309,6 +336,7 @@
     }));
     box.appendChild(row);
     $("hint").textContent = "";
+    if (follow) toEnd();
   }
 
   /* ---------- drawing ---------- */
@@ -363,7 +391,8 @@
     if (replaying() && RP) h = RP.at < RP.r.events.length ? fmt(T.replayAt, { n: RP.lines, m: RP.total }) : T.replayDone;
     else if (G.w.winner) h = posting ? T.posting : "";
     else if (asking) h = T.yourTurn;
-    else if (reading && reading.waiting && !t.dark) h = T.tapNext;
+    else if (!follow && running) h = T.readDown;
+    else if (gate && !t.dark) h = T.tapNext;
     else if (t.dark) h = running ? T.nightFalls : T.paused;
     else if (who.length) h = fmt(T.thinking, { name: who.map(function (k) { return seatName(k); }).join(" ") });
     else if (!running) h = T.paused;
@@ -373,6 +402,8 @@
       $("result").textContent = T.win[G.w.winner] + " " + (playing() ? fmt(T.youWere, { role: T.roleName[G.w.roles[G.me]] }) + " " : "") +
         (r.votes ? fmt(T.read, { pct: Math.round(100 * r.rate), hit: r.hit, all: r.votes }) : "");
     } else $("result").textContent = "";
+    $("more").hidden = follow;
+    if (follow) toEnd(); /* a line more or less at the foot moves the log's end */
   }
   function who(i) { return seatName(i) + (eye().card(i) ? fmt(T.inBrackets, { x: T.roleName[G.w.roles[i]] }) : ""); }
   function sysLine(text, cls) { return el("p", "sys" + (cls ? " " + cls : ""), text); }
@@ -412,8 +443,10 @@
     return T.claimSeer + (c.results.map(function (r) { return fmt(r.wolf ? T.claimWolf : T.claimGood, { n: r.s + 1 }); }).join(LANG === "en" ? ", " : "，") || T.claimNone);
   }
   function drawLog() {
-    var log = $("log"); log.textContent = "";
+    var log = $("log"), was = log.scrollTop;
+    log.textContent = "";
     if (!G) return;
+    var n0 = log.children.length;
     var ev = G.w.events, carry = [], byAt = {}, sees = eye(), all = sees.open, me = G.me;
     if (all) G.minds.forEach(function (m) { (byAt[m.at] = byAt[m.at] || []).push(m); });
     if (playing()) {
@@ -470,7 +503,18 @@
       if (showThink && p.think) bb.bub.appendChild(el("small", "why", p.think));
       log.appendChild(bb.row);
     });
-    log.scrollTop = log.scrollHeight;
+    /* where to stand: a reader further up stays there; at the end, the new lines come into view, from their first one when
+       they are taller than the log */
+    var fresh = logOf !== G || logOpen !== all, first = log.children[n0 + logN], top = first ? first.offsetTop - log.children[n0].offsetTop : NaN;
+    logN = log.children.length - n0; logOf = G; logOpen = all;
+    if (fresh) follow = true;
+    if (!follow) log.scrollTop = was;
+    else {
+      toEnd();
+      if (!fresh && top < log.scrollTop) log.scrollTop = top;
+      follow = atEnd();
+    }
+    $("more").hidden = follow;
   }
 
   /* ---------- menu ----------
@@ -576,7 +620,7 @@
     sel.value = pick;
     $("linePick").hidden = lines.length < 2;
   }
-  function openTable() { screen("table"); drawSeats(); drawLog(); drawBar(); clearAct(); }
+  function openTable() { logOf = null; clearTimeout(settle); settle = 0; screen("table"); drawSeats(); drawLog(); drawBar(); clearAct(); }
   function start(g) {
     stopPosting();
     G = g; if (!G.pend) G.pend = {}; if (G.mode == null) { G.mode = "watch"; G.me = -1; } saved = null; thinking = {}; lastKind = "";
@@ -664,11 +708,12 @@
   }
   function replayNext() {
     if (!RP || RP.paused || !replaying()) return;
+    RP.held = false;
     var e = null;
     while (RP.at < RP.r.events.length) { e = replayStep(); if (WWR.shown(e)) break; }
     drawSeats(); drawLog(); drawBar(); replayButtons();
     if (RP.at >= RP.r.events.length) { replayEnd(); return; }
-    RP.timer = setTimeout(replayNext, readMs(e));
+    RP.timer = setTimeout(function () { if (ready()) replayNext(); else RP.held = true; }, readMs(e));
   }
   function replayEnd() {
     RP.paused = true; clearTimeout(RP.timer);
@@ -683,10 +728,10 @@
         RP.paused = !RP.paused; if (RP.paused) clearTimeout(RP.timer); drawBar(); replayButtons(); if (!RP.paused) replayNext();
       }));
       row.appendChild(btn(T.nextLine, "rp-next", "", function () {
-        clearTimeout(RP.timer); var was = RP.paused; RP.paused = false; replayNext(); if (RP.at < RP.r.events.length && was) { RP.paused = true; clearTimeout(RP.timer); drawBar(); replayButtons(); }
+        clearTimeout(RP.timer); var was = RP.paused; RP.paused = false; caughtUp(); replayNext(); if (RP.at < RP.r.events.length && was) { RP.paused = true; clearTimeout(RP.timer); drawBar(); replayButtons(); }
       }));
       row.appendChild(btn(T.toEnd, "rp-end", "", function () {
-        clearTimeout(RP.timer); while (RP.at < RP.r.events.length) replayStep(); WWS.night(false); replayEnd();
+        clearTimeout(RP.timer); while (RP.at < RP.r.events.length) replayStep(); caughtUp(); WWS.night(false); replayEnd();
       }));
     } else {
       row.appendChild(btn(T.replayAgain, "rp-again", "primary", function () { replay(RP.r); }));
@@ -719,6 +764,10 @@
   $("menuBtn").addEventListener("click", toMenu);
   $("log").addEventListener("click", readOn);
   $("hint").addEventListener("click", readOn);
+  $("log").addEventListener("scroll", scrolled);
+  $("more").addEventListener("click", function () { PAD.sfx("tap"); pageBy(1); });
+  $("more").setAttribute("aria-label", T.readDown);
+  window.addEventListener("resize", function () { if (follow) toEnd(); }); /* the keyboard, or a turned phone */
   $("exportBtn").textContent = T.exportBtn;
   $("shareBtn").textContent = T.shareBtn;
   $("shareBtn").addEventListener("click", function () { PAD.sfx("tap"); sharePicture(); });
@@ -732,6 +781,9 @@
   PAD.on("press", function (b) {
     if (cover && !$("menu").hidden) cover.press(b);
     else if (!$("seatsPage").hidden) boardKey(b);
+    else if (!$("table").hidden && !(document.activeElement && document.activeElement.id === "say")) {
+      if (b === "up") pageBy(-1); else if (b === "down") pageBy(1); else if (b === "a") readOn();
+    }
   });
   PAD.on("back", function () {
     if (!$("table").hidden) toMenu();

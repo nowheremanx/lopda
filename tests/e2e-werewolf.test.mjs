@@ -1,0 +1,97 @@
+// Werewolf's talk in a real page: while the reader has scrolled up, nothing new is put on the log and an arrow shows there
+// is more; at the end it goes on. The board's page fits the smallest screen, 331x359 (sdk/UI.md 1), level keys and all.
+// A replay is used, which asks no AI. Needs Playwright, which the repo does not depend on, so the test skips without it:
+//   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-werewolf.test.mjs
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { join, extname, normalize } from "node:path";
+import { ROOT, launchChromium } from "./helpers.mjs";
+
+let pw = null;
+try { pw = await import("playwright"); } catch {}
+const skip = pw ? false : "playwright is not installed";
+
+const APP = "registry/apps/werewolf";
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json",
+  ".png": "image/png", ".wasm": "application/wasm", ".webmanifest": "application/manifest+json" };
+let server, base, browser, context;
+
+before(async () => {
+  if (skip) return;
+  server = createServer(async (req, res) => {
+    const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
+    const file = join(ROOT, path.endsWith("/") ? path + "index.html" : path);
+    try { res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream" }); res.end(await readFile(file)); }
+    catch { res.writeHead(404); res.end(); }
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  /* without this flag a sandboxed iframe can render blank in headless Chromium, as tests/e2e.test.mjs notes */
+  browser = await launchChromium(pw, { args: ["--disable-site-isolation-trials"] });
+  context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+});
+after(async () => { await context?.close(); await browser?.close(); server?.close(); });
+
+async function open(t) {
+  const p = await context.newPage(), errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  t.after(() => p.close());
+  await p.goto(`${base}/sdk/dev.html?app=${APP}&lang=zh`, { waitUntil: "load" });
+  await p.waitForFunction(() => /loaded |load failed/.test(document.getElementById("log").textContent), null, { timeout: 10000 });
+  await p.evaluate(() => { const s = document.querySelector(".screen"); s.style.width = "331px"; s.style.height = "359px"; });
+  const app = p.frameLocator("#app");
+  await app.locator("#cover[data-acts]").waitFor({ timeout: 10000 });
+  return { p, app, errors };
+}
+/* the cover is a canvas; walk to a choice with the keys */
+async function pick(app, act) {
+  const cover = app.locator("#cover");
+  const i = (await cover.getAttribute("data-acts")).split(" ").indexOf(act);
+  assert.ok(i >= 0, act + " is on the menu");
+  await cover.evaluate((el, i) => {
+    const key = (key, code) => { for (const type of ["keydown", "keyup"]) el.ownerDocument.body.dispatchEvent(new KeyboardEvent(type, { key, code, bubbles: true })); };
+    for (let k = 0; k < 9; k++) key("ArrowLeft", "ArrowLeft");
+    for (let k = 0; k < i; k++) key("ArrowRight", "ArrowRight");
+    key("x", "KeyX");
+  }, i);
+}
+const place = (log) => log.evaluate((l) => ({ top: Math.round(l.scrollTop), left: Math.round(l.scrollHeight - l.scrollTop - l.clientHeight), room: l.clientHeight }));
+
+test("werewolf: the talk waits for a reader who has scrolled up", { skip, timeout: 90000 }, async (t) => {
+  const { app, errors } = await open(t), log = app.locator("#log"), more = app.locator("#more"), hint = app.locator("#hint");
+  await pick(app, "show");
+  await app.locator('[data-v="rp-next"]').waitFor({ timeout: 10000 });
+  for (let k = 0; k < 14; k++) await app.locator('[data-v="rp-next"]').click();
+  /* to the end, a page at a time */
+  for (let k = 0; k < 20 && await more.isVisible(); k++) await more.click();
+  await more.waitFor({ state: "hidden" });
+  assert.ok((await place(log)).top > 100, "the talk is longer than its window");
+
+  await log.evaluate((l) => { l.scrollTop = 0; });
+  await more.waitFor({ state: "visible" });
+  const box = await more.boundingBox();
+  assert.ok(box.width >= 44 && box.height >= 44, "the arrow can be tapped");
+  const was = await hint.textContent();
+  await new Promise((r) => setTimeout(r, 8000)); /* longer than any line is held */
+  assert.equal(await hint.textContent(), was, "nothing new while the reader is further up");
+  assert.equal((await place(log)).top, 0, "and the page has not moved");
+
+  for (let k = 0; k < 40 && await more.isVisible(); k++) await more.click();
+  assert.ok((await place(log)).left <= 16, "the arrow leads to the end");
+  for (let k = 0; k < 60 && await hint.textContent() === was; k++) await new Promise((r) => setTimeout(r, 200));
+  assert.notEqual(await hint.textContent(), was, "and there the talk goes on");
+  assert.deepEqual(errors, []);
+});
+
+test("werewolf: the board's page fits the smallest screen, the three levels in one row", { skip, timeout: 60000 }, async (t) => {
+  const { app, errors } = await open(t);
+  await pick(app, "watch");
+  const boxes = [];
+  for (const k of [0, 1, 2]) boxes.push(await app.locator(`#boards [data-v="lv${k}"]`).boundingBox());
+  assert.ok(boxes.every((b) => b.height >= 44 && Math.abs(b.y - boxes[0].y) < 1), "one row, 44 px tall");
+  const wide = await app.locator("#boards").evaluate((el) => [el, ...el.querySelectorAll("button")].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.textContent));
+  assert.deepEqual(wide, [], "nothing is cut at the side");
+  assert.deepEqual(errors, []);
+});
