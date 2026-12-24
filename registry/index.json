@@ -1708,7 +1708,7 @@
         "..000000000000..",
         "................"
       ],
-      "version": "0.3.0-beta",
+      "version": "0.3.1-beta",
       "released": "2026-12-24",
       "updated": "2026-12-24",
       "description": "三分钟午高峰，一根拇指骑电驴：抢单、拼顺路、送上门，三天三个对手，单数第一就是单王。",
@@ -1740,8 +1740,8 @@
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "48e0b3146488b9d9a1ad8fd3397367c64c9e4b1c3662395afc4bdcdebfb04fa8",
-      "bytes": 72756
+      "sha256": "f6f1ddc0decf4f422e122bedc06139c4dc8a864f7484d49a2f43e4954b15c738",
+      "bytes": 73193
     },
     {
       "spec": "lopda/1",
