@@ -5237,10 +5237,13 @@ test("pet: hatch, meal, wash, look, the light at night, travel and the postcard;
   await p.evaluate(() => LOPDA_DEBUG.setButton("a", true));
   await p.waitForTimeout(750);
   await p.evaluate(() => LOPDA_DEBUG.setButton("a", false));
-  let buttons = await p.$$eval("#pet-confirm .btn", (b) => b.map((x) => x.getBoundingClientRect().height));
+  /* one evaluate, not $$eval: that finds the buttons in one step and measures them in the next, and the room's half-second
+     tick may rebuild the panel between the two, which leaves two detached buttons 0 px high */
+  const confirmKeys = () => p.evaluate(() => [...document.querySelectorAll("#pet-confirm .btn")].map((x) => x.getBoundingClientRect().height));
+  let buttons = await confirmKeys();
   assert.ok(buttons.length >= 1 && buttons.every((h) => h >= 44), "the restart button is 44 px: " + buttons);
   await key("a");                      /* arms the runtime confirmation */
-  buttons = await p.$$eval("#pet-confirm .btn", (b) => b.map((x) => x.getBoundingClientRect().height));
+  buttons = await confirmKeys();
   assert.ok(buttons.length >= 2 && buttons.every((h) => h >= 44), "confirm / cancel are 44 px: " + buttons);
   await key("b");
   assert.ok(await p.isHidden("#pet-panel"));
@@ -7671,7 +7674,9 @@ test("pet: rain draws visible streaks and plays rain; wind plays wind; sun is si
 
   await p.evaluate(() => LOPDA_DEBUG.pet.setWeather("rain"));
   const rain = await frame();
-  await p.clock.runFor(700);                              /* one room tick: the weather moves on */
+  /* the room ticks every 500 ms and the rain moves on every half second of the clock, but the two are not in step: the
+     first tick may still draw the same rain, the second never does */
+  await p.clock.runFor(1000);
   const rainLater = await frame();
   const rainMove = changed(rain, rainLater);
   assert.ok(rainMove.inside > 0, "rain animates in the window");
