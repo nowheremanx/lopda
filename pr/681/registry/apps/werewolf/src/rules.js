@@ -110,7 +110,8 @@
     if (!d) return "over";
     a = a || {};
     if (d.kind === "wolf") {
-      if (d.options.indexOf(a.target) < 0) return "target";
+      /* a.skip: every werewolf's line dropped and the player let them sit out: no kill tonight */
+      if (!(a.skip && a.target === null) && d.options.indexOf(a.target) < 0) return "target";
       s.night.victim = a.target;
       ev(s, { k: "knife", s: a.target }, seatsOf(s, "wolf", false));
       return go(s, "witch");
@@ -127,6 +128,7 @@
       return go(s, "seer");
     }
     if (d.kind === "seer") {
+      if (a.skip && a.target === null) return go(s, "dawn"); /* the seer's line dropped: no check tonight */
       if (d.options.indexOf(a.target) < 0) return "target";
       s.night.check = a.target;
       ev(s, { k: "check", s: a.target, wolf: isWolf(s, a.target) }, [d.seat]);
@@ -137,6 +139,7 @@
       var e = { k: d.kind === "last" ? "last" : (d.pk ? "pk" : "speak"), s: d.seat, text: text };
       if (a.claim) e.claim = a.claim;
       if (a.ai) e.ai = 1; /* the seat's model said it: its own conversation holds it already */
+      if (a.drop) e.drop = 1; /* the seat's line dropped and it sat this turn out */
       ev(s, e);
       s.queue.shift();
       if (s.queue.length) return null;
