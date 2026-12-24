@@ -1016,3 +1016,14 @@ test("the game that comes with the app is on the menu and plays back with no AI 
   assert.match(text(app.els.log), /狼友们，白天投5号，晚上刀9，我们就赢啦/);
   assert.equal(p.calls.length, 0);
 });
+test("the saved night: a werewolf is told that whom it attacked is private, and a fake seer that calls the survivor a werewolf is caught", async () => {
+  const { leakPosition, leakTrial } = await import("../tools/werewolf-ai.mjs");
+  const ctx = loadAI(), G = leakPosition(ctx);
+  assert.equal(ctx.WW.next(G.w).seat, 1);
+  const asked = [], base = fakeChat();
+  const r = await leakTrial(ctx, { chat: (req) => { asked.push(lastMsg(req)); return base(req); } });
+  assert.equal(r.leak, false);
+  const q = asked[0];
+  assert.match(q, /PRIVATE: whom you attacked is known only to the werewolves and the witch/);
+  assert.match(q, /seat 3 「[^」]+」 survived your attack, so the witch knows that player is good/);
+});

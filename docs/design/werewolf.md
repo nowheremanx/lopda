@@ -133,6 +133,12 @@ The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the ap
     werewolf that sits out leaves the kill to the last one, and with none left there is no kill that night. A model that
     answers but breaks the rules twice is not a drop: the rule bot's move, marked, stands for it. Drops and sit-outs are
     kept in `minds` (`via: "drop"` / `"skip"`), exported and played back.
+  - **What only some seats know is marked so.** In four of four six-seat runs with real models (2026-12-24) a werewolf
+    named in public, after a night nobody died, the player it had attacked, which only the wolves and the witch can
+    know; good won all four on day 2. Each seat's private facts now say who else knows them (the werewolves' target,
+    the witch's save, the seer's checks) and that saying them shows one's role; a werewolf whose target survived is told
+    the witch knows that player is good, so a fake check on them is caught. `tools/werewolf-ai.mjs --leak N` asks
+    werewolf seat 2 for its first speech after such a night, old against new (one call a trial).
   - **A half-typed speech is kept** with the game (`G.draft`, keyed to the question), through a pause, leaving the app or
     a reload, and dropped once said.
 - 0.7.1: six or nine is asked after 开一局 or 观战, on a page of two cards (the board and what a game costs, the last
