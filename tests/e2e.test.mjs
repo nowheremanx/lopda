@@ -11282,12 +11282,12 @@ test("scripts: copy the AI prompt, paste an HTML file, run it, and keep data per
   await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);
   /* the menu: the same bar on every page, X back to the editor, and deleting wants two presses */
   await p.click("#script-menu");
-  await p.click('#script-bar [data-tab="edit"]');
-  await p.click("#script-bar .mk-x");
+  await p.click('#script-bar [data-act="tab-edit"]');
+  await p.click("#script-bar .mn-x");
   await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);
   await p.click("#script-menu");
-  await p.click('#script-bar [data-tab="edit"]');
-  const del = p.locator("#script-page > .mk-key");
+  await p.click('#script-bar [data-act="tab-edit"]');
+  const del = p.locator("#script-page > .mn-btn");
   await del.click();
   assert.equal(await p.evaluate(() => document.getElementById("v-script-menu").hidden), false, "one press deletes nothing");
   await del.click();
@@ -11309,7 +11309,7 @@ test("scripts: a script that reads the buttons gets the chin pad", { skip, timeo
     "<!doctype html><title>Pad Script</title><body><script>PAD.on('press',function(b){document.body.textContent=b;});<" + "/script></body>"
   ));
   await p.click("#scripts-import");
-  await p.locator("#import-page .mk-row").nth(1).click();   /* 粘贴代码: with nothing to replace it opens as a new script at once */
+  await p.locator("#import-page .mn-item").nth(1).click();   /* 粘贴代码: with nothing to replace it opens as a new script at once */
   await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);
   await p.click("#script-run");
   await p.waitForFunction(() => !document.getElementById("v-run").hidden);
@@ -12418,7 +12418,7 @@ test("AI line: 改一改 sends the current code and the ask, keeps the old code 
   /* 菜单 → 文件 → 版本 lists both, highlights the one in use, and 换回这个 puts the old one back without a new row */
   const openVersions = async () => {
     await p.click("#script-menu");
-    await p.locator("#script-page .mk-tile", { hasText: "版本" }).click();
+    await p.locator("#script-page .mn-tile", { hasText: "版本" }).click();
     await p.waitForFunction(() => !document.getElementById("v-script-versions").hidden);
     await p.waitForFunction(() => document.querySelectorAll("#versions-list li").length === 2);
   };

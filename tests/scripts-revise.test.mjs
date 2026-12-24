@@ -94,7 +94,7 @@ function boot(lang, db) {
   ctx.LP = makeLP(ctx, db || makeDB(), $);
   /* the trial's pure helpers; the trial itself needs a real page (el() has no clientWidth, so none is started) */
   vm.runInContext(read("runtime/scripttrial.js"), ctx, { filename: "runtime/scripttrial.js" });
-  vm.runInContext(read("runtime/menukit.js"), ctx, { filename: "runtime/menukit.js" });
+  vm.runInContext(read("runtime/menuparts.js"), ctx, { filename: "runtime/menuparts.js" });
   vm.runInContext(read("runtime/apps/scripts.js"), ctx, { filename: "runtime/apps/scripts.js" });
   return ctx;
 }

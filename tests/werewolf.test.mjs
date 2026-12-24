@@ -287,3 +287,22 @@ test("twelve seats: the bots play whole games legally in every mode, two kill ca
     }
   }
 });
+
+test("what the prompts advise is what wins between rule bots, on every board (tools/werewolf-sim.mjs --plans)", async () => {
+  const { loadEngine: load, planRate, PLANS } = await import("../tools/werewolf-sim.mjs");
+  const e2 = load(), by = Object.fromEntries(PLANS.map((p) => [p.id, p]));
+  for (const seats of [6, 9, 12]) {
+    const wolf = (id) => planRate(e2, by[id], 0.55, 1000, 1, seats), usual = wolf("usual");
+    assert.ok(wolf("seer-day-2") > usual + 0.05, seats + ": the seer never leaves a rival claim unanswered");
+    assert.ok(planRate(e2, by["seer-hides"], 0.55, 2000, 1, seats) < planRate(e2, by["answer-only"], 0.55, 2000, 1, seats) + 0.02, seats + ": with no claim against them the seer may hide a day");
+    assert.ok(wolf("no-counter-claim") < usual - 0.05, seats + ": a werewolf claims against the seer");
+    assert.ok(wolf("abstain-day-1") > wolf("no-counter-claim") + 0.1, seats + ": a guess is better than an empty vote");
+    assert.ok(wolf("no-save") > usual + 0.03, seats + ": the witch saves on night 1");
+    assert.ok(wolf("no-poison") > usual + 0.03 && wolf("poison-night-2") < usual, seats + ": the poison is used, and early");
+    assert.ok(wolf("finish-gods") > wolf("finish-villagers"), seats + ": after the seer, the gods are nearer than the villagers");
+    /* 自刀, once the table trusts whom the witch saved: worth it while she nearly always saves, not when she saves half the time */
+    const self = (id, save) => planRate(e2, by[id], 0.55, 1000, 1, seats, save), plain = self("saved-trusted", 1);
+    assert.ok(self("self-kill", 1) > plain + 0.05 && self("self-kill", 1) > self("self-kill-claim", 1), seats + ": a quiet werewolf, not the one who claims the seer");
+    assert.ok(self("self-kill", 0.5) < self("saved-trusted", 0.5), seats + ": a witch who saves half the time makes it a loss");
+  }
+});
