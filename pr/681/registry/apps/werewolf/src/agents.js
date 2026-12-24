@@ -101,8 +101,8 @@ var WWAI = (function () {
       "herself" + (H ? ", and never kill a player you suspect is the hunter unless you can afford the shot" : "") + "; or the villagers if the gods are hidden. A dawn with nobody dead means the witch used her save, and she " +
       "may vouch for that player. CLAIMING THE SEER: if the real seer claims, and above all if they call one of you a " +
       "werewolf, one of you should claim the seer the same day. Keep a fake seer's checks consistent: give the same " +
-      "checks every day plus one new one, call good players who are likely good (never a player the night killed a " +
-      "werewolf), and call the real seer or a strong good player a werewolf. List your made-up checks in \"claim\". " +
+      "checks every day plus one new one, call good players who are likely good (never call a werewolf a player the night killed, nor one you " +
+      "attacked who survived: the witch knows both are good), and call the real seer or a strong good player a werewolf. List your made-up checks in \"claim\". " +
       (k > 2 ? "WITH YOUR TEAMMATES" : "WITH YOUR TEAMMATE") + ": vote together, but do not defend each other loudly or say the same " +
       "things; a little doubt between you looks real. Voting out a caught teammate can save the rest only while the good " +
       "side still holds the vote; check THE COUNT first.";
@@ -211,9 +211,21 @@ var WWAI = (function () {
       else if (liveW === others) out.push("Your votes equal the others': all werewolves voting together forces at least a tie.");
       var kills = w.events.filter(function (e) { return e.k === "knife"; }).map(function (e) { return "night " + e.d + " " + who(G, e.s); });
       if (kills.length) out.push("Your kills so far: " + kills.join("; ") + ".");
+      /* private knowledge, marked as such where it is read: in four of the owner's six-seat runs a werewolf named in public
+         the player they had attacked on a night nobody died, which only the wolves and the witch can know (2026-12-24) */
+      var spared = w.events.filter(function (e, k) {
+        if (e.k !== "knife" || e.s === null) return false;
+        for (var j = k + 1; j < w.events.length; j++) if (w.events[j].k === "dawn") return w.events[j].dead.indexOf(e.s) < 0;
+        return false;
+      });
+      if (kills.length) out.push("PRIVATE: whom you attacked is known only to the werewolves and the witch; the table knows only who " +
+        "died at dawn. Saying in public who was attacked or saved shows you are a werewolf." + (spared.length ? " " + spared.map(function (e) {
+          return who(G, e.s);
+        }).join(", ") + " survived your attack, so the witch knows " + (spared.length > 1 ? "they are" : "that player is") +
+        " good: a fake seer who calls " + (spared.length > 1 ? "one of them" : "that player") + " a werewolf is caught at once." : ""));
     } else if (r === "seer") {
       var ch = w.events.filter(function (e) { return e.k === "check"; }).map(function (e) { return who(G, e.s) + (e.wolf ? " WEREWOLF" : " good") + " (night " + e.d + ")"; });
-      out.push(ch.length ? "Your checks so far: " + ch.join("; ") + "." : "You have no checks yet.");
+      out.push(ch.length ? "Your checks so far: " + ch.join("; ") + ". PRIVATE: only you know them; giving them shows you are the seer." : "You have no checks yet.");
     } else if (r === "hunter") {
       out.push("Your shot: " + (w.alive[i] ? "ready; it fires only if the werewolves kill you or you are voted out, not if you are poisoned." : "spent or lost") + ".");
     } else if (r === "witch") {
@@ -227,7 +239,8 @@ var WWAI = (function () {
       var vs = w.events.filter(function (e) { return e.k === "victim" && e.to && e.to.indexOf(i) >= 0; });
       if (vs.length) out.push("Certain, from the rules (the werewolves cannot attack a werewolf): " + vs.map(function (e) {
         return who(G, e.s) + " (attacked night " + e.d + ")";
-      }).join(", ") + (vs.length > 1 ? " are" : " is") + " not a werewolf. Only you and the werewolves know this.");
+      }).join(", ") + (vs.length > 1 ? " are" : " is") + " not a werewolf. PRIVATE: only you and the werewolves know whom " +
+        "they attacked and whom you saved; saying it shows you are the witch (or a werewolf).");
     }
     return out.join(" ");
   }
