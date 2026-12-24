@@ -619,3 +619,19 @@ seer hides on day 1 it was the real one 55 / 66 / 76% of the time at 6 / 9 / 12.
 which the eye passed over. Now the page is two rows alike in weight, how many play and how strong the AI is, each choice with a word on what it means, and one key that starts and says what it
 starts: "12 人，AI 中级，约 67 万 token". A tap on a choice starts nothing. The last choices are kept, so one tap still starts the usual game. Arrows: up and down change the row, left and right
 the choice, A starts. It fits 331 x 359 without scrolling. The level then stands at the foot of the table all game long, and beside the tokens once it is over.
+
+## Two games to watch (0.10.1)
+
+The owner's twelve-seat game on 0.10.0 (DeepSeek-V4-Flash, AI 中级, 2026-12-24: 「太精彩了，突破了我的想象」) comes with the app beside the
+nine-seat one, at his word, with the app's own seat names kept (「玩家名字不用换掉……本来都是系统随机自带的」). 看一局 now opens a page
+with one key per game, the newest first; its words are `shows` in `src/text.js`, in the order of `WW_SHOWCASE`, and must not
+give the ending away. `WW_SHOWCASE[0]` stays the nine-seat game: `tools/werewolf-ai.mjs --position` plays it.
+
+What that game shows about the AI seats, still open:
+
+- **Whoever presses first is voted out.** All three votes of the day took a villager, each the first to name or question
+  someone that day (seats 3, 2, 4), each time for 带节奏. The seats need to weigh what was said against the record, not who said
+  it first; otherwise the safest play for a good seat is to say nothing.
+- The seer had found two werewolves in two nights and died on night 2 with neither said, only "vote seat 8" and a vote elsewhere.
+- Seats 6 and 10 saw that the fake seer had voted for seat 2 on the day after "finding" seat 4, and voted with him all the same.
+- Lines after the game get facts wrong (the witch: "the werewolves attacked their own").

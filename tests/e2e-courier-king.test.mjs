@@ -82,6 +82,17 @@ test("an app that an older runtime stored without its keys gets them back from t
   assert.ok(ride);
 });
 
+test("the installed apps read after the store's list get what the list knows too", { skip }, async (t) => {
+  const { p } = await open(t);
+  await p.waitForFunction(() => LP.S.registry);
+  await p.evaluate(async () => {
+    LP.show("home");
+    const ref = LP.S.refs.apps.doc("courier-king"), d = (await ref.get()).data(); delete d.keys; await ref.set(d);
+    LP.refresh("apps");
+  });
+  await p.waitForFunction(async () => LP.S.apps.find((a) => a.id === "courier-king").keys === true && (await LP.S.refs.apps.doc("courier-king").get()).data().keys === true, null, { timeout: 8000 });
+});
+
 test("a controller plays it too", { skip }, async (t) => {
   const { p, f, phase } = await open(t);
   const tap = async (i) => { await p.evaluate((n) => window.__pad(n, true), i); await p.waitForTimeout(80); await p.evaluate((n) => window.__pad(n, false), i); await p.waitForTimeout(80); };
