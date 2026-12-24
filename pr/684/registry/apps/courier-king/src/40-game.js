@@ -445,8 +445,8 @@ function home(g) {
   if (G.food) g.sprite(ART.food, 56, 54);
   g.rect(75, 53, 7, 10, INK); g.rect(76, 54, 5, 7, G.mood ? PAPER : MID); if (G.mood) { y = Math.floor(game.time * 9) % 12; g.rect(77, 50 - y, 2, 2, PAPER); g.rect(80, 46 - (y + 5) % 12, 2, 2, PAPER); }
   /* the bike, twice its size, with what you put on it */
-  var b = ART.bike; for (y = 0; y < b.h; y++) for (x = 0; x < b.w; x++) { i = b.px[y * b.w + x]; if (i < 4) g.rect(108 + x * 2, 56 + y * 2, 2, 2, i); }
-  if (G.helmet) g.sprite(ART.helmet, 109, 49); if (G.guard) { g.rect(140, 62, 4, 16, INK); g.rect(141, 63, 2, 14, PAPER); }
+  var b = ART.bike; for (y = 0; y < b.h; y++) for (x = 0; x < b.w; x++) { i = b.px[y * b.w + x]; if (i < 4) g.rect(106 + x * 2, 45 + y * 2, 2, 2, i); }
+  if (G.helmet) g.sprite(ART.helmet, 109, 40); if (G.guard) { g.rect(142, 62, 4, 16, INK); g.rect(143, 63, 2, 14, PAPER); }
   /* the shelf */
   THINGS.forEach(function (w, i) {
     var t = tile(i), have = G[w], price = CK.price(w, have), can = price && price <= SAVE.cash, lit = S.bought && S.bought.what === w, words = WORDS.shop[w], n = CK.SHOP[w].price.length, k;
