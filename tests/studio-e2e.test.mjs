@@ -3810,6 +3810,32 @@ test("studio: every screen fits at 375x667 with 44 px buttons and 56 px grid cel
   assert.deepEqual(errors2, []);
 });
 
+test("studio: at iPhone width only the chosen screen's tab is solid ink, and the names on the tabs keep apart, in both languages", { skip, timeout: 120000 }, async (t) => {
+  for (const locale of ["zh-CN", "en-US"]) {
+    const { p, errors } = await rtPage(t, { width: 393, height: 760 }, locale);
+    await studioOpen(p, locale);
+    await skipTour(p);
+    for (const screen of ["drums", "bass", "chords", "melody", "song", "mixer"]) {
+      await p.click(`#studio-screens .st-scr[data-screen="${screen}"]`);
+      await skipScreenTour(p);
+      const m = await p.evaluate(() => {
+        const bg = (e) => getComputedStyle(e).backgroundColor, box = (e) => e.getBoundingClientRect();
+        const names = [...document.querySelectorAll("#studio-screens .st-scr-name")].map(box);
+        const pat = document.querySelector("#studio-pat"), on = document.querySelector("#studio-screens .st-scr.on"), drum = document.querySelector("#studio-tabs .st-tab.on");
+        return { ink: bg(on), pat: bg(pat), drum: drum && box(drum).width ? bg(drum) : "", h: box(pat).height, w: box(pat).width,
+          tabs: [...document.querySelectorAll("#studio-screens .st-scr")].map((e) => box(e).width),
+          gaps: names.slice(1).map((r, i) => r.left - names[i].right) };
+      });
+      assert.equal(m.ink, "rgb(31, 42, 20)", `${locale} ${screen}: the chosen tab is ink`);
+      assert.notEqual(m.pat, m.ink, `${locale} ${screen}: the pattern key is not`);
+      assert.equal(m.drum, screen === "drums" ? "rgb(125, 138, 88)" : "", `${locale} ${screen}: the chosen drum is mid tone`);
+      assert.ok(m.h >= 44 && m.w >= 44 && Math.min(...m.tabs) >= 43.9, `${locale} ${screen}: the targets keep their size ${JSON.stringify(m)}`);
+      assert.ok(Math.min(...m.gaps) >= 10, `${locale} ${screen}: names 10 px apart: ${JSON.stringify(m.gaps)}`);
+    }
+    assert.deepEqual(errors, []);
+  }
+});
+
 test("studio: edits made before the tape read lands are refused, and the late song is still intact", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await rtPage(t);
   /* hold the studio meta read for three seconds, so the demo screen is up while T.loaded is still false */

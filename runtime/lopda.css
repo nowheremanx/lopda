@@ -1058,8 +1058,10 @@ html.kb .rd-def>.hint{flex:none;white-space:nowrap;overflow:hidden;text-overflow
 .st-tab-pat{width:100%;max-width:80px}
 .st-tab-pat svg{display:block;width:100%;height:auto;fill:currentColor;shape-rendering:crispEdges}
 .st-tab-pat .off{fill:var(--lcd-3)}
-.st-tab.on .st-tab-pat .off{fill:var(--ink-2)}
-.st-tab.on{background:var(--ink);color:var(--lcd)}
+/* the chosen drum is one step lighter than the chosen screen above it, or the two run into one black shape (owner,
+   2026-12-24): mid tone with a thick ink line under it, the hits still ink, the empty steps paper */
+.st-tab.on{background:var(--lcd-3);box-shadow:inset 0 -4px 0 var(--ink)}
+.st-tab.on .st-tab-pat .off{fill:var(--lcd)}
 .st-tab-name{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .st-dot{display:block;width:5px;height:5px;border-radius:50%;background:transparent}
 .st-dot.on{background:var(--ink)}
@@ -1108,11 +1110,12 @@ html.kb .rd-def>.hint{flex:none;white-space:nowrap;overflow:hidden;text-overflow
 
 /* the screens (docs/design/studio.md 12.2): the pattern letter, then six tabs; a tab's dot says that track has notes */
 .st-nav{flex:none;display:flex;align-items:stretch;border-bottom:2px solid var(--ink)}
-.st-pat{flex:none;width:52px;height:44px;display:flex;align-items:center;justify-content:center;padding:0;background:var(--ink);color:var(--lcd);border:0;border-right:2px solid var(--lcd);font-family:var(--f-pix);font-size:24px;line-height:1;cursor:pointer}
+/* a plate of its own with paper round it: the clear border is part of the 44 px target, the frame is drawn inside it */
+.st-pat{flex:none;width:52px;height:44px;display:flex;align-items:center;justify-content:center;padding:0;background:var(--lcd) padding-box;color:var(--ink);border:4px solid transparent;border-right-width:2px;box-shadow:inset 0 0 0 2px var(--ink);font-family:var(--f-pix);font-size:22px;line-height:1;cursor:pointer}
 .st-pat .st-down{margin-left:4px}
 /* a queued pattern blinks for two beats at the current tempo; the duration comes from the player, inline */
 .st-pat.queued{animation-name:st-queue;animation-timing-function:linear;animation-iteration-count:infinite}
-@keyframes st-queue{0%,49%{background:var(--ink);color:var(--lcd)}50%,100%{background:var(--lcd);color:var(--ink)}}
+@keyframes st-queue{0%,49%{background-color:var(--ink);color:var(--lcd)}50%,100%{background-color:var(--lcd);color:var(--ink)}}
 .st-screens{flex:1;min-width:0;display:flex}
 .st-scr{flex:1;min-width:0;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:3px 0 1px;background:transparent;color:var(--ink);border:0;font-family:var(--f-lcd);font-size:14px;line-height:1.1;cursor:pointer;white-space:nowrap;overflow:hidden}
 .st-scr.on{background:var(--ink);color:var(--lcd)}
@@ -1121,7 +1124,9 @@ html.kb .rd-def>.hint{flex:none;white-space:nowrap;overflow:hidden;text-overflow
    never past the 14 px it has where there is room (issue #326) */
 @supports (width:1cqw){
   .st-screens{container-type:inline-size}
-  .st-scr{font-size:min(14px,(100cqw - 12px)/18)}
+  /* a tab is as wide as its name and an equal share of what is left, so Chords and Melody do not touch while Song has
+     room to spare; still 44 px to the finger where the screen has them */
+  .st-scr{font-size:min(14px,(100cqw - 12px)/18);flex:1 1 auto;min-width:min(44px,100cqw/6)}
 }
 .st-scr .st-dot{width:4px;height:4px}
 .st-scr.on .st-dot.on{background:var(--lcd)}
