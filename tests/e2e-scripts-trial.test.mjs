@@ -38,7 +38,8 @@ async function open(t, answer) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, locale: "zh-CN", hasTouch: true, serviceWorkers: "block" });
   t.after(() => ctx.close());
   const p = await ctx.newPage(), asked = [], errors = [];
-  p.on("pageerror", (e) => errors.push(String(e)));
+  /* the broken programs' own errors reach the page's listener too; anything else is the runtime's */
+  p.on("pageerror", (e) => { if (!/(?:startGame|jump) is not defined|SyntaxError: Unexpected token ';'/.test(String(e))) errors.push(String(e)); });
   await p.route("https://api.deepseek.com/**", async (r) => {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: CORS });
     const body = JSON.parse(r.request().postData() || "{}"), last = body.messages[body.messages.length - 1].content;

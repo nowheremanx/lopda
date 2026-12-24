@@ -68,6 +68,12 @@ test("page: the probe goes in ahead of the program, and only the second try wrap
   assert.equal(T.lineOf(html, { line }, shift), "let a = 1;");
   assert.equal(T.lineOf(html, { stack: `f@about:srcdoc:${line}:3` }, shift), "let a = 1;");
   assert.equal(T.lineOf(html, {}, shift), "");
+  /* a program on one line: the part around the column, not its first 120 characters */
+  const long = "x();".repeat(100) + "later();" + "y();".repeat(100);
+  assert.match(T.lineOf(long, { stack: "f@about:srcdoc:1:401" }, 0), /later\(\);/);
+  assert.equal(T.lineOf(long, { stack: "f@about:srcdoc:1:401" }, 0).length, 120);
+  assert.match(T.lineOf(long + "end();", { line: 1, stack: "at f (about:srcdoc:1:805)" }, 0), /end\(\);$/);
+  assert.match(T.lineOf(long, { line: 1 }, 0), /^x\(\);/);
 });
 
 test("syntax: the engine's own words for a script that cannot be parsed", () => {

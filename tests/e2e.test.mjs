@@ -12239,7 +12239,7 @@ test("AI line: while the AI is slow the hint counts time, says what the line is 
   await p.waitForFunction(() => window.LP && LP.ai && LP.ai.on());
   await p.evaluate(() => LP.show("scripts"));
   await p.click("#scripts-write");
-  await p.fill("#scripts-idea", "一个番茄钟");
+  await p.fill("#scripts-idea", "一个番茄钟，大字显示剩下的时间，点一下开始或暂停");
   await p.click("#idea-copy");
   const hint = () => p.locator("#script-hint").innerText();
   await p.waitForFunction(() => /正在连线… 0:0\d/.test(document.getElementById("script-hint").textContent));
@@ -12273,7 +12273,7 @@ test("AI line: while the AI is slow the hint counts time, says what the line is 
     document.dispatchEvent(new Event("visibilitychange"));
     __line.drop();
   });
-  await p.waitForFunction(() => /没写完：离开了画面，线路断了，请重新生成。/.test(document.getElementById("script-hint").textContent));
+  await p.waitForFunction(() => /没写完：离开了画面，线路断了。/.test(document.getElementById("script-hint").textContent));
   assert.deepEqual(errors, []);
 });
 

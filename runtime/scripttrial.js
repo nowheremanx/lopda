@@ -149,12 +149,15 @@ function syntax(html){
   }
   return "";
 }
-/* the line of the program an error points at. shift: how many lines the wrapper put in front */
+/* the line of the program an error points at. shift: how many lines the wrapper put in front. A long line (a program on
+   one line) is cut to the part around the error's column, or the end that is thrown away may be the broken one */
 function lineOf(html, err, shift){
-  var n=+err.line||0, m;
-  if(!n && err.stack){ m=/about:srcdoc:(\d+)/.exec(err.stack); if(m) n=+m[1]; }
+  var n=+err.line||0, col=0, m=/about:srcdoc:(\d+)(?::(\d+))?/.exec(err.stack||""), s, from;
+  if(m && (!n || n===+m[1])){ n=+m[1]; col=+m[2]||0; }
   if(!n) return "";
-  return String(String(html).split("\n")[n-1-shift]||"").replace(/^\s+|\s+$/g,"").slice(0,120);
+  s=String(String(html).split("\n")[n-1-shift]||"");
+  from=s.length>120 && col>90 ? Math.min(col-90,s.length-120) : 0;
+  return s.slice(from,from ? from+120 : undefined).replace(/^\s+|\s+$/g,"").slice(0,120);
 }
 /* is this a whole page that stopped halfway? One that ends on </script> or </body> only left its last tag out */
 function isCut(code){
