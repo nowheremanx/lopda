@@ -564,6 +564,12 @@ The werewolves attacked seat 3 on night 1, the witch saved them, and the werewol
 - **No werewolf claimed the seer** against the real one, though the plan says one should: each thought another would. The owner, asked:
   "先商量好". The werewolf who proposes the first kill now also says who claims the seer tomorrow (not the one attacked; "none" is allowed; a model that
   forgets the field is not asked again, the last of them does it). It is part of the kill's private event, `knife.seer`, so only the werewolves
-  hear it, from `WWRef.view().wolf.claimer`: that seat is told to do it, the others to leave it, and if it does not happen one of them may
-  step in. A person who is a werewolf reads it with the kill and again when they speak, and may do as they like. Rule bots:
+  hear it, from `WWRef.view().wolf.claimer`: the others leave it to that seat, and if it goes out without having claimed one of them may. It need not claim: "没必要一定要跳，因为位置很重要！有把握了再跳",
+  so the seat is told what its place in the speaking order means and what silence costs, and judges for itself. A person who is a
+  werewolf reads the plan with the kill and again when they speak, and may do as they like. Rule bots:
   a rival claim is worth 49 to 69% at six seats, 61 to 74 at nine, 67 to 78 at twelve to the werewolves.
+
+**The end of a game** (0.10.0, the owner, 2026-12-24). Export and share were two rows of a small screen; now one. The share picture used to take the line the
+rules liked best (`WWP.choose`); now that line is only inked first, and a tap in the talk (or up and down, A, B) takes any other: a speech, the words
+after the game, or a thought behind a vote or a night's move, which the picture shows as what was done and what was thought. The player's own
+speeches can be picked too; the picture then says a person said it, and shows no thought.

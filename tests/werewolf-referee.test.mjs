@@ -266,7 +266,7 @@ test("the werewolves' prompt offers their own only while the save may still be t
   assert.ok(!own.includes(a.target), "with the save spent it would only throw a werewolf away: sent back, then the rule bot");
   void base;
 });
-test("the werewolves agree on night 1 who claims the seer: every one of them is told by day, and nobody else", async () => {
+test("the werewolves agree on night 1 who may claim the seer: every one of them is told by day, and nobody else", async () => {
   /* the owner's twelve-seat game, 2026-12-24: four werewolves each left the claim to another; he: "先商量好" */
   const ctx = loadAI(), { WW, WWRef } = ctx, base = fakeChat();
   for (const seats of [6, 9, 12]) for (const speaks of [true, false]) {
@@ -275,18 +275,24 @@ test("the werewolves agree on night 1 who claims the seer: every one of them is 
     const chat = (r) => { asked.push(lastMsg(r)); const j = { think: "x", kill: v + 1, seer: c + 1, say: "先刀他" }, p = Promise.resolve({ text: JSON.stringify(j), json: j, usage: {} }); p.stop = () => {}; return p; };
     const a = await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat });
     assert.deepEqual(same(a), { target: v, seer: c });
-    assert.match(asked[0], /Agree too who of you claims the seer tomorrow/); assert.match(asked[1], /Tomorrow .* claims? the seer\./);
+    assert.match(asked[0], /Agree too who of you will claim the seer if the moment is right/); assert.match(asked[1], /If one of you claims the seer, it is /);
     assert.equal(WW.act(w, a), null); WW.act(w, { save: true }); WW.act(w, { target: v }); G.pend = {};
     const k = w.events.find((e) => e.k === "knife"); assert.equal(k.seer, c); assert.equal(k.to.join(), own.join());
     while (WW.next(w).kind === "speak") {
       const i = WW.next(w).seat, mine = w.roles[i] === "wolf", done = w.events.some((e) => e.k === "speak" && e.s === c); let q = "";
       await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: (r) => { q = q || lastMsg(r); return base(r); } }); G.pend = {};
-      const want = !mine ? null : i === c ? /YOU claim the seer in your speech today/ : !done ? /will claim the seer for you\. Do not claim it yourself/ : speaks ? /has claimed the seer for you\. Do not claim it yourself/ : /was to claim the seer and did not\. If the real seer stands alone/;
+      const want = !mine ? null : i === c ? /if one of you claims the seer, it is YOU; your teammates will not\. Whether and when is yours to judge/ : !done ? /is the one to claim the seer, if and when they judge it right\. Do not claim it yourself/ : speaks ? /has claimed the seer for you\. Do not claim it yourself/ : /is the one to claim the seer, if and when they judge it right/;
       if (want) assert.match(q, want, `${seats} seats, seat ${i + 1}`); else assert.doesNotMatch(q, /TEAM'S PLAN/);
       assert.equal(WWRef.view(w, i, "speech").wolf === null, !mine);
       WW.act(w, i === c && speaks ? { text: "我是预言家", claim: { role: "seer", results: [{ s: v, wolf: true }] } } : { text: "过" });
     }
   }
+  /* out without having claimed: another may */
+  const w0 = WW.newGame({ seed: 9, seats: 9 }), o0 = WW.next(w0).own;
+  WW.act(w0, { target: w0.roles.indexOf("villager"), seer: o0[0] }); WW.act(w0, { save: true }); WW.act(w0, { target: o0[0] });
+  while (WW.next(w0).kind === "speak") WW.act(w0, { text: "过" });
+  WW.act(w0, { votes: Array(9).fill(null).map((x, k) => (k === o0[0] ? null : o0[0])) });
+  assert.deepEqual(same(WWRef.view(w0, o0[1], "speech").wolf.claimer), { s: o0[0], done: false, gone: true });
   /* said to be nobody, or forgotten: not asked again */
   for (const [seer, want] of [["none", undefined], [undefined, "last"]]) {
     const w = WW.newGame({ seed: 9, seats: 9 }), G = { w, names: "甲乙丙丁戊己庚辛壬".split(""), mem: {}, minds: [], pend: {} }, own = WW.next(w).own; let n = 0;

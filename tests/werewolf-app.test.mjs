@@ -786,6 +786,11 @@ test("the share picture picks a werewolf's counter-claim with its thought, by ru
   }
   paint({ text: "长".repeat(100), think: "想".repeat(160), model: "x/" + "very-long-model-name-".repeat(6) });
   paint({ text: "I am the seer and seat four is clean. ".repeat(11).slice(0, 400), think: "The table has to pick one of us now. ".repeat(16).slice(0, 560), model: "m" }, "en");
+  /* a line of the player's own, up to 200 characters, has no thought; a thought behind a vote says what was done */
+  const own = paint({ text: "我".repeat(200), think: "", human: true, role: "villager", when: "第 2 天", model: "m" });
+  assert.ok(own.words.includes("这位平民是真人玩家")); assert.ok(!own.words.includes("心里想"));
+  const did = paint({ text: "投给 5 号", plain: true, label: "做了什么", when: "第 1 夜" });
+  assert.ok(did.words.includes("做了什么") && did.words.includes("投给 5 号") && did.words.some((t) => /第 1 夜/.test(t)));
   /* long words are cut, never run off the box */
   const lines = c.WWP.wrap({ measureText: (t) => ({ width: Array.from(t).length * 10 }) }, "长".repeat(200), 100, 3);
   assert.equal(lines.length, 3); assert.match(lines[2], /…$/);
@@ -794,11 +799,31 @@ test("the share picture picks a werewolf's counter-claim with its thought, by ru
   const zh = c.WWP.wrap({ measureText: (t) => ({ width: Array.from(t).length * 10 }) }, "一二三四五六七八九十。", 100, 3);
   assert.ok(!/^。/.test(zh[1] || ""), "a full stop never starts a line");
 });
-test("the share button comes after the game and saves a PNG through the runtime's dialog", async () => {
-  const { p, app } = await watched();
-  assert.equal(app.els.shareBtn.hidden, false);
+test("after the game you pick the line for the picture: one is inked already, a tap or up and down takes another, and it is saved through the runtime's dialog", async () => {
+  /* the owner, 2026-12-24: "玩家能不能指定分享某一句话和心理活动（包括游戏和感想）？" */
+  const { p, app } = await watched(), n0 = p.exports.length, WWP = app.get("WWP"), drawn = [], draw = WWP.draw;
+  WWP.draw = (G, pick, T) => { drawn.push(pick); return draw(G, pick, T); };
+  assert.equal(app.els.shareBtn.hidden, false); assert.equal(app.els.pickOk.hidden, true);
+  click(app.els.shareBtn); await flush();
+  assert.equal(p.exports.length, n0, "nothing is saved yet");
+  assert.equal(app.els.pickOk.hidden, false); assert.ok(app.els.shareBtn.hidden && app.els.exportBtn.hidden, "one row of two either way");
+  assert.match(app.els.hint.textContent, /点一句话或一段心里话/);
+  const all = () => walk(app.els.log).filter((e) => /\bpk\b/.test(e.className || "")), sel = () => all().filter((e) => /\bsel\b/.test(e.className));
+  assert.equal(sel().length, 1, "the rules' choice");
+  const last = all()[all().length - 1];
+  click(last); assert.ok(sel().length === 1 && sel()[0] === last); assert.match(text(last), /我这局看走眼了/);
+  click(app.els.pickOk); await flush();
+  assert.equal(drawn[0].text, "我这局看走眼了。"); assert.equal(drawn[0].think, "复盘"); assert.equal(drawn[0].when, "感言");
+  assert.equal(app.els.pickOk.hidden, true); assert.equal(sel().length, 0);
+  /* a night's thought, by the keys: up to the very first */
   click(app.els.shareBtn);
-  await flush();
+  for (let k = 0; k < 400; k++) p.handlers.press.forEach((f) => f("up"));
+  assert.equal(sel().length, 1);
+  p.handlers.press.forEach((f) => f("a")); await flush();
+  assert.ok(drawn[1].plain && drawn[1].think && /狼人刀了/.test(drawn[1].text) && drawn[1].when === "第 1 夜", JSON.stringify(drawn[1]));
+  /* and leaving without one */
+  click(app.els.shareBtn); p.handlers.back.forEach((f) => f());
+  assert.equal(app.els.pickOk.hidden, true); assert.equal(app.els.table.hidden, false); assert.equal(drawn.length, 2);
   const f = p.exports[p.exports.length - 1];
   assert.equal(f.type, "image/png");
   assert.match(f.name, /^werewolf-ww.+\.png$/);
@@ -1267,7 +1292,7 @@ test("as a werewolf you may attack your own, on a line apart, with a second pres
   const { p, app } = await seated("wolf", { seats: 9, delay: 300 });
   await run(app, () => /今晚刀谁|提议刀/.test(actText(app)), 3000);
   assert.match(actText(app), /或者刀自己人，骗女巫的解药/);
-  assert.match(actText(app), /狼队说好由.*跳预言家/, "who claims the seer is agreed with your teammate");
+  assert.match(actText(app), /狼队说好：要跳预言家就由.*跳/, "who claims the seer is agreed with your teammate");
   const g = p.saves.game, own = g.w.roles.map((r, k) => k).filter((k) => g.w.roles[k] === "wolf");
   const bs = actButtons(app), seatsIn = bs.map((b) => +b.getAttribute("data-v"));
   assert.deepEqual(seatsIn.slice(-3), own, "the three of you come last");
@@ -1282,7 +1307,7 @@ test("as a werewolf you may attack your own, on a line apart, with a second pres
   await run(app, () => walk(app.els.act).some((e) => e.id === "say") || p.saves.game.w.winner, 6000);
   if (walk(app.els.act).some((e) => e.id === "say") && p.saves.game.w.day === 1) {
     const k = p.saves.game.w.events.find((e) => e.k === "knife");
-    if (k.seer != null && !p.saves.game.w.events.some((e) => e.s === k.seer && e.claim)) assert.match(actText(app), /狼队说好由/);
+    if (k.seer != null && !p.saves.game.w.events.some((e) => e.s === k.seer && e.claim)) assert.match(actText(app), /狼队说好：/);
   }
 });
 for (const role of ["idiot", "wolf", "witch"]) {

@@ -95,3 +95,27 @@ test("werewolf: the board's page fits the smallest screen, the three levels in o
   assert.deepEqual(wide, [], "nothing is cut at the side");
   assert.deepEqual(errors, []);
 });
+
+test("werewolf: after a game export and share are one row, and a tap in the talk picks the line for the picture", { skip, timeout: 60000 }, async (t) => {
+  const { app, errors } = await open(t), log = app.locator("#log");
+  await pick(app, "show");
+  await app.locator('[data-v="rp-end"]').waitFor({ timeout: 10000 });
+  await app.locator('[data-v="rp-end"]').click();
+  await app.locator("#shareBtn").waitFor({ state: "visible", timeout: 10000 });
+  await app.locator("#shareBtn").click();
+  const [ok, no] = [await app.locator("#pickOk").boundingBox(), await app.locator("#pickNo").boundingBox()];
+  assert.ok(ok.height >= 44 && no.height >= 44 && Math.abs(ok.y - no.y) < 1, "two buttons side by side");
+  assert.ok((await place(log)).room >= 80, "the talk keeps some room: " + (await place(log)).room);
+  const sel = app.locator("#log .pk.sel");
+  assert.equal(await sel.count(), 1);
+  const seen = await sel.evaluate((e) => { const a = e.getBoundingClientRect(), b = document.getElementById("log").getBoundingClientRect(); return a.top >= b.top - 1 && a.top < b.bottom; });
+  assert.ok(seen, "the line picked is in view");
+  const was = await sel.textContent(), first = app.locator("#log small.pk").first();
+  await first.scrollIntoViewIfNeeded(); await first.click();
+  assert.equal(await sel.count(), 1); assert.notEqual(await sel.textContent(), was);
+  assert.ok((await first.boundingBox()).height >= 40, "a thought alone can be tapped");
+  await app.locator("#pickNo").click();
+  assert.equal(await sel.count(), 0);
+  assert.equal(await app.locator("#shareBtn").isVisible(), true);
+  assert.deepEqual(errors, []);
+});

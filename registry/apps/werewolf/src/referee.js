@@ -201,11 +201,12 @@ var WWRef = (function () {
       inTeam: inW, others: live.length - inW, mute: live.length - WW.voters(w).length,
       kills: null, saveSpent: null, seers: null, vouched: null, bait: null, ruse: false, claimer: null
     };
-    /* who claims the seer for them, agreed on night 1. done: they have; missed: they are out, or had a turn and did not */
+    /* who claims the seer for them if anybody does, agreed on night 1; when, or whether, is that seat's to judge. gone: they are
+       out and never did, so another may */
     w.events.forEach(function (e) {
       if (e.k !== "knife" || e.seer == null) return;
       var c = e.seer, done = claimed(w, c);
-      v.claimer = { s: c, done: done, missed: !done && (!w.alive[c] || w.events.some(function (t) { return (t.k === "speak" || t.k === "last") && t.s === c; })) };
+      v.claimer = { s: c, done: done, gone: !done && !w.alive[c] };
     });
     /* one of their own, attacked and saved: the whole team knows whose trust the witch's save bought */
     w.events.forEach(function (e) { if (e.k === "knife" && e.s !== null && isWolf(w, e.s) && saved.indexOf(e.s) >= 0) v.bait = { s: e.s, d: e.d }; });
