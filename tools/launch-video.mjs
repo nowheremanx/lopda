@@ -397,7 +397,7 @@ async function record() {
     await q.reload({ waitUntil: "load" }); await ready(q);
     const openTimer = async () => {
       await tile(q, LANG === "zh" ? "脚本" : "Scripts"); await q.waitForSelector("#v-scripts:not([hidden])"); await q.waitForTimeout(500);
-      await q.locator("#scripts-list li", { hasText: NAME }).first().click(); await q.waitForSelector("#v-script-edit:not([hidden])"); await q.waitForTimeout(500);
+      await q.locator("#scripts-list .lib-open", { hasText: NAME }).first().click(); await q.waitForSelector("#v-script-edit:not([hidden])"); await q.waitForTimeout(500);
     };
     const play = async () => {
       const box = await q.locator("#run-frame").boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height * 0.45, r = box.width * 0.25;
@@ -426,7 +426,7 @@ async function record() {
     await film(q, "scripts-revise", async () => {
       await q.waitForTimeout(600);
       await q.click("#script-paste");                               /* 改一改 */
-      await q.waitForSelector("#v-script-revise:not([hidden])"); await q.waitForTimeout(500);
+      await q.waitForSelector("#v-script-menu:not([hidden])"); await q.waitForTimeout(500);
       await q.click("#revise-ask");
       for (const ch of ASK) { await q.keyboard.type(ch); await q.waitForTimeout(220); }
       await q.waitForTimeout(600);

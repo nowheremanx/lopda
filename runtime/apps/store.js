@@ -965,7 +965,9 @@ window.addEventListener("message",function(e){
     }
     $("run-err-msg").textContent=msg;
     if(S.running.local && LP.scripts){
-      LP.scripts.runError(S.running.scriptId,d);
+      /* the script's own line, not one of the wrapped page; the stack goes to the AI, not to the player */
+      var at=LP.scripts.runError(S.running.scriptId,d);
+      if(at) $("run-err-msg").textContent=String(d.msg||"").replace(/ @\d+:\d+$/,"").replace(/^Uncaught /,"").slice(0,300)+"\n"+tr("scripts.bad.at",{n:at});
       $("run-err-fix").hidden=!LP.scripts.canFix(S.running.scriptId);
       $("run-err-fix").textContent=LP.scripts.fixLabel();
     }

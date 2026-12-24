@@ -7,6 +7,7 @@
  */
 (function(){
 "use strict";
+var K=window.LopdaMenu;
 var LP=window.LP, $=LP.$, S=LP.S, tr=LP.tr, own=LP.own, toast=LP.toast, put=LP.put, sfx=LP.sfx, show=LP.show, uid=LP.uid;
 var PREFIX="local:";
 var CODE_MAX=512*1024;
@@ -20,10 +21,12 @@ var VERSIONS_CHARS=1000000;
 var M={
   base:null, items:null, data:null, versions:null, asks:null, ideaDoc:null,
   list:[], sizes:{}, cache:{}, schema:{},
-  current:null, seq:0, saveTimer:0, dirty:false, askYes:null, dataAskYes:null, seedPromise:null,
+  current:null, seq:0, saveTimer:0, dirty:false, seedPromise:null,
   idea:"", ideaLoaded:false, ideaTouched:false, ideaTimer:0, askTimer:0,
   askFor:null, askTouched:false, verPick:null, verSeq:0, reviseBusy:false,
   trouble:{}, untried:null, examples:-1, askedFor:null,   /* what a trial or a run found wrong, by script id: {body, list}; code written while nobody looked */
+  vers:null, root:null, redo:null, fine:{}, spent:{},   /* 撤销: the current script's versions, the version its code comes from, what 重做 can bring back; fine: the code a trial liked; spent: what the last job cost */
+  tab:"file", open:null, rename:false, got:null, from:"scripts", tryKv:null,   /* the menu's tab; the library row turned out, and whether it is being renamed; the import page's find and where it was opened from; a tried version's copy of the save */
   gone:{}, listed:false   /* gone: ids deleted this session, so a late write cannot bring one back (issues #407, #408) */
 };
 
@@ -52,7 +55,23 @@ function setStatus(s){
   var a=$("scripts-status"); if(a) a.textContent=s||"";
   var b=$("idea-status"); if(b) b.textContent=s||"";
 }
-function setHint(s){ var el=$("script-hint"); if(el) el.textContent=s||""; }
+function setHint(s){ var el=$("script-hint"); if(el){ el.textContent=s||""; el.hidden=!s; } }
+/* the line under the name: the save and what the trial said of this very code */
+function renderSub(){
+  var el=$("script-sub"), s=M.current; if(!el || !s) return;
+  var t=stateText(s,String($("script-code").value||""));
+  el.textContent=dataLabel(M.sizes[s.id]||0)+(t && !generating() ? " · "+t : "");
+}
+function stateText(s, code){
+  var list=troubleOf(s,code);
+  return list ? tr("scripts.state.bad",{n:list.length}) : code && M.fine[s.id]===code ? tr("scripts.state.fine") : "";
+}
+/* today and yesterday in words, a date otherwise */
+function when(at){
+  var d=new Date(at||0), n=new Date(), day=864e5, t=LP.pad2(d.getHours())+":"+LP.pad2(d.getMinutes());
+  var ago=Math.round((new Date(n.getFullYear(),n.getMonth(),n.getDate())-new Date(d.getFullYear(),d.getMonth(),d.getDate()))/day);
+  return ago===0 ? tr("scripts.today",{t:t}) : ago===1 ? tr("scripts.yesterday",{t:t}) : LP.fmt(at);
+}
 
 /* ---------- the idea draft: a document of its own, so a long prompt survives HOME and a reload ---------- */
 function loadIdea(){
@@ -92,7 +111,7 @@ function nextExample(){
   updateIdeaButtons(); saveIdeaSoon(); sfx("tap");
 }
 function renderIdea(){
-  closeIdeaAsk(); closeQuestion();
+  closeQuestion();
   var ta=$("scripts-idea");
   if(ta) ta.value=M.idea;
   updateIdeaButtons();
@@ -147,7 +166,7 @@ function saveScript(s){
   if(!s || !s.id || M.gone[s.id]) return Promise.resolve(false);
   var now=Date.now();
   if(!s.created) s.created=now;
-  s.updated=now;
+  if(s.keepTime && s.updated) delete s.keepTime; else s.updated=now;   /* a new name is not a new program: it keeps its place */
   if(!s.name) s.name=tr("scripts.untitled",{n:M.list.length+1});
   var rec={v:1, id:s.id, name:s.name, body:s.body||"", created:s.created, updated:s.updated};
   if(!refs()) return Promise.resolve(false);
@@ -202,6 +221,8 @@ function cleanPast(e, past){
   if(p.length) e.past=p;
   return e;
 }
+/* from: when the version this one was made from was made, so 撤销 goes back the way the code came, and not to one already given up */
+function cleanFrom(e, from){ if(+from>0) e.from=+from; return e; }
 /* is this label an ask of the player's, and not a word of ours? */
 function isAsk(why){ return !!why && !/^(orig|edit|paste|restore|fix)$/.test(why); }
 /* the asks behind list[i]: its own, or for a version older than the field, the labels up to it */
@@ -219,7 +240,7 @@ function trimVersions(list, keep){
     e=list[i]||{};
     body=String(e.body==null?"":e.body);
     /* the newest, and the bodies in keep (the code on screen and the code it replaces), are never dropped */
-    all.push({e:cleanPast({at:+e.at||0, name:String(e.name==null?"":e.name), body:body, why:String(e.why==null?"":e.why)},e.past),
+    all.push({e:cleanFrom(cleanPast({at:+e.at||0, name:String(e.name==null?"":e.name), body:body, why:String(e.why==null?"":e.why)},e.past),e.from),
       must:i===0 || keep.indexOf(body)>=0, take:false});
   }
   for(i=0;i<all.length;i++) if(all[i].must){ all[i].take=true; total+=all[i].e.body.length; count++; }
@@ -255,9 +276,14 @@ function keepVersions(id, oldBody, oldName, newBody, newName, why){
     function has(b){ for(var i=0;i<list.length;i++) if(list[i].body===b) return true; return false; }
     function at(b){ for(var i=0;i<list.length;i++) if(list[i].body===b) return i; return 0; }
     function entry(when, name, body, w, past){ return cleanPast({at:when, name:String(name==null?"":name).slice(0,40), body:body, why:String(w==null?"":w).slice(0,60)},past); }
-    /* code typed by hand carries on from the newest version */
-    if(oldBody.trim() && !has(oldBody)){ list.unshift(entry(now-1, oldName, oldBody, list.length ? "edit" : "orig", pastOf(list,0))); changed=true; }
-    if(newBody.trim() && !has(newBody)){ list.unshift(entry(now, newName, newBody, why, pastOf(list,at(oldBody)).concat(isAsk(why) ? [String(why)] : []))); changed=true; }
+    /* code typed by hand carries on from the version it was typed over, or else the newest */
+    if(oldBody.trim() && !has(oldBody)){
+      var root=at(M.root && M.root.id===id ? M.root.body : null);
+      list.unshift(cleanFrom(entry(now-1, oldName, oldBody, list.length ? "edit" : "orig", pastOf(list,root)), list.length ? list[root].at : 0)); changed=true;
+    }
+    if(newBody.trim() && !has(newBody)){
+      list.unshift(cleanFrom(entry(now, newName, newBody, why, pastOf(list,at(oldBody)).concat(isAsk(why) ? [String(why)] : [])), has(oldBody) ? list[at(oldBody)].at : 0)); changed=true;
+    }
     if(!changed) return true;
     var rec={v:1, list:trimVersions(list,[oldBody,newBody])};
     if(d && typeof d.idea==="string" && d.idea) rec.idea=d.idea;
@@ -327,10 +353,79 @@ function replaceBody(s, code, why, newName, before){
     if(newName) s.name=String(newName).slice(0,40);
     return saveScript(s).then(function(saved){
       if(!saved){ s.body=oldBody; s.name=oldName; return false; }
-      if(M.current===s){ var c=$("script-code"); if(c) c.value=code; M.dirty=false; }
+      M.root={id:s.id, body:code};
+      if(!M.stepping) M.redo=null;
+      if(M.current===s){ var c=$("script-code"); if(c) c.value=code; M.dirty=false; loadUndo(s); }
       return true;
     },function(){ s.body=oldBody; s.name=oldName; return false; });
   },function(){ return false; });
+}
+
+/* ---------- 撤销 / 重做: one step back or on through the versions (decisions.md section 130) ----------
+   Not the keyboard's undo: a step is a whole change (a 改一改, a repair, a paste, what was typed since). Nothing is lost by it, so
+   it never asks: code typed since the last version becomes a version on the way out. */
+/* the version 撤销 would bring back for the code on screen, or null (pure) */
+function undoTarget(list, body, root){
+  var i, k; list=list||[]; body=String(body==null?"":body);
+  for(i=0;i<list.length;i++) if(list[i].body===body) break;
+  if(i===list.length){
+    for(k=0;k<list.length;k++) if(list[k].body===root) return list[k];
+    return list[0]||null;
+  }
+  if(list[i].from) for(k=0;k<list.length;k++) if(list[k].at===list[i].from && k!==i) return list[k];
+  return list[i+1]||null;
+}
+function versOf(s){ return s && M.vers && M.vers.id===s.id ? M.vers.list : []; }
+function rootOf(s){ return s && M.root && M.root.id===s.id ? M.root.body : null; }
+function loadUndo(s){
+  if(!s) return Promise.resolve();
+  return loadVersions(s.id).then(null,function(){ return []; }).then(function(list){
+    if(M.current!==s) return;
+    M.vers={id:s.id, list:list};
+    for(var i=0;i<list.length;i++) if(list[i].body===String(s.body||"")) M.root={id:s.id, body:list[i].body};
+    if(M.redo && M.redo.id!==s.id) M.redo=null;
+    renderUndo();
+    if(!$("v-script-menu").hidden) renderMenu();
+  });
+}
+function canUndo(){ return !!M.current && !generating() && !!undoTarget(versOf(M.current),$("script-code").value,rootOf(M.current)); }
+function canRedo(){ return !!M.current && !generating() && !!M.redo && M.redo.id===M.current.id && M.redo.list.length>0; }
+function renderUndo(){ var b=$("script-undo"); if(b) b.disabled=!canUndo(); }
+function stepTo(s, body, name, said){
+  M.stepping=true;
+  return replaceBody(s,body,"",name).then(function(ok){
+    M.stepping=false;
+    if(!ok){ toast(tr("scripts.revise.nover")); sfx("err"); return false; }
+    if(M.current===s){ $("script-name").value=s.name||""; setHint(""); renderGen(); }
+    toast(said); sfx("ok");
+    return true;
+  });
+}
+function undo(){
+  var s=M.current;
+  if(!s || M.stepping || M.reviseBusy) return Promise.resolve(false);
+  if(G.job){ toast(tr("scripts.gen.one")); return Promise.resolve(false); }
+  return saveCurrent(true).then(function(ok){
+    var list=versOf(s), was=String(s.body||""), v=ok && undoTarget(list,was,rootOf(s)), i, name=s.name;
+    if(!v) return false;
+    /* a name the player gave stays; one that came with the version goes with it */
+    for(i=0;i<list.length;i++) if(list[i].body===was && list[i].name===s.name && v.name) name=v.name;
+    var back={body:was, name:s.name};
+    return stepTo(s,v.body,name,tr("scripts.undone")).then(function(done){
+      if(done){ if(!M.redo || M.redo.id!==s.id) M.redo={id:s.id, list:[]}; M.redo.list.push(back); renderUndo(); if(!$("v-script-menu").hidden) renderMenu(); }
+      return done;
+    });
+  });
+}
+function redo(){
+  var s=M.current;
+  if(!canRedo() || M.stepping || M.reviseBusy) return Promise.resolve(false);
+  if(G.job){ toast(tr("scripts.gen.one")); return Promise.resolve(false); }
+  var next=M.redo.list[M.redo.list.length-1];
+  return stepTo(s,next.body,next.name,tr("scripts.redone")).then(function(done){
+    if(done && M.redo){ M.redo.list.pop(); if(!$("v-script-menu").hidden) renderMenu(); }
+    return done;
+  });
 }
 
 /* First open: put a working Pomodoro in the library. The flag lives in the scripts settings doc,
@@ -355,8 +450,10 @@ function ensureSeed(){
 }
 
 /* ---------- script data (PAD.save/load), one document per script ---------- */
+var TRY="~try";   /* a version run from 版本 to have a look: it gets a copy of the save and keeps nothing */
 function loadData(id){
   if(!id) return Promise.resolve({});
+  if(id===TRY) return Promise.resolve(M.tryKv||{});
   if(M.cache[id]) return Promise.resolve(M.cache[id]);
   if(!refs()) return Promise.resolve({});
   return M.data.doc(id).get().then(function(sn){
@@ -374,6 +471,7 @@ function loadData(id){
    this script is kept, so the store's debounced saves do not erase it. */
 function saveData(id,kv,schema){
   if(!id) return Promise.resolve(false);
+  if(id===TRY) return Promise.resolve(true);
   var clean;
   try { clean=own(kv||{}); } catch(e){ return Promise.resolve(false); }
   var json;
@@ -393,7 +491,7 @@ function deleteData(id){
   return M.data.doc(id).delete();
 }
 function dataInfo(id){
-  if(!id || !refs()) return Promise.resolve(null);
+  if(!id || id===TRY || !refs()) return Promise.resolve(null);
   return M.data.doc(id).get().then(function(sn){
     if(!sn.exists) return M.schema[id]!=null ? {schema:M.schema[id], version:null, updated:0, bytes:0} : null;
     var d=own(sn.data())||{};
@@ -402,6 +500,7 @@ function dataInfo(id){
   });
 }
 function setDataSchema(id,n){
+  if(id===TRY) return Promise.resolve(true);
   if(!id || typeof n!=="number" || !isFinite(n) || n<0) return Promise.resolve(false);
   M.schema[id]=Math.floor(n);
   if(M.cache[id]) return saveData(id,M.cache[id],M.schema[id]);
@@ -440,16 +539,82 @@ LP.scripts={
   /* for Settings' list of allowed programs (issue #409): a script's name, or null; whether it still exists, or null
      before the library has been read */
   nameOf:function(id){ for(var k=0;k<M.list.length;k++) if(M.list[k].id===id) return M.list[k].name||null; return null; },
-  exists:function(id){ if(M.gone[id]) return false; if(!M.listed) return null; return M.list.some(function(x){ return x.id===id; }); }
+  exists:function(id){ if(M.gone[id] || id===TRY) return false; if(!M.listed) return null; return M.list.some(function(x){ return x.id===id; }); }
 };
 
 /* ---------- library ---------- */
+function el(tag, cls, text){ var e=document.createElement(tag); if(cls) e.className=cls; if(tag==="button") e.type="button"; if(text!=null) e.textContent=text; return e; }
+/* one script: ▶ runs it and ◂ comes back here, the middle opens it, … turns out what else can be done with it */
+function libraryRow(s, size){
+  var li=el("li"), row=el("div","lib-row"), name=s.name||tr("app.unnamed");
+  var play=el("button","lib-play"), open=el("button","lib-open"), more=el("button","lib-more"), out=M.open===s.id;
+  play.setAttribute("aria-label",tr("scripts.lib.run",{name:name})); play.appendChild(K.icon("play"));
+  play.onclick=function(){ runFromLibrary(s.id); };
+  open.appendChild(el("span","t",name)); open.appendChild(el("span","d",when(s.updated)+" · "+dataLabel(size)));
+  open.onclick=function(){ openScript(s.id); };
+  more.setAttribute("aria-label",tr("scripts.lib.more",{name:name})); more.setAttribute("aria-expanded",out ? "true" : "false"); more.appendChild(el("i"));
+  more.onclick=function(){ M.open=out ? null : s.id; M.rename=false; sfx("tap"); renderLibrary(); };
+  row.appendChild(play); row.appendChild(open); row.appendChild(more); li.appendChild(row);
+  if(out) li.appendChild(M.rename ? renameStrip(s) : libraryActs(s,size));
+  return li;
+}
+/* is the AI writing this one right now? Then it is left alone */
+function busyWith(id){ if(G.job && G.s && G.s.id===id){ toast(tr("scripts.gen.one")); return true; } return false; }
+function libraryActs(s, size){
+  var acts=el("div","lib-acts");
+  function key(label, off, act){ var b=el("button","",label); b.disabled=off; if(act) b.onclick=act; acts.appendChild(b); return b; }
+  key(tr("scripts.rename"),false,function(){ if(busyWith(s.id)) return; M.rename=true; renderLibrary(); });
+  key(tr("scripts.lib.copy"),!s.body,function(){ if(busyWith(s.id)) return; duplicate(s).then(function(c){ if(c){ M.open=null; renderLibrary(); } }); });
+  key(tr("scripts.export"),!s.body,function(){ if(!busyWith(s.id)) exportScript(s.name,s.body); });
+  K.twice(key(tr("scripts.clear"),!size),tr("scripts.sure"),function(){ clearSave(s.id).then(renderLibrary); });
+  K.twice(key(tr("scripts.delete"),false),tr("scripts.sure"),function(){ removeScript(s.id).then(renderLibrary); });
+  return acts;
+}
+function renameStrip(s){
+  var strip=el("div","lib-acts"), box=el("input"), ok=el("button","lib-ok",tr("scripts.ok"));
+  box.type="text"; box.maxLength=40; box.value=s.name||""; box.setAttribute("aria-label",tr("scripts.name"));
+  function done(){
+    var name=LP.noEmoji(box.value).slice(0,40).trim();
+    M.rename=false; M.open=null;
+    if(!name || name===s.name || busyWith(s.id)){ renderLibrary(); return; }
+    loadScript(s.id).then(function(d){
+      if(!d) return false;
+      d.name=name; d.keepTime=true;
+      return saveScript(d);
+    }).then(function(ok){ if(!ok){ toast(tr("common.savefail",{code:tr("common.unknown")})); sfx("err"); } renderLibrary(); });
+  }
+  ok.onclick=done;
+  box.addEventListener("keydown",function(e){ if(e.key==="Enter"){ e.preventDefault(); done(); } });
+  strip.appendChild(box); strip.appendChild(ok);
+  setTimeout(function(){ if(strip.parentNode){ box.focus(); box.select(); } },0);
+  return strip;
+}
+/* a second script with the same code; its save and its versions start empty */
+function duplicate(s){
+  var c={id:scriptId(), name:(s.name||tr("app.unnamed")).slice(0,34)+tr("scripts.copyof"), body:String(s.body||"")};
+  return saveScript(c).then(function(ok){
+    if(!ok){ toast(tr("common.savefail",{code:tr("common.unknown")})); sfx("err"); return null; }
+    toast(tr("scripts.copydone",{name:c.name})); sfx("ok");
+    return c;
+  });
+}
+function clearSave(id){
+  return deleteData(id).then(function(){ toast(tr("scripts.cleared")); sfx("ok"); },function(){ toast(tr("scripts.clearfail")); sfx("err"); });
+}
+function removeScript(id){
+  return deleteScript(id).then(function(){
+    if(M.current && M.current.id===id){ M.current=null; M.dirty=false; }
+    if(M.open===id) M.open=null;
+    toast(tr("scripts.deleted")); sfx("ok");
+    return true;
+  },function(){ toast(tr("common.savefail",{code:tr("common.unknown")})); sfx("err"); return false; });
+}
 function renderLibrary(){
   var seq=++M.seq;
   var ul=$("scripts-list"); if(!ul) return;
-  ul.textContent="";
   var empty=$("scripts-empty");
   if(!refs()){
+    ul.textContent="";
     empty.hidden=false; empty.textContent=tr("scripts.nodb");
     return;
   }
@@ -457,19 +622,12 @@ function renderLibrary(){
     return loadSizes().then(function(sizes){ return {list:list, sizes:sizes}; });
   }).then(function(r){
     if(seq!==M.seq) return;
-    r.list.forEach(function(s){
-      var li=document.createElement("li");
-      var b=document.createElement("button"); b.type="button";
-      var t=document.createElement("span"); t.className="t"; t.textContent=s.name||tr("app.unnamed");
-      var d=document.createElement("span"); d.className="d";
-      d.textContent=(s.updated ? LP.fmt(s.updated)+" · " : "")+dataLabel(r.sizes[s.id]||0);
-      b.appendChild(t); b.appendChild(d);
-      b.onclick=function(){ openScript(s.id); };
-      li.appendChild(b); ul.appendChild(li);
-    });
+    ul.textContent="";
+    r.list.forEach(function(s){ ul.appendChild(libraryRow(s,r.sizes[s.id]||0)); });
     empty.hidden=r.list.length>0;
     if(!r.list.length) empty.textContent=tr(aiOn() ? "scripts.empty.ai" : "scripts.empty");
-    var count=$("scripts-count"); count.hidden=!r.list.length; count.textContent=tr("scripts.count",{n:r.list.length});
+    var total=0; r.list.forEach(function(s){ total+=String(s.body||"").length+(r.sizes[s.id]||0); });
+    $("scripts-count").textContent=r.list.length ? tr("scripts.count",{n:r.list.length, size:sizeBytes(total)}) : "";
   }).catch(function(){ if(seq===M.seq) toast(tr("common.readfail",{msg:tr("common.unknown")})); });
 }
 
@@ -499,14 +657,13 @@ function renderEditor(){
   /* during a revise the textarea shows the incoming answer, never the stored code */
   $("script-name").value=M.current.name||"";
   $("script-code").value=revising(M.current) ? (G.text||"") : (M.current.body||"");
-  $("script-menu-panel").hidden=true;
-  $("script-ask").hidden=true;
   renderGen();
   if(generating()){ genHint(); return; }
   var id=M.current.id;
-  readPast(M.current);
+  setHint("");
+  readPast(M.current); loadUndo(M.current);
   loadData(id).then(function(){
-    if(M.current && M.current.id===id && !generating() && !TR.stop) setHint(dataLabel(M.sizes[id]||0));
+    if(M.current && M.current.id===id) renderSub();
   },function(){ setHint(tr("scripts.newer")); });
   /* written while nobody was looking: its trial is now */
   var u=M.untried;
@@ -534,7 +691,7 @@ function saveCurrent(quiet){
   if(!M.current) return Promise.resolve(false);
   var s=M.current;
   /* While a revise of this script streams, the textarea holds the incoming answer: skip every write,
-     so the timer, ◂ back, leaving the editor and 保存并运行 all leave the document alone. */
+     so the timer, ◂ back, leaving the editor and 运行 all leave the document alone. */
   if(revising(s)) return Promise.resolve(true);
   var name=$("script-name").value;
   if(name!=null) s.name=LP.noEmoji(name).slice(0,40).trim();
@@ -593,6 +750,7 @@ function promptIdea(){
    for nothing costs a little room; a game with no pad cannot be played at all (issue #410) */
 var PAD_USE=/\b(?:isDown|BUTTONS)\b|['"`](?:press|release)['"`]/;
 function usesPad(code){ return PAD_USE.test(String(code||"")); }
+/* the idea page's key with no AI line */
 function copyPrompt(){
   if(M.ideaTouched || M.idea) saveIdeaSoon();
   var text=tr("scripts.prompt",{idea:promptIdea()});
@@ -751,7 +909,7 @@ function editPaste(s, code){
 /* the editor row's left key: 停止 while the AI writes, 改一改 with code, 粘贴代码 when the editor is empty */
 function editorAction(){
   if(!M.current || revising(M.current)) return;
-  if(hasCode()) show("script-revise"); else pasteEditor();
+  if(hasCode()) openMenu("ai"); else pasteEditor();
 }
 
 /* ---------- generate: the idea sent down the AI line, the code streamed into a new script (decisions.md section 34) ----------
@@ -773,11 +931,12 @@ function hasCode(){ var c=$("script-code"); return !!(c && String(c.value||"").t
 function renderGen(){
   var on=generating();
   $("script-code").readOnly=on;
-  $("script-run").disabled=on;
+  $("script-run").disabled=on; $("script-menu").disabled=on;
+  $("script-undo").disabled=!canUndo();
   /* the row's left key: stop while the AI writes, 改一改 with code in the editor, 粘贴代码 when it is empty */
   $("script-paste").textContent=tr(on ? "scripts.gen.stop" : hasCode() ? "scripts.revise.button" : "scripts.paste");
   $("script-code").placeholder=tr(on ? "scripts.gen.ph" : "scripts.code");
-  renderTrouble();
+  renderTrouble(); renderSub();
 }
 function clock(ms){ var t=Math.floor(Math.max(0,ms)/1000); return Math.floor(t/60)+":"+LP.pad2(t%60); }
 function genHint(){
@@ -804,7 +963,7 @@ function converse(o){
   function ask(messages, base){
     var use=null;
     function count(){ if(use){ sp["in"]+=use["in"]; sp.out+=use.out; use=null; } }
-    sp.calls++;
+    sp.calls++; if(G.s) M.spent[G.s.id]=sp;
     cur=LP.ai.ask({use:"scripts", messages:messages,
       onUsage:function(u){ use=u; },
       onSignal:function(q){ G.sig=q; G.last=Date.now(); G.mark=!G.mark; genHint(); },
@@ -1002,9 +1161,10 @@ function tryOut(s, sp, msg){
     if(!seen){ M.untried={id:s.id, body:body, sp:sp, msg:msg}; return; }
     if(seen.skip || M.current!==s || s.body!==body || $("v-script-edit").hidden) return;
     var list=LopdaTrial.judge(seen), bad=list.some(function(p){ return p.auto; });
-    if(list.length) M.trouble[s.id]={body:body, list:list}; else delete M.trouble[s.id];
+    delete M.fine[s.id];
+    if(list.length) M.trouble[s.id]={body:body, list:list}; else { delete M.trouble[s.id]; M.fine[s.id]=body; }
     if(bad && !sp.fixes && aiOn() && !G.job && !M.reviseBusy && !M.dirty && body.length<=REVISE_MAX){ sp.fixes=1; repair(s,sp); return; }
-    renderTrouble();
+    renderTrouble(); renderSub();
     setHint((list.length ? tr(sp.fixes ? "scripts.try.still" : "scripts.try.bad") : msg+tr("scripts.try.fine"))+spentText(sp));
   });
 }
@@ -1065,13 +1225,15 @@ function repair(s, sp){
 var runShift=0;
 function runError(id, d){
   var s=M.current, html, e, said;
-  if(!s || s.id!==id || !window.LopdaTrial) return;
+  if(!s || s.id!==id || !window.LopdaTrial) return 0;
   html=toHtml(s.body);
   if(!runShift) runShift=lines(window.lopdaWrapApp("<html><head></head></html>",{}))-1;
   e=errorOf(html,d,runShift);
-  if(LopdaTrial.NOISE.test(e.msg)) return;
+  if(LopdaTrial.NOISE.test(e.msg)) return 0;
   if(LopdaTrial.MASKED.test(e.msg) && (said=LopdaTrial.syntax(html))) e.msg=said;
   M.trouble[id]={body:s.body, list:[{kind:"error", auto:true, msg:e.msg, src:e.src, stack:e.stack}]};
+  delete M.fine[id];
+  return LopdaTrial.lineNo(html,d,runShift);
 }
 function canFix(id){ return !!(M.current && M.current.id===id && troubleOf(M.current,M.current.body) && M.current.body.length<=REVISE_MAX && !G.job); }
 /* the error box's key: back to the editor, and the repair starts there */
@@ -1087,12 +1249,29 @@ function fixNow(id){
 function askText(){ var ta=$("revise-ask"); return ta ? ta.value : ""; }
 function setReviseStatus(s){ var el=$("revise-status"); if(el) el.textContent=s||""; }
 function renderReviseButtons(){
-  var go=$("revise-go"), pa=$("revise-paste"), note=$("revise-note");
-  var on=aiOn(), over=!!M.current && String(M.current.body||"").length>REVISE_MAX;
-  if(go){ go.textContent=tr(on ? "scripts.revise.run" : "scripts.copy"); go.disabled=over; }
-  if(pa){ pa.hidden=on; pa.disabled=over; }
-  if(note) note.textContent=over ? tr("scripts.revise.toolong",{size:sizeBytes(String(M.current.body||"").length)})
-    : tr(on ? "scripts.revise.note" : "scripts.revise.note.copy");
+  var go=$("revise-go"), pa=$("revise-paste"), co=$("revise-copy"), note=$("revise-note"), body=String(M.current && M.current.body || "");
+  var on=aiOn(), over=body.length>REVISE_MAX, none=!body.trim();
+  if(go){ go.textContent=tr(on ? "scripts.revise.button" : "scripts.copy"); go.disabled=over || none; }
+  if(pa){ pa.hidden=on; pa.disabled=over || none; }
+  if(co){ co.hidden=!on; co.disabled=over || none; }
+  if(note){
+    var l=on && LP.ai.line ? LP.ai.line("scripts") : null, sp=M.current && M.spent[M.current.id], cost=sp ? spentText(sp) : "";
+    note.style.whiteSpace="pre-line";
+    note.textContent=none ? tr("scripts.revise.none") : over ? tr("scripts.revise.toolong",{size:sizeBytes(body.length)})
+      : tr(on ? "scripts.revise.note" : "scripts.revise.note.copy")+(l ? "\n"+tr("scripts.line",{name:l.name}) : "")+(cost ? "\n"+tr("scripts.spent.last")+cost.slice(1) : "");
+  }
+}
+/* what was asked for so far: the first idea and the changes since, so the next ask can lean on it */
+function renderPast(){
+  var box=$("script-past"), h=M.past && M.current && M.past.id===M.current.id ? M.past.h : null;
+  if(!box) return;
+  box.textContent="";
+  if(!h) return;
+  if(h.idea){ box.appendChild(K.cap(tr("scripts.past.first"))); box.appendChild(el("p","",h.idea)); }
+  if(h.asks.length){
+    box.appendChild(K.cap(tr("scripts.past.since")));
+    h.asks.slice(-4).forEach(function(a,i){ box.appendChild(el("p","",(h.asks.length-Math.min(4,h.asks.length)+i+1)+". "+a)); });
+  }
 }
 function renderRevise(){
   var s=M.current;
@@ -1102,7 +1281,7 @@ function renderRevise(){
   var box=$("revise-prompt-box"); if(box) box.hidden=true;
   setReviseStatus("");
   renderReviseButtons();
-  readPast(s);
+  renderPast(); readPast(s);
   loadAsk(s.id).then(function(text){
     if(M.askFor!==s.id || M.askTouched) return;
     if(ta) ta.value=text;
@@ -1112,7 +1291,7 @@ function renderRevise(){
 /* read ahead of a copy, which must start inside the tap itself or iOS refuses it */
 function readPast(s){
   M.past=null;
-  history(s.id, String(s.body||"")).then(function(h){ M.past={id:s.id, h:h}; });
+  history(s.id, String(s.body||"")).then(function(h){ M.past={id:s.id, h:h}; if(M.askFor===s.id) renderPast(); });
 }
 function pastNow(s, trouble){ return M.past && M.past.id===s.id ? pastText(M.past.h, trouble) : trouble ? pastText({idea:"", asks:[]}, trouble) : ""; }
 function askEmpty(){
@@ -1131,7 +1310,7 @@ function reviseCopy(){
   copyText(text).then(function(){
     var box=$("revise-prompt-box"); if(box) box.hidden=true;
     setReviseStatus(tr("scripts.revise.copied")); sfx("ok");
-    if($("v-script-revise").hidden) toast(tr("scripts.revise.copied"));
+    if($("v-script-menu").hidden) toast(tr("scripts.revise.copied"));
   },function(){
     var box=$("revise-prompt-box");
     if(box){ box.value=text; box.hidden=false; box.focus(); box.select(); }
@@ -1266,6 +1445,7 @@ function renderVersions(keepPick){
   var ul=$("versions-list"), empty=$("versions-empty");
   if(!ul || !empty) return;
   ul.textContent="";
+  $("versions-who").textContent=s ? s.name||"" : "";
   showVersionList();
   if(!s || !refs()){ empty.hidden=false; empty.textContent=tr("scripts.nodb"); return; }
   loadVersions(s.id).then(function(list){
@@ -1274,14 +1454,14 @@ function renderVersions(keepPick){
       var li=document.createElement("li"), now=v.body===String(s.body||"");
       /* the code in use is highlighted; picking another one moves the highlight, it adds no row */
       if(now){ li.className="on"; li.setAttribute("aria-current","true"); }
-      var b=document.createElement("button"); b.type="button";
-      var t=document.createElement("span"); t.className="t"; t.textContent=LP.fmt(v.at);
-      var d=document.createElement("span"); d.className="d"; d.textContent=(now ? tr("scripts.versions.now")+" · " : "")+whyLabel(v.why)+" · "+sizeBytes(v.body.length);
-      b.appendChild(t); b.appendChild(d);
+      var b=el("button");
+      b.appendChild(el("span","t",whyLabel(v.why))); b.appendChild(el("span","w",when(v.at)));
+      b.appendChild(el("span","d",(now ? tr("scripts.versions.now")+" · " : "")+(v.why==="fix" ? tr("scripts.versions.byai")+" · " : "")+sizeBytes(v.body.length)));
       b.onclick=function(){ pickVersion(v); };
       li.appendChild(b); ul.appendChild(li);
     });
     empty.hidden=list.length>0;
+    $("versions-note").hidden=!list.length;
     if(!list.length) empty.textContent=tr("scripts.versions.empty");
     /* a language switch redraws the list only; the version being read stays on screen */
     if(keep) for(var i=0;i<list.length;i++) if(list[i].at===keep.at && list[i].body===keep.body){ pickVersion(list[i]); break; }
@@ -1305,7 +1485,18 @@ function pickVersion(v){
 }
 function versionsBack(){
   if(M.verPick){ showVersionList(); return; }
-  show("script-edit");
+  show("script-menu");
+}
+/* a look at how a version runs: a copy of the save goes with it, and nothing it does is kept */
+function tryVersion(){
+  var s=M.current, v=M.verPick, html=v ? toHtml(v.body) : "";
+  if(!s || !html){ toast(tr("scripts.emptycode")); return; }
+  loadData(s.id).then(null,function(){ return {}; }).then(function(kv){
+    if(M.current!==s || M.verPick!==v) return;
+    M.tryKv=JSON.parse(JSON.stringify(kv||{})); delete S.kv[PREFIX+TRY]; M.keepPick=true;
+    LP.runApp({id:PREFIX+TRY, local:true, scriptId:TRY, name:v.name||s.name, html:html, buttons:usesPad(v.body), permissions:PERMS, back:"script-versions"});
+    toast(tr("scripts.versions.trying"));
+  });
 }
 function restoreVersion(){
   var s=M.current, v=M.verPick;
@@ -1333,120 +1524,177 @@ function runCurrent(){
   if(revising(M.current)) return;   /* the textarea holds the answer, not the code to run */
   saveCurrent(true).then(function(ok){
     if(!ok) return;
-    return loadData(M.current.id).then(function(){
-      delete M.trouble[M.current.id];   /* this run says for itself what is wrong */
-      var html=toHtml(M.current.body);
-      if(!html){ toast(tr("scripts.emptycode")); return; }
-      LP.runApp({
-        id:PREFIX+M.current.id,
-        local:true,
-        scriptId:M.current.id,
-        name:M.current.name,
-        html:html,
-        buttons:usesPad(M.current.body),
-        permissions:["files","motion","mic","notes","camera","wordbook"],
-        back:"script-edit"
-      });
-    },function(){ toast(tr("scripts.newer")); });
+    runScript(M.current,"script-edit");
+  });
+}
+var PERMS=["files","motion","mic","notes","camera","wordbook"];
+function runScript(s, back){
+  return loadData(s.id).then(function(){
+    if(M.current!==s) return;
+    delete M.trouble[s.id];   /* this run says for itself what is wrong */
+    var html=toHtml(s.body);
+    if(!html){ toast(tr("scripts.emptycode")); return; }
+    LP.runApp({id:PREFIX+s.id, local:true, scriptId:s.id, name:s.name, html:html, buttons:usesPad(s.body), permissions:PERMS, back:back});
+  },function(){ toast(tr("scripts.newer")); });
+}
+/* ▶ in the library: no stop at the editor on the way in or out */
+function runFromLibrary(id){
+  if(busyWith(id)) return;
+  loadScript(id).then(function(s){
+    if(!s){ toast(tr("common.readfail",{msg:tr("common.unknown")})); return; }
+    M.current=s; M.dirty=false; M.vers=null;
+    return runScript(s,"scripts");
   });
 }
 
-/* ---------- data overview ---------- */
-function clearAllData(){
-  if(!refs()) return Promise.resolve();
-  return M.data.get().then(function(q){
-    return Promise.all(q.docs.map(function(d){
-      delete M.cache[d.id]; delete M.sizes[d.id]; delete S.kv[PREFIX+d.id];
-      return M.data.doc(d.id).delete();
-    }));
+/* ---------- the menu: 文件 / 编辑 / AI / ? (menukit.js, decisions.md section 130) ----------
+   One walk for every program: the bar stays, a page is at most one level down, in and out have one door each, what 撤销 can take
+   back is done at once and what it cannot wants the key twice. */
+function openMenu(tab){ M.tab=tab||"file"; show("script-menu"); sfx("tap"); }
+function closeMenu(){ show("script-edit"); }
+function leaveAsk(){ if(!M.askFor) return; var id=M.askFor; M.askFor=null; saveAskNow(id, askText()); }
+function pickTab(k){
+  if(k===M.tab) return;
+  leaveAsk(); M.tab=k; sfx("tap"); renderMenu(); if(k==="ai") renderRevise();
+}
+function renderMenu(){
+  var s=M.current, page=$("script-page");
+  if(!s){ show("scripts"); return; }
+  K.bar($("script-bar"),{on:M.tab, pick:pickTab, close:closeMenu, closeLabel:tr("scripts.menu.close"), tabs:[
+    ["file",tr("scripts.menu.file")], ["edit",tr("scripts.menu.edit")], ["ai","AI"], ["help","?",tr("scripts.menu.help")]]});
+  $("script-ai").hidden=M.tab!=="ai"; page.hidden=M.tab==="ai";
+  if(M.tab==="ai"){ renderReviseButtons(); return; }
+  var top=page.scrollTop;
+  page.textContent="";
+  if(M.tab==="help") helpPage(page); else { page.appendChild(disk(s)); if(M.tab==="edit") editPage(page,s); else filePage(page,s); }
+  page.scrollTop=top;
+}
+/* the script's own label, like the tape on top of Tape4's menu */
+function disk(s){
+  var d=el("div","script-disk"), lab=el("div","lab"), n=Math.max(0,versOf(s).length-1), said=stateText(s,String(s.body||""));
+  lab.appendChild(el("b","",s.name||tr("app.unnamed")));
+  lab.appendChild(el("span","",sizeBytes(String(s.body||"").length)+" · "+dataLabel(M.sizes[s.id]||0)));
+  d.appendChild(lab); d.appendChild(el("i","slide")); d.appendChild(el("i","hole"));
+  d.appendChild(el("span","foot",[n ? tr("scripts.disk.changed",{n:n}) : "",said].filter(Boolean).join(" · ")));
+  return d;
+}
+function filePage(page, s){
+  var none=!String(s.body||"").trim();
+  page.appendChild(K.tiles([
+    {icon:"lib", label:tr("scripts.lib"), n:M.list.length, act:goLibrary},
+    {icon:"new", label:tr("scripts.menu.new"), act:function(){ flushSource().then(function(){ newScript(false); }); }},
+    {icon:"ver", label:tr("scripts.versions.title"), n:versOf(s).length, act:openVersions}]));
+  page.appendChild(K.cap(tr("scripts.menu.inout")));
+  page.appendChild(K.row({icon:"out", t:tr("scripts.export"), s:tr("scripts.export.sub"), off:none, act:exportCurrent}));
+  page.appendChild(K.row({icon:"in", t:tr("scripts.import"), s:tr("scripts.import.sub"), page:true, act:function(){ openImport("script-menu"); }}));
+}
+function editPage(page, s){
+  var none=!String(s.body||"").trim(), size=M.sizes[s.id]||0;
+  page.appendChild(K.pair([K.key({icon:"undo", label:tr("scripts.undo"), off:!canUndo(), act:undo}), K.key({icon:"redo", label:tr("scripts.redo"), off:!canRedo(), act:redo})]));
+  page.appendChild(K.cap(tr("scripts.menu.this")));
+  page.appendChild(K.tiles([
+    {icon:"name", label:tr("scripts.rename"), act:function(){ show("script-edit"); var n=$("script-name"); n.focus(); n.select(); }},
+    {icon:"copy", label:tr("scripts.menu.copy"), off:none, act:function(){
+      flushSource().then(function(){ return duplicate(s); }).then(function(c){ if(c) openScript(c.id); });
+    }},
+    K.twice(K.tile({icon:"clr", label:tr("scripts.clear"), off:!size}),tr("scripts.sure"),function(){ clearSave(s.id).then(renderMenu); })]));
+  page.appendChild(K.cap(tr("scripts.menu.rid")));
+  page.appendChild(K.twice(K.key({label:tr("scripts.menu.delete")}),tr("scripts.menu.deletesure",{name:s.name||tr("app.unnamed")}),function(){
+    removeScript(s.id).then(function(ok){ if(ok) show("scripts"); });
+  }));
+  page.appendChild(el("p","hint",tr("scripts.menu.undonote")));
+}
+function helpPage(page){
+  tr("scripts.help").split("\n").forEach(function(line){
+    var at=line.indexOf("|");
+    page.appendChild(K.cap(line.slice(0,at))); page.appendChild(el("p","script-help",line.slice(at+1)));
   });
 }
-function renderData(){
-  var seq=++M.seq;
-  var ul=$("data-list"); if(!ul) return;
-  ul.textContent="";
-  if(!refs()){ $("data-summary").textContent=tr("scripts.nodb"); return; }
-  listScripts().then(function(list){
-    return loadSizes().then(function(sizes){ return {list:list,sizes:sizes}; });
-  }).then(function(r){
-    if(seq!==M.seq) return;
-    var total=0, n=0;
-    r.list.forEach(function(s){
-      var size=r.sizes[s.id]||0;
-      if(!size) return;
-      total+=size; n++;
-      var li=document.createElement("li");
-      var b=document.createElement("button"); b.type="button";
-      var t=document.createElement("span"); t.className="t"; t.textContent=s.name||tr("app.unnamed");
-      var d=document.createElement("span"); d.className="d"; d.textContent=sizeBytes(size)+" · "+tr("scripts.data.clear");
-      b.appendChild(t); b.appendChild(d);
-      b.onclick=function(){
-        askData(tr("scripts.data.confirm",{name:s.name||tr("app.unnamed"),size:sizeBytes(size)}),function(){
-          deleteData(s.id).then(function(){ toast(tr("scripts.data.cleared")); renderData(); },function(){ toast(tr("scripts.data.fail")); });
-        });
-      };
-      li.appendChild(b); ul.appendChild(li);
-    });
-    /* nothing stored: one line says so, without a "0 scripts, 0 B" above it or a 清空 with nothing to clear */
-    $("data-summary").textContent=n ? tr("scripts.data.summary",{n:n,size:sizeBytes(total)}) : "";
-    $("data-summary").hidden=!n;
-    $("data-empty").hidden=n>0;
-    if(!n) $("data-empty").textContent=tr("scripts.data.none");
-    $("data-clear-all").disabled=!n; $("data-clear-all").hidden=!n;
-    M.dataRows={n:n,total:total};
-  },function(){ $("data-summary").textContent=tr("scripts.data.fail"); });
+/* the library, from the editor's ◂ and from the menu. A new script with nothing in it leaves no trace */
+function goLibrary(){
+  if(blankNew(M.current)){ clearTimeout(M.saveTimer); M.dirty=false; M.current=null; show("scripts"); return; }
+  saveCurrent(true).then(function(){ show("scripts"); });
 }
-function askData(msg,yes){
-  M.dataAskYes=yes;
-  $("data-ask-msg").textContent=msg;
-  $("data-ask").hidden=false;
-}
-function closeDataAsk(){ M.dataAskYes=null; $("data-ask").hidden=true; }
 
-/* ---------- confirm ---------- */
-function ask(msg,yes){
-  M.askYes=yes;
-  $("script-menu-panel").hidden=true;
-  $("script-ask-msg").textContent=msg;
-  $("script-ask").hidden=false;
-}
-function closeAsk(){ M.askYes=null; $("script-ask").hidden=true; }
-function openIdeaAsk(){
-  if(!M.idea.trim()) return;
-  $("idea-ask").hidden=false;
-  sfx("tap");
-}
-function closeIdeaAsk(){ var el=$("idea-ask"); if(el) el.hidden=true; }
-
-/* ---------- import / export ---------- */
+/* ---------- import / export: one door each ---------- */
 function baseName(name){
   return String(name||"").replace(/\.[^.]+$/,"").replace(/[\/\\:*?"<>|]/g,"").trim().slice(0,40);
+}
+function openImport(from){ M.from=from; M.got=null; M.typing=false; show("script-import"); sfx("tap"); }
+/* 换掉 is only offered where there is something to replace: a script open in the menu, with code in it */
+function canReplace(){ return M.from==="script-menu" && !!M.current && !!String(M.current.body||"").trim(); }
+function renderImport(){
+  var page=$("import-page"), g=M.got;
+  page.textContent="";
+  page.appendChild(K.row({icon:"in", t:tr("scripts.import.file"), s:tr("scripts.import.filesub"), act:function(){ var f=$("scripts-file"); if(f){ f.value=""; f.click(); } }}));
+  page.appendChild(K.row({icon:"copy", t:tr("scripts.paste"), s:tr("scripts.import.pastesub"), act:importPaste}));
+  if(M.typing){
+    /* the clipboard could not be read (a refusal, or an old phone): a box to paste into by hand */
+    var box=el("textarea"); box.id="import-box"; box.spellcheck=false; box.placeholder=tr("scripts.import.box");
+    box.addEventListener("input",function(){ if(cleanCode(box.value)) got(box.value,""); });
+    page.appendChild(box); setTimeout(function(){ if(box.parentNode) box.focus(); },0);
+  }
+  if(!g) return;
+  page.appendChild(K.cap(tr("scripts.import.got")));
+  var card=el("div","import-got");
+  card.appendChild(el("b","",g.name)); card.appendChild(el("small","",(g.file ? g.file+" · " : "")+sizeBytes(g.code.length)));
+  page.appendChild(card);
+  page.appendChild(K.key({label:tr("scripts.import.new"), dark:true, act:importAdd}));
+  page.appendChild(K.key({label:tr("scripts.import.over",{name:M.current.name||tr("app.unnamed")}), act:importOver}));
+  page.appendChild(el("p","hint",tr("scripts.import.note")));
+}
+/* code has arrived. With nothing to replace it simply becomes a new script: no question */
+function got(text, file){
+  var code=cleanCode(text);
+  if(!code){ toast(tr("scripts.readfail")); sfx("err"); return; }
+  if(code.length>CODE_MAX){ toast(tr("scripts.toobig")); sfx("err"); return; }
+  M.typing=false;
+  M.got={code:code, file:file, name:deriveName(code,baseName(file)||tr("scripts.untitled",{n:M.list.length+1}))};
+  sfx("ok");
+  if(canReplace()) renderImport(); else importAdd();
+}
+function importAdd(){
+  var g=M.got; if(!g) return;
+  var s={v:1, id:scriptId(), name:g.name, body:g.code};
+  M.got=null;
+  saveScript(s).then(function(ok){
+    if(!ok){ toast(tr("common.savefail",{code:tr("common.unknown")})); sfx("err"); return; }
+    M.current=s; M.dirty=false; M.vers=null; M.redo=null;
+    show("script-edit"); toast(tr("scripts.import.added",{name:s.name}));
+  });
+}
+function importOver(){
+  var g=M.got, s=M.current; if(!g || !s) return;
+  if(G.job){ toast(tr("scripts.gen.one")); return; }
+  var auto=!s.name || /^(程序|Script) \d+$/.test(s.name);
+  replaceBody(s,g.code,"paste",auto ? g.name : "").then(function(done){
+    if(!done){ toast(tr("scripts.revise.nover")); sfx("err"); return; }
+    M.got=null;
+    show("script-edit"); toast(tr("scripts.import.replaced")); sfx("ok");
+  });
+}
+function importPaste(){
+  readClipboard().then(function(text){ if(!cleanCode(text)) throw new Error("empty"); got(text,""); }).catch(function(){
+    M.typing=true; M.got=null; renderImport(); toast(tr("scripts.pastefail"));
+  });
 }
 function importFile(f){
   if(!f) return;
   if(f.size>CODE_MAX){ toast(tr("scripts.toobig")); return; }
   var r=new FileReader();
-  r.onload=function(){
-    var code=cleanCode(r.result);
-    if(!code){ toast(tr("scripts.readfail")); return; }
-    var s=newScript(false);
-    s.body=code;
-    s.name=deriveName(code,baseName(f.name)||s.name);
-    M.current=s; M.dirty=true;
-    renderEditor();
-    saveCurrent(true);
-    show("script-edit");
-  };
+  r.onload=function(){ got(r.result,f.name); };
   r.onerror=function(){ toast(tr("scripts.readfail")); };
   r.readAsText(f,"utf-8");
 }
 function exportCurrent(){
   if(!M.current) return;
   if(revising(M.current)){ toast(tr("scripts.gen.one")); return; }
-  var body=$("script-code").value;
+  exportScript(M.current.name,$("script-code").value);
+}
+function exportScript(name, body){
   if(!body){ toast(tr("scripts.emptycode")); return; }
   if(!LP.S.downloads){ toast(tr("scripts.exportfail")); return; }
-  var name=(LP.noEmoji(M.current.name)||"script").replace(/[\/\\:*?"<>|]/g,"").slice(0,40);
+  name=(LP.noEmoji(name)||"script").replace(/[\/\\:*?"<>|]/g,"").slice(0,40);
   if(!/\.html?$/i.test(name)) name+=".html";
   LP.S.downloads.save({filename:name,data:new Blob([body],{type:"text/html"})}).then(function(r){
     toast(r && r.status==="saved" ? tr("scripts.exported") : tr("scripts.exportfail"));
@@ -1458,7 +1706,6 @@ function init(){
   refs();
   $("scripts-new").onclick=function(){ newScript(true); };
   $("scripts-write").onclick=function(){ show("script-idea"); };
-  $("scripts-paste").onclick=function(){ pasteNew(); };
   $("idea-back").onclick=function(){ saveIdeaNow(); show("scripts"); };
   $("idea-copy").onclick=function(){ if(aiOn()) startIdea(); else copyPrompt(); };
   $("idea-example").onclick=nextExample;
@@ -1466,71 +1713,22 @@ function init(){
   $("script-trouble-go").onclick=goTrouble;
   $("script-trial-skip").onclick=function(){ if(TR.stop) TR.stop({skip:true}); };
   $("idea-paste").onclick=function(){ pasteNew(); };
-  $("idea-clear").onclick=openIdeaAsk;
-  $("idea-ask-yes").onclick=function(){ closeIdeaAsk(); clearIdea(); };
-  $("idea-ask-no").onclick=closeIdeaAsk;
+  K.twice($("idea-clear"),function(){ return tr("scripts.sure"); },clearIdea);
   $("scripts-idea").addEventListener("input",function(){
     M.idea=this.value; M.ideaTouched=true;
     updateIdeaButtons();
     saveIdeaSoon();
   });
   $("scripts-idea").addEventListener("blur",function(){ saveIdeaNow(); });
-  $("scripts-data").onclick=function(){ show("script-data"); };
-  $("data-back").onclick=function(){ show("scripts"); };
-  $("data-clear-all").onclick=function(){
-    var rows=M.dataRows||{n:0,total:0};
-    if(!rows.n) return;
-    askData(tr("scripts.data.confirmall",{n:rows.n,size:sizeBytes(rows.total)}),function(){
-      clearAllData().then(function(){
-        toast(tr("scripts.data.clearedall")); renderData();
-      },function(){ toast(tr("scripts.data.fail")); });
-    });
-  };
-  $("data-ask-yes").onclick=function(){ var f=M.dataAskYes; closeDataAsk(); if(f) f(); };
-  $("data-ask-no").onclick=closeDataAsk;
-  $("scripts-import").onclick=function(){ var f=$("scripts-file"); if(f){ f.value=""; f.click(); } };
+  $("scripts-import").onclick=function(){ openImport("scripts"); };
+  $("import-back").onclick=function(){ show(M.from); };
   $("scripts-file").addEventListener("change",function(){ var f=this.files && this.files[0]; this.value=""; if(f) importFile(f); });
 
-  $("script-back").onclick=function(){
-    if(blankNew(M.current)){ clearTimeout(M.saveTimer); M.dirty=false; M.current=null; show("scripts"); renderLibrary(); return; }
-    saveCurrent(true).then(function(){ show("scripts"); renderLibrary(); });
-  };
-  $("script-menu").onclick=function(){
-    $("script-menu-panel").hidden=!$("script-menu-panel").hidden;
-    $("script-ask").hidden=true;
-  };
-  $("script-copy").onclick=copyPrompt;
-  $("script-menu-close").onclick=function(){ $("script-menu-panel").hidden=true; };
-  $("script-export").onclick=exportCurrent;
-  $("script-menu-paste").onclick=function(){ $("script-menu-panel").hidden=true; pasteEditor(); };
-  $("script-versions-open").onclick=function(){ $("script-menu-panel").hidden=true; openVersions(); };
+  $("script-back").onclick=goLibrary;
+  $("script-undo").appendChild(K.icon("undo")); $("script-undo").onclick=undo;
+  $("script-menu").onclick=function(){ openMenu("file"); };
   $("script-paste").onclick=function(){ if(generating()) G.job.stop(); else editorAction(); };
   $("script-run").onclick=runCurrent;
-  $("script-clear").onclick=function(){
-    if(!M.current) return;
-    closeAsk();
-    var n=M.sizes[M.current.id]||0;
-    ask(tr("scripts.confirm.clear",{name:M.current.name,size:sizeBytes(n)}),function(){
-      var id=M.current.id;
-      deleteData(id).then(function(){
-        setHint(dataLabel(0)); toast(tr("scripts.cleared")); sfx("ok");
-      },function(){ toast(tr("scripts.clearfail")); });
-    });
-  };
-  $("script-delete").onclick=function(){
-    if(!M.current) return;
-    closeAsk();
-    if(revising(M.current)){ toast(tr("scripts.gen.one")); return; }
-    var id=M.current.id, n=M.sizes[id]||0;
-    ask(tr("scripts.confirm.delete",{name:M.current.name,size:sizeBytes(n)}),function(){
-      deleteScript(id).then(function(){
-        M.current=null; M.dirty=false;
-        show("scripts"); renderLibrary(); toast(tr("scripts.deleted")); sfx("ok");
-      },function(){ toast(tr("common.savefail",{code:tr("common.unknown")})); });
-    });
-  };
-  $("script-ask-yes").onclick=function(){ var f=M.askYes; closeAsk(); if(f) f(); };
-  $("script-ask-no").onclick=closeAsk;
 
   $("script-name").addEventListener("input",function(){
     if(!M.current || revising(M.current)) return;
@@ -1538,12 +1736,13 @@ function init(){
   });
   $("script-code").addEventListener("input",function(){
     if(!M.current || revising(M.current)) return;
-    M.current.body=this.value; scheduleSave(); renderGen();
+    M.current.body=this.value; M.redo=null; setHint(""); scheduleSave(); renderGen();
   });
 
-  /* 改一改 page */
-  $("revise-back").onclick=function(){ show("script-edit"); };
+  /* the menu's AI page */
   $("revise-go").onclick=function(){ if(aiOn()) reviseJob(); else reviseCopy(); };
+  $("revise-copy").onclick=reviseCopy;
+  $("revise-new").onclick=function(){ show("script-idea"); };
   $("revise-paste").onclick=revisePaste;
   $("revise-ask").addEventListener("input",function(){
     M.askTouched=true;
@@ -1553,7 +1752,7 @@ function init(){
 
   /* 以前的版本 page */
   $("versions-back").onclick=versionsBack;
-  $("versions-return").onclick=versionsBack;
+  $("versions-try").onclick=tryVersion;
   $("versions-use").onclick=restoreVersion;
 }
 
@@ -1562,33 +1761,36 @@ LP.builtin({id:"scripts", label:"app.scripts", icon:function(){ return ICON; }, 
   open:function(){ show("scripts"); },
   ready:function(){ if(LP.ai) LP.ai.watch(updateIdeaButtons); refs(); loadIdea(); ensureSeed().then(function(){ return listScripts().catch(function(){}); }).then(function(){ if(!$("v-scripts").hidden) renderLibrary(); }); },
   enter:function(){ refs(); loadIdea(); ensureSeed().then(function(){ if(!$("v-scripts").hidden) renderLibrary(); }); renderLibrary(); updateIdeaButtons(); },
-  leave:function(){ setStatus(""); },
+  leave:function(){ setStatus(""); M.open=null; M.rename=false; },
   lang:function(){ updateIdeaButtons(); if(!$("v-scripts").hidden) renderLibrary(); }
 });
 LP.builtin({id:"script-idea", view:"script-idea", keepPad:false,
   enter:function(){ renderIdea(); },
-  leave:function(){ closeIdeaAsk(); closeQuestion(); if(M.ideaTouched || M.idea) saveIdeaNow(); },
+  leave:function(){ closeQuestion(); if(M.ideaTouched || M.idea) saveIdeaNow(); },
   lang:function(){ if(!$("v-script-idea").hidden) renderIdea(); }
 });
 LP.builtin({id:"script-edit", view:"script-edit", keepPad:false,
   enter:function(){ renderEditor(); },
   leave:function(){ if(TR.stop) TR.stop(null); flushSource(); if(G.job) LP.keepAwake(false); },
-  lang:function(){ if($("v-script-edit").hidden || !M.current) return; renderGen(); if(generating()) genHint(); else setHint(dataLabel(M.sizes[M.current.id]||0)); }
+  lang:function(){ if($("v-script-edit").hidden || !M.current) return; renderGen(); if(generating()) genHint(); else setHint(""); }
 });
-LP.builtin({id:"script-data", view:"script-data", keepPad:false,
-  enter:function(){ closeDataAsk(); renderData(); },
-  lang:function(){ if(!$("v-script-data").hidden) renderData(); }
-});
-LP.builtin({id:"script-revise", view:"script-revise", keepPad:false,
-  enter:function(){ renderRevise(); },
+LP.builtin({id:"script-menu", view:"script-menu", keepPad:false,
+  enter:function(){
+    if(!M.current){ show("scripts"); return; }
+    renderMenu(); loadUndo(M.current); if(M.tab==="ai") renderRevise();
+  },
   /* the ask draft outlives the page; an empty ask removes it */
   /* every show() calls every leave hook: only the first leave after this page saves, so a later screen change cannot
      write the draft of a script deleted since (issue #408) */
-  leave:function(){ if(!M.askFor) return; var id=M.askFor; M.askFor=null; saveAskNow(id, askText()); },
-  lang:function(){ if(!$("v-script-revise").hidden) renderReviseButtons(); }
+  leave:leaveAsk,
+  lang:function(){ if(!$("v-script-menu").hidden) renderMenu(); }
+});
+LP.builtin({id:"script-import", view:"script-import", keepPad:false,
+  enter:function(){ renderImport(); },
+  lang:function(){ if(!$("v-script-import").hidden) renderImport(); }
 });
 LP.builtin({id:"script-versions", view:"script-versions", keepPad:false,
-  enter:function(){ renderVersions(false); },
+  enter:function(){ renderVersions(!!M.keepPick); M.keepPick=false; },   /* back from 运行试试: the same version is still open */
   /* a language switch redraws the list in place; the version being read stays on screen */
   lang:function(){ if(!$("v-script-versions").hidden) renderVersions(true); }
 });
@@ -1601,6 +1803,7 @@ LP.scripts._test={
   keepVersions:keepVersions, loadVersions:loadVersions, deleteVersions:deleteVersions,
   loadAsk:loadAsk, saveAskNow:saveAskNow, clearAsk:clearAsk,
   replaceBody:replaceBody, deleteScript:deleteScript,
+  undoTarget:undoTarget, undo:undo, redo:redo, duplicate:duplicate, got:got, importOver:importOver, openImport:openImport, when:when,
   revising:revising, saveCurrent:saveCurrent, state:M, stream:G,
   generate:generate, openScript:openScript, flushSource:flushSource,
   usesPad:usesPad, listScripts:listScripts, newScript:newScript, blankNew:blankNew

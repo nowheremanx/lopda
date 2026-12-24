@@ -130,10 +130,22 @@ test("生成: a program that throws is repaired once by itself, and the calls an
   assert.equal(await p.inputValue("#script-code"), GAME());
   assert.equal(await p.locator("#script-trouble").isVisible(), false);
   assert.equal(await p.locator("#script-trial").isVisible(), false);
+  assert.match(await p.locator("#script-sub").innerText(), /试跑没问题/);
   await p.click("#script-menu");
-  await p.click("#script-versions-open");
+  assert.match(await p.locator(".script-disk .foot").innerText(), /改过 1 次 · 试跑没问题/);
+  await p.locator("#script-page .mk-tile", { hasText: "版本" }).click();
   await p.waitForFunction(() => document.querySelectorAll("#versions-list li").length === 2);
-  assert.match(await p.locator("#versions-list .d").first().innerText(), /当前 · 修好问题/);
+  assert.equal(await p.locator("#versions-list .t").first().innerText(), "修好问题");
+  assert.match(await p.locator("#versions-list .d").first().innerText(), /现在用的 · AI 自己修的/);
+  /* 撤销 in the editor takes the repair back, 重做 in the menu brings it again */
+  await p.click("#versions-back");
+  await p.click("#script-bar .mk-x");
+  await p.click("#script-undo");
+  await p.waitForFunction(() => /startGame/.test(document.getElementById("script-code").value));
+  await p.click("#script-menu");
+  await p.click('#script-bar [data-tab="edit"]');
+  await p.locator("#script-page .mk-key", { hasText: "重做" }).click();
+  await p.waitForFunction(() => !/startGame/.test(document.getElementById("script-code").value));
   assert.deepEqual(errors, []);
 });
 
@@ -163,13 +175,14 @@ test("a real run's error: 让 AI 修 on the error box goes back to the editor an
     await LopdaPlatform.db.doc("data/users/local/scripts/items/sbad").set({ v: 1, id: "sbad", name: "坏的", body, created: 1, updated: 1 });
     LP.show("scripts");
   }, BAD);
-  await p.locator("#scripts-list button", { hasText: "坏的" }).click();
+  await p.locator("#scripts-list .lib-open", { hasText: "坏的" }).click();
   await p.waitForFunction(() => !document.getElementById("v-script-edit").hidden);
   await p.click("#script-run");
   await p.waitForFunction(() => !document.getElementById("v-run").hidden);
   await p.frameLocator("#run-frame").locator("#b").click();
   await p.waitForFunction(() => !document.getElementById("run-err").hidden);
   assert.equal(await p.locator("#run-err-fix").innerText(), "让 AI 修");
+  assert.match(await p.locator("#run-err-msg").innerText(), /^ReferenceError: later is not defined\s+第 4 行$/, "the script's own line, and no stack");
   await p.click("#run-err-fix");
   await p.waitForFunction(() => /修好了/.test(document.getElementById("script-hint").textContent), null, { timeout: 30000 });
   assert.equal(asked.length, 1);

@@ -149,13 +149,21 @@ function syntax(html){
   }
   return "";
 }
-/* the line of the program an error points at. shift: how many lines the wrapper put in front. A long line (a program on
-   one line) is cut to the part around the error's column, or the end that is thrown away may be the broken one */
-function lineOf(html, err, shift){
-  var n=+err.line||0, col=0, m=/about:srcdoc:(\d+)(?::(\d+))?/.exec(err.stack||""), s, from;
+/* where in the program an error points: [line, column], the line 0 when it does not say or lies outside the program.
+   shift: how many lines the wrapper put in front */
+function place(html, err, shift){
+  var n=+err.line||0, col=0, m=/about:srcdoc:(\d+)(?::(\d+))?/.exec(err.stack||"");
   if(m && (!n || n===+m[1])){ n=+m[1]; col=+m[2]||0; }
-  if(!n) return "";
-  s=String(String(html).split("\n")[n-1-shift]||"");
+  n=n ? n-shift : 0;
+  return [n>0 && n<=String(html).split("\n").length ? n : 0, col];
+}
+function lineNo(html, err, shift){ return place(html,err,shift)[0]; }
+/* the words of that line. A long one (a program on one line) is cut to the part around the error's column, or the end that is
+   thrown away may be the broken one */
+function lineOf(html, err, shift){
+  var at=place(html,err,shift), col=at[1], s, from;
+  if(!at[0]) return "";
+  s=String(html).split("\n")[at[0]-1];
   from=s.length>120 && col>90 ? Math.min(col-90,s.length-120) : 0;
   return s.slice(from,from ? from+120 : undefined).replace(/^\s+|\s+$/g,"").slice(0,120);
 }
@@ -223,6 +231,6 @@ function question(text){
   return j.q.replace(/\s/g,"") && a.length>=2 ? {q:j.q.replace(/\s+/g," ").slice(0,80), a:a} : null;
 }
 
-window.LopdaTrial={page:page, syntax:syntax, lineOf:lineOf, isCut:isCut, stitch:stitch, judge:judge, answer:answer, vague:vague,
+window.LopdaTrial={page:page, syntax:syntax, lineOf:lineOf, lineNo:lineNo, isCut:isCut, stitch:stitch, judge:judge, answer:answer, vague:vague,
   question:question, probe:probe, MASKED:MASKED, NOISE:NOISE};
 })();
