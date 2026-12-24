@@ -1323,7 +1323,7 @@ test("after the hunter's shot every seat is told the hunter was good and by whos
   assert.deepEqual(r.said.map((x) => [x.day, x.seat + 1].join()), ["2,2", "2,3", "3,3", "3,4"]);
   for (const m of asked) {
     const now = m[m.length - 1].content.split("NOW:").pop();
-    assert.match(m[0].content, /only the hunter has one: whoever shot, or was told to have kept the shot, was the hunter and good/);
+    assert.match(m[0].content, /Only the hunter has a shot, and a shot fired is public: whoever shot was the hunter and good\. A shot kept is told to nobody/);
     assert.match(m[0].content, /no werewolf can shoot or take a player along when it goes out/);
     assert.match(now, /Seat 6 「花卷」 was the hunter: good, never a werewolf, put out by the votes of seats 1, 2, 3, 4, 11, 12; whom they shot, seat 7 「老马」, was a guess and proves nothing\./);
     assert.doesNotMatch(now, /never shown/);
@@ -1389,4 +1389,72 @@ test("--shot reads who is called a werewolf, how many are counted and who only w
   for (const [t, n] of [["狼4好5", "4"], ["狼可能还有3（初始4）", "3"], ["则剩3狼；若平民，则4狼", "3,4"], ["狼应剩约2-3。", "2,3"], ["1到4匹狼", "1,4"], ["还有三匹狼", "3"], ["2号像狼", ""], ["狼队是10、11、12", ""], ["先怀疑狼是3号", ""]]) assert.equal(wolfCounts(t).sort().join(), n, t);
   assert.ok(shotRead("今天先听大家说。", "").waits);
   assert.ok(!shotRead("今天出铁柱，他两天都带头投错人。", "").waits);
+});
+
+/* ---------- a shot kept is told to nobody (the owner's second twelve-seat game, 2026-12-24: the table was told) ---------- */
+/* you are a villager at nine; nobody votes; on night 2 the werewolves kill the hunter, who keeps the shot. mid(app, g) is
+   called while the hunter decides */
+async function keptShot(opts, mid) {
+  let hunter = -1;
+  const ai = (req) => {
+    const q = lastMsg(req), j = JSON.parse(legal(req));
+    if (/Choose tonight's kill|proposes killing/.test(q) && /Night 2/.test(q)) j.kill = hunter + 1;
+    j.vote = "abstain"; j.shoot = "none";
+    return JSON.stringify(j);
+  };
+  const { p, app } = await seated("villager", { nine: true, delay: 1500, ai, ...opts });
+  hunter = p.saves.game.w.roles.indexOf("hunter");
+  let mids = 0;
+  for (let i = 0; i < 6000; i++) {
+    app.advance(100); await flush();
+    const g = p.saves.game;
+    if (g.w.step === "shot") { mids++; mid(app, g, hunter, p); }
+    if (g.w.day >= 2 && g.w.phase === "day" && g.w.events.filter((e) => e.k === "speak" && e.d === 2).length >= 3) break;
+    const bs = actButtons(app);
+    if (!bs.length) continue;
+    const say = walk(actPanel(app)).find((e) => e.id === "say");
+    if (say) { say.value = "我先听听。"; click(bs.find((b) => b.getAttribute("data-v") === "say")); }
+    else { const b = bs.find((x) => ["none", "abstain", "sitout"].includes(x.getAttribute("data-v"))); if (b) click(b); }
+  }
+  assert.ok(mids > 3, "the hunter was asked");
+  return { p, app, hunter };
+}
+test("a hunter who keeps the shot is told to nobody: not in the log, not by who is shown thinking, not to the AI seats", async () => {
+  const { p, app, hunter } = await keptShot({}, (app, g, hunter) => {
+    assert.ok(!app.els.hint.textContent.includes(g.names[hunter]), "the hint does not say that a dead player is thinking: " + app.els.hint.textContent);
+    const now = app.els.seats.children.slice(-9);
+    assert.doesNotMatch(now[hunter].className, /talk/);
+  });
+  const g = p.saves.game, e = g.w.events.find((x) => x.k === "shot");
+  assert.equal(e.t, null);
+  assert.ok(g.w.alive[g.me], "you are still in");
+  assert.doesNotMatch(text(app.els.log), /猎人/);
+  const after = p.calls.filter((c) => /Day 2/.test(lastMsg(c)) && !c.messages[0].content.includes("YOU ARE seat " + (hunter + 1) + " "));
+  assert.ok(after.length >= 2);
+  for (const c of after) assert.doesNotMatch(c.messages.slice(1).map((m) => m.content).join("\n"), /hunter/, "no AI seat is told");
+});
+test("a hunter's line that drops while deciding is said without naming the seat", async () => {
+  let seen = 0;
+  const { app, p, hunter } = await keptShot({ fail: (req) => /You are the hunter and you are out/.test(lastMsg(req)) ? "offline" : null }, (app, g, hunter) => {
+    if (!/线路断了/.test(actText(app))) return;
+    seen++;
+    assert.match(actText(app), /有一位 AI 的线路断了/);
+    assert.ok(!actText(app).includes(g.names[hunter]));
+  });
+  assert.ok(seen > 0);
+  assert.match(text(app.els.log), /有一位 AI 断线，跳过了这一步/);
+  assert.ok(!text(app.els.log).includes(p.saves.game.names[hunter] + " 断线"));
+});
+test("two dead in one night: the table is told that only one is good for certain, and a werewolf that its teammate went by the poison", async () => {
+  const ctx = loadAI(), { WW } = ctx, base = fakeChat(), asked = {};
+  const w = WW.newGame({ seed: 1, roles: ["idiot", "wolf", "villager", "villager", "wolf", "villager", "witch", "wolf", "hunter", "wolf", "seer", "villager"] });
+  const G = { w, names: "甲乙丙丁戊己庚辛壬癸子丑".split(""), mem: {}, minds: [] }, act = (a) => { assert.equal(WW.act(w, a), null); G.pend = {}; };
+  act({ target: 5 }); act({ save: true }); act({ target: 2 });
+  while (WW.next(w).kind === "speak") act({ text: "过" });
+  act({ votes: [4, null, 4, 4, null, 4, 4, null, 4, null, 4, 4] }); act({ text: "过" });
+  act({ target: 10 }); act({ poison: 1 }); act({ target: 1 });
+  while (WW.next(w).kind === "speak") act({ text: "过" });
+  await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: (req) => { if (/NOW:/.test(lastMsg(req))) asked[/\d+/.exec(req.who)[0]] = lastMsg(req); return base(req); } });
+  assert.match(asked[3], /Seats 2, 11 died in one night: only one of them was the werewolves' kill, so good; the other went by the witch's one poison and may well have been a werewolf/);
+  assert.match(asked[10], /Your teammates: seat 2 「乙」 \(out: the witch's poison\), seat 5 「戊」 \(out\), seat 8 「辛」\./);
 });

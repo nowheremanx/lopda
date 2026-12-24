@@ -206,7 +206,10 @@ test("nine seats: a poisoned hunter has no shot; a voted-out hunter shoots, then
   /* he may also keep his shot */
   const u = fixed9();
   nightOf(u, 5); ok(u, { target: null });
-  assert.equal(u.events.filter((e) => e.k === "shot")[0].t, null);
+  const kept = u.events.filter((e) => e.k === "shot")[0];
+  assert.equal(kept.t, null);
+  for (let i = 0; i < 9; i++) assert.equal(WW.view(u, i).some((e) => e.k === "shot"), i === 5, "a shot kept is told to the hunter alone");
+  assert.ok(WW.view(t, 0).some((e) => e.k === "shot"), "a shot fired is told to all");
   assert.equal(u.alive.filter((x) => !x).length, 1);
 });
 test("nine seats: a shot that takes the last wolf ends the game for the good side; the bots play whole games legally", () => {
