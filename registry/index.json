@@ -1975,49 +1975,6 @@
     },
     {
       "spec": "lopda/1",
-      "id": "pitch-desk",
-      "name": "推销员",
-      "glyph": "销",
-      "category": "game",
-      "icon": [
-        "................",
-        ".....000000.....",
-        ".....0....0.....",
-        "..000000000000..",
-        ".01111111111110.",
-        ".01111111111110.",
-        ".01111111111110.",
-        ".00000033000000.",
-        ".01111033011110.",
-        ".01111000011110.",
-        ".01111111111110.",
-        ".01111111111110.",
-        ".01111111111110.",
-        "..000000000000..",
-        "................",
-        "................"
-      ],
-      "version": "0.1.1-beta",
-      "released": "2026-12-23",
-      "updated": "2026-12-24",
-      "description": "60 秒推销一件垃圾产品，三个评委追问、打分，再教你改一句。练口才用。用你自己的 AI 线路；没接 AI 也能练。",
-      "i18n": {
-        "en": {
-          "name": "Sell It",
-          "description": "Sell junk in 60 seconds. Three judges question you, mark you, fix one line."
-        }
-      },
-      "author": "Haowei Wu",
-      "license": "MIT",
-      "permissions": [
-        "ai"
-      ],
-      "path": "apps/pitch-desk/index.html",
-      "sha256": "cb9f32d3b1b1a31cf79404e9ced9b2a64e846e9cf0c2b6372416a70f8f0ab9ce",
-      "bytes": 66546
-    },
-    {
-      "spec": "lopda/1",
       "id": "werewolf",
       "name": "狼人杀",
       "glyph": "狼",
