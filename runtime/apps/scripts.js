@@ -56,11 +56,11 @@ function setStatus(s){
   var b=$("idea-status"); if(b) b.textContent=s||"";
 }
 function setHint(s){ var el=$("script-hint"); if(el){ el.textContent=s||""; el.hidden=!s; } }
-/* the line under the name: the save and what the trial said of this very code */
+/* the line under the name: what the trial said of this very code, then the save (a narrow phone cuts the end) */
 function renderSub(){
   var el=$("script-sub"), s=M.current; if(!el || !s) return;
   var t=stateText(s,String($("script-code").value||""));
-  el.textContent=dataLabel(M.sizes[s.id]||0)+(t && !generating() ? " · "+t : "");
+  el.textContent=(t && !generating() ? t+" · " : "")+dataLabel(M.sizes[s.id]||0);
 }
 function stateText(s, code){
   var list=troubleOf(s,code);
@@ -272,7 +272,9 @@ function keepVersions(id, oldBody, oldName, newBody, newName, why){
   oldBody=String(oldBody==null?"":oldBody); newBody=String(newBody==null?"":newBody);
   if(!refs()) return Promise.resolve(false);
   return readVersions(id).then(function(d){
-    var list=(d && Array.isArray(d.list)) ? trimVersions(d.list) : [], now=Date.now(), changed=false;
+    var list=(d && Array.isArray(d.list)) ? trimVersions(d.list) : [], changed=false;
+    /* `from` names a version by its time, so no two share one, not even written within the same millisecond or after the clock went back */
+    var now=list.reduce(function(m,v){ return Math.max(m,v.at+2); },Date.now());
     function has(b){ for(var i=0;i<list.length;i++) if(list[i].body===b) return true; return false; }
     function at(b){ for(var i=0;i<list.length;i++) if(list[i].body===b) return i; return 0; }
     function entry(when, name, body, w, past){ return cleanPast({at:when, name:String(name==null?"":name).slice(0,40), body:body, why:String(w==null?"":w).slice(0,60)},past); }

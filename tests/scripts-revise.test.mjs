@@ -712,6 +712,14 @@ test("a short idea gets one question; no answer in form means the program is wri
 
 /* ---------- decisions.md section 130: 撤销 / 重做, one door in, a second copy, a version only tried ---------- */
 
+test("versions written in one millisecond, or after the clock went back, still have times of their own", async () => {
+  const db = makeDB(), ctx = boot("zh-CN", db), T = ctx.LP.scripts._test, late = Date.now() + 1e9;
+  db.docs.set(P_VERSIONS("t1"), { v: 1, list: [{ at: late, name: "", body: "A", why: "orig" }] });
+  for (const [a, b] of [["A", "B"], ["B2", "C"], ["C", "D"]]) assert.equal(await T.keepVersions("t1", a, "", b, "", "x"), true);
+  const at = plain(db.docs.get(P_VERSIONS("t1"))).list.map((v) => v.at);
+  assert.equal(new Set(at).size, 5); assert.deepEqual(at, [...at].sort((x, y) => y - x), "newest first");
+});
+
 test("undoTarget: back the way the code came; typed code goes back to what it was typed over", () => {
   const T = boot("zh-CN").LP.scripts._test, at = (n, body, from) => ({ at: n, body, name: "", why: "", from });
   const list = [at(4, "D", 2), at(3, "C", 2), at(2, "B", 1), at(1, "A")];
