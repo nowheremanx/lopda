@@ -287,3 +287,16 @@ test("twelve seats: the bots play whole games legally in every mode, two kill ca
     }
   }
 });
+
+test("what the prompts advise is what wins between rule bots, on every board (tools/werewolf-sim.mjs --plans)", async () => {
+  const { loadEngine: load, planRate, PLANS } = await import("../tools/werewolf-sim.mjs");
+  const e2 = load(), by = Object.fromEntries(PLANS.map((p) => [p.id, p]));
+  for (const seats of [6, 9, 12]) {
+    const wolf = (id) => planRate(e2, by[id], 0.55, 1000, 1, seats), usual = wolf("usual");
+    assert.ok(wolf("seer-day-2") > usual + 0.05, seats + ": the seer claims on day 1");
+    assert.ok(wolf("no-counter-claim") < usual - 0.05, seats + ": a werewolf claims against the seer");
+    assert.ok(wolf("no-save") > usual + 0.03, seats + ": the witch saves on night 1");
+    assert.ok(wolf("no-poison") > usual + 0.03 && wolf("poison-night-2") < usual, seats + ": the poison is used, and early");
+    assert.ok(wolf("finish-gods") > wolf("finish-villagers"), seats + ": after the seer, the gods are nearer than the villagers");
+  }
+});

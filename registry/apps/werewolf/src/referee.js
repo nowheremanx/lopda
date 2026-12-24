@@ -115,12 +115,16 @@ var WWRef = (function () {
      takes the werewolves' kill and the witch's one poison, so every other night's death was a kill, and the werewolves
      cannot kill one of their own. shots: fired in the open; a shot kept is private to the hunter */
   function proven(w) {
-    var p = { good: {}, nights: [], pair: null, shots: [], by: {} }, last = null;
+    var p = { good: {}, nights: [], pair: null, shots: [], by: {}, quiet: null }, last = null, hit = true;
     w.events.forEach(function (e) {
       if (e.k === "votes") last = e;
       if (e.k === "out" || e.k === "flip") p.by[e.s] = last.voters.filter(function (x) { return last.votes[x] === e.s; });
       if (e.k === "shot" && !e.to) { p.good[e.s] = 1; p.shots.push({ s: e.s, t: e.t }); }
       if (e.k === "flip") p.good[e.s] = 1;
+      /* nobody dead: the werewolves have to attack every night, and never one of their own, so it was the witch's one save.
+         Only a werewolf seat whose line dropped and sat the night out leaves no attack; the table was told of that */
+      if (e.k === "knife") hit = e.s !== null;
+      if (e.k === "dawn" && !e.dead.length && hit) p.quiet = e.d;
       if (e.k === "dawn") { p.nights = p.nights.concat(e.dead); if (e.dead.length > 1) p.pair = e.dead.slice(); }
     });
     if (p.pair) p.nights.forEach(function (x) { if (p.pair.indexOf(x) < 0) p.good[x] = 1; });
@@ -305,5 +309,5 @@ var WWRef = (function () {
     return t;
   }
 
-  return { view: view, look: look, heard: heard, floor: floor, spoken: spoken, table: table, hears: hears, board: board, proven: proven, bounds: bounds, claimed: claimed, spared: spared };
+  return { view: view, claims: claims, look: look, heard: heard, floor: floor, spoken: spoken, table: table, hears: hears, board: board, proven: proven, bounds: bounds, claimed: claimed, spared: spared };
 })();

@@ -190,3 +190,34 @@ test("the seer is told whose check would be a night lost: a rival claim, a playe
   /* nobody else is told whose claim is the lie */
   for (const i of [0, 1, 3, 5, 8, 10]) assert.equal(ctx.WWRef.view(w, i, "speech").seer, null);
 });
+
+test("a night with nobody dead is the save, and every seat is told so: the werewolves cannot hold a kill back", async () => {
+  const ctx = loadAI(), { WW, WWRef } = ctx, base = fakeChat();
+  const start = (kill) => { const w = WW.newGame({ seed: 4, seats: 9 }); const wolf = w.roles.indexOf("wolf"), good = w.roles.findIndex((r) => r === "villager"); void wolf;
+    assert.equal(WW.act(w, { target: null }), "target", "no empty kill");
+    assert.equal(WW.act(w, kill ? { target: good } : { target: null, skip: true }), null); assert.equal(WW.act(w, kill ? { save: true } : {}), null);
+    assert.equal(WW.act(w, { target: w.roles.findIndex((r, k) => r !== "seer") }), null); return w; };
+  const w = start(true), G = { w, names: "甲乙丙丁戊己庚辛壬".split(""), mem: {}, minds: [] };
+  let q = "", sys = "";
+  await ctx.WWAI.decide(G, WW.next(w), { lang: "zh", chat: (r) => { q = lastMsg(r); sys = r.messages[0].content; return base(r); } });
+  assert.match(sys, /they must, every night/);
+  assert.match(q, /PROVEN TO ALL: Nobody died on night 1, so the witch spent her one save that night \(the werewolves must attack every night\): from now on every attack kills\. It is no sign of who anybody is\./);
+  assert.match(q, /It is day 1 and little is known: do not guess about the night\./);
+  /* a werewolf seat whose line dropped and sat out is the one other way, and then it is not claimed */
+  assert.equal(WWRef.proven(start(false)).quiet, null);
+});
+test("every role has a plan of its own for six, nine and twelve seats, and none names a role that is not at the table", () => {
+  const ctx = loadAI(), { WW, WWAI } = ctx, plans = {};
+  for (const n of [6, 9, 12]) {
+    const w = WW.newGame({ seed: 5, seats: n }), G = { w, names: "甲乙丙丁戊己庚辛壬癸子丑".split("").slice(0, n), mem: {}, minds: [] };
+    w.roles.forEach((r, i) => {
+      const s = WWAI.system(G, i, { lang: "zh" }), book = s.slice(s.indexOf("HOW TO PLAY"), s.indexOf("\n\nTHE TABLE"));
+      assert.match(book, new RegExp("AT THIS TABLE OF " + { 6: "SIX", 9: "NINE", 12: "TWELVE" }[n]));
+      (plans[r] = plans[r] || {})[n] = book.slice(book.indexOf("AT THIS TABLE"));
+      if (n === 6) assert.doesNotMatch(s, /hunter|idiot/i);
+      if (n === 9) assert.doesNotMatch(s, /idiot/i);
+    });
+  }
+  assert.deepEqual(Object.keys(plans).sort(), ["hunter", "idiot", "seer", "villager", "witch", "wolf"]);
+  for (const r in plans) assert.equal(new Set(Object.values(plans[r])).size, Object.keys(plans[r]).length, r);
+});
