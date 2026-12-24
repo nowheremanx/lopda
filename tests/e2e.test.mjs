@@ -8698,6 +8698,13 @@ function fakeWakeLock() {
 const wl = (p) => p.evaluate(() => window.__wl.slice());
 const wlClear = (p) => p.evaluate(() => { window.__wl.length = 0; });
 const held = (p) => p.evaluate(() => !!window.__lock && !window.__lock.released);
+/* HOME held until it leaves, where a tap only asks for the hold (core.js holdToLeave) */
+const holdHome = async (p) => {
+  const r = await p.locator("#home-key").boundingBox();
+  await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+  await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up();
+  await p.waitForSelector("#v-home:not([hidden])");
+};
 const tile = (p, label) => p.locator("#home .app", { has: p.locator(".label", { hasText: new RegExp("^" + label + "$") }) }).click();
 /* a 32 KB cartridge that only loops (JR -2 at the entry point), with a good header checksum: no game */
 function loopRom() {
@@ -8763,10 +8770,7 @@ test("wake lock: held on a book page, a game, a running app; let go on HOME; ask
   await p.click("#home-key");
   await p.waitForFunction(() => /按住 HOME 离开\n没存档的进度会丢/.test(document.getElementById("toast").textContent));
   assert.ok(await held(p), "a tap keeps the game");
-  const hk = await p.locator("#home-key").boundingBox();
-  await p.mouse.move(hk.x + hk.width / 2, hk.y + hk.height / 2);
-  await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up();
-  await p.waitForSelector("#v-home:not([hidden])");
+  await holdHome(p);
   assert.equal(await held(p), false, "HOME lets go of the game");
   /* a store app */
   await wlClear(p);
@@ -10367,7 +10371,7 @@ test("cart: the speed knob runs the game from 0.5x to 1.5x in tenths and starts 
   await p.waitForSelector("#cart-play:not([hidden])", { timeout: 10000 });
   assert.equal((await knob()).rate, "1.0\u00d7");
   await p.click("#cart-faster");
-  await p.click("#home-key");
+  await holdHome(p);
   await tile(p, "卡带机");
   await p.click("#cart-list .btn:not(.ghost)");
   await p.waitForSelector("#cart-play:not([hidden])", { timeout: 10000 });
