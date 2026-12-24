@@ -4,8 +4,8 @@
  * harness checks every answer and sends a rejected one back with the reason. Kept apart from the harness so the wording
  * can be tuned (tools/studio-ai-trial.mjs) without touching the logic.
  *
- *   LopdaStudioPrompts.plan(o)    -> messages   o: {text, cards:[{name, keyName, scale, bpm:[lo,hi], grooves, bass, form}], allGrooves, allBass}
- *   LopdaStudioPrompts.melody(o)  -> messages   o: {text, style, keyName, scale, bpm, section, energy, bars:[{chord, tones}], before}
+ *   LopdaStudioPrompts.plan(o)    -> messages   o: {text, cards:[{name, keyName, scale, bpm:[lo,hi], grooves, bass, form}], harmony:{major, minor}, allGrooves, allBass}
+ *   LopdaStudioPrompts.melody(o)  -> messages   o: {text, style, keyName, scale, bpm, section, energy, bars:[[{chord, tones, colour}, ..1-2]], brief:{rhythm, line, colour}, range:[lo,hi], before}
  *   LopdaStudioPrompts.listen(o)  -> messages   o: {text, overview}
  *   LopdaStudioPrompts.edit(o)    -> messages   o: {text, overview, focus}
  *   LopdaStudioPrompts.score(o)   -> messages   o: {text, images, note}
@@ -40,7 +40,7 @@ var MACHINE=[
 "lead), pluck (zither or lute-like), reed (harmonica or accordion-like), bowed (a violin). A style is made from",
 "these sounds, rhythm and harmony: it will sound like the style, played on this machine.",
 "Chords may be any type: maj m 7 maj7 m7 9 m9 6 m6 add9 sus2 sus4 dim dim7 aug m7b5 5 (power), on a root that is a",
-"scale degree 0-5, optionally shifted a semitone (acc). Melody notes may leave the scale by a semitone (acc) and may",
+"scale degree 0-6, optionally shifted a semitone (acc). Melody notes may leave the scale by a semitone (acc) and may",
 "carry an ornament: slide (up into the note) or vib (vibrato). A request for all twelve notes, the chromatic scale or",
 "\"全音阶\" means exactly this: use acc on melody (or bass) notes. There is no separate chromatic or whole-tone scale."
 ].join("\n");
@@ -92,8 +92,8 @@ JSON_ONLY,
 "  machine's lush sevenths and ninths: lofi, neo-soul, jazz ballads). Default triad.",
 "- For the scale's own chord write just the degree: in a minor key 2 is already the MAJOR chord III and 3 the minor iv.",
 "  Write an object only for a chord that is not the scale's own (borrowed, a different type, sus, power).",
-"- chords: one per bar, either a degree 0-5 (voiced by chordStyle) or",
-"  {\"root\":0-5,\"q\":\"<type>\",\"acc\":-1 or 1} for a chosen type or a borrowed chord (in major, bVII is",
+"- chords: one per bar, either a degree 0-6 (voiced by chordStyle) or",
+"  {\"root\":0-6,\"q\":\"<type>\",\"acc\":-1 or 1} for a chosen type or a borrowed chord (in major, bVII is",
 "  {\"root\":5,\"acc\":1,\"q\":\"maj\"}). Plain pop wants maj and m triads, jazz and R&B sevenths and ninths, rock 5 (power).",
 "- groove: a groove id (any, not only the card's), or none for no drums. Only if none fits the style, leave groove out and write one bar",
 "  yourself: \"drums\":{\"kick\":[[0,0.9],[8,0.85]],\"snare\":[[4,0.9],[12,0.9]],\"hat\":[[0,0.4],[2,0.3],...],\"perc\":[]}.",
@@ -113,7 +113,12 @@ JSON_ONLY,
 "- bpm: inside the card's range unless the request asks for faster or slower. scale: major, minor or dorian; keep the",
 "  card's scale unless the request's mood needs another (sad, rainy, night: minor or dorian; bright, sunny: major).",
 "- section id: one of intro, verse, pre, chorus, bridge, outro; each used once in sections and at least once in order.",
-"- chords: 1-4 numbers, one per bar; each is a chord root 0-5 of the key's seven-note scale (0=I, 1=ii, 2=iii, 3=IV, 4=V, 5=vi in major; in minor 0=i, 2=III, 3=iv, 4=v, 5=VI).",
+"- chords: 1-4 entries, one per bar; each is a chord root 0-6 of the key's seven-note scale (0=I, 1=ii, 2=iii, 3=IV, 4=V, 5=vi, 6=vii dim in major; in minor 0=i, 2=III, 3=iv, 4=v, 5=VI, 6=VII).",
+"  An entry may be a pair [a,b]: two chords in that bar, the second on beat 3. Good in the bar before a new section.",
+"- Harmony is where a song stops being ordinary. Do not fall back on I V vi IV or i VI III VII. Let a chord last two bars",
+"  (write it twice) in one section and change every half bar in another, start a section off the tonic, borrow one chord",
+"  where the feeling turns. HARMONY DICE below are the machine's random ideas: use one, bent to the style, unless the",
+"  request asks for a harmony of its own.",
 "- Each section takes as many patterns as it has chords; all sections together use at most 16 patterns.",
 "- order: [section id, repeats 1 or 2]. The song plays each section's bars that many times, in this order. For length,",
 "  come back to a section later (verse, chorus, verse, chorus, bridge, chorus) instead of repeating it many times.",
@@ -137,6 +142,8 @@ JSON_ONLY,
   var user=[
 cards.join("\n"),
 "",
+o.harmony ? "HARMONY DICE. Major: "+o.harmony.major.map(function(x){ return JSON.stringify(x); }).join(" or ")+
+  ". Minor or dorian: "+o.harmony.minor.map(function(x){ return JSON.stringify(x); }).join(" or ")+"." : "",
 language(o.text),
 "REQUEST: "+(o.text||"a new song")
   ].join("\n");
@@ -154,7 +161,9 @@ function melody(o){
 "5th value \"slide\" or \"vib\" adds an ornament.",
 "",
 JSON_ONLY,
-'Shape: {"bars":[ bar, bar, ... ]}  one entry per bar. A bar is either its notes [[step,degree,velocity], ...]',
+"Decide the rhythm before the pitches: a tune is remembered by its rhythm.",
+'Shape: {"idea":"one short line: the motif and where the top note is","rhythm":[[0,3,6],[2,8],...],"bars":[ bar, bar, ... ]}',
+"rhythm: the steps of each bar, written first; then bars, one entry per bar. A bar is either its notes [[step,degree,velocity], ...]",
 "or a move that develops an earlier bar of this section (k counts bars from 1):",
 '  {"repeat":k}                    the same bar again',
 '  {"repeat":k,"end":[[8,4,0.9]]}  the same bar, from step 8 on replaced by these notes (a new ending)',
@@ -163,11 +172,15 @@ JSON_ONLY,
 '  {"rest":true}                   a bar of silence (a dramatic stop; rarely)',
 "",
 "How a good tune works (a teacher will check these and send it back):",
+"- Follow the EXERCISE given with the section: its rhythm, its shape and its colour are what make this tune its own.",
 "- Start from a short idea (a motif) and develop it: repeat it with a changed ending, move it up a step, answer it.",
-"- Mostly steps, with a few leaps; after a leap, step back the other way. One high point in the section.",
+"- Mostly steps, with one or two real leaps (a fourth or more); after a leap, step back the other way. The top note comes once.",
 "- Mix long and short notes: dotted notes, a held note, a syncopation (a note on step 3, 6, 10 or 14). Not all even.",
 "- Breathe: a held note or a rest at the end of each two-bar half phrase.",
-"- The first note of a bar and long notes sit on the chord tones given; quick notes between them may pass.",
+"- The line leads and the chords follow. Do not walk up and down the chord of each bar: of the weighty notes (beat 1, long",
+"  ones) about two in three are chord tones; the others are the bar's COLOUR notes, which may be held as long as you like.",
+"- Not every bar starts on beat 1: come in late, or pick up into the next bar from step 12-15.",
+"- A chorus is higher than the verse, with fewer and longer notes and a rhythm of its own; a line people could shout.",
 "- Do not circle a note by a semitone (up a semitone and straight back, or down and back): it sounds Middle Eastern.",
 "  At most once a section, unless the style asks for that colour. Prefer neighbours a whole tone away.",
 "- Ornaments are rare: at most one per two bars, only on a note held a beat or longer. Most notes carry none.",
@@ -176,11 +189,15 @@ JSON_ONLY,
 "- Steps 0-15, rising in a bar, 2-8 notes is typical. Degrees -3..12. Never copy a real song."
   ].join("\n");
   var bars=[], i;
-  for(i=0;i<o.bars.length;i++) bars.push("bar "+(i+1)+": chord "+o.bars[i].chord+", chord tones "+list(o.bars[i].tones));
+  for(i=0;i<o.bars.length;i++) bars.push("bar "+(i+1)+": "+o.bars[i].map(function(h,k){
+    return (k ? "from step 8 " : "")+"chord "+h.chord+", chord tones "+list(h.tones)+(h.colour && h.colour.length ? ", colour "+list(h.colour) : "");
+  }).join("; "));
   var user=[
 "STYLE: "+o.style+". Key: "+o.keyName+" "+o.scale+", "+o.bpm+" BPM.",
 "SECTION: "+o.section+", energy "+o.energy+" (0 calm, 2 full), "+o.bars.length+" bar"+(o.bars.length>1?"s":"")+":",
 bars.join("\n"),
+o.range ? "RANGE: about "+o.range[0]+" to "+o.range[1]+"." : "",
+o.brief ? "EXERCISE: rhythm: "+o.brief.rhythm+". Shape: "+o.brief.line+". Colour: "+o.brief.colour+"." : "",
 o.before ? "\nSections already written (give this one its own character, e.g. a chorus higher and busier):\n"+o.before : "",
 "",
 "REQUEST: "+(o.text||"a new song")
@@ -239,14 +256,26 @@ function edit(o){
 JSON_ONLY,
 'Each turn: {"calls":[...],"done":false}  and you get each call\'s result back.',
 'When finished: {"reply":"one sentence for the user","calls":[...last calls, may be empty...],"done":true}',
-"The reply is in the LANGUAGE given below, at most 120 characters. At most 5 turns.",
+"If you change nothing on purpose, add \"none\":true and let the reply say why.",
+"If the request can mean two really different things and a wrong guess would waste the work, you may ask once, in the",
+'first turn only: {"calls":[],"done":true,"ask":"the question","options":["2 or 3 short answers"]}. Otherwise choose and go.',
+"SCOPE says what may be touched; everything else is locked and a call that touches it fails.",
+"The reply says what is now different to the ear, not which tools ran, and only what CHANGED lists.",
+"It is in the LANGUAGE given below, at most 120 characters. At most 5 turns.",
 "",
 "Tools:",
 EDIT_ONLY.concat(TOOLS).join("\n")
   ].join("\n");
-  var f=o.focus;
-  var where=f ? "\nThe user is looking at pattern "+"ABCDEFGHIJKLMNOP".charAt(f.pattern||0)+" ("+(f.pattern||0)+") on the "+(f.screen||"main")+" screen." : "";
-  return msgs("edit",system,"SONG\n"+o.overview+where+"\n"+chordTable(o.song)+"\n\n"+language(o.text)+"\nREQUEST: "+(o.text||""));
+  var f=o.focus, sc=o.scope||{}, bits=[];
+  var where=f ? "\nThe user is looking at pattern "+(f.name||"ABCDEFGHIJKLMNOP".charAt(f.pattern||0))+" ("+(f.pattern||0)+") on the "+(f.screen||"main")+" screen." : "";
+  if(sc.patterns) bits.push("only patterns "+list(sc.patterns)+(sc.name?" (the "+sc.name+")":""));
+  if(sc.tracks) bits.push("only the tracks "+list(sc.tracks));
+  where+="\nSCOPE: "+(bits.length ? bits.join("; ") : "the whole song");
+  /* a small scope brings its notes along: it saves the turn that would only read them */
+  if(o.notes) where+="\nNOTES\n"+o.notes;
+  if(o.history) where+="\nEARLIER REQUESTS on this tape, oldest first (\"that\", \"again\", \"less\" point at them)\n"+o.history;
+  return msgs("edit",system,"SONG\n"+o.overview+where+"\n"+chordTable(o.song)+"\n\n"+language(o.text)+"\nREQUEST: "+(o.text||"")+
+    (o.answer ? "\nYou asked: "+o.answer.ask+"\nThe user answered: "+o.answer.text+"\nDo not ask again." : ""));
 }
 
 /* A score is transcribed, not arranged: the local score reader turns this one object into the new tape. */
@@ -300,7 +329,7 @@ JSON_ONLY,
 function chordTable(song){
   var S=window.LopdaSong, T=window.LopdaStudioTools, out=[], d, q, n;
   if(!S || !T || !song) return "";
-  for(d=0;d<=5;d++){
+  for(d=0;d<=6;d++){
     q=T.diatonicQ(song,d,"triad");
     n=S.chordName(song,d,q);
     out.push(d+" = "+(n ? n.name : "?"));

@@ -9,8 +9,8 @@
  *   LopdaStudioCritic.expand(bars)                     -> {bars:[[[step,deg,vel,acc?,orn?],...],...]} | {error}
  *     a bar is a list of notes, or {"repeat":k, "end":[notes]?}, {"sequence":k, "by":n}, {"invert":k}, {"rest":true}
  *     (k counts bars of this section from 1)
- *   LopdaStudioCritic.review(song, bars, specs, others) -> [advice, ...]   specs: the chord of each bar; others: the
- *     notes of the sections already written
+ *   LopdaStudioCritic.review(song, bars, specs, others, id) -> [advice, ...]   specs: the chord of each bar ({..., then}
+ *     when it changes on beat 3); others: the notes of the sections already written; id: this section
  *   LopdaStudioCritic.fitToChord(song, notes, spec, lo, hi) -> the notes, the bar's weighty ones moved to the chord
  *   LopdaStudioCritic.endOtherWay(song, notes, spec)   -> the bar with its last note ending the other way
  *
@@ -99,14 +99,66 @@ function expand(bars){
 
 /* ---------- the critic ---------- */
 function midiOf(song,n){ return S.noteMidi(song,"melody",n[1],n.length>3 ? n[3] : 0); }
-function chordSet(song,spec){
+function chordSet(song,spec,step){
+  if(spec.then && step>=8) spec=spec.then;
   var notes=S.chordNotes(song,spec.root,spec.q,spec.acc)||[], set={}, i;
   for(i=0;i<notes.length;i++) set[pc(notes[i])]=true;
   return set;
 }
+function mean(song,bars){
+  var sum=0, n=0, i, j;
+  for(i=0;i<bars.length;i++) for(j=0;j<bars[i].length;j++) if(bars[i][j][2]>0){ sum+=midiOf(song,bars[i][j]); n++; }
+  return n ? sum/n : null;
+}
+function rhythmOf(bar){ return bar.map(function(x){ return x[0]; }).join(","); }
+
+/* 12.29: what makes a tune ordinary though every note is right (owner, 2026-12-24: "it keeps going up and down around the
+   chords"). Read over the whole section, and asked before the smaller things. */
+function lineAdvice(song,bars,specs,others,id,advice){
+  var all=[], i, j, s, inChord=0, leap=0, square=true, onBeat=0, top=-1, topBars=0, prev=null, m, tops=[], verse=null, a, b, same;
+  for(i=0;i<bars.length;i++){
+    s=sounding(bars[i]); tops.push(-1);
+    if(s.length && s[0][0]===0) onBeat++;
+    for(j=0;j<s.length;j++){
+      m=midiOf(song,s[j]); all.push(m);
+      if(chordSet(song,specs[i]||specs[0],s[j][0])[pc(m)]) inChord++;
+      if(s[j][0]%2) square=false;
+      if(prev!==null) leap=Math.max(leap,Math.abs(m-prev));
+      if(m>tops[i]) tops[i]=m;
+      prev=m;
+    }
+    if(tops[i]>top) top=tops[i];
+  }
+  for(i=0;i<tops.length;i++) if(tops[i]===top) topBars++;
+  /* the chorus against the verse: the same height and the same rhythm is the same section twice */
+  for(i=0;i<others.length;i++) if(others[i].id==="verse") verse=others[i];
+  if(id==="chorus" && verse && all.length){
+    a=mean(song,bars); b=mean(song,verse.bars);
+    if(b!==null && a<b+2) advice.push("the chorus sits no higher than the verse; move its centre up a third or more, with its top note above the verse's");
+    same=0;
+    for(i=0;i<bars.length;i++) for(j=0;j<verse.bars.length;j++) if(bars[i].length && rhythmOf(bars[i])===rhythmOf(verse.bars[j])){ same++; break; }
+    if(same>=bars.length-1 && bars.length>1) advice.push("the chorus uses the verse's rhythm; give it its own, simpler and with longer notes");
+  }
+  /* a five-note scale has few notes that are not in the chord, so it is not asked */
+  if(all.length>=10 && S.SCALES[song.scale].length>5 && inChord/all.length>0.88)
+    advice.push("almost every note is a tone of the chord under it, so the line only follows the chords up and down; hold a colour tone "+
+      "on a long note, or keep one note while the chord changes");
+  if(all.length>=10 && square && onBeat===bars.length && bars.length>1)
+    advice.push("the rhythm is square: every bar starts on beat 1 and no note leaves the eighths; come in late once, or lean a note ahead of the beat");
+  if(all.length>=10 && leap<5) advice.push("the line only moves by small steps; leap a fourth or more once, then step back into the gap");
+  if(bars.length>=4 && topBars===bars.length) advice.push("the highest note comes in every bar; keep it for one place");
+}
+
 function sounding(bar){ return bar.filter(function(n){ return n[2]>0; }); }
 
-function review(song,bars,specs,others){
+function review(song,bars,specs,others,id){
+  var advice=[];
+  lineAdvice(song,bars,specs,others||[],id,advice);
+  return advice.concat(barAdvice(song,bars,specs,others));
+}
+
+/* the older notes, bar by bar and about ornaments (12.20.13, 12.25) */
+function barAdvice(song,bars,specs,others){
   var advice=[], all=[], i, j, b, s, n, run, dir, longest=0, rests=0, lo=99, hi=-99, rhythms={}, distinct=0;
   for(i=0;i<bars.length;i++){
     b=bars[i]; s=sounding(b);
@@ -119,9 +171,9 @@ function review(song,bars,specs,others){
     if(!rhythms[key]){ rhythms[key]=true; distinct++; }
     /* a bar of only chord tones with leaps between them is a broken chord, not a tune */
     if(s.length>=4){
-      var set=chordSet(song,specs[i]||specs[0]), allChord=true, leaps=0;
+      var allChord=true, leaps=0;
       for(j=0;j<s.length;j++){
-        if(!set[pc(midiOf(song,s[j]))]) allChord=false;
+        if(!chordSet(song,specs[i]||specs[0],s[j][0])[pc(midiOf(song,s[j]))]) allChord=false;
         if(j && Math.abs(s[j][1]-s[j-1][1])>=2) leaps++;
       }
       if(allChord && leaps>=s.length-2) advice.push("bar "+(i+1)+" only arpeggiates the chord; let the line step through a passing note or two");
@@ -186,9 +238,10 @@ function review(song,bars,specs,others){
 /* The weighty notes (the bar's first, beat 3, a long last one) moved to the nearest tone of another chord: the bass's
    imitation of a melody bar over the chord a bar later stays in the harmony. */
 function fitToChord(song,notes,spec,lo,hi){
-  var set=chordSet(song,spec), out=[], i, n, len, cand, best, bd, d, g;
+  var set, out=[], i, n, len, cand, best, bd, d, g;
   for(i=0;i<notes.length;i++){
     n=notes[i].slice();
+    set=chordSet(song,spec,n[0]);
     len=(i+1<notes.length ? notes[i+1][0] : 16)-n[0];
     if(n[2]>0 && (i===0 || n[0]===8 || len>=6) && !set[pc(midiOf(song,n))]){
       best=null; bd=99;
@@ -209,6 +262,7 @@ function fitToChord(song,notes,spec,lo,hi){
 
 /* The second ending: the last note goes home if it was open, and to the chord's third if it was home. */
 function endOtherWay(song,notes,spec){
+  if(spec.then) spec=spec.then;
   var out=copyBar(notes), i, last=-1, n, len=S.SCALES[song.scale].length, tonic;
   for(i=out.length-1;i>=0;i--) if(out[i][2]>0){ last=i; break; }
   if(last<0) return out;
