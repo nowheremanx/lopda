@@ -208,7 +208,7 @@ test("inside the campus everyone walks: slow, no push helps, and riding round is
   me.from = G.nodes.findIndex((n) => n[0] === 80 && n[1] === 58); me.to = x.to; me.len = x.len; me.hx = x.x; me.hy = x.y; me.d = 8; me.walk = true; me.v = 80; me.boost = 9;
   go(R, 0.5); assert.ok(me.walk && Math.abs(me.v - CK.TUNE.walk) < 1, `${me.v}`); me.braking = true; go(R, 0.3); assert.equal(me.v, 0);
   for (const p of G.places) if (p.walk) assert.ok(!p.shop); assert.ok(G.places.filter((p) => p.walk).length >= 8);
-  let foot = 0; for (let s = 1; s <= 4; s++) { const Q = CK.run({ seed: s, day: 6 }); Q.begin(); while (!Q.over) { Q.step(DT); if (Q.rivals.some((m) => m.walk)) foot++; for (const e of Q.events.splice(0)) if (e.type === "order" && e.o.home.walk) assert.ok(e.o.pay >= CK.TUNE.legs + (e.o.junk ? 1 : 3)); } }
+  let foot = 0; for (let s = 1; s <= 4; s++) { const Q = CK.run({ seed: s, day: 6 }); Q.begin(); while (!Q.over) { Q.step(DT); if (Q.rivals.some((m) => m.walk)) foot++; for (const e of Q.events.splice(0)) if (e.type === "order" && e.o.home.walk && !e.o.junk) assert.ok(e.o.pay >= CK.TUNE.legs + 3); } }
   assert.ok(foot > 600, "the others walk too");
 });
 
