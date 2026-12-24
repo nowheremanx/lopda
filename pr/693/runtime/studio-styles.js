@@ -4,6 +4,8 @@
  * place the dice are thrown, so a skeleton can differ from the last one without asking the model for variety.
  *
  *   LopdaStudioStyles.roll(rand) -> {card, key, scale, bpm, swing, tape, kit, grooves, bass, form}
+ *   LopdaStudioStyles.briefs(rand, n, tri) -> n briefs {rhythm, line, colour} for the sections' melodies, all different
+ *   LopdaStudioStyles.harmony(rand)        -> {major:[..2 chord ideas], minor:[..2]} for the plan
  *   LopdaStudioStyles.seeded(n)  -> a small deterministic rand() for tests and the trial tool
  *
  * Every groove is 0-based 16 steps with a velocity per hit (a triplet's step is a decimal, studio-song.js stepTick; tri marks a
@@ -186,6 +188,74 @@ var CARDS=[
    swing:[0.5,0.54], tape:[0,1], kit:"chip", grooves:["chip-b","chip-a"], bass:["octaves","eighths"], form:"arcade"}
 ];
 
+/* 12.29: what the dice hand the songwriter. Asked for "a melody", a model writes the average of all melodies: a line that
+   walks up and down the chord. So each section is dealt a rhythm idea, a shape and a colour, as a teacher sets an exercise;
+   the notes are still the model's own. No idea is a quotation from a song. */
+var RHYTHM_IDEAS=[
+  "come in late: beat 1 is empty, the phrase starts on step 2 or 3",
+  "pick up into the next bar: the phrase starts on steps 12-15 of a bar and lands on the next bar's beat 1",
+  "two or three quick notes on ONE pitch, then a long one",
+  "long first, quick after: a note held to step 6 or 8, then three or four short ones",
+  "lean ahead of the beat: the weighty notes come on steps 3, 6, 10 or 14, held over the beat after them",
+  "a dotted lilt: long-short, long-short (steps 0, 3, 4, 7 or 8, 11, 12), then a stop",
+  "sparse: two or three notes a bar, and the silence after them counts as part of the tune",
+  "speech-like: a burst of four to six sixteenths on two or three pitches, then two beats of rest",
+  "call and answer: a short call in the first half of a bar, silence, its answer in the next bar",
+  "a rhythm of three against the beat: notes three steps apart (0, 3, 6, 9, 12) in one bar, a held note in the next"
+];
+var TRIPLET_IDEA="one beat of triplets that leans into a long note, once every two bars; long-short triplets elsewhere";
+var LINE_IDEAS=[
+  "an arch: the top note comes once, in the third quarter of the section",
+  "start on the top note and fall through the section, with one turn back up",
+  "stay on one or two notes while the chords move under them, then leap away",
+  "a low line that opens upward only in the last bar and stops there, unresolved",
+  "a wide leap early (a sixth or an octave), then slow steps back down into the gap",
+  "two voices in one line: a low figure answered a fifth or more higher",
+  "each phrase starts lower than the last but ends higher",
+  "short phrases that all end on a different note, the last one the only one that comes home"
+];
+var COLOUR_IDEAS=[
+  "hold the chord's ninth on a long note",
+  "a suspension: hold a note a step above the chord tone on the beat, then let it fall",
+  "keep one note across a chord change (end a bar on it, begin the next on it), so the harmony changes its meaning",
+  "rest on the sixth or the seventh of the chord instead of its root",
+  "end the section open, on the second or the fifth of the key, not on the tonic",
+  "a passing note on the beat, the chord tone just after it"
+];
+/* Chord ideas, as degrees: the loops a model falls back on (I V vi IV, i VI III VII) are left out on purpose. Common
+   stock of harmony, no song's own. A pair is two chords in one bar. */
+var HARMONY={
+  major:[
+    [0,2,3,{root:3,q:"m"}], [3,2,1,0], [3,4,2,5], [0,{root:5,acc:1,q:"maj"},3,0], [1,4,0,5], [0,{root:2,q:"7"},5,3],
+    [0,0,3,3], [[0,4],5,[3,4],0], [3,0,1,5], [5,4,3,[3,4]], [0,5,1,{root:4,q:"sus4"}], [1,1,0,0], [3,{root:3,q:"m"},0,5]
+  ],
+  minor:[
+    [0,6,5,6], [0,3,6,2], [5,6,0,0], [0,0,5,5], [3,0,4,0], [0,4,5,3], [0,6,5,{root:4,q:"7"}], [[0,6],5,[3,4],0],
+    [5,2,6,0], [0,{root:3,q:"maj"},0,{root:3,q:"maj"}], [3,6,2,5], [0,2,6,3]
+  ]
+};
+
+/* n different entries of a list, in dealt order; a list that runs out is dealt again */
+function deal(rand,list,n){
+  var left=[], out=[], i;
+  while(out.length<n){
+    if(!left.length) left=list.slice();
+    i=Math.min(left.length-1,Math.max(0,Math.floor(rand()*left.length)));
+    out.push(left.splice(i,1)[0]);
+  }
+  return out;
+}
+function briefs(rand,n,tri){
+  var r=deal(rand,RHYTHM_IDEAS,n), l=deal(rand,LINE_IDEAS,n), c=deal(rand,COLOUR_IDEAS,n), out=[], i;
+  /* over a triplet groove one section is asked for triplets of its own */
+  if(tri && n) r[n-1]=TRIPLET_IDEA;
+  for(i=0;i<n;i++) out.push({rhythm:r[i], line:l[i], colour:c[i]});
+  return out;
+}
+function harmony(rand){
+  return {major:deal(rand,HARMONY.major,2), minor:deal(rand,HARMONY.minor,2)};
+}
+
 function pick(rand,list){
   var i=Math.floor(rand()*list.length);
   if(i<0) i=0;
@@ -251,5 +321,5 @@ function seeded(n){
   };
 }
 
-window.LopdaStudioStyles={CARDS:CARDS, GROOVES:GROOVES, BASS:BASS, FORMS:FORMS, roll:roll, rollCard:rollCard, seeded:seeded};
+window.LopdaStudioStyles={CARDS:CARDS, GROOVES:GROOVES, BASS:BASS, FORMS:FORMS, HARMONY:HARMONY, roll:roll, rollCard:rollCard, briefs:briefs, harmony:harmony, seeded:seeded};
 })();

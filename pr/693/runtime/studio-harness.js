@@ -198,6 +198,8 @@ function keyIssues(song,ops){
 }
 
 /* ---------- the plan ---------- */
+/* a bar's chords: one, or a pair that changes on beat 3 (12.29) */
+function barChords(x){ return Array.isArray(x) ? x : [x]; }
 function planCheck(obj,cards,rolls){
   var bpm, sections, order, seen={}, lens={}, total=0, chain=0, seconds;
   var i, j, s, id, e, used={};
@@ -235,15 +237,17 @@ function planCheck(obj,cards,rolls){
     if(seen["$"+id]) return {error:"section ids must be unique: '"+id+"' appears twice"};
     seen["$"+id]=true;
     if(!Array.isArray(s.chords) || s.chords.length<1 || s.chords.length>4)
-      return {error:"section '"+id+"': chords must be 1-4 roots, one per bar"};
+      return {error:"section '"+id+"': chords must be 1-4 entries, one per bar"};
     for(j=0;j<s.chords.length;j++){
-      var cr=T.run(S.newSong(0),{tool:"chords",pattern:0,roots:[s.chords[j]]});
+      var pair=barChords(s.chords[j]), h;
+      if(pair.length<1 || pair.length>2) return {error:"section '"+id+"' bar "+(j+1)+": one chord, or a pair [a,b] for two in the bar"};
+      var cr=T.run(S.newSong(0),{tool:"chords",pattern:0,roots:pair});
       if(cr.error) return {error:"section '"+id+"' bar "+(j+1)+": "+cr.error};
       /* a chord off the key is refused with the chords this key does allow (12.20.9) */
-      if(TH && rolls && plain(s.chords[j]) && int(obj.card)){
+      for(h=0;h<pair.length;h++) if(TH && rolls && plain(pair[h]) && int(obj.card)){
         var base=rolls[Math.max(0,obj.card-1)];
         var ks={key:obj.key!=null ? obj.key : base.key, scale:obj.scale||(obj.card===0 ? "major" : base.scale)};
-        var why=TH.chordIssue(ks,s.chords[j].root,s.chords[j].q,s.chords[j].acc);
+        var why=TH.chordIssue(ks,pair[h].root,pair[h].q,pair[h].acc);
         if(why) return {error:"section '"+id+"' bar "+(j+1)+": "+why};
       }
     }
@@ -324,6 +328,16 @@ function chainSections(plan){
   return out;
 }
 
+/* One bar's chord call: a bare degree gets the scale's own chord in the plan's chord style (12.20.8); two chords in a
+   bar ring, whatever the section strums, since a strum pattern has one chord to play. */
+function layChords(song,plan,s,p,entry){
+  var roots=barChords(entry).map(function(c){
+    var q=int(c) ? T.diatonicQ(song,c,plan.chordStyle) : null;
+    return q ? {root:c, q:q} : c;
+  });
+  return {tool:"chords",pattern:p,roots:roots,rhythm:s.strum==="none" || roots.length>1 ? "hold" : s.strum};
+}
+
 function laySong(roll,plan,now){
   var song=S.newSong(now), r, i, j, k, s, p, fill, follows={}, seq=chainSections(plan);
   song.key=roll.key; song.scale=roll.scale; song.swing=roll.swing; song.tape=roll.tape; song.kit=roll.kit;
@@ -357,10 +371,7 @@ function laySong(roll,plan,now){
     for(j=0;j<s.patterns.length;j++){
       p=s.patterns[j];
       fill=!!follows["$"+s.id] && j===s.patterns.length-1 && s.end!=="none" && s.end!=="stop";
-      /* a bare degree gets the scale's own chord in the plan's chord style (12.20.8) */
-      var cj=s.chords[j], dq=int(cj) ? T.diatonicQ(song,cj,plan.chordStyle) : null;
-      if(dq) cj={root:cj, q:dq};
-      song=applyTool(song,{tool:"chords",pattern:p,roots:[cj],rhythm:s.strum==="none" ? "hold" : s.strum});
+      song=applyTool(song,layChords(song,plan,s,p,s.chords[j]));
       song=applyTool(song,s.drums ? {tool:"groove",pattern:p,steps:s.drums,energy:s.energy,fill:fill}
         : {tool:"groove",pattern:p,style:s.groove,energy:s.energy,fill:fill});
       song=applyTool(song,Array.isArray(s.bass) ? {tool:"bass",pattern:p,steps:s.bass} : {tool:"bass",pattern:p,rhythm:s.bass});
@@ -368,9 +379,7 @@ function laySong(roll,plan,now){
       if(s.strum==="none") song=applyTool(song,{tool:"ops",ops:[{op:"clearTrack",pattern:p,track:"chords"}]});
     }
     if(s.alt>=0){
-      var lj=s.patterns.length-1, lc=s.chords[lj], lq=int(lc) ? T.diatonicQ(song,lc,plan.chordStyle) : null;
-      if(lq) lc={root:lc, q:lq};
-      song=applyTool(song,{tool:"chords",pattern:s.alt,roots:[lc],rhythm:s.strum==="none" ? "hold" : s.strum});
+      song=applyTool(song,layChords(song,plan,s,s.alt,s.chords[s.patterns.length-1]));
       song=applyTool(song,s.drums ? {tool:"groove",pattern:s.alt,steps:s.drums,energy:s.energy,fill:true}
         : {tool:"groove",pattern:s.alt,style:s.groove,energy:s.energy,fill:true});
       song=applyTool(song,Array.isArray(s.bass) ? {tool:"bass",pattern:s.alt,steps:s.bass} : {tool:"bass",pattern:s.alt,rhythm:s.bass});
@@ -411,6 +420,12 @@ function partName(id){
 /* ---------- the melody ---------- */
 /* The machine writes no melody notes of its own: 12.20.10's phrase writer was removed with the quick commands
    (owner, 2026-10-31). */
+/* a bar's chord for the melody and the critic; a pair carries its second half as `then` */
+function barSpec(song,plan,entry){
+  var pair=barChords(entry), a=chordSpec(song,plan,pair[0]);
+  if(pair.length<2) return a;
+  return {root:a.root, q:a.q, acc:a.acc, then:chordSpec(song,plan,pair[1])};
+}
 function chordSpec(song,plan,c){
   if(!int(c)) return c;
   var q=T.diatonicQ(song,c,plan.chordStyle);
@@ -435,8 +450,19 @@ function bassOps(p,notes){
    anyway, the job ends as unreadable: the machine writes no notes of its own (owner, 2026-10-31). */
 function melodyCheck(song,s,specs,others,tries){
   return function(obj){
-    var ex, why, k, tried=song, issues=[], advice;
+    var r=melodyRead(song,s,specs,others,obj);
     tries.n++;
+    if(r.bars && (!tries.best || r.advice.length<tries.best.advice.length)) tries.best=r;
+    /* the last answer may break a rule an earlier one kept: the best playable one stands, not the last (12.29) */
+    if(tries.n>MAX_RETRY) return tries.best ? {value:tries.best.bars} : r;
+    if(r.error) return r;
+    /* a second rewrite costs the player as much as the first, so it is asked only while a good deal is still wrong */
+    if(r.advice.length>(tries.n>1 ? 1 : 0)) return {error:"a teacher's notes: "+r.advice.slice(0,3).join("; ")};
+    return {value:tries.best.bars};
+  };
+}
+function melodyRead(song,s,specs,others,obj){
+    var ex, k, tried=song, issues=[];
     if(!plain(obj)) return {error:"reply with {\"bars\":[...]}"};
     ex=K.expand(obj.bars);
     if(ex.error) return {error:ex.error};
@@ -452,16 +478,17 @@ function melodyCheck(song,s,specs,others,tries){
       if(TH) issues=issues.concat(TH.patternIssues(tried,s.patterns[k]).map(function(m){ return m.replace(/pattern [A-P] /,"bar "+(k+1)+" "); }));
     }
     if(issues.length) return {error:issues.slice(0,3).join("; ")};
-    advice=K.review(song,ex.bars,specs,others);
-    if(advice.length && tries.n<=MAX_RETRY) return {error:"a teacher's notes: "+advice.slice(0,3).join("; ")};
-    return {value:ex.bars};
-  };
+    return {bars:ex.bars, advice:K.review(song,ex.bars,specs,others,s.id)};
 }
 
-
-function melodyRun(c,song,plan,roll,text,onStage){
-  var list=[], written=[], i, idx=0;
-  for(i=0;i<plan.sections.length;i++) if(plan.sections[i].melody) list.push(plan.sections[i]);
+function melodyRun(c,song,plan,roll,text,onStage,rand){
+  var list=[], written=[], i, idx=0, tri=false, deals;
+  for(i=0;i<plan.sections.length;i++) if(plan.sections[i].melody){
+    list.push(plan.sections[i]);
+    if(ST.GROOVES[plan.sections[i].groove] && ST.GROOVES[plan.sections[i].groove].tri) tri=true;
+  }
+  /* the dice's exercise for each section, so two songs, and two sections, do not start from the same habit (12.29) */
+  deals=ST.briefs(rand,list.length,tri);
   function finish(s,specs,bars){
     var k;
     for(k=0;k<bars.length;k++) song=applyTool(song,{tool:"melody",pattern:s.patterns[k],notes:bars[k]});
@@ -483,14 +510,18 @@ function melodyRun(c,song,plan,roll,text,onStage){
     if(idx>=list.length) return Promise.resolve(song);
     var s=list[idx], at=idx, specs, names=[], k, tries={n:0};
     idx++;
-    specs=s.chords.map(function(x){ return chordSpec(song,plan,x); });
+    specs=s.chords.map(function(x){ return barSpec(song,plan,x); });
     for(k=0;k<specs.length;k++){
-      var cn=S.chordName(song,specs[k].root,specs[k].q,specs[k].acc);
-      names.push({chord:cn ? cn.name : "?", tones:T.chordToneText(song,specs[k])});
+      var halves=[specs[k]].concat(specs[k].then ? [specs[k].then] : []);
+      names.push(halves.map(function(h){
+        var cn=S.chordName(song,h.root,h.q,h.acc);
+        return {chord:cn ? cn.name : "?", tones:T.chordToneText(song,h), colour:T.colourText(song,h)};
+      }));
     }
     stage(onStage,"melody",at+1,list.length,{section:s.id});
     var msgs=P.melody({text:text, style:P.lang(text)==="Chinese"?roll.card.zh:roll.card.en,
       keyName:S.NAMES[song.key], scale:song.scale, bpm:song.bpm, section:s.id, energy:s.energy, bars:names,
+      brief:deals[at], range:sectionRange(song,s.id),
       before:written.map(function(w){ return w.id+": "+JSON.stringify(w.bars); }).join("\n")});
     return step(c,msgs,melodyCheck(song,s,specs,written,tries),"melody").then(function(ans){
       finish(s,specs,ans.value);
@@ -498,6 +529,13 @@ function melodyRun(c,song,plan,roll,text,onStage){
     });
   }
   return next();
+}
+
+/* Where a section's tune should live, in degrees: a chorus above the verse is half of what makes it a chorus. */
+var RANGES={intro:[-1,6], verse:[-2,5], pre:[0,7], chorus:[3,10], bridge:[0,9], outro:[-2,5]};
+function sectionRange(song,id){
+  var r=RANGES[id]||[-1,8], n=S.SCALES[song.scale].length;
+  return [Math.round(r[0]*n/7), Math.round(r[1]*n/7)];
 }
 
 /* ---------- the listen-back ---------- */
@@ -545,6 +583,7 @@ function skeleton(o){
         return {name:zh?x.card.zh:x.card.en, keyName:S.NAMES[x.key], scale:x.scale, bpm:x.card.bpm,
           grooves:x.grooves, bass:x.bass, form:ST.FORMS[x.form] ? ST.FORMS[x.form].order.join(" ") : ""};
       }),
+      harmony:ST.harmony(rand),
       allGrooves:Object.keys(ST.GROOVES), allBass:Object.keys(ST.BASS)
     });
     return step(c,planMsgs,function(obj){ return planCheck(obj,rolls.length,rolls); },"plan").then(function(ans){
@@ -561,7 +600,7 @@ function skeleton(o){
       stage(o.onStage,"card",1,1,{card:cardName,own:plan.card===0,key:S.NAMES[roll.key],scale:roll.scale,bpm:plan.bpm});
       stage(o.onStage,"lay",1,1,{});
       song=laySong(roll,plan,now);
-      return melodyRun(c,song,plan,roll,text,o.onStage);
+      return melodyRun(c,song,plan,roll,text,o.onStage,rand);
     }).then(function(song){
       stage(o.onStage,"listen",1,1,{});
       var msgs=P.listen({text:text,overview:AI.overview(song)});
@@ -575,17 +614,26 @@ function skeleton(o){
 }
 
 /* ---------- an edit to the current song ---------- */
-function editCheck(obj){
+function editCheck(obj,may){
+  var opts, none=!!obj && obj.none===true;
   if(!plain(obj)) return {error:"reply with one JSON object"};
+  if(typeof obj.ask==="string" && obj.ask.trim()){
+    if(!may.ask) return {error:"you cannot ask now; choose the likelier meaning and make the calls"};
+    opts=(Array.isArray(obj.options)?obj.options:[]).filter(function(x){ return typeof x==="string" && x.trim(); });
+    if(opts.length<2) return {error:"a question needs options, 2 or 3 short answers"};
+    return {value:{calls:[],done:true,reply:"",none:true,ask:cut(obj.ask.trim(),120),options:opts.slice(0,3).map(function(x){ return cut(x.trim(),40); })}};
+  }
   if(!Array.isArray(obj.calls)) return {error:"calls must be a list"};
   if(obj.calls.length>12) return {error:"at most 12 calls per turn"};
   if(typeof obj.done!=="boolean") return {error:"done must be true or false"};
   if(obj.done && typeof obj.reply!=="string") return {error:"reply must be a string when done is true"};
-  return {value:{calls:obj.calls,done:obj.done,reply:typeof obj.reply==="string"?obj.reply.trim():""}};
+  /* "done" over a song nothing touched: the sentence would tell the user of a change that is not there */
+  if(obj.done && !none && !obj.calls.length && !may.changed) return {error:"nothing has changed yet; make the calls, or add \"none\":true and say why in the reply"};
+  return {value:{calls:obj.calls,done:obj.done,reply:typeof obj.reply==="string"?obj.reply.trim():"",none:none}};
 }
 
-function runCalls(song,calls){
-  var work=song, ops=[], lines=[], failed=false, read=false, i, call, n, r, a;
+function runCalls(song,calls,scope,base){
+  var work=song, ops=[], lines=[], failed=false, read=false, i, call, n, r, a, off;
   for(i=0;i<calls.length;i++){
     n=i+1; call=calls[i];
     if(!plain(call) || typeof call.tool!=="string"){
@@ -615,7 +663,7 @@ function runCalls(song,calls){
       failed=true;
       continue;
     }
-    var off=keyIssues(a.song,r.ops);
+    off=keyIssues(a.song,r.ops) || E.outside(base||song,a.song,scope);
     if(off){
       lines.push(n+" error: "+off);
       failed=true;
@@ -628,19 +676,37 @@ function runCalls(song,calls){
   return {song:work,ops:ops,lines:lines,failed:failed,read:read};
 }
 
+/* what the edit has done so far, counted here and not told by the model */
+function changedLine(a,b){
+  var d=E.diff(a,b), out=d.tracks.map(function(t){ return t.id+" in "+t.patterns.slice(0,8).map(function(p){ return label(b,p); }).join(", ")+" ("+t.n+" notes)"; });
+  if(d.chain) out.push("the chain");
+  return out.concat(d.set).join("; ") || "nothing";
+}
+function historyText(list){
+  return (list||[]).slice(-3).map(function(h){
+    return "- \""+cut(String(h.text||""),160)+"\" -> "+(h.used==="yes"?"used":h.used==="some"?"partly used":"not used")+(h.reply?": "+cut(String(h.reply),120):"");
+  }).join("\n");
+}
+
+/* o.scope {patterns, tracks, name}: what may change; o.history [{text, reply, used}]: the last requests on this tape;
+   o.base with o.song: go on from a preview, the scope and the counting still against the tape it came from; o.answer
+   {ask, text}: the reply to a question of ours. Resolves {reply, ops, song, draft} or {ask, options}. */
 function edit(o){
   o=o||{};
-  var text=o.text==null?"":String(o.text), song=o.song, focus=o.focus, onStage=o.onStage;
+  var text=o.text==null?"":String(o.text), song=o.song, base=o.base||o.song, onStage=o.onStage, scope=o.scope||null;
   return job(o.ask,function(c){
     c.onStage=o.onStage; c.onTrouble=o.onTrouble; c.later=o.later;
-    var work=song, allOps=[], turn=1;
-    var msgs=P.edit({text:text,overview:AI.overview(song),focus:focus,song:song});
+    var work=song, allOps=[], turn=1, pats=scope && scope.patterns;
+    var notes=pats && pats.length<=4 ? pats.map(function(p){ return AI.patternView(song,p); }).join("\n") : "";
+    var msgs=P.edit({text:text,overview:AI.overview(song),focus:o.focus,song:song,scope:scope,notes:notes,history:historyText(o.history),answer:o.answer});
     function again(){
       if(c.stopped) return Promise.reject(stoppedError());
       if(turn===1) stage(onStage,"read",1,MAX_TURNS,{});
       else stage(onStage,"edit",turn,MAX_TURNS,{turn:turn});
-      return step(c,msgs,editCheck,turn===1?"read":"edit").then(function(ans){
-        var res=runCalls(work,ans.value.calls), note;
+      var may={ask:turn===1 && !o.answer && !o.noAsk, changed:allOps.length>0};
+      return step(c,msgs,function(x){ return editCheck(x,may); },turn===1?"read":"edit").then(function(ans){
+        if(ans.value.ask) return {ask:ans.value.ask,options:ans.value.options,reply:"",ops:[],draft:false,song:song};
+        var res=runCalls(work,ans.value.calls,scope,base), note;
         work=res.song;
         allOps=allOps.concat(res.ops);
         if(!res.failed && !res.read && ans.value.done){
@@ -648,9 +714,9 @@ function edit(o){
           if(!S.validate(work).song) throw toolsError("the edited song does not validate");
           return {reply:ans.value.reply,ops:allOps,draft:false,song:work};
         }
-        /* The fifth turn is the last: return what already landed, with no sentence for the user. */
-        if(turn>=MAX_TURNS) return {reply:"",ops:allOps,draft:false,song:work};
-        note="RESULTS\n"+(res.lines.length?res.lines.join("\n"):"(no calls)")+"\n\nContinue.";
+        /* The fifth turn is the last: return what already landed. The model's sentence was about more than that. */
+        if(turn>=MAX_TURNS) return {reply:"",cut:true,ops:allOps,draft:false,song:work};
+        note="RESULTS\n"+(res.lines.length?res.lines.join("\n"):"(no calls)")+"\nCHANGED so far: "+changedLine(song,work)+"\n\nContinue.";
         if(res.failed) note+=" Fix the failed calls.";
         msgs=msgs.concat([
           {role:"assistant",content:ans.raw},

@@ -1495,6 +1495,22 @@ html.kb .radio-write-actions{margin-top:0}
 .st-ai-chip{flex:1;min-width:0;min-height:44px;padding:2px 3px;background:transparent;color:var(--ink);border:2px solid var(--ink);font-family:var(--f-lcd);font-size:12px;line-height:1.15;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .st-ai-preview{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px}
 .st-ai-reply{margin:0;font-size:15px;line-height:1.4;white-space:pre-line}
+/* the tracks an edit may touch, and the ones to keep of it: a box, full or empty, instead of an inverted key */
+.st-ticks .mn-opt{flex-direction:row;gap:6px;color:var(--ink-2)}
+.st-ticks .mn-opt::before,.st-tick::before{content:"";flex:none;width:12px;height:12px;border:2px solid currentColor}
+.st-ticks .mn-opt.on{background:transparent;color:var(--ink)}
+.st-ticks .mn-opt.on::before,.st-tick.on::before{background:var(--ink)}
+.st-tick,.st-tick.on{background:transparent;color:var(--ink)}
+.st-change{flex:none;border:2px solid var(--ink)}
+.st-change-row{display:flex;align-items:center;gap:8px;height:24px;padding:0 6px;border-top:1px solid var(--lcd-3)}
+.st-change-row:first-child{border-top:0}
+.st-change-row>span:first-child{flex:none;width:3.2em;font-size:13px;overflow:hidden}
+.st-change-pic{flex:1;min-width:0;display:flex}
+.st-change-pic svg{width:100%;height:17px;shape-rendering:crispEdges}
+.st-change-pic path{fill:var(--ink)}
+.st-change-pic .off{fill:var(--lcd-3)}
+.st-ai-preview>*{flex:none}
+.st-asked b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .st-ai-state{color:var(--ink)}
 /* the AI job's progress under the input: one clock for the whole job, plain ink on paper */
 .st-ai-progress{flex:none;display:flex;flex-direction:column;gap:2px;min-width:0}
