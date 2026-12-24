@@ -1,0 +1,102 @@
+// 单王 on the handheld itself: an app with "keys" in its manifest takes a keyboard and a controller with no chin pad on the
+// screen and no click into the app first, and a mouse has to slide the slider to the end. Needs Playwright:
+//   npm i --no-save playwright && npx playwright install chromium && node --test tests/e2e-courier-king.test.mjs
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { join, extname, normalize } from "node:path";
+import { ROOT, launchChromium } from "./helpers.mjs";
+
+let pw = null;
+try { pw = await import("playwright"); } catch {}
+const skip = pw ? false : "playwright is not installed";
+
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
+  ".json": "application/json", ".png": "image/png", ".wasm": "application/wasm" };
+let server, base, browser;
+
+before(async () => {
+  if (skip) return;
+  server = createServer(async (req, res) => {
+    const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^(\.\.[/\\])+/, "");
+    const file = join(ROOT, path.endsWith("/") ? path + "index.html" : path);
+    try {
+      res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream" });
+      res.end(await readFile(file));
+    } catch {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  browser = await launchChromium(pw, { args: ["--disable-site-isolation-trials", "--autoplay-policy=no-user-gesture-required"] });
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+/* the runtime with one controller the test holds: window.__pad(i, down) */
+async function open(t) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  t.after(() => context.close());
+  await context.addInitScript(() => {
+    if (window !== top) return;
+    const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
+    const gp = { index: 0, id: "Test Pad", mapping: "standard", connected: true, buttons, axes: [0, 0, 0, 0] };
+    navigator.getGamepads = () => [gp];
+    window.__pad = (i, down) => { buttons[i].pressed = down; buttons[i].value = down ? 1 : 0; };
+  });
+  const p = await context.newPage();
+  await p.goto(`${base}/runtime/?app=courier-king`);
+  await p.waitForFunction(() => { const f = document.getElementById("run-frame"); return f && !document.getElementById("v-run").hidden; });
+  let f = null;
+  for (let i = 0; i < 100 && !f; i++) {
+    for (const x of p.frames()) if (x !== p.mainFrame() && await x.evaluate(() => typeof S !== "undefined" && S && S.phase === "ready").catch(() => false)) f = x;
+    if (!f) await p.waitForTimeout(100);
+  }
+  assert.ok(f, "the game is on its first screen");
+  assert.equal(await p.evaluate(() => document.getElementById("gamepad").hidden), true, "no chin pad");
+  return { p, f, phase: (want) => f.waitForFunction((w) => S.phase === w, want, { timeout: 8000 }) };
+}
+
+test("a keyboard plays it with no click into the game, and HOME takes the keys away again", { skip }, async (t) => {
+  const { p, f, phase } = await open(t);
+  await p.keyboard.press("ArrowRight"); await phase("ride");
+  await p.keyboard.down("x"); await f.waitForFunction(() => S.run.me.braking); await p.keyboard.up("x"); await f.waitForFunction(() => !S.run.me.braking);
+  await p.keyboard.press("Enter"); await phase("rest");
+  await p.keyboard.press("x"); await phase("ride");
+  await p.evaluate(() => window.LP.show("home"));
+  assert.equal(await p.evaluate(() => window.LP.padOn()), false);
+});
+
+test("an app that an older runtime stored without its keys gets them back from the store's list", { skip }, async (t) => {
+  const { p } = await open(t);
+  await p.evaluate(async () => {
+    const ref = LP.S.refs.apps.doc("courier-king"), d = (await ref.get()).data(); delete d.keys; await ref.set(d);
+    LP.S.apps.find((a) => a.id === "courier-king").keys = false; LP.show("home");
+  });
+  await p.goto(`${base}/runtime/?app=courier-king&again`);
+  await p.waitForFunction(() => window.LP && LP.padOn());
+  await p.waitForTimeout(1500); await p.keyboard.press("ArrowRight");
+  let ride = false; for (let i = 0; i < 40 && !ride; i++) { for (const x of p.frames()) ride = ride || await x.evaluate(() => typeof S !== "undefined" && S && S.phase === "ride").catch(() => false); await p.waitForTimeout(100); }
+  assert.ok(ride);
+});
+
+test("a controller plays it too", { skip }, async (t) => {
+  const { p, f, phase } = await open(t);
+  const tap = async (i) => { await p.evaluate((n) => window.__pad(n, true), i); await p.waitForTimeout(80); await p.evaluate((n) => window.__pad(n, false), i); await p.waitForTimeout(80); };
+  await p.waitForTimeout(700);
+  await tap(0); await phase("ride");
+  await p.evaluate(() => window.__pad(1, true)); await f.waitForFunction(() => S.run.me.braking); await p.evaluate(() => window.__pad(1, false));
+  await tap(9); await phase("rest");
+});
+
+test("a click does not start it; a slide to the end does", { skip }, async (t) => {
+  const { p, f, phase } = await open(t);
+  const box = await p.locator("#run-frame").boundingBox();
+  const at = await f.evaluate(() => { const s = game.stage; return { x: (s.x + 30) * s.k, y: (s.y + 195) * s.k, k: s.k }; });
+  await p.mouse.click(box.x + at.x, box.y + at.y); await p.waitForTimeout(800);
+  assert.equal(await f.evaluate(() => S.phase), "ready");
+  await p.mouse.move(box.x + at.x, box.y + at.y); await p.mouse.down();
+  await p.mouse.move(box.x + at.x + 104 * at.k, box.y + at.y, { steps: 12 }); await phase("ride"); await p.mouse.up();
+});

@@ -143,6 +143,8 @@ const FAILS = [
   ["sensor mic: motion declared does not cover the mic", { manifest: (m) => (m.permissions = ["motion"]), ...withCode("PAD.motion.start(); PAD.mic.start();") }, /need "permissions": \["mic"\]/],
   ["buttons on lopda/0", { manifest: (m) => (m.spec = "lopda/0") }, /buttons needs spec "lopda\/1"/],
   ["buttons not boolean", { manifest: (m) => (m.buttons = "yes") }, /buttons must be true or false/],
+  ["keys on lopda/0", { manifest: (m) => { m.spec = "lopda/0"; delete m.buttons; m.keys = true; } }, /keys needs spec "lopda\/1"/],
+  ["keys not boolean", { manifest: (m) => { delete m.buttons; m.keys = "yes"; } }, /keys must be true or false/],
   ["cheats on lopda/0", { manifest: (m) => { m.spec = "lopda/0"; delete m.buttons; m.cheats = [{ id: "a", zh: "甲", en: "A", ops: [{ op: "set", path: "s.x", value: 1 }] }]; } }, /cheats need spec "lopda\/1"/],
   ["cheats with a bad id", { manifest: (m) => (m.cheats = [{ id: "Bad Id", zh: "甲", en: "A", ops: [{ op: "set", path: "s.x", value: 1 }] }]) }, /cheats\[0\]\.id must match/],
   ["cheats with an unknown op", { manifest: (m) => (m.cheats = [{ id: "a", zh: "甲", en: "A", ops: [{ op: "eval", path: "s.x", value: 1 }] }]) }, /op must be one of/],
@@ -246,6 +248,8 @@ test("warns, without failing, about PAD.on with buttons off and about extra file
   const r = check(dir);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /"buttons" is not true/);
+  const keys = check(counter(t, { manifest: (m) => { delete m.buttons; m.keys = true; } }));
+  assert.equal(keys.code, 0); assert.doesNotMatch(keys.out, /"buttons" is not true/);
   assert.match(r.out, /extra files are not shipped: notes\.txt/);
 });
 
