@@ -380,3 +380,242 @@ before 0.8.1 stopped the werewolves' slips. The next lever if it tips is the wer
 Sources: https://hi8.com/g/langrensha/guize, https://www.langrensha.net/strategy/2021092802.html,
 https://werewolv.es/small-setups/playing-werewolf-mafia-with-six-players (wolves about 62% at six in their setup),
 https://arxiv.org/html/2407.13943v1 (Werewolf Arena: models' seers reveal early; trust differs by model).
+
+## The referee, AI levels and time to read (0.10.0)
+
+The owner, 2026-12-24, after two games on 0.9.1: "所有的event，都让裁判发给玩家吧，这样我们这个系统就比较容易维护？每个人的视角都不一样，我们做一个代码裁判，
+给予正确的视角。然后加几个tool use，可以帮助模型思考和获取信息，而不完全靠文字记忆". Then: "AI速度太快了，来不及读，所以不在乎token的话，多用几次无所谓。tool的使用和次数，
+我们简化成AI的level，初级，中级，高级。"
+
+**The referee** (`src/referee.js`, `WWRef`) is the one place that reads the whole game and says what a seat may know. Before it,
+three places worked that out: the engine's `to` lists, the prompts, and the table on the screen, each with its own exceptions
+(the hidden hunter was added in five). Now:
+
+- `view(w, i, turn)`: seat i's own view as data: the board, the players out and how, the claims and votes, what is proven, the
+  count of werewolves, and what its card adds. `src/agents.js` only puts it into words; a test keeps it from reading a card.
+- `table(w, me)`: what the player's screen may show: whose card, which events, who may be shown thinking, when to wait so
+  that a pause gives nothing away.
+- `look(w, i, q)`: the look-ups below.
+- The move itself changed no prompt: 10,901 prompts of 60 bot games on the three boards, letter for letter (then one doubled full stop in the hunter's line was mended).
+- `tests/werewolf-referee.test.mjs` deals everything a seat cannot see another way (the other cards, other seats' private
+  events, the potions, tonight's plan) and asks that its view, its look-ups and its screen stay the same.
+
+**Look-ups.** PAD.ai has no tool calls, so one is an answer of its own: `{"look": "player", "seat": 5}`, `{"look": "votes",
+"seats": [2, 8]}` or `{"look": "suppose", "wolves": [2, 8]}`; the referee's reply goes into the same turn and the seat answers
+then. Three, for what the prompt does not already say:
+
+- **player**: that one player's words in full, seer claim, votes, and who voted for them. The conversation keeps older rounds
+  only as a recap, so the words themselves are what is lost.
+- **votes**: how two players voted, side by side.
+- **suppose**: can these all be werewolves? "No, because" only for what is certain to this seat; otherwise how many more and
+  among whom, which seer claim would then be false, and how they voted. "Nothing certain rules it out" says so and adds that
+  it does not make it so. A werewolf is told what the table could say, never what it knows.
+
+**Levels**, picked with the board and kept: 初级 / Basic none, as before; 中级 / Medium one look-up a turn; 高级 / Advanced up to
+three. For speeches, votes, the night's choices and the shot, not for last words, and not before three speeches are on record.
+A look-up that names no seat is used up; an answer given at once is taken. Only the final answer is kept in the seat's
+conversation. With the cards open the log says what was looked up, and the export keeps it. The level is part of the game, so
+a game goes on with the level it began with.
+
+**Who could answer.** His first game on the preview: he was seat 4 and called seat 3 a werewolf; seat 3 had already spoken, and
+seat 8 found that "3号被查杀后反应太软". "发言是有顺序的……3号已经说过话，没办法反驳，AI还觉得3号没有辩解". The rules said "once, in seat order" and nobody drew
+the end of it. Now the rules say it, and each speech and vote carries `floor(w)`, the same for every seat: who has spoken, who
+speaks now, who is still to come, and which seer claim's "werewolf" has had no turn since ("they have not failed to answer,
+they could not"). A tie or last words count as a turn.
+
+Found on the way: an AI seat lists its checks in a field, a person only says them, so the player's own seer claim was in the
+talk but never in the list of claims that every seat is given. `heard(w, i, text, names)` reads it from plain words ("我是预言家，
+3号是狼人"), with no "if", "not" or guess, one verdict a seat and no more checks than nights; a claim whose checks it cannot
+read is listed without them. The log shows under the line what was understood, as it does for the AI seats.
+
+Tokens a game with every look-up used (`tools/werewolf-cost.mjs --level`, an upper estimate; the board's page shows them):
+
+| Seats | Basic | Medium | Advanced |
+|---|---|---|---|
+| 6 | 87k | 146k | 271k |
+| 9 | 177k | 320k | 612k |
+| 12 | 344k | 665k | 1,321k |
+
+Most of it is the same text sent again, which the providers that cache charge less for. The runtime allows 60 calls a minute
+and 2,000,000 tokens a game and 3,000,000 a day per app: about two advanced games of twelve a day.
+
+**Whether a level plays better is not measured.** `node tools/werewolf-ai.mjs --compare HEAD --level 2 --shot 10 --games 0` with one's own
+key sets level 2 against none in the owner's two positions; whole games need ten or more a side.
+
+**Time to read.** What the table just heard stays the newest line for 0.9 s and 0.15 s a Chinese character (0.045 s an English
+one), 14 s at most; votes 1.2 s and 0.2 s a voter; a dawn or a card turned 1.5 s. The next seat is asked at once and thinks
+meanwhile, so a slow model adds no wait. A tap on the talk goes on. In your own game only what your seat hears counts.
+
+Then, after playing it: "用户看完时间后，才会继续游戏，不然AI持续输出，让玩家的聊天记录一直往下刷，体验很差。如果玩家还在看，就停止输出，出现一个小箭头提醒玩家一直往下看，刷到底的时候，event才继续". So the
+reader's scrolling holds the game too, and a replay: while the log is not at its end nothing new is put on it, an arrow shows
+there is more (a tap turns a page), and it goes on a second after the end is reached. The log never moves under a reader who
+is further up; at the end, new lines taller than the window are shown from their first one, and wait to be scrolled. Your own
+answer takes you to the end. The hold depends on nothing but the scrolling, so it tells nothing of the night.
+`tests/e2e-werewolf.test.mjs` checks it in a real page.
+
+## A plan for each seat and each table (0.10.0)
+
+The owner, 2026-12-24, after the real seer checked the player who had claimed the seer against them ("预言家有点傻，狼和他对跳了，还去验它"): "我觉得你对好自己代入
+各种身份，然后写提示词和策略。我不知道这个提示词对不同人数的玩法是否有印象". It hardly made a difference: the playbook was one text with the number of gods and
+villagers filled in. And its advice to check "someone who claimed a role" had sent the seer there.
+
+**Checked first.** `node tools/werewolf-sim.mjs --plans --seats N` lets rule bots play one role differently and nothing else:
+
+| Werewolves win, when guesses land on one 40 / 55 / 70% of the time | 6 | 9 | 12 |
+|---|---|---|---|
+| as the bots usually play | 85% / 69% / 49% | 91% / 74% / 50% | 93% / 78% / 49% |
+| the seer claims on day 2 | 97% / 94% / 91% | 97% / 90% / 80% | 98% / 90% / 76% |
+| no werewolf claims against the seer | 66% / 49% / 34% | 78% / 61% / 41% | 86% / 67% / 42% |
+| the witch keeps her save on night 1 | 93% / 86% / 73% | 94% / 84% / 65% | 96% / 86% / 63% |
+| the witch never poisons | 92% / 80% / 60% | 95% / 82% / 57% | 97% / 87% / 59% |
+| she poisons on a hunch from night 2 | 80% / 61% / 39% | 88% / 69% / 42% | 92% / 74% / 43% |
+| from night 3 | 83% / 65% / 44% | 89% / 71% / 44% | 93% / 76% / 45% |
+| the werewolves spare the claimed seer at night | 80% / 65% / 46% | 88% / 71% / 47% | 93% / 77% / 48% |
+| after the seer they kill villagers (seeing the cards) | 82% / 65% / 45% | 92% / 77% / 54% | 97% / 87% / 64% |
+| after the seer they kill gods (seeing the cards) | 88% / 74% / 55% | 95% / 84% / 64% | 99% / 92% / 75% |
+| the hunter never shoots |  | 93% / 77% / 50% | 94% / 79% / 50% |
+| the hunter always shoots |  | 91% / 74% / 49% | 93% / 78% / 48% |
+
+- The same on every board: a rival claim is never left unanswered (more on claiming below), one werewolf claims against them, the witch saves on night 1 and uses
+  her poison early.
+- I had written that at nine and twelve the villagers are the shorter way, because the hunter shoots back. The runs say the
+  opposite: with the seer out one god is gone already, and killing the witch also takes her poison. The prompts say gods.
+- Which player a seer checks after a rival claim makes no difference to the bots (they vote the rival out anyway), so that
+  one rests on reasoning: a check tells the seer nothing they do not know.
+- Sparing the claimed seer costs the werewolves a few points at six and nine and next to nothing at twelve.
+- These are bots. They say what a plan is worth when it is carried out, not whether a model carries it out.
+
+**The playbook** (`playbook(G, r)`) has a part for the role and a part "AT THIS TABLE OF SIX / NINE / TWELVE":
+
+- Six: one wrong vote and one kill, and the werewolves hold half the votes, so the seer's first speech must win the vote, the
+  poison goes on night 2, two seer claims mean a vote between those two, and the werewolves need only the seer and the witch.
+- Nine: one wrong vote can be afforded. The three werewolves share the work: one claims, one leans to the claim, one stays out.
+- Twelve: four parts, one of them siding with the real seer; the good side is told to keep two or three names in mind over
+  twelve speeches, and that a claimed hunter or idiot is not to be poisoned unless another claims the same.
+- New for every board: the seer leaves a plan in every speech, since from night 2 on the dead say nothing; villagers and gods
+  do not announce "I am a villager"; the hunter knows every day whom they would shoot.
+
+**Whose check is lost.** The seer is told each night whom a check would say nothing new about: checked already, claiming the
+seer against them, proven good. The choice stays theirs.
+
+**A quiet night.** "第一页大概率是平安夜，但是AI总是说……狼可能压刀": our werewolves must attack every night, so nobody dead means the
+save, always (not that the player saved is good, see the next section). The rules say it, and it stands under PROVEN TO ALL, with "it is no sign of who anybody is". The one other way,
+a werewolf seat that sat the night out after its line dropped, is left unclaimed. The question on day 1 asks for something
+better than a guess about the night: a question to a named player, or what is believable in a claim.
+
+About a tenth more tokens a game. Not measured with a real model.
+
+## The werewolves may attack one of their own (自刀, 0.10.0)
+
+The owner asked whether "no empty kill" and "no self-kill" were reasonable and which is more fun. The rules on langrensha.net (口袋狼人杀) allow both
+(https://www.langrensha.net/strategy/2021050801.html), and NetEase's guide treats the self-kill as an everyday ruse
+(https://langrensha.163.com/hantiao/jiaoxue/2018/07/05/26897_719013.html). The owner, 2026-12-24: "统统开放自刀……游戏规则统一，玩家玩起来也更顺畅": every board
+has it. An empty kill stays out: it seldom pays, and without it a quiet night still proves the save.
+
+**What it does to certainty.** The referee used to call a player the werewolves had attacked good. Now:
+
+- `proven().good` holds only the hunter who shot and the idiot with an open card. Deaths that must have been attacks are
+  `proven().kills`, said to be "nearly surely good".
+- The witch hears that whoever was attacked is most likely good, unless they attacked their own to win her save. If that
+  player claims the seer: the real one, or a werewolf made to look like it.
+- The count of werewolves leaves out an own attack nobody saved. The most there can be stays certain; the least can be one too high
+  after such a blunder. The test plays 750 games with own attacks and holds the count to that.
+- The werewolves' team is told when the save bought trust for one of them, in every turn, and that the witch should be the one
+  to say it. A dead teammate reads "your own attack, which the witch did not save" instead of the poison.
+- A fake seer may now call the player the witch saved a werewolf; it is told that this sets her against it.
+
+**What it is worth**, wolf win rate with guesses landing on a wolf 55% of the time, when the table leaves whoever the witch saved alone:
+
+| The witch saves on night 1 | 6 | 9 | 12 |
+|---|---|---|---|
+| always: an ordinary kill / a quiet werewolf / the fake seer | 61 / 87 / 72 | 69 / 88 / 76 | 74 / 90 / 80 |
+| 3 in 4 | 68 / 74 / 64 | 73 / 78 / 70 | 77 / 81 / 74 |
+| 1 in 2 | 73 / 61 / 55 | 76 / 66 / 64 | 81 / 72 / 68 |
+
+So it is strong on every board, six seats included, as long as the witch nearly always saves and the saved player is trusted
+blindly. That is why no prompt calls that player good any more. The werewolves are told to use a quiet teammate, never the
+one who claims the seer, and never once the save is spent (the app does not take it from an AI seat then; a person may).
+
+**A coin.** Asked cold, a model does the same thing every game, and a ruse played always or never fools nobody. In one game in
+four, by the deal's seed, the team is told on night 1 that a coin says to attack its own, "unless you have a better reason not to".
+
+**The screen.** A player who is a werewolf finds their own team on a line apart, under "或者刀自己人，骗女巫的解药", and has to press twice.
+
+Not measured with a real model.
+
+### The first game with it (2026-12-24, twelve seats, the owner a villager, DeepSeek V4 Flash, basic level)
+
+The werewolves attacked seat 3 on night 1, the witch saved them, and the werewolves won on day 5. What went wrong on the good side:
+
+- **Eight empty votes on day 1.** The seer had claimed with a good check and named nobody, so the good side abstained "to be careful"; three
+  votes, all werewolves', put a villager out. Rule bots say an empty vote is worse than any guess (`abstain-day-1`, wolf win rate with
+  guesses only 25% right, worse than blind: from 80 to 94% at six seats, 91 to 96 at nine, 96 to 98 at twelve). The rules, the count at a vote and the
+  villager's plan now say so, and the seer is asked to name one player on day 1.
+- **"Most likely good" was read as "good".** The witch thought "他是狼人不可能" for three days while seat 3 had voted the villager out and
+  defended a werewolf. She now hears how often the ruse is played (about one game in four) and that words and votes since then count for more.
+- **She named the saved player aloud without claiming to be the witch**, which hid nothing from the werewolves and helped nobody. Our own
+  plan had told her to protect the saved player from the vote; it no longer does.
+- **The poison waited** until night 4 and took the villager who had read the werewolves right. The question now says that waiting is not free, and
+  what to look at.
+- **"3狼3好" as a fact**, from a werewolf; a villager then reckoned with it. Such a speech is sent back while the table cannot know.
+- **The owner's own speech was cut at 100 characters.** A person may now write 200 (600 in English), and the seats read all of it (they
+  were given the first 160 before, which also cut long English speeches).
+
+- **No werewolf claimed the seer** against the real one, though the plan says one should: each thought another would. The owner, asked:
+  "先商量好". The werewolf who proposes the first kill now also says who claims the seer tomorrow (not the one attacked; "none" is allowed; a model that
+  forgets the field is not asked again, the last of them does it). It is part of the kill's private event, `knife.seer`, so only the werewolves
+  hear it, from `WWRef.view().wolf.claimer`: the others leave it to that seat, and if it goes out without having claimed one of them may. It need not claim: "没必要一定要跳，因为位置很重要！有把握了再跳",
+  so the seat is told what its place in the speaking order means and what silence costs, and judges for itself. A person who is a
+  werewolf reads the plan with the kill and again when they speak, and may do as they like. Rule bots:
+  a rival claim is worth 49 to 69% at six seats, 61 to 74 at nine, 67 to 78 at twelve to the werewolves.
+
+**The end of a game** (0.10.0, the owner, 2026-12-24). Export and share were two rows of a small screen; now one. The share picture used to take the line the
+rules liked best (`WWP.choose`); now that line is only inked first, and a tap in the talk (or up and down, A, B) takes any other: a speech, the words
+after the game, or a thought behind a vote or a night's move, which the picture shows as what was done and what was thought. The player's own
+speeches can be picked too; the picture then says a person said it, and shows no thought.
+
+HOME wants a hold (`PAD.guard`) while a game is on the table, as in the other games, and after it until it has been exported: a finished
+game is not kept. The menu, its pages and a replay let go at once.
+
+## Must the seer claim on day 1? (0.10.0)
+
+"按照理论，预言家第一天一定要跳吗？其实高端局预言家和好人打配合也挺常见的" (the owner, 2026-12-24). The guides that say yes argue from the sheriff's badge and from the check that
+is lost with a dead seer (https://www.langrensha.net/strategy/2020122301.html); we have no sheriff, and one author argues for day 2
+(https://www.9game.cn/lrs/1614964.html). Rule bots, where the werewolf only answers a claim (`answer-only`) and the seer without a werewolf to show
+waits until day 2 (`seer-hides`), wolf win rate with guesses 40 / 55 / 70% right:
+
+| | 6 | 9 | 12 |
+|---|---|---|---|
+| claims on day 1 | 78 / 63 / 45 | 88 / 72 / 48 | 93 / 79 / 51 |
+| hides until day 2 | 79 / 63 / 45 | 86 / 70 / 45 | 91 / 76 / 50 |
+
+So a little better at nine and twelve, the same at six; but when a werewolf has claimed first, waiting costs up to 8 points. The seer now judges:
+at once with a werewolf found, a rival, or the vote turning on them; else they may hide a day and steer without saying what they know. The good side plays along:
+nobody calls for the seer or guesses aloud who it is, and when somebody dies they look back at whom that player stood by. Not measured with a model.
+
+## The claims, tried against the record (0.10.0)
+
+The owner's second twelve-seat game (2026-12-24, level 0, a small fast model): "这局有点混乱啊，你分析下，是平民智力太低还是？" The seer (6) called 5 a werewolf on
+day 1 and nobody claimed against them. Five speakers waited for 5 to answer, who had already spoken; three good players abstained, two voted for the seer, and four votes to three put
+the seer out. On day 2 a werewolf (7) claimed the seer with 6's own check and one on the hunter, and the witch believed it because that check fitted the player she had poisoned.
+On day 3 two werewolves were left of six and the witch reckoned with four. A villager thought they were the guard and asked for a vote on a player who was out.
+
+What the table lacked was said by nobody, though all of it follows from the public record. The referee (`WWRef.stories`, `turned`) now says it every day, the same words for every seat:
+
+- a seer claim that stands alone, who has had a turn since and who has not, and that an early check is no sign of a lie;
+- an accused player who gets no turn before the vote: do not wait for them;
+- a check that repeats another claimant's; what a late claimant must have known on an earlier day and how they voted then; a claim proven false (a "werewolf" who was the hunter or the idiot);
+- once one claim is proven false and one still stands: which seats are werewolves if it is real, how many more there are and among whom, and who voted that seer out. THE COUNT goes by that number.
+  In 1,200 rule-bot games it was right every time it was given (258 votes; the false claims were a werewolf's 280 times of 280);
+- who asked aloud for one vote and gave another.
+
+The gods get the rule the villagers had (believe one claim nobody objects to), and the advice to show their card once the next wrong vote gives the werewolves half the votes. The rules say there is no guard and no sheriff,
+villagers and the idiot are told every turn that they learned nothing at night, and a speech that asks for a vote on somebody out goes back once. Not measured with a model. A lone claim is not proof: with bots whose
+seer hides on day 1 it was the real one 55 / 66 / 76% of the time at 6 / 9 / 12.
+
+## The page before a game (0.10.0)
+
+"我上一次都完全没注意到第一行AI水平的选择" (the owner, 2026-12-24): the boards were three large cards that started the game at a tap, and the level a row above them,
+which the eye passed over. Now the page is two rows alike in weight, how many play and how strong the AI is, each choice with a word on what it means, and one key that starts and says what it
+starts: "12 人，AI 中级，约 67 万 token". A tap on a choice starts nothing. The last choices are kept, so one tap still starts the usual game. Arrows: up and down change the row, left and right
+the choice, A starts. It fits 331 x 359 without scrolling. The level then stands at the foot of the table all game long, and beside the tokens once it is over.
