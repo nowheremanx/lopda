@@ -62,7 +62,7 @@ test("a still finger stops the bike, at once", () => {
 test("one bus at a time, its lane dark for over a second first, and only those who cross it are hit", () => {
   let crashes = 0, buses = 0;
   for (let seed = 1; seed <= 12; seed++) {
-    const R = CK.run({ seed, day: 1 + seed % 4 }); R.begin(); let since = 0;
+    const R = CK.run({ seed, day: 1 + seed % 6 }); R.begin(); let since = 0;
     while (!R.over) {
       R.step(DT);
       for (const e of R.events.splice(0)) {
@@ -80,9 +80,9 @@ test("one bus at a time, its lane dark for over a second first, and only those w
 });
 
 /* a scripted rider who looks at the street every `think` seconds and sleeps through `err` of the corners */
-function play(seed, { err, think, day = 1, refuse = false }) {
-  const R = CK.run({ seed, day }), G = R.G, me = R.me, rnd = mulberry32(seed * 31); R.begin();
-  let next = 0, seen = -1, asleep = false;
+function play(seed, { err, think, day = 1, refuse = false, heat = 0, gear = {} }) {
+  const R = CK.run({ seed, day, heat, gear }), G = R.G, me = R.me, rnd = mulberry32(seed * 31); R.begin();
+  let next = 0, seen = -1, asleep = false; const log = [];
   while (!R.over) {
     if (R.t >= next && me.down <= 0) {
       next = R.t + think;
@@ -90,7 +90,7 @@ function play(seed, { err, think, day = 1, refuse = false }) {
       for (const o of R.orders) {
         if (o.on ? me.bag.length >= CK.TUNE.bag : o.by !== me) continue;
         if (refuse && o.on && o.junk) continue;
-        const p = o.on ? o.shop : o.home, d = R.far(me, p); if (d < least) { least = d; goal = p; }
+        const p = o.on ? o.shop : o.home, d = R.far(me, p) - (o.nag && !o.on ? 40 : 0); if (d < least) { least = d; goal = p; }
       }
       const road = me.from * 100 + me.to; if (road !== seen) { seen = road; asleep = rnd() < err; }
       if (goal && !asleep) {
@@ -109,9 +109,9 @@ function play(seed, { err, think, day = 1, refuse = false }) {
         }
       }
     }
-    R.step(DT); R.events.length = 0;
+    R.step(DT); log.push(...R.events.splice(0));
   }
-  return R;
+  R.log = log; return R;
 }
 test("小飞 beats a sleepy rider, loses to an awake one, and nobody runs dry", () => {
   const wins = (o) => { let n = 0; for (let s = 1; s <= 8; s++) { const R = play(s, o); if (R.me.done > R.him.done) n++; assert.ok(R.me.done >= 15 && R.him.done >= 15, `${R.me.done} : ${R.him.done}`); } return n; };
@@ -119,20 +119,19 @@ test("小飞 beats a sleepy rider, loses to an awake one, and nobody runs dry", 
   assert.ok(wins({ err: 0.03, think: 0.25 }) >= 7);
 });
 
-test("the days get harder, up to a last one that a good rider still wins", () => {
-  const lead = (day, o) => { let n = 0; for (let s = 1; s <= 8; s++) { const R = play(s, { ...o, day }); n += R.me.earn - R.best().earn; } return n / 8; };
-  const casual = { err: 0.2, think: 0.5 }, [one, two, three, four] = [1, 2, 3, 4].map((d) => lead(d, casual));
-  assert.ok(one > 5 && two > -5 && three < one && four < two, `${one} ${two} ${three} ${four}`);
-  assert.ok(four < 10 && four > -60, `day four ${four}`);
-  assert.ok(lead(4, { err: 0.03, think: 0.25 }) > 20);
+test("winning makes the next day hotter and losing cools it, and a good rider still wins at the start of the endless days", () => {
+  const lead = (day, heat, o) => { let n = 0; for (let s = 1; s <= 8; s++) { const R = play(s, { ...o, day, heat }); n += R.me.earn - R.best().earn; } return n / 8; };
+  const casual = { err: 0.2, think: 0.5 }, cold = lead(6, CK.HEAT[0], casual), mild = lead(6, 0, casual), hot = lead(6, CK.HEAT[1], casual);
+  assert.ok(lead(1, 0, casual) > 5); assert.ok(cold > mild && mild > hot, `${cold} ${mild} ${hot}`); assert.ok(cold > 0 && hot < 0);
+  assert.ok(lead(6, 0, { err: 0.03, think: 0.25 }) > 20);
 });
 
 test("day one pays the same for every order; from day two the price goes by the distance; junk and gold come on day three", () => {
-  for (const [day, kinds] of [[1, ""], [2, ""], [3, "gold junk"], [4, "gold junk"]]) {
+  for (const [day, kinds] of [[1, ""], [2, ""], [3, "gold junk"], [4, "gold junk nag"], [5, "gold junk nag"]]) {
     const seen = new Set(), pays = new Set();
     for (let seed = 1; seed <= 6; seed++) {
       const R = CK.run({ seed, day }); R.begin();
-      while (!R.over) { if (R.t > 40 && R.t < 40.02) R.gold += day > 2 ? 1 : 0; R.step(DT); for (const e of R.events.splice(0)) if (e.type === "order" || e.type === "gold") { const o = e.o; if (o.junk) { seen.add("junk"); assert.equal(o.pay, 1); } else if (o.gold) { seen.add("gold"); assert.equal(o.pay, CK.TUNE.gold); } else pays.add(o.pay); } }
+      while (!R.over) { if (R.t > 40 && R.t < 40.02) R.gold += day > 2 ? 1 : 0; R.step(DT); for (const e of R.events.splice(0)) if (e.type === "order" || e.type === "gold") { const o = e.o; if (o.junk) { seen.add("junk"); assert.equal(o.pay, 1); } else if (o.gold) { seen.add("gold"); assert.equal(o.pay, CK.TUNE.gold); } else if (o.nag) { seen.add("nag"); assert.ok(o.pay >= 8); } else pays.add(o.pay); } }
     }
     assert.equal([...seen].sort().join(" "), kinds, `day ${day}`);
     if (day === 1) assert.deepEqual([...pays], [5]); else assert.ok(pays.size > 5 && Math.min(...pays) >= 3 && Math.max(...pays) <= 14, [...pays].join());
@@ -171,6 +170,51 @@ test("neither taking everything nor refusing all junk wins every time", () => {
     let won = 0; for (let s = 1; s <= 10; s++) won += play(s, { err: 0.1, think: 0.35, day, refuse }).won() ? 1 : 0;
     assert.ok(won > 0 && won < 10, `day ${day}, ${refuse ? "no junk" : "everything"}: ${won} of 10`);
   }
+});
+
+test("催命鬼 waits for nobody: a miss costs a fine and a point, and the bag is free again", () => {
+  const R = CK.run({ seed: 4, day: 4 }); R.begin(); R.step(DT);
+  const far = R.G.places.find((p) => !p.shop && R.far(R.me, p) > 100), nag = { pay: 12, nag: true, id: 77, on: false, by: R.me, born: 0, limit: 6, due: R.t + 0.1, shop: far, home: far };
+  R.me.bag.push(nag); R.orders.push(nag); R.me.earn = 40; R.rating = 1; const log = go(R, 0.3);
+  assert.ok(log.some((e) => e.type === "angry" && e.cost === CK.TUNE.fine)); assert.equal(R.me.earn, 40 - CK.TUNE.fine); assert.equal(R.rating, 0); assert.ok(!R.me.bag.includes(nag));
+  /* they are worth the hurry, and can be made: most of those taken arrive */
+  let taken = 0, angry = 0; for (let s = 1; s <= 6; s++) { const Q = play(s, { err: 0.03, think: 0.25, day: 8 }); taken += Q.log.filter((e) => e.type === "pick" && e.who === "me" && e.o.nag).length; angry += Q.log.filter((e) => e.type === "angry").length; }
+  assert.ok(taken > 20 && angry * 4 < taken && angry > 0, `${angry} of ${taken}`);
+});
+
+/* put the bus on top of you */
+function crash(gear, day = 2) {
+  const R = CK.run({ seed: 1, day, gear }); R.begin(); R.me.earn = 100;
+  for (let i = 0; i < 60 * 60 && !R.over; i++) { const c = R.bus; if (c && Math.abs(c.hx * R.me.hx + c.hy * R.me.hy) < 0.3) { c.p = c.way.h ? R.me.x : R.me.y; c.x = R.me.x; c.y = R.me.y; c.way = { ...c.way, line: (c.way.h ? R.me.y : R.me.x) }; R.me.earn = 100; }
+    R.step(DT); const e = R.events.splice(0).find((q) => q.type === "guard" || (q.type === "crash" && q.who === "me")); if (e) return { R, e }; }
+  assert.fail("no bus came");
+}
+test("a crash costs the doctor's bill; a helmet halves it; a guard takes the hit and is gone", () => {
+  assert.equal(crash({}).e.bill, CK.TUNE.bill); assert.equal(crash({ helmet: 1 }).e.bill, CK.TUNE.bill / 2); assert.equal(crash({}, 1).e.bill, 0, "day one is free");
+  const { R, e } = crash({ guard: 2 }); assert.equal(e.type, "guard"); assert.equal(R.guard, 1); assert.equal(R.me.down, 0); assert.equal(R.me.earn, 100);
+});
+
+test("a motor is faster, an alarm keeps the others in bed, dinner and the livestream stretch a push and a run", () => {
+  const top = (gear) => { const R = CK.run({ seed: 1, day: 2, gear }); R.begin(); let v = 0; for (let i = 0; i < 600; i++) { R.step(DT); if (R.me.boost <= 0) v = Math.max(v, R.me.v); } return v; };
+  assert.ok(top({ motor: 4 }) > top({}) * 1.05); assert.ok(CK.TUNE.fast * 1.16 < 85, "still a speed for a thumb");
+  const out = (gear) => { const R = CK.run({ seed: 1, day: 2, gear }); R.begin(); return go(R, 20).length && R.rivals.map((m) => m.out); };
+  const R = CK.run({ seed: 1, day: 2, gear: { early: 3 } }); R.begin(); go(R, 13); assert.ok(R.rivals.some((m) => !m.out)); assert.ok(out({}).every(Boolean));
+  assert.ok(CK.run({ gear: { mood: 1 } }).chain > CK.run({}).chain);
+});
+
+test("money over forty days: nobody is locked in debt, a casual rider's bike gets better, and it is never bought out in a week", () => {
+  const career = (o, seed) => {
+    let cash = 0, heat = 0, wins = 0; const g = { guard: 0, helmet: 0, motor: 0, early: 0 }, at = [];
+    for (let day = 1; day <= 24; day++) {
+      for (const w of ["guard", "helmet", "motor", "early"]) { const p = CK.price(w, g[w]); if (p && cash >= p) { cash -= p; g[w]++; } }
+      const R = play(seed * 100 + day, { ...o, day, heat, gear: g }), rent = CK.rent(day, wins); g.guard = R.guard;
+      if (R.won()) wins++; if (day > 3) heat = Math.max(CK.HEAT[0], Math.min(CK.HEAT[1], heat + (R.won() ? 1 : -1)));
+      cash = Math.max(0, cash + R.me.earn + (R.won() ? CK.PRIZE : 0) - rent); at.push(g.motor + g.early + g.helmet);
+    }
+    return { at, wins, cash };
+  };
+  const good = career({ err: 0.03, think: 0.25 }, 1), casual = career({ err: 0.2, think: 0.5 }, 2), poor = career({ err: 0.4, think: 0.7 }, 3);
+  assert.ok(good.at[6] < 8, `everything by day seven: ${good.at}`); assert.ok(casual.at[23] > 3, `${casual.at}`); assert.ok(casual.wins > 5 && casual.wins < 21, `${casual.wins}`); assert.ok(poor.at[23] >= 1, `${poor.at}`);
 });
 
 test("老周 lets the bus go by and only takes what is on his way; 学霸 stands where the next order comes", () => {
@@ -263,33 +307,37 @@ test("the pause key stops everything; a swipe rides on", () => {
   drag(200, 400, 0, -30); assert.equal(S().phase, "ride"); run(0.5); assert.ok(S().run.t > t);
 });
 
-test("three minutes end on the result, and one press rides again", () => {
+test("three minutes end on the result, then the room, then the next day", () => {
   const { app, S, drag, run, heard } = start(331, 473, "en"); run(0.2); drag(200, 400, 30, 0);
   run(181.5); assert.equal(S().phase, "over");
   assert.ok(heard.sfx.includes("win") || heard.sfx.includes("lose"));
   const st = app.ctx.get("game").stage, y = (st.y + 172) * st.k;
   run(1); app.pointerRaw("pointerdown", 160, y); app.frame(); app.pointerRaw("pointerup", 160, y); app.frame();
+  assert.equal(S().phase, "room"); assert.equal(S().day, 2, "the day passes, won or lost");
+  app.pointerRaw("pointerdown", 160, (st.y + 204) * st.k); app.frame(); app.pointerRaw("pointerup", 160, (st.y + 204) * st.k); app.frame();
   assert.equal(S().phase, "ready"); assert.equal(S().run.t, 0);
 });
 
-test("the day comes back, a win opens the next one, and junk in the save is day one", async () => {
-  const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
-  for (const [saved, day] of [[{ v: 2, day: 4, best: [9, 9, 9, 9] }, 4], [{ v: 2, day: 77, best: "x" }, 4], [{ v: 1, day: 3, best: [31, 9, 9], king: true }, 2], [{ v: 1, day: 1, best: [12, 0, 0] }, 1], [{ v: 1, day: "?" }, 1], [null, 1], [{ v: 9, day: 2 }, 1]]) {
-    const { S, app } = start(331, 473, "zh", saved); await settle(); assert.equal(S().day, day); assert.equal(S().run.rivals.length, Math.min(3, day));
-    /* the first saves counted orders; day one is the same day, so its record becomes money */
-    if (saved && saved.v === 1 && saved.day === 3) { const k = app.ctx.get("SAVE"); assert.deepEqual([...k.best], [155, 0, 0, 0]); assert.equal(k.king, false); }
+const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
+test("saves: the days and records of the first two shapes become a day and savings; junk is day one; a newer one is left alone", async () => {
+  const cases = [[{ v: 2, day: 4, best: [205, 180, 190, 90], king: true }, 5, 665], [{ v: 2, day: 3, best: [100, 50, 0, 0] }, 3, 150], [{ v: 1, day: 3, best: [31, 9, 9], king: true }, 2, 155], [{ v: 1, day: "?" }, 1, 0], [null, 1, 0], [{ v: 9, day: 2 }, 1, 0],
+    [{ v: 3, day: 12, cash: 77, wins: 3, heat: 99, gear: { guard: 9, motor: 2, food: 1 } }, 12, 77], [{ v: 3, day: -4, cash: "x", gear: 5 }, 1, 0]];
+  for (const [saved, day, cash] of cases) {
+    const { S, app } = start(331, 473, "zh", saved); await settle(); const k = app.ctx.get("SAVE");
+    assert.equal(S().day, day); assert.equal(k.cash, cash, JSON.stringify(saved)); assert.equal(S().phase, day > 1 ? "room" : "ready");
+    if (day === 12) { assert.equal(k.heat, CK.HEAT[1]); assert.equal(k.gear.guard, 3); assert.equal(S().run.guard, 3); }
   }
-  /* a tap on the line with the day goes round the days you have reached; anywhere else sets off */
-  { const { S, app, run } = start(331, 473, "zh", { v: 2, day: 3, best: [] }); await settle(); run(0.2);
-    const st = app.ctx.get("game").stage, tap = (x, y) => { app.pointerRaw("pointerdown", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); app.pointerRaw("pointerup", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); };
-    tap(40, 96); assert.equal(S().day, 1); tap(40, 96); assert.equal(S().day, 2); assert.equal(S().phase, "ready"); tap(80, 190); assert.equal(S().phase, "ride"); assert.equal(S().day, 2); }
-  { const { drag, run, heard } = start(331, 473, "zh", { v: 9, day: 2 }); await settle(); run(0.2); drag(200, 400, 30, 0); run(182); assert.equal(heard.saves.length, 0, "a newer version's save is left alone"); }
-  const { S, app, drag, run, heard } = start(331, 473); await settle(); run(0.2); drag(200, 400, 30, 0); run(1);
-  S().run.me.earn = 999; run(181);
-  assert.equal(S().phase, "over"); assert.equal(heard.saves.at(-1).day, 2); assert.ok(heard.saves.at(-1).best[0] >= 999);
-  const st = app.ctx.get("game").stage, y = (st.y + 172) * st.k;
-  run(1); app.pointerRaw("pointerdown", 160, y); app.frame(); app.pointerRaw("pointerup", 160, y); app.frame();
-  assert.equal(S().day, 2); assert.equal(S().phase, "ready");
+  const { drag, run, heard } = start(331, 473, "zh", { v: 9, day: 2 }); await settle(); run(0.2); drag(200, 400, 30, 0); run(182); assert.equal(heard.saves.length, 0);
+});
+
+test("the room: a press buys once, what you cannot pay stays on the shelf, and the day's money comes home less the rent", async () => {
+  const { S, app, drag, run, heard } = start(331, 473, "zh", { v: 3, day: 3, cash: 150, wins: 2, gear: {} }); await settle(); run(0.2);
+  const st = app.ctx.get("game").stage, k = app.ctx.get("SAVE"), tap = (x, y) => { app.pointerRaw("pointerdown", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); app.pointerRaw("pointerup", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); };
+  tap(40, 100); assert.equal(k.gear.guard, 1); assert.equal(k.cash, 125); tap(120, 100); assert.equal(k.gear.helmet, 1); assert.equal(k.cash, 5);
+  tap(40, 135); assert.equal(k.gear.motor, 0); assert.equal(k.cash, 5); assert.equal(heard.saves.length, 2); assert.equal(heard.saves.at(-1).cash, 5);
+  tap(80, 204); assert.equal(S().phase, "ready"); assert.equal(S().run.guard, 1); run(0.2); drag(200, 400, 30, 0); run(1);
+  S().run.me.earn = 999; run(181); assert.equal(S().phase, "over");
+  const s = heard.saves.at(-1); assert.equal(s.day, 4); assert.equal(s.wins, 3); assert.equal(s.cash, 5 + S().run.me.earn + CK.PRIZE - CK.rent(3, 2)); assert.equal(s.gear.guard, S().run.guard);
 });
 
 test("the song parses, and its channels are eight bars each", () => {
