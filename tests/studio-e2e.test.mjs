@@ -2384,6 +2384,52 @@ test("studio: a note is added, its pitch changed, removed, and the lengths re-ti
   assert.deepEqual(errors, []);
 });
 
+test("studio: the key beside a row cuts that beat in triplets, a hit there survives a reload, and going round gives the beat back (12.26)", { skip, timeout: 60000 }, async (t) => {
+  const { p, errors } = await rtPage(t);
+  await studioOpen(p);
+  await skipTour(p);
+  const cells = () => p.locator("#studio-grid .st-cell").count();
+  const key = (n) => p.locator("#studio-beats .st-beat").nth(n);
+  const kicks = async () => (await storedSong(p)).patterns[0].notes.drums.filter((n) => n.key === "kick").map((n) => n.t);
+  const waitKicks = async (want) => {
+    const end = Date.now() + 6000;
+    for (;;) {
+      let got = null;
+      try { got = await kicks(); } catch { /* not written yet */ }
+      if (JSON.stringify(got) === JSON.stringify(want)) return;
+      if (Date.now() > end) throw new Error(`stored kicks are ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
+      await p.waitForTimeout(50);
+    }
+  };
+
+  /* beat 2 holds the demo kick on step 8: 4, 3, 6 and back to the beat that was there */
+  for (const [div, n] of [["3", 15], ["6", 18], ["4", 16]]) {
+    await key(1).click();
+    assert.equal(await key(1).getAttribute("data-div"), div);
+    assert.equal(await cells(), n, `a beat cut in ${div}`);
+  }
+  assert.ok(await cellOn(p, 7), "the kick is back on step 8");
+
+  /* beat 4 is empty: cut it in 3 and put a hit in the middle */
+  await key(3).click();
+  assert.equal(await cells(), 15);
+  await p.locator('#studio-grid .st-cell[data-step="13.33"]').click();
+  await waitKicks([0, 168, 240, 320]);
+  const wide = await cellWidths(p);
+  assert.ok(wide[14].w > wide[0].w + 8, "three cells share the row that four share");
+  await p.locator('#studio-tabs .st-tab[data-drum="snare"]').click();
+  assert.equal(await cells(), 16, "only the kick's beat is cut");
+  await p.locator('#studio-tabs .st-tab[data-drum="kick"]').click();
+
+  await p.click("#home-key");
+  await p.waitForTimeout(250);
+  await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
+  await p.locator("#home .app", { hasText: "四轨机" }).click();
+  await p.waitForFunction(() => document.querySelectorAll("#studio-grid .st-cell").length === 15);
+  assert.ok(await cellOn(p, 13.33), "the triplet hit is still there after the reload");
+  assert.deepEqual(errors, []);
+});
+
 test("studio: the second chord becomes VI/Fmaj9 and removing it re-ties the first to the whole bar", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await rtPage(t);
   await studioOpen(p);
@@ -3534,10 +3580,10 @@ test("studio: every screen fits at 375x667 with 44 px buttons and 56 px grid cel
     });
     assert.deepEqual(bad.out, [], `${screen}: nothing overflows the 331x359 view: ${JSON.stringify(bad)}`);
     assert.ok(bad.scroll <= bad.client && bad.sw <= bad.cw, `${screen}: the view does not scroll at 331x359`);
-    /* the 44 px rule holds for every button that is not one of the 16 drum/note grid cells */
+    /* the 44 px rule holds for every button that is not one of the grid cells, or a beat key, as tall as its row of cells */
     const small = await q.$$eval("#v-studio button", (els) => els.filter((e) => {
       const r = e.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0 || e.classList.contains("st-cell")) return false;
+      if (r.width <= 0 || r.height <= 0 || e.classList.contains("st-cell") || e.classList.contains("st-beat")) return false;
       return r.width < 44 - 0.5 || r.height < 44 - 0.5;
     }).map((e) => ({ id: e.id || e.className, text: e.textContent.trim(), w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })));
     assert.deepEqual(small, [], `${screen}: every non-cell button is at least 44 px at 331x359: ${JSON.stringify(small)}`);

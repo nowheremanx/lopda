@@ -6,7 +6,7 @@
  *
  *   LopdaStudioEdit.apply(song, [{op:"setBpm", value:96}, ...]) -> {song, ops} | {song, error, at}
  *
- * Steps are 0-based 16th steps, patterns 0-15 (A-P), degrees are the grid's scale degrees, velocities and volumes are
+ * Steps are 0-based 16th steps, or a triplet's place between them (5.33, studio-song.js stepTick), patterns 0-15 (A-P), degrees are the grid's scale degrees, velocities and volumes are
  * 0..1. The operations are deliberately the ones the screens already understand; a track's notes are re-tied by the
  * song helpers, so an edit cannot leave a broken length. setChain replaces the whole song chain (1-96 slots naming
  * patterns 0-15) and fills in any pattern it names that does not exist yet. No DOM, no LP: Node tests run it.
@@ -95,13 +95,13 @@ function one(song,op,at){
       return mix(song,op.track,{mute:op.mute},at);
     case "setDrum":
       if(!int(op.pattern) || op.pattern<0 || op.pattern>=S.PATTERNS_MAX || S.DRUMS.indexOf(op.drum)<0 ||
-         !int(op.step) || op.step<0 || op.step>=S.STEPS) return fail("value",at);
+         S.stepTick(op.step)===null) return fail("value",at);
       if(typeof op.on!=="undefined" && typeof op.on!=="boolean") return fail("value",at);
       next=S.setDrum(song,op.pattern,op.drum,op.step,op.on!==false,op.vel);
       return {song:next};
     case "setNote":
       if(NOTE_TRACKS.indexOf(op.track)<0 || !int(op.pattern) || op.pattern<0 || op.pattern>=S.PATTERNS_MAX ||
-         !int(op.step) || op.step<0 || op.step>=S.STEPS || !int(op.deg)) return fail("value",at);
+         S.stepTick(op.step)===null || !int(op.deg)) return fail("value",at);
       if(op.track==="chords" && (op.deg<0 || op.deg>5)) return fail("value",at);
       if(typeof op.vel!=="undefined" && (!num(op.vel) || op.vel<0 || op.vel>1)) return fail("value",at);
       var extra={}, hasExtra=false;
@@ -121,14 +121,14 @@ function one(song,op,at){
       }
       if(op.vel===0){
         if(hasExtra) return fail("value",at);
-        next=S.setRest(song,op.pattern,op.track,op.step*S.STEP); return {song:next};
+        next=S.setRest(song,op.pattern,op.track,S.stepTick(op.step)); return {song:next};
       }
-      next=S.setNote(song,op.pattern,op.track,op.step*S.STEP,op.deg,op.vel,hasExtra?extra:undefined);
+      next=S.setNote(song,op.pattern,op.track,S.stepTick(op.step),op.deg,op.vel,hasExtra?extra:undefined);
       return {song:next};
     case "setNoteExtra":
       if(NOTE_TRACKS.indexOf(op.track)<0 || !int(op.pattern) || op.pattern<0 || op.pattern>=S.PATTERNS_MAX ||
-         !int(op.step) || op.step<0 || op.step>=S.STEPS) return fail("value",at);
-      next=S.noteAt(song,op.pattern,op.track,op.step*S.STEP);
+         S.stepTick(op.step)===null) return fail("value",at);
+      next=S.noteAt(song,op.pattern,op.track,S.stepTick(op.step));
       if(!next) return fail("value",at);
       var patch={}, any=false, nonNull=false;
       if(op.track==="chords"){
@@ -148,17 +148,17 @@ function one(song,op,at){
       if(!any) return fail("value",at);
       /* a rest has no optional fields; removing fields that are not there is a harmless no-op */
       if(S.isRest(next)) return nonNull ? fail("value",at) : {song:song};
-      next=S.setNoteExtra(song,op.pattern,op.track,op.step*S.STEP,patch);
+      next=S.setNoteExtra(song,op.pattern,op.track,S.stepTick(op.step),patch);
       return {song:next};
     case "setRest":
       if(NOTE_TRACKS.indexOf(op.track)<0 || !int(op.pattern) || op.pattern<0 || op.pattern>=S.PATTERNS_MAX ||
-         !int(op.step) || op.step<0 || op.step>=S.STEPS) return fail("value",at);
-      next=S.setRest(song,op.pattern,op.track,op.step*S.STEP);
+         S.stepTick(op.step)===null) return fail("value",at);
+      next=S.setRest(song,op.pattern,op.track,S.stepTick(op.step));
       return {song:next};
     case "removeNote":
       if(NOTE_TRACKS.indexOf(op.track)<0 || !int(op.pattern) || op.pattern<0 || op.pattern>=S.PATTERNS_MAX ||
-         !int(op.step) || op.step<0 || op.step>=S.STEPS) return fail("value",at);
-      next=S.removeNote(song,op.pattern,op.track,op.step*S.STEP);
+         S.stepTick(op.step)===null) return fail("value",at);
+      next=S.removeNote(song,op.pattern,op.track,S.stepTick(op.step));
       return {song:next};
     case "clearTrack":
       if(ALL_TRACKS.indexOf(op.track)<0 || !int(op.pattern) || op.pattern<0 || op.pattern>=S.PATTERNS_MAX) return fail("value",at);

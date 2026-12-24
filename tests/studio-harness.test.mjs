@@ -473,7 +473,7 @@ test("readScore: a good score becomes a song", async () => {
 });
 
 test("readScore: strict error asks once more with a 1-based bar and beat", async () => {
-  const bad = tinyScore(["1234", "123", "1", "0"]), stages = [];
+  const bad = tinyScore(["1234", "12345", "1", "0"]), stages = [];
   const ask = makeAsk([bad, tinyScore()]);
   const out = await H.readScore({ text: "1=C", ask, now: 1000, onStage: (s) => stages.push(s) });
   assert.equal(S.validate(out.song).error, undefined);
@@ -483,7 +483,7 @@ test("readScore: strict error asks once more with a 1-based bar and beat", async
 });
 
 test("readScore: two invalid objects fall back to lenient beats and retain lost codes", async () => {
-  const bad = tinyScore(["1234", "123", "1", "0"]);
+  const bad = tinyScore(["1234", "12345", "1", "0"]);
   const out = await H.readScore({ text: "own exercise", ask: makeAsk([bad, bad]), now: 1000 });
   assert.equal(S.validate(out.song).error, undefined);
   assert.ok(plain(out.lost).includes("beat:1.2"));
@@ -507,7 +507,7 @@ test("readScore: stop stops an ask that never resolves", async () => {
 });
 
 test("readScore: a garbage retry falls back to the first usable score object", async () => {
-  const bad = tinyScore(["1234", "123", "1", "0"]);
+  const bad = tinyScore(["1234", "12345", "1", "0"]);
   const out = await H.readScore({ text: "score", ask: makeAsk([bad, "not JSON"]), now: 1000 });
   assert.equal(S.validate(out.song).error, undefined);
   assert.ok(plain(out.lost).includes("beat:1.2"));

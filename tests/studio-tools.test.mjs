@@ -306,3 +306,15 @@ test("stop: everything after beat 3 goes, the band hits beat 3 and the tracks re
     assert.ok(after.length === 1 && after[0].vel === 0, tr + " rests from step 10");
   }
 });
+
+test("triplets: melody and groove take decimal steps, and a step off both grids is refused (12.26)", () => {
+  const out = T.run(fresh(), { tool: "melody", pattern: 0, notes: [[0, 0], [4, 2], [5.33, 3], [6.67, 4], [8, 5]] });
+  const song = apply(fresh(), out.ops).song;
+  assert.deepEqual(plain(song.patterns[0].notes.melody.map((n) => n.t)), [0, 96, 128, 160, 192]);
+  assert.equal(S.divOf(song, 0, "melody", 1), 3);
+  assert.equal(S.validate(song).error, undefined);
+  const shuffle = apply(fresh(), T.run(fresh(), { tool: "groove", pattern: 0, style: "shuffle-a", energy: 1 }).ops).song;
+  assert.equal(S.validate(shuffle).error, undefined);
+  assert.ok(shuffle.patterns[0].notes.drums.some((n) => n.t % S.STEP), "a shuffle has hits between the 16ths");
+  assert.ok(T.run(fresh(), { tool: "melody", pattern: 0, notes: [[4.5, 2]] }).error, "4.5 is on no grid");
+});

@@ -183,7 +183,6 @@ function applyWhy(a,ops){
 /* The harmony check over the patterns some operations touched: "" when they stay in the key (12.20.9). A key or
    scale change re-reads every pattern, since it moves every chord. */
 function keyIssues(song,ops){
-  if(!TH) return "";
   var ps=[], seen={}, i, o, all=false, why;
   for(i=0;i<ops.length;i++){
     o=ops[i];
@@ -191,6 +190,9 @@ function keyIssues(song,ops){
     if(int(o.pattern) && !seen["$"+o.pattern]){ seen["$"+o.pattern]=true; ps.push(o.pattern); }
     if(o.op==="copyPattern" && int(o.to) && !seen["$"+o.to]){ seen["$"+o.to]=true; ps.push(o.to); }
   }
+  /* and a beat the grid could not draw: 16ths and triplets at once (12.26) */
+  for(i=0;i<ps.length;i++){ why=S.mixedBeat(song,ps[i]); if(why) return "pattern "+label(song,ps[i])+": "+why; }
+  if(!TH) return "";
   why=TH.songIssues(song,all ? null : ps);
   return why.length ? why.slice(0,3).join("; ") : "";
 }
@@ -426,6 +428,8 @@ function melodyCheck(song,s,specs,others,tries){
       var ap=E.apply(tried,tr.ops);
       if(!ap.song) return {error:"bar "+(k+1)+" cannot be written: "+applyWhy(ap,tr.ops)};
       tried=ap.song;
+      var mixed=S.mixedBeat(tried,s.patterns[k]);
+      if(mixed) issues.push("bar "+(k+1)+": "+mixed);
       if(TH) issues=issues.concat(TH.patternIssues(tried,s.patterns[k]).map(function(m){ return m.replace(/pattern [A-P] /,"bar "+(k+1)+" "); }));
     }
     if(issues.length) return {error:issues.slice(0,3).join("; ")};

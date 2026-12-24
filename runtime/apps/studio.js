@@ -56,7 +56,7 @@ var T={
   dirty:false, saveTimer:0,
   /* the editor: which screen, which pattern, the focus box and the per-track selections (memory only) */
   drum:"kick", focus:0, kb:false, screen:"drums", pat:0, slot:0,
-  noteSel:{bass:-1,melody:-1}, noteDeg:{bass:0,melody:0}, oct:{bass:0,melody:0}, chordSel:-1, chordDeg:0,
+  noteSel:{bass:-1,melody:-1}, noteDeg:{bass:0,melody:0}, oct:{bass:0,melody:0}, chordSel:-1, chordDeg:0, cut:null, cellSize:null,
   sheet:"", copyTo:-1, built:false, exporting:false, wavJob:null, awake:false,
   /* 12.15: undo/redo (memory), persistent versions and the project library */
   history:[], redo:[], snap:null, historySilent:false,
@@ -157,6 +157,20 @@ function pushHistory(){
   T.redo=[];
   T.snap=cur;
 }
+/* the lane the grid shows: the drum picked on the drums screen, else the note track */
+function gridLane(){ return noteTrack() || T.drum; }
+/* the cells on screen, one bar of them: 16, or fewer and more where a beat is cut in triplets (12.26) */
+function gridCells(){
+  return SONGS.cells(T.song,T.pat,gridLane()).filter(function(c){ return c.beat<4; });
+}
+/* a selected note is its tick; when its cell is gone (a shorter pattern, a beat cut another way) nothing is selected */
+function clampNoteSel(){
+  if(!T.noteSel) return;
+  ["bass","melody"].forEach(function(id){
+    var at=T.noteSel[id];
+    if(at>=0 && !SONGS.cells(T.song,T.pat,id).some(function(c){ return c.t===at; })) T.noteSel[id]=-1;
+  });
+}
 /* a restored or undone song may be shorter than the cursors: keep screen state inside it */
 function clampCursors(){
   if(!T.song) return;
@@ -164,12 +178,8 @@ function clampCursors(){
   var n=T.song.song && T.song.song.length ? T.song.song.length : 1;
   if(!(T.slot>=0)) T.slot=0;
   if(T.slot>n-1) T.slot=n-1;
-  var pat=T.song.patterns && T.song.patterns[T.pat];
-  var last=pat && pat.len>0 ? pat.len-1 : SONGS.STEPS-1;
-  if(T.noteSel){
-    if(T.noteSel.bass>last) T.noteSel.bass=last;
-    if(T.noteSel.melody>last) T.noteSel.melody=last;
-  }
+  clampNoteSel();
+  var last=gridCells().length-1;
   if(T.chordSel>1) T.chordSel=1;
   if(T.focus<0) T.focus=0;
   if(T.focus>(T.screen==="song"?n-1:last)) T.focus=T.screen==="song"?n-1:last;
@@ -695,12 +705,8 @@ function setSong(song){
   var n=T.song.song && T.song.song.length ? T.song.song.length : 1;
   if(!(T.slot>=0)) T.slot=0;
   if(T.slot>n-1) T.slot=n-1;
-  var pat=T.song.patterns && T.song.patterns[T.pat];
-  var last=pat && pat.len>0 ? pat.len-1 : SONGS.STEPS-1;
-  if(T.noteSel){
-    if(T.noteSel.bass>last) T.noteSel.bass=last;
-    if(T.noteSel.melody>last) T.noteSel.melody=last;
-  }
+  clampNoteSel();
+  var last=gridCells().length-1;
   if(T.chordSel>1) T.chordSel=1;
   if(T.screen==="song"){ if(T.focus>n-1) T.focus=n-1; }
   else if(T.focus>last) T.focus=last;
@@ -1118,14 +1124,10 @@ function auditionChord(deg,acc,q){
 }
 /* ---------- real-time recording (12.24) ----------
    REC arms a one-bar count-in; from the first bar boundary after arming every tap on the bass or melody keys (or a drum
-   tab) lands on the nearest 16th of the pattern on screen. The maths is SONGS.recStep; this file only reads the audio
+   tab) lands on the nearest cell of the pattern on screen, triplets included. The maths is SONGS.recTick; this file only reads the audio
    clock, maps the global tick onto the pattern the ears are on, and decides whether the tap is written or merely heard. */
 function recScreen(){
   return T.screen==="drums" || T.screen==="bass" || T.screen==="melody";
-}
-function recPatLen(){
-  var pat=T.song && T.song.patterns && T.song.patterns[T.pat];
-  return pat && pat.len>0 ? pat.len : SONGS.STEPS;
 }
 function tapLatency(){
   var ac=T.ctx || LP.SND.ctx;
@@ -1138,12 +1140,12 @@ function recTickAt(tapSec){
 }
 /* Writes go only to the pattern on screen, and only while the ears are on it: a queued pattern switch means the
    scheduler and the ears are on different bars, so the tap is auditioned and not written. */
-function recAt(tapSec){
+function recAt(tapSec,lane){
   if(T.rec==="off" || !T.song || !T.playing || T.mode!=="pattern") return -1;
   var tick=recTickAt(tapSec);
   if(T.rec==="count" && tick>=T.recStartTick){ T.rec="on"; renderRec(); }
   if(T.rec!=="on" || T.chainPat!==T.pat || T.playPat!==T.pat) return -1;
-  return SONGS.recStep(tapSec,T.startAt,T.song.bpm,recPatLen(),tapLatency());
+  return SONGS.recTick(tapSec,T.startAt,T.song.bpm,SONGS.cells(T.song,T.pat,lane),patternTicks(T.pat),tapLatency());
 }
 /* the first bar boundary after arming, on the one timeline that starts at T.startAt */
 function nextBarTick(){
@@ -1208,7 +1210,7 @@ function stopRecording(){
 function clearAndRerecord(){
   var track=screenTrack();
   if(!recScreen() || !T.loaded || !T.song || !track) return;
-  T.song=SONGS.clearTrack(T.song,T.pat,track);
+  T.song=SONGS.clearTrack(T.song,T.pat,track,true);   /* the beats stay cut as they are */
   if(track==="bass"||track==="melody") T.noteSel[track]=-1;
   touch();
   if(T.rec==="off") toggleRec();
@@ -1251,7 +1253,7 @@ function accLabel(acc){
 function selectedNote(track){
   var sel=T.noteSel[track], note;
   if(!track || sel<0 || !T.song) return null;
-  note=SONGS.noteAt(T.song,T.pat,track,sel*SONGS.STEP);
+  note=SONGS.noteAt(T.song,T.pat,track,sel);
   return note && !SONGS.isRest(note) ? note : null;
 }
 function selectedChord(){
@@ -1295,7 +1297,7 @@ function noteAccTap(){
   if(!note || !T.song) return;
   cur=accValue(note.acc);
   next=cur===0?1:cur===1?-1:0;
-  T.song=SONGS.setNoteExtra(T.song,T.pat,track,T.noteSel[track]*SONGS.STEP,{acc:next===0?null:next});
+  T.song=SONGS.setNoteExtra(T.song,T.pat,track,T.noteSel[track],{acc:next===0?null:next});
   touch();
   renderGrid(); renderKeys(); renderNav();
   auditionNote(track,note.deg,next,note.gate,note.orn);
@@ -1313,7 +1315,7 @@ function chordAccTap(){
 function setNoteGate(gate){
   var track=noteTrack(), note=track?selectedNote(track):null;
   if(!note || !T.song) return;
-  T.song=SONGS.setNoteExtra(T.song,T.pat,track,T.noteSel[track]*SONGS.STEP,{gate:gate===1?null:gate});
+  T.song=SONGS.setNoteExtra(T.song,T.pat,track,T.noteSel[track],{gate:gate===1?null:gate});
   touch();
   renderGrid(); renderKeys(); renderNav(); renderSheet();
   auditionNote(track,note.deg,note.acc,gate,note.orn);
@@ -1321,7 +1323,7 @@ function setNoteGate(gate){
 function setNoteOrn(orn){
   var track=noteTrack(), note=track?selectedNote(track):null;
   if(!note || !T.song) return;
-  T.song=SONGS.setNoteExtra(T.song,T.pat,track,T.noteSel[track]*SONGS.STEP,{orn:orn||null});
+  T.song=SONGS.setNoteExtra(T.song,T.pat,track,T.noteSel[track],{orn:orn||null});
   touch();
   renderGrid(); renderKeys(); renderNav(); renderSheet();
   auditionNote(track,note.deg,note.acc,note.gate,orn||null);
@@ -1394,7 +1396,7 @@ function clearPlaying(){
 /* the step / half / slot being heard, and only when the heard pattern is the one on screen (12.7) */
 function paintPlaying(force){
   if(force) T.painted=null;
-  var key="", c, node, nodes, step;
+  var key="", c, node, nodes, step, list, at;
   if(T.playing && T.song){
     c=heardAt();
     if(c){
@@ -1403,8 +1405,10 @@ function paintPlaying(force){
       } else if(T.screen==="chords" && c.p===T.pat){
         key="chord:"+Math.floor(c.t/(SONGS.CHORD_STEPS[1]*SONGS.STEP));
       } else if((T.screen==="drums"||T.screen==="bass"||T.screen==="melody") && c.p===T.pat){
-        step=Math.floor(c.t/SONGS.STEP);
-        key="grid:"+(step%SONGS.STEPS);
+        /* the last cell the ears have passed */
+        list=gridCells(); at=c.t%(SONGS.STEPS*SONGS.STEP);
+        for(step=list.length-1;step>0 && list[step].t>at;) step--;
+        key="grid:"+step;
       }
     }
   }
@@ -1430,14 +1434,16 @@ function paintPlaying(force){
 function build(){
   if(T.built) return;
   T.built=true;
-  var grid=$("studio-grid"), i;
-  for(i=0;i<16;i++){
-    (function(step){
-      var b=el("button","st-cell"+(step%4===0?" beat":""));
+  var i;
+  renderGrid();
+  for(i=0;i<4;i++){
+    (function(beat){
+      var b=el("button","st-beat"), plate=el("span");
       b.type="button";
-      b.setAttribute("data-step",String(step));
-      b.onclick=function(){ cellTap(step); };
-      grid.appendChild(b);
+      plate.appendChild(el("b")); plate.appendChild(el("i"));
+      b.appendChild(plate);
+      b.onclick=function(){ cutBeat(beat); };
+      $("studio-beats").appendChild(b);
     })(i);
   }
   var tabs=$("studio-tabs");
@@ -1583,44 +1589,47 @@ function layout(){
   var board=$("studio-board"), grid=$("studio-grid"), view=$("v-studio");
   if(!board || !grid || board.hidden){ if(T.tour) tourPlace(); return; }
   /* below the normal 523 px there is not room for the bars, the pitch keys and four 56 px cells: tighten the
-     chrome and the grid gaps, then scale the grid only as much as it still needs (never below 40 px cells on
-     drums/notes). The 44 px rule stays for every button that is not a grid cell. */
+     chrome and the grid gaps and let the rows get lower than they are wide (never below 40 px). The 44 px rule stays for every button that is not a grid cell. */
   var short=view.clientHeight<523;
   view.classList.toggle("st-short",short);
   var cs=getComputedStyle(board);
   var w=board.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
   var h=board.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
   if(w<=0 || h<=0) return;
-  var gap=short?2:4, cell=Math.floor((Math.min(w,h)-gap*3)/4);
-  if(cell<56) cell=56;
-  var total=cell*4+gap*3;
-  /* a grid step's bubble sits above the grid: shrink the grid just enough to keep the bubble
-     clear of the bar, never below the 56 px cell floor (docs/design/studio.md 11.6) */
+  /* the beat keys take 44 px at the left; the rows share the height, and a cell is square where there is room for it */
+  var gap=short?2:4, cw=Math.floor((w-$("studio-beats").offsetWidth-2-gap*3)/4), ch=Math.min(cw,Math.floor((h-gap*3)/4));
+  /* a grid step's bubble sits above the grid: shrink the rows just enough to keep the bubble clear of the bar, never
+     below 56 px (docs/design/studio.md 11.6) */
   var step=T.tour && T.tour.steps[T.tour.i], box=T.tour && T.tour.box;
-  if(step && step.room && box && box.offsetHeight>0){
+  if(step && step.room && box && box.offsetHeight>0 && ch>56){
     var bar=view.querySelector(".st-bar");
     if(bar){
       var vr=view.getBoundingClientRect(), br=bar.getBoundingClientRect(), bd=board.getBoundingClientRect();
       var need=box.offsetHeight+14;      /* the 10 px gap above the grid and 4 px below the bar */
       var maxTotal=Math.floor(board.clientHeight-2*(br.bottom+need-bd.top));
-      var floor=56*4+gap*3;
-      if(maxTotal<total){
-        cell=Math.floor((Math.max(floor,maxTotal)-gap*3)/4);
-        if(cell<56) cell=56;
-        total=cell*4+gap*3;
-      }
+      ch=Math.max(56,Math.min(ch,Math.floor((maxTotal-gap*3)/4)));
     }
   }
-  grid.style.width=total+"px";
-  grid.style.height=total+"px";
-  grid.style.gap=gap+"px";
-  grid.style.gridTemplateColumns="repeat(4,"+cell+"px)";
-  grid.style.gridTemplateRows="repeat(4,"+cell+"px)";
-  /* the smallest phone (331x359) cannot hold four 56 px cells plus the bars and the keys; shrink the drawing
-     to fit rather than let it spill, while normal screens keep the 56 px rule above */
-  var scale=Math.min(1,w/total,h/total);
-  grid.style.transform=scale<0.999 ? "scale("+scale.toFixed(3)+")" : "";
+  T.cellSize={w:cw, h:ch, gap:gap};
+  grid.style.width=(cw*4+gap*3)+"px";
+  grid.style.height=$("studio-beats").style.height=(ch*4+gap*3)+"px";
+  $("studio-beats").style.gap=gap+"px";
+  placeCells(gridCells());
   if(T.tour) tourPlace();
+}
+/* every row is as wide as four cells, however many it is cut in */
+function placeCells(list){
+  var z=T.cellSize, cells=$("studio-grid").children, i, w, row, c;
+  if(!z) return;
+  row=z.w*4+z.gap*3;
+  for(i=0;i<cells.length && i<list.length;i++){
+    c=list[i];
+    w=(row-(c.div-1)*z.gap)/c.div;
+    cells[i].style.left=(c.i*(w+z.gap))+"px";
+    cells[i].style.top=(c.beat*(z.h+z.gap))+"px";
+    cells[i].style.width=w+"px";
+    cells[i].style.height=z.h+"px";
+  }
 }
 function renderBar(){
   var bpm=T.song ? T.song.bpm : SONGS.BPM_DEFAULT, el=$("studio-bpm");
@@ -1718,37 +1727,63 @@ function renderTabs(){
     if(name) name.textContent=tr("studio.drum."+d);
     any=false;
     if(T.song){
-      for(s=0;s<SONGS.STEPS;s++) if(SONGS.has(T.song,T.pat,"drums",d,s)){ any=true; break; }
+      for(s=0;s<4 && !any;s++) any=SONGS.beatNotes(T.song,T.pat,d,s).length>0;
     }
     b.querySelector(".st-dot").classList.toggle("on",any);
   }
 }
+/* as many cells as the bar has; a cell keeps its place in the list, so a tap names it by its number */
+function gridButtons(n){
+  var grid=$("studio-grid"), b;
+  while(grid.children.length>n) grid.removeChild(grid.lastChild);
+  while(grid.children.length<n){
+    b=el("button","st-cell");
+    b.type="button";
+    b.onclick=(function(i){ return function(){ cellTap(i); }; })(grid.children.length);
+    grid.appendChild(b);
+  }
+  return grid.children;
+}
+function renderBeats(){
+  var keys=$("studio-beats").children, i, d;
+  for(i=0;i<keys.length;i++){
+    d=SONGS.divOf(T.song,T.pat,gridLane(),i);
+    keys[i].setAttribute("data-div",String(d));
+    keys[i].classList.toggle("on",d!==4);
+    keys[i].querySelector("b").textContent=String(d);
+    keys[i].setAttribute("aria-label",tr("studio.beat",{n:i+1,d:d}));
+  }
+}
 function renderGrid(){
-  var cells=$("studio-grid").children, i, b, on, note, nm, rest, track=noteTrack();
+  var list=gridCells(), cells=gridButtons(list.length), i, b, on, note, nm, rest, track=noteTrack();
+  renderBeats();
   for(i=0;i<cells.length;i++){
     b=cells[i];
+    b.setAttribute("data-step",String(SONGS.tickStep(list[i].t)));
+    b.classList.toggle("beat",list[i].i===0);
     b.classList.toggle("focus",T.kb && i===T.focus);
     if(track){
-      note=T.song && SONGS.noteAt(T.song,T.pat,track,i*SONGS.STEP);
+      note=T.song && SONGS.noteAt(T.song,T.pat,track,list[i].t);
       rest=!!(note && SONGS.isRest(note));
       nm=note && !rest ? SONGS.noteName(SONGS.noteMidi(T.song,track,note.deg,note.acc)) : "";
       b.textContent=rest?"–":(nm||"");
       b.classList.toggle("on",!!note && !rest);
       b.classList.toggle("has-note",!!note && !rest);
       b.classList.toggle("rest",rest);
-      b.classList.toggle("sel",T.noteSel[track]===i);
+      b.classList.toggle("sel",T.noteSel[track]===list[i].t);
       b.setAttribute("aria-pressed",note?"true":"false");
       b.setAttribute("aria-label",rest?tr("studio.rest.cell",{n:i+1}):tr(note?"studio.note.cell":"studio.note.empty",
         {track:screenName(track),n:i+1,note:nm||""}));
     } else {
       b.textContent="";
       b.classList.remove("has-note","sel","rest");
-      on=!!(T.song && SONGS.has(T.song,T.pat,"drums",T.drum,i));
+      on=!!(T.song && SONGS.hasAt(T.song,T.pat,"drums",T.drum,list[i].t));
       b.classList.toggle("on",on);
       b.setAttribute("aria-pressed",on?"true":"false");
       b.setAttribute("aria-label",tr("studio.cell",{drum:tr("studio.drum."+T.drum),n:i+1}));
     }
   }
+  placeCells(list);
   var rk=$("studio-note-rest");
   if(rk){ rk.textContent=tr("studio.rest"); rk.setAttribute("aria-label",tr("studio.rest")); }
 }
@@ -1760,7 +1795,7 @@ function renderKeys(){
   else { removeEl("studio-note-acc"); removeEl("studio-note-play"); }
   if(keysEl) keysEl.classList.toggle("deep",deep);
   var keys=keysEl.querySelectorAll(".st-key[data-deg]"), i, b, midi, name, note, sel=T.noteSel[track];
-  note=sel>=0 ? SONGS.noteAt(T.song,T.pat,track,sel*SONGS.STEP) : null;
+  note=sel>=0 ? SONGS.noteAt(T.song,T.pat,track,sel) : null;
   if(note && SONGS.isRest(note)) note=null;
   var base=SONGS.tonic(track,T.song.key), shift=octShift(track), deg;
   for(i=0;i<keys.length;i++){
@@ -3871,31 +3906,47 @@ function queuePat(i){
   T.boundaryGlobal=b;
   renderNav();
 }
-function cellTap(step){
-  if(T.screen==="bass"||T.screen==="melody"){ noteTap(T.screen,step); return; }
+function cellTap(i){
+  if(T.screen==="bass"||T.screen==="melody"){ noteTap(T.screen,i); return; }
   if(T.screen!=="drums") return;
-  if(!T.loaded || !T.song) return;
-  T.focus=step;
-  T.song=SONGS.toggle(T.song,T.pat,"drums",T.drum,step);
+  var cell=gridCells()[i];
+  if(!T.loaded || !T.song || !cell) return;
+  T.focus=i;
+  T.song=SONGS.toggleAt(T.song,T.pat,"drums",T.drum,cell.t);
   touch();
   renderTabs(); renderGrid(); renderNav();
   auditionDrum();
   tourEvent("toggle");
 }
-function noteTap(track,step){
+/* 12.26: the key beside a row cuts that beat of this lane in 4, 3 or 6, and round again. Going round always starts from
+   the notes the key found, so a beat that comes back to 4 is exactly the beat that was there. */
+function cutBeat(beat){
   if(!T.loaded || !T.song) return;
-  var tick=step*SONGS.STEP, note=SONGS.noteAt(T.song,T.pat,track,tick), deg, rest;
-  T.focus=step;
+  var lane=gridLane(), now=SONGS.beatNotes(T.song,T.pat,lane,beat), was=SONGS.divOf(T.song,T.pat,lane,beat), c=T.cut;
+  if(!c || c.pat!==T.pat || c.lane!==lane || c.beat!==beat || c.out!==JSON.stringify(now)) c={pat:T.pat, lane:lane, beat:beat, from:now};
+  T.song=SONGS.setDiv(T.song,T.pat,lane,beat,SONGS.DIVS[(SONGS.DIVS.indexOf(was)+1)%SONGS.DIVS.length],c.from);
+  c.out=JSON.stringify(SONGS.beatNotes(T.song,T.pat,lane,beat));
+  T.cut=c;
+  clampNoteSel();
+  T.painted=null;
+  touch();
+  renderTabs(); renderGrid(); renderKeys(); renderNav();
+}
+function noteTap(track,i){
+  var cell=gridCells()[i];
+  if(!T.loaded || !T.song || !cell) return;
+  var tick=cell.t, note=SONGS.noteAt(T.song,T.pat,track,tick), deg, rest;
+  T.focus=i;
   if(note){
     rest=SONGS.isRest(note);
-    if(T.noteSel[track]===step){
+    if(T.noteSel[track]===tick){
       T.song=SONGS.removeNote(T.song,T.pat,track,tick);
       T.noteSel[track]=-1;
       touch();
       renderGrid(); renderKeys(); renderNav();
       return;
     }
-    T.noteSel[track]=step;
+    T.noteSel[track]=tick;
     octFollow(track,note);
     renderGrid(); renderKeys();
     if(!rest) auditionNote(track,note.deg);
@@ -3903,7 +3954,7 @@ function noteTap(track,step){
   }
   deg=T.noteDeg[track]||0;
   T.song=SONGS.setNote(T.song,T.pat,track,tick,deg,SONGS.NOTE_VEL);
-  T.noteSel[track]=step;
+  T.noteSel[track]=tick;
   touch();
   renderGrid(); renderKeys(); renderNav();
   auditionNote(track,deg);
@@ -3920,7 +3971,7 @@ function restTap(){
 function restNote(track){
   var sel=T.noteSel[track];
   if(!T.loaded || !T.song || sel<0) return;
-  T.song=SONGS.setRest(T.song,T.pat,track,sel*SONGS.STEP);
+  T.song=SONGS.setRest(T.song,T.pat,track,sel);
   touch();
   renderGrid(); renderKeys(); renderNav();
 }
@@ -3966,24 +4017,24 @@ function recPitch(deg){
   if(!track || !T.song || !ac) return;
   deg+=octShift(track);
   T.noteDeg[track]=deg;
-  at=recAt(ac.currentTime);
+  at=recAt(ac.currentTime,track);
   T.recDown=null;
   if(at>=0){
-    T.song=SONGS.setNote(T.song,T.pat,track,at*SONGS.STEP,deg,SONGS.NOTE_VEL);
+    T.song=SONGS.setNote(T.song,T.pat,track,at,deg,SONGS.NOTE_VEL);
     touch();
     renderGrid(); renderNav();
-    T.recDown={track:track, pat:T.pat, step:at, sec:ac.currentTime};
+    T.recDown={track:track, pat:T.pat, t:at, sec:ac.currentTime};
   }
   auditionNote(track,deg);
 }
 /* 12.24.2: the release ends the note. The hold is measured on the audio clock (both ends carry the same touch lag),
-   rounded to 16ths, at least one; SONGS.releaseRest writes the rest only where no other note already ends it. */
+   rounded to the track's cells, at least one; SONGS.releaseRest writes the rest only where no other note already ends it. */
 function recPitchUp(){
   var d=T.recDown, ac=T.ctx || LP.SND.ctx, held;
   T.recDown=null;
   if(!d || T.rec!=="on" || !T.song || !ac || d.pat!==T.pat) return;
-  held=Math.max(1,Math.round((ac.currentTime-d.sec)/SONGS.ticksToSec(SONGS.STEP,T.song.bpm)));
-  var next=SONGS.releaseRest(T.song,d.pat,d.track,d.step,held);
+  held=Math.max(1,(ac.currentTime-d.sec)/SONGS.ticksToSec(1,T.song.bpm));
+  var next=SONGS.releaseRest(T.song,d.pat,d.track,d.t,held);
   if(next===T.song) return;
   T.song=next;
   touch();
@@ -3997,9 +4048,9 @@ function recRestDown(e){
 function recRest(){
   var track=noteTrack(), ac=T.ctx || LP.SND.ctx, at;
   if(!track || !T.song || !ac) return;
-  at=recAt(ac.currentTime);
+  at=recAt(ac.currentTime,track);
   if(at<0) return;
-  T.song=SONGS.setRest(T.song,T.pat,track,at*SONGS.STEP);
+  T.song=SONGS.setRest(T.song,T.pat,track,at);
   touch();
   renderGrid(); renderNav();
 }
@@ -4014,9 +4065,9 @@ function recDrum(drum){
   T.drum=drum;
   renderTabs(); renderGrid();
   auditionDrum();
-  at=recAt(ac.currentTime);
+  at=recAt(ac.currentTime,drum);
   if(at>=0){
-    T.song=SONGS.setDrum(T.song,T.pat,drum,at,true,1);
+    T.song=SONGS.setDrum(T.song,T.pat,drum,SONGS.tickStep(at),true,1);
     touch();
     renderTabs(); renderGrid(); renderNav();
   }
@@ -4029,9 +4080,9 @@ function keyTap(deg){
   T.noteDeg[track]=deg;
   sel=T.noteSel[track];
   if(sel>=0){
-    note=SONGS.noteAt(T.song,T.pat,track,sel*SONGS.STEP);
+    note=SONGS.noteAt(T.song,T.pat,track,sel);
     if(note){
-      T.song=SONGS.setNote(T.song,T.pat,track,sel*SONGS.STEP,deg,SONGS.NOTE_VEL);
+      T.song=SONGS.setNote(T.song,T.pat,track,sel,deg,SONGS.NOTE_VEL);
       touch();
       renderGrid(); renderNav();
       tourEvent("pitch");          /* only a key that actually changed a selected note moves the tour on */
@@ -4225,10 +4276,12 @@ function moveFocus(key){
     else i=Math.min(s.length-1,i+4);
     if(i>=s.length) i=s.length-1;
   } else {
-    if(key==="ArrowLeft") i=i%4===0 ? i+3 : i-1;
-    else if(key==="ArrowRight") i=i%4===3 ? i-3 : i+1;
-    else if(key==="ArrowUp") i=i<4 ? i+12 : i-4;
-    else i=i>=12 ? i-4 : i+4;
+    /* left and right go round the beat; up and down keep the place in the beat, whatever each beat is cut in */
+    var list=gridCells(), at=list[i]||list[0], beat=at.beat, place=at.i;
+    if(key==="ArrowLeft") place=(place+at.div-1)%at.div;
+    else if(key==="ArrowRight") place=(place+1)%at.div;
+    else beat=(beat+(key==="ArrowUp" ? 3 : 1))%4;
+    for(i=0,s=0;s<list.length;s++) if(list[s].beat===beat && list[s].i/list[s].div<=place/at.div+1e-6) i=s;
   }
   T.focus=i;
   T.kb=true;

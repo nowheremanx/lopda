@@ -963,9 +963,18 @@ html.kb .rd-def>.hint{flex:none;white-space:nowrap;overflow:hidden;text-overflow
 .st-dot{display:block;width:5px;height:5px;border-radius:50%;background:transparent}
 .st-dot.on{background:var(--ink)}
 .st-tab.on .st-dot.on{background:var(--lcd)}
-.st-board{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:6px 8px}
-.st-grid{display:grid;gap:4px;touch-action:manipulation}
-.st-cell{display:block;min-width:0;min-height:0;margin:0;padding:0;background:var(--lcd);border:2px solid var(--ink);border-radius:0;cursor:pointer;-webkit-appearance:none;appearance:none}
+.st-board{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:2px;padding:6px 8px 6px 2px}
+/* layout() gives the grid its size and every cell its place: a row is a beat, cut in 4, 3 or 6 (12.26) */
+.st-grid{position:relative;flex:none;touch-action:manipulation}
+/* the beat keys: 44 px to the finger, a slim plate to the eye; dark once the beat is cut in triplets */
+.st-beats{flex:none;width:44px;display:flex;flex-direction:column}
+.st-beat{flex:1;min-height:0;width:44px;box-sizing:border-box;margin:0;padding:0 4px 0 8px;border:0;background:transparent;color:var(--ink-2);cursor:pointer;touch-action:manipulation;-webkit-appearance:none;appearance:none}
+.st-beat span{box-sizing:border-box;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:2px solid var(--ink-2);font-family:var(--f-pix);font-size:20px;line-height:1}
+.st-beat i{display:block;height:5px;width:14px;background:repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 4px)}
+.st-beat[data-div="3"] i{width:10px}
+.st-beat[data-div="6"] i{width:22px}
+.st-beat.on span{background:var(--ink);border-color:var(--ink);color:var(--lcd)}
+.st-cell{position:absolute;display:block;box-sizing:border-box;min-width:0;min-height:0;margin:0;padding:0;background:var(--lcd);border:2px solid var(--ink);border-radius:0;cursor:pointer;-webkit-appearance:none;appearance:none}
 .st-cell.beat{border-width:3px}
 .st-cell.on{background:var(--ink)}
 /* the step being heard: mid tone on an empty step, dark on a lit one, so the moving light never reads as a note */
@@ -1039,7 +1048,7 @@ html.kb .rd-def>.hint{flex:none;white-space:nowrap;overflow:hidden;text-overflow
 /* 331x359: take the padding out of the bars and the keys, and 2 px from the grid gaps, so four cells still
    measure at least 40 px after the remaining scale. The buttons themselves stay 44 px. */
 .studio.st-short .st-bar,.studio.st-short .st-nav,.studio.st-short .st-tabs{padding-top:0;padding-bottom:0}
-.studio.st-short .st-board{padding:2px 4px;overflow:hidden}
+.studio.st-short .st-board{padding:2px 4px 2px 0;overflow:hidden}
 .studio.st-short .st-keys-wrap{padding-bottom:0}
 .studio.st-short .st-keys{gap:2px}
 .st-key{position:relative;min-height:44px;min-width:0;display:flex;align-items:center;justify-content:center;padding:0;background:var(--lcd);color:var(--ink);border:2px solid var(--ink);font-family:var(--f-pix);font-size:18px;line-height:1;cursor:pointer}

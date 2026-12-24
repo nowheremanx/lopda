@@ -25,6 +25,12 @@ var TRACK_ID=/^[a-z][a-z0-9-]{0,15}$/;
    label, not a free title: it must read at two characters in a 44 px button. */
 var PAT_NAME=/^[A-Z][1-9]?$/;
 
+/* How many cells a beat is cut into (12.26): four 16ths, three eighth-note triplets or six sixteenth-note triplets.
+   96 ticks a beat divide by all three, so a triplet is an exact tick and playback, MIDI and WAV need nothing new. */
+var DIVS=[4,3,6];
+/* what can be cut on its own: each drum, the bass and the melody. The chords keep their two half bars. */
+var LANES=DRUMS.concat(["bass","melody"]);
+
 /* a pattern is 16 steps in 1a; four bars of off-grid notes are far below this, and a broken file cannot make validate
    walk millions of notes */
 var NOTES_MAX=1024;
@@ -482,6 +488,7 @@ function check(x){
     var effective=patName(x,i);
     if(Object.prototype.hasOwnProperty.call(names,"$"+effective)) return {error:"patterns"};
     names["$"+effective]=true;
+    if(typeof p.div!=="undefined" && !divShape(p.div)) return {error:"patterns"};
     max=p.len*STEP;
     keys=Object.keys(p.notes);
     for(j=0;j<keys.length;j++){
@@ -557,38 +564,173 @@ function mixDefaults(song){
   return song;
 }
 
+/* ---------- beats cut in three (12.26) ----------
+   pattern.div is optional: {lane:[4,3,4,6]}, one number a beat, only for lanes that have a beat not cut in four. A
+   note's place is still its tick, so the field only says how many cells to draw; a lane whose notes sit on triplets
+   needs no field at all (the AI's notes, a tape from elsewhere). A number this version does not know, from a later one,
+   reads as four. A runtime from before 12.26 opens such a tape and plays it; it only cannot draw the triplets. */
+function divShape(d){
+  if(!plain(d)) return false;
+  var keys=Object.keys(d), i, j, list;
+  for(i=0;i<keys.length;i++){
+    list=d[keys[i]];
+    if(!TRACK_ID.test(keys[i]) || !Array.isArray(list) || list.length>16) return false;
+    for(j=0;j<list.length;j++) if(!int(list[j]) || list[j]<1 || list[j]>96) return false;
+  }
+  return true;
+}
+
+function laneNotes(pat,lane){
+  var drum=DRUMS.indexOf(lane)>=0, list=pat && plain(pat.notes) && pat.notes[drum ? "drums" : lane], out=[], i;
+  if(!Array.isArray(list)) return out;
+  for(i=0;i<list.length;i++) if(list[i] && (!drum || list[i].key===lane)) out.push(list[i]);
+  return out;
+}
+
+function beatNotes(song,p,lane,beat){
+  return clone(laneNotes(song && song.patterns && song.patterns[p],lane).filter(function(n){ return Math.floor(n.t/TPB)===beat; }));
+}
+
+/* The cells of one beat in one lane: what the pattern says, unless a note there would fall between the cells; then the
+   cut that shows the most of them, so a note that sounds can always be seen when any cut can show it. */
+function divOf(song,p,lane,beat){
+  var pat=song && song.patterns && song.patterns[p], own=pat && plain(pat.div) && pat.div[lane], want=4, best, bestN=-1, i, j, n, d;
+  if(!pat || LANES.indexOf(lane)<0) return 4;
+  if(Array.isArray(own) && DIVS.indexOf(own[beat])>=0) want=own[beat];
+  var at=[], all=laneNotes(pat,lane);
+  for(i=0;i<all.length;i++) if(Math.floor(all[i].t/TPB)===beat) at.push(all[i].t%TPB);
+  best=want;
+  for(i=-1;i<DIVS.length;i++){
+    d=i<0 ? want : DIVS[i];
+    n=0;
+    for(j=0;j<at.length;j++) if(at[j]%(TPB/d)===0) n++;
+    if(n>bestN){ best=d; bestN=n; }
+  }
+  return best;
+}
+
+/* Every cell of a lane in order: {t, beat, i, div}. Without triplets this is the 16 steps. */
+function cells(song,p,lane){
+  var pat=song && song.patterns && song.patterns[p], len=pat && int(pat.len) && pat.len>=1 ? pat.len : STEPS, out=[], b, i, d, t;
+  for(b=0;b*4<len;b++){
+    d=divOf(song,p,lane,b);
+    for(i=0;i<d;i++){
+      t=b*TPB+i*TPB/d;
+      if(t<len*STEP) out.push({t:t, beat:b, i:i, div:d});
+    }
+  }
+  return out;
+}
+
+/* Cut one beat of one lane in 4, 3 or 6. Its notes move to the nearest new cell; where two meet, the louder stays.
+   from (optional) is the beat's notes to start from instead of the ones there now: a key that goes round 4, 3, 6, 4 always
+   starts from the notes it found, so coming back to 4 gives back exactly what was there. */
+function setDiv(song,p,lane,beat,div,from){
+  var out=clone(song), was, pat, list, drum, i, n, t, at={}, keep=[], beats, own;
+  if(!plain(out) || LANES.indexOf(lane)<0 || DIVS.indexOf(div)<0 || !int(p) || p<0 || p>=PATTERNS_MAX || !int(beat) || beat<0) return out;
+  out=ensureInto(out,p);
+  pat=out.patterns[p];
+  if(!plain(pat) || !int(pat.len) || beat*4>=pat.len) return out;
+  beats=Math.ceil(pat.len/4);
+  drum=DRUMS.indexOf(lane)>=0;
+  was=[];
+  for(i=0;i<beats;i++) was.push(i===beat ? div : divOf(out,p,lane,i));
+  list=plain(pat.notes) && pat.notes[drum ? "drums" : lane];
+  if(Array.isArray(list)){
+    if(Array.isArray(from)){
+      for(i=list.length-1;i>=0;i--) if(list[i] && (!drum || list[i].key===lane) && Math.floor(list[i].t/TPB)===beat) list.splice(i,1);
+      for(i=0;i<from.length;i++) list.push(clone(from[i]));
+    }
+    for(i=0;i<list.length;i++){
+      n=list[i];
+      if(!n || (drum && n.key!==lane) || Math.floor(n.t/TPB)!==beat){ keep.push(n); continue; }
+      t=Math.min(div-1,Math.round((n.t%TPB)*div/TPB))*TPB/div+beat*TPB;
+      if(at["$"+t]){ if(n.vel>at["$"+t].vel) copyOver(at["$"+t],n,t); continue; }
+      n.t=t;
+      at["$"+t]=n;
+      keep.push(n);
+    }
+    list.length=0;
+    for(i=0;i<keep.length;i++) list.push(keep[i]);
+    if(drum) list.sort(order);
+    else tie(list,pat.len*STEP);
+  }
+  own=false;
+  for(i=0;i<beats;i++) if(was[i]!==4) own=true;
+  if(own){ if(!plain(pat.div)) pat.div={}; pat.div[lane]=was; }
+  else dropDiv(pat,[lane]);
+  return out;
+}
+function copyOver(to,from,t){
+  var k;
+  for(k in to) if(Object.prototype.hasOwnProperty.call(to,k)) delete to[k];
+  for(k in from) if(Object.prototype.hasOwnProperty.call(from,k)) to[k]=from[k];
+  to.t=t;
+}
+function dropDiv(pat,lanes){
+  if(!plain(pat.div)) return;
+  for(var i=0;i<lanes.length;i++) delete pat.div[lanes[i]];
+  if(!Object.keys(pat.div).length) delete pat.div;
+}
+
+/* A step number as the AI writes it: 0-15 for the 16ths, and a third of a beat with two decimals (5.33 and 6.67 are the
+   second and third eighth-note triplets of beat 2; 4.67 is a sixteenth-note triplet). stepTick gives the exact tick, or
+   null when the number is on no cell; tickStep is the way back. */
+function stepTick(step){
+  if(!num(step) || step<0 || step>=STEPS) return null;
+  if(int(step)) return step*STEP;
+  var third=TPB/6, k=Math.round(step*STEP/third)*third;
+  return Math.abs(step*STEP-k)<=3 && k<STEPS*STEP ? k : null;
+}
+function tickStep(t){ return t%STEP===0 ? t/STEP : Math.round(t/STEP*100)/100; }
+
+/* "" when every beat can be drawn; else the first beat whose notes need two cuts at once, in words the AI can act on. */
+function mixedBeat(song,p){
+  var pat=song && song.patterns && song.patterns[p], i, b, d, all, j;
+  if(!pat) return "";
+  for(i=0;i<LANES.length;i++){
+    all=laneNotes(pat,LANES[i]);
+    for(j=0;j<all.length;j++){
+      b=Math.floor(all[j].t/TPB); d=divOf(song,p,LANES[i],b);
+      if((all[j].t%TPB)%(TPB/d)!==0) return LANES[i]+" beat "+(b+1)+" mixes 16ths and triplets; use one or the other within a beat";
+    }
+  }
+  return "";
+}
+
 /* ---------- the drum grid ---------- */
-function has(song,p,track,key,step){
+function has(song,p,track,key,step){ return hasAt(song,p,track,key,step*STEP); }
+function hasAt(song,p,track,key,at){
   var pat=song && song.patterns && song.patterns[p];
   var list=pat && pat.notes && pat.notes[track];
   if(!Array.isArray(list)) return false;
-  var at=step*STEP;
   for(var i=0;i<list.length;i++) if(list[i] && list[i].key===key && list[i].t===at) return true;
   return false;
 }
 
-function toggle(song,p,track,key,step,vel){
+function toggle(song,p,track,key,step,vel){ return toggleAt(song,p,track,key,step*STEP,vel); }
+function toggleAt(song,p,track,key,at,vel){
   var out=clone(song);
   var pat=out && out.patterns && out.patterns[p];
   if(!pat) return out;
   if(!plain(pat.notes)) pat.notes={};
   var list=pat.notes[track];
   if(!Array.isArray(list)) list=pat.notes[track]=[];
-  var at=step*STEP, i;
+  var i;
   for(i=0;i<list.length;i++) if(list[i] && list[i].key===key && list[i].t===at) break;
   if(i<list.length) list.splice(i,1);
   else {
-    list.push({t:at, len:STEP, key:key, vel:vel==null?1:vel});
+    list.push({t:at, len:at%STEP ? TPB/6 : STEP, key:key, vel:vel==null?1:vel});
     list.sort(order);
   }
   return out;
 }
 
 /* An explicit drum hit on or off, for the AI's edits and the editor: toggle() is the tap, this is "set it to this".
-   A hit is one 16th long, like the grid's; vel lets a ghost note be written. */
+   A hit is one cell long, like the grid's (a sixteenth-note triplet off the 16ths); step may be a triplet's (stepTick). vel lets a ghost note be written. */
 function setDrum(song,p,drum,step,on,vel){
   var out=clone(song);
-  if(!plain(out) || DRUMS.indexOf(drum)<0 || !int(p) || p<0 || p>=PATTERNS_MAX || !int(step) || step<0 || step>=STEPS) return out;
+  if(!plain(out) || DRUMS.indexOf(drum)<0 || !int(p) || p<0 || p>=PATTERNS_MAX || stepTick(step)===null) return out;
   var pat=out.patterns && out.patterns[p];
   if(pat && (!plain(pat) || !int(pat.len) || pat.len<1)) return out;
   var v=vel==null ? 1 : vel;
@@ -598,23 +740,25 @@ function setDrum(song,p,drum,step,on,vel){
   if(!plain(pat.notes)) pat.notes={};
   var list=pat.notes.drums;
   if(!Array.isArray(list)) list=pat.notes.drums=[];
-  var at=step*STEP, i;
+  var at=stepTick(step), i;
   for(i=0;i<list.length;i++) if(list[i] && list[i].key===drum && list[i].t===at) break;
   if(on===false){
     if(i<list.length) list.splice(i,1);
   } else {
     if(i<list.length) list[i].vel=v;
-    else { list.push({t:at, len:STEP, key:drum, vel:v}); list.sort(order); }
+    else { list.push({t:at, len:at%STEP ? TPB/6 : STEP, key:drum, vel:v}); list.sort(order); }
   }
   return out;
 }
 
 /* ---------- scheduling ---------- */
 /* Swing: the second 16th of each pair (step index odd) is pushed later by (swing - 0.5) * 2 * STEP ticks; the first keeps
-   its place. That is the whole formula; the default 0.55 delays an odd step by 2.4 of its 24 ticks. */
+   its place. That is the whole formula; the default 0.55 delays an odd step by 2.4 of its 24 ticks. A triplet is a swing
+   of its own and is never pushed (12.26). */
 function swingTicks(swing){
   return (swing-0.5)*2*STEP;
 }
+function swung(t){ return Math.floor(t/STEP)%2===1 && !(t%(TPB/6)===0 && t%(TPB/2)!==0); }
 
 /* The optional note fields of 12.20.5 travel with the event. An unknown q is a later writer's and is left out, so it
    is absent to the player, chordNotes and chordName exactly as validate makes it absent. */
@@ -650,7 +794,7 @@ function events(song,p,fromTick,toTick){
       if(!Array.isArray(list)) continue;
       for(var n=0;n<list.length;n++){
         var note=list[n];
-        var tick=base+note.t+(Math.floor(note.t/STEP)%2 ? off : 0);
+        var tick=base+note.t+(swung(note.t) ? off : 0);
         if(tick<fromTick || tick>=toTick) continue;
         var e={tick:tick, track:tr.id};
         if(tr.kind==="drum") e.key=note.key;
@@ -680,32 +824,44 @@ function ticksToSec(ticks,bpm){
 }
 
 /* Where a live tap lands on the grid (12.24): the seconds on the audio clock, the tick the pattern's timeline starts at,
-   the tempo and the pattern's length. The latency (output + touch) is taken off the tap first, then the tick is rounded
-   to the nearest 16th and wrapped into the pattern, so a tap just before the loop ends lands on step 0 and a tap before
-   the start still has a step. Pure: no state, no clock of its own. */
-/* A recorded note ends where the finger lifted (12.24.2): a rest on the step heldSteps after the note's own step,
-   wrapped into the pattern, so a short tap is a short note instead of ringing until the next one. Nothing is written
-   when another note or rest already sits on the steps in between or on that step (the next note ends it anyway), or
-   when the hold reaches round to the note itself. Pure: returns the song unchanged when there is nothing to do. */
-function releaseRest(song,p,track,step,heldSteps){
-  var pat=song && song.patterns && song.patterns[p];
-  if(!pat || !int(step) || !int(heldSteps) || heldSteps<1) return song;
-  var len=int(pat.len) && pat.len>=1 ? pat.len : STEPS, i, at;
-  if(heldSteps>=len) return song;
-  for(i=1;i<=heldSteps;i++){
-    at=((step+i)%len)*STEP;
-    if(noteAt(song,p,track,at)) return song;
+   the tempo, the lane's cells (cells(), so a beat cut in three takes triplets) and the pattern's ticks. The latency
+   (output + touch) is taken off the tap first, then the nearest cell wins, round the loop's end too, so a tap just
+   before the loop ends lands on the first cell. Returns the cell's tick. Pure: no state, no clock of its own. */
+function recTick(tapSec,startAt,bpm,list,patTicks,latencySec){
+  if(!Array.isArray(list) || !list.length || !(patTicks>0)) return 0;
+  if(!num(tapSec) || !num(startAt) || !num(bpm) || !(bpm>0)) return list[0].t;
+  var lat=num(latencySec) ? latencySec : 0, tick=(tapSec-lat-startAt)*bpm*TPB/60, best=list[0].t, far=Infinity, i, d;
+  tick=(tick%patTicks+patTicks)%patTicks;
+  for(i=0;i<list.length;i++){
+    d=Math.abs(tick-list[i].t);
+    d=Math.min(d,patTicks-d);
+    /* halfway goes to the later cell, as rounding does */
+    if(d<far-1e-6 || (Math.abs(d-far)<=1e-6 && list[i].t>best)){ far=d; best=list[i].t; }
   }
-  return setRest(song,p,track,((step+heldSteps)%len)*STEP);
+  /* halfway between the last cell and the loop's start is the start */
+  if(best!==0 && list[0].t===0 && Math.abs(patTicks-tick-far)<=1e-6) best=0;
+  return best;
 }
 
-function recStep(tapSec,startAt,bpm,patLen,latencySec){
-  var len=num(patLen) && patLen>=1 ? Math.floor(patLen) : STEPS;
-  if(!num(tapSec) || !num(startAt) || !num(bpm) || !(bpm>0)) return 0;
-  var lat=num(latencySec) ? latencySec : 0;
-  var tick=(tapSec-lat-startAt)*bpm*TPB/60;
-  var step=(Math.round(tick/STEP)%len+len)%len;
-  return step===0 ? 0 : step;
+/* A recorded note ends where the finger lifted (12.24.2): a rest on the lane's cell nearest to heldTicks after the note,
+   at least the next one, round the loop's end, so a short tap is a short note instead of ringing until the next one.
+   Nothing is written when another note or rest already sits on the cells in between or on that cell (the next note ends
+   it anyway), or when the hold reaches round to the note itself. Pure: returns the song unchanged when there is nothing
+   to do. */
+function releaseRest(song,p,track,t,heldTicks){
+  var pat=song && song.patterns && song.patterns[p], list, i, at=-1, k, d, best=-1, far=Infinity;
+  if(!pat || !int(t) || !num(heldTicks) || !(heldTicks>0)) return song;
+  list=cells(song,p,track);
+  var end=(int(pat.len) && pat.len>=1 ? pat.len : STEPS)*STEP;
+  for(i=0;i<list.length;i++) if(list[i].t===t) at=i;
+  if(at<0) return song;
+  for(k=1;k<=list.length;k++){
+    d=k===list.length ? end : (list[(at+k)%list.length].t-t+end)%end;
+    if(Math.abs(heldTicks-d)<far-1e-6 || (Math.abs(Math.abs(heldTicks-d)-far)<=1e-6)){ far=Math.abs(heldTicks-d); best=k; }
+  }
+  if(best>=list.length) return song;
+  for(k=1;k<=best;k++) if(noteAt(song,p,track,list[(at+k)%list.length].t)) return song;
+  return setRest(song,p,track,list[(at+best)%list.length].t);
 }
 
 /* ---------- pitch ---------- */
@@ -923,6 +1079,7 @@ function copyPattern(song,from,to){
   dst.len=src.len;
   /* the notes move; the target keeps its own name (12.22) */
   dst.notes=clone(src.notes);
+  if(plain(src.div)) dst.div=clone(src.div); else delete dst.div;
   return out;
 }
 
@@ -1079,8 +1236,9 @@ function removeNote(song,p,track,t){
 
 /* Empty one track in one pattern. The arrangement tool: copy a pattern, then clear the tracks that should drop out,
    rather than deleting notes one at a time (12.15). A missing pattern is created empty; an unknown or voice track is
-   refused, like the note editors. */
-function clearTrack(song,p,track){
+   refused, like the note editors. keepDiv leaves the beats cut as they are: a take cleared to be played again keeps its
+   triplets (12.26). */
+function clearTrack(song,p,track,keepDiv){
   var out=clone(song);
   if(!plain(out) || !int(p) || p<0 || p>=PATTERNS_MAX) return out;
   var kind=trackKind(out,track);
@@ -1088,6 +1246,7 @@ function clearTrack(song,p,track){
   out=ensureInto(out,p);
   if(!plain(out.patterns[p].notes)) out.patterns[p].notes={};
   out.patterns[p].notes[track]=[];
+  if(!keepDiv) dropDiv(out.patterns[p],track==="drums" ? DRUMS : [track]);
   return out;
 }
 
@@ -1298,7 +1457,7 @@ function chainEvents(song,chain,fromTick,toTick){
         if(!Array.isArray(list)) continue;
         for(n=0;n<list.length;n++){
           var note=list[n];
-          var tick=segBase+note.t+(Math.floor(note.t/STEP)%2 ? off : 0);
+          var tick=segBase+note.t+(swung(note.t) ? off : 0);
           if(tick<fromTick || tick>=toTick) continue;
           var e={tick:tick, track:tr.id};
           if(tr.kind==="drum") e.key=note.key;
@@ -1411,9 +1570,10 @@ window.LopdaSong={
   QUALITIES:QUALITIES, QUALITY_ORDER:QUALITY_ORDER,
   SWING_MIN:SWING_MIN, SWING_MAX:SWING_MAX, SWING_DEFAULT:SWING_DEFAULT,
   TAPE_MAX:TAPE_MAX, PATTERNS_MAX:PATTERNS_MAX, SONG_MAX:SONG_MAX, NAME_MAX:NAME_MAX,
-  newSong:newSong, demoSong:demoSong, popSong:popSong, saintsSong:saintsSong, jasmineSong:jasmineSong, fromDraft:fromDraft, validate:validate, has:has, toggle:toggle,
+  newSong:newSong, demoSong:demoSong, popSong:popSong, saintsSong:saintsSong, jasmineSong:jasmineSong, fromDraft:fromDraft, validate:validate, has:has, hasAt:hasAt, toggle:toggle, toggleAt:toggleAt,
   setDrum:setDrum, clearTrack:clearTrack, setTrackMix:setTrackMix, setTrackVoice:setTrackVoice,
-  swingTicks:swingTicks, events:events, ticksToSec:ticksToSec, recStep:recStep, releaseRest:releaseRest,
+  swingTicks:swingTicks, events:events, ticksToSec:ticksToSec, recTick:recTick, releaseRest:releaseRest,
+  DIVS:DIVS, LANES:LANES, divOf:divOf, cells:cells, setDiv:setDiv, beatNotes:beatNotes, stepTick:stepTick, tickStep:tickStep, mixedBeat:mixedBeat,
   degreeToMidi:degreeToMidi, clampBpm:clampBpm,
   tonic:tonic, noteMidi:noteMidi, noteName:noteName,
   chordNotes:chordNotes, chordName:chordName,

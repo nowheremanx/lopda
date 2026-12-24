@@ -29,7 +29,7 @@ test("check is strict about the score shape and locates beat grammar errors", ()
   assert.equal(ok.error, undefined);
   assert.equal(ok.score.capo, 0);
   assert.equal(S.check(score([bar()], { meter: "3/4" })).error, "meter");
-  for (const [bad, error] of [["123", "triplet"], ["", "empty"], ["12345", "tokens"], ["1.2.", "length"], ["1x", "token"]]) {
+  for (const [bad, error] of [["12.3", "length"], ["", "empty"], ["12345", "tokens"], ["1.2.", "length"], ["1x", "token"]]) {
     const result = S.check(score([bar([], [bad, "0", "0", "0"])]));
     assert.equal(result.error, error);
     assert.deepEqual(plain(result.at), { bar: 0, beat: 0 });
@@ -54,8 +54,8 @@ test("dots: next note, or the one before when last; a lone dotted note reads pla
 });
 
 test("lenient check rests an unreadable beat and records it; a non-chord is skipped, not fatal", () => {
-  const sc = score([bar(["C"], ["123", "1", "2", "3"]), bar(["N.C."], ["1", "2", "3", "4"])]);
-  assert.equal(S.check(sc).error, "triplet");
+  const sc = score([bar(["C"], ["12345", "1", "2", "3"]), bar(["N.C."], ["1", "2", "3", "4"])]);
+  assert.equal(S.check(sc).error, "tokens");
   const r = S.toSong(sc, 0, { lenient: true });
   assert.equal(r.error, undefined);
   assert.ok(r.lost.includes("beat:1.1"));
@@ -380,4 +380,11 @@ test("arpeggio: a slash chord picks its bass note, a hold rings, a bad pick is r
   const lenient = S.toSong(score(melodyBars(), { accomp: "arpeggio", pick: "xx" }), 0, { notes: true, lenient: true });
   assert.ok(lenient.song);
   assert.equal(plain(lenient.song.patterns[0].notes.bass).length, 8, "the default pattern");
+});
+
+test("three tokens in a beat are an eighth-note triplet at thirds of the beat (12.26)", () => {
+  const sc = score([bar(["C"], ["1", "123", "5", "0"])]);
+  assert.equal(S.check(sc).error, undefined);
+  const mel = plain(S.toSong(sc, 0).song.patterns[0].notes.melody);
+  assert.deepEqual(mel.map((n) => n.t), [0, 96, 128, 160, 192, 288]);
 });
