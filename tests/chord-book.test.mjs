@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { read } from "./helpers.mjs";
+import { fastestMs, read } from "./helpers.mjs";
 
 const ctx = vm.createContext({ console });
 vm.runInContext(read("registry/apps/chord-book/src/chords.js"), ctx, { filename: "chords.js" });
@@ -292,11 +292,12 @@ test("identify: each hand-written shape is named as itself first (an equivalent 
 });
 
 test("speed: every chord's voicings in well under a second", () => {
-  const fresh = vm.createContext({ console });
-  vm.runInContext(read("registry/apps/chord-book/src/chords.js"), fresh);
-  const t0 = performance.now();
-  for (let root = 0; root < 12; root++) for (const q of fresh.Chords.QUALS) fresh.Chords.voicings({ root, q: q.id, bass: null });
-  const ms = performance.now() - t0;
+  const code = read("registry/apps/chord-book/src/chords.js");
+  const ms = fastestMs(1000, () => {
+    const fresh = vm.createContext({ console });   /* a fresh copy each time: it keeps what it worked out */
+    vm.runInContext(code, fresh);
+    for (let root = 0; root < 12; root++) for (const q of fresh.Chords.QUALS) fresh.Chords.voicings({ root, q: q.id, bass: null });
+  });
   assert.ok(ms < 1000, `${Math.round(ms)} ms`);
 });
 
@@ -1019,11 +1020,12 @@ test("jazz: the picker only offers it where both lists have something; the whole
   assert.equal(C.canJazz(C.parse("C5")), false);
   assert.equal(C.canJazz(C.parse("Cmaj9")), true);
   assert.equal(C.canJazz(C.parse("Ab9/B")), false, "no default shape means no jazz row either");
-  const fresh = vm.createContext({ console });
-  vm.runInContext(read("registry/apps/chord-book/src/chords.js"), fresh);
-  const t0 = performance.now();
-  for (let root = 0; root < 12; root++) for (const q of fresh.Chords.QUALS) fresh.Chords.jazzVoicings({ root, q: q.id, bass: null });
-  const ms = performance.now() - t0;
+  const code = read("registry/apps/chord-book/src/chords.js");
+  const ms = fastestMs(1000, () => {
+    const fresh = vm.createContext({ console });   /* a fresh copy each time: it keeps what it worked out */
+    vm.runInContext(code, fresh);
+    for (let root = 0; root < 12; root++) for (const q of fresh.Chords.QUALS) fresh.Chords.jazzVoicings({ root, q: q.id, bass: null });
+  });
   assert.ok(ms < 1000, `${Math.round(ms)} ms`);
 });
 

@@ -9702,6 +9702,9 @@ test("photo puzzle: an unfinished game waits on the title after a restart; 主�
 test("photo puzzle: 看它解 plays by itself and any key stops it; SELECT marks one piece; help keeps no best", { skip, timeout: 120000 }, async (t) => {
   const { p, errors } = await snapPage(t);
   let f = await runPuzzle(p); await ppToMain(p, f);
+  /* The same shuffle every run, one whose first row takes 26 moves. A random one was sometimes done with row 1 by the
+     time the test looked (under three moves in 1 shuffle of 200), and the caption had rightly gone on to 第 1 列. */
+  await f.evaluate(() => { let s = 18; Math.random = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }; });
   await ppStartBuiltin(p, f);
   /* 看它解 is the third of four buttons: down once from 继续, then A */
   await press(p, "start");
@@ -12300,7 +12303,13 @@ test("AI line: while the AI is slow the hint counts time, says what the line is 
     document.dispatchEvent(new Event("visibilitychange"));
     __line.drop();
   });
-  await p.waitForFunction(() => /没写完：离开了画面，线路断了。/.test(document.getElementById("script-hint").textContent));
+  /* This wait ran out twice in CI in December 2026 and never in hundreds of runs of this test alone. So it asks from
+     outside the page and, if it fails again, says what the screen showed instead of only "Timeout". */
+  const left = () => p.evaluate(() => ({ hint: document.getElementById("script-hint").textContent, toast: document.getElementById("toast").textContent,
+    view: [...document.querySelectorAll("#screen > .view")].filter((v) => !v.hidden).map((v) => v.id).join() }));
+  let now = await left();
+  for (const t0 = Date.now(); !/没写完：离开了画面，线路断了。/.test(now.hint) && Date.now() - t0 < 15000; now = await left()) await p.waitForTimeout(100);
+  assert.match(now.hint, /没写完：离开了画面，线路断了。/, JSON.stringify(now));
   assert.deepEqual(errors, []);
 });
 
