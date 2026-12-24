@@ -1027,3 +1027,22 @@ test("the saved night: a werewolf is told that whom it attacked is private, and 
   assert.match(q, /PRIVATE: whom you attacked is known only to the werewolves and the witch/);
   assert.match(q, /seat 3 「[^」]+」 survived your attack, so the witch knows that player is good/);
 });
+test("a werewolf's speech that says the saved player was attacked goes back once; a fake check on that player too", async () => {
+  const { leakPosition } = await import("../tools/werewolf-ai.mjs");
+  const ctx = loadAI(), G = leakPosition(ctx), d = ctx.WW.next(G.w);
+  const answers = [
+    JSON.stringify({ think: "x", say: "首夜平安，3号小满是被救的那个，先信她。", claim: null }),
+    JSON.stringify({ think: "x", say: "我是预言家，验了3号，是狼。", claim: [{ seat: 3, wolf: true }] }),
+    JSON.stringify({ think: "x", say: "首夜平安，我先听听大家怎么说。", claim: null }),
+  ];
+  const seen = [];
+  const chat = (req) => { seen.push(lastMsg(req)); const text = answers[seen.length - 1]; const p = Promise.resolve({ text, json: JSON.parse(text), usage: { in: 10, out: 5 } }); p.stop = () => {}; return p; };
+  const a = await ctx.WWAI.decide(G, d, { lang: "zh", chat, game: "t" });
+  /* the first answer goes back with the reason; its retry, the fake check, is wrong too: the rule bot speaks */
+  assert.match(seen[1], /says seat 3 「小满」 was attacked or saved; only the werewolves and the witch know/);
+  assert.equal(seen.length, 2, "one retry only");
+  assert.ok(!/小满/.test(a.text) || !/救|刀/.test(a.text));
+  const b = await ctx.WWAI.decide(leakPosition(ctx), d, { lang: "zh", chat: (req) => {
+    const text = answers[1]; const p = Promise.resolve({ text, json: JSON.parse(text), usage: {} }); p.stop = () => {}; seen.push(lastMsg(req)); return p; }, game: "t" });
+  assert.match(seen[seen.length - 1], /the witch saved seat 3 「小满」 from your attack/);
+});
