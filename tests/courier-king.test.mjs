@@ -16,7 +16,7 @@ const go = (R, sec) => { const log = []; for (let i = 0; i < sec * 60 && !R.over
 const heading = (m) => [Math.round(m.hx) + 0, Math.round(m.hy) + 0];
 
 test("each map is one connected street plan with shops and doors, and no two ways off a corner look the same", () => {
-  for (const M of [CK.MAP, CK.OLD]) {
+  for (const M of [CK.MAP, CK.OLD, CK.CAMPUS]) {
     const G = CK.graph(M);
     for (const row of G.D) for (const d of row) assert.ok(d < 1000, "a point nobody can ride to");
     G.out.forEach((x, i) => {
@@ -202,7 +202,29 @@ test("a motor is faster, an alarm keeps the others in bed, dinner and the livest
   assert.ok(CK.run({ gear: { mood: 1 } }).chain > CK.run({}).chain);
 });
 
-test("money over forty days: nobody is locked in debt, a casual rider's bike gets better, and it is never bought out in a week", () => {
+test("inside the campus everyone walks: slow, no push helps, and riding round is worth a thought", () => {
+  const R = CK.run({ seed: 3, day: 6, gear: { motor: 4 } }), G = R.G, me = R.me; R.begin();
+  const x = G.exit(G.nodes.findIndex((n) => n[0] === 80 && n[1] === 58), G.nodes.findIndex((n) => n[0] === 80 && n[1] === 98)); assert.ok(x.walk);
+  me.from = G.nodes.findIndex((n) => n[0] === 80 && n[1] === 58); me.to = x.to; me.len = x.len; me.hx = x.x; me.hy = x.y; me.d = 8; me.walk = true; me.v = 80; me.boost = 9;
+  go(R, 0.5); assert.ok(me.walk && Math.abs(me.v - CK.TUNE.walk) < 1, `${me.v}`); me.braking = true; go(R, 0.3); assert.equal(me.v, 0);
+  for (const p of G.places) if (p.walk) assert.ok(!p.shop); assert.ok(G.places.filter((p) => p.walk).length >= 8);
+  let foot = 0; for (let s = 1; s <= 4; s++) { const Q = CK.run({ seed: s, day: 6 }); Q.begin(); while (!Q.over) { Q.step(DT); if (Q.rivals.some((m) => m.walk)) foot++; for (const e of Q.events.splice(0)) if (e.type === "order" && e.o.home.walk) assert.ok(e.o.pay >= CK.TUNE.legs + (e.o.junk ? 1 : 3)); } }
+  assert.ok(foot > 600, "the others walk too");
+});
+
+test("the later buses: long, fast, and two together with a gap to slip through; always the same warning", () => {
+  assert.deepEqual([7, 9, 11].map((n) => CK.day(n).kind), ["long", "fast", "pair"]); assert.equal((CK.day(6).buses || []).length, 0); assert.equal(CK.day(40).buses.length, 3);
+  const seen = {};
+  for (const day of [7, 9, 11, 13]) for (let seed = 1; seed <= 4; seed++) {
+    const R = CK.run({ seed, day }); R.begin(); let since = 0, bus = null;
+    while (!R.over) { R.step(DT); for (const e of R.events.splice(0)) { if (e.type === "bus") { since = R.t; bus = e.bus; seen[bus.kind] = bus; } if (e.type === "crash") assert.ok(R.t - since > 1.2, `${bus.kind}: ${R.t - since}`); } }
+  }
+  assert.deepEqual(Object.keys(seen).sort(), ["", "fast", "long", "pair"]); assert.ok(seen.long.len > 40 && seen.fast.v > 140 && seen.pair.gap > 60);
+  /* the gap between the two is open for longer than it takes to cross the lane */
+  assert.ok((seen.pair.gap - seen.pair.len) / seen.pair.v > 8 / CK.TUNE.slow);
+});
+
+test("money over many days: nobody is locked in debt, a casual rider's bike gets better, and it is never bought out in a week", () => {
   const career = (o, seed) => {
     let cash = 0, heat = 0, wins = 0; const g = { guard: 0, helmet: 0, motor: 0, early: 0 }, at = [];
     for (let day = 1; day <= 24; day++) {
@@ -274,12 +296,12 @@ test("the app fills every phone, and a swipe anywhere, under the street too, set
 
 test("nothing on the top or the bottom road slips under the score or the bag", () => {
   const { app } = start(331, 473), ART = app.ctx.get("ART");
-  for (const m of [CK.OLD, CK.MAP]) for (const p of CK.graph(m).places) {
+  for (const m of [CK.OLD, CK.CAMPUS, CK.MAP]) for (const p of CK.graph(m).places) {
     const s = p.shop ? ART.price : ART.home, top = p.y - (p.shop ? 22 : 17);       /* 22: gold, with its crown */
     assert.ok(top >= 1 && p.y - 17 + s.h <= m.h, `the sign at ${p.x}, ${p.y}`); assert.ok(p.x - (p.shop ? 10 : 7) >= 0 && p.x + (p.shop ? 11 : 7) <= m.w, `${m.name} ${p.x}, ${p.y}`);
   }
   const M = CK.MAP;
-  for (const n of [...M.nodes, ...CK.OLD.nodes]) { assert.ok(n[1] - 22 >= 1, `your arrow at ${n}`); assert.ok(n[1] + 8 <= M.h && n[0] - 7 >= 0 && n[0] + 8 <= M.w, `the bike at ${n}`); }
+  for (const n of [...M.nodes, ...CK.OLD.nodes, ...CK.CAMPUS.nodes]) { assert.ok(n[1] - 22 >= 1, `your arrow at ${n}`); assert.ok(n[1] + 8 <= M.h && n[0] - 7 >= 0 && n[0] + 8 <= M.w, `the bike at ${n}`); }
   /* and on the screen itself: every row of a door sign on the top road is there, under the score */
   let shot = null; const a = boot(join(ROOT, DIR, "index.html"), { seed: 5, now: 1.8e12, stage: { w: 331, h: 473 }, onPut: (img) => { shot = img; } });
   for (let i = 0; i < 5; i++) a.frame();
@@ -293,7 +315,7 @@ test("nothing on the top or the bottom road slips under the score or the bag", (
 
 test("the street, the bus and the others hold no paper: the bright things are yours", () => {
   const { app } = start(331, 473), ART = app.ctx.get("ART"), bright = (s) => s.px.filter((v) => v === 3).length;
-  for (const k of ["block", "old"]) assert.equal(bright(app.ctx.get("STREETS")[k]), 0, "the street: " + k);
+  for (const k of ["block", "old", "campus"]) assert.equal(bright(app.ctx.get("STREETS")[k]), 0, "the street: " + k);
   for (const k of ["bus", "busUp", "down2"]) assert.equal(bright(ART[k]), 0, k);
   for (const t of ["2", "3", "4"]) for (const k of ["side", "back", "front"]) assert.ok(bright(ART[k + t]) <= 9, `${k}${t}: ${bright(ART[k + t])}`);
   for (const k of ["side", "back", "front", "down", "here"]) assert.ok(bright(ART[k]) > 24, `${k}: ${bright(ART[k])}`);
