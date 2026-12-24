@@ -42,7 +42,8 @@ var WWAI = (function () {
       "attacked and may save them (herself only on the first night); once the save is used she is no longer told. The " +
       "poison kills any player she picks. Then the seer checks one player and learns whether they are a werewolf.\n" +
       "DAY: everyone learns who died in the night, never how. Those who died on the first night, and anyone voted out, " +
-      "say last words; those killed on later nights do not. Then everyone still alive speaks once, in seat order. Then " +
+      "say last words; those killed on later nights do not. Then everyone still alive speaks once, in seat order: whoever " +
+      "has spoken cannot answer what is said after them that day, so their silence about it means nothing. Then " +
       "everyone votes at the same time for one player to put out, or abstains; nobody votes for themselves. Most votes " +
       "is out. On a tie the tied players speak once more and the others vote again between them; a second tie means " +
       "nobody is out.\n" +
@@ -189,7 +190,7 @@ var WWAI = (function () {
     var v = WWRef.view(G.w, i, kind), f = v.proven ? proof(G, v) : "";
     var s = (v.phase === "night" ? "Night " : "Day ") + v.day + ". Still in: seats " + seats(v.live) + " (" + v.live.length + ")." +
       (v.out.length ? " Out: seats " + seats(v.out) + (f ? " (roles are not shown; what is proven stands below)." : " (roles are not shown).") : "");
-    return [s, board(v), f, secrets(G, v), v.count ? countLine(v) : ""].filter(Boolean).join(" ");
+    return [s, board(v), f, order(v), secrets(G, v), v.count ? countLine(v) : ""].filter(Boolean).join(" ");
   }
   /* what the whole table knows, gathered every turn so a model need not dig it out of a long conversation: every seer
      claim with its checks, and how each day voted. Public only, and only facts: no verdict on who is what. */
@@ -197,13 +198,28 @@ var WWAI = (function () {
     var parts = [], isIn = function (x) { return v.live.indexOf(x) >= 0; };
     if (v.claims.length) parts.push("Seer claims: " + v.claims.map(function (c) {
       return "seat " + (c.s + 1) + " (" + c.checks.map(function (t) { return (t.s + 1) + (t.wolf ? " werewolf" : " good") + (isIn(t.s) ? "" : ", now out"); }).join(", ") +
-        "; first claimed on day " + c.d + (c.last ? ", in last words" : "") + (isIn(c.s) ? "" : "; out") + ")";
+        (c.checks.length ? "" : "no check listed: see their own words") + "; first claimed on day " + c.d + (c.last ? ", in last words" : "") + (isIn(c.s) ? "" : "; out") + ")";
     }).join("; ") + (v.claims.length > 1 ? " - rival claims: at least one is lying" : "") + ".");
     if (v.votes.length) parts.push("Votes so far: " + v.votes.map(function (e) {
       return "day " + e.d + (e.pk ? " runoff" : "") + ": " + e.by.map(function (t) { return "seat " + (t.t + 1) + " <- " + t.from.map(function (x) { return x + 1; }).join(","); }).join("; ") +
         (e.abstained.length ? "; abstained " + e.abstained.map(function (x) { return x + 1; }).join(",") : "");
     }).join(" | ") + ".");
     return parts.join(" ");
+  }
+  /* who has had the floor today, the same words for every seat (WWRef.floor) */
+  function order(v) {
+    var f = v.floor, out = [];
+    if (!f) return "";
+    if (f.now !== null && !f.again) {
+      out.push("TODAY'S SPEECHES, one each: " + (f.said.length ? "seats " + seats(f.said) + " have spoken and cannot answer anything said after them; " : "") +
+        "now seat " + (f.now + 1) + (f.next.length ? "; still to come: seats " + seats(f.next) : ", the last to speak") + ".");
+    } else out.push("TODAY'S SPEECHES went, one each, in this order: seats " + f.said.map(function (x) { return x + 1; }).join(", ") +
+      ". Nobody could answer what was said after their own" + (f.again ? ", but the tied players, who speak once more" : "") + "." +
+      (f.now !== null ? " Now seat " + (f.now + 1) + " speaks again" + (f.next.length ? ", then seats " + seats(f.next) : "") + "." : ""));
+    f.unheard.forEach(function (u) {
+      out.push("Seat " + (u.s + 1) + " has had NO TURN since seat " + (u.by + 1) + " called them a werewolf: they have not failed to answer, they could not.");
+    });
+    return out.join(" ");
   }
   /* what the public events prove, the same words for every seat: a model has the parts and draws the wrong end from them, so
      the end is drawn here. Only what cannot be otherwise; what is merely likely (a claimed seer killed in the night) is
@@ -330,7 +346,8 @@ var WWAI = (function () {
     var r = WWRef.look(G.w, i, q), name = function (x) { return who(G, x); };
     if (r.k === "player") return name(r.s) + (r.alive ? "" : " (out)") + ". " +
       (r.said.length ? r.said.map(function (e) { return "Day " + e.d + (e.k === "last" ? ", last words" : e.k === "pk" ? ", tied" : "") + ": " + (e.drop ? "said nothing (lost the connection)" : LoAgents.quote(e.text, 400)); }).join(" ") : "Has said nothing yet.") +
-      (r.claim ? " Claimed the seer: " + r.claim.checks.map(function (t) { return "seat " + (t.s + 1) + (t.wolf ? " werewolf" : " good"); }).join(", ") + "." : " Has not claimed the seer.") +
+      (r.claim ? " Claimed the seer: " + (r.claim.checks.map(function (t) { return "seat " + (t.s + 1) + (t.wolf ? " werewolf" : " good"); }).join(", ") || "no check listed") + "." : " Has not claimed the seer.") +
+      (r.unheard.length ? " Has had no turn to answer the claim of seat " + seats(r.unheard) + " yet." : "") +
       (r.voted.length ? " Votes: " + r.voted.map(function (v) { return day(v) + " " + to(v.t); }).join("; ") + "." : "") +
       (r.against.length ? " Voted for by: " + r.against.map(function (v) { return day(v) + " seats " + seats(v.from); }).join("; ") + "." : " Nobody has voted for them.");
     if (r.k === "votes") {

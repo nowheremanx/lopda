@@ -1533,3 +1533,13 @@ test("in your own game the pause to read tells nothing of the night", async () =
   assert.match(f, /if \(!eye\(\)\.hears\(e\)/, "an event your seat does not hear takes no time");
   assert.match(f, /showThink && reveal\(\)/, "a thought you may not read takes none either");
 });
+
+test("your own seer claim is on the table like an AI seat's: under your line, and in the list every seat is given", async () => {
+  const { p, app } = await seated("villager"), x = p.saves.game.me === 0 ? 2 : 1;
+  await playThrough(p, app, `我是预言家，${x}号是狼人`);
+  const g = p.saves.game, mine = g.w.events.filter((e) => e.s === g.me && (e.k === "speak" || e.k === "last"));
+  if (!mine.length) return; /* killed before a word */
+  assert.deepEqual(mine[0].claim, { role: "seer", results: [{ s: x - 1, wolf: true }] });
+  assert.match(text(app.els.log), /跳预言家：/);
+  assert.ok(p.calls.some((r) => lastMsg(r).includes(`seat ${g.me + 1} (${x} werewolf`)), "in the seats' list of claims");
+});

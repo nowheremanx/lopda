@@ -68,7 +68,7 @@ var WWR = (function () {
         if (e.claim && typeof e.claim === "object" && Array.isArray(e.claim.results)) {
           var res = [];
           e.claim.results.slice(0, N).forEach(function (r) { if (r && seat(r.s) >= 0 && typeof r.wolf === "boolean") res.push({ s: r.s, wolf: r.wolf }); });
-          if (res.length) c.claim = { role: "seer", results: res };
+          c.claim = { role: "seer", results: res };
         }
         if (e.ai) c.ai = 1;
         if (e.drop) c.drop = 1;

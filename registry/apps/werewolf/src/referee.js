@@ -55,6 +55,62 @@ var WWRef = (function () {
       return { d: e.d, pk: !!e.pk, by: Object.keys(by).map(function (t) { return { t: +t, from: by[t] }; }), abstained: abst };
     });
   }
+  /* a claim in a person's own words: the AI seats list their checks in a field, a person only says them, and until 0.10.0
+     the table's list of seer claims then left the player's out. Read only what is plainly said: the player calls themselves
+     the seer (no "if", no "not"), and a check is a seat and a verdict in one breath. No more checks than nights: what does
+     not fit is left to the words themselves. null: no claim; results []: a claim whose checks could not be read */
+  var DIGIT = { "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9, "十": 10, "十一": 11, "十二": 12 };
+  function heard(w, i, text, names) {
+    var t = String(text || ""), n = WW.count(w), max = w.day, zh = /[\u4e00-\u9fff]/.test(t);
+    var parts = t.split(/[，,。.；;！!？?、\n]|\band\b/), hyp = /如果|假如|假设|要是|的话|谁|吗|\bif\b|\bwho\b/i, claimed = false, sure = [], flat = [], pend = [], verb = false;
+    if (zh) claimed = parts.some(function (c) { return !hyp.test(c) && !/不是|别|说我|当我|以为|装/.test(c) && /(^|[^你他她号])我(就|才|真|真的|确实|这边)?是(真|唯一的?|全场唯一的?)?(预言家|预言)|^\s*(真)?预言家(是我|在这|在此)|我(来|要|直接)?(起)?跳(个)?预言家/.test(c); });
+    else claimed = parts.some(function (c) { return !hyp.test(c) && !/\b(not|n't|never|says?|said|thinks?)\b/i.test(c) && /\b(i am|i'm|i’m) (really |actually )?(the |a )?(real |true |only )?seer\b/i.test(c); });
+    if (!claimed) return null;
+    function seatsIn(c) {
+      var out = [], m, re = zh ? /(\d{1,2}|十[一二]?|[一二两三四五六七八九])\s*号/g : /\b(?:seat|player|number|no|#)?\s*#?(\d{1,2})\b/gi;
+      while ((m = re.exec(c))) { var x = (DIGIT[m[1]] || +m[1]) - 1; if (x >= 0 && x < n && x !== i && out.indexOf(x) < 0) out.push(x); }
+      if (!out.length) (names || []).forEach(function (nm, k) { if (k !== i && nm && c.indexOf(nm) >= 0) out.push(k); });
+      return out;
+    }
+    parts.forEach(function (c) {
+      if (hyp.test(c) || /像|可能|觉得|怀疑|应该|大概|估计|感觉|所以|说|投|\b(maybe|think|probably|might|suspect|so|says?|said|vote)\b/i.test(c)) { pend = []; verb = false; return; }
+      var look = zh ? /验|查|金水/.test(c) : /check|look|saw|inspect/i.test(c), s = seatsIn(c), bad = null;
+      if (zh ? /金水|好人|不是狼|非狼/.test(c) : /\b(good|innocent|not a (were)?wolf|clear)\b/i.test(c)) bad = false;
+      else if (zh ? /查杀|狼/.test(c) && !/不|没/.test(c) : /\b(were)?wolf\b/i.test(c) && !/\b(not|n't)\b/i.test(c)) bad = true;
+      if (!s.length && bad !== null && pend.length) { s = pend; look = verb; }
+      if (s.length && bad === null) { pend = s; verb = look; return; }
+      if (s.length) s.forEach(function (x) { (look ? sure : flat).push({ s: x, wolf: bad }); });
+      pend = [];
+    });
+    function clean(list) { /* one verdict a seat, or none can be trusted */
+      var by = {}, out = [];
+      for (var k = 0; k < list.length; k++) { var r = list[k]; if (by[r.s] !== undefined) { if (by[r.s] !== r.wolf) return null; continue; } by[r.s] = r.wolf; out.push(r); }
+      return out;
+    }
+    var all = clean(sure.concat(flat)), some = clean(sure);
+    return { role: "seer", results: all && all.length <= max ? all : some && some.length <= max ? some : [] };
+  }
+
+  /* today's speaking order and who could not answer: everyone speaks once a day, so a player accused after their own
+     speech says nothing more until the next day, a tie or last words. The seats read that silence as a weak defence (the
+     owner's game, 2026-12-24: he was seat 4, called 3 a werewolf, and 8 found 3's reaction "too soft"). unheard: each
+     seer claim's "werewolf" on a player still in who has had no turn since */
+  function floor(w) {
+    var f = { said: [], now: null, next: [], again: w.step === "pkspeak" || w.step === "pkvote", unheard: [] }, evs = w.events;
+    if (w.phase !== "day") return null;
+    evs.forEach(function (e) { if (e.k === "speak" && e.d === w.day) f.said.push(e.s); });
+    if (w.step === "speak" || w.step === "pkspeak") { f.now = w.queue[0]; f.next = w.queue.slice(1); }
+    evs.forEach(function (e, k) {
+      if (!talk(e) || !e.claim || !e.claim.results) return;
+      e.claim.results.forEach(function (r) {
+        if (!r.wolf || !w.alive[r.s] || r.s === f.now) return;
+        for (var j = k + 1; j < evs.length; j++) if (talk(evs[j]) && evs[j].s === r.s && !evs[j].drop) return;
+        if (!f.unheard.some(function (u) { return u.s === r.s && u.by === e.s; })) f.unheard.push({ s: r.s, by: e.s });
+      });
+    });
+    return f;
+  }
+
   /* what the public events prove, by the rules alone. nights: who died in the night; pair: the two of one night, which
      takes the werewolves' kill and the witch's one poison, so every other night's death was a kill, and the werewolves
      cannot kill one of their own. shots: fired in the open; a shot kept is private to the hunter */
@@ -151,7 +207,7 @@ var WWRef = (function () {
   function view(w, i, turn) {
     var r = w.roles[i], over = !!w.winner, B = board(w);
     var v = { me: i, role: r, board: B, day: w.day, phase: w.phase, turn: turn, over: over, live: WW.alive(w), voters: WW.voters(w), out: dead(w),
-      flip: (w.flip || []).slice(), claims: claims(w), votes: votes(w), proven: over ? null : proven(w), count: null, wolf: null, seer: null, witch: null, hunter: null };
+      flip: (w.flip || []).slice(), claims: claims(w), votes: votes(w), floor: turn === "speech" || turn === "vote" || turn === "runoff vote" ? floor(w) : null, proven: over ? null : proven(w), count: null, wolf: null, seer: null, witch: null, hunter: null };
     if (!over && r !== "wolf") { v.count = bounds(w, i); v.count.table = bounds(w, null); }
     if (r === "wolf") v.wolf = wolfView(w, i, turn);
     if (r === "seer") v.seer = { checks: w.events.filter(function (e) { return e.k === "check"; }).map(function (e) { return { s: e.s, wolf: e.wolf, d: e.d }; }) };
@@ -182,6 +238,7 @@ var WWRef = (function () {
     if (q.k === "player") return { k: q.k, s: x, alive: w.alive[x],
       said: w.events.filter(function (e) { return talk(e) && e.s === x; }).map(function (e) { return { d: e.d, k: e.k, text: e.text, drop: !!e.drop }; }),
       claim: claims(w).filter(function (c) { return c.s === x; })[0] || null,
+      unheard: ((floor(w) || {}).unheard || []).filter(function (u) { return u.s === x; }).map(function (u) { return u.by; }),
       voted: vs.map(function (v) { return { d: v.d, pk: v.pk, t: target(v, x) }; }).filter(function (v) { return v.t !== undefined; }),
       against: vs.map(function (v) { var b = v.by.filter(function (c) { return c.t === x; })[0]; return { d: v.d, pk: v.pk, from: b ? b.from : [] }; }).filter(function (v) { return v.from.length; }) };
     if (q.k === "votes") return { k: q.k, a: x, b: y,
@@ -244,5 +301,5 @@ var WWRef = (function () {
     return t;
   }
 
-  return { view: view, look: look, spoken: spoken, table: table, hears: hears, board: board, proven: proven, bounds: bounds, claimed: claimed, spared: spared };
+  return { view: view, look: look, heard: heard, floor: floor, spoken: spoken, table: table, hears: hears, board: board, proven: proven, bounds: bounds, claimed: claimed, spared: spared };
 })();

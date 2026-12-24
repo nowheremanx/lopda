@@ -130,3 +130,41 @@ test("a stop between a look-up and the answer sends nothing more", async () => {
   await assert.rejects(job, (e) => e.code === "stopped");
   assert.equal(n, 1);
 });
+
+test("everyone speaks once a day: a turn says who has spoken, and who was called a werewolf with no turn since", async () => {
+  /* the owner's game, 2026-12-24: seat 4 calls 3 a werewolf after 3 has spoken; seat 8 then found 3's reaction "too soft" */
+  const ctx = loadAI(), { WW, WWRef } = ctx, w = WW.newGame({ seed: 3, seats: 9 }), base = fakeChat();
+  w.roles = ["villager", "villager", "wolf", "seer", "witch", "hunter", "villager", "wolf", "wolf"];
+  const G = { w, names: "甲乙丙丁戊己庚辛壬".split(""), mem: {}, minds: [], pend: {} }, act = (a) => { assert.equal(WW.act(w, a), null); G.pend = {}; };
+  const turn = async () => { let q = ""; const d = WW.next(w), all = []; await ctx.WWAI.decide(G, d, { lang: "zh", chat: (r) => { all.push(lastMsg(r)); return base(r); } }); q = all; G.pend = {}; return q; };
+  act({ target: 0 }); act({ save: true }); act({ target: 2 });
+  for (const k of [0, 1, 2]) act({ text: `我是${k + 1}号，过。` });
+  act({ text: "我是预言家，3号是狼人", claim: WWRef.heard(w, 3, "我是预言家，3号是狼人", G.names) });
+  let q = (await turn())[0];
+  assert.match(q, /TODAY'S SPEECHES, one each: seats 1, 2, 3, 4 have spoken and cannot answer anything said after them; now seat 5; still to come: seats 6, 7, 8, 9\./);
+  assert.match(q, /Seat 3 has had NO TURN since seat 4 called them a werewolf: they have not failed to answer, they could not\./);
+  assert.match(q, /Seer claims: seat 4 \(3 werewolf/, "what the player said counts as a claim, as an AI seat's does");
+  assert.match(ctx.WWAI.lookText(G, 4, { k: "player", s: [2] }), /Has had no turn to answer the claim of seat 4 yet\./);
+  for (const k of [4, 5, 6, 7, 8]) act({ text: "过。", ...(k === 7 ? { claim: { role: "seer", results: [{ s: 3, wolf: true }] } } : {}) });
+  const votes = (await turn()).filter((m) => m.includes("NOW:")); /* not an answer sent back */
+  assert.equal(votes.length, 9);
+  for (const v of votes) assert.match(v, /went, one each, in this order: seats 1, 2, 3, 4, 5, 6, 7, 8, 9\. Nobody could answer what was said after their own\. Seat 3 has had NO TURN since seat 4 .* Seat 4 has had NO TURN since seat 8 /);
+  /* a tie between the two: once 3 has spoken again there is nothing left unanswered on 3 */
+  act({ votes: [2, 2, 3, 2, 2, 3, 3, 3, null] });
+  assert.equal(WW.next(w).pk, true);
+  act({ text: "我不是狼。" });
+  assert.match((await turn())[0], /, but the tied players, who speak once more\. Now seat 4 speaks again\./);
+  assert.deepEqual(same(WWRef.floor(w).unheard), [], "seat 4 is speaking now, seat 3 has answered");
+  /* at night and for last words nothing of it is said */
+  assert.equal(WWRef.view(w, 0, "last words").floor, null);
+});
+test("a person's seer claim is read from plain words, and only from plain words", () => {
+  const ctx = loadAI(), names = "阿青 老周 小满 大川 米粒 石头 七七 春生 木兰".split(" ");
+  const read = (t, day = 1) => { const r = ctx.WWRef.heard({ roles: Array(9).fill("villager"), day }, 3, t, names); return r && r.results.map((x) => (x.wolf ? -1 : 1) * (x.s + 1)); };
+  for (const [t, want, day] of [
+    ["我是预言家，3号是狼人", [-3]], ["我是预言家，昨晚验了3号，是狼人，大家出3号。", [-3]], ["预言家在此，三号查杀", [-3]], ["我是预言家，小满是狼", [-3]],
+    ["我是预言家，第一晚5号金水，昨晚查杀3号", [5, -3], 2], ["我是预言家，3号金水，所以5号是狼人", [3]], ["我是预言家，8号像狼，5号是好人", [5]], ["我是预言家，3号不是狼", [3]],
+    ["我是预言家，先不报查验", []], ["我不是预言家，3号是狼人", null], ["4号说我是预言家，3号是狼", null], ["如果我是预言家，3号是狼", null], ["我相信2号是预言家，3号是狼", null], ["我是村民", null],
+    ["I'm the seer. I checked 3 and he is a wolf", [-3]], ["I am the seer, seat 5 is good", [5]], ["I'm not the seer, 3 is a wolf", null],
+  ]) assert.deepEqual(same(read(t, day)), want, t);
+});

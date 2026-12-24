@@ -417,6 +417,17 @@ A look-up that names no seat is used up; an answer given at once is taken. Only 
 conversation. With the cards open the log says what was looked up, and the export keeps it. The level is part of the game, so
 a game goes on with the level it began with.
 
+**Who could answer.** His first game on the preview: he was seat 4 and called seat 3 a werewolf; seat 3 had already spoken, and
+seat 8 found that "3号被查杀后反应太软". "发言是有顺序的……3号已经说过话，没办法反驳，AI还觉得3号没有辩解". The rules said "once, in seat order" and nobody drew
+the end of it. Now the rules say it, and each speech and vote carries `floor(w)`, the same for every seat: who has spoken, who
+speaks now, who is still to come, and which seer claim's "werewolf" has had no turn since ("they have not failed to answer,
+they could not"). A tie or last words count as a turn.
+
+Found on the way: an AI seat lists its checks in a field, a person only says them, so the player's own seer claim was in the
+talk but never in the list of claims that every seat is given. `heard(w, i, text, names)` reads it from plain words ("我是预言家，
+3号是狼人"), with no "if", "not" or guess, one verdict a seat and no more checks than nights; a claim whose checks it cannot
+read is listed without them. The log shows under the line what was understood, as it does for the AI seats.
+
 Tokens a game with every look-up used (`tools/werewolf-cost.mjs --level`, an upper estimate; the board's page shows them):
 
 | Seats | Basic | Medium | Advanced |
