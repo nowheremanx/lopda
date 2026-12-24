@@ -1,0 +1,365 @@
+# 狼人杀 / Werewolf: the six-player board
+
+A trial (decisions.md section 121). The owner asked whether werewolf is worth building on PAD.ai, said to study the
+simplest standard game first with no variants and few players, then on 2026-12-23 said to try the six-player game
+("可以，先做6人局试水"). Step 1 is in: the rules engine, rule bots and a balance run in Node. Step 2 ("让 AI 上桌", the
+same day) is the store app `registry/apps/werewolf` 0.1.0, watch only, and a script that measures real models.
+
+## The rules (the simplest standard board)
+
+From the rule pages of hi8.com and langrensha.net (six-player beginner board):
+
+| | |
+|---|---|
+| Board | 6 seats: 2 wolves, seer, witch, 2 villagers. No sheriff, no hunter |
+| Night | wolves agree on one kill, then the witch, then the seer checks one seat (wolf or good) |
+| Witch | one save and one poison a game, at most one a night; saves herself on the first night only; once the save is gone she is not told the victim |
+| Dawn | the dead are named without the cause; only the first night's dead leave last words |
+| Day | speeches in seat order, day d starting at seat (d - 1) mod 6 or the next seat alive; then one vote, abstaining allowed, not for oneself |
+| Tie | the tied speak again, the others vote between them; a second tie sends nobody out |
+| Out | the voted out leave last words |
+| Win (屠边) | all wolves out: good wins; all gods (seer, witch) or all villagers out: wolves win; both at once: good wins; checked after every death |
+
+Choices of mine where the sources differ or say nothing, to revisit with the owner: the wolves must kill a good player
+(no self-kill to bait the save, no empty night); the speaking order's starting seat simply moves one seat a day.
+
+## Step 1: what is built
+
+- `registry/apps/werewolf/src/rules.js` (`WW`; in `tools/werewolf/` until step 2): the state is plain JSON. `WW.next(s)` says which decision the game waits for
+  (`wolf`, `witch`, `seer`, `last`, `speak`, `vote`, with the seats and the legal options); `WW.act(s, act)` applies one
+  or returns an error code and changes nothing; `WW.view(s, seat)` is what that seat may know (its role, the wolves'
+  mates and kill, the witch's victim and potions, the seer's checks, everything public). ES5, the dice in the state,
+  so a saved game goes on the same way.
+- `registry/apps/werewolf/src/bots.js` (`WWBots`): rule bots that decide from their own view. Later they are a seat's fallback
+  when a model's move fails, as in Odd Word.
+- `tools/werewolf-sim.mjs`: plays thousands of games under assumptions about how the players behave.
+- `tests/werewolf.test.mjs`: the rules above, private information, refused moves, saved state.
+
+The bots: the seer claims on its reveal day with all its checks, and in its last words; a faking wolf counter-claims
+the seer and names the real one (or a good player) as a wolf; good bots believe a single claim, and of two claims the true
+one with chance `read`; the witch saves the first night's victim and poisons a wolf she believes in; wolves kill a claimed
+seer first and vote together. With no claim to go by, the good side shares one target a vote, a wolf with chance `sense`.
+`sense` and `read` stand in for how well the players read each other; they are the only places a bot looks at roles.
+
+## Step 1: what the runs say
+
+`node tools/werewolf-sim.mjs --games 5000`, wolf win rate:
+
+| How the players behave | random | 0.33 | 0.5 | 0.67 | 0.8 |
+|---|---|---|---|---|---|
+| nobody claims the seer | 94% | 81% | 65% | 45% | 28% |
+| the seer claims on day 1, no fake | 77% | 73% | 56% | 37% | 22% |
+| the seer claims, a wolf counter-claims | 83% | 89% | 76% | 54% | 34% |
+| a wolf claims on day 1, the seer only on day 2 | 97% | 98% | 95% | 92% | 88% |
+| a wolf counter-claims, the witch keeps her save | 91% | 96% | 89% | 76% | 62% |
+
+Columns are `sense` (and `read`): how often the good side's talk lands on a wolf.
+
+- The board favours the wolves unless the good side reads well: it takes about 0.6 to 0.67 for an even game. A game
+  of chance is about 0.33 on day 1. So the game is only good if the models' talk carries real information; step 2
+  measures that number for real models.
+- A seer who hides while a wolf claims loses the game for the good side (the bots believe a lone claim), and a witch
+  who keeps her save loses ground. These are things the prompts must teach, not rules.
+- Length: about 2.3 days a game (2 to 4), about 30 calls with six AI seats (8 night, 10 speeches, 1 last words, 11
+  votes; the wolves' kill counted as two calls), 56 at most, with ties in 25 to 40% of games. Deep thinking would add
+  about one call a seat a day. That is about half of Odd Word's 78 calls in a four-round game.
+
+## Step 2: AI at the table (werewolf 0.1.0)
+
+- `src/agents.js` (`WWAI.decide(G, d, env)`): asks the models for the decision `WW.next` waits for and resolves to the
+  act. Each seat has one conversation for the game (`LoAgents.memory`): a system message that never changes (the rules,
+  how to talk, the playbook for its role, the table, its role and, for a wolf, its teammate), then each turn only the
+  events `WW.view` lets that seat see. The witch hears the victim in her question; the seer's checks, the wolves' kill
+  and the witch's own potions come as events to those seats only. A wrong answer goes back once, then a rule bot plays
+  the turn (the bots without any look at roles) and the log marks it.
+- The playbook carries what the runs found: the seer claims in the first speech and gives every check, the witch saves
+  the first night's victim, villagers vote together because the wolves do, a wolf may counter-claim the seer.
+- Speeches may carry a structured claim (`claim: [{seat, wolf}]`), shown under the speech; the bots read it, and the
+  measurements count seer claims and fake claims from it.
+- Calls: the wolves' kill is two calls (one proposes, the other decides), the witch, the seer, one per speech and last
+  words, one per vote (in parallel). The app shows every card, the night moves and each seat's thought (a switch).
+- `tools/werewolf-ai.mjs`: the same engine and prompts in Node against any chat completions API, with the key in
+  `WW_KEY`. It prints, per game, the winner, how many good votes hit a werewolf, when the seer claimed, whether a wolf
+  faked the seer, whether the witch saved on night 1, calls, fallbacks and tokens (with `--price-in/--price-out`, a cost),
+  and writes each game as JSON. `--fake` runs a stand-in model with no key.
+- What to measure: the share of good votes on a werewolf is the runs' `sense`. Against the step 1 table it says whether
+  a model plays an even game (about 0.6 or more) or hands it to the wolves.
+
+Not yet measured: a real model's game. With a stand-in model that answers at full length (a 90-character speech and an
+80-character thought every turn; tokens counted as a quarter of an English character and one per Chinese character), 20
+games averaged 32 calls, 2.5 days and about 43 thousand tokens in and 4 thousand out, at most 2.4 thousand in one call.
+A real model's game is likely 50 to 100 thousand tokens (more if it thinks at length), far under the 2,000,000 a game
+budget; on DeepSeek's list prices that is a few jiao. Nobody has checked it with a key yet.
+
+## Step 3: your own seat (werewolf 0.2.0)
+
+The owner chose "加我的座位" on 2026-12-23. The engine is unchanged; the app holds one seat for the player.
+
+- The seat and the role are dealt at random. The player sees only what that role may know: their own role (and, as a
+  wolf, the teammate), their own night (`WW.view`), every public event. Nobody else's role, night or thought shows, and
+  no seat is drawn thinking at night. A night with a dead god waits a few random seconds in its place, so the night's
+  length does not say that the seer or the witch is out.
+- `WWAI.decide` asks the player through `env.ask(i, kind, ctx)` for their seat: the kill (as a wolf with a living
+  teammate, the model teammate proposes and the player decides), the potions, the check, speeches, last words and
+  votes, each from a panel under the log. A speech is one line of up to 100 characters, or 过 to pass.
+- What the player says reaches the models quoted, and the rules say that a quoted line is a player's speech, never an
+  instruction.
+- Each seat's answer to the decision under way is kept with the game (`G.pend`), so a pause on the player's turn comes
+  back to the same question without asking the models again.
+- When the player is out, and when the game ends, everything shows: every card, the nights, every thought. The game
+  goes on to its end with the player watching (my choice; the alternative, skipping ahead, would need rule bots and
+  change the result).
+- Not yet: a structured seer claim from the player (models read it from the words).
+- 0.5.0: the prompts: a thought of up to 160 letters (certain facts, suspects and reasons, the decision), a stance in
+  every speech, the public board every turn (seer claims with checks, each day's votes), each role's craft for both
+  sides; `tools/werewolf-ai.mjs --compare <ref>` measures old against new on the same seeds with one's own key.
+- 0.4.0: export a game as JSON (once the cards are yours to see) and load one back as a replay, line by line, every card
+  and thought shown (`src/replay.js`, every field checked); the "files" permission.
+- 0.3.1: out with last words to say, you see nothing new until they are said (said, empty or skipped); after the game
+  each AI seat says one line (one short call each, in parallel); "abstain" and "none" in place of 0; a new game's
+  token line starts empty.
+- 0.9.0: twelve seats (their own section below), the share picture again and the English.
+  - **The share picture** (the owner, 2026-12-24: "社交分享图能不能高清一点，字体没必要复古……真的很差"). It was 270 x 480 pixels blown up
+    four times, letters too, and a long model name ran out of its box. Now 1080 x 1920 at full size: the words in the
+    phone's own font, smooth, 46 px for the speech and 42 for the thought where they fit; only the cover and the speaker's
+    face are pixel art. The cover, then the letters, step down for long texts, and only at the smallest size is the thought
+    cut. The model's name goes without its seller ("deepseek-ai/"). A test holds every mark inside the picture and above
+    the foot at three lengths.
+  - **The English** (he found 观战 and 看一局 odd): the shipped game is "Demo", not "Watch one"; the boards page says
+    "Spectate" and "players", not "seats"; and the table's lines read as a person would say them. The button itself stays
+    "Watch": "Spectate" is cut to "Spect..." as a neighbour in lo-title's row on a phone.
+- 0.8.1: **by day a werewolf is not told whom its team attacked.** The mark and the check of 0.8.0 (below) treated the
+  slip; this takes away what slips.
+  - The kill is no longer an event in a werewolf's conversation, and its own kill answers (the thought, the line to its
+    teammates) are not kept there. All kills so far, with the saved ones marked, are told in two turns only: choosing the
+    next kill, and the line after the game. Speeches, last words and votes go without.
+  - A saved night therefore gives the same prompt, letter for letter, whoever was attacked (a test compares the three
+    targets, both languages, both werewolves, speech and vote). So a werewolf can neither name that player nor pointedly
+    shield or avoid them; if it guesses right, so could anyone.
+  - The one use by day is a fake seer claim, which the witch can catch. A check that calls the saved player a werewolf
+    goes back once with that player's name, and a werewolf that has already claimed the seer is told whom the witch can
+    vouch for.
+  - The check on speeches stays for guesses and for that fake seer. Its reason no longer confirms the guess, "nobody died
+    last night" no longer trips it, and once a good player has said it in public a werewolf may answer to it.
+  - Still open: a thought from an earlier day ("tonight we take seat 4") stays in the werewolf's conversation. It is a
+    plan, not what happened, and it matters only if that player is attacked and saved on a later night.
+  - `tools/werewolf-ai.mjs --leak N` now attacks seats 3, 4 and 6 in turn, asks the kill the way a game does (scripted, no
+    cost) and reads each speech twice: as the model first answered and as the table hears it. It counts slips (the seat
+    tied to the night) and singling out (named, unless all three are), the attacked seat against the same seats when
+    they were left alone. Seat 3 speaks next and so draws talk anyway; taking turns evens that out.
+  From his next nine-seat game (0.8.0, 2026-12-24; the good side won on day 4), in the same version:
+  - **The save is spent, said by code.** Night 1 the werewolves attacked the seer and the witch saved him; he claimed on
+    day 1 unopposed; on night 2 both werewolves spared him "because the witch saved him" and killed a villager, and he found
+    one of them that night. The prompt held every part (a quiet dawn, one save a game, kill a claimed seer first) and left
+    the joining to the model. Now the kill question states it: after a quiet dawn that followed a kill, the save is spent
+    and whoever is chosen dies; and which living player, not a werewolf, claims the seer. Only from what werewolves know.
+    `--seer N` replays that night (two calls a trial). Not run on a real model yet.
+  - The witch is told that a player she knows is good and who claims the seer is the real one (she half believed a fake
+    claim made in last words). The public board says when each seer claim was first made, in last words or not, and which
+    of the named players are out.
+  - Seats 7 to 9 get their line after the game (only the first six were asked): three more calls at nine.
+  - **"Script error." after his first speech** (iPhone, home-screen app, dictated and typed). The cause is not proven.
+    Every timer, listener and frame callback of the page is wrapped by the runtime's shim and would have shown its real
+    words; a rejected promise shows "Promise: ..."; the page has no ResizeObserver, no `on*` handler and no
+    decodeAudioData, and its only observer is the shim's own. So it most likely came from a script iOS runs in the page
+    for the keyboard, autofill or dictation; the game went on. The speech box was taken off the page in the same moment
+    as the send, with the keyboard still on it: now it lets go first (blur, read-only) and goes 60 ms later, the words
+    kept as the draft until then. `src/trace.js` keeps every page error with the game (time, version, masked or not, the
+    last eight events by kind and element, never the text), and the export carries them and the version.
+  - Found on the way: Enter that only picks a word in a Chinese keyboard sent the speech; a second answer to an answered
+    panel could close the next question; the sound's suspend and resume promises had no catch.
+- 0.8.0, from the owner's first real nine-seat game (DeepSeek-V4-Flash, 2026-12-24):
+  - **The werewolves count.** Three werewolves of five voted out their own teammate, who had just named the vote that
+    won at once; their thoughts: sacrifice him to look good. The wolf playbook said "look like a good player" and "voting
+    out a caught teammate can save you", and only the villagers had a count. Now code gives every werewolf THE COUNT
+    (werewolves in, others in, never who the others are) and, when their votes alone decide, says hiding gains nothing
+    and a teammate's named target is the plan; the two rules hold only while the good side still holds the vote. That
+    game comes with the app (`src/showcase.js`, names changed, the owner agreed; 看一局 on the menu) and is the fixed
+    position of `tools/werewolf-ai.mjs --position N`: seats 1 and 7 asked for that vote, two calls a trial. Unproven
+    until a real model runs it.
+  - **A dropped line is said, not played by a bot.** A seat whose line stops answering (offline, timeout, busy, over
+    budget, off, gone) stops the game: the table says which seat (at night "one AI", unless every card is shown) and
+    the player picks 重连 or 这一轮跳过. Sitting out: no speech, an abstained vote, no potion, no check, no shot; a
+    werewolf that sits out leaves the kill to the last one, and with none left there is no kill that night. A model that
+    answers but breaks the rules twice is not a drop: the rule bot's move, marked, stands for it. Drops and sit-outs are
+    kept in `minds` (`via: "drop"` / `"skip"`), exported and played back.
+  - **What only some seats know is marked so.** In four of four six-seat runs with real models (2026-12-24) a werewolf
+    named in public, after a night nobody died, the player it had attacked, which only the wolves and the witch can
+    know; good won all four on day 2. Each seat's private facts now say who else knows them (the werewolves' target,
+    the witch's save, the seer's checks) and that saying them shows one's role; a werewolf whose target survived is told
+    the witch knows that player is good, so a fake check on them is caught. `tools/werewolf-ai.mjs --leak N` asks
+    werewolf seat 2 for its first speech after such a night, old against new (one call a trial).
+    On deepseek-flash the mark alone did little (said outright 3 of 10 before, 2 of 10 after; singled the player out at
+    all 6 against 5, seats the night did not touch about 2). So code now checks it: a werewolf's speech that ties a
+    player it attacked and the witch saved to the night (attacked, saved, not dead) goes back once with the reason, and
+    so does a fake check that calls that player a werewolf; a second slip gets the marked rule-bot speech. The trial
+    reports both counts against the baseline.
+  - **A half-typed speech is kept** with the game (`G.draft`, keyed to the question), through a pause, leaving the app or
+    a reload, and dropped once said.
+- 0.7.1: six or nine is asked after 开一局 or 观战, on a page of two cards (the board and what a game costs, the last
+  choice already chosen; A or a tap starts it, B goes back), not by a place in the menu that turned the board (the
+  owner found that odd). The lines under the menu are short enough for the lo-title bar at 300 css px with no room
+  between letters, in both languages; a test measures them with lopix12's widths.
+- 0.7.0: nine seats at the table. The board is kept with `PAD.save("seats")`; six stays the quick game and the default. One set of prompts for both boards: the rules, the win count and the playbooks
+  are written from the board, plus the hunter's own playbook and a `shot` question (seats, or "none"). The werewolves'
+  kill stays two calls a night with three wolves: the first proposes, the last decides, the third is told the kill
+  (you, as a wolf, always decide). As the hunter you shoot before any card is shown to you. Nine seats sit in rows of
+  five with smaller faces; the seat buttons go five to a row. Exports of nine play back (`shot` events, `N` read from
+  the file). With the stand-in model of tools/werewolf-ai.mjs (`--seats 9`): about 55 calls and 106k tokens a game,
+  against 26 calls and 42k at six; the longest wait before your own speech is eight speeches.
+- 0.6.0: the share picture: after a game (or at the end of a replay), 分享图 saves one portrait picture through the
+  runtime's file dialog: the line a werewolf said and what it thought while saying it, the seat, role, day and result,
+  a badge that says the player was an AI and which model (the line's model name, also kept in the export as `models`,
+  never the line's name or key), the cover on top (its bare bottom strip cropped) and the Lo-PDA address at the foot; 1080 x 1920 in the four tones (`src/share.js`). The line is
+  picked by rules, no AI call: a werewolf's fake seer claim first, then one that vouches for someone or calls itself
+  good, then the longest thought; a good player's line only when no werewolf spoke with a thought. Quoted as said,
+  cut with an ellipsis where it does not fit. Only after every card is shown, so it never gives a role away.
+- 0.3.0: the night's music (the owner picked "夜巡 / Prowl", staccato piano in E minor) and five effects, the app's own Web
+  Audio in `src/sound.js`, a sound switch on the table; nothing heard depends on anything hidden (decisions.md section 121).
+- 0.2.1: the cover (the owner's picture, reduced to 156 x 156 in the four tones, `src/cover.js`) on lo-title's card with a
+  row of buttons, the title in the night sky at the left, clear of the moon; the AI line choice moved to its own page.
+
+## Nine seats, step 1: the rules and the balance runs (engine only, no AI yet)
+
+The owner chose nine seats as the next board (2026-12-23), after the prompt work, with six kept as the quick game.
+
+- **The board:** the standard 预女猎: 3 werewolves, 3 villagers, the seer, the witch, the hunter. No sheriff. 屠边: the wolves win
+  when all three gods or all three villagers are out, the good side when all wolves are out; both at once, the good side
+  (as at six).
+- **The hunter (checked against the rules pages below):** when the werewolves kill him, or he is voted out, he may shoot one
+  player; poisoned by the witch, he has no shot. The one he shoots dies when he does. My choices where the sources leave
+  room: he shoots right after his death is told (at dawn, or at the vote), before any last words, and may keep the shot.
+  In the day the shot player has last words; at night only on night 1, like everyone else. The shot is public (it shows
+  he was the hunter). A shot that takes the last wolf, or the last god or villager, ends the game at once.
+- **Last words and the witch** as at six: the first night's dead and the voted out speak; later night deaths do not; the
+  witch saves herself only on night 1.
+- **Built:** `WW.newGame({seats: 9})` (six by default; `WW.BOARDS`), the `shot` decision and event, `WW.count(s)` in place
+  of the fixed six; a game saved before the boards plays on. The rule bots shoot the player they most suspect (the day's
+  talk when they have nothing better). `node tools/werewolf-sim.mjs --seats 9`.
+- **The runs (3000 games a cell, wolf win rate; columns as at six: how often the talk lands on a wolf):**
+
+  | mode | random | 0.33 | 0.5 | 0.67 | 0.8 | days | calls (max) |
+  |---|---|---|---|---|---|---|---|
+  | nobody claims the seer | 99% | 89% | 73% | 51% | 31% | 3.3 | 55 (80) |
+  | the seer claims day 1 | 96% | 85% | 67% | 45% | 27% | 3.4 | 56 (79) |
+  | the seer claims, a wolf counter-claims | 94% | 95% | 81% | 55% | 30% | 3.1 | 52 (78) |
+  | a wolf claims day 1, the seer day 2 | 97% | 98% | 93% | 82% | 67% | 3.0 | 50 (79) |
+  | a counter-claim, no save on night 1 | 97% | 97% | 88% | 71% | 49% | 2.7 | 42 (81) |
+
+  At six the same rows read 56% / 75% at 0.5; at nine 67% / 81%. Nine leans a little further to the wolves with these
+  bots (three wolves vote as one bloc against six scattered good votes), and an even game needs the good side to read the
+  table at about 0.67 rather than 0.6. The good side's tools grow with more days (more talk and votes), which the bots do
+  not use, so real players may sit closer to even. If real games come out lopsided, the usual levers, in the order I would
+  try them: the witch may save herself every night; the hunter is told at night whether he can shoot (a softer change);
+  four villagers and two wolves plus a god (a different board, the owner's call).
+- **Cost, roughly:** 52 to 56 model calls a game against 30 at six (about 1.8 times), each turn's conversation longer with
+  nine seats, so tokens about twice; the wait before your own speech grows by up to eight speeches.
+
+Sources: https://www.sohu.com/a/401868306_120099897 (a nine-seat 预女猎 game's rules: no sheriff, the hunter shoots when
+killed or voted out, not when poisoned, night-1 and day deaths have last words), https://www.cnblogs.com/qiansizhezhiluan/p/13369879.html
+(the shot dies at the hunter's time; the nine-seat board), https://www.bilibili.com/opus/818045172306673672.
+
+## Twelve seats (0.9.0)
+
+He wrote on 2026-12-24: "9个座位在小屏幕上不拥挤，所以我觉得12个座位都没问题（2x6）". The board is the standard 预女猎白: 4 werewolves,
+4 villagers, the seer, the witch, the hunter and the idiot, no sheriff, 屠边; everything else as at nine.
+
+- **The idiot** (langrensha.net's rule pages, below): voted out by day he turns his card over and stays in; he keeps
+  speaking and never votes again; the kill, the poison and the hunter's shot take him like anyone, and then his card does
+  nothing. He is still a god in the game, so werewolves going for the gods must kill him at night. My choices: he cannot be
+  voted on again (the pages only say the werewolves need a night to be rid of him), and he has no last words when he turns
+  his card, because he is not out. `voteOut` writes a public `flip` event; `WW.voters(s)` leaves him out.
+- **Bots** (`tools/werewolf-sim.mjs --seats 12`, 3000 games a cell), wolf win rate:
+
+  | | random | 0.33 | 0.5 | 0.67 | 0.8 | days | calls (max) |
+  |---|---|---|---|---|---|---|---|
+  | seer claims on day 1 | 100% | 91% | 75% | 47% | 24% | 4.7 | 94 (135) |
+  | a werewolf counter-claims | 99% | 97% | 85% | 55% | 28% | 4.4 | 89 (149) |
+
+  At nine the same rows read 67% and 81% at 0.5, 45% and 55% at 0.67: about the same board for a table that reads well.
+- **Cost and waiting** (`tools/werewolf-cost.mjs --games 200`: the app's own prompts, bot moves, answers as long as in his real
+  game; 5 s a call, real calls took 3 to 7). At six it says 49k tokens for 30 calls where his real games were 34k to 38k,
+  mostly shorter ones, so read it as an upper estimate:
+
+  | seats | calls | tokens a game (9 in 10 under) | the cache can reuse | between your turns | longest in a game |
+  |---|---|---|---|---|---|
+  | 6 | 30 | 49k (69k) | 37k | 15 s | 29 s |
+  | 9 | 55 | 109k (132k) | 86k | 21 s | 41 s |
+  | 12 | 93 | 237k (282k) | 194k | 25 s | 52 s |
+
+  These are the game itself. With the lines after it (each a call with the whole game in it): 62k at six, 135k at nine and
+  263k at twelve, which is what the cards say, rounded. At twelve only the werewolves, the seer and the witch speak after
+  the game, six lines and not twelve; all of them would add about as much again.
+
+- **Holding the cost down.** The kill stays two calls with four werewolves; the idiot with his card open is not asked to vote;
+  kill answers are not kept; the parts that repeat come first in every prompt, so four fifths of the input is reusable.
+  Tried and left out: folding older days away (speeches cut to 30 letters, or dropped) takes 6 to 14% off the tokens but
+  breaks the reuse, so what is paid in full goes up, 38k to 46k or more. Votes are the biggest part (100k); they run together, so
+  they cost tokens and not time.
+- **The table** (the owner, 2026-12-24: "做 12 人桌面"). Two rows of six, as high as nine's two rows of five: the name's
+  number without a space ("12木兰"), one letter for the role ("巫", "白"). Seat buttons go six to a row, the number over
+  the name, so eleven seats and 弃票 take two rows. Twelve votes read by who got them: "3 ← 1 2 4 · 5 ← 6 · 弃票 7 8".
+  The idiot's card, once turned, is open to all, with the reveal sound; you as the idiot go on speaking and are not asked
+  to vote. The boards page has a third card, exports of twelve play back, and four names join the pool. When a game ends
+  at night the lines after it no longer wait for the dead gods' silent turns.
+
+Sources: https://www.langrensha.net/strategy/2020120901.html (the board, the idiot's flip, the hunter),
+https://www.langrensha.net/strategy/2022110302.html (he speaks, has no vote, and must still be killed at night),
+https://www.langrensha.net/strategy/2022072201.html (killed, poisoned or shot, he is out).
+
+## What the rules prove, said by code (0.9.1)
+
+From the owner's first real twelve-seat game (deepseek-flash, 0.9.0, 2026-12-24; the werewolves won on night 4 with all four in):
+"似乎大家对规则不熟悉，只有猎人才能开枪带人吧？". He was the hunter, voted out on day 1, and shot seat 7. On day 2 six of nine speeches
+took him for "a werewolf taking one along as it dies". The rules in the prompt did have the hunter. What was wrong:
+
+- **A contradiction.** The event said "was the hunter and shot ..."; every turn's situation said of the players out "their
+  roles are never shown". Now: not shown, and what is proven stands below.
+- **No word that nothing else exists.** Other tables have a wolf king who shoots, a werewolf that blows itself up, a self-kill
+  to bait the save (another seat guessed at that one). That the models bring them along is a guess. One sentence now rules
+  them out, on every board, and on the rules page.
+- **No conclusion.** THE COUNT did the werewolves' arithmetic; the good side had only its parts.
+
+So every turn now has, worked out in `src/agents.js`:
+
+- **PROVEN TO ALL** (`proven`, `proof`), the same words for every seat, from public events only: whoever had the shot was the
+  hunter and good, by whose votes they went, and that being shot proves nothing; the idiot's open card; and the night's dead:
+  werewolves never kill their own and there is one poison, so at most one of them can have been a werewolf, and after a night
+  with two dead (the kill and the poison) every other night's death was a kill, so good. Left out because it only looks
+  certain: a claimed seer killed in the night (it may have been the poison), and any claim.
+- **THE COUNT for the good side** (`bounds`, `countLine`): the fewest and the most werewolves that can still be in, over every
+  split of the players out that the rules allow while the game is still on (a werewolf, a god and a villager are in), given
+  what that seat knows for certain. The seer's checks, and the witch's victims and unused poison, narrow it; then the table's
+  range is given too, so that they do not say theirs as if everyone knew. By day, what follows if it is the most: whether the
+  werewolves can already block every vote, or will after one wrong vote and tonight's kill; and whether a wrong vote can take
+  the last villager or god. "Block" is exact: with half the votes, voting together, they force at least a tie, the tie again
+  in the runoff, and nobody is out.
+- **The witch's poison** in the same terms, only when the votes are about to be lost: she held it to night 4 in that game, and
+  all four werewolves were in. The hunter and she are told how many of the players they cannot be sure of are werewolves.
+- From day 2 the speech question asks for the one player this seat would put out, or what stops it: ten of that game's sixteen
+  speeches after day 1 promised to go on watching. Not on day 1, when there is little to go on.
+- Fixed on the way: the werewolves choosing a kill were told that the saved player "too" could die after that player was out
+  (one planned to kill him again); the hunter asked for the shot was told it was "spent or lost".
+
+A test plays 250 bot games a board and checks at every decision that no player called good is a werewolf and that every
+seat's range holds the true number. **Cost** (tools/werewolf-cost.mjs, with the lines after the game): 62k to 66k tokens at
+six, 135k to 144k at nine, 263k to 278k at twelve, 5 to 7% more.
+
+**To measure:** `tools/werewolf-ai.mjs --compare 8596152 --games 0 --shot N`. Each trial puts seats 2 and 3 on day 2 and seats 3 and 4 on day 3
+of that game (four calls): how often a seat calls the hunter a werewolf, counts fewer werewolves than can be in, or only
+promises to watch. The reading of the answers is rough, so every line is printed. Not run on a real model yet.
+
+**Balance:** the bots do not read prompts, so tools/werewolf-sim.mjs cannot say what this does. At nine and twelve the good side
+needs its votes on a werewolf about two times in three for an even game (the tables above), and in this game three of the eight
+votes it cast did, so there is room. Six is the board to watch: with real models the good side had already won 8 of 8 there,
+before 0.8.1 stopped the werewolves' slips. The next lever if it tips is the werewolves' own play, never weaker good seats.
+
+## Next
+
+3. Measure real models with tools/werewolf-ai.mjs and in the app; adjust the playbook where they play badly.
+4. Showcase games shipped with the app.
+5. Nine seats: watch real models at nine, and tune the playbooks with the compare runs (one set of prompts serves both boards).
+
+Sources: https://hi8.com/g/langrensha/guize, https://www.langrensha.net/strategy/2021092802.html,
+https://werewolv.es/small-setups/playing-werewolf-mafia-with-six-players (wolves about 62% at six in their setup),
+https://arxiv.org/html/2407.13943v1 (Werewolf Arena: models' seers reveal early; trust differs by model).
