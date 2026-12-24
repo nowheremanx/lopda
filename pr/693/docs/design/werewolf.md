@@ -433,8 +433,8 @@ Tokens a game with every look-up used (`tools/werewolf-cost.mjs --level`, an upp
 | Seats | Basic | Medium | Advanced |
 |---|---|---|---|
 | 6 | 87k | 146k | 271k |
-| 9 | 171k | 303k | 579k |
-| 12 | 330k | 647k | 1,286k |
+| 9 | 177k | 320k | 612k |
+| 12 | 344k | 665k | 1,321k |
 
 Most of it is the same text sent again, which the providers that cache charge less for. The runtime allows 60 calls a minute
 and 2,000,000 tokens a game and 3,000,000 a day per app: about two advanced games of twelve a day.
@@ -592,3 +592,23 @@ waits until day 2 (`seer-hides`), wolf win rate with guesses 40 / 55 / 70% right
 So a little better at nine and twelve, the same at six; but when a werewolf has claimed first, waiting costs up to 8 points. The seer now judges:
 at once with a werewolf found, a rival, or the vote turning on them; else they may hide a day and steer without saying what they know. The good side plays along:
 nobody calls for the seer or guesses aloud who it is, and when somebody dies they look back at whom that player stood by. Not measured with a model.
+
+## The claims, tried against the record (0.10.0)
+
+The owner's second twelve-seat game (2026-12-24, level 0, a small fast model): "这局有点混乱啊，你分析下，是平民智力太低还是？" The seer (6) called 5 a werewolf on
+day 1 and nobody claimed against them. Five speakers waited for 5 to answer, who had already spoken; three good players abstained, two voted for the seer, and four votes to three put
+the seer out. On day 2 a werewolf (7) claimed the seer with 6's own check and one on the hunter, and the witch believed it because that check fitted the player she had poisoned.
+On day 3 two werewolves were left of six and the witch reckoned with four. A villager thought they were the guard and asked for a vote on a player who was out.
+
+What the table lacked was said by nobody, though all of it follows from the public record. The referee (`WWRef.stories`, `turned`) now says it every day, the same words for every seat:
+
+- a seer claim that stands alone, who has had a turn since and who has not, and that an early check is no sign of a lie;
+- an accused player who gets no turn before the vote: do not wait for them;
+- a check that repeats another claimant's; what a late claimant must have known on an earlier day and how they voted then; a claim proven false (a "werewolf" who was the hunter or the idiot);
+- once one claim is proven false and one still stands: which seats are werewolves if it is real, how many more there are and among whom, and who voted that seer out. THE COUNT goes by that number.
+  In 1,200 rule-bot games it was right every time it was given (258 votes; the false claims were a werewolf's 280 times of 280);
+- who asked aloud for one vote and gave another.
+
+The gods get the rule the villagers had (believe one claim nobody objects to), and the advice to show their card once the next wrong vote gives the werewolves half the votes. The rules say there is no guard and no sheriff,
+villagers and the idiot are told every turn that they learned nothing at night, and a speech that asks for a vote on somebody out goes back once. Not measured with a model. A lone claim is not proof: with bots whose
+seer hides on day 1 it was the real one 55 / 66 / 76% of the time at 6 / 9 / 12.
