@@ -11,8 +11,8 @@
   "use strict";
   var LANG = PAD.lang === "en" ? "en" : "zh", T = WW_TEXT[LANG], L = WWAI.LIM[LANG];
   var TONES = [[0x1f, 0x2a, 0x14], [0x4a, 0x5a, 0x32], [0x7d, 0x8a, 0x58], [0xa3, 0xad, 0x7e]];
-  var NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头", "阿树", "小雪", "老马", "七七", "大鹏", "豆豆", "春生", "木兰", "铁柱", "冬瓜"],
-    en: ["Ash", "Bo", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ivo", "Jun", "Kit", "Lux"] };
+  var NAMES = { zh: ["阿青", "老周", "小满", "大川", "米粒", "石头", "阿树", "小雪", "老马", "七七", "大鹏", "豆豆", "春生", "木兰", "铁柱", "冬瓜", "可乐", "花卷", "团子", "阿福"],
+    en: ["Ash", "Bo", "Cleo", "Dov", "Eli", "Fen", "Gus", "Hana", "Ivo", "Jun", "Kit", "Lux", "Moe", "Nia", "Otto"] };
   var SEATS = 6, G = null, saved = null, running = false, live = null, lines = [], pick = "", showThink = true, thinking = {}, aiState = "none";
   var asking = null, lastKind = "", posting = null, dropped = null, draftTimer = null; /* the player's open question: {i, kind, ctx, resolve, reject} */
   var $ = function (id) { return document.getElementById(id); };
@@ -34,7 +34,7 @@
   function store() { if (G && G.mode !== "replay") { try { PAD.save("game", G); } catch (e) {} } }
 
   function newGame(mode) {
-    var N = SEATS === 9 ? 9 : 6, seed = (Math.random() * 2147483647) | 0, pool = NAMES[LANG].slice(), names = [];
+    var N = SEATS, seed = (Math.random() * 2147483647) | 0, pool = NAMES[LANG].slice(), names = [];
     /* no two names at a table share a letter: 大鹏 and 大川 side by side are easy to mix up, for a model as for a person */
     while (names.length < N && pool.length) {
       var n = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
@@ -56,7 +56,7 @@
     return (G.w.step === "last" && G.w.queue.indexOf(G.me) >= 0) || (G.w.step === "shot" && !!G.w.shot && G.w.shot.by === G.me);
   }
   function seen(i) { /* may you see seat i's role */
-    if (reveal() || i === G.me) return true;
+    if (reveal() || i === G.me || WW.flipped(G.w, i)) return true; /* the idiot's card, once turned, is open to all */
     return G.w.roles[G.me] === "wolf" && G.w.roles[i] === "wolf";
   }
   function seatName(i) { return fmt(T.seat, { n: i + 1, name: G.names[i] }) + (i === G.me ? T.youMark : ""); }
@@ -85,7 +85,7 @@
       if (e.to) continue;
       if (e.k === "dawn") { WWS.play("dawn"); if (e.dead.length) WWS.play("death", 1.0); }
       else if (e.k === "out" || (e.k === "shot" && e.t !== null)) WWS.play("death");
-      else if (e.k === "end") WWS.play("reveal", 0.6);
+      else if (e.k === "flip" || e.k === "end") WWS.play("reveal", 0.6);
     }
   }
 
@@ -124,7 +124,7 @@
       store(); drawSeats(); drawLog(); drawBar();
       if (wasHidden && reveal() && !G.w.winner) $("hint").textContent = T.youOut;
       var pause = d.kind === "speak" || d.kind === "last" ? 700 : 350;
-      if (wasNight && skip) for (var k = 0; k < skip; k++) pause += 2500 + Math.floor(Math.random() * 3500);
+      if (wasNight && skip && !G.w.winner) for (var k = 0; k < skip; k++) pause += 2500 + Math.floor(Math.random() * 3500);
       return wait(pause).then(step);
     }).then(null, function (e) {
       var cur = live;
@@ -157,7 +157,7 @@
   function afterWords() {
     if (!G || G.post) return;
     if (!PAD.ai || aiState === "none") { endAi(G); return; }
-    var g = G, seats = g.names.map(function (x, i) { return i; }).filter(function (i) { return !(g.mode === "play" && i === g.me); });
+    var g = G, seats = WWAI.afterSeats(g.w, g.mode === "play" ? g.me : -1);
     var job = WWAI.after(g, env(), seats), timer = setTimeout(function () { if (job.stop) job.stop(); }, 90000);
     posting = job; drawHint();
     job.then(function (lines) {
@@ -197,6 +197,7 @@
   }
   function seatRow(opts, fn, extra) {
     var row = el("div", "row");
+    if (extra) extra.className = "extra";
     opts.forEach(function (x) { row.appendChild(btn((x + 1) + " " + G.names[x], x, "seatbtn", function () { fn(x); })); });
     if (extra) row.appendChild(extra);
     return row;
@@ -308,15 +309,16 @@
   function drawSeats() {
     var box = $("seats"); box.textContent = "";
     if (!G) return;
-    box.className = G.names.length > 6 ? "nine" : "";
-    $("table").className = G.names.length > 6 ? "nine" : "";
+    var N = G.names.length, size = N > 9 ? "twelve" : N > 6 ? "nine" : "";
+    box.className = size; $("table").className = size;
     var hide = nightHidden();
     G.names.forEach(function (n, i) {
       var dead = !G.w.alive[i], talk = thinking[i] && !hide;
       var s = el("div", "seat" + (dead ? " out" : "") + (talk ? " talk" : "") + (i === G.me ? " me" : ""));
       s.appendChild(avatar(G.faces[i], dead));
-      s.appendChild(el("b", "", (i + 1) + " " + n));
-      if (seen(i)) s.appendChild(el("span", "mark" + (G.w.roles[i] === "wolf" ? " wolf" : ""), T.role[G.w.roles[i]]));
+      /* twelve sit six to a row: no space after the number, one letter for the role, or a small phone cuts them */
+      s.appendChild(el("b", "", (i + 1) + (N > 9 ? "" : " ") + n));
+      if (seen(i)) s.appendChild(el("span", "mark" + (G.w.roles[i] === "wolf" ? " wolf" : ""), (N > 9 && T.role12[G.w.roles[i]]) || T.role[G.w.roles[i]]));
       if (talk) s.appendChild(dots());
       box.appendChild(s);
     });
@@ -371,6 +373,14 @@
       if (showThink && m.think) b.appendChild(el("small", "why", by + m.think));
     });
   }
+  /* twelve votes read by who got them, the most first: "3 ← 1 2 4 · 5 ← 6 · 弃票 7 8" */
+  function tally(e) {
+    var by = {}, abst = [];
+    (e.voters || []).forEach(function (x) { var t = e.votes[x]; if (t === null) abst.push(x + 1); else (by[t] = by[t] || []).push(x + 1); });
+    var out = Object.keys(by).sort(function (a, b) { return by[b].length - by[a].length || a - b; }).map(function (t) { return (+t + 1) + " ← " + by[t].join(" "); });
+    if (abst.length) out.push(T.abst + " " + abst.join(" "));
+    return out.join(" · ");
+  }
   function claimText(c) {
     return T.claimSeer + c.results.map(function (r) { return fmt(r.wolf ? T.claimWolf : T.claimGood, { n: r.s + 1 }); }).join(LANG === "en" ? ", " : "，");
   }
@@ -409,12 +419,13 @@
         node = bb.row; b = bb.bub;
       } else if (e.k === "votes") {
         node = el("div", "votes");
-        node.appendChild(el("p", "sys", (e.pk ? T.runoff : T.votes) + (e.voters || []).map(function (x) {
+        node.appendChild(el("p", "sys", (e.pk ? T.runoff : T.votes) + (G.names.length > 9 ? tally(e) : (e.voters || []).map(function (x) {
           return (x + 1) + "→" + (e.votes[x] === null ? T.abst : e.votes[x] + 1);
-        }).join("  ")));
+        }).join("  "))));
         b = node;
       } else if (e.k === "tie") node = sysLine(fmt(T.tie, { who: e.seats.map(seatName).join("、") }));
       else if (e.k === "out") node = sysLine(fmt(T.out, { who: who(e.s) }));
+      else if (e.k === "flip") node = sysLine(fmt(T.flip, { who: seatName(e.s) }) + (e.s === me ? " " + T.flipMine : ""));
       else if (e.k === "nobody") node = sysLine(T.nobody);
       else if (e.k === "shot") node = sysLine(e.t === null ? fmt(T.shotKeep, { who: who(e.s) }) : fmt(T.shotHit, { who: who(e.s), t: who(e.t) }));
       else if (e.k === "end") node = sysLine(T.win[e.winner], "end");
@@ -477,17 +488,17 @@
     else if (act === "load") loadGame();
     else if (act === "show") { var r = WWR.read(WW_SHOWCASE[0]); if (r) replay(r); }
   }
-  /* six or nine seats, asked after 开一局 or 观战 (the owner, 2026-12-23: a place in the menu that turned the board felt
-     odd): two cards with the board and what a game costs, the last choice already chosen, so A or one tap starts it */
-  var boardMode = "", boardSel = 6;
+  /* six, nine or twelve seats, asked after 开一局 or 观战 (the owner, 2026-12-23: a place in the menu that turned the board felt
+     odd): a card each with the board and what a game costs, the last choice already chosen, so A or one tap starts it */
+  var BOARDS = [6, 9, 12], boardMode = "", boardSel = 6;
   function boards(mode) {
     boardMode = mode; boardSel = SEATS;
-    $("seatsH").textContent = mode === "play" ? T.mPlay + " · " + T.seatsH : T.mWatch + " · " + T.seatsH;
+    $("seatsH").textContent = mode === "play" ? T.mPlay + " · " + T.seatsH : T.watchH + " · " + T.seatsH;
     drawBoards(); screen("seatsPage");
   }
   function drawBoards() {
     var box = $("boards"); box.textContent = "";
-    [6, 9].forEach(function (n) {
+    BOARDS.forEach(function (n) {
       var b = el("button", "board" + (n === boardSel ? " primary" : ""));
       b.type = "button"; b.setAttribute("data-v", String(n));
       b.appendChild(el("b", "", T["board" + n]));
@@ -498,12 +509,16 @@
     });
   }
   function startBoard() {
-    SEATS = boardSel === 9 ? 9 : 6;
+    SEATS = boardSel;
     try { PAD.save("seats", { n: SEATS }); } catch (e) {}
     start(newGame(boardMode));
   }
   function boardKey(b) {
-    if (b === "up" || b === "down" || b === "left" || b === "right") { PAD.sfx("move"); boardSel = boardSel === 9 ? 6 : 9; drawBoards(); }
+    if (b === "up" || b === "down" || b === "left" || b === "right") {
+      PAD.sfx("move");
+      boardSel = BOARDS[(BOARDS.indexOf(boardSel) + (b === "up" || b === "left" ? BOARDS.length - 1 : 1)) % BOARDS.length];
+      drawBoards();
+    }
     else if (b === "a" || b === "start") { PAD.sfx("tap"); startBoard(); }
     else if (b === "b") screen("menu");
   }
@@ -603,6 +618,7 @@
     if (e.k === "dawn") { WWS.play("dawn"); if (e.dead.length) WWS.play("death", 1.0); }
     else if (e.k === "votes" && RP.r.events[RP.at - 2] && RP.r.events[RP.at - 2].k !== "votes") WWS.play("vote");
     else if (e.k === "out" || (e.k === "shot" && e.t !== null)) WWS.play("death");
+    else if (e.k === "flip") WWS.play("reveal", 0.6);
     else if (e.k === "end") { WWS.play("reveal", 0.6); G.post = RP.r.post; }
     return e;
   }
@@ -644,7 +660,7 @@
   }
 
   /* ---------- wiring ---------- */
-  function rulesText() { $("rulesP").textContent = T.rulesText + "\n\n" + T.rulesText9; }
+  function rulesText() { $("rulesP").textContent = T.rulesText + "\n\n" + T.rulesText9 + "\n\n" + T.rulesText12; }
   $("rulesH").textContent = T.rules; rulesText(); $("rulesBack").textContent = T.back;
   $("linesH").textContent = T.linesBtn; $("linesBack").textContent = T.back;
   $("lineLabel").textContent = T.line; $("toSettings").textContent = T.toSettings; $("menuBtn").textContent = T.menu;
@@ -661,7 +677,7 @@
   });
   $("thinkBtn").addEventListener("click", function () { showThink = !showThink; drawBar(); drawLog(); });
   $("soundBtn").addEventListener("click", function () { WWS.set(!WWS.on()); try { PAD.save("sound", { on: WWS.on() }); } catch (e) {} drawBar(); });
-  PAD.load("seats").then(function (v) { if (v && v.n === 9) SEATS = 9; }, function () {});
+  PAD.load("seats").then(function (v) { if (v && BOARDS.indexOf(v.n) >= 0) SEATS = v.n; }, function () {});
   PAD.load("sound").then(function (v) { if (v && v.on === false) { WWS.set(false); drawBar(); } }, function () {});
   $("menuBtn").addEventListener("click", toMenu);
   $("exportBtn").textContent = T.exportBtn;
