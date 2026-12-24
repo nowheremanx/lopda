@@ -1,0 +1,272 @@
+/* 单王: the rules, with no screen and no sound (tests and tools/ run them in Node).
+   CK.run({seed}) makes one lunch rush; run.step(dt) moves it; what happened is in run.events, emptied by whoever reads it. */
+(function () {
+  "use strict";
+  var T = CK.TUNE = {
+    time: 180, bag: 5, rivalBag: 3,
+    slow: 46, fast: 70, gain: 9,            /* you pick up speed while nothing stops you, px/s and px/s per s */
+    boost: 26, accel: 150, brake: 420,
+    chain: 5.5,                             /* seconds between two drops that still count as one run */
+    limits: [34, 27, 21],                   /* the platform's delivery time, minute by minute */
+    rivalSlow: 34, rivalFast: 46, rivalIn: 5, rivalStop: 0.8,
+    crash: 0.9, safe: 1.6, reach: 5,
+    car: 46, carLen: 11, carGap: [4, 8.5],
+    aveGreen: 3.2, streetGreen: 4.6, clear: 0.5
+  };
+  function rng(seed) {
+    var a = seed >>> 0;
+    return function () { a = (a + 0x6d2b79f5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function dot(ax, ay, bx, by) { return ax * bx + ay * by; }
+
+  CK.run = function (opt) {
+    opt = opt || {};
+    var G = opt.graph || CK.graph(CK.MAP), M = G.map, rnd = rng(opt.seed == null ? 1 : opt.seed);
+    var R = { G: G, t: 0, left: T.time, over: false, events: [], orders: [], cars: [], lights: {}, nextId: 1, spawnIn: 2.2, minute: 0 };
+    function say(type, o) { o = o || {}; o.type = type; R.events.push(o); }
+
+    /* ---- riders: always on a road, from one point toward the next ---- */
+    function rider(from, to, d, who) {
+      var x = G.exit(from, to);
+      return { who: who, from: from, to: to, d: d || 0, len: x.len, hx: x.x, hy: x.y, x: 0, y: 0, v: 0, flow: 0, boost: 0, braking: false,
+        wish: null, down: 0, safe: 0, bag: [], done: 0, late: 0, chain: 0, best: 0, lastDrop: -99, crashes: 0 };
+    }
+    function put(m) { var p = G.nodes[m.from]; m.x = p[0] + m.hx * m.d; m.y = p[1] + m.hy * m.d; }
+    function take(m, x, d) { m.to = x.to; m.len = x.len; m.hx = x.x; m.hy = x.y; m.d = d; }
+    function turnBack(m) { var f = m.from; m.from = m.to; m.to = f; m.d = m.len - m.d; m.hx = -m.hx; m.hy = -m.hy; }
+    /* the exit of a point that lies nearest a direction, if one is near enough; a park path must be meant, not brushed */
+    function toward(node, wx, wy, limit, not) {
+      var best = null, top = limit;
+      G.out[node].forEach(function (x) { if (x.to === not) return; var c = dot(x.x, x.y, wx, wy) - (M.roads[x.road].path ? 0.06 : 0); if (c > top) { top = c; best = x; } });
+      return best;
+    }
+    function ride(m, dt, choose) {
+      m.d += m.v * dt;
+      var guard = 0;
+      while (m.d >= m.len && guard++ < 4) { var over = m.d - m.len, back = m.from, off = G.exit(back, m.to).ave, hx = m.hx, hy = m.hy; m.from = m.to; take(m, choose(m, m.from, back), over); m.free = off && !G.exit(m.from, m.to).ave; m.straight = dot(m.hx, m.hy, hx, hy) > 0.8; }
+      if (m.d > 14) m.free = false;
+      put(m);
+    }
+    /* how far a rider has to go to a place: straight on, through the next point, or turning back */
+    function far(m, p) {
+      function via(node) { return Math.min(G.D[node][p.a] + p.at, G.D[node][p.b] + p.len - p.at); }
+      if (m.from === p.a && m.to === p.b) return m.d <= p.at ? p.at - m.d : m.d - p.at + 14;
+      if (m.from === p.b && m.to === p.a) return m.d <= p.len - p.at ? p.len - p.at - m.d : m.d - (p.len - p.at) + 14;
+      return Math.min(m.len - m.d + via(m.to), m.d + via(m.from) + 14);
+    }
+    R.far = far;
+
+    /* ---- you ---- */
+    var me = R.me = rider(M.start.from, M.start.to, M.start.at, "me"); put(me);
+    /* a swipe, as a direction. It turns you round at once, or waits for the next corner that goes there. A swipe a
+       moment after riding straight over a corner still counts for that corner. */
+    R.steer = function (wx, wy) {
+      var l = Math.sqrt(wx * wx + wy * wy); if (!l) return; wx /= l; wy /= l;
+      var c = dot(me.hx, me.hy, wx, wy);
+      if (c > 0.8) { me.wish = null; return; }
+      if (c < -0.7) { turnBack(me); me.flow *= 0.5; me.wish = null; put(me); return; }
+      if (me.d < 7 && me.straight) {
+        var x = toward(me.from, wx, wy, 0.7, -1);
+        if (x && x.to !== me.to) { take(me, x, me.d); me.wish = null; put(me); return; }
+      }
+      me.wish = { x: wx, y: wy };
+    };
+    /* at a corner: the swipe if a road goes there, else straight on, else the only way, else the way with work */
+    function myWay(m, node, back) {
+      var x;
+      if (m.wish) { x = toward(node, m.wish.x, m.wish.y, 0.7, back); if (x) { m.wish = null; return x; } }
+      x = toward(node, m.hx, m.hy, 0.8, back); if (x) return x;
+      var ways = G.out[node].filter(function (w) { return w.to !== back; }), best = ways[0], least = 1e9;
+      if (ways.length > 1) ways.forEach(function (w) {
+        var near = 1e8;
+        goals(m).forEach(function (p) { near = Math.min(near, w.len + Math.min(G.D[w.to][p.a], G.D[w.to][p.b])); });
+        if (near < least) { least = near; best = w; }
+      });
+      return best;
+    }
+    function goals(m) {
+      var g = m.bag.map(function (o) { return o.home; });
+      if (m.bag.length < T.bag) R.orders.forEach(function (o) { if (o.on) g.push(o.shop); });
+      return g;
+    }
+
+    /* ---- 小飞: takes the nearest job, likes the one you are after, and never stops at a red light ---- */
+    var him = R.him = rider(M.rival.from, M.rival.to, 0, "him"); put(him); him.out = false; him.think = 0; him.stop = 0;
+    function plan() {
+      var best = null, least = 1e9;
+      if (him.bag.length < T.rivalBag) R.orders.forEach(function (o) {
+        if (!o.on) return;
+        var a = far(him, o.shop), b = far(me, o.shop), c = a + (a < b + 18 && b < 80 ? -22 : 0);
+        if (c < least) { least = c; best = o.shop; }
+      });
+      him.bag.forEach(function (o) { var c = far(him, o.home) - 8 * him.bag.length; if (c < least) { least = c; best = o.home; } });
+      him.goal = best;
+      if (best && ((him.from === best.a && him.to === best.b && him.d > best.at + 2) || (him.from === best.b && him.to === best.a && him.d > best.len - best.at + 2) ||
+        way(him.from) + him.d + 14 < way(him.to) + him.len - him.d)) if (!onRoad(best)) turnBack(him);
+      function onRoad(p) { return (him.from === p.a && him.to === p.b && him.d <= p.at + 2) || (him.from === p.b && him.to === p.a && him.d <= p.len - p.at + 2); }
+      function way(node) { return Math.min(G.D[node][best.a] + best.at, G.D[node][best.b] + best.len - best.at); }
+    }
+    function hisWay(m, node, back) {
+      var p = m.goal, ways = G.out[node], best = null, least = 1e9;
+      if (!p) return toward(node, m.hx, m.hy, 0.8, back) || ways.filter(function (w) { return w.to !== back; })[0];
+      ways.forEach(function (w) {
+        var c = (node === p.a && w.to === p.b) ? p.at : (node === p.b && w.to === p.a) ? p.len - p.at
+          : w.len + Math.min(G.D[w.to][p.a] + p.at, G.D[w.to][p.b] + p.len - p.at) + (w.to === back ? 14 : 0);
+        if (c < least) { least = c; best = w; }
+      });
+      return best;
+    }
+
+    /* ---- orders ---- */
+    function limit() { return T.limits[Math.min(T.limits.length - 1, Math.floor(R.t / 60))]; }
+    function busy(p) { return R.orders.some(function (o) { return (o.on && o.shop === p) || (!o.on && o.home === p) || (o.on && o.home === p); }); }
+    function add(shop, home) { var o = { id: R.nextId++, shop: shop, home: home, on: true, born: R.t, by: null, due: 0, limit: 0 }; R.orders.push(o); say("order", { o: o }); return o; }
+    function pick(list) { return list[Math.floor(rnd() * list.length)]; }
+    function spawn() {
+      var shops = G.places.filter(function (p) { return p.shop && !busy(p) && far(me, p) > 45 && (!him.out || far(him, p) > 40); });
+      if (!shops.length) return false;
+      /* two of them, and the one the race for it is closer to */
+      var s = pick(shops), s2 = pick(shops);
+      if (him.out && Math.abs(far(me, s2) - far(him, s2)) < Math.abs(far(me, s) - far(him, s))) s = s2;
+      var homes = G.places.filter(function (p) { if (p.shop || busy(p)) return false; var d = between(s, p); return d > 75 && d < 190; });
+      if (!homes.length) return false;
+      /* half of them end near a door you already ride to: that is what makes a run of drops */
+      var h = pick(homes);
+      if (me.bag.length && rnd() < 0.6) {
+        var least = 1e9;
+        for (var i = 0; i < 4; i++) { var q = pick(homes); me.bag.forEach(function (o) { var d = between(q, o.home); if (d < least) { least = d; h = q; } }); }
+      }
+      add(s, h); return true;
+    }
+    function between(p, q) { return Math.min(G.D[p.a][q.a] , G.D[p.a][q.b], G.D[p.b][q.a], G.D[p.b][q.b]) + p.len / 2 + q.len / 2; }
+    function wanted() { return R.t < 60 ? 2 : 3; }
+
+    function touch(m, size) {
+      for (var i = R.orders.length - 1; i >= 0; i--) {
+        var o = R.orders[i], p = o.on ? o.shop : o.home;
+        if (!((m.from === p.a && m.to === p.b) || (m.from === p.b && m.to === p.a))) continue;
+        if (Math.abs(m.x - p.x) + Math.abs(m.y - p.y) > T.reach) continue;
+        if (o.on) {
+          if (m.bag.length >= size) { if (m === me && !m.full) { m.full = 1.5; say("full"); } continue; }
+          o.on = false; o.by = m; o.limit = limit(); o.due = R.t + o.limit; m.bag.push(o);
+          var other = m === me ? him : me;
+          say("pick", { who: m.who, o: o, close: other.out !== false && far(other, p) < 48 });
+        } else if (o.by === m) {
+          m.bag.splice(m.bag.indexOf(o), 1); R.orders.splice(i, 1); m.done++;
+          var late = R.t > o.due; if (late) m.late++;
+          m.chain = !late && R.t - m.lastDrop <= T.chain ? m.chain + 1 : 1; m.lastDrop = R.t;
+          m.best = Math.max(m.best, m.chain);
+          if (m === him) m.stop = T.rivalStop;               /* he gets off at every door, you throw it from the bike */
+          if (!late) m.boost = Math.min(2.4, 0.7 + 0.35 * m.chain);
+          say("drop", { who: m.who, o: o, late: late, chain: m.chain });
+        }
+      }
+    }
+
+    /* ---- the lights: where cars cross. "go" is for the road that crosses the cars ---- */
+    var ways = M.avenues.map(function (av, i) {
+      var a = G.nodes[av.nodes[0]], b = G.nodes[av.nodes[av.nodes.length - 1]], horizontal = a[1] === b[1];
+      return { i: i, h: horizontal, line: horizontal ? a[1] : a[0], from: -16, to: (horizontal ? M.w : M.h) + 16 };
+    });
+    M.avenues.forEach(function (av, i) {
+      av.nodes.forEach(function (n, k) {
+        var L = R.lights[n] || (R.lights[n] = { node: n, x: G.nodes[n][0], y: G.nodes[n][1], aves: [], clock: 0 });
+        L.aves.push(i); L.clock = (k * 1.7 + i) % 6;
+        L.wide = !G.out[n].some(function (x) { return !x.ave; });
+      });
+    });
+    var lights = Object.keys(R.lights).map(function (k) { return R.lights[k]; }).filter(function (L) { return G.out[L.node].length > 2 || L.aves.length > 1; });
+    R.lights = lights;
+    /* the first crossing on your way is green when you get there */
+    lights.forEach(function (L) { if (L.node === M.start.home[0] || L.node === M.start.home[1] || L.node === M.start.shop[1]) L.clock = T.aveGreen + T.clear - 1.2; });
+    var cycle = T.aveGreen + T.streetGreen + 2 * T.clear;
+    /* may avenue i's cars pass this light now? */
+    function green(L, i) {
+      var c = L.clock % cycle;
+      if (L.aves.length > 1 && i !== L.aves[0]) return c >= T.aveGreen + T.clear && c < cycle - T.clear;
+      return c < T.aveGreen;
+    }
+    /* may a rider with this heading cross without meeting cars? null where nothing crosses */
+    R.go = function (L, hx) {
+      var c = L.clock % cycle;
+      if (L.aves.length > 1) { var along = ways[L.aves[0]].h === (Math.abs(hx) > 0.7); return along ? c < T.aveGreen + 0.3 : c >= T.aveGreen + T.clear && c < cycle - T.clear + 0.3; }
+      if (ways[L.aves[0]].h === (Math.abs(hx) > 0.7)) return null;
+      return c >= T.aveGreen + T.clear && c < cycle - T.clear + 0.3;
+    };
+
+    /* ---- cars: two lanes on each avenue, they queue at a red light and never look out for riders ---- */
+    var lanes = [];
+    ways.forEach(function (w) { [1, -1].forEach(function (s) { lanes.push({ w: w, s: s, next: rnd() * 2, cars: [] }); }); });
+    function carAt(l, c) { var side = l.w.h ? 4 * l.s : -4 * l.s; c.x = l.w.h ? c.p : l.w.line + side; c.y = l.w.h ? l.w.line + side : c.p; c.hx = l.w.h ? l.s : 0; c.hy = l.w.h ? 0 : l.s; }
+    function traffic(dt) {
+      lights.forEach(function (L) { L.clock += dt; });
+      lanes.forEach(function (l) {
+        l.next -= dt;
+        var first = l.s > 0 ? l.w.from : l.w.to, tail = l.cars[l.cars.length - 1];
+        if (l.next <= 0 && (!tail || Math.abs(tail.p - first) > T.carLen + 8)) {
+          var c = { p: first, v: T.car, kind: rnd() < 0.25 ? 1 : 0 }; carAt(l, c); l.cars.push(c);
+          l.next = T.carGap[0] + rnd() * (T.carGap[1] - T.carGap[0]);
+        }
+        l.cars.forEach(function (c, i) {
+          var room = 1e9;
+          if (i) room = Math.abs(l.cars[i - 1].p - c.p) - T.carLen - 4;
+          lights.forEach(function (L) {
+            if (L.aves.indexOf(l.w.i) < 0 || green(L, l.w.i)) return;
+            var stop = ((l.w.h ? L.x : L.y) - c.p) * l.s - (L.aves.length > 1 ? 18 : 14);
+            if (stop > -3) room = Math.min(room, stop);
+          });
+          var want = room < 1 ? 0 : Math.min(T.car, room * 4);
+          c.v += Math.max(-260 * dt, Math.min(80 * dt, want - c.v)); if (room <= 0) c.v = 0;
+          c.p += c.v * l.s * dt; carAt(l, c);
+        });
+        while (l.cars.length && (l.cars[0].p - (l.s > 0 ? l.w.to : l.w.from)) * l.s > 0) l.cars.shift();
+      });
+      R.cars = [].concat.apply([], lanes.map(function (l) { return l.cars; }));
+    }
+    function hit(m) {
+      if (m.safe > 0 || m.down > 0 || m.free) return;   /* free: just turned off the avenue, with its cars and not across them */
+      R.cars.some(function (c) {
+        if (c.v < 10 || Math.abs(dot(c.hx, c.hy, m.hx, m.hy)) > 0.8) return false;
+        var along = Math.abs((m.x - c.x) * c.hx + (m.y - c.y) * c.hy), across = Math.abs((m.x - c.x) * c.hy + (m.y - c.y) * c.hx);
+        if (along > T.carLen / 2 + 1.5 || across > 4) return false;
+        m.down = T.crash; m.v = 0; m.flow = 0; m.boost = 0; m.chain = 0; m.lastDrop = -99; m.crashes++;
+        say("crash", { who: m.who, x: m.x, y: m.y }); return true;
+      });
+    }
+
+    function speed(m, dt, low, high) {
+      if (m.down > 0) { m.down -= dt; m.v = 0; if (m.down <= 0) m.safe = T.safe; return; }
+      if (m.safe > 0) m.safe -= dt;
+      if (m.boost > 0) m.boost -= dt;
+      m.flow = m.braking ? 0 : Math.min(high - low, m.flow + T.gain * dt);
+      var want = m.braking ? 0 : low + m.flow + (m.boost > 0 ? T.boost : 0);
+      m.v += Math.max(-(m.braking ? T.brake : 90) * dt, Math.min(T.accel * dt, want - m.v));
+    }
+
+    R.idle = function (dt) { traffic(dt); };       /* the street behind the first screen */
+    R.begin = function () { if (!R.orders.length) add(G.place(M.start.shop), G.place(M.start.home)); };
+    R.step = function (dt) {
+      if (R.over) return;
+      R.t += dt; R.left = Math.max(0, T.time - R.t);
+      traffic(dt);
+      if (me.full > 0) me.full -= dt;
+      speed(me, dt, T.slow, T.fast); ride(me, dt, myWay); hit(me); touch(me, T.bag);
+      if (!him.out && R.t >= T.rivalIn) { him.out = true; say("enter"); }
+      if (him.out) {
+        /* he is a little quicker when he is behind and eases off when he is far ahead */
+        var gap = him.done - me.done, k = gap > 4 ? 0.7 : gap > 1 ? 0.85 : gap < -5 ? 1.12 : 1;
+        him.think -= dt; if (him.think <= 0) { him.think = 0.25; plan(); }
+        if (him.stop > 0) him.stop -= dt;
+        him.braking = him.stop > 0;
+        speed(him, dt, T.rivalSlow * k, T.rivalFast * k); ride(him, dt, hisWay); hit(him); touch(him, T.rivalBag);
+      }
+      var open = 0; R.orders.forEach(function (o) { if (o.on) open++; });
+      R.spawnIn -= dt;
+      if (R.spawnIn <= 0 && open < wanted()) R.spawnIn = spawn() ? 1.6 + rnd() * 1.2 : 0.3;
+      var minute = Math.floor(R.t / 60);
+      if (minute !== R.minute && R.left > 0) { R.minute = minute; say("rush", { minute: minute }); }
+      if (R.left <= 0) { R.over = true; say("over"); }
+    };
+    return R;
+  };
+})();
