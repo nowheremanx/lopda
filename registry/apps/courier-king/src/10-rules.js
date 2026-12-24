@@ -7,6 +7,11 @@
     slow: 46, fast: 70, gain: 9,            /* you pick up speed while nothing stops you, px/s and px/s per s */
     boost: 26, accel: 150, brake: 420,
     chain: 5.5,                             /* seconds between two drops that still count as one run */
+    pay: 5,                                 /* day one: every order pays the same */
+    look: 80,                               /* how far ahead an order shows its door */
+    gone: 22, grace: 12,                    /* an order nobody takes leaves after this; a late one is called off after this */
+    junk: 0.36, full: 3, gold: 20, head: 2, /* how often an order is junk; deliveries of it that earn a gold one; what that pays;
+                                               and the seconds it is yours alone to see, since you earned it */
     limits: [34, 27, 21],                   /* the platform's delivery time, minute by minute */
     wave: 6, waveAt: 5,                     /* five drops in a run clear the avenues, for this long */
     crash: 0.9, safe: 1.6, reach: 5,
@@ -21,9 +26,15 @@
     zhou: { slow: 27, fast: 35, bag: 4, stop: 0.5, at: 4, waits: true, start: "rival2" },
     xue: { slow: 32, fast: 42, bag: 2, stop: 0.9, at: 6, waits: true, start: "rival3" }
   };
-  /* who rides on each day, how much faster than their table above, how far ahead they get before easing off,
-     and the seconds between one bus and the next */
-  CK.DAYS = [{ who: ["fei"], pace: 0.97, mercy: 1, bus: [3, 5.5] }, { who: ["fei", "zhou"], pace: 1.11, mercy: 2, bus: [2.5, 4.5] }, { who: ["fei", "zhou", "xue"], pace: 1.29, mercy: 4, bus: [2, 4] }];
+  /* who rides on each day, how much faster than their table above, how far ahead they get before easing off, and the
+     seconds between one bus and the next. Each day brings one new thing: day two, orders pay by their price and may be
+     passed by (`price`); day three, junk that fills the rating, and gold (`junk`); day four, another part of town. */
+  CK.DAYS = [
+    { who: ["fei"], pace: 0.97, mercy: 1, bus: [3, 5.5] },
+    { who: ["fei", "zhou"], pace: 1.11, mercy: 2, bus: [2.5, 4.5], price: true },
+    { who: ["fei", "zhou", "xue"], pace: 1.17, mercy: 3, bus: [2, 4], price: true, junk: true },
+    { who: ["fei", "zhou", "xue"], pace: 1.2, mercy: 3, bus: [2, 4], price: true, junk: true, map: "OLD" }
+  ];
   function rng(seed) {
     var a = seed >>> 0;
     return function () { a = (a + 0x6d2b79f5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -32,15 +43,16 @@
 
   CK.run = function (opt) {
     opt = opt || {};
-    var G = opt.graph || CK.graph(CK.MAP), M = G.map, rnd = rng(opt.seed == null ? 1 : opt.seed);
-    var R = { G: G, t: 0, left: T.time, over: false, events: [], orders: [], bus: null, busIn: T.busFirst, nextId: 1, wave: 0, next: null, spawnIn: 2.2, minute: 0 };
+    var day = CK.DAYS[Math.max(1, Math.min(CK.DAYS.length, opt.day || 1)) - 1];
+    var G = opt.graph || CK.graph(CK[day.map || "MAP"]), M = G.map, rnd = rng(opt.seed == null ? 1 : opt.seed);
+    var R = { G: G, t: 0, left: T.time, over: false, events: [], orders: [], bus: null, busIn: T.busFirst, nextId: 1, wave: 0, next: null, rating: 0, gold: 0, day: day, spawnIn: 2.2, minute: 0 };
     function say(type, o) { o = o || {}; o.type = type; R.events.push(o); }
 
     /* ---- riders: always on a road, from one point toward the next ---- */
     function rider(from, to, d, who) {
       var x = G.exit(from, to);
       return { who: who, from: from, to: to, d: d || 0, len: x.len, hx: x.x, hy: x.y, x: 0, y: 0, v: 0, flow: 0, boost: 0, braking: false,
-        wish: null, down: 0, safe: 0, bag: [], done: 0, late: 0, chain: 0, best: 0, lastDrop: -99, crashes: 0 };
+        wish: null, down: 0, safe: 0, bag: [], done: 0, earn: 0, late: 0, chain: 0, best: 0, lastDrop: -99, crashes: 0 };
     }
     function put(m) { var p = G.nodes[m.from]; m.x = p[0] + m.hx * m.d; m.y = p[1] + m.hy * m.d; }
     function take(m, x, d) { m.to = x.to; m.len = x.len; m.hx = x.x; m.hy = x.y; m.d = d; }
@@ -66,6 +78,19 @@
       return Math.min(m.len - m.d + via(m.to), m.d + via(m.from) + 14);
     }
     R.far = far;
+    /* the order you are about to reach without turning back, close enough to show its door: ride through and it is
+       yours, turn off and it is not */
+    R.look = function () {
+      var best = null, least = T.look;
+      if (!day.price || me.bag.length >= T.bag) return null;
+      R.orders.forEach(function (o) {
+        if (!o.on) return;
+        var p = o.shop, d = me.from === p.a && me.to === p.b ? p.at - me.d : me.from === p.b && me.to === p.a ? p.len - p.at - me.d
+          : me.len - me.d + (me.to === p.a ? p.at : me.to === p.b ? p.len - p.at : Math.min(G.D[me.to][p.a] + p.at, G.D[me.to][p.b] + p.len - p.at));
+        if (d >= -T.reach && d < least) { least = d; best = o; }
+      });
+      return best;
+    };
 
     /* ---- you ---- */
     var me = R.me = rider(M.start.from, M.start.to, M.start.at, "me"); put(me);
@@ -102,7 +127,6 @@
     }
 
     /* ---- the others ---- */
-    var day = CK.DAYS[Math.min(CK.DAYS.length, opt.day || 1) - 1];
     var rivals = R.rivals = day.who.map(function (name) {
       var h = CK.RIVALS[name], from = M[h.start], m = rider(from.from, from.to, 0, name);
       m.habit = h; m.out = false; m.think = 0; m.stop = 0; m.goal = null; put(m); return m;
@@ -112,11 +136,13 @@
     function sameRoad(m, p) { return (m.from === p.a && m.to === p.b) || (m.from === p.b && m.to === p.a); }
     function plan(m) {
       var best = null, least = 1e9, h = m.habit;
-      m.bag.forEach(function (o) { var c = far(m, o.home) - 8 * m.bag.length; if (c < least) { least = c; best = o.home; } });
+      m.bag.forEach(function (o) { var c = far(m, o.home) - 8 * m.bag.length - (o.gold ? 40 : 0); if (c < least) { least = c; best = o.home; } });
       if (m.bag.length < h.bag) R.orders.forEach(function (o) {
-        if (!o.on) return;
+        if (!o.on || (o.gold && R.t - o.born < T.head)) return;
         var a = far(m, o.shop), b = far(me, o.shop), c = a;
         if (m.who === "fei" && a < b + 18 && b < 80) c -= 22;
+        if (day.price && m.who === "fei") c -= 5 * (o.pay - 5);                    /* he goes where the money is */
+        if (day.price && m.who === "xue") { if (o.junk) return; c -= 3 * (o.pay - 5); }
         if (m.who === "zhou") {
           /* on the way, or close by; the rest he leaves to the young */
           var way = best ? a + between(o.shop, best) - far(m, best) : a;
@@ -158,7 +184,11 @@
     /* ---- orders ---- */
     function limit() { return T.limits[Math.min(T.limits.length - 1, Math.floor(R.t / 60))]; }
     function busy(p) { return R.orders.some(function (o) { return (o.on && o.shop === p) || (!o.on && o.home === p) || (o.on && o.home === p); }); }
-    function add(shop, home) { var o = { id: R.nextId++, shop: shop, home: home, on: true, born: R.t, by: null, due: 0, limit: 0 }; R.orders.push(o); say("order", { o: o }); return o; }
+    function add(shop, home, kind) {
+      var d = between(shop, home), pay = !day.price ? T.pay : kind === "gold" ? T.gold : kind === "junk" ? 1 : Math.max(3, Math.round(d / 22 * (0.7 + rnd() * 0.8)));
+      var o = { pay: pay, junk: kind === "junk", gold: kind === "gold", id: R.nextId++, shop: shop, home: home, on: true, born: R.t, by: null, due: 0, limit: 0 };
+      R.orders.push(o); say(o.gold ? "gold" : "order", { o: o }); return o;
+    }
     function pick(list) { return list[Math.floor(rnd() * list.length)]; }
     /* the next shop is settled one order ahead: that is what 学霸 has worked out */
     function nearest(p) { var d = 1e9; rivals.forEach(function (m) { if (m.out && m.who !== "xue") d = Math.min(d, far(m, p)); }); return d; }
@@ -173,18 +203,21 @@
     function spawn() {
       var s = R.next && !busy(R.next) ? R.next : choose();
       if (!s) return false;
-      var homes = G.places.filter(function (p) { if (p.shop || busy(p)) return false; var d = between(s, p); return d > 75 && d < 190; });
+      /* a gold order comes as soon as the rating is full; junk is a long way for little money */
+      var kind = R.gold > 0 ? "gold" : day.junk && R.t > 8 && rnd() < T.junk ? "junk" : null, low = kind === "junk" ? 150 : 75, high = kind === "junk" ? 290 : 190;
+      var homes = G.places.filter(function (p) { if (p.shop || busy(p)) return false; var d = between(s, p); return d > low && d < high; });
       if (!homes.length) return false;
       /* half of them end near a door you already ride to: that is what makes a run of drops */
       var h = pick(homes);
-      if (me.bag.length && rnd() < 0.6) {
+      if (!kind && me.bag.length && rnd() < 0.6) {
         var least = 1e9;
         for (var i = 0; i < 4; i++) { var q = pick(homes); me.bag.forEach(function (o) { var d = between(q, o.home); if (d < least) { least = d; h = q; } }); }
       }
-      add(s, h); R.next = choose(); return true;
+      if (kind === "gold") R.gold--;
+      add(s, h, kind); R.next = choose(); return true;
     }
     function between(p, q) { return Math.min(G.D[p.a][q.a] , G.D[p.a][q.b], G.D[p.b][q.a], G.D[p.b][q.b]) + p.len / 2 + q.len / 2; }
-    function wanted() { return (R.t < 60 ? 2 : 3) + (rivals.length > 1 && R.t > 30 ? 1 : 0); }
+    function wanted() { return (R.t < 60 ? 2 : 3) + (rivals.length > 1 && R.t > 30 ? 1 : 0) + (day.junk ? 1 : 0) + R.gold; }
 
     function touch(m, size) {
       for (var i = R.orders.length - 1; i >= 0; i--) {
@@ -198,11 +231,13 @@
         } else if (o.by === m) {
           m.bag.splice(m.bag.indexOf(o), 1); R.orders.splice(i, 1); m.done++;
           var late = R.t > o.due; if (late) m.late++;
+          var pay = late && day.price ? Math.floor(o.pay / 2) : o.pay; m.earn += pay;                /* late, and the app keeps half */
           m.chain = !late && R.t - m.lastDrop <= T.chain ? m.chain + 1 : 1; m.lastDrop = R.t;
           m.best = Math.max(m.best, m.chain);
           if (m !== me) m.stop = m.habit.stop;               /* they get off at every door, you throw it from the bike */
           if (!late) m.boost = Math.min(2.4, 0.7 + 0.35 * m.chain);
-          say("drop", { who: m.who, o: o, late: late, chain: m.chain });
+          say("drop", { who: m.who, o: o, late: late, chain: m.chain, pay: pay });
+          if (m === me && o.junk && !late && ++R.rating >= T.full) { R.rating = 0; R.gold++; R.spawnIn = 0; say("rated"); }
           if (m === me && m.chain % T.waveAt === 0) { R.wave = T.wave; say("wave", { chain: m.chain }); }
         }
       }
@@ -255,8 +290,8 @@
     }
 
     /* who leads: you first on a tie of the others only */
-    R.best = function () { return rivals.reduce(function (a, m) { return m.done > a.done ? m : a; }, rivals[0]); };
-    R.won = function () { return me.done > R.best().done; };
+    R.best = function () { return rivals.reduce(function (a, m) { return m.earn > a.earn ? m : a; }, rivals[0]); };
+    R.won = function () { return me.earn > R.best().earn; };
     R.begin = function () { if (!R.orders.length) add(G.place(M.start.shop), G.place(M.start.home)); };
     R.step = function (dt) {
       if (R.over) return;
@@ -269,12 +304,20 @@
         var h = m.habit;
         if (!m.out) { if (R.t < h.at) return; m.out = true; say("enter", { who: m.who }); }
         /* a little quicker when behind, and easing off when far ahead */
-        var gap = m.done - me.done, k = day.pace * (gap > day.mercy + 3 ? 0.7 : gap > day.mercy ? 0.85 : gap < -5 ? 1.12 : 1);
+        var gap = (m.earn - me.earn) / T.pay, k = day.pace * (gap > day.mercy + 3 ? 0.7 : gap > day.mercy ? 0.85 : gap < -5 ? 1.12 : 1);
         m.think -= dt; if (m.think <= 0) { m.think = 0.25; plan(m); }
         if (m.stop > 0) m.stop -= dt;
         m.braking = holds(m);
         speed(m, dt, h.slow * k, h.fast * k); ride(m, dt, hisWay); hit(m); touch(m, h.bag);
       });
+      if (day.price) for (var q = R.orders.length - 1; q >= 0; q--) {
+        var o = R.orders[q];
+        /* what nobody wants goes back to the app; what you never bring is called off, and costs a point of rating */
+        if (o.on ? !o.gold && R.t - o.born > T.gone : R.t > o.due + T.grace) {
+          R.orders.splice(q, 1);
+          if (!o.on) { o.by.bag.splice(o.by.bag.indexOf(o), 1); if (o.by === me) { R.rating = Math.max(0, R.rating - 1); me.chain = 0; say("off", { o: o }); } }
+        }
+      }
       var open = 0; R.orders.forEach(function (o) { if (o.on) open++; });
       R.spawnIn -= dt;
       if (R.spawnIn <= 0 && open < wanted()) R.spawnIn = spawn() ? (1.6 + rnd() * 1.2) / (1 + 0.25 * (rivals.length - 1)) : 0.3;

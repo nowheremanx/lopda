@@ -15,17 +15,24 @@ const CK = box.CK, DT = 1 / 60;
 const go = (R, sec) => { const log = []; for (let i = 0; i < sec * 60 && !R.over; i++) { R.step(DT); log.push(...R.events.splice(0)); } return log; };
 const heading = (m) => [Math.round(m.hx) + 0, Math.round(m.hy) + 0];
 
-test("the map is one connected street plan with shops and doors", () => {
-  const G = CK.graph(CK.MAP);
-  for (const row of G.D) for (const d of row) assert.ok(d < 1000, "a point nobody can ride to");
-  G.out.forEach((x, i) => assert.ok(x.length >= 2, `point ${i} is a dead end`));
-  assert.equal(G.places.filter((p) => p.shop).length, CK.MAP.shops.length);
-  assert.ok(G.places.filter((p) => !p.shop).length > 15);
+test("each map is one connected street plan with shops and doors, and no two ways off a corner look the same", () => {
+  for (const M of [CK.MAP, CK.OLD]) {
+    const G = CK.graph(M);
+    for (const row of G.D) for (const d of row) assert.ok(d < 1000, "a point nobody can ride to");
+    G.out.forEach((x, i) => {
+      assert.ok(x.length >= 2, `${M.name}: point ${i} is a dead end`);
+      for (const p of x) for (const q of x) if (p !== q) assert.ok(p.x * q.x + p.y * q.y < 0.93, `${M.name}: two ways at ${M.nodes[i]} that a thumb cannot tell apart`);
+      /* and a plain swipe can ask for every road: it lies within 45 degrees of up, down, left or right, nearest of all */
+      for (const p of x) assert.ok(Array.from({ length: 72 }, (_, k) => k * Math.PI / 36).some((t) => { const c = (q) => q.x * Math.cos(t) + q.y * Math.sin(t); return c(p) > 0.7 && x.every((q) => q === p || c(q) < c(p) - 0.03); }));
+    });
+    assert.equal(G.places.filter((p) => p.shop).length, M.shops.length);
+    assert.ok(G.places.filter((p) => !p.shop).length > 15);
+  }
 });
 
 test("the first order is won without a single turn, and before the first bus", () => {
   for (let seed = 1; seed <= 20; seed++) {
-    const R = CK.run({ seed }); R.begin();
+    const R = CK.run({ seed, day: 1 }); R.begin();
     const log = go(R, 4);
     assert.ok(log.some((e) => e.type === "drop" && e.who === "me"), `seed ${seed}: no drop in four seconds`);
     assert.ok(!log.some((e) => e.type === "bus" || e.type === "crash"));
@@ -55,7 +62,7 @@ test("a still finger stops the bike, at once", () => {
 test("one bus at a time, its lane dark for over a second first, and only those who cross it are hit", () => {
   let crashes = 0, buses = 0;
   for (let seed = 1; seed <= 12; seed++) {
-    const R = CK.run({ seed, day: 1 + seed % 3 }); R.begin(); let since = 0;
+    const R = CK.run({ seed, day: 1 + seed % 4 }); R.begin(); let since = 0;
     while (!R.over) {
       R.step(DT);
       for (const e of R.events.splice(0)) {
@@ -73,7 +80,7 @@ test("one bus at a time, its lane dark for over a second first, and only those w
 });
 
 /* a scripted rider who looks at the street every `think` seconds and sleeps through `err` of the corners */
-function play(seed, { err, think, day = 1 }) {
+function play(seed, { err, think, day = 1, refuse = false }) {
   const R = CK.run({ seed, day }), G = R.G, me = R.me, rnd = mulberry32(seed * 31); R.begin();
   let next = 0, seen = -1, asleep = false;
   while (!R.over) {
@@ -82,6 +89,7 @@ function play(seed, { err, think, day = 1 }) {
       let goal = null, least = 1e9;
       for (const o of R.orders) {
         if (o.on ? me.bag.length >= CK.TUNE.bag : o.by !== me) continue;
+        if (refuse && o.on && o.junk) continue;
         const p = o.on ? o.shop : o.home, d = R.far(me, p); if (d < least) { least = d; goal = p; }
       }
       const road = me.from * 100 + me.to; if (road !== seen) { seen = road; asleep = rnd() < err; }
@@ -111,11 +119,58 @@ test("小飞 beats a sleepy rider, loses to an awake one, and nobody runs dry", 
   assert.ok(wins({ err: 0.03, think: 0.25 }) >= 7);
 });
 
-test("each day is harder than the last", () => {
-  const lead = (day) => { let n = 0; for (let s = 1; s <= 8; s++) { const R = play(s, { err: 0.2, think: 0.5, day }); n += R.me.done - R.best().done; } return n / 8; };
-  const [one, two, three] = [1, 2, 3].map(lead);
-  assert.ok(one > two && two > three, `${one} ${two} ${three}`);
-  assert.ok(one > 2 && three < 3 && three > -12, `day one ${one}, day three ${three}`);
+test("the days get harder, up to a last one that a good rider still wins", () => {
+  const lead = (day, o) => { let n = 0; for (let s = 1; s <= 8; s++) { const R = play(s, { ...o, day }); n += R.me.earn - R.best().earn; } return n / 8; };
+  const casual = { err: 0.2, think: 0.5 }, [one, two, three, four] = [1, 2, 3, 4].map((d) => lead(d, casual));
+  assert.ok(one > 5 && two > -5 && three < one && four < two, `${one} ${two} ${three} ${four}`);
+  assert.ok(four < 10 && four > -60, `day four ${four}`);
+  assert.ok(lead(4, { err: 0.03, think: 0.25 }) > 20);
+});
+
+test("day one pays the same for every order; from day two the price goes by the distance; junk and gold come on day three", () => {
+  for (const [day, kinds] of [[1, ""], [2, ""], [3, "gold junk"], [4, "gold junk"]]) {
+    const seen = new Set(), pays = new Set();
+    for (let seed = 1; seed <= 6; seed++) {
+      const R = CK.run({ seed, day }); R.begin();
+      while (!R.over) { if (R.t > 40 && R.t < 40.02) R.gold += day > 2 ? 1 : 0; R.step(DT); for (const e of R.events.splice(0)) if (e.type === "order" || e.type === "gold") { const o = e.o; if (o.junk) { seen.add("junk"); assert.equal(o.pay, 1); } else if (o.gold) { seen.add("gold"); assert.equal(o.pay, CK.TUNE.gold); } else pays.add(o.pay); } }
+    }
+    assert.equal([...seen].sort().join(" "), kinds, `day ${day}`);
+    if (day === 1) assert.deepEqual([...pays], [5]); else assert.ok(pays.size > 5 && Math.min(...pays) >= 3 && Math.max(...pays) <= 14, [...pays].join());
+  }
+});
+
+test("riding past an order's corner refuses it: it stays, and nothing is lost", () => {
+  const R = CK.run({ seed: 4, day: 2 }); R.begin(); R.step(DT);
+  const o = R.orders[0]; assert.equal(R.look(), o, "straight ahead: its door shows");
+  R.steer(0, -1); go(R, 1.6);
+  assert.ok(o.on && !R.me.bag.length); assert.notEqual(R.look(), o);
+  assert.equal(CK.run({ seed: 4, day: 1 }).look(), null, "day one shows no door before you have the food");
+});
+
+test("three junk orders in time bring a gold one, first seen by you; one never brought is called off and costs a point", () => {
+  const R = CK.run({ seed: 4, day: 3 }); R.begin(); R.step(DT);
+  const place = (o) => Object.assign({ pay: 1, junk: true, gold: false, id: 900 + R.t, on: false, by: R.me, born: 0, limit: 30, due: R.t + 30 }, o);
+  const here = () => R.G.places.find((p) => (p.a === R.me.from && p.b === R.me.to) || (p.b === R.me.from && p.a === R.me.to));
+  let gold = null;
+  for (let n = 1; n <= 3; n++) {
+    const p = here(), o = place({ shop: p, home: p }); R.me.bag.push(o); R.orders.push(o); R.me.x = p.x; R.me.y = p.y;
+    R.me.d = R.me.from === p.a ? p.at : p.len - p.at;
+    R.step(DT); for (const e of R.events.splice(0)) if (e.type === "gold") gold = e.o;
+    assert.equal(R.rating, n % 3);
+  }
+  while (!gold && R.t < 6) { R.step(DT); for (const e of R.events.splice(0)) if (e.type === "gold") gold = e.o; }
+  assert.ok(gold && gold.pay > 10);
+  assert.ok(!R.rivals.some((m) => m.goal === gold.shop), "the others have not seen it yet");
+  R.rating = 2; const far = R.G.places.find((p) => !p.shop && R.far(R.me, p) > 100), o = place({ shop: far, home: far, due: R.t - CK.TUNE.grace - 1 }), had = R.me.earn;
+  R.me.bag.push(o); R.orders.push(o); R.step(DT);
+  assert.ok(!R.me.bag.includes(o) && !R.orders.includes(o)); assert.equal(R.rating, 1); assert.equal(R.me.earn, had);
+});
+
+test("neither taking everything nor refusing all junk wins every time", () => {
+  for (const day of [3, 4]) for (const refuse of [false, true]) {
+    let won = 0; for (let s = 1; s <= 10; s++) won += play(s, { err: 0.1, think: 0.35, day, refuse }).won() ? 1 : 0;
+    assert.ok(won > 0 && won < 10, `day ${day}, ${refuse ? "no junk" : "everything"}: ${won} of 10`);
+  }
 });
 
 test("老周 lets the bus go by and only takes what is on his way; 学霸 stands where the next order comes", () => {
@@ -174,12 +229,13 @@ test("the app fills every phone, and a swipe anywhere, under the street too, set
 });
 
 test("nothing on the top or the bottom road slips under the score or the bag", () => {
-  const { app } = start(331, 473), ART = app.ctx.get("ART"), M = CK.MAP, G = CK.graph(M);
-  for (const p of G.places) {
-    const s = p.shop ? ART.order : ART.home, top = p.y - (p.shop ? 17 : 17);
-    assert.ok(top >= 1 && top + s.h <= M.h, `the sign at ${p.x}, ${p.y}`); assert.ok(p.x - 7 >= 0 && p.x + 7 <= M.w);
+  const { app } = start(331, 473), ART = app.ctx.get("ART");
+  for (const m of [CK.OLD, CK.MAP]) for (const p of CK.graph(m).places) {
+    const s = p.shop ? ART.price : ART.home, top = p.y - (p.shop ? 22 : 17);       /* 22: gold, with its crown */
+    assert.ok(top >= 1 && p.y - 17 + s.h <= m.h, `the sign at ${p.x}, ${p.y}`); assert.ok(p.x - (p.shop ? 10 : 7) >= 0 && p.x + (p.shop ? 11 : 7) <= m.w, `${m.name} ${p.x}, ${p.y}`);
   }
-  for (const n of M.nodes) { assert.ok(n[1] - 22 >= 1, `your arrow at ${n}`); assert.ok(n[1] + 8 <= M.h && n[0] - 7 >= 0 && n[0] + 8 <= M.w, `the bike at ${n}`); }
+  const M = CK.MAP;
+  for (const n of [...M.nodes, ...CK.OLD.nodes]) { assert.ok(n[1] - 22 >= 1, `your arrow at ${n}`); assert.ok(n[1] + 8 <= M.h && n[0] - 7 >= 0 && n[0] + 8 <= M.w, `the bike at ${n}`); }
   /* and on the screen itself: every row of a door sign on the top road is there, under the score */
   let shot = null; const a = boot(join(ROOT, DIR, "index.html"), { seed: 5, now: 1.8e12, stage: { w: 331, h: 473 }, onPut: (img) => { shot = img; } });
   for (let i = 0; i < 5; i++) a.frame();
@@ -193,7 +249,7 @@ test("nothing on the top or the bottom road slips under the score or the bag", (
 
 test("the street, the bus and the others hold no paper: the bright things are yours", () => {
   const { app } = start(331, 473), ART = app.ctx.get("ART"), bright = (s) => s.px.filter((v) => v === 3).length;
-  assert.equal(bright(app.ctx.get("STREET")), 0, "the street");
+  for (const k of ["block", "old"]) assert.equal(bright(app.ctx.get("STREETS")[k]), 0, "the street: " + k);
   for (const k of ["bus", "busUp", "down2"]) assert.equal(bright(ART[k]), 0, k);
   for (const t of ["2", "3", "4"]) for (const k of ["side", "back", "front"]) assert.ok(bright(ART[k + t]) <= 9, `${k}${t}: ${bright(ART[k + t])}`);
   for (const k of ["side", "back", "front", "down", "here"]) assert.ok(bright(ART[k]) > 24, `${k}: ${bright(ART[k])}`);
@@ -218,13 +274,19 @@ test("three minutes end on the result, and one press rides again", () => {
 
 test("the day comes back, a win opens the next one, and junk in the save is day one", async () => {
   const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
-  for (const [saved, day] of [[{ v: 1, day: 3, best: [9, 9, 9] }, 3], [{ v: 1, day: 77, best: "x" }, 3], [{ v: 1, day: "?" }, 1], [null, 1], [{ v: 9, day: 2 }, 1]]) {
-    const { S } = start(331, 473, "zh", saved); await settle(); assert.equal(S().day, day); assert.equal(S().run.rivals.length, day);
+  for (const [saved, day] of [[{ v: 2, day: 4, best: [9, 9, 9, 9] }, 4], [{ v: 2, day: 77, best: "x" }, 4], [{ v: 1, day: 3, best: [31, 9, 9], king: true }, 2], [{ v: 1, day: 1, best: [12, 0, 0] }, 1], [{ v: 1, day: "?" }, 1], [null, 1], [{ v: 9, day: 2 }, 1]]) {
+    const { S, app } = start(331, 473, "zh", saved); await settle(); assert.equal(S().day, day); assert.equal(S().run.rivals.length, Math.min(3, day));
+    /* the first saves counted orders; day one is the same day, so its record becomes money */
+    if (saved && saved.v === 1 && saved.day === 3) { const k = app.ctx.get("SAVE"); assert.deepEqual([...k.best], [155, 0, 0, 0]); assert.equal(k.king, false); }
   }
+  /* a tap on the line with the day goes round the days you have reached; anywhere else sets off */
+  { const { S, app, run } = start(331, 473, "zh", { v: 2, day: 3, best: [] }); await settle(); run(0.2);
+    const st = app.ctx.get("game").stage, tap = (x, y) => { app.pointerRaw("pointerdown", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); app.pointerRaw("pointerup", (st.x + x) * st.k, (st.y + y) * st.k); app.frame(); };
+    tap(40, 96); assert.equal(S().day, 1); tap(40, 96); assert.equal(S().day, 2); assert.equal(S().phase, "ready"); tap(80, 190); assert.equal(S().phase, "ride"); assert.equal(S().day, 2); }
   { const { drag, run, heard } = start(331, 473, "zh", { v: 9, day: 2 }); await settle(); run(0.2); drag(200, 400, 30, 0); run(182); assert.equal(heard.saves.length, 0, "a newer version's save is left alone"); }
   const { S, app, drag, run, heard } = start(331, 473); await settle(); run(0.2); drag(200, 400, 30, 0); run(1);
-  S().run.me.done = 99; run(181);
-  assert.equal(S().phase, "over"); assert.equal(heard.saves.at(-1).day, 2); assert.ok(heard.saves.at(-1).best[0] >= 99);
+  S().run.me.earn = 999; run(181);
+  assert.equal(S().phase, "over"); assert.equal(heard.saves.at(-1).day, 2); assert.ok(heard.saves.at(-1).best[0] >= 999);
   const st = app.ctx.get("game").stage, y = (st.y + 172) * st.k;
   run(1); app.pointerRaw("pointerdown", 160, y); app.frame(); app.pointerRaw("pointerup", 160, y); app.frame();
   assert.equal(S().day, 2); assert.equal(S().phase, "ready");

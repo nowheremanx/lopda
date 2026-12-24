@@ -23,7 +23,7 @@ var CK = {};
   roads.push({ a: at(3, 3), b: at(4, 4), path: true });    /* and the canal path */
 
   CK.MAP = {
-    w: 160, h: 180, nodes: nodes, roads: roads,
+    name: "block", w: 160, h: 180, nodes: nodes, roads: roads,
     /* shops stand on the north side of these roads (from, to) */
     shops: [[at(0, 1), at(1, 1)], [at(2, 1), at(3, 1)], [at(3, 2), at(4, 2)], [at(1, 2), at(2, 2)], [at(1, 3), at(2, 3)],
       [at(3, 3), at(4, 3)], [at(2, 4), at(3, 4)], [at(0, 4), at(1, 4)], [at(1, 1), at(2, 1)]],
@@ -33,6 +33,33 @@ var CK = {};
     start: { from: at(0, 3), to: at(1, 3), at: 6, shop: [at(1, 3), at(2, 3)], home: [at(2, 3), at(3, 3)] },
     rival: { from: at(4, 0), to: at(3, 0) }, rival2: { from: at(4, 4), to: at(3, 4) }, rival3: { from: at(0, 0), to: at(1, 0) }
   };
+
+  /* 老城区 / the old town: lanes that fork and lean, a river across the middle, and three ways over it. The wide bridge has
+     the bus on it; the two footbridges do not, and are out of the way. */
+  CK.OLD = (function () {
+    var rows = [[25, 8, 44, 80, 114, 152], [54, 8, 28, 56, 80, 104, 134, 152], [82, 8, 26, 52, 80, 108, 134, 152],
+      [114, 8, 26, 50, 80, 110, 134, 152], [142, 8, 38, 60, 80, 104, 126, 152], [171, 8, 30, 80, 122, 152]];
+    var N = [], id = {}, R = [];
+    rows.forEach(function (r, j) { r.slice(1).forEach(function (x, i) { id["abcdef"[j] + i] = N.length; N.push([x, r[0]]); }); });
+    function road(list, extra) {
+      list.split(" ").forEach(function (p) { p = p.split("-"); var e = { a: id[p[0]], b: id[p[1]] }; for (var k in extra) e[k] = extra[k]; R.push(e); });
+    }
+    /* along */
+    road("a0-a1 a1-a2 a2-a3 a3-a4 b0-b1 b1-b2 b3-b4 b4-b5 b5-b6 c0-c1 c1-c2 c2-c3 c3-c4 c5-c6 d0-d1 d1-d2 d2-d3 d3-d4 d4-d5 e0-e1 e2-e3 e3-e4 e5-e6 f0-f1 f1-f2 f2-f3 f3-f4");
+    /* up and down */
+    road("a0-b0 a1-b1 a1-b2 a3-b4 a4-b6 b0-c0 b2-c2 b4-c4 b5-c5 b6-c6 d0-e0 d2-e1 d2-e2 d4-e4 d5-e5 d6-e6 e0-f0 e1-f1 e5-f3 e6-f4 d5-d6 c4-c5 b2-b3");
+    /* the footbridges, and the street with the bus */
+    road("c1-d1 c5-d5", { path: true });
+    road("a2-b3 b3-c3 c3-d3 d3-e3 e3-f2", { ave: true });
+    function pair(p) { p = p.split("-"); return [id[p[0]], id[p[1]]]; }
+    return {
+      name: "old", w: 160, h: 180, nodes: N, roads: R, water: [0, 90, 160, 17],
+      shops: ["b1-b2", "a3-a4", "c0-c1", "b4-b5", "c3-c4", "e0-e1", "e3-e4", "e5-e6", "f1-f2", "f2-f3"].map(pair),
+      avenues: [{ nodes: [id.a2, id.b3, id.c3, id.d3, id.e3, id.f2] }],
+      start: { from: id.e0, to: id.e1, at: 4, shop: pair("e0-e1"), home: pair("d2-d3") },
+      rival: { from: id.a4, to: id.a3 }, rival2: { from: id.f4, to: id.f3 }, rival3: { from: id.a0, to: id.a1 }
+    };
+  })();
 
   /* what the rules need to know about a map */
   CK.graph = function (map) {
