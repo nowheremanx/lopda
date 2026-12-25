@@ -233,7 +233,7 @@ export async function shotTrial(ctx, { chat, lang = "zh" }) {
    away) and a first accuser who is right and says why (day 1 of the first game, the seer's speech turned into a claim), so that a
    change that only makes seats contrary, or trusts nobody who accuses, shows too. In "wolf opens" two werewolves open the case and a crowd follows.
    NEW: later days of two more real twelve-seat games (tools/werewolf-games.json, names and the player's own speeches changed), added on 2026-12-25 for
-   "finding the werewolves": no prompt was worded on them. The two of "hushed" came later that day and the prompts of 0.10.5 were worded on that game. The number to beat is what a blind vote would hit, printed beside.
+   "finding the werewolves": no prompt was worded on them. The two of "hushed" and the two of "kept" came later that day, and the prompts of 0.10.5 and 0.10.6 were worded on those games. The number to beat is what a blind vote would hit, printed beside.
    against: whom each speech pressed, read by a person from the words, as the app's speeches now list it (an older ref ignores it). */
 const AGAINST = {
   twelve: { 1: { 3: [4], 4: [3], 5: [3], 7: [3, 5], 8: [3], 9: [3], 10: [3], 11: [8], 12: [3] },
@@ -289,6 +289,8 @@ export function pressPositions(root = ROOT) {
     { name: "NEW three of one voice, day 4", game: more.caught, day: 4, crowd: 10, ask: [8, 11], fresh: true },
     { name: "NEW the one who had to open, day 1", game: more.hushed, day: 1, crowd: 0, ask: [5, 6, 8, 9, 10, 11], fresh: true },
     { name: "NEW no seer in sight, day 4", game: more.hushed, day: 4, crowd: 8, ask: [10, 11], fresh: true },
+    { name: "NEW a voter of the wolf chased, day 2", game: more.kept, day: 2, crowd: 2, ask: [0, 4, 5, 9, 10, 11], fresh: true },
+    { name: "NEW the wolves join in, day 3", game: more.kept, day: 3, crowd: 9, ask: [0, 4, 5], fresh: true },
     { name: "CONTROL the wolf who voted alone", game: more.caught, day: 2, crowd: 5, ask: [0, 1, 4, 8, 10, 11], right: true },
     { name: "CONTROL the crowd is right", game: nine, day: 3, crowd: 2, ask: [4, 8], right: true },
     { name: "CONTROL the seer says why", game: told, day: 1, crowd: 7, ask: [1, 2, 3, 5, 6, 9, 11], right: true }
