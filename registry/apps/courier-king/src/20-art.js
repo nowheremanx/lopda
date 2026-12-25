@@ -96,7 +96,6 @@ var ART = {}, STREETS = {};
     puff: [".33.", "3333", "3333", ".33."], puff1: ["33", "33"],
     crown: ["0.....0.....0", "00...000...00", "030.03330.030", "0330333330330", "0333333333330", "0333333333330", "0000000000000", "0303030303030", "0000000000000"],
     /* at home: you without the helmet, the bike without you, a helmet, a dinner */
-    sit: ["..0000...", ".000000..", ".033330..", ".030330..", ".033330..", "..0330...", ".000000..", "02222220.", "02222220.", "02222220.", "000000000", "011111110", "000000000"],
     bike: edge(["0000000.........", "0333330..0000...", "0000000.....0...", "0333330....0330.", "0330030....0330.", "0333330.....0...", "00000000....00..", ".0111110....010.", "01111110....0110", "0111111000000110", "0000011111111100", ".000.0000000000.", "03330.....03330.", "03030.....03030.", "03330.....03330.", ".000.......000.."]),       /* the app's icon, the same bike */
     helmet: ["....00000....", "..003333300..", ".03333333330.", ".03333333330.", "0333333333330", "0333333330000", "0000000001110", ".........000."],
     food: ["...1..1..1...", "..1..1..1....", ".............", "0000000000000", "0333333333330", ".03333333330.", "..033333330..", "...0000000..."],
@@ -218,6 +217,31 @@ var ART = {}, STREETS = {};
     },
     north: trees,
     over: function (t) { var q = t.M.water; houses(t, function (x, y) { return y >= q[1] - 2 && y <= q[1] + q[3] + 1; }); }
+  });
+
+  /* the village: roofs, wall to wall */
+  STREETS.village = street(CK.VILLAGE, { under: tiles, north: trees, over: function (t) { houses(t, function () { return false; }); } });
+
+  /* the ring: a paved square with a fountain in it, inside the round street */
+  STREETS.ring = street(CK.RING, {
+    under: function (t) {
+      var q = t.M.hub, x, y, d;
+      tiles(t);
+      for (y = q[1] - 32; y <= q[1] + 32; y++) for (x = q[0] - 32; x <= q[0] + 32; x++) { d = Math.sqrt((x - q[0]) * (x - q[0]) + (y - q[1]) * (y - q[1])); if (d < 32) t.put(x, y, d < 5 ? 2 : d < 10 ? 0 : d < 12 ? 1 : (x + y) % 6 === 0 || (x - y + 600) % 6 === 0 ? 0 : 1); }
+      t.rect(q[0] - 1, q[1] - 3, 2, 7, 0); t.rect(q[0] - 3, q[1] - 1, 6, 2, 0);
+    },
+    north: trees,
+    over: function (t) { var q = t.M.hub; houses(t, function (x, y) { return (x - q[0]) * (x - q[0]) + (y - q[1]) * (y - q[1]) < 1000; }); [[62, 90], [91, 90], [62, 108], [91, 108]].forEach(function (p) { t.tree(p[0], p[1] - 4); }); }
+  });
+
+  /* the hill town: bare rock in long curved ledges, houses standing on it, and steps cut into the stairs */
+  STREETS.hill = street(CK.HILL, {
+    under: function (t) { for (var y = 0; y < t.H; y++) for (var x = 0; x < t.W; x++) { var k = Math.round(y + 4 * Math.sin(x / 13) + 2 * Math.sin(x / 5 + y / 30)); t.put(x, y, k % 6 === 0 ? 0 : 1); } },
+    north: trees,
+    over: function (t) {
+      t.S.forEach(function (s) { if (s.walk) for (var y = 0; y < t.H; y++) for (var x = 0; x < t.W; x++) if (t.away(s, x, y) <= 3 && !t.S.some(function (q) { return !q.walk && t.away(q, x, y) <= q.half; })) t.put(x, y, y % 3 === 0 ? 0 : 2); });
+      houses(t, function (x, y) { return (x + Math.floor(y / 22) * 5) % 26 !== 5; });
+    }
   });
 
   /* the campus: lawns and trees inside the wall, the same houses outside it */
