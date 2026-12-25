@@ -5,7 +5,7 @@
 //   OW_KEY=sk-... node tools/odd-word-ai.mjs --base https://api.deepseek.com --model deepseek-flash [--games 4]
 //                                                                                  the same games with a real model
 //   OW_KEY=... node tools/odd-word-ai.mjs --press 2 --compare <ref> --base ... --model ...
-//                                                                                  the AI's judgement: twelve moments of eight real games
+//                                                                                  the AI's judgement: fourteen moments of nine real games
 //                                                                                  (tools/odd-word-press.json), taken up again just before
 //                                                                                  the discussion and played to the vote; prints how often
 //                                                                                  the table votes for an undercover and whether each seat

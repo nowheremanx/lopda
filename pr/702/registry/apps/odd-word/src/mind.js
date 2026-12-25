@@ -66,10 +66,11 @@ var OWMind = (function () {
     if (!out.length && j && typeof j.say === "string") out.push({ say: j.say, mine: null, other: null, gives: null });
     return out;
   }
-  /* true of your word, true of the other one, not a clue that names your word on its own, and not an empty one either */
+  /* true of your word, true of the other one, not a clue that names your word on its own, not an empty one either, and not what
+     the table has heard already (echo: how many pieces of earlier clues it uses again) */
   function worth(c) {
     var mine = c.mine == null ? 7 : c.mine, other = c.other == null ? 5 : c.other, gives = c.gives == null ? 5 : c.gives;
-    return Math.min(mine, other) - (mine < 6 ? 6 : 0) - Math.max(0, gives - 5) - (gives < 2 ? 2 : 0);
+    return Math.min(mine, other) - (mine < 6 ? 6 : 0) - Math.max(0, gives - 5) - (gives < 2 ? 2 : 0) - Math.min(4, 1.5 * (c.echo || 0));
   }
   function pickClue(list) {
     var best = null;
