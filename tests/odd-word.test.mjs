@@ -541,6 +541,23 @@ test("the discussion and the suspicion scores: one view each before the vote, sc
   assert.ok(app.els.log.children.some((c) => JSON.stringify(c, (k, v) => (k === "parentNode" ? undefined : v)).includes("猜旁边的词：隔壁的词")));
 });
 
+test("round 1: three clues from three sides, other ones for the next seat, and not what the table has heard already", async () => {
+  const ai = (req) => /"try"/.test(asked(req)) && +req.who[4] === 1
+    ? JSON.stringify({ think: "稳", near: "旁边", try: [["守着这里，不能走开", 9, 9, 3], [["手机一直开着", "家里总会问几点回", "第二天有点困", "偶尔会多发点钱", "同事轮流来做", "晚上灯还亮着"][+req.who[1] - 1], 8, 8, 3]] })
+    : smartAi(req);
+  const p = pad({ ai }), app = bootDom(FILE, { pad: p, seed: 7 });
+  await run(app, () => false, 5);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => over(p));
+  const said = p.saves.game.log.filter((e) => e.k === "desc" && e.r === 1).map((e) => e.t);
+  assert.equal(said.filter((t) => /守着/.test(t)).length, 1, said.join(" / "));
+  assert.equal(new Set(said).size, 6);
+  const sides = p.calls.filter((r) => /\.d1$/.test(r.who)).map((r) => /one from each of these sides \(([^)]+)\)/.exec(lastMsg(r))[1]);
+  assert.equal(new Set(sides).size, 6, "every seat is given its own three sides");
+  /* the word goes unsaid in the discussion: nearly half of them used to be sent back, most likely for naming it */
+  assert.ok(p.calls.filter((r) => /\.t1$/.test(r.who)).every((r) => /For your word say "咱们的词"/.test(lastMsg(r))));
+});
+
 test("a clue too short is sent back; your going out says so, opens the words and is noted in the result", async () => {
   let p;
   const ai = (req) => {
@@ -694,9 +711,14 @@ test("the reads run in the background: a seat speaks as soon as its own is there
   assert.equal(p.held.length, 3, "three at once, as many as the runtime runs for an app");
   const order = p.saves.game.log.filter((e) => e.k === "desc").map((e) => e.s + 1);
   assert.deepEqual(p.held.map((h) => +h.req.who[1]), order.slice(0, 3), "in speaking order");
+  /* the table shows one seat at a time: the reads of the others are not on the screen (the owner, 2026-12-25) */
+  const blinking = () => [1, 2, 3, 4, 5, 6].filter((k) => app.els["seat" + (k - 1)] && app.els["seat" + (k - 1)].classList.contains("think"));
+  assert.deepEqual(blinking(), [order[0]], "dots on the seat whose turn it is, on no other");
   p.held[0].answer();
   await run(app, () => p.saves.game.log.some((e) => e.k === "talk"), 400);
   assert.equal(p.saves.game.log.find((e) => e.k === "talk").s + 1, order[0], "the first seat has spoken while the others still think");
+  await run(app, () => blinking().length > 0, 400);
+  assert.deepEqual(blinking(), [order[1]], "then on the next one");
   /* a read whose line fails is left out: its seat speaks all the same */
   const at = p.held.length; p.held[1].fail("timeout");
   await run(app, () => p.saves.game.log.filter((e) => e.k === "talk").length > 1, 400);

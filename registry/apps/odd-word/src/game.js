@@ -154,6 +154,8 @@
       "- Work out your side first. Of each clue ask one thing only: is it TRUE of your word? Vivid, strange, short or plain wording " +
       "proves nothing (for a lighthouse, both \"a candle for ships\" and \"a tall white tower\" are true). At most " + (one ? "ONE other player holds" : "TWO other players hold") +
       " another word: when more clues than that are not true of yours, the different word is YOURS.\n" +
+      "- \"Too vague\", \"reciting\" or \"acting\" is no reason against anybody. A broad clue that is true of your word, an example or an " +
+      "explanation that fits it speaks FOR its player; only what is not true of your word speaks against.\n" +
       "- Common word: hunt the undercover" + (one ? "" : "s") + ", name the clue that does not fit, push the vote. Probably undercover: hide, say what " +
       "fits the others' word too, turn the vote onto someone else, and never insist on a clue that fits only your own word.\n" +
       "- A clue is true of your word but never the one thing only your word has (for a cello: held between the knees): that gives you " +
@@ -399,16 +401,35 @@
       (namesIn(t, i).length ? "the clue part is only for describing your word: no names and no judging other players " +
         "here, keep that for the discussion" : null);
   }
+  /* how many pieces of the clues already given a new one uses again: two characters in a row, or a word of four letters and more.
+     In a played game (值班, 2026-12-25) ten clues of fifteen were 「守着…不能走开」 in other words, and the table had nothing to tell apart. */
+  function pieces(t) {
+    var out = {}, k, c = String(t).toLowerCase();
+    if (LANG === "en") { (c.match(/[a-z']{4,}/g) || []).forEach(function (w) { out[w] = 1; }); return out; }
+    c = c.replace(/[^\u4e00-\u9fff]+/g, " ");
+    for (k = 0; k < c.length - 1; k++) if (c[k] !== " " && c[k + 1] !== " ") out[c[k] + c[k + 1]] = 1;
+    return out;
+  }
+  function echo(t) {
+    var old = {}, n = 0;
+    S.log.forEach(function (e) { if (e.k === "desc") Object.keys(pieces(e.t)).forEach(function (w) { old[w] = 1; }); });
+    Object.keys(pieces(t)).forEach(function (w) { if (old[w]) n++; });
+    return n;
+  }
+  /* the sides a seat looks at its word from, three a turn and not the same three as the seat before */
+  var SIDES = ["when or where you meet it", "who has to do with it", "how it looks, sounds or feels", "what you do with it or it does to you",
+    "what people say or grumble about it", "what comes before it, after it or along with it"];
+  function sides() { var a = S.turn + S.round; return [0, 1, 3].map(function (d) { return SIDES[(a + d) % SIDES.length]; }).join("; "); }
   function askClue(i) {
     var heard = S.log.some(function (e) { return e.k === "desc" && e.s !== i; });
     return agentAsk(i, {
       who: "s" + (i + 1) + ".d" + S.round, max: 450,
       messages: turn(i, "clue", "Your clue for round " + S.round + ": one sentence, " + (LANG === "en" ? "3 to 15 words" : "5 to 25 characters") +
-        ", something nobody has said yet. Work it out in this order.\n" +
+        ", a new idea, not one already given in other words. Work it out in this order.\n" +
         (heard ? "\"table\": the ONE word all the others' clues so far describe best together, as a stranger would guess it. If that is not " +
           "your word, you are most likely the undercover and it is theirs.\n" : "") +
         "\"near\": the other word in play: " + (heard ? "\"table\" when that is not your word, else " : "") + "your best guess of the word next to yours.\n" +
-        "\"try\": THREE different clues, each with three marks from 0 to 10: how true it is of your word, how true it is of \"near\", and " +
+        "\"try\": THREE different clues, one from each of these sides (" + sides() + "), each with three marks from 0 to 10: how true it is of your word, how true it is of \"near\", and " +
         "how surely a stranger would name your word from this clue alone. Aim for true of both and not naming it: at a lighthouse, " +
         "\"" + (LANG === "en" ? "it flashes to guide ships" : "一闪一闪给船指路") + "\" names it (10), \"" + (LANG === "en" ? "people travel there for photos" : "很多人专门跑去拍照") +
         "\" does not (3). The game says the best of the three.",
@@ -416,7 +437,7 @@
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
         var bad = "", ok = OWMind.tries(j).filter(function (c) {
-          c.say = clean(c.say); var b = clueBad(c.say, i); if (b && !bad) bad = b; return !b;
+          c.say = clean(c.say); var b = clueBad(c.say, i); if (b && !bad) bad = b; c.echo = b ? 0 : echo(c.say); return !b;
         });
         var c = OWMind.pickClue(ok);
         return c ? { value: { say: c.say, why: thought(j), near: nearOf(j) } } : { error: (bad || "write three clues in try") + "." };
@@ -434,7 +455,7 @@
         "Vote for the seat you think holds the undercover word (or, if that is you, the one you want out)." +
         (sus || !oddsOf(i) ? "" : " Go by what follows from your marks; only something said since that does not fit is a reason to change it, and being accused " +
           "by them is not.") + " You may vote for seats " +
-        can.map(function (j) { return j + 1; }).join(", ") + ". Add one short jab at that player, at most " + MAX_JAB + " characters." +
+        can.map(function (j) { return j + 1; }).join(", ") + ". Add one short jab at that player, at most " + MAX_JAB + " characters: what in their clue does not fit, in plain words." +
         (sus ? " In \"sus\" score how much you suspect each player." : ""),
         '{"think": "...", ' + (sus ? susAnswer(i) + ", " : "") + '"vote": <seat number>, "jab": "..."}'),
       onRetry: function (t) { retrying(i, t); },
@@ -456,7 +477,8 @@
         ? "You are tied with " + S.pk.filter(function (j) { return j !== i; }).map(function (j) { return S.seats[j].name; }).join(" and ") +
           ". Say one line to the table for yourself, at most " + MAX_TALK + " characters."
         : "The discussion: one line to the table, at most " + MAX_TALK + " characters. Call people by name. " + move(i) +
-          " Talk like a person at a table, not \"X's clue is too vague, I vote X\": no line like one already said.",
+          " Talk like a person at a table, in plain words anybody can follow: which clue you mean, and what it fits or does not fit. No figure " +
+          "of speech, no \"X is too vague\", no line like one already said. For your word say \"" + (LANG === "en" ? "our word" : "咱们的词") + "\", never the word.",
         '{"think": "...", "say": "..."}'),
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
@@ -693,7 +715,10 @@
      Asked in the background in speaking order once the clues are done. A seat's view in the discussion waits for its own
      read only: until 0.15 the whole table waited for the slowest of all, more than half of a game's waiting. The runtime
      runs three calls of an app at once, so a read never takes the last place from a seat that is speaking. A read is kept
-     (S.read) until its seat speaks, and is then put into the log just before its line. */
+     (S.read) until its seat speaks, and is then put into the log just before its line.
+     The table shows none of this: dots blink on the seat whose turn it is and on no other. Until 0.17 every read blinked, and
+     three faces thinking at once in a discussion that goes one by one made no sense (the owner, 2026-12-25: "为什么有多个AI同时思考，
+     无法理解，不应该一个接一个吗？"). */
   var reads = null;
   function hasRead(i) { return S.read && S.read[i] && S.read[i].r === S.round; }
   function startReads() {
@@ -707,10 +732,9 @@
     var q = reads;
     while (q && q.todo.length && Object.keys(q.live).length < (typing >= 0 && !q.wait[typing] ? 2 : 3)) (function (i) {
       var p = q.live[i] = askReflect(i);
-      think(i, true);
       p.then(function (r) { S.read = S.read || {}; S.read[i] = { r: q.r, v: r.via === "ai" ? r.value : null }; settled(i, S.read[i].v); return null; }, function (e) { return e; }).then(function (e) {
         if (reads !== q) return;
-        delete q.live[i]; think(i, i === typing);
+        delete q.live[i];
         var w = q.wait[i]; delete q.wait[i];
         if (!e) store();
         if (w) w(e);
@@ -920,17 +944,20 @@
   function stopPost() { var q = posting; posting = null; if (!q) return; q.jobs.forEach(function (p) { p.stop(); }); closeBooks(); }
   function afterWords() {
     var q = posting, g = S;
+    /* asked all at once, said one by one: the dots are on one face at a time here too */
+    var open = botSeats();
+    function blink() { thinkNone(); if (open.length) think(open[0], true); }
     q.jobs = botSeats().map(function (i) {
       var p = askPost(i); q.left++;
-      think(i, true);
       p.then(function (r) { return r; }, function () { return null; }).then(function (r) {
         if (posting !== q || S !== g) return;
-        think(i, false); q.left--;
+        open.splice(open.indexOf(i), 1); blink(); q.left--;
         if (r && r.via === "ai" && r.value && r.value.say) q.ready.push([i, r.value]);
         next1();
       });
       return p;
     });
+    blink();
     function next1() {
       if (posting !== q || q.busy) return;
       if (!q.ready.length) {

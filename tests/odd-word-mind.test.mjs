@@ -43,4 +43,14 @@ test("the clue said: true of both words and not naming yours; an answer with one
   assert.equal(pick({ try: [["像桥", 9, 2, 6], { say: "很多人会抬头看", mine: 8, other: 8, gives: 2 }] }), "很多人会抬头看");
   assert.equal(pick({ say: "常见的东西" }), "常见的东西");
   assert.equal(M.pickClue(M.tries({ think: "x" })), null);
+  /* what the table has heard already counts against a clue, though never enough to say one that is not true of your own word */
+  const list = [{ say: "守着，不能走开", mine: 9, other: 8, gives: 4, echo: 3 }, { say: "手机要一直开着", mine: 8, other: 7, gives: 3, echo: 0 }];
+  assert.equal(M.pickClue(list).say, "手机要一直开着");
+  assert.equal(M.pickClue([list[0], { say: "很好吃", mine: 1, other: 1, gives: 1, echo: 0 }]).say, "守着，不能走开");
+});
+
+test("a broad clue is no evidence: 值班 / 加班, round 1 (a played game, 2026-12-25)", () => {
+  /* seat 5 said 「工作，没办法」, broad and true of 值班; seat 6, the undercover, 「时间不够用」. Two of four turned on seat 5 for being vague. */
+  const o = M.odds({ n: 6, k: 1, me: 0, marks: { 1: [10], 2: [10], 3: [10], 4: [7], 5: [4] } });
+  assert.ok(o.by[5] > 2 * o.by[4], JSON.stringify(o)); assert.equal(M.side(o.me), "civ");
 });
