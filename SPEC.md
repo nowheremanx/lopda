@@ -276,7 +276,7 @@ PAD.on("help", fn)                    // fn() when the player picks 说明 / Hel
 
 // lopda/1, optional, runtime 1.9.0 and later (section 6.10); check typeof PAD.guard === "function"
 PAD.on("back", fn)                    // while listening, the runtime's ◂ calls fn() instead of closing the app
-PAD.guard(text)                       // text: a string while progress would be lost (HOME must be held), null to end
+PAD.guard(text)                       // text: a string while progress would be lost (shown when HOME is tapped; a ◂ is held too), null to end
 
 // lopda/1, experimental, no permission (section 6.11); undefined on runtimes before 1.21.3
 PAD.roster                            // frozen array of {v, id, look, lines, npc?, k}, in the order people joined
@@ -821,17 +821,19 @@ the app's bottom key can land on HOME. Two optional hooks fix both. Added in run
   The item follows the listeners like 说明 / Help (section 6.9).
 - **`PAD.guard(text)`**: while a sudden exit would lose something (a lesson half done), call it with one short line,
   at most 60 characters, such as "This lesson won't be saved"; call `PAD.guard(null)` as soon as nothing would be lost
-  (the lesson ends and is saved, the player is back on a list). Meanwhile HOME, and a ◂ the app does not take, leave
-  only when held for 0.6 s: the key fills up as it is held, and a tap shows "Hold HOME to leave" with the app's line
-  under it. The runtime draws the hint; nothing reaches the app. `PAD.exit()` is never held.
-- **Guard only real losses.** A review that keeps each answer, a settings page, a title screen: no guard. A held key
-  is a small cost every time, and a guard that is always on teaches the player to hold without reading.
+  (the lesson ends and is saved, the player is back on a list). Meanwhile a ◂ the app does not take leaves only when
+  held for 0.6 s, as HOME always does: the key fills up as it is held, and a tap shows "Hold HOME to leave" with the
+  app's line under it. The runtime draws the hint; nothing reaches the app. `PAD.exit()` is never held.
+- **HOME is held over every running app** (runtime 1.22.17 and later), guarded or not, so the player never has to guess;
+  without a guard the hint has no second line, and ◂ on the app's main screen is the quick way out. On runtimes
+  1.9.0 to 1.22.16 HOME left at once while the app did not guard, so an app still guards what would be lost.
+- **Guard only real losses.** A review that keeps each answer, a settings page, a title screen: no guard. The line under
+  the hint is worth reading only while it is true.
 - **One way back on the screen.** When the runtime has these hooks (`typeof PAD.guard === "function"`, both came in
   1.9.0), an app that listens to `"back"` may drop its own back or quit cross from its top-left corner; on older
   runtimes it keeps it. `sdk/lo-learn.js` 0.4.0 does both for a learning app (`LoLearn.leave`, `m.noQuit`).
-- A new run starts unguarded and not listening; the state ends with the app. One exception, for the player's own
-  programs in Scripts (runtime 1.22.9): HOME is held from the start until the program calls `PAD.guard`, with a line or
-  with `null`; its ◂ stays a tap.
+- A new run starts unguarded and not listening; the state ends with the app. For the player's own programs in Scripts
+  the hint says that unsaved progress is lost until the program calls `PAD.guard`, with a line or with `null`.
 - In `sdk/dev.html` the **◂ Back** button sends the same event while the app listens, and the guard's state is shown
   beside it.
 

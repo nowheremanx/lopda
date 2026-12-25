@@ -135,3 +135,11 @@ export async function launchChromium(pw, options = {}) {
   };
   return browser;
 }
+
+/* HOME, the way a player leaves (Playwright page): held over a running app, where a tap only says to hold it (decisions.md section 143), a tap elsewhere */
+export async function goHome(p) {
+  if (!(await p.evaluate(() => !!(window.LP && LP.S.running) && !document.getElementById("v-run").hidden))) { await p.click("#home-key"); return; }
+  const r = await p.locator("#home-key").boundingBox();
+  await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+  await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up();
+}

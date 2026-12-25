@@ -227,14 +227,15 @@ function show(name){
   if(name==="home"){ renderHome(); refresh("apps"); }
   if(target && target.enter) target.enter();
 }
-/* Hold to leave (PAD.guard, runtime 1.9.0, SPEC.md 6.10, decisions.md section 90). While the running app guards its
+/* Hold to leave (PAD.guard, runtime 1.9.0, SPEC.md 6.10, decisions.md section 90; HOME over any running app since 1.22.17,
+   section 143). While the running app guards its
    progress (a lesson half done), a key that would close it (HOME, and the runner's ◂ when the app does not take it as
    its own back) leaves only when held for HOLD_MS; the key fills up meanwhile. A tap only tells the player to hold, with
    the app's own line under it, so a thumb that brushes HOME on the way to 继续 costs nothing. No dialog: there is no
    second key to miss, and letting go is the "stay". A click with no pointer behind it (Enter on a focused key) cannot be
    held: the second one within a few seconds of the hint leaves. Nothing changes while no app or built-in guards. */
 var HOLD_MS=600;
-LP.leaveGuard=null;   /* set by the runner: function(key) -> the app's line ("" for none) while it guards, else null */
+LP.leaveGuard=null;   /* set by the runner: function(key) -> the app's line ("" for none) while the key must be held, else null */
 LP.leaveGuards=[];    /* built-ins that ask for the same hold while their own view is visible */
 LP.addLeaveGuard=function(fn){
   if(typeof fn==="function") LP.leaveGuards.push(fn);
@@ -311,7 +312,7 @@ document.addEventListener("visibilitychange",function(){
 });
 
 /* ---------- sound: tiny chip sounds through Web Audio (the named sounds themselves are in chip.js) ---------- */
-var RUNTIME_VERSION="1.22.16";   /* keep in step with VERSION in sw.js */
+var RUNTIME_VERSION="1.22.17";   /* keep in step with VERSION in sw.js */
 /* One volume, five steps, 0 is off (decisions.md section 10). It sets the master gain and nothing else does.
    Under the master: `ui` for the runtime's own clicks and the built-ins' prompts, held at a fraction so they stay as
    quiet as they always were (step 2 gives them 0.11, their level before 0.12.0), and `app` for apps, music and the

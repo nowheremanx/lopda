@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { readFile, writeFile, utimes } from "node:fs/promises";
 import { readdirSync } from "node:fs";
 import { join, extname, normalize } from "node:path";
-import { ROOT, tempDir, runScript, launchChromium } from "./helpers.mjs";
+import { ROOT, tempDir, runScript, launchChromium, goHome } from "./helpers.mjs";
 
 /* CI runs this file as four shards in parallel, see .github/workflows/test.yml; each
    runner takes every fourth test in file order, so a new test is spread automatically.
@@ -236,7 +236,7 @@ test("the add-to-home card is iOS Safari only, remembers dismissal, and boot ask
       get.onerror = () => { db.close(); reject(get.error); };
     };
   }));
-  await p.click("#home-key");
+  await goHome(p);
   await p.reload({ waitUntil: "networkidle" });
   await p.waitForFunction(() => window.LopdaPlatform && window.LP && LP.builtins.filter((b) => b.icon && !b.dev).length > 0 && document.querySelectorAll("#home .app.builtin").length === LP.builtins.filter((b) => b.icon && !b.dev).length);
   assert.equal(await p.locator("#home-add-tip").count(), 0, "saving Settings keeps the dismissal");
@@ -300,7 +300,7 @@ test("each built-in's fresh-profile first screen has visible content", { skip, t
       await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
       await p.mouse.down(); await p.waitForTimeout(800); await p.mouse.up();
     } else {
-      await p.click("#home-key");
+      await goHome(p);
     }
   }
   assert.deepEqual(errors, []);
@@ -429,7 +429,7 @@ test("removing an app keeps its save; Settings clears it; a damaged save is repo
   assert.equal((await f.evaluate(() => PAD.saveInfo())).schema, 2);
 
   /* clear it from Settings, two taps */
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { hasText: "设置" }).click();
   await p.click("#set-saves-open");
   await p.waitForSelector("#set-saves-list li");
@@ -450,7 +450,7 @@ test("removing an app keeps its save; Settings clears it; a damaged save is repo
   await f.evaluate(() => PAD.save("k", { hello: "new" }));
   await p.waitForTimeout(800);
   assert.deepEqual((await getDoc(SAVE)).kv, "not a save", "a write does not replace the damaged bytes");
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { hasText: "设置" }).click();
   await p.click("#set-saves-open");
   await p.waitForSelector("#set-saves-list li");
@@ -609,7 +609,7 @@ test("store: 停止 ends an update that never answers, and an app removed while 
     li.querySelector("button").click();
   });
   await until(p, async () => !!release, "the update's request");
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { hasText: "点阵画板" }).click();
   await p.click("#run-more"); await p.click("#run-del"); await p.click("#run-del-wrap .btn:not(.ghost)");
   await until(p, async () => !(await doc("data/users/local/apps/items/paint")), "paint's removal");
@@ -748,7 +748,7 @@ test("store: an app that asks for a capability shows its icons before install, a
   assert.equal(granted?.apps?.["string-tuner"]?.mic, true, "the install dialog granted the microphone");
 
   /* HOME scrolls the new tile into view: the grid is taller than the screen and the app sits at the end */
-  await p.click("#home-key");
+  await goHome(p);
   await p.waitForTimeout(200);
   const tileBox = await p.locator("#home .app", { hasText: "调音器" }).boundingBox();
   const viewBox = await p.locator("#v-home").boundingBox();
@@ -1022,7 +1022,7 @@ test("PAD.ai.openSettings opens Settings -> AI line, whose back key starts the a
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
-test("◂ is the app's back key while it listens to PAD.on(\"back\"); PAD.guard makes HOME and ◂ leave only when held", { skip, timeout: 30000 }, async (t) => {
+test("◂ is the app's back key while it listens to PAD.on(\"back\"); HOME leaves an app only when held, and so does ◂ while PAD.guard is on", { skip, timeout: 30000 }, async (t) => {
   const { p, errors } = await page(t, { locale: "zh-CN" });
   await p.goto(base + "/runtime/", { waitUntil: "networkidle" });
   await p.waitForFunction(() => window.LP && LP.S.apps.some((a) => a.id === "calculator"));
@@ -1083,17 +1083,23 @@ test("◂ is the app's back key while it listens to PAD.on(\"back\"); PAD.guard 
   await p.waitForSelector("#v-home:not([hidden])");
   assert.equal(await p.evaluate(() => LP.S.runGuard), null);
 
-  /* turned off: one tap leaves, as before */
+  /* turned off: HOME still wants the hold, with no line under it (1.22.17, decisions.md section 143); ◂ leaves at once */
   await run();
   await p.waitForSelector("#v-run:not([hidden])");
   await p.frameLocator("#run-frame").locator("#n").waitFor();
   await probe("guard"); await p.waitForFunction(() => typeof LP.S.runGuard === "string");
   await probe("noguard"); await p.waitForFunction(() => LP.S.runGuard === null);
   await p.click("#home-key");
+  await p.waitForFunction(() => document.getElementById("toast").textContent === "按住 HOME 离开");
+  assert.equal(await p.isHidden("#v-run"), false, "a tap on HOME never leaves an app");
+  await hold("#home-key", 800);
   await p.waitForSelector("#v-home:not([hidden])");
-  /* an app that never calls either (calculator): ◂ and HOME leave at once */
+  /* an app that never calls either (calculator): the same, and ◂ is the quick way out */
   await p.evaluate(() => LP.runApp(LP.S.apps.find((a) => a.id === "calculator")));
   await p.waitForSelector("#v-run:not([hidden])");
+  await p.click("#home-key");
+  await p.waitForFunction(() => document.getElementById("toast").textContent === "按住 HOME 离开");
+  assert.equal(await p.isHidden("#v-run"), false);
   await p.click("#run-back");
   await p.waitForSelector("#v-home:not([hidden])");
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
@@ -1344,7 +1350,7 @@ test("the runtime asks nothing of other sites, except the calendar's holiday fil
   assert.equal(c.seen.length, 1, "no second request");
   assert.deepEqual(notBlocked(c.errors), []);
 });
-const p_home = (p) => p.click("#home-key");
+const p_home = (p) => goHome(p);
 
 test("calendar: a downloaded year is kept, shown with the 休 badge, and survives offline", { skip, timeout: 30000 }, async (t) => {
   const file = { year: 2027, papers: [], days: [{ name: "元旦", date: "2027-01-01", isOffDay: true }] };
@@ -1409,7 +1415,7 @@ test("calendar: month view, today, a day off, the day sheet, and a lunar yearly 
   assert.equal(await p.locator(".cal-step").nth(1).locator("b").textContent(), "初五");
   await p.click("#cal-sheet .sk-a");
   await p.waitForFunction(() => /妈妈生日/.test(document.getElementById("cal-sheet").textContent));
-  await p.click("#home-key");
+  await goHome(p);
   assert.equal(await p.locator("#home .app", { hasText: "万年历" }).locator(".tag").textContent(), "3天后 妈妈生日");
   /* a reload: the date is stored; the boot hint shows once per day */
   await c.boot(true);
@@ -1498,7 +1504,7 @@ test("calendar: HOME closes a date sheet and reopening returns to the month", { 
   await c.boot(); await c.open();
   await c.p.click("#cal-info");
   await c.p.waitForSelector("#cal-sheet:not([hidden])");
-  await c.p.click("#home-key");
+  await goHome(c.p);
   await c.open();
   assert.ok(await c.p.isVisible("#v-cal"));
   assert.ok(await c.p.isHidden("#cal-sheet"));
@@ -1639,7 +1645,7 @@ test("dictionary: HOME closes an entry and reopening resets to the word box", { 
   await typeWord(p, "apple");
   await p.press("#dict-q", "Enter");
   await p.waitForFunction(() => /苹果/.test(document.querySelector("#dict-sheet .dict-page")?.textContent || ""));
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { hasText: "词典" }).click();
   assert.ok(await p.isVisible("#v-dict"));
   assert.ok(await p.isHidden("#dict-sheet"));
@@ -2363,7 +2369,7 @@ test("dictionary: A on an entry says the headword with an English voice; a tap o
   assert.ok(await cancels(p) > c, "back cancels");
   await openWord(p, "apple", /苹果/);
   c = await cancels(p);
-  await p.click("#home-key");
+  await goHome(p);
   assert.ok(await cancels(p) > c, "HOME cancels");
   assert.deepEqual(errors, []);
 });
@@ -2382,11 +2388,11 @@ test("dictionary: the say slot is dimmed at volume 0 and without an English voic
   }
   const { p, errors } = await dictPage(t, { init: fakeSpeech, arg: VOICES });
   /* volume 0 in Settings */
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { hasText: "设置" }).click();
   await p.click("#set-vol-down"); await p.click("#set-vol-down");
   assert.equal(await p.evaluate(() => LP.SND.vol), 0);
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { hasText: "词典" }).click();
   await openWord(p, "apple", /苹果/);
   await p.waitForTimeout(400);
@@ -2394,10 +2400,10 @@ test("dictionary: the say slot is dimmed at volume 0 and without an English voic
   await p.keyboard.press("x");
   assert.deepEqual(await said(p), []);
   /* back to step 1: the slot works, quietly */
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { hasText: "设置" }).click();
   await p.click("#set-vol-up");
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { hasText: "词典" }).click();
   await openWord(p, "apple", /苹果/);
   await sayReady(p);
@@ -2758,7 +2764,7 @@ test("reader: START quotes into Notes and underlines it; thoughts; the notes lis
   await p.waitForFunction(() => /已删除划线/.test(document.getElementById("toast").textContent));
   assert.equal(await p.locator("#rd-flow u.hl").count(), 0);
   /* Notes: the quote, its thought on the next line, and the later thought with the quote repeated */
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { hasText: "记事本" }).click();
   await p.waitForFunction(() => /Alice/.test(document.getElementById("notes-list").textContent));
   await p.click("#notes-list li button");
@@ -3375,7 +3381,7 @@ test("music: starts on the first key, stops on HOME and when another app starts,
   await p.keyboard.press("x");
   await until((s) => s.playing && !s.waiting, "the tune to start on the first key");
   assert.equal(await p.evaluate(() => LP.SND.ctx.state), "running");
-  await p.click("#home-key");
+  await goHome(p);
   assert.deepEqual(await state(), QUIET);
   /* again, then switch straight to another app */
   await runInRuntime(p, "paper-tower", tower);
@@ -3387,7 +3393,7 @@ test("music: starts on the first key, stops on HOME and when another app starts,
   await runInRuntime(p, "paper-tower", tower);
   await until((s) => s.playing, "the tune under the sound switch");
   assert.equal(await p.evaluate(() => LP.SND.gain.gain.value), 0);
-  await p.click("#home-key");
+  await goHome(p);
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
@@ -3419,7 +3425,7 @@ test("sound: a context the phone stopped is woken or replaced on the next touch,
   await p.keyboard.press("ArrowUp");
   await p.waitForFunction(() => LP.SND.ctx.state === "running");
   assert.equal(await p.evaluate(() => LP.SND.ctx === window.oldCtx), true);
-  await p.click("#home-key");
+  await goHome(p);
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
 
@@ -3871,7 +3877,7 @@ test("ambience: waits for the first key, stops on HOME and another app, keeps th
   await until((s) => s.ambience === "rain" && !s.ambienceWaiting, "the rain to start on the first key");
   assert.equal((await state()).level, 0.6);
   assert.equal(await p.evaluate(() => LP.SND.ctx.state), "running");
-  await p.click("#home-key");
+  await goHome(p);
   assert.deepEqual(await state(), QUIET);
   /* again (audio is unlocked now, it starts at once), then straight to another app */
   await runInRuntime(p, "rainy", rainy);
@@ -3915,7 +3921,7 @@ test("ambience: waits for the first key, stops on HOME and another app, keeps th
   /* at volume 0 it keeps going, silently */
   await p.evaluate(() => { LP.SND.vol = 0; LP.applyLevel(); });
   assert.equal((await state()).ambience, "rain");
-  await p.click("#home-key");
+  await goHome(p);
   assert.deepEqual(await state(), QUIET);
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
 });
@@ -4252,7 +4258,7 @@ test("darkroom: HOME closes a roll menu and reopening returns to the film box", 
   await assertOneRow("#dk-keys");
   await p.click("#dk-keys .sk-b");
   await p.click("#dk-keys .sk-b");
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { hasText: "冲洗店" }).click();
   await p.waitForFunction(() => /Reopen test/.test(document.getElementById("dk-list").textContent));
   assert.ok(await p.isVisible("#v-dark"));
@@ -4320,7 +4326,7 @@ test("darkroom: load a stock, shoot a roll with latent images, unload it to the 
   assert.deepEqual(await idb.latents(p, id), lat, "the latent images stay where they were");
 
   /* the darkroom: the camera's old place on the home screen */
-  await p.click("#home-key");
+  await goHome(p);
   assert.deepEqual(await p.$$eval("#home .app.builtin .label", (ls) => ls.map((l) => l.textContent)).then((l) => l.slice(l.indexOf("点阵相机"), l.indexOf("点阵相机") + 2)), ["点阵相机", "冲洗店"]);
   await p.locator("#home .app", { has: p.locator(".label", { hasText: /^冲洗店$/ }) }).click();
   await p.waitForFunction(() => /暖阳 200/.test(document.getElementById("dk-list").textContent));
@@ -4391,7 +4397,7 @@ test("darkroom: load a stock, shoot a roll with latent images, unload it to the 
     await toast(/这张底片冲不出来/);
   }
   /* Settings counts the box, on the backup page */
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { has: p.locator(".label", { hasText: /^设置$/ }) }).click();
   await p.click("#set-backup-open");
   await p.waitForSelector("#v-set-backup:not([hidden])");
@@ -4587,7 +4593,7 @@ test("darkroom: the single print alone carries the place; a negative keeps it se
   const sealed = await waitDoc(`data/users/local/rolls/items/${id}`, (r) => r && r.frames && r.frames.length === 8);
   assert.ok(sealed.frames.every((f) => f.geo), "every shot carries a sealed place");
 
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { has: p.locator(".label", { hasText: /^冲洗店$/ }) }).click();
   await p.waitForFunction(() => /人像 400/.test(document.getElementById("dk-list").textContent));
   await press(p, "x");
@@ -4670,7 +4676,7 @@ test("darkroom: the single print alone carries the place; a negative keeps it se
   assert.ok(strangerExif && strangerExif.dateTimeOriginal, "the time still prints");
   assert.equal(strangerExif.gps, undefined, "a foreign key opens nothing");
 
-  await q.click("#home-key");
+  await goHome(q);
   await q.locator("#home .app", { has: q.locator(".label", { hasText: /^设置$/ }) }).click();
   await q.waitForSelector("#v-settings:not([hidden])");
   await q.click("#set-key-open");
@@ -4680,7 +4686,7 @@ test("darkroom: the single print alone carries the place; a negative keeps it se
   await q.waitForFunction(() => /已换用这把钥匙|已经在用/.test(document.getElementById("set-key-result").textContent), null, { timeout: 10000 });
   assert.equal(await q.evaluate(() => LP.darkroomKey.ring().then((r) => r.length)), 2, "the fresh key is kept too");
 
-  await q.click("#home-key");
+  await goHome(q);
   await q.locator("#home .app", { has: q.locator(".label", { hasText: /^冲洗店$/ }) }).click();
   await q.waitForFunction(() => /已冲洗/.test(document.getElementById("dk-list").textContent));
   await press(q, "x"); await press(q, "x");
@@ -4796,7 +4802,7 @@ test("darkroom: develop a roll with blank frames, walk it in colour, print singl
   await toast(/胶卷放进冲洗店的胶卷盒了/);
 
   /* the darkroom: 冲洗 comes first on an undeveloped roll */
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { has: p.locator(".label", { hasText: /^冲洗店$/ }) }).click();
   await p.waitForFunction(() => /人像 400/.test(document.getElementById("dk-list").textContent));
   const boxKeys = await keyRect();
@@ -5291,7 +5297,7 @@ test("pet: hatch, meal, wash, look, the light at night, travel and the postcard;
 
   /* 80 hours away: the empty room and the sign; A brings it in with a postcard */
   assert.equal(await p.evaluate(() => LOPDA_DEBUG.pet.advance(80).travel), true);
-  await p.click("#home-key");
+  await goHome(p);
   await openPet();
   assert.ok(await p.locator("#pet-away").isVisible());
   assert.match(await p.locator("#pet-away").innerText(), /去远行了/);
@@ -5374,7 +5380,7 @@ test("pet: hatch, meal, wash, look, the light at night, travel and the postcard;
     await p.waitForTimeout(50);
   }
   assert.equal(petDoc.boxSeen, seen, "boxSeen is stored");
-  await p.click("#home-key");
+  await goHome(p);
   await p.reload({ waitUntil: "networkidle" });
   await p.waitForFunction(() => document.getElementById("savestate").textContent !== "启动中…");
   await p.waitForFunction((n) => window.LOPDA_DEBUG && LOPDA_DEBUG.pet && LOPDA_DEBUG.pet.save() && LOPDA_DEBUG.pet.save().boxSeen === n, seen);
@@ -5536,7 +5542,7 @@ test("pet: using the dictionary after a visit earns one joy when it next opens, 
   assert.equal((await save()).joy, 2);
 
   /* an evening in the dictionary, then back to the pet: the fresh usage count is seen on enter */
-  await p.click("#home-key");
+  await goHome(p);
   await p.waitForTimeout(1000);          /* the pet's own open count is flushed before the test writes usage */
   await idb.setDoc(p, "data/users/local/usage", { counts: { dict: 1 } });
   await openPet();
@@ -5544,7 +5550,7 @@ test("pet: using the dictionary after a visit earns one joy when it next opens, 
   assert.equal((await save()).today.rewarded, true);
 
   /* a second open the same day adds nothing */
-  await p.click("#home-key");
+  await goHome(p);
   await openPet();
   await p.waitForTimeout(300);
   assert.equal((await save()).joy, 3, "one joy a day at most");
@@ -5672,14 +5678,14 @@ test("pet: one AI souvenir a day, valid or silently built-in, never a note, date
   assert.equal(await p.evaluate(() => window.__aiCalls.length), 1, "the bad day still made one call");
 
   /* the one line Settings shows under ai.note */
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { hasText: "设置" }).click();
   await p.locator("#v-settings:not([hidden])").waitFor();
   assert.match(await p.locator('#v-set-ai p[data-i18n="ai.pet"]').textContent(), /宠物每天出门时会发出/);
 
   /* leaving during a hung ask keeps it for the day: its own 30 s cap ends it, not the HOME key */
   await p.clock.setSystemTime(new Date(2026, 9, 13, 9, 0));
-  await p.click("#home-key");
+  await goHome(p);
   await openPet();
   await p.waitForFunction(() => LOPDA_DEBUG.pet.save().today.day === "2026-10-13", null, { timeout: 10000 });
   await p.evaluate(() => LOPDA_DEBUG.pet.setStats(5, 5));
@@ -5697,7 +5703,7 @@ test("pet: one AI souvenir a day, valid or silently built-in, never a note, date
   });
   await p.evaluate(() => LOPDA_DEBUG.pet.forceOuting());
   await p.waitForFunction(() => window.__hangCalled === 1, null, { timeout: 5000 });
-  await p.click("#home-key");
+  await goHome(p);
   await p.waitForTimeout(300);
   assert.equal(await p.evaluate(() => window.__stopped), 0, "leaving does not abort the day's one AI request");
   await p.clock.runFor(31000);
@@ -5740,7 +5746,7 @@ test("pet: one AI souvenir a day survives leaving during the outing", { skip, ti
   assert.equal((await docs()).length, 0, "no souvenir yet");
 
   /* HOME in the middle of the outing: the request belongs to the day, not to the view */
-  await p.click("#home-key");
+  await goHome(p);
   await p.waitForTimeout(300);
   assert.equal(await p.evaluate(() => window.__stopped), 0, "leaving does not abort the day's one AI request");
   await p.clock.runFor(1000);                              /* the home screen's background day starts and waits */
@@ -5797,7 +5803,7 @@ test("pet: one AI souvenir a day survives leaving during the outing", { skip, ti
   s = await save();
   assert.ok(s.today.outSouv, "today already names the saved souvenir");
   const souvId = s.today.outSouv;
-  await p.click("#home-key");                              /* HOME inside the two-second walk-back */
+  await goHome(p);                              /* HOME inside the two-second walk-back */
   await p.waitForTimeout(300);
   s = await save();
   assert.equal(s.today.outPhase, "back", "the walk-back is still waiting");
@@ -5866,7 +5872,7 @@ test("pet: an empty-handed outing marks the day done, writes no souvenir, and st
   assert.equal((await idb.under(p, "data/users/local/pet/souvenirs")).length, 0, "still no souvenir after the walk-back");
 
   /* a reload keeps the day done and still empty */
-  await p.click("#home-key");
+  await goHome(p);
   await p.reload({ waitUntil: "networkidle" });
   await p.waitForFunction(() => document.getElementById("savestate").textContent !== "启动中…");
   await p.waitForFunction(() => window.LOPDA_DEBUG && LOPDA_DEBUG.pet && LOPDA_DEBUG.pet.save());
@@ -5955,7 +5961,7 @@ test("pet: an unhappy pet skips the AI line and comes back empty-handed, before 
   assert.equal(await p.evaluate(() => window.__aiCalls.length), 0, "still no AI call after the walk-back");
 
   /* a reload on the same day keeps the answer: empty, with no new call */
-  await p.click("#home-key");
+  await goHome(p);
   await p.reload({ waitUntil: "networkidle" });
   await p.waitForFunction(() => document.getElementById("savestate").textContent !== "启动中…");
   await p.waitForFunction(() => window.LOPDA_DEBUG && LOPDA_DEBUG.pet && LOPDA_DEBUG.pet.save());
@@ -5995,7 +6001,7 @@ test("pet: the home icon is an egg, a sleeping pet and a pet that wants somethin
   await p.waitForFunction(() => window.LOPDA_DEBUG.pet && LOPDA_DEBUG.pet.save());
   await p.evaluate(() => LOPDA_DEBUG.pet.hatch());
   await p.waitForTimeout(150);
-  await p.click("#home-key");
+  await goHome(p);
   await p.waitForTimeout(250);
   const face = await icon();
   assert.ok(valid(face));
@@ -6018,7 +6024,7 @@ test("pet: the home icon is an egg, a sleeping pet and a pet that wants somethin
   await p.locator("#v-pet:not([hidden])").waitFor();
   await p.evaluate(() => LOPDA_DEBUG.pet.advance(40));
   await p.waitForTimeout(100);
-  await p.click("#home-key");
+  await goHome(p);
   await p.waitForTimeout(250);
   const need = await icon();
   assert.ok(valid(need));
@@ -6058,7 +6064,7 @@ test("pet: the home icon is the sleeping face when a lamp wake is left by HOME a
   assert.equal(woken.zz, false, "the lamp woke it");
   assert.equal(woken.act, "angry");
   assert.equal((await save()).light, true);
-  await p.click("#home-key");
+  await goHome(p);
   await p.waitForTimeout(250);
 
   /* the home tile is the sleeping face, not the awake one */
@@ -6164,7 +6170,7 @@ test("pet: travel - the START menu keeps two rows, nothing is sent away, and the
 
   /* 80 hours away: the room is empty, no pick is made, and the marks are not drawn */
   assert.equal(await p.evaluate(() => LOPDA_DEBUG.pet.advance(80).travel), true);
-  await p.click("#home-key");
+  await goHome(p);
   await openPet();
   assert.ok(await p.locator("#pet-away").isVisible(), "the room is empty and the sign is up");
   assert.equal((await save()).today.pick, null, "a pick is not made while it is away");
@@ -6224,7 +6230,7 @@ test("pet: the room shows what it saw", { skip, timeout: 90000 }, async (t) => {
   assert.equal(await pixel(119, 13), PET_TONES[0], "the finished books lie on the shelf");
 
   /* a darkroom visit after that adds one picture, once that day */
-  await p.click("#home-key");
+  await goHome(p);
   await p.waitForTimeout(1100);          /* the pet's own open count is flushed before the test writes usage */
   await idb.setDoc(p, "data/users/local/usage", { counts: { darkroom: 1 } });
   await openPet();
@@ -6233,7 +6239,7 @@ test("pet: the room shows what it saw", { skip, timeout: 90000 }, async (t) => {
   assert.equal(await pixel(84, 54), PET_TONES[0], "the third frame is now drawn");
 
   /* a second darkroom growth the same day adds none */
-  await p.click("#home-key");
+  await goHome(p);
   await p.waitForTimeout(1100);          /* the new seenUse is flushed */
   await idb.setDoc(p, "data/users/local/usage", { counts: { darkroom: 2 } });
   await openPet();
@@ -6305,7 +6311,7 @@ test("pet: a long press on a room thing asks 去看看 and A goes there, B stays
   assert.equal((await save()).today.used, false, "going does not use the pick");
 
   /* back in the room, a long press on the empty floor still pats the pet */
-  await p.click("#home-key");
+  await goHome(p);
   await openPet();
   const pats = (await save()).today.pats;
   await hold(30, 110);
@@ -7094,7 +7100,7 @@ test("pet: nothing flashes or beeps while it sleeps, the home tile stays, and a 
   assert.deepEqual(await p.evaluate(() => window.__beeps), [], "no beep while asleep");
 
   /* the home icon keeps the sleeping face while the home screen sits on the fake clock */
-  await p.click("#home-key");
+  await goHome(p);
   await p.waitForTimeout(250);
   const before = await tile();
   const rowsBefore = await p.evaluate(() => LP.builtins.find((b) => b.id === "pet").icon());
@@ -7720,7 +7726,7 @@ test("pet: rain draws visible streaks and plays rain; wind plays wind; sun is si
   assert.equal(amb[amb.length - 1].name, "rain", "the room brings its rain back");
 
   /* HOME stops it */
-  await p.click("#home-key");
+  await goHome(p);
   await p.waitForTimeout(250);
   amb = await p.evaluate(() => window.__amb);
   assert.equal(amb[amb.length - 1].name, null, "HOME stops the rain");
@@ -7767,7 +7773,7 @@ const notesPage = async (t, { time = NOTES_DAY, init, ...opts } = {}) => {
   await p.goto(base + "/runtime/?debug", { waitUntil: "networkidle" });
   await p.waitForFunction(() => document.getElementById("savestate").textContent !== "启动中…");
   const open = async () => {
-    await p.click("#home-key");
+    await goHome(p);
     await p.locator("#home .app", { hasText: "记事本" }).click();
     await p.locator("#v-notes:not([hidden])").waitFor();
     await p.waitForTimeout(200);
@@ -8120,7 +8126,7 @@ test("notes: delete goes to the trash in one press; restore; purge twice; the tr
   await n.p.locator("#v-notes:not([hidden])").waitFor();
   assert.ok(!/回收站/.test(await n.p.textContent("#toast")), "no 已移到回收站 for a note that was never stored");
   assert.deepEqual(await n.docs(), []);
-  await n.p.click("#home-key");
+  await goHome(n.p);
   await n.p.evaluate(async () => {
     for (const body of ["一", "二", "三"]) await LP.S.refs.notes.doc().set({ body, updated: Date.now() });
     await LP.refresh("notes");
@@ -8316,7 +8322,7 @@ test("notes: a quote from the reader lands in 摘抄; appending to a note in the
   await p.keyboard.press("Shift");
   await p.keyboard.press("Enter"); await p.keyboard.press("x");   /* START, A: 摘抄 */
   await p.waitForFunction(() => /已摘抄/.test(document.getElementById("toast").textContent));
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { hasText: "记事本" }).click();
   await p.waitForFunction(() => /Alice/.test(document.getElementById("notes-list").textContent));
   const key = async (...bs) => { for (const b of bs) { await p.evaluate((b) => { LOPDA_DEBUG.setButton(b, true); LOPDA_DEBUG.setButton(b, false); }, b); await p.waitForTimeout(80); } };
@@ -8329,7 +8335,7 @@ test("notes: a quote from the reader lands in 摘抄; appending to a note in the
   await p.click("#notes-list li:nth-child(1) button");
   await key("start", "down", "down", "a");
   assert.ok((await docs())[0].deleted);
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { hasText: "阅读器" }).click();
   await p.click("#rd-list .rd-case[data-id]:has-text('Alice')");
   await p.waitForFunction(() => /Alice/.test(document.getElementById("rd-flow").textContent));
@@ -8444,7 +8450,7 @@ const diaryCal = async (t, opts) => {
   const n = await notesPage(t, opts);
   const { p } = n;
   const cal = async () => {
-    await p.click("#home-key");
+    await goHome(p);
     await p.locator("#home .app", { hasText: "万年历" }).click();
     await p.locator("#v-cal:not([hidden])").waitFor();
     await p.waitForTimeout(200);
@@ -8508,7 +8514,7 @@ test("calendar: a diary marks its day; the day sheet lists it and earlier years;
   await c.backOn(1);
   /* HOME still goes home; the notes program's own B still goes to its list */
   await p.click("#cal-sheet .cal-diary li:nth-child(2)");
-  await p.click("#home-key");
+  await goHome(p);
   assert.ok(await p.isVisible("#v-home"));
   await c.open();
   await p.click("#notes-list li:has-text('10月1日 周四') button");
@@ -8730,7 +8736,7 @@ test("wake lock: held on a book page, a game, a running app; let go on HOME; ask
   for (const label of ["记事本", "万年历", "设置"]) {
     await tile(p, label);
     await p.waitForTimeout(300);
-    await p.click("#home-key");
+    await goHome(p);
   }
   assert.deepEqual(await wl(p), [], "notes, calendar and settings leave the screen alone");
   /* the reader: the shelf no, a book page yes */
@@ -8752,7 +8758,7 @@ test("wake lock: held on a book page, a game, a running app; let go on HOME; ask
   assert.equal(await held(p), false);
   await openRow(p, 1);
   assert.ok(await held(p));
-  await p.click("#home-key");
+  await goHome(p);
   assert.equal(await held(p), false, "HOME lets go of the book page");
   /* not asked for again while the page comes back to the home screen */
   await wlClear(p);
@@ -8782,7 +8788,7 @@ test("wake lock: held on a book page, a game, a running app; let go on HOME; ask
   await runInRuntime(p, "quiet", "<!doctype html><html><body>quiet</body></html>");
   await p.waitForFunction(() => !window.__lock.released);
   assert.deepEqual(await wl(p), ["request:screen"]);
-  await p.click("#home-key");
+  await goHome(p);
   assert.equal(await held(p), false, "HOME lets go of the app");
   assert.deepEqual(notBlocked(errors), []);
 });
@@ -8792,7 +8798,7 @@ test("wake lock: held in the camera's viewfinder, let go on HOME; a refused requ
   await open();
   await p.waitForSelector("#v-cam:not([hidden])");
   await p.waitForFunction(() => window.__lock && !window.__lock.released);
-  await p.click("#home-key");
+  await goHome(p);
   assert.equal(await held(p), false);
   /* refused (older iOS, a home-screen app): no toast, no error, the camera works as before */
   await p.evaluate(() => { navigator.wakeLock.request = () => Promise.reject(new DOMException("refused", "NotAllowedError")); });
@@ -8801,7 +8807,7 @@ test("wake lock: held in the camera's viewfinder, let go on HOME; a refused requ
   await p.waitForTimeout(300);
   assert.ok(await p.isHidden("#toast"));
   /* and without the API at all */
-  await p.click("#home-key");
+  await goHome(p);
   await p.evaluate(() => { delete navigator.wakeLock; Object.defineProperty(navigator, "wakeLock", { value: undefined, configurable: true }); });
   await p.locator("#home .app", { has: p.locator(".label", { hasText: /^点阵相机$/ }) }).click();
   await p.waitForTimeout(300);
@@ -8888,7 +8894,7 @@ test("sensor mic: B says denied; allowed, the sound reaches the app, the session
   assert.equal(await p.isVisible("#mic-mark"), true);
   await until(p, async () => (await R(f)).sound.some((s) => s.pitch && Math.abs(s.pitch - 440) < 9 && s.level > 0), "a 440 Hz reading");
   /* HOME: the stream's tracks end, the session is back at rest ("playback": 静音时外放 is on by default), the mark goes */
-  await p.click("#home-key");
+  await goHome(p);
   assert.equal(await p.evaluate(() => window.__stream.getTracks().every((x) => x.readyState === "ended")), true);
   assert.equal(await p.evaluate(() => navigator.audioSession.type), "playback");
   assert.equal(await p.isVisible("#mic-mark"), false);
@@ -8901,7 +8907,7 @@ test("sensor: HOME stops the tilt feed; removing a mic app ends its stream too",
   f.evaluate(() => { go("motion"); });
   await p.waitForSelector("#file-ask .box"); await p.click("#file-ok");
   await until(p, async () => (await R(f)).tilt.length > 0, "tilt");
-  await p.click("#home-key");
+  await goHome(p);
   assert.equal(await p.evaluate(() => window.LP.S.running), null);
   /* the feed is gone: nothing left listening on the page */
   f = await runSenseApp(p);
@@ -8985,7 +8991,7 @@ test("sensor: after a relaunch an allowed app gets the tap bar; settings revoke 
   await until(p, async () => (await R(f)).results.includes("motion:on"), "motion on after the tap");
   assert.equal(await p.evaluate(() => window.__asked), 2, "the system prompt ran in the bar's tap");
   /* settings lists it; revoke, and the next start asks on the dialog again */
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { has: p.locator(".label", { hasText: /^设置$/ }) }).click();
   await p.click("#set-sense-open");
   await p.waitForSelector("#v-set-sense:not([hidden])");
@@ -9120,7 +9126,7 @@ test("camera snap: HOME, removing the app, a hidden page and a vanished frame ea
   await finderLive(p);
   const results = [];
   /* HOME: the frame is blanked, so the app cannot report; the runtime's own state shows it */
-  await p.click("#home-key");
+  await goHome(p);
   assert.equal(await allEnded(p), true, "HOME ends the stream");
   assert.equal(await p.evaluate(() => [document.getElementById("snap").hidden, window.LP.snap.isOpen()].join()), "true,false");
   assert.equal(await p.isVisible("#gamepad"), false);
@@ -9164,7 +9170,7 @@ test("camera snap: without the permission null and no dialog; Settings lists the
   await p.waitForSelector("#file-ask .box"); await p.click("#file-ok");
   await finderLive(p); await press(p, "b");
   await until(p, async () => (await R(f)).results.length === 1, "null");
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { has: p.locator(".label", { hasText: /^设置$/ }) }).click();
   await p.click("#set-sense-open");
   await p.waitForSelector("#v-set-sense:not([hidden])");
@@ -9316,7 +9322,7 @@ test("camera snap: the camera program's loaded roll, frames, film box and latent
   await p.waitForTimeout(400);
   await p.click("#cam-shutter");
   await p.waitForTimeout(1500);   /* the frame and its latent image are written */
-  await p.click("#home-key");
+  await goHome(p);
   const camState = () => p.evaluate(async () => {
     const all = await window.LopdaPlatform.dumpAll();
     const docs = all.docs.filter((d) => !/\/(sensors|settings|apps|code|kv|preinstall|usage)(\/|$)/.test(d.path)).map((d) => d.path + " " + JSON.stringify(d.data));
@@ -9334,7 +9340,7 @@ test("camera snap: the camera program's loaded roll, frames, film box and latent
   f.evaluate(() => { snap(); });
   await finderLive(p); await press(p, "b");
   await until(p, async () => (await R(f)).results.length === 2, "null");
-  await p.click("#home-key");
+  await goHome(p);
   await p.waitForTimeout(1000);
   assert.deepEqual(await camState(), before);
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
@@ -9592,7 +9598,7 @@ test("photo puzzle: a photo from the fake camera, shown first, then a 3x3 solved
   await p.waitForTimeout(600);
   assert.equal(await f.evaluate(() => PAD.load("game")), null, "a finished game removes the saved one");
   /* the best and the 4×4 choice survive a new start; the gallery now says 4×4 */
-  await p.click("#home-key");
+  await goHome(p);
   f = await runPuzzle(p); await p.waitForTimeout(600);
   s = await ppState(f);
   assert.deepEqual([s.screen, s.hasSave, s.best, s.nextN], ["title", false, keys.length + 4, 4]);
@@ -9625,7 +9631,7 @@ test("photo puzzle: without a photo it plays a built-in picture and says why; no
   assert.equal(await f.textContent("#msg"), "没拿到照片，用内置图片玩。");
   assert.equal((await ppState(f)).picKey, "lake");
   /* B in the viewfinder */
-  await p.click("#home-key");
+  await goHome(p);
   f = await runPuzzle(p); await ppToMain(p, f);
   await ppTitlePick(p, f, "拍一张");
   await p.waitForSelector("#file-ask .box"); await press(p, "a");
@@ -9633,7 +9639,7 @@ test("photo puzzle: without a photo it plays a built-in picture and says why; no
   await until(p, async () => (await ppState(f)).screen === "play", "a game after the viewfinder closed");
   assert.equal(await f.textContent("#msg"), "没拿到照片，用内置图片玩。");
   /* the phone has no working camera: the snap still opens, then falls back with the runtime's toast */
-  await p.click("#home-key");
+  await goHome(p);
   await p.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("no camera", "NotFoundError")); });
   f = await runPuzzle(p); await ppToMain(p, f);
   await ppTitlePick(p, f, "拍一张");   /* allowed already: no dialog this time */
@@ -9641,7 +9647,7 @@ test("photo puzzle: without a photo it plays a built-in picture and says why; no
   assert.equal(await p.textContent("#toast"), "相机用不了");
   assert.equal(await f.textContent("#msg"), "没拿到照片，用内置图片玩。");
   /* a runtime before 0.28.0 has no PAD.camera: the snap button is disabled, the gallery still plays */
-  await p.click("#home-key");
+  await goHome(p);
   const old = PP.html.replace("<script>", "<script>window.PAD = Object.assign({}, PAD, { camera: undefined });</script>\n<script>");
   f = await runPuzzle(p, old); await ppToMain(p, f);
   assert.deepEqual((await ppState(f)).items, ["继续", "拍一张", "内置图片", "普通", "怎么玩"]);
@@ -9667,7 +9673,7 @@ test("photo puzzle: an unfinished game waits on the title after a restart; 主�
   const before = await ppState(f);
   assert.equal(before.moves, 2);
   await p.waitForTimeout(700);   /* the store writes 0.5 s after the last PAD.save */
-  await p.click("#home-key");
+  await goHome(p);
   f = await runPuzzle(p); await p.waitForTimeout(400);
   let s = await ppState(f);
   assert.deepEqual([s.screen, s.hasSave], ["title", true]);
@@ -9693,7 +9699,7 @@ test("photo puzzle: an unfinished game waits on the title after a restart; 主�
   await f.evaluate((g) => PAD.save("game", g), { v: 1, n: 3, tiles: [0, 1, 2, 3, 8, 5, 6, 4, 7], moves: 3,
     src: "file", pic: pic, helped: false, arcade: false, left: 0 });
   await p.waitForTimeout(900);
-  await p.click("#home-key");
+  await goHome(p);
   f = await runPuzzle(p); await p.waitForTimeout(500);
   assert.equal((await ppState(f)).screen, "title");
   await ppTitlePick(p, f, "继续");
@@ -9747,7 +9753,7 @@ test("photo puzzle: 看它解 plays by itself and any key stops it; SELECT marks
   assert.equal(saved && saved.best && saved.best["3"], undefined, "no best for a helped game");
   /* SELECT: the next piece is ringed, every piece gets its number, and an arrow points into the hole.
      The picture stays marked until the next slide; SELECT again puts it back. The piece itself does not move. */
-  await p.click("#home-key");
+  await goHome(p);
   f = await runPuzzle(p); await ppToMain(p, f);
   await ppStartBuiltin(p, f);
   const plain = await ppShot(f), gap0 = (await ppState(f)).gap, moves0 = (await ppState(f)).moves;
@@ -9937,7 +9943,7 @@ test("photo puzzle: arcade counts down on the screen-edge fuse, pauses in the me
   await until(p, async () => (await ppState(f)).screen === "title", "the title menu");
   await f.evaluate((g) => PAD.save("game", g), PP_SAVE(60));
   await p.waitForTimeout(900);
-  await p.click("#home-key");
+  await goHome(p);
   f = await runPuzzle(p); await p.waitForTimeout(500);
   await press(p, "a");
   await until(p, async () => (await ppState(f)).screen === "play", "the half-burnt game");
@@ -9953,7 +9959,7 @@ test("photo puzzle: arcade counts down on the screen-edge fuse, pauses in the me
   await until(p, async () => (await ppState(f)).screen === "title", "the title menu");
   await f.evaluate((g) => PAD.save("game", g), PP_SAVE(2));
   await p.waitForTimeout(900);
-  await p.click("#home-key");
+  await goHome(p);
   f = await runPuzzle(p); await p.waitForTimeout(500);
   await press(p, "a");
   await until(p, async () => (await ppState(f)).screen === "play", "the last two seconds");
@@ -10434,7 +10440,7 @@ async function backupPage(t) {
     await p.waitForFunction(() => window.LP && window.LP.S.db && document.querySelectorAll("#home .app:not(.builtin)").length >= 2, null, { timeout: 15000 });
     await p.waitForTimeout(600);   /* let the programs' first reads and writes settle */
   };
-  const settings = async () => { await p.click("#home-key"); await tile(p, "设置"); await p.waitForSelector("#v-settings:not([hidden])"); await p.click("#set-backup-open"); await p.waitForSelector("#v-set-backup:not([hidden])"); };
+  const settings = async () => { await goHome(p); await tile(p, "设置"); await p.waitForSelector("#v-settings:not([hidden])"); await p.click("#set-backup-open"); await p.waitForSelector("#v-set-backup:not([hidden])"); };
   const msg = () => p.textContent("#set-backup-msg");
   const backup = async () => {
     await p.click("#set-backup-go");
@@ -10470,13 +10476,13 @@ async function makeData(p, tag) {
     await db.doc("data/users/local/sensors").set({ apps: { probe: { motion: true } } });
   }, { tag, id });
   /* the cartridge, through the cartridge player; then an app that keeps a value with PAD.save */
-  await p.click("#home-key"); await tile(p, "卡带机");
+  await goHome(p); await tile(p, "卡带机");
   await p.setInputFiles("#cart-file", { name: "savtest.gb", mimeType: "application/octet-stream", buffer: rom });
   await p.waitForSelector("#cart-list li.cart-item");
-  await p.click("#home-key");
+  await goHome(p);
   await runInRuntime(p, "probe", `<!doctype html><html><body><script>PAD.save("k", ${JSON.stringify("值 " + tag)});</script></body></html>`);
   await p.waitForFunction(() => window.LP.S.refs.kv.doc("probe").get().then((s) => s.exists), null, { timeout: 5000 });
-  await p.click("#home-key");
+  await goHome(p);
   return { id };
 }
 
@@ -10526,14 +10532,14 @@ test("backup: Settings saves every document and file; after a wipe, restore brin
   assert.equal(await p.evaluate(() => LP.dict.inBook("serendipity")), true);
   await tile(p, "记事本");
   await p.waitForFunction(() => /备份 1/.test(document.getElementById("v-notes").textContent), null, { timeout: 5000 });
-  await p.click("#home-key"); await tile(p, "万年历"); await p.click("#cal-list-btn");
+  await goHome(p); await tile(p, "万年历"); await p.click("#cal-list-btn");
   await p.waitForFunction(() => /纪念 1/.test(document.getElementById("v-cal").textContent), null, { timeout: 5000 });
-  await p.click("#home-key"); await tile(p, "冲洗店");
+  await goHome(p); await tile(p, "冲洗店");
   await p.waitForFunction(() => /卷 1/.test(document.getElementById("dk-list").textContent), null, { timeout: 5000 });
-  await p.click("#home-key"); await tile(p, "卡带机");
+  await goHome(p); await tile(p, "卡带机");
   await p.waitForSelector("#cart-list li.cart-item");
   assert.equal(await p.$eval("#cart-list li.cart-item .cart-acts .btn:nth-child(1)", (b) => b.disabled), false, "the cartridge's save is there");
-  await p.click("#home-key");
+  await goHome(p);
   assert.deepEqual(await p.evaluate(() => LP.S.refs.kv.doc("probe").get().then((s) => s.data().kv)), { k: "值 1" }, "the app's PAD.save data");
   assert.equal(await p.evaluate(() => LP.sensorGrants.list().map((g) => g.id).join()), "probe");
   await settings();
@@ -10795,7 +10801,7 @@ test("notes: an app is denied without the permission, past the limits, and while
   f = await runNotesApp(p);
   f.evaluate(() => { note("t", "x"); });
   await p.waitForSelector("#file-ask .box");
-  await p.click("#home-key");
+  await goHome(p);
   await p.waitForTimeout(500);
   assert.equal(await p.locator("#file-ask .box").count(), 0);
   assert.deepEqual(await appNotes(n), []);
@@ -10851,7 +10857,7 @@ test("say: the zh voice is Mandarin, en is en; the volume follows the handheld s
   assert.equal(await p.evaluate(() => LP.speech.speaking()), true);
   /* HOME stops it */
   await p.evaluate(() => { LP.SND.vol = 2; });
-  await p.click("#home-key");
+  await goHome(p);
   assert.equal(await p.evaluate(() => LP.speech.speaking()), false);
   assert.equal((await said()).at(-1), "cancel");
   assert.deepEqual(notBlocked(n.errors), []);

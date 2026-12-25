@@ -314,7 +314,7 @@ draws the same screens as on 0.3.0.
   way back, the runtime's ◂ (two backs a finger apart were mixed up on a phone; owner, 2026-12-01). The quit box
   (`m.dialog`) is unchanged: ◂ in a lesson opens it, as B does.
 - Guard only what a sudden exit loses: a lesson or a quiz half done. A review that keeps each answer, a finished
-  lesson, the path and the title stay unguarded, so HOME there leaves at once.
+  lesson, the path and the title stay unguarded: a held HOME there has no line under its hint (before runtime 1.22.17 HOME left at once).
 
 ## 0.5.0
 
