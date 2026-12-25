@@ -742,3 +742,25 @@ About 4% more tokens (6 / 9 / 12 seats: 98k / 202k / 388k at 初级, 169k / 364k
 
 `--press` has five more votes, from two more real games (`tools/werewolf-games.json`): four where the crowd was wrong, which no prompt was worded on, and one control. It prints what a blind vote would hit. The two games are among the twelve counted above.
 **Not measured with a real model yet.**
+
+## Knowing what is won, and who the seer was (0.10.5)
+
+A real twelve-seat game of the owner's (2026-12-25, 中级; he was a werewolf and his side won on day 6), with three complaints: a werewolf did not know that the idiot has no vote, somebody believed in a guard, and nobody
+ever looked for the seer. The game is `hushed` in `tools/werewolf-games.json`, names changed and his speeches reworded.
+
+- **Four good speeches were voided by our own check.** "Seat 4 voted for 石头 on day 1, then for 团子" was read as a call to vote for 团子, who was dead, and sent back; the seat said it again, as it was true, and the program
+  spoke in its place: 「我先听听大家的，没有更多要说的。」 Three seats said that line on day 3, and six of seven votes put the witch out, most of them naming it. `WWRef.pledge` now stays in the past once a sentence has gone there,
+  and what another player votes is theirs. The day-by-day record of who asked for one vote and gave another used the same reading, so it had accused players wrongly too.
+- **No canned speech any more.** A speech wrong twice is said without the wrong sentences. When nothing is left, the seat is silent, and the table reads that this was a fault and no choice. The export now says why an answer went back (`minds[].wrong`, `raw`).
+- **A won game was given up.** One werewolf, one villager and the idiot with an open card: a tie, a runoff with no voters, nobody out, and the kill ends it. The werewolf thought 「平票后冬瓜再投我则我被出」, said 「我认了」 and named its dead teammate.
+  The referee now works it out: with half of the votes or more, all on one player, no vote can put a werewolf out. A speech in which a werewolf gives up, admits it or ties a teammate to itself goes back.
+  A tie that nobody is left to break ends the day at once, without another round of speeches.
+- **The guard was in the closing lines.** Asked to think the game over, a werewolf remembered killing 「真守卫」 and another a seer claim of its own side that never was. The question now lists every card by its Chinese name, what happened each night
+  and who claimed the seer. A role this game does not have sends any speech or closing line back.
+- **Looking for the seer.** The word was in no speech. The seer had found two players good, never said so, and died in the night. From day 2, while nobody has claimed: the seer is told which checks nobody has heard and that they die with it;
+  every seat is told that the seer is hiding or among the night's dead, by seat, and to look back at whom those stood by and pressed; the werewolves are told to work out who it is before they choose a kill, and their own claimer that a claim now stands alone.
+  Who among the living may be the seer stays a thought: the good side does not call the seer out.
+- **Whoever opens day 1 is no suspect for it.** Seat 1 was asked to press somebody before anybody had spoken, asked seat 7 why they 「带节奏」, and was voted out for that by nine of twelve. The opener is now asked what they will judge by, or for one question to all.
+
+About 1.5% more tokens (6 / 9 / 12 seats: 100k / 205k / 396k at 初级, 171k / 369k / 760k at 中级, 315k / 702k / 1504k at 高级). `--press` has two more votes from this game; the prompts were worded on it, so they show only that it is fixed there.
+**Not measured with a real model yet.**

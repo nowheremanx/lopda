@@ -71,7 +71,7 @@ var WWR = (function () {
           c.claim = { role: "seer", results: res };
         }
         if (e.ai) c.ai = 1;
-        if (e.drop) c.drop = 1;
+        if (e.drop) c.drop = e.drop === 2 ? 2 : 1;
         break;
       case "votes":
         if (!Array.isArray(e.votes) || e.votes.length !== N) return null;
@@ -82,6 +82,7 @@ var WWR = (function () {
         break;
       case "shot": s = seat(e.s); if (s < 0) return null; c.s = s; c.t = seatOrNull(e.t); if (c.t === undefined) return null; break;
       case "tie": c.seats = seatList(e.seats); if (!c.seats) return null; break;
+      case "nobody": if (e.tied) { c.tied = seatList(e.tied); if (!c.tied) return null; } break;
       case "end": if (e.winner !== "good" && e.winner !== "wolf") return null; c.winner = e.winner; break;
     }
     return c;

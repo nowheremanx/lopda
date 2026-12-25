@@ -151,7 +151,7 @@
       if (a.claim) e.claim = a.claim;
       if (a.against && a.against.length) e.against = a.against.slice(); /* whom the speech presses, as the words say it */
       if (a.ai) e.ai = 1; /* the seat's model said it: its own conversation holds it already */
-      if (a.drop) e.drop = 1; /* the seat's line dropped and it sat this turn out */
+      if (a.drop) e.drop = a.drop === 2 ? 2 : 1; /* 1: the seat's line dropped and it sat this turn out; 2: its answers could not be used */
       ev(s, e);
       s.queue.shift();
       if (s.queue.length) return null;
@@ -181,6 +181,11 @@
       best.sort(function (x, y) { return x - y; });
       ev(s, { k: "votes", pk: d.pk, votes: shown, voters: d.seats.slice() });
       if (best.length === 1) return voteOut(s, best[0]);
+      /* a tie with nobody left to break it (the tied do not vote again, a flipped idiot never does) ends the day at once */
+      if (!d.pk && best.length > 1 && !voters(s).some(function (x) { return best.indexOf(x) < 0; })) {
+        ev(s, { k: "nobody", tied: best });
+        return go(s, "night");
+      }
       if (!d.pk && best.length > 1) {
         s.tied = best;
         ev(s, { k: "tie", seats: best });

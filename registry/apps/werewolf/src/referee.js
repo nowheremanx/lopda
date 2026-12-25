@@ -154,25 +154,45 @@ var WWRef = (function () {
     }
     return { list: list, only: only };
   }
-  /* the seat a speech asks today's vote for, if it says so plainly in its last such words: "投12号", "今天票七七", "vote seat 4" */
+  /* the seat a speech asks today's vote for, if it says so plainly in its last such words: "投12号", "今天票七七", "vote seat 4".
+     What somebody voted before is told far more often than asked for, and in the same words: "4号首日投石头，次日投团子". Read as a
+     call to vote for a player already out, it voided four good speeches of the owner's game of 2026-12-25; a witch was voted out for the
+     canned line said in her place. So a sentence that has turned to the past stays there until it says today, and what
+     another player votes is theirs */
+  var PAST = /昨|前天|前两天|首日|次日|当天|那天|第[一二三四五六七八九十\d]+[天轮]|上一?[次轮]|之前|此前|当时|(投|票)(了|过|的)|(又|也|都|就|跟着?)(投|票)|(投|票)\S{1,6}是|不该(投|票)|\b(yesterday|voted|earlier|before|last|day \d+)\b/i;
+  var TODAY = /今天|今日|这轮|这一轮|现在|大家|建议|倾向|决定|准备|请|别分|我(就|先|会|要|来)?(投|票|出|压|归)|\b(today|now|let us|let's|everyone|please)\b/i;
   function pledge(w, text, names) {
     var n = WW.count(w), got = null;
-    String(text || "").split(/[，,。.；;！!？?\n]/).forEach(function (c) {
-      if (/不投|不票|别投|别票|先不|暂不|如果|昨|首日|第一天|明天|\b(not|if|yesterday|tomorrow|voted|don't)\b/i.test(c)) return;
-      var m = /(?:投|票)(?:给|掉|出)?\s*(\d{1,2}|十[一二]?|[一二三四五六七八九])\s*号/.exec(c) || /\bvote (?:for |out )?(?:seat |player |no\.? ?)?#?(\d{1,2})\b/i.exec(c), x = m ? (DIGIT[m[1]] || +m[1]) - 1 : -1;
-      if (!m) (names || []).forEach(function (nm, k) { if (nm && (new RegExp("(?:投|票)(?:给|掉|出)?\\s*" + nm.replace(/[^\w\u4e00-\u9fff]/g, "\\$&")).test(c))) x = k; });
-      if (x >= 0 && x < n) got = x;
+    String(text || "").split(/[。.；;！!？?\n]/).forEach(function (sentence) {
+      var past = false;
+      sentence.split(/[，,、]/).forEach(function (c) {
+        if (PAST.test(c)) past = true; else if (TODAY.test(c)) past = false;
+        if (past || /不投|不票|别投|别票|先不|暂不|没投|没票|如果|要是|明天|何必|干[嘛吗]|为什么|为何|怎么|凭什么|\b(not|if|tomorrow|don't)\b/i.test(c)) return;
+        var m = /(?:投|票)(?:给|掉|出)?\s*(\d{1,2}|十[一二]?|[一二三四五六七八九])\s*号/.exec(c) || /\bvote (?:for |out )?(?:seat |player |no\.? ?)?#?(\d{1,2})\b/i.exec(c), x = m ? (DIGIT[m[1]] || +m[1]) - 1 : -1, at = m ? m.index : 0;
+        if (!m) (names || []).forEach(function (nm, k) {
+          var r = nm && new RegExp("(?:投|票)(?:给|掉|出)?\\s*" + nm.replace(/[^\w\u4e00-\u9fff]/g, "\\$&")).exec(c);
+          if (r) { x = k; at = r.index; }
+        });
+        if (x < 0 || x >= n) return;
+        /* "他投团子", "大鹏投石头": whose vote it is stands right before it */
+        var by = c.slice(0, at), other = /(他|她|[你您]|号|人)\s*$/.test(by) || (names || []).some(function (nm) { return nm && by.slice(-nm.length) === nm; });
+        if (other && !/请|建议|大家|希望/.test(by)) return;
+        got = x;
+      });
     });
     return got;
   }
   /* players still in who asked for one vote and gave another that day: [{s, d, said, t}] */
   function turned(w, names) {
-    var out = [], ask = {};
+    var out = [], ask = {}, gone = {};
     w.events.forEach(function (e) {
+      if (e.k === "dawn") e.dead.forEach(function (x) { gone[x] = 1; });
+      if (e.k === "out") gone[e.s] = 1;
+      if (e.k === "shot" && !e.to && e.t != null) gone[e.t] = 1;
       if (e.k === "dawn") ask = {};
       if (e.k === "speak" && !e.drop) ask[e.s] = pledge(w, e.text, names);
       if (e.k === "votes" && !e.pk) e.voters.forEach(function (x) {
-        if (w.alive[x] && ask[x] != null && ask[x] !== x && e.votes[x] !== ask[x]) out.push({ s: x, d: e.d, said: ask[x], t: e.votes[x] });
+        if (w.alive[x] && ask[x] != null && !gone[ask[x]] && ask[x] !== x && e.votes[x] !== ask[x]) out.push({ s: x, d: e.d, said: ask[x], t: e.votes[x] });
       });
     });
     return out;
@@ -328,6 +348,31 @@ var WWRef = (function () {
     return b.hi || strict ? b : bounds(w, i, true);
   }
 
+  /* nobody has claimed the seer though the day is past the first: the same for the whole table (null when somebody has, or on day 1).
+     dead: who died after the first night, so with no last words, and is not proven another role: a seer among them took the checks along.
+     In the owner's game of 2026-12-25 the seer died so on night 3, and in six days no speech held the word */
+  function hushed(w) {
+    if (w.day < 2 || claims(w).length) return null;
+    var p = proven(w), dead1 = [];
+    w.events.forEach(function (e) { if (e.k === "dawn" && e.d > 1) dead1 = dead1.concat(e.dead.filter(function (x) { return !p.good[x]; })); });
+    return { days: w.day - 1, dead: dead1 };
+  }
+  /* what happened in the nights, for the table once every card is open: asked for a closing line, models filled the gaps with a
+     guard and a seer claim that never were (the same game) */
+  function nights(w) {
+    var by = [], cur = null;
+    if (!w.winner) return by;
+    w.events.forEach(function (e) {
+      if (e.ph !== "night") { if (e.k === "dawn") cur = null; return; }
+      if (e.k !== "knife" && e.k !== "witch" && e.k !== "check") return;
+      if (!cur || cur.d !== e.d) by.push(cur = { d: e.d, hit: null, saved: false, poison: null, check: null });
+      if (e.k === "knife") cur.hit = e.s;
+      if (e.k === "witch") { cur.saved = !!e.save; if (e.poison != null) cur.poison = e.poison; }
+      if (e.k === "check") cur.check = { s: e.s, wolf: e.wolf };
+    });
+    return by;
+  }
+
   /* ---------- the werewolves' night ---------- */
   /* the players the werewolves attacked who were alive at the next dawn: the witch saved them. Only the werewolves and the
      witch may know, so this is given to a werewolf's view in the turns named there, and to the checks on its speeches */
@@ -348,6 +393,10 @@ var WWRef = (function () {
       /* a teammate dead at dawn went by the poison, or by the team's own attack that the witch did not save */
       mates: team.filter(function (x) { return x !== i; }).map(function (x) { return { s: x, alive: w.alive[x], own: nights.indexOf(x) >= 0 && hit(x), poisoned: nights.indexOf(x) >= 0 && !hit(x) }; }),
       inTeam: inW, others: live.length - inW, mute: live.length - WW.voters(w).length,
+      /* with half of the votes or more and all of them on one player, no vote can put a werewolf out: at worst it is a tie, and again
+         without the tied players. A werewolf alone with a villager and the flipped idiot gave up a game it had won (2026-12-25) */
+      holds: !w.winner && inW >= live.length - inW - (live.length - WW.voters(w).length), alone: WW.voters(w).length === 2,
+      hunt: turn === "kill" && w.day > 1 && !claims(w).some(function (c) { return !isWolf(w, c.s); }),
       kills: null, saveSpent: null, seers: null, vouched: null, bait: null, ruse: false, claimer: null
     };
     /* who claims the seer for them if anybody does, agreed on night 1; when, or whether, is that seat's to judge. gone: they are
@@ -379,7 +428,7 @@ var WWRef = (function () {
   function view(w, i, turn) {
     var r = w.roles[i], over = !!w.winner, B = board(w);
     var v = { me: i, role: r, board: B, day: w.day, phase: w.phase, turn: turn, over: over, live: WW.alive(w), voters: WW.voters(w), out: dead(w),
-      flip: (w.flip || []).slice(), claims: claims(w), stories: over ? null : stories(w), votes: votes(w), cases: over ? null : cases(w), floor: turn === "speech" || turn === "vote" || turn === "runoff vote" ? floor(w) : null, proven: over ? null : proven(w), count: null, wolf: null, seer: null, witch: null, hunter: null };
+      flip: (w.flip || []).slice(), claims: claims(w), hushed: over ? null : hushed(w), nights: over ? nights(w) : null, stories: over ? null : stories(w), votes: votes(w), cases: over ? null : cases(w), floor: turn === "speech" || turn === "vote" || turn === "runoff vote" ? floor(w) : null, proven: over ? null : proven(w), count: null, wolf: null, seer: null, witch: null, hunter: null };
     v.table = over ? null : bounds(w, null); /* the werewolves in as the whole table can count them */
     if (!over && r !== "wolf") { v.count = bounds(w, i); v.count.table = v.table; }
     if (r === "wolf") v.wolf = wolfView(w, i, turn);
