@@ -223,3 +223,9 @@ test("file mode: newlines, comments, continuation and quotes across lines", () =
   assert.deepEqual(r.tokens.map((t) => t.value), ["a", "\n", "b", "c", "x\ny", "d#e"]);
   assert.equal(plain(L.lex("a\nb")).ok, false, "the prompt stays one line");
 });
+
+test("a long dash at the start of a bare word is two hyphens; a phone joins them while you type", () => {
+  assert.deepEqual(lex("cheat a day 10 \u2014yes").tokens.at(-1).value, "--yes");
+  assert.deepEqual(lex("x \u2013yes").tokens.at(-1).value, "--yes");
+  assert.deepEqual(lex("echo '\u2014yes' \u2014 a\u2014b \u20145").tokens.map((t) => t.value), ["echo", "\u2014yes", "\u2014", "a\u2014b", "\u20145"]);
+});
