@@ -128,7 +128,9 @@
     S.log.push(e); return e; /* drawn by went(), once for everything a step adds */
   }
   function spend(i, r) { var u = r && r.usage; if (u) S.seats[i].tok = (S.seats[i].tok || 0) + (u["in"] || 0) + (u.out || 0); }
-  function store() { if (S && S.mode === "replay") return; try { PAD.save("game", S); } catch (e) {} }
+  /* a recording and a replay keep nothing: they must not take the place of your own half game */
+  function free() { return !!S && (S.mode === "demo" || S.mode === "replay"); }
+  function store() { if (free()) return; try { PAD.save("game", S); } catch (e) {} }
 
   /* ---------- the prompts ----------
      Every question is built afresh in this order: the rules and who sits where, the public record, what only this seat
@@ -1379,7 +1381,7 @@
   var held = null;
   function hold() {
     if (typeof PAD.guard !== "function") return;
-    var t = !S || S.mode === "replay" ? null : S.phase !== "over" ? T.guard : canExport() && !S.kept ? T.guardEnd : null;
+    var t = !S || free() ? null : S.phase !== "over" ? T.guard : canExport() && !S.kept ? T.guardEnd : null;
     if (t !== held) { held = t; PAD.guard(t); }
   }
   /* the menu over the table: resume, the rules, the export, the main menu; the game goes on underneath */
@@ -1395,15 +1397,15 @@
     item(T.resumeGame, closeSheet, true);
     item(T.rules, function () { var r = $("sheetRules"); r.textContent = T.rulesText; r.hidden = !r.hidden; });
     if (canExport()) item(T.exportJson, function () { closeSheet(); exportGame(); });
-    item(over || S.mode === "replay" ? T.homeOver : T.homeKept, function () { closeSheet(); toMenu(); });
+    item(over || free() ? T.homeOver : T.homeKept, function () { closeSheet(); toMenu(); });
     $("sheet").hidden = false; PAD.sfx("tap");
   }
   function closeSheet() { $("sheet").hidden = true; }
   function sheetOpen() { return !$("sheet").hidden; }
   function toMenu() {
     closeSheet(); halt();
-    /* a replay keeps nothing and leaves a saved half game alone */
-    if (S && S.mode === "replay") { stopReplay(); S = null; hold(); screen("menu"); refresh(); return; }
+    /* a recording or a replay leaves a saved half game alone */
+    if (free()) { if (S.mode === "replay") stopReplay(); S = null; hold(); screen("menu"); refresh(); return; }
     if (S && S.phase !== "over") { saved = S; store(); } else { PAD.remove("game"); saved = null; }
     S = null; hold();
     screen("menu"); refresh();
@@ -1538,7 +1540,7 @@
   PAD.load("setup").then(function (x) { if (x && x.v === 1 && Array.isArray(x.ai)) setup = x; }, function () {});
   PAD.load("bench").then(function (x) { bench = OW_BENCH.load(x); }, function () {});
   PAD.load("game").then(function (g) {
-    if (g && g.v === 1 && g.phase !== "over" && g.lang === LANG && Array.isArray(g.seats) && g.seats.length === N_SEATS) saved = upgrade(g);
+    if (g && g.v === 1 && g.mode !== "demo" && g.phase !== "over" && g.lang === LANG && Array.isArray(g.seats) && g.seats.length === N_SEATS) saved = upgrade(g);
     refresh();
   }, function () { refresh(); });
   screen("menu");

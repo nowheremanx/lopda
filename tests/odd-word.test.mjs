@@ -81,14 +81,29 @@ test("the recorded game plays to the end with no AI line, and the table wins", a
   pick(app, "play"); await run(app, () => false, 3);
   assert.equal(app.els.setup.hidden, true, "a locked game does not open");
   pick(app, "demo");
-  await run(app, () => over(p));
-  const g = p.saves.game;
-  assert.equal(g.winner, "civ");
-  assert.equal(g.seats[1].alive, false);
-  assert.equal(g.seats[3].alive, false);
-  assert.ok(g.log.every((e) => !e.bot), "every recorded answer passed the checks");
-  assert.equal(g.log.filter((e) => e.k === "desc").length, 11);
+  await run(app, () => /平民赢了/.test(app.els.result.textContent));
   assert.match(app.els.result.textContent, /平民赢了/);
+  const seats = app.els.seats.children.slice(-6), out = seats.map((d) => /\bout\b/.test(d.className));
+  assert.deepEqual(out, [false, true, false, true, false, false]);
+  assert.deepEqual(seats.map((d) => d.children.find((c) => /^word/.test(c.className)).textContent), ["火锅", "火锅", "火锅", "麻辣烫", "火锅", "火锅"]);
+  const rows = app.els.log.children.filter((r) => /^msg/.test(r.className));
+  const find = (el, cls) => (el.children || []).some((c) => c.className === cls || find(c, cls));
+  assert.ok(rows.length > 20 && rows.every((r) => !find(r, "bot")), "every recorded answer passed the checks");
+});
+
+test("the recording leaves your own half game alone", async () => {
+  const saved = { v: 1, lang: "zh", game: "wx", mode: "watch", pair: ["猫", "狗"], spy: 0, round: 1, phase: "desc", start: 0, turn: 2,
+    log: [], votes: {}, winner: null, seats: Array.from({ length: 6 }, (_, i) => ({ name: "A" + i, card: i, av: i, alive: true })) };
+  const p = pad({ ai: smartAi, saved });
+  const app = bootDom(FILE, { pad: p });
+  await run(app, () => false, 5);
+  pick(app, "demo");
+  await run(app, () => /平民赢了/.test(app.els.result.textContent));
+  assert.equal(p.saves.game, undefined, "nothing written over the game you were in");
+  const end = app.els.act.children[app.els.act.children.length - 1];
+  click(end.children[2]); await run(app, () => false, 3);
+  assert.equal(acts(app)[0], "resume");
+  assert.equal(p.saves.game, undefined);
 });
 
 test("six AI play to a winner; each seat is told only its own word, never whether it is the odd one", async () => {
