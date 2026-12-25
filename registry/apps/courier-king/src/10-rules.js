@@ -8,6 +8,8 @@
     boost: 26, accel: 150, brake: 420,
     chain: 5.5,                             /* seconds between two drops that still count as one run */
     pay: 5,                                 /* day one: every order pays the same */
+    easy: 0.5, steep: 1.25, big: 0.45,      /* later: what a door on a plain street pays of the price by distance, what the hardest one adds to it,
+                                               and from where on an order counts as a hard one */
     look: 80,                               /* how far ahead an order shows its door */
     gone: 22, grace: 8,                     /* an order nobody takes leaves after this; a late one is called off after this */
     junk: 0.36, full: 3, gold: 20, head: 2, /* how often an order is junk; deliveries of it that earn a gold one; what that pays;
@@ -32,14 +34,40 @@
   };
   /* The days. The first six bring one new thing each: orders that pay by their price; junk that fills the rating, and gold;
      催命鬼 / nags, who pay well, wait for nobody and fine you; the old town; the campus, where you walk. After that they go on for ever: the parts of
-     town take turns and each day has a mood of its own (`kind`). What makes them harder is `heat`: up one with every day
-     you win, down one with every day you lose, so it stays a race whatever your bike can do by then. */
-  CK.HEAT = [-6, 18];
+     town take turns and each day has a mood of its own (`kind`). What makes them harder is `heat`: up with every day
+     you win, down with every day you lose, and by two when it was not close, so it stays a race whatever your bike can do by then.
+     From day three on the money lies where the riding is hard (`hard`: how often an order looks for such a door). */
+  CK.HEAT = [-6, 26];
+  CK.warmer = function (heat, mine, best, again) {
+    /* `again`: the story is over and you ride on. They never let a win pass lightly any more */
+    var step = mine > best ? (again || mine > best * 1.25 + 10 ? 2 : 1) : mine * 1.6 < best && !again ? -2 : -1;
+    return Math.max(CK.HEAT[0], Math.min(CK.HEAT[1], heat + step));
+  };
+  /* where the day is ridden. A new map on the day it opens; until all are open, the one not seen for longest; then rounds,
+     each map once in a round, in a new order every time and never the same one two days running */
+  function luck(k) { var x = Math.imul(k ^ 0x5bd1e995, 0x27d4eb2d); x ^= x >>> 15; x = Math.imul(x, 0x85ebca6b); return ((x ^ (x >>> 13)) >>> 0) / 4294967296; }
+  function round(k) {
+    var a = CK.TOWNS.map(function (t) { return t[0]; }), i, j, t;
+    for (i = a.length - 1; i > 0; i--) { j = Math.floor(luck(k * 16 + i) * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  CK.town = function (n) {
+    var T = CK.TOWNS, all = T[T.length - 1][1], seen = {}, d, at, k, was;
+    function first(d) { for (var i = 0; i < T.length; i++) if (T[i][1] === d) return T[i][0]; return null; }
+    if (n <= all) {
+      for (d = 1; d <= n; d++) { at = first(d) || T.filter(function (t) { return t[1] < d; }).sort(function (a, b) { return seen[a[0]] - seen[b[0]]; })[0][0]; seen[at] = d; }
+      return at;
+    }
+    k = Math.floor((n - all - 1) / T.length); d = round(k); was = k ? round(k - 1)[T.length - 1] : T[T.length - 1][0];
+    if (d[0] === was) { d[0] = d[1]; d[1] = was; }
+    return d[(n - all - 1) % T.length];
+  };
+  CK.turned = function (n) { return n > 11 && !CK.TOWNS.some(function (t) { return t[1] === n; }) && luck(n + 7000) < 0.5; };
   CK.day = function (n, heat) {
     n = Math.max(1, Math.floor(n) || 1); heat = Math.max(CK.HEAT[0], Math.min(CK.HEAT[1], heat || 0));
-    if (n === 1) return { n: 1, who: ["fei"], pace: 0.97, mercy: 1, bus: [3, 5.5], map: "MAP" };
-    var d = { n: n, who: n === 2 ? ["fei", "zhou"] : ["fei", "zhou", "xue"], pace: (n === 2 ? 1.11 : n === 3 ? 1.15 : 1.08) + 0.03 * heat, mercy: 2 + Math.max(0, heat) / 3, bus: n === 2 ? [2.5, 4.5] : [2, 4],
-      map: n === 5 ? "OLD" : n === 6 ? "CAMPUS" : n < 5 ? "MAP" : ["OLD", "MAP", "CAMPUS"][n % 3], price: 1, junk: n >= 3 ? CK.TUNE.junk : 0, nag: n >= 4 ? CK.TUNE.nag : 0, more: 0 };
+    if (n === 1) return { n: 1, who: ["fei"], pace: 0.97, mercy: 1, bus: [3, 5.5], map: "MAP", flip: false };
+    var d = { n: n, who: n === 2 ? ["fei", "zhou"] : ["fei", "zhou", "xue"], pace: (n === 2 ? 1.11 : n === 3 ? 1.15 : 1.13) + 0.03 * heat, mercy: 2 + Math.max(0, heat) / 3, bus: n === 2 ? [2.5, 4.5] : [2, 4],
+      map: CK.town(n), flip: CK.turned(n), price: 1, hard: n < 3 ? 0 : Math.max(0.3, Math.min(0.9, 0.35 + 0.08 * (n - 3) + 0.03 * heat)), junk: n >= 3 ? CK.TUNE.junk : 0, nag: n >= 4 ? CK.TUNE.nag : 0, more: 0 };
     if (n > 6) {
       /* the odd days bring a new bus until all are known, the even ones a mood */
       var odd = n % 2, step = (n - 7) >> 1; d.kind = odd && step < CK.BUSES.length ? CK.BUSES[step] : odd ? "" : ["nags", "sale", "jam"][((n - 8) >> 1) % 3];
@@ -50,9 +78,20 @@
   };
   /* the other buses: one long as a house, one that does not slow for the stop, and two nose to tail with a gap a brave rider can use */
   CK.BUSES = ["long", "fast", "pair"];
-  /* what the room costs: nothing on the first evening, and more each time the landlord hears you were king. What being king pays. */
+  /* what the room costs: nothing on the first evening, and more each time the landlord hears you were king. */
   CK.rent = function (n, wins) { return n < 2 ? 0 : Math.min(120, 20 + 3 * (wins || 0)); };
-  CK.PRIZE = 50;
+  /* what it is all for, one after the other and only ever added to at the end (a save counts how many are paid): the roof
+     that leaks at home, a phone for the parents, ten midnight suppers with the host of the livestream, a house in the
+     village in six payments, 300 000 in all, and two tickets home. The second number is the prize for being king from then
+     on: the more people know you, the more it is, so the money for the next one is always some dozen days away at most. */
+  CK.GOALS = [["roof", 500, 120], ["phone", 1500, 200]]
+    .concat([300, 400, 500, 650, 800, 1000, 1200, 1400, 1700, 2500].map(function (prize) { return ["supper", 1000, prize]; }))
+    .concat([["base", 10000, 3600], ["ground", 30000, 5000], ["upper", 50000, 6500], ["top", 60000, 8000], ["tiles", 70000, 9900], ["yard", 80000, 9900], ["home", 1200, 9900]])
+    .map(function (g, i) { return { id: g[0], price: g[1], prize: g[2], nth: g[0] === "supper" ? i - 1 : 0 }; });
+  CK.LOVE = 12;                 /* this many paid: the tenth supper */
+  CK.prize = function (goal) { return goal > 0 ? CK.GOALS[Math.min(goal, CK.GOALS.length) - 1].prize : 50; };
+  /* a day that somebody else won still has its fans, once the host has said your name on the air */
+  CK.fans = function (goal) { return goal > 2 ? Math.round(CK.prize(goal) / 4) : 0; };
   /* what money buys: the price of the first, the second... as many as there are prices. The guard breaks when it saves
      you, the meal and the tip last one day: they are where the money keeps going. */
   CK.SHOP = {
@@ -70,7 +109,7 @@
   CK.run = function (opt) {
     opt = opt || {};
     var day = CK.day(opt.day, opt.heat), gear = opt.gear || {};
-    var G = opt.graph || CK.graph(CK[day.map]), M = G.map, rnd = rng(opt.seed == null ? 1 : opt.seed);
+    var G = opt.graph || CK.graph(day.flip ? CK.mirror(CK[day.map]) : CK[day.map]), M = G.map, rnd = rng(opt.seed == null ? 1 : opt.seed);
     var R = { G: G, t: 0, left: T.time, over: false, events: [], orders: [], bus: null, busIn: T.busFirst, nextId: 1, wave: 0, next: null, rating: 0, gold: 0, day: day, guard: gear.guard || 0, chain: T.chain + (gear.mood ? 1.5 : 0), bills: 0, spawnIn: 2.2, minute: 0 };
     function say(type, o) { o = o || {}; o.type = type; R.events.push(o); }
 
@@ -217,8 +256,9 @@
     function lose(m, n) { n = Math.min(n, m.earn); m.earn -= n; return n; }
     function busy(p) { return R.orders.some(function (o) { return (o.on && o.shop === p) || (!o.on && o.home === p) || (o.on && o.home === p); }); }
     function add(shop, home, kind) {
-      var d = between(shop, home), pay = !day.price ? T.pay : kind === "gold" ? T.gold : kind === "junk" ? 1 : Math.max(kind === "nag" ? 8 : 3, Math.round(d / 22 * (0.7 + rnd() * 0.8) * day.price * (kind === "nag" ? T.nagPay : 1))) + (home.walk ? T.legs : 0);
-      var o = { pay: pay, junk: kind === "junk", gold: kind === "gold", nag: kind === "nag", id: R.nextId++, shop: shop, home: home, on: true, born: R.t, by: null, due: 0, limit: 0 };
+      var d = between(shop, home), hard = G.hard(shop, home), pay = !day.price ? T.pay : kind === "gold" ? T.gold : kind === "junk" ? 1 : Math.max(kind === "nag" ? 8 : 3, Math.round(d / 22 * (day.hard ? T.easy + rnd() * 0.35 + T.steep * hard : 0.7 + rnd() * 0.8) * day.price * (kind === "nag" ? T.nagPay : 1))) + (home.walk ? T.legs : 0);
+      if (day.hard && !kind || kind === "nag") pay = Math.min(pay, T.gold - 1);          /* nothing pays like gold */
+      var o = { pay: pay, junk: kind === "junk", gold: kind === "gold", nag: kind === "nag", hard: !!day.hard && hard >= T.big && kind !== "junk", id: R.nextId++, shop: shop, home: home, on: true, born: R.t, by: null, due: 0, limit: 0 };
       R.orders.push(o); say(o.gold ? "gold" : "order", { o: o }); return o;
     }
     function pick(list) { return list[Math.floor(rnd() * list.length)]; }
@@ -245,6 +285,8 @@
         var least = 1e9;
         for (var i = 0; i < 4; i++) { var q = pick(homes); me.bag.forEach(function (o) { var d = between(q, o.home); if (d < least) { least = d; h = q; } }); }
       }
+      /* and the money goes to the doors that are hard to ride to: of a few, the hardest. Gold always does */
+      if (day.hard && (kind === "gold" || (!kind && rnd() < day.hard))) for (var n = kind === "gold" ? 5 : 3; n--;) { var u = pick(homes); if (G.hard(s, u) > G.hard(s, h)) h = u; }
       if (kind === "gold") R.gold--;
       add(s, h, kind); R.next = choose(); return true;
     }
