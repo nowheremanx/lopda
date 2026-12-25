@@ -122,7 +122,7 @@ var ART = {}, STREETS = {};
       var a = M.nodes[av.nodes[0]], b = M.nodes[av.nodes[av.nodes.length - 1]], flat = a[1] === b[1];
       ends.push({ a: flat ? [0, a[1]] : [a[0], 0], b: a, half: 9 }, { a: b, b: flat ? [W, b[1]] : [b[0], H], half: 9 });
     });
-    return M.roads.map(function (e) { var a = M.nodes[e.a], b = M.nodes[e.b]; return { a: a, b: b, half: e.ave ? 9 : e.path ? 3 : 5, path: e.path, walk: e.walk, ave: e.ave, lean: a[0] !== b[0] && a[1] !== b[1] }; }).concat(ends);
+    return M.roads.map(function (e) { var a = M.nodes[e.a], b = M.nodes[e.b]; return { a: a, b: b, half: e.ave ? 9 : e.wide ? 7 : e.path ? 3 : 5, path: e.path, walk: e.walk, ave: e.ave, lean: a[0] !== b[0] && a[1] !== b[1] }; }).concat(ends);
   }
   function away(s, x, y) {
     var dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], t = ((x - s.a[0]) * dx + (y - s.a[1]) * dy) / (dx * dx + dy * dy);
@@ -162,38 +162,54 @@ var ART = {}, STREETS = {};
   return { w: W, h: H, px: px };
   }
 
-  /* the modern block */
-  STREETS.block = street(CK.MAP, {
+  /* a picture in rows of tones, put down as it stands: a landmark. Nothing on the street is paper, so they stop at tone 2 */
+  function stamp(t, rows, x, y) { rows.forEach(function (r, j) { for (var i = 0; i < r.length; i++) if (r[i] !== ".") t.put(x + i, y + j, +r[i]); }); }
+  /* a river: dark, with short waves. `side`: it runs down the picture */
+  function river(t, x, y, w, h, side) {
+    t.rect(x - (side ? 2 : 0), y - (side ? 0 : 2), w + (side ? 2 : 0), h + (side ? 0 : 4), 1); t.rect(x, y, w, h, 0);
+    for (var j = y + 2; j < y + h - 1; j += 3) for (var i = x; i < x + w; i++) { var k = (i + j * 5) % 17; if (k < 5) t.put(i, j, k === 2 ? 2 : 1); }
+  }
+  /* a tower seen from the street: straight, dark, rows of windows */
+  function tower(t, x, y, w, h) { t.rect(x, y, w, h, 0); t.rect(x + 1, y + 1, w - 2, h - 1, 1); for (var j = y + 3; j < y + h - 1; j += 3) for (var i = x + 2; i < x + w - 2; i += 2) t.put(i, j, (i * 3 + j) % 4 ? 0 : 2); }
+  var LAND = {
+    loop: ["....00000000000....", "...0222222222220...", "..022222222222220..", "..0222222222222220.", "..0222200002222220.", ".02222000000022222.", ".022220....0222220.", ".022220.....022222.", ".022220.....022220.", "0222200.....022220.", "022220.....0222220.", "022220.....022220..", "022220.....022220..", "0222200000022220...", "0222222222222220...", "022222222222220....", "02222222222220.....", "0000000000000......"],
+    vase: ["...00000...", "..0222220..", "..0222220..", "..0222220..", "..0212120..", "..0222220..", "...02220...", "...02120...", "...02220...", "...02120...", "...02220...", "...02120...", "..0222220..", "..0212120..", "..0222220..", "..0212120..", ".022222220.", ".021212120.", ".022222220.", "02222222220", "02222222220", "00000000000"],
+    pearl: [".....0.....", ".....0.....", "....020....", "....020....", "...00200...", "...02220...", "...00200...", "....020....", "...00200...", "..0222220..", ".022222220.", ".021212120.", ".022222220.", "..0222220..", "...00000...", "...02120...", "...02120...", "...02120...", "...02120...", "...02120...", "..0021200..", ".022222220.", "02222222220", "02121212120", "02222222220", ".022222220.", "..0000000..", "..02.2.20..", ".020.2.020.", ".020.2.020.", "020..2..020", "00000000000"],
+    clock: ["...0...", "..020..", ".02220.", ".02020.", ".02220.", "0000000", "0222220", "0212120", "0222220", "0212120", "0222220", "0212120", "0222220", "0000000"],
+    egg: ["......0000000000......", "...0002.2.2.2.2000....", "..02.2.2.2.2.2.2.200..", ".02.2.2.2.2.2.2.2.2.0.", "02.2.2.2.2.2.2.2.2.2.0", "0.2.2.2.2.2.2.2.2.2.20", "02.2.2.2.2.2.2.2.2.2.0", "0.2.2.2.2.2.2.2.2.2.20", "02.2.2.2.2.2.2.2.2.2.0", ".0.2.2.2.2.2.2.2.2.20.", "..002.2.2.2.2.2.2.20..", "....0002.2.2.2.2000...", "......0000000000......"],
+    waist: ["....0....", "....0....", "....0....", "....0....", "...020...", "..02220..", ".0222220.", ".0222220.", "..02220..", "..02120..", "...020...", "...020...", "...020...", "...020...", "..02120..", "..02220..", "..02120..", ".0222220.", ".0212120.", "022222220", "021222120", "022222220", "000000000"],
+    gate: ["..00000000000..", "0002222222220000", "..01010101010..", "000222222222000", ".0101010101010.", "..02000200020..", "..020.020.020..", "..020.020.020..", "..020.020.020.."],
+    stele: ["....0....", "...020...", "..02020..", "..02220..", ".0222220.", ".0200020.", ".0202020.", ".0222220.", "..02220..", "..02120..", "..02120..", "..02120..", "..02120..", "..02120..", ".0222220.", "000000000"],
+    train: ["000000", "022220", "020020", "022220", "022220", "021120", "022220", "022220", "021120", "022220", "022220", "020020", "022220", "000000"]
+  };
+
+  /* 国贸: the two wide roads, the tower with the hole and the tall vase east of them, a park, and the little river in the south */
+  STREETS.guomao = street(CK.GUOMAO, {
     under: function (t) {
-      var rect = t.rect, put = t.put, x, y;
-      /* the park and the canal under their paths */
-      rect(13, 65, 26, 24, 1); for (y = 65; y < 89; y++) for (x = 13; x < 39; x++) if ((x * 5 + y * 3) % 7 === 0) put(x, y, 2);
-      rect(124, 141, 23, 25, 1); for (y = 142; y < 165; y++) for (x = 125; x < 146; x++) put(x, y, (x + ((y >> 1) % 2) * 3) % 6 < 2 && y % 2 ? 2 : 0);
+      var x, y, q = t.M.water;
+      t.rect(13, 65, 26, 24, 1); for (y = 65; y < 89; y++) for (x = 13; x < 39; x++) if ((x * 5 + y * 3) % 7 === 0) t.put(x, y, 2);
+      river(t, q[0], q[1], q[2], q[3]);
     },
     north: function (t) {
-      var x;
       /* the ground north of the top road: a low wall and a row of trees, kept dark, for the signs to stand against */
-      t.rect(0, 17, t.W, 1, 0); for (x = 6; x < t.W; x += 19) if (Math.abs(x + 3 - 82) > 14) t.tree(x, 4);
+      t.rect(0, 17, t.W, 1, 0); for (var x = 6; x < t.W; x += 19) if (Math.abs(x + 3 - 82) > 14) t.tree(x, 4);
     },
     over: function (t) {
-      var shop = t.shop, flats = t.flats, rect = t.rect, frame = t.frame, tree = t.tree;
+      var shop = t.shop, flats = t.flats, tree = t.tree;
       shop(15, 32, 23, 21, ART.bowl); shop(51, 32, 20, 21, ART.cup);
-      shop(93, 32, 53, 21, ART.fish); flats(51 + 42, 67, 20, 20);
-      shop(51, 67, 20, 20, ART.bun); shop(126, 67, 20, 20, ART.skewer);
-      flats(15, 109, 23, 20); shop(51, 109, 20, 20, ART.burger); flats(93, 109, 20, 20); shop(126, 109, 20, 20, ART.cup);
-      /* the school behind its yard, and the noodle shop at its gate */
-      rect(15, 143, 57, 21, 2); frame(15, 143, 57, 21, 0); shop(15, 143, 23, 21, ART.bowl); flats(52, 143, 19, 15);
-      frame(40, 147, 10, 14, 1); rect(44, 147, 1, 14, 1);
-      shop(93, 143, 20, 21, ART.bun);
+      shop(93, 34, 20, 19, ART.fish); stamp(t, LAND.loop, 122, 33);
+      stamp(t, LAND.vase, 97, 66); shop(51, 67, 20, 20, ART.bun); shop(126, 67, 20, 20, ART.skewer);
+      flats(15, 109, 23, 20); shop(51, 109, 20, 20, ART.burger); tower(t, 93, 106, 9, 23); tower(t, 103, 110, 10, 19); shop(126, 109, 20, 20, ART.cup);
+      booth(t, 15, 155, ART.bowl); booth(t, 93, 155, ART.bun);
       tree(29, 66); tree(31, 75); tree(14, 78); tree(22, 80);
-      tree(139, 142); tree(125, 157);
     }
   });
+  function booth(t, x, y, what) { t.rect(x, y, 20, 10, 0); t.rect(x + 1, y + 1, 18, 8, 1); t.sign(what, x + 7, y + 2); }
 
-  /* the old town: whatever is not a lane is roof. Every block is tiled and cut into narrow houses; the shops are the ones
+  /* the older quarters: whatever is not a lane is roof. Every block is tiled and cut into narrow houses; the shops are the ones
      with a sign. All of it follows from the map, so another map would need no drawing. */
   function tiles(t) { for (var y = 0; y < t.H; y++) for (var x = 0; x < t.W; x++) t.put(x, y, y % 5 === 0 ? ((x + (y / 5 % 2) * 2) % 4 ? 1 : 0) : y % 5 === 4 ? ((x + ((y - 4) / 5 % 2) * 2) % 4 === 2 ? 0 : 1) : 1); }
-  function trees(t) { t.rect(0, 17, t.W, 1, 0); for (var x = 3; x < t.W; x += 17) if (!t.S.some(function (s) { return t.away(s, x + 3, 6) <= s.half + 5; })) t.tree(x, 4); }
+  function trees(t, till) { t.rect(0, 17, till || t.W, 1, 0); for (var x = 3; x < (till || t.W); x += 17) if (!t.S.some(function (s) { return t.away(s, x + 3, 6) <= s.half + 5; })) t.tree(x, 4); }
   /* walls between the houses, but not where `open` says there are none; then the shops with their signs */
   function houses(t, open) {
     var M = t.M, road = new Uint8Array(t.W * t.H), x, y, signs = [ART.bowl, ART.bun, ART.cup, ART.skewer, ART.fish, ART.burger];
@@ -207,57 +223,81 @@ var ART = {}, STREETS = {};
     });
     return road;
   }
-  STREETS.old = street(CK.OLD, {
-    under: function (t) {
-      var M = t.M, q = M.water, x, y;
-      tiles(t);
-      /* the river, and its two banks */
-      t.rect(q[0], q[1] - 2, q[2], q[3] + 4, 1); t.rect(q[0], q[1], q[2], q[3], 0);
-      for (y = q[1] + 2; y < q[1] + q[3] - 1; y += 3) for (x = 0; x < t.W; x++) if ((x + y * 5) % 17 < 5) t.put(x, y, (x + y * 5) % 17 === 2 ? 2 : 1);
-    },
-    north: trees,
-    over: function (t) { var q = t.M.water; houses(t, function (x, y) { return y >= q[1] - 2 && y <= q[1] + q[3] + 1; }); }
-  });
-
-  /* the village: roofs, wall to wall */
-  STREETS.village = street(CK.VILLAGE, { under: tiles, north: trees, over: function (t) { houses(t, function () { return false; }); } });
-
-  /* the ring: a paved square with a fountain in it, inside the round street */
-  STREETS.ring = street(CK.RING, {
-    under: function (t) {
-      var q = t.M.hub, x, y, d;
-      tiles(t);
-      for (y = q[1] - 32; y <= q[1] + 32; y++) for (x = q[0] - 32; x <= q[0] + 32; x++) { d = Math.sqrt((x - q[0]) * (x - q[0]) + (y - q[1]) * (y - q[1])); if (d < 32) t.put(x, y, d < 5 ? 2 : d < 10 ? 0 : d < 12 ? 1 : (x + y) % 6 === 0 || (x - y + 600) % 6 === 0 ? 0 : 1); }
-      t.rect(q[0] - 1, q[1] - 3, 2, 7, 0); t.rect(q[0] - 3, q[1] - 1, 6, 2, 0);
-    },
-    north: trees,
-    over: function (t) { var q = t.M.hub; houses(t, function (x, y) { return (x - q[0]) * (x - q[0]) + (y - q[1]) * (y - q[1]) < 1000; }); [[62, 90], [91, 90], [62, 108], [91, 108]].forEach(function (p) { t.tree(p[0], p[1] - 4); }); }
-  });
-
-  /* the hill town: bare rock in long curved ledges, houses standing on it, and steps cut into the stairs */
-  STREETS.hill = street(CK.HILL, {
-    under: function (t) { for (var y = 0; y < t.H; y++) for (var x = 0; x < t.W; x++) { var k = Math.round(y + 4 * Math.sin(x / 13) + 2 * Math.sin(x / 5 + y / 30)); t.put(x, y, k % 6 === 0 ? 0 : 1); } },
-    north: trees,
+  /* 外滩: 苏州河 across, the big river down the side with a boat on it, the clock tower on this bank and the tower with the balls on the other */
+  STREETS.bund = street(CK.BUND, {
+    under: function (t) { var q = t.M.water; tiles(t); river(t, q[0], q[1], q[2], q[3]); river(t, t.M.river, 0, t.W - t.M.river, t.H, true); },
+    north: function (t) { trees(t, t.M.river - 8); },
     over: function (t) {
-      t.S.forEach(function (s) { if (s.walk) for (var y = 0; y < t.H; y++) for (var x = 0; x < t.W; x++) if (t.away(s, x, y) <= 3 && !t.S.some(function (q) { return !q.walk && t.away(q, x, y) <= q.half; })) t.put(x, y, y % 3 === 0 ? 0 : 2); });
-      houses(t, function (x, y) { return (x + Math.floor(y / 22) * 5) % 26 !== 5; });
+      var q = t.M.water, r = t.M.river; houses(t, function (x, y) { return x > r - 4 || y >= q[1] - 2 && y <= q[1] + q[3] + 1; });
+      stamp(t, LAND.pearl, 148, 30); stamp(t, LAND.clock, 122, 122);
+      stamp(t, ["..00..", ".0220.", "022220", "021120", "021120", "022220", "021120", "022220", ".0000."], 149, 146);
     }
   });
 
-  /* the campus: lawns and trees inside the wall, the same houses outside it */
-  STREETS.campus = street(CK.CAMPUS, {
+  /* 石牌村: roofs, wall to wall, and the gate of the village on the big road */
+  STREETS.shipai = street(CK.SHIPAI, { under: tiles, north: trees, over: function (t) { houses(t, function () { return false; }); stamp(t, LAND.gate, 54, 36); tower(t, 127, 36, 9, 16); tower(t, 137, 38, 9, 17); } });
+
+  /* 五角场: the big egg over a sunken square, in the middle of the ring */
+  STREETS.wujiao = street(CK.WUJIAO, {
+    under: function (t) {
+      var q = t.M.hub, x, y, d;
+      tiles(t);
+      for (y = q[1] - 32; y <= q[1] + 32; y++) for (x = q[0] - 32; x <= q[0] + 32; x++) { d = Math.sqrt((x - q[0]) * (x - q[0]) + (y - q[1]) * (y - q[1])); if (d < 32) t.put(x, y, (x + y) % 6 === 0 || (x - y + 600) % 6 === 0 ? 0 : 1); }
+    },
+    north: trees,
+    over: function (t) {
+      var q = t.M.hub; houses(t, function (x, y) { return (x - q[0]) * (x - q[0]) + (y - q[1]) * (y - q[1]) < 1000; });
+      t.rect(q[0] - 9, q[1] - 5, 18, 11, 1); stamp(t, LAND.egg, q[0] - 11, q[1] - 6);
+      [[62, 86], [91, 86], [62, 108], [91, 108]].forEach(function (p) { t.tree(p[0], p[1] - 4); });
+    }
+  });
+
+  /* 解放碑: rock in long curved ledges, houses on it, steps cut into the stairs; the monument at the top, the river at the bottom of
+     the cliff, which is north, and houses on stilts between the two */
+  STREETS.jiefang = street(CK.JIEFANG, {
+    under: function (t) { for (var y = 0; y < t.H; y++) for (var x = 0; x < t.W; x++) { var k = Math.round(y + 4 * Math.sin(x / 13) + 2 * Math.sin(x / 5 + y / 30)); t.put(x, y, k % 6 === 0 ? 0 : 1); } river(t, 0, 0, t.W, 15); },
+    north: function () { },
+    over: function (t) {
+      t.S.forEach(function (s) { if (s.walk) for (var y = 0; y < t.H; y++) for (var x = 0; x < t.W; x++) if (t.away(s, x, y) <= 3 && !t.S.some(function (q) { return !q.walk && t.away(q, x, y) <= q.half; })) t.put(x, y, y % 3 === 0 ? 0 : 2); });
+      houses(t, function (x, y) { return y < 20 || (x + Math.floor(y / 22) * 5) % 26 !== 5; });
+      stamp(t, LAND.stele, 89, 110);
+      /* the stilt houses, one roof over the other */
+      for (var i = 0; i < 3; i++) { var x = 50 + i * 3, y = 33 + i * 6; t.rect(x, y, 24 - i * 3, 2, 0); t.rect(x + 1, y + 2, 22 - i * 3, 4, 1); for (var k = x + 2; k < x + 22 - i * 3; k += 3) t.put(k, y + 3, 2); t.put(x - 1, y - 1, 0); t.put(x + 24 - i * 3, y - 1, 0); }
+    }
+  });
+
+  /* 五道口: lawns and trees inside the walls, houses outside, and the light railway on its bridge between the two universities */
+  STREETS.wudaokou = street(CK.WUDAOKOU, {
     under: function (t) {
       var q = t.M.yard, x, y;
       tiles(t); t.rect(q[0], q[1], q[2], q[3], 1);
       for (y = q[1]; y < q[1] + q[3]; y++) for (x = q[0]; x < q[0] + q[2]; x++) if ((x * 7 + y * 5) % 23 === 0 || (x * 5 + y * 11) % 31 === 0) t.put(x, y, 0);
+      /* the line: two rails over dark ground */
+      t.rect(t.M.rail - 4, 0, 9, t.H, 0); for (y = 0; y < t.H; y++) { t.put(t.M.rail - 3, y, 1); t.put(t.M.rail + 3, y, 1); if (y % 4 === 0) t.rect(t.M.rail - 2, y, 5, 1, 1); }
     },
     north: trees,
     over: function (t) {
-      var q = t.M.yard, road = houses(t, function (x, y) { return y >= q[1] - 2 && y <= q[1] + q[3] + 1; });
-      [[20, 74], [30, 80], [18, 110], [28, 118], [55, 74], [92, 72], [130, 78], [138, 112], [126, 118], [96, 112], [58, 100], [100, 78], [66, 78], [134, 72]].forEach(function (p) {
+      var q = t.M.yard, rail = t.M.rail, road = houses(t, function (x, y) { return Math.abs(x - rail) < 6 || y >= q[1] - 2 && y <= q[1] + q[3] + 1; });
+      [[20, 74], [30, 80], [18, 110], [28, 118], [55, 74], [130, 78], [138, 112], [126, 118], [58, 100], [66, 78], [134, 72]].forEach(function (p) {
         for (var y = p[1] - 1; y < p[1] + 10; y++) for (var x = p[0] - 1; x < p[0] + 8; x++) if (road[y * t.W + x]) return;
         t.tree(p[0], p[1]);
       });
+      stamp(t, LAND.train, rail - 3, 66); stamp(t, LAND.train, rail - 3, 34);
+    }
+  });
+
+  /* 珠江新城: the long square with a tower on each side, the river, and the tower with the waist on the other bank */
+  STREETS.zhujiang = street(CK.ZHUJIANG, {
+    under: function (t) {
+      var q = t.M.water, x, y;
+      tiles(t); t.rect(50, 32, 60, 62, 1); for (y = 32; y < 94; y++) for (x = 50; x < 110; x++) if ((x * 7 + y * 5) % 23 === 0 || (x * 5 + y * 11) % 31 === 0) t.put(x, y, 0);
+      river(t, q[0], q[1], q[2], q[3]);
+    },
+    north: trees,
+    over: function (t) {
+      var q = t.M.water; houses(t, function (x, y) { return y >= q[1] - 2 && y <= q[1] + q[3] + 1 || x > 48 && x < 112 && y > 30 && y < 95 || x > 48 && x < 112 && y > 135; });
+      tower(t, 53, 70, 9, 20); tower(t, 102, 67, 8, 15); [[56, 34], [98, 34], [88, 40], [66, 72]].forEach(function (p) { t.tree(p[0], p[1]); });
+      t.rect(50, 137, 60, 24, 1); stamp(t, LAND.waist, 76, 138); t.tree(60, 146); t.tree(95, 146);
     }
   });
 })();
