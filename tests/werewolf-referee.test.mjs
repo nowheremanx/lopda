@@ -395,7 +395,9 @@ test("who pressed whom is told to every seat in the same words: who opened a cas
   const d1 = await now(pos[0], 1, 5), d2 = await now(pos[1], 2, 5), d3 = await now(pos[2], 3, 11);
   assert.match(d1, /today: seat 3 <- 4,5,7,8,9,10,12; seat 4 <- 3; seat 5 <- 7; seat 8 <- 11\. Seat 3 has the most voices against them today, 7; up to 4 of those can be werewolves'/);
   assert.match(d2, /If all 4 werewolves are still in, seat 3, voted out, was good and the case against them was wrong/);
-  assert.match(d2, /Seat 11 had pressed seat 8 the day before they died in the night/);
+  assert.match(d2, /WHOM THE NIGHT TOOK, and the day before: seat 11 \(night 2\) had pressed or voted for seat 8\./);
+  assert.match(d3, /So one of the two is a werewolf: seat 4 if the claim is true, seat 1 if it is false\. Judge the claim first/);
+  assert.match(d3, /seat 9 did not vote for seat 2/, "who kept out of a wrong vote, when they are the few");
   assert.match(d3, /seats 3, 2, voted out, were good and the cases against them were wrong; of the players in, seats 4, 5, 10 pressed more than one/);
   /* a claim by the last to speak: that nobody objects is no support, and what its checks say of an earlier day stands beside it */
   assert.match(d3, /Seat 1's claim stands ALONE: .*; but nobody has had a turn since, so that nobody objects shows nothing yet\. A seer who finds a werewolf has every reason to say so at once\. If the claim is true, seats 5, 12 are good: nobody can trust seat 1 and vote for them as well\. If seat 1's checks are true, they knew on day 2 that seat 4 was a werewolf; that day they did not say so, and voted for seat 2/);
@@ -456,4 +458,37 @@ test("a claim said the way people say it is read, talk about the seer is not, an
   assert.match(got.seat2, /Seat 1 called you good, and you know that is true/);
   assert.doesNotMatch(got.seat3, /called you/);
   assert.doesNotMatch(got.seat4, /called you good/, "a werewolf is told nothing about itself");
+});
+
+/* "finding the werewolves" (2026-12-25): the night's dead are the werewolves' choice, so whom they had been after and who had voted for them is told */
+test("the night's dead: whom they were after, who had voted for them; a dead seer claim's own votes are left out", async () => {
+  const { pressPositions, position } = await import("../tools/werewolf-ai.mjs"), ctx = loadAI(), at = (name) => {
+    const p = pressPositions().find((x) => x.name.includes(name)); return same(ctx.WWRef.cases(position(ctx, p.game, (w) => w.day === p.day && w.step === "vote").w));
+  };
+  const last = at("three of one voice");
+  assert.deepEqual(last.fell.find((o) => o.s === 4), { s: 4, d: 4, t: [2], by: [2, 7, 9] }, "seat 5 was after seat 3, and seats 3, 8 and 10 had voted for them: three werewolves");
+  assert.equal(last.fell.some((o) => o.s === 6), false, "nobody still in had voted for the seer, and whom she was after is not why she died");
+  const four = last.out.find((o) => o.s === 3);
+  assert.deepEqual(four.yes, [2, 9]);
+  assert.deepEqual(four.not, [7, 8, 10, 11]);
+  const p = pressPositions().find((x) => x.name.includes("three of one voice")), G = position(ctx, p.game, (w) => w.day === 4 && w.step === "vote");
+  let got = "";
+  await ctx.WWAI.decide(G, { ...ctx.WW.next(G.w), seats: [8] }, { lang: "zh", chat: (q) => { got = got || lastMsg(q); return fakeChat()(q); } });
+  assert.match(got, /of the players in, only seats 3, 10 voted for seat 4/);
+  assert.match(got, /seat 5 \(night 4\) had pressed or voted for seat 3; had been voted for by seats 3, 8, 10/);
+});
+test("--press asks at most eight at a time, and one turned away goes again", async () => {
+  const { patient } = await import("../tools/werewolf-ai.mjs");
+  let on = 0, top = 0, calls = 0; const seen = {};
+  const chat = patient(async (q) => {
+    calls++; on++; top = Math.max(top, on); await new Promise((r) => setTimeout(r, 1)); on--;
+    if (!seen[q.n]) { seen[q.n] = 1; const e = new Error("http 429"); e.code = "busy"; throw e; }
+    return { text: String(q.n) };
+  }, { sleep: async () => {} });
+  const all = await Promise.all(Array.from({ length: 30 }, (_, n) => chat({ n })));
+  assert.deepEqual(all.map((r) => r.text), Array.from({ length: 30 }, (_, n) => String(n)));
+  assert.equal(calls, 60);
+  assert.equal(top, 8);
+  const no = patient(async () => { const e = new Error("http 401"); e.code = "offline"; throw e; }, { sleep: async () => {} });
+  await assert.rejects(no({}), /401/);
 });

@@ -47,11 +47,16 @@ const isRetry = (req) => /^That answer cannot be used/.test(lastMsg(req));
 /* the part of the question after NOW: and the word this seat was given */
 const asked = (req) => { const t = req.messages[1].content; return t.slice(t.lastIndexOf("NOW:")); };
 const wordIn = (req) => /^YOUR WORD: (.+)\.$/m.exec(req.messages[1].content)[1];
+/* the marks a private read asks for: f(seat number) -> 0-10 */
+const isRead = (req) => /\.m\d+$/.test(req.who);
+const seatsToMark = (req) => (asked(req).match(/"(\d)": \["<word>"/g) || []).map((x) => +x[1]);
+const marks = (req, f = () => 8) => { const m = {}; seatsToMark(req).forEach((k) => { m[k] = ["某物", f(k)]; }); return m; };
 /* a model that always answers legally: a new clue each time, or a vote for the first seat it may vote for */
 function smartAi(req) {
   const q = lastMsg(req);
   const may = /You may vote for seats ([\d, ]+)\./.exec(q);
   if (may) return JSON.stringify({ think: "他的描述最含糊", vote: +may[1].split(",")[0], jab: "就你了" });
+  if (isRead(req)) return JSON.stringify({ marks: marks(req), near: "旁边", think: "先说得稳一点" });
   return JSON.stringify({ think: "先说得稳一点", say: "常见的东西" + req.who });
 }
 async function run(app, until, steps = 14000) {
@@ -178,13 +183,15 @@ test("with you at the table: a clue with your word is refused, your clue and vot
     } else if (/^投给 .+？/.test(app.els.hint.textContent) && act.length) {
       /* the second step: a jab (too long first, refused), then the vote button */
       const row = act[act.length - 1], input = row.children[0], cast = row.children[1];
-      input.value = "这句嘴炮写得实在是太长太长太长了根本放不下啊"; click(cast);
-      assert.match(app.els.hint.textContent, /20 字以内/);
+      input.value = "这句嘴炮写得实在是太长太长太长了根本放不下啊".repeat(2); click(cast);
+      assert.match(app.els.hint.textContent, /32 字以内/);
       input.value = "就是你"; click(cast); voted++;
     } else if (/说说你的看法|你平票了/.test(app.els.hint.textContent) && act.length) {
       /* the discussion: say a view the first time, skip after; a tie: a line for yourself */
       const row = act[act.length - 1];
-      if (!talked || /你平票了/.test(app.els.hint.textContent)) { row.children[0].value = "我觉得有人说得太含糊了"; click(row.children[1]); talked++; }
+      if (!talked || /你平票了/.test(app.els.hint.textContent)) { /* pressed three times: said once (a played game had it twice, and the table voted twice over) */
+        row.children[0].value = "我觉得有人说得太含糊了"; click(row.children[1]);
+        for (let n = 0; n < 12; n++) { await flush(); click(row.children[1]); } talked++; }
       else click(row.children[2]);
     } else if (/你出局了/.test(app.els.hint.textContent) && act.length) {
       const row = act[act.length - 1], input = row.children[0];
@@ -201,6 +208,8 @@ test("with you at the table: a clue with your word is refused, your clue and vot
   if (lastWords) assert.ok(g.log.some((e) => e.k === "last" && e.t === "冤枉啊"));
   const me = g.seats.findIndex((s) => s.human);
   assert.ok(g.log.some((e) => e.k === "desc" && e.s === me && e.t === "我每天都会碰到。"));
+  const mine = g.log.filter((e) => e.s === me && (e.k === "talk" || e.k === "def")).map((e) => e.k + e.r);
+  assert.equal(new Set(mine).size, mine.length, "said once a turn, however often the button is pressed: " + mine);
 });
 
 test("a clue with the word is sent back with the reason; said again, the rule bot speaks and is marked", async () => {
@@ -495,10 +504,11 @@ test("your own name: typed on the setup page (three characters at most), a crown
 test("the discussion and the suspicion scores: one view each before the vote, scores kept per seat and shown when watching", async () => {
   const ai = (req) => {
     const q = lastMsg(req), may = /You may vote for seats ([\d, ]+)\./.exec(q), seat = +req.who[1];
-    const sus = {}; for (let k = 1; k <= 6; k++) if (k !== seat) sus[k] = k === 3 ? 90 : 10;
-    if (may) return JSON.stringify({ think: "看三号", sus, vote: +may[1].split(",")[0], jab: "" });
+    if (may) return JSON.stringify({ think: "看三号", vote: +may[1].split(",")[0], jab: "" });
+    /* seat 3 finds hardly a clue true of its word; the others find only seat 3's wanting */
+    if (isRead(req)) return JSON.stringify({ marks: { ...marks(req, (k) => (seat === 3 ? 1 : k === 3 ? 2 : 9)), 9: ["别处", 0] }, near: "隔壁的词", think: "逐个看过" });
     if (/The discussion:/.test(q)) return JSON.stringify({ think: "说说", say: "三号那句有点怪" + req.who });
-    return JSON.stringify({ think: "稳", side: "undercover", near: "隔壁的词", sus: { ...sus, 9: 50, 2: "abc" }, say: "常见的东西呀" + req.who });
+    return JSON.stringify({ think: "稳", near: "隔壁的词", try: [["常见的东西呀" + req.who, 9, 3, 9], ["大家都见过的" + req.who, 9, 8, 3], ["嗯", 9, 9, 3]] });
   };
   const p = pad({ ai });
   const app = bootDom(FILE, { pad: p, seed: 7 });
@@ -510,19 +520,46 @@ test("the discussion and the suspicion scores: one view each before the vote, sc
   const lastDesc = r1.map((e) => e.k).lastIndexOf("desc"), firstTalk = r1.findIndex((e) => e.k === "talk"), firstVote = r1.findIndex((e) => e.k === "vote");
   assert.ok(lastDesc < firstTalk && firstTalk < firstVote, "clues, then the discussion, then the vote");
   assert.equal(r1.filter((e) => e.k === "talk").length, 6);
-  /* scores are given once a round, in the private read; by seat index, only for other seats in play, numbers only */
-  const d = r1.find((e) => e.k === "note" && e.s !== 2);
-  assert.equal(d.sus[2], 90); assert.equal(d.side, "odd");
-  assert.ok(!(d.s in d.sus) && !(8 in d.sus) && Object.values(d.sus).every((v) => typeof v === "number"));
-  assert.ok(p.calls.every((r) => /"sus": \{"\d": 0-100/.test(asked(r)) === /\.m\d$/.test(r.who)), "asked for in the read only");
+  /* the read asks for marks, one for each clue of another player; the side and the suspicions are worked out from them */
+  const notes = r1.filter((e) => e.k === "note"), d = notes.find((e) => e.s !== 2), odd = notes.find((e) => e.s === 2);
+  assert.equal(d.side, "civ"); assert.ok(d.sus[2] > 60, JSON.stringify(d.sus));
+  assert.equal(odd.side, "odd", "more clues false of its word than there are undercovers: the other word is its own");
+  assert.ok(!(d.s in d.sus) && !(8 in d.sus) && !(8 in d.marks) && Object.keys(d.marks).length === 5);
+  assert.ok(p.calls.every((r) => /"marks": \{"\d": \["<word>"/.test(asked(r)) === isRead(r)), "asked for in the read only");
+  /* each seat is told what follows from its own marks, in its own notes */
+  const talk = (k) => p.calls.find((r) => r.who === "s" + k + ".t1").messages[1].content;
+  assert.match(talk(3), /that YOU hold the undercover word: 9\d\. So you are the UNDERCOVER and the others' word is another one \(most likely 「隔壁的词」\)/);
+  assert.match(talk(d.s + 1), /Most likely an undercover among the others: seat 3 /);
+  assert.ok(p.calls.filter((r) => /\.v1$/.test(r.who)).every((r) => /Go by what follows from your marks/.test(asked(r))));
   /* while watching, the review line lists the scores, the most suspected first */
   const text = (c) => JSON.stringify(c, (k, v) => (k === "parentNode" ? undefined : v));
   const line = app.els.log.children.map(text).find((t) => /怀疑度：/.test(t));
-  assert.ok(line && /觉得自己是卧底/.test(line), "the suspicion line and the side it takes itself for are shown");
+  assert.ok(line && /觉得自己是平民/.test(line), "the suspicions and the side it takes itself for are shown");
+  assert.ok(!odd.sus && app.els.log.children.map(text).some((t) => /觉得自己是卧底/.test(t)), "a seat sure of its own side has nobody to suspect");
   /* the clue turn asks for the neighbouring word first; it is kept for the review */
   assert.equal(d.near, "隔壁的词");
-  assert.ok(p.calls.filter((r) => /Your clue/.test(lastMsg(r))).every((r) => /"near": "\.\.\."/.test(lastMsg(r)) && /true of BOTH/.test(lastMsg(r))));
+  assert.ok(p.calls.filter((r) => /Your clue/.test(lastMsg(r))).every((r) => /"near": "\.\.\."/.test(lastMsg(r)) && /true of both/.test(lastMsg(r))));
+  /* of the three clues it thought of, the one true of both words that does not name its own; a rule breaker falls out, with no second call */
+  assert.ok(r1.filter((e) => e.k === "desc").every((e) => /^大家都见过的/.test(e.t)));
+  assert.ok(!p.calls.some((r) => /\.d1$/.test(r.who) && isRetry(r)));
   assert.ok(app.els.log.children.some((c) => JSON.stringify(c, (k, v) => (k === "parentNode" ? undefined : v)).includes("猜旁边的词：隔壁的词")));
+});
+
+test("round 1: three clues from three sides, other ones for the next seat, and not what the table has heard already", async () => {
+  const ai = (req) => /"try"/.test(asked(req)) && +req.who[4] === 1
+    ? JSON.stringify({ think: "稳", near: "旁边", try: [["守着这里，不能走开", 9, 9, 3], [["手机一直开着", "家里总会问几点回", "第二天有点困", "偶尔会多发点钱", "同事轮流来做", "晚上灯还亮着"][+req.who[1] - 1], 8, 8, 3]] })
+    : smartAi(req);
+  const p = pad({ ai }), app = bootDom(FILE, { pad: p, seed: 7 });
+  await run(app, () => false, 5);
+  pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
+  await run(app, () => over(p));
+  const said = p.saves.game.log.filter((e) => e.k === "desc" && e.r === 1).map((e) => e.t);
+  assert.equal(said.filter((t) => /守着/.test(t)).length, 1, said.join(" / "));
+  assert.equal(new Set(said).size, 6);
+  const sides = p.calls.filter((r) => /\.d1$/.test(r.who)).map((r) => /one from each of these sides \(([^)]+)\)/.exec(lastMsg(r))[1]);
+  assert.equal(new Set(sides).size, 6, "every seat is given its own three sides");
+  /* the word goes unsaid in the discussion: nearly half of them used to be sent back, most likely for naming it */
+  assert.ok(p.calls.filter((r) => /\.t1$/.test(r.who)).every((r) => /For your word say "咱们的词"/.test(lastMsg(r))));
 });
 
 test("a clue too short is sent back; your going out says so, opens the words and is noted in the result", async () => {
@@ -612,7 +649,7 @@ test("the AI's level: a private read a round, quick in the middle, with the mode
   const ai = (req) => {
     const q = lastMsg(req), may = /You may vote for seats ([\d, ]+)\./.exec(q);
     if (may) return JSON.stringify({ vote: +may[1].split(",")[0], jab: "" });
-    if (/take a moment to think this round over/.test(q)) return JSON.stringify({ think: "秘密笔记" + req.who, near: "邻词", sus: { 1: 10 } });
+    if (isRead(req)) return JSON.stringify({ think: "秘密笔记" + req.who, near: "邻词", marks: marks(req) });
     return JSON.stringify({ say: "日常会用到的东西" + req.who });
   };
   for (const level of [null, 2, 0]) {
@@ -627,7 +664,7 @@ test("the AI's level: a private read a round, quick in the middle, with the mode
     const g = p.saves.game, m1 = p.calls.filter((r) => /^s\d\.m1$/.test(r.who)), ends = p.calls.filter((r) => /\.end$/.test(r.who));
     assert.equal(g.level, level === null ? 1 : level);
     assert.equal(m1.length, level === 0 ? 0 : 6, "every AI seat thinks once in round 1");
-    assert.ok(m1.concat(ends).every((r) => level === 2 ? r.quick === undefined && r.max === 1500 : r.quick === true && r.max < 500));
+    assert.ok(m1.concat(ends).every((r) => level === 2 ? r.quick === undefined && r.max >= 1500 : r.quick === true && r.max <= 600));
     assert.ok(p.calls.filter((r) => /\.[dtv]\d$/.test(r.who)).every((r) => r.quick === true), "what is said at the table is always quick");
     if (level === 0) { assert.ok(/"sus"/.test(asked(p.calls.find((r) => /\.v1$/.test(r.who)))), "with no read the vote carries the scores"); continue; }
     const r1 = g.log.filter((e) => e.r === 1), talks = r1.filter((e) => e.k === "talk");
@@ -678,9 +715,14 @@ test("the reads run in the background: a seat speaks as soon as its own is there
   assert.equal(p.held.length, 3, "three at once, as many as the runtime runs for an app");
   const order = p.saves.game.log.filter((e) => e.k === "desc").map((e) => e.s + 1);
   assert.deepEqual(p.held.map((h) => +h.req.who[1]), order.slice(0, 3), "in speaking order");
+  /* the table shows one seat at a time: the reads of the others are not on the screen (the owner, 2026-12-25) */
+  const blinking = () => [1, 2, 3, 4, 5, 6].filter((k) => app.els["seat" + (k - 1)] && app.els["seat" + (k - 1)].classList.contains("think"));
+  assert.deepEqual(blinking(), [order[0]], "dots on the seat whose turn it is, on no other");
   p.held[0].answer();
   await run(app, () => p.saves.game.log.some((e) => e.k === "talk"), 400);
   assert.equal(p.saves.game.log.find((e) => e.k === "talk").s + 1, order[0], "the first seat has spoken while the others still think");
+  await run(app, () => blinking().length > 0, 400);
+  assert.deepEqual(blinking(), [order[1]], "then on the next one");
   /* a read whose line fails is left out: its seat speaks all the same */
   const at = p.held.length; p.held[1].fail("timeout");
   await run(app, () => p.saves.game.log.filter((e) => e.k === "talk").length > 1, 400);
@@ -790,7 +832,7 @@ test("the words streamed while a seat types stop short of any part of its word",
   const p = pad({ ai: smartAi });
   const chat = p.ai.chat, held = [];
   p.ai.chat = (req) => {
-    if (held.length) return chat(req);
+    if (held.length || !/\.t1$/.test(req.who)) return chat(req);
     let answer; const pr = new Promise((ok) => { answer = ok; }); pr.stop = () => {};
     held.push({ req, answer });
     return pr;
@@ -798,7 +840,7 @@ test("the words streamed while a seat types stop short of any part of its word",
   const app = bootDom(FILE, { pad: p, seed: 7 });
   await run(app, () => false, 5);
   pick(app, "watch"); await run(app, () => false, 3); click(app.els.go);
-  await run(app, () => held.length > 0, 50);
+  await run(app, () => held.length > 0 && app.els.typingText);
   const req = held[0].req, word = wordIn(req);
   /* the fake page finds an element by id in its own table: the typing line is app.els.typingText */
   const shown = () => app.els.typingText.textContent.trim();
@@ -902,6 +944,21 @@ test("the referee reads your lines: a rule's own words come back, an ok or a fai
   assert.ok(p.saves.game.log.some((e) => e.k === "talk" && e.t === "有人说得太含糊了"), "the referee failing let your view through");
 });
 
+test("HOME is held in the recording too, and let go on the menu", async () => {
+  const p = pad({ ai: smartAi }), app = bootDom(FILE, { pad: p, seed: 4 }), last = () => p.guards[p.guards.length - 1];
+  await run(app, () => false, 5);
+  assert.ok(!last(), "the menu leaves at a tap");
+  pick(app, "demo"); await run(app, () => false, 3);
+  assert.match(last(), /回放还开着/);
+  click(app.els.stop); click(app.els.sheetBtns.children[app.els.sheetBtns.children.length - 1]);
+  assert.equal(last(), null, "back on the menu it is a tap again");
+});
+
+test("the export says which version it was played on", () => {
+  const v = JSON.parse(fs.readFileSync("registry/apps/odd-word/manifest.json", "utf8")).version;
+  assert.ok(fs.readFileSync("registry/apps/odd-word/src/game.js", "utf8").includes('var VERSION = "' + v + '"'));
+});
+
 test("a game on: HOME must be held, the menu button and the back key open a menu over the table, and it ends with a review", async () => {
   const p = pad({ ai: smartAi });
   const app = bootDom(FILE, { pad: p, seed: 4 });
@@ -923,7 +980,7 @@ test("a game on: HOME must be held, the menu button and the back key open a menu
   p.handlers.back.forEach((f) => f());
   assert.equal(app.els.sheet.hidden, true, "and closes it");
   await run(app, () => over(p));
-  assert.equal(p.guards[p.guards.length - 1], null, "over: HOME leaves at a tap again");
+  assert.match(p.guards[p.guards.length - 1], /走了就没了/, "over: held still, there is the review to read");
   const row = app.els.act.children[app.els.act.children.length - 1];
   assert.equal(row.className, "row end");
   assert.deepEqual(row.children.map((b) => b.textContent), ["再来一局", "回顾", "回菜单"]);

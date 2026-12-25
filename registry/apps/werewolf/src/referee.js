@@ -198,9 +198,11 @@ var WWRef = (function () {
      saw that one werewolf had opened or joined every one of those cases.
      days: [{d, by: [{t, from: [seats, in the order they spoke]}]}]; top: the most pressed player of today, with two voices or more;
      out: the players put out by a vote, not proven good, with who pressed them that day; again: players in who pressed more than one
-     of those; fell: players who died in the night and whom, still in, they had pressed the day before */
+     of those, yes and not: the players in who voted for them that day, and who had a vote and did not; fell: the night's dead, whom of the
+     players in they had pressed or voted for the day before (t; not for a seer claim, whom the werewolves kill for the claim), and who of
+     the players in had voted for them (by; words against them say much less, docs/design/werewolf.md, "Finding them") */
   function cases(w) {
-    var p = proven(w), days = [], by = {}, r = { days: days, top: null, out: [], again: [], fell: [] };
+    var p = proven(w), days = [], by = {}, last = null, r = { days: days, top: null, out: [], again: [], fell: [] };
     function dayOf(d) { if (!by[d]) { by[d] = { d: d, by: [] }; days.push(by[d]); } return by[d]; }
     w.events.forEach(function (e) {
       if (e.k === "speak" && e.against) e.against.forEach(function (t) {
@@ -210,11 +212,20 @@ var WWRef = (function () {
       });
       if (e.k === "out" && !p.good[e.s]) {
         var c1 = by[e.d], o1 = c1 && c1.by.filter(function (o) { return o.t === e.s; })[0];
-        r.out.push({ s: e.s, d: e.d, from: o1 ? o1.from.slice() : [] });
+        r.out.push({ s: e.s, d: e.d, from: o1 ? o1.from.slice() : [], yes: last.voters.filter(function (x) { return w.alive[x] && last.votes[x] === e.s; }), not: last.voters.filter(function (x) { return w.alive[x] && last.votes[x] !== e.s; }) });
       }
-      if (e.k === "dawn" && by[e.d - 1]) e.dead.forEach(function (x) {
-        var t = by[e.d - 1].by.filter(function (o) { return o.from.indexOf(x) >= 0 && w.alive[o.t]; }).map(function (o) { return o.t; });
-        if (t.length) r.fell.push({ s: x, d: e.d, t: t });
+      if (e.k === "votes") last = e;
+      if (e.k === "dawn" && e.d > 1) e.dead.forEach(function (x) {
+        var c2 = by[e.d - 1], t = [], b = [];
+        function add(list, s) { if (w.alive[s] && list.indexOf(s) < 0) list.push(s); }
+        if (c2) c2.by.forEach(function (o) { if (o.from.indexOf(x) >= 0) add(t, o.t); });
+        w.events.forEach(function (v) {
+          if (v.k !== "votes" || v.d !== e.d - 1) return;
+          if (v.votes[x] != null) add(t, v.votes[x]);
+          v.voters.forEach(function (s) { if (v.votes[s] === x) add(b, s); });
+        });
+        if (w.events.some(function (v) { return v.s === x && v.claim && v.claim.role === "seer"; })) t = [];
+        if (t.length || b.length) r.fell.push({ s: x, d: e.d, t: t, by: b });
       });
     });
     days.forEach(function (c) { c.by.sort(function (a, b) { return b.from.length - a.from.length || a.t - b.t; }); });

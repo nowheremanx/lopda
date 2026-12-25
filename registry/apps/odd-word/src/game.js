@@ -18,7 +18,12 @@
   /* a clue: 5 to 25 characters, or 3 to 15 words in English; a view in the discussion a little longer */
   var CLUE = LANG === "en" ? { min: 3, max: 15, chars: 100 } : { min: 5, max: 25, chars: 25 };
   var MAX_CLUE = CLUE.chars, MAX_TALK = LANG === "en" ? 90 : 30, MAX_NOTE = LANG === "en" ? 400 : 200, MAX_POST = LANG === "en" ? 160 : 60;
+  /* a model counts characters badly: a line somewhat over the length it was asked for is said all the same, and yours too. In two
+     played games (2026-12-25) two thirds of the discussion's answers were sent back, most for a few characters too many: a second
+     call each, and twice the rule bot spoke for a seat. */
+  function roomy(max) { return Math.round(max * 1.6); }
   var N_SEATS = 6, MAX_ROUNDS = 8;
+  var VERSION = "0.18.0"; /* the manifest's, for the export: which prompts a sent-in game was played on */
   var S = null, running = false, live = null, aiState = "none", saved = null;
   var lines = [], setup = null, setMode = "watch", bench = OW_BENCH.empty(), pick = -1;
   var $ = function (id) { return document.getElementById(id); };
@@ -151,14 +156,18 @@
         ? "the undercover is as many as the others (one against one)" : "the undercovers still in are as many as the others (two against two)") +
       ", or if an undercover is still in after round " + MAX_ROUNDS + ".\n\n" +
       "HOW TO PLAY\n" +
-      "- Work out your side first, again every turn. The words are close, so every clue sounds near yours; ask of each whether " +
-      "someone holding YOUR word would say it. Several clues that suit a neighbour of your word better (a violin when you hold a " +
-      "cello) mean you are an undercover.\n" +
+      "- Work out your side first. Of each clue ask one thing only: is it TRUE of your word? Vivid, strange, short or plain wording " +
+      "proves nothing (for a lighthouse, both \"a candle for ships\" and \"a tall white tower\" are true). At most " + (one ? "ONE other player holds" : "TWO other players hold") +
+      " another word: when more clues than that are not true of yours, the different word is YOURS.\n" +
+      "- \"Too vague\", \"reciting\" or \"acting\" is no reason against anybody. A broad clue that is true of your word, an example or an " +
+      "explanation that fits it speaks FOR its player; only what is not true of your word speaks against.\n" +
+      "- What fits your word and none of its neighbours (for a lighthouse: it guides ships at night) most likely comes from a player with your " +
+      "word. What fits the neighbours just as well (it is tall) tells nothing: whoever has said only such things so far is the one to ask.\n" +
       "- Common word: hunt the undercover" + (one ? "" : "s") + ", name the clue that does not fit, push the vote. Probably undercover: hide, say what " +
-      "fits the others' word too, turn the vote onto someone else.\n" +
+      "fits the others' word too, turn the vote onto someone else, and never insist on a clue that fits only your own word.\n" +
       "- A clue is true of your word but never the one thing only your word has (for a cello: held between the knees): that gives you " +
       "away, or hands the undercover your word. Early on, say something the neighbouring word shares. No judging players in a clue.\n" +
-      "- In the discussion answer what was said, call people by name, and do not say what kind of thing your word is. Never repeat a " +
+      "- In the discussion answer what was said, call people by name (never \"seat 3\" or a bare number), and do not say what kind of thing your word is. Never repeat a " +
       "clue or a reason, yours or anyone's.\n" +
       /* the count, said as a rule of its own: with the count only in the setup line, models playing a one-undercover game
          still accused two players of teaming up (owner, 2026-12-22) */
@@ -169,40 +178,91 @@
       "- Never say your word or any part of it (" + (LANG === "en" ? "any of its words" : "any two of its characters in a row") +
       "), a sound-alike, its spelling or a translation. No insults.\n" +
       "- Write \"think\" first: a private thought (at most " + MAX_WHY + " characters), what you believe now and why.\n" +
-      "Write everything in " + (LANG === "en" ? "English" : "simplified Chinese") + ".";
+      "Write everything in " + (LANG === "en" ? "English" : "simplified Chinese: the undercover is 卧底, a common player 平民") + ".";
   }
   /* who sits where: the same all game, so it stays in the part of the prompt that never changes */
   function table() {
     return "THE TABLE: " + S.seats.map(function (s, j) { return "seat " + (j + 1) + " " + LoAgents.quote(s.name, 12); }).join(", ") + ".";
   }
   function system() { return rules() + "\n\n" + table(); }
-  /* the seat's card, its word, its own clues and the referee's facts for this turn */
+  /* the seat's card, its word, its own clues and the referee's facts for this turn. The card is left out where a clue is thought of
+     or judged: told that it is only for the manner of speaking, 吃货 still said 「没饭吃的时候，它就是我的救星」 of a power bank and 怀旧
+     「吵醒全家不道歉」 of an alarm clock, and both were voted out in round 1 (two played games, 2026-12-25). */
   function secret(i, kind) {
-    var s = S.seats[i], c = OW_CARDS[s.card], mine = S.log.filter(function (e) { return e.s === i && e.k === "desc"; });
-    return "You are seat " + (i + 1) + ", named " + s.name + ". " + c.description + " " + c.personality + " A line in your manner: " + c.mes_example +
+    var s = S.seats[i], c = OW_CARDS[s.card], plain = kind === "clue" || kind === "read", mine = S.log.filter(function (e) { return e.s === i && e.k === "desc"; });
+    return "You are seat " + (i + 1) + ", named " + s.name + "." + (plain ? "" : " YOUR MANNER, for how you talk and never for how you judge or vote: " +
+      c.description + " " + c.personality + " A line in it: " + c.mes_example) +
       "\nYOUR WORD: " + wordOf(i) + "." +
       (mine.length ? "\nYour own clues so far: " + mine.map(function (e) { return LoAgents.quote(e.t, 110) + (e.bot ? " (the game spoke for you)" : ""); }).join(" ") : "") +
       (kind === "end" ? "" : "\nTHE REFEREE'S FACTS (certain):\n- " + OWRef.facts(S, i, kind, order()).join("\n- "));
   }
   /* what this seat thought: every thought of this round, and of each round before its private read, or its last thought */
-  function notes(i) {
+  function notes(i, kindOf) {
     var by = {}, out = [];
     S.log.forEach(function (e) { if (e.s === i && e.w && !e.bot) (by[e.r] = by[e.r] || []).push(e); });
-    var now = S.read && S.read[i];
-    if (now && now.r === S.round && now.v && !now.put) (by[S.round] = by[S.round] || []).push({ k: "note", w: now.v.w, near: now.v.near, side: now.v.side });
+    var now = noteOf(i);
+    if (now) (by[S.round] = by[S.round] || []).push({ k: "note", w: now.w, near: now.near });
     Object.keys(by).map(Number).sort(function (a, b) { return a - b; }).forEach(function (r) {
       var rd = by[r].filter(function (e) { return e.k === "note"; });
       (r === S.round ? by[r] : rd.length ? rd : by[r].slice(-1)).forEach(function (e) {
         out.push("Round " + r + ", " + ({ desc: "your clue", talk: "the discussion", def: "tied", vote: "your vote", note: "your read", last: "last words" }[e.k] || e.k) + ": " +
-          LoAgents.quote(e.w, MAX_NOTE) + (e.near ? " You guessed the neighbouring word is " + LoAgents.quote(e.near, 12) + "." : "") +
-          (e.side && e.side !== "unsure" ? " You took yourself for " + (e.side === "odd" ? "an undercover." : "common.") : ""));
+          LoAgents.quote(e.w, MAX_NOTE) + (e.near ? " You guessed the neighbouring word is " + LoAgents.quote(e.near, 12) + "." : ""));
       });
     });
-    return out.length ? "(only you see these; change your mind when the facts change)\n" + out.join("\n") : "";
+    var od = kindOf === "end" ? "" : verdict(i);
+    return out.length || od ? "(only you see these; change your mind when the facts change)\n" + out.concat(od ? [od] : []).join("\n") : "";
+  }
+  /* ---------- a seat's own marks, and what follows from them (src/mind.js) ----------
+     Each clue is marked once, in the private read: how true it is of the marker's own word. The marks stay in the log with the
+     read; the arithmetic over all of them, and over the sides told of those who are out, is done here, not by the model. */
+  function noteOf(i) { var now = S.read && S.read[i]; return now && now.r === S.round && now.v && !now.put ? now.v : null; }
+  function marksBy(i) {
+    var out = {}, add = function (r, m) { if (m) Object.keys(m).forEach(function (s) { (out[s] = out[s] || {})[r] = m[s]; }); };
+    S.log.forEach(function (e) { if (e.k === "note" && e.s === i) add(e.r, e.marks); });
+    var v = noteOf(i); if (v) add(S.round, v.marks);
+    return out;
+  }
+  /* the others' clues of this round, and of any round this seat has not marked (a read that was lost), by the game's rule bots left out */
+  function unmarked(i) {
+    var by = marksBy(i), last = {};
+    S.log.forEach(function (e) { if (e.k === "desc" && e.s !== i && !e.bot && !(by[e.s] && by[e.s][e.r] != null)) last[e.s] = e; });
+    return Object.keys(last).map(Number).map(function (s) { return last[s]; });
+  }
+  function oddsOf(i) {
+    var by = marksBy(i), m = {}, told = {}, n = 0;
+    Object.keys(by).forEach(function (s) { m[s] = Object.keys(by[s]).map(function (r) { n++; return by[s][r]; }); });
+    S.log.forEach(function (e) { if (e.k === "out") told[e.s] = "civ"; else if (e.k === "odd") told[e.s] = "odd"; });
+    return n ? OWMind.odds({ n: count(), k: S.odd.length, me: i, marks: m, told: told }) : null;
+  }
+  function pct(x) { return Math.max(1, Math.min(99, Math.round(100 * x))); }
+  function nearNow(i) {
+    var v = noteOf(i), w = v && v.near || "";
+    if (!w) S.log.forEach(function (e) { if (e.s === i && e.near) w = e.near; });
+    return w;
+  }
+  /* the seats still in, the likeliest undercover first */
+  function ranked(i, o) { return others(i).sort(function (a, b) { return o.by[b] - o.by[a] || a - b; }); }
+  /* the seats whose clues so far fit the marker's own word and hardly another: with it, most likely */
+  function clear(o, rk) {
+    var mean = 0; rk.forEach(function (j) { mean += o.by[j] / rk.length; });
+    var a = rk.filter(function (j) { return o.by[j] < 0.6 * mean; }).slice(-3).map(function (j) { return S.seats[j].name; });
+    return a.length ? " Most likely with you, by what they said: " + a.join(", ") + "." : "";
+  }
+  function verdict(i) {
+    var o = oddsOf(i); if (!o) return "";
+    var d = OWMind.side(o.me), near = nearNow(i), nq = near ? " (most likely " + LoAgents.quote(near, 12) + ")" : "", rk = ranked(i, o);
+    var list = rk.slice(0, 3).map(function (j) { return "seat " + (j + 1) + " " + S.seats[j].name + " " + pct(o.by[j]); }).join(", ");
+    return "WHAT FOLLOWS FROM YOUR OWN MARKS (worked out for you, in chances of 100): that YOU hold the undercover word: " + pct(o.me) + ". " +
+      (d === "odd" ? "So you are the UNDERCOVER and the others' word is another one" + nq + ". From now on talk as if you held that word, never " +
+          "say your own clue was the exact one, and get somebody else voted out." +
+          (S.odd.length > 1 && o.by[rk[0]] > 0.4 ? " Likely your partner: seat " + (rk[0] + 1) + " " + S.seats[rk[0]].name + "." : "")
+        : (o.by[rk[0]] - o.by[rk[rk.length - 1]] < 0.08 ? "Nobody among the others stands out yet, so ask and do not accuse: " : "Most likely an undercover among the others: ") +
+          list + "." + clear(o, rk) + (d === "civ" ? " You hold the common word: go after the first of these."
+          : " Your side is not clear yet: say only what is true of both words" + nq + "."));
   }
   /* the messages for seat i's turn */
   function turn(i, kind, question, answer) {
-    return LoAgents.prompt({ rules: system(), log: OWRef.record(S), secret: secret(i, kind), memo: notes(i), question: question, answer: answer });
+    return LoAgents.prompt({ rules: system(), log: OWRef.record(S), secret: secret(i, kind), memo: notes(i, kind), question: question, answer: answer });
   }
   /* an answer's line and thought: the AI's {say, why}, or a rule bot's plain line */
   /* why a rule bot played the turn, and how many times the runtime sent the call first */
@@ -215,6 +275,7 @@
     if (x.sus) (m = m || {}).sus = x.sus;
     if (x.near) (m = m || {}).near = x.near;
     if (x.side) (m = m || {}).side = x.side;
+    if (x.marks) (m = m || {}).marks = x.marks;
     return m;
   }
   /* the word an agent guesses sits next to its own: private, kept for the review */
@@ -294,13 +355,16 @@
   }
   /* a line of yours that the program let through goes to the referee first (a game you play, not a recording) */
   function judged(kind, t, go) {
-    if (judging) return;
+    /* one line a turn: a second press while the first was being read, or just after, said it twice, and the table then voted
+       twice over (a played game, 2026-12-25) */
+    if (judging || !askingYou) return;
     if (!t || S.mode !== "play" || !PAD.ai) { go(); return; }
     judging = true; $("hint").textContent = T.refWait;
     var game = S.game;
     referee(kind, t).then(function (rule) {
       judging = false;
-      if (!running || !S || S.game !== game) return;
+      if (!running || !askingYou || !S || S.game !== game) return;
+      if (rule === "judge" && kind !== "d") rule = "ok"; /* talking about people is what the discussion is for */
       if (rule && rule !== "ok" && T.ref[rule]) { $("hint").textContent = T.ref[rule]; PAD.sfx("err"); return; }
       go();
     });
@@ -338,30 +402,65 @@
     if (!S.trace) S.trace = [];
     if (S.trace.length >= TRACE_MAX) return;
     var u = r.usage || {}, e = { who: o.who, line: o.line || "", via: r.via, tries: r.tries, ms: ms,
-      "in": u["in"] || 0, out: u.out || 0, cached: u.cached || 0, text: String(r.text || "").slice(0, 200) };
+      "in": u["in"] || 0, out: u.out || 0, cached: u.cached || 0, text: String(r.text || "").slice(0, 400) };
     if (r.why) e.why = r.why;
     if (sent > 1) e.sent = sent;
     S.trace.push(e);
   }
   function streaming(i) { return function (piece, all) { var m = /"say"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); if (m) liveLine(i, m[1]); }; }
+  /* a clue: three thought of in one answer, each marked by the model, and the best one is said (OWMind.pickClue). Until 0.16 it
+     was the first that came to mind: 「雨后天边出现的一道彩色光带」 opened a game about a rainbow. A clue the rules forbid falls out here
+     instead of costing a second call. */
+  function clueBad(t, i) {
+    var len = clueLen(t);
+    return LoAgents.checkLine(t, { max: MAX_CLUE, banned: banOf(i) }) ||
+      (len === "short" ? "the clue is too short: " + (LANG === "en" ? "at least 3 words" : "at least 5 characters") : null) ||
+      (len === "long" ? "the clue is too long: " + (LANG === "en" ? "at most 15 words" : "at most 25 characters") : null) ||
+      (said(t) ? "that clue was already said; give a new one" : null) ||
+      (namesIn(t, i).length ? "the clue part is only for describing your word: no names and no judging other players " +
+        "here, keep that for the discussion" : null);
+  }
+  /* how many pieces of the clues already given a new one uses again: two characters in a row, or a word of four letters and more.
+     In a played game (值班, 2026-12-25) ten clues of fifteen were 「守着…不能走开」 in other words, and the table had nothing to tell apart. */
+  function pieces(t) {
+    var out = {}, k, c = String(t).toLowerCase();
+    if (LANG === "en") { (c.match(/[a-z']{4,}/g) || []).forEach(function (w) { out[w] = 1; }); return out; }
+    c = c.replace(/[^\u4e00-\u9fff]+/g, " ");
+    for (k = 0; k < c.length - 1; k++) if (c[k] !== " " && c[k + 1] !== " ") out[c[k] + c[k + 1]] = 1;
+    return out;
+  }
+  function echo(t) {
+    var old = {}, n = 0;
+    S.log.forEach(function (e) { if (e.k === "desc") Object.keys(pieces(e.t)).forEach(function (w) { old[w] = 1; }); });
+    Object.keys(pieces(t)).forEach(function (w) { if (old[w]) n++; });
+    return n;
+  }
+  /* the sides a seat looks at its word from, three a turn and not the same three as the seat before */
+  var SIDES = ["when or where you meet it", "who has to do with it", "how it looks, sounds or feels", "what you do with it or it does to you",
+    "what people say or grumble about it", "what comes before it, after it or along with it"];
+  function sides() { var a = S.turn + S.round; return [0, 1, 3].map(function (d) { return SIDES[(a + d) % SIDES.length]; }).join("; "); }
   function askClue(i) {
+    var heard = S.log.some(function (e) { return e.k === "desc" && e.s !== i; });
     return agentAsk(i, {
-      who: "s" + (i + 1) + ".d" + S.round, max: 300, onText: streaming(i),
+      who: "s" + (i + 1) + ".d" + S.round, max: 450,
       messages: turn(i, "clue", "Your clue for round " + S.round + ": one sentence, " + (LANG === "en" ? "3 to 15 words" : "5 to 25 characters") +
-        ", something nobody has said yet. First write in \"near\" your best guess of the word next to yours (the one the " +
-        "other side holds), then give a clue that is true of BOTH your word and that guess. If it is only true of yours, it " +
-        "gives you away: pick another.", '{"think": "...", "near": "...", "say": "..."}'),
+        ", a new idea, not one already given in other words. Work it out in this order.\n" +
+        (heard ? "\"table\": the ONE word all the others' clues so far describe best together, as a stranger would guess it. If that is not " +
+          "your word, you are most likely the undercover and it is theirs.\n" : "") +
+        "\"near\": the other word in play: " + (heard ? "\"table\" when that is not your word, else " : "") + "your best guess of the word next to yours.\n" +
+        "\"try\": THREE different clues, one from each of these sides (" + sides() + "), each with three marks from 0 to 10: how true it is of your word, how true it is of \"near\", and " +
+        "how surely a stranger would name your word from this clue alone. Aim for true of both and not naming it: at a lighthouse, " +
+        "\"" + (LANG === "en" ? "it flashes to guide ships" : "一闪一闪给船指路") + "\" names it (10), \"" + (LANG === "en" ? "people travel there for photos" : "很多人专门跑去拍照") +
+        "\" does not (3). Plain words: a stranger who knows the word must see at once why it is true, so no joke, no riddle and no picture. " +
+        "The game says the best of the three.",
+        '{"think": "...", ' + (heard ? '"table": "...", ' : "") + '"near": "...", "try": [["<clue>", 0-10, 0-10, 0-10], ["<clue>", ...], ["<clue>", ...]]}'),
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
-        var t = clean(j && j.say);
-        var len = clueLen(t);
-        var bad = LoAgents.checkLine(t, { max: MAX_CLUE, banned: banOf(i) }) ||
-          (len === "short" ? "the clue is too short: " + (LANG === "en" ? "at least 3 words" : "at least 5 characters") : null) ||
-          (len === "long" ? "the clue is too long: " + (LANG === "en" ? "at most 15 words" : "at most 25 characters") : null) ||
-          (said(t) ? "that clue was already said; give a new one" : null) ||
-          (namesIn(t, i).length ? "the clue part is only for describing your word: no names and no judging other players " +
-            "here, keep that for the discussion" : null);
-        return bad ? { error: bad + "." } : { value: { say: t, why: thought(j), near: nearOf(j) } };
+        var bad = "", ok = OWMind.tries(j).filter(function (c) {
+          c.say = clean(c.say); var b = clueBad(c.say, i); if (b && !bad) bad = b; c.echo = b ? 0 : echo(c.say); return !b;
+        });
+        var c = OWMind.pickClue(ok);
+        return c ? { value: { say: c.say, why: thought(j), near: nearOf(j) } } : { error: (bad || "write three clues in try") + "." };
       },
       fallback: function () { return T.botClues[rnd(T.botClues.length)]; }
     });
@@ -373,15 +472,17 @@
     return agentAsk(i, {
       who: "s" + (i + 1) + ".v" + S.round, max: 250,
       messages: turn(i, "vote", (S.pk ? "A runoff: seats " + S.pk.map(function (j) { return j + 1; }).join(" and ") + " tied. " : "") +
-        "Vote for the seat you think holds the undercover word (or, if that is you, the one you want out). You may vote for seats " +
-        can.map(function (j) { return j + 1; }).join(", ") + ". Add one short jab at that player, at most " + MAX_JAB + " characters." +
+        "Vote for the seat you think holds the undercover word (or, if that is you, the one you want out)." +
+        (sus || !oddsOf(i) ? "" : " Go by what follows from your marks; only something said since that does not fit is a reason to change it, and being accused " +
+          "by them is not.") + " You may vote for seats " +
+        can.map(function (j) { return j + 1; }).join(", ") + ". Add one short jab at that player, at most " + MAX_JAB + " characters: what in their clue does not fit, in plain words." +
         (sus ? " In \"sus\" score how much you suspect each player." : ""),
         '{"think": "...", ' + (sus ? susAnswer(i) + ", " : "") + '"vote": <seat number>, "jab": "..."}'),
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
         var v = j && +j.vote - 1;
         if (can.indexOf(v) < 0) return { error: "vote must be one of seats " + can.map(function (k) { return k + 1; }).join(", ") + "." };
-        var t = clean(j.jab), bad = t ? LoAgents.checkLine(t, { max: MAX_JAB, banned: banOf(i) }) : null;
+        var t = clean(j.jab), bad = t ? LoAgents.checkLine(t, { max: roomy(MAX_JAB), banned: banOf(i) }) : null;
         return bad ? { error: bad + "." } : { value: { vote: v, jab: t, why: thought(j), sus: suspicion(j, i) } };
       },
       fallback: function () { return { vote: botVote(i, can), jab: "" }; }
@@ -395,35 +496,77 @@
       messages: turn(i, def ? "def" : "talk", def
         ? "You are tied with " + S.pk.filter(function (j) { return j !== i; }).map(function (j) { return S.seats[j].name; }).join(" and ") +
           ". Say one line to the table for yourself, at most " + MAX_TALK + " characters."
-        : "The discussion: say your one view on this round's clues, at most " + MAX_TALK + " characters. Call people by name.",
+        : "The discussion: one line to the table, at most " + MAX_TALK + " characters. Call people by name. " + move(i) +
+          " Talk like a person at a table, in plain words anybody can follow: which clue you mean, and what it fits or does not fit. No figure " +
+          "of speech, no \"X is too vague\", no line like one already said. For your word say \"" + (LANG === "en" ? "our word" : "咱们的词") + "\", never the word.",
         '{"think": "...", "say": "..."}'),
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
-        var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: MAX_TALK, banned: banOf(i) });
+        var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: roomy(MAX_TALK), banned: banOf(i) });
         return bad ? { error: bad + "." } : { value: { say: t, why: thought(j) } };
       },
       fallback: function () { return def ? T.botDef : T.botTalk[rnd(T.botTalk.length)]; }
     });
   }
+  /* what a seat might do with its line, by what it believes and whose turn it is, so six lines are not six times 「某某的线索太偏，我投某某」 */
+  function move(i) {
+    var o = oddsOf(i); if (!o) return "Say what you make of one clue, or ask its player about it.";
+    var d = OWMind.side(o.me), top = ranked(i, o)[0], name = S.seats[top].name, turnOf = (i + S.round + S.turn) % 3, hit = {}, inn = others(i);
+    S.log.forEach(function (e) {
+      if (e.r === S.round && e.k === "talk") inn.forEach(function (j) { if (j !== e.s && e.t.indexOf(S.seats[j].name) >= 0) hit[j] = (hit[j] || 0) + 1; });
+    });
+    var first = "If somebody put something to you, answer that first. ";
+    if (d === "odd") {
+      var prey = inn.slice().sort(function (a, b) { return (hit[b] || 0) - (hit[a] || 0); })[0];
+      return first + ["Explain your own clue so that it fits the others' word too.",
+        hit[prey] ? "Join the doubt about " + S.seats[prey].name + " with a reason of your own." : "Raise a doubt about the player whose clue says least.",
+        "Agree with a clue that everybody likes, then turn to another player with a question."][turnOf];
+    }
+    var safe = inn.filter(function (j) { return hit[j] && o.by[j] < 0.12; })[0];
+    if (d === "civ" && safe != null && turnOf === 1) return first + S.seats[safe].name + " is being pressed though their clue is true of your word: stand up for them, and turn to " + name + ".";
+    if (d === "civ" && o.by[top] >= 0.3) return first + ["Ask " + name + " one question about their clue that is easy to answer with the common word and hard without it.",
+      "Set " + name + "'s clue beside another player's and say where the two part.",
+      "Say what in " + name + "'s clue does not sit right with you" + (hit[top] > 1 ? ", something the others have not said yet." : ".")][turnOf];
+    return first + ["Pick the clue that would suit almost anything and ask its player for more.", "Say which two clues sound least alike.",
+      "Ask " + name + " what they meant by their clue."][turnOf];
+  }
   /* the private read of a round, levels 1 and 2: nobody hears it; on level 2 the model thinks for as long as it likes. A
      read that fails is left out (the seat's talk, right after it, says that the line dropped). */
   function askReflect(i) {
+    var todo = unmarked(i), seats = todo.map(function (e) { return e.s; }), u = S.odd.length;
     var o = {
-      who: "s" + (i + 1) + ".m" + S.round, max: S.level > 1 ? 1500 : 450,
-      messages: turn(i, "read", "Before the discussion, take a moment to think this round over. Nobody hears this. Go through the " +
-        "clues seat by seat: does each fit your word, or a neighbour of it better? Then settle: which side are you on, who looks " +
-        "like an undercover, what is the word next to yours? In \"think\" write your read (at most " + MAX_NOTE + " characters), in " +
-        "\"side\" what you hold, in \"sus\" how much you suspect each player, 0 to 100.",
-        '{"think": "...", "side": "common" | "undercover" | "unsure", "near": "...", ' + susAnswer(i) + '}'),
+      who: "s" + (i + 1) + ".m" + S.round, max: S.level > 1 ? 1800 : 600,
+      messages: turn(i, "read", "Before the discussion, judge the clues. Nobody hears this. Your word is " + LoAgents.quote(wordOf(i), 20) + ".\n" +
+        "\"marks\": for each of these clues first write the everyday word it brings to mind on its own, as if you did not know yours, then two " +
+        "marks from 0 to 10. TRUE: how true it is of YOUR word: 10 it is exactly your word, 7 plainly true of it, 4 only with a stretch, 0 not " +
+        "true. Be strict: what suits the word it brought to mind but is not plainly true of yours gets 4 or less, however close the two are. " +
+        "ONLY: how much it fits your word alone: 10 no neighbouring word does this, 5 some do, 0 they do it just as well. For a lighthouse, " +
+        "\"it guides ships at night\" is 10, 9 and \"it is tall\" 10, 1. Judge the meaning, not the wording.\n" + todo.map(function (e) { return "seat " + (e.s + 1) + ": " + LoAgents.quote(e.t, 110); }).join("\n") +
+        "\n\"near\": the other word in play. If more than " + (u === 1 ? "one" : "two") + " of the clues got 4 or less in TRUE, the different word is YOURS, and " +
+        "\"near\" is what those clues describe; else your best guess. The two words are always close neighbours of one kind (lighthouse and " +
+        "watchtower), so never a word that one stray clue brings to mind.\n" +
+        "\"think\": your read of the round in at most " + MAX_NOTE + " characters: which side that puts you on, and whom you doubt over which clue.",
+        '{"marks": {' + seats.map(function (k) { return '"' + (k + 1) + '": ["<word>", TRUE, ONLY]'; }).join(", ") + '}, "near": "...", "think": "..."}'),
       validate: function (j) {
-        var t = clip(j && j.think, MAX_NOTE), d = String((j && j.side) || "").toLowerCase();
+        var t = clip(j && j.think, MAX_NOTE), m = seats.length ? OWMind.marksOf(j, seats) : {};
+        if (!m) return { error: "marks needs, for each seat asked about, the word its clue brings to mind and two marks from 0 to 10." };
         if (!t) return { error: "write your read in think." };
-        return { value: { w: t, sus: suspicion(j, i), near: nearOf(j), side: d === "undercover" ? "odd" : d === "common" ? "civ" : "unsure" } };
+        return { value: { w: t, marks: m, near: nearOf(j) } };
       },
       fallback: function () { return null; }
     };
     if (S.level > 1) o.quick = false;
     return agentAsk(i, o, true);
+  }
+  /* what the review shows of a read: the side and the suspicions that follow from the marks */
+  function settled(i, v) {
+    if (!v || !v.marks) return v;
+    var o = oddsOf(i); if (!o) return v;
+    v.side = OWMind.side(o.me); v.sus = {};
+    others(i).forEach(function (j) { v.sus[j] = Math.round(100 * o.by[j]); });
+    /* sure of being the only undercover itself: nobody else to suspect, so no row of zeros */
+    if (!others(i).some(function (j) { return v.sus[j] >= 3; })) delete v.sus;
+    return v;
   }
   /* after the game: the whole game thought over once more and one line to the table; nothing is secret now */
   function askPost(i) {
@@ -452,7 +595,7 @@
         MAX_LAST + " characters, without saying your word.", '{"think": "...", "say": "..."}'),
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
-        var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: MAX_LAST, banned: banOf(i) });
+        var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: roomy(MAX_LAST), banned: banOf(i) });
         return bad ? { error: bad + "." } : { value: { say: t, why: thought(j) } };
       },
       fallback: function () { return T.botLast; }
@@ -594,7 +737,10 @@
      Asked in the background in speaking order once the clues are done. A seat's view in the discussion waits for its own
      read only: until 0.15 the whole table waited for the slowest of all, more than half of a game's waiting. The runtime
      runs three calls of an app at once, so a read never takes the last place from a seat that is speaking. A read is kept
-     (S.read) until its seat speaks, and is then put into the log just before its line. */
+     (S.read) until its seat speaks, and is then put into the log just before its line.
+     The table shows none of this: dots blink on the seat whose turn it is and on no other. Until 0.17 every read blinked, and
+     three faces thinking at once in a discussion that goes one by one made no sense (the owner, 2026-12-25: "为什么有多个AI同时思考，
+     无法理解，不应该一个接一个吗？"). */
   var reads = null;
   function hasRead(i) { return S.read && S.read[i] && S.read[i].r === S.round; }
   function startReads() {
@@ -608,10 +754,9 @@
     var q = reads;
     while (q && q.todo.length && Object.keys(q.live).length < (typing >= 0 && !q.wait[typing] ? 2 : 3)) (function (i) {
       var p = q.live[i] = askReflect(i);
-      think(i, true);
-      p.then(function (r) { S.read = S.read || {}; S.read[i] = { r: q.r, v: r.via === "ai" ? r.value : null }; return null; }, function (e) { return e; }).then(function (e) {
+      p.then(function (r) { S.read = S.read || {}; S.read[i] = { r: q.r, v: r.via === "ai" ? r.value : null }; settled(i, S.read[i].v); return null; }, function (e) { return e; }).then(function (e) {
         if (reads !== q) return;
-        delete q.live[i]; think(i, i === typing);
+        delete q.live[i];
         var w = q.wait[i]; delete q.wait[i];
         if (!e) store();
         if (w) w(e);
@@ -657,7 +802,7 @@
   function humanTalk(text, skip) {
     var def = S.phase === "pktalk", t = clean(text);
     if (!skip || def) {
-      var bad = !t ? T.empty : t.length > MAX_TALK ? fmt(T.tooLongN, { n: MAX_TALK }) : LoAgents.checkLine(t, { max: MAX_TALK, banned: banOf(human()) }) ? T.mustNot : null;
+      var bad = !t ? T.empty : t.length > roomy(MAX_TALK) ? fmt(T.tooLongN, { n: roomy(MAX_TALK) }) : LoAgents.checkLine(t, { max: roomy(MAX_TALK), banned: banOf(human()) }) ? T.mustNot : null;
       if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
       judged("t", t, function () { yours(def ? "def" : "talk", t); });
       return;
@@ -674,6 +819,7 @@
   }
   /* your own line is on the table */
   function yours(kind, t) {
+    if (!askingYou) return;
     var from = S.log.length;
     delete S.draft; askingYou = false; caughtUp();
     say(kind, human(), t); S.turn++; PAD.sfx("tap"); went(from);
@@ -717,7 +863,7 @@
   function castVote(text) {
     var h = human(), t = clean(text);
     if (pick < 0 || S.votes[h] != null) return;
-    var bad = !t ? null : t.length > MAX_JAB ? fmt(T.tooLongN, { n: MAX_JAB }) : LoAgents.checkLine(t, { max: MAX_JAB, banned: banOf(h) }) ? T.mustNot : null;
+    var bad = !t ? null : t.length > roomy(MAX_JAB) ? fmt(T.tooLongN, { n: roomy(MAX_JAB) }) : LoAgents.checkLine(t, { max: roomy(MAX_JAB), banned: banOf(h) }) ? T.mustNot : null;
     if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
     var to = pick;
     judged("v", t, function () {
@@ -747,9 +893,9 @@
     var t = clean(text);
     if (!lastDone) return;
     if (!skip) {
-      var bad = !t ? T.empty : t.length > MAX_LAST ? fmt(T.tooLongN, { n: MAX_LAST }) :
-        LoAgents.checkLine(t, { max: MAX_LAST, banned: banOf(human()) }) ? T.mustNot :
-        LoAgents.checkLine(t, { max: MAX_LAST, banned: banBoth() }) ? T.mustNotBoth : null;
+      var bad = !t ? T.empty : t.length > roomy(MAX_LAST) ? fmt(T.tooLongN, { n: roomy(MAX_LAST) }) :
+        LoAgents.checkLine(t, { max: roomy(MAX_LAST), banned: banOf(human()) }) ? T.mustNot :
+        LoAgents.checkLine(t, { max: roomy(MAX_LAST), banned: banBoth() }) ? T.mustNotBoth : null;
       if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
     }
     judged("l", skip ? "" : t, function () {
@@ -821,17 +967,20 @@
   function stopPost() { var q = posting; posting = null; if (!q) return; q.jobs.forEach(function (p) { p.stop(); }); closeBooks(); }
   function afterWords() {
     var q = posting, g = S;
+    /* asked all at once, said one by one: the dots are on one face at a time here too */
+    var open = botSeats();
+    function blink() { thinkNone(); if (open.length) think(open[0], true); }
     q.jobs = botSeats().map(function (i) {
       var p = askPost(i); q.left++;
-      think(i, true);
       p.then(function (r) { return r; }, function () { return null; }).then(function (r) {
         if (posting !== q || S !== g) return;
-        think(i, false); q.left--;
+        open.splice(open.indexOf(i), 1); blink(); q.left--;
         if (r && r.via === "ai" && r.value && r.value.say) q.ready.push([i, r.value]);
         next1();
       });
       return p;
     });
+    blink();
     function next1() {
       if (posting !== q || q.busy) return;
       if (!q.ready.length) {
@@ -1174,7 +1323,7 @@
   function canExport() { return typeof PAD.exportFile === "function" && S.mode !== "demo" && S.mode !== "replay" && showWhy(); }
   function exportGame() {
     if (!canExport()) return;
-    var out = { app: "odd-word", exported: new Date().toISOString(), game: S };
+    var out = { app: "odd-word", version: VERSION, exported: new Date().toISOString(), game: S };
     PAD.exportFile({ name: "odd-word-" + S.game + ".json", type: "application/json", data: JSON.stringify(out, null, 1) })
       .then(function (r) { if (r === "saved") { S.kept = 1; hold(); setHint(T.exported); } }, function () { setHint(T.exportFail); });
   }
@@ -1376,12 +1525,13 @@
     $("table").classList.remove("review"); closeSheet(); hold();
     screen("table"); drawLog(); run();
   }
-  /* HOME leaves only when held (the runtime's own rule, SPEC.md 6.10) while a game is on, and after it until it is exported,
-     for a finished game is not kept; a recording and a replay lose nothing */
+  /* HOME leaves only when held (the runtime's own rule, SPEC.md 6.10) as long as there is a table on the screen. Until 0.17 it let go
+     once a finished game was exported, and never held in a replay or the recording; but that is when one sits reading what the AI
+     thought, and a brush of HOME closed it all (the owner, 2026-12-25). The menu and its pages lose nothing. */
   var held = null;
   function hold() {
     if (typeof PAD.guard !== "function") return;
-    var t = !S || free() ? null : S.phase !== "over" ? T.guard : canExport() && !S.kept ? T.guardEnd : null;
+    var t = !S ? null : free() ? T.guardShow : S.phase !== "over" ? T.guard : S.kept ? T.guardKept : T.guardEnd;
     if (t !== held) { held = t; PAD.guard(t); }
   }
   /* the menu over the table: resume, the rules, the export, the main menu; the game goes on underneath */
