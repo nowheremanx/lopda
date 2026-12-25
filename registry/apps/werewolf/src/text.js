@@ -13,7 +13,7 @@ var WW_TEXT = {
     sayHint: "说点什么（最多 200 字）", abstainBtn: "弃票",
 
     levelH: "AI 水平", levels: ["初级", "中级", "高级"], levelLooks: ["不查记录", "查 1 次", "查 3 次"], levelNotes: ["AI 凭记忆答，最快。", "AI 开口、投票前查一次记录。", "AI 开口、投票前最多查三次，会推演谁是狼。"],
-    costs: [{ 6: 9, 9: 18, 12: 34 }, { 6: 15, 9: 32, 12: 67 }, { 6: 27, 9: 61, 12: 132 }], tapNext: "点一下对话，看下一句", readDown: "往下刷到底，游戏再继续",
+    costs: [{ 6: 9, 9: 19, 12: 37 }, { 6: 16, 9: 35, 12: 71 }, { 6: 30, 9: 64, 12: 140 }], tapNext: "点一下对话，看下一句", readDown: "往下刷到底，游戏再继续",
     looked: "查了：", look_player: "{who}说过和投过什么", look_votes: "{who}的票合不合", look_suppose: "假设{who}是狼",
     rules: "规则", back: "返回", line: "所有座位用", lineDef: "默认线路", lineMix: "轮流用我的各条线路",
     cost: "一局大约 25 到 100 次 AI 调用（中级约两倍，高级约三四倍），每次都带上这一局到目前为止的经过，走你自己的 AI 线路和预算。",
@@ -46,7 +46,7 @@ var WW_TEXT = {
     sayHint: "Say something (up to 600 characters)", abstainBtn: "Abstain",
 
     levelH: "AI level", levels: ["Basic", "Medium", "Advanced"], levelLooks: ["No look-ups", "1 look-up", "3 look-ups"], levelNotes: ["Plays from memory. Fastest.", "Checks the record once before speaking or voting.", "Checks up to three times and tests who could be a werewolf."],
-    costs: [{ 6: 90, 9: 180, 12: 340 }, { 6: 150, 9: 320, 12: 670 }, { 6: 270, 9: 610, 12: 1320 }], tapNext: "Tap the talk for the next line", readDown: "Scroll to the end to go on",
+    costs: [{ 6: 90, 9: 190, 12: 370 }, { 6: 160, 9: 350, 12: 710 }, { 6: 300, 9: 640, 12: 1400 }], tapNext: "Tap the talk for the next line", readDown: "Scroll to the end to go on",
     looked: "Looked up: ", look_player: "{who}: words and votes", look_votes: "{who}: votes side by side", look_suppose: "if {who} were werewolves",
     rules: "Rules", back: "Back", line: "Every seat uses", lineDef: "Default line", lineMix: "My lines in turn",
     cost: "A game is about 25 to 100 AI calls (about twice that at Medium, three to four times at Advanced), each with the game so far, on your own AI line and budget.",

@@ -871,10 +871,10 @@ test("nine seats: 开一局 and 观战 ask six or nine on a page of their own, k
   assert.match(text(setup(app, "start")), /开始.*6 人，AI 初级，约 9 万 token/, "the key that starts says what it starts and what it costs");
   press("right");
   assert.match(setup(app, "n9").className, /primary/);
-  assert.match(text(setup(app, "start")), /9 人，AI 初级，约 18 万 token/);
+  assert.match(text(setup(app, "start")), /9 人，AI 初级，约 19 万 token/);
   click(setup(app, "n12"));
   assert.match(text(app.els.boards), /4 狼、预女猎白、4 平民/);
-  assert.match(text(setup(app, "start")), /12 人，AI 初级，约 34 万 token/);
+  assert.match(text(setup(app, "start")), /12 人，AI 初级，约 37 万 token/);
   assert.equal(p.saves.seats, undefined, "a choice starts nothing");
   press("b");
   assert.equal(app.els.seatsPage.hidden, true, "B goes back to the menu");
@@ -1310,7 +1310,7 @@ test("twelve seats: the third choice, two rows of six, a whole watched game, lin
     await run(app, () => false, 5);
     pick(app, "watch", 12);
     assert.match(text(app.els.boards), /4 狼、预女猎白、4 平民/);
-    assert.match(text(setup(app, "start")), /12 人，AI 初级，约 34 万 token/);
+    assert.match(text(setup(app, "start")), /12 人，AI 初级，约 37 万 token/);
     await run(app, () => p.saves.game && p.saves.game.post, 9000);
     const g = p.saves.game;
     assert.equal(g.names.length, 12); assert.equal(new Set(g.names.join("").replace(/七七|豆豆/g, "七豆")).size >= 20, true);
@@ -1581,7 +1581,7 @@ test("the AI level is picked with the board, by finger or left and right, kept, 
   assert.notEqual(cost(), low, "a level is a price, and the price is shown");
   press("left");
   assert.match(text(app.els.boards), /查一次记录/);
-  assert.match(cost(), /6 人，AI 中级，约 15 万 token/);
+  assert.match(cost(), /6 人，AI 中级，约 16 万 token/);
   press("a");
   assert.deepEqual(p.saves.seats, { n: 6, level: 1 });
   await run(app, () => p.saves.game && p.saves.game.w.events.length > 2);

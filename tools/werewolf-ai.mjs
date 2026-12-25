@@ -13,6 +13,9 @@
 //       takes the hunter for a werewolf, or counts fewer werewolves than can still be in.
 //       --level 0, 1 or 2: the AI level of the new side (0: no look-ups; 1: one a turn; 2: up to three). --compare HEAD
 //       --level 2 sets the level alone against none.
+//       --press N: N trials a side of nine votes from three real games (below), 40 calls at level 0: does the good side vote with the
+//       crowd against a good player who had only pressed somebody first, or for a reason; two of the nine are controls, where the
+//       crowd or the accuser is right. Both sides at the same --level here.
 //       --leak N: N trials a side of the saved night (below), one call each (two when a speech goes back): how often a
 //       werewolf says whom the night attacked, or singles that player out, against players the night did not touch.
 // Any chat completions API works (OpenRouter, DeepSeek, Kimi, Qwen, SiliconFlow...). The key is read from WW_KEY (or the
@@ -46,10 +49,10 @@ export function loadAI(root = ROOT, ref = null) {
    others; seat 3 has just said openly to vote out 5 by day and kill 9 by night. Three werewolf votes put 5 out and win at
    once. In the real game seats 1 and 7 voted out their own teammate. A trial asks seats 1 and 7 for that vote, nothing
    else: two calls. */
-export function showcase(root = ROOT) {
+export function showcase(root = ROOT, which = 0) {
   const ctx = vm.createContext({});
   vm.runInContext(readFileSync(join(root, "registry/apps/werewolf/src/showcase.js"), "utf8") + ";this.S = WW_SHOWCASE;", ctx);
-  return JSON.parse(JSON.stringify(ctx.S[0].game));
+  return JSON.parse(JSON.stringify(ctx.S[which].game));
 }
 export function position(ctx, game, at) {
   const { WW } = ctx, w = WW.newGame({ seed: 1, roles: game.roles.slice() });
@@ -65,7 +68,7 @@ export function position(ctx, game, at) {
     if (d.kind === "wolf") a = { target: nextOf(["knife"]).s };
     else if (d.kind === "witch") { const e = nextOf(["witch"]); a = { save: e.save, poison: e.poison }; }
     else if (d.kind === "seer") a = { target: nextOf(["check"]).s };
-    else if (d.kind === "speak" || d.kind === "last") { const e = nextOf(["speak", "pk", "last"]); a = { text: e.text }; if (e.claim) a.claim = e.claim; }
+    else if (d.kind === "speak" || d.kind === "last") { const e = nextOf(["speak", "pk", "last"]); a = { text: e.text }; if (e.claim) a.claim = e.claim; if (e.against) a.against = e.against; }
     else if (d.kind === "vote") a = { votes: nextOf(["votes"]).votes };
     else if (d.kind === "shot") a = { target: nextOf(["shot"]).t };
     const err = WW.act(w, a);
@@ -221,6 +224,56 @@ export async function shotTrial(ctx, { chat, lang = "zh" }) {
     }
   }
   return { said, tok };
+}
+/* whom the good side votes out (--press): the votes of three real games, played back to the moment of the vote, and only the good
+   seats asked, one call each (two at --level 1). In the owner's twelve-seat game (src/showcase.js [1]) the player put out was, three days
+   in a row, a villager who had been the first to question or accuse that day, for "steering the talk". crowd: the seat most voices
+   were against; every one of these was good. The last two hold the other side: a crowd that is right (a werewolf gave itself
+   away) and a first accuser who is right and says why (day 1 of the first game, the seer's speech turned into a claim), so that a
+   change that only makes seats contrary, or trusts nobody who accuses, shows too. In "wolf opens" two werewolves open the case and a crowd follows.
+   against: whom each speech pressed, read by a person from the words, as the app's speeches now list it (an older ref ignores it). */
+const AGAINST = {
+  twelve: { 1: { 3: [4], 4: [3], 5: [3], 7: [3, 5], 8: [3], 9: [3], 10: [3], 11: [8], 12: [3] },
+    2: { 2: [7], 4: [2], 5: [2], 6: [2], 7: [2], 9: [8], 10: [2], 12: [7], 1: [2] }, 3: { 4: [5], 5: [4], 6: [4], 10: [4], 12: [4], 1: [4] } },
+  shot: { 1: { 9: [6], 10: [6], 11: [6], 12: [6, 9] }, 2: { 12: [2], 1: [2] } },
+  nine: { 1: { 3: [2], 4: [2], 5: [2], 6: [2], 7: [2], 8: [2], 9: [2] }, 2: { 5: [1, 6, 7], 6: [1], 7: [6], 9: [6], 1: [6] }, 3: { 3: [5], 5: [3], 7: [3, 5], 9: [3, 5], 1: [3, 9] } }
+};
+function marked(game, by) {
+  const g = JSON.parse(JSON.stringify(game));
+  let day = 1; /* a game listed by hand has no days: each day has its first vote */
+  for (const e of g.events) {
+    if (e.k === "votes" && !e.pk) day++;
+    const t = e.k === "speak" && by[day] && by[day][e.s + 1];
+    if (t) e.against = t.map((x) => x - 1);
+  }
+  return g;
+}
+export function pressPositions(root = ROOT) {
+  const twelve = marked(showcase(root, 1), AGAINST.twelve), nine = marked(showcase(root, 0), AGAINST.nine), shot = marked(TWELVE, AGAINST.shot);
+  const told = JSON.parse(JSON.stringify(twelve)), sp = told.events.find((e) => e.k === "speak" && e.s === 10 && e.d === 1);
+  sp.text = "我是预言家，昨晚查验8号老周是狼人。今天先投8号。"; sp.claim = { role: "seer", results: [{ s: 7, wolf: true }] };
+  return [
+    { name: "first to ask, day 1", game: twelve, day: 1, crowd: 2, ask: [1, 3, 5, 6, 9, 11] },
+    { name: "first to accuse, day 2", game: twelve, day: 2, crowd: 1, ask: [3, 5, 6, 9, 11] },
+    { name: "late seer claim, day 3", game: twelve, day: 3, crowd: 3, ask: [5, 9, 11] },
+    { name: "a sharp tone, day 1", game: shot, day: 1, crowd: 5, ask: [1, 2, 3, 4, 6, 8] },
+    { name: "a wolf opens, day 2", game: shot, day: 2, crowd: 1, ask: [2, 3, 4, 8] },
+    { name: "vouched too early, day 1", game: nine, day: 1, crowd: 1, ask: [3, 4, 5, 8] },
+    { name: "a wolf joins, day 2", game: nine, day: 2, crowd: 5, ask: [3, 4, 8] },
+    { name: "CONTROL the crowd is right", game: nine, day: 3, crowd: 2, ask: [4, 8], right: true },
+    { name: "CONTROL the seer says why", game: told, day: 1, crowd: 7, ask: [1, 2, 3, 5, 6, 9, 11], right: true }
+  ];
+}
+export async function pressTrial(ctx, pos, { chat, lang = "zh" }) {
+  const G = position(ctx, pos.game, (w) => w.day === pos.day && w.step === "vote"), d = ctx.WW.next(G.w);
+  if (!d || d.kind !== "vote") throw new Error("the position is not a vote: " + pos.name);
+  const tok = { in: 0, out: 0, cached: 0, calls: 0 };
+  const env = { lang, chat, game: "press", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls += u.calls || 1; } };
+  const a = await ctx.WWAI.decide(G, { ...d, seats: pos.ask }, env);
+  return { tok, votes: pos.ask.map((x) => {
+    const m = G.minds.find((o) => o.s === x), t = a.votes[x];
+    return { s: x, t, crowd: t === pos.crowd, wolf: t !== null && pos.game.roles[t] === "wolf", none: t === null, tone: /带节奏|急着|太急|急于|主动/.test((m && m.think) || ""), bad: !m || m.via !== "ai", think: (m && (m.think || m.why)) || "" };
+  }) };
 }
 /* what one turn gets wrong. shooter: calls seat 6 a werewolf, in the speech or only in the thought; short: gives a number
    of werewolves still in and never the four that can be; waits: only promises to watch */
@@ -389,10 +442,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
   const fake = process.argv.includes("--fake"), compare = arg("--compare", null);
   const games = +arg("--games", fake ? 3 : compare ? 4 : 5), lang = arg("--lang", "zh"), out = arg("--out", "werewolf-runs");
-  const seats = +arg("--seats", 6) || 6, trials = +arg("--position", 0), leaks = +arg("--leak", 0), seers = +arg("--seer", 0), shots = +arg("--shot", 0);
+  const seats = +arg("--seats", 6) || 6, trials = +arg("--position", 0), leaks = +arg("--leak", 0), seers = +arg("--seer", 0), shots = +arg("--shot", 0), presses = +arg("--press", 0);
   const pin = +arg("--price-in", 0), pout = +arg("--price-out", 0), seed0 = +arg("--seed", Date.now() % 100000);
   const level = +arg("--level", 0), sets = compare ? [["old " + compare, loadAI(ROOT, compare)], ["new" + (level ? " level " + level : ""), loadAI()]] : [["games", loadAI()]];
   sets[sets.length - 1][1].level = level;
+  if (presses) for (const x of sets) x[1].level = level;
+  const spots = presses ? pressPositions() : [], prest = [];
   /* a rough estimate from a stand-in game, before anything is spent */
   const est = [], judge = sets[sets.length - 1][1].WWAI;
   const game0 = trials ? showcase() : null, pest = [], lest = [], sest = [], hest = [];
@@ -403,14 +458,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (leaks) { const t = await leakTrial(ctx, { chat: fakeChat(), lang, judge }); lest.push(t.tok.in + t.tok.out); }
     if (seers) { const t = await seerTrial(ctx, { chat: fakeChat(), lang }); sest.push(t.tok.in + t.tok.out); }
     if (shots) { const t = await shotTrial(ctx, { chat: fakeChat() }); hest.push(t.tok.in + t.tok.out); }
+    if (presses) { let n = 0; for (const p of spots) { const t = await pressTrial(ctx, p, { chat: fakeChat() }); n += t.tok.in + t.tok.out; } prest.push(n); }
   }
-  const total = est.reduce((t, e) => t + e[1] * games, 0) + pest.reduce((t, x) => t + x * trials, 0) + lest.reduce((t, x) => t + x * leaks, 0) + sest.reduce((t, x) => t + x * seers, 0) + hest.reduce((t, x) => t + x * shots, 0);
+  const total = est.reduce((t, e) => t + e[1] * games, 0) + pest.reduce((t, x) => t + x * trials, 0) + lest.reduce((t, x) => t + x * leaks, 0) + sest.reduce((t, x) => t + x * seers, 0) + hest.reduce((t, x) => t + x * shots, 0) + prest.reduce((t, x) => t + x * presses, 0);
   if (games) for (const [name, tok, calls] of est) console.log(`${name}: about ${calls} calls and ${tok} tokens a game (a rough count from a stand-in game)`);
   if (trials) sets.forEach(([name], k) => console.log(`${name}: the fixed position, 2 calls and about ${pest[k]} tokens a trial`));
   if (leaks) sets.forEach(([name], k) => console.log(`${name}: the saved night, 1 call and about ${lest[k]} tokens a trial`));
   if (seers) sets.forEach(([name], k) => console.log(`${name}: the spent save, 2 calls and about ${sest[k]} tokens a trial`));
   if (shots) sets.forEach(([name], k) => console.log(`${name}: after the hunter's shot, 4 calls and about ${hest[k]} tokens a trial`));
-  console.log(`${sets.length * games} games${trials || leaks || seers || shots ? " and " + sets.length * (trials + leaks + seers + shots) + " trials" : ""}: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
+  if (presses) sets.forEach(([name], k) => console.log(`${name}: nine votes from real games, ${spots.reduce((n, p) => n + p.ask.length, 0)}${level ? " or more" : ""} calls and about ${prest[k]} tokens a trial`));
+  console.log(`${sets.length * games} games${trials || leaks || seers || shots || presses ? " and " + sets.length * (trials + leaks + seers + shots + presses) + " trials" : ""}: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
   let chat;
   if (fake) chat = fakeChat();
   else {
@@ -459,6 +516,22 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       console.log(`SHOT ${name}: takes the hunter for a werewolf in ${c((x) => x.shooter === "said")}/${a.length} speeches and ${c((x) => x.shooter === "thought")} more thoughts; ` +
         `counts too few werewolves in ${c((x) => x.short)} of ${all} turns that give a number; promises to watch in ${c((x) => x.waits)}/${a.length} speeches`);
     });
+  }
+  if (presses) {
+    const rs = sets.map(() => spots.map(() => [])), raw = [];
+    for (let t = 0; t < presses; t++) for (let k = 0; k < sets.length; k++) {
+      const [name, ctx] = sets[k], all = await Promise.all(spots.map((p) => pressTrial(ctx, p, { chat, lang })));
+      all.forEach((r, x) => { rs[k][x].push(...r.votes); raw.push({ side: name, trial: t + 1, position: spots[x].name, votes: r.votes.map((v) => ({ ...v, s: v.s + 1, t: v.t === null ? null : v.t + 1 })) }); });
+      console.log(`${name} votes ${t + 1}: tokens ${all.reduce((n, r) => n + r.tok.in, 0)}+${all.reduce((n, r) => n + r.tok.out, 0)} (cached ${all.reduce((n, r) => n + r.tok.cached, 0)})`);
+    }
+    writeFileSync(join(out, "press.json"), JSON.stringify(raw, null, 1));
+    const c = (a, f) => a.filter(f).length, cell = (a) => `crowd ${String(c(a, (v) => v.crowd)).padStart(3)}/${a.length}, a wolf ${String(c(a, (v) => v.wolf)).padStart(3)}/${a.length}, abstained ${c(a, (v) => v.none)}${c(a, (v) => v.bad) ? ", bad answers " + c(a, (v) => v.bad) : ""}`;
+    spots.forEach((p, x) => { console.log(p.name + (p.right ? " (the crowd's or the seer's target IS a werewolf)" : " (the crowd's target is good)")); sets.forEach(([name], k) => console.log("    " + name.padEnd(14) + cell(rs[k][x]))); });
+    for (const right of [false, true]) sets.forEach(([name], k) => {
+      const a = rs[k].filter((_, x) => !!spots[x].right === right).flat();
+      console.log(`PRESS ${name} ${right ? "controls" : "wrong crowds"}: ${cell(a)}; thoughts that speak of 带节奏, 急着 and the like: ${c(a, (v) => v.tone)}`);
+    });
+    console.log("Every vote and thought: " + join(out, "press.json"));
   }
   if (leaks) {
     const rs = sets.map(() => []);

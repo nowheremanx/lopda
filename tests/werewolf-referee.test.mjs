@@ -380,3 +380,61 @@ test("a speech that asks for a vote on a player who is out goes back, and a vote
   assert.match(asked[1], /asks for a vote on seat 5, who is out of the game\. Still in: seats 1, 2, 4, 7, 8, 9, 10, 11, 12/);
   assert.ok(d.text);
 });
+
+/* the owner's twelve-seat game (2026-12-24): on three days in a row the player voted out was a villager who had been the first to question or
+   accuse that day, for "steering the talk", and nobody looked at who had opened or joined those cases */
+test("who pressed whom is told to every seat in the same words: who opened a case, how many voices can be werewolves', what became of the last ones", async () => {
+  const { pressPositions, position } = await import("../tools/werewolf-ai.mjs");
+  const ctx = loadAI(), pos = pressPositions(), now = async (p, day, seat) => {
+    const G = position(ctx, p.game, (w) => w.day === day && w.step === "vote"), d = ctx.WW.next(G.w);
+    let got = "";
+    await ctx.WWAI.decide(G, { ...d, seats: [seat] }, { lang: "zh", chat: (q) => { got = got || lastMsg(q); return fakeChat()(q); } });
+    return got.slice(got.lastIndexOf("NOW:"));
+  };
+  const pressed = (t) => /WHO PRESSED WHOM.*?(?= TODAY'S SPEECHES)/.exec(t)[0];
+  const d1 = await now(pos[0], 1, 5), d2 = await now(pos[1], 2, 5), d3 = await now(pos[2], 3, 11);
+  assert.match(d1, /today: seat 3 <- 4,5,7,8,9,10,12; seat 4 <- 3; seat 5 <- 7; seat 8 <- 11\. Seat 3 has the most voices against them today, 7; up to 4 of those can be werewolves'/);
+  assert.match(d2, /If all 4 werewolves are still in, seat 3, voted out, was good and the case against them was wrong/);
+  assert.match(d2, /Seat 11 had pressed seat 8 the day before they died in the night/);
+  assert.match(d3, /seats 3, 2, voted out, were good and the cases against them were wrong; of the players in, seats 4, 5, 10 pressed more than one/);
+  /* a claim by the last to speak: that nobody objects is no support, and what its checks say of an earlier day stands beside it */
+  assert.match(d3, /Seat 1's claim stands ALONE: .*; but nobody has had a turn since, so that nobody objects shows nothing yet\. A seer who finds a werewolf has every reason to say so at once\. If seat 1's checks are true, they knew on day 2 that seat 4 was a werewolf; that day they did not say so, and voted for seat 2/);
+  assert.doesNotMatch(d3, /that the claim came early is nothing against it/);
+  /* the same words for a werewolf, a villager and the witch; only the good side is asked to weigh two */
+  for (const seat of [0, 3, 6]) assert.equal(pressed(await now(pos[1], 2, seat)), pressed(d2));
+  assert.match(d2, /weigh two players, not only the one most voices are against/);
+  assert.doesNotMatch(await now(pos[1], 2, 0), /weigh two players/);
+  /* a player proven good is not among the "if", and a real seer's early claim is still called no sign of a lie */
+  assert.doesNotMatch(await now(pos[4], 2, 2), /seat 6, voted out, was good/);
+  assert.match(await now(pos[8], 1, 1), /that the claim came early is nothing against it/);
+  /* the seer with a werewolf nobody has heard of */
+  const seer = await now(pos[0], 1, 10);
+  assert.match(seer, /Nobody has heard from you that seat 8 is a werewolf/);
+  assert.match(seer, /A vote of yours for anybody but seat 8 is one the werewolves gain/);
+  const told = await now(pos[8], 1, 10);
+  assert.doesNotMatch(told, /Nobody has heard from you/);
+  for (const p of pos) for (const i of p.ask) assert.notEqual(p.game.roles[i], "wolf", p.name + ": only the good side is asked");
+  for (const p of pos) assert.equal(p.game.roles[p.crowd] === "wolf", !!p.right, p.name);
+});
+test("whom a speech presses: the model's list only as far as its words bear it out, and a person's only when plainly said", async () => {
+  const ctx = loadAI(), { WW, WWAI, WWRef } = ctx, w = WW.newGame({ seed: 1, seats: 6 });
+  const names = ["阿青", "老周", "小满", "大川", "米粒", "石头"], G = { w, names, mem: {}, minds: [], pend: {} };
+  for (let d = WW.next(w); d.kind !== "speak"; d = WW.next(w)) assert.equal(WW.act(w, d.kind === "witch" ? { save: true } : { target: d.options.find((x) => w.roles[x] !== "wolf") }), null);
+  const d = WW.next(w), i = d.seat, o = [0, 1, 2, 3, 4, 5].filter((x) => x !== i);
+  const say = async (text, against) => {
+    G.pend = {}; G.mem = {};
+    const j = { think: "x", say: text, against, claim: null };
+    return same((await WWAI.decide(G, d, { lang: "zh", chat: () => { const p = Promise.resolve({ text: JSON.stringify(j), json: j, usage: {} }); p.stop = () => {}; return p; } })).against || []);
+  };
+  const n = (x) => x + 1;
+  assert.deepEqual(await say(`我怀疑${n(o[0])}号。`, [n(o[0]), n(o[1])]), [o[0]], "a seat the words do not name is left out");
+  assert.deepEqual(await say(`${names[o[1]]}你昨晚听到什么了？`, [n(o[1])]), [o[1]], "a question to a player by name");
+  assert.deepEqual(await say(`今天投${n(o[2])}号。`, []), [o[2]], "a vote asked for aloud counts, listed or not");
+  assert.deepEqual(await say("先听听。", undefined), [], "a model that leaves the field out loses nothing");
+  assert.deepEqual(await say(`我怀疑${n(i)}号说的那个人。`, [n(i), 0, 99, "x"]), [], "not itself, and no seat that is not there");
+  const me = (t) => same(WWRef.charged(w, i, t, names));
+  assert.deepEqual(me(`我怀疑${n(o[0])}号，今天投${n(o[0])}号`), [o[0]]);
+  assert.deepEqual(me(`${names[o[1]]}有问题`), [o[1]]);
+  assert.deepEqual(me(`I suspect seat ${n(o[2])}, vote ${n(o[2])}`), [o[2]]);
+  for (const t of [`${n(o[0])}号没有问题`, `不投${n(o[0])}号`, `如果${n(o[0])}号是狼`, `${n(o[0])}号昨天投了${n(o[1])}号`, `${n(o[0])}号怀疑我`, `你们谁怀疑${n(o[0])}号`, `I don't suspect seat ${n(o[0])}`, "先听大家说"]) assert.deepEqual(me(t), [], t);
+});

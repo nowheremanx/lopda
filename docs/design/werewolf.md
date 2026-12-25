@@ -630,9 +630,8 @@ give the ending away. `WW_SHOWCASE[0]` stays the nine-seat game: `tools/werewolf
 What that game shows about the AI seats, still open:
 
 - **Whoever presses first is voted out.** All three votes of the day took a villager, each the first to name or question
-  someone that day (seats 3, 2, 4), each time for 带节奏. The seats need to weigh what was said against the record, not who said
-  it first; otherwise the safest play for a good seat is to say nothing.
-- The seer had found two werewolves in two nights and died on night 2 with neither said, only "vote seat 8" and a vote elsewhere.
+  someone that day (seats 3, 2, 4), each time for 带节奏. Answered in 0.10.3 (below, "Whoever accuses first").
+- The seer had found two werewolves in two nights and died on night 2 with neither said, only "vote seat 8" and a vote elsewhere (0.10.3 tells the seer what that costs).
 - Seats 6 and 10 saw that the fake seer had voted for seat 2 on the day after "finding" seat 4, and voted with him all the same.
 - Lines after the game get facts wrong (the witch: "the werewolves attacked their own").
 
@@ -654,3 +653,31 @@ Height of the talk at 335 x 503, twelve seats, measured in Chromium:
 | your speech | 177 | 293 |
 | your speech, keyboard up (300 px left) | none | 242 |
 | a vote | 183 | 227, folded 293 |
+
+## Whoever accuses first (0.10.3)
+
+Why it happened, seat by seat in the owner's twelve-seat game (`WW_SHOWCASE[1]`):
+
+- **The harness asks for it and the table punishes it.** Every speech is told to name somebody. Seats 1 and 2 opened with "watch who steers the talk", seat 3 put a question
+  to seat 4 as asked, and that was the whole case against seat 3, repeated by seven players.
+- **The crowd was the evidence.** Votes come after all the speeches, and the thoughts behind them read 「投3号符合多数人方向」, 「跟主流」, 「避免空票」. The playbook's own
+  "join the best case made" and "do not abstain" pushed the same way.
+- **Nobody looked back.** Werewolf seat 5 opened or joined the case every day. No turn said so, and none said that the last player put out had probably been good.
+- **Day 3 rested on a claim nobody could answer.** The fake seer spoke last; the referee still told the table that the claim "stands ALONE", and the playbook says to believe such a claim.
+
+What changed. The facts come from the referee (`WWRef.cases`), in the same words for every seat:
+
+- WHO PRESSED WHOM, day by day and in the order they spoke, so the opener and the followers show; how many of today's most pressed player's voices can be werewolves';
+  if every werewolf can still be in, that the players voted out were then good, and who pressed more than one of them; whom a player who died in the night had pressed the day before.
+- A speech carries `against`, the seats it presses, as it carries `claim`. The code keeps only seats the words name. A person's words are read by `WWRef.charged`, only where plain.
+- A claim nobody has had a turn to answer is called that, and one whose own checks say it kept a werewolf quiet no longer reads "came early is nothing against it".
+- The rules say once that pressing first, hard or along with others shows no side, that a werewolf may press first too, and what counts: what the table can check.
+- A good seat's vote is asked to weigh two players. The seer is told while a werewolf they found has not been named with its check.
+
+It does not say "trust whoever accuses". The record speaks against accusers as well: in that game it lists seats 4, 5 and 10 as having pressed two players voted out before, and seat 4 is a villager.
+
+**Tokens**, estimated with `tools/werewolf-cost.mjs`, 6 / 9 / 12 seats: 85k / 177k / 344k to 92k / 191k / 368k at 初级, 146k / 320k / 665k to 158k / 345k / 711k at 中级, about 7% more. No more calls.
+
+**How to measure it.** `tools/werewolf-ai.mjs --compare 07e9c0da --games 0 --press N` asks only the good seats at nine votes of three real games: seven where the crowd was after a good player (in one of them
+two werewolves had opened the case), and two controls where the crowd, or a seer who speaks first and says why, is right. It counts votes with the crowd, on a werewolf, and abstentions.
+Rule bots cannot show any of this. **Not measured with a real model yet.**
