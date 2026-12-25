@@ -1,0 +1,42 @@
+{
+  "spec": "lopda/1",
+  "id": "courier-king",
+  "name": "单王",
+  "glyph": "单",
+  "category": "simulator",
+  "version": "0.11.0-beta",
+  "description": "从 2017 骑到 2026：一根拇指，三分钟午高峰，在国贸、外滩、石牌村抢单，扣完抽成和房租，攒钱回老家盖房。",
+  "i18n": {
+    "en": {
+      "name": "Courier",
+      "description": "Ten years on a delivery bike in Beijing, Shanghai and Guangzhou. One thumb."
+    }
+  },
+  "author": "Haowei Wu",
+  "license": "MIT",
+  "keys": true,
+  "permissions": [],
+  "cheats": [
+    { "id": "day", "zh": "跳到第 N 天", "en": "Jump to day N", "arg": { "type": "int", "min": 1, "max": 999 }, "ops": [{ "op": "set", "path": "save.day", "value": "$arg" }] },
+    { "id": "cash", "zh": "存款改成 N 元", "en": "Set the savings to N", "arg": { "type": "int", "min": 0, "max": 999999 }, "ops": [{ "op": "set", "path": "save.cash", "value": "$arg" }] },
+    { "id": "wish", "zh": "已经了了 N 个心愿", "en": "N wishes are paid", "arg": { "type": "int", "min": 0, "max": 19 }, "ops": [{ "op": "set", "path": "save.goal", "value": "$arg" }] }
+  ],
+  "icon": [
+    "0000000.........",
+    "0333330..0000...",
+    "0000000.....0...",
+    "0333330....0330.",
+    "0330030....0330.",
+    "0333330.....0...",
+    "00000000....00..",
+    ".0111110....010.",
+    "01111110....0110",
+    "0111111000000110",
+    "0000011111111100",
+    ".000.0000000000.",
+    "03330.....03330.",
+    "03030.....03030.",
+    "03330.....03330.",
+    ".000.......000.."
+  ]
+}

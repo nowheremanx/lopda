@@ -1,0 +1,27 @@
+/* 单王: ten years on the bike. Every ten days a new year opens with one thing that really happened to the people who do this
+   work, and what it does to your day (the numbers are CK.YEARS in 10-rules.js; where each line comes from is in
+   docs/decisions.md). Two lines of news, then what changes. The notes are what customers write under an order. */
+var YEARS = [
+  { news: [T0("3 公里的单", "Three kilometres."), T0("45 分钟要送到", "You get 45 minutes")], does: T0("平台抢骑手，冲单奖多一半", "Apps want you: bonus +50%") },
+  { news: [T0("还是 3 公里", "The same 3 km."), T0("现在只给 38 分钟", "Now it is 38 minutes")], does: T0("每一单的时间都短了", "Less time for each order") },
+  { news: [T0("电驴有了新国标", "New rules for e-bikes:"), T0("要上牌，限速 25", "a plate, and 25 km/h")], does: T0("租车一天贵 3 块", "Rental: $3 more a day") },
+  { news: [T0("街上没有人", "Nobody in the streets."), T0("饭放在门口就走", "Leave it at the door")], does: T0("公交少一半，单子更多", "Half the buses, more orders") },
+  { news: [T0("七个部门发话：", "Seven ministries say:"), T0("不许用最严的算法", "not the harshest algorithm")], does: T0("送餐时间放宽了", "More time for each order") },
+  { news: [T0("骑手有了职业伤害保障", "Injury cover for riders,"), T0("北京上海广东重庆先试", "in seven provinces first")], does: T0("撞车医药费少一半", "Doctor's bills: half") },
+  { news: [T0("光一个平台", "On one app alone:"), T0("就有 745 万个骑手", "7.45 million riders")], does: T0("人多了，单价低了一成", "Each order pays 10% less") },
+  { news: [T0("全国送外卖的人", "Riders in the country:"), T0("超过一千万了", "more than ten million")], does: T0("单价又低了一点", "Orders pay a bit less") },
+  { news: [T0("外卖大战", "The delivery war:"), T0("奶茶 0 元，一天上亿单", "free tea, 100m+ a day")], does: T0("单多价高，冲单奖多一半", "More, dearer, bonus +50%") },
+  { news: [T0("大战停了", "The war is over."), T0("超时也不再罚钱", "Late costs no more money")], does: T0("单价掉下来，迟到改成扣分", "Lower pay. Late = a point") }
+];
+/* the notes under an order: a kind one comes with a tip, a slow kitchen takes the time out of yours */
+var NOTES = {
+  tip: [T0("备注：不急，路上慢点", "Note: no rush, ride safe"), T0("备注：辛苦了，喝瓶水", "Note: thanks. Have a drink"), T0("备注：孩子睡了，轻点敲", "Note: baby asleep, hush"), T0("备注：没电梯，不好意思", "Note: no lift, sorry!"),
+    T0("备注：麻烦带下垃圾", "Note: take the rubbish?"), T0("备注：我腿脚不好，等等我", "Note: I walk slowly, wait"), T0("备注：今天我生日", "Note: it's my birthday")],
+  slow: [T0("商家：刚出锅，催也没用", "Kitchen: it's ready now!"), T0("商家：前面还有八单", "Kitchen: eight before you"), T0("商家：忘做了，马上", "Kitchen: forgot. One sec")]
+};
+/* the lines of the evening's bill */
+var BILL = {
+  pay: T0("送了 {n} 单", "{n} orders"), ladder: T0("冲单奖，满 {n} 单", "Bonus for {n}"), tips: T0("顾客打赏", "Tips"), prize: T0("单王奖", "King's prize"), fans: T0("粉丝打赏", "Fans"),
+  cut: T0("平台抽成 6%", "The app's 6%"), late: T0("迟到、投诉 {n} 次", "Late, angry: {n}"), doctor: T0("医药费", "Doctor"), bike: T0("租车、换电", "Bike, batteries"), own: T0("换电", "Batteries"), insure: T0("保险", "Insurance"), room: T0("房租", "Room"),
+  total: T0("今天落袋", "Yours today"), minus: T0("今天倒贴", "Out of pocket")
+};
