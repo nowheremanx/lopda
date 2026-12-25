@@ -9,10 +9,10 @@ function titleUp() {
   titleCanvas = document.createElement("canvas"); titleCanvas.className = "lotitle"; document.body.appendChild(titleCanvas);
   titleMenu = LoTitle.mount(titleCanvas, {
     /* the wet road moves a little: its rows slide a pixel left and right */
-    art: { w: COVER.w, h: COVER.h, px: px, focus: 156, calm: 236, fps: 6, paint: function (p, t) {
+    art: { w: COVER.w, h: COVER.h, px: px, focus: 164, calm: 236, fps: 6, paint: function (p, t) {
       for (var y = 236; y < COVER.h; y++) { var d = Math.round(Math.sin(t * 1.6 + y * 0.9) * 1.2), at = y * COVER.w; for (var x = 0; x < COVER.w; x++) p[at + x] = base[at + Math.max(0, Math.min(COVER.w - 1, x + d))]; }
     } },
-    title: { text: WORDS.title, y: 12, scale: 6 }, base: "short",
+    title: { text: WORDS.title, y: 12, scale: 6 }, theme: "light", base: "plate", menu: "buttons",
     items: [{ label: WORDS.enter }], index: 0, note: titleNote(), hint: T({ zh: "A 进入", en: "A: play" }),
     onPick: function () { game.sfx("ok"); enter(); }
   });
