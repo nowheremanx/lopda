@@ -218,7 +218,7 @@ var WWRef = (function () {
      saw that one werewolf had opened or joined every one of those cases.
      days: [{d, by: [{t, from: [seats, in the order they spoke]}]}]; top: the most pressed player of today, with two voices or more;
      out: the players put out by a vote, not proven good, with who pressed them that day; again: players in who pressed more than one
-     of those, yes and not: the players in who voted for them that day, and who had a vote and did not; fell: the night's dead, whom of the
+     of those, yes and not: the players in who voted for them that day, and who had a vote and did not; led: the dead of the night after who had pressed or voted for them; fell: the night's dead, whom of the
      players in they had pressed or voted for the day before (t; not for a seer claim, whom the werewolves kill for the claim), and who of
      the players in had voted for them (by; words against them say much less, docs/design/werewolf.md, "Finding them") */
   function cases(w) {
@@ -232,7 +232,7 @@ var WWRef = (function () {
       });
       if (e.k === "out" && !p.good[e.s]) {
         var c1 = by[e.d], o1 = c1 && c1.by.filter(function (o) { return o.t === e.s; })[0];
-        r.out.push({ s: e.s, d: e.d, from: o1 ? o1.from.slice() : [], yes: last.voters.filter(function (x) { return w.alive[x] && last.votes[x] === e.s; }), not: last.voters.filter(function (x) { return w.alive[x] && last.votes[x] !== e.s; }) });
+        r.out.push({ s: e.s, d: e.d, from: o1 ? o1.from.slice() : [], yes: last.voters.filter(function (x) { return w.alive[x] && last.votes[x] === e.s; }), not: last.voters.filter(function (x) { return w.alive[x] && last.votes[x] !== e.s; }), led: [] });
       }
       if (e.k === "votes") last = e;
       if (e.k === "dawn" && e.d > 1) e.dead.forEach(function (x) {
@@ -245,6 +245,10 @@ var WWRef = (function () {
           v.voters.forEach(function (s) { if (v.votes[s] === x) add(b, s); });
         });
         if (w.events.some(function (v) { return v.s === x && v.claim && v.claim.role === "seer"; })) t = [];
+        /* they had been after the player the vote put out that day, and never said they were the seer: if they were, that player was a werewolf */
+        r.out.forEach(function (o) {
+          if (o.d === e.d - 1 && !p.good[x] && !claimed(w, x) && (o.from.indexOf(x) >= 0 || w.events.some(function (v) { return v.k === "votes" && v.d === o.d && v.votes[x] === o.s; }))) o.led.push(x);
+        });
         if (t.length || b.length) r.fell.push({ s: x, d: e.d, t: t, by: b });
       });
     });

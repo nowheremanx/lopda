@@ -308,6 +308,16 @@ var WWAI = (function () {
           return o.not.length <= o.yes.length ? "; " + some(o.not) + " did not vote for seat " + (o.s + 1) : "; of the players in, only " + some(o.yes) + " voted for seat " + (o.s + 1);
         }).join(""));
     }
+    /* the same votes read the other way. On day 1 of the owner's game of 2026-12-25 the seer led six good votes against a werewolf and was killed
+       that night; told only the reading above, the table chased a player who had voted for the werewolf, and it was the witch. In fourteen real
+       games 13 of the 16 who had not voted for a werewolf that went out were werewolves, where a blind guess finds 4 (docs/design/werewolf.md) */
+    var both = c.out.filter(function (o) { return o.not.length; }).map(function (o) {
+      return "if seat " + (o.s + 1) + " was a werewolf" + (o.led.length ? " (and they were, if " + (o.led.length > 1 ? "one of " : "") + some(o.led) + ", killed the night after, was the seer: they had been after seat " + (o.s + 1) + ")" : "") +
+        ", look first at " + some(o.not) + ", who did not vote for them" + (o.yes.length ? ", and last at " + some(o.yes) + ", who did" : "");
+    });
+    if (both.length) out.push("IF A VOTE WAS RIGHT, for a werewolf seldom votes its own out: " + both.join(" | "));
+    var rounds = v.votes.filter(function (e) { return !e.pk; }), mum = rounds.length < 2 ? [] : v.live.filter(function (x) { return rounds.every(function (e) { return e.abstained.indexOf(x) >= 0; }); });
+    if (mum.length) out.push("Abstained in every vote so far: " + some(mum));
     /* in twelve real games whom the night's dead had pressed or voted for the day before was a werewolf 5 times of 6, and who had voted for
        them 10 of 13, where blind guesses find 2 or 3 and 6 (docs/design/werewolf.md, "Finding them") */
     if (c.fell.length) out.push("WHOM THE NIGHT TOOK, and the day before: " + c.fell.map(function (o) {
@@ -372,7 +382,7 @@ var WWAI = (function () {
     if (o && o.firm) { by = o.left + o.inn; if (by < Math.max(1, b.lo) || by > b.hi) by = null; else h = by; }
     out.push("THE COUNT: " + v.live.length + " players are in, " + span(b) + " of them werewolves" +
       (b.lo !== t.lo || b.hi !== t.hi ? " (by what only you know; the table: " + span(t) + ")" : "") + "." +
-      (by !== null && b.lo < b.hi ? " By the one seer claim still standing it is " + (o.gone.length ? "at most " : "") + by + ": reckon with that." : b.lo < b.hi ? " Reckon with " + h + ": nothing proves that " + (h < v.board.wolves ? "any more" : "any") + " went out." : ""));
+      (by !== null && b.lo < b.hi ? " By the one seer claim still standing it is " + (o.gone.length ? "at most " : "") + by + ": reckon with that." : b.lo < b.hi ? " Reckon with " + h + ": nothing proves that " + (h < v.board.wolves ? "any more" : "any") + " went out, and nothing that none did." : ""));
     var If = b.lo < b.hi ? "If it is " + h + ", " : "", stuck = ": then no vote can put one of them out while they vote together";
     if (kind === "speech" || kind === "vote" || kind === "runoff vote") {
       if (2 * h >= V) out.push(cap(If + "they hold " + h + " of today's " + V + " votes" + stuck + "."));
@@ -463,6 +473,8 @@ var WWAI = (function () {
       var fine = v.seer.checks.filter(function (e) { return !e.wolf && (!told || !told.checks.some(function (r) { return r.s === e.s; })); }).map(function (e) { return e.s; });
       if (v.turn === "speech" && v.day > 1 && fine.length) out.push("Nobody has heard that you found " + some(fine) + " good either. You have no last words if you die tonight, and " + (fine.length + unsaid.length > 1 ? "all of it is" : "it is") +
         " lost with you: claim today and list your checks, or, if you have a strong reason to wait, at least stand by " + some(fine) + " by name and press your suspect by name, so that the table can read it back.");
+      var gone = v.seer.checks.filter(function (e) { return e.wolf && !isIn(e.s) && (!told || !told.checks.some(function (r) { return r.s === e.s; })); }).map(function (e) { return e.s; });
+      if (gone.length && v.turn === "speech") out.push("Nobody knows that " + some(gone) + ", out, " + (gone.length > 1 ? "were werewolves" : "was a werewolf") + ": said with your claim, it tells the table how many are left and that whoever kept out of that vote is suspect.");
       if (mute.length && v.turn !== "speech") out.push("A vote of yours for anybody but " + some(mute) + " is one the werewolves gain.");
     }
     /* a claim about oneself is the one check a good player can judge: the hunter shot the seer who had called them good */
@@ -526,9 +538,9 @@ var WWAI = (function () {
       (r.voted.length ? " Votes: " + r.voted.map(function (v) { return day(v) + " " + to(v.t); }).join("; ") + "." : "") +
       (r.against.length ? " Voted for by: " + r.against.map(function (v) { return day(v) + " seats " + seats(v.from); }).join("; ") + "." : " Nobody has voted for them.");
     if (r.k === "votes") {
-      var same = r.votes.filter(function (v) { return v.a !== null && v.a === v.b; }).length;
+      var same = r.votes.filter(function (v) { return v.a !== null && v.a === v.b; }).length, none = r.votes.filter(function (v) { return v.a === null && v.b === null; }).length;
       return name(r.a) + " and " + name(r.b) + ": " + (r.votes.length ? r.votes.map(function (v) { return day(v) + ", seat " + (r.a + 1) + " " + to(v.a) + ", seat " + (r.b + 1) + " " + to(v.b); }).join("; ") +
-        ". The same player in " + same + " of " + r.votes.length + (r.votes.length === 1 ? " vote." : " votes.") : "no vote yet with both of them in it.");
+        ". The same player in " + same + " of " + r.votes.length + (r.votes.length === 1 ? " vote" : " votes") + (none ? "; both abstained in " + none : "") + "." : "no vote yet with both of them in it.");
     }
     var list = "seats " + seats(r.s), out = [];
     if (r.good.length) out.push("seat " + seats(r.good) + (r.good.length > 1 ? " are" : " is") + " certainly good");
@@ -829,8 +841,15 @@ var WWAI = (function () {
         return r.value.skip ? { target: null, skip: true } : { target: r.value.t };
       });
     } else if (d.kind === "speak" || d.kind === "last") {
-      var last = d.kind === "last", max = last ? L.last : L.say, i = d.seat;
-      var q2 = last ? "You are out. Say your last words." : d.pk ? "You are in the tie. Say once more why the others should not put you out." : "Your speech." +
+      var last = d.kind === "last", max = last ? L.last : L.say, i = d.seat, mine = WWRef.view(w, i, "speech").seer;
+      /* a werewolf the real seer has found, still in, that nobody has heard of. The seer of the owner's game of 2026-12-25 had one on day 1 and another
+         on the night it died, said "I suspect you", and took both along; the advice to claim stood in its instructions, not in its question */
+      var found = !mine || last ? [] : mine.checks.filter(function (c) {
+        return c.wolf && w.alive[c.s] && !WWRef.claims(w).some(function (o) { return o.s === i && o.checks.some(function (r) { return r.s === c.s; }); });
+      }).map(function (c) { return c.s; });
+      var q2 = last ? "You are out. Say your last words." : found.length ? "Your speech. You found " + some(found) + " to be " + (found.length > 1 ? "werewolves" : "a werewolf") + " and nobody at the table knows it. " +
+        (WWRef.claims(w).some(function (c) { return c.s === i; }) ? "Give the check now" : "Claim the seer now, with your checks") + " in \"claim\", and ask everybody to vote for seat " + (found[0] + 1) + " today: called a mere suspicion it moves few votes, and if you are killed tonight nobody will ever know. " +
+        "Then say whom to look at next, and why." : d.pk ? "You are in the tie. Say once more why the others should not put you out." : "Your speech." +
         /* ten of the sixteen speeches after day 1 of the owner's twelve-seat game promised to go on watching; day 1 has little to go on */
         (w.day > 1 ? " Name the one player you would put out today and what they said or did, or say what stops you."
           /* first speeches spent on guesses about the night, or on waiting ("狼可能压刀……先听大家发言", the owner's game) */
@@ -839,7 +858,7 @@ var WWAI = (function () {
             "Say whether you will vote with the seer claim on the table, and why." : WWRef.claims(w).length ? "Say which seer claim you believe and why, or what in it does not fit." :
             "If you are not going to claim the seer, put a question to one player by name, or say who has sounded least like a good player so far and why.")) +
         /* the real seer, a good check in hand, asked the table to "listen carefully" and named nobody; it then abstained */
-        (w.roles[i] === "seer" ? " Claiming or hidden, name the one player you want voted out today, on a guess if you have no werewolf: with nobody leading, the good side scatters and the werewolves choose." : "");
+        (w.roles[i] === "seer" && !found.length ? " Claiming or hidden, name the one player you want voted out today, on a guess if you have no werewolf: with nobody leading, the good side scatters and the werewolves choose." : "");
       var sent = 0, cut = 0, fault = function (say) {
         var ask = last ? null : WWRef.pledge(w, say, G.names);
         return ask !== null && !w.alive[ask] ? "that speech asks for a vote on seat " + (ask + 1) + ", who is out of the game. Still in: seats " + seats(WW.alive(w)) + "." : tells(G, i, say);

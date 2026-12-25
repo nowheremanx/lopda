@@ -764,3 +764,27 @@ ever looked for the seer. The game is `hushed` in `tools/werewolf-games.json`, n
 
 About 1.5% more tokens (6 / 9 / 12 seats: 100k / 205k / 396k at 初级, 171k / 369k / 760k at 中级, 315k / 702k / 1504k at 高级). `--press` has two more votes from this game; the prompts were worded on it, so they show only that it is fixed there.
 **Not measured with a real model yet.**
+
+## Reading a vote both ways (0.10.6)
+
+The owner's first game on 0.10.5 (2026-12-25, twelve seats, 中级; he was a werewolf, his side won on night 4; `kept` in `tools/werewolf-games.json`). No speech was voided, and two good players said aloud that the player
+killed on night 2 was most likely the seer. The good side still lost, in two places:
+
+- **The seer kept a werewolf quiet.** It had checked seat 8 on night 1, said 「我暂时怀疑你」, found another werewolf on night 2 and was killed the same night. "Claim at once if your check is a werewolf still in" stood in its instructions,
+  while the question of the turn said "if you are not going to claim". The question now says it: claim, with the check, and ask for the vote. A seer with good checks only still chooses.
+- **The vote was read backwards, half of it our doing.** All six votes that put seat 8 out were good players'; of the five who had not voted for it three were werewolves. The referee told only one reading: "if all 4 werewolves
+  are still in, seat 8 was good and the case against them was wrong". So the table chased a player who had voted for seat 8, and it was the witch. It now adds the other reading: if seat 8 was a werewolf, look first at those who did not
+  vote for it, and last at those who did; and it was one, if the player killed the night after, who had been after it, was the seer. "Reckon with 4" now ends "and nothing that none did".
+- Who abstained in every vote so far is told, and a look-up of two players' votes counts the times both abstained: the three werewolves had abstained together on both days.
+
+Counted over fourteen real games (this one among them), for the werewolves a vote put out:
+
+| | werewolves | blind |
+|---|---|---|
+| who had not voted for them | 13 of 16 | 4.3 |
+| who had | 9 of 84 | 17.7 |
+
+When the night's dead had been after the player who went out, that player was a werewolf 14 times of 27, no better than any player voted out (17 of 36); when that dead player was the seer, 8 of 10. So the referee ties the
+second reading to the seer, not to the death. Whoever abstained in the first two votes was a werewolf 4 times of 5, too few to say more than the fact.
+
+About 1.5% more tokens (6 / 9 / 12 seats: 101k / 208k / 402k at 初级, 172k / 373k / 772k at 中级, 316k / 710k / 1527k at 高级). **Not measured with a real model yet.**
