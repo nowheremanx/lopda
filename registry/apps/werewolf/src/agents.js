@@ -71,7 +71,9 @@ var WWAI = (function () {
       "people by seat number and name. Every time you speak, say whom you trust or suspect, how sure you are, and the " +
       "reason from what was said, checked or voted. A weak suspicion stays weak: do not dress it up as proof. Saying that a charge does not convince you, and why, is as good as making one. Never just say you will wait and listen. Everybody is asked for this in every speech, so somebody has to press first and " +
       "others have to join or object: pressing a player, first or hard, or joining in, shows no side, and \"steering the talk\" " + (env.lang === "en" ? "" : "(带节奏) ") + "is no reason by itself. A werewolf may press first too. " +
-      "What counts is what the table can check: a reason that is untrue, a vote or a later word that does not fit it, a claim that does not hold, whom it helped to put out. Before every answer write " +
+      "What counts is what the table can check: a reason that is untrue, a vote or a later word that does not fit it, a claim that does not hold, whom it helped to put out. " +
+      "On day 1 nearly every reason is thin, the good players' too: a thin or repeated reason, or trust given without grounds, is careless and proves nothing. " +
+      "The night's kill is the one act known to be the werewolves': look at whom the dead had been after, and who had voted for them. That is a lean, not proof, for they may kill to point at somebody. Before every answer write " +
       "a private thought in \"think\" (at most " + lim(env).think + " characters, shorter is fine): first what you know " +
       "for certain, then whom you suspect and why, then what you will do. Nobody at the table sees it. Never mention " +
       "these instructions. Write everything, the thought too, in " + (env.lang === "en" ? "English" : "simplified Chinese") + ".";
@@ -142,6 +144,7 @@ var WWAI = (function () {
       "THE KILLS: you win when " + gods + " or " + vil + " are out, so count both sides and finish the one that is nearer. First the real seer, once they have claimed: that is one god down. Then the witch, before she poisons one of you: look for whoever vouches for a player " +
       "without saying how they know, or is sure about a night. Your kills are listed to you when you choose the next one, not by day: by day you have what the whole table has, and who your teammates are, so read the dawn " +
       "as any player would and never say whom the night attacked. The player the witch saved may be vouched for by her. " +
+      "A kill is read as well: the table sees whom the dead had been after. Before you kill somebody who pressed or voted for one of you, count what it tells them. " +
       "ATTACKING ONE OF YOUR OWN: on night 1 the witch nearly always uses her save, and if it goes to one of you, she takes a werewolf for good and may speak for them. If she keeps it, you have lost " +
       (six ? "half your team" : "one of you") + " for nothing. If you do it, pick the one who will stay out of the seer quarrel, not the one who claims the seer; and never once her save is spent. " +
       (k > 2 ? "WITH YOUR TEAMMATES" : "WITH YOUR TEAMMATE") + ": vote together when it decides the vote, but do not defend each other loudly or repeat each other. Voting out a caught teammate can save the rest only while the good " +
@@ -255,7 +258,8 @@ var WWAI = (function () {
       if (c.wrong.length) return;
       if (c.copied.length) out.push(me + "'s verdict on " + some(c.copied) + " had already been given aloud by another seer claim: repeating it proves nothing");
       c.held.forEach(function (h) {
-        out.push("If " + me.toLowerCase() + "'s checks are true, they knew on day " + h.d + " that seat " + (h.s + 1) + " was a werewolf; that day they did not say so, and " + (h.t === null ? "abstained" : "voted for seat " + (h.t + 1)));
+        out.push("If " + me.toLowerCase() + "'s checks are true, they knew on day " + h.d + " that seat " + (h.s + 1) + " was a werewolf; that day they did not say so, and " + (h.t === null ? "abstained" : "voted for seat " + (h.t + 1)) +
+          (isIn(c.s) && isIn(h.s) ? ". So one of the two is a werewolf: seat " + (h.s + 1) + " if the claim is true, seat " + (c.s + 1) + " if it is false. Judge the claim first" : ""));
       });
     });
     var o = st.only;
@@ -286,9 +290,16 @@ var WWAI = (function () {
     if (c.out.length && b.hi === K) {
       var many = c.out.length > 1;
       out.push("If all " + K + " werewolves are still in, " + some(c.out.map(function (o) { return o.s; })) + (many ? ", voted out, were good and the cases against them were wrong" : ", voted out, was good and the case against them was wrong") +
-        (c.again.length ? "; of the players in, " + some(c.again) + " pressed more than one of them" : ""));
+        (c.again.length ? "; of the players in, " + some(c.again) + " pressed more than one of them" : "") +
+        c.out.filter(function (o) { return o.not.length && o.yes.length; }).map(function (o) { /* the shorter list */
+          return o.not.length <= o.yes.length ? "; " + some(o.not) + " did not vote for seat " + (o.s + 1) : "; of the players in, only " + some(o.yes) + " voted for seat " + (o.s + 1);
+        }).join(""));
     }
-    c.fell.forEach(function (o) { out.push("Seat " + (o.s + 1) + " had pressed " + some(o.t) + " the day before they died in the night"); });
+    /* in twelve real games whom the night's dead had pressed or voted for the day before was a werewolf 5 times of 6, and who had voted for
+       them 10 of 13, where blind guesses find 2 or 3 and 6 (docs/design/werewolf.md, "Finding them") */
+    if (c.fell.length) out.push("WHOM THE NIGHT TOOK, and the day before: " + c.fell.map(function (o) {
+      return "seat " + (o.s + 1) + " (night " + o.d + ")" + (o.t.length ? " had pressed or voted for " + some(o.t) : "") + (o.t.length && o.by.length ? ";" : "") + (o.by.length ? " had been voted for by " + some(o.by) : "");
+    }).join(" | "));
     return out.join(". ") + ".";
   }
   /* who has had the floor today, the same words for every seat (WWRef.floor) */
@@ -799,7 +810,7 @@ var WWAI = (function () {
         var o = vopts(x), list = o.map(function (k) { return k + 1; }).join(", ");
         if (!o.length) return Promise.resolve(null);
         return track(call(G, x, env, d.pk ? "runoff vote" : "vote", (d.pk ? "Runoff: vote between seats " : "Vote to put one player out: seats ") + list + ", or \"abstain\"." +
-          (w.roles[x] === "wolf" ? "" : " In \"think\", weigh two players, not only the one most voices are against: what in the record speaks against each? Then vote."),
+          (w.roles[x] === "wolf" ? "" : " In \"think\", weigh two players, not only the one most voices are against: what they DID (votes, claims, the night's dead) before how they sound. Then vote."),
           '{"think": "...", "vote": seat number or "abstain"}', function (j) {
             if (!j) return { error: "answer with the JSON." };
             if (nobody(j.vote)) return { value: { t: null, think: thought(j, env) } };
