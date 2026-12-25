@@ -1,4 +1,4 @@
-/* 单王 / Run King: the block, as plain data.
+/* 单王 / Courier: the block, as plain data.
    A road map is a graph: points, and the roads that join two of them. Roads may run at any angle, so a real street map
    can replace this one: give it nodes, roads (ave: cars drive there; path: a park path) and which roads have a shop.
    Everything else (distances, places, lights, traffic, the picture) is worked out from it. Units are world pixels. */

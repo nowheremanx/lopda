@@ -26,6 +26,8 @@
  *   - a quote may start or end in the middle of a word, and `''` is an empty word;
  *   - `|` `||` `;` `&&` `>` `>>` are operators only when unquoted; `>>` before `>`, `||` before `|`;
  *   - a lone `&`, or `&` not followed by `&`, is ordinary text;
+ *   - a bare word that begins with a long dash and a letter begins with `--`: phones and Macs join two
+ *     hyphens into one dash while you type, so `—yes` is `--yes` (quoted, a dash stays a dash);
  *   - an unterminated quote or a trailing backslash is a syntax error at its first character.
  * Copyright (c) 2026 Haowei Wu. MIT License, see LICENSE.
  */
@@ -132,6 +134,7 @@ function readWord(s, start, script){
       i+=2;
       continue;
     }
+    if(i===start && (ch==="\u2014" || ch==="\u2013") && /[A-Za-z]/.test(s.charAt(i+1))) ch="--";
     buf+=ch;
     part(ch, "");
     i++;

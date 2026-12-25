@@ -1,6 +1,6 @@
 {
   "spec": "lopda/1",
-  "generated": "2026-12-24",
+  "generated": "2026-12-25",
   "apps": [
     {
       "spec": "lopda/1",
@@ -1709,14 +1709,14 @@
         "03330.....03330.",
         ".000.......000.."
       ],
-      "version": "0.8.0-beta",
+      "version": "0.9.0-beta",
       "released": "2026-12-24",
-      "updated": "2026-12-24",
-      "description": "三分钟午高峰，一根拇指骑电驴：看价挑单、送上门、抢当单王，赚的钱拿回出租房升级电驴。",
+      "updated": "2026-12-25",
+      "description": "三分钟午高峰，一根拇指骑电驴：看价挑单、送上门、抢当单王，赚的钱升级电驴、请主播吃夜宵、回老家盖房。",
       "i18n": {
         "en": {
-          "name": "Run King",
-          "description": "Three-minute lunch rush, one thumb: pick orders, beat rivals, upgrade your bike."
+          "name": "Courier",
+          "description": "One thumb, a lunch rush, three rivals: ride, be king, build a life back home."
         }
       },
       "author": "Haowei Wu",
@@ -1746,7 +1746,7 @@
           "arg": {
             "type": "int",
             "min": 0,
-            "max": 9999
+            "max": 999999
           },
           "ops": [
             {
@@ -1755,11 +1755,28 @@
               "value": "$arg"
             }
           ]
+        },
+        {
+          "id": "wish",
+          "zh": "已经了了 N 个心愿",
+          "en": "N wishes are paid",
+          "arg": {
+            "type": "int",
+            "min": 0,
+            "max": 19
+          },
+          "ops": [
+            {
+              "op": "set",
+              "path": "save.goal",
+              "value": "$arg"
+            }
+          ]
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "da2139e76d9d40c41e52df5c2405d966900f7a98192323228caed28dd26df20b",
-      "bytes": 113796
+      "sha256": "7f7b80798088b997b2ceee3bd57d47a9e028583ac46074f6246034b0683dd6e0",
+      "bytes": 129636
     },
     {
       "spec": "lopda/1",
@@ -2074,9 +2091,9 @@
         "................",
         "................"
       ],
-      "version": "0.10.0",
+      "version": "0.10.3",
       "released": "2026-12-23",
-      "updated": "2026-12-24",
+      "updated": "2026-12-25",
       "description": "狼人杀，6 人局、9 人局（加猎人）或 12 人局（再加白痴）：你和 AI 一桌，身份随机；也能看全 AI 对局，夜里的刀、药、查验和每人的想法都看得到。",
       "i18n": {
         "en": {
@@ -2091,8 +2108,8 @@
         "files"
       ],
       "path": "apps/werewolf/index.html",
-      "sha256": "544154b1df8dd0de1344f54f0028560a279b0105915cf2b6caae42efe0d6ca39",
-      "bytes": 286170
+      "sha256": "846865a7db71c2d65ba6fec90d4c219319983232a794e4dedda149105c511ddf",
+      "bytes": 335737
     }
   ]
 }

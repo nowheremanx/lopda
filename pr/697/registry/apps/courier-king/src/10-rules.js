@@ -38,8 +38,9 @@
      you win, down with every day you lose, and by two when it was not close, so it stays a race whatever your bike can do by then.
      From day three on the money lies where the riding is hard (`hard`: how often an order looks for such a door). */
   CK.HEAT = [-6, 26];
-  CK.warmer = function (heat, mine, best) {
-    var step = mine > best ? (mine > best * 1.25 + 10 ? 2 : 1) : mine * 1.6 < best ? -2 : -1;
+  CK.warmer = function (heat, mine, best, again) {
+    /* `again`: the story is over and you ride on. They never let a win pass lightly any more */
+    var step = mine > best ? (again || mine > best * 1.25 + 10 ? 2 : 1) : mine * 1.6 < best && !again ? -2 : -1;
     return Math.max(CK.HEAT[0], Math.min(CK.HEAT[1], heat + step));
   };
   CK.day = function (n, heat) {
@@ -57,9 +58,20 @@
   };
   /* the other buses: one long as a house, one that does not slow for the stop, and two nose to tail with a gap a brave rider can use */
   CK.BUSES = ["long", "fast", "pair"];
-  /* what the room costs: nothing on the first evening, and more each time the landlord hears you were king. What being king pays. */
+  /* what the room costs: nothing on the first evening, and more each time the landlord hears you were king. */
   CK.rent = function (n, wins) { return n < 2 ? 0 : Math.min(120, 20 + 3 * (wins || 0)); };
-  CK.PRIZE = 50;
+  /* what it is all for, one after the other and only ever added to at the end (a save counts how many are paid): the roof
+     that leaks at home, a phone for the parents, ten midnight suppers with the host of the livestream, a house in the
+     village in six payments, 300 000 in all, and two tickets home. The second number is the prize for being king from then
+     on: the more people know you, the more it is, so the money for the next one is always some dozen days away at most. */
+  CK.GOALS = [["roof", 500, 120], ["phone", 1500, 200]]
+    .concat([300, 400, 500, 650, 800, 1000, 1200, 1400, 1700, 2500].map(function (prize) { return ["supper", 1000, prize]; }))
+    .concat([["base", 10000, 3600], ["ground", 30000, 5000], ["upper", 50000, 6500], ["top", 60000, 8000], ["tiles", 70000, 9900], ["yard", 80000, 9900], ["home", 1200, 9900]])
+    .map(function (g, i) { return { id: g[0], price: g[1], prize: g[2], nth: g[0] === "supper" ? i - 1 : 0 }; });
+  CK.LOVE = 12;                 /* this many paid: the tenth supper */
+  CK.prize = function (goal) { return goal > 0 ? CK.GOALS[Math.min(goal, CK.GOALS.length) - 1].prize : 50; };
+  /* a day that somebody else won still has its fans, once the host has said your name on the air */
+  CK.fans = function (goal) { return goal > 2 ? Math.round(CK.prize(goal) / 4) : 0; };
   /* what money buys: the price of the first, the second... as many as there are prices. The guard breaks when it saves
      you, the meal and the tip last one day: they are where the money keeps going. */
   CK.SHOP = {
