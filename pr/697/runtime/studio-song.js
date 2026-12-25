@@ -228,16 +228,37 @@ var CHORD_STEPS=[0,8];
 
 /* The chord qualities of 12.20.5: intervals in semitones above the root, and the order the keyboard lists them in.
    A note's optional `q` names one of these; a q this version does not know is kept (a later writer's) but plays as if
-   it were absent, so an old tape still opens. */
+   it were absent, so an old tape still opens. The fourteen after "5" came with 12.31, from the chord book's list
+   (registry/apps/chord-book, the ones people do play). A big chord keeps the four notes that make it what it is: the
+   fifth goes first (the bass has the root anyway), then the ninth of a thirteenth, as a guitarist would leave them out. */
 var QUALITIES={
   maj:[0,4,7], m:[0,3,7], "7":[0,4,7,10], maj7:[0,4,7,11], m7:[0,3,7,10],
   "9":[0,4,10,14], m9:[0,3,10,14], "6":[0,4,7,9], m6:[0,3,7,9], add9:[0,4,7,14],
   sus2:[0,2,7], sus4:[0,5,7], dim:[0,3,6], dim7:[0,3,6,9], aug:[0,4,8],
-  m7b5:[0,3,6,10], "5":[0,7,12]
+  m7b5:[0,3,6,10], "5":[0,7,12],
+  "6/9":[0,4,9,14], madd9:[0,3,7,14], maj9:[0,4,11,14], m11:[0,3,10,17], "13":[0,4,10,21], m13:[0,3,10,21],
+  "maj7#11":[0,4,11,18], "7sus4":[0,5,7,10], "9sus4":[0,5,10,14], mmaj7:[0,3,7,11],
+  "7b9":[0,4,10,13], "7#9":[0,4,10,15], "7b5":[0,4,6,10], "7#5":[0,4,8,10]
 };
-var QUALITY_ORDER=["maj","m","7","maj7","m7","9","m9","6","m6","add9","sus2","sus4","dim","dim7","aug","m7b5","5"];
+/* the picker's rows of kin; read in a line they are the order everything else lists them in */
+var QUALITY_GROUPS=[
+  {id:"triad", list:["maj","m","5","sus2","sus4","dim","aug"]},
+  {id:"six", list:["6","m6","6/9","add9","madd9"]},
+  {id:"seven", list:["7","maj7","m7","m7b5","dim7","mmaj7","7sus4"]},
+  {id:"nine", list:["9","maj9","m9","9sus4","m11","13","m13","maj7#11"]},
+  {id:"alt", list:["7b9","7#9","7b5","7#5"]}
+];
+var QUALITY_ORDER=QUALITY_GROUPS.reduce(function(all,g){ return all.concat(g.list); },[]);
 /* the qualities whose roman numeral is written in lower case */
-var LOWER_QUALITIES={m:true, m7:true, m9:true, m6:true, dim:true, dim7:true, m7b5:true};
+var LOWER_QUALITIES={m:true, m7:true, m9:true, m6:true, dim:true, dim7:true, m7b5:true, madd9:true, m11:true, m13:true, mmaj7:true};
+/* how a quality is written after a root, where that is not its id */
+var QUALITY_SHOW={maj:"", mmaj7:"m(maj7)"};
+/* other ways people write the same chord, after readQuality has evened out the signs */
+var QUALITY_ALIASES={"":"maj", M:"maj", major:"maj", min:"m", minor:"m", "-":"m", M7:"maj7", "7M":"maj7", M9:"maj9", min7:"m7", "-7":"m7",
+  "69":"6/9", "6add9":"6/9", "maj6/9":"6/9", maj69:"6/9", M6:"6", maj6:"6", add2:"add9", "2":"sus2", sus:"sus4", "4":"sus4",
+  sus4add9:"9sus4", "7sus":"7sus4", "9sus":"9sus4", "11":"9sus4", o:"dim", o7:"dim7", "+":"aug", "+7":"7#5", "7+":"7#5", aug7:"7#5",
+  "7aug":"7#5", "7alt":"7#9", mM7:"mmaj7", mmaj:"mmaj7", mMaj7:"mmaj7", madd2:"madd9", "maj9#11":"maj7#11", "M7#11":"maj7#11", maj13:"maj9", "7-9":"7b9",
+  "m7-5":"m7b5", "7-5":"7b5", "7+5":"7#5", "7+9":"7#9", "13sus4":"9sus4"};
 
 function knownQ(q){ return typeof q==="string" && Object.prototype.hasOwnProperty.call(QUALITIES,q); }
 function accOf(acc){ return acc===-1 || acc===1 ? acc : 0; }
@@ -950,7 +971,7 @@ function chordName(song,deg,q,acc){
   var shift=accOf(acc), roman=["I","II","III","IV","V","VI","VII"][c.d], suffix, root=c.root+shift;
   if(knownQ(q)){
     if(Object.prototype.hasOwnProperty.call(LOWER_QUALITIES,q)) roman=roman.toLowerCase();
-    suffix=q==="maj" ? "" : q;
+    suffix=Object.prototype.hasOwnProperty.call(QUALITY_SHOW,q) ? QUALITY_SHOW[q] : q;
   } else {
     if(c.third===3) roman=roman.toLowerCase();
     if(c.fifth===6) roman+="ø";
@@ -963,6 +984,68 @@ function chordName(song,deg,q,acc){
   if(shift<0) roman="\u266d"+roman;
   else if(shift>0) roman="\u266f"+roman;
   return {roman:roman, name:NAMES[((root%12)+12)%12]+suffix};
+}
+
+/* ---------- chords by name (12.31) ----------
+   "F#69", "Bbmaj7", "C♯m7♭5" as people write them, so a request or the AI can say a chord the way a player would.
+   A slash bass is read and left out: the bass track has its own notes. */
+function readQuality(text){
+  var t=String(text||"").replace(/\u266f/g,"#").replace(/\u266d/g,"b").replace(/[()\s]/g,"")
+    .replace(/\u0394/g,"maj7").replace(/\u00f8/g,"m7b5").replace(/\u00b0/g,"dim").replace(/^(maj7)7/,"$1").replace(/^(m7b5)7/,"$1")
+    .replace(/^Maj/,"maj").replace(/^min(?=.)/,"m");
+  if(knownQ(t)) return t;
+  return Object.prototype.hasOwnProperty.call(QUALITY_ALIASES,t) ? QUALITY_ALIASES[t] : null;
+}
+var LETTER_PC={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+function letterPc(letter,sign){
+  return (LETTER_PC[letter]+(sign==="#" || sign==="\u266f" ? 1 : sign ? -1 : 0)+12)%12;
+}
+function readChordName(name){
+  var m=/^\s*([A-G])([#b\u266f\u266d]?)(.*?)(?:\/[A-G][#b\u266f\u266d]?)?\s*$/.exec(String(name||"")), q;
+  if(!m) return null;
+  q=readQuality(m[3]);
+  return q===null ? null : {pc:letterPc(m[1],m[2]), q:q};
+}
+/* A pitch class as a chord root of this key: the degree that has it, else the one a semitone below, raised. */
+function placeRoot(song,pc){
+  var steps=SCALES[PARENT[song.scale]], accs=[0,1,-1], a, i;
+  if(!steps) return null;
+  for(a=0;a<accs.length;a++) for(i=0;i<steps.length;i++)
+    if((((song.key+steps[i]+accs[a]-pc)%12)+12)%12===0) return accs[a] ? {root:i, acc:accs[a]} : {root:i};
+  return null;
+}
+function chordFromName(song,name){
+  var c=readChordName(name), at=c && placeRoot(song,c.pc);
+  if(!at) return null;
+  at.q=c.q;
+  return at;
+}
+/* The chords a request names, in order, each once: [{pc, q, name}]. A letter alone is too often a word, a key or a
+   pattern ("a song in A", "pattern B"), so a bare root counts only in a row with a chord that is plainly one, and a
+   lone sharp or flat only beside another chord. */
+var CHORD_WORD="([A-G])([#b\u266f\u266d]?)((?:maj|Maj|min|mMaj|mmaj|sus|add|dim|aug|alt|m|M|\u0394|\u00f8|\u00b0|\\+|[0-9#b\u266f\u266d()]|\\/(?=9))*)(?:\\/[A-G][#b\u266f\u266d]?)?";
+function chordsIn(text){
+  var re=new RegExp("(^|[^A-Za-z0-9#\u266f\u266d])"+CHORD_WORD+"(?![A-Za-z0-9#\u266f\u266d])","g"), s=String(text||""), all=[], out=[], seen={}, m, i, j, end, q, run, strong;
+  while((m=re.exec(s))){
+    end=m.index+m[0].length; q=readQuality(m[4]);
+    /* the separator after this word may be the one before the next */
+    re.lastIndex=end;
+    if(q===null || /^\s*(?:-?\s*(?:major|minor|flat|sharp)\b|[大小]调|调)/i.test(s.slice(end))) continue;
+    all.push({pc:letterPc(m[2],m[3]), q:q, name:m[2]+m[3]+(q==="maj" ? "" : QUALITY_SHOW[q]||q), at:m.index+m[1].length, end:end,
+      strong:!!m[4], sharp:!!m[3]});
+  }
+  for(i=0;i<all.length;i=j){
+    for(j=i+1;j<all.length;j++) if(!/^[\s\-\u2013\u2014\u2192>|,\uff0c\u3001~\u5230\u548c\/]*$/.test(s.slice(all[j-1].end,all[j].at))) break;
+    run=all.slice(i,j);
+    strong=run.some(function(c){ return c.strong; }) || run.length>1 && run.some(function(c){ return c.sharp; });
+    if(strong) run.forEach(function(c){
+      if(seen[c.pc+c.q] || out.length>=8) return;
+      seen[c.pc+c.q]=true;
+      out.push({pc:c.pc, q:c.q, name:c.name});
+    });
+  }
+  /* "Am I ..." */
+  return out.length===1 && out[0].name==="Am" ? [] : out;
 }
 
 function clampBpm(bpm){
@@ -1614,7 +1697,8 @@ window.LopdaSong={
   POP_SONG:POP_SONG, SAINTS_SPEC:SAINTS_SPEC, JASMINE_SPEC:JASMINE_SPEC,
   SOUND:SOUND, VOICE_CHOICES:VOICE_CHOICES, KIT_CHOICES:KIT_CHOICES, voiceOf:voiceOf, kitOf:kitOf,
   NOTE_VEL:NOTE_VEL, REST_VEL:REST_VEL, CHORD_STEPS:CHORD_STEPS, NAMES:NAMES,
-  QUALITIES:QUALITIES, QUALITY_ORDER:QUALITY_ORDER,
+  QUALITIES:QUALITIES, QUALITY_ORDER:QUALITY_ORDER, QUALITY_GROUPS:QUALITY_GROUPS, QUALITY_SHOW:QUALITY_SHOW,
+  readQuality:readQuality, readChordName:readChordName, chordFromName:chordFromName, chordsIn:chordsIn,
   SWING_MIN:SWING_MIN, SWING_MAX:SWING_MAX, SWING_DEFAULT:SWING_DEFAULT,
   TAPE_MAX:TAPE_MAX, PATTERNS_MAX:PATTERNS_MAX, SONG_MAX:SONG_MAX, NAME_MAX:NAME_MAX,
   newSong:newSong, demoSong:demoSong, popSong:popSong, saintsSong:saintsSong, jasmineSong:jasmineSong, fromDraft:fromDraft, validate:validate, has:has, hasAt:hasAt, toggle:toggle, toggleAt:toggleAt,
