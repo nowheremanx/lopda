@@ -650,9 +650,9 @@
         "................",
         "................"
       ],
-      "version": "0.15.3",
+      "version": "0.16.0",
       "released": "2026-12-22",
-      "updated": "2026-12-23",
+      "updated": "2026-12-25",
       "description": "你和 AI 六人一桌玩谁是卧底，1 或 2 个卧底：一人一句描述，投票找出词不一样的人。也能全 AI 观战。",
       "i18n": {
         "en": {
@@ -667,8 +667,8 @@
         "files"
       ],
       "path": "apps/odd-word/index.html",
-      "sha256": "1be65d400aff2217ba62cb73497a571fb8d1ab7572e51cd4ab95b1c6dc0c6195",
-      "bytes": 187828
+      "sha256": "b766ef5eac5b35e3d2fcff21cd8bbee08a780980916eade30a326c0f86a68aa3",
+      "bytes": 202007
     },
     {
       "spec": "lopda/1",
@@ -1709,7 +1709,7 @@
         "03330.....03330.",
         ".000.......000.."
       ],
-      "version": "0.9.0-beta",
+      "version": "0.10.0-beta",
       "released": "2026-12-24",
       "updated": "2026-12-25",
       "description": "三分钟午高峰，一根拇指骑电驴：看价挑单、送上门、抢当单王，赚的钱升级电驴、请主播吃夜宵、回老家盖房。",
@@ -1775,8 +1775,8 @@
         }
       ],
       "path": "apps/courier-king/index.html",
-      "sha256": "7f7b80798088b997b2ceee3bd57d47a9e028583ac46074f6246034b0683dd6e0",
-      "bytes": 129636
+      "sha256": "228034d8fcad52a07d803a34410633796c97ca6c97ea7e9168793341ba7326ac",
+      "bytes": 134971
     },
     {
       "spec": "lopda/1",
