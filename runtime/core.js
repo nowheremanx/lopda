@@ -261,7 +261,9 @@ function holdToLeave(el,key,go){
     stop(); done=false;
     if(guarded()===null) return;
     el.classList.add("holding");
-    timer=setTimeout(function(){ timer=0; el.classList.remove("holding"); if(guarded()===null) return; done=true; go(); },HOLD_MS);
+    timer=setTimeout(function(){ timer=0; el.classList.remove("holding"); if(guarded()===null) return; done=true;
+      if($("toast").classList.contains("mid")) $("toast").hidden=true;   /* a tap's hint has done its job */
+      go(); },HOLD_MS);
   });
   ["pointerup","pointercancel","pointerleave"].forEach(function(n){ el.addEventListener(n,stop); });
   el.addEventListener("contextmenu",function(e){ e.preventDefault(); });   /* a long press is ours, not the browser's menu */

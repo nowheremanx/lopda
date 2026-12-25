@@ -1094,6 +1094,7 @@ test("◂ is the app's back key while it listens to PAD.on(\"back\"); HOME leave
   assert.equal(await p.isHidden("#v-run"), false, "a tap on HOME never leaves an app");
   await hold("#home-key", 800);
   await p.waitForSelector("#v-home:not([hidden])");
+  assert.equal(await p.isHidden("#toast"), true, "the hint does not follow the player home");
   /* an app that never calls either (calculator): the same, and ◂ is the quick way out */
   await p.evaluate(() => LP.runApp(LP.S.apps.find((a) => a.id === "calculator")));
   await p.waitForSelector("#v-run:not([hidden])");
