@@ -149,6 +149,7 @@
       var text = String(a.text == null ? "" : a.text);
       var e = { k: d.kind === "last" ? "last" : (d.pk ? "pk" : "speak"), s: d.seat, text: text };
       if (a.claim) e.claim = a.claim;
+      if (a.against && a.against.length) e.against = a.against.slice(); /* whom the speech presses, as the words say it */
       if (a.ai) e.ai = 1; /* the seat's model said it: its own conversation holds it already */
       if (a.drop) e.drop = 1; /* the seat's line dropped and it sat this turn out */
       ev(s, e);

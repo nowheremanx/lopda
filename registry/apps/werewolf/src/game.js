@@ -327,7 +327,7 @@
       inp.addEventListener("input", function () {
         G.draft = { key: dkey, text: String(inp.value || "").slice(0, 400) };
         clearTimeout(draftTimer); draftTimer = setTimeout(store, 300);
-        keyName();
+        keyName(); sayBack();
       });
       /* with the phone's keyboard up there is hardly a line of talk left: the bar and the seats make room (the style sheet) */
       inp.addEventListener("focus", function () { fold(false); $("table").setAttribute("data-typing", "1"); });
@@ -340,7 +340,7 @@
         sent = true;
         clearTimeout(draftTimer);
         inp.readOnly = true; if (inp.blur) inp.blur();
-        setTimeout(function () { if (asking !== a) return; G.draft = null; a.resolve({ text: t, claim: WWRef.heard(G.w, G.me, t, G.names) }); }, 60);
+        setTimeout(function () { if (asking !== a) return; G.draft = null; a.resolve({ text: t, claim: WWRef.heard(G.w, G.me, t, G.names), against: k === "speech" ? WWRef.charged(G.w, G.me, t, G.names) : null }); }, 60);
       };
       var send = function () {
         var t = String(inp.value || "").replace(/[\r\n]+/g, " ").trim().slice(0, c.max || L.say);
@@ -359,6 +359,16 @@
         key.textContent = full ? T.sayBtn : T.passBtn; key.className = full ? "primary" : ""; key.setAttribute("data-v", full ? "say" : "pass");
       };
       keyName();
+      /* a seer claim in your own words is read by code (WWRef.heard), and what it reads is what every seat gets: shown while you type, so that
+         a claim it missed can be said another way (the owner's was, 2026-12-24) */
+      var note = el("p", "q", ""), sayBack = function () {
+        var t = String(inp.value || ""), h = /预言家|查|验|金水|\bseer\b|\bcheck/i.test(t) ? WWRef.heard(G.w, G.me, t, G.names) : null;
+        var s = h ? T.heardClaim + claimText(h) : /预言家|\bseer\b/i.test(t) ? T.heardNone : "";
+        if (note.textContent === s) return;
+        note.textContent = s; note.hidden = !s;
+        if (follow) toEnd();
+      };
+      note.hidden = true; box.appendChild(note); sayBack();
       line.appendChild(key);
       box.appendChild(line);
     } else if (k === "shot") {
