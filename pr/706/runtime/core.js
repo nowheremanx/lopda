@@ -261,7 +261,9 @@ function holdToLeave(el,key,go){
     stop(); done=false;
     if(guarded()===null) return;
     el.classList.add("holding");
-    timer=setTimeout(function(){ timer=0; el.classList.remove("holding"); if(guarded()===null) return; done=true; go(); },HOLD_MS);
+    timer=setTimeout(function(){ timer=0; el.classList.remove("holding"); if(guarded()===null) return; done=true;
+      if($("toast").classList.contains("mid")) $("toast").hidden=true;   /* a tap's hint has done its job */
+      go(); },HOLD_MS);
   });
   ["pointerup","pointercancel","pointerleave"].forEach(function(n){ el.addEventListener(n,stop); });
   el.addEventListener("contextmenu",function(e){ e.preventDefault(); });   /* a long press is ours, not the browser's menu */
@@ -312,7 +314,7 @@ document.addEventListener("visibilitychange",function(){
 });
 
 /* ---------- sound: tiny chip sounds through Web Audio (the named sounds themselves are in chip.js) ---------- */
-var RUNTIME_VERSION="1.22.17+9e1a361";   /* keep in step with VERSION in sw.js */
+var RUNTIME_VERSION="1.22.17+a475ff6";   /* keep in step with VERSION in sw.js */
 /* One volume, five steps, 0 is off (decisions.md section 10). It sets the master gain and nothing else does.
    Under the master: `ui` for the runtime's own clicks and the built-ins' prompts, held at a fraction so they stay as
    quiet as they always were (step 2 gives them 0.11, their level before 0.12.0), and `app` for apps, music and the
