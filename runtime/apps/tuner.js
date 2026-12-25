@@ -970,7 +970,15 @@ LP.padRoute("tuner",function(b,down){
   return true;
 });
 
-LP.builtin({id:"tuner", label:"app.tuner", icon:function(){ return ICON; }, view:"tuner", keepPad:true,
+/* a link or a name being typed is not kept: HOME wants a hold then (decisions.md section 143) */
+if(LP.addLeaveGuard) LP.addLeaveGuard(function(key){
+  if(key!=="home" || !T.live || $("v-tuner").hidden) return null;
+  var s=T.page==="edit" ? T.list[idx(T.editId)] : null;
+  var typed=T.page==="add" ? byId("tn-add-url").value.trim() || byId("tn-add-name").value.trim()
+    : s && (byId("tn-edit-name").value!==s.name || byId("tn-edit-url").value!==s.url);
+  return typed ? tr("tuner.guard") : null;
+});
+LP.builtin({id:"tuner", label:"app.tuner", icon:function(){ return ICON; }, view:"tuner", quick:true, keepPad:true,
   open:function(){
     T.live=true;
     prime();

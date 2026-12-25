@@ -1255,7 +1255,7 @@ LP.fonts={
   name:fontName
 };
 
-LP.builtin({id:"reader", label:"app.reader", icon:function(){ return ICON; }, view:"reader", keepPad:true,
+LP.builtin({id:"reader", label:"app.reader", icon:function(){ return ICON; }, view:"reader", quick:true, keepPad:true,
   open:function(){ openReader(); },
   leave:function(){
     if(R.sheet==="thought") saveThought();

@@ -147,7 +147,9 @@ Hard rules for index.html:
 - Back and HOME (runtime 1.9.0 and later; check typeof PAD.guard === "function" first): on every screen but the main
   one (the screen the app opens on), PAD.on("back", toMain) so the runtime's back arrow goes straight to the main
   screen; on the main screen PAD.off("back", toMain), so the arrow closes the app. While play would be lost if the
-  app closed (a level or round not saved yet), PAD.guard("This round would be lost") makes HOME a hold, and the
+  app closed (a level or round not saved yet), PAD.guard("This round would be lost") puts that line under
+  "Hold HOME to leave" (since runtime 1.22.17 HOME is held anyway unless the manifest has "quickExit": true,
+  which is for small tools that lose nothing; only while guarded before), and the
   arrow opens the pause menu instead (no pause menu: PAD.off("back") meanwhile, and the runtime wants the arrow
   held too); PAD.guard(null) as soon as nothing would be lost. Never guard a title, a list
   or play that saves every step.

@@ -227,8 +227,11 @@ test("HOME leaves an open or a running script only when held; ◂ out of a run, 
   assert.equal(await p.isHidden("#v-run"), false);
   await p.click("#run-back"); await at("script-edit");
   await p.click("#script-run"); await at("run");
-  /* a script that says so itself is believed, either way */
+  /* a script that says nothing would be lost: held all the same, with no line (decisions.md section 143) */
   await p.evaluate(() => { LP.S.runGuard = null; });
-  await p.click("#home-key"); await at("home");
+  await p.waitForFunction(() => document.getElementById("toast").hidden);
+  await p.click("#home-key"); await p.waitForFunction(() => document.getElementById("toast").textContent === "按住 HOME 离开");
+  assert.equal(await p.isHidden("#v-run"), false);
+  await hold(); await at("home");
   assert.deepEqual(errors, []);
 });

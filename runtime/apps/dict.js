@@ -905,7 +905,7 @@ function pickWord(seed){
 LP.dict={lookup:lookup, suggest:suggest, inBook:inBook, inBookMany:inBookMany, toggleWord:toggleWord, setWord:setWord, apps:APPS};
 LP.dict.bookSummary=bookSummary;
 LP.dict.pickWord=pickWord;
-LP.builtin({id:"dict", label:"app.dict", icon:function(){ return ICON; }, view:"dict", keepPad:true,
+LP.builtin({id:"dict", label:"app.dict", icon:function(){ return ICON; }, view:"dict", quick:true, keepPad:true,
   open:function(){ openDict(); },
   leave:function(){ hush(); D.sheet=""; D.entry=null; D.review=null; D.stack=[]; D.armed=null; D.q=""; var i=$("dict-q"); if(i){ i.value=""; i.blur(); } renderSheet(); },
   lang:function(){ if(!$("v-dict").hidden){ note(); renderMainKeys(); renderSheet(); update(); } },

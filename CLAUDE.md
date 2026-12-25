@@ -171,7 +171,7 @@ README.md (English, the homepage) README.zh.md (Chinese) LICENSE NOTICE LICENSIN
   Paint and the calculator are community apps (`registry/apps/paint`, `calculator`), installed on first start
   (`PREINSTALL` in store.js; their files are in sw.js SHELL). The LCD fonts ship in runtime/fonts/ (OFL). Each registers with
   `LP.builtin({id, label, icon, view, open, ...hooks})`; the home screen draws them in the stored order of
-  homeorder.js (a default once, later ones at the end; decisions.md section 71). Hooks are listed at the top of core.js. `LP.addLeaveGuard(fn)`: HOME wants a hold while fn("home") returns a line
+  homeorder.js (a default once, later ones at the end; decisions.md section 71). Hooks are listed at the top of core.js. HOME leaves a program only when held, unless it says `quick:true` (a store app: `"quickExit": true` in the manifest), decisions.md section 143; `LP.addLeaveGuard(fn)`: while fn("home") returns a line even a quick one is held, with that line under the hint
   (something open or running that leaving ends: Scripts, a cartridge's game, a radio link, a pet's round, the theater, a card, the terminal; decisions.md section 131). `LP.keepAwake(on)` holds the screen wake lock
   (the reader's book page, a game, the viewfinder, a running app; decisions.md section 3).
 
@@ -253,7 +253,7 @@ node --test                                  # the test suite; must pass
   "none" meanwhile; the runtime's dialog on the first open, listed in Settings; registry/apps/gomoku is the example;
   decisions.md section 46.
 - `PAD.on("back", fn)` and `PAD.guard(text | null)` (runtime 1.9.0+, SPEC.md 6.10, decisions.md section 90): the runtime's ◂ is the
-  app's back key while it listens; while guarded, HOME (and a ◂ the app does not take) leaves only when held 0.6 s
+  app's back key while it listens; HOME leaves an app only when held 0.6 s, unless its manifest has `"quickExit": true` (runtime 1.22.17, section 143), a ◂ the app does not take while guarded
   (core.js holdToLeave). `LoLearn.leave` (lo-learn 0.4.0) wires both for learning apps.
 - `"cheats"` (runtime 1.21.0+, SPEC.md 2.1, optional): named changes to the app's own save (`set` / `merge` / `add` / `union` ops, an optional int or choice arg) that the Terminal's `cheat <app> <name> [value] --yes` applies; data, never code; checked by runtime/cheats.js.
 - `"ai"` (runtime 1.22.0+, SPEC.md 6.12, experimental: check `PAD.ai` exists): `PAD.ai.status()`, `PAD.ai.chat({messages, max, json,

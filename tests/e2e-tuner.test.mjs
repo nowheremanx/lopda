@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
-import { ROOT, launchChromium } from "./helpers.mjs";
+import { ROOT, launchChromium, goHome } from "./helpers.mjs";
 
 let pw = null;
 try { pw = await import("playwright"); } catch {}
@@ -110,7 +110,7 @@ test("tuner: six stations on first open, A plays, the dial steps, it plays on af
   await key("left", "left");
   await until(p, () => window.LOPDA_DEBUG.tuner.E.st.name === "UFM 100.3" && window.LOPDA_DEBUG.tuner.E.state === "playing");
 
-  await p.click("#home-key");
+  await goHome(p);
   await sleep(300);
   assert.equal((await st()).state, "playing", "leaving the program does not stop the radio");
   assert.equal(await p.evaluate(() => window.LOPDA_DEBUG.tuner.E.el.paused), false);
@@ -126,7 +126,7 @@ test("tuner: HOME mid-glide lands and tunes, lock-screen next works away from th
   /* HOME while the needle is still gliding: it lands on FIP and tunes it, never stays muted on the old station */
   await p.evaluate(() => window.LOPDA_DEBUG.setButton("right", true));
   await p.evaluate(() => window.LOPDA_DEBUG.setButton("right", false));
-  await p.click("#home-key");
+  await goHome(p);
   await until(p, () => { const { E } = window.LOPDA_DEBUG.tuner; return E.st.name === "FIP" && E.state === "playing"; });
   assert.equal(await p.evaluate(() => window.LOPDA_DEBUG.tuner.E.el.muted), false, "not left muted");
   /* the lock screen's next, with no animation frames to wait for (another program has the screen) */

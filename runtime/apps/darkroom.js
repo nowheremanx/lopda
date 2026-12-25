@@ -887,7 +887,9 @@ LP.darkroom={summary:function(){
   });
 }, size:sizeOf};
 
-LP.builtin({id:"darkroom", label:"app.darkroom", icon:function(){ return ICON; }, view:"dark", keepPad:true,
+/* prints and negatives in the making stop when one leaves: HOME wants a hold then (decisions.md section 143) */
+if(LP.addLeaveGuard) LP.addLeaveGuard(function(key){ return key==="home" && !$("v-dark").hidden && D.busy && (D.mode==="view" || D.sheet==="export") ? tr("dk.guard") : null; });
+LP.builtin({id:"darkroom", label:"app.darkroom", icon:function(){ return ICON; }, view:"dark", quick:true, keepPad:true,
   open:function(){
     D.sheet=""; D.neg=null; closeFull(); renderSheet();
     show("dark"); showPad(true); render();

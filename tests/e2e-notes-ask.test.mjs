@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
-import { ROOT, launchChromium } from "./helpers.mjs";
+import { ROOT, launchChromium, goHome } from "./helpers.mjs";
 
 let pw = null;
 try { pw = await import("playwright"); } catch {}
@@ -95,7 +95,7 @@ async function open(t, { ai = true, notes = NOTES } = {}) {
   }, [ai ? AI : null, notes]);
   await p.reload();
   await p.waitForFunction(() => window.LP && window.LP.ai && window.LP.ai._test.state().loaded && document.getElementById("savestate").textContent !== "启动中…");
-  await p.click("#home-key");
+  await goHome(p);
   await p.locator("#home .app", { hasText: "记事本" }).click();
   await p.locator("#v-notes:not([hidden])").waitFor();
   await p.waitForFunction(() => LP.S.notes.length > 0);

@@ -145,6 +145,8 @@ const FAILS = [
   ["buttons not boolean", { manifest: (m) => (m.buttons = "yes") }, /buttons must be true or false/],
   ["keys on lopda/0", { manifest: (m) => { m.spec = "lopda/0"; delete m.buttons; m.keys = true; } }, /keys needs spec "lopda\/1"/],
   ["keys not boolean", { manifest: (m) => { delete m.buttons; m.keys = "yes"; } }, /keys must be true or false/],
+  ["quickExit on lopda/0", { manifest: (m) => { m.spec = "lopda/0"; delete m.buttons; m.quickExit = true; } }, /quickExit needs spec "lopda\/1"/],
+  ["quickExit not boolean", { manifest: (m) => (m.quickExit = 1) }, /quickExit must be true or false/],
   ["cheats on lopda/0", { manifest: (m) => { m.spec = "lopda/0"; delete m.buttons; m.cheats = [{ id: "a", zh: "甲", en: "A", ops: [{ op: "set", path: "s.x", value: 1 }] }]; } }, /cheats need spec "lopda\/1"/],
   ["cheats with a bad id", { manifest: (m) => (m.cheats = [{ id: "Bad Id", zh: "甲", en: "A", ops: [{ op: "set", path: "s.x", value: 1 }] }]) }, /cheats\[0\]\.id must match/],
   ["cheats with an unknown op", { manifest: (m) => (m.cheats = [{ id: "a", zh: "甲", en: "A", ops: [{ op: "eval", path: "s.x", value: 1 }] }]) }, /op must be one of/],
@@ -251,6 +253,12 @@ test("warns, without failing, about PAD.on with buttons off and about extra file
   const keys = check(counter(t, { manifest: (m) => { delete m.buttons; m.keys = true; } }));
   assert.equal(keys.code, 0); assert.doesNotMatch(keys.out, /"buttons" is not true/);
   assert.match(r.out, /extra files are not shipped: notes\.txt/);
+});
+
+test("warns about quickExit in an app on the chin buttons, not in a touch app", (t) => {
+  const pad = check(counter(t, { manifest: (m) => (m.quickExit = true) }));
+  assert.equal(pad.code, 0, pad.out); assert.match(pad.out, /a slip leaves the app/);
+  assert.doesNotMatch(check(counter(t, { manifest: (m) => { delete m.buttons; m.quickExit = true; } })).out, /quickExit/);
 });
 
 test("warns about a files permission the app never uses", (t) => {

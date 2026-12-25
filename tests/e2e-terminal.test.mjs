@@ -825,7 +825,7 @@ test("terminal M3: a failed pending save flush makes appSaves.read reject", { sk
 
     /* HOME and the read in one task: the read sees the flush still pending (or just failed), not a settled cache */
     const result = await page.evaluate(async (id) => {
-      document.getElementById("home-key").click();
+      const home = document.getElementById("home-key"); home.click(); home.click();   /* no pointer: the second click leaves (core.js holdToLeave) */
       let read;
       try { read = { ok: true, value: await LP.appSaves.read(id) }; }
       catch (e) { read = { ok: false, code: e && e.code, message: e && e.message }; }
@@ -844,7 +844,7 @@ test("terminal M3: a failed pending save flush makes appSaves.read reject", { sk
   } finally {
     await page.evaluate((id) => {
       try { if (window.__zzOrigKvDoc) LP.S.refs.kv.doc = window.__zzOrigKvDoc; } catch (e) {}
-      try { if (LP.S.running) document.getElementById("home-key").click(); } catch (e) {}
+      try { if (LP.S.running) { const home = document.getElementById("home-key"); home.click(); home.click(); } } catch (e) {}
       try { delete LP.S.kv[id]; } catch (e) {}
     }, APP_ID).catch(() => {});
     await page.evaluate(async (id) => {
@@ -982,7 +982,7 @@ test("terminal M4: HOME is hold-to-leave on the terminal only", { skip, timeout:
   await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
   assert.equal(await page.locator("#v-terminal").isVisible(), false);
 
-  /* other built-ins are not guarded: one tap leaves */
+  /* a quick built-in: one tap leaves (decisions.md section 143) */
   await page.evaluate(() => LP.show("notes"));
   await page.waitForSelector("#v-notes:not([hidden])", { timeout: 8000 });
   await page.click("#home-key");
@@ -1109,7 +1109,7 @@ test("terminal M5: system, apps and the save editing workflow", { skip, timeout:
     }
     assert.ok(seen && seen.v, "PAD.load answered: " + JSON.stringify(seen));
     assert.deepEqual(seen.v, { money: 25, items: ["a", "b"] }, "the app sees the committed value");
-    await page.click("#home-key");
+    await holdKey(page, "#home-key", 800);
     await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
     await page.evaluate(() => LP.show("terminal"));
     await page.waitForSelector("#v-terminal:not([hidden])", { timeout: 8000 });
@@ -1146,7 +1146,7 @@ test("terminal M5: system, apps and the save editing workflow", { skip, timeout:
     assert.ok(!/<!doctype|<html|SECRET-HTML/i.test(all), "the terminal never printed app source");
   } finally {
     await page.evaluate(async (id) => {
-      try { if (LP.S.running) document.getElementById("home-key").click(); } catch (e) {}
+      try { if (LP.S.running) { const home = document.getElementById("home-key"); home.click(); home.click(); } } catch (e) {}
       try { await LP.S.db.doc("data/users/local/appdata").collection("items").doc(id).delete(); } catch (e) {}
     }, M5_ID).catch(() => {});
   }
@@ -1213,7 +1213,7 @@ test("terminal M5: LP.appSaves.write refuses unsafe writes without changing byte
     r = await write(run, { marker: "CHANGED" });
     assert.deepEqual(plain(r), { ok: false, code: "running" }, "a running app's save is refused");
     assert.deepEqual(await getRaw(run), runDoc, "and unchanged");
-    await page.click("#home-key");
+    await holdKey(page, "#home-key", 800);
     await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
 
     /* a write the storage rejects is writefail, never a silent success */
@@ -1231,7 +1231,7 @@ test("terminal M5: LP.appSaves.write refuses unsafe writes without changing byte
       else await page.waitForTimeout(50);
     }
     assert.equal(quotaLoaded && quotaLoaded.v, "QUOTA-ZZ", "the save was loaded into memory");
-    await page.click("#home-key");
+    await holdKey(page, "#home-key", 800);
     await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
     /* leaving the run flushed the loaded save with a new updated/bytes; put the seed back so the
        failed-write assertions compare against the original document */
@@ -1257,7 +1257,7 @@ test("terminal M5: LP.appSaves.write refuses unsafe writes without changing byte
       "a failed write leaves the in-memory save at its old value");
   } finally {
     await page.evaluate(async (list) => {
-      try { if (LP.S.running) document.getElementById("home-key").click(); } catch (e) {}
+      try { if (LP.S.running) { const home = document.getElementById("home-key"); home.click(); home.click(); } } catch (e) {}
       const items = LP.S.db.doc("data/users/local/appdata").collection("items");
       for (const id of list) { try { await items.doc(id).delete(); } catch (e) {} }
       for (const id of list) { try { delete LP.S.kv[id]; } catch (e) {} }
@@ -1454,7 +1454,7 @@ test("terminal: hidden from the home screen until Settings -> About -> developer
   await p.click("#set-dev");
   assert.equal(await p.locator("#set-dev").textContent(), "开");
   assert.equal(await p.locator("#set-dev").getAttribute("aria-pressed"), "true");
-  await p.click("#home-key");
+  await holdKey(p, "#home-key", 800);
   tiles = await home();
   assert.ok(tiles.includes("终端"), "developer mode shows the terminal");
   /* in its default place: after the store, before the card box */
@@ -1474,7 +1474,7 @@ test("terminal: hidden from the home screen until Settings -> About -> developer
   await p.click("#set-about-open");
   await p.click("#set-dev");
   assert.equal(await p.locator("#set-dev").textContent(), "关");
-  await p.click("#home-key");
+  await holdKey(p, "#home-key", 800);
   tiles = await home();
   assert.ok(!tiles.includes("终端"), "switched off, the tile is gone");
   assert.deepEqual(errors, []);

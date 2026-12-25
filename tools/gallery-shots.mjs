@@ -165,7 +165,8 @@ for (const lang of LANGS) {
     if (GIF) ff("-i", mp4, "-vf", "fps=15,split[a][b];[a]palettegen=max_colors=8[p];[b][p]paletteuse=dither=none", join(work, e.id + "-" + lang + ".gif"));
     const kb = async (f) => Math.round((await stat(f)).size / 1024);
     console.log(`${e.id} ${lang}: ${frames.length} frames, ${(t1 - t0).toFixed(1)} s, mp4 ${await kb(mp4)} KB, stills ${(await Promise.all(stills.map(kb))).join(" + ")} KB`);
-    await a.click("#home-key"); await a.waitForTimeout(500);
+    { const b = await a.locator("#home-key").boundingBox(); await a.mouse.move(b.x + b.width / 2, b.y + b.height / 2);   /* held: a tap only says to hold it */
+      await a.mouse.down(); await a.waitForTimeout(800); await a.mouse.up(); await a.waitForTimeout(500); }
   }
   await ctx.close();
 }
