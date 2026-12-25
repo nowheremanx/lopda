@@ -7,9 +7,10 @@
  * A seat never learns another's word, and nobody (the AI included) is told whether they hold the odd word.
  *
  * The state is saved after every step (PAD.save "game"), so a call stopped by HOME or a locked phone is asked again
- * from where it stopped. Each round is clues, a discussion, then a vote. Cost: about 25 calls a round with six AI; a played
- * four-round game took about 340 thousand tokens before 0.15.1 kept only short tags of the questions in the history, a long
- * one with ties can pass a million (SPEC.md 6.12, decisions.md sections 118 and 119).
+ * from where it stopped. Each round is clues, a discussion, then a vote. How hard the AI thinks is the game's level
+ * (S.level): 0 answers at once, 1 also writes one private read of the round after the clues, 2 writes that read with the
+ * model's own deep thinking. What may be known, by a seat or by the screen, is src/referee.js's word. What a game costs and
+ * how long it waits: tools/odd-word-ai.mjs, decisions.md section 138.
  */
 (function () {
   "use strict";
@@ -25,6 +26,7 @@
   var rnd = function (n) { return Math.floor(Math.random() * n); };
   function seq(n) { var a = []; for (var i = 0; i < n; i++) a.push(i); return a; }
   function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = rnd(i + 1), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function clip(t, n) { return String(t || "").replace(/[\r\n]+/g, " ").trim().slice(0, n); }
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   /* ---------- the game state ---------- */
@@ -68,11 +70,23 @@
       seats.push(seat);
     }
     return { v: 1, lang: LANG, game: "w" + Date.now().toString(36), mode: mode, pair: [p[flip], p[1 - flip]], odd: odd,
-      seats: seats, round: 1, phase: "desc", start: rnd(N), turn: 0, log: [], votes: {}, winner: null, deep: !(set && set.deep === false),
+      seats: seats, round: 1, phase: "desc", start: rnd(N), turn: 0, log: [], votes: {}, winner: null, level: levelOf(set),
       refLine: refLine ? refLine.id : "" };
   }
-  /* a game saved by 0.2.0 or the recorded one: one odd seat in spy */
-  function upgrade(g) { if (g && !Array.isArray(g.odd) && typeof g.spy === "number") { g.odd = [g.spy]; delete g.spy; } return g; }
+  /* the AI's level: what the setup says; a setup kept by 0.15 said only whether the AI thinks deeply */
+  function levelOf(set) {
+    if (set && (set.level === 0 || set.level === 1 || set.level === 2)) return set.level;
+    return set && set.deep === false ? 0 : 1;
+  }
+  /* a game saved by 0.2.0 or the recorded one: one odd seat in spy; one saved by 0.15 has no level, a conversation per
+     seat, and may have stopped while everyone was thinking the round over */
+  function upgrade(g) {
+    if (!g) return g;
+    if (!Array.isArray(g.odd) && typeof g.spy === "number") { g.odd = [g.spy]; delete g.spy; }
+    if (g.level == null) { g.level = g.mode === "demo" ? 0 : levelOf(g); delete g.deep; delete g.conv; }
+    if (g.phase === "reflect") { g.phase = "talk"; g.turn = 0; }
+    return g;
+  }
   function count() { return S.seats.length; }
   function isOdd(i) { return S.odd.indexOf(i) >= 0; }
   /* the odd side wins as soon as its players still in are as many as the others (the owner's rule, 2026-12-21): one odd
@@ -111,146 +125,82 @@
   function say(kind, seat, text, extra) {
     var e = { r: S.round, k: kind, s: seat, t: text };
     if (extra) for (var k in extra) e[k] = extra[k];
-    S.log.push(e); drawLog(); return e;
+    S.log.push(e); return e; /* drawn by went(), once for everything a step adds */
   }
   function spend(i, r) { var u = r && r.usage; if (u) S.seats[i].tok = (S.seats[i].tok || 0) + (u["in"] || 0) + (u.out || 0); }
   function store() { if (S && S.mode === "replay") return; try { PAD.save("game", S); } catch (e) {} }
 
   /* ---------- the prompts ----------
-     Each AI seat keeps one conversation for the whole game, only ever added to (LoAgents.memory): the system message (the
-     rules, its card and its word) never changes, every turn adds one user message (what happened since its last turn,
-     where the table stands, the question) and its own answer, thought included. So it sees every round and everything it
-     thought, and a provider's prefix cache can reuse all of it from the turn before. Only the newest message carries the
-     full question and the JSON to answer with; the history keeps a short tag instead. A turn a rule bot played is not
-     added: those events come again with the next turn, the bot's line marked as played for it. */
+     Every question is built afresh in this order: the rules and who sits where, the public record, what only this seat
+     knows (its card, its word, the referee's facts, its own notes), the question. The first two are the same bytes for all
+     six seats and only ever grow, so a provider's prefix cache serves one seat's question from another's, and a question
+     stays short in a long game. Until 0.15 each seat had a conversation of its own that was sent again with every
+     question: 1,100 tokens a call in round 1, 5,000 in round 4 (the owner's exported games). It still sees every clue,
+     view and vote of the game and what it thought itself. */
   function rules() {
-    var N = count(), K = S.odd.length, odd = K === 1
-      ? "One player, the undercover, got a different but related word and does not know it. "
-      : "Two players, the undercovers, both got the same different but related word, and neither knows it. ";
-    return "You are a player in the party game Who Is the Undercover. " + N + " players sit at a table, seats 1 to " + N + ". Each got a " +
-      "secret word. " + (N - K) + " share the same word. " + odd +
-      "Each round has three parts. CLUES: every player still in, in turn, gives one clue about their own word (" +
-      (LANG === "en" ? "3 to 15 words" : "5 to 25 characters") + "): no saying the word, no sound-alikes, no splitting it into " +
-      "parts or translating it, and nothing unrelated just to hide. DISCUSSION: everyone says one short view on the clues. " +
-      "VOTE: everyone votes for who they think holds the undercover word, all at once; most votes is out, and only whether they " +
-      "held the undercover word is told, never the word. On a tie the tied players each say one more line, then everyone still in " +
-      "votes again between them; a second tie means nobody is out. The others win when every undercover is voted out; " +
-      "the undercover side wins as soon as " + (K === 1 ? "the undercover is" : "the undercovers still in are") + " as many as the " +
-      "others (" + (K === 1 ? "one against one" : "two against two") + "). At most " + MAX_ROUNDS + " rounds: an undercover " +
-      "still in after round " + MAX_ROUNDS + " wins for the undercover side. You are not told whether you are " +
-      (K === 1 ? "the undercover" : "an undercover") + ".\n\n" +
-      "YOUR GOAL. Compare everyone's clues with your word and decide which side you are on, again every round.\n" +
-      "- If most clues fit your word, you hold the common word: hunt the " + (K === 1 ? "undercover" : "undercovers") + ". Name who you " +
-      "suspect and why, push the table to vote them out, and speak up even if nobody agrees yet.\n" +
-      "- If most clues do not fit your word, you are probably an undercover: hide. Give clues that could fit the others' word too, " +
-      "and steer the votes onto someone else.\n" +
-      "- Judge your side honestly. The two words are close, so the others' clues will always sound near your word; what " +
-      "counts is whether they fit your word itself or a word right next to it. Several clues about a neighbour of your " +
-      "word (a violin when you hold a cello) mean you are the undercover.\n" +
-      "- A clue must be true of your word but must not name the one thing only your word has (for a cello: played sitting, " +
-      "held between the knees). A clue that pins your word down gives you away if you are an undercover, and tells the undercover your word " +
-      "if you are not. Above all in round 1, before you know your side, say something its close neighbour shares too. " +
-      "Before each clue, name to yourself the word you think is next to yours and check the clue fits that word as well.\n" +
-      "- In the clue part give only your clue; keep doubts and accusations for the discussion.\n" +
+    var N = count(), K = S.odd.length, chars = LANG === "en" ? "3 to 15 words" : "5 to 25 characters";
+    var one = K === 1;
+    return "You play Who Is the Undercover: " + N + " players, seats 1 to " + N + ", each with a secret word. " + (N - K) +
+      " hold the same COMMON word; " + (one ? "one, the undercover, holds" : "two, the undercovers, both hold") +
+      " a different, closely related one. Nobody is told their side, you neither.\n" +
+      "ROUND: each player in turn gives one clue about their own word (" + chars + "); each says one short view; all vote at once. " +
+      "Most votes is out and the table is told their side, never the word. Tied players add a line and all vote again between them; a second tie puts nobody out.\n" +
+      "WIN: the others win when every undercover is out; the undercover side wins as soon as " + (one
+        ? "the undercover is as many as the others (one against one)" : "the undercovers still in are as many as the others (two against two)") +
+      ", or if an undercover is still in after round " + MAX_ROUNDS + ".\n\n" +
+      "HOW TO PLAY\n" +
+      "- Work out your side first, again every turn. The words are close, so every clue sounds near yours; ask of each whether " +
+      "someone holding YOUR word would say it. Several clues that suit a neighbour of your word better (a violin when you hold a " +
+      "cello) mean you are an undercover.\n" +
+      "- Common word: hunt the undercover" + (one ? "" : "s") + ", name the clue that does not fit, push the vote. Probably undercover: hide, say what " +
+      "fits the others' word too, turn the vote onto someone else.\n" +
+      "- A clue is true of your word but never the one thing only your word has (for a cello: held between the knees): that gives you " +
+      "away, or hands the undercover your word. Early on, say something the neighbouring word shares. No judging players in a clue.\n" +
+      "- In the discussion answer what was said, call people by name, and do not say what kind of thing your word is. Never repeat a " +
+      "clue or a reason, yours or anyone's.\n" +
       /* the count, said as a rule of its own: with the count only in the setup line, models playing a one-undercover game
          still accused two players of teaming up (owner, 2026-12-22) */
-      (K === 1 ? "- There is exactly ONE undercover in this game. Nobody has a partner or a team: never say two players are " +
-        "working together, teaming up or covering for each other. Several players agreeing is normal, because " + (N - 1) +
-        " of you share the common word; when two players both look suspicious, at most one of them is the undercover.\n"
-        : "- There are exactly TWO undercovers in this game, and they hold the same word. If you think you are an undercover, " +
-        "the other player whose clues fit your word is likely your partner: cover for them quietly, never vote for them, " +
-        "and don't make it obvious.\n") +
-      "- When you suspect, accuse, defend or jab at someone, call them by their name (you may add the seat number), so " +
-      "everyone at the table, the person too, knows who you mean.\n" +
-      "- Every clue must add something new: never repeat a clue, yours or anyone's, or a reason you gave before.\n" +
-      "- In the discussion, react to what was said: point at the clue that does not fit, ask someone about it, answer " +
-      "an accusation, or back someone up. One view, said plainly.\n" +
-      "- Keep a suspicion score for every other player still in, 0 (surely the common word) to 100 (surely an undercover), and " +
-      "give it with every answer in \"sus\". Change it when something new comes up and let it guide what you say and how " +
-      "you vote; you may be wrong, and you may change your mind.\n" +
-      "- When something new happens (someone is out and their word is told, someone changes their vote, someone calls for a " +
-      "vote), say in your thought whether you change your mind or keep it, and why.\n\n" +
-      "Never say your word, or any part of it (" + (LANG === "en" ? "any of its words" : "any two of its characters in a row") +
-      "), in any line. Keep it friendly: no swearing, no insults about people. Before you answer, write one short " +
-      "private thought in \"think\" (at most " + MAX_WHY + " characters): what you believe now and why. Nobody at the table " +
-      "sees it; it is shown after the game. Write everything, the thought included, in " + (LANG === "en" ? "English" : "simplified Chinese") + ".";
-  }
-  function persona(i) {
-    var c = OW_CARDS[S.seats[i].card];
-    return "You are seat " + (i + 1) + ", named " + S.seats[i].name + ". " + c.description + " " + c.personality +
-      " A line in your manner: " + c.mes_example;
+      (one ? "- There is exactly ONE undercover and nobody has a partner: never say two players are working together. Agreeing is normal, " + (N - 1) +
+        " of you share a word.\n"
+        : "- There are exactly TWO undercovers with the same word. If you think you are one, the player whose clues fit your word is " +
+        "likely your partner: cover for them quietly and never vote for them.\n") +
+      "- Never say your word or any part of it (" + (LANG === "en" ? "any of its words" : "any two of its characters in a row") +
+      "), a sound-alike, its spelling or a translation. No insults.\n" +
+      "- Write \"think\" first: a private thought (at most " + MAX_WHY + " characters), what you believe now and why.\n" +
+      "Write everything in " + (LANG === "en" ? "English" : "simplified Chinese") + ".";
   }
   /* who sits where: the same all game, so it stays in the part of the prompt that never changes */
   function table() {
     return "THE TABLE: " + S.seats.map(function (s, j) { return "seat " + (j + 1) + " " + LoAgents.quote(s.name, 12); }).join(", ") + ".";
   }
-  function system(i) { return rules() + "\n\n" + table() + "\n\n" + persona(i) + "\n\nYOUR WORD: " + wordOf(i) + "."; }
-  /* where the table stands, said plainly each turn: who is in, who is out and what they held, last round's votes */
-  function situation() {
-    var inn = alive().map(function (j) { return j + 1; }).join(", ");
-    var out = S.log.filter(function (e) { return e.k === "out" || e.k === "odd"; }).map(function (e) {
-      return "seat " + (e.s + 1) + " (" + (e.k === "odd" ? "undercover word" : "common word") + ")";
+  function system() { return rules() + "\n\n" + table(); }
+  /* the seat's card, its word, its own clues and the referee's facts for this turn */
+  function secret(i, kind) {
+    var s = S.seats[i], c = OW_CARDS[s.card], mine = S.log.filter(function (e) { return e.s === i && e.k === "desc"; });
+    return "You are seat " + (i + 1) + ", named " + s.name + ". " + c.description + " " + c.personality + " A line in your manner: " + c.mes_example +
+      "\nYOUR WORD: " + wordOf(i) + "." +
+      (mine.length ? "\nYour own clues so far: " + mine.map(function (e) { return LoAgents.quote(e.t, 110) + (e.bot ? " (the game spoke for you)" : ""); }).join(" ") : "") +
+      (kind === "end" ? "" : "\nTHE REFEREE'S FACTS (certain):\n- " + OWRef.facts(S, i, kind, order()).join("\n- "));
+  }
+  /* what this seat thought: every thought of this round, and of each round before its private read, or its last thought */
+  function notes(i) {
+    var by = {}, out = [];
+    S.log.forEach(function (e) { if (e.s === i && e.w && !e.bot) (by[e.r] = by[e.r] || []).push(e); });
+    var now = S.read && S.read[i];
+    if (now && now.r === S.round && now.v && !now.put) (by[S.round] = by[S.round] || []).push({ k: "note", w: now.v.w, near: now.v.near, side: now.v.side });
+    Object.keys(by).map(Number).sort(function (a, b) { return a - b; }).forEach(function (r) {
+      var rd = by[r].filter(function (e) { return e.k === "note"; });
+      (r === S.round ? by[r] : rd.length ? rd : by[r].slice(-1)).forEach(function (e) {
+        out.push("Round " + r + ", " + ({ desc: "your clue", talk: "the discussion", def: "tied", vote: "your vote", note: "your read", last: "last words" }[e.k] || e.k) + ": " +
+          LoAgents.quote(e.w, MAX_NOTE) + (e.near ? " You guessed the neighbouring word is " + LoAgents.quote(e.near, 12) + "." : "") +
+          (e.side && e.side !== "unsure" ? " You took yourself for " + (e.side === "odd" ? "an undercover." : "common.") : ""));
+      });
     });
-    return "Round " + S.round + " of " + MAX_ROUNDS + ". Still in: seats " + inn + "." +
-      (out.length ? " Out: " + out.join(", ") + "." : "") +
-      " Undercovers in this game: " + S.odd.length + ", still in: " + oddAlive() + ".";
+    return out.length ? "(only you see these; change your mind when the facts change)\n" + out.join("\n") : "";
   }
-  /* one log entry as seat i reads it; null for its own AI turns, which are already in its conversation */
-  function eventLine(e, i) {
-    var mine = e.s === i, who = e.s < 0 ? "" : mine ? "You (seat " + (i + 1) + ")" : "Seat " + (e.s + 1) + " (" + S.seats[e.s].name + ")";
-    if (mine && (e.k === "desc" || e.k === "vote" || e.k === "last" || e.k === "talk" || e.k === "def") && !e.bot) return null;
-    var forYou = mine && e.bot ? " (you ran out of time; the game played this for you)" : "";
-    if (e.k === "note") return null;
-    if (e.k === "sys") return "-- " + e.t + " --";
-    if (e.k === "desc") return who + " clue: " + LoAgents.quote(e.t, 110) + forYou;
-    if (e.k === "talk") return who + " said in the discussion: " + LoAgents.quote(e.t, 100) + forYou;
-    if (e.k === "def") return who + " (tied) said: " + LoAgents.quote(e.t, 100) + forYou;
-    if (e.k === "vote") return who + (e.pk ? " (runoff)" : "") + " voted seat " + (e.v + 1) + (e.t ? ": " + LoAgents.quote(e.t, 40) : "") + forYou;
-    if (e.k === "pk") return "A tie between seats " + e.c.map(function (j) { return j + 1; }).join(" and ") + ": each of them says one more line, then everyone votes again between them.";
-    if (e.k === "out") return who + " was voted out and had the common word.";
-    if (e.k === "odd") return who + " was voted out and had the undercover word.";
-    if (e.k === "tie") return "A tie again: nobody is out this round.";
-    if (e.k === "last") return who + " last words: " + LoAgents.quote(e.t, 40) + forYou;
-    return null;
-  }
-  /* one seat's memory (LoAgents.memory, lo-agents 0.2.0): the history keeps the events and a short tag for each answered
-     turn, the full question only goes into the newest message, and a long game folds its older rounds into a short record
-     after the system message (recap below) instead of dropping them */
-  function convo(i) {
-    if (!S.conv) S.conv = {};
-    if (!S.conv[i]) S.conv[i] = {};
-    return LoAgents.memory(S.conv[i], {
-      system: function () { return system(i); },
-      events: function (from, to) {
-        var ev = [];
-        for (var k = from; k < to; k++) { var t = eventLine(S.log[k], i); if (t) ev.push(t); }
-        return ev;
-      },
-      recap: function (to) { return recap(i, to); }
-    });
-  }
-  /* the rounds a seat's memory folded away, written short from the log: every clue, view and vote, who went out, and this
-     seat's own lines with what it thought then (its thought as the log kept it) */
-  function recap(i, to) {
-    var out = [];
-    for (var k = 0; k < to && k < S.log.length; k++) {
-      var e = S.log[k], t = null, w = e.w ? " (you thought: " + LoAgents.quote(e.w, MAX_NOTE) + ")" : "";
-      if (e.s === i && !e.bot && (e.k === "desc" || e.k === "talk" || e.k === "def" || e.k === "vote" || e.k === "last")) {
-        t = (e.k === "desc" ? "You clue: " + LoAgents.quote(e.t, 110)
-          : e.k === "vote" ? "You voted seat " + (e.v + 1) + (e.t ? ": " + LoAgents.quote(e.t, 40) : "")
-          : e.k === "last" ? "Your last words: " + LoAgents.quote(e.t, 40)
-          : "You said: " + LoAgents.quote(e.t, 100)) + w;
-      } else if (e.k === "note") t = e.s === i && e.w ? "Your private read: " + LoAgents.quote(e.w, MAX_NOTE) : null;
-      else t = eventLine(e, i);
-      if (t) out.push(t);
-    }
-    return out.length ? "EARLIER ROUNDS, IN SHORT (your own answers from then are summed up here):\n" + out.join("\n") : "";
-  }
-  /* the messages for seat i's turn; keep() adds the turn to its memory once the AI itself answered it. tag is what the
-     history keeps in place of the question ("Round 2, your clue.") */
-  function turn(i, question, answer, tag) {
-    return convo(i).turn({ now: S.log.length, round: S.round, question: situation() + " " + question, answer: answer,
-      tag: "Round " + S.round + ", " + tag + "." });
+  /* the messages for seat i's turn */
+  function turn(i, kind, question, answer) {
+    return LoAgents.prompt({ rules: system(), log: OWRef.record(S), secret: secret(i, kind), memo: notes(i), question: question, answer: answer });
   }
   /* an answer's line and thought: the AI's {say, why}, or a rule bot's plain line */
   /* why a rule bot played the turn, and how many times the runtime sent the call first */
@@ -262,6 +212,7 @@
     if (x.w) (m = m || {}).w = x.w;
     if (x.sus) (m = m || {}).sus = x.sus;
     if (x.near) (m = m || {}).near = x.near;
+    if (x.side) (m = m || {}).side = x.side;
     return m;
   }
   /* the word an agent guesses sits next to its own: private, kept for the review */
@@ -278,7 +229,7 @@
     return n ? out : null;
   }
   function susAnswer(i) { return '"sus": {' + others(i).map(function (k) { return '"' + (k + 1) + '": 0-100'; }).join(", ") + "}"; }
-  function thought(j) { return String((j && j.think) || "").replace(/[\r\n]+/g, " ").trim().slice(0, MAX_WHY); }
+  function thought(j) { return clip(j && j.think, MAX_WHY); }
   function others(i) { return alive().filter(function (j) { return j !== i; }); }
   function clean(s) { return String(s || "").trim().replace(/^["'「“]+|["'」”]+$/g, "").trim(); }
   function chatFor() { return S.mode === "demo" ? OW_DEMO_CHAT : undefined; }
@@ -358,15 +309,26 @@
     return S.log.some(function (e) { return e.k === "desc" && key(e.t) === k; });
   }
 
-  /* every agent turn goes through here: the trace keeps what happened (line, answer, why a rule bot played, time,
-     tokens) for the exported game, and the turn is added to the seat's conversation once answered */
+  /* Every agent turn goes through here. The trace keeps what happened (line, answer, time, tokens) for the exported game.
+     A line that stops answering is a drop: the game stops and says so, and the player picks (reconnect, or let the seat sit
+     this turn out); a rule bot never plays behind their back (the owner, 2026-12-24: "玩家断线了，必须要声明断线了，而不是自动采取机器规则").
+     A model that answers but breaks the rules twice is not a drop: the rule bot's line is played and marked. */
   var TRACE_MAX = 200;
-  function agentAsk(i, o, tn) {
-    var t0 = Date.now(), sent = 1, own = o.onRetry;
-    o.messages = tn.messages;
+  function key(i, k) { return "s" + (i + 1) + "." + k + S.round + (S.pk ? "r" : ""); }
+  function skipped(i, k) { return S.skip && S.skip[key(i, k)] || ""; }
+  function agentAsk(i, o, quiet) {
+    var g = S, t0 = Date.now(), sent = 1, own = o.onRetry, id = key(i, /\.([a-z]+)/.exec(o.who)[1]);
+    o.chat = chatFor(); o.game = S.game; o.line = S.seats[i].line;
     o.onRetry = function (t) { sent = t.n; if (own) own(t); };
     var p = LoAgents.ask(o);
-    var q = p.then(function (r) { tn.keep(r); trace(o, r, Date.now() - t0, sent); return r; });
+    var q = p.then(function (r) {
+      if (S !== g) return r; /* the table was left meanwhile */
+      trace(o, r, Date.now() - t0, sent); spend(i, r);
+      if (r.via !== "ai" && r.why !== "invalid" && S.mode !== "demo" && !quiet) {
+        var e = new Error("drop"); e.code = "drop"; e.seat = i; e.key = id; e.why = r.why; throw e;
+      }
+      return r;
+    });
     q.stop = p.stop;
     return q;
   }
@@ -379,14 +341,14 @@
     if (sent > 1) e.sent = sent;
     S.trace.push(e);
   }
+  function streaming(i) { return function (piece, all) { var m = /"say"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); if (m) liveLine(i, m[1]); }; }
   function askClue(i) {
-    var tn = turn(i, "Your clue for round " + S.round + ": one sentence, " + (LANG === "en" ? "3 to 15 words" : "5 to 25 characters") +
-      ", something nobody has said yet. First write in \"near\" your best guess of the word next to yours (the one the " +
-      "other side holds), then give a clue that is true of BOTH your word and that guess. If it is only true of yours, it " +
-      "gives you away: pick another.", '{"think": "...", "near": "...", ' + susAnswer(i) + ', "say": "..."}', "your clue");
     return agentAsk(i, {
-      chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".d" + S.round, max: 300,
-      onText: function (piece, all) { var m = /"say"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); if (m) liveLine(i, m[1]); },
+      who: "s" + (i + 1) + ".d" + S.round, max: 300, onText: streaming(i),
+      messages: turn(i, "clue", "Your clue for round " + S.round + ": one sentence, " + (LANG === "en" ? "3 to 15 words" : "5 to 25 characters") +
+        ", something nobody has said yet. First write in \"near\" your best guess of the word next to yours (the one the " +
+        "other side holds), then give a clue that is true of BOTH your word and that guess. If it is only true of yours, it " +
+        "gives you away: pick another.", '{"think": "...", "near": "...", "say": "..."}'),
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
         var t = clean(j && j.say);
@@ -397,19 +359,22 @@
           (said(t) ? "that clue was already said; give a new one" : null) ||
           (namesIn(t, i).length ? "the clue part is only for describing your word: no names and no judging other players " +
             "here, keep that for the discussion" : null);
-        return bad ? { error: bad + "." } : { value: { say: t, why: thought(j), sus: suspicion(j, i), near: nearOf(j) } };
+        return bad ? { error: bad + "." } : { value: { say: t, why: thought(j), near: nearOf(j) } };
       },
       fallback: function () { return T.botClues[rnd(T.botClues.length)]; }
-    }, tn);
+    });
   }
+  /* the scores are given once a round: in the private read, or with the vote on the level that has none. Until 0.15 every
+     answer carried five of them, a third of what a quick turn wrote. */
   function askVote(i) {
-    var can = S.pk ? S.pk.filter(function (j) { return j !== i; }) : others(i);
-    var tn = turn(i, (S.pk ? "A runoff: seats " + S.pk.map(function (j) { return j + 1; }).join(" and ") + " tied. " : "") +
-      "Vote for the seat you think holds the undercover word. You may vote for seats " + can.map(function (j) { return j + 1; }).join(", ") +
-      ". Add one short jab at that player, at most " + MAX_JAB + " characters.", '{"think": "...", ' + susAnswer(i) + ', "vote": <seat number>, "jab": "..."}',
-      S.pk ? "your runoff vote" : "your vote");
+    var can = S.pk ? S.pk.filter(function (j) { return j !== i; }) : others(i), sus = !S.level && !S.pk;
     return agentAsk(i, {
-      chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".v" + S.round, max: 250,
+      who: "s" + (i + 1) + ".v" + S.round, max: 250,
+      messages: turn(i, "vote", (S.pk ? "A runoff: seats " + S.pk.map(function (j) { return j + 1; }).join(" and ") + " tied. " : "") +
+        "Vote for the seat you think holds the undercover word (or, if that is you, the one you want out). You may vote for seats " +
+        can.map(function (j) { return j + 1; }).join(", ") + ". Add one short jab at that player, at most " + MAX_JAB + " characters." +
+        (sus ? " In \"sus\" score how much you suspect each player." : ""),
+        '{"think": "...", ' + (sus ? susAnswer(i) + ", " : "") + '"vote": <seat number>, "jab": "..."}'),
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
         var v = j && +j.vote - 1;
@@ -418,72 +383,78 @@
         return bad ? { error: bad + "." } : { value: { vote: v, jab: t, why: thought(j), sus: suspicion(j, i) } };
       },
       fallback: function () { return { vote: botVote(i, can), jab: "" }; }
-    }, tn);
+    });
   }
   /* the discussion: one view on the round's clues; on a tie, the tied player's one line for themselves */
   function askTalk(i) {
     var def = S.phase === "pktalk";
-    var tn = turn(i, def
-      ? "You are tied with " + S.pk.filter(function (j) { return j !== i; }).map(function (j) { return S.seats[j].name; }).join(" and ") +
-        ". Say one line to the table for yourself, at most " + MAX_TALK + " characters."
-      : "The discussion: say your one view on this round's clues, at most " + MAX_TALK + " characters. Call people by name.",
-      '{"think": "...", ' + susAnswer(i) + ', "say": "..."}', def ? "your line as one of the tied" : "your view in the discussion");
     return agentAsk(i, {
-      chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + (def ? ".p" : ".t") + S.round, max: 300,
-      onText: function (piece, all) { var m = /"say"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); if (m) liveLine(i, m[1]); },
+      who: "s" + (i + 1) + (def ? ".p" : ".t") + S.round, max: 300, onText: streaming(i),
+      messages: turn(i, def ? "def" : "talk", def
+        ? "You are tied with " + S.pk.filter(function (j) { return j !== i; }).map(function (j) { return S.seats[j].name; }).join(" and ") +
+          ". Say one line to the table for yourself, at most " + MAX_TALK + " characters."
+        : "The discussion: say your one view on this round's clues, at most " + MAX_TALK + " characters. Call people by name.",
+        '{"think": "...", "say": "..."}'),
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
         var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: MAX_TALK, banned: banOf(i) });
-        return bad ? { error: bad + "." } : { value: { say: t, why: thought(j), sus: suspicion(j, i) } };
+        return bad ? { error: bad + "." } : { value: { say: t, why: thought(j) } };
       },
       fallback: function () { return def ? T.botDef : T.botTalk[rnd(T.botTalk.length)]; }
-    }, tn);
+    });
   }
+  /* the private read of a round, levels 1 and 2: nobody hears it; on level 2 the model thinks for as long as it likes. A
+     read that fails is left out (the seat's talk, right after it, says that the line dropped). */
   function askReflect(i) {
-    var tn = turn(i, "Before the discussion, take a moment to think this round over. Nobody hears this. Go through every " +
-      "clue so far: which side are you on, who looks like an undercover, what is the word next to yours? Write your read in \"think\" " +
-      "(at most " + MAX_NOTE + " characters).", '{"think": "...", "near": "...", ' + susAnswer(i) + '}', "your private read of the round");
-    return agentAsk(i, {
-      chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".m" + S.round, max: 1500, quick: false,
-      onRetry: function (t) { retrying(i, t); },
+    var o = {
+      who: "s" + (i + 1) + ".m" + S.round, max: S.level > 1 ? 1500 : 450,
+      messages: turn(i, "read", "Before the discussion, take a moment to think this round over. Nobody hears this. Go through the " +
+        "clues seat by seat: does each fit your word, or a neighbour of it better? Then settle: which side are you on, who looks " +
+        "like an undercover, what is the word next to yours? In \"think\" write your read (at most " + MAX_NOTE + " characters), in " +
+        "\"side\" what you hold, in \"sus\" how much you suspect each player, 0 to 100.",
+        '{"think": "...", "side": "common" | "undercover" | "unsure", "near": "...", ' + susAnswer(i) + '}'),
       validate: function (j) {
-        var t = String((j && j.think) || "").replace(/[\r\n]+/g, " ").trim();
+        var t = clip(j && j.think, MAX_NOTE), d = String((j && j.side) || "").toLowerCase();
         if (!t) return { error: "write your read in think." };
-        return { value: { why: t.slice(0, MAX_NOTE), sus: suspicion(j, i), near: nearOf(j) } };
+        return { value: { w: t, sus: suspicion(j, i), near: nearOf(j), side: d === "undercover" ? "odd" : d === "common" ? "civ" : "unsure" } };
       },
       fallback: function () { return null; }
-    }, tn);
+    };
+    if (S.level > 1) o.quick = false;
+    return agentAsk(i, o, true);
   }
-  /* after the game: the whole game thought over once more, slowly, and one line to the table; nothing is secret now */
+  /* after the game: the whole game thought over once more and one line to the table; nothing is secret now */
   function askPost(i) {
     var odd = isOdd(i), won = (S.winner === "spy") === odd, seat = S.seats[i];
-    var tn = turn(i, "The game is over. The common word was \"" + S.pair[0] + "\" and the undercover word was \"" + S.pair[1] +
-      "\". The " + (S.odd.length === 1 ? "undercover was seat " : "undercovers were seats ") + S.odd.map(function (j) { return j + 1; }).join(" and ") +
-      ". You " + (odd ? "were the undercover" : "had the common word") + " and your side " + (won ? "won" : "lost") +
-      (seat.alive ? "" : "; you were voted out in round " + (seat.outAt || S.round)) + ". Think the whole game over: what you " +
-      "read right, what fooled you, which clue or vote decided it. Then say one line to the table about your game, at most " +
-      MAX_POST + " characters. Both words may be said now.", '{"think": "...", "say": "..."}', "the game is over, your thoughts on it");
-    return agentAsk(i, {
-      chat: chatFor(), game: S.game, line: seat.line, who: "s" + (i + 1) + ".end", max: 1500, quick: false,
+    var o = {
+      who: "s" + (i + 1) + ".end", max: S.level > 1 ? 1500 : 400,
+      messages: turn(i, "end", "The game is over. The common word was \"" + S.pair[0] + "\" and the undercover word was \"" + S.pair[1] +
+        "\". The " + (S.odd.length === 1 ? "undercover was seat " : "undercovers were seats ") + S.odd.map(function (j) { return j + 1; }).join(" and ") +
+        ". You " + (odd ? "were the undercover" : "had the common word") + " and your side " + (won ? "won" : "lost") +
+        (seat.alive ? "" : "; you were voted out in round " + (seat.outAt || S.round)) + ". Think the whole game over: what you " +
+        "read right, what fooled you, which clue or vote decided it. Then say one line to the table about your game, at most " +
+        MAX_POST + " characters. Both words may be said now.", '{"think": "...", "say": "..."}'),
       validate: function (j) {
         var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: MAX_POST });
-        return bad ? { error: bad + "." } : { value: { say: t, why: String((j && j.think) || "").replace(/[\r\n]+/g, " ").trim().slice(0, MAX_NOTE) } };
+        return bad ? { error: bad + "." } : { value: { say: t, why: clip(j && j.think, MAX_NOTE) } };
       },
       fallback: function () { return null; }
-    }, tn);
+    };
+    if (S.level > 1) o.quick = false;
+    return agentAsk(i, o, true);
   }
   function askLast(i) {
-    var tn = turn(i, "You were just voted out, and you had the common word. Say one last line to the table, at most " +
-      MAX_LAST + " characters, without saying your word.", '{"think": "...", "say": "..."}', "you were voted out, your last words");
     return agentAsk(i, {
-      chat: chatFor(), game: S.game, line: S.seats[i].line, who: "s" + (i + 1) + ".l" + S.round, max: 200,
+      who: "s" + (i + 1) + ".l" + S.round, max: 200, onText: streaming(i),
+      messages: turn(i, "last", "You were just voted out, and you had the common word. Say one last line to the table, at most " +
+        MAX_LAST + " characters, without saying your word.", '{"think": "...", "say": "..."}'),
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
         var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: MAX_LAST, banned: banOf(i) });
         return bad ? { error: bad + "." } : { value: { say: t, why: thought(j) } };
       },
       fallback: function () { return T.botLast; }
-    }, tn);
+    });
   }
   /* the rule bot's vote: whoever got the most votes so far, else anyone */
   function botVote(i, can) {
@@ -493,106 +464,203 @@
     return (score[best[0]] || 0) > 0 && Math.random() < 0.7 ? best[0] : can[rnd(can.length)];
   }
 
+  /* ---------- time to read ----------
+     As in Werewolf (the owner, 2026-12-24: "AI速度太快了，来不及读"; "刷到底的时候，event才继续"): what was just said stays the newest
+     line for as long as it takes to read, and the next seat is asked meanwhile, so the wait for an answer hides behind the
+     reading. While the talk is not at its end nothing new is put on it and an arrow shows there is more. A tap on the talk
+     goes on. follow: the talk is at its end; settle: it only just got there. */
+  var turnNo = 0, reading = null, follow = true, settle = 0, gate = null, logN = 0, logOf = null, logOpen = false, base = "", askingYou = false;
+  function readTime(e) {
+    var mine = S.mode === "play" && e.s === human();
+    if (e.k === "pass" || (mine && e.k !== "out" && e.k !== "odd")) return 0;
+    if (e.k === "sys" || e.k === "pk" || e.k === "tie" || e.k === "out" || e.k === "odd" || e.k === "drop") return 1300;
+    var n = (e.t || "").length + (showWhy() ? (e.w || "").length * 0.5 : 0);
+    return (e.k === "vote" ? 400 : 800) + n * (LANG === "en" ? 35 : 110);
+  }
+  function startReading(from) {
+    var ms = 0, r = { over: false };
+    for (var k = from; k < S.log.length; k++) ms += readTime(S.log[k]);
+    r.end = function () { if (r.over) return; r.over = true; if (reading === r) readCheck(); };
+    reading = r;
+    if (ms) setTimeout(r.end, Math.min(ms, 9000)); else r.end();
+  }
+  function atEnd() { var l = $("log"); return !(l.scrollHeight - l.scrollTop - l.clientHeight > 16); }
+  function toEnd() { var l = $("log"); l.scrollTop = l.scrollHeight; }
+  function ready() { return follow && !settle && (!reading || reading.over); }
+  /* the next answer, held until what is on the table has been read */
+  function whenRead(a) {
+    if (ready()) return a;
+    return new Promise(function (res) { gate = function () { res(a); }; drawHint(); });
+  }
+  function readCheck() {
+    if (!S || !ready()) return;
+    if (gate) { var g = gate; gate = null; drawHint(); g(); }
+    else if (RP && RP.held && !RP.paused && S.mode === "replay") { RP.held = false; replayNext(); }
+    else { showTyping(); drawHint(); }
+  }
+  function scrolled() {
+    if (!S) return;
+    var now = atEnd();
+    if (now === follow) return;
+    follow = now;
+    clearTimeout(settle); settle = 0;
+    if (now) settle = setTimeout(function () { settle = 0; readCheck(); }, 800);
+    drawHint();
+  }
+  /* a tap on the talk: down a page while there is more, then on to the next line */
+  function readOn() {
+    if (!S) return;
+    if (!follow) { pageBy(1); return; }
+    clearTimeout(settle); settle = 0;
+    if (reading) reading.end();
+    readCheck();
+  }
+  function pageBy(n) { var l = $("log"); l.scrollTop += n * Math.max(60, l.clientHeight - 40); scrolled(); }
+  /* your own act: you are done reading, and see what comes of it */
+  function caughtUp() { follow = true; clearTimeout(settle); settle = 0; if (reading) reading.end(); toEnd(); drawHint(); }
+  /* the line under the talk: what the step says, or that there is more to read; a question to you keeps its own words */
+  function drawHint() {
+    $("more").hidden = follow;
+    if (askingYou) return;
+    $("hint").textContent = !S ? "" : !follow && (running || posting || S.mode === "replay") ? T.readDown : gate ? T.tapNext : base;
+  }
+  function setHint(t) { base = t; drawHint(); }
+
   /* ---------- the loop: one step at a time, saved after each ---------- */
   function step() {
     if (!running) return;
     store(); drawSeats();
     if (S.phase === "desc") return clueStep();
-    if (S.phase === "reflect") return reflectStep();
     if (S.phase === "talk" || S.phase === "pktalk") return talkStep();
     if (S.phase === "vote") return voteStep();
     if (S.phase === "last") return lastStep();
-    if (S.phase === "over") return S.mode !== "demo" && !S.posted && botSeats().length ? postStep() : endGame();
+    if (S.phase === "over") return finish();
   }
-  function paceMs() { return S.mode === "play" ? 500 : 900; }
-  function stopped(e) {
-    if (!running) return;
-    live = null;
-    if (e && e.code === "stopped") { showAction("paused"); return; }
+  function run() { turnNo++; running = true; dropped = null; step(); }
+  /* stop asking: the state stays as it is, and run() asks again from there */
+  function halt() {
+    turnNo++; running = false; askingYou = false; pick = -1; gate = null; reading = null; voteErr = null; judging = false;
+    if (live && live.stop) live.stop();
+    live = null; stopReads(); stopPost(); thinkNone(); typing = -1;
+  }
+  /* p's answer, held until the talk has been read, then handed to fn */
+  function play(p, fn) {
+    var mine = turnNo;
+    live = p;
+    p.then(whenRead).then(function (r) {
+      if (mine !== turnNo) return;
+      live = null; fn(r);
+    }).then(null, function (e) { if (mine === turnNo) failed(e); });
+  }
+  var dropped = null;
+  function failed(e) {
+    var code = e && e.code;
+    halt(); store();
+    if (code === "stopped") { showAction("paused"); return; }
+    if (code === "drop") { dropped = { seat: e.seat, key: e.key, why: e.why }; drawLog(); showAction("drop"); return; }
     throw e;
   }
+  /* what a step added is on the table: saved, drawn, given its time to be read; the next seat is asked at once */
+  function went(from) {
+    var mine = turnNo;
+    typing = -1; dropTyping(); thinkNone();
+    store(); drawSeats(); drawLog(); startReading(from);
+    return wait(250).then(function () { if (mine === turnNo) step(); });
+  }
+  /* the line that opens a part of the round, once, when its first line comes */
+  function opening(part, text) {
+    if (S.turn > 0 || S.head === part + S.round) return;
+    S.head = part + S.round; say("sys", -1, text); drawLog();
+  }
+  /* a seat whose line dropped and that you let sit this turn out: the table is told */
+  function sitOut(i, of) { var from = S.log.length; say("drop", i, "", { of: of, why: skipped(i, WHO[of]) }); S.turn++; return went(from); }
+  var WHO = { desc: "d", talk: "t", def: "p", vote: "v", last: "l" };
   function clueStep() {
     var ord = order();
-    if (S.turn >= ord.length) { S.phase = S.deep ? "reflect" : "talk"; S.turn = 0; step(); return; }
-    var i = ord[S.turn];
-    if (S.turn === 0) say("sys", -1, fmt(T.round, { n: S.round }));
-    if (S.seats[i].human) { showAction("clue"); return; }
+    if (S.turn >= ord.length) { S.phase = "talk"; S.turn = 0; step(); return; }
+    var i = ord[S.turn], head = fmt(T.round, { n: S.round });
+    if (S.seats[i].human) { opening("d", head); showAction("clue"); return; }
+    if (skipped(i, "d")) { opening("d", head); return sitOut(i, "desc"); }
     showAction("think", i);
-    live = askClue(i);
-    live.then(function (r) {
-      live = null; if (!running) return;
-      var x = spoken(r);
-      spend(i, r); say("desc", i, x.t, r.via === "ai" ? mind(x) : botOf(r));
-      S.turn++;
-      return wait(paceMs()).then(step);
-    }, stopped);
+    play(askClue(i), function (r) {
+      var from = S.log.length, x = spoken(r);
+      opening("d", head); say("desc", i, x.t, r.via === "ai" ? mind(x) : botOf(r));
+      S.turn++; went(from);
+    });
   }
-  /* after the clues, every AI seat still in thinks the round over once, all at the same time, with the model's own deep
-     thinking on (S.deep, on unless the setup turned it off): a note nobody else hears, its suspicion scores and its guess
-     of the neighbouring word, kept in its conversation. The discussion and the vote that follow stay quick. */
-  function reflectStep() {
-    var who = alive().filter(function (i) { return !S.seats[i].human; });
-    showAction("reflect");
-    var asks = who.map(askReflect), all = Promise.all(asks);
-    who.forEach(function (i, k) { think(i, true); asks[k].then(function () { think(i, false); }, function () {}); });
-    live = { stop: function () { asks.forEach(function (a) { a.stop(); }); } };
-    all.then(function (rs) {
-      live = null; if (!running) return;
-      rs.forEach(function (r, k) {
-        spend(who[k], r);
-        if (r.via === "ai" && r.value) say("note", who[k], "", mind({ w: r.value.why, sus: r.value.sus, near: r.value.near }));
-      });
-      S.phase = "talk"; S.turn = 0;
-      return wait(paceMs()).then(step);
-    }, stopped);
+  /* ---------- the private reads (levels 1 and 2) ----------
+     Asked in the background in speaking order once the clues are done. A seat's view in the discussion waits for its own
+     read only: until 0.15 the whole table waited for the slowest of all, more than half of a game's waiting. The runtime
+     runs three calls of an app at once, so a read never takes the last place from a seat that is speaking. A read is kept
+     (S.read) until its seat speaks, and is then put into the log just before its line. */
+  var reads = null;
+  function hasRead(i) { return S.read && S.read[i] && S.read[i].r === S.round; }
+  function startReads() {
+    if (!S.level || S.mode === "demo" || S.phase !== "talk") return;
+    if (reads && reads.r === S.round) return;
+    reads = { r: S.round, live: {}, todo: order().slice(S.turn).filter(function (i) { return !S.seats[i].human && !hasRead(i) && !skipped(i, "t"); }), wait: {} };
+    pumpReads();
   }
-  /* the game is won: the result is said, then every AI thinks it over at once and says one line to the table (the owner,
-     2026-12-22: "我希望结束后，每个模型还可以深度思考发表感言"); the end row comes after */
-  function postStep() {
-    var who = botSeats();
-    if (!S.postSaid) { say("sys", -1, resultLine()); S.postSaid = 1; store(); }
-    showAction("post");
-    var asks = who.map(askPost), all = Promise.all(asks);
-    who.forEach(function (i, k) { think(i, true); asks[k].then(function () { think(i, false); }, function () {}); });
-    live = { stop: function () { asks.forEach(function (a) { a.stop(); }); } };
-    all.then(function (rs) {
-      live = null; if (!running) return;
-      rs.forEach(function (r, k) {
-        spend(who[k], r);
-        if (r.via === "ai" && r.value && r.value.say) say("post", who[k], r.value.say, mind({ w: r.value.why }));
+  function stopReads() { var q = reads; reads = null; if (q) Object.keys(q.live).forEach(function (k) { q.live[k].stop(); }); }
+  function pumpReads() {
+    var q = reads;
+    while (q && q.todo.length && Object.keys(q.live).length < (typing >= 0 && !q.wait[typing] ? 2 : 3)) (function (i) {
+      var p = q.live[i] = askReflect(i);
+      think(i, true);
+      p.then(function (r) { S.read = S.read || {}; S.read[i] = { r: q.r, v: r.via === "ai" ? r.value : null }; return null; }, function (e) { return e; }).then(function (e) {
+        if (reads !== q) return;
+        delete q.live[i]; think(i, i === typing);
+        var w = q.wait[i]; delete q.wait[i];
+        if (!e) store();
+        if (w) w(e);
+        pumpReads();
       });
-      S.posted = 1;
-      return wait(paceMs()).then(step);
-    }, stopped);
+    })(q.todo.shift());
+  }
+  /* seat i's own read, there or still coming; one that was stopped or not begun goes first */
+  function readOf(i) {
+    if (!S.level || S.mode === "demo" || S.phase !== "talk" || hasRead(i)) return Promise.resolve();
+    var q = reads;
+    q.todo = q.todo.filter(function (k) { return k !== i; });
+    if (!q.live[i]) q.todo.unshift(i);
+    var p = new Promise(function (res, rej) { q.wait[i] = function (e) { if (e) rej(e); else res(); }; });
+    pumpReads();
+    return p;
+  }
+  /* p, then what f makes of it, with one stop() for both */
+  function chain(p, f) {
+    var cur = p, out = p.then(function (v) { cur = f(v); return cur; });
+    out.stop = function () { if (cur.stop) cur.stop(); };
+    return out;
   }
   function botSeats() { return S.seats.map(function (s, i) { return s.human ? -1 : i; }).filter(function (i) { return i >= 0; }); }
   function resultLine() { var spy = S.odd.map(shown).join(T.and); return fmt(S.winner === "civ" ? T.civWin : T.spyWin, { name: spy }); }
   /* the discussion, or the tied players' lines: one each, in turn; then the vote */
   function talkStep() {
-    var def = S.phase === "pktalk", ord = def ? order().filter(function (j) { return S.pk.indexOf(j) >= 0; }) : order();
+    var def = S.phase === "pktalk", ord = def ? order().filter(function (j) { return S.pk.indexOf(j) >= 0; }) : order(), of = def ? "def" : "talk";
     if (S.turn >= ord.length) { S.phase = "vote"; S.votes = {}; step(); return; }
     var i = ord[S.turn];
-    if (S.turn === 0 && !def) say("sys", -1, T.talkTime);
-    if (S.seats[i].human) { showAction(def ? "def" : "talk"); return; }
+    startReads();
+    if (S.seats[i].human) { if (!def) opening("t", T.talkTime); showAction(def ? "def" : "talk"); return; }
+    if (skipped(i, WHO[of])) { if (!def) opening("t", T.talkTime); return sitOut(i, of); }
     showAction("think", i);
-    live = askTalk(i);
-    live.then(function (r) {
-      live = null; if (!running) return;
-      var x = spoken(r);
-      spend(i, r); say(def ? "def" : "talk", i, x.t, r.via === "ai" ? mind(x) : botOf(r));
-      S.turn++;
-      return wait(paceMs()).then(step);
-    }, stopped);
+    play(chain(readOf(i), function () { return askTalk(i); }), function (r) {
+      var from = S.log.length, x = spoken(r), rd = !def && hasRead(i) ? S.read[i] : null;
+      if (!def) opening("t", T.talkTime);
+      if (rd && rd.v && !rd.put) { say("note", i, "", mind(rd.v)); rd.put = 1; }
+      say(of, i, x.t, r.via === "ai" ? mind(x) : botOf(r));
+      S.turn++; went(from);
+    });
   }
   function humanTalk(text, skip) {
     var def = S.phase === "pktalk", t = clean(text);
     if (!skip || def) {
       var bad = !t ? T.empty : t.length > MAX_TALK ? fmt(T.tooLongN, { n: MAX_TALK }) : LoAgents.checkLine(t, { max: MAX_TALK, banned: banOf(human()) }) ? T.mustNot : null;
       if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
-      judged("t", t, function () { say(def ? "def" : "talk", human(), t); S.turn++; PAD.sfx("tap"); step(); });
+      judged("t", t, function () { yours(def ? "def" : "talk", t); });
       return;
     }
-    S.turn++; PAD.sfx("tap"); step();
+    yours("pass", "");
   }
   function humanClue(text) {
     var t = clean(text), len = t ? clueLen(t) : null;
@@ -600,23 +668,43 @@
       : LoAgents.checkLine(t, { max: MAX_CLUE, banned: banOf(human()) }) ? T.mustNot
       : namesIn(t, human()).length ? T.ref.judge : null;
     if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
-    judged("d", t, function () { say("desc", human(), t); S.turn++; PAD.sfx("tap"); step(); });
+    judged("d", t, function () { yours("desc", t); });
+  }
+  /* your own line is on the table */
+  function yours(kind, t) {
+    var from = S.log.length;
+    delete S.draft; askingYou = false; caughtUp();
+    say(kind, human(), t); S.turn++; PAD.sfx("tap"); went(from);
   }
   /* who votes now: everyone still in, in a runoff too (the tied vote between the others who tied) */
   function votersNow() { return alive(); }
+  /* everyone still in votes at once: each AI's vote is kept as it comes, so a call that stopped or dropped is the only one
+     asked again; you pick meanwhile. The count waits for the last vote and for the talk to be read. */
+  var voteErr = null;
+  function needsYou() { var h = human(); return h >= 0 && votersNow().indexOf(h) >= 0 && S.votes[h] == null; }
   function voteStep() {
-    var voters = votersNow().filter(function (i) { return !S.seats[i].human && S.votes[i] == null; });
-    var h = human(), needHuman = h >= 0 && votersNow().indexOf(h) >= 0 && S.votes[h] == null;
-    showAction(needHuman ? "vote" : "voting");
-    var asks = voters.map(askVote), all = Promise.all(asks);
-    voters.forEach(function (i, k) { think(i, true); asks[k].then(function () { think(i, false); }, function () {}); });
+    var mine = turnNo, voters;
+    votersNow().forEach(function (i) { if (S.votes[i] == null && skipped(i, "v")) S.votes[i] = { v: -1, why: skipped(i, "v") }; });
+    voters = votersNow().filter(function (i) { return !S.seats[i].human && S.votes[i] == null; });
+    showAction(needsYou() ? "vote" : "voting"); voteErr = null;
+    if (!voters.length) { maybeTally(); return; }
+    var asks = voters.map(askVote), open = asks.length;
     live = { stop: function () { asks.forEach(function (a) { a.stop(); }); } };
-    all.then(function (rs) {
-      live = null; if (!running) return;
-      rs.forEach(function (r, k) { spend(voters[k], r); S.votes[voters[k]] = { v: r.value.vote, t: r.value.jab, bot: r.via !== "ai", w: r.value.why || "", sus: r.via === "ai" ? r.value.sus || null : null, why: r.via !== "ai" ? r.why || "" : "", sent: r.via !== "ai" ? r.sent || 0 : 0 }; });
-      store();
-      maybeTally();
-    }, stopped);
+    voters.forEach(function (i, k) {
+      think(i, true);
+      asks[k].then(function (r) {
+        if (mine !== turnNo) return;
+        var ai = r.via === "ai", v = r.value;
+        S.votes[i] = { v: v.vote, t: v.jab, bot: !ai, w: v.why || "", sus: ai ? v.sus || null : null, why: ai ? "" : r.why || "" };
+        store();
+      }, function (e) { if (mine === turnNo && (!voteErr || e.code === "stopped")) voteErr = e; }).then(function () {
+        if (mine !== turnNo) return;
+        think(i, false);
+        if (--open) return;
+        live = null;
+        if (!needsYou()) maybeTally(); /* else your own vote counts them, or says that a line dropped */
+      });
+    });
   }
   /* your vote: tap a face (tap another to change), then a line like the AI's jab, or none, and the button casts it */
   function humanVote(j) {
@@ -632,28 +720,25 @@
     var to = pick;
     judged("v", t, function () {
       if (S.votes[h] != null) return;
-      S.votes[h] = { v: to, t: t }; pick = -1; PAD.sfx("ok"); store(); drawSeats();
-      showAction(votersNow().every(function (i) { return S.votes[i] != null; }) ? "" : "voting");
-      maybeTally();
+      S.votes[h] = { v: to, t: t }; pick = -1; PAD.sfx("ok"); delete S.draft; store(); drawSeats();
+      askingYou = false; caughtUp(); showAction("voting");
+      if (!live) maybeTally();
     });
   }
   /* last words of a seat voted out with the common word: the AI's, or yours, typed or skipped */
   function lastStep() {
     var top = S.lastSeat;
     function done(text, extra) {
-      delete S.lastSeat;
+      var from = S.log.length;
+      delete S.lastSeat; delete S.draft;
       if (text) say("last", top, text, extra);
       if (S.seats[top].human && !oddWins()) say("sys", -1, T.youOut);
-      return next();
+      return next(from);
     }
     if (S.seats[top].human) { showAction("last"); lastDone = done; return; }
+    if (skipped(top, "l")) { return done(""); }
     showAction("think", top);
-    live = askLast(top);
-    live.then(function (r) {
-      live = null; if (!running) return;
-      var x = spoken(r);
-      spend(top, r); return done(x.t, r.via === "ai" ? mind(x) : botOf(r));
-    }, stopped);
+    play(askLast(top), function (r) { var x = spoken(r); done(x.t, r.via === "ai" ? mind(x) : botOf(r)); });
   }
   var lastDone = null;
   function humanLast(text, skip) {
@@ -667,25 +752,30 @@
     }
     judged("l", skip ? "" : t, function () {
       if (!lastDone) return;
-      var f = lastDone; lastDone = null; PAD.sfx("tap");
+      var f = lastDone; lastDone = null; PAD.sfx("tap"); askingYou = false; caughtUp();
       f(skip ? "" : t, null);
     });
   }
   /* out and done: the words, the marks and the thoughts open only once your last words are said (or skipped), or they
-     would tell you what to say in them */
-  function youOut() { var h = human(); return h >= 0 && !S.seats[h].alive && !(S.phase === "last" && S.lastSeat === h); }
+     would tell you what to say in them (src/referee.js open()) */
+  function youOut() { var h = human(); return S.mode === "play" && h >= 0 && !S.seats[h].alive && OWRef.open(S); }
   function maybeTally() {
-    var voters = votersNow();
-    if (!voters.every(function (i) { return S.votes[i] != null; })) return;
-    var tally = {}, top = -1, n = 0, tie = false, runoff = !!S.pk;
+    var voters = votersNow(), mine = turnNo;
+    if (voteErr && !live) { var e = voteErr; voteErr = null; failed(e); return; }
+    if (!voters.every(function (i) { return S.votes[i] != null; })) { if (!live) step(); return; }
+    Promise.resolve().then(whenRead).then(function () { if (mine === turnNo && S.phase === "vote") tallyNow(voters); });
+  }
+  function tallyNow(voters) {
+    var tally = {}, top = -1, n = 0, tie = false, runoff = !!S.pk, from = S.log.length;
     voters.forEach(function (i) {
-      var v = S.votes[i]; tally[v.v] = (tally[v.v] || 0) + 1;
+      var v = S.votes[i];
+      if (v.v < 0) { say("drop", i, "", { of: "vote", why: v.why }); return; }
+      tally[v.v] = (tally[v.v] || 0) + 1;
       var ex = { v: v.v, bot: v.bot ? 1 : 0 };
       if (runoff) ex.pk = 1;
       if (v.w) ex.w = v.w;
       if (v.sus) ex.sus = v.sus;
       if (v.bot && v.why) ex.why = v.why;
-      if (v.bot && v.sent > 1) ex.sent = v.sent;
       say("vote", i, v.t, ex);
     });
     Object.keys(tally).forEach(function (k) { if (tally[k] > n) { n = tally[k]; top = +k; tie = false; } else if (tally[k] === n) tie = true; });
@@ -695,27 +785,72 @@
       S.pk = Object.keys(tally).filter(function (k) { return tally[k] === n; }).map(Number).sort(function (a, b) { return a - b; });
       say("pk", -1, fmt(T.pk, { names: S.pk.map(shown).join(T.and) }), { c: S.pk.slice() });
       S.phase = "pktalk"; S.turn = 0;
-      return wait(paceMs()).then(step);
+      return went(from);
     }
     delete S.pk;
-    if (tie) { say("tie", -1, T.tie); return next(); }
+    if (tie || top < 0) { say("tie", -1, T.tie); return next(from); }
     S.seats[top].alive = false; S.seats[top].outAt = S.round;
     if (S.seats[top].human && isOdd(top) && oddAlive()) say("sys", -1, T.youOut);
     if (isOdd(top)) {
       var left = oddAlive();
       say("odd", top, left ? fmt(T.outSpyLeft, { name: shown(top), k: left }) : fmt(T.outSpy, { name: shown(top) }));
-      if (!left) { S.winner = "civ"; S.phase = "over"; return wait(paceMs()).then(step); }
-      return next();
+      if (!left) { S.winner = "civ"; S.phase = "over"; return went(from); }
+      return next(from);
     }
     say("out", top, fmt(T.outCiv, { name: shown(top) }));
     S.phase = "last"; S.lastSeat = top;
-    return wait(paceMs()).then(step);
+    return went(from);
   }
-  function next() {
+  function next(from) {
     if (oddWins()) { S.winner = "spy"; S.phase = "over"; }
     else if (S.round >= MAX_ROUNDS) { S.winner = "spy"; S.phase = "over"; say("sys", -1, fmt(T.roundsUp, { n: MAX_ROUNDS })); }
     else { S.round++; S.phase = "desc"; S.turn = 0; }
-    return wait(paceMs()).then(step);
+    return went(from);
+  }
+  /* the game is won: the result and the way on are there at once, and every AI's one line about the game (the owner,
+     2026-12-22: "我希望结束后，每个模型还可以…发表感言") is added as it comes, one at a time, at the reader's pace */
+  function finish() {
+    if (S.mode === "demo" || S.posted || !botSeats().length) { S.posted = 1; endGame(); return; }
+    if (!S.postSaid) { say("sys", -1, resultLine()); S.postSaid = 1; }
+    posting = { jobs: [], ready: [], left: 0, busy: false };
+    endGame(); afterWords();
+  }
+  var posting = null;
+  function stopPost() { var q = posting; posting = null; if (!q) return; q.jobs.forEach(function (p) { p.stop(); }); closeBooks(); }
+  function afterWords() {
+    var q = posting, g = S;
+    q.jobs = botSeats().map(function (i) {
+      var p = askPost(i); q.left++;
+      think(i, true);
+      p.then(function (r) { return r; }, function () { return null; }).then(function (r) {
+        if (posting !== q || S !== g) return;
+        think(i, false); q.left--;
+        if (r && r.via === "ai" && r.value && r.value.say) q.ready.push([i, r.value]);
+        next1();
+      });
+      return p;
+    });
+    function next1() {
+      if (posting !== q || q.busy) return;
+      if (!q.ready.length) {
+        if (!q.left) { posting = null; S.posted = 1; store(); closeBooks(); showAction("end"); }
+        return;
+      }
+      q.busy = true;
+      Promise.resolve().then(whenRead).then(function () {
+        if (posting !== q) return;
+        var x = q.ready.shift(), from = S.log.length;
+        say("post", x[0], x[1].say, mind({ w: x[1].why }));
+        store(); drawLog(); startReading(from); q.busy = false; next1();
+      });
+    }
+  }
+  /* what the game used, once its last call is over */
+  function closeBooks() {
+    var g = S;
+    if (!g || g.mode === "demo" || g.mode === "replay" || g.closed || !PAD.ai) return;
+    g.closed = 1; PAD.ai.endGame(g.game);
+    PAD.ai.usage(g.game).then(function (u) { if (S === g) $("cost").textContent = fmt(T.cost, { calls: u.calls, tok: u["in"] + u.out }); }, function () {});
   }
   function endGame() {
     running = false;
@@ -726,14 +861,11 @@
       (h >= 0 && !S.seats[h].alive ? fmt(T.youOutAt, { n: S.seats[h].outAt || S.round }) : "");
     $("words").textContent = fmt(T.words, { c: S.pair[0], s: S.pair[1] });
     $("cost").textContent = "";
-    if (S.mode !== "demo" && PAD.ai) {
-      PAD.ai.endGame(S.game);
-      PAD.ai.usage(S.game).then(function (u) { $("cost").textContent = fmt(T.cost, { calls: u.calls, tok: u["in"] + u.out }); }, function () {});
-    }
-    guard(false);
+    if (!posting) closeBooks();
+    hold();
     var mine = S.mode === "play" && isOdd(human()) ? "spy" : "civ";
     PAD.sfx(S.mode !== "play" || S.winner === mine ? "win" : "lose");
-    drawSeats(true); drawLog(); showAction("end");
+    drawSeats(); drawLog(); showAction("end");
   }
 
   /* ---------- drawing ---------- */
@@ -768,10 +900,12 @@
     return S.phase === "vote" && running && h >= 0 && votersNow().indexOf(h) >= 0 && S.votes[h] == null && j !== h &&
       S.seats[j].alive && (!S.pk || S.pk.indexOf(j) >= 0);
   }
-  /* the table: one row of six faces (tap one to vote), the round and the word in the bar above */
-  function drawSeats(reveal) {
+  /* the table: one row of six faces (tap one to vote), the round and the word in the bar above. Once your screen may show
+     the cards (you watch, you are out, or it is over) every seat has its own word under its name, the undercover's in
+     ink (the owner, 2026-12-24: "旁观时，应该要很容易知道他们的底牌"). */
+  function drawSeats() {
     var box = $("seats"); box.textContent = "";
-    var god = S.mode !== "play" || reveal || youOut(), hv = S.votes && S.votes[human()];
+    var god = OWRef.open(S), hv = S.votes && S.votes[human()];
     S.seats.forEach(function (s, i) {
       var d = document.createElement("div"); d.className = "seat" + (s.alive ? "" : " out") + (s.human ? " me" : "");
       d.id = "seat" + i;
@@ -784,17 +918,34 @@
       d.appendChild(avatar(s.av, !s.alive));
       if (s.human) d.appendChild(crown());
       var n = document.createElement("b"); n.textContent = (i + 1) + " " + s.name; d.appendChild(n);
-      if (god && isOdd(i)) { var m = document.createElement("small"); m.className = "mark"; m.textContent = T.spyMark; d.appendChild(m); }
+      var card = OWRef.card(S, i);
+      if (card) {
+        var w = document.createElement("i"); w.className = "word" + (card.odd ? " odd" : ""); w.textContent = card.word; d.appendChild(w);
+        if (card.odd) { var m = document.createElement("small"); m.className = "mark"; m.textContent = T.spyMark; d.appendChild(m); }
+      }
       if (thinkers[i]) { d.className += " think"; d.appendChild(dots()); }
       box.appendChild(d);
     });
-    var h = human(), word = S.mode === "play" && !reveal && !youOut() ? fmt(T.yourWord, { w: wordOf(h) }) : fmt(T.godView, { c: S.pair[0], s: S.pair[1] });
+    var word = god ? S.phase === "over" ? T.overTag : fmt(T.godView, { k: oddAlive() }) : fmt(T.yourWord, { w: wordOf(human()) });
     $("tag").textContent = (S.mode === "demo" ? T.demoTag : fmt(T.roundOf, { n: S.round, m: MAX_ROUNDS })) + " · " + word;
   }
   function drawLog() {
-    var box = $("log"); box.textContent = "";
-    S.log.forEach(function (e) { if (e.k !== "note" || showWhy()) box.appendChild(logLine(e)); });
-    box.scrollTop = box.scrollHeight;
+    var box = $("log"), was = box.scrollTop, all = showWhy();
+    box.textContent = ""; rowOn = false;
+    var n0 = box.children.length;
+    S.log.forEach(function (e) { if (e.k !== "pass" && (e.k !== "note" || all)) box.appendChild(logLine(e)); });
+    /* a reader further up stays there; at the end the new lines come into view, from their first one when they are taller
+       than the talk */
+    var fresh = logOf !== S || logOpen !== all, first = box.children[n0 + logN], top = first ? first.offsetTop - box.children[n0].offsetTop : NaN;
+    logN = box.children.length - n0; logOf = S; logOpen = all;
+    if (fresh) follow = true;
+    if (!follow) box.scrollTop = was;
+    else {
+      toEnd();
+      if (!fresh && top < box.scrollTop) box.scrollTop = top;
+      follow = atEnd();
+    }
+    drawHint();
   }
   function span(t) { var s = document.createElement("span"); s.textContent = t; return s; }
   function small(cls, t) { var s = document.createElement("small"); s.className = cls; s.textContent = t; return s; }
@@ -807,10 +958,14 @@
     row.className = "msg" + (seat.human ? " me" : "");
     row.appendChild(avatar(seat.av, !seat.alive));
     var b = document.createElement("div"); b.className = "bub";
-    b.appendChild(small("hd", head(e.s, e.k)));
+    var hd = small("hd", head(e.s, e.k)), card = OWRef.card(S, e.s);
+    if (card && card.odd) hd.appendChild(small("tagodd", T.spyMark));
+    b.appendChild(hd);
+    if (e.k === "drop") { b.appendChild(small("bot", fmt(e.of === "vote" ? T.droppedVote : T.droppedSay, { why: T.botWhy[e.why] || e.why || "" }))); row.appendChild(b); return row; }
     if (e.k === "note") {
       b.className = "bub note";
       b.appendChild(small("why", fmt(T.noteLine, { w: e.w || "" })));
+      if (e.side) b.appendChild(small("why", T.sideLine[e.side] || ""));
       if (e.near) b.appendChild(small("why", fmt(T.nearLine, { w: e.near })));
       if (e.sus) b.appendChild(small("why", susLine(e.sus)));
       row.appendChild(b);
@@ -853,8 +1008,16 @@
   }
   /* the seat that is thinking: a bubble at the foot of the chat whose three dots blink until its words arrive, so a slow
      model reads as thinking, not as a stuck game; the faces still thinking in a vote blink too */
-  var thinkers = {};
-  function dropTyping() { var t = $("typing"); if (t && t.parentNode) t.parentNode.removeChild(t); }
+  var thinkers = {}, typing = -1, typed = "", rowOn = false;
+  /* the seat being asked gets its bubble once the talk has been read: nothing is put on it before */
+  function showTyping() {
+    if (typing < 0 || !running || rowOn || gate || !ready()) return;
+    if (S.phase === "desc") opening("d", fmt(T.round, { n: S.round }));
+    else if (S.phase === "talk") opening("t", T.talkTime);
+    typingRow(typing);
+    if (typed) $("typingText").textContent = typed + " ";
+  }
+  function dropTyping() { rowOn = false; var t = $("typing"); if (t && t.parentNode) t.parentNode.removeChild(t); }
   function typingRow(i) {
     dropTyping();
     var seat = S.seats[i], box = $("log"), row = document.createElement("div");
@@ -864,8 +1027,8 @@
     b.appendChild(small("hd", head(i, S.phase === "last" ? "last" : S.phase === "talk" ? "talk" : S.phase === "pktalk" ? "def" : "")));
     var t = span(""); t.id = "typingText"; b.appendChild(t);
     b.appendChild(dots());
-    row.appendChild(b); box.appendChild(row);
-    box.scrollTop = box.scrollHeight;
+    row.appendChild(b); box.appendChild(row); rowOn = true;
+    toEnd();
   }
   function think(i, on) {
     if (on) thinkers[i] = 1; else delete thinkers[i];
@@ -880,7 +1043,8 @@
   /* the runtime is sending a seat's call again: say so, and the words streamed so far start over */
   function retrying(i, t) {
     if (!running) return;
-    $("hint").textContent = fmt(T.retrying, { name: shown(i), why: T.botWhy[t.why] || t.why, n: t.n, of: t.of });
+    typed = "";
+    if (!askingYou) setHint(fmt(T.retrying, { name: shown(i), why: T.botWhy[t.why] || t.why, n: t.n, of: t.of }));
     var tx = $("typingText"); if (tx) tx.textContent = "";
   }
   function mixedLines() {
@@ -889,7 +1053,7 @@
     return Object.keys(seen).length > 1;
   }
   /* the AI's private thoughts: always when watching, and after the game for the review when you played */
-  function showWhy() { return S.mode !== "play" || S.phase === "over" || youOut(); }
+  function showWhy() { return OWRef.open(S); }
   /* the words a seat is typing are shown before the line is checked, so they stop short of any part of its word: up to
      the first such piece (that answer is sent back and the next try starts over), and a last character or two that may
      be the start of one wait for the next piece of the stream */
@@ -905,13 +1069,26 @@
     return text;
   }
   function liveLine(i, text) {
-    if (!$("typingText")) typingRow(i);
-    $("typingText").textContent = safeLive(i, text.replace(/\\n/g, " ").replace(/\\"/g, "\"")) + " ";
-    var box = $("log"); box.scrollTop = box.scrollHeight;
+    if (i !== typing) return;
+    typed = safeLive(i, text.replace(/\\n/g, " ").replace(/\\"/g, "\""));
+    if (gate || !ready()) return;
+    showTyping();
+    if (rowOn) { $("typingText").textContent = typed + " "; toEnd(); }
+  }
+  /* what you were typing is kept with the game until it is said: a call that comes, a dropped line or HOME does not lose
+     it (the owner, 2026-12-24: "如果我当时正在输入信息，那我的输入的信息应该保存") */
+  var draftTimer = null, YOU = { clue: 1, talk: 1, def: 1, vote: 1, voteSay: 1, last: 1 };
+  function drafted(inp, kind) {
+    var id = kind + S.round;
+    if (S.draft && S.draft.key === id) inp.value = S.draft.text;
+    inp.addEventListener("input", function () {
+      S.draft = { key: id, text: String(inp.value || "").slice(0, 200) };
+      clearTimeout(draftTimer); draftTimer = setTimeout(store, 300);
+    });
   }
   function showAction(kind, seat) {
-    var a = $("act"); a.textContent = ""; dropTyping(); $("hint").textContent = "";
-    if (kind !== "vote" && kind !== "voteSay" && kind !== "voting" && kind !== "reflect" && kind !== "post") thinkNone();
+    var a = $("act"); a.textContent = ""; dropTyping(); typing = -1; typed = "";
+    askingYou = !!YOU[kind]; setHint("");
     $("table").classList.remove("typing");
     function btn(label, fn, primary, into) {
       var b = document.createElement("button"); b.type = "button"; b.textContent = label; if (primary) b.className = "primary";
@@ -921,7 +1098,7 @@
        words the faces fold away too */
     function typeRow(ph, go, fold) {
       var r = document.createElement("div"); r.className = "row";
-      var inp = document.createElement("input"); inp.type = "text"; inp.maxLength = 100; inp.placeholder = ph;
+      var inp = document.createElement("input"); inp.type = "text"; inp.maxLength = 100; inp.placeholder = ph; drafted(inp, kind);
       inp.setAttribute("enterkeyhint", "send");
       inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); go(inp.value); } });
       if (fold) {
@@ -931,13 +1108,18 @@
       r.appendChild(inp); a.appendChild(r);
       return { row: r, input: inp };
     }
-    if (kind === "think") { $("hint").textContent = fmt(T.thinking, { name: shown(seat) }); highlight(seat); think(seat, true); typingRow(seat); return; }
+    if (kind === "think") { setHint(fmt(T.thinking, { name: shown(seat) })); highlight(seat); think(seat, true); typing = seat; showTyping(); return; }
     highlight(-1);
-    if (kind === "voting") { $("hint").textContent = T.voting; return; }
-    if (kind === "reflect") { $("hint").textContent = T.reflecting; return; }
-    if (kind === "post") { $("hint").textContent = T.posting; return; }
+    if (kind === "voting") { setHint(T.voting); return; }
+    if (kind === "drop") {
+      setHint(fmt(T.dropAsk, { name: shown(dropped.seat), why: T.botWhy[dropped.why] || dropped.why }));
+      var dr = document.createElement("div"); dr.className = "row end"; a.appendChild(dr);
+      btn(T.reconnect, run, true, dr);
+      btn(T.sitOut, function () { if (!S.skip) S.skip = {}; S.skip[dropped.key] = dropped.why; run(); }, false, dr);
+      return;
+    }
     if (kind === "replay") {
-      $("hint").textContent = fmt(T.replayAt, { n: RP.at, m: RP.log.length });
+      setHint(fmt(T.replayAt, { n: RP.at, m: RP.log.length }));
       var rr = document.createElement("div"); rr.className = "row end"; a.appendChild(rr);
       btn(RP.paused ? T.cont : T.pause, function () { RP.paused = !RP.paused; if (RP.paused) clearTimeout(RP.timer); else replayNext(); showAction("replay"); }, true, rr);
       btn(T.nextLine, function () { clearTimeout(RP.timer); var was = RP.paused; RP.paused = false; replayNext(); if (S.phase === "over") return; RP.paused = was; if (was) clearTimeout(RP.timer); showAction("replay"); highlight(S.log[S.log.length - 1].s); }, false, rr);
@@ -970,10 +1152,11 @@
       if (!vs) btn(T.skipLast, function () { humanLast("", true); }, false, l.row);
       return;
     }
-    if (kind === "paused") { $("hint").textContent = T.paused; btn(T.cont, function () { running = true; step(); }, true); btn(T.menu, toMenu); return; }
+    if (kind === "paused") { setHint(T.paused); btn(T.cont, run, true); btn(T.menu, toMenu); return; }
     /* the end: the three ways on in one row, so the chat above keeps its height; 回顾 folds the result and the faces away
        and gives the whole screen to the game's words and thoughts. Export moved to the menu. */
     if (kind === "end") {
+      if (posting) setHint(T.posting);
       var er = document.createElement("div"); er.className = "row end"; a.appendChild(er);
       var rev = $("table").classList.contains("review");
       if (S.mode === "replay") btn(T.replayAgain, function () { replay(RP.game); }, true, er);
@@ -991,7 +1174,7 @@
     if (!canExport()) return;
     var out = { app: "odd-word", exported: new Date().toISOString(), game: S };
     PAD.exportFile({ name: "odd-word-" + S.game + ".json", type: "application/json", data: JSON.stringify(out, null, 1) })
-      .then(function (r) { if (r === "saved") $("hint").textContent = T.exported; }, function () { $("hint").textContent = T.exportFail; });
+      .then(function (r) { if (r === "saved") { S.kept = 1; hold(); setHint(T.exported); } }, function () { setHint(T.exportFail); });
   }
   function highlight(i) {
     for (var k = 0; k < count(); k++) { var d = $("seat" + k); if (d) d.classList.toggle("talk", k === i); }
@@ -1018,7 +1201,7 @@
     for (var k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k);
     return new TextDecoder("utf-8").decode(u);
   }
-  var KINDS = ["sys", "desc", "talk", "def", "vote", "pk", "tie", "out", "odd", "last", "note", "post"];
+  var KINDS = ["sys", "desc", "talk", "def", "vote", "pk", "tie", "out", "odd", "last", "note", "post", "drop"];
   function readExport(data) {
     var o; try { o = JSON.parse(fileText(data)); } catch (e) { return null; }
     var g = o && o.game;
@@ -1052,6 +1235,8 @@
       if (e.why) c.why = str(e.why, 40);
       if (e.w) c.w = str(e.w, 800);
       if (e.near) c.near = str(e.near, 20);
+      if (e.side === "odd" || e.side === "civ" || e.side === "unsure") c.side = e.side;
+      if (e.k === "drop") c.of = e.of === "vote" ? "vote" : "talk";
       var sus = nums(e.sus); if (sus) c.sus = sus;
       if (e.sent > 1) c.sent = Math.min(9, Math.floor(+e.sent) || 2);
       log.push(c);
@@ -1064,10 +1249,10 @@
     stopReplay();
     S = { v: 1, lang: g.lang, game: "replay", mode: "replay", pair: g.pair.slice(), odd: g.odd.slice(), round: 1, phase: "replay",
       seats: g.seats.map(function (x) { var c = {}; for (var k in x) c[k] = x[k]; return c; }), log: [], votes: {}, winner: g.winner };
-    RP = { game: g, log: g.log, at: 0, paused: false, timer: null };
-    running = false; pick = -1; lastDone = null; coverMsg = "";
+    RP = { game: g, log: g.log, at: 0, paused: false, timer: null, held: false };
+    running = false; pick = -1; reading = null; gate = null; lastDone = null; coverMsg = "";
     $("result").textContent = ""; $("words").textContent = ""; $("cost").textContent = "";
-    $("table").classList.remove("review"); closeSheet(); guard(false);
+    $("table").classList.remove("review"); closeSheet(); hold();
     screen("table"); drawSeats(); drawLog(); PAD.sfx("ok");
     replayNext();
   }
@@ -1082,6 +1267,7 @@
   function readMs(e) { var n = (e.t || "").length + (e.w || "").length / 2; return Math.max(900, Math.min(5000, 600 + n * (LANG === "en" ? 40 : 160))); }
   function replayNext() {
     if (!RP || RP.paused || S.mode !== "replay") return;
+    if (!follow || settle) { RP.held = true; return; } /* the reader is further up: it goes on once they are back at the end */
     if (RP.at >= RP.log.length) return replayEnd();
     var e = RP.log[RP.at++];
     replayLine(e); drawSeats(); drawLog();
@@ -1093,7 +1279,7 @@
     RP.paused = true; S.phase = "over";
     $("result").textContent = S.winner ? resultLine() : "";
     $("words").textContent = fmt(T.words, { c: S.pair[0], s: S.pair[1] });
-    drawSeats(true); drawLog(); showAction("end");
+    drawSeats(); drawLog(); showAction("end");
   }
 
   /* ---------- the screens ---------- */
@@ -1123,15 +1309,29 @@
     w.appendChild(sel); w.appendChild(span("▾"));
     return w;
   }
+  /* one of a few, side by side: what is chosen is seen without opening anything (the owner never saw Werewolf's level while
+     it was a thin row, 2026-12-24) */
+  function seg(box, title, names, sel, note, choose) {
+    var r = document.createElement("div"); r.className = "setrow";
+    var h = document.createElement("b"); h.textContent = title; r.appendChild(h);
+    var g = document.createElement("div"); g.className = "seg"; r.appendChild(g);
+    names.forEach(function (n, k) {
+      var b = document.createElement("button"); b.type = "button"; b.textContent = n; b.className = k === sel ? "primary" : "";
+      b.setAttribute("aria-pressed", k === sel ? "true" : "false");
+      b.addEventListener("click", function () { PAD.sfx("tap"); choose(k); keepSetup(); showSetup(); });
+      g.appendChild(b);
+    });
+    if (note) { var p = document.createElement("p"); p.className = "line"; p.textContent = note; r.appendChild(p); }
+    box.appendChild(r);
+  }
   function showSetup() {
     if (!setup) setup = { v: 1, ai: [] };
     for (var k = 0; k < N_SEATS; k++) if (!setup.ai[k]) setup.ai[k] = { card: "" };
+    if (nameBox) setup.me = myName(nameBox.value);
     var cardOpts = [["", T.randomCard]].concat(OW_CARDS.map(function (c, i) { return [String(i), c.label[LANG]]; }));
-    var box = $("setRows"); box.textContent = "";
-    var size = sizes(setup), top = document.createElement("div"); top.className = "setrow";
-    top.appendChild(select([["1", T.oneOdd], ["2", T.twoOdd]], String(size.k), function (v) { setup.k = +v; keepSetup(); }));
-    top.appendChild(select([["on", T.deepOn], ["off", T.deepOff]], setup.deep === false ? "off" : "on", function (v) { setup.deep = v === "on"; keepSetup(); }));
-    box.appendChild(top);
+    var box = $("setRows"), size = sizes(setup), lv = levelOf(setup); box.textContent = "";
+    seg(box, T.levelH, T.levels, lv, T.levelNotes[lv], function (k) { setup.level = k; delete setup.deep; });
+    seg(box, T.oddH, [T.oneOdd, T.twoOdd], size.k - 1, "", function (k) { setup.k = k + 1; });
     nameBox = null;
     if (setMode === "play") {
       var mine = document.createElement("div"); mine.className = "setrow";
@@ -1149,6 +1349,9 @@
     })(k);
     $("setTitle").textContent = setMode === "play" ? T.setPlay : T.setWatch;
     $("setNote").textContent = T.setLevels;
+    /* the start key says what it starts and what that costs (tools/odd-word-ai.mjs) */
+    var go = $("go"); go.textContent = T.go;
+    go.appendChild(small("goes", fmt(T.goWith, { l: T.levels[lv], k: size.k === 2 ? T.twoOdd : T.oneOdd, t: T.costs[lv] })));
     screen("setup");
   }
   var nameBox = null;
@@ -1157,26 +1360,34 @@
   function begin(mode) {
     if (mode !== "demo" && aiState !== "ready") { PAD.sfx("err"); return; }
     if (mode === "play" && nameBox && setup) { setup.me = myName(nameBox.value); keepSetup(); }
+    halt();
     S = newGame(mode, mode === "demo" ? OW_DEMO_STATE[LANG] : null, setup); pick = -1; lastDone = null;
     if (mode === "demo") S.game = "demo";
     $("result").textContent = ""; $("words").textContent = ""; $("cost").textContent = "";
-    $("table").classList.remove("review"); closeSheet(); guard(true);
-    running = true; screen("table"); drawLog(); PAD.sfx("ok"); step();
+    $("table").classList.remove("review"); closeSheet(); hold();
+    screen("table"); drawLog(); PAD.sfx("ok"); run();
   }
   function resume() {
     if (!saved) return;
     S = saved; saved = null; pick = -1; lastDone = null;
     if (S.mode !== "demo" && aiState !== "ready") { S = null; PAD.sfx("err"); refresh(); return; }
-    $("table").classList.remove("review"); closeSheet(); guard(true);
-    running = true; screen("table"); drawLog(); step();
+    $("table").classList.remove("review"); closeSheet(); hold();
+    screen("table"); drawLog(); run();
   }
-  /* while a game is on, HOME leaves only when held (the runtime's own rule, SPEC.md 6.10): a tap does not end it by mistake */
-  function guard(on) { if (typeof PAD.guard === "function") PAD.guard(on ? T.guard : null); }
+  /* HOME leaves only when held (the runtime's own rule, SPEC.md 6.10) while a game is on, and after it until it is exported,
+     for a finished game is not kept; a recording and a replay lose nothing */
+  var held = null;
+  function hold() {
+    if (typeof PAD.guard !== "function") return;
+    var t = !S || S.mode === "replay" ? null : S.phase !== "over" ? T.guard : canExport() && !S.kept ? T.guardEnd : null;
+    if (t !== held) { held = t; PAD.guard(t); }
+  }
   /* the menu over the table: resume, the rules, the export, the main menu; the game goes on underneath */
   function openSheet() {
     if (!S) return;
     var box = $("sheetBtns"); box.textContent = ""; $("sheetRules").hidden = true;
     var over = S.phase === "over";
+    $("sheetTitle").textContent = T.sheetTitle + (S.mode === "play" || S.mode === "watch" ? " · " + fmt(T.levelNow, { l: T.levels[S.level] }) : "");
     function item(label, fn, primary) {
       var b = document.createElement("button"); b.type = "button"; b.textContent = label; if (primary) b.className = "primary";
       b.addEventListener("click", fn); box.appendChild(b); return b;
@@ -1190,11 +1401,11 @@
   function closeSheet() { $("sheet").hidden = true; }
   function sheetOpen() { return !$("sheet").hidden; }
   function toMenu() {
-    guard(false); closeSheet();
-    running = false; if (live && live.stop) live.stop(); live = null;
+    closeSheet(); halt();
     /* a replay keeps nothing and leaves a saved half game alone */
-    if (S && S.mode === "replay") { stopReplay(); S = null; screen("menu"); refresh(); return; }
+    if (S && S.mode === "replay") { stopReplay(); S = null; hold(); screen("menu"); refresh(); return; }
     if (S && S.phase !== "over") { saved = S; store(); } else { PAD.remove("game"); saved = null; }
+    S = null; hold();
     screen("menu"); refresh();
   }
   function showStats() {
@@ -1204,7 +1415,7 @@
     if (!rows.length) { var e = document.createElement("p"); e.className = "line"; e.textContent = T.benchNone; box.appendChild(e); }
     rows.forEach(function (r) {
       var d = document.createElement("div"); d.className = "bench";
-      var h = document.createElement("b"); h.textContent = r.name + " · " + r.model; d.appendChild(h);
+      var h = document.createElement("b"); h.textContent = r.name + " · " + r.model + (r.level == null ? "" : " · " + T.levels[r.level]); d.appendChild(h);
       var p = function (t) { var x = document.createElement("p"); x.className = "line"; x.textContent = t; d.appendChild(x); };
       p(fmt(T.benchGames, { n: r.games }) + (r.enough ? "" : " " + T.benchFew));
       p(fmt(T.benchRoles, { sn: r.spy.n, sw: r.spy.won, cn: r.civ.n, cw: r.civ.won }));
@@ -1295,8 +1506,9 @@
     });
   }
 
+  document.documentElement.lang = LANG;
   $("note").textContent = T.aiNote; $("linesTitle").textContent = T.mLines; $("linesBack").textContent = T.back; $("rulesBack").textContent = T.back;
-  $("go").textContent = T.go; $("setBack").textContent = T.back; $("randCards").textContent = T.randCards;
+  $("setBack").textContent = T.back; $("randCards").textContent = T.randCards;
   $("benchTitle").textContent = T.bench; $("benchBack").textContent = T.back; $("benchClear").textContent = T.benchClear;
   $("rulesH").textContent = T.rules; $("rulesP").textContent = T.rulesText; $("stop").textContent = T.stop; $("sheetTitle").textContent = T.sheetTitle;
   $("go").addEventListener("click", function () { begin(setMode); });
@@ -1310,6 +1522,12 @@
     if ($("benchClear").getAttribute("data-sure") !== "1") { $("benchClear").setAttribute("data-sure", "1"); $("benchClear").textContent = T.benchSure; return; }
     bench = OW_BENCH.empty(); PAD.remove("bench"); $("benchClear").setAttribute("data-sure", "0"); $("benchClear").textContent = T.benchClear; showStats();
   });
+  $("log").addEventListener("click", readOn);
+  $("hint").addEventListener("click", readOn);
+  $("log").addEventListener("scroll", scrolled);
+  $("more").addEventListener("click", function () { PAD.sfx("tap"); pageBy(1); });
+  $("more").setAttribute("aria-label", T.readDown);
+  window.addEventListener("resize", function () { if (follow) toEnd(); }); /* the keyboard, or a turned phone */
   $("stop").addEventListener("click", function () { if (sheetOpen()) closeSheet(); else openSheet(); });
   PAD.on("press", function (b) { if (cover && !$("menu").hidden) cover.press(b); });
   PAD.on("back", function () {
