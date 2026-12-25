@@ -641,7 +641,7 @@ function runApp(a){
   $("run-title").textContent=a.local ? appName(a) : appName(a)+" · v"+(a.version||"?");
   closeRunMenu();
   S.runHelp=false; $("run-help").hidden=true;   /* 说明 waits for the new app's PAD.on("help") */
-  /* ◂ closes at once until the new app asks otherwise; HOME is always held (LP.leaveGuard below). A script of the player's own
+  /* ◂ closes at once until the new app asks otherwise; HOME is always held (core.js holdToLeave). A script of the player's own
      (undefined: it has not said) gets a line about its progress, since few of them know PAD.guard */
   S.runBack=false; S.runGuard=a.local ? undefined : null;
   /* local scripts are removed in the scripts app and have no link, an example (openExample) is not installed: no 分享 or 卸载, and no ⋯ unless they offer 说明 */
@@ -671,8 +671,7 @@ function runApp(a){
    decisions.md section 90): then it goes one step back inside the app, as B does, and the app closes itself from its
    top screen by not listening there. While the app guards its progress (PAD.guard) a ◂ that would close it is held,
    like HOME (core.js holdToLeave).
-   HOME is held over every running app, guarded or not (the owner, 2026-12-25; decisions.md section 143): a key that left at
-   once on one screen and wanted a hold on the next had to be guessed. The app's line, if any, only says what would be lost. */
+   HOME is always held (core.js, decisions.md section 143): here the guard's line only says what would be lost. */
 LP.holdToLeave($("run-back"),"back",function(){
   var f=$("run-frame");
   if(S.runBack && f.contentWindow){ closeRunMenu(); if($("toast").classList.contains("mid")) $("toast").hidden=true; f.contentWindow.postMessage({pad:1,op:"back"},"*"); try{ f.focus(); }catch(e){} return; }
@@ -680,7 +679,7 @@ LP.holdToLeave($("run-back"),"back",function(){
 });
 LP.leaveGuard=function(key){
   if(!S.running || $("v-run").hidden) return null;
-  if(key==="home") return typeof S.runGuard==="string" ? S.runGuard : S.runGuard===undefined && S.running.local ? tr("scripts.guard.run") : "";
+  if(S.runGuard===undefined && S.running.local && key==="home") return tr("scripts.guard.run");
   if(typeof S.runGuard!=="string") return null;
   if(key==="back" && S.runBack) return null;   /* the app's own back: it asks its own question, if any */
   return S.runGuard;
