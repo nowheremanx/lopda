@@ -18,6 +18,7 @@
   },
   "author": "Haowei Wu",
   "license": "MIT",
+  "quickExit": true,
   "permissions": [
     "mic"
   ],

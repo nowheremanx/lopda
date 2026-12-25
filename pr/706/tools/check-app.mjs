@@ -167,6 +167,11 @@ export function checkApp(dir) {
     else if (typeof m.keys !== "boolean") errors.push("keys must be true or false");
     else if (m.keys && m.buttons === true) warnings.push('"keys" does nothing beside "buttons": true, which already brings every key: drop it');
   }
+  if (m.quickExit !== undefined) {
+    if (m.spec !== "lopda/1") errors.push('quickExit needs spec "lopda/1"');
+    else if (typeof m.quickExit !== "boolean") errors.push("quickExit must be true or false");
+    else if (m.quickExit && m.buttons === true) warnings.push('"quickExit" beside "buttons": true: HOME sits right under the chin buttons, so a slip leaves the app');
+  }
   /* optional cheats for players and testers (SPEC.md 2.1): data the Terminal applies to the save */
   if (m.cheats !== undefined) {
     if (m.spec !== "lopda/1") errors.push('cheats need spec "lopda/1"');

@@ -1767,7 +1767,7 @@ function init(){
 }
 
 /* ---------- built-in registration ---------- */
-LP.builtin({id:"scripts", label:"app.scripts", icon:function(){ return ICON; }, view:"scripts",
+LP.builtin({id:"scripts", label:"app.scripts", icon:function(){ return ICON; }, view:"scripts", quick:true,
   open:function(){ show("scripts"); },
   ready:function(){ if(LP.ai) LP.ai.watch(updateIdeaButtons); refs(); loadIdea(); ensureSeed().then(function(){ return listScripts().catch(function(){}); }).then(function(){ if(!$("v-scripts").hidden) renderLibrary(); }); },
   enter:function(){ refs(); loadIdea(); ensureSeed().then(function(){ if(!$("v-scripts").hidden) renderLibrary(); }); renderLibrary(); updateIdeaButtons(); },
@@ -1782,7 +1782,7 @@ if(LP.addLeaveGuard) LP.addLeaveGuard(function(key){
   if($("v-script-edit").hidden && $("v-script-menu").hidden && $("v-script-versions").hidden) return null;
   return tr(generating() ? "scripts.guard.ai" : "scripts.guard");
 });
-LP.builtin({id:"script-idea", view:"script-idea", keepPad:false,
+LP.builtin({id:"script-idea", view:"script-idea", quick:true, keepPad:false,
   enter:function(){ renderIdea(); },
   leave:function(){ closeQuestion(); if(M.ideaTouched || M.idea) saveIdeaNow(); },
   lang:function(){ if(!$("v-script-idea").hidden) renderIdea(); }
@@ -1803,7 +1803,7 @@ LP.builtin({id:"script-menu", view:"script-menu", keepPad:false,
   leave:leaveAsk,
   lang:function(){ if(!$("v-script-menu").hidden) renderMenu(); }
 });
-LP.builtin({id:"script-import", view:"script-import", keepPad:false,
+LP.builtin({id:"script-import", view:"script-import", quick:true, keepPad:false,
   enter:function(){ renderImport(); },
   lang:function(){ if(!$("v-script-import").hidden) renderImport(); }
 });

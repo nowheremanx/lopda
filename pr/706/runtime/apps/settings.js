@@ -1321,7 +1321,7 @@ function useKey(){
 }
 $("set-key-use").onclick=useKey;
 $("set-key-input").addEventListener("keydown",function(e){ if(e.key==="Enter"){ e.preventDefault(); useKey(); } });
-LP.builtin({id:"set-key", view:"set-key",
+LP.builtin({id:"set-key", view:"set-key", quick:true,
   enter:function(){ loadKey(); },
   lang:function(){ loadKey(); },
   /* the key text is shown only while the page is open */
@@ -1583,31 +1583,32 @@ $("set-share-copy").onclick=function(){
   p.then(function(){ toast(tr("set.share.copied")); sfx("ok"); },function(){ selectShareText(); toast(tr("set.share.manual")); sfx("err"); });
 };
 
-LP.builtin({id:"set-ai", view:"set-ai",
+LP.builtin({id:"set-ai", view:"set-ai", quick:true,
   enter:function(){ renderAi(); },
   leave:function(){ resetModelPage(); AIRETURN=null; },
   lang:function(){ renderAi(); }
 });
-LP.builtin({id:"set-sense", view:"set-sense",
+LP.builtin({id:"set-sense", view:"set-sense", quick:true,
   enter:function(){ renderSense(); },
   lang:function(){ renderSense(); }
 });
-LP.builtin({id:"set-backup", view:"set-backup",
+LP.builtin({id:"set-backup", view:"set-backup", quick:true,
   enter:function(){ renderLast(); renderStorage(); countImp(); if(!BS.busy) $("set-backup-box").hidden=true; },
   lang:function(){ renderLast(); renderStorage(); renderImp(); }
 });
-LP.builtin({id:"set-saves", view:"set-saves",
+LP.builtin({id:"set-saves", view:"set-saves", quick:true,
   enter:function(){ renderSaves(); },
   lang:function(){ renderSaves(); }
 });
-LP.builtin({id:"set-share", view:"set-share",
+LP.builtin({id:"set-share", view:"set-share", quick:true,
   enter:function(){ openShare(); }
 });
-LP.builtin({id:"set-about", view:"set-about",
+LP.builtin({id:"set-pad", view:"set-pad", quick:true});
+LP.builtin({id:"set-about", view:"set-about", quick:true,
   enter:function(){ renderSettings(); },
   lang:function(){ renderSettings(); }
 });
-LP.builtin({id:"settings", label:"app.settings", icon:"settings", view:"settings",
+LP.builtin({id:"settings", label:"app.settings", icon:"settings", view:"settings", quick:true,
   open:function(){ openSettings(); },
   lang:function(){ renderSettings(); renderSense(); renderAi(); renderLast(); renderSavesRow(); },
   /* the page going away may be its last moment: the usage counted since the last write is written now */

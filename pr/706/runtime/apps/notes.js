@@ -983,7 +983,7 @@ LP.padRoute("notes",function(b,down){
   if(!$("v-note").hidden){ editorButton(b,down); return true; }
   return false;
 });
-LP.builtin({id:"notes", label:"app.notes", icon:"notes", view:"notes", keepPad:true,
+LP.builtin({id:"notes", label:"app.notes", icon:"notes", view:"notes", quick:true, keepPad:true,
   open:openNotes,
   enter:function(){ LP.showPad(true); renderSheet(); render(true); LP.refresh("notes"); remind(); },
   leave:function(){ $("notes-q").blur(); N.sheet=""; N.release=null; renderSheet(); },
@@ -1000,7 +1000,7 @@ LP.builtin({id:"notes", label:"app.notes", icon:"notes", view:"notes", keepPad:t
     purgeOld();
   }});
 /* the editor is its own view; it keeps the chin pad for B and START */
-LP.builtin({id:"note", view:"note", keepPad:true,
+LP.builtin({id:"note", view:"note", quick:true, keepPad:true,
   enter:function(){ LP.showPad(true); },
   leave:function(){ N.opts=false; N.back=null; renderOpts(); }});
 })();
