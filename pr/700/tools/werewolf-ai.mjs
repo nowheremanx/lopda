@@ -551,6 +551,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const a = rs[k].filter((_, x) => !!spots[x].right === right).flat();
       console.log(`PRESS ${name} ${right ? "controls" : "wrong crowds"}: ${cell(a)}; thoughts that speak of 带节奏, 急着 and the like: ${c(a, (v) => v.tone)}`);
     });
+    sets.forEach(([name], k) => { /* a failed answer is the rule bots' vote: say why it failed */
+      const why = {}; rs[k].flat().forEach((v) => { if (v.bad) why[v.think || "?"] = (why[v.think || "?"] || 0) + 1; });
+      if (Object.keys(why).length) console.log(`PRESS ${name} answers that failed: ` + Object.entries(why).map(([w, n]) => `${w} ${n}`).join(", "));
+    });
     console.log("Every vote and thought: " + join(out, "press.json"));
   }
   if (leaks) {
