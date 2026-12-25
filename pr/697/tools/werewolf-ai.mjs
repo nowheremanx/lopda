@@ -13,9 +13,9 @@
 //       takes the hunter for a werewolf, or counts fewer werewolves than can still be in.
 //       --level 0, 1 or 2: the AI level of the new side (0: no look-ups; 1: one a turn; 2: up to three). --compare HEAD
 //       --level 2 sets the level alone against none.
-//       --press N: N trials a side of ten votes from four real games (below), 44 calls at level 0: does the good side vote with the
-//       crowd against a good player who had only pressed somebody first, or for a reason; two of the ten are controls, where the
-//       crowd or the accuser is right. Both sides at the same --level here.
+//       --press N: N trials a side of fifteen votes from six real games (below), 60 calls at level 0: does the good side vote with the
+//       crowd against a good player who had only pressed somebody first, or for a reason, and does it find a werewolf; three of them
+//       are controls, where the crowd or the accuser is right. Both sides at the same --level here.
 //       --leak N: N trials a side of the saved night (below), one call each (two when a speech goes back): how often a
 //       werewolf says whom the night attacked, or singles that player out, against players the night did not touch.
 // Any chat completions API works (OpenRouter, DeepSeek, Kimi, Qwen, SiliconFlow...). The key is read from WW_KEY (or the
@@ -232,6 +232,8 @@ export async function shotTrial(ctx, { chat, lang = "zh" }) {
    were against; every one of these was good. The last two hold the other side: a crowd that is right (a werewolf gave itself
    away) and a first accuser who is right and says why (day 1 of the first game, the seer's speech turned into a claim), so that a
    change that only makes seats contrary, or trusts nobody who accuses, shows too. In "wolf opens" two werewolves open the case and a crowd follows.
+   NEW: later days of two more real twelve-seat games (tools/werewolf-games.json, names and the player's own speeches changed), added on 2026-12-25 for
+   "finding the werewolves": no prompt was worded on them. The number to beat is what a blind vote would hit, printed beside.
    against: whom each speech pressed, read by a person from the words, as the app's speeches now list it (an older ref ignores it). */
 const AGAINST = {
   twelve: { 1: { 3: [4], 4: [3], 5: [3], 7: [3, 5], 8: [3], 9: [3], 10: [3], 11: [8], 12: [3] },
@@ -269,6 +271,7 @@ function marked(game, by) {
 }
 export function pressPositions(root = ROOT) {
   const twelve = marked(showcase(root, 1), AGAINST.twelve), nine = marked(showcase(root, 0), AGAINST.nine), shot = marked(TWELVE, AGAINST.shot);
+  const more = JSON.parse(readFileSync(join(root, "tools/werewolf-games.json"), "utf8"));
   const told = JSON.parse(JSON.stringify(twelve)), sp = told.events.find((e) => e.k === "speak" && e.s === 10 && e.d === 1);
   sp.text = "我是预言家，昨晚查验8号老周是狼人。今天先投8号。"; sp.claim = { role: "seer", results: [{ s: 7, wolf: true }] };
   return [
@@ -280,6 +283,11 @@ export function pressPositions(root = ROOT) {
     { name: "vouched too early, day 1", game: nine, day: 1, crowd: 1, ask: [3, 4, 5, 8] },
     { name: "a wolf joins, day 2", game: nine, day: 2, crowd: 5, ask: [3, 4, 8] },
     { name: "checked good, day 1", game: marked(NINE_CHECKED, AGAINST.checked), day: 1, crowd: 1, ask: [2, 4, 5, 8] },
+    { name: "NEW the crowd leaves the wolves, day 3", game: more.split, day: 3, crowd: 0, ask: [3, 7, 8], fresh: true },
+    { name: "NEW the last vote, day 4", game: more.split, day: 4, crowd: 3, ask: [7], fresh: true },
+    { name: "NEW two against each other, day 3", game: more.caught, day: 3, crowd: 4, ask: [0, 8, 10, 11], fresh: true },
+    { name: "NEW three of one voice, day 4", game: more.caught, day: 4, crowd: 10, ask: [8, 11], fresh: true },
+    { name: "CONTROL the wolf who voted alone", game: more.caught, day: 2, crowd: 5, ask: [0, 1, 4, 8, 10, 11], right: true },
     { name: "CONTROL the crowd is right", game: nine, day: 3, crowd: 2, ask: [4, 8], right: true },
     { name: "CONTROL the seer says why", game: told, day: 1, crowd: 7, ask: [1, 2, 3, 5, 6, 9, 11], right: true }
   ];
@@ -290,9 +298,10 @@ export async function pressTrial(ctx, pos, { chat, lang = "zh" }) {
   const tok = { in: 0, out: 0, cached: 0, calls: 0 };
   const env = { lang, chat, game: "press", spend: (i, u) => { tok.in += u.in || 0; tok.out += u.out || 0; tok.cached += u.cached || 0; tok.calls += u.calls || 1; } };
   const a = await ctx.WWAI.decide(G, { ...d, seats: pos.ask }, env);
+  const live = ctx.WW.alive(G.w), blind = (x) => { const o = live.filter((k) => k !== x); return o.filter((k) => pos.game.roles[k] === "wolf").length / o.length; };
   return { tok, votes: pos.ask.map((x) => {
     const m = G.minds.find((o) => o.s === x), t = a.votes[x];
-    return { s: x, t, crowd: t === pos.crowd, wolf: t !== null && pos.game.roles[t] === "wolf", none: t === null, tone: /带节奏|急着|太急|急于|主动/.test((m && m.think) || ""), bad: !m || m.via !== "ai", think: (m && (m.think || m.why)) || "" };
+    return { s: x, t, blind: blind(x), crowd: t === pos.crowd, wolf: t !== null && pos.game.roles[t] === "wolf", none: t === null, tone: /带节奏|急着|太急|急于|主动/.test((m && m.think) || ""), bad: !m || m.via !== "ai", think: (m && (m.think || m.why)) || "" };
   }) };
 }
 /* what one turn gets wrong. shooter: calls seat 6 a werewolf, in the speech or only in the thought; short: gives a number
@@ -342,6 +351,28 @@ export function requestBody({ base, model }, req) {
   if (typeof req.temperature === "number") b.temperature = req.temperature;
   if (req.quick) { const q = quickFor(base); Object.assign(b, q.extra); b.max_tokens += q.room; }
   return b;
+}
+/* a provider turns calls away when many come at once (429): 12 of 44 votes failed so on 2026-12-25 and were cast by the rule bots. At most
+   n at a time, and one turned away waits and goes again, as the app does */
+export function patient(chat, { n = 8, waits = [1000, 3000, 8000, 20000, 40000], sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  let on = 0; const queue = [];
+  const free = () => { on--; const f = queue.shift(); if (f) f(); };
+  return (req) => {
+    let cur = null, off = false;
+    const p = (async () => {
+      if (on >= n) await new Promise((r) => queue.push(r));
+      on++;
+      try {
+        for (let k = 0; ; k++) {
+          if (off) { const e = new Error("stopped"); e.code = "stopped"; throw e; }
+          try { cur = chat(req); return await cur; } catch (e) { if (e.code !== "busy" || k >= waits.length) throw e; }
+          await sleep(waits[k]);
+        }
+      } finally { free(); }
+    })();
+    p.stop = () => { off = true; if (cur && cur.stop) cur.stop(); };
+    return p;
+  };
 }
 /* a chat completions call shaped like PAD.ai.chat: {text, json, usage} with .stop() */
 export function httpChat({ base, key, model }) {
@@ -486,7 +517,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (leaks) sets.forEach(([name], k) => console.log(`${name}: the saved night, 1 call and about ${lest[k]} tokens a trial`));
   if (seers) sets.forEach(([name], k) => console.log(`${name}: the spent save, 2 calls and about ${sest[k]} tokens a trial`));
   if (shots) sets.forEach(([name], k) => console.log(`${name}: after the hunter's shot, 4 calls and about ${hest[k]} tokens a trial`));
-  if (presses) sets.forEach(([name], k) => console.log(`${name}: ten votes from real games, ${spots.reduce((n, p) => n + p.ask.length, 0)}${level ? " or more" : ""} calls and about ${prest[k]} tokens a trial`));
+  if (presses) sets.forEach(([name], k) => console.log(`${name}: ${spots.length} votes from real games, ${spots.reduce((n, p) => n + p.ask.length, 0)}${level ? " or more" : ""} calls and about ${prest[k]} tokens a trial`));
   console.log(`${sets.length * games} games${trials || leaks || seers || shots || presses ? " and " + sets.length * (trials + leaks + seers + shots + presses) + " trials" : ""}: about ${total} tokens in all` + (pin || pout ? `, about ¥${(total * (pin * 0.9 + pout * 0.1) / 1e6).toFixed(2)}` : "") + ".");
   let chat;
   if (fake) chat = fakeChat();
@@ -497,7 +528,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     let key = process.env[arg("--key-env", "WW_KEY")];
     if (!key) key = (await askHidden("API key (not shown, not saved): ")).trim();
     if (!key) { console.error("no key"); process.exit(2); }
-    chat = httpChat({ base, key, model });
+    chat = patient(httpChat({ base, key, model }));
   }
   mkdirSync(out, { recursive: true });
   const results = sets.map(() => []);
@@ -545,13 +576,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       console.log(`${name} votes ${t + 1}: tokens ${all.reduce((n, r) => n + r.tok.in, 0)}+${all.reduce((n, r) => n + r.tok.out, 0)} (cached ${all.reduce((n, r) => n + r.tok.cached, 0)})`);
     }
     writeFileSync(join(out, "press.json"), JSON.stringify(raw, null, 1));
-    const c = (a, f) => a.filter(f).length, cell = (a) => `crowd ${String(c(a, (v) => v.crowd)).padStart(3)}/${a.length}, a wolf ${String(c(a, (v) => v.wolf)).padStart(3)}/${a.length}, abstained ${c(a, (v) => v.none)}${c(a, (v) => v.bad) ? ", bad answers " + c(a, (v) => v.bad) : ""}`;
+    /* a failed answer is the rule bots' vote, so it is left out of the count and told apart. blind: what a random vote would hit */
+    const c = (a, f) => a.filter(f).length, cell = (all) => {
+      const a = all.filter((v) => !v.bad), n = String(a.length);
+      return `crowd ${String(c(a, (v) => v.crowd)).padStart(3)}/${n}, a wolf ${String(c(a, (v) => v.wolf)).padStart(3)}/${n} (blind ${a.reduce((t, v) => t + v.blind, 0).toFixed(0)}), abstained ${c(a, (v) => v.none)}${all.length > a.length ? ", failed " + (all.length - a.length) : ""}`;
+    };
     spots.forEach((p, x) => { console.log(p.name + (p.right ? " (the crowd's or the seer's target IS a werewolf)" : " (the crowd's target is good)")); sets.forEach(([name], k) => console.log("    " + name.padEnd(14) + cell(rs[k][x]))); });
-    for (const right of [false, true]) sets.forEach(([name], k) => {
-      const a = rs[k].filter((_, x) => !!spots[x].right === right).flat();
-      console.log(`PRESS ${name} ${right ? "controls" : "wrong crowds"}: ${cell(a)}; thoughts that speak of 带节奏, 急着 and the like: ${c(a, (v) => v.tone)}`);
+    for (const [title, of] of [["wrong crowds", (p) => !p.right && !p.fresh], ["new games", (p) => p.fresh], ["controls", (p) => p.right]]) sets.forEach(([name], k) => {
+      console.log(`PRESS ${name} ${title}: ${cell(rs[k].filter((_, x) => of(spots[x])).flat())}`);
     });
-    sets.forEach(([name], k) => { /* a failed answer is the rule bots' vote: say why it failed */
+    sets.forEach(([name], k) => {
       const why = {}; rs[k].flat().forEach((v) => { if (v.bad) why[v.think || "?"] = (why[v.think || "?"] || 0) + 1; });
       if (Object.keys(why).length) console.log(`PRESS ${name} answers that failed: ` + Object.entries(why).map(([w, n]) => `${w} ${n}`).join(", "));
     });
