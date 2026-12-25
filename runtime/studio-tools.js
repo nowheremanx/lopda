@@ -187,10 +187,11 @@ function toolChords(song,call){
   if(p===null) return patternError();
   var roots=call.roots, i, pos, specs=[], spec;
   if(!Array.isArray(roots) || roots.length<1 || roots.length>4)
-    return failArg("roots","give 1-4 chord roots, each 0-6 or {root, q, acc}");
+    return failArg("roots","give 1-4 chords, each a degree 0-6, a name such as 'F#6/9', or {root, q, acc}");
   for(i=0;i<roots.length;i++){
-    spec=chordRoot(roots[i]);
-    if(spec===null) return failArg("roots","each chord root must be 0-6, or {root:0-6, q:'maj', acc:-1}");
+    spec=chordRoot(roots[i],song);
+    if(spec===null) return failArg("roots","each chord must be a degree 0-6, a name such as 'Bbmaj9', or {root:0-6, q:'maj', acc:-1}");
+    if(spec.error==="name") return failArg("roots","'"+roots[i]+"' is not a chord this machine knows; a root C-B with # or b, then one of "+(S.QUALITY_ORDER||[]).join(", ")+" (nothing for major)");
     if(spec.error==="q") return failArg("roots","q '"+String(roots[i].q)+"' must be one of "+(S.QUALITY_ORDER||[]).join(", "));
     if(spec.error==="acc") return failArg("roots","acc must be -1 or 1");
     specs.push(spec);
@@ -216,8 +217,10 @@ function toolChords(song,call){
 
 /* A chord root as the tool writes it: a bare degree 0-6 keeps the old behaviour, or {root, q, acc} adds a quality and
    a semitone shift (12.20.5). Degree 6 came with 12.29: a minor key without its VII chord cannot play i VII VI. The caller turns the error marker into a sentence that lists the qualities. */
-function chordRoot(entry){
-  var out={root:0};
+function chordRoot(entry,song){
+  var out={root:0}, q;
+  /* by name (12.31), read in the song's own key */
+  if(typeof entry==="string") return S.chordFromName(song,entry) || {error:"name"};
   if(int(entry)){
     if(entry<0 || entry>6) return null;
     out.root=entry;
@@ -226,8 +229,9 @@ function chordRoot(entry){
   if(!plain(entry) || !int(entry.root) || entry.root<0 || entry.root>6) return null;
   out.root=entry.root;
   if(entry.q!=null){
-    if(typeof entry.q!=="string" || (S.QUALITY_ORDER||[]).indexOf(entry.q)<0) return {error:"q"};
-    out.q=entry.q;
+    q=typeof entry.q==="string" ? S.readQuality(entry.q) : null;
+    if(q===null) return {error:"q"};
+    out.q=q;
   }
   if(entry.acc!=null){
     if(entry.acc!==-1 && entry.acc!==1) return {error:"acc"};
@@ -661,6 +665,6 @@ function diatonicQ(song,deg,style){
   return fifth===6 ? "dim" : "m";
 }
 
-window.LopdaStudioTools={diatonicQ:diatonicQ, CHORD_RHYTHMS:CHORD_RHYTHMS, MOVES:MOVES, run:run, rootDegree:rootDegree, chordTones:chordTones,
+window.LopdaStudioTools={diatonicQ:diatonicQ, chordRoot:chordRoot, CHORD_RHYTHMS:CHORD_RHYTHMS, MOVES:MOVES, run:run, rootDegree:rootDegree, chordTones:chordTones,
   chordToneText:chordToneText, colourText:colourText, pcToGrid:pcToGrid, TOOLS:TOOLS};
 })();

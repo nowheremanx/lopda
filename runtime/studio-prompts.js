@@ -24,6 +24,7 @@
  */
 (function(){
 "use strict";
+var TYPES=((window.LopdaSong||{}).QUALITY_ORDER||[]).join(" ");
 
 var JSON_ONLY="Answer with exactly ONE JSON object and nothing else: no markdown, no code fence, no words before or after it.";
 
@@ -39,8 +40,8 @@ var MACHINE=[
 "(808); chord voices keys (electric piano), guitar (strummed), piano, organ, strings; melody voices flute, square (8-bit",
 "lead), pluck (zither or lute-like), reed (harmonica or accordion-like), bowed (a violin). A style is made from",
 "these sounds, rhythm and harmony: it will sound like the style, played on this machine.",
-"Chords may be any type: maj m 7 maj7 m7 9 m9 6 m6 add9 sus2 sus4 dim dim7 aug m7b5 5 (power), on a root that is a",
-"scale degree 0-6, optionally shifted a semitone (acc). Melody notes may leave the scale by a semitone (acc) and may",
+"A chord is a scale degree 0-6, or its name in quotes (\"F#6/9\", \"Bbmaj9\"). Types: "+TYPES+" (5 = power;",
+"nothing after the root = major). Melody notes may leave the scale by a semitone (acc) and may",
 "carry an ornament: slide (up into the note) or vib (vibrato). A request for all twelve notes, the chromatic scale or",
 "\"全音阶\" means exactly this: use acc on melody (or bass) notes. There is no separate chromatic or whole-tone scale."
 ].join("\n");
@@ -68,7 +69,7 @@ JSON_ONLY,
 "Shape:",
 '{"card":0,"style":"baroque","name":"short title","bpm":84,"key":9,"scale":"minor","swing":0.55,"kit":"soft","chordStyle":"triad",',
 ' "voices":{"bass":"bass","chords":"keys","melody":"flute"},',
-' "sections":[{"id":"verse","chords":[0,5,{"root":3,"q":"m7"},{"root":4,"q":"sus4"}],"groove":"<groove id>","energy":1,',
+' "sections":[{"id":"verse","chords":[0,5,"Dm9","E7sus4"],"groove":"<groove id>","energy":1,',
 '   "bass":"<bass id>","strum":"hold","melody":true}, ...],',
 ' "order":[["intro",1],["verse",2],["chorus",2], ...]}',
 "",
@@ -91,10 +92,9 @@ JSON_ONLY,
 "  rock, marches, most traditional music), seventh (the scale's own 7th chords: soul, bossa, swing) or rich (the",
 "  machine's lush sevenths and ninths: lofi, neo-soul, jazz ballads). Default triad.",
 "- For the scale's own chord write just the degree: in a minor key 2 is already the MAJOR chord III and 3 the minor iv.",
-"  Write an object only for a chord that is not the scale's own (borrowed, a different type, sus, power).",
-"- chords: one per bar, either a degree 0-6 (voiced by chordStyle) or",
-"  {\"root\":0-6,\"q\":\"<type>\",\"acc\":-1 or 1} for a chosen type or a borrowed chord (in major, bVII is",
-"  {\"root\":5,\"acc\":1,\"q\":\"maj\"}). Plain pop wants maj and m triads, jazz and R&B sevenths and ninths, rock 5 (power).",
+"  Write a name for a chosen type or a borrowed chord (bVII of C is \"Bb\").",
+"- Colour is cheap here: a 6/9, maj9, m11, 9sus4 or maj7#11 where the style can carry it. Plain pop wants triads and an add9",
+"  or sus, soul and jazz sevenths, ninths and thirteenths, rock 5 (power).",
 "- groove: a groove id (any, not only the card's), or none for no drums. Only if none fits the style, leave groove out and write one bar",
 "  yourself: \"drums\":{\"kick\":[[0,0.9],[8,0.85]],\"snare\":[[4,0.9],[12,0.9]],\"hat\":[[0,0.4],[2,0.3],...],\"perc\":[]}.",
 "- bass: a bass rhythm id (boom = root on beat 1, fifth on beat 3; walk and boom-walk move each beat), or one bar of",
@@ -115,10 +115,16 @@ JSON_ONLY,
 "- section id: one of intro, verse, pre, chorus, bridge, outro; each used once in sections and at least once in order.",
 "- chords: 1-4 entries, one per bar; each is a chord root 0-6 of the key's seven-note scale (0=I, 1=ii, 2=iii, 3=IV, 4=V, 5=vi, 6=vii dim in major; in minor 0=i, 2=III, 3=iv, 4=v, 5=VI, 6=VII).",
 "  An entry may be a pair [a,b]: two chords in that bar, the second on beat 3. Good in the bar before a new section.",
-"- Harmony is where a song stops being ordinary. Do not fall back on I V vi IV or i VI III VII. Let a chord last two bars",
+"- Harmony is where a song stops being ordinary. Do not fall back on I V vi IV, i VI III VII or ii V I, not even dressed",
+"  up with ninths. A song need not cadence at all: sway between two colours, slide one chord shape up and down (m11 to",
+"  m11), move the root by a third, hold the bass while the chords change. One ii V I in a whole song is plenty. Let a chord last two bars",
 "  (write it twice) in one section and change every half bar in another, start a section off the tonic, borrow one chord",
 "  where the feeling turns. HARMONY DICE below are the machine's random ideas: use one, bent to the style, unless the",
-"  request asks for a harmony of its own.",
+"  request asks for a harmony of its own ({\"root\":5,\"acc\":1,\"q\":\"6/9\"} there is degree 5 raised a semitone, as a 6/9; write",
+"  it so or by name).",
+"- \"still\":true for ambient, drone, meditation or a bed of sound: one or two chords that keep coming back, groove none or",
+"  very sparse, bass whole, strum hold, strings or organ, 60-80 bpm, energy 0, a melody of a few long notes or none, a",
+"  section up to 4 times in a row and 60-240 seconds in all. No fills, no chorus, no climax. Leave it out for a song.",
 "- Each section takes as many patterns as it has chords; all sections together use at most 16 patterns.",
 "- order: [section id, repeats 1 or 2]. The song plays each section's bars that many times, in this order. For length,",
 "  come back to a section later (verse, chorus, verse, chorus, bridge, chorus) instead of repeating it many times.",
@@ -143,8 +149,10 @@ JSON_ONLY,
 cards.join("\n"),
 "",
 o.harmony ? "HARMONY DICE. Major: "+o.harmony.major.map(function(x){ return JSON.stringify(x); }).join(" or ")+
-  ". Minor or dorian: "+o.harmony.minor.map(function(x){ return JSON.stringify(x); }).join(" or ")+"." : "",
-language(o.text),
+  ". Minor: "+o.harmony.minor.map(function(x){ return JSON.stringify(x); }).join(" or ")+
+  ". Dorian: "+(o.harmony.dorian||[]).map(function(x){ return JSON.stringify(x); }).join(" or ")+"." : "",
+(o.named && o.named.length ? "CHORDS THE REQUEST NAMES: "+o.named.join(", ")+". They are the harmony: write them by name, these types exactly"+
+  (o.home ? "; key "+o.home.key+" "+o.home.scale+" holds them" : "")+". Add others only if asked.\n" : "")+language(o.text),
 "REQUEST: "+(o.text||"a new song")
   ].join("\n");
   return msgs("plan",system,user);
@@ -197,6 +205,8 @@ JSON_ONLY,
 "SECTION: "+o.section+", energy "+o.energy+" (0 calm, 2 full), "+o.bars.length+" bar"+(o.bars.length>1?"s":"")+":",
 bars.join("\n"),
 o.range ? "RANGE: about "+o.range[0]+" to "+o.range[1]+"." : "",
+o.still ? "STILL PIECE: not a tune. Forget motif, leaps, syncopation and a top note; one to four long notes a bar at most, whole "+
+  "bars may be {\"rest\":true}, the same bar may repeat, and a colour note may hang through." : "",
 o.brief ? "EXERCISE: rhythm: "+o.brief.rhythm+". Shape: "+o.brief.line+". Colour: "+o.brief.colour+"." : "",
 o.before ? "\nSections already written (give this one its own character, e.g. a chorus higher and busier):\n"+o.before : "",
 "",
@@ -211,7 +221,7 @@ var TOOLS=[
 '{"tool":"ghost","pattern":0,"amount":2}                ghost snare notes (1-4)',
 '{"tool":"fill","pattern":3}                            a snare fill on the last beat',
 '{"tool":"stop","pattern":3}                            the band stops on beat 3: two beats of silence',
-'{"tool":"chords","pattern":0,"roots":[0,{"root":5,"q":"m7"}],"rhythm":"hold"}   1-4 chords (rhythm: hold, stabs, pulse)',
+'{"tool":"chords","pattern":0,"roots":[0,"F#6/9"],"rhythm":"hold"}   1-4 chords, degrees or names (rhythm: hold, stabs, pulse)',
 '{"tool":"bass","pattern":0,"rhythm":"<bass id>"}       the bass from that pattern\'s chords (or "steps":[[0,0.9,"root"],...])',
 '{"tool":"melody","pattern":0,"notes":[[0,4,0.8],[4,2,0.7,1,"slide"]]}   replace a pattern\'s melody ([step,deg,vel,acc,orn])',
 '{"tool":"copy","from":0,"to":5,"change":"same"}        change: same, sparse, no-melody, lift',
@@ -242,7 +252,8 @@ JSON_ONLY,
 "Tools:",
 TOOLS.join("\n")
   ].join("\n");
-  return msgs("listen",system,"SONG\n"+o.overview+"\n\n"+language(o.text)+"\nTHE USER ASKED: "+(o.text||"a new song"));
+  return msgs("listen",system,"SONG\n"+o.overview+(o.still ? "\nIt is a still piece: leave it still; no fills, stops or ghost notes, and no calls at all is a good answer." : "")+
+    "\n\n"+language(o.text)+"\nTHE USER ASKED: "+(o.text||"a new song"));
 }
 
 /* the edit loop's first turn; later turns are the tool results the harness appends */
@@ -335,7 +346,7 @@ function chordTable(song){
     out.push(d+" = "+(n ? n.name : "?"));
   }
   return "Chords of "+S.NAMES[song.key]+" "+song.scale+" (degree = the scale's own chord): "+out.join(", ")+
-    ". Writing q changes the chord: only do it on purpose (a borrowed chord, a seventh), never to guess the scale's chord."+
+    ". A name or a q changes the chord: only do it on purpose (a colour, a borrowed chord), never to guess the scale's chord."+
     (window.LopdaStudioTheory ? " Borrowed chords that sound right in this key: "+window.LopdaStudioTheory.borrowedText(song)+
     ". Other chords off the key, and melody notes off the scale that are neither a chord tone nor a step between neighbours, are refused." : "");
 }

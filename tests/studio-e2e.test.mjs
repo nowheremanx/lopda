@@ -2643,7 +2643,8 @@ test("studio: the deep chord type sheet sets m7, 自动 clears it, and the root 
   await p.locator('.st-chord-cell[data-half="0"]').click();
   await p.click("#studio-chord-type");
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  assert.equal(await p.locator("#studio-sheet .st-q-btn").count(), 18, "自动 plus the 17 qualities");
+  assert.equal(await p.locator("#studio-sheet .st-q-btn").count(), 32, "自动 plus the 31 qualities");
+  assert.equal(await p.locator("#studio-sheet .mn-cap").count(), 5, "in five families, each with its heading");
   assert.equal(await p.locator('#studio-sheet .st-q-btn[data-q=""]').evaluate((e) => e.classList.contains("on")), true, "a chord without q marks 自动");
 
   await p.locator('#studio-sheet .st-q-btn[data-q="m7"]').click();
@@ -2657,6 +2658,14 @@ test("studio: the deep chord type sheet sets m7, 自动 clears it, and the root 
   assert.match(await p.textContent('.st-chord-cell[data-half="0"]'), /Am9/, "自动 goes back to the automatic voicing");
   assert.doesNotMatch(await p.textContent('.st-chord-cell[data-half="0"]'), /m7/);
   await waitStoredNote(p, "chords", 0, { q: null });
+
+  /* 12.31: the chord book's fuller chords */
+  await p.click("#studio-chord-type");
+  await p.locator('#studio-sheet .st-q-btn[data-q="6/9"]').click();
+  await p.waitForSelector("#studio-sheet", { state: "hidden" });
+  assert.match(await p.textContent('.st-chord-cell[data-half="0"]'), /A6\/9/);
+  await waitStoredNote(p, "chords", 0, { q: "6/9" });
+  await p.keyboard.press("Control+z");
 
   await p.click("#studio-chord-type");
   await p.locator('#studio-sheet .st-q-btn[data-q="sus4"]').click();
@@ -2743,7 +2752,7 @@ test("studio: deep mode's note keys, chord keys and both sheets fit 331x359 with
 
   await p.click("#studio-chord-type");
   await p.waitForSelector("#studio-sheet:not([hidden])");
-  assert.equal(await p.locator("#studio-sheet .st-q-btn").count(), 18);
+  assert.equal(await p.locator("#studio-sheet .st-q-btn").count(), 32);
   const typeSheet = await measureSheet(p);
   assert.ok(typeSheet.scroll <= typeSheet.client, `the type sheet fits (${typeSheet.scroll} <= ${typeSheet.client})`);
   assert.deepEqual(typeSheet.small, [], "every type-sheet button is at least 44 px");

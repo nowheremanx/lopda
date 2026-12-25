@@ -9,10 +9,12 @@ var SCALE={major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10]};
 var QUALITIES={
   "": "maj", m:"m", "7":"7", maj7:"maj7", M7:"maj7", "Δ":"maj7", m7:"m7", "9":"9", m9:"m9",
   "6":"6", m6:"m6", add9:"add9", add2:"add9", sus2:"sus2", sus4:"sus4", sus:"sus4", dim:"dim", dim7:"dim7",
-  aug:"aug", "+":"aug", m7b5:"m7b5", "ø":"m7b5", "5":"5"
+  aug:"aug", "+":"aug", m7b5:"m7b5", "ø":"m7b5", "5":"5",
+  "m(add9)":"madd9", madd9:"madd9", maj9:"maj9", M9:"maj9", "13":"13", m13:"m13", m11:"m11", "6/9":"6/9", "69":"6/9", "6add9":"6/9",
+  "7sus4":"7sus4", "7sus":"7sus4", "9sus4":"9sus4", sus4add9:"9sus4", mMaj7:"mmaj7", mmaj7:"mmaj7", "m(maj7)":"mmaj7", "maj7#11":"maj7#11",
+  "7b9":"7b9", "7#9":"7#9", "7b5":"7b5", "7#5":"7#5"
 };
-var FALLBACKS={m7add11:"m7", add11:"maj", "m(add9)":"m", madd9:"m", maj9:"maj7", "11":"7", "13":"9", m11:"m7",
-  sus4add9:"sus4", "7sus4":"sus4", mMaj7:"m"};
+var FALLBACKS={m7add11:"m7", add11:"maj", "11":"9sus4"};
 
 /* The chords sound from C3 up to about an octave and a half above (studio-song.js chordOf, root 48-59). A melody whose
    mean sits below E4 lives inside them and the flute is covered; a male vocal line does, so it goes up an octave. A
