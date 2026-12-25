@@ -636,3 +636,28 @@ test("a vote is read both ways, in the same words for every seat: if a werewolf 
   assert.equal(WW.act(p.w, { target: 1 }), null);
   assert.deepEqual(same(WWRef.cases(p.w).out[0].led), []);
 });
+
+/* the owner's twelve-seat game on 0.10.6 (2026-12-25): the witch said "老马被救是好事" on day 1 without a claim and was voted out for it */
+test("a witch who has not said who she is does not let out whom she saved; with the claim, or in last words, it is hers to say", async () => {
+  const at = (x) => x.day === 1 && x.step === "speak" && x.queue[0] === 2, tell = async (say, where = at) => {
+    const p = await hushedAt(where, "kept");
+    return { ...await asks(p.ctx, p.G, p.d, (q, n) => answer({ think: "", say: n === 1 ? say : "我先看投票。", claim: null })), p };
+  };
+  for (const t of ["首夜平安，冬瓜被救是好事，但别因此认定谁。", "4号没死，说明不了什么。", "昨晚我救了人，大家别慌。", "我手里还有毒药，狼别太急。", "如果我是女巫，也不会乱说。冬瓜被救说明不了什么。"]) {
+    const r = await tell(t);
+    assert.equal(r.asked.length, 2, t);
+    assert.match(r.asked[1], /lets out what only the witch can know/);
+    assert.equal(r.a.text, "我先看投票。");
+  }
+  for (const t of ["我是女巫，首夜救了冬瓜，今天别投我。", "首夜平安，女巫救了人，4号你怎么看？", "如果我救了人，我不会现在说。", "首夜没死人，救药用掉了。"]) assert.equal((await tell(t)).asked.length, 1, t);
+  /* once said, it stays hers; a werewolf's slip is judged as before */
+  const day2 = (x) => x.day === 2 && x.step === "speak" && x.queue[0] === 2, p = await hushedAt(day2, "kept");
+  p.w.events.find((e) => e.k === "speak" && e.s === 2 && e.d === 1).text = "我是女巫。";
+  assert.equal((await asks(p.ctx, p.G, p.d, () => answer({ think: "", say: "冬瓜是我救的，我信他。", claim: null }))).asked.length, 1);
+  assert.equal((await tell("冬瓜是首夜被救的人，我信他。", day2)).asked.length, 2, "not on day 2 either, unsaid");
+  assert.equal((await tell("首夜救的是冬瓜，怀疑5号。", (x) => x.day === 2 && x.step === "last" && x.queue[0] === 2)).asked.length, 1, "last words");
+  /* a saved player killed on a later night: that they were attacked is known to all, that they were saved is not */
+  const q = await hushedAt((x) => x.day === 3 && x.step === "speak", "kept"), T = (t) => q.ctx.WWAI.tied(q.G, 8, t);
+  assert.equal(T("老马昨晚被刀了，他很可能是预言家。"), false);
+  assert.equal(T("老马首夜被救过。"), true);
+});
