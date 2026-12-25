@@ -573,10 +573,31 @@ var WWAI = (function () {
      the dawn told everyone ("nobody died", "she used her save") is not about x and is taken out first */
   var DAWN = /没死人|没有?人(死|出局|倒)|无人(死亡|出局)|救了(一个|个)?人|用了?解药|nobody (died|was killed)|no one (died|was killed)|(used|spent) (the|her) save/gi;
   var NIGHT = /被救|救了|救的|救下|救过|保下|银水|没死|刀口|被刀|刀的|刀了|挨了?一?刀|狼刀|吃刀|中刀|(夜里|狼人?|昨晚)的?目标|saved|attacked|targeted (last|by|in)|survived|knifed/i;
+  var SAVED = /被救|救了|救的|救下|救过|保下|银水|saved/i;
   function tied(G, x, text) {
+    /* once x has died in a night, that x was attacked is no secret; that x had been saved before still is */
+    var re = G.w.events.some(function (e) { return e.k === "dawn" && e.dead.indexOf(x) >= 0; }) ? SAVED : NIGHT;
     return String(text || "").split(/[。！？!?.；;\n]/).some(function (seg) {
-      return mentions(G, x, seg) && NIGHT.test(seg.replace(DAWN, " "));
+      return mentions(G, x, seg) && re.test(seg.replace(DAWN, " "));
     });
+  }
+  /* the witch who has not said who she is, letting out what only she can know: "老马被救是好事，但别因此认定谁" on day 1, and seven good votes put
+     her out for it (the owner's game, 2026-12-25). Her instructions called it private, but only a werewolf's speech was checked. Said together
+     with "I am the witch", or after it, it is hers to say */
+  var WITCH = /(我|本人|这边|自己)(就|才|真的|确实)?是?(真|那个|唯一的?)?女巫|女巫(就)?是我|\bi(?: am|['’]m) (?:really )?the (?:real )?witch\b/i;
+  function isWitch(t) {
+    return String(t || "").split(/[。！？!?.；;\n，,]/).some(function (s) { return WITCH.test(s) && !/如果|要是|假如|说我|以为|当我|\bif\b/i.test(s); });
+  }
+  function letsOut(G, i, text) {
+    var w = G.w, t = String(text || "");
+    if (w.roles[i] !== "witch") return null;
+    if (isWitch(t) || w.events.some(function (e) { return (e.k === "speak" || e.k === "pk") && e.s === i && isWitch(e.text); })) return null;
+    var x = WWRef.view(w, i, "speech").witch.save, told = x && w.events.some(function (e) { return (e.k === "speak" || e.k === "pk" || e.k === "last") && e.s !== i && tied(G, x.s, e.text); });
+    var own = t.split(/[。！？!?.；;\n，,]/).some(function (s) {
+      return !/如果|要是|假如|\bif\b/i.test(s) && /我(昨晚|昨夜|首夜|第一晚|当晚)?(救|毒)(了|的|过|死|下)|我(手里|手上)?(还)?(有|的|留着)(一瓶)?(解药|救药|毒药)|\bi (saved|poisoned)\b|\bmy (save|poison|potion)/i.test(s);
+    });
+    return x && !told && tied(G, x.s, t) || own ? "that speech lets out what only the witch can know, and you have not said that you are the witch: the table will ask how you know, and the werewolves will know whom to kill. " +
+      "Say it again without it, or say plainly that you are the witch." : null;
   }
   /* a role other tables have and this one has not; "there is no guard" may be said */
   var FOREIGN = /守卫|守护者|警长|警徽|白狼王|狼王|骑士|丘比特|守墓人|痴呆|\b(?:the|a) (?:body)?guard\b(?! (?:up|down))|\bsheriff\b|\bcupid\b|\bwolf king\b/i;
@@ -612,10 +633,11 @@ var WWAI = (function () {
   /* a werewolf's speech that ties a player its team attacked and the witch saved to the night, when nobody else at the
      table has: only the wolves and the witch know that. By day the prompt no longer tells a werewolf who it was, so this
      catches a lucky guess, or a fake seer who was told; the reason sent back does not say that the guess was right */
-  function tells(G, i, text) {
+  function tells(G, i, text, last) {
     var w = G.w;
     var none = foreign(text);
     if (none) return "there is no " + none + " in this game. The roles are the werewolves, the seer, the witch" + (hunting(G) ? ", the hunter" : "") + (WWRef.board(w).idiot ? ", the idiot" : "") + " and the villagers.";
+    if (w.roles[i] === "witch" && !last) return letsOut(G, i, text);
     if (w.roles[i] !== "wolf") return null;
     var up = givesUp(G, i, text);
     if (up) return up;
@@ -861,7 +883,7 @@ var WWAI = (function () {
         (w.roles[i] === "seer" && !found.length ? " Claiming or hidden, name the one player you want voted out today, on a guess if you have no werewolf: with nobody leading, the good side scatters and the werewolves choose." : "");
       var sent = 0, cut = 0, fault = function (say) {
         var ask = last ? null : WWRef.pledge(w, say, G.names);
-        return ask !== null && !w.alive[ask] ? "that speech asks for a vote on seat " + (ask + 1) + ", who is out of the game. Still in: seats " + seats(WW.alive(w)) + "." : tells(G, i, say);
+        return ask !== null && !w.alive[ask] ? "that speech asks for a vote on seat " + (ask + 1) + ", who is out of the game. Still in: seats " + seats(WW.alive(w)) + "." : tells(G, i, say, last);
       };
       out = track(call(G, i, env, last ? "last words" : "speech", q2 + " If you claim to be the seer, list your checks in \"claim\", in the order of the nights; otherwise \"claim\" is null. In \"against\" list the seats this speech questions, suspects or wants out, as you say it aloud; [] for none.",
         '{"think": "...", "say": "...", "against": [seat numbers], "claim": null or [{"seat": number, "wolf": true or false}]}', function (j) {
