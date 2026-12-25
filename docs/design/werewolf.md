@@ -635,3 +635,22 @@ What that game shows about the AI seats, still open:
 - The seer had found two werewolves in two nights and died on night 2 with neither said, only "vote seat 8" and a vote elsewhere.
 - Seats 6 and 10 saw that the fake seer had voted for seat 2 on the day after "finding" seat 4, and voted with him all the same.
 - Lines after the game get facts wrong (the witch: "the werewolves attacked their own").
+
+## Room to read back when it is your turn (0.10.2)
+
+"我再输入之前我要看一下历史的聊天记录，但是这个时候聊天记录只能看到一两句话太小了……输入框是不是可以临时缩小然后恢复放大" (the owner, 2026-12-24, with a picture of a twelve-seat game
+on his phone). The panel said "your turn" twice, gave 过 a row of its own and kept the AI level under it: 174 px of a 503 px screen, as much as the talk.
+
+- A speech is one row now: the empty box says it is your turn, and one key beside it reads 过 while the box is empty and 说 once there are words.
+- A question with seats to press (a vote, a night's choice, the shot) folds into one bar with its question on it when a finger scrolls up the talk, and
+  opens at a tap on the bar. Only a hand on the talk folds it (`readBack` in src/game.js), never the log moving by itself; nothing is answered, and
+  the panel and a half-typed speech stay as they were. The talk stays where it was read, folded or open.
+- With the phone's keyboard up and under 400 px left, the top bar and the seats step aside until the box is left.
+
+Height of the talk at 335 x 503, twelve seats, measured in Chromium:
+
+| | 0.10.1 | 0.10.2 |
+|---|---|---|
+| your speech | 177 | 293 |
+| your speech, keyboard up (300 px left) | none | 242 |
+| a vote | 183 | 227, folded 293 |
