@@ -16,7 +16,7 @@ Keep an empty block in `index.html` and run `node tools/bundle-app.mjs <dir>`, w
 copy (the checker accepts only released copies, `sdk/lo-agents.versions.json`):
 
 ```html
-<script data-lo-agents="0.2.0"></script>
+<script data-lo-agents="0.2.1"></script>
 ```
 
 Declare `"permissions": ["ai"]` in the manifest.
@@ -95,7 +95,16 @@ LoAgents.ask({ messages: t.messages, validate: validate, fallback: botMove }).th
 - `keepChars` (600) caps each stored answer. `events(from, to)` should leave out the agent's own answered turns: they are
   in its history already.
 
-registry/apps/odd-word (`convo()` and `recap()` in its src/game.js) is the full example.
+registry/apps/werewolf (its src/agents.js) is the full example.
+
+### Or one public record for the whole table
+
+When nearly everything an agent hears is heard by all of them, `memory()` sends the same lines once per agent and they
+grow with every turn. registry/apps/odd-word (since 0.16.0) builds each question afresh with `LoAgents.prompt` instead:
+the rules (the same bytes for every seat), the public record (only ever added to, the same for every seat), then what only
+this seat knows (its card, its word, the facts the engine is sure of, its own notes), then the question. The provider's
+prefix cache then serves one seat's question from another's, and a question in round 4 is about a third shorter. Use
+`memory()` when agents hear different things.
 
 ## Quick turns
 

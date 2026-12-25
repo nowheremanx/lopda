@@ -43,11 +43,31 @@
     var step = mine > best ? (again || mine > best * 1.25 + 10 ? 2 : 1) : mine * 1.6 < best && !again ? -2 : -1;
     return Math.max(CK.HEAT[0], Math.min(CK.HEAT[1], heat + step));
   };
+  /* where the day is ridden. A new map on the day it opens; until all are open, the one not seen for longest; then rounds,
+     each map once in a round, in a new order every time and never the same one two days running */
+  function luck(k) { var x = Math.imul(k ^ 0x5bd1e995, 0x27d4eb2d); x ^= x >>> 15; x = Math.imul(x, 0x85ebca6b); return ((x ^ (x >>> 13)) >>> 0) / 4294967296; }
+  function round(k) {
+    var a = CK.TOWNS.map(function (t) { return t[0]; }), i, j, t;
+    for (i = a.length - 1; i > 0; i--) { j = Math.floor(luck(k * 16 + i) * (i + 1)); t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  CK.town = function (n) {
+    var T = CK.TOWNS, all = T[T.length - 1][1], seen = {}, d, at, k, was;
+    function first(d) { for (var i = 0; i < T.length; i++) if (T[i][1] === d) return T[i][0]; return null; }
+    if (n <= all) {
+      for (d = 1; d <= n; d++) { at = first(d) || T.filter(function (t) { return t[1] < d; }).sort(function (a, b) { return seen[a[0]] - seen[b[0]]; })[0][0]; seen[at] = d; }
+      return at;
+    }
+    k = Math.floor((n - all - 1) / T.length); d = round(k); was = k ? round(k - 1)[T.length - 1] : T[T.length - 1][0];
+    if (d[0] === was) { d[0] = d[1]; d[1] = was; }
+    return d[(n - all - 1) % T.length];
+  };
+  CK.turned = function (n) { return n > 11 && !CK.TOWNS.some(function (t) { return t[1] === n; }) && luck(n + 7000) < 0.5; };
   CK.day = function (n, heat) {
     n = Math.max(1, Math.floor(n) || 1); heat = Math.max(CK.HEAT[0], Math.min(CK.HEAT[1], heat || 0));
-    if (n === 1) return { n: 1, who: ["fei"], pace: 0.97, mercy: 1, bus: [3, 5.5], map: "MAP" };
+    if (n === 1) return { n: 1, who: ["fei"], pace: 0.97, mercy: 1, bus: [3, 5.5], map: "MAP", flip: false };
     var d = { n: n, who: n === 2 ? ["fei", "zhou"] : ["fei", "zhou", "xue"], pace: (n === 2 ? 1.11 : n === 3 ? 1.15 : 1.13) + 0.03 * heat, mercy: 2 + Math.max(0, heat) / 3, bus: n === 2 ? [2.5, 4.5] : [2, 4],
-      map: n === 5 ? "OLD" : n === 6 ? "CAMPUS" : n < 5 ? "MAP" : ["OLD", n < 10 ? "MAP" : "VILLAGE", "CAMPUS"][n % 3], price: 1, hard: n < 3 ? 0 : Math.max(0.3, Math.min(0.9, 0.35 + 0.08 * (n - 3) + 0.03 * heat)), junk: n >= 3 ? CK.TUNE.junk : 0, nag: n >= 4 ? CK.TUNE.nag : 0, more: 0 };
+      map: CK.town(n), flip: CK.turned(n), price: 1, hard: n < 3 ? 0 : Math.max(0.3, Math.min(0.9, 0.35 + 0.08 * (n - 3) + 0.03 * heat)), junk: n >= 3 ? CK.TUNE.junk : 0, nag: n >= 4 ? CK.TUNE.nag : 0, more: 0 };
     if (n > 6) {
       /* the odd days bring a new bus until all are known, the even ones a mood */
       var odd = n % 2, step = (n - 7) >> 1; d.kind = odd && step < CK.BUSES.length ? CK.BUSES[step] : odd ? "" : ["nags", "sale", "jam"][((n - 8) >> 1) % 3];
@@ -89,7 +109,7 @@
   CK.run = function (opt) {
     opt = opt || {};
     var day = CK.day(opt.day, opt.heat), gear = opt.gear || {};
-    var G = opt.graph || CK.graph(CK[day.map]), M = G.map, rnd = rng(opt.seed == null ? 1 : opt.seed);
+    var G = opt.graph || CK.graph(day.flip ? CK.mirror(CK[day.map]) : CK[day.map]), M = G.map, rnd = rng(opt.seed == null ? 1 : opt.seed);
     var R = { G: G, t: 0, left: T.time, over: false, events: [], orders: [], bus: null, busIn: T.busFirst, nextId: 1, wave: 0, next: null, rating: 0, gold: 0, day: day, guard: gear.guard || 0, chain: T.chain + (gear.mood ? 1.5 : 0), bills: 0, spawnIn: 2.2, minute: 0 };
     function say(type, o) { o = o || {}; o.type = type; R.events.push(o); }
 

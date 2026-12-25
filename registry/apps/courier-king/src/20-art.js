@@ -222,6 +222,28 @@ var ART = {}, STREETS = {};
   /* the village: roofs, wall to wall */
   STREETS.village = street(CK.VILLAGE, { under: tiles, north: trees, over: function (t) { houses(t, function () { return false; }); } });
 
+  /* the ring: a paved square with a fountain in it, inside the round street */
+  STREETS.ring = street(CK.RING, {
+    under: function (t) {
+      var q = t.M.hub, x, y, d;
+      tiles(t);
+      for (y = q[1] - 32; y <= q[1] + 32; y++) for (x = q[0] - 32; x <= q[0] + 32; x++) { d = Math.sqrt((x - q[0]) * (x - q[0]) + (y - q[1]) * (y - q[1])); if (d < 32) t.put(x, y, d < 5 ? 2 : d < 10 ? 0 : d < 12 ? 1 : (x + y) % 6 === 0 || (x - y + 600) % 6 === 0 ? 0 : 1); }
+      t.rect(q[0] - 1, q[1] - 3, 2, 7, 0); t.rect(q[0] - 3, q[1] - 1, 6, 2, 0);
+    },
+    north: trees,
+    over: function (t) { var q = t.M.hub; houses(t, function (x, y) { return (x - q[0]) * (x - q[0]) + (y - q[1]) * (y - q[1]) < 1000; }); [[62, 90], [91, 90], [62, 108], [91, 108]].forEach(function (p) { t.tree(p[0], p[1] - 4); }); }
+  });
+
+  /* the hill town: bare rock in long curved ledges, houses standing on it, and steps cut into the stairs */
+  STREETS.hill = street(CK.HILL, {
+    under: function (t) { for (var y = 0; y < t.H; y++) for (var x = 0; x < t.W; x++) { var k = Math.round(y + 4 * Math.sin(x / 13) + 2 * Math.sin(x / 5 + y / 30)); t.put(x, y, k % 6 === 0 ? 0 : 1); } },
+    north: trees,
+    over: function (t) {
+      t.S.forEach(function (s) { if (s.walk) for (var y = 0; y < t.H; y++) for (var x = 0; x < t.W; x++) if (t.away(s, x, y) <= 3 && !t.S.some(function (q) { return !q.walk && t.away(q, x, y) <= q.half; })) t.put(x, y, y % 3 === 0 ? 0 : 2); });
+      houses(t, function (x, y) { return (x + Math.floor(y / 22) * 5) % 26 !== 5; });
+    }
+  });
+
   /* the campus: lawns and trees inside the wall, the same houses outside it */
   STREETS.campus = street(CK.CAMPUS, {
     under: function (t) {

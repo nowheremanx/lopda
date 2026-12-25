@@ -15,8 +15,9 @@ const CK = box.CK, DT = 1 / 60;
 const go = (R, sec) => { const log = []; for (let i = 0; i < sec * 60 && !R.over; i++) { R.step(DT); log.push(...R.events.splice(0)); } return log; };
 const heading = (m) => [Math.round(m.hx) + 0, Math.round(m.hy) + 0];
 
+const TOWNS = CK.TOWNS.flatMap(([k]) => [CK[k], CK.mirror(CK[k])]);
 test("each map is one connected street plan with shops and doors, and no two ways off a corner look the same", () => {
-  for (const M of [CK.MAP, CK.OLD, CK.CAMPUS, CK.VILLAGE]) {
+  for (const M of TOWNS) {
     const G = CK.graph(M);
     for (const row of G.D) for (const d of row) assert.ok(d < 1000, "a point nobody can ride to");
     G.out.forEach((x, i) => {
@@ -337,12 +338,12 @@ test("a whole day by keys alone: a keyboard, a controller or a remote", () => {
 
 test("nothing on the top or the bottom road slips under the score or the bag", () => {
   const { app } = start(331, 473), ART = app.ctx.get("ART");
-  for (const m of [CK.OLD, CK.CAMPUS, CK.VILLAGE, CK.MAP]) for (const p of CK.graph(m).places) {
+  for (const m of TOWNS) for (const p of CK.graph(m).places) {
     const s = p.shop ? ART.price : ART.home, top = p.y - (p.shop ? 22 : 17);       /* 22: gold, with its crown */
     assert.ok(top >= 1 && p.y - 17 + s.h <= m.h, `the sign at ${p.x}, ${p.y}`); assert.ok(p.x - (p.shop ? 10 : 7) >= 0 && p.x + (p.shop ? 11 : 7) <= m.w, `${m.name} ${p.x}, ${p.y}`);
   }
   const M = CK.MAP;
-  for (const n of [...M.nodes, ...CK.OLD.nodes, ...CK.CAMPUS.nodes, ...CK.VILLAGE.nodes]) { assert.ok(n[1] - 22 >= 1, `your arrow at ${n}`); assert.ok(n[1] + 8 <= M.h && n[0] - 7 >= 0 && n[0] + 8 <= M.w, `the bike at ${n}`); }
+  for (const n of TOWNS.flatMap((m) => m.nodes)) { assert.ok(n[1] - 22 >= 1, `your arrow at ${n}`); assert.ok(n[1] + 8 <= M.h && n[0] - 7 >= 0 && n[0] + 8 <= M.w, `the bike at ${n}`); }
   /* and on the screen itself: every row of a door sign on the top road is there, under the score */
   let shot = null; const a = boot(join(ROOT, DIR, "index.html"), { seed: 5, now: 1.8e12, stage: { w: 331, h: 473 }, onPut: (img) => { shot = img; } });
   for (let i = 0; i < 5; i++) a.frame();
@@ -442,4 +443,20 @@ test("both songs parse, every channel of one is as long as the others, and they 
       assert.ok(Math.abs(r.song.beats - bars * 4) < 1e-6, `${name} ${ch}: ${r.song.beats / 4} bars`);
     }
   }
+});
+
+test("the maps take turns: a new one opens its own day, all come once in a round, and never the same two days running", () => {
+  for (const [k, day] of CK.TOWNS) { assert.equal(CK.town(day), k); assert.equal(CK.turned(day), false); }
+  for (let n = 5; n < 400; n++) assert.notEqual(CK.town(n), CK.town(n - 1), `day ${n}`);
+  for (let n = 17; n < 200; n += CK.TOWNS.length) assert.equal(new Set(CK.TOWNS.map((_, i) => CK.town(n + i))).size, CK.TOWNS.length);
+  const turned = Array.from({ length: 200 }, (_, i) => CK.turned(i + 17)).filter(Boolean).length; assert.ok(turned > 60 && turned < 140, `${turned}`);
+  /* a mirrored day is the same streets with left for right, and everyone still finds work there */
+  const day = Array.from({ length: 60 }, (_, i) => i + 17).find((n) => CK.turned(n)), R = CK.run({ day, seed: 3 }); assert.equal(R.G.map.flip, true); assert.equal(R.G.nodes[0][0], 159 - CK[CK.town(day)].nodes[0][0]);
+  R.begin(); while (!R.over) R.step(DT); assert.ok(R.rivals.every((m) => m.done > 2), R.rivals.map((m) => m.done).join());
+});
+
+test("HOME has to be held only while a day is under way", () => {
+  const { app, S, slide, run, key } = start(331, 473), said = []; app.ctx.get("PAD").guard = (t) => said.push(t);
+  run(0.3); assert.equal(said.length, 0); slide(); run(1); assert.equal(said.length, 1); assert.ok(said[0] && said[0].length <= 60);
+  key("start"); assert.equal(S().phase, "rest"); run(0.5); assert.equal(said.length, 1); key("a"); run(181); assert.equal(S().phase, "over"); run(0.2); assert.deepEqual(said.slice(1), [null]);
 });

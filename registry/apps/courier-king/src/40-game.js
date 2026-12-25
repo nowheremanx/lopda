@@ -21,7 +21,7 @@ var WORDS = {
   prize: T({ zh: "单王奖 +{n}", en: "Prize +${n}" }), rent: T({ zh: "房租 -{n}", en: "Rent -${n}" }), soon: T({ zh: "明天起交房租", en: "Rent starts tomorrow" }),
   fans: T({ zh: "粉丝打赏 +{n}", en: "Fans +${n}" }), wish: T({ zh: "心愿", en: "Wish" }), pay: T({ zh: "付 ￥{n}", en: "Pay ${n}" }), back: T({ zh: "接着攒", en: "Keep saving" }), good: T({ zh: "好", en: "Good" }), rematch: T({ zh: "再战都市", en: "Back to the city" }),
   ready: T({ zh: "钱够了，点心愿看看", en: "Enough for a wish!" }), more: T({ zh: "单王奖涨到 ￥{n}", en: "King's prize: ${n}" }), love: [T({ zh: "恋人", en: "Love" }), T({ zh: "连送更宽", en: "longer runs" })], cityText: T({ zh: "对手：这次不让你了", en: "Rivals: no mercy now" }),
-  home: T({ zh: "回出租房", en: "Go home" }), out: T({ zh: "出门，第 {n} 天", en: "Out to day {n}" }), raise: T({ zh: "房东：单王啊？房租涨 3 块", en: "Landlord: a king? Rent +$3" }), welcome: T({ zh: "点一下就买，早点睡", en: "Tap to buy. Sleep well" }),
+  unsaved: T({ zh: "今天还没骑完，现在走就白跑了", en: "This day isn't over. Leave now and it won't count" }), home: T({ zh: "回出租房", en: "Go home" }), out: T({ zh: "出门，第 {n} 天", en: "Out to day {n}" }), raise: T({ zh: "房东：单王啊？房租涨 3 块", en: "Landlord: a king? Rent +$3" }), welcome: T({ zh: "点一下就买，早点睡", en: "Tap to buy. Sleep well" }),
   poor: T({ zh: "钱不够", en: "Not enough money" }), top: T({ zh: "已经到顶了", en: "That's all there is" }), max: T({ zh: "满", en: "MAX" }),
   bill: T({ zh: "医药费", en: "Doctor" }), broke: T({ zh: "护栏挡了", en: "Guard gone" }),
   nag: T({ zh: "顾客：15 分钟不到就差评", en: "15 min or it's one star!" }), angry: T({ zh: "顾客：投诉，差评！扣 ￥{n}", en: "One star! They take ${n}" }),
@@ -29,7 +29,8 @@ var WORDS = {
   mine: T({ zh: "金单归我", en: "Gold's mine!" }),
   /* each new day says its one new thing, over the score, while you already ride */
   news: { 2: T({ zh: "骑过去是接，拐开是不接", en: "Ride by = take it" }), 3: T({ zh: "平台：3 个垃圾单换金单", en: "APP: 3 junk = 1 gold" }), 4: T({ zh: "黑气泡是催命鬼，超时倒扣", en: "Black = in a hurry. Fines!" }), 5: T({ zh: "老城区：小桥没有公交", en: "Small bridges: no bus" }), 6: T({ zh: "大学城：里面只能走路送", en: "Campus: you go in on foot" }),
-    village: T({ zh: "城中村：里面全是斜巷子", en: "The village: no lane is true" }), hard: T({ zh: "平台：越难送，给得越多", en: "APP: hard doors pay more" }),
+    MAP: T({ zh: "今天跑街区", en: "Today: the block" }), OLD: T({ zh: "今天跑老城区", en: "Today: the old town" }), CAMPUS: T({ zh: "今天跑大学城", en: "Today: the campus" }),
+    VILLAGE: T({ zh: "城中村：全是斜巷子", en: "Village: leaning lanes" }), RING: T({ zh: "大转盘：没有直路", en: "The ring: no way through" }), HILL: T({ zh: "山城：石阶要走", en: "Hill town: walk the stairs" }), flip: T({ zh: "（反向）", en: " <>" }), hard: T({ zh: "平台：越难送，给得越多", en: "APP: hard doors pay more" }),
     long: T({ zh: "公交换车：加长版", en: "New bus: a long one" }), fast: T({ zh: "公交换车：快线，不等人", en: "New bus: the express" }), pair: T({ zh: "公交：后面还跟着一辆", en: "New bus: they come in twos" }),
     sale: T({ zh: "平台：大促，单多价低", en: "APP: sale! Many, cheap" }), nags: T({ zh: "平台：今天催命鬼多", en: "APP: hurry day" }), jam: T({ zh: "晚高峰：公交多，单价高", en: "Jam: more buses, more pay" }) },
   /* the shelf at home: a name, what it does, what is said when you buy it */
@@ -117,7 +118,7 @@ function throttle(dt) {
 }
 var told = false;             /* that hard doors pay more: said once a visit */
 function setOff() {
-  var me = S.run.me, D = S.run.day, news = [D.map === "VILLAGE" ? WORDS.news.village : null, WORDS.news[D.kind || S.day], D.hard && !told ? WORDS.news.hard : null].filter(Boolean), i;
+  var me = S.run.me, D = S.run.day, news = [S.day > 6 && WORDS.news[D.map] ? WORDS.news[D.map] + (D.flip ? WORDS.news.flip : "") : null, WORDS.news[D.kind || S.day], D.hard && !told ? WORDS.news.hard : null].filter(Boolean), i;
   S.phase = "ride"; S.t = 0; touch = null; S.tune = false;
   if (D.hard) told = true;
   S.toast = news.length ? { text: news.shift(), t: 3.5 } : null; S.later = news;
@@ -208,13 +209,19 @@ function alive(dt) {
   for (var i = 0; i < 2; i++) if (S.bump[i] > 0) S.bump[i] -= dt;
 }
 
-/* ◂ stops for a breather while riding; three minutes are cheap to lose, so HOME leaves at once */
+/* ◂ stops for a breather while riding; HOME has to be held (guard) */
 var backFn = null;
 function onBack() { if (backFn) backFn(); }
 function back(fn) {
   if (typeof PAD === "undefined" || !PAD || typeof PAD.guard !== "function") return;
   if (!fn !== !backFn) { if (fn) PAD.on("back", onBack); else PAD.off("back", onBack); }
   backFn = fn;
+}
+/* a day under way is not saved yet: HOME has to be held to leave it. At home, and on the result, everything is kept */
+var guarded = false;
+function guard() {
+  var on = S.phase === "ride" || S.phase === "rest"; if (on === guarded) return; guarded = on;
+  if (typeof PAD !== "undefined" && PAD && typeof PAD.guard === "function") PAD.guard(on ? WORDS.unsaved : null);
 }
 function rest() { if (S.phase === "ride") { S.phase = "rest"; S.pick = 0; S.run.me.braking = false; touch = null; game.sfx("tick"); } }
 if (typeof document !== "undefined") document.addEventListener("visibilitychange", function () { if (document.hidden && S) rest(); });
@@ -223,7 +230,7 @@ game.scene("street", {
   enter: function () { fresh(); },
   update: function (dt) {
     var R = S.run, me = R.me;
-    who();
+    who(); guard();
     if (S.phase === "room") { back(null); alive(dt); room(); return; }
     if (S.phase === "wish") { back(function () { if (S.fresh) S.fresh = false; else S.phase = "room"; }); alive(dt); wish(); return; }
     if (S.phase === "ready") { back(null); alive(dt); throttle(dt); return; }
@@ -313,7 +320,7 @@ function paint(g) {
   if (S.phase === "room") { home(g); return; }
   if (S.phase === "wish") { wishes(g); return; }
   g.origin(0, TOP); g.clip(0, 0, W, CK.MAP.h);
-  g.sprite(S.street, 0, 0);
+  g.sprite(S.street, 0, 0, { flip: !!R.G.map.flip });
   bus(g, R.bus);
   S.puffs.forEach(function (p) { g.sprite(p.t > 0.18 ? ART.puff : ART.puff1, p.x - 2, p.y - 2, { color: PAPER }); });
   marks(g, false); look(g);
@@ -606,5 +613,5 @@ Promise.resolve(game.load("save")).then(function (d) {
     THINGS.forEach(function (w) { SAVE.gear[w] = n(d.gear && d.gear[w], CK.SHOP[w].price.length); });
     if (inLove()) SAVE.gear.mood = 1;
   }
-  if (S.phase === "ready" && SAVE.day > 1) goHome();
+  if (S.phase === "ready" && (SAVE.day > 1 || SAVE.cash)) goHome();
 }).catch(function () { /* an unreadable save: day one, and it is written over at the next result */ });
