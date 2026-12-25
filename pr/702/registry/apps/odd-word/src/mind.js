@@ -10,19 +10,31 @@
  *   marksOf(j, seats)  the marks out of an answer
  * The marks are the model's own opinion, so nothing here is a hint from the game: a seat that misjudges a clue is misled by
  * its own mark. Pure functions.
+ *
+ * Since 0.18 a clue has two marks: how true it is of the marker's word, and how much only that word fits it. With the first
+ * alone, 「时间到了就响」 from the undercover (计时器) and 「早晨叫我起床」 from the table (闹钟) both got 10, and the table voted three of
+ * its own out (a played game, 2026-12-25). What only your word fits is what tells a friend; a broad clue tells nothing.
  */
 var OWMind = (function () {
   "use strict";
   /* how much likelier a mark is from a player with the other word than from one with yours. The words are close, so a high
-     mark says less than a low one: a player with the other word often says something true of both. */
-  var TELL = [12, 10, 8, 5, 3, 1.5, 1, 0.8, 0.65, 0.55, 0.5];
-  function tell(m) { m = Math.max(0, Math.min(10, m)); var a = Math.floor(m), b = Math.min(10, a + 1); return TELL[a] + (TELL[b] - TELL[a]) * (m - a); }
-  /* o: {n: seats, k: undercovers, me, marks: {seat: [marks]}, told: {seat: "odd" | "civ"}} -> {me: 0-1, by: {seat: 0-1}} or null
+     mark says less than a low one: a player with the other word often says something true of both. A mark of 0 says less than
+     a 3: the other word is a neighbour, so what is wholly untrue of yours is untrue of it too, a joke or a slip (「没饭吃的时候，它就是
+     我的救星」 of a power bank, by one of the table). */
+  var TELL = [2, 3.5, 5.5, 6, 4.5, 2.5, 1.4, 0.8, 0.65, 0.55, 0.5];
+  function tell(m, only) {
+    m = Math.max(0, Math.min(10, m));
+    var a = Math.floor(m), b = Math.min(10, a + 1), t = TELL[a] + (TELL[b] - TELL[a]) * (m - a);
+    if (only == null || m < 6) return t;
+    /* true of yours: 1 when its neighbours do it too, down to a third when only your word does */
+    return (m < 7 ? t : 1) * (1 - 0.7 * Math.max(0, Math.min(10, only) - 3) / 7);
+  }
+  /* o: {n: seats, k: undercovers, me, marks: {seat: [mark or [mark, only]]}, told: {seat: "odd" | "civ"}} -> {me: 0-1, by: {seat: 0-1}} or null
      when the marks fit no deal. A seat voted out has its side told, and its clues say most about which word is yours. */
   function odds(o) {
     var weigh = [], s, t = 0, me = 0, by = {}, told = o.told || {};
     for (s = 0; s < o.n; s++) {
-      var w = 1; ((o.marks && o.marks[s]) || []).forEach(function (m) { w *= tell(m); });
+      var w = 1; ((o.marks && o.marks[s]) || []).forEach(function (m) { w *= Array.isArray(m) ? tell(m[0], m[1]) : tell(m); });
       weigh[s] = Math.max(0.04, Math.min(60, w)); by[s] = 0;
     }
     (function deal(from, set) {
@@ -42,13 +54,17 @@ var OWMind = (function () {
   }
   function side(p) { return p >= 0.6 ? "odd" : p <= 0.35 ? "civ" : "unsure"; }
   function num(v) { if (typeof v === "string") v = parseFloat(v); return typeof v === "number" && isFinite(v) ? Math.max(0, Math.min(10, v)) : null; }
-  /* {"2": ["彩虹", 3]}, {"2": 3} or {"2": {"mark": 3}} -> {1: 3}, for the seats asked about only */
+  /* {"2": ["彩虹", 9, 2]} -> {1: [9, 2]}; {"2": ["彩虹", 3]}, {"2": 3} or {"2": {"mark": 3}} -> {1: 3}, for the seats asked about only */
   function marksOf(j, seats) {
     var o = j && j.marks, out = {}, n = 0;
     if (!o || typeof o !== "object") return null;
     seats.forEach(function (s) {
       var v = o[s + 1], k;
-      if (Array.isArray(v)) v = v[v.length - 1];
+      if (Array.isArray(v)) {
+        k = (typeof v[0] === "string" ? v.slice(1) : v).map(num).filter(function (x) { return x != null; });
+        if (k.length > 1) { out[s] = [k[0], k[1]]; n++; return; }
+        v = k[0];
+      }
       else if (v && typeof v === "object") { for (k in v) if (num(v[k]) != null) { v = v[k]; break; } }
       v = num(v);
       if (v != null) { out[s] = v; n++; }

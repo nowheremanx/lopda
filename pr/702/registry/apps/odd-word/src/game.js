@@ -18,7 +18,12 @@
   /* a clue: 5 to 25 characters, or 3 to 15 words in English; a view in the discussion a little longer */
   var CLUE = LANG === "en" ? { min: 3, max: 15, chars: 100 } : { min: 5, max: 25, chars: 25 };
   var MAX_CLUE = CLUE.chars, MAX_TALK = LANG === "en" ? 90 : 30, MAX_NOTE = LANG === "en" ? 400 : 200, MAX_POST = LANG === "en" ? 160 : 60;
+  /* a model counts characters badly: a line somewhat over the length it was asked for is said all the same, and yours too. In two
+     played games (2026-12-25) two thirds of the discussion's answers were sent back, most for a few characters too many: a second
+     call each, and twice the rule bot spoke for a seat. */
+  function roomy(max) { return Math.round(max * 1.6); }
   var N_SEATS = 6, MAX_ROUNDS = 8;
+  var VERSION = "0.18.0"; /* the manifest's, for the export: which prompts a sent-in game was played on */
   var S = null, running = false, live = null, aiState = "none", saved = null;
   var lines = [], setup = null, setMode = "watch", bench = OW_BENCH.empty(), pick = -1;
   var $ = function (id) { return document.getElementById(id); };
@@ -156,11 +161,13 @@
       " another word: when more clues than that are not true of yours, the different word is YOURS.\n" +
       "- \"Too vague\", \"reciting\" or \"acting\" is no reason against anybody. A broad clue that is true of your word, an example or an " +
       "explanation that fits it speaks FOR its player; only what is not true of your word speaks against.\n" +
+      "- What fits your word and none of its neighbours (for a lighthouse: it guides ships at night) most likely comes from a player with your " +
+      "word. What fits the neighbours just as well (it is tall) tells nothing: whoever has said only such things so far is the one to ask.\n" +
       "- Common word: hunt the undercover" + (one ? "" : "s") + ", name the clue that does not fit, push the vote. Probably undercover: hide, say what " +
       "fits the others' word too, turn the vote onto someone else, and never insist on a clue that fits only your own word.\n" +
       "- A clue is true of your word but never the one thing only your word has (for a cello: held between the knees): that gives you " +
       "away, or hands the undercover your word. Early on, say something the neighbouring word shares. No judging players in a clue.\n" +
-      "- In the discussion answer what was said, call people by name, and do not say what kind of thing your word is. Never repeat a " +
+      "- In the discussion answer what was said, call people by name (never \"seat 3\" or a bare number), and do not say what kind of thing your word is. Never repeat a " +
       "clue or a reason, yours or anyone's.\n" +
       /* the count, said as a rule of its own: with the count only in the setup line, models playing a one-undercover game
          still accused two players of teaming up (owner, 2026-12-22) */
@@ -171,18 +178,20 @@
       "- Never say your word or any part of it (" + (LANG === "en" ? "any of its words" : "any two of its characters in a row") +
       "), a sound-alike, its spelling or a translation. No insults.\n" +
       "- Write \"think\" first: a private thought (at most " + MAX_WHY + " characters), what you believe now and why.\n" +
-      "Write everything in " + (LANG === "en" ? "English" : "simplified Chinese") + ".";
+      "Write everything in " + (LANG === "en" ? "English" : "simplified Chinese: the undercover is 卧底, a common player 平民") + ".";
   }
   /* who sits where: the same all game, so it stays in the part of the prompt that never changes */
   function table() {
     return "THE TABLE: " + S.seats.map(function (s, j) { return "seat " + (j + 1) + " " + LoAgents.quote(s.name, 12); }).join(", ") + ".";
   }
   function system() { return rules() + "\n\n" + table(); }
-  /* the seat's card, its word, its own clues and the referee's facts for this turn */
+  /* the seat's card, its word, its own clues and the referee's facts for this turn. The card is left out where a clue is thought of
+     or judged: told that it is only for the manner of speaking, 吃货 still said 「没饭吃的时候，它就是我的救星」 of a power bank and 怀旧
+     「吵醒全家不道歉」 of an alarm clock, and both were voted out in round 1 (two played games, 2026-12-25). */
   function secret(i, kind) {
-    var s = S.seats[i], c = OW_CARDS[s.card], mine = S.log.filter(function (e) { return e.s === i && e.k === "desc"; });
-    return "You are seat " + (i + 1) + ", named " + s.name + ". YOUR MANNER, for how you talk and never for how you judge or vote: " +
-      c.description + " " + c.personality + " A line in it: " + c.mes_example +
+    var s = S.seats[i], c = OW_CARDS[s.card], plain = kind === "clue" || kind === "read", mine = S.log.filter(function (e) { return e.s === i && e.k === "desc"; });
+    return "You are seat " + (i + 1) + ", named " + s.name + "." + (plain ? "" : " YOUR MANNER, for how you talk and never for how you judge or vote: " +
+      c.description + " " + c.personality + " A line in it: " + c.mes_example) +
       "\nYOUR WORD: " + wordOf(i) + "." +
       (mine.length ? "\nYour own clues so far: " + mine.map(function (e) { return LoAgents.quote(e.t, 110) + (e.bot ? " (the game spoke for you)" : ""); }).join(" ") : "") +
       (kind === "end" ? "" : "\nTHE REFEREE'S FACTS (certain):\n- " + OWRef.facts(S, i, kind, order()).join("\n- "));
@@ -233,6 +242,12 @@
   }
   /* the seats still in, the likeliest undercover first */
   function ranked(i, o) { return others(i).sort(function (a, b) { return o.by[b] - o.by[a] || a - b; }); }
+  /* the seats whose clues so far fit the marker's own word and hardly another: with it, most likely */
+  function clear(o, rk) {
+    var mean = 0; rk.forEach(function (j) { mean += o.by[j] / rk.length; });
+    var a = rk.filter(function (j) { return o.by[j] < 0.6 * mean; }).slice(-3).map(function (j) { return S.seats[j].name; });
+    return a.length ? " Most likely with you, by what they said: " + a.join(", ") + "." : "";
+  }
   function verdict(i) {
     var o = oddsOf(i); if (!o) return "";
     var d = OWMind.side(o.me), near = nearNow(i), nq = near ? " (most likely " + LoAgents.quote(near, 12) + ")" : "", rk = ranked(i, o);
@@ -241,7 +256,8 @@
       (d === "odd" ? "So you are the UNDERCOVER and the others' word is another one" + nq + ". From now on talk as if you held that word, never " +
           "say your own clue was the exact one, and get somebody else voted out." +
           (S.odd.length > 1 && o.by[rk[0]] > 0.4 ? " Likely your partner: seat " + (rk[0] + 1) + " " + S.seats[rk[0]].name + "." : "")
-        : "Most likely an undercover among the others: " + list + "." + (d === "civ" ? " You hold the common word: go after the first of these."
+        : (o.by[rk[0]] - o.by[rk[rk.length - 1]] < 0.08 ? "Nobody among the others stands out yet, so ask and do not accuse: " : "Most likely an undercover among the others: ") +
+          list + "." + clear(o, rk) + (d === "civ" ? " You hold the common word: go after the first of these."
           : " Your side is not clear yet: say only what is true of both words" + nq + "."));
   }
   /* the messages for seat i's turn */
@@ -339,13 +355,16 @@
   }
   /* a line of yours that the program let through goes to the referee first (a game you play, not a recording) */
   function judged(kind, t, go) {
-    if (judging) return;
+    /* one line a turn: a second press while the first was being read, or just after, said it twice, and the table then voted
+       twice over (a played game, 2026-12-25) */
+    if (judging || !askingYou) return;
     if (!t || S.mode !== "play" || !PAD.ai) { go(); return; }
     judging = true; $("hint").textContent = T.refWait;
     var game = S.game;
     referee(kind, t).then(function (rule) {
       judging = false;
-      if (!running || !S || S.game !== game) return;
+      if (!running || !askingYou || !S || S.game !== game) return;
+      if (rule === "judge" && kind !== "d") rule = "ok"; /* talking about people is what the discussion is for */
       if (rule && rule !== "ok" && T.ref[rule]) { $("hint").textContent = T.ref[rule]; PAD.sfx("err"); return; }
       go();
     });
@@ -432,7 +451,8 @@
         "\"try\": THREE different clues, one from each of these sides (" + sides() + "), each with three marks from 0 to 10: how true it is of your word, how true it is of \"near\", and " +
         "how surely a stranger would name your word from this clue alone. Aim for true of both and not naming it: at a lighthouse, " +
         "\"" + (LANG === "en" ? "it flashes to guide ships" : "一闪一闪给船指路") + "\" names it (10), \"" + (LANG === "en" ? "people travel there for photos" : "很多人专门跑去拍照") +
-        "\" does not (3). The game says the best of the three.",
+        "\" does not (3). Plain words: a stranger who knows the word must see at once why it is true, so no joke, no riddle and no picture. " +
+        "The game says the best of the three.",
         '{"think": "...", ' + (heard ? '"table": "...", ' : "") + '"near": "...", "try": [["<clue>", 0-10, 0-10, 0-10], ["<clue>", ...], ["<clue>", ...]]}'),
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
@@ -462,7 +482,7 @@
       validate: function (j) {
         var v = j && +j.vote - 1;
         if (can.indexOf(v) < 0) return { error: "vote must be one of seats " + can.map(function (k) { return k + 1; }).join(", ") + "." };
-        var t = clean(j.jab), bad = t ? LoAgents.checkLine(t, { max: MAX_JAB, banned: banOf(i) }) : null;
+        var t = clean(j.jab), bad = t ? LoAgents.checkLine(t, { max: roomy(MAX_JAB), banned: banOf(i) }) : null;
         return bad ? { error: bad + "." } : { value: { vote: v, jab: t, why: thought(j), sus: suspicion(j, i) } };
       },
       fallback: function () { return { vote: botVote(i, can), jab: "" }; }
@@ -482,7 +502,7 @@
         '{"think": "...", "say": "..."}'),
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
-        var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: MAX_TALK, banned: banOf(i) });
+        var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: roomy(MAX_TALK), banned: banOf(i) });
         return bad ? { error: bad + "." } : { value: { say: t, why: thought(j) } };
       },
       fallback: function () { return def ? T.botDef : T.botTalk[rnd(T.botTalk.length)]; }
@@ -517,17 +537,19 @@
     var o = {
       who: "s" + (i + 1) + ".m" + S.round, max: S.level > 1 ? 1800 : 600,
       messages: turn(i, "read", "Before the discussion, judge the clues. Nobody hears this. Your word is " + LoAgents.quote(wordOf(i), 20) + ".\n" +
-        "\"marks\": for each of these clues first write the everyday word it brings to mind on its own, as if you did not know yours, then mark " +
-        "from 0 to 10 how true it is of YOUR word: 10 it is exactly your word, 7 plainly true of it, 4 only with a stretch, 0 not true. Be " +
-        "strict: what suits the word it brought to mind but is not plainly true of yours gets 4 or less, however close the two are. " +
-        "Judge the meaning, not the wording.\n" + todo.map(function (e) { return "seat " + (e.s + 1) + ": " + LoAgents.quote(e.t, 110); }).join("\n") +
-        "\n\"near\": the other word in play. If more than " + (u === 1 ? "one" : "two") + " of the clues got 4 or less, the different word is YOURS, and " +
-        "\"near\" is what those clues describe; else it is the word behind the clue with the lowest mark.\n" +
+        "\"marks\": for each of these clues first write the everyday word it brings to mind on its own, as if you did not know yours, then two " +
+        "marks from 0 to 10. TRUE: how true it is of YOUR word: 10 it is exactly your word, 7 plainly true of it, 4 only with a stretch, 0 not " +
+        "true. Be strict: what suits the word it brought to mind but is not plainly true of yours gets 4 or less, however close the two are. " +
+        "ONLY: how much it fits your word alone: 10 no neighbouring word does this, 5 some do, 0 they do it just as well. For a lighthouse, " +
+        "\"it guides ships at night\" is 10, 9 and \"it is tall\" 10, 1. Judge the meaning, not the wording.\n" + todo.map(function (e) { return "seat " + (e.s + 1) + ": " + LoAgents.quote(e.t, 110); }).join("\n") +
+        "\n\"near\": the other word in play. If more than " + (u === 1 ? "one" : "two") + " of the clues got 4 or less in TRUE, the different word is YOURS, and " +
+        "\"near\" is what those clues describe; else your best guess. The two words are always close neighbours of one kind (lighthouse and " +
+        "watchtower), so never a word that one stray clue brings to mind.\n" +
         "\"think\": your read of the round in at most " + MAX_NOTE + " characters: which side that puts you on, and whom you doubt over which clue.",
-        '{"marks": {' + seats.map(function (k) { return '"' + (k + 1) + '": ["<word>", 0-10]'; }).join(", ") + '}, "near": "...", "think": "..."}'),
+        '{"marks": {' + seats.map(function (k) { return '"' + (k + 1) + '": ["<word>", TRUE, ONLY]'; }).join(", ") + '}, "near": "...", "think": "..."}'),
       validate: function (j) {
         var t = clip(j && j.think, MAX_NOTE), m = seats.length ? OWMind.marksOf(j, seats) : {};
-        if (!m) return { error: "marks needs, for each seat asked about, the word its clue brings to mind and a mark from 0 to 10." };
+        if (!m) return { error: "marks needs, for each seat asked about, the word its clue brings to mind and two marks from 0 to 10." };
         if (!t) return { error: "write your read in think." };
         return { value: { w: t, marks: m, near: nearOf(j) } };
       },
@@ -573,7 +595,7 @@
         MAX_LAST + " characters, without saying your word.", '{"think": "...", "say": "..."}'),
       onRetry: function (t) { retrying(i, t); },
       validate: function (j) {
-        var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: MAX_LAST, banned: banOf(i) });
+        var t = clean(j && j.say), bad = LoAgents.checkLine(t, { max: roomy(MAX_LAST), banned: banOf(i) });
         return bad ? { error: bad + "." } : { value: { say: t, why: thought(j) } };
       },
       fallback: function () { return T.botLast; }
@@ -780,7 +802,7 @@
   function humanTalk(text, skip) {
     var def = S.phase === "pktalk", t = clean(text);
     if (!skip || def) {
-      var bad = !t ? T.empty : t.length > MAX_TALK ? fmt(T.tooLongN, { n: MAX_TALK }) : LoAgents.checkLine(t, { max: MAX_TALK, banned: banOf(human()) }) ? T.mustNot : null;
+      var bad = !t ? T.empty : t.length > roomy(MAX_TALK) ? fmt(T.tooLongN, { n: roomy(MAX_TALK) }) : LoAgents.checkLine(t, { max: roomy(MAX_TALK), banned: banOf(human()) }) ? T.mustNot : null;
       if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
       judged("t", t, function () { yours(def ? "def" : "talk", t); });
       return;
@@ -797,6 +819,7 @@
   }
   /* your own line is on the table */
   function yours(kind, t) {
+    if (!askingYou) return;
     var from = S.log.length;
     delete S.draft; askingYou = false; caughtUp();
     say(kind, human(), t); S.turn++; PAD.sfx("tap"); went(from);
@@ -840,7 +863,7 @@
   function castVote(text) {
     var h = human(), t = clean(text);
     if (pick < 0 || S.votes[h] != null) return;
-    var bad = !t ? null : t.length > MAX_JAB ? fmt(T.tooLongN, { n: MAX_JAB }) : LoAgents.checkLine(t, { max: MAX_JAB, banned: banOf(h) }) ? T.mustNot : null;
+    var bad = !t ? null : t.length > roomy(MAX_JAB) ? fmt(T.tooLongN, { n: roomy(MAX_JAB) }) : LoAgents.checkLine(t, { max: roomy(MAX_JAB), banned: banOf(h) }) ? T.mustNot : null;
     if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
     var to = pick;
     judged("v", t, function () {
@@ -870,9 +893,9 @@
     var t = clean(text);
     if (!lastDone) return;
     if (!skip) {
-      var bad = !t ? T.empty : t.length > MAX_LAST ? fmt(T.tooLongN, { n: MAX_LAST }) :
-        LoAgents.checkLine(t, { max: MAX_LAST, banned: banOf(human()) }) ? T.mustNot :
-        LoAgents.checkLine(t, { max: MAX_LAST, banned: banBoth() }) ? T.mustNotBoth : null;
+      var bad = !t ? T.empty : t.length > roomy(MAX_LAST) ? fmt(T.tooLongN, { n: roomy(MAX_LAST) }) :
+        LoAgents.checkLine(t, { max: roomy(MAX_LAST), banned: banOf(human()) }) ? T.mustNot :
+        LoAgents.checkLine(t, { max: roomy(MAX_LAST), banned: banBoth() }) ? T.mustNotBoth : null;
       if (bad) { $("hint").textContent = bad; PAD.sfx("err"); return; }
     }
     judged("l", skip ? "" : t, function () {
@@ -1300,7 +1323,7 @@
   function canExport() { return typeof PAD.exportFile === "function" && S.mode !== "demo" && S.mode !== "replay" && showWhy(); }
   function exportGame() {
     if (!canExport()) return;
-    var out = { app: "odd-word", exported: new Date().toISOString(), game: S };
+    var out = { app: "odd-word", version: VERSION, exported: new Date().toISOString(), game: S };
     PAD.exportFile({ name: "odd-word-" + S.game + ".json", type: "application/json", data: JSON.stringify(out, null, 1) })
       .then(function (r) { if (r === "saved") { S.kept = 1; hold(); setHint(T.exported); } }, function () { setHint(T.exportFail); });
   }
@@ -1502,12 +1525,13 @@
     $("table").classList.remove("review"); closeSheet(); hold();
     screen("table"); drawLog(); run();
   }
-  /* HOME leaves only when held (the runtime's own rule, SPEC.md 6.10) while a game is on, and after it until it is exported,
-     for a finished game is not kept; a recording and a replay lose nothing */
+  /* HOME leaves only when held (the runtime's own rule, SPEC.md 6.10) as long as there is a table on the screen. Until 0.17 it let go
+     once a finished game was exported, and never held in a replay or the recording; but that is when one sits reading what the AI
+     thought, and a brush of HOME closed it all (the owner, 2026-12-25). The menu and its pages lose nothing. */
   var held = null;
   function hold() {
     if (typeof PAD.guard !== "function") return;
-    var t = !S || free() ? null : S.phase !== "over" ? T.guard : canExport() && !S.kept ? T.guardEnd : null;
+    var t = !S ? null : free() ? T.guardShow : S.phase !== "over" ? T.guard : S.kept ? T.guardKept : T.guardEnd;
     if (t !== held) { held = t; PAD.guard(t); }
   }
   /* the menu over the table: resume, the rules, the export, the main menu; the game goes on underneath */

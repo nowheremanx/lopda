@@ -5,7 +5,7 @@
 //   OW_KEY=sk-... node tools/odd-word-ai.mjs --base https://api.deepseek.com --model deepseek-flash [--games 4]
 //                                                                                  the same games with a real model
 //   OW_KEY=... node tools/odd-word-ai.mjs --press 2 --compare <ref> --base ... --model ...
-//                                                                                  the AI's judgement: fourteen moments of nine real games
+//                                                                                  the AI's judgement: eighteen moments of eleven real games
 //                                                                                  (tools/odd-word-press.json), taken up again just before
 //                                                                                  the discussion and played to the vote; prints how often
 //                                                                                  the table votes for an undercover and whether each seat
@@ -53,7 +53,7 @@ function standIn(req, g, n) {
   const j = { think: L.think }, asked = q.slice(q.lastIndexOf("ANSWER WITH ONE JSON"));
   if (/"near"/.test(asked)) j.near = "旁边的词";
   if (/"side"/.test(asked)) j.side = "common";
-  if (/"marks"/.test(asked)) { j.marks = {}; (asked.match(/"(\d)": \["<word>"/g) || []).forEach((x) => { j.marks[x[1]] = ["某个词", 5 + (+x[1] % 4)]; }); }
+  if (/"marks"/.test(asked)) { j.marks = {}; (asked.match(/"(\d)": \["<word>"/g) || []).forEach((x) => { j.marks[x[1]] = ["某个词", 5 + (+x[1] % 4), 2 + (+x[1] % 5)]; }); }
   if (/"sus"/.test(asked)) { j.sus = {}; (asked.match(/"(\d)": 0-100/g) || []).forEach((x) => { j.sus[x[1]] = 10 * (+x[1]); }); }
   if (kind === "v") {
     const can = /You may vote for seats ([\d, ]+)/.exec(q)[1].split(",").map(Number), odd = g.odd.map((x) => x + 1);
