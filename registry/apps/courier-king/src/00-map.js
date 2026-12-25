@@ -32,6 +32,7 @@ var CK = {};
   var AVE = { ave: true }, WIDE = { wide: true }, PATH = { path: true }, WALK = { path: true, walk: true };
 
   /* 北京 国贸: 建国路 and 东三环 cross in the middle of everything, 光华路 runs along, and 朝阳路 comes down across them at a slant.
+     东三环 is where two of them change their name: west of it they are 朝阳门外大街 and 建国门外大街, 朝外 and 建外 for short.
      The first day is here */
   CK.GUOMAO = (function () {
     var P = plan("a0 8,25 a2 80,25 a3 116,25 a4 152,25  b0 8,48 b1 44,53 b2 80,60 b3 116,70 b4 152,74  c0 8,103 c1 44,103 c2 80,102 c3 116,102 c4 152,102 " +
@@ -40,7 +41,7 @@ var CK = {};
     P.road("d0-d1-d2-d3-d4 a2-b2-c2-d2-e2", AVE);
     return P.map({
       name: "guomao", place: ["国贸", "Guomao", "北京", "Beijing"], rivers: [[12, [0, 184], [60, 183], [110, 181], [160, 177]]],
-      signs: [["朝阳北路", "a2-a3"], ["朝阳路", "b0-b1"], ["朝阳路", "b3-b4"], ["光华路", "c0-c1"], ["建国路", "d2-d3"], ["东三环", "b2-c2"], ["东大桥路", "b0-c0"], ["金桐东路", "b1-c1"], ["针织路", "c3-d3"], ["西大望路", "c4-d4"], ["通惠河北路", "e0-e1"]], waters: [],
+      signs: [["朝阳北路", "a2-a3"], ["朝外大街", "b0-b1"], ["朝阳路", "b3-b4"], ["光华路", "c0-c1"], ["建外大街", "d0-d1"], ["建国路", "d2-d3"], ["东三环", "b2-c2"], ["东大桥路", "b0-c0"], ["金桐东路", "b1-c1"], ["针织路", "c3-d3"], ["西大望路", "c4-d4"], ["通惠河北路", "e0-e1"]], waters: [],
       shops: "b1-b2 c0-c1 c1-c2 c3-c4 d0-d1 d1-d2 d3-d4 e1-e2 e2-e3 e3-e4", bus: ["d0-d1-d2-d3-d4", "a2-b2-c2-d2-e2"],
       start: ["c0-c1", "c2-c3", "c1-c2"], rivals: ["a4-a3", "e4-e3", "a0-a2"]
     });
