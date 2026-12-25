@@ -60,7 +60,7 @@ function validI18n(x){
   I18N.LANGS.forEach(function(l){ var e=x[l]; if(e && typeof e==="object"){ var o={}; if(typeof e.name==="string") o.name=e.name.slice(0,16); if(typeof e.description==="string") o.description=e.description.slice(0,160); out[l]=o; n++; } });
   return n?out:undefined;
 }
-/* icons, localized names, cheats and "keys" are metadata: refresh them on installed apps whose code is unchanged
+/* icons, localized names, cheats, "keys" and "quickExit" are metadata: refresh them on installed apps whose code is unchanged
    (a manifest can gain cheats without its index.html changing, and then no update would ever be offered; and a runtime
    that did not know a field yet stored the app without it). Both the store's list and the installed apps are read as the
    handheld starts and either may come first, so this runs when each arrives (1.22.14) */
@@ -69,9 +69,9 @@ function refreshMeta(){
   var changed=false;
   S.registry.apps.forEach(function(r){
     var a=installedOf(r.id); if(!a || a.sha256!==r.sha256) return;
-    var icon=validIcon(r.icon)?r.icon:a.icon, i18n=validI18n(r.i18n), ch=cheatsOf(r), cheats=ch ? ch : undefined, keys=r.spec==="lopda/1" && r.keys===true;
-    if(JSON.stringify(a.icon)!==JSON.stringify(icon) || JSON.stringify(a.i18n)!==JSON.stringify(i18n) || JSON.stringify(a.cheats)!==JSON.stringify(cheats) || !!a.keys!==keys){
-      a.icon=icon; a.i18n=i18n; a.keys=keys; if(S.running===a) LP.keysOn(keys && !a.buttons); if(cheats) a.cheats=cheats; else delete a.cheats; saveApp(a); changed=true;
+    var icon=validIcon(r.icon)?r.icon:a.icon, i18n=validI18n(r.i18n), ch=cheatsOf(r), cheats=ch ? ch : undefined, keys=r.spec==="lopda/1" && r.keys===true, quick=r.spec==="lopda/1" && r.quickExit===true;
+    if(JSON.stringify(a.icon)!==JSON.stringify(icon) || JSON.stringify(a.i18n)!==JSON.stringify(i18n) || JSON.stringify(a.cheats)!==JSON.stringify(cheats) || !!a.keys!==keys || !!a.quickExit!==quick){
+      a.icon=icon; a.i18n=i18n; a.quickExit=quick; a.keys=keys; if(S.running===a) LP.keysOn(keys && !a.buttons); if(cheats) a.cheats=cheats; else delete a.cheats; saveApp(a); changed=true;
     }
   });
   return changed;
@@ -417,7 +417,7 @@ function fetchApp(r,extra){
     if((removals[r.id]||0)!==gone) throw errCode("removed",tr("store.removedmid",{name:appName(r)}));
     var prev=installedOf(r.id);
     var app={id:r.id, name:r.name, glyph:r.glyph, icon: validIcon(r.icon) ? r.icon : undefined, i18n: validI18n(r.i18n), version:r.version, author:r.author, license:r.license,
-      spec:r.spec||"lopda/0", buttons: r.spec==="lopda/1" && r.buttons===true, keys: r.spec==="lopda/1" && r.keys===true, permissions: r.spec==="lopda/1" ? validPerms(r.permissions) : [],
+      spec:r.spec||"lopda/0", buttons: r.spec==="lopda/1" && r.buttons===true, keys: r.spec==="lopda/1" && r.keys===true, quickExit: r.spec==="lopda/1" && r.quickExit===true, permissions: r.spec==="lopda/1" ? validPerms(r.permissions) : [],
       sha256:r.sha256, installed: prev ? prev.installed : Date.now(), updated: Date.now(), html:html};
     /* the app's declared cheats (SPEC.md 2.1): data for the Terminal's `cheat`, kept only when every rule holds */
     var ch=cheatsOf(r);
@@ -592,7 +592,7 @@ function openExample(id){
     var m=r[0];
     if($("v-home").hidden) return;
     if(!m || m.id!==id) throw new Error("bad manifest");
-    runApp({id:id, name:String(m.name||id), i18n:validI18n(m.i18n), version:String(m.version||""), spec:m.spec, buttons:m.buttons===true, keys:m.keys===true,
+    runApp({id:id, name:String(m.name||id), i18n:validI18n(m.i18n), version:String(m.version||""), spec:m.spec, buttons:m.buttons===true, keys:m.keys===true, quickExit:m.quickExit===true,
       permissions:validPerms(m.permissions), html:r[1], example:true});
   }).catch(function(){ toast(tr("link.unknown")); sfx("err"); });
 }
@@ -641,8 +641,8 @@ function runApp(a){
   $("run-title").textContent=a.local ? appName(a) : appName(a)+" · v"+(a.version||"?");
   closeRunMenu();
   S.runHelp=false; $("run-help").hidden=true;   /* 说明 waits for the new app's PAD.on("help") */
-  /* ◂ closes and HOME leaves at once until the new app asks otherwise; a script of the player's own (undefined: it has not said) keeps
-     HOME for a hold, since few of them know PAD.guard. Its ◂ stays a tap: back to the code and in again is how one is written */
+  /* ◂ closes at once until the new app asks otherwise. A script of the player's own (undefined: it has not said) gets a line about
+     its progress under HOME's hint, since few of them know PAD.guard; its ◂ stays a tap: back to the code and in again is how one is written */
   S.runBack=false; S.runGuard=a.local ? undefined : null;
   /* local scripts are removed in the scripts app and have no link, an example (openExample) is not installed: no 分享 or 卸载, and no ⋯ unless they offer 说明 */
   $("run-share").hidden=$("run-del-wrap").hidden=$("run-more").hidden=!!(a.local || a.example);
@@ -670,7 +670,8 @@ function runApp(a){
 /* ◂: closes the app, unless the app takes it as its own back key (PAD.on("back"), runtime 1.9.0, SPEC.md 6.10,
    decisions.md section 90): then it goes one step back inside the app, as B does, and the app closes itself from its
    top screen by not listening there. While the app guards its progress (PAD.guard) a ◂ that would close it is held,
-   like HOME (core.js holdToLeave). */
+   like HOME (core.js holdToLeave).
+   HOME is held over every app but those with "quickExit" in the manifest (core.js, decisions.md section 143). */
 LP.holdToLeave($("run-back"),"back",function(){
   var f=$("run-frame");
   if(S.runBack && f.contentWindow){ closeRunMenu(); if($("toast").classList.contains("mid")) $("toast").hidden=true; f.contentWindow.postMessage({pad:1,op:"back"},"*"); try{ f.focus(); }catch(e){} return; }
@@ -1673,7 +1674,7 @@ LP.padRoute("run",function(b,down){
   if(S.running && (S.running.buttons || S.running.keys) && f.contentWindow) f.contentWindow.postMessage({pad:1,op:"button",b:b,down:down},"*");
   return true;
 });
-LP.builtin({id:"store", label:"app.store", icon:"store", view:"store",
+LP.builtin({id:"store", label:"app.store", icon:"store", view:"store", quick:true,
   open:function(){ show("store"); },
   tag:function(){ return updatesAvailable()?tr("home.updates"):""; },
   enter:function(){ storeCat="all"; setQuery("",false); loadRegistry(); checkCode(); },
@@ -1681,7 +1682,7 @@ LP.builtin({id:"store", label:"app.store", icon:"store", view:"store",
   ready:function(){ loadRegistry(); },
   nostore:function(){ if(linkWait){ linkWait=false; openLink(); } }});
 /* the runner owns the run view but has no icon of its own: apps appear on the home screen */
-LP.builtin({id:"run", view:"run", keepPad:true,
+LP.builtin({id:"run", view:"run", keepPad:true, quick:function(){ return !!(S.running && S.running.quickExit) && !LP.snap.isOpen(); },
   leave:function(){
     if(S.running) flushKv(S.running.id);
     LP.keysOn(false);

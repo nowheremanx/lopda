@@ -896,7 +896,7 @@ LP.addLeaveGuard(function(key){
 /* ---------- home icon: a card box, its lid open, cards standing in it ---------- */
 var ICON=["................","................","...0000000000...","...0333333330...","..003333333300..","..033033033030..","..030030030030..","..0000000000000.","..0222222222220.","..0233333333320.","..0232222222320.","..0233333333320.","..0222222222220.","..0000000000000.","................","................"];
 
-LP.builtin({id:"cardbox", label:"app.cardbox", icon:function(){ return ICON; }, view:"cardbox",
+LP.builtin({id:"cardbox", label:"app.cardbox", icon:function(){ return ICON; }, view:"cardbox", quick:true,
   open:function(){
     B.live=true;
     root=$("cb-root"); keys=$("cb-keys");

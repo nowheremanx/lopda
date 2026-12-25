@@ -74,7 +74,7 @@ for (const id of ids) {
   const dates = datesFor(id, m.version);
   const html = readFileSync(join(dir, "index.html"));
   apps.push({
-    spec: m.spec, id: m.id, name: m.name, glyph: m.glyph, ...(m.category ? { category: m.category } : {}), ...(m.buttons ? { buttons: true } : {}), ...(m.keys ? { keys: true } : {}), ...(m.icon ? { icon: m.icon } : {}), version: m.version, ...(dates.released ? { released: dates.released } : {}), ...(dates.updated ? { updated: dates.updated } : {}),
+    spec: m.spec, id: m.id, name: m.name, glyph: m.glyph, ...(m.category ? { category: m.category } : {}), ...(m.buttons ? { buttons: true } : {}), ...(m.keys ? { keys: true } : {}), ...(m.quickExit ? { quickExit: true } : {}), ...(m.icon ? { icon: m.icon } : {}), version: m.version, ...(dates.released ? { released: dates.released } : {}), ...(dates.updated ? { updated: dates.updated } : {}),
     description: m.description, ...(m.i18n ? { i18n: m.i18n } : {}), author: m.author, license: m.license,
     ...(m.permissions && m.permissions.length ? { permissions: m.permissions } : {}),
     ...(m.cheats ? { cheats: m.cheats } : {}),

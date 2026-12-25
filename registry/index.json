@@ -953,6 +953,7 @@
       "name": "调音器",
       "glyph": "调",
       "category": "productivity",
+      "quickExit": true,
       "icon": [
         "................",
         ".....00..00.....",
@@ -1000,6 +1001,7 @@
       "name": "和弦大全",
       "glyph": "弦",
       "category": "productivity",
+      "quickExit": true,
       "icon": [
         "................",
         "................",
@@ -1132,6 +1134,7 @@
       "name": "节拍器",
       "glyph": "拍",
       "category": "productivity",
+      "quickExit": true,
       "icon": [
         "................",
         "................",
@@ -1175,6 +1178,7 @@
       "name": "计算器",
       "glyph": "算",
       "category": "productivity",
+      "quickExit": true,
       "icon": [
         "................",
         "...0000000000...",
@@ -1432,6 +1436,7 @@
       "name": "点阵画板",
       "glyph": "画",
       "category": "create",
+      "quickExit": true,
       "icon": [
         "................",
         "............000.",

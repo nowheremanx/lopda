@@ -76,6 +76,7 @@ No other files are loaded. Images, sounds and fonts must be embedded in
 | `permissions` | Array. Usually empty. Eight capabilities (`lopda/1`): `"files"`, the app may export and import files, each time confirmed by the player (section 6.2); `"motion"`, tilt, shake and heading; `"mic"`, the microphone's loudness and pitch (both section 6.4); `"notes"`, the app may add text to a note of its own in the player's notes, each time confirmed by the player (section 6.5); `"camera"`, the app may ask for a photo, which the player takes in the runtime's viewfinder and the app gets as a small four-tone picture (section 6.6); `"wordbook"`, the app may read and change the player's word book (section 6.7); `"link"`, the app may open a message link to the same app on one other handheld, over sound (section 6.8, runtime 0.58.0+); `"ai"`, the app may send text to the player's own AI line and get text back, within the player's budgets (section 6.12, runtime 1.22.0+, experimental); pictures too (runtime 1.22.7+), after one more question to the player. The store shows them as icons on the app's entry and asks the player before installing (runtime 0.44.0+); an app allowed then does not ask on first use, while files and notes still confirm every call. Anything else fails the checker. |
 | `buttons` | Optional, `lopda/1` only. `true` shows the chin buttons while the app runs (section 4). Leave it out for touch-only apps. |
 | `keys` | Optional, `lopda/1` only (runtime 1.22.13+). `true` gives a touch app the same keys from a keyboard, a Bluetooth controller or a remote, and no chin buttons on the screen (section 4). Older runtimes ignore the field. |
+| `quickExit` | Optional, `lopda/1` only (runtime 1.22.17+). `true`: a tap on HOME leaves the app; without it HOME must be held (section 6.10). For a tool one looks into and leaves. Older runtimes ignore the field. |
 | `cheats` | Optional, `lopda/1` only (runtime 1.21.0+). Cheats for players and testers, applied by the Terminal's `cheat` command to the app's save (section 2.1). Older runtimes ignore the field. |
 
 `registry/index.json` adds `released` (`YYYY-MM-DD`) to every entry: the commit that first added the app's
@@ -276,7 +277,7 @@ PAD.on("help", fn)                    // fn() when the player picks 说明 / Hel
 
 // lopda/1, optional, runtime 1.9.0 and later (section 6.10); check typeof PAD.guard === "function"
 PAD.on("back", fn)                    // while listening, the runtime's ◂ calls fn() instead of closing the app
-PAD.guard(text)                       // text: a string while progress would be lost (HOME must be held), null to end
+PAD.guard(text)                       // text: a string while progress would be lost (shown when HOME is tapped; a ◂ is held too), null to end
 
 // lopda/1, experimental, no permission (section 6.11); undefined on runtimes before 1.21.3
 PAD.roster                            // frozen array of {v, id, look, lines, npc?, k}, in the order people joined
@@ -821,17 +822,22 @@ the app's bottom key can land on HOME. Two optional hooks fix both. Added in run
   The item follows the listeners like 说明 / Help (section 6.9).
 - **`PAD.guard(text)`**: while a sudden exit would lose something (a lesson half done), call it with one short line,
   at most 60 characters, such as "This lesson won't be saved"; call `PAD.guard(null)` as soon as nothing would be lost
-  (the lesson ends and is saved, the player is back on a list). Meanwhile HOME, and a ◂ the app does not take, leave
-  only when held for 0.6 s: the key fills up as it is held, and a tap shows "Hold HOME to leave" with the app's line
-  under it. The runtime draws the hint; nothing reaches the app. `PAD.exit()` is never held.
-- **Guard only real losses.** A review that keeps each answer, a settings page, a title screen: no guard. A held key
-  is a small cost every time, and a guard that is always on teaches the player to hold without reading.
+  (the lesson ends and is saved, the player is back on a list). Meanwhile a ◂ the app does not take leaves only when
+  held for 0.6 s, and HOME too: the key fills up as it is held, and a tap shows "Hold HOME to leave" with the
+  app's line under it. The runtime draws the hint; nothing reaches the app. `PAD.exit()` is never held.
+- **HOME is held by default** (runtime 1.22.17 and later), on every screen of an app, guarded or not; without a guard the hint
+  has no second line, and ◂ on the app's main screen is the quick way out. An app that a tap on HOME may leave says so in its
+  manifest: `"quickExit": true`. Ask two questions first, and leave it out if either answer is yes: would leaving lose anything,
+  and do the app's keys keep a thumb busy beside HOME (the chin buttons, a key at the bottom edge)? A calculator or a tuner may;
+  a game may not. While such an app guards, HOME is held too. On runtimes 1.9.0 to 1.22.16 HOME left at once while
+  the app did not guard, so an app still guards what would be lost.
+- **Guard only real losses.** A review that keeps each answer, a settings page, a title screen: no guard. The line under
+  the hint is worth reading only while it is true.
 - **One way back on the screen.** When the runtime has these hooks (`typeof PAD.guard === "function"`, both came in
   1.9.0), an app that listens to `"back"` may drop its own back or quit cross from its top-left corner; on older
   runtimes it keeps it. `sdk/lo-learn.js` 0.4.0 does both for a learning app (`LoLearn.leave`, `m.noQuit`).
-- A new run starts unguarded and not listening; the state ends with the app. One exception, for the player's own
-  programs in Scripts (runtime 1.22.9): HOME is held from the start until the program calls `PAD.guard`, with a line or
-  with `null`; its ◂ stays a tap.
+- A new run starts unguarded and not listening; the state ends with the app. For the player's own programs in Scripts
+  the hint says that unsaved progress is lost until the program calls `PAD.guard`, with a line or with `null`.
 - In `sdk/dev.html` the **◂ Back** button sends the same event while the app listens, and the guard's state is shown
   beside it.
 

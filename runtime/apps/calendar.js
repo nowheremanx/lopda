@@ -638,7 +638,9 @@ function petOpenDay(n){
 }
 LP.calendar={upcoming:petUpcoming, open:petOpenDay};
 
-LP.builtin({id:"calendar", label:"app.calendar", icon:dateIcon, view:"cal", keepPad:true,
+/* a date being written is not kept: HOME wants a hold then (decisions.md section 143) */
+if(LP.addLeaveGuard) LP.addLeaveGuard(function(key){ return key==="home" && !$("v-cal").hidden && C.sheet==="add" && C.form && C.form.name.trim() ? tr("cal.guard") : null; });
+LP.builtin({id:"calendar", label:"app.calendar", icon:dateIcon, view:"cal", quick:true, keepPad:true,
   open:function(){ openCal(); },
   tag:tag,
   leave:function(){ C.sheet=""; C.form=null; startHeld=false; renderSheet(); },
