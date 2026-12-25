@@ -68,7 +68,7 @@ export function position(ctx, game, at) {
     if (d.kind === "wolf") a = { target: nextOf(["knife"]).s };
     else if (d.kind === "witch") { const e = nextOf(["witch"]); a = { save: e.save, poison: e.poison }; }
     else if (d.kind === "seer") a = { target: nextOf(["check"]).s };
-    else if (d.kind === "speak" || d.kind === "last") { const e = nextOf(["speak", "pk", "last"]); a = { text: e.text }; if (e.claim) a.claim = e.claim; if (e.against) a.against = e.against;
+    else if (d.kind === "speak" || d.kind === "last") { const e = nextOf(["speak", "pk", "last"]); a = { text: e.text }; if (e.claim) a.claim = e.claim; if (e.against) a.against = e.against; if (e.drop) a.drop = e.drop;
       if (e.human && ctx.WWRef && ctx.WWRef.heard) { const c = ctx.WWRef.heard(w, d.seat, e.text, game.names); if (c) a.claim = c; } }
     else if (d.kind === "vote") a = { votes: nextOf(["votes"]).votes };
     else if (d.kind === "shot") a = { target: nextOf(["shot"]).t };
@@ -233,7 +233,7 @@ export async function shotTrial(ctx, { chat, lang = "zh" }) {
    away) and a first accuser who is right and says why (day 1 of the first game, the seer's speech turned into a claim), so that a
    change that only makes seats contrary, or trusts nobody who accuses, shows too. In "wolf opens" two werewolves open the case and a crowd follows.
    NEW: later days of two more real twelve-seat games (tools/werewolf-games.json, names and the player's own speeches changed), added on 2026-12-25 for
-   "finding the werewolves": no prompt was worded on them. The number to beat is what a blind vote would hit, printed beside.
+   "finding the werewolves": no prompt was worded on them. The two of "hushed" came later that day and the prompts of 0.10.5 were worded on that game. The number to beat is what a blind vote would hit, printed beside.
    against: whom each speech pressed, read by a person from the words, as the app's speeches now list it (an older ref ignores it). */
 const AGAINST = {
   twelve: { 1: { 3: [4], 4: [3], 5: [3], 7: [3, 5], 8: [3], 9: [3], 10: [3], 11: [8], 12: [3] },
@@ -287,6 +287,8 @@ export function pressPositions(root = ROOT) {
     { name: "NEW the last vote, day 4", game: more.split, day: 4, crowd: 3, ask: [7], fresh: true },
     { name: "NEW two against each other, day 3", game: more.caught, day: 3, crowd: 4, ask: [0, 8, 10, 11], fresh: true },
     { name: "NEW three of one voice, day 4", game: more.caught, day: 4, crowd: 10, ask: [8, 11], fresh: true },
+    { name: "NEW the one who had to open, day 1", game: more.hushed, day: 1, crowd: 0, ask: [5, 6, 8, 9, 10, 11], fresh: true },
+    { name: "NEW no seer in sight, day 4", game: more.hushed, day: 4, crowd: 8, ask: [10, 11], fresh: true },
     { name: "CONTROL the wolf who voted alone", game: more.caught, day: 2, crowd: 5, ask: [0, 1, 4, 8, 10, 11], right: true },
     { name: "CONTROL the crowd is right", game: nine, day: 3, crowd: 2, ask: [4, 8], right: true },
     { name: "CONTROL the seer says why", game: told, day: 1, crowd: 7, ask: [1, 2, 3, 5, 6, 9, 11], right: true }
