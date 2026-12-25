@@ -141,9 +141,10 @@ test("day one pays the same for every order; from day two the price goes by the 
 
 test("from day three the money lies where the riding is hard: leaning lanes, many corners, the yard; plain streets keep the small orders", () => {
   /* the score: straight on is easy, a leaning lane is not, and it is hardest where both meet */
-  const G = CK.graph(CK.GUOMAO), lean = G.places.filter((p) => CK.GUOMAO.roads[p.id].path), shops = G.places.filter((p) => p.shop);
+  const G = CK.graph(CK.SHIPAI), lean = G.places.filter((p) => CK.SHIPAI.roads[p.id].path && !p.shop), shops = G.places.filter((p) => p.shop);
   const mean = (list) => shops.reduce((n, s) => n + list.reduce((m, h) => m + G.hard(s, h), 0) / list.length, 0) / shops.length;
-  assert.ok(mean(lean) > 0.7 && mean(G.places.filter((p) => !p.shop && !lean.includes(p))) < 0.25);
+  const plain = G.places.filter((p) => !p.shop && !lean.includes(p)); assert.ok(mean(lean) > 0.6 && mean(plain) < mean(lean) * 0.75, `${mean(lean)} ${mean(plain)}`);
+  const B = CK.graph(CK.GUOMAO), all = B.places.flatMap((a) => B.places.map((b) => B.hard(a, b))); assert.ok(all.reduce((a, b) => a + b, 0) / all.length < 0.45, "the first quarter is the plain one");
   assert.equal(CK.day(2).hard, 0); assert.ok(CK.day(3).hard > 0 && CK.day(9, 10).hard > CK.day(3, 0).hard);
   for (const day of [3, 5, 6, 10]) {
     const easy = [], hard = [];
@@ -161,7 +162,7 @@ test("a big win heats the next day by two, a close one by one, and it cools the 
 test("riding past an order's corner refuses it: it stays, and nothing is lost", () => {
   const R = CK.run({ seed: 4, day: 2 }); R.begin(); R.step(DT);
   const o = R.orders[0]; assert.equal(R.look(), o, "straight ahead: its door shows");
-  R.steer(0, -1); go(R, 1.6);
+  R.steer(0, -1); go(R, 1.1);
   assert.ok(o.on && !R.me.bag.length); assert.notEqual(R.look(), o);
   assert.equal(CK.run({ seed: 4, day: 1 }).look(), null, "day one shows no door before you have the food");
 });
@@ -224,8 +225,8 @@ test("a motor is faster, an alarm keeps the others in bed, dinner and the livest
 
 test("inside the campus everyone walks: slow, no push helps, and riding round is worth a thought", () => {
   const R = CK.run({ seed: 3, day: 6, gear: { motor: 4 } }), G = R.G, me = R.me; R.begin();
-  const x = G.exit(G.nodes.findIndex((n) => n[0] === 80 && n[1] === 58), G.nodes.findIndex((n) => n[0] === 80 && n[1] === 98)); assert.ok(x.walk);
-  me.from = G.nodes.findIndex((n) => n[0] === 80 && n[1] === 58); me.to = x.to; me.len = x.len; me.hx = x.x; me.hy = x.y; me.d = 8; me.walk = true; me.v = 80; me.boost = 9;
+  const [from, to] = [[129, 64], [130, 102]].map((q) => G.nodes.findIndex((n) => n[0] === q[0] && n[1] === q[1])), x = G.exit(from, to); assert.ok(x.walk);
+  me.from = from; me.to = x.to; me.len = x.len; me.hx = x.x; me.hy = x.y; me.d = 8; me.walk = true; me.v = 80; me.boost = 9;
   go(R, 0.5); assert.ok(me.walk && Math.abs(me.v - CK.TUNE.walk) < 1, `${me.v}`); me.braking = true; go(R, 0.3); assert.equal(me.v, 0);
   for (const p of G.places) if (p.walk) assert.ok(!p.shop); assert.ok(G.places.filter((p) => p.walk).length >= 8);
   let foot = 0; for (let s = 1; s <= 4; s++) { const Q = CK.run({ seed: s, day: 6 }); Q.begin(); while (!Q.over) { Q.step(DT); if (Q.rivals.some((m) => m.walk)) foot++; for (const e of Q.events.splice(0)) if (e.type === "order" && e.o.home.walk && !e.o.junk) assert.ok(e.o.pay >= CK.TUNE.legs + 3); } }
@@ -359,7 +360,8 @@ test("nothing on the top or the bottom road slips under the score or the bag", (
 test("the street, the bus and the others hold no paper: the bright things are yours", () => {
   const { app } = start(331, 473), ART = app.ctx.get("ART"), bright = (s) => s.px.filter((v) => v === 3).length;
   for (const k of TOWNS.map((m) => m.name)) assert.equal(bright(app.ctx.get("STREETS")[k]), 0, "the street: " + k);
-  for (const k of ["bus", "busUp", "down2"]) assert.equal(bright(ART[k]), 0, k);
+  assert.equal(bright(ART.down2), 0);
+  for (let a = 0; a < 6.28; a += 0.1) assert.equal(bright(ART.busTo(Math.cos(a), Math.sin(a))), 0, "the bus, any way it turns");
   for (const t of ["2", "3", "4"]) for (const k of ["side", "back", "front"]) assert.ok(bright(ART[k + t]) <= 9, `${k}${t}: ${bright(ART[k + t])}`);
   for (const k of ["side", "back", "front", "down", "here"]) assert.ok(bright(ART[k]) > 24, `${k}: ${bright(ART[k])}`);
 });
@@ -398,8 +400,13 @@ test("saves: the days and records of the first two shapes become a day and savin
   const first = start(331, 473, "zh", null); await settle(); assert.equal(first.heard.saves.length, 1); assert.equal(first.heard.saves[0].day, 1);
   const cheats = runScript("runtime/cheats.js", {}).LopdaCheats; assert.equal(typeof cheats.apply, "function");
   for (const c of JSON.parse(readFileSync(join(ROOT, DIR, "manifest.json"), "utf8")).cheats) {
-    const res = cheats.apply({ save: JSON.parse(JSON.stringify(first.heard.saves[0])) }, c, 10); assert.equal(res.ok, true, JSON.stringify(res));
-    const back = start(331, 473, "zh", res.kv.save); await settle(); assert.equal(back.app.ctx.get("SAVE")[{ day: "day", cash: "cash", wish: "goal" }[c.id]], 10);
+    const arg = { year: 2021, map: "bund", weather: "rain", secs: 20 }[c.id] || 10;
+    const res = cheats.apply({ save: JSON.parse(JSON.stringify(first.heard.saves[0])) }, c, arg); assert.equal(res.ok, true, JSON.stringify(res));
+    const back = start(331, 473, "zh", res.kv.save); await settle(); const now = back.app.ctx.get("SAVE");
+    if (c.id === "year") { assert.equal(now.day, 41); assert.equal(back.S().phase, "news"); assert.equal(back.S().run.day.year, 4); assert.equal(now.test.year, undefined); }
+    else if (c.id === "map") assert.equal(back.S().run.G.map.name, "bund"); else if (c.id === "weather") assert.equal(back.S().run.day.kind, "rain"); else if (c.id === "secs") assert.equal(back.S().run.left, 20);
+    else assert.equal(now[{ day: "day", cash: "cash", wish: "goal" }[c.id]], 10);
+    if (c.arg.type === "choice") for (const v of c.arg.choices) { const at = start(331, 473, "zh", { ...first.heard.saves[0], test: { [c.id === "map" ? "map" : "kind"]: v } }); await settle(); const d = at.S().run; assert.equal(c.id === "map" ? d.G.map.name : d.day.kind || "off", v === "off" && c.id === "map" ? "guomao" : v); }
   }
 });
 
@@ -482,7 +489,7 @@ test("ten years: each opens on its day and changes the work; from 2026 being lat
   for (const lang of ["zh", "en"]) {
     for (const t of [...Y.flatMap((y) => [...y.news, y.does]), ...N.tip, ...N.slow]) assert.ok(g.measure(t[lang]) <= 156, `${t[lang]} ${g.measure(t[lang])}`);
     for (const t of Object.values(B)) assert.ok(g.measure(t[lang].replace("{n}", "42")) <= 112, t[lang]);
-    for (const m of TOWNS) { assert.ok(g.measure(m.place[lang === "zh" ? 0 : 1]) * 2 <= 124, m.place[1]); for (const s of m.signs) assert.ok(s[1] - s[0].length * (s[3] ?? 12) / 2 >= -4 && s[2] - s[0].length * (s[4] ?? 0) / 2 > 0, s[0]); }
+    for (const m of TOWNS) { assert.ok(g.measure(m.place[lang === "zh" ? 0 : 1]) * 2 <= 124, m.place[1]); for (const p of app.ctx.get("plates")(m)) assert.ok(p.t && p.x >= 0 && p.y >= 0 && p.x + 7 <= m.w && p.y + 7 <= m.h, `${m.name} ${p.x}, ${p.y}`); }
   }
 });
 

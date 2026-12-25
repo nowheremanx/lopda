@@ -9,7 +9,7 @@ var newer = false;            /* a save from a later version of the game is neve
 function keep() { if (newer) return; try { game.save("save", SAVE); } catch (e) { /* a full or closed store costs the record, not the ride */ } }
 
 var WORDS = {
-  title: T({ zh: "单王", en: "COURIER" }), enter: T({ zh: "进入游戏", en: "Play" }), pitch: T({ zh: "三分钟一局，十年一个人", en: "3 minutes a ride, 10 years" }), read: T({ zh: "知道了", en: "All right" }), does: T({ zh: "路上的变化", en: "What changes" }), go: T({ zh: "滑到底，开骑", en: "Slide to ride" }), keys: T({ zh: "方向键转弯，X / A 刹车", en: "Arrows turn, X / A: brake" }),
+  title: T({ zh: "单王", en: "COURIER" }), enter: T({ zh: "进入游戏", en: "Play" }), pitch: T({ zh: "三分钟一局，十年一个人", en: "3-minute rides. A 10-year story." }), read: T({ zh: "知道了", en: "All right" }), does: T({ zh: "路上的变化", en: "What changes" }), go: T({ zh: "滑到底，开骑", en: "Slide to ride" }), keys: T({ zh: "方向键转弯，X / A 刹车", en: "Arrows turn, X / A: brake" }),
   you: T({ zh: "你", en: "YOU" }), day: T({ zh: "第 {n} 天", en: "DAY {n}" }), wave: T({ zh: "一路畅通", en: "OPEN ROAD" }),
   hold: T({ zh: "按住不动是刹车", en: "Hold = brake" }), holdKey: T({ zh: "X / A 是刹车", en: "X / A = brake" }),
   full: T({ zh: "装满了", en: "Full!" }), late: T({ zh: "超时", en: "LATE" }),
@@ -28,7 +28,7 @@ var WORDS = {
   /* each new day says its one new thing, over the score, while you already ride */
   news: { 2: T({ zh: "骑过去是接，拐开是不接", en: "Ride by = take it" }), 3: T({ zh: "平台：3 个垃圾单换金单", en: "APP: 3 junk = 1 gold" }), 4: T({ zh: "黑气泡是催命鬼，超时倒扣", en: "Black = in a hurry. Fines!" }), hard: T({ zh: "平台：越难送，给得越多", en: "APP: hard doors pay more" }),
     /* a new part of town, on its first day */
-    BUND: T({ zh: "两边的桥上没有公交", en: "Side bridges: no bus" }), WUDAOKOU: T({ zh: "校园里只能走路送", en: "Campus: you go in on foot" }), SHIPAI: T({ zh: "村里全是斜巷子", en: "The village: leaning lanes" }), WUJIAO: T({ zh: "五条大路，没有直路", en: "Five roads, none straight" }), JIEFANG: T({ zh: "石阶要走着送", en: "The stairs: on foot" }), ZHUJIANG: T({ zh: "广场和人行桥只能走", en: "Square, footbridge: walk" }),
+    BUND: T({ zh: "四川路桥上没有公交", en: "Third bridge: no bus" }), WUDAOKOU: T({ zh: "校园里只能走路送", en: "Campus: you go in on foot" }), SHIPAI: T({ zh: "村里全是斜巷子", en: "The village: leaning lanes" }), WUJIAO: T({ zh: "五条大路，没有直路", en: "Five roads, none straight" }), JIEFANG: T({ zh: "石阶要走着送", en: "The stairs: on foot" }), ZHUJIANG: T({ zh: "广场和人行桥只能走", en: "Square, footbridge: walk" }),
     long: T({ zh: "公交换车：加长版", en: "New bus: a long one" }), fast: T({ zh: "公交换车：快线，不等人", en: "New bus: the express" }), pair: T({ zh: "公交：后面还跟着一辆", en: "New bus: they come in twos" }),
     sale: T({ zh: "平台：大促，单多价低", en: "APP: sale! Many, cheap" }), nags: T({ zh: "平台：今天催命鬼多", en: "APP: hurry day" }), rain: T({ zh: "暴雨：单子多，每单加钱", en: "Heavy rain: more, dearer" }), jam: T({ zh: "晚高峰：公交多，单价高", en: "Jam: more buses, more pay" }) },
   /* the shelf at home: a name, what it does, what is said when you buy it */
@@ -50,9 +50,10 @@ var WHO = {
   xue: { name: T({ zh: "学霸", en: "XUE" }), art: "4", enter: T({ zh: "我都算过了", en: "I did the math" }), steal: [T({ zh: "果然在这", en: "As computed" })], camp: T({ zh: "下一单在这", en: "Next one: here" }) }
 };
 
+var MOODS = ["rain", "jam", "sale", "nags", "long", "fast", "pair"];
 var first = true;             /* the cover has not been left yet */
 function fresh() {
-  var run = CK.run({ day: SAVE.day, heat: SAVE.heat, gear: SAVE.gear, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0 });
+  var run = CK.run({ day: SAVE.day, heat: SAVE.heat, gear: SAVE.gear, test: SAVE.test, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0 });
   run.begin();
   S = { run: run, phase: titleMenu || first ? "title" : "ready", t: 0, pops: [], puffs: [], toast: null, say: null, show: [run.me].concat(run.rivals).map(face), bump: [0, 0], day: SAVE.day, street: STREETS[run.G.map.name], signs: plates(run.G.map), lead: false, chainT: 0, hint: 0, endT: 0,
     slide: { x: 0, held: false, auto: false, hop: 0, step: 0 }, pick: 0 };
@@ -63,14 +64,22 @@ function inRoom(text) { fresh(); S.phase = "room"; S.sel = keyed ? 6 : -1; S.toa
 function enter() { titleDown(); first = false; touch = null; fresh(); if (SAVE.day > 1 || SAVE.cash) goHome(); }
 /* a new year is read once, on the way in */
 function goHome(text) { inRoom(text); if (CK.year(SAVE.day) > SAVE.year) { S.phase = "news"; S.wishT = 0; } }
-/* the names of the streets, written along them as on a map, a character at a time */
+/* the names of the streets, small and along them, as on a map: from left to right, or down a road that is steeper than that */
 function plates(M) {
   var out = [];
+  function name(text, x, y, dx, dy, tone, ave) { for (var i = 0, n = text.length; i < n; i++) out.push({ t: CK.NAMES[text[i]], x: Math.round(x + (i - (n - 1) / 2) * dx) - 3, y: Math.round(y + (i - (n - 1) / 2) * dy) - 3, tone: tone, ave: ave, back: tone === DARK ? MID : M.rivers.length ? INK : DARK }); }
   M.signs.forEach(function (s) {
-    var dx = s[3] == null ? 12 : s[3], dy = s[4] || 0, n = s[0].length, i;
-    for (i = 0; i < n; i++) out.push({ t: s[0][i], x: Math.round(s[1] + (i - (n - 1) / 2) * dx) - 6, y: Math.round(s[2] + (i - (n - 1) / 2) * dy) - 7, tone: s[5] || DARK });
+    var a = M.nodes[s[1][0]], b = M.nodes[s[1][s[1].length - 1]], x = b[0] - a[0], y = b[1] - a[1], l = Math.sqrt(x * x + y * y), steep = Math.abs(y) > Math.abs(x);
+    if ((steep ? y : x) < 0) l = -l;
+    var step = Math.max(8, Math.min(10, (Math.abs(l) - 10) / s[0].length)) / l, mid = s[1].length > 2 && s[1].length % 2 ? M.nodes[s[1][s[1].length >> 1]] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    name(s[0], mid[0], mid[1], x * step, y * step, DARK, M.roads.some(function (e) { return e.ave && s[1].indexOf(e.a) >= 0 && s[1].indexOf(e.b) >= 0; }));
   });
+  M.waters.forEach(function (w) { name(w[0], w[1], w[2], w[3], w[4], MID); });
   return out;
+}
+function plate(g, p) {
+  if (p.ave || p.tone === MID) g.rect(p.x - 1, p.y - (p.ave ? 0 : 1), 9, p.ave ? 7 : 9, p.back);          /* dashes, waves and grass stop for a name */
+  for (var j = 0; j < 7; j++) { var r = parseInt(p.t.substr(j * 2, 2), 16); for (var i = 0; i < 8; i++) if (r >> (7 - i) & 1) g.rect(p.x + i, p.y + j, 1, 1, p.tone); }
 }
 /* the wish that is next, whether the money is there, and whether somebody already cheers for you every day */
 function next() { return CK.GOALS[SAVE.goal] || null; }
@@ -352,8 +361,7 @@ function paint(g) {
   if (S.phase === "news") { page(g); return; }
   g.origin(0, TOP); g.clip(0, 0, W, CK.GUOMAO.h);
   g.sprite(S.street, 0, 0);
-  /* (the dashes in the middle of an avenue stop for its name) */
-  S.signs.forEach(function (p) { if (p.tone === DARK) g.rect(p.x, p.y + 6, 12, 2, MID); g.text(p.t, p.x, p.y, { color: p.tone }); });
+  S.signs.forEach(function (p) { plate(g, p); });
   bus(g, R.bus);
   if (R.day.kind === "rain") for (var i = 0; i < 30; i++) g.rect((i * 37 + 200 - Math.floor(game.time * 30 + i * 7) % 160) % 160, (i * 53 + Math.floor(game.time * 200)) % 180, 1, 4, i % 3 ? DARK : MID);
   S.puffs.forEach(function (p) { g.sprite(p.t > 0.18 ? ART.puff : ART.puff1, p.x - 2, p.y - 2, { color: PAPER }); });
@@ -389,18 +397,18 @@ function bus(g, c) {
 }
 /* dark road from one point of the lane to another, with the arrows; the express has its arrows closer and faster */
 function lane(g, c, nose, till) {
-  var end = c.way.end, from = Math.max(0, Math.min(nose, till)), to = Math.min(end, Math.max(nose, till)), quick = c.kind === "fast", gap = quick ? 8 : 14, i, n, k;
+  var way = c.way, end = way.end, from = Math.max(0, Math.min(nose, till)), to = Math.min(end, Math.max(nose, till)), quick = c.kind === "fast", gap = quick ? 8 : 14, i, n, k, q;
   if (to <= from) return;
-  if (c.way.h) g.rect(from, c.y - 4, to - from, 9, INK); else g.rect(c.x - 4, from, 9, to - from, INK);
+  function place(d) { var q = way.at(d), hx = q.hx * c.s, hy = q.hy * c.s; return { x: q.x - 5 * hy, y: q.y + 5 * hx, hx: hx, hy: hy }; }
+  for (i = from; i < to; i += 2) { q = place(i); var flat = Math.abs(q.hx) > 0.99, up = Math.abs(q.hy) > 0.99; if (flat) g.rect(Math.round(q.x), Math.round(q.y) - 4, 2, 9, INK); else if (up) g.rect(Math.round(q.x) - 4, Math.round(q.y), 9, 2, INK); else { g.rect(Math.round(q.x) - 2, Math.round(q.y) - 4, 5, 9, INK); g.rect(Math.round(q.x) - 4, Math.round(q.y) - 2, 9, 5, INK); } }
   for (i = (Math.floor(game.time * (quick ? 110 : 60)) % gap) - gap; i < end + gap; i += gap) {
     n = c.s > 0 ? i : end - i; if (n < from + 2 || n > to - 2) continue;
-    for (k = -2; k < 3; k++) { var a = n - c.s * Math.abs(k); if (c.way.h) g.rect(a, c.y + k, 2, 1, MID); else g.rect(c.x + k, a, 1, 2, MID); }
+    q = place(n); for (k = -2; k < 3; k++) { var a = Math.abs(k); g.rect(Math.round(q.x - q.hx * a - q.hy * k), Math.round(q.y - q.hy * a + q.hx * k), Math.abs(q.hx) >= Math.abs(q.hy) ? 2 : 1, Math.abs(q.hx) >= Math.abs(q.hy) ? 1 : 2, MID); }
   }
 }
 function coach(g, c, p) {
-  var parts = c.len > 40 ? [p + c.s * 13, p - c.s * 13] : [p], tone = c.kind === "fast" ? { map: [0, 2, 1, 3] } : {};
-  if (parts.length > 1) { if (c.way.h) g.rect(p - 3, c.y - 3, 6, 7, INK); else g.rect(c.x - 3, p - 3, 7, 6, INK); }
-  parts.forEach(function (q) { if (c.way.h) g.sprite(ART.bus, q - 13, c.y - 4, { flip: c.s < 0, map: tone.map }); else g.sprite(ART.busUp, c.x - 4, q - 13, { flipY: c.s < 0, map: tone.map }); });
+  var parts = c.len > 40 ? [p - c.s * 13, p + c.s * 13] : [p], tone = c.kind === "fast" ? { map: [0, 2, 1, 3] } : {};
+  parts.forEach(function (d) { var q = c.way.at(d), hx = q.hx * c.s, hy = q.hy * c.s; g.sprite(ART.busTo(hx, hy), Math.round(q.x - 5 * hy) - 14, Math.round(q.y + 5 * hx) - 14, { map: tone.map }); });
 }
 function rider(g, r) {
   var m = r.m, f = r.f, tail = r.n ? WHO[m.who].art : "", x = Math.round(f.x), y = Math.round(f.y);
@@ -662,7 +670,11 @@ Promise.resolve(game.load("save")).then(function (d) {
     SAVE.day = Math.max(1, n(d.day, 99999)); SAVE.cash = n(d.cash, 9999999); SAVE.wins = n(d.wins, 99999); SAVE.best = n(d.best, 99999); SAVE.goal = n(d.goal, CK.GOALS.length); SAVE.year = typeof d.year === "number" ? LoGame.clamp(Math.floor(d.year), -1, CK.YEARS.length - 1) : -1; SAVE.heat = LoGame.clamp(Math.floor(d.heat) || 0, CK.HEAT[0], CK.HEAT[1]);
     THINGS.forEach(function (w) { SAVE.gear[w] = n(d.gear && d.gear[w], CK.SHOP[w].price.length); });
     if (inLove()) SAVE.gear.mood = 1;
+    /* what a cheat set: it holds until it is set back to off */
+    var q = d.test || {}, map = String(q.map).toUpperCase();
+    SAVE.test = { map: CK.TOWNS.some(function (t) { return t[0] === map; }) ? map : "", kind: MOODS.indexOf(q.kind) >= 0 ? q.kind : "", secs: q.secs >= 5 && q.secs < 180 ? Math.floor(q.secs) : 0 };
+    if (q.year >= CK.FIRST && q.year < CK.FIRST + CK.YEARS.length) { SAVE.day = (Math.floor(q.year) - CK.FIRST) * CK.YEAR + 1; SAVE.year = Math.floor(q.year) - CK.FIRST - 1; keep(); }
   }
   if (titleMenu) titleMenu.set({ note: titleNote() });
-  if (S.phase === "ready" && (SAVE.day > 1 || SAVE.cash)) goHome();
+  if (S.phase === "ready" && (SAVE.day > 1 || SAVE.cash)) goHome(); else if (S.phase === "ready" && SAVE.test) fresh();
 }).catch(function () { /* an unreadable save: day one, and it is written over at the next result */ });
