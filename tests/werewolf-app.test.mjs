@@ -217,7 +217,10 @@ const walk = (el, out = []) => { out.push(el); (el.children || []).forEach((c) =
 /* the open question's panel: the newest child of #act while a question is open (the fake DOM keeps old children) */
 const actPanel = (app) => (app.els.act.getAttribute("data-open") === "1" ? app.els.act.children[app.els.act.children.length - 1] : null);
 const actButtons = (app) => { const p = actPanel(app); return p ? walk(p).filter((e) => e.getAttribute && e.getAttribute("data-v") != null) : []; };
-const actText = (app) => { const p = actPanel(app); return p ? text(p) : ""; };
+/* the question: an ordinary speech has it in the empty box */
+const actText = (app) => { const p = actPanel(app); return p ? text(p) + " " + walk(p).map((e) => e.placeholder || "").join(" ") : ""; };
+/* the one key beside the box: it passes while the box is empty and says what is in it */
+const sayKey = (b) => /^(say|pass)$/.test(b.getAttribute("data-v"));
 /* a game where your seat holds role, found by trying seeds; returns {p, app} with the game just started */
 async function seated(role, opts = {}) {
   for (let seed = 1; seed < 400; seed++) {
@@ -269,7 +272,7 @@ async function playThrough(p, app, say = "我是好人，先听听。") {
     if (kind === "speech") {
       const inp = walk(actPanel(app)).find((e) => e.id === "say");
       inp.value = say;
-      click(bs.find((b) => b.getAttribute("data-v") === "say"));
+      click(bs.find(sayKey));
     } else if (kind === "potions") click(bs.find((b) => b.getAttribute("data-v") === "save") || bs.find((b) => b.getAttribute("data-v") === "none"));
     else click(bs.find((b) => /^\d$/.test(b.getAttribute("data-v"))));
   }
@@ -424,8 +427,8 @@ test("out with last words to say, you see nothing new until they are said; said 
         assert.match(q, /说完以后亮出/);
         assert.equal(app.els.thinkBtn.hidden, true, "no thoughts switch yet");
         const way = found.pass <= found.say ? "pass" : "say";
-        if (way === "say") { walk(actPanel(app)).find((e) => e.id === "say").value = ""; }
-        click(bs.find((b) => b.getAttribute("data-v") === way));
+        if (way === "say") { walk(actPanel(app)).find((e) => e.id === "say").value = "我是好人。"; }
+        click(bs.find(sayKey));
         found[way]++;
         await run(app, () => !lastDue(p.saves.game), 50);
         const g2 = p.saves.game, log = text(app.els.log);
@@ -438,7 +441,7 @@ test("out with last words to say, you see nothing new until they are said; said 
         break;
       }
       const kind = /轮到你发言|再说一次/.test(q) ? "speech" : /投票|重投/.test(q) ? "vote" : /被刀的是|解药用掉了/.test(q) ? "potions" : "pick";
-      if (kind === "speech") { walk(actPanel(app)).find((e) => e.id === "say").value = "我先听听。"; click(bs.find((b) => b.getAttribute("data-v") === "say")); }
+      if (kind === "speech") { walk(actPanel(app)).find((e) => e.id === "say").value = "我先听听。"; click(bs.find(sayKey)); }
       else if (kind === "potions") click(bs.find((b) => b.getAttribute("data-v") === "none"));
       else if (kind === "vote") click(bs.find((b) => /^\d$/.test(b.getAttribute("data-v")) && +b.getAttribute("data-v") !== p.saves.game.me) || bs[0]);
       else click(bs.find((b) => /^\d$/.test(b.getAttribute("data-v"))));
@@ -572,7 +575,7 @@ test("in your own game the export waits until the cards are shown to you", async
     const bs = actButtons(app);
     if (!bs.length) continue;
     const say = walk(actPanel(app)).find((e) => e.id === "say");
-    if (say) { say.value = "我先听听。"; click(bs.find((b) => b.getAttribute("data-v") === "say")); }
+    if (say) { say.value = "我先听听。"; click(bs.find(sayKey)); }
     else click(bs.find((b) => b.getAttribute("data-v") === "none") || bs.find((b) => /^\d$/.test(b.getAttribute("data-v"))));
   }
   assert.ok(seenHidden);
@@ -696,7 +699,8 @@ test("every turn carries the public board: seer claims with their checks and eac
   const seats = new Set(voted.map((c) => c.who));
   assert.ok(seats.size >= 3, "for every seat alike");
   const sys = p.calls[0].messages[0].content;
-  assert.match(sys, /Take a side every time you speak/);
+  assert.match(sys, /Every time you speak, say whom you trust or suspect, how sure you are/);
+  assert.match(sys, /A weak suspicion stays weak/);
   assert.match(sys, /at most 160 characters, shorter is fine\): first what you know for certain/);
 });
 test("tools/werewolf-ai.mjs compares the prompts at a git ref with the working tree on the same seeds", async () => {
@@ -868,10 +872,10 @@ test("nine seats: 开一局 and 观战 ask six or nine on a page of their own, k
   assert.match(text(setup(app, "start")), /开始.*6 人，AI 初级，约 9 万 token/, "the key that starts says what it starts and what it costs");
   press("right");
   assert.match(setup(app, "n9").className, /primary/);
-  assert.match(text(setup(app, "start")), /9 人，AI 初级，约 18 万 token/);
+  assert.match(text(setup(app, "start")), /9 人，AI 初级，约 19 万 token/);
   click(setup(app, "n12"));
   assert.match(text(app.els.boards), /4 狼、预女猎白、4 平民/);
-  assert.match(text(setup(app, "start")), /12 人，AI 初级，约 34 万 token/);
+  assert.match(text(setup(app, "start")), /12 人，AI 初级，约 37 万 token/);
   assert.equal(p.saves.seats, undefined, "a choice starts nothing");
   press("b");
   assert.equal(app.els.seatsPage.hidden, true, "B goes back to the menu");
@@ -960,7 +964,7 @@ test("nine seats: as the hunter you shoot before anything is shown to you, and t
     }
     if (!bs.length) continue;
     const say = walk(actPanel(app)).find((e) => e.id === "say");
-    if (say) { say.value = "我先听听。"; click(bs.find((b) => b.getAttribute("data-v") === "say")); }
+    if (say) { say.value = "我先听听。"; click(bs.find(sayKey)); }
     else click(bs.find((b) => b.getAttribute("data-v") === "none") || bs.find((b) => /^\d$/.test(b.getAttribute("data-v"))));
   }
   assert.ok(asked, "the hunter was asked to shoot");
@@ -1058,7 +1062,7 @@ test("a half-typed speech survives a pause and a reload, in the same question on
   const say2 = walk(app2.els.act).filter((e) => e.id === "say").pop();
   assert.equal(say2.value, "我觉得 2 号");
   say2.value = "我觉得 2 号是狼。";
-  click(walk(app2.els.act).filter((e) => e.getAttribute && e.getAttribute("data-v") === "say").pop());
+  click(walk(app2.els.act).filter((e) => e.getAttribute && sayKey(e)).pop());
   assert.equal(q.saves.game.draft.text, "我觉得 2 号是狼。", "the box is let go of first; the words stay until they are said");
   await flush(); app2.advance(100); await flush();
   assert.equal(q.saves.game.draft, null, "said: the draft is gone");
@@ -1166,7 +1170,7 @@ test("your own speech may run to 200 characters, and every seat reads all of it"
   await run(app, () => walk(app.els.act).some((e) => e.id === "say"), 6000);
   const say = walk(app.els.act).find((e) => e.id === "say"), long = "我把前面的话都听了一遍，".repeat(16) + "就投三号。";
   assert.ok(long.length > 190 && long.length <= 200); assert.equal(say.maxLength, 200);
-  say.value = long; click(actButtons(app).find((b) => b.getAttribute("data-v") === "say"));
+  say.value = long; click(actButtons(app).find(sayKey));
   await run(app, () => p.calls.some((c) => c.messages.some((m) => m.content.includes(long))), 6000);
   assert.ok(p.saves.game.w.events.some((e) => e.text === long));
 });
@@ -1307,7 +1311,7 @@ test("twelve seats: the third choice, two rows of six, a whole watched game, lin
     await run(app, () => false, 5);
     pick(app, "watch", 12);
     assert.match(text(app.els.boards), /4 狼、预女猎白、4 平民/);
-    assert.match(text(setup(app, "start")), /12 人，AI 初级，约 34 万 token/);
+    assert.match(text(setup(app, "start")), /12 人，AI 初级，约 37 万 token/);
     await run(app, () => p.saves.game && p.saves.game.post, 9000);
     const g = p.saves.game;
     assert.equal(g.names.length, 12); assert.equal(new Set(g.names.join("").replace(/七七|豆豆/g, "七豆")).size >= 20, true);
@@ -1338,13 +1342,14 @@ test("as a werewolf you may attack your own, on a line apart, with a second pres
   assert.match(actText(app), /或者刀自己人，骗女巫的解药/);
   assert.match(actText(app), /狼队说好：要跳预言家就由.*跳/, "who claims the seer is agreed with your teammate");
   const g = p.saves.game, own = g.w.roles.map((r, k) => k).filter((k) => g.w.roles[k] === "wolf");
-  const bs = actButtons(app), seatsIn = bs.map((b) => +b.getAttribute("data-v"));
+  const seatBtns = () => actButtons(app).filter((b) => /^\d+$/.test(b.getAttribute("data-v")));
+  const bs = seatBtns(), seatsIn = bs.map((b) => +b.getAttribute("data-v"));
   assert.deepEqual(seatsIn.slice(-3), own, "the three of you come last");
   assert.equal(seatsIn.length, 9);
   click(bs[bs.length - 1]); await flush();
   assert.match(actText(app), /女巫不救，.* 就出局。再按一次确定/);
   assert.ok(!p.saves.game.w.events.some((e) => e.k === "knife"), "one press does nothing");
-  click(actButtons(app).pop());
+  click(seatBtns().pop());
   await run(app, () => p.saves.game.w.events.some((e) => e.k === "knife"), 3000);
   assert.equal(p.saves.game.w.events.find((e) => e.k === "knife").s, own[2]);
   /* and it is said again when you speak, unless it has been done */
@@ -1517,7 +1522,7 @@ async function keptShot(opts, mid) {
     const bs = actButtons(app);
     if (!bs.length) continue;
     const say = walk(actPanel(app)).find((e) => e.id === "say");
-    if (say) { say.value = "我先听听。"; click(bs.find((b) => b.getAttribute("data-v") === "say")); }
+    if (say) { say.value = "我先听听。"; click(bs.find(sayKey)); }
     else { const b = bs.find((x) => ["none", "abstain", "sitout"].includes(x.getAttribute("data-v"))); if (b) click(b); }
   }
   assert.ok(mids > 3, "the hunter was asked");
@@ -1577,7 +1582,7 @@ test("the AI level is picked with the board, by finger or left and right, kept, 
   assert.notEqual(cost(), low, "a level is a price, and the price is shown");
   press("left");
   assert.match(text(app.els.boards), /查一次记录/);
-  assert.match(cost(), /6 人，AI 中级，约 15 万 token/);
+  assert.match(cost(), /6 人，AI 中级，约 16 万 token/);
   press("a");
   assert.deepEqual(p.saves.seats, { n: 6, level: 1 });
   await run(app, () => p.saves.game && p.saves.game.w.events.length > 2);
@@ -1710,6 +1715,65 @@ test("your own answer takes you to the end, wherever you were reading", async ()
   assert.equal(app.els.more.hidden, true);
   await run(app, () => p.saves.game.w.events.length > at, 200);
   assert.ok(p.saves.game.w.events.length > at);
+});
+test("scrolling back up the talk folds the question into one bar, answers nothing, and a tap opens it as it was", async () => {
+  for (const want of ["vote", "speech"]) {
+    const { p, app } = await seated("villager");
+    let guard = 0;
+    const box = () => walk(actPanel(app)).find((e) => e.id === "say");
+    while (guard++ < 6000 && !(actPanel(app) && (want === "vote" ? /把谁投出去/.test(actText(app)) : box()))) {
+      app.advance(100); await flush();
+      if (want === "vote" && actPanel(app) && box()) { box().value = "我先听听。"; click(actButtons(app).find(sayKey)); }
+    }
+    assert.ok(actPanel(app), want + ": the question is there");
+    const log = app.els.log, scroll = tall(app), at = p.saves.game.w.events.length, panel = actPanel(app);
+    if (want === "speech") { box().value = "我觉得 2 号"; box().listeners.input.forEach((f) => f({})); }
+    log.scrollTop = 700; scroll(650);
+    assert.notEqual(app.els.act.className, "fold", want + ": the log moving by itself folds nothing");
+    scroll(700);
+    log.listeners.touchmove.forEach((f) => f({}));
+    scroll(300);
+    assert.equal(app.els.act.className, "fold", want);
+    assert.equal(log.scrollTop, 300, want + ": the reader stands where they were");
+    await run(app, () => false, 600);
+    assert.equal(p.saves.game.w.events.length, at, want + ": a minute later the turn is still yours");
+    assert.equal(actPanel(app), panel, want + ": and the same panel is under the bar");
+    if (want === "vote") {
+      const bar = actButtons(app).find((b) => b.getAttribute("data-v") === "unfold");
+      assert.match(text(bar), /把谁投出去/, "the bar says what is asked");
+      click(bar);
+    } else {
+      assert.equal(box().value, "我觉得 2 号");
+      box().listeners.focus.forEach((f) => f({}));
+    }
+    assert.equal(app.els.act.className, "", want + ": open again");
+    assert.equal(log.scrollTop, 300);
+    if (want === "speech") { scroll(700); log.listeners.touchmove.forEach((f) => f({})); scroll(300); assert.equal(app.els.act.className, "", "while the keyboard is up a look back folds nothing"); }
+    click(want === "speech" ? actButtons(app).find(sayKey) : actButtons(app).find((b) => /^\d$/.test(b.getAttribute("data-v"))));
+    await run(app, () => p.saves.game.w.events.length > at, 300);
+    if (want === "speech") assert.equal(p.saves.game.w.events[at].text, "我觉得 2 号");
+    else assert.equal(p.saves.game.w.events.slice(at).find((e) => e.k === "votes").votes[p.saves.game.me] !== null, true);
+    assert.notEqual(app.els.act.className, "fold", want + ": the next question starts open");
+  }
+});
+test("the key beside the box passes while the box is empty and says what is in it", async () => {
+  const { app } = await seated("villager");
+  await run(app, () => actPanel(app) && walk(actPanel(app)).some((e) => e.id === "say"), 6000);
+  const box = walk(actPanel(app)).find((e) => e.id === "say"), key = () => actButtons(app).filter(sayKey);
+  const type = (t) => { box.value = t; box.listeners.input.forEach((f) => f({})); };
+  assert.deepEqual(key().map((b) => [b.textContent, b.getAttribute("data-v")]), [["过", "pass"]]);
+  type("二号是狼"); assert.deepEqual(key().map((b) => [b.textContent, b.className]), [["说", "primary"]]);
+  type("  "); assert.equal(key()[0].textContent, "过");
+});
+test("while you type, the panel shows what the referee will take for a seer claim", async () => {
+  const { app } = await seated("villager");
+  await run(app, () => actPanel(app) && walk(actPanel(app)).some((e) => e.id === "say"), 6000);
+  const box = walk(actPanel(app)).find((e) => e.id === "say");
+  const type = (t) => { box.value = t; box.listeners.input.forEach((f) => f({})); return walk(actPanel(app)).filter((e) => e.className === "q" && !e.hidden).map((e) => e.textContent).join("|"); };
+  assert.equal(type("我怀疑2号"), "");
+  assert.match(type("我是预言家，昨晚验了3号和2号"), /裁判会记你跳预言家/);
+  assert.equal(type("3号预言家是假的"), "裁判没当你跳预言家。");
+  assert.equal(type(""), "");
 });
 test("a replay waits for the reader too, and its next line goes on at once", async () => {
   const p = pad(), app = bootDom(FILE, { pad: p });
