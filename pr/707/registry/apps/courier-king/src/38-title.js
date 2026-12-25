@@ -32,8 +32,8 @@ function titleUp() {
   function lay() {
     cv.style.width = cv.style.height = ""; var box = cv.getBoundingClientRect(); ratio = window.devicePixelRatio || 1;
     var dw = Math.max(1, Math.round((box.width || 320) * ratio)), dh = Math.max(1, Math.round((box.height || 440) * ratio)), u = Math.max(1, Math.ceil(dw / COVER.w));
-    /* a wide, low screen: the picture would lose its rider, so it keeps its height and the street goes on at the sides */
-    while (u > 1 && dh / u < 200) u--;
+    /* a low screen: the picture would lose its sky and then its rider, so it is drawn smaller and the street goes on at the sides */
+    while (u > 1 && (dh / u < 200 || dh / u < 250 && dw / (u - 1) <= 280)) u--;
     W = Math.ceil(dw / u); H = Math.ceil(dh / u); cv.width = W; cv.height = H; cv.style.width = W * u / ratio + "px"; cv.style.height = H * u / ratio + "px";
     img = ctx.createImageData(W, H); px = back = new Uint8Array(W * H);
     var text = lines(note), under = text.length * 13 + 6, name = dots(WORDS.title);
@@ -49,7 +49,7 @@ function titleUp() {
     /* the sign: between the kerb and the bottom, a little above the middle */
     var feet = FEET + 8 - oy, bw = Math.min(W - 24, 172), bh = 38, by = feet + Math.max(2, Math.round((H - feet - bh - under - 4) * 0.42));
     B = { x: (W - bw) >> 1, y: by, w: bw, h: bh, label: dots(WORDS.enter) };
-    text.forEach(function (d, i) { rimmed(d, (W - d.w) >> 1, by + bh + 13 + i * 14, 1, 3, 0, 1); });
+    B.text = text;
     last = -1;
   }
 
@@ -58,7 +58,7 @@ function titleUp() {
     px = new Uint8Array(back);
     /* the wet road moves a little, and carries the light of the sign */
     var road = Math.max(0, 236 - oy);
-    for (y = road; y < H; y++) { var by = y - B.y; if (by > -2 && by < B.h + 30) continue; d = Math.round(Math.sin(t * 1.6 + y * 0.9) * 1.2); if (d) for (x = 2; x < W - 2; x++) px[y * W + x] = back[y * W + x + d]; }
+    for (y = road; y < H; y++) { var by = y - B.y; if (by > -2 && by < B.h) continue; d = Math.round(Math.sin(t * 1.6 + y * 0.9) * 1.2); if (d) for (x = 2; x < W - 2; x++) px[y * W + x] = back[y * W + x + d]; }
     d = B.label;
     for (y = 0; y < 10; y++) { var wave = Math.sin(t * 2 + y * 1.7) * 4, half = B.w / 2 - 6 - y * 4 + wave; for (x = Math.ceil(-half); x < half; x++) if ((x * 7 + y * 13 + Math.floor(t * 3)) % 9 < 6 - y / 2) put((W >> 1) + x, B.y + B.h + 3 + y, y < 3 ? 2 : 1); }
     /* its shadow, its side, its face */
@@ -75,6 +75,7 @@ function titleUp() {
     for (y = 0; y < bike.h * big; y++) for (x = 0; x < wide; x++) { var u = Math.floor(x / big), v = Math.floor(y / big), c = bike.px[v * bike.w + u]; if (c < 3 || c === 3 && u > 0 && v > 0 && u < bike.w - 1 && v < bike.h - 1) put(at + x, mid - (bike.h * big >> 1) + y - roll, c); }
     word(d, at + wide + 8, mid - (d.h * s >> 1), s, 0);
     for (var k = 0; k < 2; k++) for (y = -5; y <= 5; y++) for (x = 0; x < 2; x++) put(at + all - 11 + k * 6 + 5 - Math.abs(y) + x, mid + y, Math.floor(t * 3) % 3 === k ? 2 : 0);
+    B.text.forEach(function (d, i) { rimmed(d, (W - d.w) >> 1, B.y + B.h + 13 + i * 14, 1, 3, 0, 1); });
     for (i = 0; i < W * H; i++) { var q = RGB[px[i]], o = i * 4; img.data[o] = q[0]; img.data[o + 1] = q[1]; img.data[o + 2] = q[2]; img.data[o + 3] = 255; }
     ctx.putImageData(img, 0, 0);
   }
