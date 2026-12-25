@@ -619,3 +619,95 @@ seer hides on day 1 it was the real one 55 / 66 / 76% of the time at 6 / 9 / 12.
 which the eye passed over. Now the page is two rows alike in weight, how many play and how strong the AI is, each choice with a word on what it means, and one key that starts and says what it
 starts: "12 人，AI 中级，约 67 万 token". A tap on a choice starts nothing. The last choices are kept, so one tap still starts the usual game. Arrows: up and down change the row, left and right
 the choice, A starts. It fits 331 x 359 without scrolling. The level then stands at the foot of the table all game long, and beside the tokens once it is over.
+
+## Two games to watch (0.10.1)
+
+The owner's twelve-seat game on 0.10.0 (DeepSeek-V4-Flash, AI 中级, 2026-12-24: 「太精彩了，突破了我的想象」) comes with the app beside the
+nine-seat one, at his word, with the app's own seat names kept (「玩家名字不用换掉……本来都是系统随机自带的」). 看一局 now opens a page
+with one key per game, the newest first; its words are `shows` in `src/text.js`, in the order of `WW_SHOWCASE`, and must not
+give the ending away. `WW_SHOWCASE[0]` stays the nine-seat game: `tools/werewolf-ai.mjs --position` plays it.
+
+What that game shows about the AI seats, still open:
+
+- **Whoever presses first is voted out.** All three votes of the day took a villager, each the first to name or question
+  someone that day (seats 3, 2, 4), each time for 带节奏. Answered in 0.10.3 (below, "Whoever accuses first").
+- The seer had found two werewolves in two nights and died on night 2 with neither said, only "vote seat 8" and a vote elsewhere (0.10.3 tells the seer what that costs).
+- Seats 6 and 10 saw that the fake seer had voted for seat 2 on the day after "finding" seat 4, and voted with him all the same.
+- Lines after the game get facts wrong (the witch: "the werewolves attacked their own").
+
+## Room to read back when it is your turn (0.10.2)
+
+"我再输入之前我要看一下历史的聊天记录，但是这个时候聊天记录只能看到一两句话太小了……输入框是不是可以临时缩小然后恢复放大" (the owner, 2026-12-24, with a picture of a twelve-seat game
+on his phone). The panel said "your turn" twice, gave 过 a row of its own and kept the AI level under it: 174 px of a 503 px screen, as much as the talk.
+
+- A speech is one row now: the empty box says it is your turn, and one key beside it reads 过 while the box is empty and 说 once there are words.
+- A question with seats to press (a vote, a night's choice, the shot) folds into one bar with its question on it when a finger scrolls up the talk, and
+  opens at a tap on the bar. Only a hand on the talk folds it (`readBack` in src/game.js), never the log moving by itself; nothing is answered, and
+  the panel and a half-typed speech stay as they were. The talk stays where it was read, folded or open.
+- With the phone's keyboard up and under 400 px left, the top bar and the seats step aside until the box is left.
+
+Height of the talk at 335 x 503, twelve seats, measured in Chromium:
+
+| | 0.10.1 | 0.10.2 |
+|---|---|---|
+| your speech | 177 | 293 |
+| your speech, keyboard up (300 px left) | none | 242 |
+| a vote | 183 | 227, folded 293 |
+
+## Whoever accuses first (0.10.3)
+
+Why it happened, seat by seat in the owner's twelve-seat game (`WW_SHOWCASE[1]`):
+
+- **The harness asks for it and the table punishes it.** Every speech is told to name somebody. Seats 1 and 2 opened with "watch who steers the talk", seat 3 put a question
+  to seat 4 as asked, and that was the whole case against seat 3, repeated by seven players.
+- **The crowd was the evidence.** Votes come after all the speeches, and the thoughts behind them read 「投3号符合多数人方向」, 「跟主流」, 「避免空票」. The playbook's own
+  "join the best case made" and "do not abstain" pushed the same way.
+- **Nobody looked back.** Werewolf seat 5 opened or joined the case every day. No turn said so, and none said that the last player put out had probably been good.
+- **Day 3 rested on a claim nobody could answer.** The fake seer spoke last; the referee still told the table that the claim "stands ALONE", and the playbook says to believe such a claim.
+
+What changed. The facts come from the referee (`WWRef.cases`), in the same words for every seat:
+
+- WHO PRESSED WHOM, day by day and in the order they spoke, so the opener and the followers show; how many of today's most pressed player's voices can be werewolves';
+  if every werewolf can still be in, that the players voted out were then good, and who pressed more than one of them; whom a player who died in the night had pressed the day before.
+- A speech carries `against`, the seats it presses, as it carries `claim`. The code keeps only seats the words name. A person's words are read by `WWRef.charged`, only where plain.
+- A claim nobody has had a turn to answer is called that, and one whose own checks say it kept a werewolf quiet no longer reads "came early is nothing against it".
+- The rules say once that pressing first, hard or along with others shows no side, that a werewolf may press first too, and what counts: what the table can check.
+- A good seat's vote is asked to weigh two players. The seer is told while a werewolf they found has not been named with its check.
+
+It does not say "trust whoever accuses". The record speaks against accusers as well: in that game it lists seats 4, 5 and 10 as having pressed two players voted out before, and seat 4 is a villager.
+
+**Tokens**, estimated with `tools/werewolf-cost.mjs`, 6 / 9 / 12 seats: 85k / 177k / 344k to 94k / 194k / 374k at 初级, 146k / 320k / 665k to 161k / 350k / 720k at 中级, about 9% more. No more calls.
+
+**How to measure it.** `tools/werewolf-ai.mjs --compare 07e9c0da --games 0 --press N` asks only the good seats at ten votes of four real games: eight where the crowd was after a good player (in one of them
+two werewolves had opened the case), and two controls where the crowd, or a seer who speaks first and says why, is right. It counts votes with the crowd, on a werewolf, and abstentions.
+Rule bots cannot show any of this.
+
+Measured by the owner on 2026-12-25, `deepseek-flash`, both sides at 中级, four trials each:
+
+| | crowd | a werewolf | another good player | failed answers |
+|---|---|---|---|---|
+| wrong crowds, 0.10.1 | 93 of 140 | 29 | 18 | 4 |
+| wrong crowds, 0.10.3 | 61 of 140 | 39 | 40 | 11 |
+| controls, 0.10.1 | 34 of 36 | 35 | | 11 |
+| controls, 0.10.3 | 34 of 36 | 35 | | 9 |
+
+A failed answer is replaced by the rule bots' vote and counted with the rest. The good side follows a wrong crowd less, also if every failed vote is taken the worst way (72 against 89).
+**It does not find the werewolves better yet:** a vote cast blindly lands on one about 58 times in 140, and of the votes that left the crowd about half did. 29 to 39 may be luck.
+The controls did not drop, but with so many of their votes from the rule bots that is weak evidence; why those answers failed is open.
+
+### A review of the harness, and a claim nobody heard
+
+The owner sent a code review written by ChatGPT with a nine-seat game he lost as the seer (2026-12-25). Checked against the code and that game:
+
+- **The seer claim was not read. True, and it hit his game.** He said 「这边全场唯一预言家，我昨天查了2号是好人」 and `WWRef.heard` gave nothing: it wanted 我是 before the role.
+  No seat had the claim on its list, seven of nine votes went to seat 2, the player he had checked good, and seat 2, the hunter, shot him.
+  `heard` now reads a self word (我, 本人, 这边...) followed only by words that may stand before the role, and an own check told as done with its result. While a person types, the panel
+  says what will go on record, or that no claim was read, so no separate claim form is needed. Under a lone claim the referee adds that nobody can trust the seer and vote for a player that seer
+  called good; a good player who was called good or a werewolf is told what they themselves know about that.
+- **The prompt pushes everybody to be sure. Partly.** A speech now says how sure it is, a weak suspicion stays weak, and "that charge does not convince me, because..." is as good as a charge.
+  "I'll wait and listen" stays out: the owner asked for that.
+- **"Memory loses the context." No.** Everything a seat heard and its own answers with their thoughts are kept; only the referee's summary of the moment is replaced by a tag, because it is computed
+  again every turn and an old count beside a new one is wrong. Keeping the old ones costs about 45% more tokens (12 seats at 中级: 706k to 1020k) and doubles the biggest call.
+- **An evidence list with ids for every judgement: not now.** It is output on every turn from a small model; who pressed whom, the votes and the tested claims are computed for nothing.
+- **Compare versions on the same model and the same games: yes**, that is `--press`; his game is its tenth position ("checked good, day 1"), names changed and his words reworded.
+

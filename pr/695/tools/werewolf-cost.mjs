@@ -31,7 +31,11 @@ export async function costGame(ctx, { seed, seats, level = 0 }) {
     else if (d.kind === "seer") j.check = a.target + 1;
     else if (d.kind === "vote") j.vote = a.votes[i] == null ? "abstain" : a.votes[i] + 1;
     else if (d.kind === "shot") j.shoot = a.target == null ? "none" : a.target + 1;
-    else { j.say = SAY; j.claim = a.claim ? a.claim.results.map((c) => ({ seat: c.s + 1, wolf: c.wolf })) : null; }
+    else {
+      /* two or three seats a day draw most of the talk, as in his games */
+      const inn = WW.alive(w).filter((k) => k !== i), t = inn[(w.day * 5 + (i % 4 ? 0 : 1 + i % 3)) % inn.length];
+      j.say = `我怀疑${t + 1}号。` + SAY.slice(9); j.against = [t + 1]; j.claim = a.claim ? a.claim.results.map((c) => ({ seat: c.s + 1, wolf: c.wolf })) : null;
+    }
     const asked = req.messages[req.messages.length - 1].content, x = (i + 1 + out.calls) % n, y = (x + 1) % n;
     if (/FIRST LOOK SOMETHING UP|You may look up/.test(asked)) {
       for (const k in j) delete j[k];

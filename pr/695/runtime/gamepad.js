@@ -99,7 +99,8 @@
   }
 
   /* ---------- the loop ---------- */
-  function padVisible(){ var g=$("gamepad"); return !!g && !g.hidden; }
+  /* the chin pad shows, or a running app takes keys without it (core.js keysOn, manifest "keys") */
+  function padVisible(){ var g=$("gamepad"); return (!!g && !g.hidden) || !!(LP.padOn && LP.padOn()); }
   function padShown(){
     if(!padVisible()) return false;
     /* Only the soft keyboard closes the controller, not a focused field: the notes search, the calendar's add sheet
