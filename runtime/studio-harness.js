@@ -182,7 +182,7 @@ function applyWhy(a,ops){
 
 /* The harmony check over the patterns some operations touched: "" when they stay in the key (12.20.9). A key or
    scale change re-reads every pattern, since it moves every chord. */
-function keyIssues(song,ops){
+function keyIssues(song,ops,named){
   var ps=[], seen={}, i, o, all=false, why;
   for(i=0;i<ops.length;i++){
     o=ops[i];
@@ -193,14 +193,19 @@ function keyIssues(song,ops){
   /* and a beat the grid could not draw: 16ths and triplets at once (12.26) */
   for(i=0;i<ps.length;i++){ why=S.mixedBeat(song,ps[i]); if(why) return "pattern "+label(song,ps[i])+": "+why; }
   if(!TH) return "";
-  why=TH.songIssues(song,all ? null : ps);
+  why=TH.songIssues(song,all ? null : ps,named);
   return why.length ? why.slice(0,3).join("; ") : "";
 }
 
 /* ---------- the plan ---------- */
 /* a bar's chords: one, or a pair that changes on beat 3 (12.29) */
 function barChords(x){ return Array.isArray(x) ? x : [x]; }
-function planCheck(obj,cards,rolls){
+/* how long a song may last, and how often a section may come round at once: a still piece (12.31) has time */
+var SECONDS={song:[75,150], still:[60,240]}, TURNS={song:2, still:4};
+/* o.named: the chords the request names. They are asked for once; a second answer without them stands, since the words
+   may have been read wrongly. */
+function planCheck(obj,cards,rolls,o){
+  var named=o && o.named || [], still=obj && obj.still===true, turns=still ? TURNS.still : TURNS.song, span=still ? SECONDS.still : SECONDS.song, probe, used2={};
   var bpm, sections, order, seen={}, lens={}, total=0, chain=0, seconds;
   var i, j, s, id, e, used={};
   if(!plain(obj)) return {error:"reply with one JSON object"};
@@ -236,20 +241,32 @@ function planCheck(obj,cards,rolls){
       return {error:"unknown section id '"+String(id)+"'; use "+SECTIONS.join(", ")};
     if(seen["$"+id]) return {error:"section ids must be unique: '"+id+"' appears twice"};
     seen["$"+id]=true;
+    if(!probe){
+      probe=S.newSong(0);
+      var base=rolls && int(obj.card) ? rolls[Math.max(0,obj.card-1)] : null;
+      probe.key=obj.key!=null ? obj.key : base ? base.key : 0;
+      probe.scale=obj.scale||(obj.card===0 || !base ? "major" : base.scale);
+    }
     if(!Array.isArray(s.chords) || s.chords.length<1 || s.chords.length>4)
       return {error:"section '"+id+"': chords must be 1-4 entries, one per bar"};
+    s.laid=[];
     for(j=0;j<s.chords.length;j++){
-      var pair=barChords(s.chords[j]), h;
+      var pair=barChords(s.chords[j]), h, one;
       if(pair.length<1 || pair.length>2) return {error:"section '"+id+"' bar "+(j+1)+": one chord, or a pair [a,b] for two in the bar"};
-      var cr=T.run(S.newSong(0),{tool:"chords",pattern:0,roots:pair});
+      var cr=T.run(probe,{tool:"chords",pattern:0,roots:pair});
       if(cr.error) return {error:"section '"+id+"' bar "+(j+1)+": "+cr.error};
-      /* a chord off the key is refused with the chords this key does allow (12.20.9) */
-      for(h=0;h<pair.length;h++) if(TH && rolls && plain(pair[h]) && int(obj.card)){
-        var base=rolls[Math.max(0,obj.card-1)];
-        var ks={key:obj.key!=null ? obj.key : base.key, scale:obj.scale||(obj.card===0 ? "major" : base.scale)};
-        var why=TH.chordIssue(ks,pair[h].root,pair[h].q,pair[h].acc);
+      /* a name becomes a degree of the key here, once, so nothing after this has to read names */
+      pair=pair.map(function(x){ return int(x) ? x : T.chordRoot(x,probe); });
+      /* a chord off the key is refused with the chords this key does allow (12.20.9), unless the user named it */
+      for(h=0;h<pair.length;h++){
+        one=pair[h];
+        if(int(one)) continue;
+        var pitches=S.chordNotes(probe,one.root,one.q,one.acc);
+        used2[pitches[0]%12+(one.q||"")]=true;
+        var why=TH && rolls ? TH.chordIssue(probe,one.root,one.q,one.acc,named) : "";
         if(why) return {error:"section '"+id+"' bar "+(j+1)+": "+why};
       }
+      s.laid.push(pair.length>1 ? pair : pair[0]);
     }
     if(s.drums!=null && s.groove==null){
       var tried=T.run(S.newSong(0),{tool:"groove",pattern:0,steps:s.drums});
@@ -269,7 +286,7 @@ function planCheck(obj,cards,rolls){
     if(!int(s.energy) || s.energy<0 || s.energy>2)
       return {error:"section '"+id+"': energy must be 0, 1 or 2"};
     /* a whole note a bar under a verse or chorus is what made the songs drag: it is for intros, outros and ballads */
-    if(s.melody && s.energy>=1 && s.bass==="whole")
+    if(s.melody && s.energy>=1 && s.bass==="whole" && !still)
       return {error:"section '"+id+"': a whole-note bass drags under a melody; use half, pulse, eighths, walk, boom, syncopated or alberti"};
     if(typeof s.melody!=="boolean")
       return {error:"section '"+id+"': melody must be true or false"};
@@ -286,7 +303,7 @@ function planCheck(obj,cards,rolls){
     if(typeof id!=="string" || !seen["$"+id])
       return {error:"order names an unknown section '"+String(id)+"'"};
     /* two in a row at most: a section played four times running is what made the owner's tapes a loop (12.20.10) */
-    if(!int(e[1]) || e[1]<1 || e[1]>2) return {error:"repeats in order must be 1 or 2; list a section again later in order instead"};
+    if(!int(e[1]) || e[1]<1 || e[1]>turns) return {error:"repeats in order must be 1-"+turns+"; list a section again later in order instead"};
     used["$"+id]=true;
     chain+=lens["$"+id]*e[1];
   }
@@ -297,19 +314,25 @@ function planCheck(obj,cards,rolls){
   if(chain>S.SONG_MAX) return {error:"the chain is "+chain+" slots; at most "+S.SONG_MAX};
   seconds=chain*240/bpm;
   /* 75-150 s: the owner found two and a half minutes of a handheld's tape drag (2026-10-31) */
-  if(seconds<75) return {error:"the song is "+Math.round(seconds)+" s; add sections so it is 75-150 s"};
-  if(seconds>150) return {error:"the song is "+Math.round(seconds)+" s; cut repeats so it is 75-150 s"};
+  if(seconds<span[0]) return {error:"the song is "+Math.round(seconds)+" s; add sections so it is "+span.join("-")+" s"};
+  if(seconds>span[1]) return {error:"the song is "+Math.round(seconds)+" s; cut repeats so it is "+span.join("-")+" s"};
+  var lack=o && !o.asked ? named.filter(function(n){ return !used2[n.pc+n.q]; }) : [];
+  if(lack.length){
+    o.asked=true;
+    return {error:"the request names "+named.map(function(n){ return n.name; }).join(", ")+"; the plan leaves out "+
+      lack.map(function(n){ return n.name; }).join(", ")+". Build it on the chords asked for, written by name"};
+  }
   /* Keep only the fields the rest of the pipeline uses: a model's extra keys must not leak into the song or a prompt. */
   var kept=[];
   for(i=0;i<sections.length;i++){
     s=sections[i];
-    kept.push({id:s.id,chords:s.chords.slice(),groove:s.drums!=null && s.groove==null ? null : s.groove,
-      drums:s.drums!=null && s.groove==null ? s.drums : null,strum:s.strum||"hold",imitate:s.imitate===true,end:s.end||"",
+    kept.push({id:s.id,chords:s.laid,groove:s.drums!=null && s.groove==null ? null : s.groove,
+      drums:s.drums!=null && s.groove==null ? s.drums : null,strum:s.strum||"hold",imitate:s.imitate===true,end:s.end||(still ? "none" : ""),
       energy:s.energy,bass:s.bass,melody:s.melody,patterns:[]});
   }
   var keptOrder=[];
   for(i=0;i<order.length;i++) keptOrder.push([order[i][0],order[i][1]]);
-  return {value:{card:obj.card, style:typeof obj.style==="string" ? obj.style.trim() : "", scale:obj.scale||"", chordStyle:obj.chordStyle||"triad", key:obj.key, kit:obj.kit||"", swing:obj.swing, voices:obj.voices||{},
+  return {value:{card:obj.card, still:still, named:named, style:typeof obj.style==="string" ? obj.style.trim() : "", scale:obj.scale||"", chordStyle:obj.chordStyle||"triad", key:obj.key, kit:obj.kit||"", swing:obj.swing, voices:obj.voices||{},
     name:typeof obj.name==="string" && obj.name.trim() ? obj.name.trim() : "Tape4",
     bpm:bpm, sections:kept, order:keptOrder}};
 }
@@ -363,7 +386,7 @@ function laySong(roll,plan,now){
   for(i=0;i<plan.sections.length;i++){
     s=plan.sections[i];
     s.alt=-1;
-    if(heard["$"+s.id]>=2 && s.melody && k<AI_PATTERNS){ s.alt=k; k++; }
+    if(heard["$"+s.id]>=2 && s.melody && !plan.still && k<AI_PATTERNS){ s.alt=k; k++; }
   }
   for(i=0;i+1<seq.length;i++) if(seq[i]!==seq[i+1]) follows["$"+seq[i]]=true;
   for(i=0;i<plan.sections.length;i++){
@@ -448,9 +471,9 @@ function bassOps(p,notes){
    invert / rest, and the critic (studio-critic.js) sends it back with what to fix. Notes off the key are refused
    every time; taste is advice, asked at most twice, and the third answer stands (12.20.13). If the line fails
    anyway, the job ends as unreadable: the machine writes no notes of its own (owner, 2026-10-31). */
-function melodyCheck(song,s,specs,others,tries){
+function melodyCheck(song,s,specs,others,tries,plan){
   return function(obj){
-    var r=melodyRead(song,s,specs,others,obj);
+    var r=melodyRead(song,s,specs,others,obj,plan||{});
     tries.n++;
     if(r.bars && (!tries.best || r.advice.length<tries.best.advice.length)) tries.best=r;
     /* the last answer may break a rule an earlier one kept: the best playable one stands, not the last (12.29) */
@@ -461,7 +484,7 @@ function melodyCheck(song,s,specs,others,tries){
     return {value:tries.best.bars};
   };
 }
-function melodyRead(song,s,specs,others,obj){
+function melodyRead(song,s,specs,others,obj,plan){
     var ex, k, tried=song, issues=[];
     if(!plain(obj)) return {error:"reply with {\"bars\":[...]}"};
     ex=K.expand(obj.bars);
@@ -475,10 +498,10 @@ function melodyRead(song,s,specs,others,obj){
       tried=ap.song;
       var mixed=S.mixedBeat(tried,s.patterns[k]);
       if(mixed) issues.push("bar "+(k+1)+": "+mixed);
-      if(TH) issues=issues.concat(TH.patternIssues(tried,s.patterns[k]).map(function(m){ return m.replace(/pattern [A-P] /,"bar "+(k+1)+" "); }));
+      if(TH) issues=issues.concat(TH.patternIssues(tried,s.patterns[k],plan.named).map(function(m){ return m.replace(/pattern [A-P] /,"bar "+(k+1)+" "); }));
     }
     if(issues.length) return {error:issues.slice(0,3).join("; ")};
-    return {bars:ex.bars, advice:K.review(song,ex.bars,specs,others,s.id)};
+    return {bars:ex.bars, advice:K.review(song,ex.bars,specs,others,s.id,plan.still)};
 }
 
 function melodyRun(c,song,plan,roll,text,onStage,rand){
@@ -488,7 +511,7 @@ function melodyRun(c,song,plan,roll,text,onStage,rand){
     if(ST.GROOVES[plan.sections[i].groove] && ST.GROOVES[plan.sections[i].groove].tri) tri=true;
   }
   /* the dice's exercise for each section, so two songs, and two sections, do not start from the same habit (12.29) */
-  deals=ST.briefs(rand,list.length,tri);
+  deals=plan.still ? ST.stillBriefs(rand,list.length) : ST.briefs(rand,list.length,tri);
   function finish(s,specs,bars){
     var k;
     for(k=0;k<bars.length;k++) song=applyTool(song,{tool:"melody",pattern:s.patterns[k],notes:bars[k]});
@@ -521,9 +544,9 @@ function melodyRun(c,song,plan,roll,text,onStage,rand){
     stage(onStage,"melody",at+1,list.length,{section:s.id});
     var msgs=P.melody({text:text, style:P.lang(text)==="Chinese"?roll.card.zh:roll.card.en,
       keyName:S.NAMES[song.key], scale:song.scale, bpm:song.bpm, section:s.id, energy:s.energy, bars:names,
-      brief:deals[at], range:sectionRange(song,s.id),
+      brief:deals[at], still:plan.still, range:sectionRange(song,s.id),
       before:written.map(function(w){ return w.id+": "+JSON.stringify(w.bars); }).join("\n")});
-    return step(c,msgs,melodyCheck(song,s,specs,written,tries),"melody").then(function(ans){
+    return step(c,msgs,melodyCheck(song,s,specs,written,tries,plan),"melody").then(function(ans){
       finish(s,specs,ans.value);
       return next();
     });
@@ -539,7 +562,7 @@ function sectionRange(song,id){
 }
 
 /* ---------- the listen-back ---------- */
-function listenCheck(obj,song){
+function listenCheck(obj,song,named){
   var work=song, i, call, r, a;
   if(!plain(obj)) return {error:"reply with one JSON object"};
   if(typeof obj.reply!=="string" || !obj.reply.trim())
@@ -558,7 +581,7 @@ function listenCheck(obj,song){
     a=E.apply(work,r.ops);
     if(!a.song)
       return {error:"call "+(i+1)+" ("+call.tool+") did not apply: "+applyWhy(a,r.ops)};
-    var off=keyIssues(a.song,r.ops);
+    var off=keyIssues(a.song,r.ops,named);
     if(off) return {error:"call "+(i+1)+" ("+call.tool+"): "+off};
     work=a.song;
   }
@@ -578,16 +601,19 @@ function skeleton(o){
     var rolls=[ST.roll(rand)], zh=P.lang(text)==="Chinese", roll, cardName, i;
     for(i=0;i<ST.CARDS.length;i++) if(ST.CARDS[i].id!==rolls[0].card.id) rolls.push(ST.rollCard(rand,ST.CARDS[i]));
     stage(o.onStage,"plan",1,1,{});
+    /* the chords the user named, and the key they sit in: worked out here, so a small model need not (12.31) */
+    var named=S.chordsIn(text), home=TH ? TH.keyFor(named) : null, asked={named:named}, still=false;
     var planMsgs=P.plan({
-      text:text, cards:rolls.map(function(x){
+      text:text, named:named.map(function(n){ return n.name; }), home:home, cards:rolls.map(function(x){
         return {name:zh?x.card.zh:x.card.en, keyName:S.NAMES[x.key], scale:x.scale, bpm:x.card.bpm,
           grooves:x.grooves, bass:x.bass, form:ST.FORMS[x.form] ? ST.FORMS[x.form].order.join(" ") : ""};
       }),
       harmony:ST.harmony(rand),
       allGrooves:Object.keys(ST.GROOVES), allBass:Object.keys(ST.BASS)
     });
-    return step(c,planMsgs,function(obj){ return planCheck(obj,rolls.length,rolls); },"plan").then(function(ans){
+    return step(c,planMsgs,function(obj){ return planCheck(obj,rolls.length,rolls,asked); },"plan").then(function(ans){
       var plan=ans.value, song;
+      still=plan.still;
       if(plan.card===0){
         /* the plan's own style: the dice give only the key (a fresh one each time); the rest is neutral unless the
            plan set it */
@@ -603,8 +629,8 @@ function skeleton(o){
       return melodyRun(c,song,plan,roll,text,o.onStage,rand);
     }).then(function(song){
       stage(o.onStage,"listen",1,1,{});
-      var msgs=P.listen({text:text,overview:AI.overview(song)});
-      return step(c,msgs,function(obj){ return listenCheck(obj,song); },"listen").then(function(ans){
+      var msgs=P.listen({text:text,overview:AI.overview(song),still:still});
+      return step(c,msgs,function(obj){ return listenCheck(obj,song,named); },"listen").then(function(ans){
         var final=ans.value.song;
         return {reply:ans.value.reply,draft:true,
           ops:[{op:"replaceSong",song:final}],song:final,card:roll.card};
@@ -632,7 +658,7 @@ function editCheck(obj,may){
   return {value:{calls:obj.calls,done:obj.done,reply:typeof obj.reply==="string"?obj.reply.trim():"",none:none}};
 }
 
-function runCalls(song,calls,scope,base){
+function runCalls(song,calls,scope,base,named){
   var work=song, ops=[], lines=[], failed=false, read=false, i, call, n, r, a, off;
   for(i=0;i<calls.length;i++){
     n=i+1; call=calls[i];
@@ -663,7 +689,7 @@ function runCalls(song,calls,scope,base){
       failed=true;
       continue;
     }
-    off=keyIssues(a.song,r.ops) || E.outside(base||song,a.song,scope);
+    off=keyIssues(a.song,r.ops,named) || E.outside(base||song,a.song,scope);
     if(off){
       lines.push(n+" error: "+off);
       failed=true;
@@ -696,7 +722,7 @@ function edit(o){
   var text=o.text==null?"":String(o.text), song=o.song, base=o.base||o.song, onStage=o.onStage, scope=o.scope||null;
   return job(o.ask,function(c){
     c.onStage=o.onStage; c.onTrouble=o.onTrouble; c.later=o.later;
-    var work=song, allOps=[], turn=1, pats=scope && scope.patterns;
+    var work=song, allOps=[], turn=1, named=S.chordsIn(text), pats=scope && scope.patterns;
     var notes=pats && pats.length<=4 ? pats.map(function(p){ return AI.patternView(song,p); }).join("\n") : "";
     var msgs=P.edit({text:text,overview:AI.overview(song),focus:o.focus,song:song,scope:scope,notes:notes,history:historyText(o.history),answer:o.answer});
     function again(){
@@ -706,7 +732,7 @@ function edit(o){
       var may={ask:turn===1 && !o.answer && !o.noAsk, changed:allOps.length>0};
       return step(c,msgs,function(x){ return editCheck(x,may); },turn===1?"read":"edit").then(function(ans){
         if(ans.value.ask) return {ask:ans.value.ask,options:ans.value.options,reply:"",ops:[],draft:false,song:song};
-        var res=runCalls(work,ans.value.calls,scope,base), note;
+        var res=runCalls(work,ans.value.calls,scope,base,named), note;
         work=res.song;
         allOps=allOps.concat(res.ops);
         if(!res.failed && !res.read && ans.value.done){
