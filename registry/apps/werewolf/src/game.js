@@ -130,6 +130,7 @@
     else if (RP && RP.held && !RP.paused && replaying()) replayNext();
   }
   function scrolled() {
+    readBack();
     var now = atEnd();
     if (now === follow) return;
     follow = now;
@@ -145,7 +146,27 @@
     if (reading) reading.end();
     readCheck();
   }
-  function pageBy(n) { var l = $("log"); l.scrollTop += n * Math.max(60, l.clientHeight - 40); scrolled(); }
+  function pageBy(n) { var l = $("log"); if (n < 0) hand = Date.now(); l.scrollTop += n * Math.max(60, l.clientHeight - 40); scrolled(); }
+  /* Looking back over the talk while a question waits for you (the owner, 2026-12-24: "聊天记录只能看到一两句话……输入框是不是可以
+     临时缩小"): scrolling up folds the panel into one bar with its question on it, a tap on the bar opens it again, and the
+     talk stays where it was read. Only a hand on the talk folds it, never the log moving by itself (the keyboard, a new line).
+     Folding answers nothing and touches nothing in the panel: it is only out of sight. */
+  var hand = 0, lastTop = 0, folded = false;
+  function readBack() {
+    var l = $("log"), up = l.scrollTop < lastTop;
+    lastTop = l.scrollTop;
+    if (up && asking && !folded && Date.now() - hand < 800 && l.scrollHeight - l.scrollTop - l.clientHeight > 24 &&
+      $("table").getAttribute("data-typing") !== "1") fold(true);
+  }
+  function fold(on) {
+    if (on === folded) return;
+    folded = on;
+    $("act").className = on ? "fold" : "";
+    if (!on && follow) toEnd(); else follow = atEnd(); /* folding, the reader has just left the end; the talk grew, so it may be in view */
+    lastTop = $("log").scrollTop;
+    $("more").hidden = follow;
+  }
+
   /* your own act: you are done reading, and see what comes of it */
   function caughtUp() { follow = true; clearTimeout(settle); settle = 0; if (reading) reading.end(); toEnd(); $("more").hidden = true; }
 
@@ -243,7 +264,10 @@
     return p;
   }
   function closeAsk() { if (asking) { var a = asking; asking = null; var e = new Error("stopped"); e.code = "stopped"; a.reject(e); } clearAct(); }
-  function clearAct() { $("act").textContent = ""; $("act").setAttribute("data-open", "0"); }
+  function clearAct() {
+    $("act").textContent = ""; $("act").setAttribute("data-open", "0"); $("act").className = ""; $("foot").className = "";
+    $("table").setAttribute("data-typing", "0"); folded = false;
+  }
   function btn(text, v, cls, fn) {
     var b = el("button", cls || "", text);
     b.type = "button"; b.setAttribute("data-v", String(v));
@@ -264,6 +288,7 @@
     var box = el("div", "panel");
     $("act").appendChild(box);
     $("act").setAttribute("data-open", "1");
+    $("foot").className = "asking";
     var a = asking, c = a.ctx, k = a.kind;
     if (k === "kill") {
       box.appendChild(el("p", "q", c.proposal ? fmt(T.askKillProp, { who: seatName(c.proposal.by), t: seatName(c.proposal.t) }) + (c.proposal.say ? " " + LoAgents.quote(c.proposal.say, 80) : "") : T.askKill));
@@ -291,17 +316,22 @@
       box.appendChild(el("p", "q", T.askCheck));
       box.appendChild(seatRow(c.options, function (x) { a.resolve({ t: x }); }));
     } else if (k === "speech" || k === "last words") {
-      box.appendChild(el("p", "q", k === "last words" ? T.askLast : c.pk ? T.askPk : T.askSpeak));
+      /* an ordinary speech needs no line of its own: the empty box says it is your turn */
+      if (k === "last words" || c.pk) box.appendChild(el("p", "q", k === "last words" ? T.askLast : T.askPk));
       var team = k === "speech" && G.w.day === 1 && G.w.roles[G.me] === "wolf" ? WWRef.view(G.w, G.me, k).wolf.claimer : null;
       if (team && !team.done) box.appendChild(el("p", "q", fmt(team.s === G.me ? T.planMe : T.planSeer, { who: seatName(team.s) })));
-      var line = el("div", "row"), inp = el("input"), dkey = G.w.events.length + ":" + k;
-      inp.id = "say"; inp.type = "text"; inp.maxLength = c.max || L.say; inp.placeholder = T.sayHint;
+      var line = el("div", "row sayrow"), inp = el("input"), dkey = G.w.events.length + ":" + k;
+      inp.id = "say"; inp.type = "text"; inp.maxLength = c.max || L.say; inp.placeholder = k === "last words" || c.pk ? T.sayHint : T.askSpeak;
       /* what you were typing comes back after a pause or a trip away, in the same question only (the owner, 2026-12-24) */
       if (G.draft && G.draft.key === dkey) inp.value = G.draft.text;
       inp.addEventListener("input", function () {
         G.draft = { key: dkey, text: String(inp.value || "").slice(0, 400) };
         clearTimeout(draftTimer); draftTimer = setTimeout(store, 300);
+        keyName();
       });
+      /* with the phone's keyboard up there is hardly a line of talk left: the bar and the seats make room (the style sheet) */
+      inp.addEventListener("focus", function () { fold(false); $("table").setAttribute("data-typing", "1"); });
+      inp.addEventListener("blur", function () { $("table").setAttribute("data-typing", "0"); });
       /* the keyboard, or iOS dictation, may still hold the box: let go of it first and take it off the page a moment later
          (the owner had dictated the speech the error came after, 2026-12-24). Until then the words stay in the draft, so
          a pause in between loses nothing */
@@ -322,9 +352,15 @@
         if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) send();
       });
       line.appendChild(inp);
-      line.appendChild(btn(T.sayBtn, "say", "primary", send));
+      /* one key: an empty box passes, words are said. Two keys, one of them a row of its own, took the talk's room */
+      var key = btn("", "pass", "", send);
+      var keyName = function () {
+        var full = !!String(inp.value || "").trim();
+        key.textContent = full ? T.sayBtn : T.passBtn; key.className = full ? "primary" : ""; key.setAttribute("data-v", full ? "say" : "pass");
+      };
+      keyName();
+      line.appendChild(key);
       box.appendChild(line);
-      box.appendChild(btn(T.passBtn, "pass", "", function () { say(T.pass); }));
     } else if (k === "shot") {
       box.appendChild(el("p", "q", T.askShot));
       box.appendChild(seatRow(c.options, function (x) { a.resolve({ t: x }); }, btn(T.keepShot, "none", "", function () { a.resolve({ t: null }); })));
@@ -332,7 +368,14 @@
       box.appendChild(el("p", "q", k === "runoff vote" ? T.askRunoff : T.askVote));
       box.appendChild(seatRow(c.options, function (x) { a.resolve({ t: x }); }, btn(T.abstainBtn, "abstain", "", function () { a.resolve({ t: null }); })));
     }
+    /* the bar it folds into; your speech is one row already, so there only the lines above the row go */
+    if (k !== "speech" && k !== "last words") {
+      var bar = btn("", "unfold", "foldbar", function () { fold(false); });
+      bar.appendChild(el("span", "", box.children[0].textContent)); bar.appendChild(el("i"));
+      box.appendChild(bar);
+    }
     if (follow) toEnd(); /* the panel took its height from the talk */
+    lastTop = $("log").scrollTop;
   }
 
   /* a dropped line: at night the seat is not named unless every card is shown, so a drop never tells a role */
@@ -414,7 +457,7 @@
     if (picking) h = T.pickLine;
     else if (replaying() && RP) h = RP.at < RP.r.events.length ? fmt(T.replayAt, { n: RP.lines, m: RP.total }) : T.replayDone;
     else if (G.w.winner) h = posting ? T.posting : "";
-    else if (asking) h = T.yourTurn;
+    else if (asking) h = ""; /* the panel says it */
     else if (!follow && running) h = T.readDown;
     else if (gate && !t.dark) h = T.tapNext;
     else if (t.dark) h = running ? T.nightFalls : T.paused;
@@ -681,7 +724,7 @@
   /* the foot of the table: the AI's level all game long, and what the game used once it is over */
   var usage = null;
   function footLine() {
-    $("used").textContent = !G || RP ? "" : (aiState === "ready" ? fmt(T.levelNow, { l: T.levels[G.level || 0] }) : "") + (usage && G.w.winner ? " " + fmt(T.used, { calls: usage.calls, tok: (usage["in"] || 0) + (usage.out || 0) }) : "");
+    $("used").textContent = !G || RP ? "" : (aiState === "ready" && !asking ? fmt(T.levelNow, { l: T.levels[G.level || 0] }) : "") + (usage && G.w.winner ? " " + fmt(T.used, { calls: usage.calls, tok: (usage["in"] || 0) + (usage.out || 0) }) : "");
   }
   function refresh() {
     LoAgents.status().then(function (s) {
@@ -869,6 +912,7 @@
   $("log").addEventListener("click", readOn);
   $("hint").addEventListener("click", readOn);
   $("log").addEventListener("scroll", scrolled);
+  ["touchstart", "touchmove", "wheel"].forEach(function (k) { $("log").addEventListener(k, function () { hand = Date.now(); }, { passive: true }); });
   $("more").addEventListener("click", function () { PAD.sfx("tap"); pageBy(1); });
   $("more").setAttribute("aria-label", T.readDown);
   window.addEventListener("resize", function () { if (follow) toEnd(); }); /* the keyboard, or a turned phone */
