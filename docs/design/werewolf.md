@@ -711,3 +711,34 @@ The owner sent a code review written by ChatGPT with a nine-seat game he lost as
 - **An evidence list with ids for every judgement: not now.** It is output on every turn from a small model; who pressed whom, the votes and the tested claims are computed for nothing.
 - **Compare versions on the same model and the same games: yes**, that is `--press`; his game is its tenth position ("checked good, day 1"), names changed and his words reworded.
 
+## Finding them (0.10.4)
+
+The owner ran `--press` on 0.10.3 (above) and sent every vote and thought. What they show:
+
+- **The failed answers were the test's own doing.** All 35 were calls the provider turned away because 44 went out at once, cast by the rule bots instead. Without them the controls are 25 of 25 and 27 of 27,
+  and the wrong crowds 93 of 136 against 61 of 129. The tool now asks eight at a time, waits when turned away, and leaves a failed answer out of the count.
+- **"Whoever accuses first" became "whoever follows".** Freed votes went to the player who had repeated the case with the least reason, mostly good players. Every reason is thin on day 1, and thin was read as guilty.
+- **The votes that were right used an act, not a tone.** On day 2 of the twelve-seat game all five votes on seat 8, a werewolf, say that the player killed in the night had been after him.
+- **A claim that does not fit was seen and followed all the same.** Most of the twelve thoughts say what does not fit in seat 1's story, and eleven of them vote with him, "since nobody contradicts".
+
+Counted over the public record of twelve real games (six, nine and twelve seats; the voters still in, day 2 on):
+
+| | werewolves | blind |
+|---|---|---|
+| whom the night's dead had pressed or voted for the day before | 5 of 6 | 2.5 |
+| who had voted for the night's dead | 10 of 13 | 5.7 |
+| who had voted a good player out, when they were the few | 9 of 11 | 4.4 |
+| who had not, when they were the few | 3 of 9 | 4.1 |
+| who had pressed the night's dead in words | 8 of 17 | 6.1 |
+
+Small numbers, and several come from one game. So the referee tells them as facts, and the rules call them a lean: the werewolves may kill to point at somebody, and their own playbook now says that a kill is read.
+
+- WHOM THE NIGHT TOOK: for each of the night's dead, whom still in they had been after the day before, and who still in had voted for them. A dead seer claim's own votes are left out: they were killed for the claim.
+- Of a vote that was wrong if every werewolf is still in, the shorter list: who voted so, or who did not.
+- A claim whose checks say it kept a werewolf quiet: "one of the two is a werewolf: seat 4 if the claim is true, seat 1 if it is false. Judge the claim first."
+- The rules: on day 1 nearly every reason is thin and proves nothing. A vote weighs what two players did before how they sound.
+
+About 4% more tokens (6 / 9 / 12 seats: 98k / 202k / 388k at 初级, 169k / 364k / 746k at 中级).
+
+`--press` has five more votes, from two more real games (`tools/werewolf-games.json`): four where the crowd was wrong, which no prompt was worded on, and one control. It prints what a blind vote would hit. The two games are among the twelve counted above.
+**Not measured with a real model yet.**
