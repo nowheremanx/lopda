@@ -205,7 +205,7 @@ test("a few words get one question with answers to tap; the answer joins the ide
   assert.match(asked[1], /我想做的是：小鸟游戏\n怎么控制小鸟？ 点屏幕飞/);
 });
 
-test("HOME leaves the library, an open and a running script only when held; ◂ out of a run stays a tap", { skip, timeout: 60000 }, async (t) => {
+test("HOME leaves an open or a running script only when held; ◂ out of a run, and HOME in the library, stay a tap", { skip, timeout: 60000 }, async (t) => {
   const { p, errors } = await open(t, () => GAME());
   const at = (v) => p.waitForFunction((v) => !document.getElementById("v-" + v).hidden, v);
   const hold = async () => {
@@ -216,9 +216,7 @@ test("HOME leaves the library, an open and a running script only when held; ◂ 
   const hint = (line) => p.waitForFunction((l) => document.getElementById("toast").textContent === "按住 HOME 离开\n" + l, line);
   const edit = async () => { await p.evaluate(() => LP.show("scripts")); await p.locator("#scripts-list .lib-open").first().click(); await at("script-edit"); };
   await p.evaluate(() => LP.show("scripts")); await at("scripts");
-  await p.click("#home-key"); await p.waitForFunction(() => document.getElementById("toast").textContent === "按住 HOME 离开");
-  assert.equal(await p.isHidden("#v-scripts"), false, "nothing to lose in the library: the hint has no line, the hold is the same");
-  await hold(); await at("home");
+  await p.click("#home-key"); await at("home");
   await edit();
   await p.click("#home-key"); await hint("写到哪里都已存好");
   assert.equal(await p.isHidden("#v-script-edit"), false, "a tap stays");

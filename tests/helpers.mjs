@@ -136,7 +136,7 @@ export async function launchChromium(pw, options = {}) {
   return browser;
 }
 
-/* HOME, the way a player leaves (Playwright page): held in every program, where a tap only says to hold it (decisions.md section 143) */
+/* HOME, the way a player leaves whatever the program: held, which leaves a quick one too (decisions.md section 143) */
 export async function goHome(p) {
   if (await p.evaluate(() => !document.getElementById("v-home").hidden)) { await p.click("#home-key"); return; }
   const r = await p.locator("#home-key").boundingBox();

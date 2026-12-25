@@ -1232,7 +1232,7 @@ if(window.LOPDA_DEBUG) window.LOPDA_DEBUG.theater={B:B, AU:AU, importFile:import
 /* ---------- home icon: a stage, its curtains open ---------- */
 var ICON=["................","0000000000000000","0111111111111110","0100000000000010","0110222222220110","0110233333320110","0110233003320110","0110230000320110","0110233003320110","0110233333320110","0100222222220010","0100000000000010","0000000000000000","..0..........0..","..0..........0..","................"];
 
-LP.builtin({id:"theater", label:"app.theater", icon:function(){ return ICON; }, view:"theater",
+LP.builtin({id:"theater", label:"app.theater", icon:function(){ return ICON; }, view:"theater", quick:true,
   open:function(){
     B.live=true; B.stopped=false;
     root=$("th-root"); keys=$("th-keys");

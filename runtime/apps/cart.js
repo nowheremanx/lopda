@@ -353,7 +353,7 @@ $("cart-load").onclick=function(){
 
 if(window.LOPDA_DEBUG) window.LOPDA_DEBUG.GB=GB;
 LP.padRoute("cart",function(b,down){ if(!GB.e) return false; gbJoy(b,down); return true; });
-LP.builtin({id:"cart", label:"app.cart", icon:"cart", view:"cart", keepPad:true,
+LP.builtin({id:"cart", label:"app.cart", icon:"cart", view:"cart", quick:true, keepPad:true,
   open:function(){ openCart(); },
   leave:function(){ GB.launch++; gbStop(); },
   padLayout:function(){ if(!$("v-cart").hidden) cartLayout(); },

@@ -982,18 +982,15 @@ test("terminal M4: HOME is hold-to-leave on the terminal only", { skip, timeout:
   await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
   assert.equal(await page.locator("#v-terminal").isVisible(), false);
 
-  /* so are the other built-ins: a tap stays, with no line under the hint (decisions.md section 143) */
+  /* a quick built-in: one tap leaves (decisions.md section 143) */
   await page.evaluate(() => LP.show("notes"));
   await page.waitForSelector("#v-notes:not([hidden])", { timeout: 8000 });
   await page.click("#home-key");
-  await page.waitForFunction(() => /^(按住 HOME 离开|Hold HOME to leave)$/.test(document.getElementById("toast").textContent));
-  assert.equal(await page.locator("#v-notes").isVisible(), true);
-  await holdKey(page, "#home-key", 800);
   await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
 
   await page.evaluate(() => LP.show("settings"));
   await page.waitForSelector("#v-settings:not([hidden])", { timeout: 8000 });
-  await holdKey(page, "#home-key", 800);
+  await page.click("#home-key");
   await page.waitForSelector("#v-home:not([hidden])", { timeout: 8000 });
 
   assert.deepEqual(errors, []);

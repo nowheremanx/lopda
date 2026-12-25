@@ -410,7 +410,7 @@ LP.padRoute("nask",function(b,down){
   if(!$("v-nask").hidden){ button(b,down); return true; }
   return false;
 });
-LP.builtin({id:"nask", view:"nask", keepPad:true,
+LP.builtin({id:"nask", view:"nask", quick:true, keepPad:true,
   enter:function(){ LP.showPad(true); render(); },
   leave:function(){ $("nask-q").blur(); Q.sheet=""; Q.release=""; renderSheet(); },
   lang:function(){ render(); },

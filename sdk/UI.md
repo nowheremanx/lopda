@@ -148,7 +148,7 @@ Above the app the runtime draws ◂, and under the screen sits HOME. Every app w
   closing whatever is open on the way. Never one step at a time: that is B's job. Listen on every screen but the main
   one, stop listening on the main one.
 - **Play that would be lost** (a level, a round, a match that is not saved yet): call `PAD.guard("one line")` for as long
-  as it lasts, so a tap on HOME says what would be lost (HOME is held over every app since runtime 1.22.17), and make ◂ open the game's own pause menu; ◂ again from that menu goes to the main
+  as it lasts, so a tap on HOME says what would be lost (since runtime 1.22.17 HOME is held anyway, but for apps with `"quickExit"`), and make ◂ open the game's own pause menu; ◂ again from that menu goes to the main
   screen. A game without a pause menu stops listening during such play instead: the runtime then wants ◂ held like
   HOME. Play that saves every step has no guard: ◂ goes to the main screen at once.
 - **Do not drop a key**: B, the app's own buttons and the title's items keep working. Older runtimes have no

@@ -294,11 +294,13 @@ test("each built-in's fresh-profile first screen has visible content", { skip, t
     assert.ok(text, `${ids[i]} first screen is blank`);
     firstScreens.push(`${ids[i]}: ${text.replace(/\s+/g, " ").slice(0, 100)}`);
     if (ids[i] === "cam" && await p.locator("#cam-boot").isVisible()) await p.locator("#cam-boot").click();
-    /* one rule for every program: a tap on HOME only says to hold it, a hold leaves (decisions.md section 143) */
+    /* HOME is held by default; the built-ins one looks into and leaves say quick (decisions.md section 143) */
     await p.click("#home-key");
-    await p.waitForFunction(() => /^按住 HOME 离开|^Hold HOME to leave/.test(document.getElementById("toast").textContent));
-    assert.equal(await p.isHidden("#v-" + ids[i]), false, `${ids[i]}: a tap on HOME stays`);
-    await goHome(p);
+    if (["cam", "studio", "terminal"].includes(ids[i])) {
+      await p.waitForFunction(() => /^按住 HOME 离开|^Hold HOME to leave/.test(document.getElementById("toast").textContent));
+      assert.equal(await p.isHidden("#v-" + ids[i]), false, `${ids[i]}: a tap on HOME stays`);
+      await goHome(p);
+    }
     await p.waitForSelector("#v-home:not([hidden])");
   }
   assert.deepEqual(errors, []);
@@ -1093,12 +1095,15 @@ test("◂ is the app's back key while it listens to PAD.on(\"back\"); HOME leave
   await hold("#home-key", 800);
   await p.waitForSelector("#v-home:not([hidden])");
   assert.equal(await p.isHidden("#toast"), true, "the hint does not follow the player home");
-  /* an app that never calls either (calculator): the same, and ◂ is the quick way out */
+  /* an app whose manifest says quickExit (calculator): one tap on HOME, and on ◂; a guard holds it all the same */
+  assert.equal(await p.evaluate(() => LP.S.apps.find((a) => a.id === "calculator").quickExit), true, "installed with the field");
   await p.evaluate(() => LP.runApp(LP.S.apps.find((a) => a.id === "calculator")));
   await p.waitForSelector("#v-run:not([hidden])");
   await p.click("#home-key");
-  await p.waitForFunction(() => document.getElementById("toast").textContent === "按住 HOME 离开");
-  assert.equal(await p.isHidden("#v-run"), false);
+  await p.waitForSelector("#v-home:not([hidden])");
+  await p.evaluate(() => LP.runApp(LP.S.apps.find((a) => a.id === "calculator")));
+  await p.waitForSelector("#v-run:not([hidden])");
+  assert.equal(await p.evaluate(() => { LP.S.runGuard = "x"; document.getElementById("home-key").click(); const stays = !document.getElementById("v-run").hidden; LP.S.runGuard = null; return stays; }), true);
   await p.click("#run-back");
   await p.waitForSelector("#v-home:not([hidden])");
   assert.deepEqual(errors.filter((e) => !SW_NOISE.test(e)), []);
@@ -1408,6 +1413,10 @@ test("calendar: month view, today, a day off, the day sheet, and a lunar yearly 
   /* A again: the add form. A lunar date three days from today (九月初五) */
   await p.keyboard.press("x");
   await p.fill("#cal-name", "妈妈生日");
+  /* a quick program, but this date would be lost: HOME wants a hold while it is being written (decisions.md section 143) */
+  await p.click("#home-key");
+  await p.waitForFunction(() => document.getElementById("toast").textContent === "按住 HOME 离开\n这个日子还没存");
+  assert.ok(await p.isVisible("#cal-name"));
   await p.click(".cal-kind button:has-text('按农历')");
   const plus = p.locator(".cal-step").nth(1).locator("button", { hasText: "+" });
   for (let i = 0; i < 3; i++) await plus.click();
@@ -6505,7 +6514,7 @@ test("pet: games - the play list opens each pack, the canvas moves at 20 fps, B 
   assert.ok(await p.isHidden("#pet-panel"), "A returns to the room, not to the play list");
   assert.equal(await p.locator("#pet-keys .sk-b span").innerText(), "返回");
   assert.equal(await p.evaluate(() => LOPDA_DEBUG.pet.gameState()), null, "the round is gone, not restarted");
-  assert.equal(await p.evaluate(() => LP.leaveGuards.map((f) => f("home")).filter(Boolean).length), 0, "and leaving would end nothing: no line under the hint");
+  assert.equal(await p.evaluate(() => LP.leaveGuards.map((f) => f("home")).filter(Boolean).length), 0, "and HOME is a tap again");
   const roomed = await save();
   assert.equal(roomed.joy, after.joy, "the key back applies no second joy");
 

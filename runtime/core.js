@@ -24,6 +24,8 @@ var S = {
 /* The shared object. Built-ins register with LP.builtin({...}); hooks are optional:
      id, label (string key), icon (key in ICONS, or a function returning 16 such rows), open(), tag() -> text under the icon,
      view, enter(), leave(), keepPad   the view it owns: called by show()
+     quick                             HOME leaves its view with a tap (true, or a function asked each time); without it HOME must
+                                       be held (holdToLeave below, decisions.md section 143)
      dev                               experimental: its tile shows only in developer mode (decisions.md section 106);
                                        its place in the home order is kept while hidden
      lang()                            redraw after the language changes
@@ -227,13 +229,14 @@ function show(name){
   if(name==="home"){ renderHome(); refresh("apps"); }
   if(target && target.enter) target.enter();
 }
-/* Hold to leave (decisions.md sections 90 and 143). HOME leaves a program, built-in or from the store, only when held for
-   HOLD_MS: one rule for every program (the owner, 2026-12-25), so nobody has to guess which ones want it. On the home screen
-   itself it is a tap. The runner's ◂ is held only while the running app guards its progress (PAD.guard, SPEC.md 6.10).
-   The key fills up meanwhile. A tap only tells the player to hold, with a line under it when something would be lost, so a
-   thumb that brushes HOME on the way to 继续 costs nothing. No dialog: there is no second key to miss, and letting go is the
-   "stay". A click with no pointer behind it (Enter on a focused key) cannot be held: the second one within a few seconds
-   of the hint leaves. */
+/* Hold to leave (decisions.md sections 90 and 143). HOME leaves a program only when held for HOLD_MS, unless the program says
+   it may be left with a tap: quick on a built-in, "quickExit" in a store app's manifest (the owner, 2026-12-25). That is for
+   programs one looks into and leaves, that lose nothing and whose keys do not keep the thumb busy beside HOME; the viewfinder and
+   the games are the opposite. While a line says what leaving would end (addLeaveGuard, PAD.guard) a quick one is held too.
+   The runner's ◂ is held only while the running app guards its progress (SPEC.md 6.10). The key fills up meanwhile. A tap only
+   tells the player to hold, with that line under it, so a thumb that brushes HOME on the way to 继续 costs nothing. No dialog:
+   there is no second key to miss, and letting go is the "stay". A click with no pointer behind it (Enter on a focused key)
+   cannot be held: the second one within a few seconds of the hint leaves. */
 var HOLD_MS=600;
 LP.leaveGuard=null;   /* set by the runner: function(key) -> the app's line ("" for none) while the key must be held, else null */
 LP.leaveGuards=[];    /* built-ins: fn("home") -> the line under the hint while leaving would end something, else null */
@@ -241,6 +244,15 @@ LP.addLeaveGuard=function(fn){
   if(typeof fn==="function") LP.leaveGuards.push(fn);
   return fn;
 };
+/* may HOME leave the view on the screen with a tap? The home screen itself, and what says quick */
+function quickView(){
+  if(!$("v-home").hidden) return true;
+  for(var i=0;i<LP.builtins.length;i++){
+    var b=LP.builtins[i], v=b.view && $("v-"+b.view);
+    if(v && !v.hidden) return typeof b.quick==="function" ? !!b.quick() : !!b.quick;
+  }
+  return false;
+}
 function holdHint(msg){
   toast(msg,2600); $("toast").classList.add("mid");
 }
@@ -254,14 +266,14 @@ function holdToLeave(el,key,go){
       try{ x=LP.leaveGuards[i](key); }catch(e){ x=null; }
       if(typeof x==="string") return x;
     }
-    return key==="home" && $("v-home").hidden ? "" : null;
+    return key==="home" && !quickView() ? "" : null;
   };
   var stop=function(){ if(timer){ clearTimeout(timer); timer=0; } el.classList.remove("holding"); };
   el.addEventListener("pointerdown",function(){
     stop(); done=false;
     if(guarded()===null) return;
     el.classList.add("holding");
-    timer=setTimeout(function(){ timer=0; el.classList.remove("holding"); if(guarded()===null) return; done=true;
+    timer=setTimeout(function(){ timer=0; el.classList.remove("holding"); if(guarded()===null) return; done=true; hinted=0;
       if($("toast").classList.contains("mid")) $("toast").hidden=true;   /* a tap's hint has done its job */
       go(); },HOLD_MS);
   });
@@ -270,7 +282,7 @@ function holdToLeave(el,key,go){
   el.addEventListener("click",function(e){
     if(done){ done=false; return; }   /* the hold already left; this is the release's click */
     var g=guarded();
-    if(g===null){ go(); return; }
+    if(g===null){ hinted=0; go(); return; }
     if(e.detail===0 && hinted && Date.now()-hinted<4000){ hinted=0; go(); return; }
     hinted=Date.now();
     holdHint(tr(key==="home" ? "run.hold.home" : "run.hold.back")+(g ? "\n"+g : ""));
